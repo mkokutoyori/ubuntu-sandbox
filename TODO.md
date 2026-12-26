@@ -7810,3 +7810,5 @@ edition = ezz` change `SYS_CONTEXT('USERENV','CURRENT_EDITION_NAME')`. Le simula
 ## [oracle-xml-leftovers] What the XML functions still do not answer like 19.3
 
 Measured on 19.3 (scripts lj, lk): `xmlparse(content '<a' wellformed)` fails with OCI-31011 when the value is printed, the simulator raises ORA-31011; the generated `<?xml encoding=...?>` names the database character set of the measured server (US-ASCII), the simulator writes UTF-8. Not closed: WELLFORMED needs an unparsed XMLTYPE value (a value is its text here), and only one database character set was measured.
+
+- `openssl s_client -security_debug` and `-security_debug_verbose` are accepted and print nothing. Measured on openssl 3.0.13: every line is one call of the libssl security callback (`security_callback_debug`, apps/lib/s_cb.c), and the number and the order of the lines are the internal call order of libssl (the version is asked three times, the cipher list is walked several times). Not closed because reproducing it means porting the call graph of ssl/t1_lib.c and ssl/statem, not one command. `-dtls*` ends in a refused connection: the simulator has no DTLS stack (a subsystem of its own).

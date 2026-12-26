@@ -2,11 +2,14 @@ import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import { printErrors, type QueuedError } from './OpenSslErrorQueue';
 import type { OpenSslHost, TlsPeerChannelPort } from './OpenSslHost';
 
+export interface Spoken { readonly output?: string; readonly notice?: string }
+
 export interface DialogueSettings {
   readonly version: string;
   readonly convertsLineEnds: boolean;
   readonly readsCommands: boolean;
   readonly quiet: boolean;
+  readonly follow?: (ended: boolean) => readonly Spoken[];
 }
 
 export interface DialogueStep {
@@ -28,9 +31,22 @@ export class SClientDialogue {
     this.channel.onPush(handler);
   }
 
+  private spoken({ output, notices, status }: DialogueStep): readonly Spoken[] {
+    return [...notices.map((notice) => ({ notice })), ...(this.settings.follow?.(status !== null) ?? []), ...(output === '' ? [] : [{ output }])];
+  }
+
+  private told(step: DialogueStep): DialogueStep {
+    const spoken = this.spoken(step);
+    return { output: spoken.map(({ output }) => output ?? '').join(''), notices: spoken.flatMap(({ notice }) => (notice === undefined ? [] : [notice])), status: step.status };
+  }
+
   type(chunk: string): DialogueStep {
+    return this.told(this.answer(chunk));
+  }
+
+  private answer(chunk: string): DialogueStep {
     if (this.settings.readsCommands) {
-      if (chunk.startsWith('Q')) return this.finish();
+      if (chunk.startsWith('Q')) return this.ended();
       if (chunk.startsWith('R')) return this.renegotiate();
       if (chunk.startsWith('K') || chunk.startsWith('k')) return this.keyUpdate(chunk.startsWith('K'));
     }
@@ -38,27 +54,29 @@ export class SClientDialogue {
     return { output: bytesToFileText(this.channel.exchange(fileTextToBytes(sent))), notices: [], status: null };
   }
 
-  replay(input: string): DialogueStep {
+  replay(input: string, tell: (spoken: Spoken) => void): number | null {
     const size = this.settings.convertsLineEnds ? LARGEST_READ / 2 : LARGEST_READ;
-    let output = '';
-    const notices: string[] = [];
     for (let at = 0; at < input.length; at += size) {
-      const step = this.type(input.slice(at, at + size));
-      output += step.output;
-      notices.push(...step.notices);
-      if (step.status !== null) return { output, notices, status: step.status };
+      const step = this.answer(input.slice(at, at + size));
+      this.spoken(step).forEach(tell);
+      if (step.status !== null) return step.status;
     }
-    const end = this.finish();
-    return { output, notices: [...notices, ...end.notices], status: end.status };
+    const end = this.ended();
+    this.spoken(end).forEach(tell);
+    return end.status;
   }
 
   finish(): DialogueStep {
-    this.channel.close();
+    return this.told(this.ended());
+  }
+
+  private ended(): DialogueStep {
+    this.channel.shutdown();
     return { output: '', notices: this.settings.quiet ? [] : ['DONE'], status: 0 };
   }
 
   close(): void {
-    this.channel.close();
+    this.channel.shutdown();
   }
 
   private renegotiate(): DialogueStep {
@@ -74,7 +92,7 @@ export class SClientDialogue {
   }
 
   private interrupted(command: string, error: QueuedError): DialogueStep {
-    this.channel.close();
+    this.channel.shutdown();
     return { output: '', notices: [command, printErrors(this.host, [error])], status: 1 };
   }
 }

@@ -21,6 +21,7 @@ import type { TrafficProtection } from '@/network/tls/trafficProtection';
 import { suiteInfo, type Tls13Traffic } from '@/network/tls/suite13';
 import { nextTrafficSecret } from '@/network/tls/keySchedule';
 import { decodeHandshakeMessage } from '@/network/tls/messages';
+import type { ContentType } from '@/network/tls/types';
 import { concatBytes } from '@/crypto/encoding';
 
 function isLegacy(traffic: TrafficProtection): traffic is Exclude<TrafficProtection, string | Tls13Traffic> {
@@ -49,18 +50,18 @@ function keys(traffic: string | Tls13Traffic): RecordKeys {
  * consuming one sequence number per record.
  */
 export function encryptApplicationData(
-  traffic: TrafficProtection, startSeq: number, plaintext: Uint8Array,
+  traffic: TrafficProtection, startSeq: number, plaintext: Uint8Array, contentType: ContentType = 'application_data',
 ): EncryptedApplicationData {
   if (isLegacy(traffic)) {
     let legacySeq = startSeq;
-    const sealed = fragmentPlaintext('application_data', plaintext, traffic.maxFragment).map((record): TlsRecord => traffic.seal(legacySeq++, record));
+    const sealed = fragmentPlaintext(contentType, plaintext, traffic.maxFragment).map((record): TlsRecord => traffic.seal(legacySeq++, record));
     return { records: sealed, nextSeq: legacySeq };
   }
   const k = keys(traffic);
   const limit = typeof traffic === 'string' ? undefined : traffic.maxFragment;
   const base = typeof traffic === 'string' ? 0 : traffic.sequenceBase ?? 0;
   const padding = typeof traffic === 'string' ? 0 : traffic.paddingBlock ?? 0;
-  const records = fragmentAsRecords('application_data', plaintext, true, limit).map((record) => paddedToBlock(record, padding));
+  const records = fragmentAsRecords(contentType, plaintext, true, limit).map((record) => paddedToBlock(record, padding));
   let seq = startSeq;
   const encrypted = records.map((record): TlsRecord => sealRecord(k, base + seq++, record));
   return { records: encrypted, nextSeq: seq };
@@ -109,7 +110,7 @@ export function decryptApplicationData(
         return { plaintext: joinedPlaintext(opened), nextSeq: legacySeq, renegotiation: { records: records.slice(index), sequence: legacySeq } };
       }
       legacySeq++;
-      opened.push(plain);
+      if (plain.contentType === 'application_data') opened.push(plain);
     }
     return { plaintext: joinedPlaintext(opened), nextSeq: legacySeq };
   }

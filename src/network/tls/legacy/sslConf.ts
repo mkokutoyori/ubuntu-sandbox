@@ -19,6 +19,7 @@ export interface SslConfState {
   signatureSchemes: string[] | null;
   clientSignatureSchemes: string[] | null;
   recordPadding: number;
+  middleboxCompat: boolean;
   verifyMode: { request: boolean; require: boolean } | null;
 }
 
@@ -26,7 +27,7 @@ export function createSslConfState(): SslConfState {
   return {
     minProtocol: null, maxProtocol: null, protocolSwitches: new Map(), cipherString: null,
     tls13Ciphersuites: null, groups: null, serverPreference: null, sessionTicket: null,
-    extendedMasterSecret: null, options: new Set(), signatureSchemes: null, clientSignatureSchemes: null, recordPadding: 0, verifyMode: null,
+    extendedMasterSecret: null, options: new Set(), signatureSchemes: null, clientSignatureSchemes: null, recordPadding: 0, middleboxCompat: true, verifyMode: null,
   };
 }
 
@@ -109,6 +110,7 @@ const SWITCH_EFFECTS: Readonly<Record<string, (state: SslConfState) => void>> = 
   no_tls1_2: (s) => { s.protocolSwitches.set('1.2', false); },
   no_tls1_3: (s) => { s.protocolSwitches.set('1.3', false); },
   no_ticket: (s) => { s.sessionTicket = false; },
+  no_middlebox: (s) => { s.middleboxCompat = false; },
   serverpref: (s) => { s.serverPreference = true; },
 };
 
@@ -140,7 +142,7 @@ const OPTION_LIST: readonly { readonly name: string; readonly inverted: boolean;
   { name: 'NoRenegotiation', inverted: false },
   { name: 'AllowNoDHEKEX', inverted: false },
   { name: 'PrioritizeChaCha', inverted: false },
-  { name: 'MiddleboxCompat', inverted: false },
+  { name: 'MiddleboxCompat', inverted: false, effect: (s, on) => { s.middleboxCompat = on; } },
   { name: 'AntiReplay', inverted: false },
   { name: 'ExtendedMasterSecret', inverted: false, effect: (s, on) => { s.extendedMasterSecret = on; } },
   { name: 'CANames', inverted: false },

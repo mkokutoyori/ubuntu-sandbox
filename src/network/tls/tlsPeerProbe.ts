@@ -13,6 +13,7 @@ import type { OcspResponseMessage } from '../pki/OcspWire';
 import { runTlsHandshakeOverSocket } from '../http/https/TlsRecordWire';
 import type { PortNumber } from '../core/ports/PortNumber';
 import type { IPAddress, IPv6Address } from '../core/types';
+import { HandshakeTracer } from './handshakeTrace';
 import { negotiateStartTls, openProxyTunnel, type ProxyTunnel, type StartTlsOutcome, type StartTlsRequest } from './startTls';
 
 export interface TlsHandshakeDetails {
@@ -50,6 +51,7 @@ export interface TlsProbeOutcome {
   readonly completed?: boolean;
   readonly peerAccepted?: boolean;
   readonly clearText?: StartTlsOutcome;
+  readonly tracer?: HandshakeTracer;
 }
 
 export interface TlsProbeOptions {
@@ -78,6 +80,7 @@ export interface TlsProbeOptions {
   readonly signatureSchemes?: readonly string[];
   readonly clientSignatureSchemes?: readonly string[];
   readonly recordPadding?: number;
+  readonly middleboxCompatibility?: boolean;
   readonly selectClientCertificate?: CertificateSelection;
   readonly certificateAuthorities?: readonly string[];
   readonly additionalExtensions?: readonly number[];
@@ -86,6 +89,7 @@ export interface TlsProbeOptions {
   readonly allowsUnsafeLegacyRenegotiation?: boolean;
   readonly maxFragmentLength?: number;
   readonly maxSendFragment?: number;
+  readonly traces?: boolean;
   readonly keyLog?: (line: string) => void;
   readonly exporter?: { readonly label: string; readonly length: number };
 }
@@ -130,6 +134,7 @@ export function probeTlsPeer(
     ...(options.certificateAuthorities !== undefined ? { certificateAuthorities: options.certificateAuthorities } : {}),
     ...(options.additionalExtensions !== undefined ? { additionalExtensions: options.additionalExtensions } : {}),
     ...(options.sendsFallbackSignal === true ? { sendsFallbackSignal: true } : {}),
+    ...(options.middleboxCompatibility === true ? { middleboxCompatibility: true } : {}),
     ...(options.recordPadding ? { recordPadding: options.recordPadding } : {}),
     ...(options.offersSessionTicket === false ? { offersSessionTicket: false } : {}),
     ...(options.allowsUnsafeLegacyRenegotiation === true ? { allowUnsafeLegacyRenegotiation: true } : {}),
@@ -147,13 +152,15 @@ export function probeTlsPeer(
     ...(options.resumptionTicket && options.earlyData ? { earlyData: options.earlyData } : {}),
   });
 
+  const tracer = options.traces === true ? new HandshakeTracer(session) : null;
   let bytesRead = 0;
   let bytesWritten = 0;
   let answeredInClear = false;
   const counted = {
-    write: (data: string): unknown => { bytesWritten += data.length; return socket.write(data); },
-    onData: (callback: Parameters<typeof socket.onData>[0]) => socket.onData((data) => { if (bytesRead === 0 && String(data).length > 0) answeredInClear = !isTlsRecord(String(data)); bytesRead += String(data).length; callback(data); }),
+    write: (data: string): unknown => { tracer?.record(true, data); bytesWritten += data.length; return socket.write(data); },
+    onData: (callback: Parameters<typeof socket.onData>[0]) => socket.onData((data) => { tracer?.record(false, String(data)); if (bytesRead === 0 && String(data).length > 0) answeredInClear = !isTlsRecord(String(data)); bytesRead += String(data).length; callback(data); }),
     setNoDelay: (value: boolean) => socket.setNoDelay?.(value),
+    close: () => socket.close(),
   };
   try {
     runTlsHandshakeOverSocket(counted as unknown as Parameters<typeof runTlsHandshakeOverSocket>[0], session);
@@ -171,7 +178,7 @@ export function probeTlsPeer(
   const completed = session.result === 'success';
   const protocolVersion = session.negotiatedVersion;
   const alert = session.lastAlert?.description ?? null;
-  const channel = new TlsClientChannel(socket, session);
+  const channel = new TlsClientChannel(counted as unknown as typeof socket, session);
   let received: Uint8Array | undefined;
   if (completed && options.send !== undefined && options.send.length > 0) received = channel.exchange(options.send);
   const keepOpen = completed && options.keepOpen === true;
@@ -181,11 +188,11 @@ export function probeTlsPeer(
     return {
       ok: false,
       reason: session.lacksProtocol ? 'no protocols available' : answeredInClear ? 'wrong version number' : session.lastAlert?.description ?? 'no certificate presented',
-      certificate: null, cipherSuite, protocolVersion, ...(clearText === undefined ? {} : { clearText }), alert: session.peerAlert?.description ?? null, verified: false, bytesRead, bytesWritten,
+      certificate: null, cipherSuite, protocolVersion, ...(clearText === undefined ? {} : { clearText }), ...(tracer === null ? {} : { tracer }), alert: session.peerAlert?.description ?? null, verified: false, bytesRead, bytesWritten,
     };
   }
   const { exporter } = options;
-  return { ok: true, completed, peerAccepted: session.peerVerified || options.abortsOnUntrustedPeer !== true, ...(clearText === undefined ? {} : { clearText }), certificate, cipherSuite, protocolVersion, alert, verified: succeeded, staple: session.receivedStaple, ...(received ? { received } : {}), chain: session.peerCertificateChain,
+  return { ok: true, completed, peerAccepted: session.peerVerified || options.abortsOnUntrustedPeer !== true, ...(clearText === undefined ? {} : { clearText }), ...(tracer === null ? {} : { tracer }), certificate, cipherSuite, protocolVersion, alert, verified: succeeded, staple: session.receivedStaple, ...(received ? { received } : {}), chain: session.peerCertificateChain,
     ...(keepOpen ? { channel } : {}),
     details: {
       peerSignature: session.peerSignature, serverTempKey: session.serverTempKey, bytesRead, bytesWritten,

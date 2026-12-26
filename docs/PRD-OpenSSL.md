@@ -466,7 +466,7 @@ honnête, nommé au §12.
 | `req` | R | P3 | **le geste attendu** : `-x509`, `-new`, `-newkey rsa:N`, `-key`, `-keyout`, `-out`, `-days`, `-subj`, `-nodes`, `-noenc`, `-text`, `-noout`, `-verify`, `-config`, `-addext`, `-sha256` |
 | `rsa` | R | P3 | `-in`, `-out`, `-pubout`, `-text`, `-noout`, `-modulus`, `-check` |
 | `rsautl` | R | P6 | déprécié en faveur de `pkeyutl`, gardé pour les TP anciens |
-| `s_client` | R | P7 | vrai TCP + TLS réel du dépôt : `-connect`, `-servername`, `-showcerts`, `-CAfile`, `-verify`, `-quiet`, `-tls1_2`, `-tls1_3` |
+| `s_client` | R | P7 | table d'options complète de 3.0.2, vérification, DANE, STARTTLS, mandataire, reprise, export de clés, traces (`-state`, `-msg`, `-debug`, `-trace`) comparées au vrai outil ; restent `-security_debug`, `-psk*`, `-dtls*` |
 | `s_server` | R | P7 | `-accept`, `-cert`, `-key`, `-www` |
 | `s_time` | X | — | mesure de débit : P5 du §5 l'interdit |
 | `sess_id` | R | — |  |

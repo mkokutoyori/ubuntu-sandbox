@@ -15,7 +15,9 @@ import type { TlsProtocolVersion } from '@/network/tls/legacy/legacyCipherSuites
 import { sslSessionFromPem, sslSessionToPem, SSL_SESSION_LABEL } from '@/network/tls/sslSession';
 import { sslSessionToResumable } from '@/network/tls/sslSessionBridge';
 import { START_TLS_PROTOCOLS, type StartTlsProtocol } from '@/network/tls/startTls';
-import type { TlsProbeOptions } from '@/network/tls/tlsPeerProbe';
+import { HANDSHAKE_MESSAGE, type HandshakeTracer, type TraceEvent } from '@/network/tls/handshakeTrace';
+import type { TlsProbeOptions, TlsProbeOutcome } from '@/network/tls/tlsPeerProbe';
+import { PROTOCOL_VERSION_WIRE } from '@/network/tls/legacy/legacyCipherSuites';
 import { CommandSession, resultOf } from './CommandSession';
 import { engineMessage } from './OpenSslLibraryContext';
 import { LOADABLE_ENGINES } from './OpenSslInstallation';
@@ -34,8 +36,9 @@ import { ocspResponseText } from './OcspText';
 import { parsedHostAndService, type HostAndService } from './OpenSslTarget';
 import { storeFromLocations, type StoreLocations, type TrustStore } from './OpenSslTrust';
 import { pathParametersFrom } from './OpenSslVerificationOptions';
+import { HandshakeNarration, keyExchangeName } from './HandshakeNarration';
 import { ReportingVerifier } from './PeerVerification';
-import { SClientDialogue } from './SClientDialogue';
+import { SClientDialogue, type Spoken } from './SClientDialogue';
 import { builtChain, chainFromStore, configuredTls, type Credential } from './TlsContextOptions';
 import { S_CLIENT_TABLE } from './TlsOptionTables';
 
@@ -94,6 +97,10 @@ class ClientCommand extends CommandSession {
   private interleaved = '';
   private saidBefore = 0;
   private selectionErrors: readonly QueuedError[] = [];
+  private narration: HandshakeNarration | null = null;
+  private tracer: HandshakeTracer | null = null;
+  private arrivals: readonly TraceEvent[] = [];
+  private followed: Spoken[] | null = null;
 
   constructor(private readonly host: OpenSslHost, private readonly line: CommandLine, private readonly interactive: boolean) { super(); }
 
@@ -109,7 +116,9 @@ class ClientCommand extends CommandSession {
     return this.connected(destination, target, context, source, proxy !== null);
   }
 
-  private get quiet(): boolean { return this.line.has('quiet') || this.line.has('brief'); }
+  private get quiet(): boolean { return (this.line.has('quiet') || this.line.has('brief')) && !this.line.has('debug'); }
+
+  private get traces(): boolean { return ['msg', 'trace', 'state', 'debug', 'tlsextdebug'].some((name) => this.line.has(name)); }
 
   private print(...lines: readonly string[]): void {
     if (this.quiet || lines.length === 0) return;
@@ -181,7 +190,10 @@ class ClientCommand extends CommandSession {
     if (name === 'maxfraglen' && !FRAGMENT_LENGTHS.includes(Number(value))) {
       this.refuse(`s_client: Max Fragment Len ${Number(value)} is out of permitted valuess_client: Use -help for summary.`);
     }
-    if (name === 'msgfile' && this.host.writeErrno(value) !== null) this.refuse(`Error writing file ${value}`);
+    if (name === 'msgfile') {
+      if (this.host.writeErrno(value) !== null) this.refuse(`Error writing file ${value}`);
+      this.host.writeFile(value, '');
+    }
   }
 
   private target(): HostAndService {
@@ -467,6 +479,7 @@ class ClientCommand extends CommandSession {
       ...(configuration.signatureSchemes === null ? {} : { signatureSchemes: configuration.signatureSchemes }),
       ...(configuration.clientSignatureSchemes === null ? {} : { clientSignatureSchemes: configuration.clientSignatureSchemes }),
       ...(configuration.recordPadding === 0 ? {} : { recordPadding: configuration.recordPadding }),
+      ...(configuration.middleboxCompat ? { middleboxCompatibility: true } : {}),
       ...(configuration.groups === null ? {} : { supportedGroups: configuration.groups }),
       ...(configuration.sessionTicket === false ? { offersSessionTicket: false } : {}),
       ...(line.has('legacy_server_connect') || line.has('legacy_renegotiation') ? { allowsUnsafeLegacyRenegotiation: true } : {}),
@@ -476,6 +489,7 @@ class ClientCommand extends CommandSession {
         : startTls === undefined ? {} : { startTls: { protocol: startTls as StartTlsProtocol, host: target.host ?? '', ...this.mailName() } }),
       ...(line.has('keymatexport') ? { exporter: this.exporter()! } : {}),
       ...(line.has('keylogfile') ? { keyLog: (entry) => this.logKey(entry) } : {}),
+      ...(this.traces ? { traces: true } : {}),
       abortsOnUntrustedPeer: line.has('verify') || line.has('verify_return_error'), keepOpen: true,
     };
   }
@@ -519,7 +533,10 @@ class ClientCommand extends CommandSession {
     let connection: PeerConnection | null = null;
     for (let attempt = 0; attempt < attempts; attempt++) {
       if (connection !== null) this.print('drop connection and then reconnect');
-      connection?.outcome.channel?.close();
+      if (connection !== null) {
+        connection.outcome.channel?.shutdown();
+        this.narration?.continued(this.tracer!.drain());
+      }
       const earlier: TlsProbeOptions = connection === null ? {} : this.resumption(connection);
       const next: PeerConnection | OpenSslResult = this.attempt(destination, context, { ...options, ...earlier }, serverName, connection);
       if ('stderr' in next) return this.answered(next);
@@ -552,15 +569,53 @@ class ClientCommand extends CommandSession {
     this.print(`CONNECTED(0000000${FIRST_DESCRIPTOR + Number(this.line.has('keylogfile')) + Number(this.line.has('msgfile'))})`, ...(this.line.has('nbio') ? ['Turned on non blocking io'] : []));
     this.say(...(outcome.clearText?.notices ?? []));
     const answered = outcome.protocolVersion !== null && outcome.protocolVersion !== undefined && outcome.certificate !== null;
-    if (answered && serverName === undefined && !this.line.has('noservername')) this.say("Can't use SSL_get_servername");
-    this.say(...notices);
-    if (this.line.has('status') && answered) this.printStaple(outcome.staple ?? null);
+    const namelessness = answered && serverName === undefined && !this.line.has('noservername') ? ["Can't use SSL_get_servername"] : [];
+    const showStaple = (): void => { if (this.line.has('status') && answered) this.printStaple(outcome.staple ?? null); };
+    if (outcome.tracer === undefined) {
+      this.say(...namelessness, ...notices);
+      showStaple();
+    } else this.narrate(outcome, options, { [outcome.protocolVersion === '1.3' ? HANDSHAKE_MESSAGE.encryptedExtensions : HANDSHAKE_MESSAGE.serverHello]: () => this.say(...namelessness),
+      [HANDSHAKE_MESSAGE.certificate]: () => this.say(...notices), [outcome.protocolVersion === '1.3' ? HANDSHAKE_MESSAGE.finished : HANDSHAKE_MESSAGE.serverHelloDone]: showStaple });
     const resumed = outcome.details?.resumed === true;
     const known: VerifyErrorCode = resumed ? (previous?.verification ?? this.storedVerification(options)) : verifier.error;
     return {
       outcome, verification: known, peerName: resumed ? null : verifier.peerName, daneMatch: resumed ? null : verifier.daneMatch, latestVersion: options.versions?.[options.versions.length - 1] ?? '1.3',
       now: this.host.now(), ...(serverName === undefined ? {} : { serverName }),
     };
+  }
+
+  private narrate(outcome: TlsProbeOutcome, options: TlsProbeOptions, steps: Readonly<Record<number, () => void>>): void {
+    const { line } = this;
+    const latest = PROTOCOL_VERSION_WIRE[options.versions?.[options.versions.length - 1] ?? '1.3'];
+    this.tracer = outcome.tracer!;
+    this.narration = new HandshakeNarration({
+      messages: line.lastOf(['msg', 'trace']) === undefined ? null : line.lastOf(['msg', 'trace']) === 'msg' ? 'bytes' : 'decoded',
+      states: line.has('state'), transfers: line.has('debug'), extensions: line.has('tlsextdebug'),
+    }, {
+      output: (text) => { if (!this.quiet) this.tell(text); }, messages: (text) => this.traceMessage(text),
+      notice: (text) => { if (this.followed === null) this.say(text); else this.followed.push({ notice: text }); },
+    }, latest, outcome.protocolVersion ? PROTOCOL_VERSION_WIRE[outcome.protocolVersion as TlsProtocolVersion] : latest, keyExchangeName(outcome.cipherSuite));
+    this.arrivals = this.narration.handshake(this.tracer.drain(), outcome.completed === true, outcome.peerAccepted === false, (message) => steps[message]?.());
+  }
+
+  private traceMessage(text: string): void {
+    const path = this.line.value('msgfile');
+    if (path === undefined) this.tell(text);
+    else if (text !== '') this.host.writeFile(path, `${this.host.readFile(path) ?? ''}${text}`);
+  }
+
+  private tell(text: string): void {
+    if (this.followed === null) this.write(text);
+    else if (text !== '') this.followed.push({ output: text });
+  }
+
+  private follow(ended: boolean): readonly Spoken[] {
+    const followed: Spoken[] = [];
+    this.followed = followed;
+    this.narration!.continued(this.tracer!.drain());
+    if (ended) this.narration!.drained();
+    this.followed = null;
+    return followed;
   }
 
   private storedVerification({ resumptionTicket, legacySession }: TlsProbeOptions): VerifyErrorCode {
@@ -578,9 +633,11 @@ class ClientCommand extends CommandSession {
   }
 
   private failed(connection: PeerConnection, settings: ReportSettings, full: boolean): OpenSslResult {
+    this.narration?.leave(this.arrivals);
     const errors = this.selectionErrors.length > 0 ? this.selectionErrors : handshakeErrors(connection.outcome);
     if (errors.length > 0) this.say(printErrors(this.host, errors));
     this.print(...connectionReport(connection, settings, full));
+    this.narration?.drained();
     return this.concluded(1);
   }
 
@@ -598,14 +655,18 @@ class ClientCommand extends CommandSession {
     const { outcome } = connection;
     const dialogue = new SClientDialogue(host, outcome.channel!, {
       version: outcome.protocolVersion ?? '1.3', convertsLineEnds: line.has('crlf'), readsCommands: endsOnInput && !line.has('nocommands'), quiet: !endsOnInput,
+      ...(this.narration === null ? {} : { follow: (ended) => this.follow(ended) }),
     });
     if (this.interactive) {
+      this.narration?.continued(this.arrivals);
       this.print(...ticketReport(connection));
       return this.concluded(0, { dialogue });
     }
-    const { output, notices, status } = dialogue.replay(host.stdin() ?? '');
-    if (output !== '') this.write(output);
-    this.say(...notices);
+    this.narration?.leave(this.arrivals);
+    const status = dialogue.replay(host.stdin() ?? '', (spoken) => {
+      if (spoken.output !== undefined) this.write(spoken.output);
+      if (spoken.notice !== undefined) this.say(spoken.notice);
+    });
     if (!endsOnInput) this.print('closed');
     if (line.has('prexit')) this.print(...connectionReport(connection, settings, true));
     return this.concluded(status ?? 0);

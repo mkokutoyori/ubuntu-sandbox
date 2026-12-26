@@ -26,7 +26,7 @@ export interface TlsPeerChannelPort {
   keyUpdate(requestUpdate: boolean): void;
   renegotiate(): boolean;
   onPush(handler: (text: string) => void): void;
-  close(): void;
+  shutdown(): void;
 }
 
 export interface TlsServerStatistics {

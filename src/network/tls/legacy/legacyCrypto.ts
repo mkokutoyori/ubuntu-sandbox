@@ -160,6 +160,10 @@ export class LegacyRecordProtection {
 
   get cipherSuite(): string { return this.suite.name; }
 
+  afresh(): LegacyRecordProtection {
+    return new LegacyRecordProtection(this.version, this.suite, this.keys);
+  }
+
   private header(record: TlsRecord, length: number, seq: number): Uint8Array {
     const wire = PROTOCOL_VERSION_WIRE[this.version];
     return concatBytes([seqBytes(seq), Uint8Array.from([

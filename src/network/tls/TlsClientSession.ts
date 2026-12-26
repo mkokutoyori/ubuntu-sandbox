@@ -46,6 +46,7 @@ import {
 import { LegacyClientHandshake, newHelloRandom } from './legacy/LegacyHandshake';
 import { cipherKeyBits, tlsUnique } from './channelBinding';
 import { hexToBytes } from '@/crypto/encoding';
+import type { LegacyRecordProtection } from './legacy/legacyCrypto';
 import type { TrafficProtection } from './trafficProtection';
 import { suiteInfo } from './suite13';
 import type { Tls13Hash } from './hkdf';
@@ -55,7 +56,7 @@ import { isValidMaxFragmentLength, DEFAULT_MAX_FRAGMENT } from './maxFragment';
 import type { ResumableLegacySession } from './legacy/legacySessions';
 import { randomHex } from './legacy/LegacyHandshake';
 import { earlyTrafficSecret, sealEarlyData, sealEndOfEarlyData } from './earlyData';
-import { sealFlight, openFlight, openLeadingHandshake, withoutChangeCipherSpec } from './handshakeProtection';
+import { COMPATIBILITY_CHANGE_CIPHER_SPEC, sealFlight, openFlight, openLeadingHandshake, withoutChangeCipherSpec } from './handshakeProtection';
 
 export interface TlsClientConfig {
   readonly verifier: CertificateVerifier;
@@ -125,6 +126,7 @@ export interface TlsClientConfig {
   readonly keyLog?: (line: string) => void;
   readonly maxSendFragment?: number;
   readonly recordPadding?: number;
+  readonly middleboxCompatibility?: boolean;
   readonly offersSessionTicket?: boolean;
 }
 
@@ -140,6 +142,8 @@ export interface ClientCredential {
   readonly chain: readonly X509Certificate[];
   readonly privateKey: PkiPrivateKey;
 }
+
+const FIRST_RECORD_VERSION = 0x0301;
 
 export type CertificateSelection = (request: RequestedClientCertificate) => ClientCredential | null;
 
@@ -279,14 +283,23 @@ export class TlsClientSession {
     };
   }
 
+  legacyProtection(sent: boolean): LegacyRecordProtection | null {
+    const traffic = this.legacy?.traffic ?? null;
+    return traffic === null ? null : sent ? traffic.outbound : traffic.inbound;
+  }
+
   private legacyExt: LegacyClientExtensions | null = null;
+
+  private get middleboxCompatible(): boolean {
+    return this.config.middleboxCompatibility === true && this.offersTls13();
+  }
 
   private legacyExtensions(): LegacyClientExtensions {
     if (this.legacyExt === null) {
       const session = this.config.legacySession ?? null;
       const resumable = session !== null && this.legacyVersions().includes(session.state.version);
       this.legacyExt = {
-        sessionId: resumable ? (session!.state.id !== '' ? session!.state.id : randomHex(32)) : '',
+        sessionId: resumable ? (session!.state.id !== '' ? session!.state.id : randomHex(32)) : this.middleboxCompatible ? randomHex(32) : '',
         extendedMasterSecret: this.config.extendedMasterSecret !== false,
         renegotiationInfo: '',
         sessionTicket: this.config.offersSessionTicket === false ? null : resumable ? (session!.ticket ?? '') : '',
@@ -368,7 +381,7 @@ export class TlsClientSession {
     // faire — elle échoue avant d'écrire, plutôt que d'ouvrir une
     // conversation qu'elle ne peut pas conclure.
     if (this.supportedGroups.length === 0 && this.offersTls13()) { this.fail('handshake_failure'); return []; }
-    if (this.versions.length === 0) { this.fail('protocol_version'); return []; }
+    if (this.versions.length === 0) { this.fail('protocol_version'); return [alertToRecord(this.lastAlert!)]; }
     if (this.policy.error !== null) { this.fail('handshake_failure'); return []; }
     this.clientRandom = newHelloRandom();
     const records = this.sendClientHello(this.supportedGroups[0] ?? '');
@@ -378,7 +391,7 @@ export class TlsClientSession {
     this.earlySecret = earlyTrafficSecret(this.pskInput, transcriptHash([this.lastClientHelloBytes], hash), hash);
     const early = sealEarlyData(this.earlySecret, ticket.cipherSuite, this.config.earlyData, 0);
     this.earlySequence = early.nextSequence;
-    return [...records, ...early.records];
+    return [...records, ...(this.middleboxCompatible ? [COMPATIBILITY_CHANGE_CIPHER_SPEC] : []), ...early.records];
   }
 
   private sendClientHello(group: string): readonly TlsRecord[] {
@@ -414,7 +427,9 @@ export class TlsClientSession {
     this.lastClientHelloBytes = clientHelloBytes;
     this.transcript.push(clientHelloBytes);
     this.state = 'awaiting-server-flight';
-    return fragmentAsRecords('handshake', clientHelloBytes, false);
+    const records = fragmentAsRecords('handshake', clientHelloBytes, false);
+    if (!this.retried) return records.map((record) => ({ ...record, legacyVersion: FIRST_RECORD_VERSION }));
+    return this.middleboxCompatible ? [COMPATIBILITY_CHANGE_CIPHER_SPEC, ...records] : records;
   }
 
   private obfuscatedTicketAge(ticket: SessionTicket): number {
@@ -842,7 +857,8 @@ export class TlsClientSession {
         protocolVersion: '1.3', alpnProtocol: this.negotiatedAlpnProtocol, resumed: sessionResumed,
       },
     });
-    return [...endOfEarlyData, ...sealFlight(handshakePhase.clientHandshakeTrafficSecret, serverHello.cipherSuite, 0, encodeMessages(finalBundle), undefined, this.config.recordPadding).records];
+    const announced = this.middleboxCompatible && !this.retried && this.earlySecret === null;
+    return [...endOfEarlyData, ...(announced ? [COMPATIBILITY_CHANGE_CIPHER_SPEC] : []), ...sealFlight(handshakePhase.clientHandshakeTrafficSecret, serverHello.cipherSuite, 0, encodeMessages(finalBundle), undefined, this.config.recordPadding).records];
   }
 
   /**
