@@ -27,7 +27,9 @@ import type { LdapBindCheck } from './ldap/LdapServer';
 import type { AdUser, AdGroup, AdComputer, AdOrgUnit, Gpo, GpoSettings, GpoAccountPolicy, GpoRegistryValue, GpoLinkInfo, AdFineGrainedPasswordPolicy, AdAccessRule, AdGenericObject, AdServiceAccount } from './AdTypes';
 import { DEFAULT_CONTAINERS, DEFAULT_GROUPS } from './adDefaultObjects';
 import { DEFAULT_LOCKOUT_POLICY, DEFAULT_PASSWORD_AGE_DAYS, canonicalGpRegistryType, decodeGpLink, encodeGpLink, encodeGpLinksInOrder, orderedGpLinks, placeGpLink, gpRegistryValueProblem, normalisedPolicyKey } from './AdTypes';
-import { containerChain, resolveGroupPolicy, type GpoContainerReader, type GroupPolicyResult } from './GpoResolution';
+import { containerChain, effectiveGpLinks, resolveGroupPolicy, type GpoContainerReader, type GroupPolicyResult, type PolicyTarget } from './GpoResolution';
+import { accessRulesOf, defaultGpoSecurity, gpoTrustees, securityOfAccessRules, withGpoPermission, type GpoPermission, type GpoPermissionLevel } from './gpoSecurity';
+import { wmiFilterIdOf, wmiFilterReference, type GpoWmiFilter } from './gpoWmiFilter';
 import { generateId } from '@/network/core/types';
 import {
   type HighWatermarkVector, emptyHighWatermarkVector, recordUsn, cloneHighWatermarkVector,
@@ -143,6 +145,25 @@ export interface DirectoryDelta {
   schema: { attributes: AttributeSchema[]; classes: ObjectClassSchema[] };
   highWatermark?: Array<[string, number]>;
 }
+
+export interface GpInheritanceInfo {
+  readonly dn: string;
+  readonly containerType: 'OU' | 'Domain';
+  readonly gpoInheritanceBlocked: boolean;
+  readonly gpoLinks: readonly GpoLinkInfo[];
+  readonly inheritedGpoLinks: readonly GpoLinkInfo[];
+}
+
+export interface GpoPermissionInfo {
+  readonly trustee: string;
+  readonly sid: string;
+  readonly trusteeType: string;
+  readonly permission: GpoPermission;
+}
+
+const DIRECTORY_WELL_KNOWN_TRUSTEES: ReadonlyArray<readonly [string, string]> = [
+  ['Authenticated Users', 'S-1-5-11'], ['Everyone', 'S-1-1-0'], ['SYSTEM', 'S-1-5-18'], ['ENTERPRISE DOMAIN CONTROLLERS', 'S-1-5-9'],
+];
 
 function settingsScope(next: GpoSettings, current: GpoSettings): { user: boolean; computer: boolean } {
   if (next.registryPolicy === undefined) return { user: false, computer: true };
@@ -507,6 +528,9 @@ export class DirectoryStore {
     this.tree.addEntry(this.ouDn('Domain Controllers'), { objectClass: ['top', 'organizationalUnit'], ou: ['Domain Controllers'] });
     this.tree.addEntry([...parseDN('CN=System'), ...this.tree.getRootDn()], { objectClass: ['top', 'container'], cn: ['System'] });
     this.tree.addEntry(this.policiesDn, { objectClass: ['top', 'container'], cn: ['Policies'] });
+    const wmiPolicyDn = [...parseDN('CN=WMIPolicy,CN=System'), ...this.tree.getRootDn()];
+    this.tree.addEntry(wmiPolicyDn, { objectClass: ['top', 'container'], cn: ['WMIPolicy'] });
+    this.tree.addEntry(this.cnDn('SOM', wmiPolicyDn), { objectClass: ['top', 'container'], cn: ['SOM'] });
     this.tree.addEntry(this.pswdSettingsDn, { objectClass: ['top', 'container'], cn: ['Password Settings Container'] });
     this.tree.addEntry(this.configurationDn, { objectClass: ['top', 'container'], cn: ['Configuration'] });
     this.tree.addEntry([...parseDN('CN=Partitions'), ...this.configurationDn], { objectClass: ['top', 'container'], cn: ['Partitions'] });
@@ -723,6 +747,8 @@ export class DirectoryStore {
       versions: decodeGpoVersion(Number(firstOf(entry.attributes.get('versionnumber'))) || 0),
       description: firstOf(entry.attributes.get('description')),
       name: firstOf(entry.attributes.get('displayname')),
+      flags: Number(firstOf(entry.attributes.get('flags'))) || 0,
+      wmiFilter: this.wmiFilterAt(wmiFilterIdOf(firstOf(entry.attributes.get('gpcwqlfilter'))) ?? '')?.name ?? '',
       links: this.tree.allDescendants(this.tree.getRootDn())
         .filter(e => (e.attributes.get('gplink') ?? []).some(v => decodeGpLink(v).gpoDn.toLowerCase() === gpoDn.toLowerCase()))
         .map(e => formatDN(e.dn)),
@@ -803,7 +829,7 @@ export class DirectoryStore {
     return { ok: true, message: '' };
   }
 
-  resultantSetOfPolicy(computerName?: string, userSam?: string): GroupPolicyResult {
+  resultantSetOfPolicy(computerName?: string, userSam?: string, target?: PolicyTarget): GroupPolicyResult {
     const rootDn = formatDN(this.tree.getRootDn());
     const computer = computerName ? this.findComputerEntry(computerName) : null;
     const user = userSam ? this.findUserEntry(userSam) : null;
@@ -811,6 +837,7 @@ export class DirectoryStore {
       this.gpoReader(),
       computer ? containerChain(formatDN(computer.dn), rootDn) : [rootDn],
       user ? containerChain(formatDN(user.dn), rootDn) : undefined,
+      target,
     );
   }
 
@@ -832,9 +859,84 @@ export class DirectoryStore {
         const entry = this.gpoEntryAt(dn);
         if (!entry) return null;
         const gpo = this.projectGpo(entry);
-        return { name: gpo.name, settings: gpo.settings };
+        return {
+          name: gpo.name, settings: gpo.settings, flags: gpo.flags, security: this.gpoSecurity(entry),
+          wmiFilter: firstOf(entry.attributes.get('gpcwqlfilter')),
+        };
       },
+      readWmiFilter: filterId => this.wmiFilterAt(filterId),
     };
+  }
+
+  private wmiFilterDn(filterId: string): string {
+    return `CN=${filterId},CN=SOM,CN=WMIPolicy,CN=System,${formatDN(this.tree.getRootDn())}`;
+  }
+
+  private wmiFilterAt(filterId: string): GpoWmiFilter | null {
+    const entry = filterId === '' ? null : this.gpoEntryAt(this.wmiFilterDn(filterId));
+    return entry === null ? null : { name: firstOf(entry.attributes.get('mswmi-name')), queries: firstOf(entry.attributes.get('mswmi-parm2')) };
+  }
+
+  private gpoSecurity(entry: DirectoryEntry): string {
+    return firstOf(entry.attributes.get('ntsecuritydescriptor')) || defaultGpoSecurity(this.domainSidPrefix);
+  }
+
+  private changeGpo(name: string, type: string, value: string): DirOpResult {
+    const entry = this.findGpoEntry(name);
+    if (!entry) return { ok: false, message: `A GPO with the name "${name}" cannot be found.` };
+    this.tree.modifyEntry(entry.dn, [
+      { op: 'replace', type, values: value === '' ? [] : [value] }, { op: 'replace', type: 'whenChanged', values: [this.now().toISOString()] },
+    ]);
+    return { ok: true, message: '' };
+  }
+
+  setGpoFlags(name: string, flags: number): DirOpResult { return this.changeGpo(name, 'flags', String(flags)); }
+
+  setGpoWmiFilter(name: string, filterName: string): DirOpResult {
+    if (filterName === '') return this.changeGpo(name, 'gPCWQLFilter', '');
+    const filter = this.tree.allDescendants(this.tree.getRootDn()).find(entry =>
+      hasObjectClass(entry, 'msWMI-Som') && firstOf(entry.attributes.get('mswmi-name')).toLowerCase() === filterName.toLowerCase());
+    if (!filter) return { ok: false, message: `Cannot find an object with identity: '${filterName}'.` };
+    return this.changeGpo(name, 'gPCWQLFilter', wmiFilterReference(this.dnsName, firstOf(filter.attributes.get('mswmi-id')) || firstOf(filter.attributes.get('cn'))));
+  }
+
+  gpoPermissions(name: string): GpoPermissionInfo[] | null {
+    const entry = this.findGpoEntry(name);
+    if (!entry) return null;
+    return gpoTrustees(this.gpoSecurity(entry)).map(({ sid, permission }) => ({ ...this.trusteeAt(sid), permission }))
+      .sort((a, b) => (a.trustee.toLowerCase() < b.trustee.toLowerCase() ? -1 : 1));
+  }
+
+  setGpoPermission(name: string, trustee: { name: string; type: string }, level: GpoPermissionLevel, replace: boolean): DirOpResult {
+    const entry = this.findGpoEntry(name);
+    if (!entry) return { ok: false, message: `A GPO with the name "${name}" cannot be found.` };
+    const sid = this.trusteeSid(trustee.name, trustee.type);
+    if (sid === null) return { ok: false, message: `Cannot find an object with identity: '${trustee.name}'.` };
+    const security = this.gpoSecurity(entry);
+    const next = withGpoPermission(security, sid, level, replace);
+    return next === security ? { ok: true, message: '' } : this.changeGpo(name, 'nTSecurityDescriptor', next);
+  }
+
+  private trusteeAt(sid: string): Omit<GpoPermissionInfo, 'permission'> {
+    const wellKnown = DIRECTORY_WELL_KNOWN_TRUSTEES.find(([, known]) => known === sid);
+    if (wellKnown !== undefined) return { trustee: wellKnown[0], sid, trusteeType: 'WellKnownGroup' };
+    const [entry] = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'objectSid', value: sid });
+    if (!entry) return { trustee: sid, sid, trusteeType: 'Unknown' };
+    const type = hasObjectClass(entry, 'group') ? 'Group' : hasObjectClass(entry, 'computer') ? 'Computer' : 'User';
+    return { trustee: firstOf(entry.attributes.get('samaccountname')), sid, trusteeType: type };
+  }
+
+  private trusteeSid(name: string, type: string): string | null {
+    const leaf = name.slice(name.lastIndexOf('\\') + 1).toLowerCase();
+    const wellKnown = DIRECTORY_WELL_KNOWN_TRUSTEES.find(([known]) => known.toLowerCase() === leaf);
+    if (wellKnown !== undefined && (type === '' || type.toLowerCase() === 'group')) return wellKnown[1];
+    const names = type === '' || type.toLowerCase() === 'computer' ? [leaf, `${leaf.replace(/\$$/, '')}$`] : [leaf];
+    for (const value of names) {
+      const [entry] = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value });
+      const sid = entry ? firstOf(entry.attributes.get('objectsid')) : '';
+      if (sid !== '' && (type === '' || this.trusteeAt(sid).trusteeType.toLowerCase() === type.toLowerCase())) return sid;
+    }
+    return null;
   }
 
   private linkHolders(gpoDn: string): DirectoryEntry[] {
@@ -923,23 +1025,25 @@ export class DirectoryStore {
     return { ok: true, message: '' };
   }
 
-  getGpInheritance(targetDn: string): { dn: string; gpoInheritanceBlocked: boolean; gpoLinks: GpoLinkInfo[] } | null {
+  private linkInfo(link: ReturnType<typeof decodeGpLink>, target: string): GpoLinkInfo {
+    const gpoEntry = this.gpoEntryAt(link.gpoDn);
+    return {
+      gpoId: gpoEntry ? this.projectGpo(gpoEntry).id : '', displayName: gpoEntry ? firstOf(gpoEntry.attributes.get('displayname')) : link.gpoDn,
+      gpoDn: link.gpoDn, enabled: link.linkEnabled, enforced: link.enforced, order: link.order, target,
+    };
+  }
+
+  getGpInheritance(targetDn: string): GpInheritanceInfo | null {
     const entry = this.resolveTargetEntry(targetDn);
     if (!entry) return null;
     const links = entry.attributes.get('gplink') ?? [];
     return {
       dn: formatDN(entry.dn),
+      containerType: hasObjectClass(entry, 'organizationalUnit') ? 'OU' : 'Domain',
       gpoInheritanceBlocked: firstOf(entry.attributes.get('gpoptions')) === '1',
-      gpoLinks: orderedGpLinks(links.map(decodeGpLink)).map(decoded => {
-        const gpoEntry = this.tree.getByDn(parseDN(decoded.gpoDn));
-        return {
-          displayName: gpoEntry ? firstOf(gpoEntry.attributes.get('displayname')) : decoded.gpoDn,
-          gpoDn: decoded.gpoDn,
-          enabled: decoded.linkEnabled,
-          enforced: decoded.enforced,
-          order: decoded.order,
-        };
-      }),
+      gpoLinks: orderedGpLinks(links.map(decodeGpLink)).map(decoded => this.linkInfo(decoded, formatDN(entry.dn))),
+      inheritedGpoLinks: effectiveGpLinks(this.gpoReader(), containerChain(`CN=,${formatDN(entry.dn)}`, formatDN(this.tree.getRootDn())))
+        .map(({ link, container }, index) => ({ ...this.linkInfo(link, container), order: index + 1 })),
     };
   }
 
@@ -1346,6 +1450,9 @@ export class DirectoryStore {
   constructedAttributes(entry: DirectoryEntry, wanted: readonly string[]): Array<{ type: string; values: string[] }> {
     const asked = new Set(wanted.map(name => name.toLowerCase()));
     const constructors: Array<readonly [string, () => string | null]> = [
+      ...(hasObjectClass(entry, 'groupPolicyContainer') && !entry.attributes.has('ntsecuritydescriptor') ? [
+        ['nTSecurityDescriptor', () => this.gpoSecurity(entry)],
+      ] as const : []),
       ...(dnEquals(entry.dn, this.tree.getRootDn()) ? [
         ['minPwdAge', () => this.ageInterval(this.passwordAgesOf(null).minimum)],
         ['maxPwdAge', () => this.ageInterval(this.passwordAgesOf(null).maximum)],
@@ -1653,6 +1760,16 @@ export class DirectoryStore {
     return this.tree.allDescendants(baseDn)
       .filter(e => opts.includeDeleted || !isSoftDeleted(e))
       .map(e => this.projectGenericObject(e));
+  }
+
+  newObject(name: string, objectClass: string, containerDn: string, attributes: Record<string, string>): DirOpResult {
+    const container = this.resolveTargetEntry(containerDn || formatDN(this.tree.getRootDn()));
+    if (!container) return { ok: false, message: `Cannot find an object with distinguished name: '${containerDn}'.` };
+    const now = this.now().toISOString();
+    return this.tree.addEntry(this.cnDn(name, container.dn), {
+      cn: [name], whenCreated: [now], whenChanged: [now], ...Object.fromEntries(Object.entries(attributes).map(([type, value]) => [type, [value]])),
+      objectClass: ['top', objectClass],
+    });
   }
 
   /** `Set-ADObject -Identity <dn> -Replace @{attr = value}`. */
@@ -2289,12 +2406,17 @@ export class DirectoryStore {
   getAcl(dn: string): AdAccessRule[] | null {
     const entry = this.resolveTargetEntry(dn);
     if (!entry) return null;
+    if (hasObjectClass(entry, 'groupPolicyContainer')) return accessRulesOf(this.gpoSecurity(entry), sid => this.trusteeAt(sid).trustee);
     return this.acls.get(formatDN(entry.dn).toLowerCase()) ?? [];
   }
 
   setAcl(dn: string, rules: AdAccessRule[]): DirOpResult {
     const entry = this.resolveTargetEntry(dn);
     if (!entry) return { ok: false, message: `Cannot find path '${dn}' because it does not exist.` };
+    if (hasObjectClass(entry, 'groupPolicyContainer')) {
+      const security = securityOfAccessRules(rules, name => (name.startsWith('S-1-') ? name : this.trusteeSid(name, '') ?? name));
+      return this.changeGpo(firstOf(entry.attributes.get('displayname')), 'nTSecurityDescriptor', security);
+    }
     const resolved = rules.map(r => ({ ...r, identitySam: this.resolveSidToSam(r.identitySam) }));
     this.acls.set(formatDN(entry.dn).toLowerCase(), resolved);
     return { ok: true, message: '' };

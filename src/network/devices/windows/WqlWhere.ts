@@ -301,6 +301,19 @@ export function parseWqlWhere(text: string): WqlWhere {
   };
 }
 
+const SELECT = /^\s*select\s+(\*|[\w\s,]+?)\s+from\s+(\w+)(?:\s+where\s+([\s\S]+?))?\s*$/i;
+
+export interface WqlSelect {
+  readonly everyProperty: boolean;
+  readonly className: string;
+  readonly where?: string;
+}
+
+export function parseWqlSelect(query: string): WqlSelect | null {
+  const parts = SELECT.exec(query);
+  return parts === null ? null : { everyProperty: parts[1] === '*', className: parts[2], where: parts[3] };
+}
+
 export function selectWhere<T extends Record<string, unknown>>(instances: readonly T[], clause: string, classProperties: readonly string[]): T[] {
   const where = parseWqlWhere(clause);
   const known = new Set(classProperties.map((property) => property.toLowerCase()));

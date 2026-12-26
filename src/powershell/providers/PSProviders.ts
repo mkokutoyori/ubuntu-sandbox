@@ -32,9 +32,10 @@ import type { DhcpFailoverChanges, DhcpFailoverRequest, DhcpFailoverView } from 
 import type {
   DhcpV6OpResult, DhcpV6ScopeInfo, DhcpV6ScopeRequest, DhcpV6LeaseInfo, DhcpV6ReservationInfo, DhcpV6ExclusionInfo,
 } from '@/network/devices/windows/server/dhcp/WindowsDhcpv6';
-import type { GroupWriteOptions, OrgUnitWriteOptions, UserStateChanges, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
+import type { GpInheritanceInfo, GpoPermissionInfo, GroupWriteOptions, OrgUnitWriteOptions, UserStateChanges, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
 
 import type { AccountLockoutState } from '@/network/devices/windows/server/ad/adUser';
+import type { GpoPermissionLevel } from '@/network/devices/windows/server/ad/gpoSecurity';
 import type { AddsForestOptions } from '@/network/devices/windows/server/ad/adFunctionalLevels';
 import type { RemoteDirectoryTarget } from './adRemoteDirectory';
 import type { NetRouteIdentity, NetRouteUpdate } from '@/network/devices/windows/netRoute';
@@ -420,6 +421,7 @@ export interface IAdProvider {
   getGenericObject(dn: string, includeDeleted: boolean): AdGenericObjectInfo | null;
   /** `Get-ADObject -Filter {...} [-SearchBase <dn>] [-IncludeDeletedObjects]`. */
   listGenericObjects(opts: { includeDeleted: boolean; searchBaseDn?: string }): AdGenericObjectInfo[];
+  newGenericObject(name: string, objectClass: string, containerDn: string, attributes: Record<string, string>): AdOpResult;
   /** `Set-ADObject -Identity <dn> -Replace @{attr = value}`. */
   setGenericObject(dn: string, replace: Record<string, string>): AdOpResult;
   /** `Restore-ADObject -Identity <deletedObj> [-TargetPath <ou>]`. */
@@ -657,11 +659,8 @@ export interface IComputerProvider {
 export interface GpoInfo {
   id: string; name: string; description: string; links: string[];
   createdAt: string; modifiedAt: string; versions: { user: number; computer: number };
-  domainName: string; netbiosName: string;
+  domainName: string; netbiosName: string; flags: number; wmiFilter: string;
 }
-
-/** A single `gPLink`, decoded — what `Get-GPInheritance ... GpoLinks | Select DisplayName, Enabled, Enforced, Order` reports per link. */
-export interface GpoLinkResultInfo { displayName: string; enabled: boolean; enforced: boolean; order: number }
 
 export interface GpLinkOptions { linkEnabled?: boolean; enforced?: boolean; order?: number }
 
@@ -689,6 +688,10 @@ export interface IGpoProvider {
   waitMinutes(minutes: number): void;
   refreshDelayMinutes(maxMinutes: number): number;
   newGpo(name: string, description?: string): AdOpResult;
+  setGpoFlags(name: string, flags: number): AdOpResult;
+  setGpoWmiFilter(name: string, filterName: string): AdOpResult;
+  gpoPermissions(name: string): GpoPermissionInfo[] | null;
+  setGpoPermission(name: string, trustee: { name: string; type: string }, level: GpoPermissionLevel, replace: boolean): AdOpResult;
   /** `Remove-GPO` — the GPO and every link to it in the domain. */
   removeGpo(name: string, keepLinks?: boolean): AdOpResult;
   /** `Rename-GPO -Name <old> -TargetName <new>`. */
@@ -710,7 +713,7 @@ export interface IGpoProvider {
   getDomainDn(): string;
   getDomainName(): string;
   setGpInheritance(targetDn: string, blocked: boolean): AdOpResult;
-  getGpInheritance(targetDn: string): { dn: string; gpoInheritanceBlocked: boolean; gpoLinks: GpoLinkResultInfo[] } | null;
+  getGpInheritance(targetDn: string): GpInheritanceInfo | null;
 }
 
 // ── Web Server / IIS role (PRD-Windows-Server.md §5 P11) ────────────────────

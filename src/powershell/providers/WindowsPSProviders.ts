@@ -90,7 +90,7 @@ import type {
   AdAttributeSchemaInfo, AdObjectClassSchemaInfo, AdForestInfo, AdDomainInfo, AdTrustInfo,
   AdReplicationConnectionInfo, AdReplicationFailureInfo, AdPasswordPolicyInfo, AdFineGrainedPasswordPolicyInfo, AdAccessRuleInfo,
   IComputerProvider, DomainMembershipInfo,
-  IGpoProvider, GpoInfo, GpLinkOptions, GpoLinkResultInfo, GpRegistryValueInfo,
+  IGpoProvider, GpoInfo, GpLinkOptions, GpRegistryValueInfo,
   IIisProvider, IisOpResult, WebsiteInfo, AppPoolInfo, NewAppPoolOptions, WebModuleInfo,
   IExchangeProvider, ExchangeOpResult, ExchangeServerInfo,
   MailboxOpResult, MailboxInfo, MailboxStatisticsInfo, MailFolderName,
@@ -120,7 +120,8 @@ import type {
 import { POWERSHELL_HOME, POWERSHELL_HOST_APPLICATION, type PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { AccountLockoutState } from '@/network/devices/windows/server/ad/adUser';
 import type { AddsForestOptions } from '@/network/devices/windows/server/ad/adFunctionalLevels';
-import type { GroupWriteOptions, OrgUnitWriteOptions, UserStateChanges, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
+import type { GpoPermissionLevel } from '@/network/devices/windows/server/ad/gpoSecurity';
+import type { GpInheritanceInfo, GpoPermissionInfo, GroupWriteOptions, OrgUnitWriteOptions, UserStateChanges, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
 import type { AdComputer, AdGroup, AdUser, Gpo } from '@/network/devices/windows/server/ad/AdTypes';
 import { DEFAULT_LOCKOUT_POLICY, DEFAULT_PASSWORD_AGE_DAYS } from '@/network/devices/windows/server/ad/AdTypes';
 import { withRemoteDirectory } from './adRemoteDirectory';
@@ -173,7 +174,7 @@ function gpoInfoOf(gpo: Gpo, store: DirectoryStore): GpoInfo {
   return {
     id: gpo.id, name: gpo.name, description: gpo.description, links: gpo.links,
     createdAt: gpo.createdAt, modifiedAt: gpo.modifiedAt, versions: gpo.versions,
-    domainName: store.dnsName, netbiosName: store.netbiosName,
+    domainName: store.dnsName, netbiosName: store.netbiosName, flags: gpo.flags, wmiFilter: gpo.wmiFilter,
   };
 }
 
@@ -1067,6 +1068,10 @@ class WindowsAdAdapter implements IAdProvider {
   }
   listGenericObjects(opts: { includeDeleted: boolean; searchBaseDn?: string }): AdGenericObjectInfo[] {
     return this.requireStore('Get-ADObject').listObjects(opts);
+  }
+  newGenericObject(name: string, objectClass: string, containerDn: string, attributes: Record<string, string>): AdOpResult {
+    const store = this.requireStore('New-ADObject');
+    return this.requireAdmin('New-ADObject') ?? store.newObject(name, objectClass, containerDn, attributes);
   }
   setGenericObject(dn: string, replace: Record<string, string>): AdOpResult {
     const store = this.requireStore('Set-ADObject');
@@ -3249,6 +3254,22 @@ class WindowsGpoAdapter implements IGpoProvider {
     return this.requireDc('New-GPO').newGpo(name, description);
   }
 
+  setGpoFlags(name: string, flags: number): AdOpResult {
+    return this.requireDc('Get-GPO').setGpoFlags(name, flags);
+  }
+
+  setGpoWmiFilter(name: string, filterName: string): AdOpResult {
+    return this.requireDc('Get-GPO').setGpoWmiFilter(name, filterName);
+  }
+
+  gpoPermissions(name: string): GpoPermissionInfo[] | null {
+    return this.requireDc('Get-GPPermission').gpoPermissions(name);
+  }
+
+  setGpoPermission(name: string, trustee: { name: string; type: string }, level: GpoPermissionLevel, replace: boolean): AdOpResult {
+    return this.requireDc('Set-GPPermission').setGpoPermission(name, trustee, level, replace);
+  }
+
   removeGpo(name: string, keepLinks?: boolean): AdOpResult {
     return this.requireDc('Remove-GPO').removeGpo(name, keepLinks);
   }
@@ -3304,7 +3325,7 @@ class WindowsGpoAdapter implements IGpoProvider {
     return this.requireDc('Set-GPInheritance').setGpInheritance(targetDn, blocked);
   }
 
-  getGpInheritance(targetDn: string): { dn: string; gpoInheritanceBlocked: boolean; gpoLinks: GpoLinkResultInfo[] } | null {
+  getGpInheritance(targetDn: string): GpInheritanceInfo | null {
     return this.requireDc('Get-GPInheritance').getGpInheritance(targetDn);
   }
 }

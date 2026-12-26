@@ -1,5 +1,6 @@
 import type { StartupCommand } from './StartupPrograms';
 import type { InstalledUpdate } from './updates/InstalledUpdates';
+import { productTypeOf, type WindowsDomainRole } from './domain/DomainRole';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 
 export interface WmiHost {
@@ -7,6 +8,7 @@ export interface WmiHost {
   bootedAt?(): Date | null;
   nowMs?(): number;
   readonly timezone?: string;
+  readonly domainRole?: WindowsDomainRole;
   readonly os: { prettyName: string; version: string };
   readonly hardware: {
     manufacturer: string;
@@ -108,6 +110,7 @@ function csProductRows(host: WmiHost): WmiRow[] {
 function computerSystemRows(host: WmiHost): WmiRow[] {
   return [{
     Caption: host.hostname.toUpperCase(),
+    ...(host.domainRole === undefined ? {} : { DomainRole: String(host.domainRole) }),
     Manufacturer: host.hardware.manufacturer,
     Model: host.hardware.productName,
     Name: host.hostname.toUpperCase(),
@@ -192,6 +195,7 @@ function operatingSystemRows(host: WmiHost): WmiRow[] {
     Caption: host.os.prettyName,
     CSName: host.hostname.toUpperCase(),
     OSArchitecture: '64-bit',
+    ...(host.domainRole === undefined ? {} : { ProductType: String(productTypeOf(host.domainRole)) }),
     Version: host.os.version.split(' ')[0],
     ...(booted === null || booted === undefined ? {} : { LastBootUpTime: cimDateTime(booted.getTime(), host.timezone) }),
     ...(host.nowMs === undefined ? {} : { LocalDateTime: cimDateTime(host.nowMs(), host.timezone) }),
@@ -237,7 +241,7 @@ export const WMI_CLASSES: readonly WmiClass[] = [
   declare('Win32_ComputerSystemProduct', 'csproduct', csProductRows, [
     'IdentifyingNumber', 'Name', 'UUID', 'Vendor', 'Version']),
   declare('Win32_ComputerSystem', 'computersystem', computerSystemRows, [
-    'Caption', 'Manufacturer', 'Model', 'Name', 'NumberOfProcessors',
+    'Caption', 'DomainRole', 'Manufacturer', 'Model', 'Name', 'NumberOfProcessors',
     'SystemType', 'TotalPhysicalMemory']),
   declare('Win32_BIOS', 'bios', biosRows, [
     'Manufacturer', 'Name', 'ReleaseDate', 'SerialNumber', 'SMBIOSBIOSVersion', 'Version']),
@@ -250,7 +254,7 @@ export const WMI_CLASSES: readonly WmiClass[] = [
     'Architecture', 'Manufacturer', 'MaxClockSpeed', 'Name',
     'NumberOfCores', 'NumberOfLogicalProcessors']),
   declare('Win32_OperatingSystem', 'os', operatingSystemRows, [
-    'BuildNumber', 'Caption', 'CSName', 'LastBootUpTime', 'LocalDateTime', 'OSArchitecture', 'Version']),
+    'BuildNumber', 'Caption', 'CSName', 'LastBootUpTime', 'LocalDateTime', 'OSArchitecture', 'ProductType', 'Version']),
   declare('Win32_QuickFixEngineering', 'qfe', quickFixRows, [
     'Caption', 'CSName', 'Description', 'FixComments', 'HotFixID', 'InstallDate',
     'InstalledBy', 'InstalledOn', 'Name', 'ServicePackInEffect', 'Status'],

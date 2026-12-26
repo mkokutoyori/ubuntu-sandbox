@@ -9,6 +9,11 @@ export function gpoIdOf(name: string, objectGuid: string): string {
   return WELL_KNOWN_GPO_IDS.get(name.toLowerCase()) ?? objectGuid;
 }
 
+export const USER_SETTINGS_DISABLED = 1;
+export const COMPUTER_SETTINGS_DISABLED = 2;
+
+export const GPO_STATUSES = ['AllSettingsEnabled', 'UserSettingsDisabled', 'ComputerSettingsDisabled', 'AllSettingsDisabled'] as const;
+
 export interface GpoVersions { user: number; computer: number }
 
 export function decodeGpoVersion(versionNumber: number): GpoVersions {

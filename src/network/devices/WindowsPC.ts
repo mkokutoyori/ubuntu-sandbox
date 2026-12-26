@@ -310,7 +310,8 @@ import { EquipmentRegistry } from '../equipment/EquipmentRegistry';
 import type { EventLogEntry } from './windows/PSEventLogProvider';
 import { type DomainMembership, type DomainPrincipal, type DomainPrincipals, type DomainSession, DomainTokenIdentity, type GroupPolicyClientState, type GroupPolicySource, type WindowsDomainState, parseDomainQualifiedUser } from './windows/domain/DomainTypes';
 import { joinDomain, type DomainJoinResult } from './windows/domain/DomainJoinClient';
-import { DOMAIN_CONTROLLERS, expandTokenIdentity, logonDomainUser, lookupDomainSession, lookupDomainPrincipal } from './windows/domain/DomainLogonClient';
+import { DOMAIN_CONTROLLERS, expandTokenIdentity, logonDomainUser, tokenIdentitySids, lookupDomainSession, lookupDomainPrincipal } from './windows/domain/DomainLogonClient';
+import { policyAudience, type PolicyAudience } from './windows/server/ad/gpoSecurity';
 import { pullGroupPolicy } from './windows/domain/GpoPullClient';
 import { renderGroupPolicyResult } from './windows/domain/GroupPolicyResultReport';
 import { domainRoleOf, osConfigurationName, type WindowsDomainRole } from './windows/domain/DomainRole';
@@ -3658,17 +3659,22 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     let appliedUserGpoNames: string[];
     let settings: GpoSettings;
     if (localStore) {
-      const rsop = localStore.resultantSetOfPolicy(this.getHostname(), userSam);
+      const computerIdentity = this.controllerIdentity(localStore);
+      const rsop = localStore.resultantSetOfPolicy(this.getHostname(), userSam, {
+        computer: policyAudience(tokenIdentitySids(computerIdentity)), user: this.userPolicyAudience(), wmi: this.wmiHost(),
+      });
       appliedGpoNames = rsop.appliedGpoNames;
       appliedUserGpoNames = rsop.appliedUserGpoNames;
       settings = rsop.settings;
       this.gpoSource = {
         ...localStore.policySubjects(this.getHostname(), userSam),
         domainController: `${this.getHostname()}.${localStore.dnsName}`, site: localStore.siteForDc(this.getHostname()),
-        emptyGpoNames: rsop.emptyGpoNames, emptyUserGpoNames: rsop.emptyUserGpoNames, computerIdentity: this.controllerIdentity(localStore),
+        filteredGpos: rsop.filteredGpos, filteredUserGpos: rsop.filteredUserGpos, computerIdentity,
       };
     } else {
-      const result = pullGroupPolicy(this.getTcpStack(), this.domainMembership, this.getHostname(), userSam);
+      const result = pullGroupPolicy(this.getTcpStack(), this.domainMembership, this.getHostname(), {
+        userSam, user: this.userPolicyAudience(), wmi: this.wmiHost(),
+      });
       if (!result.ok) {
         if (result.failure === 'no-domain-controller') this.logGroupPolicyConnectivityFailure();
         this.gpoRefreshDueAt = null;
@@ -3790,6 +3796,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (!backgroundRefreshDisabled(this.groupPolicySystemValues())) this.gpupdateForce();
     this.gpoRefreshCycle++;
     this.gpoRefreshDueAt = now + this.groupPolicyRefreshDelay();
+  }
+
+  private userPolicyAudience(): PolicyAudience {
+    const token = this.currentAccessToken();
+    return policyAudience(token?.enabledSids ?? [], token?.denyOnlySids);
   }
 
   private controllerIdentity(store: DirectoryStore): DomainTokenIdentity | null {

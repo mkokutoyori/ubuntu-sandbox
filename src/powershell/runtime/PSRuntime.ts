@@ -1593,7 +1593,8 @@ export class PSRuntime {
         const cls = this.userClasses.get(typeName.toLowerCase());
         if (cls) this.validateClassProperty(cls, memberName, value);
       }
-      rec[memberName] = value;
+      const declared = memberName in rec ? memberName : Object.keys(rec).find(key => key.toLowerCase() === memberName.toLowerCase()) ?? memberName;
+      rec[declared] = value;
       return;
     }
     throw new PSRuntimeError(`Cannot assign to property '${memberName}' of non-object value`);
