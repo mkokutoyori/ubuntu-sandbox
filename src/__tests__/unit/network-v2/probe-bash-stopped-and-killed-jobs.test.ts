@@ -71,7 +71,7 @@ describe('jobs', () => {
       ['sleep 60 &', `[2] PID\n\n${sleeping(1, '+', 'Stopped', 100)}`],
       ['bg %1', '[1]+ sleep 100 &'],
       ['jobs', `${sleeping(1, '-', 'Running', 100)}\n${sleeping(2, '+', 'Running', 60)}`],
-      ['bg %1', 'bash: bg: job 1 already in background'],
+      ['bg %1', '-bash: bg: job 1 already in background'],
     ]);
   });
 
@@ -108,11 +108,11 @@ describe('jobs', () => {
   });
 
   it('the words after the job name belong to the line', async () => {
-    expect(await type('jobs %9; echo $?')).toBe('bash: jobs: %9: no such job\n1');
+    expect(await type('jobs %9; echo $?')).toBe('-bash: jobs: %9: no such job\n1');
   });
 
   it('an unknown option', async () => {
-    expect(await type('jobs -Z')).toBe('bash: jobs: -Z: invalid option\njobs: usage: jobs [-lnprs] [jobspec ...] or jobs -x command [args]');
+    expect(await type('jobs -Z')).toBe('-bash: jobs: -Z: invalid option\njobs: usage: jobs [-lnprs] [jobspec ...] or jobs -x command [args]');
   });
 });
 

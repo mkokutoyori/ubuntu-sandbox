@@ -363,7 +363,7 @@ import { AtDaemon, signalAtDaemon } from './at/AtDaemon';
 import { atPermission } from './at/AtPermissions';
 import { AtSpool } from './at/AtSpool';
 import { PortActivityLogProjection, type LinuxLinkState } from './ports/PortActivityLogProjection';
-import { LinuxProcessManager, kernelComm, type ProcessInfo, type Signal, SIGNAL_NUMBERS } from './LinuxProcessManager';
+import { LinuxProcessManager, kernelComm, type ProcessInfo, type Signal, SIGNAL_NUMBERS, INIT_PID } from './LinuxProcessManager';
 import { isVendorDaemon, LinuxServiceManager, type OperationResult } from './LinuxServiceManager';
 import { jobFailedMessage } from './systemd/DependencyGraph';
 import { managerConditionHost } from './systemd/conditions/LinuxConditionHost';
@@ -538,7 +538,7 @@ import { setOomScoreAdjust, oomScoreOf } from './process/tools/SchedulingCalls';
 import type { ProcessToolHost, ToolOutcome } from './process/tools/ProcessTool';
 import { runStty, type SttyErrno, type SttyHost } from './tty/Stty';
 import { runTput } from './tty/Tput';
-import { DEFAULT_TERMINAL, TtyDevice } from './tty/TtyDevice';
+import { CONSOLE_TERMINAL, FIRST_PSEUDO_TERMINAL, TtyDevice } from './tty/TtyDevice';
 import { DEFAULT_WINDOW_SIZE, type LinuxShellSession, type WindowSize } from './shell/LinuxShellSession';
 import { NameServiceSwitch } from './nss/NameServiceSwitch';
 import type { INssSource } from './nss/INssSource';
@@ -1512,6 +1512,10 @@ export class LinuxCommandExecutor {
     if (line.trim() !== '') this.shellMemory.commandNumber++;
   }
 
+  shellName(): string {
+    return spokenShellName(this.shellMemory.argumentZero);
+  }
+
   readTypedLine(typed: string): TypedLine {
     this.countTypedLine(typed);
     if (!this.shellMemory.keepsHistory) return { kind: 'run', line: typed, echo: '' };
@@ -1520,7 +1524,7 @@ export class LinuxCommandExecutor {
     const shopt = new Set((this.env.get('BASHOPTS') ?? '').split(':'));
     const outcome = this.liveShellOptions(this.buildEnvVars()).includes('histexpand')
       ? expandTypedCommand(typed, (text) => history.expand(text, { extendedGlob: shopt.has('extglob') })) : { kind: 'unchanged' as const, line: typed };
-    if (outcome.kind === 'error') return { kind: 'stop', output: `${spokenShellName(this.shellMemory.argumentZero)}: ${outcome.message}\n` };
+    if (outcome.kind === 'error') return { kind: 'stop', output: `${this.shellName()}: ${outcome.message}\n` };
     if (outcome.kind === 'print') {
       history.remember(outcome.line, host);
       return { kind: 'stop', output: `${outcome.line}\n` };
@@ -1838,6 +1842,8 @@ export class LinuxCommandExecutor {
     this.auditRules.bindActorContextProvider(() => this.snapshotActor());
     this.vfs.onRead((path, granted) => this.auditOpenForReading(path, granted));
     this.isServer = isServer;
+    this.defaultTty = new TtyDevice(isServer ? CONSOLE_TERMINAL : FIRST_PSEUDO_TERMINAL);
+    this.ttyDevice = this.defaultTty;
 
     // ── NSS provisioning ────────────────────────────────────────────
     // Seed the canonical NSS-backed system files (a fresh Ubuntu
@@ -2023,22 +2029,64 @@ export class LinuxCommandExecutor {
   private spawnConsoleShell(): void {
     const user = this.isServer ? 'root' : 'user';
     const uid = this.isServer ? 0 : 1000;
+    const parentPid = this.isServer ? this.logInAtTheConsole(uid) : INIT_PID;
     const shell = this.processMgr.spawn({
       command: this.isServer ? '-bash' : 'bash',
       comm: 'bash',
       user,
       uid,
       gid: uid,
-      ppid: 1,
-      tty: DEFAULT_TERMINAL,
+      ppid: parentPid,
+      tty: this.defaultTty.name,
       cwd: this.cwd,
       environ: this.buildEnvVars(false),
     });
-    shell.sid = shell.pid;
+    shell.sid = this.isServer ? parentPid : shell.pid;
     shell.pgid = shell.pid;
+    this.consoleShellPid = this.isServer ? shell.pid : 0;
     this.shellMemory.login = this.isServer;
     this.shellPid = shell.pid;
     this.shellPpid = shell.ppid;
+  }
+
+  readonly defaultTty: TtyDevice;
+  private consoleLoginPid = 0;
+  private consoleShellPid = 0;
+  private endedConsoleShellPid = 0;
+
+  get consoleShell(): LinuxProcess | undefined {
+    const process = this.processMgr.get(this.consoleShellPid);
+    return process instanceof LinuxProcess ? process : undefined;
+  }
+
+  logInAtTheConsoleAgain(): void {
+    this.processMgr.exit(this.consoleLoginPid, 0);
+    this.processMgr.reap(this.consoleLoginPid);
+    const shellPid = this.shellPid;
+    const shellPpid = this.shellPpid;
+    this.endedConsoleShellPid = this.consoleShellPid;
+    this.spawnConsoleShell();
+    if (shellPid === this.endedConsoleShellPid) return;
+    this.shellPid = shellPid;
+    this.shellPpid = shellPpid;
+  }
+
+  private logInAtTheConsole(uid: number): number {
+    const login = this.processMgr.spawn({
+      command: '/bin/login -p --', comm: 'login', user: 'root', uid: 0, gid: 0, ppid: INIT_PID, tty: CONSOLE_TERMINAL,
+    });
+    login.sid = login.pid;
+    login.pgid = login.pid;
+    this.consoleLoginPid = login.pid;
+    this.giveConsoleTo(uid);
+    return login.pid;
+  }
+
+  private giveConsoleTo(uid: number): void {
+    const definitions = this.vfs.readFile('/etc/login.defs');
+    const group = this.userMgr.resolveGid(loginDefsValue(definitions, 'TTYGROUP') ?? 'tty');
+    this.vfs.chown(`/dev/${CONSOLE_TERMINAL}`, uid, group);
+    this.vfs.chmod(`/dev/${CONSOLE_TERMINAL}`, Number.parseInt(loginDefsValue(definitions, 'TTYPERM') ?? '0600', 8));
   }
 
   private powerSupply: PowerSupply | null = null;
@@ -2115,7 +2163,7 @@ export class LinuxCommandExecutor {
     this.logMgr.whileSilent(() => {
       this.serviceMgr.stopForShutdown();
       for (const process of this.processMgr.list()) {
-        if (process.pid !== this.shellPid && process.pid > KTHREADD_PID && process.ppid !== KTHREADD_PID) this.processMgr.kill(process.pid, 'SIGKILL');
+        if (process.pid !== this.shellPid && process.pid !== this.consoleLoginPid && process.pid > KTHREADD_PID && process.ppid !== KTHREADD_PID) this.processMgr.kill(process.pid, 'SIGKILL');
       }
     });
     this.auditRules.rebootReset();
@@ -4735,7 +4783,7 @@ export class LinuxCommandExecutor {
     return kind === 'routes' ? renderNetstatRoutes(this.ipNetworkCtx) : renderNetstatInterfaces(this.ipNetworkCtx);
   }
 
-  private ttyDevice: TtyDevice = new TtyDevice();
+  private ttyDevice: TtyDevice;
   private ttyLookup: (name: string) => TtyDevice | undefined = () => undefined;
 
   private get windowSize(): WindowSize { return this.ttyDevice.windowSize; }
@@ -4800,7 +4848,7 @@ export class LinuxCommandExecutor {
   private openTtyDevice(path: string): TtyDevice | { readonly errno: SttyErrno } {
     const absolute = this.vfs.normalizePath(path, this.cwd);
     if (absolute === '/dev/tty') return this.hasControllingTty() ? this.ttyDevice : { errno: 'ENXIO' };
-    const slave = /^\/dev\/(pts\/\d+)$/.exec(absolute);
+    const slave = /^\/dev\/(pts\/\d+|tty\d+)$/.exec(absolute);
     const live = slave !== null ? this.ttyLookup(slave[1]) : undefined;
     const inode = this.vfs.resolveInode(absolute);
     if (inode === null && live === undefined) return { errno: 'ENOENT' };
@@ -4809,7 +4857,7 @@ export class LinuxCommandExecutor {
   }
 
   ptyExists(name: string): boolean {
-    return name === DEFAULT_TERMINAL || this.ttyLookup(name) !== undefined;
+    return name === this.defaultTty.name || this.ttyLookup(name) !== undefined || (this.sessionTable?.list().some((session) => session.onTerminal && session.tty === name) ?? false);
   }
 
   terminalColumns(): number {
@@ -7087,8 +7135,9 @@ export class LinuxCommandExecutor {
     this.shellExitStatus = b.shellExitStatus;
     this.userMgr.realIdentity = b.realIdentity;
     this.lineAlreadyRead = b.lineAlreadyRead;
-    this.shellPid = b.shellPid;
-    this.shellPpid = b.shellPpid;
+    const consoleEnded = b.shellPid === this.endedConsoleShellPid;
+    this.shellPid = consoleEnded ? this.consoleShellPid : b.shellPid;
+    this.shellPpid = consoleEnded ? this.consoleLoginPid : b.shellPpid;
     this.jobTable = b.jobTable;
     this.lastExitCode = b.lastExitCode;
     this.ttyDevice = b.ttyDevice;
@@ -8751,7 +8800,7 @@ export class LinuxCommandExecutor {
     // is gone refuses to work (1) — both with the real tool's own wording
     // (docs/PRD-Pannes.md §F7.7). Only binaries the image really ships are
     // judged, so this can never fire for a name that was never on disk.
-    const missing = startedFrom === null ? checkCommandDependencies(this.vfs, cmd) : null;
+    const missing = startedFrom === null ? checkCommandDependencies(this.vfs, cmd, 'bash') : null;
     if (missing) return { output: missing.message, exitCode: missing.exitCode };
 
     const jobBuiltin = this.runJobBuiltin(cmd, args);
@@ -9931,7 +9980,7 @@ export class LinuxCommandExecutor {
   }
 
   controllingTerminal(): string {
-    return this.processMgr.get(this.currentBashPid())?.tty ?? DEFAULT_TERMINAL;
+    return this.processMgr.get(this.currentBashPid())?.tty ?? this.defaultTty.name;
   }
 
   terminalName(attached = this.hasControllingTty()): string | null {
@@ -10726,7 +10775,7 @@ export class LinuxCommandExecutor {
             table: this.sessionTable,
             utmp: this.utmpSync,
             currentUser: this.userMgr.currentUser,
-            currentTty: 'tty1',
+            currentTty: this.terminalName() ?? '',
             bootDate: this.lifecycle.bootedAt(),
             now: this.simulatedDate(),
             zone: this.localZone(),
@@ -12196,7 +12245,7 @@ export class LinuxCommandExecutor {
 
   private loginProgramHost(): LoginHost {
     const pid = this.logMgr.allocatePid();
-    const terminal = this.terminalPath() ?? `/dev/${DEFAULT_TERMINAL}`;
+    const terminal = this.terminalPath() ?? `/dev/${this.defaultTty.name}`;
     const line = terminal.slice('/dev/'.length);
     const loginDefs = this.vfs.readFile('/etc/login.defs');
     return {

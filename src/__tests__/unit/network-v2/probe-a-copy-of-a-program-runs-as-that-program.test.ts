@@ -73,7 +73,7 @@ describe('a copy of a program', () => {
 
   it('needs its execute bit', async () => {
     await run('cp /usr/bin/id /usr/local/bin/moi; chmod 644 /usr/local/bin/moi');
-    expect(await run('moi')).toBe('bash: /usr/local/bin/moi: Permission denied');
+    expect(await run('moi')).toBe('-bash: /usr/local/bin/moi: Permission denied');
   });
 
   it('carries its own name in the process table', async () => {

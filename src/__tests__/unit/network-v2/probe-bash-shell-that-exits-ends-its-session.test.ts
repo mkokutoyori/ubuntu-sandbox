@@ -68,6 +68,7 @@ class Desk {
 let pc: LinuxPC;
 let server: LinuxServer;
 let desk: Desk;
+let deskOn: (machine: LinuxPC | LinuxServer) => Desk;
 
 beforeEach(() => {
   resetCounters(); MACAddress.resetCounter(); Logger.reset(); EquipmentRegistry.resetInstance();
@@ -82,10 +83,13 @@ beforeEach(() => {
   users.useradd('bob', { m: true, s: '/bin/bash' });
   users.setPassword('bob', 'pw');
   const manager = new TerminalManager(bus);
-  desk = new Desk(manager.getSession(manager.openTerminal(pc)!) as LinuxTerminalSession);
+  deskOn = (machine) => new Desk(manager.getSession(manager.openTerminal(machine)!) as LinuxTerminalSession);
+  desk = deskOn(pc);
 });
 
 describe('a terminal shell that exits closes the terminal', () => {
+  beforeEach(() => { desk = deskOn(server); });
+
   it('WITNESS: an ordinary command leaves it open', async () => {
     expect(await desk.type('echo here')).toEqual(['here']);
     expect(desk.closed).toBe(0);
@@ -114,7 +118,7 @@ describe('a terminal shell that exits closes the terminal', () => {
   });
 
   it('too many arguments abandon the line, not the shell', async () => {
-    expect(await desk.type('exit 1 2; echo no')).toEqual(['logout', 'bash: exit: too many arguments']);
+    expect(await desk.type('exit 1 2; echo no')).toEqual(['logout', '-bash: exit: too many arguments']);
     expect(await desk.type('echo $?')).toEqual(['1']);
     expect(desk.closed).toBe(0);
   });
@@ -171,7 +175,7 @@ describe('a su shell gives its caller back, with its status', () => {
   it('its traps are its own', async () => {
     await desk.type('trap "echo inner" EXIT');
     expect(await desk.type('exit')).toEqual(['exit', 'inner']);
-    expect(await desk.type('exit')).toEqual(['logout']);
+    expect(await desk.type('exit')).toEqual(['exit']);
   });
 
   it('a command run by su -c does not leave it', async () => {

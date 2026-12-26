@@ -210,7 +210,7 @@ import {
   type PidstatArgs,
 } from './linux/system/Pidstat';
 import type { HardwareProfile } from './host/hardware';
-import { NO_TERMINAL } from './linux/tty/TtyDevice';
+import { CONSOLE_TERMINAL, NO_TERMINAL } from './linux/tty/TtyDevice';
 import { LinuxShellSession, TtyAllocator } from './linux/shell/LinuxShellSession';
 import type { SshClientHandle } from './linux/network/SshClientProcess';
 import type { SshPortForward } from './linux/network/SshPortForward';
@@ -436,6 +436,8 @@ const SSHD_REEXEC = '/usr/sbin/sshd -D -R';
 const NOBODY: PathActor = { uid: 65534, gid: 65534 };
 
 const CRON_WAKES_AFTER_THE_MINUTE_MS = 1_000;
+
+const INTERPRETER_SHELL = 'bash';
 
 export abstract class LinuxMachine extends EndHost
   implements UserAccountHost, ShellIdentityHost, FileEditorHost {
@@ -827,7 +829,8 @@ export abstract class LinuxMachine extends EndHost
     this.enableUdpLite();
     this.initDefaultSockets(profile.isServer);
     this.executor.setLocalDevice(this);
-    this.executor.attachTtyDevices((name) => this.tty.device(name));
+    this.executor.attachTtyDevices((name) => (name === CONSOLE_TERMINAL && this.executor.defaultTty.name === name ? this.executor.defaultTty : this.tty.device(name)));
+    this.sessionTable.shareTerminalsWith((name) => this.tty.device(name) !== undefined);
     this.executor.bindClock({
       monotonic: () => this.getMonotonicClockMs(),
       wall: () => this.getSystemClockMs(),
@@ -1072,7 +1075,7 @@ export abstract class LinuxMachine extends EndHost
     this.executor._registryCommandHook = (cmd, args, stdin, outputPiped = false, typedAs = cmd) => {
       const registered = this.commands.get(cmd);
       if (!registered || !registered.needsNetworkContext) return null;
-      const unavailable = this.registryDependencyFailure(registered, cmd);
+      const unavailable = this.registryDependencyFailure(registered, cmd, INTERPRETER_SHELL);
       if (unavailable) return unavailable;
       const { argv, input } = splitRegistryStdin(registered, args, stdin);
       const optionRefusal = refuseUnknownGnuOption(cmd, argv);
@@ -1260,7 +1263,7 @@ export abstract class LinuxMachine extends EndHost
       const cmd = this.commands.get(argv[0]);
       if (!cmd || !cmd.needsNetworkContext) return null;
       const program = typedAs ?? argv[0];
-      const unavailable = typedAs === undefined ? this.registryDependencyFailure(cmd, argv[0]) : null;
+      const unavailable = typedAs === undefined ? this.registryDependencyFailure(cmd, argv[0], INTERPRETER_SHELL) : null;
       if (unavailable) return Promise.resolve(unavailable);
       const split = splitRegistryStdin(cmd, argv.slice(1), stdin);
       const args = split.argv;
@@ -2377,7 +2380,7 @@ export abstract class LinuxMachine extends EndHost
     this.executor.serviceMgr.registerConfigCheck('vsftpd', () => {
       const loaded = this.vsftpdService?.loadSettings();
       if (loaded && loaded.ok === false) return isVsftpdOops(loaded.error) ? { ok: false, mainExit: VSFTPD_DIED } : { ok: false, error: loaded.error, verbatim: true };
-      if (loaded) this.executor.serviceMgr.registerServiceListener('vsftpd', { processName: 'vsftpd', sockets: [vsftpdSocket(loaded.settings)] });
+      if (loaded?.ok === true) this.executor.serviceMgr.registerServiceListener('vsftpd', { processName: 'vsftpd', sockets: [vsftpdSocket(loaded.settings)] });
       return { ok: true };
     });
     this.executor.registerServiceSocketServer('nginx', this.nginxService);
@@ -3478,8 +3481,8 @@ export abstract class LinuxMachine extends EndHost
         rhost: fromIp, tty: `/dev/${this.sessionTable.nextTty()}`, pid: this.telnetdPid(),
       }).ok,
       openShell: (user) => {
-        const limits = [...this.telnetPamSessions.values()].reverse().find((pam) => pam.user === user)?.limits;
-        const session = this.openShellSession({ user, parentPid: this.telnetdPid(), limits });
+        const [terminalName, pam] = [...this.telnetPamSessions].reverse().find(([, opened]) => opened.user === user) ?? [];
+        const session = this.openShellSession({ user, parentPid: this.telnetdPid(), limits: pam?.limits, terminalName });
         return {
           greeting: session.greeting,
           run: (line) => this.executeCommandInSession(line, session),
@@ -4189,9 +4192,9 @@ export abstract class LinuxMachine extends EndHost
   private ensureLocalConsoleSession(): void {
     const user = this.executor.userMgr.currentUser;
     const uid = this.executor.userMgr.getUser(user)?.uid ?? 0;
-    const existed = this.sessionTable.list().some((s) => s.tty === 'tty1');
+    const existed = this.sessionTable.list().some((s) => s.tty === CONSOLE_TERMINAL);
     this.sessionTable.ensureConsoleSession(user, uid);
-    if (!existed) this.executor.lastlog.record(user, '', 'tty1');
+    if (!existed) this.executor.lastlog.record(user, '', CONSOLE_TERMINAL);
   }
 
   /**
@@ -4220,7 +4223,7 @@ export abstract class LinuxMachine extends EndHost
         table: this.sessionTable,
         utmp: this.utmpSync,
         currentUser: this.executor.userMgr.currentUser,
-        currentTty: 'tty1',
+        currentTty: this.executor.terminalName() ?? '',
         bootDate: this.executor.lifecycle.bootedAt(),
         now: this.executor.simulatedDate(),
         zone: this.executor.localZone(),
@@ -4378,7 +4381,7 @@ export abstract class LinuxMachine extends EndHost
     if (!wasOn) return;
     this.rsyslogDaemon?.vanish();
     for (const socket of this.tcpv2.listSockets()) socket.abort();
-    for (const session of [...this.shellSessions.values()]) if (session.shellPpid !== INIT_PID) this.closeShellSession(session);
+    for (const session of [...this.shellSessions.values()]) if (!session.local) this.closeShellSession(session);
     this.sessionTable.loseEverySession();
     this.sshSessionsByPid.clear();
     this.heldSshRecords.clear();
@@ -4389,8 +4392,8 @@ export abstract class LinuxMachine extends EndHost
 
   private logInAgain(session: LinuxShellSession): void {
     const login = this.loginFactsOf(session.loginUser);
-    const process = this.spawnUserShell(login, INIT_PID, session.tty, login.home, session.inWindow);
-    session.loginAgain({ ...login, shellPid: process.pid, cwd: login.home, env: this.loginEnvironment(login, session.env.has('DISPLAY')) });
+    const process = this.consoleShellFor(login, session.tty) ?? this.spawnUserShell(login, INIT_PID, session.tty, login.home, session.inWindow);
+    session.loginAgain({ ...login, shellPid: process.pid, shellPpid: process.ppid, cwd: login.home, env: this.loginEnvironment(login, session.env.has('DISPLAY')) });
     session.greeting = this.sessionSwap.withinSync(session, () => this.executor.startLoginShell(login.shell) + this.executor.runPromptCommands());
   }
 
@@ -4412,6 +4415,23 @@ export abstract class LinuxMachine extends EndHost
     const display = onDesktop ? this.executor['env'].get('DISPLAY') : undefined;
     if (display !== undefined) env.set('DISPLAY', display);
     return env;
+  }
+
+  private terminalForNewShell(login: LoginFacts, local: boolean, init?: { terminal?: boolean; terminalName?: string }): string {
+    if (init?.terminal === false) return NO_TERMINAL;
+    const consoleTaken = [...this.shellSessions.values()].some((session) => session.tty === CONSOLE_TERMINAL);
+    if (local && !consoleTaken && this.consoleShellFor(login, CONSOLE_TERMINAL) !== undefined) return CONSOLE_TERMINAL;
+    return this.tty.allocate(init?.terminalName, (name) => this.sessionTable.holds(name));
+  }
+
+  private consoleShellFor(login: LoginFacts, tty: string): LinuxProcess | undefined {
+    const shell = tty === CONSOLE_TERMINAL ? this.executor.consoleShell : undefined;
+    return shell?.uid === login.uid ? shell : undefined;
+  }
+
+  sshTerminalOf(user: string, fromIp: string, fromPort: number | undefined): string | undefined {
+    return this.sessionTable.list().filter((session) => session.user === user && session.fromIp === fromIp && !session.closed
+      && (fromPort === undefined || session.fromPort === fromPort)).at(-1)?.tty;
   }
 
   private spawnUserShell(login: LoginFacts, ppid: number, tty: string, cwd: string, inWindow: boolean): LinuxProcess {
@@ -4632,13 +4652,13 @@ export abstract class LinuxMachine extends EndHost
    * table does not name.
    */
   private registryDependencyFailure(
-    cmd: LinuxCommand, name: string,
+    cmd: LinuxCommand, name: string, shell: string,
   ): { output: string; exitCode: number } | null {
-    const missing = checkCommandDependencies(this.executor.vfs, name, cmd.criticalFiles);
+    const missing = checkCommandDependencies(this.executor.vfs, name, shell, cmd.criticalFiles);
     if (missing) return { output: missing.message, exitCode: missing.exitCode };
     if (cmd.binaryPath && !this.executor.vfs.exists(canonicalBinPath(cmd.binaryPath))) {
       return {
-        output: commandNotFoundMessage(name),
+        output: commandNotFoundMessage(shell, name),
         exitCode: 127,
       };
     }
@@ -5691,7 +5711,7 @@ export abstract class LinuxMachine extends EndHost
     if (cmd && cmd.needsNetworkContext) {
       const tokenized = LinuxMachine.tokenizeArgsDetailed(noSudo);
       if (tokenized.unterminatedQuote) {
-        return 'bash: syntax error: unexpected end of file (unterminated quote)';
+        return `${this.executor.shellName()}: syntax error: unexpected end of file (unterminated quote)`;
       }
       const cmdArgs = tokenized.tokens.slice(1);
       // --help flag: return auto-generated help instead of running.
@@ -5719,7 +5739,7 @@ export abstract class LinuxMachine extends EndHost
         this.executor.lastExitCode = 127;
         return vanished;
       }
-      const unavailable = this.registryDependencyFailure(cmd, firstCmd);
+      const unavailable = this.registryDependencyFailure(cmd, firstCmd, this.executor.shellName());
       if (unavailable) {
         this.executor.lastExitCode = unavailable.exitCode;
         return unavailable.output;
@@ -5767,7 +5787,7 @@ export abstract class LinuxMachine extends EndHost
         if (!match) return null;
         const tokenized = LinuxMachine.tokenizeArgsDetailed(noSudo);
         if (tokenized.unterminatedQuote) {
-          return 'bash: syntax error: unexpected end of file (unterminated quote)';
+          return `${this.executor.shellName()}: syntax error: unexpected end of file (unterminated quote)`;
         }
         // tokens: sshpass -p <pw> scp|sftp <...args>
         const password = tokenized.tokens[2];
@@ -5785,7 +5805,7 @@ export abstract class LinuxMachine extends EndHost
         // qui n'ont jamais posé de clé.
         const tokenized = LinuxMachine.tokenizeArgsDetailed(noSudo);
         if (tokenized.unterminatedQuote) {
-          return 'bash: syntax error: unexpected end of file (unterminated quote)';
+          return `${this.executor.shellName()}: syntax error: unexpected end of file (unterminated quote)`;
         }
         const result = await this.executor.runSshTransportAsync(
           firstCmd as 'scp' | 'sftp', tokenized.tokens.slice(1), '');
@@ -7402,6 +7422,7 @@ export abstract class LinuxMachine extends EndHost
     readsTerminal?: boolean;
     remoteCommand?: boolean;
     terminal?: boolean;
+    terminalName?: string;
     environment?: ReadonlyMap<string, string>;
     onDesktop?: boolean;
     clientIp?: string;
@@ -7410,10 +7431,11 @@ export abstract class LinuxMachine extends EndHost
     const login = this.loginFactsOf(init?.user ?? this.executor.getCurrentUser());
     const cwd = init?.cwd ?? login.home;
     const env = init?.env === undefined ? this.loginEnvironment(login, init?.onDesktop === true) : new Map(init.env);
-    const tty = init?.terminal === false ? NO_TERMINAL : this.tty.allocate();
-    const ppid = init?.parentPid ?? INIT_PID;
+    const local = init?.parentPid === undefined;
+    const tty = this.terminalForNewShell(login, local, init);
     const inWindow = init?.onDesktop === true && !this.executor.isServer;
-    const proc = this.spawnUserShell(login, ppid, tty, cwd, inWindow);
+    const proc = this.consoleShellFor(login, tty) ?? this.spawnUserShell(login, init?.parentPid ?? INIT_PID, tty, cwd, inWindow);
+    proc.cwd = cwd;
     if (init?.limits !== undefined) proc.rlimits = copyRlimits(init.limits);
 
     const client = IPAddress.tryParse(init?.clientIp ?? '');
@@ -7425,9 +7447,10 @@ export abstract class LinuxMachine extends EndHost
       cwd,
       env,
       tty,
-      ttyDevice: this.tty.device(tty),
+      local,
+      ttyDevice: tty === CONSOLE_TERMINAL ? this.executor.defaultTty : this.tty.device(tty),
       shellPid: proc.pid,
-      shellPpid: ppid,
+      shellPpid: proc.ppid,
       readsTerminal: init?.readsTerminal,
       loginShell: init?.remoteCommand !== true,
       inWindow,
@@ -7459,6 +7482,7 @@ export abstract class LinuxMachine extends EndHost
       else this.executor.processMgr.kill(s.shellPid, 'SIGHUP');
     } catch { /* ignore */ }
     s.memory.closeConnections();
+    if (s.tty === CONSOLE_TERMINAL) this.executor.logInAtTheConsoleAgain();
     this.tty.release(s.tty);
     s.dispose();
     this.shellSessions.delete(id);

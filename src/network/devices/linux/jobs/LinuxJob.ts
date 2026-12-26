@@ -15,7 +15,7 @@
  */
 
 import { simulationDate } from '@/network/core/SystemClock';
-import { DEFAULT_TERMINAL } from '../tty/TtyDevice';
+import { FIRST_PSEUDO_TERMINAL } from '../tty/TtyDevice';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export type JobState =
@@ -97,7 +97,7 @@ export class LinuxJob {
     this.state = init.state ?? 'Running';
     this.mode = init.mode ?? 'background';
     this.startTime = init.startTime ?? simulationDate();
-    this.controllingTty = init.controllingTty ?? DEFAULT_TERMINAL;
+    this.controllingTty = init.controllingTty ?? FIRST_PSEUDO_TERMINAL;
     this.user = init.user ?? 'user';
     this.cwd = init.cwd ?? '/';
     this.environSnapshot = init.environSnapshot ?? {};

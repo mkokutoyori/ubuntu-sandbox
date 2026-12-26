@@ -38,19 +38,19 @@ describe('cd needs the search permission', () => {
 
   it('cd /root is refused, and the shell stays where it was', async () => {
     const run = await asCam();
-    expect(await run('cd /root')).toBe('bash: cd: /root: Permission denied');
+    expect(await run('cd /root')).toBe('-bash: cd: /root: Permission denied');
     expect(await run('pwd')).toBe('/home/cam');
   });
 
   it('a searchable directory under a closed one is refused too', async () => {
     const run = await asCam();
-    expect(await run('cd /srv/closed/inner')).toBe('bash: cd: /srv/closed/inner: Permission denied');
+    expect(await run('cd /srv/closed/inner')).toBe('-bash: cd: /srv/closed/inner: Permission denied');
   });
 
   it('the refusal names the builtin typed and the component at fault', async () => {
     const run = await asCam();
-    expect(await run('cd /etc/passwd/x')).toBe('bash: cd: /etc/passwd/x: Not a directory');
-    expect(await run('pushd /nope')).toBe('bash: pushd: /nope: No such file or directory');
-    expect(await run('pushd /srv/closed/inner')).toBe('bash: pushd: /srv/closed/inner: Permission denied');
+    expect(await run('cd /etc/passwd/x')).toBe('-bash: cd: /etc/passwd/x: Not a directory');
+    expect(await run('pushd /nope')).toBe('-bash: pushd: /nope: No such file or directory');
+    expect(await run('pushd /srv/closed/inner')).toBe('-bash: pushd: /srv/closed/inner: Permission denied');
   });
 });

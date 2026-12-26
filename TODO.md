@@ -339,15 +339,6 @@ OpenSSH rend par `kex_exchange_identification: Connection closed by
 remote host`) n'est pas source : la documentation Cisco n'est pas
 joignable d'ici. Le livre ne montre pas ce refus.
 
-### [linux] le terminal par defaut est a la fois une console et un pseudo-terminal
-
-Mesure en portant `under_ssh` de ufw. `who` et `last` montrent une connexion
-console sur `tty1`, mais `tty` repond `/dev/pts/0`, et le shell n'a pas de
-processus `login` pour parent : il est rattache a `systemd` (pid 1). Il etait
-rattache au maitre `sshd`, ce qui faisait croire a tout programme qui remonte
-ses parents (ufw `under_ssh`) que la console etait une session ssh. Une vraie
-console Ubuntu est `systemd -> login -> -bash` sur `tty1`. Le corriger change
-le terminal de chaque test qui lit `ps`, `/proc/<pid>/stat` ou `tty`.
 
 ### [dns] le stub de systemd-resolved : ce que la version 255 reelle fait encore en plus
 Le stub relaie tous les types, tient le cache dans le `DnsCache` partage, passe le serveur suivant quand le courant se tait et s'y tient (`Current DNS Server`), recopie les sections authority et
@@ -1008,7 +999,6 @@ empile par l'executeur (`LinuxCommandExecutor.pushSuFrame`), la commande rend la
 nouvelle identite ; `sudo su; exit` laisse donc dans le shell root (`leaveTerminalShell` ignore une sortie quand la ligne a empile un cadre).
 Non ferme : il faut suspendre l'interpreteur au milieu d'une ligne et le reprendre quand le cadre est depile, alors que
 `executeCommandInSession` rend une chaine a la fin de la ligne ; terminal, SSH, telnet et tutoriels lisent tous ce contrat.
-
 
 ### [linux] les comptes de demonstration alice, bob, carl et dave existent sur chaque machine
 Chaque poste et serveur Linux nait avec quatre comptes (UID 1000 a 1003, membres de `sudo`) qu'aucune installation d'Ubuntu ne cree. Une
@@ -7032,16 +7022,6 @@ les numeros avec son propre vocabulaire : `LoggerTool` (`FACILITIES`, noms de `l
 `console`) et `AudispPlugins` (mots `LOG_AUTHPRIV`... de `audisp-syslog`). Vu en corrigeant la categorie des lignes de PAM (authpriv, 10).
 **Pourquoi ce n'est pas ferme** : les vocabulaires different vraiment d'un outil a l'autre ; il faut deriver chaque table de la reference
 en gardant ses alias et ses noms propres, et chaque outil a ses sondes a relancer, hors du changement qui a revele le doublon.
-
-### [linux] journald.conf et son drop-in sont ceux d'Ubuntu 24.04, la machine annonce 22.04
-La machine annonce `Ubuntu 22.04.4 LTS` et `systemd 249 (249.11-0ubuntu3)`. Mais `/etc/systemd/journald.conf` est celui du paquet de
-noble (systemd_255.4-1ubuntu8) : en-tete « (or a copy of it placed in /etc/ if the original file is shipped in /usr/) » et
-`#ForwardToSyslog=no`. S'y ajoute `/usr/lib/systemd/journald.conf.d/syslog.conf`, qui remet `ForwardToSyslog=yes`. Le paquet jammy
-(systemd_249.11-0ubuntu3, lu sur archive.ubuntu.com) livre un en-tete plus court, `#ForwardToSyslog=yes` (defaut compile) et aucun
-drop-in. Vu en corrigeant `Audit=` : seul `#Audit=no` (defaut off sous jammy) a ete aligne, parce que la piste d'audit en depend.
-**Pourquoi ce n'est pas ferme** : `linux-journald-config.test.ts` decrit le parseur de systemd 255, et ses temoins s'appuient sur l'ordre
-des noms de `syslog.conf`. Aligner tout journald sur 249 (texte, defaut de ForwardToSyslog, retrait du drop-in, temoins a refaire) est
-un changement a part entiere.
 
 ## [fail2ban-0-11-2] what fail2ban still does not do like the jammy package (0.11.2-6)
 

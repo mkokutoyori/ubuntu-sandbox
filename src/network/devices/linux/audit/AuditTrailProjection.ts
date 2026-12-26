@@ -31,7 +31,7 @@ import type {
 import type { DomainEvent } from '@/events/types';
 import type { ServiceState } from '../../os/OSService';
 import type { ServiceRef, ServiceStateChangedPayload } from '../events';
-import { DEFAULT_TERMINAL } from '../tty/TtyDevice';
+import { CONSOLE_TERMINAL } from '../tty/TtyDevice';
 import { unitName, unitSuffix } from '../systemd/DependencyGraph';
 
 const SERVICE_TOPICS = ['linux.service.started', 'linux.service.stopped', 'linux.service.finished', 'linux.service.failed', 'linux.service.state-changed'] as const;
@@ -47,7 +47,7 @@ export class AuditTrailProjection {
     private readonly auditLog: LinuxAuditLog,
     private readonly deviceId: string,
     private readonly sender: () => AuditSender = () => ({ pid: 1, uid: 0, auid: AUDIT_UNSET, ses: AUDIT_UNSET }),
-    private readonly terminal: () => string = () => DEFAULT_TERMINAL,
+    private readonly terminal: () => string = () => CONSOLE_TERMINAL,
   ) {
     this.subscriptions.push(
       bus.subscribe('linux.iam.user.created', (e) => this.onUserCreated(e.payload)),
