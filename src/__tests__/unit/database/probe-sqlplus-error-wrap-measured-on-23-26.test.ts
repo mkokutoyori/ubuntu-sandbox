@@ -2,11 +2,14 @@
  * Probe - SQL*Plus folds each line of an error message at LINESIZE. Measured with SQL*Plus 23.26 against Oracle Free 23.26
  * (fixtures/sqlplus-23.26-error-wrap, run with `sqlplus -s / as sysdba @script < /dev/null`).
  *
- * A message line shorter than LINESIZE is printed as it is; a line of LINESIZE characters or more is cut at the last blank
+ * A message line shorter than LINESIZE is printed as it is; a longer line is cut at the last blank
  * among its first LINESIZE characters, the blank dropped (`... w18 w19` of exactly 80 characters ends `w18` and puts `w19` on
  * the next line). A word with no blank in the first LINESIZE characters is cut into pieces of LINESIZE characters, and the
  * words that follow are appended to its last piece (`"NOSUCH_COLUMN_LONG_ENOUGH_TO_` / `WRAP": invalid identifier` at
  * LINESIZE 30). SET WRAP OFF changes nothing, and an SP2- message is never folded.
+ *
+ * SQL*Plus 19.3, the version simulated, prints whole the line of exactly LINESIZE characters that 23.26 cuts (measured with the same RAISE_APPLICATION_ERROR,
+ * see probe-sqlplus-error-message-as-wide-as-the-line): `wholeOn19` joins the two pieces of that one line of the capture.
  *
  * One reduction: the `Help:` line 23ai adds after a message is dropped (19c prints none), with its pieces when it was folded
  * after an ORA- message at a small LINESIZE (a bare `Help:` followed by the URL cut into pieces, up to the blank line).
@@ -50,6 +53,13 @@ const screen = (text: string): string[] => withoutHelp(text.replace(/\s+$/, '').
 
 const captured = (name: string): string[] => screen(readFileSync(join(FIXTURES, `${name}.out`), 'utf8'));
 
+const EXACTLY_AS_WIDE = 'ORA-20001: w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14 w15 w16 w17 w18';
+
+const wholeOn19 = (lines: string[]): string[] => {
+  const at = lines.indexOf(EXACTLY_AS_WIDE);
+  return [...lines.slice(0, at), `${lines[at]} ${lines[at + 1]}`, ...lines.slice(at + 2)];
+};
+
 const replay = async (name: string): Promise<string[]> => {
   server.writeTextFile(`/tmp/${name}.sql`, readFileSync(join(FIXTURES, `${name}.sql`), 'utf8'));
   return screen(String(await server.executeCommand(`sqlplus -s / as sysdba @/tmp/${name}.sql`)));
@@ -57,7 +67,7 @@ const replay = async (name: string): Promise<string[]> => {
 
 describe('SQL*Plus folds an error message at LINESIZE as SQL*Plus 23.26 does', () => {
   it('WITNESS: blank-separated messages, a word of exactly LINESIZE, WRAP OFF, an unfolded SP2- message', async () => {
-    expect(await replay('witness')).toEqual(captured('witness'));
+    expect(await replay('witness')).toEqual(wholeOn19(captured('witness')));
   }, 60_000);
 
   it('a word longer than LINESIZE is cut into pieces of LINESIZE, the following words joining the last piece', async () => {

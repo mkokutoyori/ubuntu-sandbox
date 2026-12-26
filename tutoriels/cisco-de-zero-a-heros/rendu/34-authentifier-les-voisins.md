@@ -95,14 +95,14 @@ R-SECOURS(config-if)#end
 R-ORVALLE#show standby GigabitEthernet0/1
 GigabitEthernet0/1 - Group 1
   State is Active
-    1 state change, last state change 00:05:21
+    1 state change, last state change 00:05:20
   Virtual IP address is 10.1.100.6
   Active virtual MAC address is 0000.0c07.ac01
     Local virtual MAC address is 0000.0c07.ac01 (v1 default)
   Hello time 3 sec, hold time 10 sec
   Preemption enabled
   Active router is local
-  Standby router is 10.1.100.3, priority 100 (expires in 8.100 sec)
+  Standby router is 10.1.100.3, priority 100 (expires in 8.200 sec)
   Priority 110 (configured 110)
 [... 2 lignes omises ...]
 ```

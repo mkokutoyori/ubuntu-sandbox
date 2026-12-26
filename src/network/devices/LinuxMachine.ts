@@ -236,6 +236,7 @@ import { Bind9Service } from './linux/bind9/Bind9Service';
 import { attachOrderedCapture } from '../hardware/PortTap';
 import { settleOrderedDeliveries } from '../hardware/FrameLineage';
 import { LinuxDhcpdService } from './linux/dhcp/LinuxDhcpdService';
+import { DnsmasqDaemon } from './linux/dnsmasq/DnsmasqDaemon';
 import { dhclientPidFor } from './linux/dhcp/DhclientProcess';
 import { LinuxDhcpd6Service } from './linux/dhcp/LinuxDhcpd6Service';
 import { seedDhcpdFiles } from './linux/dhcp/DhcpdFiles';
@@ -430,8 +431,8 @@ const CRON_WAKES_AFTER_THE_MINUTE_MS = 1_000;
 
 export abstract class LinuxMachine extends EndHost
   implements UserAccountHost, ShellIdentityHost, FileEditorHost {
-  protected override echoPayload(dataSize: number): readonly number[] {
-    return iputilsEchoData(dataSize, this.observationMicros());
+  protected override echoPayload(dataSize: number, pattern?: readonly number[]): readonly number[] {
+    return iputilsEchoData(dataSize, this.observationMicros(), pattern);
   }
 
   private readonly ipv4Settings = new LinuxIpv4Settings();
@@ -768,6 +769,7 @@ export abstract class LinuxMachine extends EndHost
 
   public readonly bind9: Bind9Service;
   public readonly dhcpd: LinuxDhcpdService;
+  public readonly dnsmasq: DnsmasqDaemon;
   public readonly dhcpd6: LinuxDhcpd6Service;
 
   /** Configured DNS resolver IP (from /etc/resolv.conf). */
@@ -1156,6 +1158,7 @@ export abstract class LinuxMachine extends EndHost
         'isc-dhcp-server', priority, facility),
     });
     this.dhcpd.getEngine().setEventBus(this.getBus());
+    this.dnsmasq = this.createDnsmasq();
     this.dhcpd6 = new LinuxDhcpd6Service(this, {
       read: (path) => this.executor.vfs.readFile(path),
       write: (path, content) => { this.executor.vfs.writeFile(path, content, 0, 0, 0o022); },
@@ -3456,11 +3459,30 @@ export abstract class LinuxMachine extends EndHost
     this._sshdActivePorts.clear();
   }
 
+  private createDnsmasq(): DnsmasqDaemon {
+    const processes = this.executor.processMgr;
+    return new DnsmasqDaemon(this, this.dnsService, {
+      read: (path) => this.executor.vfs.readFile(path),
+      write: (path, content) => {
+        const directory = path.slice(0, path.lastIndexOf('/')) || '/';
+        if (!this.executor.vfs.exists(directory)) this.executor.vfs.mkdirp(directory, 0o755, 0, 0);
+        this.executor.vfs.writeFile(path, content, 0, 0, 0o022);
+      },
+      log: (tag, message, pid, priority) => this.executor.logMgr.logDaemon(tag, message, pid, 'dnsmasq', priority),
+      spawn: (command) => {
+        const account = this.executor.userMgr.getUser('dnsmasq');
+        return processes.spawn({ command, comm: 'dnsmasq', user: 'dnsmasq', uid: account?.uid ?? 0, gid: account?.gid ?? 0, ppid: 1 }).pid;
+      },
+      isAlive: (pid) => processes.get(pid) !== undefined,
+    });
+  }
+
   private attachProcessSocketReaper(): void {
     const bus = this.getBus();
     bus.subscribe('linux.process.exited', (e) => {
       const payload = e.payload as { pid: number; comm: string };
       const { pid, comm } = payload;
+      this.dnsmasq.exited(pid);
       const heldSession = this.sshSessionsByPid.get(pid);
       if (heldSession !== undefined) this.endSshSession(heldSession, 'killed');
       this.executor.releaseSshClient(pid);
@@ -4638,6 +4660,7 @@ export abstract class LinuxMachine extends EndHost
       dnsService: this.dnsService,
       bind9: this.bind9,
       dhcpd: this.dhcpd,
+      dnsmasq: this.dnsmasq,
       dhcpd6: this.dhcpd6,
       xfrm: this.xfrmCtx,
       profile: this.profile,

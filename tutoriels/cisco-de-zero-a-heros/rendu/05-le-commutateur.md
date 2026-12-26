@@ -167,7 +167,7 @@ SW-ATELIER(config-if)#description Vers SW-COEUR
 SW-ATELIER(config-if)#interface FastEthernet0/24
 SW-ATELIER(config-if)#description Vers SW-ACCUEIL
 SW-ATELIER(config-if)#end
-*Jan  4 07:30:05.316: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:05.216: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -192,10 +192,10 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-COEUR(config)#interface vlan 1
 SW-COEUR(config-if)#ip address 192.168.1.2 255.255.255.0
 SW-COEUR(config-if)#no shutdown
-*Jan  4 07:30:05.316: %LINK-3-UPDOWN: Interface Vlan1, changed state to up
-*Jan  4 07:30:05.316: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to up
+*Jan  4 07:30:05.216: %LINK-3-UPDOWN: Interface Vlan1, changed state to up
+*Jan  4 07:30:05.216: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to up
 SW-COEUR(config-if)#end
-*Jan  4 07:30:05.316: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:05.216: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```console

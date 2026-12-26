@@ -17,10 +17,10 @@ R-ORVALLE(config)#interface GigabitEthernet0/1
 R-ORVALLE(config-if)#description Reseau du musee
 R-ORVALLE(config-if)#ip address 192.168.1.1 255.255.255.0
 R-ORVALLE(config-if)#no shutdown
-*Jan  4 07:30:06.316: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-*Jan  4 07:30:06.316: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+*Jan  4 07:30:06.216: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+*Jan  4 07:30:06.216: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
 R-ORVALLE(config-if)#end
-*Jan  4 07:30:06.316: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:06.216: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Quatre lignes que vous retaperez toute votre vie :
@@ -41,10 +41,10 @@ R-ORVALLE(config)#interface GigabitEthernet0/0
 R-ORVALLE(config-if)#description Operateur
 R-ORVALLE(config-if)#ip address 203.0.113.2 255.255.255.248
 R-ORVALLE(config-if)#no shutdown
-*Jan  4 07:30:06.316: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
-*Jan  4 07:30:06.316: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
+*Jan  4 07:30:06.216: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
+*Jan  4 07:30:06.216: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
 R-ORVALLE(config-if)#end
-*Jan  4 07:30:06.316: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:06.216: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ::: question
@@ -137,7 +137,7 @@ R-ORVALLE#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#ip route 0.0.0.0 0.0.0.0 203.0.113.1
 R-ORVALLE(config)#end
-*Jan  4 07:30:06.316: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:06.216: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 `ip route` *réseau* *masque* *voisin* : « pour aller vers ce réseau, donne à ce voisin ». Et `0.0.0.0 0.0.0.0` se lit « n'importe quelle adresse, avec n'importe quel masque ». C'est la **route par défaut** :
@@ -223,9 +223,9 @@ root@srv-internet:~# 3 packets captured
 0 packets dropped by kernel
 tcpdump -n -r visite.pcap
 reading from file visite.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-07:30:08.816960 IP 192.168.1.10 > 198.51.100.10: ICMP echo request, id 7, seq 1, length 64
-07:30:08.816960 IP 198.51.100.10 > 192.168.1.10: ICMP echo reply, id 7, seq 1, length 64
-07:30:08.816962 IP 198.51.100.1 > 198.51.100.10: ICMP net 192.168.1.10 unreachable, length 36
+07:30:08.716960 IP 192.168.1.10 > 198.51.100.10: ICMP echo request, id 7, seq 1, length 64
+07:30:08.716960 IP 198.51.100.10 > 192.168.1.10: ICMP echo reply, id 7, seq 1, length 64
+07:30:08.716962 IP 198.51.100.1 > 198.51.100.10: ICMP net 192.168.1.10 unreachable, length 36
 [1]+  Done                    tcpdump -i eth0 -n icmp -w visite.pcap
 ```
 
@@ -281,18 +281,18 @@ R-RESERVES(config)#interface GigabitEthernet0/0
 R-RESERVES(config-if)#description Operateur
 R-RESERVES(config-if)#ip address 203.0.113.18 255.255.255.252
 R-RESERVES(config-if)#no shutdown
-*Jan  4 07:30:13.317: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
-*Jan  4 07:30:13.317: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
+*Jan  4 07:30:13.217: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
+*Jan  4 07:30:13.217: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
 R-RESERVES(config-if)#interface GigabitEthernet0/1
 R-RESERVES(config-if)#description Reseau des Reserves
 R-RESERVES(config-if)#ip address 10.2.0.1 255.255.255.0
 R-RESERVES(config-if)#no shutdown
-*Jan  4 07:30:13.317: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-*Jan  4 07:30:13.317: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+*Jan  4 07:30:13.217: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+*Jan  4 07:30:13.217: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
 R-RESERVES(config-if)#exit
 R-RESERVES(config)#ip route 0.0.0.0 0.0.0.0 203.0.113.17
 R-RESERVES(config)#end
-*Jan  4 07:30:13.317: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:13.217: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios

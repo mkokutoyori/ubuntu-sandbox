@@ -116,7 +116,7 @@ running-config                          100%  3555     3.5KB/s   00:00
 ```console
 root@pc-reseau:~# ls -l sauvegardes
 total 4
--rw-r--r-- 1 root root 3555 Jan  4 08:36 r-orvalle.cfg
+-rw-r--r-- 1 root root 3555 Jan  4 08:37 r-orvalle.cfg
 root@pc-reseau:~# grep hostname sauvegardes/r-orvalle.cfg
 hostname R-ORVALLE
 ```
@@ -172,7 +172,7 @@ rtt min/avg/max/mdev = 0.043/0.043/0.043/0.000 ms
 R-ORVALLE>enable
 R-ORVALLE#show version | include uptime|returned
 R-ORVALLE uptime is 2 minutes
-System returned to ROM by reload at 09:41:56 CET Mon Jan 4 2027
+System returned to ROM by reload at 09:42:01 CET Mon Jan 4 2027
 R-ORVALLE#show running-config interface GigabitEthernet0/1
 Building configuration...
 
@@ -194,7 +194,7 @@ end
 ```console
 root@pc-reseau:~# ssh 10.1.100.2 show clock
 (adminreseau@10.1.100.2) Password:
-*09:43:58.836 CET Mon Jan 4 2027
+*09:44:03.536 CET Mon Jan 4 2027
 ```
 
 ::: question

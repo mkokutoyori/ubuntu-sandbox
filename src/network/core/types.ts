@@ -1453,6 +1453,7 @@ export interface ICMPv6Packet extends NetworkPdu {
   sequence?: number;
   /** For echo request/reply: data size */
   dataSize?: number;
+  data?: readonly number[];
   /** For Packet Too Big: MTU that should be used */
   mtu?: number;
   pointer?: number;
@@ -1587,7 +1588,7 @@ export type NDPMessage =
 /**
  * Create an ICMPv6 Echo Request packet.
  */
-export function createICMPv6EchoRequest(id: number, sequence: number, dataSize: number = 56): ICMPv6Packet {
+export function createICMPv6EchoRequest(id: number, sequence: number, dataSize: number = 56, data?: readonly number[]): ICMPv6Packet {
   return {
     type: 'icmpv6',
     icmpType: 'echo-request',
@@ -1595,13 +1596,14 @@ export function createICMPv6EchoRequest(id: number, sequence: number, dataSize: 
     id,
     sequence,
     dataSize,
+    ...(data === undefined ? {} : { data }),
   };
 }
 
 /**
  * Create an ICMPv6 Echo Reply packet.
  */
-export function createICMPv6EchoReply(id: number, sequence: number, dataSize: number = 56): ICMPv6Packet {
+export function createICMPv6EchoReply(id: number, sequence: number, dataSize: number = 56, data?: readonly number[]): ICMPv6Packet {
   return {
     type: 'icmpv6',
     icmpType: 'echo-reply',
@@ -1609,6 +1611,7 @@ export function createICMPv6EchoReply(id: number, sequence: number, dataSize: nu
     id,
     sequence,
     dataSize,
+    ...(data === undefined ? {} : { data }),
   };
 }
 

@@ -7796,17 +7796,6 @@ sous-programme et le flux d'un script interruptibles, un chantier a l'echelle du
 edition = ezz` change `SYS_CONTEXT('USERENV','CURRENT_EDITION_NAME')`. Le simulateur refuse les deux creations en `ORA-00901` et les suppressions en `ORA-00950`.
 **Pourquoi ce n'est pas ferme** : une edition demande de versionner chaque vue, synonyme et unite PL/SQL. Un chantier par objet, a mener dans son propre lot.
 
-### [linux, ios] Trois ecarts mesures en ecrivant la partie securite du livre Cisco
-
-- **`dnsmasq` ignore `dhcp-range` et `dhcp-option`** : `dnsmasq -C rogue.conf` rend 0, n'ouvre que le port 53, et le poste voisin ne recoit aucune offre. Le livre
-  emploie donc `isc-dhcp-server`. **Pourquoi ce n'est pas ferme** : `LinuxDhcpdService` porte le moteur mais lit sa configuration dans `dhcpd.conf` ; il faut en
-  extraire un service partage par deux demons (configuration, baux `/var/lib/misc/dnsmasq.leases`, journal propre a dnsmasq), un lot a part entiere.
-- **`ping -p MOTIF`** annonce `PATTERN: 0x…` et n'ecrit pas le motif dans l'echo : une capture du routeur montre la suite `10 11 12 …`. **Pourquoi ce n'est pas
-  ferme** : le contenu de l'echo n'est porte par aucun champ du paquet ICMP simule, il est reconstitue a la lecture ; il faut le porter de l'emission a la capture.
-- **Une liste `access-class` marquee `log` ecrit deux lignes par connexion SSH** (`%SEC-6-IPACCESSLOGS … 1 packet`, deux fois au meme instant) : le verdict
-  d'admission est redemande au moment du mot de passe, et le second examen compte comme un paquet. Il ne suffit pas de le supprimer : c'est lui qui applique
-  `login block-for` a une session deja ouverte. Il faut un verdict sans journal pour le second passage.
-
 ## [oracle-xml-leftovers] What the XML functions still do not answer like 19.3
 
 Measured on 19.3 (scripts lj, lk): `xmlparse(content '<a' wellformed)` fails with OCI-31011 when the value is printed, the simulator raises ORA-31011; the generated `<?xml encoding=...?>` names the database character set of the measured server (US-ASCII), the simulator writes UTF-8. Not closed: WELLFORMED needs an unparsed XMLTYPE value (a value is its text here), and only one database character set was measured.
