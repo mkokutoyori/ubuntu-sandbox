@@ -1,0 +1,103 @@
+diff --git a/src/__tests__/unit/network-v2/probe-windows-format-table-aligns-by-the-type-of-the-first-row.test.ts b/src/__tests__/unit/network-v2/probe-windows-format-table-aligns-by-the-type-of-the-first-row.test.ts
+new file mode 100644
+index 000000000..3637dd280
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-windows-format-table-aligns-by-the-type-of-the-first-row.test.ts
+@@ -0,0 +1,50 @@
++/*
++ * Format-Table decides the side of a column on the value of the first object: a number, a boolean, a character or an enumeration
++ * goes right, a string, a date, a time span or nothing goes left.
++ * Source: PowerShell v7.6.0, FormatViewGenerator_Table.cs (ComputeDefaultAlignment) and FormatViewManager.cs (DefaultScalarTypes,
++ * where System.DateTime and System.TimeSpan do not appear).
++ * Measured before the change: booleans went left, dates went right, and every row was read instead of the first one.
++ * Discrimination: 4 of the 6 cases fail on the previous code. The numbers and the strings pass either way (non-regression).
++ */
++import { beforeEach, describe, expect, it } from 'vitest';
++import { WindowsPC } from '@/network/devices/WindowsPC';
++import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
++
++let shell: PowerShellSubShell;
++const table = async (...values: string[]): Promise<string[]> => {
++  const objects = values.map(value => `[pscustomobject]@{Value=${value};End='|'}`).join(',');
++  const { output } = await shell.processLine(`${objects} | Format-Table Value,End`);
++  return output.join('\n').split('\n').filter(line => line.includes('|')).map(line => line.trimEnd());
++};
++
++beforeEach(() => {
++  shell = PowerShellSubShell.create(new WindowsPC('windows-pc', 'PC', 0, 0)).subShell;
++});
++
++describe('Format-Table aligns a column by the type of its first value', () => {
++  it('puts a number on the right', async () => {
++    expect(await table('1', '2000')).toEqual(['    1 |', ' 2000 |']);
++  });
++
++  it('puts a string on the left', async () => {
++    expect(await table("'a'", "'abcdef'")).toEqual(['a      |', 'abcdef |']);
++  });
++
++  it('puts a boolean on the right', async () => {
++    expect(await table('$true', '$false')).toEqual([' True |', 'False |']);
++  });
++
++  it('puts a date on the left', async () => {
++    const [first, second] = await table("[datetime]'2026-01-02 03:04:05'", "[datetime]'2026-11-12 13:14:15'");
++    expect(first).toMatch(/^1\/2\/2026 3:04:05 AM +\|$/);
++    expect(second).toMatch(/^11\/12\/2026 1:14:15 PM \|$/);
++  });
++
++  it('lets a first number send the strings below it to the right', async () => {
++    expect(await table('1', "'abcdef'")).toEqual(['     1 |', 'abcdef |']);
++  });
++
++  it('lets a first empty value send the numbers below it to the left', async () => {
++    expect(await table('$null', '7')).toEqual(['      |', '7     |']);
++  });
++});
+diff --git a/src/network/devices/windows/PSPipeline.ts b/src/network/devices/windows/PSPipeline.ts
+index ce32023d4..72623f06a 100644
+--- a/src/network/devices/windows/PSPipeline.ts
++++ b/src/network/devices/windows/PSPipeline.ts
+@@ -15,6 +15,7 @@
+  *   formatter) converts back to a display string.
+  */
+ 
++import { isSecureStringValue } from '@/powershell/credential/PSCredential';
+ import { isMatchInfo, matchInfoText, searchedFromOf } from '@/powershell/runtime/matchInfo';
+ import { renderTable, type TableColumn, padToWidth } from '../shells/cli/TextTable';
+ import { testConnectionView } from './TestConnectionViews';
+@@ -27,7 +28,7 @@ import { JOB_TYPE } from '@/powershell/providers/JobTable';
+ import { psValueToString, registeredDisplay, toCultureString } from '@/powershell/runtime/PSExpansion';
+ import { eventDefaultView } from './eventlog/EventViews';
+ import { formatDouble } from '@/powershell/runtime/dotnetNumber';
+-import { PSNumber } from '@/powershell/runtime/semantics/PSNumber';
++import { PSChar, PSNumber } from '@/powershell/runtime/semantics/PSNumber';
+ import { formatTimeSpan, isTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
+ 
+ // ─── Core types ──────────────────────────────────────────────────
+@@ -571,6 +572,10 @@ function isFileSystemRow(obj: PSObject): boolean {
+   return keys.has('mode') && keys.has('lastwritetime') && keys.has('name');
+ }
+ 
++function isRightAlignedScalar(value: unknown): boolean {
++  return typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean' || value instanceof PSNumber || value instanceof PSChar || isSecureStringValue(value);
++}
++
+ export function renderPSCellValue(value: unknown, shortDates = false): string {
+   if (value === null || value === undefined) return '';
+   if (value === true) return 'True';
+@@ -683,13 +688,9 @@ export function formatTable(objects: PSObject[], args: string): string {
+   };
+ 
+   const cells = objects.map(obj => columns.map(col => cellValue(obj, col)));
+-  const numeric = columns.map((_, index) => {
+-    const raws = cells.map(row => row[index].raw).filter(raw => raw !== null && raw !== undefined && raw !== '');
+-    return raws.length > 0 && raws.every(raw => typeof raw === 'number' || raw instanceof PSNumber || raw instanceof Date);
+-  });
+   const tableColumns: Array<TableColumn<number>> = columns.map((col, index) => ({
+     header: col,
+-    align: numeric[index] ? 'right' : 'left',
++    align: isRightAlignedScalar(cells[0][index].raw) ? 'right' : 'left',
+     value: (rowIndex) => cells[rowIndex][index].text,
+   }));
+   const body = renderTable(
