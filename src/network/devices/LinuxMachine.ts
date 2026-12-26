@@ -5378,7 +5378,7 @@ export abstract class LinuxMachine extends EndHost
     if (!this.isPoweredOn) return 'Device is powered off';
     const oracle = this.executor.oracleWantedByLine(stdin === undefined ? command : `${command}\n${stdin}`);
     if (oracle !== null) await oracle;
-    const names = LinuxMachine.hostOperandsInLine(command);
+    const names = [...LinuxMachine.hostOperandsInLine(command), ...this.executor.revocationHostsIn(command)];
     try {
       if (names.length === 0) return await this.executeCommandLine(command, stdin);
       return await this.executor.withResolvedNames(names, () => this.executeCommandLine(command, stdin));

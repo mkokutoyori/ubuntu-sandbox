@@ -1,9 +1,10 @@
 import { bytesToHex } from '@/crypto/encoding';
-import { sha1, sha256 } from '@/crypto/hash';
 import { PkiKeyPair, type PkiPrivateKey, type PkiSignatureAlgorithm } from './PkiKeyPair';
-import type { X509Certificate } from './X509Certificate';
+import { DIGESTS, type SignatureDigest } from './signatureAlgorithms';
+import type { AdditionalExtension, X509Certificate } from './X509Certificate';
 import { algorithmFor } from './X509Certificate';
 import { tbsBytesOf, sameSerial, issuerNameDerOf, subjectNameDerOf, subjectPublicKeyBitsOf } from './der/X509Der';
+import { sameName } from './der/DistinguishedName';
 import { encodeResponseData, responseDataOf } from './der/OcspDer';
 
 export const OCSP_REQUEST_CONTENT_TYPE = 'application/ocsp-request';
@@ -11,7 +12,7 @@ export const OCSP_RESPONSE_CONTENT_TYPE = 'application/ocsp-response';
 export const DEFAULT_OCSP_VALIDITY_MS = 4 * 24 * 3600 * 1000;
 
 export type OcspStatus = 'good' | 'revoked' | 'unknown';
-export type OcspHashAlgorithm = 'sha1' | 'sha256';
+export type OcspHashAlgorithm = SignatureDigest;
 
 export interface OcspCertId {
   readonly hashAlgorithm: OcspHashAlgorithm;
@@ -20,9 +21,17 @@ export interface OcspCertId {
   readonly serialNumber: string;
 }
 
+export interface OcspRequestSignature {
+  readonly algorithm: PkiSignatureAlgorithm;
+  readonly value: string;
+  readonly certificates: readonly X509Certificate[];
+}
+
 export interface OcspRequestMessage {
   readonly ids: readonly OcspCertId[];
   readonly nonce?: string;
+  readonly requestor?: string;
+  readonly signature?: OcspRequestSignature;
 }
 
 export type OcspResponseStatus =
@@ -33,7 +42,7 @@ export const OCSP_RESPONSE_STATUS_CODE: Readonly<Record<OcspResponseStatus, numb
 };
 
 const OCSP_REASON_NAMES: Readonly<Record<number, string>> = {
-  0: 'unspecified', 1: 'keyCompromise', 2: 'CACompromise', 3: 'affiliationChanged', 4: 'superseded',
+  0: 'unspecified', 1: 'keyCompromise', 2: 'cACompromise', 3: 'affiliationChanged', 4: 'superseded',
   5: 'cessationOfOperation', 6: 'certificateHold', 8: 'removeFromCRL',
 };
 
@@ -53,6 +62,7 @@ export interface OcspSingle {
   readonly revocationReason?: number;
   readonly thisUpdate: number;
   readonly nextUpdate?: number;
+  readonly extensions?: readonly AdditionalExtension[];
 }
 
 export type OcspResponderId = { readonly name: string } | { readonly keyHash: string };
@@ -69,7 +79,7 @@ export interface OcspResponseMessage {
 }
 
 function digest(algorithm: OcspHashAlgorithm, bytes: Uint8Array): string {
-  return bytesToHex(algorithm === 'sha256' ? sha256(bytes) : sha1(bytes));
+  return bytesToHex(DIGESTS[algorithm].hash.digest(bytes));
 }
 
 export function ocspCertIdFor(
@@ -146,9 +156,9 @@ export function responderIdOf(signer: X509Certificate, byKey: boolean): OcspResp
     : { name: signer.subject };
 }
 
-function responderIdMatches(id: OcspResponderId | undefined, cert: X509Certificate): boolean {
+export function responderIdMatches(id: OcspResponderId | undefined, cert: X509Certificate): boolean {
   if (id === undefined) return true;
-  if ('name' in id) return id.name === cert.subject;
+  if ('name' in id) return sameName(id.name, cert.subject);
   return id.keyHash === digest('sha1', subjectPublicKeyBitsOf(cert.publicKey));
 }
 

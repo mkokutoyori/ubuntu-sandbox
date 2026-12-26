@@ -5,7 +5,7 @@ import { objectLongName, objectShortName } from '@/network/pki/der/objectIdentif
 import { colonSeparatedHex, OID, type ExtensionNode } from '@/network/pki/der/X509Der';
 import { dumpAsn1 } from './Asn1Dump';
 import { asn1IntegerText } from './Asn1ItemPrint';
-import { opensslDate, opensslHexDump, shownSerial } from './OpenSslText';
+import { continuedHex, opensslDate, opensslHexDump, shownSerial } from './OpenSslText';
 import { KEY_USAGE_FLAGS, NETSCAPE_CERTIFICATE_FLAGS, REVOCATION_REASON_FLAGS, TLS_FEATURES } from './X509v3Config';
 
 export type UnknownExtensionStyle = 'default' | 'error' | 'parse' | 'dump';
@@ -234,7 +234,7 @@ const PRINTERS: Readonly<Record<string, Printer>> = {
   nameConstraints: nameConstraintsText, inhibitAnyPolicy: integerText, crlNumber: integerText, deltaCRL: integerText,
   CRLReason: (value, indent) => `${indent}${ENTRY_REASONS[value.content[0]] ?? value.content[0]}`,
   invalidityDate: (value, indent) => `${indent}${opensslDate(timeValue(value))}`, archiveCutoff: (value, indent) => `${indent}${opensslDate(timeValue(value))}`,
-  holdInstructionCode: (value, indent) => `${indent}${objectLongName(oidValue(value))}`, noCheck: () => '', ct_precert_poison: (_value, indent) => `${indent}NULL`, proxyCertInfo: proxyText,
+  holdInstructionCode: (value, indent) => `${indent}${objectLongName(oidValue(value))}`, noCheck: () => '', Nonce: (value, indent) => `${indent}${continuedHex(value.raw)}`, ct_precert_poison: (_value, indent) => `${indent}NULL`, proxyCertInfo: proxyText,
   privateKeyUsagePeriod: usagePeriodText,
   tlsfeature: (value, indent) => listed(children(value).map((feature): NamedValue => {
     const number = integerValue(feature);

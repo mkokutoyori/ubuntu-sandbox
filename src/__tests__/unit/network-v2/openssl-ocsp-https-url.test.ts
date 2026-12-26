@@ -28,7 +28,7 @@ async function lab(name: string) {
   await srv.executeCommand(`${CA_COMMAND} -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /tmp/good.csr -out /tmp/good.crt -days 30`);
   await srv.executeCommand(`openssl req -x509 -newkey rsa:1024 -keyout /tmp/resp.key -out /tmp/resp.crt -days 30 -nodes -subj "/CN=responder.lab"`);
   await srv.executeCommand(`openssl ocsp -issuer ${CA}/ca.crt -cert /tmp/good.crt -no_nonce -reqout /tmp/q.req`);
-  await srv.executeCommand(`openssl ocsp -reqin /tmp/q.req -index ${CA}/index.txt -CA ${CA}/ca.crt -rkey ${CA}/ca.key -respout /tmp/r.resp`);
+  await srv.executeCommand(`openssl ocsp -reqin /tmp/q.req -index ${CA}/index.txt -CA ${CA}/ca.crt -rsigner ${CA}/ca.crt -rkey ${CA}/ca.key -respout /tmp/r.resp`);
   const body = fileTextToBytes((srv as unknown as { executor: { vfs: { readFile(path: string): string | null } } }).executor.vfs.readFile('/tmp/r.resp')!);
   const certificate = pemToCert(await srv.executeCommand('cat /tmp/resp.crt'))!;
   const key = pemToPrivateKey(await srv.executeCommand('cat /tmp/resp.key'))!;

@@ -3,7 +3,8 @@ import { sha1 } from '@/crypto/hash';
 import { materialToPublicKey } from '@/crypto/rsa';
 import { strerror } from '@/network/core/Errno';
 import { trustOf, withTrust, type CertificateTrust } from '@/network/pki/CertificateTrust';
-import { certificateMatchesEmail, certificateMatchesHostname } from '@/network/pki/CertificateVerifier';
+import { factsOf } from '@/network/pki/validation/CertificateFacts';
+import { presentsAddress, presentsHost, presentsMailbox } from '@/network/pki/validation/presentedIdentity';
 import { buildCertificateRequest, verifyCertificateRequest } from '@/network/pki/CertificateSigningRequest';
 import { children, contextTag, oidValue, parseDer, type DerNode } from '@/network/pki/der/Asn1';
 import { requestExtensionNodes, requestSubjectNode } from '@/network/pki/der/CsrDer';
@@ -474,8 +475,8 @@ function corrupted(signature: string): string {
 
 export function identityChecks(cert: X509Certificate, line: CommandLine): string {
   const checks: readonly (readonly [string, string, (value: string) => boolean])[] = [
-    ['checkhost', 'Hostname', (name) => certificateMatchesHostname(cert, name)], ['checkemail', 'Email', (address) => certificateMatchesEmail(cert, address)],
-    ['checkip', 'IP', (address) => certificateMatchesHostname(cert, address)],
+    ['checkhost', 'Hostname', (name) => presentsHost(factsOf(cert), name)], ['checkemail', 'Email', (address) => presentsMailbox(factsOf(cert), address)],
+    ['checkip', 'IP', (address) => presentsAddress(factsOf(cert), address)],
   ];
   return checks.map(([name, title, matches]) => {
     const value = line.value(name);

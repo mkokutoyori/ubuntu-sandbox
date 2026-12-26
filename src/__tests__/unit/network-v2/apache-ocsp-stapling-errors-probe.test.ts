@@ -42,7 +42,7 @@ async function lab(name: string, options: { responderUp: boolean } = { responder
     const content = (web as unknown as { executor: { vfs: { readFile(p: string): string | null } } }).executor.vfs.readFile(`${CA}/${file}`)!;
     await (responder as unknown as { executor: { vfs: { writeFile(p: string, c: string, uid: number, gid: number, umask: number): void } } }).executor.vfs.writeFile(`${CA}/${file}`, content, 0, 0, 0o22);
   }
-  const startResponder = () => sh(responder, `openssl ocsp -index ${CA}/index.txt -CA ${CA}/ca.crt -rkey ${CA}/ca.key -port 2560 &`);
+  const startResponder = () => sh(responder, `openssl ocsp -index ${CA}/index.txt -CA ${CA}/ca.crt -rsigner ${CA}/ca.crt -rkey ${CA}/ca.key -port 2560 &`);
   if (options.responderUp) await startResponder();
   return { web, responder, cable, startResponder };
 }

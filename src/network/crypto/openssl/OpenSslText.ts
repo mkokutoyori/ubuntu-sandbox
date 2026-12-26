@@ -148,3 +148,11 @@ export function shownSerial(serial: string): string {
   const digits = serial.replace(/^0+/, '').toUpperCase();
   return digits.length % 2 === 1 ? `0${digits}` : digits === '' ? '00' : digits;
 }
+
+const OCTETS_BY_LINE = 35;
+
+export function continuedHex(bytes: Uint8Array): string {
+  const rows = Array.from({ length: Math.ceil(bytes.length / OCTETS_BY_LINE) }, (_, row) =>
+    bytesToHex(bytes.slice(row * OCTETS_BY_LINE, (row + 1) * OCTETS_BY_LINE)).toUpperCase());
+  return rows.length === 0 ? '0' : rows.join('\\\n');
+}

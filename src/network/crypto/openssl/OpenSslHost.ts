@@ -91,7 +91,7 @@ export interface OpenSslHost {
   readFile(path: string): string | null;
   writeFile(path: string, content: string, ownerOnly?: boolean): boolean;
   trustAnchors?(): readonly X509Certificate[];
-  certificateDirectory?(path: string): readonly X509Certificate[];
+  certificateDirectory?(path: string): { readonly certificates: readonly X509Certificate[]; readonly lists: readonly CertificateRevocationList[] };
   readonly rehashFiles?: RehashDirectory;
   ensureDirectory(path: string): void;
   readErrno(path: string): Errno | null;
@@ -127,6 +127,10 @@ export interface OpenSslHost {
     ip: string, port: number, servername?: string, options?: TlsPeerProbeOptions,
   ): TlsPeerProbe;
 
+  httpGet?(
+    ip: string, port: number, path: string, headers: Readonly<Record<string, string>>,
+  ): { readonly ok: true; readonly status: number; readonly reason: string; readonly body: string } | { readonly ok: false };
+
   /**
    * Un POST HTTP/1.1 porté par de vraies trames (`openssl ocsp -url`).
    */
@@ -138,7 +142,7 @@ export interface OpenSslHost {
    * Ouvre une écoute HTTP qui reste ouverte après la commande (`openssl ocsp -port`).
    * `false` quand le port est pris.
    */
-  serveHttp?(port: number, handler: (body: string) => { readonly status: number; readonly body: string }): boolean;
+  serveHttp?(port: number, pid: number, handler: (body: string) => { readonly status: number; readonly body: string }): { stop(): void } | false;
 
   /**
    * Ouvre une écoute TLS qui reste ouverte après la commande (`openssl s_server`).
@@ -150,6 +154,8 @@ export interface OpenSslHost {
   ): boolean;
 
   serveTlsStream?(port: number, tls: TlsServeSettings, events: TlsStreamServerEvents): TlsStreamServerPort | false;
+
+  processId?(): number;
 
   workingDirectory?(): string;
 

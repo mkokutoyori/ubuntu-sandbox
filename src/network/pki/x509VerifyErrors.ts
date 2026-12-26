@@ -1,55 +1,46 @@
 import type { X509Certificate } from './X509Certificate';
 import type { CertificateRevocationList } from './CertificateRevocationList';
 import type { VerificationReason } from './CertificateVerifier';
+import { VERIFY_ERROR, verifyErrorText, type VerifyErrorCode } from './validation/verificationErrors';
 
-/**
- * Le verdict d'openssl, dit avec les mots d'openssl.
- *
- * `CertificateVerifier` répond par une RAISON ; `verify` affiche un
- * NUMÉRO, et c'est ce numéro qu'un opérateur tape dans un moteur de
- * recherche. La table est ici, en un seul endroit, pour que les deux ne
- * puissent pas se contredire.
- *
- * `unknown` couvre deux situations qu'openssl distingue et que le
- * vérificateur ne distingue pas : aucune ancre ne porte le nom de
- * l'émetteur. Si le certificat est son propre émetteur, c'est un
- * auto-signé non approuvé (18) ; sinon il manque le maillon (20).
- */
-export function x509VerifyError(
-  raison: VerificationReason,
-  cert: X509Certificate,
-  listes: readonly CertificateRevocationList[],
-  chaine: readonly X509Certificate[] = [],
-): { n: number; texte: string } {
-  switch (raison) {
-    case 'expired': return { n: 10, texte: 'certificate has expired' };
-    case 'not-yet-valid': return { n: 9, texte: 'certificate is not yet valid' };
-    case 'bad-signature': return { n: 7, texte: 'certificate signature failure' };
-    case 'revoked': return { n: 23, texte: 'certificate revoked' };
-    case 'crl-untrusted': return { n: 8, texte: 'CRL signature failure' };
-    case 'not-a-ca': return { n: 24, texte: 'invalid CA certificate' };
-    case 'path-length': return { n: 25, texte: 'path length constraint exceeded' };
-    case 'chain-too-long': return { n: 22, texte: 'certificate chain too long' };
-    case 'purpose': return { n: 26, texte: 'unsupported certificate purpose' };
-    case 'key-usage': return { n: 32, texte: 'key usage does not include certificate signing' };
-    case 'weak-key': return { n: 66, texte: 'EE certificate key too weak' };
-    case 'weak-ca-key': return { n: 67, texte: 'CA certificate key too weak' };
-    case 'weak-digest': return { n: 68, texte: 'CA signature digest algorithm too weak' };
-    case 'hostname-mismatch': return { n: 62, texte: 'hostname mismatch' };
-    case 'crl-stale':
-      // Le vérificateur confond deux situations qu'openssl sépare, faute
-      // d'une raison distincte : aucune CRL pour cet émetteur, ou une CRL
-      // périmée. La liste est ici, on peut donc trancher.
-      return listes.some((l) => l.issuer === cert.issuer)
-        ? { n: 12, texte: 'CRL has expired' }
-        : { n: 3, texte: 'unable to get certificate CRL' };
-    default: {
-      const sommet = chaine[chaine.length - 1];
-      if (chaine.length > 1 && sommet.subject === sommet.issuer) return { n: 19, texte: 'self-signed certificate in certificate chain' };
-      return cert.subject === cert.issuer
-        ? { n: 18, texte: 'self-signed certificate' }
-        : { n: 20, texte: 'unable to get local issuer certificate' };
-    }
-  }
+const ERROR_OF_REASON: Readonly<Record<Exclude<VerificationReason, 'unknown' | 'crl-stale'>, VerifyErrorCode>> = {
+  expired: VERIFY_ERROR.CERT_HAS_EXPIRED, 'not-yet-valid': VERIFY_ERROR.CERT_NOT_YET_VALID, 'bad-signature': VERIFY_ERROR.CERT_SIGNATURE_FAILURE,
+  revoked: VERIFY_ERROR.CERT_REVOKED, 'crl-untrusted': VERIFY_ERROR.CRL_SIGNATURE_FAILURE, 'not-a-ca': VERIFY_ERROR.INVALID_CA,
+  'path-length': VERIFY_ERROR.PATH_LENGTH_EXCEEDED, 'chain-too-long': VERIFY_ERROR.CERT_CHAIN_TOO_LONG, purpose: VERIFY_ERROR.INVALID_PURPOSE,
+  'key-usage': VERIFY_ERROR.KEYUSAGE_NO_CERTSIGN, 'weak-key': VERIFY_ERROR.EE_KEY_TOO_SMALL, 'weak-ca-key': VERIFY_ERROR.CA_KEY_TOO_SMALL,
+  'weak-digest': VERIFY_ERROR.CA_MD_TOO_WEAK, 'hostname-mismatch': VERIFY_ERROR.HOSTNAME_MISMATCH, 'permitted-subtree': VERIFY_ERROR.PERMITTED_VIOLATION,
+  'excluded-subtree': VERIFY_ERROR.EXCLUDED_VIOLATION, 'name-syntax': VERIFY_ERROR.UNSUPPORTED_NAME_SYNTAX,
+  'critical-extension': VERIFY_ERROR.UNHANDLED_CRITICAL_EXTENSION, rejected: VERIFY_ERROR.CERT_REJECTED,
+};
+
+const REASON_OF_ERROR: Readonly<Partial<Record<VerifyErrorCode, VerificationReason>>> = {
+  ...Object.fromEntries(Object.entries(ERROR_OF_REASON).map(([reason, error]) => [error, reason])),
+  [VERIFY_ERROR.UNABLE_TO_GET_CRL]: 'crl-stale', [VERIFY_ERROR.CRL_HAS_EXPIRED]: 'crl-stale', [VERIFY_ERROR.CRL_NOT_YET_VALID]: 'crl-stale',
+  [VERIFY_ERROR.UNABLE_TO_GET_CRL_ISSUER]: 'crl-untrusted', [VERIFY_ERROR.KEYUSAGE_NO_CRL_SIGN]: 'crl-untrusted',
+  [VERIFY_ERROR.DIFFERENT_CRL_SCOPE]: 'crl-untrusted', [VERIFY_ERROR.CRL_PATH_VALIDATION_ERROR]: 'crl-untrusted',
+  [VERIFY_ERROR.UNHANDLED_CRITICAL_CRL_EXTENSION]: 'crl-untrusted', [VERIFY_ERROR.INVALID_EXTENSION]: 'crl-untrusted',
+  [VERIFY_ERROR.INVALID_NON_CA]: 'not-a-ca', [VERIFY_ERROR.PROXY_CERTIFICATES_NOT_ALLOWED]: 'critical-extension',
+  [VERIFY_ERROR.KEYUSAGE_NO_DIGITAL_SIGNATURE]: 'key-usage', [VERIFY_ERROR.UNABLE_TO_VERIFY_LEAF_SIGNATURE]: 'unknown',
+  [VERIFY_ERROR.SUBTREE_MINMAX]: 'name-syntax', [VERIFY_ERROR.UNSUPPORTED_CONSTRAINT_TYPE]: 'name-syntax', [VERIFY_ERROR.UNSUPPORTED_CONSTRAINT_SYNTAX]: 'name-syntax',
+};
+
+export function reasonForError(error: VerifyErrorCode): VerificationReason {
+  return REASON_OF_ERROR[error] ?? 'unknown';
 }
 
+function errorOf(
+  reason: VerificationReason, cert: X509Certificate, lists: readonly CertificateRevocationList[], chain: readonly X509Certificate[],
+): VerifyErrorCode {
+  if (reason === 'crl-stale') return lists.some((list) => list.issuer === cert.issuer) ? VERIFY_ERROR.CRL_HAS_EXPIRED : VERIFY_ERROR.UNABLE_TO_GET_CRL;
+  if (reason !== 'unknown') return ERROR_OF_REASON[reason];
+  const top = chain[chain.length - 1];
+  if (chain.length > 1 && top.subject === top.issuer) return VERIFY_ERROR.SELF_SIGNED_CERT_IN_CHAIN;
+  return cert.subject === cert.issuer ? VERIFY_ERROR.DEPTH_ZERO_SELF_SIGNED_CERT : VERIFY_ERROR.UNABLE_TO_GET_ISSUER_CERT_LOCALLY;
+}
+
+export function x509VerifyError(
+  reason: VerificationReason, cert: X509Certificate, lists: readonly CertificateRevocationList[], chain: readonly X509Certificate[] = [],
+): { n: number; texte: string } {
+  const error = errorOf(reason, cert, lists, chain);
+  return { n: error, texte: verifyErrorText(error) };
+}

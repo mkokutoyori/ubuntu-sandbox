@@ -1,13 +1,14 @@
 import { bitLength, byteLength, materialToPrivateKey, rsaDigestInfo } from '@/crypto/rsa';
-import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
+import type { PkiPrivateKey, PkiPublicKey } from '@/network/pki/PkiKeyPair';
+import { signatureToDer } from '@/network/pki/der/X509Der';
 import {
-  pssAlgorithmName, signatureAlgorithmExists, signatureAlgorithmOf, type PkiSignatureAlgorithm, type SignatureDigest,
+  pssAlgorithmName, signatureAlgorithmExists, signatureAlgorithmOf, signatureScheme, type PkiSignatureAlgorithm, type SignatureDigest,
 } from '@/network/pki/signatureAlgorithms';
 import { findDigest, legacyDigestErrors, type OpenSslDigest } from './OpenSslDigests';
 import { controlNotSupported, digestNotAllowed, fetchUnsupported, rsaError, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import type { OpenSslHost } from './OpenSslHost';
 import { loaded, refused, type Loaded } from './OpenSslIo';
-import { applyKeyOption, defaultSettings, signatureProviderError, signingSalt, type KeyOperationSettings } from './OpenSslSigning';
+import { applyKeyOption, defaultSettings, signatureProviderError, signingSalt, verifyDigestValue, type KeyOperationSettings } from './OpenSslSigning';
 
 const PKCS1_OVERHEAD = 11;
 const PSS_OVERHEAD = 2;
@@ -69,7 +70,7 @@ export function chosenSignatureAlgorithm(host: OpenSslHost, { key, digest: diges
   const digest = findDigest(digestName ?? 'sha256');
   if (key.algorithm !== 'ed25519') {
     if (digest === null) return unknownDigest(host, key, digestName!);
-    if (key.algorithm === 'rsa' && digest.rsaName === null) return refused(withErrors(host, '', [digestNotAllowed(digest.name)]));
+    if (key.algorithm === 'rsa' && digest.rsaName === null) return refused(withErrors(host, '', [digestNotAllowed(digestName ?? digest.name)]));
   }
   const settings: KeyOperationSettings = { ...defaultSettings(), digest };
   for (const option of options) {
@@ -90,4 +91,26 @@ export function verificationParameterRefusal(options: readonly string[]): string
   const wrong = options.find((option) => !option.includes(':') || !VERIFICATION_PARAMETERS.has(option.slice(0, option.indexOf(':')))
     || (option.startsWith('hexdistid:') && !/^([0-9a-fA-F]{2}:?)*$/.test(option.slice('hexdistid:'.length))));
   return wrong === undefined ? null : `parameter error "${wrong}"`;
+}
+
+const ITEM_VERIFY: QueuedError = {
+  code: 0x06880006, library: 'asn1 encoding routines', routine: 'ASN1_item_verify_ctx', reason: 'EVP lib', file: '../crypto/asn1/a_verify.c', line: 217,
+};
+
+export interface SignedItem {
+  readonly key: PkiPublicKey;
+  readonly content: Uint8Array;
+  readonly algorithm: PkiSignatureAlgorithm;
+  readonly signature: string;
+}
+
+export function itemVerificationErrors({ key, content, algorithm, signature }: SignedItem): readonly QueuedError[] {
+  const scheme = signatureScheme(algorithm);
+  const digest = scheme?.digest === null || scheme === null ? null : findDigest(scheme.digest);
+  if (digest === null) return [ITEM_VERIFY];
+  const settings: KeyOperationSettings = {
+    ...defaultSettings(), digest,
+    ...(scheme!.pss === undefined ? {} : { padding: 'pss' as const, saltLength: scheme!.pss.saltLength, mgf1: findDigest(scheme!.pss.maskDigest) }),
+  };
+  return [...verifyDigestValue(key, digest.hash.digest(content), signatureToDer(algorithm, signature), digest, settings) ?? [], ITEM_VERIFY];
 }

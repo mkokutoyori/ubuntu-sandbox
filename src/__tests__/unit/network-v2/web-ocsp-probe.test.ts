@@ -49,7 +49,7 @@ async function lab(): Promise<LinuxServer> {
   await issue(srv, 'good');
   await issue(srv, 'bad');
   await sh(srv, `${CA_COMMAND} -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -revoke /tmp/bad.crt`);
-  await sh(srv, `openssl ocsp -index ${CA}/index.txt -CA ${CA}/ca.crt -rkey ${CA}/ca.key -port 2560 &`);
+  await sh(srv, `openssl ocsp -index ${CA}/index.txt -CA ${CA}/ca.crt -rsigner ${CA}/ca.crt -rkey ${CA}/ca.key -port 2560 &`);
   return srv;
 }
 

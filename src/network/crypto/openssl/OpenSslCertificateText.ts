@@ -8,8 +8,10 @@ import { objectLongName, objectShortName } from '@/network/pki/der/objectIdentif
 import {
   certificateExtensionNodes, certificateVersion, issuerNameDerOf, subjectNameDerOf, type ExtensionNode,
 } from '@/network/pki/der/X509Der';
-import { isSelfSigned, type X509Certificate } from '@/network/pki/X509Certificate';
+import { type X509Certificate } from '@/network/pki/X509Certificate';
 import { extensionTextLines, type UnknownExtensionStyle } from './ExtensionText';
+import { factsOf } from '@/network/pki/validation/CertificateFacts';
+import { purposeGrade, PURPOSES, type PurposeName } from '@/network/pki/validation/purposes';
 import { embeddedAlgorithmLines, opensslDate, publicKeyTextLines, signatureTextLines } from './OpenSslText';
 
 const TEXT_PARTS = [
@@ -113,69 +115,10 @@ export function oldNameHash(nameDer: Uint8Array): string {
   return littleEndianWord(md5(nameDer));
 }
 
-interface PurposeView {
-  readonly usage: readonly string[] | undefined;
-  readonly extended: readonly string[] | undefined;
-  readonly extendedCritical: boolean;
-  readonly authority: number;
-}
-
-function authorityLevel(cert: X509Certificate): number {
-  const usage = cert.extensions?.keyUsage;
-  if (usage !== undefined && !usage.includes('keyCertSign')) return 0;
-  const constraints = cert.extensions?.basicConstraints;
-  if (constraints !== undefined) return constraints.cA ? 1 : 0;
-  if (certificateVersion(cert) === 1 && isSelfSigned(cert)) return 3;
-  return usage !== undefined ? 4 : 0;
-}
-
-const lacksUsage = (view: PurposeView, ...names: readonly string[]): boolean =>
-  view.usage !== undefined && !names.some((name) => view.usage!.includes(name));
-const lacksExtended = (view: PurposeView, ...names: readonly string[]): boolean =>
-  view.extended !== undefined && !names.some((name) => view.extended!.includes(name));
-
-const sslServer = (view: PurposeView, ca: boolean): number => {
-  if (lacksExtended(view, 'serverAuth')) return 0;
-  if (ca) return view.authority;
-  return lacksUsage(view, 'digitalSignature', 'keyEncipherment', 'keyAgreement') ? 0 : 1;
-};
-
-const mail = (view: PurposeView, ca: boolean, ...usages: readonly string[]): number => {
-  if (lacksExtended(view, 'emailProtection')) return 0;
-  if (ca) return view.authority;
-  return lacksUsage(view, ...usages) ? 0 : 1;
-};
-
-const timeStamping = (view: PurposeView, ca: boolean): number => {
-  if (ca) return view.authority;
-  const usage = view.usage;
-  if (usage !== undefined && (usage.some((name) => name !== 'digitalSignature' && name !== 'nonRepudiation') || usage.length === 0)) return 0;
-  return view.extended?.length === 1 && view.extended[0] === 'timeStamping' && view.extendedCritical ? 1 : 0;
-};
-
-const PURPOSES: readonly (readonly [string, (view: PurposeView, ca: boolean) => number])[] = [
-  ['SSL client', (view, ca) => {
-    if (lacksExtended(view, 'clientAuth')) return 0;
-    if (ca) return view.authority;
-    return lacksUsage(view, 'digitalSignature', 'keyAgreement') ? 0 : 1;
-  }],
-  ['SSL server', sslServer],
-  ['Netscape SSL server', (view, ca) => (ca || sslServer(view, ca) === 0 ? sslServer(view, ca) : lacksUsage(view, 'keyEncipherment') ? 0 : 1)],
-  ['S/MIME signing', (view, ca) => mail(view, ca, 'digitalSignature', 'nonRepudiation')],
-  ['S/MIME encryption', (view, ca) => mail(view, ca, 'keyEncipherment')],
-  ['CRL signing', (view, ca) => (ca ? view.authority : lacksUsage(view, 'cRLSign') ? 0 : 1)],
-  ['Any Purpose', () => 1],
-  ['OCSP helper', (view, ca) => (ca ? view.authority : 1)],
-  ['Time Stamp signing', timeStamping],
-];
-
 export function purposeLines(cert: X509Certificate): string[] {
-  const view: PurposeView = {
-    usage: cert.extensions?.keyUsage, extended: cert.extensions?.extKeyUsage, authority: authorityLevel(cert),
-    extendedCritical: cert.extensions?.criticalExtensions?.includes('extendedKeyUsage') ?? false,
-  };
-  return ['Certificate purposes:', ...PURPOSES.flatMap(([name, check]) => [false, true].map((ca) => {
-    const verdict = check(view, ca);
-    return `${name}${ca ? ' CA' : ''} : ${verdict === 1 ? 'Yes' : verdict === 0 ? 'No' : `Yes (WARNING code=${verdict})`}`;
+  const facts = factsOf(cert);
+  return ['Certificate purposes:', ...PURPOSES.flatMap(({ name, title }) => [false, true].map((authority) => {
+    const verdict = purposeGrade(name as PurposeName, facts, authority);
+    return `${title}${authority ? ' CA' : ''} : ${verdict === 1 ? 'Yes' : verdict === 0 ? 'No' : `Yes (WARNING code=${verdict})`}`;
   }))];
 }

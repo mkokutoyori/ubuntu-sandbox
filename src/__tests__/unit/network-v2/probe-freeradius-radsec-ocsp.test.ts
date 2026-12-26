@@ -69,7 +69,7 @@ async function lab(ocsp: string, options: { responder?: boolean } = {}) {
   await issue(pki, 'bad', `authorityInfoAccess=OCSP;URI:${AIA}\\n`);
   await issue(pki, 'plain', 'basicConstraints=CA:FALSE\\n');
   await sh(pki, `${CA_COMMAND} -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -revoke /tmp/bad.crt`);
-  if (options.responder !== false) await sh(pki, `openssl ocsp -index ${CA}/index.txt -CA ${CA}/ca.crt -rkey ${CA}/ca.key -port 2560 &`);
+  if (options.responder !== false) await sh(pki, `openssl ocsp -index ${CA}/index.txt -CA ${CA}/ca.crt -rsigner ${CA}/ca.crt -rkey ${CA}/ca.key -port 2560 &`);
   write(target, CLIENTS_CONF_PATH, 'client nas {\n  ipaddr = 10.0.0.1\n  proto = tls\n}\n');
   write(target, USERS_FILE_PATH, 'alice Cleartext-Password := "wonderland"\n');
   vfsOf(target).mkdirp(`${DIR}/certs`, 0o755, 0, 0);

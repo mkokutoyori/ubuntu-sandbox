@@ -166,6 +166,7 @@ export function parseCommandLine(
     if (entry === undefined) {
       if (!acceptsUnknown) return refuse(`${prog}: Unknown option: -${name}`);
       unknown = name;
+      options.push(['', name]);
       continue;
     }
     if (entry.valtype === '-' || entry.valtype === '') {

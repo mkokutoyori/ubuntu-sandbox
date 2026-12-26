@@ -344,8 +344,8 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
       await autoriteOpenssl(srvNginx);
       await emettre(srvNginx, 'web');
       const lecteur = `-issuer ${AUTORITE}/ca.crt`;
-      await srvNginx.executeCommand(`openssl ocsp ${lecteur} -cert /etc/ssl/lab/web.crt -reqout /tmp/q.req`);
-      await srvNginx.executeCommand(`openssl ocsp -reqin /tmp/q.req -index ${AUTORITE}/index.txt -CA ${AUTORITE}/ca.crt -rkey ${AUTORITE}/ca.key -respout /etc/ssl/lab/web.resp`);
+      await srvNginx.executeCommand(`openssl ocsp ${lecteur} -cert /etc/ssl/lab/web.crt -no_nonce -reqout /tmp/q.req`);
+      await srvNginx.executeCommand(`openssl ocsp -reqin /tmp/q.req -index ${AUTORITE}/index.txt -CA ${AUTORITE}/ca.crt -rsigner ${AUTORITE}/ca.crt -rkey ${AUTORITE}/ca.key -respout /etc/ssl/lab/web.resp`);
       await srvNginx.executeCommand(`printf 'server {\\n  listen 443 ssl;\\n  ssl_certificate /etc/ssl/lab/web.crt;\\n  ssl_certificate_key /etc/ssl/lab/web.key;\\n  ssl_stapling on;\\n  ssl_stapling_file /etc/ssl/lab/web.resp;\\n  location / { return 200 "tls-ok"; }\\n}\\n' > /etc/nginx/conf.d/tls.conf`);
       await srvNginx.executeCommand('systemctl restart nginx');
       await copierVersClient(srvNginx, linuxPc, `${AUTORITE}/ca.crt`, '/tmp/ca.crt');
@@ -358,7 +358,7 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
       await srvPki.executeCommand('mkdir -p /etc/ssl/lab');
       await autoriteOpenssl(srvPki);
       await emettre(srvPki, 'web');
-      await srvPki.executeCommand(`openssl ocsp -index ${AUTORITE}/index.txt -CA ${AUTORITE}/ca.crt -rkey ${AUTORITE}/ca.key -port 80 &`);
+      await srvPki.executeCommand(`openssl ocsp -index ${AUTORITE}/index.txt -CA ${AUTORITE}/ca.crt -rsigner ${AUTORITE}/ca.crt -rkey ${AUTORITE}/ca.key -port 80 &`);
       await copierVersClient(srvPki, linuxPc, `${AUTORITE}/ca.crt`, '/tmp/ca.crt');
       await copierVersClient(srvPki, linuxPc, '/etc/ssl/lab/web.crt', '/tmp/web.crt');
       const res = await linuxPc.executeCommand('openssl ocsp -issuer /tmp/ca.crt -cert /tmp/web.crt -url http://10.10.10.50:80 -CAfile /tmp/ca.crt 2>&1');

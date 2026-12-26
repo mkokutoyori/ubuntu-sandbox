@@ -3,7 +3,7 @@ import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import type { Errno } from '@/network/core/Errno';
 import { rehashDirectoryOf } from '../../pki/SystemTrustStore';
 import { PathError } from '../../VfsPath';
-import { pemToCertChain } from '@/network/pki/pem';
+import { pemToCertChain, pemToCrls } from '@/network/pki/pem';
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { makeArgCompleter } from '../completionHelpers';
@@ -19,6 +19,9 @@ import { TlsServerSession } from '@/network/tls/TlsServerSession';
 import { HttpsServerSession } from '@/network/http/https/HttpsServerSession';
 import { Http1ServerSession } from '@/network/http/http1/Http1ServerSession';
 import { createRequest, createResponse } from '@/network/http/semantics/types';
+
+const HASHED_CERTIFICATE = /^[0-9a-f]{8}\.\d+$/;
+const HASHED_LIST = /^[0-9a-f]{8}\.r\d+$/;
 
 function bytesText(bytes: Uint8Array | null): string {
   return bytes === null ? '' : bytesToFileText(bytes);
@@ -48,8 +51,11 @@ function linuxOpenSslHost(ctx: LinuxCommandContext, stdin?: string): OpenSslHost
     readFile: (p) => (readErrno(p) === null ? vfs.readFile(at(p).value) : null),
     readErrno,
     trustAnchors: () => ctx.tlsTrustAnchors,
-    certificateDirectory: (p) => (vfs.listDirectory(at(p).value) ?? [])
-      .flatMap((entry) => pemToCertChain(readErrno(`${p}/${entry.name}`) === null ? vfs.readFile(`${at(p).value}/${entry.name}`) ?? '' : '')),
+    certificateDirectory: (p) => {
+      const texts = (pattern: RegExp): string[] => (vfs.listDirectory(at(p).value) ?? [])
+        .filter(({ name }) => pattern.test(name) && readErrno(`${p}/${name}`) === null).map(({ name }) => vfs.readFile(`${at(p).value}/${name}`) ?? '');
+      return { certificates: texts(HASHED_CERTIFICATE).flatMap(pemToCertChain), lists: texts(HASHED_LIST).flatMap(pemToCrls) };
+    },
     rehashFiles: rehashDirectoryOf(vfs, (p) => at(p).value, (p) => at(p).isWritableDir()),
     ensureDirectory: (p) => { if (!at(p).exists()) vfs.mkdirp(at(p).value, 0o755, actor.uid, actor.gid); },
     writeErrno: (p) => (at(p).isDirectory() ? 'EISDIR' : refusalOf(() => at(p).assertWritable())),
@@ -84,6 +90,15 @@ function linuxOpenSslHost(ctx: LinuxCommandContext, stdin?: string): OpenSslHost
         ...(sonde.channel ? { channel: sonde.channel } : {}),
       };
     },
+    httpGet: (ip, port, path, headers) => {
+      const request = createRequest('GET', path);
+      for (const [name, value] of Object.entries(headers)) request.headers.set(name, value);
+      const session = new Http1ClientSession(ctx.net.getTcpStack(), ip, port);
+      const result = session.send(request);
+      session.close();
+      if (result.ok === false || !result.response) return { ok: false };
+      return { ok: true, status: result.response.statusCode ?? 0, reason: result.response.reasonPhrase ?? '', body: bytesText(result.response.body) };
+    },
     httpPost: (ip, port, path, body, headers, secure) => {
       const request = createRequest('POST', path);
       request.headers.set('Host', `${ip}:${port}`);
@@ -99,18 +114,20 @@ function linuxOpenSslHost(ctx: LinuxCommandContext, stdin?: string): OpenSslHost
       if (result.ok === false || !result.response) return { ok: false, reason: result.ok === false ? result.error ?? 'no response' : 'no response' };
       return { ok: true, status: result.response.statusCode ?? 0, body: bytesText(result.response.body) };
     },
-    serveHttp: (port, handler) => {
+    serveHttp: (port, pid, handler) => {
       const stack = ctx.net.getTcpStack();
       if (stack.listListeners().some((l) => l.localPort === port)) return false;
-      new Http1ServerSession(stack, port, (req) => {
+      const session = new Http1ServerSession(stack, port, (req) => {
         const outcome = handler(bytesText(req.body));
         const response = createResponse(outcome.status, outcome.status === 200 ? 'OK' : 'Bad Request');
         response.headers.set('Content-Type', 'application/ocsp-response');
         response.body = fileTextToBytes(outcome.body);
         return response;
-      }).start({ processName: 'openssl' });
-      return true;
+      });
+      session.start({ processName: 'openssl', pid });
+      return { stop: () => session.stop() };
     },
+    processId: () => ctx.executor.logMgr.allocatePid(),
     workingDirectory: () => ctx.executor.getCwd(),
     environmentVariable: (name) => ctx.executor.commandEnvironment()[name] ?? null,
     serveTlsStream: (port, tls, events) => {

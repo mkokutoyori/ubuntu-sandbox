@@ -507,6 +507,8 @@ import { ETC_NETWORKS, ETC_PROTOCOLS, ETC_RPC, ETC_SERVICES } from './nss/System
 import { runGetent, runGetentAsync } from './nss/GetentCommand';
 import type { GetentResult } from './nss/GetentCommand';
 import type { NssHostEntry, NssServiceEntry } from './nss/types';
+import { pemToCertChain } from '@/network/pki/pem';
+import { revocationHosts } from '@/network/crypto/openssl/OpenSslCrlDownload';
 import { IPAddress } from '../../core/types';
 import { openDescriptors, descriptorLinkMode, descriptorCount, socketName, type DescriptorSources } from './process/FileDescriptorTable';
 import { cwdLinkOf, exeLinkOf, rootLinkOf, type ProcessLinkSources } from './process/ProcessLinks';
@@ -7071,6 +7073,12 @@ export class LinuxCommandExecutor {
     const literal = IPAddress.tryParse(name);
     if (literal !== null) return literal.toString();
     return this.resolvedNames.get(name) ?? nssAddress(this.nss, name);
+  }
+
+  revocationHostsIn(line: string): string[] {
+    if (!line.includes('-crl_download')) return [];
+    const texts = line.split(/\s+/).map((word) => this.vfs.storedText(this.vfs.normalizePath(word.replace(/^['"]|['"]$/g, ''), this.cwd)) ?? '');
+    return texts.flatMap(pemToCertChain).flatMap(revocationHosts).filter((name) => IPAddress.tryParse(name) === null);
   }
 
   async withResolvedNames<T>(names: readonly string[], run: () => Promise<T>): Promise<T> {

@@ -79,8 +79,9 @@ export class OpenSslOracle {
     return target;
   }
 
-  async sameAnswer(command: string, input?: string): Promise<void> {
-    const real = normalized(this.real(command, input ?? ''));
+  async sameAnswer(command: string, input?: string, wordingOfAnnouncedVersion: (text: string) => string = (text) => text): Promise<void> {
+    const answered = normalized(this.real(command, input ?? ''));
+    const real = { ...answered, err: wordingOfAnnouncedVersion(answered.err) };
     expect({ command, ...normalized(await this.simulated(command, input)) }).toEqual({ command, ...real });
   }
 }

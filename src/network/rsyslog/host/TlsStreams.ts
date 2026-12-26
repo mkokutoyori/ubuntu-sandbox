@@ -100,7 +100,7 @@ function loadMaterial(options: StreamTlsOptions, files: TlsFileReader, clock: Tl
   }
   const verifier = new CertificateVerifier({
     trustAnchors: anchors, clock: () => clock.nowMs(), crls, revocationCheck: crls.length > 0 ? 'crl' : 'none',
-    ...(options.verifyDepth === null ? {} : { maxDepth: options.verifyDepth }),
+    ...(options.verifyDepth === null ? {} : { maxDepth: Math.max(0, options.verifyDepth - 1) }),
   });
   const nextUpdates = crls.map((crl) => crl.nextUpdate);
   return { identity, verifier, crlNextUpdateMs: nextUpdates.length === 0 ? null : Math.min(...nextUpdates) };

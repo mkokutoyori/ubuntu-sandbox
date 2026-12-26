@@ -103,6 +103,8 @@ export function alertForVerificationReason(reason: VerificationReason): AlertDes
     case 'weak-key': return 'bad_certificate';
     case 'weak-ca-key': case 'weak-digest': return 'bad_certificate';
     case 'purpose': return 'unsupported_certificate';
+    case 'rejected': return 'bad_certificate';
+    case 'permitted-subtree': case 'excluded-subtree': case 'name-syntax': case 'critical-extension': return 'certificate_unknown';
   }
 }
 

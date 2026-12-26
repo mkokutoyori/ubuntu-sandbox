@@ -19,16 +19,10 @@ import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 import { modpGroup } from '@/crypto/dh/modp';
 import { isProbablePrime } from '@/crypto/rsa';
 import { dhParametersToPem, pemToDhParameters as strictPemToDhParameters, type DhParameters } from '@/network/pki/pem';
-import {
-  buildOcspResponse, verifyOcspResponse, ocspTimeIsValid, ocspCertIdFor, ocspCertIdForSerial, sameCertId,
-  ocspReasonName, OCSP_RESPONSE_STATUS_CODE, OCSP_REQUEST_CONTENT_TYPE,
-  type OcspCertId, type OcspRequestMessage, type OcspResponseMessage, type OcspStatusSource } from '@/network/pki/OcspWire';
-import { encodeOcspRequest, decodeOcspRequest, encodeOcspResponse, decodeOcspResponse } from '@/network/pki/der/OcspDer';
 import { parseGroupList } from '@/network/tls/legacy/sslConf';
 import { type X509Certificate } from '@/network/pki/X509Certificate';
-import { canonicalSerial } from '@/network/pki/der/X509Der';
 import { opensslDistinguishedName } from '@/network/pki/der/DistinguishedName';
-import { certToPem, pemToCert as strictPemToCert, pemToCertChain, pemToCrl as strictPemToCrl, derFromPem, pemToPrivateKeyWithPassphrase } from '@/network/pki/pem';
+import { certToPem, pemToCert as strictPemToCert, pemToCertChain, pemToCrl as strictPemToCrl, derFromPem } from '@/network/pki/pem';
 
 function pemToCert(text: string): X509Certificate | null { return strictPemToCert(inputPem(text, 'CERTIFICATE')); }
 function pemToCrl(text: string): CertificateRevocationList | null { return strictPemToCrl(inputPem(text, 'X509 CRL')); }
@@ -54,19 +48,17 @@ import {
   isImplementedCipher, isImplementedTls13Cipher, legacySuiteByName, legacySuiteByOpensslName,
   type TlsProtocolVersion } from '@/network/tls/legacy/legacyCipherSuites';
 import { DEFAULT_SECURITY_LEVEL, cipherPermitted, tls13CipherPermitted } from '@/network/tls/legacy/securityPolicy';
-import { opensslDate, shownSerial, signatureTextLines, peerChainLines, opensslHexDump } from './OpenSslText';
+import { opensslDate, peerChainLines, opensslHexDump } from './OpenSslText';
 import { parseArgs, REAL_OPENSSL_SUBCOMMANDS } from './OpenSslArgs';
 import { opensslHelpLines } from './OpenSslHelp';
 import { strerror } from '@/network/core/Errno';
 import { DIGEST_COMMANDS, legacyDigestErrors } from './OpenSslDigests';
 import { runDgst, runRand } from './OpenSslDgst';
 import { runEc, runEcparam, runGenpkey, runGenRsa, runPkcs8, runPkey, runRsa } from './OpenSslKeyCommands';
-import { inputPem, passPhraseSource, pemToPrivateKey, privateKeyInput } from './OpenSslKeys';
+import { inputPem, pemToPrivateKey, } from './OpenSslKeys';
 import {
   briefReport, connectionRefused, failedHandshakeReport, isDnsName, lookupFailed, peerVerification, type PeerVerification } from './OpenSslSClientReport';
-import { withErrors } from './OpenSslErrorQueue';
-import { CertificateIndex } from './CertificateIndex';
-import { runCa, unpackedRevocation } from './OpenSslCa';
+import { runCa, } from './OpenSslCa';
 import { runAsn1Parse } from './OpenSslAsn1Parse';
 import { runCrl } from './OpenSslCrl';
 import { dhParametersText } from './OpenSslDhText';
@@ -75,8 +67,9 @@ import { runPkcs12 } from './OpenSslPkcs12';
 import { runReq } from './OpenSslReq';
 import { runStoreUtility } from './OpenSslStoreUtility';
 import { runVerify } from './OpenSslVerify';
+import { runOcsp } from './OpenSslOcsp';
+import { ocspResponseText } from './OcspText';
 import { runX509 } from './OpenSslX509';
-import { certificateText } from './OpenSslCertificateText';
 import { runPkeyutl, runRsautl } from './OpenSslPkeyutl';
 import { runEnc, ENC_ALGOS, ENC_KNOWN_UNIMPLEMENTED } from './OpenSslEnc';
 import type { TlsHandshakeDetails } from '@/network/tls/tlsPeerProbe';
@@ -332,293 +325,7 @@ function runInfo(argv: readonly string[]): OpenSslResult {
   ].join('\n'));
 }
 
-// ─── §P5 : la PKI de labo (ca, crl) ─────────────────────────────────
-
-function repeatedOption(argv: readonly string[], name: string): string[] {
-  const out: string[] = [];
-  for (let i = 0; i < argv.length - 1; i++) if (argv[i] === name) out.push(argv[i + 1]);
-  return out;
-}
-
-const OCSP_STATUS_NAMES: Readonly<Record<OcspResponseMessage['status'], string>> = {
-  successful: 'successful', malformedRequest: 'malformedrequest', internalError: 'internalerror',
-  tryLater: 'trylater', sigRequired: 'sigrequired', unauthorized: 'unauthorized',
-};
-
-function upperHex(hex: string): string {
-  return hex.toUpperCase();
-}
-
-function nonceText(nonce: string): string {
-  return upperHex(`04${(nonce.length / 2).toString(16).padStart(2, '0')}${nonce}`);
-}
-
-function certIdText(id: OcspCertId, indent: string): string[] {
-  return [
-    `${indent}Certificate ID:`,
-    `${indent}  Hash Algorithm: ${id.hashAlgorithm}`,
-    `${indent}  Issuer Name Hash: ${upperHex(id.issuerNameHash)}`,
-    `${indent}  Issuer Key Hash: ${upperHex(id.issuerKeyHash)}`,
-    `${indent}  Serial Number: ${shownSerial(id.serialNumber)}`,
-  ];
-}
-
-function ocspRequestText(request: OcspRequestMessage): string[] {
-  const lines = ['OCSP Request Data:', '    Version: 1 (0x0)', '    Requestor List:'];
-  for (const id of request.ids) lines.push(...certIdText(id, '        '));
-  if (request.nonce !== undefined) lines.push('    Request Extensions:', '        OCSP Nonce: ', `            ${nonceText(request.nonce)}`);
-  return lines;
-}
-
-function compatNames(lines: readonly string[]): string[] {
-  return lines.map((line) => line.replace(/^(\s+(?:Issuer|Subject): )(.*)$/, (_, prefix: string, value: string) => (
-    `${prefix}${value.replace(/ = /g, '=')}`)));
-}
-
-function ocspResponseText(response: OcspResponseMessage): string[] {
-  const lines = ['OCSP Response Data:', `    OCSP Response Status: ${OCSP_STATUS_NAMES[response.status]} (0x${OCSP_RESPONSE_STATUS_CODE[response.status].toString(16)})`];
-  if (response.status !== 'successful') return lines;
-  const responder = response.responder === undefined ? ''
-    : 'name' in response.responder ? opensslDistinguishedName(response.responder.name) : upperHex(response.responder.keyHash);
-  lines.push('    Response Type: Basic OCSP Response', '    Version: 1 (0x0)',
-    `    Responder Id: ${responder}`, `    Produced At: ${opensslDate(response.producedAt ?? 0)}`, '    Responses:');
-  for (const single of response.singles) {
-    lines.push(...certIdText(single.certId, '    '), `    Cert Status: ${single.status}`);
-    if (single.status === 'revoked') {
-      lines.push(`    Revocation Time: ${opensslDate(single.revokedAt ?? 0)}`);
-      if (single.revocationReason !== undefined) {
-        lines.push(`    Revocation Reason: ${ocspReasonName(single.revocationReason)} (0x${single.revocationReason.toString(16)})`);
-      }
-    }
-    lines.push(`    This Update: ${opensslDate(single.thisUpdate)}`);
-    if (single.nextUpdate !== undefined) lines.push(`    Next Update: ${opensslDate(single.nextUpdate)}`);
-  }
-  lines.push('');
-  if (response.nonce !== undefined) lines.push('    Response Extensions:', '        OCSP Nonce: ', `            ${nonceText(response.nonce)}`);
-  if (response.signatureAlgorithm !== undefined && response.signature !== undefined) {
-    lines.push(...signatureTextLines(response.signatureAlgorithm, response.signature));
-  }
-  for (const certificate of response.responderCertificates ?? []) {
-    lines.push(...compatNames(certificateText(certificate)), certToPem(certificate).trimEnd());
-  }
-  return lines;
-}
-
-function runOcsp(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
-  const { opts } = parseArgs('ocsp', argv);
-  const text = (name: string): string | null => {
-    const value = opts.get(name);
-    return typeof value === 'string' ? value : null;
-  };
-  const read = (path: string, what: string): string | OpenSslResult => {
-    const content = host.readFile(path);
-    return content === null ? fail(`Error loading ${what}\nCan't open "${path}" for reading, ${unreadable(host, path)}`) : content;
-  };
-  const stderr: string[] = [];
-  const out: string[] = [];
-  const now = host.now();
-
-  const caFile = text('-CAfile');
-  const trusted: X509Certificate[] = [];
-  if (caFile !== null) {
-    const content = read(caFile, 'CA file');
-    if (typeof content !== 'string') return content;
-    trusted.push(...pemToCertChain(content));
-  }
-
-  const nmin = text('-nmin');
-  const ndays = text('-ndays');
-  const validityMs = nmin !== null ? Number(nmin) * 60_000 : ndays !== null ? Number(ndays) * 86_400_000 : null;
-  const readDer = (path: string, what: string): Uint8Array | OpenSslResult => {
-    const content = read(path, what);
-    return typeof content === 'string' ? fileTextToBytes(content) : content;
-  };
-
-  const respondTo = (request: OcspRequestMessage): OcspResponseMessage | OpenSslResult => {
-    const indexPath = text('-index');
-    const caPath = text('-CA');
-    const signerPath = text('-rsigner') ?? caPath;
-    const keyPath = text('-rkey') ?? text('-rsigner') ?? text('-CA');
-    if (indexPath === null || caPath === null || signerPath === null || keyPath === null) {
-      return fail('Responder needs -index, -CA and a signing key (-rkey, -rsigner or the CA)');
-    }
-    const caText = read(caPath, 'CA certificate'); if (typeof caText !== 'string') return caText;
-    const signerText = read(signerPath, 'responder certificate'); if (typeof signerText !== 'string') return signerText;
-    const keyText = read(keyPath, 'responder key'); if (typeof keyText !== 'string') return keyText;
-    const indexText = read(indexPath, 'index file'); if (typeof indexText !== 'string') return indexText;
-    const ca = pemToCert(caText);
-    const signerCert = pemToCert(signerText);
-    const key = privateKeyFrom(host, keyText, opts);
-    if (!ca || !signerCert || !key) return fail('Error loading responder certificate');
-    const index = CertificateIndex.read(host, indexPath, true);
-    if (index.ok === false) return fail(index.error);
-    const source: OcspStatusSource = {
-      lookup: (id) => {
-        const entry = index.value.bySerial(id.serialNumber);
-        if (!entry) return { status: 'unknown' };
-        if (entry.type === 'R') {
-          const revocation = unpackedRevocation(entry.revocation);
-          if ('problem' in revocation) return { status: 'unknown' };
-          return { status: 'revoked', revokedAt: revocation.date, ...(revocation.reason === null ? {} : { revocationReason: revocation.reason }) };
-        }
-        return { status: 'good' };
-      },
-    };
-    return buildOcspResponse(
-      request, source, { key, certificate: signerCert, identifyByKey: opts.has('-resp_key_id') },
-      { now, validityMs, issuer: ca, includeCertificates: !opts.has('-resp_no_certs') },
-    );
-  };
-
-  const summary = (response: OcspResponseMessage, request: OcspRequestMessage | null, names: readonly string[]): { text: string[]; ok: boolean } => {
-    const lines: string[] = [];
-    let ok = true;
-    if (request === null || names.length === 0) return { text: lines, ok };
-    request.ids.forEach((id, index) => {
-      const name = names[index] ?? shownSerial(id.serialNumber);
-      const single = response.singles.find((candidate) => sameCertId(candidate.certId, id));
-      if (!single) { lines.push(`${name}: ERROR: No Status found.`); ok = false; return; }
-      const valid = ocspTimeIsValid(single, now, 5 * 60_000, null);
-      lines.push(`${name}: ${valid ? '' : 'WARNING: Status times invalid.\n'}${single.status}`);
-      lines.push(`\tThis Update: ${opensslDate(single.thisUpdate)}`);
-      if (single.nextUpdate !== undefined) lines.push(`\tNext Update: ${opensslDate(single.nextUpdate)}`);
-      if (single.status === 'revoked') {
-        if (single.revocationReason !== undefined) lines.push(`\tReason: ${ocspReasonName(single.revocationReason)}`);
-        lines.push(`\tRevocation Time: ${opensslDate(single.revokedAt ?? 0)}`);
-      }
-    });
-    return { text: lines, ok };
-  };
-
-  const finish = (code: number): OpenSslResult => ({ output: out.join('\n'), stderr: stderr.join('\n'), exitCode: code });
-
-  const port = text('-port');
-  if (port !== null) {
-    const number = Number(port);
-    if (!Number.isInteger(number) || number < 1 || number > 65535) return fail(`Illegal -port value ${port}`);
-    if (typeof host.serveHttp !== 'function') return fail('openssl: ocsp -port: this platform cannot hold a listener');
-    const probe = respondTo({ ids: [{ hashAlgorithm: 'sha1', issuerNameHash: '', issuerKeyHash: '', serialNumber: '00' }] });
-    if ('exitCode' in probe) return probe;
-    const opened = host.serveHttp(number, (body) => {
-      const encoded = (response: OcspResponseMessage): string => bytesToFileText(encodeOcspResponse(response));
-      let request: OcspRequestMessage;
-      try {
-        request = decodeOcspRequest(fileTextToBytes(body));
-      } catch {
-        return { status: 200, body: encoded({ status: 'malformedRequest', singles: [] }) };
-      }
-      const answer = respondTo(request);
-      return { status: 200, body: encoded('exitCode' in answer ? { status: 'internalError', singles: [] } : answer) };
-    });
-    if (!opened) return fail(`Error setting up accept BIO\nAddress already in use`);
-    stderr.push(`Waiting for OCSP client connections...`);
-    return finish(0);
-  }
-
-  let request: OcspRequestMessage | null = null;
-  let names: string[] = [];
-  const reqin = text('-reqin');
-  const respin = text('-respin');
-  if (reqin !== null) {
-    const content = readDer(reqin, 'request'); if (!(content instanceof Uint8Array)) return content;
-    try { request = decodeOcspRequest(content); } catch { return fail('Error reading OCSP request'); }
-    names = request.ids.map((id) => shownSerial(id.serialNumber));
-  } else if (respin === null || text('-issuer') !== null) {
-    const issuerPath = text('-issuer');
-    const certPaths = repeatedOption(argv, '-cert');
-    const serials = repeatedOption(argv, '-serial');
-    if (issuerPath === null) return fail('No issuer certificate specified');
-    if (respin === null && certPaths.length === 0 && serials.length === 0) return fail('Need an OCSP request to send: use -cert, -serial or -reqin');
-    const issuerText = read(issuerPath, 'issuer certificate'); if (typeof issuerText !== 'string') return issuerText;
-    const issuer = pemToCert(issuerText);
-    if (!issuer) return fail('Error loading issuer certificate');
-    const ids: OcspCertId[] = [];
-    for (const path of certPaths) {
-      const content = read(path, 'certificate'); if (typeof content !== 'string') return content;
-      const cert = pemToCert(content);
-      if (!cert) return fail('Error loading certificate');
-      ids.push(ocspCertIdFor(cert, issuer));
-      names.push(path);
-    }
-    for (const serial of serials) {
-      const clean = serial.replace(/^0x/i, '').toLowerCase();
-      if (!/^[0-9a-f]+$/.test(clean)) return fail(`Error converting serial number ${serial}`);
-      ids.push(ocspCertIdForSerial(canonicalSerial(clean), issuer));
-      names.push(serial);
-    }
-    const nonce = opts.has('-no_nonce') || respin !== null ? undefined : bytesToHex(host.randomBytes(16));
-    request = { ids, ...(nonce !== undefined ? { nonce } : {}) };
-  }
-  if (request !== null && names.length === 0) names = request.ids.map((id) => shownSerial(id.serialNumber));
-
-  const reqout = text('-reqout');
-  if (request !== null && (opts.has('-text') || opts.has('-req_text'))) out.push(...ocspRequestText(request));
-  if (reqout !== null && request !== null && !host.writeFile(reqout, bytesToFileText(encodeOcspRequest(request)))) return fail(`Can't open "${reqout}" for writing, ${unwritable(host, reqout)}`);
-
-  let response: OcspResponseMessage | null = null;
-  const respout = text('-respout');
-  if (respin !== null) {
-    const content = readDer(respin, 'response'); if (!(content instanceof Uint8Array)) return content;
-    try { response = decodeOcspResponse(content); } catch { return fail('Error reading OCSP response'); }
-  } else if (text('-index') !== null && (reqin !== null)) {
-    const answer = respondTo(request!);
-    if ('exitCode' in answer) return answer;
-    response = answer;
-  } else if (text('-url') !== null) {
-    const url = /^(https?):\/\/([^/:]+)(?::(\d+))?(\/.*)?$/.exec(text('-url')!);
-    if (!url) return fail(`${text('-url')} Error parsing -url argument`);
-    const secure = url[1] === 'https';
-    const address = host.resolveHost(url[2]) ?? url[2];
-    if (typeof host.httpPost !== 'function') return fail('openssl: ocsp -url: this platform has no HTTP client');
-    const reply = host.httpPost(address, Number(url[3] ?? (secure ? 443 : 80)), url[4] ?? '/', bytesToFileText(encodeOcspRequest(request!)), {
-      'Content-Type': OCSP_REQUEST_CONTENT_TYPE,
-    }, secure);
-    if (reply.ok === false) return fail(`Error querying OCSP responder\nconnect:errno=111 (${reply.reason})`);
-    try { response = decodeOcspResponse(fileTextToBytes(reply.body)); } catch { return fail('Error querying OCSP responder'); }
-  } else if (request !== null) {
-    return finish(0);
-  } else {
-    return fail('Need an OCSP response: use -respin, -url or a local responder (-index with -reqin)');
-  }
-
-  if (respout !== null && !host.writeFile(respout, bytesToFileText(encodeOcspResponse(response)))) return fail(`Can't open "${respout}" for writing, ${unwritable(host, respout)}`);
-  if (opts.has('-text') || opts.has('-resp_text')) out.push(...ocspResponseText(response));
-  if (response.status !== 'successful') {
-    stderr.push(`Responder Error: ${OCSP_STATUS_NAMES[response.status]} (${OCSP_RESPONSE_STATUS_CODE[response.status]})`);
-    return finish(1);
-  }
-  if (reqin !== null && text('-index') !== null && respin === null) return finish(0);
-
-  let code = 0;
-  if (!opts.has('-noverify')) {
-    const verdict = verifyOcspResponse(response, request, trusted, now, true);
-    if (verdict.ok === false) {
-      if (verdict.reason === 'nonce-mismatch') { stderr.push('Nonce Verify error'); return finish(1); }
-      stderr.push('Response Verify Failure', `error:${verdict.reason}`);
-      code = 1;
-    } else {
-      if (request?.nonce !== undefined && response.nonce === undefined) stderr.push('WARNING: no nonce in response');
-      stderr.push('Response verify OK');
-    }
-  }
-  const printed = summary(response, request, names);
-  out.push(...printed.text);
-  return finish(printed.ok ? code : 1);
-}
-
 // ─── §P6 : le reste de la PKI ───────────────────────────────────────
-
-function passPhrase(value: string | true | undefined, host: OpenSslHost): string | null {
-  if (typeof value !== 'string') return null;
-  const read = passPhraseSource(host, value);
-  return read.ok === false ? null : read.value;
-}
-
-function privateKeyFrom(
-  host: OpenSslHost, text: string, opts: Map<string, string | true>,
-): PkiPrivateKey | null {
-  return pemToPrivateKeyWithPassphrase(privateKeyInput(text), passPhrase(opts.get('-passin'), host));
-}
 
 function runRehash(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   const { operands, opts } = parseArgs('rehash', argv);
