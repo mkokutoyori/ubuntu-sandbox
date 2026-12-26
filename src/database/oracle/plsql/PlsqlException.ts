@@ -38,6 +38,7 @@ export class PlsqlException extends Error {
   cause: string[] = [];
   rethrows?: PlsqlException;
   replacesStack = false;
+  trailer: readonly string[] = [];
   fromSql = false;
   sqlFrames: readonly string[] = [];
   private leftCursorLoop = false;
@@ -65,7 +66,7 @@ export class PlsqlException extends Error {
 
   anonymousText(): string {
     if (this.errorCode === FETCHED_NULL) return this.message;
-    return [this.message, ...this.unwound(line => backtraceLine(null, line))].join('\n').slice(0, CLIENT_ERROR_TEXT_LIMIT);
+    return [this.message, ...this.unwound(line => backtraceLine(null, line)), ...this.trailer].join('\n').slice(0, CLIENT_ERROR_TEXT_LIMIT);
   }
 
   constructor(name: string, code: number, message: string, userDefined: boolean = false) {

@@ -145,12 +145,12 @@ export function formatNumberModel(value: number, rawModel: string, locale: Numbe
   if (isHexadecimalModel(upperModel)) {
     const body = upperModel.replace(/^FM/, '');
     const digits = body.length;
-    const zeroPadded = body.startsWith('0');
-    const hex = Math.round(Math.abs(value)).toString(16);
-    const text = rawModel.replace(/^fm/i, '').replace(/^0+/, '').startsWith('x') ? hex : hex.toUpperCase();
-    if (text.length > digits) return '#'.repeat(digits + 1);
-    if (upperModel.startsWith('FM')) return text;
-    return (zeroPadded ? text.padStart(digits, '0') : text.padStart(digits, ' ')).padStart(digits + 1, ' ');
+    const whole = roundHalfAway(value, 0);
+    const hex = whole.toString(16);
+    if (whole < 0 || hex.length > digits) return '#'.repeat(digits + 1);
+    const cased = rawModel.includes('x') ? hex : hex.toUpperCase();
+    const text = body.startsWith('0') ? cased.padStart(digits, '0') : cased;
+    return upperModel.startsWith('FM') ? text : text.padStart(digits + 1, ' ');
   }
   if (/^(FM)?RN$/.test(upperModel)) {
     if (value < 1 || value >= 4000) return '#'.repeat(ROMAN_NUMERAL_LENGTH);

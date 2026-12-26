@@ -17,6 +17,8 @@ import { messageTranslatorOf } from './nls/MessageLanguage';
 import { offsetMinutesAt } from '@/network/core/time/TimeZoneRegistry';
 import { formatOracleOffset } from './time/OracleTimeZone';
 import type { JobQueueApi } from './packages/DbmsJobPackage';
+import type { SessionApi } from './packages/DbmsSessionPackage';
+import { rolesEnabledFor } from './security/enabledRoles';
 import { JobQueue } from './scheduler/JobQueue';
 import { hostOffsetSpec, hostTimestampTzText, hostZoneOf, hostWallDate, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
 
@@ -99,7 +101,7 @@ import { effectiveParameterValue, paramType } from './views/_params';
 import { DDL_LOGGING_PARAMETER, loggedDdlText } from './alert/DdlLog';
 import { isInitializationParameter, requireAcceptableSessionValue, requireWellFormedSettings } from './session/SessionSettings';
 import { requirePermittedValue } from './parameterValidValues';
-import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFileOsLines, osAdditionalInformation, osErrorLines } from './OracleConfig';
+import { ORACLE_CONFIG, DEFAULT_EDITION, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFileOsLines, osAdditionalInformation, osErrorLines } from './OracleConfig';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { TimerSet } from '@/events/TimerSet';
 import { ParserError } from '../engine/parser/ParserError';
@@ -352,6 +354,7 @@ export class OracleDatabase implements SqlCommandHost {
   /** User-defined packages, keyed "SCHEMA.NAME". */
   private userPackages: Map<string, UserPackage> = new Map();
   /** Per-session (per-executor) package instantiation state. */
+  private readonly deferredToCallEnd = new WeakMap<object, (() => void)[]>();
   private packageSessionStates: WeakMap<object, Map<string, PackageSessionState>> = new WeakMap();
   /** Last unit compiled in this session — what SHOW ERRORS reports on. */
 
@@ -405,7 +408,7 @@ export class OracleDatabase implements SqlCommandHost {
     });
     session.timeZone = hostOffsetSpec(this.instance.hostClock());
     session.nls.open(name => this.instance.getParameter(name), args.osCtx.nls);
-    session.setEnabledRoles(this.resolveDefaultRoles(args.username.toUpperCase()));
+    session.setEnabledRoles(args.username.toUpperCase() === 'SYS' ? [] : this.resolveDefaultRoles(args.username.toUpperCase()));
     this.sessions.set(args.sid, session);
     session.onApplicationIdentityChange(() => this.consumerGroupSwitcher.remap(args.sid));
     if (args.type !== 'BACKGROUND') {
@@ -1034,6 +1037,7 @@ export class OracleDatabase implements SqlCommandHost {
       authenticationType: s.authenticationType,
       clientCharacterSet: s.clientCharacterSet,
       networkServices: s.networkServices,
+      sqlTrace: s.sqlTrace,
       networkProtocol: s.networkProtocol,
       userenv: (attribute: string) => s.userenv(attribute),
     })));
@@ -2239,6 +2243,9 @@ export class OracleDatabase implements SqlCommandHost {
       case 'SQL_TRACE': case 'EVENTS':
         if (!this.securityEngine.privileges.hasSystemPrivilege(ctx.currentUser.toUpperCase(), 'ALTER SESSION')) throw oracleFailure(ORACLE_ERRORS.ORA_01031);
         return undefined;
+      case 'EDITION':
+        if (value !== DEFAULT_EDITION) throw oracleFailure(ORACLE_ERRORS.ORA_38802);
+        return undefined;
       case 'ISOLATION_LEVEL':
         if (ctx.currentUser.toUpperCase() === 'SYS' && value === 'SERIALIZABLE') throw oracleFailure(ORACLE_ERRORS.ORA_08178);
         return undefined;
@@ -2307,6 +2314,9 @@ export class OracleDatabase implements SqlCommandHost {
     const callScope = executor.openCallScope();
 
     const conclude = (outcome: PlsqlRunOutcome): ResultSet => {
+      const deferred = this.deferredToCallEnd.get(executor) ?? [];
+      this.deferredToCallEnd.delete(executor);
+      for (const run of deferred) run();
       const refused = blockCompilationMessage(outcome);
       if (refused !== null) return emptyResult(refused);
       if (!outcome.ok && outcome.error) {
@@ -2474,6 +2484,7 @@ export class OracleDatabase implements SqlCommandHost {
         nowMs: () => this.instance.hostClock().nowMs(),
         sessionTimeZone: () => executor.oracleClock().sessionTimeZone,
       },
+      session: this.sessionApiOf(executor),
       jobQueue: this.jobQueueOf(executor),
       returnResult: cursor => executor.noteImplicitResult({ isQuery: true, columns: (cursor.columnMeta ?? []) as ColumnMeta[], rows: (cursor.rows ?? []).slice(cursor.position + 1).map(row => row.map(cell => this.scalarToCell(cell))) as Row[] }),
       columnType: dottedName => this.anchoredColumnType((ctx.currentSchema ?? 'SYS').toUpperCase(), dottedName),
@@ -2483,6 +2494,30 @@ export class OracleDatabase implements SqlCommandHost {
     };
     host.dynamicSql = this.dynamicSqlOf(executor, host);
     return { host };
+  }
+
+  private sessionApiOf(executor: OracleExecutor): SessionApi | undefined {
+    const context = executor.getContext();
+    const session = context.session as import('./security/OracleSession').OracleSession | undefined;
+    if (session === undefined) return undefined;
+    return {
+      run: statement => { this.executeSql(executor, statement); },
+      afterCall: run => { this.deferredToCallEnd.set(executor, [...(this.deferredToCallEnd.get(executor) ?? []), run]); },
+      enabledRoles: () => rolesEnabledFor(this.catalog, session.sessionUser, session.getEnabledRoles()),
+      get underDefinerRights() { return session.underDefinerRights; },
+      mayAlterSession: () => this.securityEngine.privileges.hasSystemPrivilege(session.currentUser.toUpperCase(), 'ALTER SESSION', session.getEnabledRoles()),
+      resetPackages: () => {
+        this.packageSessionStates.delete(executor);
+        executor.serverOutput.clear();
+        executor.updateContext({ dbmsOutputDisabled: true });
+      },
+      trace: settings => { session.sqlTrace = settings; },
+      isAlive: (sid, serial) => [...this.sessions.values()].some(other => other.sid === sid && other.serial === serial),
+      identity: () => ({ processId: this.instance.auditProcessOf(session.sid)?.spid ?? 0, sid: session.sid, serial: session.serial }),
+      contextEntries: () => session.listContextEntries(),
+      editionExists: name => name === DEFAULT_EDITION,
+      userExists: name => this.catalog.userExists(name),
+    };
   }
 
   private jobQueueOf(executor: OracleExecutor): JobQueueApi {
@@ -2739,6 +2774,7 @@ export class OracleDatabase implements SqlCommandHost {
     const dot = name.lastIndexOf('.');
     if (eventFunction(name.toUpperCase()) !== undefined || isDynamicSqlFunction(name)) return true;
     if (dot > 0 && this.packageDeclaresFunction(executor as OracleExecutor, name.slice(0, dot), name.slice(dot + 1))) return true;
+    if (dot > 0 && builtinPackageRegistry.resolve(name.toUpperCase().replace(/^SYS\./, ''))?.returnType !== undefined) return true;
     return this.resolveStoredUnit(schema, name)?.type === 'FUNCTION';
   }
 

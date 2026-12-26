@@ -234,11 +234,17 @@ class ExpressionTyper {
 
   typeOf(expr: Expression): ColumnDataType {
     const type = this.ruleType(expr);
-    if (!isCharacter(type) || expr.type === 'Literal' || expr.type === 'CastExpr' || !isConstant(expr) || this.callsStoredFunction(expr) || this.formatsNumber(expr) || (expr.type === 'FunctionCall' && expr.name.toUpperCase().startsWith('JSON_'))) return type;
+    if (!isCharacter(type) || expr.type === 'Literal' || expr.type === 'CastExpr' || !isConstant(expr) || this.callsStoredFunction(expr) || this.containsFormattedNumber(expr) || (expr.type === 'FunctionCall' && expr.name.toUpperCase().startsWith('JSON_'))) return type;
     const folded = this.scope.constantValue(expr);
     if (folded === undefined) return type;
     const bytes = folded.value === null || folded.value === undefined ? 0 : encoder.encode(String(folded.value)).length;
     return type.name === 'CHAR' ? oracleChar(bytes) : varchar2(bytes);
+  }
+
+  private containsFormattedNumber(expr: Expression): boolean {
+    if (expr.type === 'ParenExpr') return this.containsFormattedNumber(expr.expr);
+    if (expr.type === 'BinaryExpr') return this.containsFormattedNumber(expr.left) || this.containsFormattedNumber(expr.right);
+    return this.formatsNumber(expr) || (expr.type === 'FunctionCall' && expr.args.some(argument => this.containsFormattedNumber(argument)));
   }
 
   private formatsNumber(expr: Expression): boolean {
@@ -292,6 +298,7 @@ class ExpressionTyper {
 
   private literalType(expr: LiteralExpr): ColumnDataType {
     if (expr.aggregatedXml === true) return { ...parseOracleType('XMLTYPE'), name: AGGREGATED_XML };
+    if (expr.settledAs !== undefined) return expr.settledAs;
     switch (expr.dataType) {
       case 'number': return expr.binaryFloating ? parseOracleType(expr.binaryFloating) : oracleNumber();
       case 'string': return oracleChar(encoder.encode(String(expr.value)).length);

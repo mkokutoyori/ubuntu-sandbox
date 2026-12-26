@@ -1676,6 +1676,15 @@ export class OracleParser extends XmlCallParser {
 
   protected override isSystemPrivilegeName(name: string): boolean { return isSystemPrivilege(name); }
 
+  protected override enabledRoleName(): string {
+    if (!this.check(TokenType.IDENTIFIER) && !this.check(TokenType.QUOTED_IDENTIFIER) && !this.check(TokenType.KEYWORD)) throw oracleFailureAt(this.current().position.offset, ORACLE_ERRORS.ORA_01937);
+    return super.enabledRoleName();
+  }
+
+  protected override expectRolePassword(): void {
+    if (!this.matchKeyword('BY')) throw oracleFailureAt(this.current().position.offset, ORACLE_ERRORS.ORA_00924);
+  }
+
   protected override missingPrivilege(): Error { return oracleFailureAt(this.current().position.offset, ORACLE_ERRORS.ORA_00990); }
 
   protected override requireProfileResource(name: string): void {

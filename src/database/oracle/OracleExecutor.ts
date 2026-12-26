@@ -2890,7 +2890,8 @@ export class OracleExecutor extends BaseExecutor {
     stmt: import('../engine/parser/ASTNode').SetRoleStatement,
   ): ResultSet {
     const session = this.context.session as
-      { setEnabledRoles?: (roles: Iterable<string> | null) => void; mayEnableRole?: (role: string) => boolean } | undefined;
+      { setEnabledRoles?: (roles: Iterable<string> | null) => void; mayEnableRole?: (role: string) => boolean; underDefinerRights?: boolean } | undefined;
+    if (session?.underDefinerRights === true) throw oracleFailure(ORACLE_ERRORS.ORA_06565, 'SET ROLE');
     const catalog = this.catalog as OracleCatalog;
     const engine = catalog.getSecurityEngine();
     const user = this.context.currentUser;
@@ -2907,7 +2908,7 @@ export class OracleExecutor extends BaseExecutor {
       }
       const required = catalog.getRolePassword(name);
       if (required !== undefined && required !== password) {
-        throw new OracleError(1979, `missing or invalid password for role '${name}'`);
+        throw oracleFailure(ORACLE_ERRORS.ORA_01979, name);
       }
     }
 
@@ -3867,7 +3868,7 @@ export class OracleExecutor extends BaseExecutor {
           if (col.expr) {
             // Skip window function evaluation here — handled below
             if (col.expr.type === 'FunctionCall' && (col.expr as FunctionCallExpr).over) return null;
-            if (nestedWindows.length > 0) return this.projectExpression(this.withWindowValues(col.expr, nestedWindows, nestedValues[rowIndex]), row, columns);
+            if (nestedWindows.length > 0) return this.projectExpression(this.withWindowValues(col.expr, nestedWindows, nestedValues[rowIndex], columns), row, columns);
             return this.projectExpression(col.expr, row, columns);
           }
           return null;
@@ -5463,7 +5464,7 @@ export class OracleExecutor extends BaseExecutor {
       order: this.inFirstWindowOrder(unordered, leafRows, leafColumns, grounded[0].over!).map(([index]) => index as number),
       valueOf: (expr, group, evaluate) => {
         const direct = calls.indexOf(expr as FunctionCallExpr);
-        return direct >= 0 ? values[group][direct] : evaluate(this.withWindowValues(expr, calls, values[group]));
+        return direct >= 0 ? values[group][direct] : evaluate(this.withWindowValues(expr, calls, values[group], columns));
       },
     };
   }
@@ -5745,15 +5746,15 @@ export class OracleExecutor extends BaseExecutor {
     if (windows.length === 0) return rows.map(source => this.evaluateExpression(expression, source, columns));
     const values: Row[] = rows.map(() => new Array(windows.length).fill(null));
     this.evaluateWindowFunctions(values, rows, columns, windows.map(call => ({ expr: call }) as SelectItem), windows.map((_, index) => index));
-    return rows.map((source, index) => this.evaluateExpression(this.withWindowValues(expression, windows, values[index]), source, columns));
+    return rows.map((source, index) => this.evaluateExpression(this.withWindowValues(expression, windows, values[index], columns), source, columns));
   }
 
-  private withWindowValues(expr: Expression, calls: FunctionCallExpr[], values: Row): Expression {
+  private withWindowValues(expr: Expression, calls: FunctionCallExpr[], values: Row, columns: StorageColMeta[]): Expression {
     const walk = (node: unknown): unknown => {
       if (Array.isArray(node)) return node.map(walk);
       if (node === null || typeof node !== 'object') return node;
       const index = calls.indexOf(node as FunctionCallExpr);
-      if (index >= 0) return settledLiteral(values[index], (node as Expression).position);
+      if (index >= 0) return { ...settledLiteral(values[index], (node as Expression).position), settledAs: this.typeOfExpression(calls[index], columns) };
       if ((node as Expression).type === 'SubqueryExpr' || (node as Expression).type === 'Literal') return node;
       return Object.fromEntries(Object.entries(node).map(([key, child]) => [key, walk(child)]));
     };
@@ -5771,7 +5772,7 @@ export class OracleExecutor extends BaseExecutor {
         if (candidate.type === 'FunctionCall' && candidate.over === undefined) {
           const name = candidate.name.toUpperCase();
           if (name === 'GROUPING' || name === 'GROUPING_ID' || isAggregateFunction(name) || isHypotheticalAggregate(candidate)) {
-            const settled = settledLiteral(this.evaluateExpressionGrouped(candidate, groupRows, columns), candidate.position);
+            const settled = { ...settledLiteral(this.evaluateExpressionGrouped(candidate, groupRows, columns), candidate.position), settledAs: this.typeOfExpression(candidate, columns) };
             return name === 'XMLAGG' || name === 'SYS_XMLAGG' ? { ...settled, aggregatedXml: true } : settled;
           }
         }
@@ -5792,16 +5793,7 @@ export class OracleExecutor extends BaseExecutor {
       }
       return this.evaluateExpression(this.groundGrouped(expr, groupRows, columns), groupRows[0] || [], columns);
     }
-    if (expr.type === 'CaseExpr' || expr.type === 'ParenExpr' || expr.type === 'UnaryExpr' || expr.type === 'CastExpr') {
-      return this.evaluateExpression(this.groundGrouped(expr, groupRows, columns), groupRows[0] || [], columns);
-    }
-    if (expr.type === 'BinaryExpr') {
-      const left = this.evaluateExpressionGrouped(expr.left, groupRows, columns);
-      const right = this.evaluateExpressionGrouped(expr.right, groupRows, columns);
-      return this.applyBinaryOp(expr.operator, left, right);
-    }
-    // Non-aggregate column — use first row in group
-    return this.evaluateExpression(expr, groupRows[0] || [], columns);
+    return this.evaluateExpression(expr.type === 'Identifier' ? expr : this.groundGrouped(expr, groupRows, columns), groupRows[0] || [], columns);
   }
 
   private keptRows(expr: FunctionCallExpr, groupRows: StorageRow[], columns: StorageColMeta[]): StorageRow[] {
@@ -6062,23 +6054,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private evaluateConditionAggregate(expr: Expression, groupRows: StorageRow[], columns: StorageColMeta[]): boolean {
-    if (expr.type === 'ParenExpr') {
-      return this.evaluateConditionAggregate(expr.expr, groupRows, columns);
-    }
-    if (expr.type === 'BinaryExpr') {
-      if (expr.operator === 'AND') {
-        return this.evaluateConditionAggregate(expr.left, groupRows, columns)
-          && this.evaluateConditionAggregate(expr.right, groupRows, columns);
-      }
-      if (expr.operator === 'OR') {
-        return this.evaluateConditionAggregate(expr.left, groupRows, columns)
-          || this.evaluateConditionAggregate(expr.right, groupRows, columns);
-      }
-      const left = this.evaluateExpressionGrouped(expr.left, groupRows, columns);
-      const right = this.evaluateExpressionGrouped(expr.right, groupRows, columns);
-      return this.applyComparison(expr.operator, left, right);
-    }
-    return !!this.evaluateExpressionGrouped(expr, groupRows, columns);
+    return this.evaluateCondition(this.groundGrouped(expr, groupRows, columns), groupRows[0] || [], columns);
   }
 
   private mentionsAlias(expr: Expression, items: readonly SelectItem[]): boolean {
@@ -8934,6 +8910,7 @@ export class OracleExecutor extends BaseExecutor {
   ): ResultSet {
     const owner = this.resolveSchema(stmt.schema);
     const master = stmt.table.toUpperCase();
+    this.requireTableMeta(owner, master);
     if (!(this.catalog as OracleCatalog).dropMviewLog(owner, master)) {
       throw this.positionedFailure(0, ORACLE_ERRORS.ORA_12002, owner, master);
     }

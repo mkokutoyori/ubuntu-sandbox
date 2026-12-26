@@ -26,6 +26,7 @@ export interface LiteralExpr extends ASTNode {
   binaryFloating?: 'BINARY_DOUBLE' | 'BINARY_FLOAT';
   emptyString?: boolean;
   aggregatedXml?: boolean;
+  settledAs?: import('../catalog/DataType').ColumnDataType;
   written?: string;
   intervalPrecision?: { readonly leading: number; readonly fraction: number };
 }

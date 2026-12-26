@@ -1,0 +1,382 @@
+
+User created.
+
+
+Role created.
+
+
+Role created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+## set_role
+
+PL/SQL procedure successfully completed.
+
+
+no rows selected
+
+
+PL/SQL procedure successfully completed.
+
+
+ROLE
+--------------------------------------------------------------------------------------------------------------------------------
+ZR2
+
+BEGIN dbms_session.set_role('zr2 identified by bad'); END;
+
+*
+ERROR at line 1:
+ORA-01979: missing or invalid password for role 'ZR2'
+ORA-06512: at "SYS.DBMS_SESSION", line 183
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_session.set_role('zr1, '); END;
+
+*
+ERROR at line 1:
+ORA-01937: missing or invalid role name
+ORA-06512: at "SYS.DBMS_SESSION", line 183
+ORA-06512: at line 1
+
+
+BEGIN dbms_session.set_role(null); END;
+
+*
+ERROR at line 1:
+ORA-01937: missing or invalid role name
+ORA-06512: at "SYS.DBMS_SESSION", line 183
+ORA-06512: at line 1
+
+
+BEGIN dbms_session.set_role(''); END;
+
+*
+ERROR at line 1:
+ORA-01937: missing or invalid role name
+ORA-06512: at "SYS.DBMS_SESSION", line 183
+ORA-06512: at line 1
+
+
+
+Procedure created.
+
+BEGIN zd1; END;
+
+*
+ERROR at line 1:
+ORA-06565: cannot execute SET ROLE from within stored procedure
+ORA-06512: at "SYS.DBMS_SESSION", line 183
+ORA-06512: at "ZRU.ZD1", line 1
+ORA-06512: at line 1
+
+
+
+Procedure created.
+
+
+PL/SQL procedure successfully completed.
+
+
+no rows selected
+
+BEGIN set role none; END;
+
+          *
+ERROR at line 1:
+ORA-06550: line 1, column 11:
+PL/SQL: ORA-00922: missing or invalid option
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+
+PL/SQL procedure successfully completed.
+
+
+ROLE
+--------------------------------------------------------------------------------------------------------------------------------
+ZR1
+
+## set_nls
+
+PL/SQL procedure successfully completed.
+
+
+D
+----------
+2020-01-02
+
+BEGIN dbms_session.set_nls('nls_date_format', 'YYYY-MM-DD'); END;
+
+*
+ERROR at line 1:
+ORA-00922: missing or invalid option
+ORA-06512: at "SYS.DBMS_SESSION", line 204
+ORA-06512: at line 1
+
+
+
+Procedure PL/SQL terminee avec succes.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_session.set_nls('nls_zorg', 'american'); END;
+
+*
+ERROR at line 1:
+ORA-00922: missing or invalid option
+ORA-06512: at "SYS.DBMS_SESSION", line 204
+ORA-06512: at line 1
+
+
+BEGIN dbms_session.set_nls('nls_language', 'zorg'); END;
+
+*
+ERROR at line 1:
+ORA-12705: Cannot access NLS data files or invalid environment specified
+ORA-06512: at "SYS.DBMS_SESSION", line 204
+ORA-06512: at line 1
+
+
+BEGIN dbms_session.set_nls('open_cursors', '10'); END;
+
+*
+ERROR at line 1:
+ORA-06510: PL/SQL: unhandled user-defined exception
+ORA-06512: at "SYS.DBMS_SESSION", line 202
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+Procedure created.
+
+
+PL/SQL procedure successfully completed.
+
+
+D
+----
+2020
+
+## close_database_link
+BEGIN dbms_session.close_database_link('nope'); END;
+
+*
+ERROR at line 1:
+ORA-02081: database link is not open
+ORA-06512: at "SYS.DBMS_SESSION", line 210
+ORA-06512: at line 1
+
+
+
+Database link created.
+
+BEGIN dbms_session.close_database_link('zl'); END;
+
+*
+ERROR at line 1:
+ORA-02081: database link is not open
+ORA-06512: at "SYS.DBMS_SESSION", line 210
+ORA-06512: at line 1
+
+
+## packages
+
+Package created.
+
+
+Package body created.
+
+n=1
+
+PL/SQL procedure successfully completed.
+
+n=2
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+n=2
+
+PL/SQL procedure successfully completed.
+
+n=3
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+n=1
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+n=1
+
+PL/SQL procedure successfully completed.
+
+## alive
+12
+
+PL/SQL procedure successfully completed.
+
+alive
+
+PL/SQL procedure successfully completed.
+
+dead
+
+PL/SQL procedure successfully completed.
+
+ORA-00022: invalid session ID; access denied
+
+PL/SQL procedure successfully completed.
+
+ORA-00022: invalid session ID; access denied
+
+PL/SQL procedure successfully completed.
+
+
+S
+----
+same
+
+## misc
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_session.session_trace_enable(true, true, 'ZORG'); END;
+
+*
+ERROR at line 1:
+ORA-30449: syntax error in parameter
+ORA-06512: at "SYS.DBMS_SESSION", line 343
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+0 0
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_session.zorg; END;
+
+                   *
+ERROR at line 1:
+ORA-06550: line 1, column 20:
+PLS-00302: component 'ZORG' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+BEGIN dbms_session.set_role; END;
+
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'SET_ROLE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_session.set_edition_deferred('NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-38802: edition does not exist
+ORA-06512: at "SYS.DBMS_SESSION", line 355
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+Context created.
+
+
+Procedure created.
+
+
+PL/SQL procedure successfully completed.
+
+2 2
+ZCTX.A2=v2
+ZCTX.A1=v1
+
+PL/SQL procedure successfully completed.
+
+
+S
+----
+same
+
+
+Context dropped.
+
+
+Procedure dropped.
+
+
+User dropped.
+
+
+Role dropped.
+
+
+Role dropped.
+

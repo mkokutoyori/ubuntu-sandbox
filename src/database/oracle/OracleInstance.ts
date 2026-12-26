@@ -622,6 +622,7 @@ export class OracleInstance {
     clientCharacterSet: string;
     networkServices: { readonly encryption: string | null; readonly integrity: string | null } | null;
     networkProtocol: string | null;
+    sqlTrace: import('./session/SqlTrace').SqlTraceSettings | null;
     userenv(attribute: string): string | number | null;
   }>) | null = null;
   setLiveSessionProvider(fn: NonNullable<typeof this._liveSessionProvider>): void {

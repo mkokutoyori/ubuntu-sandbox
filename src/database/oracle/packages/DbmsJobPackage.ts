@@ -1,11 +1,8 @@
 import type { CallArg } from '../plsql/PlsqlAst';
 import { answered, PackageArguments, type PackageCallSite, type PackageOutcome } from '../plsql/PackageArguments';
-import { PlsqlException } from '../plsql/PlsqlException';
 import type { PlsqlValue } from '../plsql/PlsqlValue';
-import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import type { JobQueue, SubmittedJob } from '../scheduler/JobQueue';
-import { acceptsArguments } from './BuiltinPackageCalls';
-import { builtinPackageSpec } from './BuiltinPackageSpecs';
+import { acceptedParameters } from './BuiltinPackageCalls';
 
 export interface JobQueueApi {
   readonly queue: () => JobQueue;
@@ -17,18 +14,10 @@ export interface JobQueueApi {
 const MEMBER = /^(?:SYS\.)?DBMS_JOB\.(\w+)$/;
 const quoted = (text: string): string => `'${text.replace(/'/g, "''")}'`;
 
-function acceptedParameters(member: string, given: readonly CallArg[]): readonly string[] {
-  const overloads = (builtinPackageSpec('DBMS_JOB')?.members ?? []).filter(({ name }) => name === member);
-  if (overloads.length === 0) throw new PlsqlException('USER_DEFINED', 6550, oracleError(ORACLE_ERRORS.PLS_00302, member));
-  const accepts = overloads.find(overload => acceptsArguments(overload, given));
-  if (accepts === undefined) throw new PlsqlException('USER_DEFINED', 6550, oracleError(ORACLE_ERRORS.PLS_00306, member));
-  return accepts.parameters.map(({ name }) => name);
-}
-
 export function callDbmsJob(api: JobQueueApi | undefined, name: string, given: readonly CallArg[], site: PackageCallSite): PackageOutcome {
   const member = MEMBER.exec(name)?.[1];
   if (api === undefined || member === undefined) return { handled: false };
-  const args = new PackageArguments(acceptedParameters(member, given), given, site);
+  const args = new PackageArguments(acceptedParameters('DBMS_JOB', member, given), given, site);
   const queue = api.queue();
   const date = (parameter: string): Date | null => (args.has(parameter) ? api.instantOf(args.value(parameter)) : api.now());
   const submitted = (): SubmittedJob => ({ what: args.text('WHAT'), nextDate: date('NEXT_DATE'), interval: args.text('INTERVAL') });

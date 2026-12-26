@@ -84,11 +84,13 @@ export function oracleErrorText({ code, message }: TerminationError): string {
 
 export const SESSION_KILLED: TerminationError = withoutCode(ORACLE_ERRORS.ORA_00028);
 
+export const sessionLines = ({ pid, sid, serial }: Pick<TerminationVictim, 'pid' | 'sid' | 'serial'>): string[] => [`Process ID: ${pid}`, `Session ID: ${sid} Serial number: ${serial}`];
+
 export function lostContactError(victim: TerminationVictim): TerminationError {
   const lost = withoutCode(victim.overNetwork ? ORACLE_ERRORS.ORA_03113 : ORACLE_ERRORS.ORA_03135);
   return {
     code: lost.code,
-    message: [lost.message, `Process ID: ${victim.pid}`, `Session ID: ${victim.sid} Serial number: ${victim.serial}`].join('\n'),
+    message: [lost.message, ...sessionLines(victim)].join('\n'),
   };
 }
 

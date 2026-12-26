@@ -274,7 +274,7 @@ export class ScalarFunctionEvaluator {
 
     if (name === 'DUMP' && args[0] != null && this.host.expressionType(expr.args[0], columns)?.baseType === 'DATE') {
       const instant = this.wallDate(args[0]);
-      if (instant !== null) return dumpDate(instant, expr.args[0].type === 'Identifier' && !/^(?:SYSDATE|CURRENT_DATE)$/i.test(expr.args[0].name));
+      if (instant !== null) return dumpDate(instant, (expr.args[0].type === 'Literal' && expr.args[0].settledAs !== undefined) || (expr.args[0].type === 'Identifier' && !/^(?:SYSDATE|CURRENT_DATE)$/i.test(expr.args[0].name)));
     }
     if (name === 'VSIZE' && args[0] != null && this.host.expressionType(expr.args[0], columns)?.baseType === 'DATE') return 7;
     if (name === 'DUMP' && (typeof args[0] === 'string' || args[0] instanceof RawValue)) {

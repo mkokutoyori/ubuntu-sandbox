@@ -3020,6 +3020,10 @@ export abstract class BaseParser {
    * each optionally carrying the password of a role created
    * `IDENTIFIED BY`.
    */
+  protected enabledRoleName(): string { return this.expectIdentifier().toUpperCase(); }
+
+  protected expectRolePassword(): void { this.expectKeyword('BY'); }
+
   protected parseSetRoleBody(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').SetRoleStatement {
     if (this.matchKeyword('NONE')) {
       return { type: 'SetRoleStatement', position: pos, mode: 'NONE', roles: [] };
@@ -3030,10 +3034,10 @@ export abstract class BaseParser {
       return { type: 'SetRoleStatement', position: pos, mode: 'ALL', roles: [] };
     }
     do {
-      const name = this.expectIdentifier().toUpperCase();
+      const name = this.enabledRoleName();
       let password: string | undefined;
       if (this.matchKeyword('IDENTIFIED')) {
-        this.expectKeyword('BY');
+        this.expectRolePassword();
         password = this.expectIdentifierOrString();
       }
       roles.push({ name, password });

@@ -253,6 +253,13 @@ export const ORACLE_ERRORS = {
   ORA_00946: 'ORA-00946: missing TO keyword',
   ORA_00966: 'ORA-00966: missing TABLE keyword',
   ORA_01935: 'ORA-01935: missing user or role name',
+  ORA_00022: 'ORA-00022: invalid session ID; access denied',
+  ORA_01979: "ORA-01979: missing or invalid password for role '%s'",
+  ORA_06510: 'ORA-06510: PL/SQL: unhandled user-defined exception',
+  ORA_06565: 'ORA-06565: cannot execute %s from within stored procedure',
+  ORA_30449: 'ORA-30449: syntax error in parameter %s',
+  ORA_38802: 'ORA-38802: edition does not exist',
+  ORA_38804: 'ORA-38804: not a legal edition name',
   ORA_01937: 'ORA-01937: missing or invalid role name',
   ORA_00987: 'ORA-00987: missing or invalid username(s)',
   ORA_02157: 'ORA-02157: no options specified for ALTER USER',
@@ -1785,6 +1792,8 @@ export const SQLLDR_RECORD_ERRORS = {
   NO_TERMINATOR: 'no terminator found after TERMINATED and ENCLOSED field',
   TOO_LONG: 'Field in data file exceeds maximum length',
 } as const;
+
+export const DEFAULT_EDITION = 'ORA$BASE';
 
 export const KUP_ERRORS = {
   PARSING: 'KUP-00554: error encountered while parsing access parameters',
