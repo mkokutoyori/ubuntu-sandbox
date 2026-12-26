@@ -199,3 +199,22 @@ function joinedOctets(parts: readonly Uint8Array[]): Uint8Array {
     return 'problem' in outcome ? part : part.slice(outcome.header.headerLength);
   })));
 }
+
+const NOT_ENOUGH_DATA = asn1LibraryError(142, 'asn1_d2i_read_bio', 'not enough data', 'a_d2i_fp.c', 211);
+
+export function readDerElement(bytes: Uint8Array): { readonly element: Uint8Array } | { readonly errors: readonly QueuedError[] } {
+  let offset = 0;
+  let open = 0;
+  do {
+    if (offset >= bytes.length) return { errors: offset === 0 ? [] : [NOT_ENOUGH_DATA] };
+    const outcome = readBerHeader(bytes, offset, Number.MAX_SAFE_INTEGER);
+    if ('problem' in outcome) return { errors: [outcome.problem] };
+    const { header } = outcome;
+    offset += header.headerLength;
+    if (header.indefinite) open++;
+    else if (open > 0 && header.length === 0 && header.tag === 0) open--;
+    else offset += header.length;
+    if (offset > bytes.length) return { errors: [NOT_ENOUGH_DATA] };
+  } while (open > 0);
+  return { element: bytes.subarray(0, offset) };
+}

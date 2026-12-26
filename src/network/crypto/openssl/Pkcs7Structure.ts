@@ -37,8 +37,8 @@ export function pemContentInfo(text: string, labels: readonly string[] = PKCS7_L
   return body === null ? null : fileTextToBytes(body);
 }
 
-export function armouredPkcs7(bytes: Uint8Array): string {
-  return armourDer(bytesToFileText(bytes), 'PKCS7');
+export function armouredStructure(bytes: Uint8Array, label: 'PKCS7' | 'CMS'): string {
+  return armourDer(bytesToFileText(bytes), label);
 }
 
 export interface EmbeddedCredentials {

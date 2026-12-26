@@ -8,6 +8,8 @@ export class CommandRefusal extends Error {
 export abstract class CommandSession {
   readonly messages: string[] = [];
 
+  protected exitStatus = 1;
+
   private unfinished = false;
 
   protected say(...texts: readonly string[]): void {
@@ -25,7 +27,7 @@ export abstract class CommandSession {
 
   protected refuse(...texts: readonly string[]): never {
     this.say(...texts.filter((text) => text !== ''));
-    throw new CommandRefusal(fail(this.messages.join('\n')));
+    throw new CommandRefusal(fail(this.messages.join('\n'), this.exitStatus));
   }
 
   protected obtained<T>(read: Loaded<T>, ...trailer: readonly string[]): T {

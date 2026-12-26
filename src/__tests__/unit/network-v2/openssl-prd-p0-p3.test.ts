@@ -154,7 +154,7 @@ describe('§P2 — base64 et mots de passe', () => {
     expect(code).toBe('Qm9uam91cg==');
 
     const decode = (await srv.executeCommand(
-      `sh -c 'printf "Qm9uam91cg==" | openssl base64 -d'`)).trim();
+      `sh -c 'printf "Qm9uam91cg==\\n" | openssl base64 -d'`)).trim();
     expect(decode).toBe('Bonjour');
   });
 
@@ -449,7 +449,7 @@ describe('§P5 — la PKI de labo : ca, révocation, CRL', () => {
     const out = await srv.executeCommand(
       `${CA_COMMAND} -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key -revoke /tmp/etranger.crt`);
 
-    expect(out).toMatch(/Adding Entry with serial number [0-9A-F]+ to DB for \/CN=etranger\nRevoking Certificate [0-9A-F]+\.\nData Base Updated/);
+    expect(out).toMatch(/Adding Entry with serial number [0-9A-F]+ to DB for \/CN=etranger\nRevoking Certificate [0-9A-F]+\.\nDatabase updated/);
     expect(await srv.executeCommand('cat /etc/ssl/CA/index.txt')).toMatch(/^R\t.*\/CN=etranger$/m);
   });
 

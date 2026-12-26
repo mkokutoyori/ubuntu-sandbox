@@ -1,6 +1,6 @@
 import { ASN1_ITEMS, type Asn1Field, type SelectedField } from '@/network/pki/der/asn1Items';
 import { bitStringBytes, children, contextTag, DerError, integerValue, oidValue, stringValue, TAG, timeValue, type DerNode } from '@/network/pki/der/Asn1';
-import { commaSeparatedName } from '@/network/pki/der/NamePrinting';
+import { COMPATIBLE_NAME, embeddedName, isCompatibleStyle, printedName, type NamePrintingStyle } from '@/network/pki/der/NamePrinting';
 import { asn1TagName } from '@/network/pki/der/asn1TagNames';
 import { objectByIdentifier } from '@/network/pki/der/objectIdentifiers';
 import { asn1LibraryError, dumpAsn1 } from './Asn1Dump';
@@ -151,40 +151,40 @@ function primitiveBody(item: string, node: DerNode, indent: number): string {
 }
 
 function printItem(
-  item: string, node: DerNode | null, indent: number, fieldName: string | null, structureName: string | null, withoutHeading: boolean,
+  item: string, node: DerNode | null, indent: number, fieldName: string | null, structureName: string | null, withoutHeading: boolean, names: NamePrintingStyle,
 ): string {
   const title = withoutHeading ? '' : heading(indent, fieldName, structureName);
   if (node === null) {
     return DEFAULT_BOOLEAN[item] === undefined ? `${title}<ABSENT>\n` : `${heading(indent, fieldName, structureName)}${DEFAULT_BOOLEAN[item]}\n`;
   }
-  if (item === 'X509_NAME') return `${title}${commaSeparatedName(node)}\n`;
-  if (item === 'X509_PUBKEY') return `${title}${printItem('X509_PUBKEY_INTERNAL', node, indent, null, 'X509_PUBKEY', false)}`;
+  if (item === 'X509_NAME') return `${title}${isCompatibleStyle(names) ? embeddedName(node, names) : printedName(node, names, indent)}\n`;
+  if (item === 'X509_PUBKEY') return `${title}${printItem('X509_PUBKEY_INTERNAL', node, indent, null, 'X509_PUBKEY', false, names)}`;
   const definition = ASN1_ITEMS[item];
   if (definition === undefined) return `${heading(indent, fieldName, structureName)}${primitiveBody(item, node, indent)}`;
-  if (definition.kind === 'wrapper') return printField({ field: definition.fields[0] as Asn1Field, node }, indent);
+  if (definition.kind === 'wrapper') return printField({ field: definition.fields[0] as Asn1Field, node }, indent, names);
   if (definition.kind === 'choice') {
     const chosen = definition.fields.find((field): field is Asn1Field => !('by' in field) && fieldAccepts(field, node.tag));
     if (chosen === undefined) {
       throw new Asn1ItemError([asn1LibraryError(143, 'asn1_item_embed_d2i', 'no matching choice type', 'tasn_dec.c', 256, `Type=${item}`)]);
     }
-    return printField({ field: chosen, node: unwrapped(chosen, node) }, indent);
+    return printField({ field: chosen, node: unwrapped(chosen, node) }, indent, names);
   }
-  return `${title}${fieldName !== null || structureName !== null ? '\n' : ''}${locate(item, node).map((located) => insideField(located.field, item, () => printField(located, indent + 2))).join('')}`;
+  return `${title}${fieldName !== null || structureName !== null ? '\n' : ''}${locate(item, node).map((located) => insideField(located.field, item, () => printField(located, indent + 2, names))).join('')}`;
 }
 
-function printField({ field, node }: Located, indent: number): string {
-  if (!isStack(field)) return printItem(field[1], node, indent, field[0], null, false);
+function printField({ field, node }: Located, indent: number, names: NamePrintingStyle): string {
+  if (!isStack(field)) return printItem(field[1], node, indent, field[0], null, false, names);
   const members = node === null ? [] : children(node);
   const body = members.length === 0
     ? `${pad(indent + 2)}<${node === null ? 'ABSENT' : 'EMPTY'}>\n`
     : members.map((member) => {
       if (!accepts(field[1], member.tag)) throw new Asn1ItemError(wrongTag(field[1]));
-      return printItem(field[1], member, indent + 2, null, null, true);
+      return printItem(field[1], member, indent + 2, null, null, true, names);
     }).join('\n');
   return `${pad(indent)}${field[0]}:\n${body}`;
 }
 
-export function asn1ItemText(item: string, node: DerNode, structureName: string | null = item): string {
+export function asn1ItemText(item: string, node: DerNode, structureName: string | null = item, names: NamePrintingStyle = COMPATIBLE_NAME): string {
   if (!accepts(item, node.tag)) throw new Asn1ItemError(wrongTag(item));
-  return printItem(item, node, 0, null, structureName, false);
+  return printItem(item, node, 0, null, structureName, false, names);
 }

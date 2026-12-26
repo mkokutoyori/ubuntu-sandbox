@@ -9,6 +9,61 @@ const wording = (text: string): string => text
   .replace('List of symmetric cipher algorithms', 'List of cipher algorithms').replace('  { 1.3.36.3.2.1, RIPEMD, RIPEMD-160, RIPEMD160, RMD160 } @ default\n', '')
   .replace(/version: 3\.0\.13/g, 'version: 3.0.2');
 
+const SESSION_TLS12 = `-----BEGIN SSL SESSION PARAMETERS-----
+MIIEQQIBAQICAwMEAsAwBCDO8ouJ0IWt2WSLk1mA+YaYRp1r9bJlWaGnx/guimp4
+fAQwkyM4xwcvV5vUbcSZo7pE06fLRYxx8yxSQ8OmBYRBBwI0g6CAsdja3iZY7syc
+hHQIoQYCBGsvhDqiBAICHCCjggMBMIIC/TCCAeWgAwIBAgIUHC4vcxxiB4koHCaD
+clNmEwt+P44wDQYJKoZIhvcNAQELBQAwDjEMMAoGA1UEAwwDbGFiMB4XDTI2MTIy
+NjA5MDkxM1oXDTM1MDMxNDA5MDkxM1owDjEMMAoGA1UEAwwDbGFiMIIBIjANBgkq
+hkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnis5joES0GtBBe75ZE3rAnKOx36hA1XC
+0hVAHCqpkTJe8MvdC1ptvnabRWhZUYNNLwUl/NBpLQ0GzTBchZTnFFcbGaaMLR9t
+Fql4rMrZ1CriFy8RPQNK7UMCOz12hkGePWWJrX/HgudIvXSCK2oiu6NA+knzHzTH
+mrSPvmjaIEjrXOmqvw79EVUe03ThgqYLQ8tlJOmgTnNnrCVQhdp2RhEj2APE/BRL
+ogZyVOh3qvGKC54NlrKuzK/vZnUEzQdAUAKCzfMIkIw8kEgTBi/1l59HAwMXfM5+
++ojYilypPJ/o9YKXWv7XHiySupRnipQycAhnbqnYv7qh5BhF5GMTMwIDAQABo1Mw
+UTAdBgNVHQ4EFgQUCfvpfaspHRkfvkYvVpmTi5+sUikwHwYDVR0jBBgwFoAUCfvp
+faspHRkfvkYvVpmTi5+sUikwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsF
+AAOCAQEAfWIUFNnY9CmqdRiOX6ivChHqkuHO6KzsaVmE5FG3QBhVljwKzMOeSZyW
+X91b7bQRKSlO+eHDJRbacIvf1hdWrT2kjbKQHPLTHvh2wl+YIXapR6+LYtRfc5YV
+DnivRS2UUl1vkOKTio7qB4IrDD6dVm/Fj9mYO0YN0OSn407sZHveJnm9vBGxtx3M
+tW/RM4IvUIXe1YchpMd/jeYW2YmuZbE9nftdqv6qAgsUeiKPtuDTuOVZFvQM7zJ5
+sjZIhD1LoRqLI46jrS8+eTSG8EjvxcWhEYprTxT243Xq6pWA2sxW5R8eT2a4OlxP
+Ou91hMyEv2SAVqpb8pVnefHboOdqdaQCBAClAwIBEqkEAgIcIKqBswSBsEZ0KqLL
+EoqHfR39q2bIgR5FLx9YWXMQd0LXYYwOgo0MHRjuat5aH8IuzjnOG68WD4ds9shq
+8ZWNNTaxJztDmZ0e/Sn7mr69A+IUWnaD8IvUAehjOn4diT0+Zl5RJC9KWiKj98T6
+36MtWi2tQIRNMhxjiR+U2bzqeo29v8fXrdty7kbolLY+2G62TKXKxOsQ1rUSXWTD
+pu79+VIF069XE6zj/ArrCbvXomp3GrPZjCegrQMCAQGzAwIBHQ==
+-----END SSL SESSION PARAMETERS-----
+`;
+
+const SESSION_TLS13 = `-----BEGIN SSL SESSION PARAMETERS-----
+MIIEZQIBAQICAwQEAhMCBCAPe3CNEejvlKMDJjrt9EE7dD0E3VuIi55uipICvkzy
+xQQwLC4qW45Re6KMjozRPo6O5sWT3MHGpKiF3XHhwwmVCRBjYca8967eBi8vS3Av
+oWJboQYCBGsvhDuiBAICHCCjggMBMIIC/TCCAeWgAwIBAgIUHC4vcxxiB4koHCaD
+clNmEwt+P44wDQYJKoZIhvcNAQELBQAwDjEMMAoGA1UEAwwDbGFiMB4XDTI2MTIy
+NjA5MDkxM1oXDTM1MDMxNDA5MDkxM1owDjEMMAoGA1UEAwwDbGFiMIIBIjANBgkq
+hkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnis5joES0GtBBe75ZE3rAnKOx36hA1XC
+0hVAHCqpkTJe8MvdC1ptvnabRWhZUYNNLwUl/NBpLQ0GzTBchZTnFFcbGaaMLR9t
+Fql4rMrZ1CriFy8RPQNK7UMCOz12hkGePWWJrX/HgudIvXSCK2oiu6NA+knzHzTH
+mrSPvmjaIEjrXOmqvw79EVUe03ThgqYLQ8tlJOmgTnNnrCVQhdp2RhEj2APE/BRL
+ogZyVOh3qvGKC54NlrKuzK/vZnUEzQdAUAKCzfMIkIw8kEgTBi/1l59HAwMXfM5+
++ojYilypPJ/o9YKXWv7XHiySupRnipQycAhnbqnYv7qh5BhF5GMTMwIDAQABo1Mw
+UTAdBgNVHQ4EFgQUCfvpfaspHRkfvkYvVpmTi5+sUikwHwYDVR0jBBgwFoAUCfvp
+faspHRkfvkYvVpmTi5+sUikwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsF
+AAOCAQEAfWIUFNnY9CmqdRiOX6ivChHqkuHO6KzsaVmE5FG3QBhVljwKzMOeSZyW
+X91b7bQRKSlO+eHDJRbacIvf1hdWrT2kjbKQHPLTHvh2wl+YIXapR6+LYtRfc5YV
+DnivRS2UUl1vkOKTio7qB4IrDD6dVm/Fj9mYO0YN0OSn407sZHveJnm9vBGxtx3M
+tW/RM4IvUIXe1YchpMd/jeYW2YmuZbE9nftdqv6qAgsUeiKPtuDTuOVZFvQM7zJ5
+sjZIhD1LoRqLI46jrS8+eTSG8EjvxcWhEYprTxT243Xq6pWA2sxW5R8eT2a4OlxP
+Ou91hMyEv2SAVqpb8pVnefHboOdqdaQCBAClAwIBEqkEAgIcIKqB0wSB0EZ0KqLL
+EoqHfR39q2bIgR4A40IJJqygJkw5oHJLrL5RF9yA8KgbzJUpF7y2cLT/WYMVLLrJ
+FTyWo1EyGxw6DMvt2pDGgHUDJ+WjvqjVmnYp295mVENed6pVzdRwFJ57zr4ecL3j
+Xm4i1PZkDcCVb1W+1tdTZi2PUPo6GWYZzssxV6jgjASkrUjw4kK5zoDpopSrCIuz
+phtNGAisdgLJAJJ9rCC+YS+K+Beb8L7bvGtuMpQb6VqvP4RmIVsjoYId+5EcO12N
+j/7armbdXIkGG3euBwIFAOld3UKzAwIBHQ==
+-----END SSL SESSION PARAMETERS-----
+`;
+
 const hasOpenssl = spawnSync('openssl', ['version']).status === 0;
 
 describe.skipIf(!hasOpenssl)('openssl utilities, against the real tool', () => {
@@ -22,11 +77,16 @@ describe.skipIf(!hasOpenssl)('openssl utilities, against the real tool', () => {
     oracle.write('k80', Uint8Array.from({ length: 80 }, (_, i) => (i * 91 + 7) & 0xff));
     oracle.write('k83', Uint8Array.from({ length: 83 }, (_, i) => (i * 91 + 7) & 0xff));
     oracle.write('e8', '12345678');
+    oracle.write('s12', SESSION_TLS12);
+    oracle.write('s13', SESSION_TLS13);
+    oracle.write('spj.txt', 'SPKAC=AAAA\n');
     oracle.prepare([
       'enc -aes-128-cbc -k x -S 0102030405060708 -pbkdf2 -in pl -out salted.none', 'enc -aes-128-cbc -k x -in pl -out salted',
       'enc -aes-128-cbc -k x -in pl -a -out salted.b64', 'enc -aes-128-wrap -K 00112233445566778899aabbccddeeff -iv a6a6a6a6a6a6a6a6 -in k16 -out wrapped',
       'enc -des3-wrap -K 00112233445566778899aabbccddeeff0011223344556677 -in e8 -out wrapped3', 'ecparam -name prime256v1 -out ec.par',
       'ecparam -name secp384r1 -outform DER -out ec.der', 'dhparam -out dh.par 512', 'dhparam -in dh.par -outform DER -out dh.der',
+      'genrsa -out b.key 1024', 'ecparam -name prime256v1 -genkey -noout -out ec.key', 'spkac -key b.key -challenge hello -out sp.txt',
+      'spkac -key b.key -challenge hello -digest sha256 -out sp2.txt', 'spkac -key ec.key -digest sha256 -out sp3.txt',
     ]);
   });
 
@@ -510,6 +570,47 @@ describe.skipIf(!hasOpenssl)('openssl utilities, against the real tool', () => {
     'list -options x509',
     'list -digest-algorithms zz',
   ])('list: openssl %s', async (command) => { await oracle.sameAnswer(command, undefined, wording); });
+
+  it.each([
+    'spkac -help',
+    'spkac -in sp.txt',
+    'spkac -in sp2.txt -verify -noout',
+    'spkac -in sp3.txt -verify',
+    'spkac -in sp.txt -verify -noout -pubkey',
+    'spkac -in pl',
+    'spkac -in nofile',
+    'spkac -in sp.txt -spkac foo',
+    'spkac -in sp.txt -spksect foo',
+    'spkac -in spj.txt',
+    'spkac -key nofile',
+    'spkac -key pl',
+    'spkac -key b.key',
+    'spkac -key b.key -digest sha512 -challenge x',
+    'spkac -key b.key -digest foo',
+    'spkac -key ec.key',
+    'spkac -passin foo:x -key b.key',
+    'spkac foo',
+  ])('spkac: openssl %s', async (command) => { await oracle.sameAnswer(command, undefined, wording); });
+
+  it.each([
+    'sess_id -help',
+    'sess_id -in s12',
+    'sess_id -in s13',
+    'sess_id -in s12 -text -noout',
+    'sess_id -in s13 -text -cert -noout',
+    'sess_id -in s12 -cert',
+    'sess_id -in s12 -outform NSS',
+    'sess_id -in s13 -outform DER',
+    'sess_id -in s12 -outform DER -cert',
+    'sess_id -in s12 -outform NSS -cert',
+    'sess_id -in s12 -outform foo',
+    'sess_id -in s12 -outform TEXT',
+    'sess_id -in pl',
+    'sess_id -in nofile',
+    'sess_id -in s12 -context abc -text',
+    'sess_id -in s12 -context 012345678901234567890123456789012',
+    'sess_id foo',
+  ])('sess_id: openssl %s', async (command) => { await oracle.sameAnswer(command, undefined, wording); });
 
   it.each([
     ['base64 -d', ''], ['base64 -d', 'aGVsbG8='], ['base64 -d', 'aGVsbG8=\n'], ['base64 -d', 'hello world!\n'], ['base64 -d', '***\naGVsbG8=\n'],

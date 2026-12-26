@@ -1,15 +1,14 @@
 import { bytesToFileText, bytesToHex, concatBytes, fileTextToBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
-import { ModeLengthError, pkcs7Unpad } from '@/crypto/cipher/blockModes';
 import { SHA256, type HashAlgorithm } from '@/crypto/hash';
 import { evpBytesToKey, pbkdf2 } from '@/crypto/kdf';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { decodeBase64Filter, encodeBase64Filter } from './Base64Filter';
 import { CommandSession, resultOf } from './CommandSession';
 import {
-  AEAD_CIPHER_NAMES, CipherWriteError, cipherFetchFailure, listedCipherNames, opensslCipherNamed, XTS_CIPHER_NAMES, type OpenSslCipher,
+  AEAD_CIPHER_NAMES, cipherFetchFailure, listedCipherNames, opensslCipherNamed, runCipher, XTS_CIPHER_NAMES, type OpenSslCipher,
 } from './OpenSslCiphers';
 import { findDigest } from './OpenSslDigests';
-import { BAD_DECRYPT, fetchUnsupported, UI_INTERRUPTED, withErrors, WRONG_FINAL_BLOCK_LENGTH, type QueuedError } from './OpenSslErrorQueue';
+import { fetchUnsupported, UI_INTERRUPTED, withErrors } from './OpenSslErrorQueue';
 import type { OpenSslHost, OpenSslResult } from './OpenSslHost';
 import { finishWith, outputRefusal, readInputText } from './OpenSslIo';
 import { passPhraseFailure, passPhraseSource } from './OpenSslKeys';
@@ -99,7 +98,7 @@ class SymmetricCipherCommand extends CommandSession {
     }
     const trace = this.printedSecrets(cipher, secrets, salt);
     if (line.has('P')) return { output: trace, stderr: this.messages.join('\n'), exitCode: 0 };
-    const { data, error } = this.transformed(cipher, secrets, body);
+    const { data, error } = runCipher(cipher, { encrypting: this.encrypting, padding: !line.has('nopad') }, secrets.key, secrets.iv, body);
     const content = armoured(concatBytes([header, data]));
     if (error !== null) this.say(withErrors(host, error.summary, error.queue));
     const result = error === null ? this.counted(finish, input, content) : finish(content, true);
@@ -249,27 +248,6 @@ class SymmetricCipherCommand extends CommandSession {
     const shown = (name: string, bytes: Uint8Array): string => `${name}=${bytesToHex(bytes).toUpperCase()}\n`;
     const unsalted = this.line.lastOf(['salt', 'nosalt']) === 'nosalt';
     return `${unsalted ? '' : shown('salt', salt)}${shown('key', key)}${cipher.ivLen === 0 ? '' : shown('iv ', iv)}`;
-  }
-
-  private transformed(cipher: OpenSslCipher, { key, iv }: Secrets, body: Uint8Array): {
-    readonly data: Uint8Array; readonly error: { readonly summary: string; readonly queue: readonly QueuedError[] } | null;
-  } {
-    const block = cipher.paddedBlock;
-    const padding = !this.line.has('nopad');
-    const failure = (data: Uint8Array, queue: readonly QueuedError[], summary = 'bad decrypt') => ({ data, error: { summary, queue } });
-    try {
-      if (block === undefined) return { data: this.encrypting ? cipher.seal(key, iv, body) : cipher.open(key, iv, body), error: null };
-      if (this.encrypting && padding) return { data: cipher.seal(key, iv, body, true), error: null };
-      const whole = body.subarray(0, body.length - (body.length % block));
-      const data = this.encrypting ? cipher.seal(key, iv, whole, false) : cipher.open(key, iv, whole, false);
-      if (body.length !== whole.length || (padding && body.length === 0)) return failure(data, [WRONG_FINAL_BLOCK_LENGTH]);
-      if (!padding) return { data, error: null };
-      try { return { data: pkcs7Unpad(data, block), error: null }; } catch { return failure(data.subarray(0, data.length - block), [BAD_DECRYPT]); }
-    } catch (error) {
-      if (error instanceof CipherWriteError) return failure(new Uint8Array(0), error.errors, error.message);
-      if (error instanceof ModeLengthError) return failure(new Uint8Array(0), [WRONG_FINAL_BLOCK_LENGTH]);
-      throw error;
-    }
   }
 
   private counted(finish: (content: string) => OpenSslResult, input: Uint8Array, content: string): OpenSslResult {

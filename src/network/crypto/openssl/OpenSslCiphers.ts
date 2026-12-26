@@ -2,8 +2,9 @@ import {
   aesKeyUnwrap, aesKeyUnwrapPadded, aesKeyWrap, aesKeyWrapPadded, chacha20Xor, tripleDesKeyUnwrap, tripleDesKeyWrap,
 } from '@/crypto/cipher';
 import { BLOCK_CIPHERS, LEGACY_CIPHERS, type NamedCipher } from '@/crypto/cipher/namedCiphers';
+import { ModeLengthError, pkcs7Unpad } from '@/crypto/cipher/blockModes';
 import { systemRandom } from '@/crypto/random';
-import { fetchUnsupported, type QueuedError } from './OpenSslErrorQueue';
+import { BAD_DECRYPT, fetchUnsupported, WRONG_FINAL_BLOCK_LENGTH, type QueuedError } from './OpenSslErrorQueue';
 import { ownEntry } from './ownEntry';
 
 export interface OpenSslCipher extends NamedCipher {
@@ -126,4 +127,29 @@ export function cipherFetchFailure(cipher: OpenSslCipher): QueuedError {
 export function listedCipherNames(): readonly string[] {
   const names = [...Object.keys(DEFAULT_CIPHERS), ...Object.keys(LEGACY_CIPHERS), ...Object.keys(ALIASES)].filter((name) => !LISTED_ONLY_BY_PROVIDER.has(name));
   return [...new Set(names)].map((name) => SPELLED[name] ?? name).sort();
+}
+
+export interface CipherOutcome {
+  readonly data: Uint8Array;
+  readonly error: { readonly summary: string; readonly queue: readonly QueuedError[] } | null;
+}
+
+export function runCipher(
+  cipher: OpenSslCipher, { encrypting, padding }: { readonly encrypting: boolean; readonly padding: boolean }, key: Uint8Array, iv: Uint8Array, body: Uint8Array,
+): CipherOutcome {
+  const block = cipher.paddedBlock;
+  const failure = (data: Uint8Array, queue: readonly QueuedError[], summary = 'bad decrypt'): CipherOutcome => ({ data, error: { summary, queue } });
+  try {
+    if (block === undefined) return { data: encrypting ? cipher.seal(key, iv, body) : cipher.open(key, iv, body), error: null };
+    if (encrypting && padding) return { data: cipher.seal(key, iv, body, true), error: null };
+    const whole = body.subarray(0, body.length - (body.length % block));
+    const data = encrypting ? cipher.seal(key, iv, whole, false) : cipher.open(key, iv, whole, false);
+    if (body.length !== whole.length || (padding && body.length === 0)) return failure(data, [WRONG_FINAL_BLOCK_LENGTH]);
+    if (!padding) return { data, error: null };
+    try { return { data: pkcs7Unpad(data, block), error: null }; } catch { return failure(data.subarray(0, data.length - block), [BAD_DECRYPT]); }
+  } catch (error) {
+    if (error instanceof CipherWriteError) return failure(new Uint8Array(0), error.errors, error.message);
+    if (error instanceof ModeLengthError) return failure(new Uint8Array(0), [WRONG_FINAL_BLOCK_LENGTH]);
+    throw error;
+  }
 }

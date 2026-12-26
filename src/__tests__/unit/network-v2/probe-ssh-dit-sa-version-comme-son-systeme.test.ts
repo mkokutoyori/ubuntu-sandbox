@@ -85,12 +85,12 @@ describe('Ubuntu 22.04', () => {
   });
 
   it('openssl version is the Ubuntu 22.04 library — WITNESS of the system', async () => {
-    expect((await linux().executeCommand('openssl version -v')).trim()).toBe('OpenSSL 3.0.2 15 Mar 2022');
+    expect((await linux().executeCommand('openssl version -v')).trim()).toBe('OpenSSL 3.0.2 15 Mar 2022 (Library: OpenSSL 3.0.2 15 Mar 2022)');
   });
 
   it('the OpenSSL part of ssh -V is what openssl version says', async () => {
     const pc = linux();
-    const openssl = (await pc.executeCommand('openssl version -v')).trim();
+    const openssl = (await pc.executeCommand('openssl version -v')).trim().replace(/ \(Library: .*/, '');
 
     expect((await pc.executeCommand('ssh -V')).trim().endsWith(`, ${openssl}`)).toBe(true);
   });

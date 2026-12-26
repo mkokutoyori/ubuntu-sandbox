@@ -14,6 +14,7 @@ import {
   EC_TABLE, ECPARAM_TABLE, GENPKEY_TABLE, GENRSA_TABLE, PKCS8_TABLE, PKEY_TABLE, RSA_TABLE, runEc, runEcparam, runGenpkey, runGenRsa, runPkcs8, runPkey, runRsa,
 } from './OpenSslKeyCommands';
 import { runList } from './OpenSslList';
+import { CMS_OPTIONS, SMIME_OPTIONS } from './MessageOptionTables';
 import { runMac } from './OpenSslMac';
 import { runOcsp } from './OpenSslOcsp';
 import type { OptionTable } from './OpenSslOptions';
@@ -25,13 +26,17 @@ import { PKEYUTL_TABLE, RSAUTL_TABLE, runPkeyutl, runRsautl } from './OpenSslPke
 import { runPrime } from './OpenSslPrime';
 import { runRehash } from './OpenSslRehash';
 import { REQ_TABLE, runReq } from './OpenSslReq';
+import { runSessId } from './OpenSslSessionFile';
+import { runCms } from './OpenSslCms';
+import { runSmime } from './OpenSslSmime';
+import { runSpkac } from './OpenSslSpkac';
 import { runStoreUtility } from './OpenSslStoreUtility';
 import { runSClient, runSServer, type TlsToolOptions } from './OpenSslTlsTools';
 import { runVerify, VERIFY_TABLE } from './OpenSslVerify';
 import { runX509, X509_TABLE } from './OpenSslX509';
 import {
   CIPHERS_OPTIONS, DHPARAM_OPTIONS, ENGINE_OPTIONS, ERRSTR_OPTIONS, INFO_OPTIONS, KDF_OPTIONS, LIST_OPTIONS, MAC_OPTIONS, PASSWD_OPTIONS, PKEYPARAM_OPTIONS,
-  PRIME_OPTIONS, REHASH_OPTIONS, VERSION_OPTIONS,
+  PRIME_OPTIONS, REHASH_OPTIONS, SESS_ID_OPTIONS, SPKAC_OPTIONS, VERSION_OPTIONS,
 } from './UtilityOptionTables';
 import { ownEntry } from './ownEntry';
 
@@ -45,6 +50,7 @@ const COMMANDS: Readonly<Record<string, OpenSslCommand>> = {
   base64: { table: ENC_OPTIONS, run: (host, argv) => runEnc(host, argv, 'base64') },
   ca: { table: CA_OPTIONS, run: runCa },
   ciphers: { table: CIPHERS_OPTIONS, run: runCiphers },
+  cms: { table: CMS_OPTIONS, run: runCms },
   crl: { table: CRL_OPTIONS, run: runCrl },
   crl2pkcs7: { table: CRL2PKCS7_OPTIONS, run: runCrl2Pkcs7 },
   dgst: { table: digestTable('dgst'), run: (host, argv) => runDgst(host, argv) },
@@ -77,6 +83,9 @@ const COMMANDS: Readonly<Record<string, OpenSslCommand>> = {
   rsautl: { table: RSAUTL_TABLE, run: runRsautl },
   s_client: { table: null, run: (host, argv, options) => runSClient(host, argv, options.interactive === true) },
   s_server: { table: null, run: runSServer },
+  sess_id: { table: SESS_ID_OPTIONS, run: runSessId },
+  smime: { table: SMIME_OPTIONS, run: runSmime },
+  spkac: { table: SPKAC_OPTIONS, run: runSpkac },
   storeutl: { table: STOREUTL_OPTIONS, run: runStoreUtility },
   verify: { table: VERIFY_TABLE, run: runVerify },
   version: { table: VERSION_OPTIONS, run: runVersion },

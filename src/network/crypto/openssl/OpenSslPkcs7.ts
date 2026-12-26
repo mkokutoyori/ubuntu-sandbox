@@ -5,7 +5,7 @@ import { COMPATIBLE_NAME, embeddedName } from '@/network/pki/der/NamePrinting';
 import { decodeCertificate, encodeCertificate } from '@/network/pki/der/X509Der';
 import { armourDer, certToPem, crlToPem, derFromPem, pemToCertChain, pemToCrl, splitPemChain } from '@/network/pki/pem';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
-import { asn1LibraryError } from './Asn1Dump';
+import { asn1LibraryError, readDerElement } from './Asn1Dump';
 import { asn1ItemText } from './Asn1ItemPrint';
 import { CRL2PKCS7_OPTIONS, NSEQ_OPTIONS, PKCS7_OPTIONS } from './ContainerOptionTables';
 import { certificateText } from './OpenSslCertificateText';
@@ -15,7 +15,7 @@ import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import { finishWith, readInputText } from './OpenSslIo';
 import { certificateNameText } from './OpenSslKeys';
 import { parseCommandLine } from './OpenSslOptions';
-import { armouredPkcs7, certificateSet, CONTENT_TYPE, contentInfo, crlSet, embeddedCredentials, pemContentInfo, readContentInfo, type ContentInfo } from './Pkcs7Structure';
+import { armouredStructure, certificateSet, CONTENT_TYPE, contentInfo, crlSet, embeddedCredentials, pemContentInfo, readContentInfo, type ContentInfo } from './Pkcs7Structure';
 
 const NETSCAPE_CERTIFICATE_SEQUENCE = '2.16.840.1.113730.2.5';
 
@@ -38,8 +38,10 @@ export function runPkcs7(host: OpenSslHost, argv: readonly string[]): OpenSslRes
   const asDer = line.wantsDer('inform');
   const read = readInputText(host, line.value('in'), asDer ? 'binary' : 'text');
   if (read.ok === false) return fail(read.error);
-  const bytes = asDer ? fileTextToBytes(read.value) : pemContentInfo(read.value);
-  if (bytes === null) return fail(withErrors(host, 'unable to load PKCS7 object', [noStartLine('PKCS7')]));
+  const source = asDer ? readDerElement(fileTextToBytes(read.value)) : pemContentInfo(read.value);
+  if (source === null) return fail(withErrors(host, 'unable to load PKCS7 object', [noStartLine('PKCS7')]));
+  if ('errors' in source) return fail(withErrors(host, 'unable to load PKCS7 object', source.errors));
+  const bytes = 'element' in source ? source.element : source;
   let info: ContentInfo;
   let structure = '';
   let credentials: ReturnType<typeof embeddedCredentials> = { certificates: [], crls: [] };
@@ -58,7 +60,7 @@ export function runPkcs7(host: OpenSslHost, argv: readonly string[]): OpenSslRes
     const crls = credentials.crls.map((crl) => `${crlText(crl)}${noout ? '' : crlToPem(crl)}\n`);
     return finishWith(host, { path: line.value('out'), mode: line.wantsDer() ? 'binary' : 'text' }, structure + certificates.join('') + crls.join(''));
   }
-  const encoded = noout ? '' : line.wantsDer() ? bytesToFileText(info.node.raw) : armouredPkcs7(info.node.raw);
+  const encoded = noout ? '' : line.wantsDer() ? bytesToFileText(info.node.raw) : armouredStructure(info.node.raw, 'PKCS7');
   return finishWith(host, { path: line.value('out'), mode: line.wantsDer() ? 'binary' : 'text' }, structure + encoded);
 }
 
@@ -95,7 +97,7 @@ export function runCrl2Pkcs7(host: OpenSslHost, argv: readonly string[]): OpenSs
   const encoded = contentInfo(CONTENT_TYPE.signed, signed);
   return line.wantsDer()
     ? finishWith(host, { path: line.value('out'), mode: 'binary' }, bytesToFileText(encoded))
-    : finishWith(host, { path: line.value('out'), mode: 'text' }, armouredPkcs7(encoded));
+    : finishWith(host, { path: line.value('out'), mode: 'text' }, armouredStructure(encoded, 'PKCS7'));
 }
 
 export function runNseq(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
