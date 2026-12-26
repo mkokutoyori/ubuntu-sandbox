@@ -16,6 +16,7 @@
  * (P7-P11) all attach here, not to `WindowsPC`.
  */
 
+import { addDomainControllerFirewallRules } from './windows/builtInFirewallRules';
 import { ON_DEMAND_ON_SERVER, SERVER_SERVICES } from './windows/server/shippedServices';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import type { IEventBus } from '@/events/EventBus';
@@ -1966,6 +1967,7 @@ export class WindowsServer extends WindowsPC {
       { dependencies: ['NTDS'], account: 'LocalSystem' });
     svcMgr.addService('ADWS', 'Active Directory Web Services', 'Provides a web service interface to Active Directory domains',
       { dependencies: ['NTDS'], account: 'NT AUTHORITY\\NETWORK SERVICE', processName: 'Microsoft.ActiveDirectory.WebServices.exe' });
+    for (const rule of addDomainControllerFirewallRules(this.firewallRules)) this.announceFirewallRuleChange('added', rule);
     this.startDomainTimeServer();
     this.reconcileListeners();
   }

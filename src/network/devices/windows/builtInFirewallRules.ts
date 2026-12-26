@@ -72,6 +72,33 @@ const RULES: readonly BuiltInRule[] = [
 
 export const BUILT_IN_FIREWALL_RULES: readonly NetFirewallRuleEntry[] = [OPENSSH_SERVER_FIREWALL_RULE, ...RULES.map(builtIn)];
 
+const DOMAIN_CONTROLLER_RULES: readonly BuiltInRule[] = [
+  { name: 'W32Time-NTP-UDP-In', displayName: 'Active Directory Domain Controller - W32Time (NTP-UDP-In)', group: 'Active Directory Domain Services', protocol: 'UDP', localPort: '123', description: 'Inbound rule for the Active Directory Domain Controller service to allow NTP traffic for the Windows Time service. [UDP 123]' },
+  { name: 'ADDS-RPCEPMAP-TCP-In', displayName: 'Active Directory Domain Controller (RPC-EPMAP)', group: 'Active Directory Domain Services', protocol: 'TCP', localPort: 'RPCEPMap', description: 'Inbound rule for the RPCSS service to allow RPC/TCP traffic to the Active Directory Domain Controller service.' },
+  { name: 'ADDS-RPC-TCP-In', displayName: 'Active Directory Domain Controller (RPC)', group: 'Active Directory Domain Services', protocol: 'TCP', localPort: 'RPC', description: 'Inbound rule to allow remote RPC/TCP access to the Active Directory Domain Controller service.' },
+  { name: 'ADDS-LDAP-UDP-In', displayName: 'Active Directory Domain Controller - LDAP (UDP-In)', group: 'Active Directory Domain Services', protocol: 'UDP', localPort: '389', description: 'Inbound rule for the Active Directory Domain Controller service to allow remote LDAP traffic. [UDP 389]' },
+  { name: 'ADDS-LDAP-TCP-In', displayName: 'Active Directory Domain Controller - LDAP (TCP-In)', group: 'Active Directory Domain Services', protocol: 'TCP', localPort: '389', description: 'Inbound rule for the Active Directory Domain Controller service to allow remote LDAP traffic. [TCP 389]' },
+  { name: 'ADDS-LDAPSEC-TCP-In', displayName: 'Active Directory Domain Controller - Secure LDAP (TCP-In)', group: 'Active Directory Domain Services', protocol: 'TCP', localPort: '636', description: 'Inbound rule for the Active Directory Domain Controller service to allow remote Secure LDAP traffic. [TCP 636]' },
+  { name: 'ADDS-LDAPGC-TCP-In', displayName: 'Active Directory Domain Controller - LDAP for Global Catalog (TCP-In)', group: 'Active Directory Domain Services', protocol: 'TCP', localPort: '3268', description: 'Inbound rule for the Active Directory Domain Controller service to allow remote Global Catalog traffic. [TCP 3268]' },
+  { name: 'ADDS-LDAPGCSEC-TCP-In', displayName: 'Active Directory Domain Controller - Secure LDAP for Global Catalog (TCP-In)', group: 'Active Directory Domain Services', protocol: 'TCP', localPort: '3269', description: 'Inbound rule for the Active Directory Domain Controller service to allow remote Secure Global Catalog traffic. [TCP 3269]' },
+  { name: 'ADDS-NP-UDP-In', displayName: 'Active Directory Domain Controller - SAM/LSA (NP-UDP-In)', group: 'Active Directory Domain Services', protocol: 'UDP', localPort: '445', description: 'Inbound rule for the Active Directory Domain Controller service to be remotely managed over Named Pipes. [UDP 445]' },
+  { name: 'ADDS-NP-TCP-In', displayName: 'Active Directory Domain Controller - SAM/LSA (NP-TCP-In)', group: 'Active Directory Domain Services', protocol: 'TCP', localPort: '445', description: 'Inbound rule for the Active Directory Domain Controller service to be remotely managed over Named Pipes. [TCP 445]' },
+  { name: 'ADDS-ICMP4-In', displayName: 'Active Directory Domain Controller - Echo Request (ICMPv4-In)', group: 'Active Directory Domain Services', protocol: 'ICMPv4', icmpType: '8', description: 'Inbound rule for the Active Directory Domain Controller service to allow Echo requests (ping).' },
+  { name: 'ADDS-ICMP6-In', displayName: 'Active Directory Domain Controller - Echo Request (ICMPv6-In)', group: 'Active Directory Domain Services', protocol: 'ICMPv6', icmpType: '128', description: 'Inbound rule for the Active Directory Domain Controller service to allow Echo requests (ping).' },
+  { name: 'ADDS-NB-Datagram-UDP-In', displayName: 'Active Directory Domain Controller - NetBIOS name resolution (UDP-In)', group: 'Active Directory Domain Services', protocol: 'UDP', localPort: '138', description: 'Inbound rule for the Active Directory Domain Controller service to allow NetBIOS name resolution. [UDP 138]' },
+  { name: 'ADDS-Kerberos-TCP-In', displayName: 'Kerberos Key Distribution Center (TCP-In)', group: 'Kerberos Key Distribution Center', protocol: 'TCP', localPort: '88', description: 'Inbound rule for the Kerberos Key Distribution Center service. [TCP 88]' },
+  { name: 'ADDS-Kerberos-UDP-In', displayName: 'Kerberos Key Distribution Center (UDP-In)', group: 'Kerberos Key Distribution Center', protocol: 'UDP', localPort: '88', description: 'Inbound rule for the Kerberos Key Distribution Center service. [UDP 88]' },
+  { name: 'ADDS-Kerberos-Password-TCP-In', displayName: 'Kerberos Key Distribution Center - PCR (TCP-In)', group: 'Kerberos Key Distribution Center', protocol: 'TCP', localPort: '464', description: 'Inbound rule for the Kerberos Key Distribution Center service to allow for password change requests. [TCP 464]' },
+  { name: 'ADDS-Kerberos-Password-UDP-In', displayName: 'Kerberos Key Distribution Center - PCR (UDP-In)', group: 'Kerberos Key Distribution Center', protocol: 'UDP', localPort: '464', description: 'Inbound rule for the Kerberos Key Distribution Center service to allow for password change requests. [UDP 464]' },
+  { name: 'ADWS-TCP-In', displayName: 'Active Directory Web Services (TCP-In)', group: 'Active Directory Web Services', protocol: 'TCP', localPort: '9389', description: 'Inbound rule for the Active Directory Web Services. [TCP]' },
+];
+
+export function addDomainControllerFirewallRules(store: Map<string, NetFirewallRuleEntry>): NetFirewallRuleEntry[] {
+  const added = DOMAIN_CONTROLLER_RULES.map(builtIn).filter((rule) => !store.has(firewallRuleKey(rule.name)));
+  for (const rule of added) store.set(firewallRuleKey(rule.name), rule);
+  return added;
+}
+
 export function seedBuiltInFirewallRules(store: Map<string, NetFirewallRuleEntry>): void {
   for (const rule of BUILT_IN_FIREWALL_RULES) store.set(firewallRuleKey(rule.name), { ...rule });
 }

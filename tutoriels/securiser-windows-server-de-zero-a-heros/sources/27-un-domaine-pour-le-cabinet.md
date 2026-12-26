@@ -175,7 +175,7 @@ Notre serveur sort du carton, et nous savons depuis le chapitre 15 ce que cela v
 
 {{step:ch27-ports}}
 
-Onze ports, et un pare-feu qui laisse tout entrer. Une partie de ces ports est la raison d'être du serveur :
+Quatorze ports, et un pare-feu qui laisse tout entrer. Une partie de ces ports est la raison d'être du serveur :
 
 | Port | Service | Qui en a besoin |
 |------|---------|-----------------|
@@ -186,9 +186,13 @@ Onze ports, et un pare-feu qui laisse tout entrer. Une partie de ces ports est l
 | 445 | SMB : les stratégies s'y téléchargent | toutes |
 | 464 | changement de mot de passe | toutes |
 | 3268, 3269 | catalogue global, l'annuaire de la forêt | toutes |
+| 593 | RPC à travers HTTP, un héritage | personne au cabinet |
+| 9389 | le service qui répond aux commandes `Get-ADUser`, `New-ADUser`… lancées à distance | personne : nous les tapons sur le contrôleur lui-même |
 | 22, 5985 | SSH et WinRM | personne : on administre ce serveur devant sa console |
 
 Appliquons la méthode du chapitre 16 : on autorise d'abord ce qui est nécessaire, depuis les deux réseaux du cabinet, et on bloque ensuite tout le reste.
+
+Une précaution de plus. En devenant contrôleur, le serveur a reçu trois groupes de règles prédéfinies : `Active Directory Domain Services`, `Active Directory Web Services` et `Kerberos Key Distribution Center`. Elles ouvrent les ports du domaine à **n'importe quelle adresse**, donc aussi au pirate, et elles resteraient valables une fois le reste bloqué. Nous les désactivons, puisque nos deux règles les remplacent.
 
 {{step:ch27-fermer}}
 
