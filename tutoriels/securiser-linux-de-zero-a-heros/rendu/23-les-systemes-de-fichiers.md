@@ -20,7 +20,7 @@ root@srv-tilleuls:~# df -h -x tmpfs
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/sda1        48G  9.2M   48G   1% /
 /dev/sda2       2.0G     0  2.0G   0% /boot
-/dev/sdb1       100G     0  100G   0% /u01
+/dev/sdb1       100G  1.0K  100G   1% /u01
 ```
 
 On y voit la racine `/` sur la première partition du disque (`/dev/sda1`), une petite partition `/boot` pour le démarrage, et un disque de données monté sur `/u01`. Les deux lignes `tmpfs` sont des systèmes de fichiers un peu spéciaux, rangés en mémoire vive : nous y reviendrons.
