@@ -7,11 +7,11 @@ import { pssAlgorithmName, signatureScheme, type SignatureDigest } from '@/netwo
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { cmsError, UNSUPPORTED_SIGNATURE } from './CmsErrors';
 import { signingCertificate, signingCertificateProblem } from './EssCertificates';
-import { ProcessingFailure } from './MessageCommand';
+import { ProcessingFailure, SignatureFailure } from './MessageCommand';
 import { carriesDigest, DEFAULT_MESSAGE_DIGEST, keySignatureAlgorithm, signatureErrors, signedDigest } from './MessageSignature';
 import { findDigest, type OpenSslDigest } from './OpenSslDigests';
 import { keyMismatchErrors, type QueuedError } from './OpenSslErrorQueue';
-import { applyKeyOption, defaultSettings, signingSalt, type KeyOperationSettings } from './OpenSslSigning';
+import { applyKeyOption, defaultSettings, settingsForKey, signingSalt, type KeyOperationSettings } from './OpenSslSigning';
 import { CONTENT_TYPE } from './Pkcs7Structure';
 import {
   algorithm, ATTRIBUTE, attribute, attributesOf, attributeValue, certificateIdentifier, digestIdentifier, digestOfAlgorithm, keyIdentifierOf,
@@ -52,7 +52,7 @@ export function partyIdentifier(certificate: X509Certificate, byKeyIdentifier: b
 }
 
 function signatureSettings(key: PkiPrivateKey, digest: OpenSslDigest, options: readonly string[]): KeyOperationSettings {
-  const settings: KeyOperationSettings = { ...defaultSettings(), digest };
+  const settings = settingsForKey(key, digest);
   for (const option of options) {
     const errors = applyKeyOption(settings, option, key.algorithm);
     if (errors !== null) throw new KeyOptionFailure(option, errors);
@@ -98,7 +98,8 @@ export function withSigner(data: SignedData, request: SignerRequest, input: Sign
   );
   if (signed !== null && signed.ok === false) {
     const trail = attributes === null ? [cmsError('signfinal error', 'cms_SignerInfo_content_sign', 'cms_sd', 745)] : [];
-    throw new ProcessingFailure([...signed.errors, ...trail, ...('reused' in input ? [] : [DATAFINAL])]);
+    if ('reused' in input) throw new ProcessingFailure([...signed.errors, ...trail]);
+    throw new SignatureFailure([...signed.errors, ...trail], DATAFINAL);
   }
   const record: SignerRecord = {
     version: identifier.kind === 'key' ? 3 : 1, identifier, digestAlgorithm: cmsDigestAlgorithm(digest), signedAttributes: attributes, signatureAlgorithm,

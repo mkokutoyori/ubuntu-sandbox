@@ -8,7 +8,7 @@ import { dhPublicToMaterial, materialToDhPublic, type DhParameters } from '@/cry
 import { dsaPublicToMaterial, materialToDsaPublic, type DsaDomain } from '@/crypto/dsa';
 import type { PkiKeyAlgorithm, PkiPublicKey } from '../PkiKeyPair';
 import {
-  DIGESTS, digestByOid, OID_MGF1, OID_RSASSA_PSS, pssAlgorithmName, signatureScheme, signatureSchemeOfOid, type SignatureDigest,
+  DIGESTS, digestByOid, OID_MGF1, OID_RSASSA_PSS, pssAlgorithmName, signatureScheme, signatureSchemeOfOid, type PssKey, type PssRestrictions, type SignatureDigest,
 } from '../signatureAlgorithms';
 import type { AdditionalExtension, X509Certificate, X509CertificateFields } from '../X509Certificate';
 import { der, children, contextTag, DerError, expectTag, integerMagnitude, integerValue, oidValue, parseDer, timeValue, bitStringBytes, unsignedIntegerBytes, TAG, type DerNode } from './Asn1';
@@ -98,7 +98,7 @@ export function algorithmIdentifier(algorithm: SignatureAlgorithm): Uint8Array {
   return der.sequence(der.oid(scheme.oid), ...(scheme.key === 'rsa' ? [der.null()] : []));
 }
 
-function pssAlgorithm(parameters: DerNode | undefined): SignatureAlgorithm {
+function pssParametersFrom(parameters: DerNode | undefined): PssRestrictions {
   const fields = parameters === undefined || parameters.tag !== TAG.SEQUENCE ? [] : children(parameters);
   const field = (number: number): DerNode | undefined => fields.find((node) => node.tag === contextTag(number, true));
   const hash = field(0);
@@ -107,7 +107,28 @@ function pssAlgorithm(parameters: DerNode | undefined): SignatureAlgorithm {
   const digest = hash === undefined ? 'sha1' : digestByOid(oidValue(children(children(hash)[0])[0]));
   const maskDigest = mask === undefined ? 'sha1' : digestByOid(oidValue(children(children(children(mask)[0])[1])[0]));
   if (digest === null || maskDigest === null) throw new DerError('unsupported PSS digest');
-  return pssAlgorithmName(digest, salt === undefined ? 20 : Number(integerValue(children(salt)[0])), maskDigest);
+  return { digest, maskDigest, saltLength: salt === undefined ? 20 : Number(integerValue(children(salt)[0])) };
+}
+
+function pssAlgorithm(parameters: DerNode | undefined): SignatureAlgorithm {
+  const { digest, saltLength, maskDigest } = pssParametersFrom(parameters);
+  return pssAlgorithmName(digest, saltLength, maskDigest);
+}
+
+export function rsaKeyAlgorithm(pss: PssKey | undefined): Uint8Array {
+  if (pss === undefined) return der.sequence(der.oid(OID.rsaEncryption), der.null());
+  const { restrictions } = pss;
+  return der.sequence(
+    der.oid(OID_RSASSA_PSS), ...(restrictions === null ? [] : [pssParameters(restrictions.digest, restrictions.saltLength, restrictions.maskDigest)]),
+  );
+}
+
+export const isRsaIdentifier = (oid: string): boolean => oid === OID.rsaEncryption || oid === OID_RSASSA_PSS;
+
+export function pssKeyFrom(algorithm: DerNode): { readonly pss?: PssKey } {
+  const [identifier, parameters] = children(algorithm);
+  if (oidValue(identifier) !== OID_RSASSA_PSS) return {};
+  return { pss: { restrictions: parameters === undefined ? null : pssParametersFrom(parameters) } };
 }
 
 export function algorithmFrom(node: DerNode): SignatureAlgorithm {
@@ -195,7 +216,7 @@ export function encodeSubjectPublicKeyInfo(key: PkiPublicKey): Uint8Array {
   const parts = key.material.split(':');
   if (parts[0] === 'rsa-pub' && parts.length >= 3) {
     const rsaKey = encodeRsaPublicKey({ n: beToBig(hexToBytes(parts[1])), e: BigInt(`0x${parts[2]}`) });
-    return der.sequence(der.sequence(der.oid(OID.rsaEncryption), der.null()), der.bitString(rsaKey));
+    return der.sequence(rsaKeyAlgorithm(key.pss), der.bitString(rsaKey));
   }
   const elliptic = parts[0] === 'ec-pub' ? materialToEcPublic(key.material) : null;
   if (elliptic !== null) return der.sequence(ecAlgorithm(elliptic.curve, key.encoding), der.bitString(encodedPoint(elliptic, key.encoding?.pointForm ?? 'uncompressed')));
@@ -215,8 +236,8 @@ export function decodeSubjectPublicKeyInfo(node: DerNode): PkiPublicKey {
   const [algorithm, bits] = children(node);
   const oid = oidValue(children(algorithm)[0]);
   const body = bitStringBytes(bits).bytes;
-  if (oid === OID.rsaEncryption) {
-    return { algorithm: 'rsa', material: publicKeyToMaterial(decodeRsaPublicKey(body)) };
+  if (isRsaIdentifier(oid)) {
+    return { algorithm: 'rsa', material: publicKeyToMaterial(decodeRsaPublicKey(body)), ...pssKeyFrom(algorithm) };
   }
   if (oid === OID.ecPublicKey) {
     const { curve, encoding } = curveOfIdentifier(children(algorithm)[1]);

@@ -3,7 +3,7 @@ import { concatBytes, equalBytes, utf8ToBytes } from '@/crypto/encoding';
 import { SHA1 } from '@/crypto/hash';
 import { bigEndian32, x963Kdf } from '@/crypto/kdf/counterKdf';
 import { pbkdf2 } from '@/crypto/kdf';
-import { materialToPrivateKey, materialToPublicKey, rsaDecryptPkcs1, rsaEncryptPkcs1, rsaOaepDecrypt, rsaOaepEncrypt } from '@/crypto/rsa';
+import { beToBig, materialToPrivateKey, materialToPublicKey, rsaDecryptPkcs1, rsaEncryptPkcs1, rsaOaepDecrypt, rsaOaepEncrypt } from '@/crypto/rsa';
 import { children, contextTag, der, integerValue, oidValue, parseDer, type DerNode } from '@/network/pki/der/Asn1';
 import { objectByText } from '@/network/pki/der/objectIdentifiers';
 import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
@@ -16,7 +16,7 @@ import { ProcessingFailure } from './MessageCommand';
 import { CipherWriteError, opensslCipherNamed, type OpenSslCipher } from './OpenSslCiphers';
 import { findDigest, type OpenSslDigest } from './OpenSslDigests';
 import { rsaError, type QueuedError } from './OpenSslErrorQueue';
-import { applyKeyOption, defaultSettings, type KeyOperationSettings } from './OpenSslSigning';
+import { applyKeyOption, cipherRefusal, defaultSettings, type KeyOperationSettings } from './OpenSslSigning';
 import { KeyOptionFailure } from './CmsSigning';
 import { algorithm, digestIdentifier, digestOfAlgorithm, identifies, RSA_ENCRYPTION } from './SignedData';
 
@@ -64,6 +64,7 @@ function transportRecipient(certificate: X509Certificate, key: Uint8Array, optio
   const identifier = partyIdentifier(certificate, byKeyIdentifier);
   const rsa = materialToPublicKey(certificate.publicKey.material);
   if (rsa === null) throw new ProcessingFailure([NOT_ASYMMETRIC_CIPHER]);
+  if (certificate.publicKey.pss !== undefined) throw new ProcessingFailure([cipherRefusal('encrypt')]);
   const settings: KeyOperationSettings = defaultSettings();
   for (const option of options) {
     const errors = applyKeyOption(settings, option, 'rsa', false);
@@ -159,10 +160,17 @@ export function envelopeVersion(recipients: readonly Recipient[]): number {
 
 const NO_MATCH = (routine: string, line: number): QueuedError => cmsError('no matching recipient', routine, 'cms_smime', line);
 
-const RSA_PADDING_REFUSED: readonly QueuedError[] = [
-  rsaError(0x9f, 'RSA_padding_check_PKCS1_type_2', 'pkcs decoding error', 'rsa_pk1.c', 273), rsaError(0x72, 'rsa_ossl_private_decrypt', 'padding check failed', 'rsa_ossl.c', 499),
-  cmsError('cms lib', 'cms_RecipientInfo_ktri_decrypt', 'cms_env', 590),
-];
+const PRIVATE_DECRYPT = 'rsa_ossl_private_decrypt';
+
+function transportRefusal({ encryptedKey }: Extract<Recipient, { kind: 'transport' }>, { material }: PkiPrivateKey): readonly QueuedError[] {
+  const isTooLarge = beToBig(encryptedKey) >= (materialToPrivateKey(material)?.n ?? 0n);
+  return [
+    ...(isTooLarge ? [rsaError(0x84, PRIVATE_DECRYPT, 'data too large for modulus', 'rsa_ossl.c', 415)] : [
+      rsaError(0x9f, 'RSA_padding_check_PKCS1_type_2', 'pkcs decoding error', 'rsa_pk1.c', 273), rsaError(0x72, PRIVATE_DECRYPT, 'padding check failed', 'rsa_ossl.c', 500),
+    ]),
+    cmsError('cms lib', 'cms_RecipientInfo_ktri_decrypt', 'cms_env', 590),
+  ];
+}
 
 function transportedKey(recipient: Extract<Recipient, { kind: 'transport' }>, key: PkiPrivateKey): Uint8Array | null {
   const rsa = materialToPrivateKey(key.material);
@@ -219,7 +227,7 @@ export function recoveredByPrivateKey(data: EnvelopedData | null, { key, certifi
       const transported = transportedKey(recipient, key);
       recovered = transported ?? recovered;
       if (transported !== null && verbose) return { key: transported };
-      if (transported === null) errors.push(...RSA_PADDING_REFUSED);
+      if (transported === null) errors.push(...transportRefusal(recipient, key));
       if (certificate === null) continue;
       return verbose ? { errors: [...errors, cmsError('decrypt error', 'CMS_decrypt_set1_pkey_and_peer', 'cms_smime', 753)] } : { key: recovered };
     }

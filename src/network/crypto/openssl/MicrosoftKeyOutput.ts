@@ -40,6 +40,7 @@ export function microsoftContent(host: OpenSslHost, line: CommandLine, form: Mic
   const unwritable = (...errors: readonly QueuedError[]) => ({ refusal: errors.length === 0 ? UNABLE_TO_WRITE : `${UNABLE_TO_WRITE}\n${printErrors(host, errors)}` });
   const written = (bytes: Uint8Array | null) => (bytes === null ? unwritable(unsupportedComponents(key.publicKey)) : { content: bytesToFileText(bytes) });
   const { privateKey, passPhrase } = key;
+  if (key.publicKey.pss !== undefined) return unwritable();
   if (form === 'blob') return written(key.publicOnly || privateKey === null ? publicKeyBlob(key.publicKey) : privateKeyBlob(privateKey));
   if (privateKey === null) return { refusal: PUBLIC_VAULT };
   if (key.publicOnly) return unwritable();

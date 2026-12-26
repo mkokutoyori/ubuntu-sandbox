@@ -1,6 +1,7 @@
 import { groupNamed, modpGroup, MODP_GROUPS, namedGroupOf, RFC5114_GROUPS, type ModpGroup } from '@/crypto/dh/modp';
 import type { DhParameters } from '@/crypto/dh/keys';
 import { generateDsaDomain, type DsaDomain, type DsaGenerationMethod, type DsaGenerationProof } from '@/crypto/dsa';
+import { DEFAULT_PSS_RESTRICTIONS, type PssRestrictions } from '@/network/pki/signatureAlgorithms';
 import { largestPrimeCount, PUBLIC_EXPONENT, type RsaKeyShape } from '@/crypto/rsa';
 import { generatePrime, type PrimeGenerationEvent } from '@/crypto/numbers/primes';
 import { PkiKeyPair } from '@/network/pki/PkiKeyPair';
@@ -23,12 +24,12 @@ const DEFAULT_PRIME_BITS = 2048;
 const DEFAULT_SUBPRIME_BITS = 224;
 const CHECK_ROUNDS = 64;
 
-export type GeneratedKeyType = 'RSA' | 'EC' | 'ED25519' | 'X25519' | 'DSA' | 'DH' | 'DHX';
+export type GeneratedKeyType = 'RSA' | 'RSA-PSS' | 'EC' | 'ED25519' | 'X25519' | 'DSA' | 'DH' | 'DHX';
 export type GenerationProblem = { readonly errors: readonly QueuedError[] } | { readonly unimplemented: string };
 export type GenerationProgress = (event: PrimeGenerationEvent) => void;
 
-const KEY_TYPES: readonly GeneratedKeyType[] = ['RSA', 'EC', 'ED25519', 'X25519', 'DSA', 'DH', 'DHX'];
-const UNIMPLEMENTED_KEY_TYPES: ReadonlySet<string> = new Set(['RSA-PSS', 'X448', 'ED448', 'SM2']);
+const KEY_TYPES: readonly GeneratedKeyType[] = ['RSA', 'RSA-PSS', 'EC', 'ED25519', 'X25519', 'DSA', 'DH', 'DHX'];
+const UNIMPLEMENTED_KEY_TYPES: ReadonlySet<string> = new Set(['X448', 'ED448', 'SM2']);
 
 const DSA_METHODS: Readonly<Record<string, DsaGenerationMethod | undefined>> = { default: undefined, fips186_2: 'fips186_2', fips186_4: 'fips186_4' };
 const DH_METHODS: readonly ('generator' | DsaGenerationMethod)[] = ['generator', 'fips186_2', 'fips186_4'];
@@ -58,6 +59,16 @@ export function rsaShapeProblem(bits: number, { exponent = PUBLIC_EXPONENT, prim
   if (exponent <= 1n || exponent % 2n === 0n) return { errors: [rsaKeyError(0x020000b2, 'pub exponent out of range', 96)] };
   return primes < 2 || primes > largestPrimeCount(bits) ? { errors: [rsaKeyError(0x020000a5, 'key prime num invalid', 102)] } : null;
 }
+
+const PSS_OPTIONS: Readonly<Record<string, keyof PssRestrictions>> = {
+  rsa_pss_keygen_md: 'digest', rsa_pss_keygen_mgf1_md: 'maskDigest', rsa_pss_keygen_saltlen: 'saltLength',
+};
+
+const pssCommandRefused = (name: string, value: string): QueuedError => namedError(
+  LIBRARY.evp, 'command not supported', 'default_fixup_args', '../crypto/evp/ctrl_params_translate.c', 580, `[action:2, state:4] name=${name}, value=${value}`,
+);
+
+const isRsa = (type: GeneratedKeyType): boolean => type === 'RSA' || type === 'RSA-PSS';
 
 const passedInvalidArgument = (routine: string, file: string, line: number): QueuedError => ({
   code: 0x1c880106, library: 'Provider routines', routine, reason: 'passed invalid argument', file: `../providers/implementations/keymgmt/${file}`, line,
@@ -94,6 +105,7 @@ interface GeneratedDomain { readonly kind: 'DSA'; readonly domain: DsaDomain; re
 interface Settings {
   bits: number;
   shape: RsaKeyShape;
+  pss: PssRestrictions | null;
   subprimeBits: number;
   curve: string | null;
   parametersEncoding: string;
@@ -105,7 +117,7 @@ interface Settings {
 
 export class KeyGeneration {
   private readonly settings: Settings = {
-    bits: DEFAULT_PRIME_BITS, shape: {}, subprimeBits: DEFAULT_SUBPRIME_BITS, curve: null, parametersEncoding: 'named_curve', digest: null, method: undefined, generator: 2, group: null,
+    bits: DEFAULT_PRIME_BITS, shape: {}, pss: null, subprimeBits: DEFAULT_SUBPRIME_BITS, curve: null, parametersEncoding: 'named_curve', digest: null, method: undefined, generator: 2, group: null,
   };
 
   private constructor(readonly type: GeneratedKeyType, private readonly forParameters: boolean, private readonly given: KeyParameters | null) {}
@@ -115,7 +127,7 @@ export class KeyGeneration {
     if (UNIMPLEMENTED_KEY_TYPES.has(wanted)) return { unimplemented: name };
     const type = KEY_TYPES.find((candidate) => candidate === wanted);
     if (type === undefined) return { errors: [fetchUnsupported(`${name} : 0`, '<null>')] };
-    return forParameters && type === 'RSA' ? { errors: [NOT_INITIALIZED] } : new KeyGeneration(type, forParameters, null);
+    return forParameters && isRsa(type) ? { errors: [NOT_INITIALIZED] } : new KeyGeneration(type, forParameters, null);
   }
 
   static from(parameters: KeyParameters): KeyGeneration {
@@ -125,7 +137,7 @@ export class KeyGeneration {
 
   useSize(bits: number): GenerationProblem | null {
     this.settings.bits = bits;
-    if (this.type !== 'RSA') return null;
+    if (!isRsa(this.type)) return null;
     if (bits < RSA_MIN_MODULUS_BITS) return { errors: [KEY_SIZE_TOO_SMALL] };
     return bits > RSA_MAX_MODULUS_BITS ? { unimplemented: `${bits}` } : null;
   }
@@ -140,7 +152,8 @@ export class KeyGeneration {
 
   private applied(name: string, value: string, given: string): GenerationProblem | null | undefined {
     switch (this.type) {
-      case 'RSA': return this.setRsa(name, value, given);
+      case 'RSA': return name in PSS_OPTIONS ? { errors: [pssCommandRefused(name, value)] } : this.setRsa(name, value, given);
+      case 'RSA-PSS': return name in PSS_OPTIONS ? this.setPss(name, value) : this.setRsa(name, value, given);
       case 'EC': return this.setCurve(name, value);
       case 'DSA': return this.forParameters ? this.setDsa(name, value) : undefined;
       case 'DH': case 'DHX': return this.setDh(name, value);
@@ -151,7 +164,8 @@ export class KeyGeneration {
   keyPair(random: (length: number) => Uint8Array, progress?: GenerationProgress): PkiKeyPair | GenerationProblem {
     const { settings, given } = this;
     switch (this.type) {
-      case 'RSA': return rsaShapeProblem(settings.bits, settings.shape) ?? PkiKeyPair.ofRsaShape(settings.bits, settings.shape, progress);
+      case 'RSA': case 'RSA-PSS': return rsaShapeProblem(settings.bits, settings.shape)
+        ?? PkiKeyPair.ofRsaShape(settings.bits, settings.shape, progress, this.type === 'RSA' ? undefined : { restrictions: settings.pss });
       case 'ED25519': return PkiKeyPair.generate('ed25519');
       case 'X25519': return PkiKeyPair.ofX25519(random);
       case 'EC': {
@@ -224,6 +238,17 @@ export class KeyGeneration {
     }
     if (name === 'rsa_keygen_primes') return this.setNumber((primes) => { this.settings.shape = { ...this.settings.shape, primes }; }, value);
     return undefined;
+  }
+
+  private setPss(name: string, value: string): GenerationProblem | null {
+    const field = PSS_OPTIONS[name];
+    const restrict = (restriction: Partial<PssRestrictions>): null => {
+      this.settings.pss = { ...DEFAULT_PSS_RESTRICTIONS, ...this.settings.pss, ...restriction };
+      return null;
+    };
+    if (field === 'saltLength') return /^\d+$/.test(value) ? restrict({ saltLength: Number(value) }) : { errors: [] };
+    const digest = findDigest(value);
+    return digest === null ? { errors: [fetchUnsupported(`${value} : 0`, '<null>')] } : restrict({ [field]: digest.rsaName });
   }
 
   private accepted(problem: GenerationProblem | null, given: string): GenerationProblem | null {

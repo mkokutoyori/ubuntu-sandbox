@@ -52,6 +52,8 @@ export type PemLabel =
   | 'ENCRYPTED PRIVATE KEY'
   | 'PUBLIC KEY'
   | 'RSA PUBLIC KEY'
+  | 'RSA-PSS PUBLIC KEY'
+  | 'RSA-PSS PRIVATE KEY'
   | 'EC PARAMETERS'
   | 'CERTIFICATE REQUEST'
   | 'NEW CERTIFICATE REQUEST'
@@ -205,7 +207,7 @@ export function privateKeyToPem(key: PkiPrivateKey, traditional = false): string
 }
 
 interface TraditionalForm {
-  readonly label: Extract<PemLabel, 'RSA PRIVATE KEY' | 'EC PRIVATE KEY' | 'DSA PRIVATE KEY'>;
+  readonly label: Extract<PemLabel, 'RSA PRIVATE KEY' | 'RSA-PSS PRIVATE KEY' | 'EC PRIVATE KEY' | 'DSA PRIVATE KEY'>;
   readonly encode: (key: PkiPrivateKey) => Uint8Array;
   readonly decode: (bytes: Uint8Array) => PkiPrivateKey;
 }
@@ -216,9 +218,12 @@ const TRADITIONAL_FORMS: Readonly<Partial<Record<PkiPrivateKey['algorithm'], Tra
   dsa: { label: 'DSA PRIVATE KEY', encode: encodeDsaPrivateKey, decode: decodeDsaPrivateKey },
 };
 
-const traditionalFormOf = (key: PkiPrivateKey): TraditionalForm | null => TRADITIONAL_FORMS[key.algorithm] ?? null;
+function traditionalFormOf(key: PkiPrivateKey): Pick<TraditionalForm, 'label' | 'encode'> | null {
+  const form = TRADITIONAL_FORMS[key.algorithm] ?? null;
+  return form === null || key.pss === undefined ? form : { ...form, label: 'RSA-PSS PRIVATE KEY' };
+}
 
-export const hasTraditionalForm = (key: PkiPrivateKey): boolean => traditionalFormOf(key) !== null;
+export const hasTraditionalForm = (key: PkiPrivateKey): boolean => key.pss === undefined && traditionalFormOf(key) !== null;
 
 export function pemToPrivateKey(pem: string): PkiPrivateKey | null {
   const decoders: readonly [PemLabel, (bytes: Uint8Array) => PkiPrivateKey][] = [
@@ -315,8 +320,8 @@ export function publicKeyToPem(key: PkiPublicKey): string {
   return armourBytes('PUBLIC KEY', encodePublicKeySpki(key));
 }
 
-export function rsaPublicKeyToPem({ material }: PkiPublicKey): string {
-  return armourBytes('RSA PUBLIC KEY', encodeRsaPublicKey(materialToPublicKey(material)!));
+export function rsaPublicKeyToPem({ material, pss }: PkiPublicKey): string {
+  return armourBytes(pss === undefined ? 'RSA PUBLIC KEY' : 'RSA-PSS PUBLIC KEY', encodeRsaPublicKey(materialToPublicKey(material)!));
 }
 
 function pemToRsaPublicKey(pem: string): PkiPublicKey | null {

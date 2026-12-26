@@ -12,7 +12,7 @@ import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { resultOf } from './CommandSession';
 import { cipherAlgorithm, cipherFrom, cipherIdentifier, openedContent, providerRefusal, sealedContent, type ContentCipher } from './ContentEncryption';
 import { encodedEnvelopedData, envelopedDataFrom, type EnvelopedData } from './EnvelopedData';
-import { MessageCommand, ProcessingFailure, type MessageFormat, type SignerFiles, type StructureKind } from './MessageCommand';
+import { MessageCommand, ProcessingFailure, SignatureFailure, type MessageFormat, type SignerFiles, type StructureKind } from './MessageCommand';
 import { writtenPieces } from './MessageEncoding';
 import { SMIME_OPTIONS } from './MessageOptionTables';
 import { DEFAULT_MESSAGE_DIGEST, keySignatureAlgorithm, signedDigest } from './MessageSignature';
@@ -131,6 +131,7 @@ class SmimeCommand extends MessageCommand {
       }
       const streamed = this.line.lastOf(['stream', 'indef', 'noindef']);
       const refusal = cipher.authenticated ? PARAMETER_ERROR : providerRefusal(cipher);
+      if (recipients.some(({ publicKey }) => publicKey.pss !== undefined)) throw new ProcessingFailure([smimeError('error adding recipient', 'PKCS7_encrypt_ex', 467)]);
       if (recipients.some(({ publicKey }) => publicKey.algorithm !== 'rsa')) {
         throw new ProcessingFailure([
           libError('encryption not supported for this key type', 'PKCS7_RECIP_INFO_set', 645), smimeError('error adding recipient', 'PKCS7_encrypt_ex', 467),
@@ -211,6 +212,9 @@ class SmimeCommand extends MessageCommand {
       ]);
     }
     const digest = chosen ?? findDigest(DEFAULT_MESSAGE_DIGEST)!;
+    if (key.pss !== undefined) {
+      throw new ProcessingFailure([libError('signing not supported for this key type', 'PKCS7_SIGNER_INFO_set', 382), smimeError('pkcs7 add signature error', 'PKCS7_sign_add_signer', 130)]);
+    }
     const signatureAlgorithm = keySignatureAlgorithm(key, digest);
     if (signatureAlgorithm === null) throw new ProcessingFailure([smimeError('pkcs7 add signature error', 'PKCS7_sign_add_signer', 130)]);
     return { certificate, key, digest, signatureAlgorithm };
@@ -230,7 +234,7 @@ class SmimeCommand extends MessageCommand {
     const label = signedAttributes === null ? digest.label : objectShortName(digestIdentifier(digest));
     const signed = signedDigest(key, digest, signedAttributes === null ? content! : signedBytes(signedAttributes), label, (length) => host.randomBytes(length));
     if (signed.ok === false) {
-      throw new ProcessingFailure([...signed.errors, ...(signedAttributes === null ? [doitError('EVP lib', 'PKCS7_dataFinal', 849)] : []), DATASIGN]);
+      throw new SignatureFailure([...signed.errors, ...(signedAttributes === null ? [doitError('EVP lib', 'PKCS7_dataFinal', 849)] : [])], DATASIGN);
     }
     return { ...bare, signedAttributes, signature: signed.signature };
   }
@@ -255,7 +259,14 @@ class SmimeCommand extends MessageCommand {
       const signers = files.map((names) => this.signer(names, digest));
       const content = canonicalContent(input, this.treatment());
       let data: SignedData = { ...EMPTY, certificates: others.map(encodeCertificate) };
-      for (const signer of signers) data = this.withSigner(data, signer, this.signedWith(signer, signer.digest.hash.digest(content), content));
+      try {
+        for (const signer of signers) data = this.withSigner(data, signer, this.signedWith(signer, signer.digest.hash.digest(content), content));
+      } catch (error) {
+        if (!(error instanceof SignatureFailure) || !detached || format !== 'SMIME') throw error;
+        this.output = this.interruptedMessage(this.style('application/x-pkcs7-'), content, signers.map((signer) => signer.digest.name));
+        this.say('Error writing output');
+        throw new ProcessingFailure(error.causes);
+      }
       const streamed = !detached && (line.lastOf(['stream', 'indef', 'noindef']) ?? 'noindef') !== 'noindef';
       const structure = encodedSignedData(data, detached ? null : streamed ? { pieces: writtenPieces(content) } : content, 'pkcs7');
       this.write(format, structure, 'signed-data', detached ? { content, digests: digestNames(data) } : null);

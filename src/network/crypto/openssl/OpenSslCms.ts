@@ -23,9 +23,10 @@ import {
 } from './EnvelopedData';
 import { hexadecimalString } from './HexadecimalText';
 import { UNKNOWN_OBJECT_NAME } from './ExtensionSyntax';
-import { MessageCommand, ProcessingFailure, type MessageFormat, type SignerFiles, type StructureKind } from './MessageCommand';
+import { MessageCommand, ProcessingFailure, SignatureFailure, type MessageFormat, type SignerFiles, type StructureKind } from './MessageCommand';
 import { dataMessage, encapsulatedContent, messageSequence, messageWrapper, writtenPieces, type EncodedContent } from './MessageEncoding';
 import { CMS_OPTIONS } from './MessageOptionTables';
+import { DEFAULT_MESSAGE_DIGEST } from './MessageSignature';
 import { canonicalContent, withoutTextHeaders, type LineTreatment } from './MimeMessage';
 import { opensslCipherNamed, type OpenSslCipher } from './OpenSslCiphers';
 import { findDigest, type OpenSslDigest } from './OpenSslDigests';
@@ -58,6 +59,10 @@ const RETCODE_BASE = 32;
 
 const smimeError = (reason: string, routine: string, line: number, data?: string): QueuedError => cmsError(reason, routine, 'cms_smime', line, data);
 const NO_CONTENT = smimeError('no content', 'check_content', 83);
+const INTERRUPTED_STATUS = 6;
+
+class InterruptedOutput extends ProcessingFailure {}
+
 const TEXT_ERROR = smimeError('smime text error', 'cms_copy_content', 65);
 const NOT_SIGNED = cmsError('content type not signed data', 'cms_get0_signed', 'cms_sd', 30);
 const UNSUPPORTED_COMPRESSION = 'unsupported compression algorithm';
@@ -281,6 +286,7 @@ class CmsCommand extends MessageCommand {
       work();
       return this.finished();
     } catch (error) {
+      if (error instanceof InterruptedOutput) return this.failed(INTERRUPTED_STATUS, [], error.errors);
       if (error instanceof ProcessingFailure && !(error instanceof KeyOptionFailure)) return this.failed(status, messages, error.errors);
       if (error instanceof CommandRefusal) this.output = '';
       throw error;
@@ -406,9 +412,15 @@ class CmsCommand extends MessageCommand {
       const extra = policy.to.length === 0 ? [] : [attribute(ATTRIBUTE.receiptRequest, receiptRequest(policy, this.random))];
       let data = emptySignedData(state.contentType ?? (line.has('asciicrlf') ? ASCII_TEXT_CONTENT : CONTENT_TYPE.data), others);
       const context = { now: this.host.now(), random: this.random };
-      files.forEach((names, index) => { data = withSigner(data, this.signerRequest(names, digest, state.keyOptions.get(index) ?? [], extra), { content }, context); });
       const detached = !line.has('nodetach');
       const multipart = detached && format === 'SMIME';
+      try {
+        files.forEach((names, index) => { data = withSigner(data, this.signerRequest(names, digest, state.keyOptions.get(index) ?? [], extra), { content }, context); });
+      } catch (error) {
+        if (!(error instanceof SignatureFailure) || !multipart) throw error;
+        this.output = this.interruptedMessage(this.style('application/pkcs7-'), content, [digest?.name ?? DEFAULT_MESSAGE_DIGEST]);
+        throw new InterruptedOutput(error.causes);
+      }
       const streamed = this.streaming() && !multipart;
       const structure = encodedSignedData(data, streamed ? { pieces: writtenPieces(content) } : detached ? null : content, 'cms');
       this.write(format, structure, messageKind(data), multipart ? { content, digests: digestNames(data) } : null);

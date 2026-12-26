@@ -211,6 +211,6 @@ export function privateKeyIsConsistent(key: PkiPrivateKey): boolean {
 
 const KEY_TYPE_NAMES: Readonly<Record<PkiPrivateKey['algorithm'], string>> = { rsa: 'RSA', ecdsa: 'EC', ed25519: 'ED25519', dsa: 'DSA', dh: 'DH', x25519: 'X25519' };
 
-export function keyTypeName(key: { readonly algorithm: PkiPrivateKey['algorithm'] }): string {
-  return KEY_TYPE_NAMES[key.algorithm];
+export function keyTypeName(key: Pick<PkiPrivateKey, 'algorithm' | 'pss'>): string {
+  return key.pss !== undefined ? 'RSA-PSS' : KEY_TYPE_NAMES[key.algorithm];
 }

@@ -19,7 +19,7 @@ import {
   CONFIG_OPTION, HELP_OPTION, option, parseCommandLine, PROVIDER_OPTIONS, RANDOM_OPTIONS, section, type CommandLine, type OptionTable,
 } from './OpenSslOptions';
 import {
-  applyKeyOption, defaultSettings, digestFromRecoveredBlock, recoverSignedBlock, signatureDigestRefusal, signDigestValue,
+  applyKeyOption, cipherRefusal, defaultSettings, paddingRefusal, settingsForKey, digestFromRecoveredBlock, recoverSignedBlock, signatureDigestRefusal, signDigestValue,
   verifyDigestValue, type KeyOperationSettings,
 } from './OpenSslSigning';
 import { opensslHexDump } from './OpenSslText';
@@ -89,12 +89,18 @@ function operationKey(host: OpenSslHost, line: CommandLine, operation: Operation
   return key.ok === false ? key : loaded({ privateKey: null, publicKey: key.value });
 }
 
+function impliedDigest({ pss }: PkiPublicKey): OpenSslDigest | null {
+  const name = pss?.restrictions?.digest;
+  return name === undefined ? null : findDigest(name);
+}
+
 function keytypeUnsupported(routine: string, file: string, line: number): QueuedError {
   return { ...SIGNATURE_KEYTYPE_UNSUPPORTED, routine, file: `../crypto/evp/${file}`, line };
 }
 
 function initializationErrors(operation: Operation, key: OperationKey, raw: boolean): readonly QueuedError[] | null {
   const { algorithm } = key.publicKey;
+  if (key.publicKey.pss !== undefined && (operation === 'encrypt' || operation === 'decrypt')) return [cipherRefusal(operation)];
   if (operation === 'encrypt' || operation === 'decrypt') {
     return algorithm === 'rsa' ? null : [keytypeUnsupported('evp_pkey_asym_cipher_init', 'asymcipher.c', 189)];
   }
@@ -235,7 +241,7 @@ export function runPkeyutl(host: OpenSslHost, argv: readonly string[]): OpenSslR
     }
     peer = peerKey.value;
   }
-  const settings = defaultSettings();
+  const settings = settingsForKey(publicKey, impliedDigest(publicKey), operation === 'verify');
   for (const given of line.values('pkeyopt')) {
     const errors = applyKeyOption(settings, given, publicKey.algorithm, operation !== 'encrypt' && operation !== 'decrypt');
     if (errors !== null) return fail(withErrors(host, `pkeyutl: Can't set parameter "${given}":`, errors));
@@ -339,6 +345,10 @@ export function runRsautl(host: OpenSslHost, argv: readonly string[]): OpenSslRe
   if (input.ok === false) return announced(fail(input.error));
   const data = Uint8Array.from(fileTextToBytes(input.value));
   if (line.has('rev')) data.reverse();
+  if (publicKey.pss !== undefined) {
+    const errors = operation === 'encrypt' || operation === 'decrypt' ? [cipherRefusal(operation)] : [paddingRefusal('pkcs1')];
+    return announced(fail(withErrors(host, 'RSA operation error', errors)));
+  }
   const settings = defaultSettings();
   settings.padding = padding === 'raw' ? 'none' : padding === 'oaep' ? 'oaep' : 'pkcs1';
   const outcome = operation === 'encrypt' ? encrypt(host, publicKey, data, settings)

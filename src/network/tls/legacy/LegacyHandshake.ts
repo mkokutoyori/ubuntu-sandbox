@@ -33,7 +33,7 @@ import {
 } from './legacySessions';
 import { dhPermitted } from './securityPolicy';
 import { peerSignatureOf, type PeerSignature } from '../signature13';
-import { signLegacy, signatureAlgorithmName, verifyLegacy } from './legacySignature';
+import { signLegacy, signatureAlgorithmName, signsLegacy, verifyLegacy } from './legacySignature';
 
 const RANDOM_BYTES = 32;
 const DOWNGRADE_TAIL_TLS12 = '444f574e47524401';
@@ -317,6 +317,7 @@ export class LegacyServerHandshake {
       bundle.push(status);
     }
 
+    if (!signsLegacy(this.setup.serverPrivateKey, version, suite.keyExchange)) return this.reject('handshake_failure');
     const scheme = signatureAlgorithmName(this.setup.serverPrivateKey, version, this.setup.clientSignatureAlgorithms);
     const offeredSchemes = this.setup.clientSignatureAlgorithms;
     if (version === '1.2' && (offeredSchemes.length === 0 ? this.setup.securityLevel >= 1 : !offeredSchemes.includes(scheme))) {

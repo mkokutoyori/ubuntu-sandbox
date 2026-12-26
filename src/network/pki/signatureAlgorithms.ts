@@ -64,6 +64,18 @@ const SCHEMES: readonly SignatureScheme[] = [
 const BY_NAME: ReadonlyMap<string, SignatureScheme> = new Map(SCHEMES.map((scheme) => [scheme.name, scheme]));
 const BY_OID: ReadonlyMap<string, SignatureScheme> = new Map(SCHEMES.map((scheme) => [scheme.oid, scheme]));
 
+export interface PssRestrictions { readonly digest: SignatureDigest; readonly maskDigest: SignatureDigest; readonly saltLength: number }
+
+export interface PssKey { readonly restrictions: PssRestrictions | null }
+
+export const DEFAULT_PSS_RESTRICTIONS: PssRestrictions = { digest: 'sha1', maskDigest: 'sha1', saltLength: 20 };
+
+export function pssKeyAllows({ restrictions }: PssKey, scheme: Pick<SignatureScheme, 'digest' | 'pss'>): boolean {
+  if (scheme.pss === undefined) return false;
+  return restrictions === null
+    || (scheme.digest === restrictions.digest && scheme.pss.maskDigest === restrictions.maskDigest && scheme.pss.saltLength >= restrictions.saltLength);
+}
+
 const PSS_NAME = /^rsassaPss\(([a-z0-9-]+),(\d+)(?:,([a-z0-9-]+))?\)$/;
 
 export function pssAlgorithmName(digest: SignatureDigest, saltLength: number, maskDigest: SignatureDigest = digest): PkiSignatureAlgorithm {

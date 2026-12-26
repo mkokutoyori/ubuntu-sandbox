@@ -26,15 +26,16 @@ import { dhPrivateToMaterial, dhPublicToMaterial, generateDhKey, materialToDhPub
 import {
   dsaPrivateToMaterial, dsaPublicToMaterial, dsaSign, dsaVerify, generateDsaKey, materialToDsaPrivate, materialToDsaPublic, type DsaDomain,
 } from '@/crypto/dsa';
-import { DIGESTS, signatureScheme, type PkiKeyAlgorithm, type PkiSignatureAlgorithm, type SignatureScheme } from './signatureAlgorithms';
+import { DIGESTS, pssKeyAllows, signatureScheme, type PkiKeyAlgorithm, type PkiSignatureAlgorithm, type PssKey, type SignatureScheme } from './signatureAlgorithms';
 import { carriedEncoding, NAMED_CURVE_ENCODING, type EcEncoding } from './der/EcEncoding';
 import type { HashAlgorithm } from '@/crypto/hash';
 import { utf8ToBytes, bytesToHex, hexToBytes } from '@/crypto/encoding';
 
 export { signatureAlgorithmOf, type PkiKeyAlgorithm, type PkiSignatureAlgorithm } from './signatureAlgorithms';
 
-export interface PkiPublicKey { readonly algorithm: PkiKeyAlgorithm; readonly material: string; readonly encoding?: EcEncoding }
-export interface PkiPrivateKey { readonly algorithm: PkiKeyAlgorithm; readonly material: string; readonly encoding?: EcEncoding }
+interface PkiKey { readonly algorithm: PkiKeyAlgorithm; readonly material: string; readonly encoding?: EcEncoding; readonly pss?: PssKey }
+export type PkiPublicKey = PkiKey;
+export type PkiPrivateKey = PkiKey;
 
 export function ed25519PrivateToMaterial(seed: Uint8Array): string {
   return `ed25519-priv:${bytesToHex(seed)}:${bytesToHex(ed25519PublicKey(seed))}`;
@@ -71,7 +72,7 @@ export function materialToX25519Point(material: string): Uint8Array | null {
 }
 
 export function publicKeyOf(key: PkiPrivateKey): PkiPublicKey {
-  if (key.algorithm === 'rsa') return { algorithm: 'rsa', material: publicPartOf(key.material) };
+  if (key.algorithm === 'rsa') return { algorithm: 'rsa', material: publicPartOf(key.material), ...(key.pss === undefined ? {} : { pss: key.pss }) };
   if (key.algorithm === 'ecdsa') return { algorithm: 'ecdsa', material: ecPublicPartOf(key.material), ...(key.encoding === undefined ? {} : { encoding: key.encoding }) };
   if (key.algorithm === 'dsa') return { algorithm: 'dsa', material: dsaPublicToMaterial(materialToDsaPublic(key.material)!) };
   if (key.algorithm === 'dh') return { algorithm: 'dh', material: dhPublicToMaterial(materialToDhPublic(key.material)!) };
@@ -139,9 +140,10 @@ export class PkiKeyPair {
     return PkiKeyPair.ofRsaShape(bits, {}, progress);
   }
 
-  static ofRsaShape(bits: number, shape: RsaKeyShape, progress?: (event: PrimeGenerationEvent) => void): PkiKeyPair {
+  static ofRsaShape(bits: number, shape: RsaKeyShape, progress?: (event: PrimeGenerationEvent) => void, pss?: PssKey): PkiKeyPair {
     const { publicKey, privateKey } = generateRsaKeyPair(bits, undefined, progress, shape);
-    return new PkiKeyPair({ algorithm: 'rsa', material: publicKeyToMaterial(publicKey) }, { algorithm: 'rsa', material: privateKeyToMaterial(privateKey) });
+    const kind = { algorithm: 'rsa' as const, ...(pss === undefined ? {} : { pss }) };
+    return new PkiKeyPair({ ...kind, material: publicKeyToMaterial(publicKey) }, { ...kind, material: privateKeyToMaterial(privateKey) });
   }
 
   static ofDsaDomain(domain: DsaDomain, random?: (length: number) => Uint8Array): PkiKeyPair {
@@ -196,7 +198,7 @@ export class PkiKeyPair {
     if (scheme.signOnly === true) return false;
     const cle = materialToPublicKey(publicKey.material);
     if (cle !== null) {
-      if (!signature.startsWith('rsa:')) return false;
+      if (!signature.startsWith('rsa:') || (publicKey.pss !== undefined && !pssKeyAllows(publicKey.pss, scheme))) return false;
       let octets: Uint8Array;
       try { octets = hexToBytes(signature.slice(4)); } catch { return false; }
       return scheme.pss === undefined

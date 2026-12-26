@@ -6,7 +6,7 @@ import { carriedEncoding, encodedPoint, NAMED_CURVE_ENCODING, pointFormOf } from
 import { ecPrivateToMaterial, materialToEcPrivate, materialToEcPublic } from '@/crypto/ecc';
 import { dsaPrivateKeyOf, dsaPrivateToMaterial, materialToDsaPrivate } from '@/crypto/dsa';
 import { dhPrivateKeyOf, dhPrivateToMaterial, materialToDhPrivate } from '@/crypto/dh/keys';
-import { curveIdentifier, curveOfIdentifier, dhAlgorithm, dhParametersFrom, isDhIdentifier, dsaAlgorithm, dsaDomainFrom, ecAlgorithm, OID, positiveInteger, positiveValue, encodeSubjectPublicKeyInfo, decodeSubjectPublicKeyInfo, type CurveChoice } from './X509Der';
+import { curveIdentifier, curveOfIdentifier, dhAlgorithm, dhParametersFrom, isDhIdentifier, isRsaIdentifier, pssKeyFrom, rsaKeyAlgorithm, dsaAlgorithm, dsaDomainFrom, ecAlgorithm, OID, positiveInteger, positiveValue, encodeSubjectPublicKeyInfo, decodeSubjectPublicKeyInfo, type CurveChoice } from './X509Der';
 
 const TWO_PRIMES = 0n;
 const MULTIPLE_PRIMES = 1n;
@@ -74,7 +74,7 @@ export function decodeDsaPrivateKey(bytes: Uint8Array): PkiPrivateKey {
 
 export function encodePrivateKeyPkcs8(key: PkiPrivateKey): Uint8Array {
   if (key.algorithm === 'rsa') {
-    return der.sequence(der.integer(0n), der.sequence(der.oid(OID.rsaEncryption), der.null()), der.octetString(encodeRsaPrivateKeyPkcs1(key)));
+    return der.sequence(der.integer(0n), rsaKeyAlgorithm(key.pss), der.octetString(encodeRsaPrivateKeyPkcs1(key)));
   }
   const discrete = materialToDsaPrivate(key.material);
   if (discrete !== null) return der.sequence(der.integer(0n), dsaAlgorithm(discrete), der.octetString(positiveInteger(discrete.x)));
@@ -90,7 +90,7 @@ export function encodePrivateKeyPkcs8(key: PkiPrivateKey): Uint8Array {
 export function decodePrivateKeyPkcs8(bytes: Uint8Array): PkiPrivateKey {
   const [, algorithm, body] = children(parseDer(bytes));
   const oid = oidValue(children(algorithm)[0]);
-  if (oid === OID.rsaEncryption) return decodeRsaPrivateKeyPkcs1(body.content);
+  if (isRsaIdentifier(oid)) return { ...decodeRsaPrivateKeyPkcs1(body.content), ...pssKeyFrom(algorithm) };
   if (oid === OID.ecPublicKey) return decodeEcPrivateKeySec1(body.content, curveOfIdentifier(children(algorithm)[1]));
   if (oid === OID.ed25519) return { algorithm: 'ed25519', material: ed25519PrivateToMaterial(parseDer(body.content).content) };
   if (oid === OID.dsa) {

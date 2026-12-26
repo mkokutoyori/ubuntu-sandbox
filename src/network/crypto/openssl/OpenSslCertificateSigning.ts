@@ -8,7 +8,7 @@ import { findDigest, unavailableDigestErrors, type OpenSslDigest } from './OpenS
 import { controlNotSupported, digestNotAllowed, fetchUnsupported, rsaError, SIGNATURE_KEYTYPE_UNSUPPORTED, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import type { OpenSslHost } from './OpenSslHost';
 import { loaded, refused, type Loaded } from './OpenSslIo';
-import { applyKeyOption, defaultSettings, signatureProviderError, signingSalt, verifyDigestValue, type KeyOperationSettings } from './OpenSslSigning';
+import { applyKeyOption, restrictionErrors, settingsForKey, signatureProviderError, signingSalt, verifyDigestValue, type KeyOperationSettings } from './OpenSslSigning';
 
 const PKCS1_OVERHEAD = 11;
 const PSS_OVERHEAD = 2;
@@ -75,7 +75,9 @@ export function chosenSignatureAlgorithm(host: OpenSslHost, { key, digest: diges
     if (digest === null) return unknownDigest(host, key, digestName!);
     if (key.algorithm === 'rsa' && digest.rsaName === null) return refused(withErrors(host, '', [digestNotAllowed(digestName ?? digest.name)]));
   }
-  const settings: KeyOperationSettings = { ...defaultSettings(), digest };
+  const restricted = digest === null ? null : restrictionErrors(key, digest);
+  if (restricted !== null) return refused(withErrors(host, '', restricted));
+  const settings = settingsForKey(key, digest);
   for (const option of options) {
     const separator = option.indexOf(':');
     const errors = option.startsWith('digest:')
@@ -112,7 +114,7 @@ export function itemVerificationErrors({ key, content, algorithm, signature }: S
   const digest = scheme?.digest === null || scheme === null ? null : findDigest(scheme.digest);
   if (digest === null) return [ITEM_VERIFY];
   const settings: KeyOperationSettings = {
-    ...defaultSettings(), digest,
+    ...settingsForKey(key, digest),
     ...(scheme!.pss === undefined ? {} : { padding: 'pss' as const, saltLength: scheme!.pss.saltLength, mgf1: findDigest(scheme!.pss.maskDigest) }),
   };
   return [...verifyDigestValue(key, digest.hash.digest(content), signatureToDer(algorithm, signature), digest, settings) ?? [], ITEM_VERIFY];

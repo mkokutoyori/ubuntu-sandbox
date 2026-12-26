@@ -10,6 +10,7 @@ import {
   type PssRecoveryFailure,
 } from '@/crypto/rsa';
 import type { PkiPrivateKey, PkiPublicKey } from '@/network/pki/PkiKeyPair';
+import type { PssKey } from '@/network/pki/signatureAlgorithms';
 import { children, der, parseDer } from '@/network/pki/der/Asn1';
 import { positiveInteger, positiveValue, signatureFromDer, signatureToDer } from '@/network/pki/der/X509Der';
 import type { OpenSslDigest } from './OpenSslDigests';
@@ -25,10 +26,57 @@ export interface KeyOperationSettings {
   mgf1: OpenSslDigest | null;
   oaep: OpenSslDigest | null;
   digest: OpenSslDigest | null;
+  pss?: PssKey;
+  verifying?: boolean;
 }
 
 export function defaultSettings(): KeyOperationSettings {
   return { padding: 'pkcs1', saltLength: 'auto', mgf1: null, oaep: null, digest: null };
+}
+
+export function settingsForKey({ pss }: Pick<PkiPublicKey, 'pss'>, digest: OpenSslDigest | null, verifying = false): KeyOperationSettings {
+  const settings: KeyOperationSettings = { ...defaultSettings(), digest, verifying };
+  if (pss === undefined) return settings;
+  const { restrictions } = pss;
+  return {
+    ...settings, padding: 'pss', pss, ...(restrictions === null ? {} : { saltLength: restrictions.saltLength, mgf1: findDigest(restrictions.maskDigest) }),
+  };
+}
+
+const PSS_DIGEST_REFUSED = (): QueuedError => signatureProviderError(0x1c8000ae, 'rsa_check_padding', 'digest not allowed', 144);
+
+export function restrictionErrors({ pss, material }: Pick<PkiPublicKey, 'pss' | 'material'>, digest: OpenSslDigest): readonly QueuedError[] | null {
+  const restrictions = pss?.restrictions;
+  if (restrictions === undefined || restrictions === null) return null;
+  const allowed = findDigest(restrictions.digest)!;
+  const bits = bitLength(materialToPublicKey(material)?.n ?? 0n);
+  if (restrictions.saltLength > Math.ceil(bits / 8) - allowed.hash.digestSize - (bits % 8 === 1 ? 1 : 0)) {
+    return [signatureProviderError(0x1c800070, 'rsa_check_parameters', 'invalid salt length', 165)];
+  }
+  return digest.rsaName === restrictions.digest ? null : [PSS_DIGEST_REFUSED()];
+}
+
+const OPERATION_BITS = { encrypt: 512, decrypt: 1024 } as const;
+
+export const cipherRefusal = (operation: keyof typeof OPERATION_BITS): QueuedError => ({
+  code: 0x1c8000b2, library: 'Provider routines', routine: 'ossl_rsa_check_key', reason: 'operation not supported for this keytype',
+  file: '../providers/common/securitycheck.c', line: 48, data: `operation: ${OPERATION_BITS[operation]}`,
+});
+
+const REFUSED_PADDINGS: Readonly<Partial<Record<RsaPaddingMode, string>>> = { pkcs1: 'PKCS#1', none: 'No', x931: 'X.931' };
+
+export const paddingRefusal = (mode: RsaPaddingMode): QueuedError => signatureProviderError(
+  0x1c8000a5, 'rsa_set_ctx_params', 'illegal or unsupported padding mode', 1249, `${REFUSED_PADDINGS[mode] ?? ''} padding not allowed with RSA-PSS`,
+);
+
+function saltRefusal(length: SaltLength, { pss, digest, verifying }: KeyOperationSettings): QueuedError | null {
+  const minimum = pss?.restrictions?.saltLength;
+  if (minimum === undefined || length === 'max') return null;
+  const tooSmall = (text: string, line: number): QueuedError => signatureProviderError(0x1c8000ac, 'rsa_set_ctx_params', 'pss saltlen too small', line, `Should be more than ${minimum}, but would be ${text}`);
+  if (length === 'auto') return verifying ? signatureProviderError(0x1c800070, 'rsa_set_ctx_params', 'invalid salt length', 1298, 'Cannot use autodetected salt length') : null;
+  const size = digest?.hash.digestSize ?? 0;
+  if (length === 'digest') return minimum > size ? tooSmall(`set to match digest size (${size})`, 1306) : null;
+  return length < minimum ? tooSmall(`set to ${length}`, 1316) : null;
 }
 
 const PADDING_NAMES: Readonly<Record<string, RsaPaddingMode>> = { pkcs1: 'pkcs1', none: 'none', oaep: 'oaep', oeap: 'oaep', pss: 'pss', x931: 'x931' };
@@ -62,12 +110,16 @@ export function applyKeyOption(
   const value = option.slice(colon + 1);
   const unsupported = [controlNotSupported(name, value)];
   if (name === 'digest') {
-    settings.digest = findDigest(value);
-    return settings.digest === null ? [] : null;
+    const digest = findDigest(value);
+    const allowed = settings.pss?.restrictions?.digest;
+    if (digest !== null && allowed !== undefined && digest.rsaName !== allowed) return [PSS_DIGEST_REFUSED()];
+    settings.digest = digest;
+    return digest === null ? [] : null;
   }
   if (algorithm !== 'rsa') return unsupported;
   if (name === 'rsa_padding_mode') {
     const mode = PADDING_NAMES[value];
+    if (mode !== undefined && settings.pss !== undefined && mode in REFUSED_PADDINGS) return [paddingRefusal(mode)];
     if (mode === 'none' && settings.digest !== null) return [signatureProviderError(0x1c8000a8, 'rsa_check_padding', 'invalid padding mode', 130)];
     if (mode === 'x931' && x931HashIdentifier(settings.digest?.rsaName ?? null) === null) {
       return [signatureProviderError(0x1c8000aa, 'rsa_check_padding', 'invalid x931 digest', 136)];
@@ -79,12 +131,16 @@ export function applyKeyOption(
     const length = saltLengthOf(value);
     if (settings.padding !== 'pss') return [SALT_WITHOUT_PSS];
     if (typeof length === 'number' && length < 0) return [INVALID_SALT_LENGTH];
+    const refusal = saltRefusal(length, settings);
+    if (refusal !== null) return [refusal];
     settings.saltLength = length;
     return null;
   }
   if (name === 'rsa_mgf1_md' || name === 'rsa_oaep_md') {
     const digest = findDigest(value);
     if (digest === null) return name === 'rsa_mgf1_md' ? unknownMaskDigest(value) : [];
+    const mask = settings.pss?.restrictions?.maskDigest;
+    if (name === 'rsa_mgf1_md' && mask !== undefined && digest.rsaName !== mask) return [PSS_DIGEST_REFUSED()];
     if (name === 'rsa_mgf1_md') settings.mgf1 = digest; else settings.oaep = digest;
     return null;
   }
@@ -106,8 +162,8 @@ export function signingSalt(saltLength: SaltLength, modulusBits: number, hash: H
 
 const DATA_TOO_LARGE_TYPE_1 = rsaError(0x6e, 'RSA_padding_add_PKCS1_type_1', 'data too large for key size', 'rsa_pk1.c', 35);
 
-export function signatureDigestRefusal(key: { readonly algorithm: PkiPublicKey['algorithm'] }, digest: OpenSslDigest): readonly QueuedError[] | null {
-  return key.algorithm === 'rsa' && digest.rsaName === null ? [digestNotAllowed(digest.name)] : null;
+export function signatureDigestRefusal(key: PkiPublicKey, digest: OpenSslDigest): readonly QueuedError[] | null {
+  return key.algorithm === 'rsa' && digest.rsaName === null ? [digestNotAllowed(digest.name)] : restrictionErrors(key, digest);
 }
 
 export function ecdsaSignatureDer(curve: NistCurve, signature: CurveSignature): Uint8Array {

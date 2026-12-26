@@ -9,6 +9,7 @@ import { encodedPoint, NAMED_CURVE_ENCODING } from '@/network/pki/der/EcEncoding
 import {
   materialToEd25519Public, materialToEd25519Seed, materialToX25519Point, materialToX25519Scalar, type PkiPrivateKey, type PkiPublicKey,
 } from '@/network/pki/PkiKeyPair';
+import { DEFAULT_PSS_RESTRICTIONS, type SignatureDigest } from '@/network/pki/signatureAlgorithms';
 import { curveOfEngine, curveTrailer } from './OpenSslCurves';
 import { bytesSection, labeledBignumLines } from './OpenSslText';
 
@@ -35,10 +36,26 @@ function ellipticLines(elliptic: EcPublic, { encoding = NAMED_CURVE_ENCODING }: 
   return [...bytesSection('pub:', encodedPoint(elliptic, encoding.pointForm)), ...curveTrailer(curveOfEngine(elliptic.curve), encoding)];
 }
 
+export const PSS_DIGEST_NAMES: Readonly<Partial<Record<SignatureDigest, string>>> = {
+  sha1: 'SHA1', sha224: 'SHA2-224', sha256: 'SHA2-256', sha384: 'SHA2-384', sha512: 'SHA2-512', 'sha512-224': 'SHA2-512/224', 'sha512-256': 'SHA2-512/256',
+};
+
+function pssLines({ pss }: PkiPublicKey): string[] {
+  if (pss === undefined) return [];
+  if (pss.restrictions === null) return ['No PSS parameter restrictions'];
+  const { digest, maskDigest, saltLength } = pss.restrictions;
+  const marked = (text: string, isDefault: boolean): string => `${text}${isDefault ? ' (default)' : ''}`;
+  return [
+    'PSS parameter restrictions:', marked(`  Hash Algorithm: ${PSS_DIGEST_NAMES[digest]}`, digest === DEFAULT_PSS_RESTRICTIONS.digest),
+    marked(`  Mask Algorithm: MGF1 with ${PSS_DIGEST_NAMES[maskDigest]}`, maskDigest === DEFAULT_PSS_RESTRICTIONS.maskDigest),
+    marked(`  Minimum Salt Length: ${saltLength}`, saltLength === DEFAULT_PSS_RESTRICTIONS.saltLength), '  Trailer Field: 0x1 (default)',
+  ];
+}
+
 export function publicKeyText(key: PkiPublicKey): string[] {
   const rsa = materialToPublicKey(key.material);
   if (rsa !== null) {
-    return [`Public-Key: (${bitLength(rsa.n)} bit)`, ...labeledBignumLines('Modulus:', rsa.n), ...labeledBignumLines('Exponent:', rsa.e)];
+    return [`Public-Key: (${bitLength(rsa.n)} bit)`, ...labeledBignumLines('Modulus:', rsa.n), ...labeledBignumLines('Exponent:', rsa.e), ...pssLines(key)];
   }
   const edwards = materialToEd25519Public(key.material);
   if (edwards !== null) return ['ED25519 Public-Key:', ...bytesSection('pub:', edwards)];
@@ -69,6 +86,7 @@ export function privateKeyText(key: PkiPrivateKey): string[] {
       ...further.flatMap(({ prime, exponent, coefficient }, index) => [
         ...labeledBignumLines(`prime${index + 3}:`, prime), ...labeledBignumLines(`exponent${index + 3}:`, exponent), ...labeledBignumLines(`coefficient${index + 3}:`, coefficient),
       ]),
+      ...pssLines(key),
     ];
   }
   const seed = materialToEd25519Seed(key.material);
@@ -103,7 +121,7 @@ const ALGORITHM_NAMES: Readonly<Record<PkiPublicKey['algorithm'], string>> = {
   dh: 'dhKeyAgreement', x25519: 'X25519',
 };
 
-export const publicKeyAlgorithmName = ({ algorithm }: PkiPublicKey): string => ALGORITHM_NAMES[algorithm];
+export const publicKeyAlgorithmName = ({ algorithm, pss }: PkiPublicKey): string => (pss === undefined ? ALGORITHM_NAMES[algorithm] : 'rsassaPss');
 
 export function publicKeyBits(key: PkiPublicKey): number {
   const modulus = materialToPublicKey(key.material)?.n ?? materialToDsaPublic(key.material)?.p ?? materialToDhPublic(key.material)?.prime;

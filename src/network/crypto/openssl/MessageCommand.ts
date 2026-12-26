@@ -8,7 +8,7 @@ import { VERIFY_ERROR } from '@/network/pki/validation/verificationErrors';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { readDerElement } from './Asn1Dump';
 import { CommandSession } from './CommandSession';
-import { readMessage, UNDECODABLE_STRUCTURE, type LineTreatment, type MessageStyle, multipartMessage, opaqueMessage } from './MimeMessage';
+import { interruptedMultipart, readMessage, UNDECODABLE_STRUCTURE, type LineTreatment, type MessageStyle, multipartMessage, opaqueMessage } from './MimeMessage';
 import { contentCipherNamed, type ContentCipher } from './ContentEncryption';
 import { UNKNOWN_OBJECT_NAME } from './ExtensionSyntax';
 import { findDigest, type OpenSslDigest } from './OpenSslDigests';
@@ -32,6 +32,10 @@ export interface ReceivedMessage { readonly info: ContentInfo; readonly content:
 
 export class ProcessingFailure extends Error {
   constructor(readonly errors: readonly QueuedError[]) { super('processing failure'); }
+}
+
+export class SignatureFailure extends ProcessingFailure {
+  constructor(readonly causes: readonly QueuedError[], completion: QueuedError) { super([...causes, completion]); }
 }
 
 const EMPTY_STORE: TrustStore = { certificates: [], lists: [] };
@@ -209,6 +213,10 @@ export abstract class MessageCommand extends CommandSession {
 
   protected style(prefix: MessageStyle['prefix']): MessageStyle {
     return { prefix, eol: this.line.has('crlfeol') ? '\r\n' : '\n' };
+  }
+
+  protected interruptedMessage(style: MessageStyle, content: Uint8Array, digests: readonly string[]): string {
+    return this.mailHeaders(style) + bytesToFileText(interruptedMultipart(content, digests, style, (length) => this.host.randomBytes(length)));
   }
 
   protected mailHeaders({ eol }: MessageStyle): string {

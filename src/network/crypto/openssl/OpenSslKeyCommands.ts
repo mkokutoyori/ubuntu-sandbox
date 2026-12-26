@@ -11,7 +11,7 @@ import { NAMED_CURVE_ENCODING, type EcEncoding } from '@/network/pki/der/EcEncod
 import { missingOutputPassPhrase } from './MissingPassPhrase';
 import { microsoftContent, microsoftForm } from './MicrosoftKeyOutput';
 import { keyParametersContent, keyParametersFrom, keyParametersText, loadKeyParameters, NO_SUPPORTED_DATA, type KeyParameters } from './KeyParameters';
-import { privateKeyText, publicKeyText } from './KeyText';
+import { privateKeyText, PSS_DIGEST_NAMES, publicKeyText } from './KeyText';
 import { CommandSession, resultOf } from './CommandSession';
 import { LIBRARY, namedError } from './namedErrors';
 import { materialToDsaPublic } from '@/crypto/dsa';
@@ -171,6 +171,11 @@ export const GENPKEY_TABLE: OptionTable = {
 
 const isProblem = (value: object): value is GenerationProblem => 'errors' in value || 'unimplemented' in value;
 
+function isWritable({ pss }: PkiPrivateKey): boolean {
+  const restrictions = pss?.restrictions ?? null;
+  return restrictions === null || (restrictions.digest in PSS_DIGEST_NAMES && restrictions.maskDigest in PSS_DIGEST_NAMES);
+}
+
 class GenerateKeyCommand extends CommandSession {
   constructor(private readonly host: OpenSslHost, private readonly line: CommandLine) { super(); }
 
@@ -203,6 +208,7 @@ class GenerateKeyCommand extends CommandSession {
     }
     const pair = generation.keyPair(random, progress);
     if (isProblem(pair)) return this.stop(pair, `genpkey: Error generating ${algorithm} key`, '-pkeyopt ');
+    if (!isWritable(pair.privateKey)) return this.refuse('Error writing key');
     if (cipher.cipher !== null && pass.output === null) return this.refuse(missingOutputPassPhrase(host, line.prog));
     const content = keyContent(host, pair.privateKey, { cipher: cipher.cipher, passPhrase: pass.output, traditional: asDer, der: asDer })
       + (line.has('text') ? lines(privateKeyText(pair.privateKey)) : '');
@@ -264,7 +270,7 @@ export function generateRequestKey(host: OpenSslHost, requested: string | undefi
   } else {
     generation = KeyGeneration.named(written);
     if (!isProblem(generation)) {
-      const problem = detail ? generation.useSize(Number.parseInt(detail, 10)) : generation.type === 'RSA' ? generation.useSize(defaultBits) : null;
+      const problem = detail ? generation.useSize(Number.parseInt(detail, 10)) : generation.type === 'RSA' || generation.type === 'RSA-PSS' ? generation.useSize(defaultBits) : null;
       if (problem !== null) return 'unimplemented' in problem ? unimplemented(`req -newkey ${requested}`) : refusal('Error setting keysize', problem.errors);
     }
   }

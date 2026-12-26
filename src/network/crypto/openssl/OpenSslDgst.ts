@@ -15,7 +15,7 @@ import {
   type OptionTable,
 } from './OpenSslOptions';
 import {
-  applyKeyOption, defaultSettings, signatureDigestRefusal, signDigestValue, signatureIsUnreadable, verifyDigestValue, type KeyOperationSettings,
+  applyKeyOption, defaultSettings, settingsForKey, signatureDigestRefusal, signDigestValue, signatureIsUnreadable, verifyDigestValue, type KeyOperationSettings,
 } from './OpenSslSigning';
 
 const DGST_ENTRIES = [
@@ -129,7 +129,7 @@ export function runDgst(host: OpenSslHost, argv: readonly string[], prog = 'dgst
     if (typeof made === 'string') return fail(made);
     mac = made;
   }
-  const settings: KeyOperationSettings = { ...defaultSettings(), digest };
+  let settings: KeyOperationSettings = { ...defaultSettings(), digest };
   if (keyFile !== undefined) {
     const key = verifying ? verificationKey(host, keyFile, line.has('verify'), passIn.value) : loadPrivateKey(host, keyFile, passIn.value);
     if (key.ok === false) return fail(key.error);
@@ -137,6 +137,7 @@ export function runDgst(host: OpenSslHost, argv: readonly string[], prog = 'dgst
     if (key.value.algorithm === 'ed25519') return fail('Key type not supported for this operation');
     const refusal = signatureDigestRefusal(key.value, digest);
     if (refusal !== null) return fail(withErrors(host, 'Error setting context', refusal));
+    settings = settingsForKey(key.value, digest, verifying);
     for (const given of line.values('sigopt')) {
       const errors = applyKeyOption(settings, given, key.value.algorithm);
       if (errors !== null) return fail(withErrors(host, `Signature parameter error "${given}"`, errors));

@@ -206,19 +206,30 @@ export function opaqueMessage(structure: Uint8Array, kind: string | null, { pref
   ].join(eol) + eol);
 }
 
-export function multipartMessage(
-  content: Uint8Array, structure: Uint8Array, digests: readonly string[], { prefix, eol }: MessageStyle, random: (length: number) => Uint8Array,
-): Uint8Array {
-  const boundary = `----${bytesToHex(random(BOUNDARY_BYTES)).toUpperCase()}`;
+const drawnBoundary = (random: (length: number) => Uint8Array): string => `----${bytesToHex(random(BOUNDARY_BYTES)).toUpperCase()}`;
+
+function signedContentPart(content: Uint8Array, digests: readonly string[], { prefix, eol }: MessageStyle, boundary: string): string {
   const head = [
     'MIME-Version: 1.0', `Content-Type: multipart/signed; protocol="${prefix}signature"; micalg="${digestLabels(digests)}"; boundary="${boundary}"`, '',
     'This is an S/MIME signed message', '', `--${boundary}`, '',
   ].join(eol);
+  return `${head}${bytesToBinaryString(content)}`;
+}
+
+export function interruptedMultipart(content: Uint8Array, digests: readonly string[], style: MessageStyle, random: (length: number) => Uint8Array): Uint8Array {
+  return binaryStringToBytes(signedContentPart(content, digests, style, drawnBoundary(random)));
+}
+
+export function multipartMessage(
+  content: Uint8Array, structure: Uint8Array, digests: readonly string[], style: MessageStyle, random: (length: number) => Uint8Array,
+): Uint8Array {
+  const { prefix, eol } = style;
+  const boundary = drawnBoundary(random);
   const middle = [
     '', `--${boundary}`, `Content-Type: ${prefix}signature; name="smime.p7s"`, 'Content-Transfer-Encoding: base64',
     'Content-Disposition: attachment; filename="smime.p7s"', '', encodeBase64Filter(structure, false),
   ].join(eol);
-  return binaryStringToBytes(`${head}${bytesToBinaryString(content)}${middle}${eol}--${boundary}--${eol}${eol}`);
+  return binaryStringToBytes(`${signedContentPart(content, digests, style, boundary)}${middle}${eol}--${boundary}--${eol}${eol}`);
 }
 
 const DIGEST_LABELS: Readonly<Record<string, string>> = { sha1: 'sha1', md5: 'md5', sha256: 'sha-256', sha384: 'sha-384', sha512: 'sha-512' };

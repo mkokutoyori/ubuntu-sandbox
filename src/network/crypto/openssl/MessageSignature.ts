@@ -20,7 +20,8 @@ export function signedDigest(
   key: PkiPrivateKey, digest: OpenSslDigest, content: Uint8Array, digestLabel: string, random: (length: number) => Uint8Array,
   settings: KeyOperationSettings = { ...defaultSettings(), digest },
 ): Signed {
-  if (signatureDigestRefusal(key, digest) !== null) return { ok: false, errors: [digestNotAllowed(digestLabel)] };
+  const refusal = signatureDigestRefusal(key, digest);
+  if (refusal !== null) return { ok: false, errors: digest.rsaName === null ? [digestNotAllowed(digestLabel)] : refusal };
   return signDigestValue(key, digest.hash.digest(content), digest, settings, random);
 }
 
