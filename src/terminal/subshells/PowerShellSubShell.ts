@@ -264,7 +264,13 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
       && !await readNetUserPassword(this.device, this.windowsPrompt(this.device, shown))) {
       return { output: shown, exit: false, prompt: this.getPrompt() };
     }
-    if (this.device instanceof WindowsPC) this.device.attachElevationPrompt(this.windowsPrompt(this.device, shown));
+    if (this.device instanceof WindowsPC) {
+      const ask = this.windowsPrompt(this.device, shown);
+      this.device.attachElevationPrompt(ask);
+      if (this.session !== null && this.session.inputReader === null && this._broker?.capabilities().interactive) {
+        this.session.inputReader = (prompt, preceding, secret) => ask(preceding === undefined ? prompt : `${preceding}\n${prompt}`, secret === true);
+      }
+    }
     let progress = await this.inOwnSession(() => this.startCommand(effective + afterFinalBacktick));
     let consoleOutcome: ConsoleProgramOutcome | null = null;
     while (progress.kind === 'console') {

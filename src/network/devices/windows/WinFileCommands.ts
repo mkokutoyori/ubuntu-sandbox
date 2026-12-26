@@ -22,6 +22,8 @@ import {
 } from './win32ErrorText';
 
 /** Context provided to all Windows file command modules */
+export type CommandInput = (prompt: string, preceding?: string, secret?: boolean) => Promise<{ answer: string | null; flushed: boolean }>;
+
 export interface WinFileCommandContext {
   fs: WindowsFileSystem;
   cwd: string;
@@ -34,7 +36,7 @@ export interface WinFileCommandContext {
   setExitCode(code: number): void;
   readonly inScript: boolean;
   readonly timezone: string;
-  ask(prompt: string, preceding?: string): Promise<{ answer: string | null; flushed: boolean }>;
+  ask: CommandInput;
 }
 
 // ─── cd / chdir ────────────────────────────────────────────────────

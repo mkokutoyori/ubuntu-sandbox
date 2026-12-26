@@ -61,7 +61,7 @@ export class WindowsShellSession {
   codePage: number = 437;
   /** Whether the shell has been disposed. */
   disposed: boolean = false;
-  inputReader: ((prompt: string, preceding?: string) => Promise<string | null>) | null = null;
+  inputReader: ((prompt: string, preceding?: string, secret?: boolean) => Promise<string | null>) | null = null;
   foregroundAbort: AbortController | null = null;
 
   constructor(init: WindowsShellSessionInit) {

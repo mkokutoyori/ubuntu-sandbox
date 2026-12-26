@@ -289,6 +289,7 @@ export interface WinCommandContext {
   registerHostInDomainDns?(): Promise<boolean>;
   /** Who is signed in, domain-qualified when a domain logon is open — the identity an outbound connection carries when the operator names none. */
   signedInIdentity?(): string;
+  ask?: import('./WinFileCommands').CommandInput;
   /** The secret this machine holds for an account: the vault `runas /savecred` fills, then the logon secret. */
   secretFor?(account: string): string | null;
   /** `net use /savecred` — the same vault `runas /savecred` writes to. */
