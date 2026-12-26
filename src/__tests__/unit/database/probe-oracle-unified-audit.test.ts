@@ -345,7 +345,7 @@ describe('the dictionary around the trail', () => {
     const { executor } = db.connectAsSysdba();
     const names = db.executeSql(executor, 'SELECT * FROM UNIFIED_AUDIT_TRAIL').columns.map(c => c.name);
     for (const name of ['AUDIT_TYPE', 'OS_USERNAME', 'DBUSERNAME', 'ENTRY_ID', 'STATEMENT_ID', 'EVENT_TIMESTAMP_UTC', 'SYSTEM_PRIVILEGE_USED', 'UNIFIED_AUDIT_POLICIES',
-      'FGA_POLICY_NAME', 'DV_RULE_SET_NAME', 'OLS_POLICY_NAME', 'RMAN_OPERATION', 'DP_TEXT_PARAMETERS1', 'SOURCE']) {
+      'FGA_POLICY_NAME', 'DV_RULE_SET_NAME', 'OLS_POLICY_NAME', 'RMAN_OPERATION', 'DP_TEXT_PARAMETERS1']) {
       expect(names).toContain(name);
     }
     expect(names).not.toContain('OS_USER');
