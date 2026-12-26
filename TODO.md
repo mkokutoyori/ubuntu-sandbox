@@ -7238,13 +7238,6 @@ The sshd jail is now a port of 0.11.2 (probe `probe-fail2ban-as-ubuntu-0-11-2-sh
 
 ## Windows Server (mesures du livre « Administrer et sécuriser un serveur Windows »)
 
-### [windows] `PasswordLastSet` des comptes intégrés jamais initialisés
-Constat : `Get-LocalUser | Format-Table Name,PasswordLastSet` sur SRV-ARPEGE (lab
-`00-cabinet.json`) donne une date à `Guest` et à `DefaultAccount`, dont le mot de passe
-n'a jamais été posé ; Windows laisse la colonne vide. Raison du report : le champ
-`passwordLastSet` du `WindowsUserManager` est un `Date` non nullable lu par l'expiration,
-`net user` et les fournisseurs AD ; le rendre nullable touche tous ces lecteurs.
-
 ### [windows] surfaces relevées en rédigeant la partie 1, pas encore fermées
 Constat, sur SRV-ARPEGE : `Get-Acl C:\Compta | Format-List` rend `Access` comme une liste de
 tables de hachage, où Windows imprime `AccessToString` (une règle par ligne) et ajoute `Sddl` ;
@@ -7260,12 +7253,11 @@ Constat (livre, chapitre 9) : l'attribution des droits (`UserRightsAssignment`),
 `whoami` imprime et le filtrage de l'UAC sont réels, mais seuls les droits d'ouverture de session
 RÉSEAU (types 3 et 8) décident : `SeNetworkLogonRight` / `SeDenyNetworkLogonRight` à l'ouverture
 d'une session SMB (`WindowsUserManager.checkCredentials`). Restent :
-(1) `SeRemoteInteractiveLogonRight` et son refus décident l'ouverture d'une session de Bureau à
-distance (type 10). `SeInteractiveLogonRight`, `SeBatchLogonRight`, `SeServiceLogonRight` et leurs
-refus sont stockés, exportés et configurés par `secedit`, mais rien ne les lit : ni la session
-console (`setCurrentUser`), ni `runas`, ni une tâche planifiée, ni un service. L'authentification SSH
-(`remoteCredentials.ts`) vérifie le mot de passe comme une session de type 2 alors que le 4624
-qu'elle écrit dit 8 ou 3 : le refus réseau ne s'y applique donc pas.
+(1) `SeInteractiveLogonRight` décide une session de type 2 (`runas`) et `SeRemoteInteractiveLogonRight`
+une session de Bureau à distance ; `SeBatchLogonRight`, `SeServiceLogonRight` et leurs refus restent
+stockés sans être lus : une tâche planifiée et un service ne gardent pas le mot de passe de leur
+compte, donc n'ouvrent aucune session. Le changement d'utilisateur de la console (`setCurrentUser`)
+ne passe par aucune ouverture de session.
 (2) Les privilèges sont listés, pas exigés : `SeBackupPrivilege` ne contourne pas NTFS,
 `SeSystemtimePrivilege` et `SeTimeZonePrivilege` ne sont pas demandés par `Set-Date` et
 `Set-TimeZone`, `SeTakeOwnershipPrivilege` par `takeown`.
@@ -7274,8 +7266,6 @@ qu'elle écrit dit 8 ou 3 : le refus réseau ne s'y applique donc pas.
 `BUILTIN\Users` sans que le magasin des groupes le sache.
 (4) Le 4625 d'un refus de session SMB a pour sujet `S-1-5-18` / `SRV-ARPEGE$` / `0x3E7`, là où une
 ouverture réseau en échec porte le SID nul (`S-1-0-0`, `-`, `-`, `0x0`).
-(5) `New-ItemProperty` imprime une table de la seule valeur créée, où PowerShell imprime la liste
-de la propriété suivie de `PSPath`, `PSParentPath`, `PSChildName`, `PSDrive` et `PSProvider`.
 (6) Le jeton d'une session de domaine porte un SID d'utilisateur fictif (`S-1-5-21-0-0-0-0`) :
 la session de domaine ne garde pas le SID que le KDC a rendu.
 (7) `ssh-keygen` sous Windows écrit et lit le disque sans la garde NTFS (`WindowsPC.keygenHost`
@@ -7331,13 +7321,6 @@ le sien en dur, à la même largeur sauf pour `/svc`, et `getmac /fo list` align
 (`Transport Name  :`). Faute d'une capture de `getmac /fo list` et de `tasklist /svc /fo list`, ni
 l'un ni l'autre n'a été basculé sur le rendu partagé.
 
-### [windows] `Select-Object *` garde la vue par défaut d'un objet reconnu à sa forme
-Constat : `Get-SmbSession | Select-Object *` imprime la table à quatre colonnes de
-`Get-SmbSession` ; PowerShell rend un `Selected.MSFT_SmbSession`, sans donnée de format, donc une
-liste de toutes les propriétés (exemple 5 de la page Microsoft Learn). Même effet pour toutes les
-vues choisies par `pickDefaultColumns` (`PSPipeline.ts`), qui ne voit que les clés. Raison du
-report : `Select-Object` ne marque pas encore ses objets ; le livre utilise `Format-List *`.
-
 ### [windows] PowerShell writes to a dead mapped drive without the .NET IOException shape
 
 Measured on a mapping whose reconnection fails with 1326 (password changed on the server, session
@@ -7365,8 +7348,9 @@ Signing is negotiated (`RequireSecuritySignature` on the server, `-RequireIntegr
   session (`EnableSMB1Protocol $true`, dialect NT1) is not signed either way: SMB1 signing is not
   modelled.
 - Samba's own `server signing` (smb.conf) is not read: an `smbd` never demands signing.
-- The Windows client has no `Get-SmbClientConfiguration` / `Set-SmbClientConfiguration`, so a client
-  cannot demand signing for every connection, only per mapping.
+- `Set-SmbClientConfiguration` takes the settings whose default the Get-SmbClientConfiguration page
+  prints, and only `RequireSecuritySignature` decides; the four sampling parameters of SMB compression
+  have no sourced default and are refused.
 - A persistent mapping's `-RequireIntegrity` / `-RequirePrivacy` are not written under
   `HKCU\Network\<letter>`: they hold for the session's redials, not across a reboot.
 - Event 1003 of `Microsoft-Windows-SmbServer/Operational`, logged when an unencrypted access is
@@ -7388,19 +7372,6 @@ DICTIONARY, PUBLIC RECYCLEBIN → SYS USER_RECYCLEBIN, PUBLIC TAB → SYS TAB an
 `V$` view, `USER_`/`ALL_` view and PL/SQL package). Not closed: seeding them would change every count
 of DBA_OBJECTS / DBA_SYNONYMS the tests pin, and the special names would then have to resolve through
 the stored synonym instead of beside it.
-
-### [powershell] four more Boolean-parameter conversions beside `booleanArgument`
-
-Seen while sourcing the SMB Boolean parameters: `runtime/semantics/BooleanArgument.ts` now binds a
-Boolean parameter as PowerShell 7.6 does (`ArgumentTypeConverterAttribute.CheckBoolValue`: a Boolean or
-a number, anything else refused with the binder text), and SmbCmdlets uses it. Four other readings of
-the same rule remain, each more permissive, all taking the string `true`/`false` that the binder
-refuses: `cimCommon.asBoolean` (DnsClient, VPN), `ActiveDirectoryCmdlets.booleanArg`,
-`ExchangeCmdlets.parseBooleanValue` and the inline `bool` of `Set-DhcpServerv4DnsSetting`
-(`DhcpServerCmdlets`). They return `undefined` on a refusal, so the cmdlet silently ignores the
-parameter instead of failing. Not closed in the SMB change because each caller needs an error path
-and its subsystem's tests (some type `-Enabled true`); to close, let each delegate to
-`booleanArgument` and emit its message.
 
 ### [ssh] the interactive Windows `ssh` parses its command line apart from the client invocation
 
@@ -7428,16 +7399,12 @@ answers `The command syntax is invalid.` (NET HELPMSG 3500). The option exists o
 Not implemented for that reason (rule 8); the book does not use it. To close: a capture of
 `net user <name>` after `/logonpasswordchg:yes`, and of `smbclient` against such an account.
 
-### [windows] `secedit /db` is required and then ignored: no security database is written
+### [windows] `secedit /analyze` and `/validate` print the syntax
 
-Seen while writing chapter 10 of the Windows Server book: `secedit /configure /db X.sdb /cfg Y.inf`
-applies `Y.inf` but writes nothing at `X.sdb`; `Get-ChildItem C:\Windows\Temp` lists the templates
-and no database. The real `secedit` imports the template into a Jet/ESE security database at that
-path (and `/configure /db X.sdb` without `/cfg` re-applies the database's stored configuration,
-`/export /db` exports it). A criterion stored and not evaluated (rule 6). Not closed in the book
-change: the database is a binary ESE file whose size and content no capture here gives; the
-simulator could carry the stored configuration as state behind the path, with the file present,
-`/configure` without `/cfg` reading it, and `/analyze` comparing it, which is its own change.
+The database of `secedit` is real (`/import`, `/configure`, `/export /db`, `/generaterollback`,
+`/overwrite`), but `/analyze` only writes its result to a log, and `/validate` answers with a text: neither
+the lines of `scesrv.log` nor the sentences of `/validate` are in the windows-commands pages. A capture
+of both on a real machine closes it.
 
 ### [powershell] gaps measured while writing chapter 11 of the Syslog book, not closed in its batch
 
@@ -7518,18 +7485,6 @@ The book does not rely on any of them.
   give `helpObject` the parameter sets and descriptions; for a cmdlet without help, render the
   partial help of HelpDisplayStrings.resx rather than an invented description. The book reads the
   help from the module file instead.
-- **Switches that are not declared swallow the next word.** The binder treats a parameter as a switch
-  only when the cmdlet lists it in `switchParameters`; otherwise `-Force C:\x` gives `C:\x` to
-  `-Force` and the path is lost without an error. The item and content cmdlets of `PathCmdlets.ts`
-  now declare theirs (probe `probe-switch-before-a-path-keeps-the-path`); 86 other cmdlets still
-  list `Force`, `Recurse`, `PassThru`, `NoNewline` or `Append` among their parameters without
-  declaring them (DnsServerCmdlets.ts 16, ActiveDirectoryCmdlets.ts 12, DhcpServerCmdlets.ts 7,
-  NetworkCmdlets.ts 7, SmbCmdlets.ts 7, CollectionCmdlets.ts 5, DnsServerSettingsCmdlets.ts 5,
-  VariableCmdlets.ts 4, and one to three in fifteen more files, among them `Write-Host -NoNewline`,
-  `Stop-Process -Force`, `Stop-Service -Force`, `Export-Csv -Append`, `Tee-Object -Append`,
-  `Start-Transcript -Append`). The list of parameters and the list of switches are two writings of
-  one declaration (rule 2). To close: declare each parameter once with its type, and let the binder
-  read the switch from the type.
 - **The FileSystem view prints no colour, and its blank lines are not sourced.** `Get-ChildItem` now
   prints the `children` view of FileSystem_format_ps1xml.cs (probe `probe-filesystem-children-view`),
   but `NameString` colours directories and executables through `$PSStyle.FileInfo` on a real 7.6
@@ -7554,31 +7509,6 @@ ScriptBlock, PSCredential, SecureString, generic lists and `[ordered]` (rule 2).
 built, and let `-is [hashtable]` read `isHashtable` (`runtime/PSHashtable.ts`). Not closed in the
 single-output change: each record family is built in its own cmdlet file and its tests pin the
 current `Get-Member` banner.
-
-### [powershell] a hashtable renders as a property table instead of the Name/Value view
-
-`@{A=1;B=2}` at the prompt prints a table whose columns are `A` and `B`; PowerShell 7.6 prints the
-`DictionaryEntry` view, one row per key under `Name` and `Value`. The renderer could not tell a
-hashtable from a cmdlet's record until `isHashtable` (`runtime/PSHashtable.ts`) existed; it now can.
-Not closed in the single-output change because the rendering of every hashtable shown at the prompt
-changes with it (`$PSVersionTable`, `$PSBoundParameters`, splatting tables in the scenario suites).
-
-### [powershell] `Write-Output -NoEnumerate` refuses with a message PowerShell does not have
-
-`Write-Output -NoEnumerate @(5)` answers `-NoEnumerate cannot be honoured here — every stage of this
-pipeline enumerates a collection…`, a text that is in no PowerShell resource. PowerShell writes the
-array as one object (`WriteObject(value, enumerateCollection: false)`, WriteOutputCommand.cs), so
-`$x = Write-Output -NoEnumerate @(5)` holds an `Object[]` of one element. The simulator's pipeline
-carries a collection between stages as its items, with no mark for "one object that is an array".
-To close: a wrapper the stages pass through unchanged and `PipelineResult` unwraps once.
-
-### [powershell] `switch -regex` builds `$Matches` with its own regular-expression engine
-
-`PSRuntime` evaluates `switch -regex` with `new RegExp(...)` and writes a local `matches`, while
-`-match` goes through `compileRegex` (the .NET pattern translator) and writes `$global:Matches`. Two
-writers of one automatic variable, and the `switch` one does not translate .NET syntax (named
-groups `(?<n>…)` happen to coincide; `(?i)`, `\A`, `\Z` do not). To close: let `switch -regex`
-call `psMatch`. Not closed in the single-output change, which only marks both tables as hashtables.
 
 ### [rman] a piece RMAN cannot create: the causes the VFS decides alone have no OS line yet
 **Measured** while writing chapter 7 of the RMAN book (probe `probe-rman-piece-create-errors-and-autobackup-sequence`). A piece is now refused with

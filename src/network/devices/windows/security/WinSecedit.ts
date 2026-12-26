@@ -1,7 +1,10 @@
 import { WIN32_MESSAGES } from '../Win32Messages';
 import type { WindowsUserManager } from '../WindowsUserManager';
 import type { WindowsAccountsPolicy } from './WindowsAccountsPolicy';
-import { parseTemplate, privilegeRightsChanges, renderPrivilegeRights, renderSystemAccess, renderTemplate, systemAccessChanges, type BuiltinAccountState } from './SecurityTemplate';
+import {
+  appendTemplate, parseTemplate, privilegeRightsChanges, renderPrivilegeRights, renderStoredTemplate, renderSystemAccess, renderTemplate,
+  systemAccessChanges, valuesNamedBy, type BuiltinAccountState, type SecurityTemplate,
+} from './SecurityTemplate';
 import { canonicalUserRightName, type UserRightsAssignment } from './UserRights';
 
 export interface SeceditFileIO {
@@ -22,6 +25,8 @@ const COMPLETED = [
   'The task has completed successfully.',
   'See log %windir%\\security\\logs\\scesrv.log for detail info.',
 ].join('\n');
+
+const completed = (options: Map<string, string[]>): string => (options.has('quiet') ? '' : COMPLETED);
 
 const SYNTAX = [
   'secedit /analyze /db <database file name> [/cfg <configuration file name>] [/overwrite] [/log <log file name>] [/quiet]',
@@ -68,16 +73,78 @@ function areasOf(options: Map<string, string[]>): Set<string> | null {
   return areas.size > 0 && [...areas].every((area) => AREAS.has(area)) ? areas : null;
 }
 
+const SECTION_AREA: ReadonlyMap<string, string> = new Map([['system access', 'securitypolicy'], ['privilege rights', 'user_rights']]);
+
+const DATABASE_HEADER = '\u0000\u0000\u0000\u0000\u00ef\u00cd\u00ab\u0089';
+
+function systemConfiguration(ctx: SeceditContext): string {
+  return renderTemplate([
+    renderSystemAccess(ctx.policy.snapshot(), builtinAccounts(ctx.users)),
+    renderPrivilegeRights(ctx.rights.entries(), ctx.users),
+  ]);
+}
+
+function withinAreas(template: SecurityTemplate, areas: ReadonlySet<string>): SecurityTemplate {
+  return new Map([...template].filter(([section]) => areas.has(SECTION_AREA.get(section) ?? '')));
+}
+
+function storedConfiguration(ctx: SeceditContext, database: string): SecurityTemplate | null {
+  const content = ctx.io.readFile(ctx.io.resolvePath(database));
+  return content === null || !content.startsWith(DATABASE_HEADER) ? null : parseTemplate(content.slice(DATABASE_HEADER.length));
+}
+
+function importedConfiguration(ctx: SeceditContext, options: Map<string, string[]>): SecurityTemplate | string {
+  const database = options.get('db')?.[0];
+  if (database === undefined) return SYNTAX;
+  const source = options.get('cfg')?.[0];
+  const stored = storedConfiguration(ctx, database);
+  if (source === undefined) return stored ?? WIN32_MESSAGES.get(2)!;
+  const text = ctx.io.readFile(ctx.io.resolvePath(source));
+  if (text === null) return WIN32_MESSAGES.get(2)!;
+  const added = parseTemplate(text);
+  const configuration = stored === null || options.has('overwrite') ? added : appendTemplate(stored, added);
+  if (!ctx.io.writeFile(ctx.io.resolvePath(database), DATABASE_HEADER + renderStoredTemplate(configuration))) return WIN32_MESSAGES.get(3)!;
+  return configuration;
+}
+
 function exportTemplate(ctx: SeceditContext, options: Map<string, string[]>): string {
   const target = options.get('cfg')?.[0];
   const areas = areasOf(options);
   if (target === undefined || areas === null) return SYNTAX;
-  const sections = [
-    ...(areas.has('securitypolicy') ? [renderSystemAccess(ctx.policy.snapshot(), builtinAccounts(ctx.users))] : []),
-    ...(areas.has('user_rights') ? [renderPrivilegeRights(ctx.rights.entries(), ctx.users)] : []),
-  ];
-  if (!ctx.io.writeFile(ctx.io.resolvePath(target), renderTemplate(sections))) return WIN32_MESSAGES.get(3)!;
-  return options.has('quiet') ? '' : COMPLETED;
+  const database = options.get('db')?.[0];
+  let text: string;
+  if (database === undefined) {
+    const sections = [
+      ...(areas.has('securitypolicy') ? [renderSystemAccess(ctx.policy.snapshot(), builtinAccounts(ctx.users))] : []),
+      ...(areas.has('user_rights') ? [renderPrivilegeRights(ctx.rights.entries(), ctx.users)] : []),
+    ];
+    text = renderTemplate(sections);
+  } else {
+    const stored = storedConfiguration(ctx, database);
+    if (stored === null) return WIN32_MESSAGES.get(2)!;
+    text = renderStoredTemplate(withinAreas(stored, areas));
+  }
+  if (!ctx.io.writeFile(ctx.io.resolvePath(target), text)) return WIN32_MESSAGES.get(3)!;
+  return completed(options);
+}
+
+function generateRollback(ctx: SeceditContext, options: Map<string, string[]>): string {
+  if (!ctx.isAdmin) return WIN32_MESSAGES.get(5)!;
+  const source = options.get('cfg')?.[0];
+  const target = options.get('rbk')?.[0];
+  if (options.get('db')?.[0] === undefined || source === undefined || target === undefined) return SYNTAX;
+  const text = ctx.io.readFile(ctx.io.resolvePath(source));
+  if (text === null) return WIN32_MESSAGES.get(2)!;
+  const rollback = valuesNamedBy(withinAreas(parseTemplate(text), AREAS), parseTemplate(systemConfiguration(ctx)));
+  if (!ctx.io.writeFile(ctx.io.resolvePath(target), renderStoredTemplate(rollback))) return WIN32_MESSAGES.get(3)!;
+  return completed(options);
+}
+
+function importTemplate(ctx: SeceditContext, options: Map<string, string[]>): string {
+  if (!ctx.isAdmin) return WIN32_MESSAGES.get(5)!;
+  if (areasOf(options) === null || options.get('cfg')?.[0] === undefined) return SYNTAX;
+  const configuration = importedConfiguration(ctx, options);
+  return typeof configuration === 'string' ? configuration : completed(options);
 }
 
 function applyBuiltin(users: WindowsUserManager, rid: string, name: string | undefined, enabled: boolean | undefined): void {
@@ -90,22 +157,17 @@ function applyBuiltin(users: WindowsUserManager, rid: string, name: string | und
 
 function configure(ctx: SeceditContext, options: Map<string, string[]>): string {
   if (!ctx.isAdmin) return WIN32_MESSAGES.get(5)!;
-  const database = options.get('db')?.[0];
-  const source = options.get('cfg')?.[0];
   const areas = areasOf(options);
-  if (database === undefined || source === undefined || areas === null) return SYNTAX;
-  const text = ctx.io.readFile(ctx.io.resolvePath(source));
-  if (text === null) return WIN32_MESSAGES.get(2)!;
-  if (areas.has('securitypolicy')) {
-    const changes = systemAccessChanges(parseTemplate(text));
-    ctx.policy.restore(changes.policy);
-    applyBuiltin(ctx.users, '500', changes.administratorName, changes.administratorEnabled);
-    applyBuiltin(ctx.users, '501', changes.guestName, changes.guestEnabled);
-  }
-  if (areas.has('user_rights')) {
-    for (const change of privilegeRightsChanges(parseTemplate(text), ctx.users, canonicalUserRightName)) ctx.rights.assign(change.right, change.holders);
-  }
-  return options.has('quiet') ? '' : COMPLETED;
+  if (areas === null) return SYNTAX;
+  const configuration = importedConfiguration(ctx, options);
+  if (typeof configuration === 'string') return configuration;
+  const applied = withinAreas(configuration, areas);
+  const changes = systemAccessChanges(applied);
+  ctx.policy.restore(changes.policy);
+  applyBuiltin(ctx.users, '500', changes.administratorName, changes.administratorEnabled);
+  applyBuiltin(ctx.users, '501', changes.guestName, changes.guestEnabled);
+  for (const change of privilegeRightsChanges(applied, ctx.users, canonicalUserRightName)) ctx.rights.assign(change.right, change.holders);
+  return completed(options);
 }
 
 export function cmdSecedit(ctx: SeceditContext, args: readonly string[]): string {
@@ -113,5 +175,7 @@ export function cmdSecedit(ctx: SeceditContext, args: readonly string[]): string
   const options = parseOptions(args.slice(1));
   if (verb === '/export') return exportTemplate(ctx, options);
   if (verb === '/configure') return configure(ctx, options);
+  if (verb === '/import') return importTemplate(ctx, options);
+  if (verb === '/generaterollback') return generateRollback(ctx, options);
   return SYNTAX;
 }

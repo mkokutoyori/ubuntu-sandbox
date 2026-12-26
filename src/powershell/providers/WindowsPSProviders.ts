@@ -504,6 +504,13 @@ class WindowsSmbAdapter implements ISmbProvider {
     const result = this.pc.smbServerConfiguration.set(name, value);
     return 'message' in result ? { ok: false, message: result.message } : { ok: true, message: '' };
   }
+  clientConfiguration(): Array<[string, boolean | number | string]> {
+    return this.pc.smbClientConfiguration.snapshot();
+  }
+  setClientConfiguration(name: string, value: boolean | number | string): { ok: boolean; message: string } {
+    const result = this.pc.smbClientConfiguration.set(name, value);
+    return 'message' in result ? { ok: false, message: result.message } : { ok: true, message: '' };
+  }
 
   private toShareInfo(view: { name: string; path: string; description: string; special: boolean; encryptData: boolean }): SmbShareInfo {
     return { name: view.name, path: view.path, description: view.description, special: view.special, encryptData: view.encryptData };

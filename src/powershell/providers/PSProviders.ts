@@ -292,6 +292,8 @@ export interface ISmbProvider {
   unmapDrive?(target: string): boolean;
   serverConfiguration?(): Array<[string, boolean | number | string]>;
   setServerConfiguration?(name: string, value: boolean | number | string): { ok: boolean; message: string };
+  clientConfiguration?(): Array<[string, boolean | number | string]>;
+  setClientConfiguration?(name: string, value: boolean | number | string): { ok: boolean; message: string };
 }
 
 // ── AD DS (Active Directory Domain Services) ────────────────────────────────

@@ -152,6 +152,7 @@ export function describeCountryCode(code: number): string {
 }
 
 const RIGHT_CHECKED_LOGONS: ReadonlyMap<number, { readonly token: TokenLogon; readonly right: LogonKind }> = new Map([
+  [2, { token: 'interactive', right: 'interactive' }],
   [3, { token: 'network', right: 'network' }],
   [8, { token: 'network', right: 'network' }],
   [10, { token: 'remote-interactive', right: 'remote-interactive' }],

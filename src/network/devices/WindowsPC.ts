@@ -432,6 +432,8 @@ import { oracleWantedBy } from '@/adapters/oracle/OraclePlatform';
 import { installOracleClientHooks } from './linux/oracleClientHooks';
 import { runOrapki } from '../oracle-net/orapki';
 import { SmbServerConfiguration } from './windows/SmbServerConfiguration';
+import { SmbClientConfiguration } from './windows/SmbClientConfiguration';
+import type { SmbParameterStore } from './windows/SmbConfiguration';
 import { windowsDialectRevision } from './windows/server/smb/SmbDialect';
 import type { HostCapableDevice } from '@/network';
 import { ERROR_BAD_NETPATH, ERROR_PATH_NOT_FOUND } from './windows/win32ErrorText';
@@ -450,6 +452,7 @@ import { padToWidth } from '@/network/devices/shells/cli/TextTable';
  */
 /** Le pas du planificateur de tâches — la minute, comme sous Windows. */
 const LANMAN_SERVER_PARAMETERS = 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\LanmanServer\\Parameters';
+const LANMAN_WORKSTATION_PARAMETERS = 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters';
 const TASK_TICK_MS = 60_000;
 const S4U_LOGON: WindowsLogonDetails = {
   processName: SSHD_EXECUTABLE, logonProcess: 'sshd', authenticationPackage: 'MICROSOFT_AUTHENTICATION_PACKAGE_V1_0',
@@ -786,13 +789,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   );
   /** SMB share table (`net share` / `New-SmbShare`) — instance-owned (PRD-Windows-Server.md §7 risk 6). */
   readonly smbShares: SmbShareTable = new SmbShareTable((principal) => this.principalKey(principal));
-  readonly smbServerConfiguration = new SmbServerConfiguration({
-    read: (name) => {
-      const value = readRegistryValue(this.registry, LANMAN_SERVER_PARAMETERS, name);
-      return value === undefined ? undefined : Number(value);
-    },
-    write: (name, value) => { this.registry.setValue(parseRegistryAddress(LANMAN_SERVER_PARAMETERS)!, name, 'DWord', value); },
-  });
+  readonly smbServerConfiguration = new SmbServerConfiguration(this.smbParametersUnder(LANMAN_SERVER_PARAMETERS));
+  readonly smbClientConfiguration = new SmbClientConfiguration(this.smbParametersUnder(LANMAN_WORKSTATION_PARAMETERS));
   /** `net use` drive-letter mappings — instance-owned. */
   netUseTable: Map<string, NetUseEntry> = new Map();
   private readonly networkDrives = new WeakMap<NetUseEntry, NetworkDrive>();
@@ -2557,7 +2555,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const apReq = this.smbServiceTicket(username, serverName);
     return dialSmbShare({
       tcpStack: this.getTcpStack(), targetIp, shareName, username, password, workstation: this.hostname, ...(apReq === null ? { ntlmV1: sendsNtlmV1(this.registry) } : { apReq }), ...requirements,
+      sign: requirements.sign === true || this.smbClientConfiguration.get('RequireSecuritySignature') === true,
     });
+  }
+
+  private smbParametersUnder(key: string): SmbParameterStore {
+    return {
+      read: (name) => {
+        const value = readRegistryValue(this.registry, key, name);
+        return value === undefined ? undefined : Number(value);
+      },
+      write: (name, value) => { this.registry.setValue(parseRegistryAddress(key)!, name, 'DWord', value); },
+    };
   }
 
   private smbServiceTicket(username: string, serverName: string): Uint8Array | null {
@@ -4037,8 +4046,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * the {@link Equipment} stub so SSH (and any future caller) can authenticate
    * a Windows account without reaching into the private user manager.
    */
-  checkPassword(username: string, password: string): boolean {
-    return this.userMgr.checkPassword(username, password);
+  checkPassword(username: string, password: string, logonType = 2): boolean {
+    return this.userMgr.checkPassword(username, password, logonType);
   }
 
   /** Look up a local account without reaching into the private user manager — used by `runas`'s interactive validation (WindowsTerminalSession.tryStartRunasInteractive). */

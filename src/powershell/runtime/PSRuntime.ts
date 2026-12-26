@@ -92,6 +92,7 @@ import type {
 } from '@/powershell/parser/PSASTNode';
 import { isScriptBlockValue } from '@/powershell/parser/PSASTNode';
 import { findInstalledModule, type InstalledModule } from '@/powershell/runtime/ModulePath';
+import { switchParametersOf } from '@/powershell/runtime/semantics/SwitchParameters';
 import { asHashtable, asObject, isHashtable } from '@/powershell/runtime/PSHashtable';
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -4358,7 +4359,7 @@ export class PSRuntime {
         }
         throw bindingFailure;
       }
-      positional = this.returnSwitchArguments(cmdlet.switchParameters ?? [], cmdletNamed, positional, slots);
+      positional = this.returnSwitchArguments(switchParametersOf(cmdlet), cmdletNamed, positional, slots);
       const declared = new Set(
         ((cmdlet.parameters ?? []) as readonly string[]).map(p => p.toLowerCase()));
       for (const commun of ['whatif', 'confirm'] as const) {
