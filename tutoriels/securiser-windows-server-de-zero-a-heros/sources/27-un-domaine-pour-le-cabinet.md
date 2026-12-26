@@ -62,7 +62,7 @@ Regardez bien la deuxième ligne : le serveur DNS de cette machine, c'est **elle
 
 {{step:ch27-muet}}
 
-Le nom est bon, mais le poste de la comptabilité ne répond pas. Un câble mal branché ? Non : souvenez-vous du chapitre 23. Notre routeur ne laisse passer entre les deux réseaux que ce que nous avons autorisé, et personne ne lui a parlé de ce nouveau serveur. Il fait exactement son travail, et c'est à nous de faire le nôtre.
+Le nom est bon, mais le poste de la comptabilité reste injoignable. Un câble mal branché ? Lisez bien qui parle : ces réponses viennent de `192.168.20.1`, c'est-à-dire du routeur. C'est lui qui nous dit non. Souvenez-vous du chapitre 23 : il ne laisse passer entre les deux réseaux que ce que nous avons autorisé, et personne ne lui a parlé de ce nouveau serveur. Il fait exactement son travail, et c'est à nous de faire le nôtre.
 
 Les postes parleront sans cesse à leur contrôleur, dans les deux sens et sur beaucoup de ports. Sur `R-ARPEGE`, nous ouvrons donc le passage vers **cette seule adresse**, avant les lignes qui interdisent. (Si vous venez d'ouvrir le lab, passez d'abord par `enable` et le mot de passe du chapitre 23.)
 

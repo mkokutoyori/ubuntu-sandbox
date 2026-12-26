@@ -98,6 +98,6 @@ describe('cmd: start / setx / schtasks / nbtstat / wmic / reg', () => {
     // PowerShell interpreter sees via the registry provider.
     const reg = (p as unknown as { registry: { getItemProperty(p: string): string } }).registry;
     const dump = reg.getItemProperty('HKCU:\\Software\\CohReg');
-    expect(dump).toContain('CohReg');
+    expect(dump).toMatch(/^Version\s*: 1\.0\.0$/m);
   });
 });
