@@ -339,15 +339,6 @@ OpenSSH rend par `kex_exchange_identification: Connection closed by
 remote host`) n'est pas source : la documentation Cisco n'est pas
 joignable d'ici. Le livre ne montre pas ce refus.
 
-### [linux] le terminal par defaut est a la fois une console et un pseudo-terminal
-
-Mesure en portant `under_ssh` de ufw. `who` et `last` montrent une connexion
-console sur `tty1`, mais `tty` repond `/dev/pts/0`, et le shell n'a pas de
-processus `login` pour parent : il est rattache a `systemd` (pid 1). Il etait
-rattache au maitre `sshd`, ce qui faisait croire a tout programme qui remonte
-ses parents (ufw `under_ssh`) que la console etait une session ssh. Une vraie
-console Ubuntu est `systemd -> login -> -bash` sur `tty1`. Le corriger change
-le terminal de chaque test qui lit `ps`, `/proc/<pid>/stat` ou `tty`.
 
 ### [dns] le stub de systemd-resolved : ce que la version 255 reelle fait encore en plus
 Le stub relaie tous les types, tient le cache dans le `DnsCache` partage, passe le serveur suivant quand le courant se tait et s'y tient (`Current DNS Server`), recopie les sections authority et
