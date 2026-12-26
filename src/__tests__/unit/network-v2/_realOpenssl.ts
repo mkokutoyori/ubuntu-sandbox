@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decodeCompleteRecords, encodeRecords } from '@/network/http/https/TlsRecordWire';
+import { alertToRecord } from '@/network/tls/alerts';
 import { encryptApplicationData, decryptApplicationData } from '@/network/http/https/ApplicationDataCipher';
 import { bytesToUtf8, utf8ToBytes } from '@/crypto/encoding';
 import type { TlsClientSession } from '@/network/tls/TlsClientSession';
@@ -122,6 +123,11 @@ export async function runSimClient(
   });
   socket.write(encodeRecords(client.start()));
   await outcome;
+  if (client.result === 'success' && !socket.destroyed) {
+    const farewell = encryptApplicationData(client.clientTraffic(), clientSequence, alertToRecord({ level: 'warning', description: 'close_notify' }).fragment, 'alert');
+    socket.write(encodeRecords(farewell.records));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
   socket.destroy();
   return { steps, response };
 }

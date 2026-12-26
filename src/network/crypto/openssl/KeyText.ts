@@ -1,3 +1,4 @@
+import { isRawKeyAlgorithm, rawKeyOf, type RawKeyAlgorithm } from '@/network/pki/rawKeys';
 import { materialToDhPrivate, materialToDhPublic, type DhParameters } from '@/crypto/dh/keys';
 import { namedGroupOf } from '@/crypto/dh/modp';
 import { materialToDsaPrivate, materialToDsaPublic, type DsaDomain, type DsaGenerationProof } from '@/crypto/dsa';
@@ -7,7 +8,7 @@ import { bitLength } from '@/crypto/numbers/primes';
 import { materialToPrivateKey, materialToPublicKey, modInverse, rsaFactors } from '@/crypto/rsa';
 import { encodedPoint, NAMED_CURVE_ENCODING } from '@/network/pki/der/EcEncoding';
 import {
-  materialToEd25519Public, materialToEd25519Seed, materialToX25519Point, materialToX25519Scalar, type PkiPrivateKey, type PkiPublicKey,
+  type PkiPrivateKey, type PkiPublicKey,
 } from '@/network/pki/PkiKeyPair';
 import { DEFAULT_PSS_RESTRICTIONS, type SignatureDigest } from '@/network/pki/signatureAlgorithms';
 import { curveOfEngine, curveTrailer } from './OpenSslCurves';
@@ -57,10 +58,8 @@ export function publicKeyText(key: PkiPublicKey): string[] {
   if (rsa !== null) {
     return [`Public-Key: (${bitLength(rsa.n)} bit)`, ...labeledBignumLines('Modulus:', rsa.n), ...labeledBignumLines('Exponent:', rsa.e), ...pssLines(key)];
   }
-  const edwards = materialToEd25519Public(key.material);
-  if (edwards !== null) return ['ED25519 Public-Key:', ...bytesSection('pub:', edwards)];
-  const montgomery = materialToX25519Point(key.material);
-  if (montgomery !== null) return ['X25519 Public-Key:', ...bytesSection('pub:', montgomery)];
+  const raw = rawKeyOf(key.material);
+  if (raw !== null) return [`${raw.algorithm.toUpperCase()} Public-Key:`, ...bytesSection('pub:', raw.point)];
   const exchange = materialToDhPublic(key.material);
   if (exchange !== null) {
     return [`DH Public-Key: (${bitLength(exchange.prime)} bit)`, ...labeledBignumLines('public-key:', exchange.y), ...fieldParametersLines(exchange)];
@@ -89,11 +88,8 @@ export function privateKeyText(key: PkiPrivateKey): string[] {
       ...pssLines(key),
     ];
   }
-  const seed = materialToEd25519Seed(key.material);
-  const edwards = materialToEd25519Public(key.material);
-  if (seed !== null && edwards !== null) return ['ED25519 Private-Key:', ...bytesSection('priv:', seed), ...bytesSection('pub:', edwards)];
-  const [scalar, montgomery] = [materialToX25519Scalar(key.material), materialToX25519Point(key.material)];
-  if (scalar !== null && montgomery !== null) return ['X25519 Private-Key:', ...bytesSection('priv:', scalar), ...bytesSection('pub:', montgomery)];
+  const raw = rawKeyOf(key.material);
+  if (raw !== null && raw.secret !== null) return [`${raw.algorithm.toUpperCase()} Private-Key:`, ...bytesSection('priv:', raw.secret), ...bytesSection('pub:', raw.point)];
   const exchange = materialToDhPrivate(key.material);
   if (exchange !== null) {
     return [
@@ -117,13 +113,23 @@ export function privateKeyText(key: PkiPrivateKey): string[] {
 
 
 const ALGORITHM_NAMES: Readonly<Record<PkiPublicKey['algorithm'], string>> = {
-  rsa: 'rsaEncryption', ecdsa: 'id-ecPublicKey', ed25519: 'ED25519', dsa: 'dsaEncryption',
-  dh: 'dhKeyAgreement', x25519: 'X25519',
+  rsa: 'rsaEncryption', ecdsa: 'id-ecPublicKey', ed25519: 'ED25519', ed448: 'ED448', dsa: 'dsaEncryption',
+  dh: 'dhKeyAgreement', x25519: 'X25519', x448: 'X448',
 };
 
 export const publicKeyAlgorithmName = ({ algorithm, pss }: PkiPublicKey): string => (pss === undefined ? ALGORITHM_NAMES[algorithm] : 'rsassaPss');
 
+const SHORT_NAMES: Readonly<Record<string, string>> = { dsaEncryption: 'DSA', rsassaPss: 'RSASSA-PSS' };
+
+export function publicKeyAlgorithmShortName(key: PkiPublicKey): string {
+  const name = publicKeyAlgorithmName(key);
+  return SHORT_NAMES[name] ?? name;
+}
+
+const RAW_KEY_BITS: Readonly<Record<RawKeyAlgorithm, number>> = { ed25519: 256, ed448: 456, x25519: 253, x448: 448 };
+
 export function publicKeyBits(key: PkiPublicKey): number {
+  if (isRawKeyAlgorithm(key.algorithm)) return RAW_KEY_BITS[key.algorithm];
   const modulus = materialToPublicKey(key.material)?.n ?? materialToDsaPublic(key.material)?.p ?? materialToDhPublic(key.material)?.prime;
   return modulus === undefined ? materialToEcPublic(key.material)?.curve.orderBits ?? 256 : bitLength(modulus);
 }

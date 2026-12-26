@@ -23,6 +23,7 @@ function hashOf(name: PrfHash | MacHash): HashAlgorithm {
     case 'SHA384': return SHA384;
     case 'SHA256': return SHA256;
     case 'SHA1': return SHA1;
+    case 'MD5': return MD5;
     default: throw new RangeError(`no hash for ${name}`);
   }
 }
@@ -81,6 +82,7 @@ function cipherShape(suite: LegacySuiteDefinition): CipherShape {
     case 'AES_128_CBC': return { encKeyLength: 16, blockSize: 16, fixedIvLength: 16 };
     case 'AES_256_CBC': return { encKeyLength: 32, blockSize: 16, fixedIvLength: 16 };
     case '3DES_EDE_CBC': return { encKeyLength: 24, blockSize: 8, fixedIvLength: 8 };
+    case 'NULL': return { encKeyLength: 0, blockSize: 0, fixedIvLength: 0 };
     default: throw new RangeError(`cipher ${suite.cipher} is not implemented`);
   }
 }
@@ -154,6 +156,7 @@ export class LegacyRecordProtection {
     private readonly version: LegacyVersion,
     private readonly suite: LegacySuiteDefinition,
     private readonly keys: DirectionKeys,
+    private readonly encryptsThenMacs = false,
   ) {
     this.chainIv = keys.fixedIv;
   }
@@ -161,7 +164,7 @@ export class LegacyRecordProtection {
   get cipherSuite(): string { return this.suite.name; }
 
   afresh(): LegacyRecordProtection {
-    return new LegacyRecordProtection(this.version, this.suite, this.keys);
+    return new LegacyRecordProtection(this.version, this.suite, this.keys, this.encryptsThenMacs);
   }
 
   private header(record: TlsRecord, length: number, seq: number): Uint8Array {
@@ -189,12 +192,27 @@ export class LegacyRecordProtection {
 
   seal(seq: number, record: TlsRecord): TlsRecord {
     const absolute = seq + this.sequenceBase;
+    if (this.suite.cipher === 'NULL') return this.sealPlain(absolute, record);
     return this.suite.mac === 'AEAD' ? this.sealAead(absolute, record) : this.sealCbc(absolute, record);
   }
 
   open(seq: number, record: TlsRecord): TlsRecord | null {
     const absolute = seq + this.sequenceBase;
+    if (this.suite.cipher === 'NULL') return this.openPlain(absolute, record);
     return this.suite.mac === 'AEAD' ? this.openAead(absolute, record) : this.openCbc(absolute, record);
+  }
+
+  private sealPlain(seq: number, record: TlsRecord): TlsRecord {
+    return {
+      ...record, legacyVersion: PROTOCOL_VERSION_WIRE[this.version], fragment: concatBytes([record.fragment, this.macOf(record, record.fragment, seq)]),
+    };
+  }
+
+  private openPlain(seq: number, record: TlsRecord): TlsRecord | null {
+    const contentLength = record.fragment.length - macLength(this.suite.mac);
+    if (contentLength < 0) return null;
+    const content = record.fragment.slice(0, contentLength);
+    return constantTimeEqual(record.fragment.slice(contentLength), this.macOf(record, content, seq)) ? { ...record, fragment: content } : null;
   }
 
   private aeadTagLength(): number {
@@ -264,7 +282,7 @@ export class LegacyRecordProtection {
   private sealCbc(seq: number, record: TlsRecord): TlsRecord {
     const shape = cipherShape(this.suite);
     const block = shape.blockSize;
-    const mac = this.macOf(record, record.fragment, seq);
+    const mac = this.encryptsThenMacs ? new Uint8Array(0) : this.macOf(record, record.fragment, seq);
     const unpadded = record.fragment.length + mac.length + 1;
     const padLength = (block - (unpadded % block)) % block;
     const plain = concatBytes([record.fragment, mac, new Uint8Array(padLength + 1).fill(padLength)]);
@@ -278,9 +296,10 @@ export class LegacyRecordProtection {
       encrypted.set(previous, offset);
     }
     if (this.version === '1.0') this.chainIv = previous;
+    const sealed = explicitIv ? concatBytes([explicitIv, encrypted]) : encrypted;
     return {
       ...record, legacyVersion: PROTOCOL_VERSION_WIRE[this.version],
-      fragment: explicitIv ? concatBytes([explicitIv, encrypted]) : encrypted,
+      fragment: this.encryptsThenMacs ? concatBytes([sealed, this.macOf(record, sealed, seq)]) : sealed,
     };
   }
 
@@ -288,7 +307,10 @@ export class LegacyRecordProtection {
     const shape = cipherShape(this.suite);
     const block = shape.blockSize;
     const explicit = this.version === '1.0' ? 0 : block;
-    const body = record.fragment;
+    const outerMac = this.encryptsThenMacs ? macLength(this.suite.mac) : 0;
+    if (record.fragment.length < outerMac) return null;
+    const body = record.fragment.slice(0, record.fragment.length - outerMac);
+    if (this.encryptsThenMacs && !constantTimeEqual(record.fragment.slice(body.length), this.macOf(record, body, seq))) return null;
     if (body.length < explicit + block || (body.length - explicit) % block !== 0) return null;
     let previous = this.version === '1.0' ? this.chainIv : body.subarray(0, block);
     const plain = new Uint8Array(body.length - explicit);
@@ -301,7 +323,7 @@ export class LegacyRecordProtection {
     }
     if (this.version === '1.0') this.chainIv = previous.slice();
     const padLength = plain[plain.length - 1];
-    const macLen = macLength(this.suite.mac);
+    const macLen = this.encryptsThenMacs ? 0 : macLength(this.suite.mac);
     if (plain.length < macLen + padLength + 1) return null;
     let paddingValid = true;
     for (let i = plain.length - padLength - 1; i < plain.length; i++) {
@@ -310,7 +332,7 @@ export class LegacyRecordProtection {
     const contentLength = plain.length - macLen - padLength - 1;
     const content = plain.slice(0, contentLength);
     const mac = plain.slice(contentLength, contentLength + macLen);
-    const expected = this.macOf(record, content, seq);
+    const expected = this.encryptsThenMacs ? mac : this.macOf(record, content, seq);
     if (!paddingValid || !constantTimeEqual(mac, expected)) return null;
     return { ...record, fragment: content };
   }

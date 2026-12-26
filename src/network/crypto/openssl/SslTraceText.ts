@@ -39,7 +39,9 @@ const FRAGMENT_TEXTS: Readonly<Record<number, string>> = {
 const EXCHANGE_MODES: Readonly<Record<number, string>> = { 0: 'psk_ke', 1: 'psk_dhe_ke' };
 const CERTIFICATE_TYPES: Readonly<Record<number, string>> = { 1: 'rsa_sign', 2: 'dss_sign', 3: 'rsa_fixed_dh', 4: 'dss_fixed_dh', 64: 'ecdsa_sign' };
 
-export type KeyExchangeName = 'rsa' | 'DHE' | 'ECDHE';
+export type KeyExchangeName = 'rsa' | 'DHE' | 'ECDHE' | 'PSK' | 'RSAPSK' | 'DHEPSK' | 'ECDHEPSK';
+
+const secretOf = (name: KeyExchangeName): string => (name === 'PSK' ? '' : name.replace(/PSK$/, '').toLowerCase());
 
 const cipherText = (code: number): string => TLS13_CIPHERS.find(({ id }) => (id & 0xffff) === code)?.name ?? cipherByCode(code)?.standardName ?? legacySuiteByCode(code)?.name
   ?? SIGNALLING_SUITES[code] ?? 'UNKNOWN';
@@ -192,20 +194,24 @@ class TracePrinter {
 
   private serverKeyExchange(indent: number, reader: TlsReader): void {
     this.put(indent, `KeyExchangeAlgorithm=${this.exchange}`);
-    if (this.exchange === 'DHE') for (const name of ['dh_p', 'dh_g', 'dh_Ys']) this.vector(indent + 2, name, reader, 2);
-    else {
+    const secret = secretOf(this.exchange);
+    if (this.exchange.endsWith('PSK')) this.vector(indent + 2, 'psk_identity_hint', reader, 2);
+    if (secret === 'dhe') for (const name of ['dh_p', 'dh_g', 'dh_Ys']) this.vector(indent + 2, name, reader, 2);
+    else if (secret === 'ecdhe') {
       reader.u8();
       const curve = reader.u16();
       this.put(indent + 2, `named_curve: ${GROUP_TEXTS[curve] ?? 'UNKNOWN'} (${curve})`);
       this.vector(indent + 2, 'point', reader, 1);
     }
-    this.signature(indent, reader);
+    if (!reader.done) this.signature(indent, reader);
   }
 
   private clientKeyExchange(indent: number, reader: TlsReader): void {
     this.put(indent, `KeyExchangeAlgorithm=${this.exchange}`);
-    if (this.exchange === 'rsa') this.vector(indent + 2, 'EncryptedPreMasterSecret', reader, 2);
-    else this.vector(indent + 2, this.exchange === 'DHE' ? 'dh_Yc' : 'ecdh_Yc', reader, this.exchange === 'DHE' ? 2 : 1);
+    const secret = secretOf(this.exchange);
+    if (this.exchange.endsWith('PSK')) this.vector(indent + 2, 'psk_identity', reader, 2);
+    if (secret === 'rsa') this.vector(indent + 2, 'EncryptedPreMasterSecret', reader, 2);
+    else if (secret !== '') this.vector(indent + 2, secret === 'dhe' ? 'dh_Yc' : 'ecdh_Yc', reader, secret === 'dhe' ? 2 : 1);
   }
 
   private certificateRequest(indent: number, reader: TlsReader): void {

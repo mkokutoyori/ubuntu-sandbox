@@ -5,6 +5,7 @@ import { TlsClientSession, type CertificateSelection, type RequestedClientCertif
 import { CertificateVerifier } from '../pki/CertificateVerifier';
 import type { PeerSignature } from './signature13';
 import type { TcpStack } from '../tcp/TcpStack';
+import type { LegacyMaster, LegacyPskClient } from './legacy/LegacyHandshake';
 import type { ExternalPsk, SessionTicket } from './sessionTickets';
 import type { ResumableLegacySession } from './legacy/legacySessions';
 import type { PkiPrivateKey } from '../pki/PkiKeyPair';
@@ -28,7 +29,7 @@ export interface TlsHandshakeDetails {
   readonly resumed: boolean;
   readonly earlyData: 'accepted' | 'rejected' | 'not-sent';
   readonly certificateRequest: RequestedClientCertificate | null;
-  readonly legacyMaster: { readonly secret: string; readonly extended: boolean } | null;
+  readonly legacyMaster: LegacyMaster | null;
   readonly sentServerName: string | null;
   readonly keyingMaterial: Uint8Array | null;
 }
@@ -65,6 +66,7 @@ export interface TlsProbeOptions {
   readonly keepOpen?: boolean;
   readonly resumptionTicket?: SessionTicket;
   readonly externalPsk?: ExternalPsk;
+  readonly legacyPsk?: LegacyPskClient;
   readonly legacySession?: ResumableLegacySession;
   readonly earlyData?: Uint8Array;
   readonly alpn?: readonly string[];
@@ -87,6 +89,9 @@ export interface TlsProbeOptions {
   readonly additionalExtensions?: readonly number[];
   readonly sendsFallbackSignal?: boolean;
   readonly offersSessionTicket?: boolean;
+  readonly encryptThenMac?: boolean;
+  readonly opensslHello?: boolean;
+  readonly allowPskWithoutDhe?: boolean;
   readonly allowsUnsafeLegacyRenegotiation?: boolean;
   readonly maxFragmentLength?: number;
   readonly maxSendFragment?: number;
@@ -137,6 +142,8 @@ export function probeTlsPeer(
     ...(options.sendsFallbackSignal === true ? { sendsFallbackSignal: true } : {}),
     ...(options.middleboxCompatibility === true ? { middleboxCompatibility: true } : {}),
     ...(options.recordPadding ? { recordPadding: options.recordPadding } : {}),
+    ...(options.allowPskWithoutDhe === true ? { allowPskWithoutDhe: true } : {}),
+    ...(options.encryptThenMac === false ? { encryptThenMac: false } : {}), ...(options.opensslHello === true ? { opensslHello: true } : {}),
     ...(options.offersSessionTicket === false ? { offersSessionTicket: false } : {}),
     ...(options.allowsUnsafeLegacyRenegotiation === true ? { allowUnsafeLegacyRenegotiation: true } : {}),
     ...(options.maxFragmentLength !== undefined ? { maxFragmentLength: options.maxFragmentLength } : {}),
@@ -150,6 +157,7 @@ export function probeTlsPeer(
     ...(options.requestStatus ? { collectOcspStaple: true } : {}),
     ...(options.resumptionTicket ? { resumptionTicket: options.resumptionTicket } : {}),
     ...(options.externalPsk ? { externalPsk: options.externalPsk } : {}),
+    ...(options.legacyPsk ? { legacyPsk: options.legacyPsk } : {}),
     ...(options.legacySession ? { legacySession: options.legacySession } : {}),
     ...(options.resumptionTicket && options.earlyData ? { earlyData: options.earlyData } : {}),
   });
@@ -186,25 +194,28 @@ export function probeTlsPeer(
   const keepOpen = completed && options.keepOpen === true;
   if (!keepOpen) socket.close();
 
+  const { exporter } = options;
+  const details: TlsProbeOutcome['details'] = {
+    peerSignature: session.peerSignature, serverTempKey: session.serverTempKey, bytesRead, bytesWritten,
+    alpn: session.negotiatedAlpnProtocol, verificationReason: session.peerVerificationReason,
+    legacySession: session.exportLegacySession(),
+    ticket: session.receivedTicket,
+    resumed: session.pskResumed || session.legacyResumed,
+    certificateRequest: session.certificateRequest, legacyMaster: session.legacyMaster, sentServerName: options.servername ?? null,
+    keyingMaterial: exporter === undefined ? null : session.exportKeyingMaterial(exporter.label, new Uint8Array(0), exporter.length),
+    earlyData: session.earlyDataAccepted === true && session.pskResumed ? 'accepted' : session.rejectedEarlyData !== null ? 'rejected' : 'not-sent',
+  };
   if (certificate === null && !completed) {
     return {
       ok: false,
       reason: session.lacksProtocol ? 'no protocols available' : answeredInClear ? 'wrong version number' : session.lastAlert?.description ?? 'no certificate presented',
       certificate: null, cipherSuite, protocolVersion, ...(clearText === undefined ? {} : { clearText }), ...(tracer === null ? {} : { tracer }), alert: session.peerAlert?.description ?? null, verified: false, bytesRead, bytesWritten,
+      ...(details.legacyMaster === null ? {} : { details }),
     };
   }
-  const { exporter } = options;
   return { ok: true, completed, peerAccepted: session.peerVerified || options.abortsOnUntrustedPeer !== true, ...(clearText === undefined ? {} : { clearText }), ...(tracer === null ? {} : { tracer }), certificate, cipherSuite, protocolVersion, alert, verified: succeeded, staple: session.receivedStaple, ...(received ? { received } : {}), chain: session.peerCertificateChain,
     ...(keepOpen ? { channel } : {}),
-    details: {
-      peerSignature: session.peerSignature, serverTempKey: session.serverTempKey, bytesRead, bytesWritten,
-      alpn: session.negotiatedAlpnProtocol, verificationReason: session.peerVerificationReason,
-      legacySession: session.exportLegacySession(),
-      ticket: session.receivedTicket,
-      resumed: session.pskResumed || session.legacyResumed,
-      certificateRequest: session.certificateRequest, legacyMaster: session.legacyMaster, sentServerName: options.servername ?? null,
-      keyingMaterial: exporter === undefined ? null : session.exportKeyingMaterial(exporter.label, new Uint8Array(0), exporter.length),
-      earlyData: session.earlyDataAccepted === true && session.pskResumed ? 'accepted' : session.rejectedEarlyData !== null ? 'rejected' : 'not-sent',
-    } };
+    details,
+  };
 }
 

@@ -13,6 +13,8 @@ export interface LegacySessionState {
   readonly extendedMasterSecret: boolean;
   readonly createdAt: number;
   readonly lifetimeSeconds: number;
+  readonly pskIdentity?: string;
+  readonly pskHint?: string;
 }
 
 export interface ResumableLegacySession {

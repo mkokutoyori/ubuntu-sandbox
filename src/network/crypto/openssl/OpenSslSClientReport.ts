@@ -125,10 +125,12 @@ export function sessionOf(connection: PeerConnection): SslSessionFields | null {
   if (details?.ticket) return ticketToSslSession(details.ticket, context);
   if (details?.legacySession) return { ...legacyToSslSession(details.legacySession, context), timeout: SESSION_TIMEOUT_SECONDS };
   const suite = cipherSuite === null ? undefined : legacySuiteByName(cipherSuite);
-  if (outcome.completed !== true || !details?.legacyMaster || suite === undefined) return null;
+  if (!details?.legacyMaster || suite === undefined) return null;
   return {
     protocolVersion: PROTOCOL_VERSION_WIRE[connectedVersion(connection) as LegacyVersion], cipherId: suite.code, sessionId: new Uint8Array(0),
     masterKey: hexToBytes(details.legacyMaster.secret), time: Math.floor(now / 1000), timeout: SESSION_TIMEOUT_SECONDS, verifyResult: verification,
+    ...(details.legacyMaster.pskHint === undefined ? {} : { pskIdentityHint: details.legacyMaster.pskHint }),
+    ...(details.legacyMaster.pskIdentity === undefined ? {} : { pskIdentity: details.legacyMaster.pskIdentity }),
     ticketLifetimeHint: 0, ticketAgeAdd: 0, maxEarlyData: 0, ...(details.legacyMaster.extended ? { flags: EXTENDED_MASTER_SECRET_FLAG } : {}),
   };
 }
@@ -164,7 +166,7 @@ export function connectionReport(connection: PeerConnection, settings: ReportSet
   const { outcome } = connection;
   const { details, cipherSuite, protocolVersion } = outcome;
   const version = connectedVersion(connection);
-  const established = cipherSuite !== null && (version === '1.3' || outcome.completed === true);
+  const established = cipherSuite !== null && (version === '1.3' || outcome.completed === true || details?.legacyMaster != null);
   const peer = acceptedPeer(connection);
   return [
     ...(full ? peerLines(connection, settings) : []), ...verificationLines(connection), '---',

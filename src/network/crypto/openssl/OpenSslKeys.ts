@@ -213,7 +213,7 @@ export function privateKeyIsConsistent(key: PkiPrivateKey): boolean {
   return publicKeyOf(key).material !== key.material;
 }
 
-const KEY_TYPE_NAMES: Readonly<Record<PkiPrivateKey['algorithm'], string>> = { rsa: 'RSA', ecdsa: 'EC', ed25519: 'ED25519', dsa: 'DSA', dh: 'DH', x25519: 'X25519' };
+const KEY_TYPE_NAMES: Readonly<Record<PkiPrivateKey['algorithm'], string>> = { rsa: 'RSA', ecdsa: 'EC', ed25519: 'ED25519', ed448: 'ED448', dsa: 'DSA', dh: 'DH', x25519: 'X25519', x448: 'X448' };
 
 export function keyTypeName(key: Pick<PkiPrivateKey, 'algorithm' | 'pss'>): string {
   return key.pss !== undefined ? 'RSA-PSS' : KEY_TYPE_NAMES[key.algorithm];

@@ -77,6 +77,7 @@ export function sslSessionToResumable(fields: SslSessionFields): LoadedSession {
     id: bytesToHex(fields.sessionId), version, suiteName: suite.name, master: bytesToHex(fields.masterKey),
     extendedMasterSecret: ((fields.flags ?? 0) & EXTENDED_MASTER_SECRET_FLAG) !== 0,
     createdAt: fields.time * 1000, lifetimeSeconds: fields.timeout,
+    ...(fields.pskIdentity === undefined ? {} : { pskIdentity: fields.pskIdentity }), ...(fields.pskIdentityHint === undefined ? {} : { pskHint: fields.pskIdentityHint }),
   };
   const peers: X509Certificate[] = fields.peerDer ? [decodeCertificate(fields.peerDer)] : [];
   return {
@@ -97,6 +98,7 @@ export function legacyToSslSession(session: ResumableLegacySession, context: Ses
     ...(context.peer ? { peerDer: encodeCertificate(context.peer) } : {}),
     verifyResult: context.verifyResult,
     ...(context.serverName !== undefined ? { hostname: context.serverName } : {}),
+    ...(session.state.pskHint === undefined ? {} : { pskIdentityHint: session.state.pskHint }), ...(session.state.pskIdentity === undefined ? {} : { pskIdentity: session.state.pskIdentity }),
     ticketLifetimeHint: session.ticket ? session.state.lifetimeSeconds : 0,
     ...(session.ticket ? { ticket: hexToBytes(session.ticket) } : {}),
     ...(session.state.extendedMasterSecret ? { flags: EXTENDED_MASTER_SECRET_FLAG } : {}),

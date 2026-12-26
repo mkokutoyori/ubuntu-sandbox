@@ -236,14 +236,19 @@ export type Recovered = { readonly ok: true; readonly block: Uint8Array } | { re
 
 const PUBLIC_PADDING_FAILED = rsaError(0x72, 'rsa_ossl_public_decrypt', 'padding check failed', 'rsa_ossl.c', 599);
 
+function signatureOutOfRange(modulus: bigint, signature: Uint8Array): QueuedError | null {
+  if (signature.length > byteLength(modulus)) return rsaError(0x6c, 'rsa_ossl_public_decrypt', 'data greater than mod len', 'rsa_ossl.c', 555);
+  return beToBig(signature) >= modulus ? rsaError(0x84, 'rsa_ossl_public_decrypt', 'data too large for modulus', 'rsa_ossl.c', 563) : null;
+}
+
 export function recoverSignedBlock(key: PkiPublicKey, signature: Uint8Array, provider: QueuedError | null): Recovered {
   const trail = provider === null ? [] : [provider];
   const rsa = materialToPublicKey(key.material);
   if (rsa === null) return failed();
   const k = byteLength(rsa.n);
+  const outOfRange = signatureOutOfRange(rsa.n, signature);
+  if (outOfRange !== null) return failed(outOfRange, ...trail);
   const s = beToBig(signature);
-  if (signature.length > k) return failed(rsaError(0x6c, 'rsa_ossl_public_decrypt', 'data greater than mod len', 'rsa_ossl.c', 555), ...trail);
-  if (s >= rsa.n) return failed(rsaError(0x84, 'rsa_ossl_public_decrypt', 'data too large for modulus', 'rsa_ossl.c', 563), ...trail);
   const em = bigToBe(modPow(s, rsa.e, rsa.n), k);
   const refuse = (code: number, reason: string, line: number): Recovered =>
     failed(rsaError(code, 'RSA_padding_check_PKCS1_type_1', reason, 'rsa_pk1.c', line), PUBLIC_PADDING_FAILED, ...trail);
@@ -265,6 +270,7 @@ const PSS_RECOVERY_ERRORS: Readonly<Record<PssRecoveryFailure, QueuedError>> = {
   'salt-length': rsaError(0x87, PSS_VERIFY, 'salt length recovery failed', 'rsa_pss.c', 112),
 };
 const PROVIDER_PSS_VERIFY: QueuedError = { ...PROVIDER_RSA_VERIFY, line: 816 };
+const PROVIDER_PSS_DECRYPT: QueuedError = { ...PROVIDER_RSA_VERIFY, line: 808 };
 
 function verifyPss(
   key: PkiPublicKey, digest: Uint8Array, signature: Uint8Array, hash: HashAlgorithm, saltLength: SaltLength,
@@ -272,6 +278,8 @@ function verifyPss(
 ): readonly QueuedError[] | null {
   const rsa = materialToPublicKey(key.material);
   if (rsa === null) return [];
+  const outOfRange = signatureOutOfRange(rsa.n, signature);
+  if (outOfRange !== null) return [outOfRange, PROVIDER_PSS_DECRYPT];
   const recovered = rsaPssRecoverSaltLength(rsa, signature, hash, maskHash);
   if (typeof recovered !== 'number') return [PSS_RECOVERY_ERRORS[recovered], PROVIDER_PSS_VERIFY];
   const wanted = saltLength === 'auto' ? recovered : saltLength === 'max' ? maximumSalt(bitLength(rsa.n), hash)
@@ -317,6 +325,16 @@ export function digestFromRecoveredBlock(block: Uint8Array, digest: OpenSslDiges
   if (digest.rsaName === null) return null;
   const value = block.slice(block.length - digest.hash.digestSize);
   return bytesToHex(rsaDigestInfo(digest.rsaName, value)) === bytesToHex(block) ? value : null;
+}
+
+const integerSize = (bits: number): number => 2 + Math.floor(bits / 8) + 1;
+
+export function largestSignature(key: PkiPublicKey): number {
+  const rsa = materialToPublicKey(key.material);
+  if (rsa !== null) return byteLength(rsa.n);
+  const bits = materialToEcPublic(key.material)?.curve.orderBits ?? bitLength(materialToDsaPublic(key.material)?.q ?? 0n);
+  const content = 2 * integerSize(bits);
+  return content + (content < 128 ? 2 : 3);
 }
 
 export function corruptedSignature(signature: string): string {

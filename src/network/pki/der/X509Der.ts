@@ -1,3 +1,4 @@
+import { isEdwards, rawAlgorithmOfOid, rawKeyOf, rawKeyOid, rawPublicToMaterial } from '../rawKeys';
 import { bytesToHex, bytesToUtf8, concatBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
 import { sha1 } from '@/crypto/hash';
 import { IPAddress, IPv6Address } from '@/network/core/types';
@@ -20,9 +21,7 @@ export const OID = {
   ecPublicKey: '1.2.840.10045.2.1',
   prime256v1: '1.2.840.10045.3.1.7',
   ecdsaWithSHA256: '1.2.840.10045.4.3.2',
-  ed25519: '1.3.101.112',
   dsa: '1.2.840.10040.4.1',
-  x25519: '1.3.101.110',
   dhKeyAgreement: '1.2.840.113549.1.3.1',
   dhPublicNumber: '1.2.840.10046.2.1',
   subjectKeyIdentifier: '2.5.29.14',
@@ -220,14 +219,12 @@ export function encodeSubjectPublicKeyInfo(key: PkiPublicKey): Uint8Array {
   }
   const elliptic = parts[0] === 'ec-pub' ? materialToEcPublic(key.material) : null;
   if (elliptic !== null) return der.sequence(ecAlgorithm(elliptic.curve, key.encoding), der.bitString(encodedPoint(elliptic, key.encoding?.pointForm ?? 'uncompressed')));
-  if (parts[0] === 'ed25519-pub') {
-    return der.sequence(der.sequence(der.oid(OID.ed25519)), der.bitString(hexToBytes(parts[1])));
-  }
+  const raw = rawKeyOf(key.material);
+  if (raw !== null && raw.secret === null) return der.sequence(der.sequence(der.oid(rawKeyOid(raw.algorithm))), der.bitString(raw.point));
   const discrete = parts[0] === 'dsa-pub' ? materialToDsaPublic(key.material) : null;
   if (discrete !== null) return der.sequence(dsaAlgorithm(discrete), der.bitString(positiveInteger(discrete.y)));
   const exchange = parts[0] === 'dh-pub' ? materialToDhPublic(key.material) : null;
   if (exchange !== null) return der.sequence(dhAlgorithm(exchange), der.bitString(positiveInteger(exchange.y)));
-  if (parts[0] === 'x25519-pub') return der.sequence(der.sequence(der.oid(OID.x25519)), der.bitString(hexToBytes(parts[1])));
   throw new DerError('public key has no DER form');
 }
 
@@ -245,7 +242,8 @@ export function decodeSubjectPublicKeyInfo(node: DerNode): PkiPublicKey {
     if (elliptic === null) throw new DerError('invalid curve point');
     return { algorithm: 'ecdsa', material: ecPublicToMaterial(curve, elliptic.point), ...carriedEncoding({ ...encoding, pointForm: pointFormOf(body) }) };
   }
-  if (oid === OID.ed25519) return { algorithm: 'ed25519', material: `ed25519-pub:${bytesToHex(body)}` };
+  const raw = rawAlgorithmOfOid(oid);
+  if (raw !== undefined) return { algorithm: raw, material: rawPublicToMaterial(raw, body) };
   if (oid === OID.dsa) {
     const domain = dsaDomainFrom(children(algorithm)[1]);
     return { algorithm: 'dsa', material: dsaPublicToMaterial({ ...domain, y: positiveValue(parseDer(body)) }) };
@@ -254,7 +252,6 @@ export function decodeSubjectPublicKeyInfo(node: DerNode): PkiPublicKey {
     const parameters = dhParametersFrom(children(algorithm)[1], oid === OID.dhPublicNumber);
     return { algorithm: 'dh', material: dhPublicToMaterial({ ...parameters, y: positiveValue(parseDer(body)) }) };
   }
-  if (oid === OID.x25519) return { algorithm: 'x25519', material: `x25519-pub:${bytesToHex(body)}` };
   throw new DerError(`unsupported public key algorithm ${oid}`);
 }
 
@@ -578,7 +575,7 @@ export function signatureToDer(algorithm: SignatureAlgorithm, signature: string)
 
 export function signatureFromDer(algorithm: SignatureAlgorithm, bytes: Uint8Array): string {
   const key = signatureScheme(algorithm)?.key;
-  if (key === 'ed25519') return `ed25519:${bytesToHex(bytes)}`;
+  if (key !== undefined && isEdwards(key)) return `${key}:${bytesToHex(bytes)}`;
   if (!isPairSignature(key)) return `rsa:${bytesToHex(bytes)}`;
   const [r, s] = children(parseDer(bytes)).map(integerMagnitude);
   const width = Math.max(key === 'ecdsa' ? SHORTEST_ECDSA_HALF : 0, r.length, s.length);

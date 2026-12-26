@@ -442,6 +442,7 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
       protocols: base.protocols, cipherList: base.cipherList, preferServerCiphers: base.preferServerCiphers,
       tls13Ciphersuites: base.tls13Ciphersuites, supportedGroups: base.groups,
       extendedMasterSecret: base.extendedMasterSecret,
+      encryptThenMac: base.encryptThenMac,
       sniCredentials: credentials, rejectHandshake: settings.rejectHandshake,
       ...(port.servers.some((entry) => entry.block.listen.some((spec) => spec.ssl && spec.http2)) ? { alpnProtocols: ['h2', 'http/1.1'] as const } : {}),
       earlyData: settings.earlyData, sendBufferSize: settings.bufferSize,

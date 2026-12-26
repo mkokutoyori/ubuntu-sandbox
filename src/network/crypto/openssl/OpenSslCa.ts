@@ -1,3 +1,4 @@
+import { isEdwards } from '@/network/pki/rawKeys';
 import { serialDigits, writtenSerial } from './SerialFile';
 import { bytesToFileText, bytesToHex, bytesToUtf8 } from '@/crypto/encoding';
 import { strerror } from '@/network/core/Errno';
@@ -279,7 +280,7 @@ class AuthoritySession extends CommandSession {
   }
 
   private chooseDigest(): void {
-    if (this.key.algorithm === 'ed25519') return;
+    if (isEdwards(this.key.algorithm)) return;
     const digest = this.line.value('md') ?? this.required('default_md');
     this.digest = digest === 'default' ? 'SHA256' : digest;
   }

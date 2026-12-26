@@ -3,7 +3,7 @@ import { bytesToFileText } from '@/crypto/encoding';
 import type { TlsRecord } from './recordLayer';
 import type { TlsClientSession } from './TlsClientSession';
 import { encodeRecords, decodeRecords, bytesToBinaryString, binaryStringToBytes } from '../http/https/TlsRecordWire';
-import { alertToRecord } from './alerts';
+import { alertToRecord, type AlertDescription } from './alerts';
 import { encryptApplicationData, decryptApplicationData } from '../http/https/ApplicationDataCipher';
 
 export class TlsClientChannel {
@@ -122,6 +122,16 @@ export class TlsClientChannel {
     this.clientSequence += hello.length;
     this.collect(() => this.write(hello));
     return !this.session.renegotiating && this.session.renegotiations > 0;
+  }
+
+  get refusedRenegotiation(): boolean {
+    return this.session.peerAlert?.description === 'no_renegotiation';
+  }
+
+  abort(description: AlertDescription): void {
+    const { fragment } = alertToRecord({ level: 'fatal', description });
+    this.write(encryptApplicationData(this.session.clientTraffic(), this.clientSequence, fragment, 'alert').records);
+    this.close();
   }
 
   keyUpdate(requestUpdate: boolean): void {
