@@ -3,6 +3,7 @@ import type { CertificateRevocationList } from '@/network/pki/CertificateRevocat
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { RehashDirectory } from './OpenSslRehash';
 import type { TcpWireOutcome } from '@/network/tcp/types';
+import type { AlertDescription } from '@/network/tls/alerts';
 import type { TlsProbeOptions, TlsProbeOutcome } from '@/network/tls/tlsPeerProbe';
 import type { SClientDialogue } from './SClientDialogue';
 import type { SServerConsole } from './SServerConsole';
@@ -25,6 +26,8 @@ export interface TlsPeerChannelPort {
   exchange(payload: Uint8Array): Uint8Array;
   keyUpdate(requestUpdate: boolean): void;
   renegotiate(): boolean;
+  readonly refusedRenegotiation: boolean;
+  abort(description: AlertDescription): void;
   onPush(handler: (text: string) => void): void;
   shutdown(): void;
 }

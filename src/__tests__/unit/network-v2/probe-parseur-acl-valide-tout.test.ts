@@ -171,7 +171,7 @@ describe('le parseur d ACL valide ce qu il accepte', () => {
     const vue = await r.executeCommand('do show access-lists 100');
     expect(vue).toContain('permit tcp 192.168.10.0 0.0.0.255 192.168.20.0 0.0.0.255 eq 22');
     expect(vue).toContain('deny tcp any host 10.0.0.1 range 100 200');
-    expect(vue).toContain('permit tcp any any eq 80');
+    expect(vue).toContain('permit tcp any any eq www');
   }, 30000);
 
   it('TEMOIN, VRP : une regle bien formee est acceptee', async () => {

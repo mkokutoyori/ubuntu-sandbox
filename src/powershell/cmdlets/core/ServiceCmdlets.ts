@@ -11,6 +11,7 @@
  * for any other PSObject pipeline.
  */
 
+import { SERVICE_CONTROLLER } from './serviceControllerType';
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
@@ -88,8 +89,6 @@ const LOCAL_MACHINE = '.';
 const CONTROLLER_SERVICE_TYPES: Readonly<Record<string, string>> = {
   WIN32_OWN_PROCESS: 'Win32OwnProcess', WIN32_SHARE_PROCESS: 'Win32ShareProcess', KERNEL_DRIVER: 'KernelDriver',
 };
-
-const SERVICE_CONTROLLER = 'System.ServiceProcess.ServiceController';
 
 registerPSDisplayFormatter(SERVICE_CONTROLLER, service => psValueToString(service.ServiceName));
 

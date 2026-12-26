@@ -22,7 +22,7 @@ export const UP_BUT_NOTHING_PASSES: readonly TutorialStep[] = [
   ios('ch24-esp-phases', 'R-KERMARIC', `show crypto isakmp sa\n${caps}`, [/QM_IDLE/, /#pkts encaps: 3,/, /#pkts decaps: 0,/]),
   vrp('ch24-esp-huawei', 'R-ANCELIN', packetsWith(kermaric.public), [/Outpacket count +: 3/, /Inpacket count +: 3/]),
   stopAndRead('ch24-esp-capture', 'tcpdump -n -r muet.pcap esp | head -n 4', [/203\.0\.113\.14 > 203\.0\.113\.10: ESP/, /203\.0\.113\.10 > 203\.0\.113\.14: ESP/]),
-  ios('ch24-esp-liste', 'R-KERMARIC', 'show ip access-lists FILTRE-INTERNET', [/permit udp any any eq 500 \(\d+ matches\)/, /deny ip any any \(\d+ matches\)/]),
+  ios('ch24-esp-liste', 'R-KERMARIC', 'show ip access-lists FILTRE-INTERNET', [/permit udp any any eq isakmp \(\d+ matches\)/, /deny ip any any \(\d+ matches\)/]),
   ios('ch24-esp-reparer', 'R-KERMARIC', 'configure terminal\nip access-list extended FILTRE-INTERNET\n25 permit esp any any\nend\nwrite memory\nclear crypto session', IOS_SAVED, REFUSED),
   powershell('ch24-esp-verifier', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
   ios('ch24-esp-verifier-liste', 'R-KERMARIC', `show ip access-lists FILTRE-INTERNET\n${caps}`, [/25 permit esp any any \(\d+ matches\)/, /#pkts decaps: 2,/]),

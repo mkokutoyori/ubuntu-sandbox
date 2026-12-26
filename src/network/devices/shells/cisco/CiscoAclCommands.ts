@@ -13,7 +13,7 @@ import { IOS_DEFAULT_STEP, IOS_SEQUENCING } from '../../router/ACLEngine';
 import {
   parseIpProtocol, parseAclPortSpec, isDottedQuad, isAclPortOperator,
   protocolCarriesPorts,
-  PORT_KEYWORDS, ICMP_TYPE_KEYWORDS,
+  iosPortName, ICMP_TYPE_KEYWORDS,
 } from '../../router/acl/AclSyntax';
 import { parseIpv6Ace, ICMPV6_MESSAGE_KEYWORDS } from '../../router/acl/Ipv6AclSyntax';
 import { ipv6EntriesInOrder } from '../../router/Ipv6AclEngine';
@@ -713,9 +713,9 @@ function renderReflexiveList(view: ReflexiveView, name: string): string {
   const lines = [`Reflexive IP access list ${name}`];
   for (const e of view.entries(name, now)) {
     const src = e.sourcePort !== undefined
-      ? `host ${e.sourceIP} eq ${e.sourcePort}` : `host ${e.sourceIP}`;
+      ? `host ${e.sourceIP} eq ${iosPortName(e.sourcePort, e.protocol)}` : `host ${e.sourceIP}`;
     const dst = e.destinationPort !== undefined
-      ? `host ${e.destinationIP} eq ${e.destinationPort}` : `host ${e.destinationIP}`;
+      ? `host ${e.destinationIP} eq ${iosPortName(e.destinationPort, e.protocol)}` : `host ${e.destinationIP}`;
     const matches = e.matchCount > 0
       ? ` (${e.matchCount} match${e.matchCount !== 1 ? 'es' : ''})` : '';
     lines.push(`     permit ${e.protocol} ${src} ${dst}${matches}`
@@ -724,12 +724,13 @@ function renderReflexiveList(view: ReflexiveView, name: string): string {
   return lines.join('\n');
 }
 
-function formatPortSpec(spec: import('../../router/ACLEngine').PortSpec | undefined, exact: number | undefined): string {
+function formatPortSpec(spec: import('../../router/ACLEngine').PortSpec | undefined, exact: number | undefined, protocol: string): string {
+  const name = (port: number): string => iosPortName(port, protocol);
   if (spec) {
-    if (spec.op === 'range') return ` range ${spec.port} ${spec.endPort}`;
-    return ` ${spec.op} ${spec.port}`;
+    if (spec.op === 'range') return ` range ${name(spec.port)} ${name(spec.endPort ?? spec.port)}`;
+    return ` ${spec.op} ${name(spec.port)}`;
   }
-  if (exact !== undefined) return ` eq ${exact}`;
+  if (exact !== undefined) return ` eq ${name(exact)}`;
   return '';
 }
 
@@ -761,9 +762,9 @@ function formatACLEntry(
       ? formatSrcAddr(entry.dstIP, entry.dstWildcard)
       : 'any';
   let result = `${action} ${proto} ${src}`;
-  result += formatPortSpec(entry.srcPortSpec, entry.srcPort);
+  result += formatPortSpec(entry.srcPortSpec, entry.srcPort, proto);
   result += ` ${dst}`;
-  result += formatPortSpec(entry.dstPortSpec, entry.dstPort);
+  result += formatPortSpec(entry.dstPortSpec, entry.dstPort, proto);
   if (entry.icmpType) {
     result += ` ${entry.icmpType}`;
     if (entry.icmpCode !== undefined) result += ` ${entry.icmpCode}`;
@@ -931,7 +932,7 @@ export function formatIPv6AclEntry(entry: import('../../Router').IPv6ACLEntry): 
   };
   const portText = (spec?: import('../../router/acl/AclSyntax').AclPortSpec): string => {
     if (!spec) return '';
-    const name = (port: number) => aclPortKeyword(port, entry.protocol);
+    const name = (port: number) => iosPortName(port, entry.protocol);
     return spec.op === 'range'
       ? ` range ${name(spec.port)} ${name(spec.endPort ?? spec.port)}`
       : ` ${spec.op} ${name(spec.port)}`;
@@ -955,14 +956,6 @@ export function formatIPv6AclEntry(entry: import('../../Router').IPv6ACLEntry): 
   if (entry.log) line += ' log';
   if (entry.logInput) line += ' log-input';
   return line;
-}
-
-function aclPortKeyword(port: number, protocol?: string): string {
-  if (protocol !== 'tcp' && protocol !== 'udp') return String(port);
-  for (const [name, value] of Object.entries(PORT_KEYWORDS)) {
-    if (value === port && name !== 'http') return name;
-  }
-  return String(port);
 }
 
 function icmpv6MessageKeyword(type: string, code?: number): string {

@@ -1,9 +1,10 @@
 import type { RegistryAddress } from './PSRegistryProvider';
+import type { RegistryRight } from './RegistryAccess';
 import type { RegResult, WinRegistry } from './WinRegCommand';
 
 export interface AssocHost {
   readonly registry: WinRegistry;
-  readonly isAdmin: boolean;
+  readonly mayAccess: (address: RegistryAddress, right: RegistryRight) => boolean;
 }
 
 const ASSOC_HELP = [
@@ -92,7 +93,7 @@ export function cmdAssoc(host: AssocHost, argument: string): RegResult {
   const extension = text.slice(0, equals).trim();
   const progId = text.slice(equals + 1).trim();
   const address = classes(extension);
-  if (extension === '' || !(host.isAdmin || host.registry.writesUserHive(address))) return { output: DENIED, exitCode: 1 };
+  if (extension === '' || !host.mayAccess(address, 'WriteKey')) return { output: DENIED, exitCode: 1 };
   if (progId === '') {
     if (host.registry.keyView(address) === null) return { output: `File association not found for extension ${extension}`, exitCode: 1 };
     host.registry.deleteKey(address);
@@ -124,7 +125,7 @@ export function cmdFtype(host: AssocHost, argument: string): RegResult {
   const progId = text.slice(0, equals).trim();
   const command = text.slice(equals + 1).trim();
   const address = classes(progId, ...OPEN_COMMAND);
-  if (progId === '' || !(host.isAdmin || host.registry.writesUserHive(address))) return { output: DENIED, exitCode: 1 };
+  if (progId === '' || !host.mayAccess(address, 'WriteKey')) return { output: DENIED, exitCode: 1 };
   if (command === '') {
     if (openCommand(progId) === null) return { output: `File type '${progId}' not found or no open command associated with it.`, exitCode: 1 };
     host.registry.deleteKey(classes(progId, 'shell', 'open'));

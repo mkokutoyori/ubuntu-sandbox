@@ -11,12 +11,12 @@
 
 import { cimNotFoundByProperty } from '@/network/devices/windows/cimQuery';
 import type { SharePermission, SmbShare, SmbShareView } from './SmbTypes';
-import { accountNameOf } from '../../PrincipalName';
+import { accountNameOf, type PrincipalKey } from '../../PrincipalName';
 
 export class SmbShareTable {
   private readonly shares = new Map<string, SmbShare>();
 
-  constructor() {
+  constructor(private readonly principalKey: PrincipalKey = accountNameOf) {
     this.seedDefaults();
   }
 
@@ -46,9 +46,9 @@ export class SmbShareTable {
   /** Effective share permission for `principal` — exact match, else `Everyone`, else none. */
   permissionFor(share: SmbShare, principal: string, groups: readonly string[]): SharePermission | null {
     const granted = (account: string): SharePermission | null => {
-      const wanted = accountNameOf(account);
+      const wanted = this.principalKey(account);
       for (const [holder, access] of share.permissions) {
-        if (accountNameOf(holder) === wanted) return access;
+        if (this.principalKey(holder) === wanted) return access;
       }
       return null;
     };
@@ -65,7 +65,7 @@ export class SmbShareTable {
     const share = this.shares.get(name.toLowerCase());
     if (!share) return { ok: false, message: `No SMB share exists with the name "${name}".` };
     for (const holder of [...share.permissions.keys()]) {
-      if (accountNameOf(holder) === accountNameOf(account)) share.permissions.delete(holder);
+      if (this.principalKey(holder) === this.principalKey(account)) share.permissions.delete(holder);
     }
     share.permissions.set(account, access);
     return { ok: true, message: '' };
@@ -75,7 +75,7 @@ export class SmbShareTable {
     const share = this.shares.get(name.toLowerCase());
     if (!share) return { ok: false, message: `No SMB share exists with the name "${name}".` };
     for (const holder of [...share.permissions.keys()]) {
-      if (accountNameOf(holder) === accountNameOf(account)) share.permissions.delete(holder);
+      if (this.principalKey(holder) === this.principalKey(account)) share.permissions.delete(holder);
     }
     return { ok: true, message: '' };
   }

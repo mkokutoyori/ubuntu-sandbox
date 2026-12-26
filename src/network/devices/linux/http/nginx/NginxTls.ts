@@ -46,6 +46,7 @@ export interface ServerTls {
   readonly preferServerCiphers: boolean;
   readonly sessionTickets: boolean;
   readonly extendedMasterSecret: boolean | undefined;
+  readonly encryptThenMac: boolean;
   readonly ticketKey: Uint8Array | undefined;
   readonly staple: OcspStapleSource | undefined;
   readonly warnings: readonly string[];
@@ -275,12 +276,12 @@ export function loadServerTls(
     settings.sessionCache.builtin, settings.sessionCache.shared?.name ?? '', settings.earlyData,
     settings.bufferSize, settings.ocsp, settings.ocspResponder, settings.staplingResponder, settings.staplingVerify, settings.verifyClient, settings.verifyDepth, settings.rejectHandshake,
     ticketKey ? bytesToHexText(ticketKey) : '', typeof staple === 'object' ? staple.signature : staple ? 'dynamic' : '', tls13Ciphersuites ?? '',
-    dhParameters ? dhParameters.prime.toString(16).slice(0, 16) : '', extendedMasterSecret ?? '',
+    dhParameters ? dhParameters.prime.toString(16).slice(0, 16) : '', extendedMasterSecret ?? '', state.encryptThenMac,
   ].join('|');
 
   return {
     settings, identity: key ? { cert: leafChain[0], key, chain: leafChain.slice(1) } : null, verifier, protocols,
     cipherList: finalCipherList, tls13Ciphersuites, groups: finalGroups, preferServerCiphers,
-    sessionTickets, extendedMasterSecret, ticketKey, staple, dhParameters, fingerprint, warnings,
+    sessionTickets, extendedMasterSecret, encryptThenMac: state.encryptThenMac, ticketKey, staple, dhParameters, fingerprint, warnings,
   };
 }

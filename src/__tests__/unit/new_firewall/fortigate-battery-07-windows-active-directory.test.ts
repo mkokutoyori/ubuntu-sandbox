@@ -326,7 +326,7 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
       const { winPc, winDc } = await creerLaboHybride();
       await pwsh(winDc)('Install-WindowsFeature -Name Web-Server');
       const thumbprint = await pwsh(winDc)('(New-SelfSignedCertificate -DnsName "iis.corp.local").Thumbprint');
-      await pwsh(winDc)(`New-WebBinding -Name "Default Web Site" -Protocol https -Port 443 -CertificateHash "${thumbprint}"`);
+      await pwsh(winDc)(`New-WebBinding -Name "Default Web Site" -Protocol https -Port 443; (Get-WebBinding -Name "Default Web Site" -Port 443 -Protocol https).AddSslCertificate("${thumbprint}", "My")`);
       const res = await pwsh(winPc)('(Invoke-WebRequest -Uri "https://10.10.10.10/" -SkipCertificateCheck).StatusCode');
       expect(res).toBe('200');
     });

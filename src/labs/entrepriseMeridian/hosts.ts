@@ -49,7 +49,8 @@ export async function configureDomainController(bench: LabWorkbench, dc: Equipme
     dc,
     'Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools',
     'Install-WindowsFeature DNS -IncludeManagementTools',
-    `Install-ADDSForest -DomainName ${INTERNAL_DOMAIN} -DomainNetBiosName MERIDIAN -SafeModeAdministratorPassword (ConvertTo-SecureString "${DOMAIN_PASSWORD}" -AsPlainText -Force) -Force:$true`,
+    `Set-LocalUser -Name Administrator -Password (ConvertTo-SecureString "${DOMAIN_PASSWORD}" -AsPlainText -Force)`,
+    `Install-ADDSForest -DomainName ${INTERNAL_DOMAIN} -DomainNetBiosName MERIDIAN -SafeModeAdministratorPassword (ConvertTo-SecureString "${DOMAIN_PASSWORD}" -AsPlainText -Force) -NoRebootOnCompletion -Force:$true`,
     ...Object.entries(addresses).map(([name, address]) =>
       `Add-DnsServerResourceRecordA -ZoneName ${INTERNAL_DOMAIN} -Name ${name} -IPv4Address ${address}`),
     `Add-DnsServerResourceRecord -MX -ZoneName ${INTERNAL_DOMAIN} -Name "@" -MailExchange mail.${INTERNAL_DOMAIN} -Preference 10`,

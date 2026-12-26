@@ -118,6 +118,10 @@ function bindingError(message: string, type: string = BINDING, errorId?: string)
   return error;
 }
 
+export function parameterNotFound(name: string): PSRuntimeError {
+  return bindingError(`A parameter cannot be found that matches parameter name '${name}'.`, BINDING, 'NamedParameterNotFound');
+}
+
 function resolveName(models: ParameterModel[], key: string, advanced: boolean, shouldProcess: boolean, host: BinderHost): ParameterModel | { common: string } {
   const wanted = key.toLowerCase();
   const exact = models.find(m => m.name.toLowerCase() === wanted || m.aliases.some(a => a.toLowerCase() === wanted));
@@ -141,7 +145,7 @@ function resolveName(models: ParameterModel[], key: string, advanced: boolean, s
     const names = [...candidates.map(c => c.name), ...commonMatches].map(n => ` -${n}`).join('');
     throw bindingError(`Parameter cannot be processed because the parameter name '${host.spell(key)}' is ambiguous. Possible matches include:${names}.`, BINDING, 'AmbiguousParameter');
   }
-  throw bindingError(`A parameter cannot be found that matches parameter name '${host.spell(key)}'.`, BINDING, 'NamedParameterNotFound');
+  throw parameterNotFound(host.spell(key));
 }
 
 function describeArgument(value: PSValue): string {

@@ -81,7 +81,7 @@ describe('§M1 — le 1521 répond avant toute commande locale', () => {
     expect(lignes).toHaveLength(2);
     for (const l of lignes) {
       expect(l.processName).toBe('tnslsnr');
-      expect(l.pid).toBe(2001);
+      expect(l.pid).toBe(server.tnslsnrPid());
       expect(l.banner ?? '').toBe('');
     }
   });

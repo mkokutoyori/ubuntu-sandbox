@@ -130,7 +130,7 @@ export class OracleServerPrograms {
           const secured = secureOracleNetSocket(socket, { certificate: credential.certificate, privateKey: credential.privateKey }, clientAuthentication);
           if (!serveOracleNetConnection(this.server.id, secured)) secured.close();
         },
-        identity: { pid: 2001, processName: 'tnslsnr' },
+        identity: { pid: this.server.tnslsnrPid(), processName: 'tnslsnr' },
       }, address);
     }
     this.tcpsPort = endpoint.port;

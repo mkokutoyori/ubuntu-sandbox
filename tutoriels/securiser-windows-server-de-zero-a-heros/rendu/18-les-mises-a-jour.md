@@ -15,14 +15,14 @@ Un correctif publié et non installé est donc pire qu'une faille inconnue : c'e
 Trois commandes suffisent pour le savoir :
 
 ```powershell
-PS C:\> cmd /c ver
+PS C:\Users\Administrator> cmd /c ver
 Microsoft Windows [Version 10.0.20348.587]
-PS C:\> Get-HotFix
+PS C:\Users\Administrator> Get-HotFix
 Source        Description      HotFixID      InstalledBy          InstalledOn
 ------        -----------      --------      -----------          -----------
 SRV-ARPEGE    Security Update  KB5011497     NT AUTHORITY\SYSTEM  3/8/2022 12:00:00 AM
-PS C:\> Get-Date
-Wednesday, December 23, 2026 1:19:14 AM
+PS C:\Users\Administrator> Get-Date
+Monday, December 21, 2026 11:43:54 AM
 ```
 
 La première ligne donne la version complète de Windows. Découpons-la :
@@ -52,19 +52,19 @@ Source        Description      HotFixID      InstalledBy          InstalledOn
 PC-COMPTA     Security Update  KB5075941     NT AUTHORITY\SYSTEM  2/10/2026 12:00:00 AM
 ```
 
-Le poste de la comptabilité est à jour : Windows 11 s'en occupe tout seul, et Marie éteint son poste le soir. Le serveur, lui, ne s'éteint jamais, et personne n'ose le redémarrer. C'est presque toujours ainsi : dans une entreprise, la machine la plus importante est la moins à jour.
+Le poste de la comptabilité se porte bien mieux : son dernier correctif est de février 2026, le plus récent que connaisse notre laboratoire. Windows 11 s'en occupe tout seul, et Marie éteint son poste le soir. Le serveur, lui, ne s'éteint jamais, et personne n'ose le redémarrer. C'est presque toujours ainsi : dans une entreprise, la machine la plus importante est la moins à jour.
 
 ### Qui fait le travail
 
 Trois services se partagent la tâche :
 
 ```powershell
-PS C:\> Get-Service wuauserv,BITS,TrustedInstaller | Format-Table Name,Status,StartType
-Name             Status  StartType
-----             ------  ---------
-wuauserv         Stopped Manual
-BITS             Stopped Manual
-TrustedInstaller Stopped Manual
+PS C:\Users\Administrator> Get-Service wuauserv,BITS,TrustedInstaller | Format-Table Name,Status,StartType
+Name              Status StartType
+----              ------ ---------
+wuauserv         Stopped    Manual
+BITS             Stopped    Manual
+TrustedInstaller Stopped    Manual
 ```
 
 - `wuauserv`, *Windows Update*, cherche ce qui manque ;
@@ -76,8 +76,8 @@ Ils sont en démarrage manuel et arrêtés : Windows les réveille quand il en a
 Demandons-lui de chercher. Windows Server n'a pas de commande toute faite pour cela, mais il expose un objet, que PowerShell sait piloter :
 
 ```powershell
-PS C:\> $session = New-Object -ComObject Microsoft.Update.Session
-PS C:\> $trouve = $session.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software'")
+PS C:\Users\Administrator> $session = New-Object -ComObject Microsoft.Update.Session
+PS C:\Users\Administrator> $trouve = $session.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software'")
 OperationStopped: Exception from HRESULT: 0x8024402C
 ```
 
@@ -97,11 +97,11 @@ On pourrait. Mais un serveur de fichiers qui navigue sur Internet, c'est aussi u
 - on **sait** qui est à jour et qui ne l'est pas.
 
 ```powershell
-PS C:\> Install-WindowsFeature UpdateServices -IncludeManagementTools
+PS C:\Users\Administrator> Install-WindowsFeature UpdateServices -IncludeManagementTools
 Success Restart Needed Exit Code      Feature Result
 ------- -------------- ---------      --------------
 True    No             Success        {Windows Server Update Services}
-PS C:\> Get-WsusServer
+PS C:\Users\Administrator> Get-WsusServer
 Name       PortNumber
 ----       ----------
 SRV-ARPEGE       8530
@@ -110,7 +110,7 @@ SRV-ARPEGE       8530
 WSUS répond sur le port **8530**. Voyons son catalogue :
 
 ```powershell
-PS C:\> Get-WsusUpdate | Where-Object Title -match 'server' | Format-Table Title,Approved -Wrap
+PS C:\Users\Administrator> Get-WsusUpdate | Where-Object Title -match 'server' | Format-Table Title,Approved -Wrap
 Title                                                                                                          Approved
 -----                                                                                                          --------
 2022-03 Cumulative Update for Microsoft server operating system version 21H2 for x64-based Systems (KB5011497) NotApproved
@@ -131,10 +131,10 @@ Dans la vraie vie, WSUS se synchronise d'abord avec Microsoft, ce qui prend plus
 Neuf mises à jour, toutes `NotApproved`. WSUS ne distribue **rien** tant qu'un humain n'a pas dit oui. Pour ne pas dire oui à tout le monde en même temps, on range les machines dans des groupes :
 
 ```powershell
-PS C:\> $wsus = Get-WsusServer
-PS C:\> $wsus.CreateComputerTargetGroup("Serveurs") | Out-Null
-PS C:\> $wsus.CreateComputerTargetGroup("Postes") | Out-Null
-PS C:\> $wsus.GetComputerTargetGroups()
+PS C:\Users\Administrator> $wsus = Get-WsusServer
+PS C:\Users\Administrator> $wsus.CreateComputerTargetGroup("Serveurs") | Out-Null
+PS C:\Users\Administrator> $wsus.CreateComputerTargetGroup("Postes") | Out-Null
+PS C:\Users\Administrator> $wsus.GetComputerTargetGroups()
 Name
 ----
 All Computers
@@ -157,8 +157,8 @@ Une à deux semaines, pas quatre ans. Et si la faille est déjà exploitée par 
 Commençons par celle de novembre 2025, l'avant-dernière :
 
 ```powershell
-PS C:\> Get-WsusUpdate | Where-Object Title -match KB5068787 | Approve-WsusUpdate -Action Install -TargetGroupName Serveurs
-PS C:\> Get-WsusUpdate -Approval Approved | Format-List Title,Approved
+PS C:\Users\Administrator> Get-WsusUpdate | Where-Object Title -match KB5068787 | Approve-WsusUpdate -Action Install -TargetGroupName Serveurs
+PS C:\Users\Administrator> Get-WsusUpdate -Approval Approved | Format-List Title,Approved
 Title    : 2025-11 Cumulative Update for Microsoft server operating system version 21H2 for x64-based Systems (KB5068787)
 Approved : Install
 ```
@@ -170,14 +170,14 @@ Approved : Install
 Il reste à indiquer à Windows Update l'adresse du guichet. Cela s'écrit dans le registre, sous la branche `Policies`, celle des réglages imposés par l'administrateur :
 
 ```powershell
-PS C:\> $cle = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate"
-PS C:\> New-Item -Path "$cle\AU" -Force | Out-Null
-PS C:\> Set-ItemProperty $cle WUServer "http://localhost:8530"
-PS C:\> Set-ItemProperty $cle WUStatusServer "http://localhost:8530"
-PS C:\> Set-ItemProperty $cle TargetGroup Serveurs
-PS C:\> Set-ItemProperty $cle TargetGroupEnabled 1 -Type DWord
-PS C:\> Set-ItemProperty "$cle\AU" UseWUServer 1 -Type DWord
-PS C:\> Get-ItemProperty $cle | Format-List WU*,Target*
+PS C:\Users\Administrator> $cle = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate"
+PS C:\Users\Administrator> New-Item -Path "$cle\AU" -Force | Out-Null
+PS C:\Users\Administrator> Set-ItemProperty $cle WUServer "http://localhost:8530"
+PS C:\Users\Administrator> Set-ItemProperty $cle WUStatusServer "http://localhost:8530"
+PS C:\Users\Administrator> Set-ItemProperty $cle TargetGroup Serveurs
+PS C:\Users\Administrator> Set-ItemProperty $cle TargetGroupEnabled 1 -Type DWord
+PS C:\Users\Administrator> Set-ItemProperty "$cle\AU" UseWUServer 1 -Type DWord
+PS C:\Users\Administrator> Get-ItemProperty $cle | Format-List WU*,Target*
 WUServer           : http://localhost:8530
 WUStatusServer     : http://localhost:8530
 TargetGroup        : Serveurs
@@ -189,9 +189,9 @@ TargetGroupEnabled : 1
 Cherchons de nouveau :
 
 ```powershell
-PS C:\> $session = New-Object -ComObject Microsoft.Update.Session
-PS C:\> $trouve = $session.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software'")
-PS C:\> $trouve.Updates | Format-List Title,IsDownloaded,RebootRequired
+PS C:\Users\Administrator> $session = New-Object -ComObject Microsoft.Update.Session
+PS C:\Users\Administrator> $trouve = $session.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software'")
+PS C:\Users\Administrator> $trouve.Updates | Format-List Title,IsDownloaded,RebootRequired
 Title          : 2025-11 Cumulative Update for Microsoft server operating system version 21H2 for x64-based Systems (KB5068787)
 IsDownloaded   : False
 RebootRequired : False
@@ -202,30 +202,30 @@ Une seule réponse, celle que nous avons approuvée. Celle de janvier existe, ma
 ### Télécharger, installer
 
 ```powershell
-PS C:\> $session = New-Object -ComObject Microsoft.Update.Session
-PS C:\> $trouve = $session.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software'")
-PS C:\> $telecharge = $session.CreateUpdateDownloader()
-PS C:\> $telecharge.Updates = $trouve.Updates
-PS C:\> $telecharge.Download()
+PS C:\Users\Administrator> $session = New-Object -ComObject Microsoft.Update.Session
+PS C:\Users\Administrator> $trouve = $session.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software'")
+PS C:\Users\Administrator> $telecharge = $session.CreateUpdateDownloader()
+PS C:\Users\Administrator> $telecharge.Updates = $trouve.Updates
+PS C:\Users\Administrator> $telecharge.Download()
 ResultCode HResult
 ---------- -------
          2       0
-PS C:\> $installe = $session.CreateUpdateInstaller()
-PS C:\> $installe.Updates = $trouve.Updates
-PS C:\> $installe.Install()
+PS C:\Users\Administrator> $installe = $session.CreateUpdateInstaller()
+PS C:\Users\Administrator> $installe.Updates = $trouve.Updates
+PS C:\Users\Administrator> $installe.Install()
 ResultCode HResult RebootRequired
 ---------- ------- --------------
-         2       0 True
+         2       0           True
 ```
 
 Un `ResultCode` de 2 signifie « réussi » ; 3, « réussi avec des erreurs » ; 4, « échoué ». Et `RebootRequired` vaut `True` : il faut redémarrer. Vérifions ce qui a changé en attendant :
 
 ```powershell
-PS C:\> cmd /c ver
+PS C:\Users\Administrator> cmd /c ver
 Microsoft Windows [Version 10.0.20348.587]
-PS C:\> (Get-HotFix).HotFixID
+PS C:\Users\Administrator> (Get-HotFix).HotFixID
 KB5011497
-PS C:\> (New-Object -ComObject Microsoft.Update.SystemInfo).RebootRequired
+PS C:\Users\Administrator> (New-Object -ComObject Microsoft.Update.SystemInfo).RebootRequired
 True
 ```
 
@@ -240,8 +240,8 @@ Une mise à jour installée mais pas redémarrée ne protège **de rien**. C'est
 La commande `shutdown` sait prévenir et patienter :
 
 ```powershell
-PS C:\> shutdown /r /t 600 /d p:2:18 /c "Correctifs de securite, retour dans dix minutes"
-PS C:\> shutdown /a
+PS C:\Users\Administrator> shutdown /r /t 600 /d p:2:18 /c "Correctifs de securite, retour dans dix minutes"
+PS C:\Users\Administrator> shutdown /a
 ```
 
 - `/r` redémarre, là où `/s` éteindrait ;
@@ -252,26 +252,26 @@ PS C:\> shutdown /a
 Et `/a`, *abort*, annule tant que le délai court : Marie vient d'appeler, elle termine une déclaration. À midi, elle part déjeuner :
 
 ```powershell
-PS C:\> shutdown /r /t 0 /d p:2:18 /c "Correctifs de novembre"
+PS C:\Users\Administrator> shutdown /r /t 0 /d p:2:18 /c "Correctifs de novembre"
 ```
 
 `Restart-Computer` fait la même chose en PowerShell, sans raison ni délai. Une minute plus tard :
 
 ```powershell
-PS C:\> cmd /c ver
+PS C:\Users\Administrator> cmd /c ver
 Microsoft Windows [Version 10.0.20348.4405]
-PS C:\> Get-HotFix
+PS C:\Users\Administrator> Get-HotFix
 Source        Description      HotFixID      InstalledBy          InstalledOn
 ------        -----------      --------      -----------          -----------
-SRV-ARPEGE    Security Update  KB5068787     NT AUTHORITY\SYSTEM  12/23/2026 12:00:00 AM
-PS C:\> (New-Object -ComObject Microsoft.Update.SystemInfo).RebootRequired
+SRV-ARPEGE    Security Update  KB5068787     NT AUTHORITY\SYSTEM  12/21/2026 12:00:00 AM
+PS C:\Users\Administrator> (New-Object -ComObject Microsoft.Update.SystemInfo).RebootRequired
 False
 ```
 
 De `587` à `4405`, et plus rien en attente. Le correctif de 2022 a disparu de la liste : le nouveau le contient. Le journal raconte toute l'histoire, avec notre raison et nos commentaires, y compris le redémarrage que nous avions annulé :
 
 ```powershell
-PS C:\> Get-WinEvent -FilterHashtable @{LogName='System';Id=1074,6006,6005,19,43,44} -MaxEvents 6 | Sort-Object TimeCreated,RecordId | Format-List Id,Message
+PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='System';Id=1074,6006,6005,19,43,44} -MaxEvents 6 | Sort-Object TimeCreated,RecordId | Format-List Id,Message
 Id      : 43
 Message : Installation Started: Windows has started installing the following update: 2025-11 Cumulative Update for Microsoft server operating system version 21H2 for x64-based Systems (KB5068787)
 
@@ -302,9 +302,9 @@ L'événement **1074** dit qui a redémarré la machine et pourquoi, le **19** q
 Et pour WSUS, y a-t-il encore quelque chose à faire ?
 
 ```powershell
-PS C:\> $session = New-Object -ComObject Microsoft.Update.Session
-PS C:\> $trouve = $session.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software'")
-PS C:\> $trouve.Updates.Count
+PS C:\Users\Administrator> $session = New-Object -ComObject Microsoft.Update.Session
+PS C:\Users\Administrator> $trouve = $session.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software'")
+PS C:\Users\Administrator> $trouve.Updates.Count
 0
 ```
 
@@ -315,13 +315,13 @@ Rien d'approuvé, en tout cas.
 Après chaque mise à jour, on contrôle. Notre inventaire du chapitre 16 est fait pour cela :
 
 ```powershell
-PS C:\> (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique) -join ' '
+PS C:\Users\Administrator> (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique) -join ' '
 22 135 445 3389 5986 8530
-PS C:\> Compare-Object (Get-Content C:\Administration\ports.txt) (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique)
+PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\ports.txt) (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique)
 InputObject SideIndicator
 ----------- -------------
        8530 =>
-PS C:\> Compare-Object (Get-Content C:\Administration\regles.txt) (Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object)
+PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\regles.txt) (Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object)
 ```
 
 Les règles du pare-feu n'ont pas bougé, et il y a un port de plus, `8530`. C'est normal, nous venons d'installer un rôle, mais notez que la comparaison l'a vu tout de suite.
@@ -331,15 +331,15 @@ Les règles du pare-feu n'ont pas bougé, et il y a un port de plus, `8530`. C'e
 Le poste de la comptabilité va se servir au même guichet. Même réglage, avec cette fois l'adresse du serveur et le groupe `Postes`. Attention, il faut une console **administrateur** :
 
 ```powershell
-PS C:\Users\User> $cle = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate"
-PS C:\Users\User> New-Item -Path "$cle\AU" -Force | Out-Null
-PS C:\Users\User> Set-ItemProperty $cle WUServer "http://192.168.20.10:8530"
-PS C:\Users\User> Set-ItemProperty $cle WUStatusServer "http://192.168.20.10:8530"
-PS C:\Users\User> Set-ItemProperty $cle TargetGroup Postes
-PS C:\Users\User> Set-ItemProperty $cle TargetGroupEnabled 1 -Type DWord
-PS C:\Users\User> Set-ItemProperty "$cle\AU" UseWUServer 1 -Type DWord
-PS C:\Users\User> $session = New-Object -ComObject Microsoft.Update.Session
-PS C:\Users\User> $trouve = $session.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software'")
+PS C:\Users\Administrator> $cle = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate"
+PS C:\Users\Administrator> New-Item -Path "$cle\AU" -Force | Out-Null
+PS C:\Users\Administrator> Set-ItemProperty $cle WUServer "http://192.168.20.10:8530"
+PS C:\Users\Administrator> Set-ItemProperty $cle WUStatusServer "http://192.168.20.10:8530"
+PS C:\Users\Administrator> Set-ItemProperty $cle TargetGroup Postes
+PS C:\Users\Administrator> Set-ItemProperty $cle TargetGroupEnabled 1 -Type DWord
+PS C:\Users\Administrator> Set-ItemProperty "$cle\AU" UseWUServer 1 -Type DWord
+PS C:\Users\Administrator> $session = New-Object -ComObject Microsoft.Update.Session
+PS C:\Users\Administrator> $trouve = $session.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software'")
 OperationStopped: Exception from HRESULT: 0x80072EE2
 ```
 
@@ -348,10 +348,10 @@ Le code a changé : `0x80072EE2`, « le serveur n'a pas répondu à temps ». Il
 On ouvre donc, pour les bureaux seulement, et l'on **met à jour l'inventaire** :
 
 ```powershell
-PS C:\> New-NetFirewallRule -Name Arpege-WSUS -DisplayName "Mises a jour pour les bureaux" -Direction Inbound -Protocol TCP -LocalPort 8530 -RemoteAddress 192.168.10.0/24 -Action Allow | Out-Null
-PS C:\> Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique | Set-Content C:\Administration\ports.txt
-PS C:\> Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object | Set-Content C:\Administration\regles.txt
-PS C:\> Get-Content C:\Administration\ports.txt
+PS C:\Users\Administrator> New-NetFirewallRule -Name Arpege-WSUS -DisplayName "Mises a jour pour les bureaux" -Direction Inbound -Protocol TCP -LocalPort 8530 -RemoteAddress 192.168.10.0/24 -Action Allow | Out-Null
+PS C:\Users\Administrator> Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique | Set-Content C:\Administration\ports.txt
+PS C:\Users\Administrator> Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object | Set-Content C:\Administration\regles.txt
+PS C:\Users\Administrator> Get-Content C:\Administration\ports.txt
 22
 135
 445
@@ -361,9 +361,9 @@ PS C:\> Get-Content C:\Administration\ports.txt
 ```
 
 ```powershell
-PS C:\Users\User> $session = New-Object -ComObject Microsoft.Update.Session
-PS C:\Users\User> $trouve = $session.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software'")
-PS C:\Users\User> $trouve.Updates.Count
+PS C:\Users\Administrator> $session = New-Object -ComObject Microsoft.Update.Session
+PS C:\Users\Administrator> $trouve = $session.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software'")
+PS C:\Users\Administrator> $trouve.Updates.Count
 0
 ```
 
@@ -376,12 +376,12 @@ Ne laissez jamais le port 8530 visible d'Internet. En octobre 2025, une faille d
 ### Qui est en retard ?
 
 ```powershell
-PS C:\> Get-WsusComputer
-Computer   IP Address    Operating System                          Last Status Report
---------   ----------    ----------------                          ------------------
-SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/23/2026 1:19:14 AM
-PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/23/2026 1:19:14 AM
-PS C:\> Get-WsusUpdate -Status Needed | Format-Table Title,Approved -Wrap
+PS C:\Users\Administrator> Get-WsusComputer
+Computer   IP Address    Operating System                       Last Status Report
+--------   ----------    ----------------                       ------------------
+SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/21/2026 11:43:56 AM
+PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/21/2026 11:43:56 AM
+PS C:\Users\Administrator> Get-WsusUpdate -Status Needed | Format-Table Title,Approved -Wrap
 Title                                                                                                          Approved
 -----                                                                                                          --------
 2026-01 Cumulative Update for Microsoft server operating system version 21H2 for x64-based Systems (KB5073457) NotApproved
@@ -394,11 +394,11 @@ Deux machines ont donné de leurs nouvelles, et une mise à jour manque encore q
 Faire tout cela à la main chaque mois, on le fait une fois, deux fois, puis on oublie. Le serveur sait se débrouiller seul si on lui fixe un rendez-vous :
 
 ```powershell
-PS C:\> $au = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU"
-PS C:\> Set-ItemProperty $au AUOptions 4 -Type DWord
-PS C:\> Set-ItemProperty $au ScheduledInstallDay 1 -Type DWord
-PS C:\> Set-ItemProperty $au ScheduledInstallTime 3 -Type DWord
-PS C:\> Get-ItemProperty $au | Format-List AUOptions,Scheduled*,UseWUServer
+PS C:\Users\Administrator> $au = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU"
+PS C:\Users\Administrator> Set-ItemProperty $au AUOptions 4 -Type DWord
+PS C:\Users\Administrator> Set-ItemProperty $au ScheduledInstallDay 1 -Type DWord
+PS C:\Users\Administrator> Set-ItemProperty $au ScheduledInstallTime 3 -Type DWord
+PS C:\Users\Administrator> Get-ItemProperty $au | Format-List AUOptions,Scheduled*,UseWUServer
 AUOptions            : 4
 ScheduledInstallDay  : 1
 ScheduledInstallTime : 3
@@ -410,8 +410,8 @@ UseWUServer          : 1
 Il ne reste qu'à approuver la mise à jour de janvier, et à partir en week-end :
 
 ```powershell
-PS C:\> Get-WsusUpdate | Where-Object Title -match KB5073457 | Approve-WsusUpdate -Action Install -TargetGroupName Serveurs
-PS C:\> Get-WsusUpdate -Approval Approved | Format-List Title,Approved
+PS C:\Users\Administrator> Get-WsusUpdate | Where-Object Title -match KB5073457 | Approve-WsusUpdate -Action Install -TargetGroupName Serveurs
+PS C:\Users\Administrator> Get-WsusUpdate -Approval Approved | Format-List Title,Approved
 Title    : 2025-11 Cumulative Update for Microsoft server operating system version 21H2 for x64-based Systems (KB5068787)
 Approved : Install
 
@@ -422,16 +422,16 @@ Approved : Install
 Une semaine passe.
 
 ```powershell
-PS C:\> Get-Date
-Thursday, December 31, 2026 1:19:27 AM
-PS C:\> cmd /c ver
+PS C:\Users\Administrator> Get-Date
+Tuesday, December 29, 2026 11:44:10 AM
+PS C:\Users\Administrator> cmd /c ver
 Microsoft Windows [Version 10.0.20348.4648]
-PS C:\> Get-HotFix
+PS C:\Users\Administrator> Get-HotFix
 Source        Description      HotFixID      InstalledBy          InstalledOn
 ------        -----------      --------      -----------          -----------
 SRV-ARPEGE    Security Update  KB5073457     NT AUTHORITY\SYSTEM  12/27/2026 12:00:00 AM
-PS C:\> Get-WinEvent -FilterHashtable @{LogName='System';Id=1074} -MaxEvents 1 | Format-List TimeCreated,Message
-TimeCreated : 12/27/2026 3:15:21 AM
+PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='System';Id=1074} -MaxEvents 1 | Format-List TimeCreated,Message
+TimeCreated : 12/27/2026 3:15:06 AM
 Message     : The process C:\Windows\system32\svchost.exe (SRV-ARPEGE) has initiated the restart of computer SRV-ARPEGE on behalf of user NT AUTHORITY\SYSTEM for the following reason: Operating System: Service pack (Planned)
  Reason Code: 0x80020010
  Shutdown Type: restart
@@ -441,15 +441,15 @@ Message     : The process C:\Windows\system32\svchost.exe (SRV-ARPEGE) has initi
 Révision `4648`. Le serveur a installé la mise à jour dans la nuit du dimanche 27 décembre, a attendu un quart d'heure, puis a redémarré. L'événement 1074 désigne cette fois `NT AUTHORITY\SYSTEM` : c'est Windows, pas un humain.
 
 ```powershell
-PS C:\> Get-WsusUpdate -Status Needed | Measure-Object | Select-Object Count
+PS C:\Users\Administrator> Get-WsusUpdate -Status Needed | Measure-Object | Select-Object Count
 Count
 -----
     0
-PS C:\> Get-WsusComputer
-Computer   IP Address    Operating System                          Last Status Report
---------   ----------    ----------------                          ------------------
-SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/30/2026 9:20:26 AM
-PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/23/2026 1:19:14 AM
+PS C:\Users\Administrator> Get-WsusComputer
+Computer   IP Address    Operating System                       Last Status Report
+--------   ----------    ----------------                       ------------------
+SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/28/2026 7:45:08 PM
+PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/21/2026 11:43:56 AM
 ```
 
 Plus rien ne manque. Vous gardez la seule décision qui compte, **approuver**, et la machine fait le reste.

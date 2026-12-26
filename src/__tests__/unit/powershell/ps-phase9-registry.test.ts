@@ -73,7 +73,7 @@ describe('Phase 9 — Get-Item on registry', () => {
   it('Get-Item HKLM:\\ shows the root key', async () => {
     const sh = createShell();
     const out = await run(sh, 'Get-Item HKLM:\\');
-    expect(out.toLowerCase()).toContain('hklm');
+    expect(out).toMatch(/^HKEY_LOCAL_MACHINE/m);
   });
 
   it('Get-Item HKLM:\\SOFTWARE\\Microsoft shows key info', async () => {

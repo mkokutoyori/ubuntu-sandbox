@@ -9,7 +9,7 @@ import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
-import { makeTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
+import { isTimeSpan, makeTimeSpan, parseTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
 import { formatDotNetDate } from '@/powershell/runtime/dotnetDateFormat';
 import { machineDate, parseDateTime } from '@/powershell/runtime/dotnetDateTime';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
@@ -156,8 +156,13 @@ export class SetDateCmdlet implements ICmdlet {
     const adjust = ctx.named['adjust'];
     const dateArg = ctx.named['date'] ?? ctx.positional[0];
     let target: Date;
-    if (adjust !== undefined && typeof adjust === 'object' && adjust !== null && 'TotalMilliseconds' in (adjust as Record<string, PSValue>)) {
-      target = now.withInstant(now.getTime() + Number((adjust as Record<string, PSValue>).TotalMilliseconds));
+    if (adjust !== undefined && adjust !== null) {
+      const offset = isTimeSpan(adjust) ? Number((adjust as Record<string, PSValue>).TotalMilliseconds) : parseTimeSpan(psValueToString(adjust));
+      if (offset === null) {
+        ctx.emitError(`Set-Date : Cannot bind parameter 'Adjust'. Cannot convert value "${psValueToString(adjust)}" to type "System.TimeSpan".`);
+        return null;
+      }
+      target = now.withInstant(now.getTime() + offset);
     } else if (dateArg !== undefined && dateArg !== null) {
       const parsed = dateArg instanceof Date ? dateArg : parseDateTime(psValueToString(dateArg), ctx.providers);
       if (parsed === null) {

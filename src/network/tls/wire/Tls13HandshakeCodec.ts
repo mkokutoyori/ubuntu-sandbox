@@ -21,6 +21,7 @@ import {
 const LEGACY_VERSION_TLS12 = 0x0303;
 const PSK_BINDER_LENGTH = 32;
 const EMPTY_RENEGOTIATION_INFO_SCSV = 0x00ff;
+const FALLBACK_SCSV = 0x5600;
 const EARLY_DATA_TICKET_LIMIT = 0x4000;
 
 function extension(writer: TlsWriter, type: number, fill: (body: TlsWriter) => void): void {
@@ -85,7 +86,9 @@ export function encodeClientHello(hello: ClientHello): Uint8Array {
     body.u16(versionCode(hello.legacyVersion)).hex(hello.random);
     body.vector(1, (inner) => inner.hex(legacy?.sessionId ?? ''));
     const suites: number[] = hello.cipherSuites.map(cipherSuiteCode);
-    for (const code of hello.legacyCipherSuites ?? []) if (!(code === 0x0a0a && suites.includes(0x0a0a))) suites.push(code);
+    for (const code of hello.legacyCipherSuites ?? []) if (!(code === 0x0a0a && suites.includes(0x0a0a)) && code !== FALLBACK_SCSV) suites.push(code);
+    if (legacy?.signalsRenegotiationBySuite === true) suites.push(EMPTY_RENEGOTIATION_INFO_SCSV);
+    if (hello.legacyCipherSuites?.includes(FALLBACK_SCSV)) suites.push(FALLBACK_SCSV);
     body.vector(2, (inner) => { for (const code of suites) inner.u16(code); });
     body.vector(1, (inner) => inner.u8(0));
     body.vector(2, (inner) => {
@@ -98,13 +101,14 @@ export function encodeClientHello(hello: ClientHello): Uint8Array {
       }
       if (ext.statusRequest) extension(inner, EXTENSION.statusRequest, (e) => e.u8(1).vector(2, () => undefined).vector(2, () => undefined));
       extension(inner, EXTENSION.supportedGroups, (e) => e.vector(2, (list) => { for (const name of ext.supportedGroups) list.u16(groupCode(name)); }));
-      if (legacy !== undefined) extension(inner, EXTENSION.ecPointFormats, (e) => e.vector(1, (list) => list.u8(0)));
+      if (legacy !== undefined) extension(inner, EXTENSION.ecPointFormats, (e) => e.vector(1, (list) => { for (const format of legacy.offersCompressedPoints === true ? [0, 1, 2] : [0]) list.u8(format); }));
       extension(inner, EXTENSION.signatureAlgorithms, (e) => e.vector(2, (list) => { for (const name of ext.signatureAlgorithms) list.u16(signatureSchemeCode(name)); }));
       if (ext.alpn !== undefined) {
         extension(inner, EXTENSION.alpn, (e) => e.vector(2, (list) => { for (const name of ext.alpn!) list.vector(1, (entry) => entry.bytes(protocolBytes(name))); }));
       }
+      if (legacy?.encryptThenMac) extension(inner, EXTENSION.encryptThenMac, () => undefined);
       if (legacy?.extendedMasterSecret) extension(inner, EXTENSION.extendedMasterSecret, () => undefined);
-      if (legacy?.renegotiationInfo !== null && legacy?.renegotiationInfo !== undefined) {
+      if (legacy?.renegotiationInfo !== null && legacy?.renegotiationInfo !== undefined && legacy.signalsRenegotiationBySuite !== true) {
         extension(inner, EXTENSION.renegotiationInfo, (e) => e.vector(1, (data) => data.hex(legacy.renegotiationInfo!)));
       }
       if (legacy?.sessionTicket !== null && legacy?.sessionTicket !== undefined) {
@@ -164,6 +168,7 @@ export function decodeClientHello(reader: TlsReader): ClientHello {
   let renegotiationInfo: string | null = null;
   let sessionTicket: string | null = null;
   let pointFormats = false;
+  let encryptThenMac = false;
   if (!reader.done) {
     eachExtension(reader.vector(2), (type, body) => {
       switch (type) {
@@ -196,6 +201,7 @@ export function decodeClientHello(reader: TlsReader): ClientHello {
         }
         case EXTENSION.extendedMasterSecret: extendedMasterSecret = true; break;
         case EXTENSION.ecPointFormats: pointFormats = true; break;
+        case EXTENSION.encryptThenMac: encryptThenMac = true; break;
         case EXTENSION.renegotiationInfo: renegotiationInfo = bytesToHex(body.vector(1).rest()); break;
         case EXTENSION.sessionTicket: sessionTicket = bytesToHex(body.rest()); break;
         case EXTENSION.supportedVersions: {
@@ -233,8 +239,8 @@ export function decodeClientHello(reader: TlsReader): ClientHello {
   }
   if (renegotiationInfo === null && legacyCipherSuites.includes(EMPTY_RENEGOTIATION_INFO_SCSV)) renegotiationInfo = '';
   const legacyExtensions: LegacyClientExtensions | undefined =
-    sessionId.length > 0 || extendedMasterSecret || renegotiationInfo !== null || sessionTicket !== null
-      ? { sessionId: bytesToHex(sessionId), extendedMasterSecret, renegotiationInfo, sessionTicket, ...(pointFormats ? { pointFormats } : {}) }
+    sessionId.length > 0 || extendedMasterSecret || encryptThenMac || renegotiationInfo !== null || sessionTicket !== null
+      ? { sessionId: bytesToHex(sessionId), extendedMasterSecret, renegotiationInfo, sessionTicket, ...(pointFormats ? { pointFormats } : {}), ...(encryptThenMac ? { encryptThenMac } : {}) }
       : undefined;
   const hello: ClientHello = {
     kind: 'client_hello', legacyVersion, random, cipherSuites: cipherSuites as ClientHello['cipherSuites'],

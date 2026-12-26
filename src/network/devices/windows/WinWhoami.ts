@@ -81,7 +81,7 @@ export function cmdWhoami(ctx: WhoamiContext, args: string[]): string {
   if ('invalid' in request) return invalidArgumentError('whoami', request.invalid);
   const rendered = SECTION_ORDER.filter((section) => request.sections.has(section)).map((section) => {
     if (section === 'user') return renderSection('USER INFORMATION', userRows(ctx, username, domain), USER_COLUMNS, request);
-    if (section === 'groups') return renderSection('GROUP INFORMATION', groupRows(ctx, username, domain), GROUP_COLUMNS, request);
+    if (section === 'groups') return renderSection('GROUP INFORMATION', groupRows(ctx), GROUP_COLUMNS, request);
     return renderSection('PRIVILEGES INFORMATION', privilegeRows(ctx), PRIVILEGE_COLUMNS, request);
   });
   return rendered.join('\n\n');
@@ -106,43 +106,13 @@ const USER_COLUMNS: Array<TableColumn<UserRow>> = [
 ];
 
 function userRows(ctx: WhoamiContext, username: string, domain: DomainSession | null): UserRow[] {
-  const sid = domain ? domainSid(domain.netbiosName) : (ctx.userManager.getUserSID(username) ?? 'S-1-5-21-0-0-0-0');
+  const sid = ctx.token()?.userSid ?? ctx.userManager.getUserSID(username) ?? 'S-1-5-21-0-0-0-0';
   return [{ account: accountName(ctx, username, domain), sid }];
 }
 
-/** A stable-looking (but not cryptographically real) domain SID, derived from the netbios name — good enough for display purposes, matching PRD §2.2's simplified-Kerberos scope. */
-function domainSid(netbiosName: string): string {
-  let hash = 0;
-  for (const ch of netbiosName.toLowerCase()) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return `S-1-5-21-${1000000 + (hash % 8999999)}-500`;
-}
-
-function groupRows(ctx: WhoamiContext, username: string, domain: DomainSession | null): GroupRow[] {
-  const token = domain ? null : ctx.token();
-  return token ? [token.label, ...token.groups] : domainGroupRows(ctx, username, domain);
-}
-
-function domainGroupRows(ctx: WhoamiContext, username: string, domain: DomainSession | null): GroupRow[] {
-  const rows: GroupRow[] = [
-    { name: 'Everyone', type: 'Well-known group', sid: 'S-1-1-0', attributes: 'Mandatory group, Enabled by default, Enabled group' },
-  ];
-  if (domain) {
-    for (const group of domain.groups) {
-      rows.push({
-        name: `${domain.netbiosName}\\${group}`, type: 'Group',
-        sid: domainSid(domain.netbiosName), attributes: 'Mandatory group, Enabled by default, Enabled group',
-      });
-    }
-  } else {
-    for (const group of ctx.userManager.getGroupsForUser(username)) {
-      rows.push({ name: `BUILTIN\\${group.name}`, type: 'Alias', sid: group.sid, attributes: 'Mandatory group, Enabled by default, Enabled group' });
-    }
-  }
-  const high = ctx.userManager.isCurrentUserAdmin();
-  rows.unshift(high
-    ? { name: 'Mandatory Label\\High Mandatory Level', type: 'Label', sid: 'S-1-16-12288', attributes: '' }
-    : { name: 'Mandatory Label\\Medium Mandatory Level', type: 'Label', sid: 'S-1-16-8192', attributes: '' });
-  return rows;
+function groupRows(ctx: WhoamiContext): GroupRow[] {
+  const token = ctx.token();
+  return token ? [token.label, ...token.groups] : [];
 }
 
 function privilegeRows(ctx: WhoamiContext): PrivilegeRow[] {

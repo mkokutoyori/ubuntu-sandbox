@@ -5,8 +5,8 @@ Lundi, huit heures dix. Le Cabinet Arpège, cinq personnes, quelques centaines d
 Comment en est-on arrivé là ? Personne n'a « piraté » le cabinet au sens où on l'imagine dans les films, avec des lignes de code vertes qui défilent sur un écran noir. Il a suffi de trois fois rien :
 
 - le serveur laissait la porte du **bureau à distance** ouverte à tout Internet, et un robot, quelque part dans le monde, l'a trouvée en quelques minutes ;
-- le compte de l'administrateur avait pour mot de passe `Arpege2020`, c'est-à-dire le nom de l'entreprise suivi de l'année de sa création ;
-- la comptable, le stagiaire de l'été dernier et tous les autres avaient, sans le savoir, **les pleins pouvoirs** sur la machine.
+- le compte de l'administrateur avait pour mot de passe `Arpege2020`, c'est-à-dire le nom de l'entreprise suivi d'une année ;
+- la comptable, et même un stagiaire parti depuis longtemps, avaient, sans le savoir, **les pleins pouvoirs** sur la machine.
 
 Trois petites négligences, que l'on retrouve chaque jour sur des milliers de serveurs Windows. Trois portes laissées entrouvertes.
 

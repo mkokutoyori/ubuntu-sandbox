@@ -2,6 +2,7 @@ import type { TcpStack } from '@/network/tcp/TcpStack';
 import { bindLdapWithKerberos } from './KerberosLdapBind';
 import { rootDnOf } from './DcHostnameDiscovery';
 import type { DomainMembership } from './DomainTypes';
+import { readDomainUser, type DomainDirectory } from './DomainAccountQueries';
 
 export interface MemberIdentity {
   readonly computerName: string;
@@ -37,14 +38,22 @@ export function listDomainControllers(tcpStack: TcpStack, member: MemberIdentity
   });
 }
 
-export function readDomainAccount(tcpStack: TcpStack, member: MemberIdentity, sam: string): { enabled: boolean } | null {
+export function openMemberDirectory(tcpStack: TcpStack, member: MemberIdentity): DomainDirectory | null {
   const ldap = bindAsMachine(tcpStack, member);
   if (ldap === null) return null;
-  const search = ldap.search(rootDnOf(member.membership.dnsName), 'sub',
-    { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam }, ['userAccountControl', 'objectClass']);
-  ldap.unbind();
-  const entry = search.entries.find((candidate) => !candidate.attributes.some((a) => a.type.toLowerCase() === 'objectclass' && a.values.some((v) => v.toLowerCase() === 'computer')));
-  if (!entry) return null;
-  const control = Number(valueOf(entry, 'useraccountcontrol') || '0');
-  return { enabled: (control & 2) === 0 };
+  const rootDse = ldap.search('', 'base', { kind: 'present', attr: 'objectClass' }, ['dnsHostName']);
+  return {
+    rootDn: rootDnOf(member.membership.dnsName),
+    controllerName: rootDse.entries[0] ? valueOf(rootDse.entries[0], 'dnshostname') : member.membership.dcAddress,
+    search: (base, scope, filter, attributes) => ldap.search(base, scope, filter, attributes).entries,
+    close: () => ldap.unbind(),
+  };
+}
+
+export function readDomainAccount(tcpStack: TcpStack, member: MemberIdentity, sam: string): { enabled: boolean } | null {
+  const directory = openMemberDirectory(tcpStack, member);
+  if (directory === null) return null;
+  const account = readDomainUser(directory, sam);
+  directory.close();
+  return account === null ? null : { enabled: account.enabled };
 }

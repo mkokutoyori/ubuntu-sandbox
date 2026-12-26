@@ -74,7 +74,7 @@ Deuxième étape : interroger le partage de fichiers. Il faut un compte. Dans la
 
 {{step:ch01-liste-partages}}
 
-Le partage `Compta` est là, avec les partages administratifs `C$` et `IPC$` que Windows crée tout seul (nous y reviendrons au chapitre 8). Reste à essayer le compte `Administrator`, avec le mot de passe devinable qui a causé tous les malheurs du cabinet, et à emporter le fichier des clients :
+Le partage `Compta` est là, avec les partages administratifs `ADMIN$`, `C$` et `IPC$` que Windows crée tout seul (nous y reviendrons au chapitre 8). Reste à essayer le compte `Administrator`, avec le mot de passe devinable qui a causé tous les malheurs du cabinet, et à emporter le fichier des clients :
 
 {{step:ch01-vol}}
 

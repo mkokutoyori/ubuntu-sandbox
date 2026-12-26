@@ -27,6 +27,8 @@
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { Equipment } from '@/network/equipment/Equipment';
 import { DEFAULT_LISTENER } from '@/database/oracle/listener/ListenerConfiguration';
+import { listenerUnit, listenerUnitName } from '@/database/oracle/listener/ListenerUnit';
+import type { SystemdUnitSpec } from '@/network/devices/linux/service/InstalledUnit';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 
 /** Minimal capability surface this adapter needs from the device. */
@@ -38,30 +40,6 @@ export interface SystemdHost {
    * start/stop the service.
    */
   installSystemdUnit(spec: SystemdUnitSpec, desired: 'active' | 'inactive'): void;
-}
-
-export interface SystemdUnitSpec {
-  /** Unit name without the .service suffix. */
-  name: string;
-  description: string;
-  /** Path-like exec command. */
-  execStart: string;
-  /** Optional exec for graceful stop. */
-  execStop?: string;
-  /** Run-as user. */
-  user?: string;
-  /** Ordering hint — comma-separated dependency unit names (no .service). */
-  after?: string[];
-  /**
-   * Listener identity: the sockets the unit opens while active and the
-   * daemon process it leaves behind. The host's port projection uses it
-   * to keep netstat/ss/ps coherent with the service state.
-   */
-  listener?: {
-    processName: string;
-    daemonCommand?: string;
-    sockets: { port: number; protocol: 'tcp' | 'udp'; address?: string }[];
-  };
 }
 
 export interface OracleSystemdSyncCtx {
@@ -155,6 +133,11 @@ export class OracleSystemdSync {
   }
 }
 
+export function listenerStoppedOn(host: unknown, sid: string): boolean {
+  const machine = host as { isServiceActive?: (name: string) => boolean } | null;
+  return typeof machine?.isServiceActive === 'function' && !machine.isServiceActive(listenerUnitName(sid, DEFAULT_LISTENER));
+}
+
 function databaseUnit(sid: string): SystemdUnitSpec {
   return {
     name: `oracle-database-${sid}`,
@@ -163,27 +146,5 @@ function databaseUnit(sid: string): SystemdUnitSpec {
     execStop:  '/u01/app/oracle/product/19c/dbhome_1/bin/dbshut',
     user: 'oracle',
     after: ['oracle-listener-' + sid, 'network-online.target'],
-  };
-}
-
-export function listenerUnitName(sid: string, listener: string): string {
-  return listener === DEFAULT_LISTENER ? `oracle-listener-${sid}` : `oracle-listener-${sid}-${listener.toLowerCase()}`;
-}
-
-function listenerUnit(sid: string, listener: string, port: number): SystemdUnitSpec {
-  const named = listener === DEFAULT_LISTENER ? '' : ` ${listener}`;
-  return {
-    name: listenerUnitName(sid, listener),
-    description: `Oracle TNS Listener (SID=${sid})`,
-    execStart: '/u01/app/oracle/product/19c/dbhome_1/bin/lsnrctl start' + named,
-    execStop:  '/u01/app/oracle/product/19c/dbhome_1/bin/lsnrctl stop' + named,
-    user: 'oracle',
-    // lsnrctl is only the launcher; the daemon that stays behind and
-    // owns TCP 1521 is tnslsnr — that's what ps and netstat -p show.
-    listener: {
-      processName: 'tnslsnr',
-      daemonCommand: '/u01/app/oracle/product/19c/dbhome_1/bin/tnslsnr ' + listener + ' -inherit',
-      sockets: [{ port, protocol: 'tcp' }],
-    },
   };
 }

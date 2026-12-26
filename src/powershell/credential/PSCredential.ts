@@ -44,6 +44,8 @@ export function isPSCredential(value: unknown): value is PSCredentialValue {
     && (value as Record<string, unknown>).PSTypeName === PS_CREDENTIAL_TYPE_NAME;
 }
 
+export const SECURE_STRING_TYPE_NAME = 'System.Security.SecureString';
+
 export function isSecureStringValue(value: unknown): boolean {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const keys = Object.keys(value);

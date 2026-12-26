@@ -88,7 +88,7 @@ describe('the interactive session is a pwsh.exe process', () => {
     const pid = Number(await run(second, '$PID'));
     const created = (pc.eventLog.getEntriesStructured('Security', { newest: 50 }) ?? [])
       .find((entry) => entry.eventId === 4688 && entry.data?.NewProcessId === `0x${pid.toString(16)}`);
-    expect(created?.data).toMatchObject({ NewProcessName: 'pwsh.exe', SubjectDomainName: 'WIN-PROBE', SubjectUserName: 'Administrator' });
+    expect(created?.data).toMatchObject({ NewProcessName: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe', SubjectDomainName: 'WIN-PROBE', SubjectUserName: 'Administrator' });
   });
 
   it('writes $PID in the transcript header', async () => {

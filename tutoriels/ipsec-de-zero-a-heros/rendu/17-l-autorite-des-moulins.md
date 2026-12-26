@@ -56,7 +56,7 @@ Vient la clé privée. C'est **l'objet le plus précieux de tout ce livre** :
 ```console
 root@srv-erp:~/pki# openssl genrsa -out ca.key 4096
 root@srv-erp:~/pki# ls -l ca.key
--rw------- 1 root root 3276 Dec 28 13:33 ca.key
+-rw------- 1 root root 3272 Dec 28 13:33 ca.key
 ```
 
 4 096 bits, au lieu des 2 048 que nous donnerons aux passerelles : l'autorité vivra dix ans, on lui donne une marge.
@@ -75,11 +75,11 @@ root@srv-erp:~/pki# openssl req -x509 -new -key ca.key -sha256 -days 3650 -subj 
 
 ```console
 root@srv-erp:~/pki# openssl x509 -in moulins-ca.crt -noout -serial -subject -issuer -dates -ext basicConstraints,keyUsage,extendedKeyUsage,crlDistributionPoints
-serial=78D729A077D8E0CFAF6CC42231F5FA51EC7F561A
+serial=3B1920BB182514811DF2A324D657BE86D68D825E
 subject=C = FR, O = Les Moulins de Treval, CN = Moulins Root CA
 issuer=C = FR, O = Les Moulins de Treval, CN = Moulins Root CA
-notBefore=Dec 28 13:33:48 2026 GMT
-notAfter=Dec 25 13:33:48 2036 GMT
+notBefore=Dec 28 13:33:45 2026 GMT
+notAfter=Dec 25 13:33:45 2036 GMT
 X509v3 Basic Constraints: critical
     CA:TRUE
 ```
@@ -205,7 +205,7 @@ localityName          :ASN.1 12:'Treval'
 organizationName      :ASN.1 12:'Les Moulins de Treval'
 organizationalUnitName:ASN.1 12:'Informatique'
 commonName            :ASN.1 12:'203.0.113.2'
-Certificate is to be certified until Apr  1 13:35:48 2029 GMT (825 days)
+Certificate is to be certified until Apr  1 13:35:45 2029 GMT (825 days)
 
 Write out database with 1 new entries
 Database updated
@@ -218,8 +218,8 @@ root@srv-erp:~/pki# openssl x509 -in /srv/tftp/FGT-VPN.crt -noout -serial -subje
 serial=1000
 subject=C = FR, ST = Bretagne, L = Treval, O = Les Moulins de Treval, OU = Informatique, CN = 203.0.113.2
 issuer=C = FR, O = Les Moulins de Treval, CN = Moulins Root CA
-notBefore=Dec 28 13:35:48 2026 GMT
-notAfter=Apr  1 13:35:48 2029 GMT
+notBefore=Dec 28 13:35:45 2026 GMT
+notAfter=Apr  1 13:35:45 2029 GMT
 X509v3 Basic Constraints: critical
     CA:FALSE
 X509v3 Key Usage: critical
@@ -235,7 +235,7 @@ Comparez avec la racine : l'émetteur (`issuer`) n'est plus le titulaire. Le num
 
 ```console
 root@srv-erp:~/pki# cat index.txt
-V	290401133548Z		1000	unknown	/C=FR/ST=Bretagne/L=Treval/O=Les Moulins de Treval/OU=Informatique/CN=203.0.113.2
+V	290401133545Z		1000	unknown	/C=FR/ST=Bretagne/L=Treval/O=Les Moulins de Treval/OU=Informatique/CN=203.0.113.2
 root@srv-erp:~/pki# ls emis
 1000.pem
 root@srv-erp:~/pki# cat serial
@@ -305,9 +305,9 @@ Premier copier-coller : le certificat de l'**autorité**. On l'affiche au siège
 ```console
 root@srv-erp:~/pki# cat moulins-ca.crt
 -----BEGIN CERTIFICATE-----
-MIIFbzCCA1egAwIBAgIUeNcpoHfY4M+vbMQiMfX6Uex/VhowDQYJKoZIhvcNAQEL
+MIIFbzCCA1egAwIBAgIUOxkguxglFIEd8qMk1le+htaNgl4wDQYJKoZIhvcNAQEL
 [... 28 lignes omises ...]
-1de8
+kTKw
 -----END CERTIFICATE-----
 ```
 
@@ -318,8 +318,8 @@ R-KERMARIC(config)#crypto pki authenticate MOULINS
 Enter the base 64 encoded CA certificate.
 End with a blank line or the word "quit" on a line by itself
 Certificate has the following attributes:
-       Fingerprint MD5: 2DE71EE8 247CA581 9A3B518F 835F1F34
-      Fingerprint SHA1: 57D67C9D 596160F6 6170145D 20FAED6F 263080DA
+       Fingerprint MD5: 7AA75B5A CCCC2C60 B175B9CD C4D4E693
+      Fingerprint SHA1: DE0E91B6 C72999D7 CD1D6350 82D2D4C6 9761B977
 Trustpoint CA certificate accepted.
 ```
 
@@ -329,9 +329,9 @@ Arrêtez-vous une seconde. Vous venez de vivre **le** moment délicat, celui où
 
 ```console
 root@srv-erp:~/pki# openssl x509 -in moulins-ca.crt -noout -fingerprint -md5
-md5 Fingerprint=2D:E7:1E:E8:24:7C:A5:81:9A:3B:51:8F:83:5F:1F:34
+md5 Fingerprint=7A:A7:5B:5A:CC:CC:2C:60:B1:75:B9:CD:C4:D4:E6:93
 root@srv-erp:~/pki# openssl x509 -in moulins-ca.crt -noout -fingerprint -sha1
-sha1 Fingerprint=57:D6:7C:9D:59:61:60:F6:61:70:14:5D:20:FA:ED:6F:26:30:80:DA
+sha1 Fingerprint=DE:0E:91:B6:C7:29:99:D7:CD:1D:63:50:82:D2:D4:C6:97:61:B9:77
 ```
 
 Ce sont les mêmes chiffres, seule la ponctuation change. Vous pouvez raccrocher.
@@ -347,18 +347,18 @@ Certificate Request follows:
 -----BEGIN CERTIFICATE REQUEST-----
 MIICiTCCAXECAQAwRDEVMBMGA1UEAwwMMjAzLjAuMTEzLjEwMR4wHAYDVQQKDBVM
 ZXMgTW91bGlucyBkZSBUcmV2YWwxCzAJBgNVBAYTAkZSMIIBIjANBgkqhkiG9w0B
-AQEFAAOCAQ8AMIIBCgKCAQEAp8AHXE8IO2Shb8OXdz47RgBH9oO/3fKMWeOetnKG
-NT4Ufn2Jbp3WXr87Jm9w94LNYTPf96b86/x2ZMYDfULgZ5j+uMnJhT/Z9CsLh7bz
-2j6Tvi/Cmr3zM61SF07dM0znEbfl4O7edM43Ih+8Rge6Scux8nzG4U17OUT4ZDjt
-yYAu+EZfe3hohv+z1rcDM8ke4RXryCH5WRnW1nP4/LWwz/76iB4z7ZcgQ6HM/4W/
-r4mE+B7fVvub3KQC/+2Ci+OcNrmSEHT/ZoQoNnhBrCNnYbgFGjy1FjR2FWrOv/lW
-g5ygGinJyaQxHtaYhvEyt/wJ/UuftTwjnh+kOVlILUDpRQIDAQABoAAwDQYJKoZI
-hvcNAQELBQADggEBAC3S2LARyL4LzlQhJWzYNZAcvA/8/ExfNAJ7VaUNfDW6eoTu
-qOjw3Ix3Y/4k3i9OCiQL54JeNOEOZav77M+r3rp2oR75a4XTiYHRyBhOA7Jxj++r
-AZ6BfuPIcpfLhjZwjF1vILgAnH+9bsFKxmsNHmfdw8OwoRyzv0J2UWi7O2qAugxK
-4jIjDsditCW4mRk9awHIyP135ckhfO6qhCWsbBBbwykXxqV21Imq+IRfZm6cs7Pp
-sD5o0+sSL7FQbhooB7d4GNoJKiyvra31R32IquNEF5irGknBxFB9js4EuFYijw+a
-WBnqq3Z+c6w54BQHsIslJ4m0FDcUYOAW3+Lc9f8=
+AQEFAAOCAQ8AMIIBCgKCAQEA8SK+rT4e+/G1NY5QNN5Be9qOftc/b/tF/7pBQglZ
+SSkLSVdsq4Cc7ZHNN6rNSsLc50c02ssYcyd1wtPDRxtff7Fk0AAuQqbp7mUb+v4t
+wLLjWsxiRREV+5vzBpM36akkiAr9G+wKZKoCtJsdvrhbxsKJIKfQbMvQ8m5HMO5d
+5p5TVqZSSbBfqUkUAdGafZe/u9fjDTZx/AFijHQGmLyzouJNtUa+evkZVntsAEfm
+KfMVrRSEZWQnukPFRZgBRAV4j7hN4p0ffWnwce5Nz/iTynI7q5ezDQAjEWO/SY/X
+mAXEE51pZ6ojplc8nRgyV1vW7mO8rq++0OtsKdQ0TKKoGwIDAQABoAAwDQYJKoZI
+hvcNAQELBQADggEBAFzXqySe+Z1rcLhU6dd7DSXU9NH9xt66T2p87KjqnLrv3xA/
+TsbNs47UhCtq1LDGstUEE0VjbVpBm49pmTGHI5xLlNHzlPHYwqvM7xng/IPSXrLR
+1gNw3pVZyB3s8cFGrGoPMW29TJ1F3OlPB0HJUT2z6ZXamg+P45V8y2PT7vjpSxhg
+arNEZv+YOYgk5Eqf2opFGuXeOs72Bj5Tet/75hDoBa2L7dkGrD+3n45fANwWYS5y
+vIs7e2A4BKAdy+UN4TFKTfyap19RBhuYAdajI7jBpV+qgHPJmSBLS89Y3+3i/YCP
+bbZcTPHcRkQvV9amNUXHq0qK0Qj1qgZFASlNu4A=
 -----END CERTIFICATE REQUEST-----
 
 ---End - This line not part of the certificate request---
@@ -371,18 +371,18 @@ root@srv-erp:~/pki# cat > kermaric.csr <<'EOF'
 -----BEGIN CERTIFICATE REQUEST-----
 MIICiTCCAXECAQAwRDEVMBMGA1UEAwwMMjAzLjAuMTEzLjEwMR4wHAYDVQQKDBVM
 ZXMgTW91bGlucyBkZSBUcmV2YWwxCzAJBgNVBAYTAkZSMIIBIjANBgkqhkiG9w0B
-AQEFAAOCAQ8AMIIBCgKCAQEAp8AHXE8IO2Shb8OXdz47RgBH9oO/3fKMWeOetnKG
-NT4Ufn2Jbp3WXr87Jm9w94LNYTPf96b86/x2ZMYDfULgZ5j+uMnJhT/Z9CsLh7bz
-2j6Tvi/Cmr3zM61SF07dM0znEbfl4O7edM43Ih+8Rge6Scux8nzG4U17OUT4ZDjt
-yYAu+EZfe3hohv+z1rcDM8ke4RXryCH5WRnW1nP4/LWwz/76iB4z7ZcgQ6HM/4W/
-r4mE+B7fVvub3KQC/+2Ci+OcNrmSEHT/ZoQoNnhBrCNnYbgFGjy1FjR2FWrOv/lW
-g5ygGinJyaQxHtaYhvEyt/wJ/UuftTwjnh+kOVlILUDpRQIDAQABoAAwDQYJKoZI
-hvcNAQELBQADggEBAC3S2LARyL4LzlQhJWzYNZAcvA/8/ExfNAJ7VaUNfDW6eoTu
-qOjw3Ix3Y/4k3i9OCiQL54JeNOEOZav77M+r3rp2oR75a4XTiYHRyBhOA7Jxj++r
-AZ6BfuPIcpfLhjZwjF1vILgAnH+9bsFKxmsNHmfdw8OwoRyzv0J2UWi7O2qAugxK
-4jIjDsditCW4mRk9awHIyP135ckhfO6qhCWsbBBbwykXxqV21Imq+IRfZm6cs7Pp
-sD5o0+sSL7FQbhooB7d4GNoJKiyvra31R32IquNEF5irGknBxFB9js4EuFYijw+a
-WBnqq3Z+c6w54BQHsIslJ4m0FDcUYOAW3+Lc9f8=
+AQEFAAOCAQ8AMIIBCgKCAQEA8SK+rT4e+/G1NY5QNN5Be9qOftc/b/tF/7pBQglZ
+SSkLSVdsq4Cc7ZHNN6rNSsLc50c02ssYcyd1wtPDRxtff7Fk0AAuQqbp7mUb+v4t
+wLLjWsxiRREV+5vzBpM36akkiAr9G+wKZKoCtJsdvrhbxsKJIKfQbMvQ8m5HMO5d
+5p5TVqZSSbBfqUkUAdGafZe/u9fjDTZx/AFijHQGmLyzouJNtUa+evkZVntsAEfm
+KfMVrRSEZWQnukPFRZgBRAV4j7hN4p0ffWnwce5Nz/iTynI7q5ezDQAjEWO/SY/X
+mAXEE51pZ6ojplc8nRgyV1vW7mO8rq++0OtsKdQ0TKKoGwIDAQABoAAwDQYJKoZI
+hvcNAQELBQADggEBAFzXqySe+Z1rcLhU6dd7DSXU9NH9xt66T2p87KjqnLrv3xA/
+TsbNs47UhCtq1LDGstUEE0VjbVpBm49pmTGHI5xLlNHzlPHYwqvM7xng/IPSXrLR
+1gNw3pVZyB3s8cFGrGoPMW29TJ1F3OlPB0HJUT2z6ZXamg+P45V8y2PT7vjpSxhg
+arNEZv+YOYgk5Eqf2opFGuXeOs72Bj5Tet/75hDoBa2L7dkGrD+3n45fANwWYS5y
+vIs7e2A4BKAdy+UN4TFKTfyap19RBhuYAdajI7jBpV+qgHPJmSBLS89Y3+3i/YCP
+bbZcTPHcRkQvV9amNUXHq0qK0Qj1qgZFASlNu4A=
 -----END CERTIFICATE REQUEST-----
 EOF
 root@srv-erp:~/pki# openssl ca -config ca.cnf -batch -notext -in kermaric.csr -out kermaric.crt
@@ -393,7 +393,7 @@ The Subject's Distinguished Name is as follows
 commonName            :ASN.1 12:'203.0.113.10'
 organizationName      :ASN.1 12:'Les Moulins de Treval'
 countryName           :PRINTABLE:'FR'
-Certificate is to be certified until Apr  1 13:39:48 2029 GMT (825 days)
+Certificate is to be certified until Apr  1 13:39:45 2029 GMT (825 days)
 
 Write out database with 1 new entries
 Database updated
@@ -401,19 +401,19 @@ root@srv-erp:~/pki# cat kermaric.crt
 -----BEGIN CERTIFICATE-----
 MIIEujCCAqKgAwIBAgICEAEwDQYJKoZIhvcNAQELBQAwRzELMAkGA1UEBhMCRlIx
 HjAcBgNVBAoMFUxlcyBNb3VsaW5zIGRlIFRyZXZhbDEYMBYGA1UEAwwPTW91bGlu
-cyBSb290IENBMB4XDTI2MTIyODEzMzk0OFoXDTI5MDQwMTEzMzk0OFowRDELMAkG
+cyBSb290IENBMB4XDTI2MTIyODEzMzk0NVoXDTI5MDQwMTEzMzk0NVowRDELMAkG
 A1UEBhMCRlIxHjAcBgNVBAoMFUxlcyBNb3VsaW5zIGRlIFRyZXZhbDEVMBMGA1UE
 AwwMMjAzLjAuMTEzLjEwMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
-p8AHXE8IO2Shb8OXdz47RgBH9oO/3fKMWeOetnKGNT4Ufn2Jbp3WXr87Jm9w94LN
-YTPf96b86/x2ZMYDfULgZ5j+uMnJhT/Z9CsLh7bz2j6Tvi/Cmr3zM61SF07dM0zn
-Ebfl4O7edM43Ih+8Rge6Scux8nzG4U17OUT4ZDjtyYAu+EZfe3hohv+z1rcDM8ke
-4RXryCH5WRnW1nP4/LWwz/76iB4z7ZcgQ6HM/4W/r4mE+B7fVvub3KQC/+2Ci+Oc
-NrmSEHT/ZoQoNnhBrCNnYbgFGjy1FjR2FWrOv/lWg5ygGinJyaQxHtaYhvEyt/wJ
-/UuftTwjnh+kOVlILUDpRQIDAQABo4GyMIGvMAwGA1UdEwEB/wQCMAAwDgYDVR0P
+8SK+rT4e+/G1NY5QNN5Be9qOftc/b/tF/7pBQglZSSkLSVdsq4Cc7ZHNN6rNSsLc
+50c02ssYcyd1wtPDRxtff7Fk0AAuQqbp7mUb+v4twLLjWsxiRREV+5vzBpM36akk
+iAr9G+wKZKoCtJsdvrhbxsKJIKfQbMvQ8m5HMO5d5p5TVqZSSbBfqUkUAdGafZe/
+u9fjDTZx/AFijHQGmLyzouJNtUa+evkZVntsAEfmKfMVrRSEZWQnukPFRZgBRAV4
+j7hN4p0ffWnwce5Nz/iTynI7q5ezDQAjEWO/SY/XmAXEE51pZ6ojplc8nRgyV1vW
+7mO8rq++0OtsKdQ0TKKoGwIDAQABo4GyMIGvMAwGA1UdEwEB/wQCMAAwDgYDVR0P
 AQH/BAQDAgeAMB0GA1UdJQQWMBQGCCsGAQUFBwMBBggrBgEFBQcDAjAwBgNVHR8E
 KTAnMCWgI6Ahhh9odHRwOi8vMjAzLjAuMTEzLjIyL21vdWxpbnMuY3JsMB0GA1Ud
 [... 12 lignes omises ...]
-2oqwirVfCyLr6Hp6Ybg=
+5BGO/uPNYZghUhS2n1I=
 -----END CERTIFICATE-----
 ```
 
@@ -434,7 +434,7 @@ Le portefeuille de Kermaric, au complet :
 
 ```ios
 R-KERMARIC(config)#end
-*Dec 28 13:40:28.195: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:40:25.151: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -455,8 +455,8 @@ Certificate
   CRL Distribution Points:
     http://203.0.113.22/moulins.crl
   Validity Date:
-    start date: 13:39:48 GMT Dec 28 2026
-    end date: 13:39:48 GMT Apr 1 2029
+    start date: 13:39:45 GMT Dec 28 2026
+    end date: 13:39:45 GMT Apr 1 2029
 [... 33 lignes omises ...]
   Associated Trustpoints: MOULINS
 ```
@@ -527,6 +527,9 @@ root@ecoute:~# openssl verify -CAfile moulins-ca.crt faux.crt
 C = FR, O = Les Moulins de Treval, CN = 203.0.113.2
 error 7 at 0 depth lookup: certificate signature failure
 error faux.crt: verification failed
+40A7E5EF477F0000:error:02000077:rsa routines:ossl_rsa_verify:wrong signature length:../crypto/rsa/rsa_sign.c:340:
+40A7E5EF477F0000:error:1C880004:Provider routines:rsa_verify:RSA lib:../providers/implementations/signature/rsa_sig.c:775:
+40A7E5EF477F0000:error:06880006:asn1 encoding routines:ASN1_item_verify_ctx:EVP lib:../crypto/asn1/a_verify.c:217:
 ```
 
 Regardez la ligne `issuer` : lettre pour lettre, le nom de notre autorité. Un être humain s'y tromperait. Mais la vérification ne compare pas des noms, elle vérifie une **signature** avec la clé publique de la vraie autorité : `certificate signature failure`. Raté.
@@ -548,9 +551,9 @@ Un dernier détail, qui a cassé plus de tunnels que tous les espions réunis :
 
 ```console
 root@srv-erp:~/pki# openssl x509 -in moulins-ca.crt -noout -enddate
-notAfter=Dec 25 13:33:48 2036 GMT
+notAfter=Dec 25 13:33:45 2036 GMT
 root@srv-erp:~/pki# openssl x509 -in kermaric.crt -noout -enddate
-notAfter=Apr  1 13:39:48 2029 GMT
+notAfter=Apr  1 13:39:45 2029 GMT
 root@srv-erp:~/pki# openssl x509 -in kermaric.crt -noout -checkend 31536000
 Certificate will not expire
 ```
@@ -603,7 +606,7 @@ Même nom, même organisation, et deux signatures correctes. Rien, absolument ri
 
 ```console
 root@gw-brezac:/etc/ipsec.d# openssl pkey -in private/brezac.key -pubout | openssl sha256
-SHA2-256(stdin)= a85964234867e746cd24b03135e280fdcad771ebcb20cd4189ced912f1679cc0
+SHA2-256(stdin)= 19a5c6350d2fffc69376e3277357e38492b69303965cef10e50ed657ef6c3899
 ```
 
 Puis on calcule celle des deux demandes :
@@ -611,9 +614,9 @@ Puis on calcule celle des deux demandes :
 ```console
 root@srv-erp:~/pki# for n in 1 2; do echo "demande $n"; openssl req -in demande-$n.csr -noout -pubkey | openssl sha256; done
 demande 1
-SHA2-256(stdin)= 83f8ce4bdc1b83ab3a7f2bb65ab75d2516568938dc2584386dce0a7e6c356c01
+SHA2-256(stdin)= 2d3d8a59828c756155d7581a97b5f3a0bd129f134815fe36363c0b6767c6da3a
 demande 2
-SHA2-256(stdin)= a85964234867e746cd24b03135e280fdcad771ebcb20cd4189ced912f1679cc0
+SHA2-256(stdin)= 19a5c6350d2fffc69376e3277357e38492b69303965cef10e50ed657ef6c3899
 ```
 
 La deuxième est la bonne. C'est la même manœuvre que pour le certificat racine : une empreinte, lue à voix haute par quelqu'un dont vous reconnaissez la voix.
@@ -626,15 +629,15 @@ root@srv-erp:~/pki# openssl ca -config ca.cnf -batch -notext -in demande-2.csr -
 root@srv-erp:~/pki# openssl x509 -in brezac.crt -noout -serial -subject -ext subjectAltName,extendedKeyUsage
 serial=1002
 subject=C = FR, O = Les Moulins de Treval, CN = 203.0.113.18
-X509v3 Subject Alternative Name:
-    IP Address:203.0.113.18
 X509v3 Extended Key Usage:
     TLS Web Server Authentication, TLS Web Client Authentication
+X509v3 Subject Alternative Name:
+    IP Address:203.0.113.18
 root@srv-erp:~/pki# curl -s -T brezac.crt $CASIER/
 root@srv-erp:~/pki# cat index.txt
-V	290401133548Z		1000	unknown	/C=FR/ST=Bretagne/L=Treval/O=Les Moulins de Treval/OU=Informatique/CN=203.0.113.2
-V	290401133948Z		1001	unknown	/C=FR/O=Les Moulins de Treval/CN=203.0.113.10
-V	290401134408Z		1002	unknown	/C=FR/O=Les Moulins de Treval/CN=203.0.113.18
+V	290401133545Z		1000	unknown	/C=FR/ST=Bretagne/L=Treval/O=Les Moulins de Treval/OU=Informatique/CN=203.0.113.2
+V	290401133945Z		1001	unknown	/C=FR/O=Les Moulins de Treval/CN=203.0.113.10
+V	290401134405Z		1002	unknown	/C=FR/O=Les Moulins de Treval/CN=203.0.113.18
 ```
 
 ```console
@@ -643,22 +646,22 @@ root@gw-brezac:/etc/ipsec.d# curl -s $CASIER/brezac.crt -o certs/brezac.crt
 root@gw-brezac:/etc/ipsec.d# openssl verify -CAfile cacerts/moulins-ca.crt certs/brezac.crt
 certs/brezac.crt: OK
 root@gw-brezac:/etc/ipsec.d# openssl x509 -in cacerts/moulins-ca.crt -noout -fingerprint -sha1
-sha1 Fingerprint=57:D6:7C:9D:59:61:60:F6:61:70:14:5D:20:FA:ED:6F:26:30:80:DA
+sha1 Fingerprint=DE:0E:91:B6:C7:29:99:D7:CD:1D:63:50:82:D2:D4:C6:97:61:B9:77
 root@gw-brezac:/etc/ipsec.d# ipsec rereadall
 root@gw-brezac:/etc/ipsec.d# ipsec listcacerts
 List of X.509 CA Certificates
 
   subject:  "C=FR, O=Les Moulins de Treval, CN=Moulins Root CA"
   issuer:   "C=FR, O=Les Moulins de Treval, CN=Moulins Root CA"
-  validity:  not before Dec 28 13:33:48 2026, ok
-             not after  Dec 25 13:33:48 2036, ok (expires in 3649 days)
-  serial:    78:d7:29:a0:77:d8:e0:cf:af:6c:c4:22:31:f5:fa:51:ec:7f:56:1a
+  validity:  not before Dec 28 13:33:45 2026, ok
+             not after  Dec 25 13:33:45 2036, ok (expires in 3649 days)
+  serial:    3b:19:20:bb:18:25:14:81:1d:f2:a3:24:d6:57:be:86:d6:8d:82:5e
   flags:     CA self-signed
-  authkeyId: c5:fa:f3:8d:1f:e8:97:25:54:3a:5f:8d:94:bd:04:80:e8:95:a1:b1
-  subjkeyId: c5:fa:f3:8d:1f:e8:97:25:54:3a:5f:8d:94:bd:04:80:e8:95:a1:b1
+  authkeyId: 9c:b8:27:85:e4:2d:b8:96:4e:70:e2:22:38:44:55:ce:6a:fe:2a:75
+  subjkeyId: 9c:b8:27:85:e4:2d:b8:96:4e:70:e2:22:38:44:55:ce:6a:fe:2a:75
   pubkey:    RSA 4096 bits
-  keyid:     27:f7:f9:85:29:ee:45:94:7b:73:78:ed:ff:2a:be:0c:15:12:93:4f
-  subjkey:   c5:fa:f3:8d:1f:e8:97:25:54:3a:5f:8d:94:bd:04:80:e8:95:a1:b1
+  keyid:     91:de:0c:2b:f0:f1:25:2d:a8:93:54:40:1f:96:3b:86:1f:0b:cd:7d
+  subjkey:   9c:b8:27:85:e4:2d:b8:96:4e:70:e2:22:38:44:55:ce:6a:fe:2a:75
 ```
 
 Remarquez que Brézac a, lui aussi, comparé l'empreinte de la racine avant de s'en servir. Le casier est un serveur FTP en clair, l'espion y a ses habitudes ; tout ce qui en sort se vérifie.

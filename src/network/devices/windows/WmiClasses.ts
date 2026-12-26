@@ -1,3 +1,4 @@
+import type { StartupCommand } from './StartupPrograms';
 import type { InstalledUpdate } from './updates/InstalledUpdates';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 
@@ -36,6 +37,7 @@ export interface WmiHost {
   getVolumeSerialNumber(letter: string): string;
   installedUpdates?(): readonly InstalledUpdate[];
   accountNameOf?(sid: string): string;
+  startupCommands?(): readonly StartupCommand[];
 }
 
 export type WmiRow = Record<string, string>;
@@ -46,6 +48,7 @@ export interface WmiClass {
   /** L'alias que `wmic` prend pour la meme classe. */
   readonly alias: string;
   readonly properties: readonly string[];
+  readonly brief: readonly string[];
   rows(host: WmiHost): WmiRow[];
 }
 
@@ -63,6 +66,7 @@ function logicalDiskRows(host: WmiHost): WmiRow[] {
       FileSystem: 'NTFS',
       FreeSpace: String(host.volumes.freeBytes(letter)),
       Name: `${letter}:`,
+      ProviderName: '',
       Size: String(host.volumes.capacityBytes(letter)),
       VolumeName: host.volumes.label(letter),
       VolumeSerialNumber: host.getVolumeSerialNumber(letter).replace('-', ''),
@@ -210,16 +214,23 @@ function quickFixRows(host: WmiHost): WmiRow[] {
   }));
 }
 
+function startupCommandRows(host: WmiHost): WmiRow[] {
+  return (host.startupCommands?.() ?? []).map(({ name, command, location, user, userSid }) => ({
+    Caption: name, Command: command, Description: name, Location: location, Name: name, User: user, UserSID: userSid,
+  }));
+}
+
 function declare(
-  name: string, alias: string, rows: (host: WmiHost) => WmiRow[], properties: readonly string[],
+  name: string, alias: string, rows: (host: WmiHost) => WmiRow[], properties: readonly string[], brief?: readonly string[],
 ): WmiClass {
-  return { name, alias, properties, rows };
+  return { name, alias, properties, rows, brief: brief ?? properties };
 }
 
 export const WMI_CLASSES: readonly WmiClass[] = [
   declare('Win32_LogicalDisk', 'logicaldisk', logicalDiskRows, [
     'Caption', 'Description', 'DeviceID', 'DriveType', 'FileSystem',
-    'FreeSpace', 'Name', 'Size', 'VolumeName', 'VolumeSerialNumber']),
+    'FreeSpace', 'Name', 'ProviderName', 'Size', 'VolumeName', 'VolumeSerialNumber'],
+  ['DeviceID', 'DriveType', 'FreeSpace', 'ProviderName', 'Size', 'VolumeName']),
   declare('Win32_DiskDrive', 'diskdrive', diskDriveRows, [
     'Caption', 'DeviceID', 'Index', 'InterfaceType', 'MediaType', 'Model',
     'Partitions', 'SerialNumber', 'Size', 'Status']),
@@ -242,7 +253,10 @@ export const WMI_CLASSES: readonly WmiClass[] = [
     'BuildNumber', 'Caption', 'CSName', 'LastBootUpTime', 'LocalDateTime', 'OSArchitecture', 'Version']),
   declare('Win32_QuickFixEngineering', 'qfe', quickFixRows, [
     'Caption', 'CSName', 'Description', 'FixComments', 'HotFixID', 'InstallDate',
-    'InstalledBy', 'InstalledOn', 'Name', 'ServicePackInEffect', 'Status']),
+    'InstalledBy', 'InstalledOn', 'Name', 'ServicePackInEffect', 'Status'],
+  ['Description', 'FixComments', 'HotFixID', 'InstallDate', 'InstalledBy', 'InstalledOn', 'Name', 'ServicePackInEffect', 'Status']),
+  declare('Win32_StartupCommand', 'startup', startupCommandRows, [
+    'Caption', 'Command', 'Description', 'Location', 'Name', 'SettingID', 'User', 'UserSID']),
 ];
 
 /**

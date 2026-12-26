@@ -136,8 +136,8 @@ Aucune réponse, et c'est normal : le paquet n'a pas dépassé l'entrée de `SRV
 
 ```console
 root@srv-tilleuls:~# dmesg | grep -A 1 martian
-[   19.329322] IPv4: martian source 192.168.20.10 from 127.0.0.1, on dev eth0
-[   19.329322] ll header: 00000000: 02 00 00 00 00 40 02 00 00 00 00 44 08 00
+[   17.429216] IPv4: martian source 192.168.20.10 from 127.0.0.1, on dev eth0
+[   17.429216] ll header: 00000000: 02 00 00 00 00 40 02 00 00 00 00 44 08 00
 ```
 
 Le noyau a noté le martien : il était adressé à `192.168.20.10` (`martian source 192.168.20.10`), prétendait venir de `127.0.0.1` et est arrivé par `eth0`. La seconde ligne, `ll header`, recopie l'en-tête Ethernet du paquet : les six premiers octets sont l'adresse matérielle (MAC) de notre carte, les six suivants celle de la carte qui a **vraiment** envoyé le paquet, et `08 00` signifie « ceci est un paquet IPv4 ». Le menteur a beau maquiller son adresse IP, il a laissé son adresse MAC sur le paquet : de quoi retrouver la machine fautive sur le réseau local.
@@ -233,9 +233,9 @@ Le réglage `kernel.randomize_va_space` lui complique la tâche : il demande au 
 root@srv-tilleuls:~# sysctl kernel.randomize_va_space
 kernel.randomize_va_space = 2
 root@srv-tilleuls:~# bash -c "grep stack /proc/self/maps"
-7ffed5e8b000-7ffed5ea0000 rw-p 00000000 00:00 0                          [stack]
+7ffdabc28000-7ffdabc3d000 rw-p 00000000 00:00 0                          [stack]
 root@srv-tilleuls:~# bash -c "grep stack /proc/self/maps"
-7ffe34b6a000-7ffe34b7f000 rw-p 00000000 00:00 0                          [stack]
+7ffefb696000-7ffefb6ab000 rw-p 00000000 00:00 0                          [stack]
 root@srv-tilleuls:~# sysctl -w kernel.randomize_va_space=0
 kernel.randomize_va_space = 0
 root@srv-tilleuls:~# bash -c "grep stack /proc/self/maps"
@@ -320,7 +320,8 @@ fs.protected_regular = 2
 net.ipv4.conf.all.log_martians = 1
 root@srv-tilleuls:~# ss -ulnp
 State     Recv-Q    Send-Q       Local Address:Port        Peer Address:Port    Process
-UNCONN    0         0                127.0.0.1:323              0.0.0.0:*        users:(("chronyd",pid=911,fd=3))
+UNCONN    0         0                  0.0.0.0:123              0.0.0.0:*        users:(("chronyd",pid=911,fd=3))
+UNCONN    0         0                127.0.0.1:323              0.0.0.0:*        users:(("chronyd",pid=911,fd=4))
 UNCONN    0         0            127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=987,fd=3))
 ```
 

@@ -10,7 +10,8 @@ export async function configureDomainControllers(bench: LabWorkbench, dc1: Equip
     'Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools',
     'Install-WindowsFeature DNS -IncludeManagementTools',
     'Install-WindowsFeature DHCP -IncludeManagementTools',
-    `Install-ADDSForest -DomainName ${INTERNAL_DOMAIN} -DomainNetBiosName ${NETBIOS} -SafeModeAdministratorPassword (ConvertTo-SecureString "${DOMAIN_PASSWORD}" -AsPlainText -Force) -Force:$true`,
+    `Set-LocalUser -Name Administrator -Password (ConvertTo-SecureString "${DOMAIN_PASSWORD}" -AsPlainText -Force)`,
+    `Install-ADDSForest -DomainName ${INTERNAL_DOMAIN} -DomainNetBiosName ${NETBIOS} -SafeModeAdministratorPassword (ConvertTo-SecureString "${DOMAIN_PASSWORD}" -AsPlainText -Force) -NoRebootOnCompletion -Force:$true`,
     'Add-DnsServerPrimaryZone -NetworkId 10.10.0.0/16 -ZoneFile 10.10.in-addr.arpa.dns -DynamicUpdate NonsecureAndSecure',
     'Add-DnsServerPrimaryZone -NetworkId 10.20.0.0/16 -ZoneFile 20.10.in-addr.arpa.dns -DynamicUpdate NonsecureAndSecure',
     `Add-DnsServerResourceRecordA -ZoneName ${INTERNAL_DOMAIN} -Name dc1 -IPv4Address ${HQ.servers.dc1} -CreatePtr`,
@@ -51,6 +52,7 @@ export async function configureDomainControllers(bench: LabWorkbench, dc1: Equip
       '-SysvolPath "C:\\Windows\\SYSVOL"',
       `-SafeModeAdministratorPassword (ConvertTo-SecureString "${DOMAIN_PASSWORD}" -AsPlainText -Force)`,
       '-SiteName "Default-First-Site-Name"',
+      '-NoRebootOnCompletion',
       '-Force:$true',
     ].join(' '),
   );

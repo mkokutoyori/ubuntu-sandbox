@@ -4,7 +4,7 @@ import {
 import type { RsaDigestName } from '@/crypto/rsa';
 
 export type SignatureDigest = Exclude<RsaDigestName, 'md5sha1'>;
-export type PkiKeyAlgorithm = 'rsa' | 'ecdsa' | 'ed25519' | 'dsa' | 'dh' | 'x25519';
+export type PkiKeyAlgorithm = 'rsa' | 'ecdsa' | 'ed25519' | 'ed448' | 'dsa' | 'dh' | 'x25519' | 'x448';
 export type PkiSignatureAlgorithm = string;
 
 export interface SignatureScheme {
@@ -59,6 +59,7 @@ const SCHEMES: readonly SignatureScheme[] = [
   dsa('dsa_with_SHA3-256', 'id-dsa-with-sha3-256', `${NIST_SIGNATURES}.6`, 'sha3-256'), dsa('dsa_with_SHA3-384', 'id-dsa-with-sha3-384', `${NIST_SIGNATURES}.7`, 'sha3-384'),
   dsa('dsa_with_SHA3-512', 'id-dsa-with-sha3-512', `${NIST_SIGNATURES}.8`, 'sha3-512'),
   { name: 'ED25519', shortName: 'ED25519', key: 'ed25519', oid: '1.3.101.112', digest: null },
+  { name: 'ED448', shortName: 'ED448', key: 'ed448', oid: '1.3.101.113', digest: null },
 ];
 
 const BY_NAME: ReadonlyMap<string, SignatureScheme> = new Map(SCHEMES.map((scheme) => [scheme.name, scheme]));
@@ -95,7 +96,7 @@ export function signatureSchemeOfOid(oid: string): SignatureScheme | null {
 }
 
 const DEFAULT_ALGORITHMS: Readonly<Partial<Record<PkiKeyAlgorithm, PkiSignatureAlgorithm>>> = {
-  rsa: 'sha256WithRSAEncryption', ecdsa: 'ecdsa-with-SHA256', ed25519: 'ED25519', dsa: 'dsa_with_SHA256',
+  rsa: 'sha256WithRSAEncryption', ecdsa: 'ecdsa-with-SHA256', ed25519: 'ED25519', ed448: 'ED448', dsa: 'dsa_with_SHA256',
 };
 
 export const canSign = (key: PkiKeyAlgorithm): boolean => DEFAULT_ALGORITHMS[key] !== undefined;
@@ -103,7 +104,7 @@ export const canSign = (key: PkiKeyAlgorithm): boolean => DEFAULT_ALGORITHMS[key
 export function signatureAlgorithmOf(key: PkiKeyAlgorithm, digest: SignatureDigest | null = null): PkiSignatureAlgorithm {
   const byDefault = DEFAULT_ALGORITHMS[key];
   if (byDefault === undefined) throw new Error(`a ${key} key does not sign`);
-  if (digest === null || key === 'ed25519') return byDefault;
+  if (digest === null || key === 'ed25519' || key === 'ed448') return byDefault;
   return SCHEMES.find((scheme) => scheme.key === key && scheme.digest === digest)?.name ?? byDefault;
 }
 
