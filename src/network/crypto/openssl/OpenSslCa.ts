@@ -3,8 +3,8 @@ import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { certificateText } from './OpenSslCertificateText';
 import { openFailed, withErrors } from './OpenSslErrorQueue';
 import type { OpenSslHost } from './OpenSslHost';
-import { loaded, readInputText, refused, type Loaded } from './OpenSslIo';
-import { configString, parseOpensslConfig, type ConfigFile } from './X509v3Config';
+import { loaded, refused, type Loaded } from './OpenSslIo';
+import { configString, readConfiguration, type ConfigFile } from './OpenSslConfig';
 
 export type ExtensionCopy = 'none' | 'copy' | 'copyall';
 type PolicyRule = readonly [attribute: string, demand: string];
@@ -26,9 +26,9 @@ const isYes = (text: string | undefined, fallback: boolean): boolean => (text ==
 
 export function loadCaConfiguration(host: OpenSslHost, file: string, requestedSection: string | undefined): Loaded<CaConfiguration> {
   const using = `Using configuration from ${file}`;
-  const text = readInputText(host, file);
-  if (text.ok === false) return refused(`${using}\n${text.error}`);
-  const config = parseOpensslConfig(text.value);
+  const read = readConfiguration(host, 'ca', file);
+  if (read.ok === false) return refused(`${using}\n${read.error}`);
+  const config = read.value;
   const section = requestedSection ?? configString(config, 'ca', 'default_ca');
   if (section === undefined) return refused(`${using}\n${lookupFailed(host, 'ca', 'default_ca')}`);
   const copy = configString(config, section, 'copy_extensions') ?? 'none';
@@ -109,4 +109,4 @@ export function certificateDetails(cert: X509Certificate): string[] {
 }
 
 export const certificateWithText = (cert: X509Certificate, pem: string): string =>
-  `${certificateText(cert, opensslDistinguishedName).join('\n')}\n${pem}`;
+  `${certificateText(cert).join('\n')}\n${pem}`;

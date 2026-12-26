@@ -8,10 +8,8 @@
  */
 
 import { chacha20Xor } from '@/crypto/cipher';
-import { createModeTransform, ModeLengthError, pkcs7Pad, pkcs7Unpad, type BlockMode } from '@/crypto/cipher/blockModes';
-import {
-  AES_FAMILY, ARIA_FAMILY, CAMELLIA_FAMILY, SM4_FAMILY, TRIPLE_DES_FAMILY, type BlockCipherFamily,
-} from '@/crypto/cipher/blockCiphers';
+import { ModeLengthError } from '@/crypto/cipher/blockModes';
+import { BLOCK_CIPHERS, type NamedCipher } from '@/crypto/cipher/namedCiphers';
 import { pbkdf2, evpBytesToKey } from '@/crypto/kdf';
 import { SHA256 } from '@/crypto/hash';
 import {
@@ -23,34 +21,7 @@ import { finishWith, loaded, readInputText, refused, type Loaded } from './OpenS
 import { passPhraseFailure, passPhraseSource } from './OpenSslKeys';
 import { BAD_DECRYPT, WRONG_FINAL_BLOCK_LENGTH, fetchUnsupported, withErrors } from './OpenSslErrorQueue';
 
-interface Algo {
-  readonly keyLen: number;
-  readonly ivLen: number;
-  seal(key: Uint8Array, iv: Uint8Array, data: Uint8Array, padding?: boolean): Uint8Array;
-  open(key: Uint8Array, iv: Uint8Array, data: Uint8Array, padding?: boolean): Uint8Array;
-}
-
-export interface EncSuite {
-  readonly family: BlockCipherFamily;
-  readonly keyLength: number;
-  readonly mode: BlockMode;
-}
-
-function suiteAlgo(suite: EncSuite): Algo {
-  const size = suite.family.blockSize;
-  const padded = suite.mode === 'ecb' || suite.mode === 'cbc';
-  return {
-    keyLen: suite.keyLength,
-    ivLen: suite.mode === 'ecb' ? 0 : size,
-    seal: (key, iv, data, padding = true) => createModeTransform(suite.mode, suite.family.create(key), 'encrypt', iv).update(padded && padding ? pkcs7Pad(data, size) : data),
-    open: (key, iv, data, padding = true) => {
-      const plain = createModeTransform(suite.mode, suite.family.create(key), 'decrypt', iv).update(data);
-      return padded && padding ? pkcs7Unpad(plain, size) : plain;
-    },
-  };
-}
-
-function chacha20Algo(): Algo {
+function chacha20Algo(): NamedCipher {
   const run = (key: Uint8Array, iv: Uint8Array, data: Uint8Array): Uint8Array => {
     const counter = iv[0] | (iv[1] << 8) | (iv[2] << 16) | (iv[3] << 24);
     return chacha20Xor(key, counter >>> 0, iv.subarray(4, 16), data);
@@ -58,32 +29,8 @@ function chacha20Algo(): Algo {
   return { keyLen: 32, ivLen: 16, seal: (key, iv, data) => run(key, iv, data), open: (key, iv, data) => run(key, iv, data) };
 }
 
-const ENC_MODES: readonly BlockMode[] = ['cbc', 'ecb', 'ctr', 'cfb', 'ofb'];
-const KEY_SIZES: readonly (readonly [string, number])[] = [['128', 16], ['192', 24], ['256', 32]];
-
-function buildSuites(): Record<string, EncSuite> {
-  const suites: Record<string, EncSuite> = {};
-  for (const [name, family] of [['aes', AES_FAMILY], ['camellia', CAMELLIA_FAMILY], ['aria', ARIA_FAMILY]] as const) {
-    for (const [bits, keyLength] of KEY_SIZES) {
-      for (const mode of ENC_MODES) suites[`${name}-${bits}-${mode}`] = { family, keyLength, mode };
-    }
-  }
-  for (const mode of ENC_MODES) {
-    suites[`des-ede3-${mode}`] = { family: TRIPLE_DES_FAMILY, keyLength: 24, mode };
-    suites[`des-ede-${mode}`] = { family: TRIPLE_DES_FAMILY, keyLength: 16, mode };
-    suites[`sm4-${mode}`] = { family: SM4_FAMILY, keyLength: 16, mode };
-  }
-  suites['des3'] = suites['des-ede3-cbc'];
-  suites['des-ede3'] = suites['des-ede3-ecb'];
-  suites['des-ede'] = suites['des-ede-ecb'];
-  suites['sm4'] = suites['sm4-cbc'];
-  return suites;
-}
-
-export const ENC_SUITES: Readonly<Record<string, EncSuite>> = buildSuites();
-
-export const ENC_ALGOS: Readonly<Record<string, Algo>> = {
-  ...Object.fromEntries(Object.entries(ENC_SUITES).map(([name, suite]) => [name, suiteAlgo(suite)])),
+export const ENC_ALGOS: Readonly<Record<string, NamedCipher>> = {
+  ...BLOCK_CIPHERS,
   chacha20: chacha20Algo(),
 };
 
@@ -161,7 +108,7 @@ interface GivenSecrets {
   readonly notes: readonly string[];
 }
 
-function givenSecrets(algo: Algo, opts: Map<string, string | true>, withPassword: boolean): Loaded<GivenSecrets> {
+function givenSecrets(algo: NamedCipher, opts: Map<string, string | true>, withPassword: boolean): Loaded<GivenSecrets> {
   const notes: string[] = [];
   const read = (option: string, size: number): Uint8Array | null => {
     const parsed = setHex(String(opts.get(option)), size);

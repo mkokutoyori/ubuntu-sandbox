@@ -2,12 +2,12 @@ import { bytesToHex } from '@/crypto/encoding';
 import type { CertificateRevocationList, CrlFields, RevokedEntry } from '../CertificateRevocationList';
 import {
   der, children, contextTag, expectTag, integerMagnitude, integerValue, oidValue, parseDer,
-  timeValue, bitStringBytes, TAG,
+  timeValue, bitStringBytes, TAG, type DerNode,
 } from './Asn1';
 import { encodeName, decodeName } from './DistinguishedName';
 import {
   OID, canonicalSerial, extension, algorithmIdentifier, algorithmFrom, signatureToDer, signatureFromDer,
-  encodeExtensionSequence, decodeExtensionSequence,
+  encodeExtensionSequence, decodeExtensionSequence, extensionNodes, type ExtensionNode,
 } from './X509Der';
 
 const REASON_CODES: Readonly<Record<NonNullable<RevokedEntry['reasonCode']>, number>> = {
@@ -76,6 +76,36 @@ export function encodeCrl(crl: CertificateRevocationList): Uint8Array {
     algorithmIdentifier(crl.signatureAlgorithm),
     der.bitString(signatureToDer(crl.signatureAlgorithm, crl.signature)),
   );
+}
+
+function crlFieldNodes(crl: CrlFields): DerNode[] {
+  return children(parseDer(tbsBytesOfCrl(crl)));
+}
+
+export function crlIssuerNode(crl: CrlFields): DerNode {
+  const fields = crlFieldNodes(crl);
+  return fields[fields[0].tag === TAG.INTEGER ? 2 : 1];
+}
+
+export function crlExtensionNodes(crl: CrlFields): ExtensionNode[] {
+  const wrapper = crlFieldNodes(crl).find((field) => field.tag === contextTag(0, true));
+  return wrapper === undefined ? [] : extensionNodes(children(wrapper)[0]);
+}
+
+export interface CrlEntryNode {
+  readonly serial: Uint8Array;
+  readonly revocationDate: number;
+  readonly extensions: readonly ExtensionNode[];
+}
+
+export function crlEntryNodes(crl: CrlFields): CrlEntryNode[] {
+  const fields = crlFieldNodes(crl);
+  const dates = fields.findIndex((field) => field.tag === TAG.UTC_TIME || field.tag === TAG.GENERALIZED_TIME);
+  const list = fields.slice(dates).find((field) => field.tag === TAG.SEQUENCE);
+  return list === undefined ? [] : children(list).map((entry) => {
+    const [serial, date, extensions] = children(entry);
+    return { serial: serial.content, revocationDate: timeValue(date), extensions: extensions === undefined ? [] : extensionNodes(extensions) };
+  });
 }
 
 function decodeEntry(node: ReturnType<typeof parseDer>): RevokedEntry {

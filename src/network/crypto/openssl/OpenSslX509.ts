@@ -2,7 +2,9 @@ import { bytesToHex } from '@/crypto/encoding';
 import { materialToPublicKey } from '@/crypto/rsa';
 import { certificateMatchesHostname } from '@/network/pki/CertificateVerifier';
 import { verifyCertificateRequest } from '@/network/pki/CertificateSigningRequest';
-import { multilineDistinguishedName, opensslDistinguishedName, rfc2253DistinguishedName, slashDistinguishedName } from '@/network/pki/der/DistinguishedName';
+import { parseDer } from '@/network/pki/der/Asn1';
+import { embeddedName, nameStyleFrom, titledName, type NamePrintingStyle } from '@/network/pki/der/NamePrinting';
+import { opensslDistinguishedName } from '@/network/pki/der/DistinguishedName';
 import { requestExtensionNodes } from '@/network/pki/der/CsrDer';
 import { encodeCertificate, issuerNameDerOf, subjectNameDerOf } from '@/network/pki/der/X509Der';
 import { privateKeyPairsWith } from '@/network/pki/keyPairing';
@@ -19,8 +21,9 @@ import { inputPem, loadCertificate, loadPrivateKey, passPhraseFailure, passPhras
 import {
   HELP_OPTION, more, option, parseCommandLine, parseLong, PROVIDER_OPTIONS, RANDOM_OPTIONS, section, type CommandLine, type OptionTable,
 } from './OpenSslOptions';
-import { opensslDate, publicKeyTextLines, shownSerial, signatureTextLines } from './OpenSslText';
-import { buildExtensions, configString, parseOpensslConfig, withKeyIdentifiers, type CertificateExtensions, type ConfigFile, type ExtensionBuild } from './X509v3Config';
+import { dateStyleFrom, publicKeyTextLines, type DatePrinter, shownSerial, signatureTextLines } from './OpenSslText';
+import { configString, readConfiguration, type ConfigFile } from './OpenSslConfig';
+import { buildExtensions, withKeyIdentifiers, type CertificateExtensions, type ExtensionBuild } from './X509v3Config';
 
 const X509_TABLE: OptionTable = {
   prog: 'x509',
@@ -104,7 +107,7 @@ const X509_TABLE: OptionTable = {
 };
 
 const UNIMPLEMENTED = [
-  'new', 'x509toreq', 'vfyopt', 'dateopt', 'certopt', 'ocspid', 'preserve_dates', 'subj', 'force_pubkey', 'sigopt', 'badsig',
+  'new', 'x509toreq', 'vfyopt', 'certopt', 'ocspid', 'preserve_dates', 'subj', 'force_pubkey', 'sigopt', 'badsig',
   'trustout', 'setalias', 'clrtrust', 'addtrust', 'clrreject', 'addreject', 'checkemail',
 ];
 
@@ -113,16 +116,6 @@ const DAY_MS = 86_400_000;
 const RANDOM_SERIAL_BYTES = 20;
 
 const notImplemented = (name: string): OpenSslResult => fail(`openssl: '${name}' is not implemented in this simulator`);
-
-interface NameStyle { readonly text: (name: string) => string; readonly separator: string }
-
-const NAME_STYLES: Readonly<Record<string, NameStyle>> = {
-  default: { text: opensslDistinguishedName, separator: '' },
-  oneline: { text: opensslDistinguishedName, separator: '' },
-  RFC2253: { text: rfc2253DistinguishedName, separator: '' },
-  compat: { text: slashDistinguishedName, separator: '' },
-  multiline: { text: (name) => multilineDistinguishedName(name, '    '), separator: '\n' },
-};
 
 const extensionSectionOf = (config: ConfigFile, requested: string | undefined): string =>
   requested ?? configString(config, 'default', 'extensions') ?? 'default';
@@ -146,9 +139,9 @@ export function extensionsFromFile(
         : withKeyIdentifiers(source.inherited, { publicKey: subject.publicKey, issuer, selfSigned: issuer.publicKey.material === subject.publicKey.material }),
     };
   }
-  const read = readInputText(host, source.file);
+  const read = readConfiguration(host, 'x509', source.file);
   if (read.ok === false) return { error: read.error };
-  const config = parseOpensslConfig(read.value);
+  const config = read.value;
   const name = extensionSectionOf(config, source.section);
   const entries = config.sections.get(name);
   if (entries === undefined) return { error: `Error checking extension section ${name}` };
@@ -237,9 +230,9 @@ function issue(host: OpenSslHost, line: CommandLine, passPhrase: string | null):
     ? ['Warning: ignoring -extensions option without -extfile'] : [];
   if (line.value('CA') === undefined && line.value('CAkey') !== undefined) ignored.push('Warning: ignoring -CAkey option since no -CA option is given');
   if (line.value('extfile') !== undefined) {
-    const readable = readInputText(host, line.value('extfile'));
+    const readable = readConfiguration(host, 'x509', line.value('extfile')!);
     if (readable.ok === false) return refusal(...ignored, readable.error);
-    const config = parseOpensslConfig(readable.value);
+    const config = readable.value;
     const name = extensionSectionOf(config, line.value('extensions'));
     const entries = config.sections.get(name);
     const checked = entries === undefined ? null : buildExtensions(entries, config, { publicKey: { material: '' }, checkOnly: true }, name);
@@ -296,13 +289,13 @@ const lines = (rows: readonly string[]): string => rows.map((row) => `${row}\n`)
 
 interface Printing { readonly text: string; readonly notice: string }
 
-function printed(host: OpenSslHost, cert: X509Certificate, name: string, value: string, line: CommandLine, style: NameStyle): Printing {
+function printed(host: OpenSslHost, cert: X509Certificate, name: string, value: string, line: CommandLine, style: NamePrintingStyle, date: DatePrinter): Printing {
   const shown = (text: string, notice = ''): Printing => ({ text, notice });
-  const dated = (label: string, when: number): string => `${label}=${opensslDate(when)}\n`;
-  const named = (label: string, dn: string): string => `${label}=${style.separator}${style.text(dn)}\n`;
+  const dated = (label: string, when: number): string => `${label}=${date(when)}\n`;
+  const named = (label: string, encoded: Uint8Array): string => titledName(`${label}=`, parseDer(encoded), style);
   switch (name) {
-    case 'subject': return shown(named('subject', cert.subject));
-    case 'issuer': return shown(named('issuer', cert.issuer));
+    case 'subject': return shown(named('subject', subjectNameDerOf(cert)));
+    case 'issuer': return shown(named('issuer', issuerNameDerOf(cert)));
     case 'serial': return shown(`serial=${shownSerial(cert.serialNumber)}\n`);
     case 'next_serial': return shown(`${shownSerial((BigInt(`0x${cert.serialNumber}`) + 1n).toString(16))}\n`);
     case 'startdate': return shown(dated('notBefore', cert.notBefore));
@@ -318,7 +311,7 @@ function printed(host: OpenSslHost, cert: X509Certificate, name: string, value: 
     case 'purpose': return shown(lines(purposeLines(cert)));
     case 'pubkey': return shown(publicKeyToPem(cert.publicKey));
     case 'modulus': return shown(modulusText(cert));
-    case 'text': return shown(lines(certificateText(cert, style.text)));
+    case 'text': return shown(lines(certificateText(cert, (dn) => embeddedName(dn, style, 12))));
     case 'fingerprint': {
       const digest = findDigest(line.unknown ?? 'sha1');
       if (digest === null) return shown('', 'Unknown digest');
@@ -340,8 +333,10 @@ export function runX509(host: OpenSslHost, argv: readonly string[]): OpenSslResu
   if (line.rest.length > 0) return line.usageError();
   const unimplemented = line.lastOf(UNIMPLEMENTED);
   if (unimplemented !== undefined) return notImplemented(`x509 -${unimplemented}`);
-  const style = NAME_STYLES[line.value('nameopt') ?? 'default'];
-  if (style === undefined) return notImplemented(`x509 -nameopt ${line.value('nameopt')}`);
+  const style = nameStyleFrom(line.values('nameopt'));
+  if (style === null) return line.usageError();
+  const date = dateStyleFrom(line.value('dateopt'));
+  if (date === null) return fail(`Invalid date format: ${line.value('dateopt')}`);
   const passIn = passPhraseSource(host, line.value('passin'));
   if (passIn.ok === false) return fail(passPhraseFailure(host, line.value('passin')!, 'Error getting password', passIn.error));
 
@@ -361,7 +356,7 @@ export function runX509(host: OpenSslHost, argv: readonly string[]): OpenSslResu
 
   let content = '';
   for (const [name, value] of line.inOrder()) {
-    const printing = printed(host, cert, name, value, line, style);
+    const printing = printed(host, cert, name, value, line, style, date);
     content += printing.text;
     if (printing.notice !== '') messages.push(printing.notice);
   }

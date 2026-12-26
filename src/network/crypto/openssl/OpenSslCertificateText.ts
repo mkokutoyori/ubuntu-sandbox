@@ -2,27 +2,19 @@ import { bytesToHex, bytesToUtf8 } from '@/crypto/encoding';
 import { md5, sha1 } from '@/crypto/hash';
 import { children, integerValue, oidValue, parseDer, TAG, type DerNode } from '@/network/pki/der/Asn1';
 import { canonicalNameBytes, decodeName, opensslDistinguishedName } from '@/network/pki/der/DistinguishedName';
+import { ONE_LINE_NAME, printedName } from '@/network/pki/der/NamePrinting';
+import { objectLongName, objectShortName } from '@/network/pki/der/objectIdentifiers';
 import {
-  certificateExtensionNodes, certificateVersion, extendedKeyUsageName, colonSeparatedHex, keyUsageNames, OID, type ExtensionNode,
+  certificateExtensionNodes, certificateVersion, issuerNameDerOf, subjectNameDerOf, extendedKeyUsageName, colonSeparatedHex, keyUsageNames, OID, type ExtensionNode,
 } from '@/network/pki/der/X509Der';
 import { isSelfSigned, type X509Certificate } from '@/network/pki/X509Certificate';
+import { asn1IntegerText } from './Asn1ItemPrint';
 import { opensslDate, publicKeyTextLines, signatureTextLines } from './OpenSslText';
 
-interface ExtensionName { readonly short: string; readonly long: string }
-
-const EXTENSION_NAMES: Readonly<Record<string, ExtensionName>> = {
-  [OID.subjectKeyIdentifier]: { short: 'subjectKeyIdentifier', long: 'X509v3 Subject Key Identifier' },
-  [OID.keyUsage]: { short: 'keyUsage', long: 'X509v3 Key Usage' },
-  [OID.subjectAltName]: { short: 'subjectAltName', long: 'X509v3 Subject Alternative Name' },
-  '2.5.29.18': { short: 'issuerAltName', long: 'X509v3 Issuer Alternative Name' },
-  [OID.basicConstraints]: { short: 'basicConstraints', long: 'X509v3 Basic Constraints' },
-  '2.5.29.30': { short: 'nameConstraints', long: 'X509v3 Name Constraints' },
-  [OID.crlDistributionPoints]: { short: 'crlDistributionPoints', long: 'X509v3 CRL Distribution Points' },
-  '2.5.29.32': { short: 'certificatePolicies', long: 'X509v3 Certificate Policies' },
-  [OID.authorityKeyIdentifier]: { short: 'authorityKeyIdentifier', long: 'X509v3 Authority Key Identifier' },
-  [OID.extKeyUsage]: { short: 'extendedKeyUsage', long: 'X509v3 Extended Key Usage' },
-  [OID.authorityInfoAccess]: { short: 'authorityInfoAccess', long: 'Authority Information Access' },
-};
+const CRL_REASONS: readonly string[] = [
+  'Unspecified', 'Key Compromise', 'CA Compromise', 'Affiliation Changed', 'Superseded', 'Cessation Of Operation', 'Certificate Hold', '7',
+  'Remove From CRL', 'Privilege Withdrawn', 'AA Compromise',
+];
 
 const KEY_USAGE_TEXT: Readonly<Record<string, string>> = {
   digitalSignature: 'Digital Signature', nonRepudiation: 'Non Repudiation', keyEncipherment: 'Key Encipherment',
@@ -88,19 +80,21 @@ function valueLines(extension: ExtensionNode): string[] {
         const [method, location] = children(access);
         return `${oidValue(method) === OID.ocsp ? 'OCSP' : 'CA Issuers'} - ${generalNameText(location)}`;
       });
+    case OID.crlNumber: case OID.deltaCrlIndicator: return [asn1IntegerText(integerValue(value))];
+    case OID.reasonCode: return [CRL_REASONS[value.content[0]] ?? String(value.content[0])];
     default: return [Array.from(extension.value, (byte) => (byte >= 0x20 && byte <= 0x7e ? String.fromCharCode(byte) : '.')).join('')];
   }
 }
 
 export function extensionTextLines(extensions: readonly ExtensionNode[], indent: string): string[] {
   return extensions.flatMap((extension) => [
-    `${indent}${EXTENSION_NAMES[extension.oid]?.long ?? extension.oid}: ${extension.critical ? 'critical' : ''}`,
+    `${indent}${objectLongName(extension.oid)}: ${extension.critical ? 'critical' : ''}`,
     ...valueLines(extension).map((line) => `${indent}    ${line}`),
   ]);
 }
 
 export function selectedExtensions(cert: X509Certificate, names: readonly string[]): ExtensionNode[] {
-  return certificateExtensionNodes(cert).filter((extension) => names.includes(EXTENSION_NAMES[extension.oid]?.short ?? ''));
+  return certificateExtensionNodes(cert).filter((extension) => names.includes(objectShortName(extension.oid)));
 }
 
 const LARGEST_LONG = 0x7fffffffffffffffn;
@@ -112,7 +106,9 @@ function serialLines(serial: string): string[] {
   return ['        Serial Number:', `            ${(hex.length % 2 === 1 ? `0${hex}` : hex).match(/../g)!.join(':')}`];
 }
 
-export function certificateText(cert: X509Certificate, nameText: (name: string) => string = opensslDistinguishedName): string[] {
+const spaced = (name: string): string => (name.startsWith('\n') ? name : ` ${name}`);
+
+export function certificateText(cert: X509Certificate, nameText: (name: DerNode) => string = (name) => printedName(name, ONE_LINE_NAME)): string[] {
   const version = certificateVersion(cert);
   const extensions = certificateExtensionNodes(cert);
   return [
@@ -121,11 +117,11 @@ export function certificateText(cert: X509Certificate, nameText: (name: string) 
     `        Version: ${version} (0x${(version - 1).toString(16)})`,
     ...serialLines(cert.serialNumber),
     `        Signature Algorithm: ${cert.signatureAlgorithm}`,
-    `        Issuer: ${nameText(cert.issuer)}`,
+    `        Issuer:${spaced(nameText(parseDer(issuerNameDerOf(cert))))}`,
     '        Validity',
     `            Not Before: ${opensslDate(cert.notBefore)}`,
     `            Not After : ${opensslDate(cert.notAfter)}`,
-    `        Subject: ${nameText(cert.subject)}`,
+    `        Subject:${spaced(nameText(parseDer(subjectNameDerOf(cert))))}`,
     ...publicKeyTextLines(cert.publicKey),
     ...(extensions.length === 0 ? [] : ['        X509v3 extensions:', ...extensionTextLines(extensions, '            ')]),
     ...signatureTextLines(cert.signatureAlgorithm, cert.signature),

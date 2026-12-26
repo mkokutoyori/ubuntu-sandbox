@@ -58,7 +58,6 @@ import {
   type TlsProtocolVersion,
 } from '@/network/tls/legacy/legacyCipherSuites';
 import { DEFAULT_SECURITY_LEVEL, cipherPermitted, tls13CipherPermitted } from '@/network/tls/legacy/securityPolicy';
-import { crlVersionOf } from '@/network/pki/der/CrlDer';
 import { opensslDate, shownSerial, signatureTextLines, peerChainLines, opensslHexDump, labeledBignumLines } from './OpenSslText';
 import { verifyCertificateRequest } from '@/network/pki/CertificateSigningRequest';
 import { parseArgs, REAL_OPENSSL_SUBCOMMANDS } from './OpenSslArgs';
@@ -74,7 +73,13 @@ import {
 import { openFailed, printErrors, storeOpenFailed, withErrors } from './OpenSslErrorQueue';
 import { caSetting, certificateDetails, certificateWithText, indexProblem, loadCaConfiguration, requiredCaSetting, rotateCaFiles, subjectUnderPolicy } from './OpenSslCa';
 import type { CertificateExtensions } from './X509v3Config';
+import { runAsn1Parse } from './OpenSslAsn1Parse';
+import { runCrl } from './OpenSslCrl';
+import { dhParametersText } from './OpenSslDhText';
+import { runCrl2Pkcs7, runNseq, runPkcs7 } from './OpenSslPkcs7';
+import { runPkcs12 } from './OpenSslPkcs12';
 import { runReq } from './OpenSslReq';
+import { runStoreUtility } from './OpenSslStoreUtility';
 import { runVerify } from './OpenSslVerify';
 import { extensionsFromFile, runX509 } from './OpenSslX509';
 import { certificateText } from './OpenSslCertificateText';
@@ -96,7 +101,7 @@ const IMPLEMENTED = new Set([
   'rsa', 'pkey', 'req', 'x509', 'verify', 'list', 'errstr', 'prime',
   'ciphers', 'info', 'ca', 'crl', 'dhparam', 'ocsp',
   'ec', 'ecparam', 'pkcs8', 'pkeyutl', 'rsautl', 'rehash', 's_client',
-  'enc', ...Object.keys(ENC_ALGOS),
+  'enc', 'asn1parse', 'pkcs12', 'pkcs7', 'crl2pkcs7', 'nseq', 'storeutl', ...Object.keys(ENC_ALGOS),
   ...DIGEST_COMMANDS,
 ]);
 
@@ -233,19 +238,6 @@ const DH_PREGENERATED_GROUPS: ReadonlyMap<number, number> = new Map([
   [768, 1], [1024, 2], [1536, 5], [2048, 14], [3072, 15], [4096, 16], [6144, 17], [8192, 18],
 ]);
 
-function dhParametersText(parameters: DhParameters): string {
-  const bits = parameters.prime.toString(2).length;
-  const named = namedGroupOf(parameters.prime, parameters.generator);
-  const lines = [
-    `DH Parameters: (${bits} bit)`,
-    ...(named !== undefined ? [`GROUP: ${named}`] : [
-      ...labeledBignumLines('P:   ', parameters.prime),
-      ...labeledBignumLines('G:   ', parameters.generator),
-    ]),
-  ];
-  return lines.map((line) => `    ${line}`).join('\n');
-}
-
 function runDhparam(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   const { opts, operands } = parseArgs('dhparam', argv);
   const out = opts.get('-out');
@@ -364,11 +356,6 @@ const CRL_REASON_NAMES = [
   'unspecified', 'keyCompromise', 'CACompromise', 'affiliationChanged', 'superseded',
   'cessationOfOperation', 'certificateHold', 'removeFromCRL',
 ] as const;
-const CRL_REASON_TEXT: Readonly<Record<string, string>> = {
-  unspecified: 'Unspecified', keyCompromise: 'Key Compromise', cACompromise: 'CA Compromise',
-  affiliationChanged: 'Affiliation Changed', superseded: 'Superseded',
-  cessationOfOperation: 'Cessation Of Operation', certificateHold: 'Certificate Hold', removeFromCRL: 'Remove From CRL',
-};
 
 /**
  * Une entrée de l'index d'openssl-ca, au format réel :
@@ -940,59 +927,6 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   return { output: pem, stderr: text, exitCode: 0 };
 }
 
-function crlText(crl: CertificateRevocationList): string[] {
-  const lines = [
-    'Certificate Revocation List (CRL):',
-    `        Version ${crlVersionOf(crl)} (0x${crlVersionOf(crl) - 1})`,
-    `        Signature Algorithm: ${crl.signatureAlgorithm}`,
-    `        Issuer: ${opensslDistinguishedName(crl.issuer)}`,
-    `        Last Update: ${opensslDate(crl.thisUpdate)}`,
-    `        Next Update: ${opensslDate(crl.nextUpdate)}`,
-  ];
-  const extensions: string[] = [];
-  if (crl.authorityKeyIdentifier !== undefined) {
-    extensions.push('            X509v3 Authority Key Identifier: ', `                ${crl.authorityKeyIdentifier}`);
-  }
-  if (crl.crlNumber !== undefined) extensions.push('            X509v3 CRL Number: ', `                ${crl.crlNumber}`);
-  if (extensions.length > 0) lines.push('        CRL extensions:', ...extensions);
-  if (crl.revoked.length === 0) {
-    lines.push('No Revoked Certificates.');
-  } else {
-    lines.push('Revoked Certificates:');
-    for (const entry of crl.revoked) {
-      lines.push(`    Serial Number: ${shownSerial(entry.serialNumber)}`, `        Revocation Date: ${opensslDate(entry.revocationDate)}`);
-      if (entry.reasonCode) {
-        lines.push('        CRL entry extensions:', '            X509v3 CRL Reason Code: ', `                ${CRL_REASON_TEXT[entry.reasonCode]}`);
-      }
-    }
-  }
-  lines.push(...signatureTextLines(crl.signatureAlgorithm, crl.signature));
-  return lines;
-}
-
-function runCrl(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
-  const { opts } = parseArgs('crl', argv);
-  const chemin = opts.get('-in');
-  if (typeof chemin !== 'string') return fail('openssl: crl: -in is required');
-  const texte = host.readFile(chemin);
-  if (texte === null) return fail(`Can't open "${chemin}" for reading, ${unreadable(host, chemin)}`);
-  const crl = pemToCrl(texte);
-  if (!crl) return fail('unable to load CRL');
-
-  const lignes: string[] = [];
-  if (opts.has('-issuer')) lignes.push(`issuer=${opensslDistinguishedName(crl.issuer)}`);
-  if (opts.has('-lastupdate')) lignes.push(`lastUpdate=${opensslDate(crl.thisUpdate)}`);
-  if (opts.has('-nextupdate')) lignes.push(`nextUpdate=${opensslDate(crl.nextUpdate)}`);
-  if (opts.has('-text')) {
-    lignes.push(...crlText(crl));
-  }
-  if (!opts.has('-noout') && wantsDer(opts)) return emitDer(host, opts, lignes, derFromPem(crlToPem(crl)) ?? '');
-  if (!opts.has('-noout')) lignes.push(crlToPem(crl).trimEnd());
-  const crlOut = opts.get('-out');
-  if (typeof crlOut === 'string') return host.writeFile(crlOut, `${lignes.join('\n')}\n`) ? ok() : fail(`Can't open "${crlOut}" for writing, ${unwritable(host, crlOut)}`);
-  return ok(lignes.join('\n'));
-}
-
 // ─── §P6 : le reste de la PKI ───────────────────────────────────────
 
 function passPhrase(value: string | true | undefined, host: OpenSslHost): string | null {
@@ -1465,6 +1399,12 @@ function dispatch(host: OpenSslHost, argv: readonly string[], options: RunOption
   if (sub === 'prime') return runPrime(reste);
   if (sub === 'dhparam') return runDhparam(host, reste);
   if (sub === 'ocsp') return runOcsp(host, reste);
+  if (sub === 'asn1parse') return runAsn1Parse(host, reste);
+  if (sub === 'pkcs12') return runPkcs12(host, reste);
+  if (sub === 'pkcs7') return runPkcs7(host, reste);
+  if (sub === 'crl2pkcs7') return runCrl2Pkcs7(host, reste);
+  if (sub === 'nseq') return runNseq(host, reste);
+  if (sub === 'storeutl') return runStoreUtility(host, reste);
 
   // Les deux familles de refus du §11.2, qui ne disent pas la même
   // chose : openssl connaît `speed`, il ne connaît pas `frobnicate`.

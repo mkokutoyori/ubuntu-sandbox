@@ -1,14 +1,13 @@
 import { CertificateVerifier, type CertificatePurpose } from '@/network/pki/CertificateVerifier';
 import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
 import { opensslDistinguishedName } from '@/network/pki/der/DistinguishedName';
-import { pemToCertChain, pemToCrl, splitPemChain } from '@/network/pki/pem';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { x509VerifyError } from '@/network/pki/x509VerifyErrors';
 import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
-import { openFailed, storeOpenFailed, withErrors, type QueuedError } from './OpenSslErrorQueue';
-import { loaded, refused, type Loaded } from './OpenSslIo';
-import { describesKey, inputPem, loadCertificate } from './OpenSslKeys';
+import { loaded, type Loaded } from './OpenSslIo';
+import { loadCertificate, loadCertificates, loadRevocationLists } from './OpenSslKeys';
 import { header, HELP_OPTION, option, optionHelp, parameters, parseCommandLine, PROVIDER_OPTIONS, section, type OptionTable } from './OpenSslOptions';
+import { anchorsFrom } from './OpenSslTrust';
 
 const VERIFY_TABLE: OptionTable = {
   prog: 'verify',
@@ -90,40 +89,6 @@ function trailingHelp(): string {
     + POLICY_NAMES.map((name) => `  ${name}\n`).join('');
 }
 
-const loadFileError = (reason: string, code: number, line: number): QueuedError => ({
-  code, library: 'x509 certificate routines', routine: 'X509_load_cert_crl_file_ex', reason, file: '../crypto/x509/by_file.c', line,
-});
-
-function anchorFile(host: OpenSslHost, path: string): Loaded<readonly X509Certificate[]> {
-  const errno = host.readErrno(path);
-  if (errno !== null) {
-    return refused(withErrors(host, `Error loading file ${path}`, [...openFailed(path, 'r', errno), loadFileError('system lib', 0x05880002, 228)]));
-  }
-  const certificates = pemToCertChain(inputPem(host.readFile(path) ?? '', 'CERTIFICATE'));
-  return certificates.length === 0
-    ? refused(withErrors(host, `Error loading file ${path}`, [loadFileError('no certificate or crl found', 0x05800088, 251)]))
-    : loaded(certificates);
-}
-
-function certificateFile(host: OpenSslHost, path: string, description: string): Loaded<readonly X509Certificate[]> {
-  const errno = host.readErrno(path);
-  if (errno !== null && errno !== 'EISDIR') {
-    return refused(withErrors(host, `Could not open file or uri for loading ${describesKey(description, 'certs')} from ${path}`, storeOpenFailed(path, errno)));
-  }
-  const certificates = pemToCertChain(inputPem(host.readFile(path) ?? '', 'CERTIFICATE'));
-  return certificates.length === 0 ? refused(`Could not read any ${describesKey(description, 'cert')} from ${path}`) : loaded(certificates);
-}
-
-function revocationLists(host: OpenSslHost, path: string): Loaded<readonly CertificateRevocationList[]> {
-  const errno = host.readErrno(path);
-  if (errno !== null && errno !== 'EISDIR') {
-    return refused(withErrors(host, `Could not open file or uri for loading other CRLs from ${path}`, storeOpenFailed(path, errno)));
-  }
-  const text = inputPem(host.readFile(path) ?? '', 'X509 CRL');
-  const lists = splitPemChain(text).flatMap((block) => pemToCrl(block) ?? []);
-  return lists.length === 0 ? refused(`Could not read any other CRLs from ${path}`) : loaded(lists);
-}
-
 interface TrustSources { readonly anchors: readonly X509Certificate[]; readonly untrusted: readonly X509Certificate[]; readonly crls: readonly CertificateRevocationList[] }
 
 function gather<T>(host: OpenSslHost, paths: readonly string[], load: (path: string) => Loaded<readonly T[]>): Loaded<readonly T[]> {
@@ -150,23 +115,19 @@ export function runVerify(host: OpenSslHost, argv: readonly string[]): OpenSslRe
   if (purposeName !== undefined && !(purposeName in EVALUATED_PURPOSES)) {
     return fail(`openssl: 'verify -purpose ${purposeName}' is not implemented in this simulator`);
   }
-  const untrusted = gather(host, line.values('untrusted'), (path) => certificateFile(host, path, 'untrusted certificates'));
+  const untrusted = gather(host, line.values('untrusted'), (path) => loadCertificates(host, path, 'untrusted certificates'));
   if (untrusted.ok === false) return fail(untrusted.error);
-  const trusted = gather(host, line.values('trusted'), (path) => certificateFile(host, path, 'trusted certificates'));
+  const trusted = gather(host, line.values('trusted'), (path) => loadCertificates(host, path, 'trusted certificates'));
   if (trusted.ok === false) return fail(trusted.error);
-  const crls = gather(host, line.values('CRLfile'), (path) => revocationLists(host, path));
+  const crls = gather(host, line.values('CRLfile'), (path) => loadRevocationLists(host, path, 'other CRLs'));
   if (crls.ok === false) return fail(crls.error);
   if (line.values('trusted').length > 0 && line.lastOf(['CAfile', 'CApath', 'CAstore']) !== undefined) {
     return fail('verify: Cannot use -trusted with -CAfile, -CApath or -CAstore');
   }
-  const caFile = line.value('CAfile');
-  const fromFile = caFile === undefined ? loaded<readonly X509Certificate[]>([]) : anchorFile(host, caFile);
-  if (fromFile.ok === false) return fail(fromFile.error);
-  const caPath = line.value('CApath');
-  const usesDefaultDirectory = line.values('trusted').length === 0 && caPath === undefined && !line.has('no-CApath');
-  const directory = caPath !== undefined ? host.certificateDirectory?.(caPath) ?? [] : usesDefaultDirectory ? host.trustAnchors?.() ?? [] : [];
+  const anchors = line.values('trusted').length > 0 ? loaded<readonly X509Certificate[]>([]) : anchorsFrom(host, line);
+  if (anchors.ok === false) return fail(anchors.error);
   return verdicts(host, line.rest.length > 0 ? line.rest : [undefined], {
-    anchors: [...fromFile.value, ...trusted.value, ...directory], untrusted: untrusted.value, crls: crls.value,
+    anchors: [...anchors.value, ...trusted.value], untrusted: untrusted.value, crls: crls.value,
   }, {
     clock: line.has('no_check_time') ? null : line.value('attime') === undefined ? host.now() : Number(line.value('attime')) * 1000,
     purpose: purposeName === undefined ? undefined : EVALUATED_PURPOSES[purposeName],

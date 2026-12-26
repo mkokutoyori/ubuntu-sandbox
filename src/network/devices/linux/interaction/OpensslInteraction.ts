@@ -7,7 +7,7 @@ import { OPENSSL_DEFAULT_CONFIG } from '@/network/crypto/openssl/OpenSslConfigFi
 import {
   answerRefusal, ATTRIBUTES_INTRODUCTION, REQUEST_INTRODUCTION, requestQuestions, type RequestPrompt, type RequestQuestions,
 } from '@/network/crypto/openssl/OpenSslReq';
-import { configString, parseOpensslConfig } from '@/network/crypto/openssl/X509v3Config';
+import { configString, parseOpensslConfig } from '@/network/crypto/openssl/OpenSslConfig';
 import { ENC_ALGOS } from '@/network/crypto/openssl/OpenSslEnc';
 import { isEncryptedPrivateKeyPem } from '@/network/pki/pem';
 
@@ -18,7 +18,7 @@ export interface OpensslPlannerDevice {
 const MINIMUM_PASS_PHRASE_LENGTH = 4;
 const PASS_PHRASE_ATTEMPTS = 3;
 
-function secretSteps(prompt: string, storeAs: string, minimum: number, verify: boolean): InteractionStep[] {
+function secretSteps(prompt: string, storeAs: string, minimum: number, verify: boolean, mismatch = 'bad password read'): InteractionStep[] {
   const steps: InteractionStep[] = [{
     kind: 'password',
     prompt,
@@ -37,7 +37,7 @@ function secretSteps(prompt: string, storeAs: string, minimum: number, verify: b
       prompt: `Verifying - ${prompt}`,
       validate: (value, values): InteractionValidation => (value === values.get(storeAs)
         ? { valid: true }
-        : { valid: false, errorMessage: 'Verify failure\nbad password read', maxRetries: 0 }),
+        : { valid: false, errorMessage: `Verify failure\n${mismatch}`, maxRetries: 0 }),
     });
   }
   return steps;
@@ -80,7 +80,7 @@ function requestPlan(tokens: readonly string[], device: OpensslPlannerDevice): C
   const makesNewRequest = flags.has('-new') || flags.has('-newkey') || (isCertificate && !flags.has('-in'));
   if (!makesNewRequest) return null;
   const configuration = device.readTextFile?.(valueOf('-config') ?? OPENSSL_DEFAULT_CONFIG) ?? null;
-  const questions = flags.has('-subj') || flags.has('-batch') || configuration === null ? null : requestQuestions(configuration);
+  const questions = flags.has('-subj') || flags.has('-batch') || configuration === null ? null : requestQuestions(parseOpensslConfig(configuration));
   const keyPath = valueOf('-key');
   const asksPassPhrase = keyPath === undefined && !flags.has('-nodes') && !flags.has('-noenc') && !flags.has('-passout')
     && configuration !== null && configString(parseOpensslConfig(configuration), 'req', 'encrypt_key') !== 'no';
@@ -199,6 +199,57 @@ function pkcs8Plan(tokens: readonly string[]): CommandInteractionPlan | null {
   };
 }
 
+const PKCS12_UNREADABLE = "Can't read Password";
+
+function pkcs12Plan(tokens: readonly string[], device: OpensslPlannerDevice): CommandInteractionPlan | null {
+  const flags = new Set(tokens);
+  if (flags.has('-help') || flags.has('-password') || flags.has('-twopass')) return null;
+  return flags.has('-export') ? pkcs12ExportPlan(tokens, device) : pkcs12ImportPlan(tokens);
+}
+
+function pkcs12ExportPlan(tokens: readonly string[], device: OpensslPlannerDevice): CommandInteractionPlan | null {
+  const flags = new Set(tokens);
+  const keyPath = tokens[tokens.indexOf(flags.has('-inkey') ? '-inkey' : '-in') + 1];
+  const keyText = flags.has('-passin') || flags.has('-nokeys') ? null : device.readTextFile?.(keyPath) ?? null;
+  const asksKeyPassPhrase = keyText !== null && isEncryptedPrivateKeyPem(keyText);
+  const asksExportPassword = !flags.has('-passout');
+  if (!asksKeyPassPhrase && !asksExportPassword) return null;
+  return {
+    steps: [
+      ...(asksKeyPassPhrase ? secretSteps(`Enter pass phrase for ${keyPath}:`, 'key_pass_phrase', 0, false) : []),
+      ...(asksExportPassword ? secretSteps('Enter Export Password:', 'export_password', 0, true, PKCS12_UNREADABLE) : []),
+      rewriteAndRun(tokens, (values) => [
+        ...(asksKeyPassPhrase ? ['-passin', `pass:${values.get('key_pass_phrase') ?? ''}`] : []),
+        ...(asksExportPassword ? ['-passout', `pass:${values.get('export_password') ?? ''}`] : []),
+      ]),
+    ],
+  };
+}
+
+function pkcs12ImportPlan(tokens: readonly string[]): CommandInteractionPlan | null {
+  const flags = new Set(tokens);
+  const asksImportPassword = !flags.has('-passin');
+  const asksPassPhrase = !['-nodes', '-noenc', '-nokeys', '-noout', '-passout'].some((flag) => flags.has(flag));
+  if (!asksImportPassword && !asksPassPhrase) return null;
+  const importing = (values: ReadonlyMap<string, string>): string[] => (asksImportPassword ? ['-passin', `pass:${values.get('import_password') ?? ''}`] : []);
+  return {
+    steps: [
+      ...(asksImportPassword ? secretSteps('Enter Import Password:', 'import_password', 0, false) : []),
+      ...(!asksPassPhrase ? [] : [{
+        kind: 'run' as const,
+        run: async (rt: InteractionRuntime) => {
+          const checked = await rt.exec([...tokens, ...importing(rt.values), '-noout'].map(shellQuote).join(' '));
+          if (checked === '') return;
+          rt.values.set('pkcs12_failed', '1');
+          rt.output(checked);
+        },
+      }, { kind: 'branch' as const, to: (values: ReadonlyMap<string, string>) => (values.get('pkcs12_failed') === '1' ? 'pkcs12_end' : null) }, ...passPhraseSteps()]),
+      rewriteAndRun(tokens, (values) => [...importing(values), ...(asksPassPhrase ? ['-passout', `pass:${values.get('pem_pass_phrase') ?? ''}`] : [])]),
+      { kind: 'label', name: 'pkcs12_end' },
+    ],
+  };
+}
+
 const SIGN_PROMPT = 'Sign the certificate? [y/n]:';
 const COMMIT_PROMPT = '1 out of 1 certificate requests certified, commit? [y/n]';
 const NOT_SIGNED = 'CERTIFICATE WILL NOT BE CERTIFIED';
@@ -256,7 +307,7 @@ function caSigningPlan(tokens: readonly string[], device: OpensslPlannerDevice):
 const KEY_FILE_OPTIONS: Readonly<Record<string, readonly string[]>> = {
   rsa: ['-in'], pkey: ['-in'], ec: ['-in'], pkcs8: ['-in'],
   req: ['-key'], x509: ['-signkey', '-CAkey'], ca: ['-keyfile'],
-  pkeyutl: ['-inkey'], rsautl: ['-inkey'], ocsp: ['-rkey'], pkcs12: ['-inkey'],
+  pkeyutl: ['-inkey'], rsautl: ['-inkey'], ocsp: ['-rkey'],
 };
 
 function encryptedKeyPlan(
@@ -295,6 +346,7 @@ export function buildOpensslInteractionPlan(
   if (sub === 'genrsa') return keyWritingPlan(tokens, '-passout');
   if (sub === 'genpkey') return keyWritingPlan(tokens, '-pass');
   if (sub === 'rsa' || sub === 'pkey' || sub === 'ec') return encryptedKeyPlan(tokens, device) ?? keyWritingPlan(tokens, '-passout');
+  if (sub === 'pkcs12') return pkcs12Plan(tokens, device);
   if (sub === 'pkcs8') return pkcs8Plan(tokens) ?? encryptedKeyPlan(tokens, device);
   return encryptedKeyPlan(tokens, device);
 }

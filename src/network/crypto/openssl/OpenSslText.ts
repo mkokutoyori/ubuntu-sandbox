@@ -91,10 +91,11 @@ export function peerChainLines(chain: readonly X509Certificate[], formatDate: (m
 
 export function opensslHexDump(bytes: Uint8Array, indent: string): string[] {
   const lines: string[] = [];
-  for (let offset = 0; offset < bytes.length; offset += 16) {
-    const row = bytes.slice(offset, offset + 16);
+  const width = 16 - Math.floor((indent.length - Math.min(indent.length, 6) + 3) / 4);
+  for (let offset = 0; offset < bytes.length; offset += width) {
+    const row = bytes.slice(offset, offset + width);
     let hex = '';
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < width; i++) {
       hex += i < row.length ? `${bytesToHex(row.slice(i, i + 1))}${i === 7 ? '-' : ' '}` : '   ';
     }
     const ascii = Array.from(row, (b) => (b >= 0x20 && b <= 0x7e ? String.fromCharCode(b) : '.')).join('');
@@ -110,6 +111,13 @@ export function opensslDate(ms: number): string {
   const day = padToWidth(String(d.getUTCDate()), 2, 'right');
   return `${months[d.getUTCMonth()]} ${day} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:`
     + `${p(d.getUTCSeconds())} ${d.getUTCFullYear()} GMT`;
+}
+
+export type DatePrinter = (ms: number) => string;
+
+export function dateStyleFrom(option: string | undefined): DatePrinter | null {
+  if (option === undefined || option.toLowerCase() === 'rfc_822') return opensslDate;
+  return option.toLowerCase() === 'iso_8601' ? (ms) => new Date(ms).toISOString().replace('T', ' ').replace(/\.\d+Z$/, 'Z') : null;
 }
 
 export function shownSerial(serial: string): string {

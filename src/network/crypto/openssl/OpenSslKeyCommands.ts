@@ -2,7 +2,7 @@ import { bytesToFileText, hexToBytes } from '@/crypto/encoding';
 import { materialToPublicKey, type PrimeGenerationEvent } from '@/crypto/rsa';
 import { der, unsignedIntegerBytes } from '@/network/pki/der/Asn1';
 import { OID } from '@/network/pki/der/X509Der';
-import type { KeyEncryptionCipher } from '@/network/pki/der/EncryptedKeyDer';
+import { canonicalCipherName } from '@/crypto/cipher/namedCiphers';
 import {
   armourDer, derFromPem, isDerText, isEncryptedPrivateKeyPem, pemToEncryptedPrivateKey, publicKeyToPem,
 } from '@/network/pki/pem';
@@ -14,7 +14,7 @@ import {
 } from './OpenSslErrorQueue';
 import { finishWith, readInputText } from './OpenSslIo';
 import {
-  keyCipherNamed, loadPrivateKey, loadPublicKey, passPhraseFailure, passPhraseSource, pemToPrivateKey, privateKeyInput,
+  loadPrivateKey, loadPublicKey, passPhraseFailure, passPhraseSource, pemToPrivateKey, privateKeyInput,
   privateKeyIsConsistent, privateKeyText, publicKeyText, writtenPrivateKey,
 } from './OpenSslKeys';
 import {
@@ -55,13 +55,12 @@ function curveNamed(name: string): string | null {
   return Object.keys(NAMED_CURVES).find((curve) => NAMED_CURVES[curve].nist === name) ?? null;
 }
 
-type CipherChoice = { readonly ok: true; readonly cipher: KeyEncryptionCipher | null } | { readonly ok: false; readonly result: OpenSslResult };
+export type CipherChoice = { readonly ok: true; readonly cipher: string | null } | { readonly ok: false; readonly result: OpenSslResult };
 
-function chosenCipher(host: OpenSslHost, line: CommandLine, withUsage: boolean, name = line.unknown): CipherChoice {
+export function chosenCipher(host: OpenSslHost, line: CommandLine, withUsage: boolean, name = line.unknown): CipherChoice {
   if (name === null) return { ok: true, cipher: null };
-  const named = keyCipherNamed(name);
-  if (named.kind === 'cipher') return { ok: true, cipher: named.cipher };
-  if (named.kind === 'unimplemented') return { ok: false, result: notImplemented(name) };
+  const cipher = canonicalCipherName(name);
+  if (cipher !== undefined) return { ok: true, cipher };
   const usage = withUsage ? `\n${line.prog}: Use -help for summary.` : '';
   return {
     ok: false,
@@ -81,10 +80,10 @@ function passPhrases(host: OpenSslHost, input: string | undefined, output: strin
   return { ok: true, input: read.value, output: written.value };
 }
 
-const NO_OUTPUT_PASS_PHRASE = 'Enter PEM pass phrase:';
+export const NO_OUTPUT_PASS_PHRASE = 'Enter PEM pass phrase:';
 
 interface KeyWriting {
-  readonly cipher: KeyEncryptionCipher | null;
+  readonly cipher: string | null;
   readonly passPhrase: string | null;
   readonly traditional: boolean;
   readonly der: boolean;

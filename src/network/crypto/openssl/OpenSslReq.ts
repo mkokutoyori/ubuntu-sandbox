@@ -1,6 +1,6 @@
 import { bitLength, materialToPublicKey } from '@/crypto/rsa';
 import { buildCertificateRequest, verifyCertificateRequest } from '@/network/pki/CertificateSigningRequest';
-import { canonicalAttributeType, isKnownAttributeType, opensslDistinguishedName, renderDistinguishedName, type NameAttribute } from '@/network/pki/der/DistinguishedName';
+import { attributeTypeNamed, opensslDistinguishedName, renderDistinguishedName, type NameAttribute } from '@/network/pki/der/DistinguishedName';
 import { privateKeyPairsWith } from '@/network/pki/keyPairing';
 import { certToPem, csrToPem, derFromPem, pemToCsr, publicKeyToPem, type CertificateRequest, type RequestAttribute } from '@/network/pki/pem';
 import { publicKeyOf, signatureAlgorithmOf, type PkiPrivateKey } from '@/network/pki/PkiKeyPair';
@@ -12,12 +12,14 @@ import { noStartLine, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import { finishWith, loaded, readInputText, refused, type Loaded } from './OpenSslIo';
 import { generateRequestKey } from './OpenSslKeyCommands';
-import { inputPem, keyCipherNamed, loadCertificate, loadPrivateKey, passPhraseFailure, passPhraseSource, writtenPrivateKey } from './OpenSslKeys';
+import { inputPem, loadCertificate, loadPrivateKey, passPhraseFailure, passPhraseSource, writtenPrivateKey } from './OpenSslKeys';
 import {
   HELP_OPTION, more, option, parseCommandLine, parseLong, PROVIDER_OPTIONS, RANDOM_OPTIONS, section, type CommandLine, type OptionTable,
 } from './OpenSslOptions';
 import { certificateRequestText, extensionFailure, KEY_MISMATCH, serialFrom } from './OpenSslX509';
-import { buildExtensions, configString, parseOpensslConfig, withKeyIdentifiers, type CertificateExtensions, type ConfigFile } from './X509v3Config';
+import { objectByText } from '@/network/pki/der/objectIdentifiers';
+import { configString, readConfiguration, type ConfigFile } from './OpenSslConfig';
+import { buildExtensions, withKeyIdentifiers, type CertificateExtensions } from './X509v3Config';
 
 const REQ_TABLE: OptionTable = { prog: 'req', entries: [
   section('General'),
@@ -110,15 +112,9 @@ export function configPathOf(configured: string | undefined, host: { environment
   return configured ?? host.environmentVariable?.('OPENSSL_CONF') ?? OPENSSL_DEFAULT_CONFIG;
 }
 
-const LONG_ATTRIBUTE_NAMES: Readonly<Record<string, string>> = {
-  countryName: 'C', stateOrProvinceName: 'ST', localityName: 'L', organizationName: 'O', organizationalUnitName: 'OU', commonName: 'CN',
-  domainComponent: 'DC', surname: 'SN', givenName: 'GN', streetAddress: 'street', userId: 'UID',
-};
-
 function attributeTypeOf(written: string): string | null {
   const name = written.replace(/^[^.:,]*[.:,](?=.)/, '').replace(/^\+/, '');
-  const short = LONG_ATTRIBUTE_NAMES[name] ?? name;
-  return isKnownAttributeType(short) ? canonicalAttributeType(short) : null;
+  return attributeTypeNamed(name) ?? null;
 }
 
 const PROMPT_SETTINGS = /_(min|max|default|value)$/;
@@ -138,8 +134,7 @@ function promptsOf(config: ConfigFile, sectionName: string, typeOf: (name: strin
 
 export interface RequestQuestions { readonly names: readonly RequestPrompt[]; readonly attributes: readonly RequestPrompt[] }
 
-export function requestQuestions(configText: string): RequestQuestions | null {
-  const config = parseOpensslConfig(configText);
+export function requestQuestions(config: ConfigFile): RequestQuestions | null {
   if (configString(config, REQUEST_SECTION, 'prompt') === 'no') return null;
   const attributes = configString(config, REQUEST_SECTION, 'attributes');
   return {
@@ -212,30 +207,36 @@ function configuredIdentity(config: ConfigFile, withAttributes: boolean): Reques
   return { subject: renderDistinguishedName(names as NameAttribute[]), attributes: withAttributes ? attributes : [], transcript: '' };
 }
 
-function subjectFromOption(prog: string, text: string): { readonly subject: string; readonly warnings: readonly string[] } | { readonly refusal: string } {
+const MULTIVALUED_HINT = "Hint: a '+' in a value string needs be escaped using '\\' else a new member of a multi-valued RDN is expected";
+
+export function nameFromOption(prog: string, text: string, what = 'subject'): { readonly subject: string; readonly warnings: readonly string[] } | { readonly refusal: string } {
   if (!text.startsWith('/')) {
     return {
-      refusal: `${prog}: subject name is expected to be in the format /type0=value0/type1=value1/type2=... where characters may be escaped by \\. `
+      refusal: `${prog}: ${what} name is expected to be in the format /type0=value0/type1=value1/type2=... where characters may be escaped by \\. `
         + `This name is not in that format: '${text}'`,
     };
   }
   const names: NameAttribute[] = [];
   const warnings: string[] = [];
+  let follows = false;
   let at = 1;
   while (at < text.length) {
     const equals = text.indexOf('=', at);
-    if (equals < 0) return { refusal: [...warnings, `${prog}: Missing '=' after RDN type string '${text.slice(at)}' in subject name string`].join('\n') };
+    if (equals < 0) return { refusal: [...warnings, `${prog}: Missing '=' after RDN type string '${text.slice(at)}' in ${what} name string`].join('\n') };
     const type = text.slice(at, equals);
     let value = '';
-    for (at = equals + 1; at < text.length && text[at] !== '/'; at++) {
-      if (text[at] === '\\' && ++at >= text.length) return { refusal: [...warnings, `${prog}: Escape character at end of subject name string`].join('\n') };
+    for (at = equals + 1; at < text.length && text[at] !== '/' && text[at] !== '+'; at++) {
+      if (text[at] === '\\' && ++at >= text.length) return { refusal: [...warnings, `${prog}: Escape character at end of ${what} name string`].join('\n') };
       value += text[at];
     }
+    const joined = follows;
+    follows = text[at] === '+';
     at++;
-    const known = attributeTypeOf(type);
-    if (known === null) warnings.push(`${prog}: Skipping unknown subject name attribute "${type}"`);
-    else if (value === '') warnings.push(`${prog}: No value provided for subject name attribute "${type}", skipped`);
-    else names.push({ type: known, value });
+    const known = objectByText(type)?.shortName;
+    if (known === undefined) {
+      warnings.push(`${prog}: Skipping unknown ${what} name attribute "${type}"`, ...(joined ? [MULTIVALUED_HINT] : []));
+    } else if (value === '') warnings.push(`${prog}: No value provided for ${what} name attribute "${type}", skipped`);
+    else names.push({ type: known, value, ...(joined ? { joined } : {}) });
   }
   return { subject: renderDistinguishedName(names), warnings };
 }
@@ -335,9 +336,9 @@ export function runReq(host: OpenSslHost, argv: readonly string[]): OpenSslResul
 
   const configPath = configPathOf(line.value('config'), host);
   if (line.has('verbose')) notices.push(`Using configuration from ${configPath}`);
-  const configText = readInputText(host, configPath);
-  if (configText.ok === false) return refuse(configText.error);
-  const config = parseOpensslConfig(configText.value);
+  const configuration = readConfiguration(host, 'req', configPath);
+  if (configuration.ok === false) return refuse(configuration.error);
+  const config = configuration.value;
   const settings = (name: string): string | undefined => configString(config, line.value('section') ?? REQUEST_SECTION, name);
   const digest = settings('default_md');
   if (digest !== undefined && digest !== 'default' && findDigest(digest)?.name !== 'sha256') return refuse(`openssl: 'default_md = ${digest}' is not implemented in this simulator`);
@@ -365,9 +366,8 @@ export function runReq(host: OpenSslHost, argv: readonly string[]): OpenSslResul
   if (key !== null && (keyPath === undefined || keyOut !== undefined)) {
     const encrypts = !line.has('noenc') && !line.has('nodes') && (settings('encrypt_rsa_key') ?? settings('encrypt_key')) !== 'no';
     const passPhrase = passOut.value ?? settings('output_password') ?? null;
-    const cipher = encrypts ? keyCipherNamed('aes-256-cbc') : null;
-    if (encrypts && passPhrase === null) return refuse(trace + NO_OUTPUT_PASS_PHRASE);
-    const pem = writtenPrivateKey(host, key, { cipher: cipher?.kind === 'cipher' ? cipher.cipher : null, passPhrase, traditional: false });
+        if (encrypts && passPhrase === null) return refuse(trace + NO_OUTPUT_PASS_PHRASE);
+    const pem = writtenPrivateKey(host, key, { cipher: encrypts ? 'aes-256-cbc' : null, passPhrase, traditional: false });
     const written = finishWith(host, { path: keyOut, mode: 'text', ownerOnly: 'req' }, pem);
     if (written.exitCode !== 0) return refuse(trace + written.stderr);
     printedKey = written.output;
@@ -377,7 +377,7 @@ export function runReq(host: OpenSslHost, argv: readonly string[]): OpenSslResul
   let identity: RequestIdentity | null = null;
   const subjectText = line.value('subj');
   if (subjectText !== undefined) {
-    const given = subjectFromOption('req', subjectText);
+    const given = nameFromOption('req', subjectText);
     if ('refusal' in given) return refuse(given.refusal);
     notices.push(...given.warnings);
     identity = { subject: given.subject, attributes: [], transcript: '' };
@@ -397,7 +397,7 @@ export function runReq(host: OpenSslHost, argv: readonly string[]): OpenSslResul
     if (authority !== null && authority.ok === false) return refuse(authority.error);
     const issuing = authority !== null && authority.ok ? authority.value : null;
     if (request === null && identity === null) {
-      const questions = requestQuestions(configText.value);
+      const questions = requestQuestions(config);
       const asked = questions === null ? configuredIdentity(config, !makesCertificate)
         : askedIdentity(host, questions, line.has('batch') || settings('batch') === 'yes', !makesCertificate);
       if ('refusal' in asked) return refuse(asked.refusal);

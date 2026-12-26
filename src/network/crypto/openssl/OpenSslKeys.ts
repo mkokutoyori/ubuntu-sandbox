@@ -5,15 +5,18 @@ import {
   materialToEd25519Public, materialToEd25519Seed, publicKeyOf, type PkiPrivateKey, type PkiPublicKey,
 } from '@/network/pki/PkiKeyPair';
 import { recoverRsaPrimes } from '@/network/pki/der/KeyDer';
-import type { KeyEncryptionCipher } from '@/network/pki/der/EncryptedKeyDer';
 import {
-  armourDer, encryptedPrivateKeyToPem, isDerText, isEncryptedPrivateKeyPem, pemToCert, pemToPrivateKey as strictPemToPrivateKey,
+  armourDer, encryptedPrivateKeyToPem, isDerText, isEncryptedPrivateKeyPem, pemToCert, pemToCertChain, pemToCrls, pemToPrivateKey as strictPemToPrivateKey,
   pemToPrivateKeyWithPassphrase, pemToPublicKey as strictPemToPublicKey, privateKeyToPem, traditionalEncryptedKeyToPem,
   type PemLabel,
 } from '@/network/pki/pem';
+import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
+import { parseDer } from '@/network/pki/der/Asn1';
+import { ONE_LINE_NAME, titledName, type NamePrintingStyle } from '@/network/pki/der/NamePrinting';
+import { issuerNameDerOf, subjectNameDerOf } from '@/network/pki/der/X509Der';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { OpenSslHost } from './OpenSslHost';
-import { BAD_DECRYPT, DECODE_UNSUPPORTED, openFailed, PKCS12_CIPHERFINAL, storeOpenFailed, withErrors, type QueuedError } from './OpenSslErrorQueue';
+import { BAD_DECRYPT, DECODE_UNSUPPORTED, NO_PASS_PHRASE, openFailed, PKCS12_CIPHERFINAL, storeOpenFailed, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import { loaded, refused, type Loaded } from './OpenSslIo';
 import { colonHexLines, labeledBignumLines } from './OpenSslText';
 
@@ -80,6 +83,39 @@ export function loadCertificate(host: OpenSslHost, path: string | undefined, des
     : loaded(certificate);
 }
 
+export function loadCertificates(host: OpenSslHost, path: string | undefined, description: string): Loaded<readonly X509Certificate[]> {
+  const read = readStore(host, path, description, 'certs');
+  if (read.ok === false) return read;
+  const certificates = pemToCertChain(inputPem(read.value, 'CERTIFICATE'));
+  return certificates.length === 0
+    ? refused(withErrors(host, `Could not read any ${describesKey(description, CERTIFICATE_KIND)} from ${path ?? '<stdin>'}`, undecodable(read.value)))
+    : loaded(certificates);
+}
+
+export function loadRevocationLists(host: OpenSslHost, path: string | undefined, description: string): Loaded<readonly CertificateRevocationList[]> {
+  const read = readStore(host, path, description, 'CRLs');
+  if (read.ok === false) return read;
+  const lists = pemToCrls(inputPem(read.value, 'X509 CRL'));
+  return lists.length === 0
+    ? refused(withErrors(host, `Could not read any ${describesKey(description, 'CRL')} from ${path ?? '<stdin>'}`, undecodable(read.value)))
+    : loaded(lists);
+}
+
+export function loadRevocationList(host: OpenSslHost, path: string | undefined, description: string): Loaded<CertificateRevocationList> {
+  const read = readStore(host, path, description, 'CRL');
+  if (read.ok === false) return read;
+  const [list] = pemToCrls(inputPem(read.value, 'X509 CRL'));
+  return list === undefined
+    ? refused(withErrors(host, `Could not read ${describesKey(description, 'CRL')} from ${path ?? '<stdin>'}`, undecodable(read.value)))
+    : loaded(list);
+}
+
+const undecodable = (text: string): readonly QueuedError[] => (/-----BEGIN (?!CERTIFICATE-|X509 CRL)/.test(text) ? [DECODE_UNSUPPORTED] : []);
+
+export function certificateNameText(certificate: X509Certificate, style: NamePrintingStyle = ONE_LINE_NAME): string {
+  return titledName('subject=', parseDer(subjectNameDerOf(certificate)), style) + titledName('issuer=', parseDer(issuerNameDerOf(certificate)), style);
+}
+
 export function describesKey(description: string, failed: string): string {
   return description.includes(failed) ? description : `${failed} of ${description}`;
 }
@@ -87,12 +123,6 @@ export function describesKey(description: string, failed: string): string {
 function promptFailure(path: string): string {
   return Array.from({ length: 3 }, () => `Enter pass phrase for ${path}:`).join('\n');
 }
-
-const NO_PASS_PHRASE: readonly QueuedError[] = [
-  { code: 0x1400006b, library: 'UI routines', routine: 'UI_process', reason: 'processing error', file: '../crypto/ui/ui_lib.c', line: 544, data: 'while reading strings' },
-  { code: 0x07880028, library: 'common libcrypto routines', routine: 'do_ui_passphrase', reason: 'UI lib', file: '../crypto/passphrase.c', line: 187 },
-  { code: 0x1c80009f, library: 'Provider routines', routine: 'epki2pki_decode', reason: 'unable to get passphrase', file: '../providers/implementations/encode_decode/decode_epki2pki.c', line: 96 },
-];
 
 function readStore(host: OpenSslHost, path: string | undefined, description: string, kind = 'key'): Loaded<string> {
   if (path === undefined || path === '-') return loaded(host.stdin() ?? '');
@@ -135,26 +165,8 @@ export function loadPublicKey(
   ));
 }
 
-const KEY_CIPHER_FOR_NAME: Readonly<Record<string, KeyEncryptionCipher | undefined>> = {
-  aes128: 'aes-128-cbc', 'aes-128-cbc': 'aes-128-cbc', aes192: 'aes-192-cbc', 'aes-192-cbc': 'aes-192-cbc',
-  aes256: 'aes-256-cbc', 'aes-256-cbc': 'aes-256-cbc', des3: 'des-ede3-cbc', 'des-ede3-cbc': 'des-ede3-cbc',
-};
-
-const OTHER_KEY_CIPHERS = /^(camellia|aria|sm4)-?(128|192|256)?(-(cbc|cfb|ofb|ecb|ctr))?$|^aes-?(128|192|256)-(cfb|ofb|ecb|ctr)$|^des(-.*)?$/;
-
-export type KeyCipher =
-  | { readonly kind: 'cipher'; readonly cipher: KeyEncryptionCipher }
-  | { readonly kind: 'unimplemented' }
-  | { readonly kind: 'unknown' };
-
-export function keyCipherNamed(name: string): KeyCipher {
-  const cipher = KEY_CIPHER_FOR_NAME[name.toLowerCase()];
-  if (cipher !== undefined) return { kind: 'cipher', cipher };
-  return OTHER_KEY_CIPHERS.test(name.toLowerCase()) ? { kind: 'unimplemented' } : { kind: 'unknown' };
-}
-
 export function writtenPrivateKey(
-  host: OpenSslHost, key: PkiPrivateKey, options: { readonly cipher: KeyEncryptionCipher | null; readonly passPhrase: string | null; readonly traditional: boolean },
+  host: OpenSslHost, key: PkiPrivateKey, options: { readonly cipher: string | null; readonly passPhrase: string | null; readonly traditional: boolean },
 ): string {
   if (options.cipher === null || options.passPhrase === null) return privateKeyToPem(key, options.traditional);
   const random = (n: number): Uint8Array => host.randomBytes(n);

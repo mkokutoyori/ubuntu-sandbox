@@ -1,61 +1,10 @@
 import { subjectKeyIdentifierOf, EXTENDED_KEY_USAGE_OIDS } from '@/network/pki/der/X509Der';
 import type { X509Certificate, X509CertificateFields } from '@/network/pki/X509Certificate';
 import { IPAddress, IPv6Address } from '@/network/core/types';
+import type { ConfigFile } from './OpenSslConfig';
 import type { QueuedError } from './OpenSslErrorQueue';
 
 export type CertificateExtensions = NonNullable<X509CertificateFields['extensions']>;
-
-export interface ConfigFile {
-  readonly sections: ReadonlyMap<string, readonly (readonly [string, string])[]>;
-}
-
-function configValue(raw: string): string {
-  let value = '';
-  let quote: string | null = null;
-  for (let i = 0; i < raw.length; i++) {
-    const ch = raw[i];
-    if (ch === '\\' && i + 1 < raw.length) value += raw[++i];
-    else if (quote !== null) { if (ch === quote) quote = null; else value += ch; }
-    else if (ch === '"' || ch === "'") quote = ch;
-    else if (ch === '#') break;
-    else value += ch;
-  }
-  return value.trim();
-}
-
-function expandVariables(value: string, sections: ReadonlyMap<string, readonly (readonly [string, string])[]>, current: string): string {
-  const lookup = (section: string, name: string): string | undefined => sections.get(section)?.filter(([key]) => key === name).pop()?.[1];
-  return value.replace(/\$(?:\{([^}]+)\}|\(([^)]+)\)|((?:\w+::)?\w+))/g, (written, braced?: string, bracketed?: string, bare?: string) => {
-    const reference = braced ?? bracketed ?? bare ?? '';
-    const [section, name] = reference.includes('::') ? reference.split('::') : [null, reference];
-    return (section === null ? lookup(current, name) ?? lookup('default', name) : lookup(section, name)) ?? written;
-  });
-}
-
-export function parseOpensslConfig(text: string): ConfigFile {
-  const sections = new Map<string, [string, string][]>();
-  let current = 'default';
-  sections.set(current, []);
-  for (const raw of text.replace(/\\\r?\n/g, '').split('\n')) {
-    const line = raw.trim();
-    if (line === '' || line.startsWith('#')) continue;
-    const header = /^\[\s*([^\]]+?)\s*\]/.exec(line);
-    if (header) {
-      current = header[1];
-      if (!sections.has(current)) sections.set(current, []);
-      continue;
-    }
-    const eq = line.indexOf('=');
-    if (eq <= 0) continue;
-    sections.get(current)!.push([line.slice(0, eq).trim(), expandVariables(configValue(line.slice(eq + 1)), sections, current)]);
-  }
-  return { sections };
-}
-
-export function configString(config: ConfigFile, section: string, name: string): string | undefined {
-  const inSection = (key: string): string | undefined => config.sections.get(key)?.filter(([entry]) => entry === name).pop()?.[1];
-  return inSection(section) ?? inSection('default');
-}
 
 export interface ListItem {
   readonly name: string;
