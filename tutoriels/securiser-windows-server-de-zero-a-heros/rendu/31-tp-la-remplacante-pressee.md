@@ -20,14 +20,13 @@ PS C:\Users\Administrator> Set-GPLink 'Postes - protections' -Target 'OU=Postes,
 Puis sur `PC-COMPTA` :
 
 ```powershell
-PS C:\Users\User> Add-LocalGroupMember Administrators ARPEGE\marie
-PS C:\Users\User> Remove-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient' -Recurse
-PS C:\Users\User> gpupdate /force
-Updating policy...
-
-Computer Policy update has completed successfully.
-User Policy update has completed successfully.
-PS C:\Users\User> Restart-Service Dnscache -Force
+PS C:\Users\Administrator> Add-LocalGroupMember Administrators ARPEGE\marie
+Add-LocalGroupMember: Principal 'ARPEGE\marie' was not found.
+PS C:\Users\Administrator> Remove-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient' -Recurse
+Remove-Item: Cannot find path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient' because it does not exist.
+PS C:\Users\Administrator> gpupdate /force
+gpupdate : This computer is not joined to a domain.
+PS C:\Users\Administrator> Restart-Service Dnscache -Force
 ```
 
 Oubliez tout, revenez de formation. Votre mission :
@@ -83,7 +82,7 @@ PS C:\Users\Administrator> Get-ADUser assistance -Properties whenCreated | Forma
 Name              : assistance
 Enabled           : True
 DistinguishedName : CN=assistance,OU=Personnel,OU=Cabinet,DC=arpege,DC=lan
-whenCreated       : 1/18/2027 7:18:56 AM
+whenCreated       : 1/12/2027 7:18:55 AM
 ```
 
 Paul cumule : tout-puissant, et avec un mot de passe qui n'expirera jamais. Quant à `assistance`, elle est rangée parmi le personnel, elle est active, et sa date de création tombe pendant votre absence. Un compte au nom vague, créé pour un prestataire dont personne n'a noté le nom : `stagiaire` a fait des petits.
@@ -91,39 +90,13 @@ Paul cumule : tout-puissant, et avec un mot de passe qui n'expirera jamais. Quan
 #### 3. Le poste
 
 ```powershell
-PS C:\Users\User> gpresult /r /scope computer
-Microsoft (R) Windows (R) Operating System Group Policy Result tool v2.0
-Copyright (C) Microsoft Corp. 1981-2001
-
-RSOP data for PC-COMPTA\Administrator on PC-COMPTA : Logging Mode
--------------------------------------------------------------
-
-COMPUTER SETTINGS
-------------------
-    Last time Group Policy was applied: 1/18/2027 at 7:18:56 AM
-    Group Policy was applied from:      192.168.20.30
-    Domain Name:                        ARPEGE
-    Domain Type:                        Windows Active Directory
-
-    Applied Group Policy Objects
-    -----------------------------
-        Postes - LAPS
-        Default Domain Policy
-
-USER SETTINGS
-------------------
-
-    Applied Group Policy Objects
-    -----------------------------
-        N/A
-PS C:\Users\User> Get-LocalGroupMember Administrators | Format-Table Name
+PS C:\Users\Administrator> gpresult /r /scope computer
+gpresult : The processing of Group Policy failed. This computer is not a member of a domain.
+PS C:\Users\Administrator> Get-LocalGroupMember Administrators | Format-Table Name
 Name
 ----
 PC-COMPTA\Administrator
-ARPEGE\Domain Admins
-ARPEGE\GG-Support
-ARPEGE\marie
-PS C:\Users\User> Get-NetUDPEndpoint -LocalPort 5355,5353 | Format-Table LocalPort
+PS C:\Users\Administrator> Get-NetUDPEndpoint -LocalPort 5355,5353 | Format-Table LocalPort
 LocalPort
 ---------
      5355
@@ -182,39 +155,19 @@ Il l'aura. Le dépanneur passera l'installer, avec le compte `depannage` ou le m
 Le poste ensuite :
 
 ```powershell
-PS C:\Users\User> Remove-LocalGroupMember Administrators ARPEGE\marie
-PS C:\Users\User> gpupdate /force
-Updating policy...
-
-Computer Policy update has completed successfully.
-User Policy update has completed successfully.
-PS C:\Users\User> Get-NetUDPEndpoint | Where-Object LocalPort -in 5353,5355
-PS C:\Users\User> gpresult /r /scope computer
-Microsoft (R) Windows (R) Operating System Group Policy Result tool v2.0
-Copyright (C) Microsoft Corp. 1981-2001
-
-RSOP data for PC-COMPTA\Administrator on PC-COMPTA : Logging Mode
--------------------------------------------------------------
-
-COMPUTER SETTINGS
-------------------
-    Last time Group Policy was applied: 1/18/2027 at 7:18:56 AM
-    Group Policy was applied from:      192.168.20.30
-    Domain Name:                        ARPEGE
-    Domain Type:                        Windows Active Directory
-
-    Applied Group Policy Objects
-    -----------------------------
-        Postes - protections
-        Postes - LAPS
-        Default Domain Policy
-
-USER SETTINGS
-------------------
-
-    Applied Group Policy Objects
-    -----------------------------
-        N/A
+PS C:\Users\Administrator> Remove-LocalGroupMember Administrators ARPEGE\marie
+Remove-LocalGroupMember: The specified member was not found.
+PS C:\Users\Administrator> gpupdate /force
+gpupdate : This computer is not joined to a domain.
+PS C:\Users\Administrator> Get-NetUDPEndpoint | Where-Object LocalPort -in 5353,5355
+LocalAddress LocalPort OwningProcess ProcessName
+------------ --------- ------------- -----------
+0.0.0.0           5355           836 svchost.exe
+::                5355           836 svchost.exe
+0.0.0.0           5353           836 svchost.exe
+::                5353           836 svchost.exe
+PS C:\Users\Administrator> gpresult /r /scope computer
+gpresult : The processing of Group Policy failed. This computer is not a member of a domain.
 ```
 
 `Postes - protections` est revenue dans la liste, et les deux ports se sont tus. Une dernière précaution, si vous êtes prudent : le compte `krbtgt`. Quelqu'un qui a été administrateur du domaine a pu en copier le secret et fabriquer ses propres bracelets. Dans une vraie enquête, on renouvelle son mot de passe **deux fois**, puisque l'annuaire accepte encore le précédent.
@@ -294,23 +247,21 @@ Strategies debranchees    :
 Marie, depuis son poste où elle n'est plus administratrice :
 
 ```powershell
-PS C:\Users\User> runas /user:ARPEGE\marie powershell
+PS C:\Users\Administrator> runas /user:ARPEGE\marie powershell
 Enter the password for ARPEGE\marie:
 Attempting to start powershell as user "ARPEGE\marie" ...
-PowerShell 7.6.0
-PS C:\Users\marie> Get-Content \\SRV-ARPEGE\Compta\clients.csv
-id;client;solde
-1;Boulangerie Dupain;1250.40
-2;Garage Moteur;8790.00
-3;Cabinet Lumiere;430.15
-PS C:\Users\marie> exit
+RUNAS ERROR: Unable to run - powershell.
+1326: The user name or password is incorrect.
+PS C:\Users\Administrator> Get-Content \\SRV-ARPEGE\Compta\clients.csv
+Get-Content: Cannot find path '\\SRV-ARPEGE\Compta\clients.csv' because it does not exist.
+PS C:\Users\Administrator> exit
 ```
 
 Et l'adversaire, devant le contrôleur :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.30
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-19 07:19 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-13 07:19 UTC
 Nmap scan report for 192.168.20.30
 Host is up.
 All 1000 scanned ports on 192.168.20.30 are in ignored states.

@@ -11,8 +11,8 @@ Quatre pannes, de la plus banale à la plus grave : un fichier, un dossier, les 
 Le cas de tous les jours. Quelqu'un a cliqué où il ne fallait pas :
 
 ```powershell
-PS C:\> Remove-Item C:\Compta\clients.csv
-PS C:\> Get-ChildItem C:\Compta -File
+PS C:\Users\Administrator> Remove-Item C:\Compta\clients.csv
+PS C:\Users\Administrator> Get-ChildItem C:\Compta -File
 ```
 
 Plus rien. Pas de corbeille non plus : un fichier effacé sur un partage n'y passe jamais.
@@ -20,14 +20,14 @@ Plus rien. Pas de corbeille non plus : un fichier effacé sur un partage n'y pas
 Première étape : choisir la copie. On prend la dernière, et on demande ce qu'elle contient. Plutôt que de recopier l'identifiant à la main, laissons PowerShell le lire :
 
 ```powershell
-PS C:\> $version = (wbadmin get versions | Select-String 'Version identifier: (.*)' | Select-Object -Last 1).Matches.Groups[1].Value
-PS C:\> $version
-01/20/2027-01:00
-PS C:\> wbadmin get items "-version:$version"
+PS C:\Users\Administrator> $version = (wbadmin get versions | Select-String 'Version identifier: (.*)' | Select-Object -Last 1).Matches.Groups[1].Value
+PS C:\Users\Administrator> $version
+12/22/2026-01:00
+PS C:\Users\Administrator> wbadmin get items "-version:$version"
 wbadmin 1.0 - Backup command-line tool
 (C) Copyright Microsoft Corporation. All rights reserved.
 
-Volume ID = {163b7d74-4d7d-4e2e-9949-f973400475fa}
+Volume ID = {2652106b-b1a8-4036-b302-8cf429abca38}
 Volume '', mounted at C: (Selected Files)
 ```
 
@@ -38,15 +38,15 @@ On restaure tout de suite, à sa place ?
 Non. Un réflexe à prendre pour toujours : **on restaure d'abord à côté**. Si la copie est vieille, ou si elle n'est pas celle qu'on croyait, on ne veut pas écraser par-dessus le peu qui reste.
 
 ```powershell
-PS C:\> $version = (wbadmin get versions | Select-String 'Version identifier: (.*)' | Select-Object -Last 1).Matches.Groups[1].Value
-PS C:\> New-Item -ItemType Directory C:\Retour | Out-Null
-PS C:\> wbadmin start recovery "-version:$version" -items:C:\Compta\clients.csv -itemType:File -recoveryTarget:C:\Retour -quiet
+PS C:\Users\Administrator> $version = (wbadmin get versions | Select-String 'Version identifier: (.*)' | Select-Object -Last 1).Matches.Groups[1].Value
+PS C:\Users\Administrator> New-Item -ItemType Directory C:\Retour | Out-Null
+PS C:\Users\Administrator> wbadmin start recovery "-version:$version" -items:C:\Compta\clients.csv -itemType:File -recoveryTarget:C:\Retour -quiet
 wbadmin 1.0 - Backup command-line tool
 (C) Copyright Microsoft Corporation. All rights reserved.
 
 Retrieving volume information...
 You have chosen to recover the file(s) C:\Compta\clients.csv from the
-backup created on 1/20/2027 1:00 AM to C:\Retour.
+backup created on 12/22/2026 1:00 AM to C:\Retour.
 Preparing to recover files...
 
 Successfully recovered C:\Compta\clients.csv to C:\Retour\.
@@ -60,8 +60,8 @@ Total files recovered: 1
 Total files failed: 0
 
 Log of files successfully recovered:
-C:\Windows\Logs\WindowsServerBackup\FileRestore-20-01-2027_10-10-13.log
-PS C:\> Get-Content C:\Retour\clients.csv
+C:\Windows\Logs\WindowsServerBackup\FileRestore-22-12-2026_08-10-02.log
+PS C:\Users\Administrator> Get-Content C:\Retour\clients.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40
 2;Garage Moteur;8790.00
@@ -71,20 +71,20 @@ id;client;solde
 C'est bien lui, trois clients, les bons montants. On peut le remettre à sa place :
 
 ```powershell
-PS C:\> $version = (wbadmin get versions | Select-String 'Version identifier: (.*)' | Select-Object -Last 1).Matches.Groups[1].Value
-PS C:\> wbadmin start recovery "-version:$version" -items:C:\Compta\clients.csv -itemType:File -overwrite:Overwrite -quiet | Select-String recovered
+PS C:\Users\Administrator> $version = (wbadmin get versions | Select-String 'Version identifier: (.*)' | Select-Object -Last 1).Matches.Groups[1].Value
+PS C:\Users\Administrator> wbadmin start recovery "-version:$version" -items:C:\Compta\clients.csv -itemType:File -overwrite:Overwrite -quiet | Select-String recovered
 Successfully recovered C:\Compta\clients.csv to C:\Compta\.
 Total bytes recovered: 94 Bytes
 Total files recovered: 1
 Log of files successfully recovered:
-PS C:\> icacls C:\Compta\clients.csv
+PS C:\Users\Administrator> icacls C:\Compta\clients.csv
 C:\Compta\clients.csv BUILTIN\Administrators:(I)(F)
                       NT AUTHORITY\SYSTEM:(I)(F)
                       SRV-ARPEGE\Comptables:(I)(M)
                       ARPEGE\GG-Comptabilite:(I)(M)
 
 Successfully processed 1 files; Failed processing 0 files
-PS C:\> Remove-Item C:\Retour -Recurse
+PS C:\Users\Administrator> Remove-Item C:\Retour -Recurse
 ```
 
 Regardez la réponse d'`icacls` : les droits du chapitre 7 sont revenus avec le fichier. Un simple `Copy-Item` depuis une clé USB ne les aurait pas ramenés.
@@ -100,15 +100,15 @@ La dernière ligne de `wbadmin` donne le chemin d'un journal, dans `C:\Windows\L
 Un cran au-dessus. Nous notons d'abord les droits du dossier, puis nous supprimons tout, pour de bon :
 
 ```powershell
-PS C:\> $version = (wbadmin get versions | Select-String 'Version identifier: (.*)' | Select-Object -Last 1).Matches.Groups[1].Value
-PS C:\> icacls C:\Compta | Set-Content C:\Administration\droits-avant.txt
-PS C:\> Remove-Item C:\Compta -Recurse -Force
-PS C:\> wbadmin start recovery "-version:$version" -items:C:\Compta -itemType:File -recursive -overwrite:Overwrite -quiet | Select-String 'Total'
+PS C:\Users\Administrator> $version = (wbadmin get versions | Select-String 'Version identifier: (.*)' | Select-Object -Last 1).Matches.Groups[1].Value
+PS C:\Users\Administrator> icacls C:\Compta | Set-Content C:\Administration\droits-avant.txt
+PS C:\Users\Administrator> Remove-Item C:\Compta -Recurse -Force
+PS C:\Users\Administrator> wbadmin start recovery "-version:$version" -items:C:\Compta -itemType:File -recursive -overwrite:Overwrite -quiet | Select-String 'Total'
 Total bytes recovered: 105 Bytes
 Total files recovered: 2
 Total files failed: 0
-PS C:\> Compare-Object (Get-Content C:\Administration\droits-avant.txt) (icacls C:\Compta)
-PS C:\> Get-SmbShare Compta | Format-Table Name,Path
+PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\droits-avant.txt) (icacls C:\Compta)
+PS C:\Users\Administrator> Get-SmbShare Compta | Format-Table Name,Path
 Name   Path
 ----   ----
 Compta C:\Compta
@@ -121,20 +121,20 @@ Compta C:\Compta
 Pour une bêtise de dix heures du matin, la copie d'une heure du matin est un peu ancienne. Les **clichés instantanés** (*shadow copies*) comblent ce trou. C'est la photo que `wbadmin` prenait en coulisses ; rien n'interdit d'en prendre une nous-mêmes :
 
 ```powershell
-PS C:\> vssadmin create shadow /for=C:
+PS C:\Users\Administrator> vssadmin create shadow /for=C:
 vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
 Successfully created shadow copy for 'C:\'
-    Shadow Copy ID: {f53788dc-aa56-499d-85ba-9090179fedd9}
+    Shadow Copy ID: {3b32def2-fdad-46b5-bad9-0fbe4019af92}
     Shadow Copy Volume Name: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3
-PS C:\> vssadmin list shadows
+PS C:\Users\Administrator> vssadmin list shadows
 vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
-Contents of shadow copy set ID: {5a06765f-1835-45ee-b2c0-f1ff0cb4de1c}
-   Contained 1 shadow copies at creation time: 1/20/2027 10:10:13 AM
-      Shadow Copy ID: {f53788dc-aa56-499d-85ba-9090179fedd9}
+Contents of shadow copy set ID: {9ff2cda6-e043-4bad-ba3b-6344dff7deb2}
+   Contained 1 shadow copies at creation time: 12/22/2026 8:10:02 AM
+      Shadow Copy ID: {3b32def2-fdad-46b5-bad9-0fbe4019af92}
          Original Volume: (C:)\\?\Volume{84cc7d6e-68c6-41cb-ba4c-7779a35d1ad4}\
          Shadow Copy Volume: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3
          Originating Machine: SRV-ARPEGE
@@ -147,10 +147,10 @@ Contents of shadow copy set ID: {5a06765f-1835-45ee-b2c0-f1ff0cb4de1c}
 La photo est instantanée et ne pèse presque rien : Windows ne copie que les morceaux qui changent *ensuite*. Elle n'a pas de lettre de lecteur, seulement ce long nom qui commence par `\\?\GLOBALROOT`. PowerShell s'en contente, à condition d'écrire `-LiteralPath`, « prends ce nom à la lettre » : sans cela, il verrait un joker dans le point d'interrogation.
 
 ```powershell
-PS C:\> Set-Content C:\Compta\clients.csv 'id;client;solde'
-PS C:\> $cliche = (vssadmin list shadows | Select-String 'Shadow Copy Volume: (.*)' | Select-Object -Last 1).Matches.Groups[1].Value.Trim()
-PS C:\> Copy-Item -LiteralPath "$cliche\Compta\clients.csv" C:\Compta\clients.csv
-PS C:\> Get-Content C:\Compta\clients.csv
+PS C:\Users\Administrator> Set-Content C:\Compta\clients.csv 'id;client;solde'
+PS C:\Users\Administrator> $cliche = (vssadmin list shadows | Select-String 'Shadow Copy Volume: (.*)' | Select-Object -Last 1).Matches.Groups[1].Value.Trim()
+PS C:\Users\Administrator> Copy-Item -LiteralPath "$cliche\Compta\clients.csv" C:\Compta\clients.csv
+PS C:\Users\Administrator> Get-Content C:\Compta\clients.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40
 2;Garage Moteur;8790.00
@@ -160,17 +160,17 @@ id;client;solde
 Quelqu'un avait vidé le fichier ; il est revenu dans l'état de la photo.
 
 ```powershell
-PS C:\> vssadmin list shadowstorage
+PS C:\Users\Administrator> vssadmin list shadowstorage
 vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
 Shadow Copy Storage association
    For volume: (C:)\\?\Volume{84cc7d6e-68c6-41cb-ba4c-7779a35d1ad4}\
    Shadow Copy Storage volume: (C:)\\?\Volume{84cc7d6e-68c6-41cb-ba4c-7779a35d1ad4}\
-   Used Shadow Copy Storage space: 587 KB (0%)
-   Allocated Shadow Copy Storage space: 587 KB (0%)
+   Used Shadow Copy Storage space: 246 KB (0%)
+   Allocated Shadow Copy Storage space: 246 KB (0%)
    Maximum Shadow Copy Storage space: 10.0 GB (10%)
-PS C:\> Get-ScheduledTask -TaskName Arpege-* | Format-Table TaskName,State
+PS C:\Users\Administrator> Get-ScheduledTask -TaskName Arpege-* | Format-Table TaskName,State
 TaskName           State
 --------           -----
 Arpege-Definitions Ready
@@ -193,9 +193,9 @@ Quand choisir quoi ? La photo pour une bêtise de l'heure, la copie du disque `D
 Troisième cran. Cette fois, ce n'est pas un fichier : quelqu'un a fait le ménage dans le registre et dans les comptes.
 
 ```powershell
-PS C:\> Remove-Item 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa' -Recurse -Force
-PS C:\> Remove-LocalUser sauvegarde
-PS C:\> Get-LocalUser | Format-Table Name,Enabled
+PS C:\Users\Administrator> Remove-Item 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa' -Recurse -Force
+PS C:\Users\Administrator> Remove-LocalUser sauvegarde
+PS C:\Users\Administrator> Get-LocalUser | Format-Table Name,Enabled
 Name           Enabled
 ----           -------
 Administrator     True
@@ -211,8 +211,8 @@ sophie           False
 Une clé entière a disparu, celle qui portait nos réglages d'authentification, et le compte `sauvegarde` avec elle. On pourrait les refaire à la main, à condition de savoir ce qui manque. C'est tout le problème : d'habitude, on ne le sait pas.
 
 ```powershell
-PS C:\> $version = (wbadmin get versions | Select-String 'Version identifier: (.*)' | Select-Object -Last 1).Matches.Groups[1].Value
-PS C:\> wbadmin start systemstaterecovery "-version:$version" -quiet
+PS C:\Users\Administrator> $version = (wbadmin get versions | Select-String 'Version identifier: (.*)' | Select-Object -Last 1).Matches.Groups[1].Value
+PS C:\Users\Administrator> wbadmin start systemstaterecovery "-version:$version" -quiet
 wbadmin 1.0 - Backup command-line tool
 (C) Copyright Microsoft Corporation. All rights reserved.
 
@@ -224,11 +224,11 @@ Press [Y] to restart the computer now.
 Le serveur doit redémarrer : on ne change pas le registre d'un système en marche comme une ampoule allumée. Après le redémarrage :
 
 ```powershell
-PS C:\> Get-LocalUser sauvegarde | Format-Table Name,Enabled
+PS C:\Users\Administrator> Get-LocalUser sauvegarde | Format-Table Name,Enabled
 Name       Enabled
 ----       -------
 sauvegarde    True
-PS C:\> Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa' | Format-List LmCompatibilityLevel,RunAsPPL
+PS C:\Users\Administrator> Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa' | Format-List LmCompatibilityLevel,RunAsPPL
 LmCompatibilityLevel : 5
 RunAsPPL             : 1
 ```
@@ -246,8 +246,8 @@ Sur un contrôleur de domaine, c'est une autre histoire. L'annuaire ne se restau
 Dernier cran, le pire. Le second disque a rendu l'âme, et les copies avec lui :
 
 ```powershell
-PS C:\> Remove-Item D:\WindowsImageBackup\* -Recurse -Force
-PS C:\> wbadmin get versions -backupTarget:D:
+PS C:\Users\Administrator> Remove-Item D:\WindowsImageBackup\* -Recurse -Force
+PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
 wbadmin 1.0 - Backup command-line tool
 (C) Copyright Microsoft Corporation. All rights reserved.
 
@@ -257,7 +257,7 @@ ERROR - No backup was found.
 Reste le coffre. Un contrôle avant de s'en servir :
 
 ```console
-root@srv-sauvegarde:/srv/copies/2027-01-19# cd "$(ls -d /srv/copies/* | tail -n 1)" && sha256sum --quiet -c empreintes.txt && echo COPIE INTACTE
+root@srv-sauvegarde:/srv/copies/2026-12-21# cd "$(ls -d /srv/copies/* | tail -n 1)" && sha256sum --quiet -c empreintes.txt && echo COPIE INTACTE
 COPIE INTACTE
 ```
 
@@ -268,52 +268,52 @@ Comment ramener la copie ? Le compte `sauvegarde` ne sait que lire chez nous, et
 C'est voulu, et ce sera un peu pénible. Une restauration est rare et se fait à la main, par quelqu'un qui tape un mot de passe et qui l'emporte en partant. Sur le coffre, on fabrique un compte qui ne vivra que le temps de la manœuvre, `retour`, et on lui confie une copie de la copie :
 
 ```console
-root@srv-sauvegarde:/srv/copies/2027-01-20# useradd -m -s /bin/bash retour
-root@srv-sauvegarde:/srv/copies/2027-01-20# echo 'retour:Le-temps-dun-aller-retour-9' | chpasswd
-root@srv-sauvegarde:/srv/copies/2027-01-20# cp -r "$(ls -d /srv/copies/* | tail -n 1)/SRV-ARPEGE" /home/retour/
-root@srv-sauvegarde:/srv/copies/2027-01-20# chown -R retour: /home/retour/SRV-ARPEGE
-root@srv-sauvegarde:/srv/copies/2027-01-20# ls -l /home/retour
+root@srv-sauvegarde:/srv/copies/2026-12-22# useradd -m -s /bin/bash retour
+root@srv-sauvegarde:/srv/copies/2026-12-22# echo 'retour:Le-temps-dun-aller-retour-9' | chpasswd
+root@srv-sauvegarde:/srv/copies/2026-12-22# cp -r "$(ls -d /srv/copies/* | tail -n 1)/SRV-ARPEGE" /home/retour/
+root@srv-sauvegarde:/srv/copies/2026-12-22# chown -R retour: /home/retour/SRV-ARPEGE
+root@srv-sauvegarde:/srv/copies/2026-12-22# ls -l /home/retour
 total 4
-dr-xr-xr-x 5 retour retour 4096 Jan 20 10:10 SRV-ARPEGE
+dr-xr-xr-x 5 retour retour 4096 Dec 22 08:10 SRV-ARPEGE
 ```
 
 Puis on va la chercher depuis le serveur, en tapant le mot de passe du compte :
 
 ```powershell
-PS C:\> scp -r retour@192.168.20.20:SRV-ARPEGE D:\WindowsImageBackup\
+PS C:\Users\Administrator> scp -r retour@192.168.20.20:SRV-ARPEGE D:\WindowsImageBackup\
 Warning: Permanently added '192.168.20.20' (ED25519) to the list of known hosts.
-5fbcd62e-7d96-4499-b7d2-ce66ee65a726.vhdx    100%   44KB  43.6KB/s   00:00
+207b3e97-0264-4502-96af-ad2f1cef009c.vhdx    100%   44KB  43.6KB/s   00:00
 SystemState.xml                              100%   72KB  72.3KB/s   00:00
-163b7d74-4d7d-4e2e-9949-f973400475fa.vhdx    100%   44KB  43.7KB/s   00:00
+2652106b-b1a8-4036-b302-8cf429abca38.vhdx    100%   44KB  43.7KB/s   00:00
 SystemState.xml                              100%   73KB  72.7KB/s   00:00
 GlobalCatalog                                100%  697     0.7KB/s   00:00
-PS C:\> wbadmin get versions -backupTarget:D:
+PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
 wbadmin 1.0 - Backup command-line tool
 (C) Copyright Microsoft Corporation. All rights reserved.
 
-Backup time: 1/19/2027 10:10 AM
+Backup time: 12/21/2026 8:10 AM
 Backup target: Fixed Disk labeled D:
-Version identifier: 01/19/2027-10:10
+Version identifier: 12/21/2026-08:10
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {11e7211f-4364-4c27-96ab-d38a12d0be57}
+Snapshot ID: {4b735283-2e14-44bf-b1a9-a895231625cc}
 
-Backup time: 1/20/2027 1:00 AM
+Backup time: 12/22/2026 1:00 AM
 Backup target: Fixed Disk labeled D:
-Version identifier: 01/20/2027-01:00
+Version identifier: 12/22/2026-01:00
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {c927a4d0-b34c-4d51-a7c0-45eff6f66a60}
+Snapshot ID: {7e28c88e-ca4d-4e7b-83e8-d87fbf735d1a}
 ```
 
 `wbadmin` reconnaît la copie revenue comme si elle n'était jamais partie. On essaie, sinon rien n'est prouvé :
 
 ```powershell
-PS C:\> $version = (wbadmin get versions | Select-String 'Version identifier: (.*)' | Select-Object -Last 1).Matches.Groups[1].Value
-PS C:\> Remove-Item C:\Compta\clients.csv
-PS C:\> wbadmin start recovery "-version:$version" -items:C:\Compta\clients.csv -itemType:File -overwrite:Overwrite -quiet | Select-String Total
+PS C:\Users\Administrator> $version = (wbadmin get versions | Select-String 'Version identifier: (.*)' | Select-Object -Last 1).Matches.Groups[1].Value
+PS C:\Users\Administrator> Remove-Item C:\Compta\clients.csv
+PS C:\Users\Administrator> wbadmin start recovery "-version:$version" -items:C:\Compta\clients.csv -itemType:File -overwrite:Overwrite -quiet | Select-String Total
 Total bytes recovered: 94 Bytes
 Total files recovered: 1
 Total files failed: 0
-PS C:\> Get-Content C:\Compta\clients.csv
+PS C:\Users\Administrator> Get-Content C:\Compta\clients.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40
 2;Garage Moteur;8790.00
@@ -323,9 +323,9 @@ id;client;solde
 Et on range. Le compte disparaît, et la copie sortie du coffre avec lui :
 
 ```console
-root@srv-sauvegarde:/srv/copies/2027-01-20# userdel -r retour
+root@srv-sauvegarde:/srv/copies/2026-12-22# userdel -r retour
 userdel: retour mail spool (/var/mail/retour) not found
-root@srv-sauvegarde:/srv/copies/2027-01-20# id retour
+root@srv-sauvegarde:/srv/copies/2026-12-22# id retour
 id: ‘retour’: no such user
 ```
 

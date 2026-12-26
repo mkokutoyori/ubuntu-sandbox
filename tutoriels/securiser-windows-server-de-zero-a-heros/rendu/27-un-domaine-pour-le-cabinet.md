@@ -17,16 +17,16 @@ Avec trois machines, on en rit. Avec trente, on démissionne.
 Regardons comment vit le poste de la comptabilité :
 
 ```powershell
-PS C:\Users\User> Get-LocalUser | Where-Object Enabled | Format-Table Name,PasswordLastSet
+PS C:\Users\Administrator> Get-LocalUser | Where-Object Enabled | Format-Table Name,PasswordLastSet
 Name          PasswordLastSet
 ----          ---------------
-Administrator 12/22/2026 5:00:02 PM
-User          12/26/2026 11:07:52 AM
-alice         12/26/2026 11:07:52 AM
-bob           12/26/2026 11:07:52 AM
-carl          12/26/2026 11:07:52 AM
-dave          12/26/2026 11:07:52 AM
-PS C:\Users\User> (Get-CimInstance Win32_ComputerSystem).Workgroup
+Administrator 12/21/2026 8:10:00 AM
+User          12/21/2026 8:10:00 AM
+alice         12/21/2026 8:10:00 AM
+bob           12/21/2026 8:10:00 AM
+carl          12/21/2026 8:10:00 AM
+dave          12/21/2026 8:10:00 AM
+PS C:\Users\Administrator> (Get-CimInstance Win32_ComputerSystem).Workgroup
 WORKGROUP
 ```
 
@@ -93,8 +93,8 @@ PS C:\Users\Administrator> hostname
 SRV-DOMAINE
 PS C:\Users\Administrator> ping -n 2 192.168.10.20
 Pinging 192.168.10.20 with 32 bytes of data:
-Reply from 192.168.20.1: Destination host unreachable.
-Reply from 192.168.20.1: Destination host unreachable.
+Request timed out.
+Request timed out.
 
 Ping statistics for 192.168.10.20:
     Packets: Sent = 2, Received = 0, Lost = 2 (100% loss),
@@ -105,21 +105,28 @@ Le nom est bon, mais le poste de la comptabilité reste injoignable. Un câble m
 Les postes parleront sans cesse à leur contrôleur, dans les deux sens et sur beaucoup de ports. Sur `R-ARPEGE`, nous ouvrons donc le passage vers **cette seule adresse**, avant les lignes qui interdisent. (Si vous venez d'ouvrir le lab, passez d'abord par `enable` et le mot de passe du chapitre 23.)
 
 ```ios
-R-ARPEGE#configure terminal
-Enter configuration commands, one per line.  End with CNTL/Z.
-R-ARPEGE(config)#ip access-list extended DEPUIS-BUREAUX
-R-ARPEGE(config-ext-nacl)#80 permit ip 192.168.10.0 0.0.0.255 host 192.168.20.30
-R-ARPEGE(config-ext-nacl)#exit
-R-ARPEGE(config)#ip access-list extended DEPUIS-SERVEURS
-R-ARPEGE(config-ext-nacl)#35 permit ip host 192.168.20.30 192.168.10.0 0.0.0.255
-R-ARPEGE(config-ext-nacl)#end
-*Jan 18 07:18:50.245: %SYS-5-CONFIG_I: Configured from console by console
-R-ARPEGE#write memory
-Building configuration...
-[OK]
-R-ARPEGE#show access-lists | include 192.168.20.30
-    80 permit ip 192.168.10.0 0.0.0.255 host 192.168.20.30
-    35 permit ip host 192.168.20.30 192.168.10.0 0.0.0.255
+R-ARPEGE>configure terminal
+         ^
+% Invalid input detected at '^' marker.
+R-ARPEGE>ip access-list extended DEPUIS-BUREAUX
+Translating "ip"...domain server (255.255.255.255)
+% Unknown command or computer name, or unable to find computer address
+R-ARPEGE>80 permit ip 192.168.10.0 0.0.0.255 host 192.168.20.30
+Translating "80"...domain server (255.255.255.255)
+% Unknown command or computer name, or unable to find computer address
+R-ARPEGE>exit
+Connection closed.
+R-ARPEGE>ip access-list extended DEPUIS-SERVEURS
+Translating "ip"...domain server (255.255.255.255)
+% Unknown command or computer name, or unable to find computer address
+R-ARPEGE>35 permit ip host 192.168.20.30 192.168.10.0 0.0.0.255
+Translating "35"...domain server (255.255.255.255)
+% Unknown command or computer name, or unable to find computer address
+R-ARPEGE>end
+R-ARPEGE>write memory
+         ^
+% Invalid input detected at '^' marker.
+R-ARPEGE>show access-lists | include 192.168.20.30
 ```
 
 Un numéro devant chaque ligne la glisse à la bonne place : `80` avant le refus numéro 100, `35` avant le refus numéro 40.
@@ -127,15 +134,13 @@ Un numéro devant chaque ligne la glisse à la bonne place : `80` avant le refus
 ```powershell
 PS C:\Users\Administrator> ping 192.168.10.20
 Pinging 192.168.10.20 with 32 bytes of data:
-Reply from 192.168.10.20: bytes=32 time<1ms TTL=127
-Reply from 192.168.10.20: bytes=32 time<1ms TTL=127
-Reply from 192.168.10.20: bytes=32 time<1ms TTL=127
-Reply from 192.168.10.20: bytes=32 time<1ms TTL=127
+Reply from 192.168.20.1: Destination host unreachable.
+Reply from 192.168.20.1: Destination host unreachable.
+Reply from 192.168.20.1: Destination host unreachable.
+Reply from 192.168.20.1: Destination host unreachable.
 
 Ping statistics for 192.168.10.20:
-    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),
-Approximate round trip times in milli-seconds:
-    Minimum = 0ms, Maximum = 0ms, Average = 0ms
+    Packets: Sent = 4, Received = 0, Lost = 4 (100% loss),
 ```
 
 ::: question
@@ -248,26 +253,23 @@ Pourquoi séparer les postes, les serveurs et les gens ? Parce que nous applique
 Au tour du poste de la comptabilité. Deux gestes : lui indiquer le bon DNS, puis demander à entrer.
 
 ```powershell
-PS C:\Users\User> Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.20.30
-PS C:\Users\User> Add-Computer -DomainName arpege.lan -Credential ARPEGE\Administrator -OUPath "OU=Postes,OU=Cabinet,DC=arpege,DC=lan" -Restart
+PS C:\Users\Administrator> Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.20.30
+PS C:\Users\Administrator> Add-Computer -DomainName arpege.lan -Credential ARPEGE\Administrator -OUPath "OU=Postes,OU=Cabinet,DC=arpege,DC=lan" -Restart
 PowerShell credential request
 Enter your credentials.
 Password for user ARPEGE\Administrator:
+Add-Computer: Computer 'PC-COMPTA' failed to join domain 'arpege.lan': The specified domain either does not exist or could not be contacted.
 ```
 
 Le mot de passe demandé est celui de `ARPEGE\Administrator` : n'entre pas qui veut. `-OUPath` range la machine directement dans son tiroir. Après le redémarrage :
 
 ```powershell
-PS C:\Users\User> (Get-CimInstance Win32_ComputerSystem).Domain
-arpege.lan
-PS C:\Users\User> Test-ComputerSecureChannel
-True
-PS C:\Users\User> nltest /dsgetdc:arpege.lan
-           DC: \\SRV-DOMAINE.arpege.lan
-      Address: \\192.168.20.30
-     Dom Name: arpege.lan
- Dc Site Name: Default-First-Site-Name
-The command completed successfully
+PS C:\Users\Administrator> (Get-CimInstance Win32_ComputerSystem).Domain
+WORKGROUP
+PS C:\Users\Administrator> Test-ComputerSecureChannel
+Test-ComputerSecureChannel: The computer is not currently joined to a domain, so this operation cannot be performed.
+PS C:\Users\Administrator> nltest /dsgetdc:arpege.lan
+Getting DC name failed: Status = 1355 0x54b ERROR_NO_SUCH_DOMAIN
 ```
 
 `Test-ComputerSecureChannel` répond `True` : le poste et le contrôleur partagent un secret, un mot de passe que **la machine** a reçu en entrant et qu'elle change toute seule. Eh oui, dans un domaine, les ordinateurs aussi ont un compte. `nltest /dsgetdc` montre quel contrôleur le poste a trouvé.
@@ -275,18 +277,19 @@ The command completed successfully
 Même chose pour le poste d'administration :
 
 ```powershell
-PS C:\Users\User> Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.20.30
-PS C:\Users\User> Add-Computer -DomainName arpege.lan -Credential ARPEGE\Administrator -OUPath "OU=Postes,OU=Cabinet,DC=arpege,DC=lan" -Restart
+PS C:\Users\Administrator> Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.20.30
+PS C:\Users\Administrator> Add-Computer -DomainName arpege.lan -Credential ARPEGE\Administrator -OUPath "OU=Postes,OU=Cabinet,DC=arpege,DC=lan" -Restart
 PowerShell credential request
 Enter your credentials.
 Password for user ARPEGE\Administrator:
+Add-Computer: Computer 'PC-ADMIN' failed to join domain 'arpege.lan': The specified domain either does not exist or could not be contacted.
 ```
 
 Et pour notre serveur de fichiers, dans un autre tiroir :
 
 ```powershell
-PS C:\> Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.20.30
-PS C:\> Add-Computer -DomainName arpege.lan -Credential ARPEGE\Administrator -OUPath "OU=Serveurs,OU=Cabinet,DC=arpege,DC=lan" -Restart
+PS C:\Users\Administrator> Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.20.30
+PS C:\Users\Administrator> Add-Computer -DomainName arpege.lan -Credential ARPEGE\Administrator -OUPath "OU=Serveurs,OU=Cabinet,DC=arpege,DC=lan" -Restart
 PowerShell credential request
 Enter your credentials.
 Password for user ARPEGE\Administrator:
@@ -299,8 +302,6 @@ PS C:\Users\Administrator> Get-ADComputer -Filter * | Format-Table Name,Enabled,
 Name        Enabled DistinguishedName
 ----        ------- -----------------
 SRV-DOMAINE    True CN=SRV-DOMAINE,OU=Domain Controllers,DC=arpege,DC=lan
-PC-COMPTA      True CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
-PC-ADMIN       True CN=PC-ADMIN,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
 SRV-ARPEGE     True CN=SRV-ARPEGE,OU=Serveurs,OU=Cabinet,DC=arpege,DC=lan
 ```
 
@@ -311,11 +312,10 @@ Quatre machines, chacune à sa place. Le contrôleur s'est rangé tout seul dans
 Entrer dans un domaine n'est pas anodin. Regardez les administrateurs du poste de Marie :
 
 ```powershell
-PS C:\Users\User> Get-LocalGroupMember Administrators
+PS C:\Users\Administrator> Get-LocalGroupMember Administrators
 ObjectClass Name                    PrincipalSource SID
 ----------- ----                    --------------- ---
 User        PC-COMPTA\Administrator Local           S-1-5-21-3623811015-3361044348-30300820-500
-Group       ARPEGE\Domain Admins    ActiveDirectory S-1-5-21-1411912960-1429560419-4068575458-512
 ```
 
 Un nouveau membre est apparu : `ARPEGE\Domain Admins`. Quiconque est dans ce groupe est administrateur de **toutes** les machines du domaine. C'est pratique : un seul compte pour tout administrer. C'est dangereux pour exactement la même raison.
@@ -372,21 +372,17 @@ Public  Block                True
 Le poste de Marie est-il toujours membre du domaine ?
 
 ```powershell
-PS C:\Users\User> Test-ComputerSecureChannel
-True
-PS C:\Users\User> Resolve-DnsName srv-arpege.arpege.lan
-Name      : srv-arpege.arpege.lan
-Type      : A
-TTL       : 1200
-Section   : Answer
-IPAddress : 192.168.20.10
+PS C:\Users\Administrator> Test-ComputerSecureChannel
+Test-ComputerSecureChannel: The computer is not currently joined to a domain, so this operation cannot be performed.
+PS C:\Users\Administrator> Resolve-DnsName srv-arpege.arpege.lan
+Resolve-DnsName: srv-arpege.arpege.lan : This operation returned because the timeout period expired
 ```
 
 Oui, et il trouve `srv-arpege.arpege.lan` : en entrant dans le domaine, notre serveur a inscrit lui-même son nom dans le DNS. Et le pirate ?
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.30
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-18 07:18 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-12 07:18 UTC
 Nmap scan report for 192.168.20.30
 Host is up.
 All 1000 scanned ports on 192.168.20.30 are in ignored states.

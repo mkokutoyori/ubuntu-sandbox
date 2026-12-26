@@ -13,7 +13,7 @@ Neuf heures. Marie ouvre le partage de la comptabilité : le devis d'un client a
 Demandons au serveur. Trois numéros d'événement nous intéressent : l'accès à un fichier (4663), le lancement d'un programme (4688), la création d'une tâche planifiée (4698).
 
 ```powershell
-PS C:\> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4663,4688,4698}
+PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4663,4688,4698}
 Get-WinEvent: No events were found that match the specified selection criteria.
 ```
 
@@ -24,7 +24,7 @@ Rien. Pas « rien de grave » : **rien d'écrit**. Vous allez devoir l'expliquer
 La liste de ce que Windows note s'appelle la **stratégie d'audit**. Nous l'avions aperçue au chapitre 4, regardons-la de près :
 
 ```powershell
-PS C:\> auditpol /get "/category:Account Management,Detailed Tracking,Logon/Logoff,Object Access"
+PS C:\Users\Administrator> auditpol /get "/category:Account Management,Detailed Tracking,Logon/Logoff,Object Access"
 System audit policy
 Category/Subcategory                      Setting
 Logon/Logoff
@@ -82,7 +82,7 @@ Parce qu'un serveur qui note tout ne note plus rien d'utile. `Filtering Platform
 Commençons par ce que nous avons déjà. L'événement **4624** est une ouverture de session réussie. Regroupons-les par type :
 
 ```powershell
-PS C:\> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624} | Group-Object { $_.Properties[8].Value } | Sort-Object Count -Descending | Format-Table Count,Name
+PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624} | Group-Object { $_.Properties[8].Value } | Sort-Object Count -Descending | Format-Table Count,Name
 Count Name
 ----- ----
    50 3
@@ -105,7 +105,7 @@ Count Name
 Voici le plus récent, en entier :
 
 ```powershell
-PS C:\> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624} -MaxEvents 1).Message
+PS C:\Users\Administrator> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624} -MaxEvents 1).Message
 An account was successfully logged on.
 
 Subject:
@@ -126,7 +126,7 @@ New Logon:
 	Security ID:		S-1-5-21-3623811015-3361044348-30300820-1012
 	Account Name:		sophie
 	Account Domain:		SRV-ARPEGE
-	Logon ID:		0x10046
+	Logon ID:		0x1004a
 	Linked Logon ID:		0x0
 	Network Account Name:	-
 	Network Account Domain:	-
@@ -139,7 +139,7 @@ Process Information:
 Network Information:
 	Workstation Name:	SRV-SAUVEGARDE
 	Source Network Address:	192.168.20.20
-	Source Port:		52204
+	Source Port:		49662
 
 Detailed Authentication Information:
 	Logon Process:		NtLmSsp
@@ -156,14 +156,14 @@ Retenez aussi le **Logon ID**. C'est le ticket de vestiaire de la session : on l
 Quand le compte qui entre a des pouvoirs d'administrateur, un second événement accompagne le premier :
 
 ```powershell
-PS C:\> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4672} -MaxEvents 1).Message
+PS C:\Users\Administrator> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4672} -MaxEvents 1).Message
 Special privileges assigned to new logon.
 
 Subject:
 	Security ID:		S-1-5-21-3623811015-3361044348-30300820-1010
 	Account Name:		adm-tech
 	Account Domain:		SRV-ARPEGE
-	Logon ID:		0x10045
+	Logon ID:		0x10049
 
 Privileges:		SeSecurityPrivilege
 			SeBackupPrivilege
@@ -182,17 +182,17 @@ Le **4672** liste les privilèges reçus. `SeDebugPrivilege` permet de fouiller 
 Le pirate du chapitre 17 s'était fabriqué un compte. Faisons la même chose, pour voir ce qui s'écrit :
 
 ```powershell
-PS C:\> $secret = ConvertTo-SecureString 'Une-lampe-de-poche-1' -AsPlainText -Force
-PS C:\> New-LocalUser essai -Password $secret | Out-Null
-PS C:\> Add-LocalGroupMember Administrators essai
-PS C:\> Remove-LocalUser essai
-PS C:\> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4720,4732,4726} -MaxEvents 4 | Format-Table TimeCreated,Id,Message
-TimeCreated              Id Message
------------              -- -------
-1/17/2027 12:01:46 PM  4726 A user account was deleted.
-1/17/2027 12:01:46 PM  4732 A member was added to a security-enabled local group.
-1/17/2027 12:01:46 PM  4720 A user account was created.
-12/26/2026 11:24:05 AM 4732 A member was added to a security-enabled local group.
+PS C:\Users\Administrator> $secret = ConvertTo-SecureString 'Une-lampe-de-poche-1' -AsPlainText -Force
+PS C:\Users\Administrator> New-LocalUser essai -Password $secret | Out-Null
+PS C:\Users\Administrator> Add-LocalGroupMember Administrators essai
+PS C:\Users\Administrator> Remove-LocalUser essai
+PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4720,4732,4726} -MaxEvents 4 | Format-Table TimeCreated,Id,Message
+TimeCreated             Id Message
+-----------             -- -------
+1/11/2027 12:01:24 PM 4726 A user account was deleted.
+1/11/2027 12:01:24 PM 4732 A member was added to a security-enabled local group.
+1/11/2027 12:01:24 PM 4720 A user account was created.
+12/21/2026 8:26:10 AM 4732 A member was added to a security-enabled local group.
 ```
 
 Tout y est, dans l'ordre : créé (**4720**), ajouté à des groupes (**4732**), supprimé (**4726**). Remarquez qu'effacer le compte n'efface pas son histoire.
@@ -200,14 +200,14 @@ Tout y est, dans l'ordre : créé (**4720**), ajouté à des groupes (**4732**),
 Le message complet dit **qui** l'a promu administrateur :
 
 ```powershell
-PS C:\> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4732} -MaxEvents 1).Message
+PS C:\Users\Administrator> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4732} -MaxEvents 1).Message
 A member was added to a security-enabled local group.
 
 Subject:
 	Security ID:		S-1-5-21-3623811015-3361044348-30300820-500
 	Account Name:		Administrator
 	Account Domain:		SRV-ARPEGE
-	Logon ID:		0x10013
+	Logon ID:		0x1004b
 
 Member:
 	Security ID:		S-1-5-21-3623811015-3361044348-30300820-1013
@@ -241,7 +241,7 @@ session setup failed: NT_STATUS_ACCOUNT_LOCKED_OUT
 Le cinquième échec a verrouillé le compte, la sixième réponse l'avoue. Côté serveur :
 
 ```powershell
-PS C:\> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4740} -MaxEvents 1).Message
+PS C:\Users\Administrator> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4740} -MaxEvents 1).Message
 A user account was locked out.
 
 Subject:
@@ -256,12 +256,12 @@ Account That Was Locked Out:
 
 Additional Information:
 	Caller Computer Name:	SRV-SAUVEGARDE
-PS C:\> net user sophie /active:yes
+PS C:\Users\Administrator> net user sophie /active:yes
 The command completed successfully.
-PS C:\> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4767} -MaxEvents 1 | Format-Table TimeCreated,Id,Message
+PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4767} -MaxEvents 1 | Format-Table TimeCreated,Id,Message
 TimeCreated             Id Message
 -----------             -- -------
-1/17/2027 12:01:47 PM 4767 A user account was unlocked.
+1/11/2027 12:01:24 PM 4767 A user account was unlocked.
 ```
 
 Le **4740** contient le champ le plus utile de tout ce chapitre, *Caller Computer Name* : la machine **d'où viennent** les essais. Neuf fois sur dix, c'est un téléphone ou un lecteur réseau resté sur l'ancien mot de passe. La dixième fois, vous savez où aller.
@@ -273,14 +273,14 @@ Le **4740** contient le champ le plus utile de tout ce chapitre, *Caller Compute
 Trois sous-catégories nous manquent, et un réglage de registre :
 
 ```powershell
-PS C:\> auditpol /set /subcategory:"Process Creation" /success:enable
+PS C:\Users\Administrator> auditpol /set /subcategory:"Process Creation" /success:enable
 The command was successfully executed.
-PS C:\> auditpol /set /subcategory:"Other Object Access Events" /success:enable
+PS C:\Users\Administrator> auditpol /set /subcategory:"Other Object Access Events" /success:enable
 The command was successfully executed.
-PS C:\> auditpol /set /subcategory:"Security System Extension" /success:enable
+PS C:\Users\Administrator> auditpol /set /subcategory:"Security System Extension" /success:enable
 The command was successfully executed.
-PS C:\> New-Item HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit -Force | Out-Null
-PS C:\> Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit ProcessCreationIncludeCmdLine_Enabled 1 -Type DWord
+PS C:\Users\Administrator> New-Item HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit -Force | Out-Null
+PS C:\Users\Administrator> Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit ProcessCreationIncludeCmdLine_Enabled 1 -Type DWord
 ```
 
 - `Process Creation` : chaque programme lancé (**4688**) ;
@@ -290,11 +290,11 @@ PS C:\> Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policie
 La valeur `ProcessCreationIncludeCmdLine_Enabled` ajoute au 4688 la **ligne de commande**. Sans elle, on saurait que `net.exe` a tourné. Avec elle, on sait ce qu'on lui a demandé :
 
 ```powershell
-PS C:\> net user support2 Un-secret-mal-garde-1 /add
+PS C:\Users\Administrator> net user support2 Un-secret-mal-garde-1 /add
 The command completed successfully.
-PS C:\> net user support2 /delete
+PS C:\Users\Administrator> net user support2 /delete
 The command completed successfully.
-PS C:\> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4688} -MaxEvents 2 | ForEach-Object { "$($_.Properties[1].Value) : $($_.Properties[8].Value)" }
+PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4688} -MaxEvents 2 | ForEach-Object { "$($_.Properties[1].Value) : $($_.Properties[8].Value)" }
 Administrator : "C:\Windows\System32\net.exe" user support2 /delete
 Administrator : "C:\Windows\System32\net.exe" user support2 Un-secret-mal-garde-1 /add
 ```
@@ -308,10 +308,10 @@ Une fois la ligne de commande enregistrée, ne tapez plus jamais un secret dans 
 Au tour des tâches planifiées, la cachette préférée des intrus parce qu'elles survivent à un redémarrage :
 
 ```powershell
-PS C:\> $action = New-ScheduledTaskAction -Execute notepad.exe
-PS C:\> Register-ScheduledTask Essai -Action $action | Out-Null
-PS C:\> Unregister-ScheduledTask Essai -Confirm:$false
-PS C:\> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4698,4699} -MaxEvents 2 | ForEach-Object { "$($_.Id) $($_.Properties[1].Value) $($_.Properties[4].Value)" }
+PS C:\Users\Administrator> $action = New-ScheduledTaskAction -Execute notepad.exe
+PS C:\Users\Administrator> Register-ScheduledTask Essai -Action $action | Out-Null
+PS C:\Users\Administrator> Unregister-ScheduledTask Essai -Confirm:$false
+PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4698,4699} -MaxEvents 2 | ForEach-Object { "$($_.Id) $($_.Properties[1].Value) $($_.Properties[4].Value)" }
 4699 Administrator \Essai
 4698 Administrator \Essai
 ```
@@ -323,14 +323,14 @@ Création et suppression, avec l'auteur. Le message complet contient toute la d�
 Il est temps de répondre au patron. La sous-catégorie s'appelle `File System`. On l'allume, on lit le fichier, on regarde :
 
 ```powershell
-PS C:\> auditpol /set /subcategory:"File System" /success:enable /failure:enable
+PS C:\Users\Administrator> auditpol /set /subcategory:"File System" /success:enable /failure:enable
 The command was successfully executed.
-PS C:\> Get-Content C:\Compta\clients.csv
+PS C:\Users\Administrator> Get-Content C:\Compta\clients.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40
 2;Garage Moteur;8790.00
 3;Cabinet Lumiere;430.15
-PS C:\> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4663}
+PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4663}
 Get-WinEvent: No events were found that match the specified selection criteria.
 ```
 
@@ -339,12 +339,12 @@ Toujours rien ! Et c'est voulu. Un serveur ouvre des milliers de fichiers par mi
 Chaque fichier porte déjà une liste qui dit qui a le **droit** d'y toucher. C'est la DACL, celle du chapitre 7. Il en a une autre, vide d'origine, qui dit quels accès doivent être **notés** : la **SACL**. La première est le videur, la seconde est le registre à l'entrée.
 
 ```powershell
-PS C:\> $droits = 'ReadData,WriteData,Delete'
-PS C:\> $regle = New-Object System.Security.AccessControl.FileSystemAuditRule('Everyone',$droits,'ContainerInherit,ObjectInherit','None','Success,Failure')
-PS C:\> $acl = Get-Acl C:\Compta -Audit
-PS C:\> $acl.AddAuditRule($regle)
-PS C:\> Set-Acl C:\Compta $acl
-PS C:\> (Get-Acl C:\Compta\clients.csv -Audit).Audit | Format-List FileSystemRights,AuditFlags,IdentityReference,IsInherited
+PS C:\Users\Administrator> $droits = 'ReadData,WriteData,Delete'
+PS C:\Users\Administrator> $regle = New-Object System.Security.AccessControl.FileSystemAuditRule('Everyone',$droits,'ContainerInherit,ObjectInherit','None','Success,Failure')
+PS C:\Users\Administrator> $acl = Get-Acl C:\Compta -Audit
+PS C:\Users\Administrator> $acl.AddAuditRule($regle)
+PS C:\Users\Administrator> Set-Acl C:\Compta $acl
+PS C:\Users\Administrator> (Get-Acl C:\Compta\clients.csv -Audit).Audit | Format-List FileSystemRights,AuditFlags,IdentityReference,IsInherited
 FileSystemRights  : ReadData, WriteData, Delete
 AuditFlags        : Success, Failure
 IdentityReference : Everyone
@@ -377,11 +377,11 @@ root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'sophie%Un-bureau-pre
 Le serveur a-t-il vu quelque chose ?
 
 ```powershell
-PS C:\> $sens = @{'0x1'='lit'; '0x6'='ecrit'; '0x10000'='efface'}
-PS C:\> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4663} -MaxEvents 3 | Sort-Object RecordId | ForEach-Object { "$($_.TimeCreated) $($_.Properties[1].Value) $($sens[$_.Properties[9].Value]) $($_.Properties[6].Value)" }
-01/17/2027 12:01:47 marie lit C:\Compta\clients.csv
-01/17/2027 12:01:47 marie ecrit C:\Compta\devis.csv
-01/17/2027 12:01:47 sophie efface C:\Compta\devis.csv
+PS C:\Users\Administrator> $sens = @{'0x1'='lit'; '0x6'='ecrit'; '0x10000'='efface'}
+PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4663} -MaxEvents 3 | Sort-Object RecordId | ForEach-Object { "$($_.TimeCreated) $($_.Properties[1].Value) $($sens[$_.Properties[9].Value]) $($_.Properties[6].Value)" }
+01/11/2027 12:01:24 marie lit C:\Compta\clients.csv
+01/11/2027 12:01:24 marie ecrit C:\Compta\devis.csv
+01/11/2027 12:01:24 sophie efface C:\Compta\devis.csv
 ```
 
 Voilà la réponse que le patron attendait : une heure, un nom, un verbe, un fichier. Le petit dictionnaire `$sens` traduit le **masque d'accès**, un code qui résume ce qui a été fait. Trois valeurs suffisent au quotidien :
@@ -395,14 +395,14 @@ Voilà la réponse que le patron attendait : une heure, un nom, un verbe, un fic
 Et l'événement d'origine :
 
 ```powershell
-PS C:\> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4663} -MaxEvents 1).Message
+PS C:\Users\Administrator> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4663} -MaxEvents 1).Message
 An attempt was made to access an object.
 
 Subject:
 	Security ID:		S-1-5-21-3623811015-3361044348-30300820-1012
 	Account Name:		sophie
 	Account Domain:		SRV-ARPEGE
-	Logon ID:		0x10048
+	Logon ID:		0x1004d
 
 Object:
 	Object Server:		Security
@@ -434,15 +434,15 @@ Elle a peut-être raison. Le journal connaît des **comptes**, pas des personnes
 Toute surveillance se paie en lignes. Comptons-les :
 
 ```powershell
-PS C:\> Get-WinEvent -FilterHashtable @{LogName='Security'} | Group-Object Id | Sort-Object Count -Descending | Select-Object -First 6 | Format-Table Count,Name
+PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security'} | Group-Object Id | Sort-Object Count -Descending | Select-Object -First 6 | Format-Table Count,Name
 Count Name
 ----- ----
    63 4624
-   60 4634
+   57 4634
    31 4625
    27 4672
     9 4799
-    8 4798
+    8 4720
 ```
 
 Refaites ce compte après une journée normale. Si un numéro écrase tous les autres, posez-vous une seule question : *l'ai-je déjà lu ?* Si la réponse est non, restreignez la règle, ou éteignez la sous-catégorie.
@@ -454,9 +454,9 @@ Pour nous, la règle porte sur **un** dossier, celui qui ferait mal. Auditer `C:
 La stratégie d'audit est un réglage comme les autres, qu'un visiteur peut défaire. Mettons-en une copie avec nos inventaires :
 
 ```powershell
-PS C:\> auditpol /backup /file:C:\Administration\audit.csv
+PS C:\Users\Administrator> auditpol /backup /file:C:\Administration\audit.csv
 The command was successfully executed.
-PS C:\> Get-Content C:\Administration\audit.csv | Select-String 'File System|Process Creation'
+PS C:\Users\Administrator> Get-Content C:\Administration\audit.csv | Select-String 'File System|Process Creation'
 SRV-ARPEGE,System,File System,{0CCE921D-69AE-11D9-BED3-505054503030},Success and Failure,,3
 SRV-ARPEGE,System,Process Creation,{0CCE922B-69AE-11D9-BED3-505054503030},Success,,1
 ```
@@ -466,16 +466,16 @@ SRV-ARPEGE,System,Process Creation,{0CCE922B-69AE-11D9-BED3-505054503030},Succes
 Il reste un trou, et il est de taille. Si vous étiez l'intrus, que feriez-vous en partant ?
 
 ```powershell
-PS C:\> wevtutil cl Security
-PS C:\> Get-WinEvent -LogName Security | Format-List Id,RecordId,Message
+PS C:\Users\Administrator> wevtutil cl Security
+PS C:\Users\Administrator> Get-WinEvent -LogName Security | Format-List Id,RecordId,Message
 Id       : 1102
-RecordId : 1245
+RecordId : 1253
 Message  : The audit log was cleared.
 Subject:
 	Security ID:	S-1-5-21-3623811015-3361044348-30300820-500
 	Account Name:	Administrator
 	Domain Name:	SRV-ARPEGE
-	Logon ID:	0x10013
+	Logon ID:	0x1004b
 ```
 
 Une commande, et des semaines d'histoire ont disparu : les connexions, les comptes, le devis de Sophie. Windows proteste à sa façon, en écrivant un **1102** en tête du journal vide, avec le nom du coupable. Vous savez **qu'on** a effacé, et avec quel compte. Mais vous ne saurez jamais **quoi**.

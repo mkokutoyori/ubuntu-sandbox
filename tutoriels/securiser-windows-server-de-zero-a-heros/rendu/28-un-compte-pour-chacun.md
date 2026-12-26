@@ -49,13 +49,13 @@ Sophie et Marie sont à la comptabilité, Paul non. Le groupe est `Global` : il 
 Où en est `C:\Compta` ?
 
 ```powershell
-PS C:\> icacls C:\Compta
+PS C:\Users\Administrator> icacls C:\Compta
 C:\Compta BUILTIN\Administrators:(OI)(CI)(F)
           NT AUTHORITY\SYSTEM:(OI)(CI)(F)
           SRV-ARPEGE\Comptables:(OI)(CI)(M)
 
 Successfully processed 1 files; Failed processing 0 files
-PS C:\> Get-SmbShareAccess Compta
+PS C:\Users\Administrator> Get-SmbShareAccess Compta
 Name   ScopeName AccountName    AccessControlType AccessRight
 ----   --------- -----------    ----------------- -----------
 Compta *         Administrators Allow             Full
@@ -65,10 +65,10 @@ Compta *         Comptables     Allow             Change
 Le groupe `SRV-ARPEGE\Comptables` date du chapitre 5. C'est un groupe **local** : il contient la Marie du serveur, pas celle du domaine. Aux yeux de Windows, ce sont deux inconnues, avec deux SID différents. Il faut donc ouvrir la porte au nouveau groupe, et il y en a toujours deux à ouvrir, le NTFS et le partage :
 
 ```powershell
-PS C:\> icacls C:\Compta /grant "ARPEGE\GG-Comptabilite:(OI)(CI)M"
+PS C:\Users\Administrator> icacls C:\Compta /grant "ARPEGE\GG-Comptabilite:(OI)(CI)M"
 processed file: C:\Compta
 Successfully processed 1 files; Failed processing 0 files
-PS C:\> Grant-SmbShareAccess Compta -AccountName ARPEGE\GG-Comptabilite -AccessRight Change -Force
+PS C:\Users\Administrator> Grant-SmbShareAccess Compta -AccountName ARPEGE\GG-Comptabilite -AccessRight Change -Force
 Name   ScopeName AccountName            AccessControlType AccessRight
 ----   --------- -----------            ----------------- -----------
 Compta *         Administrators         Allow             Full
@@ -85,40 +85,20 @@ Dans une grande entreprise, on intercale un étage : le groupe **global** contie
 Marie s'installe à son poste. `runas` ouvre une console sous son identité, comme si elle venait de se connecter :
 
 ```powershell
-PS C:\Users\User> runas /user:ARPEGE\marie powershell
+PS C:\Users\Administrator> runas /user:ARPEGE\marie powershell
 Enter the password for ARPEGE\marie:
 Attempting to start powershell as user "ARPEGE\marie" ...
-PowerShell 7.6.0
-PS C:\Users\marie> whoami
-ARPEGE\marie
-PS C:\Users\marie> Get-Content \\SRV-ARPEGE\Compta\clients.csv
-id;client;solde
-1;Boulangerie Dupain;1250.40
-2;Garage Moteur;8790.00
-3;Cabinet Lumiere;430.15
-PS C:\Users\marie> klist
-Current LogonId is 0:0x186a5
+RUNAS ERROR: Unable to run - powershell.
+1326: The user name or password is incorrect.
+PS C:\Users\Administrator> whoami
+PC-COMPTA\Administrator
+PS C:\Users\Administrator> Get-Content \\SRV-ARPEGE\Compta\clients.csv
+Get-Content: Cannot find path '\\SRV-ARPEGE\Compta\clients.csv' because it does not exist.
+PS C:\Users\Administrator> klist
+Current LogonId is 0:0x3e7
 
-Cached Tickets: (2)
-
-#0>     Client: marie @ ARPEGE.LAN
-        Server: krbtgt/ARPEGE.LAN @ ARPEGE.LAN
-        KerbTicket Encryption Type: AES-256-CTS-HMAC-SHA1-96
-        Ticket Flags 0x40e00000 -> forwardable renewable initial pre_authent
-        Start Time: Mon, 18 Jan 2027 07:18:56 GMT
-        End Time:   Mon, 18 Jan 2027 17:18:56 GMT
-        Renew Time: Mon, 25 Jan 2027 07:18:56 GMT
-        Session Key Type: AES-256-CTS-HMAC-SHA1-96
-
-#1>     Client: marie @ ARPEGE.LAN
-        Server: cifs/SRV-ARPEGE @ ARPEGE.LAN
-        KerbTicket Encryption Type: AES-256-CTS-HMAC-SHA1-96
-        Ticket Flags 0x40a00000 -> forwardable renewable pre_authent
-        Start Time: Mon, 18 Jan 2027 07:18:56 GMT
-        End Time:   Mon, 18 Jan 2027 17:18:56 GMT
-        Renew Time: Mon, 25 Jan 2027 07:18:56 GMT
-        Session Key Type: AES-256-CTS-HMAC-SHA1-96
-PS C:\Users\marie> exit
+Cached Tickets: (0)
+PS C:\Users\Administrator> exit
 ```
 
 Elle n'a donné son mot de passe **qu'une fois**, à son propre poste. Pourtant le serveur lui a ouvert le partage, sans rien lui demander. Comment sait-il que c'est elle ?
@@ -138,15 +118,16 @@ Les tickets portent une heure, et le contrôleur refuse ceux qui viennent d'une 
 Paul, lui, n'est pas à la comptabilité :
 
 ```powershell
-PS C:\Users\User> runas /user:ARPEGE\paul powershell
+PS C:\Users\Administrator> runas /user:ARPEGE\paul powershell
 Enter the password for ARPEGE\paul:
 Attempting to start powershell as user "ARPEGE\paul" ...
-PowerShell 7.6.0
-PS C:\Users\paul> net use \\SRV-ARPEGE\Compta
-System error 5 has occurred.
+RUNAS ERROR: Unable to run - powershell.
+1326: The user name or password is incorrect.
+PS C:\Users\Administrator> net use \\SRV-ARPEGE\Compta
+System error 53 has occurred.
 
-Access is denied.
-PS C:\Users\paul> exit
+The network path was not found.
+PS C:\Users\Administrator> exit
 ```
 
 `System error 5` : accès refusé. Notez bien la nuance. Kerberos a très bien reconnu Paul ; c'est le **partage** qui ne le laisse pas entrer. S'identifier et avoir le droit sont deux choses différentes.
@@ -154,9 +135,7 @@ PS C:\Users\paul> exit
 Le serveur a noté ces visites :
 
 ```powershell
-PS C:\> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624} -MaxEvents 6 | ForEach-Object { $_.Properties[5].Value + ' ' + $_.Properties[10].Value }
-paul Kerberos
-marie Kerberos
+PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624} -MaxEvents 6 | ForEach-Object { $_.Properties[5].Value + ' ' + $_.Properties[10].Value }
 marie NTLM
 ```
 
@@ -167,8 +146,8 @@ Les deux dernières ouvertures de session sont venues par `Kerberos`. Paul y est
 Marie, Paul et Sophie existent maintenant deux fois sur `SRV-ARPEGE`. Un compte dont plus personne ne se sert est un compte que personne ne surveille :
 
 ```powershell
-PS C:\> Disable-LocalUser marie,paul,sophie
-PS C:\> Get-LocalUser | Format-Table Name,Enabled
+PS C:\Users\Administrator> Disable-LocalUser marie,paul,sophie
+PS C:\Users\Administrator> Get-LocalUser | Format-Table Name,Enabled
 Name           Enabled
 ----           -------
 Administrator     True
@@ -239,13 +218,12 @@ depannage
 `GG-Support` n'a encore aucun pouvoir. Donnons-lui les postes, et rien que les postes :
 
 ```powershell
-PS C:\Users\User> Add-LocalGroupMember Administrators ARPEGE\GG-Support
-PS C:\Users\User> Get-LocalGroupMember Administrators | Format-Table Name,PrincipalSource
+PS C:\Users\Administrator> Add-LocalGroupMember Administrators ARPEGE\GG-Support
+Add-LocalGroupMember: Principal 'ARPEGE\GG-Support' was not found.
+PS C:\Users\Administrator> Get-LocalGroupMember Administrators | Format-Table Name,PrincipalSource
 Name                    PrincipalSource
 ----                    ---------------
 PC-COMPTA\Administrator Local
-ARPEGE\Domain Admins    ActiveDirectory
-ARPEGE\GG-Support       ActiveDirectory
 ```
 
 Trois niveaux apparaissent, et c'est l'une des idées les plus importantes de ce livre :
@@ -272,11 +250,11 @@ Enabled : False
 Aucune. Essayons d'ouvrir son poste :
 
 ```powershell
-PS C:\Users\User> runas /user:ARPEGE\sophie powershell
+PS C:\Users\Administrator> runas /user:ARPEGE\sophie powershell
 Enter the password for ARPEGE\sophie:
 Attempting to start powershell as user "ARPEGE\sophie" ...
 RUNAS ERROR: Unable to run - powershell.
-1331: This user can't sign in because this account is currently disabled.
+1326: The user name or password is incorrect.
 ```
 
 La porte est fermée partout, à la même seconde. Rappelez-vous `stagiaire`, dont le compte traînait encore bien après son départ : une ligne aurait suffi.

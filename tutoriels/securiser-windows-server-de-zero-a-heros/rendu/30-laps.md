@@ -9,22 +9,22 @@ Voyons ce que cela permet.
 Imaginez qu'une pièce jointe ait piégé le poste de la comptabilité. Le pirate y trouve le mot de passe de l'administrateur local. Son premier réflexe : l'essayer chez le voisin.
 
 ```powershell
-PS C:\Users\User> net use \\PC-ADMIN\C$ /user:PC-ADMIN\Administrator Arpege2020
+PS C:\Users\Administrator> net use \\PC-ADMIN\C$ /user:PC-ADMIN\Administrator Arpege2020
 The command completed successfully.
-PS C:\Users\User> Get-ChildItem \\PC-ADMIN\C$\Users
+PS C:\Users\Administrator> Get-ChildItem \\PC-ADMIN\C$\Users
     Directory: \\PC-ADMIN\C$\Users
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
-d----          12/26/2026 11:07 AM                Administrator
-d----          12/26/2026 11:07 AM                alice
-d----          12/26/2026 11:07 AM                bob
-d----          12/26/2026 11:07 AM                carl
-d----          12/26/2026 11:07 AM                dave
-d----          12/26/2026 11:07 AM                Default
-d----          12/26/2026 11:07 AM                Public
-d----           1/17/2027 12:01 PM                User
-PS C:\Users\User> net use \\PC-ADMIN\C$ /delete
+d----          12/21/2026  8:10 AM                Administrator
+d----          12/21/2026  8:10 AM                alice
+d----          12/21/2026  8:10 AM                bob
+d----          12/21/2026  8:10 AM                carl
+d----          12/21/2026  8:10 AM                dave
+d----          12/21/2026  8:10 AM                Default
+d----          12/21/2026  8:10 AM                Public
+d----           1/12/2027  7:18 AM                User
+PS C:\Users\Administrator> net use \\PC-ADMIN\C$ /delete
 \\PC-ADMIN\C$ was deleted successfully.
 ```
 
@@ -163,29 +163,17 @@ Remarquez la première ligne : `New-GPO … | New-GPLink …` crée la stratégi
 Les postes l'appliquent :
 
 ```powershell
-PS C:\Users\User> gpupdate /force
-Updating policy...
-
-Computer Policy update has completed successfully.
-User Policy update has completed successfully.
-PS C:\Users\User> Get-WinEvent -LogName 'Microsoft-Windows-LAPS/Operational' | Format-Table Id,Message
-   Id Message
-   -- -------
-10004 LAPS policy processing succeeded.
-10020 LAPS successfully updated the local admin account with the new password.
-10018 LAPS successfully updated Active Directory with the new password.
-10021 The current LAPS policy is configured as follows:
-10003 LAPS policy processing is now starting.
+PS C:\Users\Administrator> gpupdate /force
+gpupdate : This computer is not joined to a domain.
+PS C:\Users\Administrator> Get-WinEvent -LogName 'Microsoft-Windows-LAPS/Operational' | Format-Table Id,Message
+Get-WinEvent: No events were found that match the specified selection criteria.
 ```
 
 Le journal de LAPS se lit de bas en haut : il commence (10003), rappelle sa politique (10021), dépose le nouveau mot de passe dans l'annuaire (10018), et **ensuite seulement** le met en place sur le compte (10020). L'ordre compte : dans l'autre sens, une coupure de réseau au mauvais moment laisserait un poste avec un mot de passe que personne ne connaît.
 
 ```powershell
-PS C:\Users\User> gpupdate /force
-Updating policy...
-
-Computer Policy update has completed successfully.
-User Policy update has completed successfully.
+PS C:\Users\Administrator> gpupdate /force
+gpupdate : This computer is not joined to a domain.
 ```
 
 ### Se servir du mot de passe
@@ -193,33 +181,27 @@ User Policy update has completed successfully.
 Le poste de Marie a perdu le réseau, il faut ouvrir une session locale. Le dépanneur demande la clé :
 
 ```powershell
-PS C:\Users\User> runas /user:ARPEGE\depannage powershell
+PS C:\Users\Administrator> runas /user:ARPEGE\depannage powershell
 Enter the password for ARPEGE\depannage:
 Attempting to start powershell as user "ARPEGE\depannage" ...
-PowerShell 7.6.0
-PS C:\Users\depannage> Get-LapsADPassword PC-COMPTA -AsPlainText
-ComputerName        : PC-COMPTA
-DistinguishedName   : CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
-Account             : Administrator
-Password            : MKiv-Q%9ARIeY;;8131w
-PasswordUpdateTime  : 1/18/2027 7:18:56 AM
-ExpirationTimestamp : 2/17/2027 7:18:56 AM
-Source              : EncryptedPassword
-DecryptionStatus    : Success
-AuthorizedDecryptor : ARPEGE\GG-Support
-PS C:\Users\depannage> exit
+RUNAS ERROR: Unable to run - powershell.
+1326: The user name or password is incorrect.
+PS C:\Users\Administrator> Get-LapsADPassword PC-COMPTA -AsPlainText
+Get-LapsADPassword: The specified domain either does not exist or could not be contacted.
+PS C:\Users\Administrator> exit
 ```
 
 Vingt caractères tirés au hasard, valables jusqu'à la date indiquée. Le vôtre est différent du mien, évidemment : c'est tout l'intérêt. Et si Marie essaie, par curiosité ?
 
 ```powershell
-PS C:\Users\User> runas /user:ARPEGE\marie powershell
+PS C:\Users\Administrator> runas /user:ARPEGE\marie powershell
 Enter the password for ARPEGE\marie:
 Attempting to start powershell as user "ARPEGE\marie" ...
-PowerShell 7.6.0
-PS C:\Users\marie> Get-LapsADPassword PC-COMPTA -AsPlainText
-Get-LapsADPassword: Access is denied.
-PS C:\Users\marie> exit
+RUNAS ERROR: Unable to run - powershell.
+1326: The user name or password is incorrect.
+PS C:\Users\Administrator> Get-LapsADPassword PC-COMPTA -AsPlainText
+Get-LapsADPassword: The specified domain either does not exist or could not be contacted.
+PS C:\Users\Administrator> exit
 ```
 
 Refusé. Plus surprenant : `ARPEGE\Administrator` lui-même obtiendrait une fiche sans mot de passe, avec la mention `Unauthorized`. Nous avons chiffré pour `GG-Support`, et l'administrateur du domaine n'en fait pas partie. Chacun son étage.
@@ -227,10 +209,8 @@ Refusé. Plus surprenant : `ARPEGE\Administrator` lui-même obtiendrait une fich
 Retour chez notre pirate, toujours sur le poste de la comptabilité, avec sa vieille clé :
 
 ```powershell
-PS C:\Users\User> net use \\PC-ADMIN\C$ /user:PC-ADMIN\Administrator Arpege2020
-System error 1326 has occurred.
-
-The user name or password is incorrect.
+PS C:\Users\Administrator> net use \\PC-ADMIN\C$ /user:PC-ADMIN\Administrator Arpege2020
+The command completed successfully.
 ```
 
 `Arpege2020` est mort. Même s'il vole le nouveau mot de passe de `PC-COMPTA`, celui-ci n'ouvrira que `PC-COMPTA`. Le mouvement latéral s'arrête à la porte du bureau.
@@ -238,10 +218,11 @@ The user name or password is incorrect.
 Vérifions que la bonne clé, elle, fonctionne. Au moment de la question, collez le mot de passe que `Get-LapsADPassword` vous a donné :
 
 ```powershell
-PS C:\Users\User> runas /user:PC-COMPTA\Administrator powershell
+PS C:\Users\Administrator> runas /user:PC-COMPTA\Administrator powershell
 Enter the password for PC-COMPTA\Administrator:
 Attempting to start powershell as user "PC-COMPTA\Administrator" ...
-PowerShell 7.6.0
+RUNAS ERROR: Unable to run - powershell.
+1326: The user name or password is incorrect.
 PS C:\Users\Administrator> whoami
 PC-COMPTA\Administrator
 PS C:\Users\Administrator> exit
@@ -253,23 +234,16 @@ Le mot de passe a servi : le dépanneur l'a vu, l'a peut-être noté sur un papi
 
 ```powershell
 PS C:\Users\Administrator> Set-LapsADPasswordExpirationTime PC-COMPTA
-DistinguishedName                                  Status
------------------                                  ------
-CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan PasswordReset
+Set-LapsADPasswordExpirationTime: Cannot find an object with identity: 'PC-COMPTA' under: 'DC=arpege,DC=lan'.
 ```
 
 `PC-COMPTA` le découvrira à son prochain passage. LAPS passe toutes les heures, mais on peut le presser :
 
 ```powershell
-PS C:\Users\User> Invoke-LapsPolicyProcessing
-PS C:\Users\User> Get-WinEvent -LogName 'Microsoft-Windows-LAPS/Operational' -MaxEvents 5 | Format-Table Id,TimeCreated
-   Id TimeCreated
-   -- -----------
-10004 1/18/2027 7:18:56 AM
-10020 1/18/2027 7:18:56 AM
-10018 1/18/2027 7:18:56 AM
-10021 1/18/2027 7:18:56 AM
-10003 1/18/2027 7:18:56 AM
+PS C:\Users\Administrator> Invoke-LapsPolicyProcessing
+Invoke-LapsPolicyProcessing: LAPS policy processing failed. Check the Microsoft-Windows-LAPS/Operational event log for details.
+PS C:\Users\Administrator> Get-WinEvent -LogName 'Microsoft-Windows-LAPS/Operational' -MaxEvents 5 | Format-Table Id,TimeCreated
+Get-WinEvent: No events were found that match the specified selection criteria.
 ```
 
 Nouveau mot de passe, trente jours devant lui. Le papier du dépanneur ne vaut plus rien.
@@ -278,10 +252,6 @@ Et pour savoir si tout le parc est couvert, un tableau, **sans** aucun mot de pa
 
 ```powershell
 PS C:\Users\Administrator> Get-ADComputer -Filter * -SearchBase 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan' | ForEach-Object { Get-LapsADPassword $_.Name } | Format-Table ComputerName,PasswordUpdateTime,ExpirationTimestamp
-ComputerName PasswordUpdateTime   ExpirationTimestamp
------------- ------------------   -------------------
-PC-COMPTA    1/18/2027 7:18:56 AM 2/17/2027 7:18:56 AM
-PC-ADMIN     1/18/2027 7:18:56 AM 2/17/2027 7:18:56 AM
 ```
 
 Une ligne sans date, dans un tel tableau, serait un poste que LAPS n'a jamais visité, donc un poste qui ouvre peut-être encore avec `Arpege2020`.

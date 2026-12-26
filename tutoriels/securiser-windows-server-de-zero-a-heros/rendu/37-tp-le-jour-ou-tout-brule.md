@@ -13,12 +13,12 @@ Rien de malveillant ici, et rien à télécharger. Nous **simulons les dégâts*
 Quelqu'un a laissé une session d'administrateur ouverte sur le serveur. C'est vous qui jouez le mauvais rôle, une dernière fois :
 
 ```powershell
-PS C:\> Get-ChildItem C:\Compta -File | ForEach-Object { Set-Content $_.FullName '#### illisible ####'; Rename-Item $_.FullName "$($_.Name).perdu" }
-PS C:\> Set-Content C:\Compta\LISEZ-MOI.txt 'Vos fichiers sont illisibles. Ceci est un exercice.'
-PS C:\> vssadmin delete shadows /all /quiet
+PS C:\Users\Administrator> Get-ChildItem C:\Compta -File | ForEach-Object { Set-Content $_.FullName '#### illisible ####'; Rename-Item $_.FullName "$($_.Name).perdu" }
+PS C:\Users\Administrator> Set-Content C:\Compta\LISEZ-MOI.txt 'Vos fichiers sont illisibles. Ceci est un exercice.'
+PS C:\Users\Administrator> vssadmin delete shadows /all /quiet
 vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
-PS C:\> Remove-Item D:\WindowsImageBackup\* -Recurse -Force
+PS C:\Users\Administrator> Remove-Item D:\WindowsImageBackup\* -Recurse -Force
 ```
 
 Trois gestes, dans l'esprit de ces attaques : les fichiers, puis les clichés, puis les copies du disque `D:`. Rien de tout cela n'a demandé un outil spécial.
@@ -55,21 +55,21 @@ Vous êtes le technicien. Le patron est derrière vous. Dans l'ordre :
 #### 1. Constater
 
 ```powershell
-PS C:\> Get-ChildItem C:\Compta | Format-Table Name,Length,LastWriteTime
+PS C:\Users\Administrator> Get-ChildItem C:\Compta | Format-Table Name,Length,LastWriteTime
 Name              Length LastWriteTime
 ----              ------ -------------
-Archives                 12/26/2026 11:24:05 AM
-clients.csv.perdu 20     1/20/2027 10:10:13 AM
-LISEZ-MOI.txt     52     1/20/2027 10:10:13 AM
-PS C:\> Get-Content C:\Compta\LISEZ-MOI.txt,C:\Compta\clients.csv.perdu
+Archives                 12/21/2026 8:10:00 AM
+clients.csv.perdu 20     12/22/2026 8:10:03 AM
+LISEZ-MOI.txt     52     12/22/2026 8:10:03 AM
+PS C:\Users\Administrator> Get-Content C:\Compta\LISEZ-MOI.txt,C:\Compta\clients.csv.perdu
 Vos fichiers sont illisibles. Ceci est un exercice.
 #### illisible ####
-PS C:\> wbadmin get versions -backupTarget:D:
+PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
 wbadmin 1.0 - Backup command-line tool
 (C) Copyright Microsoft Corporation. All rights reserved.
 
 ERROR - No backup was found.
-PS C:\> vssadmin list shadows
+PS C:\Users\Administrator> vssadmin list shadows
 vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
@@ -97,10 +97,10 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#description SRV-ARPEGE isole
 SW-SERVEURS(config-if)#shutdown
-*Jan 20 10:12:13.688: %LINK-5-CHANGED: Interface FastEthernet0/2, changed state to administratively down
-*Jan 20 10:12:13.688: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
+*Dec 22 08:12:02.889: %LINK-5-CHANGED: Interface FastEthernet0/2, changed state to administratively down
+*Dec 22 08:12:02.889: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
 SW-SERVEURS(config-if)#end
-*Jan 20 10:12:13.688: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 22 08:12:02.889: %SYS-5-CONFIG_I: Configured from console by console
 SW-SERVEURS#show interfaces FastEthernet0/2 status
 Port      Name               Status       Vlan       Duplex  Speed Type
 Fa0/2     SRV-ARPEGE isole   disabled     1            auto   auto 10/100BaseTX
@@ -126,9 +126,9 @@ Le serveur n'atteint plus personne, personne ne l'atteint. Le coffre, lui, répo
 La question dont tout dépend :
 
 ```console
-root@srv-sauvegarde:/srv/copies/2027-01-20# for jour in /srv/copies/*; do cd $jour; echo $jour $(sha256sum -c empreintes.txt | grep -c ': OK$') fichiers intacts; done
-/srv/copies/2027-01-19 3 fichiers intacts
-/srv/copies/2027-01-20 5 fichiers intacts
+root@srv-sauvegarde:/srv/copies/2026-12-22# for jour in /srv/copies/*; do cd $jour; echo $jour $(sha256sum -c empreintes.txt | grep -c ': OK$') fichiers intacts; done
+/srv/copies/2026-12-21 3 fichiers intacts
+/srv/copies/2026-12-22 5 fichiers intacts
 ```
 
 Intact. L'attaquant était administrateur du serveur, il a effacé tout ce qu'il pouvait voir, et il n'a **rien pu faire** ici. Il n'avait ni compte, ni partage, ni clé. C'est la décision de « tirer » plutôt que « pousser », prise au chapitre 35, qui vient de sauver le cabinet.
@@ -138,16 +138,16 @@ Intact. L'attaquant était administrateur du serveur, il a effacé tout ce qu'il
 On n'interroge pas le serveur : on lit la copie de ses journaux, partie avant la coupure.
 
 ```console
-root@srv-sauvegarde:/srv/copies/2027-01-20# grep ' 4688 ' /var/log/distants/192.168.20.10.log | grep 'vssadmin.exe' | grep delete | tail -n 1 | grep -oE '^[^ ]+|Account Name: [^ ]+|Process Command Line: .* Token' | sed 's/<109>1 //; s/ Token//'
-2027-01-20T10:10:13+00:00
+root@srv-sauvegarde:/srv/copies/2026-12-22# grep ' 4688 ' /var/log/distants/192.168.20.10.log | grep 'vssadmin.exe' | grep delete | tail -n 1 | grep -oE '^[^ ]+|Account Name: [^ ]+|Process Command Line: .* Token' | sed 's/<109>1 //; s/ Token//'
+2026-12-22T08:10:02+00:00
 Account Name: Administrator
 Account Name: -
 Process Command Line: "C:\Windows\System32\vssadmin.exe" delete shadows /all /quiet
 ```
 
 ```console
-root@srv-sauvegarde:/srv/copies/2027-01-20# grep ' 4663 ' /var/log/distants/192.168.20.10.log | grep 'Compta.*clients.csv' | grep WriteData | tail -n 1 | cut -d ' ' -f 1-4
-2027-01-20T10:10:13+00:00 SRV-ARPEGE 5638 4663
+root@srv-sauvegarde:/srv/copies/2026-12-22# grep ' 4663 ' /var/log/distants/192.168.20.10.log | grep 'Compta.*clients.csv' | grep WriteData | tail -n 1 | cut -d ' ' -f 1-4
+2026-12-22T08:10:02+00:00 SRV-ARPEGE 5639 4663
 ```
 
 Une heure, un compte, une ligne de commande. Il ne s'agit pas d'accuser une personne, vous connaissez la règle depuis le chapitre 26 : le journal nomme un **compte**. La session restée ouverte, voilà la vraie cause.
@@ -155,11 +155,11 @@ Une heure, un compte, une ligne de commande. Il ne s'agit pas d'accuser une pers
 Reste à savoir si l'intrus a laissé de quoi revenir. Sur la console du serveur, toujours débranché :
 
 ```powershell
-PS C:\> pwsh -File C:\Administration\controle.ps1
-Controle du 01/20/2027 10:12:13
+PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
+Controle du 12/22/2026 08:12:02
 Dernier correctif     : KB5073457
 Protection active     : True
-Age des signatures    : 1 jour(s)
+Age des signatures    : 0 jour(s)
 Exclusions            :
 Services modifies     :
 Ports modifies        :
@@ -169,13 +169,13 @@ Audit modifie         :
 Echecs de connexion   : 1 en 24 h
 Journal efface        : 1 fois
 Dernier envoi         : il y a 0 minute(s)
-PS C:\> Get-LocalGroupMember Administrators | Format-Table Name
+PS C:\Users\Administrator> Get-LocalGroupMember Administrators | Format-Table Name
 Name
 ----
 SRV-ARPEGE\Administrator
 SRV-ARPEGE\adm-tech
 ARPEGE\Domain Admins
-PS C:\> Get-ScheduledTask | Where-Object TaskPath -eq \ | Format-Table TaskName,State
+PS C:\Users\Administrator> Get-ScheduledTask | Where-Object TaskPath -eq \ | Format-Table TaskName,State
 TaskName           State
 --------           -----
 Arpege-Definitions Ready
@@ -205,14 +205,14 @@ SW-SERVEURS#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/1
 SW-SERVEURS(config-if)#shutdown
-*Jan 20 10:12:13.738: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
-*Jan 20 10:12:13.738: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
+*Dec 22 08:12:02.889: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
+*Dec 22 08:12:02.889: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
 SW-SERVEURS(config-if)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#no shutdown
-*Jan 20 10:12:13.738: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
-*Jan 20 10:12:13.738: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
+*Dec 22 08:12:02.889: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
+*Dec 22 08:12:02.889: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
 SW-SERVEURS(config-if)#end
-*Jan 20 10:12:13.738: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 22 08:12:02.889: %SYS-5-CONFIG_I: Configured from console by console
 SW-SERVEURS#show interfaces status | exclude notconnect
 Port      Name               Status       Vlan       Duplex  Speed Type
 Fa0/1                        disabled     1            auto   auto 10/100BaseTX
@@ -224,43 +224,43 @@ Fa0/4                        connected    1          a-full  a-100 10/100BaseTX
 Puis la manœuvre du chapitre 36, à la lettre, avec son compte jetable :
 
 ```console
-root@srv-sauvegarde:/srv/copies/2027-01-20# useradd -m -s /bin/bash retour
-root@srv-sauvegarde:/srv/copies/2027-01-20# echo 'retour:Le-temps-dun-aller-retour-9' | chpasswd
-root@srv-sauvegarde:/srv/copies/2027-01-20# cp -r "$(ls -d /srv/copies/* | tail -n 1)/SRV-ARPEGE" /home/retour/
-root@srv-sauvegarde:/srv/copies/2027-01-20# chown -R retour: /home/retour/SRV-ARPEGE
-root@srv-sauvegarde:/srv/copies/2027-01-20# ls -l /home/retour
+root@srv-sauvegarde:/srv/copies/2026-12-22# useradd -m -s /bin/bash retour
+root@srv-sauvegarde:/srv/copies/2026-12-22# echo 'retour:Le-temps-dun-aller-retour-9' | chpasswd
+root@srv-sauvegarde:/srv/copies/2026-12-22# cp -r "$(ls -d /srv/copies/* | tail -n 1)/SRV-ARPEGE" /home/retour/
+root@srv-sauvegarde:/srv/copies/2026-12-22# chown -R retour: /home/retour/SRV-ARPEGE
+root@srv-sauvegarde:/srv/copies/2026-12-22# ls -l /home/retour
 total 4
-dr-xr-xr-x 5 retour retour 4096 Jan 20 10:12 SRV-ARPEGE
+dr-xr-xr-x 5 retour retour 4096 Dec 22 08:12 SRV-ARPEGE
 ```
 
 ```powershell
-PS C:\> scp -r retour@192.168.20.20:SRV-ARPEGE D:\WindowsImageBackup\
-5fbcd62e-7d96-4499-b7d2-ce66ee65a726.vhdx    100%   44KB  43.6KB/s   00:00
+PS C:\Users\Administrator> scp -r retour@192.168.20.20:SRV-ARPEGE D:\WindowsImageBackup\
+207b3e97-0264-4502-96af-ad2f1cef009c.vhdx    100%   44KB  43.6KB/s   00:00
 SystemState.xml                              100%   72KB  72.3KB/s   00:00
-163b7d74-4d7d-4e2e-9949-f973400475fa.vhdx    100%   44KB  43.7KB/s   00:00
+2652106b-b1a8-4036-b302-8cf429abca38.vhdx    100%   44KB  43.7KB/s   00:00
 SystemState.xml                              100%   73KB  72.7KB/s   00:00
 GlobalCatalog                                100%  697     0.7KB/s   00:00
-PS C:\> wbadmin get versions -backupTarget:D:
+PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
 wbadmin 1.0 - Backup command-line tool
 (C) Copyright Microsoft Corporation. All rights reserved.
 
-Backup time: 1/19/2027 10:10 AM
+Backup time: 12/21/2026 8:10 AM
 Backup target: Fixed Disk labeled D:
-Version identifier: 01/19/2027-10:10
+Version identifier: 12/21/2026-08:10
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {11e7211f-4364-4c27-96ab-d38a12d0be57}
+Snapshot ID: {4b735283-2e14-44bf-b1a9-a895231625cc}
 
-Backup time: 1/20/2027 1:00 AM
+Backup time: 12/22/2026 1:00 AM
 Backup target: Fixed Disk labeled D:
-Version identifier: 01/20/2027-01:00
+Version identifier: 12/22/2026-01:00
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {c927a4d0-b34c-4d51-a7c0-45eff6f66a60}
+Snapshot ID: {7e28c88e-ca4d-4e7b-83e8-d87fbf735d1a}
 ```
 
 ```powershell
-PS C:\> $version = (wbadmin get versions | Select-String 'Version identifier: (.*)' | Select-Object -Last 1).Matches.Groups[1].Value
-PS C:\> Remove-Item C:\Compta\* -Recurse -Force
-PS C:\> wbadmin start recovery "-version:$version" -items:C:\Compta -itemType:File -recursive -overwrite:Overwrite -quiet | Select-String 'Total'
+PS C:\Users\Administrator> $version = (wbadmin get versions | Select-String 'Version identifier: (.*)' | Select-Object -Last 1).Matches.Groups[1].Value
+PS C:\Users\Administrator> Remove-Item C:\Compta\* -Recurse -Force
+PS C:\Users\Administrator> wbadmin start recovery "-version:$version" -items:C:\Compta -itemType:File -recursive -overwrite:Overwrite -quiet | Select-String 'Total'
 Total bytes recovered: 105 Bytes
 Total files recovered: 2
 Total files failed: 0
@@ -269,18 +269,18 @@ Total files failed: 0
 #### 7. Vérifier
 
 ```powershell
-PS C:\> Get-ChildItem C:\Compta | Format-Table Name,Length
+PS C:\Users\Administrator> Get-ChildItem C:\Compta | Format-Table Name,Length
 Name        Length
 ----        ------
 Archives
 clients.csv 94
-PS C:\> Get-Content C:\Compta\clients.csv
+PS C:\Users\Administrator> Get-Content C:\Compta\clients.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40
 2;Garage Moteur;8790.00
 3;Cabinet Lumiere;430.15
-PS C:\> Compare-Object (Get-Content C:\Administration\droits-avant.txt) (icacls C:\Compta)
-PS C:\> Get-SmbShare Compta,Sauvegardes$ | Format-Table Name,Path
+PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\droits-avant.txt) (icacls C:\Compta)
+PS C:\Users\Administrator> Get-SmbShare Compta,Sauvegardes$ | Format-Table Name,Path
 Name         Path
 ----         ----
 Compta       C:\Compta
@@ -298,30 +298,30 @@ Nous aurions recommencé avec la nuit d'avant. L'exemplaire resté dans le coffr
 Avant toute autre chose, on se refait un filet, et l'on supprime le compte jetable :
 
 ```powershell
-PS C:\> wbadmin start backup -backupTarget:D: "-include:C:\Compta,C:\Administration" -systemState -quiet | Select-String successfully
+PS C:\Users\Administrator> wbadmin start backup -backupTarget:D: "-include:C:\Compta,C:\Administration" -systemState -quiet | Select-String successfully
 The backup operation successfully completed.
-The backup of the system state successfully completed [1/20/2027 10:12 AM].
+The backup of the system state successfully completed [12/22/2026 8:12 AM].
 The backup of volume (C:) completed successfully.
 Log of files successfully backed up:
-PS C:\> vssadmin create shadow /for=C:
+PS C:\Users\Administrator> vssadmin create shadow /for=C:
 vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
 Successfully created shadow copy for 'C:\'
-    Shadow Copy ID: {bb13d062-d019-4476-9a63-eb57d5afae80}
+    Shadow Copy ID: {f35fea67-13cc-4edd-8a6e-36641ea30c93}
     Shadow Copy Volume Name: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy5
 ```
 
 ```console
-root@srv-sauvegarde:/srv/copies/2027-01-20# userdel -r retour
+root@srv-sauvegarde:/srv/copies/2026-12-22# userdel -r retour
 userdel: retour mail spool (/var/mail/retour) not found
-root@srv-sauvegarde:/srv/copies/2027-01-20# id retour
+root@srv-sauvegarde:/srv/copies/2026-12-22# id retour
 id: ‘retour’: no such user
-root@srv-sauvegarde:/srv/copies/2027-01-20# copier-arpege | tail -n 1
-getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 1045 as SRV-ARPEGE/Catalog/GlobalCatalog (10450000.0 KiloBytes/sec) (average 117154.9 KiloBytes/sec)
-root@srv-sauvegarde:/srv/copies/2027-01-20# du -sh /srv/copies/*
-144K	/srv/copies/2027-01-19
-396K	/srv/copies/2027-01-20
+root@srv-sauvegarde:/srv/copies/2026-12-22# copier-arpege | tail -n 1
+getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 1045 as SRV-ARPEGE/Catalog/GlobalCatalog (10450000.0 KiloBytes/sec) (average 175732.9 KiloBytes/sec)
+root@srv-sauvegarde:/srv/copies/2026-12-22# du -sh /srv/copies/*
+144K	/srv/copies/2026-12-21
+396K	/srv/copies/2026-12-22
 ```
 
 #### 8. Rouvrir
@@ -332,12 +332,12 @@ SW-SERVEURS#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/1
 SW-SERVEURS(config-if)#no shutdown
-*Jan 20 10:12:13.935: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
-*Jan 20 10:12:13.935: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
+*Dec 22 08:12:03.136: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
+*Dec 22 08:12:03.136: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
 SW-SERVEURS(config-if)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#no description
 SW-SERVEURS(config-if)#end
-*Jan 20 10:12:13.935: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 22 08:12:03.136: %SYS-5-CONFIG_I: Configured from console by console
 SW-SERVEURS#show interfaces status | exclude notconnect
 Port      Name               Status       Vlan       Duplex  Speed Type
 Fa0/1                        connected    1          a-full  a-100 10/100BaseTX
@@ -355,7 +355,7 @@ Et la question rituelle, depuis Internet :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-20 10:13 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 08:13 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 1000 scanned ports on 192.168.20.10 are in ignored states.
@@ -363,7 +363,7 @@ Not shown: 1000 filtered tcp ports (no-response)
 
 Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
 user@pc-pirate:~$ nmap -Pn 192.168.20.20
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-20 10:13 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 08:13 UTC
 Nmap scan report for 192.168.20.20
 Host is up.
 All 1000 scanned ports on 192.168.20.20 are in ignored states.

@@ -13,7 +13,7 @@ Vous jouez le rôle de l'intrus, dans votre laboratoire et sur vos propres machi
 L'après-midi, le technicien passe vérifier que tout va bien sur l'écran du serveur, dans le placard. Le téléphone sonne, il s'en va :
 
 ```powershell
-PS C:\> Get-Service LanmanServer | Format-Table Name,Status
+PS C:\Users\Administrator> Get-Service LanmanServer | Format-Table Name,Status
 Name          Status
 ----          ------
 LanmanServer Running
@@ -23,7 +23,7 @@ Il est tard maintenant, le cabinet est vide. Devant le poste de la comptabilité
 
 ```powershell
 PS C:\Users\User> net use * /delete /yes
-0 connections removed.
+1 connections removed.
 The command completed successfully.
 PS C:\Users\User> net use \\192.168.20.10\Compta /user:adm-tech Placard-2024
 System error 1326 has occurred.
@@ -48,7 +48,7 @@ PS C:\Users\User> net use \\192.168.20.10\Compta /delete
 Quatre minutes plus tard, il ouvre le placard où ronronne le serveur, et trouve l'écran allumé :
 
 ```powershell
-PS C:\> Start-Process pwsh -Verb RunAs
+PS C:\Users\Administrator> Start-Process pwsh -Verb RunAs
 User Account Control
 Do you want to allow this app to make changes to your device?
 
@@ -70,7 +70,7 @@ PS C:\Windows\System32> exit
 Et avant de partir, il passe la gomme :
 
 ```powershell
-PS C:\> Start-Process pwsh -Verb RunAs
+PS C:\Users\Administrator> Start-Process pwsh -Verb RunAs
 User Account Control
 Do you want to allow this app to make changes to your device?
 
@@ -116,8 +116,8 @@ Essayez vraiment avant de lire la suite. Une heure passée à chercher dans ces 
 #### 1. Le premier signe
 
 ```powershell
-PS C:\> pwsh -File C:\Administration\controle.ps1
-Controle du 01/18/2027 07:18:49
+PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
+Controle du 01/12/2027 07:18:26
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -137,9 +137,9 @@ Dernier envoi         : il y a 0 minute(s)
 #### 2. Ce que dit le serveur
 
 ```powershell
-PS C:\> Get-WinEvent -FilterHashtable @{LogName='Security';Id=1102} -MaxEvents 1 | ForEach-Object { "$($_.TimeCreated) $($_.Properties[1].Value)" }
-01/18/2027 00:18:48 adm-tech
-PS C:\> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4663,4720,4732,4698} -ErrorAction SilentlyContinue | Measure-Object | Format-List Count
+PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security';Id=1102} -MaxEvents 1 | ForEach-Object { "$($_.TimeCreated) $($_.Properties[1].Value)" }
+01/12/2027 00:18:25 adm-tech
+PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4663,4720,4732,4698} -ErrorAction SilentlyContinue | Measure-Object | Format-List Count
 Count : 0
 ```
 
@@ -151,7 +151,7 @@ Passons sur `SRV-SAUVEGARDE` :
 
 ```console
 root@srv-sauvegarde:~# grep ' 1102 ' /var/log/distants/192.168.20.10.log | tail -n 1 | sed -E 's/Subject.*(Account Name: [^ ]+).*/\1/'
-2027-01-18T00:18:48+00:00 SRV-ARPEGE 2021 1102 The audit log was cleared. Account Name: adm-tech
+2027-01-12T00:18:25+00:00 SRV-ARPEGE 2029 1102 The audit log was cleared. Account Name: adm-tech
 ```
 
 La même information, au même instant, mais dans un fichier que l'intrus n'a pas pu toucher. Voilà notre borne de fin. Tout ce qui nous intéresse se trouve juste **avant**.
@@ -160,10 +160,10 @@ La même information, au même instant, mais dans un fichier que l'intrus n'a pa
 
 ```console
 root@srv-sauvegarde:~# grep 'Compta.clients.csv' /var/log/distants/192.168.20.10.log | grep -E 'ReadData|DELETE' | tail -n 2 | grep -oE '^[^ ]+|Account Name: [^ ]+|Accesses: [A-Za-z]+'
-2027-01-18T00:12:48+00:00
+2027-01-12T00:12:25+00:00
 Account Name: sophie
 Accesses: ReadData
-2027-01-18T00:12:48+00:00
+2027-01-12T00:12:25+00:00
 Account Name: sophie
 Accesses: DELETE
 ```
@@ -180,10 +180,10 @@ Attendez la question suivante.
 
 ```console
 root@srv-sauvegarde:~# grep -E ' (4624|4625) ' /var/log/distants/192.168.20.10.log | grep 'Logon Type: 3 ' | tail -n 4 | sed -E 's/^([^ ]+) [^ ]+ [^ ]+ (4624|4625).*Account Name: ([^ ]+) Account Domain.*Source Network Address: ([^ ]+).*/\1 \2 \3 \4/'
-2027-01-18T00:12:48+00:00 4625 adm-tech 192.168.10.20
-2027-01-18T00:12:48+00:00 4625 adm-tech 192.168.10.20
-2027-01-18T00:12:48+00:00 4625 adm-tech 192.168.10.20
-2027-01-18T00:12:48+00:00 4624 sophie 192.168.10.20
+2027-01-12T00:12:25+00:00 4625 adm-tech 192.168.10.20
+2027-01-12T00:12:25+00:00 4625 adm-tech 192.168.10.20
+2027-01-12T00:12:25+00:00 4625 adm-tech 192.168.10.20
+2027-01-12T00:12:25+00:00 4624 sophie 192.168.10.20
 ```
 
 Trois échecs sur `adm-tech`, puis une réussite avec `sophie`, le tout depuis **192.168.10.20** : `PC-COMPTA`, le poste que partagent Marie et Sophie. Regardez l'heure : le cabinet était fermé depuis longtemps.
@@ -196,8 +196,8 @@ Remarquez les trois essais. **Trois**, pas cinq : il connaissait notre limite de
 
 ```console
 root@srv-sauvegarde:~# grep -E ' (4720|4732) ' /var/log/distants/192.168.20.10.log | grep adm-tech | cut -c 1-190
-2027-01-18T00:16:48+00:00 SRV-ARPEGE 2012 4720 A user account was created. Subject: Security ID: S-1-5-21-3623811015-3361044348-30300820-1010 Account Name: adm-tech Account Domain: SRV-ARPEG
-2027-01-18T00:16:48+00:00 SRV-ARPEGE 2014 4732 A member was added to a security-enabled local group. Subject: Security ID: S-1-5-21-3623811015-3361044348-30300820-1010 Account Name: adm-tech
+2027-01-12T00:16:25+00:00 SRV-ARPEGE 2020 4720 A user account was created. Subject: Security ID: S-1-5-21-3623811015-3361044348-30300820-1010 Account Name: adm-tech Account Domain: SRV-ARPEG
+2027-01-12T00:16:25+00:00 SRV-ARPEGE 2022 4732 A member was added to a security-enabled local group. Subject: Security ID: S-1-5-21-3623811015-3361044348-30300820-1010 Account Name: adm-tech
 ```
 
 `support`, créé puis ajouté aux administrateurs en quelques secondes, par **adm-tech**. C'est écrit dans *Subject*, celui qui demande.
@@ -210,9 +210,9 @@ Non, et c'est le plus joli indice de l'enquête. Cherchons les dernières ouvert
 
 ```console
 root@srv-sauvegarde:~# grep -E ' (4624|4625) ' /var/log/distants/192.168.20.10.log | grep 'Account Name: adm-tech' | tail -n 4 | cut -d ' ' -f 1-4
-2027-01-18T00:12:48+00:00 SRV-ARPEGE 1997 4625
-2027-01-18T00:12:48+00:00 SRV-ARPEGE 1998 4625
-2027-01-18T00:12:48+00:00 SRV-ARPEGE 1999 4625
+2027-01-12T00:12:25+00:00 SRV-ARPEGE 2005 4625
+2027-01-12T00:12:25+00:00 SRV-ARPEGE 2006 4625
+2027-01-12T00:12:25+00:00 SRV-ARPEGE 2007 4625
 ```
 
 Trois échecs, trois **4625**, et ensuite **rien**. Pas un seul 4624. Or `adm-tech` agit quatre minutes plus tard. La seule explication : une session était déjà ouverte, celle que le technicien n'avait pas fermée l'après-midi. L'intrus n'a pas forcé la porte, il a trouvé la chaise encore tiède.
@@ -221,10 +221,10 @@ Trois échecs, trois **4625**, et ensuite **rien**. Pas un seul 4624. Or `adm-te
 
 ```console
 root@srv-sauvegarde:~# grep ' 4688 ' /var/log/distants/192.168.20.10.log | grep adm-tech | sed -E 's/^([^ ]+) .*Process Command Line: (.*) Token Elevation.*/\1 \2/' | tail -n 5
-2027-01-18T00:16:48+00:00 pwsh.exe
-2027-01-18T00:16:48+00:00 pwsh.exe
-2027-01-18T00:16:48+00:00 "C:\Windows\System32\net.exe" user support Je-reviendrai-souvent-1 /add
-2027-01-18T00:16:48+00:00 "C:\Windows\System32\net.exe" localgroup Administrators support /add
+2027-01-12T00:16:25+00:00 pwsh.exe
+2027-01-12T00:16:25+00:00 pwsh.exe
+2027-01-12T00:16:25+00:00 "C:\Windows\System32\net.exe" user support Je-reviendrai-souvent-1 /add
+2027-01-12T00:16:25+00:00 "C:\Windows\System32\net.exe" localgroup Administrators support /add
 ```
 
 La ligne de commande vaut toutes les explications : une console élevée, la création du compte, puis ses pouvoirs. Dans le placard, l'UAC n'a rien arrêté : devant l'écran d'un administrateur, il suffit de répondre « oui ». On y lit même le mot de passe choisi pour `support`. L'inconvénient du chapitre 24 est devenu un avantage, et c'est exactement pour cela que ce fichier est illisible aux curieux.
@@ -235,7 +235,7 @@ Il manque `wevtutil`. La gomme a emporté sa propre ligne, écrite juste avant l
 
 ```console
 root@srv-sauvegarde:~# grep ' 4698 ' /var/log/distants/192.168.20.10.log | tail -n 1 | grep -oE '^[^ ]+|Account Name: [^ ]+|Task Name: [^ ]+|<Command>.*</Arguments>'
-2027-01-18T00:16:48+00:00
+2027-01-12T00:16:25+00:00
 Account Name: adm-tech
 Task Name: \MajImprimante
 <Command>pwsh.exe</Command> <Arguments>-Command net user support /active:yes</Arguments>
@@ -249,8 +249,8 @@ Une tâche au nom rassurant, `MajImprimante`, réactive le compte `support` tous
 root@srv-sauvegarde:~# cp /var/log/distants/192.168.20.10.log /root/enquete.log
 root@srv-sauvegarde:~# chmod 400 /root/enquete.log
 root@srv-sauvegarde:~# sha256sum /var/log/distants/192.168.20.10.log /root/enquete.log
-44f1678b379aa3b27df98c367fec4649a9df99d31650647861b0f7d5427d3d40  /var/log/distants/192.168.20.10.log
-44f1678b379aa3b27df98c367fec4649a9df99d31650647861b0f7d5427d3d40  /root/enquete.log
+98c054ab0735cf639a5f8b9fd16550d48bbff72e68c5af9ae1c35546229206be  /var/log/distants/192.168.20.10.log
+98c054ab0735cf639a5f8b9fd16550d48bbff72e68c5af9ae1c35546229206be  /root/enquete.log
 ```
 
 Une copie en lecture seule, et son **empreinte**. Si quelqu'un met le fichier en doute, il suffira de la recalculer : un seul caractère changé donnerait un résultat complètement différent. Notez-la sur le rapport, à la main s'il le faut.
@@ -262,12 +262,12 @@ On copie la preuve **avant** de réparer. Réparer écrit de nouveaux événemen
 #### 10. Fermer
 
 ```powershell
-PS C:\> Get-ScheduledTask MajImprimante | Format-List TaskName,State
+PS C:\Users\Administrator> Get-ScheduledTask MajImprimante | Format-List TaskName,State
 TaskName : MajImprimante
 State    : Ready
-PS C:\> Unregister-ScheduledTask MajImprimante -Confirm:$false
-PS C:\> Remove-LocalUser support
-PS C:\> Get-LocalGroupMember Administrators | Format-Table Name,ObjectClass
+PS C:\Users\Administrator> Unregister-ScheduledTask MajImprimante -Confirm:$false
+PS C:\Users\Administrator> Remove-LocalUser support
+PS C:\Users\Administrator> Get-LocalGroupMember Administrators | Format-Table Name,ObjectClass
 Name                     ObjectClass
 ----                     -----------
 SRV-ARPEGE\Administrator User
@@ -277,7 +277,7 @@ SRV-ARPEGE\adm-tech      User
 Dans l'ordre : la tâche d'abord, sinon elle rétablirait le compte ; le compte ensuite ; et enfin la liste des administrateurs, où `support` ne figure plus.
 
 ```powershell
-PS C:\> net user sophie *
+PS C:\Users\Administrator> net user sophie *
 Type a password for the user:
 Retype the password to confirm:
 The command completed successfully.

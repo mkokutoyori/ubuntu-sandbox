@@ -21,11 +21,11 @@ Une copie, d'abord. Puis une copie *récente*. Puis une copie que l'incendie, le
 On ne sauvegarde pas « le serveur ». On sauvegarde ce qu'on ne saurait pas refabriquer. Faisons le tour :
 
 ```powershell
-PS C:\> Get-ChildItem C:\Compta -File | Format-Table Name,Length,LastWriteTime
+PS C:\Users\Administrator> Get-ChildItem C:\Compta -File | Format-Table Name,Length,LastWriteTime
 Name        Length LastWriteTime
 ----        ------ -------------
-clients.csv     94 12/26/2026 11:07:53 AM
-PS C:\> Get-ChildItem C:\Administration | Format-Table Name
+clients.csv     94 12/21/2026 8:10:00 AM
+PS C:\Users\Administrator> Get-ChildItem C:\Administration | Format-Table Name
 Name
 ----
 arpege.reg
@@ -44,7 +44,7 @@ regles.txt
 schannel.reg
 services-avant.csv
 services.csv
-PS C:\> Get-Volume | Format-Table DriveLetter,Size,SizeRemaining
+PS C:\Users\Administrator> Get-Volume | Format-Table DriveLetter,Size,SizeRemaining
 DriveLetter Size      SizeRemaining
 ----------- ----      -------------
 C           100.00 GB 99.80 GB
@@ -69,7 +69,7 @@ Ces deux chiffres décident de tout le reste. Une copie par nuit suffit ; et nou
 Windows Server a son propre outil de sauvegarde. Il n'est pas installé :
 
 ```powershell
-PS C:\> wbadmin get versions
+PS C:\Users\Administrator> wbadmin get versions
 wbadmin: The term 'wbadmin' is not recognized as a name of a cmdlet, function, script file, or executable program.
 Check the spelling of the name, or if a path was included, verify that the path is correct and try again.
 ```
@@ -77,11 +77,11 @@ Check the spelling of the name, or if a path was included, verify that the path 
 Comme toute fonctionnalité, il s'ajoute :
 
 ```powershell
-PS C:\> Install-WindowsFeature Windows-Server-Backup
+PS C:\Users\Administrator> Install-WindowsFeature Windows-Server-Backup
 Success Restart Needed Exit Code      Feature Result
 ------- -------------- ---------      --------------
 True    No             Success        {Windows Server Backup}
-PS C:\> wbadmin get versions
+PS C:\Users\Administrator> wbadmin get versions
 wbadmin 1.0 - Backup command-line tool
 (C) Copyright Microsoft Corporation. All rights reserved.
 
@@ -95,7 +95,7 @@ L'outil s'appelle `wbadmin`. Il existe aussi en version fenêtres (*Sauvegarde W
 ### La première copie
 
 ```powershell
-PS C:\> wbadmin start backup -backupTarget:D: "-include:C:\Compta,C:\Administration" -systemState -quiet
+PS C:\Users\Administrator> wbadmin start backup -backupTarget:D: "-include:C:\Compta,C:\Administration" -systemState -quiet
 wbadmin 1.0 - Backup command-line tool
 (C) Copyright Microsoft Corporation. All rights reserved.
 
@@ -116,10 +116,10 @@ Summary of the backup operation:
 ------------------
 
 The backup operation successfully completed.
-The backup of the system state successfully completed [1/19/2027 10:10 AM].
+The backup of the system state successfully completed [12/21/2026 8:10 AM].
 The backup of volume (C:) completed successfully.
 Log of files successfully backed up:
-C:\Windows\Logs\WindowsServerBackup\Backup-19-01-2027_10-10-10.log
+C:\Windows\Logs\WindowsServerBackup\Backup-21-12-2026_08-10-00.log
 ```
 
 Lisons la commande :
@@ -136,27 +136,27 @@ Une ligne mérite qu'on s'y arrête : « *Creating a shadow copy of the volumes*
 Que possède-t-on maintenant ?
 
 ```powershell
-PS C:\> wbadmin get versions
+PS C:\Users\Administrator> wbadmin get versions
 wbadmin 1.0 - Backup command-line tool
 (C) Copyright Microsoft Corporation. All rights reserved.
 
-Backup time: 1/19/2027 10:10 AM
+Backup time: 12/21/2026 8:10 AM
 Backup target: Fixed Disk labeled D:
-Version identifier: 01/19/2027-10:10
+Version identifier: 12/21/2026-08:10
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {11e7211f-4364-4c27-96ab-d38a12d0be57}
+Snapshot ID: {4b735283-2e14-44bf-b1a9-a895231625cc}
 ```
 
 Trois lignes à savoir lire. `Version identifier` est le nom de cette copie : il faudra le donner pour restaurer. `Can recover` dit ce qu'elle contient. `Backup target` dit où elle est.
 
 ```powershell
-PS C:\> Get-ChildItem D:\WindowsImageBackup -Recurse | Format-Table Name,Length
+PS C:\Users\Administrator> Get-ChildItem D:\WindowsImageBackup -Recurse | Format-Table Name,Length
 Name                                      Length
 ----                                      ------
 SRV-ARPEGE
-Backup 2027-01-19 101010
+Backup 2026-12-21 081000
 Catalog
-5fbcd62e-7d96-4499-b7d2-ce66ee65a726.vhdx 44681
+207b3e97-0264-4502-96af-ad2f1cef009c.vhdx 44681
 SystemState.xml                           74002
 GlobalCatalog                             349
 ```
@@ -195,16 +195,16 @@ Alors inversons. Le serveur ne pousse rien : c'est le coffre qui **vient cherche
 Il faut donc un compte pour le visiteur, qui lit et ne fait que lire. Le mot de passe se tape sans s'afficher (`Une-copie-loin-du-feu-3` dans ce laboratoire) :
 
 ```powershell
-PS C:\> New-LocalUser sauvegarde -Description 'Vient chercher les copies' -Password (Read-Host 'Mot de passe' -AsSecureString) -PasswordNeverExpires | Out-Null
+PS C:\Users\Administrator> New-LocalUser sauvegarde -Description 'Vient chercher les copies' -Password (Read-Host 'Mot de passe' -AsSecureString) -PasswordNeverExpires | Out-Null
 Mot de passe:
-PS C:\> icacls D:\WindowsImageBackup /inheritance:r /grant "Administrators:(OI)(CI)F" /grant "SYSTEM:(OI)(CI)F" /grant "sauvegarde:(OI)(CI)RX"
+PS C:\Users\Administrator> icacls D:\WindowsImageBackup /inheritance:r /grant "Administrators:(OI)(CI)F" /grant "SYSTEM:(OI)(CI)F" /grant "sauvegarde:(OI)(CI)RX"
 processed file: D:\WindowsImageBackup
 Successfully processed 1 files; Failed processing 0 files
-PS C:\> New-SmbShare -Name Sauvegardes$ -Path D:\WindowsImageBackup -ReadAccess sauvegarde -EncryptData $true | Format-Table Name,Path
+PS C:\Users\Administrator> New-SmbShare -Name Sauvegardes$ -Path D:\WindowsImageBackup -ReadAccess sauvegarde -EncryptData $true | Format-Table Name,Path
 Name         Path
 ----         ----
 Sauvegardes$ D:\WindowsImageBackup
-PS C:\> Get-SmbShareAccess Sauvegardes$ | Format-Table AccountName,AccessRight
+PS C:\Users\Administrator> Get-SmbShareAccess Sauvegardes$ | Format-Table AccountName,AccessRight
 AccountName AccessRight
 ----------- -----------
 sauvegarde  Read
@@ -225,7 +225,7 @@ Nous venons de créer un partage. Le chapitre 16 nous avait prévenus de quelque
 Interrogeons notre gardien, le script de contrôle :
 
 ```powershell
-PS C:\> pwsh -File C:\Administration\controle.ps1 | Select-String modifi
+PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1 | Select-String modifi
 Services modifies     : wbengine
 Ports modifies        :
 Regles modifiees      : FPS-ICMP6-ERQ-In FPS-LLMNR-In-UDP FPS-NB_Datagram-In-UDP FPS-NB_Name-In-UDP FPS-NB_Session-In-TCP FPS-SMB-In-TCP
@@ -237,9 +237,9 @@ Un service de plus, `wbengine` : c'est le moteur de sauvegarde, nous l'avons ins
 On les referme toutes d'un coup, en comparant avec la liste de référence, puis on inscrit le nouveau service dans l'inventaire :
 
 ```powershell
-PS C:\> Compare-Object (Get-Content C:\Administration\regles.txt) (Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object) | ForEach-Object { Disable-NetFirewallRule -Name $_.InputObject }
-PS C:\> Get-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv C:\Administration\services.csv
-PS C:\> pwsh -File C:\Administration\controle.ps1 | Select-String modifi
+PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\regles.txt) (Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object) | ForEach-Object { Disable-NetFirewallRule -Name $_.InputObject }
+PS C:\Users\Administrator> Get-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv C:\Administration\services.csv
+PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1 | Select-String modifi
 Services modifies     :
 Ports modifies        :
 Regles modifiees      :
@@ -261,7 +261,7 @@ password = Une-copie-loin-du-feu-3
 FIN
 root@srv-sauvegarde:~# chmod 600 /root/.arpege
 root@srv-sauvegarde:~# ls -l /root/.arpege
--rw------- 1 root root 57 Jan 19 10:10 /root/.arpege
+-rw------- 1 root root 57 Dec 21 08:10 /root/.arpege
 ```
 
 Puis le script :
@@ -277,11 +277,11 @@ chmod -R a-w "$jour"
 FIN
 root@srv-sauvegarde:~# chmod 700 /usr/local/bin/copier-arpege
 root@srv-sauvegarde:~# copier-arpege
-getting file \SRV-ARPEGE\Backup 2027-01-19 101010\5fbcd62e-7d96-4499-b7d2-ce66ee65a726.vhdx of size 44681 as SRV-ARPEGE/Backup 2027-01-19 101010/5fbcd62e-7d96-4499-b7d2-ce66ee65a726.vhdx (446810000.0 KiloBytes/sec) (average inf KiloBytes/sec)
-getting file \SRV-ARPEGE\Backup 2027-01-19 101010\SystemState.xml of size 74002 as SRV-ARPEGE/Backup 2027-01-19 101010/SystemState.xml (72260.5 KiloBytes/sec) (average 115901.4 KiloBytes/sec)
+getting file \SRV-ARPEGE\Backup 2026-12-21 081000\207b3e97-0264-4502-96af-ad2f1cef009c.vhdx of size 44681 as SRV-ARPEGE/Backup 2026-12-21 081000/207b3e97-0264-4502-96af-ad2f1cef009c.vhdx (446810000.0 KiloBytes/sec) (average inf KiloBytes/sec)
+getting file \SRV-ARPEGE\Backup 2026-12-21 081000\SystemState.xml of size 74002 as SRV-ARPEGE/Backup 2026-12-21 081000/SystemState.xml (72260.5 KiloBytes/sec) (average 115901.4 KiloBytes/sec)
 getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 349 as SRV-ARPEGE/Catalog/GlobalCatalog (3490000.0 KiloBytes/sec) (average 116242.2 KiloBytes/sec)
 root@srv-sauvegarde:~# du -sh /srv/copies/*
-144K	/srv/copies/2027-01-19
+144K	/srv/copies/2026-12-21
 ```
 
 `recurse` descend dans les dossiers, `prompt` coupe les questions, `mget *` prend tout. Chaque passage a son dossier, nommé par la date. À la fin, deux gestes : une **empreinte** de chaque fichier, puis `chmod -R a-w` pour qu'une maladresse ne modifie plus rien.
@@ -290,8 +290,8 @@ L'empreinte sert à cela :
 
 ```console
 root@srv-sauvegarde:~# cd /srv/copies/* && sha256sum -c empreintes.txt
-SRV-ARPEGE/Backup 2027-01-19 101010/5fbcd62e-7d96-4499-b7d2-ce66ee65a726.vhdx: OK
-SRV-ARPEGE/Backup 2027-01-19 101010/SystemState.xml: OK
+SRV-ARPEGE/Backup 2026-12-21 081000/207b3e97-0264-4502-96af-ad2f1cef009c.vhdx: OK
+SRV-ARPEGE/Backup 2026-12-21 081000/SystemState.xml: OK
 SRV-ARPEGE/Catalog/GlobalCatalog: OK
 ```
 
@@ -302,21 +302,21 @@ SRV-ARPEGE/Catalog/GlobalCatalog: OK
 Une affirmation de sécurité se teste. Le visiteur peut-il écrire chez nous ? Peut-il lire autre chose que les copies ?
 
 ```console
-root@srv-sauvegarde:/srv/copies/2027-01-19# echo essai > /tmp/essai.txt
-root@srv-sauvegarde:/srv/copies/2027-01-19# smbclient '//192.168.20.10/Sauvegardes$' -A /root/.arpege -c 'put /tmp/essai.txt essai.txt'
+root@srv-sauvegarde:/srv/copies/2026-12-21# echo essai > /tmp/essai.txt
+root@srv-sauvegarde:/srv/copies/2026-12-21# smbclient '//192.168.20.10/Sauvegardes$' -A /root/.arpege -c 'put /tmp/essai.txt essai.txt'
 NT_STATUS_ACCESS_DENIED opening remote file \essai.txt
-root@srv-sauvegarde:/srv/copies/2027-01-19# smbclient '//192.168.20.10/Compta' -A /root/.arpege -c ls
+root@srv-sauvegarde:/srv/copies/2026-12-21# smbclient '//192.168.20.10/Compta' -A /root/.arpege -c ls
 tree connect failed: NT_STATUS_ACCESS_DENIED
 ```
 
 Deux refus. Et dans l'autre sens, que peut faire un administrateur de `SRV-ARPEGE` contre le coffre ?
 
 ```powershell
-PS C:\> net view \\192.168.20.20
+PS C:\Users\Administrator> net view \\192.168.20.20
 System error 1225 has occurred.
 
 The remote computer refused the network connection.
-PS C:\> 445,2049,22 | ForEach-Object { Test-NetConnection 192.168.20.20 -Port $_ -WarningAction SilentlyContinue } | Format-Table RemotePort,TcpTestSucceeded
+PS C:\Users\Administrator> 445,2049,22 | ForEach-Object { Test-NetConnection 192.168.20.20 -Port $_ -WarningAction SilentlyContinue } | Format-Table RemotePort,TcpTestSucceeded
 RemotePort TcpTestSucceeded
 ---------- ----------------
        445            False
@@ -335,9 +335,9 @@ Dans une plus grande maison, on irait plus loin : une copie sur un support débr
 Une sauvegarde qui dépend de la mémoire de quelqu'un s'arrête à la première semaine de vacances. Côté Windows, une tâche à une heure du matin :
 
 ```powershell
-PS C:\> $action = New-ScheduledTaskAction -Execute pwsh.exe -Argument "-Command wbadmin start backup -backupTarget:D: '-include:C:\Compta,C:\Administration' -systemState -quiet > C:\Administration\sauvegarde.txt"
-PS C:\> $heure = New-ScheduledTaskTrigger -Daily -At 1am
-PS C:\> Register-ScheduledTask -TaskName Arpege-Sauvegarde -Action $action -Trigger $heure -User SYSTEM -RunLevel Highest | Format-Table TaskName,State
+PS C:\Users\Administrator> $action = New-ScheduledTaskAction -Execute pwsh.exe -Argument "-Command wbadmin start backup -backupTarget:D: '-include:C:\Compta,C:\Administration' -systemState -quiet > C:\Administration\sauvegarde.txt"
+PS C:\Users\Administrator> $heure = New-ScheduledTaskTrigger -Daily -At 1am
+PS C:\Users\Administrator> Register-ScheduledTask -TaskName Arpege-Sauvegarde -Action $action -Trigger $heure -User SYSTEM -RunLevel Highest | Format-Table TaskName,State
 TaskName          State
 --------          -----
 Arpege-Sauvegarde Ready
@@ -346,30 +346,30 @@ Arpege-Sauvegarde Ready
 Côté coffre, le passage à trois heures et demie, quand la première est finie depuis longtemps :
 
 ```console
-root@srv-sauvegarde:/srv/copies/2027-01-19# echo '30 3 * * * root /usr/local/bin/copier-arpege > /var/log/copier-arpege.log 2>&1' > /etc/cron.d/copier-arpege
-root@srv-sauvegarde:/srv/copies/2027-01-19# cat /etc/cron.d/copier-arpege
+root@srv-sauvegarde:/srv/copies/2026-12-21# echo '30 3 * * * root /usr/local/bin/copier-arpege > /var/log/copier-arpege.log 2>&1' > /etc/cron.d/copier-arpege
+root@srv-sauvegarde:/srv/copies/2026-12-21# cat /etc/cron.d/copier-arpege
 30 3 * * * root /usr/local/bin/copier-arpege > /var/log/copier-arpege.log 2>&1
 ```
 
 Laissons passer une nuit, puis vérifions les deux :
 
 ```powershell
-PS C:\> Get-Content C:\Administration\sauvegarde.txt | Select-String successfully
+PS C:\Users\Administrator> Get-Content C:\Administration\sauvegarde.txt | Select-String successfully
 The backup operation successfully completed.
-The backup of the system state successfully completed [1/20/2027 1:00 AM].
+The backup of the system state successfully completed [12/22/2026 1:00 AM].
 The backup of volume (C:) completed successfully.
 Log of files successfully backed up:
-PS C:\> wbadmin get versions | Select-String identifier
-Version identifier: 01/19/2027-10:10
-Version identifier: 01/20/2027-01:00
+PS C:\Users\Administrator> wbadmin get versions | Select-String identifier
+Version identifier: 12/21/2026-08:10
+Version identifier: 12/22/2026-01:00
 ```
 
 ```console
-root@srv-sauvegarde:/srv/copies/2027-01-19# du -sh /srv/copies/*
-144K	/srv/copies/2027-01-19
-268K	/srv/copies/2027-01-20
-root@srv-sauvegarde:/srv/copies/2027-01-19# tail -n 2 /var/log/copier-arpege.log
-getting file \SRV-ARPEGE\Backup 2027-01-20 010000\SystemState.xml of size 74429 as SRV-ARPEGE/Backup 2027-01-20 010000/SystemState.xml (72677.5 KiloBytes/sec) (average 116156.7 KiloBytes/sec)
+root@srv-sauvegarde:/srv/copies/2026-12-21# du -sh /srv/copies/*
+144K	/srv/copies/2026-12-21
+268K	/srv/copies/2026-12-22
+root@srv-sauvegarde:/srv/copies/2026-12-21# tail -n 2 /var/log/copier-arpege.log
+getting file \SRV-ARPEGE\Backup 2026-12-22 010000\SystemState.xml of size 74429 as SRV-ARPEGE/Backup 2026-12-22 010000/SystemState.xml (72677.5 KiloBytes/sec) (average 116156.7 KiloBytes/sec)
 getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 697 as SRV-ARPEGE/Catalog/GlobalCatalog (6970000.0 KiloBytes/sec) (average 116497.1 KiloBytes/sec)
 ```
 
