@@ -16,6 +16,9 @@ import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { formatLocalTime } from '@/network/devices/linux/system/SystemInfo';
 import type { PSScriptBlock } from '@/powershell/parser/PSASTNode';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
+import { missingMandatoryMessage } from '@/powershell/runtime/semantics/ParameterBindingMessages';
+import { wildcardMatches } from '@/powershell/runtime/PSWildcard';
+import { WIN32_MESSAGES } from '@/network/devices/windows/Win32Messages';
 import { TimeZone } from '@/network/core/time/TimeZone';
 import {
   INTERNATIONAL_KEY, WINDOWS_CULTURES, cultureRecordedIn, cultureRegistryValues, findCulture, regionalFormatsFrom,
@@ -72,22 +75,30 @@ export class GetTimeZoneCmdlet implements ICmdlet {
 
 export class SetTimeZoneCmdlet implements ICmdlet {
   readonly name = 'set-timezone';
+  readonly displayName = 'Set-TimeZone';
   readonly aliases = [] as const;
   readonly parameters = ['Id', 'Name'] as const;
 
   execute(ctx: CmdletContext): PSValue {
-    const demande = ctx.named['id'] ?? ctx.named['name'] ?? ctx.positional[0];
-    if (demande === undefined || demande === null) {
-      throw new PSRuntimeError(
-        "Set-TimeZone: Cannot bind argument to parameter 'Id' because it is null.");
+    const named = ctx.named['name'] ?? ctx.positional[0];
+    const given = ctx.named['id'] ?? named;
+    if (given === undefined || given === null) throw new PSRuntimeError(missingMandatoryMessage(['Name']));
+    const typed = psValueToString(given);
+    const wanted = typed.toLowerCase();
+    const zones = ctx.named['id'] !== undefined
+      ? ZONES_WINDOWS.filter((zone) => zone.id.toLowerCase() === wanted || zone.iana.toLowerCase() === wanted)
+      : ZONES_WINDOWS.filter((zone) => wildcardMatches(typed, zone.id));
+    if (zones.length === 0) {
+      throw new PSRuntimeError(ctx.named['id'] !== undefined
+        ? `The time zone ID '${typed}' was not found on the local computer.`
+        : `The time zone name '${typed}' was not found on the local computer.`, 'System.TimeZoneNotFoundException');
     }
-    const voulu = psValueToString(demande);
-    const z = ZONES_WINDOWS.find((x) => x.id.toLowerCase() === voulu.toLowerCase());
-    // Un identifiant inconnu est REFUSE : l'accepter reviendrait a
-    // laisser croire que le fuseau a change.
-    if (!z) {
-      throw new PSRuntimeError(
-        `Set-TimeZone: Cannot find the time zone with identifier "${voulu}" on the local computer.`);
+    if (named !== undefined && ctx.named['id'] === undefined && zones.length > 1) {
+      throw new PSRuntimeError(`Cannot set the local time zone because the name '${typed}' resolves to multiple entries.`);
+    }
+    const [z] = zones;
+    if (ctx.providers.identity?.mayChangeTimezone?.() === false) {
+      throw new PSRuntimeError(WIN32_MESSAGES.get(1314)!, 'System.ComponentModel.Win32Exception');
     }
     ctx.providers.identity?.setTimezone(z.iana);
     return null;

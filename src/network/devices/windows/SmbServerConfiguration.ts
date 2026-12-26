@@ -1,20 +1,6 @@
-export type SmbServerSettingValue = boolean | number | string;
+import { SmbConfiguration, type SmbParameterStore, type SmbSettingDefinition } from './SmbConfiguration';
 
-type SettingKind = 'boolean' | 'unsigned' | 'string';
-
-interface SettingDefinition {
-  readonly name: string;
-  readonly kind: SettingKind;
-  readonly initial: SmbServerSettingValue;
-  readonly registryValue?: string;
-}
-
-export interface SmbServerParameterStore {
-  read(name: string): number | undefined;
-  write(name: string, value: number): void;
-}
-
-const SETTINGS: readonly SettingDefinition[] = [
+export const SMB_SERVER_SETTINGS: readonly SmbSettingDefinition[] = [
   { name: 'AnnounceComment', kind: 'string', initial: '' },
   { name: 'AnnounceServer', kind: 'boolean', initial: false },
   { name: 'AsynchronousCredits', kind: 'unsigned', initial: 512 },
@@ -66,47 +52,8 @@ const SETTINGS: readonly SettingDefinition[] = [
   { name: 'ValidateTargetName', kind: 'boolean', initial: true },
 ];
 
-const BY_LOWER_NAME = new Map(SETTINGS.map((setting) => [setting.name.toLowerCase(), setting]));
-
-export type SmbServerSettingResult = { ok: true } | { ok: false; message: string };
-
-export class SmbServerConfiguration {
-  private readonly values = new Map<string, SmbServerSettingValue>(SETTINGS.map((setting) => [setting.name, setting.initial]));
-
-  constructor(private readonly store?: SmbServerParameterStore) {}
-
-  static settingNames(): readonly string[] {
-    return SETTINGS.map((setting) => setting.name);
-  }
-
-  static kindOf(name: string): SettingKind | undefined {
-    return BY_LOWER_NAME.get(name.toLowerCase())?.kind;
-  }
-
-  snapshot(): Array<[string, SmbServerSettingValue]> {
-    return SETTINGS.map((setting) => [setting.name, this.valueOf(setting)]);
-  }
-
-  get(name: string): SmbServerSettingValue | undefined {
-    const setting = BY_LOWER_NAME.get(name.toLowerCase());
-    return setting === undefined ? undefined : this.valueOf(setting);
-  }
-
-  private valueOf(setting: SettingDefinition): SmbServerSettingValue {
-    const stored = setting.registryValue === undefined ? undefined : this.store?.read(setting.registryValue);
-    return stored === undefined ? this.values.get(setting.name) ?? setting.initial : stored !== 0;
-  }
-
-  set(name: string, value: SmbServerSettingValue): SmbServerSettingResult {
-    const setting = BY_LOWER_NAME.get(name.toLowerCase());
-    if (setting === undefined) return { ok: false, message: `A parameter cannot be found that matches parameter name '${name}'.` };
-    if (setting.kind === 'boolean' && typeof value !== 'boolean') return { ok: false, message: `Cannot convert value "${String(value)}" to type "System.Boolean".` };
-    if (setting.kind === 'unsigned' && !(typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 4294967295)) {
-      return { ok: false, message: `Cannot convert value "${String(value)}" to type "System.UInt32".` };
-    }
-    if (setting.kind === 'string' && typeof value !== 'string') return { ok: false, message: `Cannot convert value "${String(value)}" to type "System.String".` };
-    if (setting.registryValue !== undefined && this.store !== undefined) this.store.write(setting.registryValue, value === true ? 1 : 0);
-    else this.values.set(setting.name, value);
-    return { ok: true };
+export class SmbServerConfiguration extends SmbConfiguration {
+  constructor(store?: SmbParameterStore) {
+    super(SMB_SERVER_SETTINGS, store);
   }
 }

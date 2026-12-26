@@ -505,6 +505,13 @@ class WindowsSmbAdapter implements ISmbProvider {
     const result = this.pc.smbServerConfiguration.set(name, value);
     return 'message' in result ? { ok: false, message: result.message } : { ok: true, message: '' };
   }
+  clientConfiguration(): Array<[string, boolean | number | string]> {
+    return this.pc.smbClientConfiguration.snapshot();
+  }
+  setClientConfiguration(name: string, value: boolean | number | string): { ok: boolean; message: string } {
+    const result = this.pc.smbClientConfiguration.set(name, value);
+    return 'message' in result ? { ok: false, message: result.message } : { ok: true, message: '' };
+  }
 
   private toShareInfo(view: { name: string; path: string; description: string; special: boolean; encryptData: boolean }): SmbShareInfo {
     return { name: view.name, path: view.path, description: view.description, special: view.special, encryptData: view.encryptData };
@@ -4218,7 +4225,11 @@ export function createWindowsPSProviders(
     vpn:            new WindowsVpnAdapter(pc),
     // Le fuseau vit sur l'identite de la machine, la meme que
     // `timedatectl` lit cote Linux (`PRD-NTP-Tutoriel.md` §5).
-    identity: (pc as unknown as { getTimezoneStore?: () => { timezone: string; setTimezone(n: string): void } }).getTimezoneStore?.() ?? null,
+    identity: {
+      get timezone(): string { return pc.getTimezoneStore().timezone; },
+      setTimezone: (name: string) => { pc.getTimezoneStore().setTimezone(name); },
+      mayChangeTimezone: () => pc.mayChangeTimezone(),
+    },
     scheduledTasks: new WindowsScheduledTaskAdapter(pc),
     disks:          new WindowsDiskAdapter(pc),
     wmi:            new WindowsWmiAdapter(pc),

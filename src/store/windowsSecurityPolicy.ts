@@ -1,13 +1,14 @@
 import type { WindowsPC } from '@/network/devices/WindowsPC';
 import type { AuditPolicyState } from '@/network/devices/windows/WindowsAuditPolicy';
 import type { WindowsAccountsPolicyState } from '@/network/devices/windows/security/WindowsAccountsPolicy';
-import type { SmbServerSettingValue } from '@/network/devices/windows/SmbServerConfiguration';
+import type { SmbConfiguration, SmbSettingValue } from '@/network/devices/windows/SmbConfiguration';
 
 export interface WindowsSecurityPolicyState {
   accounts?: Partial<WindowsAccountsPolicyState>;
   audit?: Partial<AuditPolicyState>;
   userRights?: Record<string, string[]>;
-  smbServer?: Record<string, SmbServerSettingValue>;
+  smbServer?: Record<string, SmbSettingValue>;
+  smbClient?: Record<string, SmbSettingValue>;
 }
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -45,9 +46,9 @@ function userRightsDelta(device: WindowsPC, twin: WindowsPC): Record<string, str
   return Object.fromEntries(changed.map((name) => [name, [...(live.get(name) ?? [])]]));
 }
 
-function smbServerDelta(device: WindowsPC, twin: WindowsPC): Record<string, SmbServerSettingValue> | undefined {
-  const factory = new Map(twin.smbServerConfiguration.snapshot());
-  const changed = device.smbServerConfiguration.snapshot().filter(([name, value]) => factory.get(name) !== value);
+function smbDelta(live: SmbConfiguration, untouched: SmbConfiguration): Record<string, SmbSettingValue> | undefined {
+  const factory = new Map(untouched.snapshot());
+  const changed = live.snapshot().filter(([name, value]) => factory.get(name) !== value);
   return changed.length === 0 ? undefined : Object.fromEntries(changed);
 }
 
@@ -55,10 +56,12 @@ export function captureWindowsSecurityPolicy(device: WindowsPC, twin: WindowsPC)
   const accounts = accountsDelta(device, twin);
   const audit = auditDelta(device, twin);
   const userRights = userRightsDelta(device, twin);
-  const smbServer = smbServerDelta(device, twin);
-  if (!accounts && !audit && !userRights && !smbServer) return undefined;
+  const smbServer = smbDelta(device.smbServerConfiguration, twin.smbServerConfiguration);
+  const smbClient = smbDelta(device.smbClientConfiguration, twin.smbClientConfiguration);
+  if (!accounts && !audit && !userRights && !smbServer && !smbClient) return undefined;
   return {
     ...(accounts ? { accounts } : {}), ...(audit ? { audit } : {}), ...(userRights ? { userRights } : {}), ...(smbServer ? { smbServer } : {}),
+    ...(smbClient ? { smbClient } : {}),
   };
 }
 
@@ -67,4 +70,5 @@ export function restoreWindowsSecurityPolicy(device: WindowsPC, state: WindowsSe
   if (state.audit) device.auditPolicy.importState(state.audit);
   for (const [right, holders] of Object.entries(state.userRights ?? {})) device.userRights.assign(right, holders);
   for (const [name, value] of Object.entries(state.smbServer ?? {})) device.smbServerConfiguration.set(name, value);
+  for (const [name, value] of Object.entries(state.smbClient ?? {})) device.smbClientConfiguration.set(name, value);
 }

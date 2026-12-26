@@ -161,6 +161,16 @@ describe('SMB signing is negotiated and a mapping carries its requirements', () 
     expect(detail).toMatch(/^Signed\s+: False\s*$/m);
   }, 60_000);
 
+  it('the client requires signing for every connection: a plain net use is signed', async () => {
+    const { station } = await lab();
+    expect(await station('(Get-SmbClientConfiguration).RequireSecuritySignature')).toBe('False');
+    await station('Set-SmbClientConfiguration -RequireSecuritySignature $true -Force');
+    expect(await station('(Get-SmbClientConfiguration).RequireSecuritySignature')).toBe('True');
+    expect(await station('(Get-ItemProperty HKLM:\\SYSTEM\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters).RequireSecuritySignature')).toBe('1');
+    await station('net use Z: \\\\10.0.0.10\\Compta /user:marie Trois-cafes-sans-sucre!');
+    expect(await connection(station)).toMatch(/^Signed\s+: True\s*$/m);
+  }, 60_000);
+
   it('an encrypted connection reads Signed False even when the server requires signing', async () => {
     const { server, station } = await lab();
     await server('Set-SmbServerConfiguration -RequireSecuritySignature $true -Force');

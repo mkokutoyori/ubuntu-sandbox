@@ -161,7 +161,7 @@ describe('ouvertures de session SSH', () => {
     expect(data(xml, 'LogonType')).toBe('8');
     expect(data(xml, 'Status')).toBe('0xC000006D');
     expect(data(xml, 'SubStatus')).toBe('0xC000006A');
-    expect(data(xml, 'TargetUserSid')).toMatch(/^S-1-5-21-/);
+    expect(data(xml, 'TargetUserSid')).toBe('S-1-0-0');
   }, 120_000);
 
   it('un compte inconnu par SSH est demandé à Windows sous le nom NOUSER ; une ouverture locale donne 0xC0000064 et le SID nul', async () => {
