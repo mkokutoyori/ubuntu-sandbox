@@ -1066,7 +1066,7 @@ export abstract class LinuxMachine extends EndHost
     // no visibility into this registry, so without this a script running
     // `named-checkconf` sees "command not found" even though the same
     // command works fine typed directly at the prompt.
-    this.executor._registryCommandHook = (cmd, args, stdin, outputPiped = false) => {
+    this.executor._registryCommandHook = (cmd, args, stdin, outputPiped = false, typedAs = cmd) => {
       const registered = this.commands.get(cmd);
       if (!registered || !registered.needsNetworkContext) return null;
       const unavailable = this.registryDependencyFailure(registered, cmd);
@@ -1075,10 +1075,10 @@ export abstract class LinuxMachine extends EndHost
       const optionRefusal = refuseUnknownGnuOption(cmd, argv);
       if (optionRefusal) return asStderrResult(optionRefusal);
       if (registered.runWithStatusSync) {
-        return registered.runWithStatusSync(this.buildCommandContext(outputPiped, cmd), argv, input);
+        return registered.runWithStatusSync(this.buildCommandContext(outputPiped, typedAs), argv, input);
       }
       if (registered.opensWireSession === true) return null;
-      const result = registered.run(this.buildCommandContext(outputPiped, cmd), argv, input);
+      const result = registered.run(this.buildCommandContext(outputPiped, typedAs), argv, input);
       if (result instanceof Promise) return null;
       return { output: result, exitCode: this.inferRegistryExitCode(cmd, result) };
     };
@@ -1314,8 +1314,8 @@ export abstract class LinuxMachine extends EndHost
       }
       const optionRefusal = refuseUnknownGnuOption(argv[0], args);
       if (optionRefusal) { restore(); return Promise.resolve(asStderrResult(optionRefusal)); }
-      const ctx = this.buildCommandContext(outputPiped, argv[0]);
-      const audited = <T,>(start: () => T): T => this.executor.asAuditedProgram([argv[0], ...args], start);
+      const ctx = this.buildCommandContext(outputPiped, program);
+      const audited = <T,>(start: () => T): T => this.executor.asAuditedProgram([program, ...args], start);
       if (cmd.runWithStatus) return audited(() => cmd.runWithStatus!(ctx, args, input)).then((result) => afterPrompts(prompts, result)).finally(restore);
       if (cmd.runWithStatusSync) {
         try { return Promise.resolve(afterPrompts(prompts, audited(() => cmd.runWithStatusSync!(ctx, args, input)))); } finally { restore(); }

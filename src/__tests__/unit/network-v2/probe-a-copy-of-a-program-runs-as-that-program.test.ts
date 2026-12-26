@@ -16,6 +16,8 @@
  * name.
  *
  * Discrimination (worktree of the parent commit): 12 of the 14 cases fall.
+ * The case of sshd was added after a regression of that change: its runner gave
+ * the name of the program where it was typed by path.
  * Passing either way: "is what sudoers names" (sudo was already judging the
  * path) and "never replaces a builtin", the two non-regressions.
  */
@@ -89,6 +91,11 @@ describe('a program started by its path', () => {
   it('prints the path it was typed with', async () => {
     expect(await run('/bin/ls /nope')).toBe("/bin/ls: cannot access '/nope': No such file or directory");
     expect(await run('ls /nope')).toBe("ls: cannot access '/nope': No such file or directory");
+  });
+
+  it('reaches the program that wants an absolute path', async () => {
+    expect(await run('/usr/sbin/sshd -p 2200; echo -p 2201 | xargs /usr/sbin/sshd; ss -Hltn4 | grep -c :220[01]')).toBe('2');
+    expect(await run('sshd -p 2202')).toBe('sshd re-exec requires execution with an absolute path');
   });
 
   it('is run by find and xargs, and xargs lets its errors through', async () => {
