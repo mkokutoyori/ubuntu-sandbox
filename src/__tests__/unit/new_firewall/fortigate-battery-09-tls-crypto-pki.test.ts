@@ -10,6 +10,7 @@ import { CiscoSwitch } from '@/network/devices/CiscoSwitch';
 import { Cable } from '@/network/hardware/Cable';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
 import { type Cli, refuse, taper } from './fortigateBatteryHarness';
+import { CA_COMMAND } from '../network-v2/_caConfiguration';
 
 function pwsh(dev: WindowsPC | WindowsServer) {
   const ps = PowerShellSubShell.create(dev as never).subShell;
@@ -111,7 +112,7 @@ async function autoriteOpenssl(srv: LinuxServer): Promise<void> {
 
 async function emettre(srv: LinuxServer, nom: string, periode = '-days 30'): Promise<void> {
   await srv.executeCommand(`openssl req -new -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/${nom}.key -out /etc/ssl/lab/${nom}.csr -subj "/CN=${nom}.corp.local"`);
-  await srv.executeCommand(`openssl ca -batch -cert ${AUTORITE}/ca.crt -keyfile ${AUTORITE}/ca.key -in /etc/ssl/lab/${nom}.csr -out /etc/ssl/lab/${nom}.crt ${periode}`);
+  await srv.executeCommand(`${CA_COMMAND} -batch -cert ${AUTORITE}/ca.crt -keyfile ${AUTORITE}/ca.key -in /etc/ssl/lab/${nom}.csr -out /etc/ssl/lab/${nom}.crt ${periode}`);
 }
 
 async function creerLaboTls(): Promise<LaboTls> {
@@ -369,8 +370,8 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
       await srvNginx.executeCommand('mkdir -p /etc/ssl/lab');
       await autoriteOpenssl(srvNginx);
       await emettre(srvNginx, 'web');
-      await srvNginx.executeCommand(`openssl ca -batch -cert ${AUTORITE}/ca.crt -keyfile ${AUTORITE}/ca.key -revoke /etc/ssl/lab/web.crt`);
-      await srvNginx.executeCommand(`openssl ca -batch -cert ${AUTORITE}/ca.crt -keyfile ${AUTORITE}/ca.key -gencrl -out /etc/ssl/lab/ca.crl`);
+      await srvNginx.executeCommand(`${CA_COMMAND} -batch -cert ${AUTORITE}/ca.crt -keyfile ${AUTORITE}/ca.key -revoke /etc/ssl/lab/web.crt`);
+      await srvNginx.executeCommand(`${CA_COMMAND} -batch -cert ${AUTORITE}/ca.crt -keyfile ${AUTORITE}/ca.key -gencrl -out /etc/ssl/lab/ca.crl`);
       await srvNginx.executeCommand(`printf 'server {\\n  listen 443 ssl;\\n  ssl_certificate /etc/ssl/lab/web.crt;\\n  ssl_certificate_key /etc/ssl/lab/web.key;\\n  location / { return 200 "tls-ok"; }\\n}\\n' > /etc/nginx/conf.d/tls.conf`);
       await srvNginx.executeCommand('systemctl restart nginx');
       await copierVersClient(srvNginx, linuxPc, `${AUTORITE}/ca.crt`, '/tmp/ca.crt');

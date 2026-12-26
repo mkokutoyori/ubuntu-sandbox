@@ -22,3 +22,19 @@ export async function prepareAuthority(server: LinuxServer, directory: string): 
   await server.executeCommand(`sh -c 'echo 1000 > ${directory}/serial; echo 1000 > ${directory}/crlnumber; : > ${directory}/index.txt'`);
   await server.executeCommand(`cat > ca.cnf <<'EOF'\n${configuration(directory)}\nEOF`);
 }
+
+const CA_DIRECTORY = '/etc/ssl/CA';
+
+const PERMISSIVE_CONFIGURATION = [
+  '[ca]', 'default_ca=lab', '[lab]', `database=${CA_DIRECTORY}/index.txt`, `serial=${CA_DIRECTORY}/serial`, `new_certs_dir=${CA_DIRECTORY}/newcerts`,
+  'default_md=default', 'default_days=365', 'default_crl_days=30', 'unique_subject=no', 'copy_extensions=copy', 'policy=anything',
+  '[anything]', 'countryName=optional', 'stateOrProvinceName=optional', 'localityName=optional', 'organizationName=optional',
+  'organizationalUnitName=optional', 'commonName=optional', 'emailAddress=optional',
+];
+
+export const CA_SETUP = `[ -f ${CA_DIRECTORY}/ca.cnf ] || { mkdir -p ${CA_DIRECTORY}/newcerts; touch ${CA_DIRECTORY}/index.txt; `
+  + `echo 1000 > ${CA_DIRECTORY}/serial; printf '%s\\n' ${PERMISSIVE_CONFIGURATION.map((line) => `'${line}'`).join(' ')} > ${CA_DIRECTORY}/ca.cnf; }`;
+
+export const CA_PROGRAM = `openssl ca -config ${CA_DIRECTORY}/ca.cnf`;
+
+export const CA_COMMAND = `${CA_SETUP}; ${CA_PROGRAM}`;

@@ -1,4 +1,4 @@
-import { bytesToHex, fileTextToBytes } from '@/crypto/encoding';
+import { fileTextToBytes } from '@/crypto/encoding';
 import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
 import { encodeName } from '@/network/pki/der/DistinguishedName';
 import { COMPATIBLE_NAME } from '@/network/pki/der/NamePrinting';
@@ -21,7 +21,7 @@ import { outputRefusal } from './OpenSslIo';
 import { passPhraseFailure, passPhraseSource, privateKeyText, publicKeyText } from './OpenSslKeys';
 import { parseCommandLine, parseLong, type CommandLine } from './OpenSslOptions';
 import { compatibleCertificateText } from './OpenSslPkcs7';
-import { nameFromOption } from './OpenSslReq';
+import { nameFromOption } from './OpenSslSubject';
 import { Transcript } from './OpenSslTranscript';
 
 type StoreObject =

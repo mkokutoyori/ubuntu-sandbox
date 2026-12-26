@@ -1,4 +1,4 @@
-import { algorithmFor } from './X509Certificate';
+import { algorithmFor, type AdditionalExtension } from './X509Certificate';
 import { PkiKeyPair, type PkiPrivateKey, type PkiPublicKey, type PkiSignatureAlgorithm } from './PkiKeyPair';
 import { sameSerial, canonicalSerial } from './der/X509Der';
 import { canonicalDistinguishedName } from './der/DistinguishedName';
@@ -8,6 +8,7 @@ export interface RevokedEntry {
   readonly serialNumber: string;
   readonly revocationDate: number;
   readonly reasonCode?: 'unspecified' | 'keyCompromise' | 'cACompromise' | 'affiliationChanged' | 'superseded' | 'cessationOfOperation' | 'certificateHold' | 'removeFromCRL';
+  readonly additional?: readonly AdditionalExtension[];
 }
 
 export interface CrlFields {
@@ -19,6 +20,7 @@ export interface CrlFields {
   readonly revoked: readonly RevokedEntry[];
   readonly crlNumber?: number;
   readonly authorityKeyIdentifier?: string;
+  readonly additional?: readonly AdditionalExtension[];
 }
 
 export class CertificateRevocationList implements CrlFields {
@@ -30,6 +32,7 @@ export class CertificateRevocationList implements CrlFields {
   readonly revoked: readonly RevokedEntry[];
   readonly crlNumber?: number;
   readonly authorityKeyIdentifier?: string;
+  readonly additional?: readonly AdditionalExtension[];
   readonly signature: string;
 
   private constructor(fields: CrlFields, signature: string) {
@@ -40,6 +43,7 @@ export class CertificateRevocationList implements CrlFields {
     this.revoked = fields.revoked;
     if (fields.crlNumber !== undefined) this.crlNumber = fields.crlNumber;
     if (fields.authorityKeyIdentifier !== undefined) this.authorityKeyIdentifier = fields.authorityKeyIdentifier;
+    if (fields.additional !== undefined) this.additional = fields.additional;
     this.signature = signature;
   }
 

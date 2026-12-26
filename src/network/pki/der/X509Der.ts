@@ -6,7 +6,7 @@ import type { PkiPublicKey } from '../PkiKeyPair';
 import {
   DIGESTS, digestByOid, OID_MGF1, OID_RSASSA_PSS, pssAlgorithmName, signatureScheme, signatureSchemeOfOid, type SignatureDigest,
 } from '../signatureAlgorithms';
-import type { X509Certificate, X509CertificateFields } from '../X509Certificate';
+import type { AdditionalExtension, X509Certificate, X509CertificateFields } from '../X509Certificate';
 import { der, children, contextTag, DerError, expectTag, integerMagnitude, integerValue, oidValue, parseDer, timeValue, bitStringBytes, unsignedIntegerBytes, TAG, type DerNode } from './Asn1';
 import { encodeName, decodeName } from './DistinguishedName';
 
@@ -175,7 +175,7 @@ export function keyIdentifierBytes(text: string): Uint8Array {
   return hexToBytes(hex);
 }
 
-function ipBytes(text: string): Uint8Array | null {
+export function addressBytes(text: string): Uint8Array | null {
   const v4 = IPAddress.tryParse(text);
   if (v4) return Uint8Array.from(v4.getOctets());
   const v6 = IPv6Address.tryParse(text);
@@ -193,17 +193,21 @@ function ipText(bytes: Uint8Array): string {
 }
 
 function generalName(entry: string): Uint8Array {
-  const prefixed = /^(DNS|IP|email|URI):(.*)$/s.exec(entry);
+  const prefixed = /^(DNS|IP|email|URI|dirName|RID|otherName|GN):(.*)$/s.exec(entry);
   if (prefixed) {
     const [, kind, value] = prefixed;
     if (kind === 'DNS') return der.implicit(2, utf8ToBytes(value));
     if (kind === 'email') return der.implicit(1, utf8ToBytes(value));
     if (kind === 'URI') return der.implicit(6, utf8ToBytes(value));
-    const octets = ipBytes(value);
+    if (kind === 'dirName') return der.explicit(4, encodeName(value));
+    if (kind === 'RID') return der.implicit(8, parseDer(der.oid(value)).content);
+    if (kind === 'otherName') return der.implicit(0, hexToBytes(value), true);
+    if (kind === 'GN') return hexToBytes(value);
+    const octets = addressBytes(value);
     if (!octets) throw new DerError(`invalid IP address ${value}`);
     return der.implicit(7, octets);
   }
-  const octets = ipBytes(entry);
+  const octets = addressBytes(entry);
   return octets ? der.implicit(7, octets) : der.implicit(2, utf8ToBytes(entry));
 }
 
@@ -213,7 +217,10 @@ function generalNameText(node: DerNode): string {
   if (number === 1) return `email:${bytesToUtf8(node.content)}`;
   if (number === 6) return `URI:${bytesToUtf8(node.content)}`;
   if (number === 7) return `IP:${ipText(node.content)}`;
-  throw new DerError(`unsupported GeneralName type ${number}`);
+  if (number === 4) return `dirName:${decodeName(children(node)[0])}`;
+  if (number === 8) return `RID:${oidValue({ ...node, tag: TAG.OID })}`;
+  if (number === 0) return `otherName:${bytesToHex(node.content)}`;
+  return `GN:${bytesToHex(node.raw)}`;
 }
 
 function keyUsageBits(usage: readonly string[]): Uint8Array {
@@ -241,7 +248,7 @@ export function extension(oid: string, critical: boolean, value: Uint8Array): Ui
   return der.sequence(der.oid(oid), ...(critical ? [der.boolean(true)] : []), der.octetString(value));
 }
 
-const EXTENSION_ENCODERS: { readonly [K in Exclude<keyof Extensions, 'criticalExtensions'>]-?: {
+const EXTENSION_ENCODERS: { readonly [K in Exclude<keyof Extensions, 'criticalExtensions' | 'additional' | 'order'>]-?: {
   readonly oid: string; readonly names: readonly string[]; readonly encode: (value: NonNullable<Extensions[K]>) => Uint8Array;
 } } = {
   basicConstraints: {
@@ -267,7 +274,7 @@ const EXTENSION_ENCODERS: { readonly [K in Exclude<keyof Extensions, 'criticalEx
     encode: ({ keyid, issuer, serial }) => der.sequence(
       ...(keyid !== undefined ? [der.implicit(0, keyIdentifierBytes(keyid))] : []),
       ...(issuer !== undefined ? [der.implicit(1, der.explicit(4, encodeName(issuer)), true)] : []),
-      ...(serial !== undefined ? [der.implicit(2, hexToBytes(canonicalSerial(serial)))] : []),
+      ...(serial !== undefined ? [der.implicit(2, parseDer(der.integer(BigInt(`0x${canonicalSerial(serial)}`))).content)] : []),
     ),
   },
   crlDistributionPoints: {
@@ -282,16 +289,36 @@ const EXTENSION_ENCODERS: { readonly [K in Exclude<keyof Extensions, 'criticalEx
   },
 };
 
-export function encodeExtensionSequence(extensions: Extensions): Uint8Array | null {
+export interface ExtensionNode {
+  readonly oid: string;
+  readonly critical: boolean;
+  readonly value: Uint8Array;
+}
+
+export function extensionNodeList(extensions: Extensions): ExtensionNode[] {
   const critical = new Set(extensions.criticalExtensions ?? []);
-  const out: Uint8Array[] = [];
+  const nodes: ExtensionNode[] = [];
   for (const [key, value] of Object.entries(extensions)) {
     const encoder = EXTENSION_ENCODERS[key as keyof typeof EXTENSION_ENCODERS] as
       { oid: string; names: readonly string[]; encode: (value: unknown) => Uint8Array } | undefined;
     if (encoder === undefined || value === undefined) continue;
-    out.push(extension(encoder.oid, encoder.names.some((name) => critical.has(name)), encoder.encode(value)));
+    nodes.push({ oid: encoder.oid, critical: encoder.names.some((name) => critical.has(name)), value: encoder.encode(value) });
   }
-  return out.length === 0 ? null : der.sequence(...out);
+  nodes.push(...(extensions.additional ?? []).map(({ oid, critical: isCritical, value }) => ({ oid, critical: isCritical, value: hexToBytes(value) })));
+  const rank = (node: ExtensionNode): number => {
+    const position = extensions.order?.indexOf(node.oid) ?? -1;
+    return position < 0 ? Number.MAX_SAFE_INTEGER : position;
+  };
+  return extensions.order === undefined ? nodes : nodes.sort((left, right) => rank(left) - rank(right));
+}
+
+export function encodeExtensionNodes(nodes: readonly ExtensionNode[]): Uint8Array {
+  return der.sequence(...nodes.map(({ oid, critical, value }) => extension(oid, critical, value)));
+}
+
+export function encodeExtensionSequence(extensions: Extensions): Uint8Array | null {
+  const nodes = extensionNodeList(extensions);
+  return nodes.length === 0 ? null : encodeExtensionNodes(nodes);
 }
 
 function encodeExtensions(extensions: Extensions): Uint8Array | null {
@@ -300,13 +327,38 @@ function encodeExtensions(extensions: Extensions): Uint8Array | null {
 }
 
 export function decodeExtensionSequence(sequence: DerNode): Extensions {
+  return extensionsFromNodes(extensionNodes(sequence));
+}
+
+function simpleDistributionPoints(value: DerNode): string[] | null {
+  const uris = children(value).map((point) => {
+    const [name, ...others] = children(point);
+    const full = name?.tag === contextTag(0, true) && others.length === 0 ? children(name)[0] : undefined;
+    const names = full?.tag === contextTag(0, true) ? children(full) : [];
+    return names.length === 1 && names[0].tag === contextTag(6, false) ? bytesToUtf8(names[0].content) : null;
+  });
+  return uris.includes(null) ? null : uris as string[];
+}
+
+function simpleInformationAccess(value: DerNode): NonNullable<Extensions['authorityInfoAccess']> | null {
+  const accesses = children(value).map((access) => {
+    const [method, location] = children(access);
+    const kind = oidValue(method) === OID.ocsp ? 'OCSP' as const : oidValue(method) === OID.caIssuers ? 'caIssuers' as const : null;
+    return kind === null || location.tag !== contextTag(6, false) ? null : { method: kind, uri: bytesToUtf8(location.content) };
+  });
+  return accesses.includes(null) ? null : accesses as { method: 'OCSP' | 'caIssuers'; uri: string }[];
+}
+
+const TYPED_EXTENSIONS: ReadonlySet<string> = new Set(Object.values(EXTENSION_ENCODERS).map(({ oid }) => oid));
+
+export function extensionsFromNodes(nodes: readonly ExtensionNode[]): Extensions {
   const result: { -readonly [K in keyof Extensions]: Extensions[K] } = {};
   const critical: string[] = [];
-  for (const entry of children(sequence)) {
-    const parts = children(entry);
-    const oid = oidValue(parts[0]);
-    const isCritical = parts.length === 3 && parts[1].content[0] !== 0;
-    const value = parseDer(parts[parts.length - 1].content);
+  const additional: AdditionalExtension[] = [];
+  for (const { oid, critical: isCritical, value: content } of nodes) {
+    const keep = (): void => { additional.push({ oid, critical: isCritical, value: bytesToHex(content) }); };
+    if (!TYPED_EXTENSIONS.has(oid)) { keep(); continue; }
+    const value = parseDer(content);
     const mark = (name: string): void => { if (isCritical) critical.push(name); };
     switch (oid) {
       case OID.basicConstraints: {
@@ -350,29 +402,30 @@ export function decodeExtensionSequence(sequence: DerNode): Extensions {
         mark('authorityKeyIdentifier');
         break;
       }
-      case OID.crlDistributionPoints:
-        result.crlDistributionPoints = children(value).map((point) => bytesToUtf8(children(children(children(point)[0])[0])[0].content));
+      case OID.crlDistributionPoints: {
+        const points = simpleDistributionPoints(value);
+        if (points === null) { keep(); break; }
+        result.crlDistributionPoints = points;
         mark('crlDistributionPoints');
         break;
-      case OID.authorityInfoAccess:
-        result.authorityInfoAccess = children(value).map((access) => {
-          const [method, location] = children(access);
-          return { method: oidValue(method) === OID.ocsp ? 'OCSP' as const : 'caIssuers' as const, uri: bytesToUtf8(location.content) };
-        });
+      }
+      case OID.authorityInfoAccess: {
+        const accesses = simpleInformationAccess(value);
+        if (accesses === null) { keep(); break; }
+        result.authorityInfoAccess = accesses;
         mark('authorityInfoAccess');
         break;
+      }
       default:
         break;
     }
   }
   if (critical.length > 0) result.criticalExtensions = critical;
+  if (additional.length > 0) {
+    result.additional = additional;
+    result.order = nodes.map(({ oid }) => oid);
+  }
   return result;
-}
-
-export interface ExtensionNode {
-  readonly oid: string;
-  readonly critical: boolean;
-  readonly value: Uint8Array;
 }
 
 export function extensionNodes(sequence: DerNode): ExtensionNode[] {
@@ -403,7 +456,7 @@ function decodeExtensions(wrapper: DerNode): Extensions {
 export function encodeTbsCertificate(fields: X509CertificateFields): Uint8Array {
   const extensions = fields.extensions ? encodeExtensions(fields.extensions) : null;
   return der.sequence(
-    ...(extensions === null ? [] : [der.explicit(0, der.integer(2n))]),
+    ...(fields.extensions === undefined ? [] : [der.explicit(0, der.integer(2n))]),
     serialInteger(fields.serialNumber),
     algorithmIdentifier(fields.signatureAlgorithm),
     encodeName(fields.issuer),

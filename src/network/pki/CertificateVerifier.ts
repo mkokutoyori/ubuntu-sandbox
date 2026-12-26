@@ -1,6 +1,7 @@
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { IPAddress, IPv6Address } from '@/network/core/types';
+import { splitDistinguishedName } from './der/DistinguishedName';
 import { PkiKeyPair } from './PkiKeyPair';
 import { keyPermitted, signaturePermitted } from '@/network/tls/legacy/securityPolicy';
 import type { X509Certificate } from './X509Certificate';
@@ -240,7 +241,7 @@ interface PresentedIdentity {
 function presentedIdentities(cert: X509Certificate): PresentedIdentity[] {
   const identities: PresentedIdentity[] = [];
   for (const raw of cert.extensions?.subjectAltName ?? []) {
-    const typed = /^\s*(DNS|IP|URI|email)\s*:\s*(.*?)\s*$/i.exec(raw);
+    const typed = /^\s*(DNS|IP|URI|email|dirName|RID|otherName|GN)\s*:\s*(.*?)\s*$/i.exec(raw);
     if (typed) {
       const kind = typed[1].toLowerCase();
       if (kind === 'dns') identities.push({ type: 'dns', value: typed[2] });
@@ -289,4 +290,19 @@ export function certificateMatchesHostname(cert: X509Certificate, hostname: stri
     if (cn) dnsIdentities.push(cn[1].trim());
   }
   return dnsIdentities.some((presented) => dnsIdentityMatches(presented, reference));
+}
+
+function sameMailbox(presented: string, reference: string): boolean {
+  const [left, right] = [presented, reference].map((address) => {
+    const at = address.lastIndexOf('@');
+    return at < 0 ? address : `${address.slice(0, at)}${address.slice(at).toLowerCase()}`;
+  });
+  return left === right;
+}
+
+export function certificateMatchesEmail(cert: X509Certificate, address: string): boolean {
+  const presented = (cert.extensions?.subjectAltName ?? []).filter((name) => name.startsWith('email:')).map((name) => name.slice('email:'.length));
+  const candidates = presented.length > 0 ? presented
+    : splitDistinguishedName(cert.subject).filter(({ type }) => type === 'emailAddress').map(({ value }) => value);
+  return candidates.some((candidate) => sameMailbox(candidate, address));
 }

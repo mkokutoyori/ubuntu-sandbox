@@ -1,5 +1,4 @@
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
-import { strerror } from '@/network/core/Errno';
 import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
 import { children, der, DerError, parseDer } from '@/network/pki/der/Asn1';
 import { COMPATIBLE_NAME, embeddedName } from '@/network/pki/der/NamePrinting';

@@ -9,6 +9,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
+import { CA_COMMAND } from './_caConfiguration';
 
 beforeEach(() => { EquipmentRegistry.getInstance().clear(); });
 
@@ -23,7 +24,7 @@ async function lab(): Promise<LinuxServer> {
 }
 
 const sign = (srv: LinuxServer, period: string): Promise<string> =>
-  srv.executeCommand(`openssl ca -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /tmp/w.csr -out /tmp/w.crt ${period} 2>&1`);
+  srv.executeCommand(`${CA_COMMAND} -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /tmp/w.csr -out /tmp/w.crt ${period} 2>&1`);
 
 describe('openssl ca validity', () => {
   it('witness: -days 30 gives a certificate valid 30 days', async () => {

@@ -4,6 +4,12 @@ import { IPAddress, IPv6Address } from '@/network/core/types';
 import { canonicalSerial, tbsBytesOf } from './der/X509Der';
 import { canonicalDistinguishedName } from './der/DistinguishedName';
 
+export interface AdditionalExtension {
+  readonly oid: string;
+  readonly critical: boolean;
+  readonly value: string;
+}
+
 export interface X509CertificateFields {
   readonly version: 3;
   readonly serialNumber: string;
@@ -24,6 +30,8 @@ export interface X509CertificateFields {
     subjectKeyIdentifier?: string;
     authorityKeyIdentifier?: { readonly keyid?: string; readonly issuer?: string; readonly serial?: string };
     criticalExtensions?: readonly string[];
+    additional?: readonly AdditionalExtension[];
+    order?: readonly string[];
   }>;
 }
 
@@ -40,7 +48,7 @@ function wholeSeconds(epochMs: number): number {
 }
 
 export function canonicalGeneralName(entry: string): string {
-  if (/^(DNS|IP|email|URI):/s.test(entry)) return entry;
+  if (/^(DNS|IP|email|URI|dirName|RID|otherName|GN):/s.test(entry)) return entry;
   return IPAddress.tryParse(entry) || IPv6Address.tryParse(entry) ? `IP:${entry}` : `DNS:${entry}`;
 }
 

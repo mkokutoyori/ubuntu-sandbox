@@ -20,8 +20,8 @@ import { x509VerifyError } from '@/network/pki/x509VerifyErrors';
 import { asn1LibraryError } from './Asn1Dump';
 import { PKCS12_OPTIONS } from './ContainerOptionTables';
 import { findDigest } from './OpenSslDigests';
-import { BAD_DECRYPT, fetchUnsupported, PEM_PASS_PHRASE_UNREADABLE, PKCS12_CIPHERFINAL, printErrors, withErrors, type QueuedError } from './OpenSslErrorQueue';
-import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
+import { BAD_DECRYPT, fetchUnsupported, keyMismatchErrors, PEM_PASS_PHRASE_UNREADABLE, PKCS12_CIPHERFINAL, printErrors, withErrors, type QueuedError } from './OpenSslErrorQueue';
+import { type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import { outputRefusal, readInputText, type OutputTarget } from './OpenSslIo';
 import {
   certificateNameText, loadCertificates, loadPrivateKey, passPhraseFailure, passPhraseSource, writtenPrivateKey,
@@ -142,7 +142,7 @@ function exportMaterial(host: OpenSslHost, { line, inputPassword }: Settings, sa
       if (index < 0) {
         return {
           failure: withErrors(host, `No cert in -in file '${source ?? '(null)'}' matches private key`, others.flatMap((certificate) => (
-            certificate.publicKey.algorithm === holder.algorithm ? [KEY_VALUES_MISMATCH] : [DIFFERENT_KEY_TYPES, KEY_TYPE_MISMATCH]))),
+            keyMismatchErrors(certificate.publicKey, holder)))),
         };
       }
       [own] = others.splice(index, 1);
@@ -167,17 +167,6 @@ function exportMaterial(host: OpenSslHost, { line, inputPassword }: Settings, sa
   }
   return { key, own, others };
 }
-
-const x509Error = (code: number, reason: string, line: number): QueuedError => ({
-  code: 0x05800000 + code, library: 'x509 certificate routines', routine: 'X509_check_private_key', reason, file: '../crypto/x509/x509_cmp.c', line,
-});
-const KEY_VALUES_MISMATCH = x509Error(0x74, 'key values mismatch', 405);
-const KEY_TYPE_MISMATCH = x509Error(0x73, 'key type mismatch', 408);
-
-const DIFFERENT_KEY_TYPES: QueuedError = {
-  code: 0x03000065, library: 'digital envelope routines', routine: 'evp_keymgmt_util_match', reason: 'different key types',
-  file: '../crypto/evp/keymgmt_lib.c', line: 370,
-};
 
 const sameCertificate = (left: X509Certificate, right: X509Certificate): boolean => certificateThumbprint(left) === certificateThumbprint(right);
 

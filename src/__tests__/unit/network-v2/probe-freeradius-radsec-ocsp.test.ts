@@ -27,6 +27,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import { radSecExchange, RADSEC_SECRET } from '@/network/radius/RadSecTransport';
 import { attr, encryptUserPassword, type RadiusPacket } from '@/network/radius/types';
 import { randomRequestAuthenticator, withMessageAuthenticator } from '@/network/radius/authenticators';
+import { CA_COMMAND } from './_caConfiguration';
 
 beforeEach(() => { resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); Logger.reset(); });
 
@@ -45,7 +46,7 @@ const OCSP = (body: string) => `\t\t\tocsp {\n${body}\t\t\t}\n`;
 async function issue(pki: LinuxServer, name: string, ext: string) {
   await sh(pki, `sh -c 'printf "${ext}" > /tmp/${name}.ext'`);
   await sh(pki, `openssl req -new -newkey rsa:1024 -nodes -keyout /tmp/${name}.key -out /tmp/${name}.csr -subj "/CN=${name}"`);
-  await sh(pki, `openssl ca -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /tmp/${name}.csr -extfile /tmp/${name}.ext -out /tmp/${name}.crt -days 30`);
+  await sh(pki, `${CA_COMMAND} -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /tmp/${name}.csr -extfile /tmp/${name}.ext -out /tmp/${name}.crt -days 30`);
 }
 
 async function lab(ocsp: string, options: { responder?: boolean } = {}) {
@@ -67,7 +68,7 @@ async function lab(ocsp: string, options: { responder?: boolean } = {}) {
   await issue(pki, 'good', `authorityInfoAccess=OCSP;URI:${AIA}\\n`);
   await issue(pki, 'bad', `authorityInfoAccess=OCSP;URI:${AIA}\\n`);
   await issue(pki, 'plain', 'basicConstraints=CA:FALSE\\n');
-  await sh(pki, `openssl ca -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -revoke /tmp/bad.crt`);
+  await sh(pki, `${CA_COMMAND} -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -revoke /tmp/bad.crt`);
   if (options.responder !== false) await sh(pki, `openssl ocsp -index ${CA}/index.txt -CA ${CA}/ca.crt -rkey ${CA}/ca.key -port 2560 &`);
   write(target, CLIENTS_CONF_PATH, 'client nas {\n  ipaddr = 10.0.0.1\n  proto = tls\n}\n');
   write(target, USERS_FILE_PATH, 'alice Cleartext-Password := "wonderland"\n');

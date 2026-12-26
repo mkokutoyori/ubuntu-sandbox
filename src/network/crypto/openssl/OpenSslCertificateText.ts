@@ -1,96 +1,50 @@
-import { bytesToHex, bytesToUtf8 } from '@/crypto/encoding';
+import { bytesToHex } from '@/crypto/encoding';
 import { md5, sha1 } from '@/crypto/hash';
-import { children, integerValue, oidValue, parseDer, TAG, type DerNode } from '@/network/pki/der/Asn1';
-import { canonicalNameBytes, decodeName, opensslDistinguishedName } from '@/network/pki/der/DistinguishedName';
+import { trustOf } from '@/network/pki/CertificateTrust';
+import { parseDer, type DerNode } from '@/network/pki/der/Asn1';
+import { canonicalNameBytes } from '@/network/pki/der/DistinguishedName';
 import { ONE_LINE_NAME, printedName } from '@/network/pki/der/NamePrinting';
 import { objectLongName, objectShortName } from '@/network/pki/der/objectIdentifiers';
 import {
-  certificateExtensionNodes, certificateVersion, issuerNameDerOf, subjectNameDerOf, extendedKeyUsageName, colonSeparatedHex, keyUsageNames, OID, type ExtensionNode,
+  certificateExtensionNodes, certificateVersion, issuerNameDerOf, subjectNameDerOf, type ExtensionNode,
 } from '@/network/pki/der/X509Der';
 import { isSelfSigned, type X509Certificate } from '@/network/pki/X509Certificate';
-import { asn1IntegerText } from './Asn1ItemPrint';
+import { extensionTextLines, type UnknownExtensionStyle } from './ExtensionText';
 import { embeddedAlgorithmLines, opensslDate, publicKeyTextLines, signatureTextLines } from './OpenSslText';
 
-const CRL_REASONS: readonly string[] = [
-  'Unspecified', 'Key Compromise', 'CA Compromise', 'Affiliation Changed', 'Superseded', 'Cessation Of Operation', 'Certificate Hold', '7',
-  'Remove From CRL', 'Privilege Withdrawn', 'AA Compromise',
-];
+const TEXT_PARTS = [
+  'header', 'version', 'serial', 'signame', 'validity', 'subject', 'issuer', 'pubkey', 'extensions', 'sigdump', 'aux', 'attributes',
+] as const;
 
-const KEY_USAGE_TEXT: Readonly<Record<string, string>> = {
-  digitalSignature: 'Digital Signature', nonRepudiation: 'Non Repudiation', keyEncipherment: 'Key Encipherment',
-  dataEncipherment: 'Data Encipherment', keyAgreement: 'Key Agreement', keyCertSign: 'Certificate Sign', cRLSign: 'CRL Sign',
-  encipherOnly: 'Encipher Only', decipherOnly: 'Decipher Only',
-};
+export type TextPart = (typeof TEXT_PARTS)[number];
 
-const EXTENDED_KEY_USAGE_TEXT: Readonly<Record<string, string>> = {
-  serverAuth: 'TLS Web Server Authentication', clientAuth: 'TLS Web Client Authentication', codeSigning: 'Code Signing',
-  emailProtection: 'E-mail Protection', timeStamping: 'Time Stamping', OCSPSigning: 'OCSP Signing', anyExtendedKeyUsage: 'Any Extended Key Usage',
-};
-
-function addressText(bytes: Uint8Array): string {
-  if (bytes.length === 4) return Array.from(bytes).join('.');
-  const groups: string[] = [];
-  for (let i = 0; i < bytes.length; i += 2) groups.push(((bytes[i] << 8) | bytes[i + 1]).toString(16).toUpperCase());
-  return groups.join(':');
+export interface TextView {
+  readonly omitted: ReadonlySet<TextPart>;
+  readonly unknown: UnknownExtensionStyle;
 }
 
-function generalNameText(node: DerNode): string {
-  const kind = node.tag & 0x1f;
-  if (kind === 1) return `email:${bytesToUtf8(node.content)}`;
-  if (kind === 2) return `DNS:${bytesToUtf8(node.content)}`;
-  if (kind === 4) return `DirName:${opensslDistinguishedName(decodeName(children(node)[0]))}`;
-  if (kind === 6) return `URI:${bytesToUtf8(node.content)}`;
-  if (kind === 7) return `IP Address:${addressText(node.content)}`;
-  if (kind === 8) return `Registered ID:${oidValue(node)}`;
-  return 'othername: <unsupported>';
-}
+export const FULL_VIEW: TextView = { omitted: new Set(), unknown: 'default' };
 
-function authorityKeyLines(value: DerNode): string[] {
-  const fields = children(value);
-  const alone = fields.length === 1;
-  return fields.flatMap((field) => {
-    const kind = field.tag & 0x1f;
-    if (kind === 0) return [`${alone ? '' : 'keyid:'}${colonSeparatedHex(field.content)}`];
-    if (kind === 1) return children(field).map(generalNameText);
-    return [`serial:${colonSeparatedHex(field.content)}`];
-  });
-}
+const UNKNOWN_STYLES: Readonly<Record<string, UnknownExtensionStyle>> = { ext_default: 'default', ext_error: 'error', ext_parse: 'parse', ext_dump: 'dump' };
+const CA_VIEW: TextView = { omitted: new Set(['issuer', 'pubkey', 'header', 'version']), unknown: 'default' };
 
-function basicConstraintsText(value: DerNode): string {
-  const fields = children(value);
-  const ca = fields.some((field) => field.tag === TAG.BOOLEAN && field.content[0] !== 0);
-  const length = fields.find((field) => field.tag === TAG.INTEGER);
-  return `CA:${ca ? 'TRUE' : 'FALSE'}${length === undefined ? '' : `, pathlen:${integerValue(length)}`}`;
-}
-
-function valueLines(extension: ExtensionNode): string[] {
-  const value = parseDer(extension.value);
-  switch (extension.oid) {
-    case OID.basicConstraints: return [basicConstraintsText(value)];
-    case OID.keyUsage: return [keyUsageNames(value).map((name) => KEY_USAGE_TEXT[name] ?? name).join(', ')];
-    case OID.extKeyUsage:
-      return [children(value).map((node) => extendedKeyUsageName(oidValue(node))).map((name) => EXTENDED_KEY_USAGE_TEXT[name] ?? name).join(', ')];
-    case OID.subjectAltName: return [children(value).map(generalNameText).join(', ')];
-    case OID.subjectKeyIdentifier: return [colonSeparatedHex(value.content)];
-    case OID.authorityKeyIdentifier: return authorityKeyLines(value);
-    case OID.crlDistributionPoints:
-      return children(value).flatMap((point) => ['Full Name:', ...children(children(children(point)[0])[0]).map((name) => `  ${generalNameText(name)}`)]);
-    case OID.authorityInfoAccess:
-      return children(value).map((access) => {
-        const [method, location] = children(access);
-        return `${oidValue(method) === OID.ocsp ? 'OCSP' : 'CA Issuers'} - ${generalNameText(location)}`;
-      });
-    case OID.crlNumber: case OID.deltaCrlIndicator: return [asn1IntegerText(integerValue(value))];
-    case OID.reasonCode: return [CRL_REASONS[value.content[0]] ?? String(value.content[0])];
-    default: return [Array.from(extension.value, (byte) => (byte >= 0x20 && byte <= 0x7e ? String.fromCharCode(byte) : '.')).join('')];
+export function textViewFrom(options: readonly string[]): TextView | null {
+  let view = FULL_VIEW;
+  for (const word of options.flatMap((option) => option.split(',')).map((part) => part.trim())) {
+    const name = word.replace(/^[-+]/, '').toLowerCase();
+    const on = !word.startsWith('-');
+    const part = TEXT_PARTS.find((candidate) => name === `no_${candidate}`);
+    if (name === 'compatible') view = FULL_VIEW;
+    else if (name === 'ca_default') view = on ? CA_VIEW : FULL_VIEW;
+    else if (name in UNKNOWN_STYLES) view = { ...view, unknown: on ? UNKNOWN_STYLES[name] : 'default' };
+    else if (part === undefined) return null;
+    else {
+      const omitted = new Set(view.omitted);
+      if (on) omitted.add(part); else omitted.delete(part);
+      view = { ...view, omitted };
+    }
   }
-}
-
-export function extensionTextLines(extensions: readonly ExtensionNode[], indent: string): string[] {
-  return extensions.flatMap((extension) => [
-    `${indent}${objectLongName(extension.oid)}: ${extension.critical ? 'critical' : ''}`,
-    ...valueLines(extension).map((line) => `${indent}    ${line}`),
-  ]);
+  return view;
 }
 
 export function selectedExtensions(cert: X509Certificate, names: readonly string[]): ExtensionNode[] {
@@ -108,23 +62,42 @@ function serialLines(serial: string): string[] {
 
 const spaced = (name: string): string => (name.startsWith('\n') ? name : ` ${name}`);
 
-export function certificateText(cert: X509Certificate, nameText: (name: DerNode) => string = (name) => printedName(name, ONE_LINE_NAME)): string[] {
+export const oneLineName = (name: DerNode): string => printedName(name, ONE_LINE_NAME);
+
+export function nameLine(title: string, text: string): string {
+  return `        ${title}:${spaced(text)}`;
+}
+
+export function trustLines(cert: X509Certificate): string[] {
+  const trust = trustOf(cert);
+  if (trust === undefined) return [];
+  const uses = (names: readonly string[]): string => `  ${names.map(objectLongName).join(', ')}`;
+  return [
+    ...(trust.trusted === undefined ? ['No Trusted Uses.'] : ['Trusted Uses:', uses(trust.trusted)]),
+    ...(trust.rejected === undefined ? ['No Rejected Uses.'] : ['Rejected Uses:', uses(trust.rejected)]),
+    ...(trust.alias === undefined ? [] : [`Alias: ${trust.alias}`]),
+    ...(trust.keyIdentifier === undefined ? [] : [`Key Id: ${bytesToHex(trust.keyIdentifier).toUpperCase().match(/../g)?.join(':') ?? ''}`]),
+  ];
+}
+
+export function certificateText(cert: X509Certificate, nameText: (name: DerNode) => string = oneLineName, view: TextView = FULL_VIEW): string[] {
   const version = certificateVersion(cert);
   const extensions = certificateExtensionNodes(cert);
+  const part = (name: TextPart, lines: () => string[]): string[] => (view.omitted.has(name) ? [] : lines());
   return [
-    'Certificate:',
-    '    Data:',
-    `        Version: ${version} (0x${(version - 1).toString(16)})`,
-    ...serialLines(cert.serialNumber),
-    ...embeddedAlgorithmLines(cert.signatureAlgorithm),
-    `        Issuer:${spaced(nameText(parseDer(issuerNameDerOf(cert))))}`,
-    '        Validity',
-    `            Not Before: ${opensslDate(cert.notBefore)}`,
-    `            Not After : ${opensslDate(cert.notAfter)}`,
-    `        Subject:${spaced(nameText(parseDer(subjectNameDerOf(cert))))}`,
-    ...publicKeyTextLines(cert.publicKey),
-    ...(extensions.length === 0 ? [] : ['        X509v3 extensions:', ...extensionTextLines(extensions, '            ')]),
-    ...signatureTextLines(cert.signatureAlgorithm, cert.signature),
+    ...part('header', () => ['Certificate:', '    Data:']),
+    ...part('version', () => [`        Version: ${version} (0x${(version - 1).toString(16)})`]),
+    ...part('serial', () => serialLines(cert.serialNumber)),
+    ...part('signame', () => embeddedAlgorithmLines(cert.signatureAlgorithm)),
+    ...part('issuer', () => [nameLine('Issuer', nameText(parseDer(issuerNameDerOf(cert))))]),
+    ...part('validity', () => [
+      '        Validity', `            Not Before: ${opensslDate(cert.notBefore)}`, `            Not After : ${opensslDate(cert.notAfter)}`,
+    ]),
+    ...part('subject', () => [nameLine('Subject', nameText(parseDer(subjectNameDerOf(cert))))]),
+    ...part('pubkey', () => publicKeyTextLines(cert.publicKey)),
+    ...part('extensions', () => (extensions.length === 0 ? [] : ['        X509v3 extensions:', ...extensionTextLines(extensions, '            ', view.unknown)])),
+    ...part('sigdump', () => signatureTextLines(cert.signatureAlgorithm, cert.signature)),
+    ...part('aux', () => trustLines(cert)),
   ];
 }
 

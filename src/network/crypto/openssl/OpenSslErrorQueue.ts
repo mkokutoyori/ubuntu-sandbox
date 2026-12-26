@@ -158,3 +158,16 @@ export function noStartLine(label: string): QueuedError {
     file: '../crypto/pem/pem_lib.c', line: 763, data: `Expecting: ${label}`,
   };
 }
+
+const checkedKeyError = (code: number, reason: string, line: number): QueuedError => ({
+  code: 0x05800000 + code, library: 'x509 certificate routines', routine: 'X509_check_private_key', reason, file: '../crypto/x509/x509_cmp.c', line,
+});
+
+const DIFFERENT_KEY_TYPES: QueuedError = {
+  code: 0x03000065, library: 'digital envelope routines', routine: 'evp_keymgmt_util_match', reason: 'different key types',
+  file: '../crypto/evp/keymgmt_lib.c', line: 379,
+};
+
+export function keyMismatchErrors(left: { readonly algorithm: string }, right: { readonly algorithm: string }): readonly QueuedError[] {
+  return left.algorithm === right.algorithm ? [checkedKeyError(0x74, 'key values mismatch', 405)] : [DIFFERENT_KEY_TYPES, checkedKeyError(0x73, 'key type mismatch', 408)];
+}

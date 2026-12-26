@@ -16,6 +16,9 @@ const LEGACY_IDENTIFIERS: Readonly<Record<string, string>> = { md4: 'md4 : 88' }
 const RSA_LIBRARY_AT = (line: number): QueuedError => ({
   code: 0x1c880004, library: 'Provider routines', routine: 'rsa_sign', reason: 'RSA lib', file: '../providers/implementations/signature/rsa_sig.c', line,
 });
+const SIGNATURE_INITIALIZATION: QueuedError = {
+  code: 0x03000086, library: 'digital envelope routines', routine: 'do_sigver_init', reason: 'initialization error', file: '../crypto/evp/m_sigver.c', line: 253,
+};
 const ITEM_SIGN: QueuedError = {
   code: 0x06880006, library: 'asn1 encoding routines', routine: 'ASN1_item_sign_ctx', reason: 'EVP lib', file: '../crypto/asn1/a_sign.c', line: 284,
 };
@@ -30,9 +33,9 @@ function unknownDigest(host: OpenSslHost, key: PkiPrivateKey, name: string): Loa
   const setup = (code: number, reason: string, line: number, data: string): QueuedError => (key.algorithm === 'rsa'
     ? signatureProviderError(code, 'rsa_setup_md', reason, line, data)
     : { code, library: 'Provider routines', routine: 'ecdsa_setup_md', reason, file: '../providers/implementations/signature/ecdsa_sig.c', line: 236, data });
-  const known = legacyDigestErrors(name) !== null;
+  if (legacyDigestErrors(name) === null) return refused(withErrors(host, '', [fetchUnsupported(`${name} : 0`, '<null>'), SIGNATURE_INITIALIZATION]));
   return refused(withErrors(host, '', [
-    fetchUnsupported(LEGACY_IDENTIFIERS[name] ?? (known ? `${name} : 0` : `${name} : 0`), '<null>'),
+    fetchUnsupported(LEGACY_IDENTIFIERS[name] ?? `${name} : 0`, '<null>'),
     setup(0x1c80007a, 'invalid digest', 302, `${name} could not be fetched`),
     ...(key.algorithm === 'rsa' ? [digestNotAllowed(name)] : []),
   ]));

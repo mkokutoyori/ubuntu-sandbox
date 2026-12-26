@@ -74,13 +74,13 @@ const CERTIFICATE_KIND = 'cert';
 
 export function loadCertificate(host: OpenSslHost, path: string | undefined, description = 'certificate'): Loaded<X509Certificate> {
   const read = readStore(host, path, description, CERTIFICATE_KIND);
-  if (read.ok === false) return read;
+  if (read.ok === false) return refused(`${read.error}\nUnable to load ${description}`);
   const certificate = pemToCert(inputPem(read.value, 'CERTIFICATE'));
   return certificate === null
     ? refused(withErrors(
       host, `Could not read ${describesKey(description, CERTIFICATE_KIND)} from ${path ?? '<stdin>'}`,
       read.value.includes('-----BEGIN ') ? [DECODE_UNSUPPORTED] : [],
-    ))
+    ) + `\nUnable to load ${description}`)
     : loaded(certificate);
 }
 

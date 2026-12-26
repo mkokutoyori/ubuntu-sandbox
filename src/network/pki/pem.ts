@@ -21,8 +21,7 @@ import {
   bytesToBase64, base64ToBytes, utf8ToBytes, bytesToUtf8, bytesToHex, hexToBytes, bytesToFileText, fileTextToBytes,
 } from '@/crypto/encoding';
 import { cipherNamed } from '@/crypto/cipher/namedCiphers';
-import { pbkdf2, evpBytesToKey } from '@/crypto/kdf';
-import { SHA256 } from '@/crypto/hash';
+import { evpBytesToKey } from '@/crypto/kdf';
 import type { X509Certificate, X509CertificateFields } from './X509Certificate';
 import { der, children, expectTag, integerValue, parseDer, TAG } from './der/Asn1';
 import { encodeCrl, decodeCrl } from './der/CrlDer';
@@ -33,11 +32,14 @@ import {
   encodePrivateKeyPkcs8, decodePrivateKeyPkcs8, encodeRsaPrivateKeyPkcs1, decodeRsaPrivateKeyPkcs1,
   encodeEcPrivateKeySec1, decodeEcPrivateKeySec1, encodePublicKeySpki, decodePublicKeySpki,
 } from './der/KeyDer';
+import { decodeTrustedCertificate, encodeTrustedCertificate } from './CertificateTrust';
 import type { PkiPrivateKey, PkiPublicKey, PkiSignatureAlgorithm } from './PkiKeyPair';
 import { CertificateRevocationList, type CrlFields } from './CertificateRevocationList';
 
 export type PemLabel =
   | 'CERTIFICATE'
+  | 'TRUSTED CERTIFICATE'
+  | 'X509 CERTIFICATE'
   | 'PRIVATE KEY'
   | 'RSA PRIVATE KEY'
   | 'EC PRIVATE KEY'
@@ -143,15 +145,20 @@ export function certToPem(cert: X509Certificate): string {
   return armourBytes('CERTIFICATE', encodeCertificate(cert));
 }
 
+export function trustedCertToPem(cert: X509Certificate): string {
+  return armourBytes('TRUSTED CERTIFICATE', encodeTrustedCertificate(cert));
+}
+
 export function pemToCert(pem: string): X509Certificate | null {
-  const bytes = unarmourBytes(pem, 'CERTIFICATE');
+  const label = (/-----BEGIN ((?:TRUSTED |X509 )?CERTIFICATE)-----/.exec(pem)?.[1] ?? 'CERTIFICATE') as PemLabel;
+  const bytes = unarmourBytes(pem, label);
   if (bytes === null) return null;
   try {
     if (bytes[0] === 0x7b) {
       const legacy = JSON.parse(bytesToUtf8(bytes)) as X509Certificate;
       return typeof legacy.subject === 'string' && typeof legacy.serialNumber === 'string' ? legacy : null;
     }
-    return decodeCertificate(bytes);
+    return label === 'TRUSTED CERTIFICATE' ? decodeTrustedCertificate(bytes) : decodeCertificate(bytes);
   } catch {
     return null;
   }

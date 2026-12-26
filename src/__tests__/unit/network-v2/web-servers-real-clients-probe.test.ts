@@ -21,6 +21,7 @@ import type { LinuxServer } from '@/network/devices/LinuxServer';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { PKI, machine, sh } from './_httpsLab';
 import { startTcpRelay, type TcpRelay } from './_tcpRelay';
+import { CA_COMMAND } from './_caConfiguration';
 
 beforeEach(() => { EquipmentRegistry.getInstance().clear(); });
 
@@ -162,7 +163,7 @@ describe('agrafage OCSP ↔ clients réels', () => {
     await sh(srv, `openssl req -x509 -newkey rsa:2048 -keyout ${CA}/ca.key -out ${CA}/ca.crt -days 365 -nodes -subj "/CN=Lab CA"`);
     await sh(srv, `sh -c 'printf "subjectAltName=DNS:lab.local\\nauthorityInfoAccess=OCSP;URI:http://127.0.0.1:2560\\n" > /tmp/leaf.ext'`);
     await sh(srv, `openssl req -new -newkey rsa:2048 -nodes -keyout ${PKI}/srv.key -out /tmp/leaf.csr -subj "/CN=lab.local"`);
-    await sh(srv, `openssl ca -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /tmp/leaf.csr -extfile /tmp/leaf.ext -out ${PKI}/srv.crt -days 30`);
+    await sh(srv, `${CA_COMMAND} -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /tmp/leaf.csr -extfile /tmp/leaf.ext -out ${PKI}/srv.crt -days 30`);
     await sh(srv, `sh -c 'cat ${PKI}/srv.crt ${CA}/ca.crt > ${PKI}/fullchain.crt'`);
     await sh(srv, `openssl ocsp -index ${CA}/index.txt -CA ${CA}/ca.crt -rkey ${CA}/ca.key -port 2560 &`);
     await site(srv, `server {\n  listen 443 ssl;\n  server_name lab.local;\n  root /var/www/html;\n  index index.nginx-debian.html;\n  ssl_certificate ${PKI}/fullchain.crt;\n  ssl_certificate_key ${PKI}/srv.key;\n  ssl_stapling on;\n  ssl_stapling_verify on;\n  ssl_trusted_certificate ${CA}/ca.crt;\n}\n`);

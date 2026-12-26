@@ -13,6 +13,7 @@ import { GenericSwitch } from '@/network/devices/GenericSwitch';
 import { Cable } from '@/network/hardware/Cable';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
+import { CA_COMMAND } from './_caConfiguration';
 
 beforeEach(() => { resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); Logger.reset(); });
 
@@ -32,10 +33,10 @@ async function lab() {
   ];
   for (const name of ['good', 'bad']) {
     lines.push(`openssl req -new -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/${name}.key -out /etc/ssl/lab/${name}.csr -subj "/CN=${name}.lab"`);
-    lines.push(`openssl ca -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /etc/ssl/lab/${name}.csr -out /etc/ssl/lab/${name}.crt -days 30`);
+    lines.push(`${CA_COMMAND} -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /etc/ssl/lab/${name}.csr -out /etc/ssl/lab/${name}.crt -days 30`);
   }
-  lines.push(`openssl ca -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -revoke /etc/ssl/lab/bad.crt`);
-  lines.push(`openssl ca -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -gencrl -out /etc/ssl/lab/ca.crl`);
+  lines.push(`${CA_COMMAND} -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -revoke /etc/ssl/lab/bad.crt`);
+  lines.push(`${CA_COMMAND} -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -gencrl -out /etc/ssl/lab/ca.crl`);
   for (const [name, port] of [['good', 443], ['bad', 8443]] as const) {
     lines.push(`printf 'server {\\n listen ${port} ssl;\\n ssl_certificate /etc/ssl/lab/${name}.crt;\\n ssl_certificate_key /etc/ssl/lab/${name}.key;\\n location / { return 200 "ok"; }\\n}\\n' > /etc/nginx/conf.d/${name}.conf`);
   }

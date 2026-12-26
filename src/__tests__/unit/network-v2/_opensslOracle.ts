@@ -69,6 +69,10 @@ export class OpenSslOracle {
     return { out: this.vfs.readFile('/tmp/o') ?? '', err: this.vfs.readFile('/tmp/e') ?? '', status: Number(status.trim()) };
   }
 
+  simulatedText(name: string): string {
+    return this.vfs.readFile(`${DIRECTORY}/${name}`) ?? '';
+  }
+
   export(name: string): string {
     const target = `sim-${name}`;
     this.write(target, fileTextToBytes(this.vfs.readFile(`${DIRECTORY}/${name}`) ?? ''));

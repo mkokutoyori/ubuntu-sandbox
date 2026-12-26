@@ -162,7 +162,7 @@ function verdicts(host: OpenSslHost, files: readonly (string | undefined)[], tru
     const name = file ?? 'stdin';
     const certificate = loadCertificate(host, file, 'certificate file');
     if (certificate.ok === false) {
-      messages.push(certificate.error, 'Unable to load certificate file');
+      messages.push(certificate.error);
       failures++;
       continue;
     }

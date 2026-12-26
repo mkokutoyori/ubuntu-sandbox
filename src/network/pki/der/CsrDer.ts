@@ -1,7 +1,7 @@
 import { PkiKeyPair } from '../PkiKeyPair';
 import type { CertificateRequest, RequestAttribute } from '../pem';
 import {
-  der, children, contextTag, expectTag, oidValue, parseDer, bitStringBytes, integerValue, stringValue, TAG,
+  der, children, contextTag, expectTag, oidValue, parseDer, bitStringBytes, integerValue, stringValue, TAG, type DerNode,
 } from './Asn1';
 import { encodeName, decodeName } from './DistinguishedName';
 import {
@@ -80,6 +80,10 @@ export function decodeCertificateRequest(bytes: Uint8Array): CertificateRequest 
   };
   RECEIVED_INFO.set(decoded, info.raw);
   return decoded;
+}
+
+export function requestSubjectNode(csr: RequestFields): DerNode {
+  return children(parseDer(certificationRequestInfoOf(csr)))[1];
 }
 
 export function requestExtensionNodes(csr: RequestFields): ExtensionNode[] {
