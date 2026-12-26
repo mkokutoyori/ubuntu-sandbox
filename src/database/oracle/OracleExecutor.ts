@@ -14,7 +14,7 @@ import type { OracleNetTraffic } from '@/network/oracle-net/wire/OracleNetCall';
 import { transactionXid, undoSegmentName } from './storage/UndoSegments';
 import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
 import { parametersOfRoutines, triggerColumnUsage } from './triggers/TriggerColumnUsage';
-import { columnNamesOf, constraintHolder, constraintNameTaken, foreignKeysOn, viewAsHolder, type ConstraintHolder, type HeldColumn } from './storage/ConstraintHolders';
+import { columnNamesOf, constraintHolder, constraintNameTaken, foreignKeysOn, viewAsHolder, type ConstraintHolder, type HeldColumn, generatedConstraintName } from './storage/ConstraintHolders';
 import { corruptBlockFailure, datafileFailure, invalidNumber, lostDatafileFailure, missingRelation, oracleFailure, oracleFailureAt } from './OracleFailure';
 import { DEFAULT_COLUMN_ALGORITHM, knownTdeAlgorithm } from './security/TdeCipher';
 import type { NetworkPrivilege } from './security/NetworkAclManager';
@@ -8446,7 +8446,7 @@ export class OracleExecutor extends BaseExecutor {
     });
 
     const constraints: ConstraintMeta[] = [];
-    const nextSysC = () => `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`;
+    const nextSysC = () => this.generatedConstraintName();
     const pendingIndexes = new Map<ConstraintMeta, import('../engine/parser/ASTNode').ConstraintIndexClause>();
     const generatedNames = new Map<object, string>();
     for (const kind of ['NOT_NULL', 'CHECK', 'PRIMARY_KEY', 'UNIQUE', 'REFERENCES']) {
@@ -8946,7 +8946,7 @@ export class OracleExecutor extends BaseExecutor {
           const added = this.requireTableMeta(schema, tableName).columns.find(c => c.name === colNameU)!;
           added.dataType = { ...added.dataType, nullable: false };
           meta.constraints.push({
-            name: given ?? `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`,
+            name: given ?? this.generatedConstraintName(),
             type: 'NOT_NULL', columns: [colNameU], ...(given === undefined ? { generated: true } : {}),
           });
         }
@@ -9000,7 +9000,7 @@ export class OracleExecutor extends BaseExecutor {
             if (!novalidate) existing.dataType = { ...existing.dataType, nullable: false };
             if (!meta.constraints.some(c => c.type === 'NOT_NULL' && c.columns.includes(colNameU))) {
               meta.constraints.push({
-                name: cc.constraintName?.toUpperCase() ?? `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`,
+                name: cc.constraintName?.toUpperCase() ?? this.generatedConstraintName(),
                 type: 'NOT_NULL', columns: [colNameU], ...(cc.constraintName === undefined ? { generated: true } : {}), validated: !novalidate,
               });
             }
@@ -9420,7 +9420,7 @@ export class OracleExecutor extends BaseExecutor {
   private addTableConstraint(schema: string, tableName: string, tc: import('../engine/parser/ASTNode').TableConstraint): void {
     const meta = this.requireTableMeta(schema, tableName);
     const cname = (tc.constraintName
-      || `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`).toUpperCase();
+      || this.generatedConstraintName()).toUpperCase();
     if (tc.constraintType === 'PRIMARY_KEY' && meta.constraints.some(c => c.type === 'PRIMARY_KEY')) this.refuse(ORACLE_ERRORS.ORA_02260);
     const duplicateForeignKey = (candidate: ConstraintMeta): boolean => meta.constraints.some(c => c.type === 'FOREIGN_KEY' && candidate.type === 'FOREIGN_KEY' && c.refTable === candidate.refTable
       && c.columns.join(',') === candidate.columns.join(',') && (c.refColumns ?? []).join(',') === (candidate.refColumns ?? []).join(','));
@@ -9868,7 +9868,7 @@ export class OracleExecutor extends BaseExecutor {
       noneditionable: /^\s*create\s+(?:or\s+replace\s+)?(?:(?:no\s+)?force\s+)?noneditionable\b/i.test((stmt as unknown as { sourceText?: string }).sourceText ?? '') || undefined,
       columnNullable,
       constraintName: stmt.withCheckOption || stmt.withReadOnly
-        ? (stmt.constraintName ?? `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`).toUpperCase()
+        ? (stmt.constraintName ?? this.generatedConstraintName()).toUpperCase()
         : undefined,
     });
     this.constrainNewView(schema, name, stmt.constraints ?? []);
@@ -10490,6 +10490,10 @@ export class OracleExecutor extends BaseExecutor {
     }
   }
 
+  private generatedConstraintName(): string {
+    return generatedConstraintName(this.storage, () => this.instance.nextSysConstraintId());
+  }
+
   private changeViewConstraint(view: ConstraintHolder, change: import('../engine/parser/ASTNode').ViewConstraintChange): void {
     if (change.kind === 'ADD') { this.addViewConstraint(view, change.constraint); return; }
     const { target } = change;
@@ -10510,7 +10514,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private addViewConstraint(view: ConstraintHolder, written: import('../engine/parser/ASTNode').TableConstraint): void {
-    const name = written.constraintName?.toUpperCase() ?? `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`;
+    const name = written.constraintName?.toUpperCase() ?? this.generatedConstraintName();
     if (written.constraintName !== undefined && constraintNameTaken(this.storage, view.schema, name)) {
       throw this.positionedFailure(this.offsetOfWord(written.constraintName, written.position.offset + 'constraint'.length) ?? 0, ORACLE_ERRORS.ORA_02264);
     }

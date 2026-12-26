@@ -55,3 +55,11 @@ export function foreignKeysOn(storage: BaseStorage, schema: string, parent: stri
 }
 
 export const columnNamesOf = (storage: BaseStorage, schema: string, name: string): string[] => constraintHolder(storage, schema, name)?.columns.map(column => column.name.toUpperCase()) ?? [];
+
+export function generatedConstraintName(storage: BaseStorage, nextNumber: () => number): string {
+  const taken = new Set(storage.getSchemas().flatMap(schema => constraintHoldersOf(storage, schema)).flatMap(holder => holder.constraints.map(constraint => constraint.name)));
+  for (;;) {
+    const name = `SYS_C${String(10000 + nextNumber()).padStart(6, '0')}`;
+    if (!taken.has(name)) return name;
+  }
+}

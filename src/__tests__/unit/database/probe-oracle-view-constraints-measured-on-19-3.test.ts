@@ -1,15 +1,18 @@
 /**
  * Measured on a real 19.3 (container ora19). fixtures/oracle-19-3-view-constraints holds what was typed at SQL*Plus and what the real server answered: constraints of a view (ALTER VIEW ADD | MODIFY | DROP, CREATE VIEW with
  * its columns, DBA_CONSTRAINTS and DBA_CONS_COLUMNS, foreign keys from and to a view, DROP VIEW CASCADE CONSTRAINTS), DBA_TRIGGER_COLS with the use of each column, triggers whose action is CALL,
- * DROP COLUMN of a column that a virtual column reads (ORA-54031), and EXECUTE IMMEDIATE of a query with no INTO, which opens it and fetches nothing (SQL%ROWCOUNT 0, NEXTVAL not drawn, ORA-01008 without USING).
+ * DROP COLUMN of a column that a virtual column reads (ORA-54031),
+ * a generated name SYS_Cnnnnnn that skips those a restored database already holds, and EXECUTE IMMEDIATE of a query with no INTO, which opens it and fetches nothing (SQL%ROWCOUNT 0, NEXTVAL not drawn, ORA-01008 without USING).
  * Left out: the caret of ORA-25158 (RELY foreign key on a NORELY key), which the server puts inside the word REFERENCES.
  *
- * Discriminated by stashing the engine changes: 7 of 8 cases fail before. The one that passes either way is the WITNESS (a constraint of a table reads the same in the dictionary).
+ * Discriminated by stashing the engine changes: 8 of 9 cases fail before. The one that passes either way is the WITNESS (a constraint of a table reads the same in the dictionary).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LinuxServer } from '@/network/devices/LinuxServer';
+import { generatedConstraintName } from '@/database/oracle/storage/ConstraintHolders';
+import { OracleStorage } from '@/database/oracle/OracleStorage';
 import { restoreProductionDefaults } from '../../support/productionDefaults';
 
 const CAPTURES = join(__dirname, 'fixtures', 'oracle-19-3-view-constraints');
@@ -41,5 +44,12 @@ describe('what a view constraint leaves alone', () => {
   it('WITNESS: a constraint of a table reads the same in the dictionary', async () => {
     const lines = await sqlplus(['create table system.wt (a number constraint wpk primary key);', "select 'c ' || constraint_type || ' ' || status || ' ' || nvl(view_related, '-') from dba_constraints where constraint_name = 'WPK';"].join('\n'));
     expect(comparable(lines).filter(line => /^c /.test(line))).toEqual(['c P ENABLED -']);
+  });
+
+  it('a generated name skips the ones a restored database already holds', () => {
+    const storage = new OracleStorage();
+    storage.createTable({ schema: 'SYSTEM', name: 'RESTORED', columns: [], constraints: [{ name: 'SYS_C010000', type: 'PRIMARY_KEY', columns: [] }] });
+    let next = 0;
+    expect(generatedConstraintName(storage, () => next++)).toBe('SYS_C010001');
   });
 });
