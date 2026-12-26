@@ -32,7 +32,7 @@ import type { OracleCatalog } from '../OracleCatalog';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
 import { ORACLE_SYSTEM_PRIVILEGES, isAdministrativePrivilege } from '../security/systemPrivileges';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
-import { missingRelation, oracleFailure } from '../OracleFailure';
+import { missingRelation, oracleFailure, oracleFailureAt } from '../OracleFailure';
 import type { OracleInstance } from '../OracleInstance';
 import { ALL_OBJECT_PRIVILEGES, OBJECT_PRIVILEGE_NAMES, isAllObjectPrivileges, objectPrivilegeRefusal, type GrantableObjectKind } from '../security/objectPrivilegeKinds';
 import { UnifiedPolicyStore, type PolicyAlteration } from '../security/audit/unified/UnifiedPolicyStore';
@@ -695,6 +695,7 @@ export class SecurityDclExecutor {
     const tableName = resolved.name;
     this.refusePrivateTable(schema, tableName);
     const meta = this.storage.getTableMeta(schema, tableName);
+    if (meta?.external !== undefined) throw oracleFailureAt(stmt.nameOffset, ORACLE_ERRORS.ORA_30657);
     if (meta == null && this.storage.sequenceExists(schema, tableName)) throw this.failure(ORACLE_ERRORS.ORA_02201);
     if (meta == null && !this.grantableObjectExists(schema, tableName)) {
       const viaSynonym = resolved.schema !== written.schema || resolved.name !== written.name;

@@ -52,7 +52,7 @@ export function parsePlanFormat(format: string | null | undefined, preset = PRES
 }
 
 function abbreviate(value: number, base: number): string {
-  if (value < 100000) return String(Math.round(value));
+  if (value < 100000) return `${Math.round(value)} `;
   const units = ['K', 'M', 'G', 'T', 'P'];
   let scaled = value;
   let unit = -1;
@@ -116,17 +116,17 @@ export function formatPlan(plan: ExecutionPlan, options: PlanFormatOptions, stat
   if (options.rows && !uncosted) {
     addColumn(options.runtimeStatistics ? ' E-Rows ' : ' Rows  ', n => {
       const width = options.runtimeStatistics ? 7 : 6;
-      return hasNoEstimate(n) || isRoot(n) ? ' '.repeat(width + 1) : `${lpad(abbreviate(n.cardinality, 1000), width)} `;
+      return hasNoEstimate(n) || isRoot(n) ? ' '.repeat(width + 1) : lpad(abbreviate(n.cardinality, 1000), width + 1);
     });
   }
-  if (withBytes && !uncosted) addColumn(options.runtimeStatistics ? 'E-Bytes' : ' Bytes ', n => (hasBytes(n, nodes) && !isRoot(n) ? `${lpad(abbreviate(n.bytes, 1024), 6)} ` : '       '));
+  if (withBytes && !uncosted) addColumn(options.runtimeStatistics ? 'E-Bytes' : ' Bytes ', n => (hasBytes(n, nodes) && !isRoot(n) ? lpad(abbreviate(n.bytes, 1024), 7) : '       '));
   if (options.cost && !uncosted) addColumn(' Cost (%CPU)', n => (hasNoCost(n) ? ' '.repeat(12) : ` ${lpad(String(n.cost), 5)} ${lpad(isRoot(n) ? FULL_COST : cpuShare(n), 5)}`));
   if (options.cost && uncosted) addColumn(' Cost  ', n => (hasNoCost(n) ? '       ' : `${lpad(String(n.cost), 6)} `));
   if (options.time && !uncosted) addColumn(' Time     ', n => (hasNoCost(n) || isRoot(n) || (executed && n.cost === 0) ? ' '.repeat(10) : ' 00:00:01 '));
 
   const line = (cells: string[]): string => `|${cells.join('|')}|`;
   const rule = '-'.repeat(line(header).length);
-  const out: string[] = [insertsValues ? BLANK_LINE : `Plan hash value: ${plan.planHashValue}`, ...(insertsValues ? [] : [BLANK_LINE]), rule, line(header), rule];
+  const out: string[] = [...(plan.planHashValue === 0 ? [] : [`Plan hash value: ${plan.planHashValue}`]), BLANK_LINE, rule, line(header), rule];
   for (const row of body) out.push(line(row));
   out.push(rule);
 

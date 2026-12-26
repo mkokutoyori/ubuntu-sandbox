@@ -1,0 +1,77 @@
+
+
+Directory created.
+
+
+Table created.
+
+
+        ID NAME
+---------- ----------
+         1 alpha
+         3 c
+         5 x
+         6 x
+
+$
+$
+ LOG file opened at 12/26/26 T$
+$
+Total Number of Files=2$
+$
+Data File: a.csv$
+Data File: b.csv$
+$
+Log File: h1.log$
+$
+$
+$
+ LOG file opened at 12/26/26 T$
+$
+Bad File: h1.bad$
+$
+Field Definitions for table H1$
+  Record format DELIMITED BY NEWLINE$
+  Data in file has same endianness as the platform$
+  Rows with all null fields are accepted$
+$
+  Fields in Data Source: $
+$
+    ID                              CHAR (255)$
+      Terminated by ","$
+      Trim whitespace same as SQL Loader$
+    NAME                            CHAR (255)$
+      Terminated by ","$
+      Trim whitespace same as SQL Loader$
+KUP-04021: field formatting error for field NAME$
+KUP-04023: field start is after end of record$
+KUP-04101: record 2 rejected in file /tmp/xtd7/a.csv$
+KUP-04021: field formatting error for field NAME$
+KUP-04023: field start is after end of record$
+KUP-04101: record 2 rejected in file /tmp/xtd7/b.csv$
+
+
+Table altered.
+
+
+
+        ID NAME
+---------- ----------
+         3 c
+         5 x
+         6 x
+
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 2 rejected in file /tmp/xtd7/b.csv
+
+4
+
+
+Table dropped.
+
+
+Directory dropped.
+

@@ -1,0 +1,36 @@
+
+Table created.
+
+create table zsh2 sharing=metadata (a number)
+                          *
+ERROR at line 1:
+ORA-65021: illegal use of SHARING clause
+
+
+create table zsh3 sharing=zorg (a number)
+                          *
+ERROR at line 1:
+ORA-65014: invalid SHARING clause
+
+
+create table zsh4 sharing none (a number)
+                          *
+ERROR at line 1:
+ORA-02000: missing = keyword
+
+
+create table zsh5 (a number) sharing=none
+                             *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+
+Table dropped.
+
+drop table zsh2
+           *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+

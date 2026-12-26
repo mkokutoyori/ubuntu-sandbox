@@ -1,6 +1,6 @@
 import type { Direction } from '@/crypto/cipher/blockModes';
 import { createModeTransform } from '@/crypto/cipher/blockModes';
-import { ENC_SUITES, encAlgorithmNamed } from '@/network/crypto/openssl/OpenSslEnc';
+import { BLOCK_CIPHER_SUITES, canonicalCipherName } from '@/crypto/cipher/namedCiphers';
 import type { FileHandle, OpenFileOptions, RsyslogFiles } from '../engine/Host';
 import { binaryStringToBytes, fileTextToBytes } from '@/crypto/encoding';
 import { removeProviderPadding } from './Padding';
@@ -82,8 +82,8 @@ function gcryptSuite(algorithm: GcryptAlgorithm, mode: GcryptMode): CipherSuite 
 }
 
 function opensslSuite(name: string): CipherSuite | undefined {
-  const resolved = encAlgorithmNamed(name.toLowerCase());
-  const suite = resolved === undefined ? undefined : ENC_SUITES[resolved];
+  const resolved = canonicalCipherName(name);
+  const suite = resolved === undefined ? undefined : BLOCK_CIPHER_SUITES[resolved];
   if (suite === undefined) return undefined;
   const streamLike = suite.mode !== 'ecb' && suite.mode !== 'cbc';
   const blockSize = streamLike ? 1 : suite.family.blockSize;

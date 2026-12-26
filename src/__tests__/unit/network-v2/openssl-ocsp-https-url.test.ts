@@ -13,6 +13,7 @@ import { createResponse } from '@/network/http/semantics/types';
 import { HttpsServerSession } from '@/network/http/https/HttpsServerSession';
 import { pemToCert, pemToPrivateKey } from '@/network/pki/pem';
 import { fileTextToBytes } from '@/crypto/encoding';
+import { CA_COMMAND } from './_caConfiguration';
 
 beforeEach(() => { EquipmentRegistry.getInstance().clear(); });
 
@@ -24,10 +25,10 @@ async function lab(name: string) {
   await srv.executeCommand(`mkdir -p ${CA}`);
   await srv.executeCommand(`openssl req -x509 -newkey rsa:1024 -keyout ${CA}/ca.key -out ${CA}/ca.crt -days 365 -nodes -subj "/CN=Lab CA"`);
   await srv.executeCommand(`openssl req -new -newkey rsa:1024 -nodes -keyout /tmp/good.key -out /tmp/good.csr -subj "/CN=good.lab"`);
-  await srv.executeCommand(`openssl ca -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /tmp/good.csr -out /tmp/good.crt -days 30`);
+  await srv.executeCommand(`${CA_COMMAND} -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /tmp/good.csr -out /tmp/good.crt -days 30`);
   await srv.executeCommand(`openssl req -x509 -newkey rsa:1024 -keyout /tmp/resp.key -out /tmp/resp.crt -days 30 -nodes -subj "/CN=responder.lab"`);
   await srv.executeCommand(`openssl ocsp -issuer ${CA}/ca.crt -cert /tmp/good.crt -no_nonce -reqout /tmp/q.req`);
-  await srv.executeCommand(`openssl ocsp -reqin /tmp/q.req -index ${CA}/index.txt -CA ${CA}/ca.crt -rkey ${CA}/ca.key -respout /tmp/r.resp`);
+  await srv.executeCommand(`openssl ocsp -reqin /tmp/q.req -index ${CA}/index.txt -CA ${CA}/ca.crt -rsigner ${CA}/ca.crt -rkey ${CA}/ca.key -respout /tmp/r.resp`);
   const body = fileTextToBytes((srv as unknown as { executor: { vfs: { readFile(path: string): string | null } } }).executor.vfs.readFile('/tmp/r.resp')!);
   const certificate = pemToCert(await srv.executeCommand('cat /tmp/resp.crt'))!;
   const key = pemToPrivateKey(await srv.executeCommand('cat /tmp/resp.key'))!;

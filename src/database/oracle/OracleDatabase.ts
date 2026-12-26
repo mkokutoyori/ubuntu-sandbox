@@ -17,10 +17,13 @@ import { messageTranslatorOf } from './nls/MessageLanguage';
 import { offsetMinutesAt } from '@/network/core/time/TimeZoneRegistry';
 import { formatOracleOffset } from './time/OracleTimeZone';
 import type { JobQueueApi } from './packages/DbmsJobPackage';
+import type { SessionApi } from './packages/DbmsSessionPackage';
+import { rolesEnabledFor } from './security/enabledRoles';
 import { JobQueue } from './scheduler/JobQueue';
 import { hostOffsetSpec, hostTimestampTzText, hostZoneOf, hostWallDate, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
 
 import { IDLE_INSTANCE_ORACLE_PID, OracleInstance } from './OracleInstance';
+import { installPlanTable } from './plan/PlanTable';
 import { mountedRefusesChange, standbyRefusesStatement, readOnlyRefusal } from './dataguard/StandbyWriteGuard';
 import { idleInstanceRefuses, mountedRefusesQuery, unmountedRefusesQuery } from './MountedStateGuard';
 import type { ActiveSessionInfo } from './security/SessionLimitTracker';
@@ -48,7 +51,7 @@ import { mandatorilyAuditedPackageOwner } from './security/audit/unified/Unified
 import { auditActionNumber } from './security/audit/classic/AuditActionCatalog';
 import { OracleLexer } from './OracleLexer';
 import { OracleParser } from './OracleParser';
-import type { DbLinkCaller, SqlCommandHost, TriggerFiring } from './SqlCommandHost';
+import type { DbLinkCaller, DirectoryAccess, SqlCommandHost, TriggerFiring } from './SqlCommandHost';
 import type { ClientProgram } from '@/network/equipment/HostCapabilities';
 import type {
   LockTableStatement, CreateFlashbackArchiveStatement, DropFlashbackArchiveStatement,
@@ -98,7 +101,7 @@ import { effectiveParameterValue, paramType } from './views/_params';
 import { DDL_LOGGING_PARAMETER, loggedDdlText } from './alert/DdlLog';
 import { isInitializationParameter, requireAcceptableSessionValue, requireWellFormedSettings } from './session/SessionSettings';
 import { requirePermittedValue } from './parameterValidValues';
-import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFileOsLines, osAdditionalInformation, osErrorLines } from './OracleConfig';
+import { ORACLE_CONFIG, DEFAULT_EDITION, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFileOsLines, osAdditionalInformation, osErrorLines } from './OracleConfig';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { TimerSet } from '@/events/TimerSet';
 import { ParserError } from '../engine/parser/ParserError';
@@ -351,6 +354,7 @@ export class OracleDatabase implements SqlCommandHost {
   /** User-defined packages, keyed "SCHEMA.NAME". */
   private userPackages: Map<string, UserPackage> = new Map();
   /** Per-session (per-executor) package instantiation state. */
+  private readonly deferredToCallEnd = new WeakMap<object, (() => void)[]>();
   private packageSessionStates: WeakMap<object, Map<string, PackageSessionState>> = new WeakMap();
   /** Last unit compiled in this session — what SHOW ERRORS reports on. */
 
@@ -404,7 +408,7 @@ export class OracleDatabase implements SqlCommandHost {
     });
     session.timeZone = hostOffsetSpec(this.instance.hostClock());
     session.nls.open(name => this.instance.getParameter(name), args.osCtx.nls);
-    session.setEnabledRoles(this.resolveDefaultRoles(args.username.toUpperCase()));
+    session.setEnabledRoles(args.username.toUpperCase() === 'SYS' ? [] : this.resolveDefaultRoles(args.username.toUpperCase()));
     this.sessions.set(args.sid, session);
     session.onApplicationIdentityChange(() => this.consumerGroupSwitcher.remap(args.sid));
     if (args.type !== 'BACKGROUND') {
@@ -989,6 +993,7 @@ export class OracleDatabase implements SqlCommandHost {
       });
     }
     this.catalog = shared?.catalog ?? new OracleCatalog(this.storage, this.instance);
+    if (!shared) installPlanTable(this.storage, this.catalog);
     this.instance.onInstanceEvent(event => this.fireInstanceTriggers(event));
     this.instance.lockManager.setObjectIdResolver((schema, table) => this.catalog.objectIdOf(schema, table));
     this.securityEngine = new SecurityEngine(this.catalog);
@@ -1032,6 +1037,7 @@ export class OracleDatabase implements SqlCommandHost {
       authenticationType: s.authenticationType,
       clientCharacterSet: s.clientCharacterSet,
       networkServices: s.networkServices,
+      sqlTrace: s.sqlTrace,
       networkProtocol: s.networkProtocol,
       userenv: (attribute: string) => s.userenv(attribute),
     })));
@@ -1546,7 +1552,7 @@ export class OracleDatabase implements SqlCommandHost {
       const offset = typeof position === 'number' ? position : position?.offset;
       if (error instanceof Error && offset !== undefined && offset < unterminated.position.offset) return error;
     }
-    return oracleFailure(ORACLE_ERRORS.ORA_01756);
+    return oracleFailureAt(unterminated.position.offset, ORACLE_ERRORS.ORA_01756);
   }
 
   /**
@@ -1719,7 +1725,11 @@ export class OracleDatabase implements SqlCommandHost {
 
     if (this.instance.state === 'SHUTDOWN' && idleInstanceRefuses(trimmed)) throw oracleFailure([ORACLE_ERRORS.ORA_01034, ...LOGON_WITHOUT_SESSION].join('\n'));
 
-    if (/^CALL\s/i.test(trimmed)) return executor.runCursor(sent, CALL_COMMAND_TYPE, () => this.executeCall(executor, trimmed));
+    if (/^CALL\s/i.test(trimmed)) {
+      const unclosed = this.lexer.tokenize(trimmed).find(isUnterminatedString);
+      if (unclosed !== undefined) throw oracleFailureAt(unclosed.position.offset, ORACLE_ERRORS.ORA_01756);
+      return executor.runCursor(sent, CALL_COMMAND_TYPE, () => this.executeCall(executor, trimmed));
+    }
 
     if (this.instance.state === 'MOUNT' && mountedRefusesChange(trimmed)) throw oracleFailure(ORACLE_ERRORS.ORA_01109);
     if (this.instance.isOpen && (this.instance.databaseRole === 'PHYSICAL STANDBY' || this.instance.openReadOnly)
@@ -1749,12 +1759,6 @@ export class OracleDatabase implements SqlCommandHost {
       )
       : this.routePlsql(executor, trimmed, upper, sliceMs);
     if (plsql) return plsql;
-
-    // CREATE TABLE … ORGANIZATION EXTERNAL — the base CREATE TABLE parser
-    // does not model the external-table clause, so it is registered here.
-    if (/^CREATE\s+TABLE\b.*ORGANIZATION\s+EXTERNAL/is.test(upper)) {
-      return this.createExternalTable(executor, trimmed);
-    }
 
     const tokens = this.lexer.tokenize(trimmed);
     const unterminated = tokens.find(isUnterminatedString);
@@ -2239,6 +2243,9 @@ export class OracleDatabase implements SqlCommandHost {
       case 'SQL_TRACE': case 'EVENTS':
         if (!this.securityEngine.privileges.hasSystemPrivilege(ctx.currentUser.toUpperCase(), 'ALTER SESSION')) throw oracleFailure(ORACLE_ERRORS.ORA_01031);
         return undefined;
+      case 'EDITION':
+        if (value !== DEFAULT_EDITION) throw oracleFailure(ORACLE_ERRORS.ORA_38802);
+        return undefined;
       case 'ISOLATION_LEVEL':
         if (ctx.currentUser.toUpperCase() === 'SYS' && value === 'SERIALIZABLE') throw oracleFailure(ORACLE_ERRORS.ORA_08178);
         return undefined;
@@ -2307,6 +2314,9 @@ export class OracleDatabase implements SqlCommandHost {
     const callScope = executor.openCallScope();
 
     const conclude = (outcome: PlsqlRunOutcome): ResultSet => {
+      const deferred = this.deferredToCallEnd.get(executor) ?? [];
+      this.deferredToCallEnd.delete(executor);
+      for (const run of deferred) run();
       const refused = blockCompilationMessage(outcome);
       if (refused !== null) return emptyResult(refused);
       if (!outcome.ok && outcome.error) {
@@ -2443,17 +2453,18 @@ export class OracleDatabase implements SqlCommandHost {
       isServerOutput: () => !!ctx.serverOutput,
       formatDate: (date: Date) => {
         const session = ctx.session as { nlsDateFormat?: string; nlsTimestampFormat?: string; nlsTimestampTzFormat?: string; nls?: NlsSettings } | undefined;
-        const language = session?.nls?.get('NLS_DATE_LANGUAGE');
-        if (!(date instanceof DateTimeValue) || date.kind === 'DATE') return renderDateFormat(date, session?.nlsDateFormat ?? DEFAULT_DATE_FORMAT, 'date', { language });
+        const locale = session?.nls?.dateTextLocale() ?? {};
+        if (!(date instanceof DateTimeValue) || date.kind === 'DATE') return renderDateFormat(date, session?.nlsDateFormat ?? DEFAULT_DATE_FORMAT, 'date', locale);
         const zoned = date.kind === 'TIMESTAMP WITH TIME ZONE';
         const format = zoned ? session?.nlsTimestampTzFormat ?? `${DEFAULT_TIMESTAMP_FORMAT} TZR` : session?.nlsTimestampFormat ?? DEFAULT_TIMESTAMP_FORMAT;
-        return renderDateFormat(date, withFractionDigits(format, date.fraction?.length ?? 0), 'timestamp', { language, fraction: date.fraction, zone: zoned ? date.zone ?? '+00:00' : undefined });
+        return renderDateFormat(date, withFractionDigits(format, date.fraction?.length ?? 0), 'timestamp', { ...locale, fraction: date.fraction, zone: zoned ? date.zone ?? '+00:00' : undefined });
       },
       parseDateTime: (text: string, kind: DateTimeKind) => {
-        const session = ctx.session as { nlsDateFormat?: string; nlsTimestampFormat?: string } | undefined;
+        const session = ctx.session as { nlsDateFormat?: string; nlsTimestampFormat?: string; nls?: NlsSettings } | undefined;
+        const locale = session?.nls?.dateTextLocale();
         return kind === 'DATE'
-          ? parseDateText(text, tokenizeDateInputFormat(session?.nlsDateFormat ?? DEFAULT_DATE_FORMAT))
-          : parseTimestampText(text, session?.nlsTimestampFormat ?? DEFAULT_TIMESTAMP_FORMAT);
+          ? parseDateText(text, tokenizeDateInputFormat(session?.nlsDateFormat ?? DEFAULT_DATE_FORMAT), locale)
+          : parseTimestampText(text, session?.nlsTimestampFormat ?? DEFAULT_TIMESTAMP_FORMAT, locale);
       },
       numberText: (value: number) => implicitCharacterText(value, (ctx.session as { nls?: NlsSettings } | undefined)?.nls?.numberLocale()),
       currentSchema: () => ctx.currentSchema ?? 'SYS',
@@ -2473,6 +2484,7 @@ export class OracleDatabase implements SqlCommandHost {
         nowMs: () => this.instance.hostClock().nowMs(),
         sessionTimeZone: () => executor.oracleClock().sessionTimeZone,
       },
+      session: this.sessionApiOf(executor),
       jobQueue: this.jobQueueOf(executor),
       returnResult: cursor => executor.noteImplicitResult({ isQuery: true, columns: (cursor.columnMeta ?? []) as ColumnMeta[], rows: (cursor.rows ?? []).slice(cursor.position + 1).map(row => row.map(cell => this.scalarToCell(cell))) as Row[] }),
       columnType: dottedName => this.anchoredColumnType((ctx.currentSchema ?? 'SYS').toUpperCase(), dottedName),
@@ -2482,6 +2494,30 @@ export class OracleDatabase implements SqlCommandHost {
     };
     host.dynamicSql = this.dynamicSqlOf(executor, host);
     return { host };
+  }
+
+  private sessionApiOf(executor: OracleExecutor): SessionApi | undefined {
+    const context = executor.getContext();
+    const session = context.session as import('./security/OracleSession').OracleSession | undefined;
+    if (session === undefined) return undefined;
+    return {
+      run: statement => { this.executeSql(executor, statement); },
+      afterCall: run => { this.deferredToCallEnd.set(executor, [...(this.deferredToCallEnd.get(executor) ?? []), run]); },
+      enabledRoles: () => rolesEnabledFor(this.catalog, session.sessionUser, session.getEnabledRoles()),
+      get underDefinerRights() { return session.underDefinerRights; },
+      mayAlterSession: () => this.securityEngine.privileges.hasSystemPrivilege(session.currentUser.toUpperCase(), 'ALTER SESSION', session.getEnabledRoles()),
+      resetPackages: () => {
+        this.packageSessionStates.delete(executor);
+        executor.serverOutput.clear();
+        executor.updateContext({ dbmsOutputDisabled: true });
+      },
+      trace: settings => { session.sqlTrace = settings; },
+      isAlive: (sid, serial) => [...this.sessions.values()].some(other => other.sid === sid && other.serial === serial),
+      identity: () => ({ processId: this.instance.auditProcessOf(session.sid)?.spid ?? 0, sid: session.sid, serial: session.serial }),
+      contextEntries: () => session.listContextEntries(),
+      editionExists: name => name === DEFAULT_EDITION,
+      userExists: name => this.catalog.userExists(name),
+    };
   }
 
   private jobQueueOf(executor: OracleExecutor): JobQueueApi {
@@ -2511,18 +2547,13 @@ export class OracleDatabase implements SqlCommandHost {
     };
   }
 
-  canAccessDirectory(user: string, dirName: string, access: 'READ' | 'WRITE'): boolean {
+  canAccessDirectory(user: string, dirName: string, access: DirectoryAccess): boolean {
     const { privileges } = this.securityEngine;
     return privileges.hasSystemPrivilege(user, 'CREATE ANY DIRECTORY') || privileges.hasObjectPrivilege(user, access, 'SYS', dirName.toUpperCase());
   }
 
   seesDirectory(user: string, dirName: string): boolean {
     return this.canAccessDirectory(user, dirName, 'READ') || this.canAccessDirectory(user, dirName, 'WRITE');
-  }
-
-  private requireVisibleDirectory(user: string, dirName: string): void {
-    if (this.catalog.getDirectory(dirName.toUpperCase()) && this.seesDirectory(user, dirName)) return;
-    throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_06564), oracleError(ORACLE_ERRORS.ORA_06564, dirName.toUpperCase()));
   }
 
   private anchoredColumnType(currentSchema: string, dottedName: string): TypeRef | null {
@@ -2743,6 +2774,7 @@ export class OracleDatabase implements SqlCommandHost {
     const dot = name.lastIndexOf('.');
     if (eventFunction(name.toUpperCase()) !== undefined || isDynamicSqlFunction(name)) return true;
     if (dot > 0 && this.packageDeclaresFunction(executor as OracleExecutor, name.slice(0, dot), name.slice(dot + 1))) return true;
+    if (dot > 0 && builtinPackageRegistry.resolve(name.toUpperCase().replace(/^SYS\./, ''))?.returnType !== undefined) return true;
     return this.resolveStoredUnit(schema, name)?.type === 'FUNCTION';
   }
 
@@ -3085,103 +3117,6 @@ export class OracleDatabase implements SqlCommandHost {
     const sql = /^\s*create\b/i.test(written) ? written : `create ${written}`;
     const statement = new OracleParser().parse(new OracleLexer().tokenize(sql));
     return statement.type === 'CreateTypeStatement' && this.compileType(statement, sql, type);
-  }
-
-  /**
-   * Parse a CREATE TABLE … ORGANIZATION EXTERNAL and register it in
-   * the ExternalTableRegistry. Accepts a small but realistic subset:
-   * the DEFAULT DIRECTORY, optional ACCESS PARAMETERS block, and the
-   * LOCATION list.
-   */
-  private createExternalTable(executor: OracleExecutor, sql: string): ResultSet {
-    const ctx = executor.getContext();
-    const head = sql.match(/^CREATE\s+TABLE\s+(?:([\w$#\uE000-\uEFFF]+)\s*\.\s*)?([\w$#\uE000-\uEFFF]+)\b/i);
-    if (!head) return emptyResult('ORA-00942: table or view does not exist');
-    const owner = (head[1] ?? ctx.currentSchema).toUpperCase();
-    const name = head[2].toUpperCase();
-    const typeMatch = sql.match(/ORGANIZATION\s+EXTERNAL\s*\(\s*TYPE\s+(ORACLE_LOADER|ORACLE_DATAPUMP|ORACLE_HIVE|ORACLE_HDFS|ORACLE_BIGDATA)/i);
-    const type = (typeMatch?.[1] ?? 'ORACLE_LOADER').toUpperCase() as 'ORACLE_LOADER';
-    const defDir = sql.match(/DEFAULT\s+DIRECTORY\s+(\w+)/i);
-    const accessParams = sql.match(/ACCESS\s+PARAMETERS\s*\(([\s\S]*?)\)\s*LOCATION/i);
-    const locs = sql.match(/LOCATION\s*\(([^)]+)\)/i);
-    if (defDir) this.requireVisibleDirectory(ctx.currentUser, defDir[1]);
-
-    // Create the backing storage table by reusing the standard CREATE TABLE
-    // path on just the column list (the prefix before ORGANIZATION EXTERNAL).
-    // This is what makes `SELECT * FROM ext_table` resolve and type its
-    // columns — no duplicated DDL/type logic. The external metadata below
-    // turns it into a file-backed (read-on-query) table.
-    const colList = extractBalancedParens(sql, head[0].length);
-    if (colList) {
-      const plain = `CREATE TABLE ${head[1] ? `${head[1]}.` : ''}${head[2]} ${colList}`;
-      const stmts = new OracleParser().parseMultiple(this.lexer.tokenize(plain));
-      if (stmts.length) executor.execute(stmts[0]);
-    }
-
-    this.instance.externalTables.registerTable({
-      owner, tableName: name, typeName: type,
-      defaultDirectoryName: defDir?.[1] ?? 'DATA_PUMP_DIR',
-      accessParameters: accessParams?.[1].trim() ?? '',
-    });
-    if (locs) {
-      for (const raw of locs[1].split(',')) {
-        const cleaned = raw.trim().replace(/^['"]|['"]$/g, '');
-        if (cleaned) this.instance.externalTables.addLocation(owner, name, cleaned);
-      }
-    }
-    // Eager first load so the rows are queryable immediately; subsequent
-    // SELECTs re-read the file (reloadExternalTable) for read-on-query
-    // freshness.
-    this.loadExternalTableData(owner, name);
-    return emptyResult('Table created.');
-  }
-
-  /**
-   * Re-read an external table's location file(s) from the host filesystem
-   * (via the directory object) and replace the backing storage rows — the
-   * read-on-query behaviour of a real ORACLE_LOADER external table. A
-   * no-op for non-external tables, and tolerant of a missing directory or
-   * file (the table simply reads as empty, like a real one whose file is
-   * absent until queried with stricter settings).
-   */
-  reloadExternalTable(schema: string, table: string, requestingUser: string): void {
-    if (this.instance.externalTables.isExternal(schema, table)) {
-      this.loadExternalTableData(schema.toUpperCase(), table.toUpperCase(), requestingUser);
-    }
-  }
-
-  private loadExternalTableData(owner: string, name: string, requestingUser?: string): void {
-    const meta = this.instance.externalTables.getTables()
-      .find(t => t.owner === owner && t.tableName === name);
-    const tableMeta = this.storage.getTableMeta(owner, name);
-    if (!meta || !tableMeta) return;
-    const locations = this.instance.externalTables.getLocations()
-      .filter(l => l.owner === owner && l.tableName === name);
-    const { terminator, skip, enclosure } = parseExternalAccessParameters(meta.accessParameters);
-
-    const rows: import('../engine/storage/BaseStorage').CellValue[][] = [];
-    for (const loc of locations) {
-      if (requestingUser) this.requireVisibleDirectory(requestingUser, loc.directoryName);
-      if (requestingUser && !this.canAccessDirectory(requestingUser, loc.directoryName, 'READ')) {
-        throw new OracleError(29913,
-          'error in executing ODCIEXTTABLEOPEN callout\nORA-29289: directory access denied');
-      }
-      const dir = this.catalog.getDirectory(loc.directoryName);
-      if (!dir) continue;
-      const path = `${dir.path.replace(/\/+$/, '')}/${loc.location}`;
-      const content = this.instance.readDeviceFile(path);
-      if (content === null) continue;
-      const lines = content.split('\n');
-      for (let i = skip; i < lines.length; i++) {
-        const line = lines[i];
-        // A trailing newline yields a final empty line that is not a record.
-        if (line === '' && i === lines.length - 1) continue;
-        rows.push(splitExternalRecord(line, terminator, enclosure)
-          .map((field, idx) => coerceExternalField(field, tableMeta.columns[idx]?.dataType.baseType)));
-      }
-    }
-    this.storage.deleteRows(owner, name, () => true);
-    if (rows.length) this.storage.insertRows(owner, name, rows);
   }
 
   namesStoredUnit(schema: string, name: string): boolean {
@@ -4034,6 +3969,7 @@ export class OracleDatabase implements SqlCommandHost {
     const schema = (match[2] || executor.getContext().currentSchema || 'SYS').toUpperCase();
     const name = match[3].toUpperCase();
     executor.refuseFixedView('CreateTriggerStatement', { schema: match[8], name: match[9] });
+    executor.refuseExternalTable(match[8], match[9]);
     executor.requireCreatePrivilege(schema, 'CREATE TRIGGER', 'CREATE ANY TRIGGER');
     const written = match[4].toUpperCase().replace(/\s+/g, ' ');
     const declaresPoints = written === 'FOR';
@@ -4289,68 +4225,4 @@ export class OracleDatabase implements SqlCommandHost {
     if (body.includes('=>')) return []; // Named-arg call — use parseNamedArgs.
     return body.split(',').map(p => OracleDatabase.unquote(p));
   }
-}
-
-// ── External-table helpers (file-backed ORACLE_LOADER) ────────────────
-
-/** First balanced `( … )` group at/after `fromIndex`, or null. */
-function extractBalancedParens(sql: string, fromIndex: number): string | null {
-  const start = sql.indexOf('(', fromIndex);
-  if (start < 0) return null;
-  let depth = 0;
-  for (let i = start; i < sql.length; i++) {
-    if (sql[i] === '(') depth++;
-    else if (sql[i] === ')') { depth--; if (depth === 0) return sql.slice(start, i + 1); }
-  }
-  return null;
-}
-
-/**
- * Parse the ORACLE_LOADER ACCESS PARAMETERS the loader honours: the field
- * terminator, an optional enclosure character, and a header SKIP count.
- * Defaults to comma-separated, matching the common CSV lab case.
- */
-function parseExternalAccessParameters(params: string): { terminator: string; skip: number; enclosure: string | null } {
-  const term = params.match(/(?:FIELDS\s+)?TERMINATED\s+BY\s+'([^']*)'/i);
-  const skipM = params.match(/SKIP\s+(\d+)/i);
-  const enc = params.match(/(?:OPTIONALLY\s+)?ENCLOSED\s+BY\s+'([^']*)'/i);
-  return {
-    terminator: term ? term[1].replace(/\\t/g, '\t').replace(/\\n/g, '\n') || ',' : ',',
-    skip: skipM ? parseInt(skipM[1], 10) : 0,
-    enclosure: enc ? enc[1] : null,
-  };
-}
-
-/** Split one record into fields, honouring an optional enclosure character. */
-function splitExternalRecord(line: string, terminator: string, enclosure: string | null): string[] {
-  if (!enclosure) return line.split(terminator);
-  const out: string[] = [];
-  let cur = '';
-  let inQuote = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (inQuote) {
-      if (ch === enclosure) {
-        if (line[i + 1] === enclosure) { cur += enclosure; i++; } // doubled = literal
-        else inQuote = false;
-      } else cur += ch;
-    } else if (ch === enclosure) {
-      inQuote = true;
-    } else if (line.startsWith(terminator, i)) {
-      out.push(cur); cur = ''; i += terminator.length - 1;
-    } else cur += ch;
-  }
-  out.push(cur);
-  return out;
-}
-
-/** Coerce a raw text field to the target column's category (numbers parsed). */
-function coerceExternalField(raw: string, baseType?: string): string | number | null {
-  const v = raw.trim();
-  if (v === '') return null;
-  if (baseType === 'NUMERIC' || baseType === 'FLOAT' || baseType === 'DOUBLE') {
-    const n = Number(v);
-    return Number.isNaN(n) ? null : n;
-  }
-  return v;
 }

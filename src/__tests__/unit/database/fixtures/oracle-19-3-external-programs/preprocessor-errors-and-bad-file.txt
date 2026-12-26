@@ -1,0 +1,88 @@
+
+
+
+Directory created.
+
+
+Directory created.
+
+
+Table created.
+
+select * from zy
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEFETCH callout
+ORA-29400: data cartridge error
+KUP-04095: preprocessor command /tmp/xtp3/ko.sh encountered error "panne
+"
+
+
+  Rows with all null fields are accepted$
+$
+  Fields in Data Source: $
+$
+    ID                              CHAR (255)$
+      Terminated by ","$
+      Trim whitespace same as SQL Loader$
+    NOM                             CHAR (255)$
+      Terminated by ","$
+      Trim whitespace same as SQL Loader$
+KUP-04095: preprocessor command /tmp/xtp3/ko.sh encountered error "panne$
+"$
+
+
+Table altered.
+
+
+        ID NOM
+---------- --------------------
+         2 deux
+
+      Terminated by ","$
+      Trim whitespace same as SQL Loader$
+error processing column ID in row 1 for datafile /tmp/xtp3/a.csv$
+ORA-01722: invalid number$
+
+x,un
+
+
+Table altered.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+        ID NOM
+---------- --------------------
+         2 deux
+
+
+Grant succeeded.
+
+
+        ID NOM
+---------- --------------------
+         2 deux
+
+
+User dropped.
+
+
+Table dropped.
+
+
+Directory dropped.
+
+
+Directory dropped.
+

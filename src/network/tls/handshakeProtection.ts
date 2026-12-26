@@ -1,5 +1,5 @@
 import { deriveRecordKeys, sealRecord, openRecord } from './recordProtection';
-import { fragmentAsRecords, reassembleRecords, type TlsRecord } from './recordLayer';
+import { fragmentAsRecords, paddedToBlock, reassembleRecords, type TlsRecord } from './recordLayer';
 import type { CipherSuite } from './types';
 import { concatBytes } from '@/crypto/encoding';
 
@@ -15,11 +15,11 @@ export interface OpenedFlight {
 }
 
 export function sealFlight(
-  secret: string, suite: CipherSuite, startSeq: number, plaintext: Uint8Array, maxFragment?: number,
+  secret: string, suite: CipherSuite, startSeq: number, plaintext: Uint8Array, maxFragment?: number, paddingBlock = 0,
 ): SealedFlight {
   const keys = deriveRecordKeys(secret, suite);
   let seq = startSeq;
-  const records = fragmentAsRecords('handshake', plaintext, true, maxFragment).map((record) => sealRecord(keys, seq++, record));
+  const records = fragmentAsRecords('handshake', plaintext, true, maxFragment).map((record) => sealRecord(keys, seq++, paddedToBlock(record, paddingBlock)));
   return { records, nextSeq: seq };
 }
 

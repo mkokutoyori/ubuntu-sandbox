@@ -49,7 +49,7 @@ describe('openssl s_server', () => {
     const srv = await lab();
     expect(await sh(srv, `openssl s_server -accept 4433 -cert ${PKI}/s.crt -key ${PKI}/s.key -www`)).toContain('ACCEPT');
     const out = await sh(srv, `${GET} | openssl s_client -connect 127.0.0.1:4433`);
-    expect(out).toContain('s_server -accept 4433 -www');
+    expect(out).toContain('-accept 4433 -cert /etc/ssl/pki/s.crt -key /etc/ssl/pki/s.key -www');
   });
 
   it("l'écoute est visible dans ss -ltn", async () => {
@@ -64,7 +64,7 @@ describe('openssl s_server', () => {
     const relay = await startTcpRelay(srv.getTcpStack(), '127.0.0.1', 4433);
     const real = await realClient(relay.port, 'GET / HTTP/1.0\r\n\r\n');
     relay.stop();
-    expect(real).toContain('s_server -accept 4433 -www');
+    expect(real).toContain('-accept 4433 -cert /etc/ssl/pki/s.crt -key /etc/ssl/pki/s.key -www');
   }, 40000);
 
   it('-WWW sert un fichier du répertoire courant et 404 sinon', async () => {
@@ -103,11 +103,11 @@ describe('openssl s_server', () => {
     expect(withCert).toContain('s_server -accept 4435');
   });
 
-  it('-Verify refuse un certificat client signé par une autre autorité', async () => {
+  it('-Verify -verify_return_error refuse un certificat client signé par une autre autorité', async () => {
     const srv = await lab();
     await sh(srv, `openssl req -x509 -newkey rsa:2048 -keyout ${PKI}/ca.key -out ${PKI}/ca.crt -days 30 -nodes -subj "/CN=Client CA"`);
     await sh(srv, `openssl req -x509 -newkey rsa:2048 -keyout ${PKI}/rogue.key -out ${PKI}/rogue.crt -days 30 -nodes -subj "/CN=rogue"`);
-    await sh(srv, `openssl s_server -accept 4435 -cert ${PKI}/s.crt -key ${PKI}/s.key -www -Verify 1 -CAfile ${PKI}/ca.crt`);
+    await sh(srv, `openssl s_server -accept 4435 -cert ${PKI}/s.crt -key ${PKI}/s.key -www -Verify 1 -verify_return_error -CAfile ${PKI}/ca.crt`);
     const out = await sh(srv, `${GET} | openssl s_client -connect 127.0.0.1:4435 -cert ${PKI}/rogue.crt -key ${PKI}/rogue.key`);
     expect(out).not.toContain('s_server -accept 4435');
   });

@@ -1,11 +1,14 @@
 import { certToPem } from '@/network/pki/pem';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { bytesToHex, hexToBytes } from '@/crypto/encoding';
-import { materialToPublicKey, bitLength } from '@/crypto/rsa';
 import { signatureToDer } from '@/network/pki/der/X509Der';
-import type { PkiPublicKey, PkiSignatureAlgorithm } from '@/network/pki/PkiKeyPair';
+import type { PkiSignatureAlgorithm } from '@/network/pki/PkiKeyPair';
+import { signatureScheme } from '@/network/pki/signatureAlgorithms';
+import { publicKeyAlgorithmName, publicKeyBits } from './KeyText';
+import { children, integerValue, parseDer } from '@/network/pki/der/Asn1';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
-import { opensslDistinguishedName } from '@/network/pki/der/DistinguishedName';
+import { ONE_LINE_NAME, printedName, type NamePrintingStyle } from '@/network/pki/der/NamePrinting';
+import { factsOf } from '@/network/pki/validation/CertificateFacts';
 
 
 export function colonHexLines(bytes: Uint8Array, perLine: number, indent: string): string[] {
@@ -19,6 +22,7 @@ export function colonHexLines(bytes: Uint8Array, perLine: number, indent: string
 }
 
 export function labeledBignumLines(label: string, value: bigint): string[] {
+  if (value === 0n) return [`${label} 0`];
   if (value < 0x10000000000000000n) return [`${label} ${value.toString()} (0x${value.toString(16)})`];
   return [label, ...colonHexLines(signedMagnitude(value.toString(16)), 15, '    ')];
 }
@@ -32,58 +36,49 @@ function signedMagnitude(hex: string): Uint8Array {
   return magnitude;
 }
 
-export function publicKeyTextLines(key: PkiPublicKey): string[] {
-  const rsa = materialToPublicKey(key.material);
-  if (rsa) {
-    return [
-      '        Subject Public Key Info:',
-      '            Public Key Algorithm: rsaEncryption',
-      `                Public-Key: (${bitLength(rsa.n)} bit)`,
-      '                Modulus:',
-      ...colonHexLines(signedMagnitude(rsa.n.toString(16)), 15, '                    '),
-      `                Exponent: ${rsa.e} (0x${rsa.e.toString(16)})`,
-    ];
-  }
-  const edwards = /^ed25519-pub:([0-9a-fA-F]+)$/.exec(key.material);
-  if (edwards) {
-    return [
-      '        Subject Public Key Info:',
-      '            Public Key Algorithm: ED25519',
-      '                ED25519 Public-Key:',
-      '                pub:',
-      ...colonHexLines(hexToBytes(edwards[1]), 15, '                    '),
-    ];
-  }
-  const point = /^ec-pub:([0-9a-fA-F]+)$/.exec(key.material);
-  if (point) {
-    return [
-      '        Subject Public Key Info:',
-      '            Public Key Algorithm: id-ecPublicKey',
-      '                Public-Key: (256 bit)',
-      '                pub:',
-      ...colonHexLines(hexToBytes(point[1]), 15, '                    '),
-      '                ASN1 OID: prime256v1',
-      '                NIST CURVE: P-256',
-    ];
-  }
-  return ['        Subject Public Key Info:', `            Public Key Algorithm: ${key.algorithm}`];
+export function signatureName(algorithm: PkiSignatureAlgorithm): string {
+  return signatureScheme(algorithm)?.pss === undefined ? algorithm : 'rsassaPss';
+}
+
+export function pssLines(algorithm: PkiSignatureAlgorithm, indent: string): string[] {
+  const scheme = signatureScheme(algorithm);
+  if (scheme?.pss === undefined || scheme.digest === null) return [];
+  const shown = (digest: string): string => (digest === 'sha1' ? 'sha1 (default)' : digest);
+  const salt = scheme.pss.saltLength.toString(16).toUpperCase();
+  return [
+    `Hash Algorithm: ${shown(scheme.digest)}`, `Mask Algorithm: mgf1 with ${shown(scheme.pss.maskDigest)}`,
+    ` Salt Length: 0x${scheme.pss.saltLength === 20 ? '14 (default)' : salt.padStart(salt.length + (salt.length % 2), '0')}`, 'Trailer Field: 0x01 (default)',
+  ].map((row) => `${indent}${row}`);
+}
+
+export function embeddedAlgorithmLines(algorithm: PkiSignatureAlgorithm): string[] {
+  const parameters = pssLines(algorithm, '        ');
+  return [`        Signature Algorithm: ${signatureName(algorithm)}${parameters.length === 0 ? '' : '        '}`, ...parameters];
 }
 
 export function signatureTextLines(algorithm: string, signature: string): string[] {
-  const bytes = signatureToDer(algorithm as PkiSignatureAlgorithm, signature);
-  return [`    Signature Algorithm: ${algorithm}`, '    Signature Value:', ...colonHexLines(bytes, 18, '        ')];
+  return [
+    `    Signature Algorithm: ${signatureName(algorithm)}`, `    Signature Value:${signatureScheme(algorithm)?.pss === undefined ? '' : '        '}`, ...pssLines(algorithm, '        '),
+    ...signatureValueLines(algorithm, signature),
+  ];
 }
 
-export function peerChainLines(chain: readonly X509Certificate[], formatDate: (ms: number) => string, withCertificates = false): string[] {
+function signatureValueLines(algorithm: string, signature: string): string[] {
+  const encoded = signatureToDer(algorithm, signature);
+  if (signatureScheme(algorithm)?.key !== 'dsa') return colonHexLines(encoded, 18, '        ');
+  const [r, s] = children(parseDer(encoded)).map(integerValue);
+  return [...labeledBignumLines('r:   ', r), ...labeledBignumLines('s:   ', s)].map((row) => `        ${row}`);
+}
+
+export function peerChainLines(chain: readonly X509Certificate[], withCertificates = false, style: NamePrintingStyle = ONE_LINE_NAME): string[] {
   const lines: string[] = [];
   chain.forEach((cert, depth) => {
-    const rsa = materialToPublicKey(cert.publicKey.material);
-    const keyText = rsa ? `rsaEncryption, ${bitLength(rsa.n)} (bit)`
-      : cert.publicKey.algorithm === 'ed25519' ? 'ED25519, 256 (bit)' : 'id-ecPublicKey, 256 (bit)';
-    const sigalg = cert.signatureAlgorithm === 'sha256WithRSAEncryption' ? 'RSA-SHA256' : cert.signatureAlgorithm;
-    lines.push(` ${depth} s:${opensslDistinguishedName(cert.subject)}`, `   i:${opensslDistinguishedName(cert.issuer)}`,
+    const keyText = `${publicKeyAlgorithmName(cert.publicKey)}, ${publicKeyBits(cert.publicKey)} (bit)`;
+    const sigalg = signatureScheme(cert.signatureAlgorithm)?.shortName ?? cert.signatureAlgorithm;
+    const { subjectNode, issuerNode } = factsOf(cert);
+    lines.push(`${String(depth).padStart(2)} s:${printedName(subjectNode, style)}`, `   i:${printedName(issuerNode, style)}`,
       `   a:PKEY: ${keyText}; sigalg: ${sigalg}`,
-      `   v:NotBefore: ${formatDate(cert.notBefore)}; NotAfter: ${formatDate(cert.notAfter)}`,
+      `   v:NotBefore: ${opensslDate(cert.notBefore)}; NotAfter: ${opensslDate(cert.notAfter)}`,
       ...(withCertificates ? [certToPem(cert).trimEnd()] : []));
   });
   return lines;
@@ -91,10 +86,11 @@ export function peerChainLines(chain: readonly X509Certificate[], formatDate: (m
 
 export function opensslHexDump(bytes: Uint8Array, indent: string): string[] {
   const lines: string[] = [];
-  for (let offset = 0; offset < bytes.length; offset += 16) {
-    const row = bytes.slice(offset, offset + 16);
+  const width = 16 - Math.floor((indent.length - Math.min(indent.length, 6) + 3) / 4);
+  for (let offset = 0; offset < bytes.length; offset += width) {
+    const row = bytes.slice(offset, offset + width);
     let hex = '';
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < width; i++) {
       hex += i < row.length ? `${bytesToHex(row.slice(i, i + 1))}${i === 7 ? '-' : ' '}` : '   ';
     }
     const ascii = Array.from(row, (b) => (b >= 0x20 && b <= 0x7e ? String.fromCharCode(b) : '.')).join('');
@@ -112,7 +108,26 @@ export function opensslDate(ms: number): string {
     + `${p(d.getUTCSeconds())} ${d.getUTCFullYear()} GMT`;
 }
 
+export type DatePrinter = (ms: number) => string;
+
+export function dateStyleFrom(option: string | undefined): DatePrinter | null {
+  if (option === undefined || option.toLowerCase() === 'rfc_822') return opensslDate;
+  return option.toLowerCase() === 'iso_8601' ? (ms) => new Date(ms).toISOString().replace('T', ' ').replace(/\.\d+Z$/, 'Z') : null;
+}
+
 export function shownSerial(serial: string): string {
   const digits = serial.replace(/^0+/, '').toUpperCase();
   return digits.length % 2 === 1 ? `0${digits}` : digits === '' ? '00' : digits;
+}
+
+const OCTETS_BY_LINE = 35;
+
+export function continuedHex(bytes: Uint8Array): string {
+  const rows = Array.from({ length: Math.ceil(bytes.length / OCTETS_BY_LINE) }, (_, row) =>
+    bytesToHex(bytes.slice(row * OCTETS_BY_LINE, (row + 1) * OCTETS_BY_LINE)).toUpperCase());
+  return rows.length === 0 ? '0' : rows.join('\\\n');
+}
+
+export function bytesSection(label: string, bytes: Uint8Array): string[] {
+  return [label, ...colonHexLines(bytes, 15, '    ')];
 }

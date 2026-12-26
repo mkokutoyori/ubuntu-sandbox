@@ -1,0 +1,54 @@
+
+User created.
+
+
+Table created.
+
+
+Materialized view log created.
+
+create materialized view log on zmu.emp
+*
+ERROR at line 1:
+ORA-12000: a materialized view log already exists on table 'EMP'
+
+
+
+Materialized view log dropped.
+
+drop materialized view log on zmu.emp
+*
+ERROR at line 1:
+ORA-12002: there is no materialized view log on table "ZMU"."EMP"
+
+
+
+Table created.
+
+create materialized view log on zmu.nopk
+*
+ERROR at line 1:
+ORA-12014: table 'NOPK' does not contain a primary key constraint
+
+
+
+Materialized view log created.
+
+
+Materialized view log dropped.
+
+drop materialized view log on zmu.nopk
+*
+ERROR at line 1:
+ORA-12002: there is no materialized view log on table "ZMU"."NOPK"
+
+
+drop materialized view log on zmu.nope
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+User dropped.
+

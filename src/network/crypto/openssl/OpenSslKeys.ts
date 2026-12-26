@@ -1,21 +1,23 @@
-import { materialToP256Private, materialToP256Public } from '@/crypto/ecc';
-import { bitLength, materialToPrivateKey, materialToPublicKey, modInverse } from '@/crypto/rsa';
-import { hexToBytes } from '@/crypto/encoding';
+import { materialToPrivateKey, rsaFactors } from '@/crypto/rsa';
+import { publicKeyOf, type PkiPrivateKey, type PkiPublicKey } from '@/network/pki/PkiKeyPair';
 import {
-  materialToEd25519Public, materialToEd25519Seed, publicKeyOf, type PkiPrivateKey, type PkiPublicKey,
-} from '@/network/pki/PkiKeyPair';
-import { recoverRsaPrimes } from '@/network/pki/der/KeyDer';
-import type { KeyEncryptionCipher } from '@/network/pki/der/EncryptedKeyDer';
-import {
-  armourDer, encryptedPrivateKeyToPem, isDerText, isEncryptedPrivateKeyPem, pemToCert, pemToPrivateKey as strictPemToPrivateKey,
+  armourDer, encryptedPrivateKeyToPem, hasTraditionalForm, isDerText, isEncryptedPrivateKeyPem, pemToCert, pemToCertChain, pemToCrls, pemToPrivateKey as strictPemToPrivateKey,
   pemToPrivateKeyWithPassphrase, pemToPublicKey as strictPemToPublicKey, privateKeyToPem, traditionalEncryptedKeyToPem,
   type PemLabel,
 } from '@/network/pki/pem';
+import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
+import { fileTextToBytes } from '@/crypto/encoding';
+import { isMicrosoftKey, keyOfBlob, keyVaultOf, openVault } from '@/network/pki/MicrosoftKey';
+import { parseDer } from '@/network/pki/der/Asn1';
+import { ONE_LINE_NAME, titledName, type NamePrintingStyle } from '@/network/pki/der/NamePrinting';
+import { issuerNameDerOf, subjectNameDerOf } from '@/network/pki/der/X509Der';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { OpenSslHost } from './OpenSslHost';
-import { BAD_DECRYPT, DECODE_UNSUPPORTED, openFailed, PKCS12_CIPHERFINAL, storeOpenFailed, withErrors, type QueuedError } from './OpenSslErrorQueue';
+import { VAULT_PROMPT } from './MicrosoftKeyOutput';
+import { providerIsActive } from './OpenSslProviders';
+import { keyDecryptionRefusal } from './KeyEncryptionRefusals';
+import { BAD_DECRYPT, DECODE_UNSUPPORTED, NO_PASS_PHRASE, openFailed, PKCS12_CIPHERFINAL, storeOpenFailed, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import { loaded, refused, type Loaded } from './OpenSslIo';
-import { colonHexLines, labeledBignumLines } from './OpenSslText';
 
 export function inputPem(text: string, label: PemLabel): string {
   return isDerText(text) ? armourDer(text, label) : text;
@@ -23,7 +25,7 @@ export function inputPem(text: string, label: PemLabel): string {
 
 export function privateKeyInput(text: string): string {
   if (!isDerText(text)) return text;
-  for (const label of ['PRIVATE KEY', 'RSA PRIVATE KEY', 'EC PRIVATE KEY'] as const) {
+  for (const label of ['PRIVATE KEY', 'RSA PRIVATE KEY', 'DSA PRIVATE KEY', 'EC PRIVATE KEY'] as const) {
     const candidate = armourDer(text, label);
     if (strictPemToPrivateKey(candidate)) return candidate;
   }
@@ -35,7 +37,7 @@ export function pemToPrivateKey(text: string): PkiPrivateKey | null {
 }
 
 export function pemToPublicKey(text: string): PkiPublicKey | null {
-  return strictPemToPublicKey(inputPem(text, 'PUBLIC KEY'));
+  return strictPemToPublicKey(inputPem(text, 'PUBLIC KEY')) ?? (isDerText(text) ? strictPemToPublicKey(armourDer(text, 'RSA PUBLIC KEY')) : null);
 }
 
 const PASS_SOURCE_NAME_LIMIT = 5;
@@ -68,16 +70,53 @@ export function passPhraseFailure(host: OpenSslHost, argument: string, summary: 
 
 const CERTIFICATE_KIND = 'cert';
 
-export function loadCertificate(host: OpenSslHost, path: string | undefined, description = 'certificate'): Loaded<X509Certificate> {
+export function loadCertificate(
+  host: OpenSslHost, path: string | undefined, description = 'certificate', format?: EncodedFormat,
+): Loaded<X509Certificate> {
   const read = readStore(host, path, description, CERTIFICATE_KIND);
-  if (read.ok === false) return read;
-  const certificate = pemToCert(inputPem(read.value, 'CERTIFICATE'));
+  if (read.ok === false) return refused(`${read.error}\nUnable to load ${description}`);
+  const certificate = isEncodedAs(read.value, format) ? pemToCert(inputPem(read.value, 'CERTIFICATE')) : null;
   return certificate === null
     ? refused(withErrors(
       host, `Could not read ${describesKey(description, CERTIFICATE_KIND)} from ${path ?? '<stdin>'}`,
-      read.value.includes('-----BEGIN ') ? [DECODE_UNSUPPORTED] : [],
-    ))
+      (format === undefined && read.value.includes('-----BEGIN ')) || isMicrosoftKey(fileTextToBytes(read.value)) ? [DECODE_UNSUPPORTED] : [],
+    ) + `\nUnable to load ${description}`)
     : loaded(certificate);
+}
+
+export function loadCertificates(host: OpenSslHost, path: string | undefined, description: string): Loaded<readonly X509Certificate[]> {
+  const read = readStore(host, path, description, 'certs');
+  if (read.ok === false) return read;
+  const certificates = pemToCertChain(inputPem(read.value, 'CERTIFICATE'));
+  return certificates.length === 0
+    ? refused(withErrors(host, `Could not read any ${describesKey(description, CERTIFICATE_KIND)} from ${path ?? '<stdin>'}`, undecodable(read.value)))
+    : loaded(certificates);
+}
+
+export function loadRevocationLists(host: OpenSslHost, path: string | undefined, description: string): Loaded<readonly CertificateRevocationList[]> {
+  const read = readStore(host, path, description, 'CRLs');
+  if (read.ok === false) return read;
+  const lists = pemToCrls(inputPem(read.value, 'X509 CRL'));
+  return lists.length === 0
+    ? refused(withErrors(host, `Could not read any ${describesKey(description, 'CRL')} from ${path ?? '<stdin>'}`, undecodable(read.value)))
+    : loaded(lists);
+}
+
+export function loadRevocationList(
+  host: OpenSslHost, path: string | undefined, description: string, format?: EncodedFormat,
+): Loaded<CertificateRevocationList> {
+  const read = readStore(host, path, description, 'CRL');
+  if (read.ok === false) return read;
+  const [list] = isEncodedAs(read.value, format) ? pemToCrls(inputPem(read.value, 'X509 CRL')) : [];
+  return list === undefined
+    ? refused(withErrors(host, `Could not read ${describesKey(description, 'CRL')} from ${path ?? '<stdin>'}`, undecodable(read.value)))
+    : loaded(list);
+}
+
+const undecodable = (text: string): readonly QueuedError[] => (/-----BEGIN (?!CERTIFICATE-|X509 CRL)/.test(text) ? [DECODE_UNSUPPORTED] : []);
+
+export function certificateNameText(certificate: X509Certificate, style: NamePrintingStyle = ONE_LINE_NAME): string {
+  return titledName('subject=', parseDer(subjectNameDerOf(certificate)), style) + titledName('issuer=', parseDer(issuerNameDerOf(certificate)), style);
 }
 
 export function describesKey(description: string, failed: string): string {
@@ -87,12 +126,6 @@ export function describesKey(description: string, failed: string): string {
 function promptFailure(path: string): string {
   return Array.from({ length: 3 }, () => `Enter pass phrase for ${path}:`).join('\n');
 }
-
-const NO_PASS_PHRASE: readonly QueuedError[] = [
-  { code: 0x1400006b, library: 'UI routines', routine: 'UI_process', reason: 'processing error', file: '../crypto/ui/ui_lib.c', line: 544, data: 'while reading strings' },
-  { code: 0x07880028, library: 'common libcrypto routines', routine: 'do_ui_passphrase', reason: 'UI lib', file: '../crypto/passphrase.c', line: 187 },
-  { code: 0x1c80009f, library: 'Provider routines', routine: 'epki2pki_decode', reason: 'unable to get passphrase', file: '../providers/implementations/encode_decode/decode_epki2pki.c', line: 96 },
-];
 
 function readStore(host: OpenSslHost, path: string | undefined, description: string, kind = 'key'): Loaded<string> {
   if (path === undefined || path === '-') return loaded(host.stdin() ?? '');
@@ -104,118 +137,84 @@ function readStore(host: OpenSslHost, path: string | undefined, description: str
   return loaded(host.readFile(path) ?? '');
 }
 
+function decryptionErrors(pem: string): readonly QueuedError[] {
+  const missing = keyDecryptionRefusal(pem);
+  return missing === null ? [BAD_DECRYPT, PKCS12_CIPHERFINAL] : [missing];
+}
+
+export type EncodedFormat = 'PEM' | 'DER';
+
+function isEncodedAs(text: string, format: EncodedFormat | undefined): boolean {
+  if (format === undefined) return true;
+  return format === 'PEM' ? text.includes('-----BEGIN ') : isDerText(text);
+}
+
+function microsoftPrivateKey(host: OpenSslHost, text: string, passPhrase: string | null, failure: string): Loaded<PkiPrivateKey> | null {
+  const bytes = fileTextToBytes(text);
+  const found = keyOfBlob(bytes);
+  if (found !== null) return found.kind === 'private' ? loaded(found.key) : refused(failure);
+  const vault = keyVaultOf(bytes);
+  if (vault === null) return null;
+  const isSealed = vault.salt.length > 0;
+  const key = isSealed && !providerIsActive('legacy') ? null : openVault(vault, passPhrase);
+  if (key !== null) return loaded(key);
+  return refused(withErrors(host, isSealed && passPhrase === null ? `${VAULT_PROMPT}\n${failure}` : failure, [DECODE_UNSUPPORTED]));
+}
+
 export function loadPrivateKey(
-  host: OpenSslHost, path: string | undefined, passPhrase: string | null, description = 'private key',
+  host: OpenSslHost, path: string | undefined, passPhrase: string | null, description = 'private key', format?: EncodedFormat,
 ): Loaded<PkiPrivateKey> {
   const read = readStore(host, path, description);
   if (read.ok === false) return read;
   const from = path ?? '<stdin>';
-  const text = privateKeyInput(read.value);
-  const key = pemToPrivateKeyWithPassphrase(text, passPhrase);
-  if (key !== null) return loaded(key);
   const failure = `Could not read ${describesKey(description, 'key')} from ${from}`;
+  if (!isEncodedAs(read.value, format)) return refused(failure);
+  const microsoft = microsoftPrivateKey(host, read.value, passPhrase, failure);
+  if (microsoft !== null) return microsoft;
+  const text = privateKeyInput(read.value);
+  const key = keyDecryptionRefusal(text) === null ? pemToPrivateKeyWithPassphrase(text, passPhrase) : null;
+  if (key !== null) return loaded(key);
   if (isEncryptedPrivateKeyPem(text)) {
     return passPhrase === null
       ? refused(withErrors(host, `${promptFailure(from)}\n${failure}`, [DECODE_UNSUPPORTED, ...NO_PASS_PHRASE]))
-      : refused(withErrors(host, failure, [DECODE_UNSUPPORTED, BAD_DECRYPT, PKCS12_CIPHERFINAL]));
+      : refused(withErrors(host, failure, [DECODE_UNSUPPORTED, ...decryptionErrors(text)]));
   }
   return refused(withErrors(host, failure, /-----BEGIN (?!CERTIFICATE-)/.test(text) ? [DECODE_UNSUPPORTED, DECODE_UNSUPPORTED] : []));
 }
 
 export function loadPublicKey(
-  host: OpenSslHost, path: string | undefined, description = 'public key',
+  host: OpenSslHost, path: string | undefined, description = 'public key', format?: EncodedFormat,
 ): Loaded<PkiPublicKey> {
   const read = readStore(host, path, description);
   if (read.ok === false) return read;
-  const key = pemToPublicKey(read.value);
+  const failure = `Could not read ${describesKey(description, 'key')} from ${path ?? '<stdin>'}`;
+  if (!isEncodedAs(read.value, format)) return refused(failure);
+  const bytes = fileTextToBytes(read.value);
+  const blob = keyOfBlob(bytes);
+  const key = blob?.kind === 'public' ? blob.key : pemToPublicKey(read.value);
   if (key !== null) return loaded(key);
-  return refused(withErrors(
-    host, `Could not read ${describesKey(description, 'public key')} from ${path ?? '<stdin>'}`,
-    read.value.includes('-----BEGIN ') ? [DECODE_UNSUPPORTED] : [],
-  ));
-}
-
-const KEY_CIPHER_FOR_NAME: Readonly<Record<string, KeyEncryptionCipher | undefined>> = {
-  aes128: 'aes-128-cbc', 'aes-128-cbc': 'aes-128-cbc', aes192: 'aes-192-cbc', 'aes-192-cbc': 'aes-192-cbc',
-  aes256: 'aes-256-cbc', 'aes-256-cbc': 'aes-256-cbc', des3: 'des-ede3-cbc', 'des-ede3-cbc': 'des-ede3-cbc',
-};
-
-const OTHER_KEY_CIPHERS = /^(camellia|aria|sm4)-?(128|192|256)?(-(cbc|cfb|ofb|ecb|ctr))?$|^aes-?(128|192|256)-(cfb|ofb|ecb|ctr)$|^des(-.*)?$/;
-
-export type KeyCipher =
-  | { readonly kind: 'cipher'; readonly cipher: KeyEncryptionCipher }
-  | { readonly kind: 'unimplemented' }
-  | { readonly kind: 'unknown' };
-
-export function keyCipherNamed(name: string): KeyCipher {
-  const cipher = KEY_CIPHER_FOR_NAME[name.toLowerCase()];
-  if (cipher !== undefined) return { kind: 'cipher', cipher };
-  return OTHER_KEY_CIPHERS.test(name.toLowerCase()) ? { kind: 'unimplemented' } : { kind: 'unknown' };
+  const isPrivate = isMicrosoftKey(bytes) || (read.value.includes('-----BEGIN ') && !read.value.includes('-----BEGIN CERTIFICATE-'));
+  return refused(withErrors(host, failure, isPrivate ? [DECODE_UNSUPPORTED] : []));
 }
 
 export function writtenPrivateKey(
-  host: OpenSslHost, key: PkiPrivateKey, options: { readonly cipher: KeyEncryptionCipher | null; readonly passPhrase: string | null; readonly traditional: boolean },
+  host: OpenSslHost, key: PkiPrivateKey, options: { readonly cipher: string | null; readonly passPhrase: string | null; readonly traditional: boolean },
 ): string {
   if (options.cipher === null || options.passPhrase === null) return privateKeyToPem(key, options.traditional);
   const random = (n: number): Uint8Array => host.randomBytes(n);
-  return options.traditional && key.algorithm !== 'ed25519'
+  return options.traditional && hasTraditionalForm(key)
     ? traditionalEncryptedKeyToPem(key, options.passPhrase, options.cipher, random)
     : encryptedPrivateKeyToPem(key, options.passPhrase, random, options.cipher);
 }
 
-const VALUE_INDENT = '    ';
-
-function bytesSection(label: string, bytes: Uint8Array): string[] {
-  return [`${label}:`, ...colonHexLines(bytes, 15, VALUE_INDENT)];
-}
-
-const P256_TRAILER = ['ASN1 OID: prime256v1', 'NIST CURVE: P-256'];
-
-function p256Point(material: string): Uint8Array {
-  const parts = material.split(':');
-  return hexToBytes(parts[parts.length - 1]);
-}
-
-export function publicKeyText(key: PkiPublicKey): string[] {
-  const rsa = materialToPublicKey(key.material);
-  if (rsa !== null) {
-    return [`Public-Key: (${bitLength(rsa.n)} bit)`, ...labeledBignumLines('Modulus:', rsa.n), ...labeledBignumLines('Exponent:', rsa.e)];
-  }
-  const edwards = materialToEd25519Public(key.material);
-  if (edwards !== null) return ['ED25519 Public-Key:', ...bytesSection('pub', edwards)];
-  if (materialToP256Public(key.material) !== null) return ['Public-Key: (256 bit)', ...bytesSection('pub', p256Point(key.material)), ...P256_TRAILER];
-  return [];
-}
-
-export function privateKeyText(key: PkiPrivateKey): string[] {
-  const rsa = materialToPrivateKey(key.material);
-  if (rsa !== null) {
-    const { p, q } = recoverRsaPrimes(rsa.n, rsa.e, rsa.d);
-    return [
-      `Private-Key: (${bitLength(rsa.n)} bit, 2 primes)`,
-      ...labeledBignumLines('modulus:', rsa.n), ...labeledBignumLines('publicExponent:', rsa.e),
-      ...labeledBignumLines('privateExponent:', rsa.d), ...labeledBignumLines('prime1:', p), ...labeledBignumLines('prime2:', q),
-      ...labeledBignumLines('exponent1:', rsa.d % (p - 1n)), ...labeledBignumLines('exponent2:', rsa.d % (q - 1n)),
-      ...labeledBignumLines('coefficient:', modInverse(q, p)),
-    ];
-  }
-  const seed = materialToEd25519Seed(key.material);
-  const edwards = materialToEd25519Public(key.material);
-  if (seed !== null && edwards !== null) return ['ED25519 Private-Key:', ...bytesSection('priv', seed), ...bytesSection('pub', edwards)];
-  if (materialToP256Private(key.material) !== null) {
-    return ['Private-Key: (256 bit)', ...bytesSection('priv', hexToBytes(key.material.split(':')[1])), ...bytesSection('pub', p256Point(key.material)), ...P256_TRAILER];
-  }
-  return [];
-}
-
 export function privateKeyIsConsistent(key: PkiPrivateKey): boolean {
   const rsa = materialToPrivateKey(key.material);
-  if (rsa !== null) {
-    try { recoverRsaPrimes(rsa.n, rsa.e, rsa.d); return true; } catch { return false; }
-  }
+  if (rsa !== null) return rsaFactors(rsa) !== null;
   return publicKeyOf(key).material !== key.material;
 }
 
-export function keyTypeName(key: { readonly algorithm: PkiPrivateKey['algorithm'] }): string {
-  return key.algorithm === 'rsa' ? 'RSA' : key.algorithm === 'ecdsa' ? 'EC' : 'ED25519';
+const KEY_TYPE_NAMES: Readonly<Record<PkiPrivateKey['algorithm'], string>> = { rsa: 'RSA', ecdsa: 'EC', ed25519: 'ED25519', dsa: 'DSA', dh: 'DH', x25519: 'X25519' };
+
+export function keyTypeName(key: Pick<PkiPrivateKey, 'algorithm' | 'pss'>): string {
+  return key.pss !== undefined ? 'RSA-PSS' : KEY_TYPE_NAMES[key.algorithm];
 }

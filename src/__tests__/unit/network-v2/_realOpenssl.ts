@@ -19,11 +19,11 @@ export interface RealKeyMaterial {
   readonly certificate: X509Certificate;
 }
 
-export function realCertificate(subject: string, algorithm: 'rsa' | 'ec' = 'rsa'): RealKeyMaterial {
+export function realCertificate(subject: string, algorithm: 'rsa' | 'ec' | 'rsa-pss' = 'rsa'): RealKeyMaterial {
   const dir = mkdtempSync(join(tmpdir(), 'interop-'));
   const certificatePath = join(dir, 'cert.pem');
   const keyPath = join(dir, 'key.pem');
-  const keyArgs = algorithm === 'rsa' ? ['-newkey', 'rsa:2048'] : ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1'];
+  const keyArgs = algorithm === 'rsa' ? ['-newkey', 'rsa:2048'] : algorithm === 'rsa-pss' ? ['-newkey', 'rsa-pss', '-pkeyopt', 'rsa_keygen_bits:2048'] : ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1'];
   spawnSync('openssl', ['req', '-x509', ...keyArgs, '-nodes', '-keyout', keyPath, '-out', certificatePath, '-days', '5', '-subj', `/CN=${subject}`, '-addext', `subjectAltName=DNS:${subject}`]);
   return { dir, certificatePath, keyPath, certificate: pemToCert(readFileSync(certificatePath, 'utf8'))! };
 }

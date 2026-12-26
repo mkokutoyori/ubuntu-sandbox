@@ -5,7 +5,7 @@
  * request, so a blank line after the header block must not turn a good request into a 400.
  *
  * Measured on the base: the piped stdin was sent verbatim, so "K" reached nginx as data and the trailing blank lines gave 400: 2 of 4 cases fall
- * (K before the request, blank lines after it); the witness (single blank line) and the -quiet case (K is data, 400, as the real tool) pass either way.
+ * (K before the request, blank lines after it; the first was then written line by line, which only a keyboard does); the witness (single blank line) and the -quiet case (K is data, 400, as the real tool) pass either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { IPAddress, SubnetMask, resetCounters, MACAddress } from '@/network/core/types';
@@ -48,10 +48,10 @@ describe('openssl s_client piped stdin', () => {
     expect(out).toContain('HTTP/1.1 200 OK');
   });
 
-  it('a K line sends a KeyUpdate, is not sent as data, and the session goes on', async () => {
+  it('a K opening the piped input sends a KeyUpdate and swallows the whole read, as raw_read_stdin takes it in one piece', async () => {
     const out = await (await lab()).executeCommand(`openssl s_client -connect 10.0.0.1:443 -tls1_3 2>&1 <<EOF\nK\n${GET}EOF`);
-    expect(out).toContain('KEYUPDATE');
-    expect(out).toContain('HTTP/1.1 200 OK');
+    expect(out).toMatch(/KEYUPDATE\nDONE$/);
+    expect(out).not.toContain('HTTP/1.1');
   });
 
   it('with -quiet the same K line is application data and the server refuses it', async () => {

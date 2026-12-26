@@ -1,0 +1,1247 @@
+
+
+Directory created.
+
+
+Table created.
+
+## 0
+
+Table altered.
+
+
+        ID NAME
+---------- ------------
+         1 [alpha]
+         2 [beta]
+         4 [ sp ace ]
+         5 ["quo]
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: a.csv
+Log File: l0.log
+ LOG file opened at 12/26/26 T
+Bad File: l0.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    ID                              CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field ID
+KUP-04023: field start is after end of record
+KUP-04101: record 3 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 4 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 9 rejected in file /tmp/xtd5/a.csv
+error processing column ID in row 5 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+error processing column NAME in row 8 for datafile /tmp/xtd5/a.csv
+ORA-12899: value too large for column NAME (actual: 18, maximum: 10)
+-- bad
+
+3
+,
+x,gamma
+6,beaucoup trop long
+
+## 1 records delimited by newline
+
+Table altered.
+
+
+        ID NAME
+---------- ------------
+         1 [alpha]
+         2 [beta]
+         4 [ sp ace ]
+         5 ["quo]
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: a.csv
+Log File: l1.log
+ LOG file opened at 12/26/26 T
+Bad File: l1.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    ID                              CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field ID
+KUP-04023: field start is after end of record
+KUP-04101: record 3 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 4 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 9 rejected in file /tmp/xtd5/a.csv
+error processing column ID in row 5 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+error processing column NAME in row 8 for datafile /tmp/xtd5/a.csv
+ORA-12899: value too large for column NAME (actual: 18, maximum: 10)
+-- bad
+
+3
+,
+x,gamma
+6,beaucoup trop long
+
+## 2 fields terminated by ','
+
+Table altered.
+
+
+        ID NAME
+---------- ------------
+         1 [alpha]
+         2 [beta]
+         4 [ sp ace ]
+         5 ["quo]
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: a.csv
+Log File: l2.log
+ LOG file opened at 12/26/26 T
+Bad File: l2.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    ID                              CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field ID
+KUP-04023: field start is after end of record
+KUP-04101: record 3 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 4 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 9 rejected in file /tmp/xtd5/a.csv
+error processing column ID in row 5 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+error processing column NAME in row 8 for datafile /tmp/xtd5/a.csv
+ORA-12899: value too large for column NAME (actual: 18, maximum: 10)
+-- bad
+
+3
+,
+x,gamma
+6,beaucoup trop long
+
+## 3 records delimited by newline skip 1 fields terminated by ',' missing field values are null
+
+Table altered.
+
+
+        ID NAME
+---------- ------------
+         2 [beta]
+           []
+         3 []
+         4 [ sp ace ]
+         5 ["quo]
+           []
+
+6 rows selected.
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: a.csv
+Log File: l3.log
+ LOG file opened at 12/26/26 T
+Bad File: l3.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    ID                              CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+error processing column ID in row 5 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+error processing column NAME in row 8 for datafile /tmp/xtd5/a.csv
+ORA-12899: value too large for column NAME (actual: 18, maximum: 10)
+-- bad
+x,gamma
+6,beaucoup trop long
+
+## 4 records delimited by newline fields terminated by ',' optionally enclosed by "'" ltrim reject rows with all null fields (id char(3), name char(20) nullif name = 'beta')
+
+Table altered.
+
+
+        ID NAME
+---------- ------------
+         1 [alpha]
+         2 []
+         4 [sp ace ]
+         5 ["quo]
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: a.csv
+Log File: l4.log
+ LOG file opened at 12/26/26 T
+Bad File: l4.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Reject rows with all null fields
+  Fields in Data Source: 
+    ID                              CHAR (3)
+      Terminated by ","
+      Enclosed by "'" and "'"
+      Trim whitespace from left
+    NAME                            CHAR (20)
+      Terminated by ","
+      Enclosed by "'" and "'"
+      Trim whitespace from left
+      NULL if (NAME = beta)
+KUP-04021: field formatting error for field ID
+KUP-04023: field start is after end of record
+KUP-04101: record 3 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 4 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 9 rejected in file /tmp/xtd5/a.csv
+error processing column ID in row 5 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+error processing column NAME in row 8 for datafile /tmp/xtd5/a.csv
+ORA-12899: value too large for column NAME (actual: 18, maximum: 10)
+-- bad
+
+3
+,
+x,gamma
+6,beaucoup trop long
+
+## 5 records delimited by '\n' fields terminated by whitespace
+
+Table altered.
+
+
+no rows selected
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: a.csv
+Log File: l5.log
+ LOG file opened at 12/26/26 T
+Bad File: l5.bad
+Field Definitions for table ZXT
+  Record format DELIMITED, delimited by 
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    ID                              CHAR (255)
+      Terminated by whitespace
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (255)
+      Terminated by whitespace
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 1 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 2 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field ID
+KUP-04023: field start is after end of record
+KUP-04101: record 3 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 4 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 5 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 7 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 9 rejected in file /tmp/xtd5/a.csv
+error processing column ID in row 6 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+error processing column ID in row 8 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+-- bad
+1,alpha
+2,beta
+
+3
+x,gamma
+5,"quo,te"
+,
+4, sp ace 
+6,beaucoup trop long
+
+## 6 records delimited by newline fields csv with embedded
+
+Table altered.
+
+
+        ID NAME
+---------- ------------
+         1 [alpha]
+         2 [beta]
+         4 [sp ace ]
+         5 [quo,te]
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: a.csv
+Log File: l6.log
+ LOG file opened at 12/26/26 T
+KUP-05010:   Warning: Intra source concurrency disabled because the input data is in CSV format with embedded record delimiters/terminators.
+Bad File: l6.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    ID                              CHAR (255)
+      Terminated by ","
+      Enclosed by """ and """
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (255)
+      Terminated by ","
+      Enclosed by """ and """
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field ID
+KUP-04023: field start is after end of record
+KUP-04101: record 3 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 4 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 9 rejected in file /tmp/xtd5/a.csv
+error processing column ID in row 5 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+error processing column NAME in row 8 for datafile /tmp/xtd5/a.csv
+ORA-12899: value too large for column NAME (actual: 18, maximum: 10)
+-- bad
+
+3
+,
+x,gamma
+6,beaucoup trop long
+
+## 7 records delimited by newline fields csv without embedded missing field values are null
+
+Table altered.
+
+
+        ID NAME
+---------- ------------
+         1 [alpha]
+         2 [beta]
+           []
+         3 []
+         4 [sp ace ]
+         5 [quo,te]
+           []
+
+7 rows selected.
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: a.csv
+Log File: l7.log
+ LOG file opened at 12/26/26 T
+Bad File: l7.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    ID                              CHAR (255)
+      Terminated by ","
+      Enclosed by """ and """
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (255)
+      Terminated by ","
+      Enclosed by """ and """
+      Trim whitespace same as SQL Loader
+error processing column ID in row 5 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+error processing column NAME in row 8 for datafile /tmp/xtd5/a.csv
+ORA-12899: value too large for column NAME (actual: 18, maximum: 10)
+-- bad
+x,gamma
+6,beaucoup trop long
+
+## 8 records delimited by newline load when (1:1) = '1' fields terminated by ','
+
+Table altered.
+
+
+        ID NAME
+---------- ------------
+         1 [alpha]
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: a.csv
+Log File: l8.log
+ LOG file opened at 12/26/26 T
+Bad File: l8.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Load when ((1:1) = 1)
+  Fields in Data Source: 
+    ID                              CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+KUP-04102: record 2 discarded from file /tmp/xtd5/a.csv
+KUP-04102: record 3 discarded from file /tmp/xtd5/a.csv
+KUP-04102: record 4 discarded from file /tmp/xtd5/a.csv
+KUP-04102: record 5 discarded from file /tmp/xtd5/a.csv
+KUP-04102: record 6 discarded from file /tmp/xtd5/a.csv
+KUP-04102: record 7 discarded from file /tmp/xtd5/a.csv
+KUP-04102: record 8 discarded from file /tmp/xtd5/a.csv
+KUP-04102: record 9 discarded from file /tmp/xtd5/a.csv
+-- dsc
+2,beta
+
+3
+x,gamma
+4, sp ace 
+5,"quo,te"
+6,beaucoup trop long
+,
+
+## 9 records delimited by newline load when ((id = '1') or (id = '2')) fields terminated by ','
+
+Table altered.
+
+
+        ID NAME
+---------- ------------
+         1 [alpha]
+         2 [beta]
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: a.csv
+Log File: l9.log
+ LOG file opened at 12/26/26 T
+Bad File: l9.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Load when ((ID = 1) OR (ID = 2))
+  Fields in Data Source: 
+    ID                              CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field ID
+KUP-04023: field start is after end of record
+KUP-04101: record 3 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 4 rejected in file /tmp/xtd5/a.csv
+KUP-04102: record 5 discarded from file /tmp/xtd5/a.csv
+KUP-04102: record 6 discarded from file /tmp/xtd5/a.csv
+KUP-04102: record 7 discarded from file /tmp/xtd5/a.csv
+KUP-04102: record 8 discarded from file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 9 rejected in file /tmp/xtd5/a.csv
+-- bad
+
+3
+,
+-- dsc
+x,gamma
+4, sp ace 
+5,"quo,te"
+6,beaucoup trop long
+
+## 10 records delimited by newline load when (id != '1' and id != '3') fields terminated by ','
+
+Table altered.
+
+
+        ID NAME
+---------- ------------
+         2 [beta]
+         4 [ sp ace ]
+         5 ["quo]
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: a.csv
+Log File: l10.log
+ LOG file opened at 12/26/26 T
+Bad File: l10.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Load when ((ID != 1) AND (ID != 3))
+  Fields in Data Source: 
+    ID                              CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+KUP-04102: record 1 discarded from file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field ID
+KUP-04023: field start is after end of record
+KUP-04101: record 3 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 4 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 9 rejected in file /tmp/xtd5/a.csv
+error processing column ID in row 5 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+error processing column NAME in row 8 for datafile /tmp/xtd5/a.csv
+ORA-12899: value too large for column NAME (actual: 18, maximum: 10)
+-- bad
+
+3
+,
+x,gamma
+6,beaucoup trop long
+-- dsc
+1,alpha
+
+## 11 records delimited by newline fields terminated by ',' lrtrim (id integer external, name)
+
+Table altered.
+
+
+        ID NAME
+---------- ------------
+         1 [alpha]
+         2 [beta]
+         4 [sp ace]
+         5 ["quo]
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: a.csv
+Log File: l11.log
+ LOG file opened at 12/26/26 T
+Bad File: l11.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    ID                              Integer external (1)
+      Terminated by ","
+      Trim whitespace from left and right
+    NAME                            CHAR (255)
+      Terminated by ","
+      Trim whitespace from left and right
+KUP-04021: field formatting error for field ID
+KUP-04023: field start is after end of record
+KUP-04101: record 3 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 4 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 9 rejected in file /tmp/xtd5/a.csv
+error processing column ID in row 5 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+error processing column NAME in row 8 for datafile /tmp/xtd5/a.csv
+ORA-12899: value too large for column NAME (actual: 18, maximum: 10)
+-- bad
+
+3
+,
+x,gamma
+6,beaucoup trop long
+
+## 12 records delimited by newline fields terminated by 0x'2C' (id char, name char)
+
+Table altered.
+
+
+        ID NAME
+---------- ------------
+         1 [alpha]
+         2 [beta]
+         4 [ sp ace ]
+         5 ["quo]
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: a.csv
+Log File: l12.log
+ LOG file opened at 12/26/26 T
+Bad File: l12.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    ID                              CHAR (255)
+      Terminated by "2C"
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (255)
+      Terminated by "2C"
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field ID
+KUP-04023: field start is after end of record
+KUP-04101: record 3 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 4 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 9 rejected in file /tmp/xtd5/a.csv
+error processing column ID in row 5 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+error processing column NAME in row 8 for datafile /tmp/xtd5/a.csv
+ORA-12899: value too large for column NAME (actual: 18, maximum: 10)
+-- bad
+
+3
+,
+x,gamma
+6,beaucoup trop long
+
+## 13 records delimited by newline fields (id position(1:1) char, name position(3:7))
+
+Table altered.
+
+
+        ID NAME
+---------- ------------
+         1 [alpha]
+         2 [beta]
+           []
+         3 []
+         4 [ sp a]
+         5 ["quo,]
+         6 [beauc]
+
+7 rows selected.
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: a.csv
+Log File: l13.log
+ LOG file opened at 12/26/26 T
+Bad File: l13.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    ID                              CHAR (1)
+      Record position (1, 1)
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (5)
+      Record position (3, 7)
+      Trim whitespace same as SQL Loader
+error processing column ID in row 5 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+error processing column ID in row 9 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+-- bad
+x,gamma
+,
+
+## 14 records delimited by newline fields (id (1) char(1), name (3:*+2) char(3))
+
+Table altered.
+
+select id, '['||name||']' name from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "asterisk": expecting one of: "number, plussign"
+KUP-01007: at line 1 column 120
+
+
+cat: /tmp/xtd5/l14.log: No such file or directory
+
+## 15 records delimited by newline fields terminated by ',' (name, id)
+
+Table altered.
+
+
+no rows selected
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: a.csv
+Log File: l15.log
+ LOG file opened at 12/26/26 T
+Bad File: l15.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    NAME                            CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    ID                              CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 3 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field ID
+KUP-04023: field start is after end of record
+KUP-04101: record 4 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field ID
+KUP-04023: field start is after end of record
+KUP-04101: record 9 rejected in file /tmp/xtd5/a.csv
+error processing column ID in row 1 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+error processing column ID in row 2 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+error processing column ID in row 5 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+error processing column ID in row 6 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+error processing column ID in row 7 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+error processing column ID in row 8 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+-- bad
+
+3
+,
+1,alpha
+2,beta
+x,gamma
+4, sp ace 
+5,"quo,te"
+6,beaucoup trop long
+
+## 16 records delimited by newline characterset we8iso8859p1 fields terminated by ',' notrim
+
+Table altered.
+
+
+        ID NAME
+---------- ------------
+         1 [alpha]
+         2 [beta]
+         4 [ sp ace ]
+         5 ["quo]
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: a.csv
+Log File: l16.log
+ LOG file opened at 12/26/26 T
+Bad File: l16.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    ID                              CHAR (255)
+      Terminated by ","
+    NAME                            CHAR (255)
+      Terminated by ","
+KUP-04021: field formatting error for field ID
+KUP-04023: field start is after end of record
+KUP-04101: record 3 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 4 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 9 rejected in file /tmp/xtd5/a.csv
+error processing column ID in row 5 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+error processing column NAME in row 8 for datafile /tmp/xtd5/a.csv
+ORA-12899: value too large for column NAME (actual: 18, maximum: 10)
+-- bad
+
+3
+,
+x,gamma
+6,beaucoup trop long
+
+## 17 records delimited by newline readsize 1048576 fields terminated by ',' enclosed by '"'
+
+Table altered.
+
+
+no rows selected
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: a.csv
+Log File: l17.log
+ LOG file opened at 12/26/26 T
+Bad File: l17.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    ID                              CHAR (255)
+      Terminated by ","
+      Enclosed by """ and """
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (255)
+      Terminated by ","
+      Enclosed by """ and """
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field ID
+KUP-04035: beginning enclosing delimiter not found
+KUP-04101: record 1 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field ID
+KUP-04035: beginning enclosing delimiter not found
+KUP-04101: record 2 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field ID
+KUP-04023: field start is after end of record
+KUP-04101: record 3 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field ID
+KUP-04035: beginning enclosing delimiter not found
+KUP-04101: record 4 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field ID
+KUP-04035: beginning enclosing delimiter not found
+KUP-04101: record 5 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field ID
+KUP-04035: beginning enclosing delimiter not found
+KUP-04101: record 6 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field ID
+KUP-04035: beginning enclosing delimiter not found
+KUP-04101: record 7 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field ID
+KUP-04035: beginning enclosing delimiter not found
+KUP-04101: record 8 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field ID
+KUP-04035: beginning enclosing delimiter not found
+KUP-04101: record 9 rejected in file /tmp/xtd5/a.csv
+-- bad
+1,alpha
+2,beta
+
+3
+x,gamma
+4, sp ace 
+5,"quo,te"
+6,beaucoup trop long
+,
+
+## 18 records fixed 7 fields (id char(1), name char(5))
+
+Table altered.
+
+select id, '['||name||']' name from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEFETCH callout
+ORA-29400: data cartridge error
+KUP-04018: partial record at end of file /tmp/xtd5/f.fix
+
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: f.fix
+Log File: l18.log
+ LOG file opened at 12/26/26 T
+Bad File: l18.bad
+Field Definitions for table ZXT
+  Record format FIXED, record length 7
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    ID                              CHAR (1)
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (5)
+      Trim whitespace same as SQL Loader
+KUP-04018: partial record at end of file /tmp/xtd5/f.fix
+KUP-04053: record number 3
+
+## 19 records fixed 7 fields (id position(1:1) integer external(1), name position(2:6) char(5))
+
+Table altered.
+
+select id, '['||name||']' name from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEFETCH callout
+ORA-29400: data cartridge error
+KUP-04018: partial record at end of file /tmp/xtd5/f.fix
+
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: f.fix
+Log File: l19.log
+ LOG file opened at 12/26/26 T
+Bad File: l19.bad
+Field Definitions for table ZXT
+  Record format FIXED, record length 7
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    ID                              Integer external (1)
+      Record position (1, 1)
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (5)
+      Record position (2, 6)
+      Trim whitespace same as SQL Loader
+KUP-04018: partial record at end of file /tmp/xtd5/f.fix
+KUP-04053: record number 3
+
+## 20 records variable 3 fields terminated by ','
+
+Table altered.
+
+
+        ID NAME
+---------- ------------
+         1 [alpha
+           ]
+
+         2 [beta
+           ]
+
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: v.dat
+Log File: l20.log
+ LOG file opened at 12/26/26 T
+KUP-05009:   Warning: Intra source concurrency disabled because the input data is in VARIABLE record format.
+Bad File: l20.bad
+Field Definitions for table ZXT
+  Record format VARIABLE, length of length 3
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    ID                              CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+
+## 21 records delimited by newline fields terminated by ',' (id, name char date_format date mask 'YYYY')
+
+Table altered.
+
+
+        ID NAME
+---------- ------------
+         1 [2024]
+         2 [0020]
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: d.csv
+Log File: l21.log
+ LOG file opened at 12/26/26 T
+Bad File: l21.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    ID                              CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (16)
+      Date datatype DATE, date mask YYYY
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+Date Cache Statistics for table ZXT
+  Max Size:      1000
+  Entries :         2
+  Hits    :         0
+  Misses  :         0
+
+## 22 records delimited by newline fields terminated by ',' (id recnum, name char(20))
+
+Table altered.
+
+
+        ID NAME
+---------- ------------
+         1 [1]
+         2 [2]
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: d.csv
+Log File: l22.log
+ LOG file opened at 12/26/26 T
+KUP-05005:   Warning: Intra source concurrency disabled because a field of type RECNUM exists.
+Bad File: l22.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    ID                              RECNUM
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (20)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+
+## 23 records delimited by newline fields terminated by ',' (id, name) column transforms (name from constant 'k')
+
+Table altered.
+
+select id, '['||name||']' name from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-04055: column NAME is both a field in the data file and a column transform
+
+
+cat: /tmp/xtd5/l23.log: No such file or directory
+
+## 24 records delimited by newline fields terminated by ',' (id, x) column transforms (name from concat (x, constant '-', id))
+
+Table altered.
+
+
+        ID NAME
+---------- ------------
+         1 [alpha-1]
+         2 [beta-2]
+         4 [ sp ace -4]
+         5 ["quo-5]
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: a.csv
+Log File: l24.log
+ LOG file opened at 12/26/26 T
+Bad File: l24.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    ID                              CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    X                               CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+  Column Transformations
+      column NAME is set to concatenation of
+          field X
+          constant '-'
+          field ID
+KUP-04021: field formatting error for field ID
+KUP-04023: field start is after end of record
+KUP-04101: record 3 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field X
+KUP-04023: field start is after end of record
+KUP-04101: record 4 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field X
+KUP-04023: field start is after end of record
+KUP-04101: record 9 rejected in file /tmp/xtd5/a.csv
+error processing column ID in row 5 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+error processing column NAME in row 8 for datafile /tmp/xtd5/a.csv
+ORA-12899: value too large for column NAME (actual: 20, maximum: 10)
+-- bad
+
+3
+,
+x,gamma
+6,beaucoup trop long
+
+## 25 records delimited by newline fields terminated by ',' (id, x) column transforms (name from null)
+
+Table altered.
+
+
+        ID NAME
+---------- ------------
+         1 []
+         2 []
+         4 []
+         5 []
+         6 []
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: a.csv
+Log File: l25.log
+ LOG file opened at 12/26/26 T
+Bad File: l25.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    ID                              CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    X                               CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+  Column Transformations
+      column NAME is set to NULL
+KUP-04021: field formatting error for field ID
+KUP-04023: field start is after end of record
+KUP-04101: record 3 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field X
+KUP-04023: field start is after end of record
+KUP-04101: record 4 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field X
+KUP-04023: field start is after end of record
+KUP-04101: record 9 rejected in file /tmp/xtd5/a.csv
+error processing column ID in row 5 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+-- bad
+
+3
+,
+x,gamma
+
+## 26 records delimited by newline ignore_blank_lines fields terminated by ','
+
+Table altered.
+
+
+        ID NAME
+---------- ------------
+         1 [alpha]
+         2 [beta]
+         4 [ sp ace ]
+         5 ["quo]
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: a.csv
+Log File: l26.log
+ LOG file opened at 12/26/26 T
+Bad File: l26.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    ID                              CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 4 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 9 rejected in file /tmp/xtd5/a.csv
+error processing column ID in row 5 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+error processing column NAME in row 8 for datafile /tmp/xtd5/a.csv
+ORA-12899: value too large for column NAME (actual: 18, maximum: 10)
+-- bad
+3
+,
+x,gamma
+6,beaucoup trop long
+
+## 27 records delimited by newline fields terminated by ',' truncate_columns
+
+Table altered.
+
+
+        ID NAME
+---------- ------------
+         1 [alpha]
+         2 [beta]
+         4 [ sp ace ]
+         5 ["quo]
+         6 [beaucoup t]
+
+ LOG file opened at 12/26/26 T
+Total Number of Files=1
+Data File: a.csv
+Log File: l27.log
+ LOG file opened at 12/26/26 T
+Bad File: l27.bad
+Field Definitions for table ZXT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+  Fields in Data Source: 
+    ID                              CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field ID
+KUP-04023: field start is after end of record
+KUP-04101: record 3 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 4 rejected in file /tmp/xtd5/a.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 9 rejected in file /tmp/xtd5/a.csv
+error processing column ID in row 5 for datafile /tmp/xtd5/a.csv
+ORA-01722: invalid number
+-- bad
+
+3
+,
+x,gamma
+
+
+Table dropped.
+
+
+Directory dropped.
+

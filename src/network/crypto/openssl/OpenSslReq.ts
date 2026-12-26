@@ -1,25 +1,37 @@
+import { missingOutputPassPhrase } from './MissingPassPhrase';
 import { bitLength, materialToPublicKey } from '@/crypto/rsa';
 import { buildCertificateRequest, verifyCertificateRequest } from '@/network/pki/CertificateSigningRequest';
-import { canonicalAttributeType, isKnownAttributeType, opensslDistinguishedName, renderDistinguishedName, type NameAttribute } from '@/network/pki/der/DistinguishedName';
+import { parseDer, type DerNode } from '@/network/pki/der/Asn1';
+import { requestExtensionNodes, requestSubjectNode } from '@/network/pki/der/CsrDer';
+import { embeddedName, nameStyleFrom, titledName } from '@/network/pki/der/NamePrinting';
+import { subjectNameDerOf, type ExtensionNode } from '@/network/pki/der/X509Der';
+import { attributeTypeNamed, renderDistinguishedName, type NameAttribute } from '@/network/pki/der/DistinguishedName';
 import { privateKeyPairsWith } from '@/network/pki/keyPairing';
 import { certToPem, csrToPem, derFromPem, pemToCsr, publicKeyToPem, type CertificateRequest, type RequestAttribute } from '@/network/pki/pem';
-import { publicKeyOf, signatureAlgorithmOf, type PkiPrivateKey } from '@/network/pki/PkiKeyPair';
+import { publicKeyOf, type PkiPrivateKey, type PkiSignatureAlgorithm } from '@/network/pki/PkiKeyPair';
+import { signatureScheme } from '@/network/pki/signatureAlgorithms';
 import { signCertificate, type X509Certificate } from '@/network/pki/X509Certificate';
-import { certificateText } from './OpenSslCertificateText';
+import { chosenSignatureAlgorithm, verificationParameterRefusal } from './OpenSslCertificateSigning';
+import { certificateText, textViewFrom } from './OpenSslCertificateText';
 import { OPENSSL_DEFAULT_CONFIG } from './OpenSslConfigFile';
 import { findDigest } from './OpenSslDigests';
-import { noStartLine, withErrors, type QueuedError } from './OpenSslErrorQueue';
+import { keyMismatchErrors, noStartLine, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import { finishWith, loaded, readInputText, refused, type Loaded } from './OpenSslIo';
 import { generateRequestKey } from './OpenSslKeyCommands';
-import { inputPem, keyCipherNamed, loadCertificate, loadPrivateKey, passPhraseFailure, passPhraseSource, writtenPrivateKey } from './OpenSslKeys';
+import { inputPem, loadCertificate, loadPrivateKey, passPhraseFailure, passPhraseSource, writtenPrivateKey } from './OpenSslKeys';
 import {
   HELP_OPTION, more, option, parseCommandLine, parseLong, PROVIDER_OPTIONS, RANDOM_OPTIONS, section, type CommandLine, type OptionTable,
 } from './OpenSslOptions';
-import { certificateRequestText, extensionFailure, KEY_MISMATCH, serialFrom } from './OpenSslX509';
-import { buildExtensions, configString, parseOpensslConfig, withKeyIdentifiers, type CertificateExtensions, type ConfigFile } from './X509v3Config';
+import { nameFromOption } from './OpenSslSubject';
+import {
+  certificateRequestText, copiedExtensions, sectionExtensions, serialFrom, UNKNOWN_SIGNATURE_ALGORITHM, type ExtensionCopying,
+} from './OpenSslX509';
+import { createConfiguredObjects } from './ConfiguredObjects';
+import { configString, readConfiguration, type ConfigFile } from './OpenSslConfig';
+import { buildExtensions, typedExtensions, withKeyIdentifiers, type ExtensionContext } from './X509v3Config';
 
-const REQ_TABLE: OptionTable = { prog: 'req', entries: [
+export const REQ_TABLE: OptionTable = { prog: 'req', entries: [
   section('General'),
   HELP_OPTION,
   option('engine', 's', 'Use engine, possibly a hardware device'),
@@ -80,10 +92,6 @@ const DEFAULT_DAYS = 30;
 const DAY_MS = 86_400_000;
 const DEFAULT_KEY_BITS = 2048;
 
-const UNIMPLEMENTED = ['engine', 'keygen_engine', 'reqopt', 'precert', 'sigopt', 'vfyopt', 'newhdr'];
-
-const notImplemented = (name: string): OpenSslResult => fail(`openssl: '${name}' is not implemented in this simulator`);
-
 export interface RequestPrompt {
   readonly text: string;
   readonly type: string;
@@ -110,15 +118,9 @@ export function configPathOf(configured: string | undefined, host: { environment
   return configured ?? host.environmentVariable?.('OPENSSL_CONF') ?? OPENSSL_DEFAULT_CONFIG;
 }
 
-const LONG_ATTRIBUTE_NAMES: Readonly<Record<string, string>> = {
-  countryName: 'C', stateOrProvinceName: 'ST', localityName: 'L', organizationName: 'O', organizationalUnitName: 'OU', commonName: 'CN',
-  domainComponent: 'DC', surname: 'SN', givenName: 'GN', streetAddress: 'street', userId: 'UID',
-};
-
 function attributeTypeOf(written: string): string | null {
   const name = written.replace(/^[^.:,]*[.:,](?=.)/, '').replace(/^\+/, '');
-  const short = LONG_ATTRIBUTE_NAMES[name] ?? name;
-  return isKnownAttributeType(short) ? canonicalAttributeType(short) : null;
+  return attributeTypeNamed(name) ?? null;
 }
 
 const PROMPT_SETTINGS = /_(min|max|default|value)$/;
@@ -138,8 +140,7 @@ function promptsOf(config: ConfigFile, sectionName: string, typeOf: (name: strin
 
 export interface RequestQuestions { readonly names: readonly RequestPrompt[]; readonly attributes: readonly RequestPrompt[] }
 
-export function requestQuestions(configText: string): RequestQuestions | null {
-  const config = parseOpensslConfig(configText);
+export function requestQuestions(config: ConfigFile): RequestQuestions | null {
   if (configString(config, REQUEST_SECTION, 'prompt') === 'no') return null;
   const attributes = configString(config, REQUEST_SECTION, 'attributes');
   return {
@@ -212,34 +213,6 @@ function configuredIdentity(config: ConfigFile, withAttributes: boolean): Reques
   return { subject: renderDistinguishedName(names as NameAttribute[]), attributes: withAttributes ? attributes : [], transcript: '' };
 }
 
-function subjectFromOption(prog: string, text: string): { readonly subject: string; readonly warnings: readonly string[] } | { readonly refusal: string } {
-  if (!text.startsWith('/')) {
-    return {
-      refusal: `${prog}: subject name is expected to be in the format /type0=value0/type1=value1/type2=... where characters may be escaped by \\. `
-        + `This name is not in that format: '${text}'`,
-    };
-  }
-  const names: NameAttribute[] = [];
-  const warnings: string[] = [];
-  let at = 1;
-  while (at < text.length) {
-    const equals = text.indexOf('=', at);
-    if (equals < 0) return { refusal: [...warnings, `${prog}: Missing '=' after RDN type string '${text.slice(at)}' in subject name string`].join('\n') };
-    const type = text.slice(at, equals);
-    let value = '';
-    for (at = equals + 1; at < text.length && text[at] !== '/'; at++) {
-      if (text[at] === '\\' && ++at >= text.length) return { refusal: [...warnings, `${prog}: Escape character at end of subject name string`].join('\n') };
-      value += text[at];
-    }
-    at++;
-    const known = attributeTypeOf(type);
-    if (known === null) warnings.push(`${prog}: Skipping unknown subject name attribute "${type}"`);
-    else if (value === '') warnings.push(`${prog}: No value provided for subject name attribute "${type}", skipped`);
-    else names.push({ type: known, value });
-  }
-  return { subject: renderDistinguishedName(names), warnings };
-}
-
 function additionalEntries(line: CommandLine): readonly (readonly [string, string])[] | { readonly duplicate: string } {
   const entries: [string, string][] = [];
   for (const given of line.values('addext')) {
@@ -255,35 +228,26 @@ const NO_CONFIG: ConfigFile = { sections: new Map() };
 
 interface ExtensionSections { readonly config: ConfigFile; readonly section: string | undefined; readonly added: readonly (readonly [string, string])[] }
 
-const CHECK_CONTEXT = { publicKey: { material: '' }, checkOnly: true };
-
 function extensionProblem(host: OpenSslHost, { config, section: name, added }: ExtensionSections, kind: 'x509' | 'request'): string | null {
   if (name !== undefined) {
-    const checked = buildExtensions(config.sections.get(name) ?? [], config, CHECK_CONTEXT, name);
-    if (checked.ok === false) return extensionFailure(host, `Error checking ${kind} extension section ${name}`, checked);
+    const checked = buildExtensions(config.sections.get(name) ?? [], config, { checkOnly: true, readFile: (path) => host.readFile(path) }, name);
+    if (checked.ok === false) return withErrors(host, `Error checking ${kind} extension section ${name}`, checked.queue);
     if (!config.sections.has(name)) return `Error checking ${kind} extension section ${name}`;
   }
-  const checked = buildExtensions(added, NO_CONFIG, CHECK_CONTEXT);
-  return checked.ok === false ? extensionFailure(host, 'Error checking extensions defined using -addext', checked) : null;
+  const checked = buildExtensions(added, NO_CONFIG, { checkOnly: true });
+  return checked.ok === false ? withErrors(host, 'Error checking extensions defined using -addext', checked.queue) : null;
 }
 
 function requestedExtensions(
-  host: OpenSslHost, { config, section: name, added }: ExtensionSections, kind: 'x509' | 'request',
-  context: Parameters<typeof buildExtensions>[2], inherited: CertificateExtensions,
-): Loaded<CertificateExtensions> {
-  const fromSection = buildExtensions(name === undefined ? [] : config.sections.get(name) ?? [], config, context, name);
-  if (fromSection.ok === false) return refused(extensionFailure(host, `Error adding ${kind} extensions from section ${name}`, fromSection));
-  const issuer = context.issuer === undefined || context.selfSigned !== true ? context.issuer
-    : { ...context.issuer, extensions: { ...context.issuer.extensions, ...fromSection.extensions } };
-  const fromOptions = buildExtensions(added, NO_CONFIG, { ...context, issuer });
-  if (fromOptions.ok === false) return refused(extensionFailure(host, 'Error adding extensions defined via -addext', fromOptions));
-  const critical = [...fromSection.extensions.criticalExtensions ?? [], ...inherited.criticalExtensions ?? []]
-    .filter((name) => !added.some(([entry]) => entry === name)).concat(fromOptions.extensions.criticalExtensions ?? []);
-  const { criticalExtensions: _replaced, ...merged } = { ...inherited, ...fromSection.extensions, ...fromOptions.extensions };
-  return loaded(critical.length > 0 ? { ...merged, criticalExtensions: critical } : merged);
+  host: OpenSslHost, { config, section: name, added }: ExtensionSections, kind: 'x509' | 'request', context: ExtensionContext, present: readonly ExtensionNode[],
+): Loaded<readonly ExtensionNode[]> {
+  const fromSection = name === undefined ? loaded(present) : sectionExtensions(host, { config, section: name }, context, present, `${kind} extensions`);
+  if (fromSection.ok === false) return fromSection;
+  const fromOptions = buildExtensions(added, NO_CONFIG, context, 'default', fromSection.value);
+  return fromOptions.ok === false ? refused(withErrors(host, 'Error adding extensions defined via -addext', fromOptions.queue)) : loaded(fromOptions.nodes);
 }
 
-const NO_OUTPUT_PASS_PHRASE = 'Enter PEM pass phrase:';
+const PRECERTIFICATE_POISON: ExtensionNode = { oid: '1.3.6.1.4.1.11129.2.4.3', critical: true, value: new Uint8Array(0) };
 
 const WRONG_PUBLIC_KEY: QueuedError = {
   code: 0x068000c8, library: 'asn1 encoding routines', routine: 'ASN1_item_verify_ctx', reason: 'wrong public key type',
@@ -306,7 +270,7 @@ function issuerFor(host: OpenSslHost, line: CommandLine, passPhrase: string | nu
   if (issuer.ok === false) return issuer;
   return privateKeyPairsWith(issuer.value.publicKey, key.value)
     ? loaded({ issuer: issuer.value, key: key.value })
-    : refused(withErrors(host, 'Issuer CA certificate and key do not match', [KEY_MISMATCH]));
+    : refused(withErrors(host, 'Issuer CA certificate and key do not match', keyMismatchErrors(issuer.value.publicKey, key.value)));
 }
 
 export function runReq(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
@@ -317,11 +281,12 @@ export function runReq(host: OpenSslHost, argv: readonly string[]): OpenSslResul
   const added = additionalEntries(line);
   if ('duplicate' in added) return line.usageError(`Duplicate extension: ${added.duplicate}`);
   if (line.unknown !== null && findDigest(line.unknown) === null) return line.usageError(`req: Unknown option or message digest: ${line.unknown}`);
-  const unimplemented = line.lastOf(UNIMPLEMENTED);
-  if (unimplemented !== undefined) return notImplemented(`req -${unimplemented}`);
-  if (line.unknown !== null && findDigest(line.unknown)?.name !== 'sha256') return notImplemented(`req -${line.unknown}`);
+  const style = nameStyleFrom(line.values('nameopt'));
+  const view = textViewFrom(line.values('reqopt'));
+  if (style === null || view === null) return line.usageError();
+  const nameText = (name: DerNode): string => embeddedName(name, style, 12);
   const makesCertificate = line.has('x509') || line.value('CA') !== undefined;
-  const makesRequest = line.has('new') || line.value('newkey') !== undefined || (makesCertificate && line.value('in') === undefined);
+  const makesRequest = line.has('new') || line.has('precert') || line.value('newkey') !== undefined || (makesCertificate && line.value('in') === undefined);
   const notices: string[] = [];
   const refuse = (text: string): OpenSslResult => fail([...notices, text].filter((entry) => entry !== '').join('\n'));
 
@@ -335,12 +300,14 @@ export function runReq(host: OpenSslHost, argv: readonly string[]): OpenSslResul
 
   const configPath = configPathOf(line.value('config'), host);
   if (line.has('verbose')) notices.push(`Using configuration from ${configPath}`);
-  const configText = readInputText(host, configPath);
-  if (configText.ok === false) return refuse(configText.error);
-  const config = parseOpensslConfig(configText.value);
+  const configuration = readConfiguration(host, 'req', configPath);
+  if (configuration.ok === false) return refuse(configuration.error);
+  const config = configuration.value;
+  const objects = createConfiguredObjects(host, config);
+  if (objects !== null) return refuse(withErrors(host, objects.message, objects.errors));
   const settings = (name: string): string | undefined => configString(config, line.value('section') ?? REQUEST_SECTION, name);
-  const digest = settings('default_md');
-  if (digest !== undefined && digest !== 'default' && findDigest(digest)?.name !== 'sha256') return refuse(`openssl: 'default_md = ${digest}' is not implemented in this simulator`);
+  const digest = line.unknown ?? settings('default_md') ?? null;
+  const signatureFor = (signer: PkiPrivateKey): Loaded<PkiSignatureAlgorithm> => chosenSignatureAlgorithm(host, { key: signer, digest, options: line.values('sigopt') });
   const certificateSections: ExtensionSections = { config, section: line.value('extensions') ?? settings('x509_extensions'), added };
   const requestSections: ExtensionSections = { config, section: line.value('reqexts') ?? settings('req_extensions'), added };
   const problem = extensionProblem(host, certificateSections, 'x509') ?? extensionProblem(host, requestSections, 'request');
@@ -365,9 +332,8 @@ export function runReq(host: OpenSslHost, argv: readonly string[]): OpenSslResul
   if (key !== null && (keyPath === undefined || keyOut !== undefined)) {
     const encrypts = !line.has('noenc') && !line.has('nodes') && (settings('encrypt_rsa_key') ?? settings('encrypt_key')) !== 'no';
     const passPhrase = passOut.value ?? settings('output_password') ?? null;
-    const cipher = encrypts ? keyCipherNamed('aes-256-cbc') : null;
-    if (encrypts && passPhrase === null) return refuse(trace + NO_OUTPUT_PASS_PHRASE);
-    const pem = writtenPrivateKey(host, key, { cipher: cipher?.kind === 'cipher' ? cipher.cipher : null, passPhrase, traditional: false });
+    if (encrypts && passPhrase === null) return refuse(trace + missingOutputPassPhrase(host, 'req'));
+    const pem = writtenPrivateKey(host, key, { cipher: encrypts ? 'aes-256-cbc' : null, passPhrase, traditional: false });
     const written = finishWith(host, { path: keyOut, mode: 'text', ownerOnly: 'req' }, pem);
     if (written.exitCode !== 0) return refuse(trace + written.stderr);
     printedKey = written.output;
@@ -377,7 +343,7 @@ export function runReq(host: OpenSslHost, argv: readonly string[]): OpenSslResul
   let identity: RequestIdentity | null = null;
   const subjectText = line.value('subj');
   if (subjectText !== undefined) {
-    const given = subjectFromOption('req', subjectText);
+    const given = nameFromOption('req', subjectText);
     if ('refusal' in given) return refuse(given.refusal);
     notices.push(...given.warnings);
     identity = { subject: given.subject, attributes: [], transcript: '' };
@@ -397,7 +363,7 @@ export function runReq(host: OpenSslHost, argv: readonly string[]): OpenSslResul
     if (authority !== null && authority.ok === false) return refuse(authority.error);
     const issuing = authority !== null && authority.ok ? authority.value : null;
     if (request === null && identity === null) {
-      const questions = requestQuestions(configText.value);
+      const questions = requestQuestions(config);
       const asked = questions === null ? configuredIdentity(config, !makesCertificate)
         : askedIdentity(host, questions, line.has('batch') || settings('batch') === 'yes', !makesCertificate);
       if ('refusal' in asked) return refuse(asked.refusal);
@@ -413,51 +379,60 @@ export function runReq(host: OpenSslHost, argv: readonly string[]): OpenSslResul
       const selfSigned = privateKeyPairsWith(publicKey, issuing.key);
       if (issuing.issuer === null && !selfSigned) notices.push('Warning: Signature key and public key of cert do not match');
       const issuerName = issuing.issuer?.subject ?? request?.subject ?? subject;
-      const context = {
-        publicKey, selfSigned,
-        issuer: issuing.issuer ?? { subject: issuerName, issuer: issuerName, publicKey, serialNumber: serial } as unknown as X509Certificate,
+      const context: ExtensionContext = {
+        subject: { name: subject, publicKey }, selfSigned,
+        ...(issuing.issuer === null ? { ownIssuer: { name: issuerName, serialNumber: serial, signingKey: publicKeyOf(issuing.key) } } : { issuer: issuing.issuer }),
       };
-      const inherited = copies === 'copy' || copies === 'copyall' ? request?.extensions as CertificateExtensions | undefined ?? {} : {};
+      const inherited = request === null ? [] : copiedExtensions([], requestExtensionNodes(request), copies as ExtensionCopying | undefined);
       const extensions = requestedExtensions(host, certificateSections, 'x509', context, inherited);
       if (extensions.ok === false) return refuse(extensions.error);
       const notBefore = host.now();
-      const identified = withKeyIdentifiers(extensions.value, context);
+      const poisoned = line.has('precert') ? [...extensions.value, PRECERTIFICATE_POISON] : extensions.value;
+      const typed = typedExtensions(withKeyIdentifiers(poisoned, context));
+      const algorithm = signatureFor(issuing.key);
+      if (algorithm.ok === false) return refuse(algorithm.error);
       certificate = signCertificate({
         version: 3, serialNumber: serial, subject, issuer: issuerName, notBefore,
         notAfter: notBefore + (parseLong(line.value('days') ?? '') ?? DEFAULT_DAYS) * DAY_MS,
-        publicKey, signatureAlgorithm: signatureAlgorithmOf(issuing.key.algorithm),
-        ...(Object.keys(identified).length === 0 ? {} : { extensions: identified }),
+        publicKey, signatureAlgorithm: algorithm.value, ...(typed === undefined ? {} : { extensions: typed }),
       }, issuing.key);
       request ??= { subject, publicKey } as CertificateRequest;
     } else {
       const pair = { publicKey: publicKeyOf(key!), privateKey: key! };
-      const extensions = requestedExtensions(host, requestSections, 'request', { publicKey: pair.publicKey }, {});
+      const extensions = requestedExtensions(host, requestSections, 'request', { subject: { name: identity!.subject, publicKey: pair.publicKey } }, []);
       if (extensions.ok === false) return refuse(extensions.error);
-      request = buildCertificateRequest(identity!.subject, pair, undefined, Object.keys(extensions.value).length === 0 ? undefined : extensions.value, identity!.attributes);
+      const algorithm = signatureFor(key!);
+      if (algorithm.ok === false) return refuse(algorithm.error);
+      request = buildCertificateRequest(identity!.subject, pair, undefined, typedExtensions(extensions.value), identity!.attributes, algorithm.value);
     }
   } else if (identity !== null) {
     request = { ...request!, subject: identity.subject };
   }
 
   if (line.has('verify') && request!.signature !== undefined) {
+    const parameter = verificationParameterRefusal(line.values('vfyopt'));
+    if (parameter !== null) return refuse(parameter);
     if (key !== null && publicKeyOf(key).algorithm !== request!.publicKey.algorithm) return refuse(withErrors(host, '', [WRONG_PUBLIC_KEY]).replace(/^\n/, ''));
+    if (signatureScheme(request!.signatureAlgorithm)?.signOnly === true) return refuse(withErrors(host, '', [UNKNOWN_SIGNATURE_ALGORITHM]));
     const verified = verifyCertificateRequest(key === null ? request! : { ...request!, publicKey: publicKeyOf(key) });
     notices.push(`Certificate request self-signature verify ${verified ? 'OK' : 'failure'}`);
   }
 
   const subjectOf = certificate ?? request!;
   const rsa = materialToPublicKey(subjectOf.publicKey.material);
-  let content = printedKey;
+  let content = '';
   if (line.has('pubkey')) content += publicKeyToPem(request!.publicKey);
-  if (line.has('text')) content += (certificate === null ? certificateRequestText(request!) : certificateText(certificate)).map((row) => `${row}\n`).join('');
-  if (line.has('subject')) content += `subject=${opensslDistinguishedName(subjectOf.subject)}\n`;
+  if (line.has('text')) content += (certificate === null ? certificateRequestText(request!, nameText, view) : certificateText(certificate, nameText, view)).map((row) => `${row}\n`).join('');
+  if (line.has('subject')) content += titledName('subject=', certificate === null ? requestSubjectNode(request!) : parseDer(subjectNameDerOf(certificate)), style);
   if (line.has('modulus')) content += `Modulus=${rsa === null ? 'Wrong Algorithm type' : rsa.n.toString(16).toUpperCase().padStart(Math.ceil(bitLength(rsa.n) / 8) * 2, '0')}\n`;
   if (!line.has('noout')) {
-    const pem = certificate === null ? csrToPem(request!) : certToPem(certificate);
+    const pem = certificate !== null ? certToPem(certificate)
+      : line.has('newhdr') ? csrToPem(request!).replace(/(BEGIN|END) /g, '$1 NEW ') : csrToPem(request!);
     content += line.wantsDer() ? derFromPem(pem) ?? '' : pem;
   }
-  if (content === '') return { output: '', stderr: notices.join('\n'), exitCode: 0 };
+  if (content === '') return { output: printedKey, stderr: notices.join('\n'), exitCode: 0 };
   const path = line.value('out');
   const appended = path !== undefined && path === keyOut ? host.readFile(path) ?? '' : '';
-  return finishWith(host, { path, mode: line.wantsDer() ? 'binary' : 'text' }, appended + content, notices.join('\n'));
+  const written = finishWith(host, { path, mode: line.wantsDer() ? 'binary' : 'text' }, appended + content, notices.join('\n'));
+  return { ...written, output: printedKey + written.output };
 }

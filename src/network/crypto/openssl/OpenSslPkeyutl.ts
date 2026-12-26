@@ -1,14 +1,16 @@
-import { materialToP256Private, materialToP256Public, p256Ecdh } from '@/crypto/ecc';
+import { dhSharedSecret, materialToDhPrivate, materialToDhPublic } from '@/crypto/dh/keys';
+import { isAllZero, materialToEcPrivate, materialToEcPublic, x25519 } from '@/crypto/ecc';
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import { SHA1 } from '@/crypto/hash';
 import {
-  beToBig, bigToBe, byteLength, materialToPrivateKey, materialToPublicKey, modPow, rsaDecryptPkcs1, rsaEncryptPkcs1,
+  beToBig, bigToBe, bitLength, byteLength, materialToPrivateKey, materialToPublicKey, modPow, rsaDecryptPkcs1, rsaEncryptPkcs1,
   rsaOaepDecrypt, rsaOaepEncrypt,
 } from '@/crypto/rsa';
-import { PkiKeyPair, publicKeyOf, type PkiPrivateKey, type PkiPublicKey } from '@/network/pki/PkiKeyPair';
+import { canSign } from '@/network/pki/signatureAlgorithms';
+import { materialToX25519Point, materialToX25519Scalar, PkiKeyPair, publicKeyOf, type PkiPrivateKey, type PkiPublicKey } from '@/network/pki/PkiKeyPair';
 import { findDigest, type OpenSslDigest } from './OpenSslDigests';
 import {
-  openFailed, PROVIDER_RSA_VERIFY, rsaError, SIGNATURE_KEYTYPE_UNSUPPORTED, withErrors, type QueuedError,
+  openFailed, printErrors, PROVIDER_RSA_VERIFY, rsaError, SIGNATURE_KEYTYPE_UNSUPPORTED, UI_INTERRUPTED, withErrors, type QueuedError,
 } from './OpenSslErrorQueue';
 import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import { finishWith, loaded, readInputText, refused, type Loaded } from './OpenSslIo';
@@ -17,9 +19,11 @@ import {
   CONFIG_OPTION, HELP_OPTION, option, parseCommandLine, PROVIDER_OPTIONS, RANDOM_OPTIONS, section, type CommandLine, type OptionTable,
 } from './OpenSslOptions';
 import {
-  applyKeyOption, defaultSettings, digestFromRecoveredBlock, recoverSignedBlock, signatureDigestRefusal, signDigestValue,
+  applyKeyOption, cipherRefusal, defaultSettings, paddingRefusal, settingsForKey, digestFromRecoveredBlock, recoverSignedBlock, signatureDigestRefusal, signatureProviderError, signDigestValue,
   verifyDigestValue, type KeyOperationSettings,
 } from './OpenSslSigning';
+import { dumpAsn1 } from './Asn1Dump';
+import { derivedWith, exchangeKdfNamed, noKeySet } from './KeyDerivationUtility';
 import { opensslHexDump } from './OpenSslText';
 
 type Operation = 'sign' | 'verify' | 'verifyrecover' | 'encrypt' | 'decrypt' | 'derive';
@@ -28,7 +32,7 @@ const OPERATIONS: readonly Operation[] = ['sign', 'verify', 'verifyrecover', 'en
 const PRIVATE_OPERATIONS: ReadonlySet<Operation> = new Set(['sign', 'decrypt', 'derive']);
 const EVP_MAX_MD_SIZE = 64;
 
-const PKEYUTL_TABLE: OptionTable = {
+export const PKEYUTL_TABLE: OptionTable = {
   prog: 'pkeyutl',
   entries: [
     section('General'), HELP_OPTION, option('engine', 's', 'Use engine, possibly a hardware device'),
@@ -87,20 +91,28 @@ function operationKey(host: OpenSslHost, line: CommandLine, operation: Operation
   return key.ok === false ? key : loaded({ privateKey: null, publicKey: key.value });
 }
 
+function impliedDigest({ pss }: PkiPublicKey): OpenSslDigest | null {
+  const name = pss?.restrictions?.digest;
+  return name === undefined ? null : findDigest(name);
+}
+
 function keytypeUnsupported(routine: string, file: string, line: number): QueuedError {
   return { ...SIGNATURE_KEYTYPE_UNSUPPORTED, routine, file: `../crypto/evp/${file}`, line };
 }
 
 function initializationErrors(operation: Operation, key: OperationKey, raw: boolean): readonly QueuedError[] | null {
   const { algorithm } = key.publicKey;
+  if (key.publicKey.pss !== undefined && (operation === 'encrypt' || operation === 'decrypt')) return [cipherRefusal(operation)];
   if (operation === 'encrypt' || operation === 'decrypt') {
     return algorithm === 'rsa' ? null : [keytypeUnsupported('evp_pkey_asym_cipher_init', 'asymcipher.c', 189)];
   }
-  if (operation === 'derive') return algorithm === 'ecdsa' ? null : [keytypeUnsupported('EVP_PKEY_derive_init_ex', 'exchange.c', 363)];
+  if (operation === 'derive') return DERIVING.has(algorithm) ? null : [keytypeUnsupported('EVP_PKEY_derive_init_ex', 'exchange.c', 363)];
   if (operation === 'verifyrecover') return algorithm === 'rsa' ? null : [keytypeUnsupported('evp_pkey_signature_init', 'signature.c', 545)];
-  if (algorithm === 'ed25519' && !raw) return [keytypeUnsupported('evp_pkey_signature_init', 'signature.c', operation === 'sign' ? 529 : 537)];
+  if (!canSign(algorithm) || (algorithm === 'ed25519' && !raw)) return [keytypeUnsupported('evp_pkey_signature_init', 'signature.c', operation === 'sign' ? 529 : 537)];
   return null;
 }
+
+const DERIVING: ReadonlySet<PkiPublicKey['algorithm']> = new Set(['ecdsa', 'dh', 'x25519']);
 
 type Outcome = { readonly bytes: Uint8Array } | { readonly errors: readonly QueuedError[] };
 
@@ -171,6 +183,19 @@ function recover(key: PkiPublicKey, signature: Uint8Array, digest: OpenSslDigest
   return value === null ? { errors: [rsaError(0x68, 'ossl_rsa_verify', 'bad signature', 'rsa_sign.c', 399)] } : { bytes: value };
 }
 
+function sharedSecret({ material: own }: PkiPrivateKey, { material: other }: PkiPublicKey): Uint8Array | null {
+  const [elliptic, point] = [materialToEcPrivate(own), materialToEcPublic(other)];
+  if (elliptic !== null) return point === null || elliptic.curve !== point.curve ? null : elliptic.curve.ecdh(elliptic.scalar, point.point);
+  const [scalar, montgomery] = [materialToX25519Scalar(own), materialToX25519Point(other)];
+  if (scalar !== null) {
+    const shared = montgomery === null ? null : x25519(scalar, montgomery);
+    return shared === null || isAllZero(shared) ? null : shared;
+  }
+  const [exchange, peer] = [materialToDhPrivate(own), materialToDhPublic(other)];
+  const secret = exchange === null || peer === null ? null : dhSharedSecret(exchange, peer);
+  return secret === null ? null : bigToBe(secret, Math.max(1, Math.ceil(bitLength(secret) / 8)));
+}
+
 function edwardsBytes(signature: string): Uint8Array {
   const hex = signature.slice(signature.indexOf(':') + 1);
   return Uint8Array.from(hex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
@@ -185,14 +210,14 @@ export function runPkeyutl(host: OpenSslHost, argv: readonly string[]): OpenSslR
   if (parsed.ok === false) return parsed.result;
   const { line } = parsed;
   if (line.rest.length > 0) return line.usageError();
-  const operation = (line.lastOf(OPERATIONS) ?? 'sign') as Operation;
+  const chosen = line.lastOf([...OPERATIONS, 'kdf']) ?? 'sign';
+  const operation = (chosen === 'kdf' ? 'derive' : chosen) as Operation;
   const raw = line.has('rawin');
   if (raw && operation !== 'sign' && operation !== 'verify') return line.usageError('pkeyutl: -rawin can only be used with -sign or -verify');
   if (line.value('digest') !== undefined && !raw) return line.usageError('pkeyutl: -digest can only be used with -rawin');
   if (raw && line.has('rev')) return line.usageError('pkeyutl: -rev cannot be used with raw input');
-  for (const name of ['kdf', 'pkeyopt_passin', 'asn1parse']) {
-    if (line.lastOf([name]) !== undefined) return fail(`openssl: 'pkeyutl -${name}' is not implemented in this simulator`);
-  }
+  const kdf = line.value('kdf');
+  if (kdf !== undefined) return line.has('kdflen') ? derivation(host, line, kdf, operation) : line.usageError('pkeyutl: no KDF length given (-kdflen parameter).');
   if (line.value('inkey') === undefined) return line.usageError('pkeyutl: no private key given (-inkey parameter).');
   if (line.value('peerkey') !== undefined && operation !== 'derive') return line.usageError('pkeyutl: no peer key given (-peerkey parameter).');
 
@@ -213,14 +238,18 @@ export function runPkeyutl(host: OpenSslHost, argv: readonly string[]): OpenSslR
   if (peerPath !== undefined) {
     const peerKey = loadPublicKey(host, peerPath, 'peer key');
     if (peerKey.ok === false) return fail(`${peerKey.error}\nError reading peer key ${peerPath}\npkeyutl: Error setting up peer key`);
-    if (peerKey.value.algorithm !== publicKey.algorithm) return fail('pkeyutl: Error setting up peer key');
+    if (peerKey.value.algorithm !== publicKey.algorithm) {
+      return fail(withErrors(host, 'pkeyutl: Error setting up peer key', [keytypeUnsupported('EVP_PKEY_derive_set_peer_ex', 'exchange.c', 444)]));
+    }
     peer = peerKey.value;
   }
-  const settings = defaultSettings();
-  for (const given of line.values('pkeyopt')) {
-    const errors = applyKeyOption(settings, given, publicKey.algorithm);
-    if (errors !== null) return fail(withErrors(host, `pkeyutl: Can't set parameter "${given}":`, errors));
+  const settings = settingsForKey(publicKey, impliedDigest(publicKey), operation === 'verify');
+  const options = operationOptions(host, line);
+  for (const { name, value, shown } of options.given) {
+    const errors = value === null ? [] : applyKeyOption(settings, `${name}:${value}`, publicKey.algorithm, operation !== 'encrypt' && operation !== 'decrypt');
+    if (errors !== null) return fail(withErrors(host, `pkeyutl: Can't set parameter "${shown}":`, errors));
   }
+  if (options.refusal !== null) return fail(options.refusal);
   const signaturePath = line.value('sigfile');
   if (signaturePath !== undefined && operation !== 'verify') return fail('pkeyutl: Signature file specified for non verify');
   if (signaturePath === undefined && operation === 'verify') return fail('pkeyutl: No signature file specified for verify');
@@ -253,7 +282,7 @@ export function runPkeyutl(host: OpenSslHost, argv: readonly string[]): OpenSslR
   }
   let outcome: Outcome;
   if (operation === 'derive') {
-    const shared = peer === null ? null : p256Ecdh(materialToP256Private(privateKey!.material)!, materialToP256Public(peer.material)!);
+    const shared = peer === null ? null : sharedSecret(privateKey!, peer);
     if (shared === null) return fail('Key derivation failed');
     outcome = { bytes: shared };
   } else if (operation === 'encrypt') outcome = encrypt(host, publicKey, data, settings);
@@ -263,15 +292,69 @@ export function runPkeyutl(host: OpenSslHost, argv: readonly string[]): OpenSslR
   else outcome = sign(host, privateKey!, digested, digest, settings);
 
   if ('errors' in outcome) return fail(withErrors(host, 'Public Key operation error', outcome.errors));
-  if (line.has('hexdump')) {
-    return finishWith(host, { path: line.value('out'), mode: 'binary' }, opensslHexDump(outcome.bytes, '').map((row) => `${row}\n`).join(''));
+  const [room, needed] = [Number(line.value('kdflen') ?? 0), outcome.bytes.length];
+  if (operation === 'sign' && publicKey.algorithm === 'rsa' && room > 0 && room < needed) return fail(withErrors(host, 'Public Key operation error', [signatureRoom(room, needed)]));
+  return writtenOutcome(host, line, outcome.bytes);
+}
+
+const signatureRoom = (room: number, needed: number): QueuedError => signatureProviderError(
+  0x1c8000b3, 'rsa_sign', 'invalid signature size', 532, `is ${room}, should be at least ${needed}`,
+);
+
+function writtenOutcome(host: OpenSslHost, line: CommandLine, bytes: Uint8Array): OpenSslResult {
+  const target = { path: line.value('out'), mode: 'binary' as const };
+  if (line.has('asn1parse')) {
+    const { text, errors } = dumpAsn1(bytes, { indented: true, dumpLimit: -1 });
+    return finishWith(host, target, text, errors.length === 0 ? '' : printErrors(host, errors));
   }
-  return finishWith(host, { path: line.value('out'), mode: 'binary' }, bytesToFileText(outcome.bytes));
+  return finishWith(host, target, line.has('hexdump') ? opensslHexDump(bytes, '').map((row) => `${row}\n`).join('') : bytesToFileText(bytes));
+}
+
+interface GivenOption { readonly name: string; readonly value: string | null; readonly shown: string }
+
+function operationOptions(host: OpenSslHost, line: CommandLine): { readonly given: readonly GivenOption[]; readonly refusal: string | null } {
+  const given: GivenOption[] = line.values('pkeyopt').map((option) => {
+    const colon = option.indexOf(':');
+    return colon < 0 ? { name: option, value: null, shown: option } : { name: option.slice(0, colon), value: option.slice(colon + 1), shown: option };
+  });
+  for (const option of line.values('pkeyopt_passin')) {
+    const colon = option.indexOf(':');
+    if (colon < 0) return { given, refusal: `Enter ${option}: \nentry failed\n${printErrors(host, [UI_INTERRUPTED])}` };
+    const name = option.slice(0, colon);
+    const read = passPhraseSource(host, option.slice(colon + 1));
+    if (read.ok === false) return { given, refusal: passPhraseFailure(host, option.slice(colon + 1), `failed to get '${name}'`, read.error) };
+    given.push({ name, value: read.value ?? '', shown: name });
+  }
+  return { given, refusal: null };
+}
+
+function derivation(host: OpenSslHost, line: CommandLine, name: string, operation: Operation): OpenSslResult {
+  const uninitialized = (...errors: readonly QueuedError[]): OpenSslResult => fail(withErrors(host, 'pkeyutl: Error initializing context', errors));
+  const choice = exchangeKdfNamed(name);
+  if ('unknown' in choice) return fail(`${choice.unknown}\npkeyutl: Error initializing context`);
+  if (operation !== 'derive') return uninitialized(noKeySet(operation));
+  if ('errors' in choice) return uninitialized(...choice.errors);
+  const peerPath = line.value('peerkey');
+  if (peerPath !== undefined) {
+    const peer = loadPublicKey(host, peerPath, 'peer key');
+    return peer.ok === false ? fail(`${peer.error}\nError reading peer key ${peerPath}\npkeyutl: Error setting up peer key`)
+      : fail(withErrors(host, 'pkeyutl: Error setting up peer key', [keytypeUnsupported('EVP_PKEY_derive_set_peer_ex', 'exchange.c', 394)]));
+  }
+  const options = operationOptions(host, line);
+  const malformed = options.given.findIndex(({ value }) => value === null);
+  const readable = (malformed < 0 ? options.given : options.given.slice(0, malformed)).map((option) => ({ ...option, value: option.value ?? '' }));
+  const outcome = derivedWith(choice.algorithm, readable, Number(line.value('kdflen')));
+  if ('option' in outcome) return fail(withErrors(host, `pkeyutl: Can't set parameter "${outcome.option}":`, outcome.errors));
+  if (malformed >= 0) return fail(`pkeyutl: Can't set parameter "${options.given[malformed].shown}":`);
+  if (options.refusal !== null) return fail(options.refusal);
+  if (line.value('sigfile') !== undefined) return fail('pkeyutl: Signature file specified for non verify');
+  if ('errors' in outcome) return fail(withErrors(host, 'Key derivation failed', outcome.errors));
+  return writtenOutcome(host, line, outcome.key);
 }
 
 const RSAUTL_NOTICE = "The command rsautl was deprecated in version 3.0. Use 'pkeyutl' instead.";
 
-const RSAUTL_TABLE: OptionTable = {
+export const RSAUTL_TABLE: OptionTable = {
   prog: 'rsautl',
   entries: [
     section('General'), HELP_OPTION,
@@ -300,6 +383,12 @@ const RSAUTL_TABLE: OptionTable = {
   ],
 };
 
+function x931Refusal(operation: Operation): QueuedError {
+  if (operation === 'encrypt') return rsaError(0x76, 'rsa_ossl_public_encrypt', 'unknown padding type', 'rsa_ossl.c', 129);
+  if (operation === 'decrypt') return rsaError(0x76, PRIVATE_DECRYPT, 'unknown padding type', 'rsa_ossl.c', 485);
+  return signatureProviderError(0x1c8000aa, 'rsa_check_padding', 'invalid x931 digest', 136);
+}
+
 export function runRsautl(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   const announced = (result: OpenSslResult): OpenSslResult => ({
     ...result, stderr: result.stderr === '' ? RSAUTL_NOTICE : `${RSAUTL_NOTICE}\n${result.stderr}`,
@@ -311,7 +400,6 @@ export function runRsautl(host: OpenSslHost, argv: readonly string[]): OpenSslRe
   const chosen = (line.lastOf(['sign', 'verify', 'encrypt', 'decrypt']) ?? 'verify');
   const operation: Operation = chosen === 'verify' ? 'verifyrecover' : chosen as Operation;
   const padding = line.lastOf(['raw', 'pkcs', 'x931', 'oaep']);
-  if (padding === 'x931' || line.has('asn1parse')) return announced(fail(`openssl: 'rsautl -${padding ?? 'asn1parse'}' is not implemented in this simulator`));
   const key = operationKey(host, line, operation);
   if (key.ok === false) return announced(fail(key.error));
   const { privateKey, publicKey } = key.value;
@@ -320,13 +408,16 @@ export function runRsautl(host: OpenSslHost, argv: readonly string[]): OpenSslRe
   if (input.ok === false) return announced(fail(input.error));
   const data = Uint8Array.from(fileTextToBytes(input.value));
   if (line.has('rev')) data.reverse();
+  if (publicKey.pss !== undefined) {
+    const errors = operation === 'encrypt' || operation === 'decrypt' ? [cipherRefusal(operation)] : [paddingRefusal('pkcs1')];
+    return announced(fail(withErrors(host, 'RSA operation error', errors)));
+  }
+  if (padding === 'x931') return announced(fail(withErrors(host, 'RSA operation error', [x931Refusal(operation)])));
   const settings = defaultSettings();
   settings.padding = padding === 'raw' ? 'none' : padding === 'oaep' ? 'oaep' : 'pkcs1';
   const outcome = operation === 'encrypt' ? encrypt(host, publicKey, data, settings)
     : operation === 'decrypt' ? decrypt(privateKey!, data, settings)
       : operation === 'sign' ? sign(host, privateKey!, data, null, settings) : recover(publicKey, data, null);
   if ('errors' in outcome) return announced(fail(withErrors(host, 'RSA operation error', outcome.errors)));
-  const target = { path: line.value('out'), mode: 'binary' as const };
-  if (line.has('hexdump')) return announced(finishWith(host, target, opensslHexDump(outcome.bytes, '').map((row) => `${row}\n`).join('')));
-  return announced(finishWith(host, target, bytesToFileText(outcome.bytes)));
+  return announced(writtenOutcome(host, line, outcome.bytes));
 }

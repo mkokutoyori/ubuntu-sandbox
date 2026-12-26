@@ -1,0 +1,76 @@
+
+
+Directory created.
+
+
+Table created.
+
+
+Session modifiee.
+
+select * from zxf
+*
+ERREUR a la ligne 1 :
+ORA-29913: erreur d'execution de l'appel ODCIEXTTABLEFETCH
+ORA-30653: limite de rejet atteint
+
+
+
+Table modifiee.
+
+select * from zxf
+*
+ERREUR a la ligne 1 :
+ORA-29913: erreur d'execution de l'appel ODCIEXTTABLEOPEN
+ORA-29400: erreur de cartouche de donnees
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "all, column, convert_error, csv, date_format, enclosed, ignore_chars_after_eor, (, ltrim,
+lrtrim, ldrtrim, missing, notrim, nullif, number_format, optionally, rtrim, remove_quotes, reject, terminated, truncate_columns"
+KUP-01008: the bad identifier was: finished
+KUP-01007: at line 1 column 37
+
+
+
+Table modifiee.
+
+select * from zxf
+*
+ERREUR a la ligne 1 :
+ORA-29913: erreur d'execution de l'appel ODCIEXTTABLEOPEN
+ORA-29400: erreur de cartouche de donnees
+KUP-04040: fichier absent.csv introuvable dans ZD
+
+
+insert into zxf values (1,'a')
+            *
+ERREUR a la ligne 1 :
+ORA-30657: operation non prise en charge sur une table organisee EXTERNAL
+
+
+truncate table zxf
+               *
+ERREUR a la ligne 1 :
+ORA-30657: operation non prise en charge sur une table organisee EXTERNAL
+
+
+select * from zxf for update
+              *
+ERREUR a la ligne 1 :
+ORA-30655: impossible de selectionner FOR UPDATE dans une table organisee EXTERNAL
+
+
+create global temporary table zxt (id number) organization external (default directory zd location ('a.csv'))
+                                                           *
+ERREUR a la ligne 1 :
+ORA-30658: tentative de creation d'une table temporaire EXTERNAL
+
+
+
+Table supprimee.
+
+
+Session altered.
+
+
+Directory dropped.
+
