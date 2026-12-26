@@ -1,3 +1,4 @@
+import { sessionScopeOf } from './SessionScope';
 import type { SshSessionTable } from '../network/SshSessionTable';
 import type { SshSession } from '../network/SshSession';
 import type { UtmpSync, UtmpRecord } from '../network/UtmpSync';
@@ -98,7 +99,7 @@ export function logindSessions(sources: LogindSessionSources): LogindSession[] {
       remote,
       remoteHost: remote ? session.fromIp : '',
       service: remote ? 'sshd' : 'login',
-      scope: `session-${id}.scope`,
+      scope: sessionScopeOf(id),
       type: 'tty',
       sessionClass: 'user',
       state: 'active',

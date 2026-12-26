@@ -73,6 +73,11 @@ export class UnitInspector {
     return this.knownProcesses;
   }
 
+  unitOfProcess(pid: number): string | null {
+    const group = this.processes.find((process) => process.pid === pid)?.group ?? '';
+    return group.split('/').reverse().find((part) => /\.(service|scope)$/.test(part)) ?? null;
+  }
+
   commOf(pid: number): string {
     return this.units.commOf(pid);
   }

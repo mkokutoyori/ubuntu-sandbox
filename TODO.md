@@ -1212,9 +1212,12 @@ Brulerie (`linux-server`) :
   `systemd-modules-load.service`, `rsync.service`...) : `/etc/init.d/procps status` repond `could not be found` et `systemctl enable rsync`
   dit `is not a native service`. Pour la meme raison les scripts de `dnsmasq`, `sysstat`, `ntpsec`, `lm-sensors` et `nfs-common` ne sont pas
   poses. Il manque aussi `systemd-sysv-generator` : un script ecrit a la main ne devient pas une unite `generated`.
-- **`systemd-run` sans unites `.scope` chargees** : `systemd-run --scope` tourne dans son groupe de controle et ecrit son fichier, mais
-  `systemctl status X.scope` ne connait pas l'unite, pas plus que les `session-N.scope` de logind. `systemd-run --shell` et `-t bash` n'ouvrent
-  pas d'interpreteur interactif au terminal : le service lance l'interpreteur sans entree, qui se termine aussitot.
+- **`systemd-run --shell` et `-t bash`** n'ouvrent pas d'interpreteur interactif au terminal : le service lance l'interpreteur sans entree,
+  qui se termine aussitot.
+- **La session de la console (`tty1`) n'a pas de `.scope`** : celles d'ssh ont la leur (`session-N.scope`), mais la console est inscrite dans la
+  table des sessions sans passer par pam_loginuid (`auditId` 0), et ses processus restent dans `/system.slice`. `loginctl session-status` nomme
+  donc une unite que `systemctl status` ne connait pas. Lui donner un identifiant d'audit change celui de tous les enregistrements d'audit de la
+  console (`auid`, `ses`), que des livres et des laboratoires impriment.
 - **`systemd-ask-password-console.path` et `systemd-ask-password-wall.path`** : jammy les livre actives (`systemctl list-units --type=path`) ; ici
   `paths.target` existe et les unites `.path` tournent, mais ces deux-la ne sont pas posees : leur service lance `systemd-tty-ask-password-agent`,
   et le simulateur n'a pas de demande de mot de passe sous `/run/systemd/ask-password` a transmettre.

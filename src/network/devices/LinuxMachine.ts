@@ -117,6 +117,7 @@ import { readResolverIP } from './linux/commands/dns/resolverIP';
 import { systemdColorsEnabled, systemdPalette } from './linux/systemd/SystemdColors';
 import { journalctlHost } from './linux/journal/LinuxJournalctlHost';
 import { runJournalctl } from './linux/journal/JournalctlTool';
+import { sessionOfScope, sessionScopeOf, sessionScopeText } from './linux/logind/SessionScope';
 import { RSYSLOG_SEEDED_FILES, RSYSLOG_ROTATE_PATH, RSYSLOG_ROTATE_UBUNTU } from './linux/syslog/RsyslogFiles';
 import { NtpAgent, type NtpHost } from '../ntp/NtpAgent';
 import { sendDynamicUpdate } from '../dns/update/DynamicUpdateClient';
@@ -3199,6 +3200,11 @@ export abstract class LinuxMachine extends EndHost
   }
 
   private wireNetworkConfigLifecycle(): void {
+    this.executor.serviceMgr.onScopeStop = (scope) => {
+      const id = sessionOfScope(scope);
+      const session = id === null ? undefined : this.sessionTable.list().find((candidate) => String(candidate.auditId) === id);
+      return session !== undefined && this.endSshSession(session, 'admin', 'SIGTERM');
+    };
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (event === 'start' && name === 'systemd-tmpfiles-setup') this.sessionTable.relistInUtmp();
       if (event === 'start' && name === 'systemd-user-sessions') this.ensureLocalConsoleSession();
@@ -3807,7 +3813,7 @@ export abstract class LinuxMachine extends EndHost
       this.persistLogindSession(session, shell.pid, fromIp);
       events.emit({ kind: 'channel_opened', user, channelType: 'shell' });
       if (onTerminal) this.recordTerminalLogin(session);
-      this.emitSessionOpenedLog(user, uid, sshdChild.pid, String(session.auditId));
+      this.emitSessionOpenedLog(user, uid, String(session.auditId));
       const myIp = this.getPorts()
         .map((p) => p.getIPAddress()?.toString())
         .find((ip): ip is string => !!ip) ?? '0.0.0.0';
@@ -4202,7 +4208,7 @@ export abstract class LinuxMachine extends EndHost
       service: 'sshd',
       remote: fromIp !== '' && fromIp !== ':0',
       remoteHost: fromIp,
-      scope: `session-${sid}.scope`,
+      scope: sessionScopeOf(sid),
       classOf: 'user',
       type: 'tty',
       realtimeMicros: simulationNowMs() * 1000,
@@ -4223,20 +4229,14 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.processMgr.list({ comm: 'systemd-logind' })[0]?.pid ?? 9;
   }
 
-  private emitSessionOpenedLog(user: string, uid: number, sshdPid: number, sid: string): void {
-    void uid; void sshdPid;
+  private emitSessionOpenedLog(user: string, uid: number, sid: string): void {
     this.executor.logMgr.logAuth(
       'systemd-logind',
       `New session ${sid} of user ${user}.`,
       this.logindPid(),
       'systemd-logind',
     );
-    this.executor.logMgr.logDaemon(
-      'systemd',
-      `Started Session ${sid} of user ${user}.`,
-      1,
-      'init.scope',
-    );
+    this.executor.serviceMgr.startScope(sessionScopeOf(sid), sessionScopeText({ id: sid, user, uid, home: this.executor.userMgr.getUser(user)?.home ?? '' }));
   }
 
   private emitSessionClosedLog(user: string, sshdPid: number, sid: string): void {
@@ -4247,6 +4247,7 @@ export abstract class LinuxMachine extends EndHost
       this.logindPid(),
       'systemd-logind',
     );
+    this.executor.serviceMgr.endScope(sessionScopeOf(sid));
     this.executor.logMgr.logAuth(
       'systemd-logind',
       `Removed session ${sid}.`,

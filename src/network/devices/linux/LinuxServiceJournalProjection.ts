@@ -84,7 +84,7 @@ export class LinuxServiceJournalProjection {
   }
 
   private journalStopping(p: ServiceRef): void {
-    if (fullUnitName(p.name).endsWith('.service')) this.journalJob(p, 'Stopping %s...');
+    if (/\.(service|scope)$/.test(fullUnitName(p.name))) this.journalJob(p, 'Stopping %s...');
   }
 
   private journalStarting(p: ServiceRef): void {

@@ -649,7 +649,8 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
       let missing = false;
       let inactive = false;
       for (const each of units) {
-        const u = sm.status(each);
+        const u = sm.status(/^\d+$/.test(each) ? inspector.unitOfProcess(Number(each)) ?? '' : each);
+        if (!u && /^\d+$/.test(each)) return { output: shown.join('\n\n'), stderr: [...complaints, `Failed to get unit for PID ${Number(each)}: PID ${Number(each)} does not belong to any loaded unit.`].join('\n'), exitCode: 1 };
         if (!u) {
           complaints.push(`Unit ${fullUnitName(each)} could not be found.`);
           missing = true;

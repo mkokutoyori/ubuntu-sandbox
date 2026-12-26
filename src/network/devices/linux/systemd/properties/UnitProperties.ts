@@ -1,4 +1,4 @@
-import { isTransientFile } from '../UnitLookupPaths';
+import { isTransientUnit } from '../UnitLookupPaths';
 import { unitScheduling } from '../UnitScheduling';
 import { signalNumber } from '@/bash/runtime/Signals';
 import type { FinishedCommand, LinuxService } from '../../service/LinuxService';
@@ -18,7 +18,7 @@ import { timestampOrNotAvailable, UNPRINTABLE_STRUCTURE, yesNo, type PropertyVal
 import type { MachineLimits, ResourceControl } from './ResourceControl';
 import type { FilterList, UnitSettingReader } from './UnitSettingReader';
 
-export type UnitType = 'service' | 'timer' | 'path' | 'socket' | 'target';
+export type UnitType = 'service' | 'timer' | 'path' | 'scope' | 'socket' | 'target';
 export type UnitLoadState = 'loaded' | 'not-found' | 'masked' | 'bad-setting';
 export type UnitRelation =
   | 'Requires' | 'Requisite' | 'Wants' | 'BindsTo' | 'PartOf' | 'RequiredBy' | 'RequisiteOf' | 'WantedBy' | 'BoundBy' | 'ConsistsOf'
@@ -305,7 +305,7 @@ function resultOf({ unit }: UnitFacts): string {
 
 function cleanableResources({ settings, type }: UnitFacts): string[] {
   if (type === 'timer') return settings.boolean('Persistent', false) ? ['state'] : [];
-  return type === 'target' || type === 'path' ? [] : EXEC_DIRECTORIES.filter(([key]) => settings.words(key).length > 0).map(([, resource]) => resource);
+  return type === 'target' || type === 'path' || type === 'scope' ? [] : EXEC_DIRECTORIES.filter(([key]) => settings.words(key).length > 0).map(([, resource]) => resource);
 }
 
 const timerValues = ({ timer, settings }: UnitFacts): readonly TimerValueView[] => timer?.values ?? timerSettingsOf(settings).values.map((value) => ({ ...value, nextElapse: 0 }));
@@ -401,6 +401,7 @@ const READINGS: Readonly<Record<string, Reading>> = {
   ExecMainStatus: (facts) => mainExit(facts).status,
 
   Unit: ({ relations }) => relations('Triggers')[0] ?? '',
+  Controller: always(''),
   Paths: ({ settings }) => ({ rows: pathSettingsOf(settings).specs.map(({ type, path }) => `${path} (${type})`) }),
   MakeDirectory: ({ settings }) => settings.boolean('MakeDirectory', false),
   DirectoryMode: ({ settings }) => settings.mode('DirectoryMode', 0o755),
@@ -563,15 +564,15 @@ const READINGS: Readonly<Record<string, Reading>> = {
   SubState: ({ unit }) => unit?.subState() ?? 'dead',
   FragmentPath: ({ unit, loadState }) => (loadState === 'masked' ? '/dev/null' : unit?.loadedFrom ?? ''),
   DropInPaths: ({ dropInPaths }) => dropInPaths,
-  UnitFileState: ({ unit }) => unit?.enabled ?? '',
-  UnitFilePreset: ({ unit }) => (unit === null ? '' : vendorPresetOf(unit.enabled) ?? 'enabled'),
+  UnitFileState: ({ unit }) => (unit === null || unit.loadedFrom === '' ? '' : unit.enabled),
+  UnitFilePreset: ({ unit }) => (unit === null || unit.loadedFrom === '' ? '' : vendorPresetOf(unit.enabled) ?? 'enabled'),
   ...dual('StateChangeTimestamp', lastStateChange),
   ...dual('InactiveExitTimestamp', timestampOf('inactiveExitUsec')),
   ...dual('ActiveEnterTimestamp', timestampOf('activeEnterUsec')),
   ...dual('ActiveExitTimestamp', timestampOf('activeExitUsec')),
   ...dual('InactiveEnterTimestamp', timestampOf('inactiveEnterUsec')),
   CanStart: ({ loadState, settings }) => loadState === 'loaded' && !settings.boolean('RefuseManualStart', false),
-  CanStop: ({ settings }) => !settings.boolean('RefuseManualStop', false),
+  CanStop: ({ id, settings }) => id !== 'init.scope' && !settings.boolean('RefuseManualStop', false),
   CanReload: ({ unit, type }) => type === 'service' && (unit?.settings?.commands.reload.length ?? 0) > 0,
   CanIsolate: ({ loadState, settings }) => loadState === 'loaded' && settings.boolean('AllowIsolate', false) && !settings.boolean('RefuseManualStart', false),
   CanClean: cleanableResources,
@@ -587,7 +588,7 @@ const READINGS: Readonly<Record<string, Reading>> = {
   Conditions: always(UNPRINTABLE_STRUCTURE),
   Asserts: always(UNPRINTABLE_STRUCTURE),
   LoadError: loadError,
-  Transient: ({ unit }) => unit !== null && isTransientFile(unit.loadedFrom),
+  Transient: ({ unit }) => unit !== null && isTransientUnit(unit),
   Perpetual: always(false),
   InvocationID: ({ invocationId }) => text(invocationId),
   Refs: always([]),

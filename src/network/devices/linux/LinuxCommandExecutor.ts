@@ -6,7 +6,7 @@ import { POLKIT_ADMIN_GROUPS, POLKIT_AGENT_TAG, POLKIT_PAM_SERVICE, type PolkitD
 import type { PolkitChallenge } from './interaction/PolkitInteraction';
 import { EXIT_EXEC } from './systemd/ExitStatus';
 import { UnitPrograms, type ClientStreams } from './systemd/UnitPrograms';
-import { TRANSIENT_DIR } from './systemd/UnitLookupPaths';
+import { sessionScopeOf } from './logind/SessionScope';
 import { SystemBus } from './systemd/SystemBus';
 import { UnitProcesses, type LoadedProgram, type ProcessAccount, type ProcessContext, type ProcessLaunch, type UnitProcessMachine } from './systemd/UnitProcesses';
 import type { UnitTimers } from './systemd/ServiceRuns';
@@ -2800,7 +2800,7 @@ export class LinuxCommandExecutor {
     if (scope !== null) return scope;
     const a = this.auditAttrs(pid);
     if (a.loginuid !== 4294967295 && a.sessionid !== 4294967295) {
-      return `/user.slice/user-${a.loginuid}.slice/session-${a.sessionid}.scope`;
+      return `/user.slice/user-${a.loginuid}.slice/${sessionScopeOf(String(a.sessionid))}`;
     }
     const p = this.processMgr.get(pid);
     if (!p) return '/';
@@ -7364,16 +7364,8 @@ export class LinuxCommandExecutor {
     return null;
   }
 
-  enterScope(id: string, text: string, description: string): (() => void) | string {
-    const path = `${TRANSIENT_DIR}/${id}`;
-    if (this.vfs.exists(path)) return `Unit ${id} already exists.`;
-    this.vfs.mkdirp(TRANSIENT_DIR, 0o755, 0, 0);
-    this.vfs.writeFile(path, text, 0, 0, 0o022);
-    this.logMgr.logSystemd(id, `Started ${description}.`);
-    return () => {
-      this.vfs.deleteFile(path);
-      this.logMgr.logSystemd(id, `${id}: Deactivated successfully.`);
-    };
+  enterScope(id: string, text: string): (() => void) | string {
+    return this.serviceMgr.startScope(id, text) ?? (() => this.serviceMgr.endScope(id));
   }
 
   runInScope(launch: ScopeLaunch, stdin: string | undefined, outputPiped: boolean): Eventual<DispatchedCommand> {

@@ -6,7 +6,6 @@ import { MANAGE_UNITS } from '../../polkit/PolkitPolicies';
 import type { LinuxService } from '../../service/LinuxService';
 import { polkitRefusal } from '../../systemd/BusError';
 import { nextElapseOf, parseCalendar } from '../../systemd/CalendarSpec';
-import { controlGroupOfUnit } from '../../systemd/ControlGroups';
 import { EXIT_EXCEPTION } from '../../systemd/ExitStatus';
 import type { SystemdPalette } from '../../systemd/SystemdColors';
 import { formatTimespan, USEC_PER_MSEC } from '../../systemd/SystemdTime';
@@ -416,7 +415,7 @@ class TransientRun {
     const slice = this.slice();
     const text = transientUnitText('scope', [...this.unitSettings('scope', properties, 'scope'), ...(slice === null ? [] : [privateSetting('Slice', slice)])]);
     if (!this.authorized('scope')) return 0;
-    const leave = executor.enterScope(id, text, this.description);
+    const leave = executor.enterScope(id, text);
     if (typeof leave === 'string') throw new ToolFailure(`Failed to start transient scope unit: ${leave}`);
     const account = this.scopeAccount();
     if ('error' in account) {
@@ -426,7 +425,7 @@ class TransientRun {
     this.information(`Running scope as unit: ${id}`);
     const assigned = Object.fromEntries(environment.map((each) => [each.slice(0, each.indexOf('=')), each.slice(each.indexOf('=') + 1)]));
     const answer = executor.runInScope({
-      command: this.command, account, nice: nice ?? 0, controlGroup: controlGroupOfUnit(id, slice ?? 'system.slice').replace(/\.service$/, ''),
+      command: this.command, account, nice: nice ?? 0, controlGroup: executor.serviceMgr.controlGroupOf(id),
       environment: { ...executor.commandEnvironment(), INVOCATION_ID: executor.randomUuid().replace(/-/g, ''), ...account.variables, ...assigned },
     }, this.run.input, this.run.ctx.outputPiped === true);
     return whenReady(answer, (result) => {

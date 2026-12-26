@@ -24,10 +24,10 @@ export function unitName(reference: string): string {
   return reference.replace(/\.service$/, '');
 }
 
-export type UnitSuffix = 'service' | 'target' | 'socket' | 'timer' | 'path';
+export type UnitSuffix = 'service' | 'target' | 'socket' | 'timer' | 'path' | 'scope';
 
 export function unitSuffix(name: string): UnitSuffix {
-  return (name.match(/\.(target|socket|timer|path)$/)?.[1] as Exclude<UnitSuffix, 'service'>) ?? 'service';
+  return (name.match(/\.(target|socket|timer|path|scope)$/)?.[1] as Exclude<UnitSuffix, 'service'>) ?? 'service';
 }
 
 export function fullUnitName(name: string): string {

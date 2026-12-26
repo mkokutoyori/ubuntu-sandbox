@@ -11,7 +11,7 @@ export interface ConfiguredUnits {
 }
 
 const HEADER = '# This is a drop-in unit file extension, created via "systemctl set-property"\n# or an equivalent operation. Do not edit.\n';
-const SECTION_TITLES = { service: 'Service', socket: 'Socket', timer: 'Timer', path: 'Path' } as const;
+const SECTION_TITLES = { service: 'Service', socket: 'Socket', timer: 'Timer', path: 'Path', scope: 'Scope' } as const;
 
 const failed = (output: string): SysCtlResult => ({ output, exitCode: 1 });
 
