@@ -38,7 +38,7 @@ Trois reçus, trois renvoyés. Ancelin a fait son travail. Ligne quatre du table
 
 {{step:ch24-esp-liste}}
 
-`permit udp … eq 500`, avec des paquets au compteur. `deny ip any any`, trois paquets : nos trois réponses. IKE passe, ESP non.
+`permit udp … eq isakmp`, avec des paquets au compteur. Le routeur a remplacé les numéros par leurs noms : `isakmp`, c'est le port 500, et `non500-isakmp` le port 4500. `deny ip any any`, trois paquets : nos trois réponses. IKE passe, ESP non.
 
 ::: remember
 ESP n'est ni de l'UDP, ni du TCP. C'est le **protocole 50**, et il lui faut sa propre autorisation. Ouvrir « les ports du VPN » donne exactement ceci : un tunnel superbe, dans lequel rien ne circule.

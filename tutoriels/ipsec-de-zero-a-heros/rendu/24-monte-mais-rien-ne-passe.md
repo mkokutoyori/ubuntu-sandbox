@@ -86,10 +86,10 @@ root@ecoute:~# 32 packets captured
 0 packets dropped by kernel
 tcpdump -n -r muet.pcap esp | head -n 4
 reading from file muet.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-14:59:23.714194 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xbea3f8dc,seq=0x1), length 104
-14:59:23.714200 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xbd886246,seq=0x1), length 104
-14:59:27.714217 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xbea3f8dc,seq=0x2), length 104
-14:59:27.714223 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xbd886246,seq=0x2), length 104
+14:59:23.714194 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x1fe3e7ca,seq=0x1), length 104
+14:59:23.714200 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x19ced63e,seq=0x1), length 104
+14:59:27.714217 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x1fe3e7ca,seq=0x2), length 104
+14:59:27.714223 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x19ced63e,seq=0x2), length 104
 [1]+  Done                    tcpdump -i eth0 -n -w muet.pcap "host 203.0.113.14 and host 203.0.113.10"
 ```
 
@@ -98,12 +98,12 @@ R-KERMARIC#show ip access-lists FILTRE-INTERNET
 Extended IP access list FILTRE-INTERNET
     10 permit icmp any any (5 matches)
     20 permit tcp any any established
-    30 permit udp any any eq 500 (13 matches)
-    40 permit udp any any eq 4500
+    30 permit udp any any eq isakmp (13 matches)
+    40 permit udp any any eq non500-isakmp
     50 deny ip any any (3 matches)
 ```
 
-`permit udp … eq 500`, avec des paquets au compteur. `deny ip any any`, trois paquets : nos trois réponses. IKE passe, ESP non.
+`permit udp … eq isakmp`, avec des paquets au compteur. Le routeur a remplacé les numéros par leurs noms : `isakmp`, c'est le port 500, et `non500-isakmp` le port 4500. `deny ip any any`, trois paquets : nos trois réponses. IKE passe, ESP non.
 
 ::: remember
 ESP n'est ni de l'UDP, ni du TCP. C'est le **protocole 50**, et il lui faut sa propre autorisation. Ouvrir « les ports du VPN » donne exactement ceci : un tunnel superbe, dans lequel rien ne circule.
@@ -143,8 +143,8 @@ Extended IP access list FILTRE-INTERNET
     10 permit icmp any any (5 matches)
     20 permit tcp any any established
     25 permit esp any any (2 matches)
-    30 permit udp any any eq 500 (20 matches)
-    40 permit udp any any eq 4500
+    30 permit udp any any eq isakmp (20 matches)
+    40 permit udp any any eq non500-isakmp
     50 deny ip any any (3 matches)
 R-KERMARIC#show crypto ipsec sa peer 203.0.113.14 | include caps
     #pkts encaps: 2, #pkts encrypt: 2, #pkts digest: 2
@@ -387,7 +387,7 @@ PING 10.10.0.10 (10.10.0.10) 56(84) bytes of data.
 rtt min/avg/max/mdev = 0.015/0.015/0.015/0.000 ms
 root@gw-brezac:~# ipsec status | tail -n 3
    treval[2]: ESTABLISHED 13 minutes ago, 203.0.113.18[C=FR, O=Les Moulins de Treval, CN=203.0.113.18]...203.0.113.2[C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2]
-   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: fa239024_i ee8d488a_o
+   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: 15e522a5_i a9d0a23f_o
    treval{2}:   10.40.0.0/24 === 10.10.0.0/24
 ```
 
@@ -760,7 +760,7 @@ Sur un Cisco, la fenêtre s'élargit avec `crypto ipsec security-association rep
 À Kermaric, on a « renforcé » le poste Windows. En PowerShell, ouvert en administrateur :
 
 ```powershell
-PS C:\Users\User> Set-NetFirewallProfile -Profile Public,Private,Domain -DefaultInboundAction Block
+PS C:\Users\Administrator> Set-NetFirewallProfile -Profile Public,Private,Domain -DefaultInboundAction Block
 ```
 
 Le téléphone sonne à Tréval. Le serveur, qui surveille le poste de Kermaric par un `ping`, a déclenché une alerte :
@@ -776,7 +776,7 @@ PING 10.20.0.10 (10.20.0.10) 56(84) bytes of data.
 Pourtant, à Kermaric, personne ne se plaint :
 
 ```powershell
-PS C:\Users\User> ping -n 2 10.10.0.20
+PS C:\Users\Administrator> ping -n 2 10.10.0.20
 Pinging 10.10.0.20 with 32 bytes of data:
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=62
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=62
@@ -837,7 +837,7 @@ Même tunnel, même sélecteur, et une réponse. L'affaire est entendue : c'est 
 **3.** Le poste a un pare-feu :
 
 ```powershell
-PS C:\Users\User> Get-NetFirewallProfile | Format-Table Name, Enabled, DefaultInboundAction
+PS C:\Users\Administrator> Get-NetFirewallProfile | Format-Table Name, Enabled, DefaultInboundAction
 Name    Enabled DefaultInboundAction
 ----    ------- --------------------
 Domain  True    Block
@@ -848,7 +848,7 @@ Public  True    Block
 `DefaultInboundAction : Block`. Il refuse toute conversation qu'il n'a pas commencée. Voilà pourquoi *ses* appels à lui aboutissent : c'est la même histoire que la politique 40 et la politique 41. Fallait-il bloquer ? Oui, c'est même un excellent réglage pour un poste. Il manquait seulement une exception :
 
 ```powershell
-PS C:\Users\User> New-NetFirewallRule -DisplayName "Ping depuis les moulins" -Direction Inbound -Protocol ICMPv4 -IcmpType 8 -RemoteAddress 10.0.0.0/8 -Action Allow | Format-Table DisplayName, Enabled, Action
+PS C:\Users\Administrator> New-NetFirewallRule -DisplayName "Ping depuis les moulins" -Direction Inbound -Protocol ICMPv4 -IcmpType 8 -RemoteAddress 10.0.0.0/8 -Action Allow | Format-Table DisplayName, Enabled, Action
 DisplayName             Enabled Action
 -----------             ------- ------
 Ping depuis les moulins    True Allow

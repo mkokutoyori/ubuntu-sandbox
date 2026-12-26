@@ -114,7 +114,7 @@ establishing connection 'moulins' failed
 Plus de réseau, et plus d'entrée. Il a pourtant le bon mot de passe, écrit noir sur blanc dans `ipsec.secrets`. C'est le **compte** qui n'existe plus à ses yeux. Et Solène ?
 
 ```powershell
-PS C:\Users\User> ping -n 2 10.10.0.20
+PS C:\Users\Administrator> ping -n 2 10.10.0.20
 Pinging 10.10.0.20 with 32 bytes of data:
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=63
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=63
@@ -134,8 +134,8 @@ FGT-TREVAL # execute log filter field subtype vpn
 FGT-TREVAL # execute log filter view-lines 100
 FGT-TREVAL # execute log filter field level error
 FGT-TREVAL # execute log display | grep yannick
-23: date=2026-12-28 time=15:15:54 eventtime=1798467354861686300 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="adfc7b8fe62caf3a/11f88141b5e850bb" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="IPv4 address pool is exhausted" eapuser="yannick"
-24: date=2026-12-28 time=15:18:37 eventtime=1798467517862610200 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="a6b1f53defe58685/8db3cdbc0ed71cde" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="EAP authentication failed" eapuser="yannick"
+23: date=2026-12-28 time=15:15:54 eventtime=1798467354861684000 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="e27ff7cac885692f/5968ad0089825ef8" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="IPv4 address pool is exhausted" eapuser="yannick"
+24: date=2026-12-28 time=15:18:37 eventtime=1798467517862608000 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="1e8555c0ed3d953a/66452f3262f36393" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="EAP authentication failed" eapuser="yannick"
 ```
 
 La seconde ligne est la bonne : `EAP authentication failed`, `eapuser="yannick"`, avec l'heure et l'adresse d'où l'on a essayé. (La première date de l'exercice du chapitre 20, la plage épuisée. Un journal n'oublie rien, c'est son métier.)
@@ -192,7 +192,7 @@ tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 
 ```
 
 ```powershell
-PS C:\Users\User> tracert -d 203.0.113.22
+PS C:\Users\Administrator> tracert -d 203.0.113.22
 Tracing route to 203.0.113.22 over a maximum of 30 hops
 
   1    <1 ms    <1 ms    <1 ms  192.168.1.1
@@ -210,10 +210,10 @@ root@ecoute:~# 12 packets captured
 0 packets dropped by kernel
 tcpdump -n -r chambre.pcap | head -n 4
 reading from file chambre.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-14:20:37.913283 IP 203.0.113.6 > 203.0.113.22: ICMP echo request, id 10, seq 7, length 64
-14:20:37.913284 IP 198.18.0.1 > 203.0.113.6: ICMP time exceeded in-transit, length 36
-14:20:37.913291 IP 203.0.113.6 > 203.0.113.22: ICMP echo request, id 10, seq 8, length 64
-14:20:37.913292 IP 198.18.0.1 > 203.0.113.6: ICMP time exceeded in-transit, length 36
+14:20:37.863281 IP 203.0.113.6 > 203.0.113.22: ICMP echo request, id 10, seq 7, length 64
+14:20:37.863282 IP 198.18.0.1 > 203.0.113.6: ICMP time exceeded in-transit, length 36
+14:20:37.863288 IP 203.0.113.6 > 203.0.113.22: ICMP echo request, id 10, seq 8, length 64
+14:20:37.863290 IP 198.18.0.1 > 203.0.113.6: ICMP time exceeded in-transit, length 36
 [1]+  Done                    tcpdump -i eth0 -n -w chambre.pcap host 203.0.113.6 and not udp port 4500
 ```
 
@@ -244,10 +244,10 @@ FGT-TREVAL (policy) # end
 Sur le portable, on retire la fourche :
 
 ```powershell
-PS C:\Users\User> rasdial Moulins /disconnect
+PS C:\Users\Administrator> rasdial Moulins /disconnect
 Command completed successfully.
-PS C:\Users\User> Set-VpnConnection -Name "Moulins" -AllUserConnection -SplitTunneling $false
-PS C:\Users\User> rasdial Moulins solene Levain-Chef-7
+PS C:\Users\Administrator> Set-VpnConnection -Name "Moulins" -AllUserConnection -SplitTunneling $false
+PS C:\Users\Administrator> rasdial Moulins solene Levain-Chef-7
 Connecting to Moulins...
 Verifying username and password...
 Registering your computer on the network...
@@ -264,7 +264,7 @@ tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 
 ```
 
 ```powershell
-PS C:\Users\User> ping -n 2 203.0.113.22
+PS C:\Users\Administrator> ping -n 2 203.0.113.22
 Pinging 203.0.113.22 with 32 bytes of data:
 Reply from 203.0.113.22: bytes=32 time<1ms TTL=62
 Reply from 203.0.113.22: bytes=32 time<1ms TTL=62
@@ -273,7 +273,7 @@ Ping statistics for 203.0.113.22:
     Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
 Approximate round trip times in milli-seconds:
     Minimum = 0ms, Maximum = 0ms, Average = 0ms
-PS C:\Users\User> curl.exe -sI http://203.0.113.22/moulins.crl
+PS C:\Users\Administrator> curl.exe -sI http://203.0.113.22/moulins.crl
 HTTP/1.1 200 OK
 Server: nginx/1.24.0
 Date: Mon, 28 Dec 2026 14:22:17 GMT
@@ -299,7 +299,7 @@ reading from file chambre-2.pcap, link-type EN10MB (Ethernet), snapshot length 2
 **Zéro.** Solène a fait un `ping`, puis visité un site, et l'informaticien n'a capturé **aucun** paquet en dehors du tunnel. Le travail marche toujours, évidemment :
 
 ```powershell
-PS C:\Users\User> curl.exe -s http://commandes.moulins.example/
+PS C:\Users\Administrator> curl.exe -s http://commandes.moulins.example/
 <html><body><h1>Moulins de Treval - commandes de farine</h1></body></html>
 ```
 
@@ -342,11 +342,11 @@ Removed /etc/systemd/system/multi-user.target.wants/vsftpd.service.
 root@srv-extranet:~# ss -lnt
 State    Recv-Q   Send-Q     Local Address:Port     Peer Address:Port  Process
 LISTEN   0        4096       127.0.0.53%lo:53            0.0.0.0:*
-LISTEN   0        4096             0.0.0.0:1521          0.0.0.0:*
 LISTEN   0        128              0.0.0.0:22            0.0.0.0:*
+LISTEN   0        4096             0.0.0.0:1521          0.0.0.0:*
 LISTEN   0        511              0.0.0.0:80            0.0.0.0:*
-LISTEN   0        4096                [::]:1521             [::]:*
 LISTEN   0        128                 [::]:22               [::]:*
+LISTEN   0        4096                [::]:1521             [::]:*
 ```
 
 Prenez une seconde pour lire la première liste. La recette de 1902 est encore là. Depuis **le premier chapitre**, elle attendait dans un casier dont l'espion connaissait le mot de passe. Vous n'y pensiez plus ? Personne n'y pensait plus. C'est bien le problème des casiers.
