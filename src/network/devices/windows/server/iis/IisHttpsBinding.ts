@@ -11,6 +11,6 @@
 import type { StoredCertEntry } from '@/network/devices/windows/CertStore';
 import type { HttpsServerConfig } from '@/network/http/https/HttpsServerSession';
 
-export function buildHttpsServerConfig(entry: StoredCertEntry): HttpsServerConfig {
-  return { serverCert: entry.cert, serverPrivateKey: entry.privateKey };
+export function buildHttpsServerConfig(entry: StoredCertEntry, policy: Partial<HttpsServerConfig> = {}): HttpsServerConfig {
+  return { ...policy, serverCert: entry.cert, serverPrivateKey: entry.privateKey };
 }

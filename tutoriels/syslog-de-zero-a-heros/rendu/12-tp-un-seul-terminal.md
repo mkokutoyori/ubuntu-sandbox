@@ -63,7 +63,7 @@ Les échecs déjà envoyés au chapitre 11 ne doivent pas repartir. Nous donnons
 ```powershell
 PS C:\Users\Administrator> Set-Content C:\Scripts\dernier-echec.txt -Value (Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4625} -MaxEvents 1).RecordId
 PS C:\Users\Administrator> Get-Content C:\Scripts\dernier-echec.txt
-1038
+1007
 ```
 
 À l'épreuve, maintenant ! Coupons la réception sur `SRV-LOGS` :
@@ -95,12 +95,12 @@ LastTaskResult     : 0
 NextRunTime        : 1/4/2027 8:39:15 AM
 NumberOfMissedRuns : 0
 PS C:\Users\Administrator> (Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4625} -MaxEvents 1).RecordId
-1047
+1008
 PS C:\Users\Administrator> Get-Content C:\Scripts\dernier-echec.txt
-1038
+1007
 ```
 
-La tâche a tourné (`LastRunTime`), le journal contient un nouvel échec, le numéro **1047**, et pourtant la mémoire en est toujours à **1038**. C'est exactement ce que nous voulions : l'envoi a échoué, le script n'a rien retenu, et il réessaiera. Rallumons le collecteur :
+La tâche a tourné (`LastRunTime`), le journal contient un nouvel échec, le numéro **1008**, et pourtant la mémoire en est toujours à **1007**. C'est exactement ce que nous voulions : l'envoi a échoué, le script n'a rien retenu, et il réessaiera. Rallumons le collecteur :
 
 ```console
 root@srv-logs:~# systemctl start rsyslog
@@ -112,17 +112,17 @@ Encore un passage de la tâche…
 
 ```console
 root@srv-logs:~# grep Transfert /var/log/auth.log | tail -n 1
-Jan  4 08:29:45 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5268] Echec de connexion pour Administrator via sshd.exe (evenement 1047)
+Jan  4 08:29:45 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5268] Echec de connexion pour Administrator via sshd.exe (evenement 1008)
 ```
 
-L'événement 1047 est arrivé, **avec l'heure de l'échec**, et non celle de son arrivée : merci `-Timestamp`. Laissons passer deux tours de plus et comptons combien de fois chaque numéro figure dans `auth.log`. L'option `-o` de `grep` n'affiche que le morceau de ligne qui correspond, et `uniq -c` compte les lignes identiques :
+L'événement 1008 est arrivé, **avec l'heure de l'échec**, et non celle de son arrivée : merci `-Timestamp`. Laissons passer deux tours de plus et comptons combien de fois chaque numéro figure dans `auth.log`. L'option `-o` de `grep` n'affiche que le morceau de ligne qui correspond, et `uniq -c` compte les lignes identiques :
 
 ```console
 root@srv-logs:~# grep -o 'evenement [0-9]*' /var/log/auth.log | sort | uniq -c
-      2 evenement 1025
-      1 evenement 1029
-      1 evenement 1038
-      1 evenement 1047
+      2 evenement 1005
+      1 evenement 1006
+      1 evenement 1007
+      1 evenement 1008
 ```
 
 Le seul doublon est celui du chapitre 11, écrit par l'ancien script. Depuis, chaque échec est là une fois et une seule.
@@ -276,12 +276,12 @@ Les machines Linux et les équipements Cisco envoient leurs messages à l'instan
 
 ```console
 root@srv-logs:~# grep -h 'Failed password\|Transfert-Echecs\|UPDOWN' /var/log/auth.log /var/log/cisco.log | sort | tail -n 8
-Jan  4 08:51:55 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5280] Echec de connexion pour Administrator via sshd.exe (evenement 1091)
+Jan  4 08:51:55 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5280] Echec de connexion pour Administrator via sshd.exe (evenement 1012)
 Jan  4 08:51:55 SW-BUREAU %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
 Jan  4 08:51:55 SW-BUREAU %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to down
-Jan  4 08:51:55 srv-web sshd[127]: Failed password for root from 192.168.10.20 port 34078 ssh2
-Jan  4 08:51:55 srv-web sshd[128]: Failed password for invalid user test from 192.168.10.20 port 34084 ssh2
-Jan  4 08:51:55 srv-web sshd[129]: Failed password for invalid user stagiaire from 192.168.10.20 port 34090 ssh2
+Jan  4 08:51:55 srv-web sshd[127]: Failed password for root from 192.168.10.20 port 44582 ssh2
+Jan  4 08:51:55 srv-web sshd[128]: Failed password for invalid user test from 192.168.10.20 port 44588 ssh2
+Jan  4 08:51:55 srv-web sshd[129]: Failed password for invalid user stagiaire from 192.168.10.20 port 44602 ssh2
 Jan  4 08:52:03 SW-BUREAU %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
 Jan  4 08:52:03 SW-BUREAU %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
 ```

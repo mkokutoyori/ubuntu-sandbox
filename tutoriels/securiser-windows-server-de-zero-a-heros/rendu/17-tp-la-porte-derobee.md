@@ -9,8 +9,8 @@ Jeudi après-midi. Un prestataire est passé au cabinet « mettre à jour les pi
 Pour le TP, c'est vous qui jouez aussi le prestataire. Tapez ces deux commandes sur `SRV-ARPEGE`, puis oubliez que vous les avez vues :
 
 ```powershell
-PS C:\> netsh interface portproxy add v4tov4 listenport=8445 listenaddress=0.0.0.0 connectport=445 connectaddress=127.0.0.1
-PS C:\> New-NetFirewallRule -Name MajPilotes -DisplayName "Mise a jour des pilotes" -Direction Inbound -Protocol TCP -LocalPort 8445 -Action Allow | Format-List DisplayName,Enabled
+PS C:\Users\Administrator> netsh interface portproxy add v4tov4 listenport=8445 listenaddress=0.0.0.0 connectport=445 connectaddress=127.0.0.1
+PS C:\Users\Administrator> New-NetFirewallRule -Name MajPilotes -DisplayName "Mise a jour des pilotes" -Direction Inbound -Protocol TCP -LocalPort 8445 -Action Allow | Format-List DisplayName,Enabled
 DisplayName : Mise a jour des pilotes
 Enabled     : True
 ```
@@ -43,7 +43,7 @@ Votre mission :
 On refait la liste des ports, et on la compare à la photographie :
 
 ```powershell
-PS C:\> Compare-Object (Get-Content C:\Administration\ports.txt) (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique)
+PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\ports.txt) (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique)
 InputObject SideIndicator
 ----------- -------------
        8445 =>
@@ -52,16 +52,16 @@ InputObject SideIndicator
 Un port de plus : le **8445**. Une seule commande, une seule ligne de réponse. Imaginez la même recherche sans état de référence : il faudrait regarder chaque port en se demandant s'il était déjà là. Aux règles, maintenant :
 
 ```powershell
-PS C:\> Compare-Object (Get-Content C:\Administration\regles.txt) (Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object)
+PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\regles.txt) (Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object)
 InputObject SideIndicator
 ----------- -------------
 MajPilotes  =>
-PS C:\> Get-NetFirewallRule -Name MajPilotes | Format-List Name,DisplayName,Enabled,Action
+PS C:\Users\Administrator> Get-NetFirewallRule -Name MajPilotes | Format-List Name,DisplayName,Enabled,Action
 Name        : MajPilotes
 DisplayName : Mise a jour des pilotes
 Enabled     : True
 Action      : Allow
-PS C:\> Get-NetFirewallRule -Name MajPilotes | Get-NetFirewallAddressFilter | Format-List RemoteAddress
+PS C:\Users\Administrator> Get-NetFirewallRule -Name MajPilotes | Get-NetFirewallAddressFilter | Format-List RemoteAddress
 RemoteAddress : Any
 ```
 
@@ -70,8 +70,8 @@ Une règle `MajPilotes`, « Mise a jour des pilotes », ouverte à **toutes** le
 #### 2. Où mène cette porte ?
 
 ```powershell
-PS C:\> $ecoute = Get-NetTCPConnection -State Listen -LocalPort 8445
-PS C:\> tasklist /svc /fi "PID eq $($ecoute.OwningProcess)"
+PS C:\Users\Administrator> $ecoute = Get-NetTCPConnection -State Listen -LocalPort 8445
+PS C:\Users\Administrator> tasklist /svc /fi "PID eq $($ecoute.OwningProcess)"
 Image Name                     PID Services
 ========================= ======== ============================================
 svchost.exe                    964 LSM, Schedule, Themes, Winmgmt, LanmanServer, iphlpsvc
@@ -80,13 +80,13 @@ svchost.exe                    964 LSM, Schedule, Themes, Winmgmt, LanmanServer,
 Pas de programme inconnu, pas de fichier suspect à montrer à un antivirus : c'est un `svchost` de Windows, et parmi ses services se trouve `iphlpsvc`, l'assistant IP. L'une de ses fonctions est de **relayer** un port vers un autre. Demandons-lui ses relais :
 
 ```powershell
-PS C:\> netsh interface portproxy show all
+PS C:\Users\Administrator> netsh interface portproxy show all
 Listen on ipv4:             Connect to ipv4:
 
 Address         Port        Address         Port
 --------------- ----------  --------------- ----------
 0.0.0.0         8445        127.0.0.1       445
-PS C:\> Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\PortProxy\v4tov4\tcp | Format-List 0.0.0.0*
+PS C:\Users\Administrator> Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\PortProxy\v4tov4\tcp | Format-List 0.0.0.0*
 0.0.0.0/8445 : 127.0.0.1/445
 ```
 
@@ -102,7 +102,7 @@ Sans option, `nmap` n'essaie que les mille ports les plus courants, et le 8445 n
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 1-10000 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-24 08:32 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:40 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 9999 filtered tcp ports (no-response)
@@ -125,7 +125,7 @@ id;client;solde
 Le fichier des clients est parti sur Internet. Notre règle `Arpege-SMB`, limitée au cabinet, n'a servi à rien : le relais l'a contournée. Et que dit le journal de sécurité ?
 
 ```powershell
-PS C:\> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624} -MaxEvents 1).Message -split "`n" | Select-String 'Account Name|Logon Type|Source Network Address'
+PS C:\Users\Administrator> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624} -MaxEvents 1).Message -split "`n" | Select-String 'Account Name|Logon Type|Source Network Address'
 	Account Name:		SRV-ARPEGE$
 	Logon Type:		3
 	Account Name:		sophie
@@ -140,8 +140,8 @@ PS C:\> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624} -MaxEvents 
 Le pare-feu tient un journal de ses propres réglages :
 
 ```powershell
-PS C:\> Get-WinEvent -FilterHashtable @{LogName="Microsoft-Windows-Windows Firewall With Advanced Security/Firewall";Id=2004} | Where-Object Message -like "*MajPilotes*" | Format-List TimeCreated,Id,Message
-TimeCreated : 12/24/2026 8:31:28 AM
+PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName="Microsoft-Windows-Windows Firewall With Advanced Security/Firewall";Id=2004} | Where-Object Message -like "*MajPilotes*" | Format-List TimeCreated,Id,Message
+TimeCreated : 12/21/2026 11:39:27 AM
 Id          : 2004
 Message     : A rule has been added to the Windows Defender Firewall exception list.
 
@@ -169,11 +169,11 @@ Tout y est : l'heure, le nom de la règle, et surtout `Modifying User`, le SID d
 Il y a deux choses à retirer, le relais **et** la règle. Oublier la seconde laisserait un trou prêt à resservir :
 
 ```powershell
-PS C:\> netsh interface portproxy delete v4tov4 listenport=8445 listenaddress=0.0.0.0
-PS C:\> Remove-NetFirewallRule -Name MajPilotes
-PS C:\> Compare-Object (Get-Content C:\Administration\ports.txt) (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique)
-PS C:\> Compare-Object (Get-Content C:\Administration\regles.txt) (Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object)
-PS C:\> (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique) -join ' '
+PS C:\Users\Administrator> netsh interface portproxy delete v4tov4 listenport=8445 listenaddress=0.0.0.0
+PS C:\Users\Administrator> Remove-NetFirewallRule -Name MajPilotes
+PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\ports.txt) (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique)
+PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\regles.txt) (Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object)
+PS C:\Users\Administrator> (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique) -join ' '
 22 135 445 3389 5986
 ```
 
@@ -186,8 +186,8 @@ Dans la vraie vie, on ne s'arrête pas là. Celui qui a posé une porte dérobé
 #### 6. Le ping de la sauvegarde
 
 ```powershell
-PS C:\> Set-NetFirewallRule -Name FPS-ICMP4-ERQ-In -RemoteAddress 192.168.10.0/24,192.168.20.20
-PS C:\> Get-NetFirewallRule -Name FPS-ICMP4-ERQ-In | Get-NetFirewallAddressFilter | Format-List RemoteAddress
+PS C:\Users\Administrator> Set-NetFirewallRule -Name FPS-ICMP4-ERQ-In -RemoteAddress 192.168.10.0/24,192.168.20.20
+PS C:\Users\Administrator> Get-NetFirewallRule -Name FPS-ICMP4-ERQ-In | Get-NetFirewallAddressFilter | Format-List RemoteAddress
 RemoteAddress : {192.168.10.0/24, 192.168.20.20}
 ```
 
@@ -206,7 +206,7 @@ PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
 1 packets transmitted, 1 received, 0% packet loss, time 0ms
 rtt min/avg/max/mdev = 0.035/0.035/0.035/0.000 ms
 root@srv-sauvegarde:~# nmap -Pn -p 22,135,445,3389,5986 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-24 08:32 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:40 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000024s latency).
 PORT     STATE    SERVICE
@@ -226,11 +226,11 @@ Le ping et les fichiers, rien d'autre. Le poste d'administration :
 PS C:\Users\User> 22,135,445,3389,5986 | ForEach-Object { Test-NetConnection 192.168.20.10 -Port $_ -WarningAction SilentlyContinue } | Format-Table RemotePort,TcpTestSucceeded
 RemotePort TcpTestSucceeded
 ---------- ----------------
-        22 True
-       135 False
-       445 True
-      3389 True
-      5986 True
+        22             True
+       135            False
+       445             True
+      3389             True
+      5986             True
 ```
 
 Le poste de la comptabilité, à qui WinRM reste fermé :
@@ -239,11 +239,11 @@ Le poste de la comptabilité, à qui WinRM reste fermé :
 PS C:\Users\User> 22,135,445,3389,5986 | ForEach-Object { Test-NetConnection 192.168.20.10 -Port $_ -WarningAction SilentlyContinue } | Format-Table RemotePort,TcpTestSucceeded
 RemotePort TcpTestSucceeded
 ---------- ----------------
-        22 True
-       135 False
-       445 True
-      3389 True
-      5986 False
+        22             True
+       135            False
+       445             True
+      3389             True
+      5986            False
 ```
 
 Et le pirate, qui balaie de nouveau dix mille ports :
@@ -255,7 +255,7 @@ PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
 --- 192.168.20.10 ping statistics ---
 1 packets transmitted, 0 received, 100% packet loss, time 0ms
 user@pc-pirate:~$ nmap -Pn -p 1-10000 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-24 08:33 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:42 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 10000 scanned ports on 192.168.20.10 are in ignored states.

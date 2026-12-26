@@ -24,7 +24,7 @@ import { meetsComplexityRequirements } from './security/PasswordComplexity';
 import type { WindowsAccountsPolicy } from './security/WindowsAccountsPolicy';
 import {
   AUTHENTICATED_USERS_SID, EVERYONE_SID, INTERACTIVE_SID, LOCAL_ACCOUNT_SID, LOCAL_ADMINISTRATOR_ACCOUNT_SID, NETWORK_SID,
-  buildLogonToken, type AccessToken, type TokenAlias, type TokenLogon,
+  ADMINISTRATORS_SID, buildLogonToken, type AccessToken, type TokenAlias, type TokenLogon,
 } from './security/AccessToken';
 import type { LogonKind, UserRightsAssignment } from './security/UserRights';
 
@@ -117,6 +117,12 @@ const WELL_KNOWN_PRINCIPAL_NAMES: Readonly<Record<string, string>> = {
   'interactive': 'NT AUTHORITY\\INTERACTIVE',
 };
 
+const SYSTEM_ACCOUNT = 'SYSTEM';
+
+export function isSystemAccount(name: string): boolean {
+  return /^(?:nt authority\\)?system$/i.test(name) || name.toUpperCase() === SYSTEM_SID;
+}
+
 const WELL_KNOWN_PRINCIPAL_SIDS: Readonly<Record<string, string>> = {
   'everyone': EVERYONE_SID,
   'authenticated users': AUTHENTICATED_USERS_SID,
@@ -154,7 +160,9 @@ const RIGHT_CHECKED_LOGONS: ReadonlyMap<number, { readonly token: TokenLogon; re
 const JOINED_DOMAIN_GROUPS: ReadonlyArray<readonly [string, string]> = [['administrators', 'Domain Admins'], ['users', 'Domain Users']];
 
 export function domainAccountNames(session: DomainSession): string[] {
-  return [session.sam, ...session.groups].map((name) => `${session.netbiosName}\\${name}`);
+  const qualified = `${session.netbiosName}\\`;
+  const nested = (session.token?.groups ?? []).map(({ name }) => name).filter((name) => name.startsWith(qualified));
+  return [...new Set([...[session.sam, ...session.groups].map((name) => `${qualified}${name}`), ...nested])];
 }
 
 export class WindowsUserManager {
@@ -203,7 +211,7 @@ export class WindowsUserManager {
     this.domainLogon = logon;
   }
 
-  private membershipNamesOf(username: string): string[] {
+  membershipNamesOf(username: string): string[] {
     const session = username.toLowerCase() === this.currentUser.toLowerCase() ? this.domainLogon() : null;
     return session === null ? [username] : domainAccountNames(session);
   }
@@ -496,6 +504,16 @@ export class WindowsUserManager {
     return machine === '' ? account.name : `${machine}\\${account.name}`;
   }
 
+  accessEntryName(principal: string): string | null {
+    const name = this.qualifiedAccountName(principal) ?? this.domainPrincipal(principal)?.account ?? null;
+    const machine = `${(this.machine?.hostname() ?? '').toUpperCase()}\\`;
+    return name !== null && machine !== '\\' && name.startsWith(machine) ? name.slice(machine.length) : name;
+  }
+
+  groupsHolding(accounts: readonly string[]): string[] {
+    return [...this.groups.values()].filter((group) => this.hasAnyMember(group.name, accounts)).map((group) => group.name);
+  }
+
   getGroupsForUser(username: string): WindowsGroup[] {
     const names = this.membershipNamesOf(username);
     return [...this.groups.values()].filter((group) => this.hasAnyMember(group.name, names));
@@ -504,7 +522,7 @@ export class WindowsUserManager {
   // ─── Privilege Checks ────────────────────────────────────────────
 
   isAdmin(username?: string): boolean {
-    return this.hasAnyMember('Administrators', this.membershipNamesOf(username ?? this.currentUser));
+    return isSystemAccount(username ?? this.currentUser) || this.hasAnyMember('Administrators', this.membershipNamesOf(username ?? this.currentUser));
   }
 
   attachTokenFilter(filtered: () => boolean): void {
@@ -517,11 +535,14 @@ export class WindowsUserManager {
 
   accessTokenSids(username?: string): ReadonlySet<string> {
     const name = username ?? this.currentUser;
-    if (name.toUpperCase() === 'SYSTEM') return new Set([SYSTEM_SID, EVERYONE_SID, AUTHENTICATED_USERS_SID]);
+    if (isSystemAccount(name)) return new Set([SYSTEM_SID, EVERYONE_SID, AUTHENTICATED_USERS_SID]);
     const sids = new Set([EVERYONE_SID, INTERACTIVE_SID, AUTHENTICATED_USERS_SID]);
     const own = this.getUserSID(name);
     if (own !== undefined) sids.add(own);
-    for (const group of this.getGroupsForUser(name)) sids.add(group.sid);
+    const filtered = name.toLowerCase() === this.currentUser.toLowerCase() && this.tokenFiltered();
+    for (const group of this.getGroupsForUser(name)) {
+      if (!filtered || group.sid !== ADMINISTRATORS_SID) sids.add(group.sid);
+    }
     return sids;
   }
 
@@ -618,6 +639,21 @@ export class WindowsUserManager {
     this.passwords.delete(name.toLowerCase());
     this.publishAccount(user.name, 'deleted');
     return '';
+  }
+
+  managedAdministrator(configuredName: string): { name: string; rid: string } | null {
+    const user = configuredName === ''
+      ? [...this.users.values()].find(candidate => candidate.sid.endsWith('-500'))
+      : this.users.get(configuredName.toLowerCase());
+    return user ? { name: user.name, rid: user.sid.slice(user.sid.lastIndexOf('-') + 1) } : null;
+  }
+
+  setManagedPassword(name: string, password: string): string {
+    const user = this.users.get(name.toLowerCase());
+    if (!user) return 'The user name could not be found.';
+    const failure = this.storePassword(user, password);
+    if (failure === '') this.publishAccount(user.name, 'password-reset');
+    return failure;
   }
 
   private storePassword(user: WindowsUser, value: string): string {
@@ -1112,6 +1148,10 @@ export class WindowsUserManager {
   // ─── User switch ────────────────────────────────────────────────
 
   setCurrentUser(name: string): boolean {
+    if (isSystemAccount(name)) {
+      this.currentUser = SYSTEM_ACCOUNT;
+      return true;
+    }
     let user = this.users.get(name.toLowerCase());
     if (!user) {
       // Auto-create as a non-admin standard user for testing context switching

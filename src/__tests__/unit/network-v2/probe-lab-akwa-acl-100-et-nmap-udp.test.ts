@@ -129,7 +129,7 @@ describe('MAIN_RT_AKWA, ACL 100 in on GigabitEthernet0/0.99, nmap -sU from PC7',
     expect(await akwa('show ip ospf neighbor'), 'adjacency before the dead interval').toContain('FULL');
     await getSimulationClock()!.advance(120_000);
     expect(await akwa('show ip ospf neighbor'), 'hellos eaten by the implicit deny').not.toContain('FULL');
-    expect(await akwa('show logging')).toMatch(/Nbr 192\.168\.30\.1 on GigabitEthernet0\/0\.99 from Full to Down, InactivityTimer/);
+    expect(await akwa('show logging')).toMatch(/Nbr 192\.168\.30\.1 on GigabitEthernet0\/0\.99 from FULL to DOWN, Neighbor Down: Dead timer expired/);
     expect(await machine('MAIN_RT01').executeCommand('show ip ospf neighbor')).toMatch(/INIT/);
     expect(await lettingTimePass(pc7('ping -n 1 192.168.60.2'), 10_000), 'route gone').toContain('Destination net unreachable');
 

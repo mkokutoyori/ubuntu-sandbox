@@ -1,3 +1,4 @@
+import type { StartupCommand } from './StartupPrograms';
 import type { InstalledUpdate } from './updates/InstalledUpdates';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 
@@ -36,6 +37,7 @@ export interface WmiHost {
   getVolumeSerialNumber(letter: string): string;
   installedUpdates?(): readonly InstalledUpdate[];
   accountNameOf?(sid: string): string;
+  startupCommands?(): readonly StartupCommand[];
 }
 
 export type WmiRow = Record<string, string>;
@@ -210,6 +212,12 @@ function quickFixRows(host: WmiHost): WmiRow[] {
   }));
 }
 
+function startupCommandRows(host: WmiHost): WmiRow[] {
+  return (host.startupCommands?.() ?? []).map(({ name, command, location, user, userSid }) => ({
+    Caption: name, Command: command, Description: name, Location: location, Name: name, User: user, UserSID: userSid,
+  }));
+}
+
 function declare(
   name: string, alias: string, rows: (host: WmiHost) => WmiRow[], properties: readonly string[],
 ): WmiClass {
@@ -243,6 +251,8 @@ export const WMI_CLASSES: readonly WmiClass[] = [
   declare('Win32_QuickFixEngineering', 'qfe', quickFixRows, [
     'Caption', 'CSName', 'Description', 'FixComments', 'HotFixID', 'InstallDate',
     'InstalledBy', 'InstalledOn', 'Name', 'ServicePackInEffect', 'Status']),
+  declare('Win32_StartupCommand', 'startup', startupCommandRows, [
+    'Caption', 'Command', 'Description', 'Location', 'Name', 'SettingID', 'User', 'UserSID']),
 ];
 
 /**

@@ -51,7 +51,7 @@ export const PART_ONE_CHAPTER_FOUR: readonly TutorialStep[] = [
   server('ch04-partages', 'Get-SmbShare | Format-Table Name,Path\nGet-SmbShareAccess -Name Compta | Format-Table AccountName,AccessControlType,AccessRight', [/^Compta\s+C:\\Compta\s*$/m, /^Everyone\s+Allow\s+Full\s*$/m]),
   server('ch04-ports', 'Get-NetTCPConnection -State Listen | Where-Object LocalAddress -notlike "*:*" | Sort-Object LocalPort | Format-Table LocalPort,LocalAddress', [/^\s+135 0\.0\.0\.0\s*$/m, /^\s+139 192\.168\.20\.10\s*$/m, /^\s+445 0\.0\.0\.0\s*$/m, /^\s+3389 0\.0\.0\.0\s*$/m], { forbids: [/^\s+22 /m] }),
   server('ch04-pare-feu', 'Get-NetFirewallProfile | Format-Table Name,Enabled,DefaultInboundAction,DefaultOutboundAction', [/^Public\s+True\s+Allow\s+Allow\s*$/m]),
-  server('ch04-smb', 'Get-SmbServerConfiguration | Select-Object EnableSMB1Protocol,EnableSMB2Protocol,RequireSecuritySignature', [/^False\s+True\s+False\s*$/m]),
+  server('ch04-smb', 'Get-SmbServerConfiguration | Select-Object EnableSMB1Protocol,EnableSMB2Protocol,RequireSecuritySignature', [/^\s*False\s+True\s+False\s*$/m]),
   server('ch04-rdp', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server" /v fDenyTSConnections', [/fDenyTSConnections\s+REG_DWORD\s+0x0/]),
   server('ch04-audit', "auditpol /get '/category:Logon/Logoff,Object Access'", [/^\s+Logon\s+Success and Failure$/m, /^\s+Account Lockout\s+Success$/m, /^\s+File System\s+No Auditing$/m], { forbids: [/^Privilege Use$/m] }),
   server('ch04-journal', 'Get-WinEvent -LogName Security -MaxEvents 3 | Format-Table Id,Message', [/^\s*4\d{3}\s+/m]),

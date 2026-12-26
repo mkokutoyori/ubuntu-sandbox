@@ -8,6 +8,7 @@ export interface ForestPromotion {
   domainName: string;
   netbiosName: string;
   safeModeAdminPassword: string;
+  administratorPassword?: string;
   forestMode: string;
   domainMode: string;
   installDns?: boolean;
@@ -24,11 +25,13 @@ export interface ChildDomainPromotion {
   netbiosName: string;
   parentDomainName: string;
   safeModeAdminPassword: string;
+  administratorPassword?: string;
   installDns?: boolean;
 }
 
 export interface ReplicaPromotion {
   kind: 'replica';
+  siteName?: string;
   promotedAt?: number;
   invocationId?: string;
   domainName: string;

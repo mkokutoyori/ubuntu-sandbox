@@ -266,7 +266,9 @@ describe('New-ADUser — ce qui etait deja juste', () => {
     await run(`New-ADUser -Name "temoin" -SamAccountName "temoin" ${PWD}`);
     const vue = await run('Get-ADUser -Identity "temoin" -Properties *');
     expect(vue).toContain('temoin@corp.local');
-    expect(vue).toContain('Domain Users');
+    expect(vue).toMatch(/^PrimaryGroup\s+: CN=Domain Users,CN=Users,DC=corp,DC=local$/m);
+    expect(vue).toMatch(/^primaryGroupID\s+: 513$/m);
+    expect(vue).toMatch(/^MemberOf\s+: \{\}$/m);
   });
 
   it('le nom est obligatoire, et un doublon est refuse', async () => {

@@ -16,10 +16,12 @@
  *   5. Helper utilities
  */
 
+import { ENCODING_STATICS, fromBase64, toBase64 } from './dotnetEncoding';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { PSLexer }  from '@/powershell/lexer/PSLexer';
-import { makePSCredentialFromSecret, isPSCredential, isSecureStringValue, PS_CREDENTIAL_TYPE_NAME } from '@/powershell/credential/PSCredential';
+import { newSocketObject } from '@/powershell/runtime/SocketObjects';
+import { makePSCredentialFromSecret, isPSCredential, isSecureStringValue, SECURE_STRING_TYPE_NAME, PS_CREDENTIAL_TYPE_NAME } from '@/powershell/credential/PSCredential';
 import { PSParser } from '@/powershell/parser/PSParser';
 import { PS_OPERATOR_PARAMS } from '@/powershell/lexer/PSToken';
 import { PSEnvironment, PSValue, seedBuiltins, seedProfilePaths } from '@/powershell/runtime/PSEnvironment';
@@ -54,6 +56,7 @@ import { PASS_THROUGH_CMDLETS, unboxDeep } from './semantics/PSUnbox';
 import { mathStatics } from './semantics/MathStatics';
 import { languageCompare, languageEquals, type CompareContext } from './semantics/PSCompare';
 import { compileRegex, regexReplace, regexSplit } from './semantics/PSRegex';
+import { matchObject, NO_MATCH } from './semantics/PSMatch';
 import { splitWithPredicate, splitWithPredicateFromEnd } from './semantics/PSSplit';
 import { createPowerShellHost, createRunspace } from './PSHost';
 import { psParserStatics } from './PSParserApi';
@@ -204,24 +207,18 @@ const STATIC_TYPES: Record<string, Record<string, PSValue>> = {
   regex: {
     // [regex]::Match(input, pattern) → match object with .Value / .Groups
     match:   (input: PSValue, pattern: PSValue) => {
-      const m = String(input).match(new RegExp(String(pattern)));
-      if (!m) return { Value: '', Success: false, Groups: [] as PSValue[] } as unknown as PSValue;
-      return { Value: m[0], Success: true, Groups: m as unknown as PSValue } as unknown as PSValue;
+      const found = compileRegex(String(pattern), { ignoreCase: false }).exec(psValueToString(input));
+      return found === null ? NO_MATCH() : matchObject(found);
     },
     // [regex]::Matches(input, pattern) → array of match objects
     matches: (input: PSValue, pattern: PSValue) => {
-      const all = [...String(input).matchAll(new RegExp(String(pattern), 'g'))];
-      return all.map(m => ({ Value: m[0], Index: m.index ?? 0 } as unknown as PSValue));
+      return [...psValueToString(input).matchAll(compileRegex(String(pattern), { ignoreCase: false }, 'g'))].map(matchObject);
     },
     // [regex]::Replace(input, pattern, replacement|evaluator)
     replace: (input: PSValue, pattern: PSValue, replacement: PSValue) => {
       if (typeof replacement === 'function') {
-        return String(input).replace(new RegExp(String(pattern), 'g'), (match) => {
-          const result = (replacement as (...a: PSValue[]) => PSValue)(
-            { Value: match, Groups: [match] as PSValue[] } as unknown as PSValue
-          );
-          return String(result ?? '');
-        });
+        return regexReplace(psValueToString(input), String(pattern),
+          (match) => psValueToString((replacement as (...a: PSValue[]) => PSValue)(matchObject(match))), { ignoreCase: false });
       }
       return String(input).replace(new RegExp(String(pattern), 'g'), String(replacement));
     },
@@ -358,8 +355,8 @@ const STATIC_TYPES: Record<string, Record<string, PSValue>> = {
     toint64:   (v: PSValue) => Number(BigInt(String(v))) as PSValue,
     todouble:  (v: PSValue) => Number.parseFloat(String(v)) as PSValue,
     toboolean: (v: PSValue) => (v !== null && v !== undefined && v !== false && v !== 0 && v !== '') as PSValue,
-    tobase64string: (v: PSValue) => Buffer.from(Array.isArray(v) ? Uint8Array.from(v as number[]) : String(v)).toString('base64') as PSValue,
-    frombase64string: (v: PSValue) => Buffer.from(String(v), 'base64').toString() as PSValue,
+    tobase64string: toBase64,
+    frombase64string: fromBase64,
   } as Record<string, PSValue>,
 
   environment: {
@@ -425,6 +422,8 @@ for (const [alias, kind] of INTEGER_STATIC_ALIASES) {
 }
 STATIC_TYPES['system.double'] = STATIC_TYPES['double'];
 STATIC_TYPES['system.convert'] = STATIC_TYPES['convert'];
+STATIC_TYPES['text.encoding'] = ENCODING_STATICS;
+STATIC_TYPES['system.text.encoding'] = ENCODING_STATICS;
 STATIC_TYPES['security.principal.windowsbuiltinrole'] = {
   administrator: 'Administrator', user: 'User', guest: 'Guest', poweruser: 'PowerUser',
   accountoperator: 'AccountOperator', systemoperator: 'SystemOperator', printoperator: 'PrintOperator',
@@ -2227,12 +2226,7 @@ export class PSRuntime {
         ? (m: PSValue) => this.invokeScriptBlock(replacement as PSScriptBlock, {}, [m], env, m)
         : replacement as (...a: PSValue[]) => PSValue;
       return regexReplace(psValueToString(left), pattern, (match) => {
-        const groups = match.groups as Record<string, string> | undefined;
-        const matchObject = {
-          Value: match[0], Length: match[0].length, Index: match.index, Success: true,
-          Groups: [...match] as PSValue[], ...(groups ?? {}),
-        } as unknown as PSValue;
-        return psValueToString(call(matchObject));
+        return psValueToString(call(matchObject(match)));
       }, options);
     }
     return regexReplace(psValueToString(left), pattern, psValueToString(replacement), options);
@@ -2567,6 +2561,9 @@ export class PSRuntime {
     const enumType = this.enums.get(tname);
     if (enumType !== undefined) return enumType.member(node.member) ?? null;
     if (tname === 'enum' || tname === 'system.enum') return this.enumStatics(node.member.toLowerCase());
+    if (node.member.toLowerCase() === 'new' && /(^|\.)(tcpclient|udpclient|streamwriter)$/.test(tname)) {
+      return ((...args: PSValue[]) => newSocketObject(tname, this.providers.network, args) ?? null) as unknown as PSValue;
+    }
     const exceptionType = resolveExceptionType(node.typeName);
     if (exceptionType !== null && node.member.toLowerCase() === 'new') {
       return ((message?: PSValue) => makeExceptionObject(exceptionType, message === undefined || message === null ? defaultExceptionMessage(exceptionType) : String(message))) as unknown as PSValue;
@@ -2629,6 +2626,7 @@ export class PSRuntime {
       }
       return out;
     }
+    if (typeof idx === 'string' && Object.prototype.hasOwnProperty.call(items, idx) && !/^\d+$/.test(idx)) return (items as unknown as Record<string, PSValue>)[idx];
     const i = position(idx);
     return i >= 0 && i < items.length ? items[i] : null;
   }
@@ -3379,7 +3377,7 @@ export class PSRuntime {
         const cur = (env.get(vname) as PSValue) ?? 0;
         const newVal = this.arithmetic(ce.name === '++' ? '+' : '-', cur, 1);
         env.update(vname, newVal);
-        return newVal;
+        return null;
       }
     }
 
@@ -3647,8 +3645,12 @@ export class PSRuntime {
       const next = sequence[index + 1]?.position?.offset ?? node.span?.end;
       if (item.type === 'CommandParameter') {
         const parameter = item as PSCommandParameter;
-        argv.push(`-${parameter.text ?? parameter.name}`);
-        if (parameter.value !== null) argv.push(...this.nativeWords(node, parameter.value, parameterValues.get(parameter) ?? null, next));
+        const name = `-${parameter.text ?? parameter.name}`;
+        const words = parameter.value === null ? [] : this.nativeWords(node, parameter.value, parameterValues.get(parameter) ?? null, next);
+        const after = (parameter.position?.offset ?? 0) + name.length;
+        const switchWord = node.span?.source[after] === ':' ? `${name}:` : name;
+        const attached = switchWord !== name && words.length > 0 && parameter.value?.position?.offset === after + 1;
+        argv.push(...(attached ? [`${switchWord}${words[0]}`, ...words.slice(1)] : [switchWord, ...words]));
         continue;
       }
       const span = spans[argumentIndex++] ?? 0;
@@ -5057,7 +5059,7 @@ export class PSRuntime {
     if (isTimeSpan(rec)) return { name: 'TimeSpan', fullName: 'System.TimeSpan' };
     if (this.isScriptBlock(obj)) return { name: 'ScriptBlock', fullName: 'System.Management.Automation.ScriptBlock' };
     if (isPSCredential(rec)) return { name: 'PSCredential', fullName: PS_CREDENTIAL_TYPE_NAME };
-    if (isSecureStringValue(rec)) return { name: 'SecureString', fullName: 'System.Security.SecureString' };
+    if (isSecureStringValue(rec)) return { name: 'SecureString', fullName: SECURE_STRING_TYPE_NAME };
     const declared = rec['__type__'];
     if (typeof declared === 'string') return { name: declared.slice(declared.lastIndexOf('.') + 1), fullName: declared };
     if ((rec as unknown as Record<string, unknown>)['__pscustomobject__'] === true) {
@@ -5332,7 +5334,7 @@ export class PSRuntime {
       default: {
         // PowerShell array member enumeration: access member on each element,
         // unwrap to scalar if only one result.
-        const mapped = arr.map(el => this.getMember(el, member)).filter(v => v !== null && v !== undefined);
+        const mapped = arr.flatMap(el => this.getMember(el, member)).filter(v => v !== null && v !== undefined);
         if (mapped.length === 0) {
           this.memberEnumerationEmpty = arr.length === 0;
           return null;

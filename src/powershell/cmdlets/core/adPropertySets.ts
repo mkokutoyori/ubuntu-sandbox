@@ -8,7 +8,7 @@ export const OU_DEFAULT_PROPERTIES: readonly string[] = [
 ];
 
 export const USER_DEFAULT_PROPERTIES: readonly string[] = [
-  'DistinguishedName', 'Enabled', 'GivenName', 'Name', 'ObjectClass',
+  'DistinguishedName', 'Enabled', 'GivenName', 'Name', 'ObjectClass', 'ObjectGUID',
   'SamAccountName', 'SID', 'Surname', 'UserPrincipalName',
 ];
 
@@ -17,7 +17,7 @@ export const GROUP_DEFAULT_PROPERTIES: readonly string[] = [
 ];
 
 export const COMPUTER_DEFAULT_PROPERTIES: readonly string[] = [
-  'DistinguishedName', 'DNSHostName', 'Enabled', 'Name', 'ObjectClass', 'SamAccountName',
+  'DistinguishedName', 'DNSHostName', 'Enabled', 'Name', 'ObjectClass', 'ObjectGUID', 'SamAccountName', 'SID', 'UserPrincipalName',
 ];
 
 export function requestedProperties(ctx: CmdletContext): readonly string[] | 'all' | null {
@@ -34,7 +34,7 @@ export function selectAdProperties(
   defaults: readonly string[],
   asked: readonly string[] | 'all' | null,
 ): Record<string, PSValue> {
-  if (asked === 'all') return object;
+  if (asked === 'all') return inNameOrder(object);
   const keep = new Set(defaults.map(p => p.toLowerCase()));
   for (const extra of asked ?? []) keep.add(extra.toLowerCase());
   const out: Record<string, PSValue> = {};
@@ -44,7 +44,15 @@ export function selectAdProperties(
   for (const extra of asked ?? []) {
     if (out[extra] === undefined && object[extra] === undefined) out[extra] = '';
   }
-  return out;
+  for (const name of defaults) {
+    if (!Object.keys(out).some(present => present.toLowerCase() === name.toLowerCase())) out[name] = '';
+  }
+  return inNameOrder(out);
+}
+
+function inNameOrder(object: Record<string, PSValue>): Record<string, PSValue> {
+  return Object.fromEntries(Object.entries(object)
+    .sort(([a], [b]) => a.toLowerCase() < b.toLowerCase() ? -1 : 1));
 }
 
 export function adView(

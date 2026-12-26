@@ -46,7 +46,7 @@ R-KERMARIC(config-isakmp)#lifetime 28800
 R-KERMARIC(config-isakmp)#exit
 R-KERMARIC(config)#crypto isakmp key Meule-Bise-1187 address 203.0.113.14
 R-KERMARIC(config)#end
-*Dec 28 08:01:08.005: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:01:08.105: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Vous reconnaissez la feuille, ligne par ligne :
@@ -108,7 +108,7 @@ R-KERMARIC(config-crypto-map)#exit
 R-KERMARIC(config)#interface GigabitEthernet0/0
 R-KERMARIC(config-if)#crypto map MOULINS
 R-KERMARIC(config-if)#end
-*Dec 28 08:02:08.005: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:02:08.105: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -257,7 +257,7 @@ Sur `ECOUTE`, le magnétophone :
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w premier.pcap ip &
-[1] 73
+[1] 80
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -292,23 +292,23 @@ root@ecoute:~# 17 packets captured
 0 packets dropped by kernel
 tcpdump -n -r premier.pcap
 reading from file premier.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:04:28.005997 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
-08:04:28.006003 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
-08:04:28.006014 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
-08:04:28.006028 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
-08:04:28.006034 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident[E]
-08:04:28.006038 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident[E]
-08:04:28.006045 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
-08:04:28.006053 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R oakley-quick[E]
-08:04:28.006058 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
-08:04:28.006063 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xe05295ee,seq=0x1), length 104
-08:04:28.006071 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x94712edb,seq=0x1), length 104
-08:04:28.006078 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xe05295ee,seq=0x2), length 104
-08:04:28.006084 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x94712edb,seq=0x2), length 104
-08:04:28.006090 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xe05295ee,seq=0x3), length 104
-08:04:28.006096 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x94712edb,seq=0x3), length 104
-08:04:28.006102 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xe05295ee,seq=0x4), length 104
-08:04:28.006109 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x94712edb,seq=0x4), length 104
+08:04:28.105990 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+08:04:28.105996 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+08:04:28.106008 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+08:04:28.106021 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+08:04:28.106028 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident[E]
+08:04:28.106032 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident[E]
+08:04:28.106039 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
+08:04:28.106047 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R oakley-quick[E]
+08:04:28.106052 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
+08:04:28.106057 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x26e79984,seq=0x1), length 104
+08:04:28.106065 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x37cf4369,seq=0x1), length 104
+08:04:28.106071 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x26e79984,seq=0x2), length 104
+08:04:28.106077 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x37cf4369,seq=0x2), length 104
+08:04:28.106084 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x26e79984,seq=0x3), length 104
+08:04:28.106090 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x37cf4369,seq=0x3), length 104
+08:04:28.106096 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x26e79984,seq=0x4), length 104
+08:04:28.106102 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x37cf4369,seq=0x4), length 104
 [1]+  Done                    tcpdump -i eth0 -n -w premier.pcap ip
 ```
 
@@ -356,11 +356,11 @@ interface: GigabitEthernet0/0
 
      local crypto endpt.: 203.0.113.10, remote crypto endpt.: 203.0.113.14
      plaintext mtu 1438, path mtu 1500, ip mtu 1500, ip mtu idb GigabitEthernet0/0
-     current outbound spi: 0xE05295EE(3763508718)
+     current outbound spi: 0x26E79984(652712324)
      PFS (Y/N): N, DH group: none
 
      inbound esp sas:
-      spi: 0x94712EDB(2490445531)
+      spi: 0x37CF4369(936330089)
         transform: esp-256-aes esp-sha256-hmac ,
         in use settings ={Tunnel, }
         conn id: 1, flow_id: SW:1, sibling_flags 80000040, crypto map: MOULINS
@@ -374,7 +374,7 @@ interface: GigabitEthernet0/0
      inbound pcp sas:
 
      outbound esp sas:
-      spi: 0xE05295EE(3763508718)
+      spi: 0x26E79984(652712324)
         transform: esp-256-aes esp-sha256-hmac ,
         in use settings ={Tunnel, }
         conn id: 2, flow_id: SW:2, sibling_flags 80000040, crypto map: MOULINS
@@ -443,7 +443,7 @@ Interface: GigabitEthernet0/0/0
     Flow destination  : 10.20.0.0/255.255.255.0 0/0
 
     [Outbound ESP SAs]
-      SPI: 2490445531 (0x94712edb)
+      SPI: 936330089 (0x37cf4369)
       Proposal: ESP-ENCRYPT-AES-256 SHA2-256-128
       SA remaining key duration (kilobytes/sec): 1843199/3500
       Outpacket count       : 4
@@ -454,7 +454,7 @@ Interface: GigabitEthernet0/0/0
       UDP encapsulation used for NAT traversal: N
 
     [Inbound ESP SAs]
-      SPI: 3763508718 (0xe05295ee)
+      SPI: 652712324 (0x26e79984)
       Proposal: ESP-ENCRYPT-AES-256 SHA2-256-128
       SA remaining key duration (kilobytes/sec): 1843199/3500
       Inpacket count        : 4
@@ -581,7 +581,7 @@ Expliquez, puis réparez.
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w preuve.pcap ip &
-[1] 74
+[1] 81
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 

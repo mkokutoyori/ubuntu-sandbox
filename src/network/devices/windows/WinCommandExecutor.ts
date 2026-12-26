@@ -8,6 +8,7 @@
 import { Port } from '../../hardware/Port';
 import { IPAddress, MACAddress, SubnetMask, IPv6Address, type IPv4Option } from '../../core/types';
 import type { ARPEntry, Echo6Options, PingResult } from '../EndHost';
+import type { HttpCertificateBinding } from './server/iis/HttpCertificateBinding';
 import type { NetFirewallRuleEntry } from './netFirewallRule';
 import type { WindowsAdapterIdentity } from './netAdapter';
 import type { ProtocolCounters } from '../../layers/internet/ProtocolCounters';
@@ -56,6 +57,7 @@ export interface RouteEntry {
  * Abstracts access to EndHost/WindowsPC internals.
  */
 export interface WinCommandContext {
+  readonly siteCertificates?: () => readonly HttpCertificateBinding[];
   /** Optional event-log provider — `wevtutil qe Security|System|...` reads here. */
   eventLog?: {
     getEntriesStructured: (logName: string, opts?: { newest?: number; entryType?: string; source?: string }) =>
@@ -276,7 +278,7 @@ export interface WinCommandContext {
   /** Live inbound SMB sessions on this device (`net session`). */
   smbSessions: import('./server/smb/SmbSessionTable').SmbSessionTable;
   /** Dial a remote SMB share over the real network (`net use` add-form). */
-  dialSmbShare(targetIp: string, shareName: string, username: string, password: string, requirements?: import('./server/smb/SmbClient').SmbMappingRequirements):
+  dialSmbShare(targetIp: string, shareName: string, username: string, password: string, requirements?: import('./server/smb/SmbClient').SmbMappingRequirements, serverName?: string):
     import('./server/smb/SmbClient').SmbDialResult;
   /** This machine's own registry — `net use` keeps its reconnect-at-logon default and its persistent mappings where Windows keeps them. */
   registry?: import('./PSRegistryProvider').PSRegistryProvider;

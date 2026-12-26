@@ -115,11 +115,11 @@ Julien a récupéré le fichier sans la moindre difficulté.
 PS C:\> (Get-Acl C:\Compta).Access | Format-Table IdentityReference,FileSystemRights,AccessControlType,IsInherited
 IdentityReference                FileSystemRights            AccessControlType IsInherited
 -----------------                ----------------            ----------------- -----------
-BUILTIN\Administrators           FullControl                 Allow             True
-NT AUTHORITY\SYSTEM              FullControl                 Allow             True
-BUILTIN\Users                    ReadAndExecute, Synchronize Allow             True
-NT AUTHORITY\Authenticated Users Modify, Synchronize         Allow             True
-NT AUTHORITY\Authenticated Users -536805376                  Allow             True
+BUILTIN\Administrators           FullControl                 Allow                    True
+NT AUTHORITY\SYSTEM              FullControl                 Allow                    True
+BUILTIN\Users                    ReadAndExecute, Synchronize Allow                    True
+NT AUTHORITY\Authenticated Users Modify, Synchronize         Allow                    True
+NT AUTHORITY\Authenticated Users -536805376                  Allow                    True
 ```
 
 On retrouve nos cinq lignes, avec une colonne `IsInherited` qui joue le rôle du `(I)` d'`icacls`.

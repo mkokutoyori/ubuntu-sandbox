@@ -9,14 +9,14 @@ Vendredi matin. Le patron trouve que « l'ordinateur rame ». Son cousin, qui s'
 C'est encore vous qui jouez son rôle. Tapez ses commandes sur `SRV-ARPEGE`, **sans les lire de trop près** : ce serait lire la fin du roman.
 
 ```powershell
-PS C:\> Set-MpPreference -ExclusionPath C:\Users\Public
-PS C:\> Copy-Item C:\Windows\System32\snmptrap.exe C:\Users\Public\turbo.exe
-PS C:\> Set-Content C:\Users\Public\cle.com ('X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR' + '-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*')
-PS C:\> New-Service -Name WinTurbo -DisplayName "Windows Turbo Service" -BinaryPathName C:\Users\Public\turbo.exe -StartupType Automatic | Out-Null
-PS C:\> Start-Service WinTurbo
-PS C:\> Set-Service Spooler -StartupType Automatic -Status Running
-PS C:\> Set-Service wuauserv -StartupType Disabled
-PS C:\> Set-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU NoAutoUpdate 1 -Type DWord
+PS C:\Users\Administrator> Set-MpPreference -ExclusionPath C:\Users\Public
+PS C:\Users\Administrator> Copy-Item C:\Windows\System32\snmptrap.exe C:\Users\Public\turbo.exe
+PS C:\Users\Administrator> Set-Content C:\Users\Public\cle.com ('X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR' + '-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*')
+PS C:\Users\Administrator> New-Service -Name WinTurbo -DisplayName "Windows Turbo Service" -BinaryPathName C:\Users\Public\turbo.exe -StartupType Automatic | Out-Null
+PS C:\Users\Administrator> Start-Service WinTurbo
+PS C:\Users\Administrator> Set-Service Spooler -StartupType Automatic -Status Running
+PS C:\Users\Administrator> Set-Service wuauserv -StartupType Disabled
+PS C:\Users\Administrator> Set-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU NoAutoUpdate 1 -Type DWord
 ```
 
 Vous rentrez de congé cinq jours plus tard. Le patron vous dit que « ça va beaucoup plus vite ». Votre mission :
@@ -42,14 +42,14 @@ Vous rentrez de congé cinq jours plus tard. Le patron vous dit que « ça va be
 #### 1. Ce qui a changé
 
 ```powershell
-PS C:\> Compare-Object (Import-Csv C:\Administration\services.csv) (Get-Service) -Property Name,StartType,BinaryPathName
+PS C:\Users\Administrator> Compare-Object (Import-Csv C:\Administration\services.csv) (Get-Service) -Property Name,StartType,BinaryPathName
 Name     StartType BinaryPathName                                SideIndicator
 ----     --------- --------------                                -------------
 Spooler  Automatic C:\Windows\System32\spoolsv.exe               =>
 WinTurbo Automatic C:\Users\Public\turbo.exe                     =>
-wuauserv Disabled  C:\Windows\system32\svchost.exe -k netsvcs -p =>
-Spooler  Disabled  C:\Windows\System32\spoolsv.exe               <=
-wuauserv Manual    C:\Windows\system32\svchost.exe -k netsvcs -p <=
+wuauserv  Disabled C:\Windows\system32\svchost.exe -k netsvcs -p =>
+Spooler   Disabled C:\Windows\System32\spoolsv.exe               <=
+wuauserv    Manual C:\Windows\system32\svchost.exe -k netsvcs -p <=
 ```
 
 La photo du chapitre 20 est à gauche (`<=`), le serveur d'aujourd'hui à droite (`=>`). Trois différences :
@@ -61,13 +61,13 @@ La photo du chapitre 20 est à gauche (`<=`), le serveur d'aujourd'hui à droite
 #### 2. L'inconnu
 
 ```powershell
-PS C:\> Get-Process turbo -IncludeUserName | Format-List Name,Path,UserName,StartTime
+PS C:\Users\Administrator> Get-Process turbo -IncludeUserName | Format-List Name,Path,UserName,StartTime
 Name      : turbo
 Path      : C:\Users\Public\turbo.exe
 UserName  : NT AUTHORITY\SYSTEM
-StartTime : 1/8/2027 8:33:42 AM
-PS C:\> Get-WinEvent -FilterHashtable @{LogName='System';Id=7045} -MaxEvents 1 | Format-List TimeCreated,Message
-TimeCreated : 1/8/2027 8:33:42 AM
+StartTime : 1/5/2027 12:00:00 PM
+PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='System';Id=7045} -MaxEvents 1 | Format-List TimeCreated,Message
+TimeCreated : 1/5/2027 12:00:00 PM
 Message     : A service was installed in the system.
 
 Service Name:  WinTurbo
@@ -86,20 +86,20 @@ Notre `turbo.exe` est inoffensif, c'est une copie d'un programme de Windows. Dan
 #### 3. Un antivirus bien calme
 
 ```powershell
-PS C:\> Get-MpComputerStatus | Format-List RealTimeProtectionEnabled,AntivirusSignatureAge
+PS C:\Users\Administrator> Get-MpComputerStatus | Format-List RealTimeProtectionEnabled,AntivirusSignatureAge
 RealTimeProtectionEnabled : True
-AntivirusSignatureAge     : 6
-PS C:\> (Get-MpPreference).ExclusionPath
+AntivirusSignatureAge     : 5
+PS C:\Users\Administrator> (Get-MpPreference).ExclusionPath
 C:\Users\Public
-PS C:\> Get-ChildItem C:\Users\Public -File
+PS C:\Users\Administrator> Get-ChildItem C:\Users\Public -File
     Directory: C:\Users\Public
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
--a---            1/8/2027  8:33 AM             69 cle.com
--a---          12/24/2026  5:05 AM          16896 turbo.exe
-PS C:\> Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Windows Defender/Operational';Id=5007} -MaxEvents 1 | Format-List TimeCreated,Message
-TimeCreated : 1/8/2027 8:33:42 AM
+-a---            1/5/2027 12:00 PM             69 cle.com
+-a---          12/21/2026  8:10 AM          16896 turbo.exe
+PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Windows Defender/Operational';Id=5007} -MaxEvents 1 | Format-List TimeCreated,Message
+TimeCreated : 1/5/2027 12:00:00 PM
 Message     : Microsoft Defender Antivirus configuration changed. If this event is unexpected, you should review the settings as the event might be the result of malware.
  	Old value:
  	New value: HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths\C:\Users\Public = 0x0
@@ -116,14 +116,14 @@ Trois mauvaises nouvelles en une commande :
 #### 4. Et les mises à jour ?
 
 ```powershell
-PS C:\> $session = New-Object -ComObject Microsoft.Update.Session
-PS C:\> $session.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software'")
+PS C:\Users\Administrator> $session = New-Object -ComObject Microsoft.Update.Session
+PS C:\Users\Administrator> $session.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software'")
 OperationStopped: Exception from HRESULT: 0x80070422
-PS C:\> Get-Service wuauserv | Format-Table Name,Status,StartType
-Name     Status  StartType
-----     ------  ---------
-wuauserv Stopped Disabled
-PS C:\> Get-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU | Format-List NoAutoUpdate,AUOptions
+PS C:\Users\Administrator> Get-Service wuauserv | Format-Table Name,Status,StartType
+Name      Status StartType
+----      ------ ---------
+wuauserv Stopped  Disabled
+PS C:\Users\Administrator> Get-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU | Format-List NoAutoUpdate,AUOptions
 NoAutoUpdate : 1
 AUOptions    : 4
 ```
@@ -135,9 +135,9 @@ AUOptions    : 4
 L'intrus d'abord. Il tourne : on l'arrête, on retire le service, on efface le programme.
 
 ```powershell
-PS C:\> Stop-Service WinTurbo
-PS C:\> Remove-Service WinTurbo
-PS C:\> Remove-Item C:\Users\Public\turbo.exe
+PS C:\Users\Administrator> Stop-Service WinTurbo
+PS C:\Users\Administrator> Remove-Service WinTurbo
+PS C:\Users\Administrator> Remove-Item C:\Users\Public\turbo.exe
 ```
 
 ::: warning
@@ -147,12 +147,12 @@ Au cabinet, vous garderiez une copie de `turbo.exe` avant de l'effacer, dans une
 L'antivirus ensuite : retirer l'exclusion, rafraîchir les signatures, et tout examiner.
 
 ```powershell
-PS C:\> Remove-MpPreference -ExclusionPath C:\Users\Public
-PS C:\> Update-MpSignature
+PS C:\Users\Administrator> Remove-MpPreference -ExclusionPath C:\Users\Public
+PS C:\Users\Administrator> Update-MpSignature
 Update-MpSignature: Virus and spyware definitions update was completed with errors.
-PS C:\> Start-MpScan -ScanType FullScan
-PS C:\> Get-ChildItem C:\Users\Public -File
-PS C:\> Get-MpThreatDetection | Select-Object -Last 1 | Format-List Resources,ThreatStatusID
+PS C:\Users\Administrator> Start-MpScan -ScanType FullScan
+PS C:\Users\Administrator> Get-ChildItem C:\Users\Public -File
+PS C:\Users\Administrator> Get-MpThreatDetection | Select-Object -Last 1 | Format-List Resources,ThreatStatusID
 Resources      : {file:_C:\Users\Public\cle.com}
 ThreatStatusID : 3
 ```
@@ -162,15 +162,15 @@ L'analyse a trouvé `cle.com` et l'a mis en quarantaine (`ThreatStatusID : 3`). 
 Réparons donc le reste, puis recommençons :
 
 ```powershell
-PS C:\> Stop-Service Spooler
-PS C:\> Set-Service Spooler -StartupType Disabled
-PS C:\> Set-Service wuauserv -StartupType Manual
-PS C:\> Remove-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU NoAutoUpdate
-PS C:\> Update-MpSignature
-PS C:\> Get-MpComputerStatus | Format-List RealTimeProtectionEnabled,AntivirusSignatureAge
+PS C:\Users\Administrator> Stop-Service Spooler
+PS C:\Users\Administrator> Set-Service Spooler -StartupType Disabled
+PS C:\Users\Administrator> Set-Service wuauserv -StartupType Manual
+PS C:\Users\Administrator> Remove-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU NoAutoUpdate
+PS C:\Users\Administrator> Update-MpSignature
+PS C:\Users\Administrator> Get-MpComputerStatus | Format-List RealTimeProtectionEnabled,AntivirusSignatureAge
 RealTimeProtectionEnabled : True
 AntivirusSignatureAge     : 0
-PS C:\> Compare-Object (Import-Csv C:\Administration\services.csv) (Get-Service) -Property Name,StartType,BinaryPathName
+PS C:\Users\Administrator> Compare-Object (Import-Csv C:\Administration\services.csv) (Get-Service) -Property Name,StartType,BinaryPathName
 ```
 
 Âge des signatures : zéro jour. Et `Compare-Object` ne dit rien, le plus beau des silences : les services sont exactement ceux de l'inventaire.
@@ -182,7 +182,7 @@ Il faudrait maintenant relancer une analyse complète, puisque la première s'es
 Vous avez mis cinq jours à découvrir les dégâts, et seulement parce que vous avez cherché. Un script peut chercher à votre place :
 
 ```powershell
-PS C:\> @'
+PS C:\Users\Administrator> @'
 >> $dossier = 'C:\Administration'
 >> "Controle du $(Get-Date)"
 >> $correctif = (Get-HotFix | Sort-Object InstalledOn | Select-Object -Last 1)
@@ -195,8 +195,8 @@ PS C:\> @'
 >> "Ports modifies        : $((Compare-Object (Get-Content $dossier\ports.txt) (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique)).InputObject)"
 >> "Regles modifiees      : $((Compare-Object (Get-Content $dossier\regles.txt) (Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object)).InputObject)"
 >> '@ | Set-Content C:\Administration\controle.ps1
-PS C:\> pwsh -File C:\Administration\controle.ps1
-Controle du 01/13/2027 08:33:51
+PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
+Controle du 01/10/2027 12:00:08
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -211,10 +211,10 @@ Ce qui se trouve entre `@'` et `'@` est un texte sur plusieurs lignes, que `Set-
 Lisez le résultat comme un tableau de bord : en haut, trois valeurs à surveiller ; en bas, quatre lignes qui doivent rester **vides**. Il ne reste plus qu'à le faire travailler tous les matins, comme nous l'avons fait pour les signatures au chapitre 19 :
 
 ```powershell
-PS C:\> $action = New-ScheduledTaskAction -Execute pwsh.exe -Argument "-Command C:\Administration\controle.ps1 > C:\Administration\controle.txt"
-PS C:\> $heure = New-ScheduledTaskTrigger -Daily -At 6am
-PS C:\> Register-ScheduledTask -TaskName Arpege-Controle -Action $action -Trigger $heure -User SYSTEM -RunLevel Highest | Out-Null
-PS C:\> Get-ScheduledTask Arpege-* | Format-Table TaskName,State
+PS C:\Users\Administrator> $action = New-ScheduledTaskAction -Execute pwsh.exe -Argument "-Command C:\Administration\controle.ps1 > C:\Administration\controle.txt"
+PS C:\Users\Administrator> $heure = New-ScheduledTaskTrigger -Daily -At 6am
+PS C:\Users\Administrator> Register-ScheduledTask -TaskName Arpege-Controle -Action $action -Trigger $heure -User SYSTEM -RunLevel Highest | Out-Null
+PS C:\Users\Administrator> Get-ScheduledTask Arpege-* | Format-Table TaskName,State
 TaskName           State
 --------           -----
 Arpege-Definitions Ready
@@ -224,14 +224,14 @@ Arpege-Controle    Ready
 Un contrôle qui n'a jamais rien trouvé n'a rien prouvé. Faisons donc une bêtise volontaire, en rallumant l'un des services coupés au chapitre 20 :
 
 ```powershell
-PS C:\> Set-Service bthserv -StartupType Manual
+PS C:\Users\Administrator> Set-Service bthserv -StartupType Manual
 ```
 
 Et rentrons chez nous. Le lendemain matin :
 
 ```powershell
-PS C:\> Get-Content C:\Administration\controle.txt
-Controle du 01/14/2027 06:00:00
+PS C:\Users\Administrator> Get-Content C:\Administration\controle.txt
+Controle du 01/11/2027 06:00:00
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -239,9 +239,9 @@ Exclusions            :
 Services modifies     : bthserv
 Ports modifies        :
 Regles modifiees      :
-PS C:\> Set-Service bthserv -StartupType Disabled
-PS C:\> pwsh -File C:\Administration\controle.ps1
-Controle du 01/14/2027 08:33:53
+PS C:\Users\Administrator> Set-Service bthserv -StartupType Disabled
+PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
+Controle du 01/11/2027 12:00:10
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -265,12 +265,12 @@ Le partage de Marie, depuis le serveur de sauvegarde :
 
 ```console
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sans-sucre!' -c 'ls'
-  .                                   D        0  Thu Jan 14 08:33:53 2027
-  ..                                  D        0  Thu Jan 14 08:33:53 2027
-  Archives                            D        0  Thu Dec 24 05:21:16 2026
-  clients.csv                         A       94  Thu Dec 24 05:05:08 2026
+  .                                   D        0  Mon Jan 11 12:00:10 2027
+  ..                                  D        0  Mon Jan 11 12:00:10 2027
+  Archives                            D        0  Mon Dec 21 11:42:16 2026
+  clients.csv                         A       94  Mon Dec 21 08:10:00 2026
 
-		26214400 blocks of size 4096. 26163493 blocks available
+		26214400 blocks of size 4096. 26163402 blocks available
 ```
 
 Le poste de la comptabilité a-t-il lui aussi son antivirus à jour ?
@@ -286,7 +286,7 @@ Et le pirate, toujours devant ses dix mille ports :
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 1-10000 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-14 08:34 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-11 12:01 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 10000 scanned ports on 192.168.20.10 are in ignored states.

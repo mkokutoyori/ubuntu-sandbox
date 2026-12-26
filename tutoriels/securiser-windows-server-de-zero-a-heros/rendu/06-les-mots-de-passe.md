@@ -156,11 +156,11 @@ Refusé : trop court, et pas assez varié. Même un mot de passe long contenant 
 PS C:\> Set-LocalUser -Name marie -Password (ConvertTo-SecureString "Trois-cafes-sans-sucre!" -AsPlainText -Force)
 PS C:\> Set-LocalUser -Name Administrator -Password (ConvertTo-SecureString "Le-coffre-du-cabinet-est-ferme-2024" -AsPlainText -Force)
 PS C:\> Get-LocalUser -Name Administrator,marie,paul | Format-Table Name,PasswordLastSet
-Name                PasswordLastSet
-----                ---------------
-Administrator 12/22/2026 8:47:02 AM
-marie         12/22/2026 8:47:02 AM
-paul          12/22/2026 8:47:02 AM
+Name          PasswordLastSet
+----          ---------------
+Administrator 12/21/2026 8:10:12 AM
+marie         12/21/2026 8:10:12 AM
+paul          12/21/2026 8:10:12 AM
 ```
 
 ::: warning
@@ -230,7 +230,7 @@ Process Information:
 Network Information:
 	Workstation Name:	PC-PIRATE
 	Source Network Address:	203.0.113.66
-	Source Port:		55062
+	Source Port:		34086
 
 Detailed Authentication Information:
 	Logon Process:		NtLmSsp

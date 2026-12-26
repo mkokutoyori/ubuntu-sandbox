@@ -24,6 +24,7 @@ export interface WindowsFeatureDef {
   /** WindowsServiceManager service names this feature's install brings up. */
   readonly services: readonly string[];
   readonly images?: Readonly<Record<string, string>>;
+  readonly serviceDisplayNames?: Readonly<Record<string, string>>;
   /** PowerShell module the feature unlocks (e.g. `SmbShare`, `DnsServer`). */
   readonly psModule?: string;
   /** Companion tool feature installed when `-IncludeManagementTools` is passed. */
@@ -38,11 +39,17 @@ export interface WindowsFeatureDef {
    * installed, matching real `Get-WindowsFeature` grouping.
    */
   readonly aliases?: readonly string[];
+  readonly restartRequired?: true;
 }
 
 const LSASS = 'C:\\Windows\\System32\\lsass.exe';
 
 export const WINDOWS_FEATURE_CATALOG: readonly WindowsFeatureDef[] = [
+  {
+    name: 'BitLocker', displayName: 'BitLocker Drive Encryption',
+    featureType: 'Feature',
+    services: [], psModule: 'BitLocker', restartRequired: true,
+  },
   {
     name: 'FS-FileServer', displayName: 'File Server',
     featureType: 'Role Service',
@@ -53,6 +60,7 @@ export const WINDOWS_FEATURE_CATALOG: readonly WindowsFeatureDef[] = [
     featureType: 'Role',
     services: ['NTDS', 'Netlogon', 'Kdc'], psModule: 'ActiveDirectory',
     images: { NTDS: LSASS, Netlogon: LSASS, Kdc: LSASS },
+    serviceDisplayNames: { NTDS: 'Active Directory Domain Services', Kdc: 'Kerberos Key Distribution Center' },
     managementToolsFeature: 'RSAT-AD-PowerShell',
   },
   {
@@ -60,6 +68,7 @@ export const WINDOWS_FEATURE_CATALOG: readonly WindowsFeatureDef[] = [
     featureType: 'Role',
     services: ['DNS'], psModule: 'DnsServer',
     images: { DNS: 'C:\\Windows\\System32\\dns.exe' },
+    serviceDisplayNames: { DNS: 'DNS Server' },
   },
   {
     name: 'DHCP', displayName: 'DHCP Server',
@@ -70,6 +79,13 @@ export const WINDOWS_FEATURE_CATALOG: readonly WindowsFeatureDef[] = [
     name: 'NPAS', displayName: 'Network Policy and Access Services',
     featureType: 'Role',
     services: ['IAS'], psModule: 'NPS',
+  },
+  {
+    name: 'Windows-Server-Backup', displayName: 'Windows Server Backup',
+    featureType: 'Feature',
+    services: ['wbengine'], psModule: 'WindowsServerBackup',
+    images: { wbengine: 'C:\\Windows\\System32\\wbengine.exe' },
+    serviceDisplayNames: { wbengine: 'Block Level Backup Engine Service' },
   },
   {
     name: 'Web-Server', displayName: 'Web Server (IIS)',

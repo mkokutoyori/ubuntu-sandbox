@@ -275,15 +275,21 @@ import {
   SetNpsAccountingConfigurationCmdlet,
 } from './NpsCmdlets';
 import {
+  UpdateLapsADSchemaCmdlet, SetLapsADComputerSelfPermissionCmdlet, SetLapsADReadPasswordPermissionCmdlet,
+  SetLapsADResetPasswordPermissionCmdlet, FindLapsADExtendedRightsCmdlet, SetLapsADPasswordExpirationTimeCmdlet,
+  GetLapsADPasswordCmdlet, InvokeLapsPolicyProcessingCmdlet, ResetLapsPasswordCmdlet,
+} from './LapsCmdlets';
+import { bitLockerCmdlets } from './BitLockerCmdlets';
+import {
   NewGPOCmdlet, GetGPOCmdlet, RemoveGPOCmdlet, RenameGPOCmdlet, NewGPLinkCmdlet, SetGPLinkCmdlet, RemoveGPLinkCmdlet,
   SetGPRegistryValueCmdlet, GetGPRegistryValueCmdlet, RemoveGPRegistryValueCmdlet, SetGPInheritanceCmdlet, GetGPInheritanceCmdlet, InvokeGPUpdateCmdlet,
 } from './GroupPolicyCmdlets';
 import {
   NewWebsiteCmdlet, GetWebsiteCmdlet, StartWebsiteCmdlet, StopWebsiteCmdlet, RemoveWebsiteCmdlet,
-  NewWebBindingCmdlet,
   NewWebAppPoolCmdlet, GetIISAppPoolCmdlet, RemoveWebAppPoolCmdlet, StartWebAppPoolCmdlet, StopWebAppPoolCmdlet,
   RestartWebAppPoolCmdlet, GetWebGlobalModuleCmdlet, SetWebConfigurationPropertyCmdlet, GetWebConfigurationPropertyCmdlet,
 } from './WebAdminCmdlets';
+import { webBindingCmdlets } from './WebBindingCmdlets';
 import { NewSelfSignedCertificateCmdlet, ExportCertificateCmdlet, ImportCertificateCmdlet } from './PkiCmdlets';
 import {
   InstallExchangeServerCmdlet, GetExchangeServerCmdlet,
@@ -652,6 +658,16 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new RemoveComputerCmdlet());
   registry.register(new RenameComputerCmdlet());
   registry.register(new TestComputerSecureChannelCmdlet());
+  for (const cmdlet of bitLockerCmdlets()) registry.register(cmdlet);
+  registry.register(new UpdateLapsADSchemaCmdlet());
+  registry.register(new SetLapsADComputerSelfPermissionCmdlet());
+  registry.register(new SetLapsADReadPasswordPermissionCmdlet());
+  registry.register(new SetLapsADResetPasswordPermissionCmdlet());
+  registry.register(new FindLapsADExtendedRightsCmdlet());
+  registry.register(new SetLapsADPasswordExpirationTimeCmdlet());
+  registry.register(new GetLapsADPasswordCmdlet());
+  registry.register(new InvokeLapsPolicyProcessingCmdlet());
+  registry.register(new ResetLapsPasswordCmdlet());
   registry.register(new InstallADServiceAccountCmdlet());
   registry.register(new TestADServiceAccountCmdlet());
   // Real Get-ADDomainController: `-Discover` is a client-side DC-locator
@@ -860,7 +876,7 @@ export function registerServerCmdlets(registry: CmdletRegistry): void {
   registry.register(new StartWebsiteCmdlet());
   registry.register(new StopWebsiteCmdlet());
   registry.register(new RemoveWebsiteCmdlet());
-  registry.register(new NewWebBindingCmdlet());
+  for (const cmdlet of webBindingCmdlets()) registry.register(cmdlet);
   registry.register(new NewWebAppPoolCmdlet());
   registry.register(new GetIISAppPoolCmdlet());
   registry.register(new RemoveWebAppPoolCmdlet());

@@ -33,6 +33,9 @@ function smbclientHost(ctx: LinuxCommandContext): SmbclientHost {
       return content === null ? null : { content, size: vfs.resolveInode(absolute(path))?.size ?? content.length };
     },
     writeLocal: (path, content) => vfs.writeFile(absolute(path), content, ctx.executor.userMgr.currentUid, ctx.executor.userMgr.currentGid, 0o022),
+    isLocalDirectory: (path) => vfs.resolveInode(absolute(path))?.type === 'directory',
+    makeLocalDirectory: (path) => vfs.mkdirp(absolute(path), 0o755, ctx.executor.userMgr.currentUid, ctx.executor.userMgr.currentGid),
+    resolveLocal: (directory, path) => (directory === '' ? path : vfs.normalizePath(path, directory)),
     nowMs: () => ctx.executor.simulatedDate().getTime(),
   };
 }
@@ -47,7 +50,7 @@ export const smbclientCommand: LinuxCommand = {
   needsNetworkContext: true,
   manSection: 1,
   complete: makeArgCompleter({
-    flags: ['-L', '--list', '-N', '--no-pass', '-U', '--user', '-c', '--command', '-I', '--ip-address', '-g', '--grepable', '-q', '--quiet', '-p', '--port', '-m', '--max-protocol', '--option', '--client-protection'],
+    flags: ['-L', '--list', '-N', '--no-pass', '-U', '--user', '-A', '--authentication-file', '-c', '--command', '-I', '--ip-address', '-g', '--grepable', '-q', '--quiet', '-p', '--port', '-m', '--max-protocol', '--option', '--client-protection'],
     hostsAtBarePosition: true,
   }),
   usage: 'smbclient [OPTIONS] service <password>',

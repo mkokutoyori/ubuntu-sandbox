@@ -15,17 +15,17 @@ La conséquence est importante. Chaque port ouvert fait travailler du code sur d
 La commande la plus connue est la vieille `netstat`. L'option `-a` montre tout, `-n` affiche des numéros plutôt que des noms, et `-o` ajoute le numéro du processus propriétaire :
 
 ```powershell
-PS C:\> netstat -ano
+PS C:\Users\Administrator> netstat -ano
 Active Connections
 
   Proto  Local Address          Foreign Address        State           PID
-  TCP    0.0.0.0:22             0.0.0.0:0              LISTENING       5172
+  TCP    0.0.0.0:22             0.0.0.0:0              LISTENING       5272
   TCP    0.0.0.0:135            0.0.0.0:0              LISTENING       784
   TCP    0.0.0.0:445            0.0.0.0:0              LISTENING       4
   TCP    0.0.0.0:3389           0.0.0.0:0              LISTENING       1096
   TCP    0.0.0.0:5986           0.0.0.0:0              LISTENING       4
   TCP    192.168.20.10:139      0.0.0.0:0              LISTENING       4
-  TCP    [::]:22                [::]:0                 LISTENING       5172
+  TCP    [::]:22                [::]:0                 LISTENING       5272
   TCP    [::]:135               [::]:0                 LISTENING       784
   TCP    [::]:445               [::]:0                 LISTENING       4
   TCP    [::]:3389              [::]:0                 LISTENING       1096
@@ -50,7 +50,7 @@ Presque tous les ports apparaissent deux fois, en IPv4 et en IPv6. C'est normal,
 Un numéro de processus ne dit pas grand-chose à un humain. PowerShell peut faire la correspondance pour nous. `Get-NetTCPConnection` donne les ports TCP, et nous fabriquons une colonne `Programme` qui va chercher le nom du processus :
 
 ```powershell
-PS C:\> Get-NetTCPConnection -State Listen | Sort-Object LocalPort,LocalAddress | Format-Table LocalPort,LocalAddress,@{n='Programme';e={(Get-Process -Id $_.OwningProcess).ProcessName}}
+PS C:\Users\Administrator> Get-NetTCPConnection -State Listen | Sort-Object LocalPort,LocalAddress | Format-Table LocalPort,LocalAddress,@{n='Programme';e={(Get-Process -Id $_.OwningProcess).ProcessName}}
 LocalPort LocalAddress  Programme
 --------- ------------  ---------
        22 ::            sshd
@@ -71,8 +71,8 @@ LocalPort LocalAddress  Programme
 `svchost` (*service host*, « hôte de services ») est une boîte dans laquelle Windows range ses services. Il en existe plusieurs exemplaires, et le nom du processus ne dit pas ce qu'il y a dedans. C'est `tasklist /svc` qui ouvre la boîte. Regardons celle qui écoute sur le port UDP 5355 :
 
 ```powershell
-PS C:\> $svchost = (Get-NetUDPEndpoint -LocalPort 5355)[0].OwningProcess
-PS C:\> tasklist /svc /fi "PID eq $svchost"
+PS C:\Users\Administrator> $svchost = (Get-NetUDPEndpoint -LocalPort 5355)[0].OwningProcess
+PS C:\Users\Administrator> tasklist /svc /fi "PID eq $svchost"
 Image Name                     PID Services
 ========================= ======== ============================================
 svchost.exe                    836 Dnscache, NetBT, LanmanWorkstation
@@ -86,7 +86,7 @@ L'intérieur ne raconte que la moitié de l'histoire. Entre un port qui écoute 
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p- 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 21:49 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:08 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 65532 filtered tcp ports (no-response)
@@ -133,7 +133,7 @@ Le 135 est un cas à part : des services internes de Windows s'appuient sur RPC,
 Dans les années 1980, les PC se parlaient par **NetBIOS**, un système où chaque machine criait son nom sur le réseau. Le partage de fichiers passait alors par le port 139. Depuis Windows 2000, il passe directement par le 445, et NetBIOS n'est gardé que par politesse envers des machines qui n'existent plus. `nbtstat -n` montre ce que notre serveur continue pourtant à crier :
 
 ```powershell
-PS C:\> nbtstat -n | Select-String "SRV-ARPEGE|WORKGROUP"
+PS C:\Users\Administrator> nbtstat -n | Select-String "SRV-ARPEGE|WORKGROUP"
     SRV-ARPEGE     <00>  UNIQUE      Registered
     WORKGROUP      <00>  GROUP       Registered
     SRV-ARPEGE     <20>  UNIQUE      Registered
@@ -144,11 +144,11 @@ Le nom de la machine, celui du groupe de travail, et `<20>`, qui signifie « je 
 NetBIOS se coupe **par carte réseau**. Il n'y a pas de commande dédiée ; on passe par **CIM**, le grand catalogue où Windows décrit chacun de ses composants sous forme d'objets. `Get-CimInstance` demande les cartes qui ont une adresse IP, et `Invoke-CimMethod` appelle sur chacune une action, `SetTcpipNetbios`. La valeur **2** veut dire « désactivé » :
 
 ```powershell
-PS C:\> Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "IPEnabled=TRUE" | Invoke-CimMethod -MethodName SetTcpipNetbios -Arguments @{TcpipNetbiosOptions=2}
+PS C:\Users\Administrator> Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "IPEnabled=TRUE" | Invoke-CimMethod -MethodName SetTcpipNetbios -Arguments @{TcpipNetbiosOptions=2}
 ReturnValue PSComputerName
 ----------- --------------
           0
-PS C:\> Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "IPEnabled=TRUE" | Format-List Description,TcpipNetbiosOptions
+PS C:\Users\Administrator> Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "IPEnabled=TRUE" | Format-List Description,TcpipNetbiosOptions
 Description         : Intel(R) 82540EM Gigabit Ethernet Controller
 TcpipNetbiosOptions : 2
 ```
@@ -168,10 +168,10 @@ Le problème, c'est que **n'importe qui peut répondre**. Imaginez que Marie tap
 Au cabinet, les noms sont donnés par le DNS ou par le fichier `hosts`. Nous pouvons faire taire les crieurs. Le réglage est une **stratégie**, rangée dans le registre :
 
 ```powershell
-PS C:\> New-Item "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient" -Force | Out-Null
-PS C:\> Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient" -Name EnableMulticast -Value 0 -Type DWord
-PS C:\> Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient" -Name EnableMDNS -Value 0 -Type DWord
-PS C:\> Get-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient" | Format-List Enable*
+PS C:\Users\Administrator> New-Item "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient" -Force | Out-Null
+PS C:\Users\Administrator> Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient" -Name EnableMulticast -Value 0 -Type DWord
+PS C:\Users\Administrator> Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient" -Name EnableMDNS -Value 0 -Type DWord
+PS C:\Users\Administrator> Get-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient" | Format-List Enable*
 EnableMulticast : 0
 EnableMDNS      : 0
 ```
@@ -181,7 +181,7 @@ EnableMDNS      : 0
 ### Vérifier, des deux côtés
 
 ```powershell
-PS C:\> netstat -an | Select-String "LISTENING|UDP"
+PS C:\Users\Administrator> netstat -an | Select-String "LISTENING|UDP"
   TCP    0.0.0.0:22             0.0.0.0:0              LISTENING
   TCP    0.0.0.0:135            0.0.0.0:0              LISTENING
   TCP    0.0.0.0:445            0.0.0.0:0              LISTENING
@@ -208,7 +208,7 @@ Et du point de vue du pirate :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 21:49 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:08 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 998 filtered tcp ports (no-response)
