@@ -46,12 +46,27 @@ $body$
     list.append(item);
   }
   const ILLUSTRATIONS = 'div.code, table, ul, ol, figure, blockquote';
-  const introduces = (element, next) => element.matches('p') && /:\s*$$/.test(element.textContent) && next.matches(ILLUSTRATIONS);
+  const PIXELS_PER_MILLIMETRE = 96 / 25.4;
+  const TEXT_WIDTH = 176 * PIXELS_PER_MILLIMETRE;
+  const TEXT_HEIGHT = 257 * PIXELS_PER_MILLIMETRE;
+  document.body.style.width = TEXT_WIDTH + 'px';
+  for (const table of document.querySelectorAll('table')) {
+    if (table.getBoundingClientRect().width > TEXT_WIDTH + 1) table.classList.add('crowded');
+  }
+  for (const paragraph of document.querySelectorAll('p')) {
+    const next = paragraph.nextElementSibling;
+    if (next === null || !next.matches(ILLUSTRATIONS) || !/:\s*$$/.test(paragraph.textContent)) continue;
+    const together = next.getBoundingClientRect().bottom - paragraph.getBoundingClientRect().top;
+    if (together < TEXT_HEIGHT || next.matches('ul, ol')) paragraph.dataset.introduces = 'next';
+  }
+  document.body.style.width = '';
   const isBoldTitle = (element) => element.matches('p') && element.children.length === 1
     && element.firstElementChild.matches('strong') && element.textContent.trim() === element.firstElementChild.textContent.trim();
   const isLoneFirstItem = (element, next) => element.matches('li') && next.matches('li')
     && element.previousElementSibling === null && !element.closest('nav.toc');
-  const staysWith = (element, next) => element.dataset.breakAfter === 'avoid' || introduces(element, next)
+  const opensTocGroup = (element, next) => (element.matches('.toc-part') && next.matches('.toc-chapter'))
+    || (element.matches('.toc-chapter') && next.matches('.toc-section'));
+  const staysWith = (element, next) => opensTocGroup(element, next) || element.dataset.breakAfter === 'avoid' || element.dataset.introduces === 'next'
     || isBoldTitle(element) || isLoneFirstItem(element, next);
   const outermost = (node, limit) => {
     while (node.parentNode !== limit && node.previousElementSibling === null) node = node.parentNode;

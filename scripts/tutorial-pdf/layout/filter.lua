@@ -63,11 +63,9 @@ function Div(div)
 end
 
 function Table(element)
-  local first = element.colspecs[1][2]
-  for _, column in ipairs(element.colspecs) do
-    if column[2] ~= first then return nil end
-  end
-  for _, column in ipairs(element.colspecs) do column[2] = nil end
+  local columns = {}
+  for _, column in ipairs(element.colspecs) do table.insert(columns, { column[1], nil }) end
+  element.colspecs = columns
   return element
 end
 
