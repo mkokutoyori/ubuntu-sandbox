@@ -96,6 +96,9 @@ function createMockContext(overrides: Partial<IpNetworkContext> = {}): IpNetwork
       iface.cidr = null;
       return '';
     },
+    setInterfaceMac: () => '',
+    setInterfaceTxQueueLen: () => '',
+    setInterfacePromiscuous: () => '',
     getRoutingTable: () => routes,
     resolveRouteWithRules: (dest: IPAddress) => {
       const covering = routes.filter((r) => {
