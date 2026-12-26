@@ -18,7 +18,7 @@ import type { SealedPart } from './DumpSealing';
 import type { ObjectPath } from './objectPaths';
 
 /** Serialized cell — Dates need an explicit envelope to survive JSON. */
-type DumpCell = string | number | boolean | null | { $date: string };
+export type DumpCell = string | number | boolean | null | { $date: string };
 
 export interface DumpPartitioning {
   type: NonNullable<TableMeta['partitioning']>['type'];
@@ -28,7 +28,7 @@ export interface DumpPartitioning {
   partitions: { name: string; highValue?: string; tablespace?: string; interval?: boolean; bounds: DumpCell[] }[];
 }
 
-const CARRIED_ATTRIBUTES = ['temporary', 'onCommit', 'organizationIndex', 'indexOrganization', 'readOnly', 'rowMovement', 'physical', 'compression'] as const;
+const CARRIED_ATTRIBUTES = ['temporary', 'onCommit', 'organizationIndex', 'indexOrganization', 'readOnly', 'rowMovement', 'physical', 'compression', 'external'] as const;
 
 type CarriedAttributes = Pick<TableMeta, typeof CARRIED_ATTRIBUTES[number]>;
 
@@ -292,7 +292,7 @@ function withByteSemantics(ddl: string): string {
 function pathsOfTable(admits: (path: ObjectPath, object?: string) => boolean, table: TableMeta, constraints: TableMeta['constraints'], indexes: readonly IndexMeta[], keys: ReadonlySet<string>): ObjectPath[] {
   const paths: ObjectPath[] = [];
   const add = (path: ObjectPath, present = true): void => { if (present && admits(path)) paths.push(path); };
-  add('TABLE/TABLE_DATA', table.temporary !== true);
+  add('TABLE/TABLE_DATA', table.temporary !== true && table.external === undefined);
   add('TABLE/TABLE');
   if (indexes.some(i => !keys.has(i.name) && i.iotTop !== true)) paths.push('TABLE/INDEX/INDEX');
   if (constraints.some(c => !isPartOfTable(c, table) && c.type !== 'FOREIGN_KEY')) paths.push('TABLE/CONSTRAINT/CONSTRAINT');
@@ -331,7 +331,7 @@ function nestedDataObjects(entry: DumpTableEntry): TableDataObject[] {
 
 export function tableDataObjects(entry: DumpTableEntry): TableDataObject[] {
   const whole = { schema: entry.schema, table: entry.name };
-  if (entry.attributes?.temporary === true) return [];
+  if (entry.attributes?.temporary === true || entry.attributes?.external !== undefined) return [];
   if (!entry.partitioning) return [{ ...whole, partition: null, bytes: unloadedBytes(entry, entry.rows), rows: entry.rows.length }, ...nestedDataObjects(entry)];
   const meta = { ...entry, rowCount: 0, partitioning: partitioningOf(entry) } as TableMeta;
   const rowsOf = new Map<number, DumpCell[][]>();
@@ -374,7 +374,7 @@ export function partitioningOf(entry: DumpTableEntry): TableMeta['partitioning']
   } : undefined;
 }
 
-function encodeCell(v: CellValue): DumpCell {
+export function encodeCell(v: CellValue): DumpCell {
   if (v instanceof Date) return { $date: v.toISOString() };
   return v as DumpCell;
 }

@@ -350,7 +350,8 @@ export class PlanGenerator {
     const text = (parts: readonly Expression[]): string | null => predicateText(parts.map((part) => this.withConversions(part, schema, table)));
     const width = this.widthOf(request);
     const target: AccessedObject = { owner: schema, name: table, type: 'TABLE' };
-    if (path.index === null) return { operation: 'TABLE ACCESS', options: 'FULL', object: target, rows: path.rows, width, cost: path.cost, filter: text(path.filter) };
+    const whole = this.storage.getTableMeta(schema, table)?.external === undefined ? 'TABLE ACCESS' : 'EXTERNAL TABLE ACCESS';
+    if (path.index === null) return { operation: whole, options: 'FULL', object: target, rows: path.rows, width, cost: path.cost, filter: text(path.filter) };
     const options = { UNIQUE: 'UNIQUE SCAN', RANGE: 'RANGE SCAN', 'FAST FULL': 'FAST FULL SCAN', WHOLE: 'FULL SCAN' }[path.kind as Exclude<AccessPath['kind'], 'FULL'>];
     const direct = path.covering || (use !== 'QUERY' && path.filter.length === 0);
     const index: PlanStep = {

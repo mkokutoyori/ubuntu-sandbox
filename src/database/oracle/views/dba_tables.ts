@@ -27,15 +27,16 @@ function rowOf(t: TableMeta, freelistManaged: boolean, stats: { numRows: number;
   const partitioned = t.partitioning !== undefined;
   const temporary = t.temporary === true;
   const iot = t.organizationIndex === true;
+  const external = t.external !== undefined;
   const comp = t.compression ?? { enabled: false };
   const physical = t.physical ?? {};
   const segmentCreated = t.segmentCreated === true || t.rowCount > 0;
   const heap = !iot && !partitioned;
   const freelists = temporary || (heap && t.cluster === undefined && freelistManaged) ? 1 : null;
   return {
-    OWNER: t.schema, TABLE_NAME: t.name, TABLESPACE_NAME: temporary || iot || partitioned ? null : t.tablespace ?? 'USERS', STATUS: 'VALID',
+    OWNER: t.schema, TABLE_NAME: t.name, TABLESPACE_NAME: external || temporary || iot || partitioned ? null : t.tablespace ?? 'USERS', STATUS: 'VALID',
     CLUSTER_NAME: t.cluster?.name ?? null, CLUSTER_OWNER: t.cluster?.schema ?? null,
-    PCT_FREE: t.cluster !== undefined ? 0 : partitioned ? null : iot ? 0 : physical.pctFree ?? (comp.enabled && comp.for === 'BASIC' ? 0 : 10), PCT_USED: iot || t.cluster !== undefined ? 0 : temporary ? 40 : freelists ? physical.pctUsed ?? 40 : null, INI_TRANS: iot || t.cluster !== undefined ? 0 : physical.initTrans ?? 1, MAX_TRANS: iot || t.cluster !== undefined ? 0 : physical.maxTrans ?? 255,
+    PCT_FREE: external || t.cluster !== undefined ? 0 : partitioned ? null : iot ? 0 : physical.pctFree ?? (comp.enabled && comp.for === 'BASIC' ? 0 : 10), PCT_USED: external || iot || t.cluster !== undefined ? 0 : temporary ? 40 : freelists ? physical.pctUsed ?? 40 : null, INI_TRANS: external || iot || t.cluster !== undefined ? 0 : physical.initTrans ?? 1, MAX_TRANS: external || iot || t.cluster !== undefined ? 0 : physical.maxTrans ?? 255,
     FREELISTS: freelists, FREELIST_GROUPS: freelists, LOGGING: heap ? (temporary ? 'NO' : physical.logging === false ? 'NO' : 'YES') : null, BACKED_UP: 'N',
     NUM_ROWS: stats?.numRows ?? null, BLOCKS: stats?.blocks ?? null, EMPTY_BLOCKS: stats?.emptyBlocks ?? null, AVG_SPACE: stats?.avgSpace ?? null, CHAIN_CNT: stats?.chainCount ?? null, AVG_ROW_LEN: stats?.avgRowLen ?? null,
     DEGREE: degreeText(physical.parallel).padStart(10), INSTANCES: degreeText(physical.parallelInstances).padStart(10), CACHE: physical.cache === true ? '    Y' : '    N', TABLE_LOCK: 'ENABLED', SAMPLE_SIZE: stats?.sampleSize ?? null, LAST_ANALYZED: stats ? stats.lastAnalyzed.toISOString() : null,
@@ -44,7 +45,7 @@ function rowOf(t: TableMeta, freelistManaged: boolean, stats: { numRows: number;
     SKIP_CORRUPT: 'DISABLED', MONITORING: temporary ? 'NO' : 'YES', DEPENDENCIES: 'DISABLED', COMPRESSION: partitioned ? null : comp.enabled ? 'ENABLED' : 'DISABLED', COMPRESS_FOR: comp.for ?? null, DROPPED: 'NO',
     READ_ONLY: partitioned ? 'N/A' : t.readOnly === true ? 'YES' : 'NO', SEGMENT_CREATED: partitioned ? 'N/A' : temporary || segmentCreated ? 'YES' : 'NO', RESULT_CACHE: 'DEFAULT', CLUSTERING: 'NO',
     HAS_IDENTITY: t.columns.some(c => c.identity !== undefined) ? 'YES' : 'NO', CONTAINER_DATA: 'NO', INMEMORY: partitioned ? null : 'DISABLED', DEFAULT_COLLATION: 'USING_NLS_COMP', DUPLICATED: 'N',
-    SHARDED: 'N', EXTERNAL: 'NO', HYBRID: 'NO', CONTAINERS_DEFAULT: 'NO', CONTAINER_MAP: 'NO', EXTENDED_DATA_LINK: 'NO', EXTENDED_DATA_LINK_MAP: 'NO', CONTAINER_MAP_OBJECT: 'NO',
+    SHARDED: 'N', EXTERNAL: external ? 'YES' : 'NO', HYBRID: 'NO', CONTAINERS_DEFAULT: 'NO', CONTAINER_MAP: 'NO', EXTENDED_DATA_LINK: 'NO', EXTENDED_DATA_LINK_MAP: 'NO', CONTAINER_MAP_OBJECT: 'NO',
     MEMOPTIMIZE_READ: partitioned ? 'N/A' : 'DISABLED', MEMOPTIMIZE_WRITE: partitioned ? 'N/A' : 'DISABLED', HAS_SENSITIVE_COLUMN: 'NO', ADMIT_NULL: 'NO', DATA_LINK_DML_ENABLED: 'NO', LOGICAL_REPLICATION: 'ENABLED',
   };
 }

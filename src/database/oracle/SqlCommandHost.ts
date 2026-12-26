@@ -78,11 +78,6 @@ export interface SqlCommandHost {
     stmt: import('../engine/parser/ASTNode').Statement): ResultSet;
   /** COMMIT/ROLLBACK every remote transaction opened through a link. */
   settleDbLinkTransactions(mode: 'COMMIT' | 'ROLLBACK', sid: number): void;
-  /**
-   * Re-read a file-backed external table's location file(s) into its
-   * backing storage rows (read-on-query). No-op for ordinary tables.
-   * The requesting user must hold READ on the directory (ORA-29913).
-   */
-  reloadExternalTable(schema: string, table: string, requestingUser: string): void;
+  canAccessDirectory(user: string, dirName: string, access: 'READ' | 'WRITE'): boolean;
   killSession(sid: number, serial: number, termination: SessionTermination, requesterSid: number): KillOutcome;
 }

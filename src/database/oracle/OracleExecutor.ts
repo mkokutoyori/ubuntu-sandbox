@@ -1,3 +1,7 @@
+import { ExternalTables, type ExternalTablePort } from './external/ExternalTables';
+import type { ExternalDefinition } from './external/ExternalDefinition';
+import { InterruptedFetch } from './external/CartridgeFailure';
+import type { DateFormat } from './external/AccessParameters';
 import type { ObjectTypeAttribute } from './metadata/TypeRegistry';
 /**
  * OracleExecutor — Executes parsed SQL statements against Oracle storage.
@@ -88,7 +92,7 @@ import { MetadataApi, type MetadataFunction } from './metadata/MetadataApi';
 import { type ResultSet, emptyResult, queryResult, type ColumnMeta, type Row } from '../engine/executor/ResultSet';
 import { through, settle, andThen } from '../engine/executor/Continuation';
 import type { Statement, SelectStatement, InsertStatement, UpdateStatement, DeleteStatement,
-  CreateTableStatement, DropTableStatement, TruncateTableStatement, AlterTableStatement, AlterTableAction,
+  CreateTableStatement, ExternalTableClause, TableRef, DropTableStatement, TruncateTableStatement, AlterTableStatement, AlterTableAction,
   CreateIndexStatement, DropIndexStatement, CreateSequenceStatement, DropSequenceStatement,
   CreateViewStatement, DropViewStatement,
   CommitStatement, RollbackStatement, GrantStatement, RevokeStatement,
@@ -549,6 +553,9 @@ type ComputedTableRef = import('../engine/parser/ASTNode').JsonTableRef | import
 const isComputedTable = (ref: { type: string }): ref is ComputedTableRef => ref.type === 'JsonTableRef' || ref.type === 'XmlTableRef' || ref.type === 'TableFunctionRef';
 const XML_GENERATORS: ReadonlySet<string> = new Set(['GETXML', 'GETXMLTYPE', 'CONVERT']);
 
+const ACTIONS_ON_EXTERNAL_TABLES: ReadonlySet<string> = new Set(['EXTERNAL', 'ADD_COLUMN', 'MODIFY_COLUMN', 'DROP_COLUMN', 'RENAME_TABLE']);
+const UNWRITTEN_POSITION = { offset: 0, line: 1, column: 1 };
+
 export class OracleExecutor extends BaseExecutor {
   declare protected catalog: OracleCatalog;
   declare protected storage: OracleStorage;
@@ -751,6 +758,7 @@ export class OracleExecutor extends BaseExecutor {
       shown: (value, type) => (type.name === 'DATE' && typeof value === 'string' ? this.implicitDateText(value) : value),
     });
     this.sessionTables = new SessionTables(() => this.boundSid);
+    this.externalTables = new ExternalTables(this.externalTablePort());
     this.privileges = new PrivilegeEnforcer(catalog, context);
     this.indexedKeys = new IndexedKeys((expr, row, columns) => this.evaluateExpression(expr, row, columns) as CellValue);
     this.constraints = new ConstraintValidator(storage,
@@ -863,8 +871,10 @@ export class OracleExecutor extends BaseExecutor {
 
   /** Bind this executor to a session id for the oracle.session.* / tx events. */
   private readonly sessionTables: SessionTables;
+  private readonly externalTables: ExternalTables;
 
   withinSessionTables<T>(run: () => T): T {
+    this.instance.attachStatistics(this.storage).externalRows = table => this.externalRows(table, 0);
     return this.storage.withinSession(this.sessionTables, run);
   }
 
@@ -884,6 +894,53 @@ export class OracleExecutor extends BaseExecutor {
   private requireCommandHost(): import('./SqlCommandHost').SqlCommandHost {
     if (!this.commandHost) throw new OracleError(900, 'command host not configured');
     return this.commandHost;
+  }
+
+  private externalTablePort(): ExternalTablePort {
+    const { instance } = this;
+    const allowed = (directory: string, access: 'READ' | 'WRITE'): boolean => this.commandHost?.canAccessDirectory(this.context.currentUser, directory, access) ?? true;
+    const text = (value: string): Expression => ({ type: 'Literal', position: UNWRITTEN_POSITION, dataType: 'string', value }) as Expression;
+    const call = (name: string, ...args: Expression[]): FunctionCallExpr => ({ type: 'FunctionCall', position: UNWRITTEN_POSITION, name, args });
+    const parsed = (written: string, format: DateFormat | null, timestamp: boolean): Expression => call(timestamp ? 'TO_TIMESTAMP' : 'TO_DATE', text(written), ...(format === null ? [] : [text(format.mask)]));
+    const valueOf = (expression: Expression): CellValue => this.evaluateExpression(expression, [], []) as CellValue;
+    const serverPid = (): number => this.instance.auditProcessOf(this.boundSid)?.spid ?? 0;
+    return {
+      get serverProcess() { return String(serverPid()); },
+      now: hostNowDate,
+      directoryPath: name => this.catalog.getDirectory(name)?.path,
+      seesDirectory: name => allowed(name, 'READ'),
+      mayWrite: directory => allowed(directory, 'WRITE'),
+      readFile: path => instance.readDeviceFile(path),
+      writeFile: (path, content) => { instance.writeDeviceFile(path, content); },
+      dateOf: (written, format, column) => valueOf(parsed(written, format, format === null ? column.dataType.name.toUpperCase() !== 'DATE' : format.type === 'TIMESTAMP')),
+      dateText: (written, format) => String(valueOf(call('TO_CHAR', parsed(written, format, format.type === 'TIMESTAMP'), text(format.mask)))),
+      convert: (table, row) => this.validateStoredRow(table.schema, table.name, table, row),
+    };
+  }
+
+  private refuseExternalSourceForUpdate(sources: NonNullable<SelectStatement['from']>): void {
+    const external = sources.find((source): source is TableRef => source.type === 'TableRef' && this.storage.getTableMeta(this.resolveSchema(source.schema), source.name.toUpperCase())?.external !== undefined);
+    if (external !== undefined) throw this.positionedFailure(this.offsetOfTableName(external), ORACLE_ERRORS.ORA_30655);
+  }
+
+  private externalRows(table: TableMeta, nameOffset: number): StorageRow[] {
+    try {
+      return this.externalTables.rows(table, table.external!, nameOffset);
+    } catch (failure) {
+      if (!(failure instanceof InterruptedFetch)) throw failure;
+      if (!this.toleratesBrokenSource) throw failure.failure;
+      this.brokenSource = failure.failure;
+      return [...failure.rows];
+    }
+  }
+
+  refuseExternalTable(schema: string | undefined, name: string): void {
+    const resolved = this.resolveNamedTable(schema, name);
+    this.refuseOnExternal(this.storage.getTableMeta(resolved.schema, resolved.name));
+  }
+
+  private refuseOnExternal(table: TableMeta | undefined, offset?: number): void {
+    if (table?.external !== undefined) throw this.positionedFailure(offset ?? this.offsetOfWord(table.name, 0) ?? 0, ORACLE_ERRORS.ORA_30657);
   }
 
   private readBfileContent(dir: string, file: string): string | null {
@@ -2609,6 +2666,7 @@ export class OracleExecutor extends BaseExecutor {
           if (!this.storage.tableExists(schema, name) || isPrivateTable(this.storage.getTableMeta(schema, name))) {
             throw missingRelation();
           }
+          this.refuseOnExternal(this.storage.getTableMeta(schema, name));
           if (s.action === 'LIST_CHAINED_ROWS' && !this.storage.tableExists(schema, (s.chainedRowsTable ?? 'CHAINED_ROWS').toUpperCase())) {
             this.refuse(ORACLE_ERRORS.ORA_01495);
           }
@@ -3653,7 +3711,8 @@ export class OracleExecutor extends BaseExecutor {
     this.prepareSelectColumnScope(stmt);
 
     // ── Step 1: Build combined row set (FROM + JOINs) ──────────────
-    const readsInlineView = this.deliversWhileReading(stmt, []) && !stmt.connectBy && stmt.from.length === 1 && !stmt.joins?.length && stmt.from[0].type === 'SubqueryTableRef' && stmt.from[0].pivot === undefined;
+    if (stmt.forUpdate !== undefined) this.refuseExternalSourceForUpdate(stmt.from);
+    const readsInlineView = this.deliversWhileReading(stmt, []) && !stmt.connectBy && stmt.from.length === 1 && !stmt.joins?.length && ((stmt.from[0].type === 'SubqueryTableRef' && stmt.from[0].pivot === undefined) || stmt.from[0].type === 'TableRef');
     const { fromResult, brokenSource } = this.sourceUntilFailure(readsInlineView, () => this.resolveFromClause(stmt));
     let rows = fromResult.rows;
     const columns = fromResult.columns;
@@ -4694,11 +4753,6 @@ export class OracleExecutor extends BaseExecutor {
       return { rows: remote.rows.map(r => [...r] as StorageRow), columns };
     }
 
-    // File-backed external table: re-read its location file(s) from the
-    // host filesystem before scanning, so SELECT reflects the current file
-    // content (read-on-query). No-op for ordinary tables.
-    this.commandHost?.reloadExternalTable(schema, tableName, this.context.currentUser);
-
     const relation = this.requireRelationAccess(ref, schema, tableName, 'SELECT');
     const nameOffset = ref.position === undefined ? undefined : ref.position.offset + (ref.schema ? ref.schema.length + 1 : 0);
     if (ref.versions !== undefined && relation.kind !== 'table' && tableName !== 'DUAL') throw this.flashbackFailure(ORACLE_ERRORS.ORA_30051, nameOffset);
@@ -4720,7 +4774,7 @@ export class OracleExecutor extends BaseExecutor {
     this.requireSettledTable(schema, tableName);
     this.requireTablespaceOnline(schema, tableName);
     this.requireDecipherableColumns(meta, this.selectColumnScope.get(ref) ?? null);
-    let storageRows = this.txn.visibleRows(schema, tableName) ?? this.storage.getRows(schema, tableName);
+    let storageRows = meta.external !== undefined ? this.externalRows(meta, nameOffset ?? 0) : this.txn.visibleRows(schema, tableName) ?? this.storage.getRows(schema, tableName);
     const versions = ref.versions === undefined ? null : this.rowVersionsOf(schema, tableName, ref, nameOffset);
     if (versions !== null) storageRows = versions.map(version => version.row);
     else if (ref.asOf) storageRows = this.flashbackRowsAt(schema, tableName, ref.asOf, nameOffset);
@@ -7443,6 +7497,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private requireTableWritable(tableMeta: TableMeta): void {
+    this.refuseOnExternal(tableMeta);
     if (tableMeta.readOnly === true) throw new OracleError(12081, oracleError(ORACLE_ERRORS.ORA_12081, tableMeta.schema, tableMeta.name).replace(/^ORA-\d+: /, ''));
     this.requireNoReadOnlyConstraint(tableMeta);
   }
@@ -8811,11 +8866,12 @@ export class OracleExecutor extends BaseExecutor {
   ): ResultSet {
     const owner = this.resolveSchema(stmt.schema);
     const master = stmt.table.toUpperCase();
-    this.requireTableMeta(owner, master);
+    const table = this.requireTableMeta(owner, master);
     const catalog = this.catalog as OracleCatalog;
-    if (catalog.getMviewLog(owner, master)) {
-      throw new OracleError(12006, `a materialized view log already exists on table '${master}'`);
-    }
+    const recordsRowidOnly = stmt.withRowid && !stmt.withPrimaryKey;
+    if (owner === 'SYS') throw this.positionedFailure(0, ORACLE_ERRORS.ORA_12010);
+    if (catalog.getMviewLog(owner, master)) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_12000, master);
+    if (!recordsRowidOnly && !table.constraints.some(constraint => constraint.type === 'PRIMARY_KEY')) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_12014, master);
     catalog.registerMviewLog({
       owner, master,
       logTable: `MLOG$_${master.slice(0, 25)}`,
@@ -8837,7 +8893,7 @@ export class OracleExecutor extends BaseExecutor {
     const owner = this.resolveSchema(stmt.schema);
     const master = stmt.table.toUpperCase();
     if (!(this.catalog as OracleCatalog).dropMviewLog(owner, master)) {
-      throw new OracleError(12002, `there is no materialized view log on table "${owner}"."${master}"`);
+      throw this.positionedFailure(0, ORACLE_ERRORS.ORA_12002, owner, master);
     }
     this.emitDdl('DROP MATERIALIZED VIEW LOG', `${owner}.${master}`);
     return emptyResult('Materialized view log dropped.');
@@ -9146,6 +9202,7 @@ export class OracleExecutor extends BaseExecutor {
     };
     this.partitions.initialise(newTable);
     for (const [constraint, clause] of pendingIndexes) if (clause.local) this.requireLocalKey(newTable, constraint.columns, constraint.deferrable !== true);
+    if (newTable.external !== undefined) newTable.segmentCreated = false;
     this.storage.createTable(newTable);
 
     // Real Oracle auto-creates a UNIQUE index for every PRIMARY KEY
@@ -9164,6 +9221,17 @@ export class OracleExecutor extends BaseExecutor {
 
     (this.catalog as OracleCatalog).invalidateDependentsOf(schema, tableName);
     return emptyResult('Table created.');
+  }
+
+  private externalDefinitionOf(stmt: CreateTableStatement, clause: ExternalTableClause): ExternalDefinition {
+    const nameOffset = this.offsetOfWord(stmt.name, 0) ?? 0;
+    const definition = this.externalTables.define(clause, this._lastSqlText, nameOffset);
+    if (clause.unsupportedOption === true || (stmt.asSelect !== undefined && definition.driver === 'ORACLE_LOADER')) throw this.positionedFailure(nameOffset, ORACLE_ERRORS.ORA_30657);
+    const keyed = [...stmt.columns.flatMap(column => column.constraints), ...stmt.constraints].find(constraint => constraint.constraintType !== 'NOT_NULL');
+    if (keyed !== undefined) throw this.positionedFailure(keyed.position.offset, ORACLE_ERRORS.ORA_30657);
+    const long = stmt.columns.find(column => /^LONG\b/i.test(column.dataType.name));
+    if (long !== undefined) throw this.positionedFailure(this.offsetOfWord('long', long.position.offset + long.name.length) ?? 0, ORACLE_ERRORS.ORA_30656);
+    return definition;
   }
 
   private enlistPrivateDefinition(stmt: CreateTableStatement, schema: string, name: string): void {
@@ -9187,6 +9255,7 @@ export class OracleExecutor extends BaseExecutor {
       ...(stmt.privateDefinition === undefined ? {} : { privateDefinition: stmt.privateDefinition }),
       organizationIndex: stmt.organizationIndex,
       indexOrganization: stmt.indexOrganization,
+      ...(stmt.external === undefined ? {} : { external: this.externalDefinitionOf(stmt, stmt.external), tablespace: undefined }),
       rowCount: 0,
       ...(stmt.physical ? { physical: stmt.physical } : {}),
       ...(stmt.rowMovement !== undefined ? { rowMovement: stmt.rowMovement } : {}),
@@ -9252,7 +9321,11 @@ export class OracleExecutor extends BaseExecutor {
     const table: TableMeta = { schema, name: tableName, columns, constraints: [], ...this.tablePropertiesOf(stmt, schema), ...this.clusterOf(stmt, columns) };
     const nested = this.nestedTables.placements(schema, columns.map((column, i) => ({ name: column.name, typeName: String(column.dataType.name), offset: query.columns[i]?.expr.position.offset ?? 0 })), stmt.nestedTables ?? [], [tableName]);
     this.partitions.initialise(table);
-    this.createFilledTable(table, result.rows as StorageRow[], query);
+    if (table.external === undefined) this.createFilledTable(table, result.rows as StorageRow[], query);
+    else {
+      this.externalTables.unload(table, table.external, result.rows as StorageRow[]);
+      this.storage.createTable(table);
+    }
     this.nestedTables.createStorage(schema, tableName, nested);
     const actions: AlterTableAction[] = [
       ...written.filter(column => column.constraints.length > 0 || column.defaultValue !== undefined).map((column): AlterTableAction => ({ action: 'MODIFY_COLUMN', column })),
@@ -9300,7 +9373,7 @@ export class OracleExecutor extends BaseExecutor {
 
     // Unless PURGE is specified, soft-drop into the recyclebin so
     // FLASHBACK TABLE … TO BEFORE DROP can restore it.
-    if (!stmt.purge && dropped.temporary !== true && dropped.cluster === undefined && this.recyclesDroppedTables(this.storage.getTableMeta(schema, tableName)?.tablespace)) {
+    if (!stmt.purge && dropped.temporary !== true && dropped.external === undefined && dropped.cluster === undefined && this.recyclesDroppedTables(this.storage.getTableMeta(schema, tableName)?.tablespace)) {
       const meta = this.storage.getTableMeta(schema, tableName)!;
       const rows = this.storage.getRows(schema, tableName);
       const catalog = this.catalog as OracleCatalog;
@@ -9375,9 +9448,6 @@ export class OracleExecutor extends BaseExecutor {
     (this.catalog as OracleCatalog).forgetRlsPolicies(schema, tableName);
     (this.catalog as OracleCatalog).forgetFgaPolicies(schema, tableName);
     this.instance.redaction.dropPolicy(schema, tableName);
-    // Drop any external-table metadata so DBA_EXTERNAL_TABLES/LOCATIONS
-    // stay coherent with the table actually existing.
-    this.instance.externalTables.drop(schema, tableName);
     return emptyResult('Table dropped.');
   }
 
@@ -9386,7 +9456,7 @@ export class OracleExecutor extends BaseExecutor {
     const tableName = stmt.name.toUpperCase();
     this.privileges.requireTableOperation(schema, tableName, 'DROP ANY TABLE', []);
     this.protectAuditStore(schema, tableName);
-    this.requireTableMeta(schema, tableName);
+    this.refuseOnExternal(this.requireTableMeta(schema, tableName), stmt.nameOffset);
     this.refuseNestedStorage(schema, tableName, stmt.name);
     if (this.requireTableMeta(schema, tableName).cluster !== undefined) throw this.positionedFailure(stmt.nameOffset ?? 0, ORACLE_ERRORS.ORA_03292);
     const truncated = this.truncationOrder(schema, tableName, stmt.cascade === true, stmt.nameOffset);
@@ -9545,6 +9615,17 @@ export class OracleExecutor extends BaseExecutor {
     }
   }
 
+  private requireAlterableExternal(table: TableMeta, actions: readonly AlterTableAction[]): void {
+    if (table.external === undefined) {
+      if (actions.some(action => action.action === 'EXTERNAL')) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_01735);
+      return;
+    }
+    const refused = actions.find(action => !ACTIONS_ON_EXTERNAL_TABLES.has(action.action));
+    if (refused === undefined) return;
+    if (refused.action === 'ADD_CONSTRAINT') this.refuseOnExternal(table, this.offsetOfWord(refused.constraint.constraintName ?? 'add', 0) ?? 0);
+    this.refuseOnExternal(table, /^(?:RENAME_COLUMN|READ_ONLY)$/.test(refused.action) ? 0 : undefined);
+  }
+
   private executeAlterTable(stmt: AlterTableStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     const tableName = stmt.name.toUpperCase();
@@ -9554,6 +9635,7 @@ export class OracleExecutor extends BaseExecutor {
       throw missingRelation();
     }
 
+    this.requireAlterableExternal(this.requireTableMeta(schema, tableName), stmt.actions);
     const structural = stmt.actions.find(action => action.action === 'ADD_COLUMN' || action.action === 'MODIFY_COLUMN');
     if (structural !== undefined) this.nestedTables.requireStorageAlterable(this.requireTableMeta(schema, tableName), structural.action === 'ADD_COLUMN' ? 0 : structural.column.position.offset);
     if (stmt.actions.length === 0) throw new OracleError(2210, ORACLE_ERRORS.ORA_02210.replace(/^ORA-\d+: /, ''));
@@ -9816,6 +9898,9 @@ export class OracleExecutor extends BaseExecutor {
         for (const trigger of this.storage.getAllTriggers()) {
           if (trigger.tableSchema.toUpperCase() === schema && trigger.tableName.toUpperCase() === tableName) trigger.enabled = action.enabled;
         }
+      } else if (action.action === 'EXTERNAL') {
+        const external = this.requireTableMeta(schema, tableName);
+        external.external = this.externalTables.redefine(external.external!, action.clause, this._lastSqlText);
       } else if (action.action === 'READ_ONLY') {
         const target = this.requireTableMeta(schema, tableName);
         if (action.readOnly) target.readOnly = true; else delete target.readOnly;
@@ -10473,6 +10558,7 @@ export class OracleExecutor extends BaseExecutor {
     }
     this.privileges.requireIndexCreation(indexSchema, schema, tableName);
     const meta = this.storage.getTableMeta(schema, tableName)!;
+    this.refuseOnExternal(meta, this.offsetOfWord(tableName, this._lastSqlText.search(/\bon\b/i)) ?? 0);
     if (isPrivateTable(meta)) this.refuse(ORACLE_ERRORS.ORA_14451);
     if (meta.temporary === true && this.sessionTables.isUsing(meta)) this.refuse(ORACLE_ERRORS.ORA_14452);
     const tableCols = new Set(meta.columns.map(c => c.name.toUpperCase()));
@@ -11041,6 +11127,7 @@ export class OracleExecutor extends BaseExecutor {
   defineTrigger(draft: TriggerMeta, follows?: Array<{ schema?: string; name: string }>): ResultSet {
     const { schema, name } = draft;
     if (draft.tableSchema === 'SYS') this.refuse(ORACLE_ERRORS.ORA_04089);
+    this.refuseOnExternal(this.storage.getTableMeta(draft.tableSchema, draft.tableName));
     if (isPrivateTable(this.storage.getTableMeta(draft.tableSchema, draft.tableName))) this.refuse(ORACLE_ERRORS.ORA_14451);
     if (!this.storage.tableExists(draft.tableSchema, draft.tableName) && !this.storage.viewExists(draft.tableSchema, draft.tableName)) this.refuse(ORACLE_ERRORS.ORA_00942);
     const onView = this.storage.viewExists(draft.tableSchema, draft.tableName);

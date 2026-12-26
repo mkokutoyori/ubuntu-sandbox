@@ -34,7 +34,7 @@ import type {
   MergeStatement, Expression, SetTransactionStatement,
   AuditStatement, NoauditStatement, CreateContextStatement, CreateControlFileStatement,
 } from '../engine/parser/ASTNode';
-import type { AlterTypeStatement, MalformedType, TypeAlteration, TypeAttribute, TypeSize } from '../engine/parser/ASTNode';
+import type { AlterTypeStatement, ExternalTableClause, MalformedType, NamedDirectory, TypeAlteration, TypeAttribute, TypeSize } from '../engine/parser/ASTNode';
 import type { SourcePosition } from '../engine/lexer/Token';
 import { AFTER_ATTRIBUTE_COMMA, AFTER_ATTRIBUTE_WORD, AFTER_OBJECT, AFTER_TYPE_CHANGE, AFTER_TYPE_PROPERTY, ATTRIBUTE_NAME } from './plsql/ExpectedSymbols';
 
@@ -2093,6 +2093,95 @@ export class OracleParser extends XmlCallParser {
   }
 
   // ── EXPLAIN PLAN ──────────────────────────────────────────────────
+
+  protected override parseExternalOrganization(temporary: boolean): ExternalTableClause {
+    if (temporary) this.refuseHere(ORACLE_ERRORS.ORA_30658);
+    this.advance();
+    if (!this.match(TokenType.LPAREN)) this.refuseHere(ORACLE_ERRORS.ORA_00906);
+    const clause: ExternalTableClause = {};
+    if (this.matchWord('TYPE')) clause.driver = this.expectIdentifier().toUpperCase();
+    this.parseExternalDefault(clause);
+    this.parseExternalAccess(clause);
+    this.parseExternalLocations(clause);
+    if (!this.match(TokenType.RPAREN)) this.refuseHere(ORACLE_ERRORS.ORA_00907);
+    return clause;
+  }
+
+  protected override parseExternalTableOption(clause: ExternalTableClause): boolean {
+    if (this.parseRejectLimit(clause)) return true;
+    if (this.matchWord('PARALLEL')) {
+      this.match(TokenType.NUMBER_LITERAL);
+      return true;
+    }
+    if (this.matchWord('NOPARALLEL') || this.matchWord('MONITORING') || this.matchWord('NOMONITORING')) return true;
+    clause.unsupportedOption = true;
+    return false;
+  }
+
+  protected override parseExternalAlteration(): ExternalTableClause | undefined {
+    const clause: ExternalTableClause = {};
+    const start = this.pos;
+    while (this.parseRejectLimit(clause) || this.parseExternalDefault(clause) || this.parseExternalAccess(clause) || this.parseExternalLocations(clause)) continue;
+    return this.pos === start ? undefined : clause;
+  }
+
+  private parseRejectLimit(clause: ExternalTableClause): boolean {
+    if (!this.checkIdentifierOrKeyword('REJECT')) return false;
+    this.advance();
+    this.expectWord('LIMIT');
+    if (this.matchWord('UNLIMITED')) clause.rejectLimit = 'UNLIMITED';
+    else if (this.check(TokenType.NUMBER_LITERAL)) clause.rejectLimit = Number(this.advance().value);
+    else this.refuseHere(ORACLE_ERRORS.ORA_30645);
+    return true;
+  }
+
+  private parseExternalDefault(clause: ExternalTableClause): boolean {
+    if (!this.checkIdentifierOrKeyword('DEFAULT') || this.peekNext()?.value.toUpperCase() !== 'DIRECTORY') return false;
+    this.advance(); this.advance();
+    clause.defaultDirectory = this.parseDirectoryName();
+    return true;
+  }
+
+  private parseDirectoryName(): NamedDirectory {
+    const { offset } = this.current().position;
+    return { name: this.expectIdentifier().toUpperCase(), offset };
+  }
+
+  private parseExternalAccess(clause: ExternalTableClause): boolean {
+    if (!this.checkIdentifierOrKeyword('ACCESS') || this.peekNext()?.value.toUpperCase() !== 'PARAMETERS') return false;
+    this.advance(); this.advance();
+    const opening = this.current();
+    if (!this.match(TokenType.LPAREN)) this.refuseHere(ORACLE_ERRORS.ORA_00906);
+    let depth = 1;
+    while (!this.check(TokenType.EOF)) {
+      const token = this.current();
+      if (token.type === TokenType.LPAREN) depth += 1;
+      else if (token.type === TokenType.RPAREN) depth -= 1;
+      if (depth === 0) {
+        clause.accessParameters = { start: opening.position.offset + 1, end: token.position.offset };
+        this.advance();
+        return true;
+      }
+      this.advance();
+    }
+    return this.refuseHere(ORACLE_ERRORS.ORA_00907);
+  }
+
+  private parseExternalLocations(clause: ExternalTableClause): boolean {
+    if (!this.checkIdentifierOrKeyword('LOCATION')) return false;
+    this.advance();
+    if (!this.match(TokenType.LPAREN)) this.refuseHere(ORACLE_ERRORS.ORA_00906);
+    const locations: NonNullable<ExternalTableClause['locations']> = [];
+    do {
+      const directory = this.check(TokenType.STRING_LITERAL) ? undefined : this.parseDirectoryName();
+      if (directory !== undefined && this.current().value === ':') this.advance();
+      if (!this.check(TokenType.STRING_LITERAL)) this.refuseHere(ORACLE_ERRORS.ORA_00905);
+      locations.push({ ...(directory === undefined ? {} : { directory }), file: this.expectStringLiteralText() });
+    } while (this.match(TokenType.COMMA));
+    if (!this.match(TokenType.RPAREN)) this.refuseHere(ORACLE_ERRORS.ORA_00907);
+    clause.locations = locations;
+    return true;
+  }
 
   protected override parseSharingClause(): void {
     if (!this.matchWord('SHARING')) return;

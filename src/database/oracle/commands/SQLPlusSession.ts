@@ -67,6 +67,7 @@ import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 const DEFAULT_PAGESIZE = 14;
 const CONNECTION_LOST_ERRORS = ['ORA-03113', 'ORA-03114', 'ORA-03135', 'ORA-12571'];
 const SESSION_PARAMETER_STATEMENT = /^\s*ALTER\s+SESSION\s+(?:SET|CLOSE)\b/i;
+const STATEMENT_PARSED_BY_THE_SERVER = /^\s*(?:CREATE|ALTER|DROP|EXPLAIN)\b/i;
 const INSTANCE_LIFECYCLE_STATEMENT = /^\s*(?:STARTUP|SHUTDOWN)\b/i;
 const SERVER_TERMINATION_CODES: ReadonlySet<string> = new Set(['ORA-00028', 'ORA-00045', 'ORA-02396', 'ORA-02399']);
 const SEVERED_CONNECTION_CODES: ReadonlySet<string> = new Set(['ORA-03113', 'ORA-03135']);
@@ -2368,7 +2369,7 @@ export class SQLPlusSession {
     }
     const echoed = srcLines[line - 1] ?? '';
     const wrapped = this.wrapErrorMessage(message);
-    if (message === ORACLE_ERRORS.ORA_01756) return ['ERROR:', wrapped];
+    if (message === ORACLE_ERRORS.ORA_01756 && !STATEMENT_PARSED_BY_THE_SERVER.test(sql)) return ['ERROR:', wrapped];
     if (INSTANCE_LIFECYCLE_STATEMENT.test(sql) && !located.parse) return message === ORACLE_ERRORS.ORA_01034 ? ['ERROR:', wrapped] : [wrapped];
     const pinpointed = err instanceof OracleError && err.position !== undefined;
     if (SESSION_PARAMETER_STATEMENT.test(sql) && !located.parse && !pinpointed) return ['ERROR:', wrapped];
@@ -2399,7 +2400,8 @@ export class SQLPlusSession {
   }
 
   private interruptedFetchLines(sql: string, failure: unknown, fetched: ResultSet): string[] {
-    const rows = fetched.rows.slice(0, rowsDeliveredBefore(fetched.rows.length, this.settings.arraysize));
+    const fetchedOneByOne = fetched.columns.some(column => /LOB$/.test(column.dataType.baseType));
+    const rows = fetchedOneByOne ? fetched.rows : fetched.rows.slice(0, rowsDeliveredBefore(fetched.rows.length, this.settings.arraysize));
     const message = locateStatementError(sql, sql, failure, { relationKnown: () => true, columnsOf: () => [] }).message;
     const shown = rows.length === 0 || this.settings.feedbackOnly ? [] : this.formatQueryResult({ ...fetched, rows });
     return [...shown, ...this.errorReport([message]), ...this.queryFeedbackLines(rows.length)];

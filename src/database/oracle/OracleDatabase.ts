@@ -1548,7 +1548,7 @@ export class OracleDatabase implements SqlCommandHost {
       const offset = typeof position === 'number' ? position : position?.offset;
       if (error instanceof Error && offset !== undefined && offset < unterminated.position.offset) return error;
     }
-    return oracleFailure(ORACLE_ERRORS.ORA_01756);
+    return oracleFailureAt(unterminated.position.offset, ORACLE_ERRORS.ORA_01756);
   }
 
   /**
@@ -1721,7 +1721,11 @@ export class OracleDatabase implements SqlCommandHost {
 
     if (this.instance.state === 'SHUTDOWN' && idleInstanceRefuses(trimmed)) throw oracleFailure([ORACLE_ERRORS.ORA_01034, ...LOGON_WITHOUT_SESSION].join('\n'));
 
-    if (/^CALL\s/i.test(trimmed)) return executor.runCursor(sent, CALL_COMMAND_TYPE, () => this.executeCall(executor, trimmed));
+    if (/^CALL\s/i.test(trimmed)) {
+      const unclosed = this.lexer.tokenize(trimmed).find(isUnterminatedString);
+      if (unclosed !== undefined) throw oracleFailureAt(unclosed.position.offset, ORACLE_ERRORS.ORA_01756);
+      return executor.runCursor(sent, CALL_COMMAND_TYPE, () => this.executeCall(executor, trimmed));
+    }
 
     if (this.instance.state === 'MOUNT' && mountedRefusesChange(trimmed)) throw oracleFailure(ORACLE_ERRORS.ORA_01109);
     if (this.instance.isOpen && (this.instance.databaseRole === 'PHYSICAL STANDBY' || this.instance.openReadOnly)
@@ -1751,12 +1755,6 @@ export class OracleDatabase implements SqlCommandHost {
       )
       : this.routePlsql(executor, trimmed, upper, sliceMs);
     if (plsql) return plsql;
-
-    // CREATE TABLE … ORGANIZATION EXTERNAL — the base CREATE TABLE parser
-    // does not model the external-table clause, so it is registered here.
-    if (/^CREATE\s+TABLE\b.*ORGANIZATION\s+EXTERNAL/is.test(upper)) {
-      return this.createExternalTable(executor, trimmed);
-    }
 
     const tokens = this.lexer.tokenize(trimmed);
     const unterminated = tokens.find(isUnterminatedString);
@@ -2522,11 +2520,6 @@ export class OracleDatabase implements SqlCommandHost {
     return this.canAccessDirectory(user, dirName, 'READ') || this.canAccessDirectory(user, dirName, 'WRITE');
   }
 
-  private requireVisibleDirectory(user: string, dirName: string): void {
-    if (this.catalog.getDirectory(dirName.toUpperCase()) && this.seesDirectory(user, dirName)) return;
-    throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_06564), oracleError(ORACLE_ERRORS.ORA_06564, dirName.toUpperCase()));
-  }
-
   private anchoredColumnType(currentSchema: string, dottedName: string): TypeRef | null {
     const parts = dottedName.toUpperCase().split('.');
     if (parts.length < 2) return null;
@@ -3087,103 +3080,6 @@ export class OracleDatabase implements SqlCommandHost {
     const sql = /^\s*create\b/i.test(written) ? written : `create ${written}`;
     const statement = new OracleParser().parse(new OracleLexer().tokenize(sql));
     return statement.type === 'CreateTypeStatement' && this.compileType(statement, sql, type);
-  }
-
-  /**
-   * Parse a CREATE TABLE … ORGANIZATION EXTERNAL and register it in
-   * the ExternalTableRegistry. Accepts a small but realistic subset:
-   * the DEFAULT DIRECTORY, optional ACCESS PARAMETERS block, and the
-   * LOCATION list.
-   */
-  private createExternalTable(executor: OracleExecutor, sql: string): ResultSet {
-    const ctx = executor.getContext();
-    const head = sql.match(/^CREATE\s+TABLE\s+(?:([\w$#\uE000-\uEFFF]+)\s*\.\s*)?([\w$#\uE000-\uEFFF]+)\b/i);
-    if (!head) return emptyResult('ORA-00942: table or view does not exist');
-    const owner = (head[1] ?? ctx.currentSchema).toUpperCase();
-    const name = head[2].toUpperCase();
-    const typeMatch = sql.match(/ORGANIZATION\s+EXTERNAL\s*\(\s*TYPE\s+(ORACLE_LOADER|ORACLE_DATAPUMP|ORACLE_HIVE|ORACLE_HDFS|ORACLE_BIGDATA)/i);
-    const type = (typeMatch?.[1] ?? 'ORACLE_LOADER').toUpperCase() as 'ORACLE_LOADER';
-    const defDir = sql.match(/DEFAULT\s+DIRECTORY\s+(\w+)/i);
-    const accessParams = sql.match(/ACCESS\s+PARAMETERS\s*\(([\s\S]*?)\)\s*LOCATION/i);
-    const locs = sql.match(/LOCATION\s*\(([^)]+)\)/i);
-    if (defDir) this.requireVisibleDirectory(ctx.currentUser, defDir[1]);
-
-    // Create the backing storage table by reusing the standard CREATE TABLE
-    // path on just the column list (the prefix before ORGANIZATION EXTERNAL).
-    // This is what makes `SELECT * FROM ext_table` resolve and type its
-    // columns — no duplicated DDL/type logic. The external metadata below
-    // turns it into a file-backed (read-on-query) table.
-    const colList = extractBalancedParens(sql, head[0].length);
-    if (colList) {
-      const plain = `CREATE TABLE ${head[1] ? `${head[1]}.` : ''}${head[2]} ${colList}`;
-      const stmts = new OracleParser().parseMultiple(this.lexer.tokenize(plain));
-      if (stmts.length) executor.execute(stmts[0]);
-    }
-
-    this.instance.externalTables.registerTable({
-      owner, tableName: name, typeName: type,
-      defaultDirectoryName: defDir?.[1] ?? 'DATA_PUMP_DIR',
-      accessParameters: accessParams?.[1].trim() ?? '',
-    });
-    if (locs) {
-      for (const raw of locs[1].split(',')) {
-        const cleaned = raw.trim().replace(/^['"]|['"]$/g, '');
-        if (cleaned) this.instance.externalTables.addLocation(owner, name, cleaned);
-      }
-    }
-    // Eager first load so the rows are queryable immediately; subsequent
-    // SELECTs re-read the file (reloadExternalTable) for read-on-query
-    // freshness.
-    this.loadExternalTableData(owner, name);
-    return emptyResult('Table created.');
-  }
-
-  /**
-   * Re-read an external table's location file(s) from the host filesystem
-   * (via the directory object) and replace the backing storage rows — the
-   * read-on-query behaviour of a real ORACLE_LOADER external table. A
-   * no-op for non-external tables, and tolerant of a missing directory or
-   * file (the table simply reads as empty, like a real one whose file is
-   * absent until queried with stricter settings).
-   */
-  reloadExternalTable(schema: string, table: string, requestingUser: string): void {
-    if (this.instance.externalTables.isExternal(schema, table)) {
-      this.loadExternalTableData(schema.toUpperCase(), table.toUpperCase(), requestingUser);
-    }
-  }
-
-  private loadExternalTableData(owner: string, name: string, requestingUser?: string): void {
-    const meta = this.instance.externalTables.getTables()
-      .find(t => t.owner === owner && t.tableName === name);
-    const tableMeta = this.storage.getTableMeta(owner, name);
-    if (!meta || !tableMeta) return;
-    const locations = this.instance.externalTables.getLocations()
-      .filter(l => l.owner === owner && l.tableName === name);
-    const { terminator, skip, enclosure } = parseExternalAccessParameters(meta.accessParameters);
-
-    const rows: import('../engine/storage/BaseStorage').CellValue[][] = [];
-    for (const loc of locations) {
-      if (requestingUser) this.requireVisibleDirectory(requestingUser, loc.directoryName);
-      if (requestingUser && !this.canAccessDirectory(requestingUser, loc.directoryName, 'READ')) {
-        throw new OracleError(29913,
-          'error in executing ODCIEXTTABLEOPEN callout\nORA-29289: directory access denied');
-      }
-      const dir = this.catalog.getDirectory(loc.directoryName);
-      if (!dir) continue;
-      const path = `${dir.path.replace(/\/+$/, '')}/${loc.location}`;
-      const content = this.instance.readDeviceFile(path);
-      if (content === null) continue;
-      const lines = content.split('\n');
-      for (let i = skip; i < lines.length; i++) {
-        const line = lines[i];
-        // A trailing newline yields a final empty line that is not a record.
-        if (line === '' && i === lines.length - 1) continue;
-        rows.push(splitExternalRecord(line, terminator, enclosure)
-          .map((field, idx) => coerceExternalField(field, tableMeta.columns[idx]?.dataType.baseType)));
-      }
-    }
-    this.storage.deleteRows(owner, name, () => true);
-    if (rows.length) this.storage.insertRows(owner, name, rows);
   }
 
   namesStoredUnit(schema: string, name: string): boolean {
@@ -4036,6 +3932,7 @@ export class OracleDatabase implements SqlCommandHost {
     const schema = (match[2] || executor.getContext().currentSchema || 'SYS').toUpperCase();
     const name = match[3].toUpperCase();
     executor.refuseFixedView('CreateTriggerStatement', { schema: match[8], name: match[9] });
+    executor.refuseExternalTable(match[8], match[9]);
     executor.requireCreatePrivilege(schema, 'CREATE TRIGGER', 'CREATE ANY TRIGGER');
     const written = match[4].toUpperCase().replace(/\s+/g, ' ');
     const declaresPoints = written === 'FOR';
@@ -4291,68 +4188,4 @@ export class OracleDatabase implements SqlCommandHost {
     if (body.includes('=>')) return []; // Named-arg call — use parseNamedArgs.
     return body.split(',').map(p => OracleDatabase.unquote(p));
   }
-}
-
-// ── External-table helpers (file-backed ORACLE_LOADER) ────────────────
-
-/** First balanced `( … )` group at/after `fromIndex`, or null. */
-function extractBalancedParens(sql: string, fromIndex: number): string | null {
-  const start = sql.indexOf('(', fromIndex);
-  if (start < 0) return null;
-  let depth = 0;
-  for (let i = start; i < sql.length; i++) {
-    if (sql[i] === '(') depth++;
-    else if (sql[i] === ')') { depth--; if (depth === 0) return sql.slice(start, i + 1); }
-  }
-  return null;
-}
-
-/**
- * Parse the ORACLE_LOADER ACCESS PARAMETERS the loader honours: the field
- * terminator, an optional enclosure character, and a header SKIP count.
- * Defaults to comma-separated, matching the common CSV lab case.
- */
-function parseExternalAccessParameters(params: string): { terminator: string; skip: number; enclosure: string | null } {
-  const term = params.match(/(?:FIELDS\s+)?TERMINATED\s+BY\s+'([^']*)'/i);
-  const skipM = params.match(/SKIP\s+(\d+)/i);
-  const enc = params.match(/(?:OPTIONALLY\s+)?ENCLOSED\s+BY\s+'([^']*)'/i);
-  return {
-    terminator: term ? term[1].replace(/\\t/g, '\t').replace(/\\n/g, '\n') || ',' : ',',
-    skip: skipM ? parseInt(skipM[1], 10) : 0,
-    enclosure: enc ? enc[1] : null,
-  };
-}
-
-/** Split one record into fields, honouring an optional enclosure character. */
-function splitExternalRecord(line: string, terminator: string, enclosure: string | null): string[] {
-  if (!enclosure) return line.split(terminator);
-  const out: string[] = [];
-  let cur = '';
-  let inQuote = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (inQuote) {
-      if (ch === enclosure) {
-        if (line[i + 1] === enclosure) { cur += enclosure; i++; } // doubled = literal
-        else inQuote = false;
-      } else cur += ch;
-    } else if (ch === enclosure) {
-      inQuote = true;
-    } else if (line.startsWith(terminator, i)) {
-      out.push(cur); cur = ''; i += terminator.length - 1;
-    } else cur += ch;
-  }
-  out.push(cur);
-  return out;
-}
-
-/** Coerce a raw text field to the target column's category (numbers parsed). */
-function coerceExternalField(raw: string, baseType?: string): string | number | null {
-  const v = raw.trim();
-  if (v === '') return null;
-  if (baseType === 'NUMERIC' || baseType === 'FLOAT' || baseType === 'DOUBLE') {
-    const n = Number(v);
-    return Number.isNaN(n) ? null : n;
-  }
-  return v;
 }

@@ -1,5 +1,5 @@
 import { SQLLDR_RECORD_ERRORS } from '../OracleConfig';
-import { WHITESPACE, type Enclosure, type FieldCondition, type FieldSpec, type TableSpec } from './ControlFile';
+import { WHITESPACE, type Enclosure, type FieldCondition, type FieldSpec, type FieldTrim, type TableSpec } from './ControlFile';
 
 export const DEFAULT_CHARACTER_LENGTH = 255;
 const BINARY_INTEGER_LENGTH = 4;
@@ -13,6 +13,12 @@ export interface ReadFields {
 export class FieldRejection extends Error {
   constructor(readonly column: string, readonly reason: string) { super(reason); }
 }
+
+export type EndOfRecord = 'EMPTY_LAST_FIELD' | 'MISSING_LAST_FIELD';
+
+const TRIMMED: Readonly<Record<FieldTrim, (text: string) => string>> = {
+  LEFT: text => text.trimStart(), RIGHT: text => text.trimEnd(), BOTH: text => text.trim(), NONE: text => text,
+};
 
 interface Taken { readonly value: string | null; readonly next: number }
 
@@ -78,8 +84,9 @@ function takeDelimited(field: FieldSpec, record: string, from: number): Taken {
   if (enclosure !== null && !enclosure.optional) throw new FieldRejection(field.name, SQLLDR_RECORD_ERRORS.NO_FIRST_ENCLOSURE);
   const separator = terminator === WHITESPACE ? /\s+/.exec(record.slice(start)) : null;
   const found = terminator === WHITESPACE ? (separator === null ? -1 : start + separator.index) : terminator === null ? -1 : record.indexOf(terminator, start);
-  if (found === -1) return { value: record.slice(start), next: record.length + 1 };
-  return { value: record.slice(start, found), next: found + (separator?.[0].length ?? terminator!.length) };
+  const trimmed = TRIMMED[field.trim ?? 'NONE'];
+  if (found === -1) return { value: trimmed(record.slice(start)), next: record.length + 1 };
+  return { value: trimmed(record.slice(start, found)), next: found + (separator?.[0].length ?? terminator!.length) };
 }
 
 function binaryInteger(bytes: string): string {
@@ -87,10 +94,10 @@ function binaryInteger(bytes: string): string {
   return String(BigInt.asIntN(bytes.length * 8, unsigned));
 }
 
-function takeField(field: FieldSpec, record: string, cursor: number, trailingNullCols: boolean): Taken {
-  const start = field.position === null || field.position.start === '*' ? cursor : field.position.start - 1;
+function takeField(field: FieldSpec, record: string, cursor: number, trailingNullCols: boolean, endOfRecord: EndOfRecord): Taken {
+  const start = field.position === null || field.position.start === '*' ? cursor + (field.position?.skip ?? 0) : field.position.start - 1;
   const length = positionedLength(field);
-  const exhausted = record === '' || start > record.length || (start === record.length && (!isDelimited(field) || field.terminator === WHITESPACE));
+  const exhausted = record === '' || start > record.length || (start === record.length && (endOfRecord === 'MISSING_LAST_FIELD' || !isDelimited(field) || field.terminator === WHITESPACE));
   if (exhausted) {
     if (trailingNullCols || field.position !== null) return { value: null, next: record.length + 1 };
     throw new FieldRejection(field.name, SQLLDR_RECORD_ERRORS.COLUMN_NOT_FOUND);
@@ -106,15 +113,15 @@ function takeField(field: FieldSpec, record: string, cursor: number, trailingNul
     if (text.length < length!) throw new FieldRejection(field.name, SQLLDR_RECORD_ERRORS.COLUMN_NOT_FOUND);
     return { value: binaryInteger(text), next: start + length! };
   }
-  return { value: text.trimEnd(), next: start + length! };
+  return { value: TRIMMED[field.trim ?? 'RIGHT'](text), next: start + length! };
 }
 
-export function readFields(table: TableSpec, record: string, from = 0): ReadFields {
+export function readFields(table: TableSpec, record: string, from = 0, endOfRecord: EndOfRecord = 'EMPTY_LAST_FIELD'): ReadFields {
   const values = new Map<string, string | null>();
   let cursor = from;
   for (const field of table.fields) {
     if (field.source !== 'DATA') continue;
-    const taken = takeField(field, record, cursor, table.trailingNullCols);
+    const taken = takeField(field, record, cursor, table.trailingNullCols, endOfRecord);
     cursor = taken.next;
     values.set(field.name, taken.value === '' ? null : taken.value);
   }

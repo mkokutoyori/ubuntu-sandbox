@@ -652,6 +652,7 @@ export interface TableProperties {
   onCommit?: 'DELETE_ROWS' | 'PRESERVE_ROWS';
   organizationIndex?: boolean;
   indexOrganization?: IndexOrganizationOptions;
+  external?: ExternalTableClause;
   lobStorage?: { columns: string[]; options: LobStorageOptions }[];
   partitioning?: PartitioningClause;
   physical?: PhysicalAttributes;
@@ -682,6 +683,20 @@ export interface CreateTableStatement extends ASTNode, TableProperties {
   columns: ColumnDefinition[];
   constraints: TableConstraint[];
   asSelect?: SelectStatement;
+}
+
+export interface NamedDirectory {
+  readonly name: string;
+  readonly offset: number;
+}
+
+export interface ExternalTableClause {
+  driver?: string;
+  defaultDirectory?: NamedDirectory;
+  accessParameters?: { readonly start: number; readonly end: number };
+  locations?: { readonly directory?: NamedDirectory; readonly file: string }[];
+  rejectLimit?: number | 'UNLIMITED';
+  unsupportedOption?: boolean;
 }
 
 export interface PartitioningClause {
@@ -753,6 +768,7 @@ export type AlterTableAction =
   | { action: 'SHRINK_SPACE'; compact?: boolean; cascade?: boolean; table?: boolean }
   | { action: 'ROW_MOVEMENT'; enabled: boolean }
   | { action: 'READ_ONLY'; readOnly: boolean }
+  | { action: 'EXTERNAL'; clause: ExternalTableClause }
   | { action: 'ADD_PARTITION'; name?: string; boundExprs?: Expression[]; tablespace?: string }
   | { action: 'COALESCE_PARTITION' }
   | { action: 'DROP_PARTITION'; names: string[]; forExprs?: Expression[]; updateIndexes?: IndexMaintenance }
@@ -1486,6 +1502,7 @@ export interface CommentStatement extends ASTNode {
   target: 'TABLE' | 'COLUMN' | 'MATERIALIZED_VIEW' | 'OPERATOR' | 'INDEXTYPE' | 'MINING_MODEL';
   schema?: string;
   tableName: string;
+  nameOffset: number;
   /** Set only when target === 'COLUMN'. */
   columnName?: string;
   text: string;

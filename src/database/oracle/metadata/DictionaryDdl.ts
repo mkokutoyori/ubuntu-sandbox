@@ -1,3 +1,4 @@
+import type { ExternalDefinition } from '../external/ExternalDefinition';
 import { isPrivateTable } from '../temporary/PrivateTemporaryTables';
 import { ColumnLayout } from '../nested/ColumnLayout';
 import { dataLengthOf } from '../views/dba_tab_columns';
@@ -326,6 +327,7 @@ export class DictionaryDdl {
 
   private tableAttributes(table: TableMeta): string {
     if (table.temporary) return `ON COMMIT ${table.onCommit === 'DELETE_ROWS' ? 'DELETE' : 'PRESERVE'} ROWS `;
+    if (table.external !== undefined) return this.externalOrganization(table.external);
     if (table.organizationIndex) return this.indexOrganization(table);
     if (table.cluster !== undefined) return `CLUSTER ${this.named(table.cluster.schema, table.cluster.name)} (${table.cluster.columns.map(quoted).join(', ')})`;
     const trailing = this.trailingAttributes(table);
@@ -336,6 +338,16 @@ export class DictionaryDdl {
     if (!this.transform.SEGMENT_ATTRIBUTES) return trailing;
     const creation = this.transform.SEGMENT_CREATION ? `SEGMENT CREATION ${table.segmentCreated === true ? 'IMMEDIATE' : 'DEFERRED'} \n  ` : '';
     return `${creation}${this.physicalLine(table)}\n ${this.compressionOf(table)} ${this.loggingOf(table)}${this.segmentPlace(table, table.segmentCreated === true ? 'created' : 'none')}${trailing}`;
+  }
+
+  private externalOrganization(external: ExternalDefinition): string {
+    const location = ({ directory, file }: ExternalDefinition['locations'][number]): string => `${directory === null || directory === external.defaultDirectory ? '' : `${quoted(directory)}:`}'${file}'`;
+    return [
+      '\n   ORGANIZATION EXTERNAL ', `    ( TYPE ${external.driver}`, ...(external.defaultDirectory === null ? [] : [`      DEFAULT DIRECTORY ${quoted(external.defaultDirectory)}`]),
+      ...(external.accessParameters === null ? [] : ['      ACCESS PARAMETERS', `      ( ${external.accessParameters}`.replace(/$/, ')')]),
+      ...(external.locations.length === 0 ? [] : ['      LOCATION', `       ( ${external.locations.map(location).join(',\n         ')}`, '       )']), '    )',
+      ...(external.rejectLimit === 0 ? [] : [`   REJECT LIMIT ${external.rejectLimit} `]),
+    ].join('\n');
   }
 
   private segmentPlace(table: TableMeta, storage: 'created' | 'deferred' | 'none'): string {

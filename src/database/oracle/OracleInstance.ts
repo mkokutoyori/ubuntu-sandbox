@@ -74,7 +74,6 @@ import { NetworkAclManager } from './security/NetworkAclManager';
 import { DataRedactionManager } from './security/DataRedactionManager';
 import { IndexUsageMonitor } from './metadata/IndexUsageMonitor';
 import { TypeRegistry } from './metadata/TypeRegistry';
-import { ExternalTableRegistry } from './metadata/ExternalTableRegistry';
 import { UserActivityTracker } from './security/audit/UserActivityTracker';
 import { SystemTriggerRegistry } from './triggers/SystemTriggerRegistry';
 import type { IPAddress } from '@/network/core/types';
@@ -568,7 +567,6 @@ export class OracleInstance {
   /** Oracle object-type catalogue (DBA_TYPES / DBA_TYPE_ATTRS / DBA_COLL_TYPES). */
   readonly types = new TypeRegistry();
   /** External-table catalogue (DBA_EXTERNAL_TABLES / DBA_EXTERNAL_LOCATIONS). */
-  readonly externalTables = new ExternalTableRegistry();
   /** Index usage monitor (ALTER INDEX … MONITORING USAGE) — attached
    *  to storage by OracleDatabase once it's available. The reference
    *  to storage is captured so we can rebuild the monitor whenever

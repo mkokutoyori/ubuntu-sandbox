@@ -1079,6 +1079,19 @@ export abstract class BaseParser {
     return { type: 'CreateTableStatement', position: pos, schema, name, columns, constraints, ...properties, asSelect: this.parseCreatingQuery() };
   }
 
+  protected parseExternalOrganization(_temporary: boolean): import('./ASTNode').ExternalTableClause {
+    this.advance();
+    return {};
+  }
+
+  protected parseExternalTableOption(_clause: import('./ASTNode').ExternalTableClause): boolean {
+    return false;
+  }
+
+  protected parseExternalAlteration(): import('./ASTNode').ExternalTableClause | undefined {
+    return undefined;
+  }
+
   protected parseSharingClause(): void {
     return;
   }
@@ -1112,6 +1125,7 @@ export abstract class BaseParser {
     let partitioning: import('./ASTNode').PartitioningClause | undefined;
     let onCommit: 'DELETE_ROWS' | 'PRESERVE_ROWS' | undefined;
     let organizationIndex: boolean | undefined;
+    let external: import('./ASTNode').ExternalTableClause | undefined;
     const indexOrganization: import('./ASTNode').IndexOrganizationOptions = {};
     const lobStorage: { columns: string[]; options: import('./ASTNode').LobStorageOptions }[] = [];
     const physical: import('./ASTNode').PhysicalAttributes = {};
@@ -1124,6 +1138,7 @@ export abstract class BaseParser {
     const optionsStart = this.pos;
     let safety = 1000;
     while (--safety > 0 && !this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF) && !this.isAsBeforeQuery(this.pos) && !(enclosed && this.check(TokenType.RPAREN))) {
+      if (external !== undefined && this.parseExternalTableOption(external)) continue;
       if (cluster !== undefined) this.refuseOptionOfClusteredTable();
       else {
         cluster = this.parseClusterPlacement(this.pos > optionsStart && rowMovement === undefined && compress === undefined, organizationIndex === true);
@@ -1168,7 +1183,8 @@ export abstract class BaseParser {
         this.advance();
         if (this.checkKeyword('INDEX') && !hasPrimaryKey) throw this.error(INDEX_ORGANIZED_WITHOUT_KEY);
         if (this.matchKeyword('INDEX')) organizationIndex = true;
-        else if (this.checkIdentifierOrKeyword('HEAP') || this.checkIdentifierOrKeyword('EXTERNAL')) this.advance();
+        else if (this.checkIdentifierOrKeyword('EXTERNAL')) external = this.parseExternalOrganization(temporary);
+        else if (this.checkIdentifierOrKeyword('HEAP')) this.advance();
         else throw this.error(INVALID_TABLE_OPTION);
         continue;
       }
@@ -1183,7 +1199,7 @@ export abstract class BaseParser {
     }
 
     return {
-      cluster, tablespace, partitioning, onCommit, organizationIndex,
+      cluster, tablespace, partitioning, onCommit, organizationIndex, external,
       indexOrganization: organizationIndex ? indexOrganization : undefined, lobStorage: lobStorage.length > 0 ? lobStorage : undefined,
       physical: Object.keys(physical).length > 0 ? physical : undefined, compress, hybridColumnar, rowMovement, segmentCreation,
       ...(nestedTables.length > 0 ? { nestedTables } : {}),
@@ -2199,7 +2215,9 @@ export abstract class BaseParser {
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectObjectName(MISSING_TABLE_NAME); }
     const actions: import('./ASTNode').AlterTableAction[] = [];
 
-    if (this.checkIdentifierOrKeyword('COALESCE')) {
+    const external = this.parseExternalAlteration();
+    if (external !== undefined) actions.push({ action: 'EXTERNAL', clause: external });
+    else if (this.checkIdentifierOrKeyword('COALESCE')) {
       this.advance();
       this.expectKeyword('PARTITION');
       this.consumeRestNoticingUpdateIndexes();
@@ -2823,6 +2841,7 @@ export abstract class BaseParser {
     else this.expectKeyword('TABLE'); // raise standard mismatch error.
 
     const namePart = (): string => target === 'TABLE' ? this.expectObjectName(MISSING_TABLE_NAME) : this.expectIdentifier();
+    const nameOffset = this.current().position.offset;
     const parts = [namePart()];
     while (this.match(TokenType.DOT)) parts.push(namePart());
     let columnName: string | undefined;
@@ -2833,7 +2852,7 @@ export abstract class BaseParser {
     this.expectKeyword('IS');
     const text = this.expectIdentifierOrString();
     return {
-      type: 'CommentStatement', position: pos, target,
+      type: 'CommentStatement', position: pos, target, nameOffset,
       schema: schema?.toUpperCase(), tableName: tableName.toUpperCase(),
       columnName: columnName?.toUpperCase(), text,
     };
