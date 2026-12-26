@@ -151,7 +151,7 @@ export function stringMember(s: string, member: string): PSValue | undefined {
     case 'split': return (separators?: PSValue, a?: PSValue, b?: PSValue) => {
       const count = typeof a === 'number' ? a : null;
       const options = a instanceof PSEnumValue ? a.numeric : b instanceof PSEnumValue ? b.numeric : 0;
-      return splitText(s, separators as PSValue, count, options);
+      return tagArray(splitText(s, separators as PSValue, count, options) as PSValue[], { kind: 'string' });
     };
     case 'equals': return (other: PSValue, comparison?: PSValue) =>
       typeof other === 'string' && fold(s, comparisonIgnoresCase(comparison)) === fold(other, comparisonIgnoresCase(comparison));

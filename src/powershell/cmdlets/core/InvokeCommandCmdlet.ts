@@ -49,6 +49,7 @@ export function deliverRemoteItems(
     else if (item.kind === 'warning') ctx.emitWarning(message());
     else if (item.kind === 'verbose') ctx.emitVerbose(message());
     else if (item.kind === 'debug') ctx.emitDebug(message());
+    else if (listOf((item.value as Record<string, PSValue>).Tags).includes('PSHOST')) ctx.emitHostMessage(message());
     else ctx.emitInformation((item.value as Record<string, PSValue>).MessageData ?? message(), listOf((item.value as Record<string, PSValue>).Tags).map(psValueToString));
   }
   return output;
