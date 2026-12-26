@@ -25,7 +25,7 @@ export const WINDOWS_PROGRAMS: readonly WinProgram[] = [
     ['route.exe', 25600], ['runas.exe', 55808], ['rwinsta.exe', 15360], ['sc.exe', 73728],
     ['schtasks.exe', 244736], ['sfc.exe', 19456], ['shutdown.exe', 28672], ['sort.exe', 28672],
     ['systeminfo.exe', 105472], ['taskkill.exe', 80384], ['tasklist.exe', 79872], ['telnet.exe', 76800],
-    ['tracert.exe', 13312], ['tzutil.exe', 19456], ['eventcreate.exe', 43008], ['w32tm.exe', 205312], ['wevtutil.exe', 156160], ['where.exe', 22016], ['whoami.exe', 71168],
+    ['tracert.exe', 13312], ['tzutil.exe', 19456], ['eventcreate.exe', 43008], ['vssadmin.exe', 144896], ['w32tm.exe', 205312], ['wevtutil.exe', 156160], ['where.exe', 22016], ['whoami.exe', 71168],
     ['xcopy.exe', 51712],
   ]),
   ...programsIn('C:\\Windows\\System32', [['msdtc.exe', 171008], ['SensorDataService.exe', 1296384], ['snmptrap.exe', 16896], ['sppsvc.exe', 4628480]]),
@@ -49,7 +49,7 @@ const STEM_BY_PATH = new Map(WINDOWS_PROGRAMS.map(program => {
 }));
 
 const FULL_PATH_BY_FILE = new Map([
-  ...['svchost.exe', 'lsass.exe', 'services.exe', 'spoolsv.exe', 'winlogon.exe', 'csrss.exe', 'smss.exe', 'dwm.exe', 'wininit.exe']
+  ...['svchost.exe', 'lsass.exe', 'services.exe', 'spoolsv.exe', 'winlogon.exe', 'csrss.exe', 'smss.exe', 'dwm.exe', 'wininit.exe', 'wbadmin.exe']
     .map((file): [string, string] => [file, `C:\\Windows\\System32\\${file}`]),
   ['explorer.exe', 'C:\\Windows\\explorer.exe'] as [string, string],
   ...WINDOWS_PROGRAMS.map((program): [string, string] => [program.file.toLowerCase(), `${program.directory}\\${program.file}`]),

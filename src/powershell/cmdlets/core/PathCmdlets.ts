@@ -148,9 +148,13 @@ function perPath(ctx: CmdletContext, body: (path: string) => PSValue): PSValue {
   return results.length === 0 ? null : results.length === 1 ? results[0] : results;
 }
 
-function contentValue(ctx: CmdletContext): PSValue {
+function besidePath(ctx: CmdletContext): PSValue | undefined {
   const pathIsNamed = ctx.named['path'] !== undefined || ctx.named['literalpath'] !== undefined;
-  return ctx.named['value'] ?? ctx.positional[pathIsNamed ? 0 : 1] ?? ctx.pipeInput ?? '';
+  return ctx.positional[pathIsNamed ? 0 : 1];
+}
+
+function contentValue(ctx: CmdletContext): PSValue {
+  return ctx.named['value'] ?? besidePath(ctx) ?? ctx.pipeInput ?? '';
 }
 
 function contentPaths(ctx: CmdletContext, fs: FileSystem, typed: string, allowNonexistent: boolean): string[] {
@@ -1293,7 +1297,7 @@ export class CopyItemCmdlet implements ICmdlet {
       ctx.emitError("Copy-Item : Cannot bind argument to parameter 'Path' because it is an empty string.");
       return null;
     }
-    const typedDestination = ctx.named['destination'] ?? ctx.positional[1];
+    const typedDestination = ctx.named['destination'] ?? besidePath(ctx);
     const dest = typedDestination === undefined ? '' : psValueToString(typedDestination);
     if (ctx.named['tosession'] !== undefined || ctx.named['fromsession'] !== undefined) return copyThroughSession(ctx, fs, specs, dest);
 
@@ -1465,7 +1469,7 @@ export class MoveItemCmdlet implements ICmdlet {
       return null;
     }
     const literal = ctx.named['literalpath'] !== undefined;
-    const destination = psValueToString(ctx.named['destination'] ?? ctx.positional[1] ?? '.');
+    const destination = psValueToString(ctx.named['destination'] ?? besidePath(ctx) ?? '.');
     const sources = specs.flatMap(spec => {
       const found = literal ? (fs.exists(spec) ? [spec] : []) : expandPathSpec(fs, spec, ctx.named['force'] === true);
       if (found.length === 0) missingPath(ctx, fs, spec);

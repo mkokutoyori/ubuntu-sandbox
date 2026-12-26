@@ -220,6 +220,11 @@ import { findInvalidWindowsArgument, invalidArgumentError, SYSTEMINFO_SWITCHES }
 import { cmdTracert, tracertHostOf, type TracertHost } from './windows/WinTracert';
 import { cmdRoute } from './windows/WinRoute';
 import { cmdWevtutil } from './windows/WinWevtutil';
+import { cmdVssadmin, type VssadminMachine } from './windows/backup/WinVssadmin';
+import { cmdWbadmin, type WbadminMachine } from './windows/backup/WinWbadmin';
+import { ShadowCopyStore } from './windows/backup/ShadowCopyStore';
+import { WindowsImageBackup } from './windows/backup/WindowsImageBackup';
+import { WindowsSystemState } from './windows/backup/SystemState';
 import { cmdWhoami } from './windows/WinWhoami';
 import { cmdNetHelpmsg, systemError } from './windows/WinNetMessages';
 import { cmdNetUser, cmdNetLocalgroup, cmdNetGroup, type NetUserContext } from './windows/WinNetUser';
@@ -234,7 +239,7 @@ import {
   cmdNetUse, establishMapping, nextFreeDrive, observedMappingStatus, plainNetworkError, releaseMapping, restorePersistentMappings, type NetUseEntry,
 } from './windows/WinNetUse';
 import { NetworkDrive } from './windows/NetworkDrive';
-import { RemoteVolumeError } from './windows/RemoteVolume';
+import { RemoteVolumeError, type RemoteVolume } from './windows/RemoteVolume';
 import { cmdNetView } from './windows/WinNetView';
 import { requestDfsReferral, requestShareEnum } from './windows/server/smb/SmbClient';
 import { hostRegistrationRequest } from './windows/domain/DnsHostRegistration';
@@ -3805,7 +3810,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return entry === undefined || entry.local === '' ? null : this.networkDriveFor(entry);
   }
 
-  private networkShareAt(server: string, share: string): NetworkDrive {
+  private networkShareAt(server: string, share: string): RemoteVolume {
+    if (server === '?' && share.toUpperCase() === 'GLOBALROOT') return this.shadowCopies;
     const remote = `\\\\${server}\\${share}`;
     const key = remote.toLowerCase();
     let entry = [...this.netUseTable.values()].find(held => held.remote.toLowerCase() === key) ?? this.implicitShares.get(key);
@@ -5497,6 +5503,12 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         fs: this.fs, cwd: this.cwd, userManager: this.userMgr,
         descriptorChanged: (path, previous) => this.announceDescriptorChange(path, previous),
       }, args);
+      case 'vssadmin':
+      case 'vssadmin.exe': return cmdVssadmin(fileCtx, this.shadowCopyMachine(), args);
+      case 'wbadmin':
+      case 'wbadmin.exe':
+        if (this.hasImageBackup()) return cmdWbadmin(fileCtx, this.imageBackupMachine(), args);
+        break;
       case 'runas':   return this.cmdRunas(args);
       case 'vol':     return this.cmdVol(args);
       case 'chcp':    return this.cmdChcp(args);
@@ -7954,6 +7966,41 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     refreshDefinitions: () => { this.defender.updateDefinitions('InternalDefinitionUpdateServer'); },
     restart: () => { this.power.restartForUpdates(); },
   });
+
+  private shadowCopyStore: ShadowCopyStore | null = null;
+
+  get shadowCopies(): ShadowCopyStore {
+    this.shadowCopyStore ??= new ShadowCopyStore(this.fs, () => this.simulatedDate().getTime());
+    return this.shadowCopyStore;
+  }
+
+  protected hasImageBackup(): boolean { return false; }
+
+  private shadowCopyMachine(): VssadminMachine {
+    return {
+      shadows: this.shadowCopies,
+      isAdmin: this.userMgr.isCurrentUserAdmin(),
+      isServer: this.getWindowsEdition() === 'server',
+      volumes: this.fs.listDrives(),
+      localTime: (ms) => ZonedDate.in(ms, this.identity.timezone),
+    };
+  }
+
+  private imageBackupMachine(): WbadminMachine {
+    return {
+      backup: new WindowsImageBackup({
+        fs: this.fs,
+        shadows: this.shadowCopies,
+        systemState: new WindowsSystemState(this.registry, () => this.userMgr),
+        hostname: () => this.hostname.toUpperCase(),
+        nowMs: () => this.simulatedDate().getTime(),
+      }),
+      mayBackUp: this.userMgr.isCurrentUserAdmin(),
+      localTime: (ms) => ZonedDate.in(ms, this.identity.timezone),
+      nowMs: () => this.simulatedDate().getTime(),
+      requestRestart: () => { this.power.restartForUpdates(); },
+    };
+  }
 
   private localFileActor(): FileActor {
     const user = this.userMgr.currentUser || 'Administrator';

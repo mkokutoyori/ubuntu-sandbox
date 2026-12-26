@@ -11,5 +11,7 @@ export const ERROR_INVALID_PARAMETER = 'The parameter is incorrect.';
 export const ERROR_NOT_SUPPORTED = 'The request is not supported.';
 export const ERROR_BAD_NETPATH = 'The network path was not found.';
 export const CMD_UNC_CURRENT_DIRECTORY = 'CMD does not support UNC paths as current directories.';
+export const ERROR_WRITE_PROTECT = 'The media is write protected.';
+export const ERROR_FILE_CORRUPT = 'The file or directory is corrupted and unreadable.';
 export const ERROR_NOT_SAME_DEVICE = 'The system cannot move the file to a different disk drive.';
 export const ERROR_DUPLICATE_NAME = 'A duplicate file name exists, or the file cannot be found.';

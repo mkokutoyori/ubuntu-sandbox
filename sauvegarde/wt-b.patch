@@ -37,10 +37,10 @@ index 44747b283..fa5237e94 100644
  ### [snmp] `snmp-server host <ip> vrf <nom>` est lu comme la communaute
 diff --git a/src/__tests__/unit/network-v2/probe-windows-image-backup-and-shadow-copies.test.ts b/src/__tests__/unit/network-v2/probe-windows-image-backup-and-shadow-copies.test.ts
 new file mode 100644
-index 000000000..57358dd5c
+index 000000000..1881ac863
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-windows-image-backup-and-shadow-copies.test.ts
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,181 @@
 +/*
 + * wbadmin (Windows Server Backup), vssadmin and the smbclient that fetches the image. Measured on 9fd167692: `wbadmin` and `vssadmin` were not
 + * recognized, `Install-WindowsFeature Windows-Server-Backup` found no feature, `\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1` was dialled as a
@@ -144,6 +144,22 @@ index 000000000..57358dd5c
 +    expect(await lines('wbadmin start backup -backupTarget:$place "-include:C:\\Compta" -quiet')).toMatch(/^The backup operation successfully completed\.$/m);
 +    expect(await lines('wbadmin get versions -backupTarget:D:')).toMatch(/^Version identifier: /m);
 +  });
++
++  it('a captured group of a match is an object with its value, by number and by name', async () => {
++    const { server } = await preparedServer();
++    const shell = PowerShellSubShell.create(server).subShell;
++    const lines = async (line: string): Promise<string> => (await shell.processLine(line)).output.join('\n').trim();
++    expect(await lines("('port 445' | Select-String 'port (\\d+)').Matches.Groups[1].Value")).toBe('445');
++    expect(await lines("[regex]::Match('port 445','port (?<n>\\d+)').Groups['n'].Value")).toBe('445');
++  });
++
++  it('a destination typed after -LiteralPath is the destination', async () => {
++    const { server, cmd } = await preparedServer();
++    const shell = PowerShellSubShell.create(server).subShell;
++    const device = /Shadow Copy Volume Name: (\S+)/.exec(await cmd('vssadmin create shadow /for=C:'))![1];
++    await shell.processLine(`Copy-Item -LiteralPath '${device}\\Compta\\clients.csv' C:\\copie.csv`);
++    expect(await cmd('type C:\\copie.csv')).toContain('Dupain');
++  });
 +});
 +
 +describe('vssadmin', () => {
@@ -185,6 +201,16 @@ index 000000000..57358dd5c
 +    expect(await vault.executeCommand("smbclient //10.0.0.1/Copies -A /tmp/absent -c ls")).toContain('ERROR: Unable to open credentials file!');
 +  });
 +
++  it('the numbering of the event records goes on after a reopening', async () => {
++    const server = new WindowsServer('SRV');
++    for (let made = 0; made < 30; made++) server.eventLog.writeEventLog('Security', 'essai', 4688, 'Information', 'x');
++    const next = server.eventLog.recordNumbering().Security;
++    const saved = exportTopology('p', new Map([[server.getId(), server]]) as never, []);
++    EquipmentRegistry.resetInstance();
++    const { deviceInstances } = await importTopology(JSON.parse(JSON.stringify(saved)));
++    expect(([...deviceInstances.values()][0] as unknown as WindowsServer).eventLog.recordNumbering().Security).toBeGreaterThanOrEqual(next);
++  });
++
 +  it('a file of D: survives an export of the topology', async () => {
 +    const server = new WindowsServer('SRV');
 +    await server.executeCmdCommand('mkdir D:\\Copies');
@@ -211,10 +237,10 @@ index bc6dce4b3..542a30bb9 100644
  
 diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partNine.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partNine.ts
 new file mode 100644
-index 000000000..75c4fabf3
+index 000000000..40492e7b4
 --- /dev/null
 +++ b/src/labs/windowsServerSecurityZeroToHero/steps/partNine.ts
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,138 @@
 +import type { TutorialStep } from '@/labs/tutorial/engine';
 +import { ARPEGE } from '../plan';
 +import { attackerAs, dotted, ios, linux, powershell, server } from './builders';
@@ -231,10 +257,19 @@ index 000000000..75c4fabf3
 +const VERSION = "$version = (wbadmin get versions | Select-String 'Version identifier: (.*)' | Select-Object -Last 1).Matches.Groups[1].Value";
 +const RECOVER = '"-version:$version"';
 +
-+const LINUX_USER_PASSWORD = 'admin';
-+const BRING_OUT = `cp -r "$(ls -d ${VAULT}/* | tail -n 1)" /home/user/retour\nchmod -R u+w /home/user/retour\nchown -R user:user /home/user/retour`;
-+const PUT_AWAY = 'rm -rf /home/user/retour\nls /home/user/retour 2> /dev/null || echo Rien ne traine';
-+const FETCH = `scp -r user@${backup}:retour/SRV-ARPEGE D:\\WindowsImageBackup\\\nwbadmin get versions -backupTarget:D:`;
++const CARRIER = { login: 'retour', password: 'Le-temps-dun-aller-retour-9' } as const;
++const BRING_OUT = [
++  `useradd -m -s /bin/bash ${CARRIER.login}`,
++  `echo '${CARRIER.login}:${CARRIER.password}' | chpasswd`,
++  `cp -r "$(ls -d ${VAULT}/* | tail -n 1)/SRV-ARPEGE" /home/${CARRIER.login}/`,
++  `chown -R ${CARRIER.login}: /home/${CARRIER.login}/SRV-ARPEGE`,
++  `ls -l /home/${CARRIER.login}`,
++].join('\n');
++const OUTSIDE_COPY = /^d\S+\s+\d+ retour\s+retour.* SRV-ARPEGE$/m;
++const PUT_AWAY = `userdel -r ${CARRIER.login}\nid ${CARRIER.login}`;
++const GONE = /id: .retour.: no such user/;
++const FETCH = `scp -r ${CARRIER.login}@${backup}:SRV-ARPEGE D:\\WindowsImageBackup\\\nwbadmin get versions -backupTarget:D:`;
++const ENABLED_RULES = 'Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object';
 +
 +export const PART_NINE_CHAPTER_THIRTY_FIVE: readonly TutorialStep[] = [
 +  server('ch35-inventaire', 'Get-ChildItem C:\\Compta -File | Format-Table Name,Length,LastWriteTime\nGet-ChildItem C:\\Administration | Format-Table Name\nGet-Volume | Format-Table DriveLetter,Size,SizeRemaining', [/^clients\.csv\s+\d+/m, /^controle\.ps1\s*$/m, /^D\s/m]),
@@ -249,6 +284,12 @@ index 000000000..75c4fabf3
 +    `New-SmbShare -Name Sauvegardes$ -Path D:\\WindowsImageBackup -ReadAccess ${BACKUP_ACCOUNT.login} -EncryptData $true | Format-Table Name,Path`,
 +    'Get-SmbShareAccess Sauvegardes$ | Format-Table AccountName,AccessRight',
 +  ].join('\n'), [/Successfully processed 1 files/, /sauvegarde\s+Read/], { typed: BACKUP_ACCOUNT.password, forbids: [/Everyone/] }),
++  server('ch35-porte', `pwsh -File C:\\Administration\\controle.ps1 | Select-String modifi`, [/^Services modifies\s+: wbengine$/m, /^Regles modifiees\s+: .*FPS-SMB-In-TCP/m]),
++  server('ch35-refermer', [
++    `Compare-Object (Get-Content C:\\Administration\\regles.txt) (${ENABLED_RULES}) | ForEach-Object { Disable-NetFirewallRule -Name $_.InputObject }`,
++    'Get-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv C:\\Administration\\services.csv',
++    'pwsh -File C:\\Administration\\controle.ps1 | Select-String modifi',
++  ].join('\n'), [/^Services modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m]),
 +  linux('ch35-coffre', 'SRV-SAUVEGARDE', [
 +    `mkdir -p ${VAULT}`,
 +    `chmod 700 ${VAULT}`,
@@ -265,7 +306,7 @@ index 000000000..75c4fabf3
 +    `jour=${VAULT}/$(date +%F)`,
 +    'mkdir -p "$jour" && cd "$jour" || exit 1',
 +    `smbclient '//${windows}/Sauvegardes$' -A /root/.arpege -c 'recurse; prompt; mget *' || exit 1`,
-+    'find . -type f -exec sha256sum {} + > empreintes.txt',
++    'find SRV-ARPEGE -type f -exec sha256sum {} + > empreintes.txt',
 +    'chmod -R a-w "$jour"',
 +    'FIN',
 +    'chmod 700 /usr/local/bin/copier-arpege',
@@ -282,11 +323,11 @@ index 000000000..75c4fabf3
 +  ].join('\n'), [/^Arpege-Sauvegarde\s+Ready/m]),
 +  linux('ch35-cron', 'SRV-SAUVEGARDE', "echo '30 3 * * * root /usr/local/bin/copier-arpege > /var/log/copier-arpege.log 2>&1' > /etc/cron.d/copier-arpege\ncat /etc/cron.d/copier-arpege", [/^30 3 \* \* \* root/m]),
 +  server('ch35-lendemain', 'Get-Content C:\\Administration\\sauvegarde.txt | Select-String successfully\nwbadmin get versions | Select-String identifier', [/The backup operation successfully completed\./, /Version identifier.*\n+.*Version identifier/], { advanceMs: DAY_MS }),
-+  linux('ch35-deux-copies', 'SRV-SAUVEGARDE', `ls ${VAULT}\ntail -n 2 /var/log/copier-arpege.log`, [/\d{4}-\d\d-\d\d\s+\d{4}-\d\d-\d\d/, /KiloBytes\/sec/], { forbids: [/NT_STATUS/] }),
++  linux('ch35-deux-copies', 'SRV-SAUVEGARDE', `du -sh ${VAULT}/*\ntail -n 2 /var/log/copier-arpege.log`, [/(?:\/srv\/copies\/\d{4}-\d\d-\d\d\s+){1}\S+\s+\/srv\/copies\//, /KiloBytes\/sec/], { forbids: [/NT_STATUS/] }),
 +];
 +
 +export const PART_NINE_CHAPTER_THIRTY_SIX: readonly TutorialStep[] = [
-+  server('ch36-gaffe', 'Remove-Item C:\\Compta\\clients.csv\nGet-ChildItem C:\\Compta', [SILENT]),
++  server('ch36-gaffe', 'Remove-Item C:\\Compta\\clients.csv\nGet-ChildItem C:\\Compta -File', [SILENT]),
 +  server('ch36-version', `${VERSION}\n$version\nwbadmin get items ${RECOVER}`, [/^\d\d\/\d\d\/\d{4}-\d\d:\d\d$/m, /mounted at C: \(Selected Files\)/]),
 +  server('ch36-a-cote', `${VERSION}\nNew-Item -ItemType Directory C:\\Retour | Out-Null\nwbadmin start recovery ${RECOVER} -items:C:\\Compta\\clients.csv -itemType:File -recoveryTarget:C:\\Retour -quiet\nGet-Content C:\\Retour\\clients.csv`, [/^Total files recovered: 1$/m, /Boulangerie Dupain/], { forbids: [FAILURE] }),
 +  server('ch36-a-sa-place', `${VERSION}\nwbadmin start recovery ${RECOVER} -items:C:\\Compta\\clients.csv -itemType:File -overwrite:Overwrite -quiet | Select-String recovered\nicacls C:\\Compta\\clients.csv\nRemove-Item C:\\Retour -Recurse`, [/Total files recovered: 1/, /Successfully processed 1 files/], { forbids: [FAILURE] }),
@@ -295,7 +336,7 @@ index 000000000..75c4fabf3
 +  server('ch36-cliche-lire', [
 +    "Set-Content C:\\Compta\\clients.csv 'id;client;solde'",
 +    "$cliche = (vssadmin list shadows | Select-String 'Shadow Copy Volume: (.*)' | Select-Object -Last 1).Matches.Groups[1].Value.Trim()",
-+    'Copy-Item "$cliche\\Compta\\clients.csv" C:\\Compta\\clients.csv',
++    'Copy-Item -LiteralPath "$cliche\\Compta\\clients.csv" C:\\Compta\\clients.csv',
 +    'Get-Content C:\\Compta\\clients.csv',
 +  ].join('\n'), [/Boulangerie Dupain/], { forbids: [FAILURE] }),
 +  server('ch36-cliche-taille', 'vssadmin list shadowstorage\nGet-ScheduledTask -TaskName Arpege-* | Format-Table TaskName,State', [/Maximum Shadow Copy Storage space/, /^Arpege-Sauvegarde/m]),
@@ -303,11 +344,11 @@ index 000000000..75c4fabf3
 +  server('ch36-etat', `${VERSION}\nwbadmin start systemstaterecovery ${RECOVER} -quiet`, [/A computer restart is required/], { typed: 'Y', forbids: [FAILURE] }),
 +  server('ch36-etat-apres', "Get-LocalUser sauvegarde | Format-Table Name,Enabled\nGet-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Lsa' | Format-List LmCompatibilityLevel,RunAsPPL", [/^sauvegarde\s+True/m, /^LmCompatibilityLevel\s*: \d/m]),
 +  server('ch36-disque-mort', 'Remove-Item D:\\WindowsImageBackup\\* -Recurse -Force\nwbadmin get versions -backupTarget:D:', [/ERROR - No backup was found\./]),
-+  linux('ch36-rendre', 'SRV-SAUVEGARDE', `cd ${VAULT} && ls\ncd "$(ls -d ${VAULT}/* | tail -n 1)" && sha256sum --quiet -c empreintes.txt && echo COPIE INTACTE`, [/^COPIE INTACTE$/m]),
-+  linux('ch36-sortir', 'SRV-SAUVEGARDE', `${BRING_OUT}\nls -l /home/user/retour`, [/^d\S+\s+\d+ user\s+user.* SRV-ARPEGE$/m]),
-+  server('ch36-ramener', FETCH, [/\.vhdx\s+100%/, /Version identifier: /], { typed: LINUX_USER_PASSWORD, forbids: [FAILURE] }),
++  linux('ch36-rendre', 'SRV-SAUVEGARDE', `cd "$(ls -d ${VAULT}/* | tail -n 1)" && sha256sum --quiet -c empreintes.txt && echo COPIE INTACTE`, [/^COPIE INTACTE$/m]),
++  linux('ch36-sortir', 'SRV-SAUVEGARDE', BRING_OUT, [OUTSIDE_COPY]),
++  server('ch36-ramener', FETCH, [/\.vhdx\s+100%/, /Version identifier: /], { typed: CARRIER.password, forbids: [FAILURE] }),
 +  server('ch36-preuve', `${VERSION}\nRemove-Item C:\\Compta\\clients.csv\nwbadmin start recovery ${RECOVER} -items:C:\\Compta\\clients.csv -itemType:File -overwrite:Overwrite -quiet | Select-String Total\nGet-Content C:\\Compta\\clients.csv`, [/Total files recovered: 1/, /Boulangerie Dupain/], { forbids: [FAILURE] }),
-+  linux('ch36-ranger', 'SRV-SAUVEGARDE', PUT_AWAY, [/^Rien ne traine$/m]),
++  linux('ch36-ranger', 'SRV-SAUVEGARDE', PUT_AWAY, [GONE]),
 +];
 +
 +const CUT = { server: 'FastEthernet0/2', uplink: 'FastEthernet0/1' } as const;
@@ -319,22 +360,22 @@ index 000000000..75c4fabf3
 +    "Set-Content C:\\Compta\\LISEZ-MOI.txt 'Vos fichiers sont illisibles. Ceci est un exercice.'",
 +    'vssadmin delete shadows /all /quiet',
 +    'Remove-Item D:\\WindowsImageBackup\\* -Recurse -Force',
-+  ].join('\n'), [SILENT, /vssadmin/]),
++  ].join('\n'), [/vssadmin 1\.1/], { forbids: [/cannot find/i] }),
 +  server('ch37-constat', 'Get-ChildItem C:\\Compta | Format-Table Name,Length,LastWriteTime\nGet-Content C:\\Compta\\LISEZ-MOI.txt,C:\\Compta\\clients.csv.perdu\nwbadmin get versions -backupTarget:D:\nvssadmin list shadows', [/clients\.csv\.perdu/, /Ceci est un exercice/, /No backup was found/, /No items found/], { advanceMs: 2 * MINUTE_MS }),
 +  ios('ch37-isoler', 'SW-SERVEURS', `enable\n${configure(`interface ${CUT.server}\ndescription SRV-ARPEGE isole\nshutdown`)}\nshow interfaces ${CUT.server} status`, [/disabled/]),
 +  powershell('ch37-isole', 'PC-ADMIN', `Test-NetConnection ${windows} -Port 445 -WarningAction SilentlyContinue | Format-List TcpTestSucceeded\nping -n 1 ${backup}`, [/^TcpTestSucceeded : False$/m, new RegExp(`Reply from ${dotted(backup)}`)]),
 +  linux('ch37-coffre', 'SRV-SAUVEGARDE', `for jour in ${VAULT}/*; do cd $jour; echo $jour $(sha256sum -c empreintes.txt | grep -c ': OK$') fichiers intacts; done`, [/\/srv\/copies\/\d{4}-\d\d-\d\d \d+ fichiers intacts/]),
 +  linux('ch37-journal', 'SRV-SAUVEGARDE', `grep ' 4688 ' ${COPY} | grep 'vssadmin.exe' | grep delete | tail -n 1 | grep -oE '^[^ ]+|Account Name: [^ ]+|Process Command Line: .* Token' | sed 's/<109>1 //; s/ Token//'`, [/Account Name: /, /vssadmin.* delete shadows/]),
 +  linux('ch37-premier', 'SRV-SAUVEGARDE', `grep ' 4663 ' ${COPY} | grep 'Compta.*clients.csv' | grep WriteData | tail -n 1 | cut -d ' ' -f 2-5`, [/^\d{4}-\d\d-\d\dT\S+ SRV-ARPEGE Security/m]),
-+  server('ch37-nettoyer', 'pwsh -File C:\\Administration\\controle.ps1\nGet-LocalGroupMember Administrators | Format-Table Name\nGet-ScheduledTask | Where-Object TaskPath -eq \\ | Format-Table TaskName,State', [/^Services modifies\s+:/m, /Administrator/]),
-+  ios('ch37-ilot', 'SW-SERVEURS', `enable\n${configure(`interface ${CUT.uplink}\nshutdown\ninterface ${CUT.server}\nno shutdown`)}\nshow interfaces status`, [/Fa0\/1\s.*disabled/, /Fa0\/2\s.*connected/]),
-+  linux('ch37-sortir', 'SRV-SAUVEGARDE', BRING_OUT, [SILENT]),
-+  server('ch37-ramener', FETCH, [/\.vhdx\s+100%/, /Version identifier: /], { typed: LINUX_USER_PASSWORD, forbids: [FAILURE] }),
++  server('ch37-nettoyer', 'pwsh -File C:\\Administration\\controle.ps1\nGet-LocalGroupMember Administrators | Format-Table Name\nGet-ScheduledTask | Where-Object TaskPath -eq \\ | Format-Table TaskName,State', [/^Services modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m, /^Demarrage auto\s+:\s*$/m, /Administrator/]),
++  ios('ch37-ilot', 'SW-SERVEURS', `enable\n${configure(`interface ${CUT.uplink}\nshutdown\ninterface ${CUT.server}\nno shutdown`)}\nshow interfaces status | exclude notconnect`, [/Fa0\/1\s.*disabled/, /Fa0\/2\s.*connected/]),
++  linux('ch37-sortir', 'SRV-SAUVEGARDE', BRING_OUT, [OUTSIDE_COPY]),
++  server('ch37-ramener', FETCH, [/\.vhdx\s+100%/, /Version identifier: /], { typed: CARRIER.password, forbids: [FAILURE] }),
 +  server('ch37-restaurer', `${VERSION}\nRemove-Item C:\\Compta\\* -Recurse -Force\nwbadmin start recovery ${RECOVER} -items:C:\\Compta -itemType:File -recursive -overwrite:Overwrite -quiet | Select-String 'Total'`, [/Total files recovered: \d+/, /Total files failed: 0/], { forbids: [FAILURE] }),
 +  server('ch37-verifier', 'Get-ChildItem C:\\Compta | Format-Table Name,Length\nGet-Content C:\\Compta\\clients.csv\nCompare-Object (Get-Content C:\\Administration\\droits-avant.txt) (icacls C:\\Compta)\nGet-SmbShare Compta,Sauvegardes$ | Format-Table Name,Path', [/^clients\.csv\s+\d+/m, /Boulangerie Dupain/, /^Compta\s+C:\\Compta/m], { forbids: [/perdu/, /=>|<=/] }),
 +  server('ch37-nouvelle-copie', 'wbadmin start backup -backupTarget:D: "-include:C:\\Compta,C:\\Administration" -systemState -quiet | Select-String successfully\nvssadmin create shadow /for=C:', [/The backup operation successfully completed/, /Successfully created shadow copy/], { forbids: [FAILURE] }),
-+  linux('ch37-coffre-ferme', 'SRV-SAUVEGARDE', `${PUT_AWAY}\ncopier-arpege | tail -n 1\nls ${VAULT}`, [/^Rien ne traine$/m, /KiloBytes\/sec/], { forbids: [/NT_STATUS/] }),
-+  ios('ch37-rouvrir', 'SW-SERVEURS', `enable\n${configure(`interface ${CUT.uplink}\nno shutdown\ninterface ${CUT.server}\nno description`)}\nshow interfaces status`, [/Fa0\/1\s.*connected/]),
++  linux('ch37-coffre-ferme', 'SRV-SAUVEGARDE', `${PUT_AWAY}\ncopier-arpege | tail -n 1\ndu -sh ${VAULT}/*`, [GONE, /KiloBytes\/sec/], { forbids: [/NT_STATUS/] }),
++  ios('ch37-rouvrir', 'SW-SERVEURS', `enable\n${configure(`interface ${CUT.uplink}\nno shutdown\ninterface ${CUT.server}\nno description`)}\nshow interfaces status | exclude notconnect`, [/Fa0\/1\s.*connected/]),
 +  powershell('ch37-bureaux', 'PC-ADMIN', `Test-NetConnection ${windows} -Port 445 -WarningAction SilentlyContinue | Format-List TcpTestSucceeded`, [/^TcpTestSucceeded : True$/m], { advanceMs: MINUTE_MS }),
 +  attackerAs('ch37-pirate', 'user', `nmap -Pn ${windows}\nnmap -Pn ${backup}`, [/1000 filtered/], { forbids: [/\/tcp\s+open/] }),
 +];
@@ -498,6 +539,28 @@ index 2b641946f..669afb55f 100644
      hostsAtBarePosition: true,
    }),
    usage: 'smbclient [OPTIONS] service <password>',
+diff --git a/src/network/devices/windows/PSEventLogProvider.ts b/src/network/devices/windows/PSEventLogProvider.ts
+index 57e90bb53..44bef2b02 100644
+--- a/src/network/devices/windows/PSEventLogProvider.ts
++++ b/src/network/devices/windows/PSEventLogProvider.ts
+@@ -260,6 +260,17 @@ export class PSEventLogProvider {
+     this.bootEntries = new Set(BOOT_LOGS.flatMap((name) => this.logs.get(name)?.entries ?? []));
+   }
+ 
++  recordNumbering(): Record<string, number> {
++    return Object.fromEntries([...this.logs.values()].map((meta) => [meta.logName, meta.nextRecordId ?? entriesEnd(meta.entries)]));
++  }
++
++  resumeNumbering(numbering: Readonly<Record<string, number>>): void {
++    for (const [logName, next] of Object.entries(numbering)) {
++      const meta = this.logs.get(logName.toLowerCase());
++      if (meta !== undefined) meta.nextRecordId = Math.max(next, meta.nextRecordId ?? entriesEnd(meta.entries));
++    }
++  }
++
+   savedLogs(): SavedEventLogs {
+     return { logs: [...this.logs.values()].map((meta) => ({ ...meta, nextRecordId: meta.nextRecordId ?? entriesEnd(meta.entries), entries: [...meta.entries] })) };
+   }
 diff --git a/src/network/devices/windows/WinFileCommands.ts b/src/network/devices/windows/WinFileCommands.ts
 index 900b893c1..ccd5a0acb 100644
 --- a/src/network/devices/windows/WinFileCommands.ts
@@ -511,6 +574,28 @@ index 900b893c1..ccd5a0acb 100644
      const count = ctx.fs.deleteGlob(ctx.cwd, pattern);
      return count > 0 ? '' : 'Could Not Find ' + pattern;
    }
+diff --git a/src/network/devices/windows/WinPrograms.ts b/src/network/devices/windows/WinPrograms.ts
+index d3b706010..14055a8ea 100644
+--- a/src/network/devices/windows/WinPrograms.ts
++++ b/src/network/devices/windows/WinPrograms.ts
+@@ -25,7 +25,7 @@ export const WINDOWS_PROGRAMS: readonly WinProgram[] = [
+     ['route.exe', 25600], ['runas.exe', 55808], ['rwinsta.exe', 15360], ['sc.exe', 73728],
+     ['schtasks.exe', 244736], ['sfc.exe', 19456], ['shutdown.exe', 28672], ['sort.exe', 28672],
+     ['systeminfo.exe', 105472], ['taskkill.exe', 80384], ['tasklist.exe', 79872], ['telnet.exe', 76800],
+-    ['tracert.exe', 13312], ['tzutil.exe', 19456], ['eventcreate.exe', 43008], ['w32tm.exe', 205312], ['wevtutil.exe', 156160], ['where.exe', 22016], ['whoami.exe', 71168],
++    ['tracert.exe', 13312], ['tzutil.exe', 19456], ['eventcreate.exe', 43008], ['vssadmin.exe', 144896], ['w32tm.exe', 205312], ['wevtutil.exe', 156160], ['where.exe', 22016], ['whoami.exe', 71168],
+     ['xcopy.exe', 51712],
+   ]),
+   ...programsIn('C:\\Windows\\System32', [['msdtc.exe', 171008], ['SensorDataService.exe', 1296384], ['snmptrap.exe', 16896], ['sppsvc.exe', 4628480]]),
+@@ -49,7 +49,7 @@ const STEM_BY_PATH = new Map(WINDOWS_PROGRAMS.map(program => {
+ }));
+ 
+ const FULL_PATH_BY_FILE = new Map([
+-  ...['svchost.exe', 'lsass.exe', 'services.exe', 'spoolsv.exe', 'winlogon.exe', 'csrss.exe', 'smss.exe', 'dwm.exe', 'wininit.exe']
++  ...['svchost.exe', 'lsass.exe', 'services.exe', 'spoolsv.exe', 'winlogon.exe', 'csrss.exe', 'smss.exe', 'dwm.exe', 'wininit.exe', 'wbadmin.exe']
+     .map((file): [string, string] => [file, `C:\\Windows\\System32\\${file}`]),
+   ['explorer.exe', 'C:\\Windows\\explorer.exe'] as [string, string],
+   ...WINDOWS_PROGRAMS.map((program): [string, string] => [program.file.toLowerCase(), `${program.directory}\\${program.file}`]),
 diff --git a/src/network/devices/windows/backup/BackupImage.ts b/src/network/devices/windows/backup/BackupImage.ts
 new file mode 100644
 index 000000000..502f2b34f
@@ -1525,6 +1610,19 @@ index 7b4de544c..d41b44edb 100644
 +export const ERROR_FILE_CORRUPT = 'The file or directory is corrupted and unreadable.';
  export const ERROR_NOT_SAME_DEVICE = 'The system cannot move the file to a different disk drive.';
  export const ERROR_DUPLICATE_NAME = 'A duplicate file name exists, or the file cannot be found.';
+diff --git a/src/network/protocols/ssh/scp/ScpProgress.ts b/src/network/protocols/ssh/scp/ScpProgress.ts
+index 8172fca96..58757523f 100644
+--- a/src/network/protocols/ssh/scp/ScpProgress.ts
++++ b/src/network/protocols/ssh/scp/ScpProgress.ts
+@@ -3,7 +3,7 @@ export function scpProgressLine(name: string, bytes: number, limitKbit: number |
+   const seconds = limitKbit === null ? 0 : Math.round((bytes * 8) / (limitKbit * 1000));
+   const rate = limitKbit === null ? bytes : Math.floor(bytes / Math.max(seconds, 1));
+   const elapsed = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+-  return `${padToWidth(name, 40)}100% ${padToWidth(String(bytes), 5, 'right')}     ${scaleRate(rate)}   ${elapsed}`;
++  return `${padToWidth(name.slice(0, 39), 40)}100% ${padToWidth(String(bytes), 5, 'right')}     ${scaleRate(rate)}   ${elapsed}`;
+ }
+ 
+ function scaleRate(bytes: number): string {
 diff --git a/src/network/smb/SmbclientRun.ts b/src/network/smb/SmbclientRun.ts
 index 8baeaa3d6..a97d08433 100644
 --- a/src/network/smb/SmbclientRun.ts
@@ -1705,11 +1803,138 @@ index 8baeaa3d6..a97d08433 100644
          break;
        }
        default:
+diff --git a/src/powershell/cmdlets/core/CollectionCmdlets.ts b/src/powershell/cmdlets/core/CollectionCmdlets.ts
+index 09d652213..3df236700 100644
+--- a/src/powershell/cmdlets/core/CollectionCmdlets.ts
++++ b/src/powershell/cmdlets/core/CollectionCmdlets.ts
+@@ -8,6 +8,7 @@
+  * None require system providers.
+  */
+ 
++import { matchObject } from '@/powershell/runtime/semantics/PSMatch';
+ import { INPUT_STREAM, isMatchInfo, matchInfoRecord, searchedFromOf } from '@/powershell/runtime/matchInfo';
+ import type { ICmdlet } from '../ICmdlet';
+ import type { CmdletContext } from '../CmdletContext';
+@@ -798,14 +799,14 @@ export class SelectStringCmdlet implements ICmdlet {
+       let sourceMatched = false;
+       source.lines.forEach((line, index) => {
+         if (firstOnly && sourceMatched) return;
+-        const found: Array<{ Value: string; Index: number; Length: number }> = [];
++        const found: PSValue[] = [];
+         let hit = false;
+         for (const expression of expressions) {
+           expression.lastIndex = 0;
+           let match: RegExpExecArray | null;
+           while ((match = expression.exec(line)) !== null) {
+             hit = true;
+-            found.push({ Value: match[0], Index: match.index, Length: match[0].length });
++            found.push(matchObject(match));
+             if (!allMatches || match[0] === '') break;
+           }
+           if (hit && !allMatches) break;
+diff --git a/src/powershell/cmdlets/core/PathCmdlets.ts b/src/powershell/cmdlets/core/PathCmdlets.ts
+index 6d3ada6e8..ddcba7c8f 100644
+--- a/src/powershell/cmdlets/core/PathCmdlets.ts
++++ b/src/powershell/cmdlets/core/PathCmdlets.ts
+@@ -148,9 +148,13 @@ function perPath(ctx: CmdletContext, body: (path: string) => PSValue): PSValue {
+   return results.length === 0 ? null : results.length === 1 ? results[0] : results;
+ }
+ 
+-function contentValue(ctx: CmdletContext): PSValue {
++function besidePath(ctx: CmdletContext): PSValue | undefined {
+   const pathIsNamed = ctx.named['path'] !== undefined || ctx.named['literalpath'] !== undefined;
+-  return ctx.named['value'] ?? ctx.positional[pathIsNamed ? 0 : 1] ?? ctx.pipeInput ?? '';
++  return ctx.positional[pathIsNamed ? 0 : 1];
++}
++
++function contentValue(ctx: CmdletContext): PSValue {
++  return ctx.named['value'] ?? besidePath(ctx) ?? ctx.pipeInput ?? '';
+ }
+ 
+ function contentPaths(ctx: CmdletContext, fs: FileSystem, typed: string, allowNonexistent: boolean): string[] {
+@@ -1293,7 +1297,7 @@ export class CopyItemCmdlet implements ICmdlet {
+       ctx.emitError("Copy-Item : Cannot bind argument to parameter 'Path' because it is an empty string.");
+       return null;
+     }
+-    const typedDestination = ctx.named['destination'] ?? ctx.positional[1];
++    const typedDestination = ctx.named['destination'] ?? besidePath(ctx);
+     const dest = typedDestination === undefined ? '' : psValueToString(typedDestination);
+     if (ctx.named['tosession'] !== undefined || ctx.named['fromsession'] !== undefined) return copyThroughSession(ctx, fs, specs, dest);
+ 
+@@ -1465,7 +1469,7 @@ export class MoveItemCmdlet implements ICmdlet {
+       return null;
+     }
+     const literal = ctx.named['literalpath'] !== undefined;
+-    const destination = psValueToString(ctx.named['destination'] ?? ctx.positional[1] ?? '.');
++    const destination = psValueToString(ctx.named['destination'] ?? besidePath(ctx) ?? '.');
+     const sources = specs.flatMap(spec => {
+       const found = literal ? (fs.exists(spec) ? [spec] : []) : expandPathSpec(fs, spec, ctx.named['force'] === true);
+       if (found.length === 0) missingPath(ctx, fs, spec);
 diff --git a/src/powershell/runtime/PSRuntime.ts b/src/powershell/runtime/PSRuntime.ts
-index 4fb8e8be8..1d18379c4 100644
+index 4fb8e8be8..910534b5f 100644
 --- a/src/powershell/runtime/PSRuntime.ts
 +++ b/src/powershell/runtime/PSRuntime.ts
-@@ -3619,8 +3619,12 @@ export class PSRuntime {
+@@ -55,6 +55,7 @@ import { PASS_THROUGH_CMDLETS, unboxDeep } from './semantics/PSUnbox';
+ import { mathStatics } from './semantics/MathStatics';
+ import { languageCompare, languageEquals, type CompareContext } from './semantics/PSCompare';
+ import { compileRegex, regexReplace, regexSplit } from './semantics/PSRegex';
++import { matchObject, NO_MATCH } from './semantics/PSMatch';
+ import { splitWithPredicate, splitWithPredicateFromEnd } from './semantics/PSSplit';
+ import { createPowerShellHost, createRunspace } from './PSHost';
+ import { psParserStatics } from './PSParserApi';
+@@ -204,24 +205,18 @@ const STATIC_TYPES: Record<string, Record<string, PSValue>> = {
+   regex: {
+     // [regex]::Match(input, pattern) → match object with .Value / .Groups
+     match:   (input: PSValue, pattern: PSValue) => {
+-      const m = String(input).match(new RegExp(String(pattern)));
+-      if (!m) return { Value: '', Success: false, Groups: [] as PSValue[] } as unknown as PSValue;
+-      return { Value: m[0], Success: true, Groups: m as unknown as PSValue } as unknown as PSValue;
++      const found = compileRegex(String(pattern), { ignoreCase: false }).exec(psValueToString(input));
++      return found === null ? NO_MATCH() : matchObject(found);
+     },
+     // [regex]::Matches(input, pattern) → array of match objects
+     matches: (input: PSValue, pattern: PSValue) => {
+-      const all = [...String(input).matchAll(new RegExp(String(pattern), 'g'))];
+-      return all.map(m => ({ Value: m[0], Index: m.index ?? 0 } as unknown as PSValue));
++      return [...psValueToString(input).matchAll(compileRegex(String(pattern), { ignoreCase: false }, 'g'))].map(matchObject);
+     },
+     // [regex]::Replace(input, pattern, replacement|evaluator)
+     replace: (input: PSValue, pattern: PSValue, replacement: PSValue) => {
+       if (typeof replacement === 'function') {
+-        return String(input).replace(new RegExp(String(pattern), 'g'), (match) => {
+-          const result = (replacement as (...a: PSValue[]) => PSValue)(
+-            { Value: match, Groups: [match] as PSValue[] } as unknown as PSValue
+-          );
+-          return String(result ?? '');
+-        });
++        return regexReplace(psValueToString(input), String(pattern),
++          (match) => psValueToString((replacement as (...a: PSValue[]) => PSValue)(matchObject(match))), { ignoreCase: false });
+       }
+       return String(input).replace(new RegExp(String(pattern), 'g'), String(replacement));
+     },
+@@ -2196,12 +2191,7 @@ export class PSRuntime {
+         ? (m: PSValue) => this.invokeScriptBlock(replacement as PSScriptBlock, {}, [m], env, m)
+         : replacement as (...a: PSValue[]) => PSValue;
+       return regexReplace(psValueToString(left), pattern, (match) => {
+-        const groups = match.groups as Record<string, string> | undefined;
+-        const matchObject = {
+-          Value: match[0], Length: match[0].length, Index: match.index, Success: true,
+-          Groups: [...match] as PSValue[], ...(groups ?? {}),
+-        } as unknown as PSValue;
+-        return psValueToString(call(matchObject));
++        return psValueToString(call(matchObject(match)));
+       }, options);
+     }
+     return regexReplace(psValueToString(left), pattern, psValueToString(replacement), options);
+@@ -2601,6 +2591,7 @@ export class PSRuntime {
+       }
+       return out;
+     }
++    if (typeof idx === 'string' && Object.prototype.hasOwnProperty.call(items, idx) && !/^\d+$/.test(idx)) return (items as unknown as Record<string, PSValue>)[idx];
+     const i = position(idx);
+     return i >= 0 && i < items.length ? items[i] : null;
+   }
+@@ -3619,8 +3610,12 @@ export class PSRuntime {
        const next = sequence[index + 1]?.position?.offset ?? node.span?.end;
        if (item.type === 'CommandParameter') {
          const parameter = item as PSCommandParameter;
@@ -1724,11 +1949,54 @@ index 4fb8e8be8..1d18379c4 100644
          continue;
        }
        const span = spans[argumentIndex++] ?? 0;
+diff --git a/src/powershell/runtime/semantics/PSMatch.ts b/src/powershell/runtime/semantics/PSMatch.ts
+new file mode 100644
+index 000000000..0c3939b8a
+--- /dev/null
++++ b/src/powershell/runtime/semantics/PSMatch.ts
+@@ -0,0 +1,29 @@
++import type { PSValue } from '../PSEnvironment';
++
++type Capture = Record<string, PSValue>;
++
++const displayedAsItsValue = (fields: Capture): PSValue =>
++  Object.defineProperty(fields, 'toString', { value: () => String(fields.Value), enumerable: false }) as unknown as PSValue;
++
++function groupObject(name: string, value: string | undefined, index: number): PSValue {
++  const captured = { Index: value === undefined ? 0 : index, Length: value?.length ?? 0, Value: value ?? '' };
++  return displayedAsItsValue({
++    Success: value !== undefined, Name: name, Captures: (value === undefined ? [] : [displayedAsItsValue({ ...captured })]) as PSValue, ...captured,
++  });
++}
++
++export const NO_MATCH = (): PSValue => displayedAsItsValue({ Groups: [] as PSValue, Success: false, Name: '0', Captures: [] as PSValue, Index: 0, Length: 0, Value: '' });
++
++export function matchObject(match: RegExpExecArray | RegExpMatchArray): PSValue {
++  const start = match.index ?? 0;
++  const names = Object.keys(match.groups ?? {});
++  const unnamed = match.length - names.length;
++  const nameOf = (position: number): string => (position < unnamed ? String(position) : names[position - unnamed]);
++  const groups = [...match].map((value, position) =>
++    groupObject(nameOf(position), value, start + Math.max(0, match[0].indexOf(value ?? ''))));
++  for (const name of names) {
++    Object.defineProperty(groups, name, { value: groupObject(name, match.groups?.[name], start + Math.max(0, match[0].indexOf(match.groups?.[name] ?? ''))), enumerable: false });
++  }
++  const own = { Index: start, Length: match[0].length, Value: match[0] };
++  return displayedAsItsValue({ Groups: groups as PSValue, Success: true, Name: '0', Captures: [displayedAsItsValue({ ...own })] as PSValue, ...own });
++}
 diff --git a/src/store/topologySerializer.ts b/src/store/topologySerializer.ts
-index 2ba7c0c40..5cf10a26f 100644
+index 2ba7c0c40..2ddd4698a 100644
 --- a/src/store/topologySerializer.ts
 +++ b/src/store/topologySerializer.ts
-@@ -741,7 +741,7 @@ function captureWindowsFiles(device: WindowsPC, twin: WindowsPC): TopologyFileEx
+@@ -393,6 +393,7 @@ interface TopologyDeviceExport {
+   /** Services whose configuration or state is no longer the factory one. */
+   windowsServices?: TopologyWindowsServiceExport[];
+   windowsScheduledTasks?: ScheduledTaskSnapshot[];
++  windowsEventRecordIds?: Readonly<Record<string, number>>;
+   windowsFirewallRules?: TopologyFirewallExport;
+   windowsVpnConnections?: readonly VpnPhonebookSnapshot[];
+   vlans?: TopologyVlanExport[];
+@@ -741,7 +742,7 @@ function captureWindowsFiles(device: WindowsPC, twin: WindowsPC): TopologyFileEx
    const fs = device.getFileSystem();
    const pristine = twin.getFileSystem();
    const out: TopologyFileExport[] = [];
@@ -1737,7 +2005,7 @@ index 2ba7c0c40..5cf10a26f 100644
      for (const e of dir.entries) {
        if (e.entry.type !== 'file') continue;
        const path = dir.path.endsWith('\\') ? dir.path + e.name : `${dir.path}\\${e.name}`;
-@@ -760,7 +760,8 @@ function captureWindowsFiles(device: WindowsPC, twin: WindowsPC): TopologyFileEx
+@@ -760,7 +761,8 @@ function captureWindowsFiles(device: WindowsPC, twin: WindowsPC): TopologyFileEx
  function captureWindowsRemovals(device: WindowsPC, twin: WindowsPC): string[] {
    const fs = device.getFileSystem();
    const missing: string[] = [];
@@ -1747,12 +2015,30 @@ index 2ba7c0c40..5cf10a26f 100644
      for (const e of dir.entries) {
        const path = dir.path.endsWith('\\') ? dir.path + e.name : `${dir.path}\\${e.name}`;
        if (isCapturableWindowsPath(path) && !fs.exists(path)) missing.push(path);
+@@ -1568,6 +1570,9 @@ function captureDevice(
+     if (JSON.stringify(scheduledTasks) !== JSON.stringify(captureScheduledTasks(twin.scheduledTasks))) {
+       entry.windowsScheduledTasks = scheduledTasks;
+     }
++    const factoryNumbering = twin.eventLog.recordNumbering();
++    const numbering = Object.entries(device.eventLog.recordNumbering()).filter(([log, next]) => next > (factoryNumbering[log] ?? 0));
++    if (numbering.length > 0) entry.windowsEventRecordIds = Object.fromEntries(numbering);
+     const firewall = captureWindowsFirewallRules(device, twin);
+     if (firewall) entry.windowsFirewallRules = firewall;
+     const vpnConnections = device.vpnPhonebook.snapshot();
+@@ -2072,6 +2077,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
+       // ends up showing exactly what was saved, projection included.
+       if (devData.windowsServices) restoreWindowsServices(device, devData.windowsServices);
+       if (devData.windowsScheduledTasks) device.restoreScheduledTasks(devData.windowsScheduledTasks);
++      if (devData.windowsEventRecordIds) device.eventLog.resumeNumbering(devData.windowsEventRecordIds);
+       if (devData.windowsFirewallRules) {
+         restoreWindowsFirewallRules(device, devData.windowsFirewallRules);
+       }
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/35-sauvegarder.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/35-sauvegarder.md
 new file mode 100644
-index 000000000..8283bde67
+index 000000000..b2eaf3b70
 --- /dev/null
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/35-sauvegarder.md
-@@ -0,0 +1,184 @@
+@@ -0,0 +1,202 @@
 +# Partie 9 : Le jour où tout brûle {.part}
 +
 +::: part-intro
@@ -1868,6 +2154,24 @@ index 000000000..8283bde67
 +Une sauvegarde contient **tout** : la comptabilité, mais aussi les comptes de l'état du système. Qui lit la copie lit le serveur. Elle mérite autant de protection que l'original, et `Everyone` n'a rien à y faire.
 +:::
 +
++### La porte rouverte dans notre dos
++
++::: question
++Nous venons de créer un partage. Le chapitre 16 nous avait prévenus de quelque chose. De quoi ?
++:::
++
++Interrogeons notre gardien, le script de contrôle :
++
++{{step:ch35-porte}}
++
++Un service de plus, `wbengine` : c'est le moteur de sauvegarde, nous l'avons installé, il est chez lui. Et une volée de règles `FPS-` que personne n'a demandées. En créant le partage, Windows a **rouvert le partage de fichiers à la terre entière**, pour rendre service. Notre règle étroite, `Arpege-SMB`, autorise déjà le coffre ; celles-là n'ont rien à faire ici.
++
++On les referme toutes d'un coup, en comparant avec la liste de référence, puis on inscrit le nouveau service dans l'inventaire :
++
++{{step:ch35-refermer}}
++
++Plus aucun écart. Sans ce contrôle, nous aurions protégé les données d'une main et ouvert la maison de l'autre. C'est à cela qu'il sert, et c'est rarement un pirate qu'il attrape : c'est nous.
++
 +### Le coffre vient chercher
 +
 +Sur `SRV-SAUVEGARDE`. D'abord un dossier que seul `root` peut ouvrir, et le mot de passe dans un fichier que seul `root` peut lire. Le mettre dans la ligne de commande serait le montrer à tous ceux qui regardent la liste des programmes :
@@ -1939,10 +2243,10 @@ index 000000000..8283bde67
 +:::
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/36-restaurer.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/36-restaurer.md
 new file mode 100644
-index 000000000..e59af37b1
+index 000000000..59132f7a8
 --- /dev/null
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/36-restaurer.md
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,137 @@
 +## Restaurer
 +
 +Une sauvegarde jamais restaurée n'existe pas. C'est une croyance.
@@ -1991,7 +2295,7 @@ index 000000000..e59af37b1
 +
 +{{step:ch36-cliche}}
 +
-+La photo est instantanée et ne pèse presque rien : Windows ne copie que les morceaux qui changent *ensuite*. Elle n'a pas de lettre de lecteur, seulement ce long nom qui commence par `\\?\GLOBALROOT`. PowerShell s'en contente :
++La photo est instantanée et ne pèse presque rien : Windows ne copie que les morceaux qui changent *ensuite*. Elle n'a pas de lettre de lecteur, seulement ce long nom qui commence par `\\?\GLOBALROOT`. PowerShell s'en contente, à condition d'écrire `-LiteralPath`, « prends ce nom à la lettre » : sans cela, il verrait un joker dans le point d'interrogation.
 +
 +{{step:ch36-cliche-lire}}
 +
@@ -2041,9 +2345,11 @@ index 000000000..e59af37b1
 +Comment ramener la copie ? Le compte `sauvegarde` ne sait que lire chez nous, et le serveur n'a aucun droit sur le coffre.
 +:::
 +
-+C'est voulu, et ce sera un peu pénible. Une restauration est rare et se fait à la main, par quelqu'un qui tape un mot de passe et qui l'emporte en partant. On sort du coffre une copie de la copie, puis on va la chercher depuis le serveur :
++C'est voulu, et ce sera un peu pénible. Une restauration est rare et se fait à la main, par quelqu'un qui tape un mot de passe et qui l'emporte en partant. Sur le coffre, on fabrique un compte qui ne vivra que le temps de la manœuvre, `retour`, et on lui confie une copie de la copie :
 +
 +{{step:ch36-sortir}}
++
++Puis on va la chercher depuis le serveur, en tapant le mot de passe du compte :
 +
 +{{step:ch36-ramener}}
 +
@@ -2051,7 +2357,7 @@ index 000000000..e59af37b1
 +
 +{{step:ch36-preuve}}
 +
-+Et on range : la copie sortie du coffre ne doit pas traîner.
++Et on range. Le compte disparaît, et la copie sortie du coffre avec lui :
 +
 +{{step:ch36-ranger}}
 +
@@ -2080,7 +2386,7 @@ index 000000000..e59af37b1
 +:::
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/37-tp-le-jour-ou-tout-brule.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/37-tp-le-jour-ou-tout-brule.md
 new file mode 100644
-index 000000000..91e83b963
+index 000000000..bcd8bea7c
 --- /dev/null
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/37-tp-le-jour-ou-tout-brule.md
 @@ -0,0 +1,161 @@
@@ -2171,7 +2477,7 @@ index 000000000..91e83b963
 +
 +{{step:ch37-nettoyer}}
 +
-+Pas de service ajouté, pas d'administrateur inconnu, pas de tâche étrangère. Au moindre doute, dans la vraie vie, on ne nettoie pas : on réinstalle Windows, puis on restaure les données. Un système dont on n'est pas sûr ne se répare pas, il se remplace. Et l'on change les mots de passe de tous les comptes qui ont ouvert une session sur la machine.
++Pas de service ajouté, pas de règle ouverte, pas de démarrage automatique, pas d'administrateur inconnu, pas de tâche étrangère. Au moindre doute, dans la vraie vie, on ne nettoie pas : on réinstalle Windows, puis on restaure les données. Un système dont on n'est pas sûr ne se répare pas, il se remplace. Et l'on change les mots de passe de tous les comptes qui ont ouvert une session sur la machine.
 +
 +#### 5. Choisir la date
 +
@@ -2183,7 +2489,7 @@ index 000000000..91e83b963
 +
 +{{step:ch37-ilot}}
 +
-+Puis la manœuvre du chapitre 36, à la lettre :
++Puis la manœuvre du chapitre 36, à la lettre, avec son compte jetable :
 +
 +{{step:ch37-sortir}}
 +
@@ -2197,7 +2503,7 @@ index 000000000..91e83b963
 +
 +Les clients sont là, les droits sont ceux d'avant (la comparaison est muette), les partages pointent au bon endroit. Aucun `.perdu`, aucune lettre.
 +
-+Avant toute autre chose, on se refait un filet :
++Avant toute autre chose, on se refait un filet, et l'on supprime le compte jetable :
 +
 +{{step:ch37-nouvelle-copie}}
 +

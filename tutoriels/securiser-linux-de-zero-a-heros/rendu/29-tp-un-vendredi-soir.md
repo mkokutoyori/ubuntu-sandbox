@@ -353,7 +353,7 @@ var/www/site/index.html
 
 ```console
 user@pc-admin:~/ac$ scp depot@192.168.20.20:dossiers.tgz .
-dossiers.tgz                            100% 133116     130.0KB/s   00:00
+dossiers.tgz                                 100%  130KB 130.0KB/s   00:00
 ```
 
 ```console
@@ -361,7 +361,7 @@ user@pc-admin:~/ac$ scp dossiers.tgz camille@srv-tilleuls:
 Clinique veterinaire des Tilleuls : acces reserve au personnel.
 Toute connexion est journalisee. Un acces non autorise est un delit
 (article 323-1 du Code penal).
-dossiers.tgz                            100% 133116     130.0KB/s   00:00
+dossiers.tgz                                 100%  130KB 130.0KB/s   00:00
 user@pc-admin:~/ac$ rm dossiers.tgz
 ```
 

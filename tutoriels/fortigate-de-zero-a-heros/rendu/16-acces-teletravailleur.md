@@ -743,7 +743,7 @@ Puis on publie le certificat de l'autorité avec `scp` (la copie de fichiers par
 ```console
 root@pc-admin:~/pki# scp /root/pki/brumevent-ca.crt webmaster@192.168.20.10:/var/www/site/
 Warning: Permanently added '192.168.20.10' (ED25519) to the list of known hosts.
-brumevent-ca.crt                        100%  1269     1.2KB/s   00:00
+brumevent-ca.crt                             100% 1269     1.2KB/s   00:00
 ```
 
 À la première connexion, `scp` montre l'empreinte de la clé du serveur et demande confirmation (répondez `yes`), puis il demande le mot de passe de `webmaster` (rien ne s'affiche quand on le tape). Le fichier est maintenant servi par le site :

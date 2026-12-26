@@ -129,7 +129,7 @@ user@pc-admin:~/ac$ scp camille@srv-tilleuls:srv-tilleuls.csr .
 Clinique veterinaire des Tilleuls : acces reserve au personnel.
 Toute connexion est journalisee. Un acces non autorise est un delit
 (article 323-1 du Code penal).
-srv-tilleuls.csr                        100%   420     420B/s   00:00
+srv-tilleuls.csr                             100%  420     0.4KB/s   00:00
 user@pc-admin:~/ac$ openssl req -in srv-tilleuls.csr -noout -subject -verify
 subject=C = FR, O = Clinique des Tilleuls, CN = srv-tilleuls
 Certificate request self-signature verify OK
@@ -200,8 +200,8 @@ user@pc-admin:~/ac$ scp srv-tilleuls.crt ac.crt camille@srv-tilleuls:
 Clinique veterinaire des Tilleuls : acces reserve au personnel.
 Toute connexion est journalisee. Un acces non autorise est un delit
 (article 323-1 du Code penal).
-srv-tilleuls.crt                        100%   806     806B/s   00:00
-ac.crt                                  100%   729     729B/s   00:00
+srv-tilleuls.crt                             100%  806     0.8KB/s   00:00
+ac.crt                                       100%  729     0.7KB/s   00:00
 ```
 
 Sur `SRV-TILLEULS`, `install` copie le certificat à sa place avec les bons droits. Et avant d'aller plus loin, un contrôle que tous les administrateurs apprennent un jour à leurs dépens : le certificat et la clé vont-ils ensemble ? Il suffit de comparer l'empreinte de leur clé publique :

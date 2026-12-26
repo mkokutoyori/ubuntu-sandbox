@@ -13,7 +13,8 @@ import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import type { ISubShell, SubShellResult } from './ISubShell';
 import type { FtpClientSession } from '@/network/ftp/FtpClientSession';
 import type { ISshLocalFs } from '@/network/protocols/ssh/ISshLocalFs';
-import { expandTilde, formatTransferProgress } from '@/network/protocols/ssh/SshPureUtils';
+import { expandTilde } from '@/network/protocols/ssh/SshPureUtils';
+import { scpProgressLine } from '@/network/protocols/ssh/scp/ScpProgress';
 
 const HELP_TEXT = `Commands may be abbreviated. Commands are:
 
@@ -131,7 +132,7 @@ export class FtpSubShell implements ISubShell {
           ? this.deps.localVfs.normalizePath(expandTilde(local, this.deps.localHome), this.deps.localCwd)
           : `${this.deps.localCwd}/${localBase}`;
         this.deps.localVfs.writeFile(absLocal, content, this.deps.localUid, this.deps.localGid, 0o022);
-        return done([`local: ${absLocal} remote: ${remote}`, formatTransferProgress(localBase, content.length)]);
+        return done([`local: ${absLocal} remote: ${remote}`, scpProgressLine(localBase, content.length)]);
       }
 
       case 'put': {
@@ -143,7 +144,7 @@ export class FtpSubShell implements ISubShell {
         this.deps.client.enterPassiveMode();
         const reply = this.deps.client.storeFile(remote ?? baseName(local), content);
         if (!reply || reply.code !== 226) return done([`${reply?.lines[0] ?? 'Not connected.'}`]);
-        return done([`local: ${absLocal} remote: ${remote ?? baseName(local)}`, formatTransferProgress(baseName(local), content.length)]);
+        return done([`local: ${absLocal} remote: ${remote ?? baseName(local)}`, scpProgressLine(baseName(local), content.length)]);
       }
 
       case 'clear':

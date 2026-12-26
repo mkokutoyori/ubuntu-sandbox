@@ -3,7 +3,7 @@ export interface ContentHolder {
   size: number;
 }
 
-const pending = new WeakSet<ContentHolder>();
+const pending = new WeakMap<ContentHolder, () => string>();
 
 export function isContentDeferred(holder: ContentHolder): boolean {
   return pending.has(holder);
@@ -11,7 +11,7 @@ export function isContentDeferred(holder: ContentHolder): boolean {
 
 export function deferContent(holder: ContentHolder, produce: () => string, declaredSize: number): void {
   holder.size = declaredSize;
-  pending.add(holder);
+  pending.set(holder, produce);
   Object.defineProperty(holder, 'content', {
     configurable: true,
     enumerable: true,
@@ -27,4 +27,12 @@ export function deferContent(holder: ContentHolder, produce: () => string, decla
       Object.defineProperty(holder, 'content', { value, writable: true, enumerable: true, configurable: true });
     },
   });
+}
+
+export function copyContent(from: ContentHolder, to: ContentHolder): void {
+  const produce = pending.get(from);
+  if (produce === undefined) {
+    Object.defineProperty(to, 'content', { value: from.content, writable: true, enumerable: true, configurable: true });
+    to.size = from.size;
+  } else deferContent(to, produce, from.size);
 }

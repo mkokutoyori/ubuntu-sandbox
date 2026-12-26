@@ -199,7 +199,7 @@ export function cmdDel(ctx: WinFileCommandContext, args: string[]): string {
   const pattern = pathParts.join(' ');
 
   // Check for wildcard
-  if (pattern.includes('*') || pattern.includes('?')) {
+  if (/[*?]/.test(pattern.replace(/^\\\\\?\\/, ''))) {
     const count = ctx.fs.deleteGlob(ctx.cwd, pattern);
     return count > 0 ? '' : 'Could Not Find ' + pattern;
   }

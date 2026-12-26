@@ -395,6 +395,7 @@ interface TopologyDeviceExport {
   /** Services whose configuration or state is no longer the factory one. */
   windowsServices?: TopologyWindowsServiceExport[];
   windowsScheduledTasks?: ScheduledTaskSnapshot[];
+  windowsEventRecordIds?: Readonly<Record<string, number>>;
   windowsFirewallRules?: TopologyFirewallExport;
   windowsVpnConnections?: readonly VpnPhonebookSnapshot[];
   vlans?: TopologyVlanExport[];
@@ -1579,6 +1580,9 @@ function captureDevice(
     if (JSON.stringify(scheduledTasks) !== JSON.stringify(captureScheduledTasks(twin.scheduledTasks))) {
       entry.windowsScheduledTasks = scheduledTasks;
     }
+    const factoryNumbering = twin.eventLog.recordNumbering();
+    const numbering = Object.entries(device.eventLog.recordNumbering()).filter(([log, next]) => next > (factoryNumbering[log] ?? 0));
+    if (numbering.length > 0) entry.windowsEventRecordIds = Object.fromEntries(numbering);
     const firewall = captureWindowsFirewallRules(device, twin);
     if (firewall) entry.windowsFirewallRules = firewall;
     const vpnConnections = device.vpnPhonebook.snapshot();
@@ -2084,6 +2088,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
       // ends up showing exactly what was saved, projection included.
       if (devData.windowsServices) restoreWindowsServices(device, devData.windowsServices);
       if (devData.windowsScheduledTasks) device.restoreScheduledTasks(devData.windowsScheduledTasks);
+      if (devData.windowsEventRecordIds) device.eventLog.resumeNumbering(devData.windowsEventRecordIds);
       if (devData.windowsFirewallRules) {
         restoreWindowsFirewallRules(device, devData.windowsFirewallRules);
       }

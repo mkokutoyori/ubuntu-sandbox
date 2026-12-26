@@ -1,0 +1,868 @@
+diff --git a/src/__tests__/unit/network-v2/probe-windows-bitlocker-volumes.test.ts b/src/__tests__/unit/network-v2/probe-windows-bitlocker-volumes.test.ts
+index 3aec85310..65bacadaf 100644
+--- a/src/__tests__/unit/network-v2/probe-windows-bitlocker-volumes.test.ts
++++ b/src/__tests__/unit/network-v2/probe-windows-bitlocker-volumes.test.ts
+@@ -132,6 +132,9 @@ describe('BitLocker volumes', () => {
+     expect(await second('Disable-BitLocker C:')).toMatch(/0x80310029/);
+     await second('Restart-Computer');
+     expect(await consoleOf(server)(`Get-Content ${FILE}`)).toBe('dossier clos');
++    await consoleOf(server)('Suspend-BitLocker C: -RebootCount 1 | Out-Null');
++    await consoleOf(server)('Restart-Computer');
++    expect(await consoleOf(server)(`Get-Content ${FILE}`)).toBe('dossier clos');
+   });
+ 
+   it('suspension is counted in restarts', async () => {
+diff --git a/src/__tests__/unit/network-v2/probe-windows-dotnet-encoding-and-certificate-objects.test.ts b/src/__tests__/unit/network-v2/probe-windows-dotnet-encoding-and-certificate-objects.test.ts
+new file mode 100644
+index 000000000..502d8049e
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-windows-dotnet-encoding-and-certificate-objects.test.ts
+@@ -0,0 +1,54 @@
++/**
++ * Probe — [Text.Encoding], [Convert] and the certificate object of PowerShell.
++ *
++ * Measured before the change: [Text.Encoding]::UTF8 was null, [Convert]::FromBase64String returned text instead of bytes, a
++ * certificate showed its dates as ISO text and no HasPrivateKey, so `Where-Object NotAfter -lt (Get-Date).AddDays(30)` compared a
++ * string with a date, and Get-WindowsFeature glued several names into one.
++ *
++ * Authority: Microsoft Learn, System.Text.Encoding, Convert.FromBase64String (byte[]; the FormatException text),
++ * X509Certificate2 (NotBefore, NotAfter: DateTime; HasPrivateKey), Get-WindowsFeature (-Name String[]).
++ *
++ * Discrimination: all 4 cases fail before the change.
++ */
++import { beforeEach, describe, expect, it } from 'vitest';
++import { resetCounters } from '@/network/core/types';
++import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
++import { WindowsServer } from '@/network/devices/WindowsServer';
++import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
++
++function consoleOfNewServer() {
++  const server = new WindowsServer('SRV');
++  server.setCurrentUser('Administrator');
++  const shell = PowerShellSubShell.create(server as never).subShell;
++  return async (line: string): Promise<string> => (await shell.processLine(line)).output.join('\n').trim();
++}
++
++describe('.NET encodings and certificate objects', () => {
++  beforeEach(() => { resetCounters(); resetDeviceCounters(); });
++
++  it('turns text into bytes and back, through base64', async () => {
++    const ps = consoleOfNewServer();
++    expect(await ps("[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('julien:été'))")).toBe('anVsaWVuOsOpdMOp');
++    expect(await ps("[System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('anVsaWVuOsOpdMOp'))")).toBe('julien:été');
++    expect(await ps("[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes('dir'))")).toBe('ZABpAHIA');
++  });
++
++  it('gives bytes, and refuses what is not base64', async () => {
++    const ps = consoleOfNewServer();
++    expect(await ps("[Convert]::FromBase64String('AQID') -join ','")).toBe('1,2,3');
++    expect(await ps("[Convert]::FromBase64String('pas du base64 !')")).toMatch(/The input is not a valid Base-64 string/);
++  });
++
++  it('a certificate has real dates and says whether its private key is here', async () => {
++    const ps = consoleOfNewServer();
++    await ps('$c = New-SelfSignedCertificate -DnsName srv.lan -CertStoreLocation Cert:\\LocalMachine\\My');
++    expect(await ps('$c.HasPrivateKey')).toBe('True');
++    expect(await ps('$c.NotAfter.GetType().Name')).toBe('DateTime');
++    expect(await ps('@(Get-ChildItem Cert:\\LocalMachine\\My | Where-Object NotAfter -lt (Get-Date).AddDays(30)).Count')).toBe('0');
++    expect(await ps('@(Get-ChildItem Cert:\\LocalMachine\\My | Where-Object NotAfter -lt (Get-Date).AddDays(400)).Count')).toBe('1');
++  });
++
++  it('Get-WindowsFeature takes several names', async () => {
++    expect(await consoleOfNewServer()('(Get-WindowsFeature BitLocker,DNS).Name -join " "')).toBe('BitLocker DNS');
++  });
++});
+diff --git a/src/__tests__/unit/network-v2/probe-windows-iis-bindings.test.ts b/src/__tests__/unit/network-v2/probe-windows-iis-bindings.test.ts
+index 2311f6994..3e5f7cea3 100644
+--- a/src/__tests__/unit/network-v2/probe-windows-iis-bindings.test.ts
++++ b/src/__tests__/unit/network-v2/probe-windows-iis-bindings.test.ts
+@@ -73,12 +73,14 @@ describe('IIS bindings', () => {
+     const { ps, curl } = await lab();
+     await ps('New-WebBinding -Name "Default Web Site" -Protocol https -Port 443');
+     expect(await ps('(Get-NetTCPConnection -LocalPort 443 -State Listen).LocalPort')).toMatch(/443/);
+-    expect(await curl('-sk https://10.0.0.1/')).toBe('');
++    expect(await curl('-k https://10.0.0.1/')).toMatch(/^curl: \(35\) OpenSSL SSL_connect: Connection reset by peer in connection to 10\.0\.0\.1:443/m);
++    expect(await ps('netsh http show sslcert')).toMatch(/\(none\)/);
+     expect(await ps(`${HTTPS}.AddSslCertificate("ABCD", "My")`)).toMatch(/0x80070520/);
+     await ps('$cert = New-SelfSignedCertificate -DnsName 10.0.0.1 -CertStoreLocation Cert:\\LocalMachine\\My');
+     await ps(`${HTTPS}.AddSslCertificate($cert.Thumbprint, "My")`);
+     expect(await curl('-sk https://10.0.0.1/')).toMatch(/IIS Windows Server/);
+     expect(await ps(`${HTTPS}.AddSslCertificate($cert.Thumbprint, "My")`)).toMatch(/0x800700B7/);
++    expect(await ps('netsh http show sslcert')).toMatch(/IP:port\s+: 0\.0\.0\.0:443\n\s+Certificate Hash\s+: [0-9a-f]{40}/);
+   });
+ 
+   it('withdrawing the http binding closes port 80 and leaves 443', async () => {
+@@ -114,9 +116,11 @@ describe('IIS bindings', () => {
+   it('a saved topology keeps the bindings and their certificates', async () => {
+     const { server, ps } = await certified();
+     await ps('Remove-WebBinding -Name "Default Web Site" -Protocol http');
++    await ps("Set-WebConfigurationProperty -Filter /system.webServer/security/authentication/anonymousAuthentication -Name enabled -Value False -PSPath 'IIS:\\Sites\\Default Web Site'");
+     const saved = JSON.parse(JSON.stringify(exportTopology('t', new Map([[server.getId(), server]]), [])));
+     const { deviceInstances } = await importTopology(saved);
+     const again = consoleOf([...deviceInstances.values()][0] as WindowsServer);
++    expect(await again('curl.exe -sk -o NUL -w "%{http_code}" https://localhost/')).toBe('401');
+     expect(await again('Get-WebBinding | ForEach-Object { "$($_.protocol) $($_.bindingInformation) $($_.certificateHash.Length)" }')).toBe('https *:443: 40');
+   });
+ });
+diff --git a/src/__tests__/unit/network-v2/probe-windows-winrm-logons-are-network-logons.test.ts b/src/__tests__/unit/network-v2/probe-windows-winrm-logons-are-network-logons.test.ts
+index db1b1a9e1..e47f72db5 100644
+--- a/src/__tests__/unit/network-v2/probe-windows-winrm-logons-are-network-logons.test.ts
++++ b/src/__tests__/unit/network-v2/probe-windows-winrm-logons-are-network-logons.test.ts
+@@ -75,6 +75,11 @@ describe('WinRM logons in the Security log', () => {
+     expect(xml).not.toContain("<Data Name='WorkstationName'>PC-A</Data>");
+   });
+ 
++  it('PC-A\\rmuser names the local account of PC-A', async () => {
++    expect((await onB(remote('PC-A\\rmuser', 'Passw0rd!'))).trim()).toBe('PC-A');
++    expect(await onA(`${NETWORK_LOGON}.ToXml()`)).toContain("<Data Name='TargetUserName'>rmuser</Data>");
++  });
++
+   it('a wrong password writes 4625 of type 3 with the bad-password sub status', async () => {
+     await onB(remote('rmuser', 'nope'));
+     const xml = await onA(`${LAST(4625)}.ToXml()`);
+diff --git a/src/__tests__/unit/network-v2/winrm-server-shell-ops.test.ts b/src/__tests__/unit/network-v2/winrm-server-shell-ops.test.ts
+index 38f62f6c3..98e88d48c 100644
+--- a/src/__tests__/unit/network-v2/winrm-server-shell-ops.test.ts
++++ b/src/__tests__/unit/network-v2/winrm-server-shell-ops.test.ts
+@@ -65,6 +65,7 @@ function rig(overrides: Partial<WinRmServerContext> & { refuse?: boolean } = {})
+   const hosts: RecordingHost[] = [];
+   const { refuse, ...context } = overrides;
+   new WinRmServerHandler({
++    hostname: 'SRV',
+     userMgr: users,
+     openShell: (identity) => {
+       opened.push(identity);
+@@ -91,7 +92,7 @@ describe('WinRM shell_open', () => {
+ 
+   it('is refused by a server that offers no shell service', () => {
+     const stream = new FakeStream();
+-    new WinRmServerHandler({ userMgr: users }).register(stream);
++    new WinRmServerHandler({ hostname: 'SRV', userMgr: users }).register(stream);
+     login(stream);
+     stream.send({ op: 'shell_open' });
+     expect(stream.last).toEqual({ ok: false, message: 'The WinRM shell service is not available on this computer.' });
+diff --git a/src/labs/windowsServerSecurityZeroToHero/labHealth.ts b/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
+index bc6dce4b3..b3a5bb5af 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
+@@ -107,6 +107,15 @@ const endOfPartSeven = (lab: string): readonly TutorialStep[] => [...network(lab
+   linux('pirate-dehors', 'PC-PIRATE', `nmap -Pn ${s.controller}\nnmap -Pn ${s.windows}`, [/1000 filtered/], { forbids: [/\/tcp\s+open/] }),
+ ])];
+ 
++const endOfPartEight = (lab: string): readonly TutorialStep[] => [...endOfPartSeven(lab), ...health(lab, [
++  server('disques', 'Get-BitLockerVolume | Format-Table MountPoint,VolumeStatus,ProtectionStatus\nTest-Path D:\\Archives\\clients-2015.csv', [/^C:\s+FullyEncrypted\s+On/m, /^D:\s+FullyEncrypted\s+On/m, /^True$/m]),
++  administrator('disque-du-poste', 'PC-COMPTA', 'Get-BitLockerVolume | Format-Table MountPoint,ProtectionStatus', [/^C:\s+On/m]),
++  server('controle-du-coffre', 'pwsh -File C:\\Administration\\coffre.ps1\npwsh -File C:\\Administration\\controle.ps1', [
++    /^Disques non proteges\s+:\s*$/m, /^Sites en clair\s+:\s*$/m, /^Certificats a renouveler :\s*$/m, /^Ports modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m,
++  ]),
++  powershell('agenda', 'PC-COMPTA', 'curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" https://srv-arpege.arpege.lan/', [/^401 0$/m]),
++])];
++
+ export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
+   '00-cabinet.json': departure('00-cabinet'),
+   '10-fin-de-la-partie-2.json': endOfPartTwo('10-fin-de-la-partie-2'),
+@@ -114,4 +123,5 @@ export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
+   '21-fin-de-la-partie-4.json': endOfPartFour('21-fin-de-la-partie-4'),
+   '26-fin-de-la-partie-6.json': endOfPartSix('26-fin-de-la-partie-6'),
+   '31-fin-de-la-partie-7.json': endOfPartSeven('31-fin-de-la-partie-7'),
++  '34-fin-de-la-partie-8.json': endOfPartEight('34-fin-de-la-partie-8'),
+ };
+diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/index.ts b/src/labs/windowsServerSecurityZeroToHero/steps/index.ts
+index 77f2d66fd..b53ffb531 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/steps/index.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/steps/index.ts
+@@ -14,7 +14,7 @@ import { PART_SIX_STEPS } from './partSix';
+ import {
+   PART_SEVEN_CHAPTER_THIRTY, PART_SEVEN_CHAPTER_THIRTY_ONE, PART_SEVEN_CHAPTER_TWENTY_EIGHT, PART_SEVEN_CHAPTER_TWENTY_NINE, PART_SEVEN_CHAPTER_TWENTY_SEVEN,
+ } from './partSeven';
+-import { PART_EIGHT_CHAPTER_THIRTY_TWO } from './partEight';
++import { PART_EIGHT_CHAPTER_THIRTY_FOUR, PART_EIGHT_CHAPTER_THIRTY_THREE, PART_EIGHT_CHAPTER_THIRTY_TWO } from './partEight';
+ 
+ export const BOOK_STEPS: readonly TutorialStep[] = [...PART_ONE_STEPS, ...PART_ONE_CHAPTER_THREE, ...PART_ONE_CHAPTER_FOUR,
+   ...PART_TWO_CHAPTER_FIVE, ...PART_TWO_CHAPTER_SIX, ...PART_TWO_CHAPTER_SEVEN, ...PART_TWO_CHAPTER_EIGHT,
+@@ -24,7 +24,8 @@ export const BOOK_STEPS: readonly TutorialStep[] = [...PART_ONE_STEPS, ...PART_O
+   ...PART_FOUR_CHAPTER_EIGHTEEN, ...PART_FOUR_CHAPTER_NINETEEN, ...PART_FOUR_CHAPTER_TWENTY, ...PART_FOUR_CHAPTER_TWENTY_ONE,
+   ...PART_FIVE_CHAPTER_TWENTY_TWO, ...PART_FIVE_CHAPTER_TWENTY_THREE, ...PART_SIX_STEPS,
+   ...PART_SEVEN_CHAPTER_TWENTY_SEVEN, ...PART_SEVEN_CHAPTER_TWENTY_EIGHT, ...PART_SEVEN_CHAPTER_TWENTY_NINE, ...PART_SEVEN_CHAPTER_THIRTY,
+-  ...PART_SEVEN_CHAPTER_THIRTY_ONE, ...PART_EIGHT_CHAPTER_THIRTY_TWO];
++  ...PART_SEVEN_CHAPTER_THIRTY_ONE, ...PART_EIGHT_CHAPTER_THIRTY_TWO,
++  ...PART_EIGHT_CHAPTER_THIRTY_THREE, ...PART_EIGHT_CHAPTER_THIRTY_FOUR];
+ 
+ export const CHECKPOINT_LABS: ReadonlyArray<{ readonly file: string; readonly through: string; readonly devices: readonly string[] }> = [
+   { file: '10-fin-de-la-partie-2.json', through: 'ch10-contre-visite', devices: ARPEGE_DEVICES },
+@@ -32,6 +33,7 @@ export const CHECKPOINT_LABS: ReadonlyArray<{ readonly file: string; readonly th
+   { file: '21-fin-de-la-partie-4.json', through: 'ch21-pirate', devices: ARPEGE_DEVICES },
+   { file: '26-fin-de-la-partie-6.json', through: 'ch26-retour', devices: ARPEGE_DEVICES },
+   { file: '31-fin-de-la-partie-7.json', through: 'ch31-pirate', devices: ARPEGE_DOMAIN_DEVICES },
++  { file: '34-fin-de-la-partie-8.json', through: 'ch34-pirate', devices: ARPEGE_DOMAIN_DEVICES },
+ ];
+ 
+ export function stepsThrough(stepId: string): readonly TutorialStep[] {
+diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partEight.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partEight.ts
+index 96930db77..90e9a56fc 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/steps/partEight.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/steps/partEight.ts
+@@ -1,40 +1,132 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
+-import { server } from './builders';
++import { ARPEGE, DOMAIN_PASSWORDS, HARDENED_PASSWORDS } from '../plan';
++import { administrator, attackerAs, linux, powershell, server } from './builders';
++import { configure, router, ROUTER_ENABLE } from './partFive';
++import { reach, reached } from './partThreeFirewall';
+ 
+ const MINUTE = 60_000;
+ const SILENT = /^\s*$/;
+ const FAILURE = /not recognized|does not exist|HRESULT|Cannot /;
+ const DATA_PASSWORD = 'Dix-ans-de-dossiers-clos-12';
+ 
+-const bitlocker = (id: string, input: string, expects: readonly RegExp[], extra: Parameters<typeof server>[3] = {}): TutorialStep =>
++const sound = (id: string, input: string, expects: readonly RegExp[], extra: Parameters<typeof server>[3] = {}): TutorialStep =>
+   server(id, input, expects, { forbids: [FAILURE], ...extra });
+ 
+ const SECOURS = "$secours = ((Get-BitLockerVolume D:).KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword').RecoveryPassword";
+ 
+ export const PART_EIGHT_CHAPTER_THIRTY_TWO: readonly TutorialStep[] = [
+   server('ch32-absente', 'Get-WindowsFeature BitLocker\nGet-BitLockerVolume', [/^\[ \] BitLocker Drive Encryption\s+BitLocker\s+Available$/m, /'Get-BitLockerVolume' is not recognized/]),
+-  bitlocker('ch32-installer', 'Install-WindowsFeature BitLocker -IncludeManagementTools\nGet-WindowsFeature BitLocker', [/^True\s+Yes\s+SuccessRest/m, /InstallPending$/m]),
+-  bitlocker('ch32-redemarrer', 'Restart-Computer', [SILENT]),
+-  bitlocker('ch32-volumes', 'Get-BitLockerVolume', [/^OperatingSystem C:\s+100\.00 FullyDecrypted\s+0\s+\{\}\s+Off$/m, /^Data\s+D:\s+50\.00 FullyDecrypted\s+0\s+\{\}\s+Off$/m]),
+-  bitlocker('ch32-archives', 'New-Item -ItemType Directory D:\\Archives | Out-Null\nCopy-Item C:\\Compta\\clients.csv D:\\Archives\\clients-2015.csv\nGet-Content D:\\Archives\\clients-2015.csv', [/;/]),
+-  bitlocker('ch32-chiffrer-donnees', '$mdp = Read-Host "Mot de passe du disque D:" -AsSecureString\nEnable-BitLocker -MountPoint D: -PasswordProtector -Password $mdp', [/^Data\s+D:\s+50\.00 EncryptionInProgress\s+0\s+\{Password\}\s+(False\s+)?Off$/m], { typed: DATA_PASSWORD }),
+-  bitlocker('ch32-progression', 'Get-BitLockerVolume D:', [/EncryptionInProgress\s+40\s/], { advanceMs: 10 * MINUTE }),
+-  bitlocker('ch32-secours', 'Add-BitLockerKeyProtector -MountPoint D: -RecoveryPasswordProtector', [/Save this numerical recovery password/, /(\d{6}-){7}\d{6}/, /\{Password, RecoveryPassword\}/]),
+-  bitlocker('ch32-fini', 'Get-BitLockerVolume D: | Format-List', [/^VolumeStatus\s+: FullyEncrypted$/m, /^ProtectionStatus\s+: On$/m, /^KeyProtector\s+: \{Password, RecoveryPassword\}$/m], { advanceMs: 15 * MINUTE }),
++  sound('ch32-installer', 'Install-WindowsFeature BitLocker -IncludeManagementTools\nGet-WindowsFeature BitLocker', [/^True\s+Yes\s+SuccessRest/m, /InstallPending$/m]),
++  sound('ch32-redemarrer', 'Restart-Computer', [SILENT]),
++  sound('ch32-volumes', 'Get-BitLockerVolume', [/^OperatingSystem C:\s+100\.00 FullyDecrypted\s+0\s+\{\}\s+Off$/m, /^Data\s+D:\s+50\.00 FullyDecrypted\s+0\s+\{\}\s+Off$/m]),
++  sound('ch32-archives', 'New-Item -ItemType Directory D:\\Archives | Out-Null\nCopy-Item C:\\Compta\\clients.csv D:\\Archives\\clients-2015.csv\nGet-Content D:\\Archives\\clients-2015.csv', [/;/]),
++  sound('ch32-chiffrer-donnees', '$mdp = Read-Host "Mot de passe du disque D:" -AsSecureString\nEnable-BitLocker -MountPoint D: -PasswordProtector -Password $mdp', [/^Data\s+D:\s+50\.00 EncryptionInProgress\s+0\s+\{Password\}\s+(False\s+)?Off$/m], { typed: DATA_PASSWORD }),
++  sound('ch32-progression', 'Get-BitLockerVolume D:', [/EncryptionInProgress\s+40\s/], { advanceMs: 10 * MINUTE }),
++  sound('ch32-secours', 'Add-BitLockerKeyProtector -MountPoint D: -RecoveryPasswordProtector', [/Save this numerical recovery password/, /(\d{6}-){7}\d{6}/, /\{Password, RecoveryPas/]),
++  sound('ch32-fini', 'Get-BitLockerVolume D: | Format-List', [/^VolumeStatus\s+: FullyEncrypted$/m, /^ProtectionStatus\s+: On$/m, /^KeyProtector\s+: \{Password, RecoveryPassword\}$/m], { advanceMs: 15 * MINUTE }),
+   server('ch32-verrouiller', 'Lock-BitLocker D: -ForceDismount\nGet-Content D:\\Archives\\clients-2015.csv\nGet-PSDrive -PSProvider FileSystem', [/Cannot find drive\. A drive with the name 'D' does not exist\./]),
+   server('ch32-verrou-cmd', 'cmd /c dir D:\\', [/This drive is locked by BitLocker Drive Encryption/]),
+-  bitlocker('ch32-verrou-etat', 'manage-bde -status D:', [/^Volume D: \[Label Unknown\]$/m, /^ {4}Lock Status: {10}Locked$/m, /^ {4}Size: {17}Unknown GB$/m]),
++  sound('ch32-verrou-etat', 'manage-bde -status D:', [/^Volume D: \[Label Unknown\]$/m, /^ {4}Lock Status: {10}Locked$/m, /^ {4}Size: {17}Unknown GB$/m]),
+   server('ch32-voleur', 'Unlock-BitLocker D: -Password (ConvertTo-SecureString "cabinet2024" -AsPlainText -Force)\nUnlock-BitLocker D: -RecoveryPassword 123456-123456-123456-123456-123456-123456-123456-123456', [/0x80310027/, /0x80310035/]),
+-  bitlocker('ch32-ouvrir', '$mdp = Read-Host "Mot de passe du disque D:" -AsSecureString\nUnlock-BitLocker D: -Password $mdp | Out-Null\nGet-Content D:\\Archives\\clients-2015.csv', [/;/], { typed: DATA_PASSWORD }),
+-  bitlocker('ch32-essai-secours', `${SECOURS}\nLock-BitLocker D: -ForceDismount | Out-Null\nmanage-bde -unlock D: -RecoveryPassword $secours\n(Get-BitLockerVolume D:).LockStatus`, [/The password successfully unlocked volume D:\./, /^Unlocked$/m]),
+-  bitlocker('ch32-chiffrer-systeme', 'Add-BitLockerKeyProtector C: -RecoveryPasswordProtector | Out-Null\nEnable-BitLocker C: -TpmProtector -SkipHardwareTest', [/EncryptionInProgress/, /\{RecoveryPassword, Tpm\}/]),
++  sound('ch32-ouvrir', '$mdp = Read-Host "Mot de passe du disque D:" -AsSecureString\nUnlock-BitLocker D: -Password $mdp | Out-Null\nGet-Content D:\\Archives\\clients-2015.csv', [/;/], { typed: DATA_PASSWORD }),
++  sound('ch32-essai-secours', `${SECOURS}\nLock-BitLocker D: -ForceDismount | Out-Null\nmanage-bde -unlock D: -RecoveryPassword $secours\n(Get-BitLockerVolume D:).LockStatus`, [/The password successfully unlocked volume D:\./, /^Unlocked$/m]),
++  sound('ch32-chiffrer-systeme', 'Add-BitLockerKeyProtector C: -RecoveryPasswordProtector | Out-Null\nEnable-BitLocker C: -TpmProtector -SkipHardwareTest', [/EncryptionInProgress/, /\{RecoveryPassword, Tpm\}/]),
+   server('ch32-auto-trop-tot', 'Enable-BitLockerAutoUnlock D:', [/0x80310020/]),
+-  bitlocker('ch32-auto', '(Get-BitLockerVolume C:).VolumeStatus\nEnable-BitLockerAutoUnlock D:', [/^FullyEncrypted$/m, /True\s+On$/m], { advanceMs: 55 * MINUTE }),
+-  bitlocker('ch32-second-redemarrage', 'Restart-Computer', [SILENT]),
+-  bitlocker('ch32-apres', 'Get-BitLockerVolume\nTest-Path D:\\Archives\\clients-2015.csv', [/^OperatingSystem .* On$/m, /^Data .* True\s+On$/m, /^True$/m]),
+-  bitlocker('ch32-suspendre', "Suspend-BitLocker -MountPoint C: -RebootCount 1 | Format-List MountPoint,VolumeStatus,ProtectionStatus\nmanage-bde -status C: | Select-String 'Status'", [/^ProtectionStatus : Off$/m, /Protection Off \(1 reboots left\)/]),
+-  bitlocker('ch32-reprise-redemarrage', 'Restart-Computer', [SILENT]),
+-  bitlocker('ch32-reprise', '(Get-BitLockerVolume C:).ProtectionStatus', [/^On$/m]),
+-  bitlocker('ch32-journal', "Get-WinEvent -LogName 'Microsoft-Windows-BitLocker/BitLocker Management' | Format-Table Id,TimeCreated", [/^775\s/m]),
+-  bitlocker('ch32-bilan', 'Get-BitLockerVolume | Format-Table MountPoint,VolumeStatus,ProtectionStatus', [/^C:\s+FullyEncrypted\s+On/m, /^D:\s+FullyEncrypted\s+On/m]),
++  sound('ch32-auto', '(Get-BitLockerVolume C:).VolumeStatus\nEnable-BitLockerAutoUnlock D:', [/^FullyEncrypted$/m, /True\s+On$/m], { advanceMs: 55 * MINUTE }),
++  sound('ch32-second-redemarrage', 'Restart-Computer', [SILENT]),
++  sound('ch32-apres', 'Get-BitLockerVolume\nTest-Path D:\\Archives\\clients-2015.csv', [/^OperatingSystem .* On$/m, /^Data .* True\s+On$/m, /^True$/m]),
++  sound('ch32-suspendre', "Suspend-BitLocker -MountPoint C: -RebootCount 1 | Format-List MountPoint,VolumeStatus,ProtectionStatus\nmanage-bde -status C: | Select-String 'Status'", [/^ProtectionStatus : Off$/m, /Protection Off \(1 reboots left\)/]),
++  sound('ch32-reprise-redemarrage', 'Restart-Computer', [SILENT]),
++  sound('ch32-reprise', '(Get-BitLockerVolume C:).ProtectionStatus', [/^On$/m]),
++  sound('ch32-journal', "Get-WinEvent -LogName 'Microsoft-Windows-BitLocker/BitLocker Management' | Format-Table Id,TimeCreated", [/^775\s/m]),
++  sound('ch32-bilan', 'Get-BitLockerVolume | Format-Table MountPoint,VolumeStatus,ProtectionStatus', [/^C:\s+FullyEncrypted\s+On/m, /^D:\s+FullyEncrypted\s+On/m]),
++];
++
++const SITE = 'srv-arpege.arpege.lan';
++const AUTHENTICATION = '/system.webServer/security/authentication';
++const AGENDA_SITE = "'IIS:\\Sites\\Agenda'";
++const NOBODY = 'julien:Bidon-2024';
++const ADMINISTRATION = 'C:\\Administration';
++const LISTENING_PORTS = 'Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique';
++const ENABLED_RULES = 'Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object';
++const STATUS = `curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" https://${SITE}/`;
++const trustAgenda = `Import-Certificate -FilePath $HOME\\agenda.cer -CertStoreLocation Cert:\\LocalMachine\\Root`;
++const s = ARPEGE.servers;
++
++export const PART_EIGHT_CHAPTER_THIRTY_THREE: readonly TutorialStep[] = [
++  sound('ch33-role', 'Install-WindowsFeature Web-Server,Web-Basic-Auth -IncludeManagementTools\nGet-Website', [/^True\s+No\s+Success/m, /^Default Web Site 1\s+Started/m]),
++  sound('ch33-agenda', 'Remove-Website "Default Web Site"\nNew-Item -ItemType Directory C:\\Agenda | Out-Null\nSet-Content C:\\Agenda\\index.html "<h1>Agenda</h1><p>10 h : controle fiscal de M. Dubois</p>"\nNew-Website -Name Agenda -PhysicalPath C:\\Agenda -Port 80', [/^Agenda \d\s+Started C:\\Agenda\s+http \*:80:$/m]),
++  sound('ch33-mot-de-passe', [
++    `Set-WebConfigurationProperty -Filter ${AUTHENTICATION}/anonymousAuthentication -Name enabled -Value False -PSPath ${AGENDA_SITE}`,
++    `Set-WebConfigurationProperty -Filter ${AUTHENTICATION}/basicAuthentication -Name enabled -Value True -PSPath ${AGENDA_SITE}`,
++    "$cabinet = '192.168.10.0/24','192.168.20.0/24'",
++    'New-NetFirewallRule -Name Arpege-Web -DisplayName "Agenda du cabinet" -Direction Inbound -Protocol TCP -LocalPort 80,443 -RemoteAddress $cabinet -Action Allow | Out-Null',
++    'curl.exe -s -o NUL -w "%{http_code}" http://localhost/',
++  ].join('\n'), [/^401$/m]),
++  powershell('ch33-ecoute', 'PC-ADMIN', `curl.exe -v -u ${NOBODY} http://${SITE}/`, [/^> Authorization: Basic anVsaWVuOkJpZG9uLTIwMjQ=$/m]),
++  powershell('ch33-decoder', 'PC-ADMIN', "[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('anVsaWVuOkJpZG9uLTIwMjQ='))", [/^julien:Bidon-2024$/m]),
++  sound('ch33-certificat', `$cert = New-SelfSignedCertificate -DnsName ${SITE} -CertStoreLocation Cert:\\LocalMachine\\My\n$cert | Format-List Subject,Issuer,NotBefore,NotAfter,Thumbprint,HasPrivateKey`, [/^Subject\s+: CN=srv-arpege\.arpege\.lan$/m, /^HasPrivateKey : True$/m]),
++  server('ch33-liaison-vide', 'New-WebBinding -Name Agenda -Protocol https -Port 443\nGet-WebBinding -Name Agenda\ncurl.exe -k https://localhost/', [/^https\s+\*:443:\s*$/m, /^curl: \(35\)/m]),
++  sound('ch33-attacher', '$liaison = Get-WebBinding -Name Agenda -Protocol https\n$liaison.AddSslCertificate($cert.Thumbprint, "My")\nnetsh http show sslcert\ncurl.exe -k -s -o NUL -w "%{http_code}" https://localhost/', [/IP:port\s+: 0\.0\.0\.0:443/, /^401$/m]),
++  administrator('ch33-mefiance', 'PC-ADMIN', `curl.exe https://${SITE}/`, [/^curl: \(60\) SSL certificate problem: self-signed certificate$/m]),
++  sound('ch33-exporter', 'Export-Certificate -Cert $cert -FilePath C:\\Users\\adm-tech\\agenda.cer | Out-Null\nGet-Content C:\\Users\\adm-tech\\agenda.cer', [/^-----BEGIN CERTIFICATE-----$/m], { forbids: [/PRIVATE KEY/, FAILURE] }),
++  administrator('ch33-confiance', 'PC-ADMIN', `$serveur = New-PSSession -ComputerName SRV-ARPEGE -UseSSL -Credential SRV-ARPEGE\\adm-tech\nCopy-Item -FromSession $serveur C:\\Users\\adm-tech\\agenda.cer $HOME\\agenda.cer\nRemove-PSSession $serveur\n${trustAgenda}\n${STATUS}`, [/^[0-9A-F]{40}\s+CN=srv-arpege\.arpeg/m, /^401 0$/m], { typed: HARDENED_PASSWORDS.technician, forbids: [FAILURE] }),
++  administrator('ch33-autre-nom', 'PC-ADMIN', `curl.exe https://${s.windows}/`, [/^curl: \(60\) SSL: no alternative certificate subject name matches target/m]),
++  administrator('ch33-chiffre', 'PC-ADMIN', `curl.exe -v -u ${NOBODY} https://${SITE}/`, [/TLSv1\.3/, /SSL certificate verify ok/, /^> Authorization: Basic/m]),
++  linux('ch33-versions', 'SRV-SAUVEGARDE', `openssl s_client -connect ${s.windows}:443 -tls1_1 -cipher 'DEFAULT@SECLEVEL=0' </dev/null 2>&1 | grep -E 'alert|Protocol'\nopenssl s_client -connect ${s.windows}:443 -tls1_2 </dev/null 2>&1 | grep -E 'alert|New,'`, [/alert protocol version/, /TLSv1\.2/]),
++  linux('ch33-openssl', 'SRV-SAUVEGARDE', `openssl s_client -connect ${s.windows}:443 </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -dates`, [/^subject=CN = srv-arpege\.arpege\.lan$/m, /^notAfter=/m]),
++  powershell('ch33-compta-bloquee', 'PC-COMPTA', reach('80,443'), [reached(80, false), reached(443, false)]),
++  router('ch33-routeur', 'enable\n' + configure(`ip access-list extended DEPUIS-BUREAUX\n90 permit tcp 192.168.10.0 0.0.0.255 host ${s.windows} eq 443`) + '\nwrite memory\nshow access-lists DEPUIS-BUREAUX', [/^ {4}90 permit tcp 192\.168\.10\.0 0\.0\.0\.255 host 192\.168\.20\.10 eq 443/m, /\[OK\]/], { typed: ROUTER_ENABLE }),
++  administrator('ch33-distribuer', 'PC-ADMIN', '$compta = New-PSSession -ComputerName PC-COMPTA -Credential ARPEGE\\depannage\nCopy-Item -ToSession $compta $HOME\\agenda.cer C:\\Users\\Public\\agenda.cer\nInvoke-Command -Session $compta { Import-Certificate -FilePath C:\\Users\\Public\\agenda.cer -CertStoreLocation Cert:\\LocalMachine\\Root }\nRemove-PSSession $compta', [/^[0-9A-F]{40}\s+CN=srv-arpege\.arpeg/m], { typed: DOMAIN_PASSWORDS.support, forbids: [FAILURE] }),
++  powershell('ch33-compta', 'PC-COMPTA', STATUS, [/^401 0$/m]),
++  sound('ch33-fermer-http', 'Get-WebBinding -Name Agenda -Protocol http | Remove-WebBinding\nGet-Website\n(Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 80,443).LocalPort', [/^Agenda \d\s+Started C:\\Agenda\s+https \*:443:$/m, /^443$/m], { forbids: [/^80$/m, FAILURE] }),
++  sound('ch33-expiration', 'Get-ChildItem Cert:\\LocalMachine\\My | Format-Table Subject,NotAfter\nGet-ChildItem Cert:\\LocalMachine\\My | Where-Object NotAfter -lt (Get-Date).AddDays(30)', [/^CN=srv-arpege\.arpege\.lan\s+\d+\/\d+\/\d{4}/m]),
++  sound('ch33-controle', `pwsh -File ${ADMINISTRATION}\\controle.ps1`, [/^Ports modifies\s+: .*443/m, /^Regles modifiees\s+: .*Arpege-Web/m]),
++  sound('ch33-photo', `Set-NetFirewallRule -Name Arpege-Web -LocalPort 443\n${LISTENING_PORTS} | Set-Content ${ADMINISTRATION}\\ports.txt\n${ENABLED_RULES} | Set-Content ${ADMINISTRATION}\\regles.txt\npwsh -File ${ADMINISTRATION}\\controle.ps1`, [/^Ports modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m]),
++  attackerAs('ch33-pirate', 'user', `nmap -Pn -p 80,443 ${s.windows}`, [/^80\/tcp\s+filtered/m, /^443\/tcp\s+filtered/m]),
++];
++
++const VAULT = `${ADMINISTRATION}\\coffre.ps1`;
++const VAULT_REPORT = `${ADMINISTRATION}\\coffre.txt`;
++const LEAK = 'C:\\Compta\\cles-disque.txt';
++const HTTPS_BINDING = '$liaison = Get-WebBinding -Name Agenda -Protocol https';
++const RECOVERY_KEY = "(Get-BitLockerVolume D:).KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword'";
++const CERTIFICATES = 'Get-ChildItem Cert:\\LocalMachine\\My | Format-Table Subject,NotAfter,Thumbprint';
++
++export const PART_EIGHT_CHAPTER_THIRTY_FOUR: readonly TutorialStep[] = [
++  sound('ch34-demenageur', [
++    `$cle = ${RECOVERY_KEY}`,
++    `Set-Content ${LEAK} "Disque D: $($cle.RecoveryPassword)"`,
++    'Suspend-BitLocker C: -RebootCount 0 | Out-Null',
++    'Disable-BitLockerAutoUnlock D: | Out-Null',
++    'New-WebBinding -Name Agenda -Protocol http -Port 80',
++    '$neuf = New-SelfSignedCertificate -DnsName agenda -CertStoreLocation Cert:\\LocalMachine\\My',
++    HTTPS_BINDING,
++    '$liaison.RemoveSslCertificate()',
++    '$liaison.AddSslCertificate($neuf.Thumbprint, "My")',
++    'Restart-Computer',
++  ].join('\n'), [SILENT]),
++  powershell('ch34-marie', 'PC-COMPTA', `curl.exe https://${SITE}/\ncurl.exe -s -o NUL -w "%{http_code}" http://${SITE}/`, [/^curl: \(60\) SSL certificate problem: self-signed certificate$/m]),
++  server('ch34-etat', 'Get-ChildItem D:\\Archives\nGet-BitLockerVolume\nmanage-bde -status C:', [/Cannot find drive/, /^OperatingSystem C:.* Off$/m, /Protection Off/]),
++  sound('ch34-disques', 'Resume-BitLocker C: | Out-Null\nUnlock-BitLocker D: -Password (Read-Host "Mot de passe du disque D:" -AsSecureString) | Out-Null\nEnable-BitLockerAutoUnlock D: | Out-Null\nGet-ChildItem D:\\Archives\nGet-BitLockerVolume', [/clients-2015\.csv/, /^OperatingSystem C:.* On$/m, /^Data\s+D:.* True\s+On$/m], { typed: DATA_PASSWORD }),
++  sound('ch34-fuite', `Get-ChildItem C:\\Compta,C:\\Agenda,C:\\Users,C:\\Administration -Recurse -File | Select-String '(\\d{6}-){7}\\d{6}' | Format-Table Filename,LineNumber\nicacls ${LEAK}`, [/^cles-disque\.txt\s+1$/m, /cles-disque\.txt .*:/]),
++  sound('ch34-nouvelle-cle', `$ancienne = ${RECOVERY_KEY}\nAdd-BitLockerKeyProtector D: -RecoveryPasswordProtector | Out-Null\nRemove-BitLockerKeyProtector D: -KeyProtectorId $ancienne.KeyProtectorId | Out-Null\nRemove-Item ${LEAK}\n$nouvelle = ${RECOVERY_KEY}\n$nouvelle | Format-List KeyProtectorId,RecoveryPassword`, [/^RecoveryPassword : (\d{6}-){7}\d{6}$/m]),
++  server('ch34-essai', 'Lock-BitLocker D: -ForceDismount | Out-Null\nUnlock-BitLocker D: -RecoveryPassword $ancienne.RecoveryPassword\nUnlock-BitLocker D: -RecoveryPassword $nouvelle.RecoveryPassword', [/0x80310027/, /^Data\s+D:.* On$/m]),
++  sound('ch34-liaisons', `Get-WebBinding -Name Agenda\n(Get-WebBinding -Name Agenda -Protocol https).certificateHash\n${CERTIFICATES}`, [/^http\s+\*:80:/m, /^CN=agenda\s/m, /^CN=srv-arpege\.arpege\.lan\s/m]),
++  sound('ch34-reparer-site', `$bon = Get-ChildItem Cert:\\LocalMachine\\My | Where-Object Subject -eq 'CN=${SITE}'\n${HTTPS_BINDING}\n$liaison.RemoveSslCertificate()\n$liaison.AddSslCertificate($bon.Thumbprint, "My")\nGet-WebBinding -Name Agenda -Protocol http | Remove-WebBinding\nGet-ChildItem Cert:\\LocalMachine\\My | Where-Object Subject -eq 'CN=agenda' | Remove-Item\nGet-Website\n${CERTIFICATES}`, [/^Agenda \d\s+Started C:\\Agenda\s+https \*:443:$/m], { forbids: [FAILURE, /^CN=agenda\s/m] }),
++  administrator('ch34-poste', 'PC-COMPTA', 'Get-BitLockerVolume\nAdd-BitLockerKeyProtector C: -RecoveryPasswordProtector\nEnable-BitLocker C: -TpmProtector -SkipHardwareTest | Out-Null', [/FullyDecrypted/, /(\d{6}-){7}\d{6}/], { forbids: [FAILURE] }),
++  administrator('ch34-poste-fini', 'PC-COMPTA', 'Get-BitLockerVolume', [/^OperatingSystem C:\s+\S+ FullyEncrypted\s+100\s.* On$/m], { advanceMs: 90 * MINUTE }),
++  sound('ch34-controle', [
++    `@'\n"Disques non proteges     : $((Get-BitLockerVolume | Where-Object ProtectionStatus -ne 'On').MountPoint -join ', ')"\n"Sites en clair           : $((Get-WebBinding -Protocol http).bindingInformation -join ', ')"\n"Certificats a renouveler : $((Get-ChildItem Cert:\\LocalMachine\\My | Where-Object NotAfter -lt (Get-Date).AddDays(30)).Subject -join ', ')"\n'@ | Set-Content ${VAULT}`,
++    `pwsh -File ${VAULT}`,
++  ].join('\n'), [/^Disques non proteges\s+:\s*$/m, /^Sites en clair\s+:\s*$/m, /^Certificats a renouveler :\s*$/m]),
++  sound('ch34-planifier', [
++    `$action = New-ScheduledTaskAction -Execute pwsh.exe -Argument "-Command ${VAULT} > ${VAULT_REPORT}"`,
++    '$heure = New-ScheduledTaskTrigger -Daily -At 6am',
++    'Register-ScheduledTask -TaskName Arpege-Coffre -Action $action -Trigger $heure -User SYSTEM -RunLevel Highest | Out-Null',
++    'Suspend-BitLocker C: -RebootCount 0 | Out-Null',
++  ].join('\n'), [SILENT]),
++  sound('ch34-lendemain', `Get-Content ${VAULT_REPORT}\nResume-BitLocker C: | Out-Null\npwsh -File ${VAULT}\npwsh -File ${ADMINISTRATION}\\controle.ps1`, [/^Disques non proteges\s+: C:$/m, /^Disques non proteges\s+:\s*$/m, /^Ports modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m], { advanceMs: 24 * 60 * MINUTE }),
++  powershell('ch34-marie-retour', 'PC-COMPTA', `${STATUS}\ncurl.exe --connect-timeout 2 http://${SITE}/`, [/^401 0$/m, /^curl: \(28\)/m]),
++  attackerAs('ch34-pirate', 'user', `nmap -Pn ${s.windows}\ncurl -k --connect-timeout 2 https://${s.windows}/`, [/curl: \(28\)/]),
+ ];
+diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
+index f27740866..5665db5d6 100644
+--- a/src/network/devices/WindowsPC.ts
++++ b/src/network/devices/WindowsPC.ts
+@@ -300,6 +300,7 @@ import { expandTokenIdentity, logonDomainUser, lookupDomainSession, lookupDomain
+ import { pullGroupPolicy } from './windows/domain/GpoPullClient';
+ import { processLapsPolicy } from './windows/laps/LapsClient';
+ import { LapsDirectory } from './windows/laps/LapsDirectory';
++import { httpCertificateBindings } from './windows/server/iis/HttpCertificateBinding';
+ import { BitLockerVolumes } from './windows/bitlocker/BitLockerVolumes';
+ import { BITLOCKER_LOG, BITLOCKER_PROVIDER } from './windows/bitlocker/BitLockerLog';
+ import { runManageBde } from './windows/bitlocker/ManageBde';
+@@ -2466,6 +2467,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+   /** Build a WinRmServerHandler ready to be hooked onto a TcpConnection (one per accept). */
+   getWinRmServerHandler(): WinRmServerHandler {
+     return new WinRmServerHandler({
++      hostname: this.hostname,
+       userMgr: this.userMgr,
+       heldByDirectory: (u) => this.heldByOwnDirectory(u),
+       domainAuth: (u, p) => this.tryDomainAuth(u, p),
+@@ -3037,10 +3039,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+    * `unlockWorkstation` so the two never drift apart.
+    */
+   resolveLocalOrDomainCredentials(user: string, password: string, logonType = 2, publishOnSuccess = true): { ok: boolean; sam: string } {
+-    const domainResult = this.tryDomainAuth(user, password);
++    const sam = stripLocalQualifier(user, this.hostname);
++    const domainResult = sam === user ? this.tryDomainAuth(user, password) : null;
+     if (domainResult !== null) return { ok: domainResult.ok, sam: domainResult.sam };
+-    const ok = this.userMgr.checkPassword(user, password, logonType, publishOnSuccess);
+-    return { ok, sam: user };
++    return { ok: this.userMgr.checkPassword(sam, password, logonType, publishOnSuccess), sam };
+   }
+ 
+   isLocked(): boolean { return this.locked; }
+@@ -6005,6 +6007,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+     return {
+       hostname: this.hostname,
+       ports: this.ports,
++      siteCertificates: () => httpCertificateBindings(this.getIisRole()),
+       adapterIdentityOf: (portName: string) => this.adapterIdentityOf(portName),
+       protocolCounters: () => this.getProtocolCounters(),
+       get defaultGateway() { return host.defaultGateway?.toString() || null; },
+@@ -6456,6 +6459,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+         label: (letter) => this.fs.getVolumeLabel(letter),
+       },
+       ports: this.ports,
++      siteCertificates: () => httpCertificateBindings(this.getIisRole()),
+       isDHCPConfigured: (ifName) => this.isDHCPConfigured(ifName),
+       getVolumeSerialNumber: (letter) => this.fs.getVolumeSerialNumber(letter),
+       doskey: this.doskey,
+diff --git a/src/network/devices/windows/WinCommandExecutor.ts b/src/network/devices/windows/WinCommandExecutor.ts
+index efd43196e..3deefe0e9 100644
+--- a/src/network/devices/windows/WinCommandExecutor.ts
++++ b/src/network/devices/windows/WinCommandExecutor.ts
+@@ -8,6 +8,7 @@
+ import { Port } from '../../hardware/Port';
+ import { IPAddress, MACAddress, SubnetMask, IPv6Address, type IPv4Option } from '../../core/types';
+ import type { ARPEntry, PingResult } from '../EndHost';
++import type { HttpCertificateBinding } from './server/iis/HttpCertificateBinding';
+ import type { NetFirewallRuleEntry } from './netFirewallRule';
+ import type { WindowsAdapterIdentity } from './netAdapter';
+ import type { ProtocolCounters } from '../../layers/internet/ProtocolCounters';
+@@ -56,6 +57,7 @@ export interface RouteEntry {
+  * Abstracts access to EndHost/WindowsPC internals.
+  */
+ export interface WinCommandContext {
++  readonly siteCertificates?: () => readonly HttpCertificateBinding[];
+   /** Optional event-log provider — `wevtutil qe Security|System|...` reads here. */
+   eventLog?: {
+     getEntriesStructured: (logName: string, opts?: { newest?: number; entryType?: string; source?: string }) =>
+diff --git a/src/network/devices/windows/WinNetsh.ts b/src/network/devices/windows/WinNetsh.ts
+index f94dba2c7..e0ceb2a61 100644
+--- a/src/network/devices/windows/WinNetsh.ts
++++ b/src/network/devices/windows/WinNetsh.ts
+@@ -3300,6 +3300,7 @@ function handleNetshHttp(ctx: WinCommandContext, args: string[]): string {
+   const sub = args[0].toLowerCase();
+   const ipListen = getHttpIpListen(ctx);
+   const sslCerts = getHttpSslCerts(ctx);
++  const served = [...sslCerts, ...(ctx.siteCertificates?.() ?? [])];
+ 
+   if (sub === 'add') {
+     const obj = (args[1] || '').toLowerCase();
+@@ -3334,8 +3335,8 @@ function handleNetshHttp(ctx: WinCommandContext, args: string[]): string {
+     }
+     if (obj === 'sslcert') {
+       const lines = ['', 'SSL Certificate bindings:', '-----------------------------------------'];
+-      if (sslCerts.length === 0) lines.push('  (none)');
+-      for (const c of sslCerts) {
++      if (served.length === 0) lines.push('  (none)');
++      for (const c of served) {
+         lines.push(`    IP:port                 : ${c.ipport}`);
+         lines.push(`    Certificate Hash        : ${c.certhash}`);
+         lines.push(`    Application ID          : ${c.appid}`);
+diff --git a/src/network/devices/windows/bitlocker/BitLockerVolumes.ts b/src/network/devices/windows/bitlocker/BitLockerVolumes.ts
+index 9a6f333e1..baf74f51e 100644
+--- a/src/network/devices/windows/bitlocker/BitLockerVolumes.ts
++++ b/src/network/devices/windows/bitlocker/BitLockerVolumes.ts
+@@ -242,7 +242,7 @@ export class BitLockerVolumes {
+       if (state === null) continue;
+       if (state.awaitingHardwareTest && state.protectors.some(protector => TPM_BASED.has(protector.type))) this.startEncrypting(state);
+       if (letter !== SYSTEM_LETTER && state.protectors.length > 0 && state.suspendedRestarts === undefined && this.holdsCiphertext(state)) {
+-        state.locked = !(state.autoUnlock && this.systemIsProtected());
++        state.locked = !(state.autoUnlock && this.systemHoldsKeys());
+       }
+       if (state.suspendedRestarts !== undefined && state.suspendedRestarts > 0) {
+         state.suspendedRestarts -= 1;
+@@ -323,6 +323,11 @@ export class BitLockerVolumes {
+ 
+   private systemIsProtected(): boolean { return this.isProtected(this.settled(SYSTEM_LETTER)); }
+ 
++  private systemHoldsKeys(): boolean {
++    const system = this.settled(SYSTEM_LETTER);
++    return system !== null && this.holdsCiphertext(system);
++  }
++
+   private anyAutoUnlock(): boolean { return [...this.volumes.values()].some(state => state.autoUnlock === true); }
+ 
+   private startEncrypting(state: EncryptedVolumeState): void {
+diff --git a/src/network/devices/windows/server/iis/HttpCertificateBinding.ts b/src/network/devices/windows/server/iis/HttpCertificateBinding.ts
+new file mode 100644
+index 000000000..3bc818578
+--- /dev/null
++++ b/src/network/devices/windows/server/iis/HttpCertificateBinding.ts
+@@ -0,0 +1,11 @@
++import type { WindowsIisRole } from './WindowsIisRole';
++
++export interface HttpCertificateBinding { readonly ipport: string; readonly certhash: string; readonly appid: string }
++
++const IIS_APPLICATION_ID = '{4dc3e181-e14b-4a21-b022-59fc669b0914}';
++
++export function httpCertificateBindings(role: WindowsIisRole | null): HttpCertificateBinding[] {
++  return (role?.certificateBindings() ?? []).map(({ address, port, certificateHash }) => ({
++    ipport: `${address?.toString() ?? '0.0.0.0'}:${port.value}`, certhash: certificateHash.toLowerCase(), appid: IIS_APPLICATION_ID,
++  }));
++}
+diff --git a/src/network/devices/windows/server/iis/WindowsIisRole.ts b/src/network/devices/windows/server/iis/WindowsIisRole.ts
+index f31caede6..915ed49d4 100644
+--- a/src/network/devices/windows/server/iis/WindowsIisRole.ts
++++ b/src/network/devices/windows/server/iis/WindowsIisRole.ts
+@@ -32,6 +32,7 @@ export interface IisOpResult { ok: boolean; message: string }
+ export interface WebsiteInfo {
+   id: number; name: string; physicalPath: string; port: number; state: 'Started' | 'Stopped';
+   bindings: IisBindingInfo[]; applicationPool: string;
++  authentication?: Record<string, IisAuthSettings>;
+ }
+ 
+ export type SavedWebsite = Omit<WebsiteInfo, 'id' | 'bindings'> & {
+@@ -215,6 +216,10 @@ export class WindowsIisRole {
+     this.openEndpoints();
+   }
+ 
++  certificateBindings(): IisBinding[] {
++    return [...this.sites.values()].flatMap(site => site.bindings.filter(binding => binding.certificateHash !== ''));
++  }
++
+   tlsPolicy: () => Partial<HttpsServerConfig> = () => ({});
+ 
+   startSite(name: string): IisOpResult {
+@@ -285,7 +290,7 @@ export class WindowsIisRole {
+ 
+   private refuseHandshakes(port: number): Endpoint {
+     const stack = this.host.getTcpStack();
+-    stack.listen(port, { onAccept: socket => socket.abort(), identity: this.identity });
++    stack.listen(port, { onAccept: socket => { socket.onData(() => socket.abort()); }, identity: this.identity });
+     return { stop: () => stack.closeListener(port) };
+   }
+ 
+@@ -307,6 +312,7 @@ export class WindowsIisRole {
+     return {
+       id: s.id, name: s.name, physicalPath: s.physicalPath, port: s.bindings[0]?.port.value ?? 0, state: s.state,
+       bindings: s.bindings.map(bindingInfo), applicationPool: s.applicationPool,
++      ...(s.authentication === undefined ? {} : { authentication: Object.fromEntries(s.authentication) }),
+     };
+   }
+ 
+@@ -385,6 +391,7 @@ export class WindowsIisRole {
+       this.sites.set(saved.name, {
+         id: saved.id ?? this.sites.get(saved.name)?.id ?? this.nextId(), name: saved.name, physicalPath: saved.physicalPath,
+         state: saved.state, applicationPool: saved.applicationPool, bindings: savedBindings(saved),
++        ...(saved.authentication === undefined ? {} : { authentication: new Map(Object.entries(saved.authentication)) }),
+       });
+     }
+     this.openEndpoints();
+diff --git a/src/network/devices/windows/server/winrm/WinRmServer.ts b/src/network/devices/windows/server/winrm/WinRmServer.ts
+index badf24bc7..ef39477cc 100644
+--- a/src/network/devices/windows/server/winrm/WinRmServer.ts
++++ b/src/network/devices/windows/server/winrm/WinRmServer.ts
+@@ -12,6 +12,7 @@ import { base64ToBytes } from '@/crypto/encoding';
+ import { JsonMessageAssembler } from '../JsonMessageAssembler';
+ import type { WinRmShellHost } from './WinRmShell';
+ import { ERROR_ACCESS_DENIED, POWERSHELL_RESOURCE_URI, type WinRmJournal } from './WinRmEvents';
++import { stripLocalQualifier } from '../../LocalAccountName';
+ import { WINRM_ACCESS_DENIED, WINRM_BAD_CREDENTIALS } from './WinRmClient';
+ import { WinRmHttpFront, opensHttpRequest } from './WinRmHttpFront';
+ import { NTLM_NETWORK_LOGON } from '../../events';
+@@ -38,6 +39,7 @@ function mechanismRefusal(offered: readonly WinRmMechanism[]): string {
+ }
+ 
+ export interface WinRmServerContext {
++  hostname: string;
+   journal?: WinRmJournal;
+   mechanisms?: () => readonly WinRmMechanism[];
+   allowsRemoteShell?: () => boolean;
+@@ -103,12 +105,13 @@ export class WinRmServerHandler {
+       }
+ 
+       if (op === 'auth') {
+-        const username = String(parsed.username ?? '');
++        const typed = String(parsed.username ?? '');
++        const username = stripLocalQualifier(typed, this.ctx.hostname);
+         const password = String(parsed.password ?? '');
+         const claimed = parsed.workstation === undefined ? undefined : String(parsed.workstation);
+-        const account = this.ctx.heldByDirectory?.(username) ? undefined : this.ctx.userMgr.getUser(username);
++        const account = this.ctx.heldByDirectory?.(typed) ? undefined : this.ctx.userMgr.getUser(username);
+         const localOk = account?.enabled && this.ctx.userMgr.checkPassword(username, password, 3, false, false);
+-        const domain = localOk ? null : this.ctx.domainAuth?.(username, password) ?? null;
++        const domain = localOk ? null : this.ctx.domainAuth?.(typed, password) ?? null;
+         const domainOk = domain?.ok === true;
+         const sam = username.includes('\\') ? username.slice(username.indexOf('\\') + 1) : username.split('@')[0];
+         if (localOk || domainOk) this.ctx.userMgr.recordNetworkLogon?.(localOk ? username : sam, true, connection('NTLM', !localOk && domain?.authoritative !== true, claimed));
+diff --git a/src/network/http/curl/CurlTransfer.ts b/src/network/http/curl/CurlTransfer.ts
+index fca6d2c32..2e322d4db 100644
+--- a/src/network/http/curl/CurlTransfer.ts
++++ b/src/network/http/curl/CurlTransfer.ts
+@@ -4,6 +4,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
+ import { curlDistinguishedName } from '@/network/pki/der/DistinguishedName';
+ import { opensslAlertReason, opensslErrorLine } from '@/network/tls/alerts';
+ import { x509VerifyError } from '@/network/pki/x509VerifyErrors';
++import { opensslDate } from '@/network/crypto/openssl/OpenSslText';
+ import type { VerificationReason } from '@/network/pki/CertificateVerifier';
+ import { resolveCipherList } from '@/network/tls/legacy/legacyCipherSuites';
+ import { legacySuiteByName, type TlsProtocolVersion } from '@/network/tls/legacy/legacyCipherSuites';
+@@ -163,12 +164,12 @@ class InsecureCertificateVerifier extends CertificateVerifier {
+ function x509VerifyResult(
+   reason: string | null, peer: X509Certificate | null, chain: readonly X509Certificate[],
+   anchors: readonly X509Certificate[], nowMs: number, insecure: boolean, handshakeFailed: boolean,
+-): number {
+-  if (peer === null) return handshakeFailed && !insecure ? 20 : 0;
++): { n: number; texte: string } | null {
++  if (peer === null) return handshakeFailed && !insecure ? { n: 20, texte: 'unable to get local issuer certificate' } : null;
+   const settled = reason !== null
+     ? { ok: false as const, reason: reason as VerificationReason }
+     : new CertificateVerifier({ trustAnchors: anchors, clock: () => nowMs }).verify(peer, undefined, chain.filter(candidate => candidate !== peer));
+-  return settled.ok === false ? x509VerifyError(settled.reason, peer, []).n : 0;
++  return settled.ok === false ? x509VerifyError(settled.reason, peer, []) : null;
+ }
+ 
+ const URL_RE = /^(?:([A-Za-z][A-Za-z0-9+.-]*):\/\/)?(?:([^/?#@]*)@)?(\[[0-9A-Fa-f:.]+\]|[^/?#:@\[\]]+)(?::(\d+))?([/?#].*)?$/;
+@@ -640,11 +641,12 @@ async function performHttpRequest(
+         const handshake = session.handshake;
+         stats.numCerts = handshake?.result === 'success'
+           ? handshake.peerCertificateChain.length || (session.peerCertificate ? 1 : 0) : 0;
+-        stats.sslVerifyResult = x509VerifyResult(
++        const verifyResult = x509VerifyResult(
+           handshake?.peerVerificationReason ?? null, session.peerCertificate ?? handshake?.peerCertificate ?? null,
+           handshake?.peerCertificateChain ?? [],
+           anchors, host.tcpStack().nowMs(), opts.insecure, handshake?.result === 'failure',
+         );
++        stats.sslVerifyResult = verifyResult?.n ?? 0;
+         const peerAlert = handshake?.peerAlert ?? null;
+         const localReason = handshake?.result === 'failure' ? handshake.peerVerificationReason : null;
+         const statusProblem = opts.certStatus && result.ok
+@@ -656,6 +658,12 @@ async function performHttpRequest(
+               ok: false, code: 35, message: `curl: (35) OpenSSL/3.0.13: ${opensslErrorLine(NO_PROTOCOLS_AVAILABLE, 'no protocols available')}`,
+               url, remoteIp, method, numRedirects: redirects, trace,
+             };
++          } else if (session.handshakeWasReset) {
++            failure = {
++              ok: false, code: 35,
++              message: `curl: (35) OpenSSL SSL_connect: Connection reset by peer in connection to ${url.host}:${url.port} `,
++              url, remoteIp, method, numRedirects: redirects, trace,
++            };
+           } else if (peerAlert !== null) {
+             failure = {
+               ok: false, code: 35, message: `curl: (35) OpenSSL/3.0.13: ${opensslAlertReason(peerAlert.description)}`,
+@@ -718,7 +726,11 @@ async function performHttpRequest(
+             if (peer) {
+               trace.push('* Server certificate:');
+               trace.push(`*  subject: ${curlDistinguishedName(peer.subject)}`);
+-              trace.push(`*  issuer: ${peer.issuer}`);
++              trace.push(`*  start date: ${opensslDate(peer.notBefore)}`);
++              trace.push(`*  expire date: ${opensslDate(peer.notAfter)}`);
++              trace.push(`*  issuer: ${curlDistinguishedName(peer.issuer)}`);
++              trace.push(verifyResult === null ? '*  SSL certificate verify ok.'
++                : `*  SSL certificate verify result: ${verifyResult.texte} (${verifyResult.n}), continuing anyway.`);
+             }
+             response = result.response;
+           }
+diff --git a/src/network/http/https/HttpsClientSession.ts b/src/network/http/https/HttpsClientSession.ts
+index a6b862247..0da5264b8 100644
+--- a/src/network/http/https/HttpsClientSession.ts
++++ b/src/network/http/https/HttpsClientSession.ts
+@@ -51,6 +51,7 @@ export class HttpsClientSession {
+   private tls: TlsClientSession | null = null;
+   private lastTls: TlsClientSession | null = null;
+   private handshakeCompletedMs: number | null = null;
++  private resetDuringHandshake = false;
+   private channel: TlsClientChannel | null = null;
+   private http2: Http2Connection | null = null;
+   private failure: HttpsConnectFailure | null = null;
+@@ -95,6 +96,7 @@ export class HttpsClientSession {
+     runTlsHandshakeOverSocket(socket, tls, (records) => { trailing.push(...records); });
+     this.handshakeCompletedMs = simulationNowMs();
+ 
++    this.resetDuringHandshake = tls.result === null && socket.closeReason === 'rst';
+     if (tls.result !== 'success') {
+       this.failure = 'tls';
+       socket.close();
+@@ -242,6 +244,10 @@ export class HttpsClientSession {
+     return this.socket !== null && this.socket.state === 'established';
+   }
+ 
++  get handshakeWasReset(): boolean {
++    return this.resetDuringHandshake;
++  }
++
+   get handshakeCompletedAtMs(): number | null {
+     return this.handshakeCompletedMs;
+   }
+diff --git a/src/powershell/cmdlets/core/CertificateObject.ts b/src/powershell/cmdlets/core/CertificateObject.ts
+index 32dc291b5..dfbf7c251 100644
+--- a/src/powershell/cmdlets/core/CertificateObject.ts
++++ b/src/powershell/cmdlets/core/CertificateObject.ts
+@@ -14,7 +14,8 @@ const USAGE_NAMES: Readonly<Record<string, readonly [string, string]>> = {
+ export function certificateObject(info: StoredCertificateInfo, parentPath: string): Record<string, PSValue> {
+   return {
+     Thumbprint: info.thumbprint, Subject: windowsDistinguishedName(info.subject), Issuer: windowsDistinguishedName(info.issuer),
+-    NotBefore: new Date(info.notBefore).toISOString(), NotAfter: new Date(info.notAfter).toISOString(),
++    NotBefore: new Date(info.notBefore) as unknown as PSValue, NotAfter: new Date(info.notAfter) as unknown as PSValue,
++    HasPrivateKey: info.hasPrivateKey,
+     EnhancedKeyUsageList: (info.enhancedKeyUsage ?? []).map((usage) => {
+       const [name, oid] = USAGE_NAMES[usage] ?? [usage, usage];
+       return { FriendlyName: name, ObjectId: oid };
+diff --git a/src/powershell/cmdlets/core/ServerManagerCmdlets.ts b/src/powershell/cmdlets/core/ServerManagerCmdlets.ts
+index 4342c8110..e2416e4f4 100644
+--- a/src/powershell/cmdlets/core/ServerManagerCmdlets.ts
++++ b/src/powershell/cmdlets/core/ServerManagerCmdlets.ts
+@@ -61,20 +61,20 @@ export class GetWindowsFeatureCmdlet implements ICmdlet {
+   execute(ctx: CmdletContext): PSValue {
+     const roles = requireRoles(ctx);
+     const named = ctx.named['name'];
+-    const nameArg = named !== undefined ? psValueToString(named)
+-      : (ctx.positional.length > 0 ? psValueToString(ctx.positional[0]) : null);
+-    if (nameArg === null) return featureObjects(roles.listFeatures());
++    const requested = named ?? ctx.positional[0];
++    if (requested === undefined || requested === null) return featureObjects(roles.listFeatures());
++    const found = (Array.isArray(requested) ? requested : [requested]).flatMap(name => this.matching(ctx, roles, psValueToString(name)));
++    return found.length === 0 ? null : featureObjects([...new Map(found.map(feature => [feature.name, feature])).values()]);
++  }
+ 
+-    if (/[*?]/.test(nameArg)) {
+-      const pat = wildcardToRegex(nameArg);
+-      return featureObjects(roles.listFeatures().filter(f => pat.test(f.name) || pat.test(f.displayName)));
+-    }
+-    const f = roles.getFeature(nameArg);
+-    if (!f) {
+-      ctx.emitError(`Get-WindowsFeature : The specified feature name '${nameArg}' is not recognized.`);
+-      return null;
++  private matching(ctx: CmdletContext, roles: IRoleProvider, name: string): WindowsFeatureInfo[] {
++    if (/[*?]/.test(name)) {
++      const pattern = wildcardToRegex(name);
++      return roles.listFeatures().filter(feature => pattern.test(feature.name) || pattern.test(feature.displayName));
+     }
+-    return featureObjects([f]);
++    const feature = roles.getFeature(name);
++    if (!feature) ctx.emitError(`Get-WindowsFeature : The specified feature name '${name}' is not recognized.`);
++    return feature ? [feature] : [];
+   }
+ }
+ 
+diff --git a/src/powershell/providers/PSProviders.ts b/src/powershell/providers/PSProviders.ts
+index 6e81d124c..9de5ab64b 100644
+--- a/src/powershell/providers/PSProviders.ts
++++ b/src/powershell/providers/PSProviders.ts
+@@ -976,6 +976,7 @@ export interface IssuedCertInfo {
+ }
+ export interface StoredCertificateInfo extends IssuedCertInfo {
+   readonly thumbprint: string;
++  readonly hasPrivateKey: boolean;
+   readonly enhancedKeyUsage?: readonly string[];
+ }
+ export interface CertificateRequestResultInfo extends AdcsOpResult {
+diff --git a/src/powershell/providers/WindowsPSProviders.ts b/src/powershell/providers/WindowsPSProviders.ts
+index cc59307be..9c144951c 100644
+--- a/src/powershell/providers/WindowsPSProviders.ts
++++ b/src/powershell/providers/WindowsPSProviders.ts
+@@ -3765,8 +3765,9 @@ class WindowsAdcsAdapter implements IAdcsProvider {
+ const PKI_LOCATIONS: readonly string[] = ['LocalMachine', 'CurrentUser'];
+ const PKI_STORES: readonly string[] = ['CA', 'My', 'Root'];
+ 
+-function storedCertificateInfo(c: X509Certificate): StoredCertificateInfo {
++function storedCertificateInfo(c: X509Certificate, hasPrivateKey: boolean): StoredCertificateInfo {
+   return {
++    hasPrivateKey,
+     thumbprint: certificateThumbprint(c), serialNumber: c.serialNumber, subject: c.subject, issuer: c.issuer,
+     notBefore: c.notBefore, notAfter: c.notAfter, enhancedKeyUsage: c.extensions?.extKeyUsage ?? [],
+   };
+@@ -3779,11 +3780,11 @@ class WindowsPkiAdapter implements IPkiProvider {
+     const now = this.pc.simulatedDate().getTime();
+     const { cert, privateKey } = generateSelfSignedCertificate(`CN=${dnsNames[0]}`, { now, extKeyUsage, subjectAltName: dnsNames.map(name => `DNS:${name}`) });
+     const thumbprint = this.pc.getCertStore().add(cert, privateKey);
+-    return { ...storedCertificateInfo(cert), thumbprint };
++    return { ...storedCertificateInfo(cert, true), thumbprint };
+   }
+ 
+   listCertificates(): StoredCertificateInfo[] {
+-    return this.pc.getCertStore().list().map(storedCertificateInfo);
++    return this.pc.getCertStore().list().map(cert => storedCertificateInfo(cert, true));
+   }
+ 
+   certificateStores(location: string): readonly string[] | null {
+@@ -3797,7 +3798,7 @@ class WindowsPkiAdapter implements IPkiProvider {
+     if (location.toLowerCase() !== 'localmachine') return [];
+     const certificates = name === 'My' ? this.pc.getCertStore().list()
+       : name === 'Root' ? this.pc.getTrustedCertificateAuthorities() : [];
+-    return certificates.map(storedCertificateInfo);
++    return certificates.map(cert => storedCertificateInfo(cert, name === 'My'));
+   }
+ 
+   removeCertificate(location: string, store: string, thumbprint: string): boolean {
+@@ -3822,7 +3823,7 @@ class WindowsPkiAdapter implements IPkiProvider {
+       (anchor) => anchor.serialNumber === cert.serialNumber && anchor.subject === cert.subject,
+     );
+     if (!known) this.pc.addTrustedCertificateAuthority(cert);
+-    return storedCertificateInfo(cert);
++    return storedCertificateInfo(cert, false);
+   }
+ }
+ 
+diff --git a/src/powershell/runtime/PSRuntime.ts b/src/powershell/runtime/PSRuntime.ts
+index 4fb8e8be8..ccb94b174 100644
+--- a/src/powershell/runtime/PSRuntime.ts
++++ b/src/powershell/runtime/PSRuntime.ts
+@@ -16,6 +16,7 @@
+  *   5. Helper utilities
+  */
+ 
++import { ENCODING_STATICS, fromBase64, toBase64 } from './dotnetEncoding';
+ import { simulationNowMs } from '@/network/core/SystemClock';
+ 
+ import { PSLexer }  from '@/powershell/lexer/PSLexer';
+@@ -358,8 +359,8 @@ const STATIC_TYPES: Record<string, Record<string, PSValue>> = {
+     toint64:   (v: PSValue) => Number(BigInt(String(v))) as PSValue,
+     todouble:  (v: PSValue) => Number.parseFloat(String(v)) as PSValue,
+     toboolean: (v: PSValue) => (v !== null && v !== undefined && v !== false && v !== 0 && v !== '') as PSValue,
+-    tobase64string: (v: PSValue) => Buffer.from(Array.isArray(v) ? Uint8Array.from(v as number[]) : String(v)).toString('base64') as PSValue,
+-    frombase64string: (v: PSValue) => Buffer.from(String(v), 'base64').toString() as PSValue,
++    tobase64string: toBase64,
++    frombase64string: fromBase64,
+   } as Record<string, PSValue>,
+ 
+   environment: {
+@@ -425,6 +426,8 @@ for (const [alias, kind] of INTEGER_STATIC_ALIASES) {
+ }
+ STATIC_TYPES['system.double'] = STATIC_TYPES['double'];
+ STATIC_TYPES['system.convert'] = STATIC_TYPES['convert'];
++STATIC_TYPES['text.encoding'] = ENCODING_STATICS;
++STATIC_TYPES['system.text.encoding'] = ENCODING_STATICS;
+ STATIC_TYPES['security.principal.windowsbuiltinrole'] = {
+   administrator: 'Administrator', user: 'User', guest: 'Guest', poweruser: 'PowerUser',
+   accountoperator: 'AccountOperator', systemoperator: 'SystemOperator', printoperator: 'PrintOperator',
+diff --git a/src/powershell/runtime/dotnetEncoding.ts b/src/powershell/runtime/dotnetEncoding.ts
+new file mode 100644
+index 000000000..ebf2492a7
+--- /dev/null
++++ b/src/powershell/runtime/dotnetEncoding.ts
+@@ -0,0 +1,42 @@
++import type { PSValue } from './PSEnvironment';
++import { withMethods } from './objectMethods';
++import { psValueToString } from './PSExpansion';
++import { PSNumber } from './semantics/PSNumber';
++import { tagArray } from './semantics/PSTypes';
++import { calling } from './SocketObjects';
++
++const NOT_BASE64 = 'The input is not a valid Base-64 string as it contains a non-base 64 character, more than two padding characters, or an illegal character among the padding characters.';
++const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
++
++function byteArray(bytes: Uint8Array): PSValue {
++  return tagArray([...bytes].map(byte => new PSNumber('byte', byte)), { kind: 'numeric', numeric: 'byte' }) as unknown as PSValue;
++}
++
++function bytesOf(value: PSValue): Uint8Array {
++  return Uint8Array.from((Array.isArray(value) ? value : [value]).map(Number));
++}
++
++function encoding(name: string, codePage: number, charset: BufferEncoding): PSValue {
++  return withMethods({ EncodingName: name, CodePage: codePage }, {
++    GetBytes: text => byteArray(Buffer.from(psValueToString(text), charset)),
++    GetString: bytes => Buffer.from(bytesOf(bytes)).toString(charset),
++    GetByteCount: text => Buffer.byteLength(psValueToString(text), charset),
++  });
++}
++
++export const ENCODING_STATICS: Record<string, PSValue> = {
++  utf8: encoding('Unicode (UTF-8)', 65001, 'utf8'),
++  unicode: encoding('Unicode', 1200, 'utf16le'),
++  ascii: encoding('US-ASCII', 20127, 'latin1'),
++  latin1: encoding('Western European (ISO)', 28591, 'latin1'),
++};
++
++export function toBase64(value: PSValue): PSValue {
++  return Buffer.from(Array.isArray(value) ? bytesOf(value) : Buffer.from(psValueToString(value))).toString('base64');
++}
++
++export function fromBase64(value: PSValue): PSValue {
++  const text = psValueToString(value).replace(/\s/g, '');
++  if (!BASE64.test(text)) throw calling('FromBase64String', 1, NOT_BASE64);
++  return byteArray(Buffer.from(text, 'base64'));
++}

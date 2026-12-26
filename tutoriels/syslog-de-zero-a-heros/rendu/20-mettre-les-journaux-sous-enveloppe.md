@@ -111,7 +111,7 @@ Le formulaire part à la préfecture. Notez bien ce qui voyage, et ce qui ne voy
 ```console
 root@srv-logs:/etc/rsyslog.tls# sshpass -p admin scp -o StrictHostKeyChecking=no srv-logs.csr user@pc-admin:
 Warning: Permanently added 'pc-admin' (ED25519) to the list of known hosts.
-srv-logs.csr                            100%   891     891B/s   00:00
+srv-logs.csr                                 100%  891     0.9KB/s   00:00
 ```
 
 La préfecture tamponne :
@@ -126,8 +126,8 @@ Et `SRV-LOGS` vient chercher sa carte, avec le certificat de l'autorité, qui lu
 
 ```console
 root@srv-logs:/etc/rsyslog.tls# sshpass -p admin scp user@pc-admin:srv-logs.crt user@pc-admin:autorite.crt .
-srv-logs.crt                            100%  1009     1009B/s   00:00
-autorite.crt                            100%  1151     1.1KB/s   00:00
+srv-logs.crt                                 100% 1009     1.0KB/s   00:00
+autorite.crt                                 100% 1151     1.1KB/s   00:00
 root@srv-logs:/etc/rsyslog.tls# openssl x509 -in srv-logs.crt -noout -subject -issuer -dates
 subject=CN = srv-logs
 issuer=CN = Autorite de la Brulerie
@@ -147,7 +147,7 @@ root@srv-web:/etc/rsyslog.tls# chgrp syslog srv-web.key
 root@srv-web:/etc/rsyslog.tls# chmod 640 srv-web.key
 root@srv-web:/etc/rsyslog.tls# sshpass -p admin scp -o StrictHostKeyChecking=no srv-web.csr user@pc-admin:
 Warning: Permanently added 'pc-admin' (ED25519) to the list of known hosts.
-srv-web.csr                             100%   887     887B/s   00:00
+srv-web.csr                                  100%  887     0.9KB/s   00:00
 ```
 
 ```console
@@ -158,8 +158,8 @@ subject=CN = srv-web
 
 ```console
 root@srv-web:/etc/rsyslog.tls# sshpass -p admin scp user@pc-admin:srv-web.crt user@pc-admin:autorite.crt .
-srv-web.crt                             100%  1009     1009B/s   00:00
-autorite.crt                            100%  1151     1.1KB/s   00:00
+srv-web.crt                                  100% 1009     1.0KB/s   00:00
+autorite.crt                                 100% 1151     1.1KB/s   00:00
 root@srv-web:/etc/rsyslog.tls# openssl verify -CAfile autorite.crt srv-web.crt
 srv-web.crt: OK
 ```

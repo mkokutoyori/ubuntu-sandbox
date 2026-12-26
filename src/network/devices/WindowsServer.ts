@@ -235,6 +235,8 @@ export class WindowsServer extends WindowsPC {
   /** PRD Phase 2 (§5 P2): Server Manager's role/feature model. */
   getRoleManager(): RoleManager { return this.roleManager; }
 
+  protected override hasImageBackup(): boolean { return this.roleManager.isInstalled('Windows-Server-Backup'); }
+
   /** PRD Phase 5 (§5 P5): the real AD DS directory, once `Install-ADDSForest` has promoted this server. */
   getDirectoryStore(): DirectoryStore | null { return this.directoryStore ?? null; }
 

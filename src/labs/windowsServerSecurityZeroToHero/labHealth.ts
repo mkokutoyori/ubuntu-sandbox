@@ -89,7 +89,7 @@ const endOfPartSix = (lab: string): readonly TutorialStep[] => [...endOfPartFour
   server('audit', 'auditpol /get "/category:Detailed Tracking,Object Access"', [/^\s+File System\s+Success and Failure$/m, /^\s+Process Creation\s+Success$/m]),
   server('journaux', 'Get-Content C:\\Administration\\controle.txt', [/^Audit modifie\s+:\s*$/m, /^Dernier envoi\s+: il y a \d+ minute/m]),
   server('administrateurs', 'net localgroup Administrators', [/^adm-tech$/m], { forbids: [/support/] }),
-  server('trace', 'net user passage Un-simple-passage-1 /add\nnet user passage /delete', [/The command completed successfully/]),
+  server('trace', 'net user passage Juste-une-minute-2 /add\nnet user passage /delete', [/The command completed successfully/]),
   linux('copie', 'SRV-SAUVEGARDE', `grep ' 4720 ' /var/log/distants/${ARPEGE.servers.windows}.log | grep -c 'passage'`, [/^1$/m], { advanceMs: 120_000 }),
 ])];
 
