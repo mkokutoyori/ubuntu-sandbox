@@ -281,6 +281,10 @@ export class DHCPServer implements IProtocolEngine {
   disable(): void { this.enabled = false; }
   isEnabled(): boolean { return this.enabled; }
 
+  private allocationStart: ((poolName: string, clientMAC?: string) => string | null) | null = null;
+
+  setAllocationStart(start: ((poolName: string, clientMAC?: string) => string | null) | null): void { this.allocationStart = start; }
+
   /** Set the server's own IP (used as Option 54: Server Identifier) */
   setServerIdentifier(ip: string): void { this.serverIdentifier = ip; }
   getServerIdentifier(): string { return this.serverIdentifier; }
@@ -1696,9 +1700,12 @@ export class DHCPServer implements IProtocolEngine {
     const maskNum = this.ipToNumber(pool.mask);
     const broadcastNum = (networkNum | ~maskNum) >>> 0;
 
-    // Iterate through all host addresses in the subnet
-    for (let ip = networkNum + 1; ip < broadcastNum; ip++) {
-      const ipStr = this.numberToIP(ip);
+    const first = networkNum + 1;
+    const hosts = broadcastNum - first;
+    const seed = this.allocationStart?.(pool.name, clientMAC) ?? null;
+    const offset = seed === null ? 0 : this.ipToNumber(seed) - first;
+    for (let step = 0; step < hosts; step++) {
+      const ipStr = this.numberToIP(first + ((offset + step) % hosts));
 
       if (this.isAvailableFor(ipStr, pool, clientMAC)) return ipStr;
     }

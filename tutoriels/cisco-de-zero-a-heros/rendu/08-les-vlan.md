@@ -54,7 +54,7 @@ SW-ACCUEIL(config-vlan)#name BILLETTERIE
 SW-ACCUEIL(config-vlan)#vlan 40
 SW-ACCUEIL(config-vlan)#name VISITEURS
 SW-ACCUEIL(config-vlan)#end
-*Jan  4 07:30:19.336: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:19.236: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Puis on y range les prises :
@@ -69,7 +69,7 @@ SW-ACCUEIL(config-if)#interface range FastEthernet0/2 - 3
 SW-ACCUEIL(config-if-range)#switchport mode access
 SW-ACCUEIL(config-if-range)#switchport access vlan 40
 SW-ACCUEIL(config-if-range)#end
-*Jan  4 07:30:19.336: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:19.236: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 - `switchport mode access` déclare que cette prise mène à **un poste**, et à un seul VLAN. Nous verrons l'autre mode au prochain chapitre ;
@@ -160,7 +160,7 @@ SW-ATELIER(config-if)#interface FastEthernet0/2
 SW-ATELIER(config-if)#switchport mode access
 SW-ATELIER(config-if)#switchport access vlan 99
 SW-ATELIER(config-if)#end
-*Jan  4 07:30:26.339: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:26.239: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios

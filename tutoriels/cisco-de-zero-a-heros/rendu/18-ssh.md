@@ -23,7 +23,7 @@ SW-ACCUEIL(config-line)#password orvalle
 SW-ACCUEIL(config-line)#login
 SW-ACCUEIL(config-line)#transport input telnet
 SW-ACCUEIL(config-line)#end
-*Jan  4 07:43:03.914: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:43:03.814: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 `line vty 0 4` désigne les **lignes virtuelles**, cinq portes numérotées de 0 à 4 par lesquelles on entre par le réseau. Elles sont à la console ce que le téléphone est au guichet.
@@ -50,7 +50,7 @@ Password:
 SW-ACCUEIL>enable
 Password:
 SW-ACCUEIL#show clock
-*07:43:42.917 UTC Mon Jan 4 2027
+*07:43:48.818 UTC Mon Jan 4 2027
 SW-ACCUEIL#exit
 Connection closed.
 Connection closed by foreign host.
@@ -102,7 +102,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-ACCUEIL(config)#crypto key generate rsa modulus 2048
 % Please define a domain-name first.
 SW-ACCUEIL(config)#end
-*Jan  4 07:44:05.020: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:44:09.820: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ::: error
@@ -123,7 +123,7 @@ SW-ACCUEIL(config)#ip ssh time-out 60
 SW-ACCUEIL(config)#ip ssh authentication-retries 3
 SW-ACCUEIL(config)#username adminreseau privilege 15 secret Ressort-1902
 SW-ACCUEIL(config)#end
-*Jan  4 07:44:05.020: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:44:09.820: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 - `modulus 2048` : la longueur de la clé. En dessous de 2048, on ne l'accepte plus nulle part ;
@@ -144,7 +144,7 @@ SW-ACCUEIL(config-line)#exit
 SW-ACCUEIL(config)#line vty 0 4
 SW-ACCUEIL(config-line)#no password
 SW-ACCUEIL(config-line)#end
-*Jan  4 07:44:05.020: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:44:09.820: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 `transport input ssh` ferme Telnet ; `login local` demande un nom **et** un mot de passe, pris dans la liste locale des comptes. Et l'on a étendu le réglage aux seize lignes, de 0 à 15 : un commutateur en a plus que cinq, et une porte oubliée est une porte ouverte.
@@ -243,7 +243,7 @@ tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 
 ```console
 root@pc-reseau:~# ssh 10.1.99.3 show clock
 (adminreseau@10.1.99.3) Password:
-*07:44:05.024 UTC Mon Jan 4 2027
+*07:44:09.825 UTC Mon Jan 4 2027
 ```
 
 ```console
@@ -276,7 +276,7 @@ SW-ACCUEIL(config-line)#transport input ssh
 SW-ACCUEIL(config-line)#exec-timeout 10 0
 SW-ACCUEIL(config-line)#access-class ADMINISTRATEURS in
 SW-ACCUEIL(config-line)#end
-*Jan  4 07:44:06.025: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:44:10.825: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Notez le mot `in`, et `access-class` au lieu d'`access-group` : on filtre l'accès **à l'équipement**, pas ce qui le traverse. Essayons depuis le serveur :
@@ -295,10 +295,9 @@ Connection to 10.1.99.3 22 port [tcp/ssh] succeeded!
 SW-ACCUEIL#show access-lists
 Standard IP access list ADMINISTRATEURS
     10 permit 10.1.99.0, wildcard bits 0.0.0.255 (1 match)
-    20 deny   any log (2 matches)
+    20 deny   any log (1 match)
 SW-ACCUEIL#show logging | include IPACCESSLOG
-*Jan  4 07:44:06.025: %SEC-6-IPACCESSLOGS: list ADMINISTRATEURS denied 10.1.50.20 1 packet
-*Jan  4 07:44:06.025: %SEC-6-IPACCESSLOGS: list ADMINISTRATEURS denied 10.1.50.20 1 packet
+*Jan  4 07:44:10.825: %SEC-6-IPACCESSLOGS: list ADMINISTRATEURS denied 10.1.50.20 1 packet
 ```
 
 `log`, à la fin de la seconde règle, a fait écrire le refus dans le journal, avec l'adresse du curieux. Une serrure qui prend des notes.
@@ -331,7 +330,7 @@ R-ORVALLE(config-line)#transport input ssh
 R-ORVALLE(config-line)#exec-timeout 10 0
 R-ORVALLE(config-line)#access-class ADMINISTRATEURS in
 R-ORVALLE(config-line)#end
-*Jan  4 07:44:06.025: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:44:10.825: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```console
@@ -386,7 +385,7 @@ SW-COEUR(config-line)#transport input ssh
 SW-COEUR(config-line)#exec-timeout 10 0
 SW-COEUR(config-line)#access-class ADMINISTRATEURS in
 SW-COEUR(config-line)#end
-*Jan  4 07:44:06.027: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:44:10.827: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -413,7 +412,7 @@ SW-ATELIER(config-line)#transport input ssh
 SW-ATELIER(config-line)#exec-timeout 10 0
 SW-ATELIER(config-line)#access-class ADMINISTRATEURS in
 SW-ATELIER(config-line)#end
-*Jan  4 07:44:06.027: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:44:10.827: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -440,7 +439,7 @@ R-SECOURS(config-line)#transport input ssh
 R-SECOURS(config-line)#exec-timeout 10 0
 R-SECOURS(config-line)#access-class ADMINISTRATEURS in
 R-SECOURS(config-line)#end
-*Jan  4 07:44:06.027: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:44:10.827: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```console
