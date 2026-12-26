@@ -32,7 +32,7 @@ root@srv-tilleuls:~# ls -l /root/.ssh/sauvegarde*
 -rw------- 1 root root 419 Dec 23 16:05 /root/.ssh/sauvegarde
 -rw-r--r-- 1 root root 104 Dec 23 16:05 /root/.ssh/sauvegarde.pub
 root@srv-tilleuls:~# scp /root/.ssh/sauvegarde.pub depot@192.168.20.20:
-sauvegarde.pub                          100%   104     104B/s   00:00
+sauvegarde.pub                               100%  104     0.1KB/s   00:00
 ```
 
 Côté coffre, voici le travail le plus intéressant du chapitre :
@@ -58,7 +58,7 @@ root@srv-sauvegarde:/home/depot# echo "restrict,from=\"192.168.20.10\",command=\
 root@srv-sauvegarde:/home/depot# chown -R depot: /home/depot/.ssh
 root@srv-sauvegarde:/home/depot# chmod 600 /home/depot/.ssh/authorized_keys
 root@srv-sauvegarde:/home/depot# cat /home/depot/.ssh/authorized_keys
-restrict,from="192.168.20.10",command="/usr/local/bin/recevoir-sauvegarde" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHI34NHdYEUUv7k6tDdn+afnJoD2k3WtyyPe40YAlCOh sauvegarde automatique
+restrict,from="192.168.20.10",command="/usr/local/bin/recevoir-sauvegarde" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBrAlwgVpKfbdkgRcHrxNPEY3Bw41ZcqMzEV257tQqth sauvegarde automatique
 ```
 
 Prenons-le en deux temps.
@@ -75,7 +75,7 @@ Vérifions. D'abord l'usage honnête, puis celui d'un pirate qui a volé la clé
 
 ```console
 root@srv-tilleuls:~# echo "ceci est un essai" | ssh -i /root/.ssh/sauvegarde depot@192.168.20.20 deposer
-recu : 2026-12-23_16-05-22.6HWse8.tar, 18 octets
+recu : 2026-12-23_16-05-17.t0f7X7.tar, 18 octets
 root@srv-tilleuls:~# ssh -i /root/.ssh/sauvegarde depot@192.168.20.20 "rm -rf /srv/depots" < /dev/null
 rien recu
 ```
@@ -83,7 +83,7 @@ rien recu
 ```console
 root@srv-sauvegarde:/home/depot# ls -l /srv/depots
 total 4
--rw------- 1 depot depot 18 Dec 23 16:05 2026-12-23_16-05-22.6HWse8.tar
+-rw------- 1 depot depot 18 Dec 23 16:05 2026-12-23_16-05-17.t0f7X7.tar
 root@srv-sauvegarde:/home/depot# rm /srv/depots/*
 ```
 
@@ -116,7 +116,7 @@ tar cf - dossiers.tgz.enc session.key.enc dossiers.sig | ssh -i /root/.ssh/sauve
 FIN
 root@srv-tilleuls:~# chmod 700 /usr/local/sbin/sauvegarde
 root@srv-tilleuls:~# sauvegarde
-recu : 2026-12-23_16-05-23.2wpX6e.tar, 977576 octets
+recu : 2026-12-23_16-05-17.knXCN7.tar, 977972 octets
 ```
 
 Vous reconnaissez presque tout. Les nouveautés sont dans les premières lignes, et elles méritent d'être recopiées dans tous vos scripts :
@@ -190,13 +190,13 @@ Reste à la rapporter. Par quel chemin ? Pas en ligne droite : le coffre n'a auc
 root@srv-sauvegarde:~/restauration# install -m 600 -o depot -g depot /root/restauration/dossiers.tgz /home/depot/
 root@srv-sauvegarde:~/restauration# rm -r /root/restauration
 root@srv-sauvegarde:~/restauration# ls -l /home/depot/dossiers.tgz
--rw------- 1 depot depot 263480 Dec 23 16:05 /home/depot/dossiers.tgz
+-rw------- 1 depot depot 263617 Dec 23 16:05 /home/depot/dossiers.tgz
 ```
 
 ```console
 user@pc-admin:~/ac$ scp depot@192.168.20.20:dossiers.tgz .
 Warning: Permanently added '192.168.20.20' (ED25519) to the list of known hosts.
-dossiers.tgz                            100% 263480     257.3KB/s   00:00
+dossiers.tgz                                 100%  257KB 257.4KB/s   00:00
 ```
 
 ```console
@@ -204,7 +204,7 @@ user@pc-admin:~/ac$ scp dossiers.tgz camille@srv-tilleuls:
 Clinique veterinaire des Tilleuls : acces reserve au personnel.
 Toute connexion est journalisee. Un acces non autorise est un delit
 (article 323-1 du Code penal).
-dossiers.tgz                            100% 263480     257.3KB/s   00:00
+dossiers.tgz                                 100%  257KB 257.4KB/s   00:00
 user@pc-admin:~/ac$ rm dossiers.tgz
 ```
 
@@ -258,7 +258,7 @@ Comptons. L'original est sur `SRV-TILLEULS`, la deuxième copie sur `SRV-SAUVEGA
 
 ```console
 root@srv-tilleuls:~# sauvegarde
-recu : 2026-12-23_16-06-24.ISjT7Q.tar, 979310 octets
+recu : 2026-12-23_16-06-18.ic0TkQ.tar, 976242 octets
 root@srv-tilleuls:~# stat -c "%a %U %n" /usr/local/sbin/sauvegarde /root/.ssh/sauvegarde
 700 root /usr/local/sbin/sauvegarde
 600 root /root/.ssh/sauvegarde
