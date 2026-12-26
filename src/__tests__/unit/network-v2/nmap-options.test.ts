@@ -102,9 +102,10 @@ describe('parseNmapArgs', () => {
     expect(parseNmapArgs(['-oG', 'grep.txt', 'x'], true).outputGreppable).toBe('grep.txt');
   });
 
-  it('-T4 est accepté sans effet fonctionnel', () => {
+  it('-T4 chooses the aggressive template and is not a target', () => {
     const o = parseNmapArgs(['-T4', 'x'], true);
     expect(o.targets).toEqual(['x']);
+    expect(o.timing.level).toBe(4);
   });
 
   it('-v est accepté', () => {
