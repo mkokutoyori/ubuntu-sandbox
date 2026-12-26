@@ -49,9 +49,13 @@ $body$
   const PIXELS_PER_MILLIMETRE = 96 / 25.4;
   const TEXT_WIDTH = 176 * PIXELS_PER_MILLIMETRE;
   const TEXT_HEIGHT = 257 * PIXELS_PER_MILLIMETRE;
+  const SHORT_LIST_HEIGHT = 70 * PIXELS_PER_MILLIMETRE;
   document.body.style.width = TEXT_WIDTH + 'px';
   for (const table of document.querySelectorAll('table')) {
     if (table.getBoundingClientRect().width > TEXT_WIDTH + 1) table.classList.add('crowded');
+  }
+  for (const list of document.querySelectorAll('body > ul, body > ol')) {
+    if (list.getBoundingClientRect().height < SHORT_LIST_HEIGHT) list.classList.add('short');
   }
   for (const paragraph of document.querySelectorAll('p')) {
     const next = paragraph.nextElementSibling;

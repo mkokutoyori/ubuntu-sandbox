@@ -1,6 +1,7 @@
 import { isScriptBlockValue } from '@/powershell/parser/PSASTNode';
 import { isPSCredential, isSecureStringValue, PS_CREDENTIAL_TYPE_NAME, SECURE_STRING_TYPE_NAME } from '@/powershell/credential/PSCredential';
 import { isTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
+import { OffsetDate } from '@/network/core/time/OffsetDate';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import { isHashtable } from '@/powershell/runtime/PSHashtable';
 import { describeScalarType, parseTypeName, typeSpecName } from './PSTypes';
@@ -14,6 +15,7 @@ export function describeObjectType(obj: PSValue): { name: string; fullName: stri
   }
   const scalar = describeScalarType(obj);
   if (scalar !== null) return scalar;
+  if (obj instanceof OffsetDate) return { name: 'DateTimeOffset', fullName: 'System.DateTimeOffset' };
   if (obj instanceof Date) return { name: 'DateTime', fullName: 'System.DateTime' };
   if (typeof obj === 'function') return { name: 'ScriptBlock', fullName: 'System.Management.Automation.ScriptBlock' };
   if (typeof obj !== 'object') return null;

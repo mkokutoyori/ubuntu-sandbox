@@ -1508,6 +1508,22 @@ export interface AuditRule {
   inherited?: boolean;
 }
 
+export interface FileAccessRule {
+  readonly principal: string;
+  readonly type: 'allow' | 'deny';
+  readonly permissions: string[];
+  readonly inherit: AceInheritFlag[];
+  readonly inherited: boolean;
+}
+
+export interface FileSecurityDescription {
+  readonly owner: string;
+  readonly group: string;
+  readonly isProtected: boolean;
+  readonly access: readonly FileAccessRule[];
+  readonly audit: readonly AuditRule[];
+}
+
 export interface IFileSystemProvider {
   /** Check if a path exists (file or directory). */
   exists(path: string): boolean;
@@ -1563,6 +1579,7 @@ export interface IFileSystemProvider {
   /** SACL — la liste d'audit, distincte de la DACL (`Get-Acl -Audit`). */
   getAudit?(path: string): AuditRule[];
   setAudit?(path: string, rules: AuditRule[]): boolean;
+  sddlOf?(security: FileSecurityDescription): string;
 }
 
 export interface IRegistryProvider {
@@ -1571,6 +1588,7 @@ export interface IRegistryProvider {
   childKeyInfos(path: string): RegistryKeyInfo[] | null;
   readRefusal(path: string): string | null;
   securityOf(path: string): RegistrySecurity | null;
+  sddlOf?(security: RegistrySecurity, group: string): string;
   secure(path: string, security: { readonly isProtected: boolean; readonly rules: readonly RegistryAce[] }): string;
   newItem(path: string, force: boolean): string;
   removeItem(path: string, recurse: boolean): string;

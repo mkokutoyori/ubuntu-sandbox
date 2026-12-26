@@ -62,6 +62,17 @@ export function shippedImagePath(file: string): string | undefined {
 const PROGRAM_EXTENSION = /\.(exe|com)$/i;
 const IMPLICIT_EXTENSIONS = ['.exe', '.com'];
 
+const RELEASE_FILE_VERSIONS: Readonly<Record<string, string>> = { 'pwsh.exe': '7.6.0.500' };
+const OPERATING_SYSTEM_DIRECTORY = 'c:\\windows\\system32';
+
+export function programFileVersion(path: string, osVersion: string): string {
+  const cut = path.lastIndexOf('\\');
+  const known = RELEASE_FILE_VERSIONS[path.slice(cut + 1).toLowerCase()];
+  if (known !== undefined) return known;
+  if (path.slice(0, cut).toLowerCase() !== OPERATING_SYSTEM_DIRECTORY || !STEM_BY_PATH.has(path.toLowerCase())) return '0.0.0.0';
+  return `${osVersion.split('.').slice(0, 3).join('.')}.1`;
+}
+
 export interface ProgramLookup {
   exists(path: string): boolean;
   normalize(path: string): string;

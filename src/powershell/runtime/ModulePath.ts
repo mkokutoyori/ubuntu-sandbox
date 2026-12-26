@@ -63,6 +63,9 @@ export interface InstalledModule {
   readonly version: string;
   readonly manifestPath: string;
   readonly exportedFunctions: readonly string[];
+  readonly exportedCmdlets: readonly string[];
+  readonly moduleType: 'Manifest' | 'Script' | 'Binary';
+  readonly compatibleEditions: readonly string[];
 }
 
 function manifestValue(manifest: string, key: string): string | null {
@@ -84,30 +87,57 @@ function compareVersions(left: string, right: string): number {
   return 0;
 }
 
+function moduleTypeOf(rootModule: string | undefined): InstalledModule['moduleType'] {
+  if (rootModule === undefined || rootModule === '') return 'Manifest';
+  return /\.psm1$/i.test(rootModule) ? 'Script' : 'Binary';
+}
+
 function readManifest(fs: ModuleFileSystem, name: string, manifestPath: string, folderVersion: string | null): InstalledModule | null {
   if (!fs.exists(manifestPath) || fs.isDirectory(manifestPath)) return null;
   const manifest = fs.readFile(manifestPath);
   const declared = manifestValue(manifest, 'ModuleVersion');
   const version = declared === null ? '0.0' : quotedStrings(declared)[0] ?? '0.0';
   if (folderVersion !== null && compareVersions(folderVersion, version) !== 0) return null;
-  const functions = manifestValue(manifest, 'FunctionsToExport');
-  return { name, version, manifestPath, exportedFunctions: functions === null ? [] : quotedStrings(functions) };
+  const listed = (key: string): string[] => quotedStrings(manifestValue(manifest, key) ?? '');
+  return {
+    name, version, manifestPath,
+    exportedFunctions: listed('FunctionsToExport'),
+    exportedCmdlets: listed('CmdletsToExport'),
+    moduleType: moduleTypeOf(listed('RootModule')[0] ?? listed('ModuleToProcess')[0]),
+    compatibleEditions: listed('CompatiblePSEditions'),
+  };
+}
+
+function moduleBases(modulePath: string): string[] {
+  return modulePath.split(PATH_SEPARATOR).map(trimmedEntry).filter(entry => entry !== '');
+}
+
+function modulesInFolder(fs: ModuleFileSystem, base: string, name: string): InstalledModule[] {
+  const folder = `${base}\\${name}`;
+  if (!fs.exists(folder) || !fs.isDirectory(folder)) return [];
+  const versions = fs.listDir(folder)
+    .map(entry => entry.name)
+    .filter(entry => /^\d+(\.\d+){1,3}$/.test(entry) && fs.isDirectory(`${folder}\\${entry}`))
+    .sort((left, right) => compareVersions(right, left));
+  return [
+    ...versions.map(version => readManifest(fs, name, `${folder}\\${version}\\${name}.psd1`, version)),
+    readManifest(fs, name, `${folder}\\${name}.psd1`, null),
+  ].filter(module => module !== null);
 }
 
 export function findInstalledModule(fs: ModuleFileSystem, modulePath: string, name: string): InstalledModule | null {
-  for (const base of modulePath.split(PATH_SEPARATOR).map(trimmedEntry).filter(entry => entry !== '')) {
-    const folder = `${base}\\${name}`;
-    if (!fs.exists(folder) || !fs.isDirectory(folder)) continue;
-    const versions = fs.listDir(folder)
-      .map(entry => entry.name)
-      .filter(entry => /^\d+(\.\d+){1,3}$/.test(entry) && fs.isDirectory(`${folder}\\${entry}`))
-      .sort((left, right) => compareVersions(right, left));
-    for (const version of versions) {
-      const found = readManifest(fs, name, `${folder}\\${version}\\${name}.psd1`, version);
-      if (found !== null) return found;
-    }
-    const unversioned = readManifest(fs, name, `${folder}\\${name}.psd1`, null);
-    if (unversioned !== null) return unversioned;
+  for (const base of moduleBases(modulePath)) {
+    const [newest] = modulesInFolder(fs, base, name);
+    if (newest !== undefined) return newest;
   }
   return null;
+}
+
+export function installedModules(fs: ModuleFileSystem, modulePath: string): InstalledModule[] {
+  return moduleBases(modulePath)
+    .filter(base => fs.exists(base) && fs.isDirectory(base))
+    .flatMap(base => fs.listDir(base)
+      .map(entry => entry.name)
+      .sort((left, right) => left.localeCompare(right))
+      .flatMap(name => modulesInFolder(fs, base, name)));
 }
