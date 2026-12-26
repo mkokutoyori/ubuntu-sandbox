@@ -1,6 +1,6 @@
 ## Les services inutiles
 
-Le serveur est à jour, son antivirus est réveillé. Il reste un défaut plus discret : il en fait trop. Il cherche des manettes Bluetooth dans une salle sans fenêtre, il télécharge des cartes routières pour un ordinateur qui ne bouge jamais, et il attend depuis trois ans qu'on lui demande d'imprimer.
+Le serveur est à jour, son antivirus est réveillé. Il reste un défaut plus discret : il en fait trop. Il cherche des manettes Bluetooth dans une salle sans fenêtre, il télécharge des cartes routières pour un ordinateur qui ne bouge jamais, et il attend depuis des années qu'on lui demande d'imprimer.
 
 Un programme qui tourne occupe de la mémoire, ce qui n'est pas bien grave. Mais il a aussi des failles, comme tous les programmes, et cela l'est davantage. La mise à jour bouche le trou une fois qu'il est connu. **Arrêter ce qui ne sert pas** bouche aussi ceux que personne n'a encore trouvés.
 
@@ -120,7 +120,7 @@ Une liste trouvée dans un livre, celui-ci compris, n'est pas faite pour **votre
 
 ### Vérifier, et savoir revenir
 
-Troisième temps : le serveur fait-il toujours son travail ? Nous avons un inventaire des ports depuis le chapitre 15, profitons-en :
+Troisième temps : le serveur fait-il toujours son travail ? Nous avons un inventaire des ports depuis le chapitre 16, profitons-en :
 
 {{step:ch20-ports}}
 
@@ -128,7 +128,7 @@ Silence : les mêmes portes sont ouvertes qu'avant. Et le partage de Marie ?
 
 {{step:ch20-partage}}
 
-Tout va bien. Au bout d'une semaine, pourtant, le technicien se plaint : quand il branche une clé USB sur le serveur, Windows ne lui propose plus rien. C'était le travail de `ShellHWDetection`. Vous pourriez lui répondre qu'on ne branche pas de clé USB sur un serveur. Vous pouvez aussi montrer que vous avez pris une photo :
+Tout va bien. Un peu plus tard, pourtant, le technicien se plaint : quand il branche une clé USB sur le serveur, Windows ne lui propose plus rien. C'était le travail de `ShellHWDetection`. Vous pourriez lui répondre qu'on ne branche pas de clé USB sur un serveur. Vous pouvez aussi montrer que vous avez pris une photo :
 
 {{step:ch20-retour}}
 
@@ -160,7 +160,7 @@ Le service `CopieNuit` a démarré le programme **de Julien**, avec les droits d
 Mais le chemin du service est toujours le bon ! Comment Windows a-t-il pu se tromper de fichier ?
 :::
 
-Le chemin contient des espaces, et rien ne dit où il s'arrête. `copie nuit\copie.exe` pourrait être le nom du programme, ou bien l'argument d'un programme nommé `C:\Outils`. Windows essaie donc, dans l'ordre :
+Le chemin contient des espaces, et rien ne dit où il s'arrête. `Cabinet\copie nuit\copie.exe` pourrait être la suite du nom, ou bien l'argument d'un programme nommé `C:\Outils`. Windows essaie donc, dans l'ordre :
 
 1. `C:\Outils.exe`
 2. `C:\Outils Cabinet\copie.exe`

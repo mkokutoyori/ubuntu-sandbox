@@ -1,6 +1,6 @@
 ## Les droits NTFS
 
-Reprenons notre immeuble de bureaux. Le badge (le compte) vous fait entrer dans le bâtiment. Mais à l'intérieur, chaque porte a sa propre serrure, et sur chaque porte est affichée une petite liste : « la direction peut entrer, la comptabilité peut entrer, les autres non ». Cette liste, sur un serveur Windows, s'appelle une **ACL**, et chaque dossier, chaque fichier en possède une.
+Reprenons notre immeuble de bureaux. Le badge (le compte) vous fait entrer dans le bâtiment. Mais à l'intérieur, chaque porte a sa propre serrure, et sur chaque porte est affichée une petite liste : « la direction peut entrer, la comptabilité peut entrer, les autres non ». Cette liste, sur un serveur Windows, s'appelle une **ACL**, et chaque dossier, chaque fichier en possède une. C'est **NTFS**, le système de fichiers de Windows, c'est-à-dire sa façon de ranger les données sur le disque, qui la conserve et la fait respecter.
 
 Dans ce chapitre, nous allons apprendre à lire ces listes, comprendre comment elles se transmettent d'un dossier à ce qu'il contient, et surtout fermer le dossier `C:\Compta` à tous ceux qui n'ont rien à y faire.
 
@@ -42,7 +42,7 @@ Les drapeaux, eux, disent **à qui l'entrée se transmet** :
 | `(NP)` | *No propagate* : la transmission s'arrête aux enfants directs |
 | `(I)` | *Inherited* : cette entrée n'a pas été posée ici, elle a été **héritée** du dossier parent |
 
-Relisez maintenant la racine. Les administrateurs et `SYSTEM` ont le contrôle total, partout (`(OI)(CI)`). Les membres de `Users` peuvent lire partout. Et le groupe spécial `Authenticated Users`, « toute personne qui a ouvert une session », peut **créer des dossiers** à la racine (`AD`, *append data*), et **modifier** tout ce qui se trouve dessous (`(OI)(CI)(IO)(M)`).
+Relisez maintenant la racine. Les administrateurs et `SYSTEM`, le compte sous lequel tourne Windows lui-même, ont le contrôle total, partout (`(OI)(CI)`). Les membres de `Users` peuvent lire partout. Et le groupe spécial `Authenticated Users`, « toute personne qui a ouvert une session », peut **créer des dossiers** à la racine (`AD`, *append data*), et **modifier** tout ce qui se trouve dessous (`(OI)(CI)(IO)(M)`).
 
 ### L'héritage
 
@@ -75,7 +75,7 @@ Julien a récupéré le fichier sans la moindre difficulté.
 On retrouve nos cinq lignes, avec une colonne `IsInherited` qui joue le rôle du `(I)` d'`icacls`.
 
 ::: info
-Et ce `-536805376` à la place d'un droit ? C'est la deuxième entrée d'`Authenticated Users`, celle qui ne fait que se transmettre. Elle est enregistrée sous une forme « générique », que .NET ne sait pas traduire en mots ; il affiche donc le nombre brut. Ce n'est pas une erreur, et vous le verrez sur tous les serveurs Windows du monde.
+Et ce `-536805376` à la place d'un droit ? C'est la deuxième entrée d'`Authenticated Users`, celle qui ne fait que se transmettre. Elle est enregistrée sous une forme « générique », que PowerShell ne sait pas traduire en mots ; il affiche donc le nombre brut. Ce n'est pas une erreur, et vous le verrez sur tous les serveurs Windows du monde.
 :::
 
 ### Fermer le dossier de la compta
@@ -121,7 +121,7 @@ Enfin, un fichier créé plus tard dans le dossier reçoit automatiquement les b
 
 ### Refuser plutôt qu'accorder ?
 
-Vous avez peut-être remarqué la ligne `/deny` dans l'aide d'`icacls`. Une entrée de **refus** l'emporte toujours sur une entrée d'autorisation : si Julien était membre de `Comptables` mais visé par un refus, il serait refusé.
+`icacls` accepte aussi, à la place de `/grant`, une option `/deny`. Une entrée de **refus** l'emporte toujours sur une entrée d'autorisation : si Julien était membre de `Comptables` mais visé par un refus, il serait refusé.
 
 C'est tentant, mais c'est presque toujours une mauvaise idée. Les refus rendent les droits difficiles à lire (« pourquoi Paul n'a-t-il pas accès alors qu'il est dans le bon groupe ? »), et ils piègent souvent ceux qui ne s'y attendaient pas, des administrateurs compris. La bonne méthode est celle que nous venons d'appliquer : **ne rien accorder d'autre que le nécessaire**. Ce qui n'est pas accordé est refusé.
 

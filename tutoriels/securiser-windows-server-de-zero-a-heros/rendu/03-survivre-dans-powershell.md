@@ -189,11 +189,11 @@ Enabled          : True
 PasswordRequired : True
 ```
 
-On comprend mieux pourquoi « objet » : le compte de Marie a un nom, un nom complet, une description, un état… et d'autres propriétés encore (son SID, la date de son mot de passe), que nous exploiterons au chapitre 6.
+On comprend mieux pourquoi « objet » : le compte de Marie a un nom, un nom complet, une description, un état… et d'autres propriétés encore (son SID, la date de son mot de passe), que nous exploiterons aux chapitres 5 et 6.
 
 ### Garder une trace : exporter
 
-Un administrateur doit souvent **fournir un rapport** : la liste des comptes à un auditeur, par exemple. PowerShell sait exporter n'importe quel résultat au format CSV (que lira Excel) ou JSON :
+Un administrateur doit souvent **fournir un rapport** : la liste des comptes à un auditeur, par exemple. PowerShell sait exporter n'importe quel résultat au format CSV, que lira Excel, avec `Export-Csv`, ou au format JSON avec `ConvertTo-Json` :
 
 ```powershell
 PS C:\> Get-LocalUser | Select-Object Name,Enabled | Export-Csv C:\comptes.csv -NoTypeInformation

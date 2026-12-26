@@ -65,7 +65,7 @@ Le port de SSH est le **22**. La règle ne précise aucune adresse : tout le mon
 
 ### À qui parlons-nous ?
 
-Vous vous rappelez le chapitre 1 : tout ce qui traverse le réseau peut être intercepté. Avant de donner un mot de passe à un serveur, il faut donc être sûr que c'est le bon. Pour cela, chaque serveur SSH fabrique à son premier démarrage une **clé d'hôte**, sa carte d'identité. Elle est longue ; on en compare un résumé, l'**empreinte**. Lisons-la sur la console du serveur, là où personne ne peut nous mentir :
+Vous vous rappelez le chapitre 8 : ce qui traverse le réseau peut être intercepté. Avant de donner un mot de passe à un serveur, il faut donc être sûr que c'est le bon. Pour cela, chaque serveur SSH fabrique à son premier démarrage une **clé d'hôte**, sa carte d'identité. Elle est longue ; on en compare un résumé, l'**empreinte**. Lisons-la sur la console du serveur, là où personne ne peut nous mentir :
 
 ```powershell
 PS C:\Users\Administrator> ssh-keygen -lf C:\ProgramData\ssh\ssh_host_ed25519_key.pub
@@ -92,7 +92,7 @@ SSH ne connaît pas encore ce serveur, et il nous demande si l'empreinte est la 
 Presque tout le monde répond `yes` sans regarder. C'est pourtant la seule question qui vous protège d'un pirate placé entre vous et le serveur. Si l'empreinte ne correspond pas, on répond `no` et on cherche pourquoi.
 :::
 
-Nous voilà dans l'invite de commandes `cmd` du serveur. Regardons qui nous sommes, puis repartons :
+Nous voilà dans l'invite de commandes `cmd` du serveur. Regardons qui nous sommes, puis repartons (`findstr` est le `Select-String` de `cmd` : il ne garde que les lignes qui contiennent un mot) :
 
 ```powershell
 C:\Users\adm-tech>hostname
@@ -319,7 +319,7 @@ Status   Name               DisplayName
 Running  sshd               OpenSSH SSH Server
 ```
 
-Avant de crier victoire, le réflexe de tout administrateur : vérifier qu'il peut **encore entrer**.
+Avant de crier victoire, le réflexe de tout administrateur : vérifier qu'il peut **encore entrer**, et garder sa console ouverte sur le serveur tant que l'essai n'a pas réussi.
 
 ```powershell
 PS C:\Users\User> ssh adm-tech@192.168.20.10 hostname

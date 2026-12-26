@@ -4,7 +4,7 @@ Un serveur bien entretenu se dérègle de deux façons : lentement, tout seul, o
 
 ### Le cahier des charges
 
-Vendredi matin. Le patron trouve que « l'ordinateur rame ». Son cousin, qui s'y connaît, passe au cabinet avec une clé USB et un tutoriel vidéo intitulé *Boostez votre Windows en 8 commandes*. On lui ouvre la session `Administrator`. Vous étiez en congé.
+Mardi matin. Le patron trouve que « l'ordinateur rame ». Son cousin, qui s'y connaît, passe au cabinet avec une clé USB et un tutoriel vidéo intitulé *Boostez votre Windows en 8 commandes*. On lui ouvre la session `Administrator`. Vous étiez en congé.
 
 C'est encore vous qui jouez son rôle. Tapez ses commandes sur `SRV-ARPEGE`, **sans les lire de trop près** : ce serait lire la fin du roman.
 
@@ -105,11 +105,11 @@ Message     : Microsoft Defender Antivirus configuration changed. If this event 
  	New value: HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths\C:\Users\Public = 0x0
 ```
 
-Trois mauvaises nouvelles en une commande :
+Trois mauvaises nouvelles d'un coup :
 
 - la protection est active, mais une **exclusion** l'empêche de regarder dans `C:\Users\Public`, justement là où dort `turbo.exe` ;
 - à côté de lui, un `cle.com` venu de la clé USB, que personne n'a examiné ;
-- les signatures ont six jours. Elles en avaient un quand vous êtes parti : elles n'ont plus bougé depuis.
+- les signatures ont cinq jours. Elles étaient du matin même quand vous êtes parti : elles n'ont plus bougé depuis.
 
 « Rien à signaler » ne vaut que si l'antivirus a le droit de regarder. L'exclusion est le réglage préféré des intrus, parce que tous les voyants restent verts.
 

@@ -1,6 +1,6 @@
 ## Un compte pour chacun
 
-L'hôtel a sa réception. Il lui manque des clients. Dans ce chapitre, Marie, Paul et Sophie reçoivent **un** compte, qui les suivra partout, et nous découvrons comment le serveur les reconnaît sans jamais voir passer leur mot de passe.
+L'hôtel a sa réception. Il lui manque des clients. Dans ce chapitre, Marie, Paul et Sophie reçoivent **un** compte, qui les suivra partout, et nous découvrons comment le serveur les reconnaît sans jamais voir passer leur mot de passe. (Oui, Paul est de retour : son nouvel employeur imprimait tout. Il tient maintenant l'accueil et les rendez-vous, plus la comptabilité.)
 
 ### Trois comptes, une bonne fois
 
