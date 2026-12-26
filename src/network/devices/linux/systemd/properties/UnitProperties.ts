@@ -1,3 +1,4 @@
+import { isTransientFile } from '../UnitLookupPaths';
 import { unitScheduling } from '../UnitScheduling';
 import { signalNumber } from '@/bash/runtime/Signals';
 import type { FinishedCommand, LinuxService } from '../../service/LinuxService';
@@ -83,7 +84,7 @@ const NAMESPACES = ['cgroup', 'ipc', 'net', 'mnt', 'pid', 'user', 'uts'];
 const LOG_LEVELS = ['emerg', 'alert', 'crit', 'err', 'warning', 'notice', 'info', 'debug'];
 const LOG_FACILITIES = ['kern', 'user', 'mail', 'daemon', 'auth', 'syslog', 'lpr', 'news', 'uucp', 'cron', 'authpriv', 'ftp'];
 
-const CHOICES: Readonly<Record<string, readonly [fallback: string, choices: readonly string[]]>> = {
+export const UNIT_PROPERTY_CHOICES: Readonly<Record<string, readonly [fallback: string, choices: readonly string[]]>> = {
   TimeoutStartFailureMode: ['terminate', FAILURE_MODES],
   TimeoutStopFailureMode: ['terminate', FAILURE_MODES],
   DevicePolicy: ['auto', ['auto', 'closed', 'strict']],
@@ -576,7 +577,7 @@ const READINGS: Readonly<Record<string, Reading>> = {
   Conditions: always(UNPRINTABLE_STRUCTURE),
   Asserts: always(UNPRINTABLE_STRUCTURE),
   LoadError: loadError,
-  Transient: always(false),
+  Transient: ({ unit }) => unit !== null && isTransientFile(unit.loadedFrom),
   Perpetual: always(false),
   InvocationID: ({ invocationId }) => text(invocationId),
   Refs: always([]),
@@ -586,7 +587,7 @@ function genericValue({ name, signature }: PropertyDeclaration, { settings }: Un
   if (name.startsWith('Limit')) return unitLimit(settings, name);
   switch (signature) {
     case 'b': return settings.boolean(name, TRUE_BY_DEFAULT.has(name));
-    case 's': return CHOICES[name] === undefined ? settings.text(name) : settings.choice(name, ...CHOICES[name]);
+    case 's': return UNIT_PROPERTY_CHOICES[name] === undefined ? settings.text(name) : settings.choice(name, ...UNIT_PROPERTY_CHOICES[name]);
     case 'as': return settings.words(name);
     case 'u': return name.endsWith('Mode') ? settings.mode(name, DEFAULT_DIRECTORY_MODE) : settings.integer(name, NUMBERS[name] ?? 0);
     case 'i': case 'x': return settings.integer(name, NUMBERS[name] ?? 0);

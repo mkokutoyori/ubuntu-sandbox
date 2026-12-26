@@ -2034,7 +2034,7 @@ export abstract class EndHost extends Equipment {
    * matches real `arping -A`, which announces via an unsolicited ARP REPLY
    * instead. Returns false if the interface has no cable attached.
    */
-  sendGratuitousArp(ifName: string, ip: IPAddress, mode: 'request' | 'reply' = 'request'): boolean {
+  sendGratuitousArp(ifName: string, ip: IPAddress, mode: 'request' | 'reply' = 'request', target: IPAddress = ip): boolean {
     const port = this.ports.get(ifName);
     if (!port || !port.isConnected()) return false;
     const gratuitousARP: ARPPacket = {
@@ -2043,7 +2043,7 @@ export abstract class EndHost extends Equipment {
       senderMAC: port.getMAC(),
       senderIP: ip,
       targetMAC: MACAddress.broadcast(),
-      targetIP: ip,
+      targetIP: target,
     };
     this.sendFrame(ifName, {
       srcMAC: port.getMAC(),

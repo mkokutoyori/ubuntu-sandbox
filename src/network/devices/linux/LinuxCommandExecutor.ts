@@ -5,7 +5,9 @@ import { authorizedCommand, managerCallsOf, withRefusals, type ManagerCall } fro
 import { POLKIT_ADMIN_GROUPS, POLKIT_AGENT_TAG, POLKIT_PAM_SERVICE, type PolkitDecision, type PolkitIdentity } from './polkit/Polkit';
 import type { PolkitChallenge } from './interaction/PolkitInteraction';
 import { EXIT_EXEC } from './systemd/ExitStatus';
-import { UnitPrograms } from './systemd/UnitPrograms';
+import { UnitPrograms, type ClientStreams } from './systemd/UnitPrograms';
+import { TRANSIENT_DIR } from './systemd/UnitLookupPaths';
+import { SystemBus } from './systemd/SystemBus';
 import { UnitProcesses, type LoadedProgram, type ProcessAccount, type ProcessContext, type ProcessLaunch, type UnitProcessMachine } from './systemd/UnitProcesses';
 import type { UnitTimers } from './systemd/ServiceRuns';
 import { finishedProgram, loneCommand, type NetworkAnswer } from './process/SteppedProcess';
@@ -301,6 +303,10 @@ import {
 import { FSTAB_PATH, renderFstab } from './fs/FstabFile';
 import { mountIsNetwork } from './fs/NetworkMount';
 import { unitNameFromPath } from './systemd/UnitName';
+import { installedVersionIn } from './packages/PackageState';
+import { systemdVersionText } from './systemd/SystemdVersion';
+import { planSystemdCat, streamPreamble, systemdCatHelp, SYSTEMD_CAT_VALUED_OPTIONS, type JournalStreamRequest, type SystemdCatPlan } from './commands/system/SystemdCat';
+import { ToolFailure } from './commands/system/SystemdTool';
 import { SysfsTree } from './Sysfs';
 import { renderNetstatInterfaces, renderNetstatRoutes } from './LinuxNetCommands';
 import { PacketCaptureLog } from './network/PacketCaptureLog';
@@ -351,7 +357,7 @@ import { atPermission } from './at/AtPermissions';
 import { AtSpool } from './at/AtSpool';
 import { PortActivityLogProjection, type LinuxLinkState } from './ports/PortActivityLogProjection';
 import { LinuxProcessManager, kernelComm, type ProcessInfo, type Signal, SIGNAL_NUMBERS } from './LinuxProcessManager';
-import { isVendorDaemon, LinuxServiceManager } from './LinuxServiceManager';
+import { isVendorDaemon, LinuxServiceManager, type OperationResult } from './LinuxServiceManager';
 import { jobFailedMessage } from './systemd/DependencyGraph';
 import { managerConditionHost } from './systemd/conditions/LinuxConditionHost';
 import { runPstree } from './PstreeCommand';
@@ -573,7 +579,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   'expr', 'seq', 'od', '[',
   'less', 'diff', 'cmp', 
   // Text streams
-  'tac', 'nl', 'paste', 'comm', 'join', 'factor', 'tsort', 'strings', 'ptx', 'stdbuf', 'shuf', 'csplit', 'numfmt', 'shred', 'dircolors', 'shred', 'link', 'unlink', 'pathchk', 'hostid', 'md5sum', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum', 'b2sum', 'sum', 'fold', 'expand', 'unexpand', 'fmt', 'pr',
+  'tac', 'nl', 'paste', 'comm', 'join', 'factor', 'tsort', 'strings', 'ptx', 'stdbuf', 'systemd-cat', 'shuf', 'csplit', 'numfmt', 'shred', 'dircolors', 'shred', 'link', 'unlink', 'pathchk', 'hostid', 'md5sum', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum', 'b2sum', 'sum', 'fold', 'expand', 'unexpand', 'fmt', 'pr',
   'column', 'split', 'base64', 'base32', 'basenc', 'cksum', 'xxd', 'bc', 'yes', 'tree', 'cal',
   // Shell builtins and basics
   'echo', 'printf', 'pwd', 'bash', 'sh', 'export', 'unset', 'source',
@@ -589,7 +595,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   // Lookup
   'which', 'whereis', 'command', 'locate', 'updatedb', 'man', 'whatis', 'apropos', 'mandb', 'manpath',
   // System / processes / time
-  'crontab', 'run-parts', 'at', 'atq', 'atrm', 'batch', 'anacron', 'systemd-analyze', 'systemd-id128', 'clear', 'reset', 'date', 'uptime', 'umask', 'ulimit', 'true', 'false',
+  'crontab', 'run-parts', 'at', 'atq', 'atrm', 'batch', 'anacron', 'systemd-analyze', 'systemd-cgls', 'systemd-detect-virt', 'systemd-escape', 'systemd-id128', 'systemd-path', 'systemd-run', 'clear', 'reset', 'date', 'uptime', 'umask', 'ulimit', 'true', 'false',
   'runlevel', 'hostnamectl', 'timedatectl', 'localectl',
   'exit', 'help', 'ps', 'top', 'htop', 'free', 'vmstat', 'mpstat', 'pidstat', 'iostat', 'dstat', 'df', 'du', 'mount', 'umount', 'findmnt',
   'pkill', 'pgrep', 'pstree', 'pidof', 'killall',
@@ -845,7 +851,7 @@ const RAW_STDOUT_COMMANDS: ReadonlySet<string> = new Set(['lsnrctl', 'run-parts'
   'gzip', 'gunzip', 'zcat', 'zgrep', 'zegrep', 'zfgrep', 'bzip2', 'bunzip2', 'bzcat', 'xz', 'unxz', 'xzcat', 'zstd',
   'curl', 'wget', 'openssl', 'nc', 'ncat', 'ssh', 'scp', 'sftp', 'telnet',
   'perl', 'python', 'python3', 'node', 'ruby', 'lua', 'jq', 'yes', 'printf', 'rman',
-  'sh', 'bash', 'dash', 'env', 'xargs', 'timeout', 'nohup', 'nice', 'ionice', 'chrt', 'taskset', 'choom', 'prlimit', 'setsid', 'flock', 'renice', 'time', 'stdbuf',
+  'sh', 'bash', 'dash', 'env', 'xargs', 'timeout', 'nohup', 'nice', 'ionice', 'chrt', 'taskset', 'choom', 'prlimit', 'setsid', 'flock', 'renice', 'time', 'stdbuf', 'systemd-cat',
   'command', 'exec', 'eval', 'source', '.', 'watch', 'script', 'busybox', 'su', 'runuser', 'chroot',
 ]);
 
@@ -860,13 +866,14 @@ const OPTIONS_WITH_VALUE: Readonly<Record<string, ReadonlySet<string>>> = {
   env: new Set(['-u', '-C', '-S', '--unset', '--chdir']),
   stdbuf: new Set(['-i', '-o', '-e']),
   time: new Set(['-f', '-o', '--format', '--output']),
+  'systemd-cat': SYSTEMD_CAT_VALUED_OPTIONS,
 };
 
 const PROCESS_TOOLS: Readonly<Record<string, (args: readonly string[], host: ProcessToolHost) => ToolOutcome>> = {
   nice: runNice, chrt: runChrt, ionice: runIonice, taskset: runTaskset, choom: runChoom, prlimit: runPrlimit,
 };
-const TOOLS_WITH_OWN_PROCESS: ReadonlySet<string> = new Set([...Object.keys(PROCESS_TOOLS), 'setsid', 'flock']);
-const EXEC_WRAPPERS: ReadonlySet<string> = new Set(['nohup', 'env', 'stdbuf', 'setsid', ...Object.keys(PROCESS_TOOLS)]);
+const TOOLS_WITH_OWN_PROCESS: ReadonlySet<string> = new Set([...Object.keys(PROCESS_TOOLS), 'setsid', 'flock', 'systemd-cat']);
+const EXEC_WRAPPERS: ReadonlySet<string> = new Set(['nohup', 'env', 'stdbuf', 'setsid', 'systemd-cat', ...Object.keys(PROCESS_TOOLS)]);
 const COMMAND_WRAPPERS: ReadonlySet<string> = new Set(['xargs', 'timeout', 'time', 'command', 'exec', 'flock', ...EXEC_WRAPPERS]);
 const WRAPPERS_WITH_AN_OPERAND: ReadonlySet<string> = new Set(['timeout', 'taskset', 'chrt', 'flock']);
 const LONGEST_LOCK_WATCH_SECONDS = 3600;
@@ -920,6 +927,14 @@ function reportsOwnFailure(argv: readonly string[], exitCode: number): boolean {
   if (name === undefined) return false;
   if (exitCode === SSH_CLIENT_FAILURE_STATUS) return SSH_FAMILY_CLIENTS.has(name);
   return exitCode === WRAPPER_FAILURE_STATUS && COMMAND_WRAPPERS.has(name);
+}
+
+export interface ScopeLaunch {
+  readonly command: readonly string[];
+  readonly account: ProcessAccount;
+  readonly nice: number;
+  readonly environment: Readonly<Record<string, string>>;
+  readonly controlGroup: string;
 }
 
 export interface RmanRun {
@@ -2685,6 +2700,8 @@ export class LinuxCommandExecutor {
   }
 
   cgroupPathFor(pid: number): string {
+    const scope = this.scopeOf(pid);
+    if (scope !== null) return scope;
     const a = this.auditAttrs(pid);
     if (a.loginuid !== 4294967295 && a.sessionid !== 4294967295) {
       return `/user.slice/user-${a.loginuid}.slice/session-${a.sessionid}.scope`;
@@ -4749,6 +4766,42 @@ export class LinuxCommandExecutor {
     return this.dispatchFromInterpreter(stdin ? [...command, stdin] : [...command], env, undefined, outputPiped, stdin);
   }
 
+  private journaling(streams: SystemdCatPlan, pid: number, name: string): (result: DispatchedCommand) => DispatchedCommand {
+    const { journald } = this.logMgr;
+    const ucred = { pid, uid: this.userMgr.currentUid, gid: this.userMgr.currentGid };
+    const encoder = new TextEncoder();
+    const connected = (request: JournalStreamRequest) => {
+      const stream = journald.openStdoutStream(ucred);
+      stream.feed(encoder.encode(streamPreamble(request)));
+      return stream;
+    };
+    const out = connected(streams.stdout);
+    const error = streams.stderr === null ? out : connected(streams.stderr);
+    return (result) => {
+      const stdout = result.output !== '' && writesLines([name]) && !result.output.endsWith('\n') ? `${result.output}\n` : result.output;
+      const stderr = result.stderr ?? '';
+      const written = result.chunks ?? [{ fd: 1 as const, text: stdout }, { fd: 2 as const, text: stderr === '' || stderr.endsWith('\n') ? stderr : `${stderr}\n` }];
+      for (const { fd, text } of written) (fd === 1 ? out : error).feed(encoder.encode(text));
+      for (const stream of new Set([out, error])) stream.close();
+      return { output: '', stderr: '', exitCode: result.exitCode };
+    };
+  }
+
+  private runSystemdCat(args: string[], stdin: string | undefined, outputPiped: boolean): DispatchedCommand {
+    try {
+      const plan = planSystemdCat(args);
+      if (plan === 'help') return { output: systemdCatHelp(this.systemdPalette(outputPiped)), exitCode: 0 };
+      if (plan === 'version') return { output: `${systemdVersionText(installedVersionIn(this.vfs, 'systemd'))}\n`, exitCode: 0 };
+      const refused = this.execvpErrno(plan.command[0]);
+      if (refused !== null) throw new ToolFailure(`Failed to execute process: ${strerror(refused)}`);
+      const own = this.toolProcess(['systemd-cat', ...args]);
+      return this.execInto('systemd-cat', own, plan.command, this._cmdEnv, stdin, true, SILENT, this.journaling(plan, own.process.pid, plan.command[0]));
+    } catch (error) {
+      if (!(error instanceof ToolFailure)) throw error;
+      return { output: '', stderr: `${error.message}\n`, exitCode: 1 };
+    }
+  }
+
   private processOfNextTool: number | null = null;
 
   private toolProcess(words: readonly string[]): { readonly process: LinuxProcess; readonly forked: boolean } {
@@ -4816,7 +4869,7 @@ export class LinuxCommandExecutor {
   private execInto(
     name: string, own: { readonly process: LinuxProcess; readonly forked: boolean }, command: readonly string[],
     environment: Record<string, string> | undefined, stdin: string | undefined, outputPiped: boolean | undefined,
-    before: ToolStreams = SILENT,
+    before: ToolStreams = SILENT, received: (ran: DispatchedCommand) => DispatchedCommand = (ran) => ran,
   ): DispatchedCommand {
     const refused = this.execvpErrno(command[0], environment);
     if (refused !== null) {
@@ -4828,7 +4881,7 @@ export class LinuxCommandExecutor {
     this.processOfNextTool = takesOverItsProcess(command) ? own.process.pid : null;
     let exitCode = 0;
     try {
-      const ran = this.withProcessIdentity(own.process.pid, () => this.runWrapped(command, environment, stdin, outputPiped));
+      const ran = received(this.withProcessIdentity(own.process.pid, () => this.runWrapped(command, environment, stdin, outputPiped)));
       ({ exitCode } = ran);
       return precededBy(before, ran);
     } finally {
@@ -5721,6 +5774,7 @@ export class LinuxCommandExecutor {
       executable: (command, account) => this.unitExecutable(command, account),
       journal: (unit, identifier, line, pid, priority) => this.logMgr.logService(unit, identifier, line, pid, priority),
       report: (unit, message) => this.logMgr.logSystemd(unit, `${unit}: ${message}`, 'err'),
+      clientStreams: (unit) => this.unitClients.get(unit) ?? null,
       complain: (unit, path, pid, message) => this.logMgr.logService(unit, `(${basenameOf(path).slice(-8)})`, `${unit}: ${message}`, pid, PRIORITY_ERR),
       schedule: (unit, pid) => this.serviceMgr.schedule(unit, pid),
     });
@@ -5837,7 +5891,7 @@ export class LinuxCommandExecutor {
     };
   }
 
-  private loadUnitProgram({ path, argv }: ProcessLaunch, pid: number, adopt: (memory: ShellMemory) => void): LoadedProgram {
+  private loadUnitProgram({ path, argv, input }: ProcessLaunch, pid: number, adopt: (memory: ShellMemory) => void): LoadedProgram {
     const content = this.vfs.readFile(path) ?? '';
     const shipped = shippedCommandAt(path, content);
     const ppid = this.processMgr.get(pid)?.ppid ?? 1;
@@ -5846,7 +5900,7 @@ export class LinuxCommandExecutor {
         const { dashDiagnostics, commandString, login, restricted } = identity;
         const childMemory = identity.memory ?? this.childShellMemory(false);
         adopt(childMemory);
-        return openScript(text, name, args, variables, this.buildIOContext(), { dashDiagnostics, commandString, login, restricted, pid, ppid, childMemory });
+        return openScript(text, name, args, variables, this.buildIOContext(), { dashDiagnostics, commandString, login, restricted, pid, ppid, childMemory, stdin: input });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return { steps: finishedProgram({ output: '', stderr: `${name}: ${message.replace(/Lexer error|Parse error/, 'syntax error')}\n`, exitCode: 2 }), interpreter: null };
@@ -5862,7 +5916,7 @@ export class LinuxCommandExecutor {
       if ('refused' in preflight) return { steps: finishedProgram({ exitCode: preflight.refused.exitCode, output: '', stderr: preflight.refused.output }), interpreter: null };
       return opened(preflight.content, launch.arg0, launch.positional, launch.variables, identity);
     }
-    if (shipped !== null) return { steps: loneCommand([path, ...argv.slice(1)]), interpreter: null };
+    if (shipped !== null) return { steps: loneCommand([path, ...argv.slice(1)], input), interpreter: null };
     const verdict = execveScript(this.ctx(), content);
     if (verdict.kind !== 'script') return { failure: EXIT_EXEC, reason: strerror(verdict.errno) };
     const line = parseShebangLine(content);
@@ -7121,6 +7175,74 @@ export class LinuxCommandExecutor {
     return 'argv' in invocation && command[1] !== '--status-all' ? invocation.argv : command;
   }
 
+  readonly systemBus = new SystemBus();
+
+  private readonly unitClients = new Map<string, ClientStreams>();
+
+  connectUnitClient(unit: string, streams: ClientStreams): () => void {
+    this.unitClients.set(unit, streams);
+    return () => { this.unitClients.delete(unit); };
+  }
+
+  startUnitJob(id: string, patient: boolean): Eventual<OperationResult> {
+    return patient ? this.serviceMgr.patiently('start', id) : this.awaitingUnitJobs(() => this.serviceMgr.start(id));
+  }
+
+  unitIsOver(id: string, patient: boolean): Eventual<void> {
+    return patient ? this.serviceMgr.untilOver(id, true) : this.awaitingUnitJobs(() => this.serviceMgr.untilOver(id, false));
+  }
+
+  async whileAwaitingUnits<T>(run: () => Eventual<T>): Promise<T> {
+    this.unitsAwaited++;
+    try {
+      return await run();
+    } finally {
+      this.unitsAwaited--;
+    }
+  }
+
+  private readonly scopes = new Map<number, string>();
+
+  private scopeOf(pid: number): string | null {
+    for (let at: number | undefined = pid; at !== undefined && at > 1; at = this.processMgr.get(at)?.ppid) {
+      const scope = this.scopes.get(at);
+      if (scope !== undefined) return scope;
+    }
+    return null;
+  }
+
+  enterScope(id: string, text: string, description: string): (() => void) | string {
+    const path = `${TRANSIENT_DIR}/${id}`;
+    if (this.vfs.exists(path)) return `Unit ${id} already exists.`;
+    this.vfs.mkdirp(TRANSIENT_DIR, 0o755, 0, 0);
+    this.vfs.writeFile(path, text, 0, 0, 0o022);
+    this.logMgr.logSystemd(id, `Started ${description}.`);
+    return () => {
+      this.vfs.deleteFile(path);
+      this.logMgr.logSystemd(id, `${id}: Deactivated successfully.`);
+    };
+  }
+
+  runInScope(launch: ScopeLaunch, stdin: string | undefined, outputPiped: boolean): Eventual<DispatchedCommand> {
+    const { command, account, nice, environment, controlGroup } = launch;
+    const pid = this.processMgr.spawn({
+      command: command.join(' '), user: account.name, uid: account.uid, gid: account.gid, ppid: this.currentBashPid(), tty: 'pts/0', nice, environ: { ...environment },
+    }).pid;
+    this.scopes.set(pid, controlGroup);
+    this.processOfNextTool = takesOverItsProcess(command) ? pid : null;
+    const env = { ...environment };
+    const finished = (result: DispatchedCommand): DispatchedCommand => {
+      this.scopes.delete(pid);
+      this.processMgr.exit(pid, result.exitCode);
+      this.processMgr.reap(pid);
+      return result;
+    };
+    const networked = this.networkCommandBehindWrapper(['env', ...command], env, null, stdin, outputPiped);
+    return networked === null
+      ? finished(this.asAccount(account, this.cwd, () => this.withProcessIdentity(pid, () => this.runWrapped(command, env, stdin, outputPiped))))
+      : networked.then(finished);
+  }
+
   private systemctlWaitsFor(command: string, args: readonly string[]): boolean {
     if (command !== 'systemctl' || args.includes('--no-block')) return false;
     const operands = args.filter((word) => !word.startsWith('-'));
@@ -7140,12 +7262,7 @@ export class LinuxCommandExecutor {
     });
     const { allowed, answer } = this.managerAuthorization(natives);
     if (allowed === null) return synchronized(answer({ output: '', exitCode: 0 }));
-    this.unitsAwaited++;
-    try {
-      return synchronized(answer(asDiagnostic(ordered[0], await runSystemctlJobs(allowed, this.serviceMgr, !piped))));
-    } finally {
-      this.unitsAwaited--;
-    }
+    return synchronized(answer(asDiagnostic(ordered[0], await this.whileAwaitingUnits(() => runSystemctlJobs(allowed, this.serviceMgr, !piped)))));
   }
 
   private readonly resolvedNames = new Map<string, string>();
@@ -7498,6 +7615,7 @@ export class LinuxCommandExecutor {
 
   withProcessIdentity<T>(pid: number, fn: () => T): T {
     this.bashPids.push(pid);
+    if (!this.materializedProcPids.has(pid)) this.syncProcPids();
     try {
       return fn();
     } finally {
@@ -7933,12 +8051,21 @@ export class LinuxCommandExecutor {
   }
 
   execvpErrno(program: string, environment: Record<string, string> = this.commandEnvironment()): 'ENOENT' | 'EACCES' | null {
-    if (program.includes('/')) return this.execveErrno(this.vfs.normalizePath(program, this.cwd));
+    const located = this.executableNamed(program, environment);
+    return typeof located === 'string' ? located : null;
+  }
+
+  executableNamed(program: string, environment: Record<string, string> = this.commandEnvironment()): { readonly path: string } | 'ENOENT' | 'EACCES' {
+    if (program.includes('/')) {
+      const path = this.vfs.normalizePath(program, this.cwd);
+      return this.execveErrno(path) ?? { path };
+    }
     const candidates = new CommandResolver(this.shellIntrospection(environment.PATH ?? CONFSTR_CS_PATH))
       .resolveAll(program, { forcePath: true })
-      .filter((resolution) => resolution.kind === 'file');
+      .flatMap(({ kind, path }) => (kind === 'file' && path !== undefined ? [path] : []));
     if (candidates.length === 0) return 'ENOENT';
-    return candidates.some((candidate) => this.execveErrno(candidate.path ?? '') === null) ? null : 'EACCES';
+    const path = candidates.find((candidate) => this.execveErrno(candidate) === null);
+    return path === undefined ? 'EACCES' : { path };
   }
 
   prepareOracleProgram(typed: string, environment: Readonly<Record<string, string>>): OracleProgramLaunch | null {
@@ -9980,6 +10107,7 @@ export class LinuxCommandExecutor {
         if (refused !== null) return this.wrapperExecFailure('stdbuf', plan.command[0], refused, 'failed-to-run');
         return this.runWrapped(plan.command, environment, stdin, outputPiped);
       }
+      case 'systemd-cat': return this.runSystemdCat(args, stdin, outputPiped);
       case 'link': return asDispatch(runLink(c, args));
       case 'unlink': return asDispatch(runUnlink(c, args));
       case 'pathchk': return asDispatch(runPathchk(c, args));
@@ -13021,6 +13149,12 @@ export class LinuxCommandExecutor {
         if (!outputPiped && target === null) return null;
         return run(args, env, true)?.then((r) => this.nohupDeliver(r, stdin, target)) ?? null;
       }
+      case 'systemd-cat': {
+        const inner = wrappedArgv(argv[0], args);
+        const own = this.toolProcess(argv);
+        const deliver = this.journaling(planSystemdCat(args) as SystemdCatPlan, own.process.pid, inner[0]);
+        return this.networkCommandInto(own, inner, (command) => run(command, env, true)?.then(deliver) ?? null);
+      }
       case 'nice':
       case 'chrt':
       case 'ionice':
@@ -13485,11 +13619,12 @@ function basenameOf(path: string): string {
   return i >= 0 ? path.slice(i + 1) : path;
 }
 
-interface DispatchedCommand {
+export interface DispatchedCommand {
   readonly output: string;
   readonly exitCode: number;
   readonly stderr?: string;
   readonly interleaved?: string;
+  readonly chunks?: ReadonlyArray<{ readonly fd: 1 | 2; readonly text: string }>;
 }
 
 type ToolStreams = Pick<ToolOutcome, 'stdout' | 'stderr' | 'interleaved'>;

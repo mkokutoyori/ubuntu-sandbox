@@ -158,7 +158,7 @@ root@pc-admin:~/autorite# logger -t brulerie "Avec papiers"
 root@srv-logs:~# grep -r 'papiers' /var/log/machines --include=messages.log
 /var/log/machines/pc-admin/messages.log:2027-01-06T09:23:53.712000+00:00 pc-admin notice brulerie: Avec papiers
 root@srv-logs:~# tail -n 1 /var/log/ufw.log
-Jan  6 09:23:56 srv-logs kernel: [177566.712703] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:40:02:00:00:00:00:02:08:00 SRC=192.168.10.20 DST=192.168.50.10 LEN=60 TOS=0x00 PREC=0x00 TTL=63 ID=21639 DF PROTO=TCP SPT=60940 DPT=514 WINDOW=65535 RES=0x00 SYN URGP=0
+Jan  6 09:23:56 srv-logs kernel: [177566.712703] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:40:02:00:00:00:00:02:08:00 SRC=192.168.10.20 DST=192.168.50.10 LEN=60 TOS=0x00 PREC=0x00 TTL=63 ID=21639 DF PROTO=TCP SPT=52084 DPT=514 WINDOW=65535 RES=0x00 SYN URGP=0
 ```
 
 Le premier n'est pas entré, le second est à sa place. Et le pare-feu a noté la tentative dans son propre journal, `ufw.log` : `SRC` donne l'adresse du curieux, `DPT` la porte où il a frappé. Un refus est aussi une information.

@@ -152,6 +152,39 @@ const figures = {
     ],
     arrows: [{ from: 'coeur', to: 'virtuel' }, { from: 'virtuel', to: 'titulaire' }, { from: 'virtuel', to: 'doublure', dashed: true }],
   }),
+  zones: boxes({
+    width: 640, height: 200,
+    items: [
+      { id: 'dedans', x: 5, y: 25, w: 150, h: 48, text: 'zone INTERNE\nle musée, les Réserves', ...SAFE },
+      { id: 'mur', x: 245, y: 25, w: 160, h: 48, text: 'R-ORVALLE\ninspecte et retient', ...GEAR },
+      { id: 'dehors', x: 485, y: 25, w: 150, h: 48, text: 'zone INTERNET\ntout le monde', ...ALERT },
+      { id: 'carnet', x: 245, y: 140, w: 160, h: 48, text: 'le carnet\nqui est sorti, vers où', ...DESK },
+    ],
+    arrows: [
+      { from: 'dedans', to: 'mur', label: 'une demande' }, { from: 'mur', to: 'dehors', label: 'elle sort' },
+      { from: 'mur', to: 'carnet', vertical: true, dashed: true, label: 'une réponse ? elle doit y figurer' },
+    ],
+  }),
+  radius: boxes({
+    width: 640, height: 190,
+    items: [
+      { id: 'vous', x: 5, y: 25, w: 120, h: 48, text: 'Adèle\nun nom, un secret', ...DESK },
+      { id: 'routeur', x: 230, y: 25, w: 150, h: 48, text: 'R-ORVALLE\nne connaît personne', ...GEAR },
+      { id: 'registre', x: 490, y: 25, w: 145, h: 48, text: 'SRV-MUSEE\nle registre', ...SAFE },
+      { id: 'local', x: 230, y: 130, w: 150, h: 48, text: 'les comptes locaux\nla clé sous verre', ...ALERT },
+    ],
+    arrows: [
+      { from: 'vous', to: 'routeur', label: 'SSH' }, { from: 'routeur', to: 'registre', label: 'qui est-ce ?' },
+      { from: 'routeur', to: 'local', vertical: true, dashed: true, label: 'seulement si le registre se tait' },
+    ],
+  }),
+  escalier: boxes({
+    width: 640, height: 268,
+    items: [
+      ['Application', 'le service écoute-t-il ?'], ['Filtre', 'une liste, un pare-feu, le NAT'], ['Route', 'show ip route, traceroute'], ['Passerelle', 'répond-elle au ping ?'],
+      ['Adresse', 'du bon réseau, avec le bon masque'], ['VLAN', 'la prise, puis le trunk'], ['Câble', 'connected, up/up, pas d\'erreurs'],
+    ].map(([title, role], index) => ({ id: title, x: 385 - index * 62, y: 6 + index * 37, w: 245, h: 33, text: `${title}\n${role}`, ...(index === 6 ? SAFE : GEAR) })),
+  }),
 };
 
 for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), svg);

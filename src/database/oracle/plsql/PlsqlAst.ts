@@ -8,7 +8,9 @@ export interface TypeRef {
   at?: number;
 }
 
-export type Expr =
+export type Expr = ExpressionForm & { typedAt?: number; at?: number };
+
+type ExpressionForm =
   | { kind: 'num'; value: number }
   | { kind: 'cell'; value: string | Date }
   | { kind: 'str'; value: string }
@@ -48,6 +50,7 @@ export interface CursorDecl {
   name: string;
   params: { name: string; type: TypeRef; init: Expr | null }[];
   query: string;
+  queryLine?: number;
 }
 
 export interface ExceptionDecl {
@@ -133,7 +136,7 @@ type StatementForm =
   | { kind: 'loop'; label: string | null; body: Stmt[] }
   | { kind: 'while'; label: string | null; cond: Expr; body: Stmt[] }
   | { kind: 'forNum'; label: string | null; varName: string; reverse: boolean; low: Expr; high: Expr; body: Stmt[]; bulk?: boolean }
-  | { kind: 'forCursor'; label: string | null; varName: string; cursorName: string | null; cursorAt?: number; args: CallArg[]; query: string | null; body: Stmt[] }
+  | { kind: 'forCursor'; label: string | null; varName: string; cursorName: string | null; cursorAt?: number; args: CallArg[]; query: string | null; body: Stmt[]; endLine?: number }
   | { kind: 'exit'; label: string | null; when: Expr | null }
   | { kind: 'continue'; label: string | null; when: Expr | null }
   | { kind: 'goto'; label: string }
@@ -144,7 +147,7 @@ type StatementForm =
   | { kind: 'openFor'; varName: string; query: string; dynamic?: Expr; using?: Expr[] }
   | { kind: 'fetch'; cursorName: string; cursorAt?: number; intoTargets: AssignTarget[]; bulk: boolean; limit: Expr | null }
   | { kind: 'close'; cursorName: string; cursorAt?: number }
-  | { kind: 'selectInto'; sql: string; intoTargets: AssignTarget[]; bulk: boolean }
+  | { kind: 'selectInto'; sql: string; intoTargets: AssignTarget[]; bulk: boolean; refusal?: { text: string; offset: number } }
   | { kind: 'sql'; sql: string }
   | { kind: 'executeImmediate'; sqlExpr: Expr; intoTargets: AssignTarget[]; bulkInto: boolean; using: { mode: string; expr: Expr }[]; returnInto?: AssignTarget[] }
   | { kind: 'call'; name: string; args: CallArg[]; rawArgs: string; offset?: number }

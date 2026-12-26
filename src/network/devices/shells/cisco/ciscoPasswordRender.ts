@@ -153,10 +153,9 @@ export function renderCiscoUsernameLines(
   const head = a.privilege === USERNAME_DEFAULT_PRIVILEGE
     ? `username ${a.name}`
     : `username ${a.name} privilege ${a.privilege}`;
-  const suffix = usernameOptionSuffix(a);
+  const suffix = `${a.view ? ` view ${a.view}` : ''}${usernameOptionSuffix(a)}`;
   const lines = [credential === '' ? `${head}${suffix}` : `${head}${suffix} ${credential}`];
   if (a.description) lines.push(`username ${a.name} description ${a.description}`);
   if (a.autocommand) lines.push(`username ${a.name} autocommand ${a.autocommand}`);
-  if (a.view) lines.push(`username ${a.name} view ${a.view}`);
   return lines;
 }

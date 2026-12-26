@@ -187,7 +187,7 @@ describe('PortSecurity — aging', () => {
 // ─── Reactive Switch integration ──────────────────────────────────────
 
 describe('PortSecurity — switch reactive integration', () => {
-  it('Switch absorbs the violation into its snooping log', () => {
+  it('the violation reaches show logging in the IOS wording', async () => {
     const bus = new EventBus();
     const sw = setupSwitch(bus);
     const port = sw.getPort('FastEthernet0/1')!;
@@ -197,9 +197,10 @@ describe('PortSecurity — switch reactive integration', () => {
     deliver(port, MAC_A);
     deliver(port, MAC_B); // violation
 
-    const log = sw._getSnoopingLog().join('\n');
-    expect(log).toMatch(/%PORT_SECURITY-2-PSECURE_VIOLATION/);
-    expect(log).toMatch(MAC_B);
+    await sw.executeCommand('enable');
+    const log = await sw.executeCommand('show logging');
+    expect(log.match(/%PORT_SECURITY-2-PSECURE_VIOLATION/g)).toHaveLength(1);
+    expect(log).toContain(new MACAddress(MAC_B).toCiscoString());
     expect(sw._getPsecErrDisabledPorts().has('FastEthernet0/1')).toBe(true);
   });
 

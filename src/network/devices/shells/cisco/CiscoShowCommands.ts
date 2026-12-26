@@ -1909,7 +1909,7 @@ function ipInterfaceBlock(router: Router, name: string, port: Port): string {
     [k: symbol]: {
       interfaceFlags?: Map<string, {
         noRedirects?: boolean; noUnreachables?: boolean; maskReply?: boolean;
-        urpf?: { mode: 'strict' | 'loose' | null }; urpfStats?: { drops: number; suppressed: number };
+        urpf?: { mode: 'strict' | 'loose' | null; allowDefault?: boolean }; urpfStats?: { drops: number; suppressed: number };
       }>;
     } | undefined;
   })[Symbol.for('CiscoSecurityConfig')]?.interfaceFlags?.get(name) ?? {};
@@ -1949,7 +1949,7 @@ export function helperAddressLines(cibles: readonly string[]): string[] {
 }
 
 export interface IpInterfaceControls {
-  urpf?: { mode: 'strict' | 'loose' | null };
+  urpf?: { mode: 'strict' | 'loose' | null; allowDefault?: boolean };
   urpfStats?: { drops: number; suppressed: number };
   directedBroadcast?: boolean;
   proxyArp?: boolean;
@@ -1975,7 +1975,7 @@ export function ipInterfaceControlLines(
     '  IP fast switching is enabled',
     '  IP CEF switching is enabled',
     ...(controls.urpf?.mode ? [
-      `  IP verify source reachable-via ${controls.urpf.mode === 'loose' ? 'ANY' : 'RX'}`,
+      `  IP verify source reachable-via ${controls.urpf.mode === 'loose' ? 'ANY' : 'RX'}${controls.urpf.allowDefault ? ', allow default' : ''}`,
       `   ${controls.urpfStats?.drops ?? 0} verification drops`,
       `   ${controls.urpfStats?.suppressed ?? 0} suppressed verification drops`,
     ] : []),
@@ -1989,7 +1989,7 @@ export function ipInterfaceBlockFor(
   natTag = '',
   splitHorizon = true,
   icmp: { noRedirects?: boolean; noUnreachables?: boolean; maskReply?: boolean;
-    urpf?: { mode: 'strict' | 'loose' | null }; urpfStats?: { drops: number; suppressed: number } } = {},
+    urpf?: { mode: 'strict' | 'loose' | null; allowDefault?: boolean }; urpfStats?: { drops: number; suppressed: number } } = {},
   acl: InterfaceAclRefs = {},
   helpers: readonly string[] = [],
 ): string {

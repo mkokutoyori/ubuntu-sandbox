@@ -66,8 +66,8 @@ root@srv-web:/etc/rsyslog.tls# ls -l /var/www/site/index.html
 ```console
 root@srv-web:/etc/rsyslog.tls# head -n 3 /var/log/auth.log
 Jan 10 19:03:33 srv-web sudo: pam_unix(sudo:session): session closed for user root
-Jan 10 19:03:33 srv-web sshd[1393]: Received disconnect from 192.168.10.20 port 60782:11: disconnected by user
-Jan 10 19:03:33 srv-web sshd[1393]: Disconnected from user margot 192.168.10.20 port 60782
+Jan 10 19:03:33 srv-web sshd[1393]: Received disconnect from 192.168.10.20 port 38876:11: disconnected by user
+Jan 10 19:03:33 srv-web sshd[1393]: Disconnected from user margot 192.168.10.20 port 38876
 root@srv-web:/etc/rsyslog.tls# grep -c Failed /var/log/auth.log
 0
 ```
@@ -103,11 +103,11 @@ Ces lignes nomment un compte, `margot`. Comment est-il entré ?
 
 ```console
 root@srv-logs:/var/log/machines# zgrep -hE '(Failed|Accepted) password for margot' srv-web/messages.log*
-2027-01-10T19:02:00.959000+00:00 srv-web info sshd[1375]: Failed password for margot from 192.168.10.20 port 36288 ssh2
-2027-01-10T19:02:04.961000+00:00 srv-web info sshd[1376]: Failed password for margot from 192.168.10.20 port 36302 ssh2
-2027-01-10T19:02:08.995000+00:00 srv-web info sshd[1377]: Failed password for margot from 192.168.10.20 port 36316 ssh2
-2027-01-10T19:02:33.009000+00:00 srv-web info sshd[1378]: Accepted password for margot from 192.168.10.20 port 60232 ssh2
-2027-01-10T19:03:33.014000+00:00 srv-web info sshd[1393]: Accepted password for margot from 192.168.10.20 port 60782 ssh2
+2027-01-10T19:02:00.959000+00:00 srv-web info sshd[1375]: Failed password for margot from 192.168.10.20 port 47008 ssh2
+2027-01-10T19:02:04.961000+00:00 srv-web info sshd[1376]: Failed password for margot from 192.168.10.20 port 47010 ssh2
+2027-01-10T19:02:08.995000+00:00 srv-web info sshd[1377]: Failed password for margot from 192.168.10.20 port 47018 ssh2
+2027-01-10T19:02:33.009000+00:00 srv-web info sshd[1378]: Accepted password for margot from 192.168.10.20 port 39560 ssh2
+2027-01-10T19:03:33.014000+00:00 srv-web info sshd[1393]: Accepted password for margot from 192.168.10.20 port 38876 ssh2
 ```
 
 Trois refus, à quatre secondes d'intervalle, puis un succès, et toujours la même adresse : `192.168.10.20`. C'est notre fil. Une bonne enquête avance ainsi, d'un indice au suivant : du fichier à l'heure, de l'heure à la commande, de la commande au compte, du compte à l'adresse.
@@ -119,12 +119,12 @@ Rassemblons maintenant **tous** les tiroirs autour de cette heure. Les dates com
 ```console
 root@srv-logs:/var/log/machines# hier=$(date -d yesterday +%F)
 root@srv-logs:/var/log/machines# zgrep -h "^${hier}T19:0" */messages.log* | sort | grep -E 'password for|COMMAND=' | cut -c12-19,33-
-19:02:00 srv-web info sshd[1375]: Failed password for margot from 192.168.10.20 port 36288 ssh2
-19:02:04 srv-web info sshd[1376]: Failed password for margot from 192.168.10.20 port 36302 ssh2
-19:02:08 srv-web info sshd[1377]: Failed password for margot from 192.168.10.20 port 36316 ssh2
-19:02:33 srv-web info sshd[1378]: Accepted password for margot from 192.168.10.20 port 60232 ssh2
+19:02:00 srv-web info sshd[1375]: Failed password for margot from 192.168.10.20 port 47008 ssh2
+19:02:04 srv-web info sshd[1376]: Failed password for margot from 192.168.10.20 port 47010 ssh2
+19:02:08 srv-web info sshd[1377]: Failed password for margot from 192.168.10.20 port 47018 ssh2
+19:02:33 srv-web info sshd[1378]: Accepted password for margot from 192.168.10.20 port 39560 ssh2
 19:02:33 srv-web info sudo:   margot : PWD=/home/margot ; USER=root ; COMMAND=/usr/bin/sed -i s/en ligne/gratuite/ /var/www/site/index.html
-19:03:33 srv-web info sshd[1393]: Accepted password for margot from 192.168.10.20 port 60782 ssh2
+19:03:33 srv-web info sshd[1393]: Accepted password for margot from 192.168.10.20 port 38876 ssh2
 19:03:33 srv-web info sudo:   margot : PWD=/home/margot ; USER=root ; COMMAND=/usr/bin/truncate -s 0 /var/log/auth.log /var/log/syslog
 ```
 
@@ -140,7 +140,7 @@ La vraie question devient donc : qui d'autre connaissait ce mot de passe ? Cherc
 
 ```console
 root@srv-logs:/var/log/machines# zgrep -h Arabica /var/log/*.log*
-2027-01-04T09:22:22.506000+00:00 srv-web info sshd[161]: Failed password for invalid user Arabica-Moka-1904 from 192.168.10.20 port 49224 ssh2
+2027-01-04T09:22:22.506000+00:00 srv-web info sshd[161]: Failed password for invalid user Arabica-Moka-1904 from 192.168.10.20 port 42276 ssh2
 ```
 
 Aïe. Le voilà, en toutes lettres, dans `/var/log/securite.log`, le fichier que nous avons décidé de garder un an. C'est l'étourderie du chapitre 20 : Margot l'avait tapé à la place de son nom, et sshd l'avait consciencieusement noté. Depuis, il suffisait de lire.

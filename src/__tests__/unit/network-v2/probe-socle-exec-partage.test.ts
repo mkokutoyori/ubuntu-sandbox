@@ -140,7 +140,7 @@ for (const [plateforme, fabrique] of FABRIQUES) {
     it('`reload in 5` planifie, `reload cancel` annule — les TEMOINS', async () => {
       const d = await privilegie(fabrique);
       expect(await d.executeCommand('reload in 5')).toMatch(/5 minutes/);
-      expect(await d.executeCommand('reload cancel')).toMatch(/cancelled/i);
+      expect(await d.executeCommand('reload cancel')).toMatch(/SHUTDOWN ABORTED/);
     });
 
     it('`reload in zorglub` est refuse', async () => {

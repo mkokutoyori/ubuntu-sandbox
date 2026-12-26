@@ -24,7 +24,7 @@ import type { ArchiveService, ConfigLogRecord } from '../../router/archive/Archi
 import { renderTable, type TableColumn, FIXED_TABLE } from '../cli/TextTable';
 import { CliInvalidInput, CliIncomplete } from '../cli/CliDiagnostic';
 import {
-  parseConfigReplaceArgs, replacePlan, CONFIG_REPLACE_BANNER,
+  parseConfigReplaceArgs, replaceCommands, replacePlan, CONFIG_REPLACE_BANNER,
 } from '../../router/archive/ConfigReplace';
 
 export type ArchiveAccessor = () => ArchiveService | undefined;
@@ -61,7 +61,7 @@ export interface ArchiveExecHost {
   runningConfig: () => string;
   readFile: (url: string) => string | null;
   readStartup: () => string | null;
-  apply: (text: string) => void;
+  apply: (commands: readonly string[]) => void;
 }
 
 const EXEC_MODES = ['user', 'privileged'];
@@ -71,7 +71,7 @@ export function archiveExecSpecs(host: () => ArchiveExecHost): CommandSpec[] {
   const runningConfig = (): string => host().runningConfig();
   const lireFichier = (url: string): string | null => host().readFile(url);
   const lireStartup = (): string | null => host().readStartup();
-  const appliquer = (texte: string): void => host().apply(texte);
+  const appliquer = (commands: readonly string[]): void => host().apply(commands);
   const showArchive = (): string => {
     const s = ar();
     return s ? s.formatShowArchive() : 'No archives configured / no revisions captured.';
@@ -223,14 +223,10 @@ export function archiveExecSpecs(host: () => ArchiveExecHost): CommandSpec[] {
    * finit exactement égale au fichier. La commande n'existait pas du
    * tout : la moitié restauration du tutoriel était injouable.
    *
-   * Deux limites écrites plutôt que tues. (1) L'application passe par
-   * la remise à zéro de l'état rejouable puis le rejeu du fichier, là
-   * où IOS n'applique que le delta ; l'état FINAL est le même — c'est ce
-   * que la commande promet — mais un vrai IOS perturbe moins ce qui n'a
-   * pas changé. (2) `time <n>` arme sur IOS un retour arrière si la
-   * session meurt avant confirmation ; ici la commande s'exécute
-   * entièrement dans l'appel, donc rien ne peut mourir entre les deux :
-   * le mot-clé est accepté et son effet annoncé, pas simulé.
+   * Une limite écrite plutôt que tue : `time <n>` arme sur IOS un retour
+   * arrière si la session meurt avant confirmation ; ici la commande
+   * s'exécute entièrement dans l'appel, donc rien ne peut mourir entre
+   * les deux : le mot-clé est accepté et son effet annoncé, pas simulé.
    */
   const configureReplace = (args: readonly string[]): string => {
     if (args.length === 0) throw new CliIncomplete();
@@ -264,7 +260,7 @@ export function archiveExecSpecs(host: () => ArchiveExecHost): CommandSpec[] {
       tete.push(`A rollback will automatically be triggered in ${options.timeMinutes} `
         + `minute${options.timeMinutes === 1 ? '' : 's'} if the operation fails.`, '');
     }
-    appliquer(cible);
+    appliquer(replaceCommands(courant, cible));
     return [...tete, 'Total number of passes: 1', 'Rollback Done'].join('\n');
   };
 

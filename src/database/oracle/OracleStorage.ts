@@ -332,7 +332,7 @@ export class OracleStorage extends BaseStorage {
 
   override advanceUpdateScan(
     schema: string, tableName: string, scan: UpdateScan,
-    predicate: (row: StorageRow) => boolean, updater: (row: StorageRow) => StorageRow,
+    predicate: (row: StorageRow) => boolean, updater: (row: StorageRow) => StorageRow | null,
     stop: () => boolean,
   ): boolean {
     return super.advanceUpdateScan(schema, tableName, scan, predicate, row => {

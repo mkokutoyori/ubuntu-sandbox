@@ -5,10 +5,13 @@
 
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2 } from '../../engine/catalog/DataType';
+import { CorrelationNames } from '../triggers/CorrelationNames';
 import { registerView } from './registry';
 
-function rowFlags(): string[] {
-  return ['NO', 'NO', 'NO', 'NO', 'NO'];
+const TIMING_POINTS = ['BEFORE STATEMENT', 'BEFORE EACH ROW', 'AFTER EACH ROW', 'AFTER STATEMENT', 'INSTEAD OF EACH ROW'];
+
+function pointFlags(points: readonly string[] | undefined): string[] {
+  return TIMING_POINTS.map(point => (points?.includes(point) ? 'YES' : 'NO'));
 }
 
 registerView({
@@ -45,16 +48,16 @@ registerView({
       [
         ...triggers.map(t => [
           t.schema, t.name,
-          t.timing === 'INSTEAD OF' ? 'INSTEAD OF' : `${t.timing} ${t.forEachRow ? 'EACH ROW' : 'STATEMENT'}`,
+          t.timingPoints !== undefined ? 'COMPOUND' : t.timing === 'INSTEAD OF' ? 'INSTEAD OF' : `${t.timing} ${t.forEachRow ? 'EACH ROW' : 'STATEMENT'}`,
           t.events.join(' OR '),
           t.tableSchema, storage.viewExists(t.tableSchema, t.tableName) ? 'VIEW' : 'TABLE', t.tableName,
-          null, 'REFERENCING NEW AS NEW OLD AS OLD', t.whenCondition ?? null,
+          null, new CorrelationNames(t.referencing?.newName, t.referencing?.oldName).catalogued, t.whenCondition ?? null,
           t.enabled ? 'ENABLED' : 'DISABLED',
           t.description ?? `${t.timing} ${t.events.join(' OR ')} ON ${t.tableSchema}.${t.tableName}`,
           'PL/SQL',
           t.body,
           'NO',
-          ...rowFlags(),
+          ...pointFlags(t.timingPoints),
           'YES', 'NO',
         ]),
         ...sysTriggers.map(s => [

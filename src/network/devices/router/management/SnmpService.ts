@@ -1,3 +1,4 @@
+import type { MACAddress } from '@/network/core/types';
 import type { IEventBus } from '@/events/EventBus';
 import { MAX_PORT, MIN_PORT } from '@/network/core/ports/PortNumber';
 
@@ -25,6 +26,8 @@ export function isSnmpPrivAlgo(token: string | undefined): token is SnmpPrivAlgo
     && (SNMP_PRIV_ALGOS as readonly string[]).includes(token.toLowerCase());
 }
 
+const CISCO_ENGINE_PREFIX = '8000000903';
+const CISCO_MAC_ENGINE_PREFIX = `${CISCO_ENGINE_PREFIX}00`;
 const CLI_INCOMPLETE = '';
 
 function refusMot(token: string | undefined): string {
@@ -186,8 +189,7 @@ export class SnmpService {
       case 'engineid':
       case 'engineID':
         if (args[1]?.toLowerCase() === 'local' && args[2]) {
-          this.engineId = args[2];
-          this.enable();
+          this.setEngineId(args[2]);
         }
         break;
     }
@@ -463,6 +465,11 @@ export class SnmpService {
 
   private engineIdConfigured = false;
 
+  adoptHardwareEngineId(mac: MACAddress | undefined): void {
+    if (mac === undefined || this.engineIdConfigured) return;
+    this.engineId = `${CISCO_MAC_ENGINE_PREFIX}${mac.toString().replace(/[^0-9a-f]/gi, '').toUpperCase()}`;
+  }
+
   hasConfiguredEngineId(): boolean { return this.engineIdConfigured; }
 
   setEngineId(id: string): void {
@@ -521,6 +528,7 @@ export class SnmpService {
     }
     if (this.contact) lines.push(`snmp-server contact ${this.contact}`);
     if (this.location) lines.push(`snmp-server location ${this.location}`);
+    if (this.engineIdConfigured) lines.push(`snmp-server engineID local ${this.engineId}`);
     if (this.chassisId) lines.push(`snmp-server chassis-id ${this.chassisId}`);
     if (this.trapSourceInterface) lines.push(`snmp-server trap-source ${this.trapSourceInterface}`);
     for (const v of this.views.values()) for (const e of v) {
@@ -565,7 +573,7 @@ export class SnmpService {
   }
 
   private static generateEngineId(): string {
-    return '8000000903' + Math.floor(Math.random() * 0xFFFFFFFF).toString(16).padStart(8, '0').toUpperCase();
+    return CISCO_ENGINE_PREFIX + Math.floor(Math.random() * 0xFFFFFFFF).toString(16).padStart(8, '0').toUpperCase();
   }
 
   private static zeroStats(): SnmpStats {

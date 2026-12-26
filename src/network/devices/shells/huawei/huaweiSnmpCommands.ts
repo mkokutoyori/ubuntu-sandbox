@@ -1,3 +1,4 @@
+import { mibSubtreeOid } from '@/network/snmp/mibSubtreeNames';
 import type { SnmpService, SnmpAccess, SnmpVersion } from '../../router/management/SnmpService';
 import type { ErreurGrammaireVrp } from '../cli-utils';
 import { isValidIPv4 } from '../../../core/ip';
@@ -137,28 +138,6 @@ const SANS_MOTEUR = Object.freeze([
 ]);
 
 /**
- * Les noms de sous-arbre que VRP accepte a la place d'un OID. La liste
- * est celle des vues par defaut de VRP — `internet` et les trois MIB de
- * l'administration SNMPv3 — plus `iso`, la racine.
- */
-const SOUS_ARBRES: Readonly<Record<string, string>> = Object.freeze({
-  iso: '1',
-  internet: '1.3.6.1',
-  mib_2: '1.3.6.1.2.1',
-  'mib-2': '1.3.6.1.2.1',
-  system: '1.3.6.1.2.1.1',
-  interfaces: '1.3.6.1.2.1.2',
-  snmpvacmmib: '1.3.6.1.6.3.16',
-  snmpusmmib: '1.3.6.1.6.3.15',
-  snmpcommunitymib: '1.3.6.1.6.3.18',
-});
-
-function sousArbre(token: string): string | null {
-  if (/^\d+(\.\d+)*$/.test(token)) return token;
-  return SOUS_ARBRES[token.toLowerCase()] ?? null;
-}
-
-/**
  * `snmp-agent mib-view { included | excluded } <vue> <sous-arbre>` et sa
  * forme jumelle `<vue> { include | exclude } <sous-arbre>` : les deux
  * sont attestees, et VRP les traite comme une seule commande.
@@ -182,7 +161,7 @@ function mibView(reste: readonly string[]): AnalyseSnmpVrp {
   if (cible === undefined) return incomplet();
   if (reste.length > 3) return mauvais(reste[3]);
 
-  const oid = sousArbre(cible);
+  const oid = mibSubtreeOid(cible);
   if (oid === null) return mauvais(cible);
   return ok({ quoi: 'mib-view', vue, oid, type });
 }

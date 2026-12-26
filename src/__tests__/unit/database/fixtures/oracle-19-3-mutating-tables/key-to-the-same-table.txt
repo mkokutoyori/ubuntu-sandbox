@@ -1,0 +1,74 @@
+
+User created.
+
+
+Table created.
+
+
+5 rows created.
+
+
+Commit complete.
+
+
+1 row deleted.
+
+
+	ID	  MGR
+---------- ----------
+	 2	    1
+	 1
+
+
+Rollback complete.
+
+
+4 rows deleted.
+
+
+Rollback complete.
+
+
+Trigger created.
+
+
+Trigger created.
+
+row 3
+row 4
+row 5
+after statement
+
+1 row deleted.
+
+row 1
+row 2
+after statement
+
+1 row deleted.
+
+
+Rollback complete.
+
+
+Table altered.
+
+
+Table altered.
+
+row 3
+after statement
+
+1 row deleted.
+
+
+	ID	  MGR
+---------- ----------
+	 2	    1
+	 4
+	 5	    4
+	 1
+
+
+User dropped.
+

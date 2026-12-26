@@ -1,0 +1,142 @@
+
+User created.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+PL/SQL procedure successfully completed.
+
+
+Trigger created.
+
+
+2 rows updated.
+
+
+0 rows deleted.
+
+
+0 rows created.
+
+
+2 rows merged.
+
+
+ORA_ERR_NUMBER$ OR ORA_E ID    V     D	   ORA_ERR_MESG$
+--------------- -- ----- ----- ----- ----- ------------------------------------------------------------
+	  20005 U  t	 2     q     2	   ORA-20005: no 2
+					   ORA-06512: at "ZERR.ZTT", line 1
+					   ORA-04088: error during execution of trigger 'ZERR.ZTT'
+
+	   4084 D  t	 1     q     77    ORA-04084: cannot change NEW values for this trigger type
+					   ORA-06512: at "ZERR.ZTT", line 1
+					   ORA-04088: error during execution of trigger 'ZERR.ZTT'
+
+	  20005 D  t	 2     b     2	   ORA-20005: no 2
+					   ORA-06512: at "ZERR.ZTT", line 1
+					   ORA-04088: error during execution of trigger 'ZERR.ZTT'
+
+	   4084 D  t	 3     q     77    ORA-04084: cannot change NEW values for this trigger type
+					   ORA-06512: at "ZERR.ZTT", line 1
+					   ORA-04088: error during execution of trigger 'ZERR.ZTT'
+
+	  20005 I  t	 5     i     1	   ORA-20005: no 5
+					   ORA-06512: at "ZERR.ZTT", line 1
+					   ORA-04088: error during execution of trigger 'ZERR.ZTT'
+
+	  20005 U  m	 2     m     2	   ORA-20005: no 2
+					   ORA-06512: at "ZERR.ZTT", line 1
+					   ORA-04088: error during execution of trigger 'ZERR.ZTT'
+
+	  20005 I  m	 5     m     1	   ORA-20005: no 5
+					   ORA-06512: at "ZERR.ZTT", line 1
+					   ORA-04088: error during execution of trigger 'ZERR.ZTT'
+
+
+7 rows selected.
+
+update zerr.zt set v = 'q' log errors reject limit unlimited
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+Table dropped.
+
+
+User dropped.
+
+
+User created.
+
+
+Table created.
+
+
+Trigger created.
+
+
+1 row created.
+
+
+W
+--------------------
+null a born
+
+
+1 row updated.
+
+
+W
+--------------------
+1 b
+
+
+Trigger dropped.
+
+
+Trigger created.
+
+
+1 row updated.
+
+delete from zerr.zt
+                 *
+ERROR at line 1:
+ORA-04084: cannot change NEW values for this trigger type
+ORA-06512: at "ZERR.ZTT", line 1
+ORA-04088: error during execution of trigger 'ZERR.ZTT'
+
+
+
+Trigger dropped.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PLACE
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+SYS ZLOG SYSTEM
+ZERR ERR$_ZT USERS
+
+
+Table dropped.
+
+
+User dropped.
+

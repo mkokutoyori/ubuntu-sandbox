@@ -1,5 +1,4 @@
 import { systemdPalette, type SystemdPalette } from '../systemd/SystemdColors';
-import { renderTable, type TableCell } from '../systemd/SystemdTable';
 import { END_OF_OPTIONS, GnuGetopt, type LongOption } from '../audit/tools/GnuGetopt';
 import { parseSize } from '../systemd/ParseSize';
 import { ExitSignal, ToolOutput, type ToolResult } from '../audit/tools/AuditToolHost';
@@ -10,19 +9,19 @@ import { setupKeys } from './seal/SetupKeys';
 import { renderVerification } from './format/JournalVerifyRun';
 import { DEFAULT_FSS_INTERVAL_USEC } from './seal/SealingKeyFile';
 import { type SystemdClock, formatTimespan, formatTimestamp, parseSec, parseTimestamp, systemdClock } from '../systemd/SystemdTime';
+import { systemdVersionText } from '../systemd/SystemdVersion';
+import { prettySample } from '../system/Id128';
 import { safeAtoi } from '../systemd/SafeNumbers';
 import { isGlob, unitNameMangle } from '../systemd/UnitName';
 import { type CatalogItem, type CatalogLocale, catalogForRecord, dumpCatalogEntry, findCatalogText, formatCatalogBlock, listCatalog } from './Catalog';
 import { JournalMatches } from './JournalMatches';
 import {
-  type DisplayState, type HighlightedSpan, type JsonValue, type OutputFlags, type OutputMode, OUTPUT_MODES, dumpJson, isJsonMode, jsonString, showJournalEntry,
+  type HighlightedSpan, type OutputFlags, type OutputMode, OUTPUT_MODES, showJournalEntry,
 } from './JournalOutput';
 import { type JournalCursor, type JournalRecord, cursorOf, parseCursor, parseId128 } from './JournalRecord';
 import { formatBytes, text, utf8 } from './JournalText';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
-export const JOURNALCTL_VERSION = 'systemd 255 (255.4-1ubuntu8.14)';
-export const SYSTEMD_FEATURES = '+PAM +AUDIT +SELINUX +APPARMOR +IMA +SMACK +SECCOMP +GCRYPT -GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 -IDN +IPTC +KMOD +LIBCRYPTSETUP +LIBFDISK +PCRE2 -PWQUALITY +P11KIT +QRENCODE +TPM2 +BZIP2 +LZ4 +XZ +ZLIB +ZSTD -BPF_FRAMEWORK -XKBCOMMON +UTMP +SYSVINIT default-hierarchy=unified';
 
 export type PathStat =
   | { errno: string }
@@ -89,6 +88,7 @@ export interface SealingHost {
 
 export interface JournalctlHost {
   readonly palette?: SystemdPalette;
+  readonly packageVersion?: string;
   sealing?: SealingHost;
   files(): JournalFileInfo[];
   varlink(method: string, namespace: string | null): VarlinkOutcome;
@@ -116,6 +116,7 @@ export interface JournalctlHost {
 
 const LOG_LEVELS = ['emerg', 'alert', 'crit', 'err', 'warning', 'notice', 'info', 'debug'];
 const FACILITY_NAMES = ['kern', 'user', 'mail', 'daemon', 'auth', 'syslog', 'lpr', 'news', 'uucp', 'cron', 'authpriv', 'ftp', '12', '13', '14', '15', 'local0', 'local1', 'local2', 'local3', 'local4', 'local5', 'local6', 'local7'];
+const RUNTIME_JOURNAL_DIRECTORY = '/run/';
 const ARG_LINES_DEFAULT = -2;
 const ARG_LINES_ALL = -1;
 
@@ -123,12 +124,12 @@ const OPTIONS: readonly LongOption[] = [
   { name: 'help', hasArg: 0, val: 'h'.charCodeAt(0) }, { name: 'version', hasArg: 0, val: 0x100 }, { name: 'no-pager', hasArg: 0, val: 0x101 },
   { name: 'pager-end', hasArg: 0, val: 'e'.charCodeAt(0) }, { name: 'follow', hasArg: 0, val: 'f'.charCodeAt(0) }, { name: 'force', hasArg: 0, val: 0x10d },
   { name: 'output', hasArg: 1, val: 'o'.charCodeAt(0) }, { name: 'all', hasArg: 0, val: 'a'.charCodeAt(0) }, { name: 'full', hasArg: 0, val: 'l'.charCodeAt(0) },
-  { name: 'no-full', hasArg: 0, val: 0x102 }, { name: 'lines', hasArg: 2, val: 'n'.charCodeAt(0) }, { name: 'truncate-newline', hasArg: 0, val: 0x120 },
+  { name: 'no-full', hasArg: 0, val: 0x102 }, { name: 'lines', hasArg: 2, val: 'n'.charCodeAt(0) },
   { name: 'no-tail', hasArg: 0, val: 0x103 }, { name: 'new-id128', hasArg: 0, val: 0x104 }, { name: 'quiet', hasArg: 0, val: 'q'.charCodeAt(0) },
   { name: 'merge', hasArg: 0, val: 'm'.charCodeAt(0) }, { name: 'this-boot', hasArg: 0, val: 0x105 }, { name: 'boot', hasArg: 2, val: 'b'.charCodeAt(0) },
   { name: 'list-boots', hasArg: 0, val: 0x106 }, { name: 'dmesg', hasArg: 0, val: 'k'.charCodeAt(0) }, { name: 'system', hasArg: 0, val: 0x108 },
   { name: 'user', hasArg: 0, val: 0x107 }, { name: 'directory', hasArg: 1, val: 'D'.charCodeAt(0) }, { name: 'file', hasArg: 1, val: 0x110 },
-  { name: 'root', hasArg: 1, val: 0x109 }, { name: 'image', hasArg: 1, val: 0x10a }, { name: 'image-policy', hasArg: 1, val: 0x10b },
+  { name: 'root', hasArg: 1, val: 0x109 }, { name: 'image', hasArg: 1, val: 0x10a },
   { name: 'header', hasArg: 0, val: 0x10c }, { name: 'identifier', hasArg: 1, val: 't'.charCodeAt(0) }, { name: 'priority', hasArg: 1, val: 'p'.charCodeAt(0) },
   { name: 'facility', hasArg: 1, val: 0x10e }, { name: 'grep', hasArg: 1, val: 'g'.charCodeAt(0) }, { name: 'case-sensitive', hasArg: 2, val: 0x111 },
   { name: 'setup-keys', hasArg: 0, val: 0x112 }, { name: 'interval', hasArg: 1, val: 0x113 }, { name: 'verify', hasArg: 0, val: 0x114 },
@@ -158,9 +159,7 @@ interface Args {
   full: boolean;
   all: boolean;
   lines: number;
-  linesOldest: boolean;
   noTail: boolean;
-  truncateNewline: boolean;
   quiet: boolean;
   merge: boolean;
   boot: boolean;
@@ -198,7 +197,6 @@ interface Args {
   vacuumSize: number;
   vacuumFiles: number;
   vacuumTime: number;
-  jsonOutput: boolean;
 }
 
 const SYSTEM_TYPE = 1;
@@ -206,11 +204,11 @@ const CURRENT_USER_TYPE = 2;
 
 function defaultArgs(): Args {
   return {
-    action: 'show', force: false, interval: DEFAULT_FSS_INTERVAL_USEC, verifyKey: null, output: 'short', utc: false, follow: false, full: true, all: false, lines: ARG_LINES_DEFAULT, linesOldest: false, noTail: false, truncateNewline: false,
+    action: 'show', force: false, interval: DEFAULT_FSS_INTERVAL_USEC, verifyKey: null, output: 'short', utc: false, follow: false, full: true, all: false, lines: ARG_LINES_DEFAULT, noTail: false,
     quiet: false, merge: false, boot: false, bootId: null, bootOffset: 0, dmesg: false, noHostname: false, cursor: null, cursorFile: null, afterCursor: null,
     showCursor: false, directory: null, files: [], fileStdin: false, priorities: 0xff, facilities: [], since: 0, until: 0, sinceSet: false, untilSet: false,
     syslogIdentifiers: [], systemUnits: [], userUnits: [], field: null, catalog: false, reverse: false, journalType: 0, root: null, image: null, machine: null,
-    namespace: null, outputFields: null, pattern: null, caseMode: 'auto', vacuumSize: 0, vacuumFiles: 0, vacuumTime: 0, jsonOutput: false,
+    namespace: null, outputFields: null, pattern: null, caseMode: 'auto', vacuumSize: 0, vacuumFiles: 0, vacuumTime: 0,
   };
 }
 
@@ -255,96 +253,81 @@ function compilePattern(pattern: string, mode: Args['caseMode']): { regex: RegEx
   }
 }
 
-const HELP = (): string => {
-  const heading = (title: string): string => `\x1b[0m${title}`;
-  return [
-    'journalctl [OPTIONS...] [MATCHES...]',
-    '',
-    'Query the journal.',
-    '',
-    heading('Source Options:'),
-    '     --system                Show the system journal',
-    '     --user                  Show the user journal for the current user',
-    '  -M --machine=CONTAINER     Operate on local container',
-    '  -m --merge                 Show entries from all available journals',
-    '  -D --directory=PATH        Show journal files from directory',
-    '     --file=PATH             Show journal file',
-    '     --root=PATH             Operate on an alternate filesystem root',
-    '     --image=PATH            Operate on disk image as filesystem root',
-    '     --image-policy=POLICY   Specify disk image dissection policy',
-    '     --namespace=NAMESPACE   Show journal data from specified journal namespace',
-    '',
-    heading('Filtering Options:'),
-    '  -S --since=DATE            Show entries not older than the specified date',
-    '  -U --until=DATE            Show entries not newer than the specified date',
-    '  -c --cursor=CURSOR         Show entries starting at the specified cursor',
-    '     --after-cursor=CURSOR   Show entries after the specified cursor',
-    '     --cursor-file=FILE      Show entries after cursor in FILE and update FILE',
-    '  -b --boot[=ID]             Show current boot or the specified boot',
-    '  -u --unit=UNIT             Show logs from the specified unit',
-    '     --user-unit=UNIT        Show logs from the specified user unit',
-    '  -t --identifier=STRING     Show entries with the specified syslog identifier',
-    '  -p --priority=RANGE        Show entries with the specified priority',
-    '     --facility=FACILITY...  Show entries with the specified facilities',
-    '  -g --grep=PATTERN          Show entries with MESSAGE matching PATTERN',
-    '     --case-sensitive[=BOOL] Force case sensitive or insensitive matching',
-    '  -k --dmesg                 Show kernel message log from the current boot',
-    '',
-    heading('Output Control Options:'),
-    '  -o --output=STRING         Change journal output mode (short, short-precise,',
-    '                               short-iso, short-iso-precise, short-full,',
-    '                               short-monotonic, short-unix, verbose, export,',
-    '                               json, json-pretty, json-sse, json-seq, cat,',
-    '                               with-unit)',
-    '     --output-fields=LIST    Select fields to print in verbose/export/json modes',
-    '  -n --lines[=[+]INTEGER]    Number of journal entries to show',
-    '  -r --reverse               Show the newest entries first',
-    '     --show-cursor           Print the cursor after all the entries',
-    '     --utc                   Express time in Coordinated Universal Time (UTC)',
-    '  -x --catalog               Add message explanations where available',
-    '     --no-hostname           Suppress output of hostname field',
-    '     --no-full               Ellipsize fields',
-    '  -a --all                   Show all fields, including long and unprintable',
-    '  -f --follow                Follow the journal',
-    '     --no-tail               Show all lines, even in follow mode',
-    '     --truncate-newline      Truncate entries by first newline character',
-    '  -q --quiet                 Do not show info messages and privilege warning',
-    '',
-    heading('Pager Control Options:'),
-    '     --no-pager              Do not pipe output into a pager',
-    '  -e --pager-end             Immediately jump to the end in the pager',
-    '',
-    heading('Forward Secure Sealing (FSS) Options:'),
-    '     --interval=TIME         Time interval for changing the FSS sealing key',
-    '     --verify-key=KEY        Specify FSS verification key',
-    '     --force                 Override of the FSS key pair with --setup-keys',
-    '',
-    heading('Commands:'),
-    '  -h --help                  Show this help text',
-    '     --version               Show package version',
-    '  -N --fields                List all field names currently used',
-    '  -F --field=FIELD           List all values that a specified field takes',
-    '     --list-boots            Show terse information about recorded boots',
-    '     --disk-usage            Show total disk usage of all journal files',
-    '     --vacuum-size=BYTES     Reduce disk usage below specified size',
-    '     --vacuum-files=INT      Leave only the specified number of journal files',
-    '     --vacuum-time=TIME      Remove journal files older than specified time',
-    '     --verify                Verify journal file consistency',
-    '     --sync                  Synchronize unwritten journal messages to disk',
-    '     --relinquish-var        Stop logging to disk, log to temporary file system',
-    '     --smart-relinquish-var  Similar, but NOP if log directory is on root mount',
-    '     --flush                 Flush all journal data from /run into /var',
-    '     --rotate                Request immediate rotation of the journal files',
-    '     --header                Show journal header information',
-    '     --list-catalog          Show all message IDs in the catalog',
-    '     --dump-catalog          Show entries in the message catalog',
-    '     --update-catalog        Update the message catalog database',
-    '     --setup-keys            Generate a new FSS key pair',
-    '',
-    'See the journalctl(1) man page for details.',
-    '',
-  ].join('\n');
-};
+const helpText = (program: string, { underline, normal, highlight }: SystemdPalette): string => `${program} [OPTIONS...] [MATCHES...]
+
+${highlight}Query the journal.${normal}
+
+${underline}Options:${normal}
+     --system                Show the system journal
+     --user                  Show the user journal for the current user
+  -M --machine=CONTAINER     Operate on local container
+  -S --since=DATE            Show entries not older than the specified date
+  -U --until=DATE            Show entries not newer than the specified date
+  -c --cursor=CURSOR         Show entries starting at the specified cursor
+     --after-cursor=CURSOR   Show entries after the specified cursor
+     --show-cursor           Print the cursor after all the entries
+     --cursor-file=FILE      Show entries after cursor in FILE and update FILE
+  -b --boot[=ID]             Show current boot or the specified boot
+     --list-boots            Show terse information about recorded boots
+  -k --dmesg                 Show kernel message log from the current boot
+  -u --unit=UNIT             Show logs from the specified unit
+     --user-unit=UNIT        Show logs from the specified user unit
+  -t --identifier=STRING     Show entries with the specified syslog identifier
+  -p --priority=RANGE        Show entries with the specified priority
+     --facility=FACILITY...  Show entries with the specified facilities
+  -g --grep=PATTERN          Show entries with MESSAGE matching PATTERN
+     --case-sensitive[=BOOL] Force case sensitive or insensitive matching
+  -e --pager-end             Immediately jump to the end in the pager
+  -f --follow                Follow the journal
+  -n --lines[=INTEGER]       Number of journal entries to show
+     --no-tail               Show all lines, even in follow mode
+  -r --reverse               Show the newest entries first
+  -o --output=STRING         Change journal output mode (short, short-precise,
+                               short-iso, short-iso-precise, short-full,
+                               short-monotonic, short-unix, verbose, export,
+                               json, json-pretty, json-sse, json-seq, cat,
+                               with-unit)
+     --output-fields=LIST    Select fields to print in verbose/export/json modes
+     --utc                   Express time in Coordinated Universal Time (UTC)
+  -x --catalog               Add message explanations where available
+     --no-full               Ellipsize fields
+  -a --all                   Show all fields, including long and unprintable
+  -q --quiet                 Do not show info messages and privilege warning
+     --no-pager              Do not pipe output into a pager
+     --no-hostname           Suppress output of hostname field
+  -m --merge                 Show entries from all available journals
+  -D --directory=PATH        Show journal files from directory
+     --file=PATH             Show journal file
+     --root=ROOT             Operate on files below a root directory
+     --image=IMAGE           Operate on files in filesystem image
+     --namespace=NAMESPACE   Show journal data from specified namespace
+     --interval=TIME         Time interval for changing the FSS sealing key
+     --verify-key=KEY        Specify FSS verification key
+     --force                 Override of the FSS key pair with --setup-keys
+
+${underline}Commands:${normal}
+  -h --help                  Show this help text
+     --version               Show package version
+  -N --fields                List all field names currently used
+  -F --field=FIELD           List all values that a specified field takes
+     --disk-usage            Show total disk usage of all journal files
+     --vacuum-size=BYTES     Reduce disk usage below specified size
+     --vacuum-files=INT      Leave only the specified number of journal files
+     --vacuum-time=TIME      Remove journal files older than specified time
+     --verify                Verify journal file consistency
+     --sync                  Synchronize unwritten journal messages to disk
+     --relinquish-var        Stop logging to disk, log to temporary file system
+     --smart-relinquish-var  Similar, but NOP if log directory is on root mount
+     --flush                 Flush all journal data from /run into /var
+     --rotate                Request immediate rotation of the journal files
+     --header                Show journal header information
+     --list-catalog          Show all message IDs in the catalog
+     --dump-catalog          Show entries in the message catalog
+     --update-catalog        Update the message catalog database
+     --setup-keys            Generate a new FSS key pair
+
+See the journalctl(1) man page for details.
+`;
 
 type PositionState =
   | { kind: 'head' } | { kind: 'tail' } | { kind: 'realtime'; usec: number } | { kind: 'cursor'; cursor: JournalCursor } | { kind: 'at'; index: number };
@@ -414,18 +397,12 @@ class JournalReader {
 
   previousSkip(skip: number): number {
     if (skip === 0) return this.step(false) ? 1 : 0;
-    for (let i = 0; i < skip; i++) if (!this.step(false)) return i;
-    return skip;
+    return this.skip(skip, false);
   }
 
-  testCursor(cursor: JournalCursor): boolean {
-    const record = this.current();
-    if (record === null) return false;
-    if (cursor.seqnum !== undefined && cursor.seqnumId !== undefined && (record.seqnum !== cursor.seqnum || record.seqnumId !== cursor.seqnumId)) return false;
-    if (cursor.monotonic !== undefined && cursor.bootId !== undefined && (record.monotonicUsec !== cursor.monotonic || record.bootId !== cursor.bootId)) return false;
-    if (cursor.realtime !== undefined && record.realtimeUsec !== cursor.realtime) return false;
-    if (cursor.xorHash !== undefined && BigInt(`0x${record.xorHash}`) !== cursor.xorHash) return false;
-    return true;
+  skip(count: number, forward: boolean): number {
+    for (let i = 0; i < count; i++) if (!this.step(forward)) return i;
+    return count;
   }
 }
 
@@ -496,8 +473,7 @@ export function showJournalTail(host: JournalctlHost, select: (matches: JournalM
   let needSeek = reader.previousSkip(howMany) <= 0;
   const chunks: string[] = [];
   const sink = { write: (bytes: Uint8Array): void => { chunks.push(text(bytes)); } };
-  const flags: OutputFlags = { showAll: false, fullWidth: true, utc: false, truncateNewline: false, noHostname: false, catalog: false, palette: host.palette ?? systemdPalette(false) };
-  const state: DisplayState = { previousRealtime: null, previousMonotonic: null, previousBootId: null };
+  const flags: OutputFlags = { showAll: false, fullWidth: true, utc: false, noHostname: false, catalog: false, palette: host.palette ?? systemdPalette(false) };
   const locale = host.locale();
   const context = { clock: systemdClock(host.zoneName()), columns: host.columns(), utf8Locale: locale.utf8, catalogBlock: (): Uint8Array | null => null };
   for (;;) {
@@ -506,7 +482,7 @@ export function showJournalTail(host: JournalctlHost, select: (matches: JournalM
     const record = reader.current() as JournalRecord;
     if (isBefore(record, notBefore)) continue;
     if (chunks.length === 0) chunks.push('\n');
-    showJournalEntry(sink, record, mode, flags, null, state, context);
+    showJournalEntry(sink, record, mode, flags, null, context);
   }
   return chunks.join('');
 }
@@ -526,7 +502,6 @@ function parseArgv(
   const parseLines = (arg: string | null, graceful: boolean): boolean => {
     const defaultNoArg = (): boolean => {
       args.lines = 10;
-      args.linesOldest = false;
       return false;
     };
     if (arg === null) return defaultNoArg();
@@ -534,14 +509,12 @@ function parseArgv(
       args.lines = ARG_LINES_ALL;
       return true;
     }
-    const plus = arg.startsWith('+');
-    const parsed = safeAtoi(plus ? arg.slice(1) : arg);
+    const parsed = safeAtoi(arg);
     if (typeof parsed !== 'number' || parsed < 0) {
       if (graceful) return defaultNoArg();
-      return fail(`Failed to parse --lines='${arg}'.`);
+      return fail(`Failed to parse lines '${arg}'`);
     }
     args.lines = parsed;
-    args.linesOldest = plus;
     return true;
   };
   const parseBootDescriptor = (value: string): { id: string | null; offset: number; all?: boolean } | null => {
@@ -574,10 +547,10 @@ function parseArgv(
     const c = result.code;
     if (c === 63) throw new ExitSignal(1);
     switch (c) {
-      case 0x68: say(HELP()); return 'done';
-      case 0x100: say(`${JOURNALCTL_VERSION}\n${SYSTEMD_FEATURES}\n`); return 'done';
+      case 0x68: say(helpText(program, host.palette ?? systemdPalette(false))); return 'done';
+      case 0x100: say(`${systemdVersionText(host.packageVersion)}\n`); return 'done';
       case 0x101: break;
-      case 0x65: if (args.lines === ARG_LINES_DEFAULT) args.lines = 1000; args.boot = true; break;
+      case 0x65: if (args.lines === ARG_LINES_DEFAULT) args.lines = 1000; break;
       case 0x66: args.follow = true; break;
       case 0x6f: {
         if (optarg === 'help') {
@@ -587,7 +560,6 @@ function parseArgv(
         if (!OUTPUT_MODES.includes(optarg as OutputMode)) return fail(`Unknown output format '${optarg}'.`);
         args.output = optarg as OutputMode;
         if (['export', 'json', 'json-pretty', 'json-sse', 'json-seq', 'cat'].includes(args.output)) args.quiet = true;
-        args.jsonOutput = isJsonMode(args.output);
         break;
       }
       case 0x6c: args.full = true; break;
@@ -599,7 +571,6 @@ function parseArgv(
         break;
       }
       case 0x103: args.noTail = true; break;
-      case 0x120: args.truncateNewline = true; break;
       case 0x104: args.action = action = 'new-id128'; break;
       case 0x71: args.quiet = true; break;
       case 0x6d: args.merge = true; break;
@@ -639,7 +610,6 @@ function parseArgv(
       case 0x110: if (optarg === '-') args.fileStdin = true; else args.files.push(optarg as string); break;
       case 0x109: args.root = optarg; break;
       case 0x10a: args.image = optarg; break;
-      case 0x10b: break;
       case 0x63: args.cursor = optarg; break;
       case 0x117: args.cursorFile = optarg; break;
       case 0x118: args.afterCursor = optarg; break;
@@ -748,7 +718,11 @@ function parseArgv(
       case 0x72: args.reverse = true; break;
       case 0x11e: args.utc = true; break;
       case 0x11f: args.action = action = 'flush'; break;
-      case 0x121: case 0x122: args.action = action = 'relinquish-var'; break;
+      case 0x122:
+        if (host.hasPersistentStorage()) return 'done';
+        args.action = action = 'relinquish-var';
+        break;
+      case 0x121: args.action = action = 'relinquish-var'; break;
       case 0x124: args.action = action = action === 'vacuum' ? 'rotate-and-vacuum' : 'rotate'; break;
       case 0x123: args.action = action = 'sync'; break;
       case 0x129: {
@@ -765,19 +739,12 @@ function parseArgv(
   }
   const matchArgs = rest.slice(getopt.optind);
   (args as Args & { matchArgs: string[] }).matchArgs = matchArgs;
-  if (args.noTail) args.lines = ARG_LINES_ALL;
-  if (args.follow && !args.sinceSet && args.lines === ARG_LINES_DEFAULT) args.lines = 10;
-  if (args.follow && !args.merge && !args.boot) {
-    args.boot = true;
-    args.bootId = null;
-    args.bootOffset = 0;
-  }
+  if (args.follow && !args.noTail && !args.sinceSet && args.lines === ARG_LINES_DEFAULT) args.lines = 10;
   const sources = [args.directory, args.files.length > 0 || args.fileStdin ? 'file' : null, args.machine, args.root, args.image].filter(value => value !== null).length;
   if (sources > 1) return fail('Please specify at most one of -D/--directory=, --file=, -M/--machine=, --root=, --image=.');
   if (args.sinceSet && args.untilSet && args.since > args.until) return fail('--since= must be before --until=.');
-  if ((args.cursor !== null ? 1 : 0) + (args.afterCursor !== null ? 1 : 0) + (args.sinceSet ? 1 : 0) > 1) return fail('Please specify only one of --since=, --cursor=, and --after-cursor=.');
-  if (args.follow && args.reverse) return fail('Please specify either --reverse or --follow, not both.');
-  if (args.lines >= 0 && args.linesOldest && (args.reverse || args.follow)) return fail('--lines=+N is unsupported when --reverse or --follow is specified.');
+  if ((args.cursor !== null ? 1 : 0) + (args.afterCursor !== null ? 1 : 0) + (args.sinceSet ? 1 : 0) > 1) return fail('Please specify only one of --since=, --cursor=, and --after-cursor.');
+  if (args.follow && args.reverse) return fail('Please specify either --reverse= or --follow=, not both.');
   if (!['show', 'dump-catalog', 'list-catalog'].includes(action) && matchArgs.length > 0) return fail(`Extraneous arguments starting with '${matchArgs[0]}'`);
   if ((args.boot || action === 'list-boots') && args.merge) return fail('Using --boot or --list-boots with --merge is not supported.');
   if (args.systemUnits.length > 0 && args.journalType === CURRENT_USER_TYPE) {
@@ -788,7 +755,6 @@ function parseArgv(
     const compiled = compilePattern(args.pattern, args.caseMode);
     if ('error' in compiled) return fail(`Bad pattern "${args.pattern}": ${compiled.error}`);
     (args as Args & { regex: RegExp }).regex = compiled.regex;
-    if (args.lines >= 0 && !args.linesOldest && !args.follow) args.reverse = true;
   }
   return 'continue';
 }
@@ -798,8 +764,7 @@ function runAction(
 ): void {
   const extra = args as Args & { matchArgs: string[]; regex?: RegExp };
   if (args.action === 'new-id128') {
-    const id = host.newId128();
-    say(`As string:\n${id}\n\nAs UUID:\n${id.slice(0, 8)}-${id.slice(8, 12)}-${id.slice(12, 16)}-${id.slice(16, 20)}-${id.slice(20)}\n\nAs systemd-id128(1) macro:\n#define XYZ SD_ID128_MAKE(${id.match(/../g)!.join(',')})\n\nAs Python constant:\n>>> import uuid\n>>> XYZ = uuid.UUID('${id}')\n`);
+    say(prettySample('XYZ', host.newId128()));
     return;
   }
   if (args.action === 'setup-keys') {
@@ -820,12 +785,18 @@ function runAction(
     varlinkCall(host, args, option, method, fail);
     return;
   }
-  const all = host.records();
-  if (args.directory !== null && args.directory !== host.journalDirectory() && !host.journalDirectory().startsWith(`${args.directory.replace(/\/+$/, '')}/`)) return fail(`Failed to open ${args.directory}`, 'ENOENT');
-  if (args.root !== null || args.image !== null || (args.files.length > 0 && args.action !== 'verify') || args.fileStdin || args.machine !== null) {
-    const target = args.root ?? args.image ?? args.files[0] ?? args.machine ?? 'files';
-    return fail(`Failed to open ${args.files.length > 0 ? 'files' : target}`, 'ENOENT');
+  if (args.action === 'list-catalog' || args.action === 'dump-catalog' || args.action === 'update-catalog') {
+    runCatalogAction(host, args, extra.matchArgs, say, fail, notice);
+    return;
   }
+  const all = host.records();
+  if (args.image !== null) return fail(`Failed to set up loopback device for ${args.image}`, 'ENOENT');
+  if (args.machine !== null) {
+    if (host.uid() !== 0) return fail('Using the --machine= switch requires root privileges.');
+    return fail('Failed to open root directory: The name org.freedesktop.machine1 was not provided by any .service files');
+  }
+  if (args.directory !== null && args.directory !== host.journalDirectory() && !host.journalDirectory().startsWith(`${args.directory.replace(/\/+$/, '')}/`)) return fail(`Failed to open ${args.directory}`, 'ENOENT');
+  if (args.root !== null || (args.files.length > 0 && args.action !== 'verify') || args.fileStdin) return fail(`Failed to open ${args.files.length > 0 ? 'files' : 'journal'}`, 'ENOENT');
   if (!host.canReadJournal()) {
     if (!args.quiet) {
       notice(`Hint: You are currently not seeing messages from ${args.journalType === CURRENT_USER_TYPE || args.userUnits.length > 0 ? 'the system' : 'other users and the system'}.\n      Users in the 'systemd-journal' group can see all messages. Pass -q to\n      turn off this notice.`);
@@ -834,10 +805,6 @@ function runAction(
   }
   if (!host.hasJournalFiles() && !args.quiet) notice('No journal files were found.');
 
-  if (args.action === 'list-catalog' || args.action === 'dump-catalog' || args.action === 'update-catalog') {
-    runCatalogAction(host, args, extra.matchArgs, say, fail, notice);
-    return;
-  }
   if (args.action === 'disk-usage') {
     say(`Archived and active journals take up ${formatBytes(host.diskUsageBytes())} in the file system.\n`);
     return;
@@ -845,7 +812,7 @@ function runAction(
   if (args.action === 'list-boots') {
     const boots = listBoots(all);
     if (boots.length === 0) return;
-    printBoots(boots, args, clock, say, host.palette ?? systemdPalette(false));
+    say(bootLines(boots, args.utc, clock));
     return;
   }
   if (args.action === 'list-field-names') {
@@ -886,18 +853,19 @@ function runAction(
 
   const matches = new JournalMatches();
   const boots = listBoots(all);
+  if (args.bootOffset !== 0 && host.files().length > 0 && !host.files().some((file) => !file.path.startsWith(RUNTIME_JOURNAL_DIRECTORY))) {
+    notice('Specifying boot ID or boot offset has no effect, no persistent journal was found.');
+    return;
+  }
   if (args.boot) {
     if (args.bootOffset === 0 && args.bootId === null && args.directory === null && args.files.length === 0 && args.root === null) {
       matches.addMatch(`_BOOT_ID=${host.currentBootId()}`);
       matches.addConjunction();
     } else {
-      let bootId = args.bootId;
+      const bootId = findBoot(boots, args.bootId, args.bootOffset);
       if (bootId === null) {
-        const found = findBootByOffset(boots, args.bootOffset);
-        if (found === null) return fail(`No journal boot entry found from the specified boot offset (${args.bootOffset >= 0 ? '+' : ''}${args.bootOffset}).`);
-        bootId = found;
-      } else if (!boots.some(boot => boot.id === bootId)) {
-        return fail(`No journal boot entry found from the specified boot ID (${bootId}).`);
+        const wanted = args.bootId ?? `${args.bootOffset >= 0 ? '+' : ''}${args.bootOffset}`;
+        return fail(`Data from the specified boot (${wanted}) is not available: No such boot ID in journal`);
       }
       matches.addMatch(`_BOOT_ID=${bootId}`);
       matches.addConjunction();
@@ -1004,26 +972,20 @@ function formatHeader(file: JournalFileInfo, clock: SystemdClock): string {
   return out;
 }
 
-function findBootByOffset(boots: Boot[], offset: number): string | null {
-  const index = offset <= 0 ? boots.length - 1 + offset : offset - 1;
-  return index >= 0 && index < boots.length ? boots[index].id : null;
+function findBoot(boots: readonly Boot[], reference: string | null, offset: number): string | null {
+  const known = boots.findIndex((boot) => boot.id === reference);
+  if (reference !== null && known < 0) return null;
+  const index = reference !== null ? known + offset : offset <= 0 ? boots.length - 1 + offset : offset - 1;
+  return boots[index]?.id ?? null;
 }
 
-function printBoots(boots: Boot[], args: Args, clock: SystemdClock, say: (text: string) => void, palette: SystemdPalette): void {
-  const ordered = boots.map((boot, i) => ({ boot, index: i - boots.length + 1 }));
-  if (args.reverse) ordered.reverse();
-  if (args.jsonOutput) {
-    const rows: JsonValue = ordered.map(({ boot, index }): JsonValue => ({
-      object: [['index', index], ['boot_id', jsonString(utf8(boot.id))], ['first_entry', boot.firstUsec], ['last_entry', boot.lastUsec]],
-    }));
-    say(dumpJson(rows, args.output, palette));
-    return;
-  }
-  const rows = ordered.map(({ boot, index }) => [String(index), boot.id, formatTimestamp(boot.firstUsec, 'pretty', clock) ?? '', formatTimestamp(boot.lastUsec, 'pretty', clock) ?? '']
-    .map((value): TableCell => ({ kind: 'string', value })));
-  say(renderTable([
-    { header: 'idx', align: 'right' }, { header: 'boot id', align: 'left' }, { header: 'first entry', align: 'left' }, { header: 'last entry', align: 'left' },
-  ], rows, !args.quiet, palette));
+function bootLines(boots: readonly Boot[], utc: boolean, clock: SystemdClock): string {
+  const stamp = (usec: number): string => formatTimestamp(usec, utc ? 'utc' : 'pretty', clock) ?? '';
+  const width = String(boots.length - 1).length + 1;
+  return boots.map(({ id, firstUsec, lastUsec }, position) => {
+    const index = position - boots.length + 1;
+    return `${padToWidth(index < 0 ? String(index) : ` ${index}`, width, 'right')} ${id} ${stamp(firstUsec)}—${stamp(lastUsec)}\n`;
+  }).join('');
 }
 
 function addMatchArgs(host: JournalctlHost, matches: JournalMatches, matchArgs: string[], fail: Fail): void {
@@ -1087,7 +1049,7 @@ function addUserUnitMatches(matches: JournalMatches, unit: string, uid: number):
   matches.addMatch(`_UID=${uid}`);
   if (unit.endsWith('.slice')) {
     matches.addDisjunction();
-    matches.addMatch(`_SYSTEMD_USER_SLICE=${unit}`);
+    matches.addMatch(`_SYSTEMD_SLICE=${unit}`);
     matches.addMatch(`_UID=${uid}`);
   }
 }
@@ -1150,44 +1112,37 @@ function showEntries(
   const reader = new JournalReader(all, matches);
   let { lines } = args;
   let needSeek = false;
-  let sinceSeeked = false;
-  const linesNeedSeekEnd = (): boolean => lines >= 0 && !args.linesOldest;
-  let cursor = args.cursor;
-  let afterCursor = false;
+  let cursor = args.cursor ?? args.afterCursor;
+  let afterCursor = args.cursorFile === null && args.afterCursor !== null;
   if (args.cursorFile !== null) {
-    const content = host.readFile(args.cursorFile);
-    if (content !== null && content.split('\n')[0] !== '') {
-      cursor = content.split('\n')[0];
-      afterCursor = true;
-    } else cursor = args.cursor ?? args.afterCursor;
-  } else {
-    if (args.afterCursor !== null) {
-      cursor = args.afterCursor;
+    const saved = host.readFile(args.cursorFile)?.split('\n')[0] ?? '';
+    if (saved !== '') {
+      cursor = saved;
       afterCursor = true;
     }
   }
+  const forward = !args.reverse;
   let positioned: boolean;
   if (cursor !== null) {
     const parsed = parseCursor(cursor);
     if (parsed === 'EINVAL') return fail('Failed to seek to cursor', 'EINVAL');
     reader.seekCursor(parsed);
-    positioned = reader.step(!args.reverse);
-    if (afterCursor && positioned && reader.testCursor(parsed)) positioned = reader.step(!args.reverse);
-    if (!positioned) lines = 0;
-  } else if (args.untilSet && (args.reverse || linesNeedSeekEnd())) {
+    const wanted = afterCursor ? 2 : 1;
+    const skipped = reader.skip(wanted, forward);
+    if (afterCursor && skipped < wanted) lines = 0;
+    positioned = skipped > 0;
+  } else if (args.sinceSet && forward) {
+    reader.seekRealtime(args.since);
+    positioned = reader.step(true);
+  } else if (args.untilSet && args.reverse) {
     reader.seekRealtime(args.until);
-    if (args.reverse) positioned = reader.step(false);
-    else positioned = reader.previousSkip(lines) > 0;
+    positioned = reader.step(false);
   } else if (args.reverse) {
     reader.seekTail();
     positioned = reader.step(false);
-  } else if (linesNeedSeekEnd()) {
+  } else if (lines >= 0) {
     reader.seekTail();
     positioned = reader.previousSkip(lines) > 0;
-  } else if (args.sinceSet) {
-    reader.seekRealtime(args.since);
-    sinceSeeked = true;
-    positioned = reader.step(true);
   } else {
     reader.seekHead();
     positioned = reader.step(true);
@@ -1195,8 +1150,7 @@ function showEntries(
   if (!positioned) needSeek = true;
 
   const palette = host.palette ?? systemdPalette(false);
-  const flags: OutputFlags = { showAll: args.all, fullWidth: args.full, utc: args.utc, truncateNewline: args.truncateNewline, noHostname: args.noHostname, catalog: args.catalog, palette };
-  const state: DisplayState = { previousRealtime: null, previousMonotonic: null, previousBootId: null };
+  const flags: OutputFlags = { showAll: args.all, fullWidth: args.full, utc: args.utc, noHostname: args.noHostname, catalog: args.catalog, palette };
   const catalogItems = args.catalog ? host.catalog() : null;
   const locale = host.locale();
   const context = {
@@ -1214,19 +1168,8 @@ function showEntries(
   while (lines < 0 || shown < lines) {
     if (needSeek && !reader.step(!args.reverse)) break;
     const record = reader.current() as JournalRecord;
-    if (args.untilSet && !args.reverse && (lines < 0 || args.sinceSet)) {
-      if (record.realtimeUsec > args.until) break;
-    }
-    if (args.sinceSet && (args.reverse || !sinceSeeked)) {
-      if (record.realtimeUsec < args.since) {
-        if (args.reverse) break;
-        reader.seekRealtime(args.since);
-        sinceSeeked = true;
-        needSeek = true;
-        continue;
-      }
-      sinceSeeked = true;
-    }
+    if (args.untilSet && forward && record.realtimeUsec > args.until) break;
+    if (args.sinceSet && args.reverse && record.realtimeUsec < args.since) break;
     if (!args.merge && !args.quiet) {
       if (previousBoot !== null && previousBoot !== record.bootId) say(`${palette.highlight}-- Boot ${record.bootId} --${palette.normal}\n`);
       previousBoot = record.bootId;
@@ -1247,7 +1190,7 @@ function showEntries(
       const from = utf8(body.slice(0, matched.index)).length;
       highlight = { from, to: from + utf8(matched[0]).length };
     }
-    const result = showJournalEntry(sink, record, args.output, flags, args.outputFields, state, context, highlight);
+    const result = showJournalEntry(sink, record, args.output, flags, args.outputFields, context, highlight);
     needSeek = true;
     if (result.status < 0) return fail(result.error ?? 'Failed to show entry', null);
     shown++;

@@ -4,6 +4,7 @@ import { DaemonParkSignal, ExitSignal } from '@/bash/errors/BashError';
 export interface ProcessEnd {
   readonly exitCode: number;
   readonly killedBy?: string;
+  readonly cpuMs?: number;
 }
 
 export interface NetworkAnswer {
@@ -38,8 +39,8 @@ interface Suspension {
   readonly busySeconds?: number;
 }
 
-export function* loneCommand(argv: readonly string[]): Effects<ProgramOutcome> {
-  return outcomeOf(yield { argv: [...argv] });
+export function* loneCommand(argv: readonly string[], input?: string): Effects<ProgramOutcome> {
+  return outcomeOf(yield { argv: input ? [...argv, input] : [...argv], stdin: input });
 }
 
 export function* finishedProgram(result: ExternalCommandResult): Effects<ProgramOutcome> {

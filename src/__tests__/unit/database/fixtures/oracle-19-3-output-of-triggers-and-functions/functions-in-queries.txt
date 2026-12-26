@@ -1,0 +1,98 @@
+
+Function created.
+
+
+     ZF(1)
+----------
+	 1
+
+1 row selected.
+
+called 1
+
+ ZF(LEVEL)
+----------
+	 1
+	 2
+	 3
+	 4
+	 5
+	 6
+	 7
+
+7 rows selected.
+
+called 1
+called 2
+called 3
+called 4
+called 5
+called 6
+called 7
+
+no rows selected
+
+called 2
+select zf(1/0) from dual
+           *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+
+
+
+Function created.
+
+
+     ZF(1)
+----------
+	 1
+
+1 row selected.
+
+
+	 5
+----------
+	 5
+
+1 row selected.
+
+!
+
+PL/SQL procedure successfully completed.
+
+
+Function created.
+
+select zf(1) from dual
+       *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.ZF", line 1
+
+
+bad 1
+x
+
+PL/SQL procedure successfully completed.
+
+bad 1
+create table zq as select zf(1) a from dual
+                          *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.ZF", line 1
+
+
+bad 1
+BEGIN :n := zf(1); END;
+
+*
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.ZF", line 1
+ORA-06512: at line 1
+
+
+
+Function dropped.
+

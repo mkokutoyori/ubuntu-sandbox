@@ -146,7 +146,7 @@ export function openScript(
   scriptArgs: readonly string[],
   variables: Record<string, string>,
   io: IOContext,
-  identity: { readonly pid: number; readonly ppid: number; readonly dashDiagnostics?: boolean; readonly commandString?: boolean; readonly login?: boolean; readonly restricted?: boolean; readonly childMemory: ShellMemory },
+  identity: { readonly pid: number; readonly ppid: number; readonly dashDiagnostics?: boolean; readonly commandString?: boolean; readonly login?: boolean; readonly restricted?: boolean; readonly childMemory: ShellMemory; readonly stdin?: string },
 ): OpenedScript {
   const ast = parseScript(stripShebang(content), 1, 'declared', identity.dashDiagnostics === true ? 'dash' : 'bash');
   const interpreter = new BashInterpreter({

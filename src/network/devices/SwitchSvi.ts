@@ -117,7 +117,7 @@ export interface SviHost {
   /** RFC 3046 Option 82 insertion on relay, shared with the box's DHCP server config. */
   isDhcpRelayInfoEnabled?(): boolean;
   /** Un datagramme UDP adresse a CETTE machine, remis au port ouvert par son plan de controle. */
-  deliverLocalUdp?(sourceIP: IPAddress, destinationPort: number, sourcePort: number, payload: unknown): boolean;
+  deliverLocalUdp?(sourceIP: IPAddress, destinationPort: number, sourcePort: number, payload: unknown, destinationIP: IPAddress): boolean;
   deliverLocalTcp?(inVlan: number, sourceIP: IPAddress, pkt: IPv4Packet): boolean;
   /**
    * The box's own DHCP server, when it is serving its VLANs rather than
@@ -488,7 +488,7 @@ export class SwitchSvi {
             // Catalyst ne pouvait etre le client d'aucun protocole UDP :
             // il emettait la question et n'entendait jamais la reponse.
             const claimed = this.host.deliverLocalUdp?.(
-              workingIp.sourceIP, udp.destinationPort, udp.sourcePort, udp.payload,
+              workingIp.sourceIP, udp.destinationPort, udp.sourcePort, udp.payload, workingIp.destinationIP,
             ) ?? false;
             if (!claimed) {
               this.sendIcmpError(workingIp, 'destination-unreachable', ICMP_UNREACH_PORT, ingressVlan);

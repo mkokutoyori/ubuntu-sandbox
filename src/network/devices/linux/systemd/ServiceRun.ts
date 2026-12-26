@@ -1,7 +1,7 @@
 import type { ExecCommand } from './ExecCommand';
 import type { ExecPhase, ServiceSettings } from './ServiceSettings';
 import type { ProcessEnd } from '../process/SteppedProcess';
-import { journalledExitStatus } from './ExitStatus';
+import { isSpawnFailure, journalledExitStatus } from './ExitStatus';
 import { endsDaemonCleanly } from './RestartPolicy';
 
 const SERVICE_RESULTS = [
@@ -208,6 +208,10 @@ export class ServiceRun {
     const command = commands[0];
     const main = this.launchMain(command);
     if (main === null) return;
+    if (this.options.type === 'exec') {
+      this.enterExecuted(main);
+      return;
+    }
     if (this.commandsOf('start-post').length === 0) {
       this.enterRunning('success');
       main.begin();
@@ -216,6 +220,15 @@ export class ServiceRun {
     this.state = 'start-post';
     main.begin();
     if (this.state === 'start-post') this.enterStartPost();
+  }
+
+  private enterExecuted(main: UnitProcess): void {
+    this.enter('start');
+    main.begin();
+    if (this.state !== 'start') return;
+    const end = this.lastMainEnd;
+    if (this.main === null && end !== null && end.killedBy === undefined && isSpawnFailure(end.exitCode)) this.enterSignal('stop-sigterm', this.result);
+    else this.enterStartPost();
   }
 
   private startFailed(reason: string): null {

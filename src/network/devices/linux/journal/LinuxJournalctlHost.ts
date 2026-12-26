@@ -3,6 +3,7 @@ import type { LinuxCommandExecutor } from '../LinuxCommandExecutor';
 import type { JournalctlHost, PathStat } from './JournalctlTool';
 import { systemdCatalog } from './Catalog';
 import { systemdPalette, type SystemdPalette } from '../systemd/SystemdColors';
+import { installedVersionIn } from '../packages/PackageState';
 import { kernelHostname } from '../KernelHostname';
 
 const INTERPRETER = /^#!\s*(\S+)/;
@@ -21,6 +22,7 @@ export function journalctlHost(executor: LinuxCommandExecutor, onTty = false, pa
   const keyPath = (): string => `/var/log/journal/${machineId()}/fss`;
   return {
     palette,
+    packageVersion: installedVersionIn(vfs, 'systemd'),
     sealing: {
       persistentDirectory: () => {
         const inode = vfs.resolveInode('/var/log/journal');

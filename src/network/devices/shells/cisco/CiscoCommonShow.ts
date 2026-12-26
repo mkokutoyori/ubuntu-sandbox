@@ -6,6 +6,7 @@
  * Output is derived from the device's REAL internal state (ports,
  * cabled neighbours, configured addresses) — never hardcoded fixtures.
  */
+import { ciscoShortInterfaceName } from '@/network/core/ciscoInterfaceNames';
 import { restartLines } from './ciscoRestartCause';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 
@@ -522,25 +523,6 @@ export function showCdp(dev: ShowStateDevice, arg = '', enabled = true): string 
     `        Sending a holdtime value of ${h} seconds`,
     '        Sending CDPv2 advertisements is  enabled',
   ].join('\n');
-}
-
-const CISCO_INTERFACE_ABBREVIATIONS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/^TenGigabitEthernet/i, 'Te'],
-  [/^FortyGigabitEthernet/i, 'Fo'],
-  [/^GigabitEthernet/i, 'Gi'],
-  [/^FastEthernet/i, 'Fa'],
-  [/^Ethernet/i, 'Et'],
-  [/^Serial/i, 'Se'],
-  [/^Loopback/i, 'Lo'],
-  [/^Port-channel/i, 'Po'],
-  [/^Vlan/i, 'Vl'],
-];
-
-export function ciscoShortInterfaceName(name: string): string {
-  for (const [re, abbr] of CISCO_INTERFACE_ABBREVIATIONS) {
-    if (re.test(name)) return name.replace(re, abbr);
-  }
-  return name;
 }
 
 function lldpChassisId(n: { chassisId: string; chassisIdSubtype: string }): string {
@@ -1558,8 +1540,15 @@ export function showStacks(): string {
 
 export function showReload(remainingMs?: number | null): string {
   if (remainingMs === null || remainingMs === undefined) return 'No reload is scheduled.';
-  const sec = Math.max(0, Math.floor(remainingMs / 1000));
-  return `Reload scheduled in ${Math.floor(sec / 60)} minutes ${sec % 60} seconds`;
+  return reloadNotice(Math.max(0, Math.floor(remainingMs / 1000)));
+}
+
+export const RELOAD_ABORTED = ['***', '*** --- SHUTDOWN ABORTED ---', '***'].join('\n');
+
+export function reloadNotice(seconds: number): string {
+  const counted = (count: number, unit: string): string => `${count} ${unit}${count === 1 ? '' : 's'}`;
+  const parts = [counted(Math.floor(seconds / 60), 'minute'), ...(seconds % 60 === 0 ? [] : [counted(seconds % 60, 'second')])];
+  return `Reload scheduled in ${parts.join(' and ')} by console\nReload reason: Reload Command`;
 }
 
 export function showAaa(sec: import('@/network/devices/router/security/CiscoSecurityConfig').CiscoSecurityConfig, arg = ''): string {
@@ -1716,3 +1705,5 @@ export function showControllers(dev: ShowStateDevice, arg = ''): string {
     ].join('\n');
   }).join('\n');
 }
+
+export { ciscoShortInterfaceName };
