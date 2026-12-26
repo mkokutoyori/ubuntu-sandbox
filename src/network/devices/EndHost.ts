@@ -2265,12 +2265,12 @@ export abstract class EndHost extends Equipment {
    */
   private attachListenerProjection(): void {
     this.tcpv2.attachSocketSink({
-      announce: (localIp, localPort, identity, boundDevice, bound) => {
+      announce: (localIp, localPort, identity, boundDevice, bound, dualStack) => {
         if (this.socketTable.isAddressBound('tcp', localIp, localPort) && identity.reusePort !== true) return;
         try {
           const entry = this.socketTable.bind(
             'tcp', localIp, localPort, identity.pid, identity.processName, identity.banner,
-            { boundDevice, serviceName: identity.service, ownerUid: identity.uid, reusePort: identity.reusePort },
+            { boundDevice, serviceName: identity.service, ownerUid: identity.uid, reusePort: identity.reusePort, dualStack },
           );
           if (bound) entry.state = 'BOUND';
           this.sinkOwnedListeners.add(`${localIp}:${localPort}:${identity.pid ?? ''}`);

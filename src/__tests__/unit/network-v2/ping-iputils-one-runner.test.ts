@@ -1,6 +1,6 @@
 /*
  * ping, one runner for the command, the terminal and the SSH shell, read
- * against iputils 20240117 (ping/ping.c, ping/ping_common.c,
+ * against iputils 20211215 (ping/ping.c, ping/ping_common.c,
  * iputils_common.c): -I takes an address (bind, "from <src> :") or a
  * device (SO_BINDTODEVICE, "from <src> <dev>:"); getopt, strtol_or_err and
  * ping_strtod word the refusals; MINUSERINTERVAL is 2 ms and setup() refuses
@@ -18,6 +18,9 @@
  * DISCRIMINATION (git stash of src/network, src/terminal): 12 of the 13
  * cases fall before the change. The witness passes on both trees: a plain
  * ping of a neighbour still prints its header and a reply.
+ *
+ * The first port was read against 20221126, the release after the one of
+ * jammy: -C and -e came with it and are not options here.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -91,7 +94,7 @@ describe('the refusals are iputils own words', () => {
     const { pc } = await lab();
     expect(await pc.executeCommand('ping -c 2 -i 0.1 10.0.0.2')).toMatch(/\n2 packets transmitted, 2 received, 0% packet loss/);
     expect(await pc.executeCommand('ping -f -c 2 10.0.0.2')).toBe(
-      'PING 10.0.0.2 (10.0.0.2) 56(84) bytes of data.\nping: cannot flood, minimal interval for user must be >= 2 ms, use -i 0.002 (or higher)');
+      'PING 10.0.0.2 (10.0.0.2) 56(84) bytes of data.\nping: cannot flood; minimal interval allowed for user is 2ms');
   });
 
   it('numbers, -M and a broadcast', async () => {
@@ -109,7 +112,11 @@ describe('the refusals are iputils own words', () => {
     const { pc } = await lab();
     expect(await pc.executeCommand('ping')).toBe('ping: usage error: Destination address required');
     expect(await pc.executeCommand('ping -z 10.0.0.2')).toMatch(/^ping: invalid option -- 'z'\n\nUsage\n {2}ping \[options\] <destination>/);
-    expect(await pc.executeCommand('ping -V')).toBe('ping from iputils 20240117');
+    expect(await pc.executeCommand('ping -V')).toBe('ping from iputils 20211215');
+    expect(await pc.executeCommand('ping -C 10.0.0.2')).toMatch(/^ping: invalid option -- 'C'\n/);
+    expect(await pc.executeCommand('ping -e 4 10.0.0.2')).toMatch(/^ping: invalid option -- 'e'\n/);
+    expect(await pc.executeCommand('ping -h')).not.toMatch(/^ {2}-[Ce] /m);
+    expect(await pc.executeCommand('tracepath -V; arping -V')).toBe('tracepath from iputils 20211215\narping from iputils 20211215');
   });
 });
 

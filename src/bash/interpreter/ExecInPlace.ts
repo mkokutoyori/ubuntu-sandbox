@@ -1,6 +1,6 @@
 import type { AndOrList, CommandList, Pipeline, Redirection, SimpleCommand } from '@/bash/parser/ASTNode';
 import { isPlainPipeline } from '@/bash/parser/ASTNode';
-import type { GetoptOutcome } from '@/bash/runtime/InternalGetopt';
+import { internalGetopt, type GetoptOutcome, type ParsedOption } from '@/bash/runtime/InternalGetopt';
 
 export interface InPlaceTail {
   readonly command: SimpleCommand;
@@ -49,6 +49,18 @@ export function subshellTail(body: CommandList): InPlaceTail | null {
 }
 
 export const EXEC_OPTIONS = 'cla:';
+
+export function argumentZeroOfExec(options: readonly ParsedOption[], name: string): string | null {
+  const given = options.filter(({ letter }) => letter === 'a').pop()?.argument ?? null;
+  return options.some(({ letter }) => letter === 'l') ? `-${given ?? name}` : given;
+}
+
+export function imageOfExec(words: readonly string[]): { readonly file: string; readonly argv: readonly string[] } | null {
+  const parsed = internalGetopt(words, EXEC_OPTIONS);
+  if (parsed.kind !== 'options' || parsed.operands.length === 0) return null;
+  const [file, ...rest] = parsed.operands;
+  return { file, argv: [argumentZeroOfExec(parsed.options, file) ?? file, ...rest] };
+}
 
 export function withoutOperands(outcome: GetoptOutcome): boolean {
   return outcome.kind === 'options' && outcome.operands.length === 0;

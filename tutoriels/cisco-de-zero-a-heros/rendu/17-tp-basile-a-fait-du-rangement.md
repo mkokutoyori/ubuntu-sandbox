@@ -50,7 +50,7 @@ R-ORVALLE(config)#end
 Chez Nour, on rend l'adresse et on en redemande une :
 
 ```powershell
-PS C:\Users\User> ipconfig /release
+PS C:\Users\Administrator> ipconfig /release
 Windows IP Configuration
 
 No operation can be performed on Ethernet 1 while it has its media disconnected.
@@ -61,7 +61,7 @@ Ethernet adapter Ethernet 0:
 
    Connection-specific DNS Suffix  . :
    Default Gateway . . . . . . . . . :
-PS C:\Users\User> ipconfig /renew
+PS C:\Users\Administrator> ipconfig /renew
 Windows IP Configuration
 
 Ethernet adapter Ethernet 0:
@@ -70,7 +70,7 @@ Ethernet adapter Ethernet 0:
    IPv4 Address. . . . . . . . . . . : 10.1.40.12
    Subnet Mask . . . . . . . . . . . : 255.255.255.0
    Default Gateway . . . . . . . . . : 10.1.40.1
-PS C:\Users\User> ipconfig
+PS C:\Users\Administrator> ipconfig
 Windows IP Configuration
 
 Ethernet adapter Ethernet 0:
@@ -100,7 +100,7 @@ Ethernet adapter Ethernet 3:
 Chez Adèle, la passerelle elle-même ne répond plus :
 
 ```powershell
-PS C:\Users\Administrator> ping -n 2 10.1.20.1
+PS C:\Users\User> ping -n 2 10.1.20.1
 Pinging 10.1.20.1 with 32 bytes of data:
 Request timed out.
 Request timed out.
@@ -162,7 +162,7 @@ SW-ACCUEIL(config-if)#end
 ```
 
 ```powershell
-PS C:\Users\User> ipconfig /release
+PS C:\Users\Administrator> ipconfig /release
 Windows IP Configuration
 
 No operation can be performed on Ethernet 1 while it has its media disconnected.
@@ -173,7 +173,7 @@ Ethernet adapter Ethernet 0:
 
    Connection-specific DNS Suffix  . :
    Default Gateway . . . . . . . . . :
-PS C:\Users\User> ipconfig /renew
+PS C:\Users\Administrator> ipconfig /renew
 Windows IP Configuration
 
 Ethernet adapter Ethernet 0:
@@ -182,7 +182,7 @@ Ethernet adapter Ethernet 0:
    IPv4 Address. . . . . . . . . . . : 10.1.10.11
    Subnet Mask . . . . . . . . . . . : 255.255.255.0
    Default Gateway . . . . . . . . . : 10.1.10.1
-PS C:\Users\User> curl.exe -s http://10.1.50.20/
+PS C:\Users\Administrator> curl.exe -s http://10.1.50.20/
 <html><body><h1>Musee des Automates - caisse et reservations</h1></body></html>
 ```
 
@@ -244,7 +244,7 @@ SW-COEUR(config-if)#end
 Le mot important est `add`. Sans lui, `switchport trunk allowed vlan 20` **remplacerait** la liste par le seul 20, et couperait d'un coup tous les autres. Ce mot oublié a mis plus d'une entreprise à l'arrêt.
 
 ```powershell
-PS C:\Users\Administrator> ping -n 4 10.1.50.20
+PS C:\Users\User> ping -n 4 10.1.50.20
 Pinging 10.1.50.20 with 32 bytes of data:
 Reply from 10.1.50.20: bytes=32 time<1ms TTL=63
 Reply from 10.1.50.20: bytes=32 time<1ms TTL=63

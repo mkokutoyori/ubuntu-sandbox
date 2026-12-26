@@ -522,7 +522,7 @@ function execute(run: SystemdToolRun, args: readonly string[]): Eventual<number>
   if (settings.flags.has('user')) throw new ToolFailure(userBusFailure(executor.commandEnvironment()).replace('Failed to connect to bus: $', 'Failed to set bus address: $'));
   if (settings.values.has('address') && settings.values.get('address') !== SYSTEM_BUS_ADDRESS) throw new ToolFailure('Failed to connect to bus: No such file or directory');
   const { userMgr, processMgr } = executor;
-  const { pid } = processMgr.spawn({ command: [PROGRAM, ...args].join(' '), user: userMgr.currentUser, uid: userMgr.currentUid, gid: userMgr.currentGid, ppid: executor.currentBashPid(), tty: 'pts/0' });
+  const { pid } = processMgr.spawn({ command: [PROGRAM, ...args].join(' '), user: userMgr.currentUser, uid: userMgr.currentUid, gid: userMgr.currentGid, ppid: executor.currentBashPid(), tty: executor.controllingTerminal() });
   const leave = (): void => {
     processMgr.exit(pid, 0);
     processMgr.reap(pid);

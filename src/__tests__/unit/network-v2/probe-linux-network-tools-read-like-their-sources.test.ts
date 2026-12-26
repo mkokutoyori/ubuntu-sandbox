@@ -1,7 +1,7 @@
 /**
  * What the `network` corpus of probe-linux-coreutils-differential does not type, read in the sources of the versions the machine announces.
  * iptables 1.8.7 (iptables/xtables.c do_parse, xshared.c, nft.c nft_strerror and mnl_append_error, xtables-save.c, xtables-restore.c), nftables 1.0.2 (src/main.c),
- * net-tools 2.10 (arp.c, lib/inet_gr.c, lib/inet.c), bind 9.18.12 (bin/dig/dighost.c setup_system, nslookup.c), iputils 20240117 (ping.c), traceroute 2.1.0 (libsupp/clif.c),
+ * net-tools 2.10 (arp.c, lib/inet_gr.c, lib/inet.c), bind 9.18.12 (bin/dig/dighost.c setup_system, nslookup.c), iputils 20211215 (ping.c), traceroute 2.1.0 (libsupp/clif.c),
  * Linux 5.15 (net/core/neighbour.c neigh_get_first for /proc/net/arp).
  * Replayed on the previous commit (2df14e25b): 22 of the 25 cases fall. The three that pass either way are the witnesses:
  * `the lab answers a ping`, `a rule typed in the usual order is stored` and `an unknown chain is refused`.

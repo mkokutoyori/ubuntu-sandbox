@@ -4,7 +4,7 @@
  * Fixed here: grep -A/-B/-C and -m validation, kill without operand, printf missing format character, date %q, awk exit status and unreadable file, the invalid-option gate of trap/unset/mapfile/readarray/export with the usage line taken from the help topic, read -t/-n/identifier checks, mapfile -n, getopts usage, set -o status, export -f of an unknown function, declare usage.
  * The coreutils corpus is replayed on the day it was captured (its `date +%Y%m%d%q` line reads 20261211), with only Date faked.
  * Measured before the fixes: the second test falls on every one of those lines. Known divergences are named with a reason; a known one that now matches must leave the list (third test). Quoting-style lines are the same messages that 13 older probes pin the other way round: arbitration is recorded in TODO.md.
- * `network` (172 lines): run with stdout and stderr apart, then joined as the capture was; version strings, times, ids and the DNS answer codes are masked (`_network-corpus-replay.ts`). On the commit before (2df14e25b) 104 lines differed, 9 remain, all of them limits of the capture container.
+ * `network` (172 lines): run with stdout and stderr apart, then joined as the capture was; version strings, times, ids and the DNS answer codes are masked (`_network-corpus-replay.ts`). On the commit before (2df14e25b) 104 lines differed, 10 remain: 9 are limits of the capture container, one is the usage of a later iputils.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'fs';

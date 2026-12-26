@@ -154,7 +154,7 @@ describe('the suite as a whole', () => {
     const { run } = lab();
     await run('useradd -G sudo zoe; usermod -s /bin/bash zoe; gpasswd -a zoe adm; chage -M 9 zoe; userdel zoe');
     expect((await run(LOG)).split('\n').map((line) => line.replace(/\d{4}/g, 'N'))).toEqual([
-      'useradd: new group: name=zoe, GID=N', 'useradd: new user: name=zoe, UID=N, GID=N, home=/home/zoe, shell=/bin/sh, from=/dev/pts/0',
+      'useradd: new group: name=zoe, GID=N', 'useradd: new user: name=zoe, UID=N, GID=N, home=/home/zoe, shell=/bin/sh, from=/dev/tty1',
       "useradd: add 'zoe' to group 'sudo'", "useradd: add 'zoe' to shadow group 'sudo'", "usermod: change user 'zoe' shell from '/bin/sh' to '/bin/bash'",
       'gpasswd: user zoe added by root to group adm', 'chage: changed password expiry for zoe', "userdel: delete user 'zoe'",
       "userdel: delete 'zoe' from group 'adm'", "userdel: delete 'zoe' from group 'sudo'", "userdel: removed group 'zoe' owned by 'zoe'",

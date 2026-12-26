@@ -144,7 +144,7 @@ describe('kernel settings the image lacked', () => {
     const { server } = lab();
     await server.executeCommand('useradd -m mallory; su mallory -c "ln -s /etc/shadow /tmp/piege"');
     expect(await server.executeCommand('cat /tmp/piege; echo rc=$?')).toBe('cat: /tmp/piege: Permission denied\nrc=1');
-    expect(await server.executeCommand('echo x > /tmp/piege; echo rc=$?')).toBe('bash: /tmp/piege: Permission denied\nrc=1');
+    expect(await server.executeCommand('echo x > /tmp/piege; echo rc=$?')).toBe('-bash: /tmp/piege: Permission denied\nrc=1');
     expect(await server.executeCommand('head -c 5 /etc/shadow')).toBe('root:');
   });
 

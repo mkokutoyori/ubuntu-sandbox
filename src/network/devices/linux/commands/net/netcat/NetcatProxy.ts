@@ -1,4 +1,4 @@
-import { GAI_WRONG_FAMILY } from '../../../nss/HostLookup';
+import { GAI_WRONG_FAMILY } from '../../../../NameResolution';
 import type { LinuxCommandContext } from '../../LinuxCommandContext';
 import { IPAddress, IPv6Address } from '../../../../../core/types';
 import type { TcpSocket } from '../../../../../tcp/TcpStack';
@@ -37,7 +37,7 @@ function destinationOf(ctx: LinuxCommandContext, opts: NetcatOptions, host: stri
   if (opts.proxyProtocol === 'connect') return { host, port, address: null };
   if (literal6) throw resolutionFailure(host, port, GAI_WRONG_FAMILY);
   const resolved = literal4 ?? ctx.net.resolveHostnameSync(host);
-  if (!resolved) throw resolutionFailure(host, port, 'Name or service not known');
+  if (!resolved) throw resolutionFailure(host, port, ctx.net.lookupFailure(host));
   return { host, port, address: resolved };
 }
 

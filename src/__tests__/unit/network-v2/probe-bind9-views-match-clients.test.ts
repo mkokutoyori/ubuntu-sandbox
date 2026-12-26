@@ -6,6 +6,8 @@
  * only match-clients and zone are accepted. Rndc, zone transfer and dynamic update still act on the first view (TODO.md).
  * Before this change `view` was an unknown option ("unknown option 'view'") and named would not start.
  *
+ * The default zones that jammy includes from named.conf would be zones outside the views, so the labs with views drop that include as an administrator has to.
+ *
  * Measured against the commit before (git stash push -- src/network): 7 cases, 6 fall, 1 passes either way: the WITNESS (a plain zone, no view, answered authoritatively).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -37,6 +39,7 @@ async function lab(local: string) {
   await server.executeCommand(`${zoneFile('192.168.1.50')} > /etc/bind/db.lan`);
   await server.executeCommand(`${zoneFile('203.0.113.80')} > /etc/bind/db.wan`);
   await server.executeCommand(`printf '${local}\\n' > /etc/bind/named.conf.local`);
+  if (local.includes('view "')) await server.executeCommand("sed -i '/default-zones/d' /etc/bind/named.conf");
   const restarted = await server.executeCommand('systemctl restart named');
   return { client, server, restarted };
 }

@@ -1,3 +1,4 @@
+import { lookupFailureFor } from '@/network/devices/NameResolution';
 import { plainPrompt } from '@/bash/runtime/PromptString';
 import type { SshHostKey } from '@/network/protocols/ssh/SshHostKey';
 /**
@@ -245,7 +246,7 @@ export async function resolveSshTarget(
   const literal = parseDialAddress(typedHost) !== null ? typedHost : null;
   const resolved = literal ?? IPAddress.tryParse(typedHost) ?? await resolver.resolveHostname(typedHost);
   if (!resolved) {
-    return { kind: 'failed', line: dialect.unresolved(typedHost, port) };
+    return { kind: 'failed', line: dialect.unresolved(typedHost, port, lookupFailureFor(device, typedHost)) };
   }
   const address = resolved.toString();
   if (!peerLiveness(device, address)()) {

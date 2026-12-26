@@ -6,7 +6,6 @@ import { MANAGE_UNITS } from '../../polkit/PolkitPolicies';
 import type { LinuxService } from '../../service/LinuxService';
 import { polkitRefusal } from '../../systemd/BusError';
 import { nextElapseOf, parseCalendar } from '../../systemd/CalendarSpec';
-import { controlGroupOfUnit } from '../../systemd/ControlGroups';
 import { EXIT_EXCEPTION } from '../../systemd/ExitStatus';
 import type { SystemdPalette } from '../../systemd/SystemdColors';
 import { formatTimespan, USEC_PER_MSEC } from '../../systemd/SystemdTime';
@@ -317,8 +316,9 @@ class TransientRun {
     this.create(id, text, 'service');
     const service = serviceMgr.status(id)!;
     const waits = flags.has('wait') || stdio !== 'none';
+    let held = false;
     const release = <T>(value: T): T => {
-      serviceMgr.releaseTransientUnit(id);
+      if (!held) serviceMgr.releaseTransientUnit(id);
       return value;
     };
     const announce = (): void => this.information(`Running as unit: ${id}`);
@@ -329,8 +329,11 @@ class TransientRun {
         announce();
         if (stdio === 'pty') this.information('Press ^] three times within 1s to disconnect TTY.');
       }
+      let exitCode = 0;
+      const typed = stdio === 'pty' && this.executor.typesAtTerminal(this.command, this.run.input);
       const disconnect = stdio === 'none' ? () => undefined : this.executor.connectUnitClient(id, {
         input: this.run.input,
+        ...(typed ? { typedAt: { exitCode: () => exitCode } } : {}),
         write: (chunks) => {
           for (const { fd, text: written } of chunks) {
             if (written === '') continue;
@@ -341,10 +344,21 @@ class TransientRun {
         },
       });
       const start = stdio === 'none' ? whenReady(this.started(id, 'service'), announce) : whenReady(this.executor.startUnitJob(id, this.run.patient), () => undefined);
+      if (typed) return whenReady(start, () => {
+        if (service.state !== 'active') return this.typedShellOver(service, disconnect);
+        held = true;
+        this.run.print(this.executor.enterUnitShell(id, (code) => {
+          exitCode = code;
+        }, () => {
+          this.typedShellOver(service, disconnect);
+          serviceMgr.releaseTransientUnit(id);
+        }));
+        return 0;
+      });
       return whenReady(start, () => whenReady(this.executor.unitIsOver(id, this.run.patient), () => {
         disconnect();
         if (stdio === 'pty' && last !== '\n') this.run.print('\n');
-        if (flags.has('wait')) this.summarize(service);
+        if (flags.has('wait')) this.summaryOf(service).forEach(this.information);
         return exitStatusOf(service);
       }));
     };
@@ -357,16 +371,25 @@ class TransientRun {
     }
   }
 
-  private summarize(service: LinuxService): void {
+  private typedShellOver(service: LinuxService, disconnect: () => void): number {
+    disconnect();
+    const { flags } = this.request;
+    if (flags.has('wait') && !flags.has('quiet')) for (const line of this.summaryOf(service)) this.executor.tellTerminal(line);
+    return exitStatusOf(service);
+  }
+
+  private summaryOf(service: LinuxService): string[] {
     const { lastExit, timestamps, consumedCpuMs } = service;
-    this.information(`Finished with result: ${service.failedReason ?? 'success'}`);
-    if (lastExit?.signal !== undefined) this.information(`Main processes terminated with: code=killed/status=${lastExit.signal.replace(/^SIG/, '')}`);
-    else if (lastExit?.code !== undefined) this.information(`Main processes terminated with: code=exited/status=${lastExit.code}`);
+    const lines: string[] = [];
+    lines.push(`Finished with result: ${service.failedReason ?? 'success'}`);
+    if (lastExit?.signal !== undefined) lines.push(`Main processes terminated with: code=killed/status=${lastExit.signal.replace(/^SIG/, '')}`);
+    else if (lastExit?.code !== undefined) lines.push(`Main processes terminated with: code=exited/status=${lastExit.code}`);
     const { inactiveEnterUsec, inactiveExitUsec } = timestamps;
     if (inactiveEnterUsec !== undefined && inactiveExitUsec !== undefined && inactiveEnterUsec > inactiveExitUsec) {
-      this.information(`Service runtime: ${formatTimespan(inactiveEnterUsec - inactiveExitUsec, USEC_PER_MSEC)}`);
+      lines.push(`Service runtime: ${formatTimespan(inactiveEnterUsec - inactiveExitUsec, USEC_PER_MSEC)}`);
     }
-    if (consumedCpuMs !== undefined) this.information(`CPU time consumed: ${formatTimespan(consumedCpuMs * USEC_PER_MSEC, USEC_PER_MSEC)}`);
+    if (consumedCpuMs !== undefined) lines.push(`CPU time consumed: ${formatTimespan(consumedCpuMs * USEC_PER_MSEC, USEC_PER_MSEC)}`);
+    return lines;
   }
 
   private triggerNames(type: string): { readonly trigger: string; readonly service: string } {
@@ -416,7 +439,7 @@ class TransientRun {
     const slice = this.slice();
     const text = transientUnitText('scope', [...this.unitSettings('scope', properties, 'scope'), ...(slice === null ? [] : [privateSetting('Slice', slice)])]);
     if (!this.authorized('scope')) return 0;
-    const leave = executor.enterScope(id, text, this.description);
+    const leave = executor.enterScope(id, text);
     if (typeof leave === 'string') throw new ToolFailure(`Failed to start transient scope unit: ${leave}`);
     const account = this.scopeAccount();
     if ('error' in account) {
@@ -426,7 +449,7 @@ class TransientRun {
     this.information(`Running scope as unit: ${id}`);
     const assigned = Object.fromEntries(environment.map((each) => [each.slice(0, each.indexOf('=')), each.slice(each.indexOf('=') + 1)]));
     const answer = executor.runInScope({
-      command: this.command, account, nice: nice ?? 0, controlGroup: controlGroupOfUnit(id, slice ?? 'system.slice').replace(/\.service$/, ''),
+      command: this.command, account, nice: nice ?? 0, controlGroup: executor.serviceMgr.controlGroupOf(id),
       environment: { ...executor.commandEnvironment(), INVOCATION_ID: executor.randomUuid().replace(/-/g, ''), ...account.variables, ...assigned },
     }, this.run.input, this.run.ctx.outputPiped === true);
     return whenReady(answer, (result) => {

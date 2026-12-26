@@ -7,6 +7,10 @@
   "command": "ss -H",
   "reason": "environment: the kernel of the capture container refuses one of the sock_diag requests (RTNETLINK answers: Invalid argument), a real Ubuntu host answers them"
  },
+ "69": {
+  "command": "ping -z",
+  "reason": "version: the machine is jammy and carries iputils 20211215, whose usage has neither -C, -e nor -H (the capture is 20240117)"
+ },
  "70": {
   "command": "ping 999.0.0.1",
   "reason": "environment: the resolver of the capture container answered NXDOMAIN, the machine of this lab has no DNS server to ask and says so (EAI_AGAIN / TRY_AGAIN)"

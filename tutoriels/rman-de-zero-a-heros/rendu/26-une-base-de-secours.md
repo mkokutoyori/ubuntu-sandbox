@@ -550,7 +550,7 @@ ERROR     MOUNTED-STANDBY         14         14 RESOLVABLE GAP
 SQL> SELECT error FROM v$archive_dest_status WHERE dest_id = 2;
 
 ERROR
---------------------------------------------------------------------------------
+-----------------------------------------------------------------
 ORA-01034: ORACLE not available
 ```
 
@@ -632,9 +632,9 @@ ARC0: Archival started
 STARTING ARCH PROCESSES COMPLETE
 Attempt to start background Managed Standby Recovery process
 Background Managed Standby Recovery process started
-Media Recovery Log /u01/app/oracle/archivelog/1_15_1255092853.dbf
+Media Recovery Log /u01/app/oracle/archivelog/1_15_1255092845.dbf
 Media Recovery Waiting for T-1.S-16
-Media Recovery Log /u01/app/oracle/archivelog/1_16_1255092853.dbf
+Media Recovery Log /u01/app/oracle/archivelog/1_16_1255092845.dbf
 Media Recovery Waiting for T-1.S-17
 
 10 rows selected.
@@ -689,7 +689,7 @@ Finished backup at 19-JAN-27
 RMAN> DELETE NOPROMPT ARCHIVELOG ALL;
 [... 6 lignes omises ...]
 RMAN-08120: warning: archived log not deleted, not yet applied by standby
-RMAN-08515: archived log file name=/u01/app/oracle/archivelog/1_17_1255092853.dbf thread=1 sequence=17
+RMAN-08515: archived log file name=/u01/app/oracle/archivelog/1_17_1255092845.dbf thread=1 sequence=17
 [... 118 lignes omises ...]
 Deleted 11 objects
 [... 3 lignes omises ...]
@@ -732,9 +732,9 @@ input datafile file number=00003 name=/u01/app/oracle/oradata/ORCL/undotbs01.dbf
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 input datafile file number=00008 name=/u01/app/oracle/oradata/ORCL/soins01.dbf
 [... 2 lignes omises ...]
-piece handle=/sauvegardes/ORCL_20270119_985cuimi_1_1.bkp tag=DEPUIS_SECOURS comment=NONE
+piece handle=/sauvegardes/ORCL_20270119_985cuim9_1_1.bkp tag=DEPUIS_SECOURS comment=NONE
 [... 2 lignes omises ...]
-piece handle=/sauvegardes/ORCL_20270119_975cuimi_1_1.bkp tag=DEPUIS_SECOURS comment=NONE
+piece handle=/sauvegardes/ORCL_20270119_975cuim9_1_1.bkp tag=DEPUIS_SECOURS comment=NONE
 [... 1 ligne omise ...]
 Finished backup at 19-JAN-27
 
@@ -1000,15 +1000,15 @@ SQL> SELECT standby_became_primary_scn FROM v$database;
 
 STANDBY_BECAME_PRIMARY_SCN
 --------------------------
-                   1001357
+                   1001398
 
 SQL> SELECT incarnation#, resetlogs_change#, status
   2    FROM v$database_incarnation ORDER BY incarnation# DESC FETCH FIRST 2 ROWS ONLY;
 
 INCARNATION# RESETLOGS_CHANGE# STATUS
 ------------ ----------------- -------
-          10           1001360 CURRENT
-           9           1001267 PARENT
+          10           1001401 CURRENT
+           9           1001299 PARENT
 ```
 
 **3.** `srv-ora` revient à la vie :
@@ -1041,7 +1041,7 @@ SELECT standby_became_primary_scn FROM v$database;
 FIN
 )
 oracle@srv-ora:~$ echo "retour au SCN $SCN"
-retour au SCN                    1001357
+retour au SCN                    1001398
 oracle@srv-ora:~$ sqlplus -s / as sysdba <<FIN
 FLASHBACK DATABASE TO SCN $SCN;
 ALTER DATABASE CONVERT TO PHYSICAL STANDBY;

@@ -1,4 +1,4 @@
-import { GAI_WRONG_FAMILY } from '../../nss/HostLookup';
+import { GAI_WRONG_FAMILY } from '../../../NameResolution';
 import {
   formatPingHeader, formatPing6Header, formatPingRedirectLine, formatPingReplyLine, formatPingStats,
   pingErrorCount, PING_TIMING_MIN_SIZE, type PingAddressRenderer,
@@ -34,12 +34,11 @@ const TIMESTAMP_ONLY_SLOTS = 9;
 const TIMESTAMP_WITH_ADDRESS_SLOTS = 4;
 const IP_OPTION_AREA_BYTES = 40;
 
-const OPTSTRING = 'h?4bRT:6F:N:aABc:CdDe:fHi:I:l:Lm:M:nOp:qQ:rs:S:t:UvVw:W:';
+const OPTSTRING = 'h?4bRT:6F:N:aABc:dDfi:I:l:Lm:M:nOp:qQ:rs:S:t:UvVw:W:';
 
 const UNBUILDABLE: Readonly<Record<string, string>> = {
   a: 'an audible bell',
   A: 'an adaptive interval',
-  e: 'a chosen ICMP identifier',
   l: 'a preload of unanswered probes',
   m: 'SO_MARK',
   r: 'SO_DONTROUTE',
@@ -53,28 +52,22 @@ export const PING_USAGE = [
   '  ping [options] <destination>',
   '',
   'Options:',
-  '  <destination>      DNS name or IP address',
+  '  <destination>      dns name or ip address',
   '  -a                 use audible ping',
   '  -A                 use adaptive ping',
   '  -B                 sticky source address',
   '  -c <count>         stop after <count> replies',
-  '  -C                 call connect() syscall on socket creation',
   '  -D                 print timestamps',
   '  -d                 use SO_DEBUG socket option',
-  '  -e <identifier>    define identifier for ping session, default is random for',
-  '                     SOCK_RAW and kernel defined for SOCK_DGRAM',
-  '                     Imply using SOCK_RAW (for IPv4 only for identifier 0)',
   '  -f                 flood ping',
   '  -h                 print help and exit',
-  '  -H                 force reverse DNS name resolution (useful for numeric',
-  '                     destinations or for -f), override -n',
   '  -I <interface>     either interface name or address',
   '  -i <interval>      seconds between sending each packet',
   '  -L                 suppress loopback of multicast packets',
   '  -l <preload>       send <preload> number of packages while waiting replies',
   '  -m <mark>          tag the packets going out',
-  '  -M <pmtud opt>     define path MTU discovery, can be one of <do|dont|want|probe>',
-  '  -n                 no reverse DNS name resolution, override -H',
+  '  -M <pmtud opt>     define mtu discovery, can be one of <do|dont|want>',
+  '  -n                 no dns name resolution',
   '  -O                 report outstanding replies',
   '  -p <pattern>       contents of padding byte',
   '  -q                 quiet output',
@@ -97,7 +90,7 @@ export const PING_USAGE = [
   'IPv6 options:',
   '  -6                 use IPv6',
   '  -F <flowlabel>     define flow label, default is random',
-  '  -N <nodeinfo opt>  use IPv6 node info query, try <help> as argument',
+  '  -N <nodeinfo opt>  use icmp6 node info query, try <help> as argument',
   '',
   'For more details see ping(8).',
 ].join('\n');
@@ -119,11 +112,10 @@ export interface ParsedPingArgs {
   pattern?: string;
   quiet: boolean;
   numeric: boolean;
-  forcedLookup: boolean;
   timestamp: boolean;
   broadcast: boolean;
   outstanding: boolean;
-  mtuDisc?: 'do' | 'want' | 'dont' | 'probe';
+  mtuDisc?: 'do' | 'want' | 'dont';
   tos?: number;
   flowLabel?: number;
   flood: boolean;
@@ -160,7 +152,7 @@ export function parsePingArgs(args: readonly string[], cmd: 'ping' | 'ping6' = '
     timeoutMs: DEFAULT_TIMEOUT_MS, timeoutGiven: false,
     intervalMs: DEFAULT_INTERVAL_MS, intervalGiven: false,
     targets: [], family: cmd === 'ping6' ? 6 : undefined,
-    quiet: false, numeric: false, forcedLookup: false, timestamp: false, broadcast: false,
+    quiet: false, numeric: false, timestamp: false, broadcast: false,
     outstanding: false, flood: false, recordRoute: false,
   };
   const warnings: string[] = [];
@@ -182,7 +174,7 @@ export function parsePingArgs(args: readonly string[], cmd: 'ping' | 'ping6' = '
         if (parsed.recordRoute) return fail(`${cmd}: only one of -T or -R may be used`);
         if (arg === 'tsonly' || arg === 'tsandaddr' || arg === 'tsprespec') { parsed.ipTimestamp = arg; return null; }
         return fail(`${cmd}: invalid timestamp type: ${arg}`);
-      case 'B': case 'C': case 'd': case 'L': case 'v': return null;
+      case 'B': case 'd': case 'L': case 'v': return null;
       case 'c': {
         const r = strtolOrErr(cmd, arg!, 'invalid argument', 1n, BigInt(LONG_MAX));
         if ('error' in r) return fail(r.error);
@@ -206,10 +198,9 @@ export function parsePingArgs(args: readonly string[], cmd: 'ping' | 'ping6' = '
         return null;
       }
       case 'M':
-        if (arg === 'do' || arg === 'dont' || arg === 'want' || arg === 'probe') { parsed.mtuDisc = arg; return null; }
+        if (arg === 'do' || arg === 'dont' || arg === 'want') { parsed.mtuDisc = arg; return null; }
         return fail(`${cmd}: invalid -M argument: ${arg}`);
-      case 'n': parsed.numeric = true; parsed.forcedLookup = false; return null;
-      case 'H': parsed.forcedLookup = true; return null;
+      case 'n': parsed.numeric = true; return null;
       case 'O': parsed.outstanding = true; return null;
       case 'p': parsed.pattern = arg; return null;
       case 'q': parsed.quiet = true; return null;
@@ -465,7 +456,7 @@ export function createPing(
     const interval = args.flood && !args.intervalGiven ? 0 : args.intervalMs;
     args.intervalMs = interval;
     if (host.uid !== 0 && interval < MIN_USER_INTERVAL_MS) {
-      complain(`${cmd}: cannot flood, minimal interval for user must be >= ${MIN_USER_INTERVAL_MS} ms, use -i ${MIN_USER_INTERVAL_MS / 1000} (or higher)`);
+      complain(`${cmd}: cannot flood; minimal interval allowed for user is ${MIN_USER_INTERVAL_MS}ms`);
       return 2;
     }
     return null;
@@ -491,7 +482,7 @@ export function createPing(
     if (literal === null && IPv6Address.tryParse(target) !== null) { complain(`${cmd}: ${target}: ${GAI_WRONG_FAMILY}`); return 2; }
     const address = literal ?? await host.resolveHostname(target);
     if (address === null) { complain(`${cmd}: ${target}: ${host.lookupFailure(target)}`); return 2; }
-    const numeric = !args.forcedLookup && (args.numeric || literal !== null);
+    const numeric = args.numeric || literal !== null;
     const socket: TraceSocketOptions = { iface: args.device, sourceIp: args.source };
     if (args.device !== undefined && !host.interfaceExists(args.device)) {
       complain(`${cmd}: SO_BINDTODEVICE ${args.device}: No such device`);
@@ -552,7 +543,7 @@ export function createPing(
         const fits = packetSize <= mtu && !(path?.mtuLocked ?? false);
         return host.echo(address, seq, {
           ident, timeoutMs: args.timeoutMs, ttl: args.ttl, tos: args.tos, dataSize: args.size,
-          df: mtuDisc === 'do' || mtuDisc === 'probe' || (mtuDisc === 'want' && fits), socket,
+          df: mtuDisc === 'do' || (mtuDisc === 'want' && fits), socket,
           ...(ipOptions.length === 0 ? {} : { ipOptions }),
           ...fillOf(args),
         });
@@ -579,7 +570,7 @@ export function createPing(
       renderAddress: (ip) => ip,
       learn: () => Promise.resolve(),
       echo: (seq) => host.echo6(resolved, seq, {
-        ident, timeoutMs: args.timeoutMs, neverFragment: args.mtuDisc === 'do' || args.mtuDisc === 'probe', hopLimit: args.ttl, trafficClass: args.tos,
+        ident, timeoutMs: args.timeoutMs, neverFragment: args.mtuDisc === 'do', hopLimit: args.ttl, trafficClass: args.tos,
         flowLabel: args.flowLabel, dataSize: args.size, ...fillOf(args),
       }),
       localErrorText: (error) => renderLocalError(error, ': '),
@@ -755,7 +746,7 @@ async function runDetached(
 }
 
 const PING_FLAGS_LIST = [
-  '-4', '-6', '-B', '-b', '-C', '-c', '-D', '-d', '-f', '-H', '-h', '-I', '-i', '-L', '-M', '-n',
+  '-4', '-6', '-B', '-b', '-C', '-c', '-D', '-d', '-f', '-h', '-I', '-i', '-L', '-M', '-n',
   '-O', '-p', '-q', '-S', '-s', '-t', '-V', '-v', '-W', '-w',
 ];
 
@@ -784,13 +775,13 @@ export const pingCommand: LinuxCommand = {
     { flag: '-i', description: 'Seconds between sending each packet.', takesArg: true, argName: 'interval' },
     { flag: '-I', description: 'Either interface name or address.', takesArg: true, argName: 'interface' },
     { flag: '-p', description: 'Contents of padding byte.', takesArg: true, argName: 'pattern' },
-    { flag: '-M', description: 'Define path MTU discovery, can be one of <do|dont|want|probe>.', takesArg: true, argName: 'pmtud opt' },
+    { flag: '-M', description: 'Define mtu discovery, can be one of <do|dont|want>.', takesArg: true, argName: 'pmtud opt' },
     { flag: '-q', description: 'Quiet output.' },
     { flag: '-D', description: 'Print timestamps.' },
     { flag: '-O', description: 'Report outstanding replies.' },
     { flag: '-b', description: 'Allow pinging broadcast.' },
     { flag: '-f', description: 'Flood ping.' },
-    { flag: '-n', description: 'No reverse DNS name resolution, override -H.' },
+    { flag: '-n', description: 'No dns name resolution.' },
     { flag: '-V', description: 'Print version and exit.' },
     { flag: '-4', description: 'Use IPv4.' },
     { flag: '-6', description: 'Use IPv6.' },

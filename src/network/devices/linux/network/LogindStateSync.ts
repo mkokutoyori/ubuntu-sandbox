@@ -1,4 +1,5 @@
 import type { VirtualFileSystem } from '../VirtualFileSystem';
+import { sessionScopeOf } from '../logind/SessionScope';
 
 export interface LogindSessionRecord {
   sid: string;
@@ -60,7 +61,7 @@ export class LogindStateSync {
         userPath,
         this.renderUser({
           sid: last, uid, user: '', tty: '', leader: 0, service: 'sshd',
-          remote: false, remoteHost: '', scope: `session-${last}.scope`,
+          remote: false, remoteHost: '', scope: sessionScopeOf(last),
           classOf: 'user', type: 'tty', realtimeMicros: 0, monotonicMicros: 0,
         }, remainingSessionsForUser),
         0, 0, 0o022, false,

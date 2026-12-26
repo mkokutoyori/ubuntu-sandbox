@@ -74,9 +74,9 @@ const lockedClinic = (lab: string, siteStatus = 200): readonly TutorialStep[] =>
 const reducedSurface = (lab: string, siteStatus = 200): readonly TutorialStep[] => health(lab, [
   ...lockedClinic(lab, siteStatus),
   linux('tmp-en-memoire', 'SRV-TILLEULS', 'findmnt -n -o FSTYPE,OPTIONS /tmp', [/^tmpfs +rw,nosuid,nodev,noexec,relatime,size=524288k,inode64$/m]),
-  linux('tmp-sans-execution', 'SRV-TILLEULS', "printf '#!/bin/sh\\necho lance\\n' > /tmp/essai.sh\nchmod +x /tmp/essai.sh\n/tmp/essai.sh", [/^bash: \/tmp\/essai\.sh: Permission denied$/m], { forbids: [/^lance$/m] }),
+  linux('tmp-sans-execution', 'SRV-TILLEULS', "printf '#!/bin/sh\\necho lance\\n' > /tmp/essai.sh\nchmod +x /tmp/essai.sh\n/tmp/essai.sh", [/^-bash: \/tmp\/essai\.sh: Permission denied$/m], { forbids: [/^lance$/m] }),
   linux('journal-en-ajout', 'SRV-TILLEULS', 'lsattr /srv/dossiers/acces.log\necho efface > /srv/dossiers/acces.log', [
-    /^-----a--------e------- \/srv\/dossiers\/acces\.log\nbash: \/srv\/dossiers\/acces\.log: Operation not permitted$/m,
+    /^-----a--------e------- \/srv\/dossiers\/acces\.log\n-bash: \/srv\/dossiers\/acces\.log: Operation not permitted$/m,
   ]),
   linux('reglages-du-noyau', 'SRV-TILLEULS', 'sysctl net.ipv4.conf.all.send_redirects net.ipv4.conf.all.log_martians', [
     /^net\.ipv4\.conf\.all\.send_redirects = 0\nnet\.ipv4\.conf\.all\.log_martians = 1$/m,

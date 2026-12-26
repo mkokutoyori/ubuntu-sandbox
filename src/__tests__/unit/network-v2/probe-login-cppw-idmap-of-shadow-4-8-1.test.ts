@@ -113,10 +113,10 @@ describe('login', () => {
     await tty.choose('nobodyhere');
     expect((await tty.password('wrong')).join('\n')).toContain('Login incorrect\nMaximum number of tries exceeded (2)');
     const log = await run('grep "login\\[" /var/log/auth.log');
-    expect(log).toContain("FAILED LOGIN (1) on '/dev/pts/0' FOR 'zoe', Authentication failure");
-    expect(log).toContain("FAILED LOGIN (2) on '/dev/pts/0' FOR 'UNKNOWN', Authentication failure");
-    expect(log).toContain("TOO MANY LOGIN TRIES (2) on '/dev/pts/0' FOR 'UNKNOWN'");
-    expect(await run('lastb | grep -c -E "^(zoe|UNKNOWN) +pts/0"')).toBe('2');
+    expect(log).toContain("FAILED LOGIN (1) on '/dev/tty1' FOR 'zoe', Authentication failure");
+    expect(log).toContain("FAILED LOGIN (2) on '/dev/tty1' FOR 'UNKNOWN', Authentication failure");
+    expect(log).toContain("TOO MANY LOGIN TRIES (2) on '/dev/tty1' FOR 'UNKNOWN'");
+    expect(await run('lastb | grep -c -E "^(zoe|UNKNOWN) +tty1"')).toBe('2');
   });
 
   it('-f trusts the caller, passes variables and refuses the ones that matter', async () => {

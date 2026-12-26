@@ -132,6 +132,11 @@ function applyAssociationOptions(
 const KERNEL_ERROR_GROWTH_MICROS = 500;
 const KERNEL_MAX_ERROR_MICROS = 16_000_000;
 
+export interface NtpClientSockets {
+  open(server: IPAddress, port: number): number | null;
+  close(localPort: number): void;
+}
+
 export class NtpAgent {
   private config: NtpConfig = createDefaultNtpConfig();
   private readonly emitting = new Set<string>();
@@ -245,6 +250,7 @@ export class NtpAgent {
 
   removeServer(serverIp: string): void {
     this.disarm(serverIp);
+    this.closeClientSocket(serverIp);
     this.config.associations.delete(serverIp);
     if (this.config.system.peerIp === serverIp) this.reselect();
   }
@@ -773,13 +779,42 @@ export class NtpAgent {
 
   setNtsSupport(support: NtsSupport | null): void { this.nts = support; }
 
+  private clientSockets: NtpClientSockets | null = null;
+  private controlSockets: NtpClientSockets | null = null;
+  private readonly clientPorts = new Map<string, number>();
+
+  setControlSockets(sockets: NtpClientSockets): void { this.controlSockets = sockets; }
+
+  setClientSockets(sockets: NtpClientSockets | null): void {
+    for (const serverIp of [...this.clientPorts.keys()]) this.closeClientSocket(serverIp);
+    this.clientSockets = sockets;
+  }
+
+  private openClientSocket(a: NtpAssociation): number | null {
+    this.closeClientSocket(a.serverIp);
+    const port = this.clientSockets!.open(new IPAddress(a.serverIp), a.port ?? UDP_PORT_NTP);
+    if (port !== null) this.clientPorts.set(a.serverIp, port);
+    return port;
+  }
+
+  private closeClientSocket(serverIp: string): void {
+    const port = this.clientPorts.get(serverIp);
+    if (port === undefined) return;
+    this.clientPorts.delete(serverIp);
+    this.clientSockets?.close(port);
+  }
+
+  private isClientPort(port: number): boolean {
+    return [...this.clientPorts.values()].includes(port);
+  }
+
   private requestDestination = '';
 
   handleUdp(inPort: string, srcIp: IPAddress, udp: UDPPacket, destinationIp?: IPAddress): void {
     this.requestDestination = destinationIp?.toString() ?? '';
     if (!this.config.enabled) return;
     if (this.config.disabledInterfaces.has(inPort)) { this.config.counters.dropped++; return; }
-    if (udp.destinationPort !== UDP_PORT_NTP && udp.sourcePort !== UDP_PORT_NTP && udp.destinationPort !== this.serverPort) return;
+    if (udp.destinationPort !== UDP_PORT_NTP && udp.sourcePort !== UDP_PORT_NTP && udp.destinationPort !== this.serverPort && !this.isClientPort(udp.destinationPort)) return;
     this.requestSourcePort = udp.sourcePort;
     if (udp.payload instanceof Uint8Array) this.rawPayload = udp.payload;
     const destination = timestampFromMs(this.now());
@@ -823,6 +858,7 @@ export class NtpAgent {
       },
     });
     this.receive(inPort, srcIp, payload, destination);
+    if (payload.mode === 'server') this.closeClientSocket(srcIp.toString());
   }
 
   private refusesRequestOn(inPort: string, packet: NtpPacket): boolean {
@@ -1564,7 +1600,9 @@ export class NtpAgent {
       : this.namedSource(a);
     if (!isValidIPv4(a.serverIp)) return false;
     a.sent++;
-    const sent = this.sendNtp(source, new IPAddress(a.serverIp), request, { source: UDP_PORT_NTP, destination: a.port ?? UDP_PORT_NTP }, nts === null ? undefined : (header) => nts.appendRequestFields(header));
+    const localPort = this.clientSockets === null ? UDP_PORT_NTP : mode === 'client' ? this.openClientSocket(a) : this.serverPort;
+    if (localPort === null) return false;
+    const sent = this.sendNtp(source, new IPAddress(a.serverIp), request, { source: localPort, destination: a.port ?? UDP_PORT_NTP }, nts === null ? undefined : (header) => nts.appendRequestFields(header));
     this.getBus().publish({
       topic: 'ntp.packet.sent',
       payload: { deviceId: this.host.id, hostname: this.host.getHostname(), serverIp: a.serverIp, mode },
@@ -2041,7 +2079,7 @@ export class NtpAgent {
       associationId: req.associationId, offset: 0,
       count: data.length, data,
     };
-    this.envoyerControle(srcIp, dstIp, reponse);
+    this.envoyerControle(srcIp, dstIp, reponse, this.replyPorts());
   }
 
   /** La derniere reponse de controle recue — ce que lit `ntpq`. */
@@ -2065,7 +2103,11 @@ export class NtpAgent {
       opcode, sequence: ++this.sequenceControle, status: 0,
       associationId, offset: 0, count: 0, data: '',
     };
-    this.envoyerControle(this.namedSource(), new IPAddress(cibleIp), req);
+    const server = new IPAddress(cibleIp);
+    const localPort = this.controlSockets === null ? UDP_PORT_NTP : this.controlSockets.open(server, UDP_PORT_NTP);
+    if (localPort === null) return null;
+    this.envoyerControle(this.namedSource(), server, req, { source: localPort, destination: UDP_PORT_NTP });
+    this.controlSockets?.close(localPort);
     const rep = this.derniereReponseControle;
     // Une reponse qui ne repond pas a CETTE requete n'en est pas une :
     // sans ce controle, une reponse en retard serait prise pour celle-ci.
@@ -2076,10 +2118,10 @@ export class NtpAgent {
   private sequenceControle = 0;
 
   private envoyerControle(
-    srcIp: IPAddress | undefined, dstIp: IPAddress, pkt: NtpControlPacket,
+    srcIp: IPAddress | undefined, dstIp: IPAddress, pkt: NtpControlPacket, ports: UdpPorts,
   ): void {
     const payload = encodeControlPacket(pkt);
-    if (!this.emettreUdp(srcIp, dstIp, payload, payload.length, `ctl|${dstIp.toString()}`)) return;
+    if (!this.emettreUdp(srcIp, dstIp, payload, payload.length, `ctl|${dstIp.toString()}`, ports)) return;
     this.config.counters.sent++;
     this.config.counters.sentControl++;
   }

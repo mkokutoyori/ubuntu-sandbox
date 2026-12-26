@@ -489,12 +489,6 @@ export function sshClientRefusal(opts: SshClientOpts): SshClientResult | null {
       };
     }
   }
-  if (opts.sourceIp === '127.0.0.1' || !opts.sourceIp) {
-    return {
-      output: `ssh: connect to host ${(target ?? '').replace(/^[^@]*@/, '')} port ${port}: Network is unreachable\n`,
-      exitCode: 255,
-    };
-  }
   if (!target) return { output: OPENSSH_UBUNTU_22_04.sshUsage, exitCode: 255 };
   if (!RE_USERHOST.test(target)) {
     return {
