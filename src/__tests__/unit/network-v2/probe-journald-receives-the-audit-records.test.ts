@@ -3,7 +3,9 @@
  * `_TRANSPORT=audit`, although jammy ships sockets.target.wants/systemd-journald-audit.socket and the socket was listening.
  * Ported from systemd v249: src/journal/journald-audit.c (process_audit_string, the field maps) and audit-type.h (AUDITnnnn).
  * Also covers two defects met on the way: `systemctl mask --now` left the unit running, and restarting a service started its masked socket.
- * Discriminated on the parent commit: 5 of the 7 cases fall. Pass either way: the WITNESS (auditd writes the same record) and the messages of auditd
+ * The units come from src/core/unit.c (unit_emit_audit_start, unit_emit_audit_stop) and manager.c (manager_send_unit_audit): services only, in pairs. Before,
+ * timers, sockets and targets had records too, a failed service had none, and the first boot of a machine had none at all.
+ * Discriminated on the parent commit: 7 of the 9 cases fall. Pass either way: the WITNESS (auditd writes the same record) and the messages of auditd
  * itself, which the kernel does not relay.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -67,5 +69,25 @@ describe('systemd-journald-audit.socket', () => {
   it('mask --now stops every unit it names', async () => {
     expect(await run('systemctl mask --now cron atd')).toBe('Created symlink /etc/systemd/system/cron.service → /dev/null.\nCreated symlink /etc/systemd/system/atd.service → /dev/null.');
     expect(await run('systemctl is-active cron atd')).toBe('inactive\ninactive');
+  });
+});
+
+describe('the services in the audit trail', () => {
+  const units = async (filter: string): Promise<string[]> => (await run(`${AUDIT} | grep -E '${filter}' | sed -E 's/^(SERVICE_[A-Z]+).*unit=([^ ]+).*res=([a-z]+).*/\\1 \\2 \\3/'`)).split('\n');
+
+  it('are recorded from the first boot on, and nothing but services is', async () => {
+    const booted = await units('SERVICE_');
+    expect(booted).toContain('SERVICE_START cron success');
+    expect(booted.filter((line) => /\.(timer|socket|target)/.test(line))).toEqual([]);
+    expect(await run("grep -c 'SERVICE_START.*unit=cron ' /var/log/audit/audit.log")).toBe('1');
+  });
+
+  it('come in pairs, a failure included', async () => {
+    await run("printf '[Service]\\nType=oneshot\\nExecStart=/bin/true\\n' > /etc/systemd/system/once.service");
+    await run("printf '[Service]\\nType=oneshot\\nExecStart=/bin/false\\n' > /etc/systemd/system/broken.service");
+    await run('systemctl daemon-reload; systemctl start once; systemctl start broken');
+    expect(await units('unit=(once|broken) ')).toEqual(['SERVICE_START once success', 'SERVICE_STOP once success', 'SERVICE_START broken failed']);
+    await run('systemctl stop cron');
+    expect((await units('unit=cron ')).at(-1)).toBe('SERVICE_STOP cron success');
   });
 });

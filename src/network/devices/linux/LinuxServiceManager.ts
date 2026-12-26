@@ -1005,7 +1005,10 @@ export class LinuxServiceManager {
       this.emitLifecycle('stop', u.name, true);
       return;
     }
-    if (u.state !== 'failed') return;
+    if (u.state !== 'failed') {
+      this.announce({ topic: 'linux.service.finished', payload: { deviceId: this.deviceId, name: u.name } });
+      return;
+    }
     const alreadyReported = u.failedReason === result;
     u.failedReason = result;
     if (!alreadyReported) this.announce({ topic: 'linux.service.failed', payload: { deviceId: this.deviceId, name: u.name, reason: result, resultJournaled: true } });
