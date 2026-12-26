@@ -75,6 +75,7 @@ export class GetTimeZoneCmdlet implements ICmdlet {
 
 export class SetTimeZoneCmdlet implements ICmdlet {
   readonly name = 'set-timezone';
+  readonly displayName = 'Set-TimeZone';
   readonly aliases = [] as const;
   readonly parameters = ['Id', 'Name'] as const;
 

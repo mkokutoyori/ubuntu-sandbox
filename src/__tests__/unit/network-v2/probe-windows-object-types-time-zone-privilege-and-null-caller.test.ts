@@ -67,7 +67,7 @@ describe('Set-TimeZone', () => {
     expect(await admin('Set-TimeZone Tokyo*', '(Get-TimeZone).Id')).toBe('Tokyo Standard Time');
     expect(await admin('Set-TimeZone Mars')).toBe("Set-TimeZone: The time zone name 'Mars' was not found on the local computer.");
     expect(await admin('Set-TimeZone -Id Mars')).toBe("Set-TimeZone: The time zone ID 'Mars' was not found on the local computer.");
-    expect(await admin('Set-TimeZone *Europe*')).toBe("Set-TimeZone: Cannot set the local time zone because the name '*Europe*' resolves to multiple entries.");
+    expect(await admin('Set-TimeZone *Standard Time')).toBe("Set-TimeZone: Cannot set the local time zone because the name '*Standard Time' resolves to multiple entries.");
   });
 
   it('is refused to an account without SeTimeZonePrivilege', async () => {

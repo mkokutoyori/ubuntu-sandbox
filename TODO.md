@@ -537,7 +537,7 @@ compte rendu secondaire, pas d'une transcription ; les refus d'`eventcreate` (`I
 machine dit que le nom de source n'existe pas. `tzutil /s` n'accepte pas le suffixe `_dstoff`, `tzutil /?`
 et `eventcreate /?` ne sont pas ecrits (texte d'aide non source ; `eventcreate /?` repond meme par un refus d'argument), `eventcreate /s` (journal distant) est
 refuse, la table des fuseaux Windows ne porte que 17 entrees, et ni `tzutil /s` ni `eventcreate` ne
-verifient l'elevation (`Set-TimeZone` non plus).
+verifient l'elevation.
 
 ### [persistance] ce que la sauvegarde ne sait toujours pas ecrire, et une configuration modifiee ecrite en entier
 **Mesure** : (1) un `CiscoRouter` modifie ecrit tout son `running-config` (environ 600 octets) au lieu des
@@ -7242,9 +7242,7 @@ The sshd jail is now a port of 0.11.2 (probe `probe-fail2ban-as-ubuntu-0-11-2-sh
 Constat, sur SRV-ARPEGE : `Get-Acl C:\Compta | Format-List` rend `Access` comme une liste de
 tables de hachage, où Windows imprime `AccessToString` (une règle par ligne) et ajoute `Sddl` ;
 `Get-NetFirewallRule -DisplayGroup …` est refusé et le magasin ne porte que six règles ;
-`Get-Member` annonce `System.Collections.Hashtable` pour un compte local ;
-`Get-HotFix`, `Get-MpComputerStatus`, `Get-WindowsOptionalFeature`
-n'existent pas ; la clé `WinStations\RDP-Tcp\UserAuthentication` (NLA) est absente.
+`Get-WindowsOptionalFeature` n'existe pas ; la clé `WinStations\RDP-Tcp\UserAuthentication` (NLA) est absente.
 Raison du report : chacune est fermée dans
 le chapitre du livre qui en a besoin (NTFS, pare-feu, accès distant, mises à jour).
 
@@ -7258,14 +7256,12 @@ une session de Bureau à distance ; `SeBatchLogonRight`, `SeServiceLogonRight` e
 stockés sans être lus : une tâche planifiée et un service ne gardent pas le mot de passe de leur
 compte, donc n'ouvrent aucune session. Le changement d'utilisateur de la console (`setCurrentUser`)
 ne passe par aucune ouverture de session.
-(2) Les privilèges sont listés, pas exigés : `SeBackupPrivilege` ne contourne pas NTFS,
-`SeSystemtimePrivilege` et `SeTimeZonePrivilege` ne sont pas demandés par `Set-Date` et
-`Set-TimeZone`, `SeTakeOwnershipPrivilege` par `takeown`.
+(2) `SeSystemtimePrivilege` (`Set-Date`, `date`, `time`) et `SeTimeZonePrivilege` (`Set-TimeZone`) sont
+exigés ; `tzutil /s` ne l'est pas, faute du texte de son refus. `SeBackupPrivilege` ne contourne pas
+NTFS et `takeown` n'existe pas.
 (3) `Get-LocalGroupMember Users` ne liste ni `NT AUTHORITY\Authenticated Users` ni
 `NT AUTHORITY\INTERACTIVE`, membres de `Users` sur un Windows réel ; le jeton les rattache à
 `BUILTIN\Users` sans que le magasin des groupes le sache.
-(4) Le 4625 d'un refus de session SMB a pour sujet `S-1-5-18` / `SRV-ARPEGE$` / `0x3E7`, là où une
-ouverture réseau en échec porte le SID nul (`S-1-0-0`, `-`, `-`, `0x0`).
 (6) Le jeton d'une session de domaine porte un SID d'utilisateur fictif (`S-1-5-21-0-0-0-0`) :
 la session de domaine ne garde pas le SID que le KDC a rendu.
 (7) `ssh-keygen` sous Windows écrit et lit le disque sans la garde NTFS (`WindowsPC.keygenHost`
@@ -7493,22 +7489,13 @@ The book does not rely on any of them.
   layout is not in the format file). A captured 7.6 console closes the second.
 
 
-### [powershell] a cmdlet's record carries no .NET type, and two places name the type of a value
+### [powershell] records that still answer `System.Management.Automation.PSCustomObject`
 
-Seen while closing the single-output defect (`probe-single-pipeline-output-is-the-object`): now that
-`$p = Get-Process -Id 4` holds the process rather than a one-element array, `$p.GetType().FullName`
-answers `System.Collections.Hashtable`, as do a service, an event, a file and a local account
-(`System.Diagnostics.Process`, `System.ServiceProcess.ServiceController`,
-`System.Diagnostics.Eventing.Reader.EventLogRecord`, `System.IO.FileInfo` on a real PowerShell 7.6).
-The records the cmdlets return are plain objects without `__type__`, so `PSRuntime.describeType`
-falls back to Hashtable, and `-is [hashtable]` (`PSRuntime` type test, case `'hashtable'`) is true for
-every record. The type name is also computed twice: `PSRuntime.describeType` and the chain of
-`GetMemberCmdlet` (`CollectionCmdlets.ts`, the `typeName` conditional), which disagree on TimeSpan,
-ScriptBlock, PSCredential, SecureString, generic lists and `[ordered]` (rule 2). To close: let
-`Get-Member` ask the runtime's `describeType`, give each cmdlet's record its type name where it is
-built, and let `-is [hashtable]` read `isHashtable` (`runtime/PSHashtable.ts`). Not closed in the
-single-output change: each record family is built in its own cmdlet file and its tests pin the
-current `Get-Member` banner.
+`describeObjectType` (`runtime/semantics/ObjectType.ts`) is the one place that names a type; processes,
+files, services, local accounts and events declare theirs (`declaredAs`). The records built from CIM classes
+(`Get-NetIPAddress`, `Get-SmbShare`, `Get-Volume`…) answer PSCustomObject where PowerShell says
+`Microsoft.Management.Infrastructure.CimInstance`, and so do the ActiveDirectory ones. Each family is built in
+its own cmdlet file; to close, declare the type there.
 
 ### [rman] a piece RMAN cannot create: the causes the VFS decides alone have no OS line yet
 **Measured** while writing chapter 7 of the RMAN book (probe `probe-rman-piece-create-errors-and-autobackup-sequence`). A piece is now refused with

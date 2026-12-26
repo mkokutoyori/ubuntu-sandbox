@@ -21,7 +21,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { PSLexer }  from '@/powershell/lexer/PSLexer';
 import { newSocketObject } from '@/powershell/runtime/SocketObjects';
-import { makePSCredentialFromSecret, isPSCredential, isSecureStringValue, SECURE_STRING_TYPE_NAME, PS_CREDENTIAL_TYPE_NAME } from '@/powershell/credential/PSCredential';
+import { makePSCredentialFromSecret } from '@/powershell/credential/PSCredential';
 import { PSParser } from '@/powershell/parser/PSParser';
 import { PS_OPERATOR_PARAMS } from '@/powershell/lexer/PSToken';
 import { PSEnvironment, PSValue, seedBuiltins, seedProfilePaths } from '@/powershell/runtime/PSEnvironment';
