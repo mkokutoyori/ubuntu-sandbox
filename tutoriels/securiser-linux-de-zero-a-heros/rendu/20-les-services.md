@@ -98,12 +98,12 @@ drwx------    2 1000     1001         4096 Dec 23 14:00 .ssh
 [1]+  Done                    tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21
 root@srv-tilleuls:~# tcpdump -r /tmp/ftp.pcap -A | grep -E "USER|PASS|230 "
 reading from file /tmp/ftp.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-16:00:40.025000 IP localhost.55296 > localhost.ftp: Flags [P.], seq 1:15, ack 21, win 511, options [nop,nop,TS val 7230700 ecr 7230700], length 14: FTP: USER camille
-.nT..nT.USER camille
-16:00:40.025000 IP localhost.55296 > localhost.ftp: Flags [P.], seq 15:33, ack 55, win 511, options [nop,nop,TS val 7230700 ecr 7230700], length 18: FTP: PASS Camille2024
-.nT..nT.PASS Camille2024
-16:00:40.025000 IP localhost.ftp > localhost.55296: Flags [P.], seq 55:78, ack 33, win 511, options [nop,nop,TS val 7230700 ecr 7230700], length 23: FTP: 230 Login successful.
-.nT..nT.230 Login successful.
+16:00:44.825000 IP localhost.36528 > localhost.ftp: Flags [P.], seq 1:15, ack 21, win 511, options [nop,nop,TS val 7235500 ecr 7235500], length 14: FTP: USER camille
+.ng..ng.USER camille
+16:00:44.825000 IP localhost.36528 > localhost.ftp: Flags [P.], seq 15:33, ack 55, win 511, options [nop,nop,TS val 7235500 ecr 7235500], length 18: FTP: PASS Camille2024
+.ng..ng.PASS Camille2024
+16:00:44.825000 IP localhost.ftp > localhost.36528: Flags [P.], seq 55:78, ack 33, win 511, options [nop,nop,TS val 7235500 ecr 7235500], length 23: FTP: 230 Login successful.
+.ng..ng.230 Login successful.
 ```
 
 Tout y est, en toutes lettres : `USER camille`, puis `PASS Camille2024`, et la réponse du serveur, `230 Login successful`. Quiconque peut observer le réseau entre un client et ce serveur (un poste infecté sur le même réseau, un équipement compromis, un câble branché au mauvais endroit) lit le mot de passe comme nous venons de le faire. Et ce mot de passe, c'est celui du compte de Camille, celui qui a le droit d'utiliser `sudo`.
@@ -120,7 +120,7 @@ Regardons d'abord ce que systemd sait de `vsftpd` :
 root@srv-tilleuls:~# systemctl status vsftpd
 ● vsftpd.service - vsftpd FTP server
      Loaded: loaded (/lib/systemd/system/vsftpd.service; enabled; vendor preset: enabled)
-     Active: active (running) since Wed 2026-12-23 16:00:27 UTC; 12s ago
+     Active: active (running) since Wed 2026-12-23 16:00:32 UTC; 12s ago
    Main PID: 50 (vsftpd)
       Tasks: 1 (limit: 4665)
      Memory: 4.0M
@@ -128,7 +128,7 @@ root@srv-tilleuls:~# systemctl status vsftpd
      CGroup: /system.slice/vsftpd.service
              └─50 /usr/sbin/vsftpd /etc/vsftpd.conf
 
-Dec 23 16:00:27 srv-tilleuls systemd[1]: Started vsftpd FTP server.
+Dec 23 16:00:32 srv-tilleuls systemd[1]: Started vsftpd FTP server.
 ```
 
 La ligne `Loaded` dit d'où vient la description du service (`/lib/systemd/system/vsftpd.service`) et, surtout, qu'il est `enabled` : **activé**, c'est-à-dire démarré automatiquement à chaque boot. `vendor preset: enabled` indique le choix par défaut d'Ubuntu, celui qui s'applique à l'installation du paquet. La ligne `Active` dit qu'il tourne en ce moment (`active (running)`).
@@ -198,12 +198,12 @@ Failed to start vsftpd.service: Unit vsftpd.service is masked.
 root@srv-tilleuls:~# systemctl status vsftpd
 ○ vsftpd.service
      Loaded: masked (Reason: Unit vsftpd.service is masked.)
-     Active: inactive (dead) since Wed 2026-12-23 16:00:40 UTC; now
+     Active: inactive (dead) since Wed 2026-12-23 16:00:44 UTC; now
 
-Dec 23 16:00:27 srv-tilleuls systemd[1]: Started vsftpd FTP server.
-Dec 23 16:00:40 srv-tilleuls systemd[1]: Stopping vsftpd FTP server...
-Dec 23 16:00:40 srv-tilleuls systemd[1]: vsftpd.service: Deactivated successfully.
-Dec 23 16:00:40 srv-tilleuls systemd[1]: Stopped vsftpd FTP server.
+Dec 23 16:00:32 srv-tilleuls systemd[1]: Started vsftpd FTP server.
+Dec 23 16:00:44 srv-tilleuls systemd[1]: Stopping vsftpd FTP server...
+Dec 23 16:00:44 srv-tilleuls systemd[1]: vsftpd.service: Deactivated successfully.
+Dec 23 16:00:44 srv-tilleuls systemd[1]: Stopped vsftpd FTP server.
 ```
 
 Masquer, c'est remplacer la description du service par un lien vers `/dev/null`, le « trou noir » de Linux. systemd ne trouve plus rien à démarrer, et le dit : `Unit vsftpd.service is masked`. La ligne `Loaded` l'annonce aussi, avec la raison. C'est la bonne solution pour un service qu'on doit garder installé, mais qui ne doit démarrer sous aucun prétexte.
