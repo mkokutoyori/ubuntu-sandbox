@@ -89,9 +89,9 @@ root@srv-tilleuls:~# openssl enc -aes-256-cbc -pbkdf2 -pass pass:Moka-dort-au-so
 root@srv-tilleuls:~# ls -l patients.enc
 -rw-r--r-- 1 root root 240 Dec 23 16:00 patients.enc
 root@srv-tilleuls:~# head -c 48 patients.enc | xxd
-00000000: 5361 6c74 6564 5f5f 7628 302f 3226 b574  Salted__v(0/2&.t
-00000010: 78a4 d64e d781 af45 4f1e f909 5e8b 034f  x..N...EO...^..O
-00000020: cf73 493f bb32 5bae 0232 4b4c 8b94 4d64  .sI?.2[..2KL..Md
+00000000: 5361 6c74 6564 5f5f 7f75 0204 ab84 2b15  Salted__.u....+.
+00000010: 0ef9 b943 5e2e d7e4 8959 dd56 c62d bada  ...C^....Y.V.-..
+00000020: 60c5 9683 0e7b dabf f06a a79e e7e3 2561  `....{...j....%a
 ```
 
 La commande est longue, décortiquons-la :
@@ -113,7 +113,7 @@ id;animal;espece;proprietaire;telephone;dernier_soin
 1;Moka;chat;Louise Bernard;06 12 34 56 78;vaccin rage
 root@srv-tilleuls:~# openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:moka-dort-au-soleil -in patients.enc -out rate.csv
 bad decrypt
-40671FC59C7F0000:error:1C800064:Provider routines:ossl_cipher_unpadblock:bad decrypt:../providers/implementations/ciphers/ciphercommon_block.c:124:
+4057298B697F0000:error:1C800064:Provider routines:ossl_cipher_unpadblock:bad decrypt:../providers/implementations/ciphers/ciphercommon_block.c:124:
 root@srv-tilleuls:~# echo "code de retour : $?"
 code de retour : 1
 ```
@@ -146,15 +146,15 @@ root@srv-sauvegarde:~# ls -l clinique.key clinique.pub
 -rw-r--r-- 1 root root  625 Dec 23 16:00 clinique.pub
 root@srv-sauvegarde:~# cat clinique.pub
 -----BEGIN PUBLIC KEY-----
-MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA32S7I95kO5U3F/ub8yUs
-MVDQDgl2kj5n9xNYgTSR8famqFf3pJu1GYkG+hCkMAdIm0DbPoAHzXpFRSFwEm5d
-oAqn4/a0OnkW17jU+JKoUvUZteLsn/iyBo9l4jb41kNjWxTqiWxl1tLBzUsazc39
-sebdyEwfvmKi8ZTIlbzikFBcmN0wST7Q6XHKjN1vVcG7C6bosG9KObbI/Pk2iwiH
-nsiDVOb8Ps1TSq7bQptyhYNK8Qld7dRTvASjVNwLtJ1Pr7D0gYeWlAkKjtvnr3pm
-JH1dgOo5XenaL/nVCd6G//3qkSq6pHEcF7JgEM3NCU+oLsnPg00R8mSOOhFcHbJV
-b83VEN1NcdYzM6j16NUy2DVpnlxpzO0aQ1X/BFyP9y1JWuw34ZNBZfy1oJm8HVWo
-V3wWcZRVa6LAqtMmP9cLzE7J+8COukRCYrrN0vV8s78EqDufpJYcNdIHIzJfkMh0
-M5yqyTezpK/nK16TSj+BzDKj5hj7NEafkA0/SLxjCY2pAgMBAAE=
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA4WuCavGCZUno+46DoYfK
+rgbhubE90tWMPw6UFKsxmpBx6dTGg13qJMsjOVNUBgOAwhUFpxKT9sJHEMq6q8cc
+CVwdEkzo6So0lv1BJHKcrQz64e+hU82n8fRkqFXV6Kve36KQW/cstgcKsMUicRfo
+xG3wGCF0UNrtRj9AnwoyeHvMCb5/ONA9e1YuJA6kTQaEV+MkElDma1zT/RxJXtPL
+2iDl1yW1A3z1ADBfT/z8WmpxpYLk2qb47DKfWoEaSpdVwqRg/334V2Q/wB6/0jHl
+puraHfR3O4H+FNv5ybArxE4GChp5/DCjqLbKDsaAB4gTyxiYSn832hymSXKiO8xb
+iauJ9NU7mFeMXCZUFv8gU6zU3JSSc6VcDruFNxI1j0qJOGBseQ+qXIn3EzkQDgSp
+7tiMZBH4dt4osB5cnVyE/6ayKjI4vqETF1DoQeUj5lhxbDynxFOfjkym94O1GTfC
+ZbrPxxkOdx+JmW3Hnl0qDeD2raUEVYJ2pj9g2YkMsXPHAgMBAAE=
 -----END PUBLIC KEY-----
 ```
 
@@ -167,8 +167,8 @@ Key is valid
 root@srv-sauvegarde:~# openssl pkey -in clinique.key -noout -text_pub | head -n 4
 Public-Key: (3072 bit)
 Modulus:
-    00:df:64:bb:23:de:64:3b:95:37:17:fb:9b:f3:25:
-    2c:31:50:d0:0e:09:76:92:3e:67:f7:13:58:81:34:
+    00:e1:6b:82:6a:f1:82:65:49:e8:fb:8e:83:a1:87:
+    ca:ae:06:e1:b9:b1:3d:d2:d5:8c:3f:0e:94:14:ab:
 root@srv-sauvegarde:~# openssl pkey -in clinique.key -noout -text_pub | tail -n 1
 Exponent: 65537 (0x10001)
 ```
@@ -192,7 +192,7 @@ Puis, depuis `SRV-TILLEULS`, allons la chercher avec `scp`, la copie de fichiers
 root@srv-tilleuls:~# cd /root
 root@srv-tilleuls:~# scp depot@192.168.20.20:clinique.pub .
 Warning: Permanently added '192.168.20.20' (ED25519) to the list of known hosts.
-clinique.pub                            100%   625     625B/s   00:00
+clinique.pub                                 100%  625     0.6KB/s   00:00
 root@srv-tilleuls:~# ls -l clinique.pub
 -rw-r--r-- 1 root root 625 Dec 23 16:00 clinique.pub
 ```
@@ -221,10 +221,10 @@ Chiffrons donc toute la sauvegarde de cette façon ! Préparons une archive avec
 root@srv-tilleuls:~# cd /root
 root@srv-tilleuls:~# tar czf dossiers.tgz -C /srv dossiers
 root@srv-tilleuls:~# ls -l dossiers.tgz
--rw-r--r-- 1 root root 486 Dec 23 16:00 dossiers.tgz
+-rw-r--r-- 1 root root 485 Dec 23 16:00 dossiers.tgz
 root@srv-tilleuls:~# openssl pkeyutl -encrypt -pubin -inkey clinique.pub -in dossiers.tgz -out dossiers.enc
 Public Key operation error
-40E79577CA7F0000:error:0200006E:rsa routines:ossl_rsa_padding_add_PKCS1_type_2_ex:data too large for key size:../crypto/rsa/rsa_pk1.c:129:
+4007D250AD7F0000:error:0200006E:rsa routines:ossl_rsa_padding_add_PKCS1_type_2_ex:data too large for key size:../crypto/rsa/rsa_pk1.c:129:
 ```
 
 *Data too large for key size* : les données sont trop grosses pour la clé. Le chiffrement asymétrique ne traite que de petits messages, quelques centaines d'octets, et il est des centaines de fois plus lent qu'AES. Il a résolu notre problème de transmission, mais il ne sait pas porter de poids.
@@ -242,7 +242,7 @@ Résumons : AES porte des fichiers énormes, mais on ne sait pas transmettre sa 
 root@srv-tilleuls:~# cd /root
 root@srv-tilleuls:~# openssl rand -hex 32 > session.key
 root@srv-tilleuls:~# cat session.key
-d653a95728c9792d5d551febc8e01c81b3f1e3055f39ad7bd91cbda4fffcda89
+29261ffaf0c6ee1f67ec65b1878c0455b0ebcbed2a0430001959ce167277851e
 root@srv-tilleuls:~# openssl enc -aes-256-cbc -pbkdf2 -pass file:session.key -in dossiers.tgz -out dossiers.tgz.enc
 root@srv-tilleuls:~# openssl pkeyutl -encrypt -pubin -inkey clinique.pub -in session.key -out session.key.enc
 root@srv-tilleuls:~# shred -u session.key
@@ -270,11 +270,11 @@ root@srv-tilleuls:~# openssl pkey -in tilleuls.key -pubout -out tilleuls.pub
 root@srv-tilleuls:~# openssl dgst -sha256 -sign tilleuls.key -out dossiers.sig dossiers.tgz.enc
 root@srv-tilleuls:~# ls -l tilleuls.key dossiers.sig
 -rw-r--r-- 1 root root  71 Dec 23 16:00 dossiers.sig
--rw------- 1 root root 258 Dec 23 16:00 tilleuls.key
+-rw------- 1 root root 241 Dec 23 16:00 tilleuls.key
 root@srv-tilleuls:~# cat tilleuls.pub
 -----BEGIN PUBLIC KEY-----
-MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEH5eO8P0FHscq/vEneFwEmgeRL6r
-FLyR/89voaE15PT8H4kFccw7sKa40uFS1LzgGIFD5gkwvxIYhYv/GIe6yw==
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE3gRlnH11/FnO3v3XvYDQByI4xZxb
+dvPvl9xZzhogW0uUvwz3TGIlDCAyQUEn7a8d6Zmr5/w6Mqe2I+l8MJ2YPg==
 -----END PUBLIC KEY-----
 ```
 
@@ -283,10 +283,10 @@ Comparez la clé publique à celle de tout à l'heure : deux lignes au lieu de n
 ```console
 root@srv-tilleuls:~# cd /root
 root@srv-tilleuls:~# scp dossiers.tgz.enc session.key.enc dossiers.sig tilleuls.pub depot@192.168.20.20:
-dossiers.tgz.enc                        100%   512     512B/s   00:00
-session.key.enc                         100%   384     384B/s   00:00
-dossiers.sig                            100%    71     71B/s   00:00
-tilleuls.pub                            100%   178     178B/s   00:00
+dossiers.tgz.enc                             100%  512     0.5KB/s   00:00
+session.key.enc                              100%  384     0.4KB/s   00:00
+dossiers.sig                                 100%   71     0.1KB/s   00:00
+tilleuls.pub                                 100%  178     0.2KB/s   00:00
 ```
 
 ### L'arrivée

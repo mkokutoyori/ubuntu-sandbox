@@ -35,8 +35,8 @@ Une clé, ce n'est pas un mot de passe. C'est un **nombre**, tiré au hasard, et
 root@srv-labo:~/chimie# openssl rand -hex 32 > cle.txt
 root@srv-labo:~/chimie# openssl rand -hex 16 > iv.txt
 root@srv-labo:~/chimie# cat cle.txt iv.txt
-e95211720570df79c876cbd246ab59270ea8c66959eed6ac0b80131e0f392aa7
-d64aac17fedd26451e82afa1eef014cb
+1349c8d680e242f11d8aaf94f79d08ce030ac0b939e51fe17c94d85c5b12588a
+e3a8b5eadac5a3d7bf7507aec5ceb991
 ```
 
 `openssl rand` tire au hasard, `-hex` écrit le résultat en hexadécimal : deux caractères par octet, donc 64 caractères pour la clé et 32 pour le second nombre. Chez vous, ils sont forcément différents. S'ils étaient identiques aux miens, il faudrait jouer au loto, ou changer d'ordinateur.
@@ -60,13 +60,13 @@ Chiffrons la recette, et regardons le résultat :
 ```console
 root@srv-labo:~/chimie# openssl enc -aes-256-cbc -K $(cat cle.txt) -iv $(cat iv.txt) -in recette.txt -out recette.enc
 root@srv-labo:~/chimie# xxd recette.enc
-00000000: d33a c32e cf43 163f df1c e303 697b 1be4  .:...C.?....i{..
-00000010: dac9 0f6e 5a95 b58f f57f bdf6 6542 3185  ...nZ.......eB1.
-00000020: 3044 fb23 ba3c a002 987a eb36 502f 2bae  0D.#.<...z.6P/+.
-00000030: 29d6 33c4 b248 4ed1 70c5 9019 935e 26a1  ).3..HN.p....^&.
-00000040: 0546 7c26 ae6f 364c 29ca 04da 2a1b d0fc  .F|&.o6L)...*...
-00000050: 635d fb1b 9c3f 8791 17b8 0486 c1ac 438b  c]...?........C.
-00000060: 738a 0de1 40e1 2756 23d4 e584 d96e 7315  s...@.'V#....ns.
+00000000: 87ec f7c8 a8e4 dc1c 5ed3 ae54 b247 ad04  ........^..T.G..
+00000010: 7ae1 09ed e2e8 7dd6 367c f77e eff1 c04e  z.....}.6|.~...N
+00000020: 923c 0165 1671 2c01 636a 9515 143e 19c5  .<.e.q,.cj...>..
+00000030: 54cf 6a7b 02e3 1042 e480 d170 b88e 8e08  T.j{...B...p....
+00000040: e5b6 74ca 60ab 86d4 dff7 a14e 6dae ba68  ..t.`......Nm..h
+00000050: 2bd7 6620 907b e7b2 10ac e5de 6aaf 5b86  +.f .{......j.[.
+00000060: 1b04 dcb9 edb8 1a57 1d6a ac8c 088a 2a7e  .......W.j....*~
 ```
 
 Décortiquons la commande :
@@ -92,7 +92,7 @@ Et si l'on se trompe de clé ?
 ```console
 root@srv-labo:~/chimie# openssl enc -aes-256-cbc -K $(openssl rand -hex 32) -iv $(cat iv.txt) -d -in recette.enc -out /dev/null
 bad decrypt
-40276592BC7F0000:error:1C800064:Provider routines:ossl_cipher_unpadblock:bad decrypt:../providers/implementations/ciphers/ciphercommon_block.c:124:
+4037B808B07F0000:error:1C800064:Provider routines:ossl_cipher_unpadblock:bad decrypt:../providers/implementations/ciphers/ciphercommon_block.c:124:
 ```
 
 ::: error
@@ -124,10 +124,10 @@ Froment : 40 t.
 Froment : 40 t.
 Froment : 40 t.
 root@srv-labo:~/chimie# openssl enc -aes-256-ecb -K $(cat cle.txt) -in semaine.txt | xxd
-00000000: 981b c8ab 02b4 0dfa a37b a697 ac1c 7320  .........{....s
-00000010: 981b c8ab 02b4 0dfa a37b a697 ac1c 7320  .........{....s
-00000020: 981b c8ab 02b4 0dfa a37b a697 ac1c 7320  .........{....s
-00000030: bd36 2d70 9685 2af1 1d02 5723 9137 afe9  .6-p..*...W#.7..
+00000000: 915e 7d11 fe4b 2d81 f8d9 5672 db42 732a  .^}..K-...Vr.Bs*
+00000010: 915e 7d11 fe4b 2d81 f8d9 5672 db42 732a  .^}..K-...Vr.Bs*
+00000020: 915e 7d11 fe4b 2d81 f8d9 5672 db42 732a  .^}..K-...Vr.Bs*
+00000030: 71ca cd15 8d2e c3f9 e067 5f1e 9065 fd2c  q........g_..e.,
 ```
 
 Regardez les trois premières lignes du résultat. Elles sont **identiques**.
@@ -138,10 +138,10 @@ Un bon chiffrement ne doit rien laisser deviner, pas même les répétitions. D'
 
 ```console
 root@srv-labo:~/chimie# openssl enc -aes-256-cbc -K $(cat cle.txt) -iv $(cat iv.txt) -in semaine.txt | xxd
-00000000: 46f7 5fec cc3d 0fb2 2e04 0daf 3db5 86bb  F._..=......=...
-00000010: 9f75 75de 5fd2 eb54 8b76 79c0 04ff 85db  .uu._..T.vy.....
-00000020: 8b90 879f ccc6 4a14 c088 f495 0bf3 1a63  ......J........c
-00000030: 9b69 b781 2565 517a 2c96 0973 b0f3 65cc  .i..%eQz,..s..e.
+00000000: fd3b b80c d296 99fc f2ad 9183 178a feb0  .;..............
+00000010: f4ae 3e21 5b1a 5452 dd1c 3bd8 2142 3396  ..>![.TR..;.!B3.
+00000020: 4b94 0c1f 07b2 f1bb 21af 7707 3fc9 93f4  K.......!.w.?...
+00000030: 53be 8ecf 7f9b 1522 a109 8bc8 a166 313e  S......".....f1>
 ```
 
 Trois lignes identiques au départ, trois lignes sans aucun rapport à l'arrivée. L'espion n'apprend plus rien.
@@ -166,7 +166,7 @@ Yannick commande quarante tonnes. Cette fois, le message est chiffré avec AES-2
 root@srv-labo:~/chimie# printf 'Froment : 40 t.\n' > commande.txt
 root@srv-labo:~/chimie# openssl enc -aes-256-ctr -K $(cat cle.txt) -iv $(cat iv.txt) -in commande.txt -out commande.enc
 root@srv-labo:~/chimie# xxd commande.enc
-00000000: bbc3 c49b ba48 2845 a460 70e5 684f 5af1  .....H(E.`p.hOZ.
+00000000: 5bcd 2be6 9761 3376 7387 edee aa78 9709  [.+..a3vs....x..
 ```
 
 Seize octets, parfaitement illisibles. Passons du côté de l'espion. Il ignore la clé. Mais il connaît les Moulins : il sait que Yannick écrit toujours ses commandes de la même façon, `Froment : 40 t.`, et que le chiffre des dizaines se trouve donc au onzième octet, à la position 10.
@@ -179,15 +179,15 @@ En code ASCII, le caractère `4` vaut `0x34` et le caractère `9` vaut `0x39`. L
 root@srv-labo:~/chimie# octet=$(xxd -p -s 10 -l 1 commande.enc)
 root@srv-labo:~/chimie# faux=$(printf '%02x' $(( 0x$octet ^ 0x34 ^ 0x39 )))
 root@srv-labo:~/chimie# echo "$octet devient $faux"
-70 devient 7d
+ed devient e0
 ```
 
-Chez moi, l'octet `70` devient `7d`. Il recolle les morceaux, les dix premiers octets, l'octet falsifié, et la fin :
+Chez moi, l'octet `ed` devient `e0`. Il recolle les morceaux, les dix premiers octets, l'octet falsifié, et la fin :
 
 ```console
 root@srv-labo:~/chimie# (head -c 10 commande.enc; echo $faux | xxd -r -p; tail -c +12 commande.enc) > falsifiee.enc
 root@srv-labo:~/chimie# xxd falsifiee.enc
-00000000: bbc3 c49b ba48 2845 a460 7de5 684f 5af1  .....H(E.`}.hOZ.
+00000000: 5bcd 2be6 9761 3376 7387 e0ee aa78 9709  [.+..a3vs....x..
 ```
 
 À aucun moment il n'a utilisé `cle.txt`. À aucun moment il n'a su ce que disait le message. Et pourtant, voici ce que Brézac lit en le déchiffrant, avec la bonne clé :
@@ -232,8 +232,8 @@ L'intégrité est-elle réglée ? On envoie le message et son empreinte, le dest
 
 ```console
 root@srv-labo:~/chimie# sha256sum commande.enc falsifiee.enc
-a18b611218a7a29019e24ccc41bcf63db248693a62507c650538ead542e43459  commande.enc
-2cc8b8031fccbb7d2e0aab50cdaa1765ea5b611d1756c4cf18aadfb92080512b  falsifiee.enc
+6d7db9ee0de413075c2320b48274a3cf32ee63bcb0fcf8fb4fbde88b5bbb96c3  commande.enc
+324f13831e942437e53f89a664d0d602303919fcc7687fa28ae3688be1c4298d  falsifiee.enc
 ```
 
 ::: question
@@ -255,8 +255,8 @@ Fabriquons une seconde clé, réservée à cet usage, et scellons le message aut
 ```console
 root@srv-labo:~/chimie# openssl rand -hex 32 > cle-hmac.txt
 root@srv-labo:~/chimie# openssl dgst -sha256 -mac HMAC -macopt hexkey:$(cat cle-hmac.txt) commande.enc falsifiee.enc
-HMAC-SHA2-256(commande.enc)= 0b78a3e572d49ce52bfa636dc9455544996f92e6419b197eb2db3742e20bc079
-HMAC-SHA2-256(falsifiee.enc)= fec0a74e280ee2baf1b10bc4c3db8c655a52f3269a5d3a744547ee09c1075651
+HMAC-SHA2-256(commande.enc)= f2ef9dfc0e46316465811241259575eac27b65cb19589e622d17d4061d3e37da
+HMAC-SHA2-256(falsifiee.enc)= 9f6af998ff2816dcb06967dba9bebe630ce2305d76a33d9eb2b6789460203834
 ```
 
 - `openssl dgst` (*digest*, « condensé ») calcule des empreintes ;
@@ -310,9 +310,9 @@ root@srv-labo:~/chimie# openssl dgst -sha256 -mac HMAC -macopt hexkey:$(cat cle-
 root@srv-labo:~/chimie# sed -i 's/20 sacs/12 sacs/' livraison-2.txt
 root@srv-labo:~/chimie# sha256sum livraison-*.txt > empreintes.txt
 root@srv-labo:~/chimie# cat sceaux.txt
-HMAC-SHA2-256(livraison-1.txt)= 88a61dbb3e35603071d2751d2b52e1d938f9524ac66f40c6bd190df944871753
-HMAC-SHA2-256(livraison-2.txt)= 33c0f237e72d0f27a727d5629e75aa13123516d9963721a66a9289c418e2c0d3
-HMAC-SHA2-256(livraison-3.txt)= d453d4eb00f6419e7189d3326ea89ad284c341a51af44a2ac4f401e2f5b84362
+HMAC-SHA2-256(livraison-1.txt)= 4b0c4ccecc0e64287fb1991f5e2dbbf02cb1acf0ecb8e8f36cefb9dbcc25ab2d
+HMAC-SHA2-256(livraison-2.txt)= 5d4c8a252b861102c9d29decadcc7f08463d25c7d066c170cf69fabc0b89f7fd
+HMAC-SHA2-256(livraison-3.txt)= bee43e03f878a9dfbda77bb2731d5afecdcfd29d4c7daab88e2d2941e3b7bd0f
 ```
 
 Vous disposez de `sceaux.txt`, la liste des sceaux d'origine, et de `empreintes.txt`, la liste refaite par Gaspard.
@@ -339,9 +339,9 @@ livraison-3.txt: OK
 ```console
 root@srv-labo:~/chimie# openssl dgst -sha256 -mac HMAC -macopt hexkey:$(cat cle-hmac.txt) livraison-*.txt | diff sceaux.txt -
 2c2
-< HMAC-SHA2-256(livraison-2.txt)= 33c0f237e72d0f27a727d5629e75aa13123516d9963721a66a9289c418e2c0d3
+< HMAC-SHA2-256(livraison-2.txt)= 5d4c8a252b861102c9d29decadcc7f08463d25c7d066c170cf69fabc0b89f7fd
 ---
-> HMAC-SHA2-256(livraison-2.txt)= f76e044d632e20aee5061f49ecf66f07a611c3026091171be45b74ae92047eb9
+> HMAC-SHA2-256(livraison-2.txt)= 195057aaa7ddd995daa41dd59ccaf6574b781bfde2ad4320b038d1a7e5f1b817
 root@srv-labo:~/chimie# cat livraison-2.txt
 Livraison 2 : 12 sacs de seigle
 ```

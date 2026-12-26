@@ -30,13 +30,13 @@ R-KERMARIC(config-ext-nacl)#exit
 R-KERMARIC(config)#interface GigabitEthernet0/0
 R-KERMARIC(config-if)#ip access-group FILTRE-INTERNET in
 R-KERMARIC(config-if)#end
-*Dec 28 14:58:48.722: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 14:58:43.714: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w muet.pcap "host 203.0.113.14 and host 203.0.113.10" &
-[1] 69
+[1] 77
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -86,10 +86,10 @@ root@ecoute:~# 32 packets captured
 0 packets dropped by kernel
 tcpdump -n -r muet.pcap esp | head -n 4
 reading from file muet.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-14:59:28.722587 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xbba37781,seq=0x1), length 104
-14:59:28.722593 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x6b3b14f7,seq=0x1), length 104
-14:59:32.722610 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xbba37781,seq=0x2), length 104
-14:59:32.722616 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x6b3b14f7,seq=0x2), length 104
+14:59:23.714194 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x1fe3e7ca,seq=0x1), length 104
+14:59:23.714200 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x19ced63e,seq=0x1), length 104
+14:59:27.714217 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x1fe3e7ca,seq=0x2), length 104
+14:59:27.714223 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x19ced63e,seq=0x2), length 104
 [1]+  Done                    tcpdump -i eth0 -n -w muet.pcap "host 203.0.113.14 and host 203.0.113.10"
 ```
 
@@ -98,12 +98,12 @@ R-KERMARIC#show ip access-lists FILTRE-INTERNET
 Extended IP access list FILTRE-INTERNET
     10 permit icmp any any (5 matches)
     20 permit tcp any any established
-    30 permit udp any any eq 500 (13 matches)
-    40 permit udp any any eq 4500
+    30 permit udp any any eq isakmp (13 matches)
+    40 permit udp any any eq non500-isakmp
     50 deny ip any any (3 matches)
 ```
 
-`permit udp … eq 500`, avec des paquets au compteur. `deny ip any any`, trois paquets : nos trois réponses. IKE passe, ESP non.
+`permit udp … eq isakmp`, avec des paquets au compteur. Le routeur a remplacé les numéros par leurs noms : `isakmp`, c'est le port 500, et `non500-isakmp` le port 4500. `deny ip any any`, trois paquets : nos trois réponses. IKE passe, ESP non.
 
 ::: remember
 ESP n'est ni de l'UDP, ni du TCP. C'est le **protocole 50**, et il lui faut sa propre autorisation. Ouvrir « les ports du VPN » donne exactement ceci : un tunnel superbe, dans lequel rien ne circule.
@@ -115,12 +115,12 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended FILTRE-INTERNET
 R-KERMARIC(config-ext-nacl)#25 permit esp any any
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 15:01:20.722: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:01:15.714: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
 R-KERMARIC#clear crypto session
-*Dec 28 15:01:20.722: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.14:500       Id: 203.0.113.14
+*Dec 28 15:01:15.714: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.14:500       Id: 203.0.113.14
 ```
 
 Le numéro 25 glisse la ligne au-dessus du `deny`, vous connaissez la chanson. On vérifie :
@@ -143,8 +143,8 @@ Extended IP access list FILTRE-INTERNET
     10 permit icmp any any (5 matches)
     20 permit tcp any any established
     25 permit esp any any (2 matches)
-    30 permit udp any any eq 500 (20 matches)
-    40 permit udp any any eq 4500
+    30 permit udp any any eq isakmp (20 matches)
+    40 permit udp any any eq non500-isakmp
     50 deny ip any any (3 matches)
 R-KERMARIC#show crypto ipsec sa peer 203.0.113.14 | include caps
     #pkts encaps: 2, #pkts encrypt: 2, #pkts digest: 2
@@ -204,10 +204,10 @@ Huit paquets sortis, deux revenus : ceux du poste de la direction. Les six autre
 ```fortios
 FGT-TREVAL # diagnose sniffer packet port1 "host 10.30.0.10 and host 10.10.0.20" 4 0 l
 [... 20 lignes omises ...]
-2026-12-28 15:03:03.273331 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
-2026-12-28 15:03:04.273341 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
-2026-12-28 15:03:05.273351 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
-2026-12-28 15:03:06.273360 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
+2026-12-28 15:02:58.314938 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
+2026-12-28 15:02:59.314948 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
+2026-12-28 15:03:00.314958 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
+2026-12-28 15:03:01.314968 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
 
 22 packets received by filter
 0 packets dropped by kernel
@@ -387,7 +387,7 @@ PING 10.10.0.10 (10.10.0.10) 56(84) bytes of data.
 rtt min/avg/max/mdev = 0.015/0.015/0.015/0.000 ms
 root@gw-brezac:~# ipsec status | tail -n 3
    treval[2]: ESTABLISHED 13 minutes ago, 203.0.113.18[C=FR, O=Les Moulins de Treval, CN=203.0.113.18]...203.0.113.2[C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2]
-   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: b4406d3a_i 4005ef3f_o
+   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: 15e522a5_i a9d0a23f_o
    treval{2}:   10.40.0.0/24 === 10.10.0.0/24
 ```
 
@@ -678,7 +678,7 @@ Setting up tcpreplay (4.4.4-1) ...
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w camion.pcap "esp and dst host 203.0.113.14" &
-[1] 71
+[1] 79
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -701,7 +701,7 @@ root@ecoute:~# 3 packets captured
 3 packets received by filter
 0 packets dropped by kernel
 tcpreplay -i eth0 camion.pcap | head -n 1
-Actual: 3 packets (414 bytes) sent in 0.000031 seconds
+Actual: 3 packets (414 bytes) sent in 0.000032 seconds
 [1]+  Done                    tcpdump -i eth0 -n -w camion.pcap "esp and dst host 203.0.113.14"
 ```
 
@@ -760,7 +760,7 @@ Sur un Cisco, la fenêtre s'élargit avec `crypto ipsec security-association rep
 À Kermaric, on a « renforcé » le poste Windows. En PowerShell, ouvert en administrateur :
 
 ```powershell
-PS C:\Users\User> Set-NetFirewallProfile -Profile Public,Private,Domain -DefaultInboundAction Block
+PS C:\Users\Administrator> Set-NetFirewallProfile -Profile Public,Private,Domain -DefaultInboundAction Block
 ```
 
 Le téléphone sonne à Tréval. Le serveur, qui surveille le poste de Kermaric par un `ping`, a déclenché une alerte :
@@ -776,7 +776,7 @@ PING 10.20.0.10 (10.20.0.10) 56(84) bytes of data.
 Pourtant, à Kermaric, personne ne se plaint :
 
 ```powershell
-PS C:\Users\User> ping -n 2 10.10.0.20
+PS C:\Users\Administrator> ping -n 2 10.10.0.20
 Pinging 10.10.0.20 with 32 bytes of data:
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=62
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=62
@@ -837,7 +837,7 @@ Même tunnel, même sélecteur, et une réponse. L'affaire est entendue : c'est 
 **3.** Le poste a un pare-feu :
 
 ```powershell
-PS C:\Users\User> Get-NetFirewallProfile | Format-Table Name, Enabled, DefaultInboundAction
+PS C:\Users\Administrator> Get-NetFirewallProfile | Format-Table Name, Enabled, DefaultInboundAction
 Name    Enabled DefaultInboundAction
 ----    ------- --------------------
 Domain  True    Block
@@ -848,10 +848,10 @@ Public  True    Block
 `DefaultInboundAction : Block`. Il refuse toute conversation qu'il n'a pas commencée. Voilà pourquoi *ses* appels à lui aboutissent : c'est la même histoire que la politique 40 et la politique 41. Fallait-il bloquer ? Oui, c'est même un excellent réglage pour un poste. Il manquait seulement une exception :
 
 ```powershell
-PS C:\Users\User> New-NetFirewallRule -DisplayName "Ping depuis les moulins" -Direction Inbound -Protocol ICMPv4 -IcmpType 8 -RemoteAddress 10.0.0.0/8 -Action Allow | Format-Table DisplayName, Enabled, Action
+PS C:\Users\Administrator> New-NetFirewallRule -DisplayName "Ping depuis les moulins" -Direction Inbound -Protocol ICMPv4 -IcmpType 8 -RemoteAddress 10.0.0.0/8 -Action Allow | Format-Table DisplayName, Enabled, Action
 DisplayName             Enabled Action
 -----------             ------- ------
-Ping depuis les moulins True    Allow
+Ping depuis les moulins    True Allow
 ```
 
 ```console

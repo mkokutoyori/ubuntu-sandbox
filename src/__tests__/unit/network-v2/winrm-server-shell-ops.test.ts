@@ -65,6 +65,7 @@ function rig(overrides: Partial<WinRmServerContext> & { refuse?: boolean } = {})
   const hosts: RecordingHost[] = [];
   const { refuse, ...context } = overrides;
   new WinRmServerHandler({
+    hostname: 'SRV',
     userMgr: users,
     openShell: (identity) => {
       opened.push(identity);
@@ -91,7 +92,7 @@ describe('WinRM shell_open', () => {
 
   it('is refused by a server that offers no shell service', () => {
     const stream = new FakeStream();
-    new WinRmServerHandler({ userMgr: users }).register(stream);
+    new WinRmServerHandler({ hostname: 'SRV', userMgr: users }).register(stream);
     login(stream);
     stream.send({ op: 'shell_open' });
     expect(stream.last).toEqual({ ok: false, message: 'The WinRM shell service is not available on this computer.' });

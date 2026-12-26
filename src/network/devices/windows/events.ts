@@ -123,6 +123,8 @@ export const NTLM_NETWORK_LOGON: WindowsLogonDetails = {
   logonProcess: 'NtLmSsp', authenticationPackage: 'NTLM', lmPackage: 'NTLM V2', keyLength: 128,
 };
 
+export const KERBEROS_NETWORK_LOGON: WindowsLogonDetails = { logonProcess: 'Kerberos', authenticationPackage: 'Kerberos' };
+
 export type WindowsLogonFailureCause =
   | 'unknown-user' | 'bad-password' | 'disabled' | 'expired' | 'locked'
   | 'logon-hours' | 'workstation' | 'password-expired' | 'logon-type';
@@ -195,6 +197,7 @@ export interface WindowsProcessEventPayload extends WindowsDeviceRef {
   parentName?: string;
   /** Compte sous lequel le processus s'exécute (`SubjectUserName`). */
   owner?: string;
+  imagePath?: string;
   /**
    * Ligne de commande complète. Windows ne la journalise dans 4688 que
    * si `ProcessCreationIncludeCmdLine_Enabled` vaut 1 — c'est
@@ -259,6 +262,7 @@ export type WindowsDomainEvent =
   | { topic: 'windows.portproxy.added'; payload: WindowsPortProxyEventPayload }
   | { topic: 'windows.portproxy.removed'; payload: WindowsPortProxyEventPayload }
   | { topic: 'windows.firewall.drop'; payload: WindowsFirewallDropPayload }
+  | { topic: 'windows.privilege.used'; payload: WindowsPrivilegeUsedPayload }
   | { topic: 'windows.system.time-changed'; payload: WindowsSystemTimeChangedPayload }
   | { topic: 'windows.service.start-type-changed'; payload: WindowsServiceStartTypeChangedPayload }
   | { topic: 'windows.firewall.rule-changed'; payload: WindowsFirewallRuleChangedPayload }
@@ -269,10 +273,20 @@ export type WindowsDomainEvent =
 /** `Set-Acl`/`icacls` changed the discretionary ACL on a filesystem object. */
 export interface WindowsFileAclChangedPayload extends WindowsDeviceRef {
   path: string;
-  identity: string;
-  permissions: string;
+  previousSddl: string;
+  currentSddl: string;
+  process: { pid: number; name: string };
   /** The username that made the change (for 4670 audit attribution). */
   changedBy: string;
+}
+
+export interface WindowsPrivilegeUsedPayload extends WindowsDeviceRef {
+  privilege: string;
+  server: string;
+  actor: string;
+  processId: number;
+  processName: string;
+  granted: boolean;
 }
 
 export interface WindowsSystemTimeChangedPayload {

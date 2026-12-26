@@ -70,13 +70,13 @@ Start timestamp: 2026-12-23 17:28:37 +0000 (AIDE 0.17.4)
 AIDE initialized database at /var/lib/aide/aide.db.new
 Ignored e2fs attributes: EIh
 
-Number of entries:	3059
+Number of entries:	3071
 
 ---------------------------------------------------
 root@srv-tilleuls:~# ls -l /var/lib/aide
-total 1744
--rw------- 1 root root 890324 Dec 23 17:28 aide.db
--rw------- 1 root root 890324 Dec 23 17:28 aide.db.new
+total 1464
+-rw------- 1 root root 745921 Dec 23 17:28 aide.db
+-rw------- 1 root root 745921 Dec 23 17:28 aide.db.new
 ```
 
 Plus de deux mille fichiers. `aide.db.new` est la base qu'il vient d'écrire, `aide.db` celle à laquelle on se comparera ; l'option `-y` a fait la copie.
@@ -96,7 +96,7 @@ AIDE found differences between database and filesystem!!
 Ignored e2fs attributes: EIh
 
 Summary:
-  Total number of entries:	3060
+  Total number of entries:	3072
   Added entries:		1
   Removed entries:		0
   Changed entries:		0
@@ -121,7 +121,7 @@ Start timestamp: 2026-12-23 17:28:37 +0000 (AIDE 0.17.4)
 AIDE found NO differences between database and filesystem. Looks okay!!
 Ignored e2fs attributes: EIh
 
-Number of entries:	3060
+Number of entries:	3072
 
 ---------------------------------------------------
 The attributes of the (uncompressed) database(s):
@@ -143,10 +143,10 @@ AIDE found differences between database and filesystem!!
 Ignored e2fs attributes: EIh
 
 Summary:
-  Total number of entries:	3061
+  Total number of entries:	3073
   Added entries:		1
   Removed entries:		0
-  Changed entries:		3
+  Changed entries:		2
 
 ---------------------------------------------------
 Added entries:
@@ -160,26 +160,26 @@ Changed entries:
 
 d =.... mc.. .. . : /etc/ssh/sshd_config.d
 f >.... mci.H.. . : /etc/ssh/sshd_config.d/10-tilleuls.conf
-d =.... mc.. .. . : /usr/local/bin
 
 ---------------------------------------------------
 Detailed information about changes:
 ---------------------------------------------------
 
 Directory: /etc/ssh/sshd_config.d
- Mtime     : 2026-12-23 17:27:35 +0000        | 2026-12-23 17:28:37 +0000
- Ctime     : 2026-12-23 17:27:35 +0000        | 2026-12-23 17:28:37 +0000
+ Mtime     : 2026-12-23 17:27:36 +0000        | 2026-12-23 17:28:37 +0000
+ Ctime     : 2026-12-23 17:27:36 +0000        | 2026-12-23 17:28:37 +0000
 
 File: /etc/ssh/sshd_config.d/10-tilleuls.conf
  Size      : 285                              | 286
- Mtime     : 2026-12-23 17:27:35 +0000        | 2026-12-23 17:28:37 +0000
- Ctime     : 2026-12-23 17:27:35 +0000        | 2026-12-23 17:28:37 +0000
- Inode     : 658834                           | 665898
+ Mtime     : 2026-12-23 17:27:36 +0000        | 2026-12-23 17:28:37 +0000
+ Ctime     : 2026-12-23 17:27:36 +0000        | 2026-12-23 17:28:37 +0000
+ Inode     : 658810                           | 665868
  SHA256    : 7DcMT1rwJAIVgXEjCzcTwFlmYXORoGBd | xETKjKT5nzzoOaHwQzNCzC3Dd0HcVVJs
              TlN2y3t6pZo=                     | 779205HU6/Q=
  SHA512    : Fi1L/cvbbRBahLz9diFpeAjbISJnkaV+ | 12Z6e5TrIj45Pr4WUyDTDRwpIRxgIYq8
              qfMJ2C5XCUCmvbLY9xhYxXdn7NJl3Cbg | PpugXk09B+VA0XYlb5rqyX67ZVJP6gxJ
              cIJv+375WkdsHS3of8cNBQ==         | 7eSOdJYrcW1/eAoDJM992g==
+ RMD160    : TSlirFDTHsqwt9s8pEhAg+sIonU=     | YyphMw1woc4G/EJ42jLfT1lzN/A=
 ```
 
 Tout y est. Dans `Added entries`, la ligne de signes `+` : un fichier nouveau, `/usr/local/bin/.maj`. Dans `Changed entries`, chaque lettre compte. La colonne de gauche donne la nature (`f` pour un fichier, `d` pour un dossier) et le sens de variation de la taille (`>` plus gros, `<` plus petit, `=` pareil). Ensuite : `m` et `c` sont les dates, `i` le numéro du fichier sur le disque, et `H`, le plus important, l'**empreinte** : le contenu a changé.
@@ -197,10 +197,10 @@ AIDE found differences between database and filesystem!!
 Ignored e2fs attributes: EIh
 
 Summary:
-  Total number of entries:	3060
+  Total number of entries:	3072
   Added entries:		0
   Removed entries:		0
-  Changed entries:		3
+  Changed entries:		2
 
 ---------------------------------------------------
 Changed entries:
@@ -208,15 +208,16 @@ Changed entries:
 
 d =.... mc.. .. . : /etc/ssh/sshd_config.d
 f =.... mci.... . : /etc/ssh/sshd_config.d/10-tilleuls.conf
-d =.... mc.. .. . : /usr/local/bin
 
 ---------------------------------------------------
 Detailed information about changes:
 ---------------------------------------------------
 
 Directory: /etc/ssh/sshd_config.d
- Mtime     : 2026-12-23 17:27:35 +0000        | 2026-12-23 17:28:37 +0000
- Ctime     : 2026-12-23 17:27:35 +0000        | 2026-12-23 17:28:37 +0000
+ Mtime     : 2026-12-23 17:27:36 +0000        | 2026-12-23 17:28:37 +0000
+ Ctime     : 2026-12-23 17:27:36 +0000        | 2026-12-23 17:28:37 +0000
+
+File: /etc/ssh/sshd_config.d/10-tilleuls.conf
 ```
 
 Le `H` a disparu : le contenu est redevenu identique. Restent les dates et le numéro du fichier, car `sed -i` a fabriqué un nouveau fichier. AIDE a raison de le signaler : quelqu'un est passé par là.
@@ -272,7 +273,7 @@ root@srv-tilleuls:~# sed -i '/mises-a-jour/d' /etc/hosts
 root@srv-tilleuls:~# aide --update --config=/etc/aide/aide.conf > /dev/null
 root@srv-tilleuls:~# cp /var/lib/aide/aide.db.new /var/lib/aide/aide.db
 root@srv-tilleuls:~# sha256sum /var/lib/aide/aide.db
-24c7f88b5d235ccb8c4583d272634c55d4fbf139a559738daeabc6350f8cac9f  /var/lib/aide/aide.db
+6f91eaa3053cca7b9009a6c69d37c799240438516849d00361620529a88bcc8f  /var/lib/aide/aide.db
 ```
 
 ### Et si l'on trafique la base ?
@@ -282,17 +283,17 @@ C'est la première idée d'un intrus sérieux : devenir `root`, installer ses ou
 Pas besoin de déplacer toute la base : son empreinte suffit. Camille la note dans le coffre, en passant par le bastion :
 
 ```console
-root@pc-admin:~# oathtool --totp -b KCKMNLQBWDLOIO3G66S5CPSWMU
-374093
+root@pc-admin:~# oathtool --totp -b HF5U3ACHFTP6T5ZNQ5RRI2EPL4
+922991
 ```
 
 ```console
-user@portable-camille:~$ ssh sauvegarde 'echo "24c7f88b5d235ccb8c4583d272634c55d4fbf139a559738daeabc6350f8cac9f  /var/lib/aide/aide.db" > empreinte-aide.txt; cat empreinte-aide.txt'
+user@portable-camille:~$ ssh sauvegarde 'echo "6f91eaa3053cca7b9009a6c69d37c799240438516849d00361620529a88bcc8f  /var/lib/aide/aide.db" > empreinte-aide.txt; cat empreinte-aide.txt'
 Clinique veterinaire des Tilleuls : acces reserve au personnel.
 Toute connexion est journalisee. Un acces non autorise est un delit
 (article 323-1 du Code penal).
 (camille@10.8.0.1) Verification code:
-24c7f88b5d235ccb8c4583d272634c55d4fbf139a559738daeabc6350f8cac9f  /var/lib/aide/aide.db
+6f91eaa3053cca7b9009a6c69d37c799240438516849d00361620529a88bcc8f  /var/lib/aide/aide.db
 ```
 
 Le code est demandé par le bastion, comme au chapitre 32. Le jour du doute, on recalcule `sha256sum` sur le serveur, et l'on compare avec la valeur du coffre. Si elles diffèrent sans que personne ait accepté de changement, ce n'est plus un rapport qu'il faut lire : c'est le chapitre 29.

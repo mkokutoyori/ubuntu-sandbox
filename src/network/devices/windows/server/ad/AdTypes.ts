@@ -9,6 +9,9 @@
 
 export interface AdUser {
   readonly sam: string;
+  readonly guid: string;
+  readonly commonName: string;
+  readonly memberOfDns: string[];
   readonly upn: string;
   readonly dn: string;
   readonly sid: string;
@@ -31,7 +34,7 @@ export interface AdUser {
   accountExpirationDate: Date | null;
   cannotChangePassword: boolean;
   changePasswordAtLogon: boolean;
-
+  lastLogonDate: Date | null;
 }
 
 /**
@@ -88,6 +91,7 @@ export interface GpoAccountPolicy {
   reversibleEncryptionEnabled?: boolean;
 }
 
+export const DEFAULT_PASSWORD_AGE_DAYS = { maximum: 42, minimum: 1 } as const;
 export const DEFAULT_LOCKOUT_POLICY = { threshold: 0, durationMinutes: 30, windowMinutes: 30 } as const;
 
 /** A Fine-Grained Password Policy (`msDS-PasswordSettings`, PRD-Windows-Server-Advanced.md §5 P10) — the same account-policy shape as a GPO's, plus the precedence that resolves conflicts between PSOs applying to the same account (lowest wins) and the direct/group subjects it applies to. */
@@ -185,6 +189,9 @@ export function decodeGpLink(raw: string): { gpoDn: string; linkEnabled: boolean
 /** `Gpo { id; name; links; settings }` — the exact minimal model from PRD-Windows-Server.md §4.4. */
 export interface Gpo {
   readonly id: string;
+  readonly createdAt: string;
+  readonly modifiedAt: string;
+  readonly versions: { user: number; computer: number };
   readonly name: string;
   readonly description: string;
   links: string[];
@@ -200,6 +207,9 @@ export interface AdComputer {
   lastKnownIp?: string;
   servicePrincipalNames: string[];
   sam?: string;
+  sid?: string;
+  guid?: string;
+  lastLogonDate?: Date | null;
 }
 
 export interface AdOrgUnit {
@@ -239,4 +249,20 @@ export interface AdServiceAccount {
   hostComputerDn: string;
   servicePrincipalNames: string[];
   passwordLastSet: string;
+}
+
+export type GpLink = ReturnType<typeof decodeGpLink>;
+
+export function orderedGpLinks(links: readonly GpLink[]): GpLink[] {
+  return [...links].sort((a, b) => a.order - b.order);
+}
+
+export function encodeGpLinksInOrder(links: readonly GpLink[]): string[] {
+  return links.map((link, index) => encodeGpLink(link.gpoDn, { ...link, order: index + 1 }));
+}
+
+export function placeGpLink(others: readonly GpLink[], link: GpLink, order: number): string[] {
+  const next = orderedGpLinks(others);
+  next.splice(Math.min(Math.max(order, 1), next.length + 1) - 1, 0, link);
+  return encodeGpLinksInOrder(next);
 }

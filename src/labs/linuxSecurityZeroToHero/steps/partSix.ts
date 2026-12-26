@@ -127,7 +127,7 @@ nginx -t && systemctl reload nginx`, [/^ {4}add_header Strict-Transport-Security
   linux('ch25-chiffre', 'SRV-TILLEULS', 'kill %1\ntcpdump -r web.pcap -A | grep -cE "GET|Moka|<h1>"\nrm web.pcap', [/^0$/m]),
   linux('ch25-dehors-avant', 'PC-PIRATE', 'curl -m 3 https://192.168.20.10', [/^curl: \(7\) /m]),
   ios('ch25-routeur', 'R-TILLEULS', 'enable\nconfigure terminal\nip access-list extended DEPUIS-INTERNET\n25 permit tcp any host 192.168.20.10 eq 443\nend\nshow access-lists DEPUIS-INTERNET\ncopy running-config startup-config', [
-    /^ {4}20 permit tcp any host 192\.168\.20\.10 eq 80.*\n {4}25 permit tcp any host 192\.168\.20\.10 eq 443/m,
+    /^ {4}20 permit tcp any host 192\.168\.20\.10 eq www.*\n {4}25 permit tcp any host 192\.168\.20\.10 eq 443/m,
   ], { typed: ROUTER_PASSWORD }),
   linux('ch25-dehors-apres', 'PC-PIRATE', 'curl -m 3 https://192.168.20.10', [UNKNOWN_AUTHORITY]),
   linux('ch25-expiration', 'SRV-TILLEULS', 'cd /etc/ssl/certs\nopenssl x509 -in srv-tilleuls.crt -noout -enddate -checkend 2592000\necho "code de retour : $?"\nopenssl x509 -in srv-tilleuls.crt -noout -checkend 34560000\necho "code de retour : $?"\ncd', [

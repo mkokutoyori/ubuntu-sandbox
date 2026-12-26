@@ -121,6 +121,8 @@ export function entryAttributeSource(entry: DirectoryEntry): AttributeSource {
   };
 }
 
+export const NON_REPLICATED_ATTRIBUTES: ReadonlySet<string> = new Set(['lastlogon']);
+
 export class DirectoryTree {
   private readonly root: DirectoryEntry;
   private readonly byDn = new Map<string, DirectoryEntry>();
@@ -269,6 +271,13 @@ export class DirectoryTree {
     return { ok: true, message: '' };
   }
 
+  recordLocally(dn: DistinguishedName, attribute: string, value: string): void {
+    const entry = this.getByDn(dn);
+    if (!entry) return;
+    this.rememberAttributeNames([attribute]);
+    entry.attributes.set(attrKey(attribute), [value]);
+  }
+
   private syncBackLinks(group: DirectoryEntry, before: readonly string[], after: readonly string[]): void {
     const groupDn = formatDN(group.dn);
     const lower = (list: readonly string[]) => new Set(list.map(v => v.toLowerCase()));
@@ -320,8 +329,10 @@ export class DirectoryTree {
     const existing = this.getByDn(dn);
     if (existing) {
       if (existing.replMeta && localWins(existing.replMeta, stamp)) return;
+      const ownValues = [...existing.attributes].filter(([name]) => NON_REPLICATED_ATTRIBUTES.has(name));
       existing.attributes.clear();
       for (const [k, v] of toAttrMap(attributes)) existing.attributes.set(k, v);
+      for (const [name, values] of ownValues) existing.attributes.set(name, values);
       existing.replMeta = stamp;
       return;
     }

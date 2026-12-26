@@ -33,12 +33,12 @@ PS C:\> Get-ChildItem
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
-d----          12/22/2026  3:16 PM                Compta
-d----          12/22/2026  3:16 PM                Program Files
-d----          12/22/2026  3:16 PM                Program Files (x86)
-d----          12/22/2026  3:16 PM                ProgramData
-d----          12/22/2026  3:16 PM                Users
-d----          12/22/2026  3:16 PM                Windows
+d----          12/21/2026  8:10 AM                Compta
+d----          12/21/2026  8:10 AM                Program Files
+d----          12/21/2026  8:10 AM                Program Files (x86)
+d----          12/21/2026  8:10 AM                ProgramData
+d----          12/21/2026  8:10 AM                Users
+d----          12/21/2026  8:10 AM                Windows
 ```
 
 On reconnaît nos dossiers : `Compta` (celui du cabinet), `Windows` (le système), `Program Files` (les logiciels), `Users` (les comptes). Le `d` de la colonne `Mode` signifie *directory*, un dossier ; un `a` indiquerait un fichier prêt à être archivé.
@@ -133,12 +133,12 @@ stagiaire
 PS C:\> Get-LocalUser | Sort-Object Name | Format-Table Name,Enabled
 Name           Enabled
 ----           -------
-Administrator  True
-DefaultAccount False
-Guest          False
-marie          True
-paul           True
-stagiaire      True
+Administrator     True
+DefaultAccount   False
+Guest            False
+marie             True
+paul              True
+stagiaire         True
 ```
 
 Combien de services tournent-ils en ce moment ?
@@ -189,11 +189,11 @@ Enabled          : True
 PasswordRequired : True
 ```
 
-On comprend mieux pourquoi « objet » : le compte de Marie a un nom, un nom complet, une description, un état… et d'autres propriétés encore (son SID, la date de son mot de passe), que nous exploiterons au chapitre 6.
+On comprend mieux pourquoi « objet » : le compte de Marie a un nom, un nom complet, une description, un état… et d'autres propriétés encore (son SID, la date de son mot de passe), que nous exploiterons aux chapitres 5 et 6.
 
 ### Garder une trace : exporter
 
-Un administrateur doit souvent **fournir un rapport** : la liste des comptes à un auditeur, par exemple. PowerShell sait exporter n'importe quel résultat au format CSV (que lira Excel) ou JSON :
+Un administrateur doit souvent **fournir un rapport** : la liste des comptes à un auditeur, par exemple. PowerShell sait exporter n'importe quel résultat au format CSV, que lira Excel, avec `Export-Csv`, ou au format JSON avec `ConvertTo-Json` :
 
 ```powershell
 PS C:\> Get-LocalUser | Select-Object Name,Enabled | Export-Csv C:\comptes.csv -NoTypeInformation

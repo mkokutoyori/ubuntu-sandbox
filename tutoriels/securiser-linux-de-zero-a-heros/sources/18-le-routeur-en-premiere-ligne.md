@@ -39,7 +39,7 @@ Voici ce que nous voulons laisser entrer depuis Internet, et dans quel ordre :
 
 {{step:ch18-acl}}
 
-`ip access-group DEPUIS-INTERNET in`, dans l'interface tournée vers Internet, applique la liste à tout ce qui entre par là. Dans l'affichage, le routeur a numéroté les lignes de 10 en 10, ce qui laisse de la place pour en insérer plus tard, et il a traduit `www` en `80`.
+`ip access-group DEPUIS-INTERNET in`, dans l'interface tournée vers Internet, applique la liste à tout ce qui entre par là. Dans l'affichage, le routeur a numéroté les lignes de 10 en 10, ce qui laisse de la place pour en insérer plus tard, et il a gardé le nom `www` : un routeur Cisco affiche le nom des ports qu'il connaît, et le numéro des autres.
 
 ::: info
 `established` n'est pas un suivi de connexions : le routeur ne se souvient de rien. Il regarde seulement les drapeaux du segment TCP. Un attaquant qui envoie un segment avec le drapeau ACK passera donc cette ligne. Il ne pourra pas ouvrir de connexion pour autant (la machine visée répondra par un RST), mais c'est une différence importante avec le `ctstate ESTABLISHED` d'`iptables`, qui lui se souvient de chaque conversation. C'est l'une des raisons pour lesquelles le pare-feu du serveur reste indispensable.

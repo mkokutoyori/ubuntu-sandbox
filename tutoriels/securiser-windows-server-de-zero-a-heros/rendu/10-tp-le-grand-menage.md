@@ -45,13 +45,13 @@ Paul lit toujours le fichier des clients. Rien d'étonnant : son mot de passe es
 On le désactive et on le retire du groupe :
 
 ```powershell
-PS C:\> Disable-LocalUser -Name paul
-PS C:\> Remove-LocalGroupMember -Group Comptables -Member paul
-PS C:\> Get-LocalUser -Name paul
+PS C:\Users\adm-tech> Disable-LocalUser -Name paul
+PS C:\Users\adm-tech> Remove-LocalGroupMember -Group Comptables -Member paul
+PS C:\Users\adm-tech> Get-LocalUser -Name paul
 Name Enabled Description
 ---- ------- -----------
 paul False   Collaborateur
-PS C:\> Get-LocalGroupMember Comptables
+PS C:\Users\adm-tech> Get-LocalGroupMember Comptables
 ObjectClass Name             PrincipalSource SID
 ----------- ----             --------------- ---
 User        SRV-ARPEGE\marie Local           S-1-5-21-3623811015-3361044348-30300820-1006
@@ -75,7 +75,7 @@ session setup failed: NT_STATUS_ACCOUNT_DISABLED
 Le serveur ne se contente pas de refuser : il dit **pourquoi**, `NT_STATUS_ACCOUNT_DISABLED`. Le journal de sécurité garde la même trace :
 
 ```powershell
-PS C:\> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1).Message -split "`n" | Select-String 'Account Name|Failure Reason|Status:'
+PS C:\Users\adm-tech> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1).Message -split "`n" | Select-String 'Account Name|Failure Reason|Status:'
 	Account Name:		SRV-ARPEGE$
 	Account Name:		paul
 	Failure Reason:		Account currently disabled.
@@ -90,22 +90,22 @@ Le statut `0xC0000072` signifie « compte désactivé ». Retenez-le : quelques 
 Sophie aimerait bien garder son mot de passe habituel :
 
 ```powershell
-PS C:\> New-LocalUser -Name sophie -FullName "Sophie Roux" -Description "Comptable" -Password (ConvertTo-SecureString "Sophie2025" -AsPlainText -Force)
+PS C:\Users\adm-tech> New-LocalUser -Name sophie -FullName "Sophie Roux" -Description "Comptable" -Password (ConvertTo-SecureString "Sophie2025" -AsPlainText -Force)
 New-LocalUser: Unable to update the password. The value provided for the new password does not meet the length, complexity, or history requirements of the domain.
 ```
 
 Refusé : dix caractères, c'est moins que les douze exigés depuis le chapitre 6. La politique fait son travail sans que vous ayez à surveiller qui choisit quoi. Avec une vraie phrase de passe, tout s'enchaîne :
 
 ```powershell
-PS C:\> New-LocalUser -Name sophie -FullName "Sophie Roux" -Description "Comptable" -Password (ConvertTo-SecureString "Un-bureau-pres-de-la-fenetre!" -AsPlainText -Force) | Out-Null
-PS C:\> Add-LocalGroupMember -Group Comptables -Member sophie
-PS C:\> Get-LocalUser -Name paul,sophie | Format-Table Name,Enabled,SID
+PS C:\Users\adm-tech> New-LocalUser -Name sophie -FullName "Sophie Roux" -Description "Comptable" -Password (ConvertTo-SecureString "Un-bureau-pres-de-la-fenetre!" -AsPlainText -Force) | Out-Null
+PS C:\Users\adm-tech> Add-LocalGroupMember -Group Comptables -Member sophie
+PS C:\Users\adm-tech> Get-LocalUser -Name paul,sophie | Format-Table Name,Enabled,SID
 Name   Enabled SID
 ----   ------- ---
-paul   False   S-1-5-21-3623811015-3361044348-30300820-1007
-sophie True    S-1-5-21-3623811015-3361044348-30300820-1012
-PS C:\> net user sophie | Select-String "Local Group"
-Local Group Memberships      *Users  *Comptables
+paul     False S-1-5-21-3623811015-3361044348-30300820-1007
+sophie    True S-1-5-21-3623811015-3361044348-30300820-1012
+PS C:\Users\adm-tech> net user sophie | Select-String "Local Group"
+Local Group Memberships      *Users                *Comptables
 ```
 
 Sophie est membre de `Users` et de `Comptables`, et de rien d'autre : pas d'administration pour une comptable. Regardez aussi son SID, et comparez-le à celui de Paul : le **RID** de Sophie est neuf. Windows ne redonne jamais un RID déjà servi, pas même celui du `stagiaire` supprimé au chapitre 5 ; sans cela, le nouveau venu hériterait en silence de tous les droits accordés à l'ancien.
@@ -114,7 +114,7 @@ Sophie lit le fichier des clients depuis le réseau, comme ses collègues :
 
 ```console
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'sophie%Un-bureau-pres-de-la-fenetre!' -c 'get clients.csv /tmp/clients.csv'
-getting file \clients.csv of size 94 as /tmp/clients.csv (940000.0 KiloBytes/sec) (average inf KiloBytes/sec)
+getting file \clients.csv of size 94 as /tmp/clients.csv (91.8 KiloBytes/sec) (average 91.8 KiloBytes/sec)
 root@srv-sauvegarde:~# cat /tmp/clients.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40
@@ -129,18 +129,18 @@ Remarquez que nous n'avons touché **ni** au partage **ni** aux droits NTFS de `
 On crée le dossier, on y range la facture, puis on remplace l'héritage par une liste protégée :
 
 ```powershell
-PS C:\> New-Item -ItemType Directory -Path C:\Compta\Archives | Out-Null
-PS C:\> Move-Item C:\Compta\factures-2024.csv C:\Compta\Archives
-PS C:\> icacls C:\Compta\Archives /inheritance:r /grant "Administrators:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Comptables:(OI)(CI)RX"
+PS C:\Users\adm-tech> New-Item -ItemType Directory -Path C:\Compta\Archives | Out-Null
+PS C:\Users\adm-tech> Move-Item C:\Compta\factures-2024.csv C:\Compta\Archives
+PS C:\Users\adm-tech> icacls C:\Compta\Archives /inheritance:r /grant "Administrators:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Comptables:(OI)(CI)RX"
 processed file: C:\Compta\Archives
 Successfully processed 1 files; Failed processing 0 files
-PS C:\> icacls C:\Compta\Archives
+PS C:\Users\adm-tech> icacls C:\Compta\Archives
 C:\Compta\Archives BUILTIN\Administrators:(OI)(CI)(F)
                    NT AUTHORITY\SYSTEM:(OI)(CI)(F)
                    SRV-ARPEGE\Comptables:(OI)(CI)(RX)
 
 Successfully processed 1 files; Failed processing 0 files
-PS C:\> icacls C:\Compta\Archives\factures-2024.csv
+PS C:\Users\adm-tech> icacls C:\Compta\Archives\factures-2024.csv
 C:\Compta\Archives\factures-2024.csv BUILTIN\Administrators:(I)(F)
                                      NT AUTHORITY\SYSTEM:(I)(F)
                                      SRV-ARPEGE\Comptables:(I)(RX)
@@ -167,7 +167,7 @@ La lecture passe, le dépôt est refusé. Pourtant, le partage `Compta` accorde 
 Faisons l'inventaire :
 
 ```powershell
-PS C:\> Get-ChildItem C:\Windows\Temp | Format-Table Name,Length
+PS C:\Users\adm-tech> Get-ChildItem C:\Windows\Temp | Format-Table Name,Length
 Name             Length
 ----             ------
 apres.inf           510
@@ -180,16 +180,16 @@ refus-reseau.inf    130
 Cinq modèles de sécurité traînent là, laissés par les chapitres 6 et 9. Ils ne servent plus : la politique qu'ils décrivent est déjà appliquée. Mais ils ne sont pas inoffensifs. Le premier, `avant.inf`, est l'export de la politique **d'origine** :
 
 ```powershell
-PS C:\> Select-String -Path C:\Windows\Temp\avant.inf -Pattern "MinimumPasswordLength|LockoutBadCount"
-Windows\Temp\avant.inf:6:MinimumPasswordLength = 0
-Windows\Temp\avant.inf:9:LockoutBadCount = 0
+PS C:\Users\adm-tech> Select-String -Path C:\Windows\Temp\avant.inf -Pattern "MinimumPasswordLength|LockoutBadCount"
+C:\Windows\Temp\avant.inf:6:MinimumPasswordLength = 0
+C:\Windows\Temp\avant.inf:9:LockoutBadCount = 0
 ```
 
 C'est une machine à remonter le temps. Un collègue pressé qui le passe à `secedit /configure`, et le serveur retrouve en une seconde ses mots de passe vides et son verrouillage absent. Quant à `refus-reseau.inf` et `droits.inf`, ils décrivent à qui veut les lire qui a le droit d'entrer et comment. Un modèle de sécurité se range avec la documentation de l'administrateur, pas dans un dossier temporaire du serveur :
 
 ```powershell
-PS C:\> Remove-Item C:\Windows\Temp\*.inf
-PS C:\> (Get-ChildItem C:\Windows\Temp | Measure-Object).Count
+PS C:\Users\adm-tech> Remove-Item C:\Windows\Temp\*.inf
+PS C:\Users\adm-tech> (Get-ChildItem C:\Windows\Temp | Measure-Object).Count
 0
 ```
 
@@ -198,7 +198,7 @@ PS C:\> (Get-ChildItem C:\Windows\Temp | Measure-Object).Count
 Rejouons les constats du chapitre 4 :
 
 ```powershell
-PS C:\> Get-LocalUser | Where-Object Enabled | Format-Table Name
+PS C:\Users\adm-tech> Get-LocalUser | Where-Object Enabled | Format-Table Name
 Name
 ----
 Administrator
@@ -206,20 +206,20 @@ marie
 adm-tech
 julien
 sophie
-PS C:\> Get-LocalGroupMember Administrators | Format-Table Name
+PS C:\Users\adm-tech> Get-LocalGroupMember Administrators | Format-Table Name
 Name
 ----
 SRV-ARPEGE\Administrator
 SRV-ARPEGE\adm-tech
-PS C:\> net accounts | Select-String "Minimum password length|Lockout threshold"
+PS C:\Users\adm-tech> net accounts | Select-String "Minimum password length|Lockout threshold"
 Minimum password length:                              12
 Lockout threshold:                                    5
-PS C:\> Get-SmbShareAccess -Name Compta
+PS C:\Users\adm-tech> Get-SmbShareAccess -Name Compta
 Name   ScopeName AccountName    AccessControlType AccessRight
 ----   --------- -----------    ----------------- -----------
 Compta *         Administrators Allow             Full
 Compta *         Comptables     Allow             Change
-PS C:\> Get-SmbServerConfiguration | Format-List EnableSMB1Protocol,RequireSecuritySignature
+PS C:\Users\adm-tech> Get-SmbServerConfiguration | Format-List EnableSMB1Protocol,RequireSecuritySignature
 EnableSMB1Protocol       : False
 RequireSecuritySignature : True
 ```

@@ -29,12 +29,12 @@ Commençons par lister les comptes, avec leur **SID** :
 PS C:\> Get-LocalUser | Format-Table Name,Enabled,SID
 Name           Enabled SID
 ----           ------- ---
-Administrator  True    S-1-5-21-3623811015-3361044348-30300820-500
-Guest          False   S-1-5-21-3623811015-3361044348-30300820-501
-DefaultAccount False   S-1-5-21-3623811015-3361044348-30300820-503
-marie          True    S-1-5-21-3623811015-3361044348-30300820-1006
-paul           True    S-1-5-21-3623811015-3361044348-30300820-1007
-stagiaire      True    S-1-5-21-3623811015-3361044348-30300820-1008
+Administrator     True S-1-5-21-3623811015-3361044348-30300820-500
+Guest            False S-1-5-21-3623811015-3361044348-30300820-501
+DefaultAccount   False S-1-5-21-3623811015-3361044348-30300820-503
+marie             True S-1-5-21-3623811015-3361044348-30300820-1006
+paul              True S-1-5-21-3623811015-3361044348-30300820-1007
+stagiaire         True S-1-5-21-3623811015-3361044348-30300820-1008
 ```
 
 Un SID ressemble à `S-1-5-21-3623811015-3361044348-30300820-1006`. C'est long, mais ça se lit très bien :
@@ -64,9 +64,9 @@ Country/region code          000 (System Default)
 Account active               Yes
 Account expires              Never
 
-Password last set            12/22/2026 3:15:34 PM
-Password expires             2/2/2027 3:15:34 PM
-Password changeable          12/22/2026 3:15:34 PM
+Password last set            12/21/2026 8:10:00 AM
+Password expires             2/1/2027 8:10:00 AM
+Password changeable          12/21/2026 8:10:00 AM
 Password required            Yes
 User may change password     Yes
 
@@ -78,7 +78,7 @@ Last logon                   Never
 
 Logon hours allowed          All
 
-Local Group Memberships      *Administrators  *Users
+Local Group Memberships      *Administrators       *Users
 Global Group memberships     *None
 The command completed successfully.
 ```
@@ -208,7 +208,7 @@ PS C:\> Add-LocalGroupMember -Group Administrators -Member adm-tech
 Désormais, les journaux sauront distinguer vos actions de celles d'un éventuel intrus qui aurait trouvé le mot de passe de `Administrator`.
 
 ::: info
-On recommande souvent, en plus, de **renommer** le compte `Administrator`, pour que les robots ne connaissent pas d'avance la moitié de l'équation. C'est utile, mais c'est une protection faible : le RID 500 trahit le compte quel que soit son nom. Nous verrons au chapitre suivant comment le faire proprement, avec la stratégie de sécurité locale.
+On recommande souvent, en plus, de **renommer** le compte `Administrator`, pour que les robots ne connaissent pas d'avance la moitié de l'équation. C'est utile, mais c'est une protection faible : le RID 500 trahit le compte quel que soit son nom. Si vous y tenez, `Rename-LocalUser` s'en charge, et la ligne `NewAdministratorName` que vous verrez au chapitre suivant garde la trace du nouveau nom.
 :::
 
 Vérifions le résultat final :
@@ -228,9 +228,9 @@ Country/region code          000 (System Default)
 Account active               Yes
 Account expires              Never
 
-Password last set            12/22/2026 3:15:34 PM
-Password expires             2/2/2027 3:15:34 PM
-Password changeable          12/22/2026 3:15:34 PM
+Password last set            12/21/2026 8:10:00 AM
+Password expires             2/1/2027 8:10:00 AM
+Password changeable          12/21/2026 8:10:00 AM
 Password required            Yes
 User may change password     Yes
 
@@ -242,7 +242,7 @@ Last logon                   Never
 
 Logon hours allowed          All
 
-Local Group Memberships      *Users  *Comptables
+Local Group Memberships      *Users                *Comptables
 Global Group memberships     *None
 The command completed successfully.
 ```

@@ -73,7 +73,7 @@ describe('Cisco router: access lists', () => {
   it('a numbered extended entry typed twice is kept once', async () => {
     const r = await router();
     await type(r, ['access-list 100 permit tcp any any eq 80', 'access-list 100 permit tcp any any eq 80']);
-    expect(count(await runningConfig(r), 'access-list 100 permit tcp any any eq 80')).toBe(1);
+    expect(count(await runningConfig(r), 'access-list 100 permit tcp any any eq www')).toBe(1);
   });
 
   it('a named extended entry typed twice is kept once, even under another sequence number', async () => {

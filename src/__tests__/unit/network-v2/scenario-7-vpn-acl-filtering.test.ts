@@ -199,7 +199,7 @@ describe('Scenario 7 — Cisco ACL filtering of IPsec constituents', () => {
       await clock.advanceUntilSettled(pc2.executeCommand('ping -c 3 192.168.1.10'));
 
       const show = await ra.executeCommand('show access-lists PERMIT_ALL');
-      expect(counterFromIfacesShow(show, 'permit udp any any eq 500')).toBeGreaterThan(0);
+      expect(counterFromIfacesShow(show, 'permit udp any any eq isakmp')).toBeGreaterThan(0);
       expect(counterFromIfacesShow(show, 'permit esp any any')).toBeGreaterThan(0);
       expect(counterFromIfacesShow(show, 'permit ip any any')).toBe(0);
     });
@@ -228,7 +228,7 @@ describe('Scenario 7 — Cisco ACL filtering of IPsec constituents', () => {
       await clock.advanceUntilSettled(pc2.executeCommand('ping -c 2 192.168.1.10'));
 
       const show = await ra.executeCommand('show access-lists BLK_IKE');
-      expect(counterFromIfacesShow(show, 'deny udp any any eq 500')).toBeGreaterThan(0);
+      expect(counterFromIfacesShow(show, 'deny udp any any eq isakmp')).toBeGreaterThan(0);
       expect(counterFromIfacesShow(show, 'permit esp any any')).toBe(0);
     });
 
@@ -293,7 +293,7 @@ describe('Scenario 7 — Cisco ACL filtering of IPsec constituents', () => {
 
       const show = await ra.executeCommand('show access-lists BLK_ESP');
       expect(counterFromIfacesShow(show, 'deny esp any any')).toBeGreaterThan(0);
-      expect(counterFromIfacesShow(show, 'permit udp any any eq 500')).toBeGreaterThan(0);
+      expect(counterFromIfacesShow(show, 'permit udp any any eq isakmp')).toBeGreaterThan(0);
     });
 
     it('emits router:acl-deny-in log events tagged for ESP frames only', async () => {
@@ -393,7 +393,7 @@ describe('Scenario 7 — Cisco ACL filtering of IPsec constituents', () => {
       const show = await ra.executeCommand('show access-lists PERMIT_ALL');
       const lines = show.split('\n').map((l) => l.trim()).filter(Boolean);
       expect(lines[0]).toBe('Extended IP access list PERMIT_ALL');
-      const orderIdx = ['permit udp any any eq 500', 'permit udp any any eq 4500',
+      const orderIdx = ['permit udp any any eq isakmp', 'permit udp any any eq non500-isakmp',
         'permit esp any any', 'permit ahp any any', 'permit ip any any']
         .map((r) => lines.findIndex((l) => l.includes(r)));
       for (let i = 1; i < orderIdx.length; i++) {

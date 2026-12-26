@@ -27,7 +27,7 @@ import { bytesToFileText, fileTextByteLength, fileTextToBytes, joinFileText } fr
 import { remembered } from '@/network/core/Remembered';
 import { simulationNowMs } from '../../core/SystemClock';
 import { SAMPLE_SCRIPTS } from './SampleScripts';
-import { binaryStubContent, shippedProgramContent } from './service/CriticalFiles';
+import { binaryStubContent, shippedProgramContent, programFileStoodFor } from './service/CriticalFiles';
 import { programSize } from './packages/ProgramSizes';
 import { DEBIAN_VERSION, OS_RELEASE } from './system/SystemInfo';
 import { SAVELOG_PATH, SAVELOG_SCRIPT } from './packages/DebianutilsFiles';
@@ -1851,6 +1851,11 @@ export class VirtualFileSystem {
     return this.checkAccess(parent, 'w', uid, gid, [...gids]);
   }
 
+  private sizeOfCopiedProgram(content: string): number | undefined {
+    const program = programFileStoodFor(content);
+    return program === null ? undefined : programSize(program);
+  }
+
   /**
    * `declaredSizeBytes`, when given, overrides the inode's reported
    * `size` instead of the actual `content.length` — for callers that
@@ -1860,6 +1865,7 @@ export class VirtualFileSystem {
    * `inode.size`, so this is the only override point needed.
    */
   writeFile(path: string, content: string, uid: number, gid: number, umask: number, append = false, declaredSizeBytes?: number, createParents = true, gids: readonly number[] = []): boolean {
+    if (declaredSizeBytes === undefined && !append) declaredSizeBytes = this.sizeOfCopiedProgram(content);
     const remote = this.remoteFor(path);
     if (remote) {
       const key = this.canonicalKey(path);

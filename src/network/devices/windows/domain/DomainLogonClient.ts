@@ -16,7 +16,10 @@
 
 import type { TcpStack } from '@/network/tcp/TcpStack';
 import { discoverDc, rootDnOf } from './DcHostnameDiscovery';
-import type { DomainMembership, DomainPrincipal, DomainSession } from './DomainTypes';
+import type { DomainMembership, DomainPrincipal, DomainSession, DomainTokenIdentity } from './DomainTypes';
+import type { LdapFilter } from '@/network/devices/windows/server/ad/ldap/LdapFilter';
+import { groupTypeParts } from '@/network/devices/windows/server/ad/adGroup';
+import { isBuiltinAlias, type TokenDomainGroup } from '@/network/devices/windows/security/AccessToken';
 import { bindLdapWithKerberos } from './KerberosLdapBind';
 import { KrbErrorCode } from '@/network/kerberos/types';
 import type { LdapClient } from '@/network/devices/windows/server/ad/ldap/LdapClient';
@@ -37,6 +40,10 @@ function causeOfKerberosError(code: number | undefined): DomainLogonCause | unde
   return undefined;
 }
 
+const DOMAIN_USERS_RID = 513;
+
+export interface DirectoryAccountView { readonly name: string; readonly sid: string; readonly memberOf: readonly string[]; readonly groupType: number }
+
 export function logonDomainUser(tcpStack: TcpStack, membership: DomainMembership, sam: string, password: string): DomainLogonResult {
   const trustFailed: DomainLogonResult = { ok: false, message: 'The trust relationship between this workstation and the primary domain failed.' };
   const badCredential: DomainLogonResult = { ok: false, message: 'The user name or password is incorrect.' };
@@ -52,9 +59,48 @@ export function logonDomainUser(tcpStack: TcpStack, membership: DomainMembership
   if (session.failure !== undefined || !session.client) return { ...badCredential, cause: causeOfKerberosError(session.kerberosErrorCode) };
   const ldap = session.client;
 
-  const groups = readGroups(ldap, membership, sam);
+  const found = readSession(ldap, membership, sam);
   ldap.unbind();
-  return { ok: true, message: '', session: { netbiosName: membership.netbiosName, sam, groups } };
+  return { ok: true, message: '', session: found };
+}
+
+function readSession(ldap: LdapClient, membership: DomainMembership, sam: string): DomainSession {
+  const groups = readGroups(ldap, membership, sam);
+  const token = readTokenIdentity(ldap, membership, sam);
+  return { netbiosName: membership.netbiosName, sam, groups, ...(token ? { token } : {}) };
+}
+
+export function expandTokenIdentity(
+  domainNetbiosName: string, subject: DirectoryAccountView | null, groupAt: (dn: string) => DirectoryAccountView | null,
+): DomainTokenIdentity | null {
+  if (!subject || subject.sid === '') return null;
+  const domainUsers = `${subject.sid.slice(0, subject.sid.lastIndexOf('-'))}-${DOMAIN_USERS_RID}`;
+  const found = new Map<string, TokenDomainGroup>([[domainUsers, { sid: domainUsers, name: `${domainNetbiosName}\\Domain Users`, domainLocal: false }]]);
+  const visit = (account: DirectoryAccountView): void => {
+    for (const dn of account.memberOf) {
+      const group = groupAt(dn);
+      if (!group || group.sid === '' || found.has(group.sid)) continue;
+      found.set(group.sid, {
+        sid: group.sid, domainLocal: groupTypeParts(group.groupType).scope === 'DomainLocal',
+        name: `${isBuiltinAlias(group.sid) ? 'BUILTIN' : domainNetbiosName}\\${group.name}`,
+      });
+      visit(group);
+    }
+  };
+  visit(subject);
+  return { userSid: subject.sid, groups: [...found.values()] };
+}
+
+function readTokenIdentity(ldap: LdapClient, membership: DomainMembership, sam: string): DomainTokenIdentity | null {
+  const root = rootDnOf(membership.dnsName);
+  const read = (base: string, scope: 'base' | 'sub', filter: LdapFilter): DirectoryAccountView | null => {
+    const entry = ldap.search(base, scope, filter, ['sAMAccountName', 'objectSid', 'memberOf', 'groupType']).entries[0];
+    if (!entry) return null;
+    const valuesOf = (type: string): string[] => entry.attributes.find(a => a.type.toLowerCase() === type)?.values ?? [];
+    return { name: valuesOf('samaccountname')[0] ?? '', sid: valuesOf('objectsid')[0] ?? '', memberOf: valuesOf('memberof'), groupType: Number(valuesOf('grouptype')[0] ?? 0) };
+  };
+  return expandTokenIdentity(membership.netbiosName, read(root, 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam }),
+    dn => read(dn, 'base', { kind: 'present', attr: 'objectClass' }));
 }
 
 function readGroups(ldap: LdapClient, membership: DomainMembership, sam: string): string[] {
@@ -84,14 +130,14 @@ export function lookupDomainPrincipal(
   };
 }
 
-export function lookupDomainGroups(
+export function lookupDomainSession(
   tcpStack: TcpStack, membership: DomainMembership, bind: { user: string; password: string }, sam: string,
-): string[] | null {
+): DomainSession | null {
   const session = bindLdapWithKerberos({
     tcpStack, dcAddress: membership.dcAddress, domainName: membership.dnsName, user: bind.user, password: bind.password,
   });
   if (session.failure !== undefined || !session.client) return null;
-  const groups = readGroups(session.client, membership, sam);
+  const found = readSession(session.client, membership, sam);
   session.client.unbind();
-  return groups;
+  return found;
 }

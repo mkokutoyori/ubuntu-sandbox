@@ -33,7 +33,7 @@ Et voici comment tout cela est branché :
          .10        .20                  .10          .20
 ```
 
-Le routeur est le **point de passage obligé** entre trois réseaux : celui des postes, celui des serveurs et « Internet ». Ce découpage n'est pas innocent : séparer les postes des serveurs, c'est déjà de la sécurité. Nous en profiterons dans la partie sur le pare-feu.
+Le routeur est le **point de passage obligé** entre trois réseaux : celui des postes, celui des serveurs et « Internet ». Ce découpage n'est pas innocent : séparer les postes des serveurs, c'est déjà de la sécurité. Nous en profiterons aux chapitres 16 et 23, quand il s'agira de trier les visiteurs.
 
 ### Un serveur volontairement mal tenu
 
@@ -176,7 +176,7 @@ PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
 rtt min/avg/max/mdev = 0.037/0.037/0.037/0.000 ms
 ```
 
-Terminons par la façon dont les employés utilisent le serveur : ils **montent le partage** `Compta` comme un lecteur réseau, ici le lecteur `Z:`. Depuis `PC-ADMIN`, en s'identifiant avec le compte de Marie (`/user:`, puis son mot de passe) puisque ce poste ne fait pas partie d'un domaine et que le serveur ne connaît pas son utilisateur courant :
+Terminons par la façon dont les employés utilisent le serveur : ils **montent le partage** `Compta` comme un lecteur réseau, ici le lecteur `Z:`. Depuis `PC-ADMIN`, en s'identifiant avec le compte de Marie (`/user:`, puis son mot de passe) puisque le serveur ne connaît pas l'utilisateur courant de ce poste :
 
 ```powershell
 PS C:\Users\User> net use Z: \\192.168.20.10\Compta /user:marie Compta2020
@@ -186,7 +186,7 @@ PS C:\Users\User> dir Z:\
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
--a---          12/22/2026  8:46 AM             94 clients.csv
+-a---          12/21/2026  8:10 AM             94 clients.csv
 ```
 
 Le lecteur `Z:` pointe sur le dossier `C:\Compta` du serveur, et l'on y voit `clients.csv`. Tout est en place.

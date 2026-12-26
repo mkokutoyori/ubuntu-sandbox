@@ -283,6 +283,11 @@ export const MODULE_EXPORTS: Readonly<Record<string, readonly string[]>> = {
     'set-netipv6protocol', 'set-netneighbor', 'set-netoffloadglobalsetting', 'set-netroute', 'set-nettcpsetting',
     'set-netudpsetting', 'test-netconnection',
   ],
+  'LAPS': [
+    'find-lapsadextendedrights', 'get-lapsadpassword', 'invoke-lapspolicyprocessing', 'reset-lapspassword',
+    'set-lapsadcomputerselfpermission', 'set-lapsadpasswordexpirationtime', 'set-lapsadreadpasswordpermission',
+    'set-lapsadresetpasswordpermission', 'update-lapsadschema',
+  ],
   'NFS': [
     'disconnect-nfssession', 'get-nfsclientconfiguration', 'get-nfsclientgroup', 'get-nfsclientlock',
     'get-nfsmappedidentity', 'get-nfsmappingstore', 'get-nfsmountedclient', 'get-nfsnetgroup', 'get-nfsnetgroupstore',
@@ -1044,6 +1049,7 @@ export const PIPELINE_PROPERTY_PARAMETERS: Readonly<Record<string, readonly stri
   'get-psdrive': ['LiteralName', 'Name', 'PSProvider', 'Scope'],
   'get-psprovider': ['PSProvider'],
   'get-partition': ['DiskId', 'DiskNumber', 'DriveLetter', 'Offset', 'UniqueId'],
+  'get-printer': ['Name'],
   'get-printjob': ['ComputerName', 'PrinterName', 'PrinterObject'],
   'get-process': ['Id', 'Name'],
   'get-scheduledtask': ['TaskName', 'TaskPath'],
@@ -1156,6 +1162,9 @@ export function pipelinePropertyParameterNames(command: string): readonly string
 }
 
 export const CANONICAL_COMMAND_NAMES: readonly string[] = [
+    'Find-LapsADExtendedRights', 'Get-LapsADPassword', 'Invoke-LapsPolicyProcessing', 'Reset-LapsPassword',
+    'Set-LapsADComputerSelfPermission', 'Set-LapsADPasswordExpirationTime', 'Set-LapsADReadPasswordPermission',
+    'Set-LapsADResetPasswordPermission', 'Update-LapsADSchema',
     'Add-Computer', 'Remove-Computer', 'Test-ComputerSecureChannel', 'Register-WmiEvent', 'Get-WindowsUpdate', 'Set-WUSettings', 'Send-SyslogMessage',
     'Add-Content', 'Add-DnsClientDohServerAddress', 'Add-DnsClientNrptRule', 'Add-History', 'Add-LocalGroupMember',
     'Add-Member', 'Add-NetLbfoTeamMember', 'Add-NetLbfoTeamNic', 'Add-Printer', 'Add-VpnConnection',
@@ -1184,7 +1193,7 @@ export const CANONICAL_COMMAND_NAMES: readonly string[] = [
     'Get-NetLbfoTeamMember', 'Get-NetLbfoTeamNic', 'Get-NetNeighbor', 'Get-NetPrefixPolicy', 'Get-NetRoute',
     'Get-NetTCPConnection', 'Get-NetUDPEndpoint', 'Get-PSDrive', 'Get-PSHostProcessInfo', 'Get-PSProvider',
     'Get-PSSession', 'Get-PSSessionCapability', 'Get-PSSessionConfiguration', 'Get-PSSubsystem', 'Get-Partition',
-    'Get-PrintJob', 'Get-Process', 'Get-Random', 'Get-ScheduledTask', 'Get-ScheduledTaskInfo', 'Get-Service',
+    'Get-PrintJob', 'Get-Printer', 'Get-Process', 'Get-Random', 'Get-ScheduledTask', 'Get-ScheduledTaskInfo', 'Get-Service',
     'Get-SmbMapping', 'Get-SmbSession', 'Get-SmbShare', 'Get-TimeZone', 'Get-Unique', 'Get-Variable', 'Get-Volume',
     'Get-VpnConnection', 'Get-VpnConnectionTrigger', 'Get-WSManCredSSP', 'Get-WSManInstance',
     'Get-WinAcceptLanguageFromLanguageListOptOut', 'Get-WinCultureFromLanguageListOptOut',

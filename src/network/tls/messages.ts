@@ -42,6 +42,9 @@ export interface LegacyClientExtensions {
   readonly renegotiationInfo: string | null;
   readonly sessionTicket: string | null;
   readonly pointFormats?: boolean;
+  readonly encryptThenMac?: boolean;
+  readonly signalsRenegotiationBySuite?: boolean;
+  readonly offersCompressedPoints?: boolean;
 }
 
 export interface ClientHello {

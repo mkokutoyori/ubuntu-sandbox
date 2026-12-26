@@ -290,7 +290,7 @@ describe('SSH LAN — security, firewalls, editors, Oracle CLIs', () => {
         .filter(l => l.trim().length > 0);
     const localLines = new Set(nonSshd(local));
     for (const line of nonSshd(ssh)) {
-      expect(localLines.has(line)).toBe(true);
+      expect([...localLines]).toContain(line);
     }
   });
 

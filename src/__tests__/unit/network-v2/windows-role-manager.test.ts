@@ -11,10 +11,12 @@ import { WINDOWS_FEATURE_CATALOG } from '@/network/devices/windows/server/featur
 import type { WindowsFeatureDef } from '@/network/devices/windows/server/featureCatalog';
 
 describe('RoleManager — real feature catalog', () => {
-  it('every feature starts Available', () => {
+  it('every feature starts Available, except the ones Windows Server installs by default', () => {
     const rm = new RoleManager(new WindowsServiceManager());
+    const byDefault = WINDOWS_FEATURE_CATALOG.filter(f => f.installedByDefault).map(f => f.name);
+    expect(byDefault).toContain('FileAndStorage-Services');
     for (const f of rm.listFeatures()) {
-      expect(f.installState).toBe('Available');
+      expect(f.installState).toBe(byDefault.includes(f.name) ? 'Installed' : 'Available');
     }
     expect(rm.listFeatures().map(f => f.name)).toContain('FS-FileServer');
   });
@@ -106,12 +108,12 @@ describe('RoleManager — real feature catalog', () => {
   });
 
   it('the real catalog names match every PRD §2.1.2 role plus the RSAT tool feature and every PRD-Windows-Server-Advanced.md additive role, and the SNMP Service feature', () => {
-    const names = WINDOWS_FEATURE_CATALOG.map(f => f.name).sort();
+    const names = WINDOWS_FEATURE_CATALOG.filter(f => !f.installedByDefault).map(f => f.name).sort();
     expect(names).toEqual([
       'AD-Domain-Services', 'DHCP', 'DNS', 'FS-FileServer',
       'NPAS', 'Print-Services', 'RSAT-AD-PowerShell', 'Web-Server',
       'AD-Certificate', 'FS-DFS-Namespace', 'FS-DFS-Replication', 'Failover-Clustering', 'UpdateServices',
-      'SNMP-Service',
+      'SNMP-Service', 'BitLocker', 'Windows-Server-Backup',
     ].sort());
   });
 });

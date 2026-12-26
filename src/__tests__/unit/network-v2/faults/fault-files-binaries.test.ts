@@ -42,7 +42,7 @@ describe('the binary table', () => {
 
   it('seeds every shipped binary at boot, so absence means deletion', async () => {
     const d = pc();
-    const onDemand = new Set(binariesAbsentFromImage());
+    const onDemand = new Set(binariesAbsentFromImage(false));
     for (const [name, declared] of Object.entries(STANDARD_BIN_PATHS)) {
       if (onDemand.has(name)) continue;
       const path = canonicalBinPath(declared);

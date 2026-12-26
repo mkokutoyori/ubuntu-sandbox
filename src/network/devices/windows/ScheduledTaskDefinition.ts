@@ -88,6 +88,7 @@ export function renderTaskDefinition(task: WinScheduledTask, now: Date): string 
   const registered = localStamp(task.startDate ?? now, 7);
   const author = escapeXml(task.author ?? '');
   const runAs = escapeXml(task.runAsUser ?? '');
+  const runLevel = task.principal?.runLevel === 'Highest' ? 'HighestAvailable' : 'LeastPrivilege';
   const action = splitCommand(task.command ?? '');
   const enabled = task.state !== 'Disabled';
   const triggers = trigger(task, now);
@@ -96,7 +97,7 @@ export function renderTaskDefinition(task: WinScheduledTask, now: Date): string 
     '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">',
     ` <RegistrationInfo> <Date>${registered}</Date> <Author>${author}</Author> </RegistrationInfo>`,
     triggers === '' ? ' <Triggers />' : ` <Triggers> ${triggers} </Triggers>`,
-    ` <Principals> <Principal id="Author"> <RunLevel>LeastPrivilege</RunLevel> <UserId>${runAs}</UserId> <LogonType>InteractiveToken</LogonType> </Principal> </Principals>`,
+    ` <Principals> <Principal id="Author"> <RunLevel>${runLevel}</RunLevel> <UserId>${runAs}</UserId> <LogonType>InteractiveToken</LogonType> </Principal> </Principals>`,
     ' <Settings> <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy> <DisallowStartIfOnBatteries>true</DisallowStartIfOnBatteries>'
       + ' <StopIfGoingOnBatteries>true</StopIfGoingOnBatteries> <AllowHardTerminate>true</AllowHardTerminate> <StartWhenAvailable>false</StartWhenAvailable>'
       + ' <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable> <IdleSettings> <StopOnIdleEnd>true</StopOnIdleEnd> <RestartOnIdle>false</RestartOnIdle> </IdleSettings>'

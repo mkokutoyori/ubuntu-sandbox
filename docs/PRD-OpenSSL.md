@@ -7,7 +7,7 @@
 > l'inverse. La version annoncée est 3.0.2 (Ubuntu 22.04) ; les textes viennent
 > du source `openssl-3.0.2`, et les sondes `probe-openssl-*-oracle` comparent
 > chaque commande à un openssl réel. Restent sans moteur : `cmp`, `fipsinstall`,
-> `speed` et `s_time` (§8.1), les clés Ed448, X448 et SM2, et les courbes
+> `speed` et `s_time` (§8.1), les clés SM2, et les courbes
 > binaires (§12).
 
 ## 1. Pourquoi ce document
@@ -431,7 +431,7 @@ honnête, nommé au §12.
 |---|---|---|---|
 | `asn1parse` | R | — | `-strparse`, `-genstr`, `-genconf`, `-item`, `-oid`, `-dump` |
 | `ca` | R | P5 | CA de labo : signer un CSR, révoquer, tenir l'index |
-| `ciphers` | R | P4 | liste les suites que les transports TLS du simulateur offrent réellement |
+| `ciphers` | R | P4 | les 155 suites de TLS 1.2 et moins de la bibliothèque Ubuntu (PSK, SRP, anonymes, sans chiffrement et DSS compris), tirées de `ssl/s3_lib.c`, comparées au vrai outil suite pour suite ; toutes sont négociées, sauf les SRP |
 | `cmp` | X | — | RFC 4210, aucun pair |
 | `cms` | R | — | signer, vérifier, chiffrer, déchiffrer, accusés de réception, AuthEnveloped |
 | `crl` | R | P5 | afficher/convertir une CRL |
@@ -466,8 +466,8 @@ honnête, nommé au §12.
 | `req` | R | P3 | **le geste attendu** : `-x509`, `-new`, `-newkey rsa:N`, `-key`, `-keyout`, `-out`, `-days`, `-subj`, `-nodes`, `-noenc`, `-text`, `-noout`, `-verify`, `-config`, `-addext`, `-sha256` |
 | `rsa` | R | P3 | `-in`, `-out`, `-pubout`, `-text`, `-noout`, `-modulus`, `-check` |
 | `rsautl` | R | P6 | déprécié en faveur de `pkeyutl`, gardé pour les TP anciens |
-| `s_client` | R | P7 | table d'options complète de 3.0.2, vérification, DANE, STARTTLS, mandataire, reprise, export de clés, traces (`-state`, `-msg`, `-debug`, `-trace`) comparées au vrai outil ; restent `-security_debug`, `-psk` en TLS 1.2, `-dtls*` |
-| `s_server` | R | P7 | table d'options complète de 3.0.2, un client à la fois, rapport de connexion, `-Verify`, `-dcert`/`-xcert`, `-servername`, `-alpn`, `-status*`, `-www`/`-WWW`/`-HTTP`/`-rev`, `-naccept`, `-psk` (TLS 1.3), traces, comparés au vrai outil ; restent les entrées de `TODO.md` |
+| `s_client` | R | P7 | table d'options complète de 3.0.2, vérification, DANE, STARTTLS, mandataire, reprise, export de clés, traces (`-state`, `-msg`, `-debug`, `-trace`) comparées au vrai outil ; `-psk` en TLS 1.2 et 1.3, `-no_etm` ; restent `-security_debug`, `-dtls*` |
+| `s_server` | R | P7 | table d'options complète de 3.0.2, un client à la fois, rapport de connexion, `-Verify`, `-dcert`/`-xcert`, `-servername`, `-alpn`, `-status*`, `-www`/`-WWW`/`-HTTP`/`-rev`, `-naccept`, `-psk`/`-psk_hint` (TLS 1.2 et 1.3), `-nocert` et suites anonymes, `-client_renegotiation`, `-prioritize_chacha`, `-no_anti_replay`, `-recv_max_early_data`, `-allow_no_dhe_kex`, traces, comparés au vrai outil ; restent les entrées de `TODO.md` |
 | `s_time` | X | — | mesure de débit : P5 du §5 l'interdit |
 | `sess_id` | R | — |  |
 | `smime` | R | — |  |
@@ -691,7 +691,7 @@ ne connaît pas `speed`, ce qui est faux et ce qu'un apprenant retiendrait.
 - **Courbes binaires** (`sect*`, `c2pnb*`, WTLS) et petites courbes premières :
   elles sont listées par `ecparam -list_curves`, mais fabriquer une clé dessus est
   refusé par le message du §11.2.
-- **Ed448, X448, SM2** comme types de clés — refusés de même.
+- **SM2** comme type de clé — refusé de même.
 - **Windows** — le vrai Windows ne livre pas `openssl`. Contrairement à
   `curl` (livré depuis 1803, d'où `PRD-Curl` et son moteur partagé),
   il n'y a **pas** lieu de le porter. Si un besoin apparaît côté

@@ -4,9 +4,6 @@ export interface SmtpConnectionRef {
 
 export interface SmtpPeerRef extends SmtpConnectionRef {
   readonly remoteIp: string;
-}
-
-export interface SmtpSessionOpenedPayload extends SmtpPeerRef {
   readonly syslogName?: string;
 }
 
@@ -69,7 +66,7 @@ export interface SmtpQueueExpiredPayload {
 }
 
 export type SmtpDomainEvent =
-  | { topic: 'smtp.session.opened'; payload: SmtpSessionOpenedPayload }
+  | { topic: 'smtp.session.opened'; payload: SmtpPeerRef }
   | { topic: 'smtp.session.closed'; payload: SmtpSessionClosedPayload }
   | { topic: 'smtp.command.received'; payload: SmtpCommandReceivedPayload }
   | { topic: 'smtp.mail.accepted'; payload: SmtpMailPayload }

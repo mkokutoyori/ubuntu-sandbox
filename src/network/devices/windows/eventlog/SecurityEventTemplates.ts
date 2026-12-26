@@ -1,3 +1,5 @@
+import { SECURITY_MANIFEST } from './SecurityManifest';
+
 export type EventFields = Readonly<Record<string, string | undefined>>;
 
 const NOT_SET = '<value not set>';
@@ -9,6 +11,11 @@ const MESSAGE_PARAMETERS: Record<string, string> = {
   '%%1833': 'Impersonation',
   '%%1842': 'Yes',
   '%%1843': 'No',
+  '%%1537': 'DELETE',
+  '%%4416': 'ReadData (or ListDirectory)',
+  '%%4417': 'WriteData (or AddFile)',
+  '%%4418': 'AppendData (or AddSubdirectory or CreatePipeInstance)',
+  '%%1905': 'Existing registry value modified',
 };
 
 function field(d: EventFields, key: string, fallback = '-'): string {
@@ -338,12 +345,28 @@ const TEMPLATES: Record<number, (d: EventFields) => string> = {
 };
 
 export function hasSecurityTemplate(eventId: number): boolean {
-  return TEMPLATES[eventId] !== undefined;
+  return TEMPLATES[eventId] !== undefined || SECURITY_MANIFEST[eventId] !== undefined;
 }
 
 export function renderSecurityMessage(eventId: number, data: EventFields): string | null {
   const template = TEMPLATES[eventId];
-  return template === undefined ? null : template(data);
+  return template === undefined ? renderManifestMessage(eventId, data) : template(data);
+}
+
+function renderManifestMessage(eventId: number, data: EventFields): string | null {
+  const event = SECURITY_MANIFEST[eventId];
+  if (event === undefined) return null;
+  const valueAt = (position: string): string =>
+    (data[event.fields[Number(position) - 1]] ?? '-').replace(/%%\d+/g, (code) => MESSAGE_PARAMETERS[code] ?? code);
+  return event.message.join('\n').replace(/%(\d+)/g, (_match, position: string) => valueAt(position));
+}
+
+const EMPTY_WHEN_UNKNOWN = new Set(['CommandLine', 'ProcessName', 'ParentProcessName']);
+
+export function completeSecurityData(eventId: number, data: Record<string, string>): Record<string, string> {
+  const event = SECURITY_MANIFEST[eventId];
+  if (event === undefined) return data;
+  return Object.fromEntries(event.fields.map((name) => [name, data[name] ?? (EMPTY_WHEN_UNKNOWN.has(name) ? '' : '-')]));
 }
 
 export function clearedChannelMessage(channel: string): string {

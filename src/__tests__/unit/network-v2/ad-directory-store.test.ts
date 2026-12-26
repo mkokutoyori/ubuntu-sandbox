@@ -205,7 +205,7 @@ describe('DirectoryStore — groups', () => {
     const s = store();
     s.newGroup('Engineers');
     const sams = s.listGroups().map(g => g.sam).sort();
-    expect(sams).toHaveLength(39);
+    expect(sams).toHaveLength(40);
     expect(sams).toEqual(expect.arrayContaining(['Domain Admins', 'Domain Computers', 'Domain Users', 'Engineers', 'Event Log Readers', 'Administrators']));
   });
 });
