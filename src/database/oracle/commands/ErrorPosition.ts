@@ -842,6 +842,7 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Expected identifier/.test(parserMessage)) {
     if (previousWord === 'SET') return ORACLE_ERRORS.ORA_00921;
     if (previousWord === 'TABLESPACE') return ORACLE_ERRORS.ORA_02216;
+    if (statement[offset] === ')' && /\bcreate\s+(?:global\s+temporary\s+)?table\s+\S+\s*\($/i.test(before)) return ORACLE_ERRORS.ORA_00904_UNNAMED;
     if (previousWord === ',' || previousWord === '(' && /\bcreate\s+table\s+\S+\s*\($/i.test(before)) return ORACLE_ERRORS.ORA_00931;
     if (['FROM', 'JOIN', 'INTO', 'UPDATE', 'TABLE', 'USING'].includes(previousWord)) return ORACLE_ERRORS.ORA_00903;
     if (previousWord === 'ADD' && /^\s*alter\s+table\b/i.test(statement)) return ORACLE_ERRORS.ORA_00904_UNNAMED;

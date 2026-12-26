@@ -113,6 +113,7 @@ import { withExactNames, withWrittenNames, writtenName } from './naming/QuotedNa
 import { through, settle } from '../engine/executor/Continuation';
 import { ANONYMOUS_BLOCK_COMMAND_TYPE, CALL_COMMAND_TYPE, anonymousBlockOfExecute } from './cursor/cursorLifecycle';
 import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
+import { isPrivateTable, refusePrivatePrefix } from './temporary/PrivateTemporaryTables';
 import type { CellValue, StorageRow, TriggerMeta } from '../engine/storage/BaseStorage';
 import type { BaseExecutor } from '../engine/executor/BaseExecutor';
 import { SodEvaluator } from './security/audit/SodEvaluator';
@@ -858,6 +859,7 @@ export class OracleDatabase implements SqlCommandHost {
   /** Close an OracleSession (called on disconnect). */
   closeSession(sid: number): void {
     this.closeLinksOf(sid);
+    this.storage.closeSession(sid);
     this.sessions.delete(sid);
     this.instance.releaseServerProcess(sid);
   }
@@ -1656,10 +1658,10 @@ export class OracleDatabase implements SqlCommandHost {
         let slice: ResultSet;
         try {
           this.catalog.compilingLanguage = executor.messageLanguage();
-          slice = this.atHostTime(() => scope.run(() => {
+          slice = this.atHostTime(() => executor.withinSessionTables(() => scope.run(() => {
             if (activeMs > 0) this.noticeSessionTermination(executor);
             return run();
-          }));
+          })));
         } catch (e: unknown) {
           activeMs += performance.now() - startedAt;
           if (topLevel && e instanceof Error) e.message = writtenName(e.message);
@@ -3187,6 +3189,7 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   private requireFreeUnitName(executor: OracleExecutor, sql: string, schema: string, name: string, type: string): void {
+    refusePrivatePrefix(this.instance, name);
     const header = /^CREATE\s+(OR\s+REPLACE\s+)?(?:PACKAGE\s+BODY|\w+)\s+(?:"?[\w$#\uE000-\uEFFF]+"?\s*\.\s*)?/i.exec(sql);
     const existing = type === 'PACKAGE BODY' ? this.storedUnits.get(`${schema}.${name}.__BODY__`) : this.storedUnits.get(`${schema}.${name}`);
     if (existing !== undefined && existing.type === type) {
@@ -3415,6 +3418,7 @@ export class OracleDatabase implements SqlCommandHost {
       accessFailure: (qualifier, name, operation) => session === null
         ? executor.accessFailureWithoutRoles(qualifier, name, operation)
         : session.accessFailure(qualifier, name, operation),
+      ...(session === null ? { isPrivateToSession: (qualifier: string | null, name: string) => isPrivateTable(this.storage.getTableMeta(qualifier ?? schema, name)) } : {}),
       exists: (qualifier, name) => relationVisible(this.storage, this.catalog, schema, qualifier, name),
       columns: (qualifier, name) => tableColumnNames(this.storage, this.catalog, schema, qualifier, name),
     };

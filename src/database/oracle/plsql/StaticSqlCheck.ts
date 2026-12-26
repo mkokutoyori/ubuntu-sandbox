@@ -17,6 +17,7 @@ export interface FormalArgument {
 
 export interface StaticSqlDictionary {
   exists(qualifier: string | null, name: string): boolean;
+  isPrivateToSession?(qualifier: string | null, name: string): boolean;
   columns(qualifier: string | null, name: string): readonly string[] | null;
   sequenceExists(qualifier: string | null, name: string): boolean;
   functionUnknown(name: string): boolean;

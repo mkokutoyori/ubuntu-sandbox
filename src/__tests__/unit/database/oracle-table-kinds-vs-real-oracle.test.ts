@@ -4,7 +4,7 @@
  * returns its rows in primary key order; CREATE TABLE t (a, b) AS SELECT ... failed with ORA-02263 (a column list of names is legal in a CTAS, ORA-01730 when its count differs); ALTER TABLE ... READ ONLY | READ WRITE
  * was a syntax error (DML is ORA-12081, USER_TABLES.READ_ONLY); identity and DEFAULT ON NULL columns are implicitly NOT NULL (DESCRIBE says so); USER_TAB_IDENTITY_COLS did not exist; DBA_TABLES carried 21 columns
  * where Oracle has 92 (IOT_TYPE, DURATION, READ_ONLY, ROW_MOVEMENT, HAS_IDENTITY, TABLE_LOCK, DEGREE, ...), with the values measured for a heap table, a temporary table, an IOT and a partitioned table.
- * Not closed (TODO.md): the rows of a global temporary table are shared by every session (Oracle keeps them per session), ON COMMIT PRESERVE ROWS is not emptied at the end of the session, an IOT has no
+ * Not closed (TODO.md): an IOT has no
  * overflow or mapping table, SYS_IOT_TOP_n carries a counter instead of the object id.
  * Discrimination (git stash -- src/database): 10 of 10 cases fail before (the witness, an ordinary table read back as TEMPORARY N and IOT_TYPE empty, reads IOT_TYPE, a column that did not exist).
  */

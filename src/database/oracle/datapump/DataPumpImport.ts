@@ -9,6 +9,7 @@ import { PartitionAdmin } from '../partitioning/PartitionAdmin';
 import {
   admittedBy, decodeCell, inTransferOrder, isSelectedPartition, partitioningOf, tableDataObjects,
   type DataPumpDump, type DumpTableEntry, type DumpUserEntry, type ImportOptions, type TableDataObject,
+  isPartOfTable,
 } from './DataPumpEngine';
 import { objectLabel, type DumpObject } from './DumpObjects';
 import type { WrappedKey } from '../security/TdeCipher';
@@ -261,10 +262,11 @@ export class DataPumpImport {
   }
 
   private createTable(schema: string, name: string, tablespace: string | undefined, entry: DumpTableEntry): void {
-    const constraints = entry.constraints.filter(c => c.type === 'NOT_NULL' || this.admits(c.type === 'FOREIGN_KEY' ? 'TABLE/CONSTRAINT/REF_CONSTRAINT' : 'TABLE/CONSTRAINT/CONSTRAINT', c.name, entry.name));
+    const constraints = entry.constraints.filter(c => isPartOfTable(c, entry.attributes ?? {}) || this.admits(c.type === 'FOREIGN_KEY' ? 'TABLE/CONSTRAINT/REF_CONSTRAINT' : 'TABLE/CONSTRAINT/CONSTRAINT', c.name, entry.name));
     const indexes = this.indexesOf(entry, constraints);
     const encryption = entry.columns.find(column => column.encryption !== undefined)?.encryption;
     this.db.storage.createTable({
+      ...entry.attributes,
       ...(encryption === undefined ? {} : { encryptionKey: this.db.storage.newDataKey(encryption.algorithm, this.db.instance.keystore.requireMasterKey()) }),
       ...(entry.nested === undefined ? {} : { nestedColumns: entry.nested.columns.map(column => ({ ...column, typeOwner: this.targetSchema(column.typeOwner) })) }),
       schema, name, columns: entry.columns.map(column => this.retyped(column)), tablespace, cluster: this.targetCluster(entry), rowCount: 0, partitioning: partitioningOf(entry),
@@ -300,7 +302,7 @@ export class DataPumpImport {
   private indexesOf(entry: DumpTableEntry, constraints: readonly ConstraintMeta[]): NonNullable<DumpTableEntry['indexes']> {
     const keyIndexes = new Set(entry.constraints.filter(c => c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE').map(c => c.name));
     const kept = new Set(constraints.map(c => c.name));
-    return (entry.indexes ?? []).filter(index => (keyIndexes.has(index.name) ? kept.has(index.name) : this.admits('TABLE/INDEX/INDEX', index.name, entry.name)));
+    return (entry.indexes ?? []).filter(index => (keyIndexes.has(index.name) ? kept.has(index.name) : index.iotTop === true || this.admits('TABLE/INDEX/INDEX', index.name, entry.name)));
   }
 
   private createIndex(schema: string, table: string, entry: DumpTableEntry, index: NonNullable<DumpTableEntry['indexes']>[number]): void {
@@ -332,7 +334,7 @@ export class DataPumpImport {
       const schema = this.targetSchema(entry.schema);
       const name = this.targetTable(entry);
       if (this.tableFates.get(`${schema}.${name}`) !== 'failed') continue;
-      const wanted = entry.constraints.filter(c => (path.endsWith('REF_CONSTRAINT') ? c.type === 'FOREIGN_KEY' : c.type !== 'NOT_NULL' && c.type !== 'FOREIGN_KEY'));
+      const wanted = entry.constraints.filter(c => (path.endsWith('REF_CONSTRAINT') ? c.type === 'FOREIGN_KEY' : !isPartOfTable(c, entry.attributes ?? {}) && c.type !== 'FOREIGN_KEY'));
       for (const constraint of wanted) this.failDependent(path, `${path.endsWith('REF_CONSTRAINT') ? 'REF_CONSTRAINT' : 'CONSTRAINT'}:"${schema}"."${constraint.name}"`, `TABLE:"${schema}"."${name}"`);
     }
   }

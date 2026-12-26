@@ -1,0 +1,355 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+	 G
+----------
+	 0
+
+
+	 H
+----------
+	 0
+
+
+1 row created.
+
+
+1 row created.
+
+
+	 G
+----------
+	 2
+
+drop table g
+           *
+ERROR at line 1:
+ORA-14452: attempt to create, alter or drop an index on temporary table already
+in use
+
+
+
+Table truncated.
+
+drop table g
+           *
+ERROR at line 1:
+ORA-14452: attempt to create, alter or drop an index on temporary table already
+in use
+
+
+drop table h
+           *
+ERROR at line 1:
+ORA-14452: attempt to create, alter or drop an index on temporary table already
+in use
+
+
+
+
+        ID N
+---------- -----
+         1 a
+
+alter table g add (z number)
+*
+ERROR at line 1:
+ORA-14450: attempt to access a transactional temp table already in use
+
+
+
+Index created.
+
+drop table h
+           *
+ERROR at line 1:
+ORA-14452: attempt to create, alter or drop an index on temporary table already
+in use
+
+
+
+Table truncated.
+
+
+
+Commit complete.
+
+
+Table altered.
+
+
+Index created.
+
+create index gi on g (n)
+             *
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+
+
+  NUM_ROWS     BLOCKS
+---------- ----------
+
+
+
+no rows selected
+
+
+TABLE_NAME                                                                                                                       T DURATION
+-------------------------------------------------------------------------------------------------------------------------------- - ---------------
+TABLESPACE_NAME
+------------------------------
+G                                                                                                                                Y SYS$SESSION
+
+
+H                                                                                                                                Y SYS$TRANSACTION
+
+
+T                                                                                                                                N
+USERS
+
+
+
+Table truncated.
+
+
+1 row created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         0
+
+select count(*) from ora$ptt_a
+                     *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Table dropped.
+
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         0
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Table truncated.
+
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         0
+
+select count(*) from ora$ptt_b
+                     *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+TABLE_NAME
+--------------------------------------------------------------------------------
+ORA$PTT_B
+
+
+Table created.
+
+
+1 row created.
+
+
+Y
+---
+ok
+
+
+TABLE_NAME
+--------------------------------------------------------------------------------
+	 D
+----------
+ORA$PTT_B
+	 0
+
+
+
+
+  COUNT(*)
+----------
+         0
+
+
+PL/SQL procedure successfully completed.
+
+
+        ID
+----------
+         4
+
+create or replace trigger trg before insert on ora$ptt_b for each row begin null; end;
+                                               *
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+
+Table(s) Locked.
+
+analyze table ora$ptt_b compute statistics
+              *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+no rows selected
+
+
+Table created.
+
+revoke select on ora$ptt_b from system
+                 *
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+audit select on ora$ptt_b
+                *
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+create materialized view mv as select * from ora$ptt_b
+                                             *
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+alter table ora$ptt_b add constraint u unique (id)
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+Table renamed.
+
+alter table t rename to ora$ptt_z
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+create sequence ora$ptt_s
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+create index ora$ptt_i on t (id)
+                          *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+create or replace procedure ora$ptt_p is begin null; end;
+*
+ERROR at line 1:
+ORA-32463: cannot create an object with a name matching private temporary table prefix
+
+
+create synonym ora$ptt_y for t
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+create type ora$ptt_t as object (a number)
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+purge table ora$ptt_b
+*
+ERROR at line 1:
+ORA-38307: object not in RECYCLE BIN
+
+
+ERROR:
+ORA-31603: object "ORA$PTT_B" of type TABLE not found in schema "ZCU"
+ORA-06512: at "SYS.DBMS_METADATA", line 6731
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 105
+ORA-06512: at "SYS.DBMS_METADATA", line 2588
+ORA-06512: at "SYS.DBMS_METADATA", line 2827
+ORA-06512: at "SYS.DBMS_METADATA", line 3608
+ORA-06512: at "SYS.DBMS_METADATA", line 5008
+ORA-06512: at "SYS.DBMS_METADATA", line 5336
+ORA-06512: at "SYS.DBMS_METADATA", line 6702
+ORA-06512: at "SYS.DBMS_METADATA", line 9734
+ORA-06512: at line 1
+
+
+
+no rows selected
+
+
+User dropped.
+

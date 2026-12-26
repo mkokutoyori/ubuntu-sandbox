@@ -1,3 +1,4 @@
+import { isPrivateTable } from '../temporary/PrivateTemporaryTables';
 import { ColumnLayout } from '../nested/ColumnLayout';
 import { dataLengthOf } from '../views/dba_tab_columns';
 import { findUserType } from '../functions/TypeElements';
@@ -308,6 +309,7 @@ export class DictionaryDdl {
 
   private table(owner: string, name: string, includes: (constraint: ConstraintMeta) => boolean): string | null {
     const table = this.storage.getTableMeta(owner, name);
+    if (isPrivateTable(table)) return null;
     if (table === undefined || table === null || table.nestedIn !== undefined) return null;
     const constraints = this.transform.CONSTRAINTS ? this.inTableOrder(table).filter(includes) : [];
     const inline = this.transform.CONSTRAINTS_AS_ALTER ? [] : constraints;

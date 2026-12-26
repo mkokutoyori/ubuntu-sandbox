@@ -355,6 +355,7 @@ import './dba_application_roles';
 import './dba_code_role_privs';
 import './dba_connect_role_grantees';
 import './security_feature_views';
+import './private_temp_tables';
 import './dba_sys_privs';
 import './dba_java_policy';
 import './dba_scheduler_job_roles';

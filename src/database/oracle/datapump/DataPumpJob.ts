@@ -505,7 +505,7 @@ function exportedPaths(dump: DataPumpDump, mode: DataPumpMode, filters: Transfer
     ['DEFAULT_ROLE', users.length > 0], ['TABLESPACE_QUOTA', users.some(user => user.quotas.length > 0)], ['PRE_SCHEMA/PROCACT_SCHEMA', mode !== 'TABLE'],
     ['STATISTICS/MARKER', dump.tables.some(entry => entry.definition?.paths.includes('TABLE/STATISTICS/TABLE_STATISTICS') === true && (entry.rows.length > 0 || entry.definition.statistics !== null))],
   ];
-  if (mode !== 'TABLE') userPaths.push(...SCHEMA_TABLE_PATHS.map((path): [ObjectPath, boolean] => [path, true]), ['TABLE/INDEX/INDEX', dump.tables.some(entry => (entry.indexes?.length ?? 0) > 0)]);
+  if (mode !== 'TABLE') userPaths.push(...SCHEMA_TABLE_PATHS.map((path): [ObjectPath, boolean] => [path, true]), ['TABLE/INDEX/INDEX', dump.tables.some(entry => entry.indexes?.some(index => index.iotTop !== true) === true)]);
   for (const [path, exists] of userPaths) if (exists && admittedBy(filters, path, '', '')) present.add(path);
   return EXPORT_ORDER.filter(path => present.has(path));
 }

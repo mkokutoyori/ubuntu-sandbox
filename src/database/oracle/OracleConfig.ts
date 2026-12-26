@@ -546,6 +546,10 @@ export const ORACLE_ERRORS = {
   ORA_14195: 'ORA-14195: ALLOCATE STORAGE may not be specified for RANGE or LIST partitioned object',
   ORA_14220: 'ORA-14220: Invalid operation for object without a segment',
   ORA_14254: 'ORA-14254: cannot specify ALLOCATE STORAGE for a (Composite) Range or List partitioned table',
+  ORA_32463: 'ORA-32463: cannot create an object with a name matching private temporary table prefix',
+  ORA_54010: 'ORA-54010: expression column is not supported for a temporary table',
+  ORA_14458: 'ORA-14458: attempt was made to create a temporary table with INDEX organization',
+  ORA_02195: 'ORA-02195: Attempt to create %s object in a %s tablespace',
   ORA_14451: 'ORA-14451: unsupported feature with temporary table',
   ORA_01653: 'ORA-01653: unable to extend table %s.%s by %s in tablespace %s',
   /** Invalid number */

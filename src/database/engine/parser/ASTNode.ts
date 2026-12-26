@@ -646,6 +646,7 @@ export interface TruncateClusterStatement extends ASTNode, ClusterTarget {
 }
 
 export interface TableProperties {
+  privateDefinition?: 'DROP' | 'PRESERVE';
   cluster?: ClusterPlacement;
   tablespace?: string;
   onCommit?: 'DELETE_ROWS' | 'PRESERVE_ROWS';

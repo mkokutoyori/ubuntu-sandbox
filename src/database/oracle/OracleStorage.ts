@@ -640,6 +640,7 @@ export class OracleStorage extends BaseStorage {
   }
 
   private committedRowsOf(schema: string, table: string, rows: StorageRow[]): StorageRow[] {
+    if (this.getTableMeta(schema, table)?.temporary === true) return rows;
     return this.txnCoordinator.committedImageFor(NO_WRITER, schema, table, () => rows) ?? rows;
   }
 
@@ -712,7 +713,7 @@ export class OracleStorage extends BaseStorage {
       target = this.tables.get(schema)?.get(table);
       if (!target) return false;
     }
-    const rows = this.openedRows(held);
+    const rows = target.meta.temporary === true ? [] : this.openedRows(held);
     if (rows === null) {
       this.pendingImages.set(segmentKeyOf(schema, table), held);
       this.restoreIndexes(schema, table, held.indexes);
