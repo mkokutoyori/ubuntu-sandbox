@@ -15,30 +15,34 @@ const UBUNTU_BINARY_LINKS: Readonly<Record<string, string>> = {
   '/usr/sbin/ip6tables-save': '/etc/alternatives/ip6tables-save', '/usr/sbin/lsmod': '/bin/kmod', '/usr/sbin/modinfo': '/bin/kmod',
   '/usr/sbin/modprobe': '/bin/kmod', '/usr/sbin/rmmod': '/bin/kmod', '/usr/sbin/insmod': '/bin/kmod', '/usr/sbin/lvdisplay': 'lvm', '/usr/sbin/pvdisplay': 'lvm', '/usr/sbin/vgdisplay': 'lvm',
   '/usr/sbin/mkfs.ext4': 'mke2fs', '/usr/sbin/netplan': '../share/netplan/netplan.script',
+  '/usr/bin/apropos': 'whatis', '/usr/bin/atq': 'at', '/usr/bin/atrm': 'at', '/usr/bin/cal': 'ncal', '/usr/bin/mailq': '../sbin/sendmail', '/usr/bin/newaliases': '../sbin/sendmail',
+  '/usr/bin/sg': 'newgrp', '/usr/bin/snmpinform': 'snmptrap', '/usr/sbin/a2dismod': 'a2enmod', '/usr/sbin/a2dissite': 'a2enmod', '/usr/sbin/a2ensite': 'a2enmod',
+  '/usr/sbin/apachectl': 'apache2ctl', '/usr/sbin/apparmor_status': 'aa-status', '/usr/sbin/cpgr': 'cppw', '/usr/sbin/e2label': 'tune2fs', '/usr/sbin/ifdown': 'ifup', '/usr/sbin/vigr': 'vipw',
+  '/usr/sbin/iptables-nft': 'xtables-nft-multi', '/usr/sbin/iptables-nft-restore': 'xtables-nft-multi', '/usr/sbin/iptables-nft-save': 'xtables-nft-multi',
+  '/usr/sbin/ip6tables-nft': 'xtables-nft-multi', '/usr/sbin/ip6tables-nft-restore': 'xtables-nft-multi', '/usr/sbin/ip6tables-nft-save': 'xtables-nft-multi',
 };
 
-const PROGRAM_BEHIND: Readonly<Record<string, string>> = {
-  '/usr/bin/sh': '/usr/bin/dash', '/usr/bin/pidof': '/usr/sbin/killall5', '/usr/bin/pkill': '/usr/bin/pgrep', '/usr/bin/reset': '/usr/bin/tset',
-  '/usr/bin/rnano': '/usr/bin/nano', '/usr/bin/strings': '/usr/bin/x86_64-linux-gnu-strings', '/usr/bin/lastb': '/usr/bin/last',
-  '/usr/bin/ping6': '/usr/bin/ping', '/usr/sbin/addgroup': '/usr/sbin/adduser', '/usr/sbin/ip': '/usr/bin/ip', '/usr/sbin/mkfs.ext4': '/usr/sbin/mke2fs',
-  '/usr/sbin/netplan': '/usr/share/netplan/netplan.script',
-};
-const PROGRAM_OF_TARGET: Readonly<Record<string, string>> = {
-  hostname: '/usr/bin/hostname', '/bin/systemctl': '/usr/bin/systemctl', '/bin/kmod': '/usr/bin/kmod', lvm: '/usr/sbin/lvm',
+const fileBehind = (link: string, target: string): string => {
+  if (target.startsWith('/')) return target.replace(/^\/(s?bin)\//, '/usr/$1/');
+  const parts = link.split('/').slice(0, -1);
+  for (const part of target.split('/')) {
+    if (part === '..') parts.pop();
+    else parts.push(part);
+  }
+  return parts.join('/');
 };
 
 export interface ShippedLink {
   readonly target: string;
   readonly alternative: { readonly path: string; readonly target: string } | null;
+  readonly next: string;
   readonly program: string;
-  readonly multiCall: boolean;
 }
 
 export function shippedLinkAt(path: string): ShippedLink | null {
   const target = UBUNTU_BINARY_LINKS[path];
   if (target === undefined) return null;
   const chosen = chosenByDefault(target);
-  if (chosen !== undefined) return { target, alternative: { path: target, target: chosen }, program: chosen.replace(/^\/bin\//, '/usr/bin/'), multiCall: false };
-  const behind = PROGRAM_BEHIND[path];
-  return { target, alternative: null, program: behind ?? PROGRAM_OF_TARGET[target], multiCall: behind === undefined };
+  const next = fileBehind(path, chosen ?? target);
+  return { target, alternative: chosen === undefined ? null : { path: target, target: chosen }, next, program: shippedLinkAt(next)?.program ?? next };
 }

@@ -26,6 +26,7 @@ import { remembered } from '@/network/core/Remembered';
 import { simulationNowMs } from '../../core/SystemClock';
 import { SAMPLE_SCRIPTS } from './SampleScripts';
 import { binaryStubContent, shippedProgramContent } from './service/CriticalFiles';
+import { programSize } from './packages/ProgramSizes';
 import { DEBIAN_VERSION, OS_RELEASE } from './system/SystemInfo';
 import { SAVELOG_PATH, SAVELOG_SCRIPT } from './packages/DebianutilsFiles';
 import { NANO_PACKAGE_DIRECTORIES, NANO_PACKAGE_FILES, NANO_PACKAGE_LINKS } from './editors/nano/NanoPackageFiles';
@@ -782,12 +783,8 @@ export class VirtualFileSystem {
       '[Nginx HTTPS]\ntitle=Nginx HTTPS Server\ndescription=Small, but very powerful and efficient web server.\nports=443/tcp\n',
       0o644, 0, 0);
 
-    this.createFileAt('/usr/sbin/ufw', binaryStubContent('ufw'), 0o755, 0, 0);
+    for (const program of ['/usr/sbin/ufw', '/usr/sbin/nologin', '/usr/lib/systemd/systemd']) this.shipProgram(program);
 
-    this.createFileAt('/usr/sbin/nologin', binaryStubContent('nologin'), 0o755, 0, 0);
-
-    this.mkdirp('/usr/lib/systemd', 0o755, 0, 0);
-    this.createFileAt('/usr/lib/systemd/systemd', shippedProgramContent('/usr/lib/systemd/systemd'), 0o755, 0, 0);
     this.createSymlink('/usr/sbin/init', '/lib/systemd/systemd', 0, 0);
 
     for (const bin of ['iptables', 'ipset', 'iptables-save', 'iptables-restore']) {
@@ -819,14 +816,15 @@ export class VirtualFileSystem {
     }
   }
 
-  shipProgram(path: string): void {
+  shipProgram(path: string, permissions = 0o755): void {
     const link = shippedLinkAt(path);
     const program = link?.program ?? path;
     if (!this.exists(program)) {
       this.mkdirp(program.slice(0, program.lastIndexOf('/')), 0o755, 0, 0);
-      this.createFileAt(program, program === VIM_PROGRAM ? binaryStubContent('vim') : shippedProgramContent(program, path), 0o755, 0, 0);
+      this.createFileAt(program, program === VIM_PROGRAM ? binaryStubContent('vim') : shippedProgramContent(program, path), permissions, 0, 0, [], programSize(program));
     }
     if (link === null) return;
+    if (link.next !== program && !this.existsNoFollow(link.next)) this.shipProgram(link.next);
     if (link.alternative !== null && !this.existsNoFollow(link.alternative.path)) {
       this.mkdirp('/etc/alternatives', 0o755, 0, 0);
       this.createSymlink(link.alternative.path, link.alternative.target, 0, 0);

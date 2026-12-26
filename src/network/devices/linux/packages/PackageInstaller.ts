@@ -27,7 +27,7 @@ import { initScriptPath } from '../service/RcLinks';
 import { PACKAGED_ALTERNATIVES, isManagedLink } from '../alternatives/PackagedAlternatives';
 import { commandsOfPackage } from '../commands/LinuxCommandPackages';
 import { MYSQL_SERVER_FILES, POSTGRESQL_COMMON_FILES } from './DatabaseServerFiles';
-import { canonicalBinPath, shippedProgramContent, STANDARD_BIN_PATHS } from '../service/CriticalFiles';
+import { canonicalBinPath, STANDARD_BIN_PATHS } from '../service/CriticalFiles';
 
 export interface PackageHost extends PackageStateHost {
   readonly vfs: VirtualFileSystem;
@@ -255,7 +255,7 @@ export function installPackage(host: PackageHost, entry: PackageEntry, version: 
     if (!host.vfs.exists(file)) host.vfs.createFileAt(file, PROGRAM_FILE_CONTENT, 0o644, 0, 0);
   }
   for (const binary of shippedCommandBinaries(entry)) {
-    if (!host.vfs.exists(binary)) host.vfs.createFileAt(binary, shippedProgramContent(binary), programMode(binary), 0, 0);
+    if (!host.vfs.exists(binary)) host.vfs.shipProgram(binary, programMode(binary));
   }
   registerAlternatives(host, entry, 'install');
   unpackFiles(host, initScriptsOf(entry.name).map(({ name, content }) => ({ path: initScriptPath(name), content, mode: 0o755 })));

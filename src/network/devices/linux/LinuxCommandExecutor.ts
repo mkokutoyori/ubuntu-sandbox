@@ -149,7 +149,7 @@ import { runOd } from './coreutils/OdCommand';
 import { runRev } from './coreutils/RevCommand';
 import { runUpdateRcd } from './service/UpdateRcd';
 import { underTypedName } from './system/InvokedName';
-import { SCREEN_PROGRAMS, optionsImpliedByName } from './alternatives/ProgramNames';
+import { SCREEN_PROGRAMS, nameOnNftBackend, optionsImpliedByName } from './alternatives/ProgramNames';
 import { installImageAlternatives } from './alternatives/ImageAlternatives';
 import { runUpdateAlternatives, updateAlternativesOnTerminal } from './alternatives/UpdateAlternativesCommand';
 import { runGetopt } from './coreutils/GetoptCommand';
@@ -338,7 +338,7 @@ import { vfsAuditdConfigFs } from './audit/daemon/VfsAuditdConfigFs';
 import { Interpreter } from './audit/tools/AuditInterpret';
 import { hostClock } from './audit/tools/AuditHostClock';
 import {
-  STANDARD_BIN_PATHS, resolveExePath, checkCommandDependencies, canonicalBinPath, shippedCommandAt, shippedProgramContent,
+  STANDARD_BIN_PATHS, resolveExePath, checkCommandDependencies, canonicalBinPath, shippedCommandAt,
 } from './service/CriticalFiles';
 import { PortsFilesystem } from './ports/PortsFilesystem';
 import { STANDALONE_KERNEL_IP_FACTS, type KernelIpFacts, type KernelIpFactsSource } from './LinuxIpv4Settings';
@@ -8499,7 +8499,7 @@ export class LinuxCommandExecutor {
       : this.isKnownCommand(word) ? this.fileInPlaceOf(word) : this.resolveExecutablePath(word, this.commandEnvironment().PATH);
     const program = path === null ? null : this.vfs.realpath(path);
     if (path === null || program === null) return null;
-    const command = shippedCommandAt(basenameOf(program) === basenameOf(path) ? path : program, this.vfs.readFile(program));
+    const command = shippedCommandAt(basenameOf(program) === basenameOf(path) || nameOnNftBackend(basenameOf(path)) !== null ? path : program, this.vfs.readFile(program));
     const interpreter = command === null && !word.includes('/') ? this.programInterpreting(program) : null;
     if (interpreter !== null) return [...interpreter.words, path];
     if (command === null && !word.includes('/') && this.isKnownCommand(word) && this.holdsScript(path, this.vfs.readFile(path) ?? '')) return [path];
@@ -9772,7 +9772,7 @@ export class LinuxCommandExecutor {
       if (absent.has(name)) continue;
       const path = resolveExePath(name);
       if (!this.vfs.exists(path)) {
-        this.vfs.writeFile(path, shippedProgramContent(path), 0, 0, 0o022);
+        this.vfs.shipProgram(path);
       }
       this.vfs.chown(path, 0, 0);
       this.vfs.chmod(path, 0o4755);
@@ -9781,7 +9781,7 @@ export class LinuxCommandExecutor {
       const path = resolveExePath(name);
       const gid = baseGroupGid(group);
       if (gid === null) continue;
-      if (!this.vfs.exists(path)) this.vfs.writeFile(path, shippedProgramContent(path), 0, 0, 0o022);
+      if (!this.vfs.exists(path)) this.vfs.shipProgram(path);
       this.vfs.chown(path, 0, gid);
       this.vfs.chmod(path, 0o2755);
     }
@@ -9789,7 +9789,7 @@ export class LinuxCommandExecutor {
       const state = capabilitiesFromText(text);
       const encoded = state === null ? 'EINVAL' : stateToFileCapabilities(state);
       if (encoded === 'EINVAL') continue;
-      if (!this.vfs.exists(path)) this.vfs.writeFile(path, shippedProgramContent(path), 0, 0, 0o022);
+      if (!this.vfs.exists(path)) this.vfs.shipProgram(path);
       this.vfs.chmod(path, 0o755);
       this.vfs.setFileCapabilities(path, encoded);
     }

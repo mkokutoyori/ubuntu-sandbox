@@ -18,6 +18,7 @@
  * so the check is existence, never emptiness.
  */
 
+import { nameOnNftBackend } from '../alternatives/ProgramNames';
 import { shippedLinkAt } from '../system/ShippedLinks';
 
 /** Outcome shaped like the service manager's own `OperationResult`. */
@@ -284,7 +285,8 @@ export function shippedCommandAt(path: string, content: string | null): string |
   if (content === UNNAMED_STUB_CONTENT) return COMMAND_AT_PATH.get(canonicalBinPath(path)) ?? null;
   const program = /^#!\/bin\/bash\n# (\S+) binary stub\n$/.exec(content)?.[1];
   if (program === undefined) return null;
-  const name = path.slice(path.lastIndexOf('/') + 1);
+  const file = path.slice(path.lastIndexOf('/') + 1);
+  const name = nameOnNftBackend(file) ?? file;
   return STANDARD_BIN_PATHS[name] !== undefined && programFileOf(name) === programFileOf(program) ? name : program;
 }
 
