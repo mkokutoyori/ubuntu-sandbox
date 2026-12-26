@@ -24,6 +24,19 @@ function namePrintedBy(command: string, typed: string): { readonly diagnostics: 
   return NAMED_BY_FILE.has(owner) ? { diagnostics: file, help: file } : null;
 }
 
+function resigned(transcript: string, before: string, after: string): string {
+  const lines = after.split('\n');
+  let out = '';
+  let at = 0;
+  for (const [index, line] of before.split('\n').entries()) {
+    const found = line === '' ? -1 : transcript.indexOf(line, at);
+    if (found < 0) continue;
+    out += transcript.slice(at, found) + lines[index];
+    at = found + line.length;
+  }
+  return out + transcript.slice(at);
+}
+
 export function underTypedName<T extends PrintedStreams>(result: T, command: string, typed: string): T {
   const printed = namePrintedBy(command, typed);
   if (printed === null) return result;
@@ -36,6 +49,6 @@ export function underTypedName<T extends PrintedStreams>(result: T, command: str
   return {
     ...result, output,
     ...(result.stderr === undefined ? {} : { stderr: inDiagnostics(result.stderr) }),
-    ...(result.interleaved === undefined ? {} : { interleaved: inDiagnostics(result.interleaved) }),
+    ...(result.interleaved === undefined ? {} : { interleaved: resigned(result.interleaved, result.stderr ?? '', inDiagnostics(result.stderr ?? '')) }),
   };
 }

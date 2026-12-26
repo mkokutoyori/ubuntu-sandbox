@@ -1,8 +1,7 @@
 /**
  * The three printf a Debian machine carries: the bash 5.2 builtin, the dash builtin and /usr/bin/printf of coreutils.
  * Every expected answer was recorded on real programs (bash 5.2.21, dash 0.5.12, coreutils 9.4, uid 65534, LANG=C.UTF-8); the texts of
- * coreutils are those of src/printf.c at tag v8.32, those of dash of src/bltin/printf.c. The recorded name `/usr/bin/printf` is shown as
- * `printf`, the name the simulator's coreutils sign with.
+ * coreutils are those of src/printf.c at tag v8.32, those of dash of src/bltin/printf.c.
  * Discriminated on the parent commit: 34 of the 57 cases fall. The 23 that pass either way are non-regressions, nine bash lines (missing
  * format character ×3, `%5y`, `%b` with an octal, `3x`, `%.2c`, `%q`, a reused format) and fourteen dash lines (all but the `\c \E \x`
  * escapes, the range error, `abc%y` and the empty `%c`), and they witness that the lab reads both streams soundly.
@@ -34,22 +33,22 @@ const ROWS: readonly Row[] = [
   ["bash", "printf '%.2c|' ab", "a|[0]", ""],
   ["bash", "printf '%q|%q' 'a b'", "a\\ b|''[0]", ""],
   ["bash", "printf '%s|%d|%x\\n' a 1 2 b 3", "a|1|2\nb|3|0\n[0]", ""],
-  ["bash", "/usr/bin/printf 'abc%y' 1", "abc[1]", "printf: %y: invalid conversion specification"],
-  ["bash", "/usr/bin/printf '%d|%d|' q 3x", "0|3|[1]", "printf: ‘q’: expected a numeric value\nprintf: ‘3x’: value not completely converted"],
-  ["bash", "/usr/bin/printf a b", "a[0]", "printf: warning: ignoring excess arguments, starting with ‘b’"],
-  ["bash", "/usr/bin/printf", "[1]", "printf: missing operand\nTry 'printf --help' for more information."],
+  ["bash", "/usr/bin/printf 'abc%y' 1", "abc[1]", "/usr/bin/printf: %y: invalid conversion specification"],
+  ["bash", "/usr/bin/printf '%d|%d|' q 3x", "0|3|[1]", "/usr/bin/printf: ‘q’: expected a numeric value\n/usr/bin/printf: ‘3x’: value not completely converted"],
+  ["bash", "/usr/bin/printf a b", "a[0]", "/usr/bin/printf: warning: ignoring excess arguments, starting with ‘b’"],
+  ["bash", "/usr/bin/printf", "[1]", "/usr/bin/printf: missing operand\nTry '/usr/bin/printf --help' for more information."],
   ["bash", "/usr/bin/printf '%q %q' \"a b\" ''", "'a b' ''[0]", ""],
-  ["bash", "/usr/bin/printf '%5b|%b' a 'x\\ty'", "[1]", "printf: %5b: invalid conversion specification"],
+  ["bash", "/usr/bin/printf '%5b|%b' a 'x\\ty'", "[1]", "/usr/bin/printf: %5b: invalid conversion specification"],
   ["bash", "/usr/bin/printf '%s %d\\n' a", "a 0\n[0]", ""],
-  ["bash", "/usr/bin/printf '%(%Y)T' 0", "[1]", "printf: %(: invalid conversion specification"],
+  ["bash", "/usr/bin/printf '%(%Y)T' 0", "[1]", "/usr/bin/printf: %(: invalid conversion specification"],
   ["bash", "/usr/bin/printf '\\c' b", "[0]", ""],
-  ["bash", "/usr/bin/printf '%#d' 3", "[1]", "printf: %#d: invalid conversion specification"],
+  ["bash", "/usr/bin/printf '%#d' 3", "[1]", "/usr/bin/printf: %#d: invalid conversion specification"],
   ["bash", "/usr/bin/printf '%c|' '' xy | od -c", "0000000  \\0   |   x   |\n0000004\n[0]", ""],
   ["bash", "env printf 'q\\x'", "q[1]", "printf: missing hexadecimal number in escape"],
   ["bash", "/usr/bin/printf '\\E\\0101\\\"' | od -c", "0000000   \\   E  \\b   1   \"\n0000005\n[0]", ""],
-  ["bash", "/usr/bin/printf '%d' 99999999999999999999", "9223372036854775807[1]", "printf: ‘99999999999999999999’: Numerical result out of range"],
-  ["bash", "/usr/bin/printf '%.2c' ab", "[1]", "printf: %.2c: invalid conversion specification"],
-  ["bash", "/usr/bin/printf -v x", "-v[0]", "printf: warning: ignoring excess arguments, starting with ‘x’"],
+  ["bash", "/usr/bin/printf '%d' 99999999999999999999", "9223372036854775807[1]", "/usr/bin/printf: ‘99999999999999999999’: Numerical result out of range"],
+  ["bash", "/usr/bin/printf '%.2c' ab", "[1]", "/usr/bin/printf: %.2c: invalid conversion specification"],
+  ["bash", "/usr/bin/printf -v x", "-v[0]", "/usr/bin/printf: warning: ignoring excess arguments, starting with ‘x’"],
   ["dash", "printf", "[2]", "dash: 1: printf: usage: printf format [arg ...]"],
   ["dash", "printf '%5b|' 'a\\tb'", "  a\tb|[0]", ""],
   ["dash", "printf '%b' '\\0101\\101\\c' z", "AA[0]", ""],
@@ -87,11 +86,11 @@ describe('printf answers as the shell or the program that runs it', () => {
 
   it('prints its own help and version', async () => {
     expect(await server.executeCommand('/usr/bin/printf --version | head -1')).toBe('printf (GNU coreutils) 8.32');
-    expect(await server.executeCommand('/usr/bin/printf --help | head -2')).toBe('Usage: printf FORMAT [ARGUMENT]...\n  or:  printf OPTION');
+    expect(await server.executeCommand('/usr/bin/printf --help | head -2')).toBe('Usage: /usr/bin/printf FORMAT [ARGUMENT]...\n  or:  /usr/bin/printf OPTION');
   });
 
   it('keeps the output without a newline apart from the diagnostic that follows it', async () => {
     await server.executeCommand("/usr/bin/printf '%dz' q > /tmp/out 2> /tmp/err");
-    expect(await server.executeCommand('cat /tmp/out; echo; cat /tmp/err')).toBe('0z\nprintf: ‘q’: expected a numeric value');
+    expect(await server.executeCommand('cat /tmp/out; echo; cat /tmp/err')).toBe('0z\n/usr/bin/printf: ‘q’: expected a numeric value');
   });
 });
