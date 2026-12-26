@@ -107,7 +107,6 @@ const PARTITION_MAINTENANCE_OPTIONS: ReadonlySet<string> = new Set([
 const MODIFY_PARTITION_OPTIONS: ReadonlySet<string> = new Set([
   ...PARTITION_MAINTENANCE_OPTIONS, 'UNUSABLE', 'REBUILD', 'LOCAL', 'SHRINK', 'SPACE', 'COMPACT', 'COALESCE', 'SUBPARTITION', 'ADD', 'VALUES', 'ALLOCATE', 'DEALLOCATE', 'EXTENT', 'UNUSED', 'KEEP', 'INMEMORY',
 ]);
-const DEALLOCATE_OPTIONS: ReadonlySet<string> = new Set(['KEEP']);
 const INMEMORY_OPTIONS: ReadonlySet<string> = new Set([
   'MEMCOMPRESS', 'NO', 'FOR', 'DML', 'QUERY', 'CAPACITY', 'LOW', 'HIGH', 'PRIORITY', 'NONE', 'MEDIUM', 'CRITICAL', 'DISTRIBUTE', 'AUTO', 'BY', 'ROWID', 'RANGE', 'PARTITION', 'SUBPARTITION', 'DUPLICATE', 'ALL',
 ]);
@@ -2149,9 +2148,10 @@ export abstract class BaseParser {
       } else if (this.checkIdentifierOrKeyword('PARTITION')) {
         this.advance();
         const target = this.parsePartitionTarget();
+        const space = this.parseSegmentSpaceChange();
         const words = this.consumeOptions(MODIFY_PARTITION_OPTIONS).join(' ');
         const localIndexes = words === 'UNUSABLE LOCAL INDEXES' ? 'UNUSABLE' : words === 'REBUILD UNUSABLE LOCAL INDEXES' ? 'REBUILD' : undefined;
-        actions.push({ action: 'MODIFY_PARTITION', name: target.name, forExprs: target.forExprs, localIndexes });
+        actions.push({ action: 'MODIFY_PARTITION', name: target.name, forExprs: target.forExprs, localIndexes, space });
       } else if (this.checkIdentifierOrKeyword('SUBPARTITION')
           || this.checkIdentifierOrKeyword('LOB')) {
         this.consumeRestOfStatement();
@@ -2404,14 +2404,9 @@ export abstract class BaseParser {
       // no-ops since the simulator does not implement partitioning.
       this.consumeRestOfStatement();
       actions.push({ action: 'SHRINK_SPACE' });
-    } else if (this.matchWord('ALLOCATE')) {
-      this.matchWord('EXTENT');
-      this.skipParenthesised();
-      actions.push({ action: 'ALLOCATE_EXTENT' });
-    } else if (this.matchWord('DEALLOCATE')) {
-      this.matchWord('UNUSED');
-      this.consumeOptions(DEALLOCATE_OPTIONS);
-      actions.push({ action: 'DEALLOCATE_UNUSED' });
+    } else if (/^(?:DE)?ALLOCATE$/i.test(this.current().value)) {
+      const space = this.parseSegmentSpaceChange()!;
+      actions.push({ action: space.space === 'ALLOCATE' ? 'ALLOCATE_EXTENT' : 'DEALLOCATE_UNUSED', ...space });
     } else if (this.checkIdentifierOrKeyword('LOGGING') || this.checkIdentifierOrKeyword('NOLOGGING') || ['PCTFREE', 'PCTUSED', 'INITRANS', 'MAXTRANS', 'CACHE', 'NOCACHE', 'PARALLEL', 'NOPARALLEL'].includes(this.current().value.toUpperCase())) {
       const attributes: import('./ASTNode').PhysicalAttributes = {};
       this.parsePhysicalAttribute(attributes);
@@ -3017,13 +3012,17 @@ export abstract class BaseParser {
     let name = this.expectObjectName(MISSING_TABLE_NAME);
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectObjectName(MISSING_TABLE_NAME); }
     let cascade = false;
+    let reuseStorage = false;
     while (!this.isStatementBoundary()) {
       if (this.matchWord('PRESERVE') || this.matchWord('PURGE')) { this.expectKeyword('MATERIALIZED'); this.expectKeyword('VIEW'); this.expectKeyword('LOG'); }
-      else if (this.matchWord('DROP') || this.matchWord('REUSE')) this.expectKeyword('STORAGE');
+      else if (this.checkIdentifierOrKeyword('DROP') || this.checkIdentifierOrKeyword('REUSE')) {
+        reuseStorage = this.advance().value.toUpperCase() === 'REUSE';
+        this.expectKeyword('STORAGE');
+      }
       else if (this.matchWord('CASCADE')) cascade = true;
       else break;
     }
-    return { type: 'TruncateTableStatement', position: pos, schema, name, nameOffset, ...(cascade ? { cascade } : {}) };
+    return { type: 'TruncateTableStatement', position: pos, schema, name, nameOffset, ...(cascade ? { cascade } : {}), ...(reuseStorage ? { reuseStorage } : {}) };
   }
 
   // ── GRANT / REVOKE ────────────────────────────────────────────────
@@ -4210,6 +4209,29 @@ export abstract class BaseParser {
    */
   protected consumeRestNoticingUpdateIndexes(): IndexMaintenance | undefined {
     return indexMaintenance(this.consumeOptions(PARTITION_MAINTENANCE_OPTIONS).join(' '));
+  }
+
+  protected parseSegmentSpaceChange(): import('./ASTNode').SegmentSpaceChange | undefined {
+    if (this.matchWord('ALLOCATE')) {
+      this.requireSpaceWord('EXTENT');
+      return { space: 'ALLOCATE', ...(this.check(TokenType.LPAREN) ? this.parseExtentRequest() : {}) };
+    }
+    if (!this.matchWord('DEALLOCATE')) return undefined;
+    this.requireSpaceWord('UNUSED');
+    return { space: 'DEALLOCATE', ...(this.matchWord('KEEP') ? { bytes: this.parseExtentBytes() } : {}) };
+  }
+
+  protected requireSpaceWord(word: string): void {
+    this.expectWord(word);
+  }
+
+  protected parseExtentRequest(): { bytes?: number; file?: string } {
+    this.skipParenthesised();
+    return {};
+  }
+
+  protected parseExtentBytes(): number {
+    return Number(this.advance().value);
   }
 
   protected consumeOptions(vocabulary: ReadonlySet<string>): string[] {

@@ -148,7 +148,13 @@ export function indexedTableSchemaOf(index: IndexMeta, owner: string): string {
   return index.tableSchema ?? owner.toUpperCase();
 }
 
+export interface HeldExtent {
+  readonly blocks: number;
+  readonly file?: string;
+}
+
 export interface IndexPartitionState {
+  heldExtents?: readonly HeldExtent[];
   name?: string;
   tablespace?: string;
   unusable: boolean;
@@ -156,6 +162,7 @@ export interface IndexPartitionState {
 }
 
 export interface IndexMeta {
+  heldExtents?: readonly HeldExtent[];
   owner?: string;
   tableSchema?: string;
   name: string;
@@ -201,6 +208,7 @@ export interface SequenceMeta {
 }
 
 export interface TableMeta {
+  heldExtents?: readonly HeldExtent[];
   schema: string;
   name: string;
   columns: ColumnMeta[];
@@ -251,6 +259,7 @@ export interface SubpartitioningMeta {
 export type PartitionBound = CellValue | { kind: 'MAXVALUE' } | { kind: 'DEFAULT' };
 
 export interface PartitionMeta {
+  heldExtents?: readonly HeldExtent[];
   name: string;
   /** Verbatim VALUES LESS THAN / VALUES (…) clause (kept as text). */
   highValue?: string;
@@ -549,6 +558,7 @@ export abstract class BaseStorage {
   lowerHighWaterMark(schema: string, tableName: string): void {
     const table = this.getTableData(schema, tableName);
     table.meta.peakRowCount = table.rows.length;
+    delete table.meta.heldExtents;
   }
 
   truncateTable(schema: string, tableName: string): void {

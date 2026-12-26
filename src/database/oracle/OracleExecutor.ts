@@ -73,7 +73,7 @@ import type { Statement, SelectStatement, InsertStatement, UpdateStatement, Dele
   Expression, TypeSpec, IdentifierExpr, LiteralExpr, BinaryExpr, UnaryExpr, FunctionCallExpr, SequenceExpr,
   StarExpr, IsNullExpr, BetweenExpr, InExpr, TupleExpr, TableReference, LikeExpr, CaseExpr, SelectItem, SubqueryExpr,
   OrderByItem,
-  CreateSynonymStatement, DropSynonymStatement, AlterSequenceStatement, AlterIndexStatement,
+  CreateSynonymStatement, DropSynonymStatement, AlterSequenceStatement, AlterIndexStatement, SegmentSpaceChange,
   ColumnEncryptionClause, EncryptionAlgorithmName,
 } from '../engine/parser/ASTNode';
 import type { OracleStorage } from './OracleStorage';
@@ -86,7 +86,7 @@ import { indexOwnerOf, indexedTableSchemaOf, SequenceExhausted } from '../engine
 import { createSequenceMeta, alterSequenceMeta, discardSequenceCache, restartSequence } from './sequences/SequenceRules';
 import { lobViolationOf } from './executor/LobRestrictions';
 import { numericOperationsIn, numericOperandViolation, type NumericOperation } from './executor/NumericOperands';
-import { forbidsChanges, isValidated, type CellValue, type StorageRow, type RowCandidates, type ColumnEncryption, type EncryptionKeyRecord, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type PartitionMeta, type TableMeta, type TriggerMeta, type ViewMeta } from '../engine/storage/BaseStorage';
+import { forbidsChanges, isValidated, type CellValue, type HeldExtent, type StorageRow, type RowCandidates, type ColumnEncryption, type EncryptionKeyRecord, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type PartitionMeta, type TableMeta, type TriggerMeta, type ViewMeta } from '../engine/storage/BaseStorage';
 import { isCharacterType } from '../engine/catalog/DataType';
 import type { ColumnDataType } from '../engine/catalog/DataType';
 import { parseOracleType } from '../engine/catalog/DataType';
@@ -129,7 +129,8 @@ import type { NlsSettings } from './nls/NlsSettings';
 import { DEFAULT_MESSAGE_LANGUAGE } from './nls/MessageLanguage';
 import { collationFor, type Collation } from './nls/Collation';
 import { rowAddresses } from './storage/RowLocator';
-import { highWaterBlocksOf, usedBlocksOf } from './storage/SegmentCatalog';
+import { currentExtents, describeSegments, highWaterBlocksOf, tableSegments, uniformBlocksOf, usedBlocksOf, type SegmentDescription } from './storage/SegmentCatalog';
+import { blocksOf, extentUnit, requestedExtents, trimmedExtents } from './storage/HeldExtents';
 import { EXTENT_BLOCKS, SpaceQuota, type QuotaRefusal, type TableGrowth } from './storage/SpaceQuota';
 import { noteRowsBeforeFailure, rowsBeforeFailure } from '../engine/executor/FetchedBeforeFailure';
 import { PendingReferences } from './constraints/PendingReferences';
@@ -145,7 +146,7 @@ import { ConstraintValidator } from './constraints/ConstraintValidator';
 import { UserAdminExecutor } from './executor/UserAdminExecutor';
 import { SecurityDclExecutor } from './executor/SecurityDclExecutor';
 import { InstanceAdminExecutor } from './executor/InstanceAdminExecutor';
-import { ROW_FOOTPRINT_BYTES } from './views/_fileSize';
+import { DEFAULT_BLOCK_SIZE, TABLESPACE_FILE_HEADER_BYTES, ROW_FOOTPRINT_BYTES } from './views/_fileSize';
 import { CallResourceBudget, SessionResourceMeter, type ResourceLimits } from './executor/CallResourceBudget';
 import { liveInternalIds, unusedColumnName } from './UnusedColumns';
 import { unqualifiedTypeName } from './executor/DatetimeArithmetic';
@@ -159,7 +160,6 @@ import { addsPlainColumnsOnly, leadingOperandOffset, rawTransactionId, VERSION_P
 import { numberStoredRows, serialOf } from '../engine/storage/RowIdentity';
 import { renderRedoStream } from './storage/RedoStream';
 import { segmentChanges } from './storage/SegmentRedo';
-import { describeSegments } from './storage/SegmentCatalog';
 import { PartitionAdmin } from './partitioning/PartitionAdmin';
 import { locatePartition } from './partitioning/PartitionRouter';
 
@@ -8681,8 +8681,19 @@ export class OracleExecutor extends BaseExecutor {
     const truncated = this.truncationOrder(schema, tableName, stmt.cascade === true, stmt.nameOffset);
     for (const table of truncated) this.requireNoReadOnlyConstraint(this.requireTableMeta(schema, table));
     for (const table of truncated) this.requireDecipherable(schema, table);
-    for (const table of truncated) this.storage.truncateTable(schema, table);
+    for (const table of truncated) this.emptyTable(schema, table, stmt.reuseStorage === true);
     return emptyResult('Table truncated.');
+  }
+
+  private emptyTable(schema: string, name: string, keepsExtents: boolean): void {
+    const table = this.requireTableMeta(schema, name);
+    const holders = [table, ...this.storage.getIndexes(schema, name).filter(index => !index.local), ...(table.partitioning?.partitions ?? [])];
+    const segments = keepsExtents ? tableSegments(this.storage, table) : [];
+    this.storage.truncateTable(schema, name);
+    for (const holder of holders) {
+      const kept = segments.find(segment => (segment.partition ?? segment.name) === holder.name && segment.type !== 'INDEX PARTITION');
+      if (kept === undefined) delete holder.heldExtents; else holder.heldExtents = currentExtents(kept);
+    }
   }
 
   private requireNoVirtualReference(virtual: { text: string } | undefined, existing: StorageColMeta[]): void {
@@ -9069,12 +9080,8 @@ export class OracleExecutor extends BaseExecutor {
       } else if (action.action === 'READ_ONLY') {
         const target = this.requireTableMeta(schema, tableName);
         if (action.readOnly) target.readOnly = true; else delete target.readOnly;
-      } else if (action.action === 'ALLOCATE_EXTENT') {
-        const meta = this.requireTableMeta(schema, tableName);
-        this.requireRoom(schema, this.storage.tablespaceOf(meta), EXTENT_BLOCKS);
-        meta.segmentCreated = true;
-      } else if (action.action === 'DEALLOCATE_UNUSED') {
-        this.requireTableMeta(schema, tableName);
+      } else if (action.action === 'ALLOCATE_EXTENT' || action.action === 'DEALLOCATE_UNUSED') {
+        this.changeTableSpace(this.requireTableMeta(schema, tableName), action);
       } else if (action.action === 'PHYSICAL') {
         const target = this.requireTableMeta(schema, tableName);
         target.physical = { ...target.physical, ...action.attributes };
@@ -9111,6 +9118,7 @@ export class OracleExecutor extends BaseExecutor {
       } else if (action.action === 'MODIFY_PARTITION') {
         const meta = this.requireTableMeta(schema, tableName);
         const partition = this.partitions.partitionAt(meta, action.name, action.forExprs);
+        if (action.space !== undefined) this.changeSpaceOf(meta, partition, partition, { owner: schema, name: tableName, type: 'TABLE PARTITION', partition: partition.name }, action.space);
         if (action.localIndexes !== undefined) this.changeLocalIndexes(meta, partition.name, action.localIndexes === 'UNUSABLE');
       } else if (action.action === 'MOVE_PARTITION') {
         const meta = this.requireTableMeta(schema, tableName);
@@ -10457,6 +10465,86 @@ export class OracleExecutor extends BaseExecutor {
     };
   }
 
+  private changeTableSpace(meta: TableMeta, change: SegmentSpaceChange): void {
+    if (meta.temporary === true) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_14451);
+    const segment = { owner: meta.schema, name: meta.name };
+    if (meta.partitioning === undefined) return this.changeSpaceOf(meta, meta, meta, { ...segment, type: 'TABLE' }, change);
+    if (change.space === 'ALLOCATE') throw this.positionedFailure(this.offsetOfWord(meta.name, 0) ?? 0, ORACLE_ERRORS.ORA_14254);
+    for (const partition of meta.partitioning.partitions) this.changeSpaceOf(meta, partition, partition, { ...segment, type: 'TABLE PARTITION', partition: partition.name }, change);
+  }
+
+  private changeIndexSpace(stmt: AlterIndexStatement, target: IndexMeta, table: TableMeta, owner: string, change: SegmentSpaceChange): ResultSet {
+    const name = target.name;
+    if (!target.local) this.changeSpaceOf(table, target, null, { owner, name, type: 'INDEX' }, change);
+    else {
+      if (stmt.partition === undefined && change.space === 'ALLOCATE') throw this.positionedFailure(this.offsetOfWord(name, 0) ?? 0, ORACLE_ERRORS.ORA_14195);
+      const written = stmt.partition?.toUpperCase();
+      const concerned = indexPartitions(target, table).filter(partition => written === undefined || partition.name === written);
+      if (concerned.length === 0) throw this.positionedFailure(stmt.partitionAt ?? 0, ORACLE_ERRORS.ORA_02149);
+      for (const partition of concerned) {
+        const state: { heldExtents?: readonly HeldExtent[] } = { heldExtents: target.partitionStates?.[partition.tablePartition.name]?.heldExtents };
+        this.changeSpaceOf(table, state, null, { owner, name, type: 'INDEX PARTITION', partition: partition.name }, change);
+        changeIndexPartitions(target, table, { heldExtents: state.heldExtents }, candidate => candidate.name === partition.name);
+      }
+    }
+    return emptyResult('Index altered.');
+  }
+
+  private changeSpaceOf(
+    table: TableMeta, holder: { heldExtents?: readonly HeldExtent[] }, created: { segmentCreated?: boolean } | null,
+    identity: Pick<SegmentDescription, 'owner' | 'name' | 'type' | 'partition'>, change: SegmentSpaceChange,
+  ): void {
+    const segmentOf = (): SegmentDescription | undefined => tableSegments(this.storage, table)
+      .find(({ owner, name, type, partition }) => owner === identity.owner && name === identity.name && type === identity.type && partition === identity.partition);
+    if (change.space === 'DEALLOCATE') {
+      const segment = segmentOf();
+      if (segment === undefined) return;
+      const kept = segment.usedBlocks + Math.ceil((change.bytes ?? 0) / DEFAULT_BLOCK_SIZE);
+      holder.heldExtents = trimmedExtents(currentExtents(segment), kept, uniformBlocksOf(this.storage, segment.tablespace));
+      return;
+    }
+    if (created === null && segmentOf() === undefined) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_14220);
+    const before = created?.segmentCreated;
+    const existed = segmentOf() !== undefined;
+    if (created !== null) created.segmentCreated = true;
+    try {
+      if (!existed) this.requireInitialExtent(segmentOf()!, created!);
+      this.allocateExtentsTo(holder, segmentOf()!, change);
+    } catch (error) {
+      if (created !== null) created.segmentCreated = before;
+      throw error;
+    }
+  }
+
+  private requireInitialExtent({ tablespace, extentBlocks }: SegmentDescription, created: { segmentCreated?: boolean }): void {
+    created.segmentCreated = undefined;
+    const bytes = extentBlocks[0] * DEFAULT_BLOCK_SIZE;
+    const home = this.storage.getTablespace(tablespace);
+    const fitsInOneFile = home === undefined || home.datafiles.some(file => this.storage.datafileMaxBytes(file, home.bigfile) >= bytes + TABLESPACE_FILE_HEADER_BYTES);
+    const room = fitsInOneFile && this.storage.reserveTablespaceSpace(tablespace, bytes).ok;
+    created.segmentCreated = true;
+    if (room) return;
+    throw this.positionedFailure(0, ORACLE_ERRORS.ORA_01658, tablespace);
+  }
+
+  private allocateExtentsTo(holder: { heldExtents?: readonly HeldExtent[] }, segment: SegmentDescription, change: SegmentSpaceChange): void {
+    const { owner, name, partition, tablespace } = segment;
+    if (change.file !== undefined && !this.storage.getTablespace(tablespace)?.datafiles.some(({ path }) => path === change.file)) {
+      throw this.positionedFailure(0, ORACLE_ERRORS.ORA_03283, change.file);
+    }
+    const uniform = uniformBlocksOf(this.storage, tablespace);
+    const current = currentExtents(segment);
+    const wanted = Math.ceil((change.bytes ?? 0) / DEFAULT_BLOCK_SIZE);
+    const added = requestedExtents(blocksOf(current), wanted, uniform).map((blocks): HeldExtent => (change.file === undefined ? { blocks } : { blocks, file: change.file }));
+    this.requireRoom(owner, tablespace, blocksOf(added));
+    if (!this.storage.reserveTablespaceSpace(tablespace, blocksOf(added) * DEFAULT_BLOCK_SIZE).ok) {
+      const unit = String(extentUnit(blocksOf(current), wanted, uniform));
+      if (partition !== undefined) throw this.positionedFailure(0, segment.type.startsWith('INDEX') ? ORACLE_ERRORS.ORA_01683 : ORACLE_ERRORS.ORA_01688, owner, name, partition, unit, tablespace);
+      throw this.positionedFailure(0, segment.type === 'INDEX' ? ORACLE_ERRORS.ORA_01654 : ORACLE_ERRORS.ORA_01653, owner, name, unit, tablespace);
+    }
+    holder.heldExtents = [...current, ...added];
+  }
+
   private alterIndexPartition(stmt: AlterIndexStatement, target: IndexMeta, tableSchema: string): ResultSet {
     if (!target.local) throw this.positionedFailure(this.offsetOfWord(target.name, 0) ?? 0, ORACLE_ERRORS.ORA_14075);
     const table = this.requireTableMeta(tableSchema, target.tableName);
@@ -10466,7 +10554,7 @@ export class OracleExecutor extends BaseExecutor {
     if (written !== undefined && !indexPartitions(target, table).some(({ name }) => name === written)) throw this.positionedFailure(stmt.partitionAt ?? 0, ORACLE_ERRORS.ORA_02149);
     this.requireTablespace(stmt.tablespace, stmt.tablespaceAt);
     const change = stmt.action === 'RENAME_PARTITION' ? { name: stmt.newName!.toUpperCase() }
-      : stmt.action === 'REBUILD' ? { unusable: false, ...(stmt.tablespace === undefined ? {} : { tablespace: stmt.tablespace.toUpperCase() }) } : { unusable: true };
+      : stmt.action === 'REBUILD' ? { unusable: false, heldExtents: undefined, ...(stmt.tablespace === undefined ? {} : { tablespace: stmt.tablespace.toUpperCase() }) } : { unusable: true };
     changeIndexPartitions(target, table, change, ({ name }) => written === undefined || name === written);
     return emptyResult('Index altered.');
   }
@@ -10557,6 +10645,7 @@ export class OracleExecutor extends BaseExecutor {
     const tableSchema = indexedTableSchemaOf(target, schema);
     this.invalidateCursorsOn(tableSchema, target.tableName);
     if (stmt.action === 'INVALID_OPTION') refuseIndex(ORACLE_ERRORS.ORA_02243);
+    if (stmt.space !== undefined && stmt.subpartition !== true) return this.changeIndexSpace(stmt, target, this.requireTableMeta(tableSchema, target.tableName), schema, stmt.space);
     if (stmt.partition !== undefined || (stmt.action === 'UNUSABLE' && target.local)) return this.alterIndexPartition(stmt, target, tableSchema);
     if (stmt.action === 'REBUILD') {
       if (target.local) throw this.positionedFailure(this.offsetOfWord(target.name, 0) ?? 0, ORACLE_ERRORS.ORA_14086);
@@ -10571,6 +10660,7 @@ export class OracleExecutor extends BaseExecutor {
       if (stmt.reverse !== undefined) target.reverse = stmt.reverse;
       if (stmt.physical) Object.assign(target, this.indexPhysical(stmt.physical));
       target.unusable = false;
+      delete target.heldExtents;
       if (!this.instance.statistics?.lockedStattype(indexedTableSchemaOf(target, schema), target.tableName)) this.instance.statistics?.gatherIndexStats(schema, target.name);
       return emptyResult('Index altered.');
     }

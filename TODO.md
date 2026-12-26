@@ -6865,7 +6865,7 @@ Measured by running 20 BACKUP forms on one tablespace in the container `ora` and
 
 - [oracle-index-stats] Measured on Oracle Free 23.26.4 (battery b26): `ANALYZE INDEX i VALIDATE STRUCTURE` fills the session view INDEX_STATS (NAME, HEIGHT, LF_ROWS, DISTINCT_KEYS, ...); the simulator accepts the statement and answers ORA-00942 on INDEX_STATS. The physical columns (LF_BLKS, BTREE_SPACE, PCT_USED...) depend on a block layout the simulator does not model; HEIGHT, LF_ROWS, DISTINCT_KEYS, MOST_REPEATED_KEY could be derived from the rows.
 
-- [oracle-segment-extents] Measured on Oracle Free 23.26.4 (battery b27): `ALTER TABLE t ALLOCATE EXTENT` adds an extent (USER_EXTENTS count 2 after it, 1 before); the simulator only marks the segment created and keeps one extent. USER_TABLES.BLOCKS/EMPTY_BLOCKS after ANALYZE of a 1000-row table of 58-byte rows are 13/3 on Oracle and 9/6 here (same total, the block model puts the high-water mark lower).
+- [oracle-segment-extents] Measured on Oracle Free 23.26.4 (battery b27): USER_TABLES.BLOCKS/EMPTY_BLOCKS after ANALYZE of a 1000-row table of 58-byte rows are 13/3 on Oracle and 9/6 here (same total, the block model puts the high-water mark lower).
 
 - [oracle-cross-schema-privileges] Measured on Oracle Free 23.26.4 (battery b34, a user holding INSERT only on another schema's table): `CREATE INDEX zi ON owner.t (id)` is ORA-41900 `missing INDEX privilege on "OWNER"."T"` (caret under `t`); the simulator ignores the schema of the table in CREATE INDEX (the index and the table are looked up in the current user's schema, ORA-00942 on `"CURRENT_USER"."T"`). `SELECT ... FOR UPDATE` without SELECT is ORA-41900 naming SELECT (the simulator names READ); `FLASHBACK TABLE owner.t TO BEFORE DROP` is ORA-01031 before the recycle bin is consulted (the simulator answers ORA-38305).
 
@@ -7823,9 +7823,3 @@ edition = ezz` change `SYS_CONTEXT('USERENV','CURRENT_EDITION_NAME')`, `create c
 qui porte une table repond `ORA-00951`. Le simulateur refuse les trois creations en `ORA-00901` et les suppressions en `ORA-00950`. **Pourquoi ce n'est pas ferme** : une
 edition demande de versionner chaque vue, synonyme et unite PL/SQL ; une grappe demande un segment partage par plusieurs tables. Un chantier par objet, a mener dans
 son propre lot.
-
-### [oracle] `ALTER TABLE t ALLOCATE EXTENT (DATAFILE '...')` n'enregistre pas le fichier
-
-**Mesure** (19.3 reelle) : apres cette commande, `ALTER TABLESPACE ... DROP DATAFILE` de ce fichier repond `ORA-03262: the file is non-empty`. Le simulateur accepte la
-commande sans ajouter d'etendue (voir aussi `[oracle-segment-extents]`), donc le fichier part. **Bloque par** : le modele des etendues derive leur place du volume de la
-table, il ne garde pas d'etendue demandee a la main.

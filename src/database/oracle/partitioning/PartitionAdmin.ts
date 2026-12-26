@@ -377,7 +377,10 @@ export class PartitionAdmin {
     this.requirePartitioned(meta);
     const partitions = (forExprs ? [undefined] : names).map(name => this.partitionAt(meta, name, forExprs));
     const heldRows = partitions.some(partition => this.holdsRows(meta, schema, table, partition));
-    for (const partition of partitions) this.removeRows(meta, schema, table, meta.partitioning!.partitions.indexOf(partition));
+    for (const partition of partitions) {
+      this.removeRows(meta, schema, table, meta.partitioning!.partitions.indexOf(partition));
+      delete partition.heldExtents;
+    }
     return { names: partitions.map(partition => partition.name), heldRows };
   }
 
@@ -394,6 +397,7 @@ export class PartitionAdmin {
     this.requirePartitioned(meta);
     const partition = this.partitionAt(meta, name, forExprs);
     if (tablespace) partition.tablespace = tablespace.toUpperCase();
+    delete partition.heldExtents;
     return partition;
   }
 
