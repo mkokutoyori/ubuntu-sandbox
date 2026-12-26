@@ -5,9 +5,10 @@ import { writtenName } from '../naming/QuotedNames';
 import type { AssignTarget, Block, CallArg, CursorDecl, Declaration, ExceptionHandler, Expr, Stmt, SubprogramDecl, TypeRef } from './PlsqlAst';
 import { findPredefinedException } from './PlsqlException';
 import { refusedTargetText } from './assignmentTargetText';
-import { INCOMPLETE_NAME, OPAQUE_NAME, type Components, type DeclaredName, type DeclaredState, type SemanticScope } from './SemanticScope';
+import { INCOMPLETE_NAME, OPAQUE_NAME, type Components, type DeclaredName, type DeclaredState, type Nature, type SemanticScope } from './SemanticScope';
+import { natureOfType, ValueTyping, type TypeFault } from './SemanticTypes';
 import { PUBLIC_TYPE_CONSTRUCTORS, SQL_ONLY_FUNCTIONS, STANDARD_FUNCTIONS, STANDARD_TYPES } from './standardFunctions';
-import type { FormalArgument, StaticSqlDictionary } from './StaticSqlCheck';
+import { selectedColumnNames, type FormalArgument, type StaticSqlDictionary } from './StaticSqlCheck';
 
 interface LocatedText {
   readonly text: string;
@@ -47,7 +48,7 @@ type HandlerOwner = { readonly ignored: 'unit' } | { readonly ignored: 'Item' | 
 
 export const PSEUDO_NAMES: ReadonlySet<string> = new Set(['SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'USER', 'UID', 'SQLCODE', 'SQLERRM', 'ROWNUM', 'LEVEL', 'TRUE', 'FALSE', 'NULL', 'DBTIMEZONE', 'SESSIONTIMEZONE', 'SQL', 'DEFAULT', 'YEAR', 'MONTH', 'DAY', 'HOUR', 'MINUTE', 'SECOND']);
 const STANDALONE_CALLS = new Set(['RAISE_APPLICATION_ERROR', 'COMMIT', 'ROLLBACK', 'SAVEPOINT', 'NULL', 'SET', 'PIPE']);
-const CURSOR_STATEMENTS = new Set(['open', 'fetch', 'close']);
+const SQL_STATEMENTS = new Set(['open', 'fetch', 'close', 'selectInto']);
 const NAMED_PARTS = 2;
 const PLAIN_NAME = /^[A-Z\uE000-\uEFFF][\w$#\uE000-\uEFFF]*$/;
 
@@ -82,6 +83,10 @@ function wrongArguments(name: string, offset: number): SemanticRefusal {
   return new SemanticRefusal(oracleError(ORACLE_ERRORS.PLS_00306, writtenName(name)), offset);
 }
 
+function refuseFault(fault: TypeFault | null): void {
+  if (fault !== null) throw new SemanticRefusal(fault.text, fault.offset);
+}
+
 const FAULT_TEMPLATES: Readonly<Record<Exclude<PackageCallFault, 'missing' | 'not-a-function'>, string>> = {
   'not-a-procedure': ORACLE_ERRORS.PLS_00221,
   'no-function': ORACLE_ERRORS.PLS_00222,
@@ -95,6 +100,8 @@ class SemanticNames {
   private readonly unread = new Set<Stmt>();
   private loops = 0;
   private returnsValue = false;
+  private returned: Nature | undefined;
+  private readonly typing = new ValueTyping(name => this.settings.dictionary.returnType?.(name) ?? null);
   private readonly failures: SemanticFailure[] = [];
 
   constructor(private readonly settings: SemanticSettings) {}
@@ -149,14 +156,16 @@ class SemanticNames {
     if (declaration.block === null) return;
     const inner = new Map(scope);
     for (const parameter of declaration.params) {
-      inner.set(parameter.name.toUpperCase(), { components: this.componentsOf(parameter.type, scope), role: parameter.mode === 'IN' ? 'read-only' : 'variable' });
+      inner.set(parameter.name.toUpperCase(), { components: this.componentsOf(parameter.type, scope), role: parameter.mode === 'IN' ? 'read-only' : 'variable', nature: natureOfType(parameter.type, scope) });
     }
-    const { loops, returnsValue } = this;
+    const { loops, returnsValue, returned } = this;
+    this.returned = natureOfType(declaration.returnType, scope);
     this.loops = 0;
     this.returnsValue = declaration.isFunction;
     this.block(declaration.block, inner, owner);
     this.loops = loops;
     this.returnsValue = returnsValue;
+    this.returned = returned;
   }
 
   private handlers(handlers: readonly ExceptionHandler[], scope: SemanticScope, owner: HandlerOwner): void {
@@ -233,9 +242,9 @@ class SemanticNames {
 
   private declaredName(declaration: Exclude<Declaration, { kind: 'pragma' | 'pragma_exception_init' }>, scope: SemanticScope, repeated: boolean): DeclaredName {
     switch (declaration.kind) {
-      case 'var': return { components: this.componentsOf(declaration.type, scope), role: declaration.constant ? 'read-only' : 'variable', nameAt: declaration.nameAt };
+      case 'var': return { components: this.componentsOf(declaration.type, scope), role: declaration.constant ? 'read-only' : 'variable', nature: natureOfType(declaration.type, scope), notNull: declaration.notNull || declaration.type.notNull === true, nameAt: declaration.nameAt };
       case 'exception': return { components: null, role: 'exception' };
-      case 'subprogram': return { components: null, role: 'subprogram', ...(repeated ? {} : { params: declaration.params }) };
+      case 'subprogram': return { components: null, role: 'subprogram', nature: natureOfType(declaration.returnType, scope), ...(repeated ? {} : { params: declaration.params }) };
       case 'cursor': this.cursors.set(declaration.name.toUpperCase(), declaration); return OPAQUE_NAME;
       default: return declaration.def.form === 'record' ? { components: new Set(declaration.def.fields.map(field => field.name.toUpperCase())) } : OPAQUE_NAME;
     }
@@ -262,6 +271,7 @@ class SemanticNames {
   private typed(declared: { readonly type: TypeRef; readonly init: Expr | null }, scope: SemanticScope): void {
     this.type(declared.type, scope);
     this.expression(declared.init, scope);
+    this.expect(declared.init, natureOfType(declared.type, scope), scope);
   }
 
   private type(type: TypeRef, scope: SemanticScope): void {
@@ -308,15 +318,27 @@ class SemanticNames {
   private componentsOf(type: TypeRef, scope: SemanticScope): Components {
     if (type.anchored === undefined) return scope.get(type.name.toUpperCase())?.components ?? null;
     const parts = type.anchored.target.split('.');
+    const cursor = parts.length === 1 ? this.cursors.get(parts[0]) : undefined;
+    if (cursor !== undefined) return this.queryComponents(cursor.query);
     if (type.anchored.kind === 'TYPE') return parts.length === 1 ? scope.get(parts[0])?.components ?? null : null;
     if (parts.length === 1 && scope.has(parts[0])) return null;
     const columns = this.settings.dictionary.columns(parts.length > 1 ? parts[0] : null, parts[parts.length - 1]);
     return columns === null ? null : new Set(columns);
   }
 
+  private queryComponents(query: string): Components {
+    const names = selectedColumnNames(query, this.settings.dictionary);
+    return names === null ? null : new Set(names);
+  }
+
+  private loopRecord(statement: Extract<Stmt, { kind: 'forCursor' }>): DeclaredName {
+    const query = statement.query ?? (statement.cursorName === null ? undefined : this.cursors.get(statement.cursorName.toUpperCase())?.query);
+    return query === undefined ? OPAQUE_NAME : { components: this.queryComponents(query) };
+  }
+
   private statements(statements: readonly Stmt[], scope: SemanticScope): void {
     for (const statement of statements) {
-      const read = this.attempt(() => this.own(statement, scope), statement.at ?? 0, CURSOR_STATEMENTS.has(statement.kind) ? 'SQL Statement' : 'Statement');
+      const read = this.attempt(() => this.own(statement, scope), statement.at ?? 0, SQL_STATEMENTS.has(statement.kind) ? 'SQL Statement' : 'Statement');
       if (read) this.nested(statement, scope);
       else this.skip(nestedStatements(statement));
     }
@@ -325,18 +347,18 @@ class SemanticNames {
   private nested(statement: Stmt, scope: SemanticScope): void {
     switch (statement.kind) {
       case 'block': this.block(statement, scope, { ignored: 'Statement', at: statement.at ?? 0 }); return;
-      case 'if': this.branches(statement.branches.map(({ cond, body }) => ({ test: cond, body })), statement.elseBody, statement.at, scope); return;
-      case 'case': this.branches(statement.whens.map(({ match, body }) => ({ test: match, body })), statement.elseBody, statement.at, scope); return;
+      case 'if': this.branches(statement.branches.map(({ cond, body }) => ({ test: cond, body })), statement.elseBody, statement.at, scope, true); return;
+      case 'case': this.branches(statement.whens.map(({ match, body }) => ({ test: match, body })), statement.elseBody, statement.at, scope, statement.selector === null); return;
       case 'loop': case 'while': this.loop(statement.body, this.with(scope, statement.label)); return;
-      case 'forNum': this.loop(statement.body, this.with(scope, statement.label).set(statement.varName.toUpperCase(), { components: null, role: 'read-only' })); return;
-      case 'forCursor': this.loop(statement.body, this.with(scope, statement.label, statement.varName)); return;
+      case 'forNum': this.loop(statement.body, this.with(scope, statement.label).set(statement.varName.toUpperCase(), { components: null, role: 'read-only', nature: 'scalar' })); return;
+      case 'forCursor': this.loop(statement.body, this.with(scope, statement.label).set(statement.varName.toUpperCase(), this.loopRecord(statement))); return;
       default:
     }
   }
 
-  private branches(branches: readonly { readonly test: Expr; readonly body: readonly Stmt[] }[], otherwise: readonly Stmt[] | null, at: number | undefined, scope: SemanticScope): void {
+  private branches(branches: readonly { readonly test: Expr; readonly body: readonly Stmt[] }[], otherwise: readonly Stmt[] | null, at: number | undefined, scope: SemanticScope, tested: boolean): void {
     for (const [index, branch] of branches.entries()) {
-      if (!this.attempt(() => this.expression(branch.test, scope), at ?? 0, 'Statement', true)) {
+      if (!this.attempt(() => (tested ? this.condition(branch.test, scope) : this.expression(branch.test, scope)), at ?? 0, 'Statement', true)) {
         this.skip([...branches.slice(index).flatMap(({ body }) => body), ...(otherwise ?? [])]);
         return;
       }
@@ -357,7 +379,13 @@ class SemanticNames {
 
   private own(statement: Stmt, scope: SemanticScope): void {
     switch (statement.kind) {
-      case 'assign': this.target(statement.target, scope); this.expression(statement.value, scope); return;
+      case 'assign': this.target(statement.target, scope); this.expression(statement.value, scope);
+        if (statement.target.kind === 'ident') {
+          const assigned = scope.get(statement.target.name.toUpperCase());
+          if (assigned?.notNull === true && statement.value.kind === 'null' && statement.value.at !== undefined) throw new SemanticRefusal(ORACLE_ERRORS.PLS_00382, statement.value.at);
+          this.expect(statement.value, assigned?.nature, scope);
+        }
+        return;
       case 'call':
         this.callee(statement.name.toUpperCase(), statement.offset, scope, true);
         this.ambiguous(statement.name.toUpperCase(), statement.args, statement.offset);
@@ -366,22 +394,33 @@ class SemanticNames {
         return;
       case 'raise': if (statement.name !== null) this.exceptionName(statement.name.toUpperCase(), statement.nameAt, scope, false); return;
       case 'case': this.expression(statement.selector, scope); return;
-      case 'while': this.expression(statement.cond, scope); return;
+      case 'while': this.condition(statement.cond, scope); return;
       case 'forNum': this.expression(statement.low, scope); this.expression(statement.high, scope); return;
       case 'exit': case 'continue':
         if (this.loops === 0 && statement.at !== undefined) throw new SemanticRefusal(ORACLE_ERRORS.PLS_00376, statement.at);
-        this.expression(statement.when, scope); return;
+        if (statement.when !== null) this.condition(statement.when, scope); return;
       case 'return':
         if (statement.value !== null && !this.returnsValue && statement.at !== undefined) throw new SemanticRefusal(ORACLE_ERRORS.PLS_00372, statement.at);
-        this.expression(statement.value, scope); return;
+        this.expression(statement.value, scope);
+        this.expect(statement.value, this.returned, scope); return;
       case 'forCursor': if (statement.cursorName !== null) this.cursor(statement.cursorName, statement.cursorAt, scope, statement.args, statement.cursorAt); return;
       case 'open': this.cursor(statement.cursorName, statement.cursorAt, scope, statement.args, statement.at); return;
       case 'close': this.cursor(statement.cursorName, statement.cursorAt, scope); return;
       case 'fetch':
         this.cursor(statement.cursorName, statement.cursorAt, scope);
         for (const target of statement.intoTargets) this.target(target, scope); return;
+      case 'selectInto': refuseFault(statement.refusal ?? null); return;
       default:
     }
+  }
+
+  private condition(test: Expr, scope: SemanticScope): void {
+    this.expression(test, scope);
+    this.expect(test, 'boolean', scope);
+  }
+
+  private expect(value: Expr | null, nature: Nature | undefined, scope: SemanticScope): void {
+    if (!this.settings.packageMember) refuseFault(this.typing.expectNature(value, nature, scope));
   }
 
   private cursor(written: string, offset: number | undefined, scope: SemanticScope, args?: readonly CallArg[], missingAt?: number): void {
@@ -452,6 +491,7 @@ class SemanticNames {
     this.requireUsable(parts[0], offset, scope);
     this.requireExecutable(name, offset, scope);
     if (parts.length === 2 && !scope.has(parts[0]) && this.packageLacks(parts[0], parts[1], scope)) throw missingComponent(parts[1], offset + parts[0].length + 1);
+    if (statement && !scope.has(name) && (STANDARD_FUNCTIONS.has(name) || PSEUDO_NAMES.has(name) || name === 'DECODE')) throw new SemanticRefusal(oracleError(ORACLE_ERRORS.PLS_00221, name), offset);
     if (this.declares(parts[0], scope)) return;
     if (parts.length === 1) {
       if (!statement && SQL_ONLY_FUNCTIONS.has(name)) throw new SemanticRefusal(oracleError(ORACLE_ERRORS.PLS_00204, name), offset);
@@ -462,6 +502,7 @@ class SemanticNames {
   }
 
   private arguments(name: string, offset: number | undefined, given: readonly CallArg[], use: PackageUse, scope: SemanticScope): void {
+    if (!this.settings.packageMember) refuseFault(this.typing.argumentFault(name, offset, given, scope));
     this.suppliedPackage(name, offset, given, use, scope);
     this.requirePositionalFirst(given);
     if (offset === undefined) return;
@@ -469,6 +510,7 @@ class SemanticNames {
     const formals: readonly FormalArgument[] | null = scope.has(own) ? scope.get(own)!.params ?? null : this.settings.dictionary.callModes?.(name, given) ?? null;
     const refused = given.flatMap((argument, index): LocatedText[] => {
       const formal = argument.name === null ? formals?.[index] : formals?.find(candidate => candidate.name.toUpperCase() === argument.name!.toUpperCase());
+      if (formal?.type?.notNull === true && argument.value.kind === 'null' && argument.at !== undefined) return [{ text: ORACLE_ERRORS.PLS_00567, offset: argument.at }];
       if (formal === undefined || formal.mode === 'IN' || argument.at === undefined || this.assignable(argument.value, scope)) return [];
       const text = refusedTargetText(argument.value, PSEUDO_NAMES, argument.written);
       return text === null ? [] : [{ text: notATarget(text), offset: argument.name === null && argument.value.kind === 'member' ? argument.value.at ?? argument.at : argument.at }];
@@ -538,14 +580,17 @@ class SemanticNames {
         this.arguments(expression.name.toUpperCase(), expression.at, expression.args, 'expression', scope);
         return;
       case 'index': this.expression(expression.collection, scope); this.expression(expression.index, scope); return;
-      case 'unary': case 'isnull': this.expression(expression.operand, scope); return;
-      case 'binary': this.expression(expression.left, scope); this.expression(expression.right, scope); return;
+      case 'unary': case 'isnull': this.expression(expression.operand, scope); refuseFault(this.typing.operandFault(expression, scope)); return;
+      case 'binary': this.expression(expression.left, scope); this.expression(expression.right, scope); refuseFault(this.typing.operandFault(expression, scope)); return;
       case 'between': this.expression(expression.operand, scope); this.expression(expression.low, scope); this.expression(expression.high, scope); return;
       case 'in': this.expression(expression.operand, scope); for (const item of expression.list) this.expression(item, scope); return;
       case 'like': this.expression(expression.operand, scope); this.expression(expression.pattern, scope); this.expression(expression.escape, scope); return;
       case 'case':
         this.expression(expression.selector, scope);
-        for (const branch of expression.whens) { this.expression(branch.when, scope); this.expression(branch.then, scope); }
+        for (const branch of expression.whens) {
+          if (expression.selector === null) this.condition(branch.when, scope); else this.expression(branch.when, scope);
+          this.expression(branch.then, scope);
+        }
         this.expression(expression.elseExpr, scope);
         return;
       default:

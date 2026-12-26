@@ -236,7 +236,7 @@ root@srv-logs:/var/log/machines# dd if=/dev/zero of=/var/log/gros.log bs=1M
 dd: error writing '/var/log/gros.log': No space left on device
 49144+0 records in
 49143+0 records out
-51530278255 bytes (52 GB, 48 GiB) copied, 0.000560891 s, 91.9 TB/s
+51530278249 bytes (52 GB, 48 GiB) copied, 0.000666278 s, 77.3 TB/s
 root@srv-logs:/var/log/machines# df -h /var/log
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/sda1        48G   48G     0 100% /

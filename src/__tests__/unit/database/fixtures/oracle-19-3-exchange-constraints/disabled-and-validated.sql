@@ -1,0 +1,68 @@
+set lines 140 pages 100
+col constraint_name format a12
+col index_name format a12
+create user zerr identified by "Zerr#2026x" quota unlimited on users;
+create table zerr.zt (id number constraint tpk primary key, n number, v varchar2(5));
+create table zerr.zp (k number primary key);
+insert into zerr.zt select level, level, 'v' from dual connect by level < 4;
+insert into zerr.zp select level from dual connect by level < 4;
+commit;
+alter table zerr.zt add constraint u1 unique (n) disable validate;
+select constraint_name, constraint_type, status, validated, index_name from dba_constraints where owner = 'ZERR' and table_name = 'ZT' and generated = 'USER NAME' order by 1;
+select index_name from dba_indexes where owner = 'ZERR' and table_name = 'ZT';
+insert into zerr.zt values (4, 4, 'v');
+insert into zerr.zt select 4, 4, 'v' from dual where 1 = 0;
+update zerr.zt set v = 'w';
+update zerr.zt set v = 'w' where id = 99;
+delete from zerr.zt where id = 1;
+merge into zerr.zt using dual on (zt.id = 1) when matched then update set v = 'x';
+select count(*) from zerr.zt;
+select * from zerr.zt where id = 1 for update;
+lock table zerr.zt in exclusive mode;
+alter table zerr.zt add x number;
+alter table zerr.zt add y number default 5 not null;
+alter table zerr.zt drop column x;
+create index zerr.zti on zerr.zt (v);
+truncate table zerr.zt;
+alter table zerr.zt modify constraint u1 enable novalidate;
+insert into zerr.zt (id, n) values (4, 4);
+alter table zerr.zt modify constraint u1 disable novalidate;
+insert into zerr.zt (id, n) values (5, 4);
+alter table zerr.zt modify constraint u1 disable validate;
+alter table zerr.zt drop constraint u1;
+delete from zerr.zt where id = 5;
+alter table zerr.zt add constraint c1 check (n > 0) disable validate;
+insert into zerr.zt (id, n) values (6, 6);
+alter table zerr.zt drop constraint c1;
+alter table zerr.zt add constraint c1 check (n > 100) disable validate;
+alter table zerr.zt add constraint f1 foreign key (n) references zerr.zp disable validate;
+delete from zerr.zt where id = 4;
+insert into zerr.zt (id, n) values (6, 1);
+alter table zerr.zt add constraint f1 foreign key (n) references zerr.zp disable validate;
+insert into zerr.zt (id, n) values (7, 1);
+delete from zerr.zp where k = 3;
+delete from zerr.zp where k = 1;
+insert into zerr.zp values (9);
+alter table zerr.zt modify constraint tpk disable validate;
+select constraint_name, constraint_type, status, validated from dba_constraints where owner = 'ZERR' and table_name = 'ZT' and generated = 'USER NAME' order by 1;
+alter table zerr.zt drop constraint f1;
+delete from zerr.zt;
+alter table zerr.zt enable constraint tpk;
+delete from zerr.zt;
+create table zerr.zi (id number constraint zi1 unique disable validate, n number);
+insert into zerr.zi values (1, 1);
+create table zerr.zd (id number constraint zd1 check (id > 0) disable, n number);
+alter table zerr.zd enable validate constraint zd1;
+alter table zerr.zd disable validate constraint zd1;
+insert into zerr.zd values (1, 1);
+alter table zerr.zd modify n not null disable validate;
+select constraint_name, status, validated from dba_constraints where owner = 'ZERR' and table_name = 'ZD' and constraint_name = 'ZD1';
+set long 5000
+select dbms_metadata.get_ddl('CONSTRAINT', 'ZD1', 'ZERR') d from dual;
+alter table zerr.zd modify constraint zd1 enable novalidate;
+select dbms_metadata.get_ddl('CONSTRAINT', 'ZD1', 'ZERR') d from dual;
+alter table zerr.zd modify constraint zd1 disable;
+select dbms_metadata.get_ddl('CONSTRAINT', 'ZD1', 'ZERR') d from dual;
+drop table zerr.zi;
+drop user zerr cascade;
+exit

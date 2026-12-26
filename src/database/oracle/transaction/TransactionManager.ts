@@ -330,9 +330,11 @@ export class TransactionManager implements UndoSink {
     active: boolean;
     txId: number;
     startedAt: number;
+    paused: UndoRecordsProvider | null;
   }[] = [];
 
   enterAutonomous(): void {
+    const paused = this.active ? this.pausedWriter(this.undoLog) : null;
     this.autonomousStack.push({
       undoLog: this.undoLog,
       changes: this.changes,
@@ -340,18 +342,28 @@ export class TransactionManager implements UndoSink {
       active: this.active,
       txId: this.txId,
       startedAt: this.startedAt,
+      paused,
     });
     if (this.active) this.coordinator?.unregisterWriter(this);
+    if (paused !== null) this.coordinator?.registerWriter(paused);
     this.undoLog = [];
     this.changes = [];
     this.savepoints = new Map();
     this.active = false;
   }
 
+  private pausedWriter(undoLog: readonly UndoRecord[]): UndoRecordsProvider {
+    return {
+      sessionId: this.sessionId,
+      undoRecordsFor: (schema, table) => undoLog.filter(record => record.schema === schema.toUpperCase() && record.table === table.toUpperCase()),
+    };
+  }
+
   exitAutonomous(): void {
     const saved = this.autonomousStack.pop();
     if (!saved) return;
     if (this.active) this.rollback();
+    if (saved.paused !== null) this.coordinator?.unregisterWriter(saved.paused);
     this.undoLog = saved.undoLog;
     this.changes = saved.changes;
     this.savepoints = saved.savepoints;

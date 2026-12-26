@@ -1,0 +1,72 @@
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+PL/SQL procedure successfully completed.
+
+
+0 rows updated.
+
+
+1 row updated.
+
+
+0 rows updated.
+
+
+0 rows created.
+
+
+0 rows created.
+
+
+0 rows created.
+
+
+0 rows created.
+
+
+ORA_ERR_NUMBER$ OR ORA_E ID    V     D	   ORA_ERR_MESG$
+--------------- -- ----- ----- ----- ----- ------------------------------------------------------------
+	   1476 U	 1     a     1	   ORA-01476: divisor is equal to zero
+	   1476 U	 2     b     1	   ORA-01476: divisor is equal to zero
+	   1476 U	 1     a     1	   ORA-01476: divisor is equal to zero
+	   1722 U	 1     a     a	   ORA-01722: invalid number
+	   1722 U	 2     b     b	   ORA-01722: invalid number
+	   1722 I	 5     x     q	   ORA-01722: invalid number
+	   1476 I	 5     x     1	   ORA-01476: divisor is equal to zero
+	   1722 I	 5     x     w	   ORA-01722: invalid number
+	   1476 I	 5     x     1	   ORA-01476: divisor is equal to zero
+
+9 rows selected.
+
+
+R
+-----
+rowid
+rowid
+rowid
+rowid
+rowid
+none
+none
+none
+none
+
+9 rows selected.
+
+
+Rollback complete.
+
+
+Table dropped.
+
+
+Table dropped.
+

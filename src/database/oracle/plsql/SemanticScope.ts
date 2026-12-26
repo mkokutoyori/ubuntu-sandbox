@@ -4,10 +4,14 @@ export type Components = ReadonlySet<string> | null;
 export type DeclaredState = 'incomplete' | 'duplicate' | 'undeclared-subprogram';
 export type DeclaredRole = 'variable' | 'read-only' | 'exception' | 'subprogram';
 
+export type Nature = 'boolean' | 'scalar';
+
 export interface DeclaredName {
   readonly components: Components;
   readonly state?: DeclaredState;
   readonly role?: DeclaredRole;
+  readonly nature?: Nature;
+  readonly notNull?: boolean;
   readonly nameAt?: number;
   readonly params?: readonly ParamDecl[];
 }

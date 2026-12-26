@@ -1,0 +1,133 @@
+
+User created.
+
+
+Table created.
+
+
+Table created.
+
+
+3 rows created.
+
+
+View created.
+
+
+Trigger created.
+
+ins 1 s1
+ins 2 s2
+ins 3 s3
+
+3 rows created.
+
+ins 11 s1
+ins 12 s2
+
+2 rows created.
+
+
+0 rows created.
+
+ins 1
+
+1 row created.
+
+insert into zerr.zv select id from zerr.zs
+                 *
+ERROR at line 1:
+ORA-00947: not enough values
+
+
+ins 101 s1
+ins 102 s2
+ins 101
+
+3 rows created.
+
+ins 50 v
+
+1 row created.
+
+insert all into zerr.zv values (id, v) into zerr.zt values (id, v, 9) select id + 200 id, v from zerr.zs where id = 1
+                     *
+ERROR at line 1:
+ORA-01702: a view is not appropriate here
+
+
+merge into zerr.zv using zerr.zs s on (zv.id = s.id) when matched then update set v = 'mm' when not matched then insert values (s.id, s.v)
+                              *
+ERROR at line 1:
+ORA-38106: MERGE not supported on join view or view with INSTEAD OF trigger.
+
+
+
+	ID V		       N
+---------- ---------- ----------
+	 1 s1		       0
+	 1		       0
+	 2 s2		       0
+	 3 s3		       0
+	11 s1		       0
+	12 s2		       0
+	50 v		       0
+       101 s1		       0
+       101		       0
+       102 s2		       0
+
+10 rows selected.
+
+
+View dropped.
+
+
+Trigger created.
+
+D  id=F v=F n=F
+D  id=F v=F n=F
+D  id=F v=F n=F
+D  id=F v=F n=F
+D  id=F v=F n=F
+D  id=F v=F n=F
+D  id=F v=F n=F
+D  id=F v=F n=F
+D  id=F v=F n=F
+D  id=F v=F n=F
+
+10 rows deleted.
+
+I 1 id=F v=F n=F
+
+1 row created.
+
+I 2 id=F v=F n=F
+
+1 row created.
+
+U 1 id=F v=F n=T
+
+1 row updated.
+
+D  id=F v=F n=F
+
+1 row deleted.
+
+U 1 id=F v=F n=T
+I 2 id=F v=F n=T
+I 3 id=F v=F n=T
+
+3 rows merged.
+
+U 1 id=F v=T n=F
+D  id=F v=T n=F
+
+1 row merged.
+
+I 1 id=F v=F n=F
+
+1 row merged.
+
+
+User dropped.
+

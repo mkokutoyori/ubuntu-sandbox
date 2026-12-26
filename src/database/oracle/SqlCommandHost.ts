@@ -1,3 +1,5 @@
+import type { CompoundTriggerRun } from './plsql';
+import type { TimingPoint } from './triggers/CompoundTrigger';
 import type { ShutdownStatement } from '../engine/parser/ASTNode';
 import type { ColumnDataType } from '../engine/catalog/DataType';
 import type { ResultSet } from '../engine/executor/ResultSet';
@@ -23,6 +25,8 @@ export interface TriggerFiring {
   readonly oldRow: StorageRow | null;
   readonly newRow: StorageRow | null;
   readonly updatedColumns?: readonly string[];
+  readonly point: TimingPoint;
+  readonly compound?: CompoundTriggerRun;
 }
 
 export interface DbLinkCaller {
@@ -37,6 +41,7 @@ export interface SqlCommandHost {
   recordSysOperation(sessionSid: number, text: string, commandType: number, returncode: number): void;
   withDdlTriggers(executor: BaseExecutor, sql: string, describe: () => readonly SystemEvent[], run: () => ResultSet): ResultSet;
   compileSystemTrigger(trigger: SystemTrigger): boolean;
+  openCompoundTrigger(executor: BaseExecutor, trigger: TriggerMeta): CompoundTriggerRun | undefined;
   runTrigger(executor: BaseExecutor, firing: TriggerFiring): StorageRow | null;
   compileTrigger(trigger: TriggerMeta): Array<{ line: number; position: number; text: string }>;
   execLockTable(stmt: LockTableStatement, ctx: ExecutionContext): ResultSet;

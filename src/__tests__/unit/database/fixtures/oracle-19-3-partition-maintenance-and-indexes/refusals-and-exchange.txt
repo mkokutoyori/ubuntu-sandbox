@@ -1,0 +1,286 @@
+
+Table created.
+
+
+Index created.
+
+
+Index created.
+
+
+View created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+alter table ztp merge partitions p2, p3 into partition p2
+                                 *
+ERROR at line 1:
+ORA-14275: cannot reuse lower-bound partition as resulting partition
+
+
+
+I		       STATUS
+---------------------- --------
+global		       VALID
+part 1		       USABLE
+part 2		       USABLE
+part 3		       USABLE
+part 4		       USABLE
+
+alter table ztp merge partitions p1, p2 into partition p1
+                                 *
+ERROR at line 1:
+ORA-14275: cannot reuse lower-bound partition as resulting partition
+
+
+
+I		       STATUS
+---------------------- --------
+global		       VALID
+part 1		       USABLE
+part 2		       USABLE
+part 3		       USABLE
+part 4		       USABLE
+
+
+Index altered.
+
+
+Index altered.
+
+alter table ztp merge partitions p1, p4 into partition p1 update indexes
+                                 *
+ERROR at line 1:
+ORA-14274: partitions being merged are not adjacent
+
+
+
+I		       STATUS
+---------------------- --------
+global		       VALID
+part 1		       USABLE
+part 2		       USABLE
+part 3		       USABLE
+part 4		       USABLE
+
+
+1 row created.
+
+alter table ztp split partition p1 at (10) into (partition p1, partition p2) update indexes
+                                *
+ERROR at line 1:
+ORA-14080: partition cannot be split along the specified high bound
+
+
+
+I		       STATUS
+---------------------- --------
+global		       VALID
+part 1		       USABLE
+part 2		       USABLE
+part 3		       USABLE
+part 4		       USABLE
+
+alter table ztp split partition p2 at (35) into (partition p2, partition p3) update global indexes
+                                *
+ERROR at line 1:
+ORA-14080: partition cannot be split along the specified high bound
+
+
+
+I		       STATUS
+---------------------- --------
+global		       VALID
+part 1		       USABLE
+part 2		       USABLE
+part 3		       USABLE
+part 4		       USABLE
+
+
+Index altered.
+
+
+Index altered.
+
+
+Table altered.
+
+
+I		       STATUS
+---------------------- --------
+global		       VALID
+part 1		       USABLE
+part 2		       USABLE
+part 3		       USABLE
+part 4		       USABLE
+part 5		       USABLE
+
+6 rows selected.
+
+
+Table truncated.
+
+
+I		       STATUS
+---------------------- --------
+global		       VALID
+part 1		       USABLE
+part 2		       USABLE
+part 3		       USABLE
+part 4		       USABLE
+part 5		       USABLE
+
+6 rows selected.
+
+
+Table altered.
+
+
+I		       STATUS
+---------------------- --------
+global		       VALID
+part 1		       USABLE
+part 2		       USABLE
+part 3		       USABLE
+part 4		       USABLE
+
+
+Table truncated.
+
+
+I		       STATUS
+---------------------- --------
+global		       VALID
+part 1		       USABLE
+part 2		       USABLE
+part 3		       USABLE
+part 4		       USABLE
+
+
+Table altered.
+
+
+I		       STATUS
+---------------------- --------
+global		       VALID
+part 1		       USABLE
+part 2		       USABLE
+part 3		       USABLE
+
+
+1 row created.
+
+
+Table altered.
+
+
+I		       STATUS
+---------------------- --------
+global		       UNUSABLE
+part 1		       USABLE
+part 2		       USABLE
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+I		       STATUS
+---------------------- --------
+global		       UNUSABLE
+part 1		       UNUSABLE
+part 2		       USABLE
+
+
+Index altered.
+
+
+Index altered.
+
+
+Table altered.
+
+
+I		       STATUS
+---------------------- --------
+global		       VALID
+part 1		       UNUSABLE
+part 2		       USABLE
+
+
+Index created.
+
+
+Table altered.
+
+
+I		       STATUS
+---------------------- --------
+global		       UNUSABLE
+part 1		       USABLE
+part 2		       USABLE
+
+
+INDEX_NAME
+------------------------------------------------------------------------------------------------------------------------
+STATUS
+--------
+ZTEI
+UNUSABLE
+
+
+
+Table dropped.
+
+
+Table created.
+
+
+1 row created.
+
+
+Index created.
+
+
+Table altered.
+
+
+I		       STATUS
+---------------------- --------
+global		       UNUSABLE
+part 1		       UNUSABLE
+part 2		       USABLE
+
+
+INDEX_NAME
+------------------------------------------------------------------------------------------------------------------------
+STATUS
+--------
+ZTEI
+UNUSABLE
+
+
+
+Table dropped.
+
+
+View dropped.
+
+
+Table dropped.
+

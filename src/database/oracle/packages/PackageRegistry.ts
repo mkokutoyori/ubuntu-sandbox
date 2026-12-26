@@ -40,6 +40,7 @@ export interface PackageServices {
   readonly statistics?: StatisticsManager;
   readonly scheduler?: SchedulerManager;
   readonly storage?: OracleStorage;
+  readonly commit?: () => void;
   /** Materialized-view maintenance (DBMS_MVIEW) — owner-resolved refresh. */
   readonly materializedViews?: { refresh(owner: string, name: string, complete?: boolean): void };
   readonly audit?: import('../security/audit/management/AuditManagement').AuditManagement;

@@ -1,0 +1,188 @@
+
+User created.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Trigger created.
+
+10 -> 11
+20 -> 21
+
+2 rows updated.
+
+
+2 rows updated.
+
+
+	ID V		       N
+---------- ---------- ----------
+	 1 up		      10
+	 2 up		      20
+
+
+TRIGGER_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+REFERENCING_NAMES
+----------------------------------------------------------------------------------------------------------------------------------
+WHEN_CLAUSE
+----------------------------------------------------------------------------------------------------------------------------------
+TR
+REFERENCING NEW AS NOUV OLD AS ANC
+nouv.n > anc.n
+
+
+
+Trigger created.
+
+10 -> 11
+20 -> 21
+
+2 rows updated.
+
+
+Warning: Trigger created with compilation errors.
+
+Errors for TRIGGER ZERR.TR:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/28	 PLS-00049: bad bind variable 'NEW.N'
+
+Trigger created.
+
+11
+21
+
+2 rows updated.
+
+
+Trigger created.
+
+
+Trigger created.
+
+
+Trigger created.
+
+No errors.
+before statement 0
+before row 1
+after row 1013
+before row 2
+after row 1023
+after statement 2 102 2036
+
+2 rows updated.
+
+before statement 0
+before row 1
+after row 2014
+after statement 1 101 3037
+
+1 row updated.
+
+before statement 0
+after statement 0 100 3037
+
+0 rows updated.
+
+
+TRIGGER_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+TRIGGER_TYPE
+----------------
+TRIGGERING_EVENT
+----------------------------------------------------------------------------------------------------------------------------------
+BEF BEF AFT AFT
+--- --- --- ---
+TR
+COMPOUND
+UPDATE
+YES YES YES YES
+
+
+
+Trigger created.
+
+ins
+3/
+
+1 row created.
+
+ins
+4/
+5/
+
+2 rows created.
+
+del
+/3
+/4
+/5
+
+3 rows deleted.
+
+
+Warning: Trigger created with compilation errors.
+
+Errors for TRIGGER ZERR.TR:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+2/1	 PLS-00103: Encountered the symbol "END" when expecting one of the
+	 following:
+	 function pragma procedure subtype type <an identifier>
+	 <a double-quoted delimited-identifier> current cursor delete
+	 exists prior before after instead
+
+
+Warning: Trigger created with compilation errors.
+
+Errors for TRIGGER ZERR.TR:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+0/0	 PL/SQL: Compilation unit analysis terminated
+1/1	 PLS-00676: duplicate Compound Triggers section
+
+Warning: Trigger created with compilation errors.
+
+Errors for TRIGGER ZERR.TR:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+2/50	 PLS-00679: trigger binds not allowed in before/after statement
+	 section
+
+
+Trigger created.
+
+insert into zerr.zt values (30, 'c', 30)
+                 *
+ERROR at line 1:
+ORA-20001: no
+ORA-06512: at "ZERR.TR", line 2
+ORA-04088: error during execution of trigger 'ZERR.TR'
+
+
+
+Trigger created.
+
+w 2
+
+2 rows updated.
+
+
+Rollback complete.
+
+
+User dropped.
+

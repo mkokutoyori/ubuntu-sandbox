@@ -25,7 +25,7 @@ Cela vous est déjà arrivé ? À moi aussi. Or, que fait sshd d'un nom qu'il ne
 ```console
 root@srv-logs:~# kill %1
 root@srv-logs:~# grep -a -o 'Failed password.*' /tmp/ecoute.txt
-Failed password for invalid user Arabica-Moka-1904 from 192.168.10.20 port 49224 ssh2
+Failed password for invalid user Arabica-Moka-1904 from 192.168.10.20 port 42276 ssh2
 [1]+  Done                    tcpdump -n -A -i eth0 tcp port 2514 > /tmp/ecoute.txt 2>/dev/null
 ```
 
@@ -72,7 +72,7 @@ root@pc-admin:~/autorite# cp autorite.crt /home/user/
 root@pc-admin:~/autorite# ls -l
 total 8
 -rw-r--r-- 1 root root 1151 Jan  4 09:22 autorite.crt
--rw------- 1 root root 1708 Jan  4 09:22 autorite.key
+-rw------- 1 root root 1704 Jan  4 09:22 autorite.key
 ```
 
 La commande est longue, mais chaque mot se comprend :
@@ -101,7 +101,7 @@ root@srv-logs:/etc/rsyslog.tls# chmod 640 srv-logs.key
 root@srv-logs:/etc/rsyslog.tls# ls -l
 total 8
 -rw-r--r-- 1 root root    891 Jan  4 09:22 srv-logs.csr
--rw-r----- 1 root syslog 1704 Jan  4 09:22 srv-logs.key
+-rw-r----- 1 root syslog 1708 Jan  4 09:22 srv-logs.key
 ```
 
 Pourquoi `chgrp syslog` ? Souvenez-vous : rsyslog démarre en `root`, puis devient l'utilisateur `syslog`. Il doit pouvoir relire sa clé, et personne d'autre.

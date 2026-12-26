@@ -1,0 +1,180 @@
+
+Tablespace created.
+
+
+User created.
+
+
+Table created.
+
+
+no rows selected
+
+
+Table altered.
+
+
+SEGMENT_NAME	EXTENTS     BLOCKS
+------------ ---------- ----------
+ZT		      2 	16
+
+
+Table altered.
+
+
+SEGMENT_NAME	EXTENTS     BLOCKS
+------------ ---------- ----------
+ZT		      5 	40
+
+
+Table altered.
+
+
+Table altered.
+
+
+SEGMENT_NAME	EXTENTS     BLOCKS
+------------ ---------- ----------
+ZT		     17        256
+
+
+ EXTENT_ID     BLOCKS	       F
+---------- ---------- ----------
+	 0	    8	       0
+	 1	    8	       0
+	 2	    8	       0
+	 3	    8	       0
+	 4	    8	       0
+	 5	    8	       1
+	 6	    8	       1
+	 7	    8	       1
+	 8	    8	       1
+	 9	    8	       1
+	10	    8	       1
+	11	    8	       1
+	12	    8	       1
+	13	    8	       1
+	14	    8	       1
+	15	    8	       1
+	16	  128	       1
+
+17 rows selected.
+
+alter table zerr.zt allocate extent (datafile '/opt/oracle/oradata/nosuch.dbf')
+*
+ERROR at line 1:
+ORA-03283: specified datafile /opt/oracle/oradata/nosuch.dbf does not exist
+
+
+alter table zerr.zt allocate extent (datafile '/opt/oracle/oradata/ORCLCDB/system01.dbf')
+*
+ERROR at line 1:
+ORA-03283: specified datafile /opt/oracle/oradata/ORCLCDB/system01.dbf does not exist
+
+
+alter table zerr.zt allocate extent (size 10m)
+*
+ERROR at line 1:
+ORA-01653: unable to extend table ZERR.ZT by 128 in tablespace ZTS
+
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zerr.zt allocate extent (sizz 3)
+                                     *
+ERROR at line 1:
+ORA-03281: invalid ALLOCATE EXTENT option
+
+
+alter table zerr.zt allocate extent ()
+                                     *
+ERROR at line 1:
+ORA-03282: missing ALLOCATE EXTENT option
+
+
+
+Table altered.
+
+
+SEGMENT_NAME	EXTENTS     BLOCKS
+------------ ---------- ----------
+ZT		      1 	 8
+
+
+Table altered.
+
+
+Table altered.
+
+
+SEGMENT_NAME	EXTENTS     BLOCKS
+------------ ---------- ----------
+ZT		      9 	72
+
+
+Index created.
+
+
+Index altered.
+
+
+Index altered.
+
+
+SEGMENT_NAME	EXTENTS     BLOCKS
+------------ ---------- ----------
+ZI		      1 	 8
+ZT		      9 	72
+
+
+Table created.
+
+alter table zerr.zq allocate extent
+                 *
+ERROR at line 1:
+ORA-14254: cannot specify ALLOCATE STORAGE for a (Composite) Range or List partitioned table
+
+
+alter table zerr.zq modify partition p1 allocate extent (size 64k)
+*
+ERROR at line 1:
+ORA-01658: unable to create INITIAL extent for segment in tablespace ZTS
+
+
+
+no rows selected
+
+
+User created.
+
+
+Table created.
+
+
+Table altered.
+
+alter table zerq.zt allocate extent
+*
+ERROR at line 1:
+ORA-01536: space quota exceeded for tablespace 'ZTS'
+
+
+alter table zerq.zt allocate extent
+*
+ERROR at line 1:
+ORA-01536: space quota exceeded for tablespace 'ZTS'
+
+
+
+User dropped.
+
+
+User dropped.
+
+
+Tablespace dropped.
+

@@ -1,0 +1,708 @@
+
+User created.
+
+== U1: U(id) / U(id) U(n)
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table dropped.
+
+
+Table dropped.
+
+== U2: U(id) U(n) / U(id)
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14130: UNIQUE constraints mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+
+Table dropped.
+
+
+Table dropped.
+
+== U3: U(id) / U(n)
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14130: UNIQUE constraints mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+alter table zerr.zp exchange partition p1 with table zerr.zx excluding indexes
+*
+ERROR at line 1:
+ORA-14130: UNIQUE constraints mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+alter table zerr.zp exchange partition p1 with table zerr.zx without validation
+*
+ERROR at line 1:
+ORA-14130: UNIQUE constraints mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+
+Table dropped.
+
+
+Table dropped.
+
+== U4: U(id) disabled / U(n)
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table dropped.
+
+
+Table dropped.
+
+== U5: U(id) / U(n) disabled
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14130: UNIQUE constraints mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+
+Table dropped.
+
+
+Table dropped.
+
+== U6: U(id) disabled / U(n) disabled
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table dropped.
+
+
+Table dropped.
+
+== U7: PK(id) / PK(n)
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14130: UNIQUE constraints mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+
+Table dropped.
+
+
+Table dropped.
+
+== U8: U(id) not null / PK(id)
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14130: UNIQUE constraints mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+
+Table dropped.
+
+
+Table dropped.
+
+== U9: U(id) novalidate / none
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table dropped.
+
+
+Table dropped.
+
+== U10: none / U(id) novalidate
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table dropped.
+
+
+Table dropped.
+
+== U11: U(id) disable validate / none
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-25132: UNIQUE constraint (ZERR.A1) disabled and validated in ALTER TABLE EXCHANGE PARTITION
+
+
+alter table zerr.zp exchange partition p1 with table zerr.zx without validation
+*
+ERROR at line 1:
+ORA-25132: UNIQUE constraint (ZERR.A1) disabled and validated in ALTER TABLE EXCHANGE PARTITION
+
+
+
+Table dropped.
+
+
+Table dropped.
+
+== U12: U(id) disable validate / U(id)
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table dropped.
+
+
+Table dropped.
+
+== U13: U(id) disable validate / U(n)
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-25132: UNIQUE constraint (ZERR.A1) disabled and validated in ALTER TABLE EXCHANGE PARTITION
+
+
+alter table zerr.zp exchange partition p1 with table zerr.zx without validation
+*
+ERROR at line 1:
+ORA-25132: UNIQUE constraint (ZERR.A1) disabled and validated in ALTER TABLE EXCHANGE PARTITION
+
+
+
+Table dropped.
+
+
+Table dropped.
+
+== C1: n > 0 / N>0
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table dropped.
+
+
+Table dropped.
+
+== C2: n > 0 disabled / none
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table dropped.
+
+
+Table dropped.
+
+== C3: none / n > 0 disabled
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table dropped.
+
+
+Table dropped.
+
+== C4: n > 0 / n > 0 disabled
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14118: CHECK constraint mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+
+Table dropped.
+
+
+Table dropped.
+
+== C5: n > 0 novalidate / n > 0
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table dropped.
+
+
+Table dropped.
+
+== C6: n > 0 twice / once
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14118: CHECK constraint mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+
+Table dropped.
+
+
+Table dropped.
+
+== C7: n > 0, id > 0 / id > 0, n > 0
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table dropped.
+
+
+Table dropped.
+
+== C8: n is not null check / not null
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14118: CHECK constraint mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+
+Table dropped.
+
+
+Table dropped.
+
+== C9: n is not null check / none
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14118: CHECK constraint mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+
+Table dropped.
+
+
+Table dropped.
+
+== N1: null value
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+1 row updated.
+
+alter table zerr.zp exchange partition p1 with table zerr.zx
+*
+ERROR at line 1:
+ORA-14097: column type or size mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+alter table zerr.zp exchange partition p1 with table zerr.zx without validation
+*
+ERROR at line 1:
+ORA-14097: column type or size mismatch in ALTER TABLE EXCHANGE PARTITION
+
+
+
+  COUNT(*)
+----------
+	 0
+
+
+Table dropped.
+
+
+Table dropped.
+
+== N2: not null disabled / none
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table dropped.
+
+
+Table dropped.
+
+== N3: none / not null novalidate
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+User dropped.
+

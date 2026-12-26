@@ -1,0 +1,343 @@
+
+User created.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Trigger created.
+
+
+Trigger created.
+
+
+Trigger created.
+
+bs i
+bs u
+br 2 2x
+br 3 n
+as i
+as u
+
+2 rows merged.
+
+bs u
+br 2 2x
+as u
+
+1 row merged.
+
+bs i
+br 9 n
+as i
+
+1 row merged.
+
+bs u
+bs d
+br 9 9x
+br  9
+merge into zerr.zt using (select 9 id from dual) s on (zt.id = s.id) when matched then update set v = 'x' delete where v = 'x'
+                *
+ERROR at line 1:
+ORA-04084: cannot change NEW values for this trigger type
+ORA-06512: at "ZERR.BR", line 1
+ORA-04088: error during execution of trigger 'ZERR.BR'
+
+
+bs u
+as u
+
+0 rows merged.
+
+bs i
+insert into zerr.zt values (5, 'long', null)
+*
+ERROR at line 1:
+ORA-12899: value too large for column "ZERR"."ZT"."V" (actual: 4, maximum: 3)
+
+
+bs i
+insert into zerr.zt values (5, 'a', 'notadate')
+                                    *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+bs i
+insert into zerr.zt values ('q', 'a', null)
+                            *
+ERROR at line 1:
+ORA-01722: invalid number
+
+
+bs i
+br  a
+insert into zerr.zt values (null, 'a', null)
+                            *
+ERROR at line 1:
+ORA-01400: cannot insert NULL into ("ZERR"."ZT"."ID")
+
+
+bs i
+insert into zerr.zt select 5, 'long', null from dual
+*
+ERROR at line 1:
+ORA-12899: value too large for column "ZERR"."ZT"."V" (actual: 4, maximum: 3)
+
+
+bs u
+update zerr.zt set v = 'long'
+                       *
+ERROR at line 1:
+ORA-12899: value too large for column "ZERR"."ZT"."V" (actual: 4, maximum: 3)
+
+
+bs u
+update zerr.zt set v = v || 'long'
+                          *
+ERROR at line 1:
+ORA-12899: value too large for column "ZERR"."ZT"."V" (actual: 5, maximum: 3)
+
+
+bs u
+update zerr.zt set d = 'notadate'
+                       *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+bs u
+merge into zerr.zt using (select 1 id from dual) s on (zt.id = s.id) when matched then update set v = 'long'
+                                                                                                      *
+ERROR at line 1:
+ORA-12899: value too large for column "ZERR"."ZT"."V" (actual: 4, maximum: 3)
+
+
+bs i
+br 1 a
+insert into zerr.zt values (1, 'a', null)
+*
+ERROR at line 1:
+ORA-00001: unique constraint (ZERR.ZTPK) violated
+
+
+
+Rollback complete.
+
+bs i
+br 20 a
+as i
+
+1 row created.
+
+
+Procedure created.
+
+
+Rollback complete.
+
+
+	ID
+----------
+	20
+
+1 row selected.
+
+bs i
+br 21 a
+as i
+
+1 row created.
+
+
+Package created.
+
+
+Rollback complete.
+
+bs i
+br 22 a
+as i
+
+1 row created.
+
+
+Type created.
+
+
+Rollback complete.
+
+bs i
+br 23 a
+as i
+
+1 row created.
+
+
+Procedure dropped.
+
+
+Rollback complete.
+
+bs i
+br 24 a
+as i
+
+1 row created.
+
+
+Package altered.
+
+
+Rollback complete.
+
+bs i
+br 25 a
+as i
+
+1 row created.
+
+
+Warning: Procedure created with compilation errors.
+
+
+Rollback complete.
+
+bs i
+br 26 a
+as i
+
+1 row created.
+
+create view zerr.zv as select zork from dual
+                              *
+ERROR at line 1:
+ORA-00904: "ZORK": invalid identifier
+
+
+
+Rollback complete.
+
+bs i
+br 27 a
+as i
+
+1 row created.
+
+create table zerr.zt (n number)
+                  *
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+
+Rollback complete.
+
+bs i
+br 28 a
+as i
+
+1 row created.
+
+create tabel zerr.zt (n number)
+       *
+ERROR at line 1:
+ORA-00901: invalid CREATE command
+
+
+
+Rollback complete.
+
+bs i
+br 29 a
+as i
+
+1 row created.
+
+
+Package dropped.
+
+
+Rollback complete.
+
+bs i
+br 30 a
+as i
+
+1 row created.
+
+drop package zerr.zk
+*
+ERROR at line 1:
+ORA-04043: object ZK does not exist
+
+
+
+Rollback complete.
+
+bs i
+br 31 a
+as i
+
+1 row created.
+
+
+Trigger dropped.
+
+
+Rollback complete.
+
+bs i
+br 32 a
+
+1 row created.
+
+
+Trigger altered.
+
+
+Rollback complete.
+
+bs i
+
+1 row created.
+
+create trigger zerr.zz before insert on zerr.zork begin null; end;
+                                             *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+Rollback complete.
+
+
+	ID
+----------
+	20
+	21
+	22
+	23
+	24
+	25
+	26
+	27
+	29
+	30
+	31
+	32
+	33
+
+13 rows selected.
+
+
+User dropped.
+

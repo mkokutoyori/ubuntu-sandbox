@@ -223,7 +223,7 @@ root@pc-admin:~# systemctl restart chrony
 
 ### Les équipements Cisco
 
-Chez Cisco, une ligne suffit aussi. Sur le commutateur du bureau :
+Chez Cisco, une ligne suffit aussi, suivie de `write memory` : sans elle, le réglage disparaîtrait à la première coupure de courant. Sur le commutateur du bureau :
 
 ```ios
 SW-BUREAU#configure terminal
@@ -231,6 +231,9 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-BUREAU(config)#ntp server 192.168.50.10
 SW-BUREAU(config)#end
 *Jan  4 09:14:04.484: %SYS-5-CONFIG_I: Configured from console by console
+SW-BUREAU#write memory
+Building configuration...
+[OK]
 SW-BUREAU#show clock detail
 *09:14:04.485 UTC Mon Jan 4 2027
 Time source is No time source
@@ -244,6 +247,9 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#ntp server 192.168.50.10
 SW-SERVEURS(config)#end
 *Jan  4 09:14:04.485: %SYS-5-CONFIG_I: Configured from console by console
+SW-SERVEURS#write memory
+Building configuration...
+[OK]
 ```
 
 ```ios
@@ -251,6 +257,9 @@ R-MIRABELLE#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-MIRABELLE(config)#ntp server 192.168.50.10
 R-MIRABELLE(config)#end
+R-MIRABELLE#write memory
+Building configuration...
+[OK]
 ```
 
 Un café, sept minutes de patience, et on revient :

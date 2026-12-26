@@ -17,6 +17,8 @@
  */
 
 
+import { noteRowsBeforeFailure, rowsBeforeFailure, rowsDeliveredBefore } from '../../engine/executor/FetchedBeforeFailure';
+import { printedLinesOfFailure } from '../plsql/DbmsOutputBuffer';
 import { CSV_MARKUP_OFF, csvText, describeCsvMarkup, parseMarkup, type CsvMarkup } from './SqlPlusMarkup';
 import { PasswordDialog } from './PasswordDialog';
 import { ReportPosition } from './ReportPosition';
@@ -890,7 +892,9 @@ export class SQLPlusSession {
       });
     }
     if (answer.status === OracleNetCallStatus.Error) {
-      throw new LocatedStatementFailure({ message: answer.error, offset: answer.position ?? null, parse: answer.parse ?? false });
+      const failure = Object.assign(new LocatedStatementFailure({ message: answer.error, offset: answer.position ?? null, parse: answer.parse ?? false }), { printedBefore: answer.printedBefore });
+      if (answer.fetchedBefore !== undefined) noteRowsBeforeFailure(failure, { query: null, result: resultSetOf(answer.fetchedBefore) });
+      throw failure;
     }
     const result = answer.result;
     if (!result) {
@@ -2210,6 +2214,7 @@ export class SQLPlusSession {
       }
       const renderedFrom = output.length;
 
+      if (!result.isQuery && result.printedBefore !== undefined && this.blockErrorLines(sentToServer, result.message ?? '') === null) output.push(...this.printedServerOutput(result.printedBefore));
       const feedbackLines: string[] = [];
       let blockFailed = false;
       if (result.isQuery && result.columns.length > 0) {
@@ -2246,6 +2251,7 @@ export class SQLPlusSession {
         for (const w of result.warnings) output.push(`WARNING: ${w}`);
       }
       output.push(...feedbackLines);
+      if (result.isQuery && result.printedBefore !== undefined) output.push(...this.printedServerOutput(result.printedBefore));
       const autocommit = blockFailed ? { committed: false as const } : this.autocommitAfter(sentToServer);
       if (autocommit.committed && autocommit.failure !== null) {
         if (this.settings.autocommit === AUTOCOMMIT_IMMEDIATE) {
@@ -2266,7 +2272,13 @@ export class SQLPlusSession {
     };
 
     const fail = (err: unknown): SQLPlusResult => {
-      output.push(...this.renderSqlError(sentToServer, err), ...ERROR_BLOCK_END);
+      const printed = this.printedServerOutput(printedLinesOfFailure(err).map(this.fromServer()));
+      const printedFirst = !this.printsAfterFetch(sentToServer);
+      if (printedFirst) output.push(...printed);
+      const interrupted = printedFirst ? undefined : rowsBeforeFailure(err);
+      if (interrupted === undefined) output.push(...this.renderSqlError(sentToServer, err), ...ERROR_BLOCK_END);
+      else output.push(...this.interruptedFetchLines(sentToServer, err, this.receivedResult(interrupted.result)));
+      if (!printedFirst) output.push(...printed);
       if (this.settings.timing) output.push(this.clientText(elapsedLine(hostNowMs() - startTime)));
       this.lastSqlCode = oracleErrorCode(err instanceof Error ? err.message : String(err)) ?? 0;
       const code = (err as { code?: string }).code ?? /^ORA-\d{5}/.exec(err instanceof Error ? err.message : '')?.[0] ?? '';
@@ -2378,6 +2390,13 @@ export class SQLPlusSession {
       out.push(current);
       return out.join('\n');
     }).join('\n');
+  }
+
+  private interruptedFetchLines(sql: string, failure: unknown, fetched: ResultSet): string[] {
+    const rows = fetched.rows.slice(0, rowsDeliveredBefore(fetched.rows.length, this.settings.arraysize));
+    const message = locateStatementError(sql, sql, failure, { relationKnown: () => true, columnsOf: () => [] }).message;
+    const shown = rows.length === 0 || this.settings.feedbackOnly ? [] : this.formatQueryResult({ ...fetched, rows });
+    return [...shown, ...this.errorReport([message]), ...this.queryFeedbackLines(rows.length)];
   }
 
   private queryFeedbackLines(rowCount: number): string[] {
@@ -2893,6 +2912,10 @@ export class SQLPlusSession {
       ],
       rows: dropped.rows,
     }, { heading: true, pagesize: Infinity, newpage: 'NONE', colsep: ' ', underline: '-', recsep: 'OFF', titles: undefined, breaks: [], computes: [] });
+  }
+
+  private printsAfterFetch(sql: string): boolean {
+    return /^\s*(?:\(\s*)*(?:SELECT|WITH)\b/i.test(sql);
   }
 
   private printedServerOutput(lines: readonly string[]): string[] {

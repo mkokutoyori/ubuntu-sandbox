@@ -1,0 +1,172 @@
+1
+open
+2
+open
+3
+open
+closed
+
+PL/SQL procedure successfully completed.
+
+closed
+closed2
+
+PL/SQL procedure successfully completed.
+
+declare cursor c is select 1 n from dual; begin
+*
+ERROR at line 1:
+ORA-06511: PL/SQL: cursor already open
+ORA-06512: at line 1
+ORA-06512: at line 3
+
+
+declare cursor c is select 1 n from dual; begin
+*
+ERROR at line 1:
+ORA-01001: invalid cursor
+ORA-06512: at line 2
+ORA-01001: invalid cursor
+ORA-06512: at line 2
+ORA-06512: at line 2
+
+
+declare cursor c is select 1 n from dual; x number; begin
+*
+ERROR at line 1:
+ORA-01001: invalid cursor
+ORA-06512: at line 2
+ORA-06512: at line 2
+
+
+begin
+*
+ERROR at line 1:
+ORA-01403: no data found
+ORA-06512: at line 3
+ORA-06512: at line 3
+
+
+declare cursor c is select 1 n from dual;
+*
+ERROR at line 1:
+ORA-01403: no data found
+ORA-06512: at line 4
+ORA-06512: at line 4
+
+
+declare n number; cursor c is select 1 n from dual; begin for r in c loop n := c%rowcount; end loop; n := c%rowcount; end;
+*
+ERROR at line 1:
+ORA-01001: invalid cursor
+ORA-06512: at line 1
+
+
+1 1
+100 100
+101 101
+249 249
+
+PL/SQL procedure successfully completed.
+
+declare cursor c is select 1 from dual; begin open c; open c; end;
+*
+ERROR at line 1:
+ORA-06511: PL/SQL: cursor already open
+ORA-06512: at line 1
+ORA-06512: at line 1
+
+
+declare cursor c(p number) is
+*
+ERROR at line 1:
+ORA-06511: PL/SQL: cursor already open
+ORA-06512: at line 2
+ORA-06512: at line 5
+ORA-06512: at line 5
+
+
+
+Procedure created.
+
+BEGIN zpr; END;
+
+*
+ERROR at line 1:
+ORA-06511: PL/SQL: cursor already open
+ORA-06512: at "SYS.ZPR", line 3
+ORA-06512: at "SYS.ZPR", line 6
+ORA-06512: at line 1
+
+
+
+Procedure dropped.
+
+declare
+*
+ERROR at line 1:
+ORA-01001: invalid cursor
+ORA-06512: at line 5
+ORA-01001: invalid cursor
+ORA-06512: at line 5
+ORA-06512: at line 5
+
+
+declare
+*
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at line 7
+
+
+declare
+*
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at line 5
+ORA-06512: at line 5
+
+
+declare
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: character to number conversion error
+ORA-06512: at line 5
+
+
+declare
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: character to number conversion error
+ORA-06512: at line 5
+
+
+declare
+*
+ERROR at line 1:
+ORA-01722: invalid number
+ORA-06512: at line 7
+
+
+
+PL/SQL procedure successfully completed.
+
+f1
+f2
+declare
+*
+ERROR at line 1:
+ORA-01001: invalid cursor
+ORA-06512: at line 9
+
+
+declare
+*
+ERROR at line 1:
+ORA-01001: invalid cursor
+ORA-06512: at line 5
+ORA-01001: invalid cursor
+ORA-06512: at line 5
+ORA-06512: at line 5
+
+

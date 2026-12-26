@@ -1,0 +1,148 @@
+
+User created.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Table created.
+
+
+4 rows created.
+
+
+3 rows created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+4 rows merged.
+
+
+	ID V		       N
+---------- ---------- ----------
+	 1 s120 	      10
+	 2 s240 	      20
+	 3 a		      30
+	 3 s3
+	 4 s4
+
+merge into zerr.zr r using zerr.zs s on (r.code = s.id) when matched then update set r.twice = 1
+                                                                                     *
+ERROR at line 1:
+ORA-01733: virtual column not allowed here
+
+
+merge into zerr.zr r using zerr.zs s on (r.code = s.id) when matched then update set r.nosuch = 1
+                                                                                     *
+ERROR at line 1:
+ORA-00904: "R"."NOSUCH": invalid identifier
+
+
+merge into zerr.zr r using zerr.zs s on (r.id = s.id) when matched then update set r.label = 1
+                                         *
+ERROR at line 1:
+ORA-00904: "R"."ID": invalid identifier
+
+
+merge into zerr.zr r using zerr.zs s on (r.code = s.id) when not matched then insert values (s.id, s.v)
+                *
+ERROR at line 1:
+ORA-00947: not enough values
+
+
+
+1 row merged.
+
+
+	ID V		       N
+---------- ---------- ----------
+	 2 s240 	      20
+	 3 a		      30
+	 3 s3
+	 4 s4
+
+merge into zerr.zc using zerr.zs s on (zc.id = s.id) when matched then update set n = 100
+                              *
+ERROR at line 1:
+ORA-01402: view WITH CHECK OPTION where-clause violation
+
+
+merge into zerr.zc using zerr.zs s on (zc.id = s.id) when not matched then insert values (s.id, s.v, 100)
+                              *
+ERROR at line 1:
+ORA-01402: view WITH CHECK OPTION where-clause violation
+
+
+
+1 row merged.
+
+merge into zerr.zg using zerr.zs s on (zg.v = s.v) when matched then update set c = 100
+*
+ERROR at line 1:
+ORA-01446: cannot select ROWID from, or sample, a view with DISTINCT, GROUP BY, etc.
+
+
+merge into zerr.zo using zerr.zs s on (zo.id = s.id) when matched then update set v = 'r'
+                *
+ERROR at line 1:
+ORA-42399: cannot perform a DML operation on a read-only view
+
+
+merge into zerr.zj using zerr.zs s on (zj.id = s.id) when matched then update set v = 'j'
+                *
+ERROR at line 1:
+ORA-38106: MERGE not supported on join view or view with INSTEAD OF trigger.
+
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Commit complete.
+
+
+1 row merged.
+
+merge into zerr.zr r using zerr.zs s on (r.code = s.id) when not matched then insert (code) values (s.id)
+                *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+
+	ID V		       N
+---------- ---------- ----------
+	 2 q		       5
+	 3 a		      30
+	 3 s3
+	 4 s4
+
+
+User dropped.
+
+
+User dropped.
+

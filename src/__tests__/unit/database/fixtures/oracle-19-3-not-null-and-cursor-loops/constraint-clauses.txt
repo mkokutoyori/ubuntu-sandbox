@@ -1,0 +1,194 @@
+
+Table created.
+
+alter table zc add constraint zcc select primary key
+                                  *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+alter table zc add constraint zcc foo
+                                  *
+ERROR at line 1:
+ORA-02263: need to specify the datatype for this column
+
+
+alter table zc add constraint zcc check
+                                      *
+ERROR at line 1:
+ORA-00906: missing left parenthesis
+
+
+alter table zc add constraint primary key (a)
+                                          *
+ERROR at line 1:
+ORA-00902: invalid datatype
+
+
+
+Table dropped.
+
+
+Table created.
+
+alter table zc add constraint zcc
+                                *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+alter table zc add constraint zcc unique
+                                       *
+ERROR at line 1:
+ORA-00906: missing left parenthesis
+
+
+alter table zc add constraint zcc number
+                                  *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+alter table zc add constraint zcc (a)
+                                  *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+alter table zc add constraint zcc not null
+                                  *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+alter table zc add constraint zcc primary (a)
+                                          *
+ERROR at line 1:
+ORA-00902: invalid datatype
+
+
+alter table zc add constraint zcc foreign (a)
+                                          *
+ERROR at line 1:
+ORA-00902: invalid datatype
+
+
+create table zd (a number, constraint zcc foo)
+                                          *
+ERROR at line 1:
+ORA-02263: need to specify the datatype for this column
+
+
+create table zd (a number, constraint zcc)
+                                         *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+create table zd (a number, constraint zcc select)
+                                          *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+create table zd (a number constraint zcc foo)
+                          *
+ERROR at line 1:
+ORA-02253: constraint specification not allowed here
+
+
+create table zd (a number constraint zcc)
+                          *
+ERROR at line 1:
+ORA-02253: constraint specification not allowed here
+
+
+
+Table dropped.
+
+create table zd (a number, constraint zcc unique)
+                                                *
+ERROR at line 1:
+ORA-00906: missing left parenthesis
+
+
+create table zd (a number, constraint zcc number)
+                                          *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+
+Table created.
+
+create table zd (a number, constraint zcc primary (a))
+                                                  *
+ERROR at line 1:
+ORA-00902: invalid datatype
+
+
+create table zd (a number constraint zcc not null constraint foo)
+                                                  *
+ERROR at line 1:
+ORA-02253: constraint specification not allowed here
+
+
+create table zd (a number constraint zcc select)
+                          *
+ERROR at line 1:
+ORA-02253: constraint specification not allowed here
+
+
+
+Table created.
+
+alter table zc add (constraint zcc foo)
+                                   *
+ERROR at line 1:
+ORA-02263: need to specify the datatype for this column
+
+
+alter table zc add b number constraint zcc foo
+                            *
+ERROR at line 1:
+ORA-02253: constraint specification not allowed here
+
+
+
+Table altered.
+
+alter table zc add constraint "zcc" foo
+                                    *
+ERROR at line 1:
+ORA-02263: need to specify the datatype for this column
+
+
+alter table zc add (b number, constraint zcc)
+                                            *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+alter table zc modify a constraint zcc foo
+                        *
+ERROR at line 1:
+ORA-02253: constraint specification not allowed here
+
+
+alter table zc modify a constraint zcc
+                        *
+ERROR at line 1:
+ORA-02253: constraint specification not allowed here
+
+
+ Name											   Null?    Type
+ ----------------------------------------------------------------------------------------- -------- ------------------------------------------------------------
+ A												    NUMBER
+ FOO												    NUMBER
+
+
+Table dropped.
+
+
+Table dropped.
+

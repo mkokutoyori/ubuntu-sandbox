@@ -18,6 +18,9 @@ export const backtraceLine = (unit: string | null, line: number): string =>
 
 export const isBacktraceLine = (entry: string): boolean => BACKTRACE_LINE.test(entry);
 
+const FETCHED_NULL = oracleErrorCode(ORACLE_ERRORS.ORA_01405);
+const CLIENT_ERROR_TEXT_LIMIT = 2045;
+
 export class PlsqlException extends Error {
   /** Oracle-style ORA-/SP2- error code. */
   readonly errorCode: number;
@@ -36,14 +39,23 @@ export class PlsqlException extends Error {
   rethrows?: PlsqlException;
   replacesStack = false;
   fromSql = false;
+  sqlFrames: readonly string[] = [];
+  private leftCursorLoop = false;
 
   unwound(at: (line: number) => string): string[] {
     return [...this.origin, at(this.line ?? 1), ...this.cause];
   }
 
+  leaveCursorLoop(at: (line: number) => string): void {
+    if (this.leftCursorLoop) return;
+    this.leftCursorLoop = true;
+    this.origin = [...this.origin, at(this.line ?? 1)];
+  }
+
   leaveUnit(at: (line: number) => string): void {
     this.origin = this.unwound(at);
     this.cause = [];
+    this.leftCursorLoop = false;
     this.line = undefined;
   }
 
@@ -52,7 +64,8 @@ export class PlsqlException extends Error {
   }
 
   anonymousText(): string {
-    return [this.message, ...this.unwound(line => backtraceLine(null, line))].join('\n');
+    if (this.errorCode === FETCHED_NULL) return this.message;
+    return [this.message, ...this.unwound(line => backtraceLine(null, line))].join('\n').slice(0, CLIENT_ERROR_TEXT_LIMIT);
   }
 
   constructor(name: string, code: number, message: string, userDefined: boolean = false) {
@@ -77,7 +90,7 @@ export const PREDEFINED_EXCEPTIONS: ReadonlyArray<PredefinedException> = [
   { name: 'ACCESS_INTO_NULL',         errorCode: 6530, defaultMessage: 'ORA-06530: Reference to uninitialized composite' },
   { name: 'CASE_NOT_FOUND',           errorCode: 6592, defaultMessage: 'ORA-06592: CASE not found while executing CASE statement' },
   { name: 'COLLECTION_IS_NULL',       errorCode: 6531, defaultMessage: 'ORA-06531: Reference to uninitialized collection' },
-  { name: 'CURSOR_ALREADY_OPEN',      errorCode: 6511, defaultMessage: 'ORA-06511: PL/SQL: cursor already open' },
+  { name: 'CURSOR_ALREADY_OPEN',      errorCode: 6511, defaultMessage: ORACLE_ERRORS.ORA_06511 },
   { name: 'DUP_VAL_ON_INDEX',         errorCode: 1,    defaultMessage: 'ORA-00001: unique constraint violated' },
   { name: 'INVALID_CURSOR',           errorCode: 1001, defaultMessage: 'ORA-01001: invalid cursor' },
   { name: 'INVALID_NUMBER',           errorCode: 1722, defaultMessage: 'ORA-01722: invalid number' },

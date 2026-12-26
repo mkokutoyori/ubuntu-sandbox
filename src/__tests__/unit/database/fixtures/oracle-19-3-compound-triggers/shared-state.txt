@@ -1,0 +1,215 @@
+
+User created.
+
+
+Table created.
+
+
+Table created.
+
+
+3 rows created.
+
+
+Commit complete.
+
+
+Trigger created.
+
+
+Trigger created.
+
+
+TRIGGER_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+TRIGGER_TYPE	 BEF BEF AFT AFT INS FIR BASE_OBJECT_TYPE
+---------------- --- --- --- --- --- --- ------------------
+TB
+BEFORE STATEMENT NO  NO  NO  NO  NO  YES TABLE
+
+TR
+AFTER EACH ROW	 NO  NO  NO  NO  NO  YES TABLE
+
+
+
+Trigger dropped.
+
+
+Trigger dropped.
+
+
+Trigger created.
+
+No errors.
+logged 3
+
+3 rows updated.
+
+logged 1
+
+1 row updated.
+
+logged 1
+
+1 row created.
+
+logged 1
+
+1 row deleted.
+
+logged 1
+logged 1
+
+2 rows merged.
+
+
+	ID WHAT
+---------- ------------------------------
+	 1 n 1
+	 2 n 2
+	 3 n 3
+	 1 gone
+	 9 new
+	 2 gone
+	11 new
+	 9 gone
+
+8 rows selected.
+
+
+Rollback complete.
+
+
+TRIGGER_TYPE
+----------------
+TRIGGERING_EVENT
+----------------------------------------------------------------------------------------------------------------------------------
+REFERENCING_NAMES
+----------------------------------------------------------------------------------------------------------------------------------
+BEF BEF AFT AFT
+--- --- --- ---
+DESCRIPTION
+----------------------------------------------------------------------------------------------------------------------------------
+COMPOUND
+INSERT OR UPDATE OR DELETE
+REFERENCING NEW AS NEW OLD AS OLD
+NO  YES NO  YES
+zerr.tc
+for insert or update or delete on zerr.zt
+
+
+
+TRIGGER_BODY
+--------------------------------------------------------------------------------
+compound trigger
+  type t_log is table of zerr.zl%rowtype index by pls_integer;
+
+
+
+      LINE
+----------
+TEXT
+----------------------------------------------------------------------------------------------------------------------------------
+	 1
+trigger zerr.tc
+
+	 2
+for insert or update or delete on zerr.zt
+
+	 3
+compound trigger
+
+	 4
+  type t_log is table of zerr.zl%rowtype index by pls_integer;
+
+
+
+Trigger created.
+
+update zerr.zt set n = 1
+            *
+ERROR at line 1:
+ORA-04091: table ZERR.ZT is mutating, trigger/function may not see it
+ORA-06512: at "ZERR.TC", line 4
+ORA-04088: error during execution of trigger 'ZERR.TC'
+
+
+
+Trigger created.
+
+update zerr.zt set n = 1
+            *
+ERROR at line 1:
+ORA-20005: two rows
+ORA-06512: at "ZERR.TC", line 5
+ORA-04088: error during execution of trigger 'ZERR.TC'
+
+
+rows 1
+
+1 row updated.
+
+
+    SUM(N)
+----------
+	51
+
+
+Trigger created.
+
+
+1 row updated.
+
+
+V
+----------
+az
+
+
+Warning: Trigger created with compilation errors.
+
+Errors for TRIGGER ZERR.TC:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+2/28	 PL/SQL: Statement ignored
+2/28	 PLS-00201: identifier 'NOSUCH' must be declared
+
+Warning: Trigger created with compilation errors.
+
+Errors for TRIGGER ZERR.TC:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+2/3	 PLS-00113: END identifier 'BEFORE' must match 'AFTER' at line 2,
+	 column 38
+
+
+Warning: Trigger created with compilation errors.
+
+Errors for TRIGGER ZERR.TC:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+2/27	 PL/SQL: Statement ignored
+2/27	 PLS-00363: expression 'NEW.N' cannot be used as an assignment
+	 target
+
+create or replace trigger zerr.tc for update on zerr.zt for each row compound trigger
+                                                                     *
+ERROR at line 1:
+ORA-25026: FOR EACH ROW was specified with compound triggers
+
+
+create or replace trigger zerr.tc before update on zerr.zt compound trigger
+                                                           *
+ERROR at line 1:
+ORA-25028: regular trigger body can not start with keyword COMPOUND
+
+
+
+Rollback complete.
+
+
+User dropped.
+

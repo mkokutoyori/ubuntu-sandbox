@@ -1,0 +1,159 @@
+
+Function created.
+
+called 1
+
+Table created.
+
+called 2
+
+1 row created.
+
+called 9
+insert into zq values (zf(9))
+                       *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.ZF", line 1
+
+
+called 9
+update zq set a = zf(9)
+                  *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.ZF", line 1
+
+
+called 9
+delete from zq where a = zf(9)
+                         *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.ZF", line 1
+
+
+called 3
+
+0 rows deleted.
+
+called 4
+
+1 row created.
+
+
+View created.
+
+
+	 X
+----------
+     -1.25
+
+1 row selected.
+
+called 5
+alter table zq add b number default zf(6)
+                                    *
+ERROR at line 1:
+ORA-04044: procedure, function, package, or type is not allowed here
+
+
+
+Table dropped.
+
+
+Table created.
+
+
+Explained.
+
+
+Commit complete.
+
+
+     ZF(1)
+----------
+     -.125
+called 1
+called 8
+
+     -.125
+
+1 row selected.
+
+called 1
+
+no rows selected
+
+called 1
+
+     ZF(1)
+----------
+     -.125
+
+called 1
+
+Function created.
+
+part
+
+1 row created.
+
+a
+
+PL/SQL procedure successfully completed.
+
+c
+
+PL/SQL procedure successfully completed.
+
+
+Function created.
+
+
+     ZF(1)
+----------
+	 1
+
+inner
+a
+b
+c
+
+PL/SQL procedure successfully completed.
+
+got inner0
+
+PL/SQL procedure successfully completed.
+
+
+Function created.
+
+
+     ZF(1)
+----------
+	 1
+
+x
+
+	 1
+----------
+	 1
+
+
+PL/SQL procedure successfully completed.
+
+
+     ZF(1)
+----------
+	 1
+
+
+Function dropped.
+
+
+View dropped.
+
+
+Table dropped.
+
