@@ -151,7 +151,7 @@ Avant d'envoyer quoi que ce soit, posons notre micro sur `SRV-LOGS`. Nous ne vou
 
 ```console
 root@srv-logs:~# tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.30 > /tmp/windows.txt 2>/dev/null &
-[1] 158
+[1] 159
 ```
 
 Envoyons un bonjour, de gravité `Informational`, dans la catégorie `user`. Comme au chapitre 8 avec `echo $?`, nous demanderons ensuite si la commande a réussi : PowerShell a lui aussi sa variable `$?`, qui répond par `True` ou `False` plutôt que par un nombre.
@@ -166,9 +166,9 @@ True
 
 ```console
 root@srv-logs:~# cat /tmp/windows.txt
-08:22:40.244094 IP 192.168.50.30.64066 > 192.168.50.10.514: SYSLOG user.info, length: 107
+08:22:40.244024 IP 192.168.50.30.64766 > 192.168.50.10.514: SYSLOG user.info, length: 107
 E....1....w...2...2
-.B...s*.<14>1 2027-01-04T08:22:40.244000+00:00 192.168.50.30 PowerShell 5248 - - Bonjour SRV-LOGS, ici SRV-FICHIERS
+.....s(.<14>1 2027-01-04T08:22:40.243000+00:00 192.168.50.30 PowerShell 5248 - - Bonjour SRV-LOGS, ici SRV-FICHIERS
 [1]+  Done                    tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.30 > /tmp/windows.txt 2>/dev/null
 root@srv-logs:~# grep -i fichiers /var/log/syslog
 Jan  4 08:22:40 192.168.50.30 PowerShell[5248] Bonjour SRV-LOGS, ici SRV-FICHIERS
@@ -293,7 +293,7 @@ Administrator
 PS C:\Users\Administrator> $e.Properties[18].Value
 C:\Windows\System32\OpenSSH\sshd.exe
 PS C:\Users\Administrator> $e.RecordId
-1025
+1005
 PS C:\Users\Administrator> $e.TimeCreated
 Monday, January 4, 2027 8:23:14 AM
 ```
@@ -368,7 +368,7 @@ auth,authpriv.*			/var/log/auth.log
 #	auth,authpriv.none;\
 #	auth,authpriv.none;\
 root@srv-logs:~# tail -n 1 /var/log/auth.log
-Jan  4 08:23:14 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5248] Echec de connexion pour Administrator via sshd.exe (evenement 1025)
+Jan  4 08:23:14 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5248] Echec de connexion pour Administrator via sshd.exe (evenement 1005)
 ```
 
 La première règle range la catégorie `authpriv` dans `/var/log/auth.log`, et la deuxième l'exclut (`authpriv.none`) du fichier `syslog`. Notre message a donc rejoint les journaux de sécurité de Linux, à côté de ceux de `sshd`, exactement là où un administrateur ira les chercher. Remarquez aussi deux détails de cette ligne :
@@ -416,9 +416,9 @@ Patientons un peu, puis regardons ce qui est arrivé dans `auth.log` :
 
 ```console
 root@srv-logs:~# grep Transfert /var/log/auth.log
-Jan  4 08:23:14 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5248] Echec de connexion pour Administrator via sshd.exe (evenement 1025)
-Jan  4 08:23:15 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5256] Echec de connexion pour Administrator via sshd.exe (evenement 1029)
-Jan  4 08:23:14 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5256] Echec de connexion pour Administrator via sshd.exe (evenement 1025)
+Jan  4 08:23:14 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5248] Echec de connexion pour Administrator via sshd.exe (evenement 1005)
+Jan  4 08:23:15 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5256] Echec de connexion pour Administrator via sshd.exe (evenement 1006)
+Jan  4 08:23:14 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5256] Echec de connexion pour Administrator via sshd.exe (evenement 1005)
 ```
 
 Trois lignes. La première est celle de notre lancement à la main. Les deux suivantes viennent de la tâche, avec un autre numéro de processus : l'échec que nous venons de provoquer, et... de nouveau l'échec d'avant, avec le même numéro d'événement que la première ligne !
@@ -479,7 +479,7 @@ Dernière vérification : regardons un message de la tâche tel qu'il voyage. Re
 
 ```console
 root@srv-logs:~# tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.30 > /tmp/windows.txt 2>/dev/null &
-[1] 167
+[1] 168
 ```
 
 Un dernier échec, pour que la tâche ait quelque chose à dire :
@@ -502,9 +502,9 @@ Un nouveau `pwsh.exe`, avec un nouveau numéro. Voyons ce que le micro a entendu
 
 ```console
 root@srv-logs:~# cat /tmp/windows.txt
-08:29:15.246997 IP 192.168.50.30.57452 > 192.168.50.10.514: SYSLOG authpriv.warning, length: 166
+08:29:15.246927 IP 192.168.50.30.53544 > 192.168.50.10.514: SYSLOG authpriv.warning, length: 166
 E....m....wD..2...2
-.l.....^<84>1 2027-01-04T08:24:45.251000+00:00 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1 5260 4625 - Echec de connexion pour Administrator via sshd.exe (evenement 1038)
+.(..../.<84>1 2027-01-04T08:24:45.251000+00:00 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1 5260 4625 - Echec de connexion pour Administrator via sshd.exe (evenement 1007)
 [1]+  Done                    tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.30 > /tmp/windows.txt 2>/dev/null
 ```
 

@@ -34,12 +34,12 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-RESERVES(config)#interface vlan 1
 SW-RESERVES(config-if)#ip address 10.2.0.3 255.255.255.0
 SW-RESERVES(config-if)#no shutdown
-*Jan  4 08:47:58.220: %LINK-3-UPDOWN: Interface Vlan1, changed state to up
-*Jan  4 08:47:58.220: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to up
+*Jan  4 08:47:52.819: %LINK-3-UPDOWN: Interface Vlan1, changed state to up
+*Jan  4 08:47:52.819: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to up
 SW-RESERVES(config-if)#exit
 SW-RESERVES(config)#ip default-gateway 10.2.0.1
 SW-RESERVES(config)#end
-*Jan  4 08:47:58.220: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 08:47:52.819: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -207,7 +207,7 @@ iso.3.6.1.2.1.1.5.0 = STRING: "R-RESERVES"
 iso.3.6.1.2.1.1.5.0 = STRING: "SW-RESERVES"
 root@srv-musee:~# chronyc clients | grep "^10.2"
 10.2.0.3                       15      0   6   -     4       0      0   -     -
-10.2.0.1                       13      0   7   -     4       0      0   -     -
+10.2.0.1                       14      0   6   -     4       0      0   -     -
 ```
 
 ### On enregistre, partout

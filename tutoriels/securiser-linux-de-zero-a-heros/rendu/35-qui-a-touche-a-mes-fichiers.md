@@ -66,17 +66,17 @@ Une exception est un angle mort. Un intrus qui lirait ce fichier saurait où se 
 ```console
 root@srv-tilleuls:~# aideinit -y -f | head -n 7
 Running aide --init...
-Start timestamp: 2026-12-23 17:28:37 +0000 (AIDE 0.17.4)
+Start timestamp: 2026-12-23 17:28:44 +0000 (AIDE 0.17.4)
 AIDE initialized database at /var/lib/aide/aide.db.new
 Ignored e2fs attributes: EIh
 
-Number of entries:	3071
+Number of entries:	3103
 
 ---------------------------------------------------
 root@srv-tilleuls:~# ls -l /var/lib/aide
-total 1464
--rw------- 1 root root 745921 Dec 23 17:28 aide.db
--rw------- 1 root root 745921 Dec 23 17:28 aide.db.new
+total 1760
+-rw------- 1 root root 899063 Dec 23 17:28 aide.db
+-rw------- 1 root root 899063 Dec 23 17:28 aide.db.new
 ```
 
 Plus de deux mille fichiers. `aide.db.new` est la base qu'il vient d'écrire, `aide.db` celle à laquelle on se comparera ; l'option `-y` a fait la copie.
@@ -91,12 +91,12 @@ Premier contrôle :
 
 ```console
 root@srv-tilleuls:~# aide --check --config=/etc/aide/aide.conf | sed -n '1,18p'
-Start timestamp: 2026-12-23 17:28:37 +0000 (AIDE 0.17.4)
+Start timestamp: 2026-12-23 17:28:44 +0000 (AIDE 0.17.4)
 AIDE found differences between database and filesystem!!
 Ignored e2fs attributes: EIh
 
 Summary:
-  Total number of entries:	3072
+  Total number of entries:	3104
   Added entries:		1
   Removed entries:		0
   Changed entries:		0
@@ -117,11 +117,11 @@ Une différence ! Avant de paniquer, lisons : le fichier ajouté est… `aide.db
 root@srv-tilleuls:~# aideinit -y -f > /dev/null
 Running aide --init...
 root@srv-tilleuls:~# aide --check --config=/etc/aide/aide.conf | sed -n '1,8p'
-Start timestamp: 2026-12-23 17:28:37 +0000 (AIDE 0.17.4)
+Start timestamp: 2026-12-23 17:28:44 +0000 (AIDE 0.17.4)
 AIDE found NO differences between database and filesystem. Looks okay!!
 Ignored e2fs attributes: EIh
 
-Number of entries:	3072
+Number of entries:	3104
 
 ---------------------------------------------------
 The attributes of the (uncompressed) database(s):
@@ -138,12 +138,12 @@ root@srv-tilleuls:~# cp /bin/bash /usr/local/bin/.maj
 root@srv-tilleuls:~# chmod 4755 /usr/local/bin/.maj
 root@srv-tilleuls:~# sed -i 's/^PasswordAuthentication no/PasswordAuthentication yes/' /etc/ssh/sshd_config.d/10-tilleuls.conf
 root@srv-tilleuls:~# aide --check --config=/etc/aide/aide.conf | sed -n '1,42p'
-Start timestamp: 2026-12-23 17:28:37 +0000 (AIDE 0.17.4)
+Start timestamp: 2026-12-23 17:28:44 +0000 (AIDE 0.17.4)
 AIDE found differences between database and filesystem!!
 Ignored e2fs attributes: EIh
 
 Summary:
-  Total number of entries:	3073
+  Total number of entries:	3105
   Added entries:		1
   Removed entries:		0
   Changed entries:		2
@@ -166,14 +166,14 @@ Detailed information about changes:
 ---------------------------------------------------
 
 Directory: /etc/ssh/sshd_config.d
- Mtime     : 2026-12-23 17:27:36 +0000        | 2026-12-23 17:28:37 +0000
- Ctime     : 2026-12-23 17:27:36 +0000        | 2026-12-23 17:28:37 +0000
+ Mtime     : 2026-12-23 17:27:43 +0000        | 2026-12-23 17:28:44 +0000
+ Ctime     : 2026-12-23 17:27:43 +0000        | 2026-12-23 17:28:44 +0000
 
 File: /etc/ssh/sshd_config.d/10-tilleuls.conf
  Size      : 285                              | 286
- Mtime     : 2026-12-23 17:27:36 +0000        | 2026-12-23 17:28:37 +0000
- Ctime     : 2026-12-23 17:27:36 +0000        | 2026-12-23 17:28:37 +0000
- Inode     : 658810                           | 665868
+ Mtime     : 2026-12-23 17:27:43 +0000        | 2026-12-23 17:28:44 +0000
+ Ctime     : 2026-12-23 17:27:43 +0000        | 2026-12-23 17:28:44 +0000
+ Inode     : 658789                           | 665853
  SHA256    : 7DcMT1rwJAIVgXEjCzcTwFlmYXORoGBd | xETKjKT5nzzoOaHwQzNCzC3Dd0HcVVJs
              TlN2y3t6pZo=                     | 779205HU6/Q=
  SHA512    : Fi1L/cvbbRBahLz9diFpeAjbISJnkaV+ | 12Z6e5TrIj45Pr4WUyDTDRwpIRxgIYq8
@@ -192,12 +192,12 @@ On nettoie :
 root@srv-tilleuls:~# rm /usr/local/bin/.maj
 root@srv-tilleuls:~# sed -i 's/^PasswordAuthentication yes/PasswordAuthentication no/' /etc/ssh/sshd_config.d/10-tilleuls.conf
 root@srv-tilleuls:~# aide --check --config=/etc/aide/aide.conf | sed -n '1,26p'
-Start timestamp: 2026-12-23 17:28:37 +0000 (AIDE 0.17.4)
+Start timestamp: 2026-12-23 17:28:44 +0000 (AIDE 0.17.4)
 AIDE found differences between database and filesystem!!
 Ignored e2fs attributes: EIh
 
 Summary:
-  Total number of entries:	3072
+  Total number of entries:	3104
   Added entries:		0
   Removed entries:		0
   Changed entries:		2
@@ -214,8 +214,8 @@ Detailed information about changes:
 ---------------------------------------------------
 
 Directory: /etc/ssh/sshd_config.d
- Mtime     : 2026-12-23 17:27:36 +0000        | 2026-12-23 17:28:37 +0000
- Ctime     : 2026-12-23 17:27:36 +0000        | 2026-12-23 17:28:37 +0000
+ Mtime     : 2026-12-23 17:27:43 +0000        | 2026-12-23 17:28:44 +0000
+ Ctime     : 2026-12-23 17:27:43 +0000        | 2026-12-23 17:28:44 +0000
 
 File: /etc/ssh/sshd_config.d/10-tilleuls.conf
 ```
@@ -273,7 +273,7 @@ root@srv-tilleuls:~# sed -i '/mises-a-jour/d' /etc/hosts
 root@srv-tilleuls:~# aide --update --config=/etc/aide/aide.conf > /dev/null
 root@srv-tilleuls:~# cp /var/lib/aide/aide.db.new /var/lib/aide/aide.db
 root@srv-tilleuls:~# sha256sum /var/lib/aide/aide.db
-6f91eaa3053cca7b9009a6c69d37c799240438516849d00361620529a88bcc8f  /var/lib/aide/aide.db
+12a2c945511df5d3663a4344f32b030b3346e6ca12fa7a3191fdc54f4a5174f9  /var/lib/aide/aide.db
 ```
 
 ### Et si l'on trafique la base ?
@@ -283,17 +283,17 @@ C'est la première idée d'un intrus sérieux : devenir `root`, installer ses ou
 Pas besoin de déplacer toute la base : son empreinte suffit. Camille la note dans le coffre, en passant par le bastion :
 
 ```console
-root@pc-admin:~# oathtool --totp -b HF5U3ACHFTP6T5ZNQ5RRI2EPL4
-922991
+root@pc-admin:~# oathtool --totp -b 5PPWIM3OT6PZJU7P27KKQE7W3M
+154460
 ```
 
 ```console
-user@portable-camille:~$ ssh sauvegarde 'echo "6f91eaa3053cca7b9009a6c69d37c799240438516849d00361620529a88bcc8f  /var/lib/aide/aide.db" > empreinte-aide.txt; cat empreinte-aide.txt'
+user@portable-camille:~$ ssh sauvegarde 'echo "12a2c945511df5d3663a4344f32b030b3346e6ca12fa7a3191fdc54f4a5174f9  /var/lib/aide/aide.db" > empreinte-aide.txt; cat empreinte-aide.txt'
 Clinique veterinaire des Tilleuls : acces reserve au personnel.
 Toute connexion est journalisee. Un acces non autorise est un delit
 (article 323-1 du Code penal).
 (camille@10.8.0.1) Verification code:
-6f91eaa3053cca7b9009a6c69d37c799240438516849d00361620529a88bcc8f  /var/lib/aide/aide.db
+12a2c945511df5d3663a4344f32b030b3346e6ca12fa7a3191fdc54f4a5174f9  /var/lib/aide/aide.db
 ```
 
 Le code est demandé par le bastion, comme au chapitre 32. Le jour du doute, on recalcule `sha256sum` sur le serveur, et l'on compare avec la valeur du coffre. Si elles diffèrent sans que personne ait accepté de changement, ce n'est plus un rapport qu'il faut lire : c'est le chapitre 29.

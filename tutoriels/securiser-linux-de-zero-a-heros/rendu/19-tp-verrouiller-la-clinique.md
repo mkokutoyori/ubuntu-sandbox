@@ -99,7 +99,7 @@ Connection to srv-sauvegarde (192.168.20.20) 22 port [tcp/ssh] succeeded!
 Passons à ceux qui ne doivent pas passer. Sur `PC-ACCUEIL`, dans PowerShell, `Test-NetConnection` essaie d'ouvrir une connexion TCP vers le port demandé, et dit si elle a abouti. Essayons la sauvegarde, puis le site de la clinique :
 
 ```powershell
-PS C:\Users\User> Test-NetConnection 192.168.20.20 -Port 22
+PS C:\Users\Administrator> Test-NetConnection 192.168.20.20 -Port 22
 WARNING: TCP connect to (192.168.20.20 : 22) failed
 
 ComputerName           : 192.168.20.20
@@ -110,7 +110,7 @@ SourceAddress          : 192.168.10.20
 PingSucceeded          : True
 PingReplyDetails (RTT) : 0 ms
 TcpTestSucceeded       : False
-PS C:\Users\User> Test-NetConnection srv-tilleuls -Port 80
+PS C:\Users\Administrator> Test-NetConnection srv-tilleuls -Port 80
 ComputerName     : srv-tilleuls
 RemoteAddress    : 192.168.20.10
 RemotePort       : 80
@@ -136,7 +136,7 @@ Le refus a-t-il été noté ? Le journal d'UFW est `/var/log/ufw.log` ; cherchon
 
 ```console
 root@srv-sauvegarde:~# grep 'SRC=192.168.10.20' /var/log/ufw.log | tail -n 1
-Dec 23 16:00:38 srv-sauvegarde kernel: [ 7241.624648] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:44:02:00:00:00:00:02:08:00 SRC=192.168.10.20 DST=192.168.20.20 LEN=60 TOS=0x00 PREC=0x00 TTL=127 ID=19239 DF PROTO=TCP SPT=49153 DPT=22 WINDOW=65535 RES=0x00 SYN URGP=0
+Dec 23 16:00:41 srv-sauvegarde kernel: [ 7244.524684] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:44:02:00:00:00:00:02:08:00 SRC=192.168.10.20 DST=192.168.20.20 LEN=60 TOS=0x00 PREC=0x00 TTL=127 ID=19239 DF PROTO=TCP SPT=49153 DPT=22 WINDOW=65535 RES=0x00 SYN URGP=0
 ```
 
 Vous savez lire cette ligne depuis le chapitre 17 : `[UFW BLOCK]`, un paquet jeté, venu de `192.168.10.20` (`SRC`), vers notre serveur (`DST`), en TCP, vers le port 22 (`DPT`), avec le drapeau `SYN` : une tentative d'ouverture de connexion. Remarquez le champ `TTL=127`. Windows envoie ses paquets avec une durée de vie de 128, et chaque routeur traversé la diminue de 1 : le paquet est passé par `R-TILLEULS`. La consigne 4 est remplie.

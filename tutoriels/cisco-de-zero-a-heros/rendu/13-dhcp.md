@@ -63,8 +63,8 @@ Excluez **avant** de créer le carnet. Entre les deux commandes, le standard est
 Sur `PC-BILLETTERIE`, dans un PowerShell lancé en administrateur, on renonce à l'adresse fixe :
 
 ```powershell
-PS C:\Users\User> netsh interface ipv4 set address name="Ethernet 0" source=dhcp
-PS C:\Users\User> ipconfig
+PS C:\Users\Administrator> netsh interface ipv4 set address name="Ethernet 0" source=dhcp
+PS C:\Users\Administrator> ipconfig
 Windows IP Configuration
 
 Ethernet adapter Ethernet 0:
@@ -106,10 +106,10 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:78
 Sending on   LPF/eth0/02:00:00:00:00:78
 Sending on   Socket/fallback
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x7a513685)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xd860d9a3)
 DHCPOFFER of 10.1.40.11 from 10.1.40.1
-DHCPREQUEST for 10.1.40.11 on eth0 to 255.255.255.255 port 67 (xid=0x7a513685)
-DHCPACK of 10.1.40.11 from 10.1.40.1 (xid=0x7a513685)
+DHCPREQUEST for 10.1.40.11 on eth0 to 255.255.255.255 port 67 (xid=0xd860d9a3)
+DHCPACK of 10.1.40.11 from 10.1.40.1 (xid=0xd860d9a3)
 bound to 10.1.40.11 -- renewal in 43200 seconds.
 ```
 
@@ -132,7 +132,7 @@ Le registre du standard : quelle adresse, à quelle carte réseau, jusqu'à quan
 La bonne :
 
 ```powershell
-PS C:\Users\User> curl.exe -s http://10.1.50.20/
+PS C:\Users\Administrator> curl.exe -s http://10.1.50.20/
 <html><body><h1>Musee des Automates - caisse et reservations</h1></body></html>
 ```
 
