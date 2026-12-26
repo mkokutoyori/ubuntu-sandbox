@@ -7,6 +7,7 @@
  *   - Test-Path, Get-PSDrive
  */
 
+import { accountNameOf, type PrincipalKey } from './PrincipalName';
 import { installedPackageValues, rollupPackageName } from './updates/InstalledUpdates';
 import { cumulativeUpdate } from './updates/WindowsReleases';
 import { WINDOWS_CULTURES, cultureRegistryValues } from './WindowsRegionalSettings';
@@ -497,6 +498,7 @@ export interface RegistryValueChange {
 }
 
 export class PSRegistryProvider {
+  private principalKey: PrincipalKey = accountNameOf;
   private hklm: RegistryKey;
   private readonly userHives = new Map<string, RegistryKey>();
   private hku: RegistryKey = buildHKU();
@@ -740,9 +742,13 @@ export class PSRegistryProvider {
     return user ?? this.classesParts(address.segments, true).machine;
   }
 
+  attachPrincipalNaming(principalKey: PrincipalKey): void {
+    this.principalKey = principalKey;
+  }
+
   permits(address: RegistryAddress, identities: ReadonlySet<string>, right: RegistryRight): boolean {
     const [root, segments] = this.securedPath(address);
-    return rulesPermit(this.rulesAlong(root, segments), identities, right);
+    return rulesPermit(this.rulesAlong(root, segments), identities, right, this.principalKey);
   }
 
   permitsPath(path: string, identities: ReadonlySet<string>, right: RegistryRight): boolean {

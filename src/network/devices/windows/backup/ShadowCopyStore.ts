@@ -1,8 +1,9 @@
-import { copyContent } from '@/network/core/DeferredContent';
 import { newGuid } from '@/powershell/runtime/newGuid';
 import type { RemoteNode, RemoteVolume, RemoteVolumeInformation } from '../RemoteVolume';
 import { ERROR_FILE_NOT_FOUND, ERROR_WRITE_PROTECT } from '../win32ErrorText';
 import type { WindowsFileSystem, WinFSEntry } from '../WindowsFileSystem';
+import { entryAt, frozenTree } from './FrozenTree';
+import { differencesWithLive, treeFromDifferences, type VolumeDifferences } from './ShadowCopyDifferences';
 
 const DEVICE_PREFIX = 'HarddiskVolumeShadowCopy';
 const DEFAULT_STORAGE_SHARE = 0.1;
@@ -21,28 +22,17 @@ export interface ShadowCopy {
   readonly root: WinFSEntry;
 }
 
+export interface SavedShadowCopies {
+  readonly copies: ReadonlyArray<Omit<ShadowCopy, 'root'> & VolumeDifferences>;
+  readonly maximums: ReadonlyArray<readonly [string, number]>;
+  readonly nextDevice: number;
+}
+
 export interface ShadowStorage {
   readonly volume: string;
   readonly usedBytes: number;
   readonly maximumBytes: number;
   readonly capacityBytes: number;
-}
-
-export function frozenTree(entry: WinFSEntry): WinFSEntry {
-  const { content: _content, ...held } = Object.getOwnPropertyDescriptors(entry);
-  const copy = Object.defineProperties({}, held) as WinFSEntry;
-  copy.children = new Map([...entry.children].map(([key, child]) => [key, frozenTree(child)]));
-  copy.attributes = new Set(entry.attributes);
-  copy.acl = entry.acl.map(ace => ({ ...ace }));
-  if (entry.sacl) copy.sacl = entry.sacl.map(ace => ({ ...ace }));
-  copyContent(entry, copy);
-  return copy;
-}
-
-export function entryAt(root: WinFSEntry, relative: string): WinFSEntry | null {
-  let current: WinFSEntry | undefined = root;
-  for (const part of relative.split('\\').filter(Boolean)) current = current?.children.get(part.toLowerCase());
-  return current ?? null;
 }
 
 const shadowDevicePath = (shadow: ShadowCopy): string => `${GLOBAL_ROOT}\\Device\\${DEVICE_PREFIX}${shadow.deviceNumber}`;
@@ -90,6 +80,23 @@ export class ShadowCopyStore implements RemoteVolume {
   release(shadow: ShadowCopy): void {
     const index = this.shadows.indexOf(shadow);
     if (index >= 0) this.shadows.splice(index, 1);
+  }
+
+  saved(): SavedShadowCopies | undefined {
+    if (this.shadows.length === 0) return undefined;
+    return {
+      copies: this.shadows.map(({ root, ...identity }) => ({ ...identity, ...differencesWithLive(root, this.fs.resolve(`${identity.volume}\\`)) })),
+      maximums: [...this.maximums],
+      nextDevice: this.nextDevice,
+    };
+  }
+
+  restore({ copies, maximums, nextDevice }: SavedShadowCopies): void {
+    this.shadows.splice(0, this.shadows.length, ...copies.map(({ held, added, ...identity }) => (
+      { ...identity, root: treeFromDifferences(this.fs.resolve(`${identity.volume}\\`), { held, added }) })));
+    this.maximums.clear();
+    for (const [volume, bytes] of maximums) this.maximums.set(volume, bytes);
+    this.nextDevice = nextDevice;
   }
 
   storageOf(volume: string): ShadowStorage {

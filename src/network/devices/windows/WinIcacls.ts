@@ -139,30 +139,25 @@ function apply(ctx: IcaclsContext, absPath: string, operation: Operation): strin
   }
   if (operation.kind === 'remove') {
     for (const principal of operation.principals) {
-      const name = ctx.userManager.qualifiedAccountName(principal);
+      const name = ctx.userManager.accessEntryName(principal);
       if (name === null) return `${principal}: ${WIN32_MESSAGES.get(1332)}`;
-      entry.acl = entry.acl.filter((ace) => !(sameAccount(ace.principal, name) && (operation.only === null || ace.type === operation.only)));
+      entry.acl = entry.acl.filter((ace) => !(ctx.fs.sameAccount(ace.principal, name) && (operation.only === null || ace.type === operation.only)));
     }
     return null;
   }
   for (const spec of operation.specs) {
     const parsed = parseSpec(spec);
     if (parsed === null) return `Invalid parameter "${spec}"`;
-    const name = ctx.userManager.qualifiedAccountName(parsed.principal);
+    const name = ctx.userManager.accessEntryName(parsed.principal);
     if (name === null) return `${parsed.principal}: ${WIN32_MESSAGES.get(1332)}`;
     const type = operation.kind === 'deny' ? 'deny' : 'allow';
     if (operation.kind === 'grant' && operation.replace) {
-      entry.acl = entry.acl.filter((ace) => !(sameAccount(ace.principal, name) && ace.type === 'allow'));
+      entry.acl = entry.acl.filter((ace) => !(ctx.fs.sameAccount(ace.principal, name) && ace.type === 'allow'));
     }
-    entry.acl = entry.acl.filter((ace) => !(sameAccount(ace.principal, name) && ace.type === type && sameFlags(ace.inherit, parsed.inherit)));
+    entry.acl = entry.acl.filter((ace) => !(ctx.fs.sameAccount(ace.principal, name) && ace.type === type && sameFlags(ace.inherit, parsed.inherit)));
     entry.acl.push({ principal: name, type, permissions: parsed.permissions, ...(parsed.inherit.length > 0 ? { inherit: parsed.inherit } : {}) });
   }
   return null;
-}
-
-function sameAccount(left: string, right: string): boolean {
-  const bare = (name: string): string => name.slice(name.lastIndexOf('\\') + 1).toLowerCase();
-  return bare(left) === bare(right);
 }
 
 function sameFlags(left: readonly AceInheritFlag[] | undefined, right: readonly AceInheritFlag[]): boolean {

@@ -43,6 +43,7 @@ export interface SmbServerContext {
   /** DFS Namespaces role, when this server hosts one — answers `dfs_referral`. Absent on a server that hosts no namespace, which then refuses the referral. */
   dfsNamespaces?: () => import('../dfs/DfsNamespace').DfsNamespaceRegistry | null;
   shareConnected?(shareName: string, path: string, user: string, clientIp: string, clientPort: number | undefined): void;
+  accountLabel?(sam: string, viaDomain: boolean): string;
   networkTokenFiltered?: (username: string) => boolean;
   acceptsNtlmV1?: () => boolean;
 }
@@ -122,8 +123,16 @@ export class SmbServerHandler {
     const filteredAdministrators = (username: string): boolean =>
       domainGroups === null && this.ctx.networkTokenFiltered?.(username) === true;
 
+    const labelled = (sam: string): string =>
+      this.ctx.accountLabel?.(sam, domainGroups !== null) ?? (domainGroups !== null || sam.includes('\\') ? sam : `${this.ctx.hostname.toUpperCase()}\\${sam}`);
+
+    const domainMemberships = (username: string, groups: readonly string[]): string[] => {
+      const held = groups.map(labelled);
+      return [...held, ...this.ctx.userMgr.groupsHolding([labelled(username), ...held])];
+    };
+
     const groupsFor = (username: string): string[] => [
-      ...(domainGroups ?? this.ctx.userMgr.getGroupsForUser(username).map(g => g.name)
+      ...(domainGroups !== null ? domainMemberships(username, domainGroups) : this.ctx.userMgr.getGroupsForUser(username).map(g => g.name)
         .filter((name) => !(filteredAdministrators(username) && name.toLowerCase() === 'administrators'))),
       ...NETWORK_LOGON_IMPLICIT_GROUPS,
     ];
@@ -133,7 +142,7 @@ export class SmbServerHandler {
     const permissionFor = (shareName: string): SharePermission | null => {
       const share = this.ctx.shares.get(shareName);
       if (!share || !user) return null;
-      return this.ctx.shares.permissionFor(share, user, groupsFor(user));
+      return this.ctx.shares.permissionFor(share, labelled(user), groupsFor(user));
     };
 
     const openTree = (parsed: Record<string, unknown>): OpenTree | null => {
@@ -143,11 +152,11 @@ export class SmbServerHandler {
       const share = this.ctx.shares.get(tree.shareName)!;
       const perm = permissionFor(share.name);
       if (!perm) { denyAccess(); return null; }
-      return { share, user, groups: groupsFor(user), denyOnly: denyOnlyFor(user), canWrite: perm !== 'Read' };
+      return { share, user: labelled(user), groups: groupsFor(user), denyOnly: denyOnlyFor(user), canWrite: perm !== 'Read' };
     };
 
     const remoteActor = (tree: OpenTree): FileActor => ({
-      user: tree.user.includes('\\') ? tree.user : `${this.ctx.hostname.toUpperCase()}\\${tree.user}`, process: 'System', pid: SYSTEM_PID,
+      user: tree.user, groups: tree.groups, process: 'System', pid: SYSTEM_PID,
     });
 
     const refuseAccess = (tree: OpenTree, located: Located, right: AuditedRight): void => {
@@ -186,6 +195,9 @@ export class SmbServerHandler {
     };
 
     const mayWrite = (tree: OpenTree, abs: string): boolean => this.ctx.fs.checkAccess(abs, tree.user, tree.groups, 'write', tree.denyOnly);
+
+    const mayReadAttributes = (tree: OpenTree, located: Located): boolean => [located.abs, ...(located.root ? [] : [located.parent])]
+      .some((abs) => this.ctx.fs.checkAccess(abs, tree.user, tree.groups, 'read', tree.denyOnly));
 
     const setting = (name: string, fallback: boolean): boolean => {
       const value = this.ctx.configuration?.get(name);
@@ -379,7 +391,7 @@ export class SmbServerHandler {
           const tree = openTree(parsed); if (!tree) return;
           const located = locate(tree, parsed.path); if (!located) return;
           const entry = existing(located); if (!entry) return;
-          if (!this.ctx.fs.checkAccess(located.abs, tree.user, tree.groups, 'read', tree.denyOnly)) { denyAccess(); return; }
+          if (!mayReadAttributes(tree, located)) { denyAccess(); return; }
           reply({ ok: true, node: nodeOf(located.root ? '' : entry.name, entry), canonical: relativeTo(tree.share.path, this.ctx.fs.canonicalPath(located.abs)) });
           break;
         }

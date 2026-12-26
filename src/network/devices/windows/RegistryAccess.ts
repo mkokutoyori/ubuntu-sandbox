@@ -1,4 +1,4 @@
-import { accountNameOf } from './PrincipalName';
+import { accountNameOf, type PrincipalKey } from './PrincipalName';
 
 export const REGISTRY_RIGHTS = {
   QueryValues: 0x1,
@@ -84,9 +84,10 @@ export function inheritedRules(parent: readonly RegistryAce[]): RegistryAce[] {
   return parent.filter((ace) => ace.containerInherit).map((ace) => ({ ...ace, inherited: true }));
 }
 
-export function rulesPermit(rules: readonly RegistryAce[], identities: ReadonlySet<string>, right: RegistryRight): boolean {
+export function rulesPermit(rules: readonly RegistryAce[], identities: ReadonlySet<string>, right: RegistryRight, keyOf: PrincipalKey = accountNameOf): boolean {
   const wanted = REGISTRY_RIGHTS[right];
-  const applying = rules.filter((ace) => ace.inheritOnly !== true && identities.has(accountNameOf(ace.principal)));
+  const held = new Set([...identities].map(keyOf));
+  const applying = rules.filter((ace) => ace.inheritOnly !== true && held.has(keyOf(ace.principal)));
   if (applying.some((ace) => ace.type === 'deny' && (ace.rights & wanted) !== 0)) return false;
   return applying.some((ace) => ace.type === 'allow' && (ace.rights & wanted) === wanted);
 }

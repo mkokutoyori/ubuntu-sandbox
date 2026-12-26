@@ -79,6 +79,8 @@ export function createAuditIdentity(
 
   const sidOf = (account: string): string => {
     const leaf = leafOf(account).toLowerCase();
+    const local = account.toLowerCase().startsWith(`${machineName().toLowerCase()}\\`);
+    if (local) return WELL_KNOWN_ACCOUNT_SIDS[leaf] ?? lookupSid(leafOf(account)) ?? synthetic(leaf);
     return domainView()?.accountSid(leafOf(account)) ?? WELL_KNOWN_ACCOUNT_SIDS[leaf] ?? lookupSid(leafOf(account)) ?? synthetic(leaf);
   };
   const domainOf = (account: string): string => {

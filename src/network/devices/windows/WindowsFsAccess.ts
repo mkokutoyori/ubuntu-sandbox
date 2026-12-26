@@ -87,10 +87,11 @@ export function guardedFileSystem(fs: WindowsFileSystem, who: FsPrincipal, actor
 }
 
 export function principalOf(
-  users: { getGroupsForUser(name: string): Array<{ name: string }>; isAdmin(name?: string): boolean },
+  users: { getGroupsForUser(name: string): Array<{ name: string }>; membershipNamesOf(name: string): string[]; isAdmin(name?: string): boolean },
   name: string,
 ): FsPrincipal {
-  return { name, groups: users.getGroupsForUser(name).map((group) => group.name), administrator: users.isAdmin(name) };
+  const [account, ...domainGroups] = users.membershipNamesOf(name);
+  return { name: account, groups: [...users.getGroupsForUser(name).map((group) => group.name), ...domainGroups], administrator: users.isAdmin(name) };
 }
 
 export function accessDenied(fs: WindowsFileSystem, path: string, who: FsPrincipal, right: FsRight): boolean {
