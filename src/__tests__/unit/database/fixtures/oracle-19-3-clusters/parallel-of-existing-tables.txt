@@ -1,0 +1,41 @@
+
+Table created.
+
+
+Table altered.
+
+
+Table altered.
+
+
+D	       I	      C
+-------------- -------------- ---------
+[	  4]   [	 1]   [    Y]
+
+
+Table altered.
+
+
+D	       I	      C
+-------------- -------------- ---------
+[	  2]   [	 3]   [    N]
+
+
+Table altered.
+
+
+D	       I	      C
+-------------- -------------- ---------
+[	  1]   [	 1]   [    N]
+
+
+Table altered.
+
+
+D	       I	      C
+-------------- -------------- ---------
+[   DEFAULT]   [   DEFAULT]   [    N]
+
+
+Table dropped.
+

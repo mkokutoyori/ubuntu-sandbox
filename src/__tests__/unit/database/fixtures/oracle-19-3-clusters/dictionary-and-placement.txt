@@ -1,0 +1,282 @@
+
+Cluster created.
+
+ Name												 Null?	  Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ OWNER												 NOT NULL VARCHAR2(128)
+ CLUSTER_NAME											 NOT NULL VARCHAR2(128)
+ TABLESPACE_NAME										 NOT NULL VARCHAR2(30)
+ PCT_FREE												  NUMBER
+ PCT_USED												  NUMBER
+ KEY_SIZE												  NUMBER
+ INI_TRANS											 NOT NULL NUMBER
+ MAX_TRANS											 NOT NULL NUMBER
+ INITIAL_EXTENT 											  NUMBER
+ NEXT_EXTENT												  NUMBER
+ MIN_EXTENTS											 NOT NULL NUMBER
+ MAX_EXTENTS											 NOT NULL NUMBER
+ PCT_INCREASE												  NUMBER
+ FREELISTS												  NUMBER
+ FREELIST_GROUPS											  NUMBER
+ AVG_BLOCKS_PER_KEY											  NUMBER
+ CLUSTER_TYPE												  VARCHAR2(5)
+ FUNCTION												  VARCHAR2(15)
+ HASHKEYS												  NUMBER
+ DEGREE 												  VARCHAR2(10)
+ INSTANCES												  VARCHAR2(10)
+ CACHE													  VARCHAR2(5)
+ BUFFER_POOL												  VARCHAR2(7)
+ FLASH_CACHE												  VARCHAR2(7)
+ CELL_FLASH_CACHE											  VARCHAR2(7)
+ SINGLE_TABLE												  VARCHAR2(5)
+ DEPENDENCIES												  VARCHAR2(8)
+
+ Name												 Null?	  Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ CLUSTER_NAME											 NOT NULL VARCHAR2(128)
+ TABLESPACE_NAME										 NOT NULL VARCHAR2(30)
+ PCT_FREE												  NUMBER
+ PCT_USED												  NUMBER
+ KEY_SIZE												  NUMBER
+ INI_TRANS											 NOT NULL NUMBER
+ MAX_TRANS											 NOT NULL NUMBER
+ INITIAL_EXTENT 											  NUMBER
+ NEXT_EXTENT												  NUMBER
+ MIN_EXTENTS											 NOT NULL NUMBER
+ MAX_EXTENTS											 NOT NULL NUMBER
+ PCT_INCREASE												  NUMBER
+ FREELISTS												  NUMBER
+ FREELIST_GROUPS											  NUMBER
+ AVG_BLOCKS_PER_KEY											  NUMBER
+ CLUSTER_TYPE												  VARCHAR2(5)
+ FUNCTION												  VARCHAR2(15)
+ HASHKEYS												  NUMBER
+ DEGREE 												  VARCHAR2(10)
+ INSTANCES												  VARCHAR2(10)
+ CACHE													  VARCHAR2(5)
+ BUFFER_POOL												  VARCHAR2(7)
+ FLASH_CACHE												  VARCHAR2(7)
+ CELL_FLASH_CACHE											  VARCHAR2(7)
+ SINGLE_TABLE												  VARCHAR2(5)
+ DEPENDENCIES												  VARCHAR2(8)
+
+ Name												 Null?	  Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ OWNER												 NOT NULL VARCHAR2(128)
+ CLUSTER_NAME											 NOT NULL VARCHAR2(128)
+ CLU_COLUMN_NAME										 NOT NULL VARCHAR2(128)
+ TABLE_NAME											 NOT NULL VARCHAR2(128)
+ TAB_COLUMN_NAME											  VARCHAR2(4000)
+
+ Name												 Null?	  Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ CLUSTER_NAME											 NOT NULL VARCHAR2(128)
+ CLU_COLUMN_NAME										 NOT NULL VARCHAR2(128)
+ TABLE_NAME											 NOT NULL VARCHAR2(128)
+ TAB_COLUMN_NAME											  VARCHAR2(4000)
+
+ Name												 Null?	  Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ OWNER												 NOT NULL VARCHAR2(128)
+ CLUSTER_NAME											 NOT NULL VARCHAR2(128)
+ HASH_EXPRESSION											  LONG
+
+
+Index created.
+
+create index system.zcli2 on cluster system.zcl
+                                            *
+ERROR at line 1:
+ORA-02033: a cluster index for this cluster already exists
+
+
+
+Table created.
+
+create table system.zt2 cluster system.zcl (d, s) as select 1 d, 'a' s from dual
+                                            *
+ERROR at line 1:
+ORA-01753: column definition incompatible with clustered column definition
+
+
+
+Table created.
+
+create table system.zt3 (d number(4)) cluster system.zcl (d)
+                                                     *
+ERROR at line 1:
+ORA-00944: insufficient number of clustered columns
+
+
+create table system.zt3 (d number(4), s varchar2(3)) tablespace users cluster system.zcl (d, s)
+                                                                      *
+ERROR at line 1:
+ORA-01771: illegal option for a clustered table
+
+
+create table system.zt3 (d number(4), s varchar2(3)) cluster system.zcl (d, s) tablespace users
+                                                                               *
+ERROR at line 1:
+ORA-01771: illegal option for a clustered table
+
+
+create table system.zt3 (d number(4), s varchar2(3)) cluster system.zcl (d, d)
+                                                                            *
+ERROR at line 1:
+ORA-00957: duplicate column name
+
+
+create table system.zt3 (d number(3), s varchar2(3)) cluster system.zcl (d, s)
+                                                                         *
+ERROR at line 1:
+ORA-01753: column definition incompatible with clustered column definition
+
+
+create table system.zt3 (d number(4), s varchar2(4)) cluster system.zcl (d, s)
+                                                                            *
+ERROR at line 1:
+ORA-01753: column definition incompatible with clustered column definition
+
+
+create table system.zt3 (d number(4) not null, s char(3)) cluster system.zcl (d, s)
+                                                                                 *
+ERROR at line 1:
+ORA-01753: column definition incompatible with clustered column definition
+
+
+
+	 D S
+---------- ---
+	 1 a
+
+
+OWNER
+--------------------------------------------------------------------------------------------------------------------------------
+CLUSTER_NAME															 TABLESPACE_NAME		PCT_FREE
+-------------------------------------------------------------------------------------------------------------------------------- ------------------------------ --------
+PCT_USED KEY_SIZE INI_TRANS MAX_TRANS INITIAL_EXTENT NEXT_EXTENT MIN_EXTENTS MAX_EXTENTS PCT_INCREASE FREELISTS FREELIST_GROUPS AVG_BLOCKS_PER_KEY CLUST FUNCTION
+-------- -------- --------- --------- -------------- ----------- ----------- ----------- ------------ --------- --------------- ------------------ ----- ---------------
+HASHKEYS DEGREE 				  INSTANCES				   CACHE		BUFFER_ FLASH_C CELL_FL SINGLE_TABLE DEPENDEN
+-------- ---------------------------------------- ---------------------------------------- -------------------- ------- ------- ------- ------------ --------
+SYSTEM
+ZCL																 SYSTEM 			      10
+      40		  2	  255	       65536	 1048576	   1	2.15E+09		      1 	      1 		   INDEX
+       0	  1					   1				       N		DEFAULT DEFAULT DEFAULT     N	     DISABLED
+
+
+
+OBJECT_NAME															 OBJECT_TYPE		 STATUS  T G S
+-------------------------------------------------------------------------------------------------------------------------------- ----------------------- ------- - - -
+NAMESPACE EDITION_NAME															   SHARING	      E O A
+--------- -------------------------------------------------------------------------------------------------------------------------------- ------------------ - - -
+ZCL																 CLUSTER		 VALID	 N N N
+	5																   NONE 		N N
+
+
+
+SEGMENT_NAME SEGMENT_TYPE	TABLESPACE_NAME 		  BYTES
+------------ ------------------ ------------------------------ --------
+ZCL	     CLUSTER		SYSTEM				  65536
+ZCLI	     INDEX		SYSTEM				  65536
+
+
+TABLE_NAME															 TABLESPACE_NAME		PCT_FREE
+-------------------------------------------------------------------------------------------------------------------------------- ------------------------------ --------
+INI_TRANS CLUSTER_NAME
+--------- --------------------------------------------------------------------------------------------------------------------------------
+CLUSTER_OWNER
+--------------------------------------------------------------------------------------------------------------------------------
+ZT1																 SYSTEM 			       0
+	0 ZCL
+SYSTEM
+
+ZT2																 SYSTEM 			       0
+	0 ZCL
+SYSTEM
+
+
+
+DBMS_METADATA.GET_DDL('CLUSTER','ZCL','SYSTEM')
+--------------------------------------------------------------------------------
+
+   CREATE CLUSTER "SYSTEM"."ZCL"  (
+ 	"DEPT" NUMBER(4,0),
+	"SITE" VARCHAR2(3)
+
+
+
+DBMS_METADATA.GET_DDL('TABLE','ZT2','SYSTEM')
+--------------------------------------------------------------------------------
+
+  CREATE TABLE "SYSTEM"."ZT2"
+   (	"D" NUMBER(4,0),
+	"S" VARCHAR2(3)
+   ) CLU
+
+
+
+DBMS_METADATA.GET_DDL('INDEX','ZCLI','SYSTEM')
+--------------------------------------------------------------------------------
+
+  CREATE INDEX "SYSTEM"."ZCLI" ON CLUSTER "SYSTEM"."ZCL"
+  PCTFREE 10 INITRANS
+
+
+
+Cluster altered.
+
+
+Cluster altered.
+
+
+Cluster truncated.
+
+
+Cluster truncated.
+
+
+COUNT(*)
+--------
+       0
+
+
+Index dropped.
+
+select count(*) from system.zt2
+                            *
+ERROR at line 1:
+ORA-02032: clustered tables cannot be used before the cluster index is built
+
+
+insert into system.zt2 values (1, 'a')
+                   *
+ERROR at line 1:
+ORA-02032: clustered tables cannot be used before the cluster index is built
+
+
+
+Index created.
+
+
+Table dropped.
+
+
+COUNT(*)
+--------
+       0
+
+
+Table created.
+
+drop cluster system.zcl including tables
+*
+ERROR at line 1:
+ORA-02449: unique/primary keys in table referenced by foreign keys
+
+
+
+Cluster dropped.
+
+
+Table dropped.
+

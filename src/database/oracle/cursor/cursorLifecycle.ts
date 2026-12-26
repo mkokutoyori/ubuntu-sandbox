@@ -29,6 +29,7 @@ const STATEMENT_ACTIONS: Readonly<Record<string, string>> = {
   CreateTableStatement: 'CREATE TABLE', DropTableStatement: 'DROP TABLE', AlterTableStatement: 'ALTER TABLE',
   TruncateTableStatement: 'TRUNCATE TABLE', CreateIndexStatement: 'CREATE INDEX', DropIndexStatement: 'DROP INDEX',
   AlterIndexStatement: 'ALTER INDEX', CreateSequenceStatement: 'CREATE SEQUENCE', AlterSequenceStatement: 'ALTER SEQUENCE',
+  CreateClusterStatement: 'CREATE CLUSTER', AlterClusterStatement: 'ALTER CLUSTER', DropClusterStatement: 'DROP CLUSTER', TruncateClusterStatement: 'TRUNCATE CLUSTER',
   DropSequenceStatement: 'DROP SEQUENCE', CreateViewStatement: 'CREATE VIEW', AlterViewStatement: 'ALTER VIEW',
   DropViewStatement: 'DROP VIEW', CreateUserStatement: 'CREATE USER', AlterUserStatement: 'ALTER USER',
   DropUserStatement: 'DROP USER', CreateRoleStatement: 'CREATE ROLE', AlterRoleStatement: 'ALTER ROLE',

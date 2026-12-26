@@ -1,3 +1,4 @@
+import { degreeText } from '../views/_parallelDegree';
 import { indexPartitionOf } from '../partitioning/IndexPartitions';
 import type { ColumnMeta, ConstraintMeta, IndexMeta, PartitionMeta, PartitioningMeta, SequenceMeta, TableMeta } from '../../engine/storage/BaseStorage';
 import { indexedTableSchemaOf, indexOwnerOf, isValidated } from '../../engine/storage/BaseStorage';
@@ -16,7 +17,7 @@ import { DEFAULT_DDL_TRANSFORM, unprettied, type DdlTransform } from './DdlTrans
 import type { TypeRegistry } from './TypeRegistry';
 
 export type DictionaryObjectType =
-  | 'TABLE' | 'VIEW' | 'INDEX' | 'SEQUENCE' | 'SYNONYM' | 'TRIGGER' | 'USER' | 'ROLE' | 'PROFILE' | 'TABLESPACE'
+  | 'CLUSTER' | 'TABLE' | 'VIEW' | 'INDEX' | 'SEQUENCE' | 'SYNONYM' | 'TRIGGER' | 'USER' | 'ROLE' | 'PROFILE' | 'TABLESPACE'
   | 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'PACKAGE_SPEC' | 'PACKAGE_BODY' | 'TYPE' | 'TYPE_SPEC' | 'TYPE_BODY'
   | 'MATERIALIZED_VIEW' | 'CONSTRAINT' | 'REF_CONSTRAINT';
 
@@ -24,7 +25,7 @@ export type DependentObjectType = 'INDEX' | 'TRIGGER' | 'CONSTRAINT' | 'REF_CONS
 export type GrantedObjectType = 'SYSTEM_GRANT' | 'ROLE_GRANT' | 'OBJECT_GRANT' | 'DEFAULT_ROLE' | 'TABLESPACE_QUOTA';
 
 export const DICTIONARY_OBJECT_TYPES: ReadonlySet<string> = new Set<DictionaryObjectType>([
-  'TABLE', 'VIEW', 'INDEX', 'SEQUENCE', 'SYNONYM', 'TRIGGER', 'USER', 'ROLE', 'PROFILE', 'TABLESPACE', 'PROCEDURE', 'FUNCTION',
+  'CLUSTER', 'TABLE', 'VIEW', 'INDEX', 'SEQUENCE', 'SYNONYM', 'TRIGGER', 'USER', 'ROLE', 'PROFILE', 'TABLESPACE', 'PROCEDURE', 'FUNCTION',
   'PACKAGE', 'PACKAGE_SPEC', 'PACKAGE_BODY', 'TYPE', 'TYPE_SPEC', 'TYPE_BODY', 'MATERIALIZED_VIEW', 'CONSTRAINT', 'REF_CONSTRAINT',
 ]);
 export const DEPENDENT_OBJECT_TYPES: ReadonlySet<string> = new Set<DependentObjectType>(['INDEX', 'TRIGGER', 'CONSTRAINT', 'REF_CONSTRAINT', 'COMMENT', 'OBJECT_GRANT']);
@@ -162,6 +163,7 @@ export class DictionaryDdl {
       case 'INDEX': return this.index(owner, name);
       case 'VIEW': return this.view(owner, name);
       case 'SEQUENCE': return this.sequence(owner, name);
+      case 'CLUSTER': return this.cluster(owner, name);
       case 'SYNONYM': return this.synonym(owner, name);
       case 'TRIGGER': return this.trigger(owner, name);
       case 'PROCEDURE': case 'FUNCTION': return this.unit(objectType, owner, name);
@@ -317,6 +319,7 @@ export class DictionaryDdl {
   private tableAttributes(table: TableMeta): string {
     if (table.temporary) return `ON COMMIT ${table.onCommit === 'DELETE_ROWS' ? 'DELETE' : 'PRESERVE'} ROWS `;
     if (table.organizationIndex) return this.indexOrganization(table);
+    if (table.cluster !== undefined) return `CLUSTER ${this.named(table.cluster.schema, table.cluster.name)} (${table.cluster.columns.map(quoted).join(', ')})`;
     const trailing = this.trailingAttributes(table);
     if (table.partitioning !== undefined) {
       const segment = this.transform.SEGMENT_ATTRIBUTES ? `${this.physicalLine(table)}${this.segmentPlace(table, 'deferred')}` : '';
@@ -416,6 +419,7 @@ export class DictionaryDdl {
   private index(owner: string, name: string): string | null {
     const index = this.storage.getIndexes(owner).find(candidate => candidate.name.toUpperCase() === name);
     if (index === undefined) return null;
+    if (index.onCluster) return this.clusterIndex(owner, index);
     const tableOwner = indexedTableSchemaOf(index, owner);
     const table = this.storage.getTableMeta(tableOwner, index.tableName);
     const columns = index.columns.map((column, position) => {
@@ -464,6 +468,35 @@ export class DictionaryDdl {
     const text = view.sourceText?.trim() ?? `${view.queryText}${check}`;
     const named = view.constraintName === undefined || GENERATED_CONSTRAINT_NAME.test(view.constraintName) ? text : `${text} CONSTRAINT ${quoted(view.constraintName)}`;
     return `  CREATE OR REPLACE ${this.transform.FORCE ? 'FORCE ' : ''}${view.noneditionable ? 'NONEDITIONABLE' : editionOf(owner)} VIEW ${this.named(owner, view.name)}${columns} AS \n  ${named}`;
+  }
+
+  private cluster(owner: string, name: string): string | null {
+    const cluster = this.storage.getCluster(owner, name);
+    if (cluster === undefined) return null;
+    const { physical = {} } = cluster;
+    const columns = cluster.columns.map((column, ordinalPosition) => `${quoted(column.name)} ${this.columnType({ ...column, ordinalPosition })}${column.sort ? ' SORT' : ''}`);
+    const lines = [
+      `   CREATE CLUSTER ${this.named(owner, name)}  ( \n \t${columns.join(', \n\t')} ) `,
+      ...(cluster.size === undefined ? [] : [`     SIZE ${cluster.size} `]),
+      `  PCTFREE ${physical.pctFree ?? 10} PCTUSED ${physical.pctUsed ?? 40} INITRANS ${physical.initTrans ?? 2} MAXTRANS ${physical.maxTrans ?? 255} `,
+      ...(this.transform.STORAGE ? [storageOf(parseSize(physical.initial) || DEFAULT_INITIAL_EXTENT, parseSize(physical.next) || DEFAULT_NEXT_EXTENT)] : []),
+      ...(this.transform.TABLESPACE ? [`  TABLESPACE ${quoted(cluster.tablespace)} `] : []),
+      ...(cluster.singleTable ? ['  SINGLE TABLE '] : []),
+      ...(cluster.hashExpression === undefined ? [] : [`  HASH IS ${cluster.hashExpression}`]),
+      ...(cluster.hashKeys === undefined ? [] : [`  HASHKEYS ${cluster.hashKeys} `]),
+      `  ${physical.cache ? ' CACHE ' : ''}PARALLEL (DEGREE ${degreeText(physical.parallel)} INSTANCES ${degreeText(physical.parallelInstances)}) `,
+    ];
+    return lines.join('\n');
+  }
+
+  private clusterIndex(owner: string, index: IndexMeta): string {
+    const attributes = `${index.visible === false ? 'INVISIBLE ' : ''}${index.computedAtBuild ? 'COMPUTE STATISTICS ' : ''}${index.logging === false ? 'NOLOGGING ' : ''}`;
+    return [
+      `  CREATE INDEX ${this.named(owner, index.name)} ON CLUSTER ${this.named(indexedTableSchemaOf(index, owner), index.tableName)} ${index.reverse ? 'REVERSE ' : ''}`,
+      ...(this.transform.SEGMENT_ATTRIBUTES ? [`  PCTFREE ${index.pctFree ?? 10} INITRANS ${index.initTrans ?? 2} MAXTRANS ${index.maxTrans ?? 255} ${attributes}`] : []),
+      ...(this.transform.SEGMENT_ATTRIBUTES && this.transform.STORAGE ? [storageOf(DEFAULT_INITIAL_EXTENT, DEFAULT_NEXT_EXTENT)] : []),
+      ...(this.transform.SEGMENT_ATTRIBUTES && this.transform.TABLESPACE ? [`  TABLESPACE ${quoted(index.tablespace ?? 'USERS')} `] : []),
+    ].join('\n');
   }
 
   private sequence(owner: string, name: string): string | null {

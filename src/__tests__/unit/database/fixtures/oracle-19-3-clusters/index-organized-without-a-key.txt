@@ -1,0 +1,42 @@
+create table system.zi (a number(5)) organization index
+                                                  *
+ERROR at line 1:
+ORA-25175: no PRIMARY KEY constraint found
+
+
+create table system.zi (a number(5)) organization index tablespace users
+                                                  *
+ERROR at line 1:
+ORA-25175: no PRIMARY KEY constraint found
+
+
+create table system.zi organization index as select 1 a from dual
+                                    *
+ERROR at line 1:
+ORA-25175: no PRIMARY KEY constraint found
+
+
+
+Table created.
+
+
+Table dropped.
+
+
+Table created.
+
+
+Table dropped.
+
+create table system.zi (a number(5), b number, primary key (a)) organization index pctused 5
+                                                                                   *
+ERROR at line 1:
+ORA-25192: invalid option for an index-organized table
+
+
+create table system.zi (a number(5)) organization zorg
+                                                  *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+

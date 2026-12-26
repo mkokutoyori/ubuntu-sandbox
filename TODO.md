@@ -7104,7 +7104,10 @@ Measured in battery q122 (19.9): `xmlelement`, `xmlagg`, `extractvalue(xmltype(.
 
 - **[oracle-mview-log-objects]** Measured on 19c (q193): `CREATE MATERIALIZED VIEW LOG ON t1` creates the tables MLOG$_T1 and RUPD$_T1 and the index I_MLOG$_T1 (USER_OBJECTS lists them, and the log is a real table that collects the changed rows); a fast refreshable view also gets SYS_C index(es). The simulator records the log in the catalog only (USER_MVIEW_LOGS answers, USER_OBJECTS and SELECT * FROM MLOG$_T1 do not). Not closed: the log is a counter of pending changes, not rows, so FAST refresh does not read it.
 
-- **[oracle-clusters-external-private-temp]** Measured on 19c (q198): `CREATE CLUSTER` / `CREATE TABLE ... CLUSTER c (col)` / `CREATE INDEX ... ON CLUSTER` / `DROP CLUSTER [INCLUDING TABLES]` and USER_CLUSTERS do not exist in the simulator (a table with a CLUSTER clause is created as a plain table: the clause is parsed and not evaluated); `CREATE PRIVATE TEMPORARY TABLE ora$ptt_...` is `ORA-00900` there; an external table naming a missing directory is created instead of `ORA-06564`, and `ORGANIZATION INDEX` tables report IOT_TYPE/IOT_NAME correctly but ORA-14452 is only raised by CREATE INDEX (not DROP/ALTER INDEX) on a temporary table in use. Not closed: each needs its own storage object.
+- **[oracle-external-private-temp]** Measured on 19c (q198): `CREATE PRIVATE TEMPORARY TABLE ora$ptt_...` is refused by the simulator (`ORA-00901`) and accepted there; an external table naming a missing directory is created instead of `ORA-06564`, and ORA-14452 is only raised by CREATE INDEX (not DROP/ALTER INDEX) on a temporary table in use. Not closed: each needs its own storage object.
+- **[oracle-cluster-statistics]** Measured on 19.3 (script mm): after `ANALYZE CLUSTER ... COMPUTE STATISTICS`, `DBA_CLUSTERS.AVG_BLOCKS_PER_KEY` is filled (39 for 20 keys of 100 rows inserted in turn), every table of the cluster shows the blocks of the cluster, and `AVG_ROW_LEN` counts 20 more bytes than for an ordinary table; the simulator leaves the first null and gives each table its own blocks. `VALIDATE STRUCTURE CASCADE` right after a cluster was filled answered `ORA-01499` once on the measured server. Not closed: the figure depends on how the rows of one key chain across blocks, and rows have no block of their own here.
+- **[oracle-dictionary-columns-of-views]** Measured on 19.3 (script mp): `select column_name from dba_tab_columns where owner = 'SYS' and table_name = 'DBA_CLUSTERS'` lists the columns of the view, and `V_$INSTANCE` too; the simulator answers `no rows selected` for every dictionary view, although `DESC` knows them (`views/realViewColumns.json`).
+- **[oracle-cluster-ctas-predicate]** Measured on 19.3: `CREATE TABLE ... AS SELECT ... FROM clustered_table WHERE key = 1` while the cluster index is missing dies with `ORA-00600 [25027]`; the simulator creates the table, as 19.3 does without the predicate. Not reproduced on purpose: it is a fault of the server.
 
 - **[oracle-dbms-package-surface]** Measured on 19c (q200, q201): DBMS_UTILITY.GET_HASH_VALUE is a mixing function (`('abc',0,2^30)` is 120275972, `('a',0,2^30)` 29220167, the raw value is reduced modulo hash_size and shifted by base, hash_size 0 is ORA-29261, above 2^31-1 ORA-01426) that the simulator lacks; DBMS_ASSERT.SCHEMA_NAME (ORA-44001, case sensitive) and SQL_OBJECT_NAME (ORA-44002 stacked on ORA-44004) need the catalog, which the pure SQL function table cannot reach; UTL_RAW.XRANGE, DBMS_LOB.ISOPEN/ISTEMPORARY and UTL_INADDR (ORA-24247 without an ACL) are missing; a DBMS_LOB.WRITE/TRIM sequence on a temporary CLOB that the simulator accepts is ORA-06502 at DBMS_LOB line 1149 on the real server. Not closed: needs the algorithm of the hash (not derivable from outputs) and a catalog-aware function hook.
 
@@ -7793,13 +7796,11 @@ appele DANS une procedure stockee ou une fonction. **Bloque par** : ces deux che
 (`settle(processLineSliced(…, Infinity))` et `PlsqlInterpreter.drive`) ; les faire attendre demande de rendre l'appel d'un
 sous-programme et le flux d'un script interruptibles, un chantier a l'echelle du moteur.
 
-### [oracle] CREATE CLUSTER, CREATE EDITION et CREATE ROLLBACK SEGMENT sont inconnus du simulateur
+### [oracle] CREATE EDITION et CREATE ROLLBACK SEGMENT sont inconnus du simulateur
 
 **Mesure** (19.3 reelle) : `create rollback segment rzz` repond `Rollback segment created.`, `create edition ezz` repond `Edition created.` et `alter session set
-edition = ezz` change `SYS_CONTEXT('USERENV','CURRENT_EDITION_NAME')`, `create cluster czz (a number) size 512` repond `Cluster created.`, `drop cluster czz` d'une grappe
-qui porte une table repond `ORA-00951`. Le simulateur refuse les trois creations en `ORA-00901` et les suppressions en `ORA-00950`. **Pourquoi ce n'est pas ferme** : une
-edition demande de versionner chaque vue, synonyme et unite PL/SQL ; une grappe demande un segment partage par plusieurs tables. Un chantier par objet, a mener dans
-son propre lot.
+edition = ezz` change `SYS_CONTEXT('USERENV','CURRENT_EDITION_NAME')`. Le simulateur refuse les deux creations en `ORA-00901` et les suppressions en `ORA-00950`.
+**Pourquoi ce n'est pas ferme** : une edition demande de versionner chaque vue, synonyme et unite PL/SQL. Un chantier par objet, a mener dans son propre lot.
 
 ### [linux, ios] Trois ecarts mesures en ecrivant la partie securite du livre Cisco
 

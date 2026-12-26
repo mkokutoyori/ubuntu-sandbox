@@ -31,6 +31,7 @@ export interface DumpTableEntry {
   columns: TableMeta['columns'];
   constraints: TableMeta['constraints'];
   tablespace?: string;
+  cluster?: TableMeta['cluster'];
   partitioning?: DumpPartitioning;
   indexes?: IndexMeta[];
   rows: DumpCell[][];
@@ -152,6 +153,7 @@ export class DataPumpEngine {
           columns: meta.columns,
           constraints,
           tablespace: meta.tablespace,
+          cluster: meta.cluster,
           partitioning: meta.partitioning ? {
             type: meta.partitioning.type,
             columns: meta.partitioning.columns,

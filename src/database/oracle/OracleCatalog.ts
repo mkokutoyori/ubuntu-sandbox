@@ -2250,6 +2250,19 @@ export class OracleCatalog extends BaseCatalog {
       }
     }
 
+    for (const cluster of this.storage.getAllClusters()) {
+      const { created, lastDdl } = this.objectTimesOf('CLUSTER', cluster.schema, cluster.name);
+      const id = allocId(nextId++);
+      out.push({
+        owner: cluster.schema, name: cluster.name, subobject: null,
+        objectId: id, dataObjectId: id,
+        type: 'CLUSTER', created, lastDdl,
+        timestamp: ts(created), status: 'VALID',
+        temporary: 'N', generated: 'N', secondary: 'N',
+        namespace: 5, oracleMaintained: 'N',
+      });
+    }
+
     // Sequences.
     for (const schema of this.storage.getSchemas()) {
       // BaseStorage exposes sequences indirectly — use getSequence per name

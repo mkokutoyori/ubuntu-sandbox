@@ -50,9 +50,10 @@ registerView({
       ],
       headers.map(({ segment: s, fileId: file, blockId }) => {
         const blocks = s.extentBlocks.reduce((sum, b) => sum + b, 0);
+        const freelists = storage.usesFreelists(s.tablespace) ? 1 : null;
         return [
-          s.owner, s.name, s.partition ?? null, s.type, 'ASSM', s.tablespace, file, blockId + SEGMENT_HEADER_OFFSET, blocks * DEFAULT_BLOCK_SIZE, blocks, s.extentBlocks.length,
-          storage.getTablespace(s.tablespace)?.allocationType === 'UNIFORM' ? storage.getTablespace(s.tablespace)!.initialExtent : 65536, 1048576, 1, 2147483645, 2147483645, null, null, null, null, null, file, 'DEFAULT', 'DEFAULT', 'DEFAULT',
+          s.owner, s.name, s.partition ?? null, s.type, freelists === null ? 'ASSM' : 'MSSM', s.tablespace, file, blockId + SEGMENT_HEADER_OFFSET, blocks * DEFAULT_BLOCK_SIZE, blocks, s.extentBlocks.length,
+          storage.getTablespace(s.tablespace)?.allocationType === 'UNIFORM' ? storage.getTablespace(s.tablespace)!.initialExtent : 65536, 1048576, 1, 2147483645, 2147483645, null, null, null, freelists, freelists, file, 'DEFAULT', 'DEFAULT', 'DEFAULT',
           'DISABLED', null, null, null, null, null,
         ];
       })

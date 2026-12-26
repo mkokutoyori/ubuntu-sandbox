@@ -1,0 +1,164 @@
+create cluster system.zh2 (a number(5)) hashkeys 7 size 5
+*
+ERROR at line 1:
+ORA-02454: Number of hash keys per block (1616) exceeds maximum of 256
+
+
+create cluster system.zh2 (a number(5)) hashkeys 7 size 31
+*
+ERROR at line 1:
+ORA-02454: Number of hash keys per block (260) exceeds maximum of 256
+
+
+create cluster system.zh2 (a number(5)) hashkeys 1 size 1
+*
+ERROR at line 1:
+ORA-02454: Number of hash keys per block (8082) exceeds maximum of 256
+
+
+
+Cluster created.
+
+create cluster system.zh3 (a number(5)) hashkeys 7 size 31 tablespace users
+*
+ERROR at line 1:
+ORA-02454: Number of hash keys per block (260) exceeds maximum of 256
+
+
+
+Cluster created.
+
+
+Cluster altered.
+
+
+Cluster created.
+
+
+Index created.
+
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+Index dropped.
+
+
+Table created.
+
+
+	 A
+----------
+	 1
+
+
+View created.
+
+
+Table created.
+
+insert into system.zz select * from system.zt
+                                           *
+ERROR at line 1:
+ORA-02032: clustered tables cannot be used before the cluster index is built
+
+
+
+Index created.
+
+
+D
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+   CREATE CLUSTER "SYSTEM"."ZH5"  (
+ 	"A" NUMBER(5,0),
+	"B" NUMBER(5,0) SORT )
+     SIZE 50
+  PCTFREE 10 PCTUSED 40 INITRANS 2 MAXTRANS 255
+  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645
+  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1
+  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)
+  TABLESPACE "SYSTEM"
+  HASH IS a
+  HASHKEYS 7
+   CACHE PARALLEL (DEGREE 1 INSTANCES 1)
+
+
+
+D
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+   CREATE CLUSTER "SYSTEM"."ZH4"  (
+ 	"A" NUMBER(5,0) )
+     SIZE 3
+  PCTFREE 10 PCTUSED 40 INITRANS 2 MAXTRANS 255
+  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645
+  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1
+  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)
+  TABLESPACE "SYSTEM"
+  PARALLEL (DEGREE 1 INSTANCES 1)
+
+
+
+D
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+  CREATE INDEX "SYSTEM"."ZHI" ON CLUSTER "SYSTEM"."ZH4" REVERSE
+  PCTFREE 10 INITRANS 2 MAXTRANS 255 COMPUTE STATISTICS
+  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645
+  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1
+  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)
+  TABLESPACE "SYSTEM"
+
+
+
+D
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+  CREATE TABLE "SYSTEM"."ZT"
+   (	"A" NUMBER(5,0)
+   ) CLUSTER "SYSTEM"."ZH4" ("A")
+
+
+
+D
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+  CREATE TABLE "SYSTEM"."ZT5"
+   (	"A" NUMBER(5,0)
+   ) CLUSTER "SYSTEM"."ZH4" ("A")
+
+
+
+View dropped.
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+Cluster dropped.
+
+drop cluster system.zh3
+*
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+
+Cluster dropped.
+
+
+Cluster dropped.
+

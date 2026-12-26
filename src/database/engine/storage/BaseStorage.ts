@@ -161,7 +161,28 @@ export interface IndexPartitionState {
   subpartitions?: Record<string, boolean>;
 }
 
+export interface ClusterMeta {
+  schema: string;
+  name: string;
+  columns: { name: string; dataType: ColumnMeta['dataType']; sort?: boolean }[];
+  tablespace: string;
+  size?: number;
+  hashKeys?: number;
+  hashExpression?: string;
+  singleTable?: boolean;
+  physical?: import('../parser/ASTNode').PhysicalAttributes;
+  heldExtents?: readonly HeldExtent[];
+}
+
+export interface TableCluster {
+  schema: string;
+  name: string;
+  columns: string[];
+}
+
 export interface IndexMeta {
+  onCluster?: boolean;
+  computedAtBuild?: boolean;
   heldExtents?: readonly HeldExtent[];
   owner?: string;
   tableSchema?: string;
@@ -214,6 +235,7 @@ export interface TableMeta {
   columns: ColumnMeta[];
   constraints: ConstraintMeta[];
   tablespace?: string;
+  cluster?: TableCluster;
   temporary?: boolean;
   onCommit?: 'DELETE_ROWS' | 'PRESERVE_ROWS';
   organizationIndex?: boolean;
@@ -336,6 +358,7 @@ export abstract class BaseStorage {
   private readonly rowIndexes = new RowIndexCache(this.indexValueSemantics());
   /** Schema → Sequence name → Sequence state */
   protected sequences: Map<string, Map<string, SequenceMeta>> = new Map();
+  protected clusters: Map<string, Map<string, ClusterMeta>> = new Map();
   /** Schema → Index name → Index meta */
   protected indexes: Map<string, Map<string, IndexMeta>> = new Map();
   /** Schema → View name → View meta */
@@ -641,6 +664,40 @@ export abstract class BaseStorage {
     return out;
   }
 
+  createCluster(cluster: ClusterMeta): void {
+    this.ensureSchema(cluster.schema);
+    const owned = this.clusters.get(cluster.schema) ?? new Map<string, ClusterMeta>();
+    owned.set(cluster.name, cluster);
+    this.clusters.set(cluster.schema, owned);
+  }
+
+  getCluster(schema: string, name: string): ClusterMeta | undefined {
+    return this.clusters.get(schema.toUpperCase())?.get(name.toUpperCase());
+  }
+
+  getAllClusters(): ClusterMeta[] {
+    return [...this.clusters.values()].flatMap(owned => [...owned.values()]);
+  }
+
+  tablesOfCluster(schema: string, name: string): TableMeta[] {
+    return this.getAllTables().filter(table => table.cluster?.schema === schema && table.cluster.name === name);
+  }
+
+  clusterIndexOf(schema: string, name: string): { owner: string; index: IndexMeta } | undefined {
+    for (const [owner, byName] of this.indexes) {
+      for (const index of byName.values()) {
+        if (index.onCluster && index.tableName === name && indexedTableSchemaOf(index, owner) === schema) return { owner, index };
+      }
+    }
+    return undefined;
+  }
+
+  dropCluster(schema: string, name: string): void {
+    const built = this.clusterIndexOf(schema, name);
+    if (built !== undefined) this.dropIndex(built.owner, built.index.name);
+    this.clusters.get(schema)?.delete(name);
+  }
+
   // ── Index operations ─────────────────────────────────────────────
 
   private indexesAcrossSchemas = false;
@@ -674,10 +731,10 @@ export abstract class BaseStorage {
     const owned = Array.from(this.indexes.get(own)?.values() ?? []);
     if (!tableName) return owned;
     const table = tableName.toUpperCase();
-    const local = owned.filter(index => index.tableName === table && index.tableSchema === undefined);
+    const local = owned.filter(index => index.tableName === table && index.tableSchema === undefined && !index.onCluster);
     if (!this.indexesAcrossSchemas) return local;
     const elsewhere = Array.from(this.indexes.values()).flatMap(byName => Array.from(byName.values()))
-      .filter(index => index.tableSchema === own && index.tableName === table);
+      .filter(index => index.tableSchema === own && index.tableName === table && !index.onCluster);
     return [...local, ...elsewhere];
   }
 

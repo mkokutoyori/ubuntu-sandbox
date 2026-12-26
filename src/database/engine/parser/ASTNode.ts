@@ -554,6 +554,7 @@ export interface PhysicalAttributes {
   logging?: boolean;
   cache?: boolean;
   parallel?: number;
+  parallelInstances?: number;
   initial?: string;
   next?: string;
 }
@@ -579,7 +580,54 @@ export interface IndexOrganizationOptions {
   overflow?: boolean;
 }
 
+export interface ClusterTarget {
+  schema?: string;
+  name: string;
+  nameOffset: number;
+}
+
+export interface ClusterPlacement extends ClusterTarget {
+  columns: { name: string; offset: number }[];
+}
+
+export interface ClusterColumnDefinition {
+  name: string;
+  position: import('../lexer/Token').SourcePosition;
+  dataType: TypeSpec;
+  sort?: boolean;
+}
+
+export interface CreateClusterStatement extends ASTNode, ClusterTarget {
+  type: 'CreateClusterStatement';
+  columns: ClusterColumnDefinition[];
+  size?: number;
+  hashKeys?: number;
+  hashExpression?: string;
+  singleTable?: boolean;
+  tablespace?: { name: string; offset: number };
+  physical?: PhysicalAttributes;
+}
+
+export interface AlterClusterStatement extends ASTNode, ClusterTarget {
+  type: 'AlterClusterStatement';
+  size?: number;
+  physical?: PhysicalAttributes;
+  space?: SegmentSpaceChange;
+}
+
+export interface DropClusterStatement extends ASTNode, ClusterTarget {
+  type: 'DropClusterStatement';
+  includingTables?: boolean;
+  cascadeConstraints?: boolean;
+}
+
+export interface TruncateClusterStatement extends ASTNode, ClusterTarget {
+  type: 'TruncateClusterStatement';
+  reuseStorage?: boolean;
+}
+
 export interface TableProperties {
+  cluster?: ClusterPlacement;
   tablespace?: string;
   onCommit?: 'DELETE_ROWS' | 'PRESERVE_ROWS';
   organizationIndex?: boolean;
@@ -724,6 +772,8 @@ export interface CreateIndexStatement extends ASTNode {
   table: string;
   tableSchema?: string;
   columns: { name: string; expr?: Expression; direction?: 'ASC' | 'DESC'; expression?: string }[];
+  cluster?: ClusterTarget;
+  online?: boolean;
   tablespace?: string;
   local?: boolean;
   visible?: boolean;
@@ -1125,6 +1175,7 @@ export interface AnalyzeStatement extends ASTNode {
   target: 'TABLE' | 'INDEX' | 'CLUSTER';
   schema?: string;
   name: string;
+  nameOffset: number;
   /** COMPUTE STATISTICS | ESTIMATE STATISTICS | VALIDATE STRUCTURE | DELETE STATISTICS. */
   action: 'COMPUTE_STATISTICS' | 'ESTIMATE_STATISTICS' | 'VALIDATE_STRUCTURE' | 'DELETE_STATISTICS' | 'LIST_CHAINED_ROWS';
   readsIndexes?: boolean;
@@ -1318,6 +1369,7 @@ export interface AlterIndexStatement extends ASTNode {
   subpartition?: boolean;
   tablespace?: string;
   tablespaceAt?: number;
+  online?: boolean;
   physical?: PhysicalAttributes;
   compress?: number | 'ALL' | 'NONE';
   reverse?: boolean;
@@ -1700,6 +1752,7 @@ export type Statement =
   | CreateTableStatement | AlterTableStatement | DropTableStatement | TruncateTableStatement
   | CreateIndexStatement | DropIndexStatement
   | CreateSequenceStatement | DropSequenceStatement
+  | CreateClusterStatement | AlterClusterStatement | DropClusterStatement | TruncateClusterStatement
   | CreateViewStatement | DropViewStatement
   // DCL
   | GrantStatement | RevokeStatement

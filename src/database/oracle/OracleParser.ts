@@ -18,6 +18,10 @@ import { ORACLE_ERRORS } from './OracleConfig';
 import { isSystemPrivilege } from './security/systemPrivileges';
 import { PROFILE_RESOURCE_NAMES } from './security/ProfileLimitValidator';
 import { oracleFailureAt } from './OracleFailure';
+import { CLUSTER_SIZE_LIMIT } from './clusters/ClusterRules';
+import type {
+  AlterClusterStatement, ClusterColumnDefinition, ClusterPlacement, ClusterTarget, CreateClusterStatement, DropClusterStatement, PhysicalAttributes, TruncateClusterStatement,
+} from '../engine/parser/ASTNode';
 import type { IntervalLiteralText, LiteralExpr, ViewConstraintChange, ViewConstraintTarget } from '../engine/parser/ASTNode';
 import { takesExactlySeveralArguments } from './functions/functionArity';
 import { readIntervalLiteral } from './functions/intervalLiteral';
@@ -40,6 +44,9 @@ export const SESSION_TIMEOUT_NOT_NUMBER = 'TIMEOUT value is not a number';
 
 const ALTER_SESSION_WORDS: ReadonlySet<string> = new Set([
   'PARALLEL', 'DML', 'DDL', 'QUERY', 'RESUMABLE', 'TIMEOUT', 'COMMIT', 'ROLLBACK', 'NOTHING', 'IN', 'PROCEDURE', 'GUARD', 'WITH', 'PRIMARY', 'SHARD', 'OPERATIONS',
+]);
+const CLUSTERED_TABLE_REFUSES: ReadonlySet<string> = new Set([
+  'TABLESPACE', 'PCTFREE', 'PCTUSED', 'INITRANS', 'MAXTRANS', 'STORAGE', 'CACHE', 'NOCACHE', 'PARALLEL', 'NOPARALLEL', 'CLUSTER',
 ]);
 const INDEX_REBUILD_WORDS: ReadonlySet<string> = new Set(['ONLINE', 'COMPUTE', 'STATISTICS']);
 const EXTENT_OPTIONS: ReadonlySet<string> = new Set(['SIZE', 'DATAFILE', 'INSTANCE']);
@@ -670,6 +677,7 @@ export class OracleParser extends XmlCallParser {
   }
 
   protected override parseDialectCreate(pos: SourcePosition, orReplace: boolean): Statement | null {
+    if (!orReplace && this.matchWord('CLUSTER')) return this.parseCreateCluster(pos);
     if (this.checkIdentifierOrKeyword('RESTORE') && this.peekNext()?.value.toUpperCase() === 'POINT') {
       this.advance(); this.advance();
       const name = this.expectIdentifier();
@@ -740,6 +748,7 @@ export class OracleParser extends XmlCallParser {
   }
 
   protected override parseDialectAlter(pos: SourcePosition): Statement | null {
+    if (this.matchWord('CLUSTER')) return this.parseAlterCluster(pos);
     if (this.matchKeyword('AUDIT')) {
       this.expectKeyword('POLICY');
       return this.parseAlterAuditPolicy(pos);
@@ -1104,6 +1113,7 @@ export class OracleParser extends XmlCallParser {
   }
 
   protected override parseDialectDrop(pos: SourcePosition): Statement | null {
+    if (this.matchWord('CLUSTER')) return this.parseDropCluster(pos);
     if (this.checkIdentifierOrKeyword('RESTORE') && this.peekNext()?.value.toUpperCase() === 'POINT') {
       this.advance(); this.advance();
       return { type: 'DropRestorePointStatement', position: pos, name: this.expectIdentifier() };
@@ -1483,6 +1493,153 @@ export class OracleParser extends XmlCallParser {
 
   protected override requireProfileResource(name: string): void {
     if (!PROFILE_RESOURCE_NAMES.has(name)) this.refuseHere(ORACLE_ERRORS.ORA_02376);
+  }
+
+  protected override parseClusterOfIndex(unique: boolean, bitmap: boolean): ClusterTarget | undefined {
+    if (!this.checkIdentifierOrKeyword('CLUSTER')) return undefined;
+    if (unique) this.refuseHere(ORACLE_ERRORS.ORA_01715);
+    if (bitmap) this.refuseHere(ORACLE_ERRORS.ORA_25111);
+    this.advance();
+    const target = this.parseClusterName(ORACLE_ERRORS.ORA_02227);
+    if (this.check(TokenType.LPAREN)) this.refuseHere(ORACLE_ERRORS.ORA_02158);
+    return target;
+  }
+
+  protected override parseClusterPlacement(afterOptions: boolean, indexOrganized: boolean): ClusterPlacement | undefined {
+    if (!this.checkIdentifierOrKeyword('CLUSTER')) return undefined;
+    if (indexOrganized) this.refuseHere(ORACLE_ERRORS.ORA_25192);
+    if (afterOptions) this.refuseHere(ORACLE_ERRORS.ORA_01771);
+    this.advance();
+    const target = this.parseClusterName(ORACLE_ERRORS.ORA_00903);
+    if (!this.match(TokenType.LPAREN)) this.refuseHere(ORACLE_ERRORS.ORA_00906);
+    const columns: ClusterPlacement['columns'] = [];
+    do { columns.push({ offset: this.current().position.offset, name: this.expectIdentifier() }); } while (this.match(TokenType.COMMA));
+    this.expect(TokenType.RPAREN);
+    return { ...target, columns };
+  }
+
+  protected override refuseOptionOfClusteredTable(): void {
+    const word = this.current().value.toUpperCase();
+    if (word === 'ORGANIZATION') this.refuseHere(ORACLE_ERRORS.ORA_64303);
+    if (word === 'PARTITION') this.refuseHere(ORACLE_ERRORS.ORA_14026);
+    if (word === 'LOGGING' || word === 'NOLOGGING') this.refuseHere(ORACLE_ERRORS.ORA_14106);
+    if (CLUSTERED_TABLE_REFUSES.has(word)) this.refuseHere(ORACLE_ERRORS.ORA_01771);
+  }
+
+  private parseClusterName(missing: string): ClusterTarget {
+    const nameHere = (): string => {
+      if (!this.check(TokenType.IDENTIFIER) && !this.check(TokenType.QUOTED_IDENTIFIER) && !this.check(TokenType.KEYWORD)) this.refuseHere(missing);
+      return this.expectIdentifier();
+    };
+    let nameOffset = this.current().position.offset;
+    let name = nameHere();
+    if (!this.match(TokenType.DOT)) return { name, nameOffset };
+    const schema = name;
+    nameOffset = this.current().position.offset;
+    name = nameHere();
+    return { schema, name, nameOffset };
+  }
+
+  private parseCreateCluster(pos: SourcePosition): CreateClusterStatement {
+    const target = this.parseClusterName(ORACLE_ERRORS.ORA_00941);
+    if (!this.match(TokenType.LPAREN)) this.refuseHere(ORACLE_ERRORS.ORA_00906);
+    const columns: ClusterColumnDefinition[] = [];
+    do { columns.push(this.parseClusterColumn()); } while (this.match(TokenType.COMMA));
+    this.expect(TokenType.RPAREN);
+    const statement: CreateClusterStatement = { type: 'CreateClusterStatement', position: pos, ...target, columns };
+    const physical: PhysicalAttributes = {};
+    let indexed = false;
+    while (!this.atStatementEnd()) {
+      if (this.checkIdentifierOrKeyword('INDEX')) {
+        if (indexed) this.refuseHere(ORACLE_ERRORS.ORA_02462);
+        if (statement.hashKeys !== undefined) this.refuseHere(ORACLE_ERRORS.ORA_02464);
+        this.advance();
+        indexed = true;
+      } else if (this.matchWord('SIZE')) statement.size = this.parseClusterSize();
+      else if (this.checkIdentifierOrKeyword('HASHKEYS') || this.checkIdentifierOrKeyword('SINGLE')) this.parseHashKeys(statement, indexed);
+      else if (this.matchWord('HASH')) {
+        this.expectWord('IS');
+        statement.hashExpression = this.parseHashExpression();
+      } else if (this.matchKeyword('TABLESPACE')) statement.tablespace = { offset: this.current().position.offset, name: this.expectIdentifier() };
+      else if (this.checkIdentifierOrKeyword('LOGGING') || this.checkIdentifierOrKeyword('NOLOGGING') || !this.parsePhysicalAttribute(physical)) this.refuseHere(ORACLE_ERRORS.ORA_00922);
+    }
+    return Object.keys(physical).length > 0 ? { ...statement, physical } : statement;
+  }
+
+  private parseClusterColumn(): ClusterColumnDefinition {
+    const position = this.current().position;
+    if (this.check(TokenType.RPAREN)) this.refuseHere(ORACLE_ERRORS.ORA_00904_UNNAMED);
+    const name = this.expectIdentifier();
+    if (this.check(TokenType.RPAREN) || this.check(TokenType.COMMA)) this.refuseHere(ORACLE_ERRORS.ORA_00902);
+    const dataType = this.parseTypeSpec();
+    if (/^(?:N?VARCHAR2|RAW)$/i.test(dataType.name) && dataType.precision === undefined) this.refuseHere(ORACLE_ERRORS.ORA_00906);
+    const sort = this.matchWord('SORT');
+    if (this.checkKeyword('DEFAULT')) throw oracleFailureAt(position.offset, ORACLE_ERRORS.ORA_02254);
+    if (['NOT', 'NULL', 'CONSTRAINT', 'PRIMARY', 'UNIQUE', 'CHECK', 'REFERENCES'].includes(this.current().value.toUpperCase())) throw oracleFailureAt(position.offset, ORACLE_ERRORS.ORA_02253);
+    return { name, position, dataType, ...(sort ? { sort } : {}) };
+  }
+
+  private parseClusterSize(): number {
+    const offset = this.current().position.offset;
+    if (!this.check(TokenType.NUMBER_LITERAL)) this.refuseHere(ORACLE_ERRORS.ORA_02229);
+    const bytes = this.parseLogFileBytes();
+    if (bytes >= CLUSTER_SIZE_LIMIT) throw oracleFailureAt(offset, ORACLE_ERRORS.ORA_02229);
+    return bytes;
+  }
+
+  private parseHashKeys(statement: CreateClusterStatement, indexed: boolean): void {
+    if (this.matchWord('SINGLE')) {
+      this.expectKeyword('TABLE');
+      if (!this.checkIdentifierOrKeyword('HASHKEYS')) this.refuseHere(ORACLE_ERRORS.ORA_25135);
+      statement.singleTable = true;
+    }
+    if (indexed) this.refuseHere(ORACLE_ERRORS.ORA_02464);
+    this.advance();
+    if (!this.check(TokenType.NUMBER_LITERAL)) this.refuseHere(ORACLE_ERRORS.ORA_02452);
+    statement.hashKeys = Number(this.advance().value);
+  }
+
+  private parseHashExpression(): string {
+    const start = this.pos;
+    this.parseExpression();
+    return this.writtenText(start, this.pos);
+  }
+
+  private parseAlterCluster(pos: SourcePosition): AlterClusterStatement {
+    const statement: AlterClusterStatement = { type: 'AlterClusterStatement', position: pos, ...this.parseClusterName(ORACLE_ERRORS.ORA_02227) };
+    if (this.atStatementEnd()) this.refuseHere(ORACLE_ERRORS.ORA_02144);
+    const physical: PhysicalAttributes = {};
+    while (!this.atStatementEnd()) {
+      const space = this.parseSegmentSpaceChange();
+      if (space !== undefined) statement.space = space;
+      else if (this.matchWord('SIZE')) statement.size = this.parseClusterSize();
+      else if (this.checkIdentifierOrKeyword('LOGGING') || this.checkIdentifierOrKeyword('NOLOGGING') || !this.parsePhysicalAttribute(physical)) this.refuseHere(ORACLE_ERRORS.ORA_02230);
+    }
+    return Object.keys(physical).length > 0 ? { ...statement, physical } : statement;
+  }
+
+  private parseDropCluster(pos: SourcePosition): DropClusterStatement {
+    const statement: DropClusterStatement = { type: 'DropClusterStatement', position: pos, ...this.parseClusterName(ORACLE_ERRORS.ORA_02227) };
+    if (this.matchKeyword('INCLUDING')) {
+      if (!this.matchWord('TABLES')) this.refuseHere(ORACLE_ERRORS.ORA_02190);
+      statement.includingTables = true;
+      if (this.matchKeyword('CASCADE')) {
+        this.expectKeyword('CONSTRAINTS');
+        statement.cascadeConstraints = true;
+      }
+    }
+    if (!this.atStatementEnd()) this.refuseHere(ORACLE_ERRORS.ORA_00905);
+    return statement;
+  }
+
+  protected override parseTruncateCluster(pos: SourcePosition): TruncateClusterStatement | null {
+    if (!this.matchWord('CLUSTER')) return null;
+    const statement: TruncateClusterStatement = { type: 'TruncateClusterStatement', position: pos, ...this.parseClusterName(ORACLE_ERRORS.ORA_02227) };
+    if (this.checkIdentifierOrKeyword('DROP') || this.checkIdentifierOrKeyword('REUSE')) {
+      statement.reuseStorage = this.advance().value.toUpperCase() === 'REUSE';
+      this.expectKeyword('STORAGE');
+    }
+    return statement;
   }
 
   private refuseHere(template: string): never {
@@ -1895,7 +2052,7 @@ export class OracleParser extends XmlCallParser {
     return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'INVALID_OPTION' };
   }
 
-  private parseIndexRebuild(): Pick<import('../engine/parser/ASTNode').AlterIndexStatement, 'partition' | 'partitionAt' | 'subpartition' | 'tablespace' | 'tablespaceAt' | 'compress' | 'reverse' | 'physical'> {
+  private parseIndexRebuild(): Pick<import('../engine/parser/ASTNode').AlterIndexStatement, 'partition' | 'partitionAt' | 'subpartition' | 'tablespace' | 'tablespaceAt' | 'compress' | 'reverse' | 'online' | 'physical'> {
     const options: ReturnType<OracleParser['parseIndexRebuild']> = {};
     const physical: import('../engine/parser/ASTNode').PhysicalAttributes = {};
     const subpartition = this.matchWord('SUBPARTITION');
@@ -1906,7 +2063,10 @@ export class OracleParser extends XmlCallParser {
       options.partition = this.expectIdentifier();
     }
     while (!this.atStatementEnd()) {
-      if (this.parsePhysicalAttribute(physical) || this.consumeOptions(INDEX_REBUILD_WORDS).length > 0) continue;
+      if (this.parsePhysicalAttribute(physical)) continue;
+      const words = this.consumeOptions(INDEX_REBUILD_WORDS);
+      if (words.includes('ONLINE')) options.online = true;
+      if (words.length > 0) continue;
       if (this.matchKeyword('TABLESPACE')) {
         options.tablespaceAt = this.current().position.offset;
         options.tablespace = this.expectIdentifier();

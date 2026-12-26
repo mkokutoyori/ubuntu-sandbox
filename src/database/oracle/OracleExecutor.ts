@@ -138,7 +138,10 @@ import type { NlsSettings } from './nls/NlsSettings';
 import { DEFAULT_MESSAGE_LANGUAGE } from './nls/MessageLanguage';
 import { collationFor, type Collation } from './nls/Collation';
 import { rowAddresses } from './storage/RowLocator';
-import { currentExtents, describeSegments, highWaterBlocksOf, tableSegments, uniformBlocksOf, usedBlocksOf, type SegmentDescription } from './storage/SegmentCatalog';
+import { inClusterOrder } from './clusters/SortedHashCluster';
+import { ClusterExecutor } from './clusters/ClusterExecutor';
+import { requireAlterableInCluster } from './clusters/ClusteredTableAlteration';
+import { clusterSegments, currentExtents, describeSegments, highWaterBlocksOf, tableSegments, uniformBlocksOf, usedBlocksOf, type SegmentDescription } from './storage/SegmentCatalog';
 import { blocksOf, extentUnit, requestedExtents, trimmedExtents } from './storage/HeldExtents';
 import { EXTENT_BLOCKS, SpaceQuota, type QuotaRefusal, type TableGrowth } from './storage/SpaceQuota';
 import { noteRowsBeforeFailure, rowsBeforeFailure } from '../engine/executor/FetchedBeforeFailure';
@@ -203,6 +206,7 @@ const DDL_STATEMENT_TYPES: ReadonlySet<string> = new Set([
   'TruncateTableStatement',
   'CreateIndexStatement', 'DropIndexStatement', 'AlterIndexStatement',
   'CreateSequenceStatement', 'DropSequenceStatement', 'AlterSequenceStatement', 'AlterViewStatement',
+  'CreateClusterStatement', 'AlterClusterStatement', 'DropClusterStatement', 'TruncateClusterStatement',
   'CreateViewStatement', 'DropViewStatement',
   'CreateMaterializedViewStatement', 'DropMaterializedViewStatement', 'AlterMaterializedViewStatement',
   'CreateMviewLogStatement', 'DropMviewLogStatement',
@@ -231,6 +235,7 @@ const REQUIRES_OPEN_DATABASE: ReadonlySet<string> = new Set([
   'CreateTableStatement', 'DropTableStatement', 'AlterTableStatement', 'TruncateTableStatement',
   'CreateIndexStatement', 'DropIndexStatement', 'AlterIndexStatement',
   'CreateSequenceStatement', 'DropSequenceStatement', 'AlterSequenceStatement', 'AlterViewStatement',
+  'CreateClusterStatement', 'AlterClusterStatement', 'DropClusterStatement', 'TruncateClusterStatement',
   'CreateViewStatement', 'DropViewStatement',
   'CreateMaterializedViewStatement', 'DropMaterializedViewStatement', 'AlterMaterializedViewStatement',
   'CreateMviewLogStatement', 'DropMviewLogStatement',
@@ -710,6 +715,7 @@ export class OracleExecutor extends BaseExecutor {
   private commandHost: import('./SqlCommandHost').SqlCommandHost | null = null;
   /** User/role/profile DCL handlers (extracted from this class — O7). */
   private readonly userAdmin: UserAdminExecutor;
+  private readonly clusters: ClusterExecutor;
   /** GRANT/REVOKE/AUDIT/TDE/COMMENT handlers (extracted — O7). */
   private readonly securityDcl: SecurityDclExecutor;
   /** Instance/tablespace/ASM administration handlers (extracted — O7). */
@@ -773,6 +779,21 @@ export class OracleExecutor extends BaseExecutor {
       storage, catalog, instance, context,
       privileges: this.privileges,
       getSessionId: () => parseInt(this._sessionId, 10) || 0,
+    });
+    this.clusters = new ClusterExecutor({
+      storage, catalog, privileges: this.privileges,
+      resolveSchema: written => this.resolveSchema(written),
+      defaultTablespaceOf: schema => this.defaultTablespaceOf(schema),
+      requireTablespace: (name, offset) => this.requireTablespace(name, offset),
+      requireRoom: (schema, tablespace, blocks) => this.requireRoom(schema, tablespace, blocks),
+      typeOf: column => {
+        this.assertTypeSpecInRange(column.dataType);
+        return parseOracleType(column.dataType.name, column.dataType.precision, column.dataType.scale, column.dataType.lengthUnit);
+      },
+      indexAttributes: statement => (statement.physical ? this.indexPhysical(statement.physical) : {}),
+      releaseForeignKeysOn: (schema, table, cascade) => this.releaseForeignKeysOn(schema, table, cascade),
+      emptyTable: (schema, table, keepsExtents) => this.emptyTable(schema, table, keepsExtents),
+      changeSpace: (cluster, change) => this.changeSpaceOf(() => clusterSegments(this.storage, cluster), cluster, null, { owner: cluster.schema, name: cluster.name, type: 'CLUSTER' }, change),
     });
     this.securityDcl = new SecurityDclExecutor({
       storage, catalog, context, privileges: this.privileges, instance,
@@ -1786,6 +1807,18 @@ export class OracleExecutor extends BaseExecutor {
     }
   }
 
+  private definingFromQuery = false;
+
+  private definingObject<T>(run: () => T): T {
+    const outer = this.definingFromQuery;
+    this.definingFromQuery = true;
+    try {
+      return run();
+    } finally {
+      this.definingFromQuery = outer;
+    }
+  }
+
   private recursiveDepth = 0;
 
   private audits = true;
@@ -2187,6 +2220,10 @@ export class OracleExecutor extends BaseExecutor {
       DropIndexStatement: 'DROP INDEX',
       CreateSequenceStatement: 'CREATE SEQUENCE',
       DropSequenceStatement: 'DROP SEQUENCE',
+      CreateClusterStatement: 'CREATE CLUSTER',
+      AlterClusterStatement: 'ALTER CLUSTER',
+      DropClusterStatement: 'DROP CLUSTER',
+      TruncateClusterStatement: 'TRUNCATE CLUSTER',
       CreateViewStatement: 'CREATE VIEW',
       DropViewStatement: 'DROP VIEW',
       CreateUserStatement: 'CREATE USER',
@@ -2445,6 +2482,10 @@ export class OracleExecutor extends BaseExecutor {
       case 'DropIndexStatement': return this.executeDropIndex(statement);
       case 'CreateSequenceStatement': return this.executeCreateSequence(statement);
       case 'DropSequenceStatement': return this.executeDropSequence(statement);
+      case 'CreateClusterStatement': return this.clusters.create(statement);
+      case 'AlterClusterStatement': return this.clusters.alter(statement);
+      case 'DropClusterStatement': return this.clusters.drop(statement);
+      case 'TruncateClusterStatement': return this.clusters.truncate(statement);
       case 'CreateViewStatement': return this.executeCreateView(statement);
       case 'DropViewStatement': return this.executeDropView(statement);
       case 'GrantStatement': return this.securityDcl.executeGrant(statement);
@@ -2497,6 +2538,7 @@ export class OracleExecutor extends BaseExecutor {
             this.instance.attachStatistics(this.storage).deleteTableStats(schema, name);
           }
         }
+        if (s.target === 'CLUSTER') this.clusters.analyze(s, this.instance.attachStatistics(this.storage));
         if (s.target === 'INDEX') this.analyzeIndex(schema, name, s.action);
         return emptyResult(`${s.target === 'TABLE' ? 'Table' : s.target === 'INDEX' ? 'Index' : 'Cluster'} analyzed.`);
       }
@@ -4461,7 +4503,8 @@ export class OracleExecutor extends BaseExecutor {
     if (ref.sample) storageRows = this.sampleRows(storageRows, ref.sample);
     storageRows = this.applyRlsPredicate(
       schema, tableName, 'SELECT', storageRows, meta.columns, this.selectColumnScope.get(ref));
-    const rows = storageRows;
+    const rows = meta.cluster === undefined ? storageRows : inClusterOrder(storageRows, meta, this.storage.getCluster(meta.cluster.schema, meta.cluster.name));
+    storageRows = rows;
     const policed = this.policedColumns(schema, tableName);
 
     // Prefix column names with alias or table name for disambiguation
@@ -6138,6 +6181,7 @@ export class OracleExecutor extends BaseExecutor {
     this.changesRowsOf(targetSchema, targetName, true);
     this.targetPrivileges(() => this.requireMergeTarget(stmt, targetSchema, targetName, stmt.target.name));
     this.requireTableWritable(targetMeta);
+    if (targetMeta.cluster !== undefined) this.clusters.requireUsable(targetMeta, this.offsetOfWord(targetName, 0) ?? 0);
     const { rows: sourceRows, columns: sourceCols } = loadSource();
     const touchedTargets = new Set<StorageRow>();
     const targetAlias = (stmt.target.alias || stmt.target.name).toUpperCase();
@@ -7116,6 +7160,8 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private requireTablespaceOnline(schema: string, tableName: string): void {
+    const meta = this.storage.getTableMeta(schema, tableName);
+    if (meta?.cluster !== undefined && !this.definingFromQuery) this.clusters.requireUsable(meta, this.offsetOfWord(tableName, 0) ?? 0);
     this.requireDecipherable(schema, tableName);
     const unavailable = this.storage.firstUnavailableDatafile(schema, tableName);
     if (unavailable !== null) throw datafileFailure(ORACLE_ERRORS.ORA_00376, unavailable, this.offsetOfWord(tableName, 0) ?? 0);
@@ -8465,6 +8511,7 @@ export class OracleExecutor extends BaseExecutor {
       this.privileges.requireSystemPrivilege('CREATE ANY TABLE');
     }
 
+    if (stmt.cluster !== undefined) this.clusters.requirePlacementPrivilege(stmt.cluster);
     if (this.schemaObjectNameUsed(schema, tableName)) {
       throw new OracleError(955, `name is already used by an existing object`);
     }
@@ -8635,7 +8682,7 @@ export class OracleExecutor extends BaseExecutor {
     }
     this.storage.ensureSchema(schema);
     const newTable: TableMeta = {
-      schema, name: tableName, columns, constraints, ...this.tablePropertiesOf(stmt, schema), ...tableKey,
+      schema, name: tableName, columns, constraints, ...this.tablePropertiesOf(stmt, schema), ...this.clusterOf(stmt, columns), ...tableKey,
       segmentCreated: ORACLE_MAINTAINED_USERS.has(schema) || (stmt.segmentCreation !== undefined ? stmt.segmentCreation === 'IMMEDIATE' : this.instance.getAllParameters().get('deferred_segment_creation')?.toUpperCase() === 'FALSE'),
     };
     this.partitions.initialise(newTable);
@@ -8657,6 +8704,10 @@ export class OracleExecutor extends BaseExecutor {
 
     (this.catalog as OracleCatalog).invalidateDependentsOf(schema, tableName);
     return emptyResult('Table created.');
+  }
+
+  private clusterOf(stmt: CreateTableStatement, columns: StorageColMeta[]): Pick<TableMeta, 'cluster' | 'tablespace' | 'segmentCreated'> {
+    return stmt.cluster === undefined ? {} : this.clusters.placementOf(stmt.cluster, { columns, temporary: stmt.temporary });
   }
 
   private tablePropertiesOf(stmt: CreateTableStatement, schema: string): Omit<TableMeta, 'schema' | 'name' | 'columns' | 'constraints'> {
@@ -8712,7 +8763,7 @@ export class OracleExecutor extends BaseExecutor {
       throw this.positionedFailure(this._lastSqlText.indexOf('('), ORACLE_ERRORS.ORA_02440);
     }
     if (written.length === 0 && stmt.constraints.length > 0) throw this.positionedFailure(this._lastSqlText.indexOf('('), ORACLE_ERRORS.ORA_00904_UNNAMED);
-    const result = this.refusingRedactedValues(query, () => this.executeSelect(query));
+    const result = this.refusingRedactedValues(query, () => this.definingObject(() => this.executeSelect(query)));
     if (written.length > 0 && written.length !== result.columns.length) throw this.positionedFailure(written[0].position.offset, ORACLE_ERRORS.ORA_01730);
     if (written.length === 0 && query.columns.some(item => item.expr.type !== 'Star' && item.alias === undefined && item.expr.type !== 'Identifier')) this.refuse(ORACLE_ERRORS.ORA_00998);
     this.refuseZeroLengthColumns(result.columns, query);
@@ -8728,7 +8779,7 @@ export class OracleExecutor extends BaseExecutor {
     const mandatory = written.findIndex(column => column.constraints.some(constraint => constraint.constraintType === 'NOT_NULL'));
     if (mandatory >= 0 && result.rows.some(row => row[mandatory] === null)) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_01400, schema, tableName, columns[mandatory].name);
     this.storage.ensureSchema(schema);
-    const table: TableMeta = { schema, name: tableName, columns, constraints: [], ...this.tablePropertiesOf(stmt, schema) };
+    const table: TableMeta = { schema, name: tableName, columns, constraints: [], ...this.tablePropertiesOf(stmt, schema), ...this.clusterOf(stmt, columns) };
     this.partitions.initialise(table);
     this.createFilledTable(table, result.rows as StorageRow[], query);
     const actions: AlterTableAction[] = [
@@ -8770,7 +8821,7 @@ export class OracleExecutor extends BaseExecutor {
 
     // Unless PURGE is specified, soft-drop into the recyclebin so
     // FLASHBACK TABLE … TO BEFORE DROP can restore it.
-    if (!stmt.purge && this.recyclesDroppedTables(this.storage.getTableMeta(schema, tableName)?.tablespace)) {
+    if (!stmt.purge && this.requireTableMeta(schema, tableName).cluster === undefined && this.recyclesDroppedTables(this.storage.getTableMeta(schema, tableName)?.tablespace)) {
       const meta = this.storage.getTableMeta(schema, tableName)!;
       const rows = this.storage.getRows(schema, tableName);
       const catalog = this.catalog as OracleCatalog;
@@ -8839,6 +8890,7 @@ export class OracleExecutor extends BaseExecutor {
     this.privileges.requireTableOperation(schema, tableName, 'DROP ANY TABLE', []);
     this.protectAuditStore(schema, tableName);
     this.requireTableMeta(schema, tableName);
+    if (this.requireTableMeta(schema, tableName).cluster !== undefined) throw this.positionedFailure(stmt.nameOffset ?? 0, ORACLE_ERRORS.ORA_03292);
     const truncated = this.truncationOrder(schema, tableName, stmt.cascade === true, stmt.nameOffset);
     for (const table of truncated) this.requireNoReadOnlyConstraint(this.requireTableMeta(schema, table));
     for (const table of truncated) this.requireDecipherable(schema, table);
@@ -8865,6 +8917,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private analyzeIndex(schema: string, name: string, action: import('../engine/parser/ASTNode').AnalyzeStatement['action']): void {
     const index = this.storage.getIndexes(schema).find(candidate => candidate.name.toUpperCase() === name);
+    if (index?.onCluster) { this.privileges.requireTableOperation(schema, index.name, 'ANALYZE ANY', []); return; }
     const tableSchema = index === undefined ? schema : indexedTableSchemaOf(index, schema);
     const meta = index === undefined ? undefined : this.storage.getTableMeta(tableSchema, index.tableName.toUpperCase());
     if (index === undefined || meta === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_01418);
@@ -9005,6 +9058,7 @@ export class OracleExecutor extends BaseExecutor {
     const altered = this.requireTableMeta(schema, tableName);
     if (altered.temporary === true && this.storage.getRows(schema, tableName).length > 0) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_14450);
     this.assertAlterColumnListsValid(stmt.actions, altered);
+    if (altered.cluster !== undefined) requireAlterableInCluster(stmt.actions, altered.cluster, this._lastSqlText, this.offsetOfWord(stmt.name, 0) ?? 0);
     for (const action of stmt.actions) {
       if (['ADD_COLUMN', 'MODIFY_COLUMN', 'DROP_COLUMN', 'SET_UNUSED', 'RENAME_COLUMN', 'RENAME_TABLE'].includes(action.action)) {
         this.catalog.markMaterializedViewsStale(schema, tableName);
@@ -9183,6 +9237,7 @@ export class OracleExecutor extends BaseExecutor {
         target.name = newUpper;
         this.catalog.renameColumnComment(schema, tableName, oldUpper, newUpper);
         const renamed = (columns: readonly string[]): string[] => columns.map(name => (name === oldUpper ? newUpper : name));
+        if (meta.cluster !== undefined) meta.cluster.columns = renamed(meta.cluster.columns);
         const renamedInText = (text: string): string => text.split(/('(?:[^']|'')*')/).map((part, index) => (index % 2 === 1 ? part : part.replace(new RegExp(`(?<![\\w$#"])"?${oldUpper}"?(?![\\w$#"])`, 'gi'), `"${newUpper}"`))).join('');
         for (const constraint of meta.constraints) {
           constraint.columns = renamed(constraint.columns);
@@ -9293,7 +9348,7 @@ export class OracleExecutor extends BaseExecutor {
       } else if (action.action === 'MODIFY_PARTITION') {
         const meta = this.requireTableMeta(schema, tableName);
         const partition = this.partitions.partitionAt(meta, action.name, action.forExprs);
-        if (action.space !== undefined) this.changeSpaceOf(meta, partition, partition, { owner: schema, name: tableName, type: 'TABLE PARTITION', partition: partition.name }, action.space);
+        if (action.space !== undefined) this.changeSpaceOf(() => tableSegments(this.storage, meta), partition, partition, { owner: schema, name: tableName, type: 'TABLE PARTITION', partition: partition.name }, action.space);
         if (action.localIndexes !== undefined) this.changeLocalIndexes(meta, partition.name, action.localIndexes === 'UNUSABLE');
       } else if (action.action === 'MOVE_PARTITION') {
         const meta = this.requireTableMeta(schema, tableName);
@@ -9879,6 +9934,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private executeCreateIndex(stmt: CreateIndexStatement): ResultSet {
+    if (stmt.cluster !== undefined) return this.clusters.createIndex(stmt, stmt.cluster);
     this.requireTablespace(stmt.tablespace);
     const indexSchema = this.resolveSchema(stmt.schema);
     const { schema, name: tableName } = this.resolveNamedTable(stmt.tableSchema, stmt.table);
@@ -10082,7 +10138,7 @@ export class OracleExecutor extends BaseExecutor {
     const printed = this.serverOutput;
     this.serverOutput = new DbmsOutputBuffer();
     try {
-      described = schema === this.context.currentUser ? this.executeSelect(stmt.query) : this.withRightsOf(schema, () => this.executeSelect(stmt.query));
+      described = this.definingObject(() => (schema === this.context.currentUser ? this.executeSelect(stmt.query) : this.withRightsOf(schema, () => this.executeSelect(stmt.query))));
     } catch (failure) {
       const unresolved = failure instanceof OracleError && (failure.code === 'ORA-00942' || failure.code === 'ORA-00904');
       if (!unresolved) described = this.executeSelect(withoutRows(stmt.query));
@@ -10824,14 +10880,14 @@ export class OracleExecutor extends BaseExecutor {
   private changeTableSpace(meta: TableMeta, change: SegmentSpaceChange): void {
     if (meta.temporary === true) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_14451);
     const segment = { owner: meta.schema, name: meta.name };
-    if (meta.partitioning === undefined) return this.changeSpaceOf(meta, meta, meta, { ...segment, type: 'TABLE' }, change);
+    if (meta.partitioning === undefined) return this.changeSpaceOf(() => tableSegments(this.storage, meta), meta, meta, { ...segment, type: 'TABLE' }, change);
     if (change.space === 'ALLOCATE') throw this.positionedFailure(this.offsetOfWord(meta.name, 0) ?? 0, ORACLE_ERRORS.ORA_14254);
-    for (const partition of meta.partitioning.partitions) this.changeSpaceOf(meta, partition, partition, { ...segment, type: 'TABLE PARTITION', partition: partition.name }, change);
+    for (const partition of meta.partitioning.partitions) this.changeSpaceOf(() => tableSegments(this.storage, meta), partition, partition, { ...segment, type: 'TABLE PARTITION', partition: partition.name }, change);
   }
 
   private changeIndexSpace(stmt: AlterIndexStatement, target: IndexMeta, table: TableMeta, owner: string, change: SegmentSpaceChange): ResultSet {
     const name = target.name;
-    if (!target.local) this.changeSpaceOf(table, target, null, { owner, name, type: 'INDEX' }, change);
+    if (!target.local) this.changeSpaceOf(() => tableSegments(this.storage, table), target, null, { owner, name, type: 'INDEX' }, change);
     else {
       if (stmt.partition === undefined && change.space === 'ALLOCATE') throw this.positionedFailure(this.offsetOfWord(name, 0) ?? 0, ORACLE_ERRORS.ORA_14195);
       const written = stmt.partition?.toUpperCase();
@@ -10839,7 +10895,7 @@ export class OracleExecutor extends BaseExecutor {
       if (concerned.length === 0) throw this.positionedFailure(stmt.partitionAt ?? 0, ORACLE_ERRORS.ORA_02149);
       for (const partition of concerned) {
         const state: { heldExtents?: readonly HeldExtent[] } = { heldExtents: target.partitionStates?.[partition.tablePartition.name]?.heldExtents };
-        this.changeSpaceOf(table, state, null, { owner, name, type: 'INDEX PARTITION', partition: partition.name }, change);
+        this.changeSpaceOf(() => tableSegments(this.storage, table), state, null, { owner, name, type: 'INDEX PARTITION', partition: partition.name }, change);
         changeIndexPartitions(target, table, { heldExtents: state.heldExtents }, candidate => candidate.name === partition.name);
       }
     }
@@ -10847,10 +10903,10 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private changeSpaceOf(
-    table: TableMeta, holder: { heldExtents?: readonly HeldExtent[] }, created: { segmentCreated?: boolean } | null,
+    segments: () => readonly SegmentDescription[], holder: { heldExtents?: readonly HeldExtent[] }, created: { segmentCreated?: boolean } | null,
     identity: Pick<SegmentDescription, 'owner' | 'name' | 'type' | 'partition'>, change: SegmentSpaceChange,
   ): void {
-    const segmentOf = (): SegmentDescription | undefined => tableSegments(this.storage, table)
+    const segmentOf = (): SegmentDescription | undefined => segments()
       .find(({ owner, name, type, partition }) => owner === identity.owner && name === identity.name && type === identity.type && partition === identity.partition);
     if (change.space === 'DEALLOCATE') {
       const segment = segmentOf();
@@ -11000,7 +11056,8 @@ export class OracleExecutor extends BaseExecutor {
     this.privileges.requireIndexOperation(schema, 'ALTER ANY INDEX');
     const tableSchema = indexedTableSchemaOf(target, schema);
     this.invalidateCursorsOn(tableSchema, target.tableName);
-    if (stmt.action === 'INVALID_OPTION') refuseIndex(ORACLE_ERRORS.ORA_02243);
+    if (stmt.action === 'INVALID_OPTION' || (target.onCluster && stmt.action === 'PHYSICAL' && stmt.physical?.logging === undefined)) refuseIndex(ORACLE_ERRORS.ORA_02243);
+    if (target.onCluster && this.clusters.alterIndex(stmt, target, tableSchema)) return emptyResult('Index altered.');
     if (stmt.space !== undefined && stmt.subpartition !== true) return this.changeIndexSpace(stmt, target, this.requireTableMeta(tableSchema, target.tableName), schema, stmt.space);
     if (stmt.partition !== undefined || (stmt.action === 'UNUSABLE' && target.local)) return this.alterIndexPartition(stmt, target, tableSchema);
     if (stmt.action === 'REBUILD') {

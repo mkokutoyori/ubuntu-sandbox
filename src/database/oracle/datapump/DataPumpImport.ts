@@ -117,6 +117,15 @@ export class DataPumpImport {
     return this.opts.remapSchema?.from === schema ? this.opts.remapSchema.to : schema;
   }
 
+  private targetCluster(entry: DumpTableEntry): DumpTableEntry['cluster'] {
+    return entry.cluster === undefined ? undefined : { ...entry.cluster, schema: this.targetSchema(entry.cluster.schema) };
+  }
+
+  private missesItsCluster(entry: DumpTableEntry): boolean {
+    const cluster = this.targetCluster(entry);
+    return cluster !== undefined && this.db.storage.getCluster(cluster.schema, cluster.name) === undefined;
+  }
+
   private targetTable(entry: DumpTableEntry): string {
     return this.renamedTable(entry.schema, entry.name);
   }
@@ -195,7 +204,8 @@ export class DataPumpImport {
       const label = `"${schema}"."${name}"`;
       const tablespace = this.targetTablespace(entry.tablespace);
       const obstacle = !this.db.catalog.userExists(schema) ? oracleError(ORACLE_ERRORS.ORA_01918, schema)
-        : tablespace !== undefined && this.db.storage.getTablespace(tablespace) === undefined ? oracleError(ORACLE_ERRORS.ORA_00959, tablespace) : null;
+        : tablespace !== undefined && this.db.storage.getTablespace(tablespace) === undefined ? oracleError(ORACLE_ERRORS.ORA_00959, tablespace)
+        : entry.definition !== undefined && this.missesItsCluster(entry) && !this.db.storage.tableExists(schema, name) ? ORACLE_ERRORS.ORA_00943 : null;
       if (obstacle !== null) {
         this.fail('TABLE/TABLE', oracleError(ORACLE_ERRORS.ORA_39083, `TABLE:${label}`), obstacle, ...failingSql(this.remapped(entry.definition?.table ?? '')));
         this.tableFates.set(`${schema}.${name}`, 'failed');
@@ -254,7 +264,7 @@ export class DataPumpImport {
     const encryption = entry.columns.find(column => column.encryption !== undefined)?.encryption;
     this.db.storage.createTable({
       ...(encryption === undefined ? {} : { encryptionKey: this.db.storage.newDataKey(encryption.algorithm, this.db.instance.keystore.requireMasterKey()) }),
-      schema, name, columns: entry.columns, tablespace, rowCount: 0, partitioning: partitioningOf(entry),
+      schema, name, columns: entry.columns, tablespace, cluster: this.targetCluster(entry), rowCount: 0, partitioning: partitioningOf(entry),
       constraints: name === entry.name ? constraints : constraints.map(c => (GENERATED_NAME.test(c.name) ? { ...c, name: this.renamed(c.name) } : c)),
     });
     for (const index of indexes) this.createIndex(schema, name, entry, index);

@@ -483,6 +483,10 @@ export class OracleStorage extends BaseStorage {
     this.tablespaces.delete(name.toUpperCase());
   }
 
+  usesFreelists(tablespace: string): boolean {
+    return this.getTablespace(tablespace)?.segmentSpaceManagement === 'MANUAL';
+  }
+
   getTablespace(name: string): TablespaceMeta | undefined {
     return this.tablespaces.get(name.toUpperCase());
   }
@@ -626,7 +630,7 @@ export class OracleStorage extends BaseStorage {
   }
 
   captureDictionary(): () => void {
-    const restore = captureFields(this, ['tables', 'sequences', 'indexes', 'views', 'triggers', 'synonyms', 'tablespaces']);
+    const restore = captureFields(this, ['tables', 'sequences', 'clusters', 'indexes', 'views', 'triggers', 'synonyms', 'tablespaces']);
     return () => {
       const newest = Math.max(0, ...[...this.tables.values()].flatMap(bySchema => [...bySchema.values()].map(held => held.epoch)));
       restore();

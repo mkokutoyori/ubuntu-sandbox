@@ -12,6 +12,7 @@ const FUNCTION_BASED = (idx: IndexMeta): boolean => (idx.expressions?.some(e => 
 
 function indexTypeOf(idx: IndexMeta): string {
   if (idx.iotTop) return 'IOT - TOP';
+  if (idx.onCluster) return 'CLUSTER';
   const base = idx.bitmap ? 'BITMAP' : idx.reverse ? 'NORMAL/REV' : 'NORMAL';
   return FUNCTION_BASED(idx) ? `FUNCTION-BASED ${idx.bitmap ? 'BITMAP' : 'NORMAL'}` : base;
 }
@@ -39,11 +40,12 @@ registerView({
         const table = storage.getTableMeta(tableOwner, idx.tableName);
         const s = analyzed.get(`${schema}.${idx.name}`);
         const allocated = table?.segmentCreated !== false;
+        const freelists = !idx.local && allocated && storage.usesFreelists(idx.tablespace ?? table?.tablespace ?? 'USERS') ? 1 : null;
         const generated = lobIndexNames.has(idx.name) || (keyIndexes.has(idx.name) && /^SYS_C\d+$/.test(idx.name));
         rows.push([
-          schema, idx.name, lobIndexNames.has(idx.name) ? 'LOB' : indexTypeOf(idx), null, tableOwner, idx.tableName, 'TABLE', idx.unique ? 'UNIQUE' : 'NONUNIQUE',
+          schema, idx.name, lobIndexNames.has(idx.name) ? 'LOB' : indexTypeOf(idx), null, tableOwner, idx.tableName, idx.onCluster ? 'CLUSTER' : 'TABLE', idx.unique ? 'UNIQUE' : 'NONUNIQUE',
           idx.compressPrefix !== undefined ? 'ENABLED' : 'DISABLED', idx.compressPrefix ?? null, idx.local ? null : idx.tablespace ?? table?.tablespace ?? 'USERS',
-          idx.initTrans ?? 2, idx.maxTrans ?? 255, allocated ? 65536 : null, allocated ? 1048576 : null, allocated ? 1 : null, allocated ? 2147483645 : null, null, null, null, null, null, idx.pctFree ?? 10,
+          idx.initTrans ?? 2, idx.maxTrans ?? 255, allocated ? 65536 : null, allocated ? 1048576 : null, allocated ? 1 : null, allocated ? 2147483645 : null, null, null, null, freelists, freelists, idx.pctFree ?? 10,
           idx.logging === false ? 'NO' : 'YES', s?.bLevel ?? null, s?.leafBlocks ?? (lobIndexNames.has(idx.name) ? 0 : null), s?.distinctKeys ?? null, s?.avgLeafBlocksPerKey ?? null, s?.avgDataBlocksPerKey ?? null,
           s?.clusterFactor ?? null, idx.local ? 'N/A' : idx.unusable === true ? 'UNUSABLE' : 'VALID', s?.numRows ?? null, s?.sampleSize ?? null, s ? s.lastAnalyzed.toISOString() : null,
           idx.parallel === undefined ? '1' : idx.parallel === 0 ? 'DEFAULT' : String(idx.parallel), '1', idx.local ? 'YES' : 'NO', 'N', generated ? 'Y' : 'N', 'N', 'DEFAULT', 'DEFAULT', 'DEFAULT', 'NO', null, null, null, null, null,

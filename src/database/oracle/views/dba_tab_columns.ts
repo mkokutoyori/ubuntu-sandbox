@@ -1,6 +1,7 @@
 import { hiddenIndexColumns, indexColumnEntries } from '../indexes/IndexColumns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import type { ColumnDataType } from '../../engine/catalog/DataType';
+import type { ClusterMeta, TableMeta } from '../../engine/storage/BaseStorage';
 import { col } from './_columns';
 import { registerView } from './registry';
 import { MAXIMUM_TEXT_BYTES } from '../executor/ExpressionTypes';
@@ -10,7 +11,7 @@ const FIXED_LENGTHS: Record<string, number> = {
   NUMBER: 22, FLOAT: 22, BINARY_INTEGER: 22, DATE: 7, TIMESTAMP: 11, 'TIMESTAMP WITH TIME ZONE': 13, 'TIMESTAMP WITH LOCAL TIME ZONE': 11, BINARY_DOUBLE: 8, BINARY_FLOAT: 4, CLOB: 4000, NCLOB: 4000, BLOB: 4000, LONG: 0, ROWID: 10, UROWID: 4000,
 };
 
-function dataLengthOf(type: ColumnDataType): number | null {
+export function dataLengthOf(type: ColumnDataType): number | null {
   const name = type.name.toUpperCase();
   if (name === 'VARCHAR2' || name === 'CHAR' || name === 'NVARCHAR2' || name === 'NCHAR' || name === 'RAW') return type.precision === undefined ? null : type.charSemantics ? Math.min(MAXIMUM_TEXT_BYTES[name], type.precision * 4) : type.precision;
   if (name === 'CLOB' && type.precision !== undefined) return type.precision;
@@ -82,11 +83,18 @@ function withStatistics(cells: (string | number | null)[], stats: import('../sta
   return filled;
 }
 
+function clusterShape(cluster: ClusterMeta): TableMeta {
+  return {
+    schema: cluster.schema, name: cluster.name, constraints: [], rowCount: 0,
+    columns: cluster.columns.map((column, ordinalPosition) => ({ name: column.name, dataType: column.dataType, ordinalPosition })),
+  };
+}
+
 export function tableColumnRecords(storage: import('../OracleStorage').OracleStorage, statistics?: import('../statistics/StatisticsManager').StatisticsManager): TableColumnRecord[] {
   const columnStats = new Map<string, import('../statistics/StatisticsManager').ColumnStatistics>();
   for (const stats of statistics?.getAllColumnStats() ?? []) columnStats.set(`${stats.owner}.${stats.tableName}.${stats.columnName}`, stats);
   const records: TableColumnRecord[] = [];
-  for (const t of storage.getAllTables()) {
+  for (const t of [...storage.getAllTables(), ...storage.getAllClusters().map(clusterShape)]) {
     let visibleId = 0;
     let segmentId = 0;
     const internalIds = liveInternalIds(t.columns.length, t.unusedColumnDefinitions ?? []);

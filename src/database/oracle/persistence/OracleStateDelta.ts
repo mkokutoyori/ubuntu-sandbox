@@ -172,7 +172,7 @@ function ddlOf(db: OracleDatabase, ref: SchemaObjectRef): string | null {
 }
 
 const CREATION_ORDER: readonly SchemaObjectKind[] = [
-  'SEQUENCE', 'VIEW', 'SYNONYM', 'INDEX', 'PROCEDURE', 'FUNCTION', 'PACKAGE', 'PACKAGE_BODY', 'TRIGGER',
+  'CLUSTER', 'SEQUENCE', 'VIEW', 'SYNONYM', 'INDEX', 'PROCEDURE', 'FUNCTION', 'PACKAGE', 'PACKAGE_BODY', 'TRIGGER',
 ];
 
 function dropStatement(ref: SchemaObjectRef, isPublicSynonym: boolean): string {

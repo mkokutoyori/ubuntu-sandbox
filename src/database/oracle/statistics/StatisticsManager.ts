@@ -13,7 +13,7 @@
 
 
 import { indexOwnerOf, indexedTableSchemaOf } from '../../engine/storage/BaseStorage';
-import type { CellValue, IndexMeta, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
+import type { CellValue, ClusterMeta, IndexMeta, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
 import type { OracleStorage } from '../OracleStorage';
 import { hostNowDate } from '../time/OracleHostClock';
 import { allocateExtents, allocatePartitionExtents, BLOCK_HEADER_BYTES, indexLeafBlocks, ROW_SLOT_BYTES, rowsPerBlock, storedValueLength, tableDataBlocks, tableHighWaterBlocks } from '../storage/BlockModel';
@@ -415,6 +415,11 @@ export class StatisticsManager {
     const now = hostNowDate();
     const avgRowLen = meta.columns.reduce((sum, column, index) => sum + this.columnStatisticsOf(tableOwner, meta.name, column, rows.map(row => row[index]), now, 1).avgColLen, 0);
     this.indexStats.set(`${owner}.${idx.name}`, this.indexStatisticsOf(owner, idx, meta, rows, avgRowLen, now, 1));
+  }
+
+  gatherClusterIndexStats(owner: string, cluster: ClusterMeta, index: IndexMeta, keys: readonly StorageRow[]): void {
+    const shape = { schema: cluster.schema, name: cluster.name, columns: cluster.columns.map((column, ordinalPosition) => ({ ...column, ordinalPosition })), constraints: [] } as unknown as TableMeta;
+    this.indexStats.set(`${owner}.${index.name}`, this.indexStatisticsOf(owner, index, shape, keys, 0, hostNowDate(), 1));
   }
 
   gatherSchemaStats(schema: string): number {

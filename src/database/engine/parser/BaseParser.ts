@@ -91,6 +91,12 @@ function isScalarOnly(expression: Expression): boolean {
   }
 }
 
+export const OPTION_REFUSED_BY_INDEX_ORGANIZATION = 'Option refused by an index-organized table';
+export const MISSING_PARALLEL_OPTIONS = 'Missing options in the PARALLEL clause';
+export const INVALID_PARALLEL_OPTION = 'Invalid option in the PARALLEL clause';
+export const INVALID_PARALLEL_DEGREE = 'Invalid value for DEGREE';
+export const INVALID_PARALLEL_INSTANCES = 'Invalid value for INSTANCES';
+export const INDEX_ORGANIZED_WITHOUT_KEY = 'Index-organized table without a primary key';
 export const INVALID_ANALYZE_COMMAND = 'Invalid ANALYZE command';
 const COMPRESSION_WORDS: ReadonlySet<string> = new Set([
   'ROW', 'COLUMN', 'STORE', 'COMPRESS', 'NOCOMPRESS', 'BASIC', 'ADVANCED', 'FOR', 'ALL', 'OLTP', 'DIRECT_LOAD', 'OPERATIONS', 'QUERY', 'ARCHIVE', 'LOW', 'HIGH', 'NO', 'LEVEL', 'LOCKING',
@@ -125,6 +131,10 @@ const TABLE_OPTION_WORDS: ReadonlySet<string> = new Set([
   'LOB', 'STORE', 'SECUREFILE', 'BASICFILE', 'PCTTHRESHOLD', 'INCLUDING', 'OVERFLOW', 'LOCKING', 'IMMUTABLE', 'BLOCKCHAIN',
   'REJECT', 'LIMIT', 'UNLIMITED', 'COLLATION', 'USING', 'INDEX', 'ENABLE', 'DISABLE', 'PARTITION', 'LOCAL', 'GLOBAL', 'SUPPLEMENTAL', 'LOG', 'KEY', 'COLUMNS',
 ]);
+
+function declaresPrimaryKey(columns: readonly ColumnDefinition[], constraints: readonly TableConstraint[]): boolean {
+  return constraints.some(constraint => constraint.constraintType === 'PRIMARY_KEY') || columns.some(column => column.constraints.some(constraint => constraint.constraintType === 'PRIMARY_KEY'));
+}
 
 export abstract class BaseParser {
   protected tokens: Token[] = [];
@@ -1070,7 +1080,7 @@ export abstract class BaseParser {
       this.expect(TokenType.RPAREN);
     }
 
-    const properties = this.parseTableProperties(temporary);
+    const properties = this.parseTableProperties(temporary, declaresPrimaryKey(columns, constraints));
     if (!fromQuery) return { type: 'CreateTableStatement', position: pos, schema, name, columns, constraints, ...properties };
     this.expectKeyword('AS');
     return { type: 'CreateTableStatement', position: pos, schema, name, columns, constraints, ...properties, asSelect: this.parseCreatingQuery() };
@@ -1100,7 +1110,7 @@ export abstract class BaseParser {
     return next === undefined || next.type === TokenType.LPAREN || next.type === TokenType.EOF || next.type === TokenType.SEMICOLON || ['SELECT', 'WITH'].includes(next.value.toUpperCase());
   }
 
-  private parseTableProperties(temporary: boolean): import('./ASTNode').TableProperties {
+  private parseTableProperties(temporary: boolean, hasPrimaryKey: boolean): import('./ASTNode').TableProperties {
     let tablespace: string | undefined;
     let partitioning: import('./ASTNode').PartitioningClause | undefined;
     let onCommit: 'DELETE_ROWS' | 'PRESERVE_ROWS' | undefined;
@@ -1112,11 +1122,19 @@ export abstract class BaseParser {
     let hybridColumnar: boolean | undefined;
     let rowMovement: boolean | undefined;
     let segmentCreation: 'IMMEDIATE' | 'DEFERRED' | undefined;
+    let cluster: import('./ASTNode').ClusterPlacement | undefined;
+    const optionsStart = this.pos;
     let safety = 1000;
     while (--safety > 0 && !this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF) && !this.isAsBeforeQuery(this.pos)) {
+      if (cluster !== undefined) this.refuseOptionOfClusteredTable();
+      else {
+        cluster = this.parseClusterPlacement(this.pos > optionsStart && rowMovement === undefined && compress === undefined, organizationIndex === true);
+        if (cluster !== undefined) continue;
+      }
       if (this.matchKeyword('TABLESPACE')) { tablespace = this.expectIdentifier(); continue; }
       if (organizationIndex && this.parseIndexOrganizationOption(indexOrganization)) continue;
       if (this.checkIdentifierOrKeyword('LOB') && this.peekNext()?.type === TokenType.LPAREN) { lobStorage.push(this.parseLobStorageClause()); continue; }
+      if (organizationIndex && this.checkIdentifierOrKeyword('PCTUSED')) throw this.error(OPTION_REFUSED_BY_INDEX_ORGANIZATION);
       if (this.parsePhysicalAttribute(physical)) continue;
       if (this.checkIdentifierOrKeyword('SEGMENT') && this.peekNext()?.value.toUpperCase() === 'CREATION') {
         this.advance(); this.advance();
@@ -1149,8 +1167,10 @@ export abstract class BaseParser {
       }
       if (this.checkIdentifierOrKeyword('ORGANIZATION')) {
         this.advance();
+        if (this.checkKeyword('INDEX') && !hasPrimaryKey) throw this.error(INDEX_ORGANIZED_WITHOUT_KEY);
         if (this.matchKeyword('INDEX')) organizationIndex = true;
-        else this.advance();
+        else if (this.checkIdentifierOrKeyword('HEAP') || this.checkIdentifierOrKeyword('EXTERNAL')) this.advance();
+        else throw this.error(INVALID_TABLE_OPTION);
         continue;
       }
       if (this.matchKeyword('PARTITION')) {
@@ -1164,7 +1184,7 @@ export abstract class BaseParser {
     }
 
     return {
-      tablespace, partitioning, onCommit, organizationIndex,
+      cluster, tablespace, partitioning, onCommit, organizationIndex,
       indexOrganization: organizationIndex ? indexOrganization : undefined, lobStorage: lobStorage.length > 0 ? lobStorage : undefined,
       physical: Object.keys(physical).length > 0 ? physical : undefined, compress, hybridColumnar, rowMovement, segmentCreation,
     };
@@ -1200,11 +1220,33 @@ export abstract class BaseParser {
     else if (this.matchKeyword('NOLOGGING')) into.logging = false;
     else if (this.matchWord('CACHE')) into.cache = true;
     else if (this.matchWord('NOCACHE')) into.cache = false;
-    else if (this.matchWord('NOPARALLEL')) into.parallel = 1;
-    else if (this.matchWord('PARALLEL')) into.parallel = this.check(TokenType.NUMBER_LITERAL) ? number() : 0;
+    else if (this.matchWord('NOPARALLEL')) Object.assign(into, { parallel: 1, parallelInstances: 1 });
+    else if (this.matchWord('PARALLEL')) this.parseParallelDegree(into);
     else if (this.matchWord('STORAGE') && this.check(TokenType.LPAREN)) this.parseStorageClause(into);
     else return false;
     return true;
+  }
+
+  private parseParallelDegree(into: import('./ASTNode').PhysicalAttributes): void {
+    if (!this.match(TokenType.LPAREN)) {
+      const counted = this.check(TokenType.NUMBER_LITERAL);
+      into.parallel = counted ? Number(this.advance().value) : 0;
+      into.parallelInstances = counted ? 1 : 0;
+      return;
+    }
+    const degreeOr = (refusal: string): number => {
+      if (this.matchKeyword('DEFAULT')) return 0;
+      if (!this.check(TokenType.NUMBER_LITERAL)) throw this.error(refusal);
+      return Number(this.advance().value);
+    };
+    if (this.check(TokenType.RPAREN)) throw this.error(MISSING_PARALLEL_OPTIONS);
+    into.parallel = 1;
+    into.parallelInstances = 1;
+    while (!this.match(TokenType.RPAREN)) {
+      if (this.matchWord('DEGREE')) into.parallel = degreeOr(INVALID_PARALLEL_DEGREE);
+      else if (this.matchWord('INSTANCES')) into.parallelInstances = degreeOr(INVALID_PARALLEL_INSTANCES);
+      else throw this.error(INVALID_PARALLEL_OPTION);
+    }
   }
 
   private parseStorageClause(into: import('./ASTNode').PhysicalAttributes): void {
@@ -1516,7 +1558,7 @@ export abstract class BaseParser {
     return asAt >= 0 && words[asAt + 1] === '(' ? 'EXPRESSION' : 'IDENTITY';
   }
 
-  private writtenText(from: number, to: number): string {
+  protected writtenText(from: number, to: number): string {
     return this.tokens.slice(from, to).map((token, index, all) => {
       const previous = all[index - 1];
       const gap = previous !== undefined && token.position.offset > previous.position.offset + (previous.raw ?? previous.value).length;
@@ -1869,17 +1911,24 @@ export abstract class BaseParser {
     return { restriction: readOnly ? 'READ ONLY' : 'CHECK OPTION', ...(this.matchKeyword('CONSTRAINT') ? { constraintName: this.expectIdentifier() } : {}) };
   }
 
+  protected parseClusterOfIndex(_unique: boolean, _bitmap: boolean): import('./ASTNode').ClusterTarget | undefined { return undefined; }
+
+  protected parseClusterPlacement(_afterOptions: boolean, _indexOrganized: boolean): import('./ASTNode').ClusterPlacement | undefined { return undefined; }
+
+  protected refuseOptionOfClusteredTable(): void {}
+
   protected parseCreateIndex(pos: import('../lexer/Token').SourcePosition, unique: boolean, bitmap: boolean): import('./ASTNode').CreateIndexStatement {
     let schema: string | undefined;
     let name = this.expectObjectName(MISSING_INDEX_NAME);
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectObjectName(MISSING_INDEX_NAME); }
     this.expectKeyword('ON');
+    const cluster = this.parseClusterOfIndex(unique, bitmap);
     let tableSchema: string | undefined;
-    let tableName = this.expectIdentifier();
-    if (this.match(TokenType.DOT)) { tableSchema = tableName; tableName = this.expectIdentifier(); }
-    this.expect(TokenType.LPAREN);
+    let tableName = cluster?.name ?? this.expectIdentifier();
+    if (cluster === undefined && this.match(TokenType.DOT)) { tableSchema = tableName; tableName = this.expectIdentifier(); }
+    if (cluster === undefined) this.expect(TokenType.LPAREN);
     const columns: import('./ASTNode').CreateIndexStatement['columns'] = [];
-    do {
+    if (cluster === undefined) do {
       if (this.check(TokenType.RPAREN) || this.check(TokenType.COMMA)) throw this.error(MISSING_EXPRESSION);
       const start = this.pos;
       const expr = this.parseAddition();
@@ -1889,8 +1938,9 @@ export abstract class BaseParser {
       while (indexed.type === 'ParenExpr' || (indexed.type === 'UnaryExpr' && indexed.operator === '+')) indexed = indexed.type === 'ParenExpr' ? indexed.expr : indexed.operand;
       columns.push(indexed.type === 'Identifier' && indexed.table === undefined ? { name: indexed.name, direction, expr: indexed } : { name: text, direction, expression: text, expr });
     } while (this.match(TokenType.COMMA));
-    this.expect(TokenType.RPAREN);
+    if (cluster === undefined) this.expect(TokenType.RPAREN);
     let tablespace: string | undefined;
+    let online: boolean | undefined;
     let local = false;
     let visible: boolean | undefined;
     let reverse: boolean | undefined;
@@ -1918,11 +1968,11 @@ export abstract class BaseParser {
       else if (this.matchKeyword('COMPRESS')) compress = this.check(TokenType.NUMBER_LITERAL) ? Number(this.advance().value) : 'ALL';
       else if (this.parsePhysicalAttribute(physical)) continue;
       else if (this.matchWord('STORAGE')) this.skipParenthesised();
-      else if (this.matchWord('ONLINE') || this.matchWord('NOPARALLEL')) continue;
+      else if (this.matchWord('ONLINE')) online = true;
       else if (this.matchWord('COMPUTE')) this.expectWord('STATISTICS');
       else break;
     }
-    return { type: 'CreateIndexStatement', position: pos, unique: unique || undefined, bitmap: bitmap || undefined, schema, name, table: tableName, tableSchema, columns, tablespace, local: local || undefined, visible, reverse, compress, physical: Object.keys(physical).length > 0 ? physical : undefined };
+    return { type: 'CreateIndexStatement', position: pos, cluster, online, unique: unique || undefined, bitmap: bitmap || undefined, schema, name, table: tableName, tableSchema, columns, tablespace, local: local || undefined, visible, reverse, compress, physical: Object.keys(physical).length > 0 ? physical : undefined };
   }
 
   protected parseCreateSequence(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').CreateSequenceStatement {
@@ -2421,7 +2471,7 @@ export abstract class BaseParser {
       actions.push({ action: space.space === 'ALLOCATE' ? 'ALLOCATE_EXTENT' : 'DEALLOCATE_UNUSED', ...space });
     } else if (this.checkIdentifierOrKeyword('LOGGING') || this.checkIdentifierOrKeyword('NOLOGGING') || ['PCTFREE', 'PCTUSED', 'INITRANS', 'MAXTRANS', 'CACHE', 'NOCACHE', 'PARALLEL', 'NOPARALLEL'].includes(this.current().value.toUpperCase())) {
       const attributes: import('./ASTNode').PhysicalAttributes = {};
-      this.parsePhysicalAttribute(attributes);
+      while (this.parsePhysicalAttribute(attributes)) continue;
       actions.push({ action: 'PHYSICAL', attributes });
     } else if (this.matchKeyword('FORCE')) {
       this.matchKeyword('LOGGING');
@@ -2448,12 +2498,6 @@ export abstract class BaseParser {
         this.matchKeyword('FORCE'); this.matchKeyword('LOGGING');
         actions.push({ action: 'SHRINK_SPACE' });
       }
-    } else if (this.matchKeyword('PARALLEL') || this.matchKeyword('NOPARALLEL')) {
-      // Optional `PARALLEL n` — consume the number.
-      if (this.check(TokenType.NUMBER_LITERAL)) this.advance();
-      actions.push({ action: 'SHRINK_SPACE' });
-    } else if (this.matchKeyword('CACHE') || this.matchKeyword('NOCACHE')) {
-      actions.push({ action: 'SHRINK_SPACE' });
     }
 
     return { type: 'AlterTableStatement', position: pos, schema, name, actions };
@@ -2758,8 +2802,9 @@ export abstract class BaseParser {
     else if (this.matchKeyword('INDEX')) target = 'INDEX';
     else if (this.matchKeyword('CLUSTER')) target = 'CLUSTER';
     let schema: string | undefined;
+    let nameOffset = this.current().position.offset;
     let name = this.expectIdentifier();
-    if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
+    if (this.match(TokenType.DOT)) { schema = name; nameOffset = this.current().position.offset; name = this.expectIdentifier(); }
     let action: import('./ASTNode').AnalyzeStatement['action'] | undefined;
     let chainedRowsTable: string | undefined;
     if (this.matchKeyword('COMPUTE')) { this.matchKeyword('STATISTICS'); action = 'COMPUTE_STATISTICS'; }
@@ -2777,7 +2822,7 @@ export abstract class BaseParser {
     if (action === 'DELETE_STATISTICS') this.matchWord('SYSTEM');
     else if (action === 'VALIDATE_STRUCTURE') this.parseStructureValidationOptions();
     else if (action !== 'LIST_CHAINED_ROWS') readsIndexes = this.parseStatisticsOptions();
-    return { type: 'AnalyzeStatement', position: pos, target, schema, name, action, chainedRowsTable, ...(readsIndexes ? { readsIndexes } : {}) };
+    return { type: 'AnalyzeStatement', position: pos, target, schema, name, nameOffset, action, chainedRowsTable, ...(readsIndexes ? { readsIndexes } : {}) };
   }
 
   private parseStructureValidationOptions(): void {
@@ -2819,6 +2864,7 @@ export abstract class BaseParser {
       else if (!this.parsePhysicalAttribute(attributes)) break;
     }
     delete attributes.parallel;
+    delete attributes.parallelInstances;
     const actions: import('./ASTNode').AlterTableAction[] = [{ action: 'MOVE_TABLESPACE', tablespace, online }];
     if (compressionLevel !== undefined) actions.push({ action: 'MOVE_COMPRESS', compressionLevel });
     if (Object.keys(attributes).length > 0) actions.push({ action: 'PHYSICAL', attributes });
@@ -3016,9 +3062,13 @@ export abstract class BaseParser {
     return { type: 'PurgeStatement', position: pos, target: 'USER' };
   }
 
-  protected parseTruncate(): import('./ASTNode').TruncateTableStatement {
+  protected parseTruncateCluster(_pos: import('../lexer/Token').SourcePosition): Statement | null { return null; }
+
+  protected parseTruncate(): Statement {
     const pos = this.current().position;
     this.expectKeyword('TRUNCATE');
+    const clusterStatement = this.parseTruncateCluster(pos);
+    if (clusterStatement !== null) return clusterStatement;
     this.expectKeyword('TABLE');
     let schema: string | undefined;
     const nameOffset = this.current().position.offset;
