@@ -68,7 +68,7 @@ describe('External table data read', () => {
     hostFiles.set('/home/oracle/load/h.csv', 'ID,NAME\n1,one\n2,two\n');
     exec(`CREATE TABLE h_ext (id NUMBER, name VARCHAR2(10)) ORGANIZATION EXTERNAL
             (TYPE ORACLE_LOADER DEFAULT DIRECTORY ext_dir
-             ACCESS PARAMETERS (FIELDS TERMINATED BY ',' SKIP 1) LOCATION ('h.csv'))`);
+             ACCESS PARAMETERS (RECORDS DELIMITED BY NEWLINE SKIP 1 FIELDS TERMINATED BY ',') LOCATION ('h.csv'))`);
     const r = exec('SELECT id, name FROM h_ext ORDER BY id');
     expect(r.rows.length).toBe(2);
     expect(r.rows[0]).toEqual([1, 'one']);
@@ -93,12 +93,11 @@ describe('External table data read', () => {
     expect(r.rows[0][0]).toBe(2);
   });
 
-  test('a missing data file reads as an empty table (no error)', () => {
+  test('a missing data file is refused when the table is read', () => {
     exec(`CREATE TABLE miss_ext (s VARCHAR2(10)) ORGANIZATION EXTERNAL
             (TYPE ORACLE_LOADER DEFAULT DIRECTORY ext_dir
              ACCESS PARAMETERS (FIELDS TERMINATED BY ',') LOCATION ('nope.csv'))`);
-    const r = exec('SELECT COUNT(*) FROM miss_ext');
-    expect(r.rows[0][0]).toBe(0);
+    expect(() => exec('SELECT COUNT(*) FROM miss_ext')).toThrow('KUP-04040: file nope.csv in EXT_DIR not found');
   });
 });
 

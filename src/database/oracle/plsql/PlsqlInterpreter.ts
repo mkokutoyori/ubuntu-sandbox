@@ -5,6 +5,8 @@ import { XML_METHODS, xmlMethod, xmlRoutine } from '../xml/XmlFunctions';
 import { blockCompilationMessage } from './blockCompilationMessage';
 import { compileDynamicBlock, unterminatedBlock } from './index';
 import { blockWithVariables, isPlaceholderVariable } from './placeholders';
+import { builtinPackageConstant } from '../packages/BuiltinPackageConstants';
+import { callDbmsSession } from '../packages/DbmsSessionPackage';
 import { requestedSleep } from '../packages/SleepPackages';
 import { callDbmsJob } from '../packages/DbmsJobPackage';
 import { callSchedulerCalendar } from '../packages/SchedulerCalendarPackage';
@@ -1199,7 +1201,7 @@ export class PlsqlInterpreter {
     }
 
     if (this.callUtlFile(up, args, scope).handled || this.callUtlNetwork(up, args, scope).handled
-      || callSchedulerCalendar(this.host.schedulerCalendar, up, args, this.packageCallSite(scope)).handled || callDbmsJob(this.host.jobQueue, up, args, this.packageCallSite(scope)).handled
+      || callSchedulerCalendar(this.host.schedulerCalendar, up, args, this.packageCallSite(scope)).handled || callDbmsSession(this.host.session, up, args, this.packageCallSite(scope)).handled || callDbmsJob(this.host.jobQueue, up, args, this.packageCallSite(scope)).handled
       || this.callDbmsSql(up, args, scope).handled) return;
 
     if (up.startsWith('DBMS_LOB.') && this.execLobProc(up.slice('DBMS_LOB.'.length), args, scope)) return;
@@ -1676,6 +1678,8 @@ export class PlsqlInterpreter {
       if (pkgMember) return this.readPackageMember(pkgMember.handle, pkgMember.member);
       if (prefix.toUpperCase().endsWith('DBMS_UTILITY') && name.toUpperCase() === 'FORMAT_ERROR_STACK') return this.errorStack();
       if (prefix.toUpperCase().endsWith('DBMS_UTILITY') && name.toUpperCase() === 'FORMAT_ERROR_BACKTRACE') return this.errorBacktrace();
+      const constant = builtinPackageConstant(prefix, name);
+      if (constant !== undefined) return constant;
       const dynamicSql = this.callDbmsSql(`${prefix}.${name}`.toUpperCase(), [], scope);
       if (dynamicSql.handled) return dynamicSql.value;
       const jobQueue = callDbmsJob(this.host.jobQueue, `${prefix}.${name}`.toUpperCase(), [], this.packageCallSite(scope));
@@ -1771,6 +1775,8 @@ export class PlsqlInterpreter {
     if (utlFile.handled) return utlFile.value;
     const answered = this.callUtlNetwork(up, args, scope);
     if (answered.handled) return answered.value;
+    const session = callDbmsSession(this.host.session, up, args, this.packageCallSite(scope));
+    if (session.handled) return session.value;
     const jobQueue = callDbmsJob(this.host.jobQueue, up, args, this.packageCallSite(scope));
     if (jobQueue.handled) return jobQueue.value;
     const dynamicSql = this.callDbmsSql(up, args, scope);

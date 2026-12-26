@@ -48,10 +48,13 @@ export function parseBinaryFloating(text: string, type: BinaryFloatingType): num
   return Number.isNaN(value) ? undefined : toBinaryFloating(value, type);
 }
 
+export const NUMBER_UPPER_BOUND = 1e126;
+export const NUMBER_LOWER_BOUND = 1e-130;
+
 export function binaryFloatingAsNumber(value: number): number {
   if (Number.isNaN(value)) throw oracleFailure(ORACLE_ERRORS.ORA_03087);
-  if (!Number.isFinite(value)) throw oracleFailure(ORACLE_ERRORS.ORA_01426);
-  return value;
+  if (Math.abs(value) >= NUMBER_UPPER_BOUND) throw oracleFailure(ORACLE_ERRORS.ORA_01426);
+  return Math.abs(value) < NUMBER_LOWER_BOUND ? 0 : value;
 }
 
 export function binaryFloatingLiteral(value: number, type: BinaryFloatingType): string {

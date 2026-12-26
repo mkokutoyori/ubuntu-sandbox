@@ -1,6 +1,6 @@
 import { OracleError } from '../../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
-import { tokenizeDateFormat } from '../functions/dateFormatModel';
+import { tokenizeDateFormat, type DateTextLocale } from '../functions/dateFormatModel';
 import { ISO_CURRENCY_CODES, LANGUAGES, SORTS, TERRITORIES } from './NlsData';
 import type { ClientNls } from './ClientNls';
 
@@ -122,6 +122,10 @@ export class NlsSettings {
 
   adopt(environment: Readonly<Record<string, string>>): void {
     for (const name of NLS_SESSION_PARAMETER_ORDER) this.effective.set(name, environment[name]);
+  }
+
+  dateTextLocale(): DateTextLocale {
+    return { language: this.get('NLS_DATE_LANGUAGE'), decimal: this.numberLocale().decimal };
   }
 
   numberLocale(): NumberLocale {

@@ -49,7 +49,7 @@ const signsFor = (key: PkiPrivateKey, certificate: X509Certificate): boolean => 
 
 const issuedBy = (certificate: X509Certificate, authority: X509Certificate): boolean =>
   certificate.issuer === authority.subject
-  && PkiKeyPair.verify(authority.publicKey, tbsPayload(certificate), certificate.signature);
+  && PkiKeyPair.verify(authority.publicKey, tbsPayload(certificate), certificate.signature, certificate.signatureAlgorithm);
 
 export interface PemImport {
   readonly caCert?: X509Certificate;

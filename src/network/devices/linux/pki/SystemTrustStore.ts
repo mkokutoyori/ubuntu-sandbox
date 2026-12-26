@@ -122,7 +122,10 @@ export function rehashDirectoryOf(vfs: VirtualFileSystem, at: (path: string) => 
   return {
     list: (directory) => vfs.listDirectory(at(directory))?.map((entry) => entry.name) ?? null,
     read: (path) => vfs.readFile(at(path)),
-    isLink: (path) => vfs.resolveInode(at(path), false)?.type === 'symlink',
+    linkTarget: (path) => {
+      const inode = vfs.resolveInode(at(path), false);
+      return inode?.type === 'symlink' ? vfs.linkTarget(inode) : null;
+    },
     removeLink: (path) => { vfs.deleteFile(at(path)); },
     link: (target, path) => { vfs.createSymlink(at(path), target, 0, 0); },
     writable,

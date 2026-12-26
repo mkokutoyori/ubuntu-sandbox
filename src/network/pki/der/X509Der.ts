@@ -1,8 +1,16 @@
 import { bytesToHex, bytesToUtf8, concatBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
 import { sha1 } from '@/crypto/hash';
 import { IPAddress, IPv6Address } from '@/network/core/types';
-import type { PkiPublicKey } from '../PkiKeyPair';
-import type { X509Certificate, X509CertificateFields } from '../X509Certificate';
+import { carriedEncoding, encodedPoint, explicitCurveParameters, NAMED_CURVE_ENCODING, pointFormOf, type EcEncoding } from './EcEncoding';
+import { curveNamed, curveOfDomain, ecPointFromBytes, isGenerator, ecPublicToMaterial, materialToEcPublic, type NistCurve } from '@/crypto/ecc';
+import { beToBig, publicKeyToMaterial, type RsaPublicKey } from '@/crypto/rsa';
+import { dhPublicToMaterial, materialToDhPublic, type DhParameters } from '@/crypto/dh/keys';
+import { dsaPublicToMaterial, materialToDsaPublic, type DsaDomain } from '@/crypto/dsa';
+import type { PkiKeyAlgorithm, PkiPublicKey } from '../PkiKeyPair';
+import {
+  DIGESTS, digestByOid, OID_MGF1, OID_RSASSA_PSS, pssAlgorithmName, signatureScheme, signatureSchemeOfOid, type PssKey, type PssRestrictions, type SignatureDigest,
+} from '../signatureAlgorithms';
+import type { AdditionalExtension, X509Certificate, X509CertificateFields } from '../X509Certificate';
 import { der, children, contextTag, DerError, expectTag, integerMagnitude, integerValue, oidValue, parseDer, timeValue, bitStringBytes, unsignedIntegerBytes, TAG, type DerNode } from './Asn1';
 import { encodeName, decodeName } from './DistinguishedName';
 
@@ -13,6 +21,10 @@ export const OID = {
   prime256v1: '1.2.840.10045.3.1.7',
   ecdsaWithSHA256: '1.2.840.10045.4.3.2',
   ed25519: '1.3.101.112',
+  dsa: '1.2.840.10040.4.1',
+  x25519: '1.3.101.110',
+  dhKeyAgreement: '1.2.840.113549.1.3.1',
+  dhPublicNumber: '1.2.840.10046.2.1',
   subjectKeyIdentifier: '2.5.29.14',
   keyUsage: '2.5.29.15',
   subjectAltName: '2.5.29.17',
@@ -25,6 +37,7 @@ export const OID = {
   caIssuers: '1.3.6.1.5.5.7.48.2',
   extensionRequest: '1.2.840.113549.1.9.14',
   crlNumber: '2.5.29.20',
+  deltaCrlIndicator: '2.5.29.27',
   sha1: '1.3.14.3.2.26',
   sha256: '2.16.840.1.101.3.4.2.1',
   ocspBasic: '1.3.6.1.5.5.7.48.1.1',
@@ -47,6 +60,11 @@ const KEY_USAGE_ORDER = [
   'keyCertSign', 'cRLSign', 'encipherOnly', 'decipherOnly',
 ] as const;
 
+export const CURVE_OIDS: Readonly<Record<string, string>> = {
+  nistp256: OID.prime256v1, nistp384: '1.3.132.0.34', nistp521: '1.3.132.0.35', secp256k1: '1.3.132.0.10', secp224r1: '1.3.132.0.33',
+  prime192v1: '1.2.840.10045.3.1.1', brainpoolP256r1: '1.3.36.3.3.2.8.1.1.7', brainpoolP384r1: '1.3.36.3.3.2.8.1.1.11', brainpoolP512r1: '1.3.36.3.3.2.8.1.1.13',
+};
+
 export type Extensions = NonNullable<X509CertificateFields['extensions']>;
 type SignatureAlgorithm = X509CertificateFields['signatureAlgorithm'];
 
@@ -64,33 +82,152 @@ function serialInteger(text: string): Uint8Array {
   return unsignedIntegerBytes(hexToBytes(canonicalSerial(text)));
 }
 
+function pssParameters(digest: SignatureDigest, saltLength: number, maskDigest: SignatureDigest): Uint8Array {
+  const hash = (name: SignatureDigest): Uint8Array => der.sequence(der.oid(DIGESTS[name].oid), der.null());
+  return der.sequence(
+    ...(digest === 'sha1' ? [] : [der.explicit(0, hash(digest))]),
+    ...(maskDigest === 'sha1' ? [] : [der.explicit(1, der.sequence(der.oid(OID_MGF1), hash(maskDigest)))]),
+    ...(saltLength === 20 ? [] : [der.explicit(2, der.integer(BigInt(saltLength)))]),
+  );
+}
+
 export function algorithmIdentifier(algorithm: SignatureAlgorithm): Uint8Array {
-  if (algorithm === 'ecdsa-with-SHA256') return der.sequence(der.oid(OID.ecdsaWithSHA256));
-  if (algorithm === 'ED25519') return der.sequence(der.oid(OID.ed25519));
-  return der.sequence(der.oid(OID.sha256WithRSAEncryption), der.null());
+  const scheme = signatureScheme(algorithm);
+  if (scheme === null) throw new DerError(`unsupported signature algorithm ${algorithm}`);
+  if (scheme.pss !== undefined) return der.sequence(der.oid(scheme.oid), pssParameters(scheme.digest!, scheme.pss.saltLength, scheme.pss.maskDigest));
+  return der.sequence(der.oid(scheme.oid), ...(scheme.key === 'rsa' ? [der.null()] : []));
+}
+
+function pssParametersFrom(parameters: DerNode | undefined): PssRestrictions {
+  const fields = parameters === undefined || parameters.tag !== TAG.SEQUENCE ? [] : children(parameters);
+  const field = (number: number): DerNode | undefined => fields.find((node) => node.tag === contextTag(number, true));
+  const hash = field(0);
+  const salt = field(2);
+  const mask = field(1);
+  const digest = hash === undefined ? 'sha1' : digestByOid(oidValue(children(children(hash)[0])[0]));
+  const maskDigest = mask === undefined ? 'sha1' : digestByOid(oidValue(children(children(children(mask)[0])[1])[0]));
+  if (digest === null || maskDigest === null) throw new DerError('unsupported PSS digest');
+  return { digest, maskDigest, saltLength: salt === undefined ? 20 : Number(integerValue(children(salt)[0])) };
+}
+
+function pssAlgorithm(parameters: DerNode | undefined): SignatureAlgorithm {
+  const { digest, saltLength, maskDigest } = pssParametersFrom(parameters);
+  return pssAlgorithmName(digest, saltLength, maskDigest);
+}
+
+export function rsaKeyAlgorithm(pss: PssKey | undefined): Uint8Array {
+  if (pss === undefined) return der.sequence(der.oid(OID.rsaEncryption), der.null());
+  const { restrictions } = pss;
+  return der.sequence(
+    der.oid(OID_RSASSA_PSS), ...(restrictions === null ? [] : [pssParameters(restrictions.digest, restrictions.saltLength, restrictions.maskDigest)]),
+  );
+}
+
+export const isRsaIdentifier = (oid: string): boolean => oid === OID.rsaEncryption || oid === OID_RSASSA_PSS;
+
+export function pssKeyFrom(algorithm: DerNode): { readonly pss?: PssKey } {
+  const [identifier, parameters] = children(algorithm);
+  if (oidValue(identifier) !== OID_RSASSA_PSS) return {};
+  return { pss: { restrictions: parameters === undefined ? null : pssParametersFrom(parameters) } };
 }
 
 export function algorithmFrom(node: DerNode): SignatureAlgorithm {
-  const oid = oidValue(children(node)[0]);
-  if (oid === OID.sha256WithRSAEncryption) return 'sha256WithRSAEncryption';
-  if (oid === OID.ecdsaWithSHA256) return 'ecdsa-with-SHA256';
-  if (oid === OID.ed25519) return 'ED25519';
-  throw new DerError(`unsupported signature algorithm ${oid}`);
+  const [identifier, parameters] = children(node);
+  const oid = oidValue(identifier);
+  if (oid === OID_RSASSA_PSS) return pssAlgorithm(parameters);
+  const scheme = signatureSchemeOfOid(oid);
+  if (scheme === null) throw new DerError(`unsupported signature algorithm ${oid}`);
+  return scheme.name;
+}
+
+export function curveIdentifier(curve: NistCurve, encoding: EcEncoding = NAMED_CURVE_ENCODING): Uint8Array {
+  return encoding.explicit ? explicitCurveParameters(curve, encoding) : der.oid(CURVE_OIDS[curve.name]);
+}
+
+export interface CurveChoice { readonly curve: NistCurve; readonly encoding: EcEncoding }
+
+function curveOfExplicitParameters(node: DerNode): CurveChoice {
+  const [, field, equation, generator, order] = children(node);
+  const number = (bytes: Uint8Array): bigint => BigInt(`0x${bytesToHex(bytes) || '0'}`);
+  const [a, b, seed] = children(equation);
+  const curve = curveOfDomain({ p: positiveValue(children(field)[1]), a: number(a.content), b: number(b.content), order: positiveValue(order) });
+  const base = curve === undefined ? null : ecPointFromBytes(curve, generator.content);
+  if (curve === undefined || base === null || !isGenerator(base)) throw new DerError('unsupported explicit curve');
+  return { curve, encoding: { ...NAMED_CURVE_ENCODING, explicit: true, withSeed: seed !== undefined } };
+}
+
+export function curveOfIdentifier(node: DerNode): CurveChoice {
+  if (node.tag === TAG.SEQUENCE) return curveOfExplicitParameters(node);
+  const oid = oidValue(node);
+  const name = Object.entries(CURVE_OIDS).find(([, known]) => known === oid)?.[0];
+  const curve = name === undefined ? undefined : curveNamed(name);
+  if (curve === undefined) throw new DerError(`unsupported curve ${oid}`);
+  return { curve, encoding: NAMED_CURVE_ENCODING };
+}
+
+export function ecAlgorithm(curve: NistCurve, encoding?: EcEncoding): Uint8Array {
+  return der.sequence(der.oid(OID.ecPublicKey), curveIdentifier(curve, encoding));
+}
+
+export function positiveInteger(value: bigint): Uint8Array {
+  const hex = value.toString(16);
+  return unsignedIntegerBytes(hexToBytes(hex.length % 2 === 1 ? `0${hex}` : hex));
+}
+
+export const positiveValue = (node: DerNode): bigint => BigInt(`0x${bytesToHex(integerMagnitude(expectTag(node, TAG.INTEGER, 'integer'))) || '0'}`);
+
+export const encodeDsaDomain = ({ p, q, g }: DsaDomain): Uint8Array => der.sequence(positiveInteger(p), positiveInteger(q), positiveInteger(g));
+
+export function dsaDomainFrom(node: DerNode | undefined): DsaDomain {
+  if (node?.tag !== TAG.SEQUENCE) throw new DerError('DSA key without its parameters');
+  const [p, q, g] = children(node).map(positiveValue);
+  if (g === undefined) throw new DerError('incomplete DSA parameters');
+  return { p, q, g };
+}
+
+export function encodeDhParameters({ prime, generator, subprime }: DhParameters): Uint8Array {
+  return der.sequence(positiveInteger(prime), positiveInteger(generator), ...(subprime === undefined ? [] : [positiveInteger(subprime)]));
+}
+
+export function dhParametersFrom(node: DerNode | undefined, extended: boolean): DhParameters {
+  const [prime, generator, subprime] = children(expectTag(node ?? parseDer(der.null()), TAG.SEQUENCE, 'DHParameter')).map(positiveValue);
+  return { prime, generator, ...(extended ? { subprime } : {}) };
+}
+
+export function dhAlgorithm(parameters: DhParameters): Uint8Array {
+  return der.sequence(der.oid(parameters.subprime === undefined ? OID.dhKeyAgreement : OID.dhPublicNumber), encodeDhParameters(parameters));
+}
+
+export const isDhIdentifier = (oid: string): boolean => oid === OID.dhKeyAgreement || oid === OID.dhPublicNumber;
+
+export function dsaAlgorithm(domain: DsaDomain): Uint8Array {
+  return der.sequence(der.oid(OID.dsa), encodeDsaDomain(domain));
+}
+
+export const encodeRsaPublicKey = ({ n, e }: RsaPublicKey): Uint8Array => der.sequence(positiveInteger(n), positiveInteger(e));
+
+export function decodeRsaPublicKey(bytes: Uint8Array): RsaPublicKey {
+  const fields = children(expectTag(parseDer(bytes), TAG.SEQUENCE, 'RSAPublicKey'));
+  if (fields.length !== 2) throw new DerError('not an RSA public key');
+  return { n: positiveValue(fields[0]), e: positiveValue(fields[1]) };
 }
 
 export function encodeSubjectPublicKeyInfo(key: PkiPublicKey): Uint8Array {
   const parts = key.material.split(':');
   if (parts[0] === 'rsa-pub' && parts.length >= 3) {
-    const exponent = parts[2].length % 2 === 1 ? `0${parts[2]}` : parts[2];
-    const rsaKey = der.sequence(unsignedIntegerBytes(hexToBytes(parts[1])), unsignedIntegerBytes(hexToBytes(exponent)));
-    return der.sequence(der.sequence(der.oid(OID.rsaEncryption), der.null()), der.bitString(rsaKey));
+    const rsaKey = encodeRsaPublicKey({ n: beToBig(hexToBytes(parts[1])), e: BigInt(`0x${parts[2]}`) });
+    return der.sequence(rsaKeyAlgorithm(key.pss), der.bitString(rsaKey));
   }
-  if (parts[0] === 'ec-pub' && parts[1]?.length === 130) {
-    return der.sequence(der.sequence(der.oid(OID.ecPublicKey), der.oid(OID.prime256v1)), der.bitString(hexToBytes(parts[1])));
-  }
+  const elliptic = parts[0] === 'ec-pub' ? materialToEcPublic(key.material) : null;
+  if (elliptic !== null) return der.sequence(ecAlgorithm(elliptic.curve, key.encoding), der.bitString(encodedPoint(elliptic, key.encoding?.pointForm ?? 'uncompressed')));
   if (parts[0] === 'ed25519-pub') {
     return der.sequence(der.sequence(der.oid(OID.ed25519)), der.bitString(hexToBytes(parts[1])));
   }
+  const discrete = parts[0] === 'dsa-pub' ? materialToDsaPublic(key.material) : null;
+  if (discrete !== null) return der.sequence(dsaAlgorithm(discrete), der.bitString(positiveInteger(discrete.y)));
+  const exchange = parts[0] === 'dh-pub' ? materialToDhPublic(key.material) : null;
+  if (exchange !== null) return der.sequence(dhAlgorithm(exchange), der.bitString(positiveInteger(exchange.y)));
+  if (parts[0] === 'x25519-pub') return der.sequence(der.sequence(der.oid(OID.x25519)), der.bitString(hexToBytes(parts[1])));
   throw new DerError('public key has no DER form');
 }
 
@@ -99,12 +236,25 @@ export function decodeSubjectPublicKeyInfo(node: DerNode): PkiPublicKey {
   const [algorithm, bits] = children(node);
   const oid = oidValue(children(algorithm)[0]);
   const body = bitStringBytes(bits).bytes;
-  if (oid === OID.rsaEncryption) {
-    const [modulus, exponent] = children(parseDer(body));
-    return { algorithm: 'rsa', material: `rsa-pub:${bytesToHex(integerMagnitude(modulus))}:${integerValue(exponent).toString(16)}` };
+  if (isRsaIdentifier(oid)) {
+    return { algorithm: 'rsa', material: publicKeyToMaterial(decodeRsaPublicKey(body)), ...pssKeyFrom(algorithm) };
   }
-  if (oid === OID.ecPublicKey) return { algorithm: 'ecdsa', material: `ec-pub:${bytesToHex(body)}` };
+  if (oid === OID.ecPublicKey) {
+    const { curve, encoding } = curveOfIdentifier(children(algorithm)[1]);
+    const elliptic = ecPointFromBytes(curve, body);
+    if (elliptic === null) throw new DerError('invalid curve point');
+    return { algorithm: 'ecdsa', material: ecPublicToMaterial(curve, elliptic.point), ...carriedEncoding({ ...encoding, pointForm: pointFormOf(body) }) };
+  }
   if (oid === OID.ed25519) return { algorithm: 'ed25519', material: `ed25519-pub:${bytesToHex(body)}` };
+  if (oid === OID.dsa) {
+    const domain = dsaDomainFrom(children(algorithm)[1]);
+    return { algorithm: 'dsa', material: dsaPublicToMaterial({ ...domain, y: positiveValue(parseDer(body)) }) };
+  }
+  if (isDhIdentifier(oid)) {
+    const parameters = dhParametersFrom(children(algorithm)[1], oid === OID.dhPublicNumber);
+    return { algorithm: 'dh', material: dhPublicToMaterial({ ...parameters, y: positiveValue(parseDer(body)) }) };
+  }
+  if (oid === OID.x25519) return { algorithm: 'x25519', material: `x25519-pub:${bytesToHex(body)}` };
   throw new DerError(`unsupported public key algorithm ${oid}`);
 }
 
@@ -123,7 +273,7 @@ export function keyIdentifierBytes(text: string): Uint8Array {
   return hexToBytes(hex);
 }
 
-function ipBytes(text: string): Uint8Array | null {
+export function addressBytes(text: string): Uint8Array | null {
   const v4 = IPAddress.tryParse(text);
   if (v4) return Uint8Array.from(v4.getOctets());
   const v6 = IPv6Address.tryParse(text);
@@ -141,17 +291,21 @@ function ipText(bytes: Uint8Array): string {
 }
 
 function generalName(entry: string): Uint8Array {
-  const prefixed = /^(DNS|IP|email|URI):(.*)$/s.exec(entry);
+  const prefixed = /^(DNS|IP|email|URI|dirName|RID|otherName|GN):(.*)$/s.exec(entry);
   if (prefixed) {
     const [, kind, value] = prefixed;
     if (kind === 'DNS') return der.implicit(2, utf8ToBytes(value));
     if (kind === 'email') return der.implicit(1, utf8ToBytes(value));
     if (kind === 'URI') return der.implicit(6, utf8ToBytes(value));
-    const octets = ipBytes(value);
+    if (kind === 'dirName') return der.explicit(4, encodeName(value));
+    if (kind === 'RID') return der.implicit(8, parseDer(der.oid(value)).content);
+    if (kind === 'otherName') return der.implicit(0, hexToBytes(value), true);
+    if (kind === 'GN') return hexToBytes(value);
+    const octets = addressBytes(value);
     if (!octets) throw new DerError(`invalid IP address ${value}`);
     return der.implicit(7, octets);
   }
-  const octets = ipBytes(entry);
+  const octets = addressBytes(entry);
   return octets ? der.implicit(7, octets) : der.implicit(2, utf8ToBytes(entry));
 }
 
@@ -161,7 +315,10 @@ function generalNameText(node: DerNode): string {
   if (number === 1) return `email:${bytesToUtf8(node.content)}`;
   if (number === 6) return `URI:${bytesToUtf8(node.content)}`;
   if (number === 7) return `IP:${ipText(node.content)}`;
-  throw new DerError(`unsupported GeneralName type ${number}`);
+  if (number === 4) return `dirName:${decodeName(children(node)[0])}`;
+  if (number === 8) return `RID:${oidValue({ ...node, tag: TAG.OID })}`;
+  if (number === 0) return `otherName:${bytesToHex(node.content)}`;
+  return `GN:${bytesToHex(node.raw)}`;
 }
 
 function keyUsageBits(usage: readonly string[]): Uint8Array {
@@ -189,7 +346,7 @@ export function extension(oid: string, critical: boolean, value: Uint8Array): Ui
   return der.sequence(der.oid(oid), ...(critical ? [der.boolean(true)] : []), der.octetString(value));
 }
 
-const EXTENSION_ENCODERS: { readonly [K in Exclude<keyof Extensions, 'criticalExtensions'>]-?: {
+const EXTENSION_ENCODERS: { readonly [K in Exclude<keyof Extensions, 'criticalExtensions' | 'additional' | 'order'>]-?: {
   readonly oid: string; readonly names: readonly string[]; readonly encode: (value: NonNullable<Extensions[K]>) => Uint8Array;
 } } = {
   basicConstraints: {
@@ -215,7 +372,7 @@ const EXTENSION_ENCODERS: { readonly [K in Exclude<keyof Extensions, 'criticalEx
     encode: ({ keyid, issuer, serial }) => der.sequence(
       ...(keyid !== undefined ? [der.implicit(0, keyIdentifierBytes(keyid))] : []),
       ...(issuer !== undefined ? [der.implicit(1, der.explicit(4, encodeName(issuer)), true)] : []),
-      ...(serial !== undefined ? [der.implicit(2, hexToBytes(canonicalSerial(serial)))] : []),
+      ...(serial !== undefined ? [der.implicit(2, parseDer(der.integer(BigInt(`0x${canonicalSerial(serial)}`))).content)] : []),
     ),
   },
   crlDistributionPoints: {
@@ -230,16 +387,36 @@ const EXTENSION_ENCODERS: { readonly [K in Exclude<keyof Extensions, 'criticalEx
   },
 };
 
-export function encodeExtensionSequence(extensions: Extensions): Uint8Array | null {
+export interface ExtensionNode {
+  readonly oid: string;
+  readonly critical: boolean;
+  readonly value: Uint8Array;
+}
+
+export function extensionNodeList(extensions: Extensions): ExtensionNode[] {
   const critical = new Set(extensions.criticalExtensions ?? []);
-  const out: Uint8Array[] = [];
+  const nodes: ExtensionNode[] = [];
   for (const [key, value] of Object.entries(extensions)) {
     const encoder = EXTENSION_ENCODERS[key as keyof typeof EXTENSION_ENCODERS] as
       { oid: string; names: readonly string[]; encode: (value: unknown) => Uint8Array } | undefined;
     if (encoder === undefined || value === undefined) continue;
-    out.push(extension(encoder.oid, encoder.names.some((name) => critical.has(name)), encoder.encode(value)));
+    nodes.push({ oid: encoder.oid, critical: encoder.names.some((name) => critical.has(name)), value: encoder.encode(value) });
   }
-  return out.length === 0 ? null : der.sequence(...out);
+  nodes.push(...(extensions.additional ?? []).map(({ oid, critical: isCritical, value }) => ({ oid, critical: isCritical, value: hexToBytes(value) })));
+  const rank = (node: ExtensionNode): number => {
+    const position = extensions.order?.indexOf(node.oid) ?? -1;
+    return position < 0 ? Number.MAX_SAFE_INTEGER : position;
+  };
+  return extensions.order === undefined ? nodes : nodes.sort((left, right) => rank(left) - rank(right));
+}
+
+export function encodeExtensionNodes(nodes: readonly ExtensionNode[]): Uint8Array {
+  return der.sequence(...nodes.map(({ oid, critical, value }) => extension(oid, critical, value)));
+}
+
+export function encodeExtensionSequence(extensions: Extensions): Uint8Array | null {
+  const nodes = extensionNodeList(extensions);
+  return nodes.length === 0 ? null : encodeExtensionNodes(nodes);
 }
 
 function encodeExtensions(extensions: Extensions): Uint8Array | null {
@@ -248,13 +425,38 @@ function encodeExtensions(extensions: Extensions): Uint8Array | null {
 }
 
 export function decodeExtensionSequence(sequence: DerNode): Extensions {
+  return extensionsFromNodes(extensionNodes(sequence));
+}
+
+function simpleDistributionPoints(value: DerNode): string[] | null {
+  const uris = children(value).map((point) => {
+    const [name, ...others] = children(point);
+    const full = name?.tag === contextTag(0, true) && others.length === 0 ? children(name)[0] : undefined;
+    const names = full?.tag === contextTag(0, true) ? children(full) : [];
+    return names.length === 1 && names[0].tag === contextTag(6, false) ? bytesToUtf8(names[0].content) : null;
+  });
+  return uris.includes(null) ? null : uris as string[];
+}
+
+function simpleInformationAccess(value: DerNode): NonNullable<Extensions['authorityInfoAccess']> | null {
+  const accesses = children(value).map((access) => {
+    const [method, location] = children(access);
+    const kind = oidValue(method) === OID.ocsp ? 'OCSP' as const : oidValue(method) === OID.caIssuers ? 'caIssuers' as const : null;
+    return kind === null || location.tag !== contextTag(6, false) ? null : { method: kind, uri: bytesToUtf8(location.content) };
+  });
+  return accesses.includes(null) ? null : accesses as { method: 'OCSP' | 'caIssuers'; uri: string }[];
+}
+
+const TYPED_EXTENSIONS: ReadonlySet<string> = new Set(Object.values(EXTENSION_ENCODERS).map(({ oid }) => oid));
+
+export function extensionsFromNodes(nodes: readonly ExtensionNode[]): Extensions {
   const result: { -readonly [K in keyof Extensions]: Extensions[K] } = {};
   const critical: string[] = [];
-  for (const entry of children(sequence)) {
-    const parts = children(entry);
-    const oid = oidValue(parts[0]);
-    const isCritical = parts.length === 3 && parts[1].content[0] !== 0;
-    const value = parseDer(parts[parts.length - 1].content);
+  const additional: AdditionalExtension[] = [];
+  for (const { oid, critical: isCritical, value: content } of nodes) {
+    const keep = (): void => { additional.push({ oid, critical: isCritical, value: bytesToHex(content) }); };
+    if (!TYPED_EXTENSIONS.has(oid)) { keep(); continue; }
+    const value = parseDer(content);
     const mark = (name: string): void => { if (isCritical) critical.push(name); };
     switch (oid) {
       case OID.basicConstraints: {
@@ -298,29 +500,30 @@ export function decodeExtensionSequence(sequence: DerNode): Extensions {
         mark('authorityKeyIdentifier');
         break;
       }
-      case OID.crlDistributionPoints:
-        result.crlDistributionPoints = children(value).map((point) => bytesToUtf8(children(children(children(point)[0])[0])[0].content));
+      case OID.crlDistributionPoints: {
+        const points = simpleDistributionPoints(value);
+        if (points === null) { keep(); break; }
+        result.crlDistributionPoints = points;
         mark('crlDistributionPoints');
         break;
-      case OID.authorityInfoAccess:
-        result.authorityInfoAccess = children(value).map((access) => {
-          const [method, location] = children(access);
-          return { method: oidValue(method) === OID.ocsp ? 'OCSP' as const : 'caIssuers' as const, uri: bytesToUtf8(location.content) };
-        });
+      }
+      case OID.authorityInfoAccess: {
+        const accesses = simpleInformationAccess(value);
+        if (accesses === null) { keep(); break; }
+        result.authorityInfoAccess = accesses;
         mark('authorityInfoAccess');
         break;
+      }
       default:
         break;
     }
   }
   if (critical.length > 0) result.criticalExtensions = critical;
+  if (additional.length > 0) {
+    result.additional = additional;
+    result.order = nodes.map(({ oid }) => oid);
+  }
   return result;
-}
-
-export interface ExtensionNode {
-  readonly oid: string;
-  readonly critical: boolean;
-  readonly value: Uint8Array;
 }
 
 export function extensionNodes(sequence: DerNode): ExtensionNode[] {
@@ -351,7 +554,7 @@ function decodeExtensions(wrapper: DerNode): Extensions {
 export function encodeTbsCertificate(fields: X509CertificateFields): Uint8Array {
   const extensions = fields.extensions ? encodeExtensions(fields.extensions) : null;
   return der.sequence(
-    ...(extensions === null ? [] : [der.explicit(0, der.integer(2n))]),
+    ...(fields.extensions === undefined ? [] : [der.explicit(0, der.integer(2n))]),
     serialInteger(fields.serialNumber),
     algorithmIdentifier(fields.signatureAlgorithm),
     encodeName(fields.issuer),
@@ -362,21 +565,28 @@ export function encodeTbsCertificate(fields: X509CertificateFields): Uint8Array 
   );
 }
 
+const isPairSignature = (key: PkiKeyAlgorithm | undefined): key is 'ecdsa' | 'dsa' => key === 'ecdsa' || key === 'dsa';
+
 export function signatureToDer(algorithm: SignatureAlgorithm, signature: string): Uint8Array {
   if (signature === '') return new Uint8Array(0);
   const colon = signature.indexOf(':');
   const body = hexToBytes(signature.slice(colon + 1));
-  if (algorithm !== 'ecdsa-with-SHA256') return body;
-  return der.sequence(unsignedIntegerBytes(body.slice(0, 32)), unsignedIntegerBytes(body.slice(32)));
+  if (!isPairSignature(signatureScheme(algorithm)?.key)) return body;
+  const half = body.length / 2;
+  return der.sequence(unsignedIntegerBytes(body.slice(0, half)), unsignedIntegerBytes(body.slice(half)));
 }
 
 export function signatureFromDer(algorithm: SignatureAlgorithm, bytes: Uint8Array): string {
-  if (algorithm === 'ED25519') return `ed25519:${bytesToHex(bytes)}`;
-  if (algorithm !== 'ecdsa-with-SHA256') return `rsa:${bytesToHex(bytes)}`;
-  const [r, s] = children(parseDer(bytes));
-  const pad = (value: Uint8Array): Uint8Array => concatBytes([new Uint8Array(32 - value.length), value]);
-  return `ecdsa:${bytesToHex(pad(integerMagnitude(r)))}${bytesToHex(pad(integerMagnitude(s)))}`;
+  const key = signatureScheme(algorithm)?.key;
+  if (key === 'ed25519') return `ed25519:${bytesToHex(bytes)}`;
+  if (!isPairSignature(key)) return `rsa:${bytesToHex(bytes)}`;
+  const [r, s] = children(parseDer(bytes)).map(integerMagnitude);
+  const width = Math.max(key === 'ecdsa' ? SHORTEST_ECDSA_HALF : 0, r.length, s.length);
+  const pad = (value: Uint8Array): Uint8Array => concatBytes([new Uint8Array(width - value.length), value]);
+  return `${key}:${bytesToHex(pad(r))}${bytesToHex(pad(s))}`;
 }
+
+const SHORTEST_ECDSA_HALF = 32;
 
 const RECEIVED_TBS = new WeakMap<object, Uint8Array>();
 

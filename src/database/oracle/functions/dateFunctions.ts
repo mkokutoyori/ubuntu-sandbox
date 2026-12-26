@@ -24,7 +24,7 @@ export const dateFunctions: SqlFunctionBundle = {
   NEXT_DAY: ([dateArg, dayArg], ctx) => {
     if (dateArg == null || dayArg == null) return null;
     const base = ctx.coerceDate(dateArg);
-    const next = base ? nextDay(base, String(dayArg)) : null;
+    const next = base ? nextDay(base, dayArg as string | number) : null;
     return next ? ctx.formatDate(next) : null;
   },
 

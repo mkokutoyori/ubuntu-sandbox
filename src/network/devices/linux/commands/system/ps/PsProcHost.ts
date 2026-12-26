@@ -3,7 +3,7 @@ import { buildTask, ttyDeviceNumber } from '../../../process/ProcessTaskBuilder'
 import type { ProcessTask } from '../../../process/ProcessTask';
 import type { LinuxCommandContext } from '../../LinuxCommandContext';
 import type { PsHost, PsTerminal, PsTtyLookup } from './PsHost';
-import { isUtf8Locale, localeCategory } from '../../../locale/LocaleEnvironment';
+import { collationOf, isUtf8Locale, localeCategory, POSIX_LOCALE } from '../../../locale/LocaleEnvironment';
 
 const HERTZ = 100;
 const PAGE_SIZE_BYTES = 4096;
@@ -80,9 +80,7 @@ export class PsProcHost implements PsHost {
   }
 
   collate(left: string, right: string): number {
-    const locale = this.environ['LC_ALL'] || this.environ['LC_COLLATE'] || this.environ['LANG'] || '';
-    if (locale === '' || locale === 'C' || locale === 'POSIX') return left < right ? -1 : left > right ? 1 : 0;
-    return left.localeCompare(right, 'en');
+    return collationOf({ ...this.environ, LANG: this.environ['LANG'] || POSIX_LOCALE })(left, right);
   }
 
   private allTasks(): ProcessTask[] {

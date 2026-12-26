@@ -28,6 +28,7 @@ export interface Tls13Traffic {
   readonly suite: CipherSuite;
   readonly maxFragment?: number;
   readonly sequenceBase?: number;
+  readonly paddingBlock?: number;
 }
 
 export function suiteInfo(name: string | null | undefined): Tls13SuiteInfo {

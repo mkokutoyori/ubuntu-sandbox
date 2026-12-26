@@ -1,0 +1,103 @@
+
+Session altered.
+
+2020-03-05
+
+2020-04-05
+
+2020-04-05
+
+select to_char(to_date('05 AVR 2020','DD MON YYYY'),'YYYY-MM-DD') from dual
+                       *
+ERROR at line 1:
+ORA-01843: not a valid month
+
+
+2020-04-05
+
+2020-06-05
+
+select to_char(to_date('05-JUIL-2020','DD-MM-YYYY'),'YYYY-MM-DD') from dual
+                       *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+2020-07-05
+
+select to_char(to_date('05 APRIL 2020','DD MONTH YYYY'),'YYYY-MM-DD') from dual
+                       *
+ERROR at line 1:
+ORA-01843: not a valid month
+
+
+select to_char(to_date('05 MAR 2020','DD MON YYYY'),'YYYY-MM-DD') from dual
+                       *
+ERROR at line 1:
+ORA-01843: not a valid month
+
+
+2020-01-20
+
+2020-01-20
+
+select to_char(to_date('LUN 20-01-2020','DY DD-MM-YYYY'),'YYYY-MM-DD') from dual
+                       *
+ERROR at line 1:
+ORA-01846: not a valid day of the week
+
+
+select to_char(to_date('MONDAY 20-01-2020','DAY DD-MM-YYYY'),'YYYY-MM-DD') from dual
+                       *
+ERROR at line 1:
+ORA-01846: not a valid day of the week
+
+
+2020-04-05
+
+[05 AVR.  AVRIL     DIM. DIMANCHE]
+
+
+Session altered.
+
+2020-04-05
+
+2020-04-05
+
+2020-04-05
+
+select to_char(to_date('05 APRIL 2020','DD MONTH YYYY','nls_date_language=zorg'),'YYYY-MM-DD') from dual
+                                                       *
+ERROR at line 1:
+ORA-12702: invalid NLS parameter string used in SQL function
+
+
+select to_char(to_date('05 APRIL 2020','DD MONTH YYYY','zorg'),'YYYY-MM-DD') from dual
+                                                       *
+ERROR at line 1:
+ORA-12702: invalid NLS parameter string used in SQL function
+
+
+2020-04-05
+
+2020-05-05
+
+27-JAN-20
+
+
+Session altered.
+
+27-JANV.-20
+
+select next_day(date '2020-01-20','MONDAY') from dual
+                                  *
+ERROR at line 1:
+ORA-01846: not a valid day of the week
+
+
+select next_day(date '2020-01-20','LUN') from dual
+                                  *
+ERROR at line 1:
+ORA-01846: not a valid day of the week
+
+

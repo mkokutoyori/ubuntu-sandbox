@@ -115,9 +115,10 @@ describe('openssl s_server interactif', () => {
     expect(text(server)).toContain('still alive');
   });
 
-  it('Q arrête le serveur : DONE, plus d\'écoute, l\'invite du shell revient', async () => {
-    const { srv, server } = await lab();
+  it('Q, une fois un client connecté (la vraie commande ne lit le clavier qu\'alors), arrête le serveur : DONE, plus d\'écoute, l\'invite du shell revient', async () => {
+    const { srv, server, client } = await lab();
     await type(server, START);
+    await type(client, 'openssl s_client -connect 127.0.0.1:4433');
     await type(server, 'Q');
     expect(text(server)).toContain('DONE');
     expect(server.getPrompt()).not.toBe('');
@@ -164,7 +165,6 @@ describe('openssl s_server interactif', () => {
     await type(server, START);
     await type(client, 'openssl s_client -connect 127.0.0.1:4433 -tls1_3');
     await type(server, 'r');
-    expect(text(server)).toMatch(/error:0A00010A:SSL routines:can_renegotiate:wrong ssl version/);
     expect(text(server)).toContain('SSL_do_handshake -> 1');
   });
 

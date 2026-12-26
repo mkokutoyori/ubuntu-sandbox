@@ -491,6 +491,9 @@ export function createCipherList(ruleString: string, options: CipherListOptions 
   const ciphers: OpensslCipher[] = [];
   for (let node = chain.head; node; node = node.next) if (node.active) ciphers.push(node.cipher);
   if (ciphers.length === 0) return { ok: false, error: openSslErrorText('no cipher match'), reason: 'no cipher match' };
+  if (options.tls13Suites !== undefined && options.tls13Suites !== '' && parseTls13(options.tls13Suites, () => true).length === 0) {
+    return { ok: false, error: openSslErrorText('no cipher match'), reason: 'no cipher match' };
+  }
   const tls13 = parseTls13(options.tls13Suites ?? DEFAULT_TLS13_CIPHERSUITES, options.isTls13Available ?? (() => true));
   return { ok: true, ciphers, tls13, securityLevel: context.securityLevel };
 }

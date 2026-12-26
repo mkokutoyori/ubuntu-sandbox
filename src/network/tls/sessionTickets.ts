@@ -43,6 +43,12 @@ export function isTicketFresh(ticket: SessionTicket, nowMs: number): boolean {
   return !ticket.consumed && nowMs >= ticket.issuedAt && nowMs <= ticket.issuedAt + ticket.ticketLifetime * 1000;
 }
 
+export interface ExternalPsk {
+  readonly identity: string;
+  readonly key: string;
+  readonly cipherSuite: CipherSuite;
+}
+
 export class SessionTicketStore {
   private readonly tickets = new Map<string, SessionTicket>();
 

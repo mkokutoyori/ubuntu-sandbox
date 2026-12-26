@@ -1,28 +1,50 @@
-import { bytesToHex } from '@/crypto/encoding';
+import { materialToDsaPublic } from '@/crypto/dsa';
+import { serialDigits, writtenSerial } from './SerialFile';
+import { bytesToFileText, bytesToHex, bytesToUtf8 } from '@/crypto/encoding';
+import { sha1 } from '@/crypto/hash';
 import { materialToPublicKey } from '@/crypto/rsa';
-import { certificateMatchesHostname } from '@/network/pki/CertificateVerifier';
-import { verifyCertificateRequest } from '@/network/pki/CertificateSigningRequest';
-import { multilineDistinguishedName, opensslDistinguishedName, rfc2253DistinguishedName, slashDistinguishedName } from '@/network/pki/der/DistinguishedName';
-import { requestExtensionNodes } from '@/network/pki/der/CsrDer';
-import { encodeCertificate, issuerNameDerOf, subjectNameDerOf } from '@/network/pki/der/X509Der';
-import { privateKeyPairsWith } from '@/network/pki/keyPairing';
-import { certToPem, derFromPem, pemToCsr, publicKeyToPem, type CertificateRequest } from '@/network/pki/pem';
-import { publicKeyOf, signatureAlgorithmOf, type PkiPrivateKey } from '@/network/pki/PkiKeyPair';
-import { signCertificate, type X509Certificate } from '@/network/pki/X509Certificate';
-import { certificateText, extensionTextLines, nameHash, oldNameHash, purposeLines, selectedExtensions } from './OpenSslCertificateText';
-import { findDigest } from './OpenSslDigests';
-import { noStartLine, openFailed, withErrors, type QueuedError } from './OpenSslErrorQueue';
-import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import { strerror } from '@/network/core/Errno';
+import { trustOf, withTrust, type CertificateTrust } from '@/network/pki/CertificateTrust';
+import { factsOf } from '@/network/pki/validation/CertificateFacts';
+import { presentedHost, presentsAddress, presentsMailbox } from '@/network/pki/validation/presentedIdentity';
+import { buildCertificateRequest, verifyCertificateRequest } from '@/network/pki/CertificateSigningRequest';
+import { children, contextTag, oidValue, parseDer, type DerNode } from '@/network/pki/der/Asn1';
+import { requestExtensionNodes, requestSubjectNode } from '@/network/pki/der/CsrDer';
+import { opensslDistinguishedName, splitDistinguishedName } from '@/network/pki/der/DistinguishedName';
+import { embeddedName, nameStyleFrom, titledName, type NamePrintingStyle } from '@/network/pki/der/NamePrinting';
+import { objectByText, objectShortName } from '@/network/pki/der/objectIdentifiers';
+import {
+  canonicalSerial, certificateExtensionNodes, certificateVersion, encodeCertificate, issuerNameDerOf, OID, sameSerial, subjectNameDerOf, subjectPublicKeyBitsOf, type ExtensionNode,
+} from '@/network/pki/der/X509Der';
+import { privateKeyPairsWith } from '@/network/pki/keyPairing';
+import { certToPem, csrToPem, derFromPem, pemToCsr, publicKeyToPem, trustedCertToPem, type CertificateRequest } from '@/network/pki/pem';
+import { publicKeyOf, type PkiPrivateKey, type PkiPublicKey } from '@/network/pki/PkiKeyPair';
+import { signatureScheme } from '@/network/pki/signatureAlgorithms';
+import { signCertificate, type X509Certificate } from '@/network/pki/X509Certificate';
+import { extensionTextLines } from './ExtensionText';
+import { corruptedSignature } from './OpenSslSigning';
+import { CommandSession, resultOf } from './CommandSession';
+import { chosenSignatureAlgorithm, verificationParameterRefusal } from './OpenSslCertificateSigning';
+import {
+  certificateText, FULL_VIEW, nameHash, nameLine, oldNameHash, oneLineName, purposeLines, selectedExtensions, textViewFrom, type TextPart, type TextView,
+} from './OpenSslCertificateText';
+import { configString, readConfiguration, type ConfigFile } from './OpenSslConfig';
+import { findDigest } from './OpenSslDigests';
+import { digestFetchFailure } from './OpenSslDigests';
+import { keyMismatchErrors, noStartLine, openFailed, withErrors, type QueuedError } from './OpenSslErrorQueue';
+import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import { finishWith, loaded, readInputText, refused, type Loaded } from './OpenSslIo';
-import { inputPem, loadCertificate, loadPrivateKey, passPhraseFailure, passPhraseSource } from './OpenSslKeys';
+import { inputPem, loadCertificate, loadPrivateKey, loadPublicKey, passPhraseFailure, passPhraseSource } from './OpenSslKeys';
 import {
   HELP_OPTION, more, option, parseCommandLine, parseLong, PROVIDER_OPTIONS, RANDOM_OPTIONS, section, type CommandLine, type OptionTable,
 } from './OpenSslOptions';
-import { opensslDate, publicKeyTextLines, shownSerial, signatureTextLines } from './OpenSslText';
-import { buildExtensions, configString, parseOpensslConfig, withKeyIdentifiers, type CertificateExtensions, type ConfigFile, type ExtensionBuild } from './X509v3Config';
+import { UNKNOWN_OBJECT_NAME, v3Error } from './ExtensionSyntax';
+import { nameFromOption } from './OpenSslSubject';
+import { dateStyleFrom, shownSerial, signatureTextLines, type DatePrinter } from './OpenSslText';
+import { publicKeyTextLines } from './KeyText';
+import { buildExtensions, mergedExtensions, typedExtensions, withKeyIdentifiers, type ExtensionContext } from './X509v3Config';
 
-const X509_TABLE: OptionTable = {
+export const X509_TABLE: OptionTable = {
   prog: 'x509',
   entries: [
     section('General'), HELP_OPTION,
@@ -103,76 +125,26 @@ const X509_TABLE: OptionTable = {
   ],
 };
 
-const UNIMPLEMENTED = [
-  'new', 'x509toreq', 'vfyopt', 'dateopt', 'certopt', 'ocspid', 'preserve_dates', 'subj', 'force_pubkey', 'sigopt', 'badsig',
-  'trustout', 'setalias', 'clrtrust', 'addtrust', 'clrreject', 'addreject', 'checkemail',
-];
-
 const DEFAULT_DAYS = 30;
 const DAY_MS = 86_400_000;
+const URI_NAME = contextTag(6, false);
 const RANDOM_SERIAL_BYTES = 20;
 
-const notImplemented = (name: string): OpenSslResult => fail(`openssl: '${name}' is not implemented in this simulator`);
-
-interface NameStyle { readonly text: (name: string) => string; readonly separator: string }
-
-const NAME_STYLES: Readonly<Record<string, NameStyle>> = {
-  default: { text: opensslDistinguishedName, separator: '' },
-  oneline: { text: opensslDistinguishedName, separator: '' },
-  RFC2253: { text: rfc2253DistinguishedName, separator: '' },
-  compat: { text: slashDistinguishedName, separator: '' },
-  multiline: { text: (name) => multilineDistinguishedName(name, '    '), separator: '\n' },
+export const UNKNOWN_SIGNATURE_ALGORITHM: QueuedError = {
+  code: 0x068000c7, library: 'asn1 encoding routines', routine: 'ASN1_item_verify_ctx', reason: 'unknown signature algorithm',
+  file: '../crypto/asn1/a_verify.c', line: 136,
 };
 
 const extensionSectionOf = (config: ConfigFile, requested: string | undefined): string =>
   requested ?? configString(config, 'default', 'extensions') ?? 'default';
 
-export interface ExtensionSource {
-  readonly file: string | undefined;
-  readonly section: string | undefined;
-  readonly inherited: CertificateExtensions | undefined;
+export type ExtensionCopying = 'none' | 'copy' | 'copyall';
+export const isExtensionCopying = (text: string): text is ExtensionCopying => ['none', 'copy', 'copyall'].includes(text);
+
+export function copiedExtensions(present: readonly ExtensionNode[], requested: readonly ExtensionNode[], copying: ExtensionCopying | undefined): readonly ExtensionNode[] {
+  if (copying === undefined || copying === 'none') return present;
+  return copying === 'copyall' ? mergedExtensions(present, requested) : [...present, ...requested.filter(({ oid }) => !present.some((node) => node.oid === oid))];
 }
-
-export function extensionFailure(host: OpenSslHost, summary: string, build: ExtensionBuild & { readonly ok: false }): string {
-  return build.unimplemented === undefined ? withErrors(host, summary, build.queue) : `openssl: '${build.unimplemented}' is not implemented in this simulator`;
-}
-
-export function extensionsFromFile(
-  host: OpenSslHost, source: ExtensionSource, subject: { readonly publicKey: { readonly material: string } }, issuer: X509Certificate,
-): { readonly extensions: CertificateExtensions | undefined } | { readonly error: string } {
-  if (source.file === undefined) {
-    return {
-      extensions: source.inherited === undefined ? undefined
-        : withKeyIdentifiers(source.inherited, { publicKey: subject.publicKey, issuer, selfSigned: issuer.publicKey.material === subject.publicKey.material }),
-    };
-  }
-  const read = readInputText(host, source.file);
-  if (read.ok === false) return { error: read.error };
-  const config = parseOpensslConfig(read.value);
-  const name = extensionSectionOf(config, source.section);
-  const entries = config.sections.get(name);
-  if (entries === undefined) return { error: `Error checking extension section ${name}` };
-  const context = { publicKey: subject.publicKey, issuer, selfSigned: issuer.publicKey.material === subject.publicKey.material };
-  const checked = buildExtensions(entries, config, { ...context, checkOnly: true }, name);
-  if (checked.ok === false) return { error: extensionFailure(host, `Error checking extension section ${name}`, checked) };
-  const built = buildExtensions(entries, config, context, name);
-  if (built.ok === false) return { error: extensionFailure(host, `Error adding extensions from section ${name}`, built) };
-  return { extensions: withKeyIdentifiers({ ...source.inherited, ...built.extensions }, context) };
-}
-
-const SHORT_LINE: QueuedError = {
-  code: 0x06800096, library: 'asn1 encoding routines', routine: 'a2i_ASN1_INTEGER', reason: 'short line', file: '../crypto/asn1/f_int.c', line: 140,
-};
-
-export const KEY_MISMATCH: QueuedError = {
-  code: 0x05800074, library: 'x509 certificate routines', routine: 'X509_check_private_key', reason: 'key values mismatch',
-  file: '../crypto/x509/x509_cmp.c', line: 405,
-};
-
-type Signer = { readonly certificate: X509Certificate | null; readonly key: PkiPrivateKey };
-type Prepared = { readonly cert: X509Certificate; readonly messages: readonly string[] } | { readonly refusal: OpenSslResult };
-
-const refusal = (...messages: readonly string[]): { readonly refusal: OpenSslResult } => ({ refusal: fail(messages.filter((text) => text !== '').join('\n')) });
 
 export function serialFrom(text: string | undefined, host: OpenSslHost): string | null {
   if (text === undefined) {
@@ -184,216 +156,424 @@ export function serialFrom(text: string | undefined, host: OpenSslHost): string 
   return /^\d+$/.test(text) ? BigInt(text).toString(16) : null;
 }
 
-function serialFileFor(caPath: string, line: CommandLine): string {
-  return line.value('CAserial') ?? `${caPath.replace(/\.[^.]*$/, '')}.srl`;
-}
-
 function nextSerial(host: OpenSslHost, path: string, create: boolean): Loaded<string> {
   const errno = host.readErrno(path);
   if (errno !== null && !create) return refused(withErrors(host, `${path}: ${strerror(errno)}`, openFailed(path, 'r', errno)));
   let next: bigint;
   if (errno !== null) next = BigInt(`0x${serialFrom(undefined, host)}`) + 1n;
   else {
-    const written = (host.readFile(path) ?? '').split('\n')[0].trim();
-    if (!/^([0-9a-fA-F]{2})+$/.test(written)) return refused(withErrors(host, `Unable to load number from ${path}`, [SHORT_LINE]));
-    next = BigInt(`0x${written}`) + 1n;
+    const read = writtenSerial(host.readFile(path) ?? '');
+    if ('error' in read) return refused(withErrors(host, `Unable to load number from ${path}`, [read.error]));
+    next = read.value + 1n;
   }
-  const digits = next.toString(16).toUpperCase();
-  const padded = digits.length % 2 === 1 ? `0${digits}` : digits;
+  const padded = serialDigits(next);
   const saved = finishWith(host, { path, mode: 'text' }, `${padded}\n`);
   return saved.exitCode === 0 ? loaded(padded.toLowerCase()) : refused(saved.stderr);
 }
 
-function requestOf(host: OpenSslHost, line: CommandLine): { readonly csr: CertificateRequest; readonly messages: string[] } | { readonly refusal: OpenSslResult } {
-  const description = 'certificate request input';
-  const read = readInputText(host, line.value('in'));
-  if (read.ok === false) return refusal(read.error, `Unable to load ${description}`);
-  const csr = pemToCsr(inputPem(read.value, 'CERTIFICATE REQUEST'));
-  if (csr === null) return refusal(withErrors(host, `Unable to load ${description}`, [noStartLine('CERTIFICATE REQUEST')]));
-  if (!verifyCertificateRequest(csr)) return refusal('Certificate request self-signature did not match the contents');
-  return { csr, messages: ['Certificate request self-signature ok', `subject=${opensslDistinguishedName(csr.subject)}`] };
+interface ExtensionFile { readonly config: ConfigFile; readonly section: string }
+
+export function readExtensionFile(host: OpenSslHost, prog: string, file: string, requested: string | undefined): Loaded<ExtensionFile> {
+  const read = readConfiguration(host, prog, file);
+  if (read.ok === false) return read;
+  const section = extensionSectionOf(read.value, requested);
+  const entries = read.value.sections.get(section);
+  if (entries === undefined) return refused(`Error checking extension section ${section}`);
+  const checked = buildExtensions(entries, read.value, { checkOnly: true, readFile: (path) => host.readFile(path) }, section);
+  return checked.ok === false ? refused(withErrors(host, `Error checking extension section ${section}`, checked.queue)) : loaded({ config: read.value, section });
 }
 
-function signerFor(host: OpenSslHost, line: CommandLine, passPhrase: string | null): Signer | { readonly refusal: OpenSslResult } {
-  const caPath = line.value('CA');
-  if (caPath === undefined) {
-    const key = loadPrivateKey(host, line.value(line.lastOf(['key', 'signkey']) ?? 'key'), passPhrase);
-    return key.ok === false ? refusal(key.error) : { certificate: null, key: key.value };
-  }
-  const authority = loadCertificate(host, caPath, 'CA certificate');
-  if (authority.ok === false) return refusal(authority.error);
-  const key = loadPrivateKey(host, line.value('CAkey') ?? caPath, passPhrase, 'CA private key');
-  if (key.ok === false) return refusal(key.error);
-  if (!privateKeyPairsWith(authority.value.publicKey, key.value)) {
-    return refusal(withErrors(host, 'CA certificate and CA private key do not match', [KEY_MISMATCH]));
-  }
-  return { certificate: authority.value, key: key.value };
+export function sectionExtensions(
+  host: OpenSslHost, { config, section }: ExtensionFile, context: ExtensionContext, present: readonly ExtensionNode[], what = 'extensions',
+): Loaded<readonly ExtensionNode[]> {
+  const built = buildExtensions(config.sections.get(section) ?? [], config, { readFile: (path) => host.readFile(path), ...context }, section, present);
+  return built.ok === false ? refused(withErrors(host, `Error adding ${what} from section ${section}`, built.queue)) : loaded(built.nodes);
 }
 
-function issue(host: OpenSslHost, line: CommandLine, passPhrase: string | null): Prepared {
-  const selfKey = line.lastOf(['key', 'signkey']);
-  if (selfKey !== undefined && line.value('CA') !== undefined) return refusal('Cannot use both -key/-signkey and -CA option');
-  const ignored = line.value('extfile') === undefined && line.value('extensions') !== undefined
-    ? ['Warning: ignoring -extensions option without -extfile'] : [];
-  if (line.value('CA') === undefined && line.value('CAkey') !== undefined) ignored.push('Warning: ignoring -CAkey option since no -CA option is given');
-  if (line.value('extfile') !== undefined) {
-    const readable = readInputText(host, line.value('extfile'));
-    if (readable.ok === false) return refusal(...ignored, readable.error);
-    const config = parseOpensslConfig(readable.value);
-    const name = extensionSectionOf(config, line.value('extensions'));
-    const entries = config.sections.get(name);
-    const checked = entries === undefined ? null : buildExtensions(entries, config, { publicKey: { material: '' }, checkOnly: true }, name);
-    if (checked === null) return refusal(...ignored, `Error checking extension section ${name}`);
-    if (checked.ok === false) return refusal(...ignored, extensionFailure(host, `Error checking extension section ${name}`, checked));
-  }
-  const request = requestOf(host, line);
-  if ('refusal' in request) return request;
-  const messages = [...ignored, ...request.messages];
-  const refuseAfter = (text: string): Prepared => refusal(...messages, text);
-  if (selfKey === undefined && line.value('CA') === undefined && line.value('CAkey') === undefined) {
-    return refuseAfter('We need a private key to sign with, use -key or -CAkey or -CA with private key');
-  }
-  const requestedSerial = serialFrom(line.value('set_serial'), host);
-  if (requestedSerial === null) return refuseAfter('x509: Use -help for summary.');
-  const signer = signerFor(host, line, passPhrase);
-  if ('refusal' in signer) return refuseAfter(signer.refusal.stderr);
-  const digest = line.unknown;
-  if (digest !== null && signer.key.algorithm !== 'ed25519' && findDigest(digest)?.name !== 'sha256') return { refusal: notImplemented(`x509 -req -${digest}`) };
+type CertificateDraft = Pick<X509Certificate, 'serialNumber' | 'subject' | 'issuer' | 'notBefore' | 'notAfter' | 'publicKey'> & {
+  readonly nodes: readonly ExtensionNode[];
+  readonly trust: CertificateTrust | undefined;
+  readonly original: X509Certificate | null;
+};
 
-  const { csr } = request;
-  let serial = requestedSerial;
-  const caPath = line.value('CA');
-  if (caPath !== undefined && line.value('set_serial') === undefined && (line.value('CAserial') !== undefined || line.has('CAcreateserial'))) {
-    const numbered = nextSerial(host, serialFileFor(caPath, line), line.has('CAcreateserial'));
-    if (numbered.ok === false) return refuseAfter(numbered.error);
-    serial = numbered.value;
-  }
-  const issuer = signer.certificate ?? ({
-    subject: csr.subject, issuer: csr.subject, publicKey: publicKeyOf(signer.key), serialNumber: serial,
-  } as unknown as X509Certificate);
-  const copies = line.value('copy_extensions');
-  if (copies !== undefined && !['none', 'copy', 'copyall'].includes(copies)) return refuseAfter(`Invalid extension copy option: "${copies}"`);
-  const inherited = copies === 'copy' || copies === 'copyall' ? csr.extensions as CertificateExtensions | undefined : undefined;
-  const subjectKey = signer.certificate === null ? publicKeyOf(signer.key) : csr.publicKey;
-  const built = extensionsFromFile(host, { file: line.value('extfile'), section: line.value('extensions'), inherited }, { publicKey: subjectKey }, issuer);
-  if ('error' in built) return refuseAfter(built.error);
-  const now = host.now();
-  const days = line.value('days') === undefined ? DEFAULT_DAYS : parseLong(line.value('days')!) ?? DEFAULT_DAYS;
-  const cert = signCertificate({
-    version: 3, serialNumber: serial, subject: csr.subject, issuer: issuer.subject, notBefore: now, notAfter: now + days * DAY_MS,
-    publicKey: subjectKey, signatureAlgorithm: signatureAlgorithmOf(signer.key.algorithm),
-    ...(built.extensions === undefined ? {} : { extensions: built.extensions }),
-  }, signer.key);
-  return { cert, messages };
+function draftOf(certificate: X509Certificate): CertificateDraft {
+  const { serialNumber, subject, issuer, notBefore, notAfter, publicKey } = certificate;
+  return { serialNumber, subject, issuer, notBefore, notAfter, publicKey, nodes: certificateExtensionNodes(certificate), trust: trustOf(certificate), original: certificate };
 }
+
+const sameNodes = (left: readonly ExtensionNode[], right: readonly ExtensionNode[]): boolean =>
+  left.length === right.length && left.every((node, index) => node.oid === right[index].oid && node.critical === right[index].critical
+    && bytesToHex(node.value) === bytesToHex(right[index].value));
+
+function fieldsOf(draft: CertificateDraft): Omit<X509Certificate, 'signature' | 'signatureAlgorithm'> {
+  const { serialNumber, subject, issuer, notBefore, notAfter, publicKey } = draft;
+  const extensions = typedExtensions(draft.nodes) ?? (draft.original !== null && certificateVersion(draft.original) === 3 ? {} : undefined);
+  return { version: 3, serialNumber, subject, issuer, notBefore, notAfter, publicKey, ...(extensions === undefined ? {} : { extensions }) };
+}
+
+function finished(draft: CertificateDraft): X509Certificate {
+  const { original } = draft;
+  const untouched = original !== null && sameSerial(original.serialNumber, draft.serialNumber) && original.subject === draft.subject
+    && original.issuer === draft.issuer && original.notBefore === draft.notBefore && original.notAfter === draft.notAfter
+    && original.publicKey.material === draft.publicKey.material && sameNodes(certificateExtensionNodes(original), draft.nodes);
+  if (untouched) return original;
+  return { ...fieldsOf(draft), signatureAlgorithm: original?.signatureAlgorithm ?? 'sha256WithRSAEncryption', signature: original?.signature ?? '' };
+}
+
+const INVALID_INTEGER = v3Error('bn dec2bn error', 's2i_ASN1_INTEGER', 'v3_utl', 231);
+
+export function refusedUsage(host: OpenSslHost, line: CommandLine, message: string, ...queue: readonly QueuedError[]): OpenSslResult {
+  return fail(withErrors(host, line.usageError(message).stderr, queue));
+}
+
+class X509Session extends CommandSession {
+  readonly signKeyPath: string | undefined;
+  readonly caPath: string | undefined;
+  readonly caKeyPath: string | undefined;
+  private readonly toRequest: boolean;
+  private readonly copying: ExtensionCopying | undefined;
+  private passPhrase: string | null = null;
+
+  constructor(private readonly host: OpenSslHost, private readonly line: CommandLine) {
+    super();
+    this.signKeyPath = line.value(line.lastOf(['key', 'signkey']) ?? 'key');
+    this.caPath = line.value('CA');
+    this.caKeyPath = line.value('CAkey') ?? this.caPath;
+    this.toRequest = line.has('x509toreq');
+    this.copying = line.value('copy_extensions') as ExtensionCopying | undefined;
+  }
+
+  run(): OpenSslResult {
+    const { host, line } = this;
+    const style = nameStyleFrom(line.values('nameopt'));
+    const view = textViewFrom(line.values('certopt'));
+    const serial = line.value('set_serial') === undefined ? null : serialFrom(line.value('set_serial'), host);
+    for (const kind of ['trust', 'reject']) {
+      const unknown = line.values(`add${kind}`).find((use) => objectByText(use) === undefined);
+      if (unknown !== undefined) return refusedUsage(host, line, `x509: Invalid ${kind} object value ${unknown}`, UNKNOWN_OBJECT_NAME);
+    }
+    if (style === null || view === null) return line.usageError();
+    if (line.value('set_serial') !== undefined && serial === null) return refusedUsage(host, line, '', INVALID_INTEGER);
+    if (line.values('set_serial').length > 1) return line.usageError('Serial number supplied twice');
+    const date = dateStyleFrom(line.value('dateopt'));
+    if (date === null) return fail(`Invalid date format: ${line.value('dateopt')}`);
+    if (this.copying !== undefined && !isExtensionCopying(this.copying)) return fail(`Invalid extension copy option: ${this.copying as string}`);
+    const days = line.value('days') === undefined ? undefined : parseLong(line.value('days')!) ?? DEFAULT_DAYS;
+    if (days !== undefined && days < -1) return fail('x509: -days parameter arg must be >= -1');
+    if (line.has('preserve_dates') && days !== undefined) return fail('Cannot use -preserve_dates with -days option');
+    const passIn = passPhraseSource(host, line.value('passin'));
+    if (passIn.ok === false) return fail(passPhraseFailure(host, line.value('passin')!, 'Error getting password', passIn.error));
+    this.passPhrase = passIn.value;
+
+    const { draft: started, signer, forced, extensionFile, request } = this.prepared(serial);
+    const authority = this.caPath === undefined ? null : this.obtained(loadCertificate(host, this.caPath, 'CA certificate'));
+    let draft = this.withTrustOptions(this.filtered(started));
+    const created = request !== null || line.has('new');
+    if (authority !== null && !created) {
+      if (serial === null) draft = { ...draft, serialNumber: this.obtained(this.numbered()) };
+      if (!this.toRequest) this.demandSelfSigned(started);
+    }
+    if (serial !== null) draft = { ...draft, serialNumber: canonicalSerial(serial) };
+    if (created || signer !== null || authority !== null) {
+      const now = Math.floor(host.now() / 1000) * 1000;
+      const dates = line.has('preserve_dates') && !created ? {} : { notBefore: now, notAfter: now + (days ?? DEFAULT_DAYS) * DAY_MS };
+      draft = { ...draft, ...dates, issuer: authority?.subject ?? draft.subject };
+    }
+    const context = (key: PkiPrivateKey | null): ExtensionContext => ({
+      subject: { name: draft.subject, publicKey: draft.publicKey }, selfSigned: key === null ? authority === null : privateKeyPairsWith(draft.publicKey, key),
+      ...(authority === null
+        ? { ownIssuer: { name: draft.issuer, serialNumber: draft.serialNumber, ...(signer === null ? {} : { signingKey: publicKeyOf(signer) }) } } : { issuer: authority }),
+    });
+    if (extensionFile !== null && !this.toRequest) {
+      draft = { ...draft, nodes: this.obtained(sectionExtensions(host, extensionFile, context(authority === null ? signer : null), draft.nodes)) };
+    }
+
+    if (this.toRequest) return this.convertedToRequest(draft, signer, extensionFile, context, style, date, view);
+    let certificate = finished(draft);
+    if (signer !== null) certificate = this.signed(draft, signer, context(signer));
+    else if (authority !== null) {
+      const key = this.obtained(loadPrivateKey(host, this.caKeyPath, this.passPhrase, 'CA private key'));
+      if (!privateKeyPairsWith(authority.publicKey, key)) this.refuse(withErrors(host, 'CA certificate and CA private key do not match', keyMismatchErrors(authority.publicKey, key)));
+      certificate = this.signed(draft, key, context(key));
+    }
+    if (line.has('badsig')) certificate = { ...certificate, signature: corruptedSignature(certificate.signature) };
+    if (draft.trust !== undefined) withTrust(certificate, draft.trust);
+    if (forced !== null && signer === null && authority === null) certificate = finished(draft);
+    return this.shown(certificate, style, date, view, '');
+  }
+
+  private prepared(serial: string | null): {
+    readonly draft: CertificateDraft; readonly signer: PkiPrivateKey | null; readonly forced: PkiPublicKey | null;
+    readonly extensionFile: ExtensionFile | null; readonly request: CertificateRequest | null;
+  } {
+    const { host, line } = this;
+    const creates = line.has('new');
+    if (creates && line.value('in') !== undefined) this.refuse('The -in option cannot be used with -new');
+    if (creates && line.has('req')) this.refuse('The -req option cannot be used with -new');
+    const signer = this.signKeyPath === undefined ? null : this.obtained(loadPrivateKey(host, this.signKeyPath, this.passPhrase));
+    const forced = line.value('force_pubkey') === undefined ? null
+      : this.obtained(loadPublicKey(host, line.value('force_pubkey'), 'explicitly set public key'));
+    const subjectText = line.value('subj');
+    if (creates && subjectText === undefined) this.refuse('The -new option requires a subject to be set using -subj');
+    if (creates && signer === null && forced === null) this.refuse('The -new option requires using the -key or -force_pubkey option');
+    let subject: string | null = null;
+    if (subjectText !== undefined) {
+      const given = nameFromOption('x509', subjectText);
+      if ('refusal' in given) this.refuse(given.refusal);
+      else { this.messages.push(...given.warnings); subject = given.subject; }
+    }
+    if (this.caPath !== undefined) {
+      if (signer !== null) this.refuse('Cannot use both -key/-signkey and -CA option');
+    } else if (this.caKeyPath !== undefined) this.messages.push('Warning: ignoring -CAkey option since no -CA option is given');
+    const file = line.value('extfile');
+    if (file === undefined && line.value('extensions') !== undefined) this.messages.push('Warning: ignoring -extensions option without -extfile');
+    const extensionFile = file === undefined ? null : this.obtained(readExtensionFile(host, 'x509', file, line.value('extensions')));
+    const request = line.has('req') ? this.request() : null;
+    if (request === null && !this.toRequest && this.copying !== undefined) {
+      this.messages.push('Warning: ignoring -copy_extensions since neither -x509toreq nor -req is given');
+    }
+    let draft: CertificateDraft;
+    if (request !== null || creates) {
+      if (line.has('preserve_dates')) this.messages.push('Warning: ignoring -preserve_dates option with -req or -new');
+      if (signer === null && this.caKeyPath === undefined) this.refuse('We need a private key to sign with, use -key or -CAkey or -CA with private key');
+      const usesFile = this.caPath !== undefined && serial === null && (line.value('CAserial') !== undefined || line.has('CAcreateserial'));
+      if (request !== null && this.copying !== undefined && this.copying !== 'none' && line.has('clrext')) {
+        this.refuse('Must not use -clrext together with -copy_extensions');
+      }
+      draft = {
+        serialNumber: usesFile ? this.obtained(this.numbered()) : serialFrom(undefined, host)!, subject: subject ?? request!.subject, issuer: '',
+        notBefore: 0, notAfter: 0, publicKey: forced ?? (signer === null ? request!.publicKey : publicKeyOf(signer)),
+        nodes: request === null ? [] : copiedExtensions([], requestExtensionNodes(request), this.copying), trust: undefined, original: null,
+      };
+    } else {
+      const read = this.obtained(loadCertificate(host, line.value('in')));
+      draft = { ...draftOf(read), ...(subject === null ? {} : { subject }), publicKey: forced ?? (signer === null ? read.publicKey : publicKeyOf(signer)) };
+    }
+    return { draft, signer, forced, extensionFile, request };
+  }
+
+  private request(): CertificateRequest {
+    const { host, line } = this;
+    const description = 'certificate request input';
+    const text = this.obtained(readInputText(host, line.value('in')), `Unable to load ${description}`);
+    const csr = pemToCsr(inputPem(text, 'CERTIFICATE REQUEST'));
+    if (csr === null) return this.refuse(withErrors(host, `Unable to load ${description}`, [noStartLine('CERTIFICATE REQUEST')]));
+    const parameter = verificationParameterRefusal(line.values('vfyopt'));
+    if (parameter !== null) return this.refuse(parameter, 'Error while verifying certificate request self-signature');
+    if (signatureScheme(csr.signatureAlgorithm)?.signOnly === true) {
+      return this.refuse(withErrors(host, 'Error while verifying certificate request self-signature', [UNKNOWN_SIGNATURE_ALGORITHM]));
+    }
+    if (!verifyCertificateRequest(csr)) return this.refuse('Certificate request self-signature did not match the contents');
+    this.messages.push('Certificate request self-signature ok', `subject=${opensslDistinguishedName(csr.subject)}`);
+    return csr;
+  }
+
+  private numbered(): Loaded<string> {
+    const path = this.line.value('CAserial') ?? `${this.caPath!.replace(/\.[^.]*$/, '')}.srl`;
+    return nextSerial(this.host, path, this.line.has('CAcreateserial'));
+  }
+
+  private demandSelfSigned(draft: CertificateDraft): void {
+    const certificate = draft.original!;
+    if (certificate.subject === certificate.issuer) return;
+    const subject = `subject=${opensslDistinguishedName(certificate.subject)}`;
+    this.refuse(
+      subject, 'Error with certificate - error 20 at depth 0', 'unable to get local issuer certificate',
+      subject, 'Error with certificate - error 21 at depth 0', 'unable to verify the first certificate',
+      'Error with certificate to be certified - should be self-signed',
+    );
+  }
+
+  private filtered(draft: CertificateDraft): CertificateDraft {
+    const names = this.line.value('ext');
+    const clears = this.line.has('clrext');
+    if (clears && names !== undefined) this.messages.push('Warning: Ignoring -ext since -clrext is given');
+    if (!clears && names === undefined) return draft;
+    return { ...draft, nodes: clears ? [] : draft.nodes.filter(({ oid }) => names!.includes(objectShortName(oid))) };
+  }
+
+  private withTrustOptions(draft: CertificateDraft): CertificateDraft {
+    const { line } = this;
+    const uses = (name: string): string[] => line.values(name).map((use) => objectByText(use)!.oid);
+    const present = draft.trust;
+    const trusted = [...(line.has('clrtrust') ? [] : present?.trusted ?? []), ...uses('addtrust')];
+    const rejected = [...(line.has('clrreject') ? [] : present?.rejected ?? []), ...uses('addreject')];
+    const alias = line.value('setalias') ?? present?.alias;
+    const touched = present !== undefined || line.lastOf(['setalias', 'addtrust', 'addreject']) !== undefined;
+    return touched ? {
+      ...draft, trust: {
+        ...(trusted.length === 0 ? {} : { trusted }), ...(rejected.length === 0 ? {} : { rejected }), ...(alias === undefined ? {} : { alias }),
+        ...(present?.keyIdentifier === undefined ? {} : { keyIdentifier: present.keyIdentifier }),
+      },
+    } : draft;
+  }
+
+  private signed(draft: CertificateDraft, key: PkiPrivateKey, context: ExtensionContext): X509Certificate {
+    const nodes = withKeyIdentifiers(draft.nodes, context);
+    const algorithm = this.obtained(chosenSignatureAlgorithm(this.host, { key, digest: this.line.unknown, options: this.line.values('sigopt') }));
+    return signCertificate({ ...fieldsOf({ ...draft, nodes }), signatureAlgorithm: algorithm }, key);
+  }
+
+  private convertedToRequest(
+    draft: CertificateDraft, signer: PkiPrivateKey | null, extensionFile: ExtensionFile | null, context: (key: PkiPrivateKey | null) => ExtensionContext,
+    style: NamePrintingStyle, date: DatePrinter, view: TextView,
+  ): OpenSslResult {
+    const { host, line } = this;
+    if (signer === null) return this.refuse('Must specify request signing key using -key');
+    if (line.has('clrext') && this.copying !== 'none') return this.refuse('Must not use -clrext together with -copy_extensions');
+    for (const oid of [OID.subjectKeyIdentifier, OID.authorityKeyIdentifier]) {
+      if (line.value('ext')?.includes(objectShortName(oid))) this.messages.push(`Warning: -ext should not specify copying ${objectShortName(oid)} extension to CSR; ignoring this`);
+    }
+    const kept = draft.nodes.filter(({ oid }) => oid !== OID.subjectKeyIdentifier && oid !== OID.authorityKeyIdentifier);
+    let nodes: readonly ExtensionNode[] = this.copying === undefined || this.copying === 'none' ? [] : kept;
+    if (extensionFile !== null) nodes = this.obtained(sectionExtensions(host, extensionFile, context(signer), nodes, 'request extensions'));
+    const algorithm = this.obtained(chosenSignatureAlgorithm(host, { key: signer, digest: line.unknown, options: line.values('sigopt') }));
+    const request = buildCertificateRequest(draft.subject, { publicKey: draft.publicKey, privateKey: signer }, undefined, typedExtensions(nodes), undefined, algorithm);
+    const certificate = finished(draft);
+    if (draft.trust !== undefined) withTrust(certificate, draft.trust);
+    const written = line.has('noout') ? ''
+      : line.wantsDer() ? `${certificateRequestText(request).join('\n')}\n${bytesToFileText(encodeCertificate(certificate))}` : csrToPem(request);
+    return this.shown(certificate, style, date, view, written, true);
+  }
+
+  private shown(cert: X509Certificate, style: NamePrintingStyle, date: DatePrinter, view: TextView, before: string, silent = false): OpenSslResult {
+    const { host, line, messages } = this;
+    const target = { path: line.value('out'), mode: silent && line.wantsDer() ? 'binary' as const : 'text' as const };
+    let content = before;
+    const positions = new Map<string, string>();
+    for (const [name, value] of line.inOrder()) {
+      for (const field of PRINTED_FIELDS[name] ?? []) { positions.delete(field); positions.set(field, value); }
+    }
+    for (const [field, value] of positions) {
+      const printing = printed(cert, field, value, { digest: line.unknown, style, date, view });
+      content += printing.text;
+      if (printing.notice !== undefined) messages.push(printing.notice);
+      if (printing.stops === true) {
+        return finishWith(host, target, content, withErrors(host, messages.join('\n'), [digestFetchFailure(line.unknown ?? '')]), 1);
+      }
+    }
+    const checkend = line.value('checkend');
+    if (checkend !== undefined) {
+      const expires = cert.notAfter < host.now() + Number(checkend) * 1000;
+      return finishWith(host, target, `${content}Certificate will${expires ? '' : ' not'} expire\n`, messages.join('\n'), expires ? 1 : 0);
+    }
+    content += identityChecks(cert, line);
+    if (silent || line.has('noout') || line.has('nocert')) return finishWith(host, target, content, messages.join('\n'));
+    const trusted = line.lastOf(['trustout', 'setalias', 'addtrust', 'addreject']) !== undefined;
+    return line.wantsDer()
+      ? finishWith(host, { ...target, mode: 'binary' }, content + (derFromPem(certToPem(cert)) ?? ''), messages.join('\n'))
+      : finishWith(host, target, content + (trusted ? trustedCertToPem(cert) : certToPem(cert)), messages.join('\n'));
+  }
+}
+
+export function identityChecks(cert: X509Certificate, line: CommandLine): string {
+  const checks: readonly (readonly [string, string, (value: string) => boolean])[] = [
+    ['checkhost', 'Hostname', (name) => presentedHost(factsOf(cert), name) !== null], ['checkemail', 'Email', (address) => presentsMailbox(factsOf(cert), address)],
+    ['checkip', 'IP', (address) => presentsAddress(factsOf(cert), address)],
+  ];
+  return checks.map(([name, title, matches]) => {
+    const value = line.value(name);
+    return value === undefined ? '' : `${title} ${value} does${matches(value) ? '' : ' NOT'} match certificate\n`;
+  }).join('');
+}
+
+const SINGLE_FIELDS = [
+  'subject', 'issuer', 'serial', 'next_serial', 'startdate', 'enddate', 'issuer_hash', 'subject_hash', 'subject_hash_old', 'issuer_hash_old', 'alias', 'email',
+  'ocsp_uri', 'purpose', 'pubkey', 'modulus', 'text', 'fingerprint', 'ext', 'ocspid',
+];
+
+const PRINTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  ...Object.fromEntries(SINGLE_FIELDS.map((name) => [name, [name]])), hash: ['subject_hash'], dates: ['startdate', 'enddate'],
+};
+
+interface PrintingStyle { readonly digest: string | null; readonly style: NamePrintingStyle; readonly date: DatePrinter; readonly view: TextView }
+interface Printing { readonly text: string; readonly notice?: string; readonly stops?: boolean }
 
 function modulusText(cert: X509Certificate): string {
-  const rsa = materialToPublicKey(cert.publicKey.material);
-  return `Modulus=${rsa === null ? 'No modulus for this public key type' : rsa.n.toString(16).toUpperCase()}\n`;
+  const { material } = cert.publicKey;
+  const shown = materialToPublicKey(material)?.n ?? materialToDsaPublic(material)?.y;
+  return `Modulus=${shown === undefined ? 'No modulus for this public key type' : shown.toString(16).toUpperCase()}\n`;
 }
 
 const lines = (rows: readonly string[]): string => rows.map((row) => `${row}\n`).join('');
+const upperHash = (bytes: Uint8Array): string => bytesToHex(sha1(bytes)).toUpperCase();
 
-interface Printing { readonly text: string; readonly notice: string }
+function mailboxes(cert: X509Certificate): string[] {
+  const named = splitDistinguishedName(cert.subject).filter(({ type }) => type === 'emailAddress').map(({ value }) => value);
+  const alternative = (cert.extensions?.subjectAltName ?? []).filter((entry) => entry.startsWith('email:')).map((entry) => entry.slice('email:'.length));
+  return [...new Set([...named, ...alternative])];
+}
 
-function printed(host: OpenSslHost, cert: X509Certificate, name: string, value: string, line: CommandLine, style: NameStyle): Printing {
-  const shown = (text: string, notice = ''): Printing => ({ text, notice });
-  const dated = (label: string, when: number): string => `${label}=${opensslDate(when)}\n`;
-  const named = (label: string, dn: string): string => `${label}=${style.separator}${style.text(dn)}\n`;
+function responderAddresses(cert: X509Certificate): string[] {
+  const access = certificateExtensionNodes(cert).find(({ oid }) => oid === OID.authorityInfoAccess);
+  return access === undefined ? [] : children(parseDer(access.value)).flatMap((description) => {
+    const [method, location] = children(description);
+    return oidValue(method) === OID.ocsp && location.tag === URI_NAME ? [bytesToUtf8(location.content)] : [];
+  });
+}
+
+function printed(cert: X509Certificate, name: string, value: string, { digest: digestName, style, date, view }: PrintingStyle): Printing {
+  const named = (label: string, encoded: Uint8Array): string => titledName(`${label}=`, parseDer(encoded), style);
   switch (name) {
-    case 'subject': return shown(named('subject', cert.subject));
-    case 'issuer': return shown(named('issuer', cert.issuer));
-    case 'serial': return shown(`serial=${shownSerial(cert.serialNumber)}\n`);
-    case 'next_serial': return shown(`${shownSerial((BigInt(`0x${cert.serialNumber}`) + 1n).toString(16))}\n`);
-    case 'startdate': return shown(dated('notBefore', cert.notBefore));
-    case 'enddate': return shown(dated('notAfter', cert.notAfter));
-    case 'dates': return shown(dated('notBefore', cert.notBefore) + dated('notAfter', cert.notAfter));
-    case 'hash': case 'subject_hash': return shown(`${nameHash(subjectNameDerOf(cert))}\n`);
-    case 'issuer_hash': return shown(`${nameHash(issuerNameDerOf(cert))}\n`);
-    case 'subject_hash_old': return shown(`${oldNameHash(subjectNameDerOf(cert))}\n`);
-    case 'issuer_hash_old': return shown(`${oldNameHash(issuerNameDerOf(cert))}\n`);
-    case 'alias': return shown('<No Alias>\n');
-    case 'email': return shown(lines((cert.extensions?.subjectAltName ?? []).filter((entry) => entry.startsWith('email:')).map((entry) => entry.slice(6))));
-    case 'ocsp_uri': return shown(lines((cert.extensions?.authorityInfoAccess ?? []).filter((access) => access.method === 'OCSP').map((access) => access.uri)));
-    case 'purpose': return shown(lines(purposeLines(cert)));
-    case 'pubkey': return shown(publicKeyToPem(cert.publicKey));
-    case 'modulus': return shown(modulusText(cert));
-    case 'text': return shown(lines(certificateText(cert, style.text)));
+    case 'subject': return { text: named('subject', subjectNameDerOf(cert)) };
+    case 'issuer': return { text: named('issuer', issuerNameDerOf(cert)) };
+    case 'serial': return { text: `serial=${shownSerial(cert.serialNumber)}\n` };
+    case 'next_serial': return { text: `${shownSerial((BigInt(`0x${cert.serialNumber}`) + 1n).toString(16))}\n` };
+    case 'startdate': return { text: `notBefore=${date(cert.notBefore)}\n` };
+    case 'enddate': return { text: `notAfter=${date(cert.notAfter)}\n` };
+    case 'subject_hash': return { text: `${nameHash(subjectNameDerOf(cert))}\n` };
+    case 'issuer_hash': return { text: `${nameHash(issuerNameDerOf(cert))}\n` };
+    case 'subject_hash_old': return { text: `${oldNameHash(subjectNameDerOf(cert))}\n` };
+    case 'issuer_hash_old': return { text: `${oldNameHash(issuerNameDerOf(cert))}\n` };
+    case 'alias': return { text: `${trustOf(cert)?.alias ?? '<No Alias>'}\n` };
+    case 'email': return { text: lines(mailboxes(cert)) };
+    case 'ocsp_uri': return { text: lines([...new Set(responderAddresses(cert))]) };
+    case 'purpose': return { text: lines(purposeLines(cert)) };
+    case 'pubkey': return { text: publicKeyToPem(cert.publicKey) };
+    case 'modulus': return { text: modulusText(cert) };
+    case 'ocspid': return {
+      text: `        Subject OCSP hash: ${upperHash(subjectNameDerOf(cert))}\n        Public key OCSP hash: ${upperHash(subjectPublicKeyBitsOf(cert.publicKey))}\n`,
+    };
+    case 'text': return { text: lines(certificateText(cert, (dn) => embeddedName(dn, style, 12), view)) };
     case 'fingerprint': {
-      const digest = findDigest(line.unknown ?? 'sha1');
-      if (digest === null) return shown('', 'Unknown digest');
+      const digest = findDigest(digestName ?? 'sha1');
+      if (digest === null) return { text: '', notice: 'Unknown digest', stops: true };
       const hex = bytesToHex(digest.hash.digest(encodeCertificate(cert))).toUpperCase();
-      return shown(`${line.unknown ?? 'SHA1'} Fingerprint=${hex.match(/../g)!.join(':')}\n`);
+      return { text: `${digestName ?? 'SHA1'} Fingerprint=${hex.match(/../g)!.join(':')}\n` };
     }
-    case 'ext': {
-      const selected = selectedExtensions(cert, value.split(',').map((part) => part.trim()));
-      return selected.length === 0 ? shown('', 'No extensions in certificate') : shown(lines(extensionTextLines(selected, '')));
-    }
-    default: return shown('');
+    case 'ext': return certificateExtensionNodes(cert).length === 0
+      ? { text: '', notice: 'No extensions in certificate' } : selectedText(cert, value);
+    default: return { text: '' };
   }
+}
+
+function selectedText(cert: X509Certificate, value: string): Printing {
+  const names = value.split(',').filter((name) => name !== '');
+  if (names.length === 0) return { text: `Invalid extension names: ${value}\n` };
+  const selected = selectedExtensions(cert, names);
+  return { text: selected.length === 0 ? `No extensions matched with ${value}\n` : lines(extensionTextLines(selected, '')) };
 }
 
 export function runX509(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   const parsed = parseCommandLine(X509_TABLE, argv);
   if (parsed.ok === false) return parsed.result;
-  const { line } = parsed;
-  if (line.rest.length > 0) return line.usageError();
-  const unimplemented = line.lastOf(UNIMPLEMENTED);
-  if (unimplemented !== undefined) return notImplemented(`x509 -${unimplemented}`);
-  const style = NAME_STYLES[line.value('nameopt') ?? 'default'];
-  if (style === undefined) return notImplemented(`x509 -nameopt ${line.value('nameopt')}`);
-  const passIn = passPhraseSource(host, line.value('passin'));
-  if (passIn.ok === false) return fail(passPhraseFailure(host, line.value('passin')!, 'Error getting password', passIn.error));
-
-  let cert: X509Certificate;
-  let messages: string[] = [];
-  if (line.has('req')) {
-    const issued = issue(host, line, passIn.value);
-    if ('refusal' in issued) return issued.refusal;
-    cert = issued.cert;
-    messages = [...issued.messages];
-  } else {
-    if (line.lastOf(['CA', 'key', 'signkey', 'extfile', 'set_serial']) !== undefined) return notImplemented(`x509 -${line.lastOf(['CA', 'key', 'signkey', 'extfile', 'set_serial'])} without -req`);
-    const read = loadCertificate(host, line.value('in'));
-    if (read.ok === false) return fail(`${read.error}\nUnable to load certificate`);
-    cert = read.value;
-  }
-
-  let content = '';
-  for (const [name, value] of line.inOrder()) {
-    const printing = printed(host, cert, name, value, line, style);
-    content += printing.text;
-    if (printing.notice !== '') messages.push(printing.notice);
-  }
-  const target = { path: line.value('out'), mode: 'text' as const };
-  const checkend = line.value('checkend');
-  if (checkend !== undefined) {
-    const expires = cert.notAfter < host.now() + Number(checkend) * 1000;
-    return finishWith(host, target, `${content}Certificate will${expires ? '' : ' not'} expire\n`, messages.join('\n'), expires ? 1 : 0);
-  }
-  const hostname = line.value('checkhost');
-  if (hostname !== undefined) content += `Hostname ${hostname} does${certificateMatchesHostname(cert, hostname) ? '' : ' NOT'} match certificate\n`;
-  const address = line.value('checkip');
-  if (address !== undefined) content += `IP ${address} does${certificateMatchesHostname(cert, address) ? '' : ' NOT'} match certificate\n`;
-  if (line.has('noout') || line.has('nocert')) return finishWith(host, target, content, messages.join('\n'));
-  const pem = certToPem(cert);
-  return line.wantsDer()
-    ? finishWith(host, { ...target, mode: 'binary' }, content + (derFromPem(pem) ?? ''), messages.join('\n'))
-    : finishWith(host, target, content + pem, messages.join('\n'));
+  if (parsed.line.rest.length > 0) return parsed.line.usageError();
+  return resultOf(() => new X509Session(host, parsed.line).run());
 }
 
-export function certificateRequestText(csr: CertificateRequest): string[] {
-  const requested = extensionTextLines(requestExtensionNodes(csr), '                ');
+export function certificateRequestText(
+  csr: CertificateRequest, nameText: (name: DerNode) => string = oneLineName, view: TextView = FULL_VIEW,
+): string[] {
+  const requested = extensionTextLines(requestExtensionNodes(csr), '                ', view.unknown);
   const typed = (csr.attributes ?? []).map(({ type, value }) => `            ${type.padEnd(25)}:${value}`);
+  const part = (name: TextPart, rows: readonly string[]): readonly string[] => (view.omitted.has(name) ? [] : rows);
   return [
-    'Certificate Request:',
-    '    Data:',
-    '        Version: 1 (0x0)',
-    `        Subject: ${opensslDistinguishedName(csr.subject)}`,
-    ...publicKeyTextLines(csr.publicKey),
-    '        Attributes:',
-    ...(typed.length === 0 && requested.length === 0 ? ['            (none)'] : typed),
-    '            Requested Extensions:', ...requested,
-    ...signatureTextLines(csr.signatureAlgorithm, csr.signature),
+    ...part('header', ['Certificate Request:', '    Data:']),
+    ...part('version', ['        Version: 1 (0x0)']),
+    ...part('subject', [nameLine('Subject', nameText(requestSubjectNode(csr)))]),
+    ...part('pubkey', publicKeyTextLines(csr.publicKey)),
+    ...part('attributes', ['        Attributes:', ...(typed.length === 0 && requested.length === 0 ? ['            (none)'] : typed)]),
+    ...part('extensions', ['            Requested Extensions:', ...requested]),
+    ...part('sigdump', signatureTextLines(csr.signatureAlgorithm, csr.signature)),
   ];
 }

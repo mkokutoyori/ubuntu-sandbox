@@ -16,7 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { prepareAuthority } from './_caConfiguration';
+import { CA_PROGRAM, CA_SETUP, prepareAuthority } from './_caConfiguration';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { play } from './_opensslPlan';
@@ -92,7 +92,8 @@ describe('openssl ca : confirmations', () => {
     await srv.executeCommand(`mkdir -p ${CA}`);
     await srv.executeCommand(`openssl req -x509 -newkey rsa:1024 -nodes -keyout ${CA}/ca.key -out ${CA}/ca.crt -days 365 -subj "/CN=Real CA"`);
     await srv.executeCommand('openssl req -new -newkey rsa:1024 -nodes -keyout /tmp/l.key -out /tmp/l.csr -subj "/CN=www.lab"');
-    const played = await play(srv, `openssl ca -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /tmp/l.csr -out /tmp/l.crt -days 30`, ['y', 'y']);
+    await srv.executeCommand(CA_SETUP);
+    const played = await play(srv, `${CA_PROGRAM} -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /tmp/l.csr -out /tmp/l.crt -days 30`, ['y', 'y']);
     expect(played?.prompts).toEqual(['Sign the certificate? [y/n]:', '1 out of 1 certificate requests certified, commit? [y/n]']);
     expect(played?.output.join('\n')).toContain('Certificate is to be certified until');
     expect(played?.output.join('\n')).toContain('Database updated');

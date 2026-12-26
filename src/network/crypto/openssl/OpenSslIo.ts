@@ -24,18 +24,23 @@ export interface OutputTarget {
   readonly ownerOnly?: string;
 }
 
+export function outputRefusal(host: OpenSslHost, target: OutputTarget): string | null {
+  if (target.path === undefined || target.path === '-') return null;
+  const errno = host.writeErrno(target.path);
+  if (errno === null) return null;
+  const summary = `Can't open "${target.path}" for writing, ${strerror(errno)}`;
+  return target.ownerOnly !== undefined
+    ? `${target.ownerOnly}: ${summary}` : withErrors(host, summary, openFailed(target.path, target.mode === 'text' ? 'w' : 'wb', errno));
+}
+
 export function finishWith(
   host: OpenSslHost, target: OutputTarget, content: string, stderr = '', exitCode = 0,
 ): OpenSslResult {
   if (target.path === undefined || target.path === '-') {
     return { output: content, stderr, exitCode, ...(target.mode === 'binary' ? { raw: true } : {}) };
   }
-  const errno = host.writeErrno(target.path);
-  if (errno !== null) {
-    return fail(target.ownerOnly !== undefined
-      ? `${target.ownerOnly}: Can't open "${target.path}" for writing, ${strerror(errno)}`
-      : withErrors(host, `Can't open "${target.path}" for writing, ${strerror(errno)}`, openFailed(target.path, target.mode === 'text' ? 'w' : 'wb', errno)));
-  }
+  const refusal = outputRefusal(host, target);
+  if (refusal !== null) return fail(refusal);
   if (!host.writeFile(target.path, content, target.ownerOnly !== undefined)) return fail(`${target.path}: ${strerror('ENOSPC')}`);
   return { output: '', stderr, exitCode };
 }

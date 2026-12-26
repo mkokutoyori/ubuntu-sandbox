@@ -5,6 +5,7 @@ const LANES = 25;
 const ROUNDS = 24;
 const SHA3_DOMAIN_SUFFIX = 0x06;
 const SHAKE_DOMAIN_SUFFIX = 0x1f;
+const CSHAKE_DOMAIN_SUFFIX = 0x04;
 const PAD_END = 0x80;
 
 function lfsrBit(t: number): number {
@@ -97,6 +98,12 @@ export function sha3(bits: Sha3Bits, input: Uint8Array): Uint8Array {
 
 export function shake(bits: ShakeBits, input: Uint8Array, outputBytes: number = bits / 8): Uint8Array {
   return sponge(200 - 2 * (bits / 8), SHAKE_DOMAIN_SUFFIX, input, outputBytes);
+}
+
+export const shakeRate = (bits: ShakeBits): number => 200 - 2 * (bits / 8);
+
+export function customizedShakeBlock(bits: ShakeBits, input: Uint8Array, outputBytes: number): Uint8Array {
+  return sponge(shakeRate(bits), CSHAKE_DOMAIN_SUFFIX, input, outputBytes);
 }
 
 export function sha3Algorithm(bits: Sha3Bits): HashAlgorithm {

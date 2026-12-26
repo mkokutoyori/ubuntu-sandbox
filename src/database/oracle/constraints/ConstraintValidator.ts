@@ -265,13 +265,16 @@ export class ConstraintValidator {
         continue;
       }
 
-      if (typeName === 'NUMBER' && typeof val === 'number') binaryFloatingAsNumber(val);
+      if (typeName === 'NUMBER' && typeof val === 'number') {
+        val = binaryFloatingAsNumber(val);
+        row[i] = val;
+      }
 
       if (typeName === 'NUMBER' && typeof val === 'string') {
         const converted = val.trim() === '' ? Number.NaN : Number(val.trim());
         if (Number.isNaN(converted)) throw invalidNumber();
-        row[i] = converted;
-        val = converted;
+        val = binaryFloatingAsNumber(converted);
+        row[i] = val;
       }
 
       // VARCHAR2/CHAR length enforcement (ORA-12899)

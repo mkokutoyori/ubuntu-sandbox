@@ -305,6 +305,12 @@ export class StatisticsManager {
     );
   }
 
+  externalRows: (table: TableMeta) => StorageRow[] = () => [];
+
+  private rowsOf(table: TableMeta): StorageRow[] {
+    return table.external === undefined ? this.storage.getRows(table.schema, table.name) : this.externalRows(table);
+  }
+
   /** Gather stats for one table. Walks the row set + columns to
    *  compute NUM_ROWS / NUM_DISTINCT / NUM_NULLS / AVG_COL_LEN. */
   gatherTableStats(ownerIn: string, tableIn: string, sampleRatio: number = 1.0, methodOptIn: string | undefined = undefined, analyze: boolean = false, cascadeIn: boolean | undefined = undefined): boolean {
@@ -314,7 +320,7 @@ export class StatisticsManager {
     if (!meta) return false;
     const methodOpt = methodOptIn || (analyze ? undefined : this.preferences.read('METHOD_OPT', owner, tableName));
     const cascade = cascadeIn ?? (analyze || this.preferences.read('CASCADE', owner, tableName) !== 'FALSE');
-    const rows = this.storage.getRows(owner, tableName);
+    const rows = this.rowsOf(meta);
     const now = hostNowDate();
     this.modifications.delete(`${owner}.${tableName}`);
     let avgRowLen = 0;

@@ -10,6 +10,7 @@
  *
  * `-reconnect` (apps/s_client.c: reconnect = 5; each round prints "drop connection and then reconnect", reconnects with the same session and
  * prints the short report, "Reused" when the session was resumed) was ignored: 2 more cases, fall on the base.
+ * In TLS 1.3 the real client shuts the connection down before reading the ticket, so all six handshakes are full ones (measured against 3.0.13).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { IPAddress, SubnetMask, resetCounters, MACAddress } from '@/network/core/types';
@@ -60,12 +61,11 @@ describe('openssl s_client -ssl3', () => {
     expect(out).not.toContain('SSL handshake has read');
   });
 
-  it('-reconnect drops and remakes the connection five times, resuming the TLS 1.3 session', async () => {
+  it('-reconnect drops and remakes the connection five times, a TLS 1.3 session starting anew: its ticket is never read', async () => {
     const client = await lab();
     const out = await client.executeCommand('openssl s_client -connect 10.0.0.1:443 -reconnect </dev/null 2>&1');
     expect(out.match(/drop connection and then reconnect/g)).toHaveLength(5);
-    expect(out.match(/Reused, TLSv1\.3/g)).toHaveLength(5);
-    expect(out.match(/New, TLSv1\.3/g)).toHaveLength(1);
+    expect(out.match(/New, TLSv1\.3/g)).toHaveLength(6);
   });
 
   it('-reconnect resumes a TLS 1.2 session too', async () => {

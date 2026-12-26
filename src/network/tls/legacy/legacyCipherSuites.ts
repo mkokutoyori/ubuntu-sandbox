@@ -2,6 +2,8 @@ import { DEFAULT_SECURITY_LEVEL, DEFAULT_VERSION_SECURITY_LEVEL, cipherPermitted
 import { TLS13_SUITES } from '../suite13';
 import { createCipherList, ALL_CIPHERS, type OpensslCipher } from './cipherString';
 
+export const FALLBACK_SCSV = 0x5600;
+
 export type LegacyVersion = '1.0' | '1.1' | '1.2';
 export type TlsProtocolVersion = LegacyVersion | '1.3';
 

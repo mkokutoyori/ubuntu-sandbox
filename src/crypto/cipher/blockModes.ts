@@ -1,4 +1,4 @@
-export type BlockMode = 'ecb' | 'cbc' | 'cfb' | 'ofb' | 'ctr';
+export type BlockMode = 'ecb' | 'cbc' | 'cfb' | 'cfb1' | 'cfb8' | 'ofb' | 'ctr';
 
 export interface BlockPrimitive {
   readonly blockSize: number;
@@ -102,8 +102,45 @@ class KeystreamBlocks implements ModeTransform {
   }
 }
 
+class SegmentedFeedback implements ModeTransform {
+  private register: Uint8Array;
+
+  constructor(
+    private readonly segmentBits: 1 | 8,
+    private readonly primitive: BlockPrimitive,
+    private readonly direction: Direction,
+    iv: Uint8Array,
+  ) {
+    this.register = Uint8Array.from(iv.subarray(0, primitive.blockSize));
+  }
+
+  private shiftIn(segment: number): void {
+    const size = this.register.length;
+    for (let index = 0; index < size; index++) {
+      const next = index + 1 < size ? this.register[index + 1] : segment << (8 - this.segmentBits);
+      this.register[index] = (this.register[index] << this.segmentBits) | (next >> (8 - this.segmentBits));
+    }
+  }
+
+  update(data: Uint8Array): Uint8Array {
+    const out = new Uint8Array(data.length);
+    const mask = (1 << this.segmentBits) - 1;
+    for (let index = 0; index < data.length; index++) {
+      for (let shift = 8 - this.segmentBits; shift >= 0; shift -= this.segmentBits) {
+        const input = (data[index] >> shift) & mask;
+        const output = input ^ (this.primitive.encrypt(this.register)[0] >> (8 - this.segmentBits));
+        out[index] |= output << shift;
+        this.shiftIn(this.direction === 'encrypt' ? output : input);
+      }
+    }
+    return out;
+  }
+}
+
 export function createModeTransform(mode: BlockMode, primitive: BlockPrimitive, direction: Direction, iv: Uint8Array): ModeTransform {
-  return mode === 'ecb' || mode === 'cbc' ? new ChainedBlocks(mode, primitive, direction, iv) : new KeystreamBlocks(mode, primitive, direction, iv);
+  if (mode === 'ecb' || mode === 'cbc') return new ChainedBlocks(mode, primitive, direction, iv);
+  if (mode === 'cfb1' || mode === 'cfb8') return new SegmentedFeedback(mode === 'cfb1' ? 1 : 8, primitive, direction, iv);
+  return new KeystreamBlocks(mode, primitive, direction, iv);
 }
 
 export function pkcs7Pad(data: Uint8Array, blockSize: number): Uint8Array {

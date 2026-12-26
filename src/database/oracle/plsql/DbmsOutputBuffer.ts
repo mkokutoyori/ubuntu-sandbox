@@ -17,6 +17,12 @@ export class DbmsOutputBuffer {
     this.partialLine += text;
   }
 
+  clear(): void {
+    this.lines.length = 0;
+    this.partialLine = '';
+    this.used = 0;
+  }
+
   take(count: number): string[] {
     const taken = this.lines.splice(0, count);
     this.lines.length = 0;

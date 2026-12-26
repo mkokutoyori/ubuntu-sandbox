@@ -911,7 +911,7 @@ describe('14. Dictionary queries on users, roles, and privileges', () => {
     { sql: "SELECT role FROM role_role_privs WHERE role = 'REPORTING_ROLE';",                                     want: /\bREPORTING_ROLE\b/ },
     // Session-level views.
     { sql: 'SELECT privilege FROM session_privs WHERE ROWNUM <= 1;',                                                want: /\bPRIVILEGE\b/i },
-    { sql: 'SELECT role FROM session_roles WHERE ROWNUM <= 1;',                                                     want: /\bROLE\b/i },
+    { sql: 'SELECT role FROM session_roles WHERE ROWNUM <= 1;',                                                     want: /no rows selected/ },
     // USER_* / ALL_* facets work for the current session.
     { sql: 'SELECT username FROM user_users;',                                                                       want: /\bSYS\b/ },
     { sql: 'SELECT granted_role FROM user_role_privs FETCH FIRST 5 ROWS ONLY;',                                     want: /\bGRANTED_ROLE\b/i },

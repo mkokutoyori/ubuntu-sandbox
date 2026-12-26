@@ -186,7 +186,7 @@ describe('§P2 — enc: ciphers and key derivation', () => {
   });
 });
 
-describe('§P2 — enc: honest refusals', () => {
+describe('§P2 — enc: what is missing or malformed', () => {
   it('raw binary output is written as real bytes: Salted__ then the salt then AES-CBC', async () => {
     const srv = machine();
     await srv.executeCommand(`sh -c 'printf "x" > /tmp/b.txt'`);
@@ -199,18 +199,18 @@ describe('§P2 — enc: honest refusals', () => {
     expect(await srv.executeCommand('openssl enc -d -aes-256-cbc -pbkdf2 -k pw -in /tmp/b.bin')).toBe('x');
   });
 
-  it('with no password it refuses instead of encrypting with nothing', async () => {
+  it('with no password it asks for one, and says when none comes', async () => {
     const srv = machine();
     await srv.executeCommand(`sh -c 'printf "x" > /tmp/n.txt'`);
 
     expect(await srv.executeCommand('openssl enc -aes-256-cbc -a -in /tmp/n.txt'))
-      .toContain('a password is required');
+      .toMatch(/enter AES-256-CBC encryption password:\nbad password read/);
   });
 
-  it('with no cipher it refuses instead of picking one', async () => {
+  it('with no cipher it encrypts nothing: -a alone is a base64 filter, as in enc.c', async () => {
     const srv = machine();
     expect(await srv.executeCommand('openssl enc -a -k pw -in /etc/hostname'))
-      .toContain('a cipher is required');
+      .toBe(await srv.executeCommand('openssl base64 -in /etc/hostname'));
   });
 
   it('a truncated ciphertext is refused, not half-decrypted', async () => {

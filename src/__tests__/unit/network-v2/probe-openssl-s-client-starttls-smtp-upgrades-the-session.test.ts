@@ -48,7 +48,7 @@ describe('openssl s_client -starttls', () => {
   });
 
   it('refuses a -starttls protocol it cannot speak', async () => {
-    const out = await (await lab()).executeCommand('openssl s_client -connect 10.0.0.1:587 -starttls xmpp </dev/null 2>&1');
-    expect(out).toContain('Invalid -starttls protocol');
+    const out = await (await lab()).executeCommand('openssl s_client -connect 10.0.0.1:587 -starttls gopher </dev/null 2>&1');
+    expect(out).toContain('s_client: Value must be one of:\n\tsmtp\n\tpop3');
   });
 });

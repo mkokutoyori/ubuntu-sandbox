@@ -1,10 +1,10 @@
-import { ORACLE_ERRORS } from '../OracleConfig';
-import { FRENCH_CLIENT_TEXTS, FRENCH_ERRORS, FRENCH_FEEDBACK, FRENCH_UNCATALOGUED_ERRORS, FRENCH_VALUE_ERROR_CAUSES, type MessagePair } from './messages/frenchMessages';
+import { KUP_ERRORS, ORACLE_ERRORS } from '../OracleConfig';
+import { FRENCH_CARTRIDGE_ERRORS, FRENCH_CLIENT_TEXTS, FRENCH_ERRORS, FRENCH_FEEDBACK, FRENCH_UNCATALOGUED_ERRORS, FRENCH_VALUE_ERROR_CAUSES, type MessagePair } from './messages/frenchMessages';
 
 export const DEFAULT_MESSAGE_LANGUAGE = 'AMERICAN';
 
 const PLACEHOLDER = '%s';
-const ERROR_CODE = /^(?:ORA|PLS|SP2)-\d{4,5}: /;
+const ERROR_CODE = /^(?:ORA|PLS|SP2|KUP)-\d{4,5}: /;
 const CLIENT_ERROR = /^SP2-/;
 const CAUSE_PREFIX = ': ';
 
@@ -96,9 +96,9 @@ function codeOfKey(english: string): string {
 }
 
 function frenchTranslator(): MessageTranslator {
-  const catalogued = (Object.entries(FRENCH_ERRORS) as [keyof typeof ORACLE_ERRORS, string][])
-    .map(([key, translated]): MessagePair => [ORACLE_ERRORS[key], `${codeOfKey(ORACLE_ERRORS[key])}${translated}`]);
-  return new MessageTranslator([...catalogued, ...FRENCH_UNCATALOGUED_ERRORS], FRENCH_VALUE_ERROR_CAUSES, FRENCH_FEEDBACK, FRENCH_CLIENT_TEXTS);
+  const paired = <Key extends string>(catalogue: Readonly<Record<Key, string>>, translations: Readonly<Partial<Record<Key, string>>>): MessagePair[] =>
+    (Object.entries(translations) as [Key, string][]).map(([key, translated]) => [catalogue[key], `${codeOfKey(catalogue[key])}${translated}`]);
+  return new MessageTranslator([...paired(ORACLE_ERRORS, FRENCH_ERRORS), ...paired(KUP_ERRORS, FRENCH_CARTRIDGE_ERRORS), ...FRENCH_UNCATALOGUED_ERRORS], FRENCH_VALUE_ERROR_CAUSES, FRENCH_FEEDBACK, FRENCH_CLIENT_TEXTS);
 }
 
 const TRANSLATOR_FACTORIES: Readonly<Record<string, () => MessageTranslator>> = { FRENCH: frenchTranslator };

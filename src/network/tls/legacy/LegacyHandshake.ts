@@ -9,14 +9,15 @@ import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 import { allowsMissingCertificate, continuesAfterVerificationFailure, type ClientCertPolicy } from '../clientAuthPolicy';
 import type { CertificateVerifier, VerificationReason } from '@/network/pki/CertificateVerifier';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
+import type { CertificateSelection, ClientCredential, RequestedClientCertificate } from '../TlsClientSession';
 import { alertFromRecord, certificateAlert, fatalAlert, type AlertDescription, type TlsAlert } from '../alerts';
-import { generateKeyExchange, sharedSecret, isImplementedGroup, type KeyExchangeKeyPair } from '../keyExchange';
+import { generateKeyExchange, sharedSecret, isEllipticGroup, temporaryKeyText, type KeyExchangeKeyPair } from '../keyExchange';
 import { fragmentPlaintext, splitLeadingContentType, type TlsRecord } from '../recordLayer';
 import {
   PROTOCOL_VERSION_WIRE, isForwardSecret, type LegacySuiteDefinition, type LegacyVersion,
 } from './legacyCipherSuites';
 import {
-  LegacyRecordProtection, deriveKeyBlock, finishedVerifyData, masterSecret, extendedMasterSecret, handshakeHash,
+  LegacyRecordProtection, deriveKeyBlock, finishedVerifyData, masterSecret, extendedMasterSecret, handshakeHash, tlsPrf,
 } from './legacyCrypto';
 import {
   decodeLegacyMessages, encodeLegacyBundle, encodeLegacyMessage, type LegacyWireContext,
@@ -32,7 +33,8 @@ import {
   LegacySessionStore, LegacyTicketCodec, type LegacySessionState, type ResumableLegacySession,
 } from './legacySessions';
 import { dhPermitted } from './securityPolicy';
-import { signLegacy, signatureAlgorithmName, verifyLegacy } from './legacySignature';
+import { peerSignatureOf, sharedSchemes, SUPPORTED_SIGNATURE_SCHEMES, type PeerSignature } from '../signature13';
+import { signLegacy, signatureAlgorithmName, signsLegacy, verifyLegacy } from './legacySignature';
 
 const RANDOM_BYTES = 32;
 const DOWNGRADE_TAIL_TLS12 = '444f574e47524401';
@@ -123,6 +125,12 @@ function protectionsFromMaster(
   };
 }
 
+function exportedMaterial(
+  version: LegacyVersion, suite: LegacySuiteDefinition, master: Uint8Array, clientRandom: string, serverRandom: string, label: string, length: number,
+): Uint8Array {
+  return tlsPrf(version, suite.prf, master, label, concatBytes([hexToBytes(clientRandom), hexToBytes(serverRandom)]), length);
+}
+
 function certificateSupportsSuite(certificate: X509Certificate, suite: LegacySuiteDefinition): boolean {
   const algorithm = certificate.publicKey.algorithm;
   return suite.keyExchange === 'ECDHE_ECDSA' ? algorithm === 'ecdsa' : algorithm === 'rsa';
@@ -149,11 +157,15 @@ export interface LegacyServerSetup {
   readonly requestClientCert: boolean;
   readonly verifier?: CertificateVerifier;
   readonly securityLevel: number;
+  readonly signatureSchemes?: readonly string[];
+  readonly certificateRequestSchemes?: readonly string[];
   readonly clientCertPolicy: ClientCertPolicy | undefined;
   readonly clientExtensions: LegacyClientExtensions;
   readonly clientSignatureAlgorithms: readonly string[];
   readonly extendedMasterSecret: boolean;
   readonly sessionStore?: LegacySessionStore;
+  readonly sessionIdPrefix?: string;
+  readonly certificateAuthorities?: readonly string[];
   readonly ticketCodec?: LegacyTicketCodec;
   readonly sessionLifetimeSeconds: number;
   readonly statusStaple: OcspResponseMessage | null;
@@ -173,8 +185,17 @@ export interface LegacyRenegotiationContext {
   readonly serverVerifyData: string;
 }
 
+export interface ServedLegacySession {
+  readonly id: string;
+  readonly master: string;
+  readonly extended: boolean;
+  readonly lifetimeSeconds: number;
+  readonly startedAt: number;
+}
+
 type ServerLegacyState = 'awaiting-client-flight' | 'awaiting-resumed-finished' | 'done';
 
+const SESSION_ID_BYTES = 32;
 const SERVER_POINT_FORMATS: readonly string[] = ['uncompressed', 'ansiX962_compressed_prime', 'ansiX962_compressed_char2'];
 
 export class LegacyServerHandshake {
@@ -187,6 +208,9 @@ export class LegacyServerHandshake {
   traffic: LegacyTraffic | null = null;
   clientVerifyData = '';
   serverVerifyData = '';
+  peerSignature: PeerSignature | null = null;
+  trailingRecords: readonly TlsRecord[] = [];
+  private master: Uint8Array | null = null;
 
   private inboundSequence = 0;
   private outboundSequence = 0;
@@ -216,11 +240,27 @@ export class LegacyServerHandshake {
 
   private get wire(): LegacyWireContext { return { version: this.setup.version, keyExchange: this.suite.keyExchange, group: this.ecdhe?.group }; }
 
+  private freshSessionId(): string {
+    const prefix = this.setup.sessionIdPrefix ?? '';
+    return `${prefix}${randomHex(SESSION_ID_BYTES)}`.slice(0, 2 * SESSION_ID_BYTES);
+  }
+
   get negotiatedVersion(): LegacyVersion { return this.setup.version; }
 
   get negotiatedSuite(): LegacySuiteDefinition { return this.suite; }
 
   get wasResumed(): boolean { return this.resumed; }
+
+  get servedSession(): ServedLegacySession | null {
+    return this.master === null ? null : {
+      id: this.sessionId, master: bytesToHex(this.master), extended: this.ems, lifetimeSeconds: this.setup.sessionLifetimeSeconds, startedAt: this.setup.now(),
+    };
+  }
+
+  exportKeyingMaterial(label: string, length: number): Uint8Array | null {
+    return this.master === null ? null : exportedMaterial(this.setup.version, this.suite, this.master, this.setup.clientRandom, this.serverRandom, label, length);
+  }
+
   get resumptionOffered(): boolean {
     const client = this.setup.clientExtensions;
     return client.sessionId !== '' || (client.sessionTicket !== null && client.sessionTicket !== '');
@@ -301,7 +341,7 @@ export class LegacyServerHandshake {
     if (resumable !== null) return this.startAbbreviated(resumable.state, resumable.id);
 
     this.issueTicket = this.setup.renegotiation === undefined && this.setup.ticketCodec !== undefined && client.sessionTicket !== null;
-    this.sessionId = this.setup.sessionStore ? randomHex(32) : '';
+    this.sessionId = this.setup.sessionStore && !this.issueTicket ? this.freshSessionId() : '';
     const suite = this.suite;
     const bundle: object[] = [];
     const serverHello: LegacyServerHello = {
@@ -316,11 +356,11 @@ export class LegacyServerHandshake {
       bundle.push(status);
     }
 
-    const scheme = signatureAlgorithmName(this.setup.serverPrivateKey, version, this.setup.clientSignatureAlgorithms);
+    if (!signsLegacy(this.setup.serverPrivateKey, version, suite.keyExchange)) return this.reject('handshake_failure');
     const offeredSchemes = this.setup.clientSignatureAlgorithms;
-    if (version === '1.2' && (offeredSchemes.length === 0 ? this.setup.securityLevel >= 1 : !offeredSchemes.includes(scheme))) {
-      return this.reject('handshake_failure');
-    }
+    const accepted = offeredSchemes.length === 0 ? SUPPORTED_SIGNATURE_SCHEMES : sharedSchemes(offeredSchemes, this.setup.signatureSchemes);
+    const scheme = signatureAlgorithmName(this.setup.serverPrivateKey, version, accepted);
+    if (scheme === null || (version === '1.2' && offeredSchemes.length === 0 && this.setup.securityLevel >= 1)) return this.reject('handshake_failure');
     if (suite.keyExchange !== 'RSA') {
       const params = this.generateParams();
       if (params === null) return this.reject('handshake_failure');
@@ -333,9 +373,11 @@ export class LegacyServerHandshake {
       bundle.push(serverKeyExchange);
     }
     if (this.setup.requestClientCert) {
+      const authorities = this.setup.certificateAuthorities ?? this.setup.verifier?.anchorSubjects() ?? [];
       const request: LegacyCertificateRequest = {
         kind: 'legacy_certificate_request', certificateTypes: ['rsa_sign', 'ecdsa_sign'],
-        signatureAlgorithms: version === '1.2' ? ['rsa_pss_rsae_sha256', 'rsa_pkcs1_sha256', 'ecdsa_secp256r1_sha256'] : [],
+        signatureAlgorithms: version === '1.2' ? this.setup.certificateRequestSchemes ?? SUPPORTED_SIGNATURE_SCHEMES : [],
+        ...(authorities.length > 0 ? { certificateAuthorities: authorities } : {}),
       };
       bundle.push(request);
     }
@@ -361,6 +403,7 @@ export class LegacyServerHandshake {
     this.messages.push(encodeLegacyMessage(serverHello, this.wire));
     const master = hexToBytes(state.master);
     this.resumedMaster = master;
+    this.master = master;
     const derived = protectionsFromMaster(version, suite, master, this.setup.clientRandom, this.serverRandom);
     const outbound = derived.serverWrite();
     const inbound = derived.clientWrite();
@@ -392,6 +435,7 @@ export class LegacyServerHandshake {
     const expected = bytesToHex(finishedVerifyData(version, this.suite.prf, this.resumedMaster!, 'client', this.messages));
     if (finished.verifyData !== expected) return this.reject('decrypt_error');
     this.clientVerifyData = finished.verifyData;
+    this.trailingRecords = incoming.slice(2);
     this.traffic!.inbound.sequenceBase = 1;
     this.state = 'done';
     this.result = 'accept';
@@ -405,7 +449,7 @@ export class LegacyServerHandshake {
       this.dh = generateModpKeyPair(group);
       return { type: 'dh', p: modpToHex(group.prime), g: modpToHex(group.generator), ys: modpToHex(this.dh.publicKey) };
     }
-    const group = this.setup.serverGroups.find((g) => isImplementedGroup(g) && this.setup.offeredGroups.includes(g));
+    const group = this.setup.serverGroups.find((g) => isEllipticGroup(g) && this.setup.offeredGroups.includes(g));
     if (!group) return null;
     this.ecdhe = generateKeyExchange(group);
     return { type: 'ecdh', group, publicKey: this.ecdhe.share };
@@ -525,6 +569,7 @@ export class LegacyServerHandshake {
         if (!verifyLegacy(verifiedLeaf.publicKey, version, signed, (message as LegacyCertificateVerify).signature, (message as LegacyCertificateVerify).signatureAlgorithm)) {
           return this.reject('decrypt_error');
         }
+        this.peerSignature = peerSignatureOf((message as LegacyCertificateVerify).signatureAlgorithm ?? 'rsa_pkcs1_sha256');
       }
       this.messages.push(encodeLegacyMessage(message, this.wire));
       if (message.kind === 'client_key_exchange') sessionHash = handshakeHash(version, suite.prf, this.messages);
@@ -535,6 +580,7 @@ export class LegacyServerHandshake {
     const derived = deriveProtections(
       version, suite, preMaster, this.setup.clientRandom, this.serverRandom, this.ems ? sessionHash : null,
     );
+    this.master = derived.master;
     const inbound = derived.clientWrite();
     const outbound = derived.serverWrite();
 
@@ -548,6 +594,7 @@ export class LegacyServerHandshake {
     const expected = bytesToHex(finishedVerifyData(version, suite.prf, derived.master, 'client', this.messages));
     if (finished.verifyData !== expected) return this.reject('decrypt_error');
     this.messages.push(encodeLegacyMessage(finished, this.wire));
+    this.trailingRecords = rest.slice(2);
     this.clientVerifyData = finished.verifyData;
 
     const state: LegacySessionState = {
@@ -595,10 +642,10 @@ export interface LegacyClientSetup {
   readonly verifier: CertificateVerifier;
   readonly allowUntrustedPeer: boolean;
   readonly serverName?: string;
-  readonly clientCert?: X509Certificate;
-  readonly clientChain?: readonly X509Certificate[];
-  readonly clientPrivateKey?: PkiPrivateKey;
+  readonly clientCredential: CertificateSelection;
   readonly securityLevel: number;
+  readonly signatureSchemes: readonly string[];
+  readonly certificateSchemes: readonly string[];
   readonly minimumDhBits?: number;
   readonly resolveSuite: (name: string) => LegacySuiteDefinition | undefined;
   readonly clientExtensions: LegacyClientExtensions;
@@ -621,7 +668,7 @@ export class LegacyClientHandshake {
   clientCertificateSent: X509Certificate | null = null;
   peerCertificateChain: readonly X509Certificate[] = [];
   receivedStaple: OcspResponseMessage | null = null;
-  peerSignature: { readonly digest: string; readonly type: string } | null = null;
+  peerSignature: PeerSignature | null = null;
   serverTempKey: string | null = null;
   peerVerified = false;
   peerVerificationReason: VerificationReason | null = null;
@@ -646,6 +693,21 @@ export class LegacyClientHandshake {
   private receivedTicket: { ticket: string; lifetimeHint: number } | null = null;
   resumed = false;
   exportedSession: ResumableLegacySession | null = null;
+
+  certificateRequest: RequestedClientCertificate | null = null;
+
+  get usesExtendedMasterSecret(): boolean {
+    return this.usedEms;
+  }
+
+  get masterSecret(): string | null {
+    return this.derived === null ? null : bytesToHex(this.derived.master);
+  }
+
+  exportKeyingMaterial(label: string, length: number): Uint8Array | null {
+    if (this.derived === null || this.negotiatedSuite === null) return null;
+    return exportedMaterial(this.negotiatedVersion!, this.negotiatedSuite, this.derived.master, this.setup.clientRandom, this.serverRandom, label, length);
+  }
 
   constructor(private readonly setup: LegacyClientSetup) {
     this.messages.push(setup.clientHelloBytes);
@@ -802,10 +864,10 @@ export class LegacyClientHandshake {
     } else {
       const params = serverKeyExchange!.params;
       const signed = keyExchangeSignedData(setup.clientRandom, serverHello.random, params);
+      if (version === '1.2' && !setup.signatureSchemes.includes(serverKeyExchange!.signatureAlgorithm ?? '')) return this.fail('illegal_parameter');
       if (!verifyLegacy(leaf.publicKey, version, signed, serverKeyExchange!.signature, serverKeyExchange!.signatureAlgorithm)) return this.fail('decrypt_error');
       if (version === '1.2') {
-        const pss = serverKeyExchange!.signatureAlgorithm?.startsWith('rsa_pss') === true;
-        this.peerSignature = { digest: 'SHA256', type: leaf.publicKey.algorithm === 'ecdsa' ? 'ECDSA' : pss ? 'RSA-PSS' : 'RSA' };
+        this.peerSignature = peerSignatureOf(serverKeyExchange!.signatureAlgorithm ?? 'rsa_pkcs1_sha256');
       }
       if (suite.keyExchange === 'DHE_RSA') {
         if (params.type !== 'dh') return this.fail('illegal_parameter');
@@ -823,8 +885,8 @@ export class LegacyClientHandshake {
         exchange = { type: 'dh', yc: modpToHex(own.publicKey) };
       } else {
         if (params.type !== 'ecdh') return this.fail('illegal_parameter');
-        this.serverTempKey = params.group === 'x25519' ? 'X25519, 253 bits' : 'ECDH, prime256v1, 256 bits';
-        if (!setup.offeredGroups.includes(params.group) || !isImplementedGroup(params.group)) {
+        this.serverTempKey = temporaryKeyText(params.group);
+        if (!setup.offeredGroups.includes(params.group) || !isEllipticGroup(params.group)) {
           return this.fail('illegal_parameter');
         }
         const own = generateKeyExchange(params.group);
@@ -838,24 +900,31 @@ export class LegacyClientHandshake {
     for (const message of bundle) this.messages.push(encodeLegacyMessage(message, this.wire));
 
     const out: object[] = [];
+    let credential: ClientCredential | null = null;
     if (certificateRequest) {
+      this.certificateRequest = {
+        authorities: certificateRequest.certificateAuthorities ?? [], signatureSchemes: certificateRequest.signatureAlgorithms, types: certificateRequest.certificateTypes,
+        shared: sharedSchemes(certificateRequest.signatureAlgorithms, setup.certificateSchemes), tls13: false,
+      };
+      credential = setup.clientCredential(this.certificateRequest);
       const clientCertificate: LegacyCertificate = {
-        kind: 'legacy_certificate', certificateList: setup.clientCert ? [setup.clientCert, ...(setup.clientChain ?? [])] : [],
+        kind: 'legacy_certificate', certificateList: credential?.chain ?? [],
       };
       out.push(clientCertificate);
       this.messages.push(encodeLegacyMessage(clientCertificate, this.wire));
-      this.clientCertificateSent = setup.clientCert ?? null;
+      this.clientCertificateSent = credential?.chain[0] ?? null;
     }
     const clientKeyExchange: ClientKeyExchange = { kind: 'client_key_exchange', exchange };
     out.push(clientKeyExchange);
     this.messages.push(encodeLegacyMessage(clientKeyExchange, this.wire));
     const sessionHashMessages = [...this.messages];
-    if (certificateRequest && setup.clientCert && setup.clientPrivateKey) {
-      const scheme = signatureAlgorithmName(setup.clientPrivateKey, version, certificateRequest.signatureAlgorithms);
+    if (credential !== null) {
+      const scheme = signatureAlgorithmName(credential.privateKey, version, this.certificateRequest!.shared);
+      if (scheme === null) return this.fail('handshake_failure');
       const verify: LegacyCertificateVerify = {
         kind: 'legacy_certificate_verify',
         ...(version === '1.2' ? { signatureAlgorithm: scheme } : {}),
-        signature: signLegacy(setup.clientPrivateKey, version, concatBytes(this.messages), scheme),
+        signature: signLegacy(credential.privateKey, version, concatBytes(this.messages), scheme),
       };
       out.push(verify);
       this.messages.push(encodeLegacyMessage(verify, this.wire));

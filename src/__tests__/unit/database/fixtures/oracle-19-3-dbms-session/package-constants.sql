@@ -1,0 +1,11 @@
+set define off tab off serveroutput on
+exec dbms_output.put_line(dbms_lob.lob_readonly||' '||dbms_lob.call||' '||dbms_lob.session||' '||dbms_lob.lobmaxsize)
+exec dbms_output.put_line(dbms_sql.native||' '||dbms_sql.v6||' '||dbms_sql.varchar2_table_type)
+exec dbms_output.put_line(dbms_sql.native||' '||dbms_sql.v6)
+exec dbms_output.put_line(dbms_crypto.hash_sh256||' '||dbms_crypto.encrypt_aes256)
+exec dbms_output.put_line(dbms_session.reinitialize||' '||dbms_session.free_all_resources||' '||dbms_session.used_memory)
+exec dbms_output.put_line(dbms_fga.db_extended||' '||dbms_fga.any_columns||' '||dbms_audit_mgmt.audit_trail_unified)
+exec dbms_output.put_line(dbms_redact.full||' '||dbms_redact.regexp)
+exec dbms_output.put_line(dbms_scheduler.logging_full||' '||dbms_lock.x_mode||' '||dbms_types.typecode_number)
+exec dbms_output.put_line(utl_tcp.crlf||'|'||dbms_db_version.version||' '||dbms_job.any_instance)
+exec dbms_output.put_line(dbms_stats.default_estimate_percent)
