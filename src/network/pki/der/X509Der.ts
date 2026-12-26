@@ -1,7 +1,8 @@
 import { bytesToHex, bytesToUtf8, concatBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
 import { sha1 } from '@/crypto/hash';
 import { IPAddress, IPv6Address } from '@/network/core/types';
-import { curveNamed, ecPointBytes, ecPointFromBytes, ecPublicToMaterial, materialToEcPublic, type NistCurve } from '@/crypto/ecc';
+import { carriedEncoding, encodedPoint, explicitCurveParameters, NAMED_CURVE_ENCODING, pointFormOf, type EcEncoding } from './EcEncoding';
+import { curveNamed, curveOfDomain, ecPointFromBytes, isGenerator, ecPublicToMaterial, materialToEcPublic, type NistCurve } from '@/crypto/ecc';
 import { dhPublicToMaterial, materialToDhPublic, type DhParameters } from '@/crypto/dh/keys';
 import { dsaPublicToMaterial, materialToDsaPublic, type DsaDomain } from '@/crypto/dsa';
 import type { PkiKeyAlgorithm, PkiPublicKey } from '../PkiKeyPair';
@@ -117,20 +118,33 @@ export function algorithmFrom(node: DerNode): SignatureAlgorithm {
   return scheme.name;
 }
 
-export function curveIdentifier(curve: NistCurve): Uint8Array {
-  return der.oid(CURVE_OIDS[curve.name]);
+export function curveIdentifier(curve: NistCurve, encoding: EcEncoding = NAMED_CURVE_ENCODING): Uint8Array {
+  return encoding.explicit ? explicitCurveParameters(curve, encoding) : der.oid(CURVE_OIDS[curve.name]);
 }
 
-export function curveOfIdentifier(node: DerNode): NistCurve {
+export interface CurveChoice { readonly curve: NistCurve; readonly encoding: EcEncoding }
+
+function curveOfExplicitParameters(node: DerNode): CurveChoice {
+  const [, field, equation, generator, order] = children(node);
+  const number = (bytes: Uint8Array): bigint => BigInt(`0x${bytesToHex(bytes) || '0'}`);
+  const [a, b, seed] = children(equation);
+  const curve = curveOfDomain({ p: positiveValue(children(field)[1]), a: number(a.content), b: number(b.content), order: positiveValue(order) });
+  const base = curve === undefined ? null : ecPointFromBytes(curve, generator.content);
+  if (curve === undefined || base === null || !isGenerator(base)) throw new DerError('unsupported explicit curve');
+  return { curve, encoding: { ...NAMED_CURVE_ENCODING, explicit: true, withSeed: seed !== undefined } };
+}
+
+export function curveOfIdentifier(node: DerNode): CurveChoice {
+  if (node.tag === TAG.SEQUENCE) return curveOfExplicitParameters(node);
   const oid = oidValue(node);
   const name = Object.entries(CURVE_OIDS).find(([, known]) => known === oid)?.[0];
   const curve = name === undefined ? undefined : curveNamed(name);
   if (curve === undefined) throw new DerError(`unsupported curve ${oid}`);
-  return curve;
+  return { curve, encoding: NAMED_CURVE_ENCODING };
 }
 
-export function ecAlgorithm(curve: NistCurve): Uint8Array {
-  return der.sequence(der.oid(OID.ecPublicKey), curveIdentifier(curve));
+export function ecAlgorithm(curve: NistCurve, encoding?: EcEncoding): Uint8Array {
+  return der.sequence(der.oid(OID.ecPublicKey), curveIdentifier(curve, encoding));
 }
 
 export function positiveInteger(value: bigint): Uint8Array {
@@ -176,7 +190,7 @@ export function encodeSubjectPublicKeyInfo(key: PkiPublicKey): Uint8Array {
     return der.sequence(der.sequence(der.oid(OID.rsaEncryption), der.null()), der.bitString(rsaKey));
   }
   const elliptic = parts[0] === 'ec-pub' ? materialToEcPublic(key.material) : null;
-  if (elliptic !== null) return der.sequence(ecAlgorithm(elliptic.curve), der.bitString(ecPointBytes(elliptic)));
+  if (elliptic !== null) return der.sequence(ecAlgorithm(elliptic.curve, key.encoding), der.bitString(encodedPoint(elliptic, key.encoding?.pointForm ?? 'uncompressed')));
   if (parts[0] === 'ed25519-pub') {
     return der.sequence(der.sequence(der.oid(OID.ed25519)), der.bitString(hexToBytes(parts[1])));
   }
@@ -198,9 +212,10 @@ export function decodeSubjectPublicKeyInfo(node: DerNode): PkiPublicKey {
     return { algorithm: 'rsa', material: `rsa-pub:${bytesToHex(integerMagnitude(modulus))}:${integerValue(exponent).toString(16)}` };
   }
   if (oid === OID.ecPublicKey) {
-    const elliptic = ecPointFromBytes(curveOfIdentifier(children(algorithm)[1]), body);
+    const { curve, encoding } = curveOfIdentifier(children(algorithm)[1]);
+    const elliptic = ecPointFromBytes(curve, body);
     if (elliptic === null) throw new DerError('invalid curve point');
-    return { algorithm: 'ecdsa', material: ecPublicToMaterial(elliptic.curve, elliptic.point) };
+    return { algorithm: 'ecdsa', material: ecPublicToMaterial(curve, elliptic.point), ...carriedEncoding({ ...encoding, pointForm: pointFormOf(body) }) };
   }
   if (oid === OID.ed25519) return { algorithm: 'ed25519', material: `ed25519-pub:${bytesToHex(body)}` };
   if (oid === OID.dsa) {

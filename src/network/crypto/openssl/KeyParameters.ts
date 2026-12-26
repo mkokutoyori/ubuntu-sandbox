@@ -1,17 +1,19 @@
 import type { DhParameters } from '@/crypto/dh/keys';
 import type { DsaDomain, DsaGenerationProof } from '@/crypto/dsa';
 import { fileTextToBytes } from '@/crypto/encoding';
-import { oidValue, parseDer } from '@/network/pki/der/Asn1';
+import { oidValue, parseDer, TAG } from '@/network/pki/der/Asn1';
+import { NAMED_CURVE_ENCODING, type EcEncoding } from '@/network/pki/der/EcEncoding';
+import { curveOfIdentifier } from '@/network/pki/der/X509Der';
 import { armourDer, derFromPem, dhParametersToPem, dsaParametersToPem, isDerText, pemToDhParameters, pemToDsaParameters, splitPemChain } from '@/network/pki/pem';
 import { dsaParametersText } from './KeyText';
-import { curveOfIdentifier, curveParameters, curveParametersText, type OpenSslCurve } from './OpenSslCurves';
+import { curveOfEngine, curveWithIdentifier, curveParameters, curveParametersText, type OpenSslCurve } from './OpenSslCurves';
 import { dhParametersText } from './OpenSslDhText';
 import { DECODE_UNSUPPORTED, storeOpenFailed, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import type { OpenSslHost } from './OpenSslHost';
 import { loaded, refused, type Loaded } from './OpenSslIo';
 
 export type KeyParameters =
-  | { readonly kind: 'EC'; readonly curve: OpenSslCurve }
+  | { readonly kind: 'EC'; readonly curve: OpenSslCurve; readonly encoding: EcEncoding }
   | { readonly kind: 'DH'; readonly parameters: DhParameters; readonly proof?: DsaGenerationProof }
   | { readonly kind: 'DSA'; readonly domain: DsaDomain; readonly proof?: DsaGenerationProof };
 
@@ -22,8 +24,13 @@ export const NO_SUPPORTED_DATA = (type: string): QueuedError => ({
 
 function ellipticCurve(der: string): KeyParameters | null {
   try {
-    const curve = curveOfIdentifier(oidValue(parseDer(fileTextToBytes(der))));
-    return curve === null ? null : { kind: 'EC', curve };
+    const node = parseDer(fileTextToBytes(der));
+    if (node.tag === TAG.SEQUENCE) {
+      const { curve, encoding } = curveOfIdentifier(node);
+      return { kind: 'EC', curve: curveOfEngine(curve), encoding };
+    }
+    const curve = curveWithIdentifier(oidValue(node));
+    return curve === null ? null : { kind: 'EC', curve, encoding: NAMED_CURVE_ENCODING };
   } catch { return null; }
 }
 
@@ -67,13 +74,13 @@ export function loadKeyParameters<K extends KeyParameters['kind']>(
 }
 
 export function keyParametersContent(parameters: KeyParameters, asDer: boolean): string {
-  if (parameters.kind === 'EC') return curveParameters(parameters.curve.oid, asDer);
+  if (parameters.kind === 'EC') return curveParameters(parameters.curve, parameters.encoding, asDer);
   const pem = parameters.kind === 'DH' ? dhParametersToPem(parameters.parameters) : dsaParametersToPem(parameters.domain);
   return asDer ? derFromPem(pem) ?? '' : pem;
 }
 
 export function keyParametersText(parameters: KeyParameters, indent = 0): string {
-  if (parameters.kind === 'EC') return curveParametersText(parameters.curve);
+  if (parameters.kind === 'EC') return curveParametersText(parameters.curve, parameters.encoding);
   if (parameters.kind === 'DH') return `${dhParametersText(parameters.parameters, indent, parameters.proof)}\n`;
   return dsaParametersText(parameters.domain, parameters.proof).map((row) => `${row}\n`).join('');
 }

@@ -68,9 +68,27 @@ export function ecPointFromBytes(curve: NistCurve, bytes: Uint8Array): EcPublic 
     const point = curve.decodePoint(bytes);
     return point === null ? null : { curve, point };
   }
+  if (bytes[0] === 0x06 || bytes[0] === 0x07) {
+    const point = curve.decodePoint(Uint8Array.of(0x04, ...bytes.slice(1)));
+    return point === null || Number(point.y & 1n) !== (bytes[0] & 1) ? null : { curve, point };
+  }
   if (bytes.length !== 1 + curve.fieldBytes || (bytes[0] !== 0x02 && bytes[0] !== 0x03)) return null;
   const point = curve.decompress(fromHex(bytesToHex(bytes.slice(1))), bytes[0] === 0x03);
   return point === null ? null : { curve, point };
+}
+
+export interface CurveDomain { readonly p: bigint; readonly a: bigint; readonly b: bigint; readonly order: bigint }
+
+export function curveOfDomain({ p, a, b, order }: CurveDomain): NistCurve | undefined {
+  return CURVES.find((curve) => curve.domain.p === p && curve.domain.a === a && curve.domain.b === b && curve.order === order);
+}
+
+export function curveGenerator({ domain }: NistCurve): CurvePoint {
+  return { x: domain.gx, y: domain.gy };
+}
+
+export function isGenerator({ curve, point }: EcPublic): boolean {
+  return point.x === curve.domain.gx && point.y === curve.domain.gy;
 }
 
 export function curveNamed(name: string): NistCurve | undefined {

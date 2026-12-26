@@ -1,11 +1,12 @@
 import { hexToBytes } from '@/crypto/encoding';
 import { modInverse, modPow } from '@/crypto/rsa/rsa';
 import { ed25519PrivateToMaterial, materialToEd25519Seed, materialToX25519Scalar, x25519PrivateToMaterial, type PkiPrivateKey, type PkiPublicKey } from '../PkiKeyPair';
-import { der, children, parseDer, integerMagnitude, integerValue, oidValue, unsignedIntegerBytes, contextTag, DerError } from './Asn1';
-import { ecPointBytes, ecPrivateToMaterial, materialToEcPrivate, materialToEcPublic, type NistCurve } from '@/crypto/ecc';
+import { der, children, parseDer, bitStringBytes, integerMagnitude, integerValue, oidValue, unsignedIntegerBytes, contextTag, DerError } from './Asn1';
+import { carriedEncoding, encodedPoint, NAMED_CURVE_ENCODING, pointFormOf } from './EcEncoding';
+import { ecPrivateToMaterial, materialToEcPrivate, materialToEcPublic } from '@/crypto/ecc';
 import { dsaPrivateKeyOf, dsaPrivateToMaterial, materialToDsaPrivate } from '@/crypto/dsa';
 import { dhPrivateKeyOf, dhPrivateToMaterial, materialToDhPrivate } from '@/crypto/dh/keys';
-import { curveIdentifier, curveOfIdentifier, dhAlgorithm, dhParametersFrom, isDhIdentifier, dsaAlgorithm, dsaDomainFrom, ecAlgorithm, OID, positiveInteger, positiveValue, encodeSubjectPublicKeyInfo, decodeSubjectPublicKeyInfo } from './X509Der';
+import { curveIdentifier, curveOfIdentifier, dhAlgorithm, dhParametersFrom, isDhIdentifier, dsaAlgorithm, dsaDomainFrom, ecAlgorithm, OID, positiveInteger, positiveValue, encodeSubjectPublicKeyInfo, decodeSubjectPublicKeyInfo, type CurveChoice } from './X509Der';
 
 function bytesToBig(bytes: Uint8Array): bigint {
   let value = 0n;
@@ -57,7 +58,7 @@ function integerOf(value: bigint): Uint8Array {
   return unsignedIntegerBytes(bigToBytes(value));
 }
 
-export function encodeRsaPrivateKeyPkcs1(material: string): Uint8Array {
+export function encodeRsaPrivateKeyPkcs1({ material }: Pick<PkiPrivateKey, 'material'>): Uint8Array {
   const { n, e, d } = rsaParts(material);
   const { p, q } = recoverRsaPrimes(n, e, d);
   return der.sequence(
@@ -79,25 +80,32 @@ export function decodeRsaPrivateKeyPkcs1(bytes: Uint8Array): PkiPrivateKey {
   return { algorithm: 'rsa', material: `rsa-priv:${pad(n)}:${e.toString(16)}:${pad(d)}` };
 }
 
-export function encodeEcPrivateKeySec1(material: string): Uint8Array {
+function ecPrivateKey({ material, encoding = NAMED_CURVE_ENCODING }: PkiPrivateKey, withParameters: boolean): Uint8Array {
   const elliptic = materialToEcPrivate(material);
   if (elliptic === null) throw new DerError('not an EC private key');
   return der.sequence(
     der.integer(1n), der.octetString(hexToBytes(material.split(':')[1])),
-    der.explicit(0, curveIdentifier(elliptic.curve)),
-    der.explicit(1, der.bitString(ecPointBytes(elliptic))),
+    ...(withParameters ? [der.explicit(0, curveIdentifier(elliptic.curve, encoding))] : []),
+    ...(encoding.withPublicKey ? [der.explicit(1, der.bitString(encodedPoint(elliptic, encoding.pointForm)))] : []),
   );
 }
 
-export function decodeEcPrivateKeySec1(bytes: Uint8Array, known?: NistCurve): PkiPrivateKey {
+export const encodeEcPrivateKeySec1 = (key: PkiPrivateKey): Uint8Array => ecPrivateKey(key, true);
+
+export function decodeEcPrivateKeySec1(bytes: Uint8Array, known?: CurveChoice): PkiPrivateKey {
   const fields = children(parseDer(bytes));
   const parameters = fields.find((field) => field.tag === contextTag(0, true));
-  const curve = parameters === undefined ? known : curveOfIdentifier(children(parameters)[0]);
-  if (curve === undefined) throw new DerError('EC private key without its curve');
-  return { algorithm: 'ecdsa', material: ecPrivateToMaterial(curve, bytesToBig(fields[1].content)) };
+  const point = fields.find((field) => field.tag === contextTag(1, true));
+  const choice = parameters === undefined ? known : curveOfIdentifier(children(parameters)[0]);
+  if (choice === undefined) throw new DerError('EC private key without its curve');
+  const encoding = {
+    ...choice.encoding, withPublicKey: point !== undefined,
+    pointForm: point === undefined ? choice.encoding.pointForm : pointFormOf(bitStringBytes(children(point)[0]).bytes),
+  };
+  return { algorithm: 'ecdsa', material: ecPrivateToMaterial(choice.curve, bytesToBig(fields[1].content)), ...carriedEncoding(encoding) };
 }
 
-export function encodeDsaPrivateKey(material: string): Uint8Array {
+export function encodeDsaPrivateKey({ material }: PkiPrivateKey): Uint8Array {
   const key = materialToDsaPrivate(material);
   if (key === null) throw new DerError('not a DSA private key');
   return der.sequence(der.integer(0n), ...[key.p, key.q, key.g, key.y, key.x].map(positiveInteger));
@@ -112,7 +120,7 @@ export function decodeDsaPrivateKey(bytes: Uint8Array): PkiPrivateKey {
 
 export function encodePrivateKeyPkcs8(key: PkiPrivateKey): Uint8Array {
   if (key.algorithm === 'rsa') {
-    return der.sequence(der.integer(0n), der.sequence(der.oid(OID.rsaEncryption), der.null()), der.octetString(encodeRsaPrivateKeyPkcs1(key.material)));
+    return der.sequence(der.integer(0n), der.sequence(der.oid(OID.rsaEncryption), der.null()), der.octetString(encodeRsaPrivateKeyPkcs1(key)));
   }
   const discrete = materialToDsaPrivate(key.material);
   if (discrete !== null) return der.sequence(der.integer(0n), dsaAlgorithm(discrete), der.octetString(positiveInteger(discrete.x)));
@@ -122,7 +130,7 @@ export function encodePrivateKeyPkcs8(key: PkiPrivateKey): Uint8Array {
   if (scalar !== null) return der.sequence(der.integer(0n), der.sequence(der.oid(OID.x25519)), der.octetString(der.octetString(scalar)));
   const seed = materialToEd25519Seed(key.material);
   if (seed !== null) return der.sequence(der.integer(0n), der.sequence(der.oid(OID.ed25519)), der.octetString(der.octetString(seed)));
-  return der.sequence(der.integer(0n), ecAlgorithm(materialToEcPublic(key.material)!.curve), der.octetString(encodeEcPrivateKeySec1(key.material)));
+  return der.sequence(der.integer(0n), ecAlgorithm(materialToEcPublic(key.material)!.curve, key.encoding), der.octetString(ecPrivateKey(key, false)));
 }
 
 export function decodePrivateKeyPkcs8(bytes: Uint8Array): PkiPrivateKey {

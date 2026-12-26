@@ -1,8 +1,10 @@
 import { bytesToFileText } from '@/crypto/encoding';
-import { curveNamed, type NistCurve } from '@/crypto/ecc';
+import { curveGenerator, curveNamed, type NistCurve } from '@/crypto/ecc';
 import { der } from '@/network/pki/der/Asn1';
 import { objectByIdentifier, objectByText } from '@/network/pki/der/objectIdentifiers';
+import { curveSeed, encodedPoint, explicitCurveParameters, NAMED_CURVE_ENCODING, type EcEncoding } from '@/network/pki/der/EcEncoding';
 import { armourDer } from '@/network/pki/pem';
+import { bytesSection, labeledBignumLines } from './OpenSslText';
 
 interface BuiltinCurve { readonly name: string; readonly comment: string }
 
@@ -124,7 +126,7 @@ export function openSslCurve(name: string): OpenSslCurve | null {
   return curve === undefined ? null : described(curve);
 }
 
-export function curveOfIdentifier(oid: string): OpenSslCurve | null {
+export function curveWithIdentifier(oid: string): OpenSslCurve | null {
   const name = objectByIdentifier(oid)?.shortName;
   return name === undefined ? null : openSslCurve(name);
 }
@@ -134,20 +136,30 @@ export function curveOfEngine(engine: NistCurve): OpenSslCurve {
   return openSslCurve(name)!;
 }
 
-export function curveTrailer(engine: NistCurve): string[] {
-  const { name, nist } = curveOfEngine(engine);
-  return [`ASN1 OID: ${name}`, ...(nist === null ? [] : [`NIST CURVE: ${nist}`])];
-}
-
 export function curveListing(): string {
   return BUILTIN_CURVES.map(({ name, comment }) => `  ${name.padEnd(10)}: ${comment}\n`).join('');
 }
 
-export function curveParameters(oid: string, asDer: boolean): string {
-  const encoded = bytesToFileText(der.oid(oid));
+export function curveParameters({ oid, engine }: OpenSslCurve, encoding: EcEncoding, asDer: boolean): string {
+  const encoded = bytesToFileText(encoding.explicit && engine !== null ? explicitCurveParameters(engine, encoding) : der.oid(oid));
   return asDer ? encoded : armourDer(encoded, 'EC PARAMETERS');
 }
 
-export function curveParametersText(curve: OpenSslCurve): string {
-  return [`EC-Parameters: (${curve.bits} bit)`, `ASN1 OID: ${curve.name}`, ...(curve.nist === null ? [] : [`NIST CURVE: ${curve.nist}`])].map((line) => `${line}\n`).join('');
+function explicitTrailer(engine: NistCurve, { generatorForm, withSeed }: EcEncoding): string[] {
+  const { p, a, b } = engine.domain;
+  const seed = withSeed ? curveSeed(engine) : null;
+  return [
+    'Field Type: prime-field', ...labeledBignumLines('Prime:', p), ...labeledBignumLines('A:   ', a), ...labeledBignumLines('B:   ', b),
+    ...bytesSection(`Generator (${generatorForm}):`, encodedPoint({ curve: engine, point: curveGenerator(engine) }, generatorForm)),
+    ...labeledBignumLines('Order: ', engine.order), ...labeledBignumLines('Cofactor: ', 1n), ...(seed === null ? [] : bytesSection('Seed:', seed)),
+  ];
+}
+
+export function curveTrailer({ name, nist, engine }: OpenSslCurve, encoding: EcEncoding = NAMED_CURVE_ENCODING): string[] {
+  if (encoding.explicit && engine !== null) return explicitTrailer(engine, encoding);
+  return [`ASN1 OID: ${name}`, ...(nist === null ? [] : [`NIST CURVE: ${nist}`])];
+}
+
+export function curveParametersText(curve: OpenSslCurve, encoding: EcEncoding): string {
+  return [`EC-Parameters: (${curve.bits} bit)`, ...curveTrailer(curve, encoding)].map((line) => `${line}\n`).join('');
 }

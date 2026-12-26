@@ -165,3 +165,23 @@ export function generatePrime(bits: number, search: PrimeSearch = {}): bigint {
     }
   }
 }
+
+export function squareRoot(value: bigint, prime: bigint): bigint | null {
+  if (value === 0n) return 0n;
+  if (modPow(value, (prime - 1n) / 2n, prime) !== 1n) return null;
+  let [odd, twos] = [prime - 1n, 0n];
+  while ((odd & 1n) === 0n) { odd >>= 1n; twos++; }
+  let nonResidue = 2n;
+  while (modPow(nonResidue, (prime - 1n) / 2n, prime) === 1n) nonResidue++;
+  let step = modPow(nonResidue, odd, prime);
+  let root = modPow(value, (odd + 1n) / 2n, prime);
+  let rest = modPow(value, odd, prime);
+  while (rest !== 1n) {
+    let exponent = 0n;
+    for (let power = rest; power !== 1n; exponent++) power = (power * power) % prime;
+    const factor = modPow(step, 1n << (twos - exponent - 1n), prime);
+    [twos, step] = [exponent, (factor * factor) % prime];
+    [root, rest] = [(root * factor) % prime, (rest * step) % prime];
+  }
+  return root;
+}

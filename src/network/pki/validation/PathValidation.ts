@@ -285,6 +285,7 @@ export class PathValidation {
       if (expected === 'any') this.failWhen(strict && grade !== 1 && grade !== 0, VERIFY_ERROR.INVALID_CA, depth);
       else if (expected === 'end-entity') this.failWhen(grade !== 0, VERIFY_ERROR.INVALID_NON_CA, depth);
       else this.failWhen(grade === 0 || ((depth + 1 < this.chain.length || strict) && grade !== 1), VERIFY_ERROR.INVALID_CA, depth);
+      this.failWhen(this.chain.length > 1 && facts.certificate.publicKey.encoding?.explicit === true, VERIFY_ERROR.EC_KEY_EXPLICIT_PARAMS, depth);
       if (strict && this.chain.length > 1) this.checkStrictly(facts, depth);
       if (purpose !== undefined) this.checkPurpose(facts, depth, purpose, expected === 'authority');
       this.failWhen(depth > 1 && facts.pathLength !== null && length > facts.pathLength + proxyLength, VERIFY_ERROR.PATH_LENGTH_EXCEEDED, depth);

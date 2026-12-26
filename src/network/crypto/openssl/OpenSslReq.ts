@@ -421,7 +421,7 @@ export function runReq(host: OpenSslHost, argv: readonly string[]): OpenSslResul
 
   const subjectOf = certificate ?? request!;
   const rsa = materialToPublicKey(subjectOf.publicKey.material);
-  let content = printedKey;
+  let content = '';
   if (line.has('pubkey')) content += publicKeyToPem(request!.publicKey);
   if (line.has('text')) content += (certificate === null ? certificateRequestText(request!, nameText, view) : certificateText(certificate, nameText, view)).map((row) => `${row}\n`).join('');
   if (line.has('subject')) content += titledName('subject=', certificate === null ? requestSubjectNode(request!) : parseDer(subjectNameDerOf(certificate)), style);
@@ -431,8 +431,9 @@ export function runReq(host: OpenSslHost, argv: readonly string[]): OpenSslResul
       : line.has('newhdr') ? csrToPem(request!).replace(/(BEGIN|END) /g, '$1 NEW ') : csrToPem(request!);
     content += line.wantsDer() ? derFromPem(pem) ?? '' : pem;
   }
-  if (content === '') return { output: '', stderr: notices.join('\n'), exitCode: 0 };
+  if (content === '') return { output: printedKey, stderr: notices.join('\n'), exitCode: 0 };
   const path = line.value('out');
   const appended = path !== undefined && path === keyOut ? host.readFile(path) ?? '' : '';
-  return finishWith(host, { path, mode: line.wantsDer() ? 'binary' : 'text' }, appended + content, notices.join('\n'));
+  const written = finishWith(host, { path, mode: line.wantsDer() ? 'binary' : 'text' }, appended + content, notices.join('\n'));
+  return { ...written, output: printedKey + written.output };
 }

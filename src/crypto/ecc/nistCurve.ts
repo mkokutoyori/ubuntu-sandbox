@@ -1,6 +1,7 @@
 import type { HashAlgorithm } from '../hash';
 import { hmac } from '@/crypto/mac';
 import { concatBytes } from '@/crypto/encoding';
+import { squareRoot } from '@/crypto/numbers/primes';
 
 export interface CurvePoint { readonly x: bigint; readonly y: bigint }
 
@@ -71,6 +72,10 @@ export class NistCurve {
     this.hash = parameters.hash;
     this.fieldBytes = Math.ceil(parameters.orderBits / 8);
     this.base = [parameters.gx, parameters.gy, 1n];
+  }
+
+  get domain(): { readonly p: bigint; readonly a: bigint; readonly b: bigint; readonly gx: bigint; readonly gy: bigint } {
+    return { p: this.p, a: this.a, b: this.b, gx: this.base[0], gy: this.base[1] };
   }
 
   private double(point: Jacobian): Jacobian {
@@ -229,15 +234,9 @@ export class NistCurve {
 
   decompress(x: bigint, odd: boolean): CurvePoint | null {
     const { p } = this;
-    if (x >= p || p % 4n !== 3n) return null;
-    const square = mod(x * x * x + this.a * x + this.b, p);
-    let root = 1n;
-    let base = square;
-    for (let exponent = (p + 1n) / 4n; exponent > 0n; exponent >>= 1n) {
-      if (exponent & 1n) root = mod(root * base, p);
-      base = mod(base * base, p);
-    }
-    if (mod(root * root, p) !== square) return null;
+    if (x >= p) return null;
+    const root = squareRoot(mod(x * x * x + this.a * x + this.b, p), p);
+    if (root === null || (root === 0n && odd)) return null;
     return { x, y: ((root & 1n) === 1n) === odd ? root : p - root };
   }
 

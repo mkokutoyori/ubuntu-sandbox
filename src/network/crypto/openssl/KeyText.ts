@@ -1,22 +1,17 @@
 import { materialToDhPrivate, materialToDhPublic, type DhParameters } from '@/crypto/dh/keys';
 import { namedGroupOf } from '@/crypto/dh/modp';
 import { materialToDsaPrivate, materialToDsaPublic, type DsaDomain, type DsaGenerationProof } from '@/crypto/dsa';
-import { ecPointBytes, materialToEcPrivate, materialToEcPublic } from '@/crypto/ecc';
+import { materialToEcPrivate, materialToEcPublic, type EcPublic } from '@/crypto/ecc';
 import { hexToBytes } from '@/crypto/encoding';
 import { bitLength } from '@/crypto/numbers/primes';
 import { materialToPrivateKey, materialToPublicKey, modInverse } from '@/crypto/rsa';
+import { encodedPoint, NAMED_CURVE_ENCODING } from '@/network/pki/der/EcEncoding';
 import { recoverRsaPrimes } from '@/network/pki/der/KeyDer';
 import {
   materialToEd25519Public, materialToEd25519Seed, materialToX25519Point, materialToX25519Scalar, type PkiPrivateKey, type PkiPublicKey,
 } from '@/network/pki/PkiKeyPair';
-import { curveTrailer } from './OpenSslCurves';
-import { colonHexLines, labeledBignumLines } from './OpenSslText';
-
-const VALUE_INDENT = '    ';
-
-function bytesSection(label: string, bytes: Uint8Array): string[] {
-  return [`${label}:`, ...colonHexLines(bytes, 15, VALUE_INDENT)];
-}
+import { curveOfEngine, curveTrailer } from './OpenSslCurves';
+import { bytesSection, labeledBignumLines } from './OpenSslText';
 
 export function fieldParametersLines({ prime, generator, subprime }: DhParameters, proof?: DsaGenerationProof): string[] {
   const group = namedGroupOf(prime, generator);
@@ -28,7 +23,7 @@ export function fieldParametersLines({ prime, generator, subprime }: DhParameter
 }
 
 function proofLines({ seed, counter, h, index }: DsaGenerationProof): string[] {
-  return [...bytesSection('SEED', seed), ...(index === null ? [] : [`gindex: ${index}`]), `pcounter: ${counter}`, ...(h === null ? [] : [`h: ${h}`])];
+  return [...bytesSection('SEED:', seed), ...(index === null ? [] : [`gindex: ${index}`]), `pcounter: ${counter}`, ...(h === null ? [] : [`h: ${h}`])];
 }
 
 const domainLines = ({ p, q, g }: DsaDomain, proof?: DsaGenerationProof): string[] => fieldParametersLines({ prime: p, subprime: q, generator: g }, proof);
@@ -37,15 +32,19 @@ export function dsaParametersText(domain: DsaDomain, proof?: DsaGenerationProof)
   return [`DSA-Parameters: (${bitLength(domain.p)} bit)`, ...domainLines(domain, proof)];
 }
 
+function ellipticLines(elliptic: EcPublic, { encoding = NAMED_CURVE_ENCODING }: PkiPublicKey): string[] {
+  return [...bytesSection('pub:', encodedPoint(elliptic, encoding.pointForm)), ...curveTrailer(curveOfEngine(elliptic.curve), encoding)];
+}
+
 export function publicKeyText(key: PkiPublicKey): string[] {
   const rsa = materialToPublicKey(key.material);
   if (rsa !== null) {
     return [`Public-Key: (${bitLength(rsa.n)} bit)`, ...labeledBignumLines('Modulus:', rsa.n), ...labeledBignumLines('Exponent:', rsa.e)];
   }
   const edwards = materialToEd25519Public(key.material);
-  if (edwards !== null) return ['ED25519 Public-Key:', ...bytesSection('pub', edwards)];
+  if (edwards !== null) return ['ED25519 Public-Key:', ...bytesSection('pub:', edwards)];
   const montgomery = materialToX25519Point(key.material);
-  if (montgomery !== null) return ['X25519 Public-Key:', ...bytesSection('pub', montgomery)];
+  if (montgomery !== null) return ['X25519 Public-Key:', ...bytesSection('pub:', montgomery)];
   const exchange = materialToDhPublic(key.material);
   if (exchange !== null) {
     return [`DH Public-Key: (${bitLength(exchange.prime)} bit)`, ...labeledBignumLines('public-key:', exchange.y), ...fieldParametersLines(exchange)];
@@ -54,7 +53,7 @@ export function publicKeyText(key: PkiPublicKey): string[] {
   if (discrete !== null) return [`Public-Key: (${bitLength(discrete.p)} bit)`, ...labeledBignumLines('pub: ', discrete.y), ...domainLines(discrete)];
   const elliptic = materialToEcPublic(key.material);
   if (elliptic === null) return [];
-  return [`Public-Key: (${elliptic.curve.orderBits} bit)`, ...bytesSection('pub', ecPointBytes(elliptic)), ...curveTrailer(elliptic.curve)];
+  return [`Public-Key: (${elliptic.curve.orderBits} bit)`, ...ellipticLines(elliptic, key)];
 }
 
 export function privateKeyText(key: PkiPrivateKey): string[] {
@@ -71,9 +70,9 @@ export function privateKeyText(key: PkiPrivateKey): string[] {
   }
   const seed = materialToEd25519Seed(key.material);
   const edwards = materialToEd25519Public(key.material);
-  if (seed !== null && edwards !== null) return ['ED25519 Private-Key:', ...bytesSection('priv', seed), ...bytesSection('pub', edwards)];
+  if (seed !== null && edwards !== null) return ['ED25519 Private-Key:', ...bytesSection('priv:', seed), ...bytesSection('pub:', edwards)];
   const [scalar, montgomery] = [materialToX25519Scalar(key.material), materialToX25519Point(key.material)];
-  if (scalar !== null && montgomery !== null) return ['X25519 Private-Key:', ...bytesSection('priv', scalar), ...bytesSection('pub', montgomery)];
+  if (scalar !== null && montgomery !== null) return ['X25519 Private-Key:', ...bytesSection('priv:', scalar), ...bytesSection('pub:', montgomery)];
   const exchange = materialToDhPrivate(key.material);
   if (exchange !== null) {
     return [
@@ -90,8 +89,8 @@ export function privateKeyText(key: PkiPrivateKey): string[] {
   const elliptic = materialToEcPrivate(key.material);
   if (elliptic === null) return [];
   return [
-    `Private-Key: (${elliptic.curve.orderBits} bit)`, ...bytesSection('priv', hexToBytes(key.material.split(':')[1])),
-    ...bytesSection('pub', ecPointBytes(elliptic)), ...curveTrailer(elliptic.curve),
+    `Private-Key: (${elliptic.curve.orderBits} bit)`, ...bytesSection('priv:', hexToBytes(key.material.split(':')[1])),
+    ...ellipticLines(elliptic, key),
   ];
 }
 

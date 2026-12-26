@@ -200,12 +200,12 @@ export function pemToCertChain(pem: string): X509Certificate[] {
  */
 export function privateKeyToPem(key: PkiPrivateKey, traditional = false): string {
   const form = traditional ? traditionalFormOf(key) : null;
-  return form === null ? armourBytes('PRIVATE KEY', encodePrivateKeyPkcs8(key)) : armourBytes(form.label, form.encode(key.material));
+  return form === null ? armourBytes('PRIVATE KEY', encodePrivateKeyPkcs8(key)) : armourBytes(form.label, form.encode(key));
 }
 
 interface TraditionalForm {
   readonly label: Extract<PemLabel, 'RSA PRIVATE KEY' | 'EC PRIVATE KEY' | 'DSA PRIVATE KEY'>;
-  readonly encode: (material: string) => Uint8Array;
+  readonly encode: (key: PkiPrivateKey) => Uint8Array;
   readonly decode: (bytes: Uint8Array) => PkiPrivateKey;
 }
 
@@ -274,7 +274,7 @@ export function traditionalEncryptedKeyToPem(
   const form = traditionalFormOf(key);
   if (form === null) throw new Error(`no traditional form for a ${key.algorithm} key`);
   const { label } = form;
-  const body = bytesToBase64(spec.seal(derived, iv, form.encode(key.material)));
+  const body = bytesToBase64(spec.seal(derived, iv, form.encode(key)));
   const lines = body.match(/.{1,64}/g) ?? [];
   return `-----BEGIN ${label}-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: ${name},${bytesToHex(iv).toUpperCase()}\n\n${lines.join('\n')}\n-----END ${label}-----\n`;
 }

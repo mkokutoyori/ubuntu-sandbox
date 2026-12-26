@@ -21,6 +21,7 @@ export function colonHexLines(bytes: Uint8Array, perLine: number, indent: string
 }
 
 export function labeledBignumLines(label: string, value: bigint): string[] {
+  if (value === 0n) return [`${label} 0`];
   if (value < 0x10000000000000000n) return [`${label} ${value.toString()} (0x${value.toString(16)})`];
   return [label, ...colonHexLines(signedMagnitude(value.toString(16)), 15, '    ')];
 }
@@ -123,4 +124,8 @@ export function continuedHex(bytes: Uint8Array): string {
   const rows = Array.from({ length: Math.ceil(bytes.length / OCTETS_BY_LINE) }, (_, row) =>
     bytesToHex(bytes.slice(row * OCTETS_BY_LINE, (row + 1) * OCTETS_BY_LINE)).toUpperCase());
   return rows.length === 0 ? '0' : rows.join('\\\n');
+}
+
+export function bytesSection(label: string, bytes: Uint8Array): string[] {
+  return [label, ...colonHexLines(bytes, 15, '    ')];
 }

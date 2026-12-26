@@ -3,9 +3,11 @@ import type { DhParameters } from '@/crypto/dh/keys';
 import { generateDsaDomain, type DsaDomain, type DsaGenerationMethod, type DsaGenerationProof } from '@/crypto/dsa';
 import { generatePrime, type PrimeGenerationEvent } from '@/crypto/numbers/primes';
 import { PkiKeyPair } from '@/network/pki/PkiKeyPair';
+import { NAMED_CURVE_ENCODING } from '@/network/pki/der/EcEncoding';
+import { generatedKeyEncoding, isParameterEncoding } from './EcEncodingOptions';
 import type { KeyParameters } from './KeyParameters';
 import { LIBRARY, namedError } from './namedErrors';
-import { openSslCurve, type OpenSslCurve } from './OpenSslCurves';
+import { openSslCurve } from './OpenSslCurves';
 import { findDigest } from './OpenSslDigests';
 import { controlNotSupported, fetchUnsupported, KEY_SIZE_TOO_SMALL, type QueuedError } from './OpenSslErrorQueue';
 import { LARGEST_COMPUTED_SAFE_PRIME } from './OpenSslPrime';
@@ -39,6 +41,9 @@ const OTHER_CONGRUENCE = { modulus: 12n, remainder: 11n };
 export const INVALID_CURVE: QueuedError = {
   code: 0x0800008d, library: 'elliptic curve routines', routine: 'group_new_from_name', reason: 'invalid curve', file: '../crypto/ec/ec_lib.c', line: 1491,
 };
+const INVALID_FORM: QueuedError = {
+  code: 0x08000068, library: 'elliptic curve routines', routine: 'ossl_ec_group_set_params', reason: 'invalid form', file: '../crypto/ec/ec_lib.c', line: 1518,
+};
 const NOT_INITIALIZED = namedError(LIBRARY.evp, 'initialization error', 'gen_init', '../crypto/evp/pmeth_gn.c', 52);
 const INVALID_VALUE = namedError(LIBRARY.evp, 'invalid value', 'fix_dh_nid5114', '../crypto/evp/ctrl_params_translate.c', 1141);
 
@@ -66,12 +71,19 @@ export function generateSafePrimeParameters(
   return { prime: generatePrime(bits, { safe: true, congruence, random, progress }), generator: BigInt(generator) };
 }
 
+type EllipticParameters = Extract<KeyParameters, { readonly kind: 'EC' }>;
+
+export function ellipticKeyPair({ curve, encoding }: EllipticParameters): PkiKeyPair | null {
+  return curve.engine === null ? null : PkiKeyPair.generate('ecdsa', undefined, undefined, curve.engine, generatedKeyEncoding(encoding));
+}
+
 interface GeneratedDomain { readonly kind: 'DSA'; readonly domain: DsaDomain; readonly proof: DsaGenerationProof }
 
 interface Settings {
   bits: number;
   subprimeBits: number;
   curve: string | null;
+  parametersEncoding: string;
   digest: string | null;
   method: DsaGenerationMethod | 'generator' | undefined;
   generator: number;
@@ -80,7 +92,7 @@ interface Settings {
 
 export class KeyGeneration {
   private readonly settings: Settings = {
-    bits: DEFAULT_PRIME_BITS, subprimeBits: DEFAULT_SUBPRIME_BITS, curve: null, digest: null, method: undefined, generator: 2, group: null,
+    bits: DEFAULT_PRIME_BITS, subprimeBits: DEFAULT_SUBPRIME_BITS, curve: null, parametersEncoding: 'named_curve', digest: null, method: undefined, generator: 2, group: null,
   };
 
   private constructor(readonly type: GeneratedKeyType, private readonly forParameters: boolean, private readonly given: KeyParameters | null) {}
@@ -116,7 +128,7 @@ export class KeyGeneration {
   private applied(name: string, value: string, given: string): GenerationProblem | null | undefined {
     switch (this.type) {
       case 'RSA': return this.setRsa(name, value, given);
-      case 'EC': return this.setCurve(name, value, given);
+      case 'EC': return this.setCurve(name, value);
       case 'DSA': return this.forParameters ? this.setDsa(name, value) : undefined;
       case 'DH': case 'DHX': return this.setDh(name, value);
       default: return undefined;
@@ -130,9 +142,9 @@ export class KeyGeneration {
       case 'ED25519': return PkiKeyPair.generate('ed25519');
       case 'X25519': return PkiKeyPair.ofX25519(random);
       case 'EC': {
-        const curve = given?.kind === 'EC' ? given.curve : this.curve();
-        if ('errors' in curve) return curve;
-        return curve.engine === null ? { unimplemented: `ec_paramgen_curve:${curve.name}` } : PkiKeyPair.generate('ecdsa', undefined, undefined, curve.engine);
+        const parameters = given?.kind === 'EC' ? given : this.ellipticParameters();
+        if (!('curve' in parameters)) return parameters;
+        return ellipticKeyPair(parameters) ?? { unimplemented: `ec_paramgen_curve:${parameters.curve.name}` };
       }
       case 'DSA': return given?.kind === 'DSA' ? PkiKeyPair.ofDsaDomain(given.domain, random) : { errors: [] };
       default: {
@@ -145,10 +157,7 @@ export class KeyGeneration {
   parameters(random: (length: number) => Uint8Array, progress: GenerationProgress): KeyParameters | GenerationProblem | null {
     const { settings } = this;
     switch (this.type) {
-      case 'EC': {
-        const curve = this.curve();
-        return 'errors' in curve ? curve : { kind: 'EC', curve };
-      }
+      case 'EC': return this.ellipticParameters();
       case 'DSA': return this.generatedDomain(random, progress);
       case 'DH': case 'DHX': {
         if (settings.group !== null) return { kind: 'DH', parameters: this.groupParameters(settings.group) };
@@ -172,9 +181,14 @@ export class KeyGeneration {
     return { prime, generator, ...(this.type === 'DHX' ? { subprime } : {}) };
   }
 
-  private curve(): OpenSslCurve | { readonly errors: readonly QueuedError[] } {
-    const { curve } = this.settings;
-    return curve === null ? { errors: [] } : openSslCurve(curve) ?? { errors: [INVALID_CURVE] };
+  private ellipticParameters(): EllipticParameters | GenerationProblem {
+    const { curve: name, parametersEncoding } = this.settings;
+    const curve = name === null ? null : openSslCurve(name);
+    if (curve === null) return { errors: name === null ? [] : [INVALID_CURVE] };
+    if (!isParameterEncoding(parametersEncoding)) return { errors: [INVALID_FORM] };
+    const explicit = parametersEncoding === 'explicit';
+    if (explicit && curve.engine === null) return { unimplemented: `explicit parameters of ${curve.name}` };
+    return { kind: 'EC', curve, encoding: { ...NAMED_CURVE_ENCODING, explicit } };
   }
 
   private generatedDomain(
@@ -198,9 +212,12 @@ export class KeyGeneration {
     return problem !== null && 'unimplemented' in problem ? { unimplemented: given } : problem;
   }
 
-  private setCurve(name: string, value: string, given: string): GenerationProblem | null | undefined {
+  private setCurve(name: string, value: string): GenerationProblem | null | undefined {
     if (name === 'ec_paramgen_curve') { this.settings.curve = value; return null; }
-    if (name === 'ec_param_enc') return value === 'named_curve' ? null : { unimplemented: given };
+    if (name === 'ec_param_enc') {
+      this.settings.parametersEncoding = value;
+      return null;
+    }
     return undefined;
   }
 

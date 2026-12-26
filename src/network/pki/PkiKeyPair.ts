@@ -36,13 +36,14 @@ import {
   dsaPrivateToMaterial, dsaPublicToMaterial, dsaSign, dsaVerify, generateDsaKey, materialToDsaPrivate, materialToDsaPublic, type DsaDomain,
 } from '@/crypto/dsa';
 import { DIGESTS, signatureScheme, type PkiKeyAlgorithm, type PkiSignatureAlgorithm, type SignatureScheme } from './signatureAlgorithms';
+import { carriedEncoding, NAMED_CURVE_ENCODING, type EcEncoding } from './der/EcEncoding';
 import type { HashAlgorithm } from '@/crypto/hash';
 import { utf8ToBytes, bytesToHex, hexToBytes } from '@/crypto/encoding';
 
 export { signatureAlgorithmOf, type PkiKeyAlgorithm, type PkiSignatureAlgorithm } from './signatureAlgorithms';
 
-export interface PkiPublicKey { readonly algorithm: PkiKeyAlgorithm; readonly material: string }
-export interface PkiPrivateKey { readonly algorithm: PkiKeyAlgorithm; readonly material: string }
+export interface PkiPublicKey { readonly algorithm: PkiKeyAlgorithm; readonly material: string; readonly encoding?: EcEncoding }
+export interface PkiPrivateKey { readonly algorithm: PkiKeyAlgorithm; readonly material: string; readonly encoding?: EcEncoding }
 
 export function ed25519PrivateToMaterial(seed: Uint8Array): string {
   return `ed25519-priv:${bytesToHex(seed)}:${bytesToHex(ed25519PublicKey(seed))}`;
@@ -80,7 +81,7 @@ export function materialToX25519Point(material: string): Uint8Array | null {
 
 export function publicKeyOf(key: PkiPrivateKey): PkiPublicKey {
   if (key.algorithm === 'rsa') return { algorithm: 'rsa', material: publicPartOf(key.material) };
-  if (key.algorithm === 'ecdsa') return { algorithm: 'ecdsa', material: ecPublicPartOf(key.material) };
+  if (key.algorithm === 'ecdsa') return { algorithm: 'ecdsa', material: ecPublicPartOf(key.material), ...(key.encoding === undefined ? {} : { encoding: key.encoding }) };
   if (key.algorithm === 'dsa') return { algorithm: 'dsa', material: dsaPublicToMaterial(materialToDsaPublic(key.material)!) };
   if (key.algorithm === 'dh') return { algorithm: 'dh', material: dhPublicToMaterial(materialToDhPublic(key.material)!) };
   if (key.algorithm === 'x25519') return { algorithm: 'x25519', material: `x25519-pub:${bytesToHex(materialToX25519Point(key.material)!)}` };
@@ -140,13 +141,14 @@ export class PkiKeyPair {
    */
   static generate(
     algorithm: PkiKeyAlgorithm = 'rsa', bits: number = DEFAULT_MODULUS_BITS, progress?: (event: PrimeGenerationEvent) => void, curve: NistCurve = P256,
+    encoding: EcEncoding = NAMED_CURVE_ENCODING,
   ): PkiKeyPair {
     if (algorithm === 'ecdsa') {
       const d = curve.generatePrivateScalar(octetsAleatoires);
       const q = curve.publicKey(d);
       return new PkiKeyPair(
-        { algorithm, material: ecPublicToMaterial(curve, q) },
-        { algorithm, material: ecPrivateToMaterial(curve, d, q) },
+        { algorithm, material: ecPublicToMaterial(curve, q), ...carriedEncoding(encoding) },
+        { algorithm, material: ecPrivateToMaterial(curve, d, q), ...carriedEncoding(encoding) },
       );
     }
     if (algorithm === 'ed25519') {

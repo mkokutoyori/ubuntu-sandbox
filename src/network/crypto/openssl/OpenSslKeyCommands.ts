@@ -3,11 +3,13 @@ import { materialToPublicKey, type PrimeGenerationEvent } from '@/crypto/rsa';
 import { der, unsignedIntegerBytes } from '@/network/pki/der/Asn1';
 import { materialToEcPublic } from '@/crypto/ecc';
 import {
-  curveListing, curveOfEngine, curveParameters, curveParametersText, openSslCurve, type OpenSslCurve,
+  curveListing, curveOfEngine, curveParameters, curveParametersText, openSslCurve,
 } from './OpenSslCurves';
 import {
-  DEFAULT_RSA_BITS, INVALID_CURVE, KeyGeneration, RSA_MAX_MODULUS_BITS, RSA_MIN_MODULUS_BITS, type GenerationProblem,
+  DEFAULT_RSA_BITS, ellipticKeyPair, INVALID_CURVE, KeyGeneration, RSA_MAX_MODULUS_BITS, RSA_MIN_MODULUS_BITS, type GenerationProblem,
 } from './KeyGeneration';
+import { chosenEncoding, encodingChoice, withEncoding } from './EcEncodingOptions';
+import { NAMED_CURVE_ENCODING, type EcEncoding } from '@/network/pki/der/EcEncoding';
 import { keyParametersContent, keyParametersFrom, keyParametersText, loadKeyParameters, NO_SUPPORTED_DATA, type KeyParameters } from './KeyParameters';
 import { privateKeyText, publicKeyText } from './KeyText';
 import { CommandSession, resultOf } from './CommandSession';
@@ -237,7 +239,8 @@ function parametersOfFile(host: OpenSslHost, path: string): KeyParameters | null
   if (parameters !== null) return parameters;
   const key = pemToCert(text)?.publicKey;
   if (key?.algorithm === 'dsa') return { kind: 'DSA', domain: materialToDsaPublic(key.material)! };
-  return key?.algorithm === 'ecdsa' ? { kind: 'EC', curve: curveOfEngine(materialToEcPublic(key.material)!.curve) } : null;
+  return key?.algorithm === 'ecdsa'
+    ? { kind: 'EC', curve: curveOfEngine(materialToEcPublic(key.material)!.curve), encoding: key.encoding ?? NAMED_CURVE_ENCODING } : null;
 }
 
 export function generateRequestKey(host: OpenSslHost, requested: string | undefined, options: readonly string[], defaultBits: number): GeneratedKey {
@@ -312,11 +315,9 @@ export function loadKey(host: OpenSslHost, line: CommandLine, passPhrase: string
   return key.ok === false ? { error: key.error } : { privateKey: key.value, publicKey: publicKeyOf(key.value) };
 }
 
-function unimplementedEncoding(line: CommandLine, form: string, encoding: string): string | null {
-  const conversion = line.value(form);
-  if (conversion !== undefined && conversion !== 'uncompressed') return `${line.prog} -${form} ${conversion}`;
-  const parametersForm = line.value(encoding);
-  return parametersForm !== undefined && parametersForm !== 'named_curve' ? `${line.prog} -${encoding} ${parametersForm}` : null;
+function reencoded({ privateKey, publicKey }: AnyKey, change: (current: EcEncoding | undefined) => EcEncoding): AnyKey {
+  const encoding = change((privateKey ?? publicKey).encoding);
+  return { privateKey: privateKey === null ? null : withEncoding(privateKey, encoding), publicKey: withEncoding(publicKey, encoding) };
 }
 
 export function runPkey(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
@@ -324,8 +325,8 @@ export function runPkey(host: OpenSslHost, argv: readonly string[]): OpenSslResu
   if (parsed.ok === false) return parsed.result;
   const { line } = parsed;
   if (line.rest.length > 0) return line.usageError();
-  const encoding = unimplementedEncoding(line, 'ec_conv_form', 'ec_param_enc');
-  if (encoding !== null) return notImplemented(encoding);
+  const encoding = encodingChoice(line, 'ec_conv_form', 'ec_param_enc');
+  if ('refusal' in encoding) return encoding.refusal;
   const warnings: string[] = [];
   const noout = line.has('noout');
   const asDer = line.wantsDer();
@@ -343,8 +344,11 @@ export function runPkey(host: OpenSslHost, argv: readonly string[]): OpenSslResu
   }
   const pass = passPhrases(host, line.value('passin'), line.value('passout'), 'Error getting passwords');
   if (pass.ok === false) return pass.result;
-  const key = loadKey(host, line, pass.input, 'key', 'Public Key');
-  if ('error' in key) return fail([...warnings, key.error].join('\n'));
+  const loadedKey = loadKey(host, line, pass.input, 'key', 'Public Key');
+  if ('error' in loadedKey) return fail([...warnings, loadedKey.error].join('\n'));
+  const encodes = Object.keys(encoding).length > 0;
+  if (encodes && loadedKey.publicKey.algorithm !== 'ecdsa') return fail(warnings.join('\n'));
+  const key = encodes ? reencoded(loadedKey, (current) => chosenEncoding(encoding, current)) : loadedKey;
   let content = '';
   if (line.has('check') || line.has('pubcheck')) {
     const valid = line.has('check') ? key.privateKey !== null && privateKeyIsConsistent(key.privateKey) : true;
@@ -475,18 +479,13 @@ export const EC_TABLE: OptionTable = {
   ],
 };
 
-export function ecKeyPair(curve: OpenSslCurve): PkiKeyPair {
-  return PkiKeyPair.generate('ecdsa', undefined, undefined, curve.engine ?? undefined);
-}
-
 export function runEc(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   const parsed = parseCommandLine(EC_TABLE, argv);
   if (parsed.ok === false) return parsed.result;
   const { line } = parsed;
   if (line.rest.length > 0) return line.usageError();
-  const encoding = unimplementedEncoding(line, 'conv_form', 'param_enc');
-  if (encoding !== null) return notImplemented(encoding);
-  if (line.has('no_public')) return notImplemented('ec -no_public');
+  const encoding = encodingChoice(line, 'conv_form', 'param_enc');
+  if ('refusal' in encoding) return encoding.refusal;
   const cipher = chosenCipher(host, line, true);
   if (cipher.ok === false) return cipher.result;
   const publicInput = line.has('pubin');
@@ -496,8 +495,9 @@ export function runEc(host: OpenSslHost, argv: readonly string[]): OpenSslResult
   const pass = passPhrases(host, line.value('passin'), line.value('passout'), 'Error getting passwords');
   if (pass.ok === false) return pass.result;
   const messages = ['read EC key'];
-  const key = loadKey(host, line, pass.input, 'private key', 'public key');
-  if ('error' in key) return fail([...messages, key.error, 'unable to load Key'].join('\n'));
+  const loadedKey = loadKey(host, line, pass.input, 'private key', 'public key');
+  if ('error' in loadedKey) return fail([...messages, loadedKey.error, 'unable to load Key'].join('\n'));
+  const key = reencoded(loadedKey, (current) => ({ ...chosenEncoding(encoding, current), withPublicKey: !line.has('no_public') }));
 
   let content = '';
   if (line.has('text')) content += lines(key.privateKey === null ? publicKeyText(key.publicKey) : privateKeyText(key.privateKey));
@@ -505,7 +505,7 @@ export function runEc(host: OpenSslHost, argv: readonly string[]): OpenSslResult
   const asDer = line.wantsDer();
   if (!noout) {
     messages.push('writing EC key');
-    if (line.has('param_out')) content += curveParameters(curveOfEngine(materialToEcPublic(key.publicKey.material)!.curve).oid, asDer);
+    if (line.has('param_out')) content += curveParameters(curveOfEngine(materialToEcPublic(key.publicKey.material)!.curve), key.publicKey.encoding ?? NAMED_CURVE_ENCODING, asDer);
     else if (publicOutput || key.privateKey === null) content += publicContent(key.publicKey, asDer);
     else {
       if (cipher.cipher !== null && pass.output === null) return fail([...messages, NO_OUTPUT_PASS_PHRASE].join('\n'));
@@ -547,8 +547,8 @@ export function runEcparam(host: OpenSslHost, argv: readonly string[]): OpenSslR
   const { line } = parsed;
   if (line.rest.length > 0) return line.usageError();
   if (line.has('list_curves')) return finishWith(host, { path: line.value('out'), mode: 'text' }, curveListing());
-  const encoding = unimplementedEncoding(line, 'conv_form', 'param_enc');
-  if (encoding !== null) return notImplemented(encoding);
+  const chosen = encodingChoice(line, 'conv_form', 'param_enc');
+  if ('refusal' in chosen) return chosen.refusal;
   const name = line.value('name');
   const messages = name === 'secp256r1' ? ['using curve name prime256v1 instead of secp256r1']
     : name === 'secp192r1' ? ['using curve name prime192v1 instead of secp192r1'] : [];
@@ -556,15 +556,17 @@ export function runEcparam(host: OpenSslHost, argv: readonly string[]): OpenSslR
   if (read?.ok === false) return fail(read.error);
   const curve = read === null ? openSslCurve(name!) : read.value.curve;
   if (curve === null) return fail(withErrors(host, [...messages, 'unable to generate key'].join('\n'), [INVALID_CURVE]));
+  const encoding = { ...chosenEncoding(chosen, read?.value.encoding), ...(line.has('no_seed') ? { withSeed: false } : {}) };
+  if (encoding.explicit && curve.engine === null) return notImplemented(`ecparam -name ${curve.name} -param_enc explicit`);
   const generating = line.has('genkey');
   if (generating && curve.engine === null) return notImplemented(`ecparam -name ${curve.name} -genkey`);
   let content = '';
-  if (line.has('text')) content += curveParametersText(curve);
+  if (line.has('text')) content += curveParametersText(curve, encoding);
   if (line.has('check') || line.has('check_named')) messages.push('checking elliptic curve parameters: ok');
   const asDer = line.wantsDer();
-  if (!line.has('noout') && !(asDer && generating)) content += curveParameters(curve.oid, asDer);
+  if (!line.has('noout') && !(asDer && generating)) content += curveParameters(curve, encoding, asDer);
   if (generating) {
-    content += keyContent(host, ecKeyPair(curve).privateKey, { cipher: null, passPhrase: null, traditional: true, der: asDer });
+    content += keyContent(host, ellipticKeyPair({ kind: 'EC', curve, encoding })!.privateKey, { cipher: null, passPhrase: null, traditional: true, der: asDer });
   }
   return finishWith(
     host, { path: line.value('out'), mode: asDer ? 'binary' : 'text', ...(generating ? { ownerOnly: line.prog } : {}) },
