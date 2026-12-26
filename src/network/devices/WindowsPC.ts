@@ -188,6 +188,11 @@ import type { TranscriptPort } from './windows/TranscriptPort';
 import { WindowsShellSession } from './windows/shell/WindowsShellSession';
 import { WindowsUserManager, domainAccountNames, isSystemAccount, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
 import { WindowsSecurityAudit } from './windows/WindowsSecurityAudit';
+import { cmdNbtstat } from './windows/WinNbtstat';
+import type { NetbiosName } from '@/network/netbios/NetbiosNamePacket';
+import {
+  NETBIOS_NAME_PORT, NetbiosNameService, SUFFIX_DOMAIN_CONTROLLERS, SUFFIX_FILE_SERVER, SUFFIX_WORKSTATION, type NetbiosInterface,
+} from '@/network/netbios/NetbiosNameService';
 import { AD_WEB_SERVICES_PORT, closeOnUnreadableRequest, greetWithRpcOverHttp, KPASSWD_PORT, RPC_OVER_HTTP_ENDPOINT_MAPPER_PORT } from './windows/server/ad/domainControllerPorts';
 import { accountNameOf, principalKeyAmong, type PrincipalKey } from './windows/PrincipalName';
 import { createAuditIdentity, SYSTEM_SID, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
@@ -1549,6 +1554,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       addresses: () => this.netbiosAddresses(),
       accept: () => (socket) => this.serveSmb(socket),
     });
+    this.servicePortProjection.declareEndpoint({
+      owner: { image: 'System' },
+      active: () => this.netbiosAddresses().length > 0,
+      endpoint: this.netbiosNames,
+    });
     this.servicePortProjection.declare({
       ports: () => this.winRmPorts('HTTP'),
       owner: { image: 'System' },
@@ -1804,11 +1814,39 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private _netbiosAddressesOff: (() => void) | null = null;
 
+  private readonly netbiosNames = new NetbiosNameService({
+    names: () => this.netbiosNameTable(),
+    interfaces: () => this.netbiosInterfaces(),
+    bind: (address, port, listener, { pid, processName }) => { this.udpBindAddress(address.toString(), port, listener, processName, undefined, { pid }); },
+    unbind: (address, port) => this.udpCloseAddress(address.toString(), port),
+    send: (from, to, port, payload) => { this.sendUdpDatagram(to, port, NETBIOS_NAME_PORT, payload, payload.length, { sourceIp: from }); },
+  });
+
+  private netbiosInterfaces(): NetbiosInterface[] {
+    return this.getPorts().flatMap((port): NetbiosInterface[] => {
+      const address = port.getIPAddress();
+      const mask = port.getSubnetMask();
+      const usable = !port.isCarrierless() && this.netbiosOptionOf(this.interfaceGuidOf(port.getName())) !== NETBIOS_DISABLED;
+      return usable && address !== null && mask !== null ? [{ address, broadcast: address.broadcastAddress(mask), mac: port.getMAC() }] : [];
+    });
+  }
+
   private netbiosAddresses(): string[] {
-    return this.getPorts()
-      .filter((port) => !port.isCarrierless() && this.netbiosOptionOf(this.interfaceGuidOf(port.getName())) !== NETBIOS_DISABLED)
-      .map((port) => port.getIPAddress()?.toString() ?? '')
-      .filter((address) => address !== '');
+    return this.netbiosInterfaces().map(({ address }) => address.toString());
+  }
+
+  private netbiosNameTable(): NetbiosName[] {
+    const domain = this.domainPrincipals()?.netbios ?? 'WORKGROUP';
+    return [
+      { name: this.hostname, suffix: SUFFIX_WORKSTATION, group: false },
+      { name: domain, suffix: SUFFIX_WORKSTATION, group: true },
+      ...(this.isDomainController() ? [{ name: domain, suffix: SUFFIX_DOMAIN_CONTROLLERS, group: true }] : []),
+      ...(this.svcMgr.isStarted('LanmanServer') ? [{ name: this.hostname, suffix: SUFFIX_FILE_SERVER, group: false }] : []),
+    ];
+  }
+
+  protected override boundAddressHearsBroadcasts(): boolean {
+    return true;
   }
 
   netbiosOptionOf(interfaceGuid: string): number {
@@ -7204,10 +7242,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private cmdNbtstat(args: string[]): string {
-    return WinSys.cmdNbtstat(this.buildSystemContext(), args, this.getPorts().filter((port) => !port.isCarrierless()).map((port) => {
-      const address = port.getIPAddress()?.toString() ?? '0.0.0.0';
-      return { name: this.adapterAlias(port.getName()), address, enabled: this.netbiosAddresses().includes(address) };
-    }), this.domainMembership?.netbiosName ?? 'WORKGROUP');
+    const interfaces = this.netbiosInterfaces();
+    return cmdNbtstat(args, {
+      adapters: this.getPorts().filter((port) => !port.isCarrierless()).map((port) => {
+        const address = port.getIPAddress()?.toString() ?? '0.0.0.0';
+        return { name: this.adapterAlias(port.getName()), address, netbios: interfaces.find((one) => one.address.toString() === address) ?? null };
+      }),
+      names: this.netbiosNameTable(),
+      service: this.netbiosNames,
+    });
   }
 
   private cmdWmic(args: string[]): string {

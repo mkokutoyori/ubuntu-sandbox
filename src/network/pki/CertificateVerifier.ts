@@ -117,8 +117,8 @@ export class CertificateVerifier {
     if (failure) return failure;
     const members = selfAnchored ? [cert] : [cert, ...path.intermediates, issuer];
     for (let depth = members.length - 1; depth >= 0; depth--) {
-      if (now < members[depth].notBefore) return failedAt(depth, 'not-yet-valid');
-      if (now > members[depth].notAfter) return failedAt(depth, 'expired');
+      const problem = validityProblem(members[depth], now);
+      if (problem !== null) return failedAt(depth, problem);
     }
     if (expectedHostname && !certificateMatchesHostname(cert, expectedHostname)) return failedAt(0, 'hostname-mismatch');
     if (this.revocationCheck === 'ocsp') {
@@ -208,6 +208,11 @@ export class CertificateVerifier {
     }
     return keyPermitted(level, leaf.publicKey) ? null : failedAt(0, 'weak-key');
   }
+}
+
+export function validityProblem(cert: X509Certificate, nowMs: number): 'not-yet-valid' | 'expired' | null {
+  if (nowMs < cert.notBefore) return 'not-yet-valid';
+  return nowMs > cert.notAfter ? 'expired' : null;
 }
 
 const isSelfIssued = (cert: X509Certificate): boolean => cert.subject === cert.issuer;
