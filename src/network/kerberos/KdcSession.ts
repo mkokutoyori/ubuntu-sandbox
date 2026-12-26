@@ -202,7 +202,7 @@ export class KdcSessionHandler {
         this.failAs(socket, req, cnameStr, KrbErrorCode.KDC_ERR_PREAUTH_FAILED, 'Pre-authentication information was invalid');
         return;
       }
-      if (isUser) this.ctx.store.resetBadPasswordCount(sam);
+      this.ctx.store.recordSuccessfulLogon(sam);
     }
 
     const requestedService = req.reqBody.sname;

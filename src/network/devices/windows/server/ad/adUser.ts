@@ -1,3 +1,5 @@
+import { fromFileTime, toFileTime } from '../../fileTime';
+
 export interface UserPropertySpec {
   readonly parameter: string;
   readonly ldap: string;
@@ -57,6 +59,7 @@ export const USER_ACCOUNT_CONTROL = {
   NOT_DELEGATED: 0x100000,
   USE_DES_KEY_ONLY: 0x200000,
   DONT_REQ_PREAUTH: 0x400000,
+  PASSWORD_EXPIRED: 0x800000,
 } as const;
 
 export interface UserFlagSpec {
@@ -116,12 +119,20 @@ export function isCannotChangePasswordAce(ace: { rights: string; accessControlTy
 export const NEVER_EXPIRES = '9223372036854775807';
 
 export function accountExpiresValue(date: Date | null): string {
-  if (date === null) return NEVER_EXPIRES;
-  return String(BigInt(date.getTime() + 11644473600000) * 10000n);
+  return date === null ? NEVER_EXPIRES : String(toFileTime(date));
 }
 
 export function accountExpiresDate(raw: string): Date | null {
-  if (raw === '' || raw === '0' || raw === NEVER_EXPIRES) return null;
-  const ticks = BigInt(raw);
-  return new Date(Number(ticks / 10000n) - 11644473600000);
+  return raw === NEVER_EXPIRES ? null : fileTimeInstant(raw);
+}
+
+export function fileTimeInstant(raw: string): Date | null {
+  return raw === '' || raw === '0' ? null : fromFileTime(BigInt(raw));
+}
+
+export const LOGON_TIME_SYNC_INTERVAL_DAYS = 14;
+
+export function passwordExpiryInstant(passwordLastSet: string, neverExpires: boolean, maximumAgeDays: number): Date | null {
+  if (neverExpires || maximumAgeDays <= 0 || passwordLastSet === '') return null;
+  return new Date((passwordLastSet === '0' ? 0 : new Date(passwordLastSet).getTime()) + maximumAgeDays * 86_400_000);
 }

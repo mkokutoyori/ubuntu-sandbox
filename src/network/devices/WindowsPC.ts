@@ -159,7 +159,7 @@ import { VpnPhonebook, type PhonebookScope } from './windows/vpnPhonebook';
 import { RasDialer, type RasHost } from './windows/ras/RasDialer';
 import { runRasdial } from './windows/ras/rasdialCommand';
 import type { WinCommandContext, RouteEntry, TracerouteHop } from './windows/WinCommandExecutor';
-import type { WinFileCommandContext } from './windows/WinFileCommands';
+import type { CommandInput, WinFileCommandContext } from './windows/WinFileCommands';
 import { cmdCopy, cmdMove } from './windows/WinCopy';
 import { cmdXcopy } from './windows/WinXcopy';
 import { cmdRobocopy } from './windows/WinRobocopy';
@@ -325,7 +325,8 @@ import type { GpoSettings } from './windows/server/ad/AdTypes';
 import { normalisedPolicyKey } from './windows/server/ad/AdTypes';
 import { cmdNltest, cmdDcdiag, cmdKlist } from './windows/WinDomainDiag';
 import { discoverDc, readClientSiteName } from './windows/domain/DcHostnameDiscovery';
-import { listDomainControllers, readDomainAccount } from './windows/domain/MemberDirectoryQueries';
+import { directoryOfController, type DomainDirectory } from './windows/domain/DomainAccountQueries';
+import { listDomainControllers, openMemberDirectory, readDomainAccount } from './windows/domain/MemberDirectoryQueries';
 import { locateDomainController, type DnsRecordLookup } from './windows/domain/DcLocator';
 import { cmdRepadmin, type RepadminContext } from './windows/WinRepadmin';
 import { cmdDnscmd } from './windows/WinDnscmd';
@@ -3066,7 +3067,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         if (cause === 'bad-password') ownDirectory.recordBadPasswordAttempt(sam);
         return { ok: false, sam, groups: [], authoritative: true, cause };
       }
-      ownDirectory.resetBadPasswordCount(sam);
+      ownDirectory.recordSuccessfulLogon(sam);
       return { ok: true, sam, groups: ownDirectory.groupsForUser(sam).map(g => g.name), authoritative: true };
     }
     if (!this.domainMembership) return null;
@@ -5262,9 +5263,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this._scenarioStdin = text;
   }
 
-  private async readCommandInput(prompt: string, preceding?: string): Promise<string | null> {
+  private readonly askCommandInput: CommandInput = async (prompt, preceding, secret) => ({
+    answer: await this.readCommandInput(prompt, preceding, secret),
+    flushed: this._activeShellSession?.inputReader != null,
+  });
+
+  private async readCommandInput(prompt: string, preceding?: string, secret = false): Promise<string | null> {
     const reader = this._activeShellSession?.inputReader;
-    if (reader) return reader(prompt, preceding);
+    if (reader) return reader(prompt, preceding, secret);
     return this.takeScenarioInputLine();
   }
 
@@ -5894,10 +5900,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       setExitCode: (code: number) => { this.commandExitStatus = code; },
       inScript: this.runningInScript,
       timezone: this.identity.timezone,
-      ask: async (prompt: string, preceding?: string) => ({
-        answer: await this.readCommandInput(prompt, preceding),
-        flushed: this._activeShellSession?.inputReader != null,
-      }),
+      ask: this.askCommandInput,
       setEnv: (name: string, value: string) => this.setEnvVar(name, value),
       setCwd: (path: string) => this.changeCurrentDirectory(path),
       driveDirectory: (letter: string) => this.driveDirectory(letter),
@@ -6256,6 +6259,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       requestShareEnum: (targetIp: string, username: string, password: string) =>
         requestShareEnum({ tcpStack: this.getTcpStack(), targetIp, username, password, workstation: this.hostname, ntlmV1: sendsNtlmV1(this.registry) }),
       registerHostInDomainDns: () => this.registerHostInDomainDns(),
+      ask: this.askCommandInput,
       signedInIdentity: () => (this.domainSession
         ? `${this.domainSession.netbiosName}\\${this.domainSession.sam}`
         : this.userMgr.currentUser || 'Administrator'),
@@ -6717,9 +6721,19 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private netUserContext(): NetUserContext {
     return {
       hostname: this.hostname, userManager: this.userMgr, directoryStore: this.getDirectoryStore(), timezone: this.identity.timezone,
+      now: () => this.simulatedDate(),
+      domainName: () => this.domainMembership?.dnsName ?? 'WORKGROUP',
+      openDomainDirectory: () => this.openDomainDirectory(),
       promptedPassword: () => this.takeNetUserPassword(),
       enumerated: (kind, target) => this.announceGroupEnumeration(kind, target, 'C:\\Windows\\System32\\net1.exe'),
     };
+  }
+
+  private openDomainDirectory(): DomainDirectory | null {
+    const store = this.getDirectoryStore();
+    if (store !== null) return directoryOfController(store, this.getHostname());
+    if (this.domainMembership === null) return null;
+    return openMemberDirectory(this.getTcpStack(), { computerName: this.getHostname(), membership: this.domainMembership });
   }
 
   announceGroupEnumeration(kind: 'user-groups' | 'group-members', target: string, processName: string): void {
@@ -7719,6 +7733,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         site: store.siteForDc(this.getHostname()),
       }),
       clientSite: () => store.siteForIp(socket.remoteIp),
+      constructedAttributes: (entry, wanted) => store.constructedAttributes(entry, wanted),
       attributeAccess: (subject, dn, attribute, access) => new LapsDirectory(store).accessResult(subject, dn, attribute, access),
     }).register(socket);
   }

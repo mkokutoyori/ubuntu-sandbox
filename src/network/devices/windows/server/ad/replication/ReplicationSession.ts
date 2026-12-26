@@ -13,7 +13,7 @@
  */
 import type { TcpStack, TcpSocket } from '@/network/tcp/TcpStack';
 import type { DirectoryStore } from '../DirectoryStore';
-import type { EntryReplMeta } from '../ldap/DirectoryTree';
+import { NON_REPLICATED_ATTRIBUTES, type EntryReplMeta } from '../ldap/DirectoryTree';
 import { formatDN } from '../ldap/LdapDN';
 import {
   type HighWatermarkVectorWire, encodeHighWatermarkVector, decodeHighWatermarkVector,
@@ -170,7 +170,7 @@ export class ReplicationServerHandler {
       const requesterVector = decodeHighWatermarkVector(msg.requesterVector);
       const changes: ReplicatedObject[] = this.store.changesSince(requesterVector).map((entry) => ({
         dn: formatDN(entry.dn),
-        attributes: Object.fromEntries(entry.attributes),
+        attributes: Object.fromEntries([...entry.attributes].filter(([name]) => !NON_REPLICATED_ATTRIBUTES.has(name))),
         stamp: entry.replMeta!,
       }));
       const response: ReplicationPullResponse = {

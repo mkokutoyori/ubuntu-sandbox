@@ -119,8 +119,8 @@ import type {
 import { POWERSHELL_HOME, POWERSHELL_HOST_APPLICATION, type PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { AddsForestOptions } from '@/network/devices/windows/server/ad/adFunctionalLevels';
 import type { GroupWriteOptions, OrgUnitWriteOptions, UserStateChanges, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
-import type { AdGroup, AdUser, Gpo } from '@/network/devices/windows/server/ad/AdTypes';
-import { DEFAULT_LOCKOUT_POLICY } from '@/network/devices/windows/server/ad/AdTypes';
+import type { AdComputer, AdGroup, AdUser, Gpo } from '@/network/devices/windows/server/ad/AdTypes';
+import { DEFAULT_LOCKOUT_POLICY, DEFAULT_PASSWORD_AGE_DAYS } from '@/network/devices/windows/server/ad/AdTypes';
 import { withRemoteDirectory } from './adRemoteDirectory';
 import { MEMBER_ALREADY_IN_GROUP, MEMBER_NOT_IN_GROUP, groupTypeValue } from '@/network/devices/windows/server/ad/adGroup';
 import { PRIVILEGED_ACCESS_MANAGEMENT_FEATURE, TTL_WITHOUT_PAM_FEATURE } from '@/network/devices/windows/server/ad/adOptionalFeatures';
@@ -175,6 +175,13 @@ function gpoInfoOf(gpo: Gpo, store: DirectoryStore): GpoInfo {
   };
 }
 
+function computerInfoOf(c: AdComputer): AdComputerInfo {
+  return {
+    name: c.name, dn: c.dn, enabled: c.enabled, servicePrincipalNames: c.servicePrincipalNames,
+    sam: c.sam, sid: c.sid, guid: c.guid, lastLogonDate: c.lastLogonDate,
+  };
+}
+
 function userInfoOf(u: AdUser): AdUserInfo {
   return {
     guid: u.guid, commonName: u.commonName, memberOfDns: [...u.memberOfDns],
@@ -185,6 +192,7 @@ function userInfoOf(u: AdUser): AdUserInfo {
     properties: { ...u.properties }, flags: { ...u.flags },
     accountExpirationDate: u.accountExpirationDate,
     cannotChangePassword: u.cannotChangePassword, changePasswordAtLogon: u.changePasswordAtLogon,
+    lastLogonDate: u.lastLogonDate,
   };
 }
 
@@ -690,8 +698,8 @@ class WindowsAdAdapter implements IAdProvider {
     return {
       minPasswordLength: p.minPasswordLength ?? 7,
       passwordHistoryCount: p.passwordHistoryLength ?? 24,
-      maxPasswordAgeDays: p.maxPasswordAge ?? 42,
-      minPasswordAgeDays: p.minPasswordAge ?? 1,
+      maxPasswordAgeDays: p.maxPasswordAge ?? DEFAULT_PASSWORD_AGE_DAYS.maximum,
+      minPasswordAgeDays: p.minPasswordAge ?? DEFAULT_PASSWORD_AGE_DAYS.minimum,
       lockoutThreshold: p.lockoutThreshold ?? DEFAULT_LOCKOUT_POLICY.threshold,
       lockoutDurationMinutes: p.lockoutDurationMinutes ?? DEFAULT_LOCKOUT_POLICY.durationMinutes,
       lockoutObservationWindowMinutes: p.lockoutWindowMinutes ?? DEFAULT_LOCKOUT_POLICY.windowMinutes,
@@ -1068,10 +1076,10 @@ class WindowsAdAdapter implements IAdProvider {
     const store = this.requireStore('Get-ADComputer');
     const name = store.resolveIdentity(identity).replace(/\$$/, '');
     const c = store.getComputer(name);
-    return c ? { name: c.name, dn: c.dn, enabled: c.enabled, servicePrincipalNames: c.servicePrincipalNames, sam: c.sam } : null;
+    return c ? computerInfoOf(c) : null;
   }
   listComputers(): AdComputerInfo[] {
-    return this.requireStore('Get-ADComputer').listComputers().map(c => ({ name: c.name, dn: c.dn, enabled: c.enabled, servicePrincipalNames: c.servicePrincipalNames, sam: c.sam }));
+    return this.requireStore('Get-ADComputer').listComputers().map(computerInfoOf);
   }
 
   setComputerAllowedToDelegateTo(identity: string, targetServiceNames: string[]): AdOpResult {
