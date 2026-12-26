@@ -1055,6 +1055,7 @@ export abstract class BaseParser {
     let schema: string | undefined;
     let name = this.expectObjectName(MISSING_TABLE_NAME);
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectObjectName(MISSING_TABLE_NAME); }
+    this.parseSharingClause();
 
     const fromQuery = this.createsTableFromQuery();
     const columns: ColumnDefinition[] = [];
@@ -1076,6 +1077,10 @@ export abstract class BaseParser {
     if (!fromQuery) return { type: 'CreateTableStatement', position: pos, schema, name, columns, constraints, ...properties };
     this.expectKeyword('AS');
     return { type: 'CreateTableStatement', position: pos, schema, name, columns, constraints, ...properties, asSelect: this.parseCreatingQuery() };
+  }
+
+  protected parseSharingClause(): void {
+    return;
   }
 
   protected parseCreatingQuery(): SelectStatement {

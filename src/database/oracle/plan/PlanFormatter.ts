@@ -126,7 +126,7 @@ export function formatPlan(plan: ExecutionPlan, options: PlanFormatOptions, stat
 
   const line = (cells: string[]): string => `|${cells.join('|')}|`;
   const rule = '-'.repeat(line(header).length);
-  const out: string[] = [insertsValues ? BLANK_LINE : `Plan hash value: ${plan.planHashValue}`, ...(insertsValues ? [] : [BLANK_LINE]), rule, line(header), rule];
+  const out: string[] = [...(plan.planHashValue === 0 ? [] : [`Plan hash value: ${plan.planHashValue}`]), BLANK_LINE, rule, line(header), rule];
   for (const row of body) out.push(line(row));
   out.push(rule);
 

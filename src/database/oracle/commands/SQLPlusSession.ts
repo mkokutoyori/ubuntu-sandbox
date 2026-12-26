@@ -85,7 +85,7 @@ import { DEFAULT_MESSAGE_LANGUAGE, messageTranslatorOf, type MessageTranslator }
 import { bindMapOf, oracleNetResultOf, resultSetOf, wireBindsOf, type SqlPlusBinds } from '../listener/OracleNetResultSet';
 import { openDbLinkSession, type DbLinkSession, type DbLinkTarget } from '../DbLinkSession';
 import {
-  AUTOTRACE_OFF, AUTOTRACE_USAGE, PLAN_DISPLAY_QUERY, SESSION_IDENTIFIER_QUERY, STATISTIC_NUMBERS_QUERY,
+  AUTOTRACE_OFF, AUTOTRACE_USAGE, EXPLAINED_ROWS_REMOVAL, PLAN_DISPLAY_QUERY, SESSION_IDENTIFIER_QUERY, STATISTIC_NUMBERS_QUERY,
   describeAutotrace, describesOnly, explainPlanStatement, explainReport, failedExplainReport, parseAutotrace,
   statisticValuesOf, statisticValuesQuery, statisticsReport, tracedStatement, tracedStatisticsOf, withoutStatistics,
   type AutotraceSetting, type TracedStatement, type TracedStatistics,
@@ -3108,7 +3108,9 @@ export class SQLPlusSession {
   private explainSection(sql: string): string[] {
     try {
       this.executeOnServer(explainPlanStatement(sql));
-      return explainReport(this.executeOnServer(PLAN_DISPLAY_QUERY).rows.map(([line]) => this.planLine(String(line ?? ''))));
+      const report = explainReport(this.executeOnServer(PLAN_DISPLAY_QUERY).rows.map(([line]) => this.planLine(String(line ?? ''))));
+      this.executeOnServer(EXPLAINED_ROWS_REMOVAL);
+      return report;
     } catch (err: unknown) {
       return failedExplainReport(this.errorReport([err instanceof Error ? err.message : String(err)]));
     }

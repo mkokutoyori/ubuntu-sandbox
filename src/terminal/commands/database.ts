@@ -33,6 +33,7 @@ import { databaseCreationParameterFile } from '@/database/oracle/ServerParameter
 import { defaultOracleConfig } from '@/database/engine/types/DatabaseConfig';
 import { controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf } from '@/database/oracle/storage/ControlFileImage';
 import { databaseFilesOf, OracleFilesystemSync, type SavedDatabaseDamage } from '@/adapters/OracleFilesystemSync';
+import { PLAN_TABLE_SCRIPT } from '@/database/oracle/plan/PlanTable';
 import { ORACLE_CREATED_FILE_MODE } from '@/database/oracle/storage/OracleFileModes';
 import { OracleRedoTransport } from '@/adapters/OracleRedoTransport';
 import { OracleManagedRecovery } from '@/adapters/OracleManagedRecovery';
@@ -919,6 +920,8 @@ REM   Recompiles all invalid PL/SQL objects.
 -- Recompilation logic simulated
 SELECT 'All objects recompiled successfully.' FROM DUAL;
 `,
+
+    [`${oracleHome}/rdbms/admin/utlxplan.sql`]: PLAN_TABLE_SCRIPT,
 
     [`${oracleHome}/rdbms/admin/utlpwdmg.sql`]: PASSWORD_MANAGEMENT_SCRIPT,
 

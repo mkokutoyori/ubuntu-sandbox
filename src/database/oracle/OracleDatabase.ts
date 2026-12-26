@@ -21,6 +21,7 @@ import { JobQueue } from './scheduler/JobQueue';
 import { hostOffsetSpec, hostTimestampTzText, hostZoneOf, hostWallDate, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
 
 import { IDLE_INSTANCE_ORACLE_PID, OracleInstance } from './OracleInstance';
+import { installPlanTable } from './plan/PlanTable';
 import { mountedRefusesChange, standbyRefusesStatement, readOnlyRefusal } from './dataguard/StandbyWriteGuard';
 import { idleInstanceRefuses, mountedRefusesQuery, unmountedRefusesQuery } from './MountedStateGuard';
 import type { ActiveSessionInfo } from './security/SessionLimitTracker';
@@ -989,6 +990,7 @@ export class OracleDatabase implements SqlCommandHost {
       });
     }
     this.catalog = shared?.catalog ?? new OracleCatalog(this.storage, this.instance);
+    if (!shared) installPlanTable(this.storage, this.catalog);
     this.instance.onInstanceEvent(event => this.fireInstanceTriggers(event));
     this.instance.lockManager.setObjectIdResolver((schema, table) => this.catalog.objectIdOf(schema, table));
     this.securityEngine = new SecurityEngine(this.catalog);

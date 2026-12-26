@@ -1843,6 +1843,8 @@ export class OracleInstance {
   setRestrictedSession(on: boolean): void { this._restrictedSession = on; }
   /** Monotonic counter feeding SYS_C00<n> auto-constraint / auto-index names. */
   private _sysConstraintCounter = 0;
+  private _planCounter = 1;
+  nextPlanId(): number { return this._planCounter++; }
   nextSysConstraintId(): number { return this._sysConstraintCounter++; }
   /** Whether a SHUTDOWN is in progress (no new logins). */
   private _shutdownPending = false;

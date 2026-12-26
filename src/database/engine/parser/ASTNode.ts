@@ -1329,6 +1329,7 @@ export interface DropTriggerStatement extends ASTNode {
 export interface ExplainPlanStatement extends ASTNode {
   type: 'ExplainPlanStatement';
   statementId?: string;
+  targetSchema?: string;
   targetTable?: string;
   targetTableOffset?: number;
   statement: Statement;

@@ -1,3 +1,4 @@
+import { durationOf } from '../temporary/PrivateTemporaryTables';
 import { degreeText } from './_parallelDegree';
 import { col } from './_columns';
 import { queryResult, type ResultSet } from '../../engine/executor/ResultSet';
@@ -39,7 +40,7 @@ function rowOf(t: TableMeta, freelistManaged: boolean, stats: { numRows: number;
     NUM_ROWS: stats?.numRows ?? null, BLOCKS: stats?.blocks ?? null, EMPTY_BLOCKS: stats?.emptyBlocks ?? null, AVG_SPACE: stats?.avgSpace ?? null, CHAIN_CNT: stats?.chainCount ?? null, AVG_ROW_LEN: stats?.avgRowLen ?? null,
     DEGREE: degreeText(physical.parallel).padStart(10), INSTANCES: degreeText(physical.parallelInstances).padStart(10), CACHE: physical.cache === true ? '    Y' : '    N', TABLE_LOCK: 'ENABLED', SAMPLE_SIZE: stats?.sampleSize ?? null, LAST_ANALYZED: stats ? stats.lastAnalyzed.toISOString() : null,
     PARTITIONED: partitioned ? 'YES' : 'NO', IOT_TYPE: iot ? 'IOT' : null, TEMPORARY: temporary ? 'Y' : 'N', SECONDARY: 'N', NESTED: t.nestedIn === undefined ? 'NO' : 'YES', BUFFER_POOL: 'DEFAULT', FLASH_CACHE: 'DEFAULT', CELL_FLASH_CACHE: 'DEFAULT',
-    ROW_MOVEMENT: t.rowMovement === true ? 'ENABLED' : 'DISABLED', GLOBAL_STATS: stats ? 'YES' : 'NO', USER_STATS: 'NO', DURATION: temporary ? (t.onCommit === 'PRESERVE_ROWS' ? 'SYS$SESSION' : 'SYS$TRANSACTION') : null,
+    ROW_MOVEMENT: t.rowMovement === true ? 'ENABLED' : 'DISABLED', GLOBAL_STATS: stats ? 'YES' : 'NO', USER_STATS: 'NO', DURATION: durationOf(t),
     SKIP_CORRUPT: 'DISABLED', MONITORING: temporary ? 'NO' : 'YES', DEPENDENCIES: 'DISABLED', COMPRESSION: partitioned ? null : comp.enabled ? 'ENABLED' : 'DISABLED', COMPRESS_FOR: comp.for ?? null, DROPPED: 'NO',
     READ_ONLY: partitioned ? 'N/A' : t.readOnly === true ? 'YES' : 'NO', SEGMENT_CREATED: partitioned ? 'N/A' : temporary || segmentCreated ? 'YES' : 'NO', RESULT_CACHE: 'DEFAULT', CLUSTERING: 'NO',
     HAS_IDENTITY: t.columns.some(c => c.identity !== undefined) ? 'YES' : 'NO', CONTAINER_DATA: 'NO', INMEMORY: partitioned ? null : 'DISABLED', DEFAULT_COLLATION: 'USING_NLS_COMP', DUPLICATED: 'N',

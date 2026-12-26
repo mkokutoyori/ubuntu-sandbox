@@ -148,6 +148,7 @@ import {
   formatDateValue, coerceDateValue, parseDateText, instantMsOf, isInstantText, wallLiteralText, wallTimestampOf, WallDate, zoneTextOf, fractionTextOf,
 } from './functions/dateSupport';
 import { renderDateFormat, tokenizeDateInputFormat } from './functions/dateFormatModel';
+import { PLAN_TABLE_SYNONYM, isPlanTableFormat, lastPlanIn, planRowsFor } from './plan/PlanTable';
 import { defaultErrorLogTableName, errorLogRow, RejectedCell, type ErrorLog } from './executor/ErrorLogging';
 import { implicitCharacterText } from './functions/numberFormatModel';
 import type { NlsSettings } from './nls/NlsSettings';
@@ -4454,18 +4455,48 @@ export class OracleExecutor extends BaseExecutor {
     return { rows: lines.map(line => [line]) as StorageRow[], columns };
   }
 
+  private planTableNamed(written: string): TableMeta | undefined {
+    const [name, owner] = written.toUpperCase().split('.').reverse();
+    const target = this.resolveTableTarget(owner, name);
+    return this.storage.getTableMeta(target.schema, target.name);
+  }
+
+  private planTableFor(stmt: ExplainPlanStatement): TableMeta {
+    const written = stmt.targetTable === undefined ? PLAN_TABLE_SYNONYM : `${stmt.targetSchema === undefined ? '' : `${stmt.targetSchema}.`}${stmt.targetTable}`;
+    const table = this.planTableNamed(written);
+    if (table === undefined) throw this.positionedFailure(stmt.targetTableOffset ?? 0, ORACLE_ERRORS.ORA_02404);
+    if (!isPlanTableFormat(table)) throw this.positionedFailure(stmt.targetTableOffset ?? this.lastParsedOffset(stmt.statement), ORACLE_ERRORS.ORA_02403);
+    this.privileges.requireObjectAccess(table.schema, table.name, 'INSERT');
+    return table;
+  }
+
+  private lastParsedOffset(statement: import('../engine/parser/ASTNode').Statement): number {
+    if (statement.type === 'SelectStatement') return statement.columns[statement.columns.length - 1]?.position.offset ?? 0;
+    return statement.type === 'InsertStatement' ? this.offsetOfTableName(statement.table) : 0;
+  }
+
+  private recordExplainedPlan(stmt: ExplainPlanStatement, table: TableMeta, plan: ExecutionPlan): void {
+    const rows = planRowsFor(table, {
+      statementId: stmt.statementId ?? null, planId: this.instance.nextPlanId(), schema: this.context.currentSchema,
+      sampled: this.plannedWithoutStatistics(plan), explainedAt: this.oracleClock().sysdate, plan,
+    });
+    this.txn.begin();
+    for (const row of rows) this.insertRowChecked(table.schema, table.name, table, row, null);
+    this.publishUndoMeasure();
+  }
+
   private displayedPlanLines(tableName: string | null, statementId: string | null, format: string | null): string[] {
-    if (tableName && tableName.toUpperCase() !== 'PLAN_TABLE') {
-      return [oracleError(DBMS_XPLAN_ERRORS.NO_PLAN_TABLE, tableName.toUpperCase(), ORACLE_ERRORS.ORA_00942)];
+    const table = this.planTableNamed(tableName ?? PLAN_TABLE_SYNONYM);
+    if (table === undefined) {
+      return [oracleError(DBMS_XPLAN_ERRORS.NO_PLAN_TABLE, String(tableName).toUpperCase(), ORACLE_ERRORS.ORA_00942)];
     }
     const options = parsePlanFormat(format);
     if (options === null) return [oracleError(DBMS_XPLAN_ERRORS.FORMAT_NOT_VALID, format ?? '')];
-    const store = (this.context.session as import('./security/OracleSession').OracleSession | undefined)?.explainedPlans ?? [];
-    const wanted = statementId === null || statementId === '' ? store[store.length - 1] : [...store].reverse().find(entry => entry.statementId === statementId);
-    if (!wanted) {
+    const wanted = lastPlanIn(table, this.storage.getRows(table.schema, table.name), statementId === '' ? null : statementId);
+    if (wanted === null) {
       return [statementId ? oracleError(DBMS_XPLAN_ERRORS.NO_PLAN_FOR_STATEMENT, statementId) : DBMS_XPLAN_ERRORS.NO_LAST_PLAN];
     }
-    return formatPlan(wanted.plan, options, this.plannedWithoutStatistics(wanted.plan));
+    return formatPlan(wanted.plan, options, wanted.sampled);
   }
 
   private plannedWithoutStatistics(plan: ExecutionPlan): boolean {
@@ -10529,7 +10560,11 @@ export class OracleExecutor extends BaseExecutor {
     const enforcing = this.storage.getAllTables().some(table => table.constraints.some(constraint => (constraint.type === 'PRIMARY_KEY' || constraint.type === 'UNIQUE') && (constraint.indexOwner ?? table.schema) === schema && (constraint.indexName ?? constraint.name) === indexName));
     if (enforcing) throw oracleFailure(ORACLE_ERRORS.ORA_02429);
     const dropped = this.storage.getIndexes(schema).find(index => index.name === indexName);
-    if (dropped) this.invalidateCursorsOn(indexedTableSchemaOf(dropped, schema), dropped.tableName);
+    if (dropped) {
+      const indexed = this.storage.getTableMeta(indexedTableSchemaOf(dropped, schema), dropped.tableName);
+      if (indexed?.temporary === true && this.sessionTables.isUsing(indexed)) this.refuse(ORACLE_ERRORS.ORA_14452);
+      this.invalidateCursorsOn(indexedTableSchemaOf(dropped, schema), dropped.tableName);
+    }
     this.storage.dropIndex(schema, indexName);
     return emptyResult('Index dropped.');
   }
@@ -10861,8 +10896,8 @@ export class OracleExecutor extends BaseExecutor {
 
   private executeExplainPlan(stmt: ExplainPlanStatement): ResultSet {
     const innerStmt = stmt.statement;
-    if (stmt.targetTable !== undefined && stmt.targetTable.toUpperCase() !== 'PLAN_TABLE') throw this.positionedFailure(stmt.targetTableOffset ?? 0, ORACLE_ERRORS.ORA_02404);
     this.resolveExplainedStatement(innerStmt);
+    const planTable = this.planTableFor(stmt);
     const columns = [
       { name: 'ID', dataType: 'NUMBER' },
       { name: 'OPERATION', dataType: 'VARCHAR2' },
@@ -10875,7 +10910,7 @@ export class OracleExecutor extends BaseExecutor {
     const db = (this as { _db?: { planGenerator: import('./plan/PlanGenerator').PlanGenerator } })._db;
     if (db) {
       const plan = db.planGenerator.generate(innerStmt, '0', '', this.context.currentSchema);
-      (this.context.session as import('./security/OracleSession').OracleSession | undefined)?.explainedPlans.push({ statementId: stmt.statementId ?? null, plan });
+      this.recordExplainedPlan(stmt, planTable, plan);
       const rows: Row[] = plan.nodes.map(n => [
         n.id,
         n.options ? `${n.operation} ${n.options}` : n.operation,
@@ -11563,6 +11598,10 @@ export class OracleExecutor extends BaseExecutor {
     if (!target) throw oracleFailure(ORACLE_ERRORS.ORA_01418);
     this.privileges.requireIndexOperation(schema, 'ALTER ANY INDEX');
     const tableSchema = indexedTableSchemaOf(target, schema);
+    if (this.storage.getTableMeta(tableSchema, target.tableName)?.temporary === true) {
+      if (stmt.action === 'REBUILD') throw oracleFailureAt(0, ORACLE_ERRORS.ORA_14456);
+      if (stmt.action === 'UNUSABLE') throw oracleFailureAt(0, ORACLE_ERRORS.ORA_14451);
+    }
     this.invalidateCursorsOn(tableSchema, target.tableName);
     if (stmt.action === 'INVALID_OPTION' || (target.onCluster && stmt.action === 'PHYSICAL' && stmt.physical?.logging === undefined)) refuseIndex(ORACLE_ERRORS.ORA_02243);
     if (target.onCluster && this.clusters.alterIndex(stmt, target, tableSchema)) return emptyResult('Index altered.');

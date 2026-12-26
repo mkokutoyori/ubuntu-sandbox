@@ -8,6 +8,7 @@ import { ADMINISTRATIVE_PRIVILEGES } from './security/systemPrivileges';
 import type { UnifiedAuditSession } from './security/audit/unified/UnifiedAuditSession';
 import { standardAuditFields, standardAuditRecord, unifiedSyslogMessage } from './security/audit/OsAuditFile';
 import { ApplicationContextCatalog, CONTEXT_OBJECT_NAMESPACE } from './security/ApplicationContexts';
+import { PLAN_TABLE_NAME, PLAN_TABLE_OBJECT_ID } from './plan/PlanTable';
 import { PUBLIC_FIXED_VIEWS } from './security/publicFixedViews';
 import { DICTIONARY_ENTRIES } from './views/dictionaryEntries';
 import { proxyGrantOf, type ProxyGrant } from './security/ProxyAuthorization';
@@ -2161,6 +2162,7 @@ export class OracleCatalog extends BaseCatalog {
     const allocId = (seed: number) => { let v = seed; while (seenIds.has(v)) v++; seenIds.add(v); return v; };
     const out: ReturnType<typeof this.enumerateObjects> = [];
     let nextId = 1000;
+    let nextPlanTableId = PLAN_TABLE_OBJECT_ID;
 
     // Built-in catalog views — SYS-owned, marked ORACLE_MAINTAINED.
     // Use the instance's runtime startedAt as the creation timestamp so
@@ -2188,7 +2190,9 @@ export class OracleCatalog extends BaseCatalog {
     // Tables.
     for (const t of this.storage.getAllTables()) {
       const { created, lastDdl } = this.objectTimesOf('TABLE', t.schema, t.name);
-      const id = allocId(nextId++);
+      const isPlanTable = t.schema === 'SYS' && t.name === PLAN_TABLE_NAME;
+      const nextTableId = (): number => allocId(isPlanTable ? nextPlanTableId++ : nextId++);
+      const id = nextTableId();
       out.push({
         owner: t.schema, name: t.name, subobject: null,
         objectId: id, dataObjectId: id,
@@ -2222,13 +2226,13 @@ export class OracleCatalog extends BaseCatalog {
         const stem = `${String(id).padStart(10, '0')}C${String(position + 1).padStart(5, '0')}$$`;
         out.push({
           owner: t.schema, name: `SYS_LOB${stem}`, subobject: null,
-          objectId: allocId(nextId++), dataObjectId: null,
+          objectId: nextTableId(), dataObjectId: null,
           type: 'LOB', created, lastDdl,
           timestamp: ts(created), status: 'VALID',
           temporary: 'N', generated: 'Y', secondary: 'N',
           namespace: 8, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
         });
-        const indexId = allocId(nextId++);
+        const indexId = nextTableId();
         out.push({
           owner: t.schema, name: `SYS_IL${stem}`, subobject: null,
           objectId: indexId, dataObjectId: indexId,

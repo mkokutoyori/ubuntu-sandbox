@@ -38,3 +38,8 @@ export function refusePrivateTableIn(
   }
   if (query.setOp !== undefined) refusePrivateTableIn(query.setOp.right, storage, schemaOf, offsetOf);
 }
+
+export function durationOf(table: TableMeta | undefined): string | null {
+  if (table?.temporary !== true) return null;
+  return table.onCommit === 'PRESERVE_ROWS' ? 'SYS$SESSION' : 'SYS$TRANSACTION';
+}

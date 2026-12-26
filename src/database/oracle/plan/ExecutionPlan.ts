@@ -79,6 +79,17 @@ export function operationOf(node: PlanNode): string {
   return node.options === '' && OPTION_IN_NAME.test(node.operation) ? node.operation : `${node.operation} ${node.options}`;
 }
 
+export function operationColumnsOf(node: PlanNode): readonly [operation: string, options: string] {
+  if (node.options !== '' || !OPTION_IN_NAME.test(node.operation)) return [node.operation, node.options];
+  const [name, ...option] = node.operation.split(' ');
+  return [name, option.join(' ')];
+}
+
+export function operationNamed(operation: string, options: string): { operation: string; options: string } {
+  const joined = `${operation} ${options}`;
+  return OPTION_IN_NAME.test(joined) ? { operation: joined, options: '' } : { operation, options };
+}
+
 export function insertsOnlyValues(nodes: readonly PlanNode[]): boolean {
   return nodes.length === 2 && nodes[1].operation === 'LOAD TABLE CONVENTIONAL';
 }

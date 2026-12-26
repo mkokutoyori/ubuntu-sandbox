@@ -1829,8 +1829,8 @@ export class OracleParser extends XmlCallParser {
     return statement;
   }
 
-  private refuseHere(template: string): never {
-    throw oracleFailureAt(this.current().position.offset, template);
+  private refuseHere(template: string, ...values: string[]): never {
+    throw oracleFailureAt(this.current().position.offset, template, ...values);
   }
 
   private parseFileName(): string {
@@ -2094,6 +2094,14 @@ export class OracleParser extends XmlCallParser {
 
   // ── EXPLAIN PLAN ──────────────────────────────────────────────────
 
+  protected override parseSharingClause(): void {
+    if (!this.matchWord('SHARING')) return;
+    if (this.current().value !== '=') this.refuseHere(ORACLE_ERRORS.ORA_02000, '=');
+    this.advance();
+    if (this.matchWord('NONE')) return;
+    this.refuseHere(['METADATA', 'DATA', 'EXTENDED'].some(word => this.checkIdentifierOrKeyword(word)) ? ORACLE_ERRORS.ORA_65021 : ORACLE_ERRORS.ORA_65014);
+  }
+
   private parseExplainPlan(): import('../engine/parser/ASTNode').ExplainPlanStatement {
     const pos = this.current().position;
     this.expectKeyword('EXPLAIN');
@@ -2109,11 +2117,17 @@ export class OracleParser extends XmlCallParser {
       statementId = this.expectStringLiteralText();
     }
 
+    let targetSchema: string | undefined;
     let targetTable: string | undefined;
     let targetTableOffset: number | undefined;
     if (this.matchKeyword('INTO')) {
       targetTableOffset = this.current().position.offset;
       targetTable = this.expectIdentifier();
+      if (this.match(TokenType.DOT)) {
+        targetSchema = targetTable;
+        targetTableOffset = this.current().position.offset;
+        targetTable = this.expectIdentifier();
+      }
     }
 
     this.expectKeyword('FOR');
@@ -2124,7 +2138,7 @@ export class OracleParser extends XmlCallParser {
 
     return {
       type: 'ExplainPlanStatement', position: pos,
-      statementId, targetTable, targetTableOffset, statement,
+      statementId, targetSchema, targetTable, targetTableOffset, statement,
     };
   }
 
