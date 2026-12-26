@@ -147,8 +147,6 @@ Bonne nouvelle : SMB version 1 (`EnableSMB1Protocol False`), le vieux protocole 
 PS C:\> reg query "HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server" /v fDenyTSConnections
 HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Terminal Server
     fDenyTSConnections    REG_DWORD    0x0
-
-End of search: 1 match(es) found.
 ```
 
 La valeur `fDenyTSConnections` vaut `0` : le serveur **accepte** les connexions du Bureau à distance. C'est parfois nécessaire, mais jamais sans précaution. Ici, rien ne limite qui peut s'y connecter. **Défaut n°8 (élevé)**. *Commande : `reg query`.*

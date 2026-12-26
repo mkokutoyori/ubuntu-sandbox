@@ -19,13 +19,13 @@ PS C:\> netstat -ano
 Active Connections
 
   Proto  Local Address          Foreign Address        State           PID
-  TCP    0.0.0.0:22             0.0.0.0:0              LISTENING       5172
+  TCP    0.0.0.0:22             0.0.0.0:0              LISTENING       5280
   TCP    0.0.0.0:135            0.0.0.0:0              LISTENING       784
   TCP    0.0.0.0:445            0.0.0.0:0              LISTENING       4
   TCP    0.0.0.0:3389           0.0.0.0:0              LISTENING       1096
   TCP    0.0.0.0:5986           0.0.0.0:0              LISTENING       4
   TCP    192.168.20.10:139      0.0.0.0:0              LISTENING       4
-  TCP    [::]:22                [::]:0                 LISTENING       5172
+  TCP    [::]:22                [::]:0                 LISTENING       5280
   TCP    [::]:135               [::]:0                 LISTENING       784
   TCP    [::]:445               [::]:0                 LISTENING       4
   TCP    [::]:3389              [::]:0                 LISTENING       1096
@@ -86,7 +86,7 @@ L'intérieur ne raconte que la moitié de l'histoire. Entre un port qui écoute 
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p- 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 21:49 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 11:56 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 65532 filtered tcp ports (no-response)
@@ -201,14 +201,14 @@ Avons-nous cassé quelque chose ? C'est la question à se poser après chaque fe
 
 ```console
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'sophie%Un-bureau-pres-de-la-fenetre!' -c 'get clients.csv /tmp/clients.csv'
-getting file \clients.csv of size 94 as /tmp/clients.csv (940000.0 KiloBytes/sec) (average inf KiloBytes/sec)
+getting file \clients.csv of size 94 as /tmp/clients.csv (91.8 KiloBytes/sec) (average 91.8 KiloBytes/sec)
 ```
 
 Et du point de vue du pirate :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 21:49 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 11:56 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 998 filtered tcp ports (no-response)

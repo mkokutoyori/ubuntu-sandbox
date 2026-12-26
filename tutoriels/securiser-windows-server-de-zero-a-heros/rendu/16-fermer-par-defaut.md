@@ -122,7 +122,7 @@ Public  True    Block                Allow
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 21:49 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 11:56 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 999 filtered tcp ports (no-response)
@@ -167,7 +167,7 @@ Le pirate revient :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 21:49 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 11:56 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 1000 scanned ports on 192.168.20.10 are in ignored states.
@@ -226,7 +226,7 @@ Quatre lignes. Voilà, en entier, qui peut entrer sur `SRV-ARPEGE`. Vous pourrie
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 22,135,445,3389,5985,5986 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 21:49 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 11:56 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -305,7 +305,7 @@ Le pirate, qui s'obstine, frappe à quelques portes :
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 21,22,23,80,445,3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 21:49 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 11:56 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -330,23 +330,23 @@ PS C:\> Get-Content C:\Windows\System32\LogFiles\Firewall\pfirewall.log -TotalCo
 #Time Format: Local
 #Fields: date time action protocol src-ip dst-ip src-port dst-port size tcpflags tcpsyn tcpack tcpwin icmptype icmpcode info path
 
-2026-12-22 21:49:46 DROP TCP 203.0.113.66 192.168.20.10 33770 21 60 S 294037575 0 65535 - - - RECEIVE
-2026-12-22 21:49:46 DROP TCP 203.0.113.66 192.168.20.10 42040 22 60 S 985826253 0 65535 - - - RECEIVE
-2026-12-22 21:49:46 DROP TCP 203.0.113.66 192.168.20.10 34154 23 60 S 148222251 0 65535 - - - RECEIVE
+2026-12-26 11:56:34 DROP TCP 203.0.113.66 192.168.20.10 52310 21 60 S 2358898535 0 65535 - - - RECEIVE
+2026-12-26 11:56:34 DROP TCP 203.0.113.66 192.168.20.10 35432 22 60 S 2234527406 0 65535 - - - RECEIVE
+2026-12-26 11:56:34 DROP TCP 203.0.113.66 192.168.20.10 41370 23 60 S 1744504033 0 65535 - - - RECEIVE
 ```
 
 La ligne `#Fields` donne le sens des colonnes : la date, l'heure, l'action (`DROP`, « jeté »), le protocole, l'adresse source, l'adresse de destination, puis les ports source et destination. Tout à droite, `RECEIVE` dit que le paquet arrivait. Un fichier de plusieurs milliers de lignes ne se lit pas à l'œil : on le résume. On découpe chaque ligne en mots, on garde l'adresse source et le port visé, et on compte :
 
 ```powershell
 PS C:\> Select-String -Path C:\Windows\System32\LogFiles\Firewall\pfirewall.log -Pattern "DROP" | ForEach-Object { $champs = -split $_.Line; [pscustomobject]@{ Source = $champs[4]; Port = $champs[7] } } | Group-Object Source,Port -NoElement
-Name               Count
-----               -----
-203.0.113.66, 21       2
-203.0.113.66, 22       4
-203.0.113.66, 23       2
-203.0.113.66, 80       2
-203.0.113.66, 445      2
-203.0.113.66, 3389     2
+Count Name
+----- ----
+    2 203.0.113.66, 21
+    4 203.0.113.66, 22
+    2 203.0.113.66, 23
+    2 203.0.113.66, 80
+    2 203.0.113.66, 445
+    2 203.0.113.66, 3389
 ```
 
 Une seule adresse, qui essaie tour à tour des ports sans rapport entre eux : c'est la signature d'un **balayage**. Un poste du cabinet qui reviendrait sans cesse sur un même port raconterait une tout autre histoire : celle d'un utilisateur à qui il manque une autorisation.
