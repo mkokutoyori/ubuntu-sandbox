@@ -1,13 +1,11 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { ARPEGE, HARDENED_PASSWORDS } from '../plan';
 import { administrator, dotted, linux, powershell, server } from './builders';
+import { ENABLED_RULES, INVENTORY, LISTENING_PORTS } from './baseline';
 
 const { servers: s, offices: o } = ARPEGE;
 const OFFICES = '192.168.10.0/24';
-const INVENTORY = 'C:\\Administration';
 const WU_POLICY = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate';
-const LISTENING_PORTS = 'Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique';
-const ENABLED_RULES = 'Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object';
 const FAILURE = /not recognized|Exception|HRESULT|Cannot /;
 const NOVEMBER = 'KB5068787';
 const JANUARY = 'KB5073457';

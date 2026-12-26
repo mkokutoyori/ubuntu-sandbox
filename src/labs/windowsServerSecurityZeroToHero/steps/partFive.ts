@@ -4,11 +4,11 @@ import { attacker, dotted, ios, linux, powershell, server, serverAs } from './bu
 import { MSTSC, TECHNICIAN_CREDENTIALS } from './partThree';
 import { reach, reached } from './partThreeFirewall';
 import { fetchCompta } from './partTwo';
+import { INVENTORY } from './baseline';
 
 const { servers: s } = ARPEGE;
 const SILENT = /^\s*$/;
 const FAILURE = /cannot|Exception|not recognized|denied|ERROR/i;
-const INVENTORY = 'C:\\Administration';
 const OWN_KEY = 'HKLM:\\SOFTWARE\\Arpege';
 const OWN_KEY_REG = 'HKLM\\SOFTWARE\\Arpege';
 const EXPORT_FILE = `${INVENTORY}\\arpege.reg`;

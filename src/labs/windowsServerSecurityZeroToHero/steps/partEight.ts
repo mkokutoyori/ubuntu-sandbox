@@ -3,6 +3,7 @@ import { ARPEGE, DOMAIN_PASSWORDS, HARDENED_PASSWORDS } from '../plan';
 import { administrator, attackerAs, linux, powershell, server } from './builders';
 import { configure, router, ROUTER_ENABLE } from './partFive';
 import { reach, reached } from './partThreeFirewall';
+import { ENABLED_RULES, INVENTORY, LISTENING_PORTS } from './baseline';
 
 const MINUTE = 60_000;
 const SILENT = /^\s*$/;
@@ -46,9 +47,6 @@ const SITE = 'srv-arpege.arpege.lan';
 const AUTHENTICATION = '/system.webServer/security/authentication';
 const AGENDA_SITE = "'IIS:\\Sites\\Agenda'";
 const NOBODY = 'julien:Bidon-2024';
-const ADMINISTRATION = 'C:\\Administration';
-const LISTENING_PORTS = 'Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique';
-const ENABLED_RULES = 'Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object';
 const STATUS = `curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" https://${SITE}/`;
 const trustAgenda = `Import-Certificate -FilePath $HOME\\agenda.cer -CertStoreLocation Cert:\\LocalMachine\\Root`;
 const s = ARPEGE.servers;
@@ -81,13 +79,13 @@ export const PART_EIGHT_CHAPTER_THIRTY_THREE: readonly TutorialStep[] = [
   powershell('ch33-compta', 'PC-COMPTA', STATUS, [/^401 0$/m]),
   sound('ch33-fermer-http', 'Get-WebBinding -Name Agenda -Protocol http | Remove-WebBinding\nGet-Website\n(Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 80,443).LocalPort', [/^Agenda \d\s+Started C:\\Agenda\s+https \*:443:$/m, /^443$/m], { forbids: [/^80$/m, FAILURE] }),
   sound('ch33-expiration', 'Get-ChildItem Cert:\\LocalMachine\\My | Format-Table Subject,NotAfter\nGet-ChildItem Cert:\\LocalMachine\\My | Where-Object NotAfter -lt (Get-Date).AddDays(30)', [/^CN=srv-arpege\.arpege\.lan\s+\d+\/\d+\/\d{4}/m]),
-  sound('ch33-controle', `pwsh -File ${ADMINISTRATION}\\controle.ps1`, [/^Ports modifies\s+: .*443/m, /^Regles modifiees\s+: .*Arpege-Web/m]),
-  sound('ch33-photo', `Set-NetFirewallRule -Name Arpege-Web -LocalPort 443\n${LISTENING_PORTS} | Set-Content ${ADMINISTRATION}\\ports.txt\n${ENABLED_RULES} | Set-Content ${ADMINISTRATION}\\regles.txt\npwsh -File ${ADMINISTRATION}\\controle.ps1`, [/^Ports modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m]),
+  sound('ch33-controle', `pwsh -File ${INVENTORY}\\controle.ps1`, [/^Ports modifies\s+: .*443/m, /^Regles modifiees\s+: .*Arpege-Web/m]),
+  sound('ch33-photo', `Set-NetFirewallRule -Name Arpege-Web -LocalPort 443\n${LISTENING_PORTS} | Set-Content ${INVENTORY}\\ports.txt\n${ENABLED_RULES} | Set-Content ${INVENTORY}\\regles.txt\nGet-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv ${INVENTORY}\\services.csv\npwsh -File ${INVENTORY}\\controle.ps1`, [/^Services modifies\s+:\s*$/m, /^Ports modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m]),
   attackerAs('ch33-pirate', 'user', `nmap -Pn -p 80,443 ${s.windows}`, [/^80\/tcp\s+filtered/m, /^443\/tcp\s+filtered/m]),
 ];
 
-const VAULT = `${ADMINISTRATION}\\coffre.ps1`;
-const VAULT_REPORT = `${ADMINISTRATION}\\coffre.txt`;
+const VAULT = `${INVENTORY}\\coffre.ps1`;
+const VAULT_REPORT = `${INVENTORY}\\coffre.txt`;
 const LEAK = 'C:\\Compta\\cles-disque.txt';
 const HTTPS_BINDING = '$liaison = Get-WebBinding -Name Agenda -Protocol https';
 const RECOVERY_KEY = "(Get-BitLockerVolume D:).KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword'";
@@ -126,7 +124,7 @@ export const PART_EIGHT_CHAPTER_THIRTY_FOUR: readonly TutorialStep[] = [
     'Register-ScheduledTask -TaskName Arpege-Coffre -Action $action -Trigger $heure -User SYSTEM -RunLevel Highest | Out-Null',
     'Suspend-BitLocker C: -RebootCount 0 | Out-Null',
   ].join('\n'), [SILENT]),
-  sound('ch34-lendemain', `Get-Content ${VAULT_REPORT}\nResume-BitLocker C: | Out-Null\npwsh -File ${VAULT}\npwsh -File ${ADMINISTRATION}\\controle.ps1`, [/^Disques non proteges\s+: C:$/m, /^Disques non proteges\s+:\s*$/m, /^Ports modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m], { advanceMs: 24 * 60 * MINUTE }),
+  sound('ch34-lendemain', `Get-Content ${VAULT_REPORT}\nResume-BitLocker C: | Out-Null\npwsh -File ${VAULT}\npwsh -File ${INVENTORY}\\controle.ps1`, [/^Disques non proteges\s+: C:$/m, /^Disques non proteges\s+:\s*$/m, /^Ports modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m], { advanceMs: 24 * 60 * MINUTE }),
   powershell('ch34-marie-retour', 'PC-COMPTA', `${STATUS}\ncurl.exe --connect-timeout 2 http://${SITE}/`, [/^401 0$/m, /^curl: \(28\)/m]),
   attackerAs('ch34-pirate', 'user', `nmap -Pn ${s.windows}\ncurl -k --connect-timeout 2 https://${s.windows}/`, [/curl: \(28\)/]),
 ];

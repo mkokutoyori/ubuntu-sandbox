@@ -20,7 +20,7 @@ Puis le mot de passe de Julien : on éteint l'accès anonyme, on allume `Basic`.
 
 {{step:ch33-mot-de-passe}}
 
-`401` : « qui êtes-vous ? ». La page n'est donnée qu'à ceux qui répondent. Julien est ravi.
+`401` : « qui êtes-vous ? ». La page n'est donnée qu'à ceux qui répondent. Julien est ravi. (Demandez toujours ce numéro à `curl` avec `-w` quand vous testez un site : il dit en trois chiffres ce que la page dit en trois phrases.)
 
 ### Écouter à la porte
 
@@ -62,11 +62,11 @@ Ajoutons au site une liaison `https`, sur le port 443 :
 
 {{step:ch33-liaison-vide}}
 
-La liaison existe, le port est ouvert, et pourtant la conversation s'arrête net. C'est une panne classique : la porte est posée, mais personne n'a donné sa carte au portier. Il faut **attacher** le certificat à la liaison, en le désignant par son empreinte (`Thumbprint`) :
+`Connection reset by peer` : « l'autre a raccroché ». La liaison existe, le port est ouvert, et pourtant la conversation s'arrête net. C'est une panne classique : la porte est posée, mais personne n'a donné sa carte au portier. Il faut **attacher** le certificat à la liaison, en le désignant par son empreinte (`Thumbprint`) :
 
 {{step:ch33-attacher}}
 
-`401`, en HTTPS. Le site répond, à travers TLS. Le `-k` de `curl` veut dire « ne vérifie rien » ; nous venons de l'utiliser une fois, pour savoir si la porte s'ouvre. Voyons ce qui se passe quand on ne triche pas.
+`401`, en HTTPS. Le site répond, à travers TLS, et `netsh` confirme quelle empreinte est servie sur quel port. Le `-k` de `curl` veut dire « ne vérifie rien » ; nous venons de l'utiliser une fois, pour savoir si la porte s'ouvre. Voyons ce qui se passe quand on ne triche pas.
 
 ### La méfiance est une qualité
 
@@ -84,15 +84,15 @@ La bonne réponse : donner aux postes, **une fois**, et par un chemin sûr, la p
 
 {{step:ch33-exporter}}
 
-`BEGIN CERTIFICATE`, et rien d'autre. S'il était écrit `PRIVATE KEY` quelque part, il faudrait tout arrêter. Puis, sur `PC-ADMIN`, on le range parmi les autorités de confiance :
+`BEGIN CERTIFICATE`, et rien d'autre. S'il était écrit `PRIVATE KEY` quelque part, il faudrait tout arrêter. Reste à le transporter. Nous avons déjà un chemin sûr : la session chiffrée du chapitre 14, en `adm-tech`. Sur `PC-ADMIN`, on va chercher le fichier par là, puis on le range parmi les autorités de confiance :
 
 {{step:ch33-confiance}}
 
-Sans `-k`, sans avertissement : `ssl_verify_result` vaut `0`, aucune erreur. Le poste sait maintenant à qui il parle.
+`401` : on nous demande qui nous sommes, comme prévu. Et le `0` est le plus beau : c'est le résultat de la vérification, « aucune erreur ». Essayons maintenant par l'adresse :
 
 {{step:ch33-autre-nom}}
 
-Le même serveur, par son adresse, est refusé : `192.168.20.10` n'est pas écrit sur la carte. Les postes ont confiance dans **ce nom**, pas dans tout ce qui répond au bout du câble.
+Le même serveur est refusé : `192.168.20.10` n'est pas écrit sur la carte. Les postes ont confiance dans **ce nom**, pas dans tout ce qui répond au bout du câble.
 
 ::: info
 Sur vingt postes, on ne passe pas de bureau en bureau : une GPO distribue le certificat, dans *Computer Configuration*, *Public Key Policies*, *Trusted Root Certification Authorities*. Vous connaissez la mécanique depuis le chapitre 29.
@@ -110,17 +110,17 @@ Refaisons l'expérience du début, en HTTPS :
 Vous le voyez parce que vous êtes **dans** `curl`, à une extrémité du tuyau. Regardez ce qui vient avant : le nom de la version, `TLSv1.3`, et le certificat vérifié. Tout ce qui suit est parti chiffré. Quelqu'un posté sur le câble ne voit que des octets, une adresse, et le nom du serveur demandé.
 :::
 
-Au chapitre 22, nous avions éteint dans le registre les vieilles versions de TLS. Nous n'avions pas de site pour le vérifier. Maintenant, si :
+Au chapitre 22, nous avions éteint dans le registre les vieilles versions de TLS. Nous n'avions pas de site pour le vérifier. Maintenant, si. Et parce qu'un seul témoin ne suffit jamais, demandons à une autre machine, avec un autre outil. `openssl` est le couteau suisse des certificats ; il est installé sur `SRV-SAUVEGARDE` :
 
 {{step:ch33-versions}}
 
-La version 1.1 est refusée, la 1.2 passe. Le réglage de **Schannel** vaut pour tout ce qui parle TLS sur ce serveur, sites compris, même ceux que nous n'avions pas encore créés.
+`alert protocol version` : le serveur refuse la version 1.1. La 1.2 passe. Le réglage de **Schannel** vaut pour tout ce qui parle TLS sur ce serveur, sites compris, même ceux que nous n'avions pas encore créés.
 
-Et parce qu'un seul témoin ne suffit jamais, demandons à une autre machine, avec un autre outil. `openssl` est le couteau suisse des certificats ; il est installé sur `SRV-SAUVEGARDE` :
+Le même outil sait aussi lire la carte d'identité à voix haute :
 
 {{step:ch33-openssl}}
 
-Trois lignes à relire dans n'importe quel dépannage : **quel nom**, **signé par qui**, **jusqu'à quand**.
+Trois choses à relire dans n'importe quel dépannage : **quel nom**, **signé par qui**, **jusqu'à quand**.
 
 ### Laisser entrer les bureaux
 
@@ -131,6 +131,12 @@ Trois lignes à relire dans n'importe quel dépannage : **quel nom**, **signé p
 Une ligne de plus, et une seule. Le port 80 n'est pas invité :
 
 {{step:ch33-routeur}}
+
+Elle porte le numéro 90 : juste avant la ligne 100, celle qui refuse tout le reste. La comptabilité a maintenant le droit de passer, mais ne connaît toujours pas notre certificat. Depuis `PC-ADMIN`, avec le compte `depannage` du chapitre 28, nous le lui portons :
+
+{{step:ch33-distribuer}}
+
+Et depuis `PC-COMPTA` :
 
 {{step:ch33-compta}}
 
@@ -150,7 +156,7 @@ Un certificat meurt. Le nôtre est valable un an, et ce jour-là, tout s'arrête
 
 {{step:ch33-expiration}}
 
-Aucun certificat ne meurt dans les trente jours. Gardez cette commande au chaud, elle servira au prochain chapitre.
+Le premier est celui de l'administration à distance, le second celui de l'agenda. La seconde commande ne répond rien : aucun certificat ne meurt dans les trente jours. Gardez cette commande au chaud, elle servira au prochain chapitre.
 
 ### Mettre à jour la photographie
 
