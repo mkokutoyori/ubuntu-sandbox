@@ -96,7 +96,12 @@ export class LinuxAuditLog {
 
   setUnclaimedSink(handler: ((record: LinuxAuditRecord) => void) | null): void { this.unclaimed = handler; }
 
+  private readers: ((record: LinuxAuditRecord) => void) | null = null;
+
+  multicastTo(readers: (record: LinuxAuditRecord) => void): void { this.readers = readers; }
+
   private deliver(entry: LinuxAuditRecord): void {
+    this.readers?.(entry);
     if (this.sink !== null) {
       this.sink(entry.render());
       return;

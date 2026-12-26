@@ -1790,6 +1790,7 @@ export class LinuxCommandExecutor {
     this.auditLog = new LinuxAuditLog();
     this.auditLog.setClock(this.wallNow);
     this.auditRules = new LinuxAuditRules(this.auditLog, this.vfs);
+    this.auditRules.bindReadLog((type, name, message) => this.logMgr.journald.deliverAudit(type, name, message));
     this.auditRules.bindKernelLog((level, text) => this.logMgr.logKernel('kernel', text, level));
     this.processMgr = new LinuxProcessManager();
     this.appArmor = new ProgramConfinement(this.confinementHost());
@@ -2195,10 +2196,78 @@ export class LinuxCommandExecutor {
     });
   }
 
+  openAuditSocketOfJournald(): void {
+    const { journald } = this.logMgr;
+    const listening = this.serviceMgr.isActive('systemd-journald-audit.socket');
+    journald.listenToAudit(listening);
+    const audit = journald.settings.setAudit;
+    if (audit !== null && listening) this.auditRules.setEnabledFromJournald(audit);
+  }
+
+  private auditDaemonBus: IEventBus | null = null;
+
+  private openAuditDaemon(bus: IEventBus, deviceId: string): void {
+    this.auditDaemonBus = bus;
+    this.auditDaemon?.dispose();
+    this.auditDaemon = new LinuxAuditDaemon(bus, deviceId, {
+      auditLog: this.auditLog,
+      rules: this.auditRules,
+      vfs: this.vfs,
+      serviceMgr: this.serviceMgr,
+      configFs: vfsAuditdConfigFs(this.vfs, this.userMgr, (host) => this.resolveHostAddresses(host).length > 0),
+      logEnv: {
+        execute: (path) => { void this.runNonInteractive(() => this.executeAsync(path)); },
+        sendMail: (subject, body, account) => this.deliverLocalMail(account, subject, body),
+        changeRunlevel: (level) => {
+          this.changeAuditRunlevel(level);
+        },
+      },
+      syslog: (priority, text) => this.auditdSyslog(priority, text),
+      interpreter: () => new Interpreter(auditToolHost(this)),
+      hostName: () => (this.localDevice as { getHostname?: () => string } | null)?.getHostname?.() ?? 'localhost',
+      hostAddress: () => this.primaryIpv4Address(),
+      localTime: (seconds) => this.auditStateTime(seconds),
+      kernelRelease: () => this.identity.kernel.release,
+      loadRules: () => { this.handleAugenrules(['--load']); },
+      plugins: {
+        listDirectory: (path) => this.vfs.listDirectory(path)?.filter((entry) => entry.inode.type === 'file').map((entry) => entry.name) ?? null,
+        spawn: (command, ppid) => this.processMgr.spawn({ command, user: 'root', uid: 0, gid: 0, ppid }).pid,
+        isAlive: (pid) => pid > 0 && this.processMgr.get(pid) !== undefined,
+        isStopped: (pid) => this.processMgr.get(pid)?.state === 'T',
+        changeRunlevel: (level) => this.changeAuditRunlevel(level),
+        terminate: (pid) => { this.processMgr.kill(pid, 'SIGKILL', { silent: true }); },
+        libcSyslog: (priority, ident, pid, text) => this.logMgr.submitLibcSyslog(priority, ident, pid, text, this.wallNow()),
+        runProgram: (pid, command, input) => this.runAuditPluginProgram(pid, command, input),
+        sockets: this.localDatagramSockets,
+      },
+      trapSignals: (pid, signals) => {
+        for (const signal of signals) this.processMgr.trapSignal(pid, signal as Signal, () => undefined);
+      },
+      process: {
+        spawn: () => this.processMgr.spawn({ command: '/sbin/auditd', user: 'root', uid: 0, gid: 0, ppid: 1 }).pid,
+        exit: (pid) => {
+          if (this.processMgr.get(pid) === undefined) return;
+          this.processMgr.exit(pid, 0);
+          this.processMgr.reap(pid);
+        },
+      },
+    });
+  }
+
   private openServiceJournal(): void {
     this.serviceJournal?.dispose();
-    this.serviceJournal = this.bus === null || this.attachedDeviceId === null ? null
-      : new LinuxServiceJournalProjection(this.bus, this.logMgr, this.attachedDeviceId, (name) => this.serviceMgr.status(name)?.description || `${name}.service`, this.serviceMgr.takeFirstBootEvents());
+    this.auditTrail?.dispose();
+    this.serviceJournal = null;
+    if (this.bus === null || this.attachedDeviceId === null) return;
+    this.serviceJournal = new LinuxServiceJournalProjection(this.bus, this.logMgr, this.attachedDeviceId, (name) => this.serviceMgr.status(name)?.description || `${name}.service`);
+    this.auditTrail = new AuditTrailProjection(this.bus, this.auditLog, this.attachedDeviceId, () => this.auditSender());
+    for (const event of this.serviceMgr.takeFirstBootEvents()) {
+      if (event.topic === 'linux.service.started' && event.payload.name === 'systemd-journald') this.openAuditSocketOfJournald();
+      this.serviceJournal.observe(event);
+      if (event.topic === 'linux.service.started' && event.payload.name === 'auditd') this.openAuditDaemon(this.bus, this.attachedDeviceId);
+      this.auditTrail.observeService(event);
+    }
+    if (this.auditDaemonBus === this.bus) this.auditTrail.followServices();
   }
 
   /**
@@ -2815,8 +2884,6 @@ export class LinuxCommandExecutor {
     this.logMgr.attachBus(bus, deviceId);
     this.openServiceJournal();
     this.userMgr.attachToolEnvironment(this.shadowToolEnvironment());
-    this.auditTrail?.dispose();
-    this.auditTrail = new AuditTrailProjection(bus, this.auditLog, deviceId, () => this.auditSender());
     this.fsAuditProjection?.dispose();
     this.fsAuditProjection = new FileSystemAuditProjection(bus, this.auditRules, deviceId);
     this.serviceMgr.registerConfigCheck('auditd', () => this.checkAuditdConfig(), { checksOnReload: false });
@@ -2837,50 +2904,8 @@ export class LinuxCommandExecutor {
         };
       },
     });
-    this.auditDaemon?.dispose();
-    this.auditDaemon = new LinuxAuditDaemon(bus, deviceId, {
-      auditLog: this.auditLog,
-      rules: this.auditRules,
-      vfs: this.vfs,
-      serviceMgr: this.serviceMgr,
-      configFs: vfsAuditdConfigFs(this.vfs, this.userMgr, (host) => this.resolveHostAddresses(host).length > 0),
-      logEnv: {
-        execute: (path) => { void this.runNonInteractive(() => this.executeAsync(path)); },
-        sendMail: (subject, body, account) => this.deliverLocalMail(account, subject, body),
-        changeRunlevel: (level) => {
-          this.changeAuditRunlevel(level);
-        },
-      },
-      syslog: (priority, text) => this.auditdSyslog(priority, text),
-      interpreter: () => new Interpreter(auditToolHost(this)),
-      hostName: () => (this.localDevice as { getHostname?: () => string } | null)?.getHostname?.() ?? 'localhost',
-      hostAddress: () => this.primaryIpv4Address(),
-      localTime: (seconds) => this.auditStateTime(seconds),
-      kernelRelease: () => this.identity.kernel.release,
-      loadRules: () => { this.handleAugenrules(['--load']); },
-      plugins: {
-        listDirectory: (path) => this.vfs.listDirectory(path)?.filter((entry) => entry.inode.type === 'file').map((entry) => entry.name) ?? null,
-        spawn: (command, ppid) => this.processMgr.spawn({ command, user: 'root', uid: 0, gid: 0, ppid }).pid,
-        isAlive: (pid) => pid > 0 && this.processMgr.get(pid) !== undefined,
-        isStopped: (pid) => this.processMgr.get(pid)?.state === 'T',
-        changeRunlevel: (level) => this.changeAuditRunlevel(level),
-        terminate: (pid) => { this.processMgr.kill(pid, 'SIGKILL', { silent: true }); },
-        libcSyslog: (priority, ident, pid, text) => this.logMgr.submitLibcSyslog(priority, ident, pid, text, this.wallNow()),
-        runProgram: (pid, command, input) => this.runAuditPluginProgram(pid, command, input),
-        sockets: this.localDatagramSockets,
-      },
-      trapSignals: (pid, signals) => {
-        for (const signal of signals) this.processMgr.trapSignal(pid, signal as Signal, () => undefined);
-      },
-      process: {
-        spawn: () => this.processMgr.spawn({ command: '/sbin/auditd', user: 'root', uid: 0, gid: 0, ppid: 1 }).pid,
-        exit: (pid) => {
-          if (this.processMgr.get(pid) === undefined) return;
-          this.processMgr.exit(pid, 0);
-          this.processMgr.reap(pid);
-        },
-      },
-    });
+    if (this.auditDaemonBus !== bus) this.openAuditDaemon(bus, deviceId);
+    this.auditTrail?.followServices();
     // Keep the PAM password-policy config files coherent with the policy
     // model, reactively (pwquality.conf / login.defs / faillock.conf).
     this.iamPolicyFiles?.dispose();
@@ -4909,7 +4934,13 @@ export class LinuxCommandExecutor {
 
   runLearningTool(tool: LearningTool, args: readonly string[], stdin: string | undefined): ToolOutput {
     const session = learningSession(this.learningToolHost(), tool, args);
-    if (stdin !== undefined || !this.interactiveTerminal || this.childShellRunning) return answeredFrom(session, stdin ?? '');
+    if (stdin !== undefined || !this.interactiveTerminal || this.childShellRunning) {
+      return answeredFrom(session, stdin ?? '', (text) => {
+        const path = `/tmp/apparmor-bugreport-${md5Hex(`${this.wallNow()}`).slice(0, 8)}.txt`;
+        this.vfs.writeFile(path, text, this.userMgr.currentUid, this.userMgr.currentGid, 0o077);
+        return path;
+      });
+    }
     const first = session.start();
     if (first.question === null) return first.output;
     const { currentUser } = this.userMgr;

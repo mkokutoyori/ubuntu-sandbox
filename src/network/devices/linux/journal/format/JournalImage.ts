@@ -5,14 +5,13 @@ import { zstdDecompress } from '@/network/compression/zstd/ZstdDecoder';
 import { jenkinsHash64 } from './JenkinsHash';
 import { GappedBytes } from './GappedBytes';
 import {
-  alignObject, COMPATIBLE_SEALED, COMPATIBLE_SEALED_CONTINUOUS, COMPATIBLE_TAIL_ENTRY_BOOT_ID, DATA, DATA_OBJECT_SIZE, ENTRY, ENTRY_ARRAY, ENTRY_ARRAY_OBJECT_SIZE,
-  ENTRY_OBJECT_SIZE, FIELD, FIELD_HASH_TABLE_ITEMS, FIELD_OBJECT_SIZE, HASH_ITEM_SIZE, HEADER, HEADER_SIZE, INCOMPATIBLE_COMPACT, INCOMPATIBLE_COMPRESSED_ZSTD,
-  INCOMPATIBLE_KEYED_HASH, OBJECT_DATA, OBJECT_DATA_HASH_TABLE, OBJECT_ENTRY, OBJECT_ENTRY_ARRAY, OBJECT_FIELD, OBJECT_FIELD_HASH_TABLE, OBJECT_HEADER_SIZE,
+  alignObject, DATA, ENTRY, ENTRY_ARRAY, ENTRY_ARRAY_OBJECT_SIZE,
+  ENTRY_OBJECT_SIZE, FIELD, FIELD_HASH_TABLE_ITEMS, FIELD_OBJECT_SIZE, HASH_ITEM_SIZE, HEADER, INCOMPATIBLE_COMPRESSED_ZSTD, OBJECT_DATA, OBJECT_DATA_HASH_TABLE, OBJECT_ENTRY, OBJECT_ENTRY_ARRAY, OBJECT_FIELD, OBJECT_FIELD_HASH_TABLE, OBJECT_HEADER_SIZE,
   OBJECT_TAG, SIGNATURE, STATE_ARCHIVED, STATE_OFFLINE, STATE_ONLINE, TAG, TAG_LENGTH, TAG_OBJECT_SIZE,
+  type JournalFormat,
 } from './JournalLayout';
 import { concatBytes } from '@/crypto/encoding';
 
-const COMPACT_ITEM = 4;
 const INITIAL_CAPACITY = 64 * 1024;
 const ENTRY_ARRAY_MINIMUM = 4;
 const OBJECT_COMPRESSED_ZSTD = 4;
@@ -22,6 +21,7 @@ export interface ImageIdentity {
   readonly fileId: Uint8Array;
   readonly machineId: Uint8Array;
   readonly seqnumId: Uint8Array;
+  readonly bootId?: Uint8Array;
 }
 
 export interface ImageSealer {
@@ -31,6 +31,7 @@ export interface ImageSealer {
 }
 
 export interface ImageOptions {
+  readonly format: JournalFormat;
   readonly identity: ImageIdentity;
   readonly dataTableItems: number;
   readonly compressEnabled: boolean;
@@ -50,15 +51,24 @@ function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
   return true;
 }
 
+interface ArrayTail {
+  readonly array: number;
+  readonly before: number;
+}
+
 export class JournalImage {
   private readonly store = new GappedBytes(INITIAL_CAPACITY);
   private sealer: ImageSealer | null = null;
-  private tailLength = HEADER_SIZE;
+  private tailLength: number;
+  private readonly format: JournalFormat;
+  private readonly arrayTails = new Map<number, ArrayTail>();
   private readonly fields = new Map<number, JournalField>();
   private readonly fieldTableOffset: number;
   private readonly dataTableOffset: number;
 
   constructor(private readonly options: ImageOptions) {
+    this.format = options.format;
+    this.tailLength = options.format.headerSize;
     this.writeHeader();
     this.fieldTableOffset = this.appendHashTable(OBJECT_FIELD_HASH_TABLE, FIELD_HASH_TABLE_ITEMS);
     this.dataTableOffset = this.appendHashTable(OBJECT_DATA_HASH_TABLE, options.dataTableItems);
@@ -78,10 +88,11 @@ export class JournalImage {
 
   load(bytes: Uint8Array): void {
     this.fields.clear();
+    this.arrayTails.clear();
     this.store.load(bytes);
-    const tail = bytes.length >= HEADER_SIZE ? this.u64(HEADER.tailObjectOffset) : 0;
-    const end = tail >= HEADER_SIZE && tail + OBJECT_HEADER_SIZE <= bytes.length ? tail + alignObject(this.u64(tail + 8)) : HEADER_SIZE;
-    this.tailLength = Math.min(Math.max(end, HEADER_SIZE), Math.max(bytes.length, HEADER_SIZE));
+    const tail = bytes.length >= this.format.headerSize ? this.u64(HEADER.tailObjectOffset) : 0;
+    const end = tail >= this.format.headerSize && tail + OBJECT_HEADER_SIZE <= bytes.length ? tail + alignObject(this.u64(tail + 8)) : this.format.headerSize;
+    this.tailLength = Math.min(Math.max(end, this.format.headerSize), Math.max(bytes.length, this.format.headerSize));
     this.ensure(this.tailLength);
   }
 
@@ -90,25 +101,26 @@ export class JournalImage {
     const total = this.u64(HEADER.nEntries);
     const offsets: number[] = [];
     const visited = new Set<number>();
-    for (let array = this.u64(HEADER.entryArrayOffset); array >= HEADER_SIZE && array + ENTRY_ARRAY_OBJECT_SIZE <= limit && !visited.has(array) && offsets.length < total; array = this.u64(array + ENTRY_ARRAY.nextEntryArrayOffset)) {
+    for (let array = this.u64(HEADER.entryArrayOffset); array >= this.format.headerSize && array + ENTRY_ARRAY_OBJECT_SIZE <= limit && !visited.has(array) && offsets.length < total; array = this.u64(array + ENTRY_ARRAY.nextEntryArrayOffset)) {
       visited.add(array);
-      const capacity = Math.floor((this.u64(array + 8) - ENTRY_ARRAY_OBJECT_SIZE) / COMPACT_ITEM);
+      const itemSize = this.format.entryArrayItemSize;
+      const capacity = Math.floor((this.u64(array + 8) - ENTRY_ARRAY_OBJECT_SIZE) / itemSize);
       for (let index = 0; index < capacity && offsets.length < total; index++) {
-        const at = array + ENTRY_ARRAY.items + index * COMPACT_ITEM;
-        if (at + COMPACT_ITEM > limit) break;
-        const item = this.u32(at);
+        const at = array + ENTRY_ARRAY.items + index * itemSize;
+        if (at + itemSize > limit) break;
+        const item = this.offsetAt(at, itemSize);
         if (item === 0) break;
         offsets.push(item);
       }
     }
     const entries = [];
     for (const offset of offsets) {
-      if (offset < HEADER_SIZE || offset + ENTRY.items > limit) break;
+      if (offset < this.format.headerSize || offset + ENTRY.items > limit) break;
       const fields: JournalField[] = [];
-      const count = Math.max(0, Math.floor((this.u64(offset + 8) - ENTRY.items) / COMPACT_ITEM));
-      for (let index = 0; index < count && offset + ENTRY.items + (index + 1) * COMPACT_ITEM <= limit; index++) {
-        const data = this.u32(offset + ENTRY.items + index * COMPACT_ITEM);
-        if (data < HEADER_SIZE || data + DATA.payload > limit) continue;
+      const count = Math.max(0, Math.floor((this.u64(offset + 8) - ENTRY.items) / this.format.entryItemSize));
+      for (let index = 0; index < count && offset + ENTRY.items + (index + 1) * this.format.entryItemSize <= limit; index++) {
+        const data = this.entryItemAt(offset, index);
+        if (data < this.format.headerSize || data + this.format.dataPayload > limit) continue;
         const field = this.sharedFieldAt(data);
         if (field !== null) fields.push(field);
       }
@@ -132,17 +144,17 @@ export class JournalImage {
   }
 
   private writeHeader(): void {
-    const { identity } = this.options;
-    this.ensure(HEADER_SIZE);
+    const { identity, format } = this.options;
+    this.ensure(this.format.headerSize);
     this.store.set(new TextEncoder().encode(SIGNATURE), HEADER.signature);
-    const compatible = COMPATIBLE_TAIL_ENTRY_BOOT_ID | (this.options.sealed ? COMPATIBLE_SEALED | COMPATIBLE_SEALED_CONTINUOUS : 0);
-    this.store.setU32(HEADER.compatibleFlags, compatible);
-    this.store.setU32(HEADER.incompatibleFlags, INCOMPATIBLE_KEYED_HASH | INCOMPATIBLE_COMPACT | (this.options.compressEnabled ? INCOMPATIBLE_COMPRESSED_ZSTD : 0));
+    this.store.setU32(HEADER.compatibleFlags, format.compatibleFlags | (this.options.sealed ? format.sealedFlags : 0));
+    this.store.setU32(HEADER.incompatibleFlags, format.incompatibleFlags | (this.options.compressEnabled ? INCOMPATIBLE_COMPRESSED_ZSTD : 0));
     this.store.setU8(HEADER.state, STATE_OFFLINE);
     this.store.set(identity.fileId, HEADER.fileId);
     this.store.set(identity.machineId, HEADER.machineId);
     this.store.set(identity.seqnumId, HEADER.seqnumId);
-    this.setU64(HEADER.headerSize, HEADER_SIZE);
+    if (identity.bootId !== undefined) this.store.set(identity.bootId, HEADER.tailEntryBootId);
+    this.setU64(HEADER.headerSize, this.format.headerSize);
     this.setU64(HEADER.arenaSize, 0);
   }
 
@@ -202,9 +214,9 @@ export class JournalImage {
 
   private appendObject(type: number, size: number, bodyIsSparse = false): number {
     const tail = this.u64(HEADER.tailObjectOffset);
-    const offset = tail === 0 ? HEADER_SIZE : tail + alignObject(this.u64(tail + 8));
+    const offset = tail === 0 ? this.format.headerSize : tail + alignObject(this.u64(tail + 8));
     const allocated = this.options.allocate(offset, size);
-    this.setU64(HEADER.arenaSize, allocated - HEADER_SIZE);
+    this.setU64(HEADER.arenaSize, allocated - this.format.headerSize);
     const end = offset + alignObject(size);
     if (bodyIsSparse) this.store.openGap(offset + OBJECT_HEADER_SIZE, end - offset - OBJECT_HEADER_SIZE);
     this.ensure(end);
@@ -248,9 +260,9 @@ export class JournalImage {
   }
 
   dataPayloadAt(offset: number): Uint8Array | null {
-    const size = this.u64(offset + 8) - DATA.payload;
-    if (size < 0 || offset + DATA.payload + size > this.store.capacity) return null;
-    const stored = this.slice(offset + DATA.payload, this.u64(offset + 8) - DATA.payload);
+    const size = this.u64(offset + 8) - this.format.dataPayload;
+    if (size < 0 || offset + this.format.dataPayload + size > this.store.capacity) return null;
+    const stored = this.slice(offset + this.format.dataPayload, this.u64(offset + 8) - this.format.dataPayload);
     if ((this.store.u8(offset + 1) & OBJECT_COMPRESSED_ZSTD) === 0) return stored;
     const result = zstdDecompress(stored);
     return result.ok ? result.bytes : null;
@@ -303,10 +315,10 @@ export class JournalImage {
     if (existing !== 0) return { offset: existing, hash };
     const equals = payload.indexOf(0x3d);
     const stored = this.storedForm(payload);
-    const offset = this.appendObject(OBJECT_DATA, DATA_OBJECT_SIZE + stored.bytes.length);
+    const offset = this.appendObject(OBJECT_DATA, this.format.dataPayload + stored.bytes.length);
     this.store.setU8(offset + 1, stored.flags);
     this.setBigU64(offset + DATA.hash, hash);
-    this.store.set(stored.bytes, offset + DATA.payload);
+    this.store.set(stored.bytes, offset + this.format.dataPayload);
     this.sealData(offset);
     this.linkHash(this.dataTableOffset, this.options.dataTableItems, hash, offset, DATA.nextHashOffset);
     this.setU64(HEADER.nData, this.u64(HEADER.nData) + 1);
@@ -317,31 +329,50 @@ export class JournalImage {
   }
 
   private entryArrayCapacity(offset: number): number {
-    return (this.u64(offset + 8) - ENTRY_ARRAY_OBJECT_SIZE) / COMPACT_ITEM;
+    return (this.u64(offset + 8) - ENTRY_ARRAY_OBJECT_SIZE) / this.format.entryArrayItemSize;
+  }
+
+  private offsetAt(at: number, size: number): number { return size === 4 ? this.u32(at) : this.u64(at); }
+
+  private setOffsetAt(at: number, size: number, value: number): void { if (size === 4) this.setU32(at, value); else this.setU64(at, value); }
+
+  private entryItemAt(entry: number, index: number): number { return this.offsetAt(entry + ENTRY.items + index * this.format.entryItemSize, Math.min(this.format.entryItemSize, 8)); }
+
+  private setArrayItem(array: number, index: number, entryOffset: number): void {
+    const { entryArrayItemSize } = this.format;
+    this.setOffsetAt(array + ENTRY_ARRAY.items + index * entryArrayItemSize, entryArrayItemSize, entryOffset);
+  }
+
+  private tailOf(firstField: number): ArrayTail | null {
+    const known = this.arrayTails.get(firstField);
+    if (known !== undefined) return known;
+    let tail: ArrayTail | null = null;
+    for (let array = this.u64(firstField); array !== 0; array = this.u64(array + ENTRY_ARRAY.nextEntryArrayOffset)) {
+      tail = { array, before: tail === null ? 0 : tail.before + this.entryArrayCapacity(tail.array) };
+    }
+    if (tail !== null) this.arrayTails.set(firstField, tail);
+    return tail;
   }
 
   private linkIntoArray(firstField: number, tailField: number, tailCountField: number, hidx: number, entryOffset: number): void {
-    let n = 0;
-    let previous = 0;
-    const tail = this.u32(tailField);
-    if (tail > 0) {
-      n = this.entryArrayCapacity(tail);
-      const used = this.u32(tailCountField);
-      if (used < n) {
-        this.setU32(tail + ENTRY_ARRAY.items + used * COMPACT_ITEM, entryOffset);
-        this.setU32(tailCountField, used + 1);
-        return;
-      }
-      previous = tail;
+    const tail = this.tailOf(firstField);
+    const capacity = tail === null ? 0 : this.entryArrayCapacity(tail.array);
+    const index = hidx - (tail?.before ?? 0);
+    const recordsTail = this.format.entryArrayItemSize === 4;
+    if (tail !== null && index < capacity) {
+      this.setArrayItem(tail.array, index, entryOffset);
+      if (recordsTail) this.setU32(tailCountField, index + 1);
+      return;
     }
-    n = hidx > n ? (hidx + 1) * 2 : n * 2;
-    if (n < ENTRY_ARRAY_MINIMUM) n = ENTRY_ARRAY_MINIMUM;
-    const array = this.appendObject(OBJECT_ENTRY_ARRAY, ENTRY_ARRAY_OBJECT_SIZE + n * COMPACT_ITEM);
+    const wanted = Math.max(hidx > capacity ? (hidx + 1) * 2 : capacity * 2, ENTRY_ARRAY_MINIMUM);
+    const array = this.appendObject(OBJECT_ENTRY_ARRAY, ENTRY_ARRAY_OBJECT_SIZE + wanted * this.format.entryArrayItemSize);
     this.setU64(HEADER.nEntryArrays, this.u64(HEADER.nEntryArrays) + 1);
     this.sealer?.put(this.objectHeaderBytes(array));
-    this.setU32(array + ENTRY_ARRAY.items, entryOffset);
-    if (previous === 0) this.setU64(firstField, array);
-    else this.setU64(previous + ENTRY_ARRAY.nextEntryArrayOffset, array);
+    this.setArrayItem(array, 0, entryOffset);
+    if (tail === null) this.setU64(firstField, array);
+    else this.setU64(tail.array + ENTRY_ARRAY.nextEntryArrayOffset, array);
+    this.arrayTails.set(firstField, { array, before: (tail?.before ?? 0) + capacity });
+    if (!recordsTail) return;
     this.setU32(tailField, array);
     this.setU32(tailCountField, 1);
   }
@@ -357,23 +388,28 @@ export class JournalImage {
     this.sealer?.maybeAppendTag(realtimeUsec);
     this.setState(STATE_ONLINE);
     let xorHash = 0n;
-    const items: number[] = [];
+    const { entryItemSize } = this.format;
+    const items: { readonly offset: number; readonly hash: bigint }[] = [];
     for (const payload of payloads) {
-      const { offset } = this.appendData(payload);
-      items.push(offset);
+      const { offset, hash } = this.appendData(payload);
+      if (entryItemSize !== 4 || !items.some((item) => item.offset === offset)) items.push({ offset, hash });
       xorHash ^= jenkinsHash64(payload);
     }
-    const sorted = [...new Set(items)].sort((left, right) => left - right);
-    const entry = this.appendObject(OBJECT_ENTRY, ENTRY_OBJECT_SIZE + sorted.length * COMPACT_ITEM);
+    items.sort((left, right) => left.offset - right.offset);
+    const entry = this.appendObject(OBJECT_ENTRY, ENTRY_OBJECT_SIZE + items.length * entryItemSize);
     this.setU64(entry + ENTRY.seqnum, seqnum);
     this.setU64(entry + ENTRY.realtime, realtimeUsec);
     this.setU64(entry + ENTRY.monotonic, monotonicUsec);
     this.store.set(bootId, entry + ENTRY.bootId);
     this.setBigU64(entry + ENTRY.xorHash, xorHash);
-    sorted.forEach((offset, index) => this.setU32(entry + ENTRY.items + index * COMPACT_ITEM, offset));
+    items.forEach(({ offset, hash }, index) => {
+      const at = entry + ENTRY.items + index * entryItemSize;
+      this.setOffsetAt(at, Math.min(entryItemSize, 8), offset);
+      if (entryItemSize > 8) this.setBigU64(at + 8, hash);
+    });
     this.sealEntry(entry);
     this.linkEntryIntoMain(entry, realtimeUsec, monotonicUsec, seqnum, bootId);
-    for (const offset of sorted) this.linkEntryIntoData(offset, entry);
+    for (const { offset } of items) this.linkEntryIntoData(offset, entry);
     return { offset: entry, xorHash };
   }
 
@@ -387,7 +423,7 @@ export class JournalImage {
     this.store.set(bootId, HEADER.tailEntryBootId);
     this.setU64(HEADER.tailEntrySeqnum, seqnum);
     if (this.u64(HEADER.headEntrySeqnum) === 0) this.setU64(HEADER.headEntrySeqnum, seqnum);
-    this.setU64(HEADER.tailEntryOffset, entry);
+    if (this.format.headerSize > HEADER.tailEntryOffset) this.setU64(HEADER.tailEntryOffset, entry);
   }
 
   registerOrphans(payloads: readonly Uint8Array[]): void {
@@ -395,10 +431,10 @@ export class JournalImage {
   }
 
   entryFields(entryOffset: number): JournalField[] {
-    const count = (this.u64(entryOffset + 8) - ENTRY.items) / COMPACT_ITEM;
+    const count = (this.u64(entryOffset + 8) - ENTRY.items) / this.format.entryItemSize;
     const out: JournalField[] = [];
     for (let index = 0; index < count; index++) {
-      const field = this.sharedFieldAt(this.u32(entryOffset + ENTRY.items + index * COMPACT_ITEM));
+      const field = this.sharedFieldAt(this.entryItemAt(entryOffset, index));
       if (field !== null) out.push(field);
     }
     return out;
@@ -438,7 +474,7 @@ export class JournalImage {
   private sealData(offset: number): void {
     if (this.sealer === null) return;
     const size = this.u64(offset + 8);
-    this.sealer.put(this.objectHeaderBytes(offset), this.slice(offset + DATA.hash, 8), this.slice(offset + DATA.payload, size - DATA.payload));
+    this.sealer.put(this.objectHeaderBytes(offset), this.slice(offset + DATA.hash, 8), this.slice(offset + this.format.dataPayload, size - this.format.dataPayload));
   }
 
   private sealField(offset: number): void {

@@ -3,12 +3,13 @@
  * apparmor-utils). Ported from AppArmor v3.0.4: src/utils/aa-{logprof,genprof,autodep,cleanprof,unconfined} and src/utils/apparmor/{aa,ui,logparser,
  * severity,aare,cleanprofile,profile_storage,profile_list}.py, rule/*.py, logprof.conf and severity.db; the fields of a record as libapparmor reads them
  * (libraries/libapparmor/src/grammar.y).
- * Upstream reads one key at a time from a terminal (termios) and fails on a pipe; the simulator also takes the keys from a pipe, one per line or in a row.
+ * The keys are typed in a terminal session: ui.py reads them through termios, and a pipe is refused with its error (--json does read a pipe).
  * Discriminated on the parent commit: all the cases but one fall. Passes either way: the WITNESS, a script in complain mode whose accesses are logged
  * and which breaks when it is enforced without having been learnt.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
+import type { RemoteLessController } from '@/terminal/editors/RemoteEditorController';
 import { LinuxTerminalSession } from '@/terminal/sessions/LinuxTerminalSession';
 
 const PROFILE = '/etc/apparmor.d/opt.job.sh';
@@ -16,7 +17,34 @@ const FACTORY = ['abi <abi/3.0>,', '', 'include <tunables/global>', '', '/opt/jo
 
 let server: LinuxServer;
 const run = async (command: string): Promise<string> => String(await server.executeCommand(command)).replace(/\n$/, '');
-const answering = (keys: string, command: string): Promise<string> => run(`printf '${keys}' | ${command}`);
+const settle = async (): Promise<void> => { for (let turn = 0; turn < 30; turn++) await new Promise((done) => setTimeout(done, 1)); };
+
+async function terminal() {
+  const session = new LinuxTerminalSession('t', server);
+  await settle();
+  const press = async (...names: string[]): Promise<void> => {
+    for (const key of names) {
+      session.handleKey({ key, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false });
+      await settle();
+    }
+  };
+  const type = async (line: string): Promise<void> => {
+    session.setInput(line);
+    session.setInputBuf(line);
+    await press('Enter');
+  };
+  return { session, press, type, shown: () => session.lines.map(({ text }) => text) };
+}
+
+const answering = async (keys: string, command: string, path?: string): Promise<string> => {
+  const { press, type, shown } = await terminal();
+  await type(command);
+  for (const key of keys) {
+    if (key === '~') await type(path ?? '');
+    else await press(key);
+  }
+  return shown().join('\n');
+};
 const profile = async (): Promise<string[]> => (await run(`cat ${PROFILE}`)).split('\n').filter((line) => line !== '' && !line.startsWith('#'));
 
 beforeEach(async () => {
@@ -37,7 +65,7 @@ it('WITNESS: complain mode logs what the script does, and enforcing it unlearnt 
 describe('aa-logprof', () => {
   it('learns the script, which then works in enforce mode', async () => {
     await run('/opt/job.sh');
-    const said = await answering('I\\nA\\nA\\n2\\nA\\nS\\n', 'aa-logprof');
+    const said = await answering('iaa2as', 'sudo aa-logprof');
     expect(said).toContain(['Updating AppArmor profiles in /etc/apparmor.d.', 'Reading log entries from /var/log/audit/audit.log.', '', 'Profile:  /opt/job.sh', 'Execute:  /usr/bin/cat', 'Severity: unknown', '',
       '[(I)nherit] / (C)hild / (N)amed / (X) ix On / (D)eny / Abo(r)t / (F)inish'].join('\n'));
     expect(said).toContain(['Complain-mode changes:', '', 'Profile:  /opt/job.sh', 'Path:     /srv/data/out.log', 'New Mode: w', 'Severity: 6', '', ' [1 - /srv/data/out.log w,]',
@@ -56,10 +84,9 @@ describe('aa-logprof', () => {
 
   it('proposes the abstractions that cover an access, globs, and new paths', async () => {
     await run('/opt/job.sh');
-    const said = await answering('I\\nG\\nE\\nA\\nN\\n/etc/ld.so.*\\nA\\n1\\nA\\nS\\n', 'aa-logprof');
+    const said = await answering('igean~a1as', 'sudo aa-logprof', '/etc/ld.so.*');
     expect(said).toContain('  1 - /srv/data/out.log w, \n [2 - /srv/data/* w,]');
     expect(said).toContain('Adding /srv/data/* w, to profile.');
-    expect(said).toContain('Enter new path: ');
     expect(said).toContain('Adding /etc/ld.so.* r, to profile.');
     expect(said).toMatch(/ \[1 - include <abstractions\/[^>]+>\]\n/);
     expect(await profile()).toContainEqual(expect.stringMatching(/^ {2}include <abstractions\/(?!base|bash)/));
@@ -67,27 +94,42 @@ describe('aa-logprof', () => {
 
   it('denies, audits and drops the owner', async () => {
     await run('/opt/job.sh');
-    await answering('D\\nT\\nD\\nF', 'aa-logprof');
+    await answering('dtdry', 'sudo aa-logprof');
     expect(await profile()).toHaveLength(8);
-    expect(await answering('D\\nT\\nD\\nS\\n', 'aa-logprof')).toContain('Audi(t) off');
+    expect(await answering('dtds', 'sudo aa-logprof')).toContain('Audi(t) off');
     expect(await profile()).toEqual(expect.arrayContaining(['  deny /usr/bin/cat x,', '  audit deny /srv/data/out.log w,']));
   });
 
   it('gives the program its own profile', async () => {
     await run("sed -i 's/^cat/head -1/' /opt/job.sh; /opt/job.sh");
-    const said = await answering('P\\nY\\nA\\nA\\nA\\nA\\nS\\nS\\n', 'aa-logprof');
+    const said = await answering('pyaaaas', 'sudo aa-logprof');
     expect(said).toContain('Should AppArmor sanitise the environment when\nswitching profiles?');
     expect(said).toContain('Writing updated profile for /usr/bin/head.');
     expect(await profile()).toContain('  /usr/bin/head Px,');
     expect(await run('cat /etc/apparmor.d/usr.bin.head')).toContain('/usr/bin/head flags=(complain) {\n  include <abstractions/base>\n');
   });
 
-  it('shows the changes and abandons them', async () => {
+  it('shows the changes in less, then abandons them', async () => {
     await run('/opt/job.sh');
-    const said = await answering('IAAAVRY', 'aa-logprof');
-    expect(said).toContain('@@ -5,8 +6,12 @@ include <tunables/global>\n');
-    expect(said).toContain('\n+  /srv/data/out.log w,\n');
-    expect(said).toMatch(/Are you sure you want to abandon this set of profile changes and exit\?\n\n\(Y\)es \/ \[\(N\)o\]\nAbandoning all changes\.$/);
+    const { session, press, type, shown } = await terminal();
+    await type('sudo aa-logprof');
+    await press(...'iaaav');
+    const pager = session.currentInputMode as { readonly controller: RemoteLessController };
+    expect(session.currentInputMode.type).toBe('remote-editor');
+    expect(pager.controller.screen.rows.map(({ text }) => text)).toEqual(expect.arrayContaining(['@@ -5,8 +6,12 @@ include <tunables/global>', '+  /srv/data/out.log w,']));
+    pager.controller.applyKey({ key: 'q' });
+    await settle();
+    expect(session.currentInputMode.type).not.toBe('remote-editor');
+    await press('r', 'y');
+    expect(shown().slice(-5).join('\n')).toBe('\nAre you sure you want to abandon this set of profile changes and exit?\n\n(Y)es / [(N)o]\nAbandoning all changes.');
+    expect(await profile()).toHaveLength(8);
+  });
+
+  it('refuses the keys of a pipe', async () => {
+    await run('/opt/job.sh');
+    const said = await run('printf iaaas | aa-logprof 2>&1');
+    expect(said).toMatch(/\(F\)inish\ntermios\.error: \(25, 'Inappropriate ioctl for device'\)\n\n\nAn unexpected error occoured!\n\nFor details, see \/tmp\/apparmor-bugreport-\S+\.txt\nPlease consider/);
+    expect(await run('ls /tmp/apparmor-bugreport-*.txt | wc -l')).toBe('1');
     expect(await profile()).toHaveLength(8);
   });
 
@@ -105,27 +147,8 @@ describe('aa-logprof', () => {
   ])('%s', async (command, answer) => { expect(await run(`${command}; echo $?`)).toBe(answer); });
 });
 
-describe('the questions on the terminal', () => {
-  const settle = async (): Promise<void> => { for (let turn = 0; turn < 30; turn++) await new Promise((done) => setTimeout(done, 1)); };
-
-  async function terminal() {
-    const session = new LinuxTerminalSession('t', server);
-    await settle();
-    const press = async (...names: string[]): Promise<void> => {
-      for (const key of names) {
-        session.handleKey({ key, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false });
-        await settle();
-      }
-    };
-    const type = async (line: string): Promise<void> => {
-      session.setInput(line);
-      session.setInputBuf(line);
-      await press('Enter');
-    };
-    return { session, press, type, shown: () => session.lines.map(({ text }) => text) };
-  }
-
-  it('aa-genprof learns what runs in another window, one key per answer', async () => {
+describe('aa-genprof', () => {
+  it('learns what runs in another window, one key per answer', async () => {
     await run(`rm ${PROFILE}; aa-remove-unknown`);
     const { session, press, type, shown } = await terminal();
     await type('sudo aa-genprof /opt/job.sh');

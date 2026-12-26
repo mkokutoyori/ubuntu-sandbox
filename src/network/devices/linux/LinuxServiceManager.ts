@@ -1035,7 +1035,10 @@ export class LinuxServiceManager {
       this.emitLifecycle('stop', u.name, true);
       return;
     }
-    if (u.state !== 'failed') return;
+    if (u.state !== 'failed') {
+      this.announce({ topic: 'linux.service.finished', payload: { deviceId: this.deviceId, name: u.name } });
+      return;
+    }
     const alreadyReported = u.failedReason === result;
     u.failedReason = result;
     if (!alreadyReported) this.announce({ topic: 'linux.service.failed', payload: { deviceId: this.deviceId, name: u.name, reason: result, resultJournaled: true } });
@@ -1262,6 +1265,7 @@ export class LinuxServiceManager {
       graph: () => this.dependencyGraph(),
       isActive: (n) => this.isActive(n),
       exists: (n) => this.units.has(n),
+      isMasked: (n) => this.units.get(n)?.enabled === 'masked',
       activate: (n) => this.startOne(n, patient),
       deactivate: (n) => whenReady(this.stopOne(n, patient), (outcome) => {
         if (unitSuffix(n) !== 'service') this.collectTransient(n);
@@ -2782,7 +2786,8 @@ export class LinuxServiceManager {
 
   private startSocketsOf(u: LinuxService): void {
     for (const name of [...u.requires, ...u.wants]) {
-      if (unitSuffix(name) === 'socket' && this.units.get(name)?.state === 'inactive') this.startOne(name);
+      const socket = unitSuffix(name) === 'socket' ? this.units.get(name) : undefined;
+      if (socket?.state === 'inactive' && socket.enabled !== 'masked') this.startOne(name);
     }
   }
 

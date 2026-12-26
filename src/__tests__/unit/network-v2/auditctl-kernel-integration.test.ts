@@ -71,15 +71,14 @@ describe('audit kernel model on the simulated host', () => {
     expect(lines[lines.length - 1]).toMatch(/op=add_rule key=\(null\) list=5 res=1$/);
   });
 
-  it('logs the configuration change with its old value, and res=0 when the system is locked', async () => {
+  it('logs the configuration change with its old value, nothing while auditing is off, and res=0 when the system is locked', async () => {
     const pc = await rootHost();
     await pc.executeCommand('auditctl -e 0');
     await pc.executeCommand('auditctl -e 2');
     await pc.executeCommand('auditctl -e 1');
     const lines = await configChanges(pc);
-    expect(lines.slice(-3).map((line) => line.replace(/^type=CONFIG_CHANGE msg=audit\([^)]*\): /, ''))).toEqual([
+    expect(lines.slice(-2).map((line) => line.replace(/^type=CONFIG_CHANGE msg=audit\([^)]*\): /, ''))).toEqual([
       'op=set audit_enabled=0 old=1 auid=1000 ses=1 subj=unconfined res=1',
-      'op=set audit_enabled=2 old=0 auid=1000 ses=1 subj=unconfined res=1',
       'op=set audit_enabled=1 old=2 auid=1000 ses=1 subj=unconfined res=0',
     ]);
   });

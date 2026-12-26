@@ -163,9 +163,6 @@ export type DialogStep =
   | { readonly question: Question; readonly output: ToolOutput }
   | { readonly question: null; readonly output: ToolOutput };
 
-const NOT_A_TERMINAL = "termios.error: (25, 'Inappropriate ioctl for device')\n";
-const ENTER = '';
-
 export class RunningDialog {
   private readonly steps: Dialogue<void>;
   private said = 0;
@@ -199,37 +196,25 @@ export class RunningDialog {
   }
 }
 
-export function answeredFrom(running: RunningDialog, stdin: string): ToolOutput {
+const NOT_A_TERMINAL = "termios.error: (25, 'Inappropriate ioctl for device')\n";
+const REPORT_REQUEST = 'Please consider reporting a bug at https://gitlab.com/apparmor/apparmor/-/issues\nand attach this file.\n';
+
+export function answeredFrom(running: RunningDialog, stdin: string, keepReport: (text: string) => string): ToolOutput {
   const all = outputOf();
-  const keys = (line: string): string[] => (line === '' ? [ENTER] : [...line]);
   const lines = stdin === '' ? [] : stdin.replace(/\n$/, '').split('\n');
-  let pending: string[] = [];
   let step = running.start();
   for (;;) {
     for (const { fd, text } of step.output.chunks) emit(all, fd === 1 ? 'stdout' : 'stderr', text);
     all.exitCode = step.output.exitCode;
     if (step.question === null) return all;
-    if (step.question.kind === 'pager') {
-      emit(all, 'stdout', step.question.text);
-      step = running.answer('');
-      continue;
-    }
     if (step.question.kind === 'line') {
-      emit(all, 'stdout', step.question.prompt);
-      const line = pending.length > 0 ? pending.join('') : lines.shift();
-      pending = [];
-      step = running.answer(line ?? '');
+      step = running.answer(lines.shift() ?? '');
       continue;
     }
-    if (pending.length === 0) {
-      const line = lines.shift();
-      if (line === undefined) {
-        emit(all, 'stderr', NOT_A_TERMINAL);
-        all.exitCode = 1;
-        return all;
-      }
-      pending = keys(line);
-    }
-    step = running.answer((pending.shift() as string).trim());
+    running.abandon();
+    const report = keepReport(`${NOT_A_TERMINAL}${REPORT_REQUEST}`);
+    emit(all, 'stderr', `${NOT_A_TERMINAL}\n\nAn unexpected error occoured!\n\nFor details, see ${report}\n${REPORT_REQUEST}`);
+    all.exitCode = 1;
+    return all;
   }
 }

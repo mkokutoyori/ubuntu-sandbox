@@ -104,8 +104,9 @@ export class AuditKernelState {
   private configChange(name: string, field: 'enabled' | 'failure' | 'rateLimit' | 'backlogLimit' | 'backlogWaitTime', value: number): number {
     const old = this.status[field];
     const locked = this.status.enabled === LOCKED;
+    const auditing = this.status.enabled !== 0;
     if (!locked) this.status[field] = value;
-    this.observer.configChanged?.(name, old, value, !locked);
+    if (auditing) this.observer.configChanged?.(name, old, value, !locked);
     return locked ? -EPERM : 0;
   }
 
