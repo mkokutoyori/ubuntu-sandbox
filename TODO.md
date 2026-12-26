@@ -385,19 +385,6 @@ pour toute unite de base, et le demarrage n'allume que les unites
 les `Wants=` des cibles. Le livre s'en tient a `list-units --state=running`
 et a `is-enabled` sur des unites nommees.
 
-### [linux] `dpkg -S` et `dpkg -L` repondent « need an action option »
-
-Mesure en preparant le chapitre 20 du livre de securite Linux :
-`dpkg -S /usr/sbin/vsftpd` et `dpkg -L vsftpd` repondent
-`dpkg: need an action option`, seul `-l` existe. Le vrai dpkg lit la liste
-complete des fichiers de chaque paquet (`/var/lib/dpkg/info/<paquet>.list`).
-La base des paquets du simulateur (`packages/PackageDatabase.ts`) n'en
-connait qu'une partie (`files`, `programFiles`, `units`) : un `-L` tire de
-la rendrait une liste amputee de `/usr/share/doc`, des pages de manuel et du
-reste, et un `-S` sur l'un de ces fichiers repondrait « no path found » a
-tort. Il faut d'abord que chaque paquet porte sa liste entiere, ecrite dans
-`/var/lib/dpkg/info` a l'installation.
-
 ### [linux] le terminal par defaut est a la fois une console et un pseudo-terminal
 
 Mesure en portant `under_ssh` de ufw. `who` et `last` montrent une connexion
