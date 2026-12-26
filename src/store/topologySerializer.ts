@@ -1143,12 +1143,12 @@ function restoreLinuxServices(
 function restoreIptables(device: LinuxMachine, v4?: string, v6?: string): void {
   const exec = (device as unknown as {
     executor: {
-      iptables: { executeRestore(t: string): unknown };
-      ip6tables: { executeRestore(t: string): unknown };
+      iptables: { executeRestore(t: string, options: { counters: boolean }): unknown };
+      ip6tables: { executeRestore(t: string, options: { counters: boolean }): unknown };
     };
   }).executor;
-  if (v4) exec.iptables.executeRestore(v4);
-  if (v6) exec.ip6tables.executeRestore(v6);
+  if (v4) exec.iptables.executeRestore(v4, { counters: true });
+  if (v6) exec.ip6tables.executeRestore(v6, { counters: true });
 }
 
 /**

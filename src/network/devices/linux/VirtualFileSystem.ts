@@ -15,7 +15,7 @@ import { EXT4_EXTENTS_FL, EXT4_NOATIME_FL, initialInodeFlags, isAppendOnlyFlags,
 import type { Errno } from '@/network/core/Errno';
 import type { FileCapabilitySet } from './security/FileCapabilities';
 import { UFW_PACKAGE_FILES } from './netfilter/UfwPackageFiles';
-import { UFW_RULES_FILES, UFW_SHARED_RULES_DIRECTORY } from './netfilter/UfwInit';
+import { UFW_PROFILES_BY_PACKAGE } from './ufw/ApplicationProfileFiles';
 import { deferContent } from '@/network/core/DeferredContent';
 import { UBUNTU_2204_SSH_CONFIG } from '@/network/protocols/ssh/client/UbuntuSshClientConfigFile';
 import { bytesToFileText, fileTextByteLength, fileTextToBytes, joinFileText } from '@/crypto/encoding';
@@ -805,28 +805,15 @@ export class VirtualFileSystem {
       if (!this.exists(directory)) this.mkdirp(directory, 0o755, 0, 0);
       this.createFileAt(file.path, file.content, file.mode, 0, 0);
     }
-    this.mkdirp(UFW_SHARED_RULES_DIRECTORY, 0o755, 0, 0);
+    this.mkdirp('/usr/share/ufw/iptables', 0o755, 0, 0);
     for (const file of UFW_PACKAGE_FILES) {
-      if (!UFW_RULES_FILES.includes(file.path)) continue;
-      this.createFileAt(`${UFW_SHARED_RULES_DIRECTORY}/${file.path.slice(file.path.lastIndexOf('/') + 1)}`, file.content, 0o644, 0, 0);
+      if (!file.path.endsWith('.rules')) continue;
+      const name = file.path.slice(file.path.lastIndexOf('/') + 1);
+      this.createFileAt(`/usr/share/ufw/iptables/${name}`, file.content, 0o644, 0, 0);
+      this.createSymlink(`/usr/share/ufw/${name}`, `iptables/${name}`, 0, 0);
     }
 
-    // UFW application profiles
-    this.createFileAt('/etc/ufw/applications.d/openssh-server',
-      '[OpenSSH]\ntitle=Secure shell server, an rshd replacement\ndescription=OpenSSH is a free implementation of the Secure Shell protocol.\nports=22/tcp\n',
-      0o644, 0, 0);
-
-    this.createFileAt('/etc/ufw/applications.d/apache2',
-      '[Apache]\ntitle=Apache HTTP Server\ndescription=Apache v2 is the next generation of the omnipresent Apache web server.\nports=80/tcp\n\n' +
-      '[Apache Full]\ntitle=Apache HTTP + HTTPS\ndescription=Apache v2 is the next generation of the omnipresent Apache web server.\nports=80,443/tcp\n\n' +
-      '[Apache Secure]\ntitle=Apache HTTPS\ndescription=Apache v2 is the next generation of the omnipresent Apache web server.\nports=443/tcp\n',
-      0o644, 0, 0);
-
-    this.createFileAt('/etc/ufw/applications.d/nginx',
-      '[Nginx HTTP]\ntitle=Nginx HTTP Server\ndescription=Small, but very powerful and efficient web server.\nports=80/tcp\n\n' +
-      '[Nginx Full]\ntitle=Nginx HTTP + HTTPS\ndescription=Small, but very powerful and efficient web server.\nports=80,443/tcp\n\n' +
-      '[Nginx HTTPS]\ntitle=Nginx HTTPS Server\ndescription=Small, but very powerful and efficient web server.\nports=443/tcp\n',
-      0o644, 0, 0);
+    for (const file of UFW_PROFILES_BY_PACKAGE['openssh-server']) this.createFileAt(file.path, file.content, file.mode, 0, 0);
 
     for (const program of ['/usr/sbin/ufw', '/usr/sbin/nologin', '/usr/lib/systemd/systemd']) this.shipProgram(program);
 

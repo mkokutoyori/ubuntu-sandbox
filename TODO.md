@@ -275,27 +275,6 @@ en-tete MAC, `LEN TOS PREC TTL ID`, `DF/MF/CE`, `FRAG`, champs TCP, UDP, ICMP
   attacher l'identite du processus emetteur au datagramme sortant.
 
 
-### [ufw] ce que ufw 0.36.1 fait encore et que le simulateur ne fait pas
-
-Mesure en portant ufw pour le chapitre 17 du livre de securite Linux. Les
-chaines de `ufw-init` (IPv4 `ufw-`, IPv6 `ufw6-`), `before.rules` et
-`before6.rules` verbatim, la journalisation de `_get_logging_rules` routee par
-`20-ufw.conf`, les questions de `delete`, `reset` et `enable` sous ssh et la
-remise en place de `reset` suivent l'amont. Restent :
-
-- `/etc/ufw/user.rules` et `user6.rules` sont ecrits dans un format propre au
-  simulateur, pas celui de `backend_iptables._write_rules` (lignes
-  `### tuple ###`, chaines `-logging-`, sections `### RULES ###`,
-  `### END RULES ###`, `### LOGGING ###`, `### END LOGGING ###`,
-  `### RATE LIMITING ###`) ; le simulateur relit son propre format.
-- les profils d'application de `/etc/ufw/applications.d` sont poses a
-  l'installation de ufw, alors que chaque paquet depose le sien (OpenSSH par
-  `openssh-server`, Nginx par `nginx-common`).
-- `ufw --dry-run` n'est pas reconnu.
-- `iptables-restore` applique le lot ligne par ligne : une ligne en echec
-  laisse en place celles qui la precedent, la ou `xtables-restore` (1.8.7)
-  n'engage rien avant `COMMIT`.
-
 ### [ios] le texte de `%SEC-6-IPACCESSLOG*` pour une entree `ip` n'est pas source
 
 Mesure en ecrivant le chapitre 18 du livre de securite Linux. Une entree
@@ -1382,9 +1361,8 @@ paquet puis les demarre. Restent :
   wireguard-tools, macchanger, tftpd-hpa : `apt list --installed` les montre
   `[installed,local]`. Les aligner demande de reporter chaque outil sur sa
   version jammy ;
-- `/var/log/apt/history.log` n'a pas de ligne `Requested-By:` (apt l'ecrit
-  d'apres SUDO_UID, que le `sudo` simule ne pose pas), et
-  `/var/log/apt/term.log` et `/var/log/dpkg.log` ne sont pas ecrits ;
+- `/var/log/dpkg.log` ne porte ni les declencheurs (`trigproc man-db`,
+  `triggers-pending`) ni les lignes `conffile` : apt ne les simule pas ;
 - une mise a jour ne change que la version : le comportement de l'outil mis
   a jour reste celui de la version portee (seuls `systemctl --version`,
   `networkctl`, `resolvectl`, `ssh -V` et la banniere de sshd suivent le

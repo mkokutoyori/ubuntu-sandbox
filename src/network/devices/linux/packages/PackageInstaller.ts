@@ -8,6 +8,7 @@ import { SECURITY_PWQUALITY_CONF } from '../pam/UbuntuPamFiles';
 import { APPARMOR_UTILS_PACKAGE_FILES } from '../apparmor/utils/UtilsPackageFiles';
 import { AIDE_CONFIGURATION_FILES, AIDE_DIRECTORIES, AIDE_PROGRAM_FILES } from '../aide/AidePackageFiles';
 import { kernelHostname } from '../KernelHostname';
+import { UFW_PROFILES_BY_PACKAGE } from '../ufw/ApplicationProfileFiles';
 import { provisionPostfix } from '../mail/PostfixFiles';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import type { UseraddOptions } from '../LinuxUserManager';
@@ -285,6 +286,7 @@ export function installPackage(host: PackageHost, entry: PackageEntry, version: 
   const accounts = ACCOUNTS_OF_PACKAGE[entry.name];
   if (accounts !== undefined && !host.userMgr.getUser(accounts.account.name)) host.adduser(adduserArgumentsOf(accounts));
   PROVISIONERS[entry.name]?.(host);
+  unpackFiles(host, UFW_PROFILES_BY_PACKAGE[entry.name] ?? []);
   for (const file of entry.programFiles ?? []) {
     host.vfs.mkdirp(file.slice(0, file.lastIndexOf('/')), 0o755, 0, 0);
     if (!host.vfs.exists(file)) host.vfs.createFileAt(file, PROGRAM_FILE_CONTENT, 0o644, 0, 0);

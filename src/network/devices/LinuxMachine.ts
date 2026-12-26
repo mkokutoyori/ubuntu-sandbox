@@ -291,6 +291,8 @@ import type { DsRecordData, ResourceRecord, ResourceRecordData } from '../dns/wi
 import { decodeDnsMessage, encodeDnsMessage } from '../dns/wire/DnsMessageCodec';
 import type { X509Certificate } from '../pki/X509Certificate';
 import type { NatHook, NatHookContext, NatResult, PacketFacts, PacketInfo, LinuxIptablesManager } from './linux/LinuxIptablesManager';
+import { ufwConfirmation } from './linux/commands/system/Ufw';
+import { UFW_CONF, UFW_INIT_PROGRAM } from './linux/netfilter/UfwPackageFiles';
 import { NETFILTER_PERSISTENT_PROGRAM } from './linux/netfilter/NetfilterPersistentPackageFiles';
 import { SYSLOG_PRIORITY_NAMES, type XtLogInfo } from './linux/netfilter/XtLog';
 import { nfLogIpv4Line, nfLogIpv6Line, type NfLogHook } from './linux/netfilter/NfLogSyslog';
@@ -1237,12 +1239,11 @@ export abstract class LinuxMachine extends EndHost
       }
     });
 
-    // PRD-Iptables-UFW.md Phase 5 (objectifs A.1/A.2): systemctl start ufw
-    // (and the boot-time activation of enabled units) reconciles the live
-    // firewall with /etc/ufw/ufw.conf instead of always turning it on.
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'ufw') return;
-      if (event === 'start' || event === 'restart') this.executor.firewall.reconcileFromBoot();
+      if (event === 'stop' || event === 'restart') this.asRoot(`${UFW_INIT_PROGRAM} stop`);
+      if (event !== 'start' && event !== 'restart') return;
+      if (/^ENABLED="?yes/m.test(this.executor.vfs.readFile(UFW_CONF) ?? '')) this.asRoot(`${UFW_INIT_PROGRAM} start quiet`);
     });
 
     this.executor.serviceMgr.onLifecycle((event, name) => {
@@ -7294,7 +7295,7 @@ export abstract class LinuxMachine extends EndHost
   }
 
   ufwConfirmation(args: string[]): string | null {
-    return this.executor.firewall.confirmationPrompt(args, this.executor.isUnderSsh());
+    return this.executor.runAsUserSync('root', () => ufwConfirmation(this.executor, args));
   }
 
   aptConfirmation(args: string[]): string | null {

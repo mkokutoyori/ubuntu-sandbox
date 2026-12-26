@@ -18,11 +18,11 @@ export function dialogueCommand(
     return ctx.executor.converse(new RunningDialog(program, program.run()), stdin);
   };
   return {
-    ...described, needsNetworkContext: true, ownsHelpOption: true, manSection: 8,
+    ...described, needsNetworkContext: true, readsStdin: true, ownsHelpOption: true, manSection: 8,
     run: (ctx, args) => withoutLastNewline(answer(ctx, args).combined),
     runWithStatusSync: (ctx, args, stdin) => {
-      const { stdout, stderr, combined, exitCode } = answer(ctx, args, stdin);
-      return { output: withoutLastNewline(stdout), stderr: withoutLastNewline(stderr), interleaved: withoutLastNewline(combined), exitCode };
+      const { stdout, stderr, combined, chunks, exitCode } = answer(ctx, args, stdin);
+      return { output: withoutLastNewline(stdout), stderr: withoutLastNewline(stderr), interleaved: withoutLastNewline(combined), chunks, exitCode };
     },
   };
 }

@@ -34,6 +34,7 @@ import { SmtpServer, SMTP_PORT, SMTP_SUBMISSION_PORT, SMTP_SUBMISSION_TLS_PORT }
 import { createDnsLookupAdapter } from '../smtp/DnsLookupAdapter';
 import { POSTFIX_PROCESS_LIMIT, PostfixService } from './linux/mail/PostfixService';
 import { maildropDirectory } from './linux/mail/MaildropDirectory';
+import { UFW_PROFILES_BY_PACKAGE } from './linux/ufw/ApplicationProfileFiles';
 import { provisionPostfix } from './linux/mail/PostfixFiles';
 import { selfSignedSmtpCert, type TlsServerConfig } from '../smtp/starttls';
 
@@ -106,6 +107,9 @@ export class LinuxServer extends LinuxMachine {
       return smtpTlsConfig;
     };
     provisionPostfix({ vfs: this.executor.vfs }, this.getHostname());
+    for (const file of ['apache2', 'nginx', 'postfix', 'samba'].flatMap((name) => UFW_PROFILES_BY_PACKAGE[name])) {
+      this.executor.vfs.createFileAt(file.path, file.content, file.mode, 0, 0);
+    }
     this.postfix = this.createPostfix();
     this.executor.mailSubmission = this.postfix;
     const smtpConfig = { hostname: this.getHostname(), eventBus: this.getBus(), policy: this.postfix };

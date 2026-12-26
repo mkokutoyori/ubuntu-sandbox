@@ -1,3 +1,4 @@
+import { runXtablesRestore, xtablesAnswer, type XtablesAnswer, type XtablesInput } from './commands/net/XtablesRestore';
 import { endedLine } from '@/network/core/EndedLine';
 import { runPrintf } from './coreutils/PrintfCommand';
 import { grantedToAnyone, policyQuestion, retainedAuthorization } from './polkit/PolkitPolicies';
@@ -56,7 +57,6 @@ import { lookupFailureFor, nssAddress, resolveHostnameFor } from '../NameResolut
 import { mountUsageRefusal, umountBadUsage } from './commands/system/MountOptions';
 import { partitionTags } from './commands/hw/Blkid';
 import { runFindmnt, type FindmntHost, type MountRow } from './commands/system/Findmnt';
-import { runUfw } from './commands/system/Ufw';
 import { CONFSTR_CS_PATH } from './commands/system/Getconf';
 import { bootIdFor, dashedUuid, randomUuidBits, timeUuidOf } from '../host/hardware/HardwareIdentity';
 import { simulatedDigest } from '@/network/dns/dnssec/Digest';
@@ -122,7 +122,6 @@ import { runSendmail, type MailSubmissionService } from './mail/Sendmail';
 import { parseMailArgs, sendMail, parseMailbox, formatMailboxSummary, type MailCommandDeps } from './commands/net/mail/MailCommand';
 import { LinuxIptablesManager } from './LinuxIptablesManager';
 import { IpsetManager } from './ipset/IpsetManager';
-import { LinuxFirewallManager } from './LinuxFirewallManager';
 import { LinuxLogManager, fmtSyslogTimestamp } from './LinuxLogManager';
 import { LinuxPam } from './pam/LinuxPam';
 import { PamServiceSession } from './pam/PamServiceSession';
@@ -1364,7 +1363,6 @@ export class LinuxCommandExecutor {
   readonly iptables: LinuxIptablesManager;
   readonly ipset: IpsetManager;
   readonly ip6tables: LinuxIptablesManager;
-  readonly firewall: LinuxFirewallManager;
   readonly logMgr: LinuxLogManager;
   readonly pam: LinuxPam;
   private readonly sudoPam: SudoPamSessions;
@@ -1747,7 +1745,6 @@ export class LinuxCommandExecutor {
       servicePort: (name, proto) => this.resolveServicePort(name, proto),
       references: (name) => this.iptables.setReferences(name) + this.ip6tables.setReferences(name),
     });
-    this.firewall = new LinuxFirewallManager(this.vfs, this.iptables, this.ip6tables);
     if (hostname !== undefined) this.vfs.writeFile(STATIC_HOSTNAME_PATH, `${hostname}\n`, 0, 0, 0o022);
     this.logMgr = new LinuxLogManager(this.vfs, () => this.lifecycle.bootedAt()?.getTime() ?? this.wallNow(), () => this.bootFacts(), () => this.identity.machineId, () => this.identity.bootId);
     this.logMgr.setClock(this.wallNow);
@@ -2410,6 +2407,30 @@ export class LinuxCommandExecutor {
     this.vfs.mkdirp('/proc/net', 0o755, 0, 0);
     this.vfs.registerGeneratedFile('/proc/net/arp', () => this.renderProcNetArp());
     this.vfs.registerGeneratedFile('/proc/net/dev', () => this.renderProcNetDev());
+    this.vfs.registerGeneratedFile('/proc/net/if_inet6', () => this.renderProcNetIfInet6());
+  }
+
+  interfaceNames(): readonly string[] {
+    const names = this.ipNetworkCtx?.getInterfaceNames() ?? [];
+    return names.includes('lo') ? names : [...names, 'lo'];
+  }
+
+  interfaceAddresses(name: string, v6: boolean): readonly string[] {
+    const info = this.ipNetworkCtx?.getInterfaceInfo(name);
+    if (!v6) return info?.ip ? [info.ip] : [];
+    return (info?.ipv6 ?? []).map(({ address, prefixLength }) => (prefixLength === 128 ? address : `${address}/${prefixLength}`));
+  }
+
+  private renderProcNetIfInet6(): string {
+    const hex = (value: number, width = 2): string => value.toString(16).padStart(width, '0');
+    return this.interfaceNames().flatMap((name) => (this.ipNetworkCtx?.getInterfaceInfo(name)?.ipv6 ?? []).map((held) => {
+      const address = new IPv6Address(held.address).getHextets().map((group) => hex(group, 4)).join('');
+      const scope = { host: 0x10, link: 0x20, global: 0 }[held.scope];
+      const flags = [['temporary', 0x01], ['dadfailed', 0x08], ['deprecated', 0x20], ['tentative', 0x40]] as const;
+      const raised = flags.reduce((bits, [flag, bit]) => (held.flags?.includes(flag) ? bits | bit : bits), held.validLft == null ? 0x80 : 0);
+      const index = hex(this.ipNetworkCtx?.getIfIndex(name) ?? 0);
+      return `${address} ${index} ${hex(held.prefixLength)} ${hex(scope)} ${hex(raised)} ${name.padStart(8)}\n`;
+    })).join('');
   }
 
   private renderProcNetDev(): string {
@@ -2417,8 +2438,7 @@ export class LinuxCommandExecutor {
       'Inter-|   Receive                                                |  Transmit',
       ' face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed',
     ];
-    const noms = this.ipNetworkCtx?.getInterfaceNames() ?? [];
-    for (const nom of noms.includes('lo') ? noms : [...noms, 'lo']) {
+    for (const nom of this.interfaceNames()) {
       const info = this.ipNetworkCtx?.getInterfaceInfo(nom);
       if (!info) continue;
       const c = info.counters;
@@ -10911,28 +10931,14 @@ export class LinuxCommandExecutor {
           )), launch.memory);
       }
 
-      case 'ufw': return runUfw(this, args, stdin);
-
       case 'iptables-save': return this.runIptablesSave(this.iptables, args);
 
-      // iptables-restore — load rules from stdin
-      case 'iptables-restore': {
-        const input = stdin ?? '';
-        if (!input) return { output: 'iptables-restore: unable to read from stdin', exitCode: 1 };
-        const result = this.iptables.executeRestore(input, args.includes('-n') || args.includes('--noflush'));
-        return { output: result.output, exitCode: result.exitCode };
-      }
+      case 'iptables-restore': return runXtablesRestore(this.iptables, args, this.xtablesInput(stdin));
 
       // ip6tables-save — dump all v6 rules in iptables-save format
       case 'ip6tables-save': return this.runIptablesSave(this.ip6tables, args);
 
-      // ip6tables-restore — load v6 rules from stdin
-      case 'ip6tables-restore': {
-        const input = stdin ?? '';
-        if (!input) return { output: 'ip6tables-restore: unable to read from stdin', exitCode: 1 };
-        const result = this.ip6tables.executeRestore(input, args.includes('-n') || args.includes('--noflush'));
-        return { output: result.output, exitCode: result.exitCode };
-      }
+      case 'ip6tables-restore': return runXtablesRestore(this.ip6tables, args, this.xtablesInput(stdin));
 
       // Logging commands
       case 'logger': {
@@ -11789,12 +11795,23 @@ export class LinuxCommandExecutor {
     return { output: stdout, exitCode, stderr } as { output: string; exitCode: number };
   }
 
-  private runIptablesSave(engine: LinuxIptablesManager, args: string[]): { output: string; exitCode: number } {
+  private xtablesInput(stdin: string | undefined): XtablesInput {
+    return {
+      stdin,
+      open: (path) => {
+        const absolute = this.vfs.normalizePath(path, this.cwd);
+        const refusal = this.openForReadingRefusal(absolute);
+        return refusal === null ? { text: this.vfs.readFile(absolute) ?? '' } : { refusal };
+      },
+    };
+  }
+
+  private runIptablesSave(engine: LinuxIptablesManager, args: string[]): XtablesAnswer {
     const saved = engine.executeSaveCommand(args, { nowMs: simulationNowMs(), zone: this.localZone() });
-    if (saved.file === undefined || saved.exitCode !== 0) return saved;
+    if (saved.file === undefined || saved.exitCode !== 0) return xtablesAnswer(saved);
     const path = this.vfs.normalizePath(saved.file, this.cwd);
     if (!this.vfs.writeFile(path, `${saved.output}\n`, this.userMgr.currentUid, this.userMgr.currentGid, this.umask, false, undefined, false)) {
-      return { output: 'Failed to open file, error: No such file or directory', exitCode: 1 };
+      return xtablesAnswer({ output: 'Failed to open file, error: No such file or directory', exitCode: 1 });
     }
     return { output: '', exitCode: 0 };
   }

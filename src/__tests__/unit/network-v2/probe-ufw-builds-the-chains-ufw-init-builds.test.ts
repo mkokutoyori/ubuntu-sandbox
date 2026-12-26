@@ -90,9 +90,9 @@ describe('ufw builds the chains ufw-init builds', () => {
       .toBe('-N ufw-after-logging-input\n-A ufw-after-logging-input -m limit --limit 3/min --limit-burst 10 -j LOG --log-prefix "[UFW BLOCK] "');
   });
 
-  it('an unknown log level is refused in set_loglevel words', async () => {
+  it('an unknown log level is refused by the parser, before set_loglevel', async () => {
     const { server } = lab();
-    expect(await server.executeCommand('ufw logging loud')).toBe("ERROR: Invalid log level 'loud'");
+    expect(await server.executeCommand('ufw logging loud')).toMatch(/^ERROR: Invalid syntax\n\nUsage: ufw COMMAND\n/);
   });
 
   it('the default policy is written into the packaged /etc/default/ufw', async () => {

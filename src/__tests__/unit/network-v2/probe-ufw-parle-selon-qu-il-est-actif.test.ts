@@ -164,6 +164,7 @@ describe('ufw allume : la table des messages vivants', () => {
   it('un prepend repond « Rule inserted », comme une insertion', async () => {
     const srv = serveur();
     await srv.executeCommand('ufw enable');
+    await srv.executeCommand('ufw allow 22/tcp');
     const out = await srv.executeCommand('ufw prepend deny from 10.1.1.1');
     expect(out).toContain('Rule inserted');
     expect(out).not.toContain('Rule prepended');
@@ -214,12 +215,12 @@ describe('les phrases que ufw emploie ailleurs', () => {
     await srv.executeCommand('ufw enable');
     expect(await srv.executeCommand('ufw status verbose')).toContain('New profiles: allow');
     expect(await srv.executeCommand('cat /etc/default/ufw'))
-      .toContain('DEFAULT_APPLICATION_POLICY="ALLOW"');
+      .toContain('DEFAULT_APPLICATION_POLICY="ACCEPT"');
   });
 
-  it('un profil applicatif inconnu ne se met pas a jour', async () => {
+  it('mettre a jour un profil sans regle ne dit rien', async () => {
     const srv = serveur();
     expect(await srv.executeCommand('ufw app update Nope'))
-      .toBe("ERROR: Could not find profile 'Nope'");
+      .toBe('');
   });
 });
