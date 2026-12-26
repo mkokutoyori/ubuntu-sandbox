@@ -1,3 +1,4 @@
+import { IPV6_HOSTS_LINES } from '../HostsFile';
 import type { FileSizeCeiling } from './limits/FileSizeCeiling';
 import { FileLockTable } from './fs/FileLockTable';
 import { strerror } from '@/network/core/Errno';
@@ -44,6 +45,7 @@ import { PAM_AUTH_UPDATE_FILES } from './pam/PamAuthUpdateFiles';
 import { TMPFILES_CONFIGURATION } from './tmpfiles/TmpfilesConfiguration';
 import { LSB_INIT_FILES } from './system/LsbInitFiles';
 import { RELEASE_UPGRADER_FILES, TIMER_PROGRAM_FILES, UPDATE_STATE_DIRECTORIES } from './system/ReleaseUpgraderFiles';
+import { CONFIGURATION_FILES, CONFIGURATION_LINKS } from './system/PackagedConfigurationFiles';
 import { SHADOW_PACKAGE_FILES } from './shadow/ShadowPackageFiles';
 import { PERIODIC_JOB_FILES } from './system/PeriodicJobFiles';
 import { UBUNTU_CRONTAB, UBUNTU_SHELLS, UBUNTU_SYSCTL_CONF } from './system/UbuntuEtcFiles';
@@ -639,9 +641,13 @@ export class VirtualFileSystem {
     this.mkdirp('/etc/ssh/ssh_config.d', 0o755, 0, 0);
     this.createFileAt('/etc/ssh/ssh_config', UBUNTU_2204_SSH_CONFIG, 0o644, 0, 0);
     this.createFileAt('/etc/crontab', UBUNTU_CRONTAB, 0o644, 0, 0);
-    for (const { path, content, mode } of [...PERIODIC_JOB_FILES, ...LSB_INIT_FILES, ...SHADOW_PACKAGE_FILES, ...RELEASE_UPGRADER_FILES, ...TIMER_PROGRAM_FILES, ...TMPFILES_CONFIGURATION, ...LOGIN_MESSAGE_FILES, ...UPDATE_NOTIFIER_FILES, ...PAM_AUTH_UPDATE_FILES]) {
+    for (const { path, content, mode } of [...PERIODIC_JOB_FILES, ...LSB_INIT_FILES, ...SHADOW_PACKAGE_FILES, ...RELEASE_UPGRADER_FILES, ...TIMER_PROGRAM_FILES, ...CONFIGURATION_FILES, ...TMPFILES_CONFIGURATION, ...LOGIN_MESSAGE_FILES, ...UPDATE_NOTIFIER_FILES, ...PAM_AUTH_UPDATE_FILES]) {
       this.mkdirp(path.slice(0, path.lastIndexOf('/')), 0o755, 0, 0);
       this.createFileAt(path, content, mode, 0, 0);
+    }
+    for (const [link, target] of Object.entries(CONFIGURATION_LINKS)) {
+      this.mkdirp(link.slice(0, link.lastIndexOf('/')), 0o755, 0, 0);
+      this.createSymlink(link, target, 0, 0);
     }
     for (const directory of UPDATE_STATE_DIRECTORIES) this.mkdirp(directory, 0o755, 0, 0);
     this.createFileAt('/etc/default/anacron',
@@ -703,8 +709,7 @@ export class VirtualFileSystem {
       '127.0.0.1\tlocalhost\n' +
       '127.0.1.1\tlocalhost\n' +
       '\n' +
-      '# The following lines are desirable for IPv6 capable hosts\n' +
-      '::1\tlocalhost ip6-localhost ip6-loopback\n',
+      `${IPV6_HOSTS_LINES.join('\n')}\n`,
       0o644, 0, 0);
     this.createFileAt(GAI_CONF_PATH, GAI_CONF_FACTORY, 0o644, 0, 0);
     this.createFileAt('/etc/shells', UBUNTU_SHELLS, 0o644, 0, 0);

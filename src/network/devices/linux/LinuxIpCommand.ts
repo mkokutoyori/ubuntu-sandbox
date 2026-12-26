@@ -7,6 +7,7 @@
  * Error messages and output match real iproute2 behavior.
  */
 
+import { RoutingTableNames } from './network/RoutingTableNames';
 import { executeIpXfrm, type IpXfrmContext } from './xfrm/IpXfrmCommand';
 import { DEFAULT_QDISC_FALLBACK } from './LinuxIpv4Settings';
 import { findHostByAddress } from './network/HostLookup';
@@ -153,6 +154,7 @@ export interface IpNetworkContext {
    */
   getLocalDevice?(): object | null;
   getInterfaceNames(): string[];
+  routingTableNames?(): RoutingTableNames;
   getInterfaceInfo(name: string): IpInterfaceInfo | null;
   /** Stable ifindex for an interface, assigned once, never recomputed from list position. */
   getIfIndex(name: string): number;
@@ -1303,7 +1305,20 @@ function parseTableArg(args: string[]): number | undefined {
   return isNaN(id) ? undefined : id;
 }
 
-function ipRoute(ctx: IpNetworkContext, args: string[], opts: IpOutputOptions): string {
+const tableNamesOf = (ctx: IpNetworkContext): RoutingTableNames => ctx.routingTableNames?.() ?? RoutingTableNames.builtIn;
+
+function withNumericTable(ctx: IpNetworkContext, args: readonly string[]): string[] | string {
+  const at = args.indexOf('table') + 1;
+  const listing = args[0] === 'show' || args[0] === 'list' || args[0] === 'flush';
+  if (at === 0 || args[at] === undefined || (listing && ['all', 'cache'].includes(args[at]))) return [...args];
+  const id = tableNamesOf(ctx).idOf(args[at]);
+  if (id === null) return `Error: argument "${args[at]}" is wrong: ${listing ? 'table id value is invalid' : '"table" value is invalid'}`;
+  return [...args.slice(0, at), String(id), ...args.slice(at + 1)];
+}
+
+function ipRoute(ctx: IpNetworkContext, typed: string[], opts: IpOutputOptions): string {
+  const args = withNumericTable(ctx, typed);
+  if (typeof args === 'string') return args;
   if (args.length === 0 || args[0] === 'show' || args[0] === 'list') {
     return ipRouteShow(ctx, args.slice(args[0] === 'show' || args[0] === 'list' ? 1 : 0), opts);
   }
@@ -1807,7 +1822,7 @@ function ipRouteGet(ctx: IpNetworkContext, args: string[]): string {
   const resolved = ctx.resolveRouteWithRules(destAddr, fromAddr);
   if (!resolved) return 'RTNETLINK answers: Network is unreachable';
   const via = resolved.nextHopIP === dest ? '' : `via ${resolved.nextHopIP} `;
-  const table = resolved.table !== 254 ? `table ${resolved.table} ` : '';
+  const table = resolved.table !== 254 ? `table ${tableNamesOf(ctx).nameOf(resolved.table)} ` : '';
   const prefSrc = resolved.source ?? ctx.getInterfaceInfo(resolved.iface)?.ip;
   const src = !fromAddr && prefSrc ? `src ${prefSrc} ` : '';
   return `${dest} ${from}${via}dev ${resolved.iface} ${table}${src}uid ${facts.uid} \n    cache ${routeCacheLine(facts.exception)}`;
@@ -2024,8 +2039,6 @@ const IP_RULE_HELP = `Usage: ip rule { add | del } SELECTOR ACTION
 SELECTOR := [ from PREFIX ] [ to PREFIX ] [ priority PRIORITY ]
 ACTION := table TABLE_ID`;
 
-const TABLE_NAMES: Record<number, string> = { 255: 'local', 254: 'main', 253: 'default' };
-
 function ipRule(ctx: IpNetworkContext, args: string[]): string {
   if (args.length === 0 || args[0] === 'show' || args[0] === 'list') return ipRuleShow(ctx);
   if (args[0] === 'add') return ipRuleAdd(ctx, args.slice(1));
@@ -2036,14 +2049,14 @@ function ipRule(ctx: IpNetworkContext, args: string[]): string {
 
 type IpRuleSpec = Partial<IpRuleInfo>;
 
-function parseRuleSpec(args: string[]): IpRuleSpec | string {
+function parseRuleSpec(ctx: IpNetworkContext, args: string[]): IpRuleSpec | string {
   const spec: IpRuleSpec = {};
   for (let i = 0; i < args.length; i++) {
     const word = args[i];
     if (word === 'not') { spec.inverted = true; continue; }
     const value = args[++i];
     if (value === undefined) return 'Command line is not complete. Try option "help"';
-    if (word === 'from' || word === 'to') { if (value !== 'all' && value !== 'any') spec[word] = value; }
+    if (word === 'from' || word === 'to') { if (value !== 'all' && value !== 'any') spec[word] = value.includes('/') ? value : `${value}/32`; }
     else if (word === 'priority' || word === 'preference' || word === 'pref' || word === 'order') {
       if (!/^\d+$/.test(value)) return `Error: argument "${value}" is wrong: preference value is invalid`;
       spec.priority = Number(value);
@@ -2052,9 +2065,9 @@ function parseRuleSpec(args: string[]): IpRuleSpec | string {
       if (!Number.isInteger(mark) || mark < 0) return `Error: argument "${value}" is wrong: fwmark value is invalid`;
       spec.fwmark = mark;
     } else if (word === 'table' || word === 'lookup') {
-      const table = Object.keys(TABLE_NAMES).find((id) => TABLE_NAMES[Number(id)] === value) ?? value;
-      if (!/^\d+$/.test(table)) return `Error: argument "${value}" is wrong: invalid table ID`;
-      spec.table = Number(table);
+      const table = tableNamesOf(ctx).idOf(value);
+      if (table === null) return `Error: argument "${value}" is wrong: invalid table ID`;
+      spec.table = table;
     } else if (word === 'suppress_prefixlength' || word === 'sup_pl') {
       if (!/^\d+$/.test(value)) return `Error: argument "${value}" is wrong: suppress_prefixlength value is invalid`;
       spec.suppressPrefixLength = Number(value);
@@ -2066,7 +2079,7 @@ function parseRuleSpec(args: string[]): IpRuleSpec | string {
 function ipRuleAdd(ctx: IpNetworkContext, args: string[]): string {
   const rule = ctx.rule;
   if (!rule) return 'RTNETLINK answers: Operation not supported';
-  const spec = parseRuleSpec(args);
+  const spec = parseRuleSpec(ctx, args);
   if (typeof spec === 'string') return spec;
   return rule.addRule({ ...spec, table: spec.table ?? 254 });
 }
@@ -2074,22 +2087,24 @@ function ipRuleAdd(ctx: IpNetworkContext, args: string[]): string {
 function ipRuleDel(ctx: IpNetworkContext, args: string[]): string {
   const rule = ctx.rule;
   if (!rule) return 'RTNETLINK answers: Operation not supported';
-  const spec = parseRuleSpec(args);
+  const spec = parseRuleSpec(ctx, args);
   if (typeof spec === 'string') return spec;
   const wanted = Object.entries(spec) as [keyof IpRuleInfo, unknown][];
   const found = rule.listRules().find((entry) => entry.priority !== 0 && wanted.every(([key, value]) => entry[key] === value));
   return found === undefined ? 'RTNETLINK answers: No such file or directory' : rule.removeRule(found.priority);
 }
 
+const withoutHostLength = (prefix: string): string => prefix.replace(/\/32$/, '');
+
 function ipRuleShow(ctx: IpNetworkContext): string {
   const rule = ctx.rule;
   if (!rule) return '';
   return rule.listRules().map(r => {
-    const from = r.from ? `from ${r.from}` : 'from all';
-    const to = r.to ? ` to ${r.to}` : '';
+    const from = r.from ? `from ${withoutHostLength(r.from)}` : 'from all';
+    const to = r.to ? ` to ${withoutHostLength(r.to)}` : '';
     const mark = r.fwmark === undefined ? '' : ` fwmark 0x${r.fwmark.toString(16)}`;
     const suppressed = r.suppressPrefixLength === undefined ? '' : ` suppress_prefixlength ${r.suppressPrefixLength}`;
-    const tableName = TABLE_NAMES[r.table] ?? String(r.table);
+    const tableName = tableNamesOf(ctx).nameOf(r.table);
     return `${r.priority}:\t${r.inverted ? 'not ' : ''}${from}${to}${mark} lookup ${tableName}${suppressed}`;
   }).join('\n');
 }
