@@ -13,6 +13,8 @@ import { sysOperationsAudited } from './security/audit/OsAuditTrail';
 import type { OracleNetTraffic } from '@/network/oracle-net/wire/OracleNetCall';
 import { transactionXid, undoSegmentName } from './storage/UndoSegments';
 import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
+import { parametersOfRoutines, triggerColumnUsage } from './triggers/TriggerColumnUsage';
+import { columnNamesOf, constraintHolder, constraintNameTaken, foreignKeysOn, viewAsHolder, type ConstraintHolder, type HeldColumn } from './storage/ConstraintHolders';
 import { corruptBlockFailure, datafileFailure, invalidNumber, lostDatafileFailure, missingRelation, oracleFailure, oracleFailureAt } from './OracleFailure';
 import { DEFAULT_COLUMN_ALGORITHM, knownTdeAlgorithm } from './security/TdeCipher';
 import type { NetworkPrivilege } from './security/NetworkAclManager';
@@ -260,6 +262,13 @@ const NO_ROW: Expression = {
   left: { type: 'Literal', dataType: 'number', value: 1 },
   right: { type: 'Literal', dataType: 'number', value: 0 },
 } as Expression;
+
+const computesVirtualColumn = (table: TableMeta, column: string): boolean => {
+  const named = new RegExp(`(?<![\\w$#\\uE000-\\uEFFF])${column.replace(/[$#]/g, '\\$&')}(?![\\w$#\\uE000-\\uEFFF])`, 'i');
+  return table.columns.some(other => other.virtual !== undefined && named.test(other.virtual.text));
+};
+
+const FETCH_FAILURES: ReadonlySet<number> = new Set([1427, 1476, 1722]);
 
 function withoutRows(query: SelectStatement): SelectStatement {
   return { ...query, where: NO_ROW, having: undefined, setOp: query.setOp ? { ...query.setOp, right: withoutRows(query.setOp.right) } : undefined };
@@ -1144,6 +1153,25 @@ export class OracleExecutor extends BaseExecutor {
 
   private auditedSqlText(): string {
     return this.auditedCursor?.text ?? this._lastSqlText;
+  }
+
+  private fetchesNothing = false;
+
+  withoutFetching<T>(run: () => T): T {
+    const outer = this.fetchesNothing;
+    this.fetchesNothing = true;
+    try { return run(); } finally { this.fetchesNothing = outer; }
+  }
+
+  private openedWithoutRows(query: SelectStatement): ResultSet {
+    this.fetchesNothing = false;
+    if (query.from?.length === 1 && query.from[0].type === 'TableRef') this.rejectTextAgainstNumberColumn(query.from[0], query.where);
+    try {
+      return this.executeSelect(withoutRows(query));
+    } catch (failure) {
+      if (failure instanceof OracleError && FETCH_FAILURES.has(oracleErrorCode(failure.code))) return emptyResult('');
+      throw failure;
+    }
   }
 
   withStaticCursor<T>(cursor: StaticCursor | undefined, run: () => T): T {
@@ -2344,7 +2372,9 @@ export class OracleExecutor extends BaseExecutor {
     this.rowSequenceValues = new WeakMap();
     this.statementNextvals = statement.type === 'SelectStatement' ? this.nextvalSequencesOf(statement.columns) : new Set();
     switch (statement.type) {
-      case 'SelectStatement': this.validateSelectNames(statement); return this.driveSliced(this.selectSteps(statement));
+      case 'SelectStatement':
+        this.validateSelectNames(statement);
+        return this.fetchesNothing && statement.forUpdate === undefined ? this.openedWithoutRows(statement) : this.driveSliced(this.selectSteps(statement));
       case 'InsertStatement':
       case 'UpdateStatement':
       case 'DeleteStatement': {
@@ -8622,25 +8652,7 @@ export class OracleExecutor extends BaseExecutor {
 
     // A parent referenced by enabled foreign keys needs CASCADE
     // CONSTRAINTS (ORA-02449); with it, the referencing FKs are dropped.
-    const fkChildren: Array<{ table: string; constraint: string }> = [];
-    for (const child of this.storage.getTableNames(schema)) {
-      if (child === tableName) continue;
-      const childMeta = this.storage.getTableMeta(schema, child);
-      for (const c of childMeta?.constraints ?? []) {
-        if (c.type === 'FOREIGN_KEY' && c.refTable?.toUpperCase().split('.').pop() === tableName) {
-          fkChildren.push({ table: child, constraint: c.name });
-        }
-      }
-    }
-    if (fkChildren.length > 0) {
-      if (!stmt.cascade) {
-        throw new OracleError(2449, 'unique/primary keys in table referenced by foreign keys');
-      }
-      for (const { table, constraint } of fkChildren) {
-        const childMeta = this.storage.getTableMeta(schema, table)!;
-        childMeta.constraints = childMeta.constraints.filter(c => c.name !== constraint);
-      }
-    }
+    this.releaseForeignKeysOn(schema, tableName, stmt.cascade === true);
 
     // Unless PURGE is specified, soft-drop into the recyclebin so
     // FLASHBACK TABLE … TO BEFORE DROP can restore it.
@@ -8776,18 +8788,19 @@ export class OracleExecutor extends BaseExecutor {
     throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
   }
 
-  private foreignKeysReferencing(schema: string, tableName: string, target: ConstraintMeta): Array<{ meta: TableMeta; constraint: ConstraintMeta }> {
-    const meta = this.requireTableMeta(schema, tableName);
-    const dependants: Array<{ meta: TableMeta; constraint: ConstraintMeta }> = [];
-    for (const other of this.storage.getTableNames(schema)) {
-      const otherMeta = this.storage.getTableMeta(schema, other);
-      for (const c of otherMeta?.constraints ?? []) {
-        if (c.type !== 'FOREIGN_KEY' || c.refTable?.toUpperCase().split('.').pop() !== tableName) continue;
-        const referenced = c.refColumns && c.refColumns.length > 0 ? c.refColumns : meta.constraints.find(k => k.type === 'PRIMARY_KEY')?.columns;
-        if (referenced?.join(',') === target.columns.join(',') && otherMeta) dependants.push({ meta: otherMeta, constraint: c });
-      }
-    }
-    return dependants;
+  private releaseForeignKeysOn(schema: string, parent: string, cascade: boolean): void {
+    const children = foreignKeysOn(this.storage, schema, parent).filter(({ meta }) => meta.name !== parent);
+    if (children.length > 0 && !cascade) this.refuse(ORACLE_ERRORS.ORA_02449);
+    for (const { meta, constraint } of children) meta.constraints = meta.constraints.filter(held => held !== constraint);
+  }
+
+  private foreignKeysReferencing(schema: string, tableName: string, target: ConstraintMeta): Array<{ meta: ConstraintHolder; constraint: ConstraintMeta }> {
+    const meta = constraintHolder(this.storage, schema, tableName);
+    if (meta === undefined) throw missingRelation();
+    return foreignKeysOn(this.storage, schema, tableName).filter(({ constraint }) => {
+      const referenced = constraint.refColumns && constraint.refColumns.length > 0 ? constraint.refColumns : meta.constraints.find(k => k.type === 'PRIMARY_KEY')?.columns;
+      return referenced?.join(',') === target.columns.join(',');
+    });
   }
 
   private dropConstraintChecked(schema: string, tableName: string, target: ConstraintMeta, cascade: boolean, indexAction?: 'KEEP' | 'DROP'): void {
@@ -8854,6 +8867,8 @@ export class OracleExecutor extends BaseExecutor {
       }
     }
     if (missing !== null) throw new OracleError(904, `"${missing}": invalid identifier`);
+    const computing = [...dropped].find(name => computesVirtualColumn(meta, name));
+    if (computing !== undefined) throw this.positionedFailure(this.offsetOfWord(computing, this._lastSqlText.search(/\b(?:drop|unused)\b/i)) ?? 0, ORACLE_ERRORS.ORA_54031);
     if (dropped.size > 0 && meta.columns.every(column => dropped.has(column.name.toUpperCase()))) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_12983);
     for (const action of actions) {
       if (action.action === 'RENAME_COLUMN' && present.has(action.newName.toUpperCase()) && present.has(action.oldName.toUpperCase())) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_00957);
@@ -8944,7 +8959,7 @@ export class OracleExecutor extends BaseExecutor {
         if (col.dataType.name) this.assertTypeSpecInRange(col.dataType, true);
         if (!existing) throw new OracleError(904, `"${col.name.toUpperCase()}": invalid identifier`);
         // Update data type (a typeless MODIFY — `(col NOT NULL)` — leaves it).
-        if (col.dataType.name && meta.columns.some(other => other.virtual !== undefined && new RegExp(`(?<![\\w$#\\uE000-\\uEFFF])${existing.name.replace(/[$#]/g, '\\$&')}(?![\\w$#\\uE000-\\uEFFF])`, 'i').test(other.virtual.text))) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_54031);
+        if (col.dataType.name && computesVirtualColumn(meta, existing.name)) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_54031);
         if (col.identity !== undefined && existing.identity !== undefined) existing.identity = { ...existing.identity, always: col.identity.always, onNull: col.identity.onNull };
         if (col.dropIdentity === true && existing.identity !== undefined) {
           this.storage.dropSequence(schema, existing.identity.sequence);
@@ -9209,7 +9224,7 @@ export class OracleExecutor extends BaseExecutor {
         const target = meta.constraints.find(c => c.name === action.oldName.toUpperCase());
         if (!target) this.refuse(ORACLE_ERRORS.ORA_23292);
         const renamed = action.newName.toUpperCase();
-        if (this.storage.getTableNames(schema).some(t => this.storage.getTableMeta(schema, t)?.constraints.some(c => c.name === renamed))) this.refuse(ORACLE_ERRORS.ORA_02264);
+        if (constraintNameTaken(this.storage, schema, renamed)) this.refuse(ORACLE_ERRORS.ORA_02264);
         target.indexName ??= target.name;
         target.name = renamed;
         target.lastChange = hostNowDate();
@@ -9305,15 +9320,15 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private resolveForeignKey(
-    schema: string, tableName: string, ownColumns: readonly StorageColMeta[], ownConstraints: readonly ConstraintMeta[], fk: ConstraintMeta,
+    schema: string, tableName: string, ownColumns: readonly HeldColumn[], ownConstraints: readonly ConstraintMeta[], fk: ConstraintMeta,
   ): void {
     const fail = (message: string): never => { throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, '')); };
     const parentName = fk.refTable ?? '';
     const parent = parentName === tableName
       ? { columns: ownColumns, constraints: ownConstraints }
-      : this.storage.getTableMeta(schema, parentName);
+      : constraintHolder(this.storage, schema, parentName);
     if (!parent) throw missingRelation();
-    if ('temporary' in parent && parent.temporary === true) throw this.positionedFailure(this.offsetOfWord(parentName, Math.max(0, this._lastSqlText.search(/\breferences\b/i))) ?? 0, ORACLE_ERRORS.ORA_14454);
+    if (this.storage.getTableMeta(schema, parentName)?.temporary === true) throw this.positionedFailure(this.offsetOfWord(parentName, Math.max(0, this._lastSqlText.search(/\breferences\b/i))) ?? 0, ORACLE_ERRORS.ORA_14454);
     for (const column of fk.columns) {
       if (!ownColumns.some(own => own.name.toUpperCase() === column)) throw new OracleError(904, `"${column}": invalid identifier`);
     }
@@ -9325,7 +9340,8 @@ export class OracleExecutor extends BaseExecutor {
       if (!parent.columns.some(candidate => candidate.name.toUpperCase() === column)) throw new OracleError(904, `"${column}": invalid identifier`);
     }
     if (refColumns.length !== fk.columns.length) fail(ORACLE_ERRORS.ORA_02256);
-    const family = (column: StorageColMeta | undefined): string => {
+    if (fk.enabled !== false && 'kind' in parent && parent.kind === 'VIEW') throw this.positionedFailure(0, ORACLE_ERRORS.ORA_02270);
+    const family = (column: HeldColumn | undefined): string => {
       const base = column?.dataType.baseType ?? 'NULL';
       if (['INTEGER', 'SMALLINT', 'BIGINT', 'NUMERIC', 'DECIMAL', 'FLOAT', 'DOUBLE', 'REAL'].includes(base)) return 'NUMBER';
       if (base === 'CHAR' || base === 'VARCHAR') return 'CHARACTER';
@@ -9412,9 +9428,7 @@ export class OracleExecutor extends BaseExecutor {
       throw this.positionedFailure(Math.max(0, this._lastSqlText.search(/\bforeign\s+key\b/i)), ORACLE_ERRORS.ORA_02275);
     };
     if (tc.constraintType === 'FOREIGN_KEY' && duplicateForeignKey(this.constraintFromDefinition(tc, cname))) refuseDuplicateForeignKey();
-    if (meta.constraints.some(c => c.name === cname)) {
-      throw new OracleError(2264, 'name already used by an existing constraint');
-    }
+    if (constraintNameTaken(this.storage, schema, cname)) this.refuse(ORACLE_ERRORS.ORA_02264);
     if (tc.constraintType === 'PRIMARY_KEY' || tc.constraintType === 'UNIQUE') this.rejectLobKey(meta.columns, tc.columns, Math.max(0, this._lastSqlText.search(/\b(?:primary\s+key|unique)\b/i)));
     const unknownKeyColumns = tc.constraintType === 'CHECK' ? [] : tc.columns.filter(column => this.findColumnIndex(meta, column) < 0);
     if (unknownKeyColumns.length > 0) {
@@ -9780,6 +9794,7 @@ export class OracleExecutor extends BaseExecutor {
   private requireNamedViewColumns(stmt: CreateViewStatement, described: ResultSet | undefined): void {
     if (described === undefined) return;
     if (stmt.columns !== undefined) {
+      if (stmt.columns.length === 0) throw this.positionedFailure(this._lastSqlText.indexOf('('), ORACLE_ERRORS.ORA_00904_UNNAMED);
       if (stmt.columns.length !== described.columns.length) this.refuse(ORACLE_ERRORS.ORA_01730);
       if (new Set(stmt.columns.map(column => column.toUpperCase())).size !== stmt.columns.length) this.refuse(ORACLE_ERRORS.ORA_00957);
       return;
@@ -9856,9 +9871,20 @@ export class OracleExecutor extends BaseExecutor {
         ? (stmt.constraintName ?? `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`).toUpperCase()
         : undefined,
     });
+    this.constrainNewView(schema, name, stmt.constraints ?? []);
     (this.catalog as OracleCatalog).setCompilationErrors(schema, name, 'VIEW', compilationFailed ? [...(stmt.query.columns.some(item => item.expr.type === 'Star') ? [{ line: 0, position: 0, text: ORACLE_ERRORS.ORA_54039 }] : []), { line: 0, position: 0, text: compilationMessage }] : []);
     (this.catalog as OracleCatalog).noteCompiled(schema, name, 'VIEW');
     return emptyResult(compilationFailed ? 'Warning: View created with compilation errors.' : 'View created.');
+  }
+
+  private constrainNewView(schema: string, name: string, constraints: readonly import('../engine/parser/ASTNode').TableConstraint[]): void {
+    const view = viewAsHolder(this.storage.getViewMeta(schema, name)!);
+    try {
+      constraints.forEach(constraint => this.addViewConstraint(view, constraint));
+    } catch (refused) {
+      this.storage.dropView(schema, name);
+      throw refused;
+    }
   }
 
   private executeDropView(stmt: DropViewStatement): ResultSet {
@@ -9868,6 +9894,7 @@ export class OracleExecutor extends BaseExecutor {
       throw missingRelation();
     }
     this.requireVisibleObjectChange({ schema, name }, 'DROP ANY VIEW', ORACLE_ERRORS.ORA_00942, 0);
+    this.releaseForeignKeysOn(schema, name, stmt.cascade === true);
     (this.catalog as OracleCatalog).invalidateDependentsOf(schema, name);
     this.storage.dropView(schema, name);
     (this.catalog as OracleCatalog).forgetObjectPrivileges(schema, name);
@@ -10182,7 +10209,7 @@ export class OracleExecutor extends BaseExecutor {
     if (!draft.forEachRow && draft.timing !== 'INSTEAD OF' && /:\s*(?:new|old)\s*\./i.test(bodyWithoutStrings)) this.refuse(ORACLE_ERRORS.ORA_04082);
     if (draft.forEachRow && /:\s*old\s*\.\s*\w+\s*:=/i.test(bodyWithoutStrings)) this.refuse(ORACLE_ERRORS.ORA_04085);
     const tableColumns = (this.storage.getTableMeta(draft.tableSchema, draft.tableName)?.columns ?? []).map(column => column.name.toUpperCase());
-    const assignedNew = [...bodyWithoutStrings.matchAll(/:\s*new\s*\.\s*(\w+)\s*:=/gi)].map(assignment => assignment[1].toUpperCase());
+    const assignedNew = [...bodyWithoutStrings.matchAll(/:\s*new\s*\.\s*(\w+)\s*:=|(?<!\b(?:insert|merge)\s+into\s+)(?<=\binto\s+):\s*new\s*\.\s*(\w+)/gi)].map(assignment => (assignment[1] ?? assignment[2]).toUpperCase());
     const newIsReadOnly = (draft.forEachRow && draft.timing === 'AFTER') || (draft.events.length === 1 && draft.events[0] === 'DELETE');
     if (draft.forEachRow && newIsReadOnly && assignedNew.length > 0 && assignedNew.every(column => tableColumns.length === 0 || tableColumns.includes(column))) this.refuse(ORACLE_ERRORS.ORA_04084);
     if (draft.whenCondition !== undefined && draft.whenCondition.trim() !== '') this.validateTriggerWhen(draft, tableColumns);
@@ -10208,6 +10235,7 @@ export class OracleExecutor extends BaseExecutor {
       ...(this.commandHost?.compileTrigger(trigger) ?? []),
     ];
     trigger.valid = errors.length === 0;
+    this.recordColumnUsage(trigger);
     this.storage.createTrigger(trigger);
     const catalog = this.catalog as OracleCatalog;
     if (errors.length > 0) {
@@ -10216,6 +10244,10 @@ export class OracleExecutor extends BaseExecutor {
     }
     catalog.clearCompilationErrors(schema, name, 'TRIGGER');
     return emptyResult('Trigger created.');
+  }
+
+  private recordColumnUsage(trigger: TriggerMeta): void {
+    trigger.columnUsage = triggerColumnUsage(trigger, columnNamesOf(this.storage, trigger.tableSchema, trigger.tableName), parametersOfRoutines(this.catalog as OracleCatalog, trigger.schema));
   }
 
   private executeAlterTrigger(stmt: import('../engine/parser/ASTNode').AlterTriggerStatement): ResultSet {
@@ -10228,6 +10260,7 @@ export class OracleExecutor extends BaseExecutor {
     if (stmt.action === 'COMPILE') {
       const errors = this.commandHost?.compileTrigger(trigger) ?? [];
       trigger.valid = errors.length === 0;
+      if (trigger.valid) this.recordColumnUsage(trigger);
       if (errors.length > 0) {
         catalog.setCompilationErrors(schema, name, 'TRIGGER', errors);
         return emptyResult('Warning: Trigger altered with compilation errors.');
@@ -10457,6 +10490,45 @@ export class OracleExecutor extends BaseExecutor {
     }
   }
 
+  private changeViewConstraint(view: ConstraintHolder, change: import('../engine/parser/ASTNode').ViewConstraintChange): void {
+    if (change.kind === 'ADD') { this.addViewConstraint(view, change.constraint); return; }
+    const { target } = change;
+    const last = this._lastSqlText.trimEnd().replace(/;$/, '').trimEnd().length - 1;
+    if (change.kind === 'MODIFY' && 'key' in target && target.key === 'UNIQUE') throw this.positionedFailure(this.offsetOfWord(target.columns[0], this._lastSqlText.search(/\bunique\b/i)) ?? 0, ORACLE_ERRORS.ORA_00904, target.columns[0]);
+    const held = view.constraints.find(constraint => ('name' in target ? constraint.name === target.name
+      : target.key === 'PRIMARY' ? constraint.type === 'PRIMARY_KEY' : constraint.type === 'UNIQUE' && constraint.columns.join(',') === target.columns.join(',')));
+    if (held === undefined) {
+      if (change.kind === 'MODIFY') throw 'name' in target ? oracleFailure(ORACLE_ERRORS.ORA_25129, target.name) : this.positionedFailure(last, ORACLE_ERRORS.ORA_25130);
+      if ('name' in target) this.refuse(ORACLE_ERRORS.ORA_02443);
+      throw this.positionedFailure(last, target.key === 'PRIMARY' ? ORACLE_ERRORS.ORA_02441 : ORACLE_ERRORS.ORA_02442);
+    }
+    if (change.kind === 'MODIFY') { held.rely = change.rely; held.lastChange = hostNowDate(); return; }
+    if (held.type !== 'FOREIGN_KEY' && this.foreignKeysReferencing(view.schema, view.name, held).length > 0) {
+      throw 'name' in target ? oracleFailure(ORACLE_ERRORS.ORA_02273) : this.positionedFailure(last, ORACLE_ERRORS.ORA_02273);
+    }
+    view.constraints = view.constraints.filter(constraint => constraint !== held);
+  }
+
+  private addViewConstraint(view: ConstraintHolder, written: import('../engine/parser/ASTNode').TableConstraint): void {
+    const name = written.constraintName?.toUpperCase() ?? `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`;
+    if (written.constraintName !== undefined && constraintNameTaken(this.storage, view.schema, name)) {
+      throw this.positionedFailure(this.offsetOfWord(written.constraintName, written.position.offset + 'constraint'.length) ?? 0, ORACLE_ERRORS.ORA_02264);
+    }
+    const constraint = this.constraintFromDefinition(written, name);
+    const at = (column: string, from = written.position.offset): number => this.offsetOfWord(column, this._lastSqlText.indexOf('(', from)) ?? 0;
+    const unknown = constraint.columns.find(column => !view.columns.some(held => held.name === column));
+    if (unknown !== undefined) throw this.positionedFailure(at(unknown), ORACLE_ERRORS.ORA_00904, unknown);
+    const repeated = constraint.columns.find((column, index) => constraint.columns.indexOf(column) < index);
+    if (repeated !== undefined) throw this.positionedFailure(at(repeated, at(repeated)), ORACLE_ERRORS.ORA_00957);
+    if (constraint.type === 'FOREIGN_KEY') this.resolveForeignKey(view.schema, view.name, view.columns, view.constraints, constraint);
+    else {
+      const kindAt = this._lastSqlText.slice(written.position.offset).search(/\b(?:primary|unique)\b/i) + written.position.offset;
+      if (constraint.type === 'PRIMARY_KEY' && view.constraints.some(held => held.type === 'PRIMARY_KEY')) throw this.positionedFailure(kindAt, ORACLE_ERRORS.ORA_02260);
+      if (view.constraints.some(held => held.type !== 'FOREIGN_KEY' && held.columns.join(',') === constraint.columns.join(','))) throw this.positionedFailure(kindAt, ORACLE_ERRORS.ORA_02261);
+    }
+    view.constraints = [...view.constraints, constraint];
+  }
+
   private executeAlterView(stmt: import('../engine/parser/ASTNode').AlterViewStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     if (!this.privileges.mayChangeObject(schema, stmt.name, 'ALTER ANY TABLE')) throw oracleFailureAt(this.offsetOfWord(stmt.schema ?? stmt.name, 0) ?? 0, ORACLE_ERRORS.ORA_01031);
@@ -10474,6 +10546,7 @@ export class OracleExecutor extends BaseExecutor {
     }
     (this.catalog as OracleCatalog).setCompilationErrors(schema, view.name, 'VIEW', []);
     (this.catalog as OracleCatalog).markValid('VIEW', schema, view.name);
+    if (stmt.constraintChange !== undefined) this.changeViewConstraint(viewAsHolder(view), stmt.constraintChange);
     return emptyResult('View altered.');
   }
 

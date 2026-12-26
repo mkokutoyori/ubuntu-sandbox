@@ -6861,8 +6861,6 @@ Measured by running 20 BACKUP forms on one tablespace in the container `ora` and
 
 - [oracle-unit-invalidation-remaining] Invalidation of stored units follows DROP of tables, views, sequences, procedures, functions and synonyms and ALTER TABLE DROP COLUMN of a column the unit reads, and recompiles on ALTER ... COMPILE or on execution. Not done: MODIFY COLUMN, RENAME COLUMN and ADD COLUMN effects on units (only views follow RENAME COLUMN), package specifications are never recompiled against their dependencies, and a package body recovers from the pending references recorded at invalidation, not from a full recompile of its text.
 
-- [oracle-view-constraints] Measured on Oracle Free 23.26.4 (battery b25): `ALTER VIEW v ADD CONSTRAINT v_pk PRIMARY KEY (id) RELY DISABLE NOVALIDATE` is accepted and the constraint is listed in USER_CONSTRAINTS (type P, DISABLED, RELY) and USER_CONS_COLUMNS; the simulator refuses the statement (`Expected keyword 'COMPILE'`). Needs a per-view constraint list in storage, the DROP CONSTRAINT form, and the rows in the constraint dictionary views. Also open: DROP COLUMN of a column used by a virtual column is ORA-54031 on Oracle and is accepted here.
-
 - [oracle-index-stats] Measured on Oracle Free 23.26.4 (battery b26): `ANALYZE INDEX i VALIDATE STRUCTURE` fills the session view INDEX_STATS (NAME, HEIGHT, LF_ROWS, DISTINCT_KEYS, ...); the simulator accepts the statement and answers ORA-00942 on INDEX_STATS. The physical columns (LF_BLKS, BTREE_SPACE, PCT_USED...) depend on a block layout the simulator does not model; HEIGHT, LF_ROWS, DISTINCT_KEYS, MOST_REPEATED_KEY could be derived from the rows.
 
 - [oracle-segment-extents] Measured on Oracle Free 23.26.4 (battery b27): USER_TABLES.BLOCKS/EMPTY_BLOCKS after ANALYZE of a 1000-row table of 58-byte rows are 13/3 on Oracle and 9/6 here (same total, the block model puts the high-water mark lower).
@@ -7081,10 +7079,6 @@ Measured on 19c: `natural full join` / ANSI FULL OUTER JOIN emits the right-only
 
 Measured on 19c: `create type body` adds a `TYPE BODY` row set to USER_SOURCE and a dependency row in USER_DEPENDENCIES. The simulator records the source of the type specification only (TypeRegistry.setSource), not the body. Not closed: the body is executed from its own store and has no dictionary row.
 
-## [oracle-execute-immediate-select-without-into] EXECUTE IMMEDIATE of a SELECT with no INTO evaluates the rows
-
-Measured on Oracle 19c 19.9 (ora19, q90): `execute immediate 'select 1/0 from dual';` completes without error because nothing is fetched, while the simulator runs the query and raises ORA-01476. Parse and name-resolution errors (ORA-00942, ORA-00904) must still be raised at execution, so the fix is a parse-and-bind-only execution of the statement, not skipping it. Not closed: the executor has no prepare-without-fetch entry point.
-
 ## [oracle-user-commits-statistic] V$SYSSTAT 'user commits' after DDL and the missing DBMS packages measured on 19.9
 
 Measured on 19.9 (q115, q116): `user commits` of V$MYSTAT rises by one after CREATE TABLE, CREATE INDEX, ALTER TABLE ADD, COMMENT, GRANT, CREATE VIEW, TRUNCATE, DROP TABLE (the first), CREATE TABLE and CREATE USER/DROP USER, and not after CREATE SEQUENCE, CREATE SYNONYM, DROP INDEX, ALTER TABLE DROP COLUMN, DROP VIEW/SYNONYM/SEQUENCE, ANALYZE, DROP TABLE PURGE of a freshly created table; no rule that explains the pattern was found, so the simulator counts only explicit COMMITs. Also not reproduced (q117): `ORA_HASH`, `DBMS_UTILITY.GET_HASH_VALUE` (algorithms not published), `UTL_RAW.CAST_FROM_NUMBER`/`CAST_TO_NUMBER`, `UTL_INADDR.GET_HOST_NAME`, `DBMS_XPLAN.FORMAT_NUMBER`, the ORA-06512 stack of `DBMS_METADATA.GET_DDL` of a missing object, `DBMS_LOB.ISTEMPORARY`, and the length 0 of an empty temporary LOB (the PL/SQL layer reads '' as NULL).
@@ -7105,9 +7099,7 @@ Measured in battery q122 (19.9): `xmlelement`, `xmlagg`, `extractvalue(xmltype(.
 - **[oracle-recyclebin-contents]** Measured on 19c (q164): `drop table t` puts three kinds of objects in the recycle bin (the table, its indexes including the primary-key index, and the TRIGGERs on it); the simulator recycles the table and indexes only. `flashback table t to before drop` restores the indexes, constraints and triggers under `BIN$…==$0` names (the trigger INVALID), and leaves the dependent VIEW and SYNONYM INVALID; the simulator restores the original names and revalidates the view and synonym. Not closed: the restore path in `OracleExecutor` (FLASHBACK TABLE … BEFORE DROP and the DROP TABLE soft-drop) needs renamed-object bookkeeping in the catalog.
 
 
-- **[oracle-trigger-cols-usage]** Measured on 19c (q171): `USER_TRIGGER_COLS` lists one row per column a trigger names or references (`UPDATE OF b`, `:new.b`, `:old.b`) with `COLUMN_LIST` YES for the `OF` list and a `COLUMN_USAGE` such as `NEW IN OLD IN` (`NONE` for an invalid body); the simulator lists a single `YES NONE` row. Needs the bind-variable references of the compiled trigger body.
 
-- **[oracle-view-constraints]** Measured on 19c (q174): `ALTER VIEW v ADD CONSTRAINT c PRIMARY KEY (a) DISABLE NOVALIDATE` is accepted and the constraint is listed in USER_CONSTRAINTS with `VIEW_RELATED` = `DEPEND ON VIEW`; the simulator refuses the syntax (ORA-00900, only COMPILE is parsed). Constraints on views (PK/UK/FK, always DISABLED NOVALIDATE) have no store yet.
 
 
 - **[oracle-quoted-role-names]** Measured on 19c (q177): `CREATE ROLE "lower"` keeps the case (the role is listed as `lower` in SESSION_ROLES, DBA_ROLES and USER_ROLE_PRIVS); the simulator upper-cases every role name in the catalogue and in GRANT / SET ROLE. Quoted identifiers need to survive the role path end to end, like they do for tables.

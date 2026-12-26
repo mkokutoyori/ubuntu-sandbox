@@ -357,6 +357,7 @@ export interface ColumnConstraint extends ASTNode {
   onDelete?: 'CASCADE' | 'SET_NULL';
   enabled?: boolean;
   validated?: boolean;
+  rely?: boolean;
   usingIndex?: ConstraintIndexClause;
   deferrable?: boolean;
   initiallyDeferred?: boolean;
@@ -373,6 +374,7 @@ export interface TableConstraint extends ASTNode {
   onDelete?: 'CASCADE' | 'SET_NULL';
   enabled?: boolean;
   validated?: boolean;
+  rely?: boolean;
   usingIndex?: ConstraintIndexClause;
   deferrable?: boolean;
   initiallyDeferred?: boolean;
@@ -732,6 +734,7 @@ export interface CreateViewStatement extends ASTNode {
   force?: boolean;
   schema?: string;
   name: string;
+  constraints?: TableConstraint[];
   columns?: string[];
   query: SelectStatement;
   withCheckOption?: boolean;
@@ -1239,11 +1242,19 @@ export interface DropSynonymStatement extends ASTNode {
 
 // ── ALTER SEQUENCE ──────────────────────────────────────────────────
 
+export type ViewConstraintTarget = { readonly name: string } | { readonly key: 'PRIMARY' } | { readonly key: 'UNIQUE'; readonly columns: string[] };
+
+export type ViewConstraintChange =
+  | { readonly kind: 'ADD'; readonly constraint: TableConstraint }
+  | { readonly kind: 'MODIFY'; readonly target: ViewConstraintTarget; readonly rely: boolean }
+  | { readonly kind: 'DROP'; readonly target: ViewConstraintTarget };
+
 export interface AlterViewStatement extends ASTNode {
   type: 'AlterViewStatement';
   schema?: string;
   name: string;
   editioningOnly?: boolean;
+  constraintChange?: ViewConstraintChange;
 }
 
 export interface AlterSequenceStatement extends ASTNode {

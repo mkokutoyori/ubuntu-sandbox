@@ -39,7 +39,7 @@ import { binaryFloatingTypeNamed, parseBinaryFloating, toBinaryFloating } from '
 import { quotedEnd, standaloneSqlNames, staticCursorText, type StaticCursor, type StaticSqlPiece } from './staticSqlText';
 
 const COMPILATION_FAILURE = 6550;
-const FETCH_FAILURES: ReadonlySet<number> = new Set([1427, 1476, 1722]);
+const READS_OR_CHANGES_ROWS = /^\s*(?:SELECT|WITH|INSERT|UPDATE|DELETE|MERGE)\b/i;
 const MAX_LOOP = 1_000_000;
 
 const RETURNING_PLACEHOLDER_PREFIX = 'PLSQL_RETURN';
@@ -937,7 +937,7 @@ export class PlsqlInterpreter {
     if (refusal !== null) throw new PlsqlException('USER_DEFINED', oracleErrorCode(refusal), refusal);
     const placeholders = placeholdersOf(s.returnInto === undefined ? sql : sql.replace(/\bRETURN(?:ING)?\b[\s\S]*$/i, '')).length;
     if (s.using.length > placeholders) throw new PlsqlException('USER_DEFINED', 1006, 'ORA-01006: bind variable does not exist');
-    if (s.using.length < placeholders && s.using.length > 0) throw new PlsqlException('USER_DEFINED', 1008, 'ORA-01008: not all variables bound');
+    if (s.using.length < placeholders && (s.using.length > 0 || READS_OR_CHANGES_ROWS.test(sql))) throw new PlsqlException('USER_DEFINED', 1008, 'ORA-01008: not all variables bound');
     if (s.using.length > 0) {
       const values = s.using.map(argument => this.evalExpr(argument.expr, scope));
       written = { text: sql, binds: values.map(value => this.auditedValue(value)) };
@@ -959,11 +959,11 @@ export class PlsqlInterpreter {
   }
 
   private parseUnfetchedQuery(sql: string, scope: Scope, written: StaticCursor): void {
-    try {
-      this.execDml(sql, scope, false, undefined, written);
-    } catch (failure) {
-      if (!(failure instanceof Error) || !FETCH_FAILURES.has(this.toPlsqlException(failure).errorCode)) throw failure;
-    }
+    if (this.host.openUnfetched === undefined) this.execDml(sql, scope, false, undefined, written);
+    else this.host.openUnfetched(sql, written);
+    this.sqlStatementExecuted = true;
+    this.sqlRowCount = 0;
+    this.sqlFound = false;
   }
 
   private execDynamicBlock(source: string, using: { mode: string; expr: Expr }[], scope: Scope): void {

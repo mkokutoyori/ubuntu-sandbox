@@ -613,6 +613,7 @@ export const ORACLE_ERRORS = {
   ORA_02435: 'ORA-02435: cannot disable unique(%s) - unique key not defined for table',
   ORA_01758: 'ORA-01758: table must be empty to add mandatory (NOT NULL) column',
   ORA_02430: 'ORA-02430: cannot enable constraint (%s) - no such constraint',
+  ORA_25130: 'ORA-25130: cannot modify primary key - primary key not defined for table',
   ORA_25129: 'ORA-25129: cannot modify constraint (%s) - no such constraint',
   ORA_02431: 'ORA-02431: cannot disable constraint (%s) - no such constraint',
   ORA_02438: 'ORA-02438: Column check constraint cannot reference other columns',

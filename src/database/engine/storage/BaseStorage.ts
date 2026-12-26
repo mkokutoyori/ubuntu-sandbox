@@ -289,6 +289,14 @@ export interface TriggerMeta {
   valid?: boolean;
   description?: string;
   follows?: string[];
+  callsRoutine?: boolean;
+  columnUsage?: readonly TriggerColumnUsage[];
+}
+
+export interface TriggerColumnUsage {
+  readonly column: string;
+  readonly listed: boolean;
+  readonly usage: string;
 }
 
 export interface ViewMeta {
@@ -302,6 +310,7 @@ export interface ViewMeta {
   withCheckOption?: boolean;
   withReadOnly?: boolean;
   constraintName?: string;
+  constraints?: ConstraintMeta[];
   sourceText?: string;
   noneditionable?: boolean;
   columnNullable?: boolean[];

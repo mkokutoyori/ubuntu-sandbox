@@ -1787,7 +1787,7 @@ export abstract class BaseParser {
   }
 
   protected applyDeferrable<T extends { deferrable?: boolean; initiallyDeferred?: boolean; enabled?: boolean; validated?: boolean; usingIndex?: import('./ASTNode').ConstraintIndexClause }>(c: T): T {
-    return Object.assign(c, this.parseDeferrableClause());
+    return Object.assign(c, this.constraintKindAt === null ? this.parseDeferrableClause() : this.parseViewConstraintState(this.constraintKindAt));
   }
 
   protected parseCreateView(pos: import('../lexer/Token').SourcePosition, orReplace: boolean, force = false): import('./ASTNode').CreateViewStatement {
@@ -1795,18 +1795,62 @@ export abstract class BaseParser {
     let name = this.expectObjectName(MISSING_VIEW_NAME);
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectObjectName(MISSING_VIEW_NAME); }
     let columns: string[] | undefined;
+    const constraints: TableConstraint[] = [];
     if (this.match(TokenType.LPAREN)) {
-      columns = this.parseColumnNames();
+      columns = this.parseViewColumns(constraints);
       this.expect(TokenType.RPAREN);
     }
     this.expectKeyword('AS');
     const query = this.parseSelect();
     const { restriction, constraintName } = this.parseViewRestriction();
     return {
-      type: 'CreateViewStatement', position: pos, orReplace: orReplace || undefined, force: force || undefined,
+      type: 'CreateViewStatement', position: pos, ...(constraints.length > 0 ? { constraints } : {}), orReplace: orReplace || undefined, force: force || undefined,
       schema, name, columns, query,
       withCheckOption: restriction === 'CHECK OPTION' || undefined, withReadOnly: restriction === 'READ ONLY' || undefined, constraintName,
     };
+  }
+
+  private parseViewColumns(constraints: TableConstraint[]): string[] {
+    const columns: string[] = [];
+    do {
+      if (this.checkKeyword('CONSTRAINT') || ((this.checkKeyword('PRIMARY') || this.checkKeyword('FOREIGN')) && this.peekNext()?.value.toUpperCase() === 'KEY')) {
+        constraints.push(this.parseViewConstraint());
+        continue;
+      }
+      const column = this.expectObjectName(MISSING_COLUMN_NAME);
+      columns.push(column);
+      while (this.checkKeyword('CONSTRAINT') || this.checkKeyword('PRIMARY') || this.checkKeyword('UNIQUE') || this.checkKeyword('REFERENCES')) constraints.push(this.parseViewConstraint(column));
+    } while (this.match(TokenType.COMMA));
+    return columns;
+  }
+
+  protected parseViewConstraint(column?: string): TableConstraint {
+    const start = this.pos;
+    const kindAt = this.checkKeyword('CONSTRAINT') ? start + 2 : start;
+    if (/^CHECK$/i.test(this.tokens[kindAt]?.value ?? '')) { this.pos = kindAt; throw this.error(INVALID_TABLE_OPTION); }
+    this.constraintKindAt = kindAt;
+    try {
+      if (column === undefined) return this.parseTableConstraint();
+      const written = this.parseColumnConstraint()!;
+      return {
+        type: 'TableConstraint', position: written.position, constraintName: written.constraintName, columns: [column],
+        constraintType: written.constraintType === 'REFERENCES' ? 'FOREIGN_KEY' : written.constraintType as 'PRIMARY_KEY' | 'UNIQUE',
+        refTable: written.refTable, refColumns: written.refColumn === undefined ? undefined : [written.refColumn], onDelete: written.onDelete,
+        enabled: written.enabled, validated: written.validated, rely: written.rely,
+      };
+    } finally {
+      this.constraintKindAt = null;
+    }
+  }
+
+  private constraintKindAt: number | null = null;
+
+  private parseViewConstraintState(kindAt: number): { enabled: boolean; validated: boolean; rely?: boolean } {
+    const rely = this.matchWord('RELY') ? true : this.matchWord('NORELY') ? false : undefined;
+    const disabled = this.matchKeyword('DISABLE') && !this.checkKeyword('VALIDATE');
+    if (!disabled) { this.pos = kindAt; throw this.error(INVALID_TABLE_OPTION); }
+    this.matchKeyword('NOVALIDATE');
+    return { enabled: false, validated: false, rely };
   }
 
   protected parseViewRestriction(): { restriction?: import('./ASTNode').ViewRestrictionClause; constraintName?: string } {
@@ -2613,7 +2657,8 @@ export abstract class BaseParser {
     let schema: string | undefined;
     let name = this.expectObjectName(MISSING_TABLE_NAME);
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectObjectName(MISSING_TABLE_NAME); }
-    return { type: 'DropViewStatement', position: pos, schema, name };
+    const cascade = this.matchKeyword('CASCADE') ? (this.expectKeyword('CONSTRAINTS'), true) : undefined;
+    return { type: 'DropViewStatement', position: pos, schema, name, cascade };
   }
 
   protected parseDropIndex(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').DropIndexStatement {

@@ -1,0 +1,255 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Table created.
+
+
+Trigger created.
+
+
+Trigger created.
+
+
+Trigger created.
+
+
+Trigger created.
+
+
+Trigger created.
+
+
+Warning: Trigger created with compilation errors.
+
+== trigger cols
+
+TRIGGER_NA TABLE_NA COLUMN_NAM COL COLUMN_USAGE
+---------- -------- ---------- --- --------------------
+TR1	   T	    B	       YES NEW OUT OLD IN
+TR1	   T	    C	       YES NONE
+TR2	   T	    A	       NO  OLD IN
+TR2	   T	    B	       NO  NEW IN OUT
+TR2	   T	    C	       NO  NEW OUT
+TR4	   T	    A	       NO  NEW IN
+TR4	   T	    C	       NO  NEW OUT OLD IN
+TR5	   T	    A	       YES NONE
+TR6	   T	    A	       NO  NONE
+
+9 rows selected.
+
+== view constraints
+
+View created.
+
+
+View created.
+
+
+View altered.
+
+
+View altered.
+
+
+View altered.
+
+alter view v add constraint vpk2 primary key (b) disable novalidate
+                                 *
+ERROR at line 1:
+ORA-02260: table can have only one primary key
+
+
+alter view v add constraint vz unique (zz) disable novalidate
+                                       *
+ERROR at line 1:
+ORA-00904: "ZZ": invalid identifier
+
+
+alter view v add constraint vk unique (c)
+                               *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+
+View altered.
+
+alter view v add constraint vk unique (c) enable novalidate
+                               *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+alter view v add constraint vk check (a > 1) disable novalidate
+                               *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+
+View altered.
+
+alter view v modify constraint vpk enable
+                                   *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+
+CONSTRAINT C TABLE_NA STATUS   VALIDATED     RELY VIEW_RELATED	   R_CONSTRAI
+---------- - -------- -------- ------------- ---- ---------------- ----------
+INDEX_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+VFK	   R V2       DISABLED NOT VALIDATED	  DEPEND ON VIEW   VPK
+
+
+VK	   U V	      DISABLED NOT VALIDATED	  DEPEND ON VIEW
+
+
+VPK	   P V	      DISABLED NOT VALIDATED RELY DEPEND ON VIEW
+
+
+VUK	   U V	      DISABLED NOT VALIDATED	  DEPEND ON VIEW
+
+
+
+
+CONSTRAINT TABLE_NA COLUMN_NAM	 POSITION
+---------- -------- ---------- ----------
+VFK	   V2	    A			1
+VK	   V	    C			1
+VPK	   V	    A			1
+VUK	   V	    B			1
+
+
+View altered.
+
+alter view v drop constraint vuk
+                             *
+ERROR at line 1:
+ORA-02443: Cannot drop constraint  - nonexistent constraint
+
+
+alter view v drop constraint vpk
+                             *
+ERROR at line 1:
+ORA-02273: this unique/primary key is referenced by some foreign keys
+
+
+alter view v drop constraint vpk cascade
+                                 *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+alter view v drop primary key
+                            *
+ERROR at line 1:
+ORA-02273: this unique/primary key is referenced by some foreign keys
+
+
+alter view v drop unique (b)
+                           *
+ERROR at line 1:
+ORA-02442: Cannot drop nonexistent unique key
+
+
+alter table v add constraint q primary key (a) disable novalidate
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+View altered.
+
+
+C VIEW_RELATED
+- ----------------
+P DEPEND ON VIEW
+P DEPEND ON VIEW
+R DEPEND ON VIEW
+U DEPEND ON VIEW
+
+
+View created.
+
+
+C VIEW_RELATED
+- ----------------
+P DEPEND ON VIEW
+U DEPEND ON VIEW
+
+
+View created.
+
+
+CONSTRAINT C RELY VIEW_RELATED
+---------- - ---- ----------------
+V3PK	   P RELY DEPEND ON VIEW
+
+
+View dropped.
+
+alter view nope add constraint a1 primary key (a) disable novalidate
+           *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+alter view t add constraint a1 primary key (a) disable novalidate
+           *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+alter view v zorglub
+             *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+alter view v
+           *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+== execute immediate without into
+
+PL/SQL procedure successfully completed.
+
+begin execute immediate 'select zz from dual'; end;
+*
+ERROR at line 1:
+ORA-00904: "ZZ": invalid identifier
+ORA-06512: at line 1
+
+
+begin execute immediate 'select a from nope'; end;
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+begin execute immediate 'select u.nope from dual u'; end;
+*
+ERROR at line 1:
+ORA-00904: "U"."NOPE": invalid identifier
+ORA-06512: at line 1
+
+
+
+User dropped.
+

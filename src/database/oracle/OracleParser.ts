@@ -11,13 +11,13 @@
 
 import { PLSQL_ROUTINES_OF_STANDARD, SQL_ONLY_FUNCTIONS, STANDARD_FUNCTIONS } from './plsql/standardFunctions';
 import { TokenType } from '../engine/lexer/Token';
-import { BaseParser, MISSING_DIRECTORY_NAME, MISSING_OBJECT_NAME, MISSING_SYNONYM_NAME, MISSING_TABLE_NAME, MISSING_TABLESPACE_NAME, MISSING_TRIGGER_NAME } from '../engine/parser/BaseParser';
+import { BaseParser, INVALID_TABLE_OPTION, MISSING_DIRECTORY_NAME, MISSING_OBJECT_NAME, MISSING_SYNONYM_NAME, MISSING_TABLE_NAME, MISSING_TABLESPACE_NAME, MISSING_TRIGGER_NAME } from '../engine/parser/BaseParser';
 import { ParserError } from '../engine/parser/ParserError';
 import { ORACLE_ERRORS } from './OracleConfig';
 import { isSystemPrivilege } from './security/systemPrivileges';
 import { PROFILE_RESOURCE_NAMES } from './security/ProfileLimitValidator';
 import { oracleFailureAt } from './OracleFailure';
-import type { IntervalLiteralText, LiteralExpr } from '../engine/parser/ASTNode';
+import type { IntervalLiteralText, LiteralExpr, ViewConstraintChange, ViewConstraintTarget } from '../engine/parser/ASTNode';
 import { readIntervalLiteral } from './functions/intervalLiteral';
 import { parseSize } from './views/_fileSize';
 import type {
@@ -64,6 +64,36 @@ const TABLESPACE_CLAUSE_WORDS: ReadonlySet<string> = new Set([
 const DATAFILE_CLAUSES: ReadonlySet<string> = new Set(['ONLINE', 'OFFLINE', 'RESIZE', 'AUTOEXTEND', 'END', 'DROP', 'ENABLE', 'REMOVE', 'SUSPEND', 'ENCRYPT', 'DECRYPT']);
 
 export class OracleParser extends BaseParser {
+
+  private parseViewConstraintChange(): ViewConstraintChange | null {
+    if (this.matchKeyword('ADD')) {
+      const grouped = this.match(TokenType.LPAREN);
+      const constraint = this.parseViewConstraint();
+      if (grouped) this.expect(TokenType.RPAREN);
+      if (!this.atStatementEnd()) throw this.error(INVALID_TABLE_OPTION);
+      return { kind: 'ADD', constraint };
+    }
+    const modifying = this.matchKeyword('MODIFY');
+    if (!modifying && !this.matchKeyword('DROP')) return null;
+    const target = this.parseViewConstraintTarget();
+    const rely = modifying && (this.matchWord('RELY') ? true : this.matchWord('NORELY') ? false : this.refuseViewOption());
+    if (!this.atStatementEnd()) throw this.error(INVALID_TABLE_OPTION);
+    return modifying ? { kind: 'MODIFY', target, rely } : { kind: 'DROP', target };
+  }
+
+  private refuseViewOption(): never {
+    throw this.error(INVALID_TABLE_OPTION);
+  }
+
+  private parseViewConstraintTarget(): ViewConstraintTarget {
+    if (this.matchKeyword('CONSTRAINT')) return { name: this.expectIdentifier().toUpperCase() };
+    if (this.matchKeyword('PRIMARY')) { this.expectKeyword('KEY'); return { key: 'PRIMARY' }; }
+    if (!this.matchKeyword('UNIQUE')) throw this.error(INVALID_TABLE_OPTION);
+    this.expect(TokenType.LPAREN);
+    const columns = this.parseIdentifierList().map(column => column.toUpperCase());
+    this.expect(TokenType.RPAREN);
+    return { key: 'UNIQUE', columns };
+  }
 
   protected override acceptsNamedArguments(routine: string): boolean {
     const name = routine.toUpperCase();
@@ -733,7 +763,9 @@ export class OracleParser extends BaseParser {
         this.consumeRestOfStatement();
         return { type: 'AlterViewStatement', position: pos, schema, name, editioningOnly: true };
       }
-      this.expectKeyword('COMPILE');
+      const constraintChange = this.parseViewConstraintChange();
+      if (constraintChange !== null) return { type: 'AlterViewStatement', position: pos, schema, name, constraintChange };
+      if (!this.matchKeyword('COMPILE')) throw this.error(INVALID_TABLE_OPTION);
       return { type: 'AlterViewStatement', position: pos, schema, name };
     }
     if (this.matchKeyword('INDEX')) return this.parseAlterIndex(pos);

@@ -40,6 +40,7 @@ registerView({
     for (const trigger of [...storage.getAllTriggers(), ...systemTriggers]) {
       if (!trigger.sourceText) continue;
       const lines = dictionarySourceLines(trigger.sourceText.replace(/;\s*$/, '').split('\n'));
+      if ('callsRoutine' in trigger && trigger.callsRoutine === true) lines[lines.length - 1] = lines[lines.length - 1].replace(/;$/, '');
       for (let i = 0; i < lines.length; i++) rows.push([trigger.schema, trigger.name, 'TRIGGER', i + 1, lines[i], ORIGIN_CON_ID]);
     }
     for (const type of [...instance.types.getObjectTypes(), ...instance.types.getCollectionTypes()]) {
