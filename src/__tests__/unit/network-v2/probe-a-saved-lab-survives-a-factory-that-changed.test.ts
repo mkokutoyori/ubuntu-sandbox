@@ -2,7 +2,7 @@
  * Probe — a saved lab reopened by a later simulator, whose factory disk creates more files before the ones the lab saw, keeps the inode
  * numbers and dates of every file, the ones nobody touched included.
  *
- * Measured on the lab « 35-portable-vole » of the Linux book: a few files added to the factory disk after its export shifted the numbers of
+ * Measured on the lab « 36-portable-vole » of the Linux book: a few files added to the factory disk after its export shifted the numbers of
  * the untouched files, which the export left out of its table, and `aide --check` on the reopened lab reported 175 changed entries.
  *
  * Authority: inode(7); a disk image carries the number of each of its files.

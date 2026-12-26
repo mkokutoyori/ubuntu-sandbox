@@ -215,8 +215,9 @@ class Copier {
     if (inode === null) { this.fail(`cannot stat ${quoteShell(sourceName)}: No such file or directory`); return; }
     if (!ctx.vfs.path(target, '/', actorOf(ctx)).isReachable()) { this.fail(`cannot stat ${quoteShell(targetName)}: Permission denied`); return; }
     const existing = ctx.vfs.lstat(target);
-    const parent = ctx.vfs.path(target, '/', actorOf(ctx)).parent();
-    const parentRefusal = ctx.uid !== 0 && parent.inode() !== null && !parent.isWritableDir() ? 'Permission denied' : null;
+    const entry = ctx.vfs.path(target, '/', actorOf(ctx));
+    const parentRefusal = (operation: 'mkdir' | 'symlink'): string | null =>
+      (entry.parent().inode() !== null && !entry.acceptsCreation(operation) ? 'Permission denied' : null);
     if (inode.type === 'directory') {
       if (!request.recursive) { this.fail(`-r not specified; omitting directory ${quoteShell(sourceName)}`); return; }
       const resolved = existing !== null && existing.type === 'symlink' ? ctx.vfs.resolveInode(target) : existing;
@@ -234,7 +235,8 @@ class Copier {
         return;
       }
       if (resolved === null) {
-        if (parentRefusal !== null) { this.fail(`cannot create directory ${quoteShell(targetName)}: ${parentRefusal}`); return; }
+        const refused = parentRefusal('mkdir');
+        if (refused !== null) { this.fail(`cannot create directory ${quoteShell(targetName)}: ${refused}`); return; }
         const mode = request.preserve.has('mode') ? inode.permissions & 0o7777 : inode.permissions & 0o777 & ~ctx.umask;
         if (!ctx.vfs.mkdir(target, mode, ctx.uid, ctx.gid)) { this.fail(`cannot create directory ${quoteShell(targetName)}: No such file or directory`); return; }
         this.announce(sourceName, targetName, null);
@@ -275,7 +277,8 @@ class Copier {
       ctx.vfs.deleteFile(target);
     }
     const makesLink = request.hardLink || request.symbolicLink || inode.type === 'symlink';
-    const refusal = makesLink ? parentRefusal : ctx.openRefusal?.(target) ?? null;
+    const linkRefusal = (): string | null => (request.hardLink ? (entry.acceptsLinkTo(ctx.vfs.path(source, '/', actorOf(ctx))) ? null : 'Permission denied') : parentRefusal('symlink'));
+    const refusal = makesLink ? linkRefusal() : ctx.openRefusal?.(target) ?? null;
     if (refusal !== null && refusal !== 'No such file or directory') {
       this.fail(`cannot create ${!makesLink ? 'regular file' : request.hardLink ? 'hard link' : 'symbolic link'} ${quoteShell(targetName)}: ${refusal}`);
       return;

@@ -188,6 +188,9 @@ const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
  */
 export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   ...Object.fromEntries(Object.entries(PROGRAMS_BY_DIRECTORY).flatMap(([directory, names]) => names.map((name) => [name, `${directory}/${name}`]))),
+  apparmor_parser: '/usr/sbin/apparmor_parser', 'aa-status': '/usr/sbin/aa-status', apparmor_status: '/usr/sbin/apparmor_status', 'aa-enabled': '/usr/bin/aa-enabled',
+  'aa-exec': '/usr/bin/aa-exec', 'aa-teardown': '/usr/sbin/aa-teardown', 'aa-remove-unknown': '/usr/sbin/aa-remove-unknown',
+  'aa-enforce': '/usr/sbin/aa-enforce', 'aa-complain': '/usr/sbin/aa-complain', 'aa-disable': '/usr/sbin/aa-disable', 'aa-audit': '/usr/sbin/aa-audit',
   bash: '/bin/bash', sh: '/bin/sh', echo: '/bin/echo', cat: '/bin/cat',
   ls: '/bin/ls', cp: '/bin/cp', mv: '/bin/mv', rm: '/bin/rm', touch: '/bin/touch',
   mkdir: '/bin/mkdir', rmdir: '/bin/rmdir', ln: '/bin/ln', chmod: '/bin/chmod',
@@ -300,8 +303,8 @@ export function canonicalBinPath(path: string): string {
 }
 
 /** What a shell prints when the executable itself is gone (exit 127). */
-export function commandNotFoundMessage(name: string, path: string): string {
-  return `bash: ${path}: No such file or directory`;
+export function commandNotFoundMessage(name: string): string {
+  return `bash: ${name}: command not found`;
 }
 
 export interface MissingCommandDependency {
@@ -331,9 +334,7 @@ export function checkCommandDependencies(
   // stands aside and the existing dispatch decides.
   const path = STANDARD_BIN_PATHS[name];
   if (path && !probe.exists(canonicalBinPath(path))) {
-    // The message names the path the operator knows (`/bin/ls`), while the
-    // lookup used the physical one — same as a real merged-/usr system.
-    return { message: commandNotFoundMessage(name, path), exitCode: 127 };
+    return { message: commandNotFoundMessage(name), exitCode: 127 };
   }
   if (extra) {
     const missing = firstMissingRequirement(probe, extra);

@@ -1771,7 +1771,7 @@ export class LinuxServiceManager {
     if (!u.execReload) {
       return { ok: false, error: `Job type reload is not applicable for unit ${fullUnitName(u.name)}.` };
     }
-    if (u.state !== 'active' || u.mainPid === undefined) {
+    if (u.state !== 'active') {
       return { ok: false, verbatim: true, error: `${fullUnitName(u.name)} is not active, cannot reload.` };
     }
     const check = this.startOnlyChecks.has(u.name) ? undefined : this.configChecks.get(u.name);
@@ -1786,7 +1786,7 @@ export class LinuxServiceManager {
         return { ok: true };
       });
     }
-    this.processMgr.deliverSignal(u.mainPid, 'SIGHUP');
+    if (u.mainPid !== undefined) this.processMgr.deliverSignal(u.mainPid, 'SIGHUP');
     this.emitLifecycle('reload', u.name);
     this.replaceWorkers(u.name);
     return { ok: true };

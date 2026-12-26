@@ -27,7 +27,7 @@ export function archiveAccessOf(vfs: VirtualFileSystem, actor: PathActor): Archi
     const parent = at(path).parent();
     if (parent.inode() === null) return MISSING;
     if (!parent.isDirectory()) return 'Not a directory';
-    if (actor.uid !== 0 && !parent.isWritableDir()) return DENIED;
+    if (!at(path).acceptsCreation()) return DENIED;
     return refusalText(vfs.mayCreate(path));
   };
   return {

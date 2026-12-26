@@ -4,6 +4,8 @@
 
 **AIDE** (*advanced intrusion detection environment*) : il photographie les fichiers importants et signale ceux qui changent.
 
+**AppArmor** : le contrôle du noyau qui demande *quel programme* agit, après les droits qui demandent *qui*. Chaque programme peut avoir son profil.
+
 **auid** (*audit user id*) : l'identité posée à la connexion. Ni `sudo` ni `su` ne la changent.
 
 **autorité de certification (AC)** : celle qui signe les certificats, et à qui les navigateurs font confiance.
@@ -41,6 +43,8 @@
 **PAM** (*pluggable authentication modules*) : la suite de petites règles que consultent `login`, `sshd`, `su` et `sudo` avant de laisser entrer quelqu'un.
 
 **pare-feu** : le portier du réseau. Il lit l'adresse et la porte de chaque paquet, et décide.
+
+**profil** (AppArmor) : la liste de ce qu'un programme a le droit de toucher. En `complain`, on note les écarts ; en `enforce`, on les refuse.
 
 **phrase secrète** : le mot de passe d'une clé.
 

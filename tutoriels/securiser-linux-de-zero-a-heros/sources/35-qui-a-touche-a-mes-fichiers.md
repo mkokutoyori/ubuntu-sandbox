@@ -12,7 +12,7 @@ C'est le chapitre 24, appliqué à un disque entier. Un jour où l'on est sûr d
 Il ne dit pas **qui** l'a fait, ni si c'est grave. C'est le travail d'`auditd`, et le vôtre. AIDE est un détecteur de mouvement, pas un détective.
 :::
 
-{{step:ch34-installer}}
+{{step:ch35-installer}}
 
 Le paquet de Debian et d'Ubuntu apporte plus de deux cents petits fichiers de règles : chacun décrit ce qui change **normalement** pour un programme connu (les journaux de `nginx`, les fichiers de travail d'`apt`…). C'est ce qui rend l'outil vivable.
 
@@ -20,7 +20,7 @@ Le paquet de Debian et d'Ubuntu apporte plus de deux cents petits fichiers de r�
 
 Personne n'a écrit de règle pour la clinique. Demandons à AIDE ce qu'il ferait du fichier des patients :
 
-{{step:ch34-regle}}
+{{step:ch35-regle}}
 
 La première réponse, `[X]`, dit : ce fichier sera surveillé, par la règle générale `/ Full`, avec toutes les empreintes. Or les dossiers changent vingt fois par jour ! Chaque matin, AIDE crierait au loup, et au bout d'une semaine plus personne ne lirait ses messages. Une alarme qui sonne tout le temps ne protège de rien.
 
@@ -41,7 +41,7 @@ Une exception est un angle mort. Un intrus qui lirait ce fichier saurait où se 
 
 `aideinit` lance la photographie et range le résultat :
 
-{{step:ch34-init}}
+{{step:ch35-init}}
 
 Plus de deux mille fichiers. `aide.db.new` est la base qu'il vient d'écrire, `aide.db` celle à laquelle on se comparera ; l'option `-y` a fait la copie.
 
@@ -53,11 +53,11 @@ Alors l'intrus serait sur la photo, et ferait partie du décor. C'est la grande 
 
 Premier contrôle :
 
-{{step:ch34-premier}}
+{{step:ch35-premier}}
 
 Une différence ! Avant de paniquer, lisons : le fichier ajouté est… `aide.db`, la base elle-même, qui n'existait pas encore au moment de la photo. Cette petite surprise arrive à tout le monde. On reprend une photo, avec la base dans le cadre :
 
-{{step:ch34-calme}}
+{{step:ch35-calme}}
 
 `found NO differences`. Retenez cette phrase, vous l'aimerez.
 
@@ -65,7 +65,7 @@ Une différence ! Avant de paniquer, lisons : le fichier ajouté est… `aide.db
 
 Jouons le rôle du méchant : une porte dérobée, comme au chapitre 29, et une modification plus sournoise. Dans la configuration de SSH, je change un `no` en `yes`, deux lettres pour trois :
 
-{{step:ch34-intrus}}
+{{step:ch35-intrus}}
 
 Tout y est. Dans `Added entries`, la ligne de signes `+` : un fichier nouveau, `/usr/local/bin/.maj`. Dans `Changed entries`, chaque lettre compte. La colonne de gauche donne la nature (`f` pour un fichier, `d` pour un dossier) et le sens de variation de la taille (`>` plus gros, `<` plus petit, `=` pareil). Ensuite : `m` et `c` sont les dates, `i` le numéro du fichier sur le disque, et `H`, le plus important, l'**empreinte** : le contenu a changé.
 
@@ -73,7 +73,7 @@ Plus bas, le détail : 285 octets avant, 286 après. Un octet de différence, et
 
 On nettoie :
 
-{{step:ch34-nettoyer}}
+{{step:ch35-nettoyer}}
 
 Le `H` a disparu : le contenu est redevenu identique. Restent les dates et le numéro du fichier, car `sed -i` a fabriqué un nouveau fichier. AIDE a raison de le signaler : quelqu'un est passé par là.
 
@@ -81,7 +81,7 @@ Le `H` a disparu : le contenu est redevenu identique. Restent les dates et le nu
 
 Les serveurs changent, et c'est normal : une mise à jour, un réglage. Après avoir **lu** le rapport, on photographie le nouvel état :
 
-{{step:ch34-accepter}}
+{{step:ch35-accepter}}
 
 `--update` compare **et** écrit une nouvelle base ; la copier par-dessus l'ancienne revient à dire : « je sais, c'est moi ». Le code de retour `0` confirme que tout est calme.
 
@@ -93,13 +93,13 @@ Le geste dangereux est de mettre à jour la base sans lire. Le jour où vous le 
 
 Le paquet a déjà installé la tâche quotidienne. Regardons ses réglages, provoquons un changement (une ligne dans `/etc/hosts`, qui enverrait les visiteurs de `mises-a-jour` chez le pirate), et lançons-la sans attendre demain :
 
-{{step:ch34-quotidien}}
+{{step:ch35-quotidien}}
 
 Le rapport est arrivé dans le courrier de `root`, avec la ligne `/etc/hosts` et son `H`. Sur un vrai serveur, un alias dans `/etc/aliases` enverrait ces messages à une adresse que quelqu'un **lit**. `COPYNEWDB=no` est le bon réglage : la base n'est jamais remplacée toute seule.
 
 Remettons les choses en ordre, et relevons l'empreinte de la base :
 
-{{step:ch34-hosts}}
+{{step:ch35-hosts}}
 
 ### Et si l'on trafique la base ?
 
@@ -107,9 +107,9 @@ C'est la première idée d'un intrus sérieux : devenir `root`, installer ses ou
 
 Pas besoin de déplacer toute la base : son empreinte suffit. Camille la note dans le coffre, en passant par le bastion :
 
-{{step:ch34-code}}
+{{step:ch35-code}}
 
-{{step:ch34-coffre}}
+{{step:ch35-coffre}}
 
 Le code est demandé par le bastion, comme au chapitre 32. Le jour du doute, on recalcule `sha256sum` sur le serveur, et l'on compare avec la valeur du coffre. Si elles diffèrent sans que personne ait accepté de changement, ce n'est plus un rapport qu'il faut lire : c'est le chapitre 29.
 

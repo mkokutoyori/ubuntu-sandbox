@@ -18,7 +18,8 @@
  * - file.c, sudo_file_parse(): error_recovery is on, a line in error is
  *   reported and ignored.
  *
- * Discrimination (worktree of the parent commit): 25 of 26 fall. The one
+ * Discrimination (worktree of the parent commit): 25 of 26 fall; the
+ * program of /usr/local/bin, added later, falls on its own parent too. The one
  * that passes either way is the WITNESS, a policy of one plain rule.
  */
 import { readFileSync } from 'node:fs';
@@ -201,6 +202,12 @@ describe('the Defaults of the password', () => {
       'lea veut root sur vm, mot de passe de root : Raté.\nlea veut root sur vm, mot de passe de root : sudo: 2 incorrect password attempts');
     expect(await asLea('echo Clef-42 | sudo -S id -un')).toBe('lea veut root sur vm, mot de passe de root : root');
     expect(await asLea('echo Clef-42 | sudo -S -p "Clef de %p ? " id -un')).toBe('Clef de root ? root');
+  });
+
+  it('a program of /usr/local/bin typed without its path is the one the rule names', async () => {
+    await run("printf '#!/bin/bash\\necho fiche $1\\n' > /usr/local/bin/fiche; chmod 755 /usr/local/bin/fiche");
+    await install('Defaults secure_path="/usr/local/bin:/usr/bin"\nlea ALL = NOPASSWD: /usr/local/bin/fiche\n');
+    expect(await asLea('sudo -n fiche moka')).toBe('fiche moka');
   });
 
   it('a Defaults for a user leaves the others alone', async () => {
