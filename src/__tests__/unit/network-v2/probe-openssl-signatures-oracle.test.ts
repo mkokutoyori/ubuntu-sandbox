@@ -1,6 +1,14 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { OpenSslOracle } from './_opensslOracle';
 
+/**
+ * Oracle: digests, curves, -sigopt/-vfyopt, PSS and X9.31 compared with a transcript captured from a real OpenSSL.
+ *
+ * Discriminated on d47860df0: 85 of 99 cases fall. The 14 that pass either way are witnesses: the SHA-256 and
+ * Ed25519 requests that already existed (`req -new` alone, -sha256, on k512 and ed), the P-256 key printing
+ * (`pkey -text`, `-pubout`, `ec -in`), `ecparam -name secp521r1`, and four refusals already worded like the
+ * real one (`-foo`, `ecparam -name zz`, `ec_paramgen_curve:zz`, a private key given to `dgst -verify`).
+ */
 const oracle = new OpenSslOracle();
 
 beforeAll(() => {

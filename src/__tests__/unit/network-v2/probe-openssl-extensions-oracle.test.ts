@@ -1,6 +1,14 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { OpenSslOracle } from './_opensslOracle';
 
+/**
+ * Oracle: the v3 extension builders and printers, `x509`, `req` and `ca`, compared with a transcript captured from a real OpenSSL.
+ *
+ * Discriminated on d47860df0: 140 of 163 cases fall. The 23 that pass either way are witnesses: two plain
+ * certificates printed with -text, the fourteen lines of casse.cnf that a real machine accepts or refuses with the
+ * one message the simulator already had, `-email`, `-nocert -subject`, `-alias`, and the refusals of `x509 -req`
+ * without a key, `ca -config absent`, `ca -name sansjours`, `ca -extensions zz`.
+ */
 const oracle = new OpenSslOracle();
 
 const EXTENSIONS = `

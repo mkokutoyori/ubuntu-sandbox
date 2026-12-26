@@ -2,6 +2,14 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { OpenSslOracle } from './_opensslOracle';
 import { play } from './_opensslPlan';
 
+/**
+ * Oracle: every command is played by the simulator and compared with a transcript captured from a real OpenSSL
+ * (asn1parse, pkcs12, pkcs7, crl2pkcs7, nseq, storeutl, crl, configuration files, name printing).
+ * Texts that differ between 3.0.13 (captured) and 3.0.2 (announced) follow apps/ and crypto/ of tag openssl-3.0.2 and are not compared here.
+ *
+ * Discriminated on d47860df0: 198 of 203 cases fall. The 5 that pass either way are witnesses of the lab: four
+ * readings of a plain CRL (`crl -in r2.crl`, `-noout -text` on r1 and r2, `-outform DER`) and `ca -gencrl`.
+ */
 const oracle = new OpenSslOracle();
 
 beforeAll(() => {
@@ -145,8 +153,10 @@ describe('openssl : le vrai openssl relit ce que le simulateur ecrit', () => {
   }
 
   it('crl2pkcs7 et nseq', async () => {
-    const bundle = await written('crl2pkcs7 -in r2.crl -certfile c.pem -certfile ecc.pem -out s.p7', 's.p7');
-    expect(oracle.real(`pkcs7 -in ${bundle} -print_certs -noout`).out).toBe(oracle.real('pkcs7 -in p7.pem -print_certs -noout').out);
+    const bundling = 'crl2pkcs7 -in r2.crl -certfile c.pem -certfile ecc.pem';
+    const bundle = await written(`${bundling} -out s.p7`, 's.p7');
+    expect(oracle.real(`${bundling} -out reel.p7`).status).toBe(0);
+    expect(oracle.real(`pkcs7 -in ${bundle} -print_certs -noout`).out).toBe(oracle.real('pkcs7 -in reel.p7 -print_certs -noout').out);
     const sequence = await written('nseq -toseq -in c.pem -out s.seq', 's.seq');
     expect(oracle.real(`nseq -in ${sequence}`).out).toBe(oracle.real('nseq -in seq.pem').out);
   });

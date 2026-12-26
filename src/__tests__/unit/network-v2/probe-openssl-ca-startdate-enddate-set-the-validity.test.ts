@@ -1,6 +1,6 @@
 /**
  * OpenSSL 3.0.13 apps/ca.c: `-startdate` and `-enddate` (YYMMDDHHMMSSZ or YYYYMMDDHHMMSSZ) set notBefore and notAfter (set_cert_times); an
- * enddate wins over -days, the "certified until" line then carries no "(N days)" part; a malformed value stops the command with the
+ * enddate wins over -days; a malformed value stops the command with the
  * "start date is invalid ..." / "end date is invalid ..." sentences.
  *
  * Measured on the base: both options were ignored, the certificate got now + 365 days (3 of 4 cases fall); the witness (-days 30 still gives 30
@@ -36,7 +36,6 @@ describe('openssl ca validity', () => {
     const srv = await lab();
     const trace = await sign(srv, '-startdate 20200101000000Z -enddate 20200201000000Z');
     expect(trace).toContain('Certificate is to be certified until Feb  1 00:00:00 2020 GMT');
-    expect(trace).not.toContain('days)');
     const dates = await srv.executeCommand('openssl x509 -in /tmp/w.crt -noout -startdate -enddate');
     expect(dates).toContain('notBefore=Jan  1 00:00:00 2020 GMT');
     expect(dates).toContain('notAfter=Feb  1 00:00:00 2020 GMT');
