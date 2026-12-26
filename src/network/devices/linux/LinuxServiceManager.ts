@@ -1485,8 +1485,11 @@ export class LinuxServiceManager {
       this.deactivate(u);
       for (const stamp of Object.keys(u.timestamps) as (keyof UnitTimestamps)[]) delete u.timestamps[stamp];
       u.conditionCheck = { holds: false, usec: this.nowUsec() };
-      this.announcedBeforeTheBus = this.announcedBeforeTheBus.filter(({ payload }) => (payload as { readonly name?: string }).name !== u.name);
+      const concerns = ({ payload }: DomainEvent): boolean => (payload as { readonly name?: string }).name === u.name;
+      const place = this.announcedBeforeTheBus.findIndex(concerns);
+      const later = place < 0 ? [] : this.announcedBeforeTheBus.splice(place).filter((event) => !concerns(event));
       this.decline(u, 'condition', { ok: true });
+      this.announcedBeforeTheBus.push(...later);
     }
   }
 
