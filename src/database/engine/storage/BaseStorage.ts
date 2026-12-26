@@ -261,6 +261,7 @@ export interface TableMeta {
   encryptionKey?: EncryptionKeyRecord;
   rowCount: number;
   peakRowCount?: number;
+  directlyLoadedRows?: number;
   segmentCreated?: boolean;
   rowMovement?: boolean;
   physical?: import('../parser/ASTNode').PhysicalAttributes;

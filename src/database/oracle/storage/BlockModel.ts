@@ -1,3 +1,5 @@
+import { numberStorageLength } from '../functions/extendedFunctions';
+
 export const ROWS_PER_BLOCK = 8;
 
 export function blocksOfRows(rowCount: number): number {
@@ -14,10 +16,24 @@ const MIN_TABLE_HIGH_WATER_BLOCKS = 5;
 export const ROWS_FOLLOW_HEADER_BLOCKS = 3;
 export const SEGMENT_HEADER_OFFSET = 2;
 
-export function storedValueLength(value: unknown, isDate: boolean): number {
+const MOMENT_WITHOUT_FRACTION = 7;
+
+export function momentBytes(value: unknown, typeName: string): number | null {
+  if (/^INTERVAL YEAR/.test(typeName)) return 5;
+  if (/^INTERVAL DAY/.test(typeName)) return 11;
+  if (!typeName.startsWith('TIMESTAMP')) return null;
+  if (/WITH TIME ZONE|_TZ$/.test(typeName)) return 13;
+  return /\.\d*[1-9]/.test(String(value)) ? 11 : MOMENT_WITHOUT_FRACTION;
+}
+
+export const DATE_BYTES = 7;
+
+export function storedValueLength(value: unknown, typeName: string): number {
   if (value === null || value === undefined) return 0;
-  if (value instanceof Date || isDate) return 8;
-  if (typeof value === 'number') return Math.ceil(String(Math.abs(value)).replace(/[.\-e+]/g, '').replace(/0+$/, '').length / 2) + 2;
+  if (value instanceof Date || typeName === 'DATE') return DATE_BYTES + 1;
+  if (typeof value === 'number') return numberStorageLength(value) + 1;
+  const moment = momentBytes(value, typeName);
+  if (moment !== null) return moment;
   return String(value).length + 1;
 }
 
@@ -37,9 +53,52 @@ export function tableHighWaterBlocks(rowCount: number, averageRowLength: number)
   return Math.max(MIN_TABLE_HIGH_WATER_BLOCKS, Math.ceil(rowCount / rowsPerBlock(averageRowLength)) + ROWS_FOLLOW_HEADER_BLOCKS);
 }
 
+const SEGMENT_HEADER_AND_SECOND_LEVEL_MAP = 2;
+const SMALL_BLOCKS_PER_SPACE_MAP = 16;
+const BLOCKS_PER_SPACE_MAP = 64;
+
+function managementBlocks(extents: readonly number[]): number {
+  const small = extents.filter(size => size < BLOCKS_PER_SPACE_MAP).reduce((sum, size) => sum + size, 0);
+  const large = extents.filter(size => size >= BLOCKS_PER_SPACE_MAP).reduce((sum, size) => sum + size, 0);
+  return SEGMENT_HEADER_AND_SECOND_LEVEL_MAP + Math.ceil(small / SMALL_BLOCKS_PER_SPACE_MAP) + Math.ceil(large / BLOCKS_PER_SPACE_MAP);
+}
+
+export interface TableFootprint {
+  readonly segment: number;
+  readonly formatted: number;
+  readonly filled: number;
+}
+
+export function tableFootprint(peakRows: number, averageRowLength: number, loadedDirectly = false): TableFootprint {
+  if (peakRows <= 0) return { segment: 0, formatted: 0, filled: 0 };
+  const data = tableDataBlocks(peakRows, averageRowLength);
+  const extents = allocateExtents(Math.max(MIN_TABLE_HIGH_WATER_BLOCKS, data + ROWS_FOLLOW_HEADER_BLOCKS));
+  const segment = extents.reduce((sum, size) => sum + size, 0);
+  const overhead = managementBlocks(extents);
+  const formatted = loadedDirectly ? Math.min(segment, data + overhead) : segment - overhead;
+  return { segment, formatted, filled: extents.length > SMALL_EXTENTS ? Math.min(data, formatted) : formatted };
+}
+
+export function unsegmentedFootprint(rows: number, averageRowLength: number): TableFootprint {
+  const blocks = tableDataBlocks(rows, averageRowLength);
+  return { segment: 0, formatted: blocks, filled: blocks };
+}
+
+const INDEX_ENTRY_OVERHEAD = 11;
+const LEAF_PAYLOAD_BYTES = 7160;
+const ASSUMED_ENTRY_OVERHEAD = 10;
+const ASSUMED_COLUMN_OVERHEAD = 2;
+const ASSUMED_FILL = 0.9;
+const BLOCK_BYTES = 8192;
+
 export function indexLeafBlocks(rowCount: number, averageKeyLength: number): number {
   if (rowCount <= 0) return 1;
-  return Math.max(1, Math.ceil(rowCount / Math.max(1, Math.floor(BLOCK_PAYLOAD_BYTES / (averageKeyLength + 9)))));
+  return Math.max(1, Math.ceil(rowCount * (averageKeyLength + INDEX_ENTRY_OVERHEAD) / LEAF_PAYLOAD_BYTES));
+}
+
+export function assumedLeafBlocks(rowCount: number, columnLengths: readonly number[]): number {
+  const entry = ASSUMED_ENTRY_OVERHEAD + columnLengths.reduce((sum, length) => sum + length + ASSUMED_COLUMN_OVERHEAD, 0);
+  return Math.max(1, Math.ceil(rowCount * entry / (BLOCK_BYTES * ASSUMED_FILL)));
 }
 
 export function indexSegmentBlocks(rowCount: number, averageKeyLength: number): number {

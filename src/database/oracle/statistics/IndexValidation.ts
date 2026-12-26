@@ -35,7 +35,7 @@ export function validateIndex(idx: IndexMeta, meta: TableMeta, rows: readonly St
     const values = positions.map(at => (at >= 0 ? row[at] : null));
     if (values.every(value => value === null || value === undefined)) continue;
     indexedRows++;
-    leafRowsLength += values.reduce<number>((sum, value, at) => sum + storedValueLength(value, positions[at] >= 0 && meta.columns[positions[at]].dataType.baseType === 'DATE'), LEAF_ENTRY_OVERHEAD);
+    leafRowsLength += values.reduce<number>((sum, value, at) => sum + storedValueLength(value, positions[at] >= 0 ? meta.columns[positions[at]].dataType.name : ''), LEAF_ENTRY_OVERHEAD);
     const key = values.map(value => String(value ?? '')).join('\u0000');
     keyCounts.set(key, (keyCounts.get(key) ?? 0) + 1);
   }

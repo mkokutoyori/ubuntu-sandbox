@@ -1,0 +1,41 @@
+select * from zd where name = 'g7' =>
+select name from zd where name = 'g7' => on ZRU.ZD("NAME");
+select * from zt where id > 19000 => on ZRU.ZT("ID");
+select * from zt where id > 18000 => on ZRU.ZT("ID");
+select * from zt where id > 16000 =>
+select id from zt where id > 10000 => on ZRU.ZT("ID");
+select id, grp from zt where id > 100 => on ZRU.ZT("ID","GRP");
+select grp from zt where grp > 90 => on ZRU.ZT("GRP");
+select txt from zt where grp = 5 => on ZRU.ZT("GRP","TXT");
+select grp, d from zt where grp = 5 => on ZRU.ZT("GRP","D");
+select grp, d, code from zt where grp = 5 => on ZRU.ZT("GRP","D","CODE");
+select grp, d, code, id from zt where grp = 5 =>
+select * from zt where grp = 5 and d = date '2020-01-06' => on ZRU.ZT("D","GRP");
+select * from zt where grp = 5 and id > 19000 => on ZRU.ZT("GRP","ID");
+select * from zt where grp = 5 and code > '5' =>
+select * from zt where id > 19000 and code > '5' => on ZRU.ZT("ID");
+select t.id, d.name from zt t join zd d on t.grp = d.gid where t.code = '7' => on ZRU.ZT("CODE","GRP","ID");
+select t.id, d.name from zt t, zd d where t.grp = d.gid and d.name = 'g7' =>
+select count(*) from zt where grp = 5 => on ZRU.ZT("GRP");
+select max(id) from zt where grp = 5 =>
+select max(id) from zt where code = '7' => on ZRU.ZT("CODE");
+select sum(id) from zt where grp = 5 =>
+select id from zt order by id =>
+select id from zt where grp = 1 order by d =>
+select grp, count(*) from zt group by grp =>
+select grp, count(*) from zt where d = date '2020-01-05' group by grp => on ZRU.ZT("D","GRP");
+select distinct grp from zt =>
+select * from zt where id is null =>
+select * from zt where id <> 5 =>
+select * from zt where upper(code) = 'X' => on ZRU.ZT(UPPER("CODE"));
+select * from zt where id + 1 = 5 => on ZRU.ZT("ID"+1);
+select * from zt where trunc(d) = date '2020-01-06' =>
+select id from zt where code = '77' and grp = 3 => on ZRU.ZT("CODE","GRP");
+select id from zt where grp = 5 and d > date '2022-09-01' => on ZRU.ZT("GRP","D","ID");
+select z.id, z.grp from zt z where z.d = date '2020-01-04' => on ZRU.ZT("D","ID","GRP");
+select * from zt where id >= 5 and id < 9 => on ZRU.ZT("ID");
+select * from zt where id = 4 union all select * from zt where id = 5 => on ZRU.ZT("ID");
+update zt set grp = 1 where code = '5' and d = sysdate => on ZRU.ZT("CODE","D");
+delete from zt where grp = 5 => on ZRU.ZT("GRP");
+select * from (select * from zt where id = 4) => on ZRU.ZT("ID");
+select * from zt where id = '4' => on ZRU.ZT("ID");

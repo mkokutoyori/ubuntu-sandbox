@@ -1,0 +1,70 @@
+         1
+         2
+
+         1
+
+         2
+
+         1
+
+         6
+
+         1
+
+         1
+
+with t as (select 1 a from dual), t2 as (with t as (select 9 a from dual) select a from t) select t.a, t2.a from t, t2
+                                         *
+ERROR at line 1:
+ORA-32034: unsupported use of WITH clause
+
+
+         6
+        30
+
+         2
+         1
+
+         2
+         1
+
+with t as (select 1 a from dual), u as (select 1 from v), v as (select 1 from dual) select * from u
+                                                      *
+ERROR at line 1:
+ORA-32031: illegal reference of a query name in WITH clause
+
+
+
+Table created.
+
+
+no rows selected
+
+
+2 rows created.
+
+
+1 row updated.
+
+
+1 row deleted.
+
+         6
+
+         6
+
+         6
+
+         4          3
+
+
+View created.
+
+         6
+
+
+View dropped.
+
+
+Table dropped.
+

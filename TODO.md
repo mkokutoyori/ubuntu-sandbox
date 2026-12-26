@@ -7781,9 +7781,9 @@ chantier de sous-systeme, comme indique.
   et `WEEKLY`/`HOURLY` : 19.3 perd l'alignement en sautant des mois. La regle interne n'est pas documentee et les captures n'en donnent pas une seule.
 - **Verrous de ligne** : un UPDATE en conflit dans un bloc PL/SQL ou par une connexion Oracle Net echoue tout de suite (ORA-00054) ; `WAIT n` rend ORA-30006
   sans attendre ; ORA-00060 n'est pas ecrit dans le journal d'alerte. L'executeur est synchrone.
-- **Cout de l'optimiseur** : un parcours complet de 60 000 lignes coute 216 pour 223 en 19.3, sans part de CPU. Mesure aussi sur 19.3 : `id in (3,4)` sur une cle passe par `INLIST ITERATOR`,
-  une auto-jointure sur la cle primaire est eliminee, `z like 'b%'` et `z <> 'c'` gardent toutes les lignes d'une colonne a une seule valeur, et les conjonctions d'un filtre sont triees
-  par cout. Ici : parcours complet, `NESTED LOOPS`, 1 ligne, ordre du texte. Chantier : la formule de cout d'Oracle n'est pas publiee.
+- **Cout de l'optimiseur** : les couts d'un parcours, d'un index, d'une jointure par hachage et des operateurs ensemblistes suivent les captures de 19.3 (fixtures
+  `oracle-19-3-plan-costs`). Restent mesures et non reproduits : `id in (3,4)` sur une cle passe par `INLIST ITERATOR`, une auto-jointure sur la cle primaire est eliminee, un
+  `UNION ALL` au-dessus d'un `MINUS` perd le cout de son tri, `EXPLAIN PLAN` d'une requete `WITH`, un facteur de regroupement d'index a 3 ou 4 % pres. La formule n'est pas publiee.
 - **Vues et colonnes** : `V$UNDOSTAT` est vide ; `V$SYSTEM_EVENT` ne range pas toutes les classes d'attente.
   `DBMS_XPLAN.DISPLAY_CURSOR` n'imprime pas les sections `Query Block Name`, `Outline Data` et `Column Projection` des formats `ALL` et `ADVANCED` : le nom d'un bloc fusionne
   (`SEL$58A6D7F6`) est un hachage qu'Oracle ne publie pas. Avec `gather_plan_statistics` ou `STATISTICS_LEVEL = ALL`, les colonnes `Starts`, `A-Rows`, `A-Time` et `Buffers` manquent :
@@ -7810,3 +7810,10 @@ edition = ezz` change `SYS_CONTEXT('USERENV','CURRENT_EDITION_NAME')`. Le simula
 ## [oracle-xml-leftovers] What the XML functions still do not answer like 19.3
 
 Measured on 19.3 (scripts lj, lk): `xmlparse(content '<a' wellformed)` fails with OCI-31011 when the value is printed, the simulator raises ORA-31011; the generated `<?xml encoding=...?>` names the database character set of the measured server (US-ASCII), the simulator writes UTF-8. Not closed: WELLFORMED needs an unparsed XMLTYPE value (a value is its text here), and only one database character set was measured.
+
+## [oracle-advisor-rest] What the advisor framework still does not do
+
+Measured on 19.3 while writing `advisor/` (fixtures `oracle-19-3-sql-tuning`): `DBMS_SQLTUNE` tunes one statement (`CREATE_TUNING_TASK` by text or by SQL_ID, `EXECUTE_TUNING_TASK`, `REPORT_TUNING_TASK`, `RESET`, `DROP`,
+`SET_TUNING_TASK_PARAMETER`) and finds missing or stale statistics, a missing index and a predicate that prevents an index. Not built: the SQL profile finding (parallel execution or corrected cardinality, which needs
+the statement to be executed operation by operation), `ACCEPT_SQL_PROFILE`, `IMPLEMENT_TUNING_TASK`, `SCRIPT_TUNING_TASK`, the HTML and XML reports (refused, only TEXT is accepted), SQL tuning sets,
+`DBMS_ADVISOR.CREATE_TASK` for the other advisors, the views `DBA_ADVISOR_LOG`, `_USAGE`, `_SQLSTATS`, `_SQLPLANS` and `_OBJECTS`. Blocked by: the executor does not count what each plan operation returns, a subsystem of its own.

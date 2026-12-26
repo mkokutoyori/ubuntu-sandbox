@@ -5,11 +5,14 @@ import type { DescribedSubprogram } from '../commands/DescribeObject';
 import { builtinPackageMembers, builtinPackageSpec } from './BuiltinPackageSpecs';
 
 export type PackageUse = 'statement' | 'expression' | 'reference';
-export type PackageCallFault = 'missing' | 'not-a-procedure' | 'no-function' | 'not-a-function' | 'wrong-arguments' | 'repeated-argument';
+export type PackageCallFault = 'missing' | 'not-a-procedure' | 'no-function' | 'not-a-function' | 'wrong-arguments' | 'repeated-argument' | 'ambiguous';
 
 interface GivenArgument {
   readonly name: string | null;
+  readonly text?: boolean;
 }
+
+const LITERAL_TYPE = 'VARCHAR2';
 
 const namesOf = (given: readonly GivenArgument[]): string[] => given.flatMap(({ name }) => (name === null ? [] : [name.toUpperCase()]));
 
@@ -25,6 +28,14 @@ function repeatsArgument(overloads: readonly DescribedSubprogram[], given: reado
   if (new Set(named).size < named.length) return true;
   const positional = given.length - named.length;
   return overloads.length === 1 && overloads[0].parameters.slice(0, positional).some(({ name }) => named.includes(name));
+}
+
+function isAmbiguous(accepting: readonly DescribedSubprogram[], given: readonly GivenArgument[]): boolean {
+  if (given.length === 0 || !given.every(({ name, text }) => name !== null || text === true)) return false;
+  const typeAt = ({ parameters }: DescribedSubprogram, { name }: GivenArgument, at: number): string | undefined =>
+    (name === null ? parameters[at] : parameters.find(parameter => parameter.name === name.toUpperCase()))?.dataType;
+  const exact = accepting.filter(overload => given.every((argument, at) => argument.name !== null || typeAt(overload, argument, at) === LITERAL_TYPE));
+  return exact.length > 1 && exact.every(overload => given.every((argument, at) => typeAt(overload, argument, at) === typeAt(exact[0], argument, at)));
 }
 
 export function builtinPackageArguments(packageName: string, member: string, given: readonly GivenArgument[]): DescribedSubprogram['parameters'] | null {
@@ -63,7 +74,8 @@ export function builtinPackageCallFault(packageName: string, member: string, giv
   }
   if (repeatsArgument(overloads, given)) return 'repeated-argument';
   const wanted = overloads.filter(({ kind }) => (kind === 'FUNCTION') === (use !== 'statement'));
-  if (wanted.some(overload => acceptsArguments(overload, given))) return null;
+  const accepting = wanted.filter(overload => acceptsArguments(overload, given));
+  if (accepting.length > 0) return isAmbiguous(accepting, given) ? 'ambiguous' : null;
   if (wanted.length > 0 || !overloads.some(overload => acceptsArguments(overload, given))) return 'wrong-arguments';
   if (use !== 'statement') return 'no-function';
   return overloads.every(overload => acceptsArguments(overload, given)) ? 'not-a-procedure' : 'wrong-arguments';
@@ -72,5 +84,6 @@ export function builtinPackageCallFault(packageName: string, member: string, giv
 export function requireBuiltinSqlFunction(packageName: string, member: string, given: readonly GivenArgument[]): void {
   const fault = builtinPackageCallFault(packageName, member, given, 'expression');
   if (fault === 'wrong-arguments') throw oracleFailure(ORACLE_ERRORS.ORA_06553, member);
+  if (fault === 'ambiguous') throw oracleFailure(ORACLE_ERRORS.ORA_06553_AMBIGUOUS, member);
   if (fault === 'not-a-function') throw oracleFailure(ORACLE_ERRORS.ORA_06553_NOT_A_ROUTINE, member);
 }

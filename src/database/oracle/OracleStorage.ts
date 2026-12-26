@@ -377,7 +377,7 @@ export class OracleStorage extends BaseStorage {
     const meta = this.getTableMeta(schema, tableName);
     if (!meta || rows.length === 0 || (meta.rowLengthSamples ?? 0) >= 2000) return;
     for (const row of rows) {
-      meta.rowLengthTotal = (meta.rowLengthTotal ?? 0) + meta.columns.reduce((sum, c, i) => sum + storedValueLength(row[i], c.dataType.baseType === 'DATE'), 0);
+      meta.rowLengthTotal = (meta.rowLengthTotal ?? 0) + meta.columns.reduce((sum, c, i) => sum + storedValueLength(row[i], c.dataType.name), 0);
       meta.rowLengthSamples = (meta.rowLengthSamples ?? 0) + 1;
     }
   }

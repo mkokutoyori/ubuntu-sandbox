@@ -1,0 +1,105 @@
+a
+
+no rows selected
+
+b
+         1
+         3
+
+c
+         3
+         4
+
+d
+         1
+         2
+         2
+
+e
+         2
+
+f
+         1
+         1
+         1
+
+g
+         1
+         1
+         5
+
+h
+         2
+         9
+
+i
+         1
+         9
+
+j
+         5
+         4
+         3
+
+k
+         5
+
+l
+
+no rows selected
+
+m
+         0
+
+n
+         0
+
+o
+select 1 n from dual union all (select 2 from dual order by 1)
+                                                   *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+p
+(select 2 n from dual order by 1) union all select 1 from dual
+                      *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+q
+         1
+         2
+
+r
+         2
+
+s
+         2
+
+t
+select 1 n from dual minus select 1, 2 from dual minus select 3 from dual
+                           *
+ERROR at line 1:
+ORA-01789: query block has incorrect number of result columns
+
+
+u
+select 1 n from dual minus select 'a' from dual minus select 3 from dual
+                                  *
+ERROR at line 1:
+ORA-01790: expression must have same datatype as corresponding expression
+
+
+v
+select 1 n from dual union all select 2 from dual minus select 'a' from dual
+                                      *
+ERROR at line 1:
+ORA-01790: expression must have same datatype as corresponding expression
+
+
+w
+         2
+         1
+

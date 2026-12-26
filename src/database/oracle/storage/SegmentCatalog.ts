@@ -26,11 +26,11 @@ const DEFAULT_KEY_LENGTH = 5;
 const DEFAULT_ROW_LENGTH = 100;
 const BITMAP_BLOCKS = 2;
 
-function averageStoredLength(rows: readonly (readonly unknown[])[], indices: readonly number[], dateColumns: readonly boolean[]): number {
+function averageStoredLength(rows: readonly (readonly unknown[])[], indices: readonly number[], typeNames: readonly string[]): number {
   const sample = rows.slice(0, SAMPLE_ROWS);
   if (sample.length === 0) return 0;
   let total = 0;
-  for (const row of sample) for (const i of indices) total += storedValueLength(row[i], dateColumns[i]);
+  for (const row of sample) for (const i of indices) total += storedValueLength(row[i], typeNames[i]);
   return Math.round(total / sample.length);
 }
 
@@ -88,7 +88,7 @@ export function estimateTablespaceUsedBytes(storage: OracleStorage, tablespace: 
 
 export function keyLengthOf(meta: TableMeta, rows: readonly StorageRow[], columns: readonly string[]): number {
   const keyIndices = columns.map(c => meta.columns.findIndex(m => m.name.toUpperCase() === c.toUpperCase())).filter(i => i >= 0);
-  return rows.length > 0 ? averageStoredLength(rows, keyIndices, meta.columns.map(c => c.dataType.baseType === 'DATE')) : DEFAULT_KEY_LENGTH;
+  return rows.length > 0 ? averageStoredLength(rows, keyIndices, meta.columns.map(c => c.dataType.name)) : DEFAULT_KEY_LENGTH;
 }
 
 export function segmentBytes(segment: SegmentDescription): number {
@@ -130,8 +130,8 @@ export function tableSegments(storage: OracleStorage, meta: TableMeta, peak = Ma
   const segments: SegmentDescription[] = [];
   if (meta.temporary === true || !hasSegment(meta)) return segments;
   const rows = storage.getRows(meta.schema, meta.name);
-  const dateColumns = meta.columns.map(c => c.dataType.baseType === 'DATE');
-  const rowLength = meta.rowLengthSamples ? Math.round((meta.rowLengthTotal ?? 0) / meta.rowLengthSamples) : averageStoredLength(rows, meta.columns.map((_, i) => i), dateColumns);
+  const typeNames = meta.columns.map(c => c.dataType.name);
+  const rowLength = meta.rowLengthSamples ? Math.round((meta.rowLengthTotal ?? 0) / meta.rowLengthSamples) : averageStoredLength(rows, meta.columns.map((_, i) => i), typeNames);
   const tablespace = storage.tablespaceOf(meta);
   const partitions = meta.partitioning?.partitions;
   const perPartition = new Map<number, number>();

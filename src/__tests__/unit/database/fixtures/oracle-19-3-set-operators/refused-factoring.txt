@@ -1,0 +1,155 @@
+create view zzv1 as with t as (with u as (select 1 a from dual) select a from u) select a from t
+                               *
+ERROR at line 1:
+ORA-32034: unsupported use of WITH clause
+
+
+select * from (with t as (with u as (select 1 a from dual) select a from u) select a from t)
+                          *
+ERROR at line 1:
+ORA-32034: unsupported use of WITH clause
+
+
+with t as (select * from (with u as (select 1 a from dual) select a from u)) select a from t
+                          *
+ERROR at line 1:
+ORA-32034: unsupported use of WITH clause
+
+
+with t as (select 1 a from dual) select a from t union all (with u as (select 2 a from dual) select a from u)
+                                                                                                            *
+ERROR at line 1:
+ORA-32034: unsupported use of WITH clause
+
+
+with t as (select 1 a from dual) (with u as (select a from t) select a from u)
+                                                                             *
+ERROR at line 1:
+ORA-32034: unsupported use of WITH clause
+
+
+(with u as (select 2 a from dual) select a from u) union all select 1 from dual
+                                                 *
+ERROR at line 1:
+ORA-32034: unsupported use of WITH clause
+
+
+select 1 from dual union all with u as (select 2 a from dual) select a from u
+                                                              *
+ERROR at line 1:
+ORA-32034: unsupported use of WITH clause
+
+
+with u as (select v.a from v), v as (select 1 a from dual) select * from u
+                           *
+ERROR at line 1:
+ORA-32031: illegal reference of a query name in WITH clause
+
+
+with u as (select a from u) select * from u
+                         *
+ERROR at line 1:
+ORA-32039: recursive WITH clause must have column alias list
+
+
+         1
+
+         1
+
+select 1 from dual union select 1/0 from dual
+                                 *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+
+
+ERROR:
+ORA-01476: divisor is equal to zero
+
+
+
+no rows selected
+
+select 1 a from dual order by 1 minus select 2 from dual
+                                *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+select 1 a from dual fetch first 1 rows only union all select 2 from dual
+                                             *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+=== tables
+
+Table created.
+
+
+1 row created.
+
+with u as (select a from zv), zv as (select 1 a from dual) select * from u
+                         *
+ERROR at line 1:
+ORA-32031: illegal reference of a query name in WITH clause
+
+
+with zv as (select a from zv) select * from zv
+                          *
+ERROR at line 1:
+ORA-32039: recursive WITH clause must have column alias list
+
+
+with zv as (select a from (select a from zv)) select * from zv
+                                         *
+ERROR at line 1:
+ORA-32039: recursive WITH clause must have column alias list
+
+
+with zv as (select 1 a from dual where 1 in (select a from zv)) select * from zv
+                                                           *
+ERROR at line 1:
+ORA-32039: recursive WITH clause must have column alias list
+
+
+with zv as (select a from zv union all select 1 from dual) select * from zv
+                          *
+ERROR at line 1:
+ORA-32039: recursive WITH clause must have column alias list
+
+
+with zv as (select 1 a from dual union all select a+1 from zv where a < 3) select * from zv
+                                                           *
+ERROR at line 1:
+ORA-32039: recursive WITH clause must have column alias list
+
+
+         1
+         2
+         3
+
+with zv (a) as (select a from zv) select * from zv
+                              *
+ERROR at line 1:
+ORA-32040: recursive WITH clause must use a UNION ALL operation
+
+
+with zv (a) as (select 1 from dual union select a+1 from zv where a < 3) select * from zv
+                                                         *
+ERROR at line 1:
+ORA-32040: recursive WITH clause must use a UNION ALL operation
+
+
+         1
+         2
+         3
+
+with t as (select 1 a, 2 b from dual), u (x) as (select a, b from t) select * from u
+                                                                  *
+ERROR at line 1:
+ORA-32038: number of WITH clause column names does not match number of elements in select list
+
+
+
+Table dropped.
+

@@ -20,6 +20,7 @@ import { ChangeTrackingFile } from './storage/ChangeTrackingFile';
 import { omfChangeTrackingPath, omfDatafileCopyPath, omfFlashbackLogPath } from './storage/OracleManagedFiles';
 import type { Errno } from '@/network/core/Errno';
 import { parameterDefinition } from './parameterDefinitions';
+import { AdvisorTasks } from './advisor/AdvisorTasks';
 import { hostZoneOf, DEFAULT_HOST_CLOCK, hostAuditStamp, hostOffsetSpec, hostWallDate, type OracleHostClock, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
 import { wallTimestampOf } from './functions/dateSupport';
 import { SysGuidSequence } from './identity/SysGuidSequence';
@@ -531,6 +532,7 @@ export class OracleInstance {
   private _waitEngine: WaitEventEngine | null = null;
   /** Resource Manager — plans, consumer groups, mappings, directives. */
   readonly resourceManager = new ResourceManager();
+  readonly advisorTasks = new AdvisorTasks(() => hostWallDate(this._hostClock));
   /** AWR snapshot manager — DBA_HIST_SNAPSHOT and friends. */
   readonly awrManager = new AwrSnapshotManager(this);
   /** SQL plan cache — feeds V$SQL_PLAN. Populated by the executor.

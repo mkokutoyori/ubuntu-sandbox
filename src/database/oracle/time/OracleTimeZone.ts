@@ -68,13 +68,18 @@ export function oracleDateText(atMs: number, offsetMin: number): string {
 }
 
 export const MAX_FRACTIONAL_PRECISION = 9;
+const DEFAULT_FRACTIONAL_PRECISION = 6;
+const MILLISECOND_DIGITS = 3;
+const MS_PER_SECOND = 1_000;
 
-export function withFractionalPrecision(timestamp: string, digits: number): string {
-  const [, wall, zone] = /^(\S+ \S+)( .*)?$/.exec(timestamp) ?? ['', timestamp, ''];
-  if (digits >= 3) return timestamp;
-  const unit = 10 ** (3 - digits);
-  const rounded = new Date(Math.round(Date.parse(`${wall.replace(' ', 'T')}Z`) / unit) * unit);
-  return `${rounded.toISOString().slice(0, 23).replace('T', ' ')}${zone ?? ''}`;
+export function withFractionalPrecision(timestamp: string, digits = DEFAULT_FRACTIONAL_PRECISION): string {
+  const [, second, fraction = '', zone] = /^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)(?:\.(\d+))?(.*)$/.exec(timestamp) ?? [];
+  if (second === undefined || fraction.length <= digits) return timestamp;
+  const rounded = Number(fraction.slice(0, digits)) + (fraction[digits] >= '5' ? 1 : 0);
+  const carried = rounded === 10 ** digits;
+  const kept = digits === 0 || carried ? '' : String(rounded).padStart(digits, '0');
+  const wall = carried ? oracleDateText(Date.parse(`${second.replace(' ', 'T')}Z`) + MS_PER_SECOND, 0) : second;
+  return `${wall}.${kept.padEnd(MILLISECOND_DIGITS, '0')}${zone}`;
 }
 
 export function oracleTimestampText(atMs: number, offsetMin: number): string {

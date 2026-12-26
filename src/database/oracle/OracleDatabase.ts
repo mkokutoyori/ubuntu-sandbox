@@ -156,6 +156,8 @@ import type { StaticCursor } from './plsql/staticSqlText';
 import { compilePackageSection, declarationNames } from './plsql';
 import type { Declaration, TypeRef } from './plsql/PlsqlAst';
 import { renderDateFormat } from './functions/dateFormatModel';
+import { isTuningFunction, type AdvisorApi } from './packages/DbmsSqltunePackage';
+import { refusedStatement, SqlTuningAdvisor } from './advisor/SqlTuningAdvisor';
 import { builtinPackageArguments, builtinPackageCallFault, requireBuiltinSqlFunction } from './packages/BuiltinPackageCalls';
 import { compileStoredUnit, absoluteLineOf, staticSqlErrors, anonymousBlockErrors, badBindErrors, compilationErrors, invalidCallErrors, missingSpecificationErrors, packageNameErrors, type RelationCheck, semanticErrors } from './plsql/unitSource';
 import { followSynonyms, relationVisible, tableColumnNames } from './naming/SynonymResolution';
@@ -2486,6 +2488,7 @@ export class OracleDatabase implements SqlCommandHost {
       },
       session: this.sessionApiOf(executor),
       jobQueue: this.jobQueueOf(executor),
+      advisor: this.advisorOf(executor),
       returnResult: cursor => executor.noteImplicitResult({ isQuery: true, columns: (cursor.columnMeta ?? []) as ColumnMeta[], rows: (cursor.rows ?? []).slice(cursor.position + 1).map(row => row.map(cell => this.scalarToCell(cell))) as Row[] }),
       columnType: dottedName => this.anchoredColumnType((ctx.currentSchema ?? 'SYS').toUpperCase(), dottedName),
       runBulkRow: (repeats, run) => executor.runBulkRow(repeats, run),
@@ -2517,6 +2520,30 @@ export class OracleDatabase implements SqlCommandHost {
       contextEntries: () => session.listContextEntries(),
       editionExists: name => name === DEFAULT_EDITION,
       userExists: name => this.catalog.userExists(name),
+    };
+  }
+
+  private advisorOf(executor: OracleExecutor): AdvisorApi {
+    const user = executor.sessionUser().toUpperCase();
+    const { privileges } = this.securityEngine;
+    const { sqlCache } = this.instance.getRuntimeState();
+    return {
+      tasks: this.instance.advisorTasks, user,
+      schema: (executor.getContext().currentSchema ?? user).toUpperCase(),
+      mayAdvise: () => user === 'SYS' || privileges.hasSystemPrivilege(user, 'ADVISOR'),
+      mayReadCursors: () => this.catalog.canAccessDictionaryViews(user),
+      userExists: name => this.catalog.userExists(name),
+      cursor: sqlId => { const held = sqlCache.get(sqlId); return held === undefined ? null : { sqlText: held.text, schema: held.parsingSchema }; },
+      tune: task => {
+        try {
+          const statement = executor.tunedStatement(task.sqlText, task.schema);
+          return new SqlTuningAdvisor(this.planGenerator).tune({ statement, schema: task.schema, taskId: task.id, bindsKnown: task.bindsKnown });
+        } catch (failure) {
+          if (!(failure instanceof Error)) throw failure;
+          return refusedStatement((failure instanceof ParserError ? this.syntaxRefusal(task.sqlText, failure, executor, task.schema) : failure.message).split('\n')[0]);
+        }
+      },
+      timeText: at => renderDateFormat(at, 'MM/DD/YYYY HH24:MI:SS', 'date'),
     };
   }
 
@@ -2564,6 +2591,16 @@ export class OracleDatabase implements SqlCommandHost {
     const type = this.storage.getTableMeta(owner, table)?.columns.find(candidate => candidate.name.toUpperCase() === column)?.dataType;
     if (type === undefined) return null;
     return { name: type.name, args: [type.precision, type.scale].filter((size): size is number => size !== undefined) };
+  }
+
+  private advisorAnswerInQuery(executor: OracleExecutor, name: string, args: readonly CellValue[], argNames?: readonly (string | null)[]): CellValue {
+    const { host } = this.buildPlsqlHost(executor, new DbmsOutputBuffer());
+    try {
+      return this.scalarToCell(new PlsqlInterpreter(host).callAdvisorFunction(name, args as Scalar[], argNames));
+    } catch (failure) {
+      if (!(failure instanceof OracleError)) throw failure;
+      throw Object.assign(new OracleError(oracleErrorCode(failure.message), `${failure.message.replace(/^ORA-\d+: /, '')}\nORA-06512: at line 1`), { raisedByFetch: true });
+    }
   }
 
   private dynamicSqlInQuery(executor: OracleExecutor, member: string, args: readonly unknown[]): CellValue {
@@ -2772,7 +2809,7 @@ export class OracleDatabase implements SqlCommandHost {
   hasStoredFunction(executor: import('../engine/executor/BaseExecutor').BaseExecutor, name: string): boolean {
     const schema = ((executor as OracleExecutor).getContext().currentSchema ?? 'SYS').toUpperCase();
     const dot = name.lastIndexOf('.');
-    if (eventFunction(name.toUpperCase()) !== undefined || isDynamicSqlFunction(name)) return true;
+    if (eventFunction(name.toUpperCase()) !== undefined || isDynamicSqlFunction(name) || isTuningFunction(name.toUpperCase())) return true;
     if (dot > 0 && this.packageDeclaresFunction(executor as OracleExecutor, name.slice(0, dot), name.slice(dot + 1))) return true;
     if (dot > 0 && builtinPackageRegistry.resolve(name.toUpperCase().replace(/^SYS\./, ''))?.returnType !== undefined) return true;
     return this.resolveStoredUnit(schema, name)?.type === 'FUNCTION';
@@ -2845,6 +2882,8 @@ export class OracleDatabase implements SqlCommandHost {
       if (text === null) return { handled: true, value: null };
       return { handled: true, value: builtin.returnType === 'NUMBER' ? Number(text) : text };
     }
+
+    if (isTuningFunction(qualifiedName.toUpperCase())) return { handled: true, value: this.advisorAnswerInQuery(oraExecutor, qualifiedName.toUpperCase(), args, argNames) };
 
     const unit = this.resolveStoredUnit(schema, qualifiedName);
     if (!unit || unit.type !== 'FUNCTION') return { handled: false, value: null };

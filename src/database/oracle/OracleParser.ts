@@ -825,7 +825,7 @@ export class OracleParser extends XmlCallParser {
     };
     if (!fromQuery) return table;
     this.expectKeyword('AS');
-    return { ...table, asSelect: this.parseCreatingQuery() };
+    return { ...table, asSelect: this.parseSelect() };
   }
 
   private parsePrivateColumn(typedByQuery: boolean): ColumnDefinition {
@@ -1684,6 +1684,8 @@ export class OracleParser extends XmlCallParser {
   protected override expectRolePassword(): void {
     if (!this.matchKeyword('BY')) throw oracleFailureAt(this.current().position.offset, ORACLE_ERRORS.ORA_00924);
   }
+
+  protected override misplacedWithClause(offset: number): Error { return oracleFailureAt(offset, ORACLE_ERRORS.ORA_32034); }
 
   protected override missingPrivilege(): Error { return oracleFailureAt(this.current().position.offset, ORACLE_ERRORS.ORA_00990); }
 

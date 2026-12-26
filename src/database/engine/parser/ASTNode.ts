@@ -301,12 +301,15 @@ export type PivotClause =
   | { kind: 'PIVOT'; aggregates: PivotAggregate[]; forColumns: string[]; values: PivotValue[][] }
   | { kind: 'UNPIVOT'; includeNulls: boolean; valueColumns: string[]; keyColumns: string[]; entries: { columns: string[]; labels: Array<string | number | null> }[] };
 
+export type SetOperator = 'UNION' | 'UNION_ALL' | 'INTERSECT' | 'MINUS';
+
 export interface SubqueryTableRef extends ASTNode {
   type: 'SubqueryTableRef';
   query: SelectStatement;
   alias: string;
   pivot?: PivotClause;
   lateral?: boolean;
+  enclosed?: boolean;
 }
 
 export interface JoinClause extends ASTNode {
@@ -499,7 +502,7 @@ export interface SelectStatement extends ASTNode {
   fetch?: { offset?: Expression; count?: Expression; percent?: boolean; withTies?: boolean };
   forUpdate?: { columns?: string[]; wait?: number | 'NOWAIT' | 'SKIP_LOCKED' };
   /** Set operations */
-  setOp?: { op: 'UNION' | 'UNION_ALL' | 'INTERSECT' | 'MINUS'; right: SelectStatement };
+  setOp?: { op: SetOperator; right: SelectStatement };
 }
 
 export interface MultiInsertTarget {

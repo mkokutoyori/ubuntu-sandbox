@@ -313,8 +313,8 @@ const unloadedLength = (length: number): number => length + (length > SHORT_LENG
 
 function unloadedBytes(entry: DumpTableEntry, rows: readonly DumpCell[][]): number {
   if (rows.length === 0) return 0;
-  const dates = entry.columns.map(column => column.dataType.baseType === 'DATE');
-  const values = rows.reduce((sum, row) => sum + row.reduce<number>((inner, cell, index) => inner + unloadedLength(storedValueLength(decodeCell(cell), dates[index])), 2), 0);
+  const typeNames = entry.columns.map(column => column.dataType.name);
+  const values = rows.reduce((sum, row) => sum + row.reduce<number>((inner, cell, index) => inner + unloadedLength(storedValueLength(decodeCell(cell), typeNames[index])), 2), 0);
   return DUMP_HEADER_BYTES + DUMP_COLUMN_BYTES * entry.columns.length + values;
 }
 
