@@ -3025,7 +3025,7 @@ index 000000000..5c5903d17
 +  devices.set(DOMAIN_SERVER, server);
 +}
 diff --git a/src/labs/windowsServerSecurityZeroToHero/labHealth.ts b/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
-index 6aef30727..68ee02bce 100644
+index 6aef30727..4ac7d7502 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
 +++ b/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
 @@ -1,7 +1,9 @@
@@ -3080,7 +3080,7 @@ index 6aef30727..68ee02bce 100644
 +const runas = (login: string, command: string): string => `runas /user:ARPEGE\\${login} powershell\n${command}\nexit`;
 +
 +const endOfPartSeven = (lab: string): readonly TutorialStep[] => [...network(lab), ...health(lab, [
-+  administrator('domaine', DOMAIN_SERVER, 'Get-ADDomain | Format-List DNSRoot\nGet-Service NTDS,Kdc,DNS', [/^DNSRoot : arpege\.lan$/m, /^Running NTDS/m, /^Running Kdc/m, /^Running DNS/m]),
++  administrator('domaine', DOMAIN_SERVER, 'Get-ADDomain | Format-List DNSRoot\nGet-Service NTDS,Kdc,DNS', [/^DNSRoot : arpege\.lan$/m, /^Running\s+NTDS/m, /^Running\s+Kdc/m, /^Running\s+DNS/m]),
 +  administrator('controle-du-domaine', DOMAIN_SERVER, 'pwsh -File C:\\Administration\\domaine.ps1', [/^Chefs en plus ou en moins :\s*$/m, /^Mots de passe eternels\s+:\s*$/m, /^Strategies debranchees\s+:\s*$/m]),
 +  administrator('membres', 'PC-COMPTA', 'Test-ComputerSecureChannel\ngpresult /r /scope computer', [/^True$/m, /^\s+Postes - protections$/m, /^\s+Postes - LAPS$/m]),
 +  administrator('crieurs-muets', 'PC-COMPTA', 'gpupdate /force\nGet-NetUDPEndpoint | Where-Object LocalPort -in 5353,5355', [/completed successfully/], { forbids: [/^\s+535[35]\s*$/m] }),
@@ -3479,7 +3479,7 @@ index 000000000..1c63b0d55
 +  attacker('ch23-bilan-pirate', `nmap -Pn ${s.windows}\nnmap -Pn ${s.backup}\nnmap -Pn ${ARPEGE.router.internet}`, [/1000 filtered/], { forbids: [/\/tcp\s+open/] }),
 +];
 diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partFour.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partFour.ts
-index 8f41d9a81..b9eb81634 100644
+index 8f41d9a81..3eccaf721 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/steps/partFour.ts
 +++ b/src/labs/windowsServerSecurityZeroToHero/steps/partFour.ts
 @@ -1,13 +1,11 @@
@@ -3497,6 +3497,24 @@ index 8f41d9a81..b9eb81634 100644
  const FAILURE = /not recognized|Exception|HRESULT|Cannot /;
  const NOVEMBER = 'KB5068787';
  const JANUARY = 'KB5073457';
+@@ -38,7 +36,7 @@ export const PART_FOUR_CHAPTER_EIGHTEEN: readonly TutorialStep[] = [
+   server('ch18-approuver', `${approve(NOVEMBER)}\nGet-WsusUpdate -Approval Approved | Format-List Title,Approved`, [/KB5068787/, /^Approved\s+: Install$/m], { forbids: [FAILURE, /KB5073457/] }),
+   server('ch18-client', `${pointAt('localhost', 'Serveurs')}\nGet-ItemProperty $cle | Format-List WU*,Target*`, [/^WUServer\s+: http:\/\/localhost:8530$/m, /^TargetGroup\s+: Serveurs$/m], { forbids: [FAILURE] }),
+   server('ch18-chercher', `${SEARCH}\n$trouve.Updates | Format-List Title,IsDownloaded,RebootRequired`, [/^Title\s+: 2025-11 .*KB5068787/m, /^IsDownloaded\s+: False$/m], { forbids: [FAILURE] }),
+-  server('ch18-installer', `${SEARCH}\n$telecharge = $session.CreateUpdateDownloader()\n$telecharge.Updates = $trouve.Updates\n$telecharge.Download()\n$installe = $session.CreateUpdateInstaller()\n$installe.Updates = $trouve.Updates\n$installe.Install()`, [/^\s+2\s+0\s*$/m, /^\s+2\s+0 True\s*$/m], { forbids: [FAILURE] }),
++  server('ch18-installer', `${SEARCH}\n$telecharge = $session.CreateUpdateDownloader()\n$telecharge.Updates = $trouve.Updates\n$telecharge.Download()\n$installe = $session.CreateUpdateInstaller()\n$installe.Updates = $trouve.Updates\n$installe.Install()`, [/^\s+2\s+0\s*$/m, /^\s+2\s+0\s+True\s*$/m], { forbids: [FAILURE] }),
+   server('ch18-rien-change', 'cmd /c ver\n(Get-HotFix).HotFixID\n(New-Object -ComObject Microsoft.Update.SystemInfo).RebootRequired', [/20348\.587/, /^KB5011497$/m, /^True$/m]),
+   server('ch18-prevenir', 'shutdown /r /t 600 /d p:2:18 /c "Correctifs de securite, retour dans dix minutes"\nshutdown /a', [SILENT]),
+   server('ch18-redemarrer', 'shutdown /r /t 0 /d p:2:18 /c "Correctifs de novembre"', [SILENT]),
+@@ -72,7 +70,7 @@ export const PART_FOUR_CHAPTER_NINETEEN: readonly TutorialStep[] = [
+   server('ch19-journal', `Get-WinEvent -FilterHashtable @{LogName='${DEFENDER_EVENTS}';Id=1116} -MaxEvents 1 | Format-List Id,Message`, [/^Id\s+: 1116$/m, /Detection Source: Real-Time Protection/]),
+   linux('ch19-partage', 'SRV-SAUVEGARDE', `echo 'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR''-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' > facture.com\nsmbclient //${s.windows}/Compta -U 'marie%${HARDENED_PASSWORDS.marie}' -c 'put facture.com' >/dev/null 2>&1\nsmbclient //${s.windows}/Compta -U 'marie%${HARDENED_PASSWORDS.marie}' -c 'ls'`, [/clients\.csv/], { forbids: [/^\s+facture\.com/m] }),
+   server('ch19-partage-vu', 'Get-MpThreatDetection | Select-Object -Last 1 | Format-List DomainUser,ProcessName,Resources', [/marie$/m, /^ProcessName : System$/m, /facture\.com/]),
+-  server('ch19-exclusion', `Add-MpPreference -ExclusionPath C:\\Compta\n${EICAR}\nSet-Content C:\\Compta\\essai.com $eicar\nGet-ChildItem C:\\Compta | Format-Table Name,Length`, [/^essai\.com\s+69$/m], { forbids: [FAILURE] }),
++  server('ch19-exclusion', `Add-MpPreference -ExclusionPath C:\\Compta\n${EICAR}\nSet-Content C:\\Compta\\essai.com $eicar\nGet-ChildItem C:\\Compta | Format-Table Name,Length`, [/^essai\.com\s+69\s*$/m], { forbids: [FAILURE] }),
+   server('ch19-exclusion-voir', `(Get-MpPreference).ExclusionPath\n${MPCMDRUN} -CheckExclusion -Path C:\\Compta\\essai.com`, [/^C:\\Compta$/m, /is excluded\. Exit code is 0\.$/m]),
+   server('ch19-exclusion-fin', `Remove-MpPreference -ExclusionPath C:\\Compta\nGet-Content C:\\Compta\\essai.com\nGet-ChildItem C:\\Compta | Format-Table Name,Length`, [/contains a virus or potentially unwanted software/], { forbids: [/^essai\.com/m] }),
+   server('ch19-arret', 'Stop-Service WinDefend\nSet-Service WinDefend -StartupType Disabled\nStop-Process -Name MsMpEng -Force', [/cannot be stopped/, /Access is denied\./, /Cannot stop process "MsMpEng/]),
 diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partFourPractice.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partFourPractice.ts
 index ca68cba70..ff12340b3 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/steps/partFourPractice.ts
@@ -3686,6 +3704,19 @@ index 000000000..7dac6ce3b
 +  powershell('ch37-bureaux', 'PC-ADMIN', `Test-NetConnection ${windows} -Port 445 -WarningAction SilentlyContinue | Format-List TcpTestSucceeded`, [/^TcpTestSucceeded : True$/m], { advanceMs: MINUTE_MS }),
 +  attackerAs('ch37-pirate', 'user', `nmap -Pn ${windows}\nnmap -Pn ${backup}`, [/1000 filtered/], { forbids: [/\/tcp\s+open/] }),
 +];
+diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partOne.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partOne.ts
+index b72a63a6e..a399925f1 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/steps/partOne.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/steps/partOne.ts
+@@ -51,7 +51,7 @@ export const PART_ONE_CHAPTER_FOUR: readonly TutorialStep[] = [
+   server('ch04-partages', 'Get-SmbShare | Format-Table Name,Path\nGet-SmbShareAccess -Name Compta | Format-Table AccountName,AccessControlType,AccessRight', [/^Compta\s+C:\\Compta\s*$/m, /^Everyone\s+Allow\s+Full\s*$/m]),
+   server('ch04-ports', 'Get-NetTCPConnection -State Listen | Where-Object LocalAddress -notlike "*:*" | Sort-Object LocalPort | Format-Table LocalPort,LocalAddress', [/^\s+135 0\.0\.0\.0\s*$/m, /^\s+139 192\.168\.20\.10\s*$/m, /^\s+445 0\.0\.0\.0\s*$/m, /^\s+3389 0\.0\.0\.0\s*$/m], { forbids: [/^\s+22 /m] }),
+   server('ch04-pare-feu', 'Get-NetFirewallProfile | Format-Table Name,Enabled,DefaultInboundAction,DefaultOutboundAction', [/^Public\s+True\s+Allow\s+Allow\s*$/m]),
+-  server('ch04-smb', 'Get-SmbServerConfiguration | Select-Object EnableSMB1Protocol,EnableSMB2Protocol,RequireSecuritySignature', [/^False\s+True\s+False\s*$/m]),
++  server('ch04-smb', 'Get-SmbServerConfiguration | Select-Object EnableSMB1Protocol,EnableSMB2Protocol,RequireSecuritySignature', [/^\s*False\s+True\s+False\s*$/m]),
+   server('ch04-rdp', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server" /v fDenyTSConnections', [/fDenyTSConnections\s+REG_DWORD\s+0x0/]),
+   server('ch04-audit', "auditpol /get '/category:Logon/Logoff,Object Access'", [/^\s+Logon\s+Success and Failure$/m, /^\s+Account Lockout\s+Success$/m, /^\s+File System\s+No Auditing$/m], { forbids: [/^Privilege Use$/m] }),
+   server('ch04-journal', 'Get-WinEvent -LogName Security -MaxEvents 3 | Format-Table Id,Message', [/^\s*4\d{3}\s+/m]),
 diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partSeven.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partSeven.ts
 new file mode 100644
 index 000000000..0f5e04011
@@ -4086,8 +4117,30 @@ index 000000000..1e1f93ae2
 +export const PART_SIX_STEPS: readonly TutorialStep[] = [
 +  ...PART_SIX_CHAPTER_TWENTY_FOUR, ...PART_SIX_CHAPTER_TWENTY_FIVE, ...PART_SIX_CHAPTER_TWENTY_SIX,
 +];
+diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partThree.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partThree.ts
+index 99534123a..8523babd9 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/steps/partThree.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/steps/partThree.ts
+@@ -13,7 +13,7 @@ const escaped = (text: string): RegExp => new RegExp(text.replace(/[.*+?^${}()|[
+ 
+ export const PART_THREE_CHAPTER_ELEVEN: readonly TutorialStep[] = [
+   server('ch11-conditions', `Get-Service TermService\nGet-ItemProperty "${TERMINAL_SERVER}" | Format-List fDenyTSConnections\nGet-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Format-List Name,Enabled\nnetstat -an | Select-String ":3389"`, [
+-    /^Running TermService Remote Desktop Services\s*$/m, /^fDenyTSConnections : 0$/m, /^Enabled : True$/m, /TCP\s+0\.0\.0\.0:3389\s+0\.0\.0\.0:0\s+LISTENING/,
++    /^Running\s+TermService\s+Remote Desktop Services\s*$/m, /^fDenyTSConnections : 0$/m, /^Enabled : True$/m, /TCP\s+0\.0\.0\.0:3389\s+0\.0\.0\.0:0\s+LISTENING/,
+   ]),
+   server('ch11-rdp-tcp', `Get-ItemProperty "${TERMINAL_SERVER}\\WinStations\\RDP-Tcp" | Format-List fEnableWinStation,PortNumber`, [/^fEnableWinStation : 1$/m, /^PortNumber\s+: 3389$/m]),
+   server('ch11-droit', 'secedit /export /cfg C:\\Windows\\Temp\\droits.inf /areas USER_RIGHTS\nSelect-String -Path C:\\Windows\\Temp\\droits.inf -Pattern "RemoteInteractive"\nRemove-Item C:\\Windows\\Temp\\droits.inf', [
+@@ -91,7 +91,7 @@ export const PART_THREE_CHAPTER_TWELVE: readonly TutorialStep[] = [
+   powershell('ch12-technicien-bloque', 'PC-ADMIN', MSTSC, [/^User name: adm-tech$/m, /the user account has been locked because there were too many logon attempts/], { typed: TECHNICIAN_CREDENTIALS }),
+   server('ch12-deverrouiller', 'net user adm-tech /active:yes\nnet user adm-tech | Select-String "Account active"', [/^The command completed successfully\.$/m, /^Account active\s+Yes$/m]),
+   server('ch12-portee', `Get-NetFirewallRule -DisplayGroup "Remote Desktop" | Format-Table Name,Enabled,Action\nGet-NetFirewallRule -Name ${RDP_RULE} | Get-NetFirewallAddressFilter`, [
+-    /^RemoteDesktop-UserMode-In-TCP True\s+Allow\s*$/m, /^RemoteAddress : Any$/m,
++    /^RemoteDesktop-UserMode-In-TCP\s+True\s+Allow\s*$/m, /^RemoteAddress : Any$/m,
+   ]),
+   server('ch12-restreindre', `Get-NetFirewallRule -Name ${RDP_RULE} | Get-NetFirewallAddressFilter | Set-NetFirewallAddressFilter -RemoteAddress 192.168.10.0/24\nGet-NetFirewallRule -Name ${RDP_RULE} | Get-NetFirewallAddressFilter`, [/^RemoteAddress : 192\.168\.10\.0\/24$/m]),
+   pirate('ch12-toujours-ouvert', `nmap -Pn -p 3389 ${s.windows}`, [/^3389\/tcp open {2}ms-wbt-server$/m]),
 diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partThreeFirewall.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partThreeFirewall.ts
-index 07abc6671..4fcf8c20f 100644
+index 07abc6671..5a6fa119a 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/steps/partThreeFirewall.ts
 +++ b/src/labs/windowsServerSecurityZeroToHero/steps/partThreeFirewall.ts
 @@ -2,6 +2,7 @@ import type { TutorialStep } from '@/labs/tutorial/engine';
@@ -4108,6 +4161,15 @@ index 07abc6671..4fcf8c20f 100644
  const OWN_RULES = 'Get-NetFirewallRule -Direction Inbound -Enabled True -Action Allow | Where-Object Name -notlike "CoreNet*"';
  const RULES_AND_SCOPE = 'Get-NetFirewallRule -Direction Inbound -Enabled True | Where-Object Name -notlike "CoreNet*" | ForEach-Object { [pscustomobject]@{ Regle = $_.Name; Port = ($_ | Get-NetFirewallPortFilter).LocalPort; Pour = ($_ | Get-NetFirewallAddressFilter).RemoteAddress } }';
  const PORT_PROXY_KEY = 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\PortProxy\\v4tov4\\tcp';
+@@ -19,7 +17,7 @@ const FAILURE = /cannot|Exception|not recognized|denied/i;
+ 
+ export const reach = (ports: string): string =>
+   `${ports} | ForEach-Object { Test-NetConnection ${s.windows} -Port $_ -WarningAction SilentlyContinue } | Format-Table RemotePort,TcpTestSucceeded`;
+-export const reached = (port: number, answered: boolean): RegExp => new RegExp(`^\\s+${port} ${answered ? 'True' : 'False'}\\s*$`, 'm');
++export const reached = (port: number, answered: boolean): RegExp => new RegExp(`^\\s+${port}\\s+${answered ? 'True' : 'False'}\\s*$`, 'm');
+ 
+ export const PART_THREE_CHAPTER_FIFTEEN: readonly TutorialStep[] = [
+   server('ch15-netstat', 'netstat -ano', [
 diff --git a/src/network/cdp/CdpAgent.ts b/src/network/cdp/CdpAgent.ts
 index 143db7420..24501e1d2 100644
 --- a/src/network/cdp/CdpAgent.ts
