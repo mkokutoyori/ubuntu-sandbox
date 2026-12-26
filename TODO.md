@@ -7814,4 +7814,4 @@ son propre lot.
 
 ## [oracle-xml-leftovers] What the XML functions still do not answer like 19.3
 
-Measured on 19.3 (scripts lj, lk): `table(xmlsequence(extract(x, '/a/b')))` answers one row per node, the simulator answers ORA-00904; `xmlparse(content '<a' wellformed)` fails with OCI-31011 when the value is printed, the simulator raises ORA-31011; two XMLTABLE columns of the same name raise ORA-00918, the simulator prints both; the generated `<?xml encoding=...?>` names the database character set of the measured server (US-ASCII), the simulator writes UTF-8. Not closed: XMLSEQUENCE needs a collection of XMLTYPE as a row source, WELLFORMED needs an unparsed XMLTYPE value (a value is its text here).
+Measured on 19.3 (scripts lj, lk): `xmlparse(content '<a' wellformed)` fails with OCI-31011 when the value is printed, the simulator raises ORA-31011; the generated `<?xml encoding=...?>` names the database character set of the measured server (US-ASCII), the simulator writes UTF-8. Not closed: WELLFORMED needs an unparsed XMLTYPE value (a value is its text here), and only one database character set was measured.

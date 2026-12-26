@@ -28,6 +28,7 @@ import type { PackageRuntimeHandle } from './PackageUnit';
 import { createDefaultSqlFunctionRegistry, EXTENDED_SQL_FUNCTION_NAMES, type SqlFunctionContext } from '../functions';
 import { RawValue, rawCell } from '../functions/RawValue';
 import { parseNumberModel } from '../functions/numberFormatModel';
+import { moduloOf } from '../functions/exactDivision';
 import { roundNumber, truncateNumber } from '../functions/numericFunctions';
 import { likeRegExp } from '../functions/likePattern';
 import { extractField } from '../functions/dateArithmetic';
@@ -1964,6 +1965,7 @@ export class PlsqlInterpreter {
     const impl = this.sqlFunctions.resolve(up);
     if (!impl) return null;
     const cellArgs = args.map(a => this.toCellArgument(this.evalExpr(a.value, scope), preserveValues));
+    if (up === 'REMAINDER' && cellArgs[0] !== null && Number(cellArgs[1] ?? 1) === 0) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error');
     return { handled: true, value: impl(cellArgs, this.sqlFunctionContext()) as PlsqlValue };
   }
 
@@ -2043,7 +2045,7 @@ export class PlsqlInterpreter {
       case '-': return ln - rn;
       case '*': return ln * rn;
       case '/': if (rn === 0) throw new PlsqlException('ZERO_DIVIDE', 1476, 'ORA-01476: divisor is equal to zero'); return ln / rn;
-      case 'MOD': return rn === 0 ? ln : ln % rn;
+      case 'MOD': return moduloOf(ln, rn);
       case '**': return Math.pow(ln, rn);
     }
     return null;

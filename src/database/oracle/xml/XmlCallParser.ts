@@ -1,5 +1,5 @@
 import { TokenType } from '../../engine/lexer/Token';
-import type { Expression, FunctionCallExpr, SelectStatement, TableReference, TypeSpec, XmlPassedValue, XmlTableColumn } from '../../engine/parser/ASTNode';
+import type { Expression, FunctionCallExpr, IdentifierExpr, SelectStatement, TableReference, TypeSpec, XmlPassedValue, XmlTableColumn } from '../../engine/parser/ASTNode';
 import { BaseParser, INVALID_RELATIONAL_OPERATOR } from '../../engine/parser/BaseParser';
 import { ORACLE_ERRORS } from '../OracleConfig';
 import { oracleFailureAt } from '../OracleFailure';
@@ -19,6 +19,15 @@ export function lastTableOffset(statement: SelectStatement): number | undefined 
   return last.position.offset + (last.type === 'TableRef' && last.schema !== undefined ? last.schema.length + 1 : 0);
 }
 
+const NODES_OF_SEQUENCE = XPathReader.read('.');
+
+function selectsRepeatedColumn(statement: SelectStatement): boolean {
+  const tables = [...(statement.from ?? []), ...(statement.joins ?? []).map(join => join.table)];
+  const names = tables.flatMap(table => (table.type === 'XmlTableRef' ? (table.columns ?? []).map(column => column.name) : []));
+  const repeated = new Set(names.filter((name, index) => names.indexOf(name) !== index));
+  return repeated.size > 0 && statement.columns.some(({ expr }) => expr.type === 'Star' || (expr.type === 'Identifier' && repeated.has(expr.name.toUpperCase())));
+}
+
 export abstract class XmlCallParser extends BaseParser {
   private staticFault: { template: string; values: string[] } | null = null;
 
@@ -28,6 +37,7 @@ export abstract class XmlCallParser extends BaseParser {
     const statement = super.parseSelect();
     const fault = this.staticFault as { template: string; values: string[] } | null;
     if (fault !== null) throw oracleFailureAt(lastTableOffset(statement), fault.template, ...fault.values);
+    if (selectsRepeatedColumn(statement)) throw oracleFailureAt(statement.columns[0].expr.position.offset, ORACLE_ERRORS.ORA_00918);
     this.staticFault = outer;
     return statement;
   }
@@ -42,7 +52,7 @@ export abstract class XmlCallParser extends BaseParser {
 
   protected override parsePrimary(): Expression {
     let value = this.xmlCall() ?? super.parsePrimary();
-    while (value.type === 'FunctionCall' && this.check(TokenType.DOT) && this.methodAhead(1)) {
+    while ((value.type === 'FunctionCall' || value.type === 'Identifier') && this.check(TokenType.DOT) && this.methodAhead(1)) {
       this.advance();
       const name = this.advance().value.toUpperCase();
       value = this.methodCall(value.position, name, value);
@@ -62,6 +72,7 @@ export abstract class XmlCallParser extends BaseParser {
   }
 
   protected override parseDialectTableReference(position: SourcePosition): TableReference | null {
+    if (this.callAhead('TABLE') && this.peekAt(2)?.value.toUpperCase() === 'XMLSEQUENCE' && this.peekAt(3)?.type === TokenType.LPAREN) return this.sequenceTable(position);
     if (!this.callAhead('XMLTABLE')) return null;
     this.advance();
     this.expect(TokenType.LPAREN);
@@ -70,7 +81,23 @@ export abstract class XmlCallParser extends BaseParser {
     if (this.matchWord('RETURNING')) for (const word of ['SEQUENCE', 'BY', 'REF']) this.expectWord(word);
     const columns = this.matchWord('COLUMNS') ? this.tableColumns() : null;
     this.expect(TokenType.RPAREN);
-    return { type: 'XmlTableRef', position, query, passed, columns, ...(namespaces ? { namespaces } : {}), alias: this.parseOptionalAlias() };
+    return { type: 'XmlTableRef', position, query, passed, columns, ...(namespaces ? { namespaces } : {}), ...this.optionality(), alias: this.parseOptionalAlias() };
+  }
+
+  private optionality(): { optional?: true } {
+    if (!this.outerJoinMarkAhead()) return {};
+    this.advance();
+    this.advance();
+    this.advance();
+    return { optional: true };
+  }
+
+  private sequenceTable(position: SourcePosition): TableReference {
+    this.advance();
+    this.advance();
+    const call = this.xmlCall() as FunctionCallExpr;
+    this.expect(TokenType.RPAREN);
+    return { type: 'XmlTableRef', position, query: NODES_OF_SEQUENCE, passed: [{ expr: call.args[0], name: null }], columns: null, ...this.optionality(), alias: this.parseOptionalAlias() };
   }
 
   private methodAhead(distance: number): boolean {
@@ -98,7 +125,7 @@ export abstract class XmlCallParser extends BaseParser {
     return { type: 'Literal', position, dataType: 'string', value };
   }
 
-  private xmlCall(): FunctionCallExpr | null {
+  private xmlCall(): FunctionCallExpr | IdentifierExpr | null {
     const { position } = this.current();
     const name = this.current().value.toUpperCase();
     if (name === 'XMLTYPE' && this.peekNext()?.type === TokenType.DOT && this.peekAt(2)?.value.toUpperCase() === 'CREATEXML') {
@@ -126,6 +153,19 @@ export abstract class XmlCallParser extends BaseParser {
       return build(this.parseExpressionList(), {}, {}, name === 'EXISTSNODE' ? xmlMethod(name) : name);
     }
     switch (name) {
+      case 'XMLSEQUENCE': {
+        open();
+        const args = [this.parseExpression()];
+        if (args[0].type === 'Literal' && args[0].dataType === 'null') throw oracleFailureAt(position.offset, ORACLE_ERRORS.ORA_29900_XMLSEQUENCE);
+        return build(args);
+      }
+      case 'VALUE': {
+        if (this.peekAt(3)?.type !== TokenType.RPAREN) return null;
+        open();
+        const table = this.expectIdentifier();
+        this.expect(TokenType.RPAREN);
+        return { type: 'Identifier', position, table, name: 'COLUMN_VALUE' };
+      }
       case 'XMLELEMENT': {
         open();
         const named = this.elementName();

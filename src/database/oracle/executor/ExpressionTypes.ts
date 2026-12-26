@@ -85,7 +85,7 @@ const NUMBER_RESULT_FUNCTIONS: ReadonlySet<string> = new Set([
   'REGR_COUNT', 'APPROX_COUNT_DISTINCT', 'BIN_TO_NUM', 'LENGTHC', 'TIMESTAMP_TO_SCN',
 ]);
 
-const OPERAND_TYPED_NUMBER_FUNCTIONS: ReadonlySet<string> = new Set(['SUM', 'AVG', 'ABS', 'CEIL', 'FLOOR', 'SQRT', 'EXP', 'LN', 'SIGN', 'MOD', 'POWER', 'NANVL']);
+const OPERAND_TYPED_NUMBER_FUNCTIONS: ReadonlySet<string> = new Set(['SUM', 'AVG', 'ABS', 'CEIL', 'FLOOR', 'SQRT', 'EXP', 'LN', 'SIGN', 'MOD', 'REMAINDER', 'POWER', 'NANVL']);
 
 const ARGUMENT_TYPED_FUNCTIONS: ReadonlySet<string> = new Set(['MIN', 'MAX', 'ANY_VALUE', 'MEDIAN', 'LAG', 'LEAD', 'FIRST_VALUE', 'LAST_VALUE', 'NTH_VALUE', 'STATS_MODE']);
 
@@ -435,7 +435,7 @@ class ExpressionTyper {
       const type = ordered === undefined ? oracleNumber() : this.typeOf(ordered.expr);
       return isNumeric(type) ? numericResult([type]) : type;
     }
-    if (OPERAND_TYPED_NUMBER_FUNCTIONS.has(name)) return numericResult([argType(0)]);
+    if (OPERAND_TYPED_NUMBER_FUNCTIONS.has(name)) return numericResult(name === 'MOD' || name === 'REMAINDER' ? args.map((_arg, index) => argType(index)) : [argType(0)]);
     if (NUMBER_RESULT_FUNCTIONS.has(name)) return oracleNumber();
     if (STATISTICAL_AGGREGATES.has(name)) return numericResult(args.map((_arg, index) => argType(index)));
     if (DATE_RESULT_FUNCTIONS.has(name)) return oracleDate();

@@ -17,6 +17,7 @@ export const XML_TYPED_CALLS: ReadonlySet<string> = new Set([
   'UPDATEXML', 'DELETEXML', 'INSERTCHILDXML', 'APPENDCHILDXML', 'XMLTYPE.EXTRACT',
 ]);
 export const XML_CALLS: ReadonlySet<string> = new Set([
+  'XMLSEQUENCE',
   ...XML_TYPED_CALLS, 'XMLSERIALIZE', 'XMLCAST', 'XMLEXISTS', 'EXTRACTVALUE', 'XMLISVALID', 'XMLTYPE.EXISTSNODE', 'XMLTYPE.GETSTRINGVAL', 'XMLTYPE.GETCLOBVAL', 'XMLTYPE.GETNUMBERVAL',
   'XMLTYPE.GETROOTELEMENT', 'XMLTYPE.ISFRAGMENT',
 ]);
@@ -207,6 +208,7 @@ export function xmlCall(expr: FunctionCallExpr, args: readonly CellValue[], type
     }
     case 'XMLFOREST': return args.map((value, index) => (value === null ? '' : wrapped(String(xml.names?.[index]), value, types[index]))).join('') || null;
     case 'XMLCOLATTVAL': return args.map((value, index) => `<column name = "${xml.names?.[index]}">${contentText(value, types[index])}</column>`).join('');
+    case 'XMLSEQUENCE': return `XMLSEQUENCETYPE(${nodesOf(first).map(node => `XMLTYPE(${indentedXml([node])})`).join(', ')})`;
     case 'XMLCONCAT': {
       if (types.some((type, index) => args[index] !== null && !isXml(type))) throw oracleFailure(ORACLE_ERRORS.ORA_00932, '-', '-');
       return args.filter(value => value !== null).join('') || null;

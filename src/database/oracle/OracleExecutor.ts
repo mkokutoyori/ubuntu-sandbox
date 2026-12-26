@@ -3769,6 +3769,7 @@ export class OracleExecutor extends BaseExecutor {
         table: stmt.from![i],
       };
       const reference = stmt.from![i];
+      if (reference.type === 'XmlTableRef' && reference.optional === true) crossJoin.joinType = 'LEFT';
       if (isComputedTable(reference)) {
         const applied = this.applyComputedTable(rows, columns, reference, crossJoin as unknown as import('../engine/parser/ASTNode').JoinClause);
         rows = applied.rows;
@@ -9392,6 +9393,7 @@ export class OracleExecutor extends BaseExecutor {
           if (key !== undefined && key.enabled === false) this.refuse(ORACLE_ERRORS.ORA_02270);
         }
         if (enabled && !wasEnabled && (target.type === 'PRIMARY_KEY' || target.type === 'UNIQUE') && !this.storage.getIndexes(schema, tableName).some(i => i.name === (target.indexName ?? target.name))) this.requireRoom(schema, this.defaultTablespaceOf(schema), this.spaceQuota.indexBlocks(meta, target.columns));
+        if (action.rely !== undefined) target.rely = action.rely;
         target.enabled = enabled;
         target.validated = enabled ? validate : action.validate === true;
         if (target.type === 'PRIMARY_KEY' || target.type === 'UNIQUE') {
@@ -9478,7 +9480,9 @@ export class OracleExecutor extends BaseExecutor {
       if (family(own) !== family(target)) fail(ORACLE_ERRORS.ORA_02267);
     });
     const sameSet = (left: readonly string[], right: readonly string[]): boolean => left.length === right.length && left.every(column => right.includes(column));
-    if (!parent.constraints.some(c => (c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE') && sameSet(c.columns, refColumns))) fail(ORACLE_ERRORS.ORA_02270);
+    const parentKey = parent.constraints.find(c => (c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE') && sameSet(c.columns, refColumns));
+    if (parentKey === undefined) fail(ORACLE_ERRORS.ORA_02270);
+    else if (fk.rely === true && parentKey.rely !== true && !('kind' in parent && parent.kind === 'VIEW')) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_25158);
     fk.refColumns = refColumns;
   }
 

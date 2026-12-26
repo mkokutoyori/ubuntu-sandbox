@@ -477,10 +477,10 @@ export abstract class BaseParser {
       return { type: 'SubqueryTableRef', position: pos, query, alias, pivot: pivot ?? this.parseOptionalPivot(), ...(lateral ? { lateral: true } : {}) };
     }
 
-    if (this.checkKeyword('TABLE') && this.peekNext()?.type === TokenType.LPAREN) return this.parseTableFunction(pos);
-
     const dialectReference = this.parseDialectTableReference(pos);
     if (dialectReference !== null) return dialectReference;
+    if (this.checkKeyword('TABLE') && this.peekNext()?.type === TokenType.LPAREN) return this.parseTableFunction(pos);
+
 
     if (this.current().value.toUpperCase() === 'JSON_TABLE' && this.peekNext()?.type === TokenType.LPAREN) return this.parseJsonTable(pos);
 
@@ -1786,6 +1786,7 @@ export abstract class BaseParser {
       else if (this.matchKeyword('DISABLE')) state.enabled = false;
       else if (this.matchKeyword('VALIDATE')) state.validated = true;
       else if (this.matchKeyword('NOVALIDATE')) state.validated = false;
+      else if (state.enabled !== undefined || state.validated !== undefined) break;
       else if (this.matchWord('RELY')) state.rely = true;
       else if (this.matchWord('NORELY')) state.rely = false;
       else break;
@@ -2155,7 +2156,7 @@ export abstract class BaseParser {
         const constraintName = this.expectIdentifier();
         if (this.checkKeyword('DEFERRABLE') || this.checkKeyword('NOT')) throw this.error(`Unexpected token: ${this.current().value}`);
         const state = this.parseDeferrableClause();
-        actions.push({ action: 'SET_CONSTRAINT_STATE', constraintName, enabled: state.enabled, validate: state.validated, initiallyDeferred: state.initiallyDeferred });
+        actions.push({ action: 'SET_CONSTRAINT_STATE', constraintName, enabled: state.enabled, validate: state.validated, initiallyDeferred: state.initiallyDeferred, rely: state.rely });
       } else if (this.checkIdentifierOrKeyword('PARTITION')) {
         this.advance();
         const target = this.parsePartitionTarget();
@@ -3926,7 +3927,7 @@ export abstract class BaseParser {
     return { type: 'Identifier', position: pos, name: cleanName };
   }
 
-  private outerJoinMarkAhead(): boolean {
+  protected outerJoinMarkAhead(): boolean {
     return this.check(TokenType.LPAREN) && this.peekNext()?.type === TokenType.ARITHMETIC_OP && this.peekNext()?.value === '+' && this.peekAt(2)?.type === TokenType.RPAREN;
   }
 

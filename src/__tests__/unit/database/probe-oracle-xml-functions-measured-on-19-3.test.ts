@@ -1,9 +1,9 @@
 /**
  * Measured on a real 19.3 (container ora19). fixtures/oracle-19-3-xml-functions holds what was typed at SQL*Plus and what the real server answered: XMLELEMENT, XMLATTRIBUTES, XMLFOREST, XMLAGG ORDER BY,
- * XMLCONCAT, XMLPI, XMLCOMMENT, XMLPARSE, XMLSERIALIZE, the methods of XMLTYPE in SQL and in PL/SQL, EXTRACT, EXTRACTVALUE, EXISTSNODE, XMLQUERY, XMLEXISTS, XMLTABLE, DBMS_XMLGEN, and what an XMLTYPE
+ * XMLCONCAT, XMLPI, XMLCOMMENT, XMLPARSE, XMLSERIALIZE, the methods of XMLTYPE in SQL and in PL/SQL, EXTRACT, EXTRACTVALUE, EXISTSNODE, XMLQUERY, XMLEXISTS, XMLTABLE, XMLSEQUENCE, DBMS_XMLGEN, and what an XMLTYPE
  * column refuses.
  *
- * Discriminated in a worktree at the previous commit: 6 of 7 cases fail before. The one that passes either way is the WITNESS (a CLOB is printed as typed).
+ * Discriminated in a worktree at the previous commit: 7 of 8 cases fail before. The one that passes either way is the WITNESS (a CLOB is printed as typed).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -26,7 +26,7 @@ beforeEach(() => {
 });
 
 describe('the statements answered by the real 19.3', () => {
-  it.each(['building-elements', 'layout-and-ddl', 'serialization-and-faults', 'stored-documents-and-paths', 'xmltype-in-blocks', 'xquery-and-tables'])('%s.sql gets the same lines', async name => {
+  it.each(['building-elements', 'layout-and-ddl', 'serialization-and-faults', 'stored-documents-and-paths', 'xml-sequences', 'xmltype-in-blocks', 'xquery-and-tables'])('%s.sql gets the same lines', async name => {
     expect(comparable(await sqlplus(captured(`${name}.sql`)))).toEqual(comparable(captured(`${name}.txt`).split('\n')));
   });
 });

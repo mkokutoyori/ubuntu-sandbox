@@ -1,3 +1,4 @@
+import { moduloOf, remainderOf } from './exactDivision';
 import type { CellValue } from '../../engine/storage/BaseStorage';
 import { OracleError } from '../../engine/types/DatabaseError';
 import { truncateDate } from './dateArithmetic';
@@ -45,15 +46,12 @@ export const numericFunctions: SqlFunctionBundle = {
 
   MOD: ([a, b]) => {
     if (a == null || b == null) return null;
-    const divisor = Number(b);
-    return divisor === 0 ? Number(a) : Number(a) % divisor;
+    return moduloOf(Number(a), Number(b));
   },
 
   REMAINDER: ([a, b]) => {
     if (a == null || b == null) return null;
-    const n = Number(a);
-    const divisor = Number(b);
-    return divisor === 0 ? null : n - Math.round(n / divisor) * divisor;
+    return remainderOf(Number(a), Number(b));
   },
 
   POWER: ([a, b]) => (a != null && b != null ? powerOf(Number(a), Number(b)) : null),
