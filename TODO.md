@@ -1018,10 +1018,6 @@ ces comptes par les tests qui en ont besoin.
 ### [journal] ce qu'un vrai Ubuntu 22.04 ecrit encore et que le journal du simulateur n'ecrit pas, ou ecrit autrement
 Les lignes inventees de `PortActivityLogProjection` et de `LinuxNetworkConfigManager` sont retirees ; restent des ecarts mesures sur deux
 `linux-server` cables (sonde `probe-linux-journal-writes-ubuntu-lines.test.ts`) et non fermes :
-- **Amorcage du noyau** : `KernelBootLog` ecrit `e1000 0000:00:03.0 eth0: (PCI:33MHz:32-bit) link up`, ligne qu'aucun e1000 n'ecrit. Le pilote
-  de la v5.15 (`e1000_main.c`) ecrit `e1000: Intel(R) PRO/1000 Network Driver`, `e1000: Copyright (c) 1999-2006 Intel Corporation.`, puis
-  par carte `e1000 0000:00:03.0 eth0: (PCI:33MHz:32-bit) <MAC>` et `e1000 0000:00:03.0 eth0: Intel(R) PRO/1000 Network Connection`. La MAC
-  doit etre celle du port, et l'accord entre les adaptateurs de `hardware` et les ports n'est pas verifie.
 - **Amorcage d'une machine posee sur le canevas** : une machine importee demarre une fois depuis son disque restaure
   (`LinuxMachine.bootFromRestoredDisk`, sonde `probe-linux-import-boots-once-from-the-restored-disk.test.ts`) ; une machine construite dans
   le canevas, elle, ecrit encore ses lignes d'amorcage du noyau et de systemd sous `localhost` (le journal est seme dans le constructeur de
@@ -1034,8 +1030,9 @@ Les lignes inventees de `PortActivityLogProjection` et de `LinuxNetworkConfigMan
 - **systemd-networkd 249** : `Gained IPv6LL` (networkd-link.c) n'est pas ecrit ; un redemarrage du service n'ecrit ni `Link UP` /
   `Gained carrier` des liens enumeres ni `Enumeration completed` ; `netplan apply` n'ecrit pas la sequence d'arret/demarrage de networkd ;
   les lignes de networkd portent `_TRANSPORT=syslog` la ou le vrai ecrit par le protocole natif (`journal`).
-- **ifup** (`ifupdown`) ecrit encore une ligne `... applied from configuration file` qu'aucun ifup n'ecrit ; il faut porter les messages
-  d'`ifupdown` 0.8 ou ne rien ecrire.
+- **ifup** (`ifupdown`) ecrit encore une ligne `... applied from configuration file` qu'aucun ifup n'ecrit, et ne fait rien d'une interface `inet dhcp`. La source d'ifupdown 0.8.36 se lit dans
+  `archive.ubuntu.com/ubuntu/pool/universe/i/ifupdown/` : il faut porter `config.c`, `execute.c`, `main.c` et les commandes d'`inet.defn`, ce qui demande d'abord que `ip addr add` accepte
+  `broadcast`, `peer`, `scope` et `label` (aujourd'hui `Error: garbage instead of arguments`, avec un code 0) et les mots de `ipaddr_modify()` (iproute2 `ip/ipaddress.c`).
 - **charon** (strongSwan 5.9.5) : ses lignes d'etat passent par les journaliseurs `sys_logger.c` par defaut (sonde
   `probe-charon-logs-through-sys-logger-like-strongswan-5-9-5.test.ts`). Restent non ecrits : les lignes de demarrage et d'arret du
   demon (`Starting IKE charon daemon`, `loaded plugins:`, `received stroke: add connection`, `added configuration`, la sequence de
@@ -1109,22 +1106,13 @@ amorcage (local-fs.target), et `reboot` ne demonte ni ne remonte rien. Non ferme
 processus `mount` ni les dependances entre cibles ; le correctif s'en est tenu a remote-fs.target, que le lab Oracle de reference
 utilise.
 
-### [systemd] le catalogue des unites ne porte pas le `Type=` de jammy, et l'audit d'une `oneshot`
+### [systemd] une unite `Type=notify` n'attend pas `READY=1`
 Mesure sur un `linux-server` importe (`journalctl -b _PID=1`, `systemctl status`), apres que l'amorcage ecrit les lignes des unites
 qu'il demarre (sonde `probe-linux-boot-journals-units-like-systemd-249.test.ts`) et qu'une unite `oneshot` va au bout de sa commande
 (sonde `probe-systemd-oneshot-runs-to-completion.test.ts`) :
-- **`Type=`** : `cron`, `atd` et `fail2ban` sont declares `forking` dans `LinuxServiceManager`, d'ou une ligne `Starting ...` a l'amorcage ;
-  leurs unites de jammy lancent le demon au premier plan (`cron -f`, `atd -f`, `fail2ban-server -xf start`), donc `Type=simple`, actif des le
-  fork, sans `Starting`. Les fichiers d'unite des paquets n'ont pas pu etre lus (salsa.debian.org refuse par le proxy) ; le type n'est pas
-  change de memoire.
-- **`RemainAfterExit=yes`** des six `oneshot` du catalogue (`networking`, `ufw`, `netfilter-persistent`, `apparmor`, `nfs-kernel-server`,
-  `postgresql`) : il garde l'etat que le simulateur montrait deja (actives apres leur demarrage) et n'est pas lu dans les fichiers des
-  paquets, pour la meme raison.
 - **`Type=notify`** : une unite de l'utilisateur est active des que son programme est lance, comme `simple` ; systemd attend `READY=1` sur
   la socket `NOTIFY_SOCKET`, que ni `systemd-notify` ni les demons du simulateur n'ecrivent.
-- **Audit** : une `oneshot` qui retourne a `inactive` n'ecrit que `SERVICE_START` ; `unit_notify` (unit.c) ecrit aussi `SERVICE_STOP`.
-**Pourquoi ce n'est pas ferme** : il faut les fichiers d'unite de jammy (paquets cron 3.0pl1, at 3.2.5, fail2ban 0.11.2, apparmor,
-ifupdown, ufw, netfilter-persistent, nfs-kernel-server, postgresql-common) ; l'audit est l'increment suivant du modele des unites.
+**Pourquoi ce n'est pas ferme** : la fin du demarrage doit attendre un message que le programme de l'unite envoie pendant qu'il tourne, donc un `ExecStart=` qui s'execute en parallele du gestionnaire.
 
 ### [systemd] `systemd-analyze` ne sait pas dire la duree du demarrage
 
@@ -1154,10 +1142,7 @@ relecture apres SIGHUP aussi (`probe-sshd-sighup-listens-again.test.ts`). Resten
 de la configuration dans le gestionnaire de signaux de sshd ; la cle d'hote sous sshpass demande que le chemin d'exec sache s'il a un
 terminal (celui de sshpass) et lise `StrictHostKeyChecking` de `ssh_config` avant de choisir `accept-new`.
 
-### [nginx] proprietaire des journaux et labs exportes avant le fichier netplan d'usine
-- **Proprietaire** : nginx ouvre `/var/log/nginx/access.log` et `error.log` a son demarrage (sonde
-  `probe-linux-boot-journals-units-like-systemd-249.test.ts`), crees `root:adm 0640`. Sur jammy ils sont `www-data:adm` (paquet
-  nginx-common et `create 0640 www-data adm` de `/etc/logrotate.d/nginx`) ; le postinst n'a pas pu etre lu (salsa.debian.org refuse).
+### [labs] labs exportes avant le fichier netplan d'usine
 - **Labs exportes avec `01-lab.yaml`** : `configureLinuxAddressing` (`src/labs/hostAddressing.ts`) ecrivait `/etc/netplan/01-lab.yaml` a
   cote du fichier d'usine `01-netcfg.yaml` (`dhcp4: true`) ; netplan fusionne les deux dans l'ordre lexical, si bien que l'interface etait
   en DHCP en plus de son adresse fixe (`networkctl status` : `Network File: /etc/netplan/01-netcfg.yaml`, `routable (configuring)`, et

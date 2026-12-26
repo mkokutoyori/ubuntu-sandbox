@@ -15,7 +15,7 @@ export interface KernelBootFacts {
   biosDate: string;
   rootPartition: string;
   rootFsType: string;
-  adapters: ReadonlyArray<{ name: string; driver: string; busInfo: string }>;
+  adapters: ReadonlyArray<{ name: string; driver: string; busInfo: string; macAddress: string }>;
 }
 
 export interface KernelBootMessage {
@@ -74,24 +74,24 @@ export function kernelBootMessages(facts: KernelBootFacts): KernelBootMessage[] 
   let offset = 0.500000;
   for (const driver of drivers) {
     messages.push({ offset, level: 6, msg: `${driver}: Intel(R) PRO/1000 Network Driver` });
+    messages.push({ offset: offset + 0.0005, level: 6, msg: `${driver}: Copyright (c) 1999-2006 Intel Corporation.` });
     offset += 0.001;
   }
   for (const nic of facts.adapters) {
-    messages.push({
-      offset, level: 6,
-      msg: `${nic.driver} ${nic.busInfo} ${nic.name}: (PCI:33MHz:32-bit) link up`,
-    });
+    const device = `${nic.driver} ${nic.busInfo} ${nic.name}`;
+    messages.push({ offset, level: 6, msg: `${device}: (PCI:33MHz:32-bit) ${nic.macAddress}` });
+    messages.push({ offset: offset + 0.0005, level: 6, msg: `${device}: Intel(R) PRO/1000 Network Connection` });
     offset += 0.001;
   }
 
   messages.push(
     {
       offset: 1.000000, level: 6,
-      msg: `${facts.rootFsType.toUpperCase()}-fs (${facts.rootPartition}): mounted filesystem with ordered data mode. Opts: (null)`,
+      msg: `${facts.rootFsType.toUpperCase()}-fs (${facts.rootPartition}): mounted filesystem with ordered data mode. Opts: (null). Quota mode: none.`,
     },
     {
       offset: 1.200000, level: 6,
-      msg: `${facts.rootFsType.toUpperCase()}-fs (${facts.rootPartition}): re-mounted. Opts: errors=remount-ro`,
+      msg: `${facts.rootFsType.toUpperCase()}-fs (${facts.rootPartition}): re-mounted. Opts: errors=remount-ro. Quota mode: none.`,
     },
   );
 
@@ -115,6 +115,6 @@ export function defaultKernelBootFacts(): KernelBootFacts {
     biosDate: '04/01/2014',
     rootPartition: 'sda1',
     rootFsType: 'ext4',
-    adapters: [{ name: 'eth0', driver: 'e1000', busInfo: '0000:00:03.0' }],
+    adapters: [{ name: 'eth0', driver: 'e1000', busInfo: '0000:00:03.0', macAddress: '00:00:00:00:00:00' }],
   };
 }

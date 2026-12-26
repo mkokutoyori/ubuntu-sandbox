@@ -137,7 +137,7 @@ import {
 } from './linux/http/apache/ApacheFiles';
 import { checkNginxCriticalFiles } from './linux/service/CriticalFiles';
 import {
-  NGINX_CONF, NGINX_CONF_PATH, NGINX_DEFAULT_SITE, NGINX_WELCOME_PAGE,
+  NGINX_ACCESS_LOG, NGINX_CONF, NGINX_CONF_PATH, NGINX_ERROR_LOG, NGINX_DEFAULT_SITE, NGINX_WELCOME_PAGE,
   NGINX_SITES_AVAILABLE, NGINX_SITES_ENABLED, NGINX_DEFAULT_ROOT, NGINX_DEFAULT_INDEX,
 } from './linux/http/nginx/NginxFiles';
 import { NGINX_MIME_TYPES, NGINX_MIME_TYPES_PATH } from './linux/http/nginx/NginxMimeTypes';
@@ -811,6 +811,7 @@ export abstract class LinuxMachine extends EndHost
 
     // 1. Ports
     this.createPortsFromProfile();
+    this.nameAdaptersAfterPorts();
 
     // 2. Kernel / userspace — the executor shares this host's hardware
     //    inventory, lifecycle and system identity so lscpu / free / /proc /
@@ -2280,6 +2281,14 @@ export abstract class LinuxMachine extends EndHost
                        '/etc/nginx/conf.d', '/etc/nginx/modules-enabled',
                        NGINX_DEFAULT_ROOT, '/var/log/nginx']) {
       if (!vfs.exists(dir)) vfs.mkdirp(dir, 0o755, 0, 0);
+    }
+    vfs.chown('/var/log/nginx', 0, this.executor.userMgr.getGroup('adm')?.gid ?? 0);
+    const logOwner = this.executor.userMgr.getUser('www-data');
+    const logReaders = this.executor.userMgr.getGroup('adm');
+    for (const log of [NGINX_ACCESS_LOG, NGINX_ERROR_LOG]) {
+      if (vfs.exists(log)) continue;
+      vfs.writeFile(log, '', 0, 0, 0o027);
+      vfs.chown(log, logOwner?.uid ?? 0, logReaders?.gid ?? 0);
     }
     if (!vfs.exists(NGINX_CONF_PATH)) vfs.writeFile(NGINX_CONF_PATH, NGINX_CONF, 0, 0, 0o022, true);
     if (!vfs.exists(NGINX_MIME_TYPES_PATH)) vfs.writeFile(NGINX_MIME_TYPES_PATH, NGINX_MIME_TYPES, 0, 0, 0o022, true);
@@ -4578,6 +4587,10 @@ export abstract class LinuxMachine extends EndHost
     lo.configureIP(new IPAddress('127.0.0.1'), SubnetMask.fromCIDR(8));
     lo.configureIPv6(new IPv6Address('::1'), 128);
     this.addPort(lo);
+  }
+
+  private nameAdaptersAfterPorts(): void {
+    for (const adapter of this.hardware.adapters) adapter.macAddress = this.ports.get(adapter.name)?.getMAC().toString() ?? adapter.macAddress;
   }
 
   private createPortsFromProfile(): void {

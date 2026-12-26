@@ -404,16 +404,6 @@ function wireHopOf(
   };
 }
 
-function clientPort(args: string[]): number {
-  const i = args.indexOf('-p');
-  if (i >= 0 && args[i + 1]) {
-    const n = Number.parseInt(args[i + 1], 10);
-    if (Number.isFinite(n) && n > 0 && n < 65536) return n;
-  }
-  return 22;
-}
-
-
 export interface ForwardingSession {
   readonly session: SshSession;
   readonly clientHost: { getTcpStack(): TcpStack };
@@ -472,7 +462,6 @@ export function sshClientRefusal(opts: SshClientOpts): SshClientResult | null {
   if (withoutSession) return { ...withoutSession, output: withoutSession.output.replace(/\n?$/, '\n') };
   const { positional, flags } = splitSshCommandLine(opts.args);
   const target = positional[0];
-  const port = clientPort(flags);
   const iIdx = flags.indexOf('-i');
   const iVal = iIdx >= 0 ? flags[iIdx + 1] : undefined;
   if (iVal && opts.localVfs?.resolveInode) {

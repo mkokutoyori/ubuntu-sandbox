@@ -1749,7 +1749,7 @@ export class LinuxCommandExecutor {
     });
     this.firewall = new LinuxFirewallManager(this.vfs, this.iptables, this.ip6tables);
     if (hostname !== undefined) this.vfs.writeFile(STATIC_HOSTNAME_PATH, `${hostname}\n`, 0, 0, 0o022);
-    this.logMgr = new LinuxLogManager(this.vfs, () => this.lifecycle.bootedAt()?.getTime() ?? this.wallNow(), this.bootFacts(), () => this.identity.machineId, () => this.identity.bootId);
+    this.logMgr = new LinuxLogManager(this.vfs, () => this.lifecycle.bootedAt()?.getTime() ?? this.wallNow(), () => this.bootFacts(), () => this.identity.machineId, () => this.identity.bootId);
     this.logMgr.setClock(this.wallNow);
     this.logMgr.setPidSource(() => this.processMgr.reservePid());
     this.logMgr.setProcessProbe((pid) => {
@@ -4659,6 +4659,7 @@ export class LinuxCommandExecutor {
   private bootFacts(): KernelBootFacts {
     const hw = this.hardware;
     const racine = hw.storage.flatMap((d) => d.partitions).find((p) => p.mountPoint === '/');
+    const ports = (this.localDevice as { getPorts?: () => Port[] } | null)?.getPorts?.() ?? [];
     return {
       procVersion: this.identity.kernel.toProcVersion().trim(),
       kernelRelease: this.identity.kernel.release,
@@ -4674,7 +4675,7 @@ export class LinuxCommandExecutor {
       biosDate: hw.firmware.releaseDate,
       rootPartition: racine?.name ?? 'sda1',
       rootFsType: racine?.fsType ?? 'ext4',
-      adapters: hw.adapters.map((a) => ({ name: a.name, driver: a.driver, busInfo: a.busInfo })),
+      adapters: hw.adapters.map((a) => ({ name: a.name, driver: a.driver, busInfo: a.busInfo, macAddress: (ports.find((port) => port.getName() === a.name)?.getMAC().toString() ?? a.macAddress).toLowerCase() })),
     };
   }
 
