@@ -2646,6 +2646,8 @@ export class LinuxCommandExecutor {
     this.vfs.registerGeneratedSymlink(`/proc/${pid}/root`, () => rootLinkOf(sources, pid) ?? '/', p.uid, p.gid);
   }
 
+  private readonly directoriesBehindBackgroundSubshells: string[] = [];
+
   private beginBackgroundSubshell(label: string): number {
     const c = this.ctx();
     const proc = this.processMgr.spawn({
@@ -2653,6 +2655,7 @@ export class LinuxCommandExecutor {
       ppid: this.currentBashPid(), tty: 'pts/0', cwd: this.cwd,
     });
     this.jobTable.add(proc.pid, `${label} &`);
+    this.directoriesBehindBackgroundSubshells.push(this.cwd);
     this.waitScopes.push(0);
     this.bashPids.push(proc.pid);
     return proc.pid;
@@ -2664,6 +2667,7 @@ export class LinuxCommandExecutor {
     const seconds = this.waitScopes.pop() ?? 0;
     this.bashPids.pop();
     this.processMgr.replaceImage(pid, this.vfs.normalizePath(outcome.cwd, this.cwd), outcome.image);
+    this.cwd = this.directoriesBehindBackgroundSubshells.pop() ?? this.cwd;
     const job = this.jobTable.findByPid(pid);
     if (job === undefined) return;
     job.exitCode = outcome.exitCode;
@@ -8077,7 +8081,9 @@ export class LinuxCommandExecutor {
     const memory = this.childShellMemory(false);
     this.shellMemory = memory;
     try {
-      return { ...this.planShellLaunch(cmd, args, stdin), memory };
+      const launch = this.planShellLaunch(cmd, args, stdin);
+      if (launch.kind !== 'exit') memory.bindArguments(launch.positional);
+      return { ...launch, memory };
     } finally {
       this.shellMemory = callerMemory;
     }
@@ -8096,6 +8102,7 @@ export class LinuxCommandExecutor {
     const dump = stringDumpOf(outcome.invocation);
     const invocation: ShellInvocation = dump === null ? outcome.invocation
       : { ...outcome.invocation, setOptions: [...outcome.invocation.setOptions, ['noexec', true]] };
+    this.shellMemory.login = program === 'bash' && invocation.login;
     const { commandString, operands } = invocation;
     const mode: ShellLaunchMode = commandString !== null ? 'command'
       : operands.length > 0 && !invocation.readFromStdin ? 'script'

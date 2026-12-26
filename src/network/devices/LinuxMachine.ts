@@ -160,6 +160,7 @@ import type { TcpStream } from '../tcp/types';
 import type { TcpOpenAttempt, TcpSocket } from '../tcp/TcpStack';
 import { SshConnectionThrottler } from './linux/security/SshConnectionThrottler';
 import { HostsFile } from './HostsFile';
+import { resolvedHostsLookup } from './linux/net/ResolvedEtcHosts';
 import { readResolvedConfig } from './linux/net/ResolvedConfig';
 import { parseDnsServerWord } from './linux/net/DnsServerWord';
 import { RESOLVED_CONF_DEFAULT_TEXT } from './linux/net/ResolvedDefaults';
@@ -1921,10 +1922,7 @@ export abstract class LinuxMachine extends EndHost
           this.holdPendingUpstream(serverIP, name, qtype, exchange);
           return null;
         },
-        hostsLookup: (name, qtype) => {
-          const matching = HostsFile.parse(this.executor.vfs.readFile('/etc/hosts')).entries.filter((entry) => entry.hasName(name));
-          return { known: matching.length > 0, addresses: matching.filter((entry) => entry.isIPv6 === (qtype === 'AAAA')).map((entry) => entry.ip) };
-        },
+        hostsLookup: (name, qtype) => resolvedHostsLookup(HostsFile.parse(this.executor.vfs.readFile('/etc/hosts')), name, qtype === 'AAAA'),
         validate: (records) => this.validateDnssec(records),
         hasTrustAnchors: () => this.dnssecAnchors.length > 0,
         resolveLlmnr: (name, qtype) => this.getLlmnrAgent().lookup(name, qtype),

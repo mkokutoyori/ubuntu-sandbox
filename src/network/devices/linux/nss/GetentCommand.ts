@@ -354,13 +354,20 @@ function hostsSpec(database: string, key: string): HostLookupSpec {
   };
 }
 
+function ofPreferredFamily(entries: readonly NssHostEntry[]): readonly NssHostEntry[] {
+  const inet6 = entries.filter((entry) => entry.addressFamily === 10);
+  return inet6.length > 0 ? inet6 : entries;
+}
+
 /** Les lignes rendues pour une clé, ou null quand rien n'a été trouvé. */
 function hostLines(
+  database: string,
   r: NssResult<NssHostEntry | NssHostEntry[]>,
   format: (h: NssHostEntry) => string | string[],
 ): string[] | null {
   if (r.status !== 'SUCCESS' || r.entry === undefined) return null;
-  const entries = Array.isArray(r.entry) ? r.entry : [r.entry];
+  const found = Array.isArray(r.entry) ? r.entry : [r.entry];
+  const entries = database === 'hosts' ? ofPreferredFamily(found) : found;
   const lines = entries.flatMap((h) => {
     const rendered = format(h);
     return Array.isArray(rendered) ? rendered : [rendered];
@@ -393,7 +400,7 @@ function handleHostsDb(
   let allOk = true;
   for (const k of keys) {
     const r = single<NssHostEntry | NssHostEntry[]>(database, hostsSpec(database, k).invoke);
-    const lines = hostLines(r, format);
+    const lines = hostLines(database, r, format);
     if (lines) out.push(...lines); else allOk = false;
   }
   return { output: out.join('\n'), exitCode: allOk && out.length ? 0 : 2 };
@@ -411,7 +418,7 @@ async function handleHostsDbAsync(
     const r = await single<NssHostEntry | NssHostEntry[]>(
       database, (s) => spec.invokeAsync(s) ?? spec.invoke(s),
     );
-    const lines = hostLines(r, format);
+    const lines = hostLines(database, r, format);
     if (lines) out.push(...lines); else allOk = false;
   }
   return { output: out.join('\n'), exitCode: allOk && out.length ? 0 : 2 };

@@ -1,4 +1,3 @@
-import { IPV6_HOSTS_LINES } from '../HostsFile';
 import type { FileSizeCeiling } from './limits/FileSizeCeiling';
 import { FileLockTable } from './fs/FileLockTable';
 import { strerror } from '@/network/core/Errno';
@@ -48,6 +47,7 @@ import { APPARMOR_IMAGE_DIRECTORIES, APPARMOR_IMAGE_FILES, DISABLED_POLICY_LINK 
 import { RELEASE_UPGRADER_FILES, TIMER_PROGRAM_FILES, UPDATE_STATE_DIRECTORIES } from './system/ReleaseUpgraderFiles';
 import { CONFIGURATION_FILES, CONFIGURATION_LINKS } from './system/PackagedConfigurationFiles';
 import { SHADOW_PACKAGE_FILES } from './shadow/ShadowPackageFiles';
+import { HostsFile } from '../HostsFile';
 import { PERIODIC_JOB_FILES } from './system/PeriodicJobFiles';
 import { UBUNTU_CRONTAB, UBUNTU_SHELLS, UBUNTU_SYSCTL_CONF } from './system/UbuntuEtcFiles';
 
@@ -720,12 +720,7 @@ export class VirtualFileSystem {
     }
     this.createFileAt(AT_SEQUENCE_FILE, '0\n', 0o600, 1, 1);
     this.chmod('/var/spool/cron/crontabs', 0o1730);
-    this.createFileAt('/etc/hosts',
-      '127.0.0.1\tlocalhost\n' +
-      '127.0.1.1\tlocalhost\n' +
-      '\n' +
-      `${IPV6_HOSTS_LINES.join('\n')}\n`,
-      0o644, 0, 0);
+    this.createFileAt('/etc/hosts', HostsFile.defaultLinux('localhost').serialize(), 0o644, 0, 0);
     this.createFileAt(GAI_CONF_PATH, GAI_CONF_FACTORY, 0o644, 0, 0);
     this.createFileAt('/etc/shells', UBUNTU_SHELLS, 0o644, 0, 0);
     this.createFileAt(SYSTEM_CONFIG_FILE, SYSTEM_CONFIG_DEFAULTS, 0o644, 0, 0);
