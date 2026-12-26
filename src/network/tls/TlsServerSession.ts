@@ -18,7 +18,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { IEventBus } from '@/events/EventBus';
 import { simulatedDigest } from '@/network/dns/dnssec/Digest';
-import { generateKeyExchange, sharedSecret, isImplementedGroup } from './keyExchange';
+import { generateKeyExchange, sharedSecret, isEllipticGroup, isImplementedGroup } from './keyExchange';
 import { PkiKeyPair, type PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 import { certificateMatchesHostname, type CertificateVerifier } from '@/network/pki/CertificateVerifier';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
@@ -458,7 +458,7 @@ export class TlsServerSession {
     const offeredSuites = clientHello.legacyCipherSuites ?? [];
     const policy = renegotiation !== undefined && this.renegotiationCipherList !== undefined
       ? resolveLegacyPolicy({ ...this.config, cipherList: this.renegotiationCipherList }) : this.policy;
-    const sharedGroup = this.supportedGroups.some((group) => isImplementedGroup(group) && clientHello.extensions.supportedGroups.includes(group));
+    const sharedGroup = this.supportedGroups.some((group) => isEllipticGroup(group) && clientHello.extensions.supportedGroups.includes(group));
     const usable = (definition: LegacySuiteDefinition | undefined): boolean =>
       definition !== undefined && policy.suites.includes(definition) && offeredSuites.includes(definition.code) && suiteUsableAt(definition, version)
       && suiteMatchesCertificate(this.credentials.cert, definition)

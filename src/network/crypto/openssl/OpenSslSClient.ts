@@ -11,6 +11,7 @@ import { VERIFY_ERROR, type VerifyErrorCode } from '@/network/pki/validation/ver
 import { pemToCertChain } from '@/network/pki/pem';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { effectiveProtocols, type SslConfState } from '@/network/tls/legacy/sslConf';
+import { OPENSSL_DEFAULT_GROUPS } from '@/network/tls/keyExchange';
 import type { TlsProtocolVersion } from '@/network/tls/legacy/legacyCipherSuites';
 import { sslSessionFromPem, sslSessionToPem, SSL_SESSION_LABEL } from '@/network/tls/sslSession';
 import { sslSessionToResumable } from '@/network/tls/sslSessionBridge';
@@ -480,7 +481,7 @@ class ClientCommand extends CommandSession {
       ...(configuration.clientSignatureSchemes === null ? {} : { clientSignatureSchemes: configuration.clientSignatureSchemes }),
       ...(configuration.recordPadding === 0 ? {} : { recordPadding: configuration.recordPadding }),
       ...(configuration.middleboxCompat ? { middleboxCompatibility: true } : {}),
-      ...(configuration.groups === null ? {} : { supportedGroups: configuration.groups }),
+      supportedGroups: configuration.groups ?? OPENSSL_DEFAULT_GROUPS,
       ...(configuration.sessionTicket === false ? { offersSessionTicket: false } : {}),
       ...(line.has('legacy_server_connect') || line.has('legacy_renegotiation') ? { allowsUnsafeLegacyRenegotiation: true } : {}),
       ...(line.has('status') || this.validatesTransparency ? { requestStatus: true } : {}), ...(credential === null ? {} : { clientCredential: credential }),

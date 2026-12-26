@@ -3,6 +3,7 @@ export {
   x25519, x25519Base, clampScalar, isAllZero,
   X25519_BASE, X25519_KEY_LEN,
 } from './x25519';
+export { x448, x448Base, X448_KEY_LEN } from './x448';
 export {
   ed25519PublicKey, ed25519Sign, ed25519Verify,
   ED25519_ORDER, ED25519_KEY_LEN, ED25519_SIGNATURE_LEN,

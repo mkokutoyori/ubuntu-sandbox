@@ -11,7 +11,7 @@ import type { CertificateVerifier, VerificationReason } from '@/network/pki/Cert
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { CertificateSelection, ClientCredential, RequestedClientCertificate } from '../TlsClientSession';
 import { alertFromRecord, certificateAlert, fatalAlert, type AlertDescription, type TlsAlert } from '../alerts';
-import { generateKeyExchange, sharedSecret, isImplementedGroup, temporaryKeyText, type KeyExchangeKeyPair } from '../keyExchange';
+import { generateKeyExchange, sharedSecret, isEllipticGroup, temporaryKeyText, type KeyExchangeKeyPair } from '../keyExchange';
 import { fragmentPlaintext, splitLeadingContentType, type TlsRecord } from '../recordLayer';
 import {
   PROTOCOL_VERSION_WIRE, isForwardSecret, type LegacySuiteDefinition, type LegacyVersion,
@@ -411,7 +411,7 @@ export class LegacyServerHandshake {
       this.dh = generateModpKeyPair(group);
       return { type: 'dh', p: modpToHex(group.prime), g: modpToHex(group.generator), ys: modpToHex(this.dh.publicKey) };
     }
-    const group = this.setup.serverGroups.find((g) => isImplementedGroup(g) && this.setup.offeredGroups.includes(g));
+    const group = this.setup.serverGroups.find((g) => isEllipticGroup(g) && this.setup.offeredGroups.includes(g));
     if (!group) return null;
     this.ecdhe = generateKeyExchange(group);
     return { type: 'ecdh', group, publicKey: this.ecdhe.share };
@@ -846,7 +846,7 @@ export class LegacyClientHandshake {
       } else {
         if (params.type !== 'ecdh') return this.fail('illegal_parameter');
         this.serverTempKey = temporaryKeyText(params.group);
-        if (!setup.offeredGroups.includes(params.group) || !isImplementedGroup(params.group)) {
+        if (!setup.offeredGroups.includes(params.group) || !isEllipticGroup(params.group)) {
           return this.fail('illegal_parameter');
         }
         const own = generateKeyExchange(params.group);

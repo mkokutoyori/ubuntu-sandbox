@@ -6,7 +6,7 @@ import type { HttpsServerConfig } from '@/network/http/https/HttpsServerSession'
 import { credentialFor, resumptionConfig } from '@/network/http/https/ServerTlsToolkit';
 import type { Http1Peer } from '@/network/http/http1/Http1ServerSession';
 import { loadVhostTls, isApacheTlsProblem, vhostIdentifier, type ApacheVhostTls, type ApacheTlsProblem } from './ApacheTls';
-import { DEFAULT_ECDH_GROUPS } from '../nginx/NginxTls';
+import { OPENSSL_DEFAULT_GROUPS } from '@/network/tls/keyExchange';
 import { sslCompatible } from './ApacheTls';
 import { httpDate } from '../nginx/NginxConditional';
 import { createResponse, OrderedMultimap, type HttpMessage } from '@/network/http/semantics/types';
@@ -259,7 +259,7 @@ export class LinuxApacheService implements ServiceSocketServer, ApacheControl {
     return {
       serverCert: identity.cert, serverChain: identity.chain, serverPrivateKey: identity.key,
       protocols: base.protocols, cipherList: base.cipherList, preferServerCiphers: base.preferServerCiphers,
-      tls13Ciphersuites: base.tls13Ciphersuites, supportedGroups: base.groups ?? DEFAULT_ECDH_GROUPS,
+      tls13Ciphersuites: base.tls13Ciphersuites, supportedGroups: base.groups ?? OPENSSL_DEFAULT_GROUPS,
       extendedMasterSecret: base.extendedMasterSecret,
       sniCredentials: credentials, ocspStaple: base.staple,
       ...resumption,
