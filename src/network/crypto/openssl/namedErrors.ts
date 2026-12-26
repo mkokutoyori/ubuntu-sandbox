@@ -18,3 +18,7 @@ export function namedError(library: number, reason: string, routine: string, fil
     ...(data === undefined ? {} : { data }),
   };
 }
+
+export const unsupportedCommand = (name: string, value: string): QueuedError => namedError(
+  LIBRARY.evp, 'command not supported', 'default_fixup_args', '../crypto/evp/ctrl_params_translate.c', 580, `[action:2, state:4] name=${name}, value=${value}`,
+);

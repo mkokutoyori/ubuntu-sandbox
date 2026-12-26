@@ -1290,6 +1290,10 @@ export function objectByText(text: string): NamedObject | undefined {
   return ownObjects.find((object) => object.oid === text) ?? identifiers.get(text) ?? { oid: text, shortName: text, longName: text };
 }
 
+export function isRegisteredObjectName(text: string): boolean {
+  return objectByText(text) !== undefined || registry().all.some(({ shortName, longName }) => shortName === text || longName === text);
+}
+
 export function objectLongName(oid: string): string {
   return objectByIdentifier(oid)?.longName ?? oid;
 }

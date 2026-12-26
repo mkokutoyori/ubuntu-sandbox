@@ -8,7 +8,7 @@ import { PkiKeyPair } from '@/network/pki/PkiKeyPair';
 import { NAMED_CURVE_ENCODING } from '@/network/pki/der/EcEncoding';
 import { generatedKeyEncoding, isParameterEncoding } from './EcEncodingOptions';
 import type { KeyParameters } from './KeyParameters';
-import { LIBRARY, namedError } from './namedErrors';
+import { LIBRARY, namedError, unsupportedCommand } from './namedErrors';
 import { openSslCurve } from './OpenSslCurves';
 import { findDigest } from './OpenSslDigests';
 import { controlNotSupported, fetchUnsupported, KEY_SIZE_TOO_SMALL, type QueuedError } from './OpenSslErrorQueue';
@@ -63,10 +63,6 @@ export function rsaShapeProblem(bits: number, { exponent = PUBLIC_EXPONENT, prim
 const PSS_OPTIONS: Readonly<Record<string, keyof PssRestrictions>> = {
   rsa_pss_keygen_md: 'digest', rsa_pss_keygen_mgf1_md: 'maskDigest', rsa_pss_keygen_saltlen: 'saltLength',
 };
-
-const pssCommandRefused = (name: string, value: string): QueuedError => namedError(
-  LIBRARY.evp, 'command not supported', 'default_fixup_args', '../crypto/evp/ctrl_params_translate.c', 580, `[action:2, state:4] name=${name}, value=${value}`,
-);
 
 const isRsa = (type: GeneratedKeyType): boolean => type === 'RSA' || type === 'RSA-PSS';
 
@@ -152,7 +148,7 @@ export class KeyGeneration {
 
   private applied(name: string, value: string, given: string): GenerationProblem | null | undefined {
     switch (this.type) {
-      case 'RSA': return name in PSS_OPTIONS ? { errors: [pssCommandRefused(name, value)] } : this.setRsa(name, value, given);
+      case 'RSA': return name in PSS_OPTIONS ? { errors: [unsupportedCommand(name, value)] } : this.setRsa(name, value, given);
       case 'RSA-PSS': return name in PSS_OPTIONS ? this.setPss(name, value) : this.setRsa(name, value, given);
       case 'EC': return this.setCurve(name, value);
       case 'DSA': return this.forParameters ? this.setDsa(name, value) : undefined;

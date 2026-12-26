@@ -403,6 +403,25 @@ function encryptedKeyPlan(
   return null;
 }
 
+function secretOptionPlan(tokens: readonly string[]): CommandInteractionPlan | null {
+  const at = tokens.findIndex((token, index) => tokens[index - 1] === '-pkeyopt_passin' && !token.includes(':'));
+  if (at < 0) return null;
+  const name = tokens[at];
+  return {
+    steps: [
+      { kind: 'password', prompt: `Enter ${name}: `, storeAs: 'secret_option' },
+      {
+        kind: 'run',
+        run: async (rt: InteractionRuntime) => {
+          const words = tokens.map((token, index) => (index === at ? `${name}:pass:${rt.values.get('secret_option') ?? ''}` : token));
+          const result = await rt.exec(words.map(shellQuote).join(' '));
+          if (result) rt.output(result);
+        },
+      },
+    ],
+  };
+}
+
 export function buildOpensslInteractionPlan(
   command: string, device: OpensslPlannerDevice = {},
 ): CommandInteractionPlan | null {
@@ -416,6 +435,7 @@ export function buildOpensslInteractionPlan(
   if (sub === 'ca') return caSigningPlan(tokens, device) ?? authorityKeyPlan(tokens, device);
   if (sub === 'genrsa') return keyWritingPlan(tokens, '-passout');
   if (sub === 'genpkey') return keyWritingPlan(tokens, '-pass');
+  if (sub === 'pkeyutl') return secretOptionPlan(tokens) ?? encryptedKeyPlan(tokens, device);
   if (sub === 'gendsa') return keyWritingPlan(tokens, '-passout');
   if (sub === 'rsa' || sub === 'pkey' || sub === 'ec' || sub === 'dsa') return encryptedKeyPlan(tokens, device) ?? keyWritingPlan(tokens, '-passout');
   if (sub === 'pkcs12') return pkcs12Plan(tokens, device);

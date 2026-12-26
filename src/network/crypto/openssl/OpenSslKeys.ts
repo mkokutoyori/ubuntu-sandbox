@@ -183,7 +183,7 @@ export function loadPublicKey(
 ): Loaded<PkiPublicKey> {
   const read = readStore(host, path, description);
   if (read.ok === false) return read;
-  const failure = `Could not read ${describesKey(description, 'public key')} from ${path ?? '<stdin>'}`;
+  const failure = `Could not read ${describesKey(description, 'key')} from ${path ?? '<stdin>'}`;
   if (!isEncodedAs(read.value, format)) return refused(failure);
   const bytes = fileTextToBytes(read.value);
   const blob = keyOfBlob(bytes);
