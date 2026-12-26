@@ -599,7 +599,8 @@ export abstract class BaseParser {
       : this.parseExpression();
     this.expect(TokenType.RPAREN);
     const call = source.type === 'FunctionCall' ? source : null;
-    const name = call === null ? [] : [...(call.schema === undefined ? [] : [call.schema]), ...call.name.split('.')];
+    const named = source.type === 'Identifier' ? [source.schema, source.table, source.name].filter((part): part is string => part !== undefined) : [];
+    const name = call === null ? named : [...(call.schema === undefined ? [] : [call.schema]), ...call.name.split('.')];
     return { type: 'TableFunctionRef', position: pos, source, name, args: call?.args ?? [], argNames: call?.argNames, alias: this.parseOptionalAlias() };
   }
 

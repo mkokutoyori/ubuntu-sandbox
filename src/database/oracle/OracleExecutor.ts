@@ -4314,7 +4314,17 @@ export class OracleExecutor extends BaseExecutor {
     return objectOfRow(this.elementObjectOf(columns[at[0]])!.object, at.map(index => row[index]));
   }
 
+  private calledWithoutParentheses(ref: import('../engine/parser/ASTNode').TableFunctionRef, outerColumns: StorageColMeta[]): import('../engine/parser/ASTNode').TableFunctionRef | null {
+    const { source } = ref;
+    if (source.type !== 'Identifier' || this.resolveColumnIndex(source, outerColumns) >= 0 || this.attributeOfColumn(source, outerColumns) !== null) return null;
+    const qualifier = [source.schema, source.table].filter((part): part is string => part !== undefined);
+    const call: FunctionCallExpr = { type: 'FunctionCall', position: source.position, name: source.name.toUpperCase(), args: [], ...(qualifier.length === 0 ? {} : { schema: qualifier.join('.') }) };
+    return { ...ref, source: call, name: [...qualifier, source.name], args: [] };
+  }
+
   private tableFunctionFor(ref: import('../engine/parser/ASTNode').TableFunctionRef, outerRow: StorageRow, outerColumns: StorageColMeta[]): { rows: StorageRow[]; columns: StorageColMeta[] } {
+    const call = this.calledWithoutParentheses(ref, outerColumns);
+    if (call !== null) return this.tableFunctionFor(call, outerRow, outerColumns);
     const qualified = ref.name.map(part => part.toUpperCase());
     const supplied = this.suppliedCollectionShape(qualified);
     if (supplied !== undefined) {
