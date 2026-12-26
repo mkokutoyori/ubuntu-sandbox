@@ -20,6 +20,6 @@ export function certificateObject(info: StoredCertificateInfo, parentPath: strin
       const [name, oid] = USAGE_NAMES[usage] ?? [usage, usage];
       return { FriendlyName: name, ObjectId: oid };
     }) as unknown as PSValue,
-    PSParentPath: parentPath,
+    PSPath: `${parentPath}\\${info.thumbprint}`, PSParentPath: parentPath, PSChildName: info.thumbprint,
   };
 }

@@ -8,7 +8,9 @@
  * Authority: Microsoft Learn, System.Text.Encoding, Convert.FromBase64String (byte[]; the FormatException text),
  * X509Certificate2 (NotBefore, NotAfter: DateTime; HasPrivateKey), Get-WindowsFeature (-Name String[]).
  *
- * Discrimination: all 4 cases fail before the change.
+ * A certificate carried no PSPath, so `Get-ChildItem Cert:\... | Remove-Item` looked for a file named after the whole object.
+ *
+ * Discrimination: all 5 cases fail before the change.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetCounters } from '@/network/core/types';
@@ -46,6 +48,13 @@ describe('.NET encodings and certificate objects', () => {
     expect(await ps('$c.NotAfter.GetType().Name')).toBe('DateTime');
     expect(await ps('@(Get-ChildItem Cert:\\LocalMachine\\My | Where-Object NotAfter -lt (Get-Date).AddDays(30)).Count')).toBe('0');
     expect(await ps('@(Get-ChildItem Cert:\\LocalMachine\\My | Where-Object NotAfter -lt (Get-Date).AddDays(400)).Count')).toBe('1');
+  });
+
+  it('a certificate sent down the pipeline to Remove-Item leaves the store', async () => {
+    const ps = consoleOfNewServer();
+    await ps('$a = New-SelfSignedCertificate -DnsName one.lan -CertStoreLocation Cert:\\LocalMachine\\My; New-SelfSignedCertificate -DnsName two.lan -CertStoreLocation Cert:\\LocalMachine\\My | Out-Null');
+    expect(await ps("Get-ChildItem Cert:\\LocalMachine\\My | Where-Object Subject -eq 'CN=one.lan' | Remove-Item")).toBe('');
+    expect(await ps('(Get-ChildItem Cert:\\LocalMachine\\My).Subject')).toBe('CN=two.lan');
   });
 
   it('Get-WindowsFeature takes several names', async () => {

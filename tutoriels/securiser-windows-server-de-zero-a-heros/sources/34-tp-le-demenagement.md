@@ -12,7 +12,7 @@ C'est vous qui jouez son rôle. Sur `SRV-ARPEGE` :
 
 Oubliez tout. C'est le premier matin au nouvel étage, et Marie est déjà au téléphone. Votre mission :
 
-1. **L'appel de Marie.** L'agenda affiche une page rouge. Un collègue lui a dit d'enlever le `s` de `https`, et « ça marche très bien ». Qu'en pensez-vous ?
+1. **L'appel de Marie.** L'agenda affiche une page rouge. Le déménageur, au téléphone, lui conseille d'enlever le `s` de `https` : « chez moi, ça marche très bien ». Qu'en pensez-vous ?
 2. **Les archives.** Le patron ne trouve plus les dossiers clos. Où sont-ils ? Et dans quel état sont les disques ?
 3. **Réparez les disques**, et prouvez que les archives sont là.
 4. **La fuite.** Le déménageur a eu besoin de la clé de secours. Qu'en a-t-il fait ? Est-elle encore secrète ?
@@ -23,7 +23,7 @@ Oubliez tout. C'est le premier matin au nouvel étage, et Marie est déjà au t�
 
 ### Indices
 
-- `curl.exe` sans option vérifie le certificat ; c'est lui qui a raison, pas le collègue ;
+- `curl.exe` sans option vérifie le certificat ; c'est lui qui a raison, pas le déménageur ;
 - `Get-BitLockerVolume` a deux colonnes à lire ensemble, `VolumeStatus` et `ProtectionStatus` ;
 - une clé de secours a une forme très reconnaissable : huit groupes de six chiffres. `Select-String` sait chercher une **forme** ;
 - on n'efface pas un secret qui a fui : on le **remplace** ;
@@ -41,7 +41,7 @@ Nous sommes sur `PC-COMPTA` :
 
 `self-signed certificate` : le serveur présente un certificat que ce poste ne connaît pas. Au chapitre 33, nous lui avons pourtant donné le bon. Ce n'est donc **plus le même**, et le poste fait exactement son travail en refusant.
 
-La seconde commande est plus intéressante. Cherchez le code de réponse : il n'y en a pas, `000`. Le collègue a eu tort, et c'est le routeur qui nous a sauvés : au chapitre 23, puis au chapitre 33, nous n'avons ouvert aux bureaux que le port 443. Chez `PC-ADMIN`, que le routeur laisse passer, le mot de passe serait parti en clair.
+La seconde commande suit le conseil du déménageur. Cherchez le code de réponse : `000`, il n'y en a pas. C'est le routeur qui nous a sauvés : depuis le chapitre 33, la comptabilité n'a le droit de parler à l'agenda que par le port 443. Depuis `PC-ADMIN`, que le routeur laisse passer, « ça marche », en effet, et le mot de passe part en clair.
 
 #### 2. Les archives
 
@@ -49,7 +49,7 @@ La seconde commande est plus intéressante. Cherchez le code de réponse : il n'
 
 Deux pannes différentes, avec deux gravités différentes :
 
-- `D:` est `Locked`. Il ne s'est pas ouvert au démarrage. C'est gênant, et c'est **sûr** : personne ne peut le lire, nous compris ;
+- `D:` affiche `0.00` et `Unknown`, comme au chapitre 32 : il est **verrouillé**. Il ne s'est pas ouvert au démarrage. C'est gênant, et c'est **sûr** : personne ne peut le lire, nous compris ;
 - `C:` est `FullyEncrypted`, avec `ProtectionStatus` à `Off`. Il fonctionne, personne ne s'est plaint, et c'est **grave** : la clé est posée à côté de la serrure, sans limite de durée. Le serveur a traversé la ville dans cet état.
 
 Retenez-le : la panne qui fait du bruit n'est pas toujours la plus dangereuse.
@@ -102,7 +102,7 @@ Une liaison, un certificat pour le site, un autre pour l'administration à dista
 
 {{step:ch34-poste}}
 
-En clair, évidemment. C'est la première machine qu'un cambrioleur emporterait : elle est légère, elle est près de la fenêtre, et elle contient les copies que Marie se fait « pour aller plus vite ». Sa clé de secours rejoint les autres, avec le **nom du poste** dessus. Une heure et demie plus tard :
+En clair, évidemment, `C:` comme le second disque, qui est vide. C'est la première machine qu'un cambrioleur emporterait : elle est légère, elle est près de la fenêtre, et elle contient les copies que Marie se fait « pour aller plus vite ». Sa clé de secours rejoint les autres, avec le **nom du poste** dessus. Une heure et demie plus tard :
 
 {{step:ch34-poste-fini}}
 
@@ -116,13 +116,13 @@ Trois questions, une par bêtise du week-end : un disque sans protection ? un si
 
 {{step:ch34-controle}}
 
-Trois lignes vides. Un contrôle qui ne dit rien peut être content, ou cassé : provoquons une anomalie pour savoir. Nous le confions à la tâche de 6 heures, et nous suspendons `C:`, comme l'a fait le déménageur :
+Trois lignes vides. Un contrôle qui ne dit rien peut être content, ou cassé : provoquons une anomalie pour savoir. Nous le confions à une tâche de 6 heures, et nous suspendons `C:`, comme l'a fait le déménageur. Inutile d'attendre demain : `Start-ScheduledTask` lance la tâche tout de suite, exactement comme elle partira la nuit.
 
 {{step:ch34-planifier}}
 
-Le lendemain :
+Une minute plus tard, le rapport :
 
-{{step:ch34-lendemain}}
+{{step:ch34-rapport}}
 
 `Disques non proteges : C:`. Il l'a vu. Nous réactivons la protection, la ligne redevient vide, et le contrôle général du chapitre 21 est satisfait lui aussi : mêmes ports, mêmes règles que sur la photographie.
 

@@ -123,8 +123,9 @@ export const PART_EIGHT_CHAPTER_THIRTY_FOUR: readonly TutorialStep[] = [
     '$heure = New-ScheduledTaskTrigger -Daily -At 6am',
     'Register-ScheduledTask -TaskName Arpege-Coffre -Action $action -Trigger $heure -User SYSTEM -RunLevel Highest | Out-Null',
     'Suspend-BitLocker C: -RebootCount 0 | Out-Null',
+    'Start-ScheduledTask Arpege-Coffre',
   ].join('\n'), [SILENT]),
-  sound('ch34-lendemain', `Get-Content ${VAULT_REPORT}\nResume-BitLocker C: | Out-Null\npwsh -File ${VAULT}\npwsh -File ${INVENTORY}\\controle.ps1`, [/^Disques non proteges\s+: C:$/m, /^Disques non proteges\s+:\s*$/m, /^Ports modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m], { advanceMs: 24 * 60 * MINUTE }),
+  sound('ch34-rapport', `Get-Content ${VAULT_REPORT}\nResume-BitLocker C: | Out-Null\npwsh -File ${VAULT}\npwsh -File ${INVENTORY}\\controle.ps1`, [/^Disques non proteges\s+: C:$/m, /^Disques non proteges\s+:\s*$/m, /^Ports modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m], { advanceMs: MINUTE }),
   powershell('ch34-marie-retour', 'PC-COMPTA', `${STATUS}\ncurl.exe --connect-timeout 2 http://${SITE}/`, [/^401 0$/m, /^curl: \(28\)/m]),
   attackerAs('ch34-pirate', 'user', `nmap -Pn ${s.windows}\ncurl -k --connect-timeout 2 https://${s.windows}/`, [/curl: \(28\)/]),
 ];
