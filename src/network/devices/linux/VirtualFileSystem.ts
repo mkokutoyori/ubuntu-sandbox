@@ -270,7 +270,7 @@ export type VfsReadListener = (path: string, granted: boolean) => void;
 export type VfsDirectoryListener = (name: string, kind: VfsDirectoryEventKind) => void;
 
 export type VfsChange =
-  | { readonly kind: 'modified'; readonly path: string; readonly inode: number }
+  | { readonly kind: 'modified' | 'attrib'; readonly path: string; readonly inode: number }
   | { readonly kind: 'created' | 'deleted'; readonly path: string; readonly directory: boolean }
   | { readonly kind: 'moved'; readonly from: string; readonly path: string; readonly directory: boolean };
 
@@ -2092,6 +2092,7 @@ export class VirtualFileSystem {
   }
 
   private emitDirectoryEvent(path: string, kind: VfsDirectoryEventKind, followFinalLink = true): void {
+    if (kind === 'attrib' && this.changeListeners.size > 0) this.emitChange({ kind, path: this.canonicalKey(path), inode: this.resolveInode(path, followFinalLink)?.id ?? 0 });
     if (this.directoryListeners.size === 0) return;
     const entry = this.entryOf(path, followFinalLink);
     if (entry === null) return;

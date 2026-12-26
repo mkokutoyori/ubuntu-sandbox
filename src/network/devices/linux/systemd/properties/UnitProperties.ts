@@ -7,6 +7,7 @@ import { unitLimit } from '../UnitLimits';
 import { normalizeCalendar } from '../CalendarSpec';
 import type { ExecCommand } from '../ExecCommand';
 import { timerSettingsOf, type TimerValueView, type TimerView } from '../TimerUnits';
+import { isPathFailure, pathSettingsOf } from '../PathUnits';
 import { formatTimespan, parseSec, type SystemdClock, type TimestampStyle } from '../SystemdTime';
 import type { UnitTimestamps } from '../UnitTimestamps';
 import type { ExecPhase, ExitStatusSet } from '../ServiceSettings';
@@ -17,7 +18,7 @@ import { timestampOrNotAvailable, UNPRINTABLE_STRUCTURE, yesNo, type PropertyVal
 import type { MachineLimits, ResourceControl } from './ResourceControl';
 import type { FilterList, UnitSettingReader } from './UnitSettingReader';
 
-export type UnitType = 'service' | 'timer' | 'socket' | 'target';
+export type UnitType = 'service' | 'timer' | 'path' | 'socket' | 'target';
 export type UnitLoadState = 'loaded' | 'not-found' | 'masked' | 'bad-setting';
 export type UnitRelation =
   | 'Requires' | 'Requisite' | 'Wants' | 'BindsTo' | 'PartOf' | 'RequiredBy' | 'RequisiteOf' | 'WantedBy' | 'BoundBy' | 'ConsistsOf'
@@ -299,12 +300,12 @@ const accountName = (key: 'User' | 'Group'): Reading => (facts) => (
 
 function resultOf({ unit }: UnitFacts): string {
   const reason = unit?.failedReason;
-  return reason !== undefined && FAILURE_RESULTS.has(reason) ? reason : 'success';
+  return reason !== undefined && (FAILURE_RESULTS.has(reason) || isPathFailure(reason)) ? reason : 'success';
 }
 
 function cleanableResources({ settings, type }: UnitFacts): string[] {
   if (type === 'timer') return settings.boolean('Persistent', false) ? ['state'] : [];
-  return type === 'target' ? [] : EXEC_DIRECTORIES.filter(([key]) => settings.words(key).length > 0).map(([, resource]) => resource);
+  return type === 'target' || type === 'path' ? [] : EXEC_DIRECTORIES.filter(([key]) => settings.words(key).length > 0).map(([, resource]) => resource);
 }
 
 const timerValues = ({ timer, settings }: UnitFacts): readonly TimerValueView[] => timer?.values ?? timerSettingsOf(settings).values.map((value) => ({ ...value, nextElapse: 0 }));
@@ -352,6 +353,7 @@ const lastStateChange = ({ unit }: UnitFacts): number | undefined => {
 const timestampOf = (key: 'inactiveExitUsec' | 'activeEnterUsec' | 'activeExitUsec' | 'inactiveEnterUsec') => ({ unit }: UnitFacts): number | undefined => unit?.timestamps[key];
 
 export function requiredMounts(settings: UnitSettingReader, type: UnitType): string[] {
+  if (type === 'path') return [...settings.words('RequiresMountsFor'), ...pathSettingsOf(settings).specs.map(({ path }) => path)];
   if (type !== 'service' && type !== 'socket') return settings.words('RequiresMountsFor');
   const working = settings.text('WorkingDirectory');
   const prefixes: Readonly<Record<string, string>> = { RuntimeDirectory: '/run', StateDirectory: '/var/lib', CacheDirectory: '/var/cache', LogsDirectory: '/var/log', ConfigurationDirectory: '/etc' };
@@ -398,7 +400,10 @@ const READINGS: Readonly<Record<string, Reading>> = {
   ExecMainCode: (facts) => mainExit(facts).code,
   ExecMainStatus: (facts) => mainExit(facts).status,
 
-  Unit: ({ unit }) => (unit?.activates === undefined ? '' : unit.activates.includes('.') ? unit.activates : `${unit.activates}.service`),
+  Unit: ({ relations }) => relations('Triggers')[0] ?? '',
+  Paths: ({ settings }) => ({ rows: pathSettingsOf(settings).specs.map(({ type, path }) => `${path} (${type})`) }),
+  MakeDirectory: ({ settings }) => settings.boolean('MakeDirectory', false),
+  DirectoryMode: ({ settings }) => settings.mode('DirectoryMode', 0o755),
   TimersMonotonic: monotonicTimers,
   TimersCalendar: calendarTimers,
   NextElapseUSecRealtime: ({ timer }) => timer?.nextRealtime ?? Infinity,
