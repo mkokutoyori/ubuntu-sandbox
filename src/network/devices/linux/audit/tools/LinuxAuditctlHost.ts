@@ -30,7 +30,7 @@ export function auditctlHost(executor: LinuxCommandExecutor, privileged: boolean
       if (name === undefined) return 0;
       return executor.processMgr.kill(pid, name) ? 0 : -1;
     },
-    terminal: () => 'pts/0',
+    terminal: () => executor.controllingTerminal(),
     syslog: (priority, text) => {
       executor.logMgr.logAt(`daemon.${SYSLOG_PRIORITIES[priority & 7]}`, 'auditctl', text);
     },
