@@ -1,9 +1,10 @@
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { makeArgCompleter } from '../completionHelpers';
-import { reverseNameOf } from '../../network/ReverseName';
+import { reverseNameOf, ReverseNames } from '../../network/ReverseName';
 import { TCP_CONGESTION_ALGORITHM } from '@/network/tcp/TcpCongestionControl';
 import { runSs, type SsHost } from './ss/SsRun';
+import type { SocketDestroyOutcome } from '../../network/KernelSocketDestroy';
 import type { SocketBufferSettings } from './ss/SsMemory';
 
 const LOCAL_PORT_RANGE_FILE = '/proc/sys/net/ipv4/ip_local_port_range';
@@ -31,15 +32,26 @@ function socketBuffersOf(ctx: LinuxCommandContext): SocketBufferSettings {
   };
 }
 
+function once<T>(read: () => T): () => T {
+  let held: { readonly value: T } | null = null;
+  return () => (held ??= { value: read() }).value;
+}
+
 function hostOf(ctx: LinuxCommandContext, stdin: string | undefined): SsHost {
   const { executor } = ctx;
+  const rows = once(() => executor.kernelSocketRows());
+  const destroyed = new Map<number, SocketDestroyOutcome>();
   return {
-    rows: () => executor.kernelSocketRows(),
+    rows,
     unixSockets: () => executor.localDatagramSockets.rows(),
     unixOwners: (row) => executor.unixSocketOwners(row),
     fileDevice: (path) => executor.unixFileDevice(path),
     procFile: (path) => executor.vfs.readFile(path),
-    destroy: (row) => executor.destroySocket(row),
+    destroy: (row) => {
+      const outcome = destroyed.get(row.entry.id) ?? executor.destroySocket(row);
+      destroyed.set(row.entry.id, outcome);
+      return outcome;
+    },
     screenWidth: () => (ctx.outputPiped === true ? null : executor.terminalColumns() ?? DEFAULT_SCREEN_COLUMNS),
     hostName: (address) => reverseNameOf(executor.nss, address),
     serviceName: (port, protocol) => executor.resolveServiceName(port, protocol),
@@ -63,7 +75,11 @@ function withoutFinalNewline(text: string): string {
 }
 
 function execute(ctx: LinuxCommandContext, args: string[], stdin: string | undefined) {
-  const result = runSs(args, hostOf(ctx, stdin));
+  return rendered(args, hostOf(ctx, stdin));
+}
+
+function rendered(args: string[], host: SsHost) {
+  const result = runSs(args, host);
   return {
     output: withoutFinalNewline(result.stdout),
     exitCode: result.exitCode,
@@ -116,6 +132,11 @@ export const ssCommand: LinuxCommand = {
   run(ctx: LinuxCommandContext, args: string[], stdin?: string): string {
     const result = execute(ctx, args, stdin);
     return result.stderr === '' ? result.output : [result.output, result.stderr].filter(Boolean).join('\n');
+  },
+
+  runWithStatus(ctx: LinuxCommandContext, args: string[], stdin?: string) {
+    const host = hostOf(ctx, stdin);
+    return new ReverseNames(ctx.executor.nss).namedIn((hostName) => rendered(args, { ...host, hostName }));
   },
 
   runWithStatusSync(ctx: LinuxCommandContext, args: string[], stdin?: string) {

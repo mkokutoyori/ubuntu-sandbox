@@ -401,11 +401,6 @@ contre le vrai service (il passe par D-Bus, absent de l'environnement d'enregist
 vrai resolved degrade aussi le niveau de fonctionnalites d'un serveur (UDP+EDNS0, puis UDP, puis TCP) apres des echecs, le simulateur ne garde que le serveur courant ; un lien retire de netplan garde ses
 serveurs jusqu'au redemarrage du service (la couche declaree n'est effacee que lien par lien).
 
-### [linux] `netstat`, `ss` et `nc` nomment les adresses par une resolution inverse SYNCHRONE : derriere un amont qui repond de facon asynchrone, ils montrent l'adresse
-`ping`, `traceroute` et `tracepath` attendent maintenant le PTR avant d'ecrire la ligne (`ReverseNames.learn`, sonde `dns-agence-bancaire-reverse-names`). Restent trois afficheurs synchrones de bout en bout
-qui appellent encore `reverseNameOf` : `netstat` (sans `-n`), `ss -r` et `nc -v`. Pour un nom qui n'est pas dans `/etc/hosts` et dont le PTR vient d'un serveur qui recurse (le DC1 du lab), la premiere
-sortie montre l'adresse et la suivante le nom, le PTR etant entre-temps dans le cache du stub. Les trois peuvent reprendre le meme schema (apprendre les adresses de la table avant de la mettre en forme).
-
 ### [dig] ce que dig 9.18 fait encore et que le simulateur ne fait pas
 Les options d'affichage (`+[no]all`, `+[no]cmd`, `+[no]comments`, `+[no]question`, `+[no]answer`, `+[no]authority`, `+[no]additional`, `+[no]stats`, `+short`), la banniere avec la version du paquet,
 `(1 server found)`, la mise en page de BIND (colonnes 24/32/40/48, espace au-dela de la colonne), le EDNS0 de chaque question (`+bufsize=1232`, `+noedns`), la date et `(UDP)` des statistiques et

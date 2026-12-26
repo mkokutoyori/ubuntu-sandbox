@@ -85,6 +85,17 @@ export class ReverseNames {
   nameOf(address: string): string | null {
     return this.known.get(address) ?? null;
   }
+
+  async namedIn<T>(render: (hostName: (address: string) => string | null) => T): Promise<T> {
+    const asked = new Set<string>();
+    const draft = render((address) => {
+      if (!this.known.has(address)) asked.add(address);
+      return this.nameOf(address);
+    });
+    if (asked.size === 0) return draft;
+    await this.learn(asked);
+    return this.namedIn(render);
+  }
 }
 
 export async function reverseNameOfAsync(
