@@ -137,8 +137,8 @@ describe('sshd on Linux: the command line', () => {
 
   it('an unknown option prints the usage', async () => {
     const out = await sudo('PC8', '/usr/sbin/sshd -Z; echo rc=$?');
-    expect(out).toContain("sshd: invalid option -- 'Z'");
-    expect(out).toContain('usage: sshd [-46DdeGiqTtV]');
+    expect(out).toContain('unknown option -- Z');
+    expect(out).toContain('usage: sshd [-46DdeiqTt]');
     expect(out).toContain('rc=1');
   });
 

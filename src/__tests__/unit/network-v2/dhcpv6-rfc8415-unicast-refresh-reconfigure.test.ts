@@ -216,9 +216,9 @@ describe('Information Refresh Time (§21.23, §18.2.12)', () => {
     expect(h1.getDhcpv6Information('eth0')?.refreshSeconds).toBe(1200);
     server.configurePoolDns('POOL1', ['2001:db8:53::1']);
     scheduler.advance(1199 * 1000);
-    expect(await h1.executeCommand('cat /etc/resolv.conf')).not.toContain('2001:db8:53::1');
+    expect(await h1.executeCommand('cat /run/systemd/resolve/resolv.conf')).not.toContain('2001:db8:53::1');
     scheduler.advance(2 * 1000);
-    expect(await h1.executeCommand('cat /etc/resolv.conf')).toContain('2001:db8:53::1');
+    expect(await h1.executeCommand('cat /run/systemd/resolve/resolv.conf')).toContain('2001:db8:53::1');
   });
 
   it('l infini : aucun rafraichissement', async () => {
@@ -228,7 +228,7 @@ describe('Information Refresh Time (§21.23, §18.2.12)', () => {
     h1.requestDhcpv6Information('eth0');
     server.configurePoolDns('POOL1', ['2001:db8:53::9']);
     scheduler.advance(400 * 86400 * 1000);
-    expect(await h1.executeCommand('cat /etc/resolv.conf')).not.toContain('2001:db8:53::9');
+    expect(await h1.executeCommand('cat /run/systemd/resolve/resolv.conf')).not.toContain('2001:db8:53::9');
   });
 
   it('Cisco : information refresh est rendu dans show running-config', async () => {
@@ -350,7 +350,7 @@ describe('Reconfigure sur le fil', () => {
     server.configurePoolDns('POOL1', ['2001:db8:53::7']);
     const duid = `00:03:00:01:${h1.getPort('eth0')!.getMAC().toString()}`;
     expect(r1.sendDhcpv6Reconfigure(duid, 'INFORMATION-REQUEST')).toBe(true);
-    expect(await h1.executeCommand('cat /etc/resolv.conf')).toContain('2001:db8:53::7');
+    expect(await h1.executeCommand('cat /run/systemd/resolve/resolv.conf')).toContain('2001:db8:53::7');
   });
 
   it('cle alteree cote serveur : le client ecarte, le bail n est pas prolonge', async () => {

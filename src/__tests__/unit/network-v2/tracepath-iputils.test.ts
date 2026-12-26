@@ -92,7 +92,7 @@ describe('refusals and exit statuses', () => {
     const pc = await lab();
     expect(await pc.executeCommand('tracepath -z x; echo rc=$?')).toMatch(/^tracepath: invalid option -- 'z'\n\nUsage\n {2}tracepath \[options\] <destination>\n[\s\S]*For more details see tracepath\(8\)\.\nrc=255$/);
     expect(await pc.executeCommand('tracepath -4 -6 x; echo rc=$?')).toBe('tracepath: Only one -4 or -6 option may be specified\nrc=2');
-    expect(await pc.executeCommand('tracepath nosuch; echo rc=$?')).toBe('tracepath: nosuch: Name or service not known\nrc=1');
+    expect(await pc.executeCommand('tracepath nosuch; echo rc=$?')).toBe('tracepath: nosuch: Temporary failure in name resolution\nrc=1');
     expect(await pc.executeCommand('tracepath -m 300 x')).toBe("tracepath: invalid argument: '300': out of range: 0 <= value <= 255");
     expect(await pc.executeCommand('tracepath -l 20 10.0.1.2')).toBe('tracepath: pktlen must be within: 28 < value <= 2147483647');
   }, 20000);

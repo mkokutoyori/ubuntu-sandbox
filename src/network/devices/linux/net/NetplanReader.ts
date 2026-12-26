@@ -312,6 +312,7 @@ function declaredInterface(definition: YamlMapping, firstGateway4: string | unde
     if (pairOf(match, 'driver') !== undefined) criteria.driver = scalarOf(pairOf(match, 'driver')) ?? '';
     config.match = criteria;
   }
+  if (TRUE_WORDS.test(scalarOf(pairOf(definition, 'optional')) ?? '')) config.optional = true;
   const setName = scalarOf(pairOf(definition, 'set-name'));
   if (setName !== undefined) config.setName = setName;
   return config;

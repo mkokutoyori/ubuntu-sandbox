@@ -71,7 +71,7 @@ R-ORVALLE(config)#interface GigabitEthernet0/0
 R-ORVALLE(config-if)#description Vers l'operateur
 R-ORVALLE(config-if)#exit
 R-ORVALLE(config)#end
-*Jan  4 07:30:05.216: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:05.615: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 - `configure terminal` ouvre le tiroir **configuration globale**, `(config)#` : ce qui concerne la machine entière ;
@@ -98,7 +98,7 @@ Gi0/1                          admin down     down
 Gi0/2                          admin down     down
 R-ORVALLE(config-if)#no description
 R-ORVALLE(config-if)#end
-*Jan  4 07:30:05.216: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:05.615: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Vous y retrouvez votre étiquette, et juste après, `no description` l'a retirée. C'est la deuxième règle de grammaire d'IOS, d'une simplicité désarmante : **pour défaire une commande, on la retape avec `no` devant**.

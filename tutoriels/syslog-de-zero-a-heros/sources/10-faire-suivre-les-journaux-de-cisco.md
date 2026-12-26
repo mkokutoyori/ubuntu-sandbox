@@ -59,10 +59,16 @@ Nulle part ! Comparez avec le message de `SRV-WEB` au chapitre précédent : PRI
 Voyez maintenant la ligne que `SRV-LOGS` a écrite dans `/var/log/syslog`. rsyslog a fait de son mieux avec ce message qu'il ne comprend pas tout à fait. Il l'a lu comme un message au format BSD :
 
 - il n'a pas trouvé d'horodatage juste après le PRI : il a donc pris l'heure de **réception** ;
-- il n'a pas trouvé de nom de machine : il a mis à la place l'**adresse de l'expéditeur** du datagramme, `192.168.50.1`, faute de nom connu pour cette adresse ;
+- il n'a pas trouvé de nom de machine : il a mis à la place un nom qu'il a trouvé pour l'**adresse de l'expéditeur** du datagramme, et ce nom est... `_gateway` ;
 - et il a pris le premier mot venu pour l'étiquette du programme : `{{var:WIRECOUNTER}}:`, notre compteur !
 
-Le message est arrivé, c'est l'essentiel. Mais il est mal rangé : une étiquette qui change à chaque message, une date en double, et une adresse IP en guise de nom. Nous allons arranger tout cela.
+::: question
+`_gateway` ? Aucune de nos machines ne s'appelle comme ça !
+:::
+
+C'est vrai. Pour mettre un nom sur `192.168.50.1`, rsyslog a interrogé le résolveur de la machine, `systemd-resolved`. L'annuaire de la brûlerie ne connaît pas de nom pour cette adresse, mais `systemd-resolved`, lui, sait une chose : c'est l'adresse de la **passerelle par défaut** de `SRV-LOGS`. Il répond alors par un nom qu'il réserve à cet usage, `_gateway` (« passerelle »). Vous rencontrerez ce nom sur n'importe quel Ubuntu récent, dans les journaux comme dans la sortie de `traceroute`.
+
+Le message est arrivé, c'est l'essentiel. Mais il est mal rangé : une étiquette qui change à chaque message, une date en double, et un surnom passe-partout en guise de nom. Nous allons arranger tout cela.
 
 ### Provoquer un événement
 
@@ -78,7 +84,7 @@ Les trois messages sont arrivés : la tentative d'allumer l'interface, son extin
 
 ### Signer ses messages : logging origin-id
 
-Premier défaut à corriger : le message ne dit pas qui l'envoie. Pour l'instant, `SRV-LOGS` s'en sort avec l'adresse IP du routeur, mais qui se souviendra, dans six mois, que `192.168.50.1` est `R-MIRABELLE` ? Et si le routeur change d'interface de sortie, son adresse change aussi.
+Premier défaut à corriger : le message ne dit pas qui l'envoie. Pour l'instant, `SRV-LOGS` s'en sort avec l'adresse du routeur et le surnom `_gateway`. Mais ce surnom ne vaut que pour lui : vue d'un autre réseau, la passerelle est une autre adresse, voire une autre machine. Qui se souviendra, dans six mois, que ce `_gateway`-là est `R-MIRABELLE` ?
 
 La commande `logging origin-id` demande au routeur d'ajouter une **origine** au début de chaque message envoyé vers un serveur. La documentation propose quatre choix : le nom de l'équipement (`hostname`), l'adresse IPv4 (`ip`) ou IPv6 (`ipv6`) de l'interface de sortie, ou un texte libre (`string`). Nous voulons le nom :
 
@@ -88,7 +94,7 @@ La commande `logging origin-id` demande au routeur d'ajouter une **origine** au 
 
 Le nom `R-MIRABELLE` est maintenant **dans** le message, juste après le compteur. Remarquez qu'il n'apparaît que dans les messages envoyés au serveur : la documentation précise que l'origine n'est jamais ajoutée aux destinations locales (console, moniteur, tampon), où elle ne servirait à rien.
 
-En revanche, rsyslog continue d'écrire `192.168.50.1` dans la colonne de la machine. Il ne sait toujours pas lire ce format, et il ne devine pas que le mot qui suit le compteur est un nom de machine. Patience.
+En revanche, rsyslog continue d'écrire `_gateway` dans la colonne de la machine. Il ne sait toujours pas lire ce format, et il ne devine pas que le mot qui suit le compteur est un nom de machine. Patience.
 
 ### Choisir la gravité : logging trap
 
@@ -124,7 +130,7 @@ Leur console, à eux, n'a pas été calmée : elle affiche encore le `CONFIG_I`.
 
 Chaque commutateur a envoyé son message, avec son nom en origine. Deux différences avec le routeur, qui ne doivent pas vous étonner : pas d'année, pas de fuseau horaire, et pas de numéro de séquence. Ces réglages-là, nous ne les avons faits que sur le routeur, au chapitre 4. Notez aussi que chaque équipement a son propre compteur.
 
-`SW-BUREAU`, lui, n'est pas sur le réseau des serveurs : son message est parti de `192.168.10.2`, a traversé `R-MIRABELLE`, et a été routé jusqu'à `SRV-LOGS`. Le décompte final montre le chemin parcouru : `SRV-LOGS` reçoit maintenant les journaux de six machines. Trois s'appellent par leur nom, les machines Linux ; trois sont réduites à leur adresse IP, les équipements Cisco. Il est temps d'apprendre à rsyslog à les lire correctement.
+`SW-BUREAU`, lui, n'est pas sur le réseau des serveurs : son message est parti de `192.168.10.2`, a traversé `R-MIRABELLE`, et a été routé jusqu'à `SRV-LOGS`. Le décompte final montre le chemin parcouru : `SRV-LOGS` reçoit maintenant les journaux de six machines. Trois s'appellent par leur nom, les machines Linux. Les trois équipements Cisco, eux, n'ont pas cette chance : deux sont réduits à leur adresse IP, et le routeur à son surnom de passerelle. Il est temps d'apprendre à rsyslog à les lire correctement.
 
 ### Un analyseur pour Cisco : pmciscoios
 
@@ -217,7 +223,7 @@ Le routeur, de son côté, n'a rien à changer. Il suffit de lui faire produire 
 
 {{step:ch10-filet-vu}}
 
-Le message n'est plus perdu, il est dans `cisco.log`... mais vous reconnaissez ce découpage : c'est celui du début du chapitre, avec l'adresse IP en guise de nom et le compteur en guise d'étiquette. Le filet a rattrapé le message, sans pouvoir le lire correctement. C'est mieux que rien, et il mérite de rester en place : le jour où un équipement enverra un format inattendu, son message sera mal rangé, mais il sera là.
+Le message n'est plus perdu, il est dans `cisco.log`... mais vous reconnaissez ce découpage : c'est celui du début du chapitre, avec `_gateway` en guise de nom et le compteur en guise d'étiquette. Le filet a rattrapé le message, sans pouvoir le lire correctement. C'est mieux que rien, et il mérite de rester en place : le jour où un équipement enverra un format inattendu, son message sera mal rangé, mais il sera là.
 
 ### Renoncer au numéro de séquence
 
@@ -265,7 +271,7 @@ Un dernier coup d'œil à la configuration du routeur résume ce chapitre :
 - Un équipement Cisco envoie ses journaux à un serveur grâce à la destination **`Trap`**. On lui donne un serveur avec **`logging host <adresse>`** : UDP, port 514, par défaut. Son seuil se règle avec **`logging trap`** (`informational` par défaut).
 - Les messages partent en catégorie **`local7`**. Leur format est propre à Cisco : PRI, **compteur** des messages envoyés, éventuellement numéro de séquence, horodatage, puis le message `%FACILITY-GRAVITÉ-MNÉMONIQUE`. **Pas de nom de machine** par défaut.
 - **`logging origin-id hostname`** ajoute le nom de l'équipement au début des messages envoyés aux serveurs, et seulement à ceux-là.
-- L'analyseur RFC 3164 de rsyslog accepte ces messages, mais il les découpe de travers : l'adresse IP au lieu du nom, le compteur au lieu de l'étiquette.
+- L'analyseur RFC 3164 de rsyslog accepte ces messages, mais il les découpe de travers : l'adresse IP (ou `_gateway`, si l'expéditeur est la passerelle par défaut) au lieu du nom, le compteur au lieu de l'étiquette.
 - L'analyseur **pmciscoios** lit le format de Cisco. On lui réserve un port (10514) et un **jeu de règles** : `parser(… type="pmciscoios" present.origin="on")`, `input(… ruleset="cisco")`, `ruleset(name="cisco" parser=…)`.
 - Un message qu'aucun analyseur ne reconnaît est **abandonné**, et rsyslog le signale dans son journal (*could not be processed by any parser*). Une liste d'analyseurs, avec `rsyslog.rfc3164` en dernier, sert de filet de sécurité.
 - `pmciscoios` n'accepte pas le numéro de séquence de `service sequence-numbers`. Pour repérer les pertes, on compare le compteur de `show logging` au nombre de lignes reçues par le collecteur.

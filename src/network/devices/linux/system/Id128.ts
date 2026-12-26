@@ -4,7 +4,6 @@ import { bytesToHex, hexToBytes } from '@/crypto/encoding';
 
 const HEX_32 = /^[0-9a-fA-F]{32}$/;
 const DASHED = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
-export const NULL_ID128 = '0'.repeat(32);
 export const MACHINE_ID_PATH = '/etc/machine-id';
 
 export function parseId128(text: string): string | null {

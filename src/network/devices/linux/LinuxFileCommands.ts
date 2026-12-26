@@ -144,7 +144,7 @@ export function cmdTouch(ctx: ShellContext, args: string[]): string {
       errors.push(`touch: setting times of '${arg}': ${existed ? strerror(flagged) : 'No such file or directory'}`);
       continue;
     }
-    if (ctx.uid !== 0 && (existed ? !target.canWrite() && !target.ownedByActor() : target.parent().exists() && !target.parent().isWritableDir())) {
+    if (existed ? !target.canWrite() && (ctx.vfs.mediator !== null || !target.ownedByActor()) : target.parent().exists() && !target.acceptsCreation()) {
       errors.push(`touch: cannot touch '${arg}': Permission denied`);
       continue;
     }
@@ -579,7 +579,7 @@ function sortEntries(entries: LsEntry[], opts: LsOpts): LsEntry[] {
 }
 
 function listDir(ctx: ShellContext, absPath: string, displayPath: string, opts: LsOpts, diagnostics: string[]): string | null {
-  if (ctx.uid !== 0 && ctx.vfs.exists(absPath) && !ctx.vfs.path(absPath, '/', actorOf(ctx)).canRead()) {
+  if (ctx.vfs.exists(absPath) && !ctx.vfs.path(absPath, '/', actorOf(ctx)).canRead()) {
     diagnostics.push(`ls: cannot open directory '${displayPath}': Permission denied`);
     return null;
   }
@@ -945,7 +945,7 @@ export function cmdInstall(ctx: ShellContext, args: string[]): string {
     for (let probe = absolute; probe !== '/' && !ctx.vfs.exists(probe); probe = probe.slice(0, probe.lastIndexOf('/')) || '/') missing.unshift(probe);
     for (const component of missing) {
       const shown = displayedComponent(display, absolute, missing, component);
-      if (ctx.uid !== 0 && !ctx.vfs.path(component, '/', actorOf(ctx)).parent().isWritableDir()) {
+      if (!ctx.vfs.path(component, '/', actorOf(ctx)).acceptsCreation('mkdir')) {
         messages.push(`install: cannot create directory '${shown}': Permission denied`);
         return;
       }

@@ -53,8 +53,8 @@ SW-ACCUEIL(config-line)#exit
 SW-ACCUEIL(config)#interface vlan 1
 SW-ACCUEIL(config-if)#ip address 192.168.1.3 255.255.255.0
 SW-ACCUEIL(config-if)#no shutdown
-*Jan  4 07:30:14.217: %LINK-3-UPDOWN: Interface Vlan1, changed state to up
-*Jan  4 07:30:14.217: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to up
+*Jan  4 07:30:14.617: %LINK-3-UPDOWN: Interface Vlan1, changed state to up
+*Jan  4 07:30:14.617: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to up
 SW-ACCUEIL(config-if)#exit
 SW-ACCUEIL(config)#ip default-gateway 192.168.1.1
 SW-ACCUEIL(config)#interface FastEthernet0/1
@@ -66,7 +66,7 @@ SW-ACCUEIL(config-if-range)#description Vers SW-COEUR
 SW-ACCUEIL(config-if-range)#interface FastEthernet0/24
 SW-ACCUEIL(config-if)#description Vers SW-ATELIER
 SW-ACCUEIL(config-if)#end
-*Jan  4 07:30:14.217: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:14.617: %SYS-5-CONFIG_I: Configured from console by console
 SW-ACCUEIL#write memory
 Building configuration...
 [OK]
@@ -90,12 +90,12 @@ SW-ATELIER(config-line)#exit
 SW-ATELIER(config)#interface vlan 1
 SW-ATELIER(config-if)#ip address 192.168.1.4 255.255.255.0
 SW-ATELIER(config-if)#no shutdown
-*Jan  4 07:30:14.217: %LINK-3-UPDOWN: Interface Vlan1, changed state to up
-*Jan  4 07:30:14.217: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to up
+*Jan  4 07:30:14.617: %LINK-3-UPDOWN: Interface Vlan1, changed state to up
+*Jan  4 07:30:14.617: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to up
 SW-ATELIER(config-if)#exit
 SW-ATELIER(config)#ip default-gateway 192.168.1.1
 SW-ATELIER(config)#end
-*Jan  4 07:30:14.217: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:14.617: %SYS-5-CONFIG_I: Configured from console by console
 SW-ATELIER#write memory
 Building configuration...
 [OK]
@@ -122,7 +122,7 @@ R-SECOURS(config-line)#logging synchronous
 R-SECOURS(config-line)#exec-timeout 10 0
 R-SECOURS(config-line)#exit
 R-SECOURS(config)#end
-*Jan  4 07:30:14.217: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:14.617: %SYS-5-CONFIG_I: Configured from console by console
 R-SECOURS#write memory
 Building configuration...
 [OK]
@@ -145,7 +145,7 @@ R-RESERVES(config-line)#logging synchronous
 R-RESERVES(config-line)#exec-timeout 10 0
 R-RESERVES(config-line)#exit
 R-RESERVES(config)#end
-*Jan  4 07:30:14.217: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:14.617: %SYS-5-CONFIG_I: Configured from console by console
 R-RESERVES#write memory
 Building configuration...
 [OK]
@@ -172,7 +172,7 @@ SW-RESERVES(config-if)#description Vers R-RESERVES
 SW-RESERVES(config-if)#interface FastEthernet0/1
 SW-RESERVES(config-if)#description Poste des Reserves
 SW-RESERVES(config-if)#end
-*Jan  4 07:30:14.217: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:14.617: %SYS-5-CONFIG_I: Configured from console by console
 SW-RESERVES#write memory
 Building configuration...
 [OK]
@@ -196,7 +196,7 @@ SW-COEUR(config-if)#description Vers R-ORVALLE
 SW-COEUR(config-if)#interface GigabitEthernet0/2
 SW-COEUR(config-if)#description Vers R-SECOURS
 SW-COEUR(config-if)#end
-*Jan  4 07:30:14.217: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:14.617: %SYS-5-CONFIG_I: Configured from console by console
 SW-COEUR#write memory
 Building configuration...
 [OK]

@@ -151,6 +151,7 @@ describe('PortActivityLogProjection', () => {
     const lines: string[] = [];
     const log = {
       logDaemon: (tag: string, message: string) => lines.push(`${tag}: ${message}`),
+      logLink: (tag: string, _iface: string, message: string) => lines.push(`${tag}: ${message}`),
       logKernel: (_tag: string, message: string) => lines.push(`kernel: ${message}`),
     };
     return { lines, log: log as never };

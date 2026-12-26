@@ -155,7 +155,7 @@ describe('les drapeaux M et O sont poses sur le fil', () => {
     const { fgt, pc } = await laboratoire(
       ['set ip6-send-adv enable', 'set ip6-other-flag enable'], 'sans');
 
-    const resolv = await pc.executeCommand('cat /etc/resolv.conf');
+    const resolv = await pc.executeCommand('cat /run/systemd/resolve/resolv.conf');
     expect(resolv).toContain('nameserver 2001:db8:1:1::53');
     expect(resolv).toContain('search lab.local');
     expect(await fgt.executeCommand('execute dhcp6 lease-list')).toBe('');
@@ -174,11 +174,11 @@ describe('les drapeaux M et O sont poses sur le fil', () => {
     const { fgt, pc } = await laboratoire(
       ['set ip6-send-adv enable', 'set ip6-other-flag enable']);
 
-    expect(await pc.executeCommand('cat /etc/resolv.conf')).toBe('');
+    expect(await pc.executeCommand('cat /run/systemd/resolve/resolv.conf')).not.toMatch(/^nameserver/m);
     await serveurDhcp6(fgt, false);
     await taper(pc, ['sudo ip link set eth0 down', 'sudo ip link set eth0 up']);
 
-    expect(await pc.executeCommand('cat /etc/resolv.conf'))
+    expect(await pc.executeCommand('cat /run/systemd/resolve/resolv.conf'))
       .toContain('nameserver 2001:db8:1:1::53');
   });
 });

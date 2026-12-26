@@ -1184,8 +1184,11 @@ Les lignes inventees de `PortActivityLogProjection` et de `LinuxNetworkConfigMan
 - **dhcpd** (`server/dhcp.c`, `dhcprequest`) : un DHCPREQUEST auquel le moteur ne repond pas n'ecrit rien ; isc ecrit la ligne de la
   requete suivie de sa raison (`: ignored (not authoritative).`, `: unknown lease X.`, et au niveau debug `: not our server id`). Le moteur
   ne distingue pas ces raisons (`processRequestWithNak` rend `null`).
-- **DHCP de networkd** : `networkctl forcerenew` rend le bail du client et en redemande un, la ou networkd 249 envoie un FORCERENEW aux
-  clients de son serveur DHCP integre ; `ip addr` montre `valid_lft forever preferred_lft forever` pour une adresse `dynamic` obtenue
+- **DHCP de networkd** : le serveur DHCP integre (`[Network] DHCPServer=`) n'existe pas, si bien que `networkctl forcerenew` n'a aucun
+  client a qui envoyer un FORCERENEW ; le client n'envoie pas son identifiant (option 61, un DUID chez networkd 249), donc `networkctl
+  status` n'ecrit pas `DHCP4 Client ID:` ; netplan n'ecrit pas ses fichiers generes, donc `Network File:` nomme le YAML la ou jammy nomme
+  `/run/systemd/network/10-netplan-eth0.network` (demande que `netplan generate` soit porte et que networkd ne lise plus le YAML) ;
+  `ip addr` montre `valid_lft forever preferred_lft forever` pour une adresse `dynamic` obtenue
   par DHCP (mesure : bail de 600 s), la ou le noyau decompte la duree du bail.
 - **systemd-hostnamed** : sa propre activation par D-Bus (`Starting Hostname Service...`, `Started Hostname Service.`) n'est pas ecrite.
 - **DHCP de systemd-networkd** : `netplan apply` ou un demarrage de `systemd-networkd` lance `DHCPClient.requestLease`, synchrone, sur
@@ -1203,16 +1206,22 @@ Brulerie (`linux-server`) :
 - **Plafonds autres que `MemoryMax=`** : `TasksMax=`, `CPUQuota=`, `CPUWeight=`, `IO*=` et les `IPAddress*=` sont acceptes, ecrits en
   drop-in et relus par `show`/`status` comme sur la vraie machine, mais rien ne les applique : le simulateur n'a ni ordonnanceur ni
   controleur de cgroup. La memoire des unites est la somme des RSS de leurs processus, le temps CPU celui que le simulateur leur compte.
-- **SysV** : sur jammy, `systemctl enable` d'une unite qui a un script `/etc/init.d` ecrit d'abord `Synchronizing state of X.service with
-  SysV service script with /lib/systemd/systemd-sysv-install.` et `Executing: ...` ; ni les scripts ni ces lignes n'existent.
-- **Deux versions de systemd sur une machine** : `journalctl`, `loginctl`, `hostnamectl` et `systemd-id128` annoncent systemd 255
-  (`JOURNALCTL_VERSION` et `SYSTEMD_FEATURES` de `JournalctlTool.ts`, dont ils sont portes) et le journal porte `_RUNTIME_SCOPE` (ajoute en
-  252), quand `systemctl`, `networkctl`, `resolvectl`, dpkg et la banniere d'amorcage annoncent la version du paquet systemd installe
-  (249.11-0ubuntu3 a l'image, `systemd/SystemdVersion.ts`).
-- **Deux instants d'amorcage** : `HostLifecycle` (lu par `/proc/uptime`, `uptime`, `w`) et `LinuxLogManager.bootTime` (lu par le monotone
-  du journal) different : apres un import, `/proc/uptime` vaut `0.00 0.00` quand `journalctl -o short-monotonic` date les lignes a 30 s.
-**Pourquoi ce n'est pas ferme** : aligner les outils 255 sur 249 demande de relire chacun contre sa source 249 ; les deux horloges d'amorcage sont un changement du chemin
-d'amorcage (voir « Amorcage d'une machine posee sur le canevas » plus haut).
+- **Scripts SysV sans leur unite** : les scripts de `dnsmasq`, `sysstat`, `ntpsec`, `lm-sensors` et `nfs-common` ne sont pas poses, parce que le
+  simulateur n'a pas l'unite native de ces paquets et que systemd-sysv-generator en ferait des unites `generated` qu'un vrai jammy n'a pas.
+- **Programmes sans moteur derriere une unite posee** : `lvm2-lvmpolld.service` et `apache-htcacheclean.service` lancent un processus qui ne fait rien
+  (ni file de `pvmove`, ni cache disque d'Apache a nettoyer).
+- **`systemd-run` sans unites `.scope` chargees** : `systemd-run --scope` tourne dans son groupe de controle et ecrit son fichier, mais
+  `systemctl status X.scope` ne connait pas l'unite, pas plus que les `session-N.scope` de logind. `systemd-run --shell` et `-t bash` n'ouvrent
+  pas d'interpreteur interactif au terminal : le service lance l'interpreteur sans entree, qui se termine aussitot.
+- **`systemd-ask-password-console.path` et `systemd-ask-password-wall.path`** : jammy les livre actives (`systemctl list-units --type=path`) ; ici
+  `paths.target` existe et les unites `.path` tournent, mais ces deux-la ne sont pas posees : leur service lance `systemd-tty-ask-password-agent`,
+  et le simulateur n'a pas de demande de mot de passe sous `/run/systemd/ask-password` a transmettre.
+- **`busctl` : ce que les services ne servent pas encore** : `systemd1`, `hostname1`, `timedate1`, `locale1`, `login1`, `network1` et
+  `resolve1` ont les signatures et les drapeaux des vtables de la v249, mais `busctl introspect` ne montre que les membres que le simulateur
+  sait servir. Manquent `PowerOff`/`Reboot`/`Inhibit`/`ScheduleShutdown` de login1, `ResolveHostname` et les liens de resolve1, `Renew` et
+  `Reconfigure` de network1, `EnableUnitFiles` et les proprietes a structures (`Conditions`, `SystemCallFilter`...) de systemd1.
+  `busctl monitor` et `capture` sont refuses : le simulateur appelle les services sans file de messages a observer.
+**Pourquoi ce n'est pas ferme** : chaque unite manquante demande que son programme tourne vraiment.
 
 ### [systemd] montages reseau a l'amorcage : seules les lignes de l'unite `.mount` sont ecrites
 Mesure (sonde `probe-a-reopened-machine-mounts-its-network-filesystems.test.ts`) : une machine rouverte monte les lignes reseau de
@@ -1280,12 +1289,16 @@ terminal (celui de sshpass) et lise `StrictHostKeyChecking` de `ssh_config` avan
   DNS de l'agence bancaire, Meridian et Lumiere portent encore `01-lab.yaml` tant qu'ils ne sont pas reexportes (`UPDATE_LABS=1`), ce
   qui demande de relancer leurs controles de sante.
 
-### [arping] l'option `-D` (detection d'adresse dupliquee, iputils) n'existe pas
-`arping -D -I eth0 10.0.0.5` est refuse. iputils `arping.c` (s20211215, celui de jammy) l'utilise pour la detection d'adresse dupliquee
-de la RFC 5227 : source 0.0.0.0, sortie 0 si personne ne repond, 1 sinon. Vu en cherchant ce que le noyau ecrit sur un conflit d'adresse
-(rien : `arp.c` v5.15 n'a qu'un `pr_debug`) ; c'est l'outil qu'un administrateur emploie a la place.
-**Pourquoi ce n'est pas ferme** : il faut porter le mode DAD d'`arping.c` (la sonde a source nulle, `-w`, le code de sortie) avec sa sonde ;
-c'est un chantier d'outil reseau, hors du journal.
+### [iputils] `ping -V` et `tracepath -V` annoncent 20221126, le paquet de jammy est 20211215
+Mesure en portant `arping` (iputils 20211215, celui de jammy) : `IPUTILS_VERSION_LINE` (`commands/net/IputilsCommon.ts`) vaut `20221126`, et
+`ping`/`tracepath` ont ete portes de cette version, alors que `dpkg -s iputils-ping` dit `3:20211215-1`. **Pourquoi ce n'est pas ferme** : il
+faut comparer `ping.c`, `ping_common.c` et `tracepath.c` des deux etiquettes et reprendre les sondes qui epinglent 20221126
+(`ping-iputils-one-runner`, `tracert-ping` 252, `tracepath-iputils`...) ; changer la seule chaine de version mentirait.
+
+### [do-release-upgrade] la mise a niveau elle-meme n'est pas modelisee
+`do-release-upgrade` lit `meta-release-lts` par HTTP, annonce la version suivante et refuse tant que des mises a jour attendent ; une fois la
+machine a jour, il devrait telecharger l'archive `UpgradeTool` et l'executer (`DistUpgradeFetcherCore.py`), ce qui installe une autre
+distribution : il s'arrete la sans rien faire. **Pourquoi ce n'est pas ferme** : une seule distribution (22.04) est modelisee.
 
 ### [chrony-log-files] `log tracking measurements statistics` n'ecrit aucun fichier
 Mesure en portant `conf.c` de chrony 4.5 : la directive `log` est lue et validee comme `parse_log` (un nom inconnu arrete chronyd
@@ -7686,13 +7699,11 @@ source muette, au plus toutes les 7 x 2^9 s), ni la directive `refresh`, ni `chr
 `pool` garde au plus `maxsources` adresses au lieu d'en essayer le double. **Pourquoi ce n'est pas ferme** : `ntp_core.c` decide qu'une source est
 mauvaise d'apres des compteurs que l'agent NTP partage ne tient pas.
 
-### [logrotate] `/etc/cron.daily/logrotate` n'est pas pose
-
-Le paquet jammy (3.19.0-1ubuntu1.1) livre `/etc/cron.daily/logrotate` a cote de `logrotate.timer` (liste de fichiers de
-packages.ubuntu.com). Le minuteur et le service sont poses, avec le texte des `examples/` de logrotate 3.19.0 ; le script de
-cron, lui, est une version de Debian qui differe de `examples/logrotate.cron`, et son texte n'a pas pu etre lu
-(archive.ubuntu.com, deb.debian.org et salsa.debian.org refuses d'ici). Il ne change rien sur une machine sous systemd, ou
-c'est le minuteur qui tourne. A poser des que le texte est lisible.
+### [netfilter] les programmes `iptables-legacy` manquent
+Le paquet iptables de jammy enregistre `/usr/sbin/iptables-legacy` (priorite 10) a cote de `iptables-nft` (20) dans les groupes `iptables` et
+`ip6tables` (postinst 1.8.7-1ubuntu5.2) ; `update-alternatives --display iptables` n'en montre qu'un (sonde
+`probe-update-alternatives-of-dpkg-1-21.test.ts`). **Pourquoi ce n'est pas ferme** : legacy et nft tiennent deux jeux de tables distincts dans le
+noyau, tous deux traverses par les paquets ; `LinuxIptablesManager` n'en tient qu'un, et poser les programmes sans le second jeu mentirait.
 
 ### [linux] cron, at et `mail` deposent un courriel meme quand Postfix est arrete
 

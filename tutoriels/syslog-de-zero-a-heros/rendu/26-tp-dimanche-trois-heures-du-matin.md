@@ -63,11 +63,11 @@ Prenez votre temps. Le café est chaud.
 ```console
 root@srv-logs:~/enquete# nuit=$(date -d yesterday +%F)
 root@srv-logs:~/enquete# zgrep -h "^$nuit" /var/log/cables.log*
-2027-01-17T03:02:12.005+00:00 SW-SERVEURS Interface FastEthernet0/1, changed state to down
+2027-01-17T03:02:12.011+00:00 SW-SERVEURS Interface FastEthernet0/1, changed state to down
 2027-01-17T03:10:00.010+00:00 SW-BUREAU Interface FastEthernet0/1, changed state to up
 2027-01-17T03:10:00.010+00:00 SW-SERVEURS Interface FastEthernet0/1, changed state to up
 2027-01-17T03:10:00.010+00:00 R-MIRABELLE Interface GigabitEthernet0/0, changed state to up
-2027-01-17T03:10:00.010+00:00 R-MIRABELLE Interface GigabitEthernet0/1, changed state to up
+2027-01-17T03:10:00.011+00:00 R-MIRABELLE Interface GigabitEthernet0/1, changed state to up
 ```
 
 Un premier message à trois heures deux, puis plus rien, puis une rafale à trois heures dix. La panne a duré **huit minutes**. Nous avons déjà répondu à la première question, avec une commande.
@@ -87,8 +87,8 @@ SW-BUREAU#enable
 SW-BUREAU#show logging | include 0/1,
 *Jan  4 08:05:00.000: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
 *Jan  4 08:05:00.000: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
-Jan 17 03:02:12.005: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to down
-Jan 17 03:02:12.005: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
+Jan 17 03:02:12.011: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to down
+Jan 17 03:02:12.011: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
 Jan 17 03:10:00.010: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
 Jan 17 03:10:00.010: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
 ```
@@ -110,8 +110,8 @@ root@srv-logs:~/enquete# zgrep -h "^${nuit}T03" /var/log/machines/R-MIRABELLE/me
 03:10:00.010+00:00 R-MIRABELLE notice %LINK-5-CHANGED: Interface GigabitEthernet0/2, changed state to administratively down
 03:10:00.010+00:00 R-MIRABELLE err %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
 03:10:00.010+00:00 R-MIRABELLE notice %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
-03:10:00.010+00:00 R-MIRABELLE err %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-03:10:00.010+00:00 R-MIRABELLE notice %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+03:10:00.011+00:00 R-MIRABELLE err %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+03:10:00.011+00:00 R-MIRABELLE notice %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
 ```
 
 Regardez ce qui **manque** : pas un mot avant trois heures dix. Un routeur que l'on arrête proprement a le temps de le dire. Celui-ci s'est tu d'un coup. À trois heures dix, il relit sa configuration (`CONFIG_I`), annonce qu'il vient de démarrer (`RESTART`), et ses interfaces montent. Demandons-lui comment :
@@ -151,10 +151,10 @@ root@srv-logs:~/enquete# cd /var/log/machines
 root@srv-logs:/var/log/machines# zgrep -h "^${nuit}T03" srv-web/messages.log* | grep 'Failed password' | wc -l
 40
 root@srv-logs:/var/log/machines# zgrep -h "^${nuit}T03" srv-web/messages.log* | grep 'Failed password' | cut -c12-19,33- | sed -n '1,3p;$p'
-03:14:01 srv-web info sshd[2506]: Failed password for invalid user admin from 192.168.10.20 port 47664 ssh2
-03:15:01 srv-web info sshd[2507]: Failed password for invalid user admin from 192.168.10.20 port 40046 ssh2
-03:16:01 srv-web info sshd[2508]: Failed password for invalid user admin from 192.168.10.20 port 43922 ssh2
-03:53:01 srv-web info sshd[2551]: Failed password for invalid user admin from 192.168.10.20 port 52670 ssh2
+03:14:01 srv-web info sshd[2553]: Failed password for invalid user admin from 192.168.10.20 port 52784 ssh2
+03:15:01 srv-web info sshd[2554]: Failed password for invalid user admin from 192.168.10.20 port 34656 ssh2
+03:16:01 srv-web info sshd[2555]: Failed password for invalid user admin from 192.168.10.20 port 40526 ssh2
+03:53:01 srv-web info sshd[2598]: Failed password for invalid user admin from 192.168.10.20 port 58306 ssh2
 root@srv-logs:/var/log/machines# zgrep -h "^${nuit}T03" srv-web/messages.log* | grep -c Accepted
 0
 ```
@@ -165,9 +165,9 @@ L'adresse est `192.168.10.20`, celle de `PC-ADMIN`. Que raconte-t-il, à la mêm
 
 ```console
 root@srv-logs:/var/log/machines# zgrep -h "^${nuit}T03:14" pc-admin/messages.log* | grep CRON | cut -c12-19,33-
-03:14:01 pc-admin info CRON[2535]: pam_unix(cron:session): session opened for user neveu(uid=1001) by (uid=0)
-03:14:01 pc-admin info CRON[2536]: (neveu) CMD (/usr/local/bin/copie-photos 2>/dev/null)
-03:14:01 pc-admin info CRON[2535]: pam_unix(cron:session): session closed for user neveu
+03:14:01 pc-admin info CRON[2586]: pam_unix(cron:session): session opened for user neveu(uid=1001) by (uid=0)
+03:14:01 pc-admin info CRON[2587]: (neveu) CMD (/usr/local/bin/copie-photos 2>/dev/null)
+03:14:01 pc-admin info CRON[2586]: pam_unix(cron:session): session closed for user neveu
 ```
 
 Un nom, un programme. Il ne reste qu'à l'ouvrir :

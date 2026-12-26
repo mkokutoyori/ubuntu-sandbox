@@ -8,7 +8,7 @@ export function sliceOfUnit(name: string, declared = ''): string {
   return prefix === undefined ? SYSTEM_SLICE : `system-${prefix.replace(/-/g, '\\x2d')}.slice`;
 }
 
-function sliceDirectory(slice: string): string {
+export function sliceDirectory(slice: string): string {
   const parts = slice.replace(/\.slice$/, '').split('-').filter(Boolean);
   return parts.map((_, index) => `/${parts.slice(0, index + 1).join('-')}.slice`).join('');
 }

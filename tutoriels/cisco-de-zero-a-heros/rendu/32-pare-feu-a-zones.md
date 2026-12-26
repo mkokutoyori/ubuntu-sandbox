@@ -81,7 +81,7 @@ rtt min/avg/max/mdev = 0.048/0.048/0.048/0.000 ms
 R-ORVALLE#show policy-map type inspect zone-pair sessions | include Established Sessions|Session [0-9]
         Number of Established Sessions = 2
         Established Sessions
-        Session 0000001 (10.1.99.10:52562)=>(198.51.100.10:80) tcp SIS_CLOSING
+        Session 0000001 (10.1.99.10:38210)=>(198.51.100.10:80) tcp SIS_CLOSING
         Session 0000002 (10.1.99.10:2)=>(198.51.100.10:2) icmp SIS_OPEN
 ```
 
@@ -91,7 +91,7 @@ Et depuis Internet, à froid ?
 
 ```console
 root@srv-internet:~# nmap -Pn -p 22,23,80 203.0.113.2
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-04 09:06 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-04 09:05 UTC
 Nmap scan report for 203.0.113.2
 Host is up (0.000019s latency).
 PORT   STATE    SERVICE

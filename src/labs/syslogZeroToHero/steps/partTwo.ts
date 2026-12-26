@@ -28,7 +28,8 @@ const OMFWD_INTERNAL = (text: string): RegExp => new RegExp(`^${SYSLOG_STAMP} sr
 const CISCO_PORT = '10514';
 const CONFIG_I = '%SYS-5-CONFIG_I: Configured from console by console';
 const IOS_YEAR_STAMP = '\\*\\w{3} [ \\d]\\d \\d{4} \\d\\d:\\d\\d:\\d\\d\\.\\d{3} UTC';
-const fromRouter = (rest: string): RegExp => new RegExp(`^${SYSLOG_STAMP} ${dotted(r.servers)} ${rest}$`, 'm');
+const GATEWAY = '_gateway';
+const fromRouter = (rest: string): RegExp => new RegExp(`^${SYSLOG_STAMP} ${GATEWAY} ${rest}$`, 'm');
 const inCiscoLog = (host: string, text: string): RegExp => new RegExp(`^${SYSLOG_STAMP} ${host} ${text}$`, 'm');
 const trapLevel = (level: string): RegExp => new RegExp(`^ {4}Trap logging: level ${level}, \\d+ message lines logged$`, 'm');
 const sentTo = (port: string): RegExp => new RegExp(`^ {8}Logging to ${dotted(s.logs)} {2}\\(udp port ${port}, audit disabled,$`, 'm');
@@ -245,7 +246,7 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   ios('ch10-host', 'R-MIRABELLE', `configure terminal\nlogging host ${s.logs}\nend\nshow logging | include Trap|Logging to|lines logged`, [
     trapLevel('informational'), sentTo('514'), /^ {14}1 message lines logged,$/m,
   ], { capture: { TRAPCOUNT: /^ {4}Trap logging: level informational, (\d+) message lines logged$/m } }),
-  linux('ch10-host-vu', 'SRV-LOGS', `cat /tmp/routeur.txt\ngrep ${r.servers} /var/log/syslog`, [
+  linux('ch10-host-vu', 'SRV-LOGS', `cat /tmp/routeur.txt\ngrep ${GATEWAY} /var/log/syslog`, [
     new RegExp(`^${TCPDUMP_STAMP} IP ${dotted(r.servers)}\\.\\d+ > ${dotted(s.logs)}\\.514: SYSLOG local7\\.notice, length: \\d+$`, 'm'),
     new RegExp(`<189>\\d+: \\d{6}: ${IOS_YEAR_STAMP}: ${CONFIG_I}$`, 'm'),
     new RegExp(`^\\[1\\]\\+ {2}Done {20}tcpdump -n -A -c 1 -i eth0 udp port 514 and host ${dotted(r.servers)} > /tmp/routeur\\.txt 2>/dev/null$`, 'm'),
@@ -254,7 +255,7 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   ios('ch10-evenement', 'R-MIRABELLE', `configure terminal\n${UNCABLED_FLAP}\nend`, [
     /: %LINK-3-UPDOWN: Interface GigabitEthernet0\/2, changed state to down$/m,
   ]),
-  linux('ch10-evenement-vu', 'SRV-LOGS', `grep ${r.servers} /var/log/syslog | tail -n 3`, [
+  linux('ch10-evenement-vu', 'SRV-LOGS', `grep ${GATEWAY} /var/log/syslog | tail -n 3`, [
     fromRouter(`\\d+: \\d{6}: ${IOS_YEAR_STAMP}: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down`),
     fromRouter(`\\d+: \\d{6}: ${IOS_YEAR_STAMP}: %LINK-5-CHANGED: Interface GigabitEthernet0/2, changed state to administratively down`),
     fromRouter(`\\d+: \\d{6}: ${IOS_YEAR_STAMP}: ${CONFIG_I}`),
@@ -267,7 +268,7 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
     trapLevel('warnings'),
   ]),
   linux('ch10-gravite-vu', 'SRV-LOGS', 'grep R-MIRABELLE /var/log/syslog | tail -n 2', [
-    new RegExp(`^${SYSLOG_STAMP} ${dotted(r.servers)} \\d+: R-MIRABELLE: \\d{6}: ${IOS_YEAR_STAMP}: ${CONFIG_I}\\n${SYSLOG_STAMP} ${dotted(r.servers)} \\d+: R-MIRABELLE: \\d{6}: ${IOS_YEAR_STAMP}: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down$`, 'm'),
+    new RegExp(`^${SYSLOG_STAMP} ${GATEWAY} \\d+: R-MIRABELLE: \\d{6}: ${IOS_YEAR_STAMP}: ${CONFIG_I}\\n${SYSLOG_STAMP} ${GATEWAY} \\d+: R-MIRABELLE: \\d{6}: ${IOS_YEAR_STAMP}: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down$`, 'm'),
   ], { advanceMs: 1000 }),
   ios('ch10-gravite-defaut', 'R-MIRABELLE', 'configure terminal\nno logging trap\nend\nshow logging | include Trap', [trapLevel('informational')]),
   ios('ch10-sw-bureau', 'SW-BUREAU', `configure terminal\nlogging host ${s.logs}\nlogging origin-id hostname\nend`, [/: %SYS-5-CONFIG_I: Configured from console by console$/m]),
@@ -275,7 +276,7 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   linux('ch10-commutateurs-vu', 'SRV-LOGS', "grep -E 'SW-(BUREAU|SERVEURS):' /var/log/syslog\nawk '{print $4}' /var/log/syslog | sort | uniq -c", [
     new RegExp(`^${SYSLOG_STAMP} ${dotted(o.switch)} \\d+: SW-BUREAU: \\*\\w{3} [ \\d]\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}: ${CONFIG_I}$`, 'm'),
     new RegExp(`^${SYSLOG_STAMP} ${dotted(s.switch)} \\d+: SW-SERVEURS: \\*\\w{3} [ \\d]\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}: ${CONFIG_I}$`, 'm'),
-    new RegExp(`^ +1 ${dotted(o.switch)}$`, 'm'), new RegExp(`^ +\\d+ ${dotted(r.servers)}$`, 'm'), new RegExp(`^ +1 ${dotted(s.switch)}$`, 'm'),
+    new RegExp(`^ +1 ${dotted(o.switch)}$`, 'm'), new RegExp(`^ +\\d+ ${GATEWAY}$`, 'm'), new RegExp(`^ +1 ${dotted(s.switch)}$`, 'm'),
   ], { advanceMs: 1000 }),
   linux('ch10-pmciscoios', 'SRV-LOGS', `${CISCO_RULESET('"cisco.origine"')}\nss -ulnp | grep ${CISCO_PORT}`, [
     CONFIG_VALID, new RegExp(`^UNCONN +0 +0 +0\\.0\\.0\\.0:${CISCO_PORT} +0\\.0\\.0\\.0:\\* +${COLLECTOR_PROCESS.source}`, 'm'),
@@ -292,7 +293,7 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   linux('ch10-filet', 'SRV-LOGS', CISCO_RULESET('["cisco.origine", "rsyslog.rfc3164"]'), [CONFIG_VALID]),
   ios('ch10-filet-routeur', 'R-MIRABELLE', 'configure terminal\nend', [CONFIGURING], { forbids: [/^%/m] }),
   linux('ch10-filet-vu', 'SRV-LOGS', 'tail -n 1 /var/log/cisco.log', [
-    new RegExp(`^${SYSLOG_STAMP} ${dotted(r.servers)} \\d+: R-MIRABELLE: \\d{6}: ${IOS_YEAR_STAMP}: ${CONFIG_I}$`, 'm'),
+    new RegExp(`^${SYSLOG_STAMP} ${GATEWAY} \\d+: R-MIRABELLE: \\d{6}: ${IOS_YEAR_STAMP}: ${CONFIG_I}$`, 'm'),
   ], { advanceMs: 1000 }),
   ios('ch10-sans-sequence', 'R-MIRABELLE', 'configure terminal\nno service sequence-numbers\nend\nshow running-config | include ^service', [
     /^service timestamps log datetime msec localtime show-timezone year$/m,
@@ -308,7 +309,7 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
     sentTo(CISCO_PORT), /^ {14}3 message lines logged,$/m,
   ]),
   linux('ch10-bilan', 'SRV-LOGS', "grep -c R-MIRABELLE /var/log/cisco.log\nawk '{print $4}' /var/log/cisco.log | sort | uniq -c", [
-    /^2$/m, new RegExp(`^ +1 ${dotted(r.servers)}$`, 'm'), /^ +1 R-MIRABELLE$/m, /^ +1 SW-BUREAU$/m, /^ +1 SW-SERVEURS$/m,
+    /^2$/m, new RegExp(`^ +1 ${GATEWAY}$`, 'm'), /^ +1 R-MIRABELLE$/m, /^ +1 SW-BUREAU$/m, /^ +1 SW-SERVEURS$/m,
   ], { advanceMs: 1000 }),
   administrator('ch11-absente', 'SRV-FICHIERS', 'Get-Command Send-SyslogMessage', [
     /^Get-Command: The term 'Send-SyslogMessage' is not recognized as a name of a cmdlet, function, script file, or executable program\.$/m,

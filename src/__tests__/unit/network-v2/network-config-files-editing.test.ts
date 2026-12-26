@@ -85,7 +85,7 @@ describe('Scénario 6 — édition sécurisée de /etc/hosts avec nano', () => {
 
 describe('Scénario 6 — édition sécurisée de /etc/resolv.conf avec vim', () => {
   it('vérification préalable des permissions : root:root 0644, non modifiable par un utilisateur non privilégié', async () => {
-    const perms = await pc.executeCommand('ls -la /etc/resolv.conf');
+    const perms = await pc.executeCommand('ls -laL /etc/resolv.conf');
     expect(perms).toMatch(/^-rw-r--r--\s+1\s+root\s+root/);
 
     // Attempting the edit as the default unprivileged "user" must NOT
