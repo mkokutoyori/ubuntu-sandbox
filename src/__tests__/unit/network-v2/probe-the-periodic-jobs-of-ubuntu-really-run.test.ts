@@ -51,12 +51,12 @@ describe('the timers of Ubuntu 22.04', () => {
     expect(await run('ls /tmp/once')).toBe('/tmp/once');
   });
 
-  it('are the ten the packages install, with the vendor texts', async () => {
+  it('are the fourteen the packages install, with the vendor texts', async () => {
     const { run } = machine();
-    expect(await run('systemctl list-timers --all | tail -1')).toBe('10 timers listed.');
+    expect(await run('systemctl list-timers --all | tail -1')).toBe('14 timers listed.');
     expect(await run('cat /lib/systemd/system/logrotate.timer')).toContain('OnCalendar=daily\nAccuracySec=1h\nPersistent=true');
     expect(await run('readlink /lib/systemd/system/timers.target.wants/systemd-tmpfiles-clean.timer')).toBe('../systemd-tmpfiles-clean.timer');
-    expect(await run('ls /var/lib/systemd/timers | grep -c stamp-')).toBe('8');
+    expect(await run('ls /var/lib/systemd/timers | grep -c stamp-')).toBe('9');
   });
 
   it('logrotate runs by itself at midnight, and says so in list-timers and in its state file', async () => {

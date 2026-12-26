@@ -21,6 +21,9 @@ export const PACKAGED_FILES: Readonly<Record<string, readonly string[]>> = {
   'apparmor': [
     '/lib/systemd/system/apparmor.service',
   ],
+  'apport': [
+    '/lib/systemd/system/apport-autoreport.service', '/lib/systemd/system/apport-autoreport.timer',
+  ],
   'apt': [
     '/lib/systemd/system/apt-daily-upgrade.service', '/lib/systemd/system/apt-daily-upgrade.timer', '/lib/systemd/system/apt-daily.service',
     '/lib/systemd/system/apt-daily.timer', '/usr/lib/apt/apt.systemd.daily',
@@ -184,10 +187,17 @@ export const PACKAGED_FILES: Readonly<Record<string, readonly string[]>> = {
     '/lib/systemd/systemd', '/lib/systemd/systemd-journald', '/lib/systemd/systemd-logind', '/lib/systemd/systemd-networkd',
     '/lib/systemd/systemd-resolved', '/usr/lib/sysctl.d/50-pid-max.conf',
   ],
+  'ubuntu-pro-client': [
+    '/lib/systemd/system/ua-timer.service', '/lib/systemd/system/ua-timer.timer',
+  ],
   'ufw': [
     '/etc/default/ufw', '/etc/logrotate.d/ufw', '/etc/rsyslog.d/20-ufw.conf', '/etc/ufw/sysctl.conf', '/lib/systemd/system/ufw.service',
     '/lib/ufw/ufw-init', '/usr/share/ufw/iptables/after.rules', '/usr/share/ufw/iptables/after6.rules', '/usr/share/ufw/iptables/before.rules',
     '/usr/share/ufw/iptables/before6.rules', '/usr/share/ufw/iptables/user.rules', '/usr/share/ufw/iptables/user6.rules',
+  ],
+  'update-notifier-common': [
+    '/lib/systemd/system/update-notifier-download.service', '/lib/systemd/system/update-notifier-download.timer',
+    '/lib/systemd/system/update-notifier-motd.service', '/lib/systemd/system/update-notifier-motd.timer',
   ],
   'util-linux': [
     '/sbin/fstrim',

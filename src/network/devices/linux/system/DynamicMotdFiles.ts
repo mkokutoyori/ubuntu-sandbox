@@ -65,6 +65,8 @@ export const LOGIN_MESSAGE_FILES: readonly PackagedFile[] = [
 ];
 
 export const UPDATE_NOTIFIER_FILES: readonly PackagedFile[] = [
+  { path: '/usr/share/update-notifier/package-data-downloads-failed', mode: 0o644, content: "Priority: High\nName: Failure to download extra data files\nTerminal: True\nCommand: pkexec /usr/lib/update-notifier/package-data-downloader\nDescription:\n The following packages requested additional data downloads after package\n installation, but the data could not be downloaded or could not be\n processed.\n .\n .\n   $packages\n .\n .\n The download will be attempted again later, or you can try the download\n again now.  Running this command requires an active Internet connection.\n" },
+  { path: '/usr/share/update-notifier/package-data-downloads-failed-permanently', mode: 0o644, content: "Priority: High\nName: Data files for some packages could not be downloaded\nDescription: \n The following packages requested additional data downloads after package\n installation, but the data could not be downloaded or could not be\n processed.\n .\n .\n   $packages\n .\n .\n This is a permanent failure that leaves these packages unusable on your\n system.  You may need to fix your Internet connection, then remove and\n reinstall the packages to fix this problem.\n" },
   { path: '/etc/update-motd.d/90-updates-available', mode: 0o755, content: [
     '#!/bin/sh',
     '',

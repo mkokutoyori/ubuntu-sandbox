@@ -243,7 +243,7 @@ import { runWall, type WallHost } from './terminal/Wall';
 import { runExpiry, type ShadowAgeRecord } from './iam/ShadowAge';
 import { runUnixChkpwd } from './pam/UnixChkpwd';
 import { applySysctlDirectoriesAtBoot } from './commands/net/Sysctl';
-import { capabilitiesFromText, stateToFileCapabilities } from './security/FileCapabilities';
+import { capabilitiesFromText, permitsCapability, stateToFileCapabilities } from './security/FileCapabilities';
 import { isExpired } from './iam/ShadowAge';
 import type { PamVerdict, ShadowToolResult, ToolInput } from './shadow/AccountSession';
 import type { PasswordDialogueRequest } from './shadow/Passwd';
@@ -951,7 +951,7 @@ const EXTRAUSERS_SHADOW = '/var/lib/extrausers/shadow';
 const SETUID_DROPPING_SHELLS: ReadonlySet<string> = new Set(['bash', 'sh', 'dash', 'rbash']);
 
 const FILE_CAPABILITY_BINARIES: readonly (readonly [string, string])[] = [
-  ['/usr/bin/ping', 'cap_net_raw+ep'], ['/usr/bin/mtr-packet', 'cap_net_raw+ep'],
+  ['/usr/bin/ping', 'cap_net_raw+ep'], ['/usr/bin/arping', 'cap_net_raw+ep'], ['/usr/bin/mtr-packet', 'cap_net_raw+ep'],
 ];
 
 /** Map the short process state code to the long name procfs prints in
@@ -2744,6 +2744,7 @@ export class LinuxCommandExecutor {
     this.bus = bus;
     this.attachedDeviceId = deviceId;
     this.processMgr.attachBus(bus, deviceId);
+    this.serviceMgr.setConditionHost(() => managerConditionHost(this, this.serviceMgr.managerEnvironment()));
     this.serviceMgr.attachBus(bus, deviceId);
     this.userMgr.attachBus(bus, deviceId);
     this.supervisor?.dispose();
@@ -4460,8 +4461,10 @@ export class LinuxCommandExecutor {
     return this.portBindingPolicy === null || this.portBindingPolicy.permits(port, { uid });
   }
 
-  holdsCapability(capability: LinuxCapability): boolean {
-    return holdsCapability(this.privilegeActor(), capability);
+  holdsCapability(capability: LinuxCapability, program?: string): boolean {
+    if (holdsCapability(this.privilegeActor(), capability)) return true;
+    const granted = program === undefined ? null : this.vfs.fileCapabilitiesOf(program);
+    return granted !== null && permitsCapability(granted, capability);
   }
 
   private privilegeActor(): PrivilegeActor {
@@ -5728,7 +5731,6 @@ export class LinuxCommandExecutor {
       kernelRelease: () => this.identity.kernel.release,
       architecture: () => systemdArchitecture(this.identity.kernel.machine),
     }));
-    this.serviceMgr.setConditionHost(() => managerConditionHost(this, this.serviceMgr.managerEnvironment()));
     const memoryBytes = this.hardware.memory.totalKib * 1024;
     const maximumTasks = (): number => {
       const limitIn = (file: string): number => Number(this.vfs.readFile(`/proc/sys/kernel/${file}`)?.trim() ?? NaN);

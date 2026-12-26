@@ -74,6 +74,7 @@ import { TimeZone } from '../core/time/TimeZone';
 import { readSshdConfig } from '../protocols/ssh/server/SshdConfigText';
 import { tracerouteHostOf, type TracerouteHost } from './linux/commands/net/Traceroute';
 import { pingHostOf, type PingHost, type PingTiming } from './linux/commands/net/Ping';
+import { arpingHostOf, type ArpingHost } from './linux/commands/net/Arping';
 import { EndHost, ARP_MCAST_SOLICIT, ARP_RETRANS_TIME_MS, type PingResult, type ARPEntry, type HostRouteEntry, type HostPolicyRule, type TraceProbeMethod, type TraceSocketOptions, type EchoOptions, type Echo6Options, type EchoRoute, type TcpExchangeSocketOptions, type RouterAdvertisementAcceptance, type DnsExchange, type UdpDelivery, type SealedDatagram, type OpenedDatagram } from './EndHost';
 import { classifyIpv4Destination } from '@/network/layers/internet/InternetLayer';
 import { LacpAgent } from '@/network/lacp/LacpAgent';
@@ -637,6 +638,8 @@ export abstract class LinuxMachine extends EndHost
   protected override get ipv6FragmentHighThresholdBytes(): number {
     return this.ipv6Settings.fragmentHighThresholdBytes;
   }
+  mayBindAddress(address: IPAddress): boolean { return this.isLocalAddress(address) || this.ipv4Settings.bindsNonlocal; }
+
   getKernelIpFacts(): KernelIpFacts { return this.ipv4Settings.kernelIpFacts(this.ipForwardEnabled); }
   protected override dhcpIpEmission(): DhcpIpEmission { return ISC_DHCP_EMISSION; }
   protected override get defaultHopLimit(): number { return 64; }
@@ -1097,6 +1100,7 @@ export abstract class LinuxMachine extends EndHost
     seedMacchangerLists(this.executor.vfs);
     seedWireGuardTools(this.executor.vfs);
     this.executor.serviceMgr.daemonReload();
+    this.executor.serviceMgr.retestDeclinedUnits();
     this.initApache();
     this.executor.netConfig.seedDefaults(this.getPortNames().filter(n => n !== 'lo'));
     this.wireNetworkConfigLifecycle();
@@ -1673,6 +1677,10 @@ export abstract class LinuxMachine extends EndHost
 
   netSnmpToolHost(): NetSnmpHost {
     return linuxNetSnmpHost(this.buildCommandContext(false, 'snmpdelta'));
+  }
+
+  arpingHostInSession(session: LinuxShellSession, timing: Pick<PingTiming, 'sleep'>): ArpingHost {
+    return this.sessionSwap.withinSync(session, () => arpingHostOf(this.buildCommandContext(), timing), { capture: false });
   }
 
   pingHostInSession(session: LinuxShellSession, timing: PingTiming): PingHost {
@@ -5990,12 +5998,7 @@ export abstract class LinuxMachine extends EndHost
       clearARPTable: (): void => {
         this.clearARPTable();
       },
-      sendGratuitousArp: (iface: string, ip: IPAddress, mode: 'request' | 'reply'): boolean => {
-        return this.sendGratuitousArp(iface, ip, mode);
-      },
-      probeArp: (iface: string, target: IPAddress, timeoutMs: number): Promise<MACAddress | null> => {
-        return this.probeArp(iface, target, timeoutMs);
-      },
+      openArpSocket: (iface, receive) => this.openArpSocket(iface, receive),
       hasRoute: (target: IPAddress): boolean => {
         return this.hasRouteOrLocal(target);
       },
@@ -6067,6 +6070,7 @@ export abstract class LinuxMachine extends EndHost
       canTraceTo: (target: IPAddress, socket: TraceSocketOptions): boolean => this.canTraceTo(target, socket),
       canTraceTo6: (target: IPv6Address, socket: TraceSocketOptions): boolean => this.canTraceTo6(target, socket),
       isLocalAddress: (ip: IPAddress): boolean => this.isLocalAddress(ip),
+      mayBindAddress: (ip: IPAddress): boolean => this.mayBindAddress(ip),
       isLocalAddress6: (ip: IPv6Address): boolean => this.isLocalAddress6(ip),
       sendUdpProbe: (
         target: IPAddress, destinationPort: number, sourcePort: number,

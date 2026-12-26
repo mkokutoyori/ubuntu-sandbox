@@ -234,7 +234,9 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   lid: '/usr/sbin/lid', conntrack: '/usr/sbin/conntrack',
   vsftpd: '/usr/sbin/vsftpd',
   'fail2ban-client': '/usr/bin/fail2ban-client', ufw: '/usr/sbin/ufw',
-  'unattended-upgrade': '/usr/bin/unattended-upgrade', 'apt-helper': '/usr/lib/apt/apt-helper', 'apt-check': '/usr/lib/update-notifier/apt-check', 'systemd-user-sessions': '/lib/systemd/systemd-user-sessions',
+  'unattended-upgrade': '/usr/bin/unattended-upgrade', 'apt-helper': '/usr/lib/apt/apt-helper', 'apt-check': '/usr/lib/update-notifier/apt-check',
+  'package-data-downloader': '/usr/lib/update-notifier/package-data-downloader', 'do-release-upgrade': '/usr/bin/do-release-upgrade',
+  'check-new-release': '/usr/lib/ubuntu-release-upgrader/check-new-release', 'systemd-user-sessions': '/lib/systemd/systemd-user-sessions',
   // The two HTTP servers and their control tool. They are here for two
   // reasons that meet: their systemd units name these paths in
   // `ExecStart` (§F5.10 judges a service on the existence of its
