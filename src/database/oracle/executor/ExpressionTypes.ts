@@ -3,6 +3,7 @@ import { oracleChar, oracleClob, oracleDate, oracleNumber, oracleVarchar2, parse
 import type { CaseExpr, Expression, FunctionCallExpr, IdentifierExpr, LiteralExpr, SelectStatement } from '../../engine/parser/ASTNode';
 import { dateFormatLength } from '../functions/dateFormatModel';
 import { numberFormatLength } from '../functions/numberFormatModel';
+import { AGGREGATED_XML, XML_CALLS, XML_TYPED_CALLS } from '../xml/XmlFunctions';
 import { isAggregateFunction } from '../functions/aggregateFunctions';
 import { STATISTICAL_AGGREGATES } from '../functions/statisticalAggregates';
 import { BINARY_FLOATING_CONSTANTS } from '../functions/binaryFloating';
@@ -84,7 +85,7 @@ const NUMBER_RESULT_FUNCTIONS: ReadonlySet<string> = new Set([
   'REGR_COUNT', 'APPROX_COUNT_DISTINCT', 'BIN_TO_NUM', 'LENGTHC', 'TIMESTAMP_TO_SCN',
 ]);
 
-const OPERAND_TYPED_NUMBER_FUNCTIONS: ReadonlySet<string> = new Set(['SUM', 'AVG', 'ABS', 'CEIL', 'FLOOR', 'SQRT', 'EXP', 'LN', 'SIGN', 'MOD', 'POWER', 'NANVL']);
+const OPERAND_TYPED_NUMBER_FUNCTIONS: ReadonlySet<string> = new Set(['SUM', 'AVG', 'ABS', 'CEIL', 'FLOOR', 'SQRT', 'EXP', 'LN', 'SIGN', 'MOD', 'REMAINDER', 'POWER', 'NANVL']);
 
 const ARGUMENT_TYPED_FUNCTIONS: ReadonlySet<string> = new Set(['MIN', 'MAX', 'ANY_VALUE', 'MEDIAN', 'LAG', 'LEAD', 'FIRST_VALUE', 'LAST_VALUE', 'NTH_VALUE', 'STATS_MODE']);
 
@@ -189,7 +190,7 @@ function isConstant(expr: Expression): boolean {
     case 'FunctionCall': {
       const name = expr.name.toUpperCase();
       return expr.schema === undefined && expr.over === undefined && expr.withinGroup === undefined
-        && !isAggregateFunction(name) && !CONTEXT_FUNCTIONS.has(name) && expr.args.every(isConstant);
+        && !XML_CALLS.has(name) && !isAggregateFunction(name) && !CONTEXT_FUNCTIONS.has(name) && expr.args.every(isConstant);
     }
     default: return false;
   }
@@ -273,6 +274,7 @@ class ExpressionTyper {
   }
 
   private literalType(expr: LiteralExpr): ColumnDataType {
+    if (expr.aggregatedXml === true) return { ...parseOracleType('XMLTYPE'), name: AGGREGATED_XML };
     switch (expr.dataType) {
       case 'number': return expr.binaryFloating ? parseOracleType(expr.binaryFloating) : oracleNumber();
       case 'string': return oracleChar(encoder.encode(String(expr.value)).length);
@@ -411,6 +413,8 @@ class ExpressionTyper {
     const args = expr.args;
     const argType = (index: number): ColumnDataType => (args[index] === undefined ? oracleVarchar2(0) : this.typeOf(args[index]));
     if (expr.schema === undefined && CLOB_PRESERVING_FUNCTIONS.has(name) && args[0] !== undefined && argType(0).baseType === 'CLOB') return argType(0);
+    if (XML_TYPED_CALLS.has(name) || (expr.schema?.toUpperCase() === 'DBMS_XMLGEN' && name === 'GETXMLTYPE')) return parseOracleType('XMLTYPE');
+    if (expr.schema?.toUpperCase() === 'DBMS_XMLGEN') return parseOracleType(name === 'CONVERT' ? 'VARCHAR2' : 'CLOB');
     if (expr.schema?.toUpperCase() === 'DBMS_LOB' && name === 'SUBSTR') return oracleVarchar2(EXTENDED_VARCHAR2_BYTES);
     if (expr.schema?.toUpperCase() === 'UTL_RAW' && (name === 'CONCAT' || name === 'REVERSE' || name === 'SUBSTR')) return parseOracleType('RAW', 2000);
     if (CLOCK_TIMESTAMP_FUNCTIONS.has(name) && expr.schema === undefined) {
@@ -431,7 +435,7 @@ class ExpressionTyper {
       const type = ordered === undefined ? oracleNumber() : this.typeOf(ordered.expr);
       return isNumeric(type) ? numericResult([type]) : type;
     }
-    if (OPERAND_TYPED_NUMBER_FUNCTIONS.has(name)) return numericResult([argType(0)]);
+    if (OPERAND_TYPED_NUMBER_FUNCTIONS.has(name)) return numericResult(name === 'MOD' || name === 'REMAINDER' ? args.map((_arg, index) => argType(index)) : [argType(0)]);
     if (NUMBER_RESULT_FUNCTIONS.has(name)) return oracleNumber();
     if (STATISTICAL_AGGREGATES.has(name)) return numericResult(args.map((_arg, index) => argType(index)));
     if (DATE_RESULT_FUNCTIONS.has(name)) return oracleDate();
@@ -479,6 +483,19 @@ class ExpressionTyper {
       }
       case 'REGEXP_REPLACE':
         return characterType(MAX_VARCHAR2_BYTES, false, inCharacters(argType(0)));
+      case 'XMLSERIALIZE': {
+        const target = expr.xml?.targetType;
+        return target === undefined ? parseOracleType('CLOB') : parseOracleType(target.name);
+      }
+      case 'XMLCAST': return parseOracleType(expr.xml!.targetType!.name, expr.xml!.targetType!.precision, expr.xml!.targetType!.scale);
+      case 'XMLTYPE.GETCLOBVAL': return parseOracleType('CLOB');
+      case 'XMLTYPE.EXISTSNODE':
+      case 'XMLTYPE.GETNUMBERVAL':
+      case 'XMLTYPE.ISFRAGMENT':
+      case 'XMLISVALID': return oracleNumber();
+      case 'XMLTYPE.GETSTRINGVAL':
+      case 'XMLTYPE.GETROOTELEMENT':
+      case 'EXTRACTVALUE': return varchar2(MAX_VARCHAR2_BYTES);
       case 'DUMP':
       case 'LISTAGG':
       case 'JSON_ARRAYAGG':

@@ -42,7 +42,7 @@ const DATE_UNITS: ReadonlySet<string> = new Set([
 ]);
 
 function requireDateUnit(unitArg: string): string {
-  const unit = unitArg.toUpperCase();
+  const unit = unitArg.toUpperCase().replace(/^FM/, '');
   if (!DATE_UNITS.has(unit)) throw oracleFailure(ORACLE_ERRORS.ORA_01821);
   return unit;
 }

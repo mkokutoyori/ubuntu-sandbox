@@ -497,6 +497,7 @@ export class QueryResultRenderer {
         if (col.dataType?.baseType === 'BOOLEAN') width = BOOLEAN_DISPLAY_WIDTH;
         if (isLong) width = this.settings.longChunkSize ?? 80;
         if (col.dataType?.baseType === 'BLOB') width = BLOB_DISPLAY_WIDTH;
+        if (col.dataType?.baseType === 'XMLTYPE') width = this.settings.linesize;
         if (numeric && !columnFormat) width = Math.max(headerWidth, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
         if (numeric && columnFormat) width = Math.max(headerWidth, this.formatWithModel(0, columnFormat)?.length ?? 0);
         if (isDate && !columnFormat) width = this.dateDisplayWidth();

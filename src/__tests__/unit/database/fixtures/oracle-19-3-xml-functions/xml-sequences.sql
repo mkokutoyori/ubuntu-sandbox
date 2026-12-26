@@ -1,0 +1,20 @@
+set lines 170 pages 100 define off
+create table system.zx (id number, x xmltype);
+insert into system.zx values (1, xmltype('<a><b>1</b><b>2</b></a>'));
+insert into system.zx values (2, xmltype('<a><b>3</b></a>'));
+insert into system.zx values (3, null);
+select value(t) v from table(xmlsequence(extract(xmltype('<a><b>1</b><b>2</b></a>'), '/a/b'))) t;
+select column_value from table(xmlsequence(extract(xmltype('<a><b>1</b><b>2</b></a>'), '/a/b')));
+select z.id, extractvalue(value(t), '/b') b from system.zx z, table(xmlsequence(extract(z.x, '/a/b'))) t order by 1, 2;
+select z.id, t.column_value.getstringval() b from system.zx z, table(xmlsequence(z.x.extract('/a/b'))) t;
+select z.id, extractvalue(value(t), '/b') b from system.zx z, table(xmlsequence(extract(z.x, '/a/b')))(+) t order by 1, 2;
+select count(*) from table(xmlsequence(extract(xmltype('<a/>'), '/a/b')));
+select count(*) from table(xmlsequence(null));
+select extract(column_value, '/b/text()') from table(xmlsequence(extract(xmltype('<a><b>1</b><b>2</b></a>'), '/a/b')));
+select xmlsequence(xmltype('<a/>')) from dual;
+select * from table(xmlsequence(extract(xmltype('<a><b>1</b><b>2</b></a>'), '/a/b'))) t;
+select value(t).extract('/b/text()').getnumberval() n from table(xmlsequence(extract(xmltype('<a><b>1</b><b>2</b></a>'), '/a/b'))) t;
+select * from xmltable('/r' passing xmltype('<r><i>x</i></r>') columns i varchar2(5), i varchar2(5));
+select i from xmltable('/r' passing xmltype('<r><i>x</i></r>') columns i varchar2(5), i varchar2(5));
+select 1 from xmltable('/r' passing xmltype('<r><i>x</i></r>') columns i varchar2(5), i varchar2(5));
+drop table system.zx purge;

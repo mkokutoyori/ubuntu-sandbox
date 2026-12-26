@@ -1,0 +1,32 @@
+select remainder(5,0) from dual
+       *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+
+
+
+REMAINDER(NULL,0)
+-----------------
+
+
+
+	 X	    Y	       Z	  T	     U		V
+---------- ---------- ---------- ---------- ---------- ----------
+       Nan	  Nan	       5	 -2	   1.5	 5.0E+000
+
+
+	 A	    B	       C	  D
+---------- ---------- ---------- ----------
+	 1	    0	       1	  0
+
+begin dbms_output.put_line(remainder(5,0)); end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error
+ORA-06512: at line 1
+
+
+5
+
+PL/SQL procedure successfully completed.
+

@@ -10,7 +10,7 @@ export function relationColumns(db: OracleDatabase, executor: OracleExecutor | n
     return tableMeta.columns.filter(c => !c.invisible).map(c => ({
       name: c.name,
       nullable: c.dataType.nullable !== false,
-      type: c.dataType.name,
+      type: c.dataType.name.toUpperCase() === 'XMLTYPE' ? 'XMLTYPE STORAGE BINARY' : c.dataType.name,
       precision: c.dataType.precision,
       scale: c.dataType.scale,
       charSemantics: c.dataType.charSemantics,

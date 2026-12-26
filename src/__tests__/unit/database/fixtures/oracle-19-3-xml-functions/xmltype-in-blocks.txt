@@ -1,0 +1,59 @@
+<a><b>1</b><b>2</b></a>
+2
+0
+31
+<k>1</k>
+k
+9
+4
+declare
+*
+ERROR at line 1:
+ORA-31011: XML parsing failed
+ORA-19202: Error occurred in XML processing
+LPX-00007: unexpected end-of-file encountered
+ORA-06512: at "SYS.XMLTYPE", line 310
+ORA-06512: at line 18
+
+
+-31011
+
+PL/SQL procedure successfully completed.
+
+
+Table created.
+
+1:<a>
+  <b>1</b>
+</a>
+
+
+PL/SQL procedure successfully completed.
+
+
+	ID
+----------
+X
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+	 1
+<a>
+  <b>1</b>
+</a>
+
+
+
+Y
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+<a>
+  <b/>
+</a>
+
+
+
+	 Y	    Z
+---------- ----------
+	11	   11
+
+
+Table dropped.
+

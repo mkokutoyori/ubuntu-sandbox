@@ -1,0 +1,172 @@
+select power(a1 => 1, a2 => 2) from dual
+       *
+ERROR at line 1:
+ORA-00909: invalid number of arguments
+
+
+select add_months(a1 => 1, a2 => 2) from dual
+       *
+ERROR at line 1:
+ORA-00909: invalid number of arguments
+
+
+select months_between(a1 => 1, a2 => 2) from dual
+       *
+ERROR at line 1:
+ORA-00909: invalid number of arguments
+
+
+
+REMAINDER(A1=>1,A2=>2)
+----------------------
+		     1
+
+select nullif(a1 => 1, a2 => 2) from dual
+       *
+ERROR at line 1:
+ORA-00909: invalid number of arguments
+
+
+select atan2(a1 => 1, a2 => 2) from dual
+       *
+ERROR at line 1:
+ORA-00909: invalid number of arguments
+
+
+select bitand(a1 => 1, a2 => 2) from dual
+       *
+ERROR at line 1:
+ORA-00909: invalid number of arguments
+
+
+select log(a1 => 1, a2 => 2) from dual
+       *
+ERROR at line 1:
+ORA-00909: invalid number of arguments
+
+
+select next_day(a1 => 1, a2 => 2) from dual
+       *
+ERROR at line 1:
+ORA-00909: invalid number of arguments
+
+
+select new_time(a1 => 1, a2 => 2, a3 => 3) from dual
+       *
+ERROR at line 1:
+ORA-00909: invalid number of arguments
+
+
+select translate(a1 => 1, a2 => 2, a3 => 3) from dual
+       *
+ERROR at line 1:
+ORA-00909: invalid number of arguments
+
+
+select sign(a1 => 1) from dual
+               *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select abs(a1 => 1) from dual
+              *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select last_day(a1 => 1) from dual
+                   *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select length(a1 => 1) from dual
+                 *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select chr(a1 => 1) from dual
+              *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select substr(a1 => 1, a2 => 2) from dual
+                 *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select instr(a1 => 1, a2 => 2) from dual
+                *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select replace(a1 => 1, a2 => 2, a3 => 3) from dual
+                  *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select lpad(a1 => 1, a2 => 2) from dual
+               *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select round(a1 => 1, a2 => 2) from dual
+                *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select trunc(a1 => 1, a2 => 2) from dual
+                *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select to_date(a1 => 1, a2 => 2) from dual
+                  *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select sys_context(a1 => 1, a2 => 2) from dual
+                      *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select regexp_substr(a1 => 1, a2 => 2) from dual
+                        *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select hextoraw(a1 => 1) from dual
+                   *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+
+NANVL(A1=>1,A2=>2)
+------------------
+		 1
+
+select width_bucket(a1 => 1, a2 => 2, a3 => 3, a4 => 4) from dual
+       *
+ERROR at line 1:
+ORA-00909: invalid number of arguments
+
+
+select least(a1 => 1, a2 => 2) from dual
+                *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+

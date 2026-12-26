@@ -9,6 +9,7 @@
  */
 
 
+import { moduloOf, remainderOf } from './exactDivision';
 import { backtraceLine } from '../plsql/PlsqlException';
 import { isReservedSysPackage } from '../naming/SysPackages';
 import { MAX_FRACTIONAL_PRECISION, parseNamedTimeZone, withFractionalPrecision } from '../time/OracleTimeZone';
@@ -314,17 +315,14 @@ export class ScalarFunctionEvaluator {
         const base = this.wallDate(args[0]);
         return base ? formatDate(newTime(base, String(args[1]), String(args[2]))) : null;
       }
-      // Oracle: MOD(n, 0) returns n (not NaN); REMAINDER(n, 0) is NULL.
       case 'MOD': {
         if (args[0] == null || args[1] == null) return null;
-        const divisor = Number(args[1]);
-        return divisor === 0 ? Number(args[0]) : Number(args[0]) % divisor;
+        return moduloOf(Number(args[0]), Number(args[1]));
       }
       case 'REMAINDER': {
         if (args[0] == null || args[1] == null) return null;
-        const n = Number(args[0]);
-        const divisor = Number(args[1]);
-        return divisor === 0 ? null : n - Math.round(n / divisor) * divisor;
+        if (Number(args[1]) === 0 && expr.args.some(argument => binaryFloatingTypeOf(this.host.expressionType(argument, columns)) !== null)) return NaN;
+        return this.atFunction(expr, () => remainderOf(Number(args[0]), Number(args[1])));
       }
       case 'SIGN': return args[0] != null ? Math.sign(Number(args[0])) : null;
       // Oracle: GREATEST/LEAST return NULL when ANY argument is NULL.

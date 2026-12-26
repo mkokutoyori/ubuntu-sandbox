@@ -1,4 +1,5 @@
 
+import { XML_METHODS, xmlMethod, xmlRoutine } from '../xml/XmlFunctions';
 import { blockCompilationMessage } from './blockCompilationMessage';
 import { compileDynamicBlock, unterminatedBlock } from './index';
 import { blockWithVariables, isPlaceholderVariable } from './placeholders';
@@ -27,6 +28,7 @@ import type { PackageRuntimeHandle } from './PackageUnit';
 import { createDefaultSqlFunctionRegistry, EXTENDED_SQL_FUNCTION_NAMES, type SqlFunctionContext } from '../functions';
 import { RawValue, rawCell } from '../functions/RawValue';
 import { parseNumberModel } from '../functions/numberFormatModel';
+import { moduloOf } from '../functions/exactDivision';
 import { roundNumber, truncateNumber } from '../functions/numericFunctions';
 import { likeRegExp } from '../functions/likePattern';
 import { extractField } from '../functions/dateArithmetic';
@@ -1650,6 +1652,9 @@ export class PlsqlInterpreter {
     const colMethod = this.tryCollectionMethodExpr(name, args, scope);
     if (colMethod.handled) return colMethod.value;
 
+    const xmlValue = this.xmlRoutineCall(up, args, scope);
+    if (xmlValue !== undefined) return xmlValue;
+
     const ct = this.findCollectionType(scope, up);
     if (ct) {
       const coll = new PlsqlCollection(up, ct.form === 'varray' ? 'varray' : 'table', ct.limit);
@@ -1689,6 +1694,18 @@ export class PlsqlInterpreter {
     const r = this.host.runSql(`SELECT ${up}(${argLits}) FROM DUAL`);
     if (r.isQuery && r.rows.length) return r.rows[0][0];
     throw new PlsqlException('USER_DEFINED', 6550, `PLS-00201: identifier '${up}' must be declared`);
+  }
+
+  private xmlRoutineCall(up: string, args: CallArg[], scope: Scope): PlsqlValue | undefined {
+    const values = (): CellValue[] => args.map(argument => this.toCellArgument(this.evalExpr(argument.value, scope), true));
+    if (up === 'XMLTYPE' || up === 'XMLTYPE.CREATEXML') return args.length === 0 ? undefined : xmlRoutine('XMLTYPE', values()) as PlsqlValue;
+    const method = up.slice(up.lastIndexOf('.') + 1);
+    if (!XML_METHODS.has(method) || method === up) return undefined;
+    if (up === xmlMethod(method)) return xmlRoutine(up, values()) as PlsqlValue;
+    const [variable, ...fields] = up.slice(0, -method.length - 1).split('.');
+    if (!scope.findSlot(variable)) return undefined;
+    const receiver = this.evalExpr(fields.reduce<Expr>((object, field) => ({ kind: 'member', object, name: field }), { kind: 'ident', name: variable }), scope);
+    return xmlRoutine(xmlMethod(method), [this.toCellArgument(receiver, true), ...values()]) as PlsqlValue;
   }
 
   private callUtlFile(name: string, args: CallArg[], scope: Scope): PackageOutcome {
@@ -1948,6 +1965,7 @@ export class PlsqlInterpreter {
     const impl = this.sqlFunctions.resolve(up);
     if (!impl) return null;
     const cellArgs = args.map(a => this.toCellArgument(this.evalExpr(a.value, scope), preserveValues));
+    if (up === 'REMAINDER' && cellArgs[0] !== null && Number(cellArgs[1] ?? 1) === 0) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error');
     return { handled: true, value: impl(cellArgs, this.sqlFunctionContext()) as PlsqlValue };
   }
 
@@ -2027,7 +2045,7 @@ export class PlsqlInterpreter {
       case '-': return ln - rn;
       case '*': return ln * rn;
       case '/': if (rn === 0) throw new PlsqlException('ZERO_DIVIDE', 1476, 'ORA-01476: divisor is equal to zero'); return ln / rn;
-      case 'MOD': return rn === 0 ? ln : ln % rn;
+      case 'MOD': return moduloOf(ln, rn);
       case '**': return Math.pow(ln, rn);
     }
     return null;

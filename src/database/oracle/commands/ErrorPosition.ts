@@ -368,6 +368,13 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
   const storedFrame = [...message.matchAll(/\nORA-06512: at "(?!SYS\.)[\w$#]+\.([\w$#]+)", line \d+/g)].pop();
   if (storedFrame !== undefined) return firstWord(sql, storedFrame[1]);
   switch (code) {
+    case '19025':
+    case '19032':
+    case '31011':
+    case '64464': {
+      const written = afterKeyword(sql, /^\s*(?:insert\s+into|update)\s+(?:(?:"[^"]+"|[\w$#]+)\.)?((?:"[^"]+"|[\w$#]+))/i);
+      return written ?? afterKeyword(sql, /\bfrom\s+(?:(?:"[^"]+"|[\w$#]+)\.)?((?:"[^"]+"|[\w$#]+))/i);
+    }
     case '00904': {
       const reported = /^ORA-00904: ("[^"]+"(?:\."[^"]+")?)/.exec(message)?.[1];
       if (reported === undefined) return null;

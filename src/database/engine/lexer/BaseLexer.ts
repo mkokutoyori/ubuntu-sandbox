@@ -291,7 +291,7 @@ export abstract class BaseLexer {
       this.advance(); this.advance();
       return { type: TokenType.COMPARISON_OP, value: '<>', position: pos };
     }
-    if (ch === '!' && next === '=') {
+    if ((ch === '!' || ch === '^') && next === '=') {
       this.advance(); this.advance();
       return { type: TokenType.COMPARISON_OP, value: '!=', position: pos };
     }
