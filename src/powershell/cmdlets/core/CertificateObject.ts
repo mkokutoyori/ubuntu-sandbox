@@ -14,11 +14,12 @@ const USAGE_NAMES: Readonly<Record<string, readonly [string, string]>> = {
 export function certificateObject(info: StoredCertificateInfo, parentPath: string): Record<string, PSValue> {
   return {
     Thumbprint: info.thumbprint, Subject: windowsDistinguishedName(info.subject), Issuer: windowsDistinguishedName(info.issuer),
-    NotBefore: new Date(info.notBefore).toISOString(), NotAfter: new Date(info.notAfter).toISOString(),
+    NotBefore: new Date(info.notBefore) as unknown as PSValue, NotAfter: new Date(info.notAfter) as unknown as PSValue,
+    HasPrivateKey: info.hasPrivateKey,
     EnhancedKeyUsageList: (info.enhancedKeyUsage ?? []).map((usage) => {
       const [name, oid] = USAGE_NAMES[usage] ?? [usage, usage];
       return { FriendlyName: name, ObjectId: oid };
     }) as unknown as PSValue,
-    PSParentPath: parentPath,
+    PSPath: `${parentPath}\\${info.thumbprint}`, PSParentPath: parentPath, PSChildName: info.thumbprint,
   };
 }

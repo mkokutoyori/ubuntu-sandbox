@@ -242,7 +242,7 @@ export class BitLockerVolumes {
       if (state === null) continue;
       if (state.awaitingHardwareTest && state.protectors.some(protector => TPM_BASED.has(protector.type))) this.startEncrypting(state);
       if (letter !== SYSTEM_LETTER && state.protectors.length > 0 && state.suspendedRestarts === undefined && this.holdsCiphertext(state)) {
-        state.locked = !(state.autoUnlock && this.systemIsProtected());
+        state.locked = !(state.autoUnlock && this.systemHoldsKeys());
       }
       if (state.suspendedRestarts !== undefined && state.suspendedRestarts > 0) {
         state.suspendedRestarts -= 1;
@@ -322,6 +322,11 @@ export class BitLockerVolumes {
   }
 
   private systemIsProtected(): boolean { return this.isProtected(this.settled(SYSTEM_LETTER)); }
+
+  private systemHoldsKeys(): boolean {
+    const system = this.settled(SYSTEM_LETTER);
+    return system !== null && this.holdsCiphertext(system);
+  }
 
   private anyAutoUnlock(): boolean { return [...this.volumes.values()].some(state => state.autoUnlock === true); }
 

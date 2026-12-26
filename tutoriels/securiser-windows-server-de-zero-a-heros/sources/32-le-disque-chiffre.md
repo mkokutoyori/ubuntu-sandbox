@@ -161,7 +161,7 @@ Et vérifions la seule chose qui compte, un vrai redémarrage :
 
 {{step:ch32-apres}}
 
-Les deux disques sont chiffrés, `D:` s'est ouvert tout seul, et le fichier est là. `ExternalKey` est la clé rangée sur `C:`.
+Les deux disques sont chiffrés, `D:` s'est ouvert tout seul (`AutoUnlock Enabled` vaut `True`), et le fichier est là.
 
 ### Avant de toucher au matériel
 

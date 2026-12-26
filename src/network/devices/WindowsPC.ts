@@ -188,7 +188,7 @@ import type { TranscriptPort } from './windows/TranscriptPort';
 import { WindowsShellSession } from './windows/shell/WindowsShellSession';
 import { WindowsUserManager, domainAccountNames, isSystemAccount, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
 import { WindowsSecurityAudit } from './windows/WindowsSecurityAudit';
-import { accountNameOf } from './windows/PrincipalName';
+import { accountNameOf, principalKeyAmong, type PrincipalKey } from './windows/PrincipalName';
 import { createAuditIdentity, SYSTEM_SID, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
 import { NTLM_NETWORK_LOGON, type WindowsLogonDetails } from './windows/events';
 import { WindowsSecurityAuditProjection, type FirewallStartState } from './windows/WindowsSecurityAuditProjection';
@@ -305,6 +305,7 @@ import { expandTokenIdentity, logonDomainUser, lookupDomainSession, lookupDomain
 import { pullGroupPolicy } from './windows/domain/GpoPullClient';
 import { processLapsPolicy } from './windows/laps/LapsClient';
 import { LapsDirectory } from './windows/laps/LapsDirectory';
+import { httpCertificateBindings } from './windows/server/iis/HttpCertificateBinding';
 import { BitLockerVolumes } from './windows/bitlocker/BitLockerVolumes';
 import { BITLOCKER_LOG, BITLOCKER_PROVIDER } from './windows/bitlocker/BitLockerLog';
 import { runManageBde } from './windows/bitlocker/ManageBde';
@@ -760,7 +761,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.certStore,
   );
   /** SMB share table (`net share` / `New-SmbShare`) — instance-owned (PRD-Windows-Server.md §7 risk 6). */
-  readonly smbShares: SmbShareTable = new SmbShareTable();
+  readonly smbShares: SmbShareTable = new SmbShareTable((principal) => this.principalKey(principal));
   readonly smbServerConfiguration = new SmbServerConfiguration({
     read: (name) => {
       const value = readRegistryValue(this.registry, LANMAN_SERVER_PARAMETERS, name);
@@ -801,6 +802,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.createPorts();
     this.fs = new WindowsFileSystem(name);
     this.fs.setClock(() => this.getSystemClockMs());
+    this.fs.attachPrincipalNaming(this.principalKey);
+    this.registry.attachPrincipalNaming(this.principalKey);
     this.fs.attachProcesses({
       driveDirectory: letter => this.driveDirectory(letter),
       directoriesInUse: () => this.directoriesInUse(),
@@ -955,6 +958,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private readonly knownDomainSids = new Map<string, string>();
 
+  private readonly principalKey: PrincipalKey = (principal) => principalKeyAmong(principal, {
+    machine: this.hostname, domain: this.domainPrincipals(), holdsDirectory: this.isDomainController(),
+  });
+
+  private actorPrincipal(actor: FileActor): FsPrincipal {
+    const session = this.activeDomainSession();
+    const signedIn = session !== null && this.principalKey(actor.user) === this.principalKey(`${session.netbiosName}\\${session.sam}`);
+    const local = !this.principalKey(actor.user).includes('\\');
+    const known = local || signedIn ? principalOf(this.userMgr, accountNameOf(actor.user)) : { name: actor.user, groups: [], administrator: false };
+    return { ...known, groups: [...known.groups, ...actor.groups ?? []] };
+  }
+
   private domainPrincipals(): DomainPrincipals | null {
     const store = this.getDirectoryStore();
     if (store) return { netbios: store.netbiosName, dnsName: store.getRealm(), find: (sam) => this.principalOfOwnDirectory(sam) };
@@ -1005,7 +1020,12 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   );
 
   private principalSid(principal: string): string {
-    return /^BUILTIN\\/i.test(principal) ? this.auditIdentity.groupSidOf(accountNameOf(principal)).sid : this.auditIdentity.sidOf(principal);
+    const account = accountNameOf(principal);
+    if (/^BUILTIN\\/i.test(principal)) return this.auditIdentity.groupSidOf(account).sid;
+    if (!this.principalKey(principal).includes('\\')) {
+      return this.auditIdentity.sidOf(this.isDomainController() ? account : `${this.hostname}\\${account}`);
+    }
+    return this.knownDomainSids.get(account) ?? this.userMgr.domainPrincipal(principal)?.sid ?? this.auditIdentity.sidOf(principal);
   }
 
   securityAudit(): WindowsSecurityAudit {
@@ -1035,7 +1055,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private recordFileAccess(path: string, right: AuditedRight, outcome: 'success' | 'failure', given: FileActor | undefined, removed: boolean): void {
     if (this.recordingFileAccess || !this.auditPolicy.isEnabled('File System', outcome)) return;
     const actor = given ?? this.localFileActor();
-    if (!this.fs.isAudited(path, accessIdentities(principalOf(this.userMgr, accountNameOf(actor.user))), right, outcome)) return;
+    if (!this.fs.isAudited(path, accessIdentities(this.actorPrincipal(actor)), right, outcome)) return;
     const access = { path: this.fs.canonicalPath(path), right, user: actor.user, process: auditedProcess(actor) };
     this.recordingFileAccess = true;
     try {
@@ -1055,7 +1075,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   fileSddlOf(descriptor: WinSecurityDescriptor): string {
-    return fileSddl(descriptor, { sidOf: (principal) => this.userMgr.getGroup(accountNameOf(principal))?.sid ?? this.principalSid(principal) });
+    return fileSddl(descriptor, { sidOf: (principal) => (this.principalKey(principal).includes('\\') ? undefined : this.userMgr.getGroup(accountNameOf(principal))?.sid) ?? this.principalSid(principal) });
   }
 
   /**
@@ -2438,6 +2458,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       domainAuth: (u, p) => this.tryDomainAuth(u, p),
       kerberosAuth: (apReq) => this.acceptKerberosClient(apReq),
       dfsNamespaces: () => this.getDfsNamespaceRole(),
+      accountLabel: (sam, viaDomain) => this.remoteAccountLabel(sam, viaDomain),
       networkTokenFiltered: (u) => this.uacFiltersToken(u, 'network'),
       acceptsNtlmV1: () => acceptsNtlmV1(this.registry),
       shareConnected: (share, path, user, address, port) => this.auditShareAccessed(share, path, user, address, port),
@@ -2471,6 +2492,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   /** Build a WinRmServerHandler ready to be hooked onto a TcpConnection (one per accept). */
   getWinRmServerHandler(): WinRmServerHandler {
     return new WinRmServerHandler({
+      hostname: this.hostname,
       userMgr: this.userMgr,
       heldByDirectory: (u) => this.heldByOwnDirectory(u),
       domainAuth: (u, p) => this.tryDomainAuth(u, p),
@@ -3042,10 +3064,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * `unlockWorkstation` so the two never drift apart.
    */
   resolveLocalOrDomainCredentials(user: string, password: string, logonType = 2, publishOnSuccess = true): { ok: boolean; sam: string } {
-    const domainResult = this.tryDomainAuth(user, password);
+    const sam = stripLocalQualifier(user, this.hostname);
+    const domainResult = sam === user ? this.tryDomainAuth(user, password) : null;
     if (domainResult !== null) return { ok: domainResult.ok, sam: domainResult.sam };
-    const ok = this.userMgr.checkPassword(user, password, logonType, publishOnSuccess);
-    return { ok, sam: user };
+    return { ok: this.userMgr.checkPassword(sam, password, logonType, publishOnSuccess), sam };
   }
 
   isLocked(): boolean { return this.locked; }
@@ -6017,6 +6039,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return {
       hostname: this.hostname,
       ports: this.ports,
+      siteCertificates: () => httpCertificateBindings(this.getIisRole()),
       adapterIdentityOf: (portName: string) => this.adapterIdentityOf(portName),
       protocolCounters: () => this.getProtocolCounters(),
       get defaultGateway() { return host.defaultGateway?.toString() || null; },
@@ -6468,6 +6491,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         label: (letter) => this.fs.getVolumeLabel(letter),
       },
       ports: this.ports,
+      siteCertificates: () => httpCertificateBindings(this.getIisRole()),
       isDHCPConfigured: (ifName) => this.isDHCPConfigured(ifName),
       getVolumeSerialNumber: (letter) => this.fs.getVolumeSerialNumber(letter),
       doskey: this.doskey,

@@ -132,6 +132,9 @@ describe('BitLocker volumes', () => {
     expect(await second('Disable-BitLocker C:')).toMatch(/0x80310029/);
     await second('Restart-Computer');
     expect(await consoleOf(server)(`Get-Content ${FILE}`)).toBe('dossier clos');
+    await consoleOf(server)('Suspend-BitLocker C: -RebootCount 1 | Out-Null');
+    await consoleOf(server)('Restart-Computer');
+    expect(await consoleOf(server)(`Get-Content ${FILE}`)).toBe('dossier clos');
   });
 
   it('suspension is counted in restarts', async () => {

@@ -75,6 +75,11 @@ describe('WinRM logons in the Security log', () => {
     expect(xml).not.toContain("<Data Name='WorkstationName'>PC-A</Data>");
   });
 
+  it('PC-A\\rmuser names the local account of PC-A', async () => {
+    expect((await onB(remote('PC-A\\rmuser', 'Passw0rd!'))).trim()).toBe('PC-A');
+    expect(await onA(`${NETWORK_LOGON}.ToXml()`)).toContain("<Data Name='TargetUserName'>rmuser</Data>");
+  });
+
   it('a wrong password writes 4625 of type 3 with the bad-password sub status', async () => {
     await onB(remote('rmuser', 'nope'));
     const xml = await onA(`${LAST(4625)}.ToXml()`);

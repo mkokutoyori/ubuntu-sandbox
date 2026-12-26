@@ -1,15 +1,14 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { ARPEGE, HARDENED_PASSWORDS } from '../plan';
 import { linux, server, serverAs } from './builders';
+import { INVENTORY, LISTENING_PORTS } from './baseline';
 
-const INVENTORY = 'C:\\Administration';
 const TOOLS = 'C:\\Outils Cabinet';
 const PROGRAM = `${TOOLS}\\copie nuit\\copie.exe`;
 const INTRUDER = `${TOOLS}\\copie.exe`;
 const STAND_IN = 'C:\\Windows\\System32\\snmptrap.exe';
 const FAILURE = /not recognized|Exception|HRESULT|Cannot /;
 const SILENT = /^\s*$/;
-const LISTENING_PORTS = 'Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique';
 const literally = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
 
 export const PART_FOUR_CHAPTER_TWENTY: readonly TutorialStep[] = [
