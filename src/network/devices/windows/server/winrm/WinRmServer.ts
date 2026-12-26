@@ -15,7 +15,7 @@ import { ERROR_ACCESS_DENIED, POWERSHELL_RESOURCE_URI, type WinRmJournal } from 
 import { stripLocalQualifier } from '../../LocalAccountName';
 import { WINRM_ACCESS_DENIED, WINRM_BAD_CREDENTIALS } from './WinRmClient';
 import { WinRmHttpFront, opensHttpRequest } from './WinRmHttpFront';
-import { NTLM_NETWORK_LOGON } from '../../events';
+import { KERBEROS_NETWORK_LOGON, NTLM_NETWORK_LOGON } from '../../events';
 
 export interface WinRmIdentity {
   readonly sam: string;
