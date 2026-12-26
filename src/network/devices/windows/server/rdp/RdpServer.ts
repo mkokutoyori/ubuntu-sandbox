@@ -17,7 +17,7 @@ import {
   type RdpClientInfo, type RdpDesktop, type RdpDesktopRequest, type RdpDesktopScreen, type RdpLogonAnswer, type RdpSecurityExchange, type RdpServerSecurityData,
 } from './RdpMessages';
 import { RdpLogonScreen } from './RdpLogonScreen';
-import type { RdpSessionTable } from './RdpSession';
+import type { RdpSessionState, RdpSessionTable } from './RdpSession';
 
 export const NETWORK_LOGON = 3;
 export const REMOTE_INTERACTIVE_LOGON = 10;
@@ -31,8 +31,8 @@ export interface RdpServerContext {
   readonly desktopOf?: (sessionId: number, userName: string, credentials: RdpCredentials | null) => RdpDesktop | null;
   reportLogon?: (user: string, logonType: number, clientAddress: string, failure: WindowsLogonFailureCause | null, workstation?: string) => void;
   reportNetworkLogoff?: (user: string) => void;
-  reportDisconnect?: (user: string) => void;
-  reportReconnect?: (user: string) => void;
+  reportDisconnect?: (session: RdpSessionState) => void;
+  reportReconnect?: (session: RdpSessionState) => void;
 }
 
 const CLOSED_SCREEN: RdpDesktopScreen = { output: '', prompt: '', cleared: false, pending: null, closed: true };
@@ -151,7 +151,7 @@ class RdpServerConnection {
 
   private enter(info: RdpClientInfo): void {
     if (info.kind !== 'client-info') return;
-    this.sessionId = this.context.sessions.accept(this.clientAddress);
+    this.sessionId = this.context.sessions.accept(this.clientAddress, info.clientName ?? null);
     this.context.sessions.bindTransport(this.sessionId, () => {
       if (this.turnInFlight) this.closeAfterTurn = true;
       else this.hangUp();
@@ -182,7 +182,8 @@ class RdpServerConnection {
     if (entered === null) return UNAVAILABLE_DESKTOP;
     this.sessionId = entered.sessionId;
     this.userName = username;
-    if (entered.reconnected) this.context.reportReconnect?.(username);
+    const resumed = entered.reconnected ? this.context.sessions.get(entered.sessionId) : null;
+    if (resumed !== null) this.context.reportReconnect?.(resumed);
     this.desktop = null;
     return this.userDesktop();
   }
@@ -238,8 +239,8 @@ class RdpServerConnection {
   private ended(): void {
     if (this.stage === 'ended') return;
     this.stage = 'ended';
-    const left = this.sessionId !== null && this.context.sessions.disconnect(this.sessionId);
-    if (left && this.userName !== null) this.context.reportDisconnect?.(this.userName);
+    const session = this.sessionId === null ? null : this.context.sessions.get(this.sessionId);
+    if (session !== null && this.context.sessions.disconnect(session.sessionId)) this.context.reportDisconnect?.(session);
     if (this.networkIdentity !== null) this.context.reportNetworkLogoff?.(this.networkIdentity.username);
   }
 }

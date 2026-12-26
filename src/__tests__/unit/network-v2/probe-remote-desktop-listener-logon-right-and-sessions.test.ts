@@ -26,6 +26,9 @@
  * Learn, event 4625.
  *
  * Discrimination (git stash of src/network, src/shell, src/terminal, src/powershell, src/labs):
+ * The Session and Additional Information blocks of 4778/4779 (Microsoft Learn, event 4778) were added
+ * later: before, they said RDP-Tcp#0 for every connection and `-` for the client.
+ *
  * 12 of the 13 cases fail before the change. The one that passes either way is the witness: a member
  * of Remote Desktop Users opens a session with dialRdp, proving the lab, the listener and CredSSP
  * work before anything is refused.
@@ -233,6 +236,8 @@ describe('Remote Desktop: listener, logon right, desktop on the wire, session ut
     await pc.type('mstsc /v:192.168.95.10', ALICE);
     const ids = await srv.type('Get-WinEvent -FilterHashtable @{LogName="Security"; Id=4778,4779} | Select-Object -ExpandProperty Id');
     expect(ids.split('\n').map((line) => line.trim())).toEqual(['4778', '4779']);
+    const links = await srv.type('Get-WinEvent -FilterHashtable @{LogName="Security"; Id=4778,4779} | ForEach-Object { $_.Properties[3].Value + " " + $_.Properties[4].Value + " " + $_.Properties[5].Value }');
+    expect(links.split('\n').map((line) => line.trim())).toEqual(['RDP-Tcp#1 PC1 192.168.95.20', 'RDP-Tcp#0 PC1 192.168.95.20']);
   });
 });
 

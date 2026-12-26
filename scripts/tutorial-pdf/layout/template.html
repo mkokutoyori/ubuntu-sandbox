@@ -49,6 +49,7 @@ $body$
   const PIXELS_PER_MILLIMETRE = 96 / 25.4;
   const TEXT_WIDTH = 176 * PIXELS_PER_MILLIMETRE;
   const TEXT_HEIGHT = 257 * PIXELS_PER_MILLIMETRE;
+  const TITLE_ROOM = 25 * PIXELS_PER_MILLIMETRE;
   const SHORT_LIST_HEIGHT = 70 * PIXELS_PER_MILLIMETRE;
   document.body.style.width = TEXT_WIDTH + 'px';
   for (const table of document.querySelectorAll('table')) {
@@ -61,7 +62,7 @@ $body$
     const next = paragraph.nextElementSibling;
     if (next === null || !next.matches(ILLUSTRATIONS) || !/:\s*$$/.test(paragraph.textContent)) continue;
     const together = next.getBoundingClientRect().bottom - paragraph.getBoundingClientRect().top;
-    if (together < TEXT_HEIGHT || next.matches('ul, ol')) paragraph.dataset.introduces = 'next';
+    if (together < TEXT_HEIGHT - TITLE_ROOM || next.matches('ul, ol')) paragraph.dataset.introduces = 'next';
   }
   document.body.style.width = '';
   const isBoldTitle = (element) => element.matches('p') && element.children.length === 1

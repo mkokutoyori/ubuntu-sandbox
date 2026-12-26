@@ -36,6 +36,7 @@ export interface RdpClientInfo {
   readonly kind: 'client-info';
   readonly username?: string;
   readonly password?: string;
+  readonly clientName?: string;
 }
 
 export const ERRINFO_SERVER_INSUFFICIENT_PRIVILEGES = 0x00000009;

@@ -353,7 +353,7 @@ import { WindowsRdpConfig } from './windows/WindowsRdpConfig';
 import { cmdLogoff, cmdQuerySession, cmdQueryUser, cmdTsdiscon, type RdpCommandContext, type RdpCommandResult } from './windows/WinRdpCommands';
 import { PWSH_BANNER } from './windows/PSConstants';
 import type { RdpCredentials } from './windows/server/rdp/CredSsp';
-import { SERVICES_SESSION_ID, CONSOLE_SESSION_ID } from './windows/server/rdp/RdpSession';
+import { SERVICES_SESSION_ID, CONSOLE_SESSION_ID, type RdpSessionState } from './windows/server/rdp/RdpSession';
 import { NETWORK_LOGON, REMOTE_INTERACTIVE_LOGON, RdpServerHandler } from './windows/server/rdp/RdpServer';
 import { connectRdp, dialRdp, type RdpConnection, type RdpDialResult } from './windows/server/rdp/RdpClient';
 import type { RdpDesktop, RdpDesktopScreen } from './windows/server/rdp/RdpMessages';
@@ -1968,8 +1968,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private serveRdp(socket: TcpSocket): void {
-    const session = (topic: 'windows.session.reconnected' | 'windows.session.disconnected') => (user: string): void => {
-      this.getBus().publish({ topic, payload: { deviceId: this.id, account: user, logonType: REMOTE_INTERACTIVE_LOGON } });
+    const session = (topic: 'windows.session.reconnected' | 'windows.session.disconnected') => ({ userName, sessionName, clientName, clientAddress }: RdpSessionState): void => {
+      this.getBus().publish({
+        topic, payload: { deviceId: this.id, account: userName ?? '', logonType: REMOTE_INTERACTIVE_LOGON, sessionName, clientName, clientAddress },
+      });
     };
     new RdpServerHandler({
       security: this.rdp.security,

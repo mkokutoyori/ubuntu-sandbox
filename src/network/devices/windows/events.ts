@@ -161,6 +161,9 @@ export interface WindowsWorkstationLockEventPayload extends WindowsDeviceRef {
 export interface WindowsSessionLinkEventPayload extends WindowsDeviceRef {
   account: string;
   logonType: number;
+  sessionName: string | null;
+  clientName: string | null;
+  clientAddress: string;
 }
 
 // ─── Group lifecycle ────────────────────────────────────────────────────
