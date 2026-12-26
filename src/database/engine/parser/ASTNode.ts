@@ -176,6 +176,7 @@ export interface CastExpr extends ASTNode {
   type: 'CastExpr';
   expr: Expression;
   targetType: TypeSpec;
+  multiset?: true;
   conversionDefault?: Expression;
   validate?: { format?: Expression; nlsParams?: Expression };
 }
@@ -319,6 +320,7 @@ export interface JsonTableRef extends ASTNode {
 
 export interface TableFunctionRef extends ASTNode {
   type: 'TableFunctionRef';
+  source: Expression;
   name: string[];
   args: Expression[];
   argNames?: (string | null)[];

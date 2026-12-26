@@ -365,7 +365,7 @@ export class PlsqlParser {
       this.advance();
       this.eatKw('OF');
       const element = this.parseTypeRef();
-      if (this.isKw('NOT') && this.isKw('NULL', 1)) { this.advance(); this.advance(); }
+      this.readElementNotNull(element);
       let indexed = false;
       let stringKeys = false;
       if (this.isKw('INDEX')) {
@@ -385,7 +385,7 @@ export class PlsqlParser {
       this.eatOp(')');
       this.eatKw('OF');
       const element = this.parseTypeRef();
-      if (this.isKw('NOT') && this.isKw('NULL', 1)) { this.advance(); this.advance(); }
+      this.readElementNotNull(element);
       this.eatOp(';');
       return { kind: 'type', name, def: { form: 'varray', element, limit } };
     }
@@ -461,6 +461,13 @@ export class PlsqlParser {
     const start = field();
     this.eatKw('TO');
     return { name: `INTERVAL ${start} TO ${field()}`, args };
+  }
+
+  private readElementNotNull(element: TypeRef): void {
+    if (!this.isKw('NOT') || !this.isKw('NULL', 1)) return;
+    this.advance();
+    this.advance();
+    element.notNull = true;
   }
 
   private parseTypeRef(): TypeRef {

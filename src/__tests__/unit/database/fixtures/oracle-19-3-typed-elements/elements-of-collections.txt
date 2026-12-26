@@ -1,0 +1,300 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+select va('toolong1') v from dual
+          *
+ERROR at line 1:
+ORA-22814: attribute or element value is larger than specified in type
+
+
+
+V
+----------------------------------------
+VA('ab', '12345')
+
+select va('ab', 123456) v from dual
+                *
+ERROR at line 1:
+ORA-22814: attribute or element value is larger than specified in type
+
+
+select nt(1000) v from dual
+          *
+ERROR at line 1:
+ORA-22814: attribute or element value is larger than specified in type
+
+
+
+V
+----------------------------------------
+NT(2, 7, NULL)
+
+select nt('x') v from dual
+          *
+ERROR at line 1:
+ORA-01722: invalid number
+
+
+
+V
+----------------------------------------
+NX(1.3, -1.3)
+
+select nd('zz') v from dual
+          *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+
+V
+----------------------------------------
+NC('ab  ')
+
+select nc('abcde') v from dual
+          *
+ERROR at line 1:
+ORA-01401: inserted value too large for column
+
+
+select va('a', 'b', 'c', 'd') v from dual
+       *
+ERROR at line 1:
+ORA-22909: exceeded maximum VARRAY limit
+
+
+select ob('abcd', 1, null) v from dual
+          *
+ERROR at line 1:
+ORA-22814: attribute or element value is larger than specified in type
+
+
+select ob('abc', 100, null) v from dual
+                 *
+ERROR at line 1:
+ORA-01438: value larger than specified precision allowed for this column
+
+
+
+V(A, B, C)
+----------------------------------------
+OB('abc', 2, NULL)
+
+select ob('abc', 1) v from dual
+       *
+ERROR at line 1:
+ORA-02315: incorrect number of arguments for default constructor
+
+
+
+V(A, B, C)
+----------------------------------------
+OBS(OB('a', 1, NULL))
+
+select obs(1) v from dual
+           *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected UDT got NUMBER
+
+
+select nt(nt(1)) v from dual
+          *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got ZCU.NT
+
+
+
+COLUMN_VALUE
+------------
+         1.6
+           2
+
+
+COLUMN_VALUE
+------------
+        1000
+
+
+V
+----------------------------------------
+NT(2, 3, 5)
+
+select cast(multiset(select level * 500 from dual connect by level < 4) as nt) v from dual
+                                  *
+ERROR at line 1:
+ORA-22814: attribute or element value is larger than specified in type
+
+
+select cast(multiset(select 'abcdefgh' from dual) as va) v from dual
+                            *
+ERROR at line 1:
+ORA-22814: attribute or element value is larger than specified in type
+
+
+declare n nt; begin select 1000 bulk collect into n from dual; end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: Bulk bind: Error in define
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+declare n nt; begin select 'x' bulk collect into n from dual; end;
+*
+ERROR at line 1:
+ORA-01722: invalid number
+ORA-06512: at line 1
+
+
+declare v va; begin select 'abcdefgh' bulk collect into v from dual; end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: Bulk Bind: Truncated Bind
+ORA-06512: at line 1
+
+
+declare v va; begin select 'a' bulk collect into v from dual connect by level < 6; end;
+*
+ERROR at line 1:
+ORA-22165: given index [4] must be in the range of [1] to [3]
+ORA-06512: at line 1
+
+
+declare cursor c is select 'abcdefgh' from dual; v va; begin open c; fetch c bulk collect into v; end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: Bulk Bind: Truncated Bind
+ORA-06512: at line 1
+
+
+declare v va; begin execute immediate 'select ''abcdefgh'' from dual' bulk collect into v; end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: Bulk Bind: Truncated Bind
+ORA-06512: at line 1
+
+
+declare type l is table of number not null; x l := l(1); y number; begin x(1) := y; end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error
+ORA-06512: at line 1
+
+
+declare type l is table of number not null; x l := l(1); begin x(1) := null; end;
+                                                                       *
+ERROR at line 1:
+ORA-06550: line 1, column 72:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 64:
+PL/SQL: Statement ignored
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+declare v va := va('a', 'b'); begin v.extend(1, 2); dbms_output.put_line(v(3)); v.extend(1, 1); end;
+*
+ERROR at line 1:
+ORA-06532: Subscript outside of limit
+ORA-06512: at line 1
+
+
+declare o ob := ob('abcd', 1, null); begin null; end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: character string buffer too small
+ORA-06512: at line 1
+
+
+declare o ob := ob('abc', 1.7, null); begin dbms_output.put_line(o.b); o.b := 100; end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: number precision too large
+ORA-06512: at line 1
+
+
+declare type l is table of dual.dummy%type; x l := l('a', 'bc'); begin null; end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: character string buffer too small
+ORA-06512: at line 1
+
+
+declare type r is record (a varchar2(2)); type l is table of r; x l := l(); begin x.extend; x(1).a := 'abc'; end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: character string buffer too small
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+declare c nc := nc('abcde'); begin null; end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: character string buffer too small
+ORA-06512: at line 1
+
+
+declare c char(4) := 'ab'; begin dbms_output.put_line('[' || c || ']'); c := 'abcde'; end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: character string buffer too small
+ORA-06512: at line 1
+
+
+declare d nd := nd(sysdate, 'x'); begin null; end;
+          *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+ORA-06512: at line 1
+
+
+declare subtype s is varchar2(2); type l is table of s; x l := l('abc'); begin null; end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: character string buffer too small
+ORA-06512: at line 1
+
+
+declare n nt := nt('12', '3x'); begin null; end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: character to number conversion error
+ORA-06512: at line 1
+
+
+
+User dropped.
+

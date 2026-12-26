@@ -7090,8 +7090,6 @@ Measured in battery q122 (19.9): `xmlelement`, `xmlagg`, `extractvalue(xmltype(.
 
 
 
-- **[oracle-quoted-role-names]** Measured on 19c (q177): `CREATE ROLE "lower"` keeps the case (the role is listed as `lower` in SESSION_ROLES, DBA_ROLES and USER_ROLE_PRIVS); the simulator upper-cases every role name in the catalogue and in GRANT / SET ROLE. Quoted identifiers need to survive the role path end to end, like they do for tables.
-
 - **[oracle-stats-flush-privilege]** Measured on 19c (q178): `DBMS_STATS.FLUSH_DATABASE_MONITORING_INFO` by a user without ANALYZE ANY DICTIONARY / ANALYZE ANY is `ORA-20000: Insufficient privileges` with the DBMS_STATS line traces; the simulator has no such routine and answers success. Package routines have no access to the caller's privileges yet (`PackageCallContext` carries session and services only).
 
 
@@ -7117,9 +7115,9 @@ Measured in battery q122 (19.9): `xmlelement`, `xmlagg`, `extractvalue(xmltype(.
 
 - **[oracle-password-prompts-script-mode]** Measured on 19c (q227): in a script run (`sqlplus @file < /dev/null`), the forced password change after `CONNECT` to an expired account prints `New password: ` and `Retype new password: `; the simulator prints neither. Not closed: the prompt text belongs to the terminal layer and the script path does not pass through it.
 
-- **[oracle-collection-element-length]** Measured on 19c (q233): `va('toolong1')` for a `varray(3) of varchar2(5)` is ORA-06502 (character string buffer too small); the simulator accepts the constructor because the collection value carries no element type. Not closed: it needs the element datatype stored on the collection type and checked by the constructor, `extend` and element assignment.
-
 - **[oracle-plsql-call-with-member-access]** Measured on 19c (q235): `begin foo(1).x qux; end;` is parsed by Oracle as an assignment target and the error lands on `qux` (column 16); the simulator stops at the `.` (column 13).
+
+- **[oracle-plsql-char-padding]** Measured on 19c (nq): a PL/SQL value of type `CHAR(n)` (a variable, a collection element, an attribute) is padded with blanks to n; the simulator keeps it as written. Not closed: the padding must go with the blank-padded comparison of CHAR in PL/SQL, which the interpreter does not have, or every comparison of a CHAR variable with a literal would change.
 
 - **[oracle-lob-strictness]** Measured on 19c (q237, q241): `rawtohex(blob_column)` is ORA-00932 (expected - got BLOB; the simulator converts), `dbms_lob.getlength(null)` is ORA-06553 PLS-307 (too many declarations match; the simulator answers NULL), and `dbms_lob.read` into a buffer shorter than the amount is ORA-06502 "character string buffer too small" followed by `ORA-06512: at "SYS.DBMS_LOB", line 1081`; the simulator reports the first line only. Also `dbms_lob.trim(c, 0)` leaves an empty CLOB that is not NULL in 19c (`nvl(c,'<null>')` prints an empty string); the simulator stores '' as NULL. Not closed: LOB values are plain strings with no locator identity or type.
 

@@ -146,6 +146,11 @@ const BOOLEAN_DISPLAY_WIDTH = 11;
 
 const NUMBER_DISPLAY_WIDTH = 10;
 
+function attributeList(result: ResultSet, column: number): string {
+  const names = result.rows.map(row => asTypeInstance(row[column])).find(instance => instance !== null)?.attributeNames ?? [];
+  return names.length === 0 ? '' : `(${names.join(', ')})`;
+}
+
 export class QueryResultRenderer {
   constructor(
     private readonly settings: RenderSettings,
@@ -486,7 +491,7 @@ export class QueryResultRenderer {
       const timestamp = this.timestampDisplay(col.dataType);
       const interval = intervalPrecisionOf(col.dataType?.name ?? '') ?? undefined;
       const floating = binaryFloatingTypeOf(col.dataType) ?? undefined;
-      const header = this.headingLines(fmt?.heading ?? displayName);
+      const header = this.headingLines(fmt?.heading ?? `${displayName}${attributeList(result, i)}`);
       const headerWidth = Math.max(...header.map(line => line.length));
 
       const characterFormatOnNumber = numeric && fmt?.format !== undefined && alphanumericFormatWidth(fmt.format) !== null;

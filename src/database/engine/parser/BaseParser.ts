@@ -594,24 +594,13 @@ export abstract class BaseParser {
   private parseTableFunction(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').TableFunctionRef {
     this.advance();
     this.expect(TokenType.LPAREN);
-    const casting = this.checkKeyword('CAST') && this.peekNext()?.type === TokenType.LPAREN;
-    if (casting) { this.advance(); this.advance(); }
-    let name = [this.expectIdentifier()];
-    while (this.match(TokenType.DOT)) name.push(this.expectIdentifier());
-    const args: import('./ASTNode').Expression[] = [];
-    let argNames: (string | null)[] | undefined;
-    if (this.match(TokenType.LPAREN)) {
-      if (!this.check(TokenType.RPAREN)) argNames = this.parseCallArguments(args);
-      this.expect(TokenType.RPAREN);
-    }
-    if (casting) {
-      this.expectKeyword('AS');
-      name = [this.expectIdentifier()];
-      while (this.match(TokenType.DOT)) name.push(this.expectIdentifier());
-      this.expect(TokenType.RPAREN);
-    }
+    const source: import('./ASTNode').Expression = this.checkKeyword('SELECT')
+      ? { type: 'SubqueryExpr', position: this.current().position, query: this.parseSelect() }
+      : this.parseExpression();
     this.expect(TokenType.RPAREN);
-    return { type: 'TableFunctionRef', position: pos, name, args, argNames, alias: this.parseOptionalAlias() };
+    const call = source.type === 'FunctionCall' ? source : null;
+    const name = call === null ? [] : [...(call.schema === undefined ? [] : [call.schema]), ...call.name.split('.')];
+    return { type: 'TableFunctionRef', position: pos, source, name, args: call?.args ?? [], argNames: call?.argNames, alias: this.parseOptionalAlias() };
   }
 
   protected parseDialectTableReference(_pos: import('../lexer/Token').SourcePosition): TableReference | null { return null; }
@@ -3670,6 +3659,8 @@ export abstract class BaseParser {
     if (this.checkKeyword('CAST') && this.peekNext()?.type === TokenType.LPAREN) {
       this.advance();
       this.expect(TokenType.LPAREN);
+      const multiset = this.checkIdentifierOrKeyword('MULTISET') && this.peekNext()?.type === TokenType.LPAREN;
+      if (multiset) this.advance();
       const expr = this.parseExpression();
       this.expectKeyword('AS');
       const targetType = this.parseTypeSpec();
@@ -3682,7 +3673,7 @@ export abstract class BaseParser {
         this.expectKeyword('ERROR');
       }
       this.expect(TokenType.RPAREN);
-      return { type: 'CastExpr', position: pos, expr, targetType, ...(conversionDefault ? { conversionDefault } : {}) };
+      return { type: 'CastExpr', position: pos, expr, targetType, ...(multiset ? { multiset: true as const } : {}), ...(conversionDefault ? { conversionDefault } : {}) };
     }
 
     // EXTRACT(field FROM expr) — special SQL syntax

@@ -35,7 +35,9 @@ import { builtinPackageRegistry } from './packages/PackageRegistry';
 import { SYS_PACKAGE_NAMES } from './naming/SysPackages';
 import { fixedViewRefusal, isFixedViewName, writtenTarget, type WrittenTarget } from './naming/FixedViewTargets';
 import { ownsSuppliedViews } from './views/suppliedDictionary';
-import { TypeInstance, typeInstanceCell } from './functions/TypeInstance';
+import { elementColumns, elementRows, objectOfRow, shapeOfCollection, type CollectionShape } from './functions/CollectionRows';
+import { asTypeInstance } from './functions/TypeInstance';
+import { elementTypeOf, findUserType, TypeElements, type UserType } from './functions/TypeElements';
 import { rawCell } from './functions/RawValue';
 import { MAINTAINED_ACCOUNTS_CREATED_19C } from './security/maintainedAccounts19c';
 import { builtinPackageCallFault, requireBuiltinSqlFunction } from './packages/BuiltinPackageCalls';
@@ -537,8 +539,8 @@ interface ViewRestriction {
 
 const compoundRunKey = (trigger: TriggerMeta, event: string): string => `${trigger.schema}.${trigger.name}:${event}`;
 
-type ComputedTableRef = import('../engine/parser/ASTNode').JsonTableRef | import('../engine/parser/ASTNode').XmlTableRef;
-const isComputedTable = (ref: { type: string }): ref is ComputedTableRef => ref.type === 'JsonTableRef' || ref.type === 'XmlTableRef';
+type ComputedTableRef = import('../engine/parser/ASTNode').JsonTableRef | import('../engine/parser/ASTNode').XmlTableRef | import('../engine/parser/ASTNode').TableFunctionRef;
+const isComputedTable = (ref: { type: string }): ref is ComputedTableRef => ref.type === 'JsonTableRef' || ref.type === 'XmlTableRef' || ref.type === 'TableFunctionRef';
 const XML_GENERATORS: ReadonlySet<string> = new Set(['GETXML', 'GETXMLTYPE', 'CONVERT']);
 
 export class OracleExecutor extends BaseExecutor {
@@ -560,7 +562,7 @@ export class OracleExecutor extends BaseExecutor {
     clockText: () => this.oracleClock(),
     callStoredFunction: (n, a, names) =>
       this.commandHost ? this.callFromSql(n, a, names) : { handled: false, value: null },
-    constructType: (n, a) => this.constructUserType(n, a),
+    constructType: (n, a, call) => this.constructUserType(n, a, call),
     readBfile: (dir, file) => this.readBfileContent(dir, file),
     currentScn: () => this.instance.getCurrentScn(),
     scnAt: timeMs => this.instance.scnAt(timeMs),
@@ -731,6 +733,13 @@ export class OracleExecutor extends BaseExecutor {
   ) {
     super(storage, catalog, context);
     this.instance = instance;
+    this.typeElements = new TypeElements(this.instance.types, {
+      convert: (value, type) => {
+        const spec: TypeSpec = { type: 'TypeSpec', position: { offset: 0, line: 1, column: 1 }, ...type };
+        return this.castOperand(value, { type: 'Literal', position: spec.position, dataType: typeof value === 'number' ? 'number' : 'string', value } as Expression, spec, []);
+      },
+      characterLength: value => implicitCharacterText(value).length,
+    });
     this.privileges = new PrivilegeEnforcer(catalog, context);
     this.indexedKeys = new IndexedKeys((expr, row, columns) => this.evaluateExpression(expr, row, columns) as CellValue);
     this.constraints = new ConstraintValidator(storage,
@@ -4215,7 +4224,6 @@ export class OracleExecutor extends BaseExecutor {
 
   private loadTableReference(ref: import('../engine/parser/ASTNode').TableReference): { rows: StorageRow[]; columns: StorageColMeta[] } {
     if (isComputedTable(ref)) return this.computedTableFor(ref, [], []);
-    if (ref.type === 'TableFunctionRef') return this.tableFunctionFor(ref);
     if (ref.type === 'TableRef') {
       const loaded = this.loadTable(ref);
       return ref.pivot ? applyPivot(loaded, ref.pivot, (ref.alias ?? ref.name).toUpperCase(), name => this.offsetOfWord(name, Math.max(0, this._lastSqlText.search(/\bunpivot\b/i)))) as typeof loaded : loaded;
@@ -4234,22 +4242,62 @@ export class OracleExecutor extends BaseExecutor {
     return ref.pivot ? applyPivot({ rows, columns }, ref.pivot, alias, name => this.offsetOfWord(name, Math.max(0, this._lastSqlText.search(/\bunpivot\b/i)))) as { rows: StorageRow[]; columns: StorageColMeta[] } : { rows, columns };
   }
 
-  private userCollectionElement(qualified: readonly string[]): { name: string; precision?: number } | undefined {
-    const bare = qualified[qualified.length - 1];
-    const owner = qualified.length === 2 ? qualified[0] : this.context.currentSchema.toUpperCase();
-    const found = this.instance.types.getCollectionTypes().find(type => type.typeName === bare && type.owner === owner);
-    if (found === undefined) return undefined;
-    const precision = found.length ?? found.precision ?? undefined;
-    return { name: found.elemTypeName, ...(precision === undefined ? {} : { precision }) };
+  private collectionShapeOf(source: Expression, columns: StorageColMeta[]): CollectionShape | undefined {
+    const shapeNamed = (name: string | undefined): CollectionShape | undefined =>
+      (name === undefined ? undefined : shapeOfCollection(this.instance.types, name, this.context.currentSchema));
+    if (source.type === 'CastExpr') return shapeNamed(source.targetType.written ?? source.targetType.name);
+    if (source.type === 'FunctionCall') {
+      const name = source.schema === undefined ? source.name : `${source.schema}.${source.name}`;
+      return shapeNamed(name) ?? shapeNamed(this.commandHost?.collectionTypeReturnedBy(this, name));
+    }
+    return shapeNamed(this.typeOfExpression(source, columns)?.name);
   }
 
-  private tableFunctionFor(ref: import('../engine/parser/ASTNode').TableFunctionRef): { rows: StorageRow[]; columns: StorageColMeta[] } {
+  private suppliedCollectionShape(qualified: readonly string[]): CollectionShape | undefined {
+    const supplied = qualified.length === 1 || (qualified.length === 2 && qualified[0] === 'SYS');
+    const element = supplied ? ODCI_COLLECTION_TYPES[qualified[qualified.length - 1]] : undefined;
+    return element === undefined ? undefined : { element };
+  }
+
+  private elementColumnsFor(shape: CollectionShape, alias: string | undefined): StorageColMeta[] {
+    const qualifier = alias?.toUpperCase();
+    return elementColumns(shape).map(({ name, dataType }, index) => ({
+      name, dataType, ordinalPosition: index,
+      _qualifiedNames: qualifier === undefined ? [name] : [name, `${qualifier}.${name}`],
+      ...(shape.object === undefined ? {} : { _elementOf: { alias: qualifier, object: shape.object } }),
+    } as unknown as StorageColMeta));
+  }
+
+  private elementObjectOf(column: StorageColMeta): { alias?: string; object: NonNullable<CollectionShape['object']> } | undefined {
+    return (column as { _elementOf?: { alias?: string; object: NonNullable<CollectionShape['object']> } })._elementOf;
+  }
+
+  private namesElementObject(expr: Expression, columns: StorageColMeta[]): boolean {
+    return expr.type === 'Identifier' && expr.name === 'COLUMN_VALUE' && expr.table !== undefined
+      && columns.some(column => this.elementObjectOf(column)?.alias === expr.table!.toUpperCase());
+  }
+
+  private objectBehindAlias(written: string, row: StorageRow, columns: StorageColMeta[]): CellValue {
+    const alias = written.toUpperCase();
+    const at = columns.flatMap((column, index) => (this.elementObjectOf(column)?.alias === alias ? [index] : []));
+    return objectOfRow(this.elementObjectOf(columns[at[0]])!.object, at.map(index => row[index]));
+  }
+
+  private tableFunctionFor(ref: import('../engine/parser/ASTNode').TableFunctionRef, outerRow: StorageRow, outerColumns: StorageColMeta[]): { rows: StorageRow[]; columns: StorageColMeta[] } {
     const qualified = ref.name.map(part => part.toUpperCase());
-    const collectionType = (qualified.length === 1 || (qualified.length === 2 && qualified[0] === 'SYS') ? ODCI_COLLECTION_TYPES[qualified[qualified.length - 1]] : undefined) ?? this.userCollectionElement(qualified);
-    if (collectionType !== undefined) {
-      const qualifiedNames = ['COLUMN_VALUE', ...(ref.alias === undefined ? [] : [`${ref.alias.toUpperCase()}.COLUMN_VALUE`])];
-      const columns = [{ name: 'COLUMN_VALUE', dataType: parseOracleType(collectionType.name, collectionType.precision), ordinalPosition: 0, _qualifiedNames: qualifiedNames }] as unknown as StorageColMeta[];
-      return { rows: ref.args.map(arg => [this.evaluateExpression(arg, [], [])]) as StorageRow[], columns };
+    const supplied = this.suppliedCollectionShape(qualified);
+    if (supplied !== undefined) {
+      return { rows: ref.args.map(arg => [this.evaluateExpression(arg, outerRow, outerColumns)]) as StorageRow[], columns: this.elementColumnsFor(supplied, ref.alias) };
+    }
+    const declared = this.collectionShapeOf(ref.source, outerColumns);
+    if (declared !== undefined && declared.object === undefined && ref.source.type === 'FunctionCall' && findUserType(this.instance.types, qualified.join('.'), this.context.currentSchema) !== undefined) {
+      return { rows: ref.args.map(arg => [this.evaluateExpression(arg, outerRow, outerColumns)]) as StorageRow[], columns: this.elementColumnsFor(declared, ref.alias) };
+    }
+    if (declared !== undefined || ref.source.type !== 'FunctionCall') {
+      const collection = asTypeInstance(this.evaluateExpression(ref.source, outerRow, outerColumns));
+      const shape = declared ?? (collection === null ? undefined : shapeOfCollection(this.instance.types, `${collection.owner}.${collection.typeName}`, this.context.currentSchema));
+      if (shape === undefined) throw this.positionedFailure(ref.source.position.offset, ORACLE_ERRORS.ORA_22905);
+      return { rows: elementRows(shape, collection?.values ?? []) as StorageRow[], columns: this.elementColumnsFor(shape, ref.alias) };
     }
     const routine = (qualified[0] === 'SYS' ? qualified.slice(1) : qualified).join('.');
     const parameters = XPLAN_PARAMETERS[routine];
@@ -4378,6 +4426,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private computedTableFor(ref: ComputedTableRef, outerRow: StorageRow, outerColumns: StorageColMeta[]): { rows: StorageRow[]; columns: StorageColMeta[] } {
+    if (ref.type === 'TableFunctionRef') return this.tableFunctionFor(ref, outerRow, outerColumns);
     return ref.type === 'JsonTableRef' ? this.jsonTableFor(ref, outerRow, outerColumns) : this.xmlTableFor(ref, outerRow, outerColumns);
   }
 
@@ -4407,6 +4456,13 @@ export class OracleExecutor extends BaseExecutor {
     return { rows, columns };
   }
 
+  private computedTableColumns(ref: ComputedTableRef, outerColumns: StorageColMeta[]): StorageColMeta[] {
+    if (ref.type === 'JsonTableRef') return this.jsonTableColumns(ref);
+    if (ref.type === 'XmlTableRef') return this.xmlTableColumns(ref);
+    const shape = this.suppliedCollectionShape(ref.name.map(part => part.toUpperCase())) ?? this.collectionShapeOf(ref.source, outerColumns);
+    return shape === undefined ? this.tableFunctionFor(ref, outerColumns.map(() => null), outerColumns).columns : this.elementColumnsFor(shape, ref.alias);
+  }
+
   private applyComputedTable(
     leftRows: StorageRow[], leftColumns: StorageColMeta[], ref: ComputedTableRef,
     join: import('../engine/parser/ASTNode').JoinClause,
@@ -4419,7 +4475,7 @@ export class OracleExecutor extends BaseExecutor {
       columns = joined.columns;
       rows.push(...joined.rows);
     }
-    if (leftRows.length === 0) columns = [...leftColumns, ...(ref.type === 'JsonTableRef' ? this.jsonTableColumns(ref) : this.xmlTableColumns(ref))];
+    if (leftRows.length === 0) columns = [...leftColumns, ...this.computedTableColumns(ref, leftColumns)];
     return { rows, columns };
   }
 
@@ -5638,7 +5694,22 @@ export class OracleExecutor extends BaseExecutor {
     }
   }
 
+  private castToUserType(operand: CellValue, source: Expression, target: UserType): CellValue {
+    if (operand === null) return null;
+    const instance = asTypeInstance(operand);
+    const { owner, typeName } = target.type;
+    if (instance === null || (instance.kind === 'OBJECT') !== (target.form === 'object')) {
+      throw oracleFailureAt(source.position.offset, ORACLE_ERRORS.ORA_00932, `${owner}.${typeName}`, instance === null ? typeof operand === 'number' ? 'NUMBER' : 'CHAR' : `${instance.owner}.${instance.typeName}`);
+    }
+    if (instance.owner === owner && instance.typeName === typeName) return operand;
+    return this.typeElements.instanceOf(target, instance.values.map(value => ({ value: value as CellValue, position: source.position.offset })), source.position.offset);
+  }
+
   private castOperand(operand: CellValue, source: Expression, targetType: TypeSpec, columns: StorageColMeta[]): CellValue {
+    if (operand === null || asTypeInstance(operand) !== null) {
+      const target = findUserType(this.instance.types, targetType.written ?? targetType.name, this.context.currentSchema);
+      if (target !== undefined) return this.castToUserType(operand, source, target);
+    }
     if (targetType.name.toUpperCase() === 'DATE' && typeof operand === 'string' && isCharacterType(this.typeOfExpression(source, columns))) {
       const session = this.context.session as { nlsDateFormat?: string } | undefined;
       return parseDateText(operand, tokenizeDateInputFormat(session?.nlsDateFormat ?? 'DD-MON-RR'));
@@ -6173,7 +6244,7 @@ export class OracleExecutor extends BaseExecutor {
       sourceRows = loaded.rows;
       sourceCols = loaded.columns;
       if (sourceCols.some(column => (column as RedactableColumn)._redaction !== undefined)) this.refuse(ORACLE_ERRORS.ORA_28081);
-    } else if (isComputedTable(stmt.source) || stmt.source.type === 'TableFunctionRef') {
+    } else if (isComputedTable(stmt.source)) {
       const loaded = this.loadTableReference(stmt.source);
       sourceRows = loaded.rows;
       sourceCols = loaded.columns;
@@ -11288,6 +11359,7 @@ export class OracleExecutor extends BaseExecutor {
         return String(expr.value ?? '');
 
       case 'Identifier': {
+        if (this.namesElementObject(expr, columns)) return this.objectBehindAlias(expr.table!, row, columns);
         const colIdx = this.resolveColumnIndex(expr, columns);
         if (colIdx >= 0 && colIdx < row.length) return this.projecting ? this.presented(row[colIdx], columns[colIdx]) : row[colIdx];
         // Handle schema.sequence.NEXTVAL / CURRVAL (three-part identifier)
@@ -11455,6 +11527,7 @@ export class OracleExecutor extends BaseExecutor {
         return this.evaluateExpression(expr.expr, row, columns);
 
       case 'CastExpr': {
+        if (expr.multiset === true) return this.castMultiset(expr, row, columns);
         const operand = this.evaluateExpression(expr.expr, row, columns);
         if (expr.validate !== undefined) return this.validateConversion(expr, operand, row, columns);
         try {
@@ -11967,31 +12040,35 @@ export class OracleExecutor extends BaseExecutor {
     }
   }
 
-  private constructUserType(qualifiedName: string, args: CellValue[]): CellValue | undefined {
-    const parts = qualifiedName.toUpperCase().split('.');
-    const bare = parts[parts.length - 1];
-    const owner = parts.length === 2 ? parts[0] : this.context.currentSchema.toUpperCase();
-    const registry = this.instance.types;
-    const object = registry.getObjectTypes().find(type => type.typeName === bare && type.owner === owner && !type.predefined && type.typeCode === 'OBJECT');
-    const toAttribute = (value: CellValue, typeName: string): CellValue => {
-      if (value === null || value === undefined) return null;
-      if (/^(NUMBER|INTEGER|INT|FLOAT|SMALLINT|DECIMAL|BINARY_DOUBLE|BINARY_FLOAT)$/.test(typeName)) {
-        const numeric = Number(String(value));
-        if (String(value).trim() === '' || Number.isNaN(numeric)) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01722), ORACLE_ERRORS.ORA_01722.replace(/^ORA-\d+: /, ''));
-        return numeric;
-      }
-      return value;
-    };
-    if (object !== undefined) {
-      if (args.length !== object.attributes.length) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_02315), ORACLE_ERRORS.ORA_02315.replace(/^ORA-\d+: /, ''));
-      const values = args.map((value, index) => toAttribute(value, object.attributes[index].typeName.toUpperCase()));
-      return typeInstanceCell(new TypeInstance(object.owner, object.typeName, 'OBJECT', object.attributes.map(attribute => attribute.name), values));
-    }
-    const collection = registry.getCollectionTypes().find(type => type.typeName === bare && type.owner === owner);
-    if (collection === undefined) return undefined;
-    if (collection.collType === 'VARRAY' && collection.upperBound !== null && args.length > collection.upperBound) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_22909), ORACLE_ERRORS.ORA_22909.replace(/^ORA-\d+: /, ''));
-    const values = args.map(value => toAttribute(value, collection.elemTypeName.toUpperCase()));
-    return typeInstanceCell(new TypeInstance(collection.owner, collection.typeName, collection.collType === 'VARRAY' ? 'VARRAY' : 'NESTED TABLE', [], values));
+  private constructUserType(qualifiedName: string, args: CellValue[], call?: FunctionCallExpr): CellValue | undefined {
+    const user = findUserType(this.instance.types, qualifiedName, this.context.currentSchema);
+    return user === undefined ? undefined : this.typeElements.instanceOf(user, args.map((value, index) => ({ value, position: call?.args[index]?.position.offset })), call?.position.offset);
+  }
+
+  private readonly typeElements: TypeElements;
+
+  objectAttributeCount(qualifiedName: string): number | undefined {
+    const user = findUserType(this.instance.types, qualifiedName, this.context.currentSchema);
+    return user?.form === 'object' ? user.type.attributes.length : undefined;
+  }
+
+  instanceOfUserType(qualifiedName: string, values: readonly CellValue[]): CellValue {
+    const user = findUserType(this.instance.types, qualifiedName, this.context.currentSchema);
+    return user === undefined ? null : this.typeElements.instanceOf(user, values.map(value => ({ value })));
+  }
+
+  private castMultiset(expr: CastExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {
+    const user = findUserType(this.instance.types, expr.targetType.written ?? expr.targetType.name, this.context.currentSchema);
+    if (user === undefined || user.form !== 'collection') throw oracleFailure(ORACLE_ERRORS.ORA_00902);
+    const query = (expr.expr as import('../engine/parser/ASTNode').SubqueryExpr).query;
+    const element = findUserType(this.instance.types, user.type.elemTypeName, user.type.owner);
+    const position = query.columns[0]?.expr.position.offset;
+    const result = this.executeSubquery(query, row, columns);
+    const given = result.rows.map(cells => ({
+      value: element === undefined || asTypeInstance(cells[0]) !== null ? cells[0] : this.typeElements.instanceOf(element, cells.map((value, index) => ({ value, position: query.columns[index]?.expr.position.offset })), position),
+      position,
+    }));
+    return this.typeElements.instanceOf(user, given, position);
   }
 
   objectVisibleToAssert(qualifier: string | null, name: string): boolean {
@@ -12357,7 +12434,7 @@ export class OracleExecutor extends BaseExecutor {
           const name = item.expr.name.toUpperCase();
           const table = (item.expr as IdentifierExpr).table?.toUpperCase();
           // Check if it's a known pseudo-column or package reference
-          const knownPseudo = !table && PSEUDO_COLUMN_NAMES.includes(name);
+          const knownPseudo = (!table && PSEUDO_COLUMN_NAMES.includes(name)) || this.namesElementObject(item.expr, columns);
           const knownPackage = !!table && ['DBMS_RANDOM', 'DBMS_UTILITY', 'DBMS_LOB'].includes(table);
           const correlated = this.outerColumnScopes.some(scope => this.resolveColumnIndex(item.expr, scope) >= 0);
           if (!knownPseudo && !knownPackage && !correlated && columns.length > 0 && !this.isStoredFunctionName([item.expr.schema?.toUpperCase(), table, name].filter(part => part !== undefined).join('.'))) {

@@ -63,7 +63,7 @@ export interface ScalarFunctionHost {
   clockText(): { sysdate: string; systimestamp: string; currentTimestamp: string; localTimestamp: string; sessionTimeZone: string };
   /** Optional SQL→PL/SQL bridge for stored functions (SELECT pkg.fn(…)). */
   callStoredFunction?(qualifiedName: string, args: CellValue[], argNames?: (string | null)[]): { handled: boolean; value: CellValue };
-  constructType?(qualifiedName: string, args: CellValue[]): CellValue | undefined;
+  constructType?(qualifiedName: string, args: CellValue[], call?: FunctionCallExpr): CellValue | undefined;
   /** Read a BFILE's host content (directory + filename); null when the file is absent. */
   readBfile?(directory: string, filename: string): string | null;
   currentScn(): number;
@@ -634,9 +634,9 @@ export class ScalarFunctionEvaluator {
   }
 
   private resolveNonBuiltin(fullName: string, args: CellValue[], call?: FunctionCallExpr, columns: StorageColMeta[] = []): CellValue {
-    const constructed = this.host.constructType?.(fullName, args);
-    if (constructed !== undefined) return constructed;
     const given = call === undefined ? args : args.map((value, index) => this.typedMoment(value, call.args[index], columns));
+    const constructed = this.host.constructType?.(fullName, given, call);
+    if (constructed !== undefined) return constructed;
     let bridged: ReturnType<NonNullable<typeof this.host.callStoredFunction>> | undefined;
     const named = call?.argNames?.findIndex(name => name !== null) ?? -1;
     if (named >= 0 && call!.argNames!.slice(named).includes(null)) throw oracleFailureAt(call!.position.offset, ORACLE_ERRORS.ORA_06553_POSITIONAL);

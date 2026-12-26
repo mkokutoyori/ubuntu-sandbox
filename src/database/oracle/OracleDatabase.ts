@@ -127,7 +127,9 @@ import { parseDynamicSql } from './plsql/parseDynamicSql';
 import { boundBlock } from './plsql/placeholders';
 import { PSEUDO_NAMES, type OwnPackage } from './plsql/SemanticNames';
 import type { FormalArgument } from './plsql/StaticSqlCheck';
+import { PlsqlCollection, PlsqlRecord } from './plsql/PlsqlValue';
 import type { UtlFileApi } from './plsql/PlsqlValue';
+import { elementTypeOf, findUserType, sizedType, type ElementType, type UserType } from './functions/TypeElements';
 import { OracleError } from '../engine/types/DatabaseError';
 import { tokenizeDateFormat, tokenizeDateInputFormat, withFractionDigits } from './functions/dateFormatModel';
 import { coerceDateValue, DEFAULT_TIMESTAMP_FORMAT, instantMsOf, parseDateText, parseTimestampText } from './functions/dateSupport';
@@ -289,6 +291,11 @@ function withDateTimes(result: Pick<ResultSet, 'columns' | 'rows'>): Scalar[][] 
     return (kind === null || kind === undefined || cell === null ? cell : DateTimeValue.ofCell(cell, kind)?.withPrecision(result.columns[index].dataType.precision) ?? cell) as Scalar;
   }));
 }
+
+const elementReference = (element: ElementType): TypeRef => ({
+  name: element.name,
+  args: element.precision === undefined ? [] : element.scale === undefined ? [element.precision] : [element.precision, element.scale],
+});
 
 const MAX_TRIGGER_DEPTH = 50;
 
@@ -2370,13 +2377,13 @@ export class OracleDatabase implements SqlCommandHost {
         return new Set(lists.flatMap(list => list ?? []).map(target => target.columnOffset));
       },
       collectionType: (name: string) => {
-        const [first, second] = name.toUpperCase().split('.');
-        const owner = second === undefined ? ctx.currentSchema : first;
-        const bare = second ?? first;
-        const found = this.instance.types.getCollectionTypes().find(type => type.typeName === bare && (type.owner === owner || type.owner === 'PUBLIC' || type.owner === 'SYS'));
-        if (found === undefined) return undefined;
-        const args = found.length !== null ? [found.length] : found.precision !== null ? [found.precision, ...(found.scale !== null ? [found.scale] : [])] : [];
-        return { form: found.collType === 'VARRAY' ? 'varray' : 'table', element: { name: found.elemTypeName, args }, indexed: false, limit: found.upperBound };
+        const user = this.plsqlUserType(name, ctx.currentSchema);
+        if (user?.form !== 'collection') return undefined;
+        return { form: user.type.collType === 'VARRAY' ? 'varray' : 'table', element: elementReference(elementTypeOf(user.type)), indexed: false, limit: user.type.upperBound };
+      },
+      objectType: (name: string) => {
+        const user = this.plsqlUserType(name, ctx.currentSchema);
+        return user?.form !== 'object' ? undefined : { fields: user.type.attributes.map(attribute => ({ name: attribute.name, type: elementReference(sizedType(attribute.typeName, attribute)), init: null })) };
       },
       openUnfetched: (s: string, cursor?: StaticCursor) => {
         executor.withoutFetching(() => host.runSql(s, cursor));
@@ -2510,6 +2517,7 @@ export class OracleDatabase implements SqlCommandHost {
     const parts = dottedName.toUpperCase().split('.');
     if (parts.length < 2) return null;
     const [column, table, owner] = [parts[parts.length - 1], parts[parts.length - 2], parts[parts.length - 3] ?? currentSchema];
+    if (table === 'DUAL' && column === 'DUMMY' && this.storage.getTableMeta(owner, table) === undefined) return { name: 'VARCHAR2', args: [1] };
     const type = this.storage.getTableMeta(owner, table)?.columns.find(candidate => candidate.name.toUpperCase() === column)?.dataType;
     if (type === undefined) return null;
     return { name: type.name, args: [type.precision, type.scale].filter((size): size is number => size !== undefined) };
@@ -2708,6 +2716,16 @@ export class OracleDatabase implements SqlCommandHost {
     return unit?.type === 'FUNCTION' ? unit.returnType : undefined;
   }
 
+  collectionTypeReturnedBy(executor: import('../engine/executor/BaseExecutor').BaseExecutor, name: string): string | undefined {
+    const oracleExecutor = executor as OracleExecutor;
+    const schema = (oracleExecutor.getContext().currentSchema ?? 'SYS').toUpperCase();
+    const written = name.toUpperCase();
+    const declared = this.returnTypeOf(oracleExecutor, schema, written);
+    if (declared === null || declared.includes('.')) return declared ?? undefined;
+    const owner = this.resolveStoredUnit(schema, written)?.schema ?? this.resolvePackageHandle(oracleExecutor, written.split('.').slice(0, -1).join('.'))?.owner ?? schema;
+    return `${owner}.${declared}`;
+  }
+
   hasStoredFunction(executor: import('../engine/executor/BaseExecutor').BaseExecutor, name: string): boolean {
     const schema = ((executor as OracleExecutor).getContext().currentSchema ?? 'SYS').toUpperCase();
     const dot = name.lastIndexOf('.');
@@ -2756,7 +2774,7 @@ export class OracleDatabase implements SqlCommandHost {
         const { host } = this.buildPlsqlHost(oraExecutor, oraExecutor.serverOutput);
         const interp = new PlsqlInterpreter(host);
         try {
-          return { handled: true, value: this.scalarToCell(interp.callPackageFunction(handle, member, args as Scalar[], argNames)) };
+          return { handled: true, value: this.cellOfPlsql(interp.callPackageFunction(handle, member, args as Scalar[], argNames), oraExecutor, handle.owner) };
         } catch (e) {
           if (this.endsQuietlyInSql(e)) return { handled: true, value: null };
           const msg = e instanceof Error ? e.message : String(e);
@@ -2804,6 +2822,7 @@ export class OracleDatabase implements SqlCommandHost {
     let value: ReturnType<typeof interp.callStoredFunction>;
     try {
       value = interp.callStoredFunction(unit as StoredUnitLike, args as Scalar[], argNames);
+      if (unit.pipelined === true) value = interp.pipedCollection(unit.returnType!) as unknown as typeof value;
     } catch (e) {
       if (this.endsQuietlyInSql(e)) return { handled: true, value: null };
       const arity = e instanceof Error ? /^PLS-00306: wrong number or types of arguments in call to '([^']+)'/.exec(e.message) : null;
@@ -2816,8 +2835,7 @@ export class OracleDatabase implements SqlCommandHost {
       if (remembered !== null) oraExecutor.deterministicAnswers.set(remembered, value);
       return { handled: true, value };
     }
-    if (typeof value === 'boolean') return { handled: true, value: value ? 'TRUE' : 'FALSE' };
-    return { handled: true, value: String(value) };
+    return { handled: true, value: this.cellOfPlsql(value, oraExecutor, unit.schema) };
   }
 
   private endsQuietlyInSql(failure: unknown): boolean {
@@ -2825,6 +2843,14 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   /** Narrow a PL/SQL value to a SQL cell value. */
+  private cellOfPlsql(value: unknown, executor: OracleExecutor, owner: string): CellValue {
+    const typeNamed = (name: string): string => (name.includes('.') ? name : `${owner}.${name}`);
+    const elementCell = (element: unknown): CellValue => (element instanceof DateTimeValue ? element as unknown as CellValue : this.cellOfPlsql(element, executor, owner));
+    if (value instanceof PlsqlCollection) return value.initialized ? executor.instanceOfUserType(typeNamed(value.typeName), value.sortedKeys().map(key => elementCell(value.entries.get(key)))) : null;
+    if (value instanceof PlsqlRecord) return executor.instanceOfUserType(typeNamed(value.typeName), [...value.fields.values()].map(field => elementCell(field.value)));
+    return this.scalarToCell(value);
+  }
+
   private scalarToCell(value: unknown): import('../engine/storage/BaseStorage').CellValue {
     if (value === null || value === undefined) return null;
     if (value instanceof DateTimeValue) return value.toString();
@@ -2947,6 +2973,11 @@ export class OracleDatabase implements SqlCommandHost {
         break;
     }
     return emptyResult('Table altered.');
+  }
+
+  private plsqlUserType(name: string, currentSchema: string): UserType | undefined {
+    const types = this.instance.types;
+    return findUserType(types, name, currentSchema) ?? (name.includes('.') ? undefined : findUserType(types, name, 'PUBLIC') ?? findUserType(types, name, 'SYS'));
   }
 
   private dropType(executor: OracleExecutor, sql: string): ResultSet {
@@ -3301,6 +3332,7 @@ export class OracleDatabase implements SqlCommandHost {
       packageCallFault: (packageName, member, given, use) => (this.resolvePackageHandle(executor, packageName) === undefined ? builtinPackageCallFault(packageName, member, given, use) : null),
       callModes: (name, given) => this.formalArguments(executor, schema, name, given),
       returnType: name => this.returnTypeOf(executor, schema, name),
+      objectAttributeCount: name => executor.objectAttributeCount(name),
       invalidPackage: name => this.invalidPackageNamed(schema, name),
       refusedPackage: name => {
         const parts = name.split('.');
