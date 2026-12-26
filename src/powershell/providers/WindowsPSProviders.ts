@@ -1819,6 +1819,8 @@ class WindowsUserAdapter implements IUserProvider {
     return g.members.map((member): GroupMemberInfo => {
       const local = this.mgr().getUser(member);
       if (local) return { objectClass: 'User', name: `${this.pc.getHostname().toUpperCase()}\\${local.name}`, principalSource: 'Local', sid: local.sid };
+      const wellKnown = member.startsWith('NT AUTHORITY\\') ? this.mgr().resolveAccountSid(member) : undefined;
+      if (wellKnown !== undefined) return { objectClass: 'Group', name: member, principalSource: 'Unknown', sid: wellKnown };
       const principal = this.mgr().domainPrincipal(member);
       return { objectClass: principal?.kind ?? 'User', name: member, principalSource: 'ActiveDirectory', sid: principal?.sid ?? '' };
     });

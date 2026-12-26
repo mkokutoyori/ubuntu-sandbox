@@ -126,7 +126,7 @@ export interface UserInfo {
 export interface GroupMemberInfo {
   readonly objectClass: 'User' | 'Group';
   readonly name: string;
-  readonly principalSource: 'Local' | 'ActiveDirectory';
+  readonly principalSource: 'Local' | 'ActiveDirectory' | 'Unknown';
   readonly sid: string;
 }
 
