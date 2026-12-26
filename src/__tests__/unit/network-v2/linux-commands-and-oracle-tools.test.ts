@@ -73,11 +73,11 @@ describe('systemctl', () => {
   it('systemctl enable creates symlink message', async () => {
     await server.executeCommand('systemctl disable ssh');
     const out = await server.executeCommand('systemctl enable ssh');
-    expect(out).toBe('Created symlink /etc/systemd/system/sshd.service → /lib/systemd/system/ssh.service.\nCreated symlink /etc/systemd/system/multi-user.target.wants/ssh.service → /lib/systemd/system/ssh.service.');
+    expect(out).toBe('Synchronizing state of ssh.service with SysV service script with /lib/systemd/systemd-sysv-install.\nExecuting: /lib/systemd/systemd-sysv-install enable ssh\nCreated symlink /etc/systemd/system/sshd.service → /lib/systemd/system/ssh.service.\nCreated symlink /etc/systemd/system/multi-user.target.wants/ssh.service → /lib/systemd/system/ssh.service.');
   });
 
-  it('systemctl enable on an enabled unit prints nothing', async () => {
-    expect(await server.executeCommand('systemctl enable ssh')).toBe('');
+  it('systemctl enable on an enabled unit only synchronises its init script', async () => {
+    expect(await server.executeCommand('systemctl enable ssh')).toBe('Synchronizing state of ssh.service with SysV service script with /lib/systemd/systemd-sysv-install.\nExecuting: /lib/systemd/systemd-sysv-install enable ssh');
   });
 
   it('systemctl disable removes symlink', async () => {

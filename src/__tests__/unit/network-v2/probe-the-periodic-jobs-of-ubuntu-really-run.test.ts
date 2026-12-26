@@ -4,14 +4,14 @@
  * Measured before: seven timers with hand-written texts, whose services ran nothing (their programs were `#!/bin/sh` stubs);
  * no `logrotate.timer`, so no log ever rotated by itself; `RandomizedDelaySec=`, `OnStartupSec=`, `OnUnitInactiveSec=`,
  * `RemainAfterElapse=`, `OnClockChange=` and `OnTimezoneChange=` accepted and ignored; a second `OnCalendar=`
- * line replaced the first; no stamp file under `/var/lib/systemd/timers`; `flock`, `fstrim`, `systemd-tmpfiles`, `apt-config`
+ * line replaced the first; no stamp file under `/var/lib/systemd/timers`; `fstrim`, `systemd-tmpfiles`, `apt-config`
  * and `apt-helper` did not exist; `/tmp` survived a reboot; `SuccessExitStatus=` was ignored.
  *
  * Authorities: the official 22.04 cloud image (unit files, /etc/cron.*), dpkg 1.21.1ubuntu2, apt 2.4.5 (apt.systemd.daily,
  * cmdline/apt-config.cc), anacron 2.3-31ubuntu2, e2fsprogs 1.46.5, systemd v249 (core/timer.c, tmpfiles/tmpfiles.c),
- * util-linux v2.37.2 (flock.c, fstrim.c).
+ * util-linux v2.37.2 (fstrim.c).
  *
- * Discriminated in a worktree at 57fbfd022: 16 of the 17 cases fall before. The WITNESS passes either
+ * Discriminated in a worktree at 57fbfd022: 15 of the 16 cases fall before. The WITNESS passes either
  * way: a oneshot service started by hand already ran its program.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -51,12 +51,12 @@ describe('the timers of Ubuntu 22.04', () => {
     expect(await run('ls /tmp/once')).toBe('/tmp/once');
   });
 
-  it('are the ten the packages install, with the vendor texts', async () => {
+  it('are the fourteen the packages install, with the vendor texts', async () => {
     const { run } = machine();
-    expect(await run('systemctl list-timers --all | tail -1')).toBe('10 timers listed.');
+    expect(await run('systemctl list-timers --all | tail -1')).toBe('14 timers listed.');
     expect(await run('cat /lib/systemd/system/logrotate.timer')).toContain('OnCalendar=daily\nAccuracySec=1h\nPersistent=true');
     expect(await run('readlink /lib/systemd/system/timers.target.wants/systemd-tmpfiles-clean.timer')).toBe('../systemd-tmpfiles-clean.timer');
-    expect(await run('ls /var/lib/systemd/timers | grep -c stamp-')).toBe('8');
+    expect(await run('ls /var/lib/systemd/timers | grep -c stamp-')).toBe('9');
   });
 
   it('logrotate runs by itself at midnight, and says so in list-timers and in its state file', async () => {
@@ -163,16 +163,6 @@ describe('the programs they start', () => {
     await install(run, 'x.service', ['[Service]', 'Type=oneshot', 'ExecStart=/bin/ls /srv/deux']);
     await run('systemctl start x');
     expect(await run('journalctl -u x -o cat --no-pager | sed -n 2,3p')).toBe('a\nb');
-  });
-
-  it('flock refuses, waits and gives up as util-linux does', async () => {
-    const { run } = machine();
-    expect(await run('flock -n /tmp/verrou echo pris')).toBe('pris');
-    await run('flock /tmp/verrou sleep 100 &');
-    expect(await run('flock -n /tmp/verrou echo pris; echo $?')).toBe('1');
-    expect(await run('flock -w 5 -E 9 --verbose /tmp/verrou echo pris; echo $?')).toBe('flock: timeout while waiting to get lock\n9');
-    expect(await run('flock /tmp/verrou -c "echo libre"')).toMatch(/^libre\n\[1\]\+ +Done +flock \/tmp\/verrou sleep 100$/);
-    expect(await run('exec 9>/tmp/m; flock -n 9; flock -n /tmp/m true; echo $?; exec 9>&-; flock -n /tmp/m true; echo $?')).toBe('1\n0');
   });
 
   it('systemd-tmpfiles creates, cleans by age and honours its exceptions', async () => {

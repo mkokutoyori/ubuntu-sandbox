@@ -23,11 +23,6 @@ export interface LoggingCommandContext {
   beforeApply?(): void;
   /** Et reprovisionne son agent syslog après. */
   afterApply?(): void;
-  /**
-   * Ce que la plateforme ajoute à son propre `show logging` — le journal
-   * de surveillance DHCP d'un commutateur, que rien d'autre ne rend.
-   */
-  showSuffix?(): string;
 }
 
 /**
@@ -65,16 +60,11 @@ export interface LoggingShowView {
 }
 
 export function loggingShowViews(ctx: LoggingCommandContext): LoggingShowView[] {
-  const avecSuffixe = (base: string): string => {
-    const suffix = ctx.showSuffix?.() ?? '';
-    return suffix ? `${base}\n\n${suffix}` : base;
-  };
-
   return [
     {
       path: ['show', 'logging'],
       description: 'Show the contents of logging buffers',
-      render: () => { ctx.beforeApply?.(); return avecSuffixe(ctx.config().render()); },
+      render: () => { ctx.beforeApply?.(); return ctx.config().render(); },
     },
     {
       // `show logging last <n>` — les N dernieres lignes du tampon. Le
@@ -87,7 +77,7 @@ export function loggingShowViews(ctx: LoggingCommandContext): LoggingShowView[] 
       description: 'Show last <n> lines of the logging buffer',
       render: (args) => {
         ctx.beforeApply?.();
-        return avecSuffixe(ctx.config().render({ last: parseInt(args.lignes, 10) }));
+        return ctx.config().render({ last: parseInt(args.lignes, 10) });
       },
     },
     {

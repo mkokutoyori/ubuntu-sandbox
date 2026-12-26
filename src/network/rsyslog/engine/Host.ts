@@ -53,7 +53,7 @@ export interface ReadableFile {
 export type OpenReadResult = { readonly file: ReadableFile } | { readonly error: string; readonly missing: boolean };
 
 export type FileChange =
-  | { readonly kind: 'modified'; readonly path: string; readonly inode: number }
+  | { readonly kind: 'modified' | 'attrib'; readonly path: string; readonly inode: number }
   | { readonly kind: 'created' | 'deleted'; readonly path: string; readonly directory: boolean }
   | { readonly kind: 'moved'; readonly from: string; readonly path: string; readonly directory: boolean };
 
@@ -232,6 +232,8 @@ export interface ChildExit {
   readonly pid: number;
   readonly exitCode: number;
   readonly output?: string;
+  readonly execErrno?: Errno;
+  readonly signal?: number;
 }
 
 export interface RsyslogProcess {
@@ -242,7 +244,8 @@ export interface RsyslogProcess {
   userNameOf(uid: number): string | null;
   currentGid(): number;
   setUmask(mask: number): void;
-  run?(argv: readonly string[]): ChildExit;
+  run?(argv: readonly string[], stdin?: string): ChildExit;
+  executableError?(path: string): Errno | null;
   setOpenFilesLimit(limit: number): { readonly errno: Errno; readonly hardLimit: number } | null;
 }
 

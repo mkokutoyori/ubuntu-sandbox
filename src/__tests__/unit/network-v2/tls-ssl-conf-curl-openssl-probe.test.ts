@@ -15,7 +15,7 @@
  *
  * Avant correctif, 32 des 36 cas tombent (les 7 de `SSL_CONF_cmd` parce que
  * le module n'existait pas, 25 sur les 29 autres) ; les quatre témoins
- * passent dans les deux états : `maxDepth 1` laisse passer une feuille émise
+ * passent dans les deux états : `maxDepth 0` laisse passer une feuille émise
  * directement par la racine (non-régression), le plafond d'enregistrement
  * reste celui de la RFC 8449 sans `sendBufferSize` (témoin), un sous-CA émis
  * sans basicConstraints est refusé (la feuille `cA:false` par défaut le
@@ -98,24 +98,18 @@ describe('x509table (statem_lib.c) et profondeur (x509_vfy.c)', () => {
     return { root, sub, leaf, direct };
   }
 
-  it('maxDepth 1 : feuille→sous-CA→racine dépasse (chain-too-long), maxDepth 2 passe', () => {
+  it('maxDepth 0 : feuille→sous-CA→racine dépasse (chain-too-long), maxDepth 1 passe (openssl verify -verify_depth)', () => {
     const { root, sub, leaf } = pki();
-    const shallow = new CertificateVerifier({ trustAnchors: [root.rootCertificate], clock: () => NOW, maxDepth: 1 });
+    const shallow = new CertificateVerifier({ trustAnchors: [root.rootCertificate], clock: () => NOW, maxDepth: 0 });
     expect(shallow.verify(leaf.cert, undefined, [sub.rootCertificate])).toEqual({ ok: false, reason: 'chain-too-long' });
-    const deeper = new CertificateVerifier({ trustAnchors: [root.rootCertificate], clock: () => NOW, maxDepth: 2 });
+    const deeper = new CertificateVerifier({ trustAnchors: [root.rootCertificate], clock: () => NOW, maxDepth: 1 });
     expect(deeper.verify(leaf.cert, undefined, [sub.rootCertificate]).ok).toBe(true);
   });
 
-  it('témoin : maxDepth 1 laisse passer une feuille émise directement par la racine', () => {
-    const { root, direct } = pki();
-    const verifier = new CertificateVerifier({ trustAnchors: [root.rootCertificate], clock: () => NOW, maxDepth: 1 });
-    expect(verifier.verify(direct.cert).ok).toBe(true);
-  });
-
-  it('maxDepth 0 refuse même une feuille émise par la racine', () => {
+  it('témoin : maxDepth 0 laisse passer une feuille émise directement par la racine', () => {
     const { root, direct } = pki();
     const verifier = new CertificateVerifier({ trustAnchors: [root.rootCertificate], clock: () => NOW, maxDepth: 0 });
-    expect(verifier.verify(direct.cert)).toEqual({ ok: false, reason: 'chain-too-long' });
+    expect(verifier.verify(direct.cert).ok).toBe(true);
   });
 });
 
@@ -366,6 +360,6 @@ describe('openssl dhparam (apps/dhparam.c, encode_key2text.c)', () => {
 
   it('une taille sans groupe précalculé est refusée en le disant', async () => {
     const srv = machine();
-    expect(await srv.executeCommand('openssl dhparam 1111 2>&1')).toContain('safe prime is not available here');
+    expect(await srv.executeCommand('openssl dhparam 1111 2>&1')).toContain('safe prime takes too long to compute in this simulator');
   });
 });

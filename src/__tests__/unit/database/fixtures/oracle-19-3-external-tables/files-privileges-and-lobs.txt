@@ -1,0 +1,510 @@
+
+
+Directory created.
+
+
+Directory created.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Table created.
+
+select * from h1
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "minussign": expecting one of: "badfile, byteordermark, characterset, colon, column, compression, credential, data, delimited,
+discardfile, dnfs_enable, dnfs_disable, disable_directory_link_check, escape, field, fields, fixed, io_options, ignore_blank_lines, ignore_header, load, logfile,
+language, nodiscardfile, nobadfile, nologfile, date_cache, dnfs_readbuffers, preprocessor, readsize, string, skip, territory, variable, validate_table_data, xmltag"
+KUP-01007: at line 2 column 39
+
+
+
+ACCESS_PARAMETERS
+----------------------------------------------------------------------
+records delimited by newline
+    logfile 'h1.log' badfile 'h1.bad' -- a comment
+
+
+cat: /tmp/xtd6/h1.log: No such file or directory
+
+
+LOCATION   DIRECTORY_
+---------- ----------
+a.csv      ZD
+b.csv      ZD
+
+
+Table altered.
+
+
+        ID NAME
+---------- ----------
+         1 ab
+           cd
+
+
+      Enclosed by """ and """
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (255)
+      Terminated by ","
+      Enclosed by """ and """
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field NAME
+KUP-04037: terminator not found
+KUP-04101: record 2 rejected in file /tmp/xtd6/q.csv
+KUP-04021: field formatting error for field NAME
+KUP-04036: second enclosing delimiter not found
+KUP-04101: record 3 rejected in file /tmp/xtd6/q.csv
+
+
+Table altered.
+
+
+        ID NAME
+---------- ----------
+         4 ok
+
+  Fields in Data Source: 
+
+    ID                              CHAR (255)
+      Terminated by ","
+      Enclosed by """ and """
+      Trim whitespace same as SQL Loader
+    NAME                            CHAR (255)
+      Terminated by ","
+      Enclosed by """ and """
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field NAME
+KUP-04036: second enclosing delimiter not found
+KUP-04101: record 1 rejected in file /tmp/xtd6/q.csv
+KUP-04021: field formatting error for field NAME
+KUP-04023: field start is after end of record
+KUP-04101: record 2 rejected in file /tmp/xtd6/q.csv
+KUP-04021: field formatting error for field NAME
+KUP-04037: terminator not found
+KUP-04101: record 3 rejected in file /tmp/xtd6/q.csv
+KUP-04021: field formatting error for field NAME
+KUP-04036: second enclosing delimiter not found
+KUP-04101: record 4 rejected in file /tmp/xtd6/q.csv
+
+
+Table altered.
+
+
+no rows selected
+
+    NAME                            CHAR (4)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field NAME
+KUP-04026: field too long for datatype
+KUP-04101: record 1 rejected in file /tmp/xtd6/long.csv
+
+
+Table altered.
+
+select * from h1
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "badfile, byteordermark, characterset, column, compression, credential, data, delimited, discardfile,
+dnfs_enable, dnfs_disable, disable_directory_link_check, escape, field, fields, fixed, io_options, ignore_blank_lines, ignore_header, load, logfile, language,
+nodiscardfile, nobadfile, nologfile, date_cache, dnfs_readbuffers, preprocessor, readsize, string, skip, territory, variable, validate_table_data, xmltag"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 3 column 4
+
+
+alter table h1 default directory ze location ('a.csv') access parameters (records delimited by newline nologfile nobadfile fields terminated by ',')
+                                 *
+ERROR at line 1:
+ORA-06564: object ZE does not exist
+
+
+select * from h1
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "badfile, byteordermark, characterset, column, compression, credential, data, delimited, discardfile,
+dnfs_enable, dnfs_disable, disable_directory_link_check, escape, field, fields, fixed, io_options, ignore_blank_lines, ignore_header, load, logfile, language,
+nodiscardfile, nobadfile, nologfile, date_cache, dnfs_readbuffers, preprocessor, readsize, string, skip, territory, variable, validate_table_data, xmltag"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 3 column 4
+
+
+alter table h1 default directory zd location (ze:'a.csv') reject limit 5
+                                              *
+ERROR at line 1:
+ORA-06564: object ZE does not exist
+
+
+select * from h1
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "badfile, byteordermark, characterset, column, compression, credential, data, delimited, discardfile,
+dnfs_enable, dnfs_disable, disable_directory_link_check, escape, field, fields, fixed, io_options, ignore_blank_lines, ignore_header, load, logfile, language,
+nodiscardfile, nobadfile, nologfile, date_cache, dnfs_readbuffers, preprocessor, readsize, string, skip, territory, variable, validate_table_data, xmltag"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 3 column 4
+
+
+
+LOCATION   DIRECTORY_
+---------- ----------
+long.csv   ZD
+
+
+Table created.
+
+
+        ID D
+---------- ---------
+         1 02-JAN-24
+         3 02-JAN-24
+
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    ID                              CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    D                               CHAR (40)
+      Date datatype DATE, date mask yyyy-mm-dd
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+error processing column D in row 2 for datafile /tmp/xtd6/dt.csv
+ORA-01830: date format picture ends before converting entire input string
+
+Date Cache Statistics for table H5
+  Max Size:      1000
+  Entries :         1
+  Hits    :         1
+  Misses  :         0
+
+
+
+Table altered.
+
+
+no rows selected
+
+    ID                              CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    D                               CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+error processing column D in row 1 for datafile /tmp/xtd6/dt.csv
+ORA-01861: literal does not match format string
+error processing column D in row 2 for datafile /tmp/xtd6/dt.csv
+ORA-01843: not a valid month
+error processing column D in row 3 for datafile /tmp/xtd6/dt.csv
+ORA-01861: literal does not match format string
+
+
+Table created.
+
+
+        ID T
+---------- --------------------------------------------------------------------------------
+         1 bonjour
+ERROR:
+ORA-29913: error in executing ODCIEXTTABLEFETCH callout
+ORA-29400: data cartridge error
+KUP-04001: error opening file /tmp/xtd6/none.txt
+
+
+
+
+
+ LOG file opened at 12/26/26 10:21:56
+
+Total Number of Files=1
+
+Data File: lob.csv
+
+Log File: h7.log
+
+
+
+ LOG file opened at 12/26/26 10:21:56
+
+Bad File: h7.bad
+
+Field Definitions for table H7
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    ID                              CHAR (255)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    F                               CHAR (30)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+
+  Column Transformations
+      column T is set from a LOBFILE
+          directory is from constant ZD
+              directory object list is ignored
+          file is from field F
+          file contains character data
+              in character set AL32UTF8
+KUP-04001: error opening file /tmp/xtd6/none.txt
+KUP-04017: OS message: No such file or directory
+KUP-04118: operation "open failed", location "SlfOpen1"
+KUP-04065: error processing LOBFILE for field T
+KUP-04101: record 2 rejected in file /tmp/xtd6/lob.csv
+
+
+Table created.
+
+$
+$
+ LOG file opened at 12/26/26 10:21:56$
+$
+
+
+  COUNT(*)
+----------
+         2
+
+4
+
+
+Table created.
+
+
+ID
+---
+1
+2
+
+
+Table created.
+
+select * from g10
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+ORA-26097: unsupported conversion required for column ID
+
+
+create table g11 organization external (type oracle_datapump default directory zd access parameters (zorg) location ('g11.dmp')) as select 1 id from dual
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "compression, credential, encryption, hadoop_trailers, isc_disabled, logfile, nologfile,
+validate_table_data, version"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 1
+
+
+
+Table created.
+
+
+        ID V
+---------- ---
+         1
+
+create table g13 organization external (type oracle_datapump default directory zd access parameters (nologfile)) as select 1 id from dual
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-04062: no data source specified
+
+
+
+Table created.
+
+create global temporary table h8 (id number) organization external (type oracle_loader default directory zd location ('a.csv'))
+                                                          *
+ERROR at line 1:
+ORA-30658: attempt was made to create a temporary table with EXTERNAL organization
+
+
+create table h9 (id number, l long) organization external (type oracle_loader default directory zd location ('a.csv'))
+                            *
+ERROR at line 1:
+ORA-30656: column type not supported on external-organized or hybrid-partitioned table
+
+
+create table h9 (id number default 5) organization external (type oracle_loader default directory zd location ('a.csv')) nologging
+             *
+ERROR at line 1:
+ORA-30657: operation not supported on external organized table
+
+
+
+Table created.
+
+create table h10 (id number) organization external (type oracle_loader default directory zd location ('a.csv') access parameters (nologfile))
+                                                                                                               *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+
+Table created.
+
+select * from h10
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-11604: no directory object specified for log file
+
+
+create table h11 (id number) reject limit 3
+                             *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+
+Table created.
+
+alter table h11 reject limit 3
+*
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+alter table h11 location ('a.csv')
+*
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+alter table h1 reject limit zorg
+                            *
+ERROR at line 1:
+ORA-30645: reject limit out of range
+
+
+merge into h1 using dual on (id = 1) when matched then update set name = 'x'
+           *
+ERROR at line 1:
+ORA-30657: operation not supported on external organized table
+
+
+
+Table(s) Locked.
+
+select * from h1 for update
+              *
+ERROR at line 1:
+ORA-30655: cannot select FOR UPDATE from external organized table
+
+
+select rowid from h1
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "badfile, byteordermark, characterset, column, compression, credential, data, delimited, discardfile,
+dnfs_enable, dnfs_disable, disable_directory_link_check, escape, field, fields, fixed, io_options, ignore_blank_lines, ignore_header, load, logfile, language,
+nodiscardfile, nobadfile, nologfile, date_cache, dnfs_readbuffers, preprocessor, readsize, string, skip, territory, variable, validate_table_data, xmltag"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 3 column 4
+
+
+create view hv as select * from h1
+            *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+select count(*) from hv
+                     *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+comment on table h1 is 'ext'
+                 *
+ERROR at line 1:
+ORA-30657: operation not supported on external organized table
+
+
+alter table h1 rename column name to nom
+*
+ERROR at line 1:
+ORA-30657: operation not supported on external organized table
+
+
+select * from h1
+              *
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "badfile, byteordermark, characterset, column, compression, credential, data, delimited, discardfile,
+dnfs_enable, dnfs_disable, disable_directory_link_check, escape, field, fields, fixed, io_options, ignore_blank_lines, ignore_header, load, logfile, language,
+nodiscardfile, nobadfile, nologfile, date_cache, dnfs_readbuffers, preprocessor, readsize, string, skip, territory, variable, validate_table_data, xmltag"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 3 column 4
+
+
+alter table h1 move
+            *
+ERROR at line 1:
+ORA-30657: operation not supported on external organized table
+
+
+alter table h1 read only
+*
+ERROR at line 1:
+ORA-30657: operation not supported on external organized table
+
+
+flashback table h1 to before drop
+*
+ERROR at line 1:
+ORA-38305: object not in RECYCLE BIN
+
+
+create or replace trigger h1t before insert on h1 begin null; end;
+                                               *
+ERROR at line 1:
+ORA-30657: operation not supported on external organized table
+
+
+
+User dropped.
+
+
+Directory dropped.
+
+
+Directory dropped.
+

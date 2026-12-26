@@ -4,7 +4,7 @@ import type { ShellLineResult } from '../IShell';
 import { ShellContext } from '../ShellContext';
 import type { RichOutputLine, LineType } from '@/terminal/core/types';
 import { styleWindowsOutput } from '@/terminal/core/windowsOutputStyle';
-import { CONTINUATION_PROMPT } from '@/terminal/subshells/PowerShellSubShell';
+import { CONTINUATION_PROMPT } from '@/terminal/subshells/powerShellPrompt';
 import type { WinRmRunspace } from '@/network/devices/windows/server/winrm/WinRmClient';
 
 export interface WinRmPowerShellOptions {

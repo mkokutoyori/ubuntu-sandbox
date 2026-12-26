@@ -35,6 +35,10 @@
  *   - SNMP-ready performance counters
  */
 
+import { CONTROL_PLANE, ServicePolicyPolicer } from '@/network/qos/ServicePolicyPolicer';
+import { registerDeviceFamily } from './deviceFamilies';
+import { espInUdp } from '../ipsec/EspInUdp';
+import { ikePayloadLength, ikePortFor } from '../ipsec/exchange/IkeWire';
 import { yieldWhenSliceIsSpent } from '@/events/CooperativeYield';
 import type { IkeRsaProvider } from '../ipsec/IPSecTypes';
 import type { ZoneFirewallPort } from './router/security/ZoneFirewall';
@@ -165,6 +169,7 @@ import type { IpSlaEgress } from '../ipsla/types';
 import { dialHttp } from '../http/HttpClient';
 import { md5Hex } from '@/crypto/hash/md5';
 import type { KeyChainRepository } from './inspection/config/KeyChainRepository';
+import { clampSynMss } from '../ipsec/TcpMssClamper';
 import { fragmentIPv4, IPv4Reassembler, IPV4_FLAG_DF } from '../core/Ipv4Fragmentation';
 import type { FhrpDataPlane } from '../fhrp/types';
 import { DHCPServer, type DhcpUtilizationCrossing } from '../dhcp/DHCPServer';
@@ -196,7 +201,9 @@ import { DHCPv6Server } from '../dhcpv6/DHCPv6Server';
 import { DHCPv6Packet } from '../dhcpv6/DHCPv6Packet';
 import { IPSecEngine } from '../ipsec/IPSecEngine';
 import type { NetFlowAgent, NetFlowRecordInput } from '../netflow/NetFlowAgent';
-import { ACLEngine, formatAclLogMessage, sourceProbePacket, type AclNumbering, type AclSequencing } from './router/ACLEngine';
+import { sourceProbePacket, type ACLEngine, type AclNumbering, type AclSequencing } from './router/ACLEngine';
+import { createDeviceAclEngine } from './router/deviceAclEngine';
+import { iosVtyBanners, type VtyBanners } from './router/vty/vtyBanners';
 import { isTimeRangeActive, type CiscoSecurityConfig } from './router/security/CiscoSecurityConfig';
 export type { ACLEntry, AccessList, InterfaceACLBinding } from './router/ACLEngine';
 import { RouterRIPEngine } from './router/RouterRIPEngine';
@@ -467,27 +474,12 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   private ipv6Engine!: IPv6DataPlane;
 
   // ── ACL (Access Control Lists) — delegated to ACLEngine ────
-  private aclEngine = (() => {
-    const e = new ACLEngine();
-    // Wire the Cisco time-range resolver — ACL entries tagged
-    // `time-range NAME` consult getSecurityConfig().timeRanges to know
-    // whether they are currently active. Done lazily so the security
-    // config is created on demand by the security-CLI handlers.
-    // `log` / `log-input` : le moteur signale la correspondance, l'equipement
-    // la met en forme comme IOS et la pousse dans le journal.
-    e.setLogSink((ev) => {
-      const { mnemonic, text } = formatAclLogMessage(ev);
-      Logger.info(this.id, 'router:acl-log', text, { mnemonic });
-    });
-    e.setClockSource(() => this.getSystemClockMs());
-    e.setTimeRangeResolver((name, now) => {
-      const sec = this.securityConfig();
-      const tr = sec?.timeRanges.get(name);
-      if (!tr) return false;
-      return isTimeRangeActive(tr, this.wallDateAt(now));
-    });
-    return e;
-  })();
+  private aclEngine = createDeviceAclEngine({
+    id: this.id,
+    nowMs: () => this.getSystemClockMs(),
+    wallClockAt: (instant) => this.wallDateAt(instant),
+    timeRanges: () => this.securityConfig()?.timeRanges,
+  });
 
   protected acceptsSourceRouting(): boolean {
     return this.securityConfig()?.ipSourceRoute ?? true;
@@ -780,9 +772,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       getPort: (n: string) => this.getPort(n),
       getPorts: () => this.getPorts(),
       sendFrame: (p: string, f: EthernetFrame) => { this.sendFrame(p, f); },
-      sendIpv4FrameArpAware: (p: string, ipPkt: IPv4Packet, nextHopIP: IPAddress) =>
-        this.sendIpv4FrameArpAware(p, ipPkt, nextHopIP),
+      sendIpv4FrameArpAware: (p: string, ipPkt: IPv4Packet, nextHopIP: IPAddress) => {
+        for (const packet of this.throughCryptoMap(ipPkt, p)) this.sendIpv4FrameArpAware(p, packet, nextHopIP);
+      },
       resolveRoute: (targetIp: string) => this.resolveRouteForHost(targetIp),
+      pathMtu: (remoteIp: string, linkMtu: number) => Math.min(linkMtu, this.ipsecEngine?.tunnelMtuTowards(remoteIp) ?? linkMtu),
       resolveRoute6: (targetIp: string) => {
         const path = this.ipv6Engine.resolvePath(new IPv6Address(targetIp));
         return path ? { iface: path.iface, nextHopIp: path.nextHopIP.toString() } : null;
@@ -1227,6 +1221,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     return this.securityConfig()?.loginMessages().banner ?? 'User Access Verification';
   }
 
+  protected vtyBanners(): VtyBanners { return iosVtyBanners((kind) => this.getBanner(kind)); }
+
   private buildRouterTelnetServerHandler(): TelnetServerHandler {
     const ctx = new RouterTelnetServerContext({
       hostname: () => this.hostname,
@@ -1246,13 +1242,13 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
         && this.resolveVtyLoginMode() === 'aaa' && this.accountAdmits(user, 'telnet')
         ? this.authenticateViaAaa(user, '')
         : Promise.resolve(false)),
-      loginBanner: () => this.getBanner('login') || null,
-      motd: () => this.getBanner('motd') || null,
+      loginBanner: () => this.vtyBanners().beforeLogin,
+      motd: () => this.vtyBanners().afterLogin,
       admit: (ip, localIp) => this.vtyAdmissionVerdict('telnet', ip, localIp),
       authenticateLocal: (user, password) =>
         this.accountAdmits(user, 'telnet') && this.getCredentialStore().authenticate(user, password),
       authenticateAaa: (user, password) => (this.accountAdmits(user, 'telnet')
-        ? this.authenticateViaAaa(user, password)
+        ? this.admitToVtyShell(user, password)
         : Promise.resolve(false)),
       createVtyShell: (user) => this.createVtyShell(user),
       openSession: (user, fromIp, peerPort) => {
@@ -1365,8 +1361,9 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       }),
       motd: () => [this.getBanner('motd'), this.getBanner('exec')].filter((text) => text !== '').join('\n') || null,
       aaaAuthenticate: (n, p) => (this.sshPasswordLoginAdmitted(n)
-        ? this.authenticateViaAaa(n, p)
+        ? this.admitToVtyShell(n, p)
         : Promise.resolve(false)),
+      accountsLiveElsewhere: () => this.getAaaAuthenticator().loginAsksRemoteServers(),
       // Reuse the exact admission/failure-tracking the cross-vendor bypass
       // used to gate on its own (login block-for / quiet-mode ACL /
       // LoginBlocker) so real-wire SSH enforces the same security policy a
@@ -1376,7 +1373,13 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
         || (user !== undefined && this.perUserAdmissionRefusal(user, ip) !== null),
       recordAuthFailure: (user, ip) => this.recordSshLogin(user, ip, '', false),
       recordLogin: (user, ip) => {
-        this.getCredentialStore().recordLoginSuccess(user, ip, 'password');
+        if (this.getCredentialStore().get(user) !== undefined) {
+          this.getCredentialStore().recordLoginSuccess(user, ip, 'password');
+          return;
+        }
+        this.getSshSessionRegistry().open({
+          user, privilege: this.resolveVtyExecLevel(user), fromIp: ip, authMethod: 'password', localPort: 22, peerPort: 0,
+        });
       },
       recordLogout: (user, ip) => this.closeWireVtySession(user, ip),
       ...(this.sshPublicKeyAdmitted ? {
@@ -1632,6 +1635,18 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     return this.getRouterScheduler();
   }
 
+  protected restartNtp(): void {}
+
+  override powerOn(): void {
+    const booting = !this.getIsPoweredOn();
+    if (booting) {
+      this.shell.beginBoot?.(this);
+      this.restartNtp();
+    }
+    super.powerOn();
+    if (booting) this.shell.bootFromNvram?.(this);
+  }
+
   override dispose(): void {
     this.shell.getLoggingConfig?.().detachFromBus();
     this.ospfIntegration?.dispose();
@@ -1828,7 +1843,20 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     return this.getCredentialStore().lookup(user)?.privilege ?? 1;
   }
 
+  private readonly authorizedExecLevels = new Map<string, number>();
+
+  private async admitToVtyShell(user: string, password: string): Promise<boolean> {
+    this.authorizedExecLevels.delete(user);
+    if (!await this.authenticateViaAaa(user, password)) return false;
+    const exec = await this.getAaaAuthenticator().authorizeExec(user);
+    if (!exec.allowed) return false;
+    if (exec.privilegeLevel !== null) this.authorizedExecLevels.set(user, exec.privilegeLevel);
+    return true;
+  }
+
   resolveVtyExecLevel(user?: string): number {
+    const authorized = user === undefined ? undefined : this.authorizedExecLevels.get(user);
+    if (authorized !== undefined) return authorized;
     const lineLevel = this.blocVtyCourant()?.privilege;
     if (lineLevel != null) return lineLevel;
     if (user === undefined) return 1;
@@ -1853,7 +1881,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   } {
     const shell = this.createShell();
     shell.adoptDeviceStores?.(this.shell);
-    shell.beginExecSession?.(this.resolveVtyExecLevel(user), user);
+    const view = user === undefined ? null : this.getCredentialStore().lookup(user)?.view ?? null;
+    shell.beginExecSession?.(this.resolveVtyExecLevel(user), user, view);
     let ended = false;
     const interaction = new VtyInteraction({
       shell,
@@ -2536,6 +2565,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     this.dynamicRouting?.shutdownTimers();
     this._sshSessionRegistry?.closeWhere(() => true, 'power-off');
     super.powerOff();
+    this.ipsecEngine?.clearAllSAs();
   }
 
   // ─── FHRP data plane (HSRP/VRRP/GLBP) ─────────────────────────
@@ -3103,7 +3133,21 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     return verdict.permit;
   }
 
+  private readonly controlPlanePolicer = new ServicePolicyPolicer({
+    policyMap: (name) => this.securityConfig()?.policyMaps.get(name),
+    classMap: (name) => this.securityConfig()?.classMaps.get(name),
+    accessListPermits: (reference, packet) => this.aclEngine.evaluateACLByName(reference, packet as IPv4Packet) === 'permit',
+  });
+
+  getControlPlanePolicer(): ServicePolicyPolicer { return this.controlPlanePolicer; }
+
+  private controlPlaneAdmits(ipPkt: IPv4Packet): boolean {
+    const policy = this.securityConfig()?.controlPlane.servicePolicyInput;
+    return policy === undefined || this.controlPlanePolicer.police(CONTROL_PLANE, policy, ipPkt, ipPkt.totalLength);
+  }
+
   private handleLocalDelivery(inPort: string, ipPkt: IPv4Packet): void {
+    if (!this.controlPlaneAdmits(ipPkt)) return;
     if (!this.zoneFirewallPermits(inPort, null, ipPkt)) {
       Logger.info(this.id, 'router:zone-firewall-drop',
         `${this.name}: zone firewall dropped ${ipPkt.sourceIP} → ${ipPkt.destinationIP} to the router (${inPort} → self)`);
@@ -3165,22 +3209,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       return;
     }
     // NAT-T: ESP-in-UDP on port 4500 (RFC 3948)
-    if (ipPkt.protocol === IP_PROTO_UDP && this.ipsecEngine) {
-      const udp = ipPkt.payload as UDPPacket;
-      if (udp && udp.type === 'udp' && udp.destinationPort === UDP_PORT_IKE_NAT_T) {
-        const esp = udp.payload as ESPPacket;
-        if (esp && esp.type === 'esp') {
-          // Reconstruct as ESP packet for IPSec processing
-          const espPkt: IPv4Packet = {
-            ...ipPkt,
-            protocol: IP_PROTO_ESP,
-            payload: esp,
-          };
-          const inner = this.ipsecEngine.processInboundESP(espPkt);
-          if (inner) this.processIPv4(inPort, inner, true);
-          return;
-        }
-      }
+    const natTraversal = this.ipsecEngine ? espInUdp(ipPkt) : null;
+    if (natTraversal !== null) {
+      const inner = this.ipsecEngine!.processInboundESP(natTraversal);
+      if (inner) this.processIPv4(inPort, inner, true);
+      return;
     }
 
     if (ipPkt.protocol === IP_PROTO_TCP) {
@@ -3376,18 +3409,18 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   }
 
   /** @internal ISAKMP payload as a UDP 500→500 datagram through the FIB (DPD). */
-  _sendIkeUdp(destIp: string, payload: unknown): boolean {
+  _sendIkeUdp(destIp: string, payload: unknown, destinationPort = ikePortFor(payload), sourceIp?: string): boolean {
     const dst = new IPAddress(destIp);
     const route = this.lookupRoute(dst);
     if (!route) return false;
     const egress = this.ports.get(route.iface);
-    const srcIp = egress?.getIPAddress();
+    const srcIp = sourceIp === undefined ? egress?.getIPAddress() : new IPAddress(sourceIp);
     if (!egress || !srcIp) return false;
     const udp: UDPPacket = {
-      type: 'udp', sourcePort: UDP_PORT_IKE, destinationPort: UDP_PORT_IKE,
-      length: 8 + 64, checksum: 0, payload,
+      type: 'udp', sourcePort: ikePortFor(payload), destinationPort,
+      length: 8 + ikePayloadLength(payload), checksum: 0, payload,
     };
-    const ipPkt = createIPv4Packet(srcIp, dst, IP_PROTO_UDP, 64, udp, 8 + 64);
+    const ipPkt = createIPv4Packet(srcIp, dst, IP_PROTO_UDP, 64, udp, udp.length);
     const arpHit = this.arpTable.get(
       (route.nextHop ?? dst).toString(),
     ) ?? this.arpTable.get(dst.toString());
@@ -3401,19 +3434,19 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   }
 
   /** @internal RFC 3948 §4 single-byte 0xFF NAT-T keepalive on UDP 4500. */
-  _sendNatTKeepalive(destIp: string): boolean {
+  _sendNatTKeepalive(destIp: string, sourceIp?: string): boolean {
     const dst = new IPAddress(destIp);
     const route = this.lookupRoute(dst);
     if (!route) return false;
     const egress = this.ports.get(route.iface);
-    const srcIp = egress?.getIPAddress();
+    const srcIp = sourceIp === undefined ? egress?.getIPAddress() : new IPAddress(sourceIp);
     if (!egress || !srcIp) return false;
     const udp: UDPPacket = {
       type: 'udp', sourcePort: 4500, destinationPort: 4500,
       length: 8 + 1, checksum: 0,
       payload: { type: 'nat-t-keepalive', bytes: new Uint8Array([0xff]) },
     };
-    const ipPkt = createIPv4Packet(srcIp, dst, IP_PROTO_UDP, 64, udp, 20 + 8 + 1);
+    const ipPkt = createIPv4Packet(srcIp, dst, IP_PROTO_UDP, 64, udp, udp.length);
     const arpHit = this.arpTable.get(
       (route.nextHop ?? dst).toString(),
     ) ?? this.arpTable.get(dst.toString());
@@ -3431,6 +3464,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   protected recordNetflowSample(_input: NetFlowRecordInput): void {}
 
   getNetFlowAgent(): NetFlowAgent | null { return null; }
+
+  private withInterfaceMssCeiling(packet: IPv4Packet, interfaces: readonly string[]): IPv4Packet {
+    const ceilings = interfaces.map((name) => this.ports.get(name)?.getTcpAdjustMss() ?? null).filter((bytes): bytes is number => bytes !== null);
+    return ceilings.length === 0 ? packet : clampSynMss(packet, Math.min(...ceilings));
+  }
 
   private sampleNetflowForward(pkt: IPv4Packet, nextHopIP: IPAddress): void {
     let sourcePort: number | undefined;
@@ -3600,6 +3638,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
         `${this.name}: Easy VPN flow restrict dropped ${fwdPkt.sourceIP} -> ${fwdPkt.destinationIP} while the tunnel is down`);
       return;
     }
+
+    fwdPkt = this.withInterfaceMssCeiling(fwdPkt, [inPort, route.iface]);
 
     const isHairpin = !this.natEngine.isOutsideInterface(route.iface)
       && originalPkt.destinationIP.toString() !== fwdPkt.destinationIP.toString();
@@ -3857,7 +3897,10 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       owner: 'isakmp',
       receive: (inPort, ipPkt, udp) => { this.ipsecEngine?.handleIkeUdp(inPort, ipPkt, udp); },
     });
-    claims.set(UDP_PORT_IKE_NAT_T, { owner: 'isakmp-natt', receive: () => undefined });
+    claims.set(UDP_PORT_IKE_NAT_T, {
+      owner: 'isakmp-natt',
+      receive: (inPort, ipPkt, udp) => { this.ipsecEngine?.handleIkeUdp(inPort, ipPkt, udp); },
+    });
     claims.set(MPLS_ECHO_UDP_PORT, {
       owner: 'mpls-oam',
       receive: (inPort, ipPkt) => {
@@ -3937,10 +3980,19 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     if (!route) return false;
     const outPort = this.ports.get(route.iface);
     if (!outPort) return false;
-    this.counters.ifOutOctets += ipPkt.totalLength;
-    this.sendIpv4FrameArpAware(
-      route.iface, ipPkt, this.nextHopTarget(route.nextHop, destination));
+    for (const packet of this.throughCryptoMap(ipPkt, route.iface)) {
+      this.counters.ifOutOctets += packet.totalLength;
+      this.sendIpv4FrameArpAware(
+        route.iface, packet, this.nextHopTarget(route.nextHop, destination));
+    }
     return true;
+  }
+
+  private throughCryptoMap(ipPkt: IPv4Packet, iface: string): readonly IPv4Packet[] {
+    const entry = this.ipsecEngine?.findMatchingCryptoEntry(ipPkt, iface);
+    if (!this.ipsecEngine || !entry || this.ipsecEngine.awaitsItsPeer(entry, ipPkt)) return [ipPkt];
+    return this.ipsecEngine.processOutbound(ipPkt, iface, entry)
+      ?? (this.ipsecEngine.consumeClearTextFallback() ? [ipPkt] : []);
   }
 
   private sendICMPRedirect(inPort: string, offendingPkt: IPv4Packet, redirectGW: IPAddress): void {
@@ -5343,7 +5395,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     for (const ifName of [...this.ports.keys()]) {
       this.unconfigureInterface(ifName);
       this.setInterfaceDescription(ifName, '');
-      this.ports.get(ifName)?.setUp(true);
+      this.ports.get(ifName)?.setAdminShutdown(false);
     }
     this.routingTable = this.routingTable.filter(r => r.type !== 'static' && r.type !== 'default');
   }
@@ -5427,7 +5479,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       svc.setAclFilterEvaluator((aclName, line, faits) => this.debugLineMatchesAcl(aclName, line, faits));
       svc.setCategoryRenderer('ip.dhcp.server', () => this._getDHCPServerInternal().formatDebugShow());
       this.ipsecEngine?.setDebugEmitter((kind, line) => {
-        svc.emitLine(kind === 'ipsec' ? 'crypto.ipsec' : 'crypto.isakmp', line);
+        svc.emitLine(`crypto.${kind}`, line);
       });
       // `no logging on` and `logging rate-limit N` govern debug output too:
       // both are read live, so a change applies to the very next line
@@ -6018,11 +6070,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     const source = request.source ?? egress.getIPAddress();
     if (!source) return false;
 
-    this.sendIpv4FrameArpAware(
-      route.iface,
-      createIPv4Packet(source, request.destination, request.protocol, ttl,
-        request.payload, request.payloadBytes, options),
-      route.nextHop ?? request.destination);
+    const packet = createIPv4Packet(source, request.destination, request.protocol, ttl,
+      request.payload, request.payloadBytes, options);
+    for (const carried of this.throughCryptoMap(packet, route.iface)) {
+      this.sendIpv4FrameArpAware(route.iface, carried, route.nextHop ?? request.destination);
+    }
     return true;
   }
 
@@ -6765,32 +6817,13 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     } else if (!this.zoneFirewallPermits(null, iface, ipPkt)) {
       Logger.info(this.id, 'router:zone-firewall-drop',
         `${this.name}: zone firewall dropped ${ipPkt.sourceIP} → ${ipPkt.destinationIP} from the router (self → ${iface})`);
-    } else if (this.ipsecEngine) {
-      const entry = this.ipsecEngine.findMatchingCryptoEntry(ipPkt, iface);
-      if (entry) {
-        const encPkts = this.ipsecEngine.processOutbound(ipPkt, iface, entry);
-        const outgoing = encPkts ?? (this.ipsecEngine.consumeClearTextFallback() ? [ipPkt] : null);
-        if (outgoing) {
-          for (const p of outgoing) {
-            this.sendFrame(iface, {
-              srcMAC: port.getMAC(), dstMAC,
-              etherType: ETHERTYPE_IPV4, payload: p,
-            });
-          }
-        }
-        // If processOutbound returned null, packet is dropped — the timeout
-        // will reject. Either way, fall through to the wait below.
-      } else {
+    } else {
+      for (const packet of this.throughCryptoMap(ipPkt, iface)) {
         this.sendFrame(iface, {
           srcMAC: port.getMAC(), dstMAC,
-          etherType: ETHERTYPE_IPV4, payload: ipPkt,
+          etherType: ETHERTYPE_IPV4, payload: packet,
         });
       }
-    } else {
-      this.sendFrame(iface, {
-        srcMAC: port.getMAC(), dstMAC,
-        etherType: ETHERTYPE_IPV4, payload: ipPkt,
-      });
     }
 
     try {
@@ -6845,12 +6878,13 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     if (!this.ipsecEngine) {
       this.ipsecEngine = new IPSecEngine(this);
       this.ipsecEngine.setEventBus(this.getBus());
+      this.ipsecEngine.setScheduler(this.getRouterScheduler());
       this.ipsecEngine.start();
       this.attachEzvpn(this.ipsecEngine);
       const svc = this._debugService;
       if (svc) {
         this.ipsecEngine.setDebugEmitter((kind, line) => {
-          svc.emitLine(kind === 'ipsec' ? 'crypto.ipsec' : 'crypto.isakmp', line);
+          svc.emitLine(`crypto.${kind}`, line);
         });
       }
     }
@@ -7038,3 +7072,4 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   getOSType(): string { return this.shell.getOSType(); }
 }
 
+registerDeviceFamily('Router', Router);

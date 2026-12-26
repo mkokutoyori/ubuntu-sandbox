@@ -1,3 +1,4 @@
+import { collationOf, type Collation } from './locale/LocaleEnvironment';
 import { strerror } from '@/network/core/Errno';
 /**
  * File operation commands: touch, ls, cat, cp, mv, rm, mkdir, rmdir, ln, echo, pwd, cd, tee
@@ -144,7 +145,7 @@ export function cmdTouch(ctx: ShellContext, args: string[]): string {
       errors.push(`touch: setting times of '${arg}': ${existed ? strerror(flagged) : 'No such file or directory'}`);
       continue;
     }
-    if (ctx.uid !== 0 && (existed ? !target.canWrite() && !target.ownedByActor() : target.parent().exists() && !target.parent().isWritableDir())) {
+    if (existed ? !target.canWrite() && (ctx.vfs.mediator !== null || !target.ownedByActor()) : target.parent().exists() && !target.acceptsCreation()) {
       errors.push(`touch: cannot touch '${arg}': Permission denied`);
       continue;
     }
@@ -181,6 +182,7 @@ interface LsTiming {
 }
 
 interface LsOpts {
+  collate: Collation;
   timing: LsTiming;
   format: LsFormat;
   all: LsAll;
@@ -266,6 +268,7 @@ function lsDefaultQuoting(ctx: ShellContext): { readonly quoting: LsQuoting; rea
 function parseLsArguments(ctx: ShellContext, args: readonly string[]): { opts: LsOpts; paths: string[]; dirOnly: boolean } | string {
   const set = gnuOptionSet('ls');
   const opts: LsOpts = {
+    collate: collationOf(ctx.environment?.() ?? {}),
     timing: { field: 'mtime', style: null, reverse: false },
     format: ctx.isPiped === true ? 'single' : 'columns',
     all: 'none', showInode: false, showSize: false, human: null, scale: null, indicator: 'none', quoting: lsDefaultQuoting(ctx).quoting,
@@ -492,7 +495,7 @@ export function cmdLs(ctx: ShellContext, args: string[]): LsStreams {
     }
   }
 
-  const byName = (a: { name: string }, b: { name: string }): number => a.name.localeCompare(b.name);
+  const byName = (a: { name: string }, b: { name: string }): number => opts.collate(a.name, b.name);
   if (opts.sort !== 'none') {
     listedFiles.sort(byName);
     listedDirectories.sort(byName);
@@ -554,11 +557,11 @@ function lsIgnored(name: string, opts: LsOpts): boolean {
 }
 
 function lsCompare(opts: LsOpts, a: LsEntry, b: LsEntry): number {
-  const byName = a.name.localeCompare(b.name);
+  const byName = opts.collate(a.name, b.name);
   switch (opts.sort) {
     case 'size': return (lsSize(b.inode) - lsSize(a.inode)) || byName;
     case 'time': return (b.inode[opts.timing.field] - a.inode[opts.timing.field]) || byName;
-    case 'extension': return lsExtension(a.name).localeCompare(lsExtension(b.name)) || byName;
+    case 'extension': return opts.collate(lsExtension(a.name), lsExtension(b.name)) || byName;
     case 'version': return versionCompare(a.name, b.name) || byName;
     case 'width': return (a.name.length - b.name.length) || byName;
     default: return byName;
@@ -579,7 +582,7 @@ function sortEntries(entries: LsEntry[], opts: LsOpts): LsEntry[] {
 }
 
 function listDir(ctx: ShellContext, absPath: string, displayPath: string, opts: LsOpts, diagnostics: string[]): string | null {
-  if (ctx.uid !== 0 && ctx.vfs.exists(absPath) && !ctx.vfs.path(absPath, '/', actorOf(ctx)).canRead()) {
+  if (ctx.vfs.exists(absPath) && !ctx.vfs.path(absPath, '/', actorOf(ctx)).canRead()) {
     diagnostics.push(`ls: cannot open directory '${displayPath}': Permission denied`);
     return null;
   }
@@ -945,7 +948,7 @@ export function cmdInstall(ctx: ShellContext, args: string[]): string {
     for (let probe = absolute; probe !== '/' && !ctx.vfs.exists(probe); probe = probe.slice(0, probe.lastIndexOf('/')) || '/') missing.unshift(probe);
     for (const component of missing) {
       const shown = displayedComponent(display, absolute, missing, component);
-      if (ctx.uid !== 0 && !ctx.vfs.path(component, '/', actorOf(ctx)).parent().isWritableDir()) {
+      if (!ctx.vfs.path(component, '/', actorOf(ctx)).acceptsCreation('mkdir')) {
         messages.push(`install: cannot create directory '${shown}': Permission denied`);
         return;
       }

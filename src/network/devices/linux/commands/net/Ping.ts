@@ -270,6 +270,7 @@ export interface EchoProbe {
   df: boolean;
   socket: TraceSocketOptions;
   ipOptions?: readonly IPv4Option[];
+  pattern?: readonly number[];
 }
 
 export interface Echo6Probe {
@@ -280,17 +281,19 @@ export interface Echo6Probe {
   trafficClass?: number;
   flowLabel?: number;
   dataSize: number;
+  pattern?: readonly number[];
 }
 
 export interface PingHost {
   readonly uid: number;
   interfaceExists(name: string): boolean;
-  isLocalAddress(ip: IPAddress): boolean;
+  mayBindAddress(ip: IPAddress): boolean;
   isBroadcast(ip: IPAddress): boolean;
   route(target: IPAddress, socket: TraceSocketOptions): EchoRoute | null;
   canReach6(target: IPv6Address): boolean;
   resolveHostname(name: string): Promise<IPAddress | null>;
   resolveHostname6(name: string): Promise<IPv6Address | null>;
+  lookupFailure(name: string): string;
   reverseNames(): ReverseNames;
   allocateIdent(): number;
   echo(target: IPAddress, seq: number, probe: EchoProbe): Promise<PingResult>;
@@ -316,6 +319,10 @@ function patternBytes(pattern: string): number[] {
     rest = rest.slice(m[0].length);
   }
   return bytes;
+}
+
+function fillOf(args: ParsedPingArgs): { pattern?: readonly number[] } {
+  return args.pattern === undefined ? {} : { pattern: patternBytes(args.pattern) };
 }
 
 function timestampPrefix(enabled: boolean, nowMs: number): string {
@@ -467,7 +474,7 @@ export function createPing(
     for (const word of args.targets.slice(0, -1)) {
       const literal = inetAton(word);
       const address = literal ?? await host.resolveHostname(word);
-      if (address === null) { emit(`${cmd}: ${word}: Name or service not known`); return null; }
+      if (address === null) { emit(`${cmd}: ${word}: ${host.lookupFailure(word)}`); return null; }
       named.push(address);
     }
     return [buildTimestampOption(TIMESTAMP_FLAG_PRESPECIFIED, 0, named)];
@@ -476,7 +483,7 @@ export function createPing(
   const prepareV4 = async (args: ParsedPingArgs, target: string): Promise<PingPlan | number> => {
     const literal = inetAton(target);
     const address = literal ?? await host.resolveHostname(target);
-    if (address === null) { emit(`${cmd}: ${target}: Name or service not known`); return 2; }
+    if (address === null) { emit(`${cmd}: ${target}: ${host.lookupFailure(target)}`); return 2; }
     const numeric = args.numeric || literal !== null;
     const socket: TraceSocketOptions = { iface: args.device, sourceIp: args.source };
     if (args.device !== undefined && !host.interfaceExists(args.device)) {
@@ -506,7 +513,7 @@ export function createPing(
         return 2;
       }
     }
-    if (args.source !== undefined && !host.isLocalAddress(args.source)) {
+    if (args.source !== undefined && !host.mayBindAddress(args.source)) {
       emit(`${cmd}: bind: Cannot assign requested address`);
       return 2;
     }
@@ -536,6 +543,7 @@ export function createPing(
           ident, timeoutMs: args.timeoutMs, ttl: args.ttl, tos: args.tos, dataSize: args.size,
           df: mtuDisc === 'do' || (mtuDisc === 'want' && fits), socket,
           ...(ipOptions.length === 0 ? {} : { ipOptions }),
+          ...fillOf(args),
         });
       },
       localErrorText: (error) => renderLocalError(error, '='),
@@ -549,7 +557,7 @@ export function createPing(
     }
     let address: IPv6Address | null = null;
     try { address = new IPv6Address(target); } catch { address = await host.resolveHostname6(target); }
-    if (address === null) { emit(`${cmd}: ${target}: Name or service not known`); return 2; }
+    if (address === null) { emit(`${cmd}: ${target}: ${host.lookupFailure(target)}`); return 2; }
     if (!host.canReach6(address)) { emit(`${cmd}: connect: Network is unreachable`); return 2; }
     const resolved = address;
     const ident = host.allocateIdent();
@@ -560,7 +568,7 @@ export function createPing(
       learn: () => Promise.resolve(),
       echo: (seq) => host.echo6(resolved, seq, {
         ident, timeoutMs: args.timeoutMs, neverFragment: args.mtuDisc === 'do', hopLimit: args.ttl, trafficClass: args.tos,
-        flowLabel: args.flowLabel, dataSize: args.size,
+        flowLabel: args.flowLabel, dataSize: args.size, ...fillOf(args),
       }),
       localErrorText: (error) => renderLocalError(error, ': '),
     };
@@ -670,25 +678,26 @@ export function pingHostOf(
   return {
     uid,
     interfaceExists: (name) => ctx.net.getPorts().has(name),
-    isLocalAddress: (ip) => ctx.net.isLocalAddress(ip),
+    mayBindAddress: (ip) => ctx.net.mayBindAddress(ip),
     isBroadcast: (ip) => ctx.net.isBroadcastDestination(ip),
     route: (target, socket) => ctx.net.echoRouteFor(target, socket),
     canReach6: (target) => ctx.net.canReach6(target),
     resolveHostname: (name) => ctx.net.resolveHostname(name),
     resolveHostname6: (name) => ctx.net.resolveHostname6(name),
+    lookupFailure: (name) => ctx.net.lookupFailure(name),
     reverseNames: () => new ReverseNames(ctx.executor.nss),
     allocateIdent: () => ctx.net.allocateEchoIdent(),
     echo: async (target, seq, probe) => {
       const [result] = await ctx.net.pingSequence(target, 1, probe.timeoutMs, probe.ttl, {
         dataSize: probe.dataSize, tos: probe.tos, df: probe.df, firstSeq: seq, ident: probe.ident, socket: probe.socket,
-        ...(probe.ipOptions === undefined ? {} : { ipOptions: probe.ipOptions }),
+        ...(probe.ipOptions === undefined ? {} : { ipOptions: probe.ipOptions }), pattern: probe.pattern,
       });
       return result ?? { success: false, rttMs: 0, ttl: 0, seq, bytes: 0, fromIP: '' };
     },
     echo6: async (target, seq, probe) => {
       const [result] = await ctx.net.ping6Sequence(target, 1, probe.timeoutMs, {
         dataSize: probe.dataSize, neverFragment: probe.neverFragment, hopLimit: probe.hopLimit,
-        trafficClass: probe.trafficClass, flowLabel: probe.flowLabel, firstSeq: seq, ident: probe.ident,
+        trafficClass: probe.trafficClass, flowLabel: probe.flowLabel, firstSeq: seq, ident: probe.ident, pattern: probe.pattern,
       });
       return { ...(result ?? { success: false, rttMs: 0, ttl: 0, bytes: 0, fromIP: '' }), seq };
     },

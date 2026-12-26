@@ -1,3 +1,5 @@
+import type { FileSizeCeiling } from './limits/FileSizeCeiling';
+import { FileLockTable } from './fs/FileLockTable';
 import { strerror } from '@/network/core/Errno';
 import { grantedBits, inheritedAcl, ordered, storedForm, type Acl, type ExtendedAcl } from './acl/PosixAcl';
 import {
@@ -20,6 +22,7 @@ import { bytesToFileText, fileTextByteLength, fileTextToBytes, joinFileText } fr
  * Supports files, directories, symlinks, hard links, FIFOs, and special devices.
  */
 
+import { remembered } from '@/network/core/Remembered';
 import { simulationNowMs } from '../../core/SystemClock';
 import { SAMPLE_SCRIPTS } from './SampleScripts';
 import { binaryStubContent, SHIPPED_STUB_CONTENT } from './service/CriticalFiles';
@@ -30,18 +33,38 @@ import { VfsPath, type PathActor } from './VfsPath';
 import { fnmatch, globPaths } from './fs/Glob';
 import { PACKAGED_AT_DENY } from './at/AtPermissions';
 import { AT_JOB_DIRECTORY, AT_OUTPUT_DIRECTORY, AT_SEQUENCE_FILE } from './at/AtSpool';
+import { ETC_RESOLV_CONF, PACKAGED_RESOLV_CONF_TARGET } from './net/ResolvConfPaths';
 import { GAI_CONF_FACTORY, GAI_CONF_PATH } from './network/GaiConf';
 import { SYSTEM_CONFIG_DEFAULTS, SYSTEM_CONFIG_DIRECTORY, SYSTEM_CONFIG_FILE } from '../../ldap/openldap/ldapOptions';
 import { LIBSASL2_MODULES_PLUGINS, SASL_PLUGIN_DIRECTORY, pluginFilePaths } from '../../ldap/openldap/sasl/saslFiles';
 import { UBUNTU_SUDOERS, UBUNTU_SUDOERS_D_README } from './iam/UbuntuSudoersFiles';
-import { shippedLinkAt } from './system/ShippedLinks';
+import { VIM_PROGRAM, shippedLinkAt } from './system/ShippedLinks';
 import { LOGIN_MESSAGE_FILES, UPDATE_NOTIFIER_FILES } from './system/DynamicMotdFiles';
 import { PAM_AUTH_UPDATE_FILES } from './pam/PamAuthUpdateFiles';
 import { TMPFILES_CONFIGURATION } from './tmpfiles/TmpfilesConfiguration';
+import { LSB_INIT_FILES } from './system/LsbInitFiles';
+import { APPARMOR_IMAGE_DIRECTORIES, APPARMOR_IMAGE_FILES, DISABLED_POLICY_LINK } from './apparmor/PolicyImage';
+import { RELEASE_UPGRADER_FILES, TIMER_PROGRAM_FILES, UPDATE_STATE_DIRECTORIES } from './system/ReleaseUpgraderFiles';
+import { CONFIGURATION_FILES, CONFIGURATION_LINKS } from './system/PackagedConfigurationFiles';
+import { SHADOW_PACKAGE_FILES } from './shadow/ShadowPackageFiles';
+import { HostsFile } from '../HostsFile';
 import { PERIODIC_JOB_FILES } from './system/PeriodicJobFiles';
 import { UBUNTU_CRONTAB, UBUNTU_SHELLS, UBUNTU_SYSCTL_CONF } from './system/UbuntuEtcFiles';
 
+export interface AccessMediator {
+  opens(path: string, access: 'r' | 'w' | 'a'): boolean;
+  creates(path: string, operation: 'mknod' | 'mkdir' | 'symlink'): boolean;
+  removes(path: string, directory: boolean): boolean;
+  renames(from: string, to: string, directory: boolean): boolean;
+  links(from: string, to: string): boolean;
+  changes(path: string, operation: 'chmod' | 'chown' | 'truncate'): boolean;
+  capable(number: number, name: string): boolean;
+}
+
 export type AtimePolicy = 'noatime' | 'relatime' | 'strictatime';
+
+const CAP_DAC_OVERRIDE = 1;
+const CAP_DAC_READ_SEARCH = 2;
 
 export type FileType = 'file' | 'directory' | 'symlink' | 'fifo' | 'chardev' | 'blockdev' | 'socket';
 
@@ -118,6 +141,7 @@ export type FindTimeTest =
   | { readonly kind: 'age'; readonly field: 'atime' | 'mtime' | 'ctime'; readonly unit: 'day' | 'min'; readonly op: '+' | '-' | '='; readonly n: number; readonly originMs?: number }
   | { readonly kind: 'newer'; readonly field: 'atime' | 'mtime' | 'ctime'; readonly thanMs: number };
 
+const FULL_LINK_DEPTH = 20;
 const RELATIME_MAX_AGE_MS = 24 * 3600 * 1000;
 
 export const MATERIALIZED_FILE_LIMIT = 1 << 20;
@@ -250,7 +274,7 @@ export type VfsReadListener = (path: string, granted: boolean) => void;
 export type VfsDirectoryListener = (name: string, kind: VfsDirectoryEventKind) => void;
 
 export type VfsChange =
-  | { readonly kind: 'modified'; readonly path: string; readonly inode: number }
+  | { readonly kind: 'modified' | 'attrib'; readonly path: string; readonly inode: number }
   | { readonly kind: 'created' | 'deleted'; readonly path: string; readonly directory: boolean }
   | { readonly kind: 'moved'; readonly from: string; readonly path: string; readonly directory: boolean };
 
@@ -259,21 +283,31 @@ export type DirectoryCover = { readonly path: string; readonly permissions: numb
 const OPEN_DESCRIPTORS = '/proc/self/fd';
 const STANDARD_DESCRIPTORS = ['stdin', 'stdout', 'stderr'] as const;
 
-const REMEMBERED_PATHS = 20_000;
+const PROCESS_TREE = '/proc';
 const PATH_COMPONENTS = new Map<string, readonly string[]>();
 const NORMALIZED_PATHS = new Map<string, string>();
-
-function remembered<T>(memory: Map<string, T>, path: string, value: T): T {
-  if (memory.size >= REMEMBERED_PATHS) memory.clear();
-  memory.set(path, value);
-  return value;
-}
 
 function pathComponents(path: string): readonly string[] {
   return PATH_COMPONENTS.get(path) ?? remembered(PATH_COMPONENTS, path, Object.freeze(path.split('/').filter(Boolean)));
 }
 
+interface PlaceOfPath {
+  readonly directory: string;
+  readonly name: string;
+}
+
+const PLACES = new Map<string, PlaceOfPath | null>();
+
+function placeOf(path: string): PlaceOfPath | null {
+  const known = PLACES.get(path);
+  if (known !== undefined) return known;
+  const parts = pathComponents(path);
+  const place = parts.length === 0 ? null : { directory: `/${parts.slice(0, -1).join('/')}`, name: parts[parts.length - 1] };
+  return remembered(PLACES, path, place);
+}
+
 export class VirtualFileSystem {
+  readonly locks = new FileLockTable();
   private nowMs: () => number = simulationNowMs;
 
   setClock(now: () => number): void { this.nowMs = () => Math.floor(now()); }
@@ -387,6 +421,7 @@ export class VirtualFileSystem {
     const link = this.resolveInode(path, false);
     const open = [...this.heldInodes].find((held) => held.inode.id === inodeId);
     if (link?.type !== 'symlink' || open === undefined) return;
+    this.treeRearranged();
     link.openedInode = open.inode;
     link.targetGenerator = () => nameOfHeld(open);
   }
@@ -411,6 +446,7 @@ export class VirtualFileSystem {
   }
 
   private forget(inode: INode): void {
+    this.treeRearranged(inode);
     this.inodes.delete(inode.id);
     if (!this.isHeld(inode)) this.release(inode);
   }
@@ -460,9 +496,10 @@ export class VirtualFileSystem {
 
   private fitsBytes(deltaBytes: number, path: string): boolean {
     if (deltaBytes <= 0) return true;
+    if (this.mountCapacities.size === 0) return this.bytesInUse + deltaBytes <= this.capacityBytes;
     const mount = this.capacityMountOf(this.normalizePath(path));
     if (mount !== null) return this.bytesUnder(mount.path) + deltaBytes <= mount.capacity;
-    return this.usedBytes() + deltaBytes <= this.capacityBytes;
+    return this.bytesInUse + deltaBytes <= this.capacityBytes || this.usedBytes() + deltaBytes <= this.capacityBytes;
   }
 
   /** Is there an inode left for one more file or directory? */
@@ -618,9 +655,15 @@ export class VirtualFileSystem {
     this.mkdirp('/etc/ssh/ssh_config.d', 0o755, 0, 0);
     this.createFileAt('/etc/ssh/ssh_config', UBUNTU_2204_SSH_CONFIG, 0o644, 0, 0);
     this.createFileAt('/etc/crontab', UBUNTU_CRONTAB, 0o644, 0, 0);
-    for (const { path, content, mode } of [...PERIODIC_JOB_FILES, ...TMPFILES_CONFIGURATION, ...LOGIN_MESSAGE_FILES, ...UPDATE_NOTIFIER_FILES, ...PAM_AUTH_UPDATE_FILES]) {
+    for (const { path, content, mode } of [...PERIODIC_JOB_FILES, ...LSB_INIT_FILES, ...SHADOW_PACKAGE_FILES, ...RELEASE_UPGRADER_FILES, ...TIMER_PROGRAM_FILES, ...CONFIGURATION_FILES, ...TMPFILES_CONFIGURATION, ...LOGIN_MESSAGE_FILES, ...UPDATE_NOTIFIER_FILES, ...PAM_AUTH_UPDATE_FILES, ...APPARMOR_IMAGE_FILES]) {
       this.mkdirp(path.slice(0, path.lastIndexOf('/')), 0o755, 0, 0);
       this.createFileAt(path, content, mode, 0, 0);
+    }
+    for (const directory of [...APPARMOR_IMAGE_DIRECTORIES, ...UPDATE_STATE_DIRECTORIES]) this.mkdirp(directory, 0o755, 0, 0);
+    this.createSymlink(DISABLED_POLICY_LINK.path, DISABLED_POLICY_LINK.target, 0, 0);
+    for (const [link, target] of Object.entries(CONFIGURATION_LINKS)) {
+      this.mkdirp(link.slice(0, link.lastIndexOf('/')), 0o755, 0, 0);
+      this.createSymlink(link, target, 0, 0);
     }
     this.createFileAt('/etc/default/anacron',
       '# Environment File for anacron\n' +
@@ -677,13 +720,7 @@ export class VirtualFileSystem {
     }
     this.createFileAt(AT_SEQUENCE_FILE, '0\n', 0o600, 1, 1);
     this.chmod('/var/spool/cron/crontabs', 0o1730);
-    this.createFileAt('/etc/hosts',
-      '127.0.0.1\tlocalhost\n' +
-      '127.0.1.1\tlocalhost\n' +
-      '\n' +
-      '# The following lines are desirable for IPv6 capable hosts\n' +
-      '::1\tlocalhost ip6-localhost ip6-loopback\n',
-      0o644, 0, 0);
+    this.createFileAt('/etc/hosts', HostsFile.defaultLinux('localhost').serialize(), 0o644, 0, 0);
     this.createFileAt(GAI_CONF_PATH, GAI_CONF_FACTORY, 0o644, 0, 0);
     this.createFileAt('/etc/shells', UBUNTU_SHELLS, 0o644, 0, 0);
     this.createFileAt(SYSTEM_CONFIG_FILE, SYSTEM_CONFIG_DEFAULTS, 0o644, 0, 0);
@@ -706,7 +743,7 @@ export class VirtualFileSystem {
       0o644, 0, 0);
     this.createFileAt('/etc/sudoers', UBUNTU_SUDOERS, 0o440, 0, 0);
     this.createFileAt('/etc/sudoers.d/README', UBUNTU_SUDOERS_D_README, 0o440, 0, 0);
-    this.createFileAt('/etc/resolv.conf', '', 0o644, 0, 0);
+    this.createSymlink(ETC_RESOLV_CONF, PACKAGED_RESOLV_CONF_TARGET, 0, 0);
 
     // UFW default config files
     this.createFileAt('/etc/host.conf', '# The "order" line is only used by old versions of the C library.\norder hosts,bind\nmulti on\n', 0o644, 0, 0);
@@ -786,7 +823,7 @@ export class VirtualFileSystem {
     const program = link?.program ?? path;
     if (!this.exists(program)) {
       this.mkdirp(program.slice(0, program.lastIndexOf('/')), 0o755, 0, 0);
-      this.createFileAt(program, link !== null && link.multiCall === false ? binaryStubContent(path.slice(path.lastIndexOf('/') + 1)) : content, 0o755, 0, 0);
+      this.createFileAt(program, link !== null && link.multiCall === false ? binaryStubContent(program === VIM_PROGRAM ? 'vim' : path.slice(path.lastIndexOf('/') + 1)) : content, 0o755, 0, 0);
     }
     if (link === null) return;
     if (link.alternative !== null && !this.existsNoFollow(link.alternative.path)) {
@@ -869,6 +906,7 @@ export class VirtualFileSystem {
     delete directory.acl;
     delete directory.defaultAcl;
     directory.children = new Map([['.', directory.id], ['..', parentId]]);
+    this.treeRearranged();
     directory.permissions = root.permissions;
     directory.uid = root.uid;
     directory.gid = root.gid;
@@ -889,6 +927,7 @@ export class VirtualFileSystem {
     this.discardTree(directory);
     if (layers.length === 1) this.coveredDirectories.delete(directory.id); else this.coveredDirectories.set(directory.id, layers.slice(0, -1));
     Object.assign(directory, covered);
+    this.treeRearranged();
     return true;
   }
 
@@ -901,7 +940,9 @@ export class VirtualFileSystem {
       return id === undefined ? null : { parent: place[0], name: place[1], covered: covered.id, id, owned: !('source' in cover) };
     }).filter((step): step is NonNullable<typeof step> => step !== null);
     for (const { parent, name, id } of planned) parent.children.set(name, id);
+    this.treeRearranged();
     return () => {
+      this.treeRearranged();
       for (const { parent, name, covered, id, owned } of [...planned].reverse()) {
         parent.children.set(name, covered);
         const cover = this.inodes.get(id);
@@ -910,6 +951,41 @@ export class VirtualFileSystem {
         this.inodes.delete(id);
       }
     };
+  }
+
+  private sizeCeiling: FileSizeCeiling | null = null;
+  private refusedWrite: Errno = 'ENOSPC';
+
+  get writeErrno(): Errno { return this.refusedWrite; }
+
+  underFileSizeCeiling<T>(ceiling: FileSizeCeiling | null, work: () => T): T {
+    const outer = this.sizeCeiling;
+    this.sizeCeiling = ceiling;
+    try {
+      return work();
+    } finally {
+      this.sizeCeiling = outer;
+    }
+  }
+
+  allowsFileSize(bytes: number): boolean {
+    this.refusedWrite = 'ENOSPC';
+    if (this.sizeCeiling === null || bytes <= this.sizeCeiling.bytes) return true;
+    this.refusedWrite = 'EFBIG';
+    this.sizeCeiling.exceeded();
+    return false;
+  }
+
+  private writeUpToCeiling<T>(content: string, before: number, declared: number | undefined, write: (kept: string, size: number | undefined) => T): T | null {
+    const ceiling = this.sizeCeiling;
+    const wanted = before + (declared ?? fileTextByteLength(content));
+    if (ceiling === null || wanted <= ceiling.bytes) return this.underFileSizeCeiling(null, () => write(content, declared));
+    const room = Math.max(0, ceiling.bytes - before);
+    const kept = bytesToFileText(fileTextToBytes(content).subarray(0, room));
+    const written = this.underFileSizeCeiling(null, () => write(kept, declared === undefined ? undefined : room));
+    if (written === null || written === false) return written;
+    this.allowsFileSize(wanted);
+    return null;
   }
 
   renumberInodes(wanted: ReadonlyMap<INode, number>): void {
@@ -925,6 +1001,7 @@ export class VirtualFileSystem {
     const renumbered = (children: Map<string, number>): Map<string, number> =>
       new Map([...children].map(([name, id]) => [name, numberOf(id)]));
     const inodes = [...this.inodes.values()];
+    this.treeRearranged();
     this.inodes.clear();
     for (const inode of inodes) {
       inode.id = numberOf(inode.id);
@@ -1178,6 +1255,7 @@ export class VirtualFileSystem {
     const input = path.startsWith('/')
       ? path
       : cwd.replace(/\/$/, '') + '/' + path;
+    if (!input.includes('/..') && this.hasNoRemoteMount() && this.plainlyReached(input) !== undefined) return this.normalizePath(input);
     let remaining = input.split('/').filter(Boolean);
     const out: string[] = [];
     let links = 0;
@@ -1212,19 +1290,32 @@ export class VirtualFileSystem {
     return '/' + out.join('/');
   }
 
+  refreshProcesses: (() => void) | null = null;
+
   /**
    * Resolve a path to its inode, following symlinks.
    * Returns null if path doesn't exist.
    */
-  resolveInode(path: string, followSymlinks = true, maxDepth = 20): INode | null {
+  resolveInode(path: string, followSymlinks = true, maxDepth = FULL_LINK_DEPTH): INode | null {
     if (maxDepth <= 0) return null; // symlink loop protection
 
     const remote = this.remoteFor(path);
     if (remote) return this.remoteInode(remote, path);
 
+    if (path.startsWith(PROCESS_TREE)) this.refreshProcesses?.();
+    if (maxDepth === FULL_LINK_DEPTH && this.hasNoRemoteMount()) {
+      const place = placeOf(path);
+      const directory = place === null ? undefined : this.reachedDirectories.get(place.directory);
+      if (place !== null && directory !== undefined) {
+        const child = this.inodes.get(directory.children.get(place.name) ?? 0);
+        if (child === undefined) return null;
+        if (child.type !== 'symlink' || !followSymlinks) return child;
+      }
+    }
     const parts = pathComponents(path);
     let currentId = 1; // root inode
     let current = this.inodes.get(currentId)!;
+    let stableWalk = maxDepth === FULL_LINK_DEPTH;
 
     for (let i = 0; i < parts.length; i++) {
       // If current is a symlink, resolve it
@@ -1232,8 +1323,12 @@ export class VirtualFileSystem {
       // demande un `lstat` : `followSymlinks` ne parle que du DERNIER
       // composant, comme `lstat(2)`. Sans cela, `ls /lib/modules`
       // echouait parce que `/lib` est un lien vers `usr/lib`.
-      if (current.type === 'symlink' && current.openedInode !== undefined) current = current.openedInode;
+      if (current.type === 'symlink' && current.openedInode !== undefined) {
+        current = current.openedInode;
+        stableWalk = false;
+      }
       if (current.type === 'symlink') {
+        if (current.targetGenerator !== undefined) stableWalk = false;
         // La cible RELATIVE d'un lien se lit depuis le repertoire qui
         // CONTIENT le lien, pas depuis le lien lui-meme : `current` est
         // le composant `parts[i - 1]`, donc sa base est `parts[0..i-2]`.
@@ -1243,11 +1338,13 @@ export class VirtualFileSystem {
         const target = this.normalizePath(this.resolutionTarget(current), base);
         const resolved = this.resolveInode(target, true, maxDepth - 1);
         if (!resolved) return null;
+        if (stableWalk && this.plainlyReached(target) !== resolved) stableWalk = false;
         current = resolved;
         currentId = current.id;
       }
 
       if (current.type !== 'directory') return null;
+      if (stableWalk && i === parts.length - 1) this.reachedDirectories.set(placeOf(path)!.directory, current);
 
       const childId = current.children.get(parts[i]);
       if (childId === undefined) return null;
@@ -1268,6 +1365,25 @@ export class VirtualFileSystem {
     }
 
     return current;
+  }
+
+  private readonly reachedDirectories = new Map<string, INode>();
+
+  private hasNoRemoteMount(): boolean {
+    return this.remoteMountPort === null || this.remoteMountPort.mountCount === 0;
+  }
+
+  private plainlyReached(path: string): INode | undefined {
+    let reached = this.inodes.get(1);
+    for (const part of pathComponents(path)) {
+      const child = reached?.type === 'directory' ? reached.children.get(part) : undefined;
+      reached = child === undefined ? undefined : this.inodes.get(child);
+    }
+    return reached?.type === 'symlink' ? undefined : reached;
+  }
+
+  private treeRearranged(inode?: INode): void {
+    if (inode === undefined || inode.type === 'directory' || inode.type === 'symlink') this.reachedDirectories.clear();
   }
 
   /**
@@ -1323,6 +1439,9 @@ export class VirtualFileSystem {
     path: string, content: string, permissions: number, uid: number, gid: number, gids: readonly number[] = [],
     contentBytes: number = fileTextByteLength(content),
   ): INode | null {
+    if (this.sizeCeiling !== null) {
+      return this.writeUpToCeiling(content, 0, contentBytes, (kept, size) => this.createFileAt(path, kept, permissions, uid, gid, gids, size));
+    }
     const remote = this.remoteFor(path);
     if (remote) {
       const key = this.canonicalKey(path);
@@ -1469,6 +1588,7 @@ export class VirtualFileSystem {
     if (remote) {
       return (remote.stat(key) !== null || remote.write(key, '', uid, gid, 0o666 & ~umask)) && remote.truncate(key, size, uid, gid);
     }
+    if (!this.allowsFileSize(size)) return false;
     const kept = fileTextToBytes(this.resolveInode(path)?.content ?? '');
     const sparse = size > kept.length && size > MATERIALIZED_FILE_LIMIT;
     const bytes = new Uint8Array(sparse ? kept.length : size);
@@ -1528,6 +1648,12 @@ export class VirtualFileSystem {
     if (policy === 'strictatime' || inode.atime <= inode.mtime || inode.atime <= inode.ctime || now - inode.atime >= RELATIME_MAX_AGE_MS) {
       inode.atime = now;
     }
+  }
+
+  storedText(path: string): string | null {
+    if (path.startsWith(PROCESS_TREE) || this.remoteFor(path)) return null;
+    const inode = this.resolveInode(path);
+    return inode?.type === 'file' && inode.generator === undefined ? inode.content : null;
   }
 
   readFileBytes(path: string, count: number): string {
@@ -1593,10 +1719,25 @@ export class VirtualFileSystem {
     gid: number,
     gids: number[] = [],
   ): boolean {
-    if (uid === 0) return true;
+    if (uid === 0) return this.overridesPermissions(inode, mode);
     if (mode === 'w' && inode.generator && inode.writer === undefined) return true;
     const bit = mode === 'r' ? 4 : mode === 'w' ? 2 : 1;
     return grantedBits(inode, uid, new Set([gid, ...gids])).some((granted) => (granted & bit) !== 0);
+  }
+
+  private mediatorNow: () => AccessMediator | null = () => null;
+
+  setMediator(mediator: () => AccessMediator | null): void { this.mediatorNow = mediator; }
+
+  get mediator(): AccessMediator | null { return this.mediatorNow(); }
+
+  private overridesPermissions(inode: INode, mode: 'r' | 'w' | 'x'): boolean {
+    const { mediator } = this;
+    if (mediator === null) return true;
+    const bit = mode === 'r' ? 4 : mode === 'w' ? 2 : 1;
+    if (grantedBits(inode, 0, new Set([0])).some((granted) => (granted & bit) !== 0)) return true;
+    const searches = mode === 'r' || (mode === 'x' && inode.type === 'directory');
+    return (searches && mediator.capable(CAP_DAC_READ_SEARCH, 'dac_read_search')) || mediator.capable(CAP_DAC_OVERRIDE, 'dac_override');
   }
 
   permits(path: string, mode: 'r' | 'w' | 'x', uid: number, gid: number, gids: readonly number[]): boolean | null {
@@ -1672,9 +1813,15 @@ export class VirtualFileSystem {
       return remote.write(key, previous + content, uid, gid, 0o666 & ~umask, declaredSizeBytes);
     }
 
+    const inode = this.resolveInode(path);
+    this.refusedWrite = 'ENOSPC';
+    if (this.sizeCeiling !== null && (inode === null || (inode.type === 'file' && inode.generator === undefined))) {
+      return this.writeUpToCeiling(content, append ? inode?.size ?? 0 : 0, declaredSizeBytes, (kept, size) =>
+        this.writeFile(path, kept, uid, gid, umask, append, size, createParents, gids)) === true;
+    }
+
     if (this.protectedSymlinkRefuses(path, uid)) return false;
     // Handle special devices
-    const inode = this.resolveInode(path);
     if (inode?.type === 'chardev') {
       return DEVICES_TAKING_ANY_WRITE.has(inode.deviceType) || (inode.deviceType === 'full' && content === '');
     }
@@ -1866,6 +2013,7 @@ export class VirtualFileSystem {
   ): void {
     const existing = this.resolveInode(path, false);
     if (existing && existing.type === 'symlink') {
+      this.treeRearranged();
       existing.targetGenerator = generator;
       return;
     }
@@ -1874,6 +2022,7 @@ export class VirtualFileSystem {
     const plain = generator().replace(/ \(deleted\)$/, '');
     if (!this.createSymlink(path, plain, uid, gid)) return;
     const node = this.resolveInode(path, false);
+    this.treeRearranged();
     if (node) node.targetGenerator = generator;
   }
 
@@ -1945,6 +2094,7 @@ export class VirtualFileSystem {
   }
 
   private emitDirectoryEvent(path: string, kind: VfsDirectoryEventKind, followFinalLink = true): void {
+    if (kind === 'attrib' && this.changeListeners.size > 0) this.emitChange({ kind, path: this.canonicalKey(path), inode: this.resolveInode(path, followFinalLink)?.id ?? 0 });
     if (this.directoryListeners.size === 0) return;
     const entry = this.entryOf(path, followFinalLink);
     if (entry === null) return;
@@ -1999,6 +2149,7 @@ export class VirtualFileSystem {
     if (this.mayDelete(path) !== null) return false;
 
     parentInode.children.delete(basename);
+    this.treeRearranged(child);
     this.stampContent(parentInode);
 
     child.linkCount--;
@@ -2038,7 +2189,8 @@ export class VirtualFileSystem {
   }
 
   mkdirp(path: string, permissions: number, uid: number, gid: number): boolean {
-    const parts = path.split('/').filter(Boolean);
+    if (this.remoteFor(path) === null && this.exists(path)) return true;
+    const parts = pathComponents(path);
     let currentPath = '';
     for (const part of parts) {
       currentPath += '/' + part;
@@ -2062,6 +2214,7 @@ export class VirtualFileSystem {
     const [parentInode, basename] = parent;
 
     parentInode.children.delete(basename);
+    this.treeRearranged();
     parentInode.linkCount--;
     this.stampContent(parentInode);
     this.release(inode);
@@ -2259,6 +2412,7 @@ export class VirtualFileSystem {
 
     // Remove from old parent
     srcParentInode.children.delete(srcBasename);
+    this.treeRearranged(this.inodes.get(srcId));
     this.stampContent(srcParentInode);
 
     // If something exists at dst, remove it

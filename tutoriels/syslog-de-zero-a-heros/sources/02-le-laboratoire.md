@@ -18,6 +18,17 @@ Huit équipements apparaissent sur le plan de travail, reliés par sept câbles.
 Le simulateur ne sauvegarde pas tout seul ce que vous faites. Si vous voulez reprendre plus tard là où vous en êtes, utilisez le bouton **Export** pour enregistrer votre travail dans un fichier, que vous rouvrirez ensuite avec **Import**. Et si vous vous êtes perdu en route, pas de panique : réimportez `00-brulerie.json` et vous repartez d'un réseau tout propre.
 :::
 
+Le dossier `labs` contient aussi quatre laboratoires **de reprise**. Chacun est le réseau tel que vous l'aurez à la fin d'une partie, avec ses réglages et ses journaux :
+
+| Fichier | Pour commencer |
+|---------|----------------|
+| `07-fin-de-la-partie-1.json` | la partie 2, au chapitre 8 |
+| `12-fin-de-la-partie-2.json` | la partie 3, au chapitre 13 |
+| `17-fin-de-la-partie-3.json` | la partie 4, au chapitre 18 |
+| `22-fin-de-la-partie-4.json` | la partie 5, au chapitre 23 |
+
+Ils servent à deux choses : sauter une partie que vous connaissez déjà, ou réparer un laboratoire devenu incompréhensible. L'horloge de chacun reprend au moment où il a été enregistré. Un seul détail à connaître : sur le routeur et les commutateurs, tapez `enable` avant votre première commande, car leurs consoles viennent de s'ouvrir.
+
 ### Le plan du réseau
 
 Voici le réseau de la Brûlerie Mirabelle tel que vous venez de l'ouvrir :

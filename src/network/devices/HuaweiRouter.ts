@@ -7,9 +7,12 @@
  *   - Boot sequence: Huawei VRP bootstrap
  */
 
+import { vrpVtyBanners, type VtyBanners } from './router/vty/vtyBanners';
 import type { SshClientProfile } from '../protocols/ssh/SshClientProfile';
 import { SSH_HUAWEI_VRP_IDENTIFICATION } from '@/network/protocols/ssh/serverIdentification';
 import { Router } from './Router';
+import type { IPSecEngine } from '../ipsec/IPSecEngine';
+import { VRP_SA_LIFETIME_KILOBYTES } from './shells/huawei/HuaweiIpsecConfigLines';
 import type { Ipv4SendRequest } from '../layers/internet/Ipv4Egress';
 import type { UdpSendRequest } from '../layers/transport/UdpEgress';
 import { VRP_ACL_NUMBERING, VRP_SEQUENCING, VRP_DEFAULT_STEP } from './router/ACLEngine';
@@ -96,6 +99,14 @@ export class HuaweiRouter extends Router {
   private readonly tacacsClient: TacacsClientAgent;
   private readonly tacacsServer: TacacsServerAgent;
   private readonly vxlanAgent: VxlanAgent;
+  override _getOrCreateIPSecEngine(): IPSecEngine {
+    const existing = this._getIPSecEngineInternal();
+    if (existing) return existing;
+    const engine = super._getOrCreateIPSecEngine();
+    engine.setGlobalSALifetimeKB(VRP_SA_LIFETIME_KILOBYTES);
+    return engine;
+  }
+
   constructor(name: string = 'Router', x: number = 0, y: number = 0) {
     super('router-huawei', name, x, y);
     // VRP numérote autrement qu'IOS : 2000-2999 « basic », 3000-3999
@@ -314,6 +325,8 @@ export class HuaweiRouter extends Router {
   }
 
   /** VRP announces the incoming telnet login differently from IOS. */
+  protected override vtyBanners(): VtyBanners { return vrpVtyBanners((kind) => this.getBanner(kind)); }
+
   protected override getVtyAuthHeader(): string { return 'Login authentication'; }
 
   override defaultArpTimeoutSec(): number { return VRP_ARP_EXPIRE_TIME_DEFAULT_SEC; }
@@ -449,6 +462,7 @@ export class HuaweiRouter extends Router {
     return [this.vrrpAgent];
   }
   getNtpAgent(): NtpAgent { return this.ntpAgent; }
+  protected override restartNtp(): void { this.ntpAgent.restart(); }
   getBfdAgent(): BfdAgent { return this.bfdAgent; }
   getIgmpAgent(): IgmpAgent { return this.igmpAgent; }
   getPimAgent(): PimAgent { return this.pimAgent; }

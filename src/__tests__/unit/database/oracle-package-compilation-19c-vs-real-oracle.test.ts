@@ -1,7 +1,7 @@
 /*
  * Measured on Oracle 19c (q319): package body subprograms are compared with the specification by signature (name, parameters,
  * return type) so a mismatch is PLS-00323; a subprogram defined twice is PLS-00305; an undeclared identifier in a specification
- * initialiser is PLS-00201 behind "Compilation unit analysis terminated"; assigning a package constant quotes the name as
+ * initialiser is PLS-00201 behind "Declaration ignored" (19.3); assigning a package constant quotes the name as
  * typed with the caret on the member; a package procedure used as a column is ORA-00904.
  * 6 of 8 cases fail before; the witnesses (variable as column, matching body) pass either way.
  */
@@ -45,7 +45,7 @@ describe('package compilation', () => {
   });
   it('an undeclared identifier in a spec initialiser is PLS-00201', async () => {
     const out = await sql(...owner, unit('create or replace package pk3 is x number := nosuch; end;'), 'show errors');
-    expect(out).toContain("0/0      PL/SQL: Compilation unit analysis terminated\n1/28     PLS-00201: identifier 'NOSUCH' must be declared");
+    expect(out).toContain("1/18     PL/SQL: Declaration ignored\n1/28     PLS-00201: identifier 'NOSUCH' must be declared");
   });
   it('assigning a package constant quotes the name as typed, caret on the member', async () => {
     const out = await sql(...owner, spec, body, 'set serveroutput on', unit('begin pk.c := 10; end;'));

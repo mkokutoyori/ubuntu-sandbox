@@ -1,3 +1,4 @@
+import { lookupFailureText } from '@/network/devices/linux/nss/HostLookup';
 import { greetingLinesOf } from '@/terminal/ssh/loginGreeting';
 import {
   closeUnitEdit, fullScreenEditor, isFullScreenEditor, openUnitEdit, parseUnitEditArguments, unitEditorWords,
@@ -32,7 +33,8 @@ import { parseDialAddress, type DialAddress } from '@/network/tcp/dial';
 import { findHostByAddress } from '@/network/devices/linux/network/HostLookup';
 import { createPing, type PingRun } from '@/network/devices/linux/commands/net/Ping';
 import { runTraceroute } from '@/network/devices/linux/commands/net/Traceroute';
-import { isSilentSqlPlus } from '@/terminal/commands/database';
+import { oraclePlatform, oracleWantedBy } from '@/adapters/oracle/OraclePlatform';
+import { isSilentSqlPlus } from '@/terminal/commands/sqlPlusInvocation';
 import { parseMtrArgs, MtrHopStats, formatMtrFrame, MTR_USAGE, MTR_VERSION, type MtrHopProbe } from '@/network/devices/linux/Mtr';
 import { parseWatchArgs } from '@/network/devices/linux/coreutils/WatchRunner';
 import { parseIpMonitorSpec } from '@/network/devices/linux/LinuxIpCommand';
@@ -91,6 +93,7 @@ import {
   PromiseInputBroker as PromiseInputBrokerLib,
 } from '@/shell/input';
 import { AtSubShell } from '@/terminal/subshells/AtSubShell';
+import { KeyedDialogSubShell } from '@/terminal/subshells/KeyedDialogSubShell';
 import type { InteractiveHandoff, InteractiveHandoffPort } from '@/network/devices/linux/InteractiveHandoff';
 import { NsupdateSubShell } from '@/terminal/subshells/NsupdateSubShell';
 import { nsupdateNamesAFile } from '@/network/dns/update/NsupdateScript';
@@ -98,13 +101,8 @@ import { parseNsupdateKeyOption } from '@/network/dns/update/NsupdateScript';
 import type { TsigKey } from '@/network/dns/tsig/Tsig';
 import { FtpSubShell } from '@/terminal/subshells/FtpSubShell';
 import { FtpClientSession } from '@/network/ftp/FtpClientSession';
-import { AdrciSubShell } from '@/terminal/subshells/AdrciSubShell';
 import { DEFAULT_OS_CONTEXT } from '@/database/oracle/security/types';
-import { ListenerControlUtility } from '@/terminal/commands/ListenerControlUtility';
-import { ListenerControlSubShell } from '@/terminal/subshells/ListenerControlSubShell';
-import { DgmgrlSubShell } from '@/terminal/subshells/DgmgrlSubShell';
-import { DgmgrlClient, dgmgrlConversation, type DgmgrlConversation } from '@/terminal/commands/DgmgrlCommands';
-import { adrciBanner, adrciInterpreterOn } from '@/terminal/commands/adrci';
+import type { DgmgrlConversation } from '@/terminal/commands/DgmgrlCommands';
 import { NslookupSubShell } from '@/terminal/subshells/NslookupSubShell';
 import { BindNslookupInterpreter } from '@/network/devices/linux/commands/dns/BindNslookupInterpreter';
 import { readResolverIP } from '@/network/devices/linux/commands/dns/resolverIP';
@@ -168,11 +166,8 @@ import type { TcpConnector } from '@/network/tcp/types';
 import { processSubShellLine, type ISubShell } from '@/terminal/subshells/ISubShell';
 import { CC } from '@/network/devices/linux/tty/Termios';
 import { echoedControl, echoesInput, interruptsOn } from '@/network/devices/linux/tty/TtyLineDiscipline';
-import { dataPumpClientOn } from '@/terminal/commands/dataPump';
 import { ClientDialogSubShell, type PromptingClient } from '@/terminal/subshells/ClientDialogSubShell';
-import { sqlLoaderOn } from '@/terminal/commands/sqlLoader';
 import { Orapwd } from '@/database/oracle/passwordfile/Orapwd';
-import { handleLsnrctl, handleTnsping, handleDbca, handleAdrci } from '@/terminal/commands/OracleCommands';
 import type { FlowContext, InteractiveStep } from '@/terminal/core/types';
 
 import { localListenerFailure, NO_LOCAL_FORWARDING, remoteForwardReport } from '@/network/protocols/ssh/ForwardOpening';
@@ -905,13 +900,16 @@ export class LinuxTerminalSession extends TerminalSession {
     // Intercept `tail -f` / `tail -F` — open a streaming follow on the
     // VFS through the unified async runtime; appended bytes flow into the
     // terminal until Ctrl+C cancels the foreground job.
+    const oracle = oracleWantedBy(trimmed);
+    if (oracle !== null) await oracle;
     if (this.tryStartPlannedStream(trimmed)) return;
     if (this.tryCrontabEdit(trimmed)) return;
     if (this.tryVisudoEdit(trimmed)) return;
     if (this.tryVipwEdit(trimmed)) return;
     if (this.tryUnitEdit(trimmed)) return;
     if (await this.tryInteractiveRead(trimmed)) return;
-    if (await this.tryOpenFullScreen(trimmed)) return;
+    const behindLinks = (segment: string): string => (this.device instanceof LinuxMachine ? this.device.screenLineBehindLinks(segment) : segment);
+    if (await this.tryOpenFullScreen(behindLinks(trimmed))) return;
 
     // Intercept editor commands — at top level OR embedded in a chain
     // (`mkdir foo && nano foo/x`). The chain is parsed up to the first
@@ -919,7 +917,7 @@ export class LinuxTerminalSession extends TerminalSession {
     // editor opens with its tail stashed in _pendingChainAfterEditor.
     // On editor exit we resume the tail using the exit code semantics
     // (`&&` only on success, `||` only on failure, `;` always).
-    const chain = parseShellChain(trimmed);
+    const chain = parseShellChain(trimmed).map((segment) => ({ ...segment, cmd: behindLinks(segment.cmd) }));
     const editorIdx = chain.findIndex((seg) => isEditorSegment(seg.cmd));
     if (editorIdx >= 0) {
       const prefix = chain.slice(0, editorIdx);
@@ -989,17 +987,17 @@ export class LinuxTerminalSession extends TerminalSession {
       }
       if (parts[0] === 'lsnrctl') {
         if (parts.length === 1) this.enterListenerControl();
-        else handleLsnrctl(this.device, words.slice(1), (text, type) => this.addLine(text, type), this.shell ?? undefined);
+        else oraclePlatform().handleLsnrctl(this.device, words.slice(1), (text, type) => this.addLine(text, type), this.shell ?? undefined);
         this.notify();
         return;
       }
       if (parts[0] === 'tnsping') {
-        handleTnsping(this.device, words.slice(1), (text, type) => this.addLine(text, type), this.shell ?? undefined);
+        oraclePlatform().handleTnsping(this.device, words.slice(1), (text, type) => this.addLine(text, type), this.shell ?? undefined);
         this.notify();
         return;
       }
       if (parts[0] === 'dbca') {
-        handleDbca(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+        oraclePlatform().handleDbca(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
         this.notify();
         return;
       }
@@ -1011,11 +1009,11 @@ export class LinuxTerminalSession extends TerminalSession {
       }
       if (parts[0] === 'adrci') {
         if (parts.length === 1) this.enterAdrci();
-        else handleAdrci(this.device, words.slice(1), (text, type) => this.addLine(text, type));
+        else oraclePlatform().handleAdrci(this.device, words.slice(1), (text, type) => this.addLine(text, type));
         this.notify();
         return;
       }
-      const conversation = parts[0] === 'dgmgrl' ? dgmgrlConversation(words.slice(1)) : null;
+      const conversation = parts[0] === 'dgmgrl' ? oraclePlatform().dgmgrlConversation(words.slice(1)) : null;
       if (conversation !== null) {
         this.enterDgmgrl(conversation);
         this.notify();
@@ -1028,12 +1026,12 @@ export class LinuxTerminalSession extends TerminalSession {
         return;
       }
       if (parts[0] === 'expdp' || parts[0] === 'impdp') {
-        this.converseWith(dataPumpClientOn(parts[0], this.device, words.slice(1)));
+        this.converseWith(oraclePlatform().dataPumpClientOn(parts[0], this.device, words.slice(1)));
         this.notify();
         return;
       }
       if (parts[0] === 'sqlldr') {
-        this.converseWith(sqlLoaderOn(this.device, words.slice(1), this.shell ?? undefined));
+        this.converseWith(oraclePlatform().sqlLoaderOn(this.device, words.slice(1), this.shell ?? undefined));
         this.notify();
         return;
       }
@@ -1154,13 +1152,17 @@ export class LinuxTerminalSession extends TerminalSession {
   private enterHandoff(handoff: InteractiveHandoff): void {
     switch (handoff.kind) {
       case 'tls-client':
-        this.activeSubShell = new OpenSslSClientSubShell(handoff.channel, handoff.version, (line) => { this.addLine(line); this.notify(); });
+        this.activeSubShell = new OpenSslSClientSubShell(handoff.dialogue, (line) => { this.addLine(line); this.notify(); });
         break;
       case 'at':
         this.activeSubShell = new AtSubShell(handoff.typing);
         break;
+      case 'keyed-dialog':
+        this.activeSubShell = new KeyedDialogSubShell(handoff);
+        break;
       default:
-        this.activeSubShell = new OpenSslSServerSubShell(handoff.controller);
+        this.activeSubShell = new OpenSslSServerSubShell(handoff.console);
+        handoff.console.onEnd(() => { if (this.activeSubShell?.kind === 'openssl-s_server') this.exitSubShell(0); });
     }
     this._inputBuf = '';
     this.notify();
@@ -1416,7 +1418,8 @@ export class LinuxTerminalSession extends TerminalSession {
 
   /** L'éditeur que `sensible-editor` choisirait : `$VISUAL`, puis `$EDITOR`. */
   private preferredEditor(): 'nano' | 'vi' | 'vim' {
-    const v = (this.shell?.env.get('VISUAL') || this.shell?.env.get('EDITOR') || 'nano').toLowerCase();
+    const linked = this.device instanceof LinuxMachine ? this.device.screenLineBehindLinks('editor') : 'nano';
+    const v = (this.shell?.env.get('VISUAL') || this.shell?.env.get('EDITOR') || linked).toLowerCase();
     return v.includes('nano') ? 'nano' : v.includes('vim') ? 'vim' : v.includes('vi') ? 'vi' : 'nano';
   }
 
@@ -2160,6 +2163,7 @@ export class LinuxTerminalSession extends TerminalSession {
   }
 
   private enterAdrci(): void {
+    const { AdrciSubShell, adrciBanner, adrciInterpreterOn } = oraclePlatform();
     const shell = new AdrciSubShell(adrciInterpreterOn(this.device));
     for (const line of adrciBanner(this.device)) this.addLine(line);
     this.activeSubShell = shell;
@@ -2167,6 +2171,7 @@ export class LinuxTerminalSession extends TerminalSession {
   }
 
   private enterListenerControl(): void {
+    const { ListenerControlUtility, ListenerControlSubShell } = oraclePlatform();
     const utility = new ListenerControlUtility(this.device, this.shell ?? undefined);
     for (const line of utility.welcome().replace(/\n$/, '').split('\n')) this.addLine(line);
     this.activeSubShell = new ListenerControlSubShell(utility, () => (this.device as { syncTcpsListener?: () => void }).syncTcpsListener?.());
@@ -2174,6 +2179,7 @@ export class LinuxTerminalSession extends TerminalSession {
   }
 
   private enterDgmgrl({ logon, silent }: DgmgrlConversation): void {
+    const { DgmgrlClient, DgmgrlSubShell } = oraclePlatform();
     const caller = this.device.oracleCaller?.('dgmgrl', this.shell?.user ?? this.currentUser) ?? DEFAULT_OS_CONTEXT;
     const client = new DgmgrlClient(this.device, caller, silent, {
       files: this.device.oracleClientFiles?.(this.shell ?? undefined),
@@ -2331,7 +2337,7 @@ export class LinuxTerminalSession extends TerminalSession {
     const host = await this.resolveSshHost(typedHost);
     if (!host) {
       this.addLine(
-        `ssh: Could not resolve hostname ${typedHost}: Name or service not known`,
+        `ssh: Could not resolve hostname ${typedHost}: ${this.lookupFailureOf(typedHost)}`,
         'error',
       );
       this.notify();
@@ -2362,7 +2368,7 @@ export class LinuxTerminalSession extends TerminalSession {
     for (const hop of hops) {
       const hopHost = await this.resolveSshHost(hop.hostName);
       if (!hopHost) {
-        this.addLine(`ssh: Could not resolve hostname ${hop.hostName}: Name or service not known`, 'error');
+        this.addLine(`ssh: Could not resolve hostname ${hop.hostName}: ${this.lookupFailureOf(hop.hostName)}`, 'error');
         releaseJumps();
         this.notify();
         return;
@@ -2827,8 +2833,9 @@ export class LinuxTerminalSession extends TerminalSession {
     const intercepted = this.activeSubShell.interceptKey?.(e, this._inputBuf);
     if (intercepted) {
       void Promise.resolve(intercepted).then((result) => {
-        if (result.clearInput) this._inputBuf = '';
+        if (result.clearInput) this._inputBuf = result.typed ?? '';
         for (const outputLine of result.output) this.addLine(outputLine);
+        if (result.pager !== undefined) void this.tryOpenFullScreen(result.pager);
         if (result.exit) this.exitSubShell(result.exitCode);
         else this.notify();
       });
@@ -3142,6 +3149,10 @@ export class LinuxTerminalSession extends TerminalSession {
    * `null` signifie « nom inconnu », et l'appelant rend alors le message
    * d'OpenSSH plutôt que d'appeler une adresse qui n'existe pas.
    */
+  private lookupFailureOf(host: string): string {
+    return this.device instanceof LinuxMachine ? this.device.lookupFailure(host) : lookupFailureText('NOTFOUND');
+  }
+
   private async resolveSshHost(host: string): Promise<string | null> {
     if (IPAddress.tryParse(host)) return host;
     const machine = this.device instanceof LinuxMachine ? this.device : null;

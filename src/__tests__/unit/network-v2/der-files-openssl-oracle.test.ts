@@ -14,6 +14,7 @@ import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
+import { prepareAuthority } from './_caConfiguration';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 
@@ -109,9 +110,8 @@ describe('fichiers DER ↔ openssl réel', () => {
     const srv = newServer('L1');
     const CA = '/etc/ssl/CA';
     const sh = (c: string): Promise<string> => srv.executeCommand(c);
-    await sh(`mkdir -p ${CA}`);
-    await sh(`sh -c 'echo 1000 > ${CA}/serial; echo 1000 > ${CA}/crlnumber; : > ${CA}/index.txt'`);
-    await sh(`openssl req -x509 -newkey rsa:1024 -nodes -keyout ${CA}/ca.key -out ${CA}/ca.crt -days 365 -subj "/CN=Lab CA"`);
+    await prepareAuthority(srv, CA);
+      await sh(`openssl req -x509 -newkey rsa:1024 -nodes -keyout ${CA}/ca.key -out ${CA}/ca.crt -days 365 -subj "/CN=Lab CA"`);
     await sh(`openssl ca -config ca.cnf -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -gencrl -out /tmp/c.crl`);
     await sh('openssl crl -in /tmp/c.crl -outform DER -out /tmp/c.der');
     const der = exported(srv, '/tmp/c.der', 'c-crl.der');

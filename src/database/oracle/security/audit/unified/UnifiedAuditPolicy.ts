@@ -10,6 +10,8 @@ export interface UnifiedObjectAction {
 export interface UnifiedComponentAction {
   component: UnifiedActionComponent;
   action: string;
+  objectName?: string;
+  objectType?: string;
 }
 
 export type EvaluationScope = 'STATEMENT' | 'SESSION' | 'INSTANCE';

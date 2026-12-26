@@ -14,6 +14,8 @@
  * session level, not at the device level. This device only handles cmd.exe.
  */
 
+import { registerDeviceFamily } from './deviceFamilies';
+import { ikePayloadLength } from '../ipsec/exchange/IkeWire';
 import { launchedImage } from './windows/serviceImage';
 import { logonPrograms, startupCommands } from './windows/StartupPrograms';
 import { acceptsNtlmV1, lsaRunsProtected, sendsNtlmV1 } from './windows/NtlmPolicy';
@@ -28,7 +30,7 @@ import { currentBuild, installedUpdates, updateBuildRevision } from './windows/u
 import { stealthModeHidesClosedPorts } from './windows/firewallStealthMode';
 import { OPENSSH_REGISTRY_KEY, type OpenSshHost } from './windows/openSshCapabilities';
 import { stripLocalQualifier } from './windows/LocalAccountName';
-import type { SqlPlusRun } from '@/terminal/commands/database';
+import type { SqlPlusRun } from '@/terminal/commands/sqlPlusInvocation';
 import { windowsEchoData } from '../icmp/EchoPayload';
 import { synProbeSegment, type TcpSegment } from '../tcp/types';
 import { INTERNATIONAL_KEY, regionalFormatsFrom } from './windows/WindowsRegionalSettings';
@@ -55,7 +57,6 @@ import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { parseDialAddress } from '@/network/tcp/dial';
 import type { SocketConnection } from '@/powershell/providers/PSProviders';
 import { likeDate } from '@/powershell/runtime/dotnetDateTime';
-import { restoreScheduledTask, type ScheduledTaskSnapshot } from './windows/scheduledTaskSnapshot';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 
 import { WINDOWS_DHCP_CLIENT_PERSONALITY } from '../dhcp/DhcpClientPersonality';
@@ -122,6 +123,7 @@ import { OPENSSH_WINDOWS_8_6 } from '@/network/protocols/ssh/OpenSshRelease';
 import { WINDOWS_TELNET, telnetWireFailure } from '@/terminal/subshells/telnetDialect';
 import { isOk } from '@/network/protocols/ssh/Result';
 import { installDefaultShells } from '@/shell/registerDefaults';
+import '@/shell/windowsShells';
 import { SshAgent } from '@/network/protocols/ssh/SshAgent';
 import { LocalAgentPort, type AgentPort } from '@/network/protocols/ssh/agent/AgentService';
 import {
@@ -150,7 +152,7 @@ import { ADMINISTRATORS_SID, buildLogonToken, isBuiltinAlias, type AccessToken, 
 import { UAC_POLICY_KEY, tokenIsFiltered, uacSettingsFrom, type UacSettings } from './windows/security/UacPolicy';
 import { askForElevation, elevationDemandOf, type ElevationAnswer, type ElevationPrompt } from './windows/security/ElevationConsent';
 import { DoskeyTable } from './windows/cli/DoskeyTable';
-import { runPowerShellShim, createShimState, powerShellFileCall, powerShellInlineScript, powerShellProcessPolicy, type PsShimState } from './windows/PowerShellCmdShim';
+import { runPowerShellShim, createShimState, powerShellProcessPolicy, powerShellProcessScript, POWERSHELL_BAD_COMMAND_LINE, type PsShimState } from './windows/PowerShellCmdShim';
 import { PSInterpreter, PSRuntimeError, createClientCmdletOverlay } from '@/powershell/interpreter/PSInterpreter';
 import { answeredOrStopped, NativeCommandNeedsAsync, PendingHostStep, translateNativeAnswer, nativeNotRecognized, quoteNativeArgument, type ReplayAwait, type StartedWork } from '@/powershell/nativeAsync';
 import { createWindowsPSProviders } from '@/powershell/providers/WindowsPSProviders';
@@ -218,7 +220,7 @@ import { PSEventLogProvider } from './windows/PSEventLogProvider';
 import { cmdHelp } from './windows/WinHelp';
 import { cmdIpconfig } from './windows/WinIpconfig';
 import { cmdNetsh } from './windows/WinNetsh';
-import { cmdPing, pingExitCode } from './windows/WinPing';
+import { cmdPing, pingExitCode, planWinPingStream } from './windows/WinPing';
 import { cmdArp } from './windows/WinArp';
 import { cmdGetmac } from './windows/WinGetmac';
 import { REMOTE_CAPABLE_COMMANDS, extractRemoteTarget, credentialWithoutComputer, invalidSyntax, type RemoteTarget } from './windows/WinRemoteTarget';
@@ -235,6 +237,7 @@ import { cmdWhoami } from './windows/WinWhoami';
 import { cmdNetHelpmsg, systemError } from './windows/WinNetMessages';
 import { cmdNetUser, cmdNetLocalgroup, cmdNetGroup, type NetUserContext } from './windows/WinNetUser';
 import { renderTaskDefinition } from './windows/ScheduledTaskDefinition';
+import { scheduledTaskOf, snapshotScheduledTask, type ScheduledTaskSnapshot } from './windows/ScheduledTaskSnapshot';
 import type { DirectoryAuditPort } from './windows/DirectoryAuditPort';
 import { cmdIcacls } from './windows/WinIcacls';
 import { cmdTasklist as cmdTasklistDynamic } from './windows/WinTasklist';
@@ -378,6 +381,8 @@ import type { DnsQueryFn } from '../dns/compat/DnsWireCompat';
 import { SessionWorkQueue } from './host/session/SessionWorkQueue';
 import { SessionSwapWindow, type SwapWindowOptions } from './host/session/SessionSwapWindow';
 import * as WinSys from './windows/WinSystemCommands';
+import { hresultFromWin32 } from './windows/TaskResult';
+import { whenReady, type Eventual } from '@/events/Eventual';
 import { formatLocalTime } from './linux/system/SystemInfo';
 import { windowsZoneNameAt, windowsZoneOf } from '../core/time/WindowsTimeZones';
 import { TimeZone } from '../core/time/TimeZone';
@@ -423,6 +428,7 @@ import {
   cmdSort, enterDirectory,
 } from './windows/WinFileCommands';
 import { directoryOfDrive, driveLetterOf, uncRootOf } from './windows/windowsPath';
+import { oracleWantedBy } from '@/adapters/oracle/OraclePlatform';
 import { installOracleClientHooks } from './linux/oracleClientHooks';
 import { runOrapki } from '../oracle-net/orapki';
 import { SmbServerConfiguration } from './windows/SmbServerConfiguration';
@@ -689,6 +695,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         else throw e;
       }
     }
+  }
+
+  private async answerNativeCommand(interpreter: PSInterpreter, needed: NativeCommandNeedsAsync): Promise<void> {
+    const answer = await this.runProgram(needed.commandLine, needed.stdin ?? undefined);
+    interpreter.provideNativeResult({
+      output: translateNativeAnswer(needed.command, answer.output),
+      exitCode: answer.exitCode,
+      notRecognized: nativeNotRecognized(needed.command, answer.output),
+    });
   }
 
   private powerShellKnows(word: string): boolean {
@@ -1454,15 +1469,19 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.armScheduledTaskTrigger();
   }
 
-  private scheduledTriggerTimer: symbol | null = null;
+  savedScheduledTasks(): ScheduledTaskSnapshot[] {
+    return [...this.scheduledTasks.values()].map(snapshotScheduledTask);
+  }
 
-  restoreScheduledTasks(snapshots: readonly ScheduledTaskSnapshot[]): void {
+  restoreScheduledTasks(saved: readonly ScheduledTaskSnapshot[]): void {
+    const now = this.simulatedDate();
     this.scheduledTasks.clear();
-    for (const snapshot of snapshots) {
-      this.scheduledTasks.set(snapshot.taskName.toLowerCase(), restoreScheduledTask(snapshot, this.simulatedDate()));
-    }
+    for (const task of saved) this.scheduledTasks.set(task.taskName.toLowerCase(), scheduledTaskOf(task, now));
+    this.sweepMissedScheduledRuns(now);
     this.armScheduledTaskTrigger();
   }
+
+  private scheduledTriggerTimer: symbol | null = null;
 
   private armScheduledTaskTrigger(): void {
     if (this.scheduledTriggerTimer !== null) this.hostTimers.clear(this.scheduledTriggerTimer);
@@ -2070,9 +2089,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const { pid } = this.procMgr.spawnProcess(image.slice(image.lastIndexOf('\\') + 1), explorer?.pid ?? 0, this.userMgr.currentUser, {
       session: 'Console', sessionId, commandLine: command, imagePath: image,
     });
-    const script = this.executePowerShellCommand(command, pid);
-    if (script === null) return pid;
-    running.push(script);
+    const program = this.runTaskProgram(command, pid);
+    if (program === null) return pid;
+    running.push(Promise.resolve(program));
     this.procMgr.killProcess(pid, true, true);
     return null;
   }
@@ -2434,7 +2453,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       getCwd: () => this.getCwd(),
       createVtyShell: (user: string) => this.createVtyShell(user, { elevated: true, primaryKind: this.sshDefaultShell().kind }),
       runExecAs: (user: string, line: string, stdin?: string) => this.runExecAs(user, line, stdin),
-      createInteractiveShell: () => new SshInteractiveShell(this),
+      createInteractiveShell: () => new SshInteractiveShell((line, hooks) => (hooks.nested === true ? null : planWinPingStream(this, line))),
       bindForwardedAgent: (user: string, agent: AgentPort) => this.bindForwardedAgent(user, agent),
       shellBanner: () => this.getSshMotd(),
       clientPort: (fromIp: string) => this.sshPeerPorts.get(fromIp),
@@ -3271,6 +3290,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       return { ok: false, error: 'Invoke-WebRequest : The certificate has no private key available in the machine store.' };
     }
     if (credential !== null) args.push('--cert', CLIENT_CERTIFICATE_PATH);
+    if (options.userAgent !== undefined) args.push('-A', options.userAgent);
     if (options.method !== undefined) args.push('-X', options.method);
     for (const [name, value] of Object.entries(options.headers ?? {})) args.push('-H', `${name}: ${value}`);
     if (options.body !== undefined) args.push('--data-raw', options.body);
@@ -4726,6 +4746,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       name: this.name,
       hostname: () => this.getHostname(),
       bus: () => this.getBus(),
+      scheduler: () => this.getScheduler(),
       localAddresses: () => this.getPorts().filter(port => port.getIsUp() && !port.isLoopback())
         .flatMap(port => {
           const primary = port.getIPAddress();
@@ -4741,9 +4762,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
           if (sourceIP instanceof IPAddress && destinationIP instanceof IPAddress) listener({ sourceIP, destinationIP, udp });
         }, identity.processName, { pid: identity.pid, service: identity.service }) !== false;
       },
-      sendUdp: (destination, port, payload) => this.sendUdpDatagram({
-        destination, destinationPort: port, sourcePort: port, payload,
-        payloadBytes: payload instanceof Uint8Array ? payload.length : 64,
+      sendUdp: (destination, port, payload, destinationPort = port) => this.sendUdpDatagram({
+        destination, destinationPort, sourcePort: port, payload,
+        payloadBytes: ikePayloadLength(payload),
       }),
       trustedRoots: () => this.getTrustedCertificateAuthorities(),
       attachAdapter: (connection, address, dnsServers, transmit) => this.attachRasAdapter(connection, address, dnsServers, transmit),
@@ -4787,7 +4808,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.ports.delete(adapter);
   }
 
-  protected override xfrmInput(packet: IPv4Packet): IPv4Packet | null | undefined {
+  protected override xfrmInput(packet: IPv4Packet): null | undefined {
     return this.rasDialerInstance === null ? undefined : this.rasDialerInstance.xfrmInput(packet);
   }
 
@@ -4952,6 +4973,17 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   protected async resolveHostForCommand(targetStr: string): Promise<IPAddress | null> {
     return this.resolveHostname(targetStr);
+  }
+
+  protected override resolveHost6ForCommand(targetStr: string): Promise<IPv6Address | null> {
+    return this.resolveHostname6(targetStr);
+  }
+
+  async resolvePingTarget(name: string, family: 4 | 6 | null): Promise<IPAddress | IPv6Address | null> {
+    const found = await resolveCurlName(name, family, {
+      v4: (n) => this.resolveHostname(n), v6: (n) => this.resolveHostname6(n), destinations: this.destinationSelectionPort(),
+    });
+    return found === null ? null : IPv6Address.tryParse(found) ?? new IPAddress(found);
   }
 
   resolveHostnameSync(name: string): IPAddress | null {
@@ -5356,6 +5388,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   async executeCmdCommand(trimmed: string, stdin?: string): Promise<string> {
     if (!this.isPoweredOn) return 'Device is powered off';
+    const oracle = oracleWantedBy(trimmed);
+    if (oracle !== null) await oracle;
 
     trimmed = trimmed.trim();
     if (!trimmed) return '';
@@ -5482,7 +5516,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const result = runOrapki(args, {
       read: (path) => this.readOracleClientPath(path),
       write: (path, content) => this.fs.createFile(windowsPath(path), content).ok,
-      makeDirectory: (path) => { this.fs.mkdirp(windowsPath(path)); },
+      makeDirectory: (path) => { this.fs.mkdirp(windowsPath(path)); return true; },
+      remove: (path) => { this.fs.deleteFile(windowsPath(path)); },
       nowMs: () => simulationNowMs(),
     });
     return result.output;
@@ -6242,7 +6277,12 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         // the interface to DHCP, so a stale static network route doesn't
         // linger until the lease reconfigures it.
         this.unconfigureInterface(ifName);
+        this.clearDefaultGateway();
         this.dhcpInterfaces.add(ifName);
+        const port = this.getPort(ifName);
+        if (!port?.isOperationallyUp()) return;
+        this.autoDiscoverDHCPServers();
+        this.dhcpClient.requestLease(ifName, { verbose: false });
       },
 
       // DHCP tracing
@@ -6279,6 +6319,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       // Hostname resolution
       resolveHostname: (name: string) => this.resolveHostname(name),
       resolveHostname6: (name: string) => this.resolveHostname6(name),
+      resolvePingTarget: (name, family) => this.resolvePingTarget(name, family),
+      canReach6: (target) => this.canReach6(target),
+      executePing6Sequence: (target, count, timeoutMs, opts) => this.executePing6Sequence(target, count, timeoutMs, opts),
       executeTraceroute6: (
         target: IPv6Address, maxHops?: number, timeoutMs?: number,
         hooks?: { onHop?: (hop: TracerouteHop) => void; shouldStop?: () => boolean; compressedWaitMs?: number; probesInSequence?: boolean },
@@ -6580,7 +6623,6 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         label: (letter) => this.fs.getVolumeLabel(letter),
       },
       ports: this.ports,
-      siteCertificates: () => httpCertificateBindings(this.getIisRole()),
       isDHCPConfigured: (ifName) => this.isDHCPConfigured(ifName),
       getVolumeSerialNumber: (letter) => this.fs.getVolumeSerialNumber(letter),
       doskey: this.doskey,
@@ -6678,16 +6720,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const pid = WinSys.runScheduledProgram(task, this.procMgr, now);
     if (!task.command) return;
     const instanceId = this.logTaskLaunched(task, pid, trigger);
-    const runspace = pid === null ? null : this.powerShellRunspaceFor(task.command, pid);
-    if (runspace === null || pid === null) {
-      this.logTaskCompleted(task, instanceId);
+    const leave = this.enterTaskPrincipal(task);
+    const outcome = this.runTaskProgram(task.command, pid);
+    if (outcome instanceof Promise) {
+      void outcome.finally(leave).then((exitCode) => this.finishTaskInstance(task, instanceId, pid, exitCode));
       return;
     }
-    this.driveRunspace(runspace, () => this.enterTaskPrincipal(task), () => {
-      this.procMgr.killProcess(pid, true, true);
-      if (task.instance?.pid === pid) task.instance = undefined;
-      this.logTaskCompleted(task, instanceId);
-    });
+    leave();
+    if (outcome === null) this.logTaskCompleted(task, instanceId, 0);
+    else this.finishTaskInstance(task, instanceId, pid, outcome);
   }
 
   private enterTaskPrincipal(task: WinSys.WinScheduledTask): () => void {
@@ -6706,6 +6747,16 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       this.domainSession = domainSession;
       this.logonElevation = logonElevation;
     };
+  }
+
+  private finishTaskInstance(task: WinSys.WinScheduledTask, instanceId: string, pid: number | null, exitCode: number): void {
+    if (pid !== null) {
+      if (task.instance?.pid !== pid) return;
+      this.procMgr.killProcess(pid, true, true);
+    }
+    task.instance = undefined;
+    task.lastResult = exitCode;
+    this.logTaskCompleted(task, instanceId, exitCode);
   }
 
   endScheduledTask(task: WinSys.WinScheduledTask): boolean {
@@ -6744,12 +6795,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return instanceId;
   }
 
-  private logTaskCompleted(task: WinSys.WinScheduledTask, instanceId: string): void {
+  private logTaskCompleted(task: WinSys.WinScheduledTask, instanceId: string, exitCode: number): void {
+    const returned = hresultFromWin32(exitCode);
     const command = task.command ?? '';
     const name = `\\${task.taskName}`;
     const runAs = this.taskPrincipalContext(task);
-    this.taskEvent(201, `Task Scheduler successfully completed task "${name}" ; instance "${instanceId}" ; action "${command}" with return code 0.`,
-      { TaskName: name, TaskInstanceId: instanceId, ActionName: command, ResultCode: '0' });
+    this.taskEvent(201, `Task Scheduler successfully completed task "${name}" ; instance "${instanceId}" ; action "${command}" with return code ${returned}.`,
+      { TaskName: name, TaskInstanceId: instanceId, ActionName: command, ResultCode: String(returned) });
     this.taskEvent(102, `Task Scheduler successfully finished "${instanceId}" instance of the "${name}" task for user "${runAs}".`,
       { InstanceId: instanceId, TaskName: name, UserContext: runAs });
   }
@@ -6916,53 +6968,43 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
   }
 
-  private powerShellRunspaceFor(command: string, processId: number): PSInterpreter | null {
-    const [program = '', ...args] = splitCmdArgs(command.trim());
-    if (!/^(?:.*\\)?(?:powershell|pwsh)(?:\.exe)?$/i.test(program)) return null;
-    const call = powerShellFileCall(args) ?? powerShellInlineScript(splitCmdArgs(command.trim(), true).slice(1));
-    if (call === null) return null;
-    const processPolicy = powerShellProcessPolicy(args);
-    const runspace = new PSInterpreter(
-      createWindowsPSProviders(this), { edition: this.getWindowsEdition(), registry: this.cmdletOverlay },
-    );
-    runspace.setVariable('PID', processId);
-    if ('error' in processPolicy) return runspace;
-    if (processPolicy.policy !== null) runspace.setVariable(PROCESS_POLICY_VARIABLE, processPolicy.policy);
-    runspace.beginInteractive(call);
-    return runspace;
-  }
-
-  private driveRunspace(runspace: PSInterpreter, enter: () => () => void, finished: () => void): void {
-    const leave = enter();
-    let pending: Promise<void> | null = null;
-    try {
-      runspace.resumeInteractive();
-    } catch (step) {
-      if (step instanceof PendingHostStep) pending = this.answerHostStep(runspace, step);
-    } finally {
-      if (pending === null) leave();
-    }
-    if (pending === null) {
-      finished();
-      return;
-    }
-    void pending.finally(leave).then(() => this.driveRunspace(runspace, enter, finished), finished);
-  }
-
   private async answerHostStep(interpreter: PSInterpreter, step: PendingHostStep): Promise<void> {
     if (await interpreter.settleAwaited(step)) return;
     if (!(step instanceof NativeCommandNeedsAsync)) throw step;
-    const answer = await this.runProgram(step.commandLine, step.stdin ?? undefined);
-    interpreter.provideNativeResult({
-      output: translateNativeAnswer(step.command, answer.output),
-      exitCode: answer.exitCode,
-      notRecognized: nativeNotRecognized(step.command, answer.output),
-    });
+    await this.answerNativeCommand(interpreter, step);
   }
 
-  private executePowerShellCommand(command: string, processId: number): Promise<void> | null {
-    const runspace = this.powerShellRunspaceFor(command, processId);
-    return runspace === null ? null : new Promise((finished) => this.driveRunspace(runspace, () => () => undefined, finished));
+  private runTaskProgram(command: string, processId: number | null): Eventual<number> | null {
+    const [program = '', ...args] = splitCmdArgs(command.trim());
+    if (/^(?:.*\\)?(?:powershell|pwsh)(?:\.exe)?$/i.test(program)) return this.runPowerShellProcess(args, processId);
+    if (/^(?:.*\\)?cmd(?:\.exe)?$/i.test(program) && /^\/c$/i.test(args[0] ?? '') || /\.(?:bat|cmd)$/i.test(program)) {
+      return this.runProgram(command.trim()).then(({ exitCode }) => exitCode);
+    }
+    return null;
+  }
+
+  private runPowerShellProcess(args: string[], processId: number | null): Eventual<number> | null {
+    const processPolicy = powerShellProcessPolicy(args);
+    if ('error' in processPolicy) return POWERSHELL_BAD_COMMAND_LINE;
+    const script = powerShellProcessScript(args);
+    if (script === null) return null;
+    const runspace = new PSInterpreter(
+      createWindowsPSProviders(this), { edition: this.getWindowsEdition(), registry: this.cmdletOverlay },
+    );
+    if (processId !== null) runspace.setVariable('PID', processId);
+    if (processPolicy.policy !== null) runspace.setVariable(PROCESS_POLICY_VARIABLE, processPolicy.policy);
+    runspace.beginProcess(script.text, script.fromFile);
+    return this.finishPowerShellProcess(runspace);
+  }
+
+  private finishPowerShellProcess(runspace: PSInterpreter): Eventual<number> {
+    try {
+      runspace.resumeInteractive();
+    } catch (e) {
+      if (!(e instanceof PendingHostStep)) return runspace.processExitCode(e);
+      return this.answerHostStep(runspace, e).then(() => this.finishPowerShellProcess(runspace));
+    }
+    return runspace.processExitCode(null);
   }
 
   /** `sc failure ... actions= run/<delay>` fires: a transient `powershell.exe`
@@ -6970,8 +7012,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private runRecoveryCommand(command: string): void {
     if (!command) return;
     const proc = this.procMgr.spawnProcess('powershell.exe', 620, 'NT AUTHORITY\\SYSTEM', { systemOwned: true });
-    void (this.executePowerShellCommand(command, proc.pid) ?? Promise.resolve());
-    this.procMgr.killProcess(proc.pid, true, true);
+    void whenReady(this.runTaskProgram(command, proc.pid), () => { this.procMgr.killProcess(proc.pid, true, true); });
   }
 
   private cmdSysteminfoChecked(args: string[]): string {
@@ -9521,3 +9562,5 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     };
   }
 }
+
+registerDeviceFamily('WindowsPC', WindowsPC);

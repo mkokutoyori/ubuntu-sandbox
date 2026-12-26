@@ -58,6 +58,22 @@ export const TRIPLE_DES_FAMILY: BlockCipherFamily = {
   create: keyed(DES_BLOCK_SIZE, tripleDesEncryptBlock, tripleDesDecryptBlock),
 };
 
+function whitened(block: Uint8Array, mask: Uint8Array): Uint8Array {
+  return block.map((byte, index) => byte ^ mask[index]);
+}
+
+export const DESX_FAMILY: BlockCipherFamily = {
+  blockSize: DES_BLOCK_SIZE,
+  create: (key) => {
+    const [cipherKey, before, after] = [key.slice(0, 8), key.slice(8, 16), key.slice(16, 24)];
+    return {
+      blockSize: DES_BLOCK_SIZE,
+      encrypt: (block) => whitened(desEncryptBlock(cipherKey, whitened(block, before)), after),
+      decrypt: (block) => whitened(desDecryptBlock(cipherKey, whitened(block, after)), before),
+    };
+  },
+};
+
 export const BLOWFISH_FAMILY: BlockCipherFamily = {
   blockSize: BLOWFISH_BLOCK_SIZE,
   create: (key) => {

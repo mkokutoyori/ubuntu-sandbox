@@ -89,6 +89,7 @@
 import { WINDOWS_FEATURE_CATALOG } from '@/network/devices/windows/server/featureCatalog';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WindowsServer } from '@/network/devices/WindowsServer';
+import { WINDOWS_FEATURE_CATALOG } from '@/network/devices/windows/server/featureCatalog';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
 import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';

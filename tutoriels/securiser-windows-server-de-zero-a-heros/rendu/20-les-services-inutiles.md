@@ -9,7 +9,7 @@ Un programme qui tourne occupe de la mémoire, ce qui n'est pas bien grave. Mais
 Un **service** est un programme qui tourne sans fenêtre et sans attendre qu'on ouvre une session. Celui qui partage les fichiers répond à Marie à 7 heures du matin, alors que personne n'est devant le serveur. Combien en avons-nous ?
 
 ```powershell
-PS C:\> Get-Service | Group-Object Status | Format-Table Name,Count
+PS C:\Users\Administrator> Get-Service | Group-Object Status | Format-Table Name,Count
 Name    Count
 ----    -----
 Stopped    34
@@ -19,7 +19,7 @@ Running    50
 Une cinquantaine de programmes au travail, sur une machine où personne n'est assis. Vous en connaissez une dizaine. Prenons-en un que nous n'avons jamais croisé :
 
 ```powershell
-PS C:\> Get-Service Spooler | Format-List Name,DisplayName,Description,Status,StartType,UserName,BinaryPathName
+PS C:\Users\Administrator> Get-Service Spooler | Format-List Name,DisplayName,Description,Status,StartType,UserName,BinaryPathName
 Name           : Spooler
 DisplayName    : Print Spooler
 Description    : This service spools print jobs and handles interaction with the printer. If you turn off this service, you can't print or see your printers.
@@ -49,7 +49,7 @@ Les deux premières se confondent facilement. Elles sont pourtant indépendantes
 Un programme lancé par Marie a les droits de Marie. Mais un service, personne ne l'a lancé. Il lui faut quand même un compte :
 
 ```powershell
-PS C:\> Get-Service | Where-Object Status -eq Running | Group-Object UserName | Format-Table Name,Count
+PS C:\Users\Administrator> Get-Service | Where-Object Status -eq Running | Group-Object UserName | Format-Table Name,Count
 Name                        Count
 ----                        -----
 LocalSystem                    28
@@ -86,13 +86,13 @@ Alors on coupe tout ce qu'on ne connaît pas ?
 Surtout pas. Essayons d'arrêter un service dont le nom ne dit rien :
 
 ```powershell
-PS C:\> Stop-Service RpcSs
+PS C:\Users\Administrator> Stop-Service RpcSs
 Stop-Service: Cannot stop service 'Remote Procedure Call (RPC) (RpcSs)' because it has dependent services. It can only be stopped if the Force flag is set.
-PS C:\> Get-Service RpcSs -DependentServices | Measure-Object | Select-Object Count
+PS C:\Users\Administrator> Get-Service RpcSs -DependentServices | Measure-Object | Select-Object Count
 Count
 -----
    17
-PS C:\> (Get-Service Spooler).DependentServices.Count
+PS C:\Users\Administrator> (Get-Service Spooler).DependentServices.Count
 0
 ```
 
@@ -109,8 +109,8 @@ La règle tient en trois temps :
 Le deuxième temps ne coûte rien, et c'est toujours lui qu'on oublie :
 
 ```powershell
-PS C:\> Get-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv C:\Administration\services-avant.csv
-PS C:\> Import-Csv C:\Administration\services-avant.csv | Where-Object Name -eq Spooler
+PS C:\Users\Administrator> Get-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv C:\Administration\services-avant.csv
+PS C:\Users\Administrator> Import-Csv C:\Administration\services-avant.csv | Where-Object Name -eq Spooler
 Name           : Spooler
 Status         : Running
 StartType      : Automatic
@@ -123,13 +123,13 @@ BinaryPathName : C:\Windows\System32\spoolsv.exe
 ### Couper le spouleur
 
 ```powershell
-PS C:\> Stop-Service Spooler
-PS C:\> Set-Service Spooler -StartupType Disabled
-PS C:\> Get-Service Spooler | Format-Table Name,Status,StartType
-Name    Status  StartType
-----    ------  ---------
-Spooler Stopped Disabled
-PS C:\> net start Spooler
+PS C:\Users\Administrator> Stop-Service Spooler
+PS C:\Users\Administrator> Set-Service Spooler -StartupType Disabled
+PS C:\Users\Administrator> Get-Service Spooler | Format-Table Name,Status,StartType
+Name     Status StartType
+----     ------ ---------
+Spooler Stopped  Disabled
+PS C:\Users\Administrator> net start Spooler
 The service cannot be started, either because it is disabled or because
 it has no enabled devices associated with it.
 
@@ -141,7 +141,7 @@ More help is available by typing NET HELPMSG 3521.
 Le journal système garde la trace de chaque geste :
 
 ```powershell
-PS C:\> Get-WinEvent -FilterHashtable @{LogName='System';Id=7036,7040} -MaxEvents 2 | Format-List Id,Message
+PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='System';Id=7036,7040} -MaxEvents 2 | Format-List Id,Message
 Id      : 7040
 Message : The start type of the Print Spooler service was changed from auto start to disabled.
 
@@ -165,30 +165,30 @@ Microsoft a publié une liste de tous les services de Windows Server, avec un av
 Cherchez « disabling system services Windows Server » pour la trouver. Voici ceux de la deuxième catégorie dont un serveur de fichiers n'a que faire :
 
 ```powershell
-PS C:\> $inutiles = 'AudioSrv','AudioEndpointBuilder','bthserv','lfsvc','MapsBroker','PcaSvc','PrintNotify','SharedAccess','ShellHWDetection','wisvc','wlidsvc','WpnService'
-PS C:\> Get-Service $inutiles | Format-Table Name,DisplayName,Status,StartType
-Name                 DisplayName                               Status  StartType
-----                 -----------                               ------  ---------
-AudioSrv             Windows Audio                             Stopped Manual
-AudioEndpointBuilder Windows Audio Endpoint Builder            Stopped Manual
-bthserv              Bluetooth Support Service                 Stopped Manual
-lfsvc                Geolocation Service                       Stopped Manual
+PS C:\Users\Administrator> $inutiles = 'AudioSrv','AudioEndpointBuilder','bthserv','lfsvc','MapsBroker','PcaSvc','PrintNotify','SharedAccess','ShellHWDetection','wisvc','wlidsvc','WpnService'
+PS C:\Users\Administrator> Get-Service $inutiles | Format-Table Name,DisplayName,Status,StartType
+Name                 DisplayName                                Status StartType
+----                 -----------                                ------ ---------
+AudioSrv             Windows Audio                             Stopped    Manual
+AudioEndpointBuilder Windows Audio Endpoint Builder            Stopped    Manual
+bthserv              Bluetooth Support Service                 Stopped    Manual
+lfsvc                Geolocation Service                       Stopped    Manual
 MapsBroker           Downloaded Maps Manager                   Running Automatic
 PcaSvc               Program Compatibility Assistant Service   Running Automatic
-PrintNotify          Printer Extensions and Notifications      Stopped Manual
-SharedAccess         Internet Connection Sharing (ICS)         Stopped Manual
+PrintNotify          Printer Extensions and Notifications      Stopped    Manual
+SharedAccess         Internet Connection Sharing (ICS)         Stopped    Manual
 ShellHWDetection     Shell Hardware Detection                  Running Automatic
-wisvc                Windows Insider Service                   Stopped Manual
-wlidsvc              Microsoft Account Sign-in Assistant       Stopped Manual
+wisvc                Windows Insider Service                   Stopped    Manual
+wlidsvc              Microsoft Account Sign-in Assistant       Stopped    Manual
 WpnService           Windows Push Notifications System Service Running Automatic
 ```
 
 Du son, du Bluetooth, de la géolocalisation, des cartes, des notifications… C'est l'héritage de Windows pour particuliers. La plupart dormaient déjà. Un service en `Manual` peut pourtant être réveillé par un programme ; en `Disabled`, il ne le peut plus.
 
 ```powershell
-PS C:\> Get-Service $inutiles | Where-Object Status -eq Running | Stop-Service
-PS C:\> Get-Service $inutiles | Set-Service -StartupType Disabled
-PS C:\> Get-Service $inutiles | Group-Object Status,StartType | Format-Table Name,Count
+PS C:\Users\Administrator> Get-Service $inutiles | Where-Object Status -eq Running | Stop-Service
+PS C:\Users\Administrator> Get-Service $inutiles | Set-Service -StartupType Disabled
+PS C:\Users\Administrator> Get-Service $inutiles | Group-Object Status,StartType | Format-Table Name,Count
 Name              Count
 ----              -----
 Stopped, Disabled    12
@@ -205,30 +205,30 @@ Une liste trouvée dans un livre, celui-ci compris, n'est pas faite pour **votre
 Troisième temps : le serveur fait-il toujours son travail ? Nous avons un inventaire des ports depuis le chapitre 15, profitons-en :
 
 ```powershell
-PS C:\> Compare-Object (Get-Content C:\Administration\ports.txt) (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique)
+PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\ports.txt) (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique)
 ```
 
 Silence : les mêmes portes sont ouvertes qu'avant. Et le partage de Marie ?
 
 ```console
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sans-sucre!' -c 'ls'
-  .                                   D        0  Fri Jan  8 08:33:42 2027
-  ..                                  D        0  Fri Jan  8 08:33:42 2027
-  Archives                            D        0  Thu Dec 24 05:21:16 2026
-  clients.csv                         A       94  Thu Dec 24 05:05:08 2026
+  .                                   D        0  Tue Jan  5 12:00:00 2027
+  ..                                  D        0  Tue Jan  5 12:00:00 2027
+  Archives                            D        0  Mon Dec 21 11:48:17 2026
+  clients.csv                         A       94  Mon Dec 21 08:10:00 2026
 
-		26214400 blocks of size 4096. 26163503 blocks available
+		26214400 blocks of size 4096. 26163412 blocks available
 ```
 
 Tout va bien. Au bout d'une semaine, pourtant, le technicien se plaint : quand il branche une clé USB sur le serveur, Windows ne lui propose plus rien. C'était le travail de `ShellHWDetection`. Vous pourriez lui répondre qu'on ne branche pas de clé USB sur un serveur. Vous pouvez aussi montrer que vous avez pris une photo :
 
 ```powershell
-PS C:\> Import-Csv C:\Administration\services-avant.csv | Where-Object Name -eq ShellHWDetection | ForEach-Object {
+PS C:\Users\Administrator> Import-Csv C:\Administration\services-avant.csv | Where-Object Name -eq ShellHWDetection | ForEach-Object {
 >>   Set-Service $_.Name -StartupType $_.StartType -Status $_.Status
 >> }
-PS C:\> Get-Service ShellHWDetection | Format-Table Name,Status,StartType
-Name             Status  StartType
-----             ------  ---------
+PS C:\Users\Administrator> Get-Service ShellHWDetection | Format-Table Name,Status,StartType
+Name              Status StartType
+----              ------ ---------
 ShellHWDetection Running Automatic
 ```
 
@@ -241,17 +241,17 @@ Tous les services ne viennent pas de Microsoft. Un fournisseur propose au cabine
 L'installateur a bien fait les choses : il a protégé son dossier, où les utilisateurs ne peuvent que lire.
 
 ```powershell
-PS C:\> mkdir "C:\Outils Cabinet\copie nuit" | Out-Null
-PS C:\> Copy-Item C:\Windows\System32\snmptrap.exe "C:\Outils Cabinet\copie nuit\copie.exe"
-PS C:\> icacls "C:\Outils Cabinet\copie nuit" /inheritance:r /grant "Administrators:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Users:(OI)(CI)RX"
+PS C:\Users\Administrator> mkdir "C:\Outils Cabinet\copie nuit" | Out-Null
+PS C:\Users\Administrator> Copy-Item C:\Windows\System32\snmptrap.exe "C:\Outils Cabinet\copie nuit\copie.exe"
+PS C:\Users\Administrator> icacls "C:\Outils Cabinet\copie nuit" /inheritance:r /grant "Administrators:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Users:(OI)(CI)RX"
 processed file: C:\Outils Cabinet\copie nuit
 Successfully processed 1 files; Failed processing 0 files
-PS C:\> New-Service -Name CopieNuit -DisplayName "Copie de nuit" -BinaryPathName "C:\Outils Cabinet\copie nuit\copie.exe" -StartupType Automatic
-Status  Name      DisplayName
-------  ----      -----------
-Stopped CopieNuit Copie de nuit
-PS C:\> Start-Service CopieNuit
-PS C:\> Get-Process copie -IncludeUserName | Format-List Name,Path,UserName
+PS C:\Users\Administrator> New-Service -Name CopieNuit -DisplayName "Copie de nuit" -BinaryPathName "C:\Outils Cabinet\copie nuit\copie.exe" -StartupType Automatic
+Status   Name               DisplayName
+------   ----               -----------
+Stopped  CopieNuit          Copie de nuit
+PS C:\Users\Administrator> Start-Service CopieNuit
+PS C:\Users\Administrator> Get-Process copie -IncludeUserName | Format-List Name,Path,UserName
 Name     : copie
 Path     : C:\Outils Cabinet\copie nuit\copie.exe
 UserName : NT AUTHORITY\SYSTEM
@@ -262,30 +262,30 @@ Le service tourne, en `SYSTEM`, depuis `C:\Outils Cabinet\copie nuit\copie.exe`.
 Julien, qui a découvert le mot « pirate » le mois dernier, a une session sur le serveur et un après-midi devant lui. Il voudrait que son programme à lui s'exécute à la place du vrai :
 
 ```powershell
-PS C:\> Copy-Item C:\Windows\System32\snmptrap.exe "C:\Outils Cabinet\copie nuit\copie.exe"
+PS C:\Users\Administrator> Copy-Item C:\Windows\System32\snmptrap.exe "C:\Outils Cabinet\copie nuit\copie.exe"
 Copy-Item: Access to the path 'C:\Outils Cabinet\copie nuit\copie.exe' is denied.
-PS C:\> Copy-Item C:\Windows\System32\snmptrap.exe C:\Outils.exe
+PS C:\Users\Administrator> Copy-Item C:\Windows\System32\snmptrap.exe C:\Outils.exe
 Copy-Item: Access to the path 'C:\Outils.exe' is denied.
-PS C:\> Copy-Item C:\Windows\System32\snmptrap.exe "C:\Outils Cabinet\copie.exe"
-PS C:\> Get-ChildItem "C:\Outils Cabinet"
+PS C:\Users\Administrator> Copy-Item C:\Windows\System32\snmptrap.exe "C:\Outils Cabinet\copie.exe"
+PS C:\Users\Administrator> Get-ChildItem "C:\Outils Cabinet"
     Directory: C:\Outils Cabinet
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
-d----            1/8/2027  8:33 AM                copie nuit
--a---          12/24/2026  5:05 AM          16896 copie.exe
-PS C:\> Restart-Service CopieNuit
+d----            1/5/2027 12:00 PM                copie nuit
+-a---          12/21/2026  8:10 AM          16896 copie.exe
+PS C:\Users\Administrator> Restart-Service CopieNuit
 Restart-Service: Service 'Copie de nuit (CopieNuit)' cannot be stopped due to the following error: Cannot open 'CopieNuit' service on computer '.'.
 ```
 
 Remplacer le programme : refusé. Déposer un fichier à la racine du disque : refusé. Déposer un `copie.exe` un étage plus haut, dans `C:\Outils Cabinet` : **accepté**. Redémarrer le service pour en profiter : refusé. Il n'en a pas besoin. Il suffit d'attendre que quelqu'un redémarre le serveur, et ce quelqu'un, c'est vous.
 
 ```powershell
-PS C:\> shutdown /r /t 0 /d p:4:1 /c "Redemarrage mensuel"
+PS C:\Users\Administrator> shutdown /r /t 0 /d p:4:1 /c "Redemarrage mensuel"
 ```
 
 ```powershell
-PS C:\> Get-Process copie -IncludeUserName | Format-List Name,Path,UserName
+PS C:\Users\Administrator> Get-Process copie -IncludeUserName | Format-List Name,Path,UserName
 Name     : copie
 Path     : C:\Outils Cabinet\copie.exe
 UserName : NT AUTHORITY\SYSTEM
@@ -310,7 +310,7 @@ Il prend le **premier qui existe**. C'est le même malentendu qu'avec « Vends l
 Commençons par chercher tous les services dans ce cas : un chemin sans guillemets, avec un espace avant `.exe`.
 
 ```powershell
-PS C:\> Get-CimInstance Win32_Service | Where-Object PathName -match '^[^"]* [^"]*\.exe' | Format-List Name,PathName,StartName,StartMode
+PS C:\Users\Administrator> Get-CimInstance Win32_Service | Where-Object PathName -match '^[^"]* [^"]*\.exe' | Format-List Name,PathName,StartName,StartMode
 Name      : CopieNuit
 PathName  : C:\Outils Cabinet\copie nuit\copie.exe
 StartName : LocalSystem
@@ -320,9 +320,9 @@ StartMode : Auto
 Il n'y en a qu'un, le nôtre. Les services de Microsoft dont le chemin contient un espace ont tous leurs guillemets. Ceux des éditeurs, beaucoup moins souvent : gardez cette commande, elle vous servira. Réparons :
 
 ```powershell
-PS C:\> sc.exe config CopieNuit binPath= '"C:\Outils Cabinet\copie nuit\copie.exe"'
+PS C:\Users\Administrator> sc.exe config CopieNuit binPath= '"C:\Outils Cabinet\copie nuit\copie.exe"'
 [SC] ChangeServiceConfig SUCCESS
-PS C:\> sc.exe qc CopieNuit
+PS C:\Users\Administrator> sc.exe qc CopieNuit
 [SC] QueryServiceConfig SUCCESS
 
 SERVICE_NAME: CopieNuit
@@ -342,12 +342,12 @@ Attention à la syntaxe de `sc.exe`, qui date d'un autre siècle : l'espace **ap
 Débarrassons-nous ensuite de l'intrus :
 
 ```powershell
-PS C:\> Remove-Item "C:\Outils Cabinet\copie.exe"
+PS C:\Users\Administrator> Remove-Item "C:\Outils Cabinet\copie.exe"
 Remove-Item: Cannot remove item C:\Outils Cabinet\copie.exe: Access to the path 'C:\Outils Cabinet\copie.exe' is denied.
-PS C:\> Stop-Service CopieNuit
-PS C:\> Remove-Item "C:\Outils Cabinet\copie.exe"
-PS C:\> Start-Service CopieNuit
-PS C:\> (Get-Process copie).Path
+PS C:\Users\Administrator> Stop-Service CopieNuit
+PS C:\Users\Administrator> Remove-Item "C:\Outils Cabinet\copie.exe"
+PS C:\Users\Administrator> Start-Service CopieNuit
+PS C:\Users\Administrator> (Get-Process copie).Path
 C:\Outils Cabinet\copie nuit\copie.exe
 ```
 
@@ -356,10 +356,10 @@ Windows refuse d'effacer un programme en train de tourner. On arrête le service
 Est-ce fini ? Non. Les guillemets ont fermé **ce** passage, mais Julien peut toujours écrire dans `C:\Outils Cabinet`. Un dossier créé à la racine de `C:` donne par défaut aux utilisateurs connectés le droit d'y modifier. C'est ce droit, le vrai défaut.
 
 ```powershell
-PS C:\> icacls "C:\Outils Cabinet" /inheritance:r /grant "Administrators:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Users:(OI)(CI)RX"
+PS C:\Users\Administrator> icacls "C:\Outils Cabinet" /inheritance:r /grant "Administrators:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Users:(OI)(CI)RX"
 processed file: C:\Outils Cabinet
 Successfully processed 1 files; Failed processing 0 files
-PS C:\> icacls "C:\Outils Cabinet"
+PS C:\Users\Administrator> icacls "C:\Outils Cabinet"
 C:\Outils Cabinet BUILTIN\Administrators:(OI)(CI)(F)
                   NT AUTHORITY\SYSTEM:(OI)(CI)(F)
                   BUILTIN\Users:(OI)(CI)(RX)
@@ -376,10 +376,10 @@ C'est pour cette raison que les programmes s'installent dans `C:\Program Files` 
 Dernière question : pourquoi une copie de fichiers aurait-elle tous les pouvoirs sur la machine ? Parce que `LocalSystem` est la valeur par défaut, et que personne n'a demandé mieux.
 
 ```powershell
-PS C:\> sc.exe config CopieNuit obj= "NT AUTHORITY\LocalService"
+PS C:\Users\Administrator> sc.exe config CopieNuit obj= "NT AUTHORITY\LocalService"
 [SC] ChangeServiceConfig SUCCESS
-PS C:\> Restart-Service CopieNuit
-PS C:\> Get-Process copie -IncludeUserName | Format-List Name,Path,UserName
+PS C:\Users\Administrator> Restart-Service CopieNuit
+PS C:\Users\Administrator> Get-Process copie -IncludeUserName | Format-List Name,Path,UserName
 Name     : copie
 Path     : C:\Outils Cabinet\copie nuit\copie.exe
 UserName : NT AUTHORITY\LocalService
@@ -390,7 +390,7 @@ Le même programme, un compte bien plus petit. Si Julien trouve un jour une autr
 ### Le journal des arrivées
 
 ```powershell
-PS C:\> Get-WinEvent -FilterHashtable @{LogName='System';Id=7045} | Format-List Id,Message
+PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='System';Id=7045} | Format-List Id,Message
 Id      : 7045
 Message : A service was installed in the system.
 
@@ -417,18 +417,18 @@ L'événement **7045** est écrit chaque fois qu'un service est créé, avec son
 Après réflexion, le cabinet garde sa sauvegarde actuelle. Que faire de `CopieNuit` ? Le mettre en `Disabled` serait dommage : un programme qui reste sur le disque vieillit sans mises à jour, et quelqu'un le rallumera. La désactivation convient aux services **de Windows**, qu'on ne peut pas retirer. Les autres, on les enlève :
 
 ```powershell
-PS C:\> Stop-Service CopieNuit
-PS C:\> Remove-Service CopieNuit
-PS C:\> Remove-Item "C:\Outils Cabinet" -Recurse
-PS C:\> Get-Service CopieNuit
+PS C:\Users\Administrator> Stop-Service CopieNuit
+PS C:\Users\Administrator> Remove-Service CopieNuit
+PS C:\Users\Administrator> Remove-Item "C:\Outils Cabinet" -Recurse
+PS C:\Users\Administrator> Get-Service CopieNuit
 Get-Service: Cannot find any service with service name 'CopieNuit'.
 ```
 
 Et l'inventaire, pour finir. Comparons la photo d'avant et celle d'après :
 
 ```powershell
-PS C:\> Get-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv C:\Administration\services.csv
-PS C:\> Compare-Object (Import-Csv C:\Administration\services-avant.csv) (Import-Csv C:\Administration\services.csv) -Property Name,StartType | Where-Object SideIndicator -eq '=>' | Sort-Object Name
+PS C:\Users\Administrator> Get-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv C:\Administration\services.csv
+PS C:\Users\Administrator> Compare-Object (Import-Csv C:\Administration\services-avant.csv) (Import-Csv C:\Administration\services.csv) -Property Name,StartType | Where-Object SideIndicator -eq '=>' | Sort-Object Name
 Name                 StartType SideIndicator
 ----                 --------- -------------
 AudioEndpointBuilder Disabled  =>

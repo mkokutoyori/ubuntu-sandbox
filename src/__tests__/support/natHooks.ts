@@ -11,7 +11,6 @@ export interface NatHooks {
   evaluatePreRouting(inPort: string, packet: IPv4Packet): NatDecision | null;
   evaluateNat(packet: IPv4Packet, inPort: string, outPort: string): NatDecision | null;
   evaluatePreRouting6(inPort: string, packet: IPv6Packet): NatDecision | null;
-  firewallAcceptsInboundTcp(srcIP: string, dstIP: string, dstPort: number): 'accept' | 'drop' | 'reject';
 }
 
 const withoutRange = (result: (NatDecision & { range?: unknown }) | null): NatDecision | null => {
@@ -26,8 +25,7 @@ export const hooksOf = (host: LinuxPC): NatHooks => {
     evaluatePreRouting: (inPort, packet) => withoutRange(raw.evaluatePreRouting(inPort, packet)),
     evaluateNat: (packet, inPort, outPort) => withoutRange(raw.evaluateNat(packet, inPort, outPort)),
     evaluatePreRouting6: (inPort, packet) => withoutRange(raw.evaluatePreRouting6(inPort, packet)),
-    firewallAcceptsInboundTcp: (srcIP, dstIP, dstPort) => raw.firewallAcceptsInboundTcp(srcIP, dstIP, dstPort),
-  };
+    };
 };
 
 export const segment = (flags: Partial<TcpFlags>, destinationPort = 80): TcpSegment => ({

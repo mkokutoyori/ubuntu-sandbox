@@ -57,7 +57,7 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
     /^drwx------ 2 julien julien .*\.\S*$/m, /^-rw------- 1 julien julien .* authorized_keys\b/m,
   ]),
   administrator('ch14-agent', 'PC-ACCUEIL', 'Get-Service ssh-agent\nSet-Service ssh-agent -StartupType Manual\nStart-Service ssh-agent\nGet-Service ssh-agent', [
-    /^Stopped ssh-agent OpenSSH Authentication Agent/m, /^Running ssh-agent OpenSSH Authentication Agent/m,
+    /^Stopped\s+ssh-agent\s+OpenSSH Authentication Agent/m, /^Running\s+ssh-agent\s+OpenSSH Authentication Agent/m,
   ]),
   powershell('ch14-julien-entre', 'PC-ACCUEIL', 'ssh-add $HOME\\.ssh\\id_ed25519\nssh-add -l\nssh -o StrictHostKeyChecking=accept-new julien@srv-tilleuls hostname', [
     /^Identity added: C:\\Users\\User\\\.ssh\\id_ed25519 \(julien@pc-accueil\)$/m, /^256 SHA256:\S{43} julien@pc-accueil \(ED25519\)$/m, /^srv-tilleuls$/m,

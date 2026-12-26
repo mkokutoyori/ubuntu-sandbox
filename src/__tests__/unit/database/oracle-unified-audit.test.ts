@@ -3,7 +3,7 @@
  * (`docs/PRD-Oracle-Access-Management.md` §1.3 item 7, phase P7).
  *
  * Vérifié sur le moteur avant d'écrire cette suite : `CREATE AUDIT
- * POLICY hr_pol ACTIONS UPDATE, DELETE ON SYS.emp` puis `AUDIT POLICY
+ * POLICY hr_pol ACTIONS UPDATE ON SYS.emp, DELETE ON SYS.emp` puis `AUDIT POLICY
  * hr_pol BY alice` étaient acceptés et stockés, `AUDIT_UNIFIED_POLICIES`
  * les affichait — et l'`UPDATE` d'alice ne produisait aucune ligne dans
  * `UNIFIED_AUDIT_TRAIL`, qui ne montrait que le DDL de SYS. Aucun chemin
@@ -57,7 +57,7 @@ function lab(name: string) {
   return sh;
 }
 
-const HR_POL = "CREATE AUDIT POLICY hr_pol ACTIONS UPDATE, DELETE ON SYS.emp;";
+const HR_POL = "CREATE AUDIT POLICY hr_pol ACTIONS UPDATE ON SYS.emp, DELETE ON SYS.emp;";
 
 describe('une politique activée produit une ligne de trace', () => {
   it('l’action de l’utilisateur visé est enregistrée', () => {

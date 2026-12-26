@@ -1094,6 +1094,7 @@ export class FortiShell {
 
   private referenceExists(target: string, name: string): boolean {
     if (name === 'any') return true;
+    if (target === 'system vdom' && this.fw.vdomNames().includes(name)) return true;
     return this.candidatesFor([target]).some(c => c.keyword === name);
   }
 
@@ -1266,7 +1267,7 @@ export class FortiShell {
       ].join('\n');
     }
     if (path === 'vpn ipsec tunnel summary') {
-      return renderVpnTunnelSummary(this.fw.getTunnelTable());
+      return renderVpnTunnelSummary(this.fw.getTunnelTable(), this.fw);
     }
     if (path.startsWith('vpn ipsec tunnel name ')) {
       const wanted = path.slice('vpn ipsec tunnel name '.length).trim();
@@ -1295,7 +1296,7 @@ export class FortiShell {
     if (path === 'system performance firewall packet-distribution') return renderPacketDistribution(this.fw.packetDistribution());
     if (path === 'router info bfd neighbor') return renderBfdNeighbors(this.fw);
     if (path === 'vpn ipsec stats tunnel') {
-      return renderIpsecTunnelStats(this.fw.getTunnelTable());
+      return renderIpsecTunnelStats(this.fw.getTunnelTable(), this.fw);
     }
     if (path === 'system admin list') {
       return renderAdminSessionList(this.fw.getAdminSessions().list(),
@@ -1862,7 +1863,7 @@ export class FortiShell {
         : FortiMessages.unimplementedAction(`vpn certificate local generate ${rest[0]}`,
           'this build generates RSA requests only.');
     }
-    const [name, size, subject, country, state, city, org, unit, email, san] = rest.slice(1);
+    const [name, size, subject, country, state, city, org, unit, email, san] = rest.slice(1).map(unquote);
     if (name === undefined || size === undefined || subject === undefined) {
       return FortiMessages.incomplete(
         'a certificate name, a key size and a subject');
@@ -1998,6 +1999,16 @@ export class FortiShell {
     return '';
   }
 
+  private executeCrlImport(rest: readonly string[]): string {
+    const [verb, source, name] = rest;
+    if (verb !== 'import') return verb === undefined ? FortiMessages.incompleteSubcommand('`import`') : FortiMessages.parseError(verb);
+    if (source !== 'auto') return source === undefined ? FortiMessages.incompleteSubcommand('`auto`') : FortiMessages.parseError(source);
+    if (name === undefined) return FortiMessages.incomplete('a CRL name');
+    const known = this.fw.getCrlPolicy().source(unquote(name));
+    if (known === undefined) return FortiMessages.commandFail(`CRL "${unquote(name)}" does not exist.`);
+    return this.fw.updateCrl(known.name) ? '' : FortiMessages.commandFail(`no CRL could be read from "${known.httpUrl}".`);
+  }
+
   private executeCertificate(rest: readonly string[]): string {
     if (rest[0] === 'local' && rest[1] === 'generate') {
       return this.executeCertificateGenerate(rest.slice(2));
@@ -2005,6 +2016,7 @@ export class FortiShell {
     if (rest[1] === 'import' && (rest[0] === 'local' || rest[0] === 'ca')) {
       return this.executeCertificateImport(rest.slice(2), rest[0]);
     }
+    if (rest[0] === 'crl') return this.executeCrlImport(rest.slice(1));
     if ((rest[0] !== 'local' && rest[0] !== 'ca') || rest[1] !== 'export') {
       const offending = rest[0] === 'local' || rest[0] === 'ca' ? rest[1] : rest[0];
       return offending === undefined

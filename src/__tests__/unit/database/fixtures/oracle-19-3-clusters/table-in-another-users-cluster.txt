@@ -1,0 +1,69 @@
+
+User created.
+
+
+User created.
+
+
+Grant succeeded.
+
+create cluster zcv.zcl (d number(4)) hashkeys 5 size 200 tablespace system
+*
+ERROR at line 1:
+ORA-01950: no privileges on tablespace 'SYSTEM'
+
+
+
+Cluster created.
+
+
+Cluster created.
+
+
+Cluster created.
+
+create table t1 (d number(4)) cluster zcv.zcl (d)
+                                          *
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+create table zcv.t5 (d number(4)) cluster zcv.zcl (d)
+                                              *
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+
+Grant succeeded.
+
+create table t3 (d number(4)) cluster system.zcm (d)
+             *
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+
+Cluster dropped.
+
+
+Cluster dropped.
+
+
+Cluster dropped.
+
+
+User dropped.
+
+
+User dropped.
+

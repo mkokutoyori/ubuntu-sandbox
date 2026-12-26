@@ -8,7 +8,8 @@
  * this simulator) — "a table styled like `OracleDatabase`", not a
  * separately-addressable Oracle server.
  */
-import { OracleDatabase } from '@/database/oracle/OracleDatabase';
+import { oraclePlatform } from '@/adapters/oracle/OraclePlatform';
+import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import type { OracleExecutor } from '@/database/oracle/OracleExecutor';
 import type { ResultSet } from '@/database/engine/executor/ResultSet';
 
@@ -32,7 +33,7 @@ export class NpsSqlAccountingTable {
   private readonly executor: OracleExecutor;
 
   constructor() {
-    this.db = new OracleDatabase();
+    this.db = new (oraclePlatform().OracleDatabase)();
     this.db.instance.startup();
     const conn = this.db.connectAsSysdba();
     this.executor = conn.executor;

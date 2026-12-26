@@ -207,7 +207,7 @@ async function buildHuaweiLab(): Promise<HuaweiLab> {
     'quit',
     'interface GE0/0/0',
     `ip address ${GW_INSIDE} 255.255.255.0`,
-    'nat inside', 'undo shutdown', 'quit',
+    'undo shutdown', 'quit',
     'interface GE0/0/1',
     `ip address ${GW_OUTSIDE} 255.255.255.252`,
     'undo shutdown',

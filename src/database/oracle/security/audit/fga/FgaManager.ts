@@ -19,6 +19,7 @@ export interface FgaAddRequest {
   policyOwner: string | null;
 }
 
+const STATEMENT_TYPES_ARGUMENT = '9';
 const STATEMENT_TYPES = ['SELECT', 'INSERT', 'UPDATE', 'DELETE'] as const;
 
 function failure(template: string, ...values: readonly (string | number)[]): OracleError {
@@ -39,7 +40,7 @@ export class FgaManager {
 
     const types = this.statementTypes(request.statementTypes);
     const auditColumns = (request.auditColumn ?? '').split(',').map(c => c.trim().toUpperCase()).filter(c => c !== '');
-    for (const column of auditColumns) if (!columns.includes(column)) throw failure(ORACLE_ERRORS.ORA_00904, column);
+    for (const column of auditColumns) if (!columns.includes(column)) throw failure(ORACLE_ERRORS.ORA_28140);
     const options = (request.auditColumnOpts ?? 'ANY_COLUMNS').toUpperCase().replace(/^DBMS_FGA\./, '');
     if (options !== 'ANY_COLUMNS' && options !== 'ALL_COLUMNS' && options !== '0' && options !== '1') {
       throw failure(ORACLE_ERRORS.ORA_28104, 'audit_column_opts');
@@ -93,7 +94,7 @@ export class FgaManager {
   private statementTypes(text: string | null): readonly string[] {
     const requested = (text ?? 'SELECT').split(',').map(t => t.trim().toUpperCase()).filter(t => t !== '');
     if (requested.length === 0 || requested.some(t => !(STATEMENT_TYPES as readonly string[]).includes(t))) {
-      throw failure(ORACLE_ERRORS.ORA_28104, 'statement_types');
+      throw failure(ORACLE_ERRORS.ORA_28106, STATEMENT_TYPES_ARGUMENT);
     }
     return requested;
   }

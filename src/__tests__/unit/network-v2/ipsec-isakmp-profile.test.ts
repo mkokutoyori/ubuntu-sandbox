@@ -15,6 +15,7 @@ import { Cable } from '@/network/hardware/Cable';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { pingOnSimulatedClock } from '../../support/fastPing';
+import { ikeFailures } from '@/__tests__/support/ikeDiagnostics';
 
 beforeEach(() => {
   resetCounters();
@@ -114,7 +115,7 @@ describe('crypto isakmp profile / keyring — real PSK and identity resolution',
 
     await seedPcs(l.pc1, l.pc2);
     await pingOnSimulatedClock(l.pc1, 'ping -c 1 192.168.2.10');
-    const detail = await l.r1.executeCommand('show crypto isakmp sa detail');
+    const detail = ikeFailures(l.r1);
     expect(detail).toMatch(/PSK mismatch|authentication failed/i);
   });
 
@@ -144,7 +145,7 @@ describe('crypto isakmp profile / keyring — real PSK and identity resolution',
 
     await seedPcs(l.pc1, l.pc2);
     await pingOnSimulatedClock(l.pc1, 'ping -c 1 192.168.2.10');
-    const detail = await l.r1.executeCommand('show crypto isakmp sa detail');
+    const detail = ikeFailures(l.r1);
     expect(detail).toMatch(/PSK mismatch|authentication failed/i);
   });
 

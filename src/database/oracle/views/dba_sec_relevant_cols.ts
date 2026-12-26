@@ -11,6 +11,7 @@ import { registerView } from './registry';
 interface RlsPolicy {
   objectOwner: string; objectName: string; policyName: string; policyGroup: string;
   secRelevantCols: string[];
+  secRelevantColsAllRows?: boolean;
 }
 
 registerView({
@@ -22,7 +23,7 @@ registerView({
     const rows: string[][] = [];
     for (const p of policies) {
       for (const colName of p.secRelevantCols) {
-        rows.push([p.objectOwner, p.objectName, p.policyGroup, p.policyName, colName, 'NONE', 'NO', 'NO']);
+        rows.push([p.objectOwner, p.objectName, p.policyGroup, p.policyName, colName, p.secRelevantColsAllRows ? 'ALL_ROWS' : 'NONE', 'NO', 'NO']);
       }
     }
     return queryResult(

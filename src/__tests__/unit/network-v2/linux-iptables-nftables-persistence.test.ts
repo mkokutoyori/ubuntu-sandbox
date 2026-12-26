@@ -171,7 +171,8 @@ describe('Scénario 5 — Persistance au redémarrage', () => {
     const postReboot = await server.executeCommand('iptables-save');
     expect(postReboot).toContain('2000');
     expect(postReboot).toContain('2001');
-    expect(withoutStamps(postReboot)).toBe(withoutStamps(savedFile));
+    const rulesOnly = (dump: string): string => withoutStamps(dump).replace(/\[\d+:\d+\]/g, '[0:0]');
+    expect(rulesOnly(postReboot)).toBe(rulesOnly(savedFile));
   });
 
   it("une règle ajoutée en runtime sans sauvegarde disparaît après un redémarrage", async () => {

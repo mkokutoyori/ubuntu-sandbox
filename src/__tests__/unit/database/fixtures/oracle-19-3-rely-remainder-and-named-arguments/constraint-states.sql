@@ -1,0 +1,37 @@
+set lines 170 pages 100
+create table system.zr (id number, v number);
+alter table system.zr add constraint z1 check (id > 0) disable rely;
+alter table system.zr add constraint z2 check (id > 0) rely disable;
+alter table system.zr add constraint z3 check (id > 0) rely disable novalidate;
+alter table system.zr add constraint z4 check (id > 0) disable novalidate rely;
+alter table system.zr add constraint z5 check (id > 0) enable rely;
+alter table system.zr add constraint z6 check (id > 0) enable validate rely;
+alter table system.zr add constraint z7 check (id > 0) disable validate rely;
+alter table system.zr add constraint z8 check (id > 0) norely;
+alter table system.zr add constraint z9 check (id > 0) rely enable;
+alter table system.zr modify constraint z4 disable rely;
+alter table system.zr modify constraint z4 rely disable;
+alter table system.zr modify constraint z4 enable rely;
+alter table system.zr add constraint za unique (v) disable novalidate rely;
+alter table system.zr modify v not null disable rely;
+create table system.zs (id number constraint zk primary key disable rely);
+create table system.zs (id number, constraint zk primary key (id) enable rely);
+create table system.zs (id number, constraint zk primary key (id) rely enable);
+create table system.zs (id number, constraint zk primary key (id) rely disable novalidate);
+column constraint_name format a12
+select constraint_name, status, validated, rely from dba_constraints where table_name in ('ZR','ZS') and constraint_name not like 'SYS%' order by 1;
+alter table system.zs enable constraint zk rely;
+alter table system.zs enable novalidate constraint zk;
+alter table system.zs disable constraint zk rely;
+drop table system.zs purge;
+drop table system.zr purge;
+select nvl(1, b => 2) from dual;
+select nvl(nvl(a => 1, b => 2), 3) from dual;
+select nvl2(a => 1, b => 2, c => 3) from dual;
+select decode(a => 1, b => 2, c => 3) from dual;
+select coalesce(a => 1, b => 2) from dual;
+select greatest(a => 1, b => 2) from dual;
+select concat(a => 'x', b => 'y') from dual;
+select mod(a => 1, b => 2) from dual;
+select count(a => 1) from dual;
+select to_char(a => 1) from dual;

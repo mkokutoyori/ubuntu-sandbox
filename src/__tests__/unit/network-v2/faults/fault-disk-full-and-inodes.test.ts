@@ -86,7 +86,7 @@ describe('§F9.1 — plus de place : l\'écriture échoue vraiment', () => {
     const out = await pc.executeCommand('truncate -s 50M /tmp/trop-gros');
 
     expect(out).toContain('No space left on device');
-    expect(vfsOf(pc).resolveInode('/tmp/trop-gros')).toBeNull();
+    expect(vfsOf(pc).resolveInode('/tmp/trop-gros')?.size).toBe(0);
   });
 
   it('un fichier déjà écrit reste intact — le refus ne détruit rien', async () => {

@@ -1,3 +1,5 @@
+import { isIkeDatagram } from '@/network/ipsec/exchange/IkeExchange';
+import { ikeDatagramBytes } from '@/network/ipsec/exchange/IkeWire';
 import {
   createICMPv6EchoReply, createICMPv6EchoRequest, createIPv4Packet, createIPv6Packet, IPAddress, IPv6Address,
 } from '@/network/core/types';
@@ -367,6 +369,8 @@ function greInnerBytes(gre: GrePacket): number[] {
   return inner?.type === 'ipv4' ? synthIpv4Bytes(inner) : [];
 }
 
+const NAT_T_KEEPALIVE = 0xff;
+
 function appPayloadBytes(payload: unknown): number[] | undefined {
   if ((payload as { type?: string } | null)?.type === 'netflow-v5') return netflowV5Bytes(payload as NetFlowV5Packet);
   if ((payload as { type?: string } | null)?.type === 'netflow-v9') return netflowV9Bytes(payload as NetFlowV9Packet);
@@ -377,6 +381,9 @@ function appPayloadBytes(payload: unknown): number[] | undefined {
   if (isSnmpDatagram(payload)) return Array.from(encodeSnmpDatagram(payload));
   if ((payload as { type?: string } | null)?.type === 'syslog') return payloadBytes(formatBsdSyslog(payload as SyslogPacket));
   if ((payload as { type?: string } | null)?.type === 'radius') return Array.from(encodeRadiusPacket(payload as RadiusPacket));
+  if (isIkeDatagram(payload)) return ikeDatagramBytes(payload);
+  if ((payload as { type?: string } | null)?.type === 'esp') return espPacketBytes(payload as ESPPacket, synthIpv4Bytes);
+  if ((payload as { type?: string } | null)?.type === 'nat-t-keepalive') return [NAT_T_KEEPALIVE];
   if (payload instanceof DHCPPacket) return Array.from(payload.serialize());
   if (payload instanceof DHCPv6Packet) return Array.from(encodeDhcpv6(payload));
   if (typeof payload === 'string') return payloadBytes(payload);
@@ -474,7 +481,7 @@ function synthL4Bytes(pkt: IPv4Packet): number[] {
   if (payload?.type === 'udplite') return synthUdpLiteBytes(pkt.payload as UDPLitePacket);
   if (payload?.type === 'ospf') return ospfPacketBytes(pkt.payload as OSPFPacket) ?? [];
   if (payload?.type === 'gre') return greBytes(pkt.payload as GrePacket, greInnerBytes(pkt.payload as GrePacket));
-  if (payload?.type === 'esp') return padTo(espPacketBytes(pkt.payload as ESPPacket, synthIpv4Bytes), l4Length);
+  if (payload?.type === 'esp') return padTo(espPacketBytes(pkt.payload as ESPPacket, synthIpv4Bytes), l4Length).slice(0, l4Length);
   if (payload?.type === 'eigrp') return eigrpPacketBytes(pkt.payload as EigrpPacket);
   if (payload?.type === 'vrrp') return vrrpPayloadBytes(pkt.payload as VrrpPacket);
   if (payload?.type === 'igmp') return igmpPayloadBytes(pkt.payload as IgmpPacket);
@@ -569,7 +576,7 @@ function synthIcmpv6Bytes(icmp: ICMPv6Packet, sourceIp: string, destinationIp: s
     rest = ndpBodyBytes(icmp.ndp);
   } else if (type === 128 || type === 129) {
     rest = [...u16((icmp.id ?? 0) & 0xffff), ...u16((icmp.sequence ?? 0) & 0xffff)];
-    for (let i = 0; i < (icmp.dataSize ?? 0); i++) rest.push(i & 0xff);
+    rest.push(...(icmp.data ?? Array.from({ length: icmp.dataSize ?? 0 }, (_, i) => i & 0xff)));
   } else if (type === 2) {
     rest = u32((icmp.mtu ?? 0) >>> 0);
   } else if (type === 4) {

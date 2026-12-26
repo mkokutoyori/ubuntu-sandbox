@@ -1,3 +1,4 @@
+import { wireStringOfFileText } from '@/crypto/encoding';
 import type { TcpStack, TcpSocket } from '@/network/tcp/TcpStack';
 import type { SmtpCommand, SmtpReply } from './types';
 import { encodeCommand, decodeReplies } from './replies';
@@ -134,7 +135,7 @@ export class SmtpClientSession {
   sendDataBody(rawMessage: string): SmtpReply | null {
     if (!this.socket) return null;
     const before = this.repliesBuffer.length;
-    const stuffed = stuffDotLines(rawMessage);
+    const stuffed = stuffDotLines(wireStringOfFileText(rawMessage));
     const blob = stuffed.endsWith(CRLF) ? `${stuffed}.${CRLF}` : `${stuffed}${CRLF}.${CRLF}`;
     this.writeText(blob);
     return this.repliesBuffer[before] ?? null;

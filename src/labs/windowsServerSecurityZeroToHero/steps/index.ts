@@ -29,17 +29,32 @@ export const BOOK_STEPS: readonly TutorialStep[] = [...PART_ONE_STEPS, ...PART_O
   ...PART_EIGHT_CHAPTER_THIRTY_THREE, ...PART_EIGHT_CHAPTER_THIRTY_FOUR,
   ...PART_NINE_CHAPTER_THIRTY_FIVE, ...PART_NINE_CHAPTER_THIRTY_SIX, ...PART_NINE_CHAPTER_THIRTY_SEVEN];
 
-export const CHECKPOINT_LABS: ReadonlyArray<{ readonly file: string; readonly through: string; readonly devices: readonly string[] }> = [
-  { file: '10-fin-de-la-partie-2.json', through: 'ch10-contre-visite', devices: ARPEGE_DEVICES },
-  { file: '17-fin-de-la-partie-3.json', through: 'ch17-pirate-fin', devices: ARPEGE_DEVICES },
-  { file: '21-fin-de-la-partie-4.json', through: 'ch21-pirate', devices: ARPEGE_DEVICES },
-  { file: '26-fin-de-la-partie-6.json', through: 'ch26-retour', devices: ARPEGE_DEVICES },
-  { file: '31-fin-de-la-partie-7.json', through: 'ch31-pirate', devices: ARPEGE_DOMAIN_DEVICES },
-  { file: '34-fin-de-la-partie-8.json', through: 'ch34-pirate', devices: ARPEGE_DOMAIN_DEVICES },
+export interface BookSegment {
+  readonly from: string;
+  readonly through: string;
+  readonly leaves: string | null;
+  readonly devices: readonly string[];
+}
+
+const LAST_STEP = BOOK_STEPS[BOOK_STEPS.length - 1].id;
+
+export const BOOK_SEGMENTS: readonly BookSegment[] = [
+  { from: '00-cabinet.json', through: 'ch10-contre-visite', leaves: '10-fin-de-la-partie-2.json', devices: ARPEGE_DEVICES },
+  { from: '10-fin-de-la-partie-2.json', through: 'ch17-pirate-fin', leaves: '17-fin-de-la-partie-3.json', devices: ARPEGE_DEVICES },
+  { from: '17-fin-de-la-partie-3.json', through: 'ch21-pirate', leaves: '21-fin-de-la-partie-4.json', devices: ARPEGE_DEVICES },
+  { from: '21-fin-de-la-partie-4.json', through: 'ch26-retour', leaves: '26-fin-de-la-partie-6.json', devices: ARPEGE_DEVICES },
+  { from: '26-fin-de-la-partie-6.json', through: 'ch31-pirate', leaves: '31-fin-de-la-partie-7.json', devices: ARPEGE_DOMAIN_DEVICES },
+  { from: '31-fin-de-la-partie-7.json', through: 'ch34-pirate', leaves: '34-fin-de-la-partie-8.json', devices: ARPEGE_DOMAIN_DEVICES },
+  { from: '34-fin-de-la-partie-8.json', through: LAST_STEP, leaves: null, devices: ARPEGE_DOMAIN_DEVICES },
 ];
 
-export function stepsThrough(stepId: string): readonly TutorialStep[] {
-  const last = BOOK_STEPS.findIndex((step) => step.id === stepId);
-  if (last < 0) throw new Error(`unknown step ${stepId}`);
-  return BOOK_STEPS.slice(0, last + 1);
+function positionOf(stepId: string): number {
+  const position = BOOK_STEPS.findIndex((step) => step.id === stepId);
+  if (position < 0) throw new Error(`unknown step ${stepId}`);
+  return position;
+}
+
+export function stepsOfSegment({ from, through }: BookSegment): readonly TutorialStep[] {
+  const previous = BOOK_SEGMENTS.find(({ leaves }) => leaves === from);
+  return BOOK_STEPS.slice(previous === undefined ? 0 : positionOf(previous.through) + 1, positionOf(through) + 1);
 }

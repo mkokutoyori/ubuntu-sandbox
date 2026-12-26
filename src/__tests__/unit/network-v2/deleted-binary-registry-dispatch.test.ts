@@ -11,6 +11,9 @@
  *
  * An `rm` that does nothing teaches that the command comes from no file,
  * which is the exact opposite of the lesson.
+ *
+ * bash 5.1 (findcmd.c, search_for_command) says `command not found` for a name
+ * its search does not find, and names the path only when it had hashed it.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -61,15 +64,25 @@ describe('§F7.7 — a deleted binary stops a registry command', () => {
     const compound = await srv.executeCommand(`sh -c 'openssl version || echo FAILED'`);
     const piped = await srv.executeCommand('openssl version | cat');
 
-    expect(bare).toContain('No such file or directory');
+    expect(bare).toBe('bash: openssl: command not found');
     expect(compound).toContain('FAILED');
-    expect(piped).toContain('No such file or directory');
+    expect(piped.trim()).toBe('bash: openssl: command not found');
+  });
+
+  it('the shell that has run it remembers its path until told to forget', async () => {
+    const srv = machine();
+    await srv.executeCommand('openssl version');
+    expect(await srv.executeCommand('hash')).toBe('hits\tcommand\n   1\t/usr/bin/openssl');
+    await srv.executeCommand('rm /usr/bin/openssl');
+    expect(await srv.executeCommand('openssl version')).toBe('bash: /usr/bin/openssl: No such file or directory');
+    await srv.executeCommand('hash -r');
+    expect(await srv.executeCommand('openssl version')).toBe('bash: openssl: command not found');
   });
 
   it('putting the file back brings the command back', async () => {
     const srv = machine();
     await srv.executeCommand('rm /usr/bin/openssl');
-    expect(await srv.executeCommand('openssl version')).toContain('No such file');
+    expect(await srv.executeCommand('openssl version')).toBe('bash: openssl: command not found');
 
     await srv.executeCommand(`sh -c 'echo binary > /usr/bin/openssl'`);
 

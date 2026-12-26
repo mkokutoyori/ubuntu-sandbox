@@ -89,6 +89,7 @@ export function loginctlHostOf(executor: LinuxCommandExecutor, sources: Loginctl
     },
     killSession: (sessionId, who, signal) => { if (!executor.rehearsesPolkit) sources.action?.kill(sessionId, who, signal); },
     commOf: (pid) => executor.processMgr.get(pid)?.comm ?? null,
+    unitJournal: (unit, sinceMs, lines, mode) => executor.unitJournal(unit, { realtimeUsec: sinceMs * 1000 }, lines, mode),
     scopeProcesses: (session) => scopeProcesses(executor, session),
   };
 }

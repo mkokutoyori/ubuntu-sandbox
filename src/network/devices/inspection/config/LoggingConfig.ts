@@ -1,3 +1,5 @@
+import { errDisabledMessage, errRecoverMessage } from '@/network/errdisable/errdisableMessages';
+import { toCiscoMac } from '@/network/devices/router/diag/RouterDebugService';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { Logger } from '@/network/core/Logger';
@@ -6,9 +8,9 @@ import { formatIosElapsed } from '@/network/devices/shells/cisco/iosElapsed';
 import { DuplicateEventFilter } from '@/events/DuplicateEventFilter';
 import { isValidIPv4 } from '@/network/core/ip';
 import { ospfHelloMismatchLines } from '@/network/ospf/events';
-import { DEFAULT_ADJACENCY_LOGGING, adjacencyChangeIsLogged } from '@/network/ospf/types';
+import { DEFAULT_ADJACENCY_LOGGING, adjacencyChangeIsLogged, adjacencyChangeText } from '@/network/ospf/types';
 import {
-  getManagementService, getNtpAgent,
+  getDeviceClock, getManagementService, getNtpAgent,
 } from '@/network/equipment/RouterServiceCapabilities';
 import type { InfoCenterConfig } from '@/network/devices/router/management/InfoCenterConfig';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
@@ -59,8 +61,8 @@ const EVENT_MNEMONICS: Readonly<Record<string, string | null>> = {
   'equipment:send-error': null,
   'host:route-add-fail': null,
   'ipsec:anti-replay': 'PKT_REPLAY_ERR',
-  'ipsec:cert-revoked': 'IKMP_INVAL_CERT',
-  'ipsec:cert-verify-failed': 'IKMP_INVAL_CERT',
+  'ipsec:cert-revoked': null,
+  'ipsec:cert-verify-failed': null,
   'ipsec:mcast-invalid': 'RECVD_PKT_INV_SPI',
   'ipsec:mcast-no-sa': 'RECVD_PKT_INV_SPI',
   'ipsec:mcast-unknown-spi': 'RECVD_PKT_INV_SPI',
@@ -68,29 +70,30 @@ const EVENT_MNEMONICS: Readonly<Record<string, string | null>> = {
   'ipsec:unknown-spi': 'RECVD_PKT_INV_SPI',
   'ipv4:checksum-fail': null,
   'nat:debug': null,
-  'ospf:auth-fail': 'ERRRCV',
+  'ospf:auth-fail': null,
   'pm:err-recover': 'ERR_RECOVER',
   'pm:link-flap': 'ERR_DISABLE',
-  'port:security-shutdown': 'ERR_DISABLE',
-  'port:security-violation': 'PSECURE_VIOLATION',
+  'port:security-shutdown': null,
+  'port:security-violation': null,
   'radius:acct-timeout': 'RADIUS_DEAD',
   'radius:bad-accounting-authenticator': 'RESP_AUTHENTICATOR',
   'radius:bad-coa-authenticator': 'RESP_AUTHENTICATOR',
   'radius:bad-message-authenticator': 'RESP_AUTHENTICATOR',
   'radius:bad-response-authenticator': 'RESP_AUTHENTICATOR',
   'radius:missing-message-authenticator': 'RESP_AUTHENTICATOR',
+  'radius:server-alive': 'RADIUS_ALIVE',
   'radius:server-dead': 'RADIUS_DEAD',
   'router:checksum-fail': null,
   'router:ihl-fail': null,
   'router:length-fail': null,
   'router:routing-table-limit': 'ROUTELIMITWARNING',
   'router:version-fail': null,
-  'stp:bpdu-guard': 'BLOCK_BPDUGUARD',
-  'stp:bpduguard': 'BLOCK_BPDUGUARD',
+  'pm:bpduguard': 'ERR_DISABLE',
+  'stp:bpdu-guard': null,
   'stp:loop-guard': 'LOOPGUARD_BLOCK',
   'stp:portfast-lost': 'PORTFAST_BPDU_RX',
   'stp:root-guard': 'ROOTGUARD_BLOCK',
-  'switch:arp-errdisable': 'ERR_DISABLE',
+  'switch:arp-errdisable': null,
   'switch:arp-inspection': 'DHCP_SNOOPING_DENY',
   'switch:dhcp-snooping-drop': 'DHCP_SNOOPING_UNTRUSTED_PORT',
   'switch:dhcp-snooping-mac-mismatch': 'DHCP_SNOOPING_MATCH_MAC_FAIL',
@@ -386,8 +389,9 @@ export function deviceClockSource(device: unknown): LoggingClockSource {
     uptimeMs: () => dev.getUptimeMs?.() ?? 0,
     epochMs: () => dev.getSystemClockMs?.() ?? simulationNowMs(),
     zone: () => {
-      const c = getManagementService(device)?.getClock();
-      return { name: c?.timezone ?? 'UTC', offsetMin: c?.offsetMin ?? 0 };
+      const store = getDeviceClock(device) ?? getManagementService(device)?.getClockStore();
+      const reading = store?.readingAt(dev.getSystemClockMs?.() ?? simulationNowMs());
+      return { name: reading?.zoneName ?? 'UTC', offsetMin: reading?.offsetMin ?? 0 };
     },
     authoritative: () => getNtpAgent(device)?.isSynced() ?? false,
     ntpEventsLogged: () => getNtpAgent(device)?.isLogging() ?? false,
@@ -409,6 +413,16 @@ export interface SavedLogBuffer {
 }
 
 const INTERFACE_WENT_DOWN = /changed state to (?:administratively )?down$/;
+const INTERFACE_CHANGED_STATE = /^(.*Interface \S+), changed state to /;
+
+function settledInterfaceLines<T extends readonly unknown[]>(held: readonly T[]): T[] {
+  const changeOf = (entry: T): string | undefined => INTERFACE_CHANGED_STATE.exec(String(entry[2]))?.[1];
+  const last = new Map(held.map((entry, index) => [changeOf(entry), index]));
+  return held.filter((entry, index) => {
+    const change = changeOf(entry);
+    return change === undefined || last.get(change) === index;
+  });
+}
 
 type InfoCenterBuffers = Pick<InfoCenterConfig, 'destinationChannel' | 'channelNames' | 'logbufferSize'>;
 
@@ -417,6 +431,8 @@ export function renderVrpLogbuffer(logging: LoggingConfig, infoCenter: InfoCente
   const channel = infoCenter.destinationChannel.logbuffer;
   return logging.renderHuawei({ size: infoCenter.logbufferSize, channel, channelName: infoCenter.channelNames[channel] }, threshold);
 }
+
+const capitalized = (state: string | undefined): string => (state === undefined ? '?' : `${state.charAt(0).toUpperCase()}${state.slice(1)}`);
 
 export class LoggingConfig {
   enabled = true;                       // `logging on` (IOS default on)
@@ -605,7 +621,15 @@ export class LoggingConfig {
       this.append('notifications', 'sys', 'Configured from memory by console', true, 'CONFIG_I');
     }
     this.noteRestart(softwareBanner);
-    for (const entry of held) this.append(...entry);
+    for (const entry of settledInterfaceLines(held)) this.append(...entry);
+  }
+
+  noteLinkUp(portName: string): void {
+    const name = iosSviName(portName);
+    this.append('errors', 'link',
+      `Interface ${name}, changed state to up`, true, 'UPDOWN');
+    this.append('notifications', 'lineproto',
+      `Line protocol on Interface ${name}, changed state to up`, true, 'UPDOWN');
   }
 
   private noteRestart(softwareBanner: readonly string[]): void {
@@ -1078,11 +1102,7 @@ export class LoggingConfig {
       bus.subscribeWhere('port.link.up', isOurs, (e) => {
         const p = e.payload;
         if (p.previousState === 'up') return;
-        const name = iosSviName(p.portName);
-        this.append('errors', 'link',
-          `Interface ${name}, changed state to up`, true, 'UPDOWN');
-        this.append('notifications', 'lineproto',
-          `Line protocol on Interface ${name}, changed state to up`, true, 'UPDOWN');
+        this.noteLinkUp(p.portName);
       }),
       bus.subscribeWhere('port.link.down', isOurs, (e) => {
         const p = e.payload;
@@ -1121,9 +1141,7 @@ export class LoggingConfig {
       bus.subscribeWhere('ospf.neighbor.state-changed', isOurs, (e) => {
         const p = e.payload;
         if (!(p.logged ?? adjacencyChangeIsLogged(DEFAULT_ADJACENCY_LOGGING, p.oldState, p.newState))) return;
-        this.append('notifications', 'ospf',
-          `Process ${p.processId}, Nbr ${p.neighborId} on ${p.iface} from ${p.oldState} to ${p.newState}, ${p.event}`,
-          true, 'ADJCHG');
+        this.append('notifications', 'ospf', adjacencyChangeText(p), true, 'ADJCHG');
       }),
       bus.subscribeWhere('nat.session.created', isOurs, (e) => {
         if (e.payload.logged) this.append('informational', 'ipnat', natTranslationText(e.payload), true, 'CREATED');
@@ -1131,25 +1149,20 @@ export class LoggingConfig {
       bus.subscribeWhere('nat.session.removed', isOurs, (e) => {
         if (e.payload.logged) this.append('informational', 'ipnat', natTranslationText(e.payload), true, 'DELETED');
       }),
-      bus.subscribeWhere('hsrp.active.changed', isOurs, (e) => {
-        const p = e.payload as unknown as { iface?: string; group?: number; activeIp?: string; activePriority?: number };
-        this.append('informational', 'hsrp',
-          `${p.iface ?? 'iface'} Grp ${p.group ?? 0} Active router is ${p.activeIp ?? '?'} (priority ${p.activePriority ?? 0})`, true, 'STATECHANGE');
-      }),
       bus.subscribeWhere('hsrp.state.changed', isOurs, (e) => {
         const p = e.payload as unknown as { iface?: string; group?: number; oldState?: string; newState?: string };
         this.append('notifications', 'hsrp',
-          `${p.iface ?? '?'} Grp ${p.group ?? 0} state ${p.oldState ?? '?'} -> ${p.newState ?? '?'}`, true, 'STATECHANGE');
+          `${p.iface ?? '?'} Grp ${p.group ?? 0} state ${capitalized(p.oldState)} -> ${capitalized(p.newState)}`, true, 'STATECHANGE');
       }),
       bus.subscribeWhere('lacp.port.bundled', isOurs, (e) => {
         const p = e.payload as unknown as { port?: string; groupId?: number };
-        this.append('notifications', 'etherchannel',
+        this.append('notifications', 'ec',
           `Interface ${p.port ?? '?'} joined port-channel Port-channel${p.groupId ?? 0}`, true, 'BUNDLE');
       }),
       bus.subscribeWhere('lacp.port.unbundled', isOurs, (e) => {
-        const p = e.payload as unknown as { port?: string; groupId?: number; cause?: string };
-        this.append('notifications', 'etherchannel',
-          `Interface ${p.port ?? '?'} left port-channel Port-channel${p.groupId ?? 0}${p.cause ? ` (${p.cause})` : ''}`, true, 'UNBUNDLE');
+        const p = e.payload as unknown as { port?: string; groupId?: number };
+        this.append('notifications', 'ec',
+          `Interface ${p.port ?? '?'} left the port-channel Port-channel${p.groupId ?? 0}`, true, 'UNBUNDLE');
       }),
       bus.subscribeWhere('bgp.neighbor.state-changed', isOurs, (e) => {
         const p = e.payload as unknown as { neighborIp?: string; oldState?: string; newState?: string };
@@ -1171,23 +1184,19 @@ export class LoggingConfig {
       }),
       bus.subscribeWhere('port.security.violation', isOurs, (e) => {
         const p = e.payload;
+        if (p.mode === 'protect') return;
         this.append('critical', 'port_security',
-          `Security violation occurred, caused by MAC address ${p.mac} on port ${p.portName}.`, true, 'PSECURE_VIOLATION');
+          `Security violation occurred, caused by MAC address ${toCiscoMac(String(p.mac))} on port ${p.portName}.`, true, 'PSECURE_VIOLATION');
       }),
       bus.subscribeWhere('port.security.errdisable.set', isOurs, (e) => {
         const p = e.payload;
-        this.append('critical', 'pm',
-          `Interface ${p.portName} is err-disabled: psecure-violation`, true, 'ERR_DISABLE');
+        this.append('warnings', 'pm',
+          errDisabledMessage('psecure-violation', p.portName), true, 'ERR_DISABLE');
       }),
       bus.subscribeWhere('bfd.session.changed', isOurs, (e) => {
         const p = e.payload as unknown as { neighborIp?: string; iface?: string; oldState?: string; newState?: string };
         this.append('notifications', 'bfd',
           `Session to neighbor ${p.neighborIp ?? '?'} on ${p.iface ?? '?'} changed state from ${p.oldState ?? '?'} to ${p.newState ?? '?'}`, true, 'BFD_SESS_STATE');
-      }),
-      bus.subscribeWhere('arp.violation', isOurs, (e) => {
-        const p = e.payload as unknown as { ingressPort?: string; senderIp?: string; senderMac?: string; reason?: string };
-        this.append('warnings', 'dai',
-          `DAI: ${p.ingressPort ?? '?'}: Invalid ARP ${p.reason ?? ''} from ${p.senderMac ?? '?'}/${p.senderIp ?? '?'}`, true, 'DHCP_SNOOPING_DENY');
       }),
       // Aucun abonnement ici sur `port.config.ip-changed`,
       // `mtu/speed/duplex-changed` ni `tcp.listener.changed` : IOS
@@ -1196,16 +1205,6 @@ export class LoggingConfig {
       // assigned` et `%SYS-5-NOTIFICATIONS: TCP listener bound` qui s'y
       // trouvaient étaient inventés — et le premier mélangeait en plus
       // la notation CIDR et le masque pointé.
-      bus.subscribeWhere('ipsec.ike.sa-installed', isOurs, (e) => {
-        const p = e.payload as unknown as { peerIp?: string; spiInitiator?: number };
-        this.append('notifications', 'crypto',
-          `IKE SA installed with peer ${p.peerIp ?? '?'} (SPI 0x${(p.spiInitiator ?? 0).toString(16)})`, true, 'IKMP_SA_AUTH');
-      }),
-      bus.subscribeWhere('ipsec.ike.sa-deleted', isOurs, (e) => {
-        const p = e.payload as unknown as { peerIp?: string; reason?: string };
-        this.append('notifications', 'crypto',
-          `IKE SA deleted with peer ${p.peerIp ?? '?'} (${p.reason ?? 'deleted'})`, true, 'IKMP_SA_NOT_AUTH');
-      }),
       bus.subscribeWhere('ipsec.dpd.peer-down', isOurs, (e) => {
         const p = e.payload as unknown as { peerIp?: string };
         this.append('warnings', 'crypto',
@@ -1229,9 +1228,10 @@ export class LoggingConfig {
           `Authentication failure for SNMP request from ${p.fromIp ?? '?'} (community '${p.community ?? '?'}', ${p.reason ?? '?'})`, true, 'AUTHFAIL');
       }),
       bus.subscribeWhere('stp.root.changed', isOurs, (e) => {
-        const p = e.payload as unknown as { oldRootMac?: string; newRootMac?: string; rootPort?: string };
+        const { oldRootMac, newRootMac, rootPort, vlan } = e.payload as unknown as { oldRootMac?: string | null; newRootMac?: string; rootPort?: string | null; vlan?: number };
+        if (!rootPort || !newRootMac || !oldRootMac || oldRootMac === newRootMac) return;
         this.append('notifications', 'spantree',
-          `New root ${p.newRootMac ?? '?'} (was ${p.oldRootMac ?? '?'}), root port ${p.rootPort ?? 'none'}`, true, 'ROOTCHANGE');
+          `Root Changed for vlan ${vlan ?? 1}: New Root Port is ${rootPort}. New Root Mac Address is ${toCiscoMac(newRootMac)}`, true, 'ROOTCHANGE');
       }),
       bus.subscribeWhere('stp.bpdu-guard.violation', isOurs, (e) => {
         const p = e.payload as unknown as { port?: string };
@@ -1239,8 +1239,6 @@ export class LoggingConfig {
         this.append('critical', 'spantree',
           `Received BPDU on port ${iface} with BPDU Guard enabled. Disabling port.`,
           true, 'BLOCK_BPDUGUARD');
-        this.append('errors', 'pm',
-          `Port ${iface} is err-disabled: bpduguard`, true, 'ERR_DISABLE');
       }),
       bus.subscribeWhere('stp.topology.change', isOurs, (e) => {
         const p = e.payload as unknown as { origin?: string; port?: string };
@@ -1406,18 +1404,18 @@ export class LoggingConfig {
       }),
       bus.subscribeWhere('port.security.errdisable.cleared', isOurs, (e) => {
         const p = e.payload as unknown as { portName?: string };
-        this.append('informational', 'pm',
-          `Interface ${p.portName ?? '?'} recovered from err-disabled state`, true, 'ERR_RECOVER');
+        this.append('warnings', 'pm',
+          errRecoverMessage('psecure-violation', p.portName ?? '?'), true, 'ERR_RECOVER');
       }),
       bus.subscribeWhere('arp.errdisable.set', isOurs, (e) => {
         const p = e.payload as unknown as { port?: string; cause?: string };
-        this.append('errors', 'dai',
-          `Port ${p.port ?? '?'} err-disabled (${p.cause ?? 'DAI violation'})`, true, 'ERR_DISABLE');
+        this.append('warnings', 'pm',
+          errDisabledMessage(p.cause ?? 'arp-inspection', p.port ?? '?'), true, 'ERR_DISABLE');
       }),
       bus.subscribeWhere('arp.errdisable.cleared', isOurs, (e) => {
         const p = e.payload as unknown as { port?: string };
-        this.append('informational', 'dai',
-          `Port ${p.port ?? '?'} cleared from err-disabled`, true, 'ERR_RECOVER');
+        this.append('warnings', 'pm',
+          errRecoverMessage('arp-inspection', p.port ?? '?'), true, 'ERR_RECOVER');
       }),
       bus.subscribeWhere('pim.dr.changed', isOurs, (e) => {
         const p = e.payload as unknown as { iface?: string; newDrIp?: string };
@@ -1455,8 +1453,20 @@ export class LoggingConfig {
       }
       if (p.event.startsWith('router:acl-deny')) return;
       if (p.event === 'cdp:native-vlan-mismatch') return;
+      if (p.event === 'switch:arp-inspection') {
+        this.append('warnings', 'sw_dai', p.message, true, p.data?.mnemonic ?? 'DHCP_SNOOPING_DENY');
+        return;
+      }
+      if (p.event === 'switch:mac-move') {
+        this.append('warnings', 'sw_matm', p.message, true, 'MACFLAP_NOTIF');
+        return;
+      }
       const mnemonic = mnemonicFromEvent(p.event);
       if (!mnemonic) return;
+      if (p.event.startsWith('switch:dhcp-snooping-')) {
+        this.append('notifications', 'dhcp_snooping', p.message, true, mnemonic);
+        return;
+      }
       if (p.level === 'error') {
         this.append('errors', this.tagFromEvent(p.event), p.message, true, mnemonic);
       } else if (p.level === 'warn') {

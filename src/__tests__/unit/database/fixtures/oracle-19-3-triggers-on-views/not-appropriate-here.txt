@@ -1,0 +1,83 @@
+
+User created.
+
+
+Table created.
+
+
+Table created.
+
+
+3 rows created.
+
+
+View created.
+
+
+View created.
+
+
+Trigger created.
+
+insert all into zerr.zp values (id, v) select id, v from zerr.zs
+                     *
+ERROR at line 1:
+ORA-01702: a view is not appropriate here
+
+
+insert all when id = 1 then into zerr.zt values (id, v, 9) else into zerr.zv values (id, v) select id, v from zerr.zs
+                                                                          *
+ERROR at line 1:
+ORA-01702: a view is not appropriate here
+
+
+merge into zerr.zv using (select * from zerr.zs) s on (zv.id = s.id) when not matched then insert values (s.id, s.v)
+                *
+ERROR at line 1:
+ORA-38106: MERGE not supported on join view or view with INSTEAD OF trigger.
+
+
+merge into zerr.zv d using zerr.zs on (d.id = zs.id) when not matched then insert values (zs.id, zs.v)
+                                *
+ERROR at line 1:
+ORA-38106: MERGE not supported on join view or view with INSTEAD OF trigger.
+
+
+
+3 rows merged.
+
+
+3 rows merged.
+
+insert into zerr.zv select id, v, 3 from zerr.zs
+                 *
+ERROR at line 1:
+ORA-00913: too many values
+
+
+insert into zerr.zv (id) select id, v from zerr.zs
+                 *
+ERROR at line 1:
+ORA-00913: too many values
+
+
+insert into zerr.zv (id, nosuch) select id, v from zerr.zs
+                         *
+ERROR at line 1:
+ORA-00904: "NOSUCH": invalid identifier
+
+
+
+1 row created.
+
+
+	ID V		       N
+---------- ---------- ----------
+	 1 mm
+	 1 s1
+	 2 mm
+	 3 mm
+
+
+User dropped.
+

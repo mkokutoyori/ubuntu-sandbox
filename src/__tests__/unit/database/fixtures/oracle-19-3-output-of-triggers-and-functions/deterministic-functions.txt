@@ -1,0 +1,142 @@
+
+Function created.
+
+
+Function created.
+
+
+Table created.
+
+
+5 rows created.
+
+
+     ZF(5)
+----------
+	 5
+	 5
+	 5
+	 5
+	 5
+
+5 rows selected.
+
+called 5
+called 4
+
+5 rows updated.
+
+called 1
+called 0
+
+5 rows updated.
+
+g 1
+g 1
+
+2 rows updated.
+
+
+     ZF(5)
+----------
+	 5
+	 5
+	 5
+	 5
+	 5
+
+5 rows selected.
+
+called 5
+
+COUNT(ZF(5))
+------------
+	   5
+
+1 row selected.
+
+called 5
+
+     ZF(5)	ZF(5)
+---------- ----------
+	 5	    5
+
+1 row selected.
+
+called 5
+called 1
+called 1
+called 2
+called 2
+
+PL/SQL procedure successfully completed.
+
+alter table zq add c number default zg(6)
+                                    *
+ERROR at line 1:
+ORA-04044: procedure, function, package, or type is not allowed here
+
+
+alter table zq add c number default zork(6)
+                                    *
+ERROR at line 1:
+ORA-04044: procedure, function, package, or type is not allowed here
+
+
+alter table zq add c number default 1 + zg(6)
+                                        *
+ERROR at line 1:
+ORA-04044: procedure, function, package, or type is not allowed here
+
+
+alter table zq add c number default zork.zg(6)
+                                    *
+ERROR at line 1:
+ORA-04044: procedure, function, package, or type is not allowed here
+
+
+alter table zq modify b default zg(6)
+                      *
+ERROR at line 1:
+ORA-02262: ORA-904 occurs while type-checking column default value expression
+
+
+create table zr (a number default zg(1))
+                                  *
+ERROR at line 1:
+ORA-04044: procedure, function, package, or type is not allowed here
+
+
+create table zr (a number default sys.zg(1))
+                                  *
+ERROR at line 1:
+ORA-04044: procedure, function, package, or type is not allowed here
+
+
+create table zr (a number default dbms_random.value)
+                                  *
+ERROR at line 1:
+ORA-00904: "DBMS_RANDOM"."VALUE": invalid identifier
+
+
+alter table zq add c number default a
+                                    *
+ERROR at line 1:
+ORA-00904: "A": invalid identifier
+
+
+alter table zq add c number default zg
+                                    *
+ERROR at line 1:
+ORA-00904: "ZG": invalid identifier
+
+
+
+Function dropped.
+
+
+Function dropped.
+
+
+Table dropped.
+

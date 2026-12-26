@@ -151,6 +151,7 @@ class RelpListener implements InputInstance {
     for (const session of [...this.sessions]) session.end();
     for (const listener of this.listeners) listener.close();
     this.listeners = [];
+    this.limiter?.close();
     if (this.statistics !== null) this.context.statistics.remove(this.statistics);
     this.statistics = null;
   }

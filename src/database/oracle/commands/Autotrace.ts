@@ -128,6 +128,8 @@ export const explainPlanStatement = (sql: string): string =>
 export const PLAN_DISPLAY_QUERY =
   `SELECT PLAN_TABLE_OUTPUT FROM TABLE(DBMS_XPLAN.DISPLAY('PLAN_TABLE', '${AUTOTRACE_STATEMENT_ID}'))`;
 
+export const EXPLAINED_ROWS_REMOVAL = `DELETE FROM PLAN_TABLE WHERE STATEMENT_ID='${AUTOTRACE_STATEMENT_ID}'`;
+
 export function explainReport(planLines: readonly string[]): string[] {
   return ['', 'Execution Plan', SECTION_RULE, ...planLines, ''];
 }

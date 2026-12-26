@@ -10,6 +10,7 @@ import { X509Certificate } from '@/network/pki/X509Certificate';
 import { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
 import { CertificateVerifier } from '@/network/pki/CertificateVerifier';
 import { pingOnSimulatedClock } from '../../support/fastPing';
+import { ikeFailures } from '@/__tests__/support/ikeDiagnostics';
 
 async function buildLab() {
   const r1 = new CiscoRouter('R1');
@@ -108,8 +109,8 @@ describe('Scénario 3 — Authentification IKE: PSK vs X.509', () => {
       await configurePskProfile(l.r2, '10.0.12.1', 'SecretB', 'KR2', 'PROF2');
       await seedPcs(l.pc1, l.pc2);
       await pingOnSimulatedClock(l.pc1, 'ping -c 1 192.168.2.10');
-      const detail = await l.r1.executeCommand('show crypto isakmp sa detail');
-      expect(detail).toMatch(/Last negotiation failure:.*PSK mismatch|authentication failed/i);
+      const detail = ikeFailures(l.r1);
+      expect(detail).toMatch(/PSK mismatch|authentication failed/i);
       expect(detail).not.toMatch(/certificate/i);
     });
   });
@@ -147,7 +148,7 @@ describe('Scénario 3 — Authentification IKE: PSK vs X.509', () => {
       await configureX509Profile(l.r2, '10.0.12.1', 'PROF2');
       await seedPcs(l.pc1, l.pc2);
       await pingOnSimulatedClock(l.pc1, 'ping -c 1 192.168.2.10');
-      const detail = await l.r1.executeCommand('show crypto isakmp sa detail');
+      const detail = ikeFailures(l.r1);
       expect(detail).toMatch(/Certificate unknown/i);
     });
 
@@ -164,7 +165,7 @@ describe('Scénario 3 — Authentification IKE: PSK vs X.509', () => {
       await configureX509Profile(l.r2, '10.0.12.1', 'PROF2');
       await seedPcs(l.pc1, l.pc2);
       await pingOnSimulatedClock(l.pc1, 'ping -c 1 192.168.2.10');
-      const detail = await l.r1.executeCommand('show crypto isakmp sa detail');
+      const detail = ikeFailures(l.r1);
       expect(detail).toMatch(/Certificate expired/i);
       expect(detail).not.toMatch(/Certificate unknown/i);
       expect(detail).not.toMatch(/Certificate revoked/i);
@@ -185,7 +186,7 @@ describe('Scénario 3 — Authentification IKE: PSK vs X.509', () => {
       await configureX509Profile(l.r2, '10.0.12.1', 'PROF2');
       await seedPcs(l.pc1, l.pc2);
       await pingOnSimulatedClock(l.pc1, 'ping -c 1 192.168.2.10');
-      const detail = await l.r1.executeCommand('show crypto isakmp sa detail');
+      const detail = ikeFailures(l.r1);
       expect(detail).toMatch(/Certificate revoked/i);
     });
 

@@ -186,7 +186,7 @@ export class OutStringCmdlet implements ICmdlet {
         const rec = it as Record<string, PSValue>;
         return keys.map(k => {
           const kk = Object.keys(rec).find(x => x.toLowerCase() === k.toLowerCase()) ?? k;
-          return padToWidth(psValueToString(rec[kk] ?? ''), w);
+          return padToWidth(toCultureString(rec[kk] ?? ''), w);
         }).join(' ');
       });
       text = ['', header, sep, ...rows, ''].join('\n');

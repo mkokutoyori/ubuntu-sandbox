@@ -43,12 +43,12 @@ Ne touchez à rien : un état des lieux **ne modifie jamais** ce qu'il observe. 
 PS C:\> Get-LocalUser | Format-Table Name,Enabled,Description
 Name           Enabled Description
 ----           ------- -----------
-Administrator  True    Built-in account for administering the computer/domain
-Guest          False   Built-in account for guest access to the computer/domain
-DefaultAccount False   A user account managed by the system.
-marie          True    Comptable
-paul           True    Collaborateur
-stagiaire      True    Compte oublie
+Administrator     True Built-in account for administering the computer/domain
+Guest            False Built-in account for guest access to the computer/domain
+DefaultAccount   False A user account managed by the system.
+marie             True Comptable
+paul              True Collaborateur
+stagiaire         True Compte oublie
 ```
 
 Six comptes en tout, dont quatre actifs ordinaires : `Administrator`, `marie`, `paul`, et un `stagiaire` dont la description (« Compte oublié ») en dit long. `Guest` et `DefaultAccount` sont désactivés : c'est normal, Windows les crée ainsi. **Défaut n°1 (élevé)** : un compte oublié, qui peut encore servir à entrer. *Commande : `Get-LocalUser`.*
@@ -136,7 +136,7 @@ Le pare-feu est activé (`Enabled True`) sur ses trois profils, mais sa politiqu
 PS C:\> Get-SmbServerConfiguration | Select-Object EnableSMB1Protocol,EnableSMB2Protocol,RequireSecuritySignature
 EnableSMB1Protocol EnableSMB2Protocol RequireSecuritySignature
 ------------------ ------------------ ------------------------
-False              True               False
+             False               True                    False
 ```
 
 Bonne nouvelle : SMB version 1 (`EnableSMB1Protocol False`), le vieux protocole à l'origine de bien des ravages, est désactivé. Mauvaise nouvelle : `RequireSecuritySignature False` : les échanges SMB ne sont pas signés, ce qui permet à un intermédiaire de les modifier au passage. **Défaut n°7 (moyen)**. *Commande : `Get-SmbServerConfiguration`.*
@@ -147,8 +147,6 @@ Bonne nouvelle : SMB version 1 (`EnableSMB1Protocol False`), le vieux protocole 
 PS C:\> reg query "HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server" /v fDenyTSConnections
 HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Terminal Server
     fDenyTSConnections    REG_DWORD    0x0
-
-End of search: 1 match(es) found.
 ```
 
 La valeur `fDenyTSConnections` vaut `0` : le serveur **accepte** les connexions du Bureau à distance. C'est parfois nécessaire, mais jamais sans précaution. Ici, rien ne limite qui peut s'y connecter. **Défaut n°8 (élevé)**. *Commande : `reg query`.*

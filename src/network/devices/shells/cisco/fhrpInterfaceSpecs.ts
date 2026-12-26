@@ -107,6 +107,14 @@ function decrementDe(args: Record<string, string | undefined>): number {
   return Number.isFinite(n) && n > 0 ? n : FHRP_DEFAULT_TRACK_DECREMENT;
 }
 
+type TrackedDecrement = { target: string; decrement: number };
+
+function withoutTrack(tracks: readonly TrackedDecrement[], target: string | undefined, forget: (target: string) => void): TrackedDecrement[] {
+  const dropped = tracks.filter((track) => target === undefined || track.target === target);
+  for (const track of dropped) forget(track.target);
+  return tracks.filter((track) => !dropped.includes(track));
+}
+
 export function fhrpInterfaceSpecs(ctx: FhrpContext): CommandSpec[] {
   function surGroupe(
     protocole: 'HSRP' | 'VRRP' | 'GLBP',
@@ -374,7 +382,9 @@ export function fhrpInterfaceSpecs(ctx: FhrpContext): CommandSpec[] {
         return '';
       }),
       undo: (_session, args) => hsrp(args, (repo, iface, group) => {
-        repo.ensure(iface, group).trackDecr = [];
+        const settings = repo.ensure(iface, group);
+        settings.trackDecr = withoutTrack(settings.trackDecr, args.cible === undefined ? undefined : ctx.resolveTracked(args.cible),
+          (target) => getHsrpAgent(ctx.device())?.removeTrack(iface, group, target));
         return '';
       }),
     },
@@ -533,7 +543,9 @@ export function fhrpInterfaceSpecs(ctx: FhrpContext): CommandSpec[] {
         return '';
       }),
       undo: (_session, args) => vrrp(args, (repo, iface, group) => {
-        repo.ensureVrrp(iface, group).trackDecr = [];
+        const settings = repo.ensureVrrp(iface, group);
+        settings.trackDecr = withoutTrack(settings.trackDecr, args.cible === undefined ? undefined : ctx.resolveTracked(args.cible),
+          (target) => getVrrpAgent(ctx.device())?.removeTrack(iface, group, target));
         return '';
       }),
     },
@@ -674,7 +686,9 @@ export function fhrpInterfaceSpecs(ctx: FhrpContext): CommandSpec[] {
         return '';
       }),
       undo: (_session, args) => glbp(args, (repo, iface, group) => {
-        repo.ensureGlbp(iface, group).trackDecr = [];
+        const settings = repo.ensureGlbp(iface, group);
+        settings.trackDecr = withoutTrack(settings.trackDecr, args.cible === undefined ? undefined : ctx.resolveTracked(args.cible),
+          (target) => getGlbpAgent(ctx.device())?.removeTrack(iface, group, target));
         return '';
       }),
     },

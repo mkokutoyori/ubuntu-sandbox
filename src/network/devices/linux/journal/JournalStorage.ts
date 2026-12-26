@@ -1,5 +1,5 @@
 import { JournalFile, JournalFileSet, JournalFull, type FileIdentity, type SeqnumCounter } from './JournalFileSet';
-import { HEADER_SIZE } from './format/JournalLayout';
+import { REGULAR_FORMAT, type JournalFormat } from './format/JournalLayout';
 import type { SealKey } from './seal/SealChain';
 import { resolveJournalMetrics, type ResolvedMetrics } from './JournalMetrics';
 import { planVacuum, type VacuumCandidate, type VacuumLimits } from './JournalVacuum';
@@ -20,7 +20,8 @@ export interface StorageHost {
   persistent(): boolean;
   trustedClock(): boolean;
   filesystem(): { sizeBytes: number; availableBytes: number };
-  fileIds(stem: string, serial: number): { fileId: string; seqnumId: string; machineId: string };
+  fileIds(stem: string, serial: number): { fileId: string; seqnumId: string; machineId: string; bootId: string };
+  readonly format?: JournalFormat;
   sealingKey?(): SealKey | null;
   filesChanged(): void;
   schedule?(delayMs: number, callback: () => void): () => void;
@@ -109,7 +110,7 @@ export class JournalStorage {
     const ids = this.host.fileIds(stem, this.serial++);
     const compress = this.settings().compress;
     return {
-      path: `${this.host.directory()}/${stem}.journal`, ...ids, limits: this.limits, createdUsec: this.host.nowUsec(),
+      path: `${this.host.directory()}/${stem}.journal`, ...ids, limits: this.limits, format: this.host.format, createdUsec: this.host.nowUsec(),
       seal: this.settings().seal ? this.host.sealingKey?.() ?? null : null,
       compress: { enabled: compress.enabled, thresholdBytes: compress.thresholdBytes === null ? DEFAULT_COMPRESS_THRESHOLD : Math.max(MIN_COMPRESS_THRESHOLD, compress.thresholdBytes) },
     };
@@ -132,7 +133,7 @@ export class JournalStorage {
     const byUser = new Map<number, JournalFile[]>();
     for (const { path, bytes } of onDisk) {
       const name = JOURNAL_NAME.exec(baseName(path));
-      if (name === null || bytes.length < HEADER_SIZE) continue;
+      if (name === null || bytes.length < REGULAR_FORMAT.headerSize) continue;
       const identity = this.identity(name[1]);
       const file = JournalFile.opened({ ...identity, path }, bytes);
       if (identity.seal !== null && file.state !== 'ARCHIVED') file.archive(this.host.nowUsec());

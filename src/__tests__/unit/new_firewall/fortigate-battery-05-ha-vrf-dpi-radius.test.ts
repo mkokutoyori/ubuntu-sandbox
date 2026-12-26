@@ -132,7 +132,7 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
 
     it('202. MAC Virtuelle HA (vMAC) : le cluster répond avec une adresse MAC de cluster partagée', async () => {
       const { pc } = await creerLaboHA();
-      await pc.executeCommand('arping -c 1 192.168.1.1');
+      await pc.executeCommand('ping -c 1 192.168.1.1');
       const neigh = await pc.executeCommand('ip neigh show 192.168.1.1');
       // Les MAC virtuelles FortiGate HA débutent conventionnellement par 00:09:0f:09
       expect(neigh).toMatch(/00:09:0f|lladdr/i);

@@ -192,7 +192,7 @@ describe('Scénario 2 — # : délimiteur de bannière vs caractère de prompt',
         await r.executeCommand(`banner motd ${delim}Bienvenue Mandeng${delim}`);
         await r.executeCommand('end');
         const run = await r.executeCommand('show running-config');
-        expect(run).toContain('banner motd ^C\nBienvenue Mandeng\n^C');
+        expect(run).toContain('banner motd ^CBienvenue Mandeng^C');
       }
     });
 
@@ -209,7 +209,7 @@ describe('Scénario 2 — # : délimiteur de bannière vs caractère de prompt',
 
       const out = await r.executeCommand('show running-config | section banner');
       expect(out).toContain('banner motd ^C\nMessage de bienvenue Mandeng\nSite de Douala\n^C');
-      expect(out).toContain('banner login ^C\nAuthentification requise\n^C');
+      expect(out).toContain('banner login ^CAuthentification requise^C');
     });
 
     it('le simulateur accepte ^C comme délimiteur : la sortie de show run se recolle telle quelle', async () => {
@@ -285,7 +285,7 @@ describe('Scénario 2 — # : délimiteur de bannière vs caractère de prompt',
       // ^C systématique dans show run
       await r.executeCommand('do show running-config | include banner');
       const run = await r.executeCommand('do show running-config');
-      expect(run).toContain('banner motd ^C\nAvertissement Mandeng\n^C');
+      expect(run).toContain('banner motd ^CAvertissement Mandeng^C');
 
       // Troncature à la première occurrence du délimiteur dans le contenu
       await r.executeCommand('banner motd #');

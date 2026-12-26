@@ -12,67 +12,30 @@
  */
 
 import { isBatchRmanLine } from '@/terminal/subshells/rman/RmanInvocation';
-import { readsStandardInput } from '@/terminal/commands/database';
+import { readsStandardInput } from '@/terminal/commands/sqlPlusInvocation';
+import { oraclePlatform } from '@/adapters/oracle/OraclePlatform';
+import { installPlatformShells } from './platformShells';
 import { ShellFactory } from './ShellFactory';
-import { LinuxBashShell } from './adapters/LinuxBashShell';
-import { WindowsCmdShell } from './adapters/WindowsCmdShell';
-import { WindowsPowerShellShell } from './adapters/WindowsPowerShellShell';
-import { SqlPlusShell } from './adapters/SqlPlusShell';
-import { RmanShell } from './adapters/RmanShell';
 import { CiscoIOSShellAdapter } from './adapters/CiscoIOSShellAdapter';
 import { HuaweiVRPShellAdapter } from './adapters/HuaweiVRPShellAdapter';
 import { SftpShell } from './adapters/SftpShell';
-import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
 import type { CliShellSession } from '@/network/devices/shells/vty/CliShellSession';
 import type { SftpClientSession } from '@/network/protocols/ssh/sftp/client/SftpClientCommand';
-import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
 
 let installed = false;
-
-function windowsSessionsOf(request: unknown): { forkFrom: WindowsShellSession | null } {
-  const extras = (request as { extras?: { forkFrom?: WindowsShellSession | null } }).extras;
-  return { forkFrom: extras?.forkFrom ?? null };
-}
 
 export function installDefaultShells(): void {
   if (installed) return;
   installed = true;
-  ShellFactory.register('bash', (a) => {
-    const extras = (a as { extras?: {
-      preexistingSession?: LinuxShellSession | null;
-      ownsSession?: boolean;
-      sshConnection?: string;
-      sshClient?: string;
-    } }).extras;
-    return new LinuxBashShell({
-      device: a.device, user: a.user, context: a.context,
-      parent: a.parent ?? null,
-      connection: a.connection,
-      preexistingSession: extras?.preexistingSession ?? null,
-      ownsSession: extras?.ownsSession ?? false,
-      sshConnection: extras?.sshConnection,
-      sshClient: extras?.sshClient,
-    });
-  });
-  ShellFactory.register('cmd', (a) => new WindowsCmdShell({
-    device: a.device, user: a.user, context: a.context,
-    parent: a.parent ?? null, ...windowsSessionsOf(a),
-  }));
-  // PowerShell honours the per-terminal `WindowsShellSession` when the
-  // caller (the cmd terminal session) hands one through `extras`. SSH
-  // push and tests omit it; the shell falls back to the device-wide cwd.
-  ShellFactory.register('powershell', (a) => new WindowsPowerShellShell({
-    device: a.device, user: a.user, context: a.context,
-    parent: a.parent ?? null, ...windowsSessionsOf(a),
-  }));
+  installPlatformShells();
   // Interpreters reachable from a POSIX login shell. The `launcher`
   // pattern is what makes `sqlplus` open a real REPL both at the local
   // console and over the SSH wire — a future `python3`, `psql` or
   // `mysql` adapter only has to add its own line here.
-  ShellFactory.register('sqlplus', (a) => new SqlPlusShell(a), {
+  ShellFactory.register('sqlplus', (a) => new (oraclePlatform().SqlPlusShell)(a), {
     launcher: /^sqlplus\b/i, launchableFrom: ['bash'], launchesWhen: (line) => !readsStandardInput(line),
   });
-  ShellFactory.register('rman', (a) => new RmanShell(a), {
+  ShellFactory.register('rman', (a) => new (oraclePlatform().RmanShell)(a), {
     launcher: /^rman\b/i, launchableFrom: ['bash'], launchesWhen: (line) => !isBatchRmanLine(line),
   });
   ShellFactory.register('cisco-ios', (a) => {

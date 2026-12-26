@@ -112,7 +112,7 @@ describe('DDNS-tracked crypto-map peer (real hosts-table resolution + DPD re-hom
     // the physical link, which would clear the SA through a separate path.
     const spy = vi.spyOn(r1, '_sendIkeUdp').mockReturnValue(false);
     try {
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 7; i++) {
         ikeSA.lastDPDActivity = Date.now() - 60_000;
         engine.runDPDCheck();
       }

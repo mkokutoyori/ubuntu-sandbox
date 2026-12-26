@@ -1,0 +1,329 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Table created.
+
+
+Table altered.
+
+
+Index created.
+
+
+Index created.
+
+
+TABLE_NA COLUMN_NAME          DATA_TYPE  DATA_TYPE_OWNER
+-------- -------------------- ---------- --------------------------------------------------------------------------------------------------------------------------------
+DATA_LENGTH          P  COLUMN_ID H   V            S          I
+----------- ---------- ---------- --- --- ---------- ----------
+T        ID                   NUMBER
+         22                     1 NO  NO           1          1
+
+T        O                    OB         ZCU
+          1                     2 NO  NO           2          2
+
+T        SYS_NC00003$         NUMBER
+         22                     2 YES NO           3          3
+
+T        SYS_NC00004$         NT         ZCU
+         16                     2 YES YES                     4
+
+T        SYS_NC0000400005$    RAW
+         16                     2 YES NO           4          5
+
+T        SYS_NC00006$         VARCHAR2
+         10                     2 YES NO           5          6
+
+T        SYS_NC00007$         DATE
+          7                     2 YES NO           6          7
+
+T        SYS_NC00008$         VA         ZCU
+         35                     2 YES NO           7          8
+
+T        Z                    NUMBER
+         22                     3 NO  NO           8          9
+
+T        N                    NT         ZCU
+         16                     4 NO  YES                    10
+
+T        SYS_NC0001000011$    RAW
+         16                     4 YES NO           9         11
+
+T        Y                    OB1        ZCU
+          1                     5 NO  NO          10         12
+
+T        SYS_NC00013$         VARCHAR2
+         10                     5 YES NO          11         13
+
+T        SYS_NC00014$         DATE
+          7                     5 YES NO          12         14
+
+T        BB                   BIG        ZCU
+       3752                     6 NO  NO          13         15
+
+T        W                    OBS        ZCU
+         16                     7 NO  YES                    16
+
+T        SYS_NC0001600017$    RAW
+         16                     7 YES NO          14         17
+
+T        Q                    OB1        ZCU
+          1                     8 NO  NO          15         18
+
+T        SYS_NC00019$         VARCHAR2
+         10                     8 YES NO          16         19
+
+T        SYS_NC00020$         DATE
+          7                     8 YES NO          17         20
+
+T        R                    NUMBER
+         22                     9 NO  NO          18         21
+
+T        SYS_NC00022$         VARCHAR2
+         10                       YES YES                    22
+
+
+22 rows selected.
+
+
+COLUMN_NAME          QUALIFIED_COL_NAME         N
+-------------------- -------------------------- -
+ID                   ID                         Y
+O                    O                          Y
+SYS_NC00003$         "O"."ID"                   Y
+SYS_NC00004$         "O"."TAGS"                 Y
+SYS_NC0000400005$    "O"."TAGS"                 Y
+SYS_NC00006$         "O"."X"."B"                Y
+SYS_NC00007$         "O"."X"."C"                Y
+SYS_NC00008$         "O"."V"                    Y
+Z                    Z                          Y
+N                    N                          Y
+SYS_NC0001000011$    N                          Y
+Y                    Y                          Y
+SYS_NC00013$         "Y"."B"                    Y
+SYS_NC00014$         "Y"."C"                    Y
+BB                   BB                         Y
+W                    W                          Y
+SYS_NC0001600017$    W                          Y
+Q                    Q                          Y
+SYS_NC00019$         "Q"."B"                    Y
+SYS_NC00020$         "Q"."C"                    Y
+R                    R                          Y
+SYS_NC00022$         SYS_NC00022$               Y
+
+22 rows selected.
+
+
+TABLE_NA COLUMN_NAME          SEGMENT_NAME
+-------- -------------------- --------------------------------------------------------------------------------------------------------------------------------
+T        BB                   SYS_LOB0000080022C00015$$
+
+
+INDEX_NAME                                                                                                                       COLUMN_NAME
+-------------------------------------------------------------------------------------------------------------------------------- --------------------
+I1                                                                                                                               SYS_NC00022$
+I2                                                                                                                               "O"."X"."B"
+SYS_C0010547                                                                                                                     W
+SYS_C0010548                                                                                                                     N
+SYS_C0010549                                                                                                                     "O"."TAGS"
+SYS_FK0000080022N00004$                                                                                                          NESTED_TABLE_ID
+SYS_FK0000080022N00010$                                                                                                          NESTED_TABLE_ID
+SYS_FK0000080022N00016$                                                                                                          NESTED_TABLE_ID
+
+8 rows selected.
+
+
+INDEX_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+COLUMN_EXPRESSION
+--------------------------------------------------------------------------------
+I1
+UPPER("O"."X"."B")
+
+
+
+PARENT_TABLE_COLUMN
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+TYPE_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+LOB_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+"O"."V"
+VA
+
+
+BB
+BIG
+SYS_LOB0000080022C00015$$
+
+
+
+COLUMN_NAME                   I          S
+-------------------- ---------- ----------
+ID                            1          1
+O                             2          2
+SYS_NC00003$                  3          3
+SYS_NC00004$                  4
+SYS_NC0000400005$             5          4
+SYS_NC00006$                  6          5
+SYS_NC00007$                  7          6
+SYS_NC00008$                  8          7
+Z                             9          8
+N                            10
+SYS_NC0001000011$            11          9
+Y                            12         10
+SYS_NC00013$                 13         11
+SYS_NC00014$                 14         12
+BB                           15         13
+W                            16
+SYS_NC0001600017$            17         14
+Q                            18         15
+SYS_NC00019$                 19         16
+SYS_NC00020$                 20         17
+R                            21         18
+SYS_NC00022$                 22
+
+22 rows selected.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+select t.o.x.b from t
+       *
+ERROR at line 1:
+ORA-00904: "T"."O"."X"."B": invalid identifier
+
+
+select id from t where o.x.b = 'a'
+                       *
+ERROR at line 1:
+ORA-00904: "O"."X"."B": invalid identifier
+
+
+
+        ID
+----------
+         1
+
+
+        ID       O.ID
+---------- ----------
+O.V
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+         1          1
+VA()
+
+         2          1
+VA()
+
+         3          1
+
+
+
+
+        ID
+----------
+         3
+
+select zcu.t.o.id from t
+       *
+ERROR at line 1:
+ORA-00904: "ZCU"."T"."O"."ID": invalid identifier
+
+
+update t set o.id = 4
+             *
+ERROR at line 1:
+ORA-00904: "O"."ID": invalid identifier
+
+
+
+1 row updated.
+
+
+1 row updated.
+
+update t t set t.o.x.b = 'yy' where id = 2
+               *
+ERROR at line 1:
+ORA-02309: atomic NULL violation
+
+
+update t t set t.o.x.b = 'yyyyyyyyyyyyyyyyyyyyy' where id = 1
+                         *
+ERROR at line 1:
+ORA-12899: value too large for column "ZCU"."T"."SYS_NC00006$" (actual: 21, maximum: 10)
+
+
+update t t set t.o.zz = 1
+               *
+ERROR at line 1:
+ORA-00904: "T"."O"."ZZ": invalid identifier
+
+
+update t t set t.id.zz = 1
+               *
+ERROR at line 1:
+ORA-00904: "T"."ID"."ZZ": invalid identifier
+
+
+
+1 row updated.
+
+
+O(ID, TAGS, X(B, C), V)
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+OB(4, NT(1), OB1('yy', NULL), VA())
+OB(1, NT(1), NULL, VA())
+OB(1, NT(4, 5), NULL, NULL)
+
+
+        ID
+----------
+         2
+         3
+
+
+no rows selected
+
+
+  COUNT(*)
+----------
+         1
+         2
+
+
+User dropped.
+

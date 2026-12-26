@@ -101,12 +101,12 @@ const PORT_22 = (target: string): string => `Test-NetConnection ${target} -Port 
 const ROUTER_SSH = `ssh -o StrictHostKeyChecking=accept-new adm-tech@${ARPEGE.router.offices}`;
 
 export const PART_FIVE_CHAPTER_TWENTY_THREE: readonly TutorialStep[] = [
-  attacker('ch23-dehors', `ping -c 1 -W 1 ${o.admin}\nnmap -Pn ${s.backup}\nnmap -Pn ${ARPEGE.router.internet}`, [/ 0% packet loss/, /^22\/tcp\s+open\s+ssh$/m, /^23\/tcp\s+open\s+telnet$/m]),
+  attacker('ch23-dehors', `ping -c 1 -W 1 ${o.admin}\nnmap -Pn ${s.backup}\nnmap -Pn ${ARPEGE.router.internet}`, [/ 0% packet loss/, /^22\/tcp\s+open\s+ssh$/m, /^1521\/tcp\s+open\s+oracle-tns$/m, /^23\/tcp\s+open\s+telnet$/m]),
   router('ch23-routeur', 'enable\nshow ip interface brief\nshow running-config | include username|secret|access|line|transport', [/^GigabitEthernet0\/2\s+203\.0\.113\.1/m, /^username dave secret/m]),
   router('ch23-internet', configure('ip access-list extended DEPUIS-INTERNET\nremark Rien n entre sans avoir ete demande\ndeny ip 192.168.0.0 0.0.255.255 any log\npermit tcp any 192.168.0.0 0.0.255.255 established\npermit icmp any 192.168.0.0 0.0.255.255 echo-reply\ndeny ip any any log\nexit\ninterface GigabitEthernet0/2\nip access-group DEPUIS-INTERNET in') + `\n${OUTSIDE}`, [
     /^ {4}10 deny ip 192\.168\.0\.0 0\.0\.255\.255 any log$/m, /^ {4}40 deny ip any any log$/m,
   ]),
-  attacker('ch23-pirate', `ping -c 1 -W 1 ${s.windows}\nnmap -Pn -p 22,1521 ${s.backup}\nnmap -Pn -p 22,23,80 ${ARPEGE.router.internet}`, [/Packet filtered/, /^22\/tcp\s+filtered\s+ssh$/m, /^23\/tcp\s+filtered\s+telnet$/m], { forbids: [/\/tcp\s+open/] }),
+  attacker('ch23-pirate', `ping -c 1 -W 1 ${s.windows}\nnmap -Pn -p 22,1521 ${s.backup}\nnmap -Pn -p 22,23,80 ${ARPEGE.router.internet}`, [/Packet filtered/, /^22\/tcp\s+filtered\s+ssh$/m, /^23\/tcp\s+filtered\s+telnet$/m], { advanceMs: 5_000, forbids: [/\/tcp\s+open/] }),
   router('ch23-compteurs', `${OUTSIDE}\nshow logging | include DEPUIS-INTERNET`, [/40 deny ip any any log \(\d+ matches\)/, /%SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203\.0\.113\.66\(\d+\) -> 192\.168\.20\.20\(22\), 1 packet/]),
   powershell('ch23-sortir', 'PC-ADMIN', PORT_22(pirate), [/^TcpTestSucceeded : True$/m]),
   router('ch23-bureaux', configure(`ip access-list extended DEPUIS-BUREAUX\npermit ip host ${o.admin} 192.168.20.0 0.0.0.255\npermit tcp host ${o.admin} host ${ARPEGE.router.offices} eq 22\ndeny ip any 192.168.20.0 0.0.0.255 log\npermit tcp 192.168.10.0 0.0.0.255 host ${s.windows} eq 445\npermit tcp 192.168.10.0 0.0.0.255 host ${s.windows} eq 3389\npermit tcp 192.168.10.0 0.0.0.255 host ${s.windows} eq 8530\npermit icmp 192.168.10.0 0.0.0.255 host ${s.windows} echo\nexit\ninterface GigabitEthernet0/0\nip access-group DEPUIS-BUREAUX in`), [/%SYS-5-CONFIG_I: Configured from console/]),

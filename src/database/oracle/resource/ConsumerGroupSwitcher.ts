@@ -24,16 +24,37 @@ export class ConsumerGroupSwitcher {
     private readonly engine: SecurityEngine,
     private readonly rm: ResourceManager,
     private readonly applicationIdentity: (sid: number) => SessionApplicationIdentity | undefined,
+    private readonly onRemapped: () => void,
   ) {}
 
   remap(sid: number): void {
     this.applyMapping(sid, 'MAPPING');
   }
 
+  switchSession(sid: number, group: string | null): void {
+    const session = this.engine.sessions.getSessionBySid(sid);
+    if (!session) return;
+    session.explicitConsumerGroup = group;
+    this.remap(sid);
+  }
+
+  explicitGroupOf(sid: number): string | null {
+    return this.engine.sessions.getSessionBySid(sid)?.explicitConsumerGroup ?? null;
+  }
+
+  sessionsOf(username: string): number[] {
+    return this.engine.sessions.getAllSessions().filter(session => session.type === 'USER' && session.username === username).map(({ sid }) => sid);
+  }
+
+  isOpen(sid: number, serial: number): boolean {
+    return this.engine.sessions.getSessionBySid(sid)?.serial === serial;
+  }
+
   remapAll(): void {
     for (const session of this.engine.sessions.getAllSessions()) {
       if (session.type === 'USER') this.applyMapping(session.sid, 'MAPPING');
     }
+    this.onRemapped();
   }
 
   attach(bus: IEventBus): void {
@@ -92,7 +113,7 @@ export class ConsumerGroupSwitcher {
       program: s.program, machine: s.machine,
       module: identity?.module ?? null, action: identity?.action ?? null,
       clientIdentifier: identity?.clientIdentifier ?? null,
-    });
+    }, s.explicitConsumerGroup);
     s.resourceMappingAttribute = resolution.mappingAttribute;
     s.mappedConsumerGroup = resolution.mappedConsumerGroup;
     if (resolution.consumerGroup !== s.resourceConsumerGroup) this.applySwitch(sid, resolution.consumerGroup, reason);

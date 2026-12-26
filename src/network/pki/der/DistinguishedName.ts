@@ -1,7 +1,9 @@
 import {
-  der, children, DerError, expectTag, oidValue, stringValue, TAG, type DerNode,
+  der, children, DerError, expectTag, oidValue, parseDer, stringValue, TAG, type DerNode,
 } from './Asn1';
-import { concatBytes } from '@/crypto/encoding';
+import { compatibleName, MULTILINE_NAME, ONE_LINE_NAME, printedName, RFC2253_NAME } from './NamePrinting';
+import { objectByIdentifier, objectByText, objectLongName } from './objectIdentifiers';
+import { concatBytes, equalBytes } from '@/crypto/encoding';
 
 interface AttributeType {
   readonly short: string;
@@ -29,15 +31,22 @@ const ATTRIBUTE_TYPES: readonly AttributeType[] = [
 export interface NameAttribute {
   readonly type: string;
   readonly value: string;
+  readonly joined?: boolean;
 }
 
 function attributeByName(name: string): AttributeType | undefined {
   const lowered = name.toLowerCase();
-  return ATTRIBUTE_TYPES.find((a) => a.short.toLowerCase() === lowered || a.oid === name);
+  const declared = ATTRIBUTE_TYPES.find((a) => a.short.toLowerCase() === lowered || a.oid === name);
+  if (declared !== undefined) return declared;
+  const registered = objectByIdentifier(name) ?? objectByText(name);
+  return registered === undefined || registered.shortName === registered.oid ? undefined : { short: registered.shortName, oid: registered.oid, string: 'utf8' };
 }
 
+const NEXT_VALUE_OF_THE_SAME_NAME = /^\+\s*[A-Za-z0-9.]+\s*=/;
+
 export function isKnownAttributeType(type: string): boolean {
-  return ATTRIBUTE_TYPES.some((known) => known.short === type || known.oid === type);
+  const known = attributeByName(type);
+  return known !== undefined && (known.short === type || known.oid === type);
 }
 
 export function canonicalAttributeType(type: string): string {
@@ -49,18 +58,20 @@ export function splitDistinguishedName(text: string): NameAttribute[] {
   const source = text.startsWith('/') ? text.slice(1).split('/').join('\u0000') : text;
   const separator = text.startsWith('/') ? '\u0000' : ',';
   let current = '';
+  let joined = false;
   const flush = (): void => {
     const piece = current.trim();
     current = '';
     if (piece === '') return;
     const eq = piece.indexOf('=');
     if (eq <= 0) throw new DerError(`invalid distinguished name component "${piece}"`);
-    attributes.push({ type: piece.slice(0, eq).trim(), value: piece.slice(eq + 1).trim() });
+    attributes.push({ type: piece.slice(0, eq).trim(), value: piece.slice(eq + 1).trim(), ...(joined ? { joined } : {}) });
   };
   for (let i = 0; i < source.length; i++) {
     const ch = source[i];
     if (ch === '\\' && i + 1 < source.length) { current += source[++i]; continue; }
-    if (ch === separator) { flush(); continue; }
+    if (ch === separator) { flush(); joined = false; continue; }
+    if (ch === '+' && current.includes('=') && NEXT_VALUE_OF_THE_SAME_NAME.test(source.slice(i))) { flush(); joined = true; continue; }
     current += ch;
   }
   flush();
@@ -72,9 +83,10 @@ export function canonicalDistinguishedName(text: string): string {
 }
 
 export function renderDistinguishedName(attributes: readonly NameAttribute[]): string {
-  return attributes
-    .map(({ type, value }) => `${attributeByName(type)?.short ?? type}=${value.replace(/([,\\])/g, '\\$1')}`)
-    .join(',');
+  return attributes.map(({ type, value, joined }, index) => {
+    const escaped = value.replace(/([,\\])/g, '\\$1').replace(/\+(?=\s*[A-Za-z0-9.]+\s*=)/g, '\\+');
+    return `${index === 0 ? '' : joined === true ? '+' : ','}${attributeByName(type)?.short ?? type}=${escaped}`;
+  }).join('');
 }
 
 function encodeValue(kind: AttributeType['string'], value: string): Uint8Array {
@@ -84,12 +96,21 @@ function encodeValue(kind: AttributeType['string'], value: string): Uint8Array {
 }
 
 export function encodeName(text: string): Uint8Array {
-  const rdns = splitDistinguishedName(text).map(({ type, value }) => {
+  const rdns: Uint8Array[][] = [];
+  for (const { type, value, joined } of splitDistinguishedName(text)) {
     const known = attributeByName(type);
     if (!known && !/^\d+(\.\d+)+$/.test(type)) throw new DerError(`unknown attribute type ${type}`);
-    return der.set(der.sequence(der.oid(known?.oid ?? type), encodeValue(known?.string ?? 'utf8', value)));
-  });
-  return der.sequence(...rdns);
+    const pair = der.sequence(der.oid(known?.oid ?? type), encodeValue(known?.string ?? 'utf8', value));
+    if (joined === true && rdns.length > 0) rdns[rdns.length - 1].push(pair);
+    else rdns.push([pair]);
+  }
+  return der.sequence(...rdns.map((pairs) => der.setOf(...pairs)));
+}
+
+function attributeText(value: DerNode): string {
+  if (value.tag === 0x1e) return String.fromCharCode(...Array.from({ length: value.content.length >> 1 }, (_, i) => (value.content[2 * i] << 8) | value.content[2 * i + 1]));
+  if (value.tag === 0x14) return String.fromCharCode(...value.content);
+  return stringValue(value);
 }
 
 export function decodeName(node: DerNode): string {
@@ -97,11 +118,11 @@ export function decodeName(node: DerNode): string {
   const attributes: NameAttribute[] = [];
   for (const rdn of children(node)) {
     expectTag(rdn, TAG.SET, 'RelativeDistinguishedName');
-    for (const pair of children(rdn)) {
+    children(rdn).forEach((pair, index) => {
       const [oid, value] = children(pair);
       const dotted = oidValue(oid);
-      attributes.push({ type: ATTRIBUTE_TYPES.find((a) => a.oid === dotted)?.short ?? dotted, value: stringValue(value) });
-    }
+      attributes.push({ type: attributeByName(dotted)?.short ?? dotted, value: attributeText(value), ...(index > 0 ? { joined: true } : {}) });
+    });
   }
   return renderDistinguishedName(attributes);
 }
@@ -118,8 +139,15 @@ export function ldapDistinguishedName(text: string): string {
   }).join(',');
 }
 
+function printedText(text: string, print: (name: DerNode) => string, separator: string): string {
+  try { return print(parseDer(encodeName(text))); } catch (error) {
+    if (error instanceof DerError) return splitDistinguishedName(text).map(({ type, value }) => `${type}=${value}`).join(separator);
+    throw error;
+  }
+}
+
 export function opensslDistinguishedName(text: string): string {
-  return splitDistinguishedName(text).map(({ type, value }) => `${type} = ${value}`).join(', ');
+  return printedText(text, (name) => printedName(name, ONE_LINE_NAME), ', ');
 }
 
 export function curlDistinguishedName(text: string): string {
@@ -127,20 +155,27 @@ export function curlDistinguishedName(text: string): string {
 }
 
 export function slashDistinguishedName(text: string): string {
-  return `/${splitDistinguishedName(text).map(({ type, value }) => `${type}=${value}`).join('/')}`;
+  return printedText(text, compatibleName, '/');
 }
 
-const LONG_ATTRIBUTE_NAMES: Readonly<Record<string, string>> = {
-  CN: 'commonName', SN: 'surname', C: 'countryName', L: 'localityName', ST: 'stateOrProvinceName', street: 'streetAddress',
-  O: 'organizationName', OU: 'organizationalUnitName', GN: 'givenName', DC: 'domainComponent', UID: 'userId',
-};
-
 export function rfc2253DistinguishedName(text: string): string {
-  return splitDistinguishedName(text).reverse().map(({ type, value }) => `${type}=${value.replace(/([,+"\\<>;])/g, '\\$1')}`).join(',');
+  return printedText(text, (name) => printedName(name, RFC2253_NAME), ',');
+}
+
+export function longAttributeName(type: string): string {
+  return objectLongName(attributeByName(type)?.oid ?? type);
+}
+
+export function attributeTypeNamed(name: string): string | undefined {
+  return attributeByName(name)?.short;
 }
 
 export function multilineDistinguishedName(text: string, indent: string): string {
-  return splitDistinguishedName(text).map(({ type, value }) => `${indent}${(LONG_ATTRIBUTE_NAMES[type] ?? type).padEnd(25)} = ${value}`).join('\n');
+  return printedText(text, (name) => printedName(name, MULTILINE_NAME, indent.length), '\n');
+}
+
+export function sameName(left: string, right: string): boolean {
+  return left === right || equalBytes(canonicalNameBytes(parseDer(encodeName(left))), canonicalNameBytes(parseDer(encodeName(right))));
 }
 
 export function canonicalNameBytes(name: DerNode): Uint8Array {

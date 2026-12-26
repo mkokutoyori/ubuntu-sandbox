@@ -21,7 +21,7 @@ describe('reload in — scheduler-backed, correct grammar', () => {
     await r.executeCommand('enable');
     await r.executeCommand('reload in 5');
     expect(await r.executeCommand('show reload')).toMatch(/Reload scheduled/);
-    expect(await r.executeCommand('reload cancel')).toContain('Reload cancelled');
+    expect(await r.executeCommand('reload cancel')).toContain('SHUTDOWN ABORTED');
     expect(await r.executeCommand('show reload')).not.toMatch(/Reload scheduled in/);
   });
 });

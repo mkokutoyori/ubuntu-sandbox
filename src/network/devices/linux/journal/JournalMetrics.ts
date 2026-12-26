@@ -5,7 +5,6 @@ const MIB = 1024 * KIB;
 const GIB = 1024 * MIB;
 const PAGE = 4096;
 const JOURNAL_FILE_SIZE_MIN = 512 * KIB;
-const COMPACT_SIZE_MAX = 0xffffffff;
 const MAX_USE_LOWER = 1 * MIB;
 const MAX_USE_UPPER = 4 * GIB;
 const MIN_USE_LOW = 1 * MIB;
@@ -37,7 +36,6 @@ export function resolveJournalMetrics(raw: JournalMetrics, fileSystemBytes: numb
   let minUse = fileSystemBytes > 0 ? clamp(pageAlign(Math.floor(fileSystemBytes / 50)), MIN_USE_LOW, MIN_USE_HIGH) : MIN_USE_LOW;
   if (minUse > maxUse) minUse = maxUse;
   let maxSize = raw.maxSize === null ? Math.min(pageAlign(Math.floor(maxUse / 8)), MAX_SIZE_UPPER) : pageAlign(raw.maxSize);
-  if (maxSize > COMPACT_SIZE_MAX) maxSize = COMPACT_SIZE_MAX;
   if (maxSize !== 0) {
     if (maxSize < JOURNAL_FILE_SIZE_MIN) maxSize = JOURNAL_FILE_SIZE_MIN;
     if (maxUse !== 0 && maxSize * 2 > maxUse) maxUse = maxSize * 2;

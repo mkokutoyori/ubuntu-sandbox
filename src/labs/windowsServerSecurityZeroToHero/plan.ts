@@ -1,5 +1,7 @@
 export const PROJECT_NAME = 'Administrer et securiser un serveur Windows de zero a heros - Cabinet Arpege';
 
+export const BOOK_OPENS_AT = Date.UTC(2026, 11, 21, 8, 10);
+
 export const DOMAIN = 'arpege.lan';
 
 export const ARPEGE = {

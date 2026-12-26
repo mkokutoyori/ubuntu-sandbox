@@ -23,6 +23,8 @@ interface Bucket extends PolicerCounters {
   readonly exceedTransmits: boolean;
 }
 
+export const CONTROL_PLANE = 'control-plane';
+
 export const MINIMUM_BURST_BYTES = 1500;
 
 export interface PolicerSpec {
@@ -66,6 +68,7 @@ export class ServicePolicyPolicer {
     if (policy === undefined) return true;
     const policyClass = this.classify(policy, packet);
     if (policyClass === null) return true;
+    if (policyClass.actions.some((candidate) => candidate.kind === 'drop')) return false;
     const action = policyClass.actions.find((candidate) => candidate.kind === 'police');
     const spec = action === undefined ? null : parsePoliceAction(action);
     if (spec === null) return true;

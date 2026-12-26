@@ -3,7 +3,7 @@ import { ATTACH_DEVICE, FLUSH_DEVICES, SET_SELF_LINGER, SET_USER_LINGER } from '
 import type { Authorizer } from '../systemd/BusError';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { emit, outputOf, type ToolOutput } from '../kerberos/Krb5ToolOutput';
-import { JOURNALCTL_VERSION, SYSTEMD_FEATURES } from '../journal/JournalctlTool';
+import { systemdVersionText } from '../systemd/SystemdVersion';
 import { OUTPUT_MODES, isJsonMode, type OutputMode } from '../journal/JournalOutput';
 import { formatTimespan, formatTimestamp, formatTimestampRelative, systemdClock, USEC_PER_SEC } from '../systemd/SystemdTime';
 import { resolveVerb, type SystemdVerb } from '../commands/system/SystemdVerbs';
@@ -13,7 +13,10 @@ import {
   logindSeats, logindUsers, type LogindAccount, type LogindSession, type LogindSeat, type LogindUser,
 } from './LogindModel';
 import {
-  renderTable, renderTableJson, renderVerticalTable, sortedRows, type TableCell, type TableColumn,
+  managerProperties, MAX_UINT64, seatProperties, sessionProperties, userProperties, type LoginProperty, type LoginPropertyValue,
+} from './LogindProperties';
+import {
+  renderTable, renderTableJson, sortedRows, type TableCell, type TableColumn,
 } from '../systemd/SystemdTable';
 
 export interface ScopeProcess {
@@ -42,6 +45,7 @@ export interface LoginctlHost {
   killSession(sessionId: string, who: 'leader' | 'all', signal: Signal | null): void;
   commOf(pid: number): string | null;
   scopeProcesses(session: LogindSession): ScopeProcess[];
+  unitJournal(unit: string, sinceMs: number, lines: number, mode: OutputMode): string;
 }
 
 const HELP = [
@@ -91,14 +95,14 @@ const HELP = [
   '  -a --all                 Show all properties, including empty ones',
   '     --value               When showing properties, only print the value',
   '  -l --full                Do not ellipsize output',
-  '     --kill-whom=WHOM      Whom to send signal to',
+  '     --kill-who=WHO        Who to send signal to',
   '  -s --signal=SIGNAL       Which signal to send',
   '  -n --lines=INTEGER       Number of journal entries to show',
   '  -o --output=STRING       Change journal output mode (short, short-precise,',
   '                             short-iso, short-iso-precise, short-full,',
-  '                             short-monotonic, short-unix, short-delta,',
+  '                             short-monotonic, short-unix, verbose, export,',
   '                             json, json-pretty, json-sse, json-seq, cat,',
-  '                             verbose, export, with-unit)',
+  '                             with-unit)',
   '',
   'See the loginctl(1) man page for details.',
   '',
@@ -113,7 +117,7 @@ const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'full', letter: 'l', takesArgument: false },
   { name: 'no-pager', letter: 'Ą', takesArgument: false },
   { name: 'no-legend', letter: 'ą', takesArgument: false },
-  { name: 'kill-whom', letter: 'Ć', takesArgument: true },
+  { name: 'kill-who', letter: 'Ć', takesArgument: true },
   { name: 'signal', letter: 's', takesArgument: true },
   { name: 'host', letter: 'H', takesArgument: true },
   { name: 'machine', letter: 'M', takesArgument: true },
@@ -124,36 +128,21 @@ const LONG_OPTIONS: readonly LongOption[] = [
 
 const SESSION_COLUMNS: readonly TableColumn[] = [
   { header: 'session', align: 'right' }, { header: 'uid', align: 'right' }, { header: 'user', align: 'left' },
-  { header: 'seat', align: 'left' }, { header: 'tty', align: 'left' }, { header: 'state', align: 'left' },
-  { header: 'idle', align: 'left' }, { header: 'since', align: 'left' },
+  { header: 'seat', align: 'left' }, { header: 'tty', align: 'left' },
 ];
 const USER_COLUMNS: readonly TableColumn[] = [
-  { header: 'uid', align: 'right' }, { header: 'user', align: 'left' }, { header: 'linger', align: 'left' }, { header: 'state', align: 'left' },
+  { header: 'uid', align: 'right' }, { header: 'user', align: 'left' },
 ];
 const SEAT_COLUMNS: readonly TableColumn[] = [{ header: 'seat', align: 'left' }];
 
-const MAX_UINT64 = '18446744073709551615';
 const SIGNAL_MAX = 64;
+const DEFAULT_JOURNAL_LINES = 10;
+const STATUS_LABEL_WIDTH = 'Sessions:'.length;
+const CGROUP_PREFIX = '\t\t  ';
 
 interface Verb extends SystemdVerb {
   readonly minArguments: number | null;
 }
-
-type PropertyValue =
-  | { readonly kind: 'string'; readonly value: string }
-  | { readonly kind: 'boolean'; readonly value: boolean }
-  | { readonly kind: 'u32'; readonly value: number }
-  | { readonly kind: 'u64'; readonly value: string }
-  | { readonly kind: 'timestamp'; readonly valueMs: number }
-  | { readonly kind: 'timespan'; readonly valueUsec: number }
-  | { readonly kind: 'strv'; readonly value: readonly string[] }
-  | { readonly kind: 'unprintable' };
-
-type Property = readonly [name: string, value: PropertyValue];
-
-const text = (value: string): PropertyValue => ({ kind: 'string', value });
-const yesNo = (value: boolean): PropertyValue => ({ kind: 'boolean', value });
-const u64 = (value: number | string): PropertyValue => ({ kind: 'u64', value: String(value) });
 
 export function signalFromName(argument: string): { readonly number: number; readonly name: Signal | null } | null {
   if (/^\d+$/.test(argument)) {
@@ -180,6 +169,7 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
   let outputMode: OutputMode | null = null;
   let killWhom: string | null = null;
   let askPassword = true;
+  let lines = DEFAULT_JOURNAL_LINES;
   let signal: { number: number; name: Signal | null } = { number: 15, name: 'SIGTERM' };
   let remote = false;
   const properties: string[] = [];
@@ -195,7 +185,7 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
           say(HELP);
           return finish(0);
         case 'Ā':
-          say(`${JOURNALCTL_VERSION}\n${SYSTEMD_FEATURES}\n`);
+          say(`${systemdVersionText()}\n`);
           return finish(0);
         case 'P':
           onlyValue = true;
@@ -210,6 +200,7 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
         case 'ă': onlyValue = true; break;
         case 'n':
           if (!/^\d+$/.test(argument)) return finish(complain(`Failed to parse lines '${argument}'`));
+          lines = Number(argument);
           break;
         case 'o':
           if (argument === 'help') {
@@ -291,125 +282,13 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
     return host.accountByName(name);
   };
 
-  const sessionProperties = (session: LogindSession): Property[] => [
-    ['Id', text(session.id)],
-    ['User', { kind: 'u32', value: session.uid }],
-    ['Name', text(session.user)],
-    ['Timestamp', { kind: 'timestamp', valueMs: session.loginAtMs }],
-    ['TimestampMonotonic', u64(Math.max(0, (session.loginAtMs - host.bootMs()) * 1000))],
-    ['VTNr', { kind: 'u32', value: session.vtnr }],
-    ['Seat', text(session.seat)],
-    ['TTY', text(session.tty)],
-    ['Display', text('')],
-    ['Remote', yesNo(session.remote)],
-    ['RemoteHost', text(session.remoteHost)],
-    ['RemoteUser', text('')],
-    ['Service', text(session.service)],
-    ['Desktop', text('')],
-    ['Scope', text(session.scope)],
-    ['Leader', { kind: 'u32', value: session.leader }],
-    ['Audit', { kind: 'u32', value: Number(session.id) }],
-    ['Type', text(session.type)],
-    ['Class', text(session.sessionClass)],
-    ['Active', yesNo(session.state === 'active')],
-    ['State', text(session.state)],
-    ['IdleHint', yesNo(false)],
-    ['IdleSinceHint', u64(0)],
-    ['IdleSinceHintMonotonic', u64(0)],
-    ['LockedHint', yesNo(host.isLocked(session.id))],
-  ];
-
-  const userProperties = (user: LogindUser): Property[] => [
-    ['UID', { kind: 'u32', value: user.uid }],
-    ['GID', { kind: 'u32', value: user.gid }],
-    ['Name', text(user.name)],
-    ['Timestamp', { kind: 'timestamp', valueMs: user.sinceMs }],
-    ['TimestampMonotonic', u64(Math.max(0, (user.sinceMs - host.bootMs()) * 1000))],
-    ['RuntimePath', text(`/run/user/${user.uid}`)],
-    ['Service', text(`user@${user.uid}.service`)],
-    ['Slice', text(`user-${user.uid}.slice`)],
-    ['Display', text(user.display)],
-    ['State', text(user.state)],
-    ['Sessions', { kind: 'strv', value: user.sessions.map((session) => session.id) }],
-    ['IdleHint', yesNo(false)],
-    ['IdleSinceHint', u64(0)],
-    ['IdleSinceHintMonotonic', u64(0)],
-    ['Linger', yesNo(user.lingering)],
-  ];
-
-  const seatProperties = (seat: LogindSeat): Property[] => [
-    ['Id', text(seat.id)],
-    ['ActiveSession', text(seat.activeSession)],
-    ['CanMultiSession', yesNo(true)],
-    ['CanTTY', yesNo(true)],
-    ['CanGraphical', yesNo(false)],
-    ['Sessions', { kind: 'strv', value: seat.sessions.map((session) => session.id) }],
-    ['IdleHint', yesNo(false)],
-    ['IdleSinceHint', u64(0)],
-    ['IdleSinceHintMonotonic', u64(0)],
-  ];
-
-  const managerProperties = (): Property[] => {
-    const memory = host.physicalMemoryBytes();
-    const runtimeDirectorySize = Math.floor(memory / 10);
-    return [
-      ['EnableWallMessages', yesNo(true)],
-      ['WallMessage', text('')],
-      ['NAutoVTs', { kind: 'u32', value: 6 }],
-      ['KillOnlyUsers', { kind: 'strv', value: [] }],
-      ['KillExcludeUsers', { kind: 'strv', value: ['root'] }],
-      ['KillUserProcesses', yesNo(false)],
-      ['RebootParameter', text('')],
-      ['RebootToFirmwareSetup', yesNo(false)],
-      ['RebootToBootLoaderMenu', u64(MAX_UINT64)],
-      ['RebootToBootLoaderEntry', text('')],
-      ['BootLoaderEntries', { kind: 'strv', value: [] }],
-      ['IdleHint', yesNo(false)],
-      ['IdleSinceHint', u64(0)],
-      ['IdleSinceHintMonotonic', u64(0)],
-      ['BlockInhibited', text('')],
-      ['DelayInhibited', text('')],
-      ['InhibitDelayMaxUSec', { kind: 'timespan', valueUsec: 5 * USEC_PER_SEC }],
-      ['UserStopDelayUSec', { kind: 'timespan', valueUsec: 10 * USEC_PER_SEC }],
-      ['HandlePowerKey', text('poweroff')],
-      ['HandlePowerKeyLongPress', text('ignore')],
-      ['HandleRebootKey', text('reboot')],
-      ['HandleRebootKeyLongPress', text('poweroff')],
-      ['HandleSuspendKey', text('suspend')],
-      ['HandleSuspendKeyLongPress', text('hibernate')],
-      ['HandleHibernateKey', text('hibernate')],
-      ['HandleHibernateKeyLongPress', text('ignore')],
-      ['HandleLidSwitch', text('suspend')],
-      ['HandleLidSwitchExternalPower', text('suspend')],
-      ['HandleLidSwitchDocked', text('ignore')],
-      ['HoldoffTimeoutUSec', { kind: 'timespan', valueUsec: 30 * USEC_PER_SEC }],
-      ['IdleAction', text('ignore')],
-      ['IdleActionUSec', { kind: 'timespan', valueUsec: 30 * 60 * USEC_PER_SEC }],
-      ['PreparingForShutdown', yesNo(false)],
-      ['PreparingForSleep', yesNo(false)],
-      ['ScheduledShutdown', { kind: 'unprintable' }],
-      ['Docked', yesNo(false)],
-      ['LidClosed', yesNo(false)],
-      ['OnExternalPower', yesNo(true)],
-      ['RemoveIPC', yesNo(true)],
-      ['RuntimeDirectorySize', u64(runtimeDirectorySize)],
-      ['RuntimeDirectoryInodesMax', u64(Math.ceil(runtimeDirectorySize / 4096))],
-      ['InhibitorsMax', u64(8192)],
-      ['NCurrentInhibitors', u64(0)],
-      ['SessionsMax', u64(8192)],
-      ['NCurrentSessions', u64(sessions.length)],
-      ['UserTasksMax', u64(MAX_UINT64)],
-      ['StopIdleSessionUSec', { kind: 'timespan', valueUsec: Number.POSITIVE_INFINITY }],
-    ];
-  };
-
   const printValue = (name: string, expected: string | null, value: string | null): void => {
     if (expected !== null && expected !== value) return;
     if (!showEmpty && (value === null || value === '')) return;
     say(onlyValue ? `${value ?? ''}\n` : `${name}=${value ?? ''}\n`);
   };
 
-  const printProperty = (name: string, expected: string | null, value: PropertyValue): void => {
+  const printProperty = (name: string, expected: string | null, value: LoginPropertyValue): void => {
     switch (value.kind) {
       case 'string': printValue(name, expected, value.value); break;
       case 'boolean':
@@ -422,13 +301,13 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
       case 'timestamp': printValue(name, expected, formatTimestamp(value.valueMs * 1000, 'pretty', clock)); break;
       case 'timespan': printValue(name, expected, formatTimespan(value.valueUsec, 0)); break;
       case 'strv': {
-        if (value.value.length === 0 && !showEmpty) break;
         if (name === 'Sessions') {
           if (!onlyValue) say(`${name}=`);
           say(`${value.value.join(' ')}`);
           if (value.value.length > 0 || !onlyValue) say('\n');
           break;
         }
+        if (value.value.length === 0 && !showEmpty) break;
         if (!onlyValue) say(`${name}=`);
         say(`${value.value.join(' ')}\n`);
         break;
@@ -440,7 +319,7 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
   };
 
   let newLine = false;
-  const showProperties = (all: readonly Property[]): number => {
+  const showProperties = (all: readonly LoginProperty[]): number => {
     if (newLine) say('\n');
     newLine = true;
     for (const [name, value] of all) {
@@ -470,43 +349,50 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
     }).join('');
   };
 
+  const field = (label: string, value: string): void => say(`\t${`${label}:`.padStart(STATUS_LABEL_WIDTH)} ${value}\n`);
+  const unitJournal = (unit: string, sinceMs: number): void => say(host.unitJournal(unit, sinceMs, lines, outputMode ?? 'short'));
+
   const printSessionStatus = (session: LogindSession): number => {
     if (newLine) say('\n');
     newLine = true;
-    const rows: Array<readonly [string, string]> = [['Since', sinceText(session.loginAtMs)], ['State', session.state]];
+    say(`${session.id} - ${session.user} (${session.uid})\n`);
+    field('Since', sinceText(session.loginAtMs));
     if (session.leader > 0) {
       const comm = host.commOf(session.leader);
-      rows.push(['Leader', `${session.leader}${comm === null || comm === '' ? '' : ` (${comm})`}`]);
+      field('Leader', `${session.leader}${comm === null || comm === '' ? '' : ` (${comm})`}`);
     }
-    if (session.seat !== '') rows.push(['Seat', session.vtnr > 0 ? `${session.seat}; vc${session.vtnr}` : session.seat]);
-    if (session.tty !== '') rows.push(['TTY', session.tty]);
-    rows.push(['Remote', session.remoteHost !== '' ? session.remoteHost : session.remote ? 'yes' : 'no']);
-    rows.push(['Service', session.service], ['Type', session.type], ['Class', session.sessionClass], ['Idle', 'no'], ['Unit', session.scope]);
-    say(`${session.id} - ${session.user} (${session.uid})\n`);
-    say(renderVerticalTable(rows, 'Display'.length));
-    say(cgroupTree(session, ' '.repeat('Display: '.length)));
+    if (session.seat !== '') field('Seat', session.vtnr > 0 ? `${session.seat}; vc${session.vtnr}` : session.seat);
+    if (session.tty !== '') field('TTY', session.tty);
+    if (session.remoteHost !== '') field('Remote', session.remoteHost);
+    else if (session.remote) field('Remote', 'Yes');
+    field('Service', `${session.service}; type ${session.type}; class ${session.sessionClass}`);
+    field('State', session.state);
+    field('Unit', session.scope);
+    say(cgroupTree(session, CGROUP_PREFIX));
+    unitJournal(session.scope, session.loginAtMs);
     return 0;
   };
 
   const printUserStatus = (user: LogindUser): number => {
     if (newLine) say('\n');
     newLine = true;
-    const rows: Array<readonly [string, string]> = [['Since', sinceText(user.sinceMs)], ['State', user.state]];
-    if (user.sessions.length > 0) rows.push(['Sessions', markSessions(user.sessions.map((session) => session.id), user.display).join(' ')]);
-    rows.push(['Linger', user.lingering ? 'yes' : 'no'], ['Unit', `user-${user.uid}.slice`]);
+    const slice = `user-${user.uid}.slice`;
     say(`${user.name} (${user.uid})\n`);
-    say(renderVerticalTable(rows, 'Sessions'.length));
+    field('Since', sinceText(user.sinceMs));
+    field('State', user.state);
+    if (user.sessions.length > 0) field('Sessions', markSessions(user.sessions.map((session) => session.id), user.display).join(' '));
+    field('Linger', user.lingering ? 'yes' : 'no');
+    field('Unit', slice);
+    unitJournal(slice, user.sinceMs);
     return 0;
   };
 
   const printSeatStatus = (seat: LogindSeat): number => {
     if (newLine) say('\n');
     newLine = true;
-    const rows: Array<readonly [string, string]> = [];
-    if (seat.sessions.length > 0) rows.push(['Sessions', markSessions(seat.sessions.map((session) => session.id), seat.activeSession).join(' ')]);
-    rows.push(['Devices', 'n/a']);
     say(`${seat.id}\n`);
-    say(renderVerticalTable(rows, 'Sessions'.length));
+    if (seat.sessions.length > 0) field('Sessions', markSessions(seat.sessions.map((session) => session.id), seat.activeSession).join(' '));
+    say(`\t Devices:\n${CGROUP_PREFIX}└─(none)\n`);
     return 0;
   };
 
@@ -514,12 +400,11 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
 
   const listSessions = (): number => showTable(SESSION_COLUMNS, sessions.map((session): TableCell[] => [
     { kind: 'string', value: session.id }, { kind: 'uid', value: session.uid }, { kind: 'string', value: session.user },
-    { kind: 'string', value: session.seat === '' ? null : session.seat }, { kind: 'string', value: session.tty === '' ? null : session.tty },
-    { kind: 'string', value: session.state }, { kind: 'boolean', value: false }, { kind: 'empty' },
+    { kind: 'string', value: session.seat }, { kind: 'string', value: session.tty },
   ]), 'sessions');
 
   const listUsers = (): number => showTable(USER_COLUMNS, users().map((user): TableCell[] => [
-    { kind: 'uid', value: user.uid }, { kind: 'string', value: user.name }, { kind: 'boolean', value: user.lingering }, { kind: 'string', value: user.state },
+    { kind: 'uid', value: user.uid }, { kind: 'string', value: user.name },
   ]), 'users');
 
   const listSeats = (): number => showTable(SEAT_COLUMNS, seats().map((seat): TableCell[] => [{ kind: 'string', value: seat.id }]), 'seats');
@@ -527,14 +412,14 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
   const showSession = (words: readonly string[]): number => {
     const status = words[0].includes('status');
     if (words.length <= 1) {
-      if (!status) return showProperties(managerProperties());
+      if (!status) return showProperties(managerProperties(host));
       const found = resolveSession('auto');
       return 'error' in found ? failCaller(found.error) : printSessionStatus(found.session);
     }
     for (const name of words.slice(1)) {
       const found = resolveSession(name);
       if ('error' in found) return complain(`Failed to get session path: ${found.error}`);
-      const result = status ? printSessionStatus(found.session) : showProperties(sessionProperties(found.session));
+      const result = status ? printSessionStatus(found.session) : showProperties(sessionProperties(host, found.session));
       if (result !== 0) return result;
     }
     return 0;
@@ -543,7 +428,7 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
   const showUser = (words: readonly string[]): number => {
     const status = words[0].includes('status');
     if (words.length <= 1) {
-      if (!status) return showProperties(managerProperties());
+      if (!status) return showProperties(managerProperties(host));
       const own = users().find((user) => user.uid === host.callerUid());
       return own === undefined ? failCaller('Caller does not belong to any logged in or lingering user') : printUserStatus(own);
     }
@@ -552,7 +437,7 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
       if (account === null) return complain(`Failed to look up user ${name}: No such process`);
       const found = users().find((user) => user.uid === account.uid);
       if (found === undefined) return complain(`Failed to get user: User ID ${account.uid} is not logged in or lingering`);
-      const result = status ? printUserStatus(found) : showProperties(userProperties(found));
+      const result = status ? printUserStatus(found) : showProperties(userProperties(host, found));
       if (result !== 0) return result;
     }
     return 0;
@@ -561,7 +446,7 @@ export function runLoginctl(args: readonly string[], host: LoginctlHost): ToolOu
   const showSeat = (words: readonly string[]): number => {
     const status = words[0].includes('status');
     if (words.length <= 1) {
-      if (!status) return showProperties(managerProperties());
+      if (!status) return showProperties(managerProperties(host));
       const found = resolveSession('auto');
       if ('error' in found) return failCaller(found.error);
       if (found.session.seat === '') return failCaller(`Session '${found.session.id}' has no seat.`);

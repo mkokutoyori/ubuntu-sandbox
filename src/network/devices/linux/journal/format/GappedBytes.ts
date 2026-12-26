@@ -1,6 +1,12 @@
 const WORD = 4;
 const WORD_RADIX = 0x100000000;
 
+function writtenLength(bytes: Uint8Array): number {
+  let length = bytes.length;
+  while (length > 0 && bytes[length - 1] === 0) length--;
+  return Math.ceil(length / WORD) * WORD;
+}
+
 export class GappedBytes {
   private dense: Uint8Array;
   private view: DataView;
@@ -47,7 +53,7 @@ export class GappedBytes {
     this.gapWords.clear();
     const gapEnd = this.gapStart + this.gapLength;
     const head = bytes.subarray(0, Math.min(bytes.length, this.gapStart));
-    const tail = bytes.length > gapEnd ? bytes.subarray(gapEnd) : new Uint8Array(0);
+    const tail = bytes.length > gapEnd ? bytes.subarray(gapEnd, Math.max(gapEnd, writtenLength(bytes))) : new Uint8Array(0);
     this.dense = new Uint8Array(Math.max(this.initialCapacity, this.gapStart + tail.length));
     this.view = new DataView(this.dense.buffer);
     this.dense.set(head);

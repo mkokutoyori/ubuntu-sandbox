@@ -1,15 +1,40 @@
 import type { CommandSpec } from '../../CommandTable';
 import { DEFAULT_SA_LIFETIME_KILOBYTES, DEFAULT_SA_LIFETIME_SECONDS, formatSaLifetime } from '@/network/ipsec/SaLifetime';
 
+export interface CryptoMapShowScope {
+  readonly tag?: string;
+  readonly interfaceName?: string;
+}
+
 export interface IpsecShowHost {
-  ipsecShow(method: string, ...args: string[]): string;
+  ipsecShow(method: string, ...args: Array<string | undefined>): string;
+  cryptoMapShow(scope: CryptoMapShowScope): string;
+  cryptoInterfaceName(typed: string): string;
 }
 
 const IPSEC_NOT_CONFIGURED = 'IPSec not configured.';
 
-function ipsecText(device: unknown, method: string, ...args: string[]): string {
+function ipsecText(device: unknown, method: string, ...args: Array<string | undefined>): string {
   const host = device as IpsecShowHost | null;
   return typeof host?.ipsecShow === 'function' ? host.ipsecShow(method, ...args) : IPSEC_NOT_CONFIGURED;
+}
+
+function cryptoMapText(device: unknown, scope: CryptoMapShowScope): string {
+  const host = device as IpsecShowHost | null;
+  return typeof host?.cryptoMapShow === 'function' ? host.cryptoMapShow(scope) : IPSEC_NOT_CONFIGURED;
+}
+
+function interfaceOf(device: unknown, typed: string): string {
+  return (device as IpsecShowHost).cryptoInterfaceName(typed);
+}
+
+const DETAIL_VIEW = {
+  name: 'view', type: 'ENUM' as const, optional: true,
+  values: [{ keyword: 'detail', description: 'Detailed counters' }],
+};
+
+function ipsecSaMethod(view: string | undefined): string {
+  return view === 'detail' ? 'showCryptoIPSecSADetail' : 'showCryptoIPSecSA';
 }
 
 export const SHOW_CRYPTO_FAMILY: readonly CommandSpec[] = Object.freeze([
@@ -88,6 +113,31 @@ export const SHOW_CRYPTO_FAMILY: readonly CommandSpec[] = Object.freeze([
     run: (session) => ipsecText(session.device, 'showCryptoIPSecSADetail'),
   },
   {
+    id: 'show-crypto-ipsec-sa-peer',
+    path: ['show', 'crypto', 'ipsec', 'sa', 'peer', { name: 'peer', type: 'IP_ADDR', description: 'Peer address' }, DETAIL_VIEW],
+    description: 'IPsec SAs established with this peer',
+    modes: ['user', 'privileged'],
+    minPrivilege: 1,
+    run: (session, args) => ipsecText(session.device, ipsecSaMethod(args.view), args.peer),
+  },
+  {
+    id: 'show-crypto-ipsec-sa-interface',
+    path: ['show', 'crypto', 'ipsec', 'sa', 'interface', { name: 'iface', type: 'INTERFACE', description: 'Interface name' }, DETAIL_VIEW],
+    description: 'IPsec SAs created for this interface',
+    modes: ['user', 'privileged'],
+    minPrivilege: 1,
+    run: (session, args) => ipsecText(
+      session.device, ipsecSaMethod(args.view), undefined, interfaceOf(session.device, args.iface)),
+  },
+  {
+    id: 'show-crypto-engine-connections-active',
+    path: ['show', 'crypto', 'engine', 'connections', 'active'],
+    description: 'Active crypto engine connections',
+    modes: ['user', 'privileged'],
+    minPrivilege: 1,
+    run: (session) => ipsecText(session.device, 'showCryptoEngineConnections'),
+  },
+  {
     id: 'show-crypto-ipsec-transform-set',
     path: ['show', 'crypto', 'ipsec', 'transform-set'],
     description: 'Display IPSec transform sets',
@@ -109,7 +159,23 @@ export const SHOW_CRYPTO_FAMILY: readonly CommandSpec[] = Object.freeze([
     description: 'Display crypto maps',
     modes: ['user', 'privileged'],
     minPrivilege: 1,
-    run: (session) => ipsecText(session.device, 'showCryptoMap'),
+    run: (session) => cryptoMapText(session.device, {}),
+  },
+  {
+    id: 'show-crypto-map-tag',
+    path: ['show', 'crypto', 'map', 'tag', { name: 'tag', type: 'WORD', description: 'Crypto map tag' }],
+    description: 'Crypto map set with this tag',
+    modes: ['user', 'privileged'],
+    minPrivilege: 1,
+    run: (session, args) => cryptoMapText(session.device, { tag: args.tag }),
+  },
+  {
+    id: 'show-crypto-map-interface',
+    path: ['show', 'crypto', 'map', 'interface', { name: 'iface', type: 'INTERFACE', description: 'Interface name' }],
+    description: 'Crypto map set applied to this interface',
+    modes: ['user', 'privileged'],
+    minPrivilege: 1,
+    run: (session, args) => cryptoMapText(session.device, { interfaceName: interfaceOf(session.device, args.iface) }),
   },
   {
     id: 'show-crypto-dynamic-map',
@@ -128,12 +194,28 @@ export const SHOW_CRYPTO_FAMILY: readonly CommandSpec[] = Object.freeze([
     run: (session) => ipsecText(session.device, 'showCryptoIKEv2SA'),
   },
   {
-    id: 'show-crypto-ikev2-sa-detail',
-    path: ['show', 'crypto', 'ikev2', 'sa', 'detail'],
+    id: 'show-crypto-ikev2-sa-detailed',
+    path: ['show', 'crypto', 'ikev2', 'sa', 'detailed'],
     description: 'Display detailed IKEv2 SAs',
     modes: ['user', 'privileged'],
     minPrivilege: 1,
     run: (session) => ipsecText(session.device, 'showCryptoIKEv2SADetail'),
+  },
+  {
+    id: 'show-crypto-ikev2-session',
+    path: ['show', 'crypto', 'ikev2', 'session'],
+    description: 'Display active IKEv2 sessions',
+    modes: ['user', 'privileged'],
+    minPrivilege: 1,
+    run: (session) => ipsecText(session.device, 'showCryptoIKEv2Session'),
+  },
+  {
+    id: 'show-crypto-ikev2-session-detailed',
+    path: ['show', 'crypto', 'ikev2', 'session', 'detailed'],
+    description: 'Display active IKEv2 sessions with their child SAs',
+    modes: ['user', 'privileged'],
+    minPrivilege: 1,
+    run: (session) => ipsecText(session.device, 'showCryptoIKEv2SessionDetail'),
   },
   {
     id: 'show-crypto-session',

@@ -27,8 +27,13 @@
  * précisé la taille prennent la petite.
  */
 
-import { md5, sha1, sha256, sha512 } from '@/crypto/hash';
+import {
+  MD4, MD5, RIPEMD160, SHA1, SHA224, SHA256, SHA384, SHA512, SHA512_224, SHA512_256, SHA3_224, SHA3_256, SHA3_384, SHA3_512, type HashAlgorithm,
+} from '@/crypto/hash';
 import { bytesToHex, hexToBytes } from '@/crypto/encoding';
+import { bitLength, defaultRandom, generatePrime, modPow, type PrimeGenerationEvent, type PrimeSearch, type RandomBytes } from '../numbers/primes';
+
+export { bitLength, defaultRandom, isProbablePrime, modPow, type PrimeGenerationEvent, type RandomBytes } from '../numbers/primes';
 
 /** Voir l'en-tête : mesuré, pas choisi par confort. */
 export const DEFAULT_MODULUS_BITS = 1024;
@@ -43,18 +48,7 @@ export interface RsaPrivateKey {
   readonly d: bigint;
   readonly p?: bigint;
   readonly q?: bigint;
-}
-
-export function modPow(base: bigint, exp: bigint, m: bigint): bigint {
-  let result = 1n;
-  let b = base % m;
-  let e = exp;
-  while (e > 0n) {
-    if (e & 1n) result = (result * b) % m;
-    b = (b * b) % m;
-    e >>= 1n;
-  }
-  return result;
+  readonly others?: readonly bigint[];
 }
 
 function egcd(a: bigint, b: bigint): { g: bigint; x: bigint; y: bigint } {
@@ -69,142 +63,97 @@ export function modInverse(a: bigint, m: bigint): bigint {
   return ((x % m) + m) % m;
 }
 
-const SMALL_PRIMES: readonly bigint[] = [
-  3n, 5n, 7n, 11n, 13n, 17n, 19n, 23n, 29n, 31n, 37n, 41n, 43n, 47n,
-  53n, 59n, 61n, 67n, 71n, 73n, 79n, 83n, 89n, 97n, 101n, 103n, 107n, 109n,
-];
-
-export type RandomBytes = (n: number) => Uint8Array;
-
-export function defaultRandom(n: number): Uint8Array {
-  const out = new Uint8Array(n);
-  for (let i = 0; i < n; i++) out[i] = Math.floor(Math.random() * 256);
-  return out;
-}
-
-/**
- * Un candidat impair de `bits` bits dont les DEUX bits de tête sont à un :
- * cela garantit que le produit de deux premiers de n/2 bits fasse
- * exactement n bits, sans quoi `openssl genrsa 2048` rendrait de temps en
- * temps un module de 2047.
- */
-function randomOddCandidate(bits: number, random: RandomBytes): bigint {
-  let n = 0n;
-  for (const b of random(Math.ceil(bits / 8))) n = (n << 8n) | BigInt(b);
-  n &= (1n << BigInt(bits)) - 1n;
-  n |= (3n << BigInt(bits - 2)) | 1n;
-  return n;
-}
-
-/** Miller-Rabin (RFC 8017 le laisse au générateur ; c'est le test usuel). */
-export function isProbablePrime(n: bigint, rounds = 20, random: RandomBytes = defaultRandom, onRoundPassed: () => void = () => {}): boolean {
-  if (n < 2n) return false;
-  for (const p of SMALL_PRIMES) {
-    if (n === p) return true;
-    if (n % p === 0n) return false;
-  }
-  let d = n - 1n;
-  let s = 0n;
-  while ((d & 1n) === 0n) { d >>= 1n; s++; }
-
-  for (let i = 0; i < rounds; i++) {
-    // Une base tirée au hasard dans [2, n-2]. Des bases fixes rendraient
-    // le test contournable par un menteur de Carmichael construit exprès.
-    let a = 0n;
-    for (const b of random(8)) a = (a << 8n) | BigInt(b);
-    a = 2n + (a % (n - 4n < 1n ? 1n : n - 4n));
-    let x = modPow(a, d, n);
-    if (x === 1n || x === n - 1n) continue;
-    let temoin = true;
-    for (let r = 1n; r < s; r++) {
-      x = (x * x) % n;
-      if (x === n - 1n) { temoin = false; break; }
-    }
-    if (temoin) return false;
-    onRoundPassed();
-  }
-  return true;
-}
-
-const SIEVE_LIMIT = 1 << 14;
-
-const SIEVE_PRIMES: readonly number[] = (() => {
-  const composite = new Uint8Array(SIEVE_LIMIT);
-  const primes: number[] = [];
-  for (let n = 3; n < SIEVE_LIMIT; n += 2) {
-    if (composite[n]) continue;
-    primes.push(n);
-    for (let m = n * n; m < SIEVE_LIMIT; m += 2 * n) composite[m] = 1;
-  }
-  return primes;
-})();
-
-const SEARCH_SPAN = 1 << 12;
-
-function divisibleBySievePrime(residues: readonly number[], delta: number): boolean {
-  for (let i = 0; i < residues.length; i++) {
-    if ((residues[i] + delta) % SIEVE_PRIMES[i] === 0) return true;
-  }
-  return false;
-}
-
-function millerRabinRounds(bits: number): number {
-  if (bits >= 1536) return 4;
-  if (bits >= 1024) return 5;
-  return 20;
-}
-
-export type PrimeGenerationEvent = 0 | 1 | 2 | 3;
-
-function openSslMillerRabinChecks(bits: number): number {
-  return bits > 2048 ? 128 : 64;
-}
-
-function generatePrime(bits: number, random: RandomBytes, progress?: (event: PrimeGenerationEvent) => void): bigint {
-  for (;;) {
-    const start = randomOddCandidate(bits, random);
-    const residues = SIEVE_PRIMES.map((p) => Number(start % BigInt(p)));
-    for (let delta = 0; delta < SEARCH_SPAN; delta += 2) {
-      if (divisibleBySievePrime(residues, delta)) continue;
-      const candidate = start + BigInt(delta);
-      if (bitLength(candidate) !== bits) break;
-      if (candidate % PUBLIC_EXPONENT === 0n) continue;
-      if ((candidate - 1n) % PUBLIC_EXPONENT === 0n) continue; // e doit être inversible mod (p-1)
-      progress?.(0);
-      const rounds = progress === undefined ? millerRabinRounds(bits) : openSslMillerRabinChecks(bits);
-      if (isProbablePrime(candidate, rounds, random, () => progress?.(1))) return candidate;
-    }
-  }
-}
-
 export interface RsaKeyPair {
   readonly publicKey: RsaPublicKey;
   readonly privateKey: RsaPrivateKey;
 }
 
+export interface RsaKeyShape { readonly exponent?: bigint; readonly primes?: number }
+
+const REGENERATION_LIMIT = 4;
+const PRIME_COUNT_LIMITS: readonly (readonly [number, number])[] = [[1024, 2], [4096, 3], [8192, 4]];
+
+export const largestPrimeCount = (bits: number): number => PRIME_COUNT_LIMITS.find(([limit]) => bits < limit)?.[1] ?? 5;
+
+function drawFactors(bits: number, sizes: readonly number[], search: PrimeSearch): bigint[] | null {
+  const factors: bigint[] = [];
+  let [product, productBits, retries] = [1n, 0, 0];
+  while (factors.length < sizes.length) {
+    const size = sizes[factors.length];
+    const prime = generatePrime(size, search);
+    if (factors.includes(prime)) continue;
+    const leading = factors.length === 0 ? 0n : (product * prime) >> BigInt(productBits + size - 4);
+    if (factors.length > 0 && (leading < 9n || leading > 15n)) {
+      search.progress?.(2);
+      if (retries++ === REGENERATION_LIMIT) return null;
+      continue;
+    }
+    search.progress?.(3);
+    factors.push(prime);
+    [product, productBits, retries] = [product * prime, productBits + size, 0];
+  }
+  return bitLength(product) === bits ? factors : null;
+}
+
 export function generateRsaKeyPair(
   bits: number = DEFAULT_MODULUS_BITS, random: RandomBytes = defaultRandom, progress?: (event: PrimeGenerationEvent) => void,
+  { exponent: e = PUBLIC_EXPONENT, primes = 2 }: RsaKeyShape = {},
 ): RsaKeyPair {
   if (!Number.isInteger(bits) || bits < 512) throw new RangeError('RSA: modulus must be at least 512 bits');
+  const sizes = Array.from({ length: primes }, (_, index) => Math.floor(bits / primes) + (index < bits % primes ? 1 : 0));
+  const search: PrimeSearch = { random, progress, accepts: (candidate) => candidate % e !== 0n && greatestCommonDivisor(candidate - 1n, e) === 1n };
   for (;;) {
-    const p = generatePrime(Math.ceil(bits / 2), random, progress);
-    progress?.(3);
-    const q = generatePrime(Math.floor(bits / 2), random, progress);
-    progress?.(3);
-    if (p === q) { progress?.(2); continue; }
-    const n = p * q;
-    if (bitLength(n) !== bits) continue;
-    const phi = (p - 1n) * (q - 1n);
-    const d = modInverse(PUBLIC_EXPONENT, phi);
-    return {
-      publicKey: { n, e: PUBLIC_EXPONENT },
-      privateKey: { n, e: PUBLIC_EXPONENT, d, p, q },
-    };
+    const factors = drawFactors(bits, sizes, search);
+    if (factors === null) continue;
+    const n = factors.reduce((product, prime) => product * prime, 1n);
+    const [p, q, ...others] = factors;
+    const d = modInverse(e, factors.reduce((totient, prime) => totient * (prime - 1n), 1n));
+    return { publicKey: { n, e }, privateKey: { n, e, d, p, q, ...(others.length === 0 ? {} : { others }) } };
   }
 }
 
-export function bitLength(n: bigint): number {
-  return n.toString(2).length;
+export function greatestCommonDivisor(a: bigint, b: bigint): bigint {
+  let [x, y] = [a, b];
+  while (y !== 0n) [x, y] = [y, x % y];
+  return x;
+}
+
+export interface FurtherPrime { readonly prime: bigint; readonly exponent: bigint; readonly coefficient: bigint }
+export interface RsaFactors { readonly p: bigint; readonly q: bigint; readonly further: readonly FurtherPrime[] }
+
+function twoFactors({ n, e, d }: RsaPrivateKey): readonly [bigint, bigint] | null {
+  const multiple = e * d - 1n;
+  let [odd, twos] = [multiple, 0];
+  while (odd > 0n && (odd & 1n) === 0n) { odd >>= 1n; twos++; }
+  for (let base = 2n; base < 200n; base++) {
+    let root = modPow(base, odd, n);
+    if (root === 1n || root === n - 1n) continue;
+    for (let step = 1; step <= twos; step++) {
+      const square = (root * root) % n;
+      if (square === 1n) {
+        const factor = greatestCommonDivisor(root - 1n, n);
+        if (factor !== 1n && factor !== n) return factor > n / factor ? [factor, n / factor] : [n / factor, factor];
+        break;
+      }
+      if (square === n - 1n) break;
+      root = square;
+    }
+  }
+  return null;
+}
+
+export function rsaFactors(key: RsaPrivateKey): RsaFactors | null {
+  const [first, second] = key.p !== undefined && key.q !== undefined ? [key.p, key.q] : twoFactors(key) ?? [0n, 0n];
+  const [p, q] = first > second ? [first, second] : [second, first];
+  const others = key.others ?? [];
+  if (others.reduce((product, prime) => product * prime, p * q) !== key.n) return null;
+  let product = p * q;
+  const further = others.map((prime) => {
+    const entry = { prime, exponent: key.d % (prime - 1n), coefficient: modInverse(product, prime) };
+    product *= prime;
+    return entry;
+  });
+  return { p, q, further };
 }
 
 export function byteLength(n: bigint): number {
@@ -225,14 +174,16 @@ export function beToBig(bytes: Uint8Array): bigint {
 }
 
 export type RsaDigestName =
-  | 'md5' | 'sha1' | 'sha224' | 'sha256' | 'sha384' | 'sha512' | 'sha512-224' | 'sha512-256'
+  | 'md4' | 'ripemd160' | 'md5' | 'sha1' | 'sha224' | 'sha256' | 'sha384' | 'sha512' | 'sha512-224' | 'sha512-256'
   | 'sha3-224' | 'sha3-256' | 'sha3-384' | 'sha3-512' | 'md5sha1';
 
-export type RsaSignatureHash = 'sha1' | 'sha256' | 'sha512' | 'md5sha1';
+export type RsaSignatureHash = RsaDigestName;
 
 const NIST_HASH_ARC = [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02];
 
 const DIGEST_OID_CONTENT: Readonly<Record<Exclude<RsaDigestName, 'md5sha1'>, readonly number[]>> = {
+  md4: [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x02, 0x03],
+  ripemd160: [0x2b, 0x24, 0x03, 0x02, 0x01],
   md5: [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x02, 0x05],
   sha1: [0x2b, 0x0e, 0x03, 0x02, 0x1a],
   sha256: [...NIST_HASH_ARC, 0x01], sha384: [...NIST_HASH_ARC, 0x02], sha512: [...NIST_HASH_ARC, 0x03],
@@ -249,14 +200,17 @@ export function rsaDigestInfo(name: RsaDigestName, digest: Uint8Array): Uint8Arr
   return Uint8Array.from([0x30, body.length, ...body]);
 }
 
+const DIGESTS: Readonly<Record<Exclude<RsaDigestName, 'md5sha1'>, HashAlgorithm>> = {
+  md4: MD4, ripemd160: RIPEMD160, md5: MD5, sha1: SHA1, sha224: SHA224, sha256: SHA256, sha384: SHA384, sha512: SHA512, 'sha512-224': SHA512_224, 'sha512-256': SHA512_256,
+  'sha3-224': SHA3_224, 'sha3-256': SHA3_256, 'sha3-384': SHA3_384, 'sha3-512': SHA3_512,
+};
+
 function digestInfoOf(message: Uint8Array, hash: RsaSignatureHash): Uint8Array {
-  if (hash === 'md5sha1') {
-    const raw = new Uint8Array(36);
-    raw.set(md5(message), 0);
-    raw.set(sha1(message), 16);
-    return rsaDigestInfo(hash, raw);
-  }
-  return rsaDigestInfo(hash, hash === 'sha1' ? sha1(message) : hash === 'sha512' ? sha512(message) : sha256(message));
+  if (hash !== 'md5sha1') return rsaDigestInfo(hash, DIGESTS[hash].digest(message));
+  const raw = new Uint8Array(36);
+  raw.set(MD5.digest(message), 0);
+  raw.set(SHA1.digest(message), 16);
+  return rsaDigestInfo(hash, raw);
 }
 
 function padType1(t: Uint8Array, emLen: number): Uint8Array {
@@ -379,7 +333,8 @@ export function publicKeyToMaterial(k: RsaPublicKey): string {
 
 export function privateKeyToMaterial(k: RsaPrivateKey): string {
   return `rsa-priv:${bytesToHex(bigToBe(k.n, byteLength(k.n)))}:${k.e.toString(16)}`
-    + `:${bytesToHex(bigToBe(k.d, byteLength(k.n)))}`;
+    + `:${bytesToHex(bigToBe(k.d, byteLength(k.n)))}`
+    + (k.others === undefined ? '' : `:${[k.p!, k.q!, ...k.others].map((prime) => prime.toString(16)).join(',')}`);
 }
 
 export function materialToPublicKey(material: string): RsaPublicKey | null {
@@ -395,10 +350,12 @@ export function materialToPrivateKey(material: string): RsaPrivateKey | null {
   const parts = material.split(':');
   if (parts[0] !== 'rsa-priv' || parts.length < 4) return null;
   try {
+    const [p, q, ...others] = parts[4] === undefined ? [] : parts[4].split(',').map((prime) => BigInt(`0x${prime}`));
     return {
       n: beToBig(hexToBytes(parts[1])),
       e: BigInt(`0x${parts[2]}`),
       d: beToBig(hexToBytes(parts[3])),
+      ...(others.length === 0 ? {} : { p, q, others }),
     };
   } catch { return null; }
 }

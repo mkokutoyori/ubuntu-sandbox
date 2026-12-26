@@ -5,6 +5,8 @@
  * This file only bridges the `LinuxCommand` interface to `IpNetworkContext`.
  */
 
+import { RoutingTableNames } from '../../network/RoutingTableNames';
+import type { IpXfrmContext } from '../../xfrm/IpXfrmCommand';
 import { selectIpv6SourceAddress } from '../../../../layers/internet/Ipv6Egress';
 import { DEFAULT_QDISC_FALLBACK } from '../../LinuxIpv4Settings';
 import type { LinuxCommand } from '../LinuxCommand';
@@ -16,7 +18,6 @@ import {
   type IpInterfaceInfo,
   type IpRouteEntry,
   type IpNeighborEntry,
-  type IpXfrmContext,
   type IpTunnelContext,
   type IpTunnelInfo,
   type IpLinkOpsContext,
@@ -30,7 +31,7 @@ import {
 import { IPAddress, SubnetMask, MACAddress, IPv6Address } from '../../../../core/types';
 import { getNUDState, type HostPolicyRuleSpec } from '../../../EndHost';
 import type { GreAgent } from '../../../../gre/GreAgent';
-import { refusedIpChange } from './IpPrivileges';
+import { KERNEL_REFUSAL, refusedByTheKernel, refusedIpChange } from './IpPrivileges';
 import { makeArgCompleter } from '../completionHelpers';
 
 function buildTunnelCtx(greAgent: GreAgent): IpTunnelContext {
@@ -89,13 +90,13 @@ function buildRuleCtx(net: LinuxNetKernel): IpRuleContext {
       };
       if (rule.from) {
         const parsed = cidrToNetworkMask(rule.from);
-        if (!parsed) return `Error: ${rule.from} is not a valid prefix.`;
+        if (!parsed) return `Error: any valid prefix is expected rather than "${rule.from.replace(/\/32$/, '')}".`;
         hostRule.fromNetwork = parsed.network;
         hostRule.fromMask = parsed.mask;
       }
       if (rule.to) {
         const parsed = cidrToNetworkMask(rule.to);
-        if (!parsed) return `Error: ${rule.to} is not a valid prefix.`;
+        if (!parsed) return `Error: any valid prefix is expected rather than "${rule.to.replace(/\/32$/, '')}".`;
         hostRule.toNetwork = parsed.network;
         hostRule.toMask = parsed.mask;
       }
@@ -410,7 +411,7 @@ export function buildIpCtx(
     },
     resolveRouteWithRules(dest: IPAddress, from: IPAddress | null) {
       const r = net.resolveRouteFromTable(dest, from);
-      return r ? { iface: r.iface, nextHopIP: r.nextHopIP.toString(), table: r.table } : null;
+      return r ? { iface: r.iface, nextHopIP: r.nextHopIP.toString(), table: r.table, source: r.source?.toString() } : null;
     },
     getNeighborTable(): IpNeighborEntry[] {
       const entries: IpNeighborEntry[] = [];
@@ -509,8 +510,11 @@ export function buildIpCtx(
 }
 
 export function ipCommandContext(ctx: LinuxCommandContext): ReturnType<typeof buildIpCtx> {
-  return buildIpCtx(ctx.net, ctx.xfrm, ctx.greAgent, ctx.linkOps, ctx.netns, ctx.maddr,
-    () => ctx.executor.userMgr.currentUid, () => defaultQdiscOf(ctx.executor.vfs));
+  return {
+    ...buildIpCtx(ctx.net, ctx.xfrm, ctx.greAgent, ctx.linkOps, ctx.netns, ctx.maddr,
+      () => ctx.executor.userMgr.currentUid, () => defaultQdiscOf(ctx.executor.vfs)),
+    routingTableNames: () => RoutingTableNames.readFrom(ctx.executor.vfs),
+  };
 }
 
 export const ipCommand: LinuxCommand = {
@@ -563,15 +567,16 @@ export const ipCommand: LinuxCommand = {
 
 function refusalFor(ctx: LinuxCommandContext, args: readonly string[]): string | null {
   if (ctx.executor.holdsCapability('CAP_NET_ADMIN')) return null;
-  return refusedIpChange(args, {
+  const refusal = refusedIpChange(args, {
     hasDevice: (name) => ctx.net.getPorts().has(name),
     hasNamespace: (name) => ctx.netns?.list().includes(name) === true,
   });
+  if (refusal !== KERNEL_REFUSAL) return refusal;
+  return refusedByTheKernel(ipCommandContext(ctx), (guarded) => executeIpCommand(guarded, [...args], ctx.outputPiped === true));
 }
 
 function runIp(ctx: LinuxCommandContext, args: string[]): string {
-  const ipCtx = buildIpCtx(ctx.net, ctx.xfrm, ctx.greAgent, ctx.linkOps, ctx.netns, ctx.maddr,
-    () => ctx.executor.userMgr.currentUid, () => defaultQdiscOf(ctx.executor.vfs));
+  const ipCtx = ipCommandContext(ctx);
   // Seul `-c=auto` consulte ce drapeau ; les autres formes de `-c`
   // tranchent d'elles-mêmes.
   return executeIpCommand(ipCtx, args, ctx.outputPiped === true);
@@ -593,6 +598,15 @@ const IP_FAILURES: ReadonlyArray<readonly [RegExp, number]> = [
   [/^setting the network namespace /, 255],
   [/^Cannot remove namespace file /, 255],
   [/^No netns name specified$/, 255],
+  [/^Usage: ip xfrm /, 255],
+  [/^Command line is not complete\. Try option "help"$/, 255],
+  [/^Error: argument ".*" is required$/, 255],
+  [/^Error: duplicate ".*": /, 255],
+  [/^Error: (esn flag set|replay-window \()/, 255],
+  [/^Not enough information: (ID|DIR|either SELECTOR or INDEX) is required/, 1],
+  [/^ALGO(-TYPE values?)? .* with XFRM-PROTO value /, 1],
+  [/^SPI value is too large with XFRM-PROTO value /, 1],
+  [/^"(sport|type)" and "(dport|code)" are invalid with PROTO value /, 1],
   [/^No command specified$/, 255],
   [/^Invalid netns name /, 255],
   [/^Usage:\tip netns list$/, 255],

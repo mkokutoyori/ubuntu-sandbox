@@ -15,12 +15,15 @@
  * sizes (src/network/compression/zstd, which writes the bytes of the compressed data objects).
  * Inputs taken from the recording because the daemon fixes them itself: the process facts of the sender and of journald, the
  * statvfs of the journal directory and the SELinux label.
+ * The recorded files hold the _RUNTIME_SCOPE field that journald writes since 252 and that 249.11 (Ubuntu 22.04) does not: it is handed to the
+ * storage with each entry, so that the counters and sizes compared stay those of the real files.
  * Measured before the port (git stash push -- src/network): every file comparison falls - sizes were a constant 8 MiB, there was
  * no rotation, vacuum, retention timer or rate limit.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { LinuxJournald, type JournaldPlatform } from '@/network/devices/linux/journal/LinuxJournald';
+import { COMPACT_FORMAT } from '@/network/devices/linux/journal/format/JournalLayout';
 import { JOURNALD_CONFIG_FILE, readJournaldConfig } from '@/network/devices/linux/journal/JournaldConfig';
 import { type ProcessFacts } from '@/network/devices/linux/journal/JournaldServer';
 import { type JournalRecord } from '@/network/devices/linux/journal/JournalRecord';
@@ -79,6 +82,13 @@ function journaldFacts(entry: RecordedEntry): ProcessFacts {
   };
 }
 
+const RUNTIME_SCOPE = Uint8Array.from(Buffer.from('_RUNTIME_SCOPE=system'));
+
+function storesRuntimeScope(journald: LinuxJournald): void {
+  const store = journald['store'].bind(journald);
+  journald['store'] = (items, priority, target) => store([...items, RUNTIME_SCOPE], priority, target);
+}
+
 interface Timer { due: number; callback: () => void; cancelled: boolean }
 
 function replay(scenario: Scenario): { journald: LinuxJournald; driverRecords: JournalRecord[]; files: RecordedFile[]; spaceMessages: JournalRecord[] } {
@@ -104,6 +114,7 @@ function replay(scenario: Scenario): { journald: LinuxJournald; driverRecords: J
   const bootId = journaldEntry.bootId;
   const bootUsec = clock.now - journaldEntry.monotonic;
   const platform: JournaldPlatform = {
+    fileFormat: COMPACT_FORMAT,
     nowUsec: () => clock.now,
     bootUsec: () => bootUsec,
     bootId: () => bootId,
@@ -125,6 +136,7 @@ function replay(scenario: Scenario): { journald: LinuxJournald; driverRecords: J
     },
   };
   const journald = new LinuxJournald(platform, settings, scenario.startEntries[0].seqnum);
+  storesRuntimeScope(journald);
   const driverRecords: JournalRecord[] = [];
   const spaceMessages: JournalRecord[] = [];
   journald.bind();

@@ -36,6 +36,21 @@ test('00-brulerie.json (Syslog book) opens through the Import button, every devi
   expect(opened.pageErrors).toEqual([]);
 });
 
+for (const [file, drawer] of [
+  ['07-fin-de-la-partie-1.json', null], ['12-fin-de-la-partie-2.json', '/var/log/syslog'],
+  ['17-fin-de-la-partie-3.json', '/var/log/machines/srv-web/messages.log'], ['22-fin-de-la-partie-4.json', '/var/log/machines/srv-web/messages.log'],
+] as const) {
+  test(`${file} (Syslog book) opens through the Import button, every device and cable, and the collector hears the web server as at the end of the part`, async ({ page }) => {
+    const opened = await openLabThroughImportButton(page, join(process.cwd(), 'tutoriels/syslog-de-zero-a-heros/labs', file));
+    expect(opened.missingCables).toEqual([]);
+    expect(opened.cables).toBe(opened.expectedCables);
+    expect(await runOnLabDevice(page, 'PC-ADMIN', 'ping -c 2 srv-logs')).toMatch(/(?<![0-9])0% packet loss/);
+    expect(await runOnLabDevice(page, 'SRV-WEB', 'logger -t reprise "e2e"; tail -n 1 /var/log/syslog')).toMatch(/ srv-web reprise: e2e$/m);
+    if (drawer !== null) expect(await runOnLabDevice(page, 'SRV-LOGS', `sleep 1; grep -c 'reprise: e2e' ${drawer}`)).toMatch(/^1$/m);
+    expect(opened.pageErrors).toEqual([]);
+  });
+}
+
 const LINUX_SECURITY_LAB = join(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros/labs/00-clinique.json');
 
 test('00-clinique.json (Linux security book) opens through the Import button, every device and cable, the clinic server answers and its weak points are the ones the book audits', async ({ page }) => {
@@ -144,9 +159,9 @@ test('30-teletravail.json (Linux security book, start of part 8) opens through t
   expect(opened.pageErrors).toEqual([]);
 });
 
-const LINUX_SECURITY_STOLEN_LAPTOP_LAB = join(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros/labs/35-portable-vole.json');
+const LINUX_SECURITY_STOLEN_LAPTOP_LAB = join(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros/labs/36-portable-vole.json');
 
-test('35-portable-vole.json (Linux security book, the last practical) opens through the Import button, every device and cable, with the tunnel up and AIDE finding its files as it left them', async ({ page }) => {
+test('36-portable-vole.json (Linux security book, the last practical) opens through the Import button, every device and cable, with the tunnel up and AIDE finding its files as it left them', async ({ page }) => {
   const opened = await openLabThroughImportButton(page, LINUX_SECURITY_STOLEN_LAPTOP_LAB);
   expect(opened.missingCables).toEqual([]);
   expect(opened.cables).toBe(opened.expectedCables);
@@ -214,7 +229,9 @@ test('26-fin-de-la-partie-6.json (Windows Server security book, end of part 6) o
   expect(opened.cables).toBe(opened.expectedCables);
   expect(await runOnLabDevice(page, 'PC-COMPTA', 'ping -n 2 192.168.20.10')).toMatch(/\(0% loss\)/);
   expect(await runOnLabDevice(page, 'SRV-ARPEGE', 'auditpol /get "/subcategory:File System"')).toMatch(/File System +Success and Failure/);
-  expect(await runOnLabDevice(page, 'SRV-SAUVEGARDE', "grep -c ' 1102 ' /var/log/distants/192.168.20.10.log")).toMatch(/^[1-9]\d*$/m);
+  expect(await runOnLabDevice(page, 'SRV-ARPEGE', 'net user passage Un-bref-detour-1 /add')).toMatch(/The command completed successfully/);
+  await runOnLabDevice(page, 'SRV-ARPEGE', 'schtasks /run /tn Arpege-Journaux');
+  await expect.poll(() => runOnLabDevice(page, 'SRV-SAUVEGARDE', "grep -c 'passage' /var/log/distants/192.168.20.10.log"), { timeout: 60_000 }).toMatch(/^[1-9]\d*$/m);
   expect(opened.pageErrors).toEqual([]);
 });
 
@@ -224,8 +241,8 @@ test('31-fin-de-la-partie-7.json (Windows Server security book, end of part 7) o
   const opened = await openLabThroughImportButton(page, WINDOWS_SECURITY_PART_SEVEN_LAB);
   expect(opened.missingCables).toEqual([]);
   expect(opened.cables).toBe(opened.expectedCables);
-  expect(await runOnLabDevice(page, 'PC-COMPTA', 'ping -n 2 192.168.20.30')).toMatch(/\(0% loss\)/);
-  expect(await runOnLabDevice(page, 'PC-COMPTA', 'Test-ComputerSecureChannel')).toMatch(/^True$/m);
+  expect(await runOnLabDevice(page, 'PC-COMPTA', 'ping -n 2 192.168.20.10')).toMatch(/\(0% loss\)/);
+  expect(await runOnLabDevice(page, 'PC-COMPTA', 'pwsh -Command Test-ComputerSecureChannel')).toMatch(/^True$/m);
   expect(await runOnLabDevice(page, 'PC-COMPTA', 'gpresult /r /scope computer')).toMatch(/^\s+Postes - protections$/m);
   expect(await runOnLabDevice(page, 'SRV-DOMAINE', 'pwsh -File C:\\Administration\\domaine.ps1')).toMatch(/^Chefs en plus ou en moins : *$/m);
   expect(await runOnLabDevice(page, 'PC-PIRATE', 'nmap -Pn 192.168.20.30')).toMatch(/1000 filtered/);

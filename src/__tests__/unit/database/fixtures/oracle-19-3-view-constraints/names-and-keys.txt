@@ -1,0 +1,266 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+View created.
+
+
+View created.
+
+== names and keys
+alter view v add constraint tpk primary key (a) disable novalidate
+                            *
+ERROR at line 1:
+ORA-02264: name already used by an existing constraint
+
+
+
+View altered.
+
+alter view v add constraint v2 unique (a, b) disable novalidate
+                               *
+ERROR at line 1:
+ORA-02261: such unique or primary key already exists in the table
+
+
+
+View altered.
+
+alter view v add constraint v4 primary key (a, b) disable novalidate
+                               *
+ERROR at line 1:
+ORA-02261: such unique or primary key already exists in the table
+
+
+
+View altered.
+
+
+View altered.
+
+alter view v add constraint v7 foreign key (a) references w (a) disable novalidate
+                                                             *
+ERROR at line 1:
+ORA-02270: no matching unique or primary key for this column-list
+
+
+alter view v add constraint v8 foreign key (a) references nope (a) disable novalidate
+                                                          *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+alter view v add constraint v9 foreign key (a, b) references t (a) disable novalidate
+                                                                   *
+ERROR at line 1:
+ORA-02256: number of referencing columns must match referenced columns
+
+
+
+View altered.
+
+alter view v add constraint vq unique (c) disable novalidate rely
+                                                             *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+alter view v add constraint vw unique (a, a) disable novalidate
+                                          *
+ERROR at line 1:
+ORA-00957: duplicate column name
+
+
+alter view v add constraint vx unique (c) disable validate
+                               *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+
+View altered.
+
+alter table t add constraint tfk foreign key (a) references v (a)
+                                                               *
+ERROR at line 1:
+ORA-02270: no matching unique or primary key for this column-list
+
+
+alter table t add constraint tfk foreign key (a) references v (a) disable novalidate
+                                                               *
+ERROR at line 1:
+ORA-02270: no matching unique or primary key for this column-list
+
+
+alter table t add constraint v1 check (a > 0)
+                             *
+ERROR at line 1:
+ORA-02264: name already used by an existing constraint
+
+
+
+CONSTRAINT C RELY R_CONSTRAI DELETE_RU GENERATED
+---------- - ---- ---------- --------- --------------
+V1	   U			       USER NAME
+V3	   U			       USER NAME
+V5	   R	  TPK	     NO ACTION USER NAME
+V6	   R	  TPK	     NO ACTION USER NAME
+VV	   U RELY		       USER NAME
+VY	   U			       USER NAME
+
+6 rows selected.
+
+
+no rows selected
+
+alter view v modify constraint nope rely
+                                    *
+ERROR at line 1:
+ORA-25129: cannot modify constraint (NOPE) - no such constraint
+
+
+
+View altered.
+
+alter view v modify primary key rely
+                                   *
+ERROR at line 1:
+ORA-25130: cannot modify primary key - primary key not defined for table
+
+
+alter view v modify unique (a, b) rely
+                            *
+ERROR at line 1:
+ORA-00904: "A": invalid identifier
+
+
+alter view v modify unique (c) norely
+                            *
+ERROR at line 1:
+ORA-00904: "C": invalid identifier
+
+
+
+CONSTRAINT RELY
+---------- ----
+V1
+V3
+V5
+V6
+VV	   RELY
+VY
+
+6 rows selected.
+
+alter view v rename constraint v1 to vr
+             *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+alter view v drop primary key
+                            *
+ERROR at line 1:
+ORA-02441: Cannot drop nonexistent primary key
+
+
+alter view v drop primary key
+                            *
+ERROR at line 1:
+ORA-02441: Cannot drop nonexistent primary key
+
+
+
+View altered.
+
+
+View altered.
+
+
+Table dropped.
+
+
+CONSTRAINT R_CONSTRAI
+---------- ----------
+V3
+VV
+VY
+
+
+Warning: View altered with compilation errors.
+
+
+Warning: View altered with compilation errors.
+
+== written with the view
+
+Table created.
+
+
+View created.
+
+
+C STATUS   VALIDATED	 GENERATED
+- -------- ------------- --------------
+P DISABLED NOT VALIDATED GENERATED NAME
+U DISABLED NOT VALIDATED GENERATED NAME
+
+
+COLUMN_NAM   POSITION
+---------- ----------
+X		    1
+Y		    1
+
+create view c2 (x primary key, y) as select a, b from t
+                  *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+create view c3 (x, y, constraint c3pk primary key (z) disable) as select a, b from t
+                                                   *
+ERROR at line 1:
+ORA-00904: "Z": invalid identifier
+
+
+create view c4 (x, constraint c4pk primary key (x) disable) as select a, b from t
+                *
+ERROR at line 1:
+ORA-01730: invalid number of column names specified
+
+
+create view c5 (constraint c5pk primary key (a) disable) as select a, b from t
+               *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+create view c6 (x not null, y) as select a, b from t
+                  *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+
+View created.
+
+create view c8 (x constraint c8pk primary key rely disable novalidate, y constraint c8pk unique disable) as select a, b from t
+                                                                                    *
+ERROR at line 1:
+ORA-02264: name already used by an existing constraint
+
+
+
+CONSTRAINT C R
+---------- - ----
+C7FK	   R set
+
+
+User dropped.
+

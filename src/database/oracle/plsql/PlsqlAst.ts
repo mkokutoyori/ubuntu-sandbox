@@ -8,7 +8,9 @@ export interface TypeRef {
   at?: number;
 }
 
-export type Expr =
+export type Expr = ExpressionForm & { typedAt?: number; at?: number };
+
+type ExpressionForm =
   | { kind: 'num'; value: number }
   | { kind: 'cell'; value: string | Date }
   | { kind: 'str'; value: string }
@@ -21,7 +23,7 @@ export type Expr =
   | { kind: 'call'; name: string; args: CallArg[]; at?: number }
   | { kind: 'unary'; op: string; operand: Expr }
   | { kind: 'binary'; op: string; left: Expr; right: Expr }
-  | { kind: 'isnull'; operand: Expr; negated: boolean; empty?: boolean }
+  | { kind: 'isnull'; operand: Expr; negated: boolean; empty?: boolean; unique?: boolean }
   | { kind: 'between'; operand: Expr; low: Expr; high: Expr; negated: boolean }
   | { kind: 'in'; operand: Expr; list: Expr[]; negated: boolean }
   | { kind: 'like'; operand: Expr; pattern: Expr; escape?: Expr; negated: boolean }
@@ -30,6 +32,8 @@ export type Expr =
 export interface CallArg {
   name: string | null;
   value: Expr;
+  at?: number;
+  written?: string;
 }
 
 export interface VarDecl {
@@ -46,6 +50,7 @@ export interface CursorDecl {
   name: string;
   params: { name: string; type: TypeRef; init: Expr | null }[];
   query: string;
+  queryLine?: number;
 }
 
 export interface ExceptionDecl {
@@ -96,7 +101,9 @@ export interface SubprogramDecl {
   block: Block | null;
 }
 
-export type Declaration =
+export type Declaration = DeclarationForm & { at?: number; nameAt?: number };
+
+type DeclarationForm =
   | VarDecl | CursorDecl | ExceptionDecl | PragmaExceptionInit | PragmaDecl | TypeDecl | SubprogramDecl;
 
 export interface Block {
@@ -108,6 +115,7 @@ export interface Block {
 
 export interface ExceptionHandler {
   names: string[];
+  nameOffsets?: number[];
   others: boolean;
   body: Stmt[];
 }
@@ -128,18 +136,18 @@ type StatementForm =
   | { kind: 'loop'; label: string | null; body: Stmt[] }
   | { kind: 'while'; label: string | null; cond: Expr; body: Stmt[] }
   | { kind: 'forNum'; label: string | null; varName: string; reverse: boolean; low: Expr; high: Expr; body: Stmt[]; bulk?: boolean }
-  | { kind: 'forCursor'; label: string | null; varName: string; cursorName: string | null; cursorAt?: number; args: CallArg[]; query: string | null; body: Stmt[] }
+  | { kind: 'forCursor'; label: string | null; varName: string; cursorName: string | null; cursorAt?: number; args: CallArg[]; query: string | null; body: Stmt[]; endLine?: number }
   | { kind: 'exit'; label: string | null; when: Expr | null }
   | { kind: 'continue'; label: string | null; when: Expr | null }
   | { kind: 'goto'; label: string }
   | { kind: 'labelMark'; label: string }
   | { kind: 'return'; value: Expr | null }
-  | { kind: 'raise'; name: string | null }
+  | { kind: 'raise'; name: string | null; nameAt?: number }
   | { kind: 'open'; cursorName: string; cursorAt?: number; args: CallArg[] }
   | { kind: 'openFor'; varName: string; query: string; dynamic?: Expr; using?: Expr[] }
   | { kind: 'fetch'; cursorName: string; cursorAt?: number; intoTargets: AssignTarget[]; bulk: boolean; limit: Expr | null }
   | { kind: 'close'; cursorName: string; cursorAt?: number }
-  | { kind: 'selectInto'; sql: string; intoTargets: AssignTarget[]; bulk: boolean }
+  | { kind: 'selectInto'; sql: string; intoTargets: AssignTarget[]; bulk: boolean; refusal?: { text: string; offset: number } }
   | { kind: 'sql'; sql: string }
   | { kind: 'executeImmediate'; sqlExpr: Expr; intoTargets: AssignTarget[]; bulkInto: boolean; using: { mode: string; expr: Expr }[]; returnInto?: AssignTarget[] }
   | { kind: 'call'; name: string; args: CallArg[]; rawArgs: string; offset?: number }

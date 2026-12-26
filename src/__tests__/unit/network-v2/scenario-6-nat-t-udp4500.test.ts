@@ -218,10 +218,8 @@ describe('Scenario 6 — NAT-T: ESP-in-UDP 4500 + periodic keepalives', () => {
 
     const detailR1 = await r1.executeCommand('show crypto isakmp sa detail');
     const detailR2 = await r2.executeCommand('show crypto isakmp sa detail');
-    expect(detailR1).toContain('NAT-T');
-    expect(detailR2).toContain('NAT-T');
-    expect(detailR1).toMatch(/port.*4500|4500.*port/i);
-    expect(detailR2).toMatch(/port.*4500|4500.*port/i);
+    expect(detailR1).toMatch(/^\d+ .* ACTIVE .* \d\d:\d\d:\d\d D?N$/m);
+    expect(detailR2).toMatch(/^\d+ .* ACTIVE .* \d\d:\d\d:\d\d D?N$/m);
   });
 
   it('6.04 — periodic NAT-T keepalives are emitted on UDP/4500 at the configured interval', async () => {

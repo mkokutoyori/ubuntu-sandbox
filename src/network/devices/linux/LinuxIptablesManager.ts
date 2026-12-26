@@ -15,13 +15,18 @@
  * - Real packet filtering with counter updates
  */
 
+import { ETC_PROTOCOLS } from './nss/SystemFiles';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { formatCtime } from './time/ctime';
 import { parseStateList } from './netfilter/ConntrackStates';
 import { rtListing, rtProblem } from './netfilter/Ip6tRt';
 import { applyConnmarkTarget, applyMarkTarget, isMarkMatch, isMarkTarget, markMatchText, markTargetListing, markTargetSave } from './netfilter/XtMark';
+import {
+  TCPMSS_PMTU_CHAINS, TCPMSS_TARGET_OPTIONS, settledTcpmssOptions, tcpmssDemand, tcpmssListing, tcpmssTargetProblem, type TcpMssDemand,
+} from './netfilter/XtTcpmss';
 import { LOG_FLAG_OPTIONS, LOG_TARGET_OPTIONS, logTargetProblem, xtLogInfo, xtLogListing, xtLogSave, type XtLogInfo } from './netfilter/XtLog';
 import type { IpsetManager } from './ipset/IpsetManager';
+import { policyMatchProblem, policyMatches, policyMatchText, type PolicyPath } from './netfilter/XtPolicy';
 import { HashlimitTables, hashlimitListing, parseHashlimit } from './IptablesHashlimit';
 import {
   dscpListing, lengthListing, mssListing, parseDscp, parseLengthRange, parseMssRange, parseTos, tosListing, tosMatches, parseTimeWindow, timeWindowHolds, timeWindowListing,
@@ -69,6 +74,7 @@ export interface PacketInfo {
   addressTypeOf?: (ip: string) => string;
   related?: ConnectionTuple;
   mark?: number;
+  policyPath?: PolicyPath;
 }
 
 export type PacketFacts = Omit<PacketInfo, 'direction' | 'iface' | 'outIface'>;
@@ -77,7 +83,7 @@ const IPTABLES_MATCH_MODULES = new Set([
   'state', 'conntrack', 'multiport', 'limit', 'mac', 'iprange', 'comment',
   'tcp', 'udp', 'icmp', 'icmp6', 'addrtype', 'mark', 'recent',
   'connmark', 'owner', 'pkttype', 'length', 'ttl', 'hashlimit', 'string', 'time', 'connlimit', 'dscp', 'tos', 'tcpmss', 'set',
-  'hl', 'rt',
+  'hl', 'rt', 'policy',
 ]);
 
 const FAMILY_OF_MATCH_MODULE: Readonly<Record<string, 4 | 6>> = { ttl: 4, hl: 6, rt: 6 };
@@ -113,6 +119,9 @@ const MODULE_OPTIONS: Readonly<Record<string, Readonly<Record<string, ModuleOpti
   pkttype: { '--pkt-type': 'IM' },
   length: { '--length': 'IM' },
   set: { '--match-set': 'I2' },
+  policy: {
+    '--dir': '', '--pol': '', '--strict': 'F', '--reqid': 'I', '--spi': 'I', '--proto': 'I', '--mode': 'I', '--tunnel-src': 'I', '--tunnel-dst': 'I',
+  },
   tcpmss: { '--mss': 'IM' },
   dscp: { '--dscp': 'I', '--dscp-class': 'I' },
   tos: { '--tos': 'IM' },
@@ -156,6 +165,7 @@ const DECIDED_MODULE_OPTIONS: Readonly<Record<string, readonly string[]>> = {
   connmark: ['--mark'],
   pkttype: ['--pkt-type'],
   set: ['--match-set'],
+  policy: ['--dir', '--pol', '--strict', '--reqid', '--spi', '--proto', '--mode', '--tunnel-src', '--tunnel-dst'],
   hashlimit: [
     '--hashlimit-upto', '--hashlimit-above', '--hashlimit-burst', '--hashlimit-mode', '--hashlimit-name', '--hashlimit-srcmask',
     '--hashlimit-dstmask', '--hashlimit-htable-size', '--hashlimit-htable-max', '--hashlimit-htable-gcinterval', '--hashlimit-htable-expire',
@@ -333,6 +343,7 @@ const TARGET_OPTIONS: Readonly<Record<string, readonly string[]>> = {
   DNAT: ['--to-destination', '--random', '--persistent'],
   SNAT: ['--to-source', '--random', '--random-fully', '--persistent'],
   REDIRECT: ['--to-ports', '--random'],
+  TCPMSS: TCPMSS_TARGET_OPTIONS,
   SET: ['--add-set', '--del-set', '--exist', '--timeout'],
   MARK: ['--set-mark', '--set-xmark', '--and-mark', '--or-mark', '--xor-mark'],
   CONNMARK: ['--set-mark', '--set-xmark', '--and-mark', '--or-mark', '--xor-mark', '--save-mark', '--restore-mark', '--nfmask', '--ctmask', '--mask'],
@@ -490,7 +501,7 @@ export type NatHookOutcome =
   | { readonly kind: 'accept'; readonly translation: NatTranslation | null; readonly error: ErrorTranslation | null };
 
 const TARGET_FLAG_OPTIONS: ReadonlySet<string> = new Set([
-  '--exist', '--random', '--random-fully', '--persistent', '--save-mark', '--restore-mark', ...LOG_FLAG_OPTIONS,
+  '--exist', '--random', '--random-fully', '--persistent', '--save-mark', '--restore-mark', '--clamp-mss-to-pmtu', ...LOG_FLAG_OPTIONS,
 ]);
 
 const LOOPBACK_ADDRESS = '127.0.0.1';
@@ -500,18 +511,27 @@ const NAT_PORT_PROTOCOLS: ReadonlySet<number> = new Set([IP_PROTO_TCP, IP_PROTO_
 type ChainOutcome = FirewallVerdict | NatResult;
 
 const VALID_TABLES = new Set<string>(['filter', 'nat', 'mangle', 'raw']);
+const ANY_PROTOCOL = 0;
+const IP_PROTO_MOBILITY = 135;
+
 const PROTOCOL_NUMBERS: Readonly<Record<string, number>> = {
   tcp: IP_PROTO_TCP, udp: IP_PROTO_UDP, icmp: IP_PROTO_ICMP,
   icmpv6: IP_PROTO_ICMPV6, 'ipv6-icmp': IP_PROTO_ICMPV6, udplite: IP_PROTO_UDPLITE,
+  mh: IP_PROTO_MOBILITY, 'ipv6-mh': IP_PROTO_MOBILITY, all: ANY_PROTOCOL,
 };
+
+const DECLARED_PROTOCOLS: ReadonlyMap<string, number> = new Map(ETC_PROTOCOLS.split('\n').flatMap((line) => {
+  const [name, number, ...aliases] = line.replace(/#.*$/, '').trim().split(/\s+/);
+  return number === undefined ? [] : [name, ...aliases].map((word) => [word, Number(number)] as const);
+}));
 
 function protocolNumberOf(text: string): number | null {
   if (Object.prototype.hasOwnProperty.call(PROTOCOL_NUMBERS, text)) return PROTOCOL_NUMBERS[text];
   if (/^\d+$/.test(text) && Number(text) <= 255) return Number(text);
-  return null;
+  return DECLARED_PROTOCOLS.get(text) ?? null;
 }
 const VALID_BUILTIN_POLICIES = new Set<string>(['ACCEPT', 'DROP']);
-const VALID_TARGETS = new Set<string>(['ACCEPT', 'DROP', 'REJECT', 'LOG', 'MASQUERADE', 'DNAT', 'SNAT', 'REDIRECT', 'RETURN', 'MARK', 'CONNMARK', 'NOTRACK', 'SET']);
+const VALID_TARGETS = new Set<string>(['ACCEPT', 'DROP', 'REJECT', 'LOG', 'MASQUERADE', 'DNAT', 'SNAT', 'REDIRECT', 'RETURN', 'MARK', 'CONNMARK', 'NOTRACK', 'SET', 'TCPMSS']);
 
 // Real netfilter's xt_nat hook mask (verified against a real `iptables`
 // binary, not assumed): DNAT/REDIRECT only take effect before a routing
@@ -661,6 +681,7 @@ export class LinuxIptablesManager {
   filterPacket(pkt: PacketInfo, subject?: object): FirewallVerdict {
     this.lastRejectWith = null;
     this.lastMark = null;
+    this.mssDemands = [];
     this.packetMark = pkt.mark ?? 0;
     const entry = subject === undefined ? this.connections.enter(pkt) : this.track(pkt, subject);
     const filterTable = this.tables.get('filter')!;
@@ -680,6 +701,11 @@ export class LinuxIptablesManager {
   }
 
   private evaluatedEntry: TrackedEntry | null = null;
+  private mssDemands: TcpMssDemand[] = [];
+
+  demandedMss(): readonly TcpMssDemand[] {
+    return this.mssDemands;
+  }
 
   private traverse(hooks: readonly (readonly ['raw' | 'mangle', string])[], pkt: PacketInfo, entry: TrackedEntry): 'drop' | null {
     for (const [tableName, chainName] of hooks) {
@@ -867,6 +893,9 @@ export class LinuxIptablesManager {
           case 'SET':
             this.applySetTarget(rule.targetOptions, pkt);
             continue;
+          case 'TCPMSS':
+            this.mssDemands.push(tcpmssDemand(rule.targetOptions));
+            continue;
           case 'NOTRACK': continue; // NOTRACK doesn't terminate
           default: continue;
         }
@@ -882,8 +911,9 @@ export class LinuxIptablesManager {
 
   private ruleMatchesPacket(rule: IptablesRule, pkt: PacketInfo, state: ConnectionState): boolean {
     // Protocol check
-    if (rule.protocol && rule.protocol !== 'all') {
-      const matches = pkt.protocol === (protocolNumberOf(rule.protocol) ?? -1);
+    const wantedProtocol = protocolNumberOf(rule.protocol) ?? ANY_PROTOCOL;
+    if (wantedProtocol !== ANY_PROTOCOL) {
+      const matches = pkt.protocol === wantedProtocol;
       if (rule.negProtocol ? matches : !matches) return false;
     }
 
@@ -1035,6 +1065,7 @@ export class LinuxIptablesManager {
         if (holds === inverted(equal)) return false;
       }
       if (m.module === 'rt') return false;
+      if (m.module === 'policy' && !policyMatches(pkt.policyPath, m.options, m.negated ?? new Set())) return false;
       if (m.module === 'length') {
         const range = parseLengthRange(m.options.get('--length') ?? '');
         if (typeof range === 'string' || pkt.ipPacketBytes === undefined) return false;
@@ -1565,6 +1596,7 @@ export class LinuxIptablesManager {
     }
     const t = r.target === 'LOG' ? xtLogListing(xtLogInfo(r.targetOptions), numeric)
       : isMarkTarget(r.target) ? markTargetListing(r.target, r.targetOptions)
+      : r.target === 'TCPMSS' ? tcpmssListing(r.targetOptions)
       : r.natRange === null ? this.fmtTargetExtras(r.targetOptions) : natListing(r.target as NatTargetName, r.natRange);
     if (t) parts.push(t);
     return parts.length > 0 ? ' ' + parts.join(' ') : '';
@@ -1671,6 +1703,7 @@ export class LinuxIptablesManager {
         const [option, sign] = modes.find(([name]) => o.has(name)) ?? ['--ttl-eq', '=='];
         return `TTL match TTL ${inverts(m, option) ? '!=' : sign} ${o.get(option) ?? ''}`;
       }
+      case 'policy': return policyMatchText(o, m.negated ?? new Set(), 'list', numeric);
       case 'mark': return `mark match${inverts(m, '--mark') ? ' !' : ''} ${markMatchText(o.get('--mark') ?? '0')}`;
       case 'connmark': return `connmark match ${inverts(m, '--mark') ? '!' : ''} ${markMatchText(o.get('--mark') ?? '0')}`;
       case 'pkttype': return `PKTTYPE ${inverts(m, '--pkt-type') ? '!' : ''}= ${pkttypeOf(o.get('--pkt-type') ?? '') ?? o.get('--pkt-type') ?? ''}`;
@@ -1794,6 +1827,10 @@ export class LinuxIptablesManager {
     }
     for (const m of rule.matches) {
       p.push(`-m ${m.module}`);
+      if (m.module === 'policy') {
+        p.push(policyMatchText(m.options, m.negated ?? new Set(), 'save', false));
+        continue;
+      }
       for (const [opt, val] of m.options) {
         p.push(`${inverts(m, opt) ? '! ' : ''}${val === '' ? opt : `${opt} ${m.module === 'set' ? val : isMarkMatch(m.module) ? markMatchText(val) : this.quote(val)}`}`);
       }
@@ -1893,7 +1930,7 @@ export class LinuxIptablesManager {
   private structureError(
     rule: IptablesRule, chainName: string, op: 'RULE_APPEND' | 'RULE_INSERT' | 'RULE_REPLACE',
   ): string | null {
-    return this.tcpResetError(rule, chainName, op) ?? this.protocolMatchError(rule, chainName, op);
+    return this.tcpResetError(rule, chainName, op) ?? this.tcpmssError(rule, chainName, op) ?? this.protocolMatchError(rule, chainName, op);
   }
 
   private protocolMatchError(
@@ -1903,6 +1940,16 @@ export class LinuxIptablesManager {
     const wanted = { tcp: IP_PROTO_TCP, udp: IP_PROTO_UDP, icmp: IP_PROTO_ICMP, icmp6: IP_PROTO_ICMPV6 }[rule.protocolMatch];
     const protocol = rule.negProtocol ? null : protocolNumberOf(rule.protocol);
     return protocol === wanted ? null : `${this.banner}:  ${op} failed (Invalid argument): rule in chain ${chainName}`;
+  }
+
+  private tcpmssError(
+    rule: IptablesRule, chainName: string, op: 'RULE_APPEND' | 'RULE_INSERT' | 'RULE_REPLACE',
+  ): string | null {
+    if (rule.target !== 'TCPMSS') return null;
+    const onlyTcp = !rule.negProtocol && protocolNumberOf(rule.protocol) === IP_PROTO_TCP;
+    const pathKnown = tcpmssDemand(rule.targetOptions) !== 'path-mtu' || TCPMSS_PMTU_CHAINS.includes(chainName)
+      || !TABLE_BUILTIN_CHAINS.mangle.includes(chainName);
+    return onlyTcp && pathKnown ? null : `${this.banner}:  ${op} failed (Invalid argument): rule in chain ${chainName}`;
   }
 
   private tcpResetError(
@@ -2379,6 +2426,7 @@ export class LinuxIptablesManager {
       const window = parseTimeWindow(options, negated);
       if (typeof window === 'string') return window;
     }
+    if (module === 'policy') return policyMatchProblem(options, negated);
     if (module === 'length') {
       const range = parseLengthRange(options.get('--length') ?? '');
       if (typeof range === 'string') return range;
@@ -2418,9 +2466,9 @@ export class LinuxIptablesManager {
           i++;
           if (i >= args.length) return 'iptables: option "-p" requires an argument';
           if (isNeg) rule.negProtocol = true;
-          rule.protocol = args[i];
-          if (rule.protocol !== 'all' && protocolNumberOf(rule.protocol) === null) {
-            return `iptables v1.8.7 (nf_tables): unknown protocol "${rule.protocol}"`;
+          rule.protocol = args[i].toLowerCase();
+          if (protocolNumberOf(rule.protocol) === null) {
+            return this.parameterProblem(`unknown protocol "${rule.protocol}" specified`);
           }
           break;
 
@@ -2573,6 +2621,11 @@ export class LinuxIptablesManager {
           if (rejectError !== null) return rejectError;
           const logError = rule.target === 'LOG' ? logTargetProblem(rule.targetOptions) : null;
           if (logError !== null) return this.parameterProblem(logError);
+          if (rule.target === 'TCPMSS') {
+            const mssError = tcpmssTargetProblem(rule.targetOptions, optionCounts);
+            if (mssError !== null) return this.parameterProblem(mssError);
+            rule.targetOptions = settledTcpmssOptions(rule.targetOptions);
+          }
           continue;
         }
 

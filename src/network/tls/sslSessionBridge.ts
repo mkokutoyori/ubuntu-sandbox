@@ -92,7 +92,7 @@ export function legacyToSslSession(session: ResumableLegacySession, context: Ses
   const suite = legacySuiteByName(session.state.suiteName)!;
   return {
     protocolVersion: LEGACY_VERSION_CODES[session.state.version], cipherId: suite.code,
-    sessionId: hexToBytes(session.state.id), masterKey: hexToBytes(session.state.master),
+    sessionId: session.ticket ? sha256(hexToBytes(session.ticket)) : hexToBytes(session.state.id), masterKey: hexToBytes(session.state.master),
     time: Math.floor(session.state.createdAt / 1000), timeout: session.state.lifetimeSeconds,
     ...(context.peer ? { peerDer: encodeCertificate(context.peer) } : {}),
     verifyResult: context.verifyResult,

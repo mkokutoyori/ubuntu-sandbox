@@ -246,9 +246,11 @@ describe('action state machine on the simulated clock', () => {
 
 describe('repeated message reduction', () => {
   it('collapses identical messages into "message repeated N times" when the sequence breaks', () => {
-    const { host, lab } = single('$RepeatedMsgReduction on\n$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat\n*.* /var/log/x.log');
-    for (let count = 0; count < 4; count++) submitLocal(lab, MSG('same'));
-    submitLocal(lab, MSG('different'));
+    const net = new LabNetwork();
+    const host = new LabHost('10.0.0.1', net);
+    const client = new LabHost('10.0.0.9', net);
+    startRsyslog(host, 'module(load="imudp")\ninput(type="imudp" port="514")\n$RepeatedMsgReduction on\n$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat\n*.* /var/log/x.log');
+    for (const text of ['same', 'same', 'same', 'same', 'different']) client.network.sendDatagram(host.address, 514, new TextEncoder().encode(MSG(text)));
     expect(read(host, '/var/log/x.log')).toEqual([
       'Oct 19 12:00:01 ubuntu alice: same',
       'Oct 19 12:00:01 ubuntu alice: message repeated 3 times: [ same]',

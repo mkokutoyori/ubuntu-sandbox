@@ -46,7 +46,7 @@ export function runMkfifo(ctx: ShellContext, args: readonly string[]): Coreutils
     const parent = path.parent().inode();
     if (parent === null) { fail('No such file or directory'); continue; }
     if (parent.type !== 'directory') { fail('Not a directory'); continue; }
-    if (ctx.uid !== 0 && !path.parent().isWritableDir()) { fail('Permission denied'); continue; }
+    if (!path.acceptsCreation()) { fail('Permission denied'); continue; }
     if (!ctx.vfs.createFifo(path.value, mode, ctx.uid, ctx.gid)) fail('No such file or directory');
   }
   return streams.result();

@@ -46,9 +46,9 @@ const write = (path: string, text: string) => server().executeCommand(`printf '%
 describe('le fichier installe', () => {
   it('commence comme celui d\'Ubuntu 22.04 et finit par l\'exemple Match', async () => {
     const text = await server().executeCommand('cat /etc/ssh/sshd_config');
-    expect(text.split('\n')[0]).toBe('# This is the sshd server system-wide configuration file.  See');
+    expect(text.split('\n').slice(0, 2)).toEqual(['', '# This is the sshd server system-wide configuration file.  See']);
     expect(text).toContain('# This sshd was compiled with PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games');
-    expect(text.trimEnd().split('\n').at(-1)).toBe('#       ForceCommand cvs server');
+    expect(text.trimEnd().split('\n').at(-1)).toBe('#\tForceCommand cvs server');
   });
 
   it('ne rend actives que les sept directives d\'Ubuntu, les autres sont des valeurs par defaut commentees', async () => {

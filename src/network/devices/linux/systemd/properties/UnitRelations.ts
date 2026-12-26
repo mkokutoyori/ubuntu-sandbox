@@ -24,10 +24,12 @@ export interface RelatedUnit {
 
 export class UnitRelations {
   private readonly referenced = new Set<string>();
+  private readonly withoutDefaults: ReadonlySet<string>;
   private readonly edges = new Map<string, Map<UnitRelation, Set<string>>>();
 
   constructor(units: Iterable<RelatedUnit>) {
     const related = [...units];
+    this.withoutDefaults = new Set(related.filter(({ settings }) => !settings.boolean('DefaultDependencies', true)).map(({ unit }) => fullUnitName(unit.name)));
     for (const each of related) this.declare(each);
     for (const each of related) this.addDefaultDependencies(each);
   }
@@ -69,16 +71,20 @@ export class UnitRelations {
   }
 
   private addDefaultDependencies(related: RelatedUnit): void {
-    const { unit, settings } = related;
+    const { unit, settings, requiredMounts } = related;
     const id = fullUnitName(unit.name);
     const type = unitSuffix(unit.name);
     if (type === 'service' || type === 'socket') this.addExecutionDependencies(id, related);
     if (type === 'service' && settings.has('Sockets')) for (const socket of settings.words('Sockets')) { this.link(id, 'Wants', socket); this.link(id, 'After', socket); }
-    if (!settings.boolean('DefaultDependencies', true)) return;
+    if (this.withoutDefaults.has(id)) return;
     if (type === 'target') this.orderAfterPulledUnits(id);
     else this.requireAfter(id, 'sysinit.target');
     if (type === 'service') this.link(id, 'After', 'basic.target');
     if (type === 'socket') this.link(id, 'Before', 'sockets.target');
+    if (type === 'path') {
+      this.link(id, 'Before', 'paths.target');
+      if (requiredMounts.length > 0) this.requireAfter(id, ROOT_MOUNT);
+    }
     if (type === 'timer') {
       this.link(id, 'Before', 'timers.target');
       if (settings.has('OnCalendar')) for (const target of ['time-sync.target', 'time-set.target']) this.link(id, 'After', target);
@@ -94,7 +100,7 @@ export class UnitRelations {
   }
 
   private orderAfterPulledUnits(id: string): void {
-    const ordered = new Set([...this.of(id, 'Before'), ...this.of(id, 'After')]);
+    const ordered = new Set([...this.of(id, 'Before'), ...this.of(id, 'After'), ...this.withoutDefaults]);
     for (const other of PULLED_BY_TARGETS.flatMap((kind) => this.of(id, kind))) if (!ordered.has(other)) this.link(id, 'After', other);
   }
 
@@ -108,6 +114,6 @@ export class UnitRelations {
       this.link(id, 'After', 'systemd-tmpfiles-setup.service');
     }
     if ([settings.text('StandardOutput', 'journal'), settings.text('StandardError')].some((stream) => LOGGED_OUTPUT.test(stream))) this.link(id, 'After', 'systemd-journald.socket');
-    if (settings.has('BusName')) this.requireAfter(id, 'dbus.socket');
+    if (settings.has('BusName') && settings.text('Type', 'dbus') === 'dbus') this.requireAfter(id, 'dbus.socket');
   }
 }

@@ -1,10 +1,8 @@
 /**
- * Les crochets NAT et le raccourci de l'ecouteur Oracle decident sur les MEMES faits que la chaine filter. Le lot precedent a appris a la
+ * Les crochets NAT decident sur les MEMES faits que la chaine filter. Le lot precedent a appris a la
  * regle `--syn`, `--tcp-flags`, `--tcp-option`, `--icmp-type`, `-f` a decider ; mais seul `firewallFilter` remplissait ces faits dans le
- * PacketInfo. Les quatre autres constructeurs (evaluateNat, evaluatePreRouting, evaluatePreRouting6, le raccourci
- * `firewallAcceptsInboundTcp`) en batissaient une version reduite, sans taille, sans drapeaux, sans type ICMP : une regle de la table nat
- * qui en portait un ne correspondait donc a RIEN, et un `-p tcp --syn --dport 1521 -j DROP` ne jetait plus la connexion que l'ecouteur
- * Oracle attend. Les compteurs de la table nat ajoutaient en outre 64 octets a chaque paquet, quelle que soit sa taille, et
+ * PacketInfo. Les trois autres constructeurs (evaluateNat, evaluatePreRouting, evaluatePreRouting6) en batissaient une version reduite, sans taille, sans drapeaux, sans type ICMP : une regle de la table nat
+ * qui en portait un ne correspondait donc a RIEN. Les compteurs de la table nat ajoutaient en outre 64 octets a chaque paquet, quelle que soit sa taille, et
  * l'evaluation NAT de la sortie UDP ne declarait pas celle du datagramme.
  *
  * Mesure de depart (a070e21d ; un LinuxPC, les crochets appeles comme le plan de donnees les appelle) :
@@ -12,17 +10,16 @@
  *     -t nat -A PREROUTING -p icmp --icmp-type echo-request -j DNAT ...          ->  un echo n'est pas traduit
  *     -t nat -A POSTROUTING -p tcp --syn -j MASQUERADE                            ->  un SYN n'est pas masquerade
  *     ip6tables -t nat -A PREROUTING -p tcp --syn ... -j REDIRECT                 ->  idem en IPv6
- *     iptables -A INPUT -p tcp --syn --dport 1521 -j DROP + firewallAcceptsInboundTcp  ->  la connexion passe
  *     compteur d'un paquet de 84 octets sur une regle nat                         ->  64 octets
  *     datagramme UDP de 100 octets, regle nat OUTPUT                              ->  64 octets
  *
  * Autorites : iptables 1.8.7 (la table nat evalue les memes extensions de protocole que la table filter, libxt_tcp.c et libipt_icmp.c) ;
  * noyau Linux 6.1 (xt_tcpudp, xt_icmp : une regle lit l'en-tete du paquet quelle que soit la table qui l'evalue).
  *
- * Discrimination : contre l'arbre sans le lot (sources remises a leur etat, sonde conservee), 12 des 15 cas tombent et 3 passent des deux
- * cotes : le TEMOIN (une regle sans critere de drapeau decide pareil pour un SYN et pour un ACK), la politique d'une chaine filter, qui
- * comptait deja les paquets qu'elle decide (non-regression : seule la chaine nat se trompait), et le SYN du raccourci de l'ecouteur qu'une
- * regle `-f` ne voit pas (le raccourci ne declarait aucun fragment : coincidence).
+ * Discrimination : contre l'arbre sans le lot (sources remises a leur etat, sonde conservee), les cas qui portent un fait du paquet tombent ; passent des deux
+ * cotes le TEMOIN (une regle sans critere de drapeau decide pareil pour un SYN et pour un ACK) et la politique d'une chaine filter, qui
+ * comptait deja les paquets qu'elle decide. Les trois cas du raccourci de l'ecouteur Oracle sont partis avec lui : la connexion passe
+ * desormais par un vrai SYN, que la chaine INPUT juge.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -136,32 +133,5 @@ describe('the NAT counters add the size of the packet, and the policy counts the
     await host.executeCommand('sudo iptables -t nat -A OUTPUT -p udp --dport 5353 -j DNAT --to-destination 10.0.0.2');
     host.sendUdpDatagram(new IPAddress('10.0.0.3'), 5353, 4000, 'x'.repeat(100), 100);
     expect(await host.executeCommand('sudo iptables -t nat -L OUTPUT -v -x -n')).toMatch(/^\s*1\s+128\s+DNAT\s+udp/m);
-  });
-});
-
-describe('the Oracle listener shortcut asks the INPUT chain about a SYN, not about a packet without flags', () => {
-  it('-p tcp --syn --dport 1521 -j DROP refuses the connection, ! --syn does not', async () => {
-    const host = new LinuxPC('H', 0, 0);
-    host.configureInterface('eth0', new IPAddress('10.0.0.1'), new SubnetMask('255.255.255.0'));
-    await host.executeCommand('sudo iptables -A INPUT -p tcp ! --syn --dport 1521 -j DROP');
-    expect(hooksOf(host).firewallAcceptsInboundTcp('10.0.0.9', '10.0.0.1', 1521)).toBe('accept');
-    await host.executeCommand('sudo iptables -F INPUT');
-    await host.executeCommand('sudo iptables -A INPUT -p tcp --syn --dport 1521 -j DROP');
-    expect(hooksOf(host).firewallAcceptsInboundTcp('10.0.0.9', '10.0.0.1', 1521)).toBe('drop');
-  });
-
-  it('the SYN it stands for is the first fragment of nothing : a -f rule does not see it', async () => {
-    const host = new LinuxPC('H', 0, 0);
-    host.configureInterface('eth0', new IPAddress('10.0.0.1'), new SubnetMask('255.255.255.0'));
-    await host.executeCommand('sudo iptables -A INPUT -f -j DROP');
-    expect(hooksOf(host).firewallAcceptsInboundTcp('10.0.0.9', '10.0.0.1', 1521)).toBe('accept');
-  });
-
-  it('the SYN it stands for is bare : 40 bytes of IP, no option', async () => {
-    const host = new LinuxPC('H', 0, 0);
-    host.configureInterface('eth0', new IPAddress('10.0.0.1'), new SubnetMask('255.255.255.0'));
-    await host.executeCommand('sudo iptables -A INPUT -p tcp --dport 1521 -j ACCEPT');
-    hooksOf(host).firewallAcceptsInboundTcp('10.0.0.9', '10.0.0.1', 1521);
-    expect(await host.executeCommand('sudo iptables -L INPUT -v -x -n')).toMatch(/^\s*1\s+40\s+ACCEPT\s+tcp/m);
   });
 });

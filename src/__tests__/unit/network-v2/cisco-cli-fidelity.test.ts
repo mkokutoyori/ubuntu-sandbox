@@ -208,7 +208,7 @@ describe('every view reports the same interface state', () => {
       out.split('\n').find(l => l.includes(needle)) ?? '';
     return {
       brief: line(String(await r.executeCommand('show ip interface brief')), IF),
-      description: line(String(await r.executeCommand('show interfaces description')), IF),
+      description: line(String(await r.executeCommand('show interfaces description')), 'Gi0/1'),
       interfaces: String(await r.executeCommand(`show interfaces ${IF}`)).split('\n')[0],
       controllers: String(await r.executeCommand('show controllers'))
         .split(`${IF} -`)[1]?.split('\n')[2] ?? '',

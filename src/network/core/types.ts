@@ -1292,42 +1292,6 @@ export interface AHPacket extends NetworkPdu {
   innerPacket: IPv4Packet;
 }
 
-// ─── Simplified IKE negotiation payload (simulation-internal) ────────
-
-/**
- * IKESimMessage — carried inside UDP/500 packets for IKE simulation.
- * Not a real IKE PDU — collapses the multi-message IKE exchange into 2 messages.
- */
-export interface IKESimMessage extends NetworkPdu {
-  type: 'ike-sim';
-  phase: 1 | 2;
-  direction: 'request' | 'response';
-  // Phase 1 — ISAKMP policy proposals
-  isakmpPolicies?: Array<{
-    encryption: string; hash: string; auth: string; group: number; lifetime: number;
-  }>;
-  psk?: string;  // Pre-shared key (plaintext in simulation)
-  natKeepalive?: number;
-  ikev2?: boolean;   // IKEv2 negotiation
-  ikev2Proposals?: Array<{
-    encryption: string[]; integrity: string[]; group: number[];
-  }>;
-  // Phase 2 — transform set proposals
-  transformSets?: Array<{
-    transforms: string[]; mode: 'tunnel' | 'transport';
-  }>;
-  pfsGroup?: string;
-  saLifetime?: number;
-  // Response fields
-  success?: boolean;
-  errorReason?: string;
-  chosenPolicyIdx?: number;
-  chosenTransformIdx?: number;
-  initiatorSpiIn?: number;   // SPI for traffic: responder → initiator
-  responderSpiIn?: number;   // SPI for traffic: initiator → responder
-  natDetected?: boolean;
-}
-
 // ═══════════════════════════════════════════════════════════════════════
 // IPv6 Protocol Stack (RFC 8200, RFC 4443, RFC 4861)
 // ═══════════════════════════════════════════════════════════════════════
@@ -1489,6 +1453,7 @@ export interface ICMPv6Packet extends NetworkPdu {
   sequence?: number;
   /** For echo request/reply: data size */
   dataSize?: number;
+  data?: readonly number[];
   /** For Packet Too Big: MTU that should be used */
   mtu?: number;
   pointer?: number;
@@ -1623,7 +1588,7 @@ export type NDPMessage =
 /**
  * Create an ICMPv6 Echo Request packet.
  */
-export function createICMPv6EchoRequest(id: number, sequence: number, dataSize: number = 56): ICMPv6Packet {
+export function createICMPv6EchoRequest(id: number, sequence: number, dataSize: number = 56, data?: readonly number[]): ICMPv6Packet {
   return {
     type: 'icmpv6',
     icmpType: 'echo-request',
@@ -1631,13 +1596,14 @@ export function createICMPv6EchoRequest(id: number, sequence: number, dataSize: 
     id,
     sequence,
     dataSize,
+    ...(data === undefined ? {} : { data }),
   };
 }
 
 /**
  * Create an ICMPv6 Echo Reply packet.
  */
-export function createICMPv6EchoReply(id: number, sequence: number, dataSize: number = 56): ICMPv6Packet {
+export function createICMPv6EchoReply(id: number, sequence: number, dataSize: number = 56, data?: readonly number[]): ICMPv6Packet {
   return {
     type: 'icmpv6',
     icmpType: 'echo-reply',
@@ -1645,6 +1611,7 @@ export function createICMPv6EchoReply(id: number, sequence: number, dataSize: nu
     id,
     sequence,
     dataSize,
+    ...(data === undefined ? {} : { data }),
   };
 }
 

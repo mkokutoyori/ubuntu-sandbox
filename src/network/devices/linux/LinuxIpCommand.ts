@@ -7,6 +7,8 @@
  * Error messages and output match real iproute2 behavior.
  */
 
+import { RoutingTableNames } from './network/RoutingTableNames';
+import { executeIpXfrm, type IpXfrmContext } from './xfrm/IpXfrmCommand';
 import { DEFAULT_QDISC_FALLBACK } from './LinuxIpv4Settings';
 import { findHostByAddress } from './network/HostLookup';
 import {
@@ -152,6 +154,7 @@ export interface IpNetworkContext {
    */
   getLocalDevice?(): object | null;
   getInterfaceNames(): string[];
+  routingTableNames?(): RoutingTableNames;
   getInterfaceInfo(name: string): IpInterfaceInfo | null;
   /** Stable ifindex for an interface, assigned once, never recomputed from list position. */
   getIfIndex(name: string): number;
@@ -207,7 +210,7 @@ export interface IpNetworkContext {
   rule?: IpRuleContext;
   resolveRouteWithRules(
     dest: IPAddress, from: IPAddress | null,
-  ): { iface: string; nextHopIP: string; table: number } | null;
+  ): { iface: string; nextHopIP: string; table: number; source?: string } | null;
   routeLookupFacts?(dest: IPAddress): { local: boolean; uid: number; exception: RouteException | null };
   flushRouteCache?(): string;
   /** Optional network namespace CRUD for ip netns (list/add/del only — exec is handled upstream) */
@@ -242,40 +245,6 @@ export interface IpRuleContext {
   addRule(rule: Omit<IpRuleInfo, 'priority'> & { priority?: number }): string;
   removeRule(priority: number): string;
   listRules(): IpRuleInfo[];
-}
-
-// ─── XFRM types (Linux kernel IPsec transform framework) ────────────
-
-export interface XfrmState {
-  src: string;
-  dst: string;
-  proto: 'esp' | 'ah' | 'comp';
-  spi: string;         // hex string, e.g. "0xc0ffeee1"
-  mode: 'tunnel' | 'transport';
-  encAlg?: string;      // e.g. "aes", "3des"
-  encKey?: string;
-  authAlg?: string;     // e.g. "hmac(sha256)"
-  authKey?: string;
-  reqid?: number;
-  replayWindow?: number;
-}
-
-export interface XfrmPolicy {
-  src: string;          // e.g. "10.0.0.0/24"
-  dst: string;          // e.g. "10.0.1.0/24"
-  dir: 'in' | 'out' | 'fwd';
-  action: 'allow' | 'block';
-  priority?: number;
-  tmplSrc?: string;
-  tmplDst?: string;
-  tmplProto?: 'esp' | 'ah' | 'comp';
-  tmplMode?: 'tunnel' | 'transport';
-  tmplReqid?: number;
-}
-
-export interface IpXfrmContext {
-  states: XfrmState[];
-  policies: XfrmPolicy[];
 }
 
 // ─── Help Text ──────────────────────────────────────────────────────
@@ -501,7 +470,8 @@ export function executeIpCommand(
 
     case 'xfrm':
     case 'x':
-      return ipXfrm(ctx, subArgs);
+      return ctx.xfrm === undefined ? 'RTNETLINK answers: Operation not supported'
+        : executeIpXfrm(ctx.xfrm, { stats, oneline }, subArgs).output;
 
     case 'tunnel':
     case 'tunl':
@@ -680,7 +650,7 @@ function scopeIpv4(ip: string | null): string {
  * `state UNKNOWN` à l'une et `state UP` à l'autre pour `lo`, au même
  * instant. Une seule règle, deux vues.
  */
-function formeLien(info: IpInterfaceInfo): { state: string; qdisc: string; qlen: string } {
+export function formeLien(info: IpInterfaceInfo): { state: string; qdisc: string; qlen: string } {
   return {
     // `UNKNOWN` est l'état d'une interface dont la porteuse n'est pas
     // une question : c'est ce que `lo` et une `dummy` affichent sur une
@@ -1335,7 +1305,20 @@ function parseTableArg(args: string[]): number | undefined {
   return isNaN(id) ? undefined : id;
 }
 
-function ipRoute(ctx: IpNetworkContext, args: string[], opts: IpOutputOptions): string {
+const tableNamesOf = (ctx: IpNetworkContext): RoutingTableNames => ctx.routingTableNames?.() ?? RoutingTableNames.builtIn;
+
+function withNumericTable(ctx: IpNetworkContext, args: readonly string[]): string[] | string {
+  const at = args.indexOf('table') + 1;
+  const listing = args[0] === 'show' || args[0] === 'list' || args[0] === 'flush';
+  if (at === 0 || args[at] === undefined || (listing && ['all', 'cache'].includes(args[at]))) return [...args];
+  const id = tableNamesOf(ctx).idOf(args[at]);
+  if (id === null) return `Error: argument "${args[at]}" is wrong: ${listing ? 'table id value is invalid' : '"table" value is invalid'}`;
+  return [...args.slice(0, at), String(id), ...args.slice(at + 1)];
+}
+
+function ipRoute(ctx: IpNetworkContext, typed: string[], opts: IpOutputOptions): string {
+  const args = withNumericTable(ctx, typed);
+  if (typeof args === 'string') return args;
   if (args.length === 0 || args[0] === 'show' || args[0] === 'list') {
     return ipRouteShow(ctx, args.slice(args[0] === 'show' || args[0] === 'list' ? 1 : 0), opts);
   }
@@ -1839,8 +1822,8 @@ function ipRouteGet(ctx: IpNetworkContext, args: string[]): string {
   const resolved = ctx.resolveRouteWithRules(destAddr, fromAddr);
   if (!resolved) return 'RTNETLINK answers: Network is unreachable';
   const via = resolved.nextHopIP === dest ? '' : `via ${resolved.nextHopIP} `;
-  const table = resolved.table !== 254 ? `table ${resolved.table} ` : '';
-  const prefSrc = ctx.getInterfaceInfo(resolved.iface)?.ip;
+  const table = resolved.table !== 254 ? `table ${tableNamesOf(ctx).nameOf(resolved.table)} ` : '';
+  const prefSrc = resolved.source ?? ctx.getInterfaceInfo(resolved.iface)?.ip;
   const src = !fromAddr && prefSrc ? `src ${prefSrc} ` : '';
   return `${dest} ${from}${via}dev ${resolved.iface} ${table}${src}uid ${facts.uid} \n    cache ${routeCacheLine(facts.exception)}`;
 }
@@ -2056,8 +2039,6 @@ const IP_RULE_HELP = `Usage: ip rule { add | del } SELECTOR ACTION
 SELECTOR := [ from PREFIX ] [ to PREFIX ] [ priority PRIORITY ]
 ACTION := table TABLE_ID`;
 
-const TABLE_NAMES: Record<number, string> = { 255: 'local', 254: 'main', 253: 'default' };
-
 function ipRule(ctx: IpNetworkContext, args: string[]): string {
   if (args.length === 0 || args[0] === 'show' || args[0] === 'list') return ipRuleShow(ctx);
   if (args[0] === 'add') return ipRuleAdd(ctx, args.slice(1));
@@ -2068,14 +2049,14 @@ function ipRule(ctx: IpNetworkContext, args: string[]): string {
 
 type IpRuleSpec = Partial<IpRuleInfo>;
 
-function parseRuleSpec(args: string[]): IpRuleSpec | string {
+function parseRuleSpec(ctx: IpNetworkContext, args: string[]): IpRuleSpec | string {
   const spec: IpRuleSpec = {};
   for (let i = 0; i < args.length; i++) {
     const word = args[i];
     if (word === 'not') { spec.inverted = true; continue; }
     const value = args[++i];
     if (value === undefined) return 'Command line is not complete. Try option "help"';
-    if (word === 'from' || word === 'to') { if (value !== 'all' && value !== 'any') spec[word] = value; }
+    if (word === 'from' || word === 'to') { if (value !== 'all' && value !== 'any') spec[word] = value.includes('/') ? value : `${value}/32`; }
     else if (word === 'priority' || word === 'preference' || word === 'pref' || word === 'order') {
       if (!/^\d+$/.test(value)) return `Error: argument "${value}" is wrong: preference value is invalid`;
       spec.priority = Number(value);
@@ -2084,9 +2065,9 @@ function parseRuleSpec(args: string[]): IpRuleSpec | string {
       if (!Number.isInteger(mark) || mark < 0) return `Error: argument "${value}" is wrong: fwmark value is invalid`;
       spec.fwmark = mark;
     } else if (word === 'table' || word === 'lookup') {
-      const table = Object.keys(TABLE_NAMES).find((id) => TABLE_NAMES[Number(id)] === value) ?? value;
-      if (!/^\d+$/.test(table)) return `Error: argument "${value}" is wrong: invalid table ID`;
-      spec.table = Number(table);
+      const table = tableNamesOf(ctx).idOf(value);
+      if (table === null) return `Error: argument "${value}" is wrong: invalid table ID`;
+      spec.table = table;
     } else if (word === 'suppress_prefixlength' || word === 'sup_pl') {
       if (!/^\d+$/.test(value)) return `Error: argument "${value}" is wrong: suppress_prefixlength value is invalid`;
       spec.suppressPrefixLength = Number(value);
@@ -2098,7 +2079,7 @@ function parseRuleSpec(args: string[]): IpRuleSpec | string {
 function ipRuleAdd(ctx: IpNetworkContext, args: string[]): string {
   const rule = ctx.rule;
   if (!rule) return 'RTNETLINK answers: Operation not supported';
-  const spec = parseRuleSpec(args);
+  const spec = parseRuleSpec(ctx, args);
   if (typeof spec === 'string') return spec;
   return rule.addRule({ ...spec, table: spec.table ?? 254 });
 }
@@ -2106,22 +2087,24 @@ function ipRuleAdd(ctx: IpNetworkContext, args: string[]): string {
 function ipRuleDel(ctx: IpNetworkContext, args: string[]): string {
   const rule = ctx.rule;
   if (!rule) return 'RTNETLINK answers: Operation not supported';
-  const spec = parseRuleSpec(args);
+  const spec = parseRuleSpec(ctx, args);
   if (typeof spec === 'string') return spec;
   const wanted = Object.entries(spec) as [keyof IpRuleInfo, unknown][];
   const found = rule.listRules().find((entry) => entry.priority !== 0 && wanted.every(([key, value]) => entry[key] === value));
   return found === undefined ? 'RTNETLINK answers: No such file or directory' : rule.removeRule(found.priority);
 }
 
+const withoutHostLength = (prefix: string): string => prefix.replace(/\/32$/, '');
+
 function ipRuleShow(ctx: IpNetworkContext): string {
   const rule = ctx.rule;
   if (!rule) return '';
   return rule.listRules().map(r => {
-    const from = r.from ? `from ${r.from}` : 'from all';
-    const to = r.to ? ` to ${r.to}` : '';
+    const from = r.from ? `from ${withoutHostLength(r.from)}` : 'from all';
+    const to = r.to ? ` to ${withoutHostLength(r.to)}` : '';
     const mark = r.fwmark === undefined ? '' : ` fwmark 0x${r.fwmark.toString(16)}`;
     const suppressed = r.suppressPrefixLength === undefined ? '' : ` suppress_prefixlength ${r.suppressPrefixLength}`;
-    const tableName = TABLE_NAMES[r.table] ?? String(r.table);
+    const tableName = tableNamesOf(ctx).nameOf(r.table);
     return `${r.priority}:\t${r.inverted ? 'not ' : ''}${from}${to}${mark} lookup ${tableName}${suppressed}`;
   }).join('\n');
 }
@@ -2209,245 +2192,4 @@ function ipNetns(ctx: IpNetworkContext, args: string[]): string {
     default:
       return `Command "${args[0]}" is unknown, try "ip netns help".`;
   }
-}
-
-// ─── ip xfrm ────────────────────────────────────────────────────────
-
-const IP_XFRM_HELP = `Usage: ip xfrm XFRM-OBJECT { COMMAND | help }
-where  XFRM-OBJECT := state | policy | monitor`;
-
-const IP_XFRM_STATE_HELP = `Usage: ip xfrm state { add | update | allocspi | delete | get | deleteall | list | flush | count } [ID] [XFRM-LIST]
-ID := [ src ADDR ] [ dst ADDR ] [ proto XFRM-PROTO ] [ spi SPI ]
-XFRM-PROTO := esp | ah | comp
-XFRM-LIST := [ XFRM-LIST ] XFRM-INFO
-XFRM-INFO := [ mode MODE ] [ reqid REQID ] [ flag FLAG-LIST ]
-             [ enc-alg ALGO [ enc-key KEY ] ] [ auth-alg ALGO [ auth-key KEY ] ]
-MODE := transport | tunnel`;
-
-const IP_XFRM_POLICY_HELP = `Usage: ip xfrm policy { add | update | delete | deleteall | get | list | flush | count } [ SELECTOR ] [ dir DIR ] [ OPTS ]
-SELECTOR := [ src ADDR[/PLEN] ] [ dst ADDR[/PLEN] ]
-DIR := in | out | fwd
-OPTS := [ action ACTION ] [ priority PRIORITY ]
-        [ tmpl src ADDR dst ADDR [ proto PROTO ] [ mode MODE ] [ reqid REQID ] ]
-ACTION := allow | block`;
-
-function ipXfrm(ctx: IpNetworkContext, args: string[]): string {
-  if (args.length === 0 || args[0] === 'help') return IP_XFRM_HELP;
-
-  const xfrm = ctx.xfrm;
-  if (!xfrm) return 'RTNETLINK answers: Operation not supported';
-
-  switch (args[0]) {
-    case 'state':
-    case 'sta':
-      return ipXfrmState(xfrm, args.slice(1));
-    case 'policy':
-    case 'pol':
-      return ipXfrmPolicy(xfrm, args.slice(1));
-    case 'monitor':
-      return ''; // no-op in simulator
-    default:
-      return `Object "${args[0]}" is unknown, try "ip xfrm help".`;
-  }
-}
-
-function ipXfrmState(xfrm: IpXfrmContext, args: string[]): string {
-  if (args.length === 0 || args[0] === 'help') return IP_XFRM_STATE_HELP;
-
-  switch (args[0]) {
-    case 'add':
-    case 'update':
-      return xfrmStateAdd(xfrm, args.slice(1));
-    case 'list':
-    case 'ls':
-    case 'show':
-      return xfrmStateList(xfrm);
-    case 'delete':
-    case 'del':
-      return xfrmStateDel(xfrm, args.slice(1));
-    case 'deleteall':
-      xfrm.states.length = 0;
-      return '';
-    case 'flush':
-      xfrm.states.length = 0;
-      return '';
-    case 'count':
-      return `${xfrm.states.length}`;
-    default:
-      return IP_XFRM_STATE_HELP;
-  }
-}
-
-function xfrmStateAdd(xfrm: IpXfrmContext, args: string[]): string {
-  const state: XfrmState = {
-    src: '0.0.0.0', dst: '0.0.0.0', proto: 'esp',
-    spi: '0x0', mode: 'tunnel',
-  };
-
-  for (let i = 0; i < args.length; i++) {
-    switch (args[i]) {
-      case 'src':   state.src = args[++i] || '0.0.0.0'; break;
-      case 'dst':   state.dst = args[++i] || '0.0.0.0'; break;
-      case 'proto': state.proto = (args[++i] || 'esp') as 'esp' | 'ah' | 'comp'; break;
-      case 'spi':   state.spi = args[++i] || '0x0'; break;
-      case 'mode':  state.mode = (args[++i] || 'tunnel') as 'tunnel' | 'transport'; break;
-      case 'reqid': state.reqid = parseInt(args[++i] || '0', 10); break;
-      case 'replay-window': state.replayWindow = parseInt(args[++i] || '0', 10); break;
-      case 'enc':
-      case 'enc-alg':
-        state.encAlg = args[++i] || '';
-        if (i + 1 < args.length && !args[i + 1].startsWith('-') && !['src', 'dst', 'proto', 'spi', 'mode', 'reqid', 'auth', 'auth-alg', 'enc', 'enc-alg', 'replay-window'].includes(args[i + 1])) {
-          state.encKey = args[++i];
-        }
-        break;
-      case 'auth':
-      case 'auth-alg':
-        state.authAlg = args[++i] || '';
-        if (i + 1 < args.length && !args[i + 1].startsWith('-') && !['src', 'dst', 'proto', 'spi', 'mode', 'reqid', 'auth', 'auth-alg', 'enc', 'enc-alg', 'replay-window'].includes(args[i + 1])) {
-          state.authKey = args[++i];
-        }
-        break;
-    }
-  }
-
-  // Remove existing state with same src/dst/proto/spi
-  const idx = xfrm.states.findIndex(s => s.src === state.src && s.dst === state.dst && s.proto === state.proto && s.spi === state.spi);
-  if (idx >= 0) xfrm.states[idx] = state;
-  else xfrm.states.push(state);
-  return '';
-}
-
-function xfrmStateList(xfrm: IpXfrmContext): string {
-  if (xfrm.states.length === 0) return '';
-  const lines: string[] = [];
-  for (const s of xfrm.states) {
-    lines.push(`src ${s.src} dst ${s.dst}`);
-    lines.push(`\tproto ${s.proto} spi ${s.spi} reqid ${s.reqid ?? 0} mode ${s.mode}`);
-    lines.push(`\treplay-window ${s.replayWindow ?? 0}`);
-    if (s.authAlg) {
-      lines.push(`\tauth ${s.authAlg} ${s.authKey ? s.authKey.slice(0, 8) + '...' : '(key omitted)'}`);
-    }
-    if (s.encAlg) {
-      lines.push(`\tenc ${s.encAlg} ${s.encKey ? s.encKey.slice(0, 8) + '...' : '(key omitted)'}`);
-    }
-  }
-  return lines.join('\n');
-}
-
-function xfrmStateDel(xfrm: IpXfrmContext, args: string[]): string {
-  let src = '', dst = '', proto = '', spi = '';
-  for (let i = 0; i < args.length; i++) {
-    switch (args[i]) {
-      case 'src':   src = args[++i] || ''; break;
-      case 'dst':   dst = args[++i] || ''; break;
-      case 'proto': proto = args[++i] || ''; break;
-      case 'spi':   spi = args[++i] || ''; break;
-    }
-  }
-  const idx = xfrm.states.findIndex(s =>
-    (!src || s.src === src) && (!dst || s.dst === dst) &&
-    (!proto || s.proto === proto) && (!spi || s.spi === spi));
-  if (idx >= 0) {
-    xfrm.states.splice(idx, 1);
-    return '';
-  }
-  return 'RTNETLINK answers: No such file or directory';
-}
-
-function ipXfrmPolicy(xfrm: IpXfrmContext, args: string[]): string {
-  if (args.length === 0 || args[0] === 'help') return IP_XFRM_POLICY_HELP;
-
-  switch (args[0]) {
-    case 'add':
-    case 'update':
-      return xfrmPolicyAdd(xfrm, args.slice(1));
-    case 'list':
-    case 'ls':
-    case 'show':
-      return xfrmPolicyList(xfrm);
-    case 'delete':
-    case 'del':
-      return xfrmPolicyDel(xfrm, args.slice(1));
-    case 'deleteall':
-      xfrm.policies.length = 0;
-      return '';
-    case 'flush':
-      xfrm.policies.length = 0;
-      return '';
-    case 'count':
-      return `${xfrm.policies.length}`;
-    default:
-      return IP_XFRM_POLICY_HELP;
-  }
-}
-
-function xfrmPolicyAdd(xfrm: IpXfrmContext, args: string[]): string {
-  const policy: XfrmPolicy = {
-    src: '0.0.0.0/0', dst: '0.0.0.0/0', dir: 'out', action: 'allow',
-  };
-
-  let inTmpl = false;
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === 'tmpl') {
-      inTmpl = true;
-      continue;
-    }
-    if (inTmpl) {
-      switch (args[i]) {
-        case 'src':   policy.tmplSrc = args[++i] || ''; break;
-        case 'dst':   policy.tmplDst = args[++i] || ''; break;
-        case 'proto': policy.tmplProto = (args[++i] || 'esp') as 'esp' | 'ah' | 'comp'; break;
-        case 'mode':  policy.tmplMode = (args[++i] || 'tunnel') as 'tunnel' | 'transport'; break;
-        case 'reqid': policy.tmplReqid = parseInt(args[++i] || '0', 10); break;
-        default:
-          // If we hit a non-tmpl keyword, leave tmpl mode
-          inTmpl = false;
-          i--; // re-process this arg
-          break;
-      }
-    } else {
-      switch (args[i]) {
-        case 'src':      policy.src = args[++i] || '0.0.0.0/0'; break;
-        case 'dst':      policy.dst = args[++i] || '0.0.0.0/0'; break;
-        case 'dir':      policy.dir = (args[++i] || 'out') as 'in' | 'out' | 'fwd'; break;
-        case 'action':   policy.action = (args[++i] || 'allow') as 'allow' | 'block'; break;
-        case 'priority': policy.priority = parseInt(args[++i] || '0', 10); break;
-      }
-    }
-  }
-
-  xfrm.policies.push(policy);
-  return '';
-}
-
-function xfrmPolicyList(xfrm: IpXfrmContext): string {
-  if (xfrm.policies.length === 0) return '';
-  const lines: string[] = [];
-  for (const p of xfrm.policies) {
-    lines.push(`src ${p.src} dst ${p.dst}`);
-    lines.push(`\tdir ${p.dir} action ${p.action}${p.priority !== undefined ? ` priority ${p.priority}` : ''}`);
-    if (p.tmplSrc || p.tmplDst) {
-      lines.push(`\ttmpl src ${p.tmplSrc || '0.0.0.0'} dst ${p.tmplDst || '0.0.0.0'}`);
-      lines.push(`\t\tproto ${p.tmplProto || 'esp'} mode ${p.tmplMode || 'tunnel'} reqid ${p.tmplReqid ?? 0}`);
-    }
-  }
-  return lines.join('\n');
-}
-
-function xfrmPolicyDel(xfrm: IpXfrmContext, args: string[]): string {
-  let src = '', dst = '', dir = '';
-  for (let i = 0; i < args.length; i++) {
-    switch (args[i]) {
-      case 'src': src = args[++i] || ''; break;
-      case 'dst': dst = args[++i] || ''; break;
-      case 'dir': dir = args[++i] || ''; break;
-    }
-  }
-  const idx = xfrm.policies.findIndex(p =>
-    (!src || p.src === src) && (!dst || p.dst === dst) && (!dir || p.dir === dir));
-  if (idx >= 0) {
-    xfrm.policies.splice(idx, 1);
-    return '';
-  }
-  return 'RTNETLINK answers: No such file or directory';
 }

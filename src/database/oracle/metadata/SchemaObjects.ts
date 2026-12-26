@@ -2,7 +2,7 @@ import type { OracleDatabase } from '../OracleDatabase';
 import type { DictionaryObjectType } from './DictionaryDdl';
 
 export type SchemaObjectKind = Extract<DictionaryObjectType,
-  'VIEW' | 'SEQUENCE' | 'INDEX' | 'SYNONYM' | 'TRIGGER' | 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'PACKAGE_BODY'>;
+  'CLUSTER' | 'VIEW' | 'SEQUENCE' | 'INDEX' | 'SYNONYM' | 'TRIGGER' | 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'PACKAGE_BODY'>;
 
 export interface SchemaObjectRef {
   kind: SchemaObjectKind;
@@ -13,6 +13,7 @@ export interface SchemaObjectRef {
 export function listSchemaObjects(db: OracleDatabase): SchemaObjectRef[] {
   const refs: SchemaObjectRef[] = [];
   for (const v of db.storage.getAllViews()) refs.push({ kind: 'VIEW', owner: v.schema, name: v.name });
+  for (const cluster of db.storage.getAllClusters()) refs.push({ kind: 'CLUSTER', owner: cluster.schema, name: cluster.name });
   for (const { schema, sequence } of db.storage.getAllSequences()) refs.push({ kind: 'SEQUENCE', owner: schema, name: sequence.name });
   for (const schema of db.storage.getSchemas()) {
     for (const i of db.storage.getIndexes(schema)) refs.push({ kind: 'INDEX', owner: schema, name: i.name });

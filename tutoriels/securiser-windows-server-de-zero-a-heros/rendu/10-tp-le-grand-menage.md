@@ -102,10 +102,10 @@ PS C:\> Add-LocalGroupMember -Group Comptables -Member sophie
 PS C:\> Get-LocalUser -Name paul,sophie | Format-Table Name,Enabled,SID
 Name   Enabled SID
 ----   ------- ---
-paul   False   S-1-5-21-3623811015-3361044348-30300820-1007
-sophie True    S-1-5-21-3623811015-3361044348-30300820-1012
+paul     False S-1-5-21-3623811015-3361044348-30300820-1007
+sophie    True S-1-5-21-3623811015-3361044348-30300820-1012
 PS C:\> net user sophie | Select-String "Local Group"
-Local Group Memberships      *Users  *Comptables
+Local Group Memberships      *Users                *Comptables
 ```
 
 Sophie est membre de `Users` et de `Comptables`, et de rien d'autre : pas d'administration pour une comptable. Regardez aussi son SID, et comparez-le à celui de Paul : le **RID** de Sophie est neuf. Windows ne redonne jamais un RID déjà servi, pas même celui du `stagiaire` supprimé au chapitre 5 ; sans cela, le nouveau venu hériterait en silence de tous les droits accordés à l'ancien.

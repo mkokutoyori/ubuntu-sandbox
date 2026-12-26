@@ -166,7 +166,7 @@ Deux nuits passent…
 
 {{step:ch22-matin}}
 
-À sept heures et quelques secondes, l'alerte est là. Au passage, les règles de la première question ont fait leur travail : les journaux par sujet ont tourné leur page, tandis que `securite.log`, mensuel, attend son tour. Voilà d'ailleurs pourquoi `alertes.log` est si court ce matin.
+À sept heures précises, l'alerte est là. Au passage, les règles de la première question ont fait leur travail : les journaux par sujet ont tourné leur page, tandis que `securite.log`, mensuel, attend son tour. Voilà d'ailleurs pourquoi `alertes.log` est si court ce matin.
 
 N'oublions pas de rendre la parole à la boutique :
 

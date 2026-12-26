@@ -105,9 +105,9 @@ describe('niveau de sécurité (ssl_cert.c)', () => {
     expect(client.result).toBe('success');
   });
 
-  it('au niveau 3, 1.0 n\'est plus offert : le client échoue avant d\'écrire (protocol_version)', () => {
+  it('au niveau 3, 1.0 n\'est plus offert : le client n\'envoie que l\'alerte protocol_version, comme tls_setup_handshake', () => {
     const { client } = lab({ versions: ['1.0'], cipherList: 'DEFAULT:@SECLEVEL=3' }, {});
-    expect(client.start()).toEqual([]);
+    expect(client.start().map(({ contentType, fragment }) => [contentType, ...fragment])).toEqual([['alert', 2, 70]]);
     expect(client.lastAlert?.description).toBe('protocol_version');
   });
 

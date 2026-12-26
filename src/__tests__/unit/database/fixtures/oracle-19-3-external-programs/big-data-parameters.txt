@@ -1,0 +1,228 @@
+
+
+Directory created.
+
+
+Table created.
+
+## separator
+
+    ROWNUM         ID NOM        C
+---------- ---------- ---------- ---
+         1          1 un;x       a
+         2          2 NUL        b
+
+
+Table altered.
+
+## nulldefinedas
+
+    ROWNUM         ID NOM        C
+---------- ---------- ---------- ---
+         1          1 'un        x'
+         2          2 ~          b
+
+
+Table altered.
+
+## spaces
+
+    ROWNUM         ID NOM        C
+---------- ---------- ---------- ---
+         1          1 'un        x'
+         2          2 NUL        b
+
+
+Table altered.
+
+## textfile with a quote character
+
+    ROWNUM         ID NOM        C
+---------- ---------- ---------- ---
+         1          1 un;x       a
+         2          2 NUL        b
+
+
+Table altered.
+
+## two characters
+select rownum, id, nom, c from zb
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-11505: invalid value "';;'" specified for access parameter "com.oracle.bigdata.csv.rowformat.fields.terminator"
+
+
+
+Table altered.
+
+## loader words
+select rownum, id, nom, c from zb
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-11507: missing separator at offset 7 in line "fields "
+
+
+
+Table altered.
+
+## upper
+
+    ROWNUM         ID NOM        C
+---------- ---------- ---------- ---
+         1 ~          ~          ~
+         2 ~          ~          ~
+
+
+Table altered.
+
+## parquet
+select rownum, id, nom, c from zb
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-13001: unable to read parquet file: Not a Parquet file
+
+
+
+Table altered.
+
+## orc
+select rownum, id, nom, c from zb
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-04084: unknown reader orc specified
+
+
+
+Table altered.
+
+## avro
+select rownum, id, nom, c from zb
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-13013: unable to read Avro file: Not an Avro file
+
+
+
+Table altered.
+
+## empty
+select rownum, id, nom, c from zb
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-11510: missing value at offset 30 in line "com.oracle.bigdata.fileformat="
+
+
+
+Table altered.
+
+## no value
+
+    ROWNUM         ID NOM        C
+---------- ---------- ---------- ---
+         1 ~          ~          ~
+         2 ~          ~          ~
+
+
+Table altered.
+
+## crlf
+
+    ROWNUM         ID
+---------- ----------
+DUMP(NOM)
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+C
+---
+         1          9
+Typ=1 Len=4: 110,101,117,102
+~
+
+         2          8
+Typ=1 Len=4: 104,117,105,116
+~
+
+
+
+Table created.
+
+## dates
+
+        ID D                   T
+---------- ------------------- ---------------------------------------------------------------------------
+         1 0001-01-20 00:00:00 02-JAN-20 12.00.00.000000 AM
+         2 ~                   ~
+         3 2020-01-02 10:11:12 02-JAN-20 10.11.12.500000 AM
+         4 2020-01-02 00:00:00 ~
+         5 2020-01-02 00:00:00 ~
+
+
+Table altered.
+
+## two files
+
+        ID D                   T
+---------- ------------------- ---------------------------------------------------------------------------
+         1 0001-01-20 00:00:00 02-JAN-20 12.00.00.000000 AM
+         2 ~                   ~
+         3 2020-01-02 10:11:12 02-JAN-20 10.11.12.500000 AM
+         4 2020-01-02 00:00:00 ~
+         5 2020-01-02 00:00:00 ~
+~          ~                   ~
+~          ~                   ~
+
+7 rows selected.
+
+
+DBMS_METADATA.GET_DDL('TABLE','ZD2')
+--------------------------------------------------------------------------------
+
+  CREATE TABLE "SYS"."ZD2"
+   (	"ID" NUMBER,
+	"D" DATE,
+	"T" TIMESTAMP (6)
+   )
+   ORGANIZATION EXTERNAL
+    ( TYPE ORACLE_BIGDATA
+      DEFAULT DIRECTORY "ZD"
+
+      LOCATION
+       ( 'd.csv',
+         'a.csv'
+       )
+    )
+   REJECT LIMIT 0
+
+
+
+TYPE_NAME                                                                                                                        ACCESS_
+-------------------------------------------------------------------------------------------------------------------------------- -------
+ACCESS_PARAMETERS
+--------------------------------------------------------------------------------
+ORACLE_BIGDATA                                                                                                                   CLOB
+com.oracle.bigdata.fileformat=csv
+
+ORACLE_BIGDATA                                                                                                                   CLOB
+~
+
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+Directory dropped.
+

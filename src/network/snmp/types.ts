@@ -1,3 +1,4 @@
+import type { UsmSecurityLevel } from './v3/SnmpV3Message';
 import type { MibViewEntry } from './mibView';
 import type { NetworkPdu } from '@/network/core/NetworkPdu';
 import type { PortNumber } from '@/network/core/ports/PortNumber';
@@ -120,6 +121,7 @@ export interface SnmpTrapHost {
   ip: string;
   community: string;
   port: number;
+  securityLevel?: UsmSecurityLevel;
 }
 
 export interface SnmpAgentConfig {

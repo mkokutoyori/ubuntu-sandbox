@@ -11,8 +11,9 @@ registerView({
   name: 'DBA_FREE_SPACE',
   comment: 'Free extents',
   query({ storage }) {
+    const unreadable = new Set(storage.numberedDatafiles().filter(({ tablespace, entry }) => tablespace.status === 'OFFLINE' || entry.offline === true).map(({ fileNo }) => fileNo));
     const rows = datafileSpace(storage)
-      .filter(file => file.freeBytes > 0)
+      .filter(file => file.freeBytes > 0 && !unreadable.has(file.fileNo))
       .map(file => [file.tablespace, file.fileNo, (file.headerBytes + file.usedBytes) / file.blockSize, file.freeBytes, file.freeBytes / file.blockSize, file.fileNo]);
     return queryResult(
       [

@@ -818,7 +818,7 @@ export function buildConfigIfCommands(trie: CommandTrie, ctx: CiscoShellContext)
   trie.register('no ip tcp adjust-mss', 'Remove TCP MSS clamp', () => {
     if (!ctx.getSelectedInterface()) return '';
     const port = ctx.r().getPort(ctx.getSelectedInterface()!);
-    if (port) delete (port as unknown as { tcpAdjustMss?: number }).tcpAdjustMss;
+    port?.setTcpAdjustMss(null);
     return '';
   });
   trie.register('ip accounting', 'Enable IP accounting', () => {

@@ -625,6 +625,14 @@ export class NtpAgent {
   setReglagesDiscipline(r: ReglagesDiscipline): void { this.reglagesDiscipline = r; }
   getEtatHorloge(): Readonly<EtatHorloge> { return this.horloge.etat; }
 
+  restart(): void {
+    this.config.startedAtMs = simulationNowMs();
+    for (const a of this.config.associations.values()) resetPeer(a, this.config.system, this.config.startedAtMs);
+    this.resetSources();
+    this.restartDiscipline();
+    if (this.config.enabled) this.armAll();
+  }
+
   restartDiscipline(): void {
     this.horloge = {
       etat: { ...creerEtatHorloge(), offsetApplique: this.horloge.etat.offsetApplique },

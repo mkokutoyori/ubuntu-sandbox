@@ -8,6 +8,8 @@ import { parseEnvironmentFile } from './EnvironmentFile';
 import type { ServiceSettings, ServiceStream } from './ServiceSettings';
 import { missingPathOf, type OwnedDirectory, type UnitConfinement } from './UnitConfinement';
 import type { UnitProcess } from './ServiceRun';
+import type { SchedulingRefusal } from './UnitScheduling';
+import { strerror } from '@/network/core/Errno';
 import type { ProcessAccount, UnitProcesses } from './UnitProcesses';
 
 export interface UnitIdentity {
@@ -28,6 +30,11 @@ interface StepRefusal {
   readonly explanation: string;
 }
 
+export interface ClientStreams {
+  readonly input?: string;
+  write(chunks: readonly BackgroundChunk[]): void;
+}
+
 export interface UnitProgramsHost {
   readonly vfs: VirtualFileSystem;
   readonly processes: UnitProcesses;
@@ -39,7 +46,9 @@ export interface UnitProgramsHost {
   executable(path: string, account: ProcessAccount): { readonly path: string } | { readonly error: string };
   journal(unit: string, identifier: string, line: string, pid: number, priority: number): void;
   report(unit: string, message: string): void;
+  clientStreams(unit: string): ClientStreams | null;
   complain(unit: string, path: string, pid: number, message: string): void;
+  schedule(unit: string, pid: number): SchedulingRefusal | null;
 }
 
 const INFO = 6;
@@ -99,10 +108,11 @@ export class UnitPrograms {
     const expanded = expandedArguments(command, environment);
     const argv = command.argv[0] === command.path ? [path, ...expanded.slice(1)] : expanded;
     const identifier = settings.syslogIdentifier ?? basename(path);
-    const outputs = this.outputs(unit.id, settings, identifier, acting);
+    const client = host.clientStreams(unit.id);
+    const outputs = client === null ? this.outputs(unit.id, settings, identifier, acting) : { write: (chunks: readonly BackgroundChunk[]) => client.write(chunks), end: () => undefined };
     const process = host.processes.spawn({
       unit: unit.id.replace(/\.service$/, ''), path, argv, account: { ...acting, supplementaryGids: supplementary.flatMap((gid) => gid ?? []) }, directory: directoryIsThere ? wanted : '/', environment,
-      confinement, umask: unit.umask,
+      confinement, umask: unit.umask, input: client?.input,
       written: (chunks, pid) => outputs.write(chunks, pid),
       refused: (reason, pid) => this.complainAboutStep(unit.id, pid, EXIT_EXEC, path, reason),
       ended: (end) => {
@@ -113,7 +123,7 @@ export class UnitPrograms {
     return {
       pid: process.pid,
       begin: () => {
-        const refusal = this.refusal(unit, settings, command, confinement, { identity: identity !== null, groups: group !== null && !supplementary.includes(null), directory: directoryIsThere }, located);
+        const refusal = this.refusal(unit, settings, command, confinement, { identity: identity !== null, groups: group !== null && !supplementary.includes(null), directory: directoryIsThere }, located, process.pid);
         if (refusal === null) {
           process.begin(null);
           return;
@@ -211,11 +221,16 @@ export class UnitPrograms {
 
   private refusal(
     unit: UnitIdentity, settings: ServiceSettings, command: ExecCommand, confinement: UnitConfinement | null,
-    found: { readonly identity: boolean; readonly groups: boolean; readonly directory: boolean }, located: { readonly path: string } | { readonly error: string },
+    found: { readonly identity: boolean; readonly groups: boolean; readonly directory: boolean }, located: { readonly path: string } | { readonly error: string }, pid: number,
   ): StepRefusal | null {
     const absent = 'No such file or directory';
     if (!found.identity) return { step: EXIT_USER, reason: 'No such process', explanation: 'Failed to determine user credentials: No such process' };
     if (!found.groups) return { step: EXIT_GROUP, reason: 'No such process', explanation: 'Failed to determine group credentials: No such process' };
+    const unscheduled = this.host.schedule(unit.id, pid);
+    if (unscheduled !== null) {
+      const reason = strerror(unscheduled.errno);
+      return { step: unscheduled.step, reason, explanation: `${unscheduled.explanation}: ${reason}` };
+    }
     const missing = confinement === null ? null : missingPathOf(confinement, (path) => this.host.vfs.exists(path));
     if (missing !== null) return { step: EXIT_NAMESPACE, reason: absent, explanation: `Failed to set up mount namespacing: ${missing}: ${absent}` };
     if ('error' in located) return { step: EXIT_EXEC, reason: located.error, explanation: `Failed to locate executable ${command.path}: ${located.error}` };

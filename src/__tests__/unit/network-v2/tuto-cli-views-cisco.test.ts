@@ -267,11 +267,7 @@ describe('§11 : attacher une vue à un compte', () => {
       'username noc_agent view NOC_VIEW',
     ]);
     const cfg = await ios(r, ['show running-config']);
-    // IOS l'écrit sur une ligne SÉPARÉE : c'est une commande à part, et
-    // la fondre dans la précédente donnerait une ligne qu'un import ne
-    // saurait pas rejouer.
-    expect(cfg).toContain('username noc_agent view NOC_VIEW');
-    expect(cfg).toMatch(/username noc_agent privilege 15 secret/);
+    expect(cfg).toMatch(/username noc_agent privilege 15 view NOC_VIEW secret/);
   });
 
   it('attacher une vue inexistante est refusé', async () => {

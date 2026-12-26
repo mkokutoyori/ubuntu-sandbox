@@ -1,0 +1,94 @@
+BEGIN dbms_session.sleep(-1); END;
+
+*
+ERROR at line 1:
+ORA-38148: invalid time limit specified
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 79
+ORA-06512: at "SYS.DBMS_SESSION", line 432
+ORA-06512: at line 1
+
+
+BEGIN dbms_session.sleep(null); END;
+
+*
+ERROR at line 1:
+ORA-21560: argument 1 is null, invalid, or out of range
+ORA-06512: at "SYS.DBMS_SESSION", line 435
+ORA-06512: at line 1
+
+
+BEGIN dbms_session.sleep(3601); END;
+
+*
+ERROR at line 1:
+ORA-38148: invalid time limit specified
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 79
+ORA-06512: at "SYS.DBMS_SESSION", line 432
+ORA-06512: at line 1
+
+
+BEGIN dbms_session.sleep('a'); END;
+
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: character to number conversion error
+ORA-06512: at line 1
+
+
+BEGIN dbms_session.sleep; END;
+
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'SLEEP'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+BEGIN dbms_session.sleep(1,2); END;
+
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'SLEEP'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+BEGIN dbms_lock.sleep(-1); END;
+
+*
+ERROR at line 1:
+ORA-38148: invalid time limit specified
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 79
+ORA-06512: at "SYS.DBMS_LOCK", line 212
+ORA-06512: at line 1
+
+
+BEGIN dbms_lock.sleep(null); END;
+
+*
+ERROR at line 1:
+ORA-21560: argument 1 is null, invalid, or out of range
+ORA-06512: at "SYS.DBMS_LOCK", line 215
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+select dbms_session.sleep(1) from dual
+       *
+ERROR at line 1:
+ORA-00904: "DBMS_SESSION"."SLEEP": invalid identifier
+
+
+
+PL/SQL procedure successfully completed.
+

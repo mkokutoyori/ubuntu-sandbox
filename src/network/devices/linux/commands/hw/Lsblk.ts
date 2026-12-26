@@ -1,3 +1,6 @@
+import { blockDeviceNumber, CDROM_MAJOR, LOOP_MAJOR } from '../../fs/DeviceNumbers';
+import { sizeToHumanString } from '../UtilLinuxSize';
+import { smartJson, smartTable } from '../Smartcols';
 import type { HardwareProfile } from '@/network/devices/host/hardware/HardwareProfile';
 import type { StorageDevice, DiskPartition } from '@/network/devices/host/hardware/StorageDevice';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../Getopt';
@@ -157,7 +160,6 @@ export function cmdLsblk(profile: HardwareProfile, args: string[]): { output: st
 
   const listLike = opts.list || opts.raw || opts.json || opts.sortColumn !== null || opts.pairs;
   const rows: Row[] = [];
-  let maj = 8;
   const known = new Set<string>(['loop0']);
   for (const d of profile.storage) {
     known.add(d.name);
@@ -173,18 +175,17 @@ export function cmdLsblk(profile: HardwareProfile, args: string[]): { output: st
   const kept = (major: number): boolean =>
     !majorsExcluded.has(String(major)) && (majorsIncluded === null || majorsIncluded.has(String(major)));
   for (const d of profile.storage) {
-    if (kept(maj)) {
-      if (selected(d.name, null)) rows.push(diskRow(d, opts, maj, 0));
+    if (kept(blockDeviceNumber(d.name)?.major ?? 0)) {
+      if (selected(d.name, null)) rows.push(diskRow(d, opts));
       if (!opts.diskOnly) {
         for (let i = 0; i < d.partitions.length; i++) {
-          if (selected(d.partitions[i].name, d.name)) rows.push(partitionRow(d.partitions[i], opts, maj, i + 1, listLike || !selected(d.name, null)));
+          if (selected(d.partitions[i].name, d.name)) rows.push(partitionRow(d.partitions[i], opts, listLike || !selected(d.name, null)));
         }
       }
     }
-    maj += 16;
   }
-  if (wanted.length === 0 && kept(7)) rows.push(loopRow());
-  if (opts.all && wanted.length === 0 && kept(11)) rows.push(romRow());
+  if (wanted.length === 0 && kept(LOOP_MAJOR)) rows.push(loopRow());
+  if (opts.all && wanted.length === 0 && kept(CDROM_MAJOR)) rows.push(romRow());
   if (opts.sortColumn !== null) {
     const key = opts.sortColumn;
     const read = COLUMNS.get(key)!;
@@ -210,12 +211,17 @@ export function cmdLsblk(profile: HardwareProfile, args: string[]): { output: st
   return { output: [...refusals, ...(rows.length === 0 ? [] : [body])].join('\n'), exitCode };
 }
 
-function diskRow(d: StorageDevice, opts: Options, maj: number, min: number): Row {
+function majorMinor(name: string): string {
+  const { major, minor } = blockDeviceNumber(name) ?? { major: 0, minor: 0 };
+  return `${major}:${minor}`;
+}
+
+function diskRow(d: StorageDevice, opts: Options): Row {
   return {
     name: opts.pathPrefix ? `/dev/${d.name}` : d.name,
-    majMin: `${maj}:${min}`,
+    majMin: majorMinor(d.name),
     removable: '0',
-    size: opts.bytes ? String(d.sizeBytes) : humanSize(d.sizeBytes),
+    size: opts.bytes ? String(d.sizeBytes) : sizeToHumanString(d.sizeBytes),
     readOnly: '0',
     type: 'disk',
     mountPoint: '',
@@ -229,13 +235,13 @@ function diskRow(d: StorageDevice, opts: Options, maj: number, min: number): Row
   };
 }
 
-function partitionRow(p: DiskPartition, opts: Options, maj: number, min: number, listLike: boolean): Row {
+function partitionRow(p: DiskPartition, opts: Options, listLike: boolean): Row {
   const prefix = listLike ? '' : '├─';
   return {
     name: opts.pathPrefix ? `/dev/${p.name}` : `${prefix}${p.name}`,
-    majMin: `${maj}:${min}`,
+    majMin: majorMinor(p.name),
     removable: '0',
-    size: opts.bytes ? String(p.sizeBytes) : humanSize(p.sizeBytes),
+    size: opts.bytes ? String(p.sizeBytes) : sizeToHumanString(p.sizeBytes),
     readOnly: '0',
     type: 'part',
     mountPoint: p.mountPoint,
@@ -257,13 +263,6 @@ function loopRow(): Row {
   return { name: 'loop0', majMin: '7:0', removable: '0', size: '0', readOnly: '1', type: 'loop', mountPoint: '', uuid: '', fsType: '', label: '', model: '', serial: '', vendor: '', bytes: 0 };
 }
 
-function humanSize(bytes: number): string {
-  const gib = bytes / 1024 ** 3;
-  if (gib >= 1) return `${gib.toFixed(0)}G`;
-  const mib = bytes / 1024 ** 2;
-  return `${mib.toFixed(0)}M`;
-}
-
 function synthUuid(seed: string): string {
   let h = 0;
   for (const c of seed) h = ((h << 5) - h + c.charCodeAt(0)) | 0;
@@ -278,19 +277,12 @@ function renderTable(rows: Row[], columns: string[], noHeadings: boolean): strin
 }
 
 function renderRaw(rows: Row[], columns: string[], noHeadings: boolean): string {
-  const lines = rows.map(r => columns.map(c => COLUMNS.get(c)!(r).replace(/ /g, '\\x20')).join(' '));
-  return (noHeadings ? lines : [columns.join(' '), ...lines]).join('\n');
+  const cells = rows.map((row) => columns.map((name) => COLUMNS.get(name)!(row)));
+  return smartTable(columns.map((name) => ({ name })), cells, { raw: true, headings: !noHeadings }).replace(/\n$/, '');
 }
 
 function renderJson(rows: Row[], columns: string[]): string {
-  const obj = {
-    blockdevices: rows.map(r => {
-      const out: Record<string, string> = {};
-      for (const c of columns) out[c.toLowerCase()] = COLUMNS.get(c)!(r);
-      return out;
-    }),
-  };
-  return JSON.stringify(obj, null, 3);
+  return smartJson('blockdevices', columns, rows.map((row) => columns.map((name) => COLUMNS.get(name)!(row)))).replace(/\n$/, '');
 }
 
 function helpText(): string {

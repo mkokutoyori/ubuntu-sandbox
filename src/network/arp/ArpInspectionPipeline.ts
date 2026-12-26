@@ -28,6 +28,7 @@ import { ArpInspectionEngine } from './ArpInspectionEngine';
 import { ArpRateLimiter } from './ArpRateLimiter';
 import { createDefaultArpStats } from './types';
 import { Logger } from '../core/Logger';
+import { ciscoShortInterfaceName } from '@/network/core/ciscoInterfaceNames';
 
 export interface ArpInspectionHost {
   id: string;
@@ -235,16 +236,16 @@ export class ArpInspectionPipeline {
   }
 
   private formatDropLog(ctx: ArpInspectionContext, v: ArpInspectionVerdict): string {
-    const op = ctx.operation === 'request' ? 'Request' : 'Response';
-    return `%SW_DAI-4-DHCP_SNOOPING_DENY: 1 Invalid ARP ${op}s on ${ctx.ingressPort}, vlan ${ctx.vlan}.` +
-      ` ([${ctx.senderMac.toString().toLowerCase()}/${ctx.senderIp.toString()}/` +
-      `${ctx.targetMac.toString().toLowerCase()}/${ctx.targetIp.toString()}]) — ${v.kind === 'drop' ? v.detail : ''}`;
+    const operation = ctx.operation === 'request' ? 'Req' : 'Res';
+    const mnemonic = v.reason === 'acl-deny' ? 'ACL_DENY' : 'DHCP_SNOOPING_DENY';
+    const pairs = [ctx.senderMac.toCiscoString(), ctx.senderIp, ctx.targetMac.toCiscoString(), ctx.targetIp].join('/');
+    return `%SW_DAI-4-${mnemonic}: 1 Invalid ARPs (${operation}) on ${ciscoShortInterfaceName(ctx.ingressPort)}, vlan ${ctx.vlan}.([${pairs}])`;
   }
 
   private appendLog(line: string, enabled: boolean): void {
     if (!enabled) return;
     const ts = new Date((this.host.nowMs ?? simulationNowMs).call(this.host)).toISOString();
     this.host._addSnoopingLog(`*${ts}: ${line}`);
-    Logger.warn(this.host.id, 'switch:arp-inspection', `${this.host.name}: ${line}`);
+    Logger.warn(this.host.id, 'switch:arp-inspection', line.replace(/^%SW_DAI-4-\w+: /, ''), { mnemonic: /-4-(\w+):/.exec(line)?.[1] });
   }
 }

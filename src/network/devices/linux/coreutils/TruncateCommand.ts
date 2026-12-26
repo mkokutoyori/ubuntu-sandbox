@@ -115,8 +115,8 @@ export function runTruncate(ctx: ShellContext, args: readonly string[], onFile: 
       const parent = path.parent().inode();
       if (parent === null) { fail('No such file or directory'); continue; }
       if (parent.type !== 'directory') { fail('Not a directory'); continue; }
-      if (ctx.uid !== 0 && !path.parent().isWritableDir()) { fail('Permission denied'); continue; }
-    } else if (ctx.uid !== 0 && !path.canWrite()) { fail('Permission denied'); continue; }
+      if (!path.acceptsCreation()) { fail('Permission denied'); continue; }
+    } else if (!path.canWrite()) { fail('Permission denied'); continue; }
     const current = referenceSize ?? node?.size ?? 0;
     const target = sizeText === null ? current : resolveSize(spec, current);
     if (target === null) {
@@ -125,7 +125,11 @@ export function runTruncate(ctx: ShellContext, args: readonly string[], onFile: 
       return streams.result();
     }
     onFile(path.value);
-    if (!ctx.vfs.truncateFile(path.value, target, ctx.uid, ctx.gid, ctx.umask)) fail('No space left on device');
+    if (node === null && !ctx.vfs.truncateFile(path.value, 0, ctx.uid, ctx.gid, ctx.umask)) { fail(strerror(ctx.vfs.writeErrno)); continue; }
+    if (!ctx.vfs.truncateFile(path.value, target, ctx.uid, ctx.gid, ctx.umask)) {
+      streams.diagnostic(`truncate: failed to truncate ${quoteShell(operand)} at ${target} bytes: ${strerror(ctx.vfs.writeErrno)}`);
+      streams.exitCode = 1;
+    }
   }
   return streams.result();
 }

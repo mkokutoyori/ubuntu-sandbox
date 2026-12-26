@@ -1,10 +1,11 @@
+import { typesInCreationOrder } from '../metadata/TypeDependencies';
 import type { OracleDatabase } from '../OracleDatabase';
 import { DictionaryDdl, ddlStatements } from '../metadata/DictionaryDdl';
 import { listSchemaObjects, type SchemaObjectKind } from '../metadata/SchemaObjects';
 import type { ObjectPath } from './objectPaths';
 
 export interface DumpObjectBase {
-  readonly type: 'TABLE' | 'VIEW' | 'SEQUENCE' | 'PROCEDURE' | 'FUNCTION' | 'PACKAGE';
+  readonly type: 'CLUSTER' | 'TABLE' | 'VIEW' | 'SEQUENCE' | 'PROCEDURE' | 'FUNCTION' | 'PACKAGE';
   readonly name: string;
 }
 
@@ -38,7 +39,7 @@ export function objectLabel(object: DumpObject): string {
 export function collectDumpObjects(db: OracleDatabase, schemas: ReadonlySet<string>): DumpObject[] {
   const extractor = new DictionaryDdl(db.storage, db.catalog, db.instance.types);
   const objects: DumpObject[] = [];
-  const baseTypes = new Map<string, DumpObjectBase['type']>();
+  const baseTypes = new Map<string, Exclude<DumpObjectBase['type'], 'CLUSTER'>>();
   for (const schema of schemas) for (const name of db.storage.getTableNames(schema)) baseTypes.set(`${schema}.${name}`, 'TABLE');
 
   for (const ref of listSchemaObjects(db)) {
@@ -73,10 +74,10 @@ export function collectDumpObjects(db: OracleDatabase, schemas: ReadonlySet<stri
       });
     }
   }
-  for (const type of db.instance.types.listSources()) {
+  objects.push(...clustersOf(db, schemas, extractor));
+  for (const type of typesInCreationOrder(db.instance.types)) {
     if (!schemas.has(type.owner)) continue;
-    const ddl = extractor.ddlOf('TYPE_SPEC', type.name, type.owner);
-    if (ddl !== null) objects.push({ path: 'TYPE/TYPE_SPEC', type: 'TYPE', owner: type.owner, name: type.name, statements: [ddl] });
+    objects.push({ path: 'TYPE/TYPE_SPEC', type: 'TYPE', owner: type.owner, name: type.typeName, statements: extractor.typeStatements(type.owner, type.typeName) });
   }
   for (const [key, type] of baseTypes) {
     if (type !== 'TABLE' && type !== 'VIEW') continue;
@@ -93,6 +94,20 @@ export function collectDumpObjects(db: OracleDatabase, schemas: ReadonlySet<stri
     });
   }
   return objects;
+}
+
+function clustersOf(db: OracleDatabase, schemas: ReadonlySet<string>, extractor: DictionaryDdl): DumpObject[] {
+  const clusters = db.storage.getAllClusters().filter(cluster => schemas.has(cluster.schema)).sort((left, right) => left.name.localeCompare(right.name));
+  const definitions = clusters.map((cluster): DumpObject => ({
+    path: 'CLUSTER/CLUSTER', type: 'CLUSTER', owner: cluster.schema, name: cluster.name, statements: [extractor.ddlOf('CLUSTER', cluster.name, cluster.schema) ?? ''],
+  }));
+  const indexes = clusters.flatMap((cluster): DumpObject[] => {
+    const built = db.storage.clusterIndexOf(cluster.schema, cluster.name);
+    if (built === undefined) return [];
+    const { owner, index: { name } } = built;
+    return [{ path: 'CLUSTER/INDEX', type: 'INDEX', owner, name, statements: [extractor.ddlOf('INDEX', name, owner) ?? ''], base: { type: 'CLUSTER', name: cluster.name } }];
+  });
+  return [...definitions, ...indexes];
 }
 
 function commentsOf(db: OracleDatabase, owner: string, base: DumpObjectBase & { type: 'TABLE' | 'VIEW' }): DumpObject[] {

@@ -3,6 +3,12 @@ import { NS_HEADER_SIZE, NsDataFlag, decodeData, encodeData, readNsFrame } from 
 
 const DATA_FLAGS_SIZE = 2;
 
+export interface PayloadGuard {
+  readonly overhead: number;
+  seal(payload: Uint8Array): Uint8Array;
+  open(payload: Uint8Array): Uint8Array | null;
+}
+
 export class NsPacketStream {
   private pending = new Uint8Array(0);
 
@@ -18,22 +24,34 @@ export class NsPacketStream {
   }
 }
 
-export function encodeDataPackets(payload: Uint8Array, sduSize: number): Uint8Array[] {
-  const room = sduSize - NS_HEADER_SIZE - DATA_FLAGS_SIZE;
+export function encodeDataPackets(payload: Uint8Array, sduSize: number, guard: PayloadGuard | null = null): Uint8Array[] {
+  const room = sduSize - NS_HEADER_SIZE - DATA_FLAGS_SIZE - (guard?.overhead ?? 0);
+  const sealed = (part: Uint8Array): Uint8Array => guard?.seal(part) ?? part;
   const count = Math.max(1, Math.ceil(payload.length / room));
   return Array.from({ length: count }, (_, index) => encodeData(
-    payload.subarray(index * room, (index + 1) * room),
+    sealed(payload.subarray(index * room, (index + 1) * room)),
     index + 1 < count ? NsDataFlag.MoreDataToCome : NsDataFlag.None,
   ));
 }
 
 export class NsDataAssembler {
   private parts: Uint8Array[] = [];
+  private guard: PayloadGuard | null = null;
+  tampered = false;
+
+  protectWith(guard: PayloadGuard | null): void {
+    this.guard = guard;
+  }
 
   accept(packet: Uint8Array): Uint8Array | null {
     const body = decodeData(packet);
     if (body === null) return null;
-    this.parts.push(body.payload.slice());
+    const opened = this.guard === null ? body.payload : this.guard.open(body.payload);
+    if (opened === null) {
+      this.tampered = true;
+      return null;
+    }
+    this.parts.push(opened.slice());
     if ((body.dataFlags & NsDataFlag.MoreDataToCome) !== 0) return null;
     const payload = concatBytes(this.parts);
     this.parts = [];

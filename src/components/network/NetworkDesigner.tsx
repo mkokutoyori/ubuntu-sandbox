@@ -19,7 +19,7 @@ import { Toolbar } from './Toolbar';
 import { HelpDialog } from './HelpDialog';
 import { SettingsDialog } from '@/components/settings';
 import { SaveTopologyDialog } from './SaveTopologyDialog';
-import { useIdlePlatformPreload } from './useIdlePlatformPreload';
+import { useSavedTopologiesPreparation } from './useSavedTopologiesPreparation';
 import { ExportImageDialog } from './ExportImageDialog';
 import { OpenTopologyDialog } from './OpenTopologyDialog';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -27,6 +27,7 @@ import { MessageDialog } from './MessageDialog';
 import { TerminalTaskbar } from './MinimizedTerminals';
 import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import type { Equipment } from '@/network/equipment/Equipment';
+import { useCommitAgainOn } from '@/hooks/useCommitAgainOn';
 import { useNetworkStore } from '@/store/networkStore';
 import { getLocale, translate } from '@/i18n';
 import { useLocale } from '@/i18n/useLocale';
@@ -43,7 +44,7 @@ export type TileLayout = 'stack' | 'split-h' | 'split-v' | 'grid' | 'master-stac
 
 export function NetworkDesigner() {
   const { t } = useLocale();
-  useIdlePlatformPreload();
+  useSavedTopologiesPreparation();
   const [projectName, setProjectName] = useState('My Network');
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
@@ -75,6 +76,7 @@ export function NetworkDesigner() {
   const [message, setMessage] = useState<{ title: string; description: string } | null>(null);
 
   const { getDevices, clearAll, replaceTopology, deviceInstances, connections } = useNetworkStore();
+  useCommitAgainOn(deviceInstances);
   const devices = getDevices();
   const undo = useNetworkStore(s => s.undo);
   const redo = useNetworkStore(s => s.redo);

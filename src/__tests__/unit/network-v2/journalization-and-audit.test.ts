@@ -99,7 +99,7 @@ describe('AuditTrailProjection', () => {
   function wired() {
     const bus = new EventBus();
     const log = new LinuxAuditLog();
-    new AuditTrailProjection(bus, log, 'dev-1');
+    new AuditTrailProjection(bus, log, 'dev-1').followServices();
     return { bus, log };
   }
 
@@ -364,6 +364,7 @@ describe('Windows event-log filesystem materialisation', () => {
     const fakeFs = {
       mkdirp: () => { /* noop */ },
       createFile: (path: string, content: string) => { fsCalls[path] = content; return { ok: true }; },
+      createDeferredFile: (path: string, produce: () => string) => { fsCalls[path] = produce(); return { ok: true }; },
     };
     const provider = new PSEventLogProvider();
     provider.attachFilesystem(fakeFs);

@@ -1,0 +1,129 @@
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+PL/SQL procedure successfully completed.
+
+
+Index created.
+
+
+0 rows updated.
+
+update zt set v = 'sam' where id > 0 log errors reject limit unlimited
+*
+ERROR at line 1:
+ORA-00001: unique constraint (SYS.ZTU) violated
+
+
+update zt set id = 2 where id = 1 log errors reject limit unlimited
+*
+ERROR at line 1:
+ORA-00001: unique constraint (SYS.ZTPK) violated
+
+
+insert into zt values (9, 'b', 1) log errors
+*
+ERROR at line 1:
+ORA-00001: unique constraint (SYS.ZTU) violated
+
+
+
+0 rows created.
+
+delete from zt log errors reject limit -1
+                                       *
+ERROR at line 1:
+ORA-30645: reject limit out of range
+
+
+update zt set d = 1 log errors reject limit
+                                          *
+ERROR at line 1:
+ORA-30645: reject limit out of range
+
+
+update zt set d = 1 log errors reject 5
+                                      *
+ERROR at line 1:
+ORA-30652: missing LIMIT keyword
+
+
+
+2 rows deleted.
+
+delete from zt log errors into
+                             *
+ERROR at line 1:
+ORA-00903: invalid table name
+
+
+
+ORA_ERR_NUMBER$ OR ORA_E ID    V     D	   ORA_ERR_MESG$
+--------------- -- ----- ----- ----- ----- ------------------------------------------------------------
+	  12899 U	 1     same  1	   ORA-12899: value too large for column "SYS"."ZT"."V" (actual
+					   : 4, maximum: 3)
+
+	  12899 U	 2     same  2	   ORA-12899: value too large for column "SYS"."ZT"."V" (actual
+					   : 4, maximum: 3)
+
+	      1 I	 9     b     1	   ORA-00001: unique constraint (SYS.ZTU) violated
+	      1 I	 9     b     1	   ORA-00001: unique constraint (SYS.ZTU) violated
+
+
+0 rows merged.
+
+
+0 rows merged.
+
+merge into zt using (select level id from dual connect by level < 5) s on (zt.id = s.id) when matched then update set d = 0 when not matched then insert values (s.id, null, 1) log errors reject limit 1
+                                                                                                                                                                       *
+ERROR at line 1:
+ORA-01400: cannot insert NULL into ("SYS"."ZT"."V")
+
+
+
+1 row merged.
+
+
+0 rows merged.
+
+
+ORA_ERR_NUMBER$ OR ORA_E ID    V     D	   ORA_ERR_MESG$
+--------------- -- ----- ----- ----- ----- ------------------------------------------------------------
+	  12899 U	 1     same  1	   ORA-12899: value too large for column "SYS"."ZT"."V" (actual
+					   : 4, maximum: 3)
+
+	  12899 U	 2     same  2	   ORA-12899: value too large for column "SYS"."ZT"."V" (actual
+					   : 4, maximum: 3)
+
+	      1 I	 9     b     1	   ORA-00001: unique constraint (SYS.ZTU) violated
+	      1 I	 9     b     1	   ORA-00001: unique constraint (SYS.ZTU) violated
+	   1400 I	 1	     1	   ORA-01400: cannot insert NULL into ("SYS"."ZT"."V")
+	   1400 I	 2	     1	   ORA-01400: cannot insert NULL into ("SYS"."ZT"."V")
+
+6 rows selected.
+
+
+0 rows updated.
+
+
+	 N
+----------
+
+
+
+Rollback complete.
+
+
+Table dropped.
+
+
+Table dropped.
+

@@ -1,0 +1,266 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+== windows
+select id from t having row_number() over (order by id) = 1
+                        *
+ERROR at line 1:
+ORA-30483: window  functions are not allowed here
+
+
+select id from t group by row_number() over (order by id)
+                          *
+ERROR at line 1:
+ORA-30483: window  functions are not allowed here
+
+
+select id from t group by id having max(row_number() over (order by id)) = 1
+                                        *
+ERROR at line 1:
+ORA-30483: window  functions are not allowed here
+
+
+select max(row_number() over (order by id)) from t
+           *
+ERROR at line 1:
+ORA-30483: window  functions are not allowed here
+
+
+select id from t connect by row_number() over (order by id) < 2
+                            *
+ERROR at line 1:
+ORA-30483: window  functions are not allowed here
+
+
+update t set v = 'x' where rank() over (order by id) = 1
+                           *
+ERROR at line 1:
+ORA-30483: window  functions are not allowed here
+
+
+update t set v = row_number() over (order by id)
+                 *
+ERROR at line 1:
+ORA-30483: window  functions are not allowed here
+
+
+delete from t where row_number() over (order by id) = 1
+                    *
+ERROR at line 1:
+ORA-30483: window  functions are not allowed here
+
+
+insert into t values (row_number() over (order by 1), 'z')
+                      *
+ERROR at line 1:
+ORA-30483: window  functions are not allowed here
+
+
+
+	ID
+----------
+	 2
+	 1
+
+select id from t where sum(id) over () = 3
+                       *
+ERROR at line 1:
+ORA-00934: group function is not allowed here
+
+
+select id from t where rank() = 1
+                       *
+ERROR at line 1:
+ORA-30484: missing window specification for this function
+
+
+select rank() from t
+       *
+ERROR at line 1:
+ORA-30484: missing window specification for this function
+
+
+select dense_rank() from t
+       *
+ERROR at line 1:
+ORA-30484: missing window specification for this function
+
+
+select cume_dist() from t
+       *
+ERROR at line 1:
+ORA-30484: missing window specification for this function
+
+
+select ntile(2) from t
+       *
+ERROR at line 1:
+ORA-30484: missing window specification for this function
+
+
+select nth_value(id, 2) from t
+                             *
+ERROR at line 1:
+ORA-00905: missing keyword
+
+
+
+	 N
+----------
+
+	 2
+
+select id from t where lead(id) over (order by id) is null
+                       *
+ERROR at line 1:
+ORA-30483: window  functions are not allowed here
+
+
+select sum(lag(id) over (order by id)) over () from t
+           *
+ERROR at line 1:
+ORA-30483: window  functions are not allowed here
+
+
+== inline check option
+insert into (select id from t where id < 3 with check option) x values (7)
+                            *
+ERROR at line 1:
+ORA-01402: view WITH CHECK OPTION where-clause violation
+
+
+insert into (select id from t with read only) values (7)
+*
+ERROR at line 1:
+ORA-42399: cannot perform a DML operation on a read-only view
+
+
+
+1 row deleted.
+
+delete from (select id from t with read only)
+            *
+ERROR at line 1:
+ORA-42399: cannot perform a DML operation on a read-only view
+
+
+update (select id from t with read only) set id = 5
+                                             *
+ERROR at line 1:
+ORA-42399: cannot perform a DML operation on a read-only view
+
+
+insert into (select id from t where id < 3 with check option) select 8 from dual
+                            *
+ERROR at line 1:
+ORA-01402: view WITH CHECK OPTION where-clause violation
+
+
+
+	ID
+----------
+	 2
+
+
+	ID
+----------
+	 2
+
+
+View created.
+
+insert into w values (50)
+            *
+ERROR at line 1:
+ORA-01402: view WITH CHECK OPTION where-clause violation
+
+
+update w set id = 9
+       *
+ERROR at line 1:
+ORA-01402: view WITH CHECK OPTION where-clause violation
+
+
+insert into w select 50 from dual
+            *
+ERROR at line 1:
+ORA-01402: view WITH CHECK OPTION where-clause violation
+
+
+
+Rollback complete.
+
+== packages by name
+
+Package created.
+
+
+Package body created.
+
+
+PK.F(B=>5,A=>2)
+---------------
+	     10
+
+select pk.f(b => 5, 2) from dual
+       *
+ERROR at line 1:
+ORA-06553: PLS-312: a positional parameter association may not follow a named association
+
+
+select pk.f(q => 5) from dual
+       *
+ERROR at line 1:
+ORA-06553: PLS-306: wrong number or types of arguments in call to 'F'
+
+
+
+	 V
+----------
+	 1
+
+select dbms_random.value(low => 1, 1) v from dual
+       *
+ERROR at line 1:
+ORA-06553: PLS-306: wrong number or types of arguments in call to 'VALUE'
+
+
+select substr('abc', 2, len => 1) from dual
+                            *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select to_char(sysdate, fmt => 'YYYY') from dual
+                            *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select sum(x => 1) from dual
+             *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select upper(ch => 'a') from dual
+                *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+
+User dropped.
+

@@ -1,0 +1,78 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Table created.
+
+
+Procedure created.
+
+
+Procedure created.
+
+
+Trigger created.
+
+
+1 row created.
+
+
+	 A	    B
+---------- ----------
+	 1	   15
+
+
+TRIGGER_TYPE	 ACTION_TYPE TRIGGER_BODY
+---------------- ----------- --------------------------------------------------------------------------------
+BEFORE EACH ROW  CALL	     p1(:new.a, :new.b);
+
+
+TEXT
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+trigger tr1 before insert on t for each row call p1(:new.a, :new.b)
+
+
+Trigger created.
+
+
+1 row created.
+
+
+	 X	    Y
+---------- ----------
+	 0	    0
+
+
+Warning: Trigger created with compilation errors.
+
+Errors for TRIGGER TR3:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/1	 PL/SQL: Statement ignored
+1/1	 PLS-00201: identifier 'NOPE' must be declared
+
+Trigger dropped.
+
+create or replace trigger tr4 after insert on t call p2();
+                                                        *
+ERROR at line 1:
+ORA-00936: missing expression
+
+
+No errors.
+
+TRIGGER_NAME															 ACTION_TYPE STATUS
+-------------------------------------------------------------------------------------------------------------------------------- ----------- --------
+TR1																 CALL	     ENABLED
+TR2																 CALL	     ENABLED
+
+
+User dropped.
+

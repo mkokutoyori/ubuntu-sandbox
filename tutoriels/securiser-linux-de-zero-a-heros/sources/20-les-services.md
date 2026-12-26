@@ -20,7 +20,7 @@ La commande `systemctl list-units` liste les unités que systemd a chargées. De
 
 {{step:ch20-en-marche}}
 
-Treize services. Passons-les en revue, car vous devez savoir à quoi sert chaque programme de votre serveur :
+Quatorze services. Passons-les en revue, car vous devez savoir à quoi sert chaque programme de votre serveur :
 
 - `atd` et `cron` exécutent des tâches planifiées : une fois pour `atd`, à intervalle régulier pour `cron` ;
 - `chrony` tient l'horloge à l'heure, ce qui est indispensable pour que les journaux soient lisibles ;
@@ -29,6 +29,7 @@ Treize services. Passons-les en revue, car vous devez savoir à quoi sert chaque
 - `nginx` sert le site de la clinique, et `ssh` nous permet d'administrer le serveur ;
 - `rsyslog` et `systemd-journald` recueillent les journaux ;
 - `systemd-logind` gère les sessions des utilisateurs, `systemd-networkd` le réseau et `systemd-resolved` les noms de domaine ;
+- `unattended-upgrades` attend l'extinction du serveur, pour qu'une mise à jour commencée ne soit jamais coupée au milieu ; nous le retrouverons au chapitre 21 ;
 - `vsftpd`, enfin, est un serveur **FTP**, installé au tout début de l'histoire de la clinique pour échanger des fichiers.
 
 Tous ces services ne sont pas joignables depuis le réseau. Pour savoir lesquels attendent des connexions, revenons à la commande `ss` du chapitre 15, cette fois avec l'option `-p` (*process*), qui affiche le programme qui écoute :
@@ -76,7 +77,9 @@ Il faut donc les deux. L'option `--now` de `disable` fait les deux à la fois. V
 
 {{step:ch20-ftp-arret}}
 
-`systemctl disable` a supprimé un **lien symbolique** dans le dossier `multi-user.target.wants`. C'est ainsi que systemd sait quoi démarrer : au boot, il atteint l'étape `multi-user.target` (« système multi-utilisateur prêt »), et démarre tout ce qui est rangé dans son dossier `.wants` (« veut »). Plus de lien, plus de démarrage. Et `nc` se voit maintenant refuser la connexion : il n'y a plus personne derrière le port 21.
+Les deux premières lignes sont une politesse envers le passé : avant systemd, Linux démarrait ses services avec des scripts rangés dans `/etc/init.d` (le système « SysV »). Le paquet `vsftpd` en livre encore un, alors `systemctl` prévient aussi l'ancien mécanisme (`Synchronizing state…`) avant de faire son propre travail.
+
+Puis `systemctl disable` a supprimé un **lien symbolique** dans le dossier `multi-user.target.wants`. C'est ainsi que systemd sait quoi démarrer : au boot, il atteint l'étape `multi-user.target` (« système multi-utilisateur prêt »), et démarre tout ce qui est rangé dans son dossier `.wants` (« veut »). Plus de lien, plus de démarrage. Et `nc` se voit maintenant refuser la connexion : il n'y a plus personne derrière le port 21.
 
 ### Et si Julien essayait ?
 
@@ -86,7 +89,7 @@ Un doute nous prend : si un simple `systemctl` suffit à éteindre un service, J
 
 Julien peut **regarder** (l'état d'un service n'est pas un secret), mais pas **toucher**. Et ce n'est pas `sudo` qui l'arrête ici, puisqu'il ne l'a pas utilisé ! `systemctl` ne fait que transmettre une demande à systemd, et systemd consulte un arbitre, **polkit**, qui connaît la règle : pour changer l'état d'un service, il faut le mot de passe d'un administrateur, c'est-à-dire d'un membre du groupe `sudo`.
 
-Assis devant l'écran du serveur, Julien verrait donc polkit lui poser la question, avec un titre en rouge : `AUTHENTICATING FOR org.freedesktop.systemd1.manage-units`, puis `Authenticating as: camille`, puis `Password:`. C'est le mot de passe de **Camille** qui est demandé, pas le sien. Ici, la commande est exécutée sans personne au clavier pour répondre, et systemd le dit franchement : `Interactive authentication required`, « il faudrait que quelqu'un s'authentifie ».
+Assis devant l'écran du serveur, Julien verrait donc polkit lui poser la question, avec un titre en rouge : `AUTHENTICATING FOR org.freedesktop.systemd1.manage-units`, puis `Authenticating as: camille`, puis `Password:`. C'est le mot de passe de **Camille** qui est demandé, pas le sien. Ici, la commande est exécutée sans personne au clavier pour répondre, et systemd le dit franchement : `Interactive authentication required`, « il faudrait que quelqu'un s'authentifie ». Pour `disable`, Julien ne va même pas jusque-là : `systemctl` commence par l'ancien script de `/etc/init.d`, dont les liens appartiennent à root, et tout s'arrête sur `Permission denied`.
 
 ::: warning
 Si cette question apparaît un jour sur votre écran alors que vous n'avez rien demandé, ne tapez surtout pas votre mot de passe par réflexe : lisez d'abord **quelle action** est demandée, et pour **quel** service.
@@ -143,7 +146,7 @@ Refaisons l'inventaire du début :
 
 {{step:ch20-bilan}}
 
-Douze services au lieu de treize, et trois programmes qui écoutent en TCP au lieu de quatre : `sshd` et `nginx` pour le réseau, `systemd-resolve` pour la machine elle-même. Chaque programme restant a une raison d'être, que vous savez expliquer. C'est le but de cet exercice : pas un serveur vide, mais un serveur dont on connaît chaque recoin.
+Treize services au lieu de quatorze, et trois programmes qui écoutent en TCP au lieu de quatre : `sshd` et `nginx` pour le réseau, `systemd-resolve` pour la machine elle-même. Chaque programme restant a une raison d'être, que vous savez expliquer. C'est le but de cet exercice : pas un serveur vide, mais un serveur dont on connaît chaque recoin.
 
 ::: summary
 - **Ce qui ne tourne pas ne peut pas être attaqué** : on retire tout service inutile, même derrière un pare-feu.

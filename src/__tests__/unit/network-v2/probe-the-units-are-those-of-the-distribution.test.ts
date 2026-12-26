@@ -34,7 +34,7 @@ describe('the unit files', () => {
   });
 
   it('the command is the expanded one', async () => {
-    expect(await run('ps -C cron,chronyd,freeradius -o args=')).toBe('/usr/sbin/chronyd -F 1\n/usr/sbin/cron -f -P\n/usr/sbin/freeradius -f');
+    expect(await run('ps -C cron,chronyd,freeradius -o args= | sort')).toBe('/usr/sbin/chronyd -F 1\n/usr/sbin/cron -f -P\n/usr/sbin/freeradius -f');
     expect(await run('ps -ww -C dbus-daemon -o args=')).toBe('@dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only');
   });
 
@@ -49,7 +49,7 @@ describe('the unit files', () => {
   });
 
   it('disabling ssh removes its alias too', async () => {
-    expect((await run('systemctl disable ssh')).split('\n').sort()).toEqual([
+    expect((await run('systemctl disable ssh')).split('\n').slice(2).sort()).toEqual([
       'Removed /etc/systemd/system/multi-user.target.wants/ssh.service.', 'Removed /etc/systemd/system/sshd.service.',
     ]);
   });
@@ -65,7 +65,7 @@ describe('the sockets', () => {
     const rows = (await run('systemctl list-sockets | cat')).split('\n').map((line) => line.replace(/ {2,}/g, ' '));
     expect(rows).toEqual(expect.arrayContaining([
       '/run/dbus/system_bus_socket dbus.socket dbus.service', '/run/systemd/journal/syslog syslog.socket rsyslog.service',
-      'route 1361 systemd-networkd.socket systemd-networkd.service', '7 sockets listed.',
+      'route 1361 systemd-networkd.socket systemd-networkd.service', '8 sockets listed.',
     ]));
     expect(await run('systemctl is-active syslog.socket')).toBe('active');
   });

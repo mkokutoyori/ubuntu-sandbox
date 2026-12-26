@@ -12,7 +12,7 @@ Il nous faut un rsyslog trop occupé pour ouvrir son courrier. Un disque très l
 root@srv-logs:~# systemctl kill -s STOP rsyslog
 root@srv-logs:~# ps -o pid,stat,cmd -C rsyslogd
     PID STAT CMD
-     87 Ts   /usr/sbin/rsyslogd -n -iNONE
+    324 Ts   /usr/sbin/rsyslogd -n -iNONE
 ```
 
 Le `T` de la colonne `STAT` signifie « arrêté ». Le programme est toujours là, ses connexions aussi, mais il ne fait plus rien. Pendant ce temps, la boutique travaille :
@@ -22,14 +22,14 @@ root@srv-web:~# logger -t brulerie "Colis 1 expedie"
 root@srv-web:~# logger -t brulerie "Colis 2 expedie"
 root@srv-web:~# logger -t brulerie "Colis 3 expedie"
 root@srv-web:~# ss -tn | grep ':514 '
-ESTAB 0      0      192.168.50.20:49100 192.168.50.10:514
+ESTAB 0      0      192.168.50.20:42672 192.168.50.10:514
 ```
 
 Aucune erreur, et `Send-Q` vaut `0` : rien n'attend d'être envoyé. Pour `SRV-WEB`, l'affaire est réglée. Pourtant, chez `SRV-LOGS` :
 
 ```console
 root@srv-logs:~# ss -tn | grep 192.168.50.20
-ESTAB 162    0      192.168.50.10:514  192.168.50.20:49100
+ESTAB 162    0      192.168.50.10:514  192.168.50.20:42672
 root@srv-logs:~# grep -c Colis /var/log/machines/srv-web/messages.log
 0
 ```
@@ -83,7 +83,7 @@ The following additional packages will be installed:
   librelp0
 The following NEW packages will be installed:
   librelp0 rsyslog-relp
-0 upgraded, 2 newly installed, 0 to remove and 78 not upgraded.
+0 upgraded, 2 newly installed, 0 to remove and 81 not upgraded.
 Selecting previously unselected package librelp0.
 Preparing to unpack .../librelp0_1.10.0-1ubuntu2_amd64.deb ...
 Unpacking librelp0 (1.10.0-1ubuntu2) ...
@@ -131,7 +131,7 @@ rsyslogd: version 8.2610.0, config validation run (level 1), master config /etc/
 rsyslogd: End of config validation run. Bye.
 root@srv-web:~# systemctl restart rsyslog
 root@srv-web:~# ss -tn | grep 2514
-ESTAB 0      0      192.168.50.20:35048 192.168.50.10:2514
+ESTAB 0      0      192.168.50.20:59268 192.168.50.10:2514
 ```
 
 La file d'attente du chapitre 9 est toujours là, mot pour mot. Elle garde les messages quand le collecteur est **absent** ; RELP, lui, s'occupe de ceux qui sont **en chemin**. Les deux se complètent. Une seule ligne a disparu, `protocol="tcp"` : RELP passe toujours par TCP.
@@ -142,7 +142,7 @@ Vérifions que l'accusé de réception existe bien. Nous connaissons `tcpdump` d
 
 ```console
 root@srv-logs:~# tcpdump -n -A -c 2 -i eth0 tcp port 2514 > /tmp/relp.txt 2>/dev/null &
-[1] 92
+[1] 381
 ```
 
 ```console
@@ -151,15 +151,15 @@ root@srv-web:~# logger -t brulerie "Le facteur est passe"
 
 ```console
 root@srv-logs:~# grep -a -o -E '[0-9]+ (syslog|rsp) .*' /tmp/relp.txt
-12 syslog 75 <13>2026-12-23T20:33:10.586000+00:00 srv-web brulerie: Le facteur est passe
-12 rsp 6 200 OK
+14 syslog 75 <13>2027-01-04T09:22:10.495000+00:00 srv-web brulerie: Le facteur est passe
+14 rsp 6 200 OK
 [1]+  Done                    tcpdump -n -A -c 2 -i eth0 tcp port 2514 > /tmp/relp.txt 2>/dev/null
 ```
 
 Tout le protocole tient dans ces deux lignes :
 
-- `12` est le numéro du message ; `syslog` dit ce qu'il contient, `75` compte ses caractères, et la suite est le message lui-même ;
-- `12 rsp 6 200 OK` est la réponse (*response*), avec le **même numéro**. L'expéditeur peut enfin jeter sa copie.
+- `14` est le numéro du message ; `syslog` dit ce qu'il contient, `75` compte ses caractères, et la suite est le message lui-même ;
+- `14 rsp 6 200 OK` est la réponse (*response*), avec le **même numéro**. L'expéditeur peut enfin jeter sa copie.
 
 ::: info
 Le collecteur ne renvoie pas forcément chaque accusé avant que le message suivant ne parte. `SRV-WEB` peut avoir jusqu'à 128 messages en attente de réponse : c'est la **fenêtre** de RELP. Sans elle, il faudrait un aller-retour par message, et tout irait très lentement.
@@ -173,7 +173,7 @@ Rejouons l'accident à l'identique. On fige :
 root@srv-logs:~# systemctl kill -s STOP rsyslog
 root@srv-logs:~# ps -o pid,stat,cmd -C rsyslogd
     PID STAT CMD
-     91 Ts   /usr/sbin/rsyslogd -n -iNONE
+    378 Ts   /usr/sbin/rsyslogd -n -iNONE
 ```
 
 Deux colis partent :
@@ -187,7 +187,7 @@ On constate qu'ils sont dans la boîte, puis on y met le feu :
 
 ```console
 root@srv-logs:~# ss -tn | grep 192.168.50.20
-ESTAB      168    0      192.168.50.10:2514 192.168.50.20:35048
+ESTAB      168    0      192.168.50.10:2514 192.168.50.20:59268
 root@srv-logs:~# systemctl kill -s KILL rsyslog
 ```
 
@@ -206,18 +206,18 @@ root@srv-web:~# logger -t brulerie "Colis 6 expedie"
 
 ```console
 root@srv-logs:~# grep Colis /var/log/machines/srv-web/messages.log
-2026-12-23T20:33:12.586000+00:00 srv-web notice brulerie: Colis 4 expedie
-2026-12-23T20:33:12.586000+00:00 srv-web notice brulerie: Colis 5 expedie
-2026-12-23T20:33:14.586000+00:00 srv-web notice brulerie: Colis 6 expedie
+2027-01-04T09:22:12.495000+00:00 srv-web notice brulerie: Colis 4 expedie
+2027-01-04T09:22:12.495000+00:00 srv-web notice brulerie: Colis 5 expedie
+2027-01-04T09:22:14.495000+00:00 srv-web notice brulerie: Colis 6 expedie
 ```
 
 Quatre, cinq, six. Rien ne manque, et l'heure écrite sur chaque ligne est bien celle de l'expédition. Le journal de `SRV-WEB` raconte la scène :
 
 ```console
 root@srv-web:~# grep 'rsyslogd:.*relp' /var/log/syslog | tail -n 3
-Dec 23 20:33:14 srv-web rsyslogd: librelp error 10007[connection broken] forwarding to server srv-logs:2514 - suspending  [v8.2610.0 try https://www.rsyslog.com/e/2291 ]
-Dec 23 20:33:14 srv-web rsyslogd: action 'action-7-omrelp' suspended (module 'omrelp'), retry 0. There should be messages before this one giving the reason for suspension. [v8.2610.0 try https://www.rsyslog.com/e/2007 ]
-Dec 23 20:33:15 srv-web rsyslogd: action 'action-7-omrelp' resumed (module 'omrelp') [v8.2610.0 try https://www.rsyslog.com/e/2359 ]
+Jan  4 09:22:14 srv-web rsyslogd: librelp error 10007[connection broken] forwarding to server srv-logs:2514 - suspending  [v8.2610.0 try https://www.rsyslog.com/e/2291 ]
+Jan  4 09:22:14 srv-web rsyslogd: action 'action-7-omrelp' suspended (module 'omrelp'), retry 0. There should be messages before this one giving the reason for suspension. [v8.2610.0 try https://www.rsyslog.com/e/2007 ]
+Jan  4 09:22:15 srv-web rsyslogd: action 'action-7-omrelp' resumed (module 'omrelp') [v8.2610.0 try https://www.rsyslog.com/e/2359 ]
 ```
 
 La connexion est rompue (*connection broken*), l'action est suspendue ; une seconde plus tard elle reprend, et tout ce qui n'avait pas été confirmé repart.
@@ -274,10 +274,10 @@ root@pc-admin:~# logger -t brulerie "Bien recu, merci"
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/machines/pc-admin/messages.log
-2026-12-23T20:33:20.590000+00:00 pc-admin notice brulerie: Bien recu, merci
+2027-01-04T09:22:20.498000+00:00 pc-admin notice brulerie: Bien recu, merci
 root@srv-logs:~# ss -tn | grep ':2514 '
-ESTAB 0      0      192.168.50.10:2514 192.168.50.20:45698
-ESTAB 0      0      192.168.50.10:2514 192.168.10.20:42702
+ESTAB 0      0      192.168.50.10:2514 192.168.50.20:53838
+ESTAB 0      0      192.168.50.10:2514 192.168.10.20:49684
 ```
 
 Deux abonnés au recommandé : `192.168.50.20`, la boutique, et `192.168.10.20`, le poste d'administration.

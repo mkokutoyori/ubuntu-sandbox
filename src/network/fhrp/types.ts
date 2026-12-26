@@ -17,6 +17,7 @@ export interface FhrpHost {
   sendFrame(portName: string, frame: EthernetFrame): void;
   sendIpv4Packet(request: Ipv4SendRequest): boolean;
   sendIpv4FrameArpAware(iface: string, packet: IPv4Packet, nextHop: IPAddress): void;
+  trackedObjectIsUp?(objectId: number): boolean | null;
 }
 
 /** Why a group's state machine was re-evaluated. */
@@ -29,6 +30,7 @@ export interface FhrpGroupBase {
   vip: string | null;
   priority: number;
   preempt: boolean;
+  tracks: FhrpTrackEntry[];
   /**
    * `preempt delay minimum <s>` (IOS) / `preempt-mode timer delay <s>`
    * (VRP) : combien de temps ce routeur doit rester ELIGIBLE avant de

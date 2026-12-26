@@ -22,6 +22,10 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import { registerDeviceFamily } from './deviceFamilies';
+import '@/shell/linuxShells';
+import { ikePayloadLength } from '../ipsec/exchange/IkeWire';
+import { copyRlimits, rlimitOf, setRlimit, type ResourceLimits } from './linux/limits/ResourceLimits';
 import { DEFAULT_LISTENER } from '@/database/oracle/listener/ListenerConfiguration';
 import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
 import { listenerUnitName } from '@/database/oracle/listener/ListenerUnit';
@@ -45,6 +49,7 @@ import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { CRONTAB_BINARY, CRONTAB_GROUP, CRONTABS_DIRECTORY, NEW_CRONTAB_HELP } from './linux/cron/CronSpool';
 import { addStatOverride } from './linux/packages/StatOverrideDatabase';
 import { ORACLE_CREATED_DIRECTORY_MODE } from '@/database/oracle/storage/OracleFileModes';
+import { DPKG_STATUS_PATH, packageRecords } from './linux/packages/PackageState';
 import { aptConfirmationPrompt, aptHostOf } from './linux/packages/AptUpgrade';
 import { provisionUpdateNotifierState } from './linux/packages/UpdateNotifierState';
 import { LinuxSambaService } from './linux/samba/LinuxSambaService';
@@ -74,24 +79,25 @@ import { TimeZone } from '../core/time/TimeZone';
 import { readSshdConfig } from '../protocols/ssh/server/SshdConfigText';
 import { tracerouteHostOf, type TracerouteHost } from './linux/commands/net/Traceroute';
 import { pingHostOf, type PingHost, type PingTiming } from './linux/commands/net/Ping';
-import { EndHost, ARP_MCAST_SOLICIT, ARP_RETRANS_TIME_MS, type PingResult, type ARPEntry, type HostRouteEntry, type HostPolicyRule, type TraceProbeMethod, type TraceSocketOptions, type EchoOptions, type Echo6Options, type EchoRoute, type TcpExchangeSocketOptions, type RouterAdvertisementAcceptance, type DnsExchange, type UdpDelivery } from './EndHost';
+import { arpingHostOf, type ArpingHost } from './linux/commands/net/Arping';
+import { EndHost, ARP_MCAST_SOLICIT, ARP_RETRANS_TIME_MS, type PingResult, type ARPEntry, type HostRouteEntry, type HostPolicyRule, type TraceProbeMethod, type TraceSocketOptions, type EchoOptions, type Echo6Options, type EchoRoute, type TcpExchangeSocketOptions, type RouterAdvertisementAcceptance, type DnsExchange, type UdpDelivery, type SealedDatagram, type OpenedDatagram } from './EndHost';
 import { classifyIpv4Destination } from '@/network/layers/internet/InternetLayer';
 import { LacpAgent } from '@/network/lacp/LacpAgent';
 import { selectBundleMember } from '@/network/lacp/loadBalance';
 import { adOperPortKey, buildActorState } from '@/network/lacp/types';
 import { LinuxBond, renderProcNetBonding, slaveViewFrom, xmitHashToLoadBalance } from './linux/net/LinuxBonding';
 import { PortNumber } from '../core/ports/PortNumber';
-import { noFlags, tcpFlagBits, type TcpSegment, type TcpWireOutcome } from '../tcp/types';
+import { tcpFlagBits, type TcpSegment, type TcpWireOutcome } from '../tcp/types';
 import { tcpOptionKindNumber } from '../tcp/TcpOptionsCodec';
 import { ipv6PacketBytes } from '../layers/internet/Ipv6Ingress';
 import type { UserAccountHost, ShellIdentityHost, FileEditorHost } from '../equipment/HostCapabilities';
 import type { PathActor } from './linux/VfsPath';
 import { findHostByAddress } from './linux/network/HostLookup';
-import { getAddrInfo } from './linux/nss/HostLookup';
+import { getAddrInfo, lookupFailureText } from './linux/nss/HostLookup';
 import { GAI_CONF_PATH, parseGaiConf } from './linux/network/GaiConf';
 import { GLIBC_POLICY, type DestinationPolicy } from '../layers/internet/DestinationSelection';
 import { LinuxNginxService, type NginxHostFs } from './linux/http/nginx/LinuxNginxService';
-import { apacheProcesses, chronydProcesses, nginxProcesses, postfixProcesses, sshdProcesses } from './linux/service/DaemonProcesses';
+import { apacheProcesses, chronydProcesses, nginxProcesses, postfixProcesses, unattendedUpgradesProcesses, sshdProcesses } from './linux/service/DaemonProcesses';
 import { LinuxTftpdService } from './linux/tftp/LinuxTftpdService';
 import { LinuxVsftpdService } from './linux/ftp/LinuxVsftpdService';
 import { LinuxRadvdService, type RadvdPortView, RADVD_CONFIG_PATH } from './linux/radvd/LinuxRadvdService';
@@ -117,7 +123,6 @@ import { readResolverIP } from './linux/commands/dns/resolverIP';
 import { systemdColorsEnabled, systemdPalette } from './linux/systemd/SystemdColors';
 import { journalctlHost } from './linux/journal/LinuxJournalctlHost';
 import { runJournalctl } from './linux/journal/JournalctlTool';
-import { cursorOf } from './linux/journal/JournalRecord';
 import { RSYSLOG_SEEDED_FILES, RSYSLOG_ROTATE_PATH, RSYSLOG_ROTATE_UBUNTU } from './linux/syslog/RsyslogFiles';
 import { NtpAgent, type NtpHost } from '../ntp/NtpAgent';
 import { sendDynamicUpdate } from '../dns/update/DynamicUpdateClient';
@@ -138,7 +143,7 @@ import {
   NGINX_SITES_AVAILABLE, NGINX_SITES_ENABLED, NGINX_DEFAULT_ROOT, NGINX_DEFAULT_INDEX,
 } from './linux/http/nginx/NginxFiles';
 import { NGINX_MIME_TYPES, NGINX_MIME_TYPES_PATH } from './linux/http/nginx/NginxMimeTypes';
-import type { NssHostEntry } from './linux/nss/types';
+import type { NssHostEntry, NssStatus } from './linux/nss/types';
 import type { TcpStack } from '../tcp/TcpStack';
 import type { TcpEcnPolicy } from '../tcp/TcpEcn';
 import type { TcpOptionPolicy } from '../tcp/TcpStack';
@@ -150,7 +155,6 @@ import { IPV4_DEVICE_CONF_KNOBS, Ipv4DeviceConf } from './linux/Ipv4DeviceConf';
 import { MTU } from '../core/constants';
 import { IPV6_DEVICE_CONF_KNOBS, Ipv6DeviceConf } from './linux/Ipv6DeviceConf';
 import { IPV6_NEIGHBOR_CONF_KNOBS, Ipv6NeighborConf } from './linux/Ipv6NeighborConf';
-import { addNameserver, addSearchDomain, removeNameserver, removeSearchDomain } from './linux/ResolvConfEdit';
 import type { TimerHandle } from '@/events/Scheduler';
 import type { NeighborParameters } from './host/NeighborCache';
 import type { NDPRouterAdvertisement } from '../core/types';
@@ -161,10 +165,12 @@ import type { TcpStream } from '../tcp/types';
 import type { TcpOpenAttempt, TcpSocket } from '../tcp/TcpStack';
 import { SshConnectionThrottler } from './linux/security/SshConnectionThrottler';
 import { HostsFile } from './HostsFile';
+import { resolvedHostsLookup } from './linux/net/ResolvedEtcHosts';
 import { readResolvedConfig } from './linux/net/ResolvedConfig';
 import { parseDnsServerWord } from './linux/net/DnsServerWord';
 import { RESOLVED_CONF_DEFAULT_TEXT } from './linux/net/ResolvedDefaults';
 import { Port } from '../hardware/Port';
+import { TCP_IPV6_HEADER_BYTES, TCP_IP_HEADER_BYTES, clampSynMss } from '../ipsec/TcpMssClamper';
 import { Cable } from '../hardware/Cable';
 import type { TaggedEthernetFrame } from './Switch';
 import { RadiusClientAgent } from '../radius/RadiusClientAgent';
@@ -190,7 +196,6 @@ import {
   type ICMPv6Packet,
   icmpTypeNumber,
   icmpv6TypeNumber,
-  ipv4HeaderBytesFor,
 } from '../core/types';
 
 // Linux kernel / userspace
@@ -220,7 +225,6 @@ import type {
   IpInterfaceInfo,
   IpRouteEntry,
   IpNeighborEntry,
-  IpXfrmContext,
   IpMonitorObject,
   NetnsExecResult,
 } from './linux/LinuxIpCommand';
@@ -237,18 +241,22 @@ import { Bind9Service } from './linux/bind9/Bind9Service';
 import { attachOrderedCapture } from '../hardware/PortTap';
 import { settleOrderedDeliveries } from '../hardware/FrameLineage';
 import { LinuxDhcpdService } from './linux/dhcp/LinuxDhcpdService';
+import { DnsmasqDaemon } from './linux/dnsmasq/DnsmasqDaemon';
 import { dhclientPidFor } from './linux/dhcp/DhclientProcess';
+import type { DHCPClientLease } from '@/network/dhcp/types';
+import { deriveLinkStates, type LinkState } from './linux/net/LinkState';
+import type { Netdev } from './linux/net/Netdev';
+import { publishNetworkdState, retireNetworkdState, type StateFileOwner } from './linux/net/NetworkdStateFiles';
 import { LinuxDhcpd6Service } from './linux/dhcp/LinuxDhcpd6Service';
 import { seedDhcpdFiles } from './linux/dhcp/DhcpdFiles';
 
 import { bindDnsUdpServer, DNS_PORT } from '../dns/transport/DnsUdpTransport';
 
+import type { WalletHost } from '../oracle-net/WalletTool';
 /** Le listener TNS d'Oracle — §P2c de docs/PRD-Sockets-Une-Seule-Verite.md. */
 const TNS_PORT = 1521;
 const STUB_DEVICE = 'lo';
-const TCP_BASE_HEADER_BYTES = 5 * 4;
-const BARE_SYN_IP_BYTES = ipv4HeaderBytesFor(undefined) + TCP_BASE_HEADER_BYTES;
-const TNS_BOOT_BANNER = '(CONNECT_DATA=(SERVICE_NAME=ORCL))\r\n';
+const LEASE_HOLDING_STATES: ReadonlySet<string> = new Set(['BOUND', 'RENEWING', 'REBINDING']);
 import { DnsRcode } from '../dns/wire/DnsHeaderFlags';
 import type { DnsMessage } from '../dns/wire/DnsMessage';
 import { normalizeDnsName } from '../dns/wire/DnsName';
@@ -269,15 +277,14 @@ import { parseResolvConf } from './linux/nss/ResolvConf';
 import {
   ResolvedService,
   RESOLVED_CONF_PATH,
-  RUN_STUB_RESOLV,
-  RUN_UPSTREAM_RESOLV,
   STUB_ADDRESS,
-  resolvConfFollowsResolved,
+  type ResolverEntryKind,
   type ResolverLinkDeclaration,
   type ResolvedQtype,
   type ResolvedQueryOutcome,
   type UpstreamAnswer,
 } from './linux/net/ResolvedService';
+import { ETC_RESOLV_CONF, RUN_STUB_RESOLV, RUN_UPSTREAM_RESOLV } from './linux/net/ResolvConfPaths';
 import { synthesizeAnswer, type HostAddress, type SynthesisHost } from './linux/net/ResolvedSynthesis';
 import { RRType } from '../dns/wire/RRType';
 import { DnsValidator, type DnssecStatus } from '../dns/dnssec/DnsValidator';
@@ -365,6 +372,13 @@ import type { SshKeygenTerminal } from '@/network/protocols/ssh/SshKeygenCommand
 import { SSHD_LISTEN_BACKLOG } from './linux/ports/ListenBacklogs';
 import { SystemTrustStore } from './linux/pki/SystemTrustStore';
 import { Charon, type CharonHost } from './linux/ipsec/Charon';
+import { IPSecEngine } from '../ipsec/IPSecEngine';
+import { ipsecEngineHostFor } from '../ipsec/IpsecEngineHost';
+import type { IpXfrmContext, IpXfrmOptions } from './linux/xfrm/IpXfrmCommand';
+import { parseXfrmMonitor, xfrmEventText } from './linux/xfrm/XfrmMonitor';
+import { XfrmDatabase } from './linux/xfrm/XfrmDatabase';
+import type { XfrmState } from './linux/xfrm/XfrmTypes';
+import type { PolicyElement } from './linux/netfilter/XtPolicy';
 import { jobFailedMessage } from './linux/systemd/DependencyGraph';
 import type { DaemonLogSeverity } from '../ntp/ChronySelection';
 import { sudoRunCommand } from './linux/iam/SudoCommandLine';
@@ -406,7 +420,6 @@ const UPSTREAM_TIMEOUT_MS = 2000;
 const STUB_UDP_PAYLOAD_SIZE = 65494;
 const STUB_REFUSED_TYPES: ReadonlySet<number> = new Set([RRType.AXFR, RRType.IXFR, RRType.OPT, RRType.TSIG]);
 
-const RLIMIT_NOFILE_CEILING = 1048576;
 const LOG_DAEMON_INFO = 30;
 
 // ─── Class ─────────────────────────────────────────────────────────────
@@ -427,8 +440,8 @@ const CRON_WAKES_AFTER_THE_MINUTE_MS = 1_000;
 
 export abstract class LinuxMachine extends EndHost
   implements UserAccountHost, ShellIdentityHost, FileEditorHost {
-  protected override echoPayload(dataSize: number): readonly number[] {
-    return iputilsEchoData(dataSize, this.observationMicros());
+  protected override echoPayload(dataSize: number, pattern?: readonly number[]): readonly number[] {
+    return iputilsEchoData(dataSize, this.observationMicros(), pattern);
   }
 
   private readonly ipv4Settings = new LinuxIpv4Settings();
@@ -521,7 +534,7 @@ export abstract class LinuxMachine extends EndHost
   }
 
   protected override rejectsBySourceRoute(portName: string, packet: IPv4Packet, arrival?: ArrivalMacHeader): boolean {
-    const martian = this.martianOnInput(portName, packet);
+    const martian = this.martianOnInput(portName, packet, this.securityPathOf(arrival).length > 0);
     if (martian === 'source') {
       if (this.deviceConf.logsMartians(portName)) this.logMartianSource(portName, packet, arrival);
       return true;
@@ -535,7 +548,7 @@ export abstract class LinuxMachine extends EndHost
     return this.refusesSourceRouteOption(portName, packet);
   }
 
-  private martianOnInput(portName: string, packet: IPv4Packet): 'source' | 'destination' | null {
+  private martianOnInput(portName: string, packet: IPv4Packet, secured: boolean): 'source' | 'destination' | null {
     const source = packet.sourceIP;
     const destination = packet.destinationIP;
     const destinationClass = classifyIpv4Destination(destination);
@@ -548,7 +561,7 @@ export abstract class LinuxMachine extends EndHost
     if (destination.getOctets()[0] === 0) return 'destination';
     if (destination.isLoopback()) return 'destination';
     if (source.isLoopback()) return 'source';
-    return this.failsReversePath(portName, packet) ? 'source' : null;
+    return !secured && this.failsReversePath(portName, packet) ? 'source' : null;
   }
 
   private failsReversePath(portName: string, packet: IPv4Packet): boolean {
@@ -631,6 +644,8 @@ export abstract class LinuxMachine extends EndHost
   protected override get ipv6FragmentHighThresholdBytes(): number {
     return this.ipv6Settings.fragmentHighThresholdBytes;
   }
+  mayBindAddress(address: IPAddress): boolean { return this.isLocalAddress(address) || this.ipv4Settings.bindsNonlocal; }
+
   getKernelIpFacts(): KernelIpFacts { return this.ipv4Settings.kernelIpFacts(this.ipForwardEnabled); }
   protected override dhcpIpEmission(): DhcpIpEmission { return ISC_DHCP_EMISSION; }
   protected override get defaultHopLimit(): number { return 64; }
@@ -645,34 +660,39 @@ export abstract class LinuxMachine extends EndHost
       if (option.optionType === 'rdnss') {
         for (const address of option.addresses) {
           const text = address.isLinkLocal() ? `${address.toString()}%${portName}` : address.toString();
-          this.adoptResolverEntry(`rdnss:${portName}:${text}`, option.lifetime, (file) => addNameserver(file, text), (file) => removeNameserver(file, text));
+          this.adoptResolverEntry(portName, 'servers', text, option.lifetime);
         }
       } else if (option.optionType === 'dnssl') {
         for (const domain of option.domains) {
-          this.adoptResolverEntry(`dnssl:${portName}:${domain}`, option.lifetime, (file) => addSearchDomain(file, domain), (file) => removeSearchDomain(file, domain));
+          this.adoptResolverEntry(portName, 'domains', domain, option.lifetime);
         }
       }
     }
   }
   private readonly resolverEntryTimers = new Map<string, TimerHandle>();
-  private adoptResolverEntry(key: string, lifetimeSec: number, add: (file: string) => string, remove: (file: string) => string): void {
+  private readonly raResolverEntries = new Map<string, Record<ResolverEntryKind, Set<string>>>();
+  private adoptResolverEntry(iface: string, kind: ResolverEntryKind, value: string, lifetimeSec: number): void {
     const scheduler = this.getScheduler();
+    const key = `${kind}:${iface}:${value}`;
     const armed = this.resolverEntryTimers.get(key);
     if (armed !== undefined) scheduler.clear(armed);
     this.resolverEntryTimers.delete(key);
-    const edit = (change: (file: string) => string): void => {
-      this.executor.vfs.writeFile('/etc/resolv.conf', change(this.executor.readFile('/etc/resolv.conf') ?? ''), 0, 0, 0o022);
-    };
     if (lifetimeSec === 0) {
-      edit(remove);
+      this.withdrawAdvertisedResolverEntry(iface, kind, value);
       return;
     }
-    edit(add);
+    const learned = this.raResolverEntries.get(iface) ?? { servers: new Set(), domains: new Set() };
+    learned[kind].add(value);
+    this.raResolverEntries.set(iface, learned);
+    this.syncResolvedLink(iface);
     if (lifetimeSec === 0xffffffff) return;
     this.resolverEntryTimers.set(key, scheduler.setTimeout(() => {
       this.resolverEntryTimers.delete(key);
-      edit(remove);
+      this.withdrawAdvertisedResolverEntry(iface, kind, value);
     }, lifetimeSec * 1000));
+  }
+  private withdrawAdvertisedResolverEntry(iface: string, kind: ResolverEntryKind, value: string): void {
+    if (this.raResolverEntries.get(iface)?.[kind].delete(value)) this.syncResolvedLink(iface);
   }
   protected override neighborParameters(iface: string): NeighborParameters {
     return this.ipv6NeighborConf.parameters(iface);
@@ -729,7 +749,21 @@ export abstract class LinuxMachine extends EndHost
   protected readonly commands: LinuxCommandRegistry;
 
   /** XFRM (IPsec) SAD/SPD — consumed by `ip xfrm state/policy`. */
-  protected xfrmCtx: IpXfrmContext = { states: [], policies: [] };
+  readonly xfrm = new XfrmDatabase({
+    nowMs: () => simulationNowMs(),
+    staticEngine: () => this.staticSaEngine(),
+  });
+  private staticSaEngineInstance: IPSecEngine | null = null;
+  private readonly securityPaths = new WeakMap<ArrivalMacHeader, readonly XfrmState[]>();
+  protected xfrmCtx: IpXfrmContext = {
+    database: this.xfrm,
+    names: {
+      protocolNumber: (name) => nssCaptureNames(this.executor.nss).protocolNumber(name),
+      protocolName: (number) => nssCaptureNames(this.executor.nss).protocolName(number),
+    },
+    hasDevice: (name) => this.ports.has(name),
+    clockText: (epochMs) => this.xfrmClockText(epochMs),
+  };
 
   /** Stable ifindex assignment; seeded lazily, never recomputed from list position. */
   private ifIndexMap: Map<string, number> | null = null;
@@ -751,10 +785,10 @@ export abstract class LinuxMachine extends EndHost
 
   public readonly bind9: Bind9Service;
   public readonly dhcpd: LinuxDhcpdService;
+  public readonly dnsmasq: DnsmasqDaemon;
   public readonly dhcpd6: LinuxDhcpd6Service;
 
   /** Configured DNS resolver IP (from /etc/resolv.conf). */
-  protected dnsResolverIP = '';
 
   protected readonly radiusHost: ReturnType<LinuxMachine['buildRadiusHost']>;
   readonly charon: Charon;
@@ -783,7 +817,7 @@ export abstract class LinuxMachine extends EndHost
     //    inventory, lifecycle and system identity so lscpu / free / /proc /
     //    uptime / uname / hostnamectl stay coherent with the device.
     this.executor = new LinuxCommandExecutor(
-      profile.isServer, this.hardware, this.lifecycle, this.identity,
+      profile.isServer, this.hardware, this.lifecycle, this.identity, this.hostname,
     );
     // Wire the socket table before the event bus: the reactive
     // ServicePortProjection created in attachEventBus needs the table.
@@ -853,7 +887,11 @@ export abstract class LinuxMachine extends EndHost
     for (const knob of LINUX_KERNEL_KNOBS) {
       this.executor.vfs.registerWritableGeneratedFile(`/proc/sys/kernel/${knob.name}`,
         () => `${this.kernelSettings.get(knob.name)}\n`,
-        (text) => this.kernelSettings.write(knob.name, text));
+        (text) => {
+          if (!this.kernelSettings.write(knob.name, text)) return false;
+          if (knob.name.startsWith('printk_ratelimit')) this.executor.auditRules.limitPrintk(this.kernelSettings.get('printk_ratelimit'), this.kernelSettings.get('printk_ratelimit_burst'));
+          return true;
+        });
     }
     for (const knob of LINUX_FS_KNOBS) {
       this.executor.vfs.registerWritableGeneratedFile(`/proc/sys/fs/${knob.name}`,
@@ -978,7 +1016,7 @@ export abstract class LinuxMachine extends EndHost
     // modelled by the legacy fallback).
     this.executor.dnsNss.setWireResolver({
       nameservers: () => {
-        const content = this.executor.readFile('/etc/resolv.conf') ?? '';
+        const content = this.executor.readFile(ETC_RESOLV_CONF) ?? '';
         return [...content.matchAll(/^\s*nameserver\s+(\S+)/gm)]
           .map(m => m[1])
           // Le stub répond pour de vrai désormais : son adresse passe.
@@ -987,11 +1025,11 @@ export abstract class LinuxMachine extends EndHost
           .slice(0, 3);
       },
       searchDomains: () => {
-        const content = this.executor.readFile('/etc/resolv.conf') ?? '';
+        const content = this.executor.readFile(ETC_RESOLV_CONF) ?? '';
         return parseResolvConf(content).search;
       },
       ndots: () => {
-        const content = this.executor.readFile('/etc/resolv.conf') ?? '';
+        const content = this.executor.readFile(ETC_RESOLV_CONF) ?? '';
         return parseResolvConf(content).ndots;
       },
       query: (serverIp, name, qtype) => {
@@ -1072,6 +1110,7 @@ export abstract class LinuxMachine extends EndHost
     seedMacchangerLists(this.executor.vfs);
     seedWireGuardTools(this.executor.vfs);
     this.executor.serviceMgr.daemonReload();
+    this.executor.serviceMgr.retestDeclinedUnits();
     this.initApache();
     this.executor.netConfig.seedDefaults(this.getPortNames().filter(n => n !== 'lo'));
     this.wireNetworkConfigLifecycle();
@@ -1138,6 +1177,7 @@ export abstract class LinuxMachine extends EndHost
         'isc-dhcp-server', priority, facility),
     });
     this.dhcpd.getEngine().setEventBus(this.getBus());
+    this.dnsmasq = this.createDnsmasq();
     this.dhcpd6 = new LinuxDhcpd6Service(this, {
       read: (path) => this.executor.vfs.readFile(path),
       write: (path, content) => { this.executor.vfs.writeFile(path, content, 0, 0, 0o022); },
@@ -1202,6 +1242,11 @@ export abstract class LinuxMachine extends EndHost
       if (name !== 'ufw') return;
       if (event === 'start' || event === 'restart') this.executor.firewall.reconcileFromBoot();
     });
+
+    this.executor.serviceMgr.onLifecycle((event, name) => {
+      if (name === 'apparmor' && (event === 'start' || event === 'restart' || event === 'reload')) this.executor.loadApparmorPolicy();
+    });
+    if (this.executor.serviceMgr.isActive('apparmor')) this.executor.loadApparmorPolicy();
 
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'netfilter-persistent') return;
@@ -1325,12 +1370,13 @@ export abstract class LinuxMachine extends EndHost
     });
     this.executor.captureBootImage();
     this.executor.recordShippedFiles();
+    this.publishNetworkdState();
   }
 
   private startCharon(): void {
     if (this.charon.running) return;
     const starter = this.executor.serviceMgr.status('strongswan-starter')?.mainPid;
-    const child = this.executor.processMgr.spawn({ command: '/usr/lib/ipsec/charon', user: 'root', uid: 0, gid: 0, ppid: starter });
+    const child = this.executor.processMgr.spawn({ command: '/usr/lib/ipsec/charon', user: 'root', uid: 0, gid: 0, ppid: starter, serviceName: 'strongswan-starter' });
     this.charonPid = child.pid;
     this.charon.start();
   }
@@ -1346,6 +1392,7 @@ export abstract class LinuxMachine extends EndHost
     return {
       id: this.id,
       name: this.name,
+      scheduler: () => this.getScheduler(),
       vfs: this.executor.vfs,
       hostname: () => this.getHostname(),
       bus: () => this.getBus(),
@@ -1368,9 +1415,9 @@ export abstract class LinuxMachine extends EndHost
         if (sourceIP instanceof IPAddress && destinationIP instanceof IPAddress) listener({ sourceIP, destinationIP, udp });
       }, 'charon', { pid: this.charonPid ?? undefined, uid: 0 }) !== false,
       closeUdp: (port) => this.udpClose(port),
-      sendUdp: (destination, port, payload) => this.sendUdpDatagram({
-        destination, destinationPort: port, sourcePort: port, payload,
-        payloadBytes: payload instanceof Uint8Array ? payload.length : 64,
+      sendUdp: (destination, port, payload, destinationPort = port) => this.sendUdpDatagram({
+        destination, destinationPort, sourcePort: port, payload,
+        payloadBytes: ikePayloadLength(payload),
       }),
       addVirtualIp: (iface, address) => { this.addSecondaryInterfaceIP(iface, address, SubnetMask.fromCIDR(32)); },
       removeVirtualIp: (iface, address) => { this.removeSecondaryInterfaceIP(iface, address); },
@@ -1382,6 +1429,13 @@ export abstract class LinuxMachine extends EndHost
         if (!this.getPolicyRules().some(rule => rule.priority === priority)) this.addPolicyRule({ priority, table });
       },
       removeRule: (priority) => { this.removePolicyRule(priority); },
+      schedule: (delayMs, task) => {
+        const scheduler = this.getScheduler();
+        const handle = scheduler.setTimeout(task, delayMs);
+        return () => scheduler.clear(handle);
+      },
+      serviceName: (port, protocol) => nssCaptureNames(this.executor.nss).serviceName(port, protocol),
+      xfrm: this.xfrm,
     };
   }
 
@@ -1393,12 +1447,72 @@ export abstract class LinuxMachine extends EndHost
     this.getBus().publish({ topic: 'host.address.changed', payload: { ...this.hostRef(), iface: name, ip: ip.toString(), cidr, added: false } });
   }
 
-  protected override xfrmOutput(packet: IPv4Packet): IPv4Packet[] | null {
-    return this.charon.xfrmOutput(packet);
+  private xfrmClockText(epochMs: number): string {
+    const date = new Date(this.executor.simulatedDate().getTime() - simulationNowMs() + epochMs);
+    const two = (value: number): string => String(value).padStart(2, '0');
+    return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} `
+      + `${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}`;
   }
 
-  protected override xfrmInput(packet: IPv4Packet): IPv4Packet | null | undefined {
-    return this.charon.xfrmInput(packet);
+  private staticSaEngine(): IPSecEngine {
+    if (this.staticSaEngineInstance !== null) return this.staticSaEngineInstance;
+    const engine = new IPSecEngine(ipsecEngineHostFor({
+      id: this.id,
+      name: this.name,
+      hostname: () => this.getHostname(),
+      localAddresses: () => [],
+      interfaceAddress: (source) => IPAddress.tryParse(source),
+      interfaceDown: () => false,
+      interfaceMtu: () => undefined,
+      egressInterfaceFor: () => undefined,
+      sendUdp: () => false,
+    }));
+    engine.setEventBus(this.getBus());
+    this.staticSaEngineInstance = engine;
+    return engine;
+  }
+
+  protected override xfrmOutput(packet: IPv4Packet, outPort: string): SealedDatagram | null {
+    return this.xfrm.output(packet, outPort);
+  }
+
+  protected override xfrmInput(packet: IPv4Packet, arrival?: ArrivalMacHeader): OpenedDatagram | null | undefined {
+    const opened = this.xfrm.input(packet);
+    if (opened === null || opened === undefined) return opened;
+    const header: ArrivalMacHeader = {
+      source: arrival?.source ?? MACAddress.broadcast(), destination: arrival?.destination ?? MACAddress.broadcast(),
+    };
+    this.securityPaths.set(header, [...this.securityPathOf(arrival), opened.state]);
+    return { packet: opened.packet, arrival: header };
+  }
+
+  private policyPathFacts(packet: IPv4Packet, outPort: string | null, arrival?: ArrivalMacHeader): Pick<PacketFacts, 'policyPath'> {
+    if (!this.xfrm.active) return {};
+    const elements = (states: readonly XfrmState[]): PolicyElement[] => states.map(({ reqid, spi, mode, source, destination }) =>
+      ({ reqid, spi, mode, source, destination }));
+    return {
+      policyPath: {
+        inbound: elements(this.securityPathOf(arrival)),
+        outbound: outPort === null ? [] : elements(this.xfrm.bundleFor(packet, outPort)),
+      },
+    };
+  }
+
+  private securityPathOf(arrival: ArrivalMacHeader | undefined): readonly XfrmState[] {
+    return arrival === undefined ? [] : this.securityPaths.get(arrival) ?? [];
+  }
+
+  protected override espInUdp(packet: IPv4Packet): IPv4Packet | null {
+    return this.xfrm.encapsulatedEsp(packet);
+  }
+
+  protected override admitsBySecurityPolicy(
+    direction: 'in' | 'fwd', packet: IPv4Packet, inPort: string, arrival?: ArrivalMacHeader,
+  ): boolean {
+    if (inPort === 'lo' || this.xfrm.permits(direction, packet, this.securityPathOf(arrival), inPort)) return true;
+    Logger.info(this.id, 'ipv4:xfrm-policy',
+      `${this.name}: xfrm ${direction} policy refused ${packet.sourceIP} → ${packet.destinationIP} on ${inPort}`);
+    return false;
   }
 
   private openRadiusUtilsSockets(): () => void {
@@ -1516,6 +1630,7 @@ export abstract class LinuxMachine extends EndHost
 
   private nssHostAddressesSync(name: string, family: 2 | 10): string[] {
     const r = this.executor.nss.lookup<NssHostEntry[]>('hosts', s => s.gethostbyname?.(name, family));
+    this.rememberLookup(name, r.status);
     if (r.status !== 'SUCCESS' || !r.entry) return [];
     return r.entry.filter((h) => h.addressFamily === family).map((h) => h.address);
   }
@@ -1578,6 +1693,10 @@ export abstract class LinuxMachine extends EndHost
 
   netSnmpToolHost(): NetSnmpHost {
     return linuxNetSnmpHost(this.buildCommandContext(false, 'snmpdelta'));
+  }
+
+  arpingHostInSession(session: LinuxShellSession, timing: Pick<PingTiming, 'sleep'>): ArpingHost {
+    return this.sessionSwap.withinSync(session, () => arpingHostOf(this.buildCommandContext(), timing), { capture: false });
   }
 
   pingHostInSession(session: LinuxShellSession, timing: PingTiming): PingHost {
@@ -1810,10 +1929,7 @@ export abstract class LinuxMachine extends EndHost
           this.holdPendingUpstream(serverIP, name, qtype, exchange);
           return null;
         },
-        hostsLookup: (name, qtype) => {
-          const matching = HostsFile.parse(this.executor.vfs.readFile('/etc/hosts')).entries.filter((entry) => entry.hasName(name));
-          return { known: matching.length > 0, addresses: matching.filter((entry) => entry.isIPv6 === (qtype === 'AAAA')).map((entry) => entry.ip) };
-        },
+        hostsLookup: (name, qtype) => resolvedHostsLookup(HostsFile.parse(this.executor.vfs.readFile('/etc/hosts')), name, qtype === 'AAAA'),
         validate: (records) => this.validateDnssec(records),
         hasTrustAnchors: () => this.dnssecAnchors.length > 0,
         resolveLlmnr: (name, qtype) => this.getLlmnrAgent().lookup(name, qtype),
@@ -2075,7 +2191,7 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.runAsUserSync('root', () => this.executor.executeChild(command));
   }
 
-  private runDaemonProgram(argv: readonly string[], uid: number, gid: number, parentPid: number): { pid: number; exitCode: number; output: string } {
+  private runDaemonProgram(argv: readonly string[], uid: number, gid: number, parentPid: number, stdin?: string): { pid: number; exitCode: number; output: string } {
     const um = this.executor.userMgr;
     const prev = { user: um.currentUser, uid: um.currentUid, gid: um.currentGid, cwd: this.executor.getCwd() };
     const user = um.getUserByUid(uid)?.username ?? 'root';
@@ -2088,7 +2204,7 @@ export abstract class LinuxMachine extends EndHost
     let output = '';
     try {
       const quoted = argv.map((argument) => `'${argument.replace(/'/g, `'\\''`)}'`).join(' ');
-      const result = this.executor.withProcessIdentity(child.pid, () => this.executor.runNonInteractive(() => this.executor.executeChild(quoted)));
+      const result = this.executor.withProcessIdentity(child.pid, () => this.executor.runNonInteractive(() => this.executor.executeChild(quoted, stdin)));
       exitCode = result.status;
       output = result.output;
     } catch {
@@ -2265,6 +2381,7 @@ export abstract class LinuxMachine extends EndHost
       this.nginxService?.workerCount(this.executor.hardware.cpu.logicalCpus) ?? 1,
     ));
     this.executor.serviceMgr.describeDaemon('postfix', postfixProcesses);
+    this.executor.serviceMgr.describeDaemon('unattended-upgrades', unattendedUpgradesProcesses);
     this.executor.serviceMgr.describeDaemon('chrony', chronydProcesses);
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'nginx') return;
@@ -2335,10 +2452,6 @@ export abstract class LinuxMachine extends EndHost
     this.rsyslogTimers = timers;
     executor.onClockAdvanced(() => timers.pump());
     const mainPid = (): number => executor.serviceMgr.status('rsyslog')?.mainPid ?? 0;
-    const savedNofile = new Map<number, { soft: number; hard: number }>();
-    const rememberNofile = (uid: number): void => {
-      if (!savedNofile.has(uid)) savedNofile.set(uid, { soft: executor.processMgr.nofileLimit(uid), hard: executor.processMgr.nofileHardLimit(uid) });
-    };
     const pageCache = new IoPageCache();
     const processUsage = new ProcessUsage(pageCache, () => timers.now());
     vfs.onChange((change) => {
@@ -2372,31 +2485,18 @@ export abstract class LinuxMachine extends EndHost
       applyCredentials: (uid, gid) => {
         const record = executor.processMgr.get(mainPid());
         if (record === undefined) return;
-        const limit = executor.processMgr.nofileLimit(record.uid);
-        const hard = executor.processMgr.nofileHardLimit(record.uid);
         record.uid = record.euid = record.suid = record.fsuid = uid;
         record.gid = record.egid = record.sgid = record.fsgid = gid;
         record.user = executor.userMgr.uidToName(uid);
-        rememberNofile(uid);
-        executor.processMgr.setNofileHardLimit(uid, hard);
-        executor.processMgr.setNofileLimit(uid, limit);
       },
-      setOpenFilesLimit: (uid, limit) => {
-        const hard = executor.processMgr.nofileHardLimit(uid);
-        if (limit > RLIMIT_NOFILE_CEILING || (uid !== 0 && limit > hard)) return { errno: 'EPERM', hardLimit: hard };
-        rememberNofile(uid);
-        executor.processMgr.setNofileHardLimit(uid, limit);
-        executor.processMgr.setNofileLimit(uid, limit);
-        return null;
+      setOpenFilesLimit: (limit) => {
+        const record = executor.processMgr.get(mainPid());
+        if (record === undefined) return null;
+        const { hard } = rlimitOf(record.rlimits, 'nofile');
+        const errno = setRlimit(record.rlimits, 'nofile', { soft: limit, hard: limit }, record.uid === 0);
+        return errno === null ? null : { errno, hardLimit: hard };
       },
-      runProgram: (argv, uid, gid, parentPid) => this.runDaemonProgram(argv, uid, gid, parentPid),
-      restoreProcessLimits: () => {
-        for (const [uid, saved] of savedNofile) {
-          executor.processMgr.setNofileHardLimit(uid, saved.hard);
-          executor.processMgr.setNofileLimit(uid, saved.soft);
-        }
-        savedNofile.clear();
-      },
+      runProgram: (argv, uid, gid, parentPid, stdin) => this.runDaemonProgram(argv, uid, gid, parentPid, stdin),
       wallMs: () => this.getSystemClockMs(),
       monotonicMs: () => this.getMonotonicClockMs(),
       bootTimeMs: () => executor.lifecycle.bootedAt()?.getTime() ?? this.getSystemClockMs(),
@@ -2559,10 +2659,18 @@ export abstract class LinuxMachine extends EndHost
 
   private static readonly INTERFACE_CONFIGURING_UNIT = 'systemd-networkd';
 
+  hasPackageDatabase(): boolean {
+    return this.executor.vfs.exists(DPKG_STATUS_PATH);
+  }
+
+  openPackageDatabase(): void {
+    packageRecords(aptHostOf(this.executor));
+  }
+
   bootFromRestoredDisk(restoreLogs?: () => void): void {
+    this.executor.netConfig.declareConfiguredResolvers(this.net);
     this.executor.bootFromRestoredDisk(new Set([LinuxMachine.INTERFACE_CONFIGURING_UNIT]), restoreLogs);
     if (restoreLogs === undefined) return;
-    this.restartUptime();
     this.ensureLocalConsoleSession();
     for (const session of this.shellSessions.values()) this.logInAgain(session);
   }
@@ -2573,6 +2681,11 @@ export abstract class LinuxMachine extends EndHost
 
   resumeKernelAudit(saved: string): void {
     restoreKernelAudit(this.executor, saved);
+  }
+
+  reachItsPeersAgain(): void {
+    this.askUnansweredNeighboursAgain();
+    this.rsyslogDaemon?.retrySuspendedActions();
   }
 
   mountFstabFileSystems(): void {
@@ -3090,13 +3203,17 @@ export abstract class LinuxMachine extends EndHost
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (event === 'start' && name === 'systemd-tmpfiles-setup') this.sessionTable.relistInUtmp();
       if (event === 'start' && name === 'systemd-user-sessions') this.ensureLocalConsoleSession();
+      if (event === 'stop' && name === LinuxMachine.INTERFACE_CONFIGURING_UNIT) retireNetworkdState(this.executor.vfs, this.networkdAccount());
       if (event !== 'start' && event !== 'restart' && event !== 'reload') return;
       if (name === 'systemd-journald' && event !== 'restart') {
         this.executor.logMgr.reloadJournaldConfig(this.executor.processMgr.pidof('systemd-journald')[0] ?? 0);
-        const audit = this.executor.logMgr.journald.settings.setAudit;
-        if (audit !== null) this.executor.auditRules.setEnabledFromJournald(audit);
+        this.executor.openAuditSocketOfJournald();
       }
-      if (name === LinuxMachine.INTERFACE_CONFIGURING_UNIT && event !== 'restart') this.applyNetworkConfiguration();
+      if (name === LinuxMachine.INTERFACE_CONFIGURING_UNIT) {
+        if (event === 'start') this.executor.netConfig.forgetLinkProgress();
+        if (event !== 'restart') this.applyNetworkConfiguration();
+        this.publishNetworkdState();
+      }
       // `resolved.conf` n'était lu qu'à la toute première instanciation du
       // service : écrire `DNSOverTLS=` ou `DNSSEC=` puis redémarrer le
       // démon ne changeait rien, et le réglage global restait lettre morte.
@@ -3124,6 +3241,32 @@ export abstract class LinuxMachine extends EndHost
       applied: [...native.applied, ...netplan.applied],
       warnings: netplan.warnings,
     };
+  }
+
+  private networkdLeaseOf(iface: string): DHCPClientLease | null {
+    const { lease, state } = this.dhcpClient.getState(iface);
+    if (lease === null || !LEASE_HOLDING_STATES.has(state)) return null;
+    return dhclientPidFor(this.executor.processMgr, iface) === undefined ? lease : null;
+  }
+
+  private networkdLinks(): LinkState[] {
+    const { netConfig } = this.executor;
+    const leaseOf = (iface: string): DHCPClientLease | null => {
+      const plan = netConfig.networkFor(this.net, iface);
+      return plan === null || plan.dhcp === 'no' || plan.dhcp === 'ipv6' ? null : this.networkdLeaseOf(iface);
+    };
+    return deriveLinkStates({
+      net: this.net, leaseOf, networkFor: (iface) => netConfig.networkFor(this.net, iface), setupStateOf: (iface) => netConfig.setupStateOf(this.net, iface, leaseOf(iface)),
+    });
+  }
+
+  private networkdAccount(): StateFileOwner {
+    const account = this.executor.userMgr.getUser('systemd-network');
+    return { uid: account?.uid ?? 0, gid: account?.gid ?? 0 };
+  }
+
+  private publishNetworkdState(): void {
+    if (this.isNetworkdActive()) publishNetworkdState(this.executor.vfs, this.networkdAccount(), this.getResolvedService(), () => this.networkdLinks());
   }
 
   /** True tant que systemd-networkd tourne — personne ne configure sinon. */
@@ -3251,7 +3394,7 @@ export abstract class LinuxMachine extends EndHost
     return this._telnetContext;
   }
 
-  private readonly telnetPamSessions = new Map<string, { close(): void }>();
+  private readonly telnetPamSessions = new Map<string, ReturnType<LinuxCommandExecutor['openServiceSession']>>();
 
   private telnetHost(): LinuxTelnetHost {
     return {
@@ -3272,7 +3415,8 @@ export abstract class LinuxMachine extends EndHost
         rhost: fromIp, tty: `/dev/${this.sessionTable.nextTty()}`, pid: this.telnetdPid(),
       }).ok,
       openShell: (user) => {
-        const session = this.openShellSession({ user, parentPid: this.telnetdPid() });
+        const limits = [...this.telnetPamSessions.values()].reverse().find((pam) => pam.user === user)?.limits;
+        const session = this.openShellSession({ user, parentPid: this.telnetdPid(), limits });
         return {
           greeting: session.greeting,
           run: (line) => this.executeCommandInSession(line, session),
@@ -3360,11 +3504,30 @@ export abstract class LinuxMachine extends EndHost
     this._sshdActivePorts.clear();
   }
 
+  private createDnsmasq(): DnsmasqDaemon {
+    const processes = this.executor.processMgr;
+    return new DnsmasqDaemon(this, this.dnsService, {
+      read: (path) => this.executor.vfs.readFile(path),
+      write: (path, content) => {
+        const directory = path.slice(0, path.lastIndexOf('/')) || '/';
+        if (!this.executor.vfs.exists(directory)) this.executor.vfs.mkdirp(directory, 0o755, 0, 0);
+        this.executor.vfs.writeFile(path, content, 0, 0, 0o022);
+      },
+      log: (tag, message, pid, priority) => this.executor.logMgr.logDaemon(tag, message, pid, 'dnsmasq', priority),
+      spawn: (command) => {
+        const account = this.executor.userMgr.getUser('dnsmasq');
+        return processes.spawn({ command, comm: 'dnsmasq', user: 'dnsmasq', uid: account?.uid ?? 0, gid: account?.gid ?? 0, ppid: 1 }).pid;
+      },
+      isAlive: (pid) => processes.get(pid) !== undefined,
+    });
+  }
+
   private attachProcessSocketReaper(): void {
     const bus = this.getBus();
     bus.subscribe('linux.process.exited', (e) => {
       const payload = e.payload as { pid: number; comm: string };
       const { pid, comm } = payload;
+      this.dnsmasq.exited(pid);
       const heldSession = this.sshSessionsByPid.get(pid);
       if (heldSession !== undefined) this.endSshSession(heldSession, 'killed');
       this.executor.releaseSshClient(pid);
@@ -4190,7 +4353,7 @@ export abstract class LinuxMachine extends EndHost
     return env;
   }
 
-  private spawnLoginShell(login: LoginFacts, ppid: number, tty: string, cwd: string): ProcessInfo {
+  private spawnLoginShell(login: LoginFacts, ppid: number, tty: string, cwd: string): LinuxProcess {
     return this.executor.processMgr.spawn({
       command: '-bash', exe: STANDARD_BIN_PATHS.bash, user: login.user, uid: login.uid, gid: login.gid, ppid, tty, cwd,
     });
@@ -4200,13 +4363,6 @@ export abstract class LinuxMachine extends EndHost
   private readonly dhcpv6ResolverEntries = new Map<string, { servers: readonly string[]; domain: string | null }>();
   private readonly declaredResolverLinks = new Map<string, ResolverLinkDeclaration>();
 
-  private withdrawDhcpResolverEntries(previous: { servers: readonly string[]; domain: string | null } | undefined, text: string): string {
-    if (previous === undefined) return text;
-    let kept = text;
-    for (const server of previous.servers) kept = removeNameserver(kept, server);
-    return previous.domain === null ? kept : removeSearchDomain(kept, previous.domain);
-  }
-
   declareResolverLink(iface: string, declaration: ResolverLinkDeclaration): void {
     this.declaredResolverLinks.set(iface, declaration);
     this.syncResolvedLink(iface);
@@ -4214,7 +4370,7 @@ export abstract class LinuxMachine extends EndHost
 
   revertResolverLink(iface: string): void {
     this.getResolvedService().revertLink(iface);
-    if (this.declaredResolverLinks.has(iface) || this.dhcpResolverEntries.has(iface) || this.dhcpv6ResolverEntries.has(iface)) this.syncResolvedLink(iface);
+    if (this.declaredResolverLinks.has(iface) || this.dhcpResolverEntries.has(iface) || this.dhcpv6ResolverEntries.has(iface) || this.raResolverEntries.has(iface)) this.syncResolvedLink(iface);
   }
 
   private syncResolvedLink(iface: string): void {
@@ -4223,8 +4379,9 @@ export abstract class LinuxMachine extends EndHost
       ? []
       : [this.dhcpResolverEntries.get(iface), this.dhcpv6ResolverEntries.get(iface)].flatMap((entry) => (entry === undefined ? [] : [entry]));
     const link = this.getResolvedService().linkConfig(iface);
-    link.dnsServers = [...new Set([...(declared?.servers ?? []), ...learned.flatMap((entry) => entry.servers)])];
-    link.domains = [...new Set([...(declared?.domains ?? []), ...learned.flatMap((entry) => (entry.domain === null ? [] : [entry.domain]))])];
+    const advertised = declared?.useDns === false ? undefined : this.raResolverEntries.get(iface);
+    link.dnsServers = [...new Set([...(declared?.servers ?? []), ...learned.flatMap((entry) => entry.servers), ...(advertised?.servers ?? [])])];
+    link.domains = [...new Set([...(declared?.domains ?? []), ...learned.flatMap((entry) => (entry.domain === null ? [] : [entry.domain])), ...(advertised?.domains ?? [])])];
     link.fromNetworkd = true;
     this.publishResolvedState();
   }
@@ -4240,18 +4397,12 @@ export abstract class LinuxMachine extends EndHost
       this.executor.announceNetworkdDhcpv4Address(iface, lease.ipAddress, new SubnetMask(lease.subnetMask).toCIDR(), lease.defaultGateway);
     }
     this.publishDhcpTimeSources(iface, lease?.ntpServers ?? []);
+    this.publishNetworkdState();
     const dns = lease?.dnsServers ?? [];
     if (dns.length === 0) return;
     const domain = lease?.domainName || null;
-    const previous = this.dhcpResolverEntries.get(iface);
     this.dhcpResolverEntries.set(iface, { servers: [...dns], domain });
     this.syncResolvedLink(iface);
-    if (dns[0]) this.dnsResolverIP = dns[0];
-    if (resolvConfFollowsResolved(this.executor.vfs)) return;
-    let text = this.withdrawDhcpResolverEntries(previous, this.executor.readFile('/etc/resolv.conf') ?? '');
-    if (domain !== null) text = addSearchDomain(text, domain);
-    for (const ip of dns) text = addNameserver(text, ip);
-    this.executor.vfs.writeFile('/etc/resolv.conf', text, 0, 0, 0o022);
   }
 
   protected override onDhcpv6LeaseConfigured(
@@ -4260,12 +4411,6 @@ export abstract class LinuxMachine extends EndHost
     if (dnsServers.length === 0) return;
     this.dhcpv6ResolverEntries.set(iface, { servers: [...dnsServers], domain: domainName });
     this.syncResolvedLink(iface);
-    if (!this.dnsResolverIP && dnsServers[0]) this.dnsResolverIP = dnsServers[0];
-    if (resolvConfFollowsResolved(this.executor.vfs)) return;
-    let text = this.executor.readFile('/etc/resolv.conf') ?? '';
-    if (domainName) text = addSearchDomain(text, domainName);
-    for (const ip of dnsServers) text = addNameserver(text, ip);
-    this.executor.vfs.writeFile('/etc/resolv.conf', text, 0, 0, 0o022);
   }
 
   private publishDhcpTimeSources(iface: string, servers: readonly string[]): void {
@@ -4282,16 +4427,8 @@ export abstract class LinuxMachine extends EndHost
   protected override onDhcpLeaseReleased(iface: string): void {
     if (dhclientPidFor(this.executor.processMgr, iface) === undefined) this.executor.announceNetworkdDhcpLeaseLost(iface);
     this.publishDhcpTimeSources(iface, []);
-    const previous = this.dhcpResolverEntries.get(iface);
-    this.dhcpResolverEntries.delete(iface);
-    if (previous !== undefined) this.syncResolvedLink(iface);
-    if (resolvConfFollowsResolved(this.executor.vfs)) {
-      this.dnsResolverIP = this.getResolvedService().selectServer('.').server ?? '';
-      return;
-    }
-    const text = this.withdrawDhcpResolverEntries(previous, this.executor.readFile('/etc/resolv.conf') ?? '');
-    this.executor.vfs.writeFile('/etc/resolv.conf', text, 0, 0, 0o022);
-    this.dnsResolverIP = /^nameserver\s+(\S+)/m.exec(text)?.[1] ?? '';
+    this.publishNetworkdState();
+    if (this.dhcpResolverEntries.delete(iface)) this.syncResolvedLink(iface);
   }
 
   override destinationPolicy(): DestinationPolicy {
@@ -4336,11 +4473,15 @@ export abstract class LinuxMachine extends EndHost
     socket.close();
   }
 
+  tnslsnrPid(): number | undefined {
+    return this.executor.processMgr.list({ comm: 'tnslsnr' })[0]?.pid;
+  }
+
   private readonly bootTnsSockets: ServiceSocketServer = {
     open: (spec, identity) => {
       if (this.getTcpStack().listListeners().some(({ localPort }) => localPort === spec.port)) return true;
       for (const address of ['0.0.0.0', '::']) {
-        this.getTcpStack().listen(spec.port, { onAccept: (socket) => this.acceptTnsConnection(socket), identity: { ...identity, banner: TNS_BOOT_BANNER } }, address);
+        this.getTcpStack().listen(spec.port, { onAccept: (socket) => this.acceptTnsConnection(socket), identity }, address);
       }
       return true;
     },
@@ -4383,7 +4524,9 @@ export abstract class LinuxMachine extends EndHost
       const port = new Port(`${portPrefix}${i}`, 'ethernet');
       port.onLinkChange((state) => {
         if (state === 'up' && !port.isIPv6Enabled()) port.enableIPv6();
-        if (state === 'up' && this.isNetworkdActive()) this.executor.netConfig.gainedCarrier(this.net, port.getName());
+        if (state !== 'up' || !this.isNetworkdActive()) return;
+        this.executor.netConfig.gainedCarrier(this.net, port.getName());
+        this.executor.netConfig.setupStateOf(this.net, port.getName(), this.networkdLeaseOf(port.getName()));
       });
       this.addPort(port);
     }
@@ -4420,7 +4563,7 @@ export abstract class LinuxMachine extends EndHost
     if (missing) return { output: missing.message, exitCode: missing.exitCode };
     if (cmd.binaryPath && !this.executor.vfs.exists(canonicalBinPath(cmd.binaryPath))) {
       return {
-        output: STANDARD_BIN_PATHS[name] === undefined ? `bash: ${name}: command not found` : commandNotFoundMessage(name, cmd.binaryPath),
+        output: commandNotFoundMessage(name),
         exitCode: 127,
       };
     }
@@ -4528,6 +4671,7 @@ export abstract class LinuxMachine extends EndHost
       dnsService: this.dnsService,
       bind9: this.bind9,
       dhcpd: this.dhcpd,
+      dnsmasq: this.dnsmasq,
       dhcpd6: this.dhcpd6,
       xfrm: this.xfrmCtx,
       profile: this.profile,
@@ -4677,6 +4821,16 @@ export abstract class LinuxMachine extends EndHost
     }
     return adOperPortKey(bond.options.userPortKey,
       port.getNegotiatedSpeed(), port.getNegotiatedDuplex());
+  }
+
+  private netdevOf(name: string): Netdev | null {
+    if (!this.virtualInterfaces.has(name)) return null;
+    const bond = this.bonds.get(name);
+    if (bond !== undefined) return { kind: 'bond', options: bond.options, slaves: bond.slaves };
+    const vlan = this.getVlanSubInterface(name);
+    if (vlan !== undefined) return { kind: 'vlan', vlanId: vlan.vid };
+    if (this.wireguardDevices.has(name)) return { kind: 'wireguard' };
+    return { kind: this.ports.get(name)?.isCarrierless() === true ? 'dummy' : 'veth' };
   }
 
   bondOwning(iface: string): string | null {
@@ -5243,7 +5397,9 @@ export abstract class LinuxMachine extends EndHost
   async executeCommand(command: string, stdin?: string): Promise<string> {
     if (this.foregroundSession === null && !this.daemonProgramHoldsTheQueue && this.daemonProgramsAtWork !== null) await this.daemonProgramsAtWork;
     if (!this.isPoweredOn) return 'Device is powered off';
-    const names = LinuxMachine.hostOperandsInLine(command);
+    const oracle = this.executor.oracleWantedByLine(stdin === undefined ? command : `${command}\n${stdin}`);
+    if (oracle !== null) await oracle;
+    const names = [...LinuxMachine.hostOperandsInLine(command), ...this.executor.revocationHostsIn(command)];
     try {
       if (names.length === 0) return await this.executeCommandLine(command, stdin);
       return await this.executor.withResolvedNames(names, () => this.executeCommandLine(command, stdin));
@@ -5373,7 +5529,7 @@ export abstract class LinuxMachine extends EndHost
     const head = cmd.split(/\s+/)[0];
     if (head === 'ping' || head === 'ping6') {
       if (/100% packet loss/.test(output)) return true;
-      if (/Name or service not known|unknown host|Permission denied|invalid argument/i.test(output)) return true;
+      if (/Name or service not known|Temporary failure in name resolution|unknown host|Permission denied|invalid argument/i.test(output)) return true;
       return false;
     }
     if (head === 'traceroute' || head === 'traceroute6') {
@@ -5486,6 +5642,11 @@ export abstract class LinuxMachine extends EndHost
       // The third path a registry command can leave by — the
       // single-command one. All three ask the same question, otherwise
       // `rm /usr/bin/curl` would only affect some ways of typing it.
+      const vanished = this.executor.launchFromShell(isSudo ? 'sudo' : firstCmd);
+      if (vanished !== null) {
+        this.executor.lastExitCode = 127;
+        return vanished;
+      }
       const unavailable = this.registryDependencyFailure(cmd, firstCmd);
       if (unavailable) {
         this.executor.lastExitCode = unavailable.exitCode;
@@ -5628,8 +5789,23 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.bindForwardedAgent(user, agent);
   }
 
+  private readonly temporaryLookupFailures = new Set<string>();
+
+  private rememberLookup(name: string, status: NssStatus): void {
+    if (status === 'TRYAGAIN' && name !== '') this.temporaryLookupFailures.add(name);
+    else this.temporaryLookupFailures.delete(name);
+  }
+
+  lookupFailure(name: string): string {
+    return lookupFailureText(this.temporaryLookupFailures.has(name) ? 'TRYAGAIN' : 'NOTFOUND');
+  }
+
   resolveHostname(name: string): Promise<IPAddress | null> {
     return this.resolveHostnameOverWire(name);
+  }
+
+  hostNameOfAddress(address: string): string | null {
+    return reverseNameOf(this.executor.nss, address);
   }
 
   resolveHostnameSync(name: string): IPAddress | null {
@@ -5648,6 +5824,7 @@ export abstract class LinuxMachine extends EndHost
     const r = await this.executor.nss.lookupAsync<NssHostEntry[]>(
       'hosts', s => s.gethostbynameAsync?.(name, 2) ?? s.gethostbyname?.(name, 2),
     );
+    this.rememberLookup(name, r.status);
     if (r.status === 'SUCCESS' && r.entry) {
       for (const h of r.entry) {
         if (h.addressFamily !== 2) continue;
@@ -5666,6 +5843,7 @@ export abstract class LinuxMachine extends EndHost
     const r = await this.executor.nss.lookupAsync<NssHostEntry[]>(
       'hosts', s => s.gethostbynameAsync?.(name, 10) ?? s.gethostbyname?.(name, 10),
     );
+    this.rememberLookup(name, r.status);
     if (r.status === 'SUCCESS' && r.entry) {
       for (const h of r.entry) {
         if (h.addressFamily !== 10) continue;
@@ -5834,12 +6012,7 @@ export abstract class LinuxMachine extends EndHost
       clearARPTable: (): void => {
         this.clearARPTable();
       },
-      sendGratuitousArp: (iface: string, ip: IPAddress, mode: 'request' | 'reply'): boolean => {
-        return this.sendGratuitousArp(iface, ip, mode);
-      },
-      probeArp: (iface: string, target: IPAddress, timeoutMs: number): Promise<MACAddress | null> => {
-        return this.probeArp(iface, target, timeoutMs);
-      },
+      openArpSocket: (iface, receive) => this.openArpSocket(iface, receive),
       hasRoute: (target: IPAddress): boolean => {
         return this.hasRouteOrLocal(target);
       },
@@ -5911,6 +6084,7 @@ export abstract class LinuxMachine extends EndHost
       canTraceTo: (target: IPAddress, socket: TraceSocketOptions): boolean => this.canTraceTo(target, socket),
       canTraceTo6: (target: IPv6Address, socket: TraceSocketOptions): boolean => this.canTraceTo6(target, socket),
       isLocalAddress: (ip: IPAddress): boolean => this.isLocalAddress(ip),
+      mayBindAddress: (ip: IPAddress): boolean => this.mayBindAddress(ip),
       isLocalAddress6: (ip: IPv6Address): boolean => this.isLocalAddress6(ip),
       sendUdpProbe: (
         target: IPAddress, destinationPort: number, sourcePort: number,
@@ -5957,6 +6131,10 @@ export abstract class LinuxMachine extends EndHost
       declareResolverLink: (iface, declaration) => this.declareResolverLink(iface, declaration),
       revertResolverLink: (iface) => this.revertResolverLink(iface),
       syncLinkLocalResponders: () => this.syncLinkLocalResponders(),
+      networkdLinks: () => this.networkdLinks(),
+      publishNetworkdState: () => this.publishNetworkdState(),
+      netdevOf: (name) => this.netdevOf(name),
+      masterOf: (name) => this.bondOwning(name),
       getMdnsAgent: () => this.getMdnsAgent(),
       getLldpNeighbors: (iface?: string) => this.getLldpNeighbors(iface),
       getLldpAgent: () => this.getLldpAgent(),
@@ -5990,6 +6168,7 @@ export abstract class LinuxMachine extends EndHost
       // Repli synchrone : ne voit ni DNSSEC ni DoT, faute de pouvoir
       // attendre. Les appelants qui peuvent attendre prennent
       // `resolveHostname`.
+      lookupFailure: (name: string): string => this.lookupFailure(name),
       resolveHostnameSync: (name: string): IPAddress | null => this.resolveHostnameSync(name),
       resolveHostname6Sync: (name: string): IPv6Address | null => {
         for (const address of this.nssHostAddressesSync(name, 10)) {
@@ -6033,6 +6212,7 @@ export abstract class LinuxMachine extends EndHost
   ): 'accept' | 'drop' | 'reject' {
     return this.runFilterTable(this.executor.iptables, {
       direction, iface: portName, outIface: outPortName, ...this.packetFacts(ipPkt), mark: this.egressMark,
+      ...this.policyPathFacts(ipPkt, direction === 'in' ? null : outPortName ?? portName, arrival),
       ...(arrival === undefined ? {} : { macAddress: arrival.source.toString(), destinationMac: arrival.destination.toString() }),
     }, ipPkt);
   }
@@ -6137,6 +6317,28 @@ export abstract class LinuxMachine extends EndHost
     };
   }
 
+  protected override mangledByFilter<P extends IPv4Packet | IPv6Packet>(packet: P, egress: Port): P {
+    const manager = packet.type === 'ipv6' ? this.executor.ip6tables : this.executor.iptables;
+    const demands = manager.demandedMss();
+    if (demands.length === 0) return packet;
+    const ceiling = Math.min(...demands.map((demand) => (demand === 'path-mtu' ? this.pathMssOf(packet, egress) : demand)));
+    const mangled = clampSynMss(packet, ceiling);
+    if (mangled !== packet) manager.carry(packet, mangled);
+    return mangled;
+  }
+
+  private pathMssOf(packet: IPv4Packet | IPv6Packet, egress: Port): number {
+    if (packet.type === 'ipv6') {
+      const from = this.resolveIPv6Route(packet.sourceIP);
+      const mtus = [this.pathMtuTo(packet.destinationIP, egress.getIPv6MTU()), ...(from === null ? [] : [this.pathMtuTo(packet.sourceIP, from.port.getIPv6MTU())])];
+      return Math.min(...mtus) - TCP_IPV6_HEADER_BYTES;
+    }
+    const back = this.resolveRoute(packet.sourceIP);
+    const ways = [this.pathMtuTo(packet.destinationIP, egress.getMTU()), this.xfrm.pathMtu(packet, egress.getName())];
+    if (back !== null) ways.push(this.pathMtuTo(packet.sourceIP, back.port.getMTU()));
+    return Math.min(...ways) - TCP_IP_HEADER_BYTES;
+  }
+
   private runFilterTable(
     manager: LinuxIptablesManager, pkt: PacketInfo, subject: object,
   ): 'accept' | 'drop' | 'reject' {
@@ -6160,26 +6362,6 @@ export abstract class LinuxMachine extends EndHost
       });
     }
     return verdict;
-  }
-
-  /**
-   * Would an inbound TCP connection to `dstPort` from `srcIP` survive the
-   * INPUT firewall chain? Lets in-network service clients (e.g. the
-   * Oracle Net listener path, which resolves to the target database by
-   * reference rather than forging a SYN packet) still honour iptables —
-   * exactly like a real host where `-A INPUT -p tcp --dport 1521 -j DROP`
-   * makes the listener unreachable. A DROP looks like a dead port
-   * (timeout); a REJECT actively refuses the connection.
-   */
-  firewallAcceptsInboundTcp(srcIP: string, dstIP: string, dstPort: number): 'accept' | 'drop' | 'reject' {
-    // The ingress interface is the one that owns the targeted address, so
-    // `-i <iface>` rules match the way they would for a real SYN.
-    const ownPort = this.getPorts().find((p) => p.getIPAddress()?.toString() === dstIP);
-    const iface = ownPort?.getName() ?? this.getPorts()[0]?.getName() ?? '';
-    return this.executor.iptables.filterPacket({
-      direction: 'in', protocol: 6, srcIP, dstIP, srcPort: 0, dstPort, iface,
-      tcpFlags: tcpFlagBits({ ...noFlags(), syn: true }), tcpOptions: [], fragmentOffset: 0, ipPacketBytes: BARE_SYN_IP_BYTES,
-    });
   }
 
   /**
@@ -6245,9 +6427,10 @@ export abstract class LinuxMachine extends EndHost
   }
 
   private postRoutingFacts(inPort: string | undefined, outPort: string, ipPkt: IPv4Packet): PacketInfo {
+    const facts = { ...this.packetFacts(ipPkt), ...this.policyPathFacts(ipPkt, outPort) };
     return inPort === undefined
-      ? { direction: 'out', iface: outPort, ...this.packetFacts(ipPkt) }
-      : { direction: 'forward', iface: inPort, outIface: outPort, ...this.packetFacts(ipPkt) };
+      ? { direction: 'out', iface: outPort, ...facts }
+      : { direction: 'forward', iface: inPort, outIface: outPort, ...facts };
   }
 
   private traverseNat(
@@ -6398,6 +6581,10 @@ export abstract class LinuxMachine extends EndHost
   launchOracleProgram(program: string, assignments: Readonly<Record<string, string>>, session?: LinuxShellSession): OracleProgramLaunch | null {
     const prepare = (): OracleProgramLaunch | null => this.executor.prepareOracleProgram(program, { ...this.executor.commandEnvironment(), ...assignments });
     return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, prepare) : prepare();
+  }
+
+  oracleWalletHost(): WalletHost {
+    return this.executor.oracleWalletHost();
   }
 
   oracleClientFiles(session?: LinuxShellSession): ClientFiles {
@@ -6565,7 +6752,12 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.execute(trimmed);
   }
 
+  private prepareProgramsNamedIn(content: string): void {
+    this.executor.oracleWantedByLine(content)?.catch(() => undefined);
+  }
+
   writeFileFromEditor(path: string, content: string, declaredSizeBytes?: number): boolean {
+    this.prepareProgramsNamedIn(content);
     const absPath = this.executor.vfs.normalizePath(path, this.executor.getCwd());
     const uid = this.executor.getCurrentUid();
     const gid = uid === 0 ? 0 : 1000;
@@ -6584,11 +6776,14 @@ export abstract class LinuxMachine extends EndHost
   freeDiskBytes(path = '/'): number { return this.executor.vfs.freeBytes(path); }
 
   installSystemFile(
-    path: string, content: string, uid = 0, gid = 0, mode?: number, options: { declaredSizeBytes?: number; keepsOverwrittenRanges?: boolean } = {},
+    path: string, content: string, uid = 0, gid = 0, mode?: number,
+    options: { declaredSizeBytes?: number; keepsOverwrittenRanges?: boolean; placedByRoot?: boolean } = {},
   ): boolean {
     const absPath = this.executor.vfs.normalizePath(path, this.executor.getCwd());
     const overwritten = options.keepsOverwrittenRanges === true ? this.executor.vfs.overwrittenRanges(absPath) : [];
-    const written = this.executor.vfs.writeFile(absPath, content, uid, gid, 0o022, false, options.declaredSizeBytes);
+    const [writerUid, writerGid] = options.placedByRoot === true ? [0, 0] : [uid, gid];
+    const written = this.executor.vfs.writeFile(absPath, content, writerUid, writerGid, 0o022, false, options.declaredSizeBytes);
+    if (written && options.placedByRoot === true) this.executor.vfs.chown(absPath, uid, gid);
     if (written && overwritten.length > 0) this.executor.vfs.setOverwrittenRanges(absPath, overwritten);
     if (written && mode !== undefined) this.executor.vfs.chmod(absPath, mode);
     return written;
@@ -6630,6 +6825,11 @@ export abstract class LinuxMachine extends EndHost
       user: 'oracle',
       groupNames: groups.map((g) => g.name),
     };
+  }
+
+  runProgramAsOracle(argv: readonly [path: string, ...args: string[]], directory: string, environment: Readonly<Record<string, string>>): ReturnType<LinuxCommandExecutor['runProgramAs']> {
+    const { user, uid, gid } = this.oracleOsActor();
+    return this.executor.runProgramAs({ name: user ?? 'oracle', uid, gid }, directory, argv, environment);
   }
 
   fileStatusAsOracle(path: string): { kind: 'absent' | 'regular' | 'other'; size: number } {
@@ -6678,6 +6878,11 @@ export abstract class LinuxMachine extends EndHost
       abs, content, a.uid, a.gid, mode === undefined ? 0o022 : 0o666 & ~mode, false, options.declaredSizeBytes, false) ? 'written' : 'refused';
   }
 
+  directoryIsSearchableAsOracle(path: string): boolean {
+    const parent = this.executor.vfs.path(this.executor.vfs.normalizePath(path, this.executor.getCwd()), '/', this.oracleOsActor()).parent();
+    return !parent.exists() || parent.canExecute();
+  }
+
   makeDirectoryAsOracle(path: string): boolean {
     const abs = this.executor.vfs.normalizePath(path, this.executor.getCwd());
     const a = this.oracleOsActor();
@@ -6714,6 +6919,10 @@ export abstract class LinuxMachine extends EndHost
    * survives daemon-reload. Used by domain adapters (Oracle, ASM, …)
    * that want to expose themselves to the standard Linux service tooling.
    */
+  systemdUnitIsStopped(name: string): boolean {
+    return this.executor.serviceMgr.status(name) !== null && !this.executor.serviceMgr.isActive(name);
+  }
+
   systemdUnitMainPid(name: string): number | undefined {
     return this.executor.serviceMgr.status(name)?.mainPid;
   }
@@ -6997,6 +7206,18 @@ export abstract class LinuxMachine extends EndHost
   openVipw(...call: Parameters<LinuxCommandExecutor['openVipw']>): ReturnType<LinuxCommandExecutor['openVipw']> { return this.executor.openVipw(...call); }
   closeVipw(...call: Parameters<LinuxCommandExecutor['closeVipw']>): ReturnType<LinuxCommandExecutor['closeVipw']> { return this.executor.closeVipw(...call); }
 
+  updateAlternativesOnTerminal(...call: Parameters<LinuxCommandExecutor['updateAlternativesOnTerminal']>): ReturnType<LinuxCommandExecutor['updateAlternativesOnTerminal']> {
+    return this.executor.updateAlternativesOnTerminal(...call);
+  }
+
+  screenLineBehindLinks(line: string): string {
+    return this.executor.screenLineBehindLinks(line);
+  }
+
+  loginOnTerminal(...call: Parameters<LinuxCommandExecutor['loginOnTerminal']>): ReturnType<LinuxCommandExecutor['loginOnTerminal']> {
+    return this.executor.loginOnTerminal(...call);
+  }
+
   shadowToolOnTerminal(...call: Parameters<LinuxCommandExecutor['shadowToolOnTerminal']>): ReturnType<LinuxCommandExecutor['shadowToolOnTerminal']> {
     return this.executor.shadowToolOnTerminal(...call);
   }
@@ -7066,6 +7287,7 @@ export abstract class LinuxMachine extends EndHost
     environment?: ReadonlyMap<string, string>;
     onDesktop?: boolean;
     clientIp?: string;
+    limits?: ResourceLimits;
   }): LinuxShellSession {
     const login = this.loginFactsOf(init?.user ?? this.executor.getCurrentUser());
     const cwd = init?.cwd ?? login.home;
@@ -7073,6 +7295,7 @@ export abstract class LinuxMachine extends EndHost
     const tty = this.tty.allocate();
     const ppid = init?.parentPid ?? INIT_PID;
     const proc = this.spawnLoginShell(login, ppid, tty, cwd);
+    if (init?.limits !== undefined) proc.rlimits = copyRlimits(init.limits);
 
     const client = IPAddress.tryParse(init?.clientIp ?? '');
     const session = new LinuxShellSession({
@@ -7276,7 +7499,9 @@ export abstract class LinuxMachine extends EndHost
     };
   }
 
-  buildTcpdumpDeps(asUser?: string): TcpdumpDeps {
+  buildTcpdumpDeps(asUser?: string): TcpdumpDeps { return this.executor.asEnteredProgram('tcpdump', () => this.tcpdumpDeps(asUser)); }
+
+  private tcpdumpDeps(asUser?: string): TcpdumpDeps {
     const pid = this.executor.currentPid();
     const detached = this.executor.runsDetached();
     const cwd = this.executor.getCwd();
@@ -7323,7 +7548,7 @@ export abstract class LinuxMachine extends EndHost
         const abs = this.executor.vfs.normalizePath(path, cwd);
         return this.executor.vfs.writeFile(abs, content, writer.uid, writer.gid, umask);
       },
-      writeRefusal: (path: string, asUser?: string): string | null => {
+      writeRefusal: this.executor.appArmor.bound((path: string, asUser?: string): string | null => {
         const writer = asUser === undefined ? actor : this.executor.pathActorOf(asUser) ?? actor;
         const target = this.executor.vfs.path(path, cwd, writer);
         const parent = target.parent();
@@ -7331,8 +7556,8 @@ export abstract class LinuxMachine extends EndHost
         if (!parent.exists()) return 'No such file or directory';
         if (!parent.isDirectory()) return 'Not a directory';
         if (target.isDirectory()) return 'Is a directory';
-        return parent.isWritableDir() ? null : 'Permission denied';
-      },
+        return (target.exists() ? target.canWrite() : target.acceptsCreation()) ? null : 'Permission denied';
+      }),
       interfaceNetwork: (name: string): { address: string; mask: string } | null => {
         const port = this.ports.get(name);
         const address = port?.getIPAddress();
@@ -7504,13 +7729,8 @@ export abstract class LinuxMachine extends EndHost
 
   followJournal(args: string[], sink: (line: string) => void, onTerminal = false): () => void {
     const host = journalctlHost(this.executor, onTerminal, systemdPalette(systemdColorsEnabled(onTerminal, this.executor.environmentOfCommand())));
-    const journald = this.executor.logMgr.journald;
-    const tail = journald.records()[journald.records().length - 1];
-    let last = tail === undefined ? null : cursorOf(tail);
-    return journald.onRecord((record) => {
-      const argv = [...args, ...(last === null ? [] : [`--after-cursor=${last}`])];
-      last = cursorOf(record);
-      const out = runJournalctl(host, argv).stdout;
+    return this.executor.logMgr.journald.onRecord((record) => {
+      const out = runJournalctl({ ...host, records: () => [record] }, args).stdout;
       for (const line of out.split('\n')) if (line.length > 0) sink(line);
     });
   }
@@ -7583,6 +7803,16 @@ export abstract class LinuxMachine extends EndHost
     listener: (line: string) => void,
   ): () => void {
     return this.executor.logMgr.followDmesg(opts, listener);
+  }
+
+  monitorXfrm(
+    words: readonly string[], options: IpXfrmOptions, listener: (block: string) => void,
+  ): () => void {
+    const request = parseXfrmMonitor(words);
+    return this.xfrm.subscribe((event) => {
+      const block = xfrmEventText(event, request, this.xfrmCtx, options);
+      if (block !== null) listener(block);
+    });
   }
 
   monitorNetlink(
@@ -7683,6 +7913,7 @@ export abstract class LinuxMachine extends EndHost
   /** Per-session variant of writeFileFromEditor. */
   writeFileFromEditorInSession(path: string, content: string, session: LinuxShellSession): boolean {
     if (session.disposed) return this.writeFileFromEditor(path, content);
+    this.prepareProgramsNamedIn(content);
     const absPath = this.executor.vfs.normalizePath(path, session.cwd);
     return this.executor.vfs.writeFile(absPath, content, session.uid, session.gid, session.umask);
   }
@@ -7706,3 +7937,5 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.vfs.deleteFile(absPath);
   }
 }
+
+registerDeviceFamily('LinuxMachine', LinuxMachine);

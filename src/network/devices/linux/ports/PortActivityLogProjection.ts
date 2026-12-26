@@ -72,19 +72,19 @@ export class PortActivityLogProjection {
     }
   }
 
-  private networkd(message: string): void {
+  private networkd(iface: string, message: string): void {
     const pid = this.sources.networkdPid();
     if (pid === undefined || pid <= 0) return;
-    this.logManager.logDaemon('systemd-networkd', message, pid, 'systemd-networkd');
+    this.logManager.logLink('systemd-networkd', iface, `${iface}: ${message}`, pid, 'systemd-networkd');
   }
 
   announceDhcpv4Address(iface: string, address: string, prefixLength: number, gateway: string | null): void {
     const via = gateway !== null && gateway !== '0.0.0.0' ? ` via ${gateway}` : '';
-    this.networkd(`${iface}: DHCPv4 address ${address}/${prefixLength}${via}`);
+    this.networkd(iface, `DHCPv4 address ${address}/${prefixLength}${via}`);
   }
 
   announceDhcpLeaseLost(iface: string): void {
-    this.networkd(`${iface}: DHCP lease lost`);
+    this.networkd(iface, 'DHCP lease lost');
   }
 
   announceLinksAtBoot(portNames: readonly string[]): void {
@@ -97,7 +97,7 @@ export class PortActivityLogProjection {
     if (p.deviceId !== this.deviceId) return;
     const previous = p.previousState ?? 'down';
     if (previous === 'up') return;
-    if (this.adminDownPorts.delete(p.portName) || previous === 'admin-down') this.networkd(`${p.portName}: Link UP`);
+    if (this.adminDownPorts.delete(p.portName) || previous === 'admin-down') this.networkd(p.portName, 'Link UP');
     if (this.sources.link?.(p.portName)?.carrier === false) return;
     const nic = this.sources.nic(p.portName);
     if (nic !== null && nic.driver === 'e1000') {
@@ -107,12 +107,12 @@ export class PortActivityLogProjection {
       this.ipv6Ready.add(p.portName);
       this.logManager.logKernel('kernel', `IPv6: ADDRCONF(NETDEV_CHANGE): ${p.portName}: link becomes ready`, 'info');
     }
-    this.networkd(`${p.portName}: Gained carrier`);
+    this.networkd(p.portName, 'Gained carrier');
   }
 
   private onAdminUp(p: { deviceId: string; iface: string; up: boolean }): void {
     if (p.deviceId !== this.deviceId || !p.up) return;
-    if (this.adminDownPorts.delete(p.iface)) this.networkd(`${p.iface}: Link UP`);
+    if (this.adminDownPorts.delete(p.iface)) this.networkd(p.iface, 'Link UP');
   }
 
   private onLinkDown(p: PortLinkDownPayload): void {
@@ -123,8 +123,8 @@ export class PortActivityLogProjection {
       this.ipv6Ready.delete(p.portName);
       if (previous === 'admin-down' || this.adminDownPorts.has(p.portName)) return;
       this.adminDownPorts.add(p.portName);
-      this.networkd(`${p.portName}: Link DOWN`);
-      if (previous === 'up') this.networkd(`${p.portName}: Lost carrier`);
+      this.networkd(p.portName, 'Link DOWN');
+      if (previous === 'up') this.networkd(p.portName, 'Lost carrier');
       return;
     }
     if (previous !== 'up') return;
@@ -132,7 +132,7 @@ export class PortActivityLogProjection {
     if (nic !== null && nic.driver === 'e1000') {
       this.logManager.logKernel('kernel', `e1000: ${p.portName} NIC Link is Down`, 'info');
     }
-    this.networkd(`${p.portName}: Lost carrier`);
+    this.networkd(p.portName, 'Lost carrier');
   }
 
   private onTcpListenerChanged(p: {

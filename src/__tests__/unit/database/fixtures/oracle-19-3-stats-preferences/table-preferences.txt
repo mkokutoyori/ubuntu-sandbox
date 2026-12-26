@@ -1,0 +1,296 @@
+
+User created.
+
+
+User created.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Table created.
+
+BEGIN dbms_stats.gather_schema_stats('ZCU'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Insufficient privileges to analyze an object in Schema
+ORA-06512: at "SYS.DBMS_STATS", line 42210
+ORA-06512: at "SYS.DBMS_STATS", line 42165
+ORA-06512: at "SYS.DBMS_STATS", line 41983
+ORA-06512: at "SYS.DBMS_STATS", line 41163
+ORA-06512: at "SYS.DBMS_STATS", line 41930
+ORA-06512: at "SYS.DBMS_STATS", line 42115
+ORA-06512: at "SYS.DBMS_STATS", line 42196
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.delete_schema_stats('ZCU'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Insufficient privileges to analyze an object within the database
+ORA-06512: at "SYS.DBMS_STATS", line 20225
+ORA-06512: at "SYS.DBMS_STATS", line 19734
+ORA-06512: at "SYS.DBMS_STATS", line 19762
+ORA-06512: at "SYS.DBMS_STATS", line 20208
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.delete_table_prefs('ZCU', 'T', 'STALE_PERCENT'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Unable to delete statistics preferences for table ZCU.T: does not exist or insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 53045
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.gather_index_stats('ZCU', 'NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Unable to analyze INDEX "ZCU"."NOPE", insufficient privileges or does not exist
+ORA-06512: at "SYS.DBMS_STATS", line 30110
+ORA-06512: at "SYS.DBMS_STATS", line 30024
+ORA-06512: at "SYS.DBMS_STATS", line 29963
+ORA-06512: at "SYS.DBMS_STATS", line 30097
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.gather_database_stats; END;
+
+*
+ERROR at line 1:
+ORA-20000: Insufficient privileges to analyze an object in Database
+ORA-06512: at "SYS.DBMS_STATS", line 42559
+ORA-06512: at "SYS.DBMS_STATS", line 42521
+ORA-06512: at "SYS.DBMS_STATS", line 41983
+ORA-06512: at "SYS.DBMS_STATS", line 41163
+ORA-06512: at "SYS.DBMS_STATS", line 41930
+ORA-06512: at "SYS.DBMS_STATS", line 42478
+ORA-06512: at "SYS.DBMS_STATS", line 42549
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.gather_fixed_objects_stats; END;
+
+*
+ERROR at line 1:
+ORA-20000: Insufficient privileges to analyze an object in Fixed Ob
+ORA-06512: at "SYS.DBMS_STATS", line 43554
+ORA-06512: at "SYS.DBMS_STATS", line 43533
+ORA-06512: at "SYS.DBMS_STATS", line 41983
+ORA-06512: at "SYS.DBMS_STATS", line 41163
+ORA-06512: at "SYS.DBMS_STATS", line 41852
+ORA-06512: at "SYS.DBMS_STATS", line 43511
+ORA-06512: at "SYS.DBMS_STATS", line 43547
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.lock_table_stats('ZCU', 'T', 'FOO'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Invalid or inconsistent input values
+ORA-06512: at "SYS.DBMS_STATS", line 47116
+ORA-06512: at "SYS.DBMS_STATS", line 46970
+ORA-06512: at "SYS.DBMS_STATS", line 47018
+ORA-06512: at "SYS.DBMS_STATS", line 47107
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.unlock_table_stats('ZCU', 'T', 'FOO'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Invalid or inconsistent input values
+ORA-06512: at "SYS.DBMS_STATS", line 47278
+ORA-06512: at "SYS.DBMS_STATS", line 46970
+ORA-06512: at "SYS.DBMS_STATS", line 47018
+ORA-06512: at "SYS.DBMS_STATS", line 47270
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_table_stats('ZCU', 'NOPE', numrows => 5); END;
+
+*
+ERROR at line 1:
+ORA-20000: TABLE "ZCU"."NOPE" does not exist or insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 18064
+ORA-06512: at "SYS.DBMS_STATS", line 10321
+ORA-06512: at "SYS.DBMS_STATS", line 17935
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_table_stats('ZCU', 'T', numrows => -5); END;
+
+*
+ERROR at line 1:
+ORA-20001: Invalid or inconsistent input values
+ORA-06512: at "SYS.DBMS_STATS", line 18060
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_stats.set_table_stats('ZCU', 'T', numrows => 5); END;
+
+*
+ERROR at line 1:
+ORA-20005: object statistics are locked (stattype = ALL)
+ORA-06512: at "SYS.DBMS_STATS", line 18064
+ORA-06512: at "SYS.DBMS_STATS", line 9393
+ORA-06512: at "SYS.DBMS_STATS", line 10317
+ORA-06512: at "SYS.DBMS_STATS", line 17935
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.delete_table_stats('ZCU', 'T'); END;
+
+*
+ERROR at line 1:
+ORA-20005: object statistics are locked (stattype = ALL)
+ORA-06512: at "SYS.DBMS_STATS", line 20148
+ORA-06512: at "SYS.DBMS_STATS", line 9393
+ORA-06512: at "SYS.DBMS_STATS", line 10317
+ORA-06512: at "SYS.DBMS_STATS", line 20113
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_stats.set_table_prefs('ZCU', 'T', 'STALE_PERCENT', 'abc'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal staleness percentage ABC: must be a non-negative number
+ORA-06512: at "SYS.DBMS_STATS", line 52970
+ORA-06512: at "SYS.DBMS_STATS_INTERNAL", line 3472
+ORA-06512: at "SYS.DBMS_STATS", line 10155
+ORA-06512: at "SYS.DBMS_STATS", line 52645
+ORA-06512: at "SYS.DBMS_STATS", line 52939
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_table_prefs('ZCU', 'T', 'NOSUCH', '1'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Invalid input values for pname
+ORA-06512: at "SYS.DBMS_STATS", line 52970
+ORA-06512: at "SYS.DBMS_STATS", line 52941
+ORA-06512: at line 1
+
+
+
+P
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+20
+
+
+P
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+10
+
+
+P
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+FOR ALL COLUMNS SIZE AUTO
+
+select dbms_stats.get_prefs('NOSUCH') p from dual
+       *
+ERROR at line 1:
+ORA-20001: Invalid input values for pname
+ORA-06512: at "SYS.DBMS_STATS", line 52800
+ORA-06512: at line 1
+
+
+select dbms_stats.get_prefs('STALE_PERCENT', 'ZCU', 'NOPE') p from dual
+       *
+ERROR at line 1:
+ORA-20000: TABLE "ZCU"."NOPE" does not exist or insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 52804
+ORA-06512: at "SYS.DBMS_STATS", line 9446
+ORA-06512: at "SYS.DBMS_STATS", line 52786
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+P
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+30
+
+
+PL/SQL procedure successfully completed.
+
+
+OWNER  TABLE_ PREFERENCE_NAME      PREFERENCE_VALUE
+------ ------ -------------------- --------------------
+ZCU    T      STALE_PERCENT        10
+
+
+PL/SQL procedure successfully completed.
+
+
+no rows selected
+
+
+PL/SQL procedure successfully completed.
+
+CASCADE=DBMS_STATS.AUTO_CASCADE
+CONCURRENT=OFF
+DEGREE=NULL
+ESTIMATE_PERCENT=DBMS_STATS.AUTO_SAMPLE_SIZE
+GRANULARITY=AUTO
+INCREMENTAL=FALSE
+INCREMENTAL_LEVEL=PARTITION
+INCREMENTAL_STALENESS=ALLOW_MIXED_FORMAT
+METHOD_OPT=FOR ALL COLUMNS SIZE AUTO
+NO_INVALIDATE=DBMS_STATS.AUTO_INVALIDATE
+OPTIONS=GATHER
+PREFERENCE_OVERRIDES_PARAMETER=FALSE
+PUBLISH=TRUE
+STALE_PERCENT=10
+STAT_CATEGORY=OBJECT_STATS, REALTIME_STATS
+TABLE_CACHED_BLOCKS=1
+WAIT_TIME_TO_UPDATE_STATS=15
+AUTOSTATS_TARGET=AUTO
+GLOBAL_TEMP_TABLE_STATS=SESSION
+AUTO_STAT_EXTENSIONS=OFF
+APPROXIMATE_NDV_ALGORITHM=REPEAT OR HYPERLOGLOG
+AUTO_TASK_STATUS=OFF
+AUTO_TASK_INTERVAL=900
+AUTO_TASK_MAX_RUN_TIME=3600
+SYS_FLAGS=1
+ROOT_TRIGGER_PDB=FALSE
+COORDINATOR_TRIGGER_SHARD=FALSE
+
+PL/SQL procedure successfully completed.
+
+
+User dropped.
+
+
+User dropped.
+
+
+User dropped.
+

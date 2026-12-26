@@ -9,12 +9,12 @@ PowerShell sait faire autrement : vous écrivez l'ordre **une fois**, il l'envoi
 Le service qui reçoit ces ordres s'appelle **WinRM** (*Windows Remote Management*). Contrairement à SSH, nous n'avons rien à installer :
 
 ```powershell
-PS C:\> Get-Service WinRM | Format-List Name,DisplayName,Status,StartType
+PS C:\Users\Administrator> Get-Service WinRM | Format-List Name,DisplayName,Status,StartType
 Name        : WinRM
 DisplayName : Windows Remote Management (WS-Management)
 Status      : Running
 StartType   : Automatic
-PS C:\> netstat -an | Select-String ":5985 "
+PS C:\Users\Administrator> netstat -an | Select-String ":5985 "
   TCP    0.0.0.0:5985           0.0.0.0:0              LISTENING
   TCP    [::]:5985              [::]:0                 LISTENING
 ```
@@ -97,7 +97,7 @@ Enter-PSSession: Connecting to remote server 192.168.20.10 failed with the follo
 *Access is denied*. Le mot de passe est pourtant bon, et `adm-tech` est bien administrateur. Que s'est-il passé ? Le journal de WinRM le raconte, du plus récent au plus ancien :
 
 ```powershell
-PS C:\> Get-WinEvent -LogName Microsoft-Windows-WinRM/Operational -MaxEvents 2 | Format-Table Id,Message
+PS C:\Users\Administrator> Get-WinEvent -LogName Microsoft-Windows-WinRM/Operational -MaxEvents 2 | Format-Table Id,Message
  Id Message
  -- -------
 192 The authorization of the user failed with error 5
@@ -122,7 +122,7 @@ Une valeur du registre lève cette protection. Pesons le pour et le contre avant
 Au chapitre 9, nous avons interdit au compte `Administrator` d'ouvrir une session depuis le réseau, et nous n'allons pas revenir en arrière. `adm-tech` a, lui, un mot de passe long, propre à ce serveur. Nous levons donc la protection **ici**, en sachant qu'il faudra réduire le nombre de ceux qui peuvent frapper à la porte :
 
 ```powershell
-PS C:\> New-ItemProperty -Path HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System -Name LocalAccountTokenFilterPolicy -Value 1 -PropertyType DWord -Force | Format-List LocalAccountTokenFilterPolicy
+PS C:\Users\Administrator> New-ItemProperty -Path HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System -Name LocalAccountTokenFilterPolicy -Value 1 -PropertyType DWord -Force | Format-List LocalAccountTokenFilterPolicy
 LocalAccountTokenFilterPolicy : 1
 ```
 
@@ -247,35 +247,35 @@ Copier un fichier du serveur vers son poste, c'est aussi faire sortir une donné
 `TrustedHosts` nous fait croire sur parole que `192.168.20.10` est bien notre serveur. Donnons-lui une vraie carte d'identité : un **certificat**. Nous le signons nous-mêmes, faute d'autorité pour l'instant :
 
 ```powershell
-PS C:\> $cert = New-SelfSignedCertificate -DnsName SRV-ARPEGE -CertStoreLocation Cert:\LocalMachine\My
-PS C:\> $cert
+PS C:\Users\Administrator> $cert = New-SelfSignedCertificate -DnsName SRV-ARPEGE -CertStoreLocation Cert:\LocalMachine\My
+PS C:\Users\Administrator> $cert
    PSParentPath: Microsoft.PowerShell.Security\Certificate::LocalMachine\My
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-BDAE2BFBE207D265935050348D1E1D0EC4D177A6  CN=SRV-ARPEGE        Server Authentication
-PS C:\> Export-Certificate -Cert $cert -FilePath C:\Users\adm-tech\winrm.cer
+C759F847B67582053A54549420EEC74157951BEE  CN=SRV-ARPEGE        Server Authentication
+PS C:\Users\Administrator> Export-Certificate -Cert $cert -FilePath C:\Users\adm-tech\winrm.cer
     Directory: C:\Users\adm-tech
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
--a---          12/22/2026  7:03 PM            721 winrm.cer
+-a---          12/21/2026  9:59 AM            721 winrm.cer
 ```
 
 Ajoutons à WinRM une seconde écoute, en HTTPS, qui présentera ce certificat. Son port est le **5986**. Et puisque nous touchons à cette porte, limitons-la tout de suite, comme au chapitre 12, avec une règle qui bloque tout le monde sauf `PC-ADMIN` (la plage d'adresses saute par-dessus `192.168.10.10`) :
 
 ```powershell
-PS C:\> New-Item -Path WSMan:\localhost\Listener -Transport HTTPS -Address * -CertificateThumbPrint $cert.Thumbprint -Force
+PS C:\Users\Administrator> New-Item -Path WSMan:\localhost\Listener -Transport HTTPS -Address * -CertificateThumbPrint $cert.Thumbprint -Force
    WSManConfig: Microsoft.WSMan.Management\WSMan::localhost\Listener
 
 Type            Keys                                Name
 ----            ----                                ----
 Container       {Transport=HTTPS, Address=*}        Listener_1305953032
-PS C:\> New-NetFirewallRule -Name WinRM-Sauf-Admin -DisplayName "WinRM sauf PC-ADMIN" -Direction Inbound -Protocol TCP -LocalPort 5985,5986 -RemoteAddress 0.0.0.0-192.168.10.9,192.168.10.11-255.255.255.255 -Action Block | Format-List Name,Enabled,Action
+PS C:\Users\Administrator> New-NetFirewallRule -Name WinRM-Sauf-Admin -DisplayName "WinRM sauf PC-ADMIN" -Direction Inbound -Protocol TCP -LocalPort 5985,5986 -RemoteAddress 0.0.0.0-192.168.10.9,192.168.10.11-255.255.255.255 -Action Block | Format-List Name,Enabled,Action
 Name    : WinRM-Sauf-Admin
 Enabled : True
 Action  : Block
-PS C:\> netstat -an | Select-String ":598"
+PS C:\Users\Administrator> netstat -an | Select-String ":598"
   TCP    0.0.0.0:5985           0.0.0.0:0              LISTENING
   TCP    0.0.0.0:5986           0.0.0.0:0              LISTENING
   TCP    [::]:5985              [::]:0                 LISTENING
@@ -314,7 +314,7 @@ PS C:\Windows\System32> Import-Certificate -FilePath C:\Users\User\winrm.cer -Ce
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-BDAE2BFBE207D265935050348D1E1D0EC4D177A6  CN=SRV-ARPEGE        Server Authentication
+C759F847B67582053A54549420EEC74157951BEE  CN=SRV-ARPEGE        Server Authentication
 PS C:\Windows\System32> Add-Content C:\Windows\System32\drivers\etc\hosts "192.168.20.10 SRV-ARPEGE"
 PS C:\Windows\System32> Set-Item WSMan:\localhost\Client\TrustedHosts -Value "" -Force
 PS C:\Windows\System32> exit
@@ -335,8 +335,8 @@ Plus de `TrustedHosts`, et le serveur a prouvé son identité. S'il s'agissait d
 Il reste à fermer l'ancienne écoute, le 5985, sur le serveur :
 
 ```powershell
-PS C:\> winrm delete winrm/config/Listener?Address=*+Transport=HTTP
-PS C:\> winrm enumerate winrm/config/listener
+PS C:\Users\Administrator> winrm delete winrm/config/Listener?Address=*+Transport=HTTP
+PS C:\Users\Administrator> winrm enumerate winrm/config/listener
 Listener
     Address = *
     Transport = HTTPS
@@ -344,7 +344,7 @@ Listener
     Hostname
     Enabled = true
     URLPrefix = wsman
-    CertificateThumbprint = BDAE2BFBE207D265935050348D1E1D0EC4D177A6
+    CertificateThumbprint = C759F847B67582053A54549420EEC74157951BEE
     ListeningOn = 127.0.0.1, 192.168.20.10, ::1
 ```
 
@@ -352,7 +352,7 @@ Listener
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 5985,5986 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 19:03 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 09:59 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -367,11 +367,11 @@ Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
 Ce journal, prenez l'habitude de le lire. L'événement **169** dit qui s'est présenté, le **91** qu'une session s'est ouverte juste après :
 
 ```powershell
-PS C:\> Get-WinEvent -LogName Microsoft-Windows-WinRM/Operational | Where-Object Id -in 91,169 | Select-Object -First 2 | Format-Table TimeCreated,Id,Message -Wrap
-          TimeCreated  Id Message
-          -----------  -- -------
-12/22/2026 7:03:31 PM  91 Creating WSMan shell on server with ResourceUri: http://schemas.microsoft.com/powershell/Microsoft.PowerShell
-12/22/2026 7:03:31 PM 169 User SRV-ARPEGE\adm-tech authenticated successfully using NTLM authentication
+PS C:\Users\Administrator> Get-WinEvent -LogName Microsoft-Windows-WinRM/Operational | Where-Object Id -in 91,169 | Select-Object -First 2 | Format-Table TimeCreated,Id,Message -Wrap
+TimeCreated            Id Message
+-----------            -- -------
+12/21/2026 9:59:44 AM  91 Creating WSMan shell on server with ResourceUri: http://schemas.microsoft.com/powershell/Microsoft.PowerShell
+12/21/2026 9:59:44 AM 169 User SRV-ARPEGE\adm-tech authenticated successfully using NTLM authentication
 ```
 
 Une ouverture à trois heures du matin, ou depuis un compte qui n'administre rien : voilà ce qu'il faudra apprendre à repérer. Nous y consacrerons deux chapitres.

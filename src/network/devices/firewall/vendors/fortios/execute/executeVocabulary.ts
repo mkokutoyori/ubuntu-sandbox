@@ -168,6 +168,9 @@ export const FORTI_EXECUTE_COMMANDS: readonly FortiExecuteCommand[] = Object.fre
               { keyword: 'export', description: 'Export a certificate.',
                 options: [{ keyword: 'tftp', description: 'Send to a TFTP server.', argument: '<name> <file> <server>' }] },
             ] },
+          { keyword: 'crl', description: 'Certificate revocation lists.',
+            options: [{ keyword: 'import', description: 'Import a certificate revocation list.',
+              options: [{ keyword: 'auto', description: 'Update CRL.', argument: '<name>' }] }] },
           { keyword: 'ca', description: 'CA certificates.',
             options: [
               { keyword: 'import', description: 'Import a certificate.',

@@ -25,6 +25,8 @@ import { tokenize } from '../LinuxShellParser';
 import { parseSudoCommandLine, type SudoInvocation } from '../iam/SudoCommandLine';
 import { parseAdduserArgs } from '../iam/adduserOptions';
 import { buildOpensslInteractionPlan } from './OpensslInteraction';
+import { walletSteps } from './WalletInteraction';
+import type { WalletHost } from '@/network/oracle-net/WalletTool';
 import { ufwConfirmationSteps } from './UfwInteraction';
 import { googleAuthenticatorSteps, type EnrolmentDialogue } from './GoogleAuthenticatorInteraction';
 import { shadowToolSteps, sshAddSteps, type TerminalProgram } from './TerminalDialogueInteraction';
@@ -70,6 +72,7 @@ export interface LinuxPlannerDevice extends PolkitDevice {
   beginOtpEnrolment?(args: readonly string[]): EnrolmentDialogue;
   sshAddOnTerminal?(args: readonly string[]): TerminalProgram | null;
   newgrpNeedsPassword?(args: readonly string[]): boolean;
+  oracleWalletHost?(): WalletHost;
 }
 
 export interface PasswordInvoker {
@@ -478,6 +481,11 @@ export function buildLinuxInteractionPlan(
 
   if (parts[0] === 'adduser' && parts.length >= 2 && isRoot) {
     return rootAdduserPlan(device, trimmed, ctx.currentUser);
+  }
+
+  if (parts[0] === 'orapki' || parts[0] === 'mkstore') {
+    const steps = walletSteps(trimmed, tokenize(trimmed), device.oracleWalletHost?.() ?? null);
+    return steps === null ? null : { steps };
   }
 
   if (parts[0] === 'openssl') {

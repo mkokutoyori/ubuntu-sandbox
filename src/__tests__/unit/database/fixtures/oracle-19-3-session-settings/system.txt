@@ -1,0 +1,349 @@
+create table ct1 as select null a from dual union all select null from dual
+*
+ERROR at line 1:
+ORA-01723: zero-length columns are not allowed
+
+
+
+Table created.
+
+
+Table dropped.
+
+create table ct1 as select nvl(null,null) a from dual
+                           *
+ERROR at line 1:
+ORA-01723: zero-length columns are not allowed
+
+
+drop table ct1
+           *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+create table ct1 as select substr('abc',9) a from dual
+                           *
+ERROR at line 1:
+ORA-01723: zero-length columns are not allowed
+
+
+ERROR:
+ORA-04043: object ct1 does not exist
+
+
+drop table ct1
+           *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+create table ct1 as select trim(null) a from dual
+                           *
+ERROR at line 1:
+ORA-01723: zero-length columns are not allowed
+
+
+drop table ct1
+           *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+Table created.
+
+
+Table dropped.
+
+create table ct1 as select a from (select null a from dual)
+                           *
+ERROR at line 1:
+ORA-01723: zero-length columns are not allowed
+
+
+drop table ct1
+           *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+create table ct1 as select (null) a, dummy from dual
+                            *
+ERROR at line 1:
+ORA-01723: zero-length columns are not allowed
+
+
+create table ct1 (x) as select null from dual
+                               *
+ERROR at line 1:
+ORA-01723: zero-length columns are not allowed
+
+
+create table ct1 (x,y) as select dummy,'' from dual
+                                       *
+ERROR at line 1:
+ORA-01723: zero-length columns are not allowed
+
+
+       null z
+       *
+ERROR at line 3:
+ORA-01723: zero-length columns are not allowed
+
+
+create table ct1 as select case when 1=1 then null end a from dual
+                           *
+ERROR at line 1:
+ORA-01723: zero-length columns are not allowed
+
+
+drop table ct1
+           *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+create table ct1 as select upper('') a from dual
+                           *
+ERROR at line 1:
+ORA-01723: zero-length columns are not allowed
+
+
+drop table ct1
+           *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+create table ct1 as select ''||'' a from dual
+                              *
+ERROR at line 1:
+ORA-01723: zero-length columns are not allowed
+
+
+drop table ct1
+           *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+View created.
+
+ Name																		 Null?	  Type
+ ----------------------------------------------------------------------------------------------------------------------------------------------- -------- ------------------------------------------------------------------------------------------------
+ A																			  VARCHAR2
+ B																			  CHAR
+ C																			  VARCHAR2(1)
+ D																			  VARCHAR2
+ E																			  VARCHAR2
+ F																			  CHAR
+
+
+COLUMN_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+DATA_TYPE															 DATA_LENGTH CHAR_LENGTH
+-------------------------------------------------------------------------------------------------------------------------------- ----------- -----------
+A
+VARCHAR2																   0	       0
+
+B
+CHAR																	   0	       0
+
+C
+VARCHAR2																   1	       1
+
+D
+VARCHAR2																   0	       0
+
+E
+VARCHAR2																   0	       0
+
+F
+CHAR																	   0	       0
+
+
+6 rows selected.
+
+
+View dropped.
+
+
+Tablespace created.
+
+
+Tablespace altered.
+
+
+Tablespace dropped.
+
+drop tablespace undotbs1 including contents
+*
+ERROR at line 1:
+ORA-30013: undo tablespace 'UNDOTBS1' is currently in use
+
+
+drop tablespace system
+*
+ERROR at line 1:
+ORA-01550: cannot drop system tablespace
+
+
+drop tablespace sysaux
+*
+ERROR at line 1:
+ORA-13501: Cannot drop SYSAUX tablespace
+
+
+
+VALUE
+--------------------
+300
+
+
+System altered.
+
+
+VALUE
+--------------------
+300
+
+
+System altered.
+
+
+VALUE
+--------------------
+302
+
+
+System altered.
+
+
+VALUE
+--------------------
+302
+
+alter system set open_cursors=300 scope=memory sid='*' sid='*'
+                                                       *
+ERROR at line 1:
+ORA-02065: illegal option for ALTER SYSTEM
+
+
+alter system set open_cursors=300 scope=memory sid=orcl
+                                                   *
+ERROR at line 1:
+ORA-01780: string literal required
+
+
+
+System altered.
+
+
+System altered.
+
+
+System altered.
+
+
+System altered.
+
+alter system set undo_retention=-1 scope=memory
+                                *
+ERROR at line 1:
+ORA-02017: integer value required
+
+
+alter system set processes=1 scope=memory
+                 *
+ERROR at line 1:
+ORA-02095: specified initialization parameter cannot be modified
+
+
+ERROR:
+ORA-00068: invalid value 0 for parameter optimizer_index_cost_adj, must be between 1 and 10000
+
+
+alter session set optimizer_index_cost_adj='abc'
+                                           *
+ERROR at line 1:
+ORA-02017: integer value required
+
+
+alter session set optimizer_index_cost_adj=abc
+                                           *
+ERROR at line 1:
+ORA-02017: integer value required
+
+
+alter session set optimizer_index_cost_adj='50'
+                                           *
+ERROR at line 1:
+ORA-02017: integer value required
+
+
+alter session set optimizer_index_cost_adj=99999999999
+                                           *
+ERROR at line 1:
+ORA-02017: integer value required
+
+
+alter session set optimizer_index_cost_adj=1.5
+                                           *
+ERROR at line 1:
+ORA-02017: integer value required
+
+
+alter session set optimizer_index_cost_adj=1k
+                                            *
+ERROR at line 1:
+ORA-02248: invalid option for ALTER SESSION
+
+
+alter session set skip_unusable_indexes=maybe
+                                        *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+alter session set skip_unusable_indexes='TRUE'
+                                        *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+alter session set skip_unusable_indexes=1
+                                        *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+ERROR:
+ORA-00096: invalid value ZORG for parameter workarea_size_policy, must be from among AUTO, MANUAL
+
+
+ERROR:
+ORA-00068: invalid value 12 for parameter optimizer_dynamic_sampling, must be between 0 and 11
+
+
+
+Session altered.
+
+
+Session altered.
+
+alter system set tracefile_identifier='x' scope=memory
+                 *
+ERROR at line 1:
+ORA-02096: specified initialization parameter is not modifiable with this option
+
+
+ERROR:
+ORA-02097: parameter cannot be modified because specified value is invalid
+ORA-48912: The specified trace filename is too long
+
+
+
+Session altered.
+

@@ -399,8 +399,7 @@ describe('IPSec – Perfect Forward Secrecy (PFS)', () => {
     expect(sa).toContain('#pkts encaps: 3');
     expect(sa).toContain('#recv errors 0');
 
-    // show crypto ipsec sa detail ne mentionne pas PFS
     const saDetail = await r1.executeCommand('show crypto ipsec sa detail');
-    expect(saDetail).not.toMatch(/PFS.*group/i);
+    expect(saDetail).toContain('PFS (Y/N): N, DH group: none');
   });
 });

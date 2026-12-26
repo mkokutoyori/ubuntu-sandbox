@@ -3,7 +3,7 @@ import { buildTask, ttyDeviceNumber } from '../../../process/ProcessTaskBuilder'
 import type { ProcessTask } from '../../../process/ProcessTask';
 import type { LinuxCommandContext } from '../../LinuxCommandContext';
 import type { PsHost, PsTerminal, PsTtyLookup } from './PsHost';
-import { isUtf8Locale, localeCategory } from '../../../locale/LocaleEnvironment';
+import { collationOf, isUtf8Locale, localeCategory, POSIX_LOCALE } from '../../../locale/LocaleEnvironment';
 
 const HERTZ = 100;
 const PAGE_SIZE_BYTES = 4096;
@@ -16,6 +16,7 @@ export type PsHostSource = Pick<LinuxCommandContext, 'executor' | 'outputPiped'>
 
 export class PsProcHost implements PsHost {
   readonly selfPid: number;
+  private readonly ownsProcess: boolean;
   private readonly executor: LinuxCommandContext['executor'];
   private readonly environ: Readonly<Record<string, string>>;
   private readonly calendar: LocalCalendar;
@@ -28,7 +29,9 @@ export class PsProcHost implements PsHost {
     this.calendar = new LocalCalendar(this.executor.localZone());
     this.nowMs = this.executor.simulatedDate().getTime();
     this.bootEpochMs = (this.executor.lifecycle.bootedAt() ?? this.executor.simulatedDate()).getTime();
-    const self = this.executor.processMgr.spawn({
+    const current = this.executor.processMgr.get(this.executor.currentPid());
+    this.ownsProcess = current?.comm !== 'ps';
+    const self = !this.ownsProcess && current !== undefined ? current : this.executor.processMgr.spawn({
       command: ['ps', ...args].join(' '),
       comm: 'ps',
       user: this.executor.userMgr.currentUser,
@@ -46,6 +49,7 @@ export class PsProcHost implements PsHost {
   }
 
   release(): void {
+    if (!this.ownsProcess) return;
     this.executor.processMgr.exit(this.selfPid, 0);
     this.executor.processMgr.reap(this.selfPid);
   }
@@ -77,9 +81,7 @@ export class PsProcHost implements PsHost {
   }
 
   collate(left: string, right: string): number {
-    const locale = this.environ['LC_ALL'] || this.environ['LC_COLLATE'] || this.environ['LANG'] || '';
-    if (locale === '' || locale === 'C' || locale === 'POSIX') return left < right ? -1 : left > right ? 1 : 0;
-    return left.localeCompare(right, 'en');
+    return collationOf({ ...this.environ, LANG: this.environ['LANG'] || POSIX_LOCALE })(left, right);
   }
 
   private allTasks(): ProcessTask[] {

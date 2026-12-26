@@ -2,13 +2,16 @@ import type { IEventBus } from '@/events/EventBus';
 import type { IScheduler } from '@/events/Scheduler';
 import { IPAddress, IPv6Address, SubnetMask } from '@/network/core/types';
 import { deliverLocalMessage, resolveAliasRecipients, splitAddress, type MailDropFileSystem } from '@/network/smtp/localDelivery';
-import { splitHeadersAndBody } from '@/network/smtp/envelope';
 import { DeliveryQueue } from '@/network/smtp/queue';
 import type { DnsLookup } from '@/network/smtp/relay';
 import { reply, replyEnhanced } from '@/network/smtp/replies';
 import type { SmtpDeliveredMessage, SmtpRecipientRequest, SmtpServerPolicy } from '@/network/smtp/SmtpServerSession';
 import type { ReceivedHeader } from '@/network/smtp/trace';
 import type { SmtpReply } from '@/network/smtp/types';
+import { hasHeader, headerText, headerName, readMailContent } from './MailContent';
+import { listMailQueue, type QueuedMail } from './MailQueueListing';
+import { readMaildropFile, writeMaildropFile, type MaildropSubmission } from './MaildropFile';
+import type { MailSubmissionService } from './Sendmail';
 import type { TcpStack } from '@/network/tcp/TcpStack';
 import { formatLocalTime } from '../system/SystemInfo';
 import { POSTFIX_MAIN_CF, PostfixParameters } from './PostfixConfig';
@@ -26,26 +29,116 @@ export interface PostfixHost {
   tcp(): TcpStack;
   scheduler(): IScheduler;
   localAddress(): string | undefined;
+  ownsAddress(address: string): boolean;
+  readonly maildrop: Maildrop;
   dns(): DnsLookup | undefined;
+}
+
+export interface MaildropEntry {
+  readonly name: string;
+  readonly uid: number;
+  readonly queuedAtMs: number;
+  readonly text: string;
+}
+
+export interface Maildrop {
+  store(name: string, uid: number, text: string): void;
+  list(): readonly MaildropEntry[];
+  remove(name: string): void;
+}
+
+interface AcceptedMail {
+  readonly from: string;
+  readonly to: readonly string[];
+  readonly raw: string;
+  readonly localOrigin: boolean;
+  readonly fullName: string;
 }
 
 type PermitOrDeny = 'permit' | { readonly code: number; readonly dsn: string; readonly text: string } | 'dunno';
 
+export const POSTFIX_PROCESS_LIMIT = 100;
 const FIRST_INODE = 0x40001;
 const NO_DELAY = 'delay=0, delays=0/0/0/0';
 const LOOPBACK = '127.0.0.1';
 const NO_LOOKUP: DnsLookup = { resolveMx: async () => [], resolveAddress: async () => null };
 
-export class PostfixService implements SmtpServerPolicy {
+const relayKey = (entry: { readonly recipient: string; readonly rawMessage: string }): string => `${entry.recipient}\n${entry.rawMessage}`;
+
+function originator(mail: AcceptedMail, parameters: PostfixParameters): string {
+  if (mail.from === '') return `MAILER-DAEMON@${parameters.value('myorigin')}`;
+  if (mail.fullName === '') return mail.from;
+  const name = /[%!()<>@,;:\\".[\]]/.test(mail.fullName) ? `"${mail.fullName.replace(/["\\]/g, '\\$&')}"` : mail.fullName.replace(/\s+/g, ' ').trim();
+  return `${name} <${mail.from}>`;
+}
+
+const byteLength = (text: string): number => new TextEncoder().encode(text.replace(/\r\n/g, '\n')).length;
+
+export class PostfixService implements SmtpServerPolicy, MailSubmissionService {
   private readonly smtpdPids = new Map<string, number>();
   private readonly openQueueFiles = new Map<string, string>();
   private readonly daemonPids = new Map<string, number>();
   private readonly queuedMessages = new Map<string, string>();
+  private readonly relayedAt = new Map<string, number>();
   private inode = FIRST_INODE;
   private relayQueue: DeliveryQueue | null = null;
   private watching = false;
+  private running = false;
 
   constructor(private readonly host: PostfixHost) {}
+
+  start(): void {
+    this.watchSessions();
+    this.running = true;
+    this.pickup();
+  }
+
+  stop(): void { this.running = false; }
+
+  isRunning(): boolean { return this.running; }
+
+  submit(uid: number, submission: MaildropSubmission): void {
+    this.host.maildrop.store(this.newQueueId(), uid, writeMaildropFile(submission, this.host.nowMs()));
+    if (this.running) this.pickup();
+  }
+
+  queueListing(): string {
+    const dropped = this.host.maildrop.list().map((entry): QueuedMail => {
+      const submission = readMaildropFile(entry.text);
+      return {
+        id: entry.name, queue: 'maildrop', size: byteLength((submission?.lines ?? []).join('\n')), arrivedAtMs: entry.queuedAtMs,
+        sender: submission?.sender ?? '', recipients: (submission?.recipients ?? []).map((address) => ({ address, reason: '' })),
+      };
+    });
+    const deferred = (this.relayQueue?.peekAll() ?? []).map((entry): QueuedMail => {
+      const key = relayKey(entry);
+      return {
+        id: this.queuedMessages.get(key) ?? '', queue: 'deferred', size: byteLength(entry.rawMessage), arrivedAtMs: this.relayedAt.get(key) ?? this.host.nowMs(),
+        sender: entry.envelopeFrom, recipients: [{ address: entry.recipient, reason: entry.lastError ?? '' }],
+      };
+    });
+    return listMailQueue([...dropped, ...deferred], this.host.zone());
+  }
+
+  private pickup(): void {
+    for (const entry of this.host.maildrop.list()) {
+      const submission = readMaildropFile(entry.text);
+      if (submission === null) continue;
+      this.host.maildrop.remove(entry.name);
+      const id = this.newQueueId();
+      this.daemon('pickup', `${id}: uid=${entry.uid} from=<${submission.sender}>`);
+      const parameters = this.parameters();
+      const received = [
+        `Received: by ${parameters.value('myhostname')} (${parameters.value('mail_name')}, from userid ${entry.uid})`,
+        `\tid ${id}; ${this.mailDate(entry.queuedAtMs)}`,
+      ];
+      this.process(id, { from: submission.sender, to: submission.recipients, raw: [...received, ...submission.lines].join('\r\n'), localOrigin: true, fullName: submission.fullName });
+    }
+  }
+
+  private mailDate(atMs: number): string {
+    return formatLocalTime('%a, %e %b %Y %H:%M:%S %z (%Z)', atMs, this.host.zone());
+  }
 
   watchSessions(): void {
     if (this.watching) return;
@@ -89,7 +182,7 @@ export class PostfixService implements SmtpServerPolicy {
 
   receivedHeader(connectionId: string, facts: ReceivedHeader): string {
     const parameters = this.parameters();
-    const date = formatLocalTime('%a, %d %b %Y %H:%M:%S %z (%Z)', facts.timestamp, this.host.zone());
+    const date = this.mailDate(facts.timestamp);
     const by = `\tby ${parameters.value('myhostname')} (${parameters.value('mail_name')}) with ${facts.withProtocol} id ${this.openQueueFiles.get(connectionId)}`;
     return [
       `Received: from ${facts.fromHelo} (${this.host.reverseNameOf(facts.fromIp) ?? 'unknown'} [${facts.fromIp}])`,
@@ -100,28 +193,54 @@ export class PostfixService implements SmtpServerPolicy {
   accept(connectionId: string, message: SmtpDeliveredMessage): SmtpReply {
     const id = this.openQueueFiles.get(connectionId) ?? this.newQueueId();
     this.openQueueFiles.delete(connectionId);
-    const messageId = splitHeadersAndBody(message.rawMessage).headers.get('Message-ID') ?? '<>';
-    const size = message.rawMessage.replace(/\r\n/g, '\n').length;
-    this.daemon('cleanup', `${id}: message-id=${messageId}`);
-    this.daemon('qmgr', `${id}: from=<${message.envelope.from}>, size=${size}, nrcpt=${message.envelope.to.length} (queue active)`);
-    const parameters = this.parameters();
-    const remote = message.envelope.to.filter(recipient => !this.isLocal(parameters, recipient));
-    for (const recipient of message.envelope.to) {
-      if (remote.includes(recipient)) this.relay(id, message, recipient);
-      else this.deliver(id, message, recipient, parameters);
-    }
-    if (remote.length === 0) this.daemon('qmgr', `${id}: removed`);
+    const { envelope } = message;
+    this.process(id, { from: envelope.from, to: envelope.to, raw: message.rawMessage, localOrigin: this.host.ownsAddress(message.clientIp), fullName: '' });
     return reply(250, `2.0.0 Ok: queued as ${id}`);
   }
 
-  private deliver(id: string, message: SmtpDeliveredMessage, recipient: string, parameters: PostfixParameters): void {
+  private process(id: string, mail: AcceptedMail): void {
+    const parameters = this.parameters();
+    const complete = (address: string): string => (address === '' || address.includes('@') ? address : `${address}@${parameters.value('myorigin')}`);
+    const from = complete(mail.from);
+    const raw = this.cleanup(id, { ...mail, from }, parameters);
+    this.daemon('qmgr', `${id}: from=<${from}>, size=${byteLength(raw)}, nrcpt=${mail.to.length} (queue active)`);
+    let relayed = false;
+    for (const recipient of mail.to) {
+      if (this.isLocal(parameters, recipient)) this.deliver(id, { from, raw }, recipient, parameters);
+      else {
+        this.relay(id, { from, raw }, recipient);
+        relayed = true;
+      }
+    }
+    if (!relayed) this.daemon('qmgr', `${id}: removed`);
+  }
+
+  private cleanup(id: string, mail: AcceptedMail, parameters: PostfixParameters): string {
+    const content = readMailContent(mail.raw.split(/\r?\n/));
+    const known = content.headers.find((header) => headerName(header) === 'message-id');
+    const added: string[] = [];
+    let messageId = known === undefined ? '<>' : headerText(known);
+    if (mail.localOrigin) {
+      if (known === undefined) {
+        messageId = `<${formatLocalTime('%Y%m%d%H%M%S', this.host.nowMs(), 'UTC')}.${id}@${parameters.value('myhostname')}>`;
+        added.push(`Message-Id: ${messageId}`);
+      }
+      if (!hasHeader(content, 'Date')) added.push(`Date: ${this.mailDate(this.host.nowMs())}`);
+      if (!hasHeader(content, 'From')) added.push(`From: ${originator(mail, parameters)}`);
+    }
+    this.daemon('cleanup', `${id}: message-id=${messageId}`);
+    const kept = content.headers.filter((header) => !['bcc', 'resent-bcc', 'return-path'].includes(headerName(header)));
+    return [...kept.map((header) => header.replace(/\n/g, '\r\n')), ...added, '', ...content.body].join('\r\n');
+  }
+
+  private deliver(id: string, message: { readonly from: string; readonly raw: string }, recipient: string, parameters: PostfixParameters): void {
     for (const target of resolveAliasRecipients(this.host.files, recipient)) {
       const address = target.includes('@') ? target : `${target}@${parameters.value('myorigin')}`;
       if (!this.isLocal(parameters, address)) { this.relay(id, message, address); continue; }
       const account = this.host.account(this.mailboxName(parameters, target));
       if (account === undefined) continue;
       const delivered = deliverLocalMessage(this.host.files, address, {
-        envelopeFrom: message.envelope.from, receivedAt: this.host.nowMs(), zone: this.host.zone(), rawMessage: message.rawMessage,
+        envelopeFrom: message.from, receivedAt: this.host.nowMs(), zone: this.host.zone(), rawMessage: message.raw,
         originalRecipient: recipient, deliveredTo: address,
       }, account, this.host.bus);
       if (!delivered) continue;
@@ -130,10 +249,11 @@ export class PostfixService implements SmtpServerPolicy {
     }
   }
 
-  private relay(id: string, message: SmtpDeliveredMessage, recipient: string): void {
+  private relay(id: string, message: { readonly from: string; readonly raw: string }, recipient: string): void {
     const queue = this.queue();
-    const entry = queue.enqueue(recipient, message.envelope.from, message.rawMessage, this.parameters().value('myhostname'));
-    this.queuedMessages.set(`${entry.recipient}\n${entry.rawMessage}`, id);
+    const entry = queue.enqueue(recipient, message.from, message.raw, this.parameters().value('myhostname'));
+    this.queuedMessages.set(relayKey(entry), id);
+    this.relayedAt.set(relayKey(entry), this.host.nowMs());
     void queue.retryNow(splitAddress(recipient)[1]);
   }
 
@@ -152,7 +272,7 @@ export class PostfixService implements SmtpServerPolicy {
   }
 
   private reportRelay(entry: { recipient: string; rawMessage: string; lastError?: string }, dsn: string, status: string): void {
-    const id = this.queuedMessages.get(`${entry.recipient}\n${entry.rawMessage}`);
+    const id = this.queuedMessages.get(relayKey(entry));
     if (id === undefined) return;
     this.daemon('smtp', `${id}: to=<${entry.recipient}>, relay=${status === 'sent' ? splitAddress(entry.recipient)[1] : 'none'}, ${NO_DELAY}, dsn=${dsn}, status=${status} (${entry.lastError ?? '250 2.0.0 Ok'})`);
     if (status !== 'deferred') this.daemon('qmgr', `${id}: removed`);

@@ -57,7 +57,8 @@ describe('ASM — real machinery', () => {
     const s = setup('asm-fs');
     sql(s, "CREATE DISKGROUP DATA EXTERNAL REDUNDANCY DISK '/dev/sda1' SIZE 100 M;");
     sql(s, "ALTER DISKGROUP DATA ADD DISK '/dev/sda2' SIZE 100 M;");
-    const ls = sql(s, 'HOST ls /dev/sda1 /dev/sda2');
+    const ls = sql(s, 'HOST ls -l /dev/sda1 /dev/sda2');
+    expect(ls).toMatch(/-rw-rw---- 1 oracle oinstall \d+ .* \/dev\/sda1/);
     expect(ls).toContain('/dev/sda1');
     expect(ls).toContain('/dev/sda2');
     const content = sql(s, 'HOST cat /dev/sda1');

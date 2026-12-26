@@ -11,6 +11,9 @@
  * deleted no record, the last archive timestamp and the properties were not stored, CLEAN_EVENTS and CLEANUP_JOBS did not
  * exist, the config view was a constant, `SYSTIMESTAMP - INTERVAL '1' DAY` was a PL/SQL syntax error.
  *
+ * The unknown column and the bad statement type were read as ORA-00904 and ORA-28104 from the reference; the 19.3 image answers
+ * ORA-28140 and ORA-28106, and the first case now says so.
+ *
  * All 15 cases fall on the source before the change (measured with git stash on the source, the probe kept).
  */
 
@@ -59,8 +62,8 @@ describe('DBMS_FGA.ADD_POLICY validates and stores what it is given', () => {
   it('a missing object, an unknown column, a bad statement type, a duplicate; drop and enable of a missing policy', () => {
     const { run } = lab();
     expect(run("EXEC DBMS_FGA.ADD_POLICY('SYS', 'NOPE', 'P0');")).toContain('ORA-00942');
-    expect(run("EXEC DBMS_FGA.ADD_POLICY('SYS', 'EMP', 'P0', audit_column => 'NOCOL');")).toContain('ORA-00904');
-    expect(run("EXEC DBMS_FGA.ADD_POLICY('SYS', 'EMP', 'P0', statement_types => 'MERGE');")).toContain('ORA-28104');
+    expect(run("EXEC DBMS_FGA.ADD_POLICY('SYS', 'EMP', 'P0', audit_column => 'NOCOL');")).toContain('ORA-28140');
+    expect(run("EXEC DBMS_FGA.ADD_POLICY('SYS', 'EMP', 'P0', statement_types => 'MERGE');")).toContain('ORA-28106');
     expect(run("EXEC DBMS_FGA.ADD_POLICY('SYS', 'EMP', 'P0');")).toContain('PL/SQL procedure successfully completed.');
     expect(run("EXEC DBMS_FGA.ADD_POLICY('SYS', 'EMP', 'P0');")).toContain('ORA-28101');
     expect(run("EXEC DBMS_FGA.DROP_POLICY('SYS', 'EMP', 'NOSUCH');")).toContain('ORA-28102');

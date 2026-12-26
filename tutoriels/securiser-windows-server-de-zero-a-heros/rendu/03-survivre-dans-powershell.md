@@ -33,12 +33,12 @@ PS C:\> Get-ChildItem
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
-d----          12/22/2026  3:16 PM                Compta
-d----          12/22/2026  3:16 PM                Program Files
-d----          12/22/2026  3:16 PM                Program Files (x86)
-d----          12/22/2026  3:16 PM                ProgramData
-d----          12/22/2026  3:16 PM                Users
-d----          12/22/2026  3:16 PM                Windows
+d----          12/21/2026  8:10 AM                Compta
+d----          12/21/2026  8:10 AM                Program Files
+d----          12/21/2026  8:10 AM                Program Files (x86)
+d----          12/21/2026  8:10 AM                ProgramData
+d----          12/21/2026  8:10 AM                Users
+d----          12/21/2026  8:10 AM                Windows
 ```
 
 On reconnaît nos dossiers : `Compta` (celui du cabinet), `Windows` (le système), `Program Files` (les logiciels), `Users` (les comptes). Le `d` de la colonne `Mode` signifie *directory*, un dossier ; un `a` indiquerait un fichier prêt à être archivé.
@@ -133,12 +133,12 @@ stagiaire
 PS C:\> Get-LocalUser | Sort-Object Name | Format-Table Name,Enabled
 Name           Enabled
 ----           -------
-Administrator  True
-DefaultAccount False
-Guest          False
-marie          True
-paul           True
-stagiaire      True
+Administrator     True
+DefaultAccount   False
+Guest            False
+marie             True
+paul              True
+stagiaire         True
 ```
 
 Combien de services tournent-ils en ce moment ?

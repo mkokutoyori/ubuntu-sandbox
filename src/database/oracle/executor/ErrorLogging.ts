@@ -28,16 +28,33 @@ export function errorLogColumns(source: readonly ColumnMeta[]): ColumnMeta[] {
   }));
 }
 
+export type LoggedOperation = 'I' | 'U' | 'D';
+
+export class RejectedCell {
+  constructor(readonly value: CellValue, readonly error: OracleError) {}
+}
+
+export interface AttemptedRow {
+  readonly operation: LoggedOperation;
+  readonly rejected: () => StorageRow | null;
+  readonly stored?: StorageRow;
+}
+
+export interface ErrorLog {
+  attempt(row: AttemptedRow, work: () => void): boolean;
+}
+
 export interface ErrorLogTarget {
   readonly schema: string;
   readonly name: string;
   readonly columns: readonly ColumnMeta[];
 }
 
-export function errorLogRow(target: ErrorLogTarget, error: OracleError, operation: 'I' | 'U' | 'D' | 'UU', tag: string | null, mirrored: readonly CellValue[]): StorageRow {
+export function errorLogRow(target: ErrorLogTarget, error: OracleError, operation: LoggedOperation, tag: string | null, mirrored: readonly CellValue[], rowid: string | null): StorageRow {
   const row: StorageRow = new Array(target.columns.length).fill(null);
   row[0] = Number(error.code.replace(/^ORA-/, ''));
   row[1] = error.message.slice(0, 2000);
+  row[2] = rowid;
   row[3] = operation;
   row[4] = tag === null ? null : tag.slice(0, 2000);
   mirrored.forEach((value, index) => { row[ERROR_LOG_PREFIX_COLUMNS.length + index] = value; });

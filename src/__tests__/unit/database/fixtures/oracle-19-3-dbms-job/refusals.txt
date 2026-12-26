@@ -1,0 +1,353 @@
+BEGIN dbms_job.remove(987654); END;
+
+*
+ERROR at line 1:
+ORA-23421: job number 987654 is not a job in the job queue
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ISCHED", line 9380
+ORA-06512: at "SYS.DBMS_IJOB", line 237
+ORA-06512: at "SYS.DBMS_JOB", line 189
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.remove(null); END;
+
+*
+ERROR at line 1:
+ORA-23421: job number  is not a job in the job queue
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ISCHED", line 9380
+ORA-06512: at "SYS.DBMS_IJOB", line 237
+ORA-06512: at "SYS.DBMS_JOB", line 189
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.broken(987654,true); END;
+
+*
+ERROR at line 1:
+ORA-23421: job number 987654 is not a job in the job queue
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ISCHED", line 9380
+ORA-06512: at "SYS.DBMS_IJOB", line 340
+ORA-06512: at "SYS.DBMS_JOB", line 252
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.what(987654,'null;'); END;
+
+*
+ERROR at line 1:
+ORA-23421: job number 987654 is not a job in the job queue
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ISCHED", line 9380
+ORA-06512: at "SYS.DBMS_IJOB", line 256
+ORA-06512: at "SYS.DBMS_JOB", line 220
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.interval(987654,'sysdate+1'); END;
+
+*
+ERROR at line 1:
+ORA-23421: job number 987654 is not a job in the job queue
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ISCHED", line 9380
+ORA-06512: at "SYS.DBMS_IJOB", line 294
+ORA-06512: at "SYS.DBMS_JOB", line 243
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.next_date(987654,sysdate); END;
+
+*
+ERROR at line 1:
+ORA-23421: job number 987654 is not a job in the job queue
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ISCHED", line 9380
+ORA-06512: at "SYS.DBMS_IJOB", line 275
+ORA-06512: at "SYS.DBMS_JOB", line 228
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.change(987654,'null;',null,null); END;
+
+*
+ERROR at line 1:
+ORA-23421: job number 987654 is not a job in the job queue
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ISCHED", line 9380
+ORA-06512: at "SYS.DBMS_IJOB", line 256
+ORA-06512: at "SYS.DBMS_JOB", line 220
+ORA-06512: at "SYS.DBMS_JOB", line 202
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.change(987654,null,sysdate,null); END;
+
+*
+ERROR at line 1:
+ORA-23421: job number 987654 is not a job in the job queue
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ISCHED", line 9380
+ORA-06512: at "SYS.DBMS_IJOB", line 275
+ORA-06512: at "SYS.DBMS_JOB", line 228
+ORA-06512: at "SYS.DBMS_JOB", line 205
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.change(987654,null,null,'null'); END;
+
+*
+ERROR at line 1:
+ORA-23421: job number 987654 is not a job in the job queue
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ISCHED", line 9380
+ORA-06512: at "SYS.DBMS_IJOB", line 294
+ORA-06512: at "SYS.DBMS_JOB", line 243
+ORA-06512: at "SYS.DBMS_JOB", line 208
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.instance(987654,1); END;
+
+*
+ERROR at line 1:
+ORA-23421: job number 987654 is not a job in the job queue
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ISCHED", line 9380
+ORA-06512: at "SYS.DBMS_IJOB", line 319
+ORA-06512: at "SYS.DBMS_JOB", line 236
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.run(987654); END;
+
+*
+ERROR at line 1:
+ORA-23421: job number 987654 is not a job in the job queue
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ISCHED", line 9224
+ORA-06512: at "SYS.DBMS_IJOB", line 376
+ORA-06512: at "SYS.DBMS_JOB", line 262
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.run(null); END;
+
+*
+ERROR at line 1:
+ORA-23421: job number  is not a job in the job queue
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_JOB", line 260
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.user_export(987654,:t); END;
+
+*
+ERROR at line 1:
+ORA-23421: job number 987654 is not a job in the job queue
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ISCHED", line 9437
+ORA-06512: at "SYS.DBMS_JOB", line 24
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.submit(:j,null); END;
+
+*
+ERROR at line 1:
+ORA-27451: JOB_ACTION cannot be NULL
+ORA-06512: at "SYS.DBMS_ISCHED", line 9387
+ORA-06512: at "SYS.DBMS_ISCHED", line 9376
+ORA-06512: at "SYS.DBMS_ISCHED", line 175
+ORA-06512: at "SYS.DBMS_ISCHED", line 9302
+ORA-06512: at "SYS.DBMS_IJOB", line 196
+ORA-06512: at "SYS.DBMS_JOB", line 168
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.submit(:j,'null;',sysdate+1,'zorg+1'); END;
+
+*
+ERROR at line 1:
+ORA-27465: invalid value zorg+1 for attribute REPEAT_INTERVAL
+ORA-06512: at "SYS.DBMS_ISCHED", line 9387
+ORA-06512: at "SYS.DBMS_ISCHED", line 9376
+ORA-27420: Following  message from PL/SQL interval interpreter
+ORA-00904: "ZORG": invalid identifier
+ORA-27420: Following  message from ICAL interval interpreter
+ORA-27418: syntax error in repeat interval or calendar
+ORA-06512: at "SYS.DBMS_ISCHED", line 175
+ORA-06512: at "SYS.DBMS_ISCHED", line 9302
+ORA-06512: at "SYS.DBMS_IJOB", line 196
+ORA-06512: at "SYS.DBMS_JOB", line 168
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.submit(:j,'null;',sysdate+1,'sysdate+1',false,3); END;
+
+*
+ERROR at line 1:
+ORA-23428: job associated instance number 3 is not valid
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ISCHED", line 9543
+ORA-06512: at "SYS.DBMS_IJOB", line 43
+ORA-06512: at "SYS.DBMS_JOB", line 151
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.isubmit(null,'null;',sysdate+1); END;
+
+*
+ERROR at line 1:
+ORA-01400: cannot insert NULL into ("SYS"."SCHEDULER$_DBMSJOB_MAP"."DBMS_JOB_NUMBER")
+ORA-06512: at "SYS.DBMS_ISCHED", line 9387
+ORA-06512: at "SYS.DBMS_ISCHED", line 9376
+ORA-06512: at "SYS.DBMS_ISCHED", line 9146
+ORA-06512: at "SYS.DBMS_ISCHED", line 9298
+ORA-06512: at "SYS.DBMS_IJOB", line 196
+ORA-06512: at "SYS.DBMS_JOB", line 131
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.isubmit(-4,'null;',sysdate+1); END;
+
+*
+ERROR at line 1:
+ORA-27452: ""SYS".DBMS_JOB$_-4" is an invalid name for a database object.
+ORA-06512: at "SYS.DBMS_ISCHED", line 9387
+ORA-06512: at "SYS.DBMS_ISCHED", line 9376
+ORA-06512: at "SYS.DBMS_ISCHED", line 175
+ORA-06512: at "SYS.DBMS_ISCHED", line 9302
+ORA-06512: at "SYS.DBMS_IJOB", line 196
+ORA-06512: at "SYS.DBMS_JOB", line 131
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.isubmit(4243,null,sysdate+1); END;
+
+*
+ERROR at line 1:
+ORA-27451: JOB_ACTION cannot be NULL
+ORA-06512: at "SYS.DBMS_ISCHED", line 9387
+ORA-06512: at "SYS.DBMS_ISCHED", line 9376
+ORA-06512: at "SYS.DBMS_ISCHED", line 175
+ORA-06512: at "SYS.DBMS_ISCHED", line 9302
+ORA-06512: at "SYS.DBMS_IJOB", line 196
+ORA-06512: at "SYS.DBMS_JOB", line 131
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.isubmit(4243,'null;',sysdate+1,'sysdate+'); END;
+
+*
+ERROR at line 1:
+ORA-27465: invalid value sysdate+ for attribute REPEAT_INTERVAL
+ORA-06512: at "SYS.DBMS_ISCHED", line 9387
+ORA-06512: at "SYS.DBMS_ISCHED", line 9376
+ORA-27420: Following  message from PL/SQL interval interpreter
+ORA-00936: missing expression
+ORA-27420: Following  message from ICAL interval interpreter
+ORA-27415: repeat interval or calendar must start with a frequency clause
+ORA-06512: at "SYS.DBMS_ISCHED", line 175
+ORA-06512: at "SYS.DBMS_ISCHED", line 9302
+ORA-06512: at "SYS.DBMS_IJOB", line 196
+ORA-06512: at "SYS.DBMS_JOB", line 131
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.isubmit(4242,'null;',sysdate+1); END;
+
+*
+ERROR at line 1:
+ORA-00001: unique constraint (SYS.SCHEDULER$_DBMSJOB_MAP_PK) violated
+ORA-06512: at "SYS.DBMS_ISCHED", line 9387
+ORA-06512: at "SYS.DBMS_ISCHED", line 9366
+ORA-06512: at "SYS.DBMS_ISCHED", line 9146
+ORA-06512: at "SYS.DBMS_ISCHED", line 9298
+ORA-06512: at "SYS.DBMS_IJOB", line 196
+ORA-06512: at "SYS.DBMS_JOB", line 131
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.interval(4242,'zorg+1'); END;
+
+*
+ERROR at line 1:
+ORA-27465: invalid value zorg+1 for attribute REPEAT_INTERVAL
+ORA-06512: at "SYS.DBMS_ISCHED", line 9387
+ORA-06512: at "SYS.DBMS_ISCHED", line 9376
+ORA-06512: at "SYS.DBMS_ISCHED", line 3310
+ORA-06512: at "SYS.DBMS_ISCHED", line 9330
+ORA-06512: at "SYS.DBMS_IJOB", line 294
+ORA-06512: at "SYS.DBMS_JOB", line 243
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.interval(4242,''); END;
+
+*
+ERROR at line 1:
+ORA-27465: invalid value  for attribute REPEAT_INTERVAL
+ORA-06512: at "SYS.DBMS_ISCHED", line 9387
+ORA-06512: at "SYS.DBMS_ISCHED", line 9376
+ORA-06512: at "SYS.DBMS_ISCHED", line 3310
+ORA-06512: at "SYS.DBMS_ISCHED", line 9330
+ORA-06512: at "SYS.DBMS_IJOB", line 294
+ORA-06512: at "SYS.DBMS_JOB", line 243
+ORA-06512: at line 1
+
+
+BEGIN dbms_job.what(4242,null); END;
+
+*
+ERROR at line 1:
+ORA-27470: failed to re-enable "SYS"."DBMS_JOB$_4242" after making requested change
+ORA-06512: at "SYS.DBMS_ISCHED", line 9387
+ORA-06512: at "SYS.DBMS_ISCHED", line 9376
+ORA-27451: JOB_ACTION cannot be NULL
+ORA-06512: at "SYS.DBMS_ISCHED", line 3310
+ORA-06512: at "SYS.DBMS_ISCHED", line 9320
+ORA-06512: at "SYS.DBMS_IJOB", line 256
+ORA-06512: at "SYS.DBMS_JOB", line 220
+ORA-06512: at line 1
+
+
+begin dbms_job.nope(1); end;
+               *
+ERROR at line 1:
+ORA-06550: line 1, column 16:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_job.remove; end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'REMOVE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_job.remove(1,2); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'REMOVE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_job.remove(nope=>1); end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'REMOVE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+

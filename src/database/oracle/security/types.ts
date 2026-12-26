@@ -5,6 +5,7 @@
  * login tracking, password management, session limits, and OS context.
  */
 
+import type { NativeServicesInUse } from '@/network/oracle-net/native/NativeChannel';
 import type { ClientNls } from '../nls/ClientNls';
 
 // ── Profile ─────────────────────────────────────────────────────────
@@ -110,6 +111,8 @@ export interface OsSecurityContext {
   clientPort?: number;
   clientPid?: number;
   nls?: ClientNls;
+  networkServices?: NativeServicesInUse;
+  overTls?: boolean;
 }
 
 export const DEFAULT_OS_CONTEXT: OsSecurityContext = {

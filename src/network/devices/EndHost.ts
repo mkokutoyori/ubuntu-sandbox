@@ -18,6 +18,7 @@
  *          └─ ICMP Packet (protocol 1)
  */
 
+import { registerDeviceFamily } from './deviceFamilies';
 import { reusePortHash } from '@/network/core/reusePortHash';
 import { yieldWhenSliceIsSpent } from '@/events/CooperativeYield';
 import { millisecondsSinceUtcMidnight, simulationNowMs } from '@/network/core/SystemClock';
@@ -313,6 +314,13 @@ interface EchoSettlement {
   readonly minimumRttMs?: number;
 }
 
+export interface ArpSocketPacket { readonly packet: ARPPacket; readonly unicast: boolean }
+
+export interface RawArpSocket {
+  send(packet: ARPPacket, destination: MACAddress): void;
+  close(): void;
+}
+
 export interface EchoRoute {
   source: IPAddress | null;
   iface: string;
@@ -371,10 +379,12 @@ export interface EchoOptions {
   socket?: TraceSocketOptions;
   pauseAfterErrorReplyMs?: number;
   ipOptions?: readonly IPv4Option[];
+  pattern?: readonly number[];
 }
 
 export interface Echo6Options {
   dataSize?: number;
+  pattern?: readonly number[];
   neverFragment?: boolean;
   hopLimit?: number;
   trafficClass?: number;
@@ -625,6 +635,16 @@ export interface DnsExchange {
   immediate(): DnsMessage | null;
   late(timeoutMs: number): Promise<DnsMessage | null>;
   close(): void;
+}
+
+export interface SealedDatagram {
+  readonly packets: readonly IPv4Packet[];
+  readonly pathMtu: number | null;
+}
+
+export interface OpenedDatagram {
+  readonly packet: IPv4Packet;
+  readonly arrival?: ArrivalMacHeader;
 }
 
 export abstract class EndHost extends Equipment {
@@ -1930,6 +1950,8 @@ export abstract class EndHost extends Equipment {
     return this.lifecycle;
   }
 
+  override getUptimeMs(): number { return this.lifecycle.uptimeMs(); }
+
   /** Power the host on — also advances the lifecycle `off → running`. */
   override powerOn(): void {
     const wasOn = this.getIsPoweredOn();
@@ -2016,7 +2038,7 @@ export abstract class EndHost extends Equipment {
    * matches real `arping -A`, which announces via an unsolicited ARP REPLY
    * instead. Returns false if the interface has no cable attached.
    */
-  sendGratuitousArp(ifName: string, ip: IPAddress, mode: 'request' | 'reply' = 'request'): boolean {
+  sendGratuitousArp(ifName: string, ip: IPAddress, mode: 'request' | 'reply' = 'request', target: IPAddress = ip): boolean {
     const port = this.ports.get(ifName);
     if (!port || !port.isConnected()) return false;
     const gratuitousARP: ARPPacket = {
@@ -2025,7 +2047,7 @@ export abstract class EndHost extends Equipment {
       senderMAC: port.getMAC(),
       senderIP: ip,
       targetMAC: MACAddress.broadcast(),
-      targetIP: ip,
+      targetIP: target,
     };
     this.sendFrame(ifName, {
       srcMAC: port.getMAC(),
@@ -2469,11 +2491,11 @@ export abstract class EndHost extends Equipment {
   /** Resolve a route consulting `ip rule` policy: first matching rule's table wins. */
   resolveRouteFromTable(
     targetIP: IPAddress, fromIP: IPAddress | null,
-  ): { iface: string; nextHopIP: IPAddress; table: number } | null {
+  ): { iface: string; nextHopIP: IPAddress; table: number; source?: IPAddress } | null {
     const found = this.routeByRules(targetIP, fromIP);
     if (found === null) return null;
     const nextHopIP = this.redirectedNextHop(targetIP, found.route) ?? found.route.nextHop ?? targetIP;
-    return { iface: found.route.iface, nextHopIP, table: found.table };
+    return { iface: found.route.iface, nextHopIP, table: found.table, source: found.route.preferredSource };
   }
 
   protected egressMark = 0;
@@ -2719,7 +2741,9 @@ export abstract class EndHost extends Equipment {
     const iface = logical ?? portName;
 
     if (frame.etherType === ETHERTYPE_ARP) {
-      this.handleARP(iface, frame.payload as ARPPacket);
+      const packet = frame.payload as ARPPacket;
+      for (const socket of [...this.arpSockets]) if (socket.iface === iface) socket.receive({ packet, unicast: !frame.dstMAC.isBroadcast() });
+      this.handleARP(iface, packet);
     } else if (frame.etherType === ETHERTYPE_IPV4) {
       this.handleIPv4(iface, frame.payload as IPv4Packet, frame.srcMAC.toString(), { source: frame.srcMAC, destination: frame.dstMAC });
     } else if (frame.etherType === ETHERTYPE_IPV6) {
@@ -3070,8 +3094,10 @@ export abstract class EndHost extends Equipment {
       if (delivered === null) return;
       ipPkt = delivered;
 
+      if (ipPkt.protocol !== IP_PROTO_ESP && !this.admitsBySecurityPolicy('in', ipPkt, portName, arrival)) return;
+
       this.protocolCounters.ipInDelivers++;
-      this.dispatchUpward(portName, ipPkt, !!isBroadcast || isMulticast, srcMac);
+      this.dispatchUpward(portName, ipPkt, !!isBroadcast || isMulticast, srcMac, arrival);
       return;
     }
 
@@ -3103,7 +3129,9 @@ export abstract class EndHost extends Equipment {
     return whole;
   }
 
-  private dispatchUpward(portName: string, ipPkt: IPv4Packet, groupAddressed: boolean, srcMac?: string): void {
+  private dispatchUpward(
+    portName: string, ipPkt: IPv4Packet, groupAddressed: boolean, srcMac?: string, arrival?: ArrivalMacHeader,
+  ): void {
     if (ipPkt.protocol === IP_PROTO_ICMP) {
       this.handleICMP(portName, ipPkt);
     } else if (ipPkt.protocol === IP_PROTO_TCP) {
@@ -3112,13 +3140,15 @@ export abstract class EndHost extends Equipment {
       // Un multicast sans écouteur se jette en silence, comme un
       // broadcast : répondre « port injoignable » à un groupe
       // désignerait un coupable qui n'a rien demandé.
+      const carried = this.espInUdp(ipPkt);
+      if (carried !== null && this.deliverEsp(portName, carried, srcMac, arrival)) return;
       this.deliverUDP(portName, ipPkt, groupAddressed, srcMac);
     } else if (ipPkt.protocol === IP_PROTO_UDPLITE && this.udpLite) {
       this.udpLite.receive4(portName, ipPkt, groupAddressed, srcMac);
     } else if (ipPkt.protocol === IP_PROTO_GRE && this.greAgent) {
       const inner = this.greAgent.handleIp(portName, ipPkt.sourceIP, ipPkt);
       if (inner) this.handleIPv4(portName, inner, srcMac);
-    } else if (ipPkt.protocol === IP_PROTO_ESP && this.deliverEsp(portName, ipPkt, srcMac)) {
+    } else if (ipPkt.protocol === IP_PROTO_ESP && this.deliverEsp(portName, ipPkt, srcMac, arrival)) {
       return;
     } else {
       this.protocolCounters.ipInUnknownProtos++;
@@ -3131,6 +3161,7 @@ export abstract class EndHost extends Equipment {
 
   /** Forward an IPv4 packet when ipForwardEnabled is true (NAT gateway). */
   private forwardIPv4(inPort: string, ipPkt: IPv4Packet, arrival?: ArrivalMacHeader): void {
+    if (!this.admitsBySecurityPolicy('fwd', ipPkt, inPort, arrival)) return;
     const martien = martianSource(ipPkt.sourceIP);
     if (martien) {
       Logger.warn(this.id, 'ipv4:martian-source',
@@ -3179,8 +3210,20 @@ export abstract class EndHost extends Equipment {
       return;
     }
 
-    const fwdPkt = this.natPostRouting(inPort, route.port, route.nextHopIP, ipPkt, decision.packet);
+    const admitted = this.mangledByFilter(decision.packet, route.port);
+    const fwdPkt = this.natPostRouting(inPort, route.port, route.nextHopIP, ipPkt, admitted);
     if (fwdPkt === null || !this.confirmForwarded(ipPkt)) return;
+
+    const sealed = this.xfrmOutput(fwdPkt, outPortName);
+    if (sealed !== null) {
+      if (sealed.pathMtu !== null) {
+        this.sendICMPError(inPort, ipPkt, 'destination-unreachable', ICMP_UNREACH_FRAG_NEEDED, sealed.pathMtu);
+        return;
+      }
+      if (sealed.packets.length > 0) this.protocolCounters.ipForwDatagrams++;
+      for (const outer of sealed.packets) this.originateSealed(outer);
+      return;
+    }
 
     const outgoingFragments = fragmentIPv4(fwdPkt, Math.min(effectiveMtu, fwdPkt.largestFragmentBytes ?? effectiveMtu));
     if (outgoingFragments.length > 1) {
@@ -3204,6 +3247,10 @@ export abstract class EndHost extends Equipment {
       // Queue packets and send ARP request (async resolution for forwarded packets)
       for (const frag of outgoingFragments) this.fwdQueueAndResolve(frag, outPortName, route.nextHopIP, route.port);
     }
+  }
+
+  protected askUnansweredNeighboursAgain(): void {
+    this.inFlightFwdARPs.clear();
   }
 
   /** Queue a forwarded packet and send an ARP request for the next hop. */
@@ -3346,19 +3393,34 @@ export abstract class EndHost extends Equipment {
     return out;
   }
 
-  protected xfrmOutput(_packet: IPv4Packet): IPv4Packet[] | null {
+  protected xfrmOutput(_packet: IPv4Packet, _outPort: string): SealedDatagram | null {
     return null;
   }
 
-  protected xfrmInput(_packet: IPv4Packet): IPv4Packet | null | undefined {
+  protected xfrmInput(_packet: IPv4Packet, _arrival?: ArrivalMacHeader): OpenedDatagram | null | undefined {
     return undefined;
   }
 
-  private deliverEsp(portName: string, packet: IPv4Packet, srcMac?: string): boolean {
-    const inner = this.xfrmInput(packet);
-    if (inner === undefined) return false;
-    if (inner !== null) this.handleIPv4(portName, inner, srcMac);
+  protected espInUdp(_packet: IPv4Packet): IPv4Packet | null {
+    return null;
+  }
+
+  protected admitsBySecurityPolicy(
+    _direction: 'in' | 'fwd', _packet: IPv4Packet, _inPort: string, _arrival?: ArrivalMacHeader,
+  ): boolean {
     return true;
+  }
+
+  private deliverEsp(portName: string, packet: IPv4Packet, srcMac?: string, arrival?: ArrivalMacHeader): boolean {
+    const opened = this.xfrmInput(packet, arrival);
+    if (opened === undefined) return false;
+    if (opened !== null) this.handleIPv4(portName, opened.packet, srcMac, opened.arrival);
+    return true;
+  }
+
+  private originateSealed(outer: IPv4Packet): void {
+    const route = this.resolveRoute(outer.destinationIP);
+    if (route !== null) this.dispatchOrigination(this.originate(outer, route));
   }
 
   public sendIpv4FrameArpAware(outPortName: string, ipPkt: IPv4Packet, nextHopIP: IPAddress): void {
@@ -3366,12 +3428,10 @@ export abstract class EndHost extends Equipment {
     if (!port) return;
     const leaving = this.natLocalPostRouting(outPortName, ipPkt);
     if (leaving === null) return;
-    const sealed = this.xfrmOutput(leaving);
+    const sealed = this.xfrmOutput(leaving, outPortName);
     if (sealed !== null) {
-      for (const outer of sealed) {
-        const route = this.resolveRoute(outer.destinationIP);
-        if (route) this.sendIpv4FrameArpAware(route.iface, outer, route.nextHopIP);
-      }
+      if (sealed.pathMtu !== null) this.recordPathMtu(leaving.destinationIP, sealed.pathMtu);
+      for (const outer of sealed.packets) this.originateSealed(outer);
       return;
     }
     const packets = this.fragmentsForEgress(leaving, port.getMTU());
@@ -3750,7 +3810,8 @@ export abstract class EndHost extends Equipment {
         refusal: verdict === 'reject' ? 'rejected' : 'dropped', unanswered: verdict === 'reject',
       };
     }
-    return { outcome: 'routed', packet: translated, route: via };
+    const egress = this.getPort(via.iface);
+    return { outcome: 'routed', packet: egress ? this.mangledByFilter(translated, egress) : translated, route: via };
   }
 
   private dispatchOrigination(origin: Origination): boolean {
@@ -3792,7 +3853,11 @@ export abstract class EndHost extends Equipment {
     const verdict = this.firewallFilter6(egress.name, packet, 'out');
     if (verdict === 'reject') this.rejectOutgoing(packet);
     if (verdict !== 'accept') return { outcome: 'refused' };
-    return { outcome: 'routed', packet, egress: egress.name, nextHopIp: egress.nextHopIp ?? packet.destinationIP.toString() };
+    const port = this.getPort(egress.name);
+    return {
+      outcome: 'routed', packet: port ? this.mangledByFilter(packet, port) : packet,
+      egress: egress.name, nextHopIp: egress.nextHopIp ?? packet.destinationIP.toString(),
+    };
   }
 
   private rejectOutgoing(packet: IPv4Packet | IPv6Packet): void {
@@ -4068,7 +4133,11 @@ export abstract class EndHost extends Equipment {
     this.routeExceptions.clear();
   }
 
-  private pathMtuTo(destination: IPAddress | IPv6Address, linkMtu: number): number {
+  protected mangledByFilter<P extends IPv4Packet | IPv6Packet>(packet: P, _egress: Port): P {
+    return packet;
+  }
+
+  protected pathMtuTo(destination: IPAddress | IPv6Address, linkMtu: number): number {
     const mtu = this.liveRouteException(destination)?.mtu;
     return mtu ? Math.min(linkMtu, mtu) : linkMtu;
   }
@@ -4515,7 +4584,7 @@ export abstract class EndHost extends Equipment {
   ): boolean {
     const resolved = this.resolveRoute(destination, route.iface);
     if (!resolved) return false;
-    const source = route.source ?? resolved.port.getIPAddress();
+    const source = route.source ?? resolved.source;
     if (!source) return false;
     return this.dispatchOrigination(this.originate(build(source), resolved));
   }
@@ -5158,6 +5227,19 @@ export abstract class EndHost extends Equipment {
     return { attempts: 1, spacingMs: timeoutMs };
   }
 
+  private readonly arpSockets = new Set<{ readonly iface: string; readonly receive: (packet: ArpSocketPacket) => void }>();
+
+  openArpSocket(iface: string, receive: (packet: ArpSocketPacket) => void): RawArpSocket {
+    const socket = { iface, receive };
+    this.arpSockets.add(socket);
+    return {
+      send: (packet, destination) => {
+        this.sendFrame(iface, { srcMAC: packet.senderMAC, dstMAC: destination, etherType: ETHERTYPE_ARP, payload: packet });
+      },
+      close: () => { this.arpSockets.delete(socket); },
+    };
+  }
+
   async probeArp(portName: string, targetIP: IPAddress, timeoutMs: number): Promise<MACAddress | null> {
     const port = this.ports.get(portName);
     const myIP = port?.getIPAddress();
@@ -5315,7 +5397,7 @@ export abstract class EndHost extends Equipment {
     return { id, ...this.echoPacket(id, source, target, seq, ttl, opts) };
   }
 
-  protected echoPayload(_dataSize: number): readonly number[] | undefined {
+  protected echoPayload(_dataSize: number, _pattern?: readonly number[]): readonly number[] | undefined {
     return undefined;
   }
 
@@ -5330,7 +5412,7 @@ export abstract class EndHost extends Equipment {
     id: number, source: IPAddress, target: IPAddress, seq: number, ttl: number | undefined, opts?: EchoOptions,
   ): { packet: IPv4Packet; icmpSize: number } {
     const dataSize = opts?.dataSize ?? 56;
-    const data = this.echoPayload(dataSize);
+    const data = this.echoPayload(dataSize, opts?.pattern);
     const icmp: ICMPPacket = {
       type: 'icmp', icmpType: 'echo-request', code: 0,
       id, sequence: seq, dataSize,
@@ -5652,6 +5734,25 @@ export abstract class EndHost extends Equipment {
     opts.onResolved?.(ip, targetStr !== ip.toString() ? targetStr : undefined);
     const outcome = await this.executePingStream(ip, opts);
     return outcome.resolved ? { resolved: true } : { resolved: false, reason: 'unreachable' };
+  }
+
+  async pingStream6(
+    target: IPv6Address,
+    opts: {
+      count: number;
+      timeoutMs: number;
+      intervalMs: number;
+      echo?: Echo6Options;
+      onResult: (result: PingResult | null) => void;
+      shouldStop: () => boolean;
+      sleep: (ms: number) => Promise<void>;
+    },
+  ): Promise<void> {
+    for (let seq = 1; (opts.count <= 0 || seq <= opts.count) && !opts.shouldStop(); seq++) {
+      const [result] = await this.executePing6Sequence(target, 1, opts.timeoutMs, { ...opts.echo, firstSeq: seq });
+      opts.onResult(result ?? null);
+      if (seq !== opts.count) await opts.sleep(opts.intervalMs);
+    }
   }
 
   isBroadcastDestination(targetIP: IPAddress): boolean {
@@ -6881,7 +6982,7 @@ export abstract class EndHost extends Equipment {
       return;
     }
     counters.ip6OutForwDatagrams++;
-    this.sendIpv6FrameNdpAware(outPortName, forwarded, route.nextHopIP);
+    this.sendIpv6FrameNdpAware(outPortName, this.mangledByFilter(forwarded, route.port), route.nextHopIP);
   }
 
   private forwardErrorSource(inPort: string, offending: IPv6Packet): IPv6Address | undefined {
@@ -7002,7 +7103,7 @@ export abstract class EndHost extends Equipment {
       request.sourceIP,
       IP_PROTO_ICMPV6,
       this.hopLimitTowards(request.sourceIP),
-      createICMPv6EchoReply(echo.id || 0, echo.sequence || 0, dataSize),
+      createICMPv6EchoReply(echo.id || 0, echo.sequence || 0, dataSize, echo.data),
       ICMP_ECHO_HEADER_BYTES + dataSize,
       { trafficClass: this.echoReplyTrafficClass(request) },
     );
@@ -7485,7 +7586,7 @@ export abstract class EndHost extends Equipment {
     const dataSize = opts?.dataSize ?? ECHO_DATA_BYTES;
     const packet = createIPv6Packet(
       source, target, IP_PROTO_ICMPV6, opts?.hopLimit ?? this.hopLimitTowards(target),
-      createICMPv6EchoRequest(id, seq, dataSize), ICMP_ECHO_HEADER_BYTES + dataSize,
+      createICMPv6EchoRequest(id, seq, dataSize, this.echoPayload(dataSize, opts?.pattern)), ICMP_ECHO_HEADER_BYTES + dataSize,
       { trafficClass: opts?.trafficClass, flowLabel: opts?.flowLabel },
     );
     return { id, packet };
@@ -7634,3 +7735,5 @@ export abstract class EndHost extends Equipment {
       `${this.name}: Router Solicitation sent on ${portName}`);
   }
 }
+
+registerDeviceFamily('EndHost', EndHost);

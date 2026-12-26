@@ -21,7 +21,8 @@ import type { LinuxNetKernel } from '../LinuxNetKernel';
 import type { DnsService } from '../LinuxDnsService';
 import type { Bind9Service } from '../bind9/Bind9Service';
 import type { LinuxDhcpdService } from '../dhcp/LinuxDhcpdService';
-import type { IpXfrmContext, IpLinkOpsContext, IpMaddrContext, NetnsExecResult } from '../LinuxIpCommand';
+import type { IpXfrmContext } from '../xfrm/IpXfrmCommand';
+import type { IpLinkOpsContext, IpMaddrContext, NetnsExecResult } from '../LinuxIpCommand';
 import type { LinuxProfile } from '../LinuxProfile';
 import type { LinuxFormatHelpers } from '../LinuxFormatHelpers';
 import type { RadiusClientAgent } from '@/network/radius/RadiusClientAgent';
@@ -77,6 +78,7 @@ export interface LinuxCommandContext {
 
   /** ISC DHCP server co-located with this machine (dhcpd). */
   readonly dhcpd?: LinuxDhcpdService;
+  readonly dnsmasq?: import('../dnsmasq/DnsmasqDaemon').DnsmasqDaemon;
   readonly dhcpd6?: LinuxDhcpd6Service;
 
   /** XFRM SAD/SPD context for `ip xfrm` commands. */

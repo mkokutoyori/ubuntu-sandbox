@@ -18,6 +18,9 @@ export const backtraceLine = (unit: string | null, line: number): string =>
 
 export const isBacktraceLine = (entry: string): boolean => BACKTRACE_LINE.test(entry);
 
+const FETCHED_NULL = oracleErrorCode(ORACLE_ERRORS.ORA_01405);
+const CLIENT_ERROR_TEXT_LIMIT = 2045;
+
 export class PlsqlException extends Error {
   /** Oracle-style ORA-/SP2- error code. */
   readonly errorCode: number;
@@ -35,15 +38,25 @@ export class PlsqlException extends Error {
   cause: string[] = [];
   rethrows?: PlsqlException;
   replacesStack = false;
+  trailer: readonly string[] = [];
   fromSql = false;
+  sqlFrames: readonly string[] = [];
+  private leftCursorLoop = false;
 
   unwound(at: (line: number) => string): string[] {
     return [...this.origin, at(this.line ?? 1), ...this.cause];
   }
 
+  leaveCursorLoop(at: (line: number) => string): void {
+    if (this.leftCursorLoop) return;
+    this.leftCursorLoop = true;
+    this.origin = [...this.origin, at(this.line ?? 1)];
+  }
+
   leaveUnit(at: (line: number) => string): void {
     this.origin = this.unwound(at);
     this.cause = [];
+    this.leftCursorLoop = false;
     this.line = undefined;
   }
 
@@ -52,7 +65,8 @@ export class PlsqlException extends Error {
   }
 
   anonymousText(): string {
-    return [this.message, ...this.unwound(line => backtraceLine(null, line))].join('\n');
+    if (this.errorCode === FETCHED_NULL) return this.message;
+    return [this.message, ...this.unwound(line => backtraceLine(null, line)), ...this.trailer].join('\n').slice(0, CLIENT_ERROR_TEXT_LIMIT);
   }
 
   constructor(name: string, code: number, message: string, userDefined: boolean = false) {
@@ -77,7 +91,7 @@ export const PREDEFINED_EXCEPTIONS: ReadonlyArray<PredefinedException> = [
   { name: 'ACCESS_INTO_NULL',         errorCode: 6530, defaultMessage: 'ORA-06530: Reference to uninitialized composite' },
   { name: 'CASE_NOT_FOUND',           errorCode: 6592, defaultMessage: 'ORA-06592: CASE not found while executing CASE statement' },
   { name: 'COLLECTION_IS_NULL',       errorCode: 6531, defaultMessage: 'ORA-06531: Reference to uninitialized collection' },
-  { name: 'CURSOR_ALREADY_OPEN',      errorCode: 6511, defaultMessage: 'ORA-06511: PL/SQL: cursor already open' },
+  { name: 'CURSOR_ALREADY_OPEN',      errorCode: 6511, defaultMessage: ORACLE_ERRORS.ORA_06511 },
   { name: 'DUP_VAL_ON_INDEX',         errorCode: 1,    defaultMessage: 'ORA-00001: unique constraint violated' },
   { name: 'INVALID_CURSOR',           errorCode: 1001, defaultMessage: 'ORA-01001: invalid cursor' },
   { name: 'INVALID_NUMBER',           errorCode: 1722, defaultMessage: 'ORA-01722: invalid number' },
@@ -114,14 +128,27 @@ const UTL_FILE_EXCEPTIONS: ReadonlyArray<PredefinedException> = [
   ['CHARSETMISMATCH', ORACLE_ERRORS.ORA_29298],
 ].map(([name, defaultMessage]) => ({ name: `UTL_FILE.${name}`, errorCode: oracleErrorCode(defaultMessage), defaultMessage }));
 
+const NETWORK_PACKAGE_EXCEPTIONS: ReadonlyArray<PredefinedException> = [
+  ['UTL_HTTP.REQUEST_FAILED', ORACLE_ERRORS.ORA_29273],
+  ['UTL_HTTP.END_OF_BODY', ORACLE_ERRORS.ORA_29266],
+  ['UTL_HTTP.BAD_ARGUMENT', ORACLE_ERRORS.ORA_29261],
+  ['UTL_HTTP.BAD_URL', ORACLE_ERRORS.ORA_29262],
+  ['UTL_HTTP.UNKNOWN_SCHEME', ORACLE_ERRORS.ORA_29264],
+  ['UTL_HTTP.TOO_MANY_REQUESTS', ORACLE_ERRORS.ORA_29270],
+  ['UTL_HTTP.TRANSFER_TIMEOUT', ORACLE_ERRORS.ORA_29276],
+  ['UTL_HTTP.NETWORK_ACCESS_DENIED', ORACLE_ERRORS.ORA_24247],
+  ['UTL_INADDR.UNKNOWN_HOST', ORACLE_ERRORS.ORA_29257],
+  ['UTL_INADDR.NETWORK_ACCESS_DENIED', ORACLE_ERRORS.ORA_24247],
+].map(([name, defaultMessage]) => ({ name, errorCode: oracleErrorCode(defaultMessage), defaultMessage }));
+
 const DBMS_SQL_EXCEPTIONS: ReadonlyArray<PredefinedException> = [
   { name: 'DBMS_SQL.INCONSISTENT_TYPE', errorCode: oracleErrorCode(ORACLE_ERRORS.ORA_06562), defaultMessage: ORACLE_ERRORS.ORA_06562 },
 ];
 
 /** Look up a predefined exception by name. */
 export function findPredefinedException(name: string): PredefinedException | undefined {
-  const wanted = name.toUpperCase().replace(/^SYS\./, '');
-  return [...PREDEFINED_EXCEPTIONS, ...UTL_FILE_EXCEPTIONS, ...DBMS_SQL_EXCEPTIONS].find(e => e.name === wanted);
+  const wanted = name.toUpperCase().replace(/^SYS\./, '').replace(/^STANDARD\./, '');
+  return [...PREDEFINED_EXCEPTIONS, ...UTL_FILE_EXCEPTIONS, ...NETWORK_PACKAGE_EXCEPTIONS, ...DBMS_SQL_EXCEPTIONS].find(e => e.name === wanted);
 }
 
 /** Match a runtime error message to a predefined exception name. */

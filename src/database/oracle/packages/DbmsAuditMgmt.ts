@@ -23,6 +23,8 @@ function integer(text: string | undefined, argument: string, routine: string): n
   return value;
 }
 
+const PURGE_JOB_ENABLE_CODE = '31';
+
 type Body = (args: string[], ctx: PackageCallContext, audit: AuditManagement) => string | null;
 
 function routine(name: string, parameters: readonly string[], body: Body): IPackageRoutine {
@@ -61,6 +63,10 @@ const ROUTINES: readonly IPackageRoutine[] = [
     return null;
   }),
   routine('GET_LAST_ARCHIVE_TIMESTAMP', ['AUDIT_TRAIL_TYPE'], (a, _c, m) => m.lastArchiveTimestamp(trail(a, 0, 'GET_LAST_ARCHIVE_TIMESTAMP'))?.toISOString() ?? null),
+  routine('SET_AUDIT_TRAIL_LOCATION', ['AUDIT_TRAIL_TYPE', 'AUDIT_TRAIL_LOCATION_VALUE'], (a, _c, m) => {
+    m.setLocation(trail(a, 0, 'SET_AUDIT_TRAIL_LOCATION'), a[1] ?? '');
+    return null;
+  }),
   routine('SET_AUDIT_TRAIL_PROPERTY', ['AUDIT_TRAIL_TYPE', 'AUDIT_TRAIL_PROPERTY', 'AUDIT_TRAIL_PROPERTY_VALUE'], (a, _c, m) => {
     m.setProperty(trail(a, 0, 'SET_AUDIT_TRAIL_PROPERTY'), property(a, 1, 'SET_AUDIT_TRAIL_PROPERTY'), integer(a[2], 'audit_trail_property_value', 'SET_AUDIT_TRAIL_PROPERTY'));
     return null;
@@ -79,7 +85,7 @@ const ROUTINES: readonly IPackageRoutine[] = [
   }),
   routine('DROP_PURGE_JOB', ['AUDIT_TRAIL_PURGE_NAME'], (a, _c, m) => { m.dropPurgeJob(a[0] ?? ''); return null; }),
   routine('SET_PURGE_JOB_STATUS', ['AUDIT_TRAIL_PURGE_NAME', 'AUDIT_TRAIL_STATUS_VALUE'], (a, _c, m) => {
-    m.setPurgeJobStatus(a[0] ?? '', /ENABLE/i.test(a[1] ?? '') || (a[1] ?? '').trim() === '1');
+    m.setPurgeJobStatus(a[0] ?? '', /ENABLE/i.test(a[1] ?? '') || (a[1] ?? '').trim() === PURGE_JOB_ENABLE_CODE);
     return null;
   }),
   routine('SET_PURGE_JOB_INTERVAL', ['AUDIT_TRAIL_PURGE_NAME', 'AUDIT_TRAIL_INTERVAL_VALUE'], (a, _c, m) => {

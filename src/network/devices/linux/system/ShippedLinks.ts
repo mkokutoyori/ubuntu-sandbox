@@ -1,3 +1,7 @@
+import { chosenByDefault } from '../alternatives/PackagedAlternatives';
+
+export const VIM_PROGRAM = '/usr/bin/vim.basic';
+
 const UBUNTU_BINARY_LINKS: Readonly<Record<string, string>> = {
   '/usr/bin/awk': '/etc/alternatives/awk', '/usr/bin/nc': '/etc/alternatives/nc', '/usr/bin/telnet': '/etc/alternatives/telnet',
   '/usr/bin/vi': '/etc/alternatives/vi', '/usr/bin/vim': '/etc/alternatives/vim', '/usr/bin/which': '/etc/alternatives/which',
@@ -9,16 +13,8 @@ const UBUNTU_BINARY_LINKS: Readonly<Record<string, string>> = {
   '/usr/sbin/iptables-restore': '/etc/alternatives/iptables-restore', '/usr/sbin/iptables-save': '/etc/alternatives/iptables-save',
   '/usr/sbin/ip6tables': '/etc/alternatives/ip6tables', '/usr/sbin/ip6tables-restore': '/etc/alternatives/ip6tables-restore',
   '/usr/sbin/ip6tables-save': '/etc/alternatives/ip6tables-save', '/usr/sbin/lsmod': '/bin/kmod', '/usr/sbin/modinfo': '/bin/kmod',
-  '/usr/sbin/modprobe': '/bin/kmod', '/usr/sbin/lvdisplay': 'lvm', '/usr/sbin/pvdisplay': 'lvm', '/usr/sbin/vgdisplay': 'lvm',
+  '/usr/sbin/modprobe': '/bin/kmod', '/usr/sbin/rmmod': '/bin/kmod', '/usr/sbin/insmod': '/bin/kmod', '/usr/sbin/lvdisplay': 'lvm', '/usr/sbin/pvdisplay': 'lvm', '/usr/sbin/vgdisplay': 'lvm',
   '/usr/sbin/mkfs.ext4': 'mke2fs', '/usr/sbin/netplan': '../share/netplan/netplan.script',
-};
-
-const ALTERNATIVES: Readonly<Record<string, string>> = {
-  '/etc/alternatives/awk': '/usr/bin/gawk', '/etc/alternatives/nc': '/bin/nc.openbsd', '/etc/alternatives/telnet': '/usr/bin/telnet.netkit',
-  '/etc/alternatives/vi': '/usr/bin/vim.basic', '/etc/alternatives/vim': '/usr/bin/vim.basic', '/etc/alternatives/which': '/usr/bin/which.debianutils',
-  '/etc/alternatives/iptables': '/usr/sbin/iptables-nft', '/etc/alternatives/iptables-restore': '/usr/sbin/iptables-nft-restore',
-  '/etc/alternatives/iptables-save': '/usr/sbin/iptables-nft-save', '/etc/alternatives/ip6tables': '/usr/sbin/ip6tables-nft',
-  '/etc/alternatives/ip6tables-restore': '/usr/sbin/ip6tables-nft-restore', '/etc/alternatives/ip6tables-save': '/usr/sbin/ip6tables-nft-save',
 };
 
 const PROGRAM_BEHIND: Readonly<Record<string, string>> = {
@@ -41,7 +37,7 @@ export interface ShippedLink {
 export function shippedLinkAt(path: string): ShippedLink | null {
   const target = UBUNTU_BINARY_LINKS[path];
   if (target === undefined) return null;
-  const chosen = ALTERNATIVES[target];
+  const chosen = chosenByDefault(target);
   if (chosen !== undefined) return { target, alternative: { path: target, target: chosen }, program: chosen.replace(/^\/bin\//, '/usr/bin/'), multiCall: false };
   const behind = PROGRAM_BEHIND[path];
   return { target, alternative: null, program: behind ?? PROGRAM_OF_TARGET[target], multiCall: behind === undefined };

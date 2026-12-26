@@ -78,7 +78,10 @@ export function cryptoKeySpecs(ctx: () => CryptoKeyHost): CommandSpec[] {
         const general = args['usage-keys'] === undefined;
 
         const exportable = args.exportable !== undefined;
-        host.keys().push({ label, modulus, general, generatedAtMs: simulationNowMs(), exportable });
+        host.setKeys([
+          ...host.keys().filter((key) => key.label !== label),
+          { label, modulus, general, generatedAtMs: simulationNowMs(), exportable },
+        ]);
         // Generer les cles est ce qui monte le serveur SSH sur IOS, donc
         // l'ecouteur doit suivre : la configuration et le service ne
         // peuvent pas se contredire.

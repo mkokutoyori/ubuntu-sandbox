@@ -1,8 +1,10 @@
+import { parseXfrmMonitor } from '@/network/devices/linux/xfrm/XfrmMonitor';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
 import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
 import { createPing, type PingRun } from '@/network/devices/linux/commands/net/Ping';
+import { createArping, type ArpingRun } from '@/network/devices/linux/commands/net/Arping';
 import { runTraceroute, TRACEROUTE_COMMAND_NAMES, tracerouteArgvOf } from '@/network/devices/linux/commands/net/Traceroute';
 import { parseMtrArgs, mtrWantsIpv6, MtrHopStats, formatMtrFrame, MTR_USAGE, MTR_VERSION, type MtrHopProbe } from '@/network/devices/linux/Mtr';
 import { parseWatchArgs } from '@/network/devices/linux/coreutils/WatchRunner';
@@ -220,6 +222,7 @@ function planStage(
     case 'tail': return planTail(dev, session, commandLine);
     case 'auditd': return planAuditd(dev, session, commandLine, toks);
     case 'nc': case 'ncat': case 'netcat': return planNcUnix(dev, session, commandLine, toks);
+    case 'arping': return planArping(dev, session, commandLine, toks);
     case 'ping': case 'ping6': return planPing(dev, session, commandLine, toks);
     case 'sudo': case 'traceroute': case 'traceroute6': case 'tcpdump': return planCapture(dev, session, commandLine);
     case 'mtr': return planMtr(dev, commandLine, toks, screen);
@@ -328,6 +331,17 @@ function planPing(dev: LinuxMachine, session: LinuxShellSession, commandLine: st
     ping = createPing(toks.slice(1), host, (line) => ctx.sink.line(line), { cmd: toks[0] as 'ping' | 'ping6' });
     await ping.run(() => ctx.cancelled());
   }, { onInterrupt: () => { ping?.interrupt(); } });
+}
+
+function planArping(dev: LinuxMachine, session: LinuxShellSession, commandLine: string, toks: string[]): StreamPlan | null {
+  if (SEQUENCE.test(commandLine)) return null;
+  let arping: ArpingRun | null = null;
+  return job(async (ctx) => {
+    const host = dev.arpingHostInSession(session, { sleep: (ms) => ctx.delay(ms) });
+    const show = (line: string): void => ctx.sink.line(line);
+    arping = createArping(toks.slice(1), host, { stdout: show, stderr: show });
+    await arping.run(() => ctx.cancelled());
+  }, { onInterrupt: () => { arping?.interrupt(); } });
 }
 
 export function captureToolInvocation(commandLine: string): { argv: string[]; elevated: boolean } | null {
@@ -502,10 +516,26 @@ function planJournal(dev: LinuxMachine, session: LinuxShellSession, commandLine:
   });
 }
 
+function planXfrmMonitor(dev: LinuxMachine, flags: readonly string[], words: readonly string[]): StreamPlan | null {
+  const [verb, ...selection] = words;
+  if (verb === undefined || verb === '' || !'monitor'.startsWith(verb)) return null;
+  try {
+    parseXfrmMonitor(selection);
+  } catch (error) {
+    return notice(...(error as Error).message.split('\n'));
+  }
+  const options = {
+    stats: flags.some(flag => flag === '-s' || flag === '-statistics'), oneline: flags.some(flag => flag === '-o' || flag === '-oneline'),
+  };
+  return follow((sink) => dev.monitorXfrm(selection, options, (block) => { for (const line of block.split('\n')) sink(line); }),
+    { jobKind: 'subscription' });
+}
+
 function planIpMonitor(dev: LinuxMachine, commandLine: string, toks: string[]): StreamPlan | null {
   if (PIPELINE.test(commandLine)) return null;
   let i = 1;
   while (i < toks.length && toks[i].startsWith('-')) i++;
+  if (toks[i] !== undefined && toks[i] !== '' && 'xfrm'.startsWith(toks[i])) return planXfrmMonitor(dev, toks.slice(1, i), toks.slice(i + 1));
   if (toks[i] !== 'monitor') return null;
   const spec = parseIpMonitorSpec(toks.slice(i + 1));
   if ('error' in spec) return notice(spec.error);

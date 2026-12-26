@@ -1,0 +1,127 @@
+
+Procedure created.
+
+
+      LINE
+----------
+TEXT
+----------------------------------------------------------------------------------------------------
+	 1
+procedure hsp is begin null; end; -- fin
+
+
+
+D
+----------------------------------------------------------------------------------------------------
+
+  CREATE OR REPLACE NONEDITIONABLE PROCEDURE "SYS"."HSP" is begin null; end; -- fin
+
+
+
+Warning: Procedure created with compilation errors.
+
+
+      LINE
+----------
+TEXT
+----------------------------------------------------------------------------------------------------
+	 1
+procedure hsp is
+
+	 2
+begin null;
+
+	 3
+end
+
+
+
+D
+----------------------------------------------------------------------------------------------------
+
+  CREATE OR REPLACE NONEDITIONABLE PROCEDURE "SYS"."HSP" is
+begin null;
+end
+
+
+
+Procedure created.
+
+
+      LINE
+----------
+TEXT
+----------------------------------------------------------------------------------------------------
+	 1
+procedure hsp is
+
+	 2
+begin null;
+
+	 3
+end hsp;
+
+
+
+Procedure altered.
+
+
+Procedure dropped.
+
+
+Package created.
+
+
+Package body created.
+
+
+TYPE		   LINE
+------------ ----------
+TEXT
+----------------------------------------------------------------------------------------------------
+PACKAGE 	      1
+package hsk is procedure q; end hsk;
+
+PACKAGE BODY	      1
+package body hsk is procedure q is begin null; end q; end hsk;
+
+
+
+PL/SQL procedure successfully completed.
+
+
+Package body altered.
+
+
+Package dropped.
+
+
+Type created.
+
+
+      LINE
+----------
+TEXT
+----------------------------------------------------------------------------------------------------
+	 1
+type hst as object (a number);
+
+
+
+Type dropped.
+
+
+Procedure created.
+
+BEGIN hsp; END;
+
+*
+ERROR at line 1:
+ORA-00900: invalid SQL statement
+ORA-06512: at "SYS.HSP", line 1
+ORA-06512: at line 1
+
+
+
+Procedure dropped.
+

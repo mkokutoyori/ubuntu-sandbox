@@ -1,335 +1,261 @@
-/**
- * docs/PRD-OpenSSL.md §P2 — `enc`, symmetric encryption.
- *
- * Everything here is REAL: AES-CBC comes from `src/crypto/cipher/`, key
- * derivation from `src/crypto/kdf/` (PBKDF2). Like the real tool, `enc`
- * reads and writes raw bytes by default (`Salted__` ‖ salt ‖ ciphertext)
- * and the base64 armour only with `-a`.
- */
-
-import { chacha20Xor } from '@/crypto/cipher';
-import { createModeTransform, ModeLengthError, pkcs7Pad, pkcs7Unpad, type BlockMode } from '@/crypto/cipher/blockModes';
+import { providerIsActive } from './OpenSslProviders';
+import { bytesToFileText, bytesToHex, concatBytes, fileTextToBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
+import { SHA256, type HashAlgorithm } from '@/crypto/hash';
+import { evpBytesToKey, pbkdf2 } from '@/crypto/kdf';
+import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { decodeBase64Filter, encodeBase64Filter } from './Base64Filter';
+import { CommandSession, resultOf } from './CommandSession';
 import {
-  AES_FAMILY, ARIA_FAMILY, CAMELLIA_FAMILY, SM4_FAMILY, TRIPLE_DES_FAMILY, type BlockCipherFamily,
-} from '@/crypto/cipher/blockCiphers';
-import { pbkdf2, evpBytesToKey } from '@/crypto/kdf';
-import { SHA256 } from '@/crypto/hash';
-import {
-  bytesToBase64, base64ToBytes, bytesToHex, hexToBytes, utf8ToBytes, bytesToUtf8, bytesToFileText, fileTextToBytes,
-} from '@/crypto/encoding';
-import { parseArgs } from './OpenSslArgs';
-import { ok, fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
-import { finishWith, loaded, readInputText, refused, type Loaded } from './OpenSslIo';
+  AEAD_CIPHER_NAMES, cipherFetchFailure, listedCipherNames, opensslCipherNamed, runCipher, XTS_CIPHER_NAMES, unavailableCipher, type OpenSslCipher,
+} from './OpenSslCiphers';
+import { digestFetchFailure, findDigest } from './OpenSslDigests';
+import { UI_INTERRUPTED, withErrors, type QueuedError } from './OpenSslErrorQueue';
+import type { OpenSslHost, OpenSslResult } from './OpenSslHost';
+import { finishWith, outputRefusal, readInputText } from './OpenSslIo';
 import { passPhraseFailure, passPhraseSource } from './OpenSslKeys';
-import { BAD_DECRYPT, WRONG_FINAL_BLOCK_LENGTH, fetchUnsupported, withErrors } from './OpenSslErrorQueue';
+import {
+  HELP_OPTION, numberError, option, parseCommandLine, parseLong, PROVIDER_OPTIONS, RANDOM_OPTIONS, section, type CommandLine, type OptionTable,
+} from './OpenSslOptions';
 
-interface Algo {
-  readonly keyLen: number;
-  readonly ivLen: number;
-  seal(key: Uint8Array, iv: Uint8Array, data: Uint8Array, padding?: boolean): Uint8Array;
-  open(key: Uint8Array, iv: Uint8Array, data: Uint8Array, padding?: boolean): Uint8Array;
+export const ENC_OPTIONS: OptionTable = {
+  prog: 'enc',
+  entries: [
+    section('General'), HELP_OPTION, option('list', '-', 'List ciphers'), option('ciphers', '-', 'Alias for -list'), option('e', '-', 'Encrypt'),
+    option('d', '-', 'Decrypt'), option('p', '-', 'Print the iv/key'), option('P', '-', 'Print the iv/key and exit'),
+    option('engine', 's', 'Use engine, possibly a hardware device'),
+    section('Input'), option('in', '<', 'Input file'), option('k', 's', 'Passphrase'), option('kfile', '<', 'Read passphrase from file'),
+    section('Output'), option('out', '>', 'Output file'), option('pass', 's', 'Passphrase source'), option('v', '-', 'Verbose output'),
+    option('a', '-', 'Base64 encode/decode, depending on encryption flag'), option('base64', '-', 'Same as option -a'),
+    option('A', '-', 'Used with -[base64|a] to specify base64 buffer as a single line'),
+    section('Encryption'), option('nopad', '-', 'Disable standard block padding'), option('salt', '-', 'Use salt in the KDF (default)'),
+    option('nosalt', '-', 'Do not use salt in the KDF'), option('debug', '-', 'Print debug info'), option('bufsize', 's', 'Buffer size'),
+    option('K', 's', 'Raw key, in hex'), option('S', 's', 'Salt, in hex'), option('iv', 's', 'IV in hex'),
+    option('md', 's', 'Use specified digest to create a key from the passphrase'),
+    option('iter', 'p', 'Specify the iteration count and force use of PBKDF2'), option('pbkdf2', '-', 'Use password-based key derivation function 2'),
+    option('none', '-', "Don't encrypt"), option('', '-', 'Any supported cipher'), ...RANDOM_OPTIONS, ...PROVIDER_OPTIONS,
+  ],
+};
+
+const MAGIC = utf8ToBytes('Salted__');
+const SALT_LENGTH = 8;
+const DEFAULT_ITERATIONS = 10000;
+const DEFAULT_BUFFER = 8192;
+const SMALLEST_BASE64_BUFFER = 80;
+const COUNTER_WIDTH = 8;
+const LIST_COLUMNS = 3;
+const LIST_WIDTH = 25;
+
+const DEPRECATED_DERIVATION = ['*** WARNING : deprecated key derivation used.', 'Using -iter or -pbkdf2 would be better.'];
+
+interface Secrets { key: Uint8Array; iv: Uint8Array }
+
+function cipherListing(): string {
+  const names = listedCipherNames();
+  let text = 'Supported ciphers:\n';
+  names.forEach((name, index) => { text += `-${padToWidth(name, LIST_WIDTH)}${(index + 1) % LIST_COLUMNS === 0 ? '\n' : ' '}`; });
+  return `${text}\n`;
 }
 
-export interface EncSuite {
-  readonly family: BlockCipherFamily;
-  readonly keyLength: number;
-  readonly mode: BlockMode;
-}
+class SymmetricCipherCommand extends CommandSession {
+  private readonly encrypting: boolean;
 
-function suiteAlgo(suite: EncSuite): Algo {
-  const size = suite.family.blockSize;
-  const padded = suite.mode === 'ecb' || suite.mode === 'cbc';
-  return {
-    keyLen: suite.keyLength,
-    ivLen: suite.mode === 'ecb' ? 0 : size,
-    seal: (key, iv, data, padding = true) => createModeTransform(suite.mode, suite.family.create(key), 'encrypt', iv).update(padded && padding ? pkcs7Pad(data, size) : data),
-    open: (key, iv, data, padding = true) => {
-      const plain = createModeTransform(suite.mode, suite.family.create(key), 'decrypt', iv).update(data);
-      return padded && padding ? pkcs7Unpad(plain, size) : plain;
-    },
-  };
-}
+  private readonly base64: boolean;
 
-function chacha20Algo(): Algo {
-  const run = (key: Uint8Array, iv: Uint8Array, data: Uint8Array): Uint8Array => {
-    const counter = iv[0] | (iv[1] << 8) | (iv[2] << 16) | (iv[3] << 24);
-    return chacha20Xor(key, counter >>> 0, iv.subarray(4, 16), data);
-  };
-  return { keyLen: 32, ivLen: 16, seal: (key, iv, data) => run(key, iv, data), open: (key, iv, data) => run(key, iv, data) };
-}
+  private stdinText: string | null;
 
-const ENC_MODES: readonly BlockMode[] = ['cbc', 'ecb', 'ctr', 'cfb', 'ofb'];
-const KEY_SIZES: readonly (readonly [string, number])[] = [['128', 16], ['192', 24], ['256', 32]];
+  constructor(private readonly host: OpenSslHost, private readonly line: CommandLine, private readonly command: string) {
+    super();
+    this.encrypting = line.lastOf(['e', 'd']) !== 'd';
+    this.base64 = command === 'base64' || line.has('a') || line.has('base64');
+    this.stdinText = host.stdin();
+  }
 
-function buildSuites(): Record<string, EncSuite> {
-  const suites: Record<string, EncSuite> = {};
-  for (const [name, family] of [['aes', AES_FAMILY], ['camellia', CAMELLIA_FAMILY], ['aria', ARIA_FAMILY]] as const) {
-    for (const [bits, keyLength] of KEY_SIZES) {
-      for (const mode of ENC_MODES) suites[`${name}-${bits}-${mode}`] = { family, keyLength, mode };
+  run(): OpenSslResult {
+    const { line, host } = this;
+    if (line.lastOf(['list', 'ciphers']) !== undefined) return { output: cipherListing(), stderr: '', exitCode: 0 };
+    const bufferSize = this.bufferSize();
+    let password = this.passwordOption();
+    if (line.rest.length > 0) this.usage();
+    const cipher = this.cipher();
+    const digest = this.digest();
+    if (line.has('v')) this.say(`bufsize=${this.base64 && bufferSize < SMALLEST_BASE64_BUFFER ? SMALLEST_BASE64_BUFFER : bufferSize}`);
+    const path = line.value('in');
+    const fromFile = path === undefined || path === '-' ? null : this.obtained(readInputText(host, path, 'binary'));
+    password ??= this.passPhrase();
+    if (password === null && cipher !== null && !line.has('K')) password = this.askedPassword(cipher);
+    const target = { path: line.value('out'), mode: 'binary' as const };
+    const unwritable = outputRefusal(host, target);
+    if (unwritable !== null) this.refuse(unwritable);
+    const input = fileTextToBytes(fromFile ?? this.stdinText ?? '');
+    const finish = (content: string, failed = false): OpenSslResult => finishWith(host, target, content, this.messages.join('\n'), failed ? 1 : 0);
+    const armoured = (data: Uint8Array): string => (this.encrypting && this.base64 ? encodeBase64Filter(data, line.has('A')) : bytesToFileText(data));
+    const readable = !this.encrypting && this.base64 ? decodeBase64Filter(input, line.has('A')) : input;
+    if (cipher === null) return this.counted(finish, input, armoured(readable));
+
+    const { secrets, header, body, salt } = this.secretsFor(cipher, digest, password, readable);
+    if (!providerIsActive(cipher.provider)) {
+      this.say(withErrors(host, `Error setting cipher ${cipher.label}`, [cipherFetchFailure(cipher)]));
+      return finish(header.length === 0 ? '' : armoured(header), true);
     }
+    const trace = this.printedSecrets(cipher, secrets, salt);
+    if (line.has('P')) return { output: trace, stderr: this.messages.join('\n'), exitCode: 0 };
+    const { data, error } = runCipher(cipher, { encrypting: this.encrypting, padding: !line.has('nopad') }, secrets.key, secrets.iv, body);
+    const content = armoured(concatBytes([header, data]));
+    if (error !== null) this.say(withErrors(host, error.summary, error.queue));
+    const result = error === null ? this.counted(finish, input, content) : finish(content, true);
+    return { ...result, output: `${trace}${result.output}` };
   }
-  for (const mode of ENC_MODES) {
-    suites[`des-ede3-${mode}`] = { family: TRIPLE_DES_FAMILY, keyLength: 24, mode };
-    suites[`des-ede-${mode}`] = { family: TRIPLE_DES_FAMILY, keyLength: 16, mode };
-    suites[`sm4-${mode}`] = { family: SM4_FAMILY, keyLength: 16, mode };
+
+  private usage(...messages: readonly string[]): never {
+    return this.refuse(...messages, `${this.command}: Use -help for summary.`);
   }
-  suites['des3'] = suites['des-ede3-cbc'];
-  suites['des-ede3'] = suites['des-ede3-ecb'];
-  suites['des-ede'] = suites['des-ede-ecb'];
-  suites['sm4'] = suites['sm4-cbc'];
-  return suites;
-}
 
-export const ENC_SUITES: Readonly<Record<string, EncSuite>> = buildSuites();
-
-export const ENC_ALGOS: Readonly<Record<string, Algo>> = {
-  ...Object.fromEntries(Object.entries(ENC_SUITES).map(([name, suite]) => [name, suiteAlgo(suite)])),
-  chacha20: chacha20Algo(),
-};
-
-const ENC_ALIASES: Readonly<Record<string, string>> = {
-  aes128: 'aes-128-cbc', aes192: 'aes-192-cbc', aes256: 'aes-256-cbc',
-  'aes-128': 'aes-128-cbc', 'aes-192': 'aes-192-cbc', 'aes-256': 'aes-256-cbc',
-};
-
-export function encAlgorithmNamed(name: string): string | undefined {
-  const resolved = ENC_ALIASES[name] ?? name;
-  return ENC_ALGOS[resolved] ? resolved : undefined;
-}
-
-export const ENC_AEAD_CIPHERS = [
-  'aes-128-gcm', 'aes-192-gcm', 'aes-256-gcm', 'aes-128-ccm', 'aes-192-ccm', 'aes-256-ccm', 'chacha20-poly1305',
-];
-
-const LEGACY_PROVIDER_CIPHERS: Readonly<Record<string, readonly [string, number]>> = {
-  rc4: ['RC4', 37], 'rc4-40': ['RC4-40', 0], des: ['DES-CBC', 8], 'des-cbc': ['DES-CBC', 8],
-  'des-cfb': ['DES-CFB', 38], 'des-ofb': ['DES-OFB', 66], rc2: ['RC2-CBC', 4], 'rc2-cbc': ['RC2-CBC', 4],
-  desx: ['DESX-CBC', 0], seed: ['SEED-CBC', 53], 'seed-cbc': ['SEED-CBC', 53], bf: ['BF-CBC', 11],
-  'bf-cbc': ['BF-CBC', 11], blowfish: ['BF-CBC', 11], 'cast5-cbc': ['CAST5-CBC', 18], cast: ['CAST5-CBC', 18],
-};
-
-export function legacyProviderCipherError(host: OpenSslHost, name: string): string | null {
-  const entry = LEGACY_PROVIDER_CIPHERS[name];
-  return entry === undefined ? null : withErrors(host, `Error setting cipher ${entry[0]}`, [fetchUnsupported(`${entry[0]} : ${entry[1]}`, '')]);
-}
-
-export const ENC_KNOWN_UNIMPLEMENTED: readonly string[] = [];
-
-const MAGIC = 'Salted__';
-
-function passwordFrom(host: OpenSslHost, opts: Map<string, string | true>): Loaded<string | null> {
-  const k = opts.get('-k');
-  if (typeof k === 'string') return loaded(k);
-  const pass = opts.get('-pass');
-  if (typeof pass === 'string') {
-    const source = passPhraseSource(host, pass);
-    return source.ok === false ? refused(passPhraseFailure(host, pass, 'Error getting password', source.error)) : source;
+  private bufferSize(): number {
+    const given = this.line.value('bufsize');
+    if (given === undefined) return DEFAULT_BUFFER;
+    const kilobytes = given.length > 1 && given.endsWith('k');
+    const digits = kilobytes ? given.slice(0, -1) : given;
+    const size = parseLong(digits);
+    if (size === null) return this.usage(numberError(this.command, digits));
+    return size < 0 ? this.usage() : kilobytes ? size * 1024 : size;
   }
-  const keyFile = opts.get('-kfile');
-  if (typeof keyFile === 'string') {
-    const readable = readInputText(host, keyFile, 'text');
-    if (readable.ok === false) return refused(`${readable.error}\nenc: Use -help for summary.`);
-    return loaded(readable.value.split('\n')[0].replace(/\r$/, ''));
+
+  private passwordOption(): string | null {
+    const last = this.line.lastOf(['k', 'kfile']);
+    if (last === 'k') return this.line.value('k') ?? '';
+    if (last === undefined) return null;
+    const path = this.line.value('kfile') as string;
+    const read = readInputText(this.host, path, 'text');
+    if (read.ok === false) return this.usage(read.error);
+    if (read.value === '') return this.usage(`${this.command} Can't read key from ${path}`);
+    const [first] = read.value.split('\n');
+    const password = first.replace(/\r+$/, '');
+    return password.length === 0 ? this.usage(`${this.command}: zero length password`) : password;
   }
-  if (typeof opts.get('-K') === 'string') return loaded(null);
-  const stdin = host.stdin();
-  return loaded(stdin === null ? null : stdin.trim());
-}
 
-interface SetHex {
-  readonly bytes: Uint8Array | null;
-  readonly notes: readonly string[];
-}
+  private passPhrase(): string | null {
+    const source = this.line.value('pass');
+    if (source === undefined) return null;
+    const read = passPhraseSource(this.host, source);
+    if (read.ok === false) return this.refuse(passPhraseFailure(this.host, source, 'Error getting password', read.error));
+    if (source === 'stdin') this.nextLine();
+    return read.value;
+  }
 
-function setHex(text: string, size: number): SetHex {
-  const wanted = size * 2;
-  const notes = text.length > wanted ? ['hex string is too long, ignoring excess']
-    : text.length < wanted ? ['hex string is too short, padding with zero bytes to length'] : [];
-  const digits = text.slice(0, wanted);
-  if (!/^[0-9a-fA-F]*$/.test(digits)) return { bytes: null, notes: [...notes, 'non-hex digit'] };
-  return { bytes: hexToBytes(digits.padEnd(wanted, '0')), notes };
-}
+  private cipher(): OpenSslCipher | null {
+    const name = this.line.unknown ?? (this.command === 'enc' || this.command === 'base64' ? null : this.command);
+    if (name === null || (this.line.has('none') && this.line.lastOf(['none', '']) === 'none')) return null;
+    const cipher = opensslCipherNamed(name);
+    if (cipher !== undefined && (cipher.provider === 'legacy' || providerIsActive(cipher.provider))) return cipher;
+    if (XTS_CIPHER_NAMES.has(name.toLowerCase())) return this.usage(`${this.command} XTS ciphers not supported`);
+    if (AEAD_CIPHER_NAMES.has(name.toLowerCase())) return this.usage(`${this.command}: AEAD ciphers not supported`);
+    return this.usageThenQueue(`${this.command}: Unknown cipher: ${name}`, unavailableCipher(name));
+  }
 
-interface CipherSecrets {
-  readonly key: Uint8Array;
-  readonly iv: Uint8Array;
-}
+  private digest(): HashAlgorithm {
+    const name = this.line.value('md');
+    if (name === undefined) return SHA256;
+    const digest = findDigest(name);
+    return digest === null ? this.usageThenQueue(`${this.command}: Unknown option or message digest: ${name}`, digestFetchFailure(name)) : digest.hash;
+  }
 
-interface GivenSecrets {
-  readonly key?: Uint8Array;
-  readonly iv?: Uint8Array;
-  readonly notes: readonly string[];
-}
+  private usageThenQueue(message: string, missing: QueuedError): never {
+    return this.refuse(message, withErrors(this.host, `${this.command}: Use -help for summary.`, [missing]));
+  }
 
-function givenSecrets(algo: Algo, opts: Map<string, string | true>, withPassword: boolean): Loaded<GivenSecrets> {
-  const notes: string[] = [];
-  const read = (option: string, size: number): Uint8Array | null => {
-    const parsed = setHex(String(opts.get(option)), size);
-    notes.push(...parsed.notes);
-    return parsed.bytes;
-  };
-  const says = (last: string): Loaded<never> => refused([...notes, last].join('\n'));
-  const ivGiven = typeof opts.get('-iv') === 'string';
-  let iv: Uint8Array | undefined;
-  if (ivGiven && algo.ivLen === 0) notes.push('warning: iv not used by this cipher');
-  else if (ivGiven) {
-    const parsed = read('-iv', algo.ivLen);
-    if (parsed === null) return says('invalid hex iv value');
-    iv = parsed;
-  } else if (!withPassword && algo.ivLen > 0) return says('iv undefined');
-  if (typeof opts.get('-K') !== 'string') return loaded({ iv, notes });
-  const key = read('-K', algo.keyLen);
-  return key === null ? says('invalid hex key value') : loaded({ key, iv, notes });
-}
+  private nextLine(): string | null {
+    if (this.stdinText === null || this.stdinText === '') return null;
+    const end = this.stdinText.indexOf('\n');
+    const read = end < 0 ? this.stdinText : this.stdinText.slice(0, end);
+    this.stdinText = end < 0 ? '' : this.stdinText.slice(end + 1);
+    return end < 0 ? null : read;
+  }
 
-export function runEnc(
-  host: OpenSslHost, argv: readonly string[], forced?: string,
-): OpenSslResult {
-  const { opts } = parseArgs('enc', argv);
-
-  let name = forced === undefined ? undefined : encAlgorithmNamed(forced) ?? forced;
-  if (name === undefined) {
-    for (const a of [...Object.keys(ENC_ALGOS), ...Object.keys(ENC_ALIASES)]) {
-      if (opts.has(`-${a}`)) name = encAlgorithmNamed(a);
+  private askedPassword(cipher: OpenSslCipher): string {
+    const prompt = `enter ${cipher.label} ${this.encrypting ? 'encryption' : 'decryption'} password:`;
+    const unread = (...before: readonly string[]): never => this.refuse(...before, withErrors(this.host, 'bad password read', [UI_INTERRUPTED]));
+    this.say(prompt);
+    const password = this.nextLine();
+    if (password === null) return unread();
+    if (this.encrypting) {
+      this.say(`Verifying - ${prompt}`);
+      const repeated = this.nextLine();
+      if (repeated !== password) return unread(...(repeated === null ? [] : ['Verify failure']));
     }
-    if (name === undefined) {
-      for (const flag of opts.keys()) {
-        const candidate = flag.slice(1);
-        if (ENC_AEAD_CIPHERS.includes(candidate)) return fail('enc: AEAD ciphers not supported\nenc: Use -help for summary.');
-        const legacy = legacyProviderCipherError(host, candidate);
-        if (legacy !== null) return fail(legacy);
-        if (ENC_KNOWN_UNIMPLEMENTED.includes(candidate)) return fail(`openssl: '${candidate}' is not implemented in this simulator`);
+    return password === '' ? this.refuse() : password;
+  }
+
+  private hexadecimal(text: string, size: number, refusal: string): Uint8Array {
+    const wanted = size * 2;
+    if (text.length > wanted) this.say('hex string is too long, ignoring excess');
+    else if (text.length < wanted) this.say('hex string is too short, padding with zero bytes to length');
+    const digits = text.slice(0, wanted);
+    return /^[0-9a-fA-F]*$/.test(digits) ? hexToBytes(digits.padEnd(wanted, '0')) : this.refuse('non-hex digit', refusal);
+  }
+
+  private secretsFor(cipher: OpenSslCipher, digest: HashAlgorithm, password: string | null, input: Uint8Array): {
+    readonly secrets: Secrets; readonly header: Uint8Array; readonly body: Uint8Array; readonly salt: Uint8Array;
+  } {
+    const { line } = this;
+    const secrets: Secrets = { key: new Uint8Array(cipher.keyLen), iv: new Uint8Array(cipher.ivLen) };
+    let header = new Uint8Array(0);
+    let body = input;
+    let salt = new Uint8Array(SALT_LENGTH);
+    if (password !== null) {
+      const unsalted = line.lastOf(['salt', 'nosalt']) === 'nosalt';
+      const given = line.value('S');
+      if (!unsalted && given !== undefined) salt = Uint8Array.from(this.hexadecimal(given, SALT_LENGTH, 'invalid hex salt value'));
+      else if (!unsalted && this.encrypting) {
+        salt = Uint8Array.from(this.host.randomBytes(SALT_LENGTH));
+        if (!line.has('P')) header = Uint8Array.from(concatBytes([MAGIC, salt]));
+      } else if (!unsalted) {
+        if (input.length < MAGIC.length) this.refuse('error reading input file');
+        if (!MAGIC.every((byte, index) => byte === input[index])) this.refuse('bad magic number');
+        if (input.length < MAGIC.length + SALT_LENGTH) this.refuse('error reading input file');
+        salt = input.slice(MAGIC.length, MAGIC.length + SALT_LENGTH);
+        body = input.slice(MAGIC.length + SALT_LENGTH);
       }
+      Object.assign(secrets, this.derived(cipher, digest, password, unsalted ? new Uint8Array(0) : salt));
     }
-  }
-  if (name === undefined) return fail('openssl: enc: a cipher is required (e.g. -aes-256-cbc)');
-  const algo = ENC_ALGOS[name];
-  if (!algo) {
-    if (ENC_AEAD_CIPHERS.includes(name)) return fail('enc: AEAD ciphers not supported\nenc: Use -help for summary.');
-    return fail(legacyProviderCipherError(host, name) ?? `openssl: '${name}' is not implemented in this simulator`);
-  }
-
-  const passwordSource = passwordFrom(host, opts);
-  if (passwordSource.ok === false) return fail(passwordSource.error);
-  const password = passwordSource.value;
-  const keyGiven = typeof opts.get('-K') === 'string';
-  if (!keyGiven && (password === null || password === '')) {
-    return fail('openssl: enc: a password is required (-k, -pass pass:… or stdin)');
+    const iv = line.value('iv');
+    if (iv !== undefined) {
+      if (cipher.ivLen === 0) this.say('warning: iv not used by this cipher');
+      else secrets.iv = this.hexadecimal(iv, cipher.ivLen, 'invalid hex iv value');
+    } else if (password === null && cipher.ivLen !== 0) this.refuse('iv undefined');
+    const key = line.value('K');
+    if (key !== undefined) secrets.key = this.hexadecimal(key, cipher.keyLen, 'invalid hex key value');
+    return { secrets, header, body, salt };
   }
 
-  const inPath = opts.get('-in');
-  if (typeof inPath === 'string' && !opts.has('-P')) {
-    const readable = readInputText(host, inPath, 'binary');
-    if (readable.ok === false) return fail(readable.error);
-  }
-  const input = opts.has('-P') ? '' : typeof inPath === 'string' ? host.readFile(inPath) ?? '' : host.stdin();
-  if (input === null) {
-    return typeof inPath === 'string'
-      ? fail(`${inPath}: No such file or directory`)
-      : fail('openssl: enc: no input');
-  }
-
-  const decrypting = opts.has('-d');
-  const armoured = opts.has('-a') || opts.has('-base64');
-  const out = opts.get('-out');
-
-  const iterations = Number(opts.get('-iter') ?? (opts.has('-pbkdf2') ? 10000 : 1));
-  const given = givenSecrets(algo, opts, password !== null);
-  if (given.ok === false) return fail(given.error);
-  const notes = given.value.notes.join('\n');
-  const derive = (salt: Uint8Array): CipherSecrets => {
-    if (password === null) return { key: given.value.key!, iv: given.value.iv ?? new Uint8Array(0) };
-    const total = algo.keyLen + algo.ivLen;
-    const raw = opts.has('-pbkdf2')
-      ? pbkdf2(SHA256, utf8ToBytes(password), salt, iterations, total)
-      : evpBytesToKey(utf8ToBytes(password), salt, total);
-    return { key: given.value.key ?? raw.subarray(0, algo.keyLen), iv: given.value.iv ?? raw.subarray(algo.keyLen, total) };
-  };
-
-  const givenSalt = opts.get('-S');
-  let fixedSalt: Uint8Array | null = null;
-  if (typeof givenSalt === 'string') {
-    if (!/^[0-9a-fA-F]{1,16}$/.test(givenSalt)) return fail('invalid hex salt value');
-    fixedSalt = hexToBytes(givenSalt.padEnd(16, '0'));
-  }
-  const headerless = fixedSalt !== null || opts.has('-nosalt') || password === null;
-  const unusedSalt = opts.has('-nosalt') ? new Uint8Array(0) : password === null ? new Uint8Array(8) : null;
-  const padding = !opts.has('-nopad');
-
-  if (!decrypting) {
-    const salt = fixedSalt ?? unusedSalt ?? host.randomBytes(8);
-    const { key, iv } = derive(salt);
-    let body: Uint8Array;
-    try {
-      body = algo.seal(key, iv, fileTextToBytes(input), padding);
-    } catch (error) {
-      if (!(error instanceof ModeLengthError)) throw error;
-      return fail(joinedLines(notes, withErrors(host, 'bad encrypt', [WRONG_FINAL_BLOCK_LENGTH])));
+  private derived(cipher: OpenSslCipher, digest: HashAlgorithm, password: string, salt: Uint8Array): Secrets {
+    const { line } = this;
+    const total = cipher.keyLen + cipher.ivLen;
+    let material: Uint8Array;
+    if (line.has('pbkdf2') || line.has('iter')) {
+      material = pbkdf2(digest, utf8ToBytes(password), salt, parseLong(line.value('iter') ?? '') ?? DEFAULT_ITERATIONS, total);
+    } else {
+      this.say(...DEPRECATED_DERIVATION);
+      material = evpBytesToKey(utf8ToBytes(password), salt, total, digest);
     }
+    return { key: material.slice(0, cipher.keyLen), iv: material.slice(cipher.keyLen, total) };
+  }
 
-    if (opts.has('-P') || opts.has('-p')) {
-      const trace = [
-        ...(opts.has('-nosalt') ? [] : [`salt=${bytesToHex(salt).toUpperCase()}`]),
-        `key=${bytesToHex(key).toUpperCase()}`,
-        ...(algo.ivLen > 0 ? [`iv =${bytesToHex(iv).toUpperCase()}`] : []),
-      ].join('\n');
-      if (opts.has('-P')) return { ...ok(trace), stderr: notes };
-      const content = assemble(salt, body, headerless, armoured, opts.has('-A'));
-      if (typeof out === 'string') {
-        return { ...finishWith(host, { path: out, mode: 'binary' }, content, notes), output: trace };
-      }
-      return { ...ok(`${trace}\n${content}`), stderr: notes };
+  private printedSecrets(cipher: OpenSslCipher, { key, iv }: Secrets, salt: Uint8Array): string {
+    if (!this.line.has('p') && !this.line.has('P')) return '';
+    const shown = (name: string, bytes: Uint8Array): string => `${name}=${bytesToHex(bytes).toUpperCase()}\n`;
+    const unsalted = this.line.lastOf(['salt', 'nosalt']) === 'nosalt';
+    return `${unsalted ? '' : shown('salt', salt)}${shown('key', key)}${cipher.ivLen === 0 ? '' : shown('iv ', iv)}`;
+  }
+
+  private counted(finish: (content: string) => OpenSslResult, input: Uint8Array, content: string): OpenSslResult {
+    if (this.line.has('v')) {
+      this.say(`bytes read   : ${String(input.length).padStart(COUNTER_WIDTH)}`, `bytes written: ${String(fileTextToBytes(content).length).padStart(COUNTER_WIDTH)}`);
     }
-
-    return write(host, out, assemble(salt, body, headerless, armoured, opts.has('-A')), notes);
+    return finish(content);
   }
-
-  // ── decryption ──
-  let raw: Uint8Array;
-  try {
-    raw = armoured ? base64ToBytes(input.replace(/\s+/g, '')) : fileTextToBytes(input);
-  } catch {
-    return fail('error reading input file');
-  }
-  let salt = fixedSalt ?? unusedSalt ?? new Uint8Array(8);
-  let body = raw;
-  if (!headerless) {
-    const header = bytesToUtf8(raw.subarray(0, 8));
-    if (header !== MAGIC) return fail('bad magic number');
-    salt = raw.subarray(8, 16);
-    body = raw.subarray(16);
-  }
-  const { key, iv } = derive(salt);
-  let plain: Uint8Array;
-  try {
-    plain = algo.open(key, iv, body, padding);
-  } catch (error) {
-    return fail(joinedLines(notes, withErrors(host, 'bad decrypt', [error instanceof ModeLengthError ? WRONG_FINAL_BLOCK_LENGTH : BAD_DECRYPT])));
-  }
-  return write(host, out, bytesToFileText(plain), notes);
 }
 
-function joinedLines(...texts: readonly string[]): string {
-  return texts.filter((text) => text !== '').join('\n');
-}
-
-function assemble(
-  salt: Uint8Array, body: Uint8Array, withoutSalt: boolean, armoured: boolean, singleLine: boolean,
-): string {
-  let all = body;
-  if (!withoutSalt) {
-    all = new Uint8Array(16 + body.length);
-    all.set(utf8ToBytes(MAGIC), 0);
-    all.set(salt, 8);
-    all.set(body, 16);
-  }
-  if (!armoured) return bytesToFileText(all);
-  const encoded = bytesToBase64(all);
-  return `${singleLine ? encoded : (encoded.match(/.{1,64}/g) ?? []).join('\n')}\n`;
-}
-
-function write(
-  host: OpenSslHost, out: string | true | undefined, content: string, trace: string,
-): OpenSslResult {
-  return finishWith(host, { path: typeof out === 'string' ? out : undefined, mode: 'binary' }, content, trace);
+export function runEnc(host: OpenSslHost, argv: readonly string[], command = 'enc'): OpenSslResult {
+  const parsed = parseCommandLine({ ...ENC_OPTIONS, prog: command }, argv);
+  return parsed.ok === false ? parsed.result : resultOf(() => new SymmetricCipherCommand(host, parsed.line, command).run());
 }

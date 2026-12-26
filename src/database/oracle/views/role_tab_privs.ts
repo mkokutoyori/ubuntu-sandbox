@@ -14,18 +14,10 @@ registerView({
   comment: 'Table privileges granted to roles',
   query({ catalog }) {
     const roleNames = new Set(catalog.getAllRoles().map(r => r.name.toUpperCase()));
-    const rows = catalog.getTablePrivilegeGrants()
+    const tableGrants = catalog.getTablePrivilegeGrants().map(p => ({ ...p, objectSchema: p.objectSchema ?? 'SYS', objectName: p.objectName ?? '', columnName: null }));
+    const rows = [...tableGrants, ...catalog.getColumnPrivileges()]
       .filter(p => roleNames.has(p.grantee.toUpperCase()))
-      .map(p => [
-        p.grantee,
-        p.objectSchema ?? 'SYS',
-        p.objectName ?? '',
-        null,                       // COLUMN_NAME — object-level grant
-        p.privilege,
-        p.grantable ? 'YES' : 'NO',
-        'NO',                       // COMMON
-        'NO',                       // INHERITED
-      ]);
+      .map(p => [p.grantee, p.objectSchema, p.objectName, p.columnName, p.privilege, p.grantable ? 'YES' : 'NO', 'NO', 'NO']);
     return queryResult(
       [
         { name: 'ROLE', dataType: oracleVarchar2(128) },

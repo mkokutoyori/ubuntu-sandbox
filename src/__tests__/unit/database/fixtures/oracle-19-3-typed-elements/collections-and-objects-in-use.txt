@@ -1,0 +1,128 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+declare o ob; begin o.a := 'x'; end;
+*
+ERROR at line 1:
+ORA-06530: Reference to uninitialized composite
+ORA-06512: at line 1
+
+
+declare o ob := ob('abc', 1); begin null; end;
+                *
+ERROR at line 1:
+ORA-06550: line 1, column 17:
+PLS-00306: wrong number or types of arguments in call to 'OB'
+ORA-06550: line 1, column 11:
+PL/SQL: Item ignored
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+Function created.
+
+
+COLUMN_VALUE
+------------
+          10
+          20
+          30
+
+
+V
+----------------------------------------
+NT(10, 20)
+
+
+COLUMN_VALUE
+------------
+          20
+
+
+Function created.
+
+
+         S
+----------
+         6
+
+
+Function created.
+
+
+COLUMN_VALUE
+------------
+           1
+           2
+           3
+
+
+PL/SQL procedure successfully completed.
+
+declare x dual.dummy%type := 'bc'; begin null; end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: character string buffer too small
+ORA-06512: at line 1
+
+
+
+A
+---
+a
+
+
+A            B C
+--- ---------- ---------
+a            1
+b            2
+
+
+V(A, B, C)
+----------------------------------------
+OB('a', 1, NULL)
+
+select column_value from table(obs(ob('a', 1, null)))
+       *
+ERROR at line 1:
+ORA-00904: "COLUMN_VALUE": invalid identifier
+
+
+
+User dropped.
+

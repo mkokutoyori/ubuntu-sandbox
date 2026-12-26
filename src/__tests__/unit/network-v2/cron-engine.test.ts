@@ -24,7 +24,7 @@ function harness(overrides: Partial<CronEngineDeps> = {}) {
     syslog: (tag, message) => logs.push(`${tag}: ${message}`),
     deliverMail: (recipient, body) => mails.push({ recipient, body }),
     homeFor: (user) => (user === 'root' ? '/root' : `/home/${user}`),
-    hostname: 'pc1',
+    hostname: () => 'pc1',
     now: () => new Date(Date.UTC(2026, 0, 1, 0, 0)),
     ...overrides,
   };

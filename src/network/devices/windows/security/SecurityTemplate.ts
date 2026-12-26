@@ -1,3 +1,4 @@
+import { withoutByteOrderMark } from '@/network/core/ByteOrderMark';
 import type { WindowsAccountsPolicyState } from './WindowsAccountsPolicy';
 
 export interface BuiltinAccountState {
@@ -94,7 +95,7 @@ export function parseTemplate(text: string): SecurityTemplate {
   const sections = new Map<string, Map<string, string>>();
   let current: Map<string, string> | null = null;
   for (const raw of text.split(/\r?\n/)) {
-    const line = raw.replace(/^\uFEFF/, '').trim();
+    const line = withoutByteOrderMark(raw).trim();
     if (line === '' || line.startsWith(';')) continue;
     const header = /^\[(.+)\]$/.exec(line);
     if (header) {
