@@ -8,7 +8,7 @@ Laboratoire de départ : `labs/26-fin-de-la-partie-6.json`.
 
 ## Un domaine pour le cabinet
 
-Lundi, 8 h 30. Marie a oublié le mot de passe de son poste. Vous le changez. À 8 h 35, elle rappelle : son poste s'ouvre, mais plus le partage `Compta`. Bien sûr : vous aviez changé le mot de passe **du poste**, et le serveur, lui, a toujours l'ancien. Il y a deux Marie, une sur chaque machine, qui n'ont en commun que le prénom.
+8 h 30. Marie a oublié le mot de passe de son poste. Vous le changez. À 8 h 35, elle rappelle : son poste s'ouvre, mais le partage `Compta` refuse ce nouveau mot de passe. Bien sûr : vous aviez changé celui **du poste**, et le serveur, lui, n'en sait rien. Pour les machines, il y a deux Marie, une sur chacune, qui n'ont rien en commun.
 
 Avec trois machines, on en rit. Avec trente, on démissionne.
 
@@ -114,7 +114,7 @@ R-ARPEGE(config-ext-nacl)#exit
 R-ARPEGE(config)#ip access-list extended DEPUIS-SERVEURS
 R-ARPEGE(config-ext-nacl)#35 permit ip host 192.168.20.30 192.168.10.0 0.0.0.255
 R-ARPEGE(config-ext-nacl)#end
-*Jan 12 07:20:09.846: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 12 07:19:56.446: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#write memory
 Building configuration...
 [OK]
@@ -200,7 +200,7 @@ Trois services travaillent ensemble :
 
 ### Pourquoi le DNS est au cœur de tout
 
-Quand un poste démarre, il doit trouver son contrôleur de domaine. Il ne connaît pas son adresse ; il ne connaît que le nom du domaine. Alors il pose une question au DNS : « qui rend le service LDAP pour `arpege.lan` ? »
+Quand un poste démarre, il doit trouver son contrôleur de domaine. Il ne connaît pas son adresse ; il ne connaît que le nom du domaine. Alors il pose une question au DNS : « qui rend le service LDAP pour `arpege.lan` ? » **LDAP** est la langue dans laquelle on interroge un annuaire ; demander « qui parle LDAP ici ? », c'est demander « où est le contrôleur de domaine ? ».
 
 ```powershell
 PS C:\Users\Administrator> Resolve-DnsName _ldap._tcp.dc._msdcs.arpege.lan -Type SRV | Format-List NameTarget,Port
@@ -331,7 +331,7 @@ Notre serveur sort du carton, et nous savons depuis le chapitre 15 ce que cela v
 
 ```powershell
 PS C:\Users\Administrator> (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique) -join " "
-22 53 88 135 139 389 445 636 3268 3269 5985
+22 53 88 135 139 389 445 464 593 636 3268 3269 5985 9389
 PS C:\Users\Administrator> Get-NetFirewallProfile | Format-Table Name,DefaultInboundAction
 Name    DefaultInboundAction
 ----    --------------------
@@ -340,25 +340,31 @@ Private Allow
 Public  Allow
 ```
 
-Onze ports, et un pare-feu qui laisse tout entrer. Une partie de ces ports est la raison d'être du serveur :
+Quatorze ports, et un pare-feu qui laisse tout entrer. Une partie de ces ports est la raison d'être du serveur :
 
 | Port | Service | Qui en a besoin |
 |------|---------|-----------------|
 | 53 | DNS | toutes les machines du domaine |
 | 88 | Kerberos | toutes |
-| 135, et de 49152 à 65535 | RPC | toutes |
+| 135, et de 49152 à 65535 | RPC : un programme demande à une autre machine d'exécuter une tâche pour lui | toutes |
 | 389, 636 | LDAP, l'annuaire, en clair ou chiffré | toutes |
 | 445 | SMB : les stratégies s'y téléchargent | toutes |
 | 464 | changement de mot de passe | toutes |
 | 3268, 3269 | catalogue global, l'annuaire de la forêt | toutes |
+| 139 | SMB par NetBIOS, l'ancêtre du chapitre 15 | personne |
+| 593 | RPC à travers HTTP, un héritage | personne au cabinet |
+| 9389 | le service qui répond aux commandes `Get-ADUser`, `New-ADUser`… lancées à distance | personne : nous les tapons sur le contrôleur lui-même |
 | 22, 5985 | SSH et WinRM | personne : on administre ce serveur devant sa console |
 
 Appliquons la méthode du chapitre 16 : on autorise d'abord ce qui est nécessaire, depuis les deux réseaux du cabinet, et on bloque ensuite tout le reste.
+
+Une précaution de plus. En devenant contrôleur, le serveur a reçu trois groupes de règles prédéfinies : `Active Directory Domain Services`, `Active Directory Web Services` et `Kerberos Key Distribution Center`. Elles ouvrent les ports du domaine à **n'importe quelle adresse**, donc aussi au pirate, et elles resteraient valables une fois le reste bloqué. Nous les désactivons, puisque nos deux règles les remplacent.
 
 ```powershell
 PS C:\Users\Administrator> $cabinet = '192.168.10.0/24','192.168.20.0/24'
 PS C:\Users\Administrator> New-NetFirewallRule -Name Arpege-Domaine-TCP -DisplayName 'Domaine pour le cabinet (TCP)' -Direction Inbound -Protocol TCP -LocalPort 53,88,135,389,445,464,636,3268,3269,'49152-65535' -RemoteAddress $cabinet -Action Allow | Out-Null
 PS C:\Users\Administrator> New-NetFirewallRule -Name Arpege-Domaine-UDP -DisplayName 'Domaine pour le cabinet (UDP)' -Direction Inbound -Protocol UDP -LocalPort 53,88,123,389,464 -RemoteAddress $cabinet -Action Allow | Out-Null
+PS C:\Users\Administrator> Disable-NetFirewallRule -DisplayGroup 'Active Directory Domain Services','Active Directory Web Services','Kerberos Key Distribution Center'
 PS C:\Users\Administrator> Disable-NetFirewallRule -DisplayGroup 'Windows Remote Management'
 PS C:\Users\Administrator> Disable-NetFirewallRule -Name OpenSSH-Server-In-TCP
 PS C:\Users\Administrator> Set-NetFirewallProfile -Profile Domain,Private,Public -DefaultInboundAction Block -LogBlocked True

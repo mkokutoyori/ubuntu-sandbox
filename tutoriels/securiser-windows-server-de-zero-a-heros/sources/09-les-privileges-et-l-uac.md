@@ -25,9 +25,10 @@ Il y a plus de lignes que vous ne l'attendiez sans doute. Le compte `Administrat
 | `BUILTIN\Users` | `Authenticated Users` et `INTERACTIVE` sont eux-mêmes membres de `Users` : tout compte connecté y est donc, par ricochet |
 | `NT AUTHORITY\INTERACTIVE` et `CONSOLE LOGON` | la session a été ouverte **devant la machine** |
 | `NT AUTHORITY\Authenticated Users` | quelqu'un qui a prouvé son identité (ce qui exclut l'accès anonyme) |
+| `NT AUTHORITY\This Organization` | quelqu'un de la maison, et non d'une entreprise partenaire |
 | `NT AUTHORITY\Local account` | un compte de la base locale du serveur |
 | `LOCAL` | quelqu'un qui s'est connecté localement |
-| `NT AUTHORITY\NTLM Authentication` | le mot de passe a été vérifié par NTLM |
+| `NT AUTHORITY\NTLM Authentication` | le mot de passe a été vérifié par **NTLM**, la méthode de Windows quand il n'y a pas de domaine |
 
 Ces groupes « automatiques » ne figurent dans aucune liste de membres : Windows les ajoute au jeton selon **la manière** dont vous vous êtes connecté. Retenez surtout celui-ci : quelqu'un qui se connecte par le réseau n'a pas `INTERACTIVE` mais `NETWORK`. On peut donc donner des droits différents à une même personne selon qu'elle est assise devant le serveur ou à l'autre bout du câble.
 
@@ -172,7 +173,7 @@ Enfin, la tentative du pirate a laissé une trace dans le journal de sécurité.
 
 {{step:ch09-journal}}
 
-Le statut `0xC000015B` est une signature très parlante pour qui surveille les journaux : Windows ne vérifie le type de session qu'**après** le mot de passe, si bien que ce statut n'apparaît qu'avec un mot de passe **correct**. Un 4625 avec ce statut, venu d'Internet, signifie que quelqu'un, dehors, connaît le mot de passe de l'administrateur. Nous verrons dans la sixième partie comment se faire prévenir automatiquement.
+Le statut `0xC000015B` est une signature très parlante pour qui surveille les journaux : Windows ne vérifie le type de session qu'**après** le mot de passe, si bien que ce statut n'apparaît qu'avec un mot de passe **correct**. Un 4625 avec ce statut, venu d'Internet, signifie que quelqu'un, dehors, connaît le mot de passe de l'administrateur. Nous apprendrons dans la sixième partie à lire ces événements chaque matin, et à en garder une copie ailleurs.
 
 ::: info
 Sur un serveur membre d'un domaine, on va plus loin : les recommandations de sécurité de Microsoft refusent l'accès réseau à `S-1-5-114`, le groupe automatique « compte local et membre des Administrateurs » que nous avons vu dans le jeton. D'un seul coup, **aucun** administrateur local ne peut plus entrer par le réseau, et l'administration à distance passe par des comptes du domaine. Nous n'avons pas encore de domaine ; ce sera pour la septième partie.

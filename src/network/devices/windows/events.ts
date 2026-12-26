@@ -262,6 +262,7 @@ export type WindowsDomainEvent =
   | { topic: 'windows.portproxy.added'; payload: WindowsPortProxyEventPayload }
   | { topic: 'windows.portproxy.removed'; payload: WindowsPortProxyEventPayload }
   | { topic: 'windows.firewall.drop'; payload: WindowsFirewallDropPayload }
+  | { topic: 'windows.privilege.used'; payload: WindowsPrivilegeUsedPayload }
   | { topic: 'windows.system.time-changed'; payload: WindowsSystemTimeChangedPayload }
   | { topic: 'windows.service.start-type-changed'; payload: WindowsServiceStartTypeChangedPayload }
   | { topic: 'windows.firewall.rule-changed'; payload: WindowsFirewallRuleChangedPayload }
@@ -277,6 +278,15 @@ export interface WindowsFileAclChangedPayload extends WindowsDeviceRef {
   process: { pid: number; name: string };
   /** The username that made the change (for 4670 audit attribution). */
   changedBy: string;
+}
+
+export interface WindowsPrivilegeUsedPayload extends WindowsDeviceRef {
+  privilege: string;
+  server: string;
+  actor: string;
+  processId: number;
+  processName: string;
+  granted: boolean;
 }
 
 export interface WindowsSystemTimeChangedPayload {

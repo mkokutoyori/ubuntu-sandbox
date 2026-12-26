@@ -72,9 +72,9 @@ Une clé de secours, c'est huit groupes de six chiffres séparés par des tirets
 
 {{step:ch34-fuite}}
 
-Elle est là. Dans `C:\Compta`, un dossier **partagé**, que toute la comptabilité peut ouvrir, et que la sauvegarde recopie chaque nuit sur une autre machine. Le déménageur l'a posée là « pour la retrouver ».
+Elle est là. Dans `C:\Compta`, un dossier **partagé**, que toute la comptabilité peut ouvrir et recopier. Le déménageur l'a posée là « pour la retrouver ».
 
-Supprimer le fichier ne suffit pas. Qui l'a lu ? Qui l'a copié ? La sauvegarde, au moins. Nous ne pouvons pas le savoir, donc nous n'essayons pas : cette clé est **brûlée**, on la remplace.
+Supprimer le fichier ne suffit pas. Qui l'a lu ? Qui l'a copié ? Nous ne pouvons pas le savoir, donc nous n'essayons pas : cette clé est **brûlée**, on la remplace.
 
 {{step:ch34-nouvelle-cle}}
 

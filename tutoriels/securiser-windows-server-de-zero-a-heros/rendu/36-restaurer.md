@@ -4,7 +4,7 @@ Une sauvegarde jamais restaurée n'existe pas. C'est une croyance.
 
 Des entreprises très sérieuses l'ont découvert avec dix ans de copies parfaites : du mauvais dossier, chiffrées avec une clé perdue, ou illisibles depuis le changement de disque. Tous les voyants étaient verts. Aujourd'hui, nous allons casser des choses exprès, en commençant petit.
 
-Quatre pannes, de la plus banale à la plus grave : un fichier, un dossier, les réglages du système, puis le disque des copies lui-même. À chaque fois, la même méthode : **casser, constater, choisir la copie, restaurer, vérifier**. La vérification compte autant que le reste. « Opération terminée » veut dire que la commande est contente, pas que le comptable l'est.
+Quatre pannes, de la plus banale à la plus grave : un fichier, un dossier, les réglages du système, puis le disque des copies lui-même. À chaque fois, la même méthode : **casser, constater, choisir la copie, restaurer, vérifier**. La vérification compte autant que le reste. « Opération terminée » veut dire que la commande est contente, pas que la comptable l'est.
 
 ### Un fichier
 
@@ -27,7 +27,7 @@ PS C:\Users\Administrator> wbadmin get items "-version:$version"
 wbadmin 1.0 - Backup command-line tool
 (C) Copyright Microsoft Corporation. All rights reserved.
 
-Volume ID = {0c45e151-3a82-4435-8cf0-b6fa1b01edf1}
+Volume ID = {53c579cc-c46a-4942-a266-fc49c8fda90f}
 Volume '', mounted at C: (Selected Files)
 ```
 
@@ -60,7 +60,7 @@ Total files recovered: 1
 Total files failed: 0
 
 Log of files successfully recovered:
-C:\Windows\Logs\WindowsServerBackup\FileRestore-14-01-2027_10-11-37.log
+C:\Windows\Logs\WindowsServerBackup\FileRestore-14-01-2027_10-11-26.log
 PS C:\Users\Administrator> Get-Content C:\Retour\clients.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40
@@ -87,7 +87,7 @@ Successfully processed 1 files; Failed processing 0 files
 PS C:\Users\Administrator> Remove-Item C:\Retour -Recurse
 ```
 
-Regardez la réponse d'`icacls` : les droits du chapitre 7 sont revenus avec le fichier. Un simple `Copy-Item` depuis une clé USB ne les aurait pas ramenés.
+Regardez la réponse d'`icacls` : les droits du chapitre 7 sont là, hérités du dossier (`(I)`). `wbadmin` rend aussi les droits posés sur un fichier ou un dossier lui-même ; un simple `Copy-Item` depuis une clé USB, non.
 
 `-overwrite` décide de ce qui arrive quand un fichier du même nom existe déjà : `Overwrite` l'écrase, `Skip` le garde, et `CreateCopy`, la valeur par défaut, garde les deux.
 
@@ -126,15 +126,15 @@ vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
 Successfully created shadow copy for 'C:\'
-    Shadow Copy ID: {434b05c8-1c09-4fb9-81ca-a2f96f071a35}
+    Shadow Copy ID: {22af171d-ba0e-4104-aff9-3628adb2ac8c}
     Shadow Copy Volume Name: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3
 PS C:\Users\Administrator> vssadmin list shadows
 vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
-Contents of shadow copy set ID: {cfb5579d-8439-4bff-ab6f-3c4a6d8d3f78}
-   Contained 1 shadow copies at creation time: 1/14/2027 10:11:37 AM
-      Shadow Copy ID: {434b05c8-1c09-4fb9-81ca-a2f96f071a35}
+Contents of shadow copy set ID: {8ce23c66-7086-4c3d-b690-0bc1489be146}
+   Contained 1 shadow copies at creation time: 1/14/2027 10:11:26 AM
+      Shadow Copy ID: {22af171d-ba0e-4104-aff9-3628adb2ac8c}
          Original Volume: (C:)\\?\Volume{84cc7d6e-68c6-41cb-ba4c-7779a35d1ad4}\
          Shadow Copy Volume: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3
          Originating Machine: SRV-ARPEGE
@@ -180,7 +180,7 @@ Arpege-Coffre      Ready
 Arpege-Sauvegarde  Ready
 ```
 
-L'espace est limité : quand il est plein, les plus anciennes photos disparaissent.
+L'espace est limité : quand il est plein, les plus anciennes photos disparaissent. Et dans la liste de nos tâches, seule celle de la sauvegarde prend un cliché, la nuit. Pour en avoir un chaque midi, il suffirait d'en ajouter une qui lance `vssadmin create shadow /for=C:`.
 
 ::: warning
 Un cliché n'est **pas** une sauvegarde. Il vit sur le disque qu'il photographie : si `C:` meurt, il meurt avec. Et une seule commande d'administrateur les supprime tous. Gardez-les pour les petites bêtises.
@@ -282,9 +282,9 @@ Puis on va la chercher depuis le serveur, en tapant le mot de passe du compte :
 ```powershell
 PS C:\Users\Administrator> scp -r retour@192.168.20.20:SRV-ARPEGE D:\WindowsImageBackup\
 Warning: Permanently added '192.168.20.20' (ED25519) to the list of known hosts.
-204f61ba-5abb-425a-9a77-a4d5fd3294a4.vhdx    100%   44KB  43.6KB/s   00:00
+4e7c7697-2b1e-4a28-b921-f4291d108c5f.vhdx    100%   44KB  43.6KB/s   00:00
 SystemState.xml                              100%   72KB  72.3KB/s   00:00
-0c45e151-3a82-4435-8cf0-b6fa1b01edf1.vhdx    100%   44KB  43.7KB/s   00:00
+53c579cc-c46a-4942-a266-fc49c8fda90f.vhdx    100%   44KB  43.7KB/s   00:00
 SystemState.xml                              100%   73KB  72.7KB/s   00:00
 GlobalCatalog                                100%  697     0.7KB/s   00:00
 PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
@@ -295,13 +295,13 @@ Backup time: 1/13/2027 10:11 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/13/2027-10:11
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {72b2884c-8177-4240-a4c9-cebb99ef41a2}
+Snapshot ID: {2d80d5ab-77eb-41eb-967d-bb72dbbe1f10}
 
 Backup time: 1/14/2027 1:00 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/14/2027-01:00
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {33718244-0812-405f-b96a-385f2a45f46f}
+Snapshot ID: {f11304dd-c71d-4ea5-b724-84a722097ab7}
 ```
 
 `wbadmin` reconnaît la copie revenue comme si elle n'était jamais partie. On essaie, sinon rien n'est prouvé :

@@ -1,6 +1,6 @@
 ## La fin d'un vieux mot de passe
 
-Vous souvenez-vous d'une réplique du chapitre 13 ? « Attendez, `Arpege2020` ? On ne l'avait pas changé, celui-là ? » Sur le serveur, si. Sur les postes, non. Le compte `Administrator` de `PC-ADMIN` et celui de `PC-COMPTA` ont toujours le même mot de passe, qui figure dans l'avant-propos de ce livre, première ligne de la liste des bêtises.
+Vous souvenez-vous d'une réplique du chapitre 13 ? « Attendez, `Arpege2020` ? On ne l'avait pas changé, celui-là ? » Sur le serveur, si. Sur les postes, non. Le compte `Administrator` de `PC-ADMIN` et celui de `PC-COMPTA` ont toujours le même mot de passe, qui figure dans l'avant-propos de ce livre, deuxième ligne de la liste des bêtises.
 
 Voyons ce que cela permet.
 
@@ -23,7 +23,7 @@ d----          12/21/2026  8:10 AM                carl
 d----          12/21/2026  8:10 AM                dave
 d----          12/21/2026  8:10 AM                Default
 d----          12/21/2026  8:10 AM                Public
-d----           1/12/2027  7:19 AM                User
+d----           1/12/2027  7:18 AM                User
 PS C:\Users\Administrator> net use \\PC-ADMIN\C$ /delete
 \\PC-ADMIN\C$ was deleted successfully.
 ```
@@ -180,6 +180,8 @@ PS C:\Users\Administrator> Get-WinEvent -LogName 'Microsoft-Windows-LAPS/Operati
 
 Le journal de LAPS se lit de bas en haut : il commence (10003), rappelle sa politique (10021), dépose le nouveau mot de passe dans l'annuaire (10018), et **ensuite seulement** le met en place sur le compte (10020). L'ordre compte : dans l'autre sens, une coupure de réseau au mauvais moment laisserait un poste avec un mot de passe que personne ne connaît.
 
+Le poste d'administration suit le même chemin, sans attendre ses 90 minutes :
+
 ```powershell
 PS C:\Users\Administrator> gpupdate /force
 Updating policy...
@@ -201,9 +203,9 @@ PS C:\Users\depannage> Get-LapsADPassword PC-COMPTA -AsPlainText
 ComputerName        : PC-COMPTA
 DistinguishedName   : CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
 Account             : Administrator
-Password            : $X[9fQxy+e{8RFZ3rGmz
-PasswordUpdateTime  : 1/12/2027 7:20:15 AM
-ExpirationTimestamp : 2/11/2027 7:20:15 AM
+Password            : u/qvRtFAxErcbkUi00tO
+PasswordUpdateTime  : 1/12/2027 7:20:05 AM
+ExpirationTimestamp : 2/11/2027 7:20:05 AM
 Source              : EncryptedPassword
 DecryptionStatus    : Success
 AuthorizedDecryptor : ARPEGE\GG-Support
@@ -265,11 +267,11 @@ PS C:\Users\Administrator> Invoke-LapsPolicyProcessing
 PS C:\Users\Administrator> Get-WinEvent -LogName 'Microsoft-Windows-LAPS/Operational' -MaxEvents 5 | Format-Table Id,TimeCreated
    Id TimeCreated
    -- -----------
-10004 1/12/2027 7:20:15 AM
-10020 1/12/2027 7:20:15 AM
-10018 1/12/2027 7:20:15 AM
-10021 1/12/2027 7:20:15 AM
-10003 1/12/2027 7:20:15 AM
+10004 1/12/2027 7:20:05 AM
+10020 1/12/2027 7:20:05 AM
+10018 1/12/2027 7:20:05 AM
+10021 1/12/2027 7:20:05 AM
+10003 1/12/2027 7:20:05 AM
 ```
 
 Nouveau mot de passe, trente jours devant lui. Le papier du dépanneur ne vaut plus rien.
@@ -280,8 +282,8 @@ Et pour savoir si tout le parc est couvert, un tableau, **sans** aucun mot de pa
 PS C:\Users\Administrator> Get-ADComputer -Filter * -SearchBase 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan' | ForEach-Object { Get-LapsADPassword $_.Name } | Format-Table ComputerName,PasswordUpdateTime,ExpirationTimestamp
 ComputerName PasswordUpdateTime   ExpirationTimestamp
 ------------ ------------------   -------------------
-PC-COMPTA    1/12/2027 7:20:15 AM 2/11/2027 7:20:15 AM
-PC-ADMIN     1/12/2027 7:20:15 AM 2/11/2027 7:20:15 AM
+PC-COMPTA    1/12/2027 7:20:05 AM 2/11/2027 7:20:05 AM
+PC-ADMIN     1/12/2027 7:20:05 AM 2/11/2027 7:20:05 AM
 ```
 
 Une ligne sans date, dans un tel tableau, serait un poste que LAPS n'a jamais visité, donc un poste qui ouvre peut-être encore avec `Arpege2020`.

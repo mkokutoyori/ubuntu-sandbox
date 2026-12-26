@@ -136,8 +136,8 @@ Aucune réponse, et c'est normal : le paquet n'a pas dépassé l'entrée de `SRV
 
 ```console
 root@srv-tilleuls:~# dmesg | grep -A 1 martian
-[   17.529251] IPv4: martian source 192.168.20.10 from 127.0.0.1, on dev eth0
-[   17.529251] ll header: 00000000: 02 00 00 00 00 40 02 00 00 00 00 44 08 00
+[   17.429216] IPv4: martian source 192.168.20.10 from 127.0.0.1, on dev eth0
+[   17.429216] ll header: 00000000: 02 00 00 00 00 40 02 00 00 00 00 44 08 00
 ```
 
 Le noyau a noté le martien : il était adressé à `192.168.20.10` (`martian source 192.168.20.10`), prétendait venir de `127.0.0.1` et est arrivé par `eth0`. La seconde ligne, `ll header`, recopie l'en-tête Ethernet du paquet : les six premiers octets sont l'adresse matérielle (MAC) de notre carte, les six suivants celle de la carte qui a **vraiment** envoyé le paquet, et `08 00` signifie « ceci est un paquet IPv4 ». Le menteur a beau maquiller son adresse IP, il a laissé son adresse MAC sur le paquet : de quoi retrouver la machine fautive sur le réseau local.
@@ -233,9 +233,9 @@ Le réglage `kernel.randomize_va_space` lui complique la tâche : il demande au 
 root@srv-tilleuls:~# sysctl kernel.randomize_va_space
 kernel.randomize_va_space = 2
 root@srv-tilleuls:~# bash -c "grep stack /proc/self/maps"
-7ffe07264000-7ffe07279000 rw-p 00000000 00:00 0                          [stack]
+7ffdabc28000-7ffdabc3d000 rw-p 00000000 00:00 0                          [stack]
 root@srv-tilleuls:~# bash -c "grep stack /proc/self/maps"
-7ffd1d6fa000-7ffd1d70f000 rw-p 00000000 00:00 0                          [stack]
+7ffefb696000-7ffefb6ab000 rw-p 00000000 00:00 0                          [stack]
 root@srv-tilleuls:~# sysctl -w kernel.randomize_va_space=0
 kernel.randomize_va_space = 0
 root@srv-tilleuls:~# bash -c "grep stack /proc/self/maps"

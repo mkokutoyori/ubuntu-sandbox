@@ -45,13 +45,14 @@ Commençons par ce que nous avons déjà. L'événement **4624** est une ouvertu
 | 4 | une tâche planifiée |
 | 5 | un service |
 | 7 | déverrouillage de l'écran |
+| 8 | par le réseau, avec un mot de passe envoyé tel quel au serveur |
 | 10 | Bureau à distance |
 
 Voici le plus récent, en entier :
 
 {{step:ch24-session}}
 
-Deux parties se ressemblent. *Subject* est celui qui a **demandé** l'ouverture, presque toujours le système. *New Logon* est celui qui est **entré**. On confond les deux une fois, puis plus jamais.
+Deux parties se ressemblent. *Subject* est le programme qui a **demandé** l'ouverture sur cette machine : le système, quand quelqu'un s'assoit devant l'écran, et personne ici (`S-1-0-0`, un tiret), puisque la demande arrive du réseau. *New Logon* est celui qui est **entré**. On confond les deux une fois, puis plus jamais.
 
 Retenez aussi le **Logon ID**. C'est le ticket de vestiaire de la session : on le retrouve dans tout ce que fait l'utilisateur, jusqu'à sa sortie, l'événement **4634**. L'échec, vous le connaissez depuis longtemps : c'est le **4625**.
 
@@ -190,7 +191,7 @@ Il reste un trou, et il est de taille. Si vous étiez l'intrus, que feriez-vous 
 
 {{step:ch24-effacer}}
 
-Une commande, et des semaines d'histoire ont disparu : les connexions, les comptes, le devis de Sophie. Windows proteste à sa façon, en écrivant un **1102** en tête du journal vide, avec le nom du coupable. Vous savez **qu'on** a effacé, et avec quel compte. Mais vous ne saurez jamais **quoi**.
+Une commande, et des semaines d'histoire ont disparu : les connexions, les comptes, le devis effacé par Sophie. Windows proteste à sa façon, en écrivant un **1102** en tête du journal vide, avec le nom du coupable. Vous savez **qu'on** a effacé, et avec quel compte. Mais vous ne saurez jamais **quoi**.
 
 C'est une alarme, pas une preuve. Le défaut n° 9 est fermé, et le n° 10 vient de vous montrer pourquoi il figurait dans la liste. Au prochain chapitre, les journaux déménagent.
 

@@ -1,4 +1,5 @@
-import { joinMultiString, splitMultiString, type DnsServerParameters } from './DnsServerParameters';
+import { joinMultiString, splitMultiString } from '../../registryMultiString';
+import type { DnsServerParameters } from './DnsServerParameters';
 
 export type DnsServerSettingKind = 'flag' | 'count' | 'span' | 'text' | 'ports' | 'sendPort';
 

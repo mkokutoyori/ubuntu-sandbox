@@ -34,7 +34,7 @@ export interface AdUser {
   accountExpirationDate: Date | null;
   cannotChangePassword: boolean;
   changePasswordAtLogon: boolean;
-
+  lastLogonDate: Date | null;
 }
 
 /**
@@ -91,6 +91,7 @@ export interface GpoAccountPolicy {
   reversibleEncryptionEnabled?: boolean;
 }
 
+export const DEFAULT_PASSWORD_AGE_DAYS = { maximum: 42, minimum: 1 } as const;
 export const DEFAULT_LOCKOUT_POLICY = { threshold: 0, durationMinutes: 30, windowMinutes: 30 } as const;
 
 /** A Fine-Grained Password Policy (`msDS-PasswordSettings`, PRD-Windows-Server-Advanced.md §5 P10) — the same account-policy shape as a GPO's, plus the precedence that resolves conflicts between PSOs applying to the same account (lowest wins) and the direct/group subjects it applies to. */
@@ -208,6 +209,7 @@ export interface AdComputer {
   sam?: string;
   sid?: string;
   guid?: string;
+  lastLogonDate?: Date | null;
 }
 
 export interface AdOrgUnit {

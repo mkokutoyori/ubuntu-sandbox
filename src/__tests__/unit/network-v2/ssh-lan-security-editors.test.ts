@@ -286,12 +286,12 @@ describe('SSH LAN — security, firewalls, editors, Oracle CLIs', () => {
     expect(ssh.toLowerCase()).not.toContain('command not found');
     const nonSshd = (s: string) =>
       s.split('\n')
-        .filter(l => !/\bsshd\[|systemd-logind\[|Started Session/.test(l))
+        .filter(l => !/\bsshd\[|audit\[|systemd-logind\[|Started Session/.test(l))
         .filter(l => !/Logs begin at /.test(l))
         .filter(l => l.trim().length > 0);
     const localLines = new Set(nonSshd(local));
     for (const line of nonSshd(ssh)) {
-      expect(localLines.has(line)).toBe(true);
+      expect([...localLines]).toContain(line);
     }
   });
 

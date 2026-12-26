@@ -147,7 +147,7 @@ describe('le sous-mode IPv6 est servi par le socle', () => {
         'evaluate MIROIR');
       const cfg = await configuration(d);
       expect(cfg, 'l entree ne se relit pas')
-        .toMatch(/permit tcp 2001:db8::\/64 any eq ssh/);
+        .toMatch(/permit tcp 2001:db8::\/64 any eq 22/);
       expect(cfg, 'la remarque ne se relit pas').toMatch(/remark porte de gestion/);
       expect(cfg, 'le renvoi ne se relit pas').toMatch(/evaluate MIROIR/);
     });

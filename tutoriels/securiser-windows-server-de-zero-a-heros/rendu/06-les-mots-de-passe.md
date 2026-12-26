@@ -94,7 +94,7 @@ La **complexité**, telle que Windows la définit, exige :
 - que le mot de passe ne contienne ni le **nom du compte**, ni un morceau de trois lettres ou plus du **nom complet** de la personne.
 
 ::: remember
-La longueur protège plus que la complexité. La recommandation actuelle de l'ANSSI comme du NIST : des mots de passe **longs** (12 caractères au minimum, 14 et plus pour les administrateurs), **uniques** (jamais réutilisés ailleurs), et des **phrases de passe** plutôt que des mots tordus.
+La longueur protège plus que la complexité. La recommandation actuelle de l'ANSSI, l'agence française chargée de la sécurité informatique, comme du NIST, l'organisme américain qui publie les normes : des mots de passe **longs** (12 caractères au minimum, 14 et plus pour les administrateurs), **uniques** (jamais réutilisés ailleurs), et des **phrases de passe** plutôt que des mots tordus.
 :::
 
 ### Imposer les règles
@@ -150,7 +150,7 @@ PS C:\> net user paul Le-chat-de-Marie-dort!
 The command completed successfully.
 ```
 
-Refusé : trop court, et pas assez varié. Même un mot de passe long contenant le nom de la personne est refusé, puisqu'il contient `Paul`. Une vraie phrase de passe, en revanche, passe sans difficulté. Profitons-en pour changer **tous** les mots de passe du serveur, à commencer par celui qui a causé la perte du cabinet :
+Refusé : dix caractères, c'est trop court. Même un mot de passe long contenant le nom de la personne est refusé, puisqu'il contient `Paul`. Une vraie phrase de passe, en revanche, passe sans difficulté. Profitons-en pour changer **tous** les mots de passe du serveur, à commencer par celui qui a causé la perte du cabinet :
 
 ```powershell
 PS C:\> Set-LocalUser -Name marie -Password (ConvertTo-SecureString "Trois-cafes-sans-sucre!" -AsPlainText -Force)
@@ -158,9 +158,9 @@ PS C:\> Set-LocalUser -Name Administrator -Password (ConvertTo-SecureString "Le-
 PS C:\> Get-LocalUser -Name Administrator,marie,paul | Format-Table Name,PasswordLastSet
 Name          PasswordLastSet
 ----          ---------------
-Administrator 12/21/2026 8:10:12 AM
-marie         12/21/2026 8:10:12 AM
-paul          12/21/2026 8:10:12 AM
+Administrator 12/21/2026 8:10:13 AM
+marie         12/21/2026 8:10:13 AM
+paul          12/21/2026 8:10:13 AM
 ```
 
 ::: warning
@@ -230,7 +230,7 @@ Process Information:
 Network Information:
 	Workstation Name:	PC-PIRATE
 	Source Network Address:	203.0.113.66
-	Source Port:		34086
+	Source Port:		37456
 
 Detailed Authentication Information:
 	Logon Process:		NtLmSsp
@@ -259,7 +259,7 @@ PS C:\> net user marie | Select-String "Account active"
 Account active               Yes
 ```
 
-En cas d'urgence, un administrateur peut aussi déverrouiller un compte immédiatement avec `net user marie /active:yes`. Mais la vraie solution contre l'attaquant est ailleurs : ne pas exposer le partage de fichiers à Internet. C'est le travail du pare-feu, dans la partie 4.
+En cas d'urgence, un administrateur peut aussi déverrouiller un compte immédiatement avec `net user marie /active:yes`. Mais la vraie solution contre l'attaquant est ailleurs : ne pas exposer le partage de fichiers à Internet. C'est le travail du pare-feu, au chapitre 16.
 
 ::: summary
 - Windows ne garde pas les mots de passe, mais leur **empreinte** (hash NT) ; un attaquant procède par **essais**, en ligne ou hors ligne.

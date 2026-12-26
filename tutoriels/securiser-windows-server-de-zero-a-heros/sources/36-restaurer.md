@@ -4,7 +4,7 @@ Une sauvegarde jamais restaurée n'existe pas. C'est une croyance.
 
 Des entreprises très sérieuses l'ont découvert avec dix ans de copies parfaites : du mauvais dossier, chiffrées avec une clé perdue, ou illisibles depuis le changement de disque. Tous les voyants étaient verts. Aujourd'hui, nous allons casser des choses exprès, en commençant petit.
 
-Quatre pannes, de la plus banale à la plus grave : un fichier, un dossier, les réglages du système, puis le disque des copies lui-même. À chaque fois, la même méthode : **casser, constater, choisir la copie, restaurer, vérifier**. La vérification compte autant que le reste. « Opération terminée » veut dire que la commande est contente, pas que le comptable l'est.
+Quatre pannes, de la plus banale à la plus grave : un fichier, un dossier, les réglages du système, puis le disque des copies lui-même. À chaque fois, la même méthode : **casser, constater, choisir la copie, restaurer, vérifier**. La vérification compte autant que le reste. « Opération terminée » veut dire que la commande est contente, pas que la comptable l'est.
 
 ### Un fichier
 
@@ -30,7 +30,7 @@ C'est bien lui, trois clients, les bons montants. On peut le remettre à sa plac
 
 {{step:ch36-a-sa-place}}
 
-Regardez la réponse d'`icacls` : les droits du chapitre 7 sont revenus avec le fichier. Un simple `Copy-Item` depuis une clé USB ne les aurait pas ramenés.
+Regardez la réponse d'`icacls` : les droits du chapitre 7 sont là, hérités du dossier (`(I)`). `wbadmin` rend aussi les droits posés sur un fichier ou un dossier lui-même ; un simple `Copy-Item` depuis une clé USB, non.
 
 `-overwrite` décide de ce qui arrive quand un fichier du même nom existe déjà : `Overwrite` l'écrase, `Skip` le garde, et `CreateCopy`, la valeur par défaut, garde les deux.
 
@@ -60,7 +60,7 @@ Quelqu'un avait vidé le fichier ; il est revenu dans l'état de la photo.
 
 {{step:ch36-cliche-taille}}
 
-L'espace est limité : quand il est plein, les plus anciennes photos disparaissent.
+L'espace est limité : quand il est plein, les plus anciennes photos disparaissent. Et dans la liste de nos tâches, seule celle de la sauvegarde prend un cliché, la nuit. Pour en avoir un chaque midi, il suffirait d'en ajouter une qui lance `vssadmin create shadow /for=C:`.
 
 ::: warning
 Un cliché n'est **pas** une sauvegarde. Il vit sur le disque qu'il photographie : si `C:` meurt, il meurt avec. Et une seule commande d'administrateur les supprime tous. Gardez-les pour les petites bêtises.

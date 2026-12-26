@@ -11,7 +11,8 @@
  * already be a promoted domain controller.
  */
 
-import { machineDate } from '@/powershell/runtime/dotnetDateTime';
+import { AMBIGUOUS_PARAMETER_SET } from '../cimCommon';
+import { machineDate, parseDateTime } from '@/powershell/runtime/dotnetDateTime';
 
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
@@ -33,7 +34,7 @@ import { securePasswordOf } from './SecurePassword';
 import type { DirectoryAuditPort } from '@/network/devices/windows/DirectoryAuditPort';
 import { type AdFunctionalLevel, adFunctionalLevelKeywords, parseAdFunctionalLevel } from '@/network/devices/windows/server/ad/adFunctionalLevels';
 import { OU_PROPERTIES, OU_PROPERTY_PARAMETERS } from '@/network/devices/windows/server/ad/adOrganizationalUnit';
-import { ACCOUNT_CONTROL_FLAGS, USER_FLAGS, USER_FLAG_PARAMETERS, USER_PROPERTIES, USER_PROPERTY_PARAMETERS, accountExpiresValue } from '@/network/devices/windows/server/ad/adUser';
+import { ACCOUNT_CONTROL_FLAGS, USER_FLAGS, USER_FLAG_PARAMETERS, USER_PROPERTIES, USER_PROPERTY_PARAMETERS, accountExpiresValue, passwordExpiryInstant } from '@/network/devices/windows/server/ad/adUser';
 import { OU_DEFAULT_PROPERTIES, USER_DEFAULT_PROPERTIES, GROUP_DEFAULT_PROPERTIES, COMPUTER_DEFAULT_PROPERTIES, adView } from './adPropertySets';
 import { rootDnOf } from '@/network/devices/windows/domain/DcHostnameDiscovery';
 import { promotionRestartsComputer } from '@/network/devices/windows/server/ad/adPromotionPolicy';
@@ -283,6 +284,7 @@ function userToPSObject(u: AdUserInfo): Record<string, PSValue> {
     AccountExpirationDate: (u.accountExpirationDate ?? '') as unknown as PSValue,
     CannotChangePassword: u.cannotChangePassword,
     ChangePasswordAtLogon: u.changePasswordAtLogon,
+    LastLogonDate: (u.lastLogonDate ?? '') as unknown as PSValue,
     ...u.flags,
     ...u.properties,
     whenCreated: (u.properties.whenCreated ? new Date(u.properties.whenCreated) : '') as unknown as PSValue,
@@ -342,6 +344,7 @@ function computerToPSObject(c: AdComputerInfo): Record<string, PSValue> {
     Name: c.name, SamAccountName: c.sam ?? `${c.name}$`, DistinguishedName: c.dn, Enabled: c.enabled, ObjectClass: 'computer',
     DNSHostName: suffix ? `${c.name}.${suffix}` : c.name,
     ServicePrincipalNames: [...c.servicePrincipalNames], SID: c.sid ?? '', ObjectGUID: c.guid ?? '',
+    LastLogonDate: (c.lastLogonDate ?? '') as unknown as PSValue,
   };
 }
 function ouToPSObject(ou: AdOrgUnitInfo): Record<string, PSValue> {
@@ -602,7 +605,7 @@ export class NewADUserCmdlet implements ICmdlet {
     const attributes = userAttributesFrom(ctx);
     const flags = userFlagsFrom(ctx);
     const expiry = ctx.named['accountexpirationdate'] !== undefined
-      ? accountExpiresValue(new Date(psValueToString(ctx.named['accountexpirationdate'])))
+      ? accountExpiresValue(dateTimeIn(ctx, 'accountexpirationdate'))
       : undefined;
     const res = ad.newUser(sam, {
       password: securePasswordOf(ctx, 'accountpassword') ?? '',
@@ -634,8 +637,8 @@ function userWithAccountState(ad: ReturnType<typeof requireAd>, now: Date, u: Ad
   obj.BadLogonCount = lockout.badLogonCount;
   obj.lockoutTime = (lockout.lockoutTime ?? '') as unknown as PSValue;
   obj.PasswordNeverExpires = neverExpires;
-  obj.PasswordExpired = !neverExpires && u.passwordLastSet !== ''
-    && now.getTime() - new Date(u.passwordLastSet).getTime() > effective.maxPasswordAgeDays * 86400000;
+  const expiry = passwordExpiryInstant(u.passwordLastSet, neverExpires, effective.maxPasswordAgeDays);
+  obj.PasswordExpired = expiry !== null && now.getTime() > expiry.getTime();
   return obj;
 }
 
@@ -691,7 +694,7 @@ export class SetADUserCmdlet implements ICmdlet {
     if (Object.keys(attributes).length > 0) opts.attributes = attributes;
     const { Enabled: _enabled, ...flags } = userFlagsFrom(ctx);
     if (Object.keys(flags).length > 0) opts.flags = flags;
-    if (ctx.named['accountexpirationdate'] !== undefined) opts.accountExpires = accountExpiresValue(new Date(psValueToString(ctx.named['accountexpirationdate'])));
+    if (ctx.named['accountexpirationdate'] !== undefined) opts.accountExpires = accountExpiresValue(dateTimeIn(ctx, 'accountexpirationdate'));
     if (ctx.named['changepasswordatlogon'] !== undefined) opts.changePasswordAtLogon = booleanArg(ctx, 'changepasswordatlogon');
     if (ctx.named['cannotchangepassword'] !== undefined) opts.cannotChangePassword = booleanArg(ctx, 'cannotchangepassword');
     if (ctx.named['enabled'] !== undefined) opts.enabled = ctx.named['enabled'] === true;
@@ -814,6 +817,59 @@ export class UnlockADAccountCmdlet implements ICmdlet {
       auditSinkFor(ctx)?.accountUnlocked(identity, subjectUserOf(ctx));
     }
     return null;
+  }
+}
+
+function writeAccountExpiration(ctx: CmdletContext, cmdlet: string, expiry: Date | null): PSValue {
+  const ad = requireAd(ctx, cmdlet);
+  const identities = identitiesOf(ctx);
+  if (identities.length === 0) {
+    ctx.emitError(`${cmdlet}: Cannot process command because of one or more missing mandatory parameters: Identity.`);
+    return null;
+  }
+  const written: PSValue[] = [];
+  for (const identity of identities) {
+    if (ctx.named['whatif'] === true) {
+      ctx.emit(`What if: Performing the operation "Set" on target "${identity}".`);
+      continue;
+    }
+    const res = ad.setUser(identity, { accountExpires: accountExpiresValue(expiry) });
+    if (!res.ok) { ctx.emitError(`${cmdlet}: ${res.message}`); continue; }
+    const user = ctx.named['passthru'] === true ? ad.getUser(identity) : null;
+    if (user) written.push(userToPSObject(user) as PSValue);
+  }
+  return written.length === 0 ? null : written;
+}
+
+export class SetADAccountExpirationCmdlet implements ICmdlet {
+  readonly name = 'set-adaccountexpiration';
+  readonly displayName = 'Set-ADAccountExpiration';
+  readonly aliases = [] as const;
+  readonly pipelineByValue = 'Identity';
+  readonly parameters = ['Identity', 'DateTime', 'TimeSpan', 'PassThru', 'Credential', 'Server', 'AuthType', 'Partition', 'WhatIf', 'Confirm'] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const positional = ctx.positional[ctx.named['identity'] === undefined ? 1 : 0];
+    if (ctx.named['datetime'] === undefined && positional !== undefined) ctx.named['datetime'] = positional;
+    const days = timeSpanIn(ctx, 'timespan', DAY_MS);
+    if ((ctx.named['datetime'] === undefined) === (days === undefined)) {
+      ctx.emitError(`${this.displayName}: ${AMBIGUOUS_PARAMETER_SET}`);
+      return null;
+    }
+    const expiry = days === undefined ? dateTimeIn(ctx, 'datetime') : new Date(machineDate(ctx.providers).getTime() + days * DAY_MS);
+    return writeAccountExpiration(ctx, this.displayName, expiry);
+  }
+}
+
+export class ClearADAccountExpirationCmdlet implements ICmdlet {
+  readonly name = 'clear-adaccountexpiration';
+  readonly displayName = 'Clear-ADAccountExpiration';
+  readonly aliases = [] as const;
+  readonly pipelineByValue = 'Identity';
+  readonly parameters = ['Identity', 'PassThru', 'Credential', 'Server', 'AuthType', 'Partition', 'WhatIf', 'Confirm'] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    return writeAccountExpiration(ctx, this.displayName, null);
   }
 }
 
@@ -1571,8 +1627,28 @@ export class GetADReplicationFailureCmdlet implements ICmdlet {
   }
 }
 
-/** `Search-ADAccount -LockedOut` — accounts real AD locked out after LockoutThreshold bad passwords, tracked by the KDC on every failed Kerberos pre-authentication. */
-const ACCOUNT_SEARCHES: Readonly<Record<string, (account: Record<string, PSValue>, now: Date) => boolean>> = {
+type AccountSearch = (account: Record<string, PSValue>, now: Date, period: AccountSearchPeriod) => boolean;
+
+interface AccountSearchPeriod {
+  readonly dateTime: Date | null;
+  readonly days: number | undefined;
+}
+
+const DEFAULT_INACTIVE_DAYS = 15;
+const DEFAULT_EXPIRING_DAYS = 10;
+
+const PERIODIC_ACCOUNT_SEARCHES: ReadonlySet<string> = new Set(['accountexpiring', 'accountinactive']);
+
+const ACCOUNT_SEARCHES: Readonly<Record<string, AccountSearch>> = {
+  accountexpiring: (account, now, period) => {
+    const until = period.dateTime?.getTime() ?? now.getTime() + (period.days ?? DEFAULT_EXPIRING_DAYS) * DAY_MS;
+    const expiry = account.AccountExpirationDate;
+    return expiry instanceof Date && expiry.getTime() > now.getTime() && expiry.getTime() <= until;
+  },
+  accountinactive: (account, now, period) => {
+    const since = period.dateTime?.getTime() ?? now.getTime() - (period.days ?? DEFAULT_INACTIVE_DAYS) * DAY_MS;
+    return !(account.LastLogonDate instanceof Date) || account.LastLogonDate.getTime() < since;
+  },
   accountdisabled: account => account.Enabled === false,
   accountexpired: (account, now) => account.AccountExpirationDate instanceof Date && account.AccountExpirationDate.getTime() <= now.getTime(),
   lockedout: account => account.LockedOut === true,
@@ -1581,7 +1657,7 @@ const ACCOUNT_SEARCHES: Readonly<Record<string, (account: Record<string, PSValue
 };
 
 const FOUND_ACCOUNT_PROPERTIES = [
-  'AccountExpirationDate', 'DistinguishedName', 'Enabled', 'LockedOut', 'Name', 'ObjectClass', 'ObjectGUID',
+  'AccountExpirationDate', 'DistinguishedName', 'Enabled', 'LastLogonDate', 'LockedOut', 'Name', 'ObjectClass', 'ObjectGUID',
   'PasswordExpired', 'PasswordNeverExpires', 'SamAccountName', 'SID', 'UserPrincipalName',
 ] as const;
 
@@ -1590,21 +1666,30 @@ export class SearchADAccountCmdlet implements ICmdlet {
   readonly displayName = 'Search-ADAccount';
   readonly aliases = [] as const;
   readonly parameters = [
-    'AccountDisabled', 'AccountExpired', 'LockedOut', 'PasswordExpired', 'PasswordNeverExpires', 'UsersOnly', 'ComputersOnly', 'SearchBase',
+    'AccountDisabled', 'AccountExpired', 'AccountExpiring', 'AccountInactive', 'LockedOut', 'PasswordExpired', 'PasswordNeverExpires',
+    'DateTime', 'TimeSpan', 'UsersOnly', 'ComputersOnly', 'SearchBase',
   ] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const ad = requireAd(ctx, 'Search-ADAccount');
     const search = Object.keys(ACCOUNT_SEARCHES).find(name => ctx.named[name] === true);
+    const periodGiven = ctx.named['datetime'] !== undefined || ctx.named['timespan'] !== undefined;
+    const twoPeriods = ctx.named['datetime'] !== undefined && ctx.named['timespan'] !== undefined;
+    if (twoPeriods || (periodGiven && !PERIODIC_ACCOUNT_SEARCHES.has(search ?? ''))) {
+      ctx.emitError(`Search-ADAccount: ${AMBIGUOUS_PARAMETER_SET}`);
+      return null;
+    }
     if (search === undefined) return [];
+    const period: AccountSearchPeriod = { dateTime: dateTimeIn(ctx, 'datetime'), days: timeSpanIn(ctx, 'timespan', DAY_MS) };
     const now = machineDate(ctx.providers);
     const users = ctx.named['computersonly'] === true ? [] : ad.listUsers().map(u => userWithAccountState(ad, now, u));
     const computers = ctx.named['usersonly'] === true ? [] : ad.listComputers().map((c): Record<string, PSValue> => ({
       AccountExpirationDate: '', DistinguishedName: c.dn, Enabled: c.enabled, LockedOut: false, Name: c.name, ObjectClass: 'computer',
+      LastLogonDate: (c.lastLogonDate ?? '') as unknown as PSValue,
       ObjectGUID: c.guid ?? '', PasswordExpired: false, PasswordNeverExpires: false, SamAccountName: c.sam ?? `${c.name}$`, SID: c.sid ?? '', UserPrincipalName: '',
     }));
     return [...users, ...computers]
-      .filter(account => inSearchBase(ctx, psValueToString(account.DistinguishedName)) && ACCOUNT_SEARCHES[search](account, now))
+      .filter(account => inSearchBase(ctx, psValueToString(account.DistinguishedName)) && ACCOUNT_SEARCHES[search](account, now, period))
       .map(account => Object.fromEntries(FOUND_ACCOUNT_PROPERTIES.map(property => [property, account[property]]))) as PSValue;
   }
 }
@@ -2247,6 +2332,14 @@ function trustToPSObject(t: AdTrustInfo): Record<string, PSValue> {
 }
 
 // ── Password policy: Default Domain Policy + Fine-Grained (PSO) ─────────────
+
+function dateTimeIn(ctx: CmdletContext, key: string): Date | null {
+  const raw = ctx.named[key];
+  if (raw === undefined) return null;
+  if ((raw as unknown) instanceof Date) return raw as unknown as Date;
+  const text = psValueToString(raw);
+  return text === '' ? null : parseDateTime(text, ctx.providers) ?? new Date(text);
+}
 
 function timeSpanIn(ctx: CmdletContext, key: string, unitMs: number): number | undefined {
   const raw = ctx.named[key];

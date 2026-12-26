@@ -1,6 +1,6 @@
 ## Les services inutiles
 
-Le serveur est à jour, son antivirus est réveillé. Il reste un défaut plus discret : il en fait trop. Il cherche des manettes Bluetooth dans une salle sans fenêtre, il télécharge des cartes routières pour un ordinateur qui ne bouge jamais, et il attend depuis trois ans qu'on lui demande d'imprimer.
+Le serveur est à jour, son antivirus est réveillé. Il reste un défaut plus discret : il en fait trop. Il cherche des manettes Bluetooth dans une salle sans fenêtre, il télécharge des cartes routières pour un ordinateur qui ne bouge jamais, et il attend depuis des années qu'on lui demande d'imprimer.
 
 Un programme qui tourne occupe de la mémoire, ce qui n'est pas bien grave. Mais il a aussi des failles, comme tous les programmes, et cela l'est davantage. La mise à jour bouche le trou une fois qu'il est connu. **Arrêter ce qui ne sert pas** bouche aussi ceux que personne n'a encore trouvés.
 
@@ -202,7 +202,7 @@ Une liste trouvée dans un livre, celui-ci compris, n'est pas faite pour **votre
 
 ### Vérifier, et savoir revenir
 
-Troisième temps : le serveur fait-il toujours son travail ? Nous avons un inventaire des ports depuis le chapitre 15, profitons-en :
+Troisième temps : le serveur fait-il toujours son travail ? Nous avons un inventaire des ports depuis le chapitre 16, profitons-en :
 
 ```powershell
 PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\ports.txt) (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique)
@@ -214,13 +214,13 @@ Silence : les mêmes portes sont ouvertes qu'avant. Et le partage de Marie ?
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sans-sucre!' -c 'ls'
   .                                   D        0  Tue Jan  5 12:00:00 2027
   ..                                  D        0  Tue Jan  5 12:00:00 2027
-  Archives                            D        0  Mon Dec 21 11:42:16 2026
+  Archives                            D        0  Mon Dec 21 11:43:54 2026
   clients.csv                         A       94  Mon Dec 21 08:10:00 2026
 
 		26214400 blocks of size 4096. 26163412 blocks available
 ```
 
-Tout va bien. Au bout d'une semaine, pourtant, le technicien se plaint : quand il branche une clé USB sur le serveur, Windows ne lui propose plus rien. C'était le travail de `ShellHWDetection`. Vous pourriez lui répondre qu'on ne branche pas de clé USB sur un serveur. Vous pouvez aussi montrer que vous avez pris une photo :
+Tout va bien. Un peu plus tard, pourtant, le technicien se plaint : quand il branche une clé USB sur le serveur, Windows ne lui propose plus rien. C'était le travail de `ShellHWDetection`. Vous pourriez lui répondre qu'on ne branche pas de clé USB sur un serveur. Vous pouvez aussi montrer que vous avez pris une photo :
 
 ```powershell
 PS C:\Users\Administrator> Import-Csv C:\Administration\services-avant.csv | Where-Object Name -eq ShellHWDetection | ForEach-Object {
@@ -262,30 +262,30 @@ Le service tourne, en `SYSTEM`, depuis `C:\Outils Cabinet\copie nuit\copie.exe`.
 Julien, qui a découvert le mot « pirate » le mois dernier, a une session sur le serveur et un après-midi devant lui. Il voudrait que son programme à lui s'exécute à la place du vrai :
 
 ```powershell
-PS C:\Users\Administrator> Copy-Item C:\Windows\System32\snmptrap.exe "C:\Outils Cabinet\copie nuit\copie.exe"
+PS C:\Users\julien> Copy-Item C:\Windows\System32\snmptrap.exe "C:\Outils Cabinet\copie nuit\copie.exe"
 Copy-Item: Access to the path 'C:\Outils Cabinet\copie nuit\copie.exe' is denied.
-PS C:\Users\Administrator> Copy-Item C:\Windows\System32\snmptrap.exe C:\Outils.exe
+PS C:\Users\julien> Copy-Item C:\Windows\System32\snmptrap.exe C:\Outils.exe
 Copy-Item: Access to the path 'C:\Outils.exe' is denied.
-PS C:\Users\Administrator> Copy-Item C:\Windows\System32\snmptrap.exe "C:\Outils Cabinet\copie.exe"
-PS C:\Users\Administrator> Get-ChildItem "C:\Outils Cabinet"
+PS C:\Users\julien> Copy-Item C:\Windows\System32\snmptrap.exe "C:\Outils Cabinet\copie.exe"
+PS C:\Users\julien> Get-ChildItem "C:\Outils Cabinet"
     Directory: C:\Outils Cabinet
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
 d----            1/5/2027 12:00 PM                copie nuit
 -a---          12/21/2026  8:10 AM          16896 copie.exe
-PS C:\Users\Administrator> Restart-Service CopieNuit
+PS C:\Users\julien> Restart-Service CopieNuit
 Restart-Service: Service 'Copie de nuit (CopieNuit)' cannot be stopped due to the following error: Cannot open 'CopieNuit' service on computer '.'.
 ```
 
 Remplacer le programme : refusé. Déposer un fichier à la racine du disque : refusé. Déposer un `copie.exe` un étage plus haut, dans `C:\Outils Cabinet` : **accepté**. Redémarrer le service pour en profiter : refusé. Il n'en a pas besoin. Il suffit d'attendre que quelqu'un redémarre le serveur, et ce quelqu'un, c'est vous.
 
 ```powershell
-PS C:\Users\Administrator> shutdown /r /t 0 /d p:4:1 /c "Redemarrage mensuel"
+PS C:\Users\julien> shutdown /r /t 0 /d p:4:1 /c "Redemarrage mensuel"
 ```
 
 ```powershell
-PS C:\Users\Administrator> Get-Process copie -IncludeUserName | Format-List Name,Path,UserName
+PS C:\Users\julien> Get-Process copie -IncludeUserName | Format-List Name,Path,UserName
 Name     : copie
 Path     : C:\Outils Cabinet\copie.exe
 UserName : NT AUTHORITY\SYSTEM
@@ -297,7 +297,7 @@ Le service `CopieNuit` a démarré le programme **de Julien**, avec les droits d
 Mais le chemin du service est toujours le bon ! Comment Windows a-t-il pu se tromper de fichier ?
 :::
 
-Le chemin contient des espaces, et rien ne dit où il s'arrête. `copie nuit\copie.exe` pourrait être le nom du programme, ou bien l'argument d'un programme nommé `C:\Outils`. Windows essaie donc, dans l'ordre :
+Le chemin contient des espaces, et rien ne dit où il s'arrête. `Cabinet\copie nuit\copie.exe` pourrait être la suite du nom, ou bien l'argument d'un programme nommé `C:\Outils`. Windows essaie donc, dans l'ordre :
 
 1. `C:\Outils.exe`
 2. `C:\Outils Cabinet\copie.exe`
@@ -310,7 +310,7 @@ Il prend le **premier qui existe**. C'est le même malentendu qu'avec « Vends l
 Commençons par chercher tous les services dans ce cas : un chemin sans guillemets, avec un espace avant `.exe`.
 
 ```powershell
-PS C:\Users\Administrator> Get-CimInstance Win32_Service | Where-Object PathName -match '^[^"]* [^"]*\.exe' | Format-List Name,PathName,StartName,StartMode
+PS C:\Users\julien> Get-CimInstance Win32_Service | Where-Object PathName -match '^[^"]* [^"]*\.exe' | Format-List Name,PathName,StartName,StartMode
 Name      : CopieNuit
 PathName  : C:\Outils Cabinet\copie nuit\copie.exe
 StartName : LocalSystem
@@ -320,9 +320,9 @@ StartMode : Auto
 Il n'y en a qu'un, le nôtre. Les services de Microsoft dont le chemin contient un espace ont tous leurs guillemets. Ceux des éditeurs, beaucoup moins souvent : gardez cette commande, elle vous servira. Réparons :
 
 ```powershell
-PS C:\Users\Administrator> sc.exe config CopieNuit binPath= '"C:\Outils Cabinet\copie nuit\copie.exe"'
+PS C:\Users\julien> sc.exe config CopieNuit binPath= '"C:\Outils Cabinet\copie nuit\copie.exe"'
 [SC] ChangeServiceConfig SUCCESS
-PS C:\Users\Administrator> sc.exe qc CopieNuit
+PS C:\Users\julien> sc.exe qc CopieNuit
 [SC] QueryServiceConfig SUCCESS
 
 SERVICE_NAME: CopieNuit
@@ -342,12 +342,12 @@ Attention à la syntaxe de `sc.exe`, qui date d'un autre siècle : l'espace **ap
 Débarrassons-nous ensuite de l'intrus :
 
 ```powershell
-PS C:\Users\Administrator> Remove-Item "C:\Outils Cabinet\copie.exe"
+PS C:\Users\julien> Remove-Item "C:\Outils Cabinet\copie.exe"
 Remove-Item: Cannot remove item C:\Outils Cabinet\copie.exe: Access to the path 'C:\Outils Cabinet\copie.exe' is denied.
-PS C:\Users\Administrator> Stop-Service CopieNuit
-PS C:\Users\Administrator> Remove-Item "C:\Outils Cabinet\copie.exe"
-PS C:\Users\Administrator> Start-Service CopieNuit
-PS C:\Users\Administrator> (Get-Process copie).Path
+PS C:\Users\julien> Stop-Service CopieNuit
+PS C:\Users\julien> Remove-Item "C:\Outils Cabinet\copie.exe"
+PS C:\Users\julien> Start-Service CopieNuit
+PS C:\Users\julien> (Get-Process copie).Path
 C:\Outils Cabinet\copie nuit\copie.exe
 ```
 
@@ -356,10 +356,10 @@ Windows refuse d'effacer un programme en train de tourner. On arrête le service
 Est-ce fini ? Non. Les guillemets ont fermé **ce** passage, mais Julien peut toujours écrire dans `C:\Outils Cabinet`. Un dossier créé à la racine de `C:` donne par défaut aux utilisateurs connectés le droit d'y modifier. C'est ce droit, le vrai défaut.
 
 ```powershell
-PS C:\Users\Administrator> icacls "C:\Outils Cabinet" /inheritance:r /grant "Administrators:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Users:(OI)(CI)RX"
+PS C:\Users\julien> icacls "C:\Outils Cabinet" /inheritance:r /grant "Administrators:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Users:(OI)(CI)RX"
 processed file: C:\Outils Cabinet
 Successfully processed 1 files; Failed processing 0 files
-PS C:\Users\Administrator> icacls "C:\Outils Cabinet"
+PS C:\Users\julien> icacls "C:\Outils Cabinet"
 C:\Outils Cabinet BUILTIN\Administrators:(OI)(CI)(F)
                   NT AUTHORITY\SYSTEM:(OI)(CI)(F)
                   BUILTIN\Users:(OI)(CI)(RX)
@@ -376,10 +376,10 @@ C'est pour cette raison que les programmes s'installent dans `C:\Program Files` 
 Dernière question : pourquoi une copie de fichiers aurait-elle tous les pouvoirs sur la machine ? Parce que `LocalSystem` est la valeur par défaut, et que personne n'a demandé mieux.
 
 ```powershell
-PS C:\Users\Administrator> sc.exe config CopieNuit obj= "NT AUTHORITY\LocalService"
+PS C:\Users\julien> sc.exe config CopieNuit obj= "NT AUTHORITY\LocalService"
 [SC] ChangeServiceConfig SUCCESS
-PS C:\Users\Administrator> Restart-Service CopieNuit
-PS C:\Users\Administrator> Get-Process copie -IncludeUserName | Format-List Name,Path,UserName
+PS C:\Users\julien> Restart-Service CopieNuit
+PS C:\Users\julien> Get-Process copie -IncludeUserName | Format-List Name,Path,UserName
 Name     : copie
 Path     : C:\Outils Cabinet\copie nuit\copie.exe
 UserName : NT AUTHORITY\LocalService
@@ -390,7 +390,7 @@ Le même programme, un compte bien plus petit. Si Julien trouve un jour une autr
 ### Le journal des arrivées
 
 ```powershell
-PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='System';Id=7045} | Format-List Id,Message
+PS C:\Users\julien> Get-WinEvent -FilterHashtable @{LogName='System';Id=7045} | Format-List Id,Message
 Id      : 7045
 Message : A service was installed in the system.
 
@@ -414,21 +414,21 @@ L'événement **7045** est écrit chaque fois qu'un service est créé, avec son
 
 ### Désinstaller plutôt que désactiver
 
-Après réflexion, le cabinet garde sa sauvegarde actuelle. Que faire de `CopieNuit` ? Le mettre en `Disabled` serait dommage : un programme qui reste sur le disque vieillit sans mises à jour, et quelqu'un le rallumera. La désactivation convient aux services **de Windows**, qu'on ne peut pas retirer. Les autres, on les enlève :
+Après réflexion, le cabinet ne gardera pas ce logiciel : nous fabriquerons nous-mêmes les copies, au chapitre 35. Que faire de `CopieNuit` ? Le mettre en `Disabled` serait dommage : un programme qui reste sur le disque vieillit sans mises à jour, et quelqu'un le rallumera. La désactivation convient aux services **de Windows**, qu'on ne peut pas retirer. Les autres, on les enlève :
 
 ```powershell
-PS C:\Users\Administrator> Stop-Service CopieNuit
-PS C:\Users\Administrator> Remove-Service CopieNuit
-PS C:\Users\Administrator> Remove-Item "C:\Outils Cabinet" -Recurse
-PS C:\Users\Administrator> Get-Service CopieNuit
+PS C:\Users\julien> Stop-Service CopieNuit
+PS C:\Users\julien> Remove-Service CopieNuit
+PS C:\Users\julien> Remove-Item "C:\Outils Cabinet" -Recurse
+PS C:\Users\julien> Get-Service CopieNuit
 Get-Service: Cannot find any service with service name 'CopieNuit'.
 ```
 
 Et l'inventaire, pour finir. Comparons la photo d'avant et celle d'après :
 
 ```powershell
-PS C:\Users\Administrator> Get-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv C:\Administration\services.csv
-PS C:\Users\Administrator> Compare-Object (Import-Csv C:\Administration\services-avant.csv) (Import-Csv C:\Administration\services.csv) -Property Name,StartType | Where-Object SideIndicator -eq '=>' | Sort-Object Name
+PS C:\Users\julien> Get-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv C:\Administration\services.csv
+PS C:\Users\julien> Compare-Object (Import-Csv C:\Administration\services-avant.csv) (Import-Csv C:\Administration\services.csv) -Property Name,StartType | Where-Object SideIndicator -eq '=>' | Sort-Object Name
 Name                 StartType SideIndicator
 ----                 --------- -------------
 AudioEndpointBuilder Disabled  =>

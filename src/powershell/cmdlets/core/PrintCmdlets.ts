@@ -9,9 +9,11 @@ import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
-import type { IPrintProvider, PrintJobInfo } from '@/powershell/providers/PSProviders';
+import type { IPrintProvider, PrinterInfo, PrintJobInfo } from '@/powershell/providers/PSProviders';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
+import { wildcardMatches } from '@/powershell/runtime/PSWildcard';
+import { runOnComputer } from './InvokeCommandCmdlet';
 
 function requirePrint(ctx: CmdletContext, cmdletName: string): IPrintProvider {
   if (!ctx.providers.print) {
@@ -42,6 +44,52 @@ export class AddPrinterCmdlet implements ICmdlet {
     const res = print.addPrinter(shareName);
     if (!res.ok) { ctx.emitError(res.message); return null; }
     return null;
+  }
+}
+
+function printerToPSObject(printer: PrinterInfo): Record<string, PSValue> {
+  return {
+    Name: printer.name, ComputerName: '', Type: 'Local', DriverName: printer.driverName, PortName: printer.portName,
+    Shared: printer.shareName !== '', ShareName: printer.shareName, Published: false, DeviceType: 'Print',
+    PrinterStatus: 'Normal', JobCount: printer.jobCount,
+  };
+}
+
+const WILDCARD = /[*?[]/;
+
+export class GetPrinterCmdlet implements ICmdlet {
+  readonly name = 'get-printer';
+  readonly aliases = [] as const;
+  readonly parameters = ['Name', 'ComputerName'] as const;
+  readonly displayName = 'Get-Printer';
+
+  execute(ctx: CmdletContext): PSValue {
+    const print = requirePrint(ctx, 'Get-Printer');
+    const asked = ctx.named['name'] ?? ctx.positional[0];
+    const names = asked === undefined || asked === null ? [] : (Array.isArray(asked) ? asked : [asked]).map(psValueToString);
+    const computerName = psValueToString(ctx.named['computername'] ?? ctx.named['cn'] ?? '');
+    const own = ctx.providers.network?.getHostname?.() ?? '';
+    if (!['', '.', 'localhost', own.toLowerCase()].includes(computerName.toLowerCase())) return this.onComputer(ctx, computerName, names);
+    const printers = print.listPrinters();
+    if (printers === 'spooler-stopped') {
+      ctx.emitError('Get-Printer: The spooler service is not reachable. Ensure the spooler service is running.');
+      return null;
+    }
+    if (names.length === 0) return printers.map(printerToPSObject);
+    return names.flatMap((name) => {
+      const found = printers.filter((printer) => wildcardMatches(name, printer.name));
+      if (found.length === 0 && !WILDCARD.test(name)) ctx.emitError('Get-Printer: The specified printer was not found.');
+      return found.map(printerToPSObject);
+    });
+  }
+
+  private onComputer(ctx: CmdletContext, computerName: string, names: readonly string[]): PSValue {
+    const answer = runOnComputer(ctx, { computerName, throughRpc: true }, 'param($names) if ($names) { Get-Printer $names } else { Get-Printer }', [[...names]]);
+    if ('error' in answer) {
+      ctx.emitError('Get-Printer: The spooler service is not reachable. Ensure the spooler service is running.');
+      return null;
+    }
+    return answer.results.map((printer) => ({ ...(printer as Record<string, PSValue>), ComputerName: computerName }));
   }
 }
 

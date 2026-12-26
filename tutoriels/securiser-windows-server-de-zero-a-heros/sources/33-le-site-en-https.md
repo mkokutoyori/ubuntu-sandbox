@@ -24,7 +24,7 @@ Puis le mot de passe de Julien : on éteint l'accès anonyme, on allume `Basic`.
 
 ### Écouter à la porte
 
-Installons-nous sur `PC-ADMIN`, et demandons la page avec un compte d'essai. L'option `-v` de `curl` montre tout ce qui part sur le câble :
+Installons-nous sur `PC-ADMIN`, et demandons la page avec un **faux** mot de passe (jamais le vrai dans une démonstration). Nous serons refusés, `401`, et c'est sans importance : ce qui nous intéresse, c'est ce qui voyage. L'option `-v` de `curl` montre tout ce qui part sur le câble :
 
 {{step:ch33-ecoute}}
 
@@ -110,7 +110,7 @@ Refaisons l'expérience du début, en HTTPS :
 Vous le voyez parce que vous êtes **dans** `curl`, à une extrémité du tuyau. Regardez ce qui vient avant : le nom de la version, `TLSv1.3`, et le certificat vérifié. Tout ce qui suit est parti chiffré. Quelqu'un posté sur le câble ne voit que des octets, une adresse, et le nom du serveur demandé.
 :::
 
-Au chapitre 22, nous avions éteint dans le registre les vieilles versions de TLS. Nous n'avions pas de site pour le vérifier. Maintenant, si. Et parce qu'un seul témoin ne suffit jamais, demandons à une autre machine, avec un autre outil. `openssl` est le couteau suisse des certificats ; il est installé sur `SRV-SAUVEGARDE` :
+Au chapitre 22, nous avions éteint dans le registre les vieilles versions de TLS. Nous l'avions vérifié sur l'administration à distance. Un site créé depuis obéit-il aussi ? Et parce qu'un seul témoin ne suffit jamais, demandons à une autre machine, avec un autre outil. `openssl` est le couteau suisse des certificats ; il est installé sur `SRV-SAUVEGARDE` :
 
 {{step:ch33-versions}}
 

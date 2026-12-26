@@ -1,6 +1,6 @@
 ## Un compte pour chacun
 
-L'hôtel a sa réception. Il lui manque des clients. Dans ce chapitre, Marie, Paul et Sophie reçoivent **un** compte, qui les suivra partout, et nous découvrons comment le serveur les reconnaît sans jamais voir passer leur mot de passe.
+L'hôtel a sa réception. Il lui manque des clients. Dans ce chapitre, Marie, Paul et Sophie reçoivent **un** compte, qui les suivra partout, et nous découvrons comment le serveur les reconnaît sans jamais voir passer leur mot de passe. (Oui, Paul est de retour : son nouvel employeur imprimait tout. Il tient maintenant l'accueil et les rendez-vous, plus la comptabilité.)
 
 ### Trois comptes, une bonne fois
 
@@ -34,7 +34,7 @@ Le groupe `SRV-ARPEGE\Comptables` date du chapitre 5. C'est un groupe **local** 
 {{step:ch28-ouvrir}}
 
 ::: info
-Dans une grande entreprise, on intercale un étage : le groupe **global** contient les gens (« la comptabilité »), un groupe **local** porte les droits (« modifier Compta »), et l'on met le premier dans le second. Cela s'appelle **AGDLP**. L'intérêt : quand la direction voudra lire les comptes, on ajoutera un groupe à un groupe, sans toucher aux dossiers. À trois employés, un étage suffit.
+Dans une grande entreprise, on intercale un étage : le groupe **global** contient les gens (« la comptabilité »), un groupe **local** porte les droits (« modifier Compta »), et l'on met le premier dans le second. Cela s'appelle **AGDLP**. L'intérêt : quand la direction voudra lire les comptes, on ajoutera un groupe à un groupe, sans toucher aux dossiers. À six personnes, un étage suffit.
 :::
 
 ### Kerberos, ou le ticket de cinéma
@@ -67,7 +67,7 @@ Le serveur a noté ces visites :
 
 {{step:ch28-ouvertures}}
 
-Les deux dernières ouvertures de session sont venues par `Kerberos`. Paul y est aussi : il s'est bien identifié, même si on ne lui a rien donné. Avant le domaine, vous auriez lu `NTLM` à cette place : l'ancien système, qui repose sur l'empreinte du mot de passe.
+Les deux dernières ouvertures de session sont venues par `Kerberos`. Paul y est aussi : il s'est bien identifié, même si on ne lui a rien donné. La troisième ligne, celle de `NTLM`, date d'avant le domaine : c'est l'ancien système, qui repose sur l'empreinte du mot de passe.
 
 ### Fermer les anciens comptes
 

@@ -1,6 +1,6 @@
 ## La fin d'un vieux mot de passe
 
-Vous souvenez-vous d'une réplique du chapitre 13 ? « Attendez, `Arpege2020` ? On ne l'avait pas changé, celui-là ? » Sur le serveur, si. Sur les postes, non. Le compte `Administrator` de `PC-ADMIN` et celui de `PC-COMPTA` ont toujours le même mot de passe, qui figure dans l'avant-propos de ce livre, première ligne de la liste des bêtises.
+Vous souvenez-vous d'une réplique du chapitre 13 ? « Attendez, `Arpege2020` ? On ne l'avait pas changé, celui-là ? » Sur le serveur, si. Sur les postes, non. Le compte `Administrator` de `PC-ADMIN` et celui de `PC-COMPTA` ont toujours le même mot de passe, qui figure dans l'avant-propos de ce livre, deuxième ligne de la liste des bêtises.
 
 Voyons ce que cela permet.
 
@@ -75,6 +75,8 @@ Les postes l'appliquent :
 {{step:ch30-appliquer}}
 
 Le journal de LAPS se lit de bas en haut : il commence (10003), rappelle sa politique (10021), dépose le nouveau mot de passe dans l'annuaire (10018), et **ensuite seulement** le met en place sur le compte (10020). L'ordre compte : dans l'autre sens, une coupure de réseau au mauvais moment laisserait un poste avec un mot de passe que personne ne connaît.
+
+Le poste d'administration suit le même chemin, sans attendre ses 90 minutes :
 
 {{step:ch30-appliquer-admin}}
 

@@ -161,7 +161,7 @@ import { VpnPhonebook, type PhonebookScope } from './windows/vpnPhonebook';
 import { RasDialer, type RasHost } from './windows/ras/RasDialer';
 import { runRasdial } from './windows/ras/rasdialCommand';
 import type { WinCommandContext, RouteEntry, TracerouteHop } from './windows/WinCommandExecutor';
-import type { WinFileCommandContext } from './windows/WinFileCommands';
+import type { CommandInput, WinFileCommandContext } from './windows/WinFileCommands';
 import { cmdCopy, cmdMove } from './windows/WinCopy';
 import { cmdXcopy } from './windows/WinXcopy';
 import { cmdRobocopy } from './windows/WinRobocopy';
@@ -190,6 +190,12 @@ import type { TranscriptPort } from './windows/TranscriptPort';
 import { WindowsShellSession } from './windows/shell/WindowsShellSession';
 import { WindowsUserManager, domainAccountNames, isSystemAccount, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
 import { WindowsSecurityAudit } from './windows/WindowsSecurityAudit';
+import { cmdNbtstat } from './windows/WinNbtstat';
+import type { NetbiosName } from '@/network/netbios/NetbiosNamePacket';
+import {
+  NETBIOS_NAME_PORT, NetbiosNameService, SUFFIX_DOMAIN_CONTROLLERS, SUFFIX_FILE_SERVER, SUFFIX_WORKSTATION, type NetbiosInterface,
+} from '@/network/netbios/NetbiosNameService';
+import { AD_WEB_SERVICES_PORT, closeOnUnreadableRequest, greetWithRpcOverHttp, KPASSWD_PORT, RPC_OVER_HTTP_ENDPOINT_MAPPER_PORT } from './windows/server/ad/domainControllerPorts';
 import { accountNameOf, principalKeyAmong, type PrincipalKey } from './windows/PrincipalName';
 import { createAuditIdentity, SYSTEM_SID, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
 import { NTLM_NETWORK_LOGON, type WindowsLogonDetails, type WindowsLogonFailureCause } from './windows/events';
@@ -218,7 +224,7 @@ import { cmdPing, pingExitCode, planWinPingStream } from './windows/WinPing';
 import { cmdArp } from './windows/WinArp';
 import { cmdGetmac } from './windows/WinGetmac';
 import { REMOTE_CAPABLE_COMMANDS, extractRemoteTarget, credentialWithoutComputer, invalidSyntax, type RemoteTarget } from './windows/WinRemoteTarget';
-import { findInvalidWindowsArgument, invalidArgumentError, SYSTEMINFO_SWITCHES } from './windows/WinSwitchGuard';
+import { findInvalidWindowsArgument, GPRESULT_SWITCHES, invalidArgumentError, SYSTEMINFO_SWITCHES } from './windows/WinSwitchGuard';
 import { cmdTracert, tracertHostOf, type TracertHost } from './windows/WinTracert';
 import { cmdRoute } from './windows/WinRoute';
 import { cmdWevtutil } from './windows/WinWevtutil';
@@ -302,10 +308,12 @@ import { peerLiveness } from '@/network/protocols/ssh/sessionLiveness';
 // eslint-disable-next-line no-restricted-imports
 import { EquipmentRegistry } from '../equipment/EquipmentRegistry';
 import type { EventLogEntry } from './windows/PSEventLogProvider';
-import { type DomainMembership, type DomainPrincipal, type DomainPrincipals, type DomainSession, DomainTokenIdentity, type GroupPolicyClientState, type WindowsDomainState, parseDomainQualifiedUser } from './windows/domain/DomainTypes';
+import { type DomainMembership, type DomainPrincipal, type DomainPrincipals, type DomainSession, DomainTokenIdentity, type GroupPolicyClientState, type GroupPolicySource, type WindowsDomainState, parseDomainQualifiedUser } from './windows/domain/DomainTypes';
 import { joinDomain, type DomainJoinResult } from './windows/domain/DomainJoinClient';
 import { expandTokenIdentity, logonDomainUser, lookupDomainSession, lookupDomainPrincipal } from './windows/domain/DomainLogonClient';
 import { pullGroupPolicy } from './windows/domain/GpoPullClient';
+import { renderGroupPolicyResult } from './windows/domain/GroupPolicyResultReport';
+import { domainRoleOf, osConfigurationName, type WindowsDomainRole } from './windows/domain/DomainRole';
 import { processLapsPolicy } from './windows/laps/LapsClient';
 import { LapsDirectory } from './windows/laps/LapsDirectory';
 import { httpCertificateBindings } from './windows/server/iis/HttpCertificateBinding';
@@ -327,7 +335,8 @@ import type { GpoSettings } from './windows/server/ad/AdTypes';
 import { normalisedPolicyKey } from './windows/server/ad/AdTypes';
 import { cmdNltest, cmdDcdiag, cmdKlist } from './windows/WinDomainDiag';
 import { discoverDc, readClientSiteName } from './windows/domain/DcHostnameDiscovery';
-import { listDomainControllers, readDomainAccount } from './windows/domain/MemberDirectoryQueries';
+import { directoryOfController, type DomainDirectory } from './windows/domain/DomainAccountQueries';
+import { listDomainControllers, openMemberDirectory, readDomainAccount } from './windows/domain/MemberDirectoryQueries';
 import { locateDomainController, type DnsRecordLookup } from './windows/domain/DcLocator';
 import { cmdRepadmin, type RepadminContext } from './windows/WinRepadmin';
 import { cmdDnscmd } from './windows/WinDnscmd';
@@ -347,7 +356,7 @@ import { NETWORK_LOGON, REMOTE_INTERACTIVE_LOGON, RdpServerHandler } from './win
 import { connectRdp, dialRdp, type RdpConnection, type RdpDialResult } from './windows/server/rdp/RdpClient';
 import type { RdpDesktop, RdpDesktopScreen } from './windows/server/rdp/RdpMessages';
 import { generateRsaKeyPair, type RsaKeyPair } from '@/crypto/rsa';
-import { WindowsPowerControl } from './windows/power/WindowsPowerControl';
+import { WindowsPowerControl, type PrivilegeExercise } from './windows/power/WindowsPowerControl';
 import { WindowsUpdateAgent } from './windows/updates/WindowsUpdateAgent';
 import { WSUS_PORT, WsusServerHandler } from './windows/server/wsus/WsusRole';
 import { LPD_PORT, LpdServerHandler } from './windows/server/print/LpdTransport';
@@ -1564,6 +1573,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       addresses: () => this.netbiosAddresses(),
       accept: () => (socket) => this.serveSmb(socket),
     });
+    this.servicePortProjection.declareEndpoint({
+      owner: { image: 'System' },
+      active: () => this.netbiosAddresses().length > 0,
+      endpoint: this.netbiosNames,
+    });
     this.servicePortProjection.declare({
       ports: () => this.winRmPorts('HTTP'),
       owner: { image: 'System' },
@@ -1591,6 +1605,27 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       owner: { image: 'lsass.exe' },
       active: () => this.isDomainController(),
       accept: () => (socket) => this.serveKdc(socket),
+    });
+    this.servicePortProjection.declare({
+      ports: [KPASSWD_PORT],
+      owner: { image: 'lsass.exe' },
+      active: () => this.isDomainController(),
+      accept: () => closeOnUnreadableRequest,
+      families: DUAL_STACK,
+    });
+    this.servicePortProjection.declare({
+      ports: [RPC_OVER_HTTP_ENDPOINT_MAPPER_PORT],
+      owner: { service: 'RpcSs' },
+      active: () => this.isDomainController() && this.svcMgr.isStarted('RpcSs'),
+      accept: () => greetWithRpcOverHttp,
+      families: DUAL_STACK,
+    });
+    this.servicePortProjection.declare({
+      ports: [AD_WEB_SERVICES_PORT],
+      owner: { service: 'ADWS' },
+      active: () => this.isDomainController() && this.svcMgr.isStarted('ADWS'),
+      accept: () => closeOnUnreadableRequest,
+      families: DUAL_STACK,
     });
     this.servicePortProjection.declare({
       ports: [AD_REPLICATION_PORT],
@@ -1798,11 +1833,39 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private _netbiosAddressesOff: (() => void) | null = null;
 
+  private readonly netbiosNames = new NetbiosNameService({
+    names: () => this.netbiosNameTable(),
+    interfaces: () => this.netbiosInterfaces(),
+    bind: (address, port, listener, { pid, processName }) => { this.udpBindAddress(address.toString(), port, listener, processName, undefined, { pid }); },
+    unbind: (address, port) => this.udpCloseAddress(address.toString(), port),
+    send: (from, to, port, payload) => { this.sendUdpDatagram(to, port, NETBIOS_NAME_PORT, payload, payload.length, { sourceIp: from }); },
+  });
+
+  private netbiosInterfaces(): NetbiosInterface[] {
+    return this.getPorts().flatMap((port): NetbiosInterface[] => {
+      const address = port.getIPAddress();
+      const mask = port.getSubnetMask();
+      const usable = !port.isCarrierless() && this.netbiosOptionOf(this.interfaceGuidOf(port.getName())) !== NETBIOS_DISABLED;
+      return usable && address !== null && mask !== null ? [{ address, broadcast: address.broadcastAddress(mask), mac: port.getMAC() }] : [];
+    });
+  }
+
   private netbiosAddresses(): string[] {
-    return this.getPorts()
-      .filter((port) => !port.isCarrierless() && this.netbiosOptionOf(this.interfaceGuidOf(port.getName())) !== NETBIOS_DISABLED)
-      .map((port) => port.getIPAddress()?.toString() ?? '')
-      .filter((address) => address !== '');
+    return this.netbiosInterfaces().map(({ address }) => address.toString());
+  }
+
+  private netbiosNameTable(): NetbiosName[] {
+    const domain = this.domainPrincipals()?.netbios ?? 'WORKGROUP';
+    return [
+      { name: this.hostname, suffix: SUFFIX_WORKSTATION, group: false },
+      { name: domain, suffix: SUFFIX_WORKSTATION, group: true },
+      ...(this.isDomainController() ? [{ name: domain, suffix: SUFFIX_DOMAIN_CONTROLLERS, group: true }] : []),
+      ...(this.svcMgr.isStarted('LanmanServer') ? [{ name: this.hostname, suffix: SUFFIX_FILE_SERVER, group: false }] : []),
+    ];
+  }
+
+  protected override boundAddressHearsBroadcasts(): boolean {
+    return true;
   }
 
   netbiosOptionOf(interfaceGuid: string): number {
@@ -2873,6 +2936,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       lastAppliedAt: this.gpoLastAppliedAt ? this.gpoLastAppliedAt.toISOString() : null,
       logonBanner: this.gpoLogonBanner ? { ...this.gpoLogonBanner } : null,
       startupScript: this.gpoStartupScript,
+      ...(this.gpoSource === null ? {} : { source: this.gpoSource }),
       signature: this.gpoLastSignature,
       refreshCycle: this.gpoRefreshCycle,
     };
@@ -2903,6 +2967,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.gpoLastAppliedAt = gp.lastAppliedAt ? new Date(gp.lastAppliedAt) : null;
     this.gpoLogonBanner = gp.logonBanner ? { ...gp.logonBanner } : null;
     this.gpoStartupScript = gp.startupScript;
+    this.gpoSource = gp.source ?? null;
     this.gpoLastSignature = gp.signature;
     this.gpoRefreshCycle = gp.refreshCycle;
   }
@@ -3063,7 +3128,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         if (cause === 'bad-password') ownDirectory.recordBadPasswordAttempt(sam);
         return { ok: false, sam, groups: [], authoritative: true, cause };
       }
-      ownDirectory.resetBadPasswordCount(sam);
+      ownDirectory.recordSuccessfulLogon(sam);
       return { ok: true, sam, groups: ownDirectory.groupsForUser(sam).map(g => g.name), authoritative: true };
     }
     if (!this.domainMembership) return null;
@@ -3400,6 +3465,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private lockedBy: string | null = null;
   private lockOrigin: 'user' | 'screensaver' | null = null;
   private gpoStartupScript: string | null = null;
+  private gpoSource: GroupPolicySource | null = null;
 
   private logonElevation: 'full' | 'filtered' | null = null;
   private elevationPrompt: ElevationPrompt | null = null;
@@ -3586,6 +3652,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       appliedGpoNames = rsop.appliedGpoNames;
       appliedUserGpoNames = rsop.appliedUserGpoNames;
       settings = rsop.settings;
+      this.gpoSource = {
+        ...localStore.policySubjects(this.getHostname(), userSam),
+        domainController: `${this.getHostname()}.${localStore.dnsName}`, site: localStore.siteForDc(this.getHostname()),
+      };
     } else {
       const result = pullGroupPolicy(this.getTcpStack(), this.domainMembership, this.getHostname(), userSam);
       if (!result.ok) {
@@ -3596,6 +3666,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       appliedGpoNames = result.appliedGpoNames;
       appliedUserGpoNames = result.appliedUserGpoNames;
       settings = result.settings;
+      this.gpoSource = result.source ?? null;
     }
     if (wantsComputer && settings.accountPolicy) this.accountsPolicy.applyGpoOverrides(settings.accountPolicy);
     if (wantsComputer && settings.logonBanner !== undefined) this.gpoLogonBanner = settings.logonBanner;
@@ -3717,41 +3788,36 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return { netbiosName: store.netbiosName, dcAddress: own };
   }
 
-  /** `gpresult /r` — RSoP summary text, matching the real tool's section layout. */
-  cmdGpresult(): string {
+  cmdGpresult(args: readonly string[] = []): string {
+    const invalid = findInvalidWindowsArgument(args, GPRESULT_SWITCHES);
+    if (invalid !== null) return invalidArgumentError('gpresult', invalid);
+    const asked = args[args.findIndex((arg) => arg.toLowerCase() === '/scope') + 1]?.toLowerCase();
+    const scope = asked === 'computer' || asked === 'user' ? asked : 'both';
     const domain = this.domainMembership ?? this.domainControllerIdentity();
     if (!domain) {
       return 'gpresult : The processing of Group Policy failed. This computer is not a member of a domain.';
     }
-    const lines: string[] = [
-      'Microsoft (R) Windows (R) Operating System Group Policy Result tool v2.0',
-      'Copyright (C) Microsoft Corp. 1981-2001',
-      '',
-      `RSOP data for ${this.domainSession?.sam === this.userMgr.currentUser ? domain.netbiosName : this.getHostname()}\\${this.userMgr.currentUser} on ${this.getHostname()} : Logging Mode`,
-      '-------------------------------------------------------------',
-      '',
-      'COMPUTER SETTINGS',
-      '------------------',
-      `    Last time Group Policy was applied: ${this.gpoLastAppliedAt ? `${this.gpoLastAppliedAt.toLocaleDateString('en-US', { timeZone: 'UTC' })} at ${this.gpoLastAppliedAt.toLocaleTimeString('en-US', { timeZone: 'UTC' })}` : 'N/A'}`,
-      `    Group Policy was applied from:      ${domain.dcAddress}`,
-      `    Domain Name:                        ${domain.netbiosName}`,
-      `    Domain Type:                        Windows Active Directory`,
-      '',
-      '    Applied Group Policy Objects',
-      '    -----------------------------',
-    ];
-    if (this.gpoAppliedNames.length === 0) lines.push('        N/A');
-    else for (const name of this.gpoAppliedNames) lines.push(`        ${name}`);
-    if (this.gpoLogonBanner) {
-      lines.push('', '    Legal Notice', '    ------------', `        Caption: ${this.gpoLogonBanner.title}`, `        Text:    ${this.gpoLogonBanner.text}`);
-    }
-    if (this.gpoStartupScript) {
-      lines.push('', '    Startup Scripts', '    ---------------', `        ${this.gpoStartupScript}`);
-    }
-    lines.push('', 'USER SETTINGS', '------------------', '', '    Applied Group Policy Objects', '    -----------------------------');
-    if (this.gpoAppliedUserNames.length === 0) lines.push('        N/A');
-    else for (const name of this.gpoAppliedUserNames) lines.push(`        ${name}`);
-    return lines.join('\n');
+    const user = this.userMgr.currentUser;
+    const applied = this.gpoLastAppliedAt;
+    return renderGroupPolicyResult({
+      scope, user, hostname: this.getHostname(),
+      domainUser: this.domainSession?.sam === user || (this.getDirectoryStore()?.policySubjects(this.getHostname(), user).userDn ?? null) !== null,
+      osConfiguration: osConfigurationName(this.domainRole()), osVersion: this.getIdentity().os.version,
+      profilePath: `C:\\Users\\${user}`, domainName: domain.netbiosName, fallbackController: domain.dcAddress, source: this.gpoSource,
+      lastApplied: applied ? `${applied.toLocaleDateString('en-US', { timeZone: 'UTC' })} at ${applied.toLocaleTimeString('en-US', { timeZone: 'UTC' })}` : 'N/A',
+      linkKbps: Math.max(0, ...this.getInterfaces().filter((port) => port.getIPAddress() !== null).map((port) => port.getNegotiatedSpeed() * 1000)),
+      policyValues: this.groupPolicySystemValues(), computerPolicies: this.gpoAppliedNames, userPolicies: this.gpoAppliedUserNames,
+      logonBanner: this.gpoLogonBanner, startupScript: this.gpoStartupScript,
+    });
+  }
+
+  domainRole(): WindowsDomainRole {
+    const store = this.getDirectoryStore();
+    const primary = store?.getDomainFsmoRoleOwner('PDCEmulator').toLowerCase() === this.getHostname().toLowerCase();
+    return domainRoleOf({
+      server: this.getIdentity().os.prettyName.includes('Server'), member: this.domainMembership !== null,
+      controller: store === null ? null : primary ? 'primary' : 'backup',
+    });
   }
 
   /** `net session` — inbound SMB sessions from other computers connected to shares on THIS device. */
@@ -5272,9 +5338,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this._scenarioStdin = text;
   }
 
-  private async readCommandInput(prompt: string, preceding?: string): Promise<string | null> {
+  private readonly askCommandInput: CommandInput = async (prompt, preceding, secret) => ({
+    answer: await this.readCommandInput(prompt, preceding, secret),
+    flushed: this._activeShellSession?.inputReader != null,
+  });
+
+  private async readCommandInput(prompt: string, preceding?: string, secret = false): Promise<string | null> {
     const reader = this._activeShellSession?.inputReader;
-    if (reader) return reader(prompt, preceding);
+    if (reader) return reader(prompt, preceding, secret);
     return this.takeScenarioInputLine();
   }
 
@@ -5721,7 +5792,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'rwinsta': return this.rdpCommand(ctx => cmdLogoff(ctx, args));
       case 'tsdiscon': return this.rdpCommand(ctx => cmdTsdiscon(ctx, args));
       case 'gpupdate': return this.cmdGpupdate(args);
-      case 'gpresult': return this.cmdGpresult();
+      case 'gpresult': return this.cmdGpresult(args);
       case 'dsregcmd': {
         const whfb = this.registry.getItemPropertyValues('HKLM\\SOFTWARE\\Policies\\Microsoft\\PassportForWork');
         const helloEnabledByPolicy = Number(whfb?.['Enabled'] ?? 0) === 1;
@@ -5907,10 +5978,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       setExitCode: (code: number) => { this.commandExitStatus = code; },
       inScript: this.runningInScript,
       timezone: this.identity.timezone,
-      ask: async (prompt: string, preceding?: string) => ({
-        answer: await this.readCommandInput(prompt, preceding),
-        flushed: this._activeShellSession?.inputReader != null,
-      }),
+      ask: this.askCommandInput,
       setEnv: (name: string, value: string) => this.setEnvVar(name, value),
       setCwd: (path: string) => this.changeCurrentDirectory(path),
       driveDirectory: (letter: string) => this.driveDirectory(letter),
@@ -6277,6 +6345,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       requestShareEnum: (targetIp: string, username: string, password: string) =>
         requestShareEnum({ tcpStack: this.getTcpStack(), targetIp, username, password, workstation: this.hostname, ntlmV1: sendsNtlmV1(this.registry) }),
       registerHostInDomainDns: () => this.registerHostInDomainDns(),
+      ask: this.askCommandInput,
       signedInIdentity: () => (this.domainSession
         ? `${this.domainSession.netbiosName}\\${this.domainSession.sam}`
         : this.userMgr.currentUser || 'Administrator'),
@@ -6519,6 +6588,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       hostname: this.hostname,
       isAdmin: this.userMgr.isCurrentUserAdmin(),
       os: this.getIdentity().os,
+      domainRole: this.domainRole(),
       bootedAt: () => this.getLifecycle().bootedAt() ?? null,
       installedUpdates: () => installedUpdates(this.registry),
       startupCommands: () => startupCommands(this.registry),
@@ -6747,27 +6817,55 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private netUserContext(): NetUserContext {
     return {
       hostname: this.hostname, userManager: this.userMgr, directoryStore: this.getDirectoryStore(), timezone: this.identity.timezone,
+      now: () => this.simulatedDate(),
+      domainName: () => this.domainMembership?.dnsName ?? 'WORKGROUP',
+      openDomainDirectory: () => this.openDomainDirectory(),
       promptedPassword: () => this.takeNetUserPassword(),
       enumerated: (kind, target) => this.announceGroupEnumeration(kind, target, 'C:\\Windows\\System32\\net1.exe'),
     };
   }
 
+  private openDomainDirectory(): DomainDirectory | null {
+    const store = this.getDirectoryStore();
+    if (store !== null) return directoryOfController(store, this.getHostname());
+    if (this.domainMembership === null) return null;
+    return openMemberDirectory(this.getTcpStack(), { computerName: this.getHostname(), membership: this.domainMembership });
+  }
+
   announceGroupEnumeration(kind: 'user-groups' | 'group-members', target: string, processName: string): void {
+    this.userMgr.recordGroupEnumeration(kind, target, this.runningPidOf(processName), processName);
+  }
+
+  private exercisePrivilege({ privilege, server, processName }: PrivilegeExercise): boolean {
+    const granted = this.currentAccessToken()?.privileges.some((held) => held.definition.name === privilege) ?? false;
+    this.getBus().publish({
+      topic: 'windows.privilege.used',
+      payload: { deviceId: this.id, privilege, server, actor: this.userMgr.currentUser, processId: this.runningPidOf(processName), processName, granted },
+    });
+    return granted;
+  }
+
+  private runningPidOf(processName: string): number {
     const image = processName.slice(processName.lastIndexOf('\\') + 1);
-    this.userMgr.recordGroupEnumeration(kind, target, this.procMgr.getProcessesByName(image)[0]?.pid ?? 0, processName);
+    const host = this.procMgr.getProcessesByName(image)[0]
+      ?? (image === 'pwsh.exe' ? this.procMgr.getProcessesByName('powershell.exe')[0] : undefined);
+    return host?.pid ?? 0;
+  }
+
+  changeSystemTime(epochMs: number, processName = POWERSHELL_HOST_APPLICATION): boolean {
+    if (!this.exercisePrivilege({ privilege: 'SeSystemtimePrivilege', server: 'Security', processName })) return false;
+    this.setSystemTime(epochMs, processName);
+    return true;
   }
 
   setSystemTime(epochMs: number, processName = POWERSHELL_HOST_APPLICATION): void {
     const previousMs = this.clockPort.wall();
     this.clockPort.set(epochMs);
-    const image = processName.slice(processName.lastIndexOf('\\') + 1);
-    const host = this.procMgr.getProcessesByName(image)[0]
-      ?? (image === 'pwsh.exe' ? this.procMgr.getProcessesByName('powershell.exe')[0] : undefined);
     this.getBus().publish({
       topic: 'windows.system.time-changed',
       payload: {
         deviceId: this.id, previousMs, newMs: this.clockPort.wall(), actor: this.userMgr.currentUser,
-        processId: host?.pid ?? 0, processName,
+        processId: this.runningPidOf(processName), processName,
       },
     });
   }
@@ -7171,7 +7269,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private cmdClock(): WinSys.SystemClockControl {
-    return { isAdmin: this.userMgr.isCurrentUserAdmin(), set: (epochMs) => this.setSystemTime(epochMs, 'C:\\Windows\\System32\\cmd.exe') };
+    return { set: (epochMs) => this.changeSystemTime(epochMs, 'C:\\Windows\\System32\\cmd.exe') };
   }
 
   private cmdDate(args: string[]): string {
@@ -7203,10 +7301,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private cmdNbtstat(args: string[]): string {
-    return WinSys.cmdNbtstat(this.buildSystemContext(), args, this.getPorts().filter((port) => !port.isCarrierless()).map((port) => {
-      const address = port.getIPAddress()?.toString() ?? '0.0.0.0';
-      return { name: this.adapterAlias(port.getName()), address, enabled: this.netbiosAddresses().includes(address) };
-    }), this.domainMembership?.netbiosName ?? 'WORKGROUP');
+    const interfaces = this.netbiosInterfaces();
+    return cmdNbtstat(args, {
+      adapters: this.getPorts().filter((port) => !port.isCarrierless()).map((port) => {
+        const address = port.getIPAddress()?.toString() ?? '0.0.0.0';
+        return { name: this.adapterAlias(port.getName()), address, netbios: interfaces.find((one) => one.address.toString() === address) ?? null };
+      }),
+      names: this.netbiosNameTable(),
+      service: this.netbiosNames,
+    });
   }
 
   private cmdWmic(args: string[]): string {
@@ -7738,6 +7841,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         site: store.siteForDc(this.getHostname()),
       }),
       clientSite: () => store.siteForIp(socket.remoteIp),
+      constructedAttributes: (entry, wanted) => store.constructedAttributes(entry, wanted),
       attributeAccess: (subject, dn, attribute, access) => new LapsDirectory(store).accessResult(subject, dn, attribute, access),
     }).register(socket);
   }
@@ -7979,7 +8083,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   readonly power: WindowsPowerControl = new WindowsPowerControl({
     computer: () => this.hostname.toUpperCase(),
     user: () => `${this.getEnvVars().get('USERDOMAIN') ?? this.hostname.toUpperCase()}\\${this.userMgr.currentUser}`,
-    holdsPrivilege: (name) => this.currentAccessToken()?.privileges.some((privilege) => privilege.definition.name === name) ?? false,
+    exercisePrivilege: (use) => this.exercisePrivilege(use),
     record: (eventId, message) => { this.eventLog.writeEventLog('System', 'User32', eventId, 'Information', message); },
     runRemote: (computer, line) => {
       const outcome = this.runRemoteCommand(computer, line);

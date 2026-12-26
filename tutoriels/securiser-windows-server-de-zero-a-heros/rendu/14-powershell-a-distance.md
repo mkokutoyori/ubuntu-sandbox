@@ -112,7 +112,7 @@ Mais par SSH, le même compte recevait un jeton complet ?
 
 Oui, et c'est toute la différence. OpenSSH ouvre lui-même la session, comme si vous étiez au clavier. WinRM reçoit une connexion réseau ordinaire, et la règle s'applique.
 
-Une valeur du registre lève cette protection. Pesons le pour et le contre avant d'y toucher :
+Une valeur du registre lève cette protection : c'est `LocalAccountTokenFilterPolicy`, celle que le chapitre 9 vous disait de laisser tranquille. Pesons le pour et le contre avant d'y toucher :
 
 | | Avec la protection | Sans la protection |
 |---|---|---|
@@ -244,7 +244,7 @@ Copier un fichier du serveur vers son poste, c'est aussi faire sortir une donné
 
 ### Se passer de la confiance aveugle
 
-`TrustedHosts` nous fait croire sur parole que `192.168.20.10` est bien notre serveur. Donnons-lui une vraie carte d'identité : un **certificat**. Nous le signons nous-mêmes, faute d'autorité pour l'instant :
+`TrustedHosts` nous fait croire sur parole que `192.168.20.10` est bien notre serveur. Donnons-lui une vraie carte d'identité : un **certificat**. D'ordinaire, un certificat est signé par une **autorité de certification**, un organisme auquel les deux machines font confiance. Faute d'en avoir une, nous le signons nous-mêmes :
 
 ```powershell
 PS C:\Users\Administrator> $cert = New-SelfSignedCertificate -DnsName SRV-ARPEGE -CertStoreLocation Cert:\LocalMachine\My
@@ -253,7 +253,7 @@ PS C:\Users\Administrator> $cert
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-39CBB4ACE149FAE3C05245E87E0B00C2127BD792  CN=SRV-ARPEGE        Server Authentication
+8B557B188D6CD4F7B3EB6DE742B00D4CFA33EDA8  CN=SRV-ARPEGE        Server Authentication
 PS C:\Users\Administrator> Export-Certificate -Cert $cert -FilePath C:\Users\adm-tech\winrm.cer
     Directory: C:\Users\adm-tech
 
@@ -314,7 +314,7 @@ PS C:\Windows\System32> Import-Certificate -FilePath C:\Users\User\winrm.cer -Ce
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-39CBB4ACE149FAE3C05245E87E0B00C2127BD792  CN=SRV-ARPEGE        Server Authentication
+8B557B188D6CD4F7B3EB6DE742B00D4CFA33EDA8  CN=SRV-ARPEGE        Server Authentication
 PS C:\Windows\System32> Add-Content C:\Windows\System32\drivers\etc\hosts "192.168.20.10 SRV-ARPEGE"
 PS C:\Windows\System32> Set-Item WSMan:\localhost\Client\TrustedHosts -Value "" -Force
 PS C:\Windows\System32> exit
@@ -344,7 +344,7 @@ Listener
     Hostname
     Enabled = true
     URLPrefix = wsman
-    CertificateThumbprint = 39CBB4ACE149FAE3C05245E87E0B00C2127BD792
+    CertificateThumbprint = 8B557B188D6CD4F7B3EB6DE742B00D4CFA33EDA8
     ListeningOn = 127.0.0.1, 192.168.20.10, ::1
 ```
 

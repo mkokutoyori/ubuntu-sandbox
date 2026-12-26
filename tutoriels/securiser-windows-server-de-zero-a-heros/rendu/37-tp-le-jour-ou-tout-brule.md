@@ -58,9 +58,9 @@ Vous êtes le technicien. Le patron est derrière vous. Dans l'ordre :
 PS C:\Users\Administrator> Get-ChildItem C:\Compta | Format-Table Name,Length,LastWriteTime
 Name              Length LastWriteTime
 ----              ------ -------------
-Archives                 1/13/2027 10:11:34 AM
-clients.csv.perdu 20     1/14/2027 10:11:37 AM
-LISEZ-MOI.txt     52     1/14/2027 10:11:37 AM
+Archives                 1/13/2027 10:11:23 AM
+clients.csv.perdu 20     1/14/2027 10:11:26 AM
+LISEZ-MOI.txt     52     1/14/2027 10:11:26 AM
 PS C:\Users\Administrator> Get-Content C:\Compta\LISEZ-MOI.txt,C:\Compta\clients.csv.perdu
 Vos fichiers sont illisibles. Ceci est un exercice.
 #### illisible ####
@@ -97,10 +97,10 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#description SRV-ARPEGE isole
 SW-SERVEURS(config-if)#shutdown
-*Jan 14 10:13:37.871: %LINK-5-CHANGED: Interface FastEthernet0/2, changed state to administratively down
-*Jan 14 10:13:37.871: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
+*Jan 14 10:13:26.488: %LINK-5-CHANGED: Interface FastEthernet0/2, changed state to administratively down
+*Jan 14 10:13:26.488: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
 SW-SERVEURS(config-if)#end
-*Jan 14 10:13:37.871: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 14 10:13:26.488: %SYS-5-CONFIG_I: Configured from console by console
 SW-SERVEURS#show interfaces FastEthernet0/2 status
 Port      Name               Status       Vlan       Duplex  Speed Type
 Fa0/2     SRV-ARPEGE isole   disabled     1            auto   auto 10/100BaseTX
@@ -139,7 +139,7 @@ On n'interroge pas le serveur : on lit la copie de ses journaux, partie avant la
 
 ```console
 root@srv-sauvegarde:/srv/copies/2027-01-14# grep ' 4688 ' /var/log/distants/192.168.20.10.log | grep 'vssadmin.exe' | grep delete | tail -n 1 | grep -oE '^[^ ]+|Account Name: [^ ]+|Process Command Line: .* Token' | sed 's/<109>1 //; s/ Token//'
-2027-01-14T10:11:37+00:00
+2027-01-14T10:11:26+00:00
 Account Name: Administrator
 Account Name: -
 Process Command Line: "C:\Windows\System32\vssadmin.exe" delete shadows /all /quiet
@@ -147,7 +147,7 @@ Process Command Line: "C:\Windows\System32\vssadmin.exe" delete shadows /all /qu
 
 ```console
 root@srv-sauvegarde:/srv/copies/2027-01-14# grep ' 4663 ' /var/log/distants/192.168.20.10.log | grep 'Compta.*clients.csv' | grep WriteData | tail -n 1 | cut -d ' ' -f 1-4
-2027-01-14T10:11:37+00:00 SRV-ARPEGE 5649 4663
+2027-01-14T10:11:26+00:00 SRV-ARPEGE 5649 4663
 ```
 
 Une heure, un compte, une ligne de commande. Il ne s'agit pas d'accuser une personne, vous connaissez la règle depuis le chapitre 26 : le journal nomme un **compte**. La session restée ouverte, voilà la vraie cause.
@@ -156,7 +156,7 @@ Reste à savoir si l'intrus a laissé de quoi revenir. Sur la console du serveur
 
 ```powershell
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 01/14/2027 10:13:37
+Controle du 01/14/2027 10:13:26
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 1 jour(s)
@@ -166,8 +166,8 @@ Ports modifies        :
 Regles modifiees      :
 Demarrage auto        :
 Audit modifie         :
-Echecs de connexion   : 1 en 24 h
-Journal efface        : 1 fois
+Echecs de connexion   : 0 en 24 h
+Journal efface        : 0 fois
 Dernier envoi         : il y a 1 minute(s)
 PS C:\Users\Administrator> Get-LocalGroupMember Administrators | Format-Table Name
 Name
@@ -197,7 +197,7 @@ La dernière copie du coffre est de la nuit, les dégâts sont du matin : elle e
 
 #### 6. Restaurer sur un îlot
 
-Il faut que le serveur parle au coffre, et à personne d'autre. On coupe la montée vers le routeur et on rallume la prise du serveur : les deux machines se retrouvent sur une île.
+Il faut que le serveur parle au coffre, mais ni aux postes, ni à Internet. On coupe la montée vers le routeur et on rallume la prise du serveur : les deux machines se retrouvent sur une île. Le contrôleur de domaine, sur `Fa0/4`, y reste avec elles : sans lui, le serveur ne saurait plus mettre un nom sur les comptes `ARPEGE\…`. Si vous aviez un doute sur lui aussi, il faudrait couper sa prise.
 
 ```ios
 SW-SERVEURS#enable
@@ -205,14 +205,14 @@ SW-SERVEURS#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/1
 SW-SERVEURS(config-if)#shutdown
-*Jan 14 10:13:37.921: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
-*Jan 14 10:13:37.921: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
+*Jan 14 10:13:26.539: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
+*Jan 14 10:13:26.539: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
 SW-SERVEURS(config-if)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#no shutdown
-*Jan 14 10:13:37.921: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
-*Jan 14 10:13:37.921: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
+*Jan 14 10:13:26.539: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
+*Jan 14 10:13:26.539: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
 SW-SERVEURS(config-if)#end
-*Jan 14 10:13:37.921: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 14 10:13:26.539: %SYS-5-CONFIG_I: Configured from console by console
 SW-SERVEURS#show interfaces status | exclude notconnect
 Port      Name               Status       Vlan       Duplex  Speed Type
 Fa0/1                        disabled     1            auto   auto 10/100BaseTX
@@ -235,9 +235,9 @@ dr-xr-xr-x 5 retour retour 4096 Jan 14 10:13 SRV-ARPEGE
 
 ```powershell
 PS C:\Users\Administrator> scp -r retour@192.168.20.20:SRV-ARPEGE D:\WindowsImageBackup\
-204f61ba-5abb-425a-9a77-a4d5fd3294a4.vhdx    100%   44KB  43.6KB/s   00:00
+4e7c7697-2b1e-4a28-b921-f4291d108c5f.vhdx    100%   44KB  43.6KB/s   00:00
 SystemState.xml                              100%   72KB  72.3KB/s   00:00
-0c45e151-3a82-4435-8cf0-b6fa1b01edf1.vhdx    100%   44KB  43.7KB/s   00:00
+53c579cc-c46a-4942-a266-fc49c8fda90f.vhdx    100%   44KB  43.7KB/s   00:00
 SystemState.xml                              100%   73KB  72.7KB/s   00:00
 GlobalCatalog                                100%  697     0.7KB/s   00:00
 PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
@@ -248,13 +248,13 @@ Backup time: 1/13/2027 10:11 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/13/2027-10:11
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {72b2884c-8177-4240-a4c9-cebb99ef41a2}
+Snapshot ID: {2d80d5ab-77eb-41eb-967d-bb72dbbe1f10}
 
 Backup time: 1/14/2027 1:00 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/14/2027-01:00
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {33718244-0812-405f-b96a-385f2a45f46f}
+Snapshot ID: {f11304dd-c71d-4ea5-b724-84a722097ab7}
 ```
 
 ```powershell
@@ -308,7 +308,7 @@ vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
 Successfully created shadow copy for 'C:\'
-    Shadow Copy ID: {3ac0096a-a5e6-4341-8ae1-dd976370c4e5}
+    Shadow Copy ID: {9bdc8962-7741-4b26-9bf8-787fd9ae4765}
     Shadow Copy Volume Name: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy5
 ```
 
@@ -318,7 +318,7 @@ userdel: retour mail spool (/var/mail/retour) not found
 root@srv-sauvegarde:/srv/copies/2027-01-14# id retour
 id: ‘retour’: no such user
 root@srv-sauvegarde:/srv/copies/2027-01-14# copier-arpege | tail -n 1
-getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 1045 as SRV-ARPEGE/Catalog/GlobalCatalog (1020.4 KiloBytes/sec) (average 117154.9 KiloBytes/sec)
+getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 1045 as SRV-ARPEGE/Catalog/GlobalCatalog (10450000.0 KiloBytes/sec) (average 351464.8 KiloBytes/sec)
 root@srv-sauvegarde:/srv/copies/2027-01-14# du -sh /srv/copies/*
 144K	/srv/copies/2027-01-13
 396K	/srv/copies/2027-01-14
@@ -332,12 +332,12 @@ SW-SERVEURS#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/1
 SW-SERVEURS(config-if)#no shutdown
-*Jan 14 10:13:38.118: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
-*Jan 14 10:13:38.118: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
+*Jan 14 10:13:26.736: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
+*Jan 14 10:13:26.736: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
 SW-SERVEURS(config-if)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#no description
 SW-SERVEURS(config-if)#end
-*Jan 14 10:13:38.118: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 14 10:13:26.736: %SYS-5-CONFIG_I: Configured from console by console
 SW-SERVEURS#show interfaces status | exclude notconnect
 Port      Name               Status       Vlan       Duplex  Speed Type
 Fa0/1                        connected    1          a-full  a-100 10/100BaseTX
@@ -390,7 +390,7 @@ Une fois tout le monde au travail, on se remet à table, sans chercher de coupab
 
 ### Et maintenant ?
 
-Rappelez-vous le premier chapitre. Un serveur que tout le monde ouvrait avec `Arpege2020`, un pirate qui voyait cinq portes béantes, un compte oublié qui commandait tout. Le patron disait : « Il marche très bien, on n'y touche pas. »
+Rappelez-vous le premier chapitre. Un administrateur dont le mot de passe était `Arpege2020`, un pirate qui voyait cinq portes béantes, un compte oublié qui commandait tout. Et personne n'y touchait, puisqu'il marchait.
 
 Vous savez aujourd'hui :
 
@@ -410,7 +410,7 @@ Marie vous a apporté un café. Avec trois sucres, cette fois : elle a changé d
 - Un rançongiciel détruit d'abord les copies qu'il peut atteindre. Celle qui sauve est celle qu'il **ne peut pas** atteindre.
 - On enquête sur les journaux distants, jamais sur ceux de la machine touchée.
 - On restaure les données récentes et un système **antérieur à l'intrusion** ; au moindre doute, on réinstalle.
-- On restaure sur un îlot : le serveur et le coffre, personne d'autre.
+- On restaure sur un îlot : le serveur et le coffre, loin des postes et d'Internet.
 - On ne paie pas. On prévient, on porte plainte, on écrit ce qui s'est passé.
 - La sécurité ne promet pas qu'il n'arrivera rien. Elle promet qu'on s'en relèvera.
 :::

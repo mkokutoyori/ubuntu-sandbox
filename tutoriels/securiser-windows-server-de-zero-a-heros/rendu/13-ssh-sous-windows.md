@@ -65,7 +65,7 @@ Le port de SSH est le **22**. La règle ne précise aucune adresse : tout le mon
 
 ### À qui parlons-nous ?
 
-Vous vous rappelez le chapitre 1 : tout ce qui traverse le réseau peut être intercepté. Avant de donner un mot de passe à un serveur, il faut donc être sûr que c'est le bon. Pour cela, chaque serveur SSH fabrique à son premier démarrage une **clé d'hôte**, sa carte d'identité. Elle est longue ; on en compare un résumé, l'**empreinte**. Lisons-la sur la console du serveur, là où personne ne peut nous mentir :
+Vous vous rappelez le chapitre 8 : ce qui traverse le réseau peut être intercepté. Avant de donner un mot de passe à un serveur, il faut donc être sûr que c'est le bon. Pour cela, chaque serveur SSH fabrique à son premier démarrage une **clé d'hôte**, sa carte d'identité. Elle est longue ; on en compare un résumé, l'**empreinte**. Lisons-la sur la console du serveur, là où personne ne peut nous mentir :
 
 ```powershell
 PS C:\Users\Administrator> ssh-keygen -lf C:\ProgramData\ssh\ssh_host_ed25519_key.pub
@@ -92,7 +92,7 @@ SSH ne connaît pas encore ce serveur, et il nous demande si l'empreinte est la 
 Presque tout le monde répond `yes` sans regarder. C'est pourtant la seule question qui vous protège d'un pirate placé entre vous et le serveur. Si l'empreinte ne correspond pas, on répond `no` et on cherche pourquoi.
 :::
 
-Nous voilà dans l'invite de commandes `cmd` du serveur. Regardons qui nous sommes, puis repartons :
+Nous voilà dans l'invite de commandes `cmd` du serveur. Regardons qui nous sommes, puis repartons (`findstr` est le `Select-String` de `cmd` : il ne garde que les lignes qui contiennent un mot) :
 
 ```powershell
 C:\Users\adm-tech>hostname
@@ -133,18 +133,18 @@ Enter same passphrase again:
 Your identification has been saved in C:\Users\User/.ssh/id_ed25519
 Your public key has been saved in C:\Users\User/.ssh/id_ed25519.pub
 The key fingerprint is:
-SHA256:E9L6bhnmamE18Uik8sxkGilA4a6UpilyJ14Pb6yutUo user@PC-ADMIN
+SHA256:uovvWUzTvPa6ZKEFw7pX0esSQUA8iIHlr+b96ozmZ/o user@PC-ADMIN
 The key's randomart image is:
 +--[ED25519 256]--+
-|oo.    ..        |
-|..   . oo        |
-| .. + =.o+       |
-|. .. X o+..      |
-| =  . =.S.       |
-|=.    o.o.       |
-|* E =o +.o       |
-|o+ = =+.+        |
-|  +++++o.        |
+|   ooo +o..      |
+|  ... ..o. .     |
+|    .   +.o .    |
+|     . . = o .   |
+|      o S B .    |
+|     . = = =     |
+|    o o = * .    |
+|   o.=o= + o     |
+|   o*OE+. oo.    |
 +----[SHA256]-----+
 ```
 
@@ -162,7 +162,7 @@ id_ed25519        444
 id_ed25519.pub     95
 known_hosts        95
 PS C:\Users\User> Get-Content C:\Users\User\.ssh\id_ed25519.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIBJ2dU1Da5OaWreWkMLctpjqIz+LMqWi/suJ0yMYwQ9 user@PC-ADMIN
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH2qGoJQvh22p4dNM7LqZ7sBeD4doYNZaMpDFG3qla6Z user@PC-ADMIN
 ```
 
 Le fichier sans extension est la clé privée : on ne la copie pas, on ne l'envoie pas, on ne la montre pas. Le fichier `.pub` est la clé publique. C'est lui que nous allons porter sur le serveur, avec `scp`, la commande de copie de SSH :
@@ -269,7 +269,7 @@ Identity added: C:\Users\User/.ssh/id_ed25519 (user@PC-ADMIN)
 
 ```powershell
 PS C:\Users\User> ssh-add -l
-256 SHA256:E9L6bhnmamE18Uik8sxkGilA4a6UpilyJ14Pb6yutUo user@PC-ADMIN (ED25519)
+256 SHA256:uovvWUzTvPa6ZKEFw7pX0esSQUA8iIHlr+b96ozmZ/o user@PC-ADMIN (ED25519)
 PS C:\Users\User> ssh adm-tech@192.168.20.10 hostname
 SRV-ARPEGE
 ```
@@ -319,7 +319,7 @@ Status   Name               DisplayName
 Running  sshd               OpenSSH SSH Server
 ```
 
-Avant de crier victoire, le réflexe de tout administrateur : vérifier qu'il peut **encore entrer**.
+Avant de crier victoire, le réflexe de tout administrateur : vérifier qu'il peut **encore entrer**, et garder sa console ouverte sur le serveur tant que l'essai n'a pas réussi.
 
 ```powershell
 PS C:\Users\User> ssh adm-tech@192.168.20.10 hostname
@@ -351,11 +351,11 @@ SSH tient son propre journal, `OpenSSH/Operational` :
 
 ```powershell
 PS C:\Users\Administrator> Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 30 | Where-Object Message -match "203.0.113.66|Accepted" | Select-Object -First 5 -ExpandProperty Message
-sshd: Connection closed by invalid user marie 203.0.113.66 port 45306 [preauth]
+sshd: Connection closed by invalid user marie 203.0.113.66 port 59232 [preauth]
 sshd: User marie from 203.0.113.66 not allowed because none of user's groups are listed in AllowGroups
-sshd: Connection closed by authenticating user adm-tech 203.0.113.66 port 45298 [preauth]
-sshd: Connection closed by 203.0.113.66 port 45290
-sshd: Connection closed by 203.0.113.66 port 45276
+sshd: Connection closed by authenticating user adm-tech 203.0.113.66 port 59226 [preauth]
+sshd: Connection closed by 203.0.113.66 port 59222
+sshd: Connection closed by 203.0.113.66 port 59218
 ```
 
 La réponse faite au pirate est la même pour Marie et pour `adm-tech` ; la vraie raison n'est écrite que dans le journal. C'est voulu : on n'explique pas à un inconnu pourquoi il n'entre pas.

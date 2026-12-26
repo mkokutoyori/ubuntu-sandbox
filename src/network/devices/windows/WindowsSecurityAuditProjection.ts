@@ -14,8 +14,10 @@ import type { WindowsSecurityAudit, FirewallStartProfile } from './WindowsSecuri
 import { nextLogonId } from './WindowsSecurityAudit';
 import { BOOT_PRIVILEGE_LIST } from './PSEventLogProvider';
 import type { WindowsAuditPolicy } from './WindowsAuditPolicy';
+import { privilegeUseSubcategory } from './security/UserRights';
 import type {
   WindowsDeviceRef,
+  WindowsPrivilegeUsedPayload,
   WindowsAccountChangedPayload,
   WindowsServiceEventPayload,
   WindowsLogonEventPayload,
@@ -82,6 +84,7 @@ export class WindowsSecurityAuditProjection {
       bus.subscribe('windows.service.account-changed', (e) => this.onServiceAccountChanged(e.payload)),
       bus.subscribe('windows.filesystem.acl-changed', (e) => this.onAclChanged(e.payload)),
       bus.subscribe('windows.service.created', (e) => this.onServiceCreated(e.payload)),
+      bus.subscribe('windows.privilege.used', (e) => this.onPrivilegeUsed(e.payload)),
       bus.subscribe('windows.system.time-changed', (e) => this.onSystemTimeChanged(e.payload)),
       bus.subscribe('windows.service.started', (e) => this.onServiceStarted(e.payload)),
       bus.subscribe('windows.firewall.rule-changed', (e) => this.onFirewallRuleChanged(e.payload)),
@@ -93,6 +96,11 @@ export class WindowsSecurityAuditProjection {
 
   private gated(subcategory: string, kind: 'success' | 'failure'): boolean {
     return this.auditPolicy ? this.auditPolicy.isEnabled(subcategory, kind) : true;
+  }
+
+  private onPrivilegeUsed(p: WindowsPrivilegeUsedPayload): void {
+    if (p.deviceId !== this.deviceId || !this.gated(privilegeUseSubcategory(p.privilege), p.granted ? 'success' : 'failure')) return;
+    this.audit.privilegedServiceCalled(p);
   }
 
   private onSystemTimeChanged(p: WindowsSystemTimeChangedPayload): void {

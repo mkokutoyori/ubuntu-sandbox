@@ -68,7 +68,7 @@ describe('le squelette complet du tutoriel est accepte et relu', () => {
     expect(refuse(sortie), sortie).toBe(false);
 
     const vue = await r.executeCommand('show access-lists');
-    expect(vue).toContain('30 permit tcp 192.168.10.0 0.0.0.255 host 192.168.30.10 eq 80 log');
+    expect(vue).toContain('30 permit tcp 192.168.10.0 0.0.0.255 host 192.168.30.10 eq www log');
   });
 
   it('le NUMERO DE SEQUENCE ecrit est celui qui est rendu', async () => {
@@ -201,7 +201,7 @@ describe('3. les quatre formes d une adresse', () => {
     );
     const cfg = await r.executeCommand('show running-config');
     expect(cfg).toContain('object-group network SERVEURS-WEB');
-    expect(cfg).toContain('permit tcp any object-group SERVEURS-WEB eq 80');
+    expect(cfg).toContain('permit tcp any object-group SERVEURS-WEB eq www');
   });
 
   it('`show object-group` relit le groupe declare', async () => {
@@ -216,19 +216,19 @@ describe('3. les quatre formes d une adresse', () => {
 // ─── 4. Les formes d'ecriture d'un port ───────────────────────────
 
 const OPERATEURS_DE_PORT: ReadonlyArray<readonly [string, string]> = [
-  ['eq 80', 'eq'],
-  ['neq 22', 'neq'],
-  ['lt 1024', 'lt'],
-  ['gt 1023', 'gt'],
-  ['range 20 21', 'range'],
+  ['eq 80', 'eq www'],
+  ['neq 22', 'neq 22'],
+  ['lt 1024', 'lt 1024'],
+  ['gt 1023', 'gt 1023'],
+  ['range 20 21', 'range ftp-data ftp'],
 ];
 
 describe('4. les cinq operateurs de port', () => {
-  it.each(OPERATEURS_DE_PORT)('`%s` est accepte en TCP', async (forme) => {
+  it.each(OPERATEURS_DE_PORT)('`%s` est accepte en TCP', async (forme, affichee) => {
     const r = await routeur();
     const sortie = await enConfig(r, `access-list 100 permit tcp any any ${forme}`);
     expect(refuse(sortie), sortie).toBe(false);
-    expect(await r.executeCommand('show access-lists 100')).toContain(forme);
+    expect(await r.executeCommand('show access-lists 100')).toContain(affichee);
   });
 
   it.each(OPERATEURS_DE_PORT)('`%s` est accepte en UDP', async (forme) => {
@@ -259,8 +259,8 @@ describe('4. les cinq operateurs de port', () => {
       'exit');
     const vue = await r.executeCommand('show access-lists POSITION');
     // Deux lignes DIFFERENTES : port source puis port destination.
-    expect(vue).toContain('permit tcp any eq 179 host 10.0.0.1');
-    expect(vue).toContain('permit tcp any host 10.0.0.1 eq 179');
+    expect(vue).toContain('permit tcp any eq bgp host 10.0.0.1');
+    expect(vue).toContain('permit tcp any host 10.0.0.1 eq bgp');
   });
 
   it('les deux positions ne filtrent PAS la meme chose', async () => {
