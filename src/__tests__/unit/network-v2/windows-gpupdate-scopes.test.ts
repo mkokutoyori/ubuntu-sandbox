@@ -21,13 +21,15 @@ import { ROOT, POSTES, joinIn, lab, resetGpoWorld, run, type Lab } from './gpoLa
 
 beforeEach(resetGpoWorld);
 
-async function labWithBothScopes(): Promise<Lab> {
+async function labWithBothScopes(toolCommand?: string): Promise<Lab> {
   const l = await lab();
   await run(l.dc, 'New-GPO -Name "Scopes"');
   await run(l.dc, 'Set-GPRegistryValue -Name "Scopes" -Key "HKLM\\SOFTWARE\\Policies\\Lab" -ValueName Mode -Type String -Value "machine"');
   await run(l.dc, 'Set-GPRegistryValue -Name "Scopes" -Key "HKCU\\SOFTWARE\\Policies\\Lab" -ValueName UserMode -Type String -Value "user"');
   await run(l.dc, `New-GPLink -Name "Scopes" -Target "${ROOT}"`);
+  if (toolCommand !== undefined) await run(l.client, toolCommand);
   await joinIn(l, POSTES);
+  expect(l.client.logonDomain('CORP\\Administrator', 'P@ssw0rd!').ok).toBe(true);
   return l;
 }
 
@@ -87,9 +89,8 @@ describe('gpupdate — cibles et options', () => {
   });
 
   it('Invoke-GPUpdate -Target Computer -RandomDelayInMinutes 0 applique tout de suite', async () => {
-    const l = await labWithBothScopes();
+    const l = await labWithBothScopes(RSAT_GP);
     const before = l.client.simulatedDate().getTime();
-    await run(l.client, RSAT_GP);
     await run(l.client, 'Invoke-GPUpdate -Target Computer -RandomDelayInMinutes 0');
     expect(l.client.simulatedDate().getTime() - before).toBeLessThan(1000);
     expect(await machineValue(l)).toMatch(/machine/);
@@ -97,9 +98,8 @@ describe('gpupdate — cibles et options', () => {
   });
 
   it('Invoke-GPUpdate laisse par défaut jusqu à 10 minutes s écouler avant d appliquer', async () => {
-    const l = await labWithBothScopes();
+    const l = await labWithBothScopes(RSAT_GP);
     const before = l.client.simulatedDate().getTime();
-    await run(l.client, RSAT_GP);
     await run(l.client, 'Invoke-GPUpdate -Force');
     const elapsed = l.client.simulatedDate().getTime() - before;
     expect(elapsed).toBeLessThanOrEqual(10 * 60_000 + 1000);
@@ -108,9 +108,8 @@ describe('gpupdate — cibles et options', () => {
   });
 
   it('un délai aléatoire borné : -RandomDelayInMinutes 3 ne dépasse pas 3 minutes', async () => {
-    const l = await labWithBothScopes();
+    const l = await labWithBothScopes(RSAT_GP);
     const before = l.client.simulatedDate().getTime();
-    await run(l.client, RSAT_GP);
     await run(l.client, 'Invoke-GPUpdate -RandomDelayInMinutes 3');
     expect(l.client.simulatedDate().getTime() - before).toBeLessThanOrEqual(3 * 60_000 + 1000);
   });
