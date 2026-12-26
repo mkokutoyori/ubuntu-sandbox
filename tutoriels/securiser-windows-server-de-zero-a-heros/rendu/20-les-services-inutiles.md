@@ -414,7 +414,7 @@ L'événement **7045** est écrit chaque fois qu'un service est créé, avec son
 
 ### Désinstaller plutôt que désactiver
 
-Après réflexion, le cabinet garde sa sauvegarde actuelle. Que faire de `CopieNuit` ? Le mettre en `Disabled` serait dommage : un programme qui reste sur le disque vieillit sans mises à jour, et quelqu'un le rallumera. La désactivation convient aux services **de Windows**, qu'on ne peut pas retirer. Les autres, on les enlève :
+Après réflexion, le cabinet ne gardera pas ce logiciel : nous fabriquerons nous-mêmes les copies, au chapitre 35. Que faire de `CopieNuit` ? Le mettre en `Disabled` serait dommage : un programme qui reste sur le disque vieillit sans mises à jour, et quelqu'un le rallumera. La désactivation convient aux services **de Windows**, qu'on ne peut pas retirer. Les autres, on les enlève :
 
 ```powershell
 PS C:\Users\julien> Stop-Service CopieNuit
