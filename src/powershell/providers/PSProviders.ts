@@ -299,7 +299,7 @@ export interface ISmbProvider {
 export interface AdUserInfo {
   guid: string; commonName: string; memberOfDns: string[];
   sam: string; upn: string; dn: string; sid: string; enabled: boolean; memberOf: string[]; fullName: string;
-  department: string; title: string; emailAddress: string; passwordLastSet: string; passwordNeverExpires: boolean;
+  department: string; title: string; emailAddress: string; passwordLastSet: Date | null; passwordNeverExpires: boolean;
   servicePrincipalNames: string[];
   properties: Record<string, string>;
   flags: Record<string, boolean>;
@@ -543,7 +543,7 @@ export interface AdKdsRootKeyInfo { keyId: string; effectiveTime: string }
 export interface AdServiceAccountInfo {
   sam: string; dn: string; dnsHostName: string; description: string; isGroupManaged: boolean;
   principalsAllowed: string[]; managedPasswordIntervalDays: number; hostComputerDn: string;
-  servicePrincipalNames: string[]; passwordLastSet: string;
+  servicePrincipalNames: string[]; passwordLastSet: Date | null;
 }
 
 export interface AdPasswordPolicyInfo {

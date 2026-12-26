@@ -118,8 +118,12 @@ export function isCannotChangePasswordAce(ace: { rights: string; accessControlTy
 
 export const NEVER_EXPIRES = '9223372036854775807';
 
+export function fileTimeValue(date: Date): string {
+  return String(toFileTime(date));
+}
+
 export function accountExpiresValue(date: Date | null): string {
-  return date === null ? NEVER_EXPIRES : String(toFileTime(date));
+  return date === null ? NEVER_EXPIRES : fileTimeValue(date);
 }
 
 export function accountExpiresDate(raw: string): Date | null {
@@ -132,7 +136,16 @@ export function fileTimeInstant(raw: string): Date | null {
 
 export const LOGON_TIME_SYNC_INTERVAL_DAYS = 14;
 
-export function passwordExpiryInstant(passwordLastSet: string, neverExpires: boolean, maximumAgeDays: number): Date | null {
-  if (neverExpires || maximumAgeDays <= 0 || passwordLastSet === '') return null;
-  return new Date((passwordLastSet === '0' ? 0 : new Date(passwordLastSet).getTime()) + maximumAgeDays * 86_400_000);
+export function passwordExpiryInstant(passwordLastSet: Date | null, neverExpires: boolean, maximumAgeDays: number): Date | null {
+  if (neverExpires || maximumAgeDays <= 0 || passwordLastSet === null) return null;
+  return new Date(passwordLastSet.getTime() + maximumAgeDays * 86_400_000);
+}
+
+const STORED_INSTANTS: ReadonlySet<string> = new Set(['pwdlastset', 'badpasswordtime', 'lockouttime']);
+const UNIX_MILLISECONDS = /^\d{12,14}$/;
+
+export function withFileTimeInstants(attributes: Record<string, string[]>): Record<string, string[]> {
+  return Object.fromEntries(Object.entries(attributes).map(([type, values]) => [type, !STORED_INSTANTS.has(type.toLowerCase()) ? values
+    : values.map(value => (UNIX_MILLISECONDS.test(value) ? fileTimeValue(new Date(Number(value)))
+      : value.includes('T') ? fileTimeValue(new Date(value)) : value))]));
 }
