@@ -110,6 +110,6 @@ export class UnitRelations {
       this.link(id, 'After', 'systemd-tmpfiles-setup.service');
     }
     if ([settings.text('StandardOutput', 'journal'), settings.text('StandardError')].some((stream) => LOGGED_OUTPUT.test(stream))) this.link(id, 'After', 'systemd-journald.socket');
-    if (settings.has('BusName')) this.requireAfter(id, 'dbus.socket');
+    if (settings.has('BusName') && settings.text('Type', 'dbus') === 'dbus') this.requireAfter(id, 'dbus.socket');
   }
 }
