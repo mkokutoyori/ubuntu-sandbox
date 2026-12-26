@@ -22,7 +22,7 @@ D'abord, la confiance. Le certificat de l'autorité, et son empreinte, que Yanni
 ```console
 root@nomade-lnx:~# curl -s ftp://yannick:Froment1902@203.0.113.22/moulins-ca.crt -o /etc/ipsec.d/cacerts/moulins-ca.crt
 root@nomade-lnx:~# openssl x509 -in /etc/ipsec.d/cacerts/moulins-ca.crt -noout -fingerprint -sha1
-sha1 Fingerprint=57:D6:7C:9D:59:61:60:F6:61:70:14:5D:20:FA:ED:6F:26:30:80:DA
+sha1 Fingerprint=E6:06:55:B7:53:E6:C4:6D:E9:C8:0B:CD:8E:F7:16:8C:89:62:CB:52
 ```
 
 Le dossier est celui du chapitre 18 : `/etc/ipsec.d/cacerts`. strongSwan y cherche les autorités auxquelles il a le droit de croire.
@@ -89,12 +89,12 @@ EAP method EAP_MSCHAPV2 succeeded, MSK established
 authentication of '192.168.1.21' (myself) with EAP
 authentication of 'C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2' with EAP successful
 IKE_SA moulins[1] established between 192.168.1.21[192.168.1.21]...203.0.113.2[C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2]
-scheduling reauthentication in 9851s
-maximum IKE_SA lifetime 10391s
+scheduling reauthentication in 10193s
+maximum IKE_SA lifetime 10733s
 installing DNS server 10.10.0.20 to /etc/resolv.conf
 installing new virtual IP 10.99.0.11
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-CHILD_SA moulins{1} established with SPIs e0271268_i 2892953a_o and TS 10.99.0.11/32 === 10.10.0.0/24
+CHILD_SA moulins{1} established with SPIs 932c4093_i 31095dd8_o and TS 10.99.0.11/32 === 10.10.0.0/24
 connection 'moulins' established successfully
 ```
 
@@ -218,6 +218,29 @@ root@nomade-lnx:~# ip route show table 220
 10.10.0.0/24 via 192.168.1.1 dev eth0 proto static src 10.99.0.11
 root@nomade-lnx:~# cat /etc/resolv.conf
 nameserver 10.10.0.20   # by strongSwan
+# This is /run/systemd/resolve/stub-resolv.conf managed by man:systemd-resolved(8).
+# Do not edit.
+#
+# This file might be symlinked as /etc/resolv.conf. If you're looking at
+# /etc/resolv.conf and seeing this text, you have followed the symlink.
+#
+# This is a dynamic resolv.conf file for connecting local clients to the
+# internal DNS stub resolver of systemd-resolved. This file lists all
+# configured search domains.
+#
+# Run "resolvectl status" to see details about the uplink DNS servers
+# currently in use.
+#
+# Third party programs should typically not access this file directly, but only
+# through the symlink at /etc/resolv.conf. To manage man:resolv.conf(5) in a
+# different way, replace this symlink by a static file or a different symlink.
+#
+# See man:systemd-resolved.service(8) for details about the supported modes of
+# operation for /etc/resolv.conf.
+
+nameserver 127.0.0.53
+options edns0 trust-ad
+search .
 ```
 
 L'adresse prêtée, `10.99.0.11`, est posée sur `eth0`, à côté de celle de l'hôtel. La route vers Tréval est dans la fameuse table **220**. Et `resolv.conf` a changé, avec un petit mot de l'auteur : `# by strongSwan`.

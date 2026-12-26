@@ -76,15 +76,15 @@ Sur `PC-ACCUEIL`, il faut ensuite démarrer l'agent SSH. Sous Windows, il tourne
 
 ```powershell
 PS C:\Users\User> Get-Service ssh-agent
- Status Name      DisplayName
- ------ ----      -----------
-Stopped ssh-agent OpenSSH Authentication Agent
+Status   Name               DisplayName
+------   ----               -----------
+Stopped  ssh-agent          OpenSSH Authentication Agent
 PS C:\Users\User> Set-Service ssh-agent -StartupType Manual
 PS C:\Users\User> Start-Service ssh-agent
 PS C:\Users\User> Get-Service ssh-agent
- Status Name      DisplayName
- ------ ----      -----------
-Running ssh-agent OpenSSH Authentication Agent
+Status   Name               DisplayName
+------   ----               -----------
+Running  ssh-agent          OpenSSH Authentication Agent
 ```
 
 `Set-Service -StartupType Manual` autorise le service à démarrer, et `Start-Service` le démarre. Julien, revenu à sa session normale, confie sa clé à l'agent (une seule fois, avec sa phrase de passe) et se connecte :

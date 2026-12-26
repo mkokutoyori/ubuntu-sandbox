@@ -126,7 +126,7 @@ New Logon:
 	Security ID:		S-1-5-21-3623811015-3361044348-30300820-1012
 	Account Name:		sophie
 	Account Domain:		SRV-ARPEGE
-	Logon ID:		0x1004a
+	Logon ID:		0x10007
 	Linked Logon ID:		0x0
 	Network Account Name:	-
 	Network Account Domain:	-
@@ -139,7 +139,7 @@ Process Information:
 Network Information:
 	Workstation Name:	SRV-SAUVEGARDE
 	Source Network Address:	192.168.20.20
-	Source Port:		37130
+	Source Port:		45340
 
 Detailed Authentication Information:
 	Logon Process:		NtLmSsp
@@ -163,7 +163,7 @@ Subject:
 	Security ID:		S-1-5-21-3623811015-3361044348-30300820-1010
 	Account Name:		adm-tech
 	Account Domain:		SRV-ARPEGE
-	Logon ID:		0x10049
+	Logon ID:		0x10006
 
 Privileges:		SeSecurityPrivilege
 			SeBackupPrivilege
@@ -189,9 +189,9 @@ PS C:\Users\Administrator> Remove-LocalUser essai
 PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4720,4732,4726} -MaxEvents 4 | Format-Table TimeCreated,Id,Message
 TimeCreated             Id Message
 -----------             -- -------
-1/11/2027 12:02:06 PM 4726 A user account was deleted.
-1/11/2027 12:02:06 PM 4732 A member was added to a security-enabled local group.
-1/11/2027 12:02:06 PM 4720 A user account was created.
+1/11/2027 12:02:13 PM 4726 A user account was deleted.
+1/11/2027 12:02:13 PM 4732 A member was added to a security-enabled local group.
+1/11/2027 12:02:13 PM 4720 A user account was created.
 12/21/2026 8:26:13 AM 4732 A member was added to a security-enabled local group.
 ```
 
@@ -207,7 +207,7 @@ Subject:
 	Security ID:		S-1-5-21-3623811015-3361044348-30300820-500
 	Account Name:		Administrator
 	Account Domain:		SRV-ARPEGE
-	Logon ID:		0x1004b
+	Logon ID:		0x10008
 
 Member:
 	Security ID:		S-1-5-21-3623811015-3361044348-30300820-1013
@@ -261,7 +261,7 @@ The command completed successfully.
 PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4767} -MaxEvents 1 | Format-Table TimeCreated,Id,Message
 TimeCreated             Id Message
 -----------             -- -------
-1/11/2027 12:02:06 PM 4767 A user account was unlocked.
+1/11/2027 12:02:13 PM 4767 A user account was unlocked.
 ```
 
 Le **4740** contient le champ le plus utile de tout ce chapitre, *Caller Computer Name* : la machine **d'où viennent** les essais. Neuf fois sur dix, c'est un téléphone ou un lecteur réseau resté sur l'ancien mot de passe. La dixième fois, vous savez où aller.
@@ -379,9 +379,9 @@ Le serveur a-t-il vu quelque chose ?
 ```powershell
 PS C:\Users\Administrator> $sens = @{'0x1'='lit'; '0x6'='ecrit'; '0x10000'='efface'}
 PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4663} -MaxEvents 3 | Sort-Object RecordId | ForEach-Object { "$($_.TimeCreated) $($_.Properties[1].Value) $($sens[$_.Properties[9].Value]) $($_.Properties[6].Value)" }
-01/11/2027 12:02:06 marie lit C:\Compta\clients.csv
-01/11/2027 12:02:06 marie ecrit C:\Compta\devis.csv
-01/11/2027 12:02:06 sophie efface C:\Compta\devis.csv
+01/11/2027 12:02:13 marie lit C:\Compta\clients.csv
+01/11/2027 12:02:13 marie ecrit C:\Compta\devis.csv
+01/11/2027 12:02:13 sophie efface C:\Compta\devis.csv
 ```
 
 Voilà la réponse que le patron attendait : une heure, un nom, un verbe, un fichier. Le petit dictionnaire `$sens` traduit le **masque d'accès**, un code qui résume ce qui a été fait. Trois valeurs suffisent au quotidien :
@@ -402,7 +402,7 @@ Subject:
 	Security ID:		S-1-5-21-3623811015-3361044348-30300820-1012
 	Account Name:		sophie
 	Account Domain:		SRV-ARPEGE
-	Logon ID:		0x1004d
+	Logon ID:		0x1000a
 
 Object:
 	Object Server:		Security
@@ -475,7 +475,7 @@ Subject:
 	Security ID:	S-1-5-21-3623811015-3361044348-30300820-500
 	Account Name:	Administrator
 	Domain Name:	SRV-ARPEGE
-	Logon ID:	0x1004b
+	Logon ID:	0x10008
 ```
 
 Une commande, et des semaines d'histoire ont disparu : les connexions, les comptes, le devis de Sophie. Windows proteste à sa façon, en écrivant un **1102** en tête du journal vide, avec le nom du coupable. Vous savez **qu'on** a effacé, et avec quel compte. Mais vous ne saurez jamais **quoi**.
