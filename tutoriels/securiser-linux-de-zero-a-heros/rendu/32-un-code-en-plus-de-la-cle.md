@@ -45,15 +45,15 @@ Chaque utilisateur prépare **son** secret, sous **son** compte. Camille, sur le
 ```console
 camille@srv-tilleuls:~$ google-authenticator -t -d -f -r 3 -R 30 -W -C
 Warning: pasting the following URL into your browser exposes the OTP secret to Google:
-  https://www.google.com/chart?chs=200x200&chld=M|0&cht=qr&chl=otpauth://totp/camille@srv-tilleuls%3Fsecret%3DHF5U3ACHFTP6T5ZNQ5RRI2EPL4%26issuer%3Dsrv-tilleuls
-Your new secret key is: HF5U3ACHFTP6T5ZNQ5RRI2EPL4
-Your verification code for code 1 is 278586
+  https://www.google.com/chart?chs=200x200&chld=M|0&cht=qr&chl=otpauth://totp/camille@srv-tilleuls%3Fsecret%3D24Q6ZUWLGMCYTU27AUH3BC33OE%26issuer%3Dsrv-tilleuls
+Your new secret key is: 24Q6ZUWLGMCYTU27AUH3BC33OE
+Your verification code for code 1 is 840721
 Your emergency scratch codes are:
-  67848177
-  12181103
-  98176900
-  87579968
-  99410300
+  24838797
+  34330812
+  80431475
+  11251147
+  23423108
 ```
 
 Sans option, le programme pose cinq questions. Autant y répondre d'avance :
@@ -95,8 +95,8 @@ Il nous faut un téléphone. `oathtool` fait exactement le même calcul qu'une a
 ```console
 root@pc-admin:~# apt-get install -y oathtool | tail -n 1
 Setting up oathtool (2.6.7-3ubuntu0.1) ...
-root@pc-admin:~# oathtool --totp -b HF5U3ACHFTP6T5ZNQ5RRI2EPL4
-603632
+root@pc-admin:~# oathtool --totp -b 24Q6ZUWLGMCYTU27AUH3BC33OE
+537857
 ```
 
 Six chiffres. Les vôtres seront différents, et ils auront changé dans trente secondes.
@@ -147,8 +147,8 @@ Comme au chapitre 12, gardez une session ouverte pendant la manœuvre, et essaye
 Un coup d'œil au « téléphone » :
 
 ```console
-root@pc-admin:~# oathtool --totp -b HF5U3ACHFTP6T5ZNQ5RRI2EPL4
-603632
+root@pc-admin:~# oathtool --totp -b 24Q6ZUWLGMCYTU27AUH3BC33OE
+537857
 ```
 
 Et Camille se connecte :

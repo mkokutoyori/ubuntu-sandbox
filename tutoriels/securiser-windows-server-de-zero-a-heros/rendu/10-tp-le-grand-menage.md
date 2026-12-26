@@ -114,7 +114,7 @@ Sophie lit le fichier des clients depuis le réseau, comme ses collègues :
 
 ```console
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'sophie%Un-bureau-pres-de-la-fenetre!' -c 'get clients.csv /tmp/clients.csv'
-getting file \clients.csv of size 94 as /tmp/clients.csv (940000.0 KiloBytes/sec) (average inf KiloBytes/sec)
+getting file \clients.csv of size 94 as /tmp/clients.csv (91.8 KiloBytes/sec) (average 91.8 KiloBytes/sec)
 root@srv-sauvegarde:~# cat /tmp/clients.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40
@@ -177,6 +177,7 @@ complexite.sdb      119
 droits.inf         1794
 refus-reseau.inf    130
 refus-reseau.sdb    145
+simple.sdb          119
 ```
 
 Cinq modèles de sécurité traînent là, laissés par les chapitres 6 et 9, à côté de deux bases `.sdb` que `secedit` a créées pour les appliquer. Ils ne servent plus : la politique qu'ils décrivent est déjà appliquée. Mais ils ne sont pas inoffensifs. Le premier, `avant.inf`, est l'export de la politique **d'origine** :
@@ -190,9 +191,9 @@ C:\Windows\Temp\avant.inf:9:LockoutBadCount = 0
 C'est une machine à remonter le temps. Un collègue pressé qui le passe à `secedit /configure`, et le serveur retrouve en une seconde ses mots de passe vides et son verrouillage absent. Quant à `refus-reseau.inf` et `droits.inf`, ils décrivent à qui veut les lire qui a le droit d'entrer et comment. Un modèle de sécurité se range avec la documentation de l'administrateur, pas dans un dossier temporaire du serveur :
 
 ```powershell
-PS C:\Users\adm-tech> Remove-Item C:\Windows\Temp\*.inf
+PS C:\Users\adm-tech> Remove-Item C:\Windows\Temp\*.inf,C:\Windows\Temp\*.sdb
 PS C:\Users\adm-tech> (Get-ChildItem C:\Windows\Temp | Measure-Object).Count
-2
+0
 ```
 
 #### 5. La contre-visite
