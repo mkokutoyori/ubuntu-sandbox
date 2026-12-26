@@ -8,6 +8,7 @@
  * WindowsPC instance.
  */
 
+import type { StartupCommand } from './StartupPrograms';
 import { TASK_HAS_NOT_RUN } from './TaskResult';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { likeDate } from '@/powershell/runtime/dotnetDateTime';
@@ -74,6 +75,7 @@ export interface WinSystemContext {
   bootedAt(): Date | null;
   readonly timezone?: string;
   installedUpdates?(): readonly InstalledUpdate[];
+  startupCommands?(): readonly StartupCommand[];
   accountNameOf?(sid: string): string;
   nowMs?(): number;
   readonly hardware: {

@@ -3,7 +3,7 @@
  * Sources read: learn.microsoft.com New-GPLink / Set-GPLink (-Order: a new link goes last, the other links are renumbered, link 1 wins),
  * Get-ADGroupMember (-Recursive returns the members that hold no other object, not the groups), Set-ADUser, Search-ADAccount,
  * runas; RFC 4120 §3.3.3 (flags of a service ticket). Win32 codes 5, 1326 and 1331 come from the table WIN32_MESSAGES.
- * Discrimination: run on the previous code, 12 of the 14 cases fall. Two pass either way: the WITNESS « a member reaches the controller » and
+ * Discrimination: run on the previous code, 13 of the 15 cases fall. Two pass either way: the WITNESS « a member reaches the controller » and
  * « a known account without the right is refused by the share » (non-regression: the refusal existed, with another reason).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -84,6 +84,12 @@ describe('a domain session', () => {
   it('the file server records a Kerberos logon', async () => {
     await on('PC', as('ARPEGE\\marie', 'Get-Content \\\\FILES\\Compta\\clients.txt'), MARIE);
     expect(await on('FILES', "Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624} -MaxEvents 3 | ForEach-Object { $_.Properties[5].Value + ' ' + $_.Properties[10].Value }")).toMatch(/^marie Kerberos$/m);
+  });
+
+  it('a remote PowerShell opened with a ticket is recorded as a Kerberos logon', async () => {
+    const shown = await on('PC', as('ARPEGE\\Administrator', 'Invoke-Command -ComputerName FILES -ScriptBlock { hostname }'), ADMINISTRATOR);
+    expect(shown).toMatch(/^FILES$/m);
+    expect(await on('FILES', "Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624} -MaxEvents 3 | ForEach-Object { $_.Properties[5].Value + ' ' + $_.Properties[10].Value }")).toMatch(/^Administrator Kerberos$/m);
   });
 
   it('a known account without the right is refused by the share, error 5', async () => {

@@ -757,7 +757,7 @@ function renderDynamicPort(proto: string): string {
   ].join('\n');
 }
 
-function handleShowAddresses(ctx: NetshContext, ifFilter?: string): string {
+function handleShowAddresses(ctx: WinCommandContext, ifFilter?: string): string {
   const lines: string[] = [];
   for (const [name, port] of ctx.ports) {
     if (ifFilter) {
@@ -783,7 +783,7 @@ function handleShowAddresses(ctx: NetshContext, ifFilter?: string): string {
   return lines.join('\n');
 }
 
-function handleShowIpInterfaces(ctx: NetshContext): string {
+function handleShowIpInterfaces(ctx: WinCommandContext): string {
   const lines = ['', 'Idx     Met         MTU          State                Name',
     '---  ----------  ----------  ------------  ---------------------------'];
   lines.push(

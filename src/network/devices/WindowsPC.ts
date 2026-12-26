@@ -192,7 +192,7 @@ import { WindowsUserManager, domainAccountNames, isSystemAccount, WELL_KNOWN_GRO
 import { WindowsSecurityAudit } from './windows/WindowsSecurityAudit';
 import { accountNameOf } from './windows/PrincipalName';
 import { createAuditIdentity, SYSTEM_SID, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
-import { NTLM_NETWORK_LOGON, type WindowsLogonDetails } from './windows/events';
+import { NTLM_NETWORK_LOGON, type WindowsLogonDetails, type WindowsLogonFailureCause } from './windows/events';
 import { WindowsSecurityAuditProjection, type FirewallStartState } from './windows/WindowsSecurityAuditProjection';
 import { WindowsEventLogProjection } from './windows/WindowsEventLogProjection';
 import { WindowsServicePortProjection, type WindowsEndpointDeclaration } from './windows/WindowsServicePortProjection';

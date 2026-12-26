@@ -1,6 +1,6 @@
 import type { TcpStack } from '@/network/tcp/TcpStack';
 import { dialKdc } from '@/network/kerberos/KerberosClient';
-import { principalName, PrincipalNameType, type EncryptionKey, type Ticket } from '@/network/kerberos/types';
+import { principalName, PrincipalNameType, type Ticket } from '@/network/kerberos/types';
 import { GssInitiator } from '@/network/kerberos/gssapi/GssInitiator';
 import { GSS_C_INTEG_FLAG, GSS_C_MUTUAL_FLAG, GSS_C_SEQUENCE_FLAG } from '@/network/kerberos/gssapi/GssToken';
 import { MAX_BUFFER_FIELD } from '@/network/ldap/gssapi/Rfc4752';
@@ -24,7 +24,7 @@ export function bindLdapWithKerberos(opts: {
   domainName: string;
   user: string;
   password?: string;
-  ticketGranting?: { readonly ticket: Ticket; readonly sessionKey: EncryptionKey };
+  ticketGranting?: { readonly ticket: Ticket; readonly sessionKey: Uint8Array };
 }): KerberosLdapBindResult {
   const dcHostname = discoverDc(opts.tcpStack, opts.dcAddress, opts.domainName)?.hostname ?? null;
   if (!dcHostname) return { failure: 'no-network-path' };
