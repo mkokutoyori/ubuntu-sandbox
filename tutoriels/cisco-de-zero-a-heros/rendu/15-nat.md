@@ -46,7 +46,7 @@ R-ORVALLE(config)#end
 - `ip nat inside source list 1 interface GigabitEthernet0/0 overload` : « traduis la source de ceux que la liste 1 désigne, en l'adresse de cette interface, en la partageant ».
 
 ```powershell
-PS C:\Users\User> curl.exe -s http://198.51.100.10/
+PS C:\Users\Administrator> curl.exe -s http://198.51.100.10/
 <html><body><h1>Gazette des Musees - edition du jour</h1></body></html>
 ```
 
@@ -71,7 +71,7 @@ rtt min/avg/max/mdev = 0.048/0.048/0.048/0.000 ms
 R-ORVALLE#show ip nat translations
 Pro  Inside global          Inside local           Outside local          Outside global
 tcp  203.0.113.2:49153      10.1.10.11:49153       198.51.100.10:80       198.51.100.10:80
-tcp  203.0.113.2:57708      10.1.99.10:57708       198.51.100.10:80       198.51.100.10:80
+tcp  203.0.113.2:47584      10.1.99.10:47584       198.51.100.10:80       198.51.100.10:80
 icmp 203.0.113.2:12         10.1.99.10:12          198.51.100.10:12       198.51.100.10:12
 ```
 
@@ -129,7 +129,7 @@ root@pc-visiteur:~# curl -s http://198.51.100.10/
 
 ```ios
 R-ORVALLE#show ip nat translations | include 10.1.40
-tcp  203.0.113.2:54414      10.1.40.11:54414       198.51.100.10:80       198.51.100.10:80
+tcp  203.0.113.2:49862      10.1.40.11:49862       198.51.100.10:80       198.51.100.10:80
 ```
 :::
 

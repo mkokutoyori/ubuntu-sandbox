@@ -27,7 +27,7 @@ Jan  4 08:05:00 srv-web systemd[1]: Started Download data for packages that fail
 Jan  4 08:05:00 srv-web systemd[1]: Started Check to see whether there is a new version of Ubuntu available.
 Jan  4 08:05:00 srv-web systemd[1]: Reached target Timer Units.
 Jan  4 08:05:00 srv-web systemd[1]: Reached target Multi-User System.
-Jan  4 08:05:00 srv-web chronyd[65]: Invalid host 2.debian.pool.ntp.org
+Jan  4 08:05:00 srv-web chronyd[67]: Invalid host 2.debian.pool.ntp.org
 ```
 
 Ne cherchez pas encore à tout comprendre ; remarquez simplement que **chaque ligne raconte un événement**, et qu'elle commence toujours de la même façon : une **date**, le **nom de la machine**, le **programme** qui parle, puis enfin le **message** lui-même. Nous décortiquerons tout cela au chapitre 3.
