@@ -153,6 +153,7 @@ import {
 } from './functions/dateSupport';
 import { renderDateFormat, tokenizeDateInputFormat } from './functions/dateFormatModel';
 import { PLAN_TABLE_SYNONYM, isPlanTableFormat, lastPlanIn, planRowsFor } from './plan/PlanTable';
+import { CheckConditionRules } from './executor/CheckConditionRules';
 import { defaultErrorLogTableName, errorLogRow, RejectedCell, type ErrorLog } from './executor/ErrorLogging';
 import { implicitCharacterText } from './functions/numberFormatModel';
 import type { NlsSettings } from './nls/NlsSettings';
@@ -10314,12 +10315,28 @@ export class OracleExecutor extends BaseExecutor {
     if (/"type":"(?:SubqueryExpr|SelectStatement)"/.test(JSON.stringify(condition))) this.refuse(ORACLE_ERRORS.ORA_02251);
     everyNode(condition, node => {
       if (node.type === 'FunctionCall' && MULTISET_FUNCTIONS.has(node.name.toUpperCase())) throw this.positionedFailure(node.position.offset, ORACLE_ERRORS.ORA_22958);
+      if (node.type === 'Identifier' && node.table === undefined && node.name.toUpperCase() === 'ROWID') throw this.positionedFailure(node.position.offset, ORACLE_ERRORS.ORA_02436);
     });
     try {
       this.evaluateCondition3VL(condition, new Array(columns.length).fill(null), columns);
     } catch (error) {
       if (error instanceof OracleError && error.code === 'ORA-00904') throw error;
     }
+    this.assertCheckCondition(columns, condition);
+  }
+
+  private assertCheckCondition(columns: StorageColMeta[], condition: Expression): void {
+    new CheckConditionRules({
+      isAggregate: call => this.exprHasAggregate({ ...call, args: [] }),
+      typeOf: expr => this.typeOfExpression(expr, columns),
+      assertImplicitDate: text => {
+        try {
+          this.implicitDate(text);
+        } catch (error) {
+          throw error instanceof OracleError ? this.positionedFailure(0, error.message) : error;
+        }
+      },
+    }).assert(condition);
   }
 
   private requireOwnColumnOnly(columns: StorageColMeta[], own: string, condition: Expression, writtenAt: number): void {
@@ -10332,6 +10349,7 @@ export class OracleExecutor extends BaseExecutor {
         throw this.positionedFailure(after + /^\s*/.exec(this._lastSqlText.slice(after))![0].length, ORACLE_ERRORS.ORA_02438);
       }
     }
+    this.assertCheckCondition(columns, condition);
   }
 
   private constraintStateOf(c: { enabled?: boolean; validated?: boolean; rely?: boolean; deferrable?: boolean; initiallyDeferred?: boolean; constraintName?: string }): Partial<ConstraintMeta> {
@@ -12556,7 +12574,7 @@ export class OracleExecutor extends BaseExecutor {
         if (expr.escape !== undefined && (escapeRaw === null || Array.from(String(escapeRaw)).length !== 1)) throw this.positionedFailure(this.operandOffset(expr.escape), ORACLE_ERRORS.ORA_01425);
         const shownText = (operand: Expression): CellValue => {
           const value = this.evaluateExpression(operand, row, columns);
-          return typeof value === 'string' || (value as unknown) instanceof Date ? this.scalarFunctions.dateTimeAsText(value, this.typeOfExpression(operand, columns)) : value;
+          return typeof value === 'string' || (value as unknown) instanceof Date ? this.scalarFunctions.dateTimeAsText(value as string | Date, this.typeOfExpression(operand, columns)) : value;
         };
         const valRaw = shownText(expr.expr);
         const patternRaw = shownText(expr.pattern);
