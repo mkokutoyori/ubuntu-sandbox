@@ -22,7 +22,8 @@ import { netErrorWithHelp, systemError } from './WinNetMessages';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { formatDotNetDate } from '@/powershell/runtime/dotnetDateFormat';
 import { describeCountryCode, PASSWORD_POLICY_VIOLATION, type WindowsUserManager } from './WindowsUserManager';
-import { describeLogonHours } from './WindowsLogonHours';
+import { describeLogonHours, type LogonHours } from './WindowsLogonHours';
+import { listDomainGroupNames, listDomainUserNames, readDomainGroup, readDomainUser, type DomainDirectory } from './domain/DomainAccountQueries';
 import type { RegionalFormats } from './WindowsRegionalSettings';
 import { renderGrid, renderKeyValue } from '../shells/cli/TextTable';
 import type { DirectoryStore } from './server/ad/DirectoryStore';
@@ -67,6 +68,9 @@ export interface NetUserContext {
   hostname: string;
   userManager: WindowsUserManager;
   timezone?: string;
+  now: () => Date;
+  domainName: () => string;
+  openDomainDirectory: () => DomainDirectory | null;
   /** Non-null only on a promoted DC (`Install-ADDSForest` succeeded) — backs `net user /domain` (PRD-Windows-Server.md §5 P5). */
   directoryStore?: DirectoryStore | null;
   enumerated?: (kind: 'user-groups' | 'group-members', target: string) => void;
@@ -75,8 +79,6 @@ export interface NetUserContext {
 // ─── net user ─────────────────────────────────────────────────────
 
 export function cmdNetUser(ctx: NetUserContext, args: string[]): string {
-  const domainErr = systemError(1355);
-
   if (args.length === 0) {
     return formatUserList(ctx);
   }
@@ -105,9 +107,8 @@ export function cmdNetUser(ctx: NetUserContext, args: string[]): string {
   // deletion of domain accounts go through the modern New-ADUser/Remove-ADUser
   // cmdlets, which is the real-world convention this simulator mirrors).
   if (domain) {
-    if (!ctx.directoryStore) return domainErr;
     const username = positional[0];
-    return username ? formatDomainUserDetails(ctx.directoryStore, username) : formatDomainUserList(ctx.directoryStore, ctx.hostname);
+    return askDomain(ctx, (directory) => (username ? formatDomainUserDetails(ctx, directory, username) : formatDomainUserList(directory)));
   }
 
   const username = positional[0];
@@ -179,14 +180,19 @@ export function cmdNetGroup(ctx: NetUserContext, args: string[]): string {
     else positional.push(arg);
   }
   if (flags.has('add') && flags.has('delete')) return netError('The command syntax is invalid.');
-  if (!store) return flags.has('domain') ? systemError(1355) : NET_GROUP_NOT_ON_DC;
 
   const [groupName, ...memberNames] = positional;
   const mutating = flags.has('add') || flags.has('delete') || comment !== null;
+  if (!store) {
+    if (!flags.has('domain')) return NET_GROUP_NOT_ON_DC;
+    if (mutating) return systemError(1355);
+    if (memberNames.length > 0) return NET_GROUP_SYNTAX;
+    return askDomain(ctx, (directory) => (groupName ? formatDomainGroup(ctx, directory, groupName) : formatDomainGroupList(directory)));
+  }
 
   if (!groupName) {
     if (mutating) return NET_GROUP_SYNTAX;
-    return formatNetList(`Group Accounts for \\\\${ctx.hostname}`, store.listGroups().map(g => `*${g.sam}`));
+    return askDomain(ctx, formatDomainGroupList);
   }
 
   const group = store.getGroup(groupName);
@@ -225,16 +231,7 @@ export function cmdNetGroup(ctx: NetUserContext, args: string[]): string {
     return updated.ok ? NET_GROUP_DONE : netError(updated.message);
   }
 
-  ctx.enumerated?.('group-members', group.sam);
-  return [
-    ...renderKeyValue([['Group name', group.sam], ['Comment', group.properties.Description ?? '']], { labelWidth: 14 }),
-    '',
-    'Members',
-    '',
-    NET_RULE,
-    ...renderGrid([...group.members].sort(byName), { columns: LIST_COLUMNS, cellWidth: LIST_CELL_WIDTH }),
-    NET_GROUP_DONE,
-  ].join('\n');
+  return askDomain(ctx, (directory) => formatDomainGroup(ctx, directory, group.sam));
 }
 
 // ─── net localgroup ────────────────────────────────────────────────
@@ -331,43 +328,68 @@ function userDate(d: Date, formats: RegionalFormats, zone?: string): string {
 
 const DETAIL_LABEL_WIDTH = 29;
 
-function formatUserDetails(ctx: NetUserContext, username: string): string {
-  const user = ctx.userManager.getUser(username);
-  if (!user) return netError('The user name could not be found.');
+interface UserDetails {
+  readonly name: string;
+  readonly fullName: string;
+  readonly comment: string;
+  readonly userComment: string;
+  readonly countryCode: number;
+  readonly enabled: boolean;
+  readonly lockedOut: boolean;
+  readonly accountExpires: Date | null;
+  readonly accountExpiresZone: string | undefined;
+  readonly passwordLastSet: Date;
+  readonly passwordExpires: Date | null;
+  readonly minimumPasswordAgeDays: number;
+  readonly passwordRequired: boolean;
+  readonly mayChangePassword: boolean;
+  readonly workstations: readonly string[];
+  readonly scriptPath: string;
+  readonly profilePath: string;
+  readonly homeDirectory: string;
+  readonly lastLogon: Date | null;
+  readonly logonHours: LogonHours | undefined;
+  readonly localGroups: readonly string[];
+  readonly globalGroups: readonly string[];
+}
 
-  const groups = ctx.userManager.getGroupsForUser(user.name);
-  ctx.enumerated?.('user-groups', user.name);
-  const localGroups = groups.map(g => `*${g.name}`).join('  ');
-  const expiresAt = ctx.userManager.passwordExpiresAt(user.name);
-  const minAge = ctx.userManager.passwordMinimumAgeDays();
-  const hours = describeLogonHours(user.logonHours);
+const MEMBERSHIP_COLUMNS = 2;
+const MEMBERSHIP_NAME_WIDTH = 21;
+
+function membershipCells(names: readonly string[]): string {
+  return renderGrid(names.map((name) => `*${name.slice(0, MEMBERSHIP_NAME_WIDTH)}`), {
+    columns: MEMBERSHIP_COLUMNS, cellWidth: MEMBERSHIP_NAME_WIDTH + 1,
+  }).join('\n');
+}
+
+function renderUserDetails(ctx: NetUserContext, user: UserDetails): string {
   const formats = ctx.userManager.regionalFormats();
-
+  const local = (date: Date): string => userDate(date, formats, ctx.timezone);
   const entries: Array<readonly [string, string]> = [
     ['User name', user.name],
     ['Full Name', user.fullName],
-    ['Comment', user.description],
-    ["User's comment", user.userComment ?? ''],
-    ['Country/region code', describeCountryCode(user.countryCode ?? 0)],
-    ['Account active', !user.enabled ? 'No' : ctx.userManager.isLockedOut(user.name) ? 'Locked' : 'Yes'],
-    ['Account expires', user.accountExpires ? userDate(user.accountExpires, formats, 'UTC') : 'Never'],
+    ['Comment', user.comment],
+    ["User's comment", user.userComment],
+    ['Country/region code', describeCountryCode(user.countryCode)],
+    ['Account active', !user.enabled ? 'No' : user.lockedOut ? 'Locked' : 'Yes'],
+    ['Account expires', user.accountExpires ? userDate(user.accountExpires, formats, user.accountExpiresZone) : 'Never'],
     ['', ''],
-    ['Password last set', userDate(user.passwordLastSet, formats, ctx.timezone)],
-    ['Password expires', expiresAt === null ? 'Never' : userDate(new Date(expiresAt), formats, ctx.timezone)],
-    ['Password changeable', userDate(new Date(user.passwordLastSet.getTime() + minAge * 86_400_000), formats, ctx.timezone)],
+    ['Password last set', local(user.passwordLastSet)],
+    ['Password expires', user.passwordExpires === null ? 'Never' : local(user.passwordExpires)],
+    ['Password changeable', local(new Date(user.passwordLastSet.getTime() + user.minimumPasswordAgeDays * 86_400_000))],
     ['Password required', user.passwordRequired ? 'Yes' : 'No'],
-    ['User may change password', user.userMayChangePassword ? 'Yes' : 'No'],
+    ['User may change password', user.mayChangePassword ? 'Yes' : 'No'],
     ['', ''],
-    ['Workstations allowed', user.workstations === undefined ? 'All' : user.workstations.join(',')],
-    ['Logon script', user.scriptPath ?? ''],
-    ['User profile', user.profilePath ?? ''],
-    ['Home directory', user.homeDirectory ?? ''],
-    ['Last logon', user.lastLogon ? userDate(user.lastLogon, formats, ctx.timezone) : 'Never'],
+    ['Workstations allowed', user.workstations.length === 0 ? 'All' : user.workstations.join(',')],
+    ['Logon script', user.scriptPath],
+    ['User profile', user.profilePath],
+    ['Home directory', user.homeDirectory],
+    ['Last logon', user.lastLogon ? local(user.lastLogon) : 'Never'],
     ['', ''],
-    ['Logon hours allowed', hours.join('\n')],
+    ['Logon hours allowed', describeLogonHours(user.logonHours).join('\n')],
     ['', ''],
-    ['Local Group Memberships', localGroups],
-    ['Global Group memberships', '*None'],
+    ['Local Group Memberships', membershipCells(user.localGroups)],
+    ['Global Group memberships', membershipCells(user.globalGroups.length === 0 ? ['None'] : user.globalGroups)],
   ];
   return [
     ...renderKeyValue(entries, { labelWidth: DETAIL_LABEL_WIDTH, separator: '' }),
@@ -375,38 +397,83 @@ function formatUserDetails(ctx: NetUserContext, username: string): string {
   ].join('\n');
 }
 
-function formatDomainUserList(store: DirectoryStore, hostname: string): string {
-  return formatNetList(`User accounts for \\\\${hostname}`, store.listUsers().map(u => u.sam));
+function formatUserDetails(ctx: NetUserContext, username: string): string {
+  const user = ctx.userManager.getUser(username);
+  if (!user) return netError('The user name could not be found.');
+
+  const groups = ctx.userManager.getGroupsForUser(user.name);
+  ctx.enumerated?.('user-groups', user.name);
+  const expiresAt = ctx.userManager.passwordExpiresAt(user.name);
+  return renderUserDetails(ctx, {
+    name: user.name,
+    fullName: user.fullName,
+    comment: user.description,
+    userComment: user.userComment ?? '',
+    countryCode: user.countryCode ?? 0,
+    enabled: user.enabled,
+    lockedOut: ctx.userManager.isLockedOut(user.name),
+    accountExpires: user.accountExpires ?? null,
+    accountExpiresZone: 'UTC',
+    passwordLastSet: user.passwordLastSet,
+    passwordExpires: expiresAt === null ? null : new Date(expiresAt),
+    minimumPasswordAgeDays: ctx.userManager.passwordMinimumAgeDays(),
+    passwordRequired: user.passwordRequired,
+    mayChangePassword: user.userMayChangePassword,
+    workstations: user.workstations ?? [],
+    scriptPath: user.scriptPath ?? '',
+    profilePath: user.profilePath ?? '',
+    homeDirectory: user.homeDirectory ?? '',
+    lastLogon: user.lastLogon ?? null,
+    logonHours: user.logonHours,
+    localGroups: groups.map((g) => g.name),
+    globalGroups: [],
+  });
 }
 
-function formatDomainUserDetails(store: DirectoryStore, username: string): string {
-  const user = store.getUser(username);
-  if (!user) return 'The user name could not be found.\n\nMore help is available by typing NET HELPMSG 2221.';
-  const globalGroups = store.groupsForUser(user.sam).map(g => `*${g.sam}`).join('  ');
+function askDomain(ctx: NetUserContext, answer: (directory: DomainDirectory) => string): string {
+  const heading = ctx.directoryStore ? '' : `The request will be processed at a domain controller for domain ${ctx.domainName()}.\n\n`;
+  const directory = ctx.openDomainDirectory();
+  if (directory === null) return heading + systemError(1355);
+  const text = answer(directory);
+  directory.close();
+  return heading + (heading === '' ? text : text.replace(/^\n/, ''));
+}
 
-  const lines: string[] = [];
-  lines.push(`User name                    ${user.sam}`);
-  lines.push(`Full Name                    ${user.fullName}`);
-  lines.push(`Comment`);
-  lines.push(`User's comment`);
-  lines.push(`Country/region code          000 (System Default)`);
-  lines.push(`Account active               ${user.enabled ? 'Yes' : 'No'}`);
-  lines.push(`Account expires              Never`);
-  lines.push(``);
-  lines.push(`Password expires             Never`);
-  lines.push(``);
-  lines.push(`Workstations allowed         All`);
-  lines.push(`Logon script`);
-  lines.push(`User profile`);
-  lines.push(`Home directory`);
-  lines.push(`Last logon                   Never`);
-  lines.push(``);
-  lines.push(`Logon hours allowed          All`);
-  lines.push(``);
-  lines.push(`Local Group Memberships`);
-  lines.push(`Global Group memberships     ${globalGroups || '*None'}`);
-  lines.push(`The command completed successfully.`);
-  return lines.join('\n');
+function formatDomainUserList(directory: DomainDirectory): string {
+  return formatNetList(`User accounts for \\\\${directory.controllerName}`, listDomainUserNames(directory));
+}
+
+function formatDomainUserDetails(ctx: NetUserContext, directory: DomainDirectory, username: string): string {
+  const user = readDomainUser(directory, username);
+  if (user === null) return netError('The user name could not be found.');
+  const now = ctx.now();
+  return renderUserDetails(ctx, {
+    ...user,
+    name: user.sam,
+    accountExpiresZone: ctx.timezone,
+    passwordLastSet: user.passwordLastSet ?? now,
+    passwordExpires: user.passwordLastSet === null ? now : user.passwordExpires,
+    logonHours: undefined,
+  });
+}
+
+function formatDomainGroupList(directory: DomainDirectory): string {
+  return formatNetList(`Group Accounts for \\\\${directory.controllerName}`, listDomainGroupNames(directory).map((name) => `*${name}`));
+}
+
+function formatDomainGroup(ctx: NetUserContext, directory: DomainDirectory, name: string): string {
+  const group = readDomainGroup(directory, name);
+  if (group === null) return NET_GROUP_NOT_FOUND;
+  ctx.enumerated?.('group-members', group.sam);
+  return [
+    ...renderKeyValue([['Group name', group.sam], ['Comment', group.comment]], { labelWidth: 14 }),
+    '',
+    'Members',
+    '',
+    NET_RULE,
+    ...renderGrid([...group.members].sort(byName), { columns: LIST_COLUMNS, cellWidth: LIST_CELL_WIDTH }),
+    NET_GROUP_DONE,
+  ].join('\n');
 }
 
 function formatGroupList(ctx: NetUserContext): string {

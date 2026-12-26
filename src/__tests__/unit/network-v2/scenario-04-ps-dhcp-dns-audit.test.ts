@@ -101,7 +101,7 @@ function Invoke-NetworkAudit {
     $isApipa = $a.IPAddress -like '169.254.*'
     $lease = 0
     if ($a.ValidLifetime) { $lease = [int]$a.ValidLifetime.TotalSeconds }
-    $dnsList = (Get-DnsClientServerAddress -InterfaceAlias $a.InterfaceAlias).ServerAddresses
+    $dnsList = (Get-DnsClientServerAddress -InterfaceAlias $a.InterfaceAlias -AddressFamily IPv4).ServerAddresses
     $dnsPrimary = ''
     if ($dnsList.Count -gt 0) { $dnsPrimary = $dnsList[0] }
     $reachable = $false

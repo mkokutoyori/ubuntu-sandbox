@@ -1,7 +1,8 @@
-import type { RegistryKeyInfo } from '@/network/devices/windows/PSRegistryProvider';
+import type { RegistryKeyInfo, RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
 import {
   registryRightsOf, registryRightsText, type RegistryAce, type RegistrySecurity,
 } from '@/network/devices/windows/RegistryAccess';
+import { joinMultiString, splitMultiString } from '@/network/devices/windows/registryMultiString';
 import { REGISTRY_KEY_TYPE } from '@/network/devices/windows/RegistryView';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
@@ -24,6 +25,29 @@ export function registryNotes(info: RegistryKeyInfo): Record<string, PSValue> {
   };
 }
 
+const HEX_BYTES = /^(?:[0-9a-f]{2})+$/i;
+
+export interface StoredRegistryValue { readonly value: string | number; readonly kind: RegistryValueType | undefined }
+
+export function storedRegistryValue(raw: PSValue, kind: RegistryValueType | undefined): StoredRegistryValue {
+  if (typeof raw === 'number') return { value: raw, kind };
+  if (!Array.isArray(raw)) return { value: psValueToString(raw ?? ''), kind };
+  if (kind === 'Binary') return { value: raw.map((byte) => Number(byte).toString(16).padStart(2, '0')).join(''), kind };
+  if (kind === undefined || kind === 'MultiString') return { value: joinMultiString(raw.map(psValueToString)), kind: 'MultiString' };
+  return { value: psValueToString(raw), kind };
+}
+
+function shownRegistryValue(value: RegistryKeyInfo['values'][number] | undefined): PSValue {
+  if (value === undefined) return null;
+  if (value.type === 'MultiString') return splitMultiString(String(value.value));
+  if (value.type === 'Binary' && HEX_BYTES.test(String(value.value))) return (String(value.value).match(/../g) ?? []).map((byte) => parseInt(byte, 16));
+  return value.value;
+}
+
+export function shownRegistryValues(info: RegistryKeyInfo): Record<string, PSValue> {
+  return Object.fromEntries(info.values.map((value) => [value.name, shownRegistryValue(value)]));
+}
+
 export function registryKeyObject(info: RegistryKeyInfo): PSValue {
   const valueNamed = (name: PSValue) => info.values.find((value) => value.name.toLowerCase() === (psValueToString(name) || '(default)').toLowerCase());
   const record: Record<string, PSValue> = {
@@ -37,7 +61,7 @@ export function registryKeyObject(info: RegistryKeyInfo): PSValue {
   const hidden: Record<string, unknown> = {
     __type: REGISTRY_KEY_TYPE,
     __values: info.values,
-    GetValue: (name: PSValue) => valueNamed(name)?.value ?? null,
+    GetValue: (name: PSValue) => shownRegistryValue(valueNamed(name)),
     GetValueKind: (name: PSValue) => valueNamed(name)?.type ?? null,
     GetValueNames: () => info.values.map((value) => value.name),
     GetSubKeyNames: () => [...info.subkeyNames],

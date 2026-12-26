@@ -4,7 +4,7 @@ import type { TcpStack } from '@/network/tcp/TcpStack';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { OracleListenerNetworkBinding } from '@/database/oracle/listener/OracleListenerNetworkBinding';
 import { DEFAULT_LISTENER } from '@/database/oracle/listener/ListenerConfiguration';
-import { listenerUnitName } from './OracleSystemdSync';
+import { listenerUnitName } from '@/database/oracle/listener/ListenerUnit';
 import { OracleNetServerHandler } from '@/database/oracle/listener/OracleNetServerHandler';
 
 export interface OracleListenerTcpSyncCtx {

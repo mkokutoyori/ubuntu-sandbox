@@ -45,6 +45,7 @@ Commençons par ce que nous avons déjà. L'événement **4624** est une ouvertu
 | 4 | une tâche planifiée |
 | 5 | un service |
 | 7 | déverrouillage de l'écran |
+| 8 | par le réseau, avec un mot de passe envoyé tel quel au serveur |
 | 10 | Bureau à distance |
 
 Voici le plus récent, en entier :

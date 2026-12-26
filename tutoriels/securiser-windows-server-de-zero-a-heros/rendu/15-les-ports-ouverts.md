@@ -33,6 +33,8 @@ Active Connections
   UDP    0.0.0.0:123            *:*                                    912
   UDP    0.0.0.0:5353           *:*                                    836
   UDP    0.0.0.0:5355           *:*                                    836
+  UDP    192.168.20.10:137      *:*                                    4
+  UDP    192.168.20.10:138      *:*                                    4
   UDP    [::]:5353              *:*                                    836
   UDP    [::]:5355              *:*                                    836
 ```
@@ -86,7 +88,7 @@ L'intérieur ne raconte que la moitié de l'histoire. Entre un port qui écoute 
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p- 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:08 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:13 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 65532 filtered tcp ports (no-response)
@@ -208,7 +210,7 @@ Et du point de vue du pirate :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:08 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:13 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 998 filtered tcp ports (no-response)

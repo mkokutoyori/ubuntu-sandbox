@@ -78,7 +78,7 @@ Last logon                   Never
 
 Logon hours allowed          All
 
-Local Group Memberships      *Administrators  *Users
+Local Group Memberships      *Administrators       *Users
 Global Group memberships     *None
 The command completed successfully.
 ```
@@ -242,7 +242,7 @@ Last logon                   Never
 
 Logon hours allowed          All
 
-Local Group Memberships      *Users  *Comptables
+Local Group Memberships      *Users                *Comptables
 Global Group memberships     *None
 The command completed successfully.
 ```

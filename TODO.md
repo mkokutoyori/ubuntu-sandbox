@@ -7830,3 +7830,11 @@ Measured on 19.3 (scripts lj, lk): `xmlparse(content '<a' wellformed)` fails wit
 
 - `openssl s_client -security_debug` and `-security_debug_verbose` are accepted and print nothing. Measured on openssl 3.0.13: every line is one call of the libssl security callback (`security_callback_debug`, apps/lib/s_cb.c), and the number and the order of the lines are the internal call order of libssl (the version is asked three times, the cipher list is walked several times). Not closed because reproducing it means porting the call graph of ssl/t1_lib.c and ssl/statem, not one command. `-dtls*` ends in a refused connection: the simulator has no DTLS stack (a subsystem of its own).
 - `openssl s_server`: `-unix` and `-dtls*` are refused in the simulator's own words (no stream socket of the UNIX domain behind the TLS engine, no DTLS stack); `-nocert` without `-psk` is refused because anonymous key exchange is not implemented; `-nextprotoneg` (NPN), `-serverinfo`, `-srpvfile` (SRP suites), `-stateless` (cookie of the HelloRetryRequest), `-recv_max_early_data`, `-security_debug` are read and have no effect. Each one is an extension of the TLS engine, not of the command.
+
+### [windows] Ce que des ports ouverts d'un controleur de domaine ne font pas encore
+
+Releve le 2026-12-26. 464 (changement de mot de passe Kerberos, RFC 3244) et 9389 (services web d'annuaire) ecoutent, appartiennent au bon processus et
+se ferment avec leur service, mais n'echangent rien ; 138 (datagrammes NetBIOS) recoit sans repondre, et le nom `<1B>`/`<1D>` d'un explorateur de reseau
+n'existe pas. Les regles SORTANTES du groupe `Active Directory Domain Services` et le groupe `DNS Service` ne sont pas crees : leurs noms internes
+n'ont pas ete trouves dans une source publique. `Get-Acl` ne rend pas `Sddl`. **Pourquoi ce n'est pas ferme** : trois protocoles entiers (kpasswd, MS-WSDS,
+MS-MAIL/BROWSER) et des noms de regles sans source.

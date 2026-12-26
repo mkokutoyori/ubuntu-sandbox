@@ -161,8 +161,9 @@ describe('the rows come in the order of the real tool', () => {
     expect(rows.slice(firstUdp).every((row) => /^\s*UDP/.test(row))).toBe(true);
     const udp = rows.slice(firstUdp).map((row) => cellsOf(row)[1]);
     const portOf = (local: string) => Number(local.slice(local.lastIndexOf(':') + 1));
-    for (const family of [udp.filter((local) => !local.startsWith('[')), udp.filter((local) => local.startsWith('['))]) {
-      const ports = family.map(portOf);
+    const hostOf = (local: string) => local.slice(0, local.lastIndexOf(':'));
+    for (const host of new Set(udp.map(hostOf))) {
+      const ports = udp.filter((local) => hostOf(local) === host).map(portOf);
       expect(ports).toEqual([...ports].sort((a, b) => a - b));
     }
     expect(udp).toContain('0.0.0.0:2000');

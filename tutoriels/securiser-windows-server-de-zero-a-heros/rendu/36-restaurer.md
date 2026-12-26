@@ -4,7 +4,7 @@ Une sauvegarde jamais restaurée n'existe pas. C'est une croyance.
 
 Des entreprises très sérieuses l'ont découvert avec dix ans de copies parfaites : du mauvais dossier, chiffrées avec une clé perdue, ou illisibles depuis le changement de disque. Tous les voyants étaient verts. Aujourd'hui, nous allons casser des choses exprès, en commençant petit.
 
-Quatre pannes, de la plus banale à la plus grave : un fichier, un dossier, les réglages du système, puis le disque des copies lui-même. À chaque fois, la même méthode : **casser, constater, choisir la copie, restaurer, vérifier**. La vérification compte autant que le reste. « Opération terminée » veut dire que la commande est contente, pas que le comptable l'est.
+Quatre pannes, de la plus banale à la plus grave : un fichier, un dossier, les réglages du système, puis le disque des copies lui-même. À chaque fois, la même méthode : **casser, constater, choisir la copie, restaurer, vérifier**. La vérification compte autant que le reste. « Opération terminée » veut dire que la commande est contente, pas que la comptable l'est.
 
 ### Un fichier
 
@@ -27,7 +27,7 @@ PS C:\Users\Administrator> wbadmin get items "-version:$version"
 wbadmin 1.0 - Backup command-line tool
 (C) Copyright Microsoft Corporation. All rights reserved.
 
-Volume ID = {0c45e151-3a82-4435-8cf0-b6fa1b01edf1}
+Volume ID = {1b901b88-00f8-4fa6-b784-29e48de8bac3}
 Volume '', mounted at C: (Selected Files)
 ```
 
@@ -60,7 +60,7 @@ Total files recovered: 1
 Total files failed: 0
 
 Log of files successfully recovered:
-C:\Windows\Logs\WindowsServerBackup\FileRestore-14-01-2027_10-11-37.log
+C:\Windows\Logs\WindowsServerBackup\FileRestore-14-01-2027_10-11-55.log
 PS C:\Users\Administrator> Get-Content C:\Retour\clients.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40
@@ -126,15 +126,15 @@ vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
 Successfully created shadow copy for 'C:\'
-    Shadow Copy ID: {434b05c8-1c09-4fb9-81ca-a2f96f071a35}
+    Shadow Copy ID: {da5105d3-38d3-43e7-9b24-ec6d7db1945e}
     Shadow Copy Volume Name: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3
 PS C:\Users\Administrator> vssadmin list shadows
 vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
-Contents of shadow copy set ID: {cfb5579d-8439-4bff-ab6f-3c4a6d8d3f78}
-   Contained 1 shadow copies at creation time: 1/14/2027 10:11:37 AM
-      Shadow Copy ID: {434b05c8-1c09-4fb9-81ca-a2f96f071a35}
+Contents of shadow copy set ID: {74d5a2a8-10e6-4a69-8d8e-dfe24fa522ea}
+   Contained 1 shadow copies at creation time: 1/14/2027 10:11:55 AM
+      Shadow Copy ID: {da5105d3-38d3-43e7-9b24-ec6d7db1945e}
          Original Volume: (C:)\\?\Volume{84cc7d6e-68c6-41cb-ba4c-7779a35d1ad4}\
          Shadow Copy Volume: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3
          Originating Machine: SRV-ARPEGE
@@ -282,9 +282,9 @@ Puis on va la chercher depuis le serveur, en tapant le mot de passe du compte :
 ```powershell
 PS C:\Users\Administrator> scp -r retour@192.168.20.20:SRV-ARPEGE D:\WindowsImageBackup\
 Warning: Permanently added '192.168.20.20' (ED25519) to the list of known hosts.
-204f61ba-5abb-425a-9a77-a4d5fd3294a4.vhdx    100%   44KB  43.6KB/s   00:00
+4435564a-e644-4d68-9e3a-043e3cff8cbe.vhdx    100%   44KB  43.6KB/s   00:00
 SystemState.xml                              100%   72KB  72.3KB/s   00:00
-0c45e151-3a82-4435-8cf0-b6fa1b01edf1.vhdx    100%   44KB  43.7KB/s   00:00
+1b901b88-00f8-4fa6-b784-29e48de8bac3.vhdx    100%   44KB  43.7KB/s   00:00
 SystemState.xml                              100%   73KB  72.7KB/s   00:00
 GlobalCatalog                                100%  697     0.7KB/s   00:00
 PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
@@ -295,13 +295,13 @@ Backup time: 1/13/2027 10:11 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/13/2027-10:11
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {72b2884c-8177-4240-a4c9-cebb99ef41a2}
+Snapshot ID: {b18a853a-7d3f-423e-a751-069ef54f3f9b}
 
 Backup time: 1/14/2027 1:00 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/14/2027-01:00
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {33718244-0812-405f-b96a-385f2a45f46f}
+Snapshot ID: {19a23ffd-4866-459d-b8f2-ca656d27d42f}
 ```
 
 `wbadmin` reconnaît la copie revenue comme si elle n'était jamais partie. On essaie, sinon rien n'est prouvé :

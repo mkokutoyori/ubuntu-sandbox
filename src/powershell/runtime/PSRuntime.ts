@@ -111,6 +111,7 @@ export class ContinueSignal { readonly emitted: PSValue[] = []; constructor(publ
 
 export { PSRuntimeError } from './PSRuntimeError';
 
+const VALUE_TYPE_NAME = /^(?:system\.)?(?:s?byte|u?int(?:16|32|64)?|u?short|u?long|double|single|float|decimal|bool(?:ean)?|char)$/i;
 const GENERIC_COLLECTION = /^(?:system\.collections\.generic\.|collections\.generic\.)?list\[(.+)\]$|^(?:system\.collections\.objectmodel\.|collections\.objectmodel\.)collection\[(.+)\]$/i;
 
 const NUMERIC_CONVERSION_METHODS: Readonly<Record<string, NumericKind>> = {
@@ -1426,6 +1427,7 @@ export class PSRuntime {
       return this.execAssignment({ ...node, operator: '=' }, env);
     }
     const linesBefore = this.outputLines.length;
+    this.lastBlockReturnedNull = false;
     let rhs = this.consumingValues(() => this.evalExpr(node.value, env));
     const printed = this.takeNonStreamLines(linesBefore);
     if ((rhs === null || rhs === undefined) && printed.length > 0) rhs = printed.length === 1 ? printed[0] : printed;
@@ -1476,7 +1478,12 @@ export class PSRuntime {
       else env.update(name, val);
     };
 
-    if (node.operator === '=') { const stored = constrained(rhs); writeVar(varName, stored); return stored; }
+    if (node.operator === '=') {
+      const stored = constrained(rhs);
+      if ((stored === null || stored === undefined) && scope !== 'env' && this.producedNothing(node.value, env)) this.scopeOf(target, env).setEmptyResult(varName);
+      else writeVar(varName, stored);
+      return stored;
+    }
 
     const readCurrent = (): PSValue => {
       if (scope === 'env') return this.providers.environment?.get(varName) ?? '';
@@ -1488,6 +1495,36 @@ export class PSRuntime {
     const result = constrained(this.applyCompound(node.operator, current, rhs));
     updateVar(varName, result);
     return node.postfix === true ? current : result;
+  }
+
+  private scopeOf(variable: PSVariableExpression, env: PSEnvironment): PSEnvironment {
+    if (variable.scope === 'global' || variable.scope === 'using') return env.root();
+    return variable.scope === 'script' ? env.scriptScope() : env;
+  }
+
+  private producedNothing(source: PSExpression, env: PSEnvironment): boolean {
+    switch (source.type as PSExpression['type'] | 'StatementExpression') {
+      case 'VariableExpression': {
+        const variable = source as PSVariableExpression;
+        return variable.scope !== 'env' && this.scopeOf(variable, env).holdsEmptyResult(variable.varName ?? variable.name);
+      }
+      case 'MemberExpression': return this.memberEnumerationEmpty;
+      case 'SubExpression':
+      case 'StatementExpression': return true;
+      case 'PipelineExpression': return this.pipelineProducedNothing((source as PSPipelineExpression).pipeline, env);
+      case 'CommandExpression': return this.commandProducedNothing(source, env);
+      default: return false;
+    }
+  }
+
+  private pipelineProducedNothing(pipeline: PSPipeline, env: PSEnvironment): boolean {
+    const last = pipeline.commands[pipeline.commands.length - 1];
+    if (this.isPureExpression(pipeline)) return this.producedNothing(last.name, env);
+    return this.commandProducedNothing(last.name, env);
+  }
+
+  private commandProducedNothing(name: PSExpression, env: PSEnvironment): boolean {
+    return !this.lastBlockReturnedNull || Boolean(this.registry.resolve(this.resolveCommandName(name, env).toLowerCase()));
   }
 
   private destructure(targets: PSVariableExpression[], value: PSValue, env: PSEnvironment): PSValue {
@@ -1839,6 +1876,15 @@ export class PSRuntime {
     return captured.length === 1 ? captured[0] : captured;
   }
 
+  private lastBlockReturnedNull = false;
+
+  private blockWroteNull = false;
+
+  private returnedFromBlock(captured: PSValue[]): PSValue {
+    this.lastBlockReturnedNull = captured.length === 0 && this.blockWroteNull;
+    return this.aggregateCaptured(captured);
+  }
+
   /**
    * A `.ps1` invoked as a command. This is where `exit` stops: it ends
    * the script and sets $LASTEXITCODE, and the caller carries on — which
@@ -1915,18 +1961,21 @@ export class PSRuntime {
 
     const command = this.bindParametersInto(childEnv, block, namedArgs, positionalArgs, parentEnv, null);
 
+    const callerWroteNull = this.blockWroteNull;
+    this.blockWroteNull = false;
     return this.withFunctionScope(command, childEnv, parentEnv, commandName, () => {
       try {
         if (block.beginBlock || block.processBlock || block.endBlock || block.cleanBlock) {
           const items = inputItems ?? (pipelineInput !== undefined && pipelineInput !== null ? [pipelineInput] : []);
           const standalone = pipelineInput === undefined && inputItems === undefined;
-          return this.aggregateCaptured(this.runNamedBlocks(block, childEnv, items, standalone, false, null, []));
+          return this.returnedFromBlock(this.runNamedBlocks(block, childEnv, items, standalone, false, null, []));
         }
-        if (block.body) return this.aggregateCaptured(this.runBlockCapture(block.body, childEnv, captured));
-        return null;
+        return this.returnedFromBlock(block.body ? this.runBlockCapture(block.body, childEnv, captured) : []);
       } catch (e) {
-        if (e instanceof ReturnSignal) return this.aggregateCaptured([...(captured ?? []), ...this.returnedValues(e)]);
+        if (e instanceof ReturnSignal) return this.returnedFromBlock([...(captured ?? []), ...this.returnedValues(e)]);
         throw e;
+      } finally {
+        this.blockWroteNull = callerWroteNull;
       }
     });
   }
@@ -2311,14 +2360,16 @@ export class PSRuntime {
     }
     for (const stmt of node.elements) {
       if (!this.isValueExpressionStatement(stmt)) {
+        const before = result.length;
         this.runBlockCapture({ type: 'StatementList', statements: [stmt] } as PSStatementList, env, result);
+        if (result.length === before && this.wroteNull(stmt, env)) result.push(null);
         continue;
       }
       this.memberEnumerationEmpty = false;
       const val = this.execStatement(stmt, env);
       if (Array.isArray(val)) result.push(...val);
       else if (val !== null && val !== undefined) result.push(val);
-      else if (!this.memberEnumerationEmpty) result.push(null);
+      else if (!this.memberEnumerationEmpty && !this.producedNothing((stmt as PSPipelineStatement).pipeline.commands[0].name, env)) result.push(null);
     }
     return result;
   }
@@ -2573,6 +2624,10 @@ export class PSRuntime {
       const kind = genericStatic[1] !== undefined ? 'List' : 'Collection';
       return ((initial?: PSValue) => this.newGenericList(kind, genericStatic[1] ?? genericStatic[2],
         Array.isArray(initial) ? initial : [])) as unknown as PSValue;
+    }
+    const arrayOf = /^\[?([\w.]+)\[\]\]?$/.exec(node.typeName);
+    if (arrayOf !== null && node.member.toLowerCase() === 'new') {
+      return ((length?: PSValue) => this.newTypedArray(arrayOf[1], length ?? 0)) as unknown as PSValue;
     }
     const typeObj = STATIC_TYPES[tname === 'system.management.automation.pscredential' ? 'pscredential' : tname]
       // Generic list fallback: List[T] for any T
@@ -3222,6 +3277,7 @@ export class PSRuntime {
 
   private execReturn(node: PSReturnStatement, env: PSEnvironment): PSValue {
     const val = node.value ? this.evalExpr(node.value, env) : null;
+    if (node.value && (val === null || val === undefined) && !this.producedNothing(node.value, env)) this.blockWroteNull = true;
     throw new ReturnSignal(val);
   }
 
@@ -3292,10 +3348,17 @@ export class PSRuntime {
       if (valueIsConsumed) this.takeNonStreamLines(printedByThisStage);
       const variable = this.pipelineVariableOf(commands[i], env);
       if (variable !== null && i < to - 1) return this.flowPerItem(commands, i + 1, to, result, variable, env, final);
-      pipeInput = result;
+      pipeInput = i === 0 && input === undefined && result === null && this.isExplicitNull(commands[i], commands[i + 1], env) ? [null] : result;
     }
     if (failedStage) this.setStatus(false);
     return result;
+  }
+
+  private isExplicitNull(source: PSCommand, consumer: PSCommand | undefined, env: PSEnvironment): boolean {
+    if (consumer === undefined || source.arguments.length > 0 || source.parameters.length > 0) return false;
+    if (source.name.type !== 'LiteralExpression' && source.name.type !== 'VariableExpression') return false;
+    return this.registry.resolve(this.resolveCommandName(consumer.name, env).toLowerCase())?.name === 'foreach-object'
+      && !this.producedNothing(source.name, env);
   }
 
   private pipelineVariableOf(command: PSCommand, env: PSEnvironment): string | null {
@@ -3778,6 +3841,7 @@ export class PSRuntime {
     const linesBefore = this.outputLines.length;
     const writtenBefore = this.writtenObjects.length;
     const streamLinesBefore = this.streams.linesWritten;
+    this.lastBlockReturnedNull = false;
     const result = this.execStatement(stmt, env);
     if (this.writtenObjects.length > writtenBefore) captured.push(...this.writtenObjects.splice(writtenBefore));
     const didEmit = this.outputLines.length - linesBefore > this.streams.linesWritten - streamLinesBefore;
@@ -3789,7 +3853,14 @@ export class PSRuntime {
         && stmt.type !== 'FunctionDefinition') {
       if (Array.isArray(result)) captured.push(...result);
       else captured.push(result);
-    }
+    } else if ((result === null || result === undefined) && this.wroteNull(stmt, env)) this.blockWroteNull = true;
+  }
+
+  private wroteNull(stmt: PSStatement, env: PSEnvironment): boolean {
+    if (stmt.type !== 'PipelineStatement') return false;
+    const { pipeline } = stmt as PSPipelineStatement;
+    if (this.isPureExpression(pipeline) && !this.isValueExpressionStatement(stmt)) return false;
+    return !this.pipelineProducedNothing(pipeline, env);
   }
 
   private functionSignature(name: string): FunctionSignature | null {
@@ -4668,6 +4739,7 @@ export class PSRuntime {
       acceptNativeResult: (result) => self.acceptNativeResult(result),
       takeNativeResult: () => self.takeNativeResult(),
       executeForValue:    (code) => self.executeForValue(code),
+      newTypedArray:      (elementType, length) => self.newTypedArray(elementType, length),
       invokeScriptText:   (code, scope) => self.invokeScriptText(code, scope),
       getVariable:        (name) => self.getVariable(name),
       setVariable:        (name, val) => self.global.set(name, val),
@@ -5069,6 +5141,11 @@ export class PSRuntime {
       return { name: 'OrderedDictionary', fullName: 'System.Collections.Specialized.OrderedDictionary' };
     }
     return { name: 'Hashtable', fullName: 'System.Collections.Hashtable' };
+  }
+
+  newTypedArray(elementType: string, length: PSValue): PSValue[] {
+    const initial = VALUE_TYPE_NAME.test(elementType) ? this.psCast(0, elementType) : null;
+    return new Array<PSValue>(Number(castToNumeric('int32', length))).fill(initial);
   }
 
   newGenericList(kind: 'List' | 'Collection', elementType: string, source: readonly PSValue[]): PSValue {

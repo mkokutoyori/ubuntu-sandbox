@@ -16,9 +16,11 @@ const pastThePid = async (server: LinuxServer, pid: number): Promise<void> => {
 };
 
 describe('the listener of Oracle and the sockets it owns', () => {
-  it('gives port 1521 no invented owner at boot, before the database has been touched', () => {
+  it('gives port 1521 the listener ps shows at boot, before the database has been touched', async () => {
     const server = new LinuxServer('SRV', 0, 0);
-    expect(listenerSockets(server).map((entry) => [entry.processName, entry.pid])).toEqual([['tnslsnr', undefined], ['tnslsnr', undefined]]);
+    const owners = listenerSockets(server).map((entry) => [entry.processName, entry.pid]);
+    const pid = await listenerProcess(server);
+    expect(owners).toEqual([['tnslsnr', pid], ['tnslsnr', pid]]);
   });
 
   it('keeps the port under the pid of the running listener once the database has answered', async () => {

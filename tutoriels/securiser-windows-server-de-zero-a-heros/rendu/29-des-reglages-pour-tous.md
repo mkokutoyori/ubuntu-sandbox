@@ -29,8 +29,8 @@ Cette règle s'appelle une **stratégie de groupe**, en anglais *Group Policy Ob
 PS C:\Users\Administrator> Get-GPO -All | Format-Table DisplayName,GpoStatus,ModificationTime
 DisplayName                       GpoStatus          ModificationTime
 -----------                       ---------          ----------------
-Default Domain Policy             AllSettingsEnabled 1/12/2027 7:20:15 AM
-Default Domain Controllers Policy AllSettingsEnabled 1/12/2027 7:20:09 AM
+Default Domain Policy             AllSettingsEnabled 1/12/2027 7:20:30 AM
+Default Domain Controllers Policy AllSettingsEnabled 1/12/2027 7:20:16 AM
 ```
 
 `Default Domain Policy` porte notamment les règles de mot de passe que nous avons durcies au chapitre précédent. Vous aviez donc déjà modifié une GPO sans le savoir.
@@ -46,17 +46,17 @@ PS C:\Users\Administrator> New-GPO 'Postes - protections' -Comment 'Reglages com
 DisplayName      : Postes - protections
 DomainName       : arpege.lan
 Owner            : ARPEGE\Domain Admins
-Id               : 2031a6ef-605c-47fc-ab0f-1f69b2e36a86
+Id               : 9b037312-7e50-4c31-b74b-7ea04515a4e7
 GpoStatus        : AllSettingsEnabled
 Description      : Reglages communs a tous les postes
-CreationTime     : 1/12/2027 7:20:15 AM
-ModificationTime : 1/12/2027 7:20:15 AM
+CreationTime     : 1/12/2027 7:20:30 AM
+ModificationTime : 1/12/2027 7:20:30 AM
 UserVersion      : AD Version: 0, SysVol Version: 0
 ComputerVersion  : AD Version: 0, SysVol Version: 0
 WmiFilter        :
 ```
 
-Elle existe, et elle est vide. Remplissons-la :
+Elle existe, et elle est vide. Une GPO est rangée en deux morceaux, sa fiche dans l'annuaire (`AD Version`) et ses fichiers dans un partage du contrôleur, `SYSVOL` (`SysVol Version`) : le numéro augmente à chaque réglage, et les deux doivent rester égaux. Remplissons-la :
 
 ```powershell
 PS C:\Users\Administrator> Set-GPRegistryValue 'Postes - protections' -Key 'HKLM\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient' -ValueName EnableMulticast -Type DWord -Value 0 | Out-Null
@@ -98,35 +98,37 @@ PS C:\Users\Administrator> gpresult /r /scope computer
 Microsoft (R) Windows (R) Operating System Group Policy Result tool v2.0
 Copyright (C) Microsoft Corp. 1981-2001
 
-RSOP data for PC-COMPTA\Administrator on PC-COMPTA : Logging Mode
--------------------------------------------------------------
+RSOP data for  on PC-COMPTA : Logging Mode
+-------------------------------------------
+
+OS Configuration:            Member Workstation
+OS Version:                  10.0.22631 N/A Build 22631
+Site Name:                   Default-First-Site-Name
+Roaming Profile:
+Local Profile:
+Connected over a slow link?: No
 
 COMPUTER SETTINGS
 ------------------
-    Last time Group Policy was applied: 1/12/2027 at 7:20:15 AM
-    Group Policy was applied from:      192.168.20.30
+    CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
+    Last time Group Policy was applied: 1/12/2027 at 7:20:30 AM
+    Group Policy was applied from:      SRV-DOMAINE.arpege.lan
+    Group Policy slow link threshold:   500 kbps
     Domain Name:                        ARPEGE
-    Domain Type:                        Windows Active Directory
+    Domain Type:                        Windows 2008 or later
 
     Applied Group Policy Objects
     -----------------------------
         Default Domain Policy
-
-USER SETTINGS
-------------------
-
-    Applied Group Policy Objects
-    -----------------------------
-        N/A
 ```
 
-Seulement `Default Domain Policy`. La nôtre a été ignorée. Avons-nous raté quelque chose ?
+Le rapport dit d'abord de qui il parle : la fiche du poste dans l'annuaire (`CN=PC-COMPTA`…), le contrôleur qui a répondu, et si la liaison est trop lente (`slow link`) pour tout télécharger. Puis vient la liste qui nous intéresse. Seulement `Default Domain Policy` : la nôtre a été ignorée. Avons-nous raté quelque chose ?
 
 Oui : nous avons écrit une loi, mais nous n'avons pas dit **à qui** elle s'applique. Une GPO ne fait rien tant qu'elle n'est pas **liée** à un tiroir de l'annuaire. Et voilà pourquoi nous avons rangé avant de remplir :
 
 ```powershell
 PS C:\Users\Administrator> New-GPLink 'Postes - protections' -Target 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan'
-GpoId       : 2031a6ef-605c-47fc-ab0f-1f69b2e36a86
+GpoId       : 9b037312-7e50-4c31-b74b-7ea04515a4e7
 DisplayName : Postes - protections
 Enabled     : True
 Enforced    : False
@@ -150,27 +152,29 @@ PS C:\Users\Administrator> gpresult /r /scope computer
 Microsoft (R) Windows (R) Operating System Group Policy Result tool v2.0
 Copyright (C) Microsoft Corp. 1981-2001
 
-RSOP data for PC-COMPTA\Administrator on PC-COMPTA : Logging Mode
--------------------------------------------------------------
+RSOP data for  on PC-COMPTA : Logging Mode
+-------------------------------------------
+
+OS Configuration:            Member Workstation
+OS Version:                  10.0.22631 N/A Build 22631
+Site Name:                   Default-First-Site-Name
+Roaming Profile:
+Local Profile:
+Connected over a slow link?: No
 
 COMPUTER SETTINGS
 ------------------
-    Last time Group Policy was applied: 1/12/2027 at 7:20:15 AM
-    Group Policy was applied from:      192.168.20.30
+    CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
+    Last time Group Policy was applied: 1/12/2027 at 7:20:30 AM
+    Group Policy was applied from:      SRV-DOMAINE.arpege.lan
+    Group Policy slow link threshold:   500 kbps
     Domain Name:                        ARPEGE
-    Domain Type:                        Windows Active Directory
+    Domain Type:                        Windows 2008 or later
 
     Applied Group Policy Objects
     -----------------------------
         Postes - protections
         Default Domain Policy
-
-USER SETTINGS
-------------------
-
-    Applied Group Policy Objects
-    -----------------------------
-        N/A
 PS C:\Users\Administrator> Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient' | Format-List Enable*
 EnableMulticast : 0
 EnableMDNS      : 0
@@ -239,7 +243,7 @@ Pour ne pas fatiguer les machines, un poste ne réécrit pas une GPO qui n'a pas
 Que se passe-t-il quand deux GPO disent le contraire ? Les stratégies s'appliquent dans un ordre fixe, et **la dernière appliquée l'emporte** :
 
 1. la stratégie **locale** de la machine ;
-2. celles du **site** ;
+2. celles du **site**, c'est-à-dire du lieu : un cabinet à deux adresses peut avoir deux sites, nous n'en avons qu'un ;
 3. celles du **domaine** ;
 4. celles des **OU**, de la plus haute à la plus proche de la machine.
 

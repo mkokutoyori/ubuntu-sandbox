@@ -175,6 +175,11 @@ export class CertificateVerifier {
 
 const PURPOSE_NAMES: Readonly<Record<CertificatePurpose, PurposeName>> = { serverAuth: 'sslserver', clientAuth: 'sslclient' };
 
+export function validityProblem(cert: X509Certificate, nowMs: number): 'not-yet-valid' | 'expired' | null {
+  if (nowMs < cert.notBefore) return 'not-yet-valid';
+  return nowMs > cert.notAfter ? 'expired' : null;
+}
+
 const sameCertificate = (a: X509Certificate, b: X509Certificate): boolean => factsOf(a).identity === factsOf(b).identity;
 
 const isSelfSigned = (cert: X509Certificate): boolean => factsOf(cert).selfSigned;

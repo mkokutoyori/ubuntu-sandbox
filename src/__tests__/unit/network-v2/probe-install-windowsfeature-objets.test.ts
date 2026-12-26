@@ -86,6 +86,7 @@
  *                                ce qui empeche le correctif d'avoir
  *                                simplement casse l'installation.
  */
+import { WINDOWS_FEATURE_CATALOG } from '@/network/devices/windows/server/featureCatalog';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WindowsServer } from '@/network/devices/WindowsServer';
 import { WINDOWS_FEATURE_CATALOG } from '@/network/devices/windows/server/featureCatalog';
@@ -142,11 +143,12 @@ describe('ce sont des OBJETS, donc les pipelines fonctionnent', () => {
 
   it('`Where-Object Installed` ne rend que ce qui est installe', async () => {
     const run = serveur();
+    const installed = async (): Promise<string[]> => (await run(
+      'Get-WindowsFeature | Where-Object { $_.Installed } | Select-Object -ExpandProperty Name'))
+      .trim().split('\n').map(l => l.trim()).filter(Boolean);
+    const byDefault = await installed();
     await run(TUTORIEL);
-    const sortie = await run(
-      'Get-WindowsFeature | Where-Object { $_.Installed } | Select-Object -ExpandProperty Name');
-    const noms = sortie.trim().split('\n').map(l => l.trim()).filter(Boolean);
-    expect(noms.sort()).toEqual(['AD-Domain-Services', 'DNS', 'RSAT-AD-PowerShell']);
+    expect((await installed()).filter(name => !byDefault.includes(name)).sort()).toEqual(['AD-Domain-Services', 'DNS', 'RSAT-AD-PowerShell']);
   });
 
   it('l\'objet de retour porte `Success` et `FeatureResult`', async () => {

@@ -86,19 +86,19 @@ R-TILLEULS(config-ext-nacl)#exit
 R-TILLEULS(config)#interface GigabitEthernet0/2
 R-TILLEULS(config-if)#ip access-group DEPUIS-INTERNET in
 R-TILLEULS(config-if)#end
-*Dec 23 16:00:35.720: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 16:00:30.120: %SYS-5-CONFIG_I: Configured from console by console
 R-TILLEULS#show access-lists
 Extended IP access list DEPUIS-INTERNET
     remark Trafic qui arrive d Internet
     10 deny ip 192.168.0.0 0.0.255.255 any
-    20 permit tcp any host 192.168.20.10 eq 80
+    20 permit tcp any host 192.168.20.10 eq www
     30 permit icmp any host 192.168.20.10 echo
     40 permit tcp any 192.168.0.0 0.0.255.255 established
     50 permit icmp any 192.168.0.0 0.0.255.255 echo-reply
     60 deny ip any any log
 ```
 
-`ip access-group DEPUIS-INTERNET in`, dans l'interface tournée vers Internet, applique la liste à tout ce qui entre par là. Dans l'affichage, le routeur a numéroté les lignes de 10 en 10, ce qui laisse de la place pour en insérer plus tard, et il a traduit `www` en `80`.
+`ip access-group DEPUIS-INTERNET in`, dans l'interface tournée vers Internet, applique la liste à tout ce qui entre par là. Dans l'affichage, le routeur a numéroté les lignes de 10 en 10, ce qui laisse de la place pour en insérer plus tard, et il a gardé le nom `www` : un routeur Cisco affiche le nom des ports qu'il connaît, et le numéro des autres.
 
 ::: info
 `established` n'est pas un suivi de connexions : le routeur ne se souvient de rien. Il regarde seulement les drapeaux du segment TCP. Un attaquant qui envoie un segment avec le drapeau ACK passera donc cette ligne. Il ne pourra pas ouvrir de connexion pour autant (la machine visée répondra par un RST), mais c'est une différence importante avec le `ctstate ESTABLISHED` d'`iptables`, qui lui se souvient de chaque conversation. C'est l'une des raisons pour lesquelles le pare-feu du serveur reste indispensable.
@@ -146,7 +146,7 @@ R-TILLEULS#show access-lists DEPUIS-INTERNET
 Extended IP access list DEPUIS-INTERNET
     remark Trafic qui arrive d Internet
     10 deny ip 192.168.0.0 0.0.255.255 any
-    20 permit tcp any host 192.168.20.10 eq 80 (6 matches)
+    20 permit tcp any host 192.168.20.10 eq www (6 matches)
     30 permit icmp any host 192.168.20.10 echo
     40 permit tcp any 192.168.0.0 0.0.255.255 established
     50 permit icmp any 192.168.0.0 0.0.255.255 echo-reply
@@ -201,7 +201,7 @@ R-TILLEULS(config-line)#login local
 R-TILLEULS(config-line)#transport input ssh
 R-TILLEULS(config-line)#access-class ADMINISTRATION in
 R-TILLEULS(config-line)#end
-*Dec 23 16:00:38.322: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 16:00:32.922: %SYS-5-CONFIG_I: Configured from console by console
 R-TILLEULS#show ip ssh
 SSH Enabled - version 2.0
 Authentication timeout: 120 secs; Authentication retries: 3
@@ -236,7 +236,7 @@ R-TILLEULS(config)#ip ssh server algorithm mac hmac-sha2-256 hmac-sha2-512
 R-TILLEULS(config)#ip ssh server algorithm hostkey rsa-sha2-512 rsa-sha2-256
 R-TILLEULS(config)#ip ssh server algorithm encryption aes256-ctr aes128-ctr
 R-TILLEULS(config)#end
-*Dec 23 16:00:38.322: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 16:00:32.922: %SYS-5-CONFIG_I: Configured from console by console
 R-TILLEULS#show ip ssh
 SSH Enabled - version 2.0
 Authentication timeout: 120 secs; Authentication retries: 3
@@ -256,7 +256,7 @@ Nouvel essai :
 ```console
 user@pc-admin:~$ ssh admin@192.168.10.1 "show clock"
 (admin@192.168.10.1) Password:
-*16:00:38.323 UTC Wed Dec 23 2026
+*16:00:32.923 UTC Wed Dec 23 2026
 ```
 
 Camille s'est connectée et a lancé `show clock` à distance, avec son mot de passe. Vérifions que l'ACL `ADMINISTRATION` a bien travaillé, et que la configuration des lignes est en place :

@@ -119,7 +119,7 @@ The backup operation successfully completed.
 The backup of the system state successfully completed [1/13/2027 10:11 AM].
 The backup of volume (C:) completed successfully.
 Log of files successfully backed up:
-C:\Windows\Logs\WindowsServerBackup\Backup-13-01-2027_10-11-34.log
+C:\Windows\Logs\WindowsServerBackup\Backup-13-01-2027_10-11-52.log
 ```
 
 Lisons la commande :
@@ -144,7 +144,7 @@ Backup time: 1/13/2027 10:11 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/13/2027-10:11
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {72b2884c-8177-4240-a4c9-cebb99ef41a2}
+Snapshot ID: {b18a853a-7d3f-423e-a751-069ef54f3f9b}
 ```
 
 Trois lignes à savoir lire. `Version identifier` est le nom de cette copie : il faudra le donner pour restaurer. `Can recover` dit ce qu'elle contient. `Backup target` dit où elle est.
@@ -154,9 +154,9 @@ PS C:\Users\Administrator> Get-ChildItem D:\WindowsImageBackup -Recurse | Format
 Name                                      Length
 ----                                      ------
 SRV-ARPEGE
-Backup 2027-01-13 101134
+Backup 2027-01-13 101152
 Catalog
-204f61ba-5abb-425a-9a77-a4d5fd3294a4.vhdx 44681
+4435564a-e644-4d68-9e3a-043e3cff8cbe.vhdx 44681
 SystemState.xml                           74002
 GlobalCatalog                             349
 ```
@@ -166,7 +166,7 @@ Un dossier par machine, un dossier par date, et dedans un disque virtuel (`.vhdx
 ### Trois, deux, un
 
 ::: question
-La copie est sur `D:`. Quels accidents survit-elle ?
+La copie est sur `D:`. À quels accidents survit-elle ?
 :::
 
 | Accident | La copie sur `D:` |
@@ -277,8 +277,8 @@ chmod -R a-w "$jour"
 FIN
 root@srv-sauvegarde:~# chmod 700 /usr/local/bin/copier-arpege
 root@srv-sauvegarde:~# copier-arpege
-getting file \SRV-ARPEGE\Backup 2027-01-13 101134\204f61ba-5abb-425a-9a77-a4d5fd3294a4.vhdx of size 44681 as SRV-ARPEGE/Backup 2027-01-13 101134/204f61ba-5abb-425a-9a77-a4d5fd3294a4.vhdx (446810000.0 KiloBytes/sec) (average inf KiloBytes/sec)
-getting file \SRV-ARPEGE\Backup 2027-01-13 101134\SystemState.xml of size 74002 as SRV-ARPEGE/Backup 2027-01-13 101134/SystemState.xml (72260.5 KiloBytes/sec) (average 115901.4 KiloBytes/sec)
+getting file \SRV-ARPEGE\Backup 2027-01-13 101152\4435564a-e644-4d68-9e3a-043e3cff8cbe.vhdx of size 44681 as SRV-ARPEGE/Backup 2027-01-13 101152/4435564a-e644-4d68-9e3a-043e3cff8cbe.vhdx (446810000.0 KiloBytes/sec) (average inf KiloBytes/sec)
+getting file \SRV-ARPEGE\Backup 2027-01-13 101152\SystemState.xml of size 74002 as SRV-ARPEGE/Backup 2027-01-13 101152/SystemState.xml (72260.5 KiloBytes/sec) (average 115901.4 KiloBytes/sec)
 getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 349 as SRV-ARPEGE/Catalog/GlobalCatalog (3490000.0 KiloBytes/sec) (average 116242.2 KiloBytes/sec)
 root@srv-sauvegarde:~# du -sh /srv/copies/*
 144K	/srv/copies/2027-01-13
@@ -290,8 +290,8 @@ L'empreinte sert à cela :
 
 ```console
 root@srv-sauvegarde:~# cd /srv/copies/* && sha256sum -c empreintes.txt
-SRV-ARPEGE/Backup 2027-01-13 101134/204f61ba-5abb-425a-9a77-a4d5fd3294a4.vhdx: OK
-SRV-ARPEGE/Backup 2027-01-13 101134/SystemState.xml: OK
+SRV-ARPEGE/Backup 2027-01-13 101152/4435564a-e644-4d68-9e3a-043e3cff8cbe.vhdx: OK
+SRV-ARPEGE/Backup 2027-01-13 101152/SystemState.xml: OK
 SRV-ARPEGE/Catalog/GlobalCatalog: OK
 ```
 

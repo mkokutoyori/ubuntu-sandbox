@@ -17,7 +17,15 @@ export interface DomainMembership {
   readonly machineSecret: string;
 }
 
+export interface GroupPolicySource {
+  readonly computerDn: string | null;
+  readonly userDn: string | null;
+  readonly domainController: string;
+  readonly site: string | null;
+}
+
 export interface GroupPolicyClientState {
+  source?: GroupPolicySource;
   appliedComputer: string[];
   appliedUser: string[];
   managedValues: Array<{ identity: string; key: string; valueName: string }>;
