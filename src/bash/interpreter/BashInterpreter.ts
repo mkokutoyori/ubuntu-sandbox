@@ -3068,6 +3068,7 @@ export class BashInterpreter {
         default:
           if (fd === 1 && chunk.text !== '' && command !== undefined) {
             const refused = closedOutput(command, isShellBuiltinName(command));
+            if (refused === null) break;
             failure = this.dashDiagnostics && dashBuiltinKind(command) !== undefined ? `bash: ${command}: ${command}: I/O error\n` : refused.text;
             this.env.lastExitCode = refused.exitCode;
           }

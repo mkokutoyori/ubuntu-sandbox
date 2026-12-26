@@ -202,7 +202,7 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   getcap: '/sbin/getcap', setcap: '/sbin/setcap', 'dpkg-statoverride': '/usr/bin/dpkg-statoverride', 'update-rc.d': '/usr/sbin/update-rc.d', getopt: '/usr/bin/getopt', 'start-stop-daemon': '/sbin/start-stop-daemon', 'update-alternatives': '/usr/bin/update-alternatives',
   expiry: '/usr/bin/expiry', wall: '/usr/bin/wall', unix_chkpwd: '/sbin/unix_chkpwd', pam_extrausers_chkpwd: '/sbin/pam_extrausers_chkpwd',
   whoami: '/usr/bin/whoami', head: '/usr/bin/head', tail: '/usr/bin/tail',
-  grep: '/bin/grep', sed: '/bin/sed', awk: '/usr/bin/awk', sort: '/usr/bin/sort',
+  grep: '/bin/grep', sed: '/bin/sed', awk: '/usr/bin/awk', gawk: '/usr/bin/gawk', nawk: '/usr/bin/nawk', sort: '/usr/bin/sort',
   dircolors: '/usr/bin/dircolors', uniq: '/usr/bin/uniq', wc: '/usr/bin/wc', cut: '/usr/bin/cut', tr: '/usr/bin/tr',
   date: '/bin/date', uname: '/bin/uname', hostname: '/bin/hostname',
   ps: '/bin/ps', kill: '/bin/kill', tee: '/usr/bin/tee', find: '/usr/bin/find',

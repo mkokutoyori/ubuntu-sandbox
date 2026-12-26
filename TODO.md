@@ -5480,7 +5480,7 @@ groups, tty, nproc, free, env, printenv, uname, mkdir, rmdir, rm, cat, wc, tac,
 tee, basename, dirname, ls, head, sort, uniq, cut, tr and date. Measured with `<cmd> --zorglub` and still silent or
 treating the option as a file operand: du, find,
 date, base64, md5sum/sha256sum/cksum, rev, nl, fold, fmt, column, paste, comm,
-split, truncate, seq-less forms, which, passwd, sysctl, awk, lsof. Their option
+split, truncate, seq-less forms, which, passwd, sysctl, lsof. Their option
 sets were not written down here: each needs its own table and a run of the
 tests that use it.
 
@@ -5524,9 +5524,13 @@ Measured: `bgp default ?` now offers `ipv4-unicast` and `local-preference` and `
 
 `mv` evaluates -f, -n, -u, -v, -T and -t (and several sources). Still accepted and ignored: `-i` (no prompt on stdin), `-b`/`--backup`, `-S`, `-Z`, `--strip-trailing-slashes`. `stat` is a port of coreutils 8.32 stat.c and evaluates every option. Measured with the table of the GnuOptionGuard; the tables are coreutils 8.32 from memory.
 
-## column and awk: options accepted without effect
+## column: options accepted without effect
 
-`column` evaluates -t and -s only; -o, -c, -x, -J, -N, -n, -R, -H, -E, -l, -e, -d, -L and the tree options are accepted (table of util-linux 2.37 from memory; the dev container has no `column` to compare with) and ignored. `awk -W version` prints nothing where mawk prints its banner (version and compile-time limits); the banner of Ubuntu 22.04's mawk 1.3.4-20200120 was not available to copy.
+`column` evaluates -t and -s only; -o, -c, -x, -J, -N, -n, -R, -H, -E, -l, -e, -d, -L and the tree options are accepted (table of util-linux 2.37 from memory; the dev container has no `column` to compare with) and ignored.
+
+## gawk: --lint has no warning, and five modes are refused
+
+awk is a port of gawk 5.1.0 (src/network/devices/linux/awk/gawk). `--lint` and `--lint-old` are accepted but their warnings (about ninety texts spread over awkgram.y, eval.c, interpret.h and builtin.c) are not written; -M (MPFR arithmetic), -D (the debugger), -g, -o and -p (gettext template, pretty printer, profiler) answer `is not supported by this simulator`. Replayed test suite of the archive: 361 of 445, the rest being these modes, compiled extensions other than inplace, ordchr and readfile, undecodable locales, and error recovery after a first syntax error. Not closed: each mode is a project of its own (a big-number library, a debugger, a code printer).
 
 ## Huawei VRP: `Too many parameters` has no echoed line and caret
 

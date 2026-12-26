@@ -3,7 +3,7 @@ import { chosenByDefault } from '../alternatives/PackagedAlternatives';
 export const VIM_PROGRAM = '/usr/bin/vim.basic';
 
 const UBUNTU_BINARY_LINKS: Readonly<Record<string, string>> = {
-  '/usr/bin/awk': '/etc/alternatives/awk', '/usr/bin/nc': '/etc/alternatives/nc', '/usr/bin/telnet': '/etc/alternatives/telnet',
+  '/usr/bin/awk': '/etc/alternatives/awk', '/usr/bin/nawk': '/etc/alternatives/nawk', '/usr/bin/nc': '/etc/alternatives/nc', '/usr/bin/telnet': '/etc/alternatives/telnet',
   '/usr/bin/vi': '/etc/alternatives/vi', '/usr/bin/vim': '/etc/alternatives/vim', '/usr/bin/which': '/etc/alternatives/which',
   '/usr/bin/dnsdomainname': 'hostname', '/usr/bin/domainname': 'hostname', '/usr/bin/nisdomainname': 'hostname', '/usr/bin/ypdomainname': 'hostname',
   '/usr/bin/lastb': 'last', '/usr/bin/pidof': '/sbin/killall5', '/usr/bin/ping6': 'ping', '/usr/bin/pkill': 'pgrep', '/usr/bin/reset': 'tset',

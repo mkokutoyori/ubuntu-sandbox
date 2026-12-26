@@ -59,7 +59,7 @@ export const COMMAND_PACKAGES: Readonly<Record<string, string>> = {
   file: 'file',
   find: 'findutils', xargs: 'findutils',
   finger: 'finger',
-  awk: 'gawk',
+  awk: 'gawk', gawk: 'gawk', nawk: 'gawk',
   egrep: 'grep', fgrep: 'grep', grep: 'grep', rgrep: 'grep',
   gunzip: 'gzip', gzip: 'gzip', zcat: 'gzip', zegrep: 'gzip', zfgrep: 'gzip', zgrep: 'gzip',
   htop: 'htop',

@@ -11,11 +11,12 @@
  * nothing.
  *
  * Authority: fixtures/an-ordinary-user-among-the-files-of-root.json, the
- * answers of a real machine (coreutils 9.4, findutils, mawk, sed, bash)
+ * answers of a real machine (coreutils 9.4, findutils, sed, bash)
  * to the same commands typed by a user without any right, in the same
  * directory. "line 1: " and the random suffix of sed are left out, and
  * the quotes of a UTF-8 locale are compared as plain ones. The texts of
- * coreutils 8.32, which the simulator announces, are the same. mount and
+ * coreutils 8.32, which the simulator announces, are the same. The two lines of
+ * awk follow gawk 5.1.0 (io.c), the awk of this image. mount and
  * umount: libmount of util-linux v2.37.2, context_mount.c. useradd:
  * lib/commonio.c of shadow 4.8.1.
  *
