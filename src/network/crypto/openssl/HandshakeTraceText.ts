@@ -132,6 +132,16 @@ export const WRITE_STATES: Readonly<Record<number, string>> = {
   16: 'SSLv3/TLS write client key exchange', 20: 'SSLv3/TLS write finished', 24: 'TLSv1.3 write client key update',
 };
 
+export const SERVER_READ_STATES: Readonly<Record<number, string>> = {
+  1: 'SSLv3/TLS read client hello', 5: 'TLSv1.3 read end of early data', 11: 'SSLv3/TLS read client certificate', 15: 'SSLv3/TLS read certificate verify',
+  16: 'SSLv3/TLS read client key exchange', 20: 'SSLv3/TLS read finished', 24: 'TLSv1.3 read client key update',
+};
+export const SERVER_WRITE_STATES: Readonly<Record<number, string>> = {
+  0: 'SSLv3/TLS write hello request', 2: 'SSLv3/TLS write server hello', 4: 'SSLv3/TLS write session ticket', 8: 'TLSv1.3 write encrypted extensions',
+  11: 'SSLv3/TLS write certificate', 12: 'SSLv3/TLS write key exchange', 13: 'SSLv3/TLS write certificate request', 14: 'SSLv3/TLS write server done',
+  15: 'TLSv1.3 write server certificate verify', 20: 'SSLv3/TLS write finished', 22: 'SSLv3/TLS write certificate status', 24: 'TLSv1.3 write server key update',
+};
+
 const ALERT_TEXTS: Readonly<Partial<Record<AlertDescription, string>>> = {
   unexpected_message: 'unexpected_message', unknown_ca: 'unknown CA', unknown_psk_identity: 'unknown PSK identity', missing_extension: 'unknown',
   certificate_required: 'unknown', inappropriate_fallback: 'unknown',

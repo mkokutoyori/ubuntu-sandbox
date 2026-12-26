@@ -47,11 +47,15 @@ export interface ReportSettings {
   readonly exporter?: { readonly label: string; readonly length: number };
 }
 
-const versionLabel = (version: string): string => `TLSv${version === '1.0' ? '1' : version}`;
+export const versionLabel = (version: string): string => `TLSv${version === '1.0' ? '1' : version}`;
 
-const suiteLabel = (suite: string): string => legacySuiteByName(suite)?.opensslName ?? suite;
+export const suiteLabel = (suite: string): string => legacySuiteByName(suite)?.opensslName ?? suite;
 
-const suiteVersion = (suite: string): string => protocolString(cipherByStandardName(suite)?.minTls ?? TLS1_3_VERSION);
+const TLS1_VERSION = 0x0301;
+
+export const cipherVersionText = (minTls: number): string => (minTls === TLS1_VERSION ? 'TLSv1.0' : protocolString(minTls));
+
+export const suiteVersion = (suite: string): string => cipherVersionText(cipherByStandardName(suite)?.minTls ?? TLS1_3_VERSION);
 
 export const acceptedPeer = ({ outcome }: PeerConnection): X509Certificate | null => (outcome.peerAccepted === true ? outcome.certificate : null);
 
@@ -61,10 +65,10 @@ const CERTIFICATE_TYPE_TEXTS: Readonly<Record<string, string>> = {
   rsa_sign: 'RSA sign', dss_sign: 'DSA sign', rsa_fixed_dh: 'RSA fixed DH', dss_fixed_dh: 'DSS fixed DH', ecdsa_sign: 'ECDSA sign',
 };
 
-function schemeText(scheme: string): string {
+export function schemeText(scheme: string): string {
   if (scheme === 'ed25519') return 'Ed25519';
   if (scheme === 'ed448') return 'Ed448';
-  const type = scheme.startsWith('ecdsa') ? 'ECDSA' : scheme.startsWith('rsa_pss') ? 'RSA-PSS' : 'RSA';
+  const type = scheme.startsWith('ecdsa') ? 'ECDSA' : scheme.startsWith('rsa_pss') ? 'RSA-PSS' : scheme.startsWith('dsa') ? 'DSA' : 'RSA';
   return `${type}+${scheme.slice(scheme.lastIndexOf('_') + 1).toUpperCase()}`;
 }
 
@@ -194,7 +198,7 @@ export function briefReport(connection: PeerConnection, style: NamePrintingStyle
   ];
 }
 
-const sslError = (reason: number, routine: string, text: string, file: string, line: number, data?: string): QueuedError => ({
+export const sslError = (reason: number, routine: string, text: string, file: string, line: number, data?: string): QueuedError => ({
   code: 0x0a000000 + reason, library: 'SSL routines', routine, reason: text, file: `../ssl/${file}`, line, ...(data === undefined ? {} : { data }),
 });
 
@@ -204,8 +208,10 @@ export function handshakeErrors(outcome: TlsProbeOutcome): readonly QueuedError[
   if (outcome.certificate !== null && !outcome.verified) return [UNTRUSTED_PEER];
   if (outcome.reason === 'no protocols available') return [sslError(0xbf, 'tls_setup_handshake', outcome.reason, 'statem/statem_lib.c', 104)];
   if (outcome.reason === 'wrong version number') return [sslError(0x10b, 'ssl3_get_record', outcome.reason, 'record/ssl3_record.c', 354)];
-  if (!outcome.alert) return [];
-  const alert = outcome.alert as AlertDescription;
+  return outcome.alert ? receivedAlertErrors(outcome.alert as AlertDescription) : [];
+}
+
+export function receivedAlertErrors(alert: AlertDescription): readonly QueuedError[] {
   const [, code, text] = /^error:([0-9A-F]+):SSL routines::(.*)$/.exec(opensslAlertReason(alert) ?? '') ?? [];
   if (code === undefined) return [];
   return [sslError(Number.parseInt(code, 16) & 0xffffff, 'ssl3_read_bytes', text, 'record/rec_layer_s3.c', 1584, `SSL alert number ${ALERT_DESCRIPTION_CODE[alert]}`)];

@@ -1161,7 +1161,8 @@ export class LinuxTerminalSession extends TerminalSession {
         this.activeSubShell = new KeyedDialogSubShell(handoff);
         break;
       default:
-        this.activeSubShell = new OpenSslSServerSubShell(handoff.controller);
+        this.activeSubShell = new OpenSslSServerSubShell(handoff.console);
+        handoff.console.onEnd(() => { if (this.activeSubShell?.kind === 'openssl-s_server') this.exitSubShell(0); });
     }
     this._inputBuf = '';
     this.notify();

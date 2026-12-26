@@ -1,12 +1,12 @@
 import type { Errno } from '@/network/core/Errno';
-import type { TlsProtocolVersion } from '@/network/tls/legacy/legacyCipherSuites';
 import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
-import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 import type { RehashDirectory } from './OpenSslRehash';
 import type { TcpWireOutcome } from '@/network/tcp/types';
 import type { TlsProbeOptions, TlsProbeOutcome } from '@/network/tls/tlsPeerProbe';
 import type { SClientDialogue } from './SClientDialogue';
+import type { SServerConsole } from './SServerConsole';
+import type { TcpSocket } from '@/network/tcp/TcpStack';
 /**
  * docs/PRD-OpenSSL.md §6 — le port étroit que la plateforme remplit.
  *
@@ -29,39 +29,10 @@ export interface TlsPeerChannelPort {
   shutdown(): void;
 }
 
-export interface TlsServerStatistics {
-  readonly itemsInCache: number;
-  readonly accepts: number;
-  readonly acceptsFinished: number;
-  readonly renegotiates: number;
-  readonly cacheHits: number;
-  readonly cacheMisses: number;
-  readonly cacheSize: number;
-}
-
-export interface TlsStreamServerPort {
-  send(text: string): boolean;
-  sendClear(text: string): boolean;
-  connectionVersion(): string | null;
-  statistics(): TlsServerStatistics;
-  renegotiate(requestClientCertificate: boolean): boolean;
-  keyUpdate(requestUpdate: boolean): boolean;
-  closeConnection(): void;
+export interface TcpListenerPort {
+  readonly port: number;
+  acceptNext(): void;
   stop(): void;
-}
-
-export interface TlsStreamServerEvents {
-  accepted(): void;
-  data(text: string): void;
-  closed(): void;
-}
-
-export interface TlsServeSettings {
-  readonly chain: readonly X509Certificate[];
-  readonly privateKey: PkiPrivateKey;
-  readonly protocols?: readonly TlsProtocolVersion[];
-  readonly cipherList?: string;
-  readonly clientAuth?: { readonly anchors: readonly X509Certificate[]; readonly required: boolean };
 }
 
 export interface OpenSslHost {
@@ -129,12 +100,7 @@ export interface OpenSslHost {
    * Ouvre une écoute TLS qui reste ouverte après la commande (`openssl s_server`).
    * `false` quand le port est pris.
    */
-  serveTls?(
-    port: number, tls: TlsServeSettings,
-    respond: (method: string, target: string) => { readonly status: number; readonly contentType: string; readonly body: string },
-  ): boolean;
-
-  serveTlsStream?(port: number, tls: TlsServeSettings, events: TlsStreamServerEvents): TlsStreamServerPort | false;
+  listenTcp?(port: number, address: string | null, accept: (socket: TcpSocket) => void): TcpListenerPort | Errno;
 
   processId?(): number;
 
@@ -155,7 +121,7 @@ export interface OpenSslResult {
   interleaved?: string;
   raw?: boolean;
   dialogue?: SClientDialogue;
-  streamServer?: TlsStreamServerPort;
+  console?: SServerConsole;
 }
 
 export function ok(output = ''): OpenSslResult {

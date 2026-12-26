@@ -21,6 +21,7 @@ import type { TrafficProtection } from '@/network/tls/trafficProtection';
 import { suiteInfo, type Tls13Traffic } from '@/network/tls/suite13';
 import { nextTrafficSecret } from '@/network/tls/keySchedule';
 import { decodeHandshakeMessage } from '@/network/tls/messages';
+import { ALERT_DESCRIPTION_CODE } from '@/network/tls/alerts';
 import type { ContentType } from '@/network/tls/types';
 import { concatBytes } from '@/crypto/encoding';
 
@@ -70,6 +71,7 @@ export function encryptApplicationData(
 export interface DecryptedApplicationData {
   readonly plaintext: Uint8Array;
   readonly nextSeq: number;
+  readonly closed?: boolean;
   readonly peerKeyUpdates?: number;
   readonly peerRequestedKeyUpdate?: boolean;
   readonly renegotiation?: { readonly records: readonly TlsRecord[]; readonly sequence: number };
@@ -95,6 +97,9 @@ export class BadRecordMacError extends Error {
   constructor() { super('bad_record_mac'); this.name = 'BadRecordMacError'; }
 }
 
+const announcesClosure = (contentType: ContentType, [, description]: Uint8Array): boolean =>
+  contentType === 'alert' && description === ALERT_DESCRIPTION_CODE.close_notify;
+
 /** L'inverse d'`encryptApplicationData`. */
 export function decryptApplicationData(
   traffic: TrafficProtection, startSeq: number, records: readonly TlsRecord[],
@@ -111,6 +116,7 @@ export function decryptApplicationData(
       }
       legacySeq++;
       if (plain.contentType === 'application_data') opened.push(plain);
+      if (announcesClosure(plain.contentType, plain.fragment)) return { plaintext: joinedPlaintext(opened), nextSeq: legacySeq, closed: true };
     }
     return { plaintext: joinedPlaintext(opened), nextSeq: legacySeq };
   }
@@ -129,6 +135,7 @@ export function decryptApplicationData(
     }
     const inner = reassembleRecords([clair], true);
     if (inner.contentType === 'application_data') parts.push(inner.plaintext);
+    if (announcesClosure(inner.contentType, inner.plaintext)) return { plaintext: concatBytes(parts), nextSeq: seq, closed: true };
     if (inner.contentType === 'handshake' && typeof current !== 'string') {
       const message = decodeHandshakeMessage(inner.plaintext);
       if (message.kind === 'key_update') {

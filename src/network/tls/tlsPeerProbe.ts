@@ -5,7 +5,7 @@ import { TlsClientSession, type CertificateSelection, type RequestedClientCertif
 import { CertificateVerifier } from '../pki/CertificateVerifier';
 import type { PeerSignature } from './signature13';
 import type { TcpStack } from '../tcp/TcpStack';
-import type { SessionTicket } from './sessionTickets';
+import type { ExternalPsk, SessionTicket } from './sessionTickets';
 import type { ResumableLegacySession } from './legacy/legacySessions';
 import type { PkiPrivateKey } from '../pki/PkiKeyPair';
 import type { X509Certificate } from '../pki/X509Certificate';
@@ -64,6 +64,7 @@ export interface TlsProbeOptions {
   readonly send?: Uint8Array;
   readonly keepOpen?: boolean;
   readonly resumptionTicket?: SessionTicket;
+  readonly externalPsk?: ExternalPsk;
   readonly legacySession?: ResumableLegacySession;
   readonly earlyData?: Uint8Array;
   readonly alpn?: readonly string[];
@@ -148,6 +149,7 @@ export function probeTlsPeer(
     ...(options.cipherList ? { cipherList: options.cipherList } : {}),
     ...(options.requestStatus ? { collectOcspStaple: true } : {}),
     ...(options.resumptionTicket ? { resumptionTicket: options.resumptionTicket } : {}),
+    ...(options.externalPsk ? { externalPsk: options.externalPsk } : {}),
     ...(options.legacySession ? { legacySession: options.legacySession } : {}),
     ...(options.resumptionTicket && options.earlyData ? { earlyData: options.earlyData } : {}),
   });
@@ -184,7 +186,7 @@ export function probeTlsPeer(
   const keepOpen = completed && options.keepOpen === true;
   if (!keepOpen) socket.close();
 
-  if (certificate === null) {
+  if (certificate === null && !completed) {
     return {
       ok: false,
       reason: session.lacksProtocol ? 'no protocols available' : answeredInClear ? 'wrong version number' : session.lastAlert?.description ?? 'no certificate presented',

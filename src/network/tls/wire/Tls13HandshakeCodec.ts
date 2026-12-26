@@ -65,6 +65,13 @@ function writeCertificateAuthorities(inner: TlsWriter, authorities: readonly str
   }));
 }
 
+function readCertificateAuthorities(body: TlsReader): string[] {
+  const list = body.vector(2);
+  const names: string[] = [];
+  while (!list.done) names.push(decodeName(parseDer(list.vector(2).rest())));
+  return names;
+}
+
 function eachExtension(reader: TlsReader, visit: (type: number, body: TlsReader) => void): void {
   while (!reader.done) {
     const type = reader.u16();
@@ -152,6 +159,7 @@ export function decodeClientHello(reader: TlsReader): ClientHello {
   let preSharedKey: string | undefined;
   let pskOffers: PskOffer[] | undefined;
   let earlyData: boolean | undefined;
+  let certificateAuthorities: string[] | undefined;
   let extendedMasterSecret = false;
   let renegotiationInfo: string | null = null;
   let sessionTicket: string | null = null;
@@ -207,6 +215,7 @@ export function decodeClientHello(reader: TlsReader): ClientHello {
           break;
         }
         case EXTENSION.earlyData: earlyData = true; break;
+        case EXTENSION.certificateAuthorities: certificateAuthorities = readCertificateAuthorities(body); break;
         case EXTENSION.preSharedKey: {
           const identities = body.vector(2);
           const parsed: { identity: string; obfuscatedAge: number }[] = [];
@@ -241,6 +250,7 @@ export function decodeClientHello(reader: TlsReader): ClientHello {
       ...(preSharedKey !== undefined ? { preSharedKey } : {}),
       ...(pskOffers !== undefined ? { pskOffers } : {}),
       ...(earlyData !== undefined ? { earlyData } : {}),
+      ...(certificateAuthorities !== undefined ? { certificateAuthorities } : {}),
     },
   };
   return hello;
@@ -349,8 +359,7 @@ export function decodeCertificateRequest(reader: TlsReader): CertificateRequest 
   const certificateAuthorities: string[] = [];
   eachExtension(reader.vector(2), (type, body) => {
     if (type === EXTENSION.certificateAuthorities) {
-      const names = body.vector(2);
-      while (!names.done) certificateAuthorities.push(decodeName(parseDer(names.vector(2).rest())));
+      certificateAuthorities.push(...readCertificateAuthorities(body));
       return;
     }
     if (type !== EXTENSION.signatureAlgorithms) return;

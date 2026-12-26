@@ -1,12 +1,12 @@
 /*
  * Probe - every s_client option that is decided before a connection exists, compared with a real openssl run on the same files. Ported from
  * openssl-3.0.2 apps/s_client.c, apps/lib/s_cb.c and apps/lib/apps.c.
- * Excluded: -CRLform DER on a PEM file, whose decoder errors come in a different order from one run of the real tool to the next.
- * Measured against the commit before (54810d2d7, in a copy): 95 of the 120 cases fall. The option list was not read, so unknown words, contradictory
+ * Excluded: -CRLform DER and -certform DER on a PEM file, whose decoder errors come in a different order from one run of the real tool to the next.
+ * Measured against the commit before (54810d2d7, in a copy): 94 of the 119 cases fall. The option list was not read, so unknown words, contradictory
  * families, unreadable files, bad TLSA records, bad sizes and bad profiles were accepted in silence. The 25 that pass either way are witnesses: valid
  * options in front of a port nobody listens on (-cert with -key, -build_chain, -sigalgs, -ciphersuites, -no_comp, -maxfraglen, -attime and the like).
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, it } from 'vitest';
 import { rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { OpenSslOracle } from './_opensslOracle';
@@ -64,7 +64,7 @@ describe.skipIf(!hasOpenssl)('openssl s_client avant toute connexion, face à un
     's_client -nameopt zz -connect 127.0.0.1:1', 's_client -engine zz -connect 127.0.0.1:1', 's_client -ssl_client_engine zz -connect 127.0.0.1:1', 's_client -ctlogfile absent -ct -connect 127.0.0.1:1',
     's_client -ct -connect 127.0.0.1:1', 's_client -ssl3 -connect 127.0.0.1:1', 's_client -zorg', 's_client -unix absent', 's_client -unix junk', 's_client -connect 127.0.0.1:zz',
     's_client -connect 127.0.0.1:1 -port 2', 's_client -host 127.0.0.1 -port 1', 's_client -serverinfo 10 -connect 127.0.0.1:1', 's_client -early_data absent -connect 127.0.0.1:1',
-    's_client -attime 5 -no_check_time -crl_check -connect 127.0.0.1:1', 's_client -certform DER -cert c.crt -key c.key -connect 127.0.0.1:1',
+    's_client -attime 5 -no_check_time -crl_check -connect 127.0.0.1:1',
     's_client -keymatexportlen 0 -connect 127.0.0.1:1', 's_client -bind 127.0.0.9 -connect 127.0.0.1:1', 's_client -bind 10.99.99.9:0 -connect 127.0.0.1:1',
     's_client -help',
   ])('openssl %s', async (command) => { await oracle.sameAnswer(command, undefined, wording); });

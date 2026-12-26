@@ -3,29 +3,26 @@ import { MAX_PORT, PortNumber } from '@/network/core/ports/PortNumber';
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import { connectErrno } from '@/network/tcp/types';
 import { publicKeyOf } from '@/network/pki/PkiKeyPair';
-import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
 import { nameStyleFrom, type NamePrintingStyle } from '@/network/pki/der/NamePrinting';
 import { daneRecord, parsedDaneData, type DaneProblem, type DaneRecord } from '@/network/pki/validation/dane';
 import type { PathParameters } from '@/network/pki/validation/PathValidation';
 import { VERIFY_ERROR, type VerifyErrorCode } from '@/network/pki/validation/verificationErrors';
-import { pemToCertChain } from '@/network/pki/pem';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
-import { effectiveProtocols, type SslConfState } from '@/network/tls/legacy/sslConf';
+import type { SslConfState } from '@/network/tls/legacy/sslConf';
 import { OPENSSL_DEFAULT_GROUPS } from '@/network/tls/keyExchange';
 import type { TlsProtocolVersion } from '@/network/tls/legacy/legacyCipherSuites';
-import { sslSessionFromPem, sslSessionToPem, SSL_SESSION_LABEL } from '@/network/tls/sslSession';
+import { sslSessionFromPem, sslSessionToPem } from '@/network/tls/sslSession';
 import { sslSessionToResumable } from '@/network/tls/sslSessionBridge';
 import { START_TLS_PROTOCOLS, type StartTlsProtocol } from '@/network/tls/startTls';
 import { HANDSHAKE_MESSAGE, type HandshakeTracer, type TraceEvent } from '@/network/tls/handshakeTrace';
 import type { TlsProbeOptions, TlsProbeOutcome } from '@/network/tls/tlsPeerProbe';
 import { PROTOCOL_VERSION_WIRE } from '@/network/tls/legacy/legacyCipherSuites';
-import { CommandSession, resultOf } from './CommandSession';
+import { resultOf } from './CommandSession';
 import { engineMessage } from './OpenSslLibraryContext';
 import { LOADABLE_ENGINES } from './OpenSslInstallation';
-import { listsFromDistributionPoints } from './OpenSslCrlDownload';
-import { keyMismatchErrors, noStartLine, openFailed, printErrors, systemFailure, withErrors, type QueuedError } from './OpenSslErrorQueue';
+import { keyMismatchErrors, printErrors, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import type { OpenSslHost, OpenSslResult } from './OpenSslHost';
-import { loadCertificate, loadCertificates, loadPrivateKey, loadRevocationList, passPhraseFailure, passPhraseSource, type EncodedFormat } from './OpenSslKeys';
+import { loadCertificate, loadCertificates, loadPrivateKey } from './OpenSslKeys';
 import { parseCommandLine, type CommandLine } from './OpenSslOptions';
 import {
   bindingRefused, briefReport, connectionRefused, connectionReport, handshakeErrors, isDnsName, lookupFailed, sessionOf, ticketReport,
@@ -35,21 +32,19 @@ import { extendedCertificates, selectionAmong } from './ExtendedCertificates';
 import { logListRefusal } from './TransparencyLogs';
 import { ocspResponseText } from './OcspText';
 import { parsedHostAndService, type HostAndService } from './OpenSslTarget';
-import { storeFromLocations, type StoreLocations, type TrustStore } from './OpenSslTrust';
+import type { TrustStore } from './OpenSslTrust';
 import { pathParametersFrom } from './OpenSslVerificationOptions';
 import { HandshakeNarration, keyExchangeName } from './HandshakeNarration';
+import { encodedFormat, protocolNames, TlsCommand, VERSION_OPTIONS } from './TlsCommand';
 import { ReportingVerifier } from './PeerVerification';
 import { SClientDialogue, type Spoken } from './SClientDialogue';
 import { builtChain, chainFromStore, configuredTls, type Credential } from './TlsContextOptions';
 import { S_CLIENT_TABLE } from './TlsOptionTables';
 
 export const DEFAULT_TLS_PORT = '4433';
-const ALL_VERSIONS: readonly TlsProtocolVersion[] = ['1.0', '1.1', '1.2', '1.3'];
-const VERSION_OPTIONS: Readonly<Record<string, TlsProtocolVersion>> = { tls1: '1.0', tls1_1: '1.1', tls1_2: '1.2', tls1_3: '1.3' };
 const DATAGRAM_OPTIONS: ReadonlySet<string> = new Set(['dtls', 'dtls1', 'dtls1_2']);
 const INTERNET_OPTIONS: ReadonlySet<string> = new Set(['4', '6', 'host', 'port', 'connect']);
 const FRAGMENT_LENGTHS: readonly number[] = [512, 1024, 2048, 4096];
-const SRTP_PROFILES: readonly string[] = ['SRTP_AES128_CM_SHA1_80', 'SRTP_AES128_CM_SHA1_32', 'SRTP_AEAD_AES_128_GCM', 'SRTP_AEAD_AES_256_GCM'];
 const MOST_ADDITIONAL_EXTENSIONS = 100;
 const LARGEST_EXTENSION_TYPE = 0xffff;
 const OWN_EXTENSIONS: ReadonlySet<number> = new Set([
@@ -59,23 +54,11 @@ const LARGEST_OCTET = 255;
 const DANE_REASONS: Readonly<Record<DaneProblem, number>> = {
   'bad certificate': 180, 'bad certificate usage': 184, 'bad digest length': 192, 'bad matching type': 200, 'bad public key': 201, 'bad selector': 202,
 };
-const LARGEST_FRAGMENT = 16384;
-const SMALLEST_FRAGMENT = 512;
-const LARGEST_PIPELINE_COUNT = 32;
-const LONGEST_PROTOCOL_NAME = 255;
 const RECONNECTIONS = 5;
 const FIRST_DESCRIPTOR = 3;
 const DEFAULT_EXPORT_LENGTH = 20;
-const KEY_LOG_HEADER = '# SSL/TLS secrets log file, generated by OpenSSL\n';
 
 export interface TlsToolOptions { readonly interactive?: boolean; readonly print?: (line: string) => void }
-
-const encodedFormat = (value: string | undefined): EncodedFormat | undefined => (value === undefined ? undefined : /^[dD]/.test(value) ? 'DER' : /^p$|^pem$/i.test(value) ? 'PEM' : undefined);
-
-function protocolNames(text: string): readonly string[] | null {
-  const names = text.split(',').filter((name) => name !== '');
-  return names.length === 0 || names.some((name) => name.length > LONGEST_PROTOCOL_NAME) ? null : names;
-}
 
 interface Destination {
   readonly name: string | null;
@@ -93,7 +76,7 @@ interface Context {
   readonly versions: readonly TlsProtocolVersion[];
 }
 
-class ClientCommand extends CommandSession {
+class ClientCommand extends TlsCommand {
   private output = '';
   private interleaved = '';
   private saidBefore = 0;
@@ -103,7 +86,7 @@ class ClientCommand extends CommandSession {
   private arrivals: readonly TraceEvent[] = [];
   private followed: Spoken[] | null = null;
 
-  constructor(private readonly host: OpenSslHost, private readonly line: CommandLine, private readonly interactive: boolean) { super(); }
+  constructor(host: OpenSslHost, line: CommandLine, private readonly interactive: boolean) { super(host, line, 's_client'); }
 
   run(): OpenSslResult {
     this.refuseContradictions();
@@ -119,7 +102,6 @@ class ClientCommand extends CommandSession {
 
   private get quiet(): boolean { return (this.line.has('quiet') || this.line.has('brief')) && !this.line.has('debug'); }
 
-  private get traces(): boolean { return ['msg', 'trace', 'state', 'debug', 'tlsextdebug'].some((name) => this.line.has(name)); }
 
   private print(...lines: readonly string[]): void {
     if (this.quiet || lines.length === 0) return;
@@ -191,10 +173,7 @@ class ClientCommand extends CommandSession {
     if (name === 'maxfraglen' && !FRAGMENT_LENGTHS.includes(Number(value))) {
       this.refuse(`s_client: Max Fragment Len ${Number(value)} is out of permitted valuess_client: Use -help for summary.`);
     }
-    if (name === 'msgfile') {
-      if (this.host.writeErrno(value) !== null) this.refuse(`Error writing file ${value}`);
-      this.host.writeFile(value, '');
-    }
+    if (name === 'msgfile') this.openMessageFile(value);
   }
 
   private target(): HostAndService {
@@ -220,24 +199,18 @@ class ClientCommand extends CommandSession {
     return text === undefined ? null : parsedHostAndService(text) ?? this.refuse('s_client: -bind argument parameter malformed or ambiguous');
   }
 
-  private secret(option: string, summary: string): string | null {
-    const argument = this.line.value(option);
-    const read = passPhraseSource(this.host, argument);
-    return read.ok === false ? this.refuse(passPhraseFailure(this.host, argument!, summary, read.error)) : read.value;
-  }
-
   private context(): Context {
     const { line, host } = this;
     if (line.has('unix') && [...DATAGRAM_OPTIONS].some((name) => line.has(name))) this.refuse("Can't use unix sockets and datagrams together");
     const parameters = this.obtained(pathParametersFrom(line, host.now()));
-    const style = nameStyleFrom(line.values('nameopt')) ?? this.refuse();
+    const style = this.nameStyle();
     if (line.has('nextprotoneg') && protocolNames(line.value('nextprotoneg')!) === null) this.refuse('Error parsing -nextprotoneg argument');
     const passPhrase = this.secret('pass', 'Error getting private key password');
     if (this.secret('proxy_pass', 'Error getting proxy password') !== null && !line.has('proxy_user')) {
       this.refuse('Error: Must specify proxy_user with proxy_pass');
     }
     const certificates = this.ownCertificates(passPhrase);
-    const lists = line.has('CRL') ? [this.obtained(loadRevocationList(host, line.value('CRL'), 'CRL', encodedFormat(line.value('CRLform'))), 'Unable to load CRL')] : [];
+    const lists = this.revocationLists();
     const extended = this.obtained(extendedCertificates(host, line));
     this.secret('srppass', 'Error getting password');
     const configuration = this.obtained(configuredTls(host, line, false));
@@ -254,6 +227,7 @@ class ClientCommand extends CommandSession {
     const usedStore = verificationStore ?? store;
     const credential = certificates === null ? null : this.credential(certificates, chainStore ?? store);
     if (line.has('keylogfile')) this.openKeyLog(line.value('keylogfile')!);
+    if (line.has('psk') && line.has('debug')) this.print('PSK key given, setting client callback');
     const versions = this.versions(configuration);
     const dane = this.daneRecords();
     const selection = extended.length === 0 ? {} : { selectClientCertificate: selectionAmong(host, extended, chainStore ?? store, style, (...lines) => this.say(...lines), (errors) => { this.selectionErrors = errors; }) };
@@ -283,59 +257,6 @@ class ClientCommand extends CommandSession {
     return { chain: [leaf, ...(chain ?? chainFromStore(this.host, leaf, store))], privateKey: key };
   }
 
-  private refuseSizes(): void {
-    const largest = this.numberOf('max_send_frag');
-    if (largest !== null && (largest < SMALLEST_FRAGMENT || largest > LARGEST_FRAGMENT)) this.refuse(`s_client: Max send fragment size ${largest} is out of permitted range`);
-    const split = this.numberOf('split_send_frag');
-    if (split !== null && split > (largest ?? LARGEST_FRAGMENT)) this.refuse(`s_client: Split send fragment size ${split} is out of permitted range`);
-    const pipelines = this.numberOf('max_pipelines');
-    if (pipelines !== null && pipelines > LARGEST_PIPELINE_COUNT) this.refuse(`s_client: Max pipelines ${pipelines} is out of permitted range`);
-  }
-
-  private numberOf(option: string): number | null {
-    const value = this.line.value(option);
-    return value === undefined ? null : Number(value);
-  }
-
-  private refuseProfiles(): void {
-    const names = this.line.value('use_srtp')?.split(':') ?? [];
-    const refused = (reason: number, text: string, line: number): never => this.refuse(withErrors(this.host, 'Error setting SRTP profile', [{
-      code: 0x0a000000 + reason, library: 'SSL routines', routine: 'ssl_ctx_make_profiles', reason: text, file: '../ssl/d1_srtp.c', line,
-    }]));
-    names.forEach((name, index) => {
-      if (!SRTP_PROFILES.includes(name)) refused(0x16c, 'srtp unknown protection profile', 90);
-      if (names.indexOf(name) < index) refused(0x161, 'bad srtp protection profile list', 79);
-    });
-  }
-
-  private locations(prefix: string): StoreLocations | null {
-    const [file, directory, location] = [this.line.value(`${prefix}file`), this.line.value(`${prefix}path`), this.line.value(`${prefix}store`)];
-    if (file === undefined && directory === undefined && location === undefined) return null;
-    return { ...(file === undefined ? {} : { file }), ...(directory === undefined ? {} : { directory }), ...(location === undefined ? {} : { location }) };
-  }
-
-  private storeNamed(prefix: string, summary: string): TrustStore | null {
-    const locations = this.locations(prefix);
-    if (locations === null) return null;
-    const store = storeFromLocations(this.host, locations);
-    return store.ok === false ? this.refuse(summary, store.error) : store.value;
-  }
-
-  private trustStore(): TrustStore {
-    const locations = this.locations('CA');
-    if (locations !== null) return this.obtained(storeFromLocations(this.host, locations));
-    return { certificates: this.line.has('no-CApath') ? [] : this.host.trustAnchors?.() ?? [], lists: [] };
-  }
-
-  private authorities(path: string): readonly string[] {
-    const errno = this.host.readErrno(path);
-    if (errno === null) return pemToCertChain(this.host.readFile(path) ?? '').map(({ subject }) => subject);
-    return this.refuse(withErrors(this.host, 'Error loading CA names', [
-      systemFailure(errno, 'file_ctrl', '../crypto/bio/bss_file.c', 297, `calling fopen(${path}, r)`),
-      { code: 0x10080002, library: 'BIO routines', routine: 'file_ctrl', reason: 'system lib', file: '../crypto/bio/bss_file.c', line: 300 },
-    ]));
-  }
-
   private get validatesTransparency(): boolean {
     return this.line.lastOf(['ct', 'noct']) === 'ct';
   }
@@ -356,17 +277,13 @@ class ClientCommand extends CommandSession {
     return types;
   }
 
-  private sessionText(option: string, unopened: string, unread: string): string | null {
-    const path = this.line.value(option);
-    if (path === undefined) return null;
-    const errno = this.host.readErrno(path);
-    if (errno !== null) return this.refuse(withErrors(this.host, `${unopened} ${path}`, openFailed(path, 'r', errno)));
-    const text = this.host.readFile(path) ?? '';
-    return sslSessionFromPem(text) === null ? this.refuse(withErrors(this.host, `${unread} ${path}`, [noStartLine(SSL_SESSION_LABEL)])) : text;
+  private sessionOffer(): TlsProbeOptions {
+    const externalPsk = this.externalPsk();
+    if (externalPsk !== null) return { externalPsk, ...this.earlierSession() };
+    return this.earlierSession();
   }
 
-  private sessionOffer(): TlsProbeOptions {
-    this.sessionText('psk_session', "Can't open PSK session file", "Can't read PSK session file");
+  private earlierSession(): TlsProbeOptions {
     const text = this.sessionText('sess_in', "Can't open session file", "Can't open session file");
     if (text === null) return {};
     const resumable = sslSessionToResumable(sslSessionFromPem(text)!);
@@ -377,16 +294,6 @@ class ClientCommand extends CommandSession {
     const errno = this.host.readErrno(early);
     if (errno !== null) return this.refuse('Cannot open early data file');
     return { resumptionTicket: resumable.ticket, earlyData: fileTextToBytes(this.host.readFile(early) ?? '') };
-  }
-
-  private openKeyLog(path: string): void {
-    if (this.host.writeErrno(path) !== null) this.refuse(`Error writing keylog file ${path}`);
-    if ((this.host.readFile(path) ?? '') === '') this.host.writeFile(path, KEY_LOG_HEADER);
-  }
-
-  private versions(configuration: SslConfState): readonly TlsProtocolVersion[] {
-    const forced = Object.keys(VERSION_OPTIONS).find((name) => this.line.has(name));
-    return forced === undefined ? effectiveProtocols(ALL_VERSIONS, configuration) : [VERSION_OPTIONS[forced]];
   }
 
   private daneRecords(): Pick<PathParameters, 'dane' | 'host'> {
@@ -451,15 +358,6 @@ class ClientCommand extends CommandSession {
     return this.line.has('proxy') || isDnsName(target.host) ? target.host : undefined;
   }
 
-  private listsFor(store: TrustStore): (certificate: X509Certificate) => readonly CertificateRevocationList[] {
-    if (!this.line.has('crl_download')) return () => store.lists;
-    return (certificate) => {
-      const { lists, messages } = listsFromDistributionPoints(this.host, certificate);
-      this.say(...messages);
-      return lists;
-    };
-  }
-
   private verifier({ store, parameters, style }: Context): ReportingVerifier {
     const depth = this.line.value('verify');
     return new ReportingVerifier(store, this.listsFor(store), parameters, {
@@ -508,11 +406,6 @@ class ClientCommand extends CommandSession {
   private exporter(): ReportSettings['exporter'] {
     const label = this.line.value('keymatexport');
     return label === undefined ? undefined : { label, length: this.numberOf('keymatexportlen') ?? DEFAULT_EXPORT_LENGTH };
-  }
-
-  private logKey(entry: string): void {
-    const path = this.line.value('keylogfile')!;
-    this.host.writeFile(path, `${this.host.readFile(path) ?? ''}${entry}\n`);
   }
 
   private sourceOptions(source: HostAndService | null): TlsProbeOptions | OpenSslResult {
@@ -569,7 +462,7 @@ class ClientCommand extends CommandSession {
     }
     this.print(`CONNECTED(0000000${FIRST_DESCRIPTOR + Number(this.line.has('keylogfile')) + Number(this.line.has('msgfile'))})`, ...(this.line.has('nbio') ? ['Turned on non blocking io'] : []));
     this.say(...(outcome.clearText?.notices ?? []));
-    const answered = outcome.protocolVersion !== null && outcome.protocolVersion !== undefined && outcome.certificate !== null;
+    const answered = outcome.protocolVersion !== null && outcome.protocolVersion !== undefined && (outcome.certificate !== null || outcome.completed === true);
     const namelessness = answered && serverName === undefined && !this.line.has('noservername') ? ["Can't use SSL_get_servername"] : [];
     const showStaple = (): void => { if (this.line.has('status') && answered) this.printStaple(outcome.staple ?? null); };
     if (outcome.tracer === undefined) {
@@ -586,23 +479,13 @@ class ClientCommand extends CommandSession {
   }
 
   private narrate(outcome: TlsProbeOutcome, options: TlsProbeOptions, steps: Readonly<Record<number, () => void>>): void {
-    const { line } = this;
     const latest = PROTOCOL_VERSION_WIRE[options.versions?.[options.versions.length - 1] ?? '1.3'];
     this.tracer = outcome.tracer!;
-    this.narration = new HandshakeNarration({
-      messages: line.lastOf(['msg', 'trace']) === undefined ? null : line.lastOf(['msg', 'trace']) === 'msg' ? 'bytes' : 'decoded',
-      states: line.has('state'), transfers: line.has('debug'), extensions: line.has('tlsextdebug'),
-    }, {
-      output: (text) => { if (!this.quiet) this.tell(text); }, messages: (text) => this.traceMessage(text),
+    this.narration = new HandshakeNarration(this.narrationSettings(), {
+      output: (text) => { if (!this.quiet) this.tell(text); }, messages: (text) => this.recordMessage(text, (shown) => this.tell(shown)),
       notice: (text) => { if (this.followed === null) this.say(text); else this.followed.push({ notice: text }); },
     }, latest, outcome.protocolVersion ? PROTOCOL_VERSION_WIRE[outcome.protocolVersion as TlsProtocolVersion] : latest, keyExchangeName(outcome.cipherSuite));
     this.arrivals = this.narration.handshake(this.tracer.drain(), outcome.completed === true, outcome.peerAccepted === false, (message) => steps[message]?.());
-  }
-
-  private traceMessage(text: string): void {
-    const path = this.line.value('msgfile');
-    if (path === undefined) this.tell(text);
-    else if (text !== '') this.host.writeFile(path, `${this.host.readFile(path) ?? ''}${text}`);
   }
 
   private tell(text: string): void {

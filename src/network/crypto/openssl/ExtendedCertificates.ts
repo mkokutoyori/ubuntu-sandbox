@@ -88,6 +88,21 @@ function suitability({ chain: [leaf, ...issuers], privateKey }: Credential, { au
   };
 }
 
+function suitabilityLines(candidate: ExtendedCertificate, index: number, request: RequestedClientCertificate, style: NamePrintingStyle): readonly string[] {
+  const { valid, signs, endSignature, authoritySignature, parameters, named, typed } = suitability(candidate, request);
+  const flag = (name: string, given: boolean): string => `\t${name}: ${given ? 'OK' : 'NOT OK'}`;
+  return [
+    `Checking cert chain ${index + 1}:`, `Subject: ${printedName(factsOf(candidate.chain[0]).subjectNode, style)}`, flag('Overall Validity', valid), flag('Sign with EE key', signs),
+    flag('EE signature', endSignature), flag('CA signature', authoritySignature), flag('EE key parameters', parameters), flag('CA key parameters', true),
+    flag('Explicitly sign with EE key', signs), flag('Issuer Name', named), flag('Certificate Type', typed), '\tSuite B: not tested',
+  ];
+}
+
+export function servedSuitabilityLines(certificates: readonly ExtendedCertificate[], schemes: readonly string[], tls13: boolean, style: NamePrintingStyle): readonly string[] {
+  const request = { authorities: [], signatureSchemes: schemes, types: Object.values(KEY_TYPES), shared: schemes, tls13 };
+  return certificates.flatMap((candidate, index) => suitabilityLines(candidate, index, request, style));
+}
+
 export function selectionAmong(
   host: OpenSslHost, certificates: readonly ExtendedCertificate[], store: TrustStore, style: NamePrintingStyle, say: (...lines: readonly string[]) => void,
   onFailure: (errors: readonly QueuedError[]) => void,
@@ -95,14 +110,9 @@ export function selectionAmong(
   return (request) => {
     let selected: Credential | null = null;
     certificates.forEach((candidate, index) => {
-      const { valid, signs, endSignature, authoritySignature, parameters, named, typed } = suitability(candidate, request);
+      const { valid } = suitability(candidate, request);
       const [leaf] = candidate.chain;
-      const flag = (name: string, given: boolean): string => `\t${name}: ${given ? 'OK' : 'NOT OK'}`;
-      say(
-        `Checking cert chain ${index + 1}:`, `Subject: ${printedName(factsOf(leaf).subjectNode, style)}`, flag('Overall Validity', valid), flag('Sign with EE key', signs),
-        flag('EE signature', endSignature), flag('CA signature', authoritySignature), flag('EE key parameters', parameters), flag('CA key parameters', true),
-        flag('Explicitly sign with EE key', signs), flag('Issuer Name', named), flag('Certificate Type', typed), '\tSuite B: not tested',
-      );
+      say(...suitabilityLines(candidate, index, request, style));
       if (!valid) return;
       if (publicKeyOf(candidate.privateKey).material !== leaf.publicKey.material) {
         onFailure([...keyMismatchErrors(leaf.publicKey, candidate.privateKey), CALLBACK_FAILED]);

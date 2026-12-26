@@ -38,7 +38,7 @@ import { schemeFitsKey } from './signatureSchemes';
 import { alertFromRecord, alertToRecord, certificateAlert, fatalAlert, type AlertDescription, type TlsAlert } from './alerts';
 import { DEFAULT_CIPHER_SUITES, parseTls13Ciphersuites } from './cipherSuites';
 import { tls13CipherPermitted } from './legacy/securityPolicy';
-import { type SessionTicket, deriveResumptionPsk } from './sessionTickets';
+import { type ExternalPsk, type SessionTicket, deriveResumptionPsk } from './sessionTickets';
 import {
   FALLBACK_SCSV, PROTOCOL_VERSION_WIRE, legacySuiteByName, permittedVersions, resolveLegacyPolicy,
   type LegacySuiteDefinition, type ResolvedLegacyPolicy, type LegacyVersion, type TlsProtocolVersion,
@@ -88,6 +88,7 @@ export interface TlsClientConfig {
   readonly verifyHostname?: boolean;
   /** A ticket from a prior session's NewSessionTicket — offers PSK resumption (§4.2.11). */
   readonly resumptionTicket?: SessionTicket;
+  readonly externalPsk?: ExternalPsk;
   /** Sent as 0-RTT data alongside ClientHello (§2.3) — only honored together with `resumptionTicket`. */
   readonly earlyData?: Uint8Array;
   /** RFC 8446 §2.1.12 observability — publishes `tls.*` events (`events.ts`) if set. */
@@ -141,6 +142,14 @@ export interface RequestedClientCertificate {
 export interface ClientCredential {
   readonly chain: readonly X509Certificate[];
   readonly privateKey: PkiPrivateKey;
+}
+
+interface OfferedPsk {
+  readonly identity: string;
+  readonly obfuscatedAge: number;
+  readonly psk: string;
+  readonly hash: Tls13Hash;
+  readonly kind: 'res' | 'ext';
 }
 
 const FIRST_RECORD_VERSION = 0x0301;
@@ -227,6 +236,7 @@ export class TlsClientSession {
   private state: ClientState = 'idle';
   private readonly supportedGroups: readonly string[];
   private readonly pskInput: string;
+  private readonly offeredPsks: readonly OfferedPsk[];
   private clientRandom = '';
   private clientKeyShare = '';
   private keyExchange: KeyExchangeKeyPair | null = null;
@@ -253,6 +263,7 @@ export class TlsClientSession {
     // question ne se pose jamais.
     this.supportedGroups = (config.supportedGroups ?? ['x25519', 'secp256r1']).filter(isImplementedGroup);
     this.pskInput = config.resumptionTicket ? deriveResumptionPsk(config.resumptionTicket) : ZERO_IKM;
+    this.offeredPsks = this.offersTls13() ? this.pskOffers() : [];
   }
 
   clientTraffic(): TrafficProtection {
@@ -418,12 +429,12 @@ export class TlsClientSession {
         ...(this.config.certificateAuthorities ? { certificateAuthorities: this.config.certificateAuthorities } : {}),
         ...(this.config.additionalExtensions ? { additional: this.config.additionalExtensions } : {}),
         preSharedKey: ticket?.ticket,
-        ...(ticket ? { pskOffers: [{ identity: ticket.ticket, obfuscatedAge: this.obfuscatedTicketAge(ticket), binder: '00'.repeat(hashLength(suiteInfo(ticket.cipherSuite).hash)) }] } : {}),
-        pskKeyExchangeModes: ticket ? ['psk_dhe_ke'] : undefined,
+        ...(this.offeredPsks.length > 0 ? { pskOffers: this.offeredPsks.map(({ identity, obfuscatedAge, hash }) => ({ identity, obfuscatedAge, binder: '00'.repeat(hashLength(hash)) })) } : {}),
+        pskKeyExchangeModes: this.offeredPsks.length > 0 ? ['psk_dhe_ke'] : undefined,
         earlyData: ticket && this.config.earlyData ? true : undefined,
       },
     };
-    const clientHelloBytes = ticket ? this.bindClientHello(clientHello, ticket) : encodeHandshakeMessage(clientHello);
+    const clientHelloBytes = this.offeredPsks.length > 0 ? this.bindClientHello(clientHello) : encodeHandshakeMessage(clientHello);
     this.lastClientHelloBytes = clientHelloBytes;
     this.transcript.push(clientHelloBytes);
     this.state = 'awaiting-server-flight';
@@ -437,19 +448,25 @@ export class TlsClientSession {
     return (Math.max(0, simulationNowMs() - ticket.issuedAt) + ageAdd) >>> 0;
   }
 
-  private bindClientHello(clientHello: ClientHello, ticket: SessionTicket): Uint8Array {
-    const hash = suiteInfo(ticket.cipherSuite).hash;
+  private pskOffers(): readonly OfferedPsk[] {
+    const { resumptionTicket: ticket, externalPsk } = this.config;
+    return [
+      ...(ticket ? [{ identity: ticket.ticket, obfuscatedAge: this.obfuscatedTicketAge(ticket), psk: this.pskInput, hash: suiteInfo(ticket.cipherSuite).hash, kind: 'res' as const }] : []),
+      ...(externalPsk ? [{ identity: externalPsk.identity, obfuscatedAge: 0, psk: externalPsk.key, hash: suiteInfo(externalPsk.cipherSuite).hash, kind: 'ext' as const }] : []),
+    ];
+  }
+
+  private bindClientHello(clientHello: ClientHello): Uint8Array {
     const placeholder = encodeHandshakeMessage(clientHello);
-    const bindersLength = 2 + 1 + hashLength(hash);
+    const bindersLength = 2 + this.offeredPsks.reduce((total, { hash }) => total + 1 + hashLength(hash), 0);
     const partial = placeholder.subarray(0, placeholder.length - bindersLength);
-    const prefix = [...this.transcript];
-    if (this.retried) collapseFirstClientHello(prefix, hash);
-    const binder = computePskBinder(this.pskInput, transcriptHash([...prefix, partial], hash), hash);
-    const offer = clientHello.extensions.pskOffers![0];
-    return encodeHandshakeMessage({
-      ...clientHello,
-      extensions: { ...clientHello.extensions, pskOffers: [{ ...offer, binder }] },
+    const bound = clientHello.extensions.pskOffers!.map((offer, index) => {
+      const { psk, hash, kind } = this.offeredPsks[index];
+      const prefix = [...this.transcript];
+      if (this.retried) collapseFirstClientHello(prefix, hash);
+      return { ...offer, binder: computePskBinder(psk, transcriptHash([...prefix, partial], hash), hash, kind) };
     });
+    return encodeHandshakeMessage({ ...clientHello, extensions: { ...clientHello.extensions, pskOffers: bound } });
   }
 
   /** Feeds the server's flight in; returns the client's next flight, or null on failure. */
@@ -697,7 +714,9 @@ export class TlsClientSession {
       ? null
       : sharedSecret(this.keyExchange, serverHello.extensions.keyShare ?? '');
     if (dheSharedSecret === null) return this.fail('illegal_parameter');
-    const effectivePsk = serverHello.extensions.preSharedKey ? this.pskInput : ZERO_IKM;
+    const selectedPsk = serverHello.extensions.preSharedKey ? this.offeredPsks[serverHello.extensions.pskSelectedIdentity ?? 0] : null;
+    if (selectedPsk === undefined || (selectedPsk !== null && selectedPsk.hash !== this.hash)) return this.fail('illegal_parameter');
+    const effectivePsk = selectedPsk?.psk ?? ZERO_IKM;
     const shTranscript = transcriptHash(this.transcript, this.hash);
     const handshakePhase = deriveKeySchedule(
       { clientHello: transcriptHash([this.transcript[0]], this.hash), serverHello: shTranscript, serverFinished: shTranscript, clientFinished: shTranscript },
@@ -711,7 +730,7 @@ export class TlsClientSession {
     if (sessionResumed) {
       this.emit({
         topic: 'tls.session.resumed',
-        payload: { sessionId: this.sessionId, role: 'client', ticket: this.config.resumptionTicket!.ticket },
+        payload: { sessionId: this.sessionId, role: 'client', ticket: selectedPsk!.identity },
       });
     }
 
@@ -873,7 +892,8 @@ export class TlsClientSession {
     if (opened === null) return 0;
     this.ticketAttempted = true;
     this.serverApplicationSequenceBase += opened.consumed;
-    const message = decodeHandshakeMessage(opened.plaintext) as NewSessionTicket;
+    const arrived = decodeMessagesRaw(opened.plaintext);
+    const message = arrived[arrived.length - 1].message as NewSessionTicket;
     if (message.kind !== 'new_session_ticket') return opened.consumed;
     if (message.ticketLifetime > MAX_TICKET_LIFETIME_SECONDS) return opened.consumed;
     this.receivedTicket = {

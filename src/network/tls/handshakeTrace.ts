@@ -5,7 +5,6 @@ import { LegacyRecordProtection } from './legacy/legacyCrypto';
 import { decodeInnerPlaintext, type TlsRecord } from './recordLayer';
 import { deriveRecordKeys, openRecord } from './recordProtection';
 import { suiteInfo } from './suite13';
-import type { TlsClientSession } from './TlsClientSession';
 import { CONTENT_TYPE_CODE, CONTENT_TYPE_FROM_CODE, type ContentType } from './types';
 
 export type TraceEvent =
@@ -32,11 +31,24 @@ interface Direction {
   unread: Uint8Array;
 }
 
+export interface TracedSession {
+  readonly clientHandshakeTrafficSecret: string | null;
+  readonly serverHandshakeTrafficSecret: string | null;
+  readonly clientApplicationTrafficSecret: string | null;
+  readonly serverApplicationTrafficSecret: string | null;
+  readonly negotiatedCipherSuite: string | null;
+  legacyProtection(sent: boolean): LegacyRecordProtection | null;
+}
+
 export class HandshakeTracer {
   private readonly chunks: { readonly sent: boolean; readonly data: string }[] = [];
   private readonly directions: readonly Direction[] = [true, false].map((sent) => ({ sent, secret: null, protection: null, sequence: 0, pending: new Uint8Array(0), unread: new Uint8Array(0) }));
 
-  constructor(private readonly session: TlsClientSession) {}
+  constructor(private readonly session: TracedSession, private readonly role: 'client' | 'server' = 'client') {}
+
+  private byClient({ sent }: Direction): boolean {
+    return sent === (this.role === 'client');
+  }
 
   record(sent: boolean, data: string): void {
     this.chunks.push({ sent, data });
@@ -98,7 +110,7 @@ export class HandshakeTracer {
   }
 
   private openedTls13(direction: Direction, record: TlsRecord): TlsRecord | null {
-    direction.secret ??= direction.sent ? this.session.clientHandshakeTrafficSecret : this.session.serverHandshakeTrafficSecret;
+    direction.secret ??= this.byClient(direction) ? this.session.clientHandshakeTrafficSecret : this.session.serverHandshakeTrafficSecret;
     const opened = openRecord(deriveRecordKeys(direction.secret!, this.session.negotiatedCipherSuite ?? undefined), direction.sequence, record);
     if (opened !== null) direction.sequence++;
     return opened;
@@ -130,7 +142,7 @@ export class HandshakeTracer {
 
   private follow(direction: Direction, message: number): void {
     if (!this.usesTls13) return;
-    if (message === HANDSHAKE_MESSAGE.finished) direction.secret = direction.sent ? this.session.clientApplicationTrafficSecret : this.session.serverApplicationTrafficSecret;
+    if (message === HANDSHAKE_MESSAGE.finished) direction.secret = this.byClient(direction) ? this.session.clientApplicationTrafficSecret : this.session.serverApplicationTrafficSecret;
     else if (message === HANDSHAKE_MESSAGE.keyUpdate) direction.secret = nextTrafficSecret(direction.secret!, suiteInfo(this.session.negotiatedCipherSuite ?? undefined).hash);
     else return;
     direction.sequence = 0;

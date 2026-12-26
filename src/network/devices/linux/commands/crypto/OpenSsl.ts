@@ -15,9 +15,6 @@ import { CertificateVerifier } from '@/network/pki/CertificateVerifier';
 import { probeTlsPeer } from '@/network/tls/tlsPeerProbe';
 import { Http1ClientSession } from '@/network/http/http1/Http1ClientSession';
 import { HttpsClientSession } from '@/network/http/https/HttpsClientSession';
-import { TlsServerChannel } from '@/network/tls/TlsServerChannel';
-import { TlsServerSession } from '@/network/tls/TlsServerSession';
-import { HttpsServerSession } from '@/network/http/https/HttpsServerSession';
 import { Http1ServerSession } from '@/network/http/http1/Http1ServerSession';
 import { createRequest, createResponse } from '@/network/http/semantics/types';
 
@@ -124,83 +121,13 @@ function linuxOpenSslHost(ctx: LinuxCommandContext, stdin?: string): OpenSslHost
     processor: () => ({ vendor: ctx.executor.hardware.cpu.vendor, flags: ctx.executor.hardware.cpu.flags }),
     workingDirectory: () => ctx.executor.getCwd(),
     environmentVariable: (name) => ctx.executor.commandEnvironment()[name] ?? null,
-    serveTlsStream: (port, tls, events) => {
-      const stack = ctx.net.getTcpStack();
-      if (stack.listListeners().some((l) => l.localPort === port)) return false;
-      let current: TlsServerChannel | null = null;
-      const counters = { accepts: 0, finished: 0, renegotiates: 0, hits: 0, misses: 0 };
-      const settle = (channel: TlsServerChannel): void => {
-        counters.renegotiates += channel.session.renegotiations;
-        if (channel.session.sessionReused) counters.hits++;
-        else if (channel.session.resumptionMissed) counters.misses++;
-      };
-      const config = {
-        serverCert: tls.chain[0], serverChain: tls.chain.slice(1), serverPrivateKey: tls.privateKey,
-        ...(tls.protocols ? { protocols: tls.protocols } : {}),
-        ...(tls.cipherList ? { cipherList: tls.cipherList } : {}),
-        ...(tls.clientAuth ? {
-          requestClientCert: true,
-          verifier: new CertificateVerifier({ trustAnchors: tls.clientAuth.anchors, clock: () => stack.nowMs() }),
-          clientCertPolicy: tls.clientAuth.required ? 'strict' as const : 'optional' as const,
-        } : {}),
-      };
-      stack.listen(port, {
-        identity: { processName: 'openssl' },
-        onAccept: (socket) => {
-          counters.accepts++;
-          const channel: TlsServerChannel = new TlsServerChannel(socket, new TlsServerSession(config as never), {
-            onHandshakeComplete: () => { counters.finished++; events.accepted(); },
-            onData: (bytes) => events.data(bytesText(bytes)),
-          });
-          current = channel;
-          socket.onClose(() => {
-            if (current === channel) current = null;
-            settle(channel);
-            events.closed();
-          });
-        },
-      });
-      return {
-        send: (text) => { if (current === null || current.session.result !== 'accept') return false; current.write(fileTextToBytes(text)); return true; },
-        sendClear: (text) => { if (current === null) return false; current.writeClear(fileTextToBytes(text)); return true; },
-        connectionVersion: () => (current === null ? null : current.session.negotiatedVersion),
-        statistics: () => ({
-          itemsInCache: 0, accepts: counters.accepts, acceptsFinished: counters.finished,
-          renegotiates: counters.renegotiates + (current?.session.renegotiations ?? 0),
-          cacheHits: counters.hits + (current?.session.sessionReused ? 1 : 0),
-          cacheMisses: counters.misses + (current?.session.resumptionMissed ? 1 : 0),
-          cacheSize: 128,
-        }),
-        renegotiate: (requestClientCertificate) => current !== null && current.requestRenegotiation({ requestClientCertificate }),
-        keyUpdate: (requestUpdate) => {
-          if (current === null || current.session.negotiatedVersion !== '1.3') return false;
-          current.keyUpdate(requestUpdate);
-          return true;
-        },
-        closeConnection: () => { current?.close(); },
-        stop: () => { current?.close(); stack.closeListener(port); },
-      };
-    },
-    serveTls: (port, tls, respond) => {
-      const stack = ctx.net.getTcpStack();
-      if (stack.listListeners().some((l) => l.localPort === port)) return false;
-      new HttpsServerSession(stack, port, {
-        serverCert: tls.chain[0], serverChain: tls.chain.slice(1), serverPrivateKey: tls.privateKey,
-        ...(tls.protocols ? { protocols: tls.protocols } : {}),
-        ...(tls.cipherList ? { cipherList: tls.cipherList } : {}),
-        ...(tls.clientAuth ? {
-          requestClientCert: true,
-          verifier: new CertificateVerifier({ trustAnchors: tls.clientAuth.anchors, clock: () => stack.nowMs() }),
-          clientCertPolicy: tls.clientAuth.required ? 'strict' as const : 'optional' as const,
-        } : {}),
-      }, (req) => {
-        const outcome = respond(req.method ?? 'GET', req.target ?? '/');
-        const response = createResponse(outcome.status, outcome.status === 200 ? 'ok' : 'Not Found');
-        response.headers.set('Content-Type', outcome.contentType);
-        response.body = fileTextToBytes(outcome.body);
-        return response;
-      }).start({ processName: 'openssl' });
-      return true;
+    listenTcp: (port, address, accept) => {
+      try {
+        const listener = ctx.net.getTcpStack().listen(port, { identity: { processName: 'openssl' }, ownerUid: actor.uid, serialAccept: true, onAccept: accept }, address ?? undefined);
+        return { port: listener.localPort, acceptNext: () => ctx.net.getTcpStack().acceptNext(listener), stop: () => ctx.net.getTcpStack().closeListener(listener.localPort, listener.localIp) };
+      } catch (error) {
+        return /EACCES/.test(String(error)) ? 'EACCES' : 'EADDRINUSE';
+      }
     },
     resolveHost: (nom) => ctx.executor.resolvedHost(nom),
   };
@@ -246,7 +173,7 @@ export const opensslCommand: LinuxCommand = {
     const print = ctx.executor.interactiveOutput ?? undefined;
     const r = runOpenSsl(linuxOpenSslHost(ctx, stdin), args, { interactive, ...(print ? { print } : {}) });
     if (r.dialogue) ctx.executor.offerInteractive({ kind: 'tls-client', dialogue: r.dialogue });
-    if (r.streamServer) ctx.executor.offerInteractive({ kind: 'tls-server', controller: r.streamServer });
+    if (r.console) ctx.executor.offerInteractive({ kind: 'tls-server', console: r.console });
     return { output: r.output, exitCode: r.exitCode, stderr: r.stderr, ...(r.interleaved === undefined ? {} : { interleaved: r.interleaved }) };
   },
 };
