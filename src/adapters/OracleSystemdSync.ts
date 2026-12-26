@@ -52,6 +52,8 @@ export interface SystemdUnitSpec {
   user?: string;
   /** Ordering hint — comma-separated dependency unit names (no .service). */
   after?: string[];
+  partOf?: string;
+  wantedBy?: string;
   /**
    * Listener identity: the sockets the unit opens while active and the
    * daemon process it leaves behind. The host's port projection uses it
@@ -155,6 +157,17 @@ export class OracleSystemdSync {
   }
 }
 
+const RESTART_UNIT = 'oracle-ohasd.service';
+
+export function listenerStoppedOn(host: unknown, sid: string): boolean {
+  const machine = host as { isServiceActive?: (name: string) => boolean } | null;
+  return typeof machine?.isServiceActive === 'function' && !machine.isServiceActive(listenerUnitName(sid, DEFAULT_LISTENER));
+}
+
+export function installBootListener(host: SystemdHost, sid: string): void {
+  host.installSystemdUnit(listenerUnit(sid, DEFAULT_LISTENER, 1521), 'active');
+}
+
 function databaseUnit(sid: string): SystemdUnitSpec {
   return {
     name: `oracle-database-${sid}`,
@@ -178,6 +191,8 @@ function listenerUnit(sid: string, listener: string, port: number): SystemdUnitS
     execStart: '/u01/app/oracle/product/19c/dbhome_1/bin/lsnrctl start' + named,
     execStop:  '/u01/app/oracle/product/19c/dbhome_1/bin/lsnrctl stop' + named,
     user: 'oracle',
+    partOf: RESTART_UNIT,
+    wantedBy: RESTART_UNIT,
     // lsnrctl is only the launcher; the daemon that stays behind and
     // owns TCP 1521 is tnslsnr — that's what ps and netstat -p show.
     listener: {
