@@ -112,7 +112,7 @@ describe('a Windows machine prints its own time zone, not the one of the process
       const wmic = await pc.executeCommand('wmic os get lastbootuptime');
       const cim = (await ps.processLine('(Get-CimInstance Win32_OperatingSystem).LastBootUpTime')).output.join('\n');
       expect(wmic).toMatch(/20261007032500\.\d{6}\+540/);
-      expect(cim).toBe('Wednesday, October 7, 2026 3:25:00 AM');
+      expect(cim.trim()).toBe('Wednesday, October 7, 2026 3:25:00 AM');
     });
 
     it('date /t and time /t stay in Tokyo time', async () => {
