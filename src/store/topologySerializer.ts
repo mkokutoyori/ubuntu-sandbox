@@ -2151,7 +2151,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
   for (const settle of settledDisks) settle();
   for (const devData of json.devices) {
     const device = idMap.get(devData.id);
-    if (device instanceof WindowsPC && devData.windowsShadowCopies !== undefined) {
+    if (belongsTo('WindowsPC', device) && devData.windowsShadowCopies !== undefined) {
       const saved = unpackedJson<SavedShadowCopies>(devData.windowsShadowCopies);
       device.getFileSystem().withoutInspection(() => device.shadowCopies.restore(saved));
     }

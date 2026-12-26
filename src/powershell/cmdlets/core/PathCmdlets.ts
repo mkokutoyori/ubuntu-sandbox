@@ -22,7 +22,7 @@ import { parseAttributeNames, isDefaultVisible } from '@/network/devices/windows
 import { joinPath } from '@/network/devices/windows/WinPathSpec';
 import { parentPathOf } from '@/network/devices/windows/windowsPath';
 import { namedRecord } from '@/powershell/runtime/PSPathInfo';
-import { copyOntoItself, directoryExists, driveNotFound, unauthorizedAccess, type ProviderFailure } from './ProviderFailures';
+import { copyOntoItself, directoryExists, driveNotFound, pathNotFound, unauthorizedAccess, type ProviderFailure } from './ProviderFailures';
 import {
   CLEAR_CONTENT_REFUSAL, COPY_ACROSS_PROVIDERS, copyNamespaceItem, listNamespace, namespaceExists, namespaceTarget, newNamespaceItem,
   readNamespaceContent, removeNamespaceItems, renameNamespaceItem, resolveNamespacePaths, seekRefusal, setNamespaceItem, writeNamespaceContent,

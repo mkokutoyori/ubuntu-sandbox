@@ -6534,7 +6534,6 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         label: (letter) => this.fs.getVolumeLabel(letter),
       },
       ports: this.ports,
-      siteCertificates: () => httpCertificateBindings(this.getIisRole()),
       isDHCPConfigured: (ifName) => this.isDHCPConfigured(ifName),
       getVolumeSerialNumber: (letter) => this.fs.getVolumeSerialNumber(letter),
       doskey: this.doskey,
