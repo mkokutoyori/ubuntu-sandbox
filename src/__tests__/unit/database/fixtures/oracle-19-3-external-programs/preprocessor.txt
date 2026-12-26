@@ -1,0 +1,239 @@
+
+
+
+Directory created.
+
+
+Directory created.
+
+
+Table created.
+
+## muet
+
+no rows selected
+
+
+Table altered.
+
+## bruit
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEFETCH callout
+ORA-29400: data cartridge error
+KUP-04095: preprocessor command /tmp/xtp1/bruit.sh encountered error "bruit
+"
+
+
+
+Table altered.
+
+## nu
+
+        ID NOM
+---------- ------------------------------------------------------------
+         8 huit
+
+
+Table altered.
+
+## sansinterp
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEFETCH callout
+ORA-29400: data cartridge error
+KUP-04095: preprocessor command /tmp/xtp1/sansinterp.sh encountered error "error during exec: errno is 2
+"
+
+
+
+Table altered.
+
+## sortie2
+
+        ID NOM
+---------- ------------------------------------------------------------
+         7 sept
+
+  Fields in Data Source: $
+$
+    ID                              CHAR (255)$
+      Terminated by ","$
+      Trim whitespace same as SQL Loader$
+    NOM                             CHAR (255)$
+      Terminated by ","$
+      Trim whitespace same as SQL Loader$
+
+
+Table altered.
+
+## env
+
+        ID NOM
+---------- ------------------------------------------------------------
+         1 1:/tmp/xtp1/env.sh:/tmp/xtp1/a.csv
+         2 HOME/dbs
+         3 oracle
+         4 PATH=
+         5 HOME=/home/oracle
+
+
+Table altered.
+
+## two files
+
+        ID NOM
+---------- ------------------------------------------------------------
+         1 1:/tmp/xtp1/env.sh:/tmp/xtp1/a.csv
+         2 HOME/dbs
+         3 oracle
+         4 PATH=
+         5 HOME=/home/oracle
+         1 1:/tmp/xtp1/env.sh:/tmp/xtp1/b.csv
+         2 HOME/dbs
+         3 oracle
+         4 PATH=
+         5 HOME=/home/oracle
+
+10 rows selected.
+
+
+Table altered.
+
+## absent data file
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-04040: file absent.csv in ZD not found
+
+
+
+Table altered.
+
+## absent directory
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-04080: directory object ZZ not found
+
+
+
+Table altered.
+
+## path
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-04076: file name cannot contain a path specification: /bin/cat
+
+
+
+Table altered.
+
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "fields": expecting one of: "double-quoted-string, identifier, single-quoted-string"
+KUP-01007: at line 1 column 53
+
+
+
+Table altered.
+
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-04040: file env in /tmp/xtp1 not found
+
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Table altered.
+
+
+        ID
+----------
+         1
+         2
+         3
+         4
+         5
+
+
+Revoke succeeded.
+
+
+        ID
+----------
+         1
+         2
+         3
+         4
+         5
+
+
+GRANTEE
+--------------------------------------------------------------------------------------------------------------------------------
+TABLE_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+PRIVILEGE
+----------------------------------------
+ZCU
+ZD
+READ
+
+ZCU
+ZD
+WRITE
+
+ZCU
+ZE
+READ
+
+ZCU
+ZX
+SELECT
+
+
+
+User dropped.
+
+
+Table dropped.
+
+
+Directory dropped.
+
+
+Directory dropped.
+

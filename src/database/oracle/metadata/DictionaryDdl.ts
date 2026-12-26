@@ -346,7 +346,7 @@ export class DictionaryDdl {
       '\n   ORGANIZATION EXTERNAL ', `    ( TYPE ${external.driver}`, ...(external.defaultDirectory === null ? [] : [`      DEFAULT DIRECTORY ${quoted(external.defaultDirectory)}`]),
       ...(external.accessParameters === null ? [] : ['      ACCESS PARAMETERS', `      ( ${external.accessParameters}`.replace(/$/, ')')]),
       ...(external.locations.length === 0 ? [] : ['      LOCATION', `       ( ${external.locations.map(location).join(',\n         ')}`, '       )']), '    )',
-      ...(external.rejectLimit === 0 ? [] : [`   REJECT LIMIT ${external.rejectLimit} `]),
+      `   REJECT LIMIT ${external.rejectLimit} `,
     ].join('\n');
   }
 

@@ -14,12 +14,12 @@ export function pathIn(host: ExternalTableHost, directory: string, file: string)
   return `${(host.directoryPath(directory) ?? '').replace(/\/+$/, '')}/${file}`;
 }
 
-export function openDataFiles(host: ExternalTableHost, definition: ExternalDefinition): DataFile[] {
+export function openDataFiles(host: ExternalTableHost, definition: ExternalDefinition, named: 'NAME' | 'PATH' = 'NAME'): DataFile[] {
   return definition.locations.map(({ directory, file }) => {
     const home = directory ?? definition.defaultDirectory ?? '';
     const path = pathIn(host, home, file);
     const content = host.readFile(path);
-    if (content === null) throw cartridgeFailure('ODCIEXTTABLEOPEN', oracleError(KUP_ERRORS.FILE_NOT_FOUND, file, home));
+    if (content === null) throw cartridgeFailure('ODCIEXTTABLEOPEN', oracleError(KUP_ERRORS.FILE_NOT_FOUND, file, named === 'PATH' ? host.directoryPath(home) ?? home : home));
     return { name: file, path, content };
   });
 }

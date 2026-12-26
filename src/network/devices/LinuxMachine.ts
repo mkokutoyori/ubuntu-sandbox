@@ -6787,6 +6787,11 @@ export abstract class LinuxMachine extends EndHost
     };
   }
 
+  runProgramAsOracle(argv: readonly [path: string, ...args: string[]], directory: string, environment: Readonly<Record<string, string>>): ReturnType<LinuxCommandExecutor['runProgramAs']> {
+    const { user, uid, gid } = this.oracleOsActor();
+    return this.executor.runProgramAs({ name: user ?? 'oracle', uid, gid }, directory, argv, environment);
+  }
+
   fileStatusAsOracle(path: string): { kind: 'absent' | 'regular' | 'other'; size: number } {
     const entry = this.executor.vfs.path(this.executor.vfs.normalizePath(path, this.executor.getCwd()), '/', this.oracleOsActor());
     const node = entry.parent().canExecute() ? entry.lstatNode() : null;

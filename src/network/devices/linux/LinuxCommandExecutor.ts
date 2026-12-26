@@ -188,7 +188,7 @@ import { PathClock } from '../../core/time/PathClock';
 import { zoneNamedByEnvironment } from './time/TimezoneDatabase';
 import { KTHREADD_PID, isKernelThread } from './LinuxProcessManager';
 import { formatTimestamp, systemdClock } from './systemd/SystemdTime';
-import { strerror } from '@/network/core/Errno';
+import { strerror, type Errno } from '@/network/core/Errno';
 import { coreutilsIO } from './coreutils/CoreutilsFiles';
 import { runFile, scriptDescription, type FileDescribeOptions, type FileHost } from './coreutils/FileCommand';
 import { cmdFind, cmdLocate, cmdCommand, cmdUpdatedb } from './LinuxSearchCommands';
@@ -11059,6 +11059,25 @@ export class LinuxCommandExecutor {
 
   runExecutable(path: string, environment: Readonly<Record<string, string>>): { stdout: string; stderr: string; exitCode: number } {
     return this.runIsolatedScript(path, [], null, { ...environment, ...this.environmentOfCommand() });
+  }
+
+  runProgramAs(account: ProcessAccount, directory: string, argv: readonly [path: string, ...args: string[]], environment: Readonly<Record<string, string>>): { readonly stdout: string; readonly stderr: string } | { readonly errno: Errno } {
+    const leave = this.enterAccount(account, directory);
+    try {
+      const [path, ...args] = argv;
+      const inode = this.vfs.resolveInode(path);
+      if (inode === null) return { errno: 'ENOENT' };
+      if (inode.type !== 'file' || !this.checkPermission(inode, 'x')) return { errno: 'EACCES' };
+      if (shippedCommandAt(path, inode.content) === null) {
+        const verdict = execveScript(this.ctx(), this.vfs.readFile(path) ?? '');
+        if (verdict.kind !== 'script' && verdict.errno !== 'ENOEXEC') return { errno: verdict.errno };
+      }
+      this._cmdEnv = { ...environment };
+      const { output, stderr } = this.runNonInteractive(() => this.dispatch(path, args, '', false, true));
+      return { stdout: output, stderr: stderr ?? '' };
+    } finally {
+      leave();
+    }
   }
 
   private runPartsRunScript(

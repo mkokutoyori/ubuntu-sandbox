@@ -1,6 +1,9 @@
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
+import type { ExternalDriver } from '../external/ExternalDefinition';
 import { registerView } from './registry';
+
+const PROJECTING_REFERENCED_ONLY: ReadonlySet<ExternalDriver> = new Set(['ORACLE_BIGDATA', 'ORACLE_HIVE']);
 
 registerView({
   name: 'DBA_EXTERNAL_TABLES',
@@ -12,7 +15,7 @@ registerView({
         col.str('REJECT_LIMIT', 40), col.str('ACCESS_TYPE', 7), col.clob('ACCESS_PARAMETERS'), col.str('PROPERTY', 10), col.str('INMEMORY', 8), col.str('INMEMORY_COMPRESSION', 17),
       ],
       storage.getAllTables().flatMap(({ schema, name, external }) => (external === undefined ? [] : [[
-        schema, name, 'SYS', external.driver, 'SYS', external.defaultDirectory, String(external.rejectLimit), 'CLOB', external.accessParameters, 'ALL', 'DISABLED', null,
+        schema, name, 'SYS', external.driver, 'SYS', external.defaultDirectory, String(external.rejectLimit), 'CLOB', external.accessParameters, PROJECTING_REFERENCED_ONLY.has(external.driver) ? 'REFERENCED' : 'ALL', 'DISABLED', null,
       ]])),
     );
   },

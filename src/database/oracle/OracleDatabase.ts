@@ -49,7 +49,7 @@ import { mandatorilyAuditedPackageOwner } from './security/audit/unified/Unified
 import { auditActionNumber } from './security/audit/classic/AuditActionCatalog';
 import { OracleLexer } from './OracleLexer';
 import { OracleParser } from './OracleParser';
-import type { DbLinkCaller, SqlCommandHost, TriggerFiring } from './SqlCommandHost';
+import type { DbLinkCaller, DirectoryAccess, SqlCommandHost, TriggerFiring } from './SqlCommandHost';
 import type { ClientProgram } from '@/network/equipment/HostCapabilities';
 import type {
   LockTableStatement, CreateFlashbackArchiveStatement, DropFlashbackArchiveStatement,
@@ -2511,7 +2511,7 @@ export class OracleDatabase implements SqlCommandHost {
     };
   }
 
-  canAccessDirectory(user: string, dirName: string, access: 'READ' | 'WRITE'): boolean {
+  canAccessDirectory(user: string, dirName: string, access: DirectoryAccess): boolean {
     const { privileges } = this.securityEngine;
     return privileges.hasSystemPrivilege(user, 'CREATE ANY DIRECTORY') || privileges.hasObjectPrivilege(user, access, 'SYS', dirName.toUpperCase());
   }

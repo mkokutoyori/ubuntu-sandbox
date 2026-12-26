@@ -8,6 +8,8 @@ import { parseLoaderParameters, type Condition, type LoaderField, type LoaderPar
 import { calloutFailure, cartridgeFailure, InterruptedFetch } from './CartridgeFailure';
 import type { ExternalDefinition } from './ExternalDefinition';
 import { openDataFiles, openingLines, outputFile, pathIn, type DataFile, type ServerFile } from './ExternalFiles';
+import { decoderOf } from './FileCharacterSet';
+import { Preprocessor } from './Preprocessor';
 import type { ExternalTableHost } from './ExternalTableHost';
 import { dateCacheLines, definitionLines, sourceLines } from './LoaderLog';
 
@@ -76,7 +78,9 @@ export class LoaderAccess {
   rows(): StorageRow[] {
     const { host, definition, table, parameters } = this;
     if (definition.defaultDirectory === null) outputFile(host, null, parameters.logFile, table.name, 'log');
+    const decoded = decoderOf(parameters.characterSet);
     const files = openDataFiles(host, definition);
+    const program = parameters.preprocessor === null ? null : Preprocessor.opened(host, parameters.preprocessor, table, definition.defaultDirectory);
     this.log = outputFile(host, definition.defaultDirectory, parameters.logFile, table.name, 'log');
     const badFile = outputFile(host, definition.defaultDirectory, parameters.badFile, table.name, 'bad');
     const discardFile = parameters.loadWhen === null ? null : outputFile(host, definition.defaultDirectory, parameters.discardFile, table.name, 'dsc');
@@ -85,7 +89,10 @@ export class LoaderAccess {
       this.logged.push(...openingLines(host), ...definitionLines(table.name, parameters, badFile?.name ?? null));
     }
     try {
-      const rows = files.flatMap(file => this.converted(file, this.formatted(file)));
+      const rows = files.flatMap(opened => {
+        const file = { ...opened, content: decoded(program?.outputFor(opened.path, remark => this.logged.push(remark)) ?? opened.content) };
+        return this.converted(file, this.formatted(file));
+      });
       if (parameters.fields.some(field => field.date !== null)) this.logged.push(...dateCacheLines(table.name, this.dates.size, this.dateHits));
       return rows;
     } finally {

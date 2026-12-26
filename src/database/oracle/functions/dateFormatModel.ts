@@ -7,6 +7,7 @@ export const MONTH_NAMES: readonly string[] = ['JANUARY', 'FEBRUARY', 'MARCH', '
   'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
 export const DAY_NAMES: readonly string[] = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 export const MONTH_ABBREVIATIONS: readonly string[] = MONTH_NAMES.map((name) => name.slice(0, 3));
+const MONTH_WORDS: readonly string[] = [...MONTH_NAMES, ...MONTH_ABBREVIATIONS];
 export const DAY_ABBREVIATIONS: readonly string[] = DAY_NAMES.map((name) => name.slice(0, 3));
 
 const ROMAN_MONTHS: readonly string[] = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
@@ -617,6 +618,15 @@ class DateTextReader {
     return found;
   }
 
+  private readMonthName(): number | null {
+    if (this.exact) return null;
+    const word = /^\p{L}+/u.exec(this.text.slice(this.at))?.[0].toUpperCase();
+    const found = word === undefined ? -1 : MONTH_WORDS.indexOf(word);
+    if (found < 0) return null;
+    this.at += word!.length;
+    return found % 12 + 1;
+  }
+
   private readRange(width: number, min: number, max: number, error: string): number {
     const { value } = this.readNumber(width);
     if (value < min || value > max) throw catalogued(error);
@@ -626,8 +636,8 @@ class DateTextReader {
   private readElement(name: string, followedByNumber: boolean): void {
     const fields = this.fields;
     switch (name) {
-      case 'MM': fields.month = this.readRange(2, 1, 12, ORACLE_ERRORS.ORA_01843); break;
-      case 'MONTH': case 'MON': fields.month = this.readName([...MONTH_NAMES, ...MONTH_ABBREVIATIONS], ORACLE_ERRORS.ORA_01843) % 12 + 1; break;
+      case 'MM': fields.month = this.readMonthName() ?? this.readRange(2, 1, 12, ORACLE_ERRORS.ORA_01843); break;
+      case 'MONTH': case 'MON': fields.month = this.readName(MONTH_WORDS, ORACLE_ERRORS.ORA_01843) % 12 + 1; break;
       case 'RM': fields.month = this.readName(ROMAN_MONTHS, ORACLE_ERRORS.ORA_01843) + 1; break;
       case 'DD': fields.day = this.readRange(2, 1, 31, ORACLE_ERRORS.ORA_01847); break;
       case 'DDD': fields.dayOfYear = this.readNumber(3).value; break;

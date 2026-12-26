@@ -35,6 +35,8 @@ export interface DbLinkCaller {
   readonly currentUser: string;
 }
 
+export type DirectoryAccess = 'READ' | 'WRITE' | 'EXECUTE';
+
 export interface SqlCommandHost {
   namesStoredUnit(schema: string, name: string): boolean;
   connectionLostError(sid: number): TerminationError;
@@ -78,6 +80,6 @@ export interface SqlCommandHost {
     stmt: import('../engine/parser/ASTNode').Statement): ResultSet;
   /** COMMIT/ROLLBACK every remote transaction opened through a link. */
   settleDbLinkTransactions(mode: 'COMMIT' | 'ROLLBACK', sid: number): void;
-  canAccessDirectory(user: string, dirName: string, access: 'READ' | 'WRITE'): boolean;
+  canAccessDirectory(user: string, dirName: string, access: DirectoryAccess): boolean;
   killSession(sid: number, serial: number, termination: SessionTermination, requesterSid: number): KillOutcome;
 }

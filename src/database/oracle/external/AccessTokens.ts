@@ -56,6 +56,8 @@ export class AccessTokens {
     return this.current.kind === 'word' && this.current.text.toLowerCase() === word;
   }
 
+  get atKeyword(): boolean { return this.current.kind === 'word' && this.keywords.has(this.current.text.toLowerCase()); }
+
   eat(word: string): boolean {
     if (!this.is(word)) return false;
     this.index += 1;
@@ -83,8 +85,7 @@ export class AccessTokens {
 
   expected(names: readonly string[]): never {
     const { current } = this;
-    const known = current.kind === 'word' && this.keywords.has(current.text.toLowerCase());
-    const found = current.kind === 'word' ? (known ? current.text.toLowerCase() : 'identifier')
+    const found = current.kind === 'word' ? (this.atKeyword ? current.text.toLowerCase() : 'identifier')
       : current.kind === 'string' ? (current.quote === '"' ? 'double-quoted-string' : 'single-quoted-string')
         : current.kind === 'symbol' ? SYMBOL_NAMES[current.text] ?? current.text : current.kind;
     throw cartridgeFailure(

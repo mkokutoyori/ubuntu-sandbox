@@ -303,6 +303,9 @@ const STARTUP_OPEN = 'ALTER DATABASE OPEN';
 const SHUTDOWN_CLOSE = 'ALTER DATABASE CLOSE NORMAL';
 const SHUTDOWN_DISMOUNT = 'ALTER DATABASE DISMOUNT';
 
+export type ServerProgramOutcome = { readonly stdout: string; readonly stderr: string } | { readonly errno: Errno };
+export type ServerProgramRunner = (argv: readonly [path: string, ...args: string[]], directory: string, environment: Readonly<Record<string, string>>) => ServerProgramOutcome;
+
 export class OracleInstance {
   readonly config: OracleDatabaseConfig;
   private _state: InstanceState = 'SHUTDOWN';
@@ -692,6 +695,17 @@ export class OracleInstance {
     if (known) return known;
     const content = this.readDeviceFile(path);
     return content === null ? { kind: 'absent', size: 0 } : { kind: 'regular', size: fileTextByteLength(content) };
+  }
+
+  private _serverProgramRunner: ServerProgramRunner | null = null;
+  setServerProgramRunner(run: ServerProgramRunner): void {
+    this._serverProgramRunner = run;
+  }
+
+  runServerProgram(...argv: readonly [path: string, ...args: string[]]): ServerProgramOutcome {
+    const { SID, HOME, BASE } = ORACLE_CONFIG;
+    const environment = { HOME: '/home/oracle', LOGNAME: 'oracle', USER: 'oracle', ORACLE_BASE: BASE, ORACLE_HOME: HOME, ORACLE_SID: SID, PATH: '' };
+    return this._serverProgramRunner?.(argv, `${HOME}/dbs`, environment) ?? { errno: 'ENOENT' };
   }
 
   private _osCommandRunner: ((cmd: string) => { output: string; exitCode: number } | null) | null = null;

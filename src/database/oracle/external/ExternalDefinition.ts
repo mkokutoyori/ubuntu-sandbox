@@ -1,6 +1,6 @@
-export type ExternalDriver = 'ORACLE_LOADER' | 'ORACLE_DATAPUMP';
+export type ExternalDriver = 'ORACLE_LOADER' | 'ORACLE_DATAPUMP' | 'ORACLE_HIVE' | 'ORACLE_HDFS' | 'ORACLE_BIGDATA';
 
-export const EXTERNAL_DRIVERS: readonly ExternalDriver[] = ['ORACLE_LOADER', 'ORACLE_DATAPUMP'];
+export const EXTERNAL_DRIVERS: readonly ExternalDriver[] = ['ORACLE_LOADER', 'ORACLE_DATAPUMP', 'ORACLE_HIVE', 'ORACLE_HDFS', 'ORACLE_BIGDATA'];
 
 export interface ExternalLocation {
   readonly directory: string | null;

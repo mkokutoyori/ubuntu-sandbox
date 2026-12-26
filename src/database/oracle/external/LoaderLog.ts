@@ -68,6 +68,7 @@ export function sourceLines(fileNames: readonly string[], logName: string): stri
 export function definitionLines(tableName: string, parameters: LoaderParameters, badName: string | null): string[] {
   const warnings = [
     ...(parameters.embeddedNewlines ? [KUP_ERRORS.EMBEDDED_CONCURRENCY] : []), ...(parameters.records.kind === 'VARIABLE' ? [KUP_ERRORS.VARIABLE_CONCURRENCY] : []),
+    ...(parameters.preprocessor === null ? [] : [KUP_ERRORS.PREPROCESSOR_CONCURRENCY]),
     ...(parameters.fields.some(field => field.datatype === 'RECNUM') ? [KUP_ERRORS.RECNUM_CONCURRENCY] : []),
   ];
   return [

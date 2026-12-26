@@ -62,6 +62,8 @@ export interface LoaderParameters {
   logFile: OutputChoice;
   discardFile: OutputChoice;
   loadWhen: Condition | null;
+  preprocessor: OutputFile | null;
+  characterSet: string | null;
   embeddedNewlines: boolean;
   truncateColumns: boolean;
   missingAreNull: boolean;
@@ -112,7 +114,7 @@ const without = (names: readonly string[], ...removed: readonly string[]): strin
 class LoaderParameterParser {
   private readonly tokens: AccessTokens;
   private readonly parameters: LoaderParameters = {
-    records: { kind: 'NEWLINE' }, skip: 0, ignoreBlankLines: false, badFile: null, logFile: null, discardFile: null, loadWhen: null, embeddedNewlines: false, truncateColumns: false,
+    records: { kind: 'NEWLINE' }, skip: 0, ignoreBlankLines: false, badFile: null, logFile: null, discardFile: null, loadWhen: null, preprocessor: null, characterSet: null, embeddedNewlines: false, truncateColumns: false,
     missingAreNull: false, rejectAllNull: false, fields: [], transforms: new Map(),
   };
   private terminator: { value: string; text: string } | null = null;
@@ -173,7 +175,9 @@ class LoaderParameterParser {
     else if (tokens.eat('skip') || tokens.eat('ignore_header')) parameters.skip = this.count();
     else if (tokens.eat('readsize') || tokens.eat('date_cache') || tokens.eat('dnfs_readbuffers')) this.count();
     else if (tokens.eat('ignore_blank_lines')) parameters.ignoreBlankLines = true;
-    else if (tokens.eat('characterset') || tokens.eat('language') || tokens.eat('territory')) this.nameOrString();
+    else if (tokens.eat('language') || tokens.eat('territory')) this.assignedName();
+    else if (tokens.eat('characterset')) parameters.characterSet = this.assignedName();
+    else if (tokens.eat('preprocessor')) parameters.preprocessor = this.programFile();
     else if (tokens.eat('load')) {
       tokens.requireWords('when');
       parameters.loadWhen = this.condition();
@@ -203,6 +207,17 @@ class LoaderParameterParser {
   }
 
   private outputFile(extension: string): OutputFile {
+    const { directory, name } = this.outputFileName();
+    return { directory, name: /\.[^/]*$/.test(name) ? name : `${name}.${extension}` };
+  }
+
+  private programFile(): OutputFile {
+    const { tokens } = this;
+    const name = this.nameOrString();
+    return tokens.eatSymbol(':') ? { directory: name.toUpperCase(), name: this.nameOrString() } : { directory: null, name };
+  }
+
+  private outputFileName(): OutputFile {
     const { tokens } = this;
     let name = this.nameOrString();
     let directory: string | null = null;
@@ -210,15 +225,18 @@ class LoaderParameterParser {
     if (tokens.eatSymbol(':')) {
       this.colonMayFollow = false;
       directory = name.toUpperCase();
-      name = this.nameOrString();
+      name = tokens.finished ? '' : tokens.advance().text;
     }
-    return { directory, name: /\.[^/]*$/.test(name) ? name : `${name}.${extension}` };
+    return { directory, name };
   }
 
-  private nameOrString(): string {
+  private assignedName(): string {
+    return this.tokens.eatSymbol('=') ? this.nameOrString() : this.nameOrString(['double-quoted-string', 'equal', 'identifier', 'single-quoted-string']);
+  }
+
+  private nameOrString(expected: readonly string[] = ['double-quoted-string', 'identifier', 'single-quoted-string']): string {
     const { tokens } = this;
-    tokens.eatSymbol('=');
-    if (tokens.current.kind !== 'word' && tokens.current.kind !== 'string') tokens.expected(['double-quoted-string', 'equal', 'identifier', 'single-quoted-string']);
+    if (tokens.atKeyword || (tokens.current.kind !== 'word' && tokens.current.kind !== 'string')) tokens.expected(expected);
     return tokens.advance().text;
   }
 

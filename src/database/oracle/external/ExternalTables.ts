@@ -1,7 +1,9 @@
 import type { ExternalTableClause } from '../../engine/parser/ASTNode';
 import type { StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
-import { ORACLE_ERRORS } from '../OracleConfig';
+import { KUP_ERRORS, ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { oracleFailureAt } from '../OracleFailure';
+import { BigDataAccess } from './BigDataAccess';
+import { calloutFailure } from './CartridgeFailure';
 import { DataPumpAccess } from './DataPumpAccess';
 import { EXTERNAL_DRIVERS, type ExternalDefinition, type ExternalDriver } from './ExternalDefinition';
 import type { ExternalTableHost } from './ExternalTableHost';
@@ -10,6 +12,8 @@ import { LoaderAccess } from './LoaderAccess';
 export interface ExternalTablePort extends ExternalTableHost {
   seesDirectory(name: string): boolean;
 }
+
+const HADOOP_CONFIGURATION = 'ORACLE_BIGDATA_CONFIG';
 
 const isDriver = (name: string): name is ExternalDriver => (EXTERNAL_DRIVERS as readonly string[]).includes(name);
 
@@ -32,7 +36,12 @@ export class ExternalTables {
     for (const directory of new Set([definition.defaultDirectory, ...definition.locations.map(location => location.directory)])) {
       if (directory !== null) this.requireDirectory(directory, nameOffset);
     }
-    return definition.driver === 'ORACLE_DATAPUMP' ? new DataPumpAccess(this.port, table, definition).rows() : new LoaderAccess(this.port, table, definition).rows();
+    switch (definition.driver) {
+      case 'ORACLE_LOADER': return new LoaderAccess(this.port, table, definition).rows();
+      case 'ORACLE_DATAPUMP': return new DataPumpAccess(this.port, table, definition).rows();
+      case 'ORACLE_BIGDATA': return new BigDataAccess(this.port, table, definition).rows();
+      default: throw calloutFailure('ODCIEXTTABLEOPEN', oracleError(KUP_ERRORS.DIRECTORY_NOT_FOUND, HADOOP_CONFIGURATION));
+    }
   }
 
   unload(table: Pick<TableMeta, 'name' | 'columns'>, definition: ExternalDefinition, rows: readonly StorageRow[]): void {

@@ -1,0 +1,26 @@
+set define off tab off
+create or replace directory zd as '/tmp';
+create table zx (id number) organization external (type oracle_loader default directory zd access parameters (records delimited by newline nologfile badfile fields terminated by ',') location ('a.csv'));
+select * from zx;
+alter table zx access parameters (records delimited by newline logfile fields);
+select * from zx;
+alter table zx access parameters (records delimited by newline characterset fields);
+select * from zx;
+alter table zx access parameters (records delimited by newline badfile zd:fields);
+select * from zx;
+alter table zx access parameters (records delimited by newline preprocessor zd:fields);
+select * from zx;
+alter table zx access parameters (records delimited by newline preprocessor);
+select * from zx;
+alter table zx access parameters (records delimited by newline preprocessor zd:);
+select * from zx;
+alter table zx access parameters (records delimited by newline preprocessor=zd:'a');
+select * from zx;
+alter table zx access parameters (records delimited by newline badfile);
+select * from zx;
+alter table zx access parameters (records delimited by newline characterset);
+select * from zx;
+alter table zx access parameters (records delimited by newline badfile zd:);
+select * from zx;
+drop table zx;
+drop directory zd;
