@@ -2382,7 +2382,7 @@ export class SQLPlusSession {
     if (getSqlPlusColumnWidthMode() === 'compact') return message;
     const width = this.settings.linesize;
     return message.split('\n').map(line => {
-      if (line.length < width) return line;
+      if (line.length <= width) return line;
       const out: string[] = [];
       let current = '';
       for (const word of line.split(' ')) {
