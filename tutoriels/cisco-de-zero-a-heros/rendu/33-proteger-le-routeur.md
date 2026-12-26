@@ -82,7 +82,7 @@ C'est à cela que sert `quiet-mode access-class` : pendant le silence, la liste 
 ```console
 root@pc-reseau:~# ssh 10.1.100.2 show clock
 (adminreseau@10.1.100.2) Password:
-*10:06:15.525 CET Mon Jan 4 2027
+*10:05:58.246 CET Mon Jan 4 2027
 ```
 
 ### D'où viens-tu vraiment ?

@@ -91,8 +91,8 @@ SW-ATELIER(config-if)#end
 SW-ATELIER#show interfaces status | include err
 Fa0/24    Vers SW-ACCUEIL    err-disabled trunk        auto   auto 10/100BaseTX
 SW-ATELIER#show logging | include BPDUGUARD|ERR_DISABLE
-*Jan  4 10:05:56.611 CET: %SPANTREE-2-BLOCK_BPDUGUARD: Received BPDU on port FastEthernet0/24 with BPDU Guard enabled. Disabling port.
-*Jan  4 10:05:56.611 CET: %PM-4-ERR_DISABLE: bpduguard error detected on Fa0/24, putting Fa0/24 in err-disable state
+*Jan  4 10:05:39.032 CET: %SPANTREE-2-BLOCK_BPDUGUARD: Received BPDU on port FastEthernet0/24 with BPDU Guard enabled. Disabling port.
+*Jan  4 10:05:39.032 CET: %PM-4-ERR_DISABLE: bpduguard error detected on Fa0/24, putting Fa0/24 in err-disable state
 ```
 
 Deux secondes, un BPDU, et la prise est éteinte. Voilà ce qui arrivera au petit commutateur à neuf euros que quelqu'un glissera un jour sous son bureau. On remet tout en place :
@@ -104,7 +104,7 @@ SW-ATELIER(config)#interface FastEthernet0/24
 SW-ATELIER(config-if)#no spanning-tree bpduguard enable
 SW-ATELIER(config-if)#shutdown
 SW-ATELIER(config-if)#no shutdown
-*Jan  4 10:06:01.111 CET: %LINK-3-UPDOWN: Interface FastEthernet0/24, changed state to up
+*Jan  4 10:05:43.732 CET: %LINK-3-UPDOWN: Interface FastEthernet0/24, changed state to up
 SW-ATELIER(config-if)#end
 ```
 

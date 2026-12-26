@@ -151,7 +151,7 @@ Avant d'envoyer quoi que ce soit, posons notre micro sur `SRV-LOGS`. Nous ne vou
 
 ```console
 root@srv-logs:~# tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.30 > /tmp/windows.txt 2>/dev/null &
-[1] 72
+[1] 158
 ```
 
 Envoyons un bonjour, de gravité `Informational`, dans la catégorie `user`. Comme au chapitre 8 avec `echo $?`, nous demanderons ensuite si la commande a réussi : PowerShell a lui aussi sa variable `$?`, qui répond par `True` ou `False` plutôt que par un nombre.
@@ -166,9 +166,9 @@ True
 
 ```console
 root@srv-logs:~# cat /tmp/windows.txt
-08:22:40.246869 IP 192.168.50.30.59670 > 192.168.50.10.514: SYSLOG user.info, length: 107
+08:22:40.244024 IP 192.168.50.30.50307 > 192.168.50.10.514: SYSLOG user.info, length: 107
 E....1....w...2...2
-.....s9.<14>1 2027-01-04T08:22:40.246000+00:00 192.168.50.30 PowerShell 5248 - - Bonjour SRV-LOGS, ici SRV-FICHIERS
+.....saa<14>1 2027-01-04T08:22:40.243000+00:00 192.168.50.30 PowerShell 5248 - - Bonjour SRV-LOGS, ici SRV-FICHIERS
 [1]+  Done                    tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.30 > /tmp/windows.txt 2>/dev/null
 root@srv-logs:~# grep -i fichiers /var/log/syslog
 Jan  4 08:22:40 192.168.50.30 PowerShell[5248] Bonjour SRV-LOGS, ici SRV-FICHIERS
@@ -225,8 +225,8 @@ VERBOSE: Syslog Facility value is 19, Severity value is 5
 VERBOSE: Priority (PRI) is 157
 VERBOSE: No APP-NAME value was provided by caller, using previously detected value: PowerShell
 VERBOSE: Using RFC 5424 message format. Maxmimum length of 2048 bytes.
-VERBOSE: Message attempting to send is: <157>1 2027-01-04T08:22:42.246000+00:00 192.168.50.30 PowerShell 5248 - - essai bavard
-VERBOSE: <157>1 2027-01-04T08:22:42.246000+00:00 192.168.50.30 PowerShell 5248 - - essai bavard
+VERBOSE: Message attempting to send is: <157>1 2027-01-04T08:22:42.244000+00:00 192.168.50.30 PowerShell 5248 - - essai bavard
+VERBOSE: <157>1 2027-01-04T08:22:42.244000+00:00 192.168.50.30 PowerShell 5248 - - essai bavard
 VERBOSE: Cleaning up the UDP client object
 ```
 
@@ -252,8 +252,8 @@ VERBOSE: Syslog Facility value is 19, Severity value is 5
 VERBOSE: Priority (PRI) is 157
 VERBOSE: No APP-NAME value was provided by caller, using previously detected value: PowerShell
 VERBOSE: Using RFC 5424 message format. Maxmimum length of 2048 bytes.
-VERBOSE: Message attempting to send is: <157>1 2027-01-04T08:22:43.246000+00:00 SRV-FICHIERS.mirabelle.lan PowerShell 5248 - - avec un nom
-VERBOSE: <157>1 2027-01-04T08:22:43.246000+00:00 SRV-FICHIERS.mirabelle.lan PowerShell 5248 - - avec un nom
+VERBOSE: Message attempting to send is: <157>1 2027-01-04T08:22:43.244000+00:00 SRV-FICHIERS.mirabelle.lan PowerShell 5248 - - avec un nom
+VERBOSE: <157>1 2027-01-04T08:22:43.244000+00:00 SRV-FICHIERS.mirabelle.lan PowerShell 5248 - - avec un nom
 VERBOSE: Cleaning up the UDP client object
 ```
 
@@ -479,7 +479,7 @@ Dernière vérification : regardons un message de la tâche tel qu'il voyage. Re
 
 ```console
 root@srv-logs:~# tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.30 > /tmp/windows.txt 2>/dev/null &
-[1] 73
+[1] 167
 ```
 
 Un dernier échec, pour que la tâche ait quelque chose à dire :
@@ -502,9 +502,9 @@ Un nouveau `pwsh.exe`, avec un nouveau numéro. Voyons ce que le micro a entendu
 
 ```console
 root@srv-logs:~# cat /tmp/windows.txt
-08:29:15.249874 IP 192.168.50.30.65280 > 192.168.50.10.514: SYSLOG authpriv.warning, length: 166
+08:29:15.246927 IP 192.168.50.30.60082 > 192.168.50.10.514: SYSLOG authpriv.warning, length: 166
 E....m....wD..2...2
-........<84>1 2027-01-04T08:24:45.254000+00:00 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1 5260 4625 - Echec de connexion pour Administrator via sshd.exe (evenement 1038)
+........<84>1 2027-01-04T08:24:45.251000+00:00 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1 5260 4625 - Echec de connexion pour Administrator via sshd.exe (evenement 1038)
 [1]+  Done                    tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.30 > /tmp/windows.txt 2>/dev/null
 ```
 

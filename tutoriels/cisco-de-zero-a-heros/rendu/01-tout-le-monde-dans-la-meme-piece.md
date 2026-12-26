@@ -56,7 +56,7 @@ Nmap scan report for 192.168.1.40
 Host is up (0.000046s latency).
 MAC Address: 02:00:00:00:00:80 (Unknown)
 
-Nmap scan report for 192.168.1.50
+Nmap scan report for pc-visiteur (192.168.1.50)
 Host is up.
 
 Nmap done: 256 IP addresses (5 hosts up) scanned in 12.80 seconds

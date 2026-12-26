@@ -279,9 +279,9 @@ root@srv-logs:~# grep -h 'Failed password\|Transfert-Echecs\|UPDOWN' /var/log/au
 Jan  4 08:51:55 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5280] Echec de connexion pour Administrator via sshd.exe (evenement 1091)
 Jan  4 08:51:55 SW-BUREAU %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
 Jan  4 08:51:55 SW-BUREAU %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to down
-Jan  4 08:51:55 srv-web sshd[117]: Failed password for root from 192.168.10.20 port 46244 ssh2
-Jan  4 08:51:55 srv-web sshd[118]: Failed password for invalid user test from 192.168.10.20 port 46258 ssh2
-Jan  4 08:51:55 srv-web sshd[119]: Failed password for invalid user stagiaire from 192.168.10.20 port 46262 ssh2
+Jan  4 08:51:55 srv-web sshd[127]: Failed password for root from 192.168.10.20 port 34078 ssh2
+Jan  4 08:51:55 srv-web sshd[128]: Failed password for invalid user test from 192.168.10.20 port 34084 ssh2
+Jan  4 08:51:55 srv-web sshd[129]: Failed password for invalid user stagiaire from 192.168.10.20 port 34090 ssh2
 Jan  4 08:52:03 SW-BUREAU %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
 Jan  4 08:52:03 SW-BUREAU %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
 ```
@@ -320,10 +320,10 @@ Dans un journal classique, le nom de la machine est le quatrième mot de la lign
 
 ```console
 root@srv-logs:~# cat /var/log/auth.log /var/log/syslog /var/log/cisco.log | awk '{print $4}' | sort | uniq -c | sort -rn
-    162 srv-logs
-     95 srv-web
-     66 pc-admin
-      8 192.168.50.1
+    154 srv-logs
+     83 srv-web
+     54 pc-admin
+      8 _gateway
       7 SRV-FICHIERS.mirabelle.lan
       5 SW-BUREAU
       2 192.168.50.30

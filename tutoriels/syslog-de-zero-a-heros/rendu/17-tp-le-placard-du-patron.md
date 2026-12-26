@@ -84,7 +84,7 @@ La boutique est fermée. Et sur `SRV-LOGS` ?
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/alertes.log
-ecrit 2027-01-04T09:10:28+00:00 recu 2027-01-04T09:10:28.475731+00:00 srv-web ERR systemd[1]: Failed to start A high performance web server and a reverse proxy server.
+ecrit 2027-01-04T09:10:28+00:00 recu 2027-01-04T09:10:28.469783+00:00 srv-web ERR systemd[1]: Failed to start A high performance web server and a reverse proxy server.
 ```
 
 L'alerte est **déjà là**. Ce n'est pas nginx qui parle, c'est `systemd`, le programme qui démarre tous les autres (chapitre 3) : il n'a pas réussi à lancer un service, et pour lui c'est une erreur. Notre règle « gravité 3 ou moins » a fait le travail. Le deuxième souhait ne demande donc aucune ligne de configuration, et il vaut pour **tous** les services, sur toutes les machines Linux.
@@ -94,8 +94,8 @@ Cette ligne dit que la boutique est tombée, mais pas pourquoi. Pour cela, on ou
 ```console
 root@srv-logs:~# grep nginx /var/log/machines/srv-web/messages.log | grep -v nginx-acces | tail -n 5
 2027-01-04T09:10:28+00:00 srv-web warning nginx-erreurs: 2027/01/04 09:10:28 [emerg] 0#0: unknown directive "servre" in /etc/nginx/conf.d/promo.conf:1
-2027-01-04T09:10:28+00:00 srv-web info nginx[137]: nginx: [emerg] unknown directive "servre" in /etc/nginx/conf.d/promo.conf:1
-2027-01-04T09:10:28+00:00 srv-web info nginx[137]: nginx: configuration file /etc/nginx/nginx.conf test failed
+2027-01-04T09:10:28+00:00 srv-web info nginx[147]: nginx: [emerg] unknown directive "servre" in /etc/nginx/conf.d/promo.conf:1
+2027-01-04T09:10:28+00:00 srv-web info nginx[147]: nginx: configuration file /etc/nginx/nginx.conf test failed
 2027-01-04T09:10:28+00:00 srv-web notice systemd[1]: nginx.service: Control process exited, code=exited, status=1/FAILURE
 2027-01-04T09:10:28+00:00 srv-web warning systemd[1]: nginx.service: Failed with result 'exit-code'.
 ```
@@ -147,8 +147,8 @@ root@pc-admin:~# ip link set eth0 up
 
 ```console
 root@srv-logs:~# cat /var/log/cables.log
-2027-01-04T09:10:32.476+00:00 SW-BUREAU Interface FastEthernet0/2, changed state to down
-2027-01-04T09:10:40.476+00:00 SW-BUREAU Interface FastEthernet0/2, changed state to up
+2027-01-04T09:10:32.470+00:00 SW-BUREAU Interface FastEthernet0/2, changed state to down
+2027-01-04T09:10:40.470+00:00 SW-BUREAU Interface FastEthernet0/2, changed state to up
 ```
 
 Une heure, un appareil, un port, un état. Le port `FastEthernet0/2` de `SW-BUREAU` a perdu son câble pendant huit secondes. Reste à savoir ce qui y est branché. Vous le savez : c'est `PC-ADMIN`, et la coupable, c'est l'administration système.

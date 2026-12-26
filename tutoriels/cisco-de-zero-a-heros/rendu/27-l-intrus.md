@@ -20,7 +20,7 @@ Vous prenez une chaise pliante et vous vous installez dans la galerie, sous l'é
 root@pc-intrus:~# ip -br addr show eth0
 eth0             UP             fe80::ff:fe00:7c/64
 root@pc-intrus:~# dhclient -v eth0 2>&1 | tail -2
-DHCPACK of 10.1.40.11 from 10.1.40.1 (xid=0xdab23a56)
+DHCPACK of 10.1.40.11 from 10.1.40.1 (xid=0xe1759b30)
 bound to 10.1.40.11 -- renewal in 3600 seconds.
 root@pc-intrus:~# ip -br addr show eth0
 eth0             UP             10.1.40.11/24 fe80::ff:fe00:7c/64
@@ -32,23 +32,23 @@ Un câble, une commande, et le réseau vous accueille. Depuis la partie 2, vous 
 
 ```console
 root@pc-intrus:~# nmap -sn 10.1.40.0/24
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-04 09:03 UTC
-Nmap scan report for 10.1.40.1
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-04 09:02 UTC
+Nmap scan report for _gateway (10.1.40.1)
 Host is up (0.000023s latency).
 MAC Address: 02:00:00:00:00:26 (Unknown)
 
-Nmap scan report for 10.1.40.11
+Nmap scan report for pc-intrus (10.1.40.11)
 Host is up.
 
 Nmap done: 256 IP addresses (2 hosts up) scanned in 12.80 seconds
 ```
 
-`nmap -sn` frappe aux 254 portes de la rue. Ici, une seule répond : la passerelle. Essayons plutôt ce qu'il y a **derrière** elle :
+`nmap -sn` frappe aux 254 portes de la rue. Ici, une seule répond : la passerelle. (`_gateway`, « passerelle » en anglais, est le surnom qu'Ubuntu donne à l'adresse par laquelle il sort de son réseau ; personne ne l'a configuré.) Essayons plutôt ce qu'il y a **derrière** elle :
 
 ```console
 root@pc-intrus:~# nmap -F 10.1.40.1
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-04 09:03 UTC
-Nmap scan report for 10.1.40.1
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-04 09:02 UTC
+Nmap scan report for _gateway (10.1.40.1)
 Host is up (0.000023s latency).
 Not shown: 99 closed tcp ports (reset)
 PORT   STATE SERVICE
@@ -57,7 +57,7 @@ MAC Address: 02:00:00:00:00:26 (Unknown)
 
 Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
 root@pc-intrus:~# nmap -p 22,80,1812 10.1.50.20
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-04 09:03 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-04 09:02 UTC
 Nmap scan report for 10.1.50.20
 Host is up (0.000056s latency).
 PORT     STATE  SERVICE
@@ -91,7 +91,7 @@ Un bon intrus fait peu de bruit. Il pose une oreille, attend une demi-minute, et
 
 ```console
 root@pc-intrus:~# tcpdump -i eth0 -w ecoute.pcap &
-[1] 63
+[1] 68
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -103,14 +103,14 @@ root@pc-intrus:~# kill %1; sleep 1
 [1]+  Done                    tcpdump -i eth0 -w ecoute.pcap
 root@pc-intrus:~# tcpdump -n -e -r ecoute.pcap "ether dst 01:80:c2:00:00:00" | head -2
 reading from file ecoute.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-09:03:13.589452 02:00:00:00:00:42 > 01:80:c2:00:00:00, 802.3, length 39: LLC, dsap STP (0x42) Individual, ssap STP (0x42) Command, ctrl 0x03: STP 802.1w, Rapid STP, Flags [Learn, Forward], bridge-id 8028.02:00:00:00:00:ec.8002, length 36
-09:03:15.589593 02:00:00:00:00:42 > 01:80:c2:00:00:00, 802.3, length 39: LLC, dsap STP (0x42) Individual, ssap STP (0x42) Command, ctrl 0x03: STP 802.1w, Rapid STP, Flags [Learn, Forward], bridge-id 8028.02:00:00:00:00:ec.8002, length 36
+09:03:00.011117 02:00:00:00:00:42 > 01:80:c2:00:00:00, 802.3, length 39: LLC, dsap STP (0x42) Individual, ssap STP (0x42) Command, ctrl 0x03: STP 802.1w, Rapid STP, Flags [Learn, Forward], bridge-id 8028.02:00:00:00:00:ec.8002, length 36
+09:03:02.011257 02:00:00:00:00:42 > 01:80:c2:00:00:00, 802.3, length 39: LLC, dsap STP (0x42) Individual, ssap STP (0x42) Command, ctrl 0x03: STP 802.1w, Rapid STP, Flags [Learn, Forward], bridge-id 8028.02:00:00:00:00:ec.8002, length 36
 ```
 
 ```console
 root@pc-intrus:~# tcpdump -n -v -r ecoute.pcap -c 1 "ether host 01:00:0c:cc:cc:cc"
 reading from file ecoute.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-09:03:41.591370 DTPv1, length 26
+09:03:28.013035 DTPv1, length 26
 	Domain (0x0001) TLV, length 5,
 	Status (0x0002) TLV, length 5, 0x2
 	DTP type (0x0003) TLV, length 5, 0x20

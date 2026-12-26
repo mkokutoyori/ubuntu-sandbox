@@ -140,7 +140,7 @@ Non : elle est `up/up`, et l'autre bout répond. Les marches du bas sont bonnes.
 ```ios
 R-ORVALLE#show ip ospf neighbor
 Neighbor ID     Pri   State           Dead Time   Address         Interface
-2.2.2.2           1   FULL/DR         00:00:33    10.1.100.3      GigabitEthernet0/1
+2.2.2.2           1   FULL/DR         00:00:37    10.1.100.3      GigabitEthernet0/1
 R-ORVALLE#show ip route ospf
 Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP
        D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area
@@ -218,7 +218,7 @@ Ingress                : Disabled
 
 ```console
 root@pc-reseau:~# tcpdump -i eth0 -w direction.pcap &
-[1] 76
+[1] 84
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -245,8 +245,8 @@ root@pc-reseau:~# kill %1; sleep 1
 [1]+  Done                    tcpdump -i eth0 -w direction.pcap
 root@pc-reseau:~# tcpdump -n -r direction.pcap host 10.1.50.21
 reading from file direction.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:46:18.752468 IP 10.1.20.11 > 10.1.50.21: ICMP echo request, id 1, seq 1, length 64
-08:46:18.752495 IP 10.1.20.11.49152 > 10.1.50.21.80: Flags [S], seq 4267462329, win 65535, options [mss 1460,sackOK,TS val 4561100 ecr 0,nop,wscale 7], length 0
+08:46:09.810714 IP 10.1.20.11 > 10.1.50.21: ICMP echo request, id 1, seq 1, length 64
+08:46:09.810742 IP 10.1.20.11.49152 > 10.1.50.21.80: Flags [S], seq 3504634694, win 65535, options [mss 1460,sackOK,TS val 4557700 ecr 0,nop,wscale 7], length 0
 ```
 
 Le poste d'Adèle appelle `10.1.50.21`, et personne ne répond : le serveur du musée est en **`.20`**. L'éditeur a mal rempli sa configuration. Vous lui envoyez la capture, sans commentaire. Il rappelle dans l'heure, moins formel.

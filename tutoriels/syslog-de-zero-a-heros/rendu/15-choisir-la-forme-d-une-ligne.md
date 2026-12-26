@@ -101,7 +101,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-BUREAU(config)#interface FastEthernet0/6
 SW-BUREAU(config-if)#no description
 SW-BUREAU(config-if)#end
-*Jan  4 09:08:38.464: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 09:08:38.458: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```console
@@ -110,7 +110,7 @@ root@srv-logs:~# tail -n 1 /var/log/machines/srv-web/messages.log
 root@srv-logs:~# tail -n 1 /var/log/alertes.log
 2027-01-04T09:08:38+00:00 srv-web crit root: le four a pris feu
 root@srv-logs:~# tail -n 1 /var/log/securite.log
-2027-01-04T09:08:38.464+00:00 SW-BUREAU notice %SYS-5-CONFIG_I: Configured from console by console
+2027-01-04T09:08:38.458+00:00 SW-BUREAU notice %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Voilà des lignes qui se suffisent à elles-mêmes ! L'année, le fuseau, la gravité, tout y est. Remarquez l'heure de `SW-BUREAU`, avec ses millièmes de seconde : c'est son réglage d'usine, `datetime msec`, que nous avions croisé au chapitre 4. `rfc3339` garde la précision que l'expéditeur a donnée, sans en inventer.
@@ -186,9 +186,9 @@ Laissons-lui une minute pour se remettre, et comparons :
 
 ```console
 root@srv-logs:~# grep branche /var/log/alertes.log
-ecrit 2027-01-04T09:08:40+00:00 recu 2027-01-04T09:08:40.464677+00:00 pc-admin ERR root: tout est branche
-ecrit 2027-01-04T09:08:40+00:00 recu 2027-01-04T09:08:40.464744+00:00 pc-admin ERR root: tout est branche
-ecrit 2027-01-04T09:08:45+00:00 recu 2027-01-04T09:09:15.467034+00:00 pc-admin ERR root: je suis debranche
+ecrit 2027-01-04T09:08:40+00:00 recu 2027-01-04T09:08:40.459351+00:00 pc-admin ERR root: tout est branche
+ecrit 2027-01-04T09:08:40+00:00 recu 2027-01-04T09:08:40.459417+00:00 pc-admin ERR root: tout est branche
+ecrit 2027-01-04T09:08:45+00:00 recu 2027-01-04T09:09:15.461645+00:00 pc-admin ERR root: je suis debranche
 ```
 
 Pour le premier message, les deux heures se confondent. (Il est en double, vous savez pourquoi.) Pour le second, il s'est écoulé **trente secondes** entre l'écriture et la réception. Le message attendait dans la file de `PC-ADMIN`, que nous avons installée au chapitre 9.

@@ -102,7 +102,7 @@ root@pc-admin:~# curl -s -o /dev/null http://srv-web/prix.html
 
 ```console
 root@srv-logs:~# grep prix /var/log/machines/srv-web/messages.log
-2027-01-04T09:10:09+00:00 srv-web warning nginx-erreurs: 2027/01/04 09:10:09 [error] 63#63: *4 open() "/var/www/site/prix.html" failed (2: No such file or directory), client: 192.168.10.20, server: _, request: "GET /prix.html HTTP/1.1", host: "srv-web"
+2027-01-04T09:10:09+00:00 srv-web warning nginx-erreurs: 2027/01/04 09:10:09 [error] 70#70: *4 open() "/var/www/site/prix.html" failed (2: No such file or directory), client: 192.168.10.20, server: _, request: "GET /prix.html HTTP/1.1", host: "srv-web"
 2027-01-04T09:10:09+00:00 srv-web info nginx-acces: 192.168.10.20 - - [04/Jan/2027:09:10:09 +0000] "GET /prix.html HTTP/1.1" 404 153 "-" "curl/8.5.0"
 ```
 
@@ -117,7 +117,7 @@ Arrêtons-le, et regardons dans son dossier de travail :
 ```console
 root@srv-web:~# systemctl stop rsyslog
 root@srv-web:~# ls /var/spool/rsyslog
-imfile-state:3299  imfile-state:3308  vers-srv-logs.da-engine
+imfile-state:4256  imfile-state:4265  vers-srv-logs.da-engine
 root@srv-web:~# cat /var/spool/rsyslog/imfile-state*
 { "filename": "\/var\/log\/nginx\/error.log", "prev_was_nl": 0, "curr_offs": 392, "strt_offs": 392, "inode_gen": 0, "line_number": 2 }{ "filename": "\/var\/log\/nginx\/access.log", "prev_was_nl": 0, "curr_offs": 372, "strt_offs": 372, "inode_gen": 0, "line_number": 4 }
 ```
