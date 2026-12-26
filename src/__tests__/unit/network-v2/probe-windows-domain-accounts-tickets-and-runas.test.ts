@@ -72,6 +72,12 @@ describe('a domain session', () => {
     expect(await on('PC', as('ARPEGE\\marie', 'whoami'), MARIE)).toMatch(/^ARPEGE\\marie$/m);
   });
 
+  it('whoami shows the SID the directory gave to the account', async () => {
+    const sid = (await on('DC', '(Get-ADUser marie).SID.Value')).trim();
+    expect(sid).toMatch(/^S-1-5-21-\d+-\d+-\d+-\d{4,}$/);
+    expect(await on('PC', as('ARPEGE\\marie', 'whoami /user'), MARIE)).toContain(sid);
+  });
+
   it('opens a share with a ticket and never types the password again, klist shows both tickets', async () => {
     const shown = await on('PC', as('ARPEGE\\marie', 'Get-Content \\\\FILES\\Compta\\clients.txt\nGet-Content \\\\FILES\\Compta\\clients.txt\nklist'), MARIE);
     expect(shown).toMatch(/Boulangerie Dupain/);

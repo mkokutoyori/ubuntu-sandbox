@@ -91,6 +91,9 @@ export class NewObjectCmdlet implements ICmdlet {
       Object.defineProperty(s, 'Count', { get: () => items.length, enumerable: false, configurable: true });
       return s as unknown as PSValue;
     }
+    if (/(^|\.)securityidentifier$/.test(tname)) {
+      return ctx.runtime.psCast(newObjectCtorArgs(ctx)[0] ?? null, 'security.principal.securityidentifier');
+    }
     if (tname.includes('windowsprincipal')) {
       return ctx.runtime.psCast(newObjectCtorArgs(ctx)[0] ?? null, 'security.principal.windowsprincipal');
     }

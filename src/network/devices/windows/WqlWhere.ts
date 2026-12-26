@@ -1,4 +1,5 @@
 export const WMI_INVALID_QUERY = 'Invalid query';
+export const WMI_INVALID_CLASS = 'Invalid class';
 
 export class WqlInvalidQuery extends Error {
   constructor() {

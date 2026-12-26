@@ -5955,7 +5955,6 @@ en changeaient de comportement (iptables, ip6tables, ifconfig, lsblk, timedatect
 - `-Query "SELECT ... FROM ... WHERE ..."`, `-Property`, `-KeyOnly` et `-Namespace` ne sont pas lus (`-Query` sans `-ClassName` repond « Get-CimInstance requires -ClassName », texte invente) ; les proprietes cle des classes ne sont pas declarees, ce que `-Property` exige (« The object returned also contains the key properties »).
 - Une propriete tableau (`IPAddress` de Win32_NetworkAdapterConfiguration) ou une date (`LastBootUpTime`) dans une clause ne correspond jamais : le comportement de WMI sur un tableau n'est pas source, et les formats de date de WQL ne sont pas portes.
 - Une comparaison avec `NULL` par `=` ou `<>` est inconnue (comme en SQL) : la page WHERE Clause n'en dit rien ; `TRUE` vaut 1 sur une page et -1 sur une autre, d'ou le choix de ne comparer un booleen qu'a TRUE, FALSE ou un nombre non nul.
-- `Get-CimInstance Win32_Foo` repond `Get-CimInstance : Invalid class "win32_foo"` (forme Windows PowerShell 5.1, nom en minuscules) au lieu de la forme ConciseView de PowerShell 7.
 
 ### [hote] une sonde synchrone sans reponse ARP bloque la resolution suivante a la meme heure (scenario 9 rouge)
 **Mesure** : `scenario-panne-09-controleur-domaine` a deux cas rouges, deja rouges a 81828f479 (avant ce lot). Reproduction minimale : un poste qui n'a encore jamais parle au DC lance `Test-NetConnection -Port 389` pendant que le DC est eteint (echec attendu), puis le DC est rallume : le `Test-NetConnection` suivant echoue encore (TCP et ping), alors qu'un `ping` (asynchrone) passe et debloque ensuite `Test-NetConnection`. `Get-NetNeighbor` ne montre aucune entree pour le DC.
@@ -7251,9 +7250,6 @@ ne passe par aucune ouverture de session.
 (2) `SeSystemtimePrivilege` (`Set-Date`, `date`, `time`) et `SeTimeZonePrivilege` (`Set-TimeZone`) sont
 exigés, et l'usage du premier s'audite (4673) ; `tzutil /s` ne l'est pas, faute du texte de son refus. `SeBackupPrivilege` ne contourne pas
 NTFS et `takeown` n'existe pas.
-(3) `Get-LocalGroupMember Users` ne liste ni `NT AUTHORITY\Authenticated Users` ni
-`NT AUTHORITY\INTERACTIVE`, membres de `Users` sur un Windows réel ; le jeton les rattache à
-`BUILTIN\Users` sans que le magasin des groupes le sache.
 (6) Le jeton d'une session de domaine porte un SID d'utilisateur fictif (`S-1-5-21-0-0-0-0`) :
 la session de domaine ne garde pas le SID que le KDC a rendu.
 (7) `ssh-keygen` sous Windows écrit et lit le disque sans la garde NTFS (`WindowsPC.keygenHost`
@@ -7288,10 +7284,7 @@ fichier non sourcées) : `where mstsc` ne les trouve pas. `cmdkey` n'existe pas 
 `SeDenyNetworkLogonRight`, qu'une authentification réseau préalable exige sur un Windows réel ; les
 valeurs `UserAuthentication` et `SecurityLayer` de `RDP-Tcp` ne sont ni écrites ni lues. Prévu avec
 le client `xfreerdp` du chapitre 12.
-(6) Les messages de 4778 et 4779 ne portent que le compte et le type d'ouverture, sans les blocs
-`Session` (`Session Name`) et `Additional Information` (`Client Name`, `Client Address`) de la page
-Microsoft Learn de ces événements, dont la mise en page exacte n'a pas été relevée. Une reconnexion
-n'écrit pas de 4624 (une capture montre parfois un type 7 à la reconnexion, non confirmé).
+(6) Une reconnexion n'écrit pas de 4624 (une capture montre parfois un type 7 à la reconnexion, non confirmé).
 
 ### [windows] `whoami` : ce que les formats ne disent pas encore, et un `getmac /fo list` écrit à part
 Constat : `whoami /user|/groups|/priv|/all` accepte `/fo table|list|csv` et `/nh`, et plusieurs

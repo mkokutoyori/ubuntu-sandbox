@@ -3635,11 +3635,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const session = this.activeDomainSession();
     const identity = this.directoryTokenIdentity(current) ?? session?.token ?? null;
     if (session === null && identity === null) return this.userMgr.logonToken(current, logon, filtered);
+    const userSid = identity?.userSid ?? this.userMgr.domainPrincipal(current)?.sid;
+    if (userSid === undefined) return null;
     const groups = identity?.groups ?? [];
     const ownAliases = this.userMgr.tokenAliasesOf(current);
     const directoryAliases = this.getDirectoryStore() ? groups.filter(group => isBuiltinAlias(group.sid) && !ownAliases.some(alias => alias.sid === group.sid)) : [];
     return buildLogonToken({
-      userSid: identity?.userSid ?? 'S-1-5-21-0-0-0-0', domainGroups: groups.filter(group => !isBuiltinAlias(group.sid)), localAccount: false, logon, rights: this.userRights,
+      userSid, domainGroups: groups.filter(group => !isBuiltinAlias(group.sid)), localAccount: false, logon, rights: this.userRights,
       filtered, aliases: [...ownAliases, ...directoryAliases],
     });
   }

@@ -16,6 +16,7 @@
  *   5. Helper utilities
  */
 
+import { securityIdentifierOrNull } from './dotnetSecurityIdentifier';
 import { ENCODING_STATICS, fromBase64, toBase64 } from './dotnetEncoding';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
@@ -50,7 +51,7 @@ import { StreamHub, actionPreferenceOf, displayLine, informationRecord, messageR
 import { parseVariableTarget, preferenceAssignments, takeCommonParameters, type VariableTarget } from './semantics/PSCommonParameters';
 import { exceptionMatches, exceptionShortName, resolveExceptionType, makeExceptionObject, defaultExceptionMessage } from './semantics/PSExceptions';
 import { PSChar, PSNumber, ArithmeticFault, boxInteger, compareNumbers, integerRange, kindName, numericKindOf, type IntegerKind, type NumericKind } from './semantics/PSNumber';
-import { PSConversionError, castToChar, castToNumeric, truthiness } from './semantics/PSConvert';
+import { PSConversionError, castToChar, castToNumeric, castToSecurityIdentifier, truthiness } from './semantics/PSConvert';
 import { bitwise, multiply, negateValue, numericArithmetic } from './semantics/PSOperators';
 import { PASS_THROUGH_CMDLETS, unboxDeep } from './semantics/PSUnbox';
 import { mathStatics } from './semantics/MathStatics';
@@ -1797,8 +1798,8 @@ export class PSRuntime {
       IsSystem: false,
       AuthenticationType: 'NTLM',
       ImpersonationLevel: 'None',
-      User: { Value: account?.sid ?? '' },
-      Groups: [{ Value: 'S-1-1-0' }, ...groups.map(group => ({ Value: group.sid }))],
+      User: securityIdentifierOrNull(account?.sid),
+      Groups: ['S-1-1-0', ...groups.map(group => group.sid)].map(securityIdentifierOrNull),
     } as unknown as Record<string, PSValue>;
   }
 
@@ -4926,6 +4927,8 @@ export class PSRuntime {
         return { __pattern__: String(val), IsMatch: (s: PSValue) => new RegExp(String(val)).test(String(s)) } as unknown as PSValue;
       case 'security.principal.windowsprincipal': case 'system.security.principal.windowsprincipal':
         return this.windowsPrincipalOf(val) as unknown as PSValue;
+      case 'security.principal.securityidentifier': case 'system.security.principal.securityidentifier':
+        return this.guarded(() => castToSecurityIdentifier(val));
       case 'adsi': case 'system.directoryservices.directoryentry':
         return this.winNtEntry(psValueToString(val));
       case 'guid': case 'system.guid':
