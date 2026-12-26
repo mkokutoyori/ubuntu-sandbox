@@ -14,7 +14,7 @@ export function summary(installed: number, removed: number, upgraded = 0, kept =
   return `${upgraded} upgraded, ${installed} newly installed, ${removed} to remove and ${kept} not upgraded.`;
 }
 
-const SET_BY_THE_SHELL: ReadonlySet<string> = new Set(['BASHOPTS', 'EUID', 'PPID', 'SHELLOPTS', 'UID']);
+const SET_BY_THE_SHELL: ReadonlySet<string> = new Set(['BASHOPTS', 'BASH_VERSINFO', 'EUID', 'PPID', 'SHELLOPTS', 'UID']);
 
 const exportsOf = (environment: Readonly<Record<string, string>>): string => Object.entries(environment)
   .filter(([name]) => /^[A-Za-z_]\w*$/.test(name) && !SET_BY_THE_SHELL.has(name)).map(([name, value]) => `export ${name}=${shellQuote(value)}`).join('\n');
