@@ -78,7 +78,7 @@ describe('the identity and the environment', () => {
 describe('runuser', () => {
   it('runs a command as someone, for root, without a password and without a session line of su', async () => {
     expect(await run('runuser -u lea -- id -un')).toBe('lea');
-    expect(await run("runuser -l lea -c 'pwd; tty'")).toBe('/home/lea\n/dev/pts/0');
+    expect(await run("runuser -l lea -c 'pwd; tty'")).toBe('/home/lea\n/dev/tty1');
     expect(await run('grep -c "runuser: pam_unix(runuser" /var/log/auth.log; grep -c "(to lea)" /var/log/auth.log')).toMatch(/^\d+\n0$/);
   });
   it('refuses the others, and an incomplete line', async () => {

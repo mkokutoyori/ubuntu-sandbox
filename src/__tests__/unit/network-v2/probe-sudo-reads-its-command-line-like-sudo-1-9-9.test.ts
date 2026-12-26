@@ -96,7 +96,7 @@ describe('sudo reads its options like sudo 1.9.9', () => {
   it('sudo -i logs the target shell under the sudo-i PAM service, with no su in between', async () => {
     await run('sudo -u alice -i whoami');
     const log = await run('grep -E "sudo|su\\[" /var/log/auth.log');
-    expect(log).toMatch(/sudo: {5}root : TTY=pts\/0 ; PWD=\/root ; USER=alice ; COMMAND=\/bin\/bash -c whoami$/m);
+    expect(log).toMatch(/sudo: {5}root : TTY=tty1 ; PWD=\/root ; USER=alice ; COMMAND=\/bin\/bash -c whoami$/m);
     expect(log).toMatch(/sudo: pam_unix\(sudo-i:session\): session opened for user alice\(uid=\d+\) by root\(uid=0\)/);
     expect(log).not.toMatch(/su\[\d+\]/);
   });

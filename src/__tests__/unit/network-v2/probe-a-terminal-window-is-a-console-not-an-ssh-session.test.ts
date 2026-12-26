@@ -61,11 +61,11 @@ describe('a terminal window is a console, not an ssh session', () => {
     expect(screen(t)).not.toContain('Command may disrupt existing ssh connections');
   });
 
-  it('the shell of a window is a child of init', async () => {
+  it('the shell of a window is a child of the login of its console', async () => {
     const { server } = await lab();
     const t = new LinuxTerminalSession('console', server);
-    await type(t, 'ps -o ppid= -p $$');
-    expect(screen(t)).toMatch(/^ +1$/m);
+    await type(t, 'ps -o comm=,ppid= -p $(ps -o ppid= -p $$)');
+    expect(screen(t)).toMatch(/^login +1$/m);
   });
 
   it('the shell of an ssh login is a child of its connection, not of the listening daemon', async () => {
