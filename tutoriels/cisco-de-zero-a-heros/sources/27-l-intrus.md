@@ -24,7 +24,7 @@ Un câble, une commande, et le réseau vous accueille. Depuis la partie 2, vous 
 
 {{step:ch27-balayage}}
 
-`nmap -sn` frappe aux 254 portes de la rue. Ici, une seule répond : la passerelle. Essayons plutôt ce qu'il y a **derrière** elle :
+`nmap -sn` frappe aux 254 portes de la rue. Ici, une seule répond : la passerelle. (`_gateway`, « passerelle » en anglais, est le surnom qu'Ubuntu donne à l'adresse par laquelle il sort de son réseau ; personne ne l'a configuré.) Essayons plutôt ce qu'il y a **derrière** elle :
 
 {{step:ch27-portes}}
 

@@ -20,7 +20,7 @@ const intruder = (id: string, input: string, expects: readonly RegExp[] = [], ex
 const THINK_LIKE_THEM: readonly TutorialStep[] = [
   intruder('ch27-prise', 'ip -br addr show eth0\ndhclient -v eth0 2>&1 | tail -2\nip -br addr show eth0',
     [/bound to 10\.1\.40\./, /eth0 +UP +10\.1\.40\./]),
-  intruder('ch27-balayage', `nmap -sn ${visitors.network}/24`, [new RegExp(`Nmap scan report for ${dotted(visitors.gateway)}`), /\(2 hosts up\)/], { head: 6, tail: 3 }),
+  intruder('ch27-balayage', `nmap -sn ${visitors.network}/24`, [new RegExp(`Nmap scan report for _gateway \\(${dotted(visitors.gateway)}\\)`), /\(2 hosts up\)/], { head: 6, tail: 3 }),
   intruder('ch27-portes', `nmap -F ${visitors.gateway}\nnmap -p 22,80,1812 ${servers.server}`, [/^22\/tcp +open +ssh/m, /^80\/tcp +open +http/m, /^1812\/tcp +closed/m]),
   intruder('ch27-caisse', `curl -s http://${servers.server}/ | head -1`, [/caisse et reservations/]),
   intruder('ch27-ecoute', 'tcpdump -i eth0 -w ecoute.pcap &', [/^tcpdump: listening on eth0/m]),
