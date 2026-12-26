@@ -270,7 +270,7 @@ user@pc-pirate:~$ xfreerdp /v:192.168.20.10 /u:adm-tech /p:peu-importe /cert:ign
 [08:26:43:207] [62:63] [ERROR][com.freerdp.core] - Authentication only, exit status 1
 ```
 
-`filtered` : cette fois, le port 3389 se tait comme les autres. Il n'atteint plus le service, donc il ne peut plus ni deviner un mot de passe, ni verrouiller un compte, ni exploiter une faille de RDP. Et le technicien, lui, entre toujours :
+`filtered` : cette fois, le port 3389 se tait comme les autres. Le pirate n'atteint plus le service, donc il ne peut plus ni deviner un mot de passe, ni verrouiller un compte, ni exploiter une faille de RDP. Et le technicien, lui, entre toujours :
 
 ```powershell
 PS C:\Users\User> mstsc /v:192.168.20.10

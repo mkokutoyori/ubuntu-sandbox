@@ -186,7 +186,7 @@ Object Access
   Central Policy Staging                  No Auditing
 ```
 
-Le serveur enregistre bien les ouvertures de session (`Logon`) en succès **et** en échec, mais rien sur l'accès aux fichiers ni sur les changements de droits. Si quelqu'un lit le dossier de la compta cette nuit, personne ne le saura. **Défaut n°9 (moyen)**. *Commande : `auditpol /get`.* Notez les apostrophes autour de l'argument entier : sans elles, PowerShell couperait la liste à l'espace d'`Object Access`.
+Le serveur enregistre bien les ouvertures de session (`Logon`) en succès **et** en échec, mais rien sur l'accès aux fichiers ni aux partages. Si quelqu'un lit le dossier de la compta cette nuit, personne ne le saura. **Défaut n°9 (moyen)**. *Commande : `auditpol /get`.* Notez les apostrophes autour de l'argument entier : sans elles, PowerShell couperait la liste à l'espace d'`Object Access`.
 
 **10. Le journal de sécurité.**
 
@@ -199,7 +199,7 @@ PS C:\> Get-WinEvent -LogName Security -MaxEvents 3 | Format-Table Id,Message
 4624 An account was successfully logged on.
 ```
 
-Le journal de sécurité contient des événements : `4720` (un compte a été créé), `4732` (un membre a été ajouté à un groupe)… Il est tenu, mais **personne ne le lit** et il n'est envoyé nulle part : si le serveur était compromis, l'attaquant effacerait la seule copie. **Défaut n°10 (moyen)**. *Commande : `Get-WinEvent`.*
+Le journal de sécurité contient des événements, chacun avec son numéro : `4624` (une session s'est ouverte), `4672` (elle a reçu des privilèges d'administrateur), `4799` (quelqu'un a lu la liste des membres d'un groupe : c'est nous, à la question 2). Il est tenu, mais **personne ne le lit** et il n'est envoyé nulle part : si le serveur était compromis, l'attaquant effacerait la seule copie. **Défaut n°10 (moyen)**. *Commande : `Get-WinEvent`.*
 
 ### Le bilan
 
