@@ -1,5 +1,7 @@
+import { programMode } from './SetuidPrograms';
 import { PWQUALITY_PROFILE } from '../pam/PamAuthUpdateFiles';
 import { SECURITY_PWQUALITY_CONF } from '../pam/UbuntuPamFiles';
+import { APPARMOR_UTILS_PACKAGE_FILES } from '../apparmor/utils/UtilsPackageFiles';
 import { AIDE_CONFIGURATION_FILES, AIDE_DIRECTORIES, AIDE_PROGRAM_FILES } from '../aide/AidePackageFiles';
 import { kernelHostname } from '../KernelHostname';
 import { provisionPostfix } from '../mail/PostfixFiles';
@@ -11,7 +13,7 @@ import { TFTPD_DEFAULTS_CONTENT, TFTPD_DEFAULTS_PATH, TFTPD_USER } from '../tftp
 import { RADVD_PACKAGE_FILES } from '../radvd/RadvdPackageFiles';
 import { STRONGSWAN_PACKAGE_FILES, STRONGSWAN_PRIVATE_FILES, STRONGSWAN_DIRECTORIES } from '../ipsec/StrongswanPackageFiles';
 import { FAIL2BAN_PACKAGE_DIRECTORIES, FAIL2BAN_PACKAGE_FILES } from '../../../protocols/ssh/security/Fail2banPackageFiles';
-import type { PackageEntry } from './PackageDatabase';
+import { unitsOf, type PackageEntry } from './PackageDatabase';
 import { packageRecords, packageStateOf, recordPackageState, type PackageStateHost } from './PackageState';
 import { packagedHashes, packagePaths } from './PackageInfo';
 import { provisionAuditPackageFiles } from '../audit/LinuxAuditRules';
@@ -22,6 +24,7 @@ import {
 } from '../netfilter/NetfilterPersistentPackageFiles';
 import { initScriptsOf, isInitScriptPath, linkPackagedInitScripts, unlinkPackagedInitScripts } from '../service/InitScripts';
 import { initScriptPath } from '../service/RcLinks';
+import { PACKAGED_ALTERNATIVES, isManagedLink } from '../alternatives/PackagedAlternatives';
 import { commandsOfPackage } from '../commands/LinuxCommandPackages';
 import { canonicalBinPath, SHIPPED_STUB_CONTENT, STANDARD_BIN_PATHS } from '../service/CriticalFiles';
 
@@ -37,6 +40,8 @@ export interface PackageHost extends PackageStateHost {
     stop(name: string): unknown;
     restart(name: string): unknown;
     isActive(name: string): boolean;
+    mask(name: string): unknown;
+    unmask(name: string): unknown;
   };
   readonly userMgr: {
     getUser(name: string): { gid: number; uid?: number } | undefined;
@@ -153,6 +158,7 @@ const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
   'iptables-persistent': provisionIptablesPersistent,
   'ipset-persistent': (host) => unpackFiles(host, IPSET_PERSISTENT_FILES, [IPTABLES_RULES_DIRECTORY]),
   'aide-common': provisionAide,
+  'apparmor-utils': (host) => unpackFiles(host, APPARMOR_UTILS_PACKAGE_FILES),
   fail2ban: provisionFail2ban,
   strongswan: provisionStrongswan,
   bind9: provisionBind9,
@@ -181,7 +187,15 @@ function shippedCommandBinaries(entry: PackageEntry): string[] {
   return commandsOfPackage(entry.name)
     .map((command) => STANDARD_BIN_PATHS[command])
     .filter((path): path is string => path !== undefined)
-    .map(canonicalBinPath);
+    .map(canonicalBinPath)
+    .filter((path) => !isManagedLink(path));
+}
+
+function registerAlternatives(host: PackageHost, entry: PackageEntry, action: 'install' | 'remove'): void {
+  for (const registration of PACKAGED_ALTERNATIVES[entry.name] ?? []) {
+    const operands = action === 'install' ? registration : registration.slice(1, 3);
+    host.runMaintainerScript(`update-alternatives --quiet --${action} ${operands.join(' ')}`);
+  }
 }
 
 function unpackShippedFiles(host: PackageHost, entry: PackageEntry): void {
@@ -216,12 +230,16 @@ export function installPackage(host: PackageHost, entry: PackageEntry, version: 
     if (!host.vfs.exists(file)) host.vfs.createFileAt(file, PROGRAM_FILE_CONTENT, 0o644, 0, 0);
   }
   for (const binary of shippedCommandBinaries(entry)) {
-    if (!host.vfs.exists(binary)) host.vfs.createFileAt(binary, SHIPPED_STUB_CONTENT, 0o755, 0, 0);
+    if (!host.vfs.exists(binary)) host.vfs.createFileAt(binary, SHIPPED_STUB_CONTENT, programMode(binary), 0, 0);
   }
+  registerAlternatives(host, entry, 'install');
   unpackFiles(host, initScriptsOf(entry.name).map(({ name, content }) => ({ path: initScriptPath(name), content, mode: 0o755 })));
   linkPackagedInitScripts(host.vfs, initScriptPathsOf(entry));
   const units = entry.units ?? [];
-  for (const unit of units) host.serviceMgr.installPackagedUnit(unit);
+  for (const unit of unitsOf(entry)) {
+    host.serviceMgr.unmask(unit);
+    host.serviceMgr.installPackagedUnit(unit);
+  }
   host.serviceMgr.daemonReload();
   for (const unit of units) {
     host.serviceMgr.enable(unit);
@@ -248,15 +266,15 @@ export function upgradePackage(host: PackageHost, entry: PackageEntry, version: 
 }
 
 export function removePackage(host: PackageHost, entry: PackageEntry, purge: boolean): void {
+  registerAlternatives(host, entry, 'remove');
   if (entry.name === 'libpam-pwquality') host.runMaintainerScript('pam-auth-update --package --remove pwquality');
   const conffiles = packageRecords(host).find((record) => record.entry.name === entry.name)?.conffiles ?? [];
-  const units = entry.units ?? [];
+  const units = unitsOf(entry);
   for (const unit of units) {
     host.serviceMgr.stop(unit);
     host.serviceMgr.disable(unit);
     host.serviceMgr.removePackagedUnit(unit);
   }
-  host.serviceMgr.daemonReload();
   for (const file of [...(entry.programFiles ?? []), ...shippedCommandBinaries(entry)]) {
     if (host.vfs.exists(file)) host.vfs.deleteFile(file);
   }
@@ -270,5 +288,10 @@ export function removePackage(host: PackageHost, entry: PackageEntry, purge: boo
     }
     unlinkPackagedInitScripts(host.vfs, initScriptPathsOf(entry));
   }
+  for (const unit of units) {
+    if (purge) host.serviceMgr.unmask(unit);
+    else host.serviceMgr.mask(unit);
+  }
+  host.serviceMgr.daemonReload();
   recordPackageState(host, entry, purge ? undefined : 'config-files');
 }

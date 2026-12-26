@@ -115,7 +115,7 @@ describe('Compress=', () => {
     const l = lab();
     expect(flags(l.exec)).toContain('COMPRESSED-ZSTD');
     await configure(l, 'Compress=no');
-    expect(flags(l.exec)).toBe('KEYED-HASH COMPACT');
+    expect(flags(l.exec)).toBe('KEYED-HASH');
   });
 
   it('big compressible payloads fill files more slowly when they are compressed', async () => {

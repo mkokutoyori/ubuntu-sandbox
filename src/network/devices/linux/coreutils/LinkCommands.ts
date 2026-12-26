@@ -43,7 +43,7 @@ export function runLink(ctx: ShellContext, args: readonly string[]): CoreutilsRu
   const parent = destinationPath.parent().inode();
   if (parent === null) return cannot('No such file or directory');
   if (parent.type !== 'directory') return cannot('Not a directory');
-  if (ctx.uid !== 0 && !destinationPath.parent().isWritableDir()) return cannot('Permission denied');
+  if (!destinationPath.acceptsLinkTo(sourcePath)) return cannot('Permission denied');
   if (!ctx.vfs.createHardLink(destinationPath.value, sourcePath.value)) return cannot('Invalid cross-device link');
   return new Streams().result();
 }
@@ -59,7 +59,8 @@ export function runUnlink(ctx: ShellContext, args: readonly string[]): Coreutils
   const node = path.lstatNode();
   if (node === null) return cannot('No such file or directory');
   if (node.type === 'directory') return cannot('Is a directory');
-  if (ctx.uid !== 0 && (!path.parent().canWrite() || !path.parent().canExecute())) return cannot('Permission denied');
+  const refused = path.removalRefusal();
+  if (refused === 'Permission denied') return cannot(refused);
   ctx.vfs.deleteFile(path.value);
   return new Streams().result();
 }

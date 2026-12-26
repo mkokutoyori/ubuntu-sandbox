@@ -175,7 +175,7 @@ Dernier détail pratique : que le tunnel se rallume tout seul au démarrage de l
 {{step:ch30-demarrage}}
 
 ::: warning
-Un VPN prolonge votre réseau jusque chez quelqu'un. L'ordinateur qui se trouve au bout doit donc être aussi soigné que ceux de la clinique : disque chiffré, mises à jour, écran verrouillé. Le jour où cet ordinateur est perdu, il faut savoir couper son accès en une minute. Nous le ferons, au chapitre 35.
+Un VPN prolonge votre réseau jusque chez quelqu'un. L'ordinateur qui se trouve au bout doit donc être aussi soigné que ceux de la clinique : disque chiffré, mises à jour, écran verrouillé. Le jour où cet ordinateur est perdu, il faut savoir couper son accès en une minute. Nous le ferons, au chapitre 36.
 :::
 
 ::: summary

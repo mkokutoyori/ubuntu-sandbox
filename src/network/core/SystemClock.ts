@@ -117,7 +117,7 @@ export function simulationNowMs(): number {
 }
 
 export function resumeSimulationClockAt(epochMs: number | null): void {
-  resumedOffsetMs = epochMs === null ? 0 : epochMs - rawEpochOf(unwrapped(getDefaultScheduler()));
+  resumedOffsetMs = epochMs === null ? 0 : epochMs - rawEpochOf(unwrapped(getDefaultScheduler())) - PathClock.horizon();
 }
 
 export function withSimulationClockHeldAt<T>(epochMs: number, run: () => T): T {

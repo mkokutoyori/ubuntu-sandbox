@@ -96,7 +96,12 @@ export class LinuxAuditLog {
 
   setUnclaimedSink(handler: ((record: LinuxAuditRecord) => void) | null): void { this.unclaimed = handler; }
 
+  private readers: ((record: LinuxAuditRecord) => void) | null = null;
+
+  multicastTo(readers: (record: LinuxAuditRecord) => void): void { this.readers = readers; }
+
   private deliver(entry: LinuxAuditRecord): void {
+    this.readers?.(entry);
     if (this.sink !== null) {
       this.sink(entry.render());
       return;
@@ -174,6 +179,7 @@ const ALWAYS_QUOTED: ReadonlySet<string> = new Set([
 function formatField(key: string, value: string | number): string {
   const text = String(value);
   if (key === 'msg') return `msg='${text}'`;
+  if (/^".*"$/.test(text)) return `${key}=${text}`;
   if (text === '(null)') return `${key}=(null)`;
   if (ALWAYS_QUOTED.has(key)) return `${key}="${text}"`;
   if (/\s/.test(text)) return `${key}="${text}"`;

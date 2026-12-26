@@ -155,12 +155,12 @@ const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
   ],
   '/usr/bin': [
     '[', 'aide', 'apt', 'apt-cache', 'apt-config', 'apt-get', 'apt-mark', 'apropos', 'arch', 'arping', 'at', 'atq', 'atrm', 'aulast', 'aulastlog', 'ausyscall', 'b2sum', 'base32',
-    'base64', 'basename', 'basenc', 'batch', 'bc', 'cal', 'chage', 'chfn', 'choom', 'chrt', 'chsh', 'cksum', 'clear', 'cmp', 'column', 'comm', 'csplit',
+    'base64', 'basename', 'basenc', 'batch', 'bc', 'busctl', 'cal', 'chage', 'chfn', 'choom', 'chrt', 'chsh', 'cksum', 'clear', 'cmp', 'column', 'comm', 'csplit',
     'diff', 'dig', 'dircolors', 'dirname', 'dotlockfile', 'dpkg', 'dpkg-query', 'dstat', 'du', 'env', 'expand', 'expr', 'factor', 'fallocate', 'file', 'finger', 'flock',
     'fmt', 'fold', 'free', 'getconf', 'getent', 'google-authenticator', 'gpasswd', 'groups', 'host', 'hostid', 'hostnamectl', 'htop', 'id', 'install', 'ionice', 'iostat',
-    'join', 'kdestroy', 'killall', 'kinit', 'klist', 'last', 'lastb', 'lastlog', 'less', 'link', 'locale', 'logname', 'lsb_release', 'lscpu', 'lshw',
+    'join', 'kdestroy', 'killall', 'kinit', 'klist', 'last', 'lastb', 'lastlog', 'less', 'link', 'locale', 'login', 'logname', 'lsb_release', 'lscpu', 'lshw',
     'lspci', 'lsusb', 'macchanger', 'mail', 'mailq', 'mailx', 'man', 'mandb', 'manpath', 'md5sum', 'members', 'mkfifo', 'mpstat', 'mtr', 'named-checkconf', 'named-checkzone',
-    'ncal', 'ncat', 'newaliases', 'newgrp', 'nice', 'nl', 'nmap', 'nmcli', 'nohup', 'nping', 'nproc', 'nslookup', 'numfmt', 'oathtool', 'od', 'paste', 'pathchk', 'pgrep',
+    'ncal', 'ncat', 'newaliases', 'newgidmap', 'newgrp', 'newuidmap', 'nice', 'nl', 'nmap', 'nmcli', 'nohup', 'nping', 'nproc', 'nslookup', 'numfmt', 'oathtool', 'od', 'paste', 'pathchk', 'pgrep',
     'pidstat', 'pkill', 'pmap', 'pr', 'printenv', 'printf', 'prlimit', 'pstree', 'ptx', 'radclient', 'radsniff', 'radtest', 'radwho', 'realpath', 'renice',
     'reset', 'resolvectl', 'rev', 'rgrep', 'rscryutil', 'rsync', 'sensors', 'seq', 'setsid', 'sg', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum',
     'shred', 'shuf', 'smbclient', 'snmpbulkget', 'snmpbulkwalk', 'snmpdelta', 'snmpget', 'snmpgetnext', 'snmpinform', 'snmpset', 'snmpstatus',
@@ -172,7 +172,7 @@ const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
   '/usr/sbin': [
     'addgroup', 'adduser', 'anacron', 'arp', 'chpasswd', 'deluser', 'dmidecode', 'dnsmasq', 'exportfs', 'faillock', 'freeradius', 'groupdel',
     'groupmod', 'grpck', 'hping3', 'hwinfo', 'ip6tables', 'ip6tables-restore', 'ip6tables-save', 'iptables-restore', 'iptables-save', 'netplan',
-    'nft', 'pwck', 'grpck', 'pwconv', 'pwunconv', 'grpconv', 'grpunconv', 'vipw', 'vigr', 'chgpasswd', 'newusers', 'groupmems', 'radmin', 'rndc', 'sendmail', 'snmpd', 'snmptrapd', 'sshd', 'visudo',
+    'nft', 'pwck', 'grpck', 'pwconv', 'pwunconv', 'grpconv', 'grpunconv', 'vipw', 'vigr', 'cppw', 'cpgr', 'chgpasswd', 'newusers', 'groupmems', 'radmin', 'rndc', 'sendmail', 'snmpd', 'snmptrapd', 'sshd', 'visudo',
   ],
 };
 
@@ -188,12 +188,16 @@ const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
  */
 export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   ...Object.fromEntries(Object.entries(PROGRAMS_BY_DIRECTORY).flatMap(([directory, names]) => names.map((name) => [name, `${directory}/${name}`]))),
+  apparmor_parser: '/usr/sbin/apparmor_parser', 'aa-status': '/usr/sbin/aa-status', apparmor_status: '/usr/sbin/apparmor_status', 'aa-enabled': '/usr/bin/aa-enabled',
+  'aa-exec': '/usr/bin/aa-exec', 'aa-teardown': '/usr/sbin/aa-teardown', 'aa-remove-unknown': '/usr/sbin/aa-remove-unknown',
+  'aa-enforce': '/usr/sbin/aa-enforce', 'aa-complain': '/usr/sbin/aa-complain', 'aa-disable': '/usr/sbin/aa-disable', 'aa-audit': '/usr/sbin/aa-audit',
+  'aa-logprof': '/usr/sbin/aa-logprof', 'aa-genprof': '/usr/sbin/aa-genprof', 'aa-autodep': '/usr/sbin/aa-autodep', 'aa-cleanprof': '/usr/sbin/aa-cleanprof', 'aa-unconfined': '/usr/sbin/aa-unconfined',
   bash: '/bin/bash', sh: '/bin/sh', echo: '/bin/echo', cat: '/bin/cat',
   ls: '/bin/ls', cp: '/bin/cp', mv: '/bin/mv', rm: '/bin/rm', touch: '/bin/touch',
   mkdir: '/bin/mkdir', rmdir: '/bin/rmdir', ln: '/bin/ln', chmod: '/bin/chmod',
   chown: '/bin/chown', chgrp: '/bin/chgrp', su: '/bin/su', runuser: '/sbin/runuser', sudo: '/usr/bin/sudo',
   chattr: '/usr/bin/chattr', lsattr: '/usr/bin/lsattr',
-  getcap: '/sbin/getcap', setcap: '/sbin/setcap', 'dpkg-statoverride': '/usr/bin/dpkg-statoverride', 'update-rc.d': '/usr/sbin/update-rc.d', getopt: '/usr/bin/getopt', 'start-stop-daemon': '/sbin/start-stop-daemon',
+  getcap: '/sbin/getcap', setcap: '/sbin/setcap', 'dpkg-statoverride': '/usr/bin/dpkg-statoverride', 'update-rc.d': '/usr/sbin/update-rc.d', getopt: '/usr/bin/getopt', 'start-stop-daemon': '/sbin/start-stop-daemon', 'update-alternatives': '/usr/bin/update-alternatives',
   expiry: '/usr/bin/expiry', wall: '/usr/bin/wall', unix_chkpwd: '/sbin/unix_chkpwd', pam_extrausers_chkpwd: '/sbin/pam_extrausers_chkpwd',
   whoami: '/usr/bin/whoami', head: '/usr/bin/head', tail: '/usr/bin/tail',
   grep: '/bin/grep', sed: '/bin/sed', awk: '/usr/bin/awk', sort: '/usr/bin/sort',
@@ -230,12 +234,15 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   // doit répondre le même chemin que le `binaryPath` déclaré sur la
   // commande, sinon la machine se contredit sur l'emplacement.
   lsmod: '/sbin/lsmod', modinfo: '/sbin/modinfo',
-  modprobe: '/sbin/modprobe',
+  modprobe: '/sbin/modprobe', rmmod: '/sbin/rmmod', insmod: '/sbin/insmod', kmod: '/bin/kmod',
+  'systemd-sysctl': '/lib/systemd/systemd-sysctl', 'systemd-modules-load': '/lib/systemd/systemd-modules-load',
   hwclock: '/usr/sbin/hwclock', swapon: '/sbin/swapon', swapoff: '/sbin/swapoff', mkswap: '/sbin/mkswap',
   lid: '/usr/sbin/lid', conntrack: '/usr/sbin/conntrack',
   vsftpd: '/usr/sbin/vsftpd',
   'fail2ban-client': '/usr/bin/fail2ban-client', ufw: '/usr/sbin/ufw',
-  'unattended-upgrade': '/usr/bin/unattended-upgrade', 'apt-helper': '/usr/lib/apt/apt-helper', 'apt-check': '/usr/lib/update-notifier/apt-check', 'systemd-user-sessions': '/lib/systemd/systemd-user-sessions',
+  'unattended-upgrade': '/usr/bin/unattended-upgrade', 'apt-helper': '/usr/lib/apt/apt-helper', 'apt-check': '/usr/lib/update-notifier/apt-check',
+  'package-data-downloader': '/usr/lib/update-notifier/package-data-downloader', 'do-release-upgrade': '/usr/bin/do-release-upgrade',
+  'check-new-release': '/usr/lib/ubuntu-release-upgrader/check-new-release', 'systemd-user-sessions': '/lib/systemd/systemd-user-sessions',
   // The two HTTP servers and their control tool. They are here for two
   // reasons that meet: their systemd units name these paths in
   // `ExecStart` (§F5.10 judges a service on the existence of its
@@ -300,8 +307,8 @@ export function canonicalBinPath(path: string): string {
 }
 
 /** What a shell prints when the executable itself is gone (exit 127). */
-export function commandNotFoundMessage(name: string, path: string): string {
-  return `bash: ${path}: No such file or directory`;
+export function commandNotFoundMessage(name: string): string {
+  return `bash: ${name}: command not found`;
 }
 
 export interface MissingCommandDependency {
@@ -331,9 +338,7 @@ export function checkCommandDependencies(
   // stands aside and the existing dispatch decides.
   const path = STANDARD_BIN_PATHS[name];
   if (path && !probe.exists(canonicalBinPath(path))) {
-    // The message names the path the operator knows (`/bin/ls`), while the
-    // lookup used the physical one — same as a real merged-/usr system.
-    return { message: commandNotFoundMessage(name, path), exitCode: 127 };
+    return { message: commandNotFoundMessage(name), exitCode: 127 };
   }
   if (extra) {
     const missing = firstMissingRequirement(probe, extra);

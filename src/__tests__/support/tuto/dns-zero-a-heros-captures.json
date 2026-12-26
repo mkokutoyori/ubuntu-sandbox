@@ -168,7 +168,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "wc -l /etc/hosts",
-    "output": "5 /etc/hosts"
+    "output": "10 /etc/hosts"
    },
    {
     "id": "0.hostname-i",
@@ -210,7 +210,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "cat /etc/hosts",
-    "output": "127.0.0.1\tlocalhost\n127.0.1.1\tPC-CONSEILLER\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback"
+    "output": "127.0.0.1\tlocalhost\n127.0.1.1\tPC-CONSEILLER\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tip6-localhost ip6-loopback\nfe00::0\tip6-localnet\nff00::0\tip6-mcastprefix\nff02::1\tip6-allnodes\nff02::2\tip6-allrouters\nff02::3\tip6-allhosts"
    },
    {
     "id": "1.ping-name-fail",
@@ -231,7 +231,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "cat /etc/hosts",
-    "output": "127.0.0.1\tlocalhost\n127.0.1.1\tPC-CONSEILLER\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n203.0.113.20 monsite.banque"
+    "output": "127.0.0.1\tlocalhost\n127.0.1.1\tPC-CONSEILLER\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tip6-localhost ip6-loopback\nfe00::0\tip6-localnet\nff00::0\tip6-mcastprefix\nff02::1\tip6-allnodes\nff02::2\tip6-allrouters\nff02::3\tip6-allhosts\n203.0.113.20 monsite.banque"
    },
    {
     "id": "1.ping-name-ok",
@@ -287,7 +287,7 @@
     "dev": "PC-GUICHET1",
     "kind": "ps",
     "cmd": "ipconfig /all",
-    "output": "Windows IP Configuration\n\n   Host Name . . . . . . . . . . . . : PC-GUICHET1\n   Primary Dns Suffix  . . . . . . . : \n   Node Type . . . . . . . . . . . . : Hybrid\n   IP Routing Enabled. . . . . . . . : No\n   WINS Proxy Enabled. . . . . . . . : No\n   DNS Suffix Search List. . . . . . : horizon.local\n\nEthernet adapter Ethernet 0:\n\n   Connection-specific DNS Suffix  . : horizon.local\n   Description . . . . . . . . . . . : Intel(R) 82540EM Gigabit Ethernet Controller\n   Physical Address. . . . . . . . . : 02-00-00-00-00-6F\n   DHCP Enabled. . . . . . . . . . . : Yes\n   Autoconfiguration Enabled . . . . : Yes\n   Link-local IPv6 Address. . . . . . : fe80::ff:fe00:6f%2(Preferred)\n   IPv4 Address. . . . . . . . . . . : 10.20.10.50(Preferred)\n   Subnet Mask . . . . . . . . . . . : 255.255.255.0\n   Lease Obtained. . . . . . . . . . : Wednesday, November 4, 2026 11:02:30 AM\n   Lease Expires . . . . . . . . . . : Thursday, November 12, 2026 11:02:30 AM\n   Default Gateway . . . . . . . . . : 10.20.10.1\n   DHCP Server . . . . . . . . . . . : 10.20.20.10\n   DNS Servers . . . . . . . . . . . : 10.20.20.10\n                                       10.20.20.53\n   NetBIOS over Tcpip. . . . . . . . : Enabled\n\nEthernet adapter Ethernet 1:\n\n   Media State . . . . . . . . . . . : Media disconnected\n   Connection-specific DNS Suffix  . :\n   Description . . . . . . . . . . . : Intel(R) 82540EM Gigabit Ethernet Controller #2\n   Physical Address. . . . . . . . . : 02-00-00-00-00-70\n   DHCP Enabled. . . . . . . . . . . : Yes\n   Autoconfiguration Enabled . . . . : Yes\n\nEthernet adapter Ethernet 2:\n\n   Media State . . . . . . . . . . . : Media disconnected\n   Connection-specific DNS Suffix  . :\n   Description . . . . . . . . . . . : Intel(R) 82540EM Gigabit Ethernet Controller #3\n   Physical Address. . . . . . . . . : 02-00-00-00-00-71\n   DHCP Enabled. . . . . . . . . . . : Yes\n   Autoconfiguration Enabled . . . . : Yes\n\nEthernet adapter Ethernet 3:\n\n   Media State . . . . . . . . . . . : Media disconnected\n   Connection-specific DNS Suffix  . :\n   Description . . . . . . . . . . . : Intel(R) 82540EM Gigabit Ethernet Controller #4\n   Physical Address. . . . . . . . . : 02-00-00-00-00-72\n   DHCP Enabled. . . . . . . . . . . : Yes\n   Autoconfiguration Enabled . . . . : Yes\n"
+    "output": "\nWindows IP Configuration\n\n   Host Name . . . . . . . . . . . . : PC-GUICHET1\n   Primary Dns Suffix  . . . . . . . : \n   Node Type . . . . . . . . . . . . : Hybrid\n   IP Routing Enabled. . . . . . . . : No\n   WINS Proxy Enabled. . . . . . . . : No\n   DNS Suffix Search List. . . . . . : horizon.local\n\nEthernet adapter Ethernet 0:\n\n   Connection-specific DNS Suffix  . : horizon.local\n   Description . . . . . . . . . . . : Intel(R) 82540EM Gigabit Ethernet Controller\n   Physical Address. . . . . . . . . : 02-00-00-00-00-6F\n   DHCP Enabled. . . . . . . . . . . : Yes\n   Autoconfiguration Enabled . . . . : Yes\n   Link-local IPv6 Address. . . . . . : fe80::ff:fe00:6f%2(Preferred)\n   IPv4 Address. . . . . . . . . . . : 10.20.10.50(Preferred)\n   Subnet Mask . . . . . . . . . . . : 255.255.255.0\n   Lease Obtained. . . . . . . . . . : Wednesday, November 4, 2026 11:02:30 AM\n   Lease Expires . . . . . . . . . . : Thursday, November 12, 2026 11:02:30 AM\n   Default Gateway . . . . . . . . . : 10.20.10.1\n   DHCP Server . . . . . . . . . . . : 10.20.20.10\n   DNS Servers . . . . . . . . . . . : 10.20.20.10\n                                       10.20.20.53\n   NetBIOS over Tcpip. . . . . . . . : Enabled\n\nEthernet adapter Ethernet 1:\n\n   Media State . . . . . . . . . . . : Media disconnected\n   Connection-specific DNS Suffix  . :\n   Description . . . . . . . . . . . : Intel(R) 82540EM Gigabit Ethernet Controller #2\n   Physical Address. . . . . . . . . : 02-00-00-00-00-70\n   DHCP Enabled. . . . . . . . . . . : Yes\n   Autoconfiguration Enabled . . . . : Yes\n\nEthernet adapter Ethernet 2:\n\n   Media State . . . . . . . . . . . : Media disconnected\n   Connection-specific DNS Suffix  . :\n   Description . . . . . . . . . . . : Intel(R) 82540EM Gigabit Ethernet Controller #3\n   Physical Address. . . . . . . . . : 02-00-00-00-00-71\n   DHCP Enabled. . . . . . . . . . . : Yes\n   Autoconfiguration Enabled . . . . : Yes\n\nEthernet adapter Ethernet 3:\n\n   Media State . . . . . . . . . . . : Media disconnected\n   Connection-specific DNS Suffix  . :\n   Description . . . . . . . . . . . : Intel(R) 82540EM Gigabit Ethernet Controller #4\n   Physical Address. . . . . . . . . : 02-00-00-00-00-72\n   DHCP Enabled. . . . . . . . . . . : Yes\n   Autoconfiguration Enabled . . . . : Yes\n"
    },
    {
     "id": "1.resolve",
@@ -1187,7 +1187,7 @@
     "dev": "PC-GUICHET1",
     "kind": "ps",
     "cmd": "ipconfig /displaydns",
-    "output": "Windows IP Configuration\n\n    www.banquehorizon.com\n    ----------------------------------------\n    Record Name . . . . . : www.banquehorizon.com\n    Record Type . . . . . : 5\n    Time To Live  . . . . : 3590\n    Data Length . . . . . : 23\n    Section . . . . . . . : Answer\n    CNAME (Host) Data  . . . : web.banquehorizon.com\n\n    www.banquehorizon.com\n    ----------------------------------------\n    Record Name . . . . . : web.banquehorizon.com\n    Record Type . . . . . : 1\n    Time To Live  . . . . : 3590\n    Data Length . . . . . : 4\n    Section . . . . . . . : Answer\n    A (Host) Record  . . . : 203.0.113.20"
+    "output": "\nWindows IP Configuration\n\n    www.banquehorizon.com\n    ----------------------------------------\n    Record Name . . . . . : www.banquehorizon.com\n    Record Type . . . . . : 5\n    Time To Live  . . . . : 3590\n    Data Length . . . . . : 23\n    Section . . . . . . . : Answer\n    CNAME (Host) Data  . . . : web.banquehorizon.com\n\n    www.banquehorizon.com\n    ----------------------------------------\n    Record Name . . . . . : web.banquehorizon.com\n    Record Type . . . . . : 1\n    Time To Live  . . . . : 3590\n    Data Length . . . . . : 4\n    Section . . . . . . . : Answer\n    A (Host) Record  . . . : 203.0.113.20"
    },
    {
     "id": "c3.nx",
@@ -1208,7 +1208,7 @@
     "dev": "PC-GUICHET1",
     "kind": "ps",
     "cmd": "ipconfig /flushdns",
-    "output": "Windows IP Configuration\n\nSuccessfully flushed the DNS Resolver Cache."
+    "output": "\nWindows IP Configuration\n\nSuccessfully flushed the DNS Resolver Cache."
    },
    {
     "id": "c3.cache-after",
@@ -1448,21 +1448,21 @@
     "dev": "PC-GUICHET2",
     "kind": "ps",
     "cmd": "ipconfig /release",
-    "output": "Windows IP Configuration\n\nNo operation can be performed on Ethernet 1 while it has its media disconnected.\nNo operation can be performed on Ethernet 2 while it has its media disconnected.\nNo operation can be performed on Ethernet 3 while it has its media disconnected.\n\nEthernet adapter Ethernet 0:\n\n   Connection-specific DNS Suffix  . :\n   Default Gateway . . . . . . . . . :\n"
+    "output": "\nWindows IP Configuration\n\nNo operation can be performed on Ethernet 1 while it has its media disconnected.\nNo operation can be performed on Ethernet 2 while it has its media disconnected.\nNo operation can be performed on Ethernet 3 while it has its media disconnected.\n\nEthernet adapter Ethernet 0:\n\n   Connection-specific DNS Suffix  . :\n   Default Gateway . . . . . . . . . :\n"
    },
    {
     "id": "d3.renew",
     "dev": "PC-GUICHET2",
     "kind": "ps",
     "cmd": "ipconfig /renew",
-    "output": "Windows IP Configuration\n\nEthernet adapter Ethernet 0:\n   Connection-specific DNS Suffix  . : horizon.local\n   Link-local IPv6 Address. . . . . . : fe80::ff:fe00:73%2\n   IPv4 Address. . . . . . . . . . . : 10.20.10.51\n   Subnet Mask . . . . . . . . . . . : 255.255.255.0\n   Default Gateway . . . . . . . . . : 10.20.10.1\n"
+    "output": "\nWindows IP Configuration\n\nEthernet adapter Ethernet 0:\n   Connection-specific DNS Suffix  . : horizon.local\n   Link-local IPv6 Address. . . . . . : fe80::ff:fe00:73%2\n   IPv4 Address. . . . . . . . . . . : 10.20.10.51\n   Subnet Mask . . . . . . . . . . . : 255.255.255.0\n   Default Gateway . . . . . . . . . : 10.20.10.1\n"
    },
    {
     "id": "d3.ip",
     "dev": "PC-GUICHET2",
     "kind": "ps",
     "cmd": "ipconfig",
-    "output": "Windows IP Configuration\n\nEthernet adapter Ethernet 0:\n\n   Connection-specific DNS Suffix  . : horizon.local\n   Link-local IPv6 Address. . . . . . : fe80::ff:fe00:73%2\n   IPv4 Address. . . . . . . . . . . : 10.20.10.51\n   Subnet Mask . . . . . . . . . . . : 255.255.255.0\n   Default Gateway . . . . . . . . . : 10.20.10.1\n\nEthernet adapter Ethernet 1:\n\n   Connection-specific DNS Suffix  . : \n   Media State . . . . . . . . . . . : Media disconnected\n\nEthernet adapter Ethernet 2:\n\n   Connection-specific DNS Suffix  . : \n   Media State . . . . . . . . . . . : Media disconnected\n\nEthernet adapter Ethernet 3:\n\n   Connection-specific DNS Suffix  . : \n   Media State . . . . . . . . . . . : Media disconnected\n"
+    "output": "\nWindows IP Configuration\n\n\nEthernet adapter Ethernet 0:\n\n   Connection-specific DNS Suffix  . : horizon.local\n   Link-local IPv6 Address. . . . . . : fe80::ff:fe00:73%2\n   IPv4 Address. . . . . . . . . . . : 10.20.10.51\n   Subnet Mask . . . . . . . . . . . : 255.255.255.0\n   Default Gateway . . . . . . . . . : 10.20.10.1\n\nEthernet adapter Ethernet 1:\n\n   Connection-specific DNS Suffix  . : \n   Media State . . . . . . . . . . . : Media disconnected\n\nEthernet adapter Ethernet 2:\n\n   Connection-specific DNS Suffix  . : \n   Media State . . . . . . . . . . . : Media disconnected\n\nEthernet adapter Ethernet 3:\n\n   Connection-specific DNS Suffix  . : \n   Media State . . . . . . . . . . . : Media disconnected\n"
    },
    {
     "id": "d4.break",

@@ -336,6 +336,7 @@ class ImfileMonitor {
   }
 
   private handleChange(change: FileChange): void {
+    if (change.kind === 'attrib') return;
     const actives = this.allActive();
     if (change.kind === 'modified') {
       for (const act of actives) {

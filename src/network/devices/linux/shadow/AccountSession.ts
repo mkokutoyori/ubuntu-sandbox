@@ -32,7 +32,7 @@ export interface ShadowToolHost {
   readonly deviceId: string;
   nowMs(): number;
   workingDirectory(): string;
-  caller(): { readonly uid: number; readonly name: string; readonly tty: string | null };
+  caller(): { readonly uid: number; readonly gid: number; readonly name: string; readonly tty: string | null };
   processOf(uid: number): number | null;
   log(program: string, priority: 'info' | 'warning' | 'err', message: string): void;
   lockRefusal(program: string, path: string, setuid: boolean): string | null;

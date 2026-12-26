@@ -3,6 +3,7 @@ import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../Getopt';
 import { discoverDropIns } from '../../systemd/ConfigFiles';
 import { expandSpecifiers } from '../../systemd/UnitSpecifiers';
+import { catConfigurationFiles, configurationDirectories as systemDirectories } from './SystemdProgram';
 import { systemdVersionText } from '../../systemd/SystemdVersion';
 import { TmpfilesConfig } from '../../tmpfiles/TmpfilesConfig';
 import { OPERATION_CLEAN, OPERATION_CREATE, OPERATION_REMOVE, TmpfilesRun } from '../../tmpfiles/TmpfilesRun';
@@ -10,7 +11,6 @@ import { OPERATION_CLEAN, OPERATION_CREATE, OPERATION_REMOVE, TmpfilesRun } from
 const PROGRAM = 'systemd-tmpfiles';
 const EX_DATAERR = 65;
 const EX_CANTCREAT = 73;
-const CONFIGURATION_DIRECTORIES = ['/etc/tmpfiles.d', '/run/tmpfiles.d', '/usr/local/lib/tmpfiles.d', '/usr/lib/tmpfiles.d'];
 const VIRTUAL_PREFIXES = ['/dev', '/proc', '/run', '/sys'];
 
 const HELP = [
@@ -99,14 +99,9 @@ function parseRequest(args: readonly string[]): Request | Result {
 }
 
 function configurationDirectories(ctx: LinuxCommandContext, request: Request): string[] {
-  if (!request.user) return CONFIGURATION_DIRECTORIES;
+  if (!request.user) return systemDirectories('tmpfiles.d');
   const home = ctx.executor.environmentOfCommand().HOME ?? '/root';
   return [`${home}/.config/user-tmpfiles.d`, `/run/user/${ctx.executor.userMgr.currentUid}/user-tmpfiles.d`, `${home}/.local/share/user-tmpfiles.d`, '/usr/share/user-tmpfiles.d'];
-}
-
-function catConfiguration(ctx: LinuxCommandContext, paths: readonly string[]): Result {
-  const { vfs } = ctx.executor;
-  return { output: paths.map((path) => `# ${path}\n${vfs.readFile(path) ?? ''}`).join('\n').replace(/\n$/, ''), exitCode: 0 };
 }
 
 function runTmpfiles(ctx: LinuxCommandContext, args: string[]): Result {
@@ -116,7 +111,7 @@ function runTmpfiles(ctx: LinuxCommandContext, args: string[]): Result {
   const { vfs, userMgr } = executor;
   const directories = configurationDirectories(ctx, request);
   const discovered = discoverDropIns(vfs, directories).map(({ path }) => path);
-  if (request.catConfig) return catConfiguration(ctx, discovered);
+  if (request.catConfig) return catConfigurationFiles(ctx.executor.vfs, discovered);
   const reported: string[] = [];
   const report = (line: string): void => { reported.push(line); };
   const numeric = (name: string): number | null => (/^\d+$/.test(name) ? Number(name) : null);

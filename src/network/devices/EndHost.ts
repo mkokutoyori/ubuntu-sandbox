@@ -314,6 +314,13 @@ interface EchoSettlement {
   readonly minimumRttMs?: number;
 }
 
+export interface ArpSocketPacket { readonly packet: ARPPacket; readonly unicast: boolean }
+
+export interface RawArpSocket {
+  send(packet: ARPPacket, destination: MACAddress): void;
+  close(): void;
+}
+
 export interface EchoRoute {
   source: IPAddress | null;
   iface: string;
@@ -1943,6 +1950,8 @@ export abstract class EndHost extends Equipment {
     return this.lifecycle;
   }
 
+  override getUptimeMs(): number { return this.lifecycle.uptimeMs(); }
+
   /** Power the host on — also advances the lifecycle `off → running`. */
   override powerOn(): void {
     const wasOn = this.getIsPoweredOn();
@@ -2732,7 +2741,9 @@ export abstract class EndHost extends Equipment {
     const iface = logical ?? portName;
 
     if (frame.etherType === ETHERTYPE_ARP) {
-      this.handleARP(iface, frame.payload as ARPPacket);
+      const packet = frame.payload as ARPPacket;
+      for (const socket of [...this.arpSockets]) if (socket.iface === iface) socket.receive({ packet, unicast: !frame.dstMAC.isBroadcast() });
+      this.handleARP(iface, packet);
     } else if (frame.etherType === ETHERTYPE_IPV4) {
       this.handleIPv4(iface, frame.payload as IPv4Packet, frame.srcMAC.toString(), { source: frame.srcMAC, destination: frame.dstMAC });
     } else if (frame.etherType === ETHERTYPE_IPV6) {
@@ -5198,6 +5209,19 @@ export abstract class EndHost extends Equipment {
 
   protected arpSolicitPolicy(timeoutMs: number): { readonly attempts: number; readonly spacingMs: number } {
     return { attempts: 1, spacingMs: timeoutMs };
+  }
+
+  private readonly arpSockets = new Set<{ readonly iface: string; readonly receive: (packet: ArpSocketPacket) => void }>();
+
+  openArpSocket(iface: string, receive: (packet: ArpSocketPacket) => void): RawArpSocket {
+    const socket = { iface, receive };
+    this.arpSockets.add(socket);
+    return {
+      send: (packet, destination) => {
+        this.sendFrame(iface, { srcMAC: packet.senderMAC, dstMAC: destination, etherType: ETHERTYPE_ARP, payload: packet });
+      },
+      close: () => { this.arpSockets.delete(socket); },
+    };
   }
 
   async probeArp(portName: string, targetIP: IPAddress, timeoutMs: number): Promise<MACAddress | null> {

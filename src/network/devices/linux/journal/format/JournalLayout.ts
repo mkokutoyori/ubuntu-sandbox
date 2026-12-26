@@ -1,12 +1,9 @@
-export const HEADER_SIZE = 272;
 export const OBJECT_HEADER_SIZE = 16;
 export const HASH_ITEM_SIZE = 16;
-export const DATA_OBJECT_SIZE = 72;
 export const FIELD_OBJECT_SIZE = 40;
 export const ENTRY_OBJECT_SIZE = 64;
 export const ENTRY_ARRAY_OBJECT_SIZE = 24;
 export const TAG_OBJECT_SIZE = 64;
-export const COMPACT_ITEM_SIZE = 4;
 export const TAG_LENGTH = 32;
 export const FIELD_HASH_TABLE_ITEMS = 333;
 export const SIGNATURE = 'LPKSHHRH';
@@ -41,10 +38,33 @@ export const HEADER = {
   tailEntryArrayOffset: 256, tailEntryArrayNEntries: 260, tailEntryOffset: 264,
 } as const;
 
-export const DATA = { hash: 16, nextHashOffset: 24, nextFieldOffset: 32, entryOffset: 40, entryArrayOffset: 48, nEntries: 56, tailEntryArrayOffset: 64, tailEntryArrayNEntries: 68, payload: 72 } as const;
+export const DATA = { hash: 16, nextHashOffset: 24, nextFieldOffset: 32, entryOffset: 40, entryArrayOffset: 48, nEntries: 56, tailEntryArrayOffset: 64, tailEntryArrayNEntries: 68 } as const;
 export const FIELD = { hash: 16, nextHashOffset: 24, headDataOffset: 32, payload: 40 } as const;
 export const ENTRY = { seqnum: 16, realtime: 24, monotonic: 32, bootId: 40, xorHash: 56, items: 64 } as const;
 export const ENTRY_ARRAY = { nextEntryArrayOffset: 16, items: 24 } as const;
 export const TAG = { seqnum: 16, epoch: 24, tag: 32 } as const;
+
+export interface JournalFormat {
+  readonly headerSize: number;
+  readonly dataPayload: number;
+  readonly entryItemSize: number;
+  readonly entryArrayItemSize: number;
+  readonly compatibleFlags: number;
+  readonly sealedFlags: number;
+  readonly incompatibleFlags: number;
+  readonly sealsEveryEpoch: boolean;
+}
+
+export const REGULAR_FORMAT: JournalFormat = {
+  headerSize: 256, dataPayload: 64, entryItemSize: 16, entryArrayItemSize: 8, compatibleFlags: 0, sealedFlags: COMPATIBLE_SEALED, incompatibleFlags: INCOMPATIBLE_KEYED_HASH,
+  sealsEveryEpoch: false,
+};
+
+export const COMPACT_FORMAT: JournalFormat = {
+  headerSize: 272, dataPayload: 72, entryItemSize: 4, entryArrayItemSize: 4, compatibleFlags: COMPATIBLE_TAIL_ENTRY_BOOT_ID,
+  sealedFlags: COMPATIBLE_SEALED | COMPATIBLE_SEALED_CONTINUOUS, incompatibleFlags: INCOMPATIBLE_KEYED_HASH | INCOMPATIBLE_COMPACT, sealsEveryEpoch: true,
+};
+
+export const formatOf = (incompatibleFlags: number): JournalFormat => ((incompatibleFlags & INCOMPATIBLE_COMPACT) !== 0 ? COMPACT_FORMAT : REGULAR_FORMAT);
 
 export const alignObject = (size: number): number => Math.ceil(size / 8) * 8;

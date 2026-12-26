@@ -108,14 +108,14 @@ export interface ShadowToolEnvironment {
   changePasswordThroughPam(service: string, name: string, password: string): PamVerdict;
 }
 
-export interface ShadowToolCaller { readonly uid: number; readonly name: string; readonly tty: string | null }
+export interface ShadowToolCaller { readonly uid: number; readonly gid: number; readonly name: string; readonly tty: string | null }
 
 const ADMITTED: PamVerdict = { messages: [], failure: null };
 const UNATTENDED: ShadowToolEnvironment = {
   callingPid: () => 1, workingDirectory: () => '/', processOf: () => null, openLog: () => () => {}, moveLastLogin: () => {}, resetLastLogin: () => {}, runCommand: () => {},
   authenticate: () => ADMITTED, changePasswordThroughPam: () => ADMITTED,
 };
-const ROOT_CALLER: ShadowToolCaller = { uid: 0, name: 'root', tty: null };
+const ROOT_CALLER: ShadowToolCaller = { uid: 0, gid: 0, name: 'root', tty: null };
 
 const ROOT_FACTORY_SALT = 'Ub2204Sandbox001';
 const shippedPasswordHash = rememberingText((saltThenPassword) => sha512Crypt(saltThenPassword.slice(16), saltThenPassword.slice(0, 16)));

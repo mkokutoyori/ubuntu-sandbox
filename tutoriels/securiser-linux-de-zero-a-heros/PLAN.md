@@ -72,8 +72,9 @@ oublié, un FTP en clair, un fichier de patients lisible et modifiable par tous,
 31. Le bastion et la cage (ProxyJump, SFTP en `ChrootDirectory`)
 32. Un code en plus de la clé (TOTP, `AuthenticationMethods`)
 33. Mettre les services en cage (`systemd-analyze security`, minuteries)
-34. Qui a touché à mes fichiers ? (AIDE)
-35. TP final : le portable volé
+34. Une clôture autour de chaque programme (AppArmor)
+35. Qui a touché à mes fichiers ? (AIDE)
+36. TP final : le portable volé
 
 ## Annexes
 A. La liste de contrôle du serveur sûr

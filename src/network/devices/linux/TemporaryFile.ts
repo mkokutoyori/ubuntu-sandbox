@@ -28,7 +28,7 @@ export function createExclusiveFile(vfs: VirtualFileSystem, path: string, actor:
   const node = directory.inode();
   if (node === null) return 'No such file or directory';
   if (node.type !== 'directory') return 'Not a directory';
-  if (actor.uid !== 0 && !directory.isWritableDir()) return 'Permission denied';
+  if (!target.acceptsCreation(kind === 'directory' ? 'mkdir' : 'mknod')) return 'Permission denied';
   if (vfs.isReadOnly(target.value)) return 'Read-only file system';
   if (vfs.freeInodes() === 0) return 'No space left on device';
   const created = kind === 'directory'

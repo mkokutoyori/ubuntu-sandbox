@@ -289,10 +289,10 @@ wc -l /etc/hosts
 ```
 
 ```
-5 /etc/hosts
+10 /etc/hosts
 ```
 
-`wc` compte. Avec l'option `-l` (*lines*), il compte les **lignes** du fichier `/etc/hosts`. Il répond : 5 lignes. (On ouvrira ce fichier à la Partie I : il va nous servir.)
+`wc` compte. Avec l'option `-l` (*lines*), il compte les **lignes** du fichier `/etc/hosts`. Il répond : 10 lignes. (On ouvrira ce fichier à la Partie I : il va nous servir.)
 
 **Étape 2 — Une commande qui parle à une autre machine.**
 
@@ -456,10 +456,15 @@ cat /etc/hosts
 127.0.1.1	PC-CONSEILLER
 
 # The following lines are desirable for IPv6 capable hosts
-::1	localhost ip6-localhost ip6-loopback
+::1	ip6-localhost ip6-loopback
+fe00::0	ip6-localnet
+ff00::0	ip6-mcastprefix
+ff02::1	ip6-allnodes
+ff02::2	ip6-allrouters
+ff02::3	ip6-allhosts
 ```
 
-`cat` (« concaténer ») affiche le contenu d'un fichier. Chaque ligne utile associe un numéro à un ou plusieurs noms : `127.0.0.1` s'appelle `localhost` (c'est « moi-même »), et la machine a son propre nom sur la deuxième ligne. Les lignes qui commencent par `#` sont des commentaires, la machine les ignore. (Les 5 lignes comptées au § 0.4, ce sont celles-ci, avec la ligne vide.)
+`cat` (« concaténer ») affiche le contenu d'un fichier. Chaque ligne utile associe un numéro à un ou plusieurs noms : `127.0.0.1` s'appelle `localhost` (c'est « moi-même »), et la machine a son propre nom sur la deuxième ligne. Les lignes qui commencent par `#` sont des commentaires, la machine les ignore. Les dernières font la même chose pour les adresses IPv6 particulières. (Les 10 lignes comptées au § 0.4, ce sont celles-ci, avec la ligne vide.)
 
 **Étape 2 — Essayer de joindre un nom que le carnet ne connaît pas.**
 
@@ -505,7 +510,12 @@ cat /etc/hosts
 127.0.1.1	PC-CONSEILLER
 
 # The following lines are desirable for IPv6 capable hosts
-::1	localhost ip6-localhost ip6-loopback
+::1	ip6-localhost ip6-loopback
+fe00::0	ip6-localnet
+ff00::0	ip6-mcastprefix
+ff02::1	ip6-allnodes
+ff02::2	ip6-allrouters
+ff02::3	ip6-allhosts
 203.0.113.20 monsite.banque
 ```
 

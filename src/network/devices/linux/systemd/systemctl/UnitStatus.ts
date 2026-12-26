@@ -3,6 +3,7 @@ import type { LinuxService } from '../../service/LinuxService';
 import { formatBytes } from '../../journal/JournalText';
 import { shownExitStatus } from '../ExitStatus';
 import { endsDaemonCleanly } from '../RestartPolicy';
+import { isPathFailure } from '../PathUnits';
 import { isServiceResult } from '../ServiceRun';
 import { formatTimespan, formatTimestamp, formatTimestampRelative, USEC_PER_MSEC } from '../SystemdTime';
 import { vendorPresetOf } from '../UnitFileList';
@@ -40,7 +41,7 @@ function stateGlyph(state: string | undefined): string {
 }
 
 export function unitFailedResult(u: ServiceUnit): string {
-  if (u.failedReason !== undefined && isServiceResult(u.failedReason)) return u.failedReason;
+  if (u.failedReason !== undefined && (isServiceResult(u.failedReason) || isPathFailure(u.failedReason))) return u.failedReason;
   return u.lastExit?.signal === undefined ? 'exit-code' : 'signal';
 }
 
@@ -84,7 +85,7 @@ function loadedLine(u: LinuxService, { id, loadState }: UnitFacts, color: boolea
   if (loadState === 'bad-setting') return `     Loaded: ${on}bad-setting${off} (Reason: Unit ${id} has a bad unit file setting.)`;
   if (loadState === 'masked') return `     Loaded: masked (Reason: Unit ${id} is masked.)`;
   const vendorPreset = vendorPresetOf(u.enabled);
-  return `     Loaded: loaded (${u.loadedFrom}; ${u.enabled}${vendorPreset === null ? '' : `; vendor preset: ${vendorPreset}`})`;
+  return `     Loaded: loaded (${u.sourcePath ?? u.loadedFrom}; ${u.enabled}${vendorPreset === null ? '' : `; vendor preset: ${vendorPreset}`})`;
 }
 
 function dropInLines(paths: readonly string[]): string[] {

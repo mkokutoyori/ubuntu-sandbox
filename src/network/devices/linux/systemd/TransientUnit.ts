@@ -1,11 +1,13 @@
 import { parseBoolean, wordsOf } from './ConfigFiles';
 import { formatTimespan, parseSec, USEC_PER_MSEC } from './SystemdTime';
+import { PATH_SPEC_TYPES } from './PathUnits';
+import { cEscaped } from './UnitText';
 import { UNIT_PROPERTY_CHOICES } from './properties/UnitProperties';
 import { UnitSettingReader } from './properties/UnitSettingReader';
 import { ASSIGNABLE_NAMES, BOOLEAN_NAMES, TIMER_ELAPSE_NAMES, TIMESPAN_NAMES, UNIT_SECTION_NAMES } from './systemctl/AssignableNames';
 import { assignProperty, isResourceControl } from './systemctl/UnitPropertyAssignment';
 
-export type TransientType = 'service' | 'timer' | 'socket' | 'scope';
+export type TransientType = 'service' | 'timer' | 'path' | 'socket' | 'scope';
 
 export interface TransientSetting {
   readonly section: 'unit' | 'private';
@@ -14,12 +16,10 @@ export interface TransientSetting {
 
 export type TransientAssignment = { readonly refusal: string } | { readonly fault: string } | TransientSetting;
 
+const PATH_SPECS: ReadonlySet<string> = new Set(PATH_SPEC_TYPES);
 const HEADER = '# This is a transient unit file, created programmatically via the systemd API. Do not edit.\n';
-const PRIVATE_SECTIONS: Readonly<Record<TransientType, string>> = { service: 'Service', timer: 'Timer', socket: 'Socket', scope: 'Scope' };
+const PRIVATE_SECTIONS: Readonly<Record<TransientType, string>> = { service: 'Service', timer: 'Timer', path: 'Path', socket: 'Socket', scope: 'Scope' };
 const ENVIRONMENT_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
-const C_ESCAPES: Readonly<Record<string, string>> = {
-  '\x07': '\\a', '\b': '\\b', '\f': '\\f', '\n': '\\n', '\r': '\\r', '\t': '\\t', '\v': '\\v', '\\': '\\\\', '"': '\\"', "'": "\\'",
-};
 const CHOICES: Readonly<Record<string, readonly string[]>> = {
   Type: ['simple', 'forking', 'oneshot', 'dbus', 'notify', 'idle', 'exec'],
   Restart: ['no', 'on-success', 'on-failure', 'on-abnormal', 'on-watchdog', 'on-abort', 'always'],
@@ -27,13 +27,6 @@ const CHOICES: Readonly<Record<string, readonly string[]>> = {
 };
 
 const specifiersEscaped = (text: string): string => text.replace(/%/g, '%%');
-
-function cEscaped(text: string): string {
-  return [...new TextEncoder().encode(text)].map((byte) => {
-    const character = String.fromCharCode(byte);
-    return C_ESCAPES[character] ?? (byte < 32 || byte >= 127 ? `\\${byte.toString(8).padStart(3, '0')}` : character);
-  }).join('');
-}
 
 const quotedWords = (words: readonly string[]): string => words.map((word) => `"${cEscaped(specifiersEscaped(word))}"`).join(' ');
 
@@ -49,6 +42,11 @@ export function environmentSetting(assignments: readonly string[]): TransientAss
     ? { section: 'private', text: `Environment=${quotedWords(assignments)}` } : { fault: 'Invalid environment block.' };
 }
 
+function pathSetting(field: string, value: string): TransientAssignment {
+  if (value === '') return privateSetting('PathExists', '');
+  return value.startsWith('/') ? privateSetting(field, value) : { fault: `Path in ${field} is not absolute: ${value}` };
+}
+
 export function transientSetting(type: TransientType, assignment: string): TransientAssignment {
   const equals = assignment.indexOf('=');
   const field = assignment.slice(0, Math.max(0, equals));
@@ -56,7 +54,8 @@ export function transientSetting(type: TransientType, assignment: string): Trans
   const names = ASSIGNABLE_NAMES[type];
   const onSection = UNIT_SECTION_NAMES.has(field) || /^(Condition|Assert)[A-Z]/.test(field) ? unitSetting : privateSetting;
   if (equals < 0 || !(names.has(field) || onSection === unitSetting)) return { refusal: equals < 0 ? `Not an assignment: ${assignment}` : `Unknown assignment: ${assignment}` };
-  if (isResourceControl(field) && type !== 'timer') {
+  if (PATH_SPECS.has(field)) return pathSetting(field, value);
+  if (isResourceControl(field) && type !== 'timer' && type !== 'path') {
     const assigned = assignProperty('service', assignment);
     if ('refusal' in assigned) return assigned;
     const written = assigned.apply(new UnitSettingReader([], () => null));

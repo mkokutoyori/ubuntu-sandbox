@@ -85,7 +85,8 @@ export class ServiceRuns {
 
   start(unit: LinuxService, patient = false): Eventual<OperationResult & { result?: ServiceResult }> {
     unit.nRestarts = this.restarts.get(unit.name)?.count ?? 0;
-    if (startLimitReached(unit, this.ledger.now())) {
+    unit.startRateLimited = startLimitReached(unit, this.ledger.now());
+    if (unit.startRateLimited) {
       this.ledger.journal(unit, 'Start request repeated too quickly.', 'warning');
       const result = startLimitResult(unit);
       this.ledger.journal(unit, `Failed with result '${result}'.`, 'warning');

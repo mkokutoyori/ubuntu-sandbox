@@ -20,7 +20,7 @@ import type { LinuxCommand } from './LinuxCommand';
 import {
   chageCommand, chfnCommand, chgpasswdCommand, chshCommand, gpasswdCommand, groupaddCommand, groupdelCommand, groupmemsCommand, groupmodCommand,
   grpckCommand, grpconvCommand, grpunconvCommand, newusersCommand, passwdCommand, pwckCommand, pwconvCommand, pwunconvCommand, useraddCommand,
-  userdelCommand, usermodCommand, vigrCommand, vipwCommand,
+  userdelCommand, usermodCommand, vigrCommand, vipwCommand, cppwCommand, cpgrCommand, newuidmapCommand, newgidmapCommand,
 } from './iam/ShadowToolCommands';
 import { sysctlCommand } from './net/Sysctl';
 import { arpCommand } from './net/Arp';
@@ -157,11 +157,15 @@ import { dateCommand } from './system/Date';
 import { uptimeCommand } from './system/Uptime';
 import { unameCommand } from './system/Uname';
 import { hostnamectlCommand } from './system/Hostnamectl';
+import { busctlCommand } from './system/Busctl';
 import { systemdCglsCommand } from './system/SystemdCgls';
 import { systemdDetectVirtCommand } from './system/SystemdDetectVirt';
 import { systemdEscapeCommand } from './system/SystemdEscape';
 import { systemdId128Command } from './system/SystemdId128';
 import { systemdPathCommand } from './system/SystemdPath';
+import { apparmorParserCommand, aaStatusCommand, apparmorStatusCommand, aaEnabledCommand, aaTeardownCommand, aaRemoveUnknownCommand,
+  aaEnforceCommand, aaComplainCommand, aaDisableCommand, aaAuditCommand,
+  aaLogprofCommand, aaGenprofCommand, aaAutodepCommand, aaCleanprofCommand, aaUnconfinedCommand } from './security/AppArmorCommands';
 import { systemdRunCommand } from './system/SystemdRun';
 import { hwclockCommand } from './system/Hwclock';
 import { timedatectlCommand } from './system/Timedatectl';
@@ -182,6 +186,8 @@ import { fstrimCommand } from './fs/Fstrim';
 import { systemdTmpfilesCommand } from './system/SystemdTmpfiles';
 import { systemdUserSessionsCommand } from './system/SystemdUserSessions';
 import { pamAuthUpdateCommand } from './system/PamAuthUpdate';
+import { packageDataDownloaderCommand } from './system/PackageDataDownloader';
+import { checkNewReleaseCommand, doReleaseUpgradeCommand } from './system/ReleaseUpgrade';
 import { aptCheckCommand } from './system/AptCheck';
 import { aptConfigCommand, aptHelperCommand } from './system/AptConfig';
 import { aptMarkCommand } from './system/AptMark';
@@ -199,7 +205,10 @@ import { getconfCommand } from './system/Getconf';
 import { lsbReleaseCommand } from './system/LsbRelease';
 import { swaponCommand, swapoffCommand } from './system/Swapon';
 import { mkswapCommand } from './system/Mkswap';
-import { lsmodCommand, modinfoCommand, modprobeCommand } from './system/Lsmod';
+import { lsmodCommand, modinfoCommand } from './system/Lsmod';
+import { insmodCommand, kmodCommand, modprobeCommand, rmmodCommand } from './system/Kmod';
+import { systemdModulesLoadCommand } from './system/SystemdModulesLoad';
+import { systemdSysctlCommand } from './system/SystemdSysctl';
 import { pmapCommand } from './system/Pmap';
 import { sensorsCommand } from './hw/Sensors';
 import { lognameCommand, usersCommand } from './iam/Logname';
@@ -336,6 +345,10 @@ export {
   grpunconvCommand,
   vipwCommand,
   vigrCommand,
+  cppwCommand,
+  cpgrCommand,
+  newuidmapCommand,
+  newgidmapCommand,
   visudoCommand,
   ausearchCommand,
   aureportCommand,
@@ -384,11 +397,15 @@ export {
   uptimeCommand,
   unameCommand,
   hostnamectlCommand,
+  busctlCommand,
   systemdCglsCommand,
   systemdDetectVirtCommand,
   systemdEscapeCommand,
   systemdId128Command,
   systemdPathCommand,
+  apparmorParserCommand, aaStatusCommand, apparmorStatusCommand, aaEnabledCommand, aaTeardownCommand, aaRemoveUnknownCommand,
+  aaEnforceCommand, aaComplainCommand, aaDisableCommand, aaAuditCommand,
+  aaLogprofCommand, aaGenprofCommand, aaAutodepCommand, aaCleanprofCommand, aaUnconfinedCommand,
   systemdRunCommand,
   timedatectlCommand,
   hwclockCommand,
@@ -408,6 +425,9 @@ export {
   aptConfigCommand,
   aptHelperCommand,
   aptCheckCommand,
+  packageDataDownloaderCommand,
+  checkNewReleaseCommand,
+  doReleaseUpgradeCommand,
   pamAuthUpdateCommand,
   systemdUserSessionsCommand,
   systemdTmpfilesCommand,
@@ -435,6 +455,11 @@ export {
   mkswapCommand,
   lsmodCommand,
   modprobeCommand,
+  rmmodCommand,
+  insmodCommand,
+  kmodCommand,
+  systemdModulesLoadCommand,
+  systemdSysctlCommand,
   modinfoCommand,
   pmapCommand,
   sensorsCommand,
@@ -581,6 +606,10 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   grpunconvCommand,
   vipwCommand,
   vigrCommand,
+  cppwCommand,
+  cpgrCommand,
+  newuidmapCommand,
+  newgidmapCommand,
   visudoCommand,
   ausearchCommand,
   aureportCommand,
@@ -629,11 +658,15 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   uptimeCommand,
   unameCommand,
   hostnamectlCommand,
+  busctlCommand,
   systemdCglsCommand,
   systemdDetectVirtCommand,
   systemdEscapeCommand,
   systemdId128Command,
   systemdPathCommand,
+  apparmorParserCommand, aaStatusCommand, apparmorStatusCommand, aaEnabledCommand, aaTeardownCommand, aaRemoveUnknownCommand,
+  aaEnforceCommand, aaComplainCommand, aaDisableCommand, aaAuditCommand,
+  aaLogprofCommand, aaGenprofCommand, aaAutodepCommand, aaCleanprofCommand, aaUnconfinedCommand,
   systemdRunCommand,
   timedatectlCommand,
   hwclockCommand,
@@ -653,6 +686,9 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   aptConfigCommand,
   aptHelperCommand,
   aptCheckCommand,
+  packageDataDownloaderCommand,
+  checkNewReleaseCommand,
+  doReleaseUpgradeCommand,
   pamAuthUpdateCommand,
   systemdUserSessionsCommand,
   systemdTmpfilesCommand,
@@ -680,6 +716,11 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   mkswapCommand,
   lsmodCommand,
   modprobeCommand,
+  rmmodCommand,
+  insmodCommand,
+  kmodCommand,
+  systemdModulesLoadCommand,
+  systemdSysctlCommand,
   modinfoCommand,
   pmapCommand,
   sensorsCommand,

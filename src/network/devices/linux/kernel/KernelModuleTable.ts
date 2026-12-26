@@ -14,12 +14,8 @@
  * rien à faire dans un `lsmod`, et en mettre un serait exactement la
  * fausseté qu'on cherche à éviter.
  *
- * Ce qui n'est PAS modélisé : le module ne *fait* rien. Décharger `ext4`
- * ne démonte aucun système de fichiers, et charger un module absent de la
- * table échoue — il n'existe pas d'arbre `/lib/modules` peuplé derrière.
- * `rmmod` refuse d'ailleurs un module dont le compteur d'utilisation
- * n'est pas nul, ce qui est la seule règle de dépendance réellement
- * appliquée ici, et c'est celle qui se voit.
+ * Ce qui n'est PAS modélisé : le module ne *fait* rien, et charger un
+ * module absent de la table échoue.
  */
 
 export interface KernelModule {
@@ -181,13 +177,34 @@ function nicModule(driver: string): ModuleSeed {
   };
 }
 
+export type KernelRefusal = 'EEXIST' | 'ENOENT' | 'EINVAL' | 'EWOULDBLOCK';
+
+const PARAMETER_VALUES: Readonly<Record<string, RegExp>> = {
+  int: /^[+-]?(0[xX][0-9a-fA-F]+|\d+)$/, uint: /^\+?(0[xX][0-9a-fA-F]+|\d+)$/, bool: /^([yY1nN0]|[oO][nNfF])/,
+};
+
 export class KernelModuleTable {
   private readonly modules = new Map<string, KernelModule>();
 
+  private readonly seeds: readonly ModuleSeed[];
+
   /** `driver` est le pilote de la carte réseau de la machine. */
-  constructor(driver = 'e1000', private readonly release = '5.15.0-130-generic') {
+  constructor(
+    driver = 'e1000', private readonly release = '5.15.0-130-generic',
+    private readonly heldByKernel: (name: string) => number = () => 0,
+    private readonly kernelLog: (message: string, priority: 'warning' | 'err') => void = () => undefined,
+  ) {
+    this.seeds = [...BASE_MODULES, nicModule(driver), ...CHARGEABLES];
     for (const seed of [...BASE_MODULES, nicModule(driver)]) this.insert(seed);
     this.recomputeUsedBy();
+  }
+
+  private unloaded(): ModuleSeed[] {
+    return this.seeds.filter(({ name }) => !this.modules.has(name));
+  }
+
+  get directory(): string {
+    return `/lib/modules/${this.release}`;
   }
 
   private insert(seed: ModuleSeed): void {
@@ -239,7 +256,7 @@ export class KernelModuleTable {
     const canonique = name.replace(/-/g, '_');
     const charge = this.get(name);
     if (charge) return charge;
-    const seed = CHARGEABLES.find((m) => m.name === canonique);
+    const seed = this.seeds.find((m) => m.name === canonique);
     return seed ? { ...seed, depends: seed.depends ?? [], usedBy: [] } : undefined;
   }
 
@@ -256,54 +273,54 @@ export class KernelModuleTable {
    * reste vide : ce qui est modelise est sa PRESENCE, pas son code.
    */
   allFilenames(): string[] {
-    const seeds = [...this.modules.values()].map((m) => m.path);
-    for (const c of CHARGEABLES) if (!seeds.includes(c.path)) seeds.push(c.path);
-    return seeds.map((p) => `/lib/modules/${this.release}/${p}`);
+    return this.seeds.map(({ path }) => `${this.directory}/${path}`);
   }
 
-  /**
-   * `modprobe` : charge un module que cette image porte vraiment.
-   *
-   * Charger un module deja charge est un succes silencieux, comme sur
-   * une vraie machine — c'est ce qui rend `modprobe` idempotent et donc
-   * utilisable dans un script de demarrage.
-   */
-  load(name: string): { ok: boolean; error?: string } {
-    const canonique = name.replace(/-/g, '_');
-    if (this.modules.has(canonique)) return { ok: true };
-    const seed = CHARGEABLES.find((m) => m.name === canonique);
-    if (!seed) {
-      return {
-        ok: false,
-        error: `modprobe: FATAL: Module ${name} not found in directory /lib/modules/${this.release}`,
-      };
-    }
+  load(name: string, options = ''): KernelRefusal | null {
+    const canonical = name.replace(/-/g, '_');
+    if (this.modules.has(canonical)) return 'EEXIST';
+    const seed = this.unloaded().find((m) => m.name === canonical);
+    if (seed === undefined) return 'ENOENT';
+    if (!this.takesParameters(seed, options)) return 'EINVAL';
     this.insert(seed);
     this.recomputeUsedBy();
-    return { ok: true };
+    return null;
   }
 
-  /**
-   * `rmmod` : refuse tant qu'un autre module s'en sert, comme le vrai
-   * noyau — c'est la seule contrainte de dépendance réellement appliquée,
-   * et c'est celle qui se voit.
-   */
-  remove(name: string): { ok: boolean; error?: string } {
-    const m = this.get(name);
-    if (!m) return { ok: false, error: `rmmod: ERROR: Module ${name} is not currently loaded` };
-    if (m.usedBy.length > 0) {
-      return { ok: false, error: `rmmod: ERROR: Module ${m.name} is in use by: ${m.usedBy.join(' ')}` };
+  private takesParameters(seed: ModuleSeed, options: string): boolean {
+    for (const [, parameter, value] of options.matchAll(/([^\s=]+)(?:=("[^"]*"|\S*))?/g)) {
+      const declared = seed.parms?.find((parm) => parm.startsWith(`${parameter.replace(/-/g, '_')}:`));
+      if (declared === undefined) {
+        this.kernelLog(`${seed.name}: unknown parameter '${parameter}' ignored`, 'warning');
+        continue;
+      }
+      const given = value?.replace(/^"|"$/g, '');
+      const valid = given === undefined ? declared.endsWith('(bool)') : PARAMETER_VALUES[/\((\w+)\)$/.exec(declared)?.[1] ?? '']?.test(given) ?? true;
+      if (valid) continue;
+      this.kernelLog(`${seed.name}: \`${given ?? ''}' invalid for parameter \`${parameter}'`, 'err');
+      return false;
     }
+    return true;
+  }
+
+  remove(name: string): KernelRefusal | null {
+    const m = this.get(name);
+    if (m === undefined) return 'ENOENT';
+    if (this.referencesTo(m) > 0) return 'EWOULDBLOCK';
     this.modules.delete(m.name);
     this.recomputeUsedBy();
-    return { ok: true };
+    return null;
+  }
+
+  referencesTo(m: KernelModule): number {
+    return m.usedBy.length + this.heldByKernel(m.name);
   }
 
   /** Le contenu de `/proc/modules`, dont `lsmod` n'est qu'une mise en forme. */
   toProcModules(): string {
     return this.list().map((m) => {
       const used = m.usedBy.length > 0 ? m.usedBy.join(',') : '-';
-      return `${m.name} ${m.size} ${m.usedBy.length} ${used}, Live 0x0000000000000000`;
+      return `${m.name} ${m.size} ${this.referencesTo(m)} ${used}, Live 0x0000000000000000`;
     }).join('\n') + '\n';
   }
 }

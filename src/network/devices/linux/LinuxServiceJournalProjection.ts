@@ -47,7 +47,6 @@ export class LinuxServiceJournalProjection {
     private readonly logManager: LinuxLogManager,
     private readonly deviceId: string,
     private readonly describe: UnitDescriber = fullUnitName,
-    earlier: readonly DomainEvent[] = [],
   ) {
     this.on('linux.service.starting', (e) => this.journalStarting(e.payload));
     this.on('linux.service.stopping', (e) => this.journalStopping(e.payload));
@@ -65,8 +64,9 @@ export class LinuxServiceJournalProjection {
     this.on('linux.service.start-declined', (e) => this.journalDeclined(e.payload));
     this.on('linux.service.start-limited', (e) => this.journalStartLimit(e.payload));
     this.on('linux.service.state-changed', (e) => this.journalTarget(e.payload));
-    for (const event of earlier) this.handlers.get(event.topic)?.(event);
   }
+
+  observe(event: DomainEvent): void { this.handlers.get(event.topic)?.(event); }
 
   private on<T extends DomainEventTopic>(topic: T, handler: (event: EventOf<T>) => void): void {
     this.handlers.set(topic, handler as (event: DomainEvent) => void);

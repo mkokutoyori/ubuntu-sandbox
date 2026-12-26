@@ -1,0 +1,5 @@
+import type { PackagedFile } from '../netfilter/NetfilterPersistentPackageFiles';
+
+export const SHADOW_PACKAGE_FILES: readonly PackagedFile[] = [
+  { path: '/usr/sbin/shadowconfig', mode: 0o755, content: "#!/bin/sh\n# turn shadow passwords on or off on a Debian system\n\nset -e\n\nshadowon () {\n    set -e\n    pwck -q -r\n    grpck -r\n    pwconv\n    grpconv\n    chown root:root /etc/passwd /etc/group\n    chmod 644 /etc/passwd /etc/group\n    chown root:shadow /etc/shadow /etc/gshadow\n    chmod 640 /etc/shadow /etc/gshadow\n}\n\nshadowoff () {\n    set -e\n    pwck -q -r\n    grpck -r\n    pwunconv\n    grpunconv\n    # sometimes the passwd perms get munged\n    chown root:root /etc/passwd /etc/group\n    chmod 644 /etc/passwd /etc/group\n}\n\ncase \"$1\" in\n    \"on\")\n\tif shadowon ; then\n\t    echo Shadow passwords are now on.\n\telse\n\t    echo Please correct the error and rerun \\`$0 on\\'\n\t    exit 1\n\tfi\n\t;;\n    \"off\")\n\tif shadowoff ; then\n\t    echo Shadow passwords are now off.\n\telse\n\t    echo Please correct the error and rerun \\`$0 off\\'\n\t    exit 1\n\tfi\n\t;;\n     *)\n\techo Usage: $0 on \\| off\n\t;;\nesac\n" },
+];

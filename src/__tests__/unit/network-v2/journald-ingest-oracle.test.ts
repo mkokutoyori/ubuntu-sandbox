@@ -19,6 +19,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { JournaldServer, type JournaldHost, type ProcessFacts, DEFAULT_JOURNALD_SETTINGS } from '@/network/devices/linux/journal/JournaldServer';
 import { JournalFileSet } from '@/network/devices/linux/journal/JournalFileSet';
+import { COMPACT_FORMAT } from '@/network/devices/linux/journal/format/JournalLayout';
 
 interface Credentials {
   pid: number; uid: number; gid: number; comm: string; exe: string; cmdline: string; capeff: string; cgroup: string; loginuid: string; sessionid: string;
@@ -132,7 +133,7 @@ function replay(boot: number): { outcomes: Outcome[]; header: Header; counters: 
 }
 
 function newSet(header: Header): JournalFileSet {
-  return new JournalFileSet(() => ({ path: header.path, fileId: header.fileId, seqnumId: header.seqnumId, machineId: fixture.machineId }), header.headSeqnum);
+  return new JournalFileSet(() => ({ format: COMPACT_FORMAT, path: header.path, fileId: header.fileId, seqnumId: header.seqnumId, machineId: fixture.machineId }), header.headSeqnum);
 }
 
 describe('journald ingestion against the real daemon', () => {

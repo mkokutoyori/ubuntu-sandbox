@@ -71,7 +71,7 @@ export class UnitRelations {
   }
 
   private addDefaultDependencies(related: RelatedUnit): void {
-    const { unit, settings } = related;
+    const { unit, settings, requiredMounts } = related;
     const id = fullUnitName(unit.name);
     const type = unitSuffix(unit.name);
     if (type === 'service' || type === 'socket') this.addExecutionDependencies(id, related);
@@ -81,6 +81,10 @@ export class UnitRelations {
     else this.requireAfter(id, 'sysinit.target');
     if (type === 'service') this.link(id, 'After', 'basic.target');
     if (type === 'socket') this.link(id, 'Before', 'sockets.target');
+    if (type === 'path') {
+      this.link(id, 'Before', 'paths.target');
+      if (requiredMounts.length > 0) this.requireAfter(id, ROOT_MOUNT);
+    }
     if (type === 'timer') {
       this.link(id, 'Before', 'timers.target');
       if (settings.has('OnCalendar')) for (const target of ['time-sync.target', 'time-set.target']) this.link(id, 'After', target);
@@ -110,6 +114,6 @@ export class UnitRelations {
       this.link(id, 'After', 'systemd-tmpfiles-setup.service');
     }
     if ([settings.text('StandardOutput', 'journal'), settings.text('StandardError')].some((stream) => LOGGED_OUTPUT.test(stream))) this.link(id, 'After', 'systemd-journald.socket');
-    if (settings.has('BusName')) this.requireAfter(id, 'dbus.socket');
+    if (settings.has('BusName') && settings.text('Type', 'dbus') === 'dbus') this.requireAfter(id, 'dbus.socket');
   }
 }

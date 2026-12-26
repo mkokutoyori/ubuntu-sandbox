@@ -2,9 +2,11 @@ import type { ShadowToolHost, ShadowToolResult, ToolInput } from './AccountSessi
 import { CHGPASSWD_USAGE, NEWUSERS_USAGE, runChgpasswd, runNewusers } from './BatchTools';
 import { CHAGE_USAGE, runChage } from './Chage';
 import { GRPCK_USAGE, PWCK_USAGE, runGrpck, runPwck } from './Checks';
+import { CPPW_USAGE, runCppw } from './Cppw';
 import { GPASSWD_USAGE, runGpasswd } from './Gpasswd';
 import { GROUPADD_USAGE, GROUPDEL_USAGE, GROUPMOD_USAGE, runGroupadd, runGroupdel, runGroupmod } from './GroupTools';
 import { GROUPMEMS_USAGE, runGroupmems } from './Groupmems';
+import { idMapUsage, runIdMap } from './IdMapping';
 import { CHFN_USAGE, CHSH_USAGE, runChfn, runChsh } from './Identity';
 import { PASSWD_USAGE, runPasswd, type PasswordDialogueRequest } from './Passwd';
 import { conversionUsage, runConversion, type ConversionProgram } from './ShadowConversion';
@@ -47,6 +49,10 @@ export const SHADOW_TOOLS = {
   pwunconv: conversion('pwunconv'),
   grpconv: conversion('grpconv'),
   grpunconv: conversion('grpunconv'),
+  cppw: { usage: CPPW_USAGE, run: (host, { args }) => runCppw('cppw', host, args) },
+  cpgr: { usage: CPPW_USAGE, run: (host, { args }) => runCppw('cpgr', host, args) },
+  newuidmap: { usage: idMapUsage('newuidmap'), run: (host, { args }) => runIdMap('newuidmap', host, args) },
+  newgidmap: { usage: idMapUsage('newgidmap'), run: (host, { args }) => runIdMap('newgidmap', host, args) },
 } satisfies Readonly<Record<string, ShadowTool>>;
 
 export type ShadowToolName = keyof typeof SHADOW_TOOLS;

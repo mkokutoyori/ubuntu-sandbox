@@ -7,6 +7,7 @@ import { unitLimit } from '../UnitLimits';
 import { normalizeCalendar } from '../CalendarSpec';
 import type { ExecCommand } from '../ExecCommand';
 import { timerSettingsOf, type TimerValueView, type TimerView } from '../TimerUnits';
+import { isPathFailure, pathSettingsOf } from '../PathUnits';
 import { formatTimespan, parseSec, type SystemdClock, type TimestampStyle } from '../SystemdTime';
 import type { UnitTimestamps } from '../UnitTimestamps';
 import type { ExecPhase, ExitStatusSet } from '../ServiceSettings';
@@ -17,7 +18,7 @@ import { timestampOrNotAvailable, UNPRINTABLE_STRUCTURE, yesNo, type PropertyVal
 import type { MachineLimits, ResourceControl } from './ResourceControl';
 import type { FilterList, UnitSettingReader } from './UnitSettingReader';
 
-export type UnitType = 'service' | 'timer' | 'socket' | 'target';
+export type UnitType = 'service' | 'timer' | 'path' | 'socket' | 'target';
 export type UnitLoadState = 'loaded' | 'not-found' | 'masked' | 'bad-setting';
 export type UnitRelation =
   | 'Requires' | 'Requisite' | 'Wants' | 'BindsTo' | 'PartOf' | 'RequiredBy' | 'RequisiteOf' | 'WantedBy' | 'BoundBy' | 'ConsistsOf'
@@ -153,25 +154,27 @@ function mainExit({ unit }: UnitFacts): { code: number; status: number } {
   return exit.signal === undefined ? { code: CODE_EXITED, status: exit.code ?? 0 } : { code: CODE_KILLED, status: signalNumber(exit.signal.replace(/^SIG/, '')) };
 }
 
-function commandFlags(command: ExecCommand): string {
+export function commandFlags(command: ExecCommand): string {
   return [
     command.ignoreFailure ? 'ignore-failure' : '', command.keepsPrivileges ? 'privileged' : '', command.expandsEnvironment ? '' : 'no-env-expand',
   ].filter(Boolean).join(' ');
 }
 
-interface CommandRun {
+export interface CommandRun {
   readonly pid: number;
+  readonly code: number;
+  readonly status: number;
   readonly startUsec: number;
   readonly exitUsec: number;
   readonly end: string;
 }
 
-const NOT_RUN: CommandRun = { pid: 0, startUsec: 0, exitUsec: 0, end: 'code=(null) ; status=0/0' };
+const NOT_RUN: CommandRun = { pid: 0, code: 0, status: 0, startUsec: 0, exitUsec: 0, end: 'code=(null) ; status=0/0' };
 
 function finishedRun(finished: FinishedCommand): CommandRun {
   const name = finished.signal?.replace(/^SIG/, '');
   return {
-    pid: finished.pid, startUsec: finished.startUsec ?? 0, exitUsec: finished.exitUsec ?? 0,
+    pid: finished.pid, code: name === undefined ? CODE_EXITED : CODE_KILLED, status: name === undefined ? finished.code ?? 0 : signalNumber(name), startUsec: finished.startUsec ?? 0, exitUsec: finished.exitUsec ?? 0,
     end: name === undefined ? `code=exited ; status=${finished.code ?? 0}` : `code=killed ; status=${signalNumber(name)}/${name}`,
   };
 }
@@ -188,13 +191,16 @@ function runOf({ unit }: UnitFacts, key: string, index: number): CommandRun {
 const mainStartOf = (unit: LinuxService | null): number | undefined => unit?.mainStartUsec;
 const mainExitOf = (unit: LinuxService | null): number | undefined => (unit?.mainPid === undefined ? unit?.mainExitUsec : undefined);
 
+export function commandRunsOf(facts: UnitFacts, name: string): ReadonlyArray<{ readonly command: ExecCommand; readonly run: CommandRun }> {
+  const key = name.replace(/Ex$/, '');
+  const commands = facts.type === 'service' ? facts.unit?.settings?.commands[EXEC_PHASES[key]] ?? [] : [];
+  return commands.map((command, index) => ({ command, run: runOf(facts, key, index) }));
+}
+
 const execRows: Reading = (facts, name) => {
   const extended = name.endsWith('Ex');
-  const key = extended ? name.slice(0, -2) : name;
-  const commands = facts.type === 'service' ? facts.unit?.settings?.commands[EXEC_PHASES[key]] ?? [] : [];
   return {
-    rows: commands.map((command, index) => {
-      const run = runOf(facts, key, index);
+    rows: commandRunsOf(facts, name).map(({ command, run }) => {
       const manner = extended ? `flags=${commandFlags(command)}` : `ignore_errors=${yesNo(command.ignoreFailure)}`;
       return `{ path=${command.path} ; argv[]=${command.argv.join(' ')} ; ${manner} ; start_time=[${timestampOrNotAvailable(run.startUsec, facts)}] ; `
         + `stop_time=[${timestampOrNotAvailable(run.exitUsec, facts)}] ; pid=${run.pid} ; ${run.end} }`;
@@ -294,12 +300,12 @@ const accountName = (key: 'User' | 'Group'): Reading => (facts) => (
 
 function resultOf({ unit }: UnitFacts): string {
   const reason = unit?.failedReason;
-  return reason !== undefined && FAILURE_RESULTS.has(reason) ? reason : 'success';
+  return reason !== undefined && (FAILURE_RESULTS.has(reason) || isPathFailure(reason)) ? reason : 'success';
 }
 
 function cleanableResources({ settings, type }: UnitFacts): string[] {
   if (type === 'timer') return settings.boolean('Persistent', false) ? ['state'] : [];
-  return type === 'target' ? [] : EXEC_DIRECTORIES.filter(([key]) => settings.words(key).length > 0).map(([, resource]) => resource);
+  return type === 'target' || type === 'path' ? [] : EXEC_DIRECTORIES.filter(([key]) => settings.words(key).length > 0).map(([, resource]) => resource);
 }
 
 const timerValues = ({ timer, settings }: UnitFacts): readonly TimerValueView[] => timer?.values ?? timerSettingsOf(settings).values.map((value) => ({ ...value, nextElapse: 0 }));
@@ -347,6 +353,7 @@ const lastStateChange = ({ unit }: UnitFacts): number | undefined => {
 const timestampOf = (key: 'inactiveExitUsec' | 'activeEnterUsec' | 'activeExitUsec' | 'inactiveEnterUsec') => ({ unit }: UnitFacts): number | undefined => unit?.timestamps[key];
 
 export function requiredMounts(settings: UnitSettingReader, type: UnitType): string[] {
+  if (type === 'path') return [...settings.words('RequiresMountsFor'), ...pathSettingsOf(settings).specs.map(({ path }) => path)];
   if (type !== 'service' && type !== 'socket') return settings.words('RequiresMountsFor');
   const working = settings.text('WorkingDirectory');
   const prefixes: Readonly<Record<string, string>> = { RuntimeDirectory: '/run', StateDirectory: '/var/lib', CacheDirectory: '/var/cache', LogsDirectory: '/var/log', ConfigurationDirectory: '/etc' };
@@ -393,7 +400,10 @@ const READINGS: Readonly<Record<string, Reading>> = {
   ExecMainCode: (facts) => mainExit(facts).code,
   ExecMainStatus: (facts) => mainExit(facts).status,
 
-  Unit: ({ unit }) => (unit?.activates === undefined ? '' : unit.activates.includes('.') ? unit.activates : `${unit.activates}.service`),
+  Unit: ({ relations }) => relations('Triggers')[0] ?? '',
+  Paths: ({ settings }) => ({ rows: pathSettingsOf(settings).specs.map(({ type, path }) => `${path} (${type})`) }),
+  MakeDirectory: ({ settings }) => settings.boolean('MakeDirectory', false),
+  DirectoryMode: ({ settings }) => settings.mode('DirectoryMode', 0o755),
   TimersMonotonic: monotonicTimers,
   TimersCalendar: calendarTimers,
   NextElapseUSecRealtime: ({ timer }) => timer?.nextRealtime ?? Infinity,
@@ -552,6 +562,7 @@ const READINGS: Readonly<Record<string, Reading>> = {
   FreezerState: always('running'),
   SubState: ({ unit }) => unit?.subState() ?? 'dead',
   FragmentPath: ({ unit, loadState }) => (loadState === 'masked' ? '/dev/null' : unit?.loadedFrom ?? ''),
+  SourcePath: ({ unit }) => unit?.sourcePath ?? '',
   DropInPaths: ({ dropInPaths }) => dropInPaths,
   UnitFileState: ({ unit }) => unit?.enabled ?? '',
   UnitFilePreset: ({ unit }) => (unit === null ? '' : vendorPresetOf(unit.enabled) ?? 'enabled'),

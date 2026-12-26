@@ -8,7 +8,7 @@ Pas de rançon, pas de page noire, aucun journal suspect. Juste un objet qui n'e
 
 ### Le lab
 
-Importez `labs/35-portable-vole.json` : la clinique telle que nous l'avons laissée au chapitre précédent. Si vous avez suivi toute la partie dans le même lab, gardez le vôtre, c'est le même.
+Importez `labs/36-portable-vole.json` : la clinique telle que nous l'avons laissée au chapitre précédent. Si vous avez suivi toute la partie dans le même lab, gardez le vôtre, c'est le même.
 
 **Votre mission :**
 
@@ -43,13 +43,13 @@ Et ce qui n'y était **pas** : le téléphone, donc les codes du chapitre 32 ; l
 
 On commence par ce qui n'a pas de serrure :
 
-{{step:ch35-couper-tunnel}}
+{{step:ch36-couper-tunnel}}
 
 La première ligne retire le portable du tunnel **en marche** : l'effet est immédiat. La seconde l'efface du fichier, sinon il reviendrait au prochain redémarrage. C'est un oubli classique, dans un sens comme dans l'autre. `wg` ne montre plus aucun *peer* : le serveur ne connaît plus personne.
 
 Mettons-nous à la place du voleur, sur `PORTABLE-CAMILLE` :
 
-{{step:ch35-voleur}}
+{{step:ch36-voleur}}
 
 Pas de refus, pas de message d'erreur : le silence. WireGuard ne répond pas aux inconnus. Vu du train, la clinique vient de disparaître.
 
@@ -61,7 +61,7 @@ C'est l'avantage d'avoir donné **une paire de clés par appareil**. Si le tél�
 
 Le tunnel fermé, la clé SSH ne mène plus nulle part… pour l'instant. Mais une clé perdue reste perdue. On la retire du fichier `authorized_keys`, et on fait mieux : on la met sur une liste noire.
 
-{{step:ch35-revoquer}}
+{{step:ch36-revoquer}}
 
 `RevokedKeys` désigne un fichier de clés que `sshd` refusera **toujours**, quel que soit le compte, et même si quelqu'un les remet un jour dans un `authorized_keys`. Ce jour arrive plus souvent qu'on ne croit : on restaure une vieille sauvegarde, et la clé volée revient avec elle.
 
@@ -71,7 +71,7 @@ Vérifiez toujours avec `sshd -t` **avant** de recharger. Et ne vous trompez pas
 
 La clé avait aussi sa place au coffre, depuis le chapitre 31 :
 
-{{step:ch35-revoquer-coffre}}
+{{step:ch36-revoquer-coffre}}
 
 `0` : le coffre n'a plus de compte ouvert à distance pour Camille. C'est l'étape que l'on oublie, et c'est pour elle que la liste de la feuille existe. Sur combien de machines cette clé est-elle déposée ? Si vous ne savez pas répondre, `grep -r` sur tous les `authorized_keys` est votre ami.
 
@@ -79,7 +79,7 @@ La clé avait aussi sa place au coffre, depuis le chapitre 31 :
 
 Camille s'est aperçue du vol à 19 heures. Le sac, lui, a pu disparaître une heure plus tôt. Demandons au serveur qui est entré par le tunnel :
 
-{{step:ch35-traces}}
+{{step:ch36-traces}}
 
 Le compteur du haut donne le nombre de lignes « Accepted » venues de `10.8.0.2`, l'adresse du portable dans le tunnel. Relisez leurs heures : ce sont nos propres essais des chapitres 30 à 34, et rien d'autre. On **note** cette conclusion, avec l'heure à laquelle on l'a vérifiée ; dans trois mois, quelqu'un la demandera.
 
@@ -95,7 +95,7 @@ Bon réflexe. Il est au coffre aussi, depuis le chapitre 26 : la même commande 
 
 Pour que Camille travaille de chez elle, nous avions ouvert trois choses : une adresse dans `AllowUsers`, une règle du pare-feu, un secret TOTP. Tant qu'elle n'a pas de nouvel ordinateur, elles ne servent à personne :
 
-{{step:ch35-codes}}
+{{step:ch36-codes}}
 
 Il ne reste que l'accès depuis le réseau de la clinique, les deux ports du site, et la porte de WireGuard, qui attendra le remplaçant.
 
@@ -109,33 +109,33 @@ Parce que Camille l'avait enregistré avec l'ordinateur sous les yeux, et que le
 
 Le chapitre 33 a mis en cage un programme de Julien, et laissé une promesse : `nginx`, le seul service que le monde entier peut toucher, tourne toujours à l'air libre.
 
-{{step:ch35-nginx}}
+{{step:ch36-nginx}}
 
 De 9,6 à 5,4. La différence avec le rapport de Julien, qui descendait bien plus bas ? `nginx` a de vrais besoins : le réseau, évidemment ; le port 443, donc `CAP_NET_BIND_SERVICE` ; et des processus qui abandonnent les droits de `root`, donc `CAP_SETUID` et `CAP_SETGID`. Une cage se taille sur mesure. La note n'est pas un concours : ce qui compte, c'est ce qu'un intrus entré par `nginx` ne peut plus faire. Écrire dans `/etc`, par exemple, ou lire les dossiers de `/home`.
 
 La vérification n'est pas `is-active`. C'est un visiteur :
 
-{{step:ch35-site}}
+{{step:ch36-site}}
 
 ### 7. Prouver que c'était nous
 
 Nous avons touché beaucoup de choses en peu de temps. C'est le moment idéal pour demander à AIDE ce qu'il en pense :
 
-{{step:ch35-controle}}
+{{step:ch36-controle}}
 
 Prenez votre feuille, et cochez. En haut, les fichiers **ajoutés** : la liste noire des clés, son réglage, et la cage de `nginx`. En dessous, les fichiers **modifiés**. `/etc/wireguard/wg0.conf` : le tunnel. `/etc/ssh` : la révocation et `AllowUsers`. `/etc/ufw` : la règle retirée. `/home/camille` : la clé et le secret des codes. `access.log` : le visiteur de l'étape 6. **Chaque ligne a son explication.** Si l'une d'elles n'en avait pas, le TP changerait de titre.
 
 Alors seulement, on accepte :
 
-{{step:ch35-repartir}}
+{{step:ch36-repartir}}
 
-L'empreinte ira au coffre, comme au chapitre 34, dès que le prochain ordinateur aura sa propre clé. En attendant, recopiez-la sur la feuille : c'est aussi un endroit que le serveur ne peut pas modifier.
+L'empreinte ira au coffre, comme au chapitre 35, dès que le prochain ordinateur aura sa propre clé. En attendant, recopiez-la sur la feuille : c'est aussi un endroit que le serveur ne peut pas modifier.
 
 ### 8. Vu du dehors
 
 Nous avions ouvert ce cours en regardant la clinique avec les yeux du pirate. Refermons-le de la même façon. Même machine, même commande :
 
-{{step:ch35-vu-du-dehors}}
+{{step:ch36-vu-du-dehors}}
 
 Au chapitre 1, trois portes s'ouvraient au monde entier : FTP, SSH et le site. La première n'existe plus, la deuxième est murée. Il reste le site web, volontairement, et chiffré. Et le VPN ? Il n'apparaît pas : `nmap` a regardé les ports TCP, WireGuard écoute en UDP, et ne répond de toute façon qu'à ceux qu'il connaît.
 

@@ -49,9 +49,13 @@ export class ShellMemory {
   lastBuiltin: string | null = null;
   announcesExit = true;
 
-  constructor(readonly login: boolean, readonly shellOnlyVariables: Set<string> = new Set(), private readonly parent: ShellMemory | null = null) {
+  constructor(public login: boolean, readonly shellOnlyVariables: Set<string> = new Set(), private readonly parent: ShellMemory | null = null) {
     for (const [descriptor, sink] of parent?.descriptorOutputs ?? []) if (sink.kind === 'file') this.descriptorOutputs.set(descriptor, sink);
     for (const [descriptor, source] of parent?.descriptorInputs ?? []) this.descriptorInputs.set(descriptor, source);
+  }
+
+  bindArguments(positional: readonly string[]): void {
+    if (this.variables !== undefined && positional.length > 0) this.variables = { ...this.variables, positional };
   }
 
   openDescriptions(): ReadonlySet<object> {

@@ -54,6 +54,10 @@ const TIMER = names(`
   OnStartupSec OnUnitActiveSec OnUnitInactiveSec OnCalendar
 `);
 
+const PATH = names(`
+  MakeDirectory DirectoryMode PathExists PathExistsGlob PathChanged PathModified DirectoryNotEmpty
+`);
+
 const UNIT = names(`
   Description SourcePath OnFailureJobMode JobTimeoutAction JobTimeoutRebootArgument StartLimitAction FailureAction SuccessAction RebootArgument
   CollectMode StopWhenUnneeded RefuseManualStart RefuseManualStop AllowIsolate IgnoreOnIsolate DefaultDependencies JobTimeoutSec JobRunningTimeoutSec
@@ -84,9 +88,10 @@ export const TIMESPAN_NAMES: ReadonlySet<string> = new Set(names(`
 
 export const TIMER_ELAPSE_NAMES: ReadonlySet<string> = new Set(['OnActiveSec', 'OnBootSec', 'OnStartupSec', 'OnUnitActiveSec', 'OnUnitInactiveSec']);
 
-export const ASSIGNABLE_NAMES: Readonly<Record<'service' | 'socket' | 'timer' | 'scope', ReadonlySet<string>>> = {
+export const ASSIGNABLE_NAMES: Readonly<Record<'service' | 'socket' | 'timer' | 'path' | 'scope', ReadonlySet<string>>> = {
   service: new Set([...CONTROL_GROUP, ...EXECUTION, ...KILLING, ...SERVICE, ...UNIT]),
   socket: new Set([...CONTROL_GROUP, ...EXECUTION, ...KILLING, ...SOCKET, ...UNIT]),
   timer: new Set([...TIMER, ...UNIT]),
+  path: new Set([...PATH, ...UNIT]),
   scope: new Set([...CONTROL_GROUP, ...KILLING, 'RuntimeMaxSec', 'TimeoutStopSec', ...UNIT]),
 };
