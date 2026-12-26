@@ -20,7 +20,7 @@ import { CommandRefusal, CommandSession, resultOf } from './CommandSession';
 import { chosenSignatureAlgorithm, verificationParameterRefusal } from './OpenSslCertificateSigning';
 import { certificateText, textViewFrom, type TextView } from './OpenSslCertificateText';
 import { createConfiguredObjects } from './ConfiguredObjects';
-import { configString, parseOpensslConfig, readConfiguration, type ConfigFile } from './OpenSslConfig';
+import { configString, missingConfigValue, parseOpensslConfig, readConfiguration, type ConfigFile } from './OpenSslConfig';
 import { OPENSSL_DEFAULT_CONFIG } from './OpenSslConfigFile';
 import { keyMismatchErrors, noStartLine, openFailed, printErrors, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import type { OpenSslHost, OpenSslResult } from './OpenSslHost';
@@ -158,13 +158,13 @@ class AuthoritySession extends CommandSession {
 
   private optional(name: string): string | undefined {
     const value = this.setting(name);
-    if (value === undefined) this.queue.push(missingValue(this.section, name));
+    if (value === undefined) this.queue.push(missingConfigValue(this.section, name));
     return value;
   }
 
   private required(name: string, section = this.section): string {
     const value = this.setting(name, section);
-    return value ?? this.refuse(withErrors(this.host, `variable lookup failed for ${section}::${name}`, [...this.queue, missingValue(section, name)]));
+    return value ?? this.refuse(withErrors(this.host, `variable lookup failed for ${section}::${name}`, [...this.queue, missingConfigValue(section, name)]));
   }
 
   private failed(...texts: readonly string[]): never {
@@ -679,11 +679,6 @@ function revokedEntry(entry: IndexEntry): RevokedEntry {
     ...(unpacked.additional.length === 0 ? {} : { additional: unpacked.additional }),
   };
 }
-
-const missingValue = (section: string, name: string): QueuedError => ({
-  code: 0x0700006c, library: 'configuration file routines', routine: 'NCONF_get_string', reason: 'no value',
-  file: '../crypto/conf/conf_lib.c', line: 315, data: `group=${section} name=${name}`,
-});
 
 export function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   const splitAt = argv.indexOf('-infiles');

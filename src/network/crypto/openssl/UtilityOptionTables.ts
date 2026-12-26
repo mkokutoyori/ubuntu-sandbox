@@ -235,6 +235,21 @@ export const SPEED_OPTIONS: OptionTable = {
   ],
 };
 
+export const SRP_OPTIONS: OptionTable = {
+  prog: 'srp',
+  entries: [
+    header('Usage: %s [options] [user...]\n'),
+    section('General'), HELP_OPTION, option('verbose', '-', 'Talk a lot while doing things'), option('config', '<', 'A config file'),
+    option('name', 's', 'The particular srp definition to use'), option('engine', 's', 'Use engine, possibly a hardware device'),
+    section('Action'), option('add', '-', 'Add a user and SRP verifier'), option('modify', '-', 'Modify the SRP verifier of an existing user'),
+    option('delete', '-', 'Delete user from verifier file'), option('list', '-', 'List users'),
+    section('Configuration'), option('srpvfile', '<', 'The srp verifier file name'),
+    option('gn', 's', 'Set g and N values to be used for new verifier'), option('userinfo', 's', 'Additional info to be set for user'),
+    option('passin', 's', 'Input file pass phrase source'), option('passout', 's', 'Output file pass phrase source'), ...RANDOM_OPTIONS,
+    ...PROVIDER_OPTIONS, parameters, option('user', '', 'Username(s) to process (optional)'),
+  ],
+};
+
 export const REHASH_OPTIONS: OptionTable = {
   prog: 'rehash',
   entries: [

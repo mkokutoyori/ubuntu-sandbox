@@ -1,6 +1,6 @@
 import { CommandSession, resultOf } from './CommandSession';
 import { chosenSignatureAlgorithm } from './OpenSslCertificateSigning';
-import { configString, readConfiguration } from './OpenSslConfig';
+import { configString, missingConfigValue, readConfiguration } from './OpenSslConfig';
 import { findDigest } from './OpenSslDigests';
 import { withErrors, type QueuedError } from './OpenSslErrorQueue';
 import type { OpenSslHost, OpenSslResult } from './OpenSslHost';
@@ -80,10 +80,7 @@ class SignedPublicKeyCommand extends CommandSession {
     const section = line.value('spksect') ?? 'default';
     const text = configString(configuration.value, section, name);
     if (text === undefined) {
-      return this.refuse(withErrors(host, `Can't find SPKAC called "${name}"`, [{
-        code: 0x0700006c, library: 'configuration file routines', routine: 'NCONF_get_string', reason: 'no value', file: '../crypto/conf/conf_lib.c', line: 315,
-        data: `group=${section} name=${name}`,
-      }]));
+      return this.refuse(withErrors(host, `Can't find SPKAC called "${name}"`, [missingConfigValue(section, name)]));
     }
     return decodeSpkac(text) ?? this.refuse(withErrors(host, 'Error loading SPKAC', NOT_AN_SPKI));
   }

@@ -7,7 +7,7 @@
 > l'inverse. La version annoncée est 3.0.2 (Ubuntu 22.04) ; les textes viennent
 > du source `openssl-3.0.2`, et les sondes `probe-openssl-*-oracle` comparent
 > chaque commande à un openssl réel. Restent sans moteur : `cmp`, `fipsinstall`,
-> `speed`, `s_time` et `srp` (§8.1), les clés RSA-PSS, Ed448, X448 et SM2, et les
+> `speed` et `s_time` (§8.1), les clés RSA-PSS, Ed448, X448 et SM2, et les
 > courbes binaires (§12).
 
 ## 1. Pourquoi ce document
@@ -473,7 +473,7 @@ honnête, nommé au §12.
 | `smime` | R | — |  |
 | `speed` | X | — | inventerait une mesure |
 | `spkac` | R | — |  |
-| `srp` | X | — | base de vérificateurs SRP |
+| `srp` | R | — | base de vérificateurs SRP : ajouter, modifier, révoquer, lister |
 | `storeutl` | R | — |  |
 | `ts` | R | — | demande, réponse et vérification RFC 3161 |
 | `verify` | R | P5 | `-CAfile`, `-CApath`, `-untrusted`, `-purpose`, `-show_chain` — s'appuie sur `CertificateVerifier`, déjà réel |
@@ -687,7 +687,7 @@ ne connaît pas `speed`, ce qui est faux et ce qu'un apprenant retiendrait.
 
 - **`speed`, `s_time`** — mesures de performance : §5 P5 les interdit.
 - **`cmp`** — protocole de la RFC 4210, sans serveur en face.
-- **`fipsinstall`, `srp`** — pas encore portés.
+- **`fipsinstall`** — le paquet Ubuntu ne livre pas de module FIPS.
 - **Courbes binaires** (`sect*`, `c2pnb*`, WTLS) et petites courbes premières :
   elles sont listées par `ecparam -list_curves`, mais fabriquer une clé dessus est
   refusé par le message du §11.2.

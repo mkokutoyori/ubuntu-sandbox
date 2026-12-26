@@ -190,6 +190,11 @@ export function readConfiguration(host: OpenSslHost, prog: string, path: string)
   }
 }
 
+export const missingConfigValue = (section: string, name: string): QueuedError => ({
+  code: 0x0700006c, library: 'configuration file routines', routine: 'NCONF_get_string', reason: 'no value', file: '../crypto/conf/conf_lib.c', line: 315,
+  data: `group=${section} name=${name}`,
+});
+
 export function configString(config: ConfigFile, section: string, name: string): string | undefined {
   const inSection = (key: string): string | undefined => config.sections.get(key)?.find(([entry]) => entry === name)?.[1];
   return inSection(section) ?? inSection(DEFAULT_SECTION);

@@ -18,6 +18,7 @@ import {
 import { runList } from './OpenSslList';
 import { CMS_OPTIONS, SMIME_OPTIONS, TS_OPTIONS } from './MessageOptionTables';
 import { runMac } from './OpenSslMac';
+import { runSrp } from './OpenSslSrp';
 import { runOcsp } from './OpenSslOcsp';
 import type { OptionTable } from './OpenSslOptions';
 import { runDhparam, runPkeyparam } from './OpenSslParameters';
@@ -39,7 +40,7 @@ import { runVerify, VERIFY_TABLE } from './OpenSslVerify';
 import { runX509, X509_TABLE } from './OpenSslX509';
 import {
   CIPHERS_OPTIONS, DHPARAM_OPTIONS, DSA_OPTIONS, DSAPARAM_OPTIONS, ENGINE_OPTIONS, GENDSA_OPTIONS, ERRSTR_OPTIONS, INFO_OPTIONS, KDF_OPTIONS, LIST_OPTIONS, MAC_OPTIONS, PASSWD_OPTIONS, PKEYPARAM_OPTIONS,
-  PRIME_OPTIONS, REHASH_OPTIONS, SESS_ID_OPTIONS, SPKAC_OPTIONS, VERSION_OPTIONS,
+  PRIME_OPTIONS, REHASH_OPTIONS, SESS_ID_OPTIONS, SPKAC_OPTIONS, SRP_OPTIONS, VERSION_OPTIONS,
 } from './UtilityOptionTables';
 import { ownEntry } from './ownEntry';
 
@@ -91,6 +92,7 @@ const COMMANDS: Readonly<Record<string, OpenSslCommand>> = {
   s_server: { table: null, run: runSServer },
   sess_id: { table: SESS_ID_OPTIONS, run: runSessId },
   smime: { table: SMIME_OPTIONS, run: runSmime },
+  srp: { table: SRP_OPTIONS, run: runSrp },
   spkac: { table: SPKAC_OPTIONS, run: runSpkac },
   storeutl: { table: STOREUTL_OPTIONS, run: runStoreUtility },
   ts: { table: TS_OPTIONS, run: runTs },

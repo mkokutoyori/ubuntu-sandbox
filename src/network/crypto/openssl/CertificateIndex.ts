@@ -38,23 +38,36 @@ export function timeFromText(text: string): number | null {
 
 const DIRECTIVE = 'unique_subject';
 
+export interface TextTable { readonly rows: string[][]; readonly uniqueSubject: boolean }
+
+const tableText = (rows: readonly (readonly string[])[]): string => rows.map((row) => `${row.join('\t')}\n`).join('');
+
+export function readTable(host: OpenSslHost, path: string, uniqueByDefault: boolean): Loaded<TextTable> {
+  const problem = `Problem with index file: ${path} (could not load/parse file)`;
+  const errno = host.readErrno(path);
+  if (errno !== null) return refused(`${withErrors(host, '', openFailed(path, 'r', errno))}\n${problem}`);
+  const rows = (host.readFile(path) ?? '').split('\n').filter((row) => row !== '' && !row.startsWith('#')).map((row) => row.split('\t'));
+  if (rows.some((row) => row.length !== FIELD_COUNT)) return refused(problem);
+  const attributes = host.readFile(`${path}.attr`);
+  return loaded({ rows, uniqueSubject: isYes(attributes === null ? undefined : attributeOf(attributes), uniqueByDefault) });
+}
+
+export function saveTable(host: OpenSslHost, path: string, { rows, uniqueSubject }: TextTable): string | null {
+  const refusal = host.writeErrno(path);
+  if (refusal !== null) return `${path}: ${strerror(refusal)}\nUnable to open '${path}'`;
+  rotatedWrite(host, path, tableText(rows));
+  rotatedWrite(host, `${path}.attr`, `${DIRECTIVE} = ${uniqueSubject ? 'yes' : 'no'}\n`);
+  return null;
+}
+
 export class CertificateIndex {
   constructor(private readonly host: OpenSslHost, readonly path: string, readonly entries: IndexEntry[], readonly uniqueSubject: boolean) {}
 
   static read(host: OpenSslHost, path: string, uniqueByDefault: boolean): Loaded<CertificateIndex> {
-    const problem = `Problem with index file: ${path} (could not load/parse file)`;
-    const errno = host.readErrno(path);
-    if (errno !== null) return refused(`${withErrors(host, '', openFailed(path, 'r', errno))}\n${problem}`);
-    const entries: IndexEntry[] = [];
-    for (const row of (host.readFile(path) ?? '').split('\n')) {
-      if (row === '' || row.startsWith('#')) continue;
-      const [type, expiry, revocation, serial, file, subject, ...others] = row.split('\t');
-      if (subject === undefined || others.length > 0) return refused(problem);
-      entries.push({ type, expiry, revocation, serial, file, subject });
-    }
-    const attributes = host.readFile(`${path}.attr`);
-    const declared = attributes === null ? undefined : attributeOf(attributes);
-    return loaded(new CertificateIndex(host, path, entries, isYes(declared, uniqueByDefault)));
+    const table = readTable(host, path, uniqueByDefault);
+    if (table.ok === false) return table;
+    const entries = table.value.rows.map(([type, expiry, revocation, serial, file, subject]) => ({ type, expiry, revocation, serial, file, subject }));
+    return loaded(new CertificateIndex(host, path, entries, table.value.uniqueSubject));
   }
 
   bySerial(serial: string): IndexEntry | undefined {
@@ -70,15 +83,15 @@ export class CertificateIndex {
   }
 
   text(): string {
-    return this.entries.map((entry) => `${[entry.type, entry.expiry, entry.revocation, entry.serial, entry.file, entry.subject].slice(0, FIELD_COUNT).join('\t')}\n`).join('');
+    return tableText(this.rows());
+  }
+
+  private rows(): string[][] {
+    return this.entries.map(({ type, expiry, revocation, serial, file, subject }) => [type, expiry, revocation, serial, file, subject]);
   }
 
   save(): string | null {
-    const refusal = this.host.writeErrno(this.path);
-    if (refusal !== null) return `${this.path}: ${strerror(refusal)}\nUnable to open '${this.path}'`;
-    rotatedWrite(this.host, this.path, this.text());
-    rotatedWrite(this.host, `${this.path}.attr`, `${DIRECTIVE} = ${this.uniqueSubject ? 'yes' : 'no'}\n`);
-    return null;
+    return saveTable(this.host, this.path, { rows: this.rows(), uniqueSubject: this.uniqueSubject });
   }
 }
 

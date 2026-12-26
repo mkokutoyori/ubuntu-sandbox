@@ -11,7 +11,7 @@ import { bitString, ExtensionSyntaxError, parseValueList, UNKNOWN_OBJECT_NAME, t
 import { keySignatureAlgorithm, signedDigest } from './MessageSignature';
 import { NO_SUPPORTED_DATA } from './KeyParameters';
 import { LIBRARY, namedError } from './namedErrors';
-import { configString, type ConfigFile } from './OpenSslConfig';
+import { configString, missingConfigValue, type ConfigFile } from './OpenSslConfig';
 import { findDigest, type OpenSslDigest } from './OpenSslDigests';
 import { keyMismatchErrors, noStartLine, openFailed, type QueuedError } from './OpenSslErrorQueue';
 import type { OpenSslHost } from './OpenSslHost';
@@ -22,16 +22,11 @@ import { serialDigits, writtenSerial } from './SerialFile';
 import { FAILURE } from './TimestampText';
 import { encodedInfo, isRefusal, parsedItem, requestFrom, TIMESTAMP_CONTENT, type Accuracy, type TimestampInfo, type TimestampRequest, type TimestampResponse } from './TimestampStructures';
 
-const NCONF_FILE = '../crypto/conf/conf_lib.c';
 const MAXIMUM_PRECISION = 6;
 const REJECTED = 2;
 
 const confError = (reason: string, routine: string, line: number, data?: string): QueuedError => namedError(LIBRARY.ts, reason, routine, '../crypto/ts/ts_conf.c', line, data);
 const signError = (reason: string, routine: string, line: number): QueuedError => namedError(LIBRARY.ts, reason, routine, '../crypto/ts/ts_rsp_sign.c', line);
-
-const missingValue = (section: string, name: string): QueuedError => ({
-  code: 0x0700006c, library: 'configuration file routines', routine: 'NCONF_get_string', reason: 'no value', file: NCONF_FILE, line: 315, data: `group=${section} name=${name}`,
-});
 
 class SetupFailure extends Error {}
 
@@ -89,7 +84,7 @@ export class TimestampAuthority {
 
   private value(section: string, name: string): string | null {
     const found = configString(this.config, section, name);
-    if (found === undefined) this.errors.push(missingValue(section, name));
+    if (found === undefined) this.errors.push(missingConfigValue(section, name));
     return found ?? null;
   }
 
