@@ -1116,6 +1116,7 @@ const OWNER_WRITES_GROUP_READS_UMASK = 0o026;
 const OWNER_ONLY_UMASK = 0o077;
 const WALLET_DIRECTORY_MODE = 0o700;
 
+const PROGRAMS_BOUND_TO_THEIR_LABEL: ReadonlySet<string> = new Set(['tcpdump']);
 const KIB_PER_THREAD = 128;
 const MIN_THREADS = 20;
 const FUTEX_TID_MASK = 0x3fffffff;
@@ -2607,6 +2608,15 @@ export class LinuxCommandExecutor {
     const resolved = this.resolveExecutablePath(name, searchPath);
     if (resolved === null) return null;
     return this.holdsScript(resolved, this.vfs.readFile(resolved) ?? '') ? resolved : null;
+  }
+
+  launchFromShell(name: string): string | null {
+    const { hashed } = this.shellMemory;
+    const known = hashed.use(name);
+    if (known !== undefined) return this.vfs.exists(known) ? null : `bash: ${known}: No such file or directory`;
+    const path = this.resolveExecutablePath(name, this.environmentOfCommand().PATH);
+    if (path !== null) hashed.remember(name, path, 1);
+    return null;
   }
 
   resolveExecutablePath(name: string, searchPath?: string): string | null {
@@ -4112,7 +4122,7 @@ export class LinuxCommandExecutor {
   private sudoDefaults(user = this.userMgr.currentUser, runasUser: string | null = null, command: readonly string[] | null = null): SudoDefaults {
     return this.sudoPolicy().engine?.defaultsFor(
       this.sudoActor(user), runasUser === null ? null : this.sudoTarget(runasUser),
-      command === null ? null : { path: resolveExePath(command[0]), args: command.slice(1) },
+      command === null ? null : { path: this.sudoJudgedPath(command[0]), args: command.slice(1) },
     ) ?? new SudoDefaults([]);
   }
 
@@ -4140,7 +4150,7 @@ export class LinuxCommandExecutor {
     const engine = this.sudoPolicy().engine;
     const actor = this.sudoActor(invokingUser);
     const target = this.sudoTarget(runasUser);
-    const command = { path: resolveExePath(cmdName), args };
+    const command = { path: this.sudoJudgedPath(cmdName), args };
     const defaults = engine?.defaultsFor(actor, target, command);
     const facts = { invokingUser, runasUser, hostname, logfile: defaults?.logfile };
     if (engine === null || defaults === undefined) return { ...facts, allowed: false, nopasswd: false, reason: 'sudoers-missing' };
@@ -4240,6 +4250,10 @@ export class LinuxCommandExecutor {
 
   private sudoLoggedCommand(cmdName: string, args: readonly string[]): string {
     return [this.sudoCommandPath(cmdName), ...args].join(' ');
+  }
+
+  private sudoJudgedPath(name: string): string {
+    return name === 'sudoedit' ? name : this.sudoCommandPath(name);
   }
 
   private sudoCommandPath(name: string): string {
@@ -4807,7 +4821,7 @@ export class LinuxCommandExecutor {
     const plan = planAaExec(args, pid);
     const refused = (out: ToolOutput): DispatchedCommand => {
       this.endToolProcess(own, out.exitCode);
-      return asDispatch({ stdout: out.stdout, stderr: out.stderr, exitCode: out.exitCode, combined: out.combined });
+      return asDispatch({ stdout: out.stdout, stderr: out.stderr, exitCode: out.exitCode, interleaved: out.combined });
     };
     if (!('command' in plan)) return refused(plan);
     if (plan.profile !== null) {
@@ -6202,7 +6216,13 @@ export class LinuxCommandExecutor {
   }
 
   duringImageBuild<T>(work: () => T): T {
-    return this.asAccount({ name: 'root', uid: 0, gid: 0 }, '/', () => this.userMgr.whileSyslogIsAbsent(work));
+    const shell = this.shellMemory;
+    this.shellMemory = ShellMemory.withoutTerminal();
+    try {
+      return this.asAccount({ name: 'root', uid: 0, gid: 0 }, '/', () => this.userMgr.whileSyslogIsAbsent(work));
+    } finally {
+      this.shellMemory = shell;
+    }
   }
 
   private asAccount<T>(account: ProcessAccount, directory: string, run: () => T): T {
@@ -6665,7 +6685,7 @@ export class LinuxCommandExecutor {
   private userFiles: VirtualFileSystem | null = null;
 
   fileAccess(): VirtualFileSystem {
-    if (this.userMgr.currentUid === 0) return this.vfs;
+    if (this.userMgr.currentUid === 0 && this.vfs.mediator === null) return this.vfs;
     this.userFiles ??= userFileView(this.vfs, () => this.currentPathActor());
     return this.userFiles;
   }
@@ -7578,14 +7598,17 @@ export class LinuxCommandExecutor {
       entered.leave();
       return Promise.resolve({ output: entered.refusal.text, exitCode: entered.refusal.exitCode });
     }
-    const unconnected = this.vfs.mediator === null ? null : socketRefusal(this.appArmor, argv[0], argv.slice(1));
+    const unconnected = this.vfs.mediator === null || entered.interpreted ? null : socketRefusal(this.appArmor, argv[0], argv.slice(1));
     if (unconnected !== null) {
       entered.leave();
       return Promise.resolve({ output: unconnected.text, exitCode: unconnected.exitCode });
     }
     const pending = start();
-    if (pending === null) entered.leave();
-    return pending === null ? null : pending.finally(() => entered.leave());
+    if (pending === null || PROGRAMS_BOUND_TO_THEIR_LABEL.has(argv[0])) {
+      entered.leave();
+      return pending;
+    }
+    return pending.finally(() => entered.leave());
   }
 
   private runNetworkInForeground(
@@ -9959,6 +9982,16 @@ export class LinuxCommandExecutor {
       return entered.refusal === null ? this.dispatchUnmediated(cmd, args, stdin, isSudo, outputPiped) : { output: entered.refusal.text, exitCode: entered.refusal.exitCode };
     } finally {
       entered.leave();
+    }
+  }
+
+  asEnteredProgram<T>(program: string, run: () => T): T {
+    if (this.appArmor.runs(program)) return run();
+    const entered = this.enterProgram(program, false);
+    try {
+      return run();
+    } finally {
+      entered?.leave();
     }
   }
 
@@ -12616,7 +12649,7 @@ export class LinuxCommandExecutor {
       stdoutIsTerminal: this.isTerminalStream(1),
       resolve: (path) => this.vfs.normalizePath(path, this.cwd),
       refusal: (absolute) => this.path(absolute).traversalRefusal(),
-      listingRefusal: (absolute) => (actor.uid === 0 || this.path(absolute).canRead() ? null : 'Permission denied'),
+      listingRefusal: (absolute) => (this.path(absolute).canRead() ? null : 'Permission denied'),
       readFile: (path) => {
         const absolute = this.vfs.normalizePath(path, this.cwd);
         const refusal = this.fileAccess().readRefusal(absolute);

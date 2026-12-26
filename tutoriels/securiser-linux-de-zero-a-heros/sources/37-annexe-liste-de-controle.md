@@ -72,7 +72,7 @@ Vingt minutes par serveur, une fois par trimestre, et après chaque grand change
 | ☐ | Quelqu'un lit le rapport du matin | lui demander ce qu'il disait hier |
 | ☐ | Tout le monde sait qui appeler un vendredi soir | l'écrire à côté du téléphone |
 
-### Le travail à distance et les cages (chapitres 30 à 35)
+### Le travail à distance et les cages (chapitres 30 à 36)
 
 | ✓ | À vérifier | Comment |
 |---|------------|---------|
@@ -81,5 +81,6 @@ Vingt minutes par serveur, une fois par trimestre, et après chaque grand change
 | ☐ | Un code est demandé à ceux qui viennent de l'extérieur | essayer, sans le téléphone |
 | ☐ | Les comptes de dépôt n'ont ni shell ni redirection de port | `sshd -T -C user=nom,host=x,addr=x` |
 | ☐ | Aucun service maison ne tourne en `root` sans raison | `ps -eo user,comm`, `systemd-analyze security` |
+| ☐ | Aucun profil AppArmor n'est resté en observation | `aa-status --complaining` répond `0` |
 | ☐ | AIDE a tourné cette nuit, et quelqu'un a lu son rapport | le courrier de `root` |
 | ☐ | L'empreinte de la base AIDE est identique à celle du coffre | `sha256sum /var/lib/aide/aide.db` |

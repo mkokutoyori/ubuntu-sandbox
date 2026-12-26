@@ -15,6 +15,7 @@ export interface ConfinementHost {
 
 export interface EnteredProgram {
   readonly refusal: ProgramRefusal | null;
+  readonly interpreted: boolean;
   leave(): void;
 }
 
@@ -63,6 +64,21 @@ export class ProgramConfinement implements AccessMediator {
     } finally {
       this.suspended = outer;
     }
+  }
+
+  runs(program: string): boolean { return this.running?.program === program; }
+
+  bound<A extends readonly unknown[], T>(run: (...args: A) => T): (...args: A) => T {
+    const { running } = this;
+    return (...args) => {
+      const outer = this.running;
+      this.running = running;
+      try {
+        return run(...args);
+      } finally {
+        this.running = outer;
+      }
+    };
   }
 
   asProgram<T>(program: string, run: () => T): T {
@@ -146,13 +162,14 @@ export class ProgramConfinement implements AccessMediator {
     const chosen = this.nextLabel;
     this.nextLabel = null;
     const outcome: ExecOutcome = chosen === null ? this.kernel.exec(from, real, owner) : { decision: 'allowed', label: chosen };
-    if (outcome.decision === 'denied') return { refusal: { text: `${path}: Permission denied`, exitCode: 126 }, leave };
+    if (outcome.decision === 'denied') return { refusal: { text: `${path}: Permission denied`, exitCode: 126 }, interpreted: false, leave };
     const confined = this.kernel.isConfined(outcome.label);
     this.running = { label: outcome.label, program: kernelComm(program.slice(program.lastIndexOf('/') + 1)), pid: pid ?? (confined ? this.host.forkedPid() : null), told: new Set() };
-    if (!confined) return { refusal: null, leave };
+    if (!confined) return { refusal: null, interpreted: false, leave };
     this.everConfined = true;
-    const refusal = this.startUp(program, real, owner, isScript(), this.kernel.isConfined(from) && from !== outcome.label);
-    return { refusal, leave };
+    const interpreted = isScript();
+    const refusal = this.startUp(program, real, owner, interpreted, this.kernel.isConfined(from) && from !== outcome.label);
+    return { refusal, interpreted, leave };
   }
 
   private startUp(program: string, real: string, owner: number, interpreted: boolean, revalidates: boolean): ProgramRefusal | null {

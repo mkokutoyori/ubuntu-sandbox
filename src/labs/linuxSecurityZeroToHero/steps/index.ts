@@ -46,7 +46,7 @@ export const CHECKPOINT_LABS: readonly CheckpointLab[] = [
   clinicAt('28-coffre-et-boite-noire.json', 'ch28-bilan'),
   clinicAt('29-vendredi-soir.json', 'scene-racine'),
   { file: TELEWORK_LAB, from: DEPARTURE_LAB, through: 'ch29-bilan', devices: TELEWORK_LAB_DEVICES, extend: addTelework },
-  { file: '35-portable-vole.json', from: TELEWORK_LAB, through: 'ch34-coffre', devices: TELEWORK_LAB_DEVICES },
+  { file: '36-portable-vole.json', from: TELEWORK_LAB, through: 'ch35-coffre', devices: TELEWORK_LAB_DEVICES },
 ];
 
 export function stepsThrough({ from, through }: CheckpointLab): readonly TutorialStep[] {

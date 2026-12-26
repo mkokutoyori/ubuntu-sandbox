@@ -303,8 +303,8 @@ export function canonicalBinPath(path: string): string {
 }
 
 /** What a shell prints when the executable itself is gone (exit 127). */
-export function commandNotFoundMessage(name: string, path: string): string {
-  return `bash: ${path}: No such file or directory`;
+export function commandNotFoundMessage(name: string): string {
+  return `bash: ${name}: command not found`;
 }
 
 export interface MissingCommandDependency {
@@ -334,9 +334,7 @@ export function checkCommandDependencies(
   // stands aside and the existing dispatch decides.
   const path = STANDARD_BIN_PATHS[name];
   if (path && !probe.exists(canonicalBinPath(path))) {
-    // The message names the path the operator knows (`/bin/ls`), while the
-    // lookup used the physical one — same as a real merged-/usr system.
-    return { message: commandNotFoundMessage(name, path), exitCode: 127 };
+    return { message: commandNotFoundMessage(name), exitCode: 127 };
   }
   if (extra) {
     const missing = firstMissingRequirement(probe, extra);

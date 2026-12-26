@@ -241,9 +241,63 @@ systemctl enable --now rappels.timer
 systemctl list-timers rappels.timer --no-pager`, [/^Mon 2026-12-28 07:30:00 UTC .* rappels\.timer +rappels\.service$/m]),
 ];
 
+const FENCE_STEPS: readonly TutorialStep[] = [
+  linux('ch34-etat', 'SRV-TILLEULS', 'aa-enabled\naa-status | head -n 14', [/^Yes$/m, /^\d+ profiles are in enforce mode\.$/m, /^ {3}tcpdump$/m]),
+  linux('ch34-tcpdump', 'SRV-TILLEULS', 'tcpdump -i lo -c 1 -w /srv/capture\nls -ld /srv\nid -un', [/^tcpdump: \/srv\/capture: Permission denied$/m, /^root$/m]),
+  linux('ch34-fiche', 'SRV-TILLEULS', `cat > /usr/local/bin/fiche <<'FIN'
+#!/bin/bash
+echo "Recherche : $1"
+grep -i $1 /srv/dossiers/patients.csv
+FIN
+chmod 755 /usr/local/bin/fiche
+echo 'julien ALL=(root) NOPASSWD: /usr/local/bin/fiche' > /etc/sudoers.d/fiche
+chmod 440 /etc/sudoers.d/fiche
+visudo -c`, [/^\/etc\/sudoers\.d\/fiche: parsed OK$/m]),
+  linuxAs('julien', 'ch34-usage', 'SRV-TILLEULS', 'sudo fiche moka', [/^1;Moka;chat;/m]),
+  linuxAs('julien', 'ch34-abus', 'SRV-TILLEULS', 'sudo fiche "root: /etc/shadow"', [/^\/etc\/shadow:root:/m]),
+  linux('ch34-profil', 'SRV-TILLEULS', `cat > /etc/apparmor.d/usr.local.bin.fiche <<'FIN'
+abi <abi/3.0>,
+include <tunables/global>
+
+/usr/local/bin/fiche flags=(complain) {
+  include <abstractions/base>
+  include <abstractions/bash>
+
+  /usr/local/bin/fiche r,
+}
+FIN
+apparmor_parser -r /etc/apparmor.d/usr.local.bin.fiche
+aa-status --complaining`, [/^1$/m]),
+  linux('ch34-apprendre', 'SRV-TILLEULS', `fiche moka
+grep 'apparmor="ALLOWED"' /var/log/audit/audit.log | grep -o 'operation=.* denied_mask="[a-z]*"' | cut -d ' ' -f 1,3,6`, [/^1;Moka;chat;/m, /name="\/usr\/bin\/grep"/, /name="\/srv\/dossiers\/patients\.csv"/]),
+  linux('ch34-cloture', 'SRV-TILLEULS', `cat > /etc/apparmor.d/usr.local.bin.fiche <<'FIN'
+abi <abi/3.0>,
+include <tunables/global>
+
+/usr/local/bin/fiche {
+  include <abstractions/base>
+  include <abstractions/bash>
+
+  /usr/local/bin/fiche r,
+  /usr/bin/grep ix,
+  /srv/dossiers/patients.csv r,
+}
+FIN
+apparmor_parser -r /etc/apparmor.d/usr.local.bin.fiche
+grep fiche /sys/kernel/security/apparmor/profiles`, [/^\/usr\/local\/bin\/fiche \(enforce\)$/m]),
+  linuxAs('julien', 'ch34-verdict', 'SRV-TILLEULS', 'sudo fiche moka\nsudo fiche "root: /etc/shadow"', [/^1;Moka;chat;/m, /^grep: \/etc\/shadow: Permission denied$/m], { forbids: [/shadow:root:/] }),
+  linux('ch34-journal', 'SRV-TILLEULS', 'grep \'apparmor="DENIED"\' /var/log/audit/audit.log | tail -n 1', [/operation="open" profile="\/usr\/local\/bin\/fiche" name="\/etc\/shadow" pid=\d+ comm="grep" requested_mask="r" denied_mask="r" fsuid=0 ouid=0/]),
+  linux('ch34-erreur', 'SRV-TILLEULS', `sed 's/patients.csv r,/patients.csv r/' /etc/apparmor.d/usr.local.bin.fiche > /root/essai
+apparmor_parser -r /root/essai
+rm /root/essai
+aa-status --enforced`, [/^AppArmor parser error for \/root\/essai in profile \/root\/essai at line 11: syntax error, unexpected TOK_CLOSE$/m]),
+  linux('ch34-copie', 'SRV-TILLEULS', 'cp /usr/local/bin/fiche /root/fiche\n/root/fiche "root: /etc/shadow" | tail -n 1 | cut -c 1-17\nrm /root/fiche', [/^\/etc\/shadow:root:/m]),
+  linux('ch34-correction', 'SRV-TILLEULS', "sed -i 's/grep -i $1/grep -i -- \"$1\"/' /usr/local/bin/fiche\ncat /usr/local/bin/fiche\nfiche 'root: /etc/shadow'", [/^grep -i -- "\$1" \/srv\/dossiers\/patients\.csv$/m, /^Recherche : root: \/etc\/shadow$/m], { forbids: [/Permission denied/] }),
+];
+
 const INTEGRITY_STEPS: readonly TutorialStep[] = [
-  linux('ch34-installer', 'SRV-TILLEULS', 'apt-get install -y aide | tail -n 2\nls /etc/aide/aide.conf.d | wc -l', [/^Setting up aide-common /m, /^\d{3}$/m]),
-  linux('ch34-regle', 'SRV-TILLEULS', `aide --config=/etc/aide/aide.conf --path-check=f:/srv/dossiers/patients.csv
+  linux('ch35-installer', 'SRV-TILLEULS', 'apt-get install -y aide | tail -n 2\nls /etc/aide/aide.conf.d | wc -l', [/^Setting up aide-common /m, /^\d{3}$/m]),
+  linux('ch35-regle', 'SRV-TILLEULS', `aide --config=/etc/aide/aide.conf --path-check=f:/srv/dossiers/patients.csv
 cat > /etc/aide/aide.conf.d/40_clinique <<'FIN'
 /srv/dossiers$ d VarDir
 !/srv/dossiers/
@@ -252,32 +306,32 @@ cat > /etc/aide/aide.conf.d/40_clinique <<'FIN'
 !/var/lib/rappels/
 FIN
 aide --config=/etc/aide/aide.conf --path-check=f:/srv/dossiers/patients.csv`, [/^\[X\] f '\/srv\/dossiers\/patients\.csv'/m, /^\[ \] f '\/srv\/dossiers\/patients\.csv'/m]),
-  linux('ch34-init', 'SRV-TILLEULS', 'aideinit -y -f | head -n 7\nls -l /var/lib/aide', [/^Running aide --init\.\.\.$/m, /aide\.db$/m, /aide\.db\.new$/m]),
-  linux('ch34-premier', 'SRV-TILLEULS', "aide --check --config=/etc/aide/aide.conf | sed -n '1,18p'", [/found differences between database and filesystem/, /^f\+{17}: \/var\/lib\/aide\/aide\.db$/m]),
-  linux('ch34-calme', 'SRV-TILLEULS', "aideinit -y -f > /dev/null\naide --check --config=/etc/aide/aide.conf | sed -n '1,8p'", [/found NO differences between database and filesystem/]),
-  linux('ch34-intrus', 'SRV-TILLEULS', "cp /bin/bash /usr/local/bin/.maj\nchmod 4755 /usr/local/bin/.maj\nsed -i 's/^PasswordAuthentication no/PasswordAuthentication yes/' /etc/ssh/sshd_config.d/10-tilleuls.conf\naide --check --config=/etc/aide/aide.conf | sed -n '1,42p'", [/^f\+{17}: \/usr\/local\/bin\/\.maj$/m, /: \/etc\/ssh\/sshd_config\.d\/10-tilleuls\.conf$/m]),
-  linux('ch34-nettoyer', 'SRV-TILLEULS', "rm /usr/local/bin/.maj\nsed -i 's/^PasswordAuthentication yes/PasswordAuthentication no/' /etc/ssh/sshd_config.d/10-tilleuls.conf\naide --check --config=/etc/aide/aide.conf | sed -n '1,26p'", [/^f =\.\.\.\. mci\.\.\.\. \. : \/etc\/ssh\/sshd_config\.d\/10-tilleuls\.conf$/m]),
-  linux('ch34-accepter', 'SRV-TILLEULS', 'aide --update --config=/etc/aide/aide.conf > /dev/null\ncp /var/lib/aide/aide.db.new /var/lib/aide/aide.db\naide --check --config=/etc/aide/aide.conf > /dev/null; echo "code $?"', [/^code 0$/m]),
-  linux('ch34-quotidien', 'SRV-TILLEULS', 'run-parts --test /etc/cron.daily\ngrep -E "^(MAILTO|COMMAND|COPYNEWDB)" /etc/default/aide\necho "203.0.113.66 mises-a-jour" >> /etc/hosts\n/etc/cron.daily/aide\ngrep -E "^(Subject|AIDE found|f )" /var/mail/root', [/^\/etc\/cron\.daily\/aide$/m, /^COMMAND=update$/m, /^Subject: Daily AIDE report for srv-tilleuls/m, /: \/etc\/hosts$/m]),
-  linux('ch34-hosts', 'SRV-TILLEULS', "sed -i '/mises-a-jour/d' /etc/hosts\naide --update --config=/etc/aide/aide.conf > /dev/null\ncp /var/lib/aide/aide.db.new /var/lib/aide/aide.db\nsha256sum /var/lib/aide/aide.db", [/^[0-9a-f]{64} +\/var\/lib\/aide\/aide\.db$/m], { capture: { EMPREINTE: /^([0-9a-f]{64}) / } }),
-  linux('ch34-code', 'PC-ADMIN', 'oathtool --totp -b $SECRET', [/^\d{6}$/m], { capture: { CODE_AIDE: /^(\d{6})$/m }, advanceMs: 120_000 }),
-  linuxAs('user', 'ch34-coffre', 'PORTABLE-CAMILLE', `ssh sauvegarde 'echo "$EMPREINTE  /var/lib/aide/aide.db" > empreinte-aide.txt; cat empreinte-aide.txt'`, [/^[0-9a-f]{64} {2}\/var\/lib\/aide\/aide\.db$/m], { typed: '$CODE_AIDE' }),
+  linux('ch35-init', 'SRV-TILLEULS', 'aideinit -y -f | head -n 7\nls -l /var/lib/aide', [/^Running aide --init\.\.\.$/m, /aide\.db$/m, /aide\.db\.new$/m]),
+  linux('ch35-premier', 'SRV-TILLEULS', "aide --check --config=/etc/aide/aide.conf | sed -n '1,18p'", [/found differences between database and filesystem/, /^f\+{17}: \/var\/lib\/aide\/aide\.db$/m]),
+  linux('ch35-calme', 'SRV-TILLEULS', "aideinit -y -f > /dev/null\naide --check --config=/etc/aide/aide.conf | sed -n '1,8p'", [/found NO differences between database and filesystem/]),
+  linux('ch35-intrus', 'SRV-TILLEULS', "cp /bin/bash /usr/local/bin/.maj\nchmod 4755 /usr/local/bin/.maj\nsed -i 's/^PasswordAuthentication no/PasswordAuthentication yes/' /etc/ssh/sshd_config.d/10-tilleuls.conf\naide --check --config=/etc/aide/aide.conf | sed -n '1,42p'", [/^f\+{17}: \/usr\/local\/bin\/\.maj$/m, /: \/etc\/ssh\/sshd_config\.d\/10-tilleuls\.conf$/m]),
+  linux('ch35-nettoyer', 'SRV-TILLEULS', "rm /usr/local/bin/.maj\nsed -i 's/^PasswordAuthentication yes/PasswordAuthentication no/' /etc/ssh/sshd_config.d/10-tilleuls.conf\naide --check --config=/etc/aide/aide.conf | sed -n '1,26p'", [/^f =\.\.\.\. mci\.\.\.\. \. : \/etc\/ssh\/sshd_config\.d\/10-tilleuls\.conf$/m]),
+  linux('ch35-accepter', 'SRV-TILLEULS', 'aide --update --config=/etc/aide/aide.conf > /dev/null\ncp /var/lib/aide/aide.db.new /var/lib/aide/aide.db\naide --check --config=/etc/aide/aide.conf > /dev/null; echo "code $?"', [/^code 0$/m]),
+  linux('ch35-quotidien', 'SRV-TILLEULS', 'run-parts --test /etc/cron.daily\ngrep -E "^(MAILTO|COMMAND|COPYNEWDB)" /etc/default/aide\necho "203.0.113.66 mises-a-jour" >> /etc/hosts\n/etc/cron.daily/aide\ngrep -E "^(Subject|AIDE found|f )" /var/mail/root', [/^\/etc\/cron\.daily\/aide$/m, /^COMMAND=update$/m, /^Subject: Daily AIDE report for srv-tilleuls/m, /: \/etc\/hosts$/m]),
+  linux('ch35-hosts', 'SRV-TILLEULS', "sed -i '/mises-a-jour/d' /etc/hosts\naide --update --config=/etc/aide/aide.conf > /dev/null\ncp /var/lib/aide/aide.db.new /var/lib/aide/aide.db\nsha256sum /var/lib/aide/aide.db", [/^[0-9a-f]{64} +\/var\/lib\/aide\/aide\.db$/m], { capture: { EMPREINTE: /^([0-9a-f]{64}) / } }),
+  linux('ch35-code', 'PC-ADMIN', 'oathtool --totp -b $SECRET', [/^\d{6}$/m], { capture: { CODE_AIDE: /^(\d{6})$/m }, advanceMs: 120_000 }),
+  linuxAs('user', 'ch35-coffre', 'PORTABLE-CAMILLE', `ssh sauvegarde 'echo "$EMPREINTE  /var/lib/aide/aide.db" > empreinte-aide.txt; cat empreinte-aide.txt'`, [/^[0-9a-f]{64} {2}\/var\/lib\/aide\/aide\.db$/m], { typed: '$CODE_AIDE' }),
 ];
 
 const THEFT_STEPS: readonly TutorialStep[] = [
-  linux('ch35-couper-tunnel', 'SRV-TILLEULS', "wg set wg0 peer '$PORTABLE' remove\nsed -i '/^\\[Peer\\]/,$d' /etc/wireguard/wg0.conf\nwg\ncat /etc/wireguard/wg0.conf | grep -c Peer", [/^0$/m], { forbids: [/^peer: /m] }),
-  linuxAs('user', 'ch35-voleur', 'PORTABLE-CAMILLE', `ping -c 2 -W 1 ${tunnel.server}`, [/100% packet loss/]),
-  linux('ch35-revoquer', 'SRV-TILLEULS', `grep camille@portable /home/camille/.ssh/authorized_keys | sed 's/^from="[^"]*" //' > /etc/ssh/cles-revoquees
+  linux('ch36-couper-tunnel', 'SRV-TILLEULS', "wg set wg0 peer '$PORTABLE' remove\nsed -i '/^\\[Peer\\]/,$d' /etc/wireguard/wg0.conf\nwg\ncat /etc/wireguard/wg0.conf | grep -c Peer", [/^0$/m], { forbids: [/^peer: /m] }),
+  linuxAs('user', 'ch36-voleur', 'PORTABLE-CAMILLE', `ping -c 2 -W 1 ${tunnel.server}`, [/100% packet loss/]),
+  linux('ch36-revoquer', 'SRV-TILLEULS', `grep camille@portable /home/camille/.ssh/authorized_keys | sed 's/^from="[^"]*" //' > /etc/ssh/cles-revoquees
 sed -i '/camille@portable$/d' /home/camille/.ssh/authorized_keys
 echo 'RevokedKeys /etc/ssh/cles-revoquees' > /etc/ssh/sshd_config.d/05-revocation.conf
 sshd -t && systemctl reload ssh
 sshd -T | grep -i revoked
 ssh-keygen -lf /etc/ssh/cles-revoquees`, [/^revokedkeys \/etc\/ssh\/cles-revoquees$/m, /^256 SHA256:\S+ camille@portable \(ED25519\)$/m]),
-  linux('ch35-revoquer-coffre', 'SRV-SAUVEGARDE', `sed -i '/camille@portable$/d' /home/camille/.ssh/authorized_keys
+  linux('ch36-revoquer-coffre', 'SRV-SAUVEGARDE', `sed -i '/camille@portable$/d' /home/camille/.ssh/authorized_keys
 wc -l < /home/camille/.ssh/authorized_keys`, [/^0$/m]),
-  linux('ch35-traces', 'SRV-TILLEULS', "grep 'Accepted' /var/log/auth.log | grep -c '10\\.8\\.0\\.2'\ngrep 'Accepted' /var/log/auth.log | tail -n 3\nlast -n 5 camille", [/from 10\.8\.0\.2 port/]),
-  linux('ch35-codes', 'SRV-TILLEULS', "rm /home/camille/.google_authenticator\nsed -i 's/ camille@10\\.8\\.0\\.2//' /etc/ssh/sshd_config.d/10-tilleuls.conf\nsshd -t && systemctl reload ssh\nufw --force delete allow in on wg0 from 10.8.0.2 to any port 22 proto tcp\nufw status", [/^Rule deleted$/m], { forbids: [/on wg0/] }),
-  linux('ch35-nginx', 'SRV-TILLEULS', `systemd-analyze security nginx.service --no-pager | tail -n 1
+  linux('ch36-traces', 'SRV-TILLEULS', "grep 'Accepted' /var/log/auth.log | grep -c '10\\.8\\.0\\.2'\ngrep 'Accepted' /var/log/auth.log | tail -n 3\nlast -n 5 camille", [/from 10\.8\.0\.2 port/]),
+  linux('ch36-codes', 'SRV-TILLEULS', "rm /home/camille/.google_authenticator\nsed -i 's/ camille@10\\.8\\.0\\.2//' /etc/ssh/sshd_config.d/10-tilleuls.conf\nsshd -t && systemctl reload ssh\nufw --force delete allow in on wg0 from 10.8.0.2 to any port 22 proto tcp\nufw status", [/^Rule deleted$/m], { forbids: [/on wg0/] }),
+  linux('ch36-nginx', 'SRV-TILLEULS', `systemd-analyze security nginx.service --no-pager | tail -n 1
 mkdir -p /etc/systemd/system/nginx.service.d
 cat > /etc/systemd/system/nginx.service.d/cage.conf <<'FIN'
 [Service]
@@ -298,10 +352,10 @@ systemctl daemon-reload
 systemctl restart nginx
 systemctl is-active nginx
 systemd-analyze security nginx.service --no-pager | tail -n 1`, [/^→ Overall exposure level for nginx\.service: 9\.6 UNSAFE/m, /^active$/m, /^→ Overall exposure level for nginx\.service: 5\.4 MEDIUM/m]),
-  linuxAs('user', 'ch35-site', 'PC-ADMIN', 'curl -sko /dev/null -w "%{http_code}\\n" https://srv-tilleuls', [/^200$/m]),
-  linux('ch35-controle', 'SRV-TILLEULS', "aide --check --config=/etc/aide/aide.conf | sed -n '/^Added entries/,/^Detailed/p'", [/nginx\.service\.d\/cage\.conf$/m, /sshd_config\.d\/05-revocation\.conf|sshd_config\.d\/10-tilleuls\.conf/]),
-  linux('ch35-repartir', 'SRV-TILLEULS', 'aide --update --config=/etc/aide/aide.conf > /dev/null\ncp /var/lib/aide/aide.db.new /var/lib/aide/aide.db\nsha256sum /var/lib/aide/aide.db', [/^[0-9a-f]{64} +\/var\/lib\/aide\/aide\.db$/m]),
-  linux('ch35-vu-du-dehors', 'PC-PIRATE', `nmap -Pn ${servers.clinic}`, [/^443\/tcp open +https$/m], { forbids: [/^22\/tcp open/m] }),
+  linuxAs('user', 'ch36-site', 'PC-ADMIN', 'curl -sko /dev/null -w "%{http_code}\\n" https://srv-tilleuls', [/^200$/m]),
+  linux('ch36-controle', 'SRV-TILLEULS', "aide --check --config=/etc/aide/aide.conf | sed -n '/^Added entries/,/^Detailed/p'", [/nginx\.service\.d\/cage\.conf$/m, /sshd_config\.d\/05-revocation\.conf|sshd_config\.d\/10-tilleuls\.conf/]),
+  linux('ch36-repartir', 'SRV-TILLEULS', 'aide --update --config=/etc/aide/aide.conf > /dev/null\ncp /var/lib/aide/aide.db.new /var/lib/aide/aide.db\nsha256sum /var/lib/aide/aide.db', [/^[0-9a-f]{64} +\/var\/lib\/aide\/aide\.db$/m]),
+  linux('ch36-vu-du-dehors', 'PC-PIRATE', `nmap -Pn ${servers.clinic}`, [/^443\/tcp open +https$/m], { forbids: [/^22\/tcp open/m] }),
 ];
 
-export const PART_NINE_STEPS: readonly TutorialStep[] = [...VPN_STEPS, ...BASTION_STEPS, ...CODE_STEPS, ...SERVICE_STEPS, ...INTEGRITY_STEPS, ...THEFT_STEPS];
+export const PART_NINE_STEPS: readonly TutorialStep[] = [...VPN_STEPS, ...BASTION_STEPS, ...CODE_STEPS, ...SERVICE_STEPS, ...FENCE_STEPS, ...INTEGRITY_STEPS, ...THEFT_STEPS];

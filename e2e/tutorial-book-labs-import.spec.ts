@@ -159,9 +159,9 @@ test('30-teletravail.json (Linux security book, start of part 8) opens through t
   expect(opened.pageErrors).toEqual([]);
 });
 
-const LINUX_SECURITY_STOLEN_LAPTOP_LAB = join(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros/labs/35-portable-vole.json');
+const LINUX_SECURITY_STOLEN_LAPTOP_LAB = join(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros/labs/36-portable-vole.json');
 
-test('35-portable-vole.json (Linux security book, the last practical) opens through the Import button, every device and cable, with the tunnel up and AIDE finding its files as it left them', async ({ page }) => {
+test('36-portable-vole.json (Linux security book, the last practical) opens through the Import button, every device and cable, with the tunnel up and AIDE finding its files as it left them', async ({ page }) => {
   const opened = await openLabThroughImportButton(page, LINUX_SECURITY_STOLEN_LAPTOP_LAB);
   expect(opened.missingCables).toEqual([]);
   expect(opened.cables).toBe(opened.expectedCables);

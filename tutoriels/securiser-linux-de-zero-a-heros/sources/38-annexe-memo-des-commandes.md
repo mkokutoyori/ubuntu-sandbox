@@ -72,13 +72,16 @@ Toutes les commandes du cours qui servent au quotidien, avec le chapitre où ell
 |----------|----------|-----|
 | fabriquer une paire de clés WireGuard | `wg genkey \| tee cle \| wg pubkey > cle.pub` | 30 |
 | monter, voir, démonter le tunnel | `wg-quick up wg0`, `wg`, `wg-quick down wg0` | 30 |
-| couper un appareil tout de suite | `wg set wg0 peer CLÉ remove` | 35 |
+| couper un appareil tout de suite | `wg set wg0 peer CLÉ remove` | 36 |
 | passer par un bastion | `ssh -J nom@bastion nom@interne` | 31 |
 | créer un secret pour les codes | `google-authenticator` | 32 |
-| interdire une clé pour toujours | `RevokedKeys fichier` dans `sshd_config` | 35 |
+| interdire une clé pour toujours | `RevokedKeys fichier` dans `sshd_config` | 36 |
 | noter les dégâts possibles d'un service | `systemd-analyze security nom` | 33 |
 | voir les minuteries et leur prochain passage | `systemctl list-timers` | 33 |
-| comparer les fichiers avec la photo de référence | `aide --check --config=/etc/aide/aide.conf` | 34 |
+| voir les profils AppArmor chargés | `aa-status` | 34 |
+| charger un profil, ou le recharger | `apparmor_parser -r /etc/apparmor.d/nom` | 34 |
+| savoir ce qu'AppArmor a refusé | `grep 'apparmor="DENIED"' /var/log/audit/audit.log` | 34 |
+| comparer les fichiers avec la photo de référence | `aide --check --config=/etc/aide/aide.conf` | 35 |
 
 ### Quand rien ne va plus
 

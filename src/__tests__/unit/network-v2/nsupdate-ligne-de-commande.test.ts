@@ -167,6 +167,6 @@ describe('nsupdate signe quand on lui donne une cle', () => {
     const { poste } = labo();
     await taper(poste, 'sudo rm /usr/bin/nsupdate');
     expect(await taper(poste, `printf '${AJOUT}' | nsupdate`))
-      .toContain('No such file or directory');
+      .toContain('nsupdate: command not found');
   });
 });
