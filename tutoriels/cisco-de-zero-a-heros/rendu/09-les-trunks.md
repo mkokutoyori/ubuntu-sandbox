@@ -43,7 +43,7 @@ SW-COEUR(config-vlan)#interface FastEthernet0/1
 SW-COEUR(config-if)#switchport mode access
 SW-COEUR(config-if)#switchport access vlan 50
 SW-COEUR(config-if)#end
-*Jan  4 07:30:26.339: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:26.239: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -58,7 +58,7 @@ SW-ACCUEIL(config-vlan)#name ADMIN
 SW-ACCUEIL(config-vlan)#vlan 999
 SW-ACCUEIL(config-vlan)#name PARKING
 SW-ACCUEIL(config-vlan)#end
-*Jan  4 07:30:26.339: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:26.239: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -73,7 +73,7 @@ SW-ATELIER(config-vlan)#name SERVEURS
 SW-ATELIER(config-vlan)#vlan 999
 SW-ATELIER(config-vlan)#name PARKING
 SW-ATELIER(config-vlan)#end
-*Jan  4 07:30:26.339: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:26.239: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ::: info
@@ -90,10 +90,10 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-COEUR(config)#interface vlan 99
 SW-COEUR(config-if)#ip address 10.1.99.1 255.255.255.0
 SW-COEUR(config-if)#no shutdown
-*Jan  4 07:30:26.339: %LINK-3-UPDOWN: Interface Vlan99, changed state to up
-*Jan  4 07:30:26.339: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan99, changed state to up
+*Jan  4 07:30:26.239: %LINK-3-UPDOWN: Interface Vlan99, changed state to up
+*Jan  4 07:30:26.239: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan99, changed state to up
 SW-COEUR(config-if)#end
-*Jan  4 07:30:26.339: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:26.239: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -102,10 +102,10 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-ACCUEIL(config)#interface vlan 99
 SW-ACCUEIL(config-if)#ip address 10.1.99.3 255.255.255.0
 SW-ACCUEIL(config-if)#no shutdown
-*Jan  4 07:30:26.339: %LINK-3-UPDOWN: Interface Vlan99, changed state to up
-*Jan  4 07:30:26.339: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan99, changed state to up
+*Jan  4 07:30:26.239: %LINK-3-UPDOWN: Interface Vlan99, changed state to up
+*Jan  4 07:30:26.239: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan99, changed state to up
 SW-ACCUEIL(config-if)#end
-*Jan  4 07:30:26.339: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:26.239: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -114,10 +114,10 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-ATELIER(config)#interface vlan 99
 SW-ATELIER(config-if)#ip address 10.1.99.4 255.255.255.0
 SW-ATELIER(config-if)#no shutdown
-*Jan  4 07:30:26.339: %LINK-3-UPDOWN: Interface Vlan99, changed state to up
-*Jan  4 07:30:26.339: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan99, changed state to up
+*Jan  4 07:30:26.239: %LINK-3-UPDOWN: Interface Vlan99, changed state to up
+*Jan  4 07:30:26.239: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan99, changed state to up
 SW-ATELIER(config-if)#end
-*Jan  4 07:30:26.339: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:26.239: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Et déménageons votre poste. Sur `PC-RESEAU`, l'adresse est écrite dans un fichier ; on y remplace l'ancienne par la nouvelle, puis on l'applique :
@@ -158,7 +158,7 @@ SW-COEUR(config-if-range)#switchport trunk native vlan 999
 SW-COEUR(config-if-range)#switchport trunk allowed vlan 10,20,40,50,99
 SW-COEUR(config-if-range)#switchport mode trunk
 SW-COEUR(config-if-range)#end
-*Jan  4 07:30:31.339: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:31.239: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Quatre lignes, dans un ordre qui a son importance :
@@ -184,7 +184,7 @@ SW-ACCUEIL(config-if)#switchport trunk native vlan 999
 SW-ACCUEIL(config-if)#switchport trunk allowed vlan 10,20,40,50,99
 SW-ACCUEIL(config-if)#switchport mode trunk
 SW-ACCUEIL(config-if)#end
-*Jan  4 07:30:31.339: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:31.239: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -196,7 +196,7 @@ SW-ATELIER(config-if-range)#switchport trunk native vlan 999
 SW-ATELIER(config-if-range)#switchport trunk allowed vlan 10,20,40,50,99
 SW-ATELIER(config-if-range)#switchport mode trunk
 SW-ATELIER(config-if-range)#end
-*Jan  4 07:30:31.339: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:31.239: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Deuxième manche :

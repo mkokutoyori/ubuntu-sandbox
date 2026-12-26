@@ -81,7 +81,7 @@ rtt min/avg/max/mdev = 0.048/0.048/0.048/0.000 ms
 R-ORVALLE#show policy-map type inspect zone-pair sessions | include Established Sessions|Session [0-9]
         Number of Established Sessions = 2
         Established Sessions
-        Session 0000001 (10.1.99.10:55076)=>(198.51.100.10:80) tcp SIS_CLOSING
+        Session 0000001 (10.1.99.10:52562)=>(198.51.100.10:80) tcp SIS_CLOSING
         Session 0000002 (10.1.99.10:2)=>(198.51.100.10:2) icmp SIS_OPEN
 ```
 

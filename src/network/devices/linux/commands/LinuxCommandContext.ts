@@ -78,6 +78,7 @@ export interface LinuxCommandContext {
 
   /** ISC DHCP server co-located with this machine (dhcpd). */
   readonly dhcpd?: LinuxDhcpdService;
+  readonly dnsmasq?: import('../dnsmasq/DnsmasqDaemon').DnsmasqDaemon;
   readonly dhcpd6?: LinuxDhcpd6Service;
 
   /** XFRM SAD/SPD context for `ip xfrm` commands. */

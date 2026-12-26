@@ -77,7 +77,7 @@ describe('la table d\'adresses MAC est VISIBLE', () => {
     const header = lines.find(l => l.startsWith('Vlan'))!;
     const rule = lines[lines.indexOf(header) + 1];
     expect(header).toMatch(/^Vlan {4}Mac Address +Type +Ports$/);
-    expect(rule).toMatch(/^-{4} {4}-{14} {4}-+ {4}-+$/);
+    expect(rule).toBe('----    -----------       --------    -----');
     expect(vue).toMatch(/\n +\d+ {4}[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4} {4}DYNAMIC +\S+/);
     expect(vue).toContain('DYNAMIC');
     expect(vue).toContain('Total Mac Addresses for this criterion:');

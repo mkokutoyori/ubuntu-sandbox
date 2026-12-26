@@ -21,12 +21,12 @@ SW-COEUR(config-if-range)#switchport access vlan 100
 SW-COEUR(config-if-range)#interface vlan 100
 SW-COEUR(config-if)#ip address 10.1.100.1 255.255.255.248
 SW-COEUR(config-if)#no shutdown
-*Jan  4 07:34:46.511: %LINK-3-UPDOWN: Interface Vlan100, changed state to up
-*Jan  4 07:34:46.511: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan100, changed state to up
+*Jan  4 07:34:46.411: %LINK-3-UPDOWN: Interface Vlan100, changed state to up
+*Jan  4 07:34:46.411: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan100, changed state to up
 SW-COEUR(config-if)#exit
 SW-COEUR(config)#ip route 0.0.0.0 0.0.0.0 10.1.100.2
 SW-COEUR(config)#end
-*Jan  4 07:34:46.511: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:34:46.411: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -38,7 +38,7 @@ R-ORVALLE(config-if)#ip address 10.1.100.2 255.255.255.248
 R-ORVALLE(config-if)#exit
 R-ORVALLE(config)#ip route 10.1.0.0 255.255.0.0 10.1.100.1
 R-ORVALLE(config)#end
-*Jan  4 07:34:46.511: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:34:46.411: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Prenez le temps de lire les deux routes, elles se répondent :
@@ -74,9 +74,9 @@ R-ORVALLE(config)#interface GigabitEthernet0/2
 R-ORVALLE(config-if)#description Fibre vers les Reserves
 R-ORVALLE(config-if)#ip address 10.0.0.1 255.255.255.252
 R-ORVALLE(config-if)#no shutdown
-*Jan  4 07:35:53.618: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
+*Jan  4 07:35:53.518: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
 R-ORVALLE(config-if)#end
-*Jan  4 07:35:53.618: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:35:53.518: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -87,10 +87,10 @@ R-RESERVES(config)#interface GigabitEthernet0/2
 R-RESERVES(config-if)#description Fibre vers le musee
 R-RESERVES(config-if)#ip address 10.0.0.2 255.255.255.252
 R-RESERVES(config-if)#no shutdown
-*Jan  4 07:35:53.618: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to up
-*Jan  4 07:35:53.618: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/2, changed state to up
+*Jan  4 07:35:53.518: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to up
+*Jan  4 07:35:53.518: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/2, changed state to up
 R-RESERVES(config-if)#end
-*Jan  4 07:35:53.618: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:35:53.518: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Côté musée, l'interface est restée `down` : l'autre bout était encore éteint. Côté Réserves, elle s'allume, et les deux se voient. Le voyant est vert, pour la première fois en deux ans.
@@ -136,7 +136,7 @@ R-ORVALLE(config-router)#no passive-interface GigabitEthernet0/2
 R-ORVALLE(config-router)#network 10.1.100.0 0.0.0.7 area 0
 R-ORVALLE(config-router)#network 10.0.0.0 0.0.0.3 area 0
 R-ORVALLE(config-router)#end
-*Jan  4 07:35:55.119: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:35:55.019: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 - `router ospf 1` : le `1` est un numéro local, il n'a pas à être le même en face ;
@@ -163,10 +163,10 @@ R-RESERVES(config)#router ospf 1
 R-RESERVES(config-router)#router-id 3.3.3.3
 R-RESERVES(config-router)#passive-interface GigabitEthernet0/1
 R-RESERVES(config-router)#network 10.0.0.0 0.0.0.3 area 0
-*Jan  4 07:35:55.119: %OSPF-5-ADJCHG: Process 1, Nbr 1.1.1.1 on GigabitEthernet0/2 from LOADING to FULL, Loading Done
+*Jan  4 07:35:55.019: %OSPF-5-ADJCHG: Process 1, Nbr 1.1.1.1 on GigabitEthernet0/2 from LOADING to FULL, Loading Done
 R-RESERVES(config-router)#network 10.2.0.0 0.0.0.255 area 0
 R-RESERVES(config-router)#end
-*Jan  4 07:35:55.119: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:35:55.019: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 `from LOADING to FULL` : les deux routeurs ont fini d'échanger leurs descriptions. Ils ont désormais la **même carte**.
@@ -233,7 +233,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#router ospf 1
 R-ORVALLE(config-router)#redistribute static subnets
 R-ORVALLE(config-router)#end
-*Jan  4 07:35:55.119: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:35:55.019: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -277,11 +277,11 @@ R-RESERVES#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-RESERVES(config)#interface GigabitEthernet0/2
 R-RESERVES(config-if)#shutdown
-*Jan  4 07:35:55.119: %OSPF-5-ADJCHG: Process 1, Nbr 1.1.1.1 on GigabitEthernet0/2 from FULL to DOWN, Neighbor Down: Interface down or detached
-*Jan  4 07:35:55.119: %LINK-5-CHANGED: Interface GigabitEthernet0/2, changed state to administratively down
-*Jan  4 07:35:55.119: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/2, changed state to down
+*Jan  4 07:35:55.019: %OSPF-5-ADJCHG: Process 1, Nbr 1.1.1.1 on GigabitEthernet0/2 from FULL to DOWN, Neighbor Down: Interface down or detached
+*Jan  4 07:35:55.019: %LINK-5-CHANGED: Interface GigabitEthernet0/2, changed state to administratively down
+*Jan  4 07:35:55.019: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/2, changed state to down
 R-RESERVES(config-if)#end
-*Jan  4 07:35:55.119: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:35:55.019: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 `from FULL to DOWN`. Et au musée, à l'instant même :
@@ -300,11 +300,11 @@ R-RESERVES#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-RESERVES(config)#interface GigabitEthernet0/2
 R-RESERVES(config-if)#no shutdown
-*Jan  4 07:35:55.119: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to up
-*Jan  4 07:35:55.119: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/2, changed state to up
-*Jan  4 07:35:55.119: %OSPF-5-ADJCHG: Process 1, Nbr 1.1.1.1 on GigabitEthernet0/2 from LOADING to FULL, Loading Done
+*Jan  4 07:35:55.019: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to up
+*Jan  4 07:35:55.019: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/2, changed state to up
+*Jan  4 07:35:55.019: %OSPF-5-ADJCHG: Process 1, Nbr 1.1.1.1 on GigabitEthernet0/2 from LOADING to FULL, Loading Done
 R-RESERVES(config-if)#end
-*Jan  4 07:35:55.119: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:35:55.019: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ::: error

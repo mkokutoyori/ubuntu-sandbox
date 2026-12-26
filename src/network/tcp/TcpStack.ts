@@ -1485,6 +1485,7 @@ export class TcpStack {
   openForLaterDial(remoteIp: string, remotePort: number, opts: Pick<TcpExchangeOptions, 'halfOpen' | 'keepHalfOpen'> = {}): TcpOpenAttempt {
     const attempt = this.open(remoteIp, remotePort, opts);
     const { socket } = attempt;
+    if (socket !== null && socket.closed && !socket.hasUnreadData) return { outcome: 'refused', socket: null };
     if (socket !== null) {
       const key = `${remoteIp}|${remotePort}`;
       this.heldConnections.get(key)?.close();
