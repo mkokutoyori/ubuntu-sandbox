@@ -2368,7 +2368,7 @@ export abstract class LinuxMachine extends EndHost
     this.executor.serviceMgr.registerConfigCheck('vsftpd', () => {
       const loaded = this.vsftpdService?.loadSettings();
       if (loaded && loaded.ok === false) return isVsftpdOops(loaded.error) ? { ok: false, mainExit: VSFTPD_DIED } : { ok: false, error: loaded.error, verbatim: true };
-      if (loaded) this.executor.serviceMgr.registerServiceListener('vsftpd', { processName: 'vsftpd', sockets: [vsftpdSocket(loaded.settings)] });
+      if (loaded?.ok === true) this.executor.serviceMgr.registerServiceListener('vsftpd', { processName: 'vsftpd', sockets: [vsftpdSocket(loaded.settings)] });
       return { ok: true };
     });
     this.executor.registerServiceSocketServer('nginx', this.nginxService);

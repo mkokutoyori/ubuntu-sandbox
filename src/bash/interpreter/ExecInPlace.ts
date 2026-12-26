@@ -51,7 +51,7 @@ export function subshellTail(body: CommandList): InPlaceTail | null {
 export const EXEC_OPTIONS = 'cla:';
 
 export function argumentZeroOfExec(options: readonly ParsedOption[], name: string): string | null {
-  const given = options.findLast(({ letter }) => letter === 'a')?.argument ?? null;
+  const given = options.filter(({ letter }) => letter === 'a').pop()?.argument ?? null;
   return options.some(({ letter }) => letter === 'l') ? `-${given ?? name}` : given;
 }
 

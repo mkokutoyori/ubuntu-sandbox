@@ -33,7 +33,7 @@ export const VRP_SSH: SshDialect = {
 };
 
 const SAYS: Readonly<Record<
-  Exclude<TcpWireOutcome, 'open'>, keyof SshDialect
+  Exclude<TcpWireOutcome, 'open'>, Exclude<keyof SshDialect, 'unresolved'>
 >> = {
   refused: 'refused',
   timeout: 'timedOut',
