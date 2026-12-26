@@ -1444,7 +1444,12 @@ export class PSRuntime {
       else env.update(name, val);
     };
 
-    if (node.operator === '=') { const stored = constrained(rhs); writeVar(varName, stored); return stored; }
+    if (node.operator === '=') {
+      const stored = constrained(rhs);
+      if ((stored === null || stored === undefined) && scope !== 'env' && this.producedNothing(node.value, env)) this.scopeOf(target, env).setEmptyResult(varName);
+      else writeVar(varName, stored);
+      return stored;
+    }
 
     const readCurrent = (): PSValue => {
       if (scope === 'env') return this.providers.environment?.get(varName) ?? '';
@@ -1456,6 +1461,30 @@ export class PSRuntime {
     const result = constrained(this.applyCompound(node.operator, current, rhs));
     updateVar(varName, result);
     return node.postfix === true ? current : result;
+  }
+
+  private scopeOf(variable: PSVariableExpression, env: PSEnvironment): PSEnvironment {
+    if (variable.scope === 'global' || variable.scope === 'using') return env.root();
+    return variable.scope === 'script' ? env.scriptScope() : env;
+  }
+
+  private producedNothing(source: PSExpression, env: PSEnvironment): boolean {
+    switch (source.type as PSExpression['type'] | 'StatementExpression') {
+      case 'VariableExpression': {
+        const variable = source as PSVariableExpression;
+        return variable.scope !== 'env' && this.scopeOf(variable, env).holdsEmptyResult(variable.varName ?? variable.name);
+      }
+      case 'MemberExpression': return this.memberEnumerationEmpty;
+      case 'SubExpression':
+      case 'StatementExpression': return true;
+      case 'PipelineExpression': {
+        const commands = (source as PSPipelineExpression).pipeline.commands;
+        const last = commands[commands.length - 1];
+        if (commands.length === 1 && this.isPureExpression((source as PSPipelineExpression).pipeline)) return this.producedNothing(last.name, env);
+        return !this.lastBlockReturnedNull || this.registry.resolve(this.resolveCommandName(last.name, env).toLowerCase()) !== undefined;
+      }
+      default: return false;
+    }
   }
 
   private destructure(targets: PSVariableExpression[], value: PSValue, env: PSEnvironment): PSValue {
@@ -1807,6 +1836,13 @@ export class PSRuntime {
     return captured.length === 1 ? captured[0] : captured;
   }
 
+  private lastBlockReturnedNull = false;
+
+  private returnedFromBlock(captured: PSValue[]): PSValue {
+    this.lastBlockReturnedNull = captured.length === 1 && (captured[0] === null || captured[0] === undefined);
+    return this.aggregateCaptured(captured);
+  }
+
   /**
    * A `.ps1` invoked as a command. This is where `exit` stops: it ends
    * the script and sets $LASTEXITCODE, and the caller carries on — which
@@ -1888,12 +1924,11 @@ export class PSRuntime {
         if (block.beginBlock || block.processBlock || block.endBlock || block.cleanBlock) {
           const items = inputItems ?? (pipelineInput !== undefined && pipelineInput !== null ? [pipelineInput] : []);
           const standalone = pipelineInput === undefined && inputItems === undefined;
-          return this.aggregateCaptured(this.runNamedBlocks(block, childEnv, items, standalone, false, null, []));
+          return this.returnedFromBlock(this.runNamedBlocks(block, childEnv, items, standalone, false, null, []));
         }
-        if (block.body) return this.aggregateCaptured(this.runBlockCapture(block.body, childEnv, captured));
-        return null;
+        return this.returnedFromBlock(block.body ? this.runBlockCapture(block.body, childEnv, captured) : []);
       } catch (e) {
-        if (e instanceof ReturnSignal) return this.aggregateCaptured([...(captured ?? []), ...this.returnedValues(e)]);
+        if (e instanceof ReturnSignal) return this.returnedFromBlock([...(captured ?? []), ...this.returnedValues(e)]);
         throw e;
       }
     });
@@ -2286,7 +2321,7 @@ export class PSRuntime {
       const val = this.execStatement(stmt, env);
       if (Array.isArray(val)) result.push(...val);
       else if (val !== null && val !== undefined) result.push(val);
-      else if (!this.memberEnumerationEmpty) result.push(null);
+      else if (!this.memberEnumerationEmpty && !this.producedNothing((stmt as PSPipelineStatement).pipeline.commands[0].name, env)) result.push(null);
     }
     return result;
   }
