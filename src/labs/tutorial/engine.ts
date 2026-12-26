@@ -348,7 +348,7 @@ export async function runTutorial(given: ReadonlyMap<string, Equipment>, steps: 
         (device as unknown as { setCurrentUser?(name: string): void }).setCurrentUser?.(user);
         loggedOn.set(step.device, user);
       }
-      const runner = powershellOf(powershells, step.device, devices.get(step.device) as Equipment);
+      const runner = powershellOf(powershells, key, devices.get(step.device) as Equipment);
       const keyboard = device as unknown as { setTypedInput?(text: string | undefined): void };
       for (const single of commands) {
         const prompt = runner.prompt();

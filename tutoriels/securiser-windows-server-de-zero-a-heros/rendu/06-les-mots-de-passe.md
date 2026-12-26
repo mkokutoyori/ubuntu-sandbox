@@ -94,7 +94,7 @@ La **complexité**, telle que Windows la définit, exige :
 - que le mot de passe ne contienne ni le **nom du compte**, ni un morceau de trois lettres ou plus du **nom complet** de la personne.
 
 ::: remember
-La longueur protège plus que la complexité. La recommandation actuelle de l'ANSSI comme du NIST : des mots de passe **longs** (12 caractères au minimum, 14 et plus pour les administrateurs), **uniques** (jamais réutilisés ailleurs), et des **phrases de passe** plutôt que des mots tordus.
+La longueur protège plus que la complexité. La recommandation actuelle de l'ANSSI, l'agence française chargée de la sécurité informatique, comme du NIST, l'organisme américain qui publie les normes : des mots de passe **longs** (12 caractères au minimum, 14 et plus pour les administrateurs), **uniques** (jamais réutilisés ailleurs), et des **phrases de passe** plutôt que des mots tordus.
 :::
 
 ### Imposer les règles
@@ -150,7 +150,7 @@ PS C:\> net user paul Le-chat-de-Marie-dort!
 The command completed successfully.
 ```
 
-Refusé : trop court, et pas assez varié. Même un mot de passe long contenant le nom de la personne est refusé, puisqu'il contient `Paul`. Une vraie phrase de passe, en revanche, passe sans difficulté. Profitons-en pour changer **tous** les mots de passe du serveur, à commencer par celui qui a causé la perte du cabinet :
+Refusé : dix caractères, c'est trop court. Même un mot de passe long contenant le nom de la personne est refusé, puisqu'il contient `Paul`. Une vraie phrase de passe, en revanche, passe sans difficulté. Profitons-en pour changer **tous** les mots de passe du serveur, à commencer par celui qui a causé la perte du cabinet :
 
 ```powershell
 PS C:\> Set-LocalUser -Name marie -Password (ConvertTo-SecureString "Trois-cafes-sans-sucre!" -AsPlainText -Force)
@@ -259,7 +259,7 @@ PS C:\> net user marie | Select-String "Account active"
 Account active               Yes
 ```
 
-En cas d'urgence, un administrateur peut aussi déverrouiller un compte immédiatement avec `net user marie /active:yes`. Mais la vraie solution contre l'attaquant est ailleurs : ne pas exposer le partage de fichiers à Internet. C'est le travail du pare-feu, dans la partie 4.
+En cas d'urgence, un administrateur peut aussi déverrouiller un compte immédiatement avec `net user marie /active:yes`. Mais la vraie solution contre l'attaquant est ailleurs : ne pas exposer le partage de fichiers à Internet. C'est le travail du pare-feu, au chapitre 16.
 
 ::: summary
 - Windows ne garde pas les mots de passe, mais leur **empreinte** (hash NT) ; un attaquant procède par **essais**, en ligne ou hors ligne.
