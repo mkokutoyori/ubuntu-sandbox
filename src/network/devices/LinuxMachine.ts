@@ -4376,7 +4376,7 @@ export abstract class LinuxMachine extends EndHost
 
   private logInAgain(session: LinuxShellSession): void {
     const login = this.loginFactsOf(session.loginUser);
-    const process = this.spawnLoginShell(login, INIT_PID, session.tty, login.home);
+    const process = this.spawnUserShell(login, INIT_PID, session.tty, login.home, session.inWindow);
     session.loginAgain({ ...login, shellPid: process.pid, cwd: login.home, env: this.loginEnvironment(login, session.env.has('DISPLAY')) });
     session.greeting = this.sessionSwap.withinSync(session, () => this.executor.startLoginShell(login.shell) + this.executor.runPromptCommands());
   }
@@ -4401,9 +4401,9 @@ export abstract class LinuxMachine extends EndHost
     return env;
   }
 
-  private spawnLoginShell(login: LoginFacts, ppid: number, tty: string, cwd: string): LinuxProcess {
+  private spawnUserShell(login: LoginFacts, ppid: number, tty: string, cwd: string, inWindow: boolean): LinuxProcess {
     return this.executor.processMgr.spawn({
-      command: '-bash', exe: STANDARD_BIN_PATHS.bash, user: login.user, uid: login.uid, gid: login.gid, ppid, tty, cwd,
+      command: inWindow ? 'bash' : '-bash', exe: STANDARD_BIN_PATHS.bash, user: login.user, uid: login.uid, gid: login.gid, ppid, tty, cwd,
     });
   }
 
@@ -7395,7 +7395,8 @@ export abstract class LinuxMachine extends EndHost
     const env = init?.env === undefined ? this.loginEnvironment(login, init?.onDesktop === true) : new Map(init.env);
     const tty = init?.terminal === false ? NO_TERMINAL : this.tty.allocate();
     const ppid = init?.parentPid ?? INIT_PID;
-    const proc = this.spawnLoginShell(login, ppid, tty, cwd);
+    const inWindow = init?.onDesktop === true && !this.executor.isServer;
+    const proc = this.spawnUserShell(login, ppid, tty, cwd, inWindow);
     if (init?.limits !== undefined) proc.rlimits = copyRlimits(init.limits);
 
     const client = IPAddress.tryParse(init?.clientIp ?? '');
@@ -7412,6 +7413,7 @@ export abstract class LinuxMachine extends EndHost
       shellPpid: ppid,
       readsTerminal: init?.readsTerminal,
       loginShell: init?.remoteCommand !== true,
+      inWindow,
     });
     for (const [name, value] of init?.environment ?? []) session.env.set(name, value);
     this.shellSessions.set(session.id, session);

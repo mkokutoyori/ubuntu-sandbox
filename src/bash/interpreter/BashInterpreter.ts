@@ -62,6 +62,7 @@ import { parseDeclarationFlags } from '@/bash/runtime/Declare';
 import type { DeclarationCommand } from '@/bash/runtime/Declare';
 import { RedirectWriteError } from './RedirectWriteError';
 import {
+  argumentZeroOfExec,
   EXEC_OPTIONS, fullPathname, lastUnitTail, loneInputFile, soleCommandTail, subshellTail, TRAPS_KEEPING_EXEC_IN_PLACE, withoutOperands, type InPlaceTail,
 } from './ExecInPlace';
 import { internalGetopt } from '@/bash/runtime/InternalGetopt';
@@ -78,7 +79,7 @@ import { runMapfile } from '@/bash/runtime/MapfileBuiltin';
 import { parseKill } from '@/bash/runtime/KillBuiltin';
 import { runHash } from '@/bash/runtime/HashBuiltin';
 
-import { ShellMemory, type OutputConsole, type Sink } from '@/bash/runtime/ShellMemory';
+import { ShellMemory, spokenShellName, type OutputConsole, type Sink } from '@/bash/runtime/ShellMemory';
 import { BASH_DEFAULT_PATH, shellLevel } from '@/bash/runtime/ShellInvocation';
 import { SHELL_CATALOG } from '@/network/devices/linux/resolve/ShellCatalog';
 import { CONFSTR_CS_PATH } from '@/network/devices/linux/commands/system/Getconf';
@@ -199,6 +200,7 @@ export interface IOContext {
   physicalPath?(path: string): string | null;
   openRefusal?(path: string, access: FileAccess): string | null;
   tellTestFacts?(facts: TestFacts): void;
+  nameNextImage?(argumentZero: string): void;
   openPipe?(fd: number, content: string): (() => void) | null;
   /** Check if a path exists and its type. Returns null if not found. */
   stat?(path: string): { type: 'file' | 'directory'; executable?: boolean; regular?: boolean } | null;
@@ -1005,9 +1007,8 @@ export class BashInterpreter {
       if (evaluated && !this.interactive) throw new ExitSignal(2);
       return;
     }
-    for (const diagnostic of failure.diagnostics) {
-      this.log.write(2, `${label}: line ${diagnostic.line}: ${diagnostic.text}\n`, 'never');
-    }
+    if (this.interactive) this.log.write(2, `${this.interactiveShellName()}: ${failure.diagnostics[0]?.text}\n`, 'never');
+    else for (const diagnostic of failure.diagnostics) this.log.write(2, `${label}: line ${diagnostic.line}: ${diagnostic.text}\n`, 'never');
     this.env.lastExitCode = 2;
   }
 
@@ -1064,7 +1065,7 @@ export class BashInterpreter {
       const nextStart = node.commands[index + 1]?.position?.line ?? Infinity;
       for (const warning of warnings) {
         if (warning.line >= (andOr.position?.line ?? 0) && warning.line < nextStart) {
-          this.log.write(2, `${this.env.get('0') ?? 'bash'}: line ${warning.reportedLine}: ${warning.text}\n`, 'never');
+          this.log.write(2, `${this.interactive ? `${this.interactiveShellName()}: ` : `${this.env.get('0') ?? 'bash'}: line ${warning.reportedLine}: `}${warning.text}\n`, 'never');
         }
       }
       if ((andOr.position?.line ?? Infinity) <= abortedLine) continue;
@@ -1929,29 +1930,30 @@ export class BashInterpreter {
     }
     if (this.refusesOptions(cmdName, args.slice(1))) return undefined;
 
-    if (cmdName === 'eval') {
+    const builtin = this.env.isBuiltinDisabled(cmdName) ? null : cmdName;
+    if (builtin === 'eval') {
       yield* this.evaluateWords(args.slice(1));
       return undefined;
     }
 
-    if ((cmdName === 'source' && !this.dashDiagnostics) || cmdName === '.') {
-      yield* this.sourceWords(cmdName, args.slice(1));
+    if ((builtin === 'source' && !this.dashDiagnostics) || builtin === '.') {
+      yield* this.sourceWords(builtin, args.slice(1));
       return undefined;
     }
 
-    if (cmdName === 'command') {
+    if (builtin === 'command') {
       yield* this.runCommandWord(args.slice(1), (this.pendingBackground || this.takesShellPlace(node)) && !this.pipelineStage);
-    } else if (cmdName === 'exec') {
+    } else if (builtin === 'exec') {
       yield* this.replaceShellWith(args.slice(1));
-    } else if (cmdName === 'wait' && !this.dashDiagnostics) {
+    } else if (builtin === 'wait' && !this.dashDiagnostics) {
       yield* this.runWait(args.slice(1));
-    } else if (cmdName === 'wait' && (yield* this.waitForJobs(args.slice(1)))) {
+    } else if (builtin === 'wait' && (yield* this.waitForJobs(args.slice(1)))) {
       return undefined;
-    } else if (cmdName === 'jobs' && !this.dashDiagnostics && builtinCall('jobs', args.slice(1)).letters.has('x')) {
+    } else if (builtin === 'jobs' && !this.dashDiagnostics && builtinCall('jobs', args.slice(1)).letters.has('x')) {
       return yield* this.runWithJobProcesses(args.slice(1), node, plan);
-    } else if (cmdName === 'builtin') {
+    } else if (builtin === 'builtin') {
       yield* this.runBuiltinWord(args.slice(1));
-    } else if (cmdName === 'hash') {
+    } else if (builtin === 'hash') {
       this.runHash(args.slice(1));
     } else if (cmdName === 'kill' && (yield* this.signalSelf(args.slice(1)))) {
       return undefined;
@@ -2148,10 +2150,14 @@ export class BashInterpreter {
   }
 
   private diagnosticPrefix(withLine = true): string {
-    if (this.interactive) return 'bash: ';
+    if (this.interactive) return `${this.interactiveShellName()}: `;
     const line = this.dashDiagnostics ? this.currentLine : `line ${this.currentLine}`;
     const source = this.diagnosticSource();
     return withLine ? `${source}: ${line}: ` : `${source}: `;
+  }
+
+  private interactiveShellName(): string {
+    return spokenShellName(this.env.get('0') ?? 'bash');
   }
 
   private locateFailure(e: unknown): void {
@@ -2520,6 +2526,8 @@ export class BashInterpreter {
     }
     const cleanEnvironment = parsed.options.some((option) => option.letter === 'c');
     this.execImage = [...command];
+    const argumentZero = argumentZeroOfExec(parsed.options, name);
+    if (argumentZero !== null) this.io?.nameNextImage?.(argumentZero);
     const status = yield* this.runFile(command, cleanEnvironment ? {} : this.externalEnvironment(name, this.childEnvironment(), {
       dropsShellLevel: this.parenSubshellDepth === 0, namesCommand: false,
     }));
@@ -3385,8 +3393,15 @@ export class BashInterpreter {
     this.functions.set(node.name, node.body);
     if (this.interactive) this.memory.functionLines.set(node.name, node.position?.line ?? this.currentLine);
     if (isFunctionExported(this.env, node.name)) exportFunction(this.env, node.name, node.body);
-    this.functionSources.set(node.name, this.runningSource ?? (this.commandSource !== 'command' && this.env.get('0') !== 'bash' ? (this.env.get('0') ?? '') : ''));
+    this.functionSources.set(node.name, this.runningSource ?? this.sourceOfTypedFunction());
     this.env.lastExitCode = 0;
+  }
+
+  private sourceOfTypedFunction(): string {
+    if (this.commandSource === 'command') return '';
+    if (this.commandSource === 'stdin') return 'main';
+    const script = this.env.get('0') ?? '';
+    return script === 'bash' ? '' : script;
   }
 
   private *callFunction(body: Command, args: string[], name: string, temporaries?: ReadonlyMap<string, string>): Effects<void> {

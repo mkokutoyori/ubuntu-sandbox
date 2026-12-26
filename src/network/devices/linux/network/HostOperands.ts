@@ -16,6 +16,8 @@ function netcatHost(args: readonly string[]): string[] {
   return names;
 }
 
+const KEYSCAN_VALUED = /^-[fpTt]$/;
+
 export function hostOperandsOf(command: string, args: readonly string[]): string[] {
   switch (command) {
     case 'logger': {
@@ -34,6 +36,8 @@ export function hostOperandsOf(command: string, args: readonly string[]): string
         return [];
       });
     }
+    case 'ssh-keyscan':
+      return args.filter((word, index) => !word.startsWith('-') && !KEYSCAN_VALUED.test(args[index - 1] ?? '')).flatMap((word) => word.split(','));
     case 'nc': case 'ncat': case 'netcat': return netcatHost(args);
     default: return [];
   }
