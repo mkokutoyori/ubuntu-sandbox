@@ -12,7 +12,6 @@ export interface AdUser {
   readonly guid: string;
   readonly commonName: string;
   readonly memberOfDns: string[];
-  readonly primaryGroupDn: string;
   readonly upn: string;
   readonly dn: string;
   readonly sid: string;

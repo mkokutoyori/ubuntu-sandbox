@@ -200,7 +200,7 @@ for (const [plateforme, fabrique] of FABRIQUES) {
       const d = await etendue(fabrique);
       expect(await d.executeCommand('permit tcp any eq 80 any'))
         .not.toMatch(/Invalid|Incomplete/);
-      expect(await conf(d)).toContain('permit tcp any eq 80 any');
+      expect(await conf(d)).toContain('permit tcp any eq www any');
     });
   });
 
@@ -259,8 +259,8 @@ for (const [plateforme, fabrique] of FABRIQUES) {
   describe(`ce qu une liste etendue accepte reste accepte, sur un ${plateforme}`, () => {
     const POSEES: ReadonlyArray<readonly [string, string]> = [
       ['permit ip any any', 'permit ip any any'],
-      ['deny tcp any any eq 80', 'deny tcp any any eq 80'],
-      ['permit tcp any any eq www', 'permit tcp any any eq 80'],
+      ['deny tcp any any eq 80', 'deny tcp any any eq www'],
+      ['permit tcp any any eq www', 'permit tcp any any eq www'],
       ['permit tcp any any eq ssh', 'permit tcp any any eq 22'],
       ['permit icmp any any echo', 'permit icmp any any echo'],
       ['permit ip host 10.0.0.1 any', 'permit ip host 10.0.0.1 any'],
