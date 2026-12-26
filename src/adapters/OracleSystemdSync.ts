@@ -27,6 +27,9 @@
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { Equipment } from '@/network/equipment/Equipment';
 import { DEFAULT_LISTENER } from '@/database/oracle/listener/ListenerConfiguration';
+import { ORACLE_HOME_BIN, ORACLE_HOME_PROGRAMS } from '@/database/oracle/client/LocalInstance';
+import { ORACLE_OS_GID, ORACLE_OS_UID } from '@/database/oracle/OracleConfig';
+import { binaryStubContent } from '@/network/devices/linux/service/CriticalFiles';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 
 /** Minimal capability surface this adapter needs from the device. */
@@ -159,12 +162,17 @@ export class OracleSystemdSync {
 
 const RESTART_UNIT = 'oracle-ohasd.service';
 
+export interface SystemFileHost {
+  installSystemFile(path: string, content: string, uid?: number, gid?: number, mode?: number): boolean;
+}
+
 export function listenerStoppedOn(host: unknown, sid: string): boolean {
   const machine = host as { isServiceActive?: (name: string) => boolean } | null;
   return typeof machine?.isServiceActive === 'function' && !machine.isServiceActive(listenerUnitName(sid, DEFAULT_LISTENER));
 }
 
-export function installBootListener(host: SystemdHost, sid: string): void {
+export function installBootListener(host: SystemdHost & SystemFileHost, sid: string): void {
+  host.installSystemFile(`${ORACLE_HOME_BIN}/lsnrctl`, binaryStubContent('lsnrctl'), ORACLE_OS_UID, ORACLE_OS_GID, ORACLE_HOME_PROGRAMS.lsnrctl);
   host.installSystemdUnit(listenerUnit(sid, DEFAULT_LISTENER, 1521), 'active');
 }
 
