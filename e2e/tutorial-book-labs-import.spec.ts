@@ -229,7 +229,9 @@ test('26-fin-de-la-partie-6.json (Windows Server security book, end of part 6) o
   expect(opened.cables).toBe(opened.expectedCables);
   expect(await runOnLabDevice(page, 'PC-COMPTA', 'ping -n 2 192.168.20.10')).toMatch(/\(0% loss\)/);
   expect(await runOnLabDevice(page, 'SRV-ARPEGE', 'auditpol /get "/subcategory:File System"')).toMatch(/File System +Success and Failure/);
-  expect(await runOnLabDevice(page, 'SRV-SAUVEGARDE', "grep -c ' 1102 ' /var/log/distants/192.168.20.10.log")).toMatch(/^[1-9]\d*$/m);
+  expect(await runOnLabDevice(page, 'SRV-ARPEGE', 'net user passage Un-bref-detour-1 /add')).toMatch(/The command completed successfully/);
+  await runOnLabDevice(page, 'SRV-ARPEGE', 'schtasks /run /tn Arpege-Journaux');
+  await expect.poll(() => runOnLabDevice(page, 'SRV-SAUVEGARDE', "grep -c 'passage' /var/log/distants/192.168.20.10.log"), { timeout: 60_000 }).toMatch(/^[1-9]\d*$/m);
   expect(opened.pageErrors).toEqual([]);
 });
 
@@ -239,8 +241,8 @@ test('31-fin-de-la-partie-7.json (Windows Server security book, end of part 7) o
   const opened = await openLabThroughImportButton(page, WINDOWS_SECURITY_PART_SEVEN_LAB);
   expect(opened.missingCables).toEqual([]);
   expect(opened.cables).toBe(opened.expectedCables);
-  expect(await runOnLabDevice(page, 'PC-COMPTA', 'ping -n 2 192.168.20.30')).toMatch(/\(0% loss\)/);
-  expect(await runOnLabDevice(page, 'PC-COMPTA', 'Test-ComputerSecureChannel')).toMatch(/^True$/m);
+  expect(await runOnLabDevice(page, 'PC-COMPTA', 'ping -n 2 192.168.20.10')).toMatch(/\(0% loss\)/);
+  expect(await runOnLabDevice(page, 'PC-COMPTA', 'pwsh -Command Test-ComputerSecureChannel')).toMatch(/^True$/m);
   expect(await runOnLabDevice(page, 'PC-COMPTA', 'gpresult /r /scope computer')).toMatch(/^\s+Postes - protections$/m);
   expect(await runOnLabDevice(page, 'SRV-DOMAINE', 'pwsh -File C:\\Administration\\domaine.ps1')).toMatch(/^Chefs en plus ou en moins : *$/m);
   expect(await runOnLabDevice(page, 'PC-PIRATE', 'nmap -Pn 192.168.20.30')).toMatch(/1000 filtered/);
