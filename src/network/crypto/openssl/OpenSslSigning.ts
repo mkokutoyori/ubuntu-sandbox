@@ -1,6 +1,7 @@
 import {
   curveSignatureToHex, hexToCurveSignature, materialToEcPrivate, materialToEcPublic, type CurveSignature, type NistCurve,
 } from '@/crypto/ecc';
+import { dsaSign, dsaVerify, materialToDsaPrivate, materialToDsaPublic, type DsaSignature } from '@/crypto/dsa';
 import { bytesToHex, hexToBytes } from '@/crypto/encoding';
 import type { HashAlgorithm } from '@/crypto/hash';
 import {
@@ -9,7 +10,8 @@ import {
   type PssRecoveryFailure,
 } from '@/crypto/rsa';
 import type { PkiPrivateKey, PkiPublicKey } from '@/network/pki/PkiKeyPair';
-import { signatureFromDer, signatureToDer } from '@/network/pki/der/X509Der';
+import { children, der, parseDer } from '@/network/pki/der/Asn1';
+import { positiveInteger, positiveValue, signatureFromDer, signatureToDer } from '@/network/pki/der/X509Der';
 import type { OpenSslDigest } from './OpenSslDigests';
 import { findDigest } from './OpenSslDigests';
 import { controlNotSupported, digestNotAllowed, fetchUnsupported, PROVIDER_RSA_VERIFY, rsaError, type QueuedError } from './OpenSslErrorQueue';
@@ -116,6 +118,21 @@ export function ecdsaSignatureFromDer(bytes: Uint8Array): CurveSignature | null 
   try { return hexToCurveSignature(signatureFromDer('ecdsa-with-SHA256', bytes).slice('ecdsa:'.length)); } catch { return null; }
 }
 
+const dsaSignatureDer = ({ r, s }: DsaSignature): Uint8Array => der.sequence(positiveInteger(r), positiveInteger(s));
+
+function dsaSignatureFromDer(bytes: Uint8Array): DsaSignature | null {
+  try {
+    const node = parseDer(bytes);
+    const [r, s, ...more] = children(node).map(positiveValue);
+    return more.length > 0 || node.raw.length !== bytes.length ? null : { r, s };
+  } catch { return null; }
+}
+
+export function signatureIsUnreadable({ material }: PkiPublicKey, signature: Uint8Array): boolean {
+  const isPair = materialToEcPublic(material) !== null || materialToDsaPublic(material) !== null;
+  return isPair && dsaSignatureFromDer(signature) === null;
+}
+
 const x931Content = (digest: Uint8Array, spec: OpenSslDigest): Uint8Array => Uint8Array.of(...digest, x931HashIdentifier(spec.rsaName) ?? 0);
 
 export function signDigestValue(
@@ -124,6 +141,8 @@ export function signDigestValue(
 ): Signed {
   const elliptic = materialToEcPrivate(key.material);
   if (elliptic !== null) return { ok: true, signature: ecdsaSignatureDer(elliptic.curve, elliptic.curve.signDigest(elliptic.scalar, digest)) };
+  const discrete = materialToDsaPrivate(key.material);
+  if (discrete !== null) return { ok: true, signature: dsaSignatureDer(dsaSign(discrete, digest, random)) };
   const rsa = materialToPrivateKey(key.material);
   if (rsa === null) return failed();
   if (settings.padding === 'pss' && digestSpec !== null) {
@@ -215,6 +234,11 @@ export function verifyDigestValue(
   if (elliptic !== null) {
     const parsed = ecdsaSignatureFromDer(signature);
     return parsed !== null && elliptic.curve.verifyDigest(elliptic.point, digest, parsed) ? null : [];
+  }
+  const discrete = materialToDsaPublic(key.material);
+  if (discrete !== null) {
+    const parsed = dsaSignatureFromDer(signature);
+    return parsed !== null && dsaVerify(discrete, digest, parsed) ? null : [];
   }
   if (settings.padding === 'pss' && digestSpec !== null) return verifyPss(key, digest, signature, digestSpec.hash, settings.saltLength, settings.mgf1?.hash);
   const rsa = materialToPublicKey(key.material);

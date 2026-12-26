@@ -1,3 +1,4 @@
+import { materialToDsaPublic } from '@/crypto/dsa';
 import { serialDigits, writtenSerial } from './SerialFile';
 import { bytesToFileText, bytesToHex, bytesToUtf8 } from '@/crypto/encoding';
 import { sha1 } from '@/crypto/hash';
@@ -38,7 +39,8 @@ import {
 } from './OpenSslOptions';
 import { UNKNOWN_OBJECT_NAME, v3Error } from './ExtensionSyntax';
 import { nameFromOption } from './OpenSslSubject';
-import { dateStyleFrom, publicKeyTextLines, shownSerial, signatureTextLines, type DatePrinter } from './OpenSslText';
+import { dateStyleFrom, shownSerial, signatureTextLines, type DatePrinter } from './OpenSslText';
+import { publicKeyTextLines } from './KeyText';
 import { buildExtensions, mergedExtensions, typedExtensions, withKeyIdentifiers, type ExtensionContext } from './X509v3Config';
 
 export const X509_TABLE: OptionTable = {
@@ -487,8 +489,9 @@ interface PrintingStyle { readonly digest: string | null; readonly style: NamePr
 interface Printing { readonly text: string; readonly notice?: string; readonly stops?: boolean }
 
 function modulusText(cert: X509Certificate): string {
-  const rsa = materialToPublicKey(cert.publicKey.material);
-  return `Modulus=${rsa === null ? 'No modulus for this public key type' : rsa.n.toString(16).toUpperCase()}\n`;
+  const { material } = cert.publicKey;
+  const shown = materialToPublicKey(material)?.n ?? materialToDsaPublic(material)?.y;
+  return `Modulus=${shown === undefined ? 'No modulus for this public key type' : shown.toString(16).toUpperCase()}\n`;
 }
 
 const lines = (rows: readonly string[]): string => rows.map((row) => `${row}\n`).join('');

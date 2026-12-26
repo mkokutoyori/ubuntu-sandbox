@@ -2,10 +2,10 @@ import { bitLength, byteLength, materialToPrivateKey, rsaDigestInfo } from '@/cr
 import type { PkiPrivateKey, PkiPublicKey } from '@/network/pki/PkiKeyPair';
 import { signatureToDer } from '@/network/pki/der/X509Der';
 import {
-  pssAlgorithmName, signatureAlgorithmExists, signatureAlgorithmOf, signatureScheme, type PkiSignatureAlgorithm, type SignatureDigest,
+  canSign, pssAlgorithmName, signatureAlgorithmExists, signatureAlgorithmOf, signatureScheme, type PkiSignatureAlgorithm, type SignatureDigest,
 } from '@/network/pki/signatureAlgorithms';
 import { findDigest, legacyDigestErrors, type OpenSslDigest } from './OpenSslDigests';
-import { controlNotSupported, digestNotAllowed, fetchUnsupported, rsaError, withErrors, type QueuedError } from './OpenSslErrorQueue';
+import { controlNotSupported, digestNotAllowed, fetchUnsupported, rsaError, SIGNATURE_KEYTYPE_UNSUPPORTED, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import type { OpenSslHost } from './OpenSslHost';
 import { loaded, refused, type Loaded } from './OpenSslIo';
 import { applyKeyOption, defaultSettings, signatureProviderError, signingSalt, verifyDigestValue, type KeyOperationSettings } from './OpenSslSigning';
@@ -23,6 +23,8 @@ const SIGNATURE_INITIALIZATION: QueuedError = {
 const ITEM_SIGN: QueuedError = {
   code: 0x06880006, library: 'asn1 encoding routines', routine: 'ASN1_item_sign_ctx', reason: 'EVP lib', file: '../crypto/asn1/a_sign.c', line: 284,
 };
+
+export const CANNOT_SIGN: QueuedError = { ...SIGNATURE_KEYTYPE_UNSUPPORTED, routine: 'do_sigver_init', file: '../crypto/evp/m_sigver.c', line: 309 };
 
 export interface SigningRequest {
   readonly key: PkiPrivateKey;
@@ -67,6 +69,7 @@ function rsaAlgorithm(host: OpenSslHost, key: PkiPrivateKey, digest: OpenSslDige
 }
 
 export function chosenSignatureAlgorithm(host: OpenSslHost, { key, digest: digestName, options }: SigningRequest): Loaded<PkiSignatureAlgorithm> {
+  if (!canSign(key.algorithm)) return refused(withErrors(host, '', [CANNOT_SIGN]));
   const digest = findDigest(digestName ?? 'sha256');
   if (key.algorithm !== 'ed25519') {
     if (digest === null) return unknownDigest(host, key, digestName!);
@@ -82,7 +85,7 @@ export function chosenSignatureAlgorithm(host: OpenSslHost, { key, digest: diges
   if (key.algorithm === 'ed25519') return loaded(signatureAlgorithmOf('ed25519'));
   if (key.algorithm === 'rsa') return rsaAlgorithm(host, key, digest!, settings);
   const name = digest!.rsaName as SignatureDigest | null;
-  return name !== null && signatureAlgorithmExists('ecdsa', name) ? loaded(signatureAlgorithmOf('ecdsa', name)) : refused('');
+  return name !== null && signatureAlgorithmExists(key.algorithm, name) ? loaded(signatureAlgorithmOf(key.algorithm, name)) : refused('');
 }
 
 const VERIFICATION_PARAMETERS: ReadonlySet<string> = new Set(['distid', 'hexdistid']);

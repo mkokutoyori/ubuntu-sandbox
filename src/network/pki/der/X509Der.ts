@@ -2,7 +2,9 @@ import { bytesToHex, bytesToUtf8, concatBytes, hexToBytes, utf8ToBytes } from '@
 import { sha1 } from '@/crypto/hash';
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import { curveNamed, ecPointBytes, ecPointFromBytes, ecPublicToMaterial, materialToEcPublic, type NistCurve } from '@/crypto/ecc';
-import type { PkiPublicKey } from '../PkiKeyPair';
+import { dhPublicToMaterial, materialToDhPublic, type DhParameters } from '@/crypto/dh/keys';
+import { dsaPublicToMaterial, materialToDsaPublic, type DsaDomain } from '@/crypto/dsa';
+import type { PkiKeyAlgorithm, PkiPublicKey } from '../PkiKeyPair';
 import {
   DIGESTS, digestByOid, OID_MGF1, OID_RSASSA_PSS, pssAlgorithmName, signatureScheme, signatureSchemeOfOid, type SignatureDigest,
 } from '../signatureAlgorithms';
@@ -17,6 +19,10 @@ export const OID = {
   prime256v1: '1.2.840.10045.3.1.7',
   ecdsaWithSHA256: '1.2.840.10045.4.3.2',
   ed25519: '1.3.101.112',
+  dsa: '1.2.840.10040.4.1',
+  x25519: '1.3.101.110',
+  dhKeyAgreement: '1.2.840.113549.1.3.1',
+  dhPublicNumber: '1.2.840.10046.2.1',
   subjectKeyIdentifier: '2.5.29.14',
   keyUsage: '2.5.29.15',
   subjectAltName: '2.5.29.17',
@@ -127,6 +133,41 @@ export function ecAlgorithm(curve: NistCurve): Uint8Array {
   return der.sequence(der.oid(OID.ecPublicKey), curveIdentifier(curve));
 }
 
+export function positiveInteger(value: bigint): Uint8Array {
+  const hex = value.toString(16);
+  return unsignedIntegerBytes(hexToBytes(hex.length % 2 === 1 ? `0${hex}` : hex));
+}
+
+export const positiveValue = (node: DerNode): bigint => BigInt(`0x${bytesToHex(integerMagnitude(expectTag(node, TAG.INTEGER, 'integer'))) || '0'}`);
+
+export const encodeDsaDomain = ({ p, q, g }: DsaDomain): Uint8Array => der.sequence(positiveInteger(p), positiveInteger(q), positiveInteger(g));
+
+export function dsaDomainFrom(node: DerNode | undefined): DsaDomain {
+  if (node?.tag !== TAG.SEQUENCE) throw new DerError('DSA key without its parameters');
+  const [p, q, g] = children(node).map(positiveValue);
+  if (g === undefined) throw new DerError('incomplete DSA parameters');
+  return { p, q, g };
+}
+
+export function encodeDhParameters({ prime, generator, subprime }: DhParameters): Uint8Array {
+  return der.sequence(positiveInteger(prime), positiveInteger(generator), ...(subprime === undefined ? [] : [positiveInteger(subprime)]));
+}
+
+export function dhParametersFrom(node: DerNode | undefined, extended: boolean): DhParameters {
+  const [prime, generator, subprime] = children(expectTag(node ?? parseDer(der.null()), TAG.SEQUENCE, 'DHParameter')).map(positiveValue);
+  return { prime, generator, ...(extended ? { subprime } : {}) };
+}
+
+export function dhAlgorithm(parameters: DhParameters): Uint8Array {
+  return der.sequence(der.oid(parameters.subprime === undefined ? OID.dhKeyAgreement : OID.dhPublicNumber), encodeDhParameters(parameters));
+}
+
+export const isDhIdentifier = (oid: string): boolean => oid === OID.dhKeyAgreement || oid === OID.dhPublicNumber;
+
+export function dsaAlgorithm(domain: DsaDomain): Uint8Array {
+  return der.sequence(der.oid(OID.dsa), encodeDsaDomain(domain));
+}
+
 export function encodeSubjectPublicKeyInfo(key: PkiPublicKey): Uint8Array {
   const parts = key.material.split(':');
   if (parts[0] === 'rsa-pub' && parts.length >= 3) {
@@ -139,6 +180,11 @@ export function encodeSubjectPublicKeyInfo(key: PkiPublicKey): Uint8Array {
   if (parts[0] === 'ed25519-pub') {
     return der.sequence(der.sequence(der.oid(OID.ed25519)), der.bitString(hexToBytes(parts[1])));
   }
+  const discrete = parts[0] === 'dsa-pub' ? materialToDsaPublic(key.material) : null;
+  if (discrete !== null) return der.sequence(dsaAlgorithm(discrete), der.bitString(positiveInteger(discrete.y)));
+  const exchange = parts[0] === 'dh-pub' ? materialToDhPublic(key.material) : null;
+  if (exchange !== null) return der.sequence(dhAlgorithm(exchange), der.bitString(positiveInteger(exchange.y)));
+  if (parts[0] === 'x25519-pub') return der.sequence(der.sequence(der.oid(OID.x25519)), der.bitString(hexToBytes(parts[1])));
   throw new DerError('public key has no DER form');
 }
 
@@ -157,6 +203,15 @@ export function decodeSubjectPublicKeyInfo(node: DerNode): PkiPublicKey {
     return { algorithm: 'ecdsa', material: ecPublicToMaterial(elliptic.curve, elliptic.point) };
   }
   if (oid === OID.ed25519) return { algorithm: 'ed25519', material: `ed25519-pub:${bytesToHex(body)}` };
+  if (oid === OID.dsa) {
+    const domain = dsaDomainFrom(children(algorithm)[1]);
+    return { algorithm: 'dsa', material: dsaPublicToMaterial({ ...domain, y: positiveValue(parseDer(body)) }) };
+  }
+  if (isDhIdentifier(oid)) {
+    const parameters = dhParametersFrom(children(algorithm)[1], oid === OID.dhPublicNumber);
+    return { algorithm: 'dh', material: dhPublicToMaterial({ ...parameters, y: positiveValue(parseDer(body)) }) };
+  }
+  if (oid === OID.x25519) return { algorithm: 'x25519', material: `x25519-pub:${bytesToHex(body)}` };
   throw new DerError(`unsupported public key algorithm ${oid}`);
 }
 
@@ -467,11 +522,13 @@ export function encodeTbsCertificate(fields: X509CertificateFields): Uint8Array 
   );
 }
 
+const isPairSignature = (key: PkiKeyAlgorithm | undefined): key is 'ecdsa' | 'dsa' => key === 'ecdsa' || key === 'dsa';
+
 export function signatureToDer(algorithm: SignatureAlgorithm, signature: string): Uint8Array {
   if (signature === '') return new Uint8Array(0);
   const colon = signature.indexOf(':');
   const body = hexToBytes(signature.slice(colon + 1));
-  if (signatureScheme(algorithm)?.key !== 'ecdsa') return body;
+  if (!isPairSignature(signatureScheme(algorithm)?.key)) return body;
   const half = body.length / 2;
   return der.sequence(unsignedIntegerBytes(body.slice(0, half)), unsignedIntegerBytes(body.slice(half)));
 }
@@ -479,11 +536,11 @@ export function signatureToDer(algorithm: SignatureAlgorithm, signature: string)
 export function signatureFromDer(algorithm: SignatureAlgorithm, bytes: Uint8Array): string {
   const key = signatureScheme(algorithm)?.key;
   if (key === 'ed25519') return `ed25519:${bytesToHex(bytes)}`;
-  if (key !== 'ecdsa') return `rsa:${bytesToHex(bytes)}`;
+  if (!isPairSignature(key)) return `rsa:${bytesToHex(bytes)}`;
   const [r, s] = children(parseDer(bytes)).map(integerMagnitude);
-  const width = Math.max(SHORTEST_ECDSA_HALF, r.length, s.length);
+  const width = Math.max(key === 'ecdsa' ? SHORTEST_ECDSA_HALF : 0, r.length, s.length);
   const pad = (value: Uint8Array): Uint8Array => concatBytes([new Uint8Array(width - value.length), value]);
-  return `ecdsa:${bytesToHex(pad(r))}${bytesToHex(pad(s))}`;
+  return `${key}:${bytesToHex(pad(r))}${bytesToHex(pad(s))}`;
 }
 
 const SHORTEST_ECDSA_HALF = 32;

@@ -4,7 +4,7 @@ import {
 import type { RsaDigestName } from '@/crypto/rsa';
 
 export type SignatureDigest = Exclude<RsaDigestName, 'md5sha1'>;
-export type PkiKeyAlgorithm = 'rsa' | 'ecdsa' | 'ed25519';
+export type PkiKeyAlgorithm = 'rsa' | 'ecdsa' | 'ed25519' | 'dsa' | 'dh' | 'x25519';
 export type PkiSignatureAlgorithm = string;
 
 export interface SignatureScheme {
@@ -29,6 +29,8 @@ export const DIGESTS: Readonly<Record<SignatureDigest, { readonly oid: string; r
 const rsa = (name: string, shortName: string, arc: string, digest: SignatureDigest): SignatureScheme => ({ name, shortName, key: 'rsa', oid: arc, digest });
 const ecdsa = (name: string, arc: string, digest: SignatureDigest): SignatureScheme => ({ name, shortName: name, key: 'ecdsa', oid: arc, digest });
 
+const dsa = (name: string, shortName: string, arc: string, digest: SignatureDigest): SignatureScheme => ({ name, shortName, key: 'dsa', oid: arc, digest });
+
 const PKCS1 = '1.2.840.113549.1.1';
 const NIST_SIGNATURES = '2.16.840.1.101.3.4.3';
 export const OID_RSASSA_PSS = `${PKCS1}.10`;
@@ -50,6 +52,11 @@ const SCHEMES: readonly SignatureScheme[] = [
   { name: 'ecdsa_with_SHA3-256', shortName: 'id-ecdsa-with-sha3-256', key: 'ecdsa', oid: `${NIST_SIGNATURES}.10`, digest: 'sha3-256', signOnly: true },
   { name: 'ecdsa_with_SHA3-384', shortName: 'id-ecdsa-with-sha3-384', key: 'ecdsa', oid: `${NIST_SIGNATURES}.11`, digest: 'sha3-384', signOnly: true },
   { name: 'ecdsa_with_SHA3-512', shortName: 'id-ecdsa-with-sha3-512', key: 'ecdsa', oid: `${NIST_SIGNATURES}.12`, digest: 'sha3-512', signOnly: true },
+  dsa('dsa_with_SHA256', 'dsa_with_SHA256', `${NIST_SIGNATURES}.2`, 'sha256'), dsa('dsa_with_SHA224', 'dsa_with_SHA224', `${NIST_SIGNATURES}.1`, 'sha224'),
+  dsa('dsaWithSHA1', 'DSA-SHA1', '1.2.840.10040.4.3', 'sha1'), dsa('dsa_with_SHA384', 'id-dsa-with-sha384', `${NIST_SIGNATURES}.3`, 'sha384'),
+  dsa('dsa_with_SHA512', 'id-dsa-with-sha512', `${NIST_SIGNATURES}.4`, 'sha512'), dsa('dsa_with_SHA3-224', 'id-dsa-with-sha3-224', `${NIST_SIGNATURES}.5`, 'sha3-224'),
+  dsa('dsa_with_SHA3-256', 'id-dsa-with-sha3-256', `${NIST_SIGNATURES}.6`, 'sha3-256'), dsa('dsa_with_SHA3-384', 'id-dsa-with-sha3-384', `${NIST_SIGNATURES}.7`, 'sha3-384'),
+  dsa('dsa_with_SHA3-512', 'id-dsa-with-sha3-512', `${NIST_SIGNATURES}.8`, 'sha3-512'),
   { name: 'ED25519', shortName: 'ED25519', key: 'ed25519', oid: '1.3.101.112', digest: null },
 ];
 
@@ -74,13 +81,17 @@ export function signatureSchemeOfOid(oid: string): SignatureScheme | null {
   return BY_OID.get(oid) ?? null;
 }
 
-const DEFAULT_ALGORITHMS: Readonly<Record<PkiKeyAlgorithm, PkiSignatureAlgorithm>> = {
-  rsa: 'sha256WithRSAEncryption', ecdsa: 'ecdsa-with-SHA256', ed25519: 'ED25519',
+const DEFAULT_ALGORITHMS: Readonly<Partial<Record<PkiKeyAlgorithm, PkiSignatureAlgorithm>>> = {
+  rsa: 'sha256WithRSAEncryption', ecdsa: 'ecdsa-with-SHA256', ed25519: 'ED25519', dsa: 'dsa_with_SHA256',
 };
 
+export const canSign = (key: PkiKeyAlgorithm): boolean => DEFAULT_ALGORITHMS[key] !== undefined;
+
 export function signatureAlgorithmOf(key: PkiKeyAlgorithm, digest: SignatureDigest | null = null): PkiSignatureAlgorithm {
-  if (digest === null || key === 'ed25519') return DEFAULT_ALGORITHMS[key];
-  return SCHEMES.find((scheme) => scheme.key === key && scheme.digest === digest)?.name ?? DEFAULT_ALGORITHMS[key];
+  const byDefault = DEFAULT_ALGORITHMS[key];
+  if (byDefault === undefined) throw new Error(`a ${key} key does not sign`);
+  if (digest === null || key === 'ed25519') return byDefault;
+  return SCHEMES.find((scheme) => scheme.key === key && scheme.digest === digest)?.name ?? byDefault;
 }
 
 export function signatureAlgorithmExists(key: PkiKeyAlgorithm, digest: SignatureDigest): boolean {

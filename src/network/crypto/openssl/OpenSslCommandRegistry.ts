@@ -1,3 +1,4 @@
+import { runDsa, runDsaparam, runGendsa } from './OpenSslDsa';
 import { ASN1PARSE_OPTIONS, CRL2PKCS7_OPTIONS, CRL_OPTIONS, NSEQ_OPTIONS, PKCS12_OPTIONS, PKCS7_OPTIONS, STOREUTL_OPTIONS } from './ContainerOptionTables';
 import { OCSP_OPTIONS } from './OcspOptionTable';
 import { runAsn1Parse } from './OpenSslAsn1Parse';
@@ -36,7 +37,7 @@ import { runSClient, runSServer, type TlsToolOptions } from './OpenSslTlsTools';
 import { runVerify, VERIFY_TABLE } from './OpenSslVerify';
 import { runX509, X509_TABLE } from './OpenSslX509';
 import {
-  CIPHERS_OPTIONS, DHPARAM_OPTIONS, ENGINE_OPTIONS, ERRSTR_OPTIONS, INFO_OPTIONS, KDF_OPTIONS, LIST_OPTIONS, MAC_OPTIONS, PASSWD_OPTIONS, PKEYPARAM_OPTIONS,
+  CIPHERS_OPTIONS, DHPARAM_OPTIONS, DSA_OPTIONS, DSAPARAM_OPTIONS, ENGINE_OPTIONS, GENDSA_OPTIONS, ERRSTR_OPTIONS, INFO_OPTIONS, KDF_OPTIONS, LIST_OPTIONS, MAC_OPTIONS, PASSWD_OPTIONS, PKEYPARAM_OPTIONS,
   PRIME_OPTIONS, REHASH_OPTIONS, SESS_ID_OPTIONS, SPKAC_OPTIONS, VERSION_OPTIONS,
 } from './UtilityOptionTables';
 import { ownEntry } from './ownEntry';
@@ -56,11 +57,14 @@ const COMMANDS: Readonly<Record<string, OpenSslCommand>> = {
   crl2pkcs7: { table: CRL2PKCS7_OPTIONS, run: runCrl2Pkcs7 },
   dgst: { table: digestTable('dgst'), run: (host, argv) => runDgst(host, argv) },
   dhparam: { table: DHPARAM_OPTIONS, run: runDhparam },
+  dsa: { table: DSA_OPTIONS, run: runDsa },
+  dsaparam: { table: DSAPARAM_OPTIONS, run: runDsaparam },
   ec: { table: EC_TABLE, run: runEc },
   ecparam: { table: ECPARAM_TABLE, run: runEcparam },
   enc: { table: ENC_OPTIONS, run: (host, argv) => runEnc(host, argv) },
   engine: { table: ENGINE_OPTIONS, run: runEngine },
   errstr: { table: ERRSTR_OPTIONS, run: (_host, argv) => runErrstr(argv) },
+  gendsa: { table: GENDSA_OPTIONS, run: runGendsa },
   genpkey: { table: GENPKEY_TABLE, run: runGenpkey },
   genrsa: { table: GENRSA_TABLE, run: runGenRsa },
   info: { table: INFO_OPTIONS, run: runInfo },

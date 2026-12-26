@@ -1,12 +1,8 @@
-import { ecPointBytes, materialToEcPrivate, materialToEcPublic } from '@/crypto/ecc';
-import { bitLength, materialToPrivateKey, materialToPublicKey, modInverse } from '@/crypto/rsa';
-import { hexToBytes } from '@/crypto/encoding';
-import {
-  materialToEd25519Public, materialToEd25519Seed, publicKeyOf, type PkiPrivateKey, type PkiPublicKey,
-} from '@/network/pki/PkiKeyPair';
+import { materialToPrivateKey } from '@/crypto/rsa';
+import { publicKeyOf, type PkiPrivateKey, type PkiPublicKey } from '@/network/pki/PkiKeyPair';
 import { recoverRsaPrimes } from '@/network/pki/der/KeyDer';
 import {
-  armourDer, encryptedPrivateKeyToPem, isDerText, isEncryptedPrivateKeyPem, pemToCert, pemToCertChain, pemToCrls, pemToPrivateKey as strictPemToPrivateKey,
+  armourDer, encryptedPrivateKeyToPem, hasTraditionalForm, isDerText, isEncryptedPrivateKeyPem, pemToCert, pemToCertChain, pemToCrls, pemToPrivateKey as strictPemToPrivateKey,
   pemToPrivateKeyWithPassphrase, pemToPublicKey as strictPemToPublicKey, privateKeyToPem, traditionalEncryptedKeyToPem,
   type PemLabel,
 } from '@/network/pki/pem';
@@ -18,8 +14,6 @@ import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { OpenSslHost } from './OpenSslHost';
 import { BAD_DECRYPT, DECODE_UNSUPPORTED, NO_PASS_PHRASE, openFailed, PKCS12_CIPHERFINAL, storeOpenFailed, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import { loaded, refused, type Loaded } from './OpenSslIo';
-import { curveTrailer } from './OpenSslCurves';
-import { colonHexLines, labeledBignumLines } from './OpenSslText';
 
 export function inputPem(text: string, label: PemLabel): string {
   return isDerText(text) ? armourDer(text, label) : text;
@@ -27,7 +21,7 @@ export function inputPem(text: string, label: PemLabel): string {
 
 export function privateKeyInput(text: string): string {
   if (!isDerText(text)) return text;
-  for (const label of ['PRIVATE KEY', 'RSA PRIVATE KEY', 'EC PRIVATE KEY'] as const) {
+  for (const label of ['PRIVATE KEY', 'RSA PRIVATE KEY', 'DSA PRIVATE KEY', 'EC PRIVATE KEY'] as const) {
     const candidate = armourDer(text, label);
     if (strictPemToPrivateKey(candidate)) return candidate;
   }
@@ -171,50 +165,9 @@ export function writtenPrivateKey(
 ): string {
   if (options.cipher === null || options.passPhrase === null) return privateKeyToPem(key, options.traditional);
   const random = (n: number): Uint8Array => host.randomBytes(n);
-  return options.traditional && key.algorithm !== 'ed25519'
+  return options.traditional && hasTraditionalForm(key)
     ? traditionalEncryptedKeyToPem(key, options.passPhrase, options.cipher, random)
     : encryptedPrivateKeyToPem(key, options.passPhrase, random, options.cipher);
-}
-
-const VALUE_INDENT = '    ';
-
-function bytesSection(label: string, bytes: Uint8Array): string[] {
-  return [`${label}:`, ...colonHexLines(bytes, 15, VALUE_INDENT)];
-}
-
-export function publicKeyText(key: PkiPublicKey): string[] {
-  const rsa = materialToPublicKey(key.material);
-  if (rsa !== null) {
-    return [`Public-Key: (${bitLength(rsa.n)} bit)`, ...labeledBignumLines('Modulus:', rsa.n), ...labeledBignumLines('Exponent:', rsa.e)];
-  }
-  const edwards = materialToEd25519Public(key.material);
-  if (edwards !== null) return ['ED25519 Public-Key:', ...bytesSection('pub', edwards)];
-  const elliptic = materialToEcPublic(key.material);
-  if (elliptic === null) return [];
-  return [`Public-Key: (${elliptic.curve.orderBits} bit)`, ...bytesSection('pub', ecPointBytes(elliptic)), ...curveTrailer(elliptic.curve)];
-}
-
-export function privateKeyText(key: PkiPrivateKey): string[] {
-  const rsa = materialToPrivateKey(key.material);
-  if (rsa !== null) {
-    const { p, q } = recoverRsaPrimes(rsa.n, rsa.e, rsa.d);
-    return [
-      `Private-Key: (${bitLength(rsa.n)} bit, 2 primes)`,
-      ...labeledBignumLines('modulus:', rsa.n), ...labeledBignumLines('publicExponent:', rsa.e),
-      ...labeledBignumLines('privateExponent:', rsa.d), ...labeledBignumLines('prime1:', p), ...labeledBignumLines('prime2:', q),
-      ...labeledBignumLines('exponent1:', rsa.d % (p - 1n)), ...labeledBignumLines('exponent2:', rsa.d % (q - 1n)),
-      ...labeledBignumLines('coefficient:', modInverse(q, p)),
-    ];
-  }
-  const seed = materialToEd25519Seed(key.material);
-  const edwards = materialToEd25519Public(key.material);
-  if (seed !== null && edwards !== null) return ['ED25519 Private-Key:', ...bytesSection('priv', seed), ...bytesSection('pub', edwards)];
-  const elliptic = materialToEcPrivate(key.material);
-  if (elliptic === null) return [];
-  return [
-    `Private-Key: (${elliptic.curve.orderBits} bit)`, ...bytesSection('priv', hexToBytes(key.material.split(':')[1])),
-    ...bytesSection('pub', ecPointBytes(elliptic)), ...curveTrailer(elliptic.curve),
-  ];
 }
 
 export function privateKeyIsConsistent(key: PkiPrivateKey): boolean {
@@ -225,6 +178,8 @@ export function privateKeyIsConsistent(key: PkiPrivateKey): boolean {
   return publicKeyOf(key).material !== key.material;
 }
 
+const KEY_TYPE_NAMES: Readonly<Record<PkiPrivateKey['algorithm'], string>> = { rsa: 'RSA', ecdsa: 'EC', ed25519: 'ED25519', dsa: 'DSA', dh: 'DH', x25519: 'X25519' };
+
 export function keyTypeName(key: { readonly algorithm: PkiPrivateKey['algorithm'] }): string {
-  return key.algorithm === 'rsa' ? 'RSA' : key.algorithm === 'ecdsa' ? 'EC' : 'ED25519';
+  return KEY_TYPE_NAMES[key.algorithm];
 }

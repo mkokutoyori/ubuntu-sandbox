@@ -1,6 +1,6 @@
 import { bytesToFileText, equalBytes, fileTextToBytes } from '@/crypto/encoding';
 import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
-import { children, contextTag, der, parseDer, type DerNode } from '@/network/pki/der/Asn1';
+import { children, der, parseDer, type DerNode } from '@/network/pki/der/Asn1';
 import { nameStyleFrom, type NamePrintingStyle, ONE_LINE_NAME, COMPATIBLE_NAME } from '@/network/pki/der/NamePrinting';
 import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 import type { PathParameters } from '@/network/pki/validation/PathValidation';
@@ -31,7 +31,7 @@ import { opensslCipherNamed, type OpenSslCipher } from './OpenSslCiphers';
 import { findDigest, type OpenSslDigest } from './OpenSslDigests';
 import { fetchUnsupported, openFailed, printErrors, type QueuedError } from './OpenSslErrorQueue';
 import type { OpenSslHost, OpenSslResult } from './OpenSslHost';
-import { parseCommandLine, type CommandLine } from './OpenSslOptions';
+import { parseCommandLine } from './OpenSslOptions';
 import type { TrustStore } from './OpenSslTrust';
 import { CONTENT_TYPE, embeddedCredentials, type ContentInfo } from './Pkcs7Structure';
 import { ATTRIBUTE, attribute, digestOfAlgorithm, encodedSignedData, identifies, includedCertificates, signedDataFrom, type SignedData } from './SignedData';

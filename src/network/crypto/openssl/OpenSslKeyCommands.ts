@@ -5,41 +5,38 @@ import { materialToEcPublic } from '@/crypto/ecc';
 import {
   curveListing, curveOfEngine, curveParameters, curveParametersText, openSslCurve, type OpenSslCurve,
 } from './OpenSslCurves';
-import { keyParametersFrom } from './KeyParameters';
+import {
+  DEFAULT_RSA_BITS, INVALID_CURVE, KeyGeneration, RSA_MAX_MODULUS_BITS, RSA_MIN_MODULUS_BITS, type GenerationProblem,
+} from './KeyGeneration';
+import { keyParametersContent, keyParametersFrom, keyParametersText, loadKeyParameters, NO_SUPPORTED_DATA, type KeyParameters } from './KeyParameters';
+import { privateKeyText, publicKeyText } from './KeyText';
+import { CommandSession, resultOf } from './CommandSession';
+import { LIBRARY, namedError } from './namedErrors';
+import { materialToDsaPublic } from '@/crypto/dsa';
 import { canonicalCipherName } from '@/crypto/cipher/namedCiphers';
 import {
-  armourDer, derFromPem, isDerText, isEncryptedPrivateKeyPem, pemToEncryptedPrivateKey, publicKeyToPem,
+  armourDer, derFromPem, hasTraditionalForm, isDerText, pemToCert, isEncryptedPrivateKeyPem, pemToEncryptedPrivateKey, publicKeyToPem,
 } from '@/network/pki/pem';
 import { PkiKeyPair, publicKeyOf, type PkiPrivateKey, type PkiPublicKey } from '@/network/pki/PkiKeyPair';
 import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import {
-  BAD_DECRYPT, controlNotSupported, fetchUnsupported, KEY_SIZE_TOO_SMALL, noStartLine, PKCS12_CIPHERFINAL, withErrors,
-  openFailed, storeOpenFailed, type QueuedError,
+  BAD_DECRYPT, fetchUnsupported, KEY_SIZE_TOO_SMALL, noStartLine, PKCS12_CIPHERFINAL, withErrors,
+  openFailed, type QueuedError,
 } from './OpenSslErrorQueue';
-import { finishWith, loaded, readInputText, refused, type Loaded } from './OpenSslIo';
+import { finishWith, readInputText } from './OpenSslIo';
 import {
   loadPrivateKey, loadPublicKey, passPhraseFailure, passPhraseSource, pemToPrivateKey, privateKeyInput,
-  privateKeyIsConsistent, privateKeyText, publicKeyText, writtenPrivateKey,
+  privateKeyIsConsistent, writtenPrivateKey,
 } from './OpenSslKeys';
 import {
   CONFIG_OPTION, header, HELP_OPTION, numberError, option, parameters, parseCommandLine, parseLong, PROVIDER_OPTIONS,
   RANDOM_OPTIONS, section, type CommandLine, type OptionTable,
 } from './OpenSslOptions';
 
-const ENGINE_OPTION = option('engine', 's', 'Use engine, possibly a hardware device');
+export const ENGINE_OPTION = option('engine', 's', 'Use engine, possibly a hardware device');
 
-const PROGRESS_MARKS: Readonly<Record<PrimeGenerationEvent, string>> = { 0: '.', 1: '+', 2: '*', 3: '\n' };
+export const PROGRESS_MARKS: Readonly<Record<PrimeGenerationEvent, string>> = { 0: '.', 1: '+', 2: '*', 3: '\n' };
 
-const RSA_MIN_MODULUS_BITS = 512;
-const RSA_MAX_MODULUS_BITS = 16384;
-const DEFAULT_RSA_BITS = 2048;
-
-const INVALID_CURVE: QueuedError = {
-  code: 0x0800008d, library: 'elliptic curve routines', routine: 'group_new_from_name', reason: 'invalid curve',
-  file: '../crypto/ec/ec_lib.c', line: 1491,
-};
-
-const UNIMPLEMENTED_KEY_ALGORITHMS: ReadonlySet<string> = new Set(['RSA-PSS', 'DSA', 'DH', 'DHX', 'X25519', 'X448', 'ED448', 'SM2']);
 
 export function notImplemented(name: string): OpenSslResult {
   return fail(`openssl: '${name}' is not implemented in this simulator`);
@@ -62,7 +59,7 @@ type PassPhrases =
   | { readonly ok: true; readonly input: string | null; readonly output: string | null }
   | { readonly ok: false; readonly result: OpenSslResult };
 
-function passPhrases(host: OpenSslHost, input: string | undefined, output: string | undefined, summary: string): PassPhrases {
+export function passPhrases(host: OpenSslHost, input: string | undefined, output: string | undefined, summary: string): PassPhrases {
   const read = passPhraseSource(host, input);
   if (read.ok === false) return { ok: false, result: fail(passPhraseFailure(host, input!, summary, read.error)) };
   const written = passPhraseSource(host, output);
@@ -79,17 +76,17 @@ interface KeyWriting {
   readonly der: boolean;
 }
 
-function keyContent(host: OpenSslHost, key: PkiPrivateKey, writing: KeyWriting): string {
+export function keyContent(host: OpenSslHost, key: PkiPrivateKey, writing: KeyWriting): string {
   const pem = writtenPrivateKey(host, key, writing.der ? { ...writing, cipher: null } : writing);
   return writing.der ? derFromPem(pem) ?? '' : pem;
 }
 
-function publicContent(key: PkiPublicKey, asDer: boolean): string {
+export function publicContent(key: PkiPublicKey, asDer: boolean): string {
   const pem = publicKeyToPem(key);
   return asDer ? derFromPem(pem) ?? '' : pem;
 }
 
-const lines = (rows: readonly string[]): string => rows.map((row) => `${row}\n`).join('');
+export const lines = (rows: readonly string[]): string => rows.map((row) => `${row}\n`).join('');
 
 export const GENRSA_TABLE: OptionTable = {
   prog: 'genrsa',
@@ -166,107 +163,117 @@ export const GENPKEY_TABLE: OptionTable = {
   ],
 };
 
-interface GenerationSettings { bits: number; curve: string | null }
+const isProblem = (value: object): value is GenerationProblem => 'errors' in value || 'unimplemented' in value;
 
-function applyGenerationOption(
-  settings: GenerationSettings, algorithm: string, given: string,
-): { readonly errors: readonly QueuedError[] } | { readonly unimplemented: string } | null {
-  const colon = given.indexOf(':');
-  if (colon < 0) return { errors: [] };
-  const name = given.slice(0, colon);
-  const value = given.slice(colon + 1);
-  if (algorithm === 'RSA' && name === 'rsa_keygen_bits') {
-    if (!/^\d+$/.test(value)) return { errors: [] };
-    if (Number(value) < RSA_MIN_MODULUS_BITS) return { errors: [KEY_SIZE_TOO_SMALL] };
-    if (Number(value) > RSA_MAX_MODULUS_BITS) return { unimplemented: given };
-    settings.bits = Number(value);
-    return null;
+class GenerateKeyCommand extends CommandSession {
+  constructor(private readonly host: OpenSslHost, private readonly line: CommandLine) { super(); }
+
+  run(): OpenSslResult {
+    const { line, host } = this;
+    if (line.rest.length > 0) return line.usageError();
+    if (line.has('genparam') && line.lastOf(['genparam', 'paramfile']) === 'paramfile') return line.usageError();
+    const generation = this.generation();
+    for (const given of line.values('pkeyopt')) {
+      const problem = generation.set(given);
+      if (problem !== null) this.stop(problem, `genpkey: Error setting ${given} parameter:`, '-pkeyopt ');
+    }
+    const cipher = chosenCipher(host, line, true);
+    if (cipher.ok === false) return cipher.result;
+    if (cipher.cipher !== null && line.has('genparam')) return line.usageError();
+    const pass = passPhrases(host, undefined, line.value('pass'), 'Error getting password');
+    if (pass.ok === false) return pass.result;
+    const asDer = line.wantsDer();
+    const target = { path: line.value('out'), mode: asDer ? 'binary' as const : 'text' as const, ownerOnly: line.prog };
+    let trace = '';
+    const progress = (event: PrimeGenerationEvent): void => { if (!line.has('quiet')) trace += PROGRESS_MARKS[event]; };
+    const random = (length: number): Uint8Array => host.randomBytes(length);
+    const algorithm = line.value('algorithm') ?? 'asymmetric';
+    if (line.has('genparam')) {
+      const parameters = generation.parameters(random, progress);
+      if (parameters === null) return this.refuse('Error writing key');
+      if (isProblem(parameters)) return this.stop(parameters, `genpkey: Generating ${algorithm} key parameters failed`, '-algorithm ');
+      const { ownerOnly: _private, ...open } = target;
+      return finishWith(host, open, keyParametersContent(parameters, false) + (line.has('text') ? keyParametersText(parameters) : ''), trace);
+    }
+    const pair = generation.keyPair(random, progress);
+    if (isProblem(pair)) return this.stop(pair, `genpkey: Error generating ${algorithm} key`, '-pkeyopt ');
+    if (cipher.cipher !== null && pass.output === null) return this.refuse(NO_OUTPUT_PASS_PHRASE);
+    const content = keyContent(host, pair.privateKey, { cipher: cipher.cipher, passPhrase: pass.output, traditional: asDer, der: asDer })
+      + (line.has('text') ? lines(privateKeyText(pair.privateKey)) : '');
+    return finishWith(host, target, content, trace);
   }
-  if (algorithm === 'RSA' && name === 'rsa_keygen_pubexp') return value === '65537' ? null : { unimplemented: given };
-  if (algorithm === 'RSA' && name === 'rsa_keygen_primes') return value === '2' ? null : { unimplemented: given };
-  if (algorithm === 'EC' && name === 'ec_paramgen_curve') { settings.curve = value; return null; }
-  if (algorithm === 'EC' && name === 'ec_param_enc') return value === 'named_curve' ? null : { unimplemented: given };
-  return { errors: [controlNotSupported(name, value)] };
+
+  private stop(problem: GenerationProblem, summary: string, context: string): never {
+    if ('unimplemented' in problem) return this.refuse(notImplemented(`genpkey ${context}${problem.unimplemented}`).stderr);
+    return this.refuse(withErrors(this.host, summary, problem.errors));
+  }
+
+  private generation(): KeyGeneration {
+    const { line, host } = this;
+    const [file, algorithm] = [line.value('paramfile'), line.value('algorithm')];
+    if (file !== undefined) {
+      const errno = host.readErrno(file);
+      if (errno !== null) return this.refuse(withErrors(host, `Can't open parameter file ${file}`, openFailed(file, 'r', errno)));
+      const parameters = keyParametersFrom(host.readFile(file) ?? '', false);
+      if (parameters === null) return this.refuse(withErrors(host, `Error reading parameter file ${file}`, [NO_SUPPORTED_DATA('PEM')]));
+      return algorithm === undefined ? KeyGeneration.from(parameters) : this.refuse('Algorithm already set!');
+    }
+    if (algorithm === undefined) return this.refuse('genpkey: Use -help for summary.');
+    const generation = KeyGeneration.named(algorithm, line.has('genparam'));
+    return isProblem(generation) ? this.stop(generation, `Error initializing ${algorithm} context`, '-algorithm ') : generation;
+  }
 }
 
 export function runGenpkey(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   const parsed = parseCommandLine(GENPKEY_TABLE, argv);
-  if (parsed.ok === false) return parsed.result;
-  const { line } = parsed;
-  if (line.rest.length > 0) return line.usageError();
-  if (line.value('paramfile') !== undefined) return notImplemented('genpkey -paramfile');
-  const requested = line.value('algorithm');
-  if (requested === undefined) return line.usageError();
-  const algorithm = requested.toUpperCase();
-  if (UNIMPLEMENTED_KEY_ALGORITHMS.has(algorithm)) return notImplemented(`genpkey -algorithm ${requested}`);
-  if (algorithm !== 'RSA' && algorithm !== 'EC' && algorithm !== 'ED25519') {
-    return fail(withErrors(host, `Error initializing ${requested} context`, [fetchUnsupported(`${requested} : 0`, '<null>')]));
-  }
-  if (line.has('genparam')) return notImplemented('genpkey -genparam');
-  const settings: GenerationSettings = { bits: DEFAULT_RSA_BITS, curve: null };
-  for (const given of line.values('pkeyopt')) {
-    const refusal = applyGenerationOption(settings, algorithm, given);
-    if (refusal === null) continue;
-    if ('unimplemented' in refusal) return notImplemented(`genpkey -pkeyopt ${refusal.unimplemented}`);
-    return fail(withErrors(host, `genpkey: Error setting ${given} parameter:`, refusal.errors));
-  }
-  const cipher = chosenCipher(host, line, true);
-  if (cipher.ok === false) return cipher.result;
-  const pass = passPhrases(host, undefined, line.value('pass'), 'Error getting password');
-  if (pass.ok === false) return pass.result;
-  let curve: OpenSslCurve | null = null;
-  if (algorithm === 'EC') {
-    if (settings.curve === null) return fail('genpkey: Error generating EC key');
-    curve = openSslCurve(settings.curve);
-    if (curve === null) return fail(withErrors(host, 'genpkey: Error generating EC key', [INVALID_CURVE]));
-    if (curve.engine === null) return notImplemented(`genpkey -pkeyopt ec_paramgen_curve:${settings.curve}`);
-  }
-  if (cipher.cipher !== null && pass.output === null) return fail(NO_OUTPUT_PASS_PHRASE);
-  let trace = '';
-  const pair = algorithm === 'EC' ? ecKeyPair(curve!)
-    : algorithm === 'ED25519' ? PkiKeyPair.generate('ed25519')
-      : PkiKeyPair.generate('rsa', settings.bits, line.has('quiet') ? undefined : (event) => { trace += PROGRESS_MARKS[event]; });
-  const asDer = line.wantsDer();
-  const content = keyContent(host, pair.privateKey, { cipher: cipher.cipher, passPhrase: pass.output, traditional: asDer, der: asDer })
-    + (line.has('text') ? lines(privateKeyText(pair.privateKey)) : '');
-  return finishWith(host, { path: line.value('out'), mode: asDer ? 'binary' : 'text', ownerOnly: line.prog }, content, trace);
+  return parsed.ok === false ? parsed.result : resultOf(() => new GenerateKeyCommand(host, parsed.line).run());
 }
 
 type GeneratedKey = { readonly key: PkiPrivateKey; readonly trace: string } | { readonly refusal: string };
+
+function parametersOfFile(host: OpenSslHost, path: string): KeyParameters | null {
+  const text = host.readFile(path) ?? '';
+  const parameters = keyParametersFrom(text, false);
+  if (parameters !== null) return parameters;
+  const key = pemToCert(text)?.publicKey;
+  if (key?.algorithm === 'dsa') return { kind: 'DSA', domain: materialToDsaPublic(key.material)! };
+  return key?.algorithm === 'ecdsa' ? { kind: 'EC', curve: curveOfEngine(materialToEcPublic(key.material)!.curve) } : null;
+}
 
 export function generateRequestKey(host: OpenSslHost, requested: string | undefined, options: readonly string[], defaultBits: number): GeneratedKey {
   const refusal = (text: string, queue: readonly QueuedError[] = []): GeneratedKey => ({ refusal: queue.length === 0 ? text : withErrors(host, text, queue) });
   const unimplemented = (name: string): GeneratedKey => ({ refusal: notImplemented(name).stderr });
   const [, name = '', detail] = /^(?:(\D[^:]*))?(?::?(.*))?$/s.exec(requested ?? '') ?? [];
   const written = name === '' ? 'RSA' : name;
-  if (detail !== undefined && detail !== '' && !/^\d/.test(detail)) {
+  let generation: KeyGeneration | GenerationProblem;
+  if (name === 'param' && detail === undefined) return refusal(`Parameter file requested but no path given: ${requested}`);
+  if (detail !== undefined && detail !== '' && (name === 'param' || !/^\d/.test(detail))) {
     const errno = host.readErrno(detail);
-    return errno === null ? unimplemented(`req -newkey ${requested}`) : refusal(`Cannot open parameter file ${detail}`, openFailed(detail, 'r', errno));
+    if (errno !== null) return refusal(`Cannot open parameter file ${detail}`, openFailed(detail, 'r', errno));
+    const parameters = parametersOfFile(host, detail);
+    if (parameters === null) return refusal(`Error reading parameter file ${detail}`, [NO_SUPPORTED_DATA('PEM'), noStartLine('CERTIFICATE')]);
+    generation = KeyGeneration.from(parameters);
+    if (name !== 'param' && generation.type !== written.toUpperCase()) return refusal('Key type does not match parameters');
+  } else {
+    generation = KeyGeneration.named(written);
+    if (!isProblem(generation)) {
+      const problem = detail ? generation.useSize(Number.parseInt(detail, 10)) : generation.type === 'RSA' ? generation.useSize(defaultBits) : null;
+      if (problem !== null) return 'unimplemented' in problem ? unimplemented(`req -newkey ${requested}`) : refusal('Error setting keysize', problem.errors);
+    }
   }
-  if (name === 'param') return refusal(`Parameter file requested but no path given: ${requested}`);
-  const algorithm = written.toUpperCase();
-  if (UNIMPLEMENTED_KEY_ALGORITHMS.has(algorithm)) return unimplemented(`req -newkey ${requested}`);
-  if (algorithm !== 'RSA' && algorithm !== 'EC' && algorithm !== 'ED25519') return refusal('Error allocating keygen context', [fetchUnsupported(`${written} : 0`, '<null>')]);
-  const settings: GenerationSettings = { bits: detail ? Number.parseInt(detail, 10) : defaultBits, curve: null };
-  if (algorithm === 'RSA' && settings.bits < RSA_MIN_MODULUS_BITS) return refusal('Error setting keysize', [KEY_SIZE_TOO_SMALL]);
-  if (algorithm === 'RSA' && settings.bits > RSA_MAX_MODULUS_BITS) return unimplemented(`req -newkey ${requested}`);
+  if (isProblem(generation)) return 'unimplemented' in generation ? unimplemented(`req -newkey ${requested}`) : refusal('Error allocating keygen context', generation.errors);
   for (const given of options) {
-    const problem = applyGenerationOption(settings, algorithm, given);
+    const problem = generation.set(given);
     if (problem === null) continue;
-    if ('unimplemented' in problem) return unimplemented(`req -pkeyopt ${problem.unimplemented}`);
-    return refusal(`Key parameter error "${given}"`, problem.errors);
+    return 'unimplemented' in problem ? unimplemented(`req -pkeyopt ${problem.unimplemented}`) : refusal(`Key parameter error "${given}"`, problem.errors);
   }
-  if (algorithm === 'EC') {
-    const curve = settings.curve === null ? null : openSslCurve(settings.curve);
-    if (curve === null) return refusal(`req: Error generating ${written} key`, settings.curve === null ? [] : [INVALID_CURVE]);
-    if (curve.engine === null) return unimplemented(`req -pkeyopt ec_paramgen_curve:${settings.curve}`);
-    return { key: ecKeyPair(curve).privateKey, trace: '' };
-  }
-  if (algorithm === 'ED25519') return { key: PkiKeyPair.generate('ed25519').privateKey, trace: '' };
   let trace = '';
-  const pair = PkiKeyPair.generate('rsa', settings.bits, (event) => { trace += PROGRESS_MARKS[event]; });
+  const pair = generation.keyPair((length) => host.randomBytes(length), (event) => { trace += PROGRESS_MARKS[event]; });
+  if (isProblem(pair)) return 'unimplemented' in pair ? unimplemented(`req -pkeyopt ${pair.unimplemented}`) : refusal(`req: Error generating ${written} key`, pair.errors);
   return { key: pair.privateKey, trace };
 }
+
+const NO_TRADITIONAL_FORM = namedError(LIBRARY.pem, 'unsupported public key type', 'PEM_write_bio_PrivateKey_traditional', '../crypto/pem/pem_pkey.c', 349);
 
 export const PKEY_TABLE: OptionTable = {
   prog: 'pkey',
@@ -296,7 +303,7 @@ export const PKEY_TABLE: OptionTable = {
 
 type AnyKey = { readonly privateKey: PkiPrivateKey | null; readonly publicKey: PkiPublicKey };
 
-function loadKey(host: OpenSslHost, line: CommandLine, passPhrase: string | null, privateName: string, publicName: string): AnyKey | { readonly error: string } {
+export function loadKey(host: OpenSslHost, line: CommandLine, passPhrase: string | null, privateName: string, publicName: string): AnyKey | { readonly error: string } {
   if (line.has('pubin')) {
     const key = loadPublicKey(host, line.value('in'), publicName);
     return key.ok === false ? { error: key.error } : { privateKey: null, publicKey: key.value };
@@ -347,6 +354,7 @@ export function runPkey(host: OpenSslHost, argv: readonly string[]): OpenSslResu
   if (!noout) {
     if (asDer && (text || textPublic)) return fail([...warnings, 'Error: Text output cannot be combined with DER output'].join('\n'));
     if (publicOnly || key.privateKey === null) content += publicContent(key.publicKey, asDer);
+    else if (line.has('traditional') && !asDer && !hasTraditionalForm(key.privateKey)) return fail(withErrors(host, warnings.join('\n'), [NO_TRADITIONAL_FORM]));
     else {
       if (cipher.cipher !== null && pass.output === null) return fail([...warnings, NO_OUTPUT_PASS_PHRASE].join('\n'));
       content += keyContent(host, key.privateKey, { cipher: cipher.cipher, passPhrase: pass.output, traditional: line.has('traditional') || asDer, der: asDer });
@@ -533,15 +541,6 @@ export const ECPARAM_TABLE: OptionTable = {
   ],
 };
 
-function loadedCurveParameters(host: OpenSslHost, line: CommandLine): Loaded<OpenSslCurve> {
-  const path = line.value('in');
-  const errno = path === undefined || path === '-' ? null : host.readErrno(path);
-  if (errno !== null) return refused(withErrors(host, `Could not open file or uri for loading params of EC parameters from ${path}`, storeOpenFailed(path!, errno)));
-  const parameters = keyParametersFrom((path === undefined || path === '-' ? host.stdin() : host.readFile(path)) ?? '', line.wantsDer('inform'));
-  if (parameters === null) return refused(`Could not read params of EC parameters from ${path ?? '<stdin>'}`);
-  return parameters.kind === 'EC' ? loaded(parameters.curve) : refused(`Unable to load EC parameters from ${path ?? '<stdin>'} (unexpected parameters type)`);
-}
-
 export function runEcparam(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
   const parsed = parseCommandLine(ECPARAM_TABLE, argv);
   if (parsed.ok === false) return parsed.result;
@@ -553,9 +552,9 @@ export function runEcparam(host: OpenSslHost, argv: readonly string[]): OpenSslR
   const name = line.value('name');
   const messages = name === 'secp256r1' ? ['using curve name prime256v1 instead of secp256r1']
     : name === 'secp192r1' ? ['using curve name prime192v1 instead of secp192r1'] : [];
-  const loadedCurve = name === undefined ? loadedCurveParameters(host, line) : null;
-  if (loadedCurve?.ok === false) return fail(loadedCurve.error);
-  const curve = loadedCurve === null ? openSslCurve(name!) : loadedCurve.value;
+  const read = name === undefined ? loadKeyParameters(host, line.value('in'), 'EC', line.wantsDer('inform')) : null;
+  if (read?.ok === false) return fail(read.error);
+  const curve = read === null ? openSslCurve(name!) : read.value.curve;
   if (curve === null) return fail(withErrors(host, [...messages, 'unable to generate key'].join('\n'), [INVALID_CURVE]));
   const generating = line.has('genkey');
   if (generating && curve.engine === null) return notImplemented(`ecparam -name ${curve.name} -genkey`);

@@ -12,7 +12,8 @@ import { type X509Certificate } from '@/network/pki/X509Certificate';
 import { extensionTextLines, type UnknownExtensionStyle } from './ExtensionText';
 import { factsOf } from '@/network/pki/validation/CertificateFacts';
 import { purposeGrade, PURPOSES, type PurposeName } from '@/network/pki/validation/purposes';
-import { embeddedAlgorithmLines, opensslDate, publicKeyTextLines, signatureTextLines } from './OpenSslText';
+import { embeddedAlgorithmLines, opensslDate, signatureTextLines } from './OpenSslText';
+import { publicKeyTextLines } from './KeyText';
 
 const TEXT_PARTS = [
   'header', 'version', 'serial', 'signame', 'validity', 'subject', 'issuer', 'pubkey', 'extensions', 'sigdump', 'aux', 'attributes',

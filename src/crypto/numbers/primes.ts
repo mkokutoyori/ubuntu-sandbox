@@ -86,6 +86,10 @@ const SIEVE_PRIMES: readonly number[] = (() => {
 
 const SEARCH_SPAN = 1 << 11;
 
+export function hasSmallFactor(n: bigint): boolean {
+  return SIEVE_PRIMES.some((p) => n % BigInt(p) === 0n && n !== BigInt(p));
+}
+
 function divisibleBySievePrime(residues: readonly number[], delta: number, safe: boolean): boolean {
   const worst = safe ? 1 : 0;
   for (let i = 0; i < residues.length; i++) {
@@ -106,6 +110,10 @@ function openSslMillerRabinChecks(bits: number): number {
   return bits > 2048 ? 128 : 64;
 }
 
+
+export function primalityRounds(bits: number, traced: boolean): number {
+  return traced ? openSslMillerRabinChecks(bits) : millerRabinRounds(bits);
+}
 
 export interface PrimeSearch {
   readonly random?: RandomBytes;
@@ -135,7 +143,7 @@ export function generatePrime(bits: number, search: PrimeSearch = {}): bigint {
   const { random = defaultRandom, safe = false, congruence, progress, accepts = () => true } = search;
   if (bits <= SMALL_CANDIDATE_BITS && congruence === undefined) return generateSmallPrime(bits, random, safe);
   const step = congruence === undefined ? (safe ? 4 : 2) : Number(congruence.modulus);
-  const rounds = search.rounds ?? (progress === undefined ? millerRabinRounds(bits) : openSslMillerRabinChecks(bits));
+  const rounds = search.rounds ?? primalityRounds(bits, progress !== undefined);
   for (;;) {
     let start = randomOddCandidate(bits, random);
     if (congruence !== undefined) start += congruence.remainder - (start % congruence.modulus);

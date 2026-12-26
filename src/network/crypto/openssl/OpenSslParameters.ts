@@ -1,29 +1,21 @@
-import { modpGroup, MODP_GROUPS } from '@/crypto/dh/modp';
-import { generatePrime, isProbablePrime } from '@/crypto/numbers/primes';
+import { generateDsaDomain, type DsaDomain } from '@/crypto/dsa';
+import { isProbablePrime } from '@/crypto/numbers/primes';
 import type { DhParameters } from '@/network/pki/pem';
 import { CommandSession, resultOf } from './CommandSession';
-import { withErrors, type QueuedError } from './OpenSslErrorQueue';
+import { generateSafePrimeParameters } from './KeyGeneration';
+import { withErrors } from './OpenSslErrorQueue';
 import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import { finishWith, outputRefusal, readInputText } from './OpenSslIo';
-import { keyParametersContent, keyParametersFrom, keyParametersText, NO_SUPPORTED_DATA } from './KeyParameters';
+import { keyParametersContent, keyParametersFrom, keyParametersText, NO_SUPPORTED_DATA, type KeyParameters } from './KeyParameters';
 import { numberError, parseCommandLine, parseLong, type CommandLine } from './OpenSslOptions';
-import { beyondComputation, LARGEST_COMPUTED_SAFE_PRIME } from './OpenSslPrime';
+import { beyondComputation } from './OpenSslPrime';
 import { DHPARAM_OPTIONS, PKEYPARAM_OPTIONS } from './UtilityOptionTables';
 
 const DEFAULT_BITS = 2048;
-const SMALLEST_MODULUS = 512;
-const LARGEST_MODULUS = 10000;
-const CHECK_ROUNDS = 64;
+const DSA_SUBPRIME_BITS = 224;
 const TEXT_INDENT = 4;
 
-const CONGRUENCES: Readonly<Record<number, { readonly modulus: bigint; readonly remainder: bigint }>> = {
-  2: { modulus: 24n, remainder: 23n }, 3: { modulus: 12n, remainder: 11n }, 5: { modulus: 60n, remainder: 59n },
-};
-
-const PROGRESS = ['.', '+', '*'] as const;
-
-const modulusError = (code: number, reason: string, line: number): QueuedError =>
-  ({ code: 0x02800000 + code, library: 'Diffie-Hellman routines', routine: 'dh_builtin_genparams', reason, file: '../crypto/dh/dh_gen.c', line });
+const PROGRESS = ['.', '+', '*', '\n'] as const;
 
 function isSafePrime(prime: bigint): boolean {
   return isProbablePrime(prime, 8) && isProbablePrime(prime >> 1n, 8);
@@ -37,14 +29,13 @@ class DhParameterCommand extends CommandSession {
     const generator = Number(line.lastOf(['2', '3', '5']) ?? 0);
     const bits = this.requestedBits(generator !== 0);
     if (line.has('dsaparam') && generator !== 0) this.refuse('Error, generator may not be chosen for DSA parameters');
-    if (line.has('dsaparam')) this.refuse('openssl: dhparam: -dsaparam is not implemented in this simulator');
     const asDer = line.wantsDer();
     const target = { path: line.value('out'), mode: asDer ? 'binary' as const : 'text' as const };
     const refusal = outputRefusal(host, target);
     if (refusal !== null) this.refuse(refusal);
-    const parameters = bits === null ? this.loaded() : this.generated(bits, generator === 0 ? 2 : generator);
+    const parameters = line.has('dsaparam') ? this.fromDsa(bits) : bits === null ? this.loaded() : this.generated(bits, generator === 0 ? 2 : generator);
     let content = line.has('text') ? keyParametersText({ kind: 'DH', parameters }, TEXT_INDENT) : '';
-    if (line.has('check')) this.say(isSafePrime(parameters.prime) ? 'DH parameters appear to be ok.' : this.refuse('Error, invalid parameters generated'));
+    if (line.has('check')) this.say((isSafePrime(parameters.prime) || parameters.subprime !== undefined) ? 'DH parameters appear to be ok.' : this.refuse('Error, invalid parameters generated'));
     if (!line.has('noout')) content += keyParametersContent({ kind: 'DH', parameters }, asDer);
     return finishWith(host, target, content, this.messages.join('\n'));
   }
@@ -58,34 +49,47 @@ class DhParameterCommand extends CommandSession {
     return bits <= 0 ? this.refuse('dhparam: Use -help for summary.') : bits;
   }
 
-  private loaded(): DhParameters {
+  private read(): KeyParameters {
     const { line, host } = this;
     const asDer = line.wantsDer('inform');
     const text = this.obtained(readInputText(host, line.value('in'), asDer ? 'binary' : 'text'));
-    const parameters = keyParametersFrom(text, asDer);
-    if (parameters === null) return this.refuse(withErrors(host, 'Error, unable to load parameters', [NO_SUPPORTED_DATA(asDer ? 'DER' : 'PEM')]));
+    return keyParametersFrom(text, asDer) ?? this.refuse(withErrors(host, 'Error, unable to load parameters', [NO_SUPPORTED_DATA(asDer ? 'DER' : 'PEM')]));
+  }
+
+  private loaded(): DhParameters {
+    const parameters = this.read();
     return parameters.kind === 'DH' ? parameters.parameters : this.refuse('Error, unable to load DH parameters');
+  }
+
+  private fromDsa(bits: number | null): DhParameters {
+    const { p, q, g } = bits === null ? this.readDomain() : this.generatedDomain(bits);
+    return { prime: p, generator: g, subprime: q };
+  }
+
+  private readDomain(): DsaDomain {
+    const parameters = this.read();
+    return parameters.kind === 'DSA' ? parameters.domain : this.refuse('Error, unable to load DSA parameters');
+  }
+
+  private generatedDomain(bits: number): DsaDomain {
+    this.say(`Generating DSA parameters, ${bits} bit long prime`);
+    let progress = '';
+    const domain = generateDsaDomain({
+      primeBits: bits, subprimeBits: DSA_SUBPRIME_BITS, random: (length) => this.host.randomBytes(length), progress: (event) => { progress += PROGRESS[event]; },
+    });
+    if (domain === null) return this.refuse('dhparam: Generating DSA key parameters failed');
+    this.say(progress.replace(/\n$/, ''));
+    return domain;
   }
 
   private generated(bits: number, generator: number): DhParameters {
     this.say(`Generating DH parameters, ${bits} bit long safe prime`);
-    const failed = (error: QueuedError): never => this.refuse(withErrors(this.host, 'dhparam: Generating DH key parameters failed', [error]));
-    if (bits > LARGEST_MODULUS) failed(modulusError(0x67, 'modulus too large', 163));
-    if (bits < SMALLEST_MODULUS) failed(modulusError(0x7e, 'modulus too small', 168));
-    const congruence = CONGRUENCES[generator];
-    const published = [...MODP_GROUPS.keys()].map((id) => modpGroup(id)!)
-      .find((group) => group.bits === bits && group.prime % congruence.modulus === congruence.remainder);
-    if (published !== undefined) {
-      this.say(`.${'++*'.repeat(CHECK_ROUNDS)}`);
-      return { prime: published.prime, generator: BigInt(generator) };
-    }
-    if (bits > LARGEST_COMPUTED_SAFE_PRIME) return this.refuse(beyondComputation('dhparam', bits));
     let progress = '';
-    const prime = generatePrime(bits, {
-      safe: true, congruence, random: (length) => this.host.randomBytes(length), progress: (event) => { progress += PROGRESS[event as 0 | 1 | 2]; },
-    });
-    this.say(progress);
-    return { prime, generator: BigInt(generator) };
+    const made = generateSafePrimeParameters(bits, generator, (length) => this.host.randomBytes(length), (event) => { progress += PROGRESS[event]; });
+    if ('errors' in made) return this.refuse(withErrors(this.host, 'dhparam: Generating DH key parameters failed', made.errors));
+    if ('unimplemented' in made) return this.refuse(beyondComputation('dhparam', bits));
+    this.say(progress.replace(/\n$/, ''));
+    return made;
   }
 }
 
@@ -106,7 +110,7 @@ export function runPkeyparam(host: OpenSslHost, argv: readonly string[]): OpenSs
   if (refusal !== null) return fail(refusal);
   const parameters = keyParametersFrom(read.value, false);
   if (parameters === null) return fail(withErrors(host, 'Error reading parameters', [NO_SUPPORTED_DATA('PEM')]));
-  if (line.has('check') && parameters.kind === 'DH' && !isSafePrime(parameters.parameters.prime)) return fail('Parameters are invalid');
+  if (line.has('check') && parameters.kind === 'DH' && parameters.parameters.subprime === undefined && !isSafePrime(parameters.parameters.prime)) return fail('Parameters are invalid');
   return finishWith(host, target, [
     line.has('check') ? 'Parameters are valid\n' : '', line.has('noout') ? '' : keyParametersContent(parameters, false),
     line.has('text') ? keyParametersText(parameters) : '',

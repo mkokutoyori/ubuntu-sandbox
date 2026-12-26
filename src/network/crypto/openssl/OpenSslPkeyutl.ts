@@ -1,11 +1,13 @@
-import { materialToEcPrivate, materialToEcPublic } from '@/crypto/ecc';
+import { dhSharedSecret, materialToDhPrivate, materialToDhPublic } from '@/crypto/dh/keys';
+import { isAllZero, materialToEcPrivate, materialToEcPublic, x25519 } from '@/crypto/ecc';
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import { SHA1 } from '@/crypto/hash';
 import {
-  beToBig, bigToBe, byteLength, materialToPrivateKey, materialToPublicKey, modPow, rsaDecryptPkcs1, rsaEncryptPkcs1,
+  beToBig, bigToBe, bitLength, byteLength, materialToPrivateKey, materialToPublicKey, modPow, rsaDecryptPkcs1, rsaEncryptPkcs1,
   rsaOaepDecrypt, rsaOaepEncrypt,
 } from '@/crypto/rsa';
-import { PkiKeyPair, publicKeyOf, type PkiPrivateKey, type PkiPublicKey } from '@/network/pki/PkiKeyPair';
+import { canSign } from '@/network/pki/signatureAlgorithms';
+import { materialToX25519Point, materialToX25519Scalar, PkiKeyPair, publicKeyOf, type PkiPrivateKey, type PkiPublicKey } from '@/network/pki/PkiKeyPair';
 import { findDigest, type OpenSslDigest } from './OpenSslDigests';
 import {
   openFailed, PROVIDER_RSA_VERIFY, rsaError, SIGNATURE_KEYTYPE_UNSUPPORTED, withErrors, type QueuedError,
@@ -96,11 +98,13 @@ function initializationErrors(operation: Operation, key: OperationKey, raw: bool
   if (operation === 'encrypt' || operation === 'decrypt') {
     return algorithm === 'rsa' ? null : [keytypeUnsupported('evp_pkey_asym_cipher_init', 'asymcipher.c', 189)];
   }
-  if (operation === 'derive') return algorithm === 'ecdsa' ? null : [keytypeUnsupported('EVP_PKEY_derive_init_ex', 'exchange.c', 363)];
+  if (operation === 'derive') return DERIVING.has(algorithm) ? null : [keytypeUnsupported('EVP_PKEY_derive_init_ex', 'exchange.c', 363)];
   if (operation === 'verifyrecover') return algorithm === 'rsa' ? null : [keytypeUnsupported('evp_pkey_signature_init', 'signature.c', 545)];
-  if (algorithm === 'ed25519' && !raw) return [keytypeUnsupported('evp_pkey_signature_init', 'signature.c', operation === 'sign' ? 529 : 537)];
+  if (!canSign(algorithm) || (algorithm === 'ed25519' && !raw)) return [keytypeUnsupported('evp_pkey_signature_init', 'signature.c', operation === 'sign' ? 529 : 537)];
   return null;
 }
+
+const DERIVING: ReadonlySet<PkiPublicKey['algorithm']> = new Set(['ecdsa', 'dh', 'x25519']);
 
 type Outcome = { readonly bytes: Uint8Array } | { readonly errors: readonly QueuedError[] };
 
@@ -171,6 +175,19 @@ function recover(key: PkiPublicKey, signature: Uint8Array, digest: OpenSslDigest
   return value === null ? { errors: [rsaError(0x68, 'ossl_rsa_verify', 'bad signature', 'rsa_sign.c', 399)] } : { bytes: value };
 }
 
+function sharedSecret({ material: own }: PkiPrivateKey, { material: other }: PkiPublicKey): Uint8Array | null {
+  const [elliptic, point] = [materialToEcPrivate(own), materialToEcPublic(other)];
+  if (elliptic !== null) return point === null || elliptic.curve !== point.curve ? null : elliptic.curve.ecdh(elliptic.scalar, point.point);
+  const [scalar, montgomery] = [materialToX25519Scalar(own), materialToX25519Point(other)];
+  if (scalar !== null) {
+    const shared = montgomery === null ? null : x25519(scalar, montgomery);
+    return shared === null || isAllZero(shared) ? null : shared;
+  }
+  const [exchange, peer] = [materialToDhPrivate(own), materialToDhPublic(other)];
+  const secret = exchange === null || peer === null ? null : dhSharedSecret(exchange, peer);
+  return secret === null ? null : bigToBe(secret, Math.max(1, Math.ceil(bitLength(secret) / 8)));
+}
+
 function edwardsBytes(signature: string): Uint8Array {
   const hex = signature.slice(signature.indexOf(':') + 1);
   return Uint8Array.from(hex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
@@ -213,7 +230,9 @@ export function runPkeyutl(host: OpenSslHost, argv: readonly string[]): OpenSslR
   if (peerPath !== undefined) {
     const peerKey = loadPublicKey(host, peerPath, 'peer key');
     if (peerKey.ok === false) return fail(`${peerKey.error}\nError reading peer key ${peerPath}\npkeyutl: Error setting up peer key`);
-    if (peerKey.value.algorithm !== publicKey.algorithm) return fail('pkeyutl: Error setting up peer key');
+    if (peerKey.value.algorithm !== publicKey.algorithm) {
+      return fail(withErrors(host, 'pkeyutl: Error setting up peer key', [keytypeUnsupported('EVP_PKEY_derive_set_peer_ex', 'exchange.c', 444)]));
+    }
     peer = peerKey.value;
   }
   const settings = defaultSettings();
@@ -253,9 +272,7 @@ export function runPkeyutl(host: OpenSslHost, argv: readonly string[]): OpenSslR
   }
   let outcome: Outcome;
   if (operation === 'derive') {
-    const own = materialToEcPrivate(privateKey!.material);
-    const other = peer === null ? null : materialToEcPublic(peer.material);
-    const shared = own === null || other === null || own.curve !== other.curve ? null : own.curve.ecdh(own.scalar, other.point);
+    const shared = peer === null ? null : sharedSecret(privateKey!, peer);
     if (shared === null) return fail('Key derivation failed');
     outcome = { bytes: shared };
   } else if (operation === 'encrypt') outcome = encrypt(host, publicKey, data, settings);

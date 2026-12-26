@@ -12,8 +12,8 @@ export const DEFAULT_MESSAGE_DIGEST = 'sha256';
 export function keySignatureAlgorithm(key: { readonly algorithm: PkiPublicKey['algorithm'] }, digest: OpenSslDigest): Uint8Array | null {
   if (key.algorithm === 'rsa') return algorithm(RSA_ENCRYPTION, der.null());
   const name = digest.rsaName as SignatureDigest | null;
-  if (key.algorithm !== 'ecdsa' || name === null || !signatureAlgorithmExists('ecdsa', name)) return null;
-  return algorithm(signatureScheme(signatureAlgorithmOf('ecdsa', name))!.oid);
+  if (name === null || !signatureAlgorithmExists(key.algorithm, name)) return null;
+  return algorithm(signatureScheme(signatureAlgorithmOf(key.algorithm, name))!.oid);
 }
 
 export function signedDigest(
