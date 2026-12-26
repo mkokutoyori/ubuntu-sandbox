@@ -2611,10 +2611,11 @@ export class LinuxCommandExecutor {
   }
 
   launchFromShell(name: string): string | null {
-    const { hashed } = this.shellMemory;
+    const searched = this.environmentOfCommand().PATH ?? '';
+    const hashed = this.shellMemory.hashed.searching(searched);
     const known = hashed.use(name);
     if (known !== undefined) return this.vfs.exists(known) ? null : `bash: ${known}: No such file or directory`;
-    const path = this.resolveExecutablePath(name, this.environmentOfCommand().PATH);
+    const path = this.resolveExecutablePath(name, searched);
     if (path !== null) hashed.remember(name, path, 1);
     return null;
   }
