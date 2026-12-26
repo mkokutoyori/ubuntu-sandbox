@@ -241,6 +241,7 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   'systemd-sysctl': '/lib/systemd/systemd-sysctl', 'systemd-modules-load': '/lib/systemd/systemd-modules-load',
   hwclock: '/usr/sbin/hwclock', swapon: '/sbin/swapon', swapoff: '/sbin/swapoff', mkswap: '/sbin/mkswap',
   lid: '/usr/sbin/lid', conntrack: '/usr/sbin/conntrack', needrestart: '/usr/sbin/needrestart',
+  'ubuntu-advantage': '/usr/bin/ubuntu-advantage', pro: '/usr/bin/pro', ua: '/usr/bin/ua', 'ubuntu-security-status': '/usr/bin/ubuntu-security-status',
   vsftpd: '/usr/sbin/vsftpd',
   'fail2ban-client': '/usr/bin/fail2ban-client', ufw: '/usr/sbin/ufw',
   'unattended-upgrade': '/usr/bin/unattended-upgrade', 'apt-helper': '/usr/lib/apt/apt-helper', 'apt-check': '/usr/lib/update-notifier/apt-check',

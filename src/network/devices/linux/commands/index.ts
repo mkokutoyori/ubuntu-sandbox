@@ -191,6 +191,7 @@ import { packageDataDownloaderCommand } from './system/PackageDataDownloader';
 import { checkNewReleaseCommand, doReleaseUpgradeCommand } from './system/ReleaseUpgrade';
 import { aptCheckCommand } from './system/AptCheck';
 import { needrestartCommand } from './system/Needrestart';
+import { proCommand, uaCommand, ubuntuAdvantageCommand, ubuntuSecurityStatusCommand } from './system/Pro';
 import { aptConfigCommand, aptHelperCommand } from './system/AptConfig';
 import { aptMarkCommand } from './system/AptMark';
 import { dpkgCommand, dpkgQueryCommand } from './system/Dpkg';
@@ -431,6 +432,10 @@ export {
   aptHelperCommand,
   aptCheckCommand,
   needrestartCommand,
+  proCommand,
+  uaCommand,
+  ubuntuAdvantageCommand,
+  ubuntuSecurityStatusCommand,
   packageDataDownloaderCommand,
   checkNewReleaseCommand,
   doReleaseUpgradeCommand,
@@ -696,6 +701,10 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   aptHelperCommand,
   aptCheckCommand,
   needrestartCommand,
+  proCommand,
+  uaCommand,
+  ubuntuAdvantageCommand,
+  ubuntuSecurityStatusCommand,
   packageDataDownloaderCommand,
   checkNewReleaseCommand,
   doReleaseUpgradeCommand,

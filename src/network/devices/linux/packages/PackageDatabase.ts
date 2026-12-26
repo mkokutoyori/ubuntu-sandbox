@@ -439,6 +439,8 @@ const CATALOGUE: readonly PackageEntry[] = [
     files: [...UNATTENDED_UPGRADES_PACKAGE_FILES.map(([path]) => path), ...UNATTENDED_UPGRADES_MESSAGE_FILES.map(({ path }) => path)] },
   { name: 'unzip', version: '6.0-26ubuntu3', arch: 'amd64',
     summary: 'De-archiver for .zip files', },
+  { name: 'update-manager-core', version: '1:22.04.22', arch: 'all',
+    summary: 'manage release upgrades', depends: ['ubuntu-release-upgrader-core', 'ubuntu-advantage-tools'] },
   { name: 'update-notifier-common', version: '3.192.54.8', arch: 'all',
     summary: 'Files shared between update-notifier and other packages',
     files: UPDATE_NOTIFIER_FILES.map(({ path }) => path) },
