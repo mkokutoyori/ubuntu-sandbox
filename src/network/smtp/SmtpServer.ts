@@ -8,6 +8,8 @@ import { DEFAULT_PROTOCOL_LIMITS, exceedsCommandLineLimit, type SmtpProtocolLimi
 import { type TlsServerConfig, TlsServerSession, stepHandshake, encryptText, decryptText } from './starttls';
 import type { SmtpReply } from './types';
 
+const ANY_IPV4 = '0.0.0.0';
+
 export const SMTP_PORT = 25;
 export const SMTP_SUBMISSION_PORT = 587;
 export const SMTP_SUBMISSION_TLS_PORT = 465;
@@ -38,7 +40,7 @@ function endOfData(received: string): number | null {
 }
 
 export class SmtpServer {
-  private listener: TcpListener | null = null;
+  private listeners: readonly TcpListener[] = [];
   private readonly limits: SmtpProtocolLimits;
   private readonly scheduler: IScheduler;
   private readonly tlsSource?: TlsServerConfig | (() => TlsServerConfig);
@@ -70,15 +72,14 @@ export class SmtpServer {
     this.beforeMessageAccepted = opts.beforeMessageAccepted;
   }
 
-  start(identity?: ListenerIdentity, backlog?: number): void {
-    if (this.listener) return;
-    this.listener = this.tcpStack.listen(this.port, { onAccept: (socket) => this.handleConnection(socket), identity, backlog });
+  start(identity?: ListenerIdentity, backlog?: number, addresses: readonly string[] = [ANY_IPV4]): void {
+    if (this.listeners.length > 0) return;
+    this.listeners = addresses.map((address) => this.tcpStack.listen(this.port, { onAccept: (socket) => this.handleConnection(socket), identity, backlog }, address));
   }
 
   stop(): void {
-    if (!this.listener) return;
-    this.tcpStack.closeListener(this.port);
-    this.listener = null;
+    for (const { localIp } of this.listeners) this.tcpStack.closeListener(this.port, localIp);
+    this.listeners = [];
   }
 
   private handleConnection(socket: TcpSocket): void {
@@ -89,10 +90,10 @@ export class SmtpServer {
     const sessionConfig: SmtpServerConfig = {
       ...this.config,
       tlsSupported: this.tlsSource !== undefined,
-      submissionMode: this.port === SMTP_SUBMISSION_PORT,
+      submissionMode: this.config.submissionMode ?? this.port === SMTP_SUBMISSION_PORT,
     };
     const session = new SmtpServerSession(sessionConfig, socket.remoteIp);
-    this.config.eventBus?.publish({ topic: 'smtp.session.opened', payload: { connectionId: session.connectionId, remoteIp: session.getRemoteIp() } });
+    this.config.eventBus?.publish({ topic: 'smtp.session.opened', payload: { connectionId: session.connectionId, remoteIp: session.getRemoteIp(), syslogName: this.config.syslogName } });
     let awaitingDataBody = false;
     let dataReceived = '';
     let finished = false;

@@ -9,7 +9,7 @@
  * `STARTUP` / `SHUTDOWN` reactively.
  */
 
-import { IPAddress, IPv6Address, type DeviceType, type EthernetFrame, type IPv4Packet } from '../core/types';
+import { type DeviceType } from '../core/types';
 import { LinuxMachine } from './LinuxMachine';
 import { LINUX_SERVER_PROFILE } from './linux/LinuxProfile';
 import { loadedOraclePlatform, loadOraclePlatform, oraclePlatform } from '@/adapters/oracle/OraclePlatform';
@@ -29,16 +29,8 @@ import { DEFAULT_PREPROCESS_MODULE, DEFAULT_HINTS, DEFAULT_HUNTGROUPS } from './
 import { DEFAULT_DETAIL_MODULE } from './linux/freeradius/DefaultDetailModule';
 import type { LinuxCommandContext } from './linux/commands/LinuxCommandContext';
 import type { OperationResult } from './linux/LinuxServiceManager';
-import { reverseNameOf } from './linux/network/ReverseName';
-import { SmtpServer, SMTP_PORT, SMTP_SUBMISSION_PORT, SMTP_SUBMISSION_TLS_PORT } from '../smtp/SmtpServer';
-import { createDnsLookupAdapter } from '../smtp/DnsLookupAdapter';
-import { POSTFIX_PROCESS_LIMIT, PostfixService } from './linux/mail/PostfixService';
-import { maildropDirectory } from './linux/mail/MaildropDirectory';
 import { UFW_PROFILES_BY_PACKAGE } from './linux/ufw/ApplicationProfileFiles';
 import { provisionPostfix } from './linux/mail/PostfixFiles';
-import { selfSignedSmtpCert, type TlsServerConfig } from '../smtp/starttls';
-
-const SMTPD_FIRST_PID = 3100;
 
 export class LinuxServer extends LinuxMachine {
   /** freeradius-equivalent: a Linux Server can host the RADIUS protocol server (PRD-RADIUS P8) — not just Cisco/Huawei routers. */
@@ -47,15 +39,6 @@ export class LinuxServer extends LinuxMachine {
   private readonly radiusTcpServer: RadiusTcpServer;
   /** clients.conf/users-driven config + systemctl start/stop/restart/reload control (PRD-RADIUS §2.2). */
   private readonly radiusd: RadiusdService;
-  /** MTA-to-MTA relay reception + local delivery (RFC 5321), port 25. */
-  private readonly smtpServer: SmtpServer;
-  /** Message submission (RFC 6409) — AUTH mandatory, same engine as port 25. */
-  private readonly smtpSubmissionServer: SmtpServer;
-  /** smtps (RFC 8314) — implicit TLS from the first byte, no STARTTLS. */
-  private readonly smtpImplicitTlsServer: SmtpServer;
-
-  private readonly postfix: PostfixService;
-
   constructor(
     type: DeviceType = 'linux-server',
     name: string = 'Server',
@@ -75,11 +58,6 @@ export class LinuxServer extends LinuxMachine {
     this.radiusd.setSqlConnector((target) => oraclePlatform().oracleSqlConnector(this.id)(target));
     this.radiusd.setNameResolver((name) => this.executor.resolvedHost(name));
     this.seedDefaultRadiusdConfig();
-    this.executor.serviceMgr.onLifecycle((event, name) => {
-      if (name !== 'postfix') return;
-      if (event === 'stop') this.disableSmtpService();
-      else this.enableSmtpService();
-    });
     this.executor.serviceMgr.registerConfigCheck('freeradius', () => this.radiusd.checkConfig());
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'freeradius') return;
@@ -97,25 +75,10 @@ export class LinuxServer extends LinuxMachine {
     // while `systemctl stop/restart/reload freeradius` now do something real.
     this.applyRadiusd(this.radiusd.start());
 
-    const smtpSubject = `CN=${this.getHostname()}`;
-    let smtpTlsConfig: TlsServerConfig | null = null;
-    const smtpTls = (): TlsServerConfig => {
-      if (smtpTlsConfig === null) {
-        const smtpCert = selfSignedSmtpCert(smtpSubject);
-        smtpTlsConfig = { serverCert: smtpCert.cert, serverPrivateKey: smtpCert.keyPair.privateKey };
-      }
-      return smtpTlsConfig;
-    };
     provisionPostfix({ vfs: this.executor.vfs }, this.getHostname());
     for (const file of ['apache2', 'nginx', 'postfix', 'samba'].flatMap((name) => UFW_PROFILES_BY_PACKAGE[name])) {
       this.executor.vfs.createFileAt(file.path, file.content, file.mode, 0, 0);
     }
-    this.postfix = this.createPostfix();
-    this.executor.mailSubmission = this.postfix;
-    const smtpConfig = { hostname: this.getHostname(), eventBus: this.getBus(), policy: this.postfix };
-    this.smtpServer = new SmtpServer(this.getTcpStack(), smtpConfig, SMTP_PORT, { tls: smtpTls });
-    this.smtpSubmissionServer = new SmtpServer(this.getTcpStack(), smtpConfig, SMTP_SUBMISSION_PORT, { tls: smtpTls });
-    this.smtpImplicitTlsServer = new SmtpServer(this.getTcpStack(), smtpConfig, SMTP_SUBMISSION_TLS_PORT, { tls: smtpTls, implicitTls: true });
 
     installOracleClientHooks(this as unknown as HostCapableDevice, this.executor);
     this.executor._oracleProvision = () => this.oraclePrograms().provision();
@@ -223,51 +186,6 @@ export class LinuxServer extends LinuxMachine {
       this.radiusServer.setPacketTrace(null);
       this.radiusServer.setDebugEmit(null);
     };
-  }
-
-  private createPostfix(): PostfixService {
-    const { executor } = this;
-    let pid = SMTPD_FIRST_PID;
-    return new PostfixService({
-      files: executor.vfs,
-      bus: this.getBus(),
-      hostname: () => this.getHostname(),
-      zone: () => executor.identity.timezone,
-      nowMs: () => executor.simulatedDate().getTime(),
-      account: (name) => executor.userMgr.getUser(name),
-      reverseNameOf: (address) => reverseNameOf(executor.nss, address),
-      log: (program, message, processId) => { executor.logMgr.logAt('mail.info', program, message, processId); },
-      nextPid: () => pid++,
-      tcp: () => this.getTcpStack(),
-      scheduler: () => this.getScheduler(),
-      ownsAddress: (address) => IPAddress.tryParse(address)?.isLoopback() === true || address === '::1'
-        || this.getInterfaces().some((port) => port.getIPAddress()?.toString() === address),
-      maildrop: maildropDirectory(executor.vfs),
-      localAddress: () => this.getInterfaces().find(port => port.getIPAddress() !== null)?.getIPAddress()?.toString(),
-      dns: () => {
-        const server = /^\s*nameserver\s+(\S+)/m.exec(executor.readFile('/etc/resolv.conf') ?? '')?.[1];
-        const address = server === undefined ? null : IPAddress.tryParse(server);
-        return address === null ? undefined : createDnsLookupAdapter(this, address);
-      },
-    });
-  }
-
-  getSmtpServer(): SmtpServer { return this.smtpServer; }
-  getSmtpSubmissionServer(): SmtpServer { return this.smtpSubmissionServer; }
-  getSmtpImplicitTlsServer(): SmtpServer { return this.smtpImplicitTlsServer; }
-
-  enableSmtpService(): void {
-    const pid = this.executor.serviceMgr.status('postfix')?.mainPid;
-    const identity = pid === undefined ? undefined : { pid, processName: 'master' };
-    for (const server of [this.smtpServer, this.smtpSubmissionServer, this.smtpImplicitTlsServer]) server.start(identity, POSTFIX_PROCESS_LIMIT);
-    this.postfix.start();
-  }
-
-  disableSmtpService(): void {
-    this.smtpServer.stop();
-    this.smtpSubmissionServer.stop();
-    this.smtpImplicitTlsServer.stop();
-    this.postfix.stop();
   }
 
   spawnSystemProcess(user: string, command: string): number {

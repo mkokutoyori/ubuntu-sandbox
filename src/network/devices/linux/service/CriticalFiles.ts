@@ -175,7 +175,7 @@ const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
   '/usr/sbin': [
     'addgroup', 'adduser', 'anacron', 'arp', 'chpasswd', 'deluser', 'dmidecode', 'dnsmasq', 'exportfs', 'faillock', 'freeradius', 'groupdel',
     'groupmod', 'grpck', 'hping3', 'hwinfo', 'ip6tables', 'ip6tables-restore', 'ip6tables-save', 'iptables-restore', 'iptables-save', 'netplan',
-    'nft', 'pwck', 'grpck', 'pwconv', 'pwunconv', 'grpconv', 'grpunconv', 'vipw', 'vigr', 'cppw', 'cpgr', 'chgpasswd', 'newusers', 'groupmems', 'radmin', 'rndc', 'rndc-confgen', 'ddns-confgen', 'tsig-keygen', 'sendmail', 'snmpd', 'snmptrapd', 'sshd', 'visudo',
+    'nft', 'pwck', 'grpck', 'pwconv', 'pwunconv', 'grpconv', 'grpunconv', 'vipw', 'vigr', 'cppw', 'cpgr', 'chgpasswd', 'newusers', 'groupmems', 'radmin', 'rndc', 'rndc-confgen', 'ddns-confgen', 'tsig-keygen', 'postconf', 'sendmail', 'snmpd', 'snmptrapd', 'sshd', 'visudo',
   ],
 };
 

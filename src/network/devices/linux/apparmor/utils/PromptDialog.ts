@@ -3,8 +3,11 @@ import { ProfileToolError, type Heading } from './ToolRules';
 
 export type Question =
   | { readonly kind: 'key' }
-  | { readonly kind: 'line'; readonly prompt: string; readonly initial: string; readonly printed?: boolean }
+  | { readonly kind: 'line'; readonly prompt: string; readonly initial: string; readonly printed?: boolean; readonly endsAtEof?: boolean; readonly catchesInterrupt?: boolean }
   | { readonly kind: 'pager'; readonly text: string };
+
+export const END_OF_INPUT = '\u0004';
+export const INTERRUPT = '\u0003';
 
 export type Dialogue<T> = Generator<Question, T, string>;
 
@@ -209,7 +212,7 @@ export function answeredFrom(running: RunningDialog, stdin: string, keepReport: 
     if (step.question === null) return all;
     if (step.question.kind === 'line') {
       if (step.question.printed === true) emit(all, 'stdout', step.question.prompt);
-      step = running.answer(lines.shift() ?? '');
+      step = running.answer(lines.shift() ?? (step.question.endsAtEof === true ? END_OF_INPUT : ''));
       continue;
     }
     running.abandon();

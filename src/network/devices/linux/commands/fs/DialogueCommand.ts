@@ -11,14 +11,15 @@ export interface DialogueProgram {
 const withoutLastNewline = (text: string): string => text.replace(/\n$/, '');
 
 export function dialogueCommand(
-  described: { readonly name: string; readonly package: string; readonly usage: string; readonly help: string }, start: (ctx: LinuxCommandContext, args: string[]) => DialogueProgram,
+  described: { readonly name: string; readonly package: string; readonly usage: string; readonly help: string; readonly manSection?: LinuxCommand['manSection'] },
+  start: (ctx: LinuxCommandContext, args: string[], stdin: string | undefined) => DialogueProgram,
 ): LinuxCommand {
   const answer = (ctx: LinuxCommandContext, args: string[], stdin?: string): ToolOutput => {
-    const program = start(ctx, args);
+    const program = start(ctx, args, stdin);
     return ctx.executor.converse(new RunningDialog(program, program.run()), stdin);
   };
   return {
-    ...described, needsNetworkContext: true, readsStdin: true, ownsHelpOption: true, manSection: 8,
+    ...described, needsNetworkContext: true, readsStdin: true, ownsHelpOption: true, manSection: described.manSection ?? 8,
     run: (ctx, args) => withoutLastNewline(answer(ctx, args).combined),
     runWithStatusSync: (ctx, args, stdin) => {
       const { stdout, stderr, combined, chunks, exitCode } = answer(ctx, args, stdin);

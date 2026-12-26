@@ -143,7 +143,7 @@ describe('the Postfix sendmail command', () => {
 
   it('mail and cron hand their messages to a running Postfix', async () => {
     await run('echo news | mail -s update margot');
-    expect(await run('cat /var/mail/margot')).toMatch(/Received: by SRV \(Postfix, from userid 0\)[\s\S]*To: margot\nSubject: update/);
+    expect(await run('cat /var/mail/margot')).toMatch(/Received: by SRV \(Postfix, from userid 0\)[\s\S]*Subject: update\nTo: margot@SRV/);
   });
 
   it('mailq and newaliases are files of /usr/bin, as the postfix package installs them', async () => {

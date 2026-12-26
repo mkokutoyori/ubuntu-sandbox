@@ -109,6 +109,10 @@ import { LinuxRsyslogDaemon, RSYSLOG_BINARY_MODULES, RSYSLOG_MODULE_DIRECTORY, U
 import { LinuxRsyslogHost } from './linux/syslog/LinuxRsyslogHost';
 import { ClockTimers } from './linux/syslog/ClockTimers';
 import { forwardAddressOf, reverseNameOf } from './linux/network/ReverseName';
+import { createDnsLookupAdapter } from '../smtp/DnsLookupAdapter';
+import { maildropDirectory } from './linux/mail/MaildropDirectory';
+import { PostfixMailSystem } from './linux/mail/PostfixMailSystem';
+import { PostfixService } from './linux/mail/PostfixService';
 import { LinuxSnmptrapdService, SNMPTRAPD_PROCESS_NAME } from './linux/snmp/LinuxSnmptrapdService';
 import { seedMacchangerLists } from './linux/net/MacchangerData';
 import { seedWireGuardTools } from '../wireguard/WireGuardFiles';
@@ -440,6 +444,8 @@ const NOBODY: PathActor = { uid: 65534, gid: 65534 };
 const CRON_WAKES_AFTER_THE_MINUTE_MS = 1_000;
 
 const INTERPRETER_SHELL = 'bash';
+
+const SMTPD_FIRST_PID = 3100;
 
 export abstract class LinuxMachine extends EndHost
   implements UserAccountHost, ShellIdentityHost, FileEditorHost {
@@ -2422,6 +2428,13 @@ export abstract class LinuxMachine extends EndHost
       this.nginxService?.workerCount(this.executor.hardware.cpu.logicalCpus) ?? 1,
     ));
     this.executor.serviceMgr.describeDaemon('postfix', postfixProcesses);
+    const mailSystem = this.createMailSystem();
+    this.executor.mailSubmission = mailSystem.service;
+    this.executor.serviceMgr.onLifecycle((event, name) => {
+      if (name !== 'postfix') return;
+      if (event === 'stop') mailSystem.stop();
+      else mailSystem.start();
+    });
     this.executor.serviceMgr.describeDaemon('unattended-upgrades', unattendedUpgradesProcesses);
     this.executor.serviceMgr.describeDaemon('chrony', chronydProcesses);
     this.executor.serviceMgr.onLifecycle((event, name) => {
@@ -2436,6 +2449,41 @@ export abstract class LinuxMachine extends EndHost
       this.publishNginxPorts();
       this.executor.resyncServicePorts('nginx');
     });
+  }
+
+  private createMailSystem(): PostfixMailSystem {
+    const { executor } = this;
+    let pid = SMTPD_FIRST_PID;
+    const service = new PostfixService({
+      files: executor.vfs,
+      bus: this.getBus(),
+      hostname: () => this.getHostname(),
+      zone: () => executor.identity.timezone,
+      nowMs: () => executor.simulatedDate().getTime(),
+      account: (name) => executor.userMgr.getUser(name),
+      reverseNameOf: (address) => reverseNameOf(executor.nss, address),
+      log: (program, message, processId) => { executor.logMgr.logAt('mail.info', program, message, processId); },
+      nextPid: () => pid++,
+      tcp: () => this.getTcpStack(),
+      scheduler: () => this.getScheduler(),
+      ownsAddress: (address) => IPAddress.tryParse(address)?.isLoopback() === true || address === '::1'
+        || this.getInterfaces().some((port) => port.getIPAddress()?.toString() === address),
+      maildrop: maildropDirectory(executor.vfs),
+      localAddress: () => this.getInterfaces().find((port) => port.getIPAddress() !== null)?.getIPAddress()?.toString(),
+      dns: () => {
+        const server = /^\s*nameserver\s+(\S+)/m.exec(executor.readFile('/etc/resolv.conf') ?? '')?.[1];
+        const address = server === undefined ? null : IPAddress.tryParse(server);
+        return address === null ? undefined : createDnsLookupAdapter(this, address);
+      },
+    });
+    return new PostfixMailSystem({
+      bus: this.getBus(),
+      hostname: () => this.getHostname(),
+      tcp: () => this.getTcpStack(),
+      readFile: (path) => executor.vfs.readFile(path),
+      servicePort: (name) => executor.resolveServicePort(name, 'tcp'),
+      masterPid: () => executor.serviceMgr.status('postfix')?.mainPid,
+    }, service);
   }
 
   rsyslogDaemon: LinuxRsyslogDaemon | null = null;

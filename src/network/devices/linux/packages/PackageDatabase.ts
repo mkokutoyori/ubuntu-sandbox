@@ -53,6 +53,7 @@ export interface PackageEntry {
   readonly depends?: readonly string[];
   readonly recommends?: readonly string[];
   readonly absentFromImage?: boolean;
+  serverImageOnly?: boolean;
 }
 
 const CATALOGUE: readonly PackageEntry[] = [
@@ -356,7 +357,7 @@ const CATALOGUE: readonly PackageEntry[] = [
   { name: 'pciutils', version: '1:3.7.0-6', arch: 'amd64',
     summary: 'PCI utilities', },
   { name: 'postfix', version: '3.6.4-1ubuntu1.3', arch: 'amd64',
-    summary: 'High-performance mail transport agent', units: ['postfix'], programFiles: ['/usr/sbin/postfix'], files: ['/etc/postfix/main.cf'] },
+    summary: 'High-performance mail transport agent', units: ['postfix'], programFiles: ['/usr/sbin/postfix'], files: ['/etc/postfix/main.cf'], serverImageOnly: true },
   { name: 'postgresql', version: '14+238', arch: 'all', absentFromImage: true,
     summary: 'object-relational SQL database (supported version)', depends: ['postgresql-14'] },
   { name: 'postgresql-14', version: '14.2-1ubuntu1', arch: 'amd64', absentFromImage: true,
@@ -498,8 +499,8 @@ export function searchPackages(pattern: string): InstalledPackage[] {
   return PACKAGE_DB.filter((p) => rx.test(p.name) || rx.test(p.summary));
 }
 
-export function binariesAbsentFromImage(): string[] {
-  return CATALOGUE.filter((entry) => entry.absentFromImage === true).flatMap((entry) => commandsOfPackage(entry.name));
+export function binariesAbsentFromImage(isServer: boolean): string[] {
+  return CATALOGUE.filter((entry) => entry.absentFromImage === true || (entry.serverImageOnly === true && !isServer)).flatMap((entry) => commandsOfPackage(entry.name));
 }
 
 export function findPackage(name: string): InstalledPackage | undefined {

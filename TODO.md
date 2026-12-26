@@ -7491,13 +7491,11 @@ Le paquet iptables de jammy enregistre `/usr/sbin/iptables-legacy` (priorite 10)
 `probe-update-alternatives-of-dpkg-1-21.test.ts`). **Pourquoi ce n'est pas ferme** : legacy et nft tiennent deux jeux de tables distincts dans le
 noyau, tous deux traverses par les paquets ; `LinuxIptablesManager` n'en tient qu'un, et poser les programmes sans le second jeu mentirait.
 
-### [linux] cron, at et `mail` deposent un courriel meme quand Postfix est arrete
+### [linux] `mail` : trois commandes de mailutils 3.14 ne sont pas portees
 
-`sendmail` (rsyslog `ommail`, ligne de commande) passe par le `maildrop` de Postfix 3.6.4 et attend le demarrage du service,
-visible par `mailq`. cron, at et `mail` ecrivent encore directement dans la boite (`linux/mail/MailContent.ts` face a
-`linux/mail/Sendmail.ts`), donc le message arrive sans Postfix. De plus les ports 587 et 465 sont ouverts, alors que le
-`master.cf` livre les laisse en commentaire. **Pourquoi ce n'est pas ferme** : une vingtaine de sondes de cron et d'at lisent
-la boite sans demarrer Postfix ; les faire passer par la file demande de les revoir une a une.
+`edit`, `visual` (et les echappements `~e`, `~v`) ouvrent un editeur au milieu du dialogue, et `variable` imprime la table
+descriptive des variables ; la commande repond `Unknown command` et l'aide ne les annonce pas. **Pourquoi ce n'est pas ferme** :
+un dialogue (`RunningDialog`) ne sait rendre la main qu'a une question, pas a un autre programme plein ecran.
 
 
 ### [powershell] trois ecarts mesures en ecrivant le chapitre 23 du livre Syslog

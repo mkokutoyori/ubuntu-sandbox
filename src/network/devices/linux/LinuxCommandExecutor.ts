@@ -118,9 +118,8 @@ import { CronEngine, type CronRunContext, type CronSession } from './cron/CronEn
 import { environmentEntries } from './pam/PamEnvironmentList';
 import { createTemporaryFile, fillTemplate } from './TemporaryFile';
 import { SystemCron } from './cron/SystemCron';
-import { deliverLocalMessage } from '@/network/smtp/localDelivery';
-import { runSendmail, type MailSubmissionService } from './mail/Sendmail';
-import { parseMailArgs, sendMail, parseMailbox, formatMailboxSummary, type MailCommandDeps } from './commands/net/mail/MailCommand';
+import { runSendmail, type MailSubmissionService, type MailSubmitter } from './mail/Sendmail';
+import { SENDMAIL_PATH } from './mail/PostfixFiles';
 import { LinuxIptablesManager } from './LinuxIptablesManager';
 import { IpsetManager } from './ipset/IpsetManager';
 import { LinuxLogManager, fmtSyslogTimestamp } from './LinuxLogManager';
@@ -337,7 +336,7 @@ import { runAutrace, type AutraceHost } from './audit/tools/AutraceTool';
 import { runAugenrules } from './audit/tools/AugenrulesTool';
 import { auditctlHost, augenrulesHost } from './audit/tools/LinuxAuditctlHost';
 import { LinuxAuditRules } from './audit/LinuxAuditRules';
-import { AUDITD_CONF_PATH, loadAuditdConfig, type AuditPriority } from './audit/daemon/AuditdConfig';
+import { AUDITD_CONF_PATH, EMAIL_COMMAND, loadAuditdConfig, type AuditPriority } from './audit/daemon/AuditdConfig';
 import { vfsAuditdConfigFs } from './audit/daemon/VfsAuditdConfigFs';
 import { Interpreter } from './audit/tools/AuditInterpret';
 import { hostClock } from './audit/tools/AuditHostClock';
@@ -644,7 +643,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   // Archives / packages
   'tar', 'gzip', 'gunzip', 'zcat', 'zgrep', 'zegrep', 'zfgrep', 'zip', 'unzip', 
   'apt', 'apt-get', 'apt-cache', 'dpkg', 
-  'mail', 'mailx', 'sendmail', 'mailq', 'newaliases',
+  'sendmail', 'mailq', 'newaliases',
   // Cryptographie
   'openssl',
 ];
@@ -765,7 +764,7 @@ function sudoNotInSudoers(user: string): string {
 const ALWAYS_READ_STDIN: ReadonlySet<string> = new Set([
   'passwd', 'chpasswd',
   'tee', 'rm', 'cp', 'mv', 'sh', 'bash', 'dash', 'xargs', 'sqlplus', 'dgmgrl', 'iptables-restore', 'ip6tables-restore',
-  'mail', 'mailx', 'sendmail', 'mailq', 'newaliases',
+  'sendmail', 'mailq', 'newaliases',
 ]);
 
 const READ_STDIN_WITHOUT_OPERAND: ReadonlySet<string> = new Set([
@@ -1709,6 +1708,7 @@ export class LinuxCommandExecutor {
     identity?: SystemIdentity,
     hostname?: string,
   ) {
+    this.isServer = isServer;
     this.hardware = hardware ?? HardwareProfile.defaultFor(isServer ? 'server' : 'workstation');
     this.lifecycle = lifecycle ?? new HostLifecycle();
     this.lifecycle.startedEarlier(USERSPACE_READY_MS);
@@ -1839,7 +1839,6 @@ export class LinuxCommandExecutor {
     this.serviceMgr.setZone(() => this.identity.timezone);
     this.auditRules.bindActorContextProvider(() => this.snapshotActor());
     this.vfs.onRead((path, granted) => this.auditOpenForReading(path, granted));
-    this.isServer = isServer;
     this.defaultTty = new TtyDevice(isServer ? CONSOLE_TERMINAL : FIRST_PSEUDO_TERMINAL);
     this.ttyDevice = this.defaultTty;
 
@@ -2279,7 +2278,7 @@ export class LinuxCommandExecutor {
       configFs: vfsAuditdConfigFs(this.vfs, this.userMgr, (host) => this.resolveHostAddresses(host).length > 0),
       logEnv: {
         execute: (path) => { void this.runNonInteractive(() => this.executeAsync(path)); },
-        sendMail: (subject, body, account) => this.deliverLocalMail(account, subject, body),
+        sendMail: (subject, body, account) => this.mailAuditAlert(account, subject, body),
         changeRunlevel: (level) => {
           this.changeAuditRunlevel(level);
         },
@@ -6369,7 +6368,7 @@ export class LinuxCommandExecutor {
       runner: (command, ctx) => this.runCronJob(command, ctx),
       openSession: (user) => this.openDaemonSession({ service: 'cron', tag: 'CRON', user, tty: 'cron' }),
       syslog: (tag, message) => this.logMgr.logDaemon(tag, message, undefined, undefined, 'info', 'cron'),
-      deliverMail: (recipient, body) => this.mailFromDaemon(recipient, body, 'cron'),
+      sendmail: (user, args, message) => this.sendThroughMta(user, args, message),
       homeFor: (user) => this.userMgr.getUser(user)?.home ?? `/home/${user}`,
       hostname: () => kernelHostname(this.vfs),
       now: () => this.simulatedDate(),
@@ -6412,17 +6411,14 @@ export class LinuxCommandExecutor {
     };
   }
 
-  private mailFromDaemon(recipient: string, message: string, sender: string): void {
-    if (this.mailSubmission?.isRunning() === true) {
-      this.mailSubmission.submit(0, { sender, fullName: '', recipients: [recipient], lines: message.replace(/\n$/, '').split('\n') });
-      return;
-    }
-    const entry = this.userMgr.getUser(recipient);
-    deliverLocalMessage(
-      this.vfs, recipient,
-      { envelopeFrom: `${sender}@${kernelHostname(this.vfs)}`, receivedAt: this.wallNow(), rawMessage: message, zone: this.identity.timezone },
-      { uid: entry?.uid ?? 0, gid: entry?.gid ?? 0 },
-    );
+  private sendThroughMta(user: string, args: readonly string[], message: string): number | null {
+    if (this.mailSubmission === null || !this.vfs.exists(SENDMAIL_PATH)) return null;
+    return runSendmail('sendmail', args, message, this.mailSubmitter(user), this.mailSubmission).exitCode;
+  }
+
+  mailSubmitter(user: string): MailSubmitter {
+    const entry = this.userMgr.getUser(user);
+    return { name: user, uid: entry?.uid ?? 0, fullName: (entry?.gecos ?? '').split(',')[0] };
   }
 
   private inProgramQueue: <T>(task: () => Promise<T>) => Promise<T> = (task) => task();
@@ -6646,7 +6642,7 @@ export class LinuxCommandExecutor {
     account: (uid) => this.accountOf(uid),
     openSession: (account) => this.openDaemonSession({ service: 'atd', tag: 'atd', user: account.name }),
     runScript: (script, account, gid, niceness, sessionPid) => this.runAtScript(script, account, gid, niceness, sessionPid),
-    mail: (recipient, message, sender) => this.mailFromDaemon(recipient, message, sender.name),
+    sendmail: (sender, args, message) => this.sendThroughMta(sender.name, args, message),
     log: (message) => this.logMgr.logDaemon('atd', message, this.serviceMgr.status('atd')?.mainPid, undefined, 'err', 'cron'),
   });
 
@@ -9901,7 +9897,7 @@ export class LinuxCommandExecutor {
     // can only mean the user deleted it — that is what makes `rm /bin/ls`
     // answerable at all (docs/PRD-Pannes.md §F7.7). Without this step a
     // presence check would fire for paths the image never provisioned.
-    const absent = new Set(binariesAbsentFromImage());
+    const absent = new Set(binariesAbsentFromImage(this.isServer));
     for (const [name, declared] of Object.entries(STANDARD_BIN_PATHS)) {
       if (absent.has(name)) continue;
       const path = canonicalBinPath(declared);
@@ -10273,9 +10269,12 @@ export class LinuxCommandExecutor {
     this.logMgr.logService('auditd.service', 'auditd', text, this.serviceMgr.status('auditd')?.mainPid ?? 0, AUDIT_SYSLOG_PRIORITY[priority]);
   }
 
-  private deliverLocalMail(account: string, subject: string, body: string): void {
-    const stamp = new Date(this.wallNow()).toUTCString();
-    this.vfs.writeFile(`/var/mail/${account}`, `From auditd ${stamp}\nSubject: ${subject}\n\n${body}\n\n`, 0, 0, 0o117, true);
+  private mailAuditAlert(account: string, subject: string, body: string): void {
+    if (!vfsAuditdConfigFs(this.vfs, this.userMgr, () => false).isExecutable(EMAIL_COMMAND)) {
+      this.auditdSyslog('ERR', `Error - ${EMAIL_COMMAND} isn't executable`);
+      return;
+    }
+    this.sendThroughMta('root', ['-t', `-f${account}`], `To: ${account}\nFrom: root\nSubject: ${subject}\n\n${body}\n.\n\n`);
   }
 
   private primaryIpv4Address(): string | null {
@@ -10952,8 +10951,6 @@ export class LinuxCommandExecutor {
 
       // Crontab
       case 'crontab': return this.handleCrontab(args, stdin);
-      case 'mail':
-      case 'mailx': return this.handleMail(args, stdin);
       case 'sendmail':
       case 'mailq':
       case 'newaliases': return this.handleSendmail(cmd, args, stdin);
@@ -11553,51 +11550,9 @@ export class LinuxCommandExecutor {
   }
 
   private handleSendmail(program: string, args: string[], stdin?: string): { output: string; stderr?: string; exitCode: number } {
-    if (this.mailSubmission === null) return this.handleMail(args, stdin);
-    const { currentUser: name, currentUid: uid } = this.userMgr;
-    return runSendmail(program, args, stdin ?? '', { name, uid, fullName: this.fullNameOf(uid) }, this.mailSubmission);
+    if (this.mailSubmission === null) return { output: '', stderr: `${program}: fatal: open /etc/postfix/main.cf: No such file or directory`, exitCode: 1 };
+    return runSendmail(program, args, stdin ?? '', this.mailSubmitter(this.userMgr.currentUser), this.mailSubmission);
   }
-
-  private fullNameOf(uid: number): string {
-    return (this.userMgr.getUserByUid(uid)?.gecos ?? '').split(',')[0];
-  }
-
-  handleMail(args: string[], stdin?: string): { output: string; exitCode: number } {
-    const parsed = parseMailArgs(args);
-    const hostname = kernelHostname(this.vfs);
-    if (parsed.readMode) {
-      const mailbox = this.vfs.readFile(`/var/mail/${this.userMgr.currentUser}`) ?? '';
-      return { output: formatMailboxSummary(parseMailbox(mailbox)), exitCode: 0 };
-    }
-    const deps: MailCommandDeps = {
-      vfs: this.vfs,
-      hostname,
-      senderUser: this.userMgr.currentUser,
-      senderUid: this.userMgr.currentUid,
-      senderGid: this.userMgr.currentGid,
-      isLocalRecipient: (address) => {
-        const at = address.indexOf('@');
-        if (at === -1) return true;
-        return address.slice(at + 1).toLowerCase() === hostname.toLowerCase();
-      },
-      resolveRecipientOwner: (localPart) => {
-        const entry = this.userMgr.getUser(localPart);
-        return entry ? { uid: entry.uid, gid: entry.gid } : undefined;
-      },
-    };
-    const body = stdin !== undefined ? stdin.replace(/\r?\n$/, '') : '';
-    if (this.mailSubmission?.isRunning() === true) {
-      const { currentUser: sender, currentUid: uid } = this.userMgr;
-      this.mailSubmission.submit(uid, {
-        sender, fullName: this.fullNameOf(uid), recipients: parsed.recipients,
-        lines: [`To: ${parsed.recipients.join(', ')}`, ...(parsed.subject === undefined ? [] : [`Subject: ${parsed.subject}`]), '', ...body.split('\n')],
-      });
-      return { output: '', exitCode: 0 };
-    }
-    sendMail(deps, parsed.recipients, parsed.subject, body);
-    return { output: '', exitCode: 0 };
-  }
-
 
   private static readonly RUN_PARTS_USAGE =
     "Usage: run-parts [OPTION...] DIRECTORY\n" +

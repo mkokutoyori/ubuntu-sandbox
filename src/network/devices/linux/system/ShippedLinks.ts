@@ -18,6 +18,7 @@ const UBUNTU_BINARY_LINKS: Readonly<Record<string, string>> = {
   '/usr/bin/apropos': 'whatis', '/usr/bin/atq': 'at', '/usr/bin/atrm': 'at', '/usr/bin/cal': 'ncal', '/usr/bin/mailq': '../sbin/sendmail', '/usr/bin/newaliases': '../sbin/sendmail',
   '/usr/bin/sg': 'newgrp', '/usr/bin/snmpinform': 'snmptrap', '/usr/sbin/a2dismod': 'a2enmod', '/usr/sbin/a2dissite': 'a2enmod', '/usr/sbin/a2ensite': 'a2enmod',
   '/usr/sbin/apachectl': 'apache2ctl', '/usr/sbin/apparmor_status': 'aa-status', '/usr/sbin/cpgr': 'cppw', '/usr/sbin/e2label': 'tune2fs', '/usr/sbin/fsck.ext2': 'e2fsck', '/usr/sbin/fsck.ext3': 'e2fsck', '/usr/sbin/fsck.ext4': 'e2fsck', '/usr/sbin/ifdown': 'ifup', '/usr/sbin/vigr': 'vipw',
+  '/usr/lib/sendmail': '../sbin/sendmail',
   '/usr/sbin/iptables-nft': 'xtables-nft-multi', '/usr/sbin/iptables-nft-restore': 'xtables-nft-multi', '/usr/sbin/iptables-nft-save': 'xtables-nft-multi',
   '/usr/sbin/ip6tables-nft': 'xtables-nft-multi', '/usr/sbin/ip6tables-nft-restore': 'xtables-nft-multi', '/usr/sbin/ip6tables-nft-save': 'xtables-nft-multi',
 };

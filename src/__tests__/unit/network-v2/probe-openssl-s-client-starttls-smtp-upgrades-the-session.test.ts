@@ -25,6 +25,7 @@ async function lab() {
   new Cable('2').connect(client.getPorts()[0], sw.getPorts()[1]);
   server.getPorts()[0].configureIP(new IPAddress('10.0.0.1'), new SubnetMask('255.255.255.0'));
   client.getPorts()[0].configureIP(new IPAddress('10.0.0.2'), new SubnetMask('255.255.255.0'));
+  await server.executeCommand("sed -i -E 's/^#((submission|smtps) )/\\1/; s/^#(  -o smtpd_tls)/\\1/' /etc/postfix/master.cf");
   await server.executeCommand('systemctl start postfix');
   return client;
 }

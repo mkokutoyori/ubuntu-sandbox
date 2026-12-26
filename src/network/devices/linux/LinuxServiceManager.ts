@@ -773,7 +773,7 @@ export const SERVICE_LISTENERS: Readonly<Record<string, ServiceListenerSpec>> = 
   'tftpd-hpa': { processName: 'in.tftpd', sockets: [] },
   postfix: {
     processName: 'master',
-    sockets: [{ port: 25, protocol: 'tcp' }, { port: 587, protocol: 'tcp' }, { port: 465, protocol: 'tcp' }],
+    sockets: [{ port: 25, protocol: 'tcp' }],
   },
   node_exporter: { processName: 'node_exporter', sockets: [{ port: 9100, protocol: 'tcp' }] },
   envoy: { processName: 'envoy', sockets: [{ port: 15000, protocol: 'tcp' }] },

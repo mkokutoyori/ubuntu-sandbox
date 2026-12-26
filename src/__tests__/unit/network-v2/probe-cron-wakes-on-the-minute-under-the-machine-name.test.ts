@@ -22,7 +22,7 @@ describe('cron keeps the minute and the name of the machine', () => {
 
   it('signs its mail with the current host name', async () => {
     const server = new LinuxServer('linux-server', 's');
-    await server.executeCommand('hostnamectl set-hostname tilleul');
+    await server.executeCommand('hostnamectl set-hostname tilleul; systemctl start postfix');
     await server.executeCommand("echo '* * * * * root echo bonjour' > /etc/cron.d/hello");
     for (let minute = 0; minute < 2; minute++) clock.advance(60_000);
     expect(await server.executeCommand('grep ^Subject: /var/mail/root | uniq')).toBe('Subject: Cron <root@tilleul> echo bonjour');

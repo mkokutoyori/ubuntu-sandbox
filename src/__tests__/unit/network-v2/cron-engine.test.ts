@@ -22,7 +22,7 @@ function harness(overrides: Partial<CronEngineDeps> = {}) {
     sources: [source],
     runner: (command, ctx) => { runs.push({ command, user: ctx.user, env: ctx.env }); return { output: '', exitCode: 0 }; },
     syslog: (tag, message) => logs.push(`${tag}: ${message}`),
-    deliverMail: (recipient, body) => mails.push({ recipient, body }),
+    sendmail: (_user, args, body) => { mails.push({ recipient: args[args.length - 1], body }); return 0; },
     homeFor: (user) => (user === 'root' ? '/root' : `/home/${user}`),
     hostname: () => 'pc1',
     now: () => new Date(Date.UTC(2026, 0, 1, 0, 0)),

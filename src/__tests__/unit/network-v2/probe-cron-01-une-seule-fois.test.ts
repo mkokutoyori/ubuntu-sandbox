@@ -169,7 +169,7 @@ describe('Scénario 4 — ce qui est valable passe toujours', () => {
 
   it('MAILTO survit au trajet et fait poster le courriel', async () => {
     const { pc, tick } = lab();
-    await pc.executeCommand('printf "MAILTO=user\\n* * * * * echo bruit\\n" | crontab -');
+    await pc.executeCommand('sudo apt install -y postfix; printf "MAILTO=user\\n* * * * * echo bruit\\n" | crontab -');
     tick(1);
     expect(await pc.executeCommand('mail')).toContain('1 message');
   });

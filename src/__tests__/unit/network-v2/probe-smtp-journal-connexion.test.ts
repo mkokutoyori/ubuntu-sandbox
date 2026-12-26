@@ -32,19 +32,22 @@ beforeEach(() => {
   resetDeviceCounters();
 });
 
-function lab() {
+const MASTER_WITH_SUBMISSION = 'smtp inet n - y - - smtpd\nsubmission inet n - y - - smtpd\n  -o syslog_name=postfix/submission\n  -o smtpd_tls_security_level=encrypt\n';
+
+function lab(submission = false) {
   const pc = new LinuxPC('linux-pc', 'PC1');
   const srv = new LinuxServer('linux-server', 'MAIL1');
   pc.configureInterface('eth0', new IPAddress('10.0.1.2'), new SubnetMask('255.255.255.0'));
   srv.configureInterface('eth0', new IPAddress('10.0.1.10'), new SubnetMask('255.255.255.0'));
   new Cable('c1').connect(pc.getPort('eth0')!, srv.getPort('eth0')!);
-  srv.enableSmtpService();
-  const { vfs } = (srv as unknown as { executor: { vfs: VirtualFileSystem } }).executor;
+  const { vfs, serviceMgr } = (srv as unknown as { executor: { vfs: VirtualFileSystem; serviceMgr: { start(unit: string): unknown } } }).executor;
   vfs.writeFile('/etc/postfix/main.cf', 'mydestination = example.org\n', 0, 0, 0o022);
   vfs.writeFile('/etc/aliases', 'bob: root\n', 0, 0, 0o022);
+  if (submission) vfs.writeFile('/etc/postfix/master.cf', MASTER_WITH_SUBMISSION, 0, 0, 0o022);
+  serviceMgr.start('postfix');
   const mailLog = async (): Promise<string> => {
     const machine = srv as unknown as { executor: { runAsUser<T>(user: string, work: () => Promise<T>): Promise<T> } };
-    return String(await machine.executor.runAsUser('root', () => srv.executeCommand('journalctl -t postfix/smtpd --no-pager'))).trim();
+    return String(await machine.executor.runAsUser('root', () => srv.executeCommand('journalctl -t postfix/smtpd -t postfix/submission/smtpd --no-pager'))).trim();
   };
   return { pc, srv, mailLog };
 }
@@ -92,8 +95,8 @@ describe('refused commands', () => {
     expect(await mailLog()).toMatch(/disconnect from unknown\[10\.0\.1\.2\] ehlo=1 rcpt=0\/1 quit=1 unknown=0\/1 commands=2\/4$/m);
   });
 
-  it('a submission client refused before AUTH counts mail=0/1', async () => {
-    const { pc, mailLog } = lab();
+  it('a submission client refused before STARTTLS counts mail=0/1, under the syslog_name of its service', async () => {
+    const { pc, mailLog } = lab(true);
     const client = connect(pc, SMTP_SUBMISSION_PORT);
     client.sendCommand({ verb: 'EHLO', argument: 'client.example.org' });
     client.sendCommand({ verb: 'MAIL', argument: 'FROM:<alice@example.org>' });
