@@ -249,6 +249,7 @@ export type LinuxProcessServiceDomainEvent =
   | { topic: 'linux.service.stopping'; payload: ServiceRef }
   | { topic: 'linux.service.reloading'; payload: ServiceRef }
   | { topic: 'linux.service.started'; payload: ServiceLifecyclePayload }
+  | { topic: 'linux.service.finished'; payload: ServiceRef }
   | { topic: 'linux.service.stopped'; payload: ServiceLifecyclePayload }
   | { topic: 'linux.service.restarted'; payload: ServiceLifecyclePayload }
   | { topic: 'linux.service.reloaded'; payload: ServiceLifecyclePayload }

@@ -6,7 +6,11 @@ import { commandsOfPackage } from '../commands/LinuxCommandPackages';
 import { STANDARD_BIN_PATHS } from '../service/CriticalFiles';
 import type { PackageEntry } from './PackageDatabase';
 import { JAMMY_CONTROL } from './PackageControl';
+import { CONFIGURATION_FILES_BY_PACKAGE } from '../system/PackagedConfigurationFiles';
 import { PACKAGED_FILES } from './PackagedFiles';
+import { initScriptsOf } from '../service/InitScripts';
+import { policyFilesOf } from '../apparmor/PolicyImage';
+import { initScriptPath } from '../service/RcLinks';
 import { DPKG_ADMINDIR } from './StatOverrideDatabase';
 
 export const DPKG_INFO_DIRECTORY = `${DPKG_ADMINDIR}/info`;
@@ -64,7 +68,9 @@ function computePackagePaths(entry: PackageEntry): string[] {
   const programs = commandsOfPackage(entry.name)
     .map((command) => STANDARD_BIN_PATHS[command])
     .filter((path): path is string => path !== undefined);
-  return [...new Set([...programs, ...(entry.programFiles ?? []), ...(entry.files ?? []), ...(PACKAGED_FILES[entry.name] ?? [])])];
+  return [...new Set([...programs, ...(entry.programFiles ?? []), ...(entry.files ?? []), ...(PACKAGED_FILES[entry.name] ?? []),
+    ...(CONFIGURATION_FILES_BY_PACKAGE[entry.name] ?? []).map(({ path }) => path),
+    ...initScriptsOf(entry.name).map((script) => initScriptPath(script.name)), ...policyFilesOf(entry.name)])];
 }
 
 function isConffile(path: string): boolean {

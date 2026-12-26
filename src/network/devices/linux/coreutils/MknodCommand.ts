@@ -75,7 +75,7 @@ export function runMknod(ctx: ShellContext, args: readonly string[]): CoreutilsR
   const parent = path.parent().inode();
   if (parent === null) return failure(streams, `mknod: ${operands[0]}: No such file or directory`);
   if (parent.type !== 'directory') return failure(streams, `mknod: ${operands[0]}: Not a directory`);
-  if (ctx.uid !== 0 && !path.parent().isWritableDir()) return failure(streams, `mknod: ${operands[0]}: Permission denied`);
+  if (!path.acceptsCreation()) return failure(streams, `mknod: ${operands[0]}: Permission denied`);
   const created = kind === 'fifo'
     ? ctx.vfs.createFifo(path.value, finalMode, ctx.uid, ctx.gid)
     : ctx.vfs.createDevice(path.value, kind, major, minor, finalMode, ctx.uid, ctx.gid);

@@ -16,6 +16,7 @@ import { tokenizeCommand, type ProcessInfo, type ProcessState } from '../LinuxPr
 import { chooseAddressLayout, type AddressLayout } from './AddressSpace';
 
 export class LinuxProcess extends OSProcess implements ProcessInfo {
+  securityLabel: string | null = null;
   // Re-declare for ProcessInfo structural compatibility (state type is
   // imported from the manager rather than from OSProcess).
   declare state: ProcessState;

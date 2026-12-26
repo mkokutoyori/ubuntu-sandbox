@@ -30,7 +30,7 @@ describe('a Linux machine really stops and really starts', () => {
     await run('systemctl reboot');
     const second = (await run(BOOT_ID)).trim();
     expect(second).not.toBe(first);
-    const boots = (await run('journalctl --list-boots')).trim().split('\n').slice(1);
+    const boots = (await run('journalctl --list-boots')).trim().split('\n');
     expect(boots.map((line) => line.trim().split(/\s+/).slice(0, 2))).toEqual([
       ['-1', first.replace(/-/g, '')], ['0', second.replace(/-/g, '')],
     ]);

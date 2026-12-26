@@ -39,7 +39,7 @@ describe('apt purge takes away what the package installed', () => {
     const machine = server();
     await machine.executeCommand('apt purge -y auditd');
     expect(await machine.executeCommand('systemctl status auditd')).toBe('Unit auditd.service could not be found.');
-    expect(await machine.executeCommand('auditctl -l')).toMatch(/auditctl: No such file or directory/);
+    expect(await machine.executeCommand('auditctl -l')).toMatch(/auditctl: command not found/);
     expect(await machine.executeCommand('ls -d /etc/audit')).toMatch(/cannot access '\/etc\/audit': No such file or directory/);
   });
 
@@ -57,6 +57,8 @@ describe('systemctl acts on every unit it is given', () => {
     const machine = server();
     await machine.executeCommand('apt install -y fail2ban');
     expect(await machine.executeCommand('systemctl disable --now freeradius fail2ban')).toBe([
+      'Synchronizing state of freeradius.service with SysV service script with /lib/systemd/systemd-sysv-install.', 'Executing: /lib/systemd/systemd-sysv-install disable freeradius',
+      'Synchronizing state of fail2ban.service with SysV service script with /lib/systemd/systemd-sysv-install.', 'Executing: /lib/systemd/systemd-sysv-install disable fail2ban',
       'Removed /etc/systemd/system/multi-user.target.wants/freeradius.service.',
       'Removed /etc/systemd/system/multi-user.target.wants/fail2ban.service.',
     ].join('\n'));

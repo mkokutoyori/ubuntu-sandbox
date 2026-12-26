@@ -96,7 +96,7 @@ describe('a topology saved then opened', () => {
 
   it('keeps the journal: the earlier boot is still there, whole and valid', async () => {
     const boots = (await type(after, 'SRV', 'journalctl --list-boots')).trim().split('\n');
-    expect(boots.map((line) => line.trim().split(/\s+/)[0])).toEqual(['IDX', '-1', '0']);
+    expect(boots.map((line) => line.trim().split(/\s+/)[0])).toEqual(['-1', '0']);
     expect(await type(after, 'SRV', 'journalctl -b -1 --no-pager | grep -c MARK-before')).toBe('1');
     expect(await type(after, 'SRV', 'journalctl -b 0 --no-pager | grep -c MARK-before')).toBe('0');
     expect(await type(after, 'SRV', 'journalctl --verify')).toMatch(/^PASS: /);

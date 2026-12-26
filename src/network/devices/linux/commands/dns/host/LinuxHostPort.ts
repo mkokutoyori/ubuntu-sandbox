@@ -1,3 +1,4 @@
+import { ETC_RESOLV_CONF } from '@/network/devices/linux/net/ResolvConfPaths';
 import { PathClock } from '@/network/core/time/PathClock';
 import { PortNumber } from '@/network/core/ports/PortNumber';
 import { DnsOpcode, DnsRcode } from '@/network/dns/wire/DnsHeaderFlags';
@@ -14,8 +15,6 @@ import type { TcpStack } from '@/network/tcp/TcpStack';
 import type { LinuxCommandContext } from '../../LinuxCommandContext';
 import { getAddrInfo, isHostLookupFailure } from '../../../nss/HostLookup';
 import type { ExchangeFailure, ExchangeOutcome, FailureReason, HostPort, TransferOutcome } from './HostPort';
-
-const RESOLV_CONF = '/etc/resolv.conf';
 
 interface Dialer {
   readonly client: DnsTcpClient;
@@ -61,7 +60,7 @@ export function linuxHostPort(ctx: LinuxCommandContext): HostPort {
   }
 
   return {
-    resolvConf: () => net.readFile(RESOLV_CONF),
+    resolvConf: () => net.readFile(ETC_RESOLV_CONF),
 
     ipv6Available: () => [...net.getPorts().values()].some((port) => port.isIPv6Enabled()),
 

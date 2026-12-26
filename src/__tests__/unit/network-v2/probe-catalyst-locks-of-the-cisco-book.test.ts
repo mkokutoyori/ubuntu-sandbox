@@ -118,7 +118,7 @@ describe('the locks of a Catalyst access port', () => {
   it('a refused ARP is logged once, by the SW_DAI facility', async () => {
     const lab = await bundledLab();
     await inspected(lab);
-    await lab.guest.executeCommand('sudo arping -c 1 -U -I eth0 10.1.40.20');
+    await whileTimePasses(lab.guest.executeCommand('sudo arping -c 1 -U -I eth0 10.1.40.20'));
     const lines = (await lab.access.executeCommand('show logging')).split('\n').filter((line) => line.includes('Invalid ARP'));
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain('%SW_DAI-4-DHCP_SNOOPING_DENY: 1 Invalid ARPs (Req) on Fa0/1, vlan 40.');
@@ -127,9 +127,9 @@ describe('the locks of a Catalyst access port', () => {
   it('a violation is counted in the VLAN of the port, logged once, and does not become a link flap', async () => {
     const lab = await bundledLab();
     await configure(lab.access, 'interface FastEthernet0/1', 'switchport port-security', 'switchport port-security mac-address sticky');
-    await lab.guest.executeCommand('sudo arping -c 1 -U -I eth0 10.1.40.20');
-    await type(lab.guest, 'sudo ip link set eth0 down', 'sudo ip link set eth0 address 02:22:22:22:22:02', 'sudo ip link set eth0 up',
-      'sudo arping -c 1 -U -I eth0 10.1.40.20');
+    await whileTimePasses(lab.guest.executeCommand('sudo arping -c 1 -U -I eth0 10.1.40.20'));
+    await type(lab.guest, 'sudo ip link set eth0 down', 'sudo ip link set eth0 address 02:22:22:22:22:02', 'sudo ip link set eth0 up');
+    await whileTimePasses(lab.guest.executeCommand('sudo arping -c 1 -U -I eth0 10.1.40.20'));
     for (let i = 0; i < 4; i++) await type(lab.guest, 'sudo ip link set eth0 down', 'sudo ip link set eth0 up');
     const log = await lab.access.executeCommand('show logging');
     expect(log.match(/PSECURE_VIOLATION/g)).toHaveLength(1);
@@ -169,13 +169,13 @@ describe('what is addressed to the router itself', () => {
 describe('arping, options -s and -q', () => {
   it('-s sends from an address of the machine, and only from one', async () => {
     const { guest } = await (async () => { __setDefaultScheduler(new VirtualTimeScheduler()); return bundledLab(); })();
-    expect(await guest.executeCommand('sudo arping -c 1 -U -s 10.1.40.20 -I eth0 10.1.40.1')).toContain('ARPING 10.1.40.1 from 10.1.40.20 eth0');
-    expect(await guest.executeCommand('sudo arping -c 1 -U -s 10.1.40.99 -I eth0 10.1.40.1')).toBe('arping: bind: Cannot assign requested address');
+    expect(await whileTimePasses(guest.executeCommand('sudo arping -c 1 -U -s 10.1.40.20 -I eth0 10.1.40.1'))).toContain('ARPING 10.1.40.1 from 10.1.40.20 eth0');
+    expect(await whileTimePasses(guest.executeCommand('sudo arping -c 1 -U -s 10.1.40.99 -I eth0 10.1.40.1'))).toBe('arping: bind: Cannot assign requested address');
   });
 
   it('-q prints nothing', async () => {
     __setDefaultScheduler(new VirtualTimeScheduler());
     const { guest } = await bundledLab();
-    expect(await guest.executeCommand('sudo arping -q -c 1 -U -I eth0 10.1.40.20')).toBe('');
+    expect(await whileTimePasses(guest.executeCommand('sudo arping -q -c 1 -U -I eth0 10.1.40.20'))).toBe('');
   });
 });

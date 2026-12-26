@@ -139,6 +139,8 @@ createUser -e 0x800000090300020000000040 veilleur SHA Pendule-Auth-27 AES Pendul
 authUser log veilleur priv
 FIN
 root@srv-musee:~# systemctl enable --now snmptrapd
+Synchronizing state of snmptrapd.service with SysV service script with /lib/systemd/systemd-sysv-install.
+Executing: /lib/systemd/systemd-sysv-install enable snmptrapd
 Created symlink /etc/systemd/system/multi-user.target.wants/snmptrapd.service → /lib/systemd/system/snmptrapd.service.
 root@srv-musee:~# systemctl is-active snmptrapd
 active
@@ -154,8 +156,8 @@ SW-ACCUEIL(config-if)#end
 
 ```console
 root@srv-musee:~# grep snmptrapd /var/log/syslog | tail -n 2
-Jan  4 08:36:58 srv-musee snmptrapd[101]: NET-SNMP version 5.9.1
-Jan  4 08:36:58 srv-musee snmptrapd[101]: <UNKNOWN> [UDP: [10.1.99.3]:161->[10.1.50.20]:162]: Trap , iso.3.6.1.2.1.1.3.0 = Timeticks: (0) 0:00:00.00, iso.3.6.1.6.3.1.1.4.1.0 = OID: iso.3.6.1.6.3.1.1.5.3, iso.3.6.1.2.1.2.2.1.1.1 = INTEGER: 1, iso.3.6.1.2.1.2.2.1.7.1 = INTEGER: 2, iso.3.6.1.2.1.2.2.1.8.1 = INTEGER: 2
+Jan  4 08:36:49 srv-musee snmptrapd[119]: NET-SNMP version 5.9.1
+Jan  4 08:36:49 srv-musee snmptrapd[119]: <UNKNOWN> [UDP: [10.1.99.3]:161->[10.1.50.20]:162]: Trap , iso.3.6.1.2.1.1.3.0 = Timeticks: (0) 0:00:00.00, iso.3.6.1.6.3.1.1.4.1.0 = OID: iso.3.6.1.6.3.1.1.5.3, iso.3.6.1.2.1.2.2.1.1.1 = INTEGER: 1, iso.3.6.1.2.1.2.2.1.7.1 = INTEGER: 2, iso.3.6.1.2.1.2.2.1.8.1 = INTEGER: 2
 ```
 
 C'est cette alerte qui, demain, fera sonner votre téléphone.
@@ -165,7 +167,7 @@ SW-ACCUEIL#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-ACCUEIL(config)#interface FastEthernet0/1
 SW-ACCUEIL(config-if)#no shutdown
-Jan  4 09:37:01.347 CET: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
+Jan  4 09:36:52.256 CET: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
 SW-ACCUEIL(config-if)#end
 ```
 

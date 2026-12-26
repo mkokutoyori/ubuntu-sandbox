@@ -34,12 +34,12 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-RESERVES(config)#interface vlan 1
 SW-RESERVES(config-if)#ip address 10.2.0.3 255.255.255.0
 SW-RESERVES(config-if)#no shutdown
-*Jan  4 08:47:57.761: %LINK-3-UPDOWN: Interface Vlan1, changed state to up
-*Jan  4 08:47:57.761: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to up
+*Jan  4 08:47:48.819: %LINK-3-UPDOWN: Interface Vlan1, changed state to up
+*Jan  4 08:47:48.819: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to up
 SW-RESERVES(config-if)#exit
 SW-RESERVES(config)#ip default-gateway 10.2.0.1
 SW-RESERVES(config)#end
-*Jan  4 08:47:57.761: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 08:47:48.819: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -183,7 +183,7 @@ SW-RESERVES#show ntp status
 Clock is synchronized, stratum 9, reference is 10.1.50.20
 nominal freq is 250.0000 Hz, actual freq is 250.0000 Hz, precision is 2**18
 [... 5 lignes omises ...]
-system poll interval is 64, last update was 4 sec ago.
+system poll interval is 128, last update was 4 sec ago.
 SW-RESERVES#exit
 Connection closed.
 Connection to 10.2.0.3 closed.
@@ -207,7 +207,7 @@ iso.3.6.1.2.1.1.5.0 = STRING: "R-RESERVES"
 iso.3.6.1.2.1.1.5.0 = STRING: "SW-RESERVES"
 root@srv-musee:~# chronyc clients | grep "^10.2"
 10.2.0.3                       15      0   6   -     4       0      0   -     -
-10.2.0.1                       14      0   6   -     4       0      0   -     -
+10.2.0.1                       13      0   6   -    68       0      0   -     -
 ```
 
 ### On enregistre, partout

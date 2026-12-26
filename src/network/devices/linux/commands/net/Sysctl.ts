@@ -16,7 +16,7 @@ import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import type { VirtualFileSystem } from '../../VirtualFileSystem';
 
-const PROC_SYS = '/proc/sys';
+export const PROC_SYS = '/proc/sys';
 const DEFAULT_PRELOAD = '/etc/sysctl.conf';
 const SYSTEM_DIRS = [
   '/etc/sysctl.d', '/run/sysctl.d', '/usr/local/lib/sysctl.d',
@@ -25,7 +25,7 @@ const SYSTEM_DIRS = [
 
 interface SysctlResult { output: string; exitCode: number; stderr?: string }
 
-type SysctlFiles = Pick<VirtualFileSystem, 'readFile' | 'readRefusal' | 'listDirectory' | 'exists' | 'hasWriter' | 'writeFile'>;
+export type SysctlFiles = Pick<VirtualFileSystem, 'readFile' | 'readRefusal' | 'listDirectory' | 'exists' | 'hasWriter' | 'writeFile'>;
 
 export function loadSysctlFile(vfs: SysctlFiles, file: string, options: { readonly ignoreErrors: boolean; readonly quiet: boolean }): SysctlResult {
   return preload(vfs, { ...parseArgs([]), ...options }, file);
@@ -111,7 +111,7 @@ function renderLeaf(opts: SysctlOptions, key: string, value: string): string | n
   return `${key} = ${value}`;
 }
 
-function collectLeaves(vfs: SysctlFiles, dir: string): string[] {
+export function collectLeaves(vfs: SysctlFiles, dir: string): string[] {
   const out: string[] = [];
   const walk = (path: string): void => {
     const entries = (vfs.listDirectory(path) ?? [])
@@ -154,28 +154,30 @@ function readKey(vfs: SysctlFiles, opts: SysctlOptions, key: string): SysctlResu
   return { output: line ?? '', exitCode: 0 };
 }
 
-function writeKey(vfs: SysctlFiles, opts: SysctlOptions, key: string, value: string): SysctlResult {
-  const path = pathForKey(key);
-  if (!vfs.exists(path)) {
-    if (opts.ignoreErrors) return { output: '', exitCode: 0 };
-    return cannotStat(path);
-  }
-  if (vfs.listDirectory(path)) {
-    return { output: '', exitCode: 1, stderr: `sysctl: setting key "${key}": Is a directory` };
-  }
+export type ParameterRefusal = 'ENOENT' | 'EISDIR' | 'EACCES' | 'EINVAL' | 'EPERM';
 
-  if (opts.unprivileged === true) {
-    const refusal = `sysctl: permission denied on key "${key}"`;
-    return opts.ignoreErrors ? { output: '', exitCode: 0, stderr: `${refusal}, ignoring` } : { output: '', exitCode: 1, stderr: refusal };
-  }
-
+export function writeKernelParameter(vfs: SysctlFiles, path: string, value: string, privileged: boolean): ParameterRefusal | null {
+  if (!vfs.exists(path)) return 'ENOENT';
+  if (vfs.listDirectory(path)) return 'EISDIR';
+  if (!privileged) return 'EACCES';
   const hasWriter = vfs.hasWriter(path);
   const written = vfs.writeFile(path, `${value}\n`, 0, 0, 0o022);
-  if (hasWriter && !written) {
-    return { output: '', exitCode: 1, stderr: `sysctl: setting key "${key}": Invalid argument` };
-  }
-  if (!hasWriter && (!written || readValue(vfs, path) !== value)) {
-    return { output: '', exitCode: 1, stderr: `sysctl: setting key "${key}": Operation not permitted` };
+  if (hasWriter) return written ? null : 'EINVAL';
+  return written && readValue(vfs, path) === value ? null : 'EPERM';
+}
+
+function writeKey(vfs: SysctlFiles, opts: SysctlOptions, key: string, value: string): SysctlResult {
+  const path = pathForKey(key);
+  const failed = (stderr: string): SysctlResult => ({ output: '', exitCode: 1, stderr });
+  switch (writeKernelParameter(vfs, path, value, opts.unprivileged !== true)) {
+    case 'ENOENT': return opts.ignoreErrors ? { output: '', exitCode: 0 } : cannotStat(path);
+    case 'EISDIR': return failed(`sysctl: setting key "${key}": Is a directory`);
+    case 'EACCES': {
+      const refusal = `sysctl: permission denied on key "${key}"`;
+      return opts.ignoreErrors ? { output: '', exitCode: 0, stderr: `${refusal}, ignoring` } : failed(refusal);
+    }
+    case 'EINVAL': return failed(`sysctl: setting key "${key}": Invalid argument`);
+    case 'EPERM': return failed(`sysctl: setting key "${key}": Operation not permitted`);
   }
 
   if (opts.quiet) return { output: '', exitCode: 0 };
@@ -239,10 +241,6 @@ export function kernelParameters(vfs: SysctlFiles): Map<string, string> {
     if (value !== null) values.set(path, value);
   }
   return values;
-}
-
-export function applySysctlDirectoriesAtBoot(vfs: SysctlFiles): void {
-  for (const file of sysctlDirectoryFiles(vfs)) loadSysctlFile(vfs, file, { ignoreErrors: true, quiet: true });
 }
 
 function preloadSystem(vfs: SysctlFiles, opts: SysctlOptions): SysctlResult {

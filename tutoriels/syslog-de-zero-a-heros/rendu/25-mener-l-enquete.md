@@ -66,8 +66,8 @@ root@srv-web:/etc/rsyslog.tls# ls -l /var/www/site/index.html
 ```console
 root@srv-web:/etc/rsyslog.tls# head -n 3 /var/log/auth.log
 Jan 10 19:03:33 srv-web sudo: pam_unix(sudo:session): session closed for user root
-Jan 10 19:03:33 srv-web sshd[1393]: Received disconnect from 192.168.10.20 port 38876:11: disconnected by user
-Jan 10 19:03:33 srv-web sshd[1393]: Disconnected from user margot 192.168.10.20 port 38876
+Jan 10 19:03:33 srv-web sshd[1426]: Received disconnect from 192.168.10.20 port 56756:11: disconnected by user
+Jan 10 19:03:33 srv-web sshd[1426]: Disconnected from user margot 192.168.10.20 port 56756
 root@srv-web:/etc/rsyslog.tls# grep -c Failed /var/log/auth.log
 0
 ```
@@ -87,7 +87,7 @@ Passons sur `SRV-LOGS`. Tout ce que `sudo` exécute y laisse une ligne avec le m
 ```console
 root@srv-logs:/var/log/machines# cd /var/log/machines
 root@srv-logs:/var/log/machines# zgrep -h COMMAND= srv-web/messages.log* | tail -n 2
-2027-01-10T19:02:33.010000+00:00 srv-web info sudo:   margot : PWD=/home/margot ; USER=root ; COMMAND=/usr/bin/sed -i s/en ligne/gratuite/ /var/www/site/index.html
+2027-01-10T19:02:33.009000+00:00 srv-web info sudo:   margot : PWD=/home/margot ; USER=root ; COMMAND=/usr/bin/sed -i s/en ligne/gratuite/ /var/www/site/index.html
 2027-01-10T19:03:33.014000+00:00 srv-web info sudo:   margot : PWD=/home/margot ; USER=root ; COMMAND=/usr/bin/truncate -s 0 /var/log/auth.log /var/log/syslog
 ```
 
@@ -103,11 +103,11 @@ Ces lignes nomment un compte, `margot`. Comment est-il entré ?
 
 ```console
 root@srv-logs:/var/log/machines# zgrep -hE '(Failed|Accepted) password for margot' srv-web/messages.log*
-2027-01-10T19:02:00.959000+00:00 srv-web info sshd[1375]: Failed password for margot from 192.168.10.20 port 47008 ssh2
-2027-01-10T19:02:04.961000+00:00 srv-web info sshd[1376]: Failed password for margot from 192.168.10.20 port 47010 ssh2
-2027-01-10T19:02:08.995000+00:00 srv-web info sshd[1377]: Failed password for margot from 192.168.10.20 port 47018 ssh2
-2027-01-10T19:02:33.009000+00:00 srv-web info sshd[1378]: Accepted password for margot from 192.168.10.20 port 39560 ssh2
-2027-01-10T19:03:33.014000+00:00 srv-web info sshd[1393]: Accepted password for margot from 192.168.10.20 port 38876 ssh2
+2027-01-10T19:02:00.959000+00:00 srv-web info sshd[1406]: Failed password for margot from 192.168.10.20 port 36658 ssh2
+2027-01-10T19:02:04.961000+00:00 srv-web info sshd[1407]: Failed password for margot from 192.168.10.20 port 36668 ssh2
+2027-01-10T19:02:08.980000+00:00 srv-web info sshd[1408]: Failed password for margot from 192.168.10.20 port 36670 ssh2
+2027-01-10T19:02:33.008000+00:00 srv-web info sshd[1409]: Accepted password for margot from 192.168.10.20 port 40640 ssh2
+2027-01-10T19:03:33.013000+00:00 srv-web info sshd[1426]: Accepted password for margot from 192.168.10.20 port 56756 ssh2
 ```
 
 Trois refus, à quatre secondes d'intervalle, puis un succès, et toujours la même adresse : `192.168.10.20`. C'est notre fil. Une bonne enquête avance ainsi, d'un indice au suivant : du fichier à l'heure, de l'heure à la commande, de la commande au compte, du compte à l'adresse.
@@ -119,12 +119,12 @@ Rassemblons maintenant **tous** les tiroirs autour de cette heure. Les dates com
 ```console
 root@srv-logs:/var/log/machines# hier=$(date -d yesterday +%F)
 root@srv-logs:/var/log/machines# zgrep -h "^${hier}T19:0" */messages.log* | sort | grep -E 'password for|COMMAND=' | cut -c12-19,33-
-19:02:00 srv-web info sshd[1375]: Failed password for margot from 192.168.10.20 port 47008 ssh2
-19:02:04 srv-web info sshd[1376]: Failed password for margot from 192.168.10.20 port 47010 ssh2
-19:02:08 srv-web info sshd[1377]: Failed password for margot from 192.168.10.20 port 47018 ssh2
-19:02:33 srv-web info sshd[1378]: Accepted password for margot from 192.168.10.20 port 39560 ssh2
+19:02:00 srv-web info sshd[1406]: Failed password for margot from 192.168.10.20 port 36658 ssh2
+19:02:04 srv-web info sshd[1407]: Failed password for margot from 192.168.10.20 port 36668 ssh2
+19:02:08 srv-web info sshd[1408]: Failed password for margot from 192.168.10.20 port 36670 ssh2
+19:02:33 srv-web info sshd[1409]: Accepted password for margot from 192.168.10.20 port 40640 ssh2
 19:02:33 srv-web info sudo:   margot : PWD=/home/margot ; USER=root ; COMMAND=/usr/bin/sed -i s/en ligne/gratuite/ /var/www/site/index.html
-19:03:33 srv-web info sshd[1393]: Accepted password for margot from 192.168.10.20 port 38876 ssh2
+19:03:33 srv-web info sshd[1426]: Accepted password for margot from 192.168.10.20 port 56756 ssh2
 19:03:33 srv-web info sudo:   margot : PWD=/home/margot ; USER=root ; COMMAND=/usr/bin/truncate -s 0 /var/log/auth.log /var/log/syslog
 ```
 
@@ -140,7 +140,7 @@ La vraie question devient donc : qui d'autre connaissait ce mot de passe ? Cherc
 
 ```console
 root@srv-logs:/var/log/machines# zgrep -h Arabica /var/log/*.log*
-2027-01-04T09:22:22.506000+00:00 srv-web info sshd[161]: Failed password for invalid user Arabica-Moka-1904 from 192.168.10.20 port 42276 ssh2
+2027-01-04T09:22:22.500000+00:00 srv-web info sshd[173]: Failed password for invalid user Arabica-Moka-1904 from 192.168.10.20 port 60784 ssh2
 ```
 
 Aïe. Le voilà, en toutes lettres, dans `/var/log/securite.log`, le fichier que nous avons décidé de garder un an. C'est l'étourderie du chapitre 20 : Margot l'avait tapé à la place de son nom, et sshd l'avait consciencieusement noté. Depuis, il suffisait de lire.
@@ -162,7 +162,7 @@ root@srv-logs:/var/log/machines# cd /root/enquete
 root@srv-logs:~/enquete# sha256sum messages.log* > empreintes
 root@srv-logs:~/enquete# chmod 400 *
 root@srv-logs:~/enquete# head -n 1 empreintes
-49945217db0b408bfa4cb39f04199e61a1743f20531ffe9145dd5a6c89400af3  messages.log
+128ab5267b369aeef8c004406f0ab87f067043ef1b0c61fc812a95c1b18cf757  messages.log
 ```
 
 `sha256sum` calcule une **empreinte**, soixante-quatre caractères qui changent du tout au tout si l'on modifie une seule lettre. Notez-la, envoyez-la au patron, imprimez-la : dans six mois, vous pourrez prouver que personne n'a retouché la copie.
@@ -190,7 +190,7 @@ Removing user margot from group sudo
 root@srv-web:/etc/rsyslog.tls# passwd -l margot
 passwd: password expiry information changed.
 root@srv-web:/etc/rsyslog.tls# passwd -S margot
-margot L 12/23/2026 0 99999 7 -1
+margot L 01/04/2027 0 99999 7 -1
 ```
 
 `passwd -l` (*lock*) verrouille le compte, le temps que Margot vienne choisir un nouveau mot de passe. Vérifions que l'ancien ne sert plus à rien :
@@ -204,8 +204,8 @@ Et votre propre passage, lui, est-il noté ?
 
 ```console
 root@srv-logs:~/enquete# tail -n 20 /var/log/machines/srv-web/messages.log | grep passwd
-2027-01-11T08:00:01.113000+00:00 srv-web info gpasswd[1499]: user margot removed by root from group sudo
-2027-01-11T08:00:01.113000+00:00 srv-web info passwd[1500]: password for 'margot' changed by 'root'
+2027-01-11T08:00:01.115000+00:00 srv-web info gpasswd[1535]: user margot removed by root from group sudo
+2027-01-11T08:00:01.116000+00:00 srv-web info passwd[1536]: password for 'margot' changed by 'root'
 ```
 
 Bien sûr. L'enquêteur aussi laisse des traces, et c'est très bien ainsi.

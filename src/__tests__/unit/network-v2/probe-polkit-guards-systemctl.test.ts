@@ -110,9 +110,18 @@ describe('on a terminal the agent asks', () => {
 
   it('disable asks once: managing the unit files implies reloading the manager', async () => {
     const { type, answer } = terminal();
-    await type('systemctl disable cron');
+    await type('systemctl disable rsyslog');
     const told = await answer('admin');
     expect(told).not.toContain('org.freedesktop.systemd1.reload-daemon');
-    expect(told).toContain('Removed /etc/systemd/system/multi-user.target.wants/cron.service.');
+    expect(told).toContain('Removed /etc/systemd/system/multi-user.target.wants/rsyslog.service.');
+  });
+
+  it('the init script comes first: update-rc.d reloads the manager, then cannot rename the links of root', async () => {
+    const { type, answer } = terminal();
+    expect(await type('systemctl disable cron')).toContain('==== AUTHENTICATING FOR org.freedesktop.systemd1.reload-daemon ===');
+    const told = await answer('admin');
+    expect(told).not.toContain('manage-unit-files');
+    expect(told).toContain('update-rc.d: error: Permission denied');
+    expect(await machine.executeCommand('systemctl is-enabled cron')).toBe('enabled');
   });
 });

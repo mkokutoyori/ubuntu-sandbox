@@ -8,7 +8,7 @@ export const INSTALLED_LOCALES = ['C', 'C.UTF-8', 'POSIX', 'en_US.UTF-8'];
 
 const KEYMAPS = ['us', 'uk', 'fr', 'fr-latin1', 'de', 'de-latin1', 'es', 'it', 'be-latin1'];
 
-function localedOf({ executor }: LinuxCommandContext): Localed {
+export function localedOf({ executor }: LinuxCommandContext): Localed {
   const { identity } = executor;
   return new Localed({
     authorize: (action, interactive) => executor.askPolkit(action, interactive),

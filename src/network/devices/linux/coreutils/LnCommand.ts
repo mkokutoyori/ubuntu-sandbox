@@ -155,7 +155,7 @@ export function runLn(ctx: ShellContext, args: readonly string[], stdin: string 
       }
     }
     if (!symbolic && !mayLinkSource(ctx, sourcePath.lstatNode(), actor)) { fail('Operation not permitted'); continue; }
-    if (ctx.uid !== 0 && (!linkPath.parent().isReachable() || (linkPath.parent().inode() && !linkPath.parent().isWritableDir()))) { fail('Permission denied'); continue; }
+    if (!linkPath.parent().isReachable() || (linkPath.parent().isDirectory() && !(symbolic ? linkPath.acceptsCreation('symlink') : linkPath.acceptsLinkTo(sourcePath)))) { fail('Permission denied'); continue; }
     const flagged = symbolic ? ctx.vfs.mayCreate(linkPath.value) : ctx.vfs.mayLink(sourcePath.value, linkPath.value);
     if (flagged !== null) { fail(strerror(flagged)); continue; }
     const parentNode = linkPath.parent().inode();

@@ -46,11 +46,11 @@ Une tentative de connexion SSH ratée laisse une ligne `Failed password` dans `a
 
 ```console
 root@srv-web:~# grep "Failed password" /var/log/auth.log
-Jan  4 08:05:02 srv-web sshd[71]: Failed password for invalid user admin from 192.168.10.20 port 53832 ssh2
-Jan  4 08:05:02 srv-web sshd[72]: Failed password for margot from 192.168.10.20 port 53838 ssh2
-Jan  4 08:11:42 srv-web sshd[82]: Failed password for root from 192.168.10.20 port 45354 ssh2
-Jan  4 08:11:42 srv-web sshd[83]: Failed password for invalid user test from 192.168.10.20 port 45360 ssh2
-Jan  4 08:11:42 srv-web sshd[84]: Failed password for invalid user stagiaire from 192.168.10.20 port 45362 ssh2
+Jan  4 08:05:02 srv-web sshd[79]: Failed password for invalid user admin from 192.168.10.20 port 54264 ssh2
+Jan  4 08:05:02 srv-web sshd[80]: Failed password for margot from 192.168.10.20 port 54274 ssh2
+Jan  4 08:11:42 srv-web sshd[91]: Failed password for root from 192.168.10.20 port 37196 ssh2
+Jan  4 08:11:42 srv-web sshd[92]: Failed password for invalid user test from 192.168.10.20 port 37202 ssh2
+Jan  4 08:11:42 srv-web sshd[93]: Failed password for invalid user stagiaire from 192.168.10.20 port 37218 ssh2
 ```
 
 Les deux premières lignes ne sont pas du visiteur : ce sont nos propres essais du chapitre 3, avec `admin` et `margot` ; leur heure, quelques minutes plus tôt, les trahit. Les trois suivantes sont celles du visiteur : `root`, puis `test` et `stagiaire`, toutes depuis **192.168.10.20**, l'adresse de `PC-ADMIN`.
@@ -59,9 +59,9 @@ Pour `test` et `stagiaire`, sshd précise `invalid user` : ces comptes n'existen
 
 ```console
 root@srv-web:~# grep "Invalid user" /var/log/auth.log
-Jan  4 08:05:02 srv-web sshd[71]: Invalid user admin from 192.168.10.20 port 53832
-Jan  4 08:11:42 srv-web sshd[83]: Invalid user test from 192.168.10.20 port 45360
-Jan  4 08:11:42 srv-web sshd[84]: Invalid user stagiaire from 192.168.10.20 port 45362
+Jan  4 08:05:02 srv-web sshd[79]: Invalid user admin from 192.168.10.20 port 54264
+Jan  4 08:11:42 srv-web sshd[92]: Invalid user test from 192.168.10.20 port 37202
+Jan  4 08:11:42 srv-web sshd[93]: Invalid user stagiaire from 192.168.10.20 port 37218
 ```
 
 La première ligne, encore une fois, est un souvenir du chapitre 3.
@@ -92,7 +92,7 @@ root@srv-web:~# grep '^#PermitRootLogin' /etc/ssh/sshd_config
 
 ```console
 root@srv-web:~# grep "user=root" /var/log/auth.log
-Jan  4 08:11:42 srv-web sshd[82]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20  user=root
+Jan  4 08:11:42 srv-web sshd[91]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20  user=root
 ```
 
 Pourquoi PAM s'en mêle-t-il, puisque la réponse était non d'avance ? Pour ne rien laisser deviner : sshd fait semblant de vérifier, en confiant à PAM un **faux** mot de passe que PAM refuse forcément. Ainsi, le visiteur reçoit exactement la même réponse, au bout du même temps, que le bon mot de passe ait été tapé ou non. Il ne saura jamais s'il avait trouvé.
@@ -114,10 +114,10 @@ PS C:\Users\Administrator> Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 
 
 TimeCreated                      Id LevelDisplayName Message
 -----------                      -- ---------------- -------
-1/4/2027 8:11:42 AM               4 Information      sshd: Connection closed by authenticating user Administrator 192.168.10.20 port 54232 [preauth]
-1/4/2027 8:11:42 AM               4 Information      sshd: Failed password for Administrator from 192.168.10.20 port 54232 ssh2
-1/4/2027 8:11:12 AM               4 Information      sshd: Connection closed by authenticating user Administrator 192.168.10.20 port 38402 [preauth]
-1/4/2027 8:11:12 AM               4 Information      sshd: Failed password for Administrator from 192.168.10.20 port 38402 ssh2
+1/4/2027 8:11:42 AM               4 Information      sshd: Connection closed by authenticating user Administrator 192.168.10.20 port 37756 [preauth]
+1/4/2027 8:11:42 AM               4 Information      sshd: Failed password for Administrator from 192.168.10.20 port 37756 ssh2
+1/4/2027 8:11:12 AM               4 Information      sshd: Connection closed by authenticating user Administrator 192.168.10.20 port 57968 [preauth]
+1/4/2027 8:11:12 AM               4 Information      sshd: Failed password for Administrator from 192.168.10.20 port 57968 ssh2
 ```
 
 Les deux lignes du bas sont notre essai du chapitre 5 ; les deux du haut sont celles du visiteur. Même adresse que sur `SRV-WEB`, **192.168.10.20**, et même méthode : un mot de passe au hasard, cette fois pour le compte `Administrator`.
@@ -133,8 +133,8 @@ Un commutateur Cisco écrit un message à chaque fois qu'un port perd ou retrouv
 ```ios
 SW-BUREAU>enable
 SW-BUREAU#show logging | include to down
-*Jan  4 08:11:42.222: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to down
-*Jan  4 08:11:42.222: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
+*Jan  4 08:11:42.221: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to down
+*Jan  4 08:11:42.221: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
 ```
 
 Un seul port est tombé : `FastEthernet0/2`. Filtrons maintenant le tampon sur ce port, pour avoir toute son histoire :
@@ -143,13 +143,13 @@ Un seul port est tombé : `FastEthernet0/2`. Filtrons maintenant le tampon sur c
 SW-BUREAU#show logging | include FastEthernet0/2
 *Jan  4 08:05:00.000: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
 *Jan  4 08:05:00.000: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
-*Jan  4 08:11:42.222: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to down
-*Jan  4 08:11:42.222: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
+*Jan  4 08:11:42.221: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to down
+*Jan  4 08:11:42.221: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
 *Jan  4 08:11:50.222: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
 *Jan  4 08:11:50.222: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
 ```
 
-Les deux premières lignes datent du démarrage du laboratoire. Les quatre suivantes racontent la coupure : lien perdu à **Jan  4 08:11:42.222**, retrouvé à **Jan  4 08:11:50.222**, soit huit secondes plus tard.
+Les deux premières lignes datent du démarrage du laboratoire. Les quatre suivantes racontent la coupure : lien perdu à **Jan  4 08:11:42.221**, retrouvé à **Jan  4 08:11:50.222**, soit huit secondes plus tard.
 
 Mais quelle machine est branchée sur ce port ? On pourrait suivre le câble des yeux sur le plan de travail ; dans une vraie salle, avec deux cents câbles, bon courage ! Il y a beaucoup plus sûr : l'adresse MAC. Le commutateur retient celle de chaque machine qu'il entend parler, avec le port où il l'a entendue :
 
@@ -182,17 +182,17 @@ Pour en avoir le cœur net, demandons au journal de systemd, qui garde la catég
 
 ```console
 root@srv-web:~# journalctl -u ssh -g 'Failed password for root' -o verbose --output-fields=SYSLOG_FACILITY,PRIORITY,MESSAGE
-Mon 2027-01-04 08:11:42.017280 UTC [s=deec75214baacee5a65a59b387ed20f9;i=6a;b=09f5a3415e8649bdbbc8a85498b33410;m=19c00f80;t=6643a0a2f4f00;x=c55e4129b88b6cc7]
+Mon 2027-01-04 08:11:42.017242 UTC [s=deec75214baacee5a65a59b387ed20f9;i=72;b=09f5a3415e8649bdbbc8a85498b33410;m=1824129a;t=6643a0a2f4eda;x=8101ca61b89dbfad]
     PRIORITY=6
     SYSLOG_FACILITY=4
-    MESSAGE=Failed password for root from 192.168.10.20 port 45354 ssh2
+    MESSAGE=Failed password for root from 192.168.10.20 port 37196 ssh2
 ```
 
 `PRIORITY=6` et `SYSLOG_FACILITY=4` : `auth.info`, PRI 38. Pari gagné. Et la ligne de PAM, juste avant ?
 
 ```console
 root@srv-web:~# journalctl -g 'user=root' -o verbose --output-fields=SYSLOG_FACILITY,PRIORITY,MESSAGE
-Mon 2027-01-04 08:11:42.017255 UTC [s=deec75214baacee5a65a59b387ed20f9;i=69;b=09f5a3415e8649bdbbc8a85498b33410;m=19c00f67;t=6643a0a2f4ee7;x=be7af955edda5db]
+Mon 2027-01-04 08:11:42.017217 UTC [s=deec75214baacee5a65a59b387ed20f9;i=71;b=09f5a3415e8649bdbbc8a85498b33410;m=18241281;t=6643a0a2f4ec1;x=adebad28df77d8d3]
     PRIORITY=5
     SYSLOG_FACILITY=10
     MESSAGE=pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20  user=root
@@ -221,11 +221,11 @@ Midi moins le quart. Voici ce que vous pouvez rapporter au patron :
 | --- | --- | --- |
 | Jan  4 08:11:42 | `SRV-WEB` | trois mots de passe essayés depuis 192.168.10.20 : `root` (connexion par mot de passe interdite), `test` et `stagiaire` (comptes inexistants) |
 | 1/4/2027 8:11:42 AM | `SRV-FICHIERS` | un mot de passe essayé pour `Administrator`, depuis 192.168.10.20 |
-| Jan  4 08:11:42.222 | `SW-BUREAU` | le port de `PC-ADMIN` perd son lien pendant 8 secondes |
+| Jan  4 08:11:42.221 | `SW-BUREAU` | le port de `PC-ADMIN` perd son lien pendant 8 secondes |
 
 Conclusion : quelqu'un s'est assis devant `PC-ADMIN`, a essayé quelques comptes évidents sur deux serveurs, sans succès, puis a débranché le câble du poste et l'a rebranché. Il est temps de changer la serrure du bureau…
 
-Mais regardez **comment** vous avez obtenu ce tableau. Il vous a fallu ouvrir quatre terminaux, sur quatre machines, avec trois langages de commandes différents. Et les heures du tableau sont écrites de trois façons : `Jan  4 08:11:42` sous Linux, `1/4/2027 8:11:42 AM` sous Windows, `*Jan  4 08:11:42.222` sous Cisco, où l'astérisque avoue une horloge que personne n'a réglée. Ici, toutes les horloges du laboratoire sont d'accord ; sur un vrai réseau, rien ne le garantit, et une enquête dont les horloges mentent raconte une autre histoire que celle qui s'est passée.
+Mais regardez **comment** vous avez obtenu ce tableau. Il vous a fallu ouvrir quatre terminaux, sur quatre machines, avec trois langages de commandes différents. Et les heures du tableau sont écrites de trois façons : `Jan  4 08:11:42` sous Linux, `1/4/2027 8:11:42 AM` sous Windows, `*Jan  4 08:11:42.221` sous Cisco, où l'astérisque avoue une horloge que personne n'a réglée. Ici, toutes les horloges du laboratoire sont d'accord ; sur un vrai réseau, rien ne le garantit, et une enquête dont les horloges mentent raconte une autre histoire que celle qui s'est passée.
 
 Imaginez maintenant le même travail sur cinquante machines. Ou sur un serveur que le visiteur aurait eu le temps de nettoyer : un journal qui ne vit que sur la machine attaquée disparaît avec elle. C'est exactement ce que nous allons régler. Dans la partie 2, tous nos équipements enverront leurs messages à `SRV-LOGS`, et une enquête comme celle-ci se mènera depuis **un seul** terminal. Les horloges, elles, attendront la partie 4.
 
