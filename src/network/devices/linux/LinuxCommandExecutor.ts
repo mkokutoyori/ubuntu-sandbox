@@ -245,7 +245,6 @@ import { runDeluser, type DeluserProgram } from './shadow/Deluser';
 import { runWall, type WallHost } from './terminal/Wall';
 import { runExpiry, type ShadowAgeRecord } from './iam/ShadowAge';
 import { runUnixChkpwd } from './pam/UnixChkpwd';
-import { applySysctlDirectoriesAtBoot } from './commands/net/Sysctl';
 import { capabilitiesFromText, permitsCapability, stateToFileCapabilities } from './security/FileCapabilities';
 import { isExpired } from './iam/ShadowAge';
 import type { PamVerdict, ShadowToolResult, ToolInput } from './shadow/AccountSession';
@@ -1086,6 +1085,7 @@ const CLOCK_TICKS_PER_SECOND = 100;
 const COMMAND_LIST_OPERATORS: ReadonlySet<string> = new Set(['|', '|&', '||', '&&', ';', '&']);
 const SSH_CONNECTION_LOST = 255;
 const PRIORITY_ERR = 3;
+const PRIORITY_WARNING = 4;
 const PRIORITY_NOTICE = 5;
 const PRIORITY_INFO = 6;
 const MOST_STEPS_AWAITED = 10_000;
@@ -2114,6 +2114,7 @@ export class LinuxCommandExecutor {
     this.processMgr.reset();
     this.jobTable = new LinuxJobTable();
     this.suStack = [];
+    this._kernelModules = null;
   }
 
   private checkFilesystemsAtBoot(): void {
@@ -2136,7 +2137,6 @@ export class LinuxCommandExecutor {
     this.setUpMachineId();
     this.identity.bootId = bootIdFor(`${this.identity.machineId}:${this.lifecycle.bootCountValue}`);
     this.bootImage?.restore(this.vfs);
-    applySysctlDirectoriesAtBoot(this.vfs);
     this.bootKernelHostname();
     this.kernelDomainNameValue = '(none)';
     this.utmpSync?.beginBoot(bootedAt);
@@ -2184,7 +2184,6 @@ export class LinuxCommandExecutor {
     this.setUpMachineId();
     this.serviceJournal?.dispose();
     this.serviceJournal = null;
-    applySysctlDirectoriesAtBoot(this.vfs);
     this.serviceMgr.bootUnitsThatWereRunning(keptRunning, () => {
       if (restoreLogs === undefined) {
         this.lifecycle.startedEarlier(USERSPACE_READY_MS);
@@ -5866,7 +5865,7 @@ export class LinuxCommandExecutor {
     const operands = args.slice(1).filter((word) => !word.startsWith('-'));
     const quiet = args.includes('--quiet') || args.includes('-q');
     const sysv = synchronizeSysvScripts(verb, operands, quiet, {
-      hasNativeUnit: (id) => this.serviceMgr.unitFileState(id) !== null,
+      hasNativeUnit: (id) => !([null, 'generated'] as (string | null)[]).includes(this.serviceMgr.unitFileState(id)),
       hasInitScript: (name) => this.vfs.exists(initScriptPath(name)),
       execute: (argv) => this.executeChild(argv.map(shellQuote).join(' ')),
     });
@@ -5922,6 +5921,10 @@ export class LinuxCommandExecutor {
       complain: (unit, path, pid, message) => this.logMgr.logService(unit, `(${basenameOf(path).slice(-8)})`, `${unit}: ${message}`, pid, PRIORITY_ERR),
       schedule: (unit, pid) => this.serviceMgr.schedule(unit, pid),
     });
+    this.serviceMgr.journalGenerator = (program, messages) => {
+      const pid = this.processMgr.reservePid();
+      for (const message of messages) this.logMgr.logService('init.scope', program, message, pid, PRIORITY_WARNING);
+    };
     this.serviceMgr.attachPrograms(programs, this.unitTimers, (path) => this.runsAsUnitProgram(path), () => ({
       hostname: () => kernelHostname(this.vfs),
       machineId: () => this.identity.machineId,
@@ -13198,6 +13201,8 @@ export class LinuxCommandExecutor {
       this._kernelModules = new KernelModuleTable(
         this.hardware.adapters[0]?.driver ?? 'e1000',
         this.identity.kernel.release,
+        (name) => this.mountTable.list().filter(({ fstype }) => fstype === name).length,
+        (message, priority) => this.logMgr.logKernel('kernel', message, priority),
       );
     }
     return this._kernelModules;

@@ -25,7 +25,7 @@ import { tokenizeCommand, type LinuxProcessManager } from './LinuxProcessManager
 import { inspectedProcess } from './service/InspectedProcesses';
 import type { DaemonDescription, WorkerProcess } from './service/DaemonProcesses';
 import { installImageInitScripts } from './service/InitScripts';
-import { APACHE2_UNIT_FILE, DAEMON_DEFAULTS_FILES, DISTRIBUTION_UNIT_FILES, DISTRIBUTION_WANTS, NGINX_UNIT_FILE } from './service/PackagedUnitFiles';
+import { APACHE2_UNIT_FILE, DAEMON_DEFAULTS_FILES, DISTRIBUTION_UNIT_FILES, DISTRIBUTION_UNIT_LINKS, DISTRIBUTION_WANTS, NGINX_UNIT_FILE } from './service/PackagedUnitFiles';
 import type { IEventBus } from '@/events/EventBus';
 import type { DomainEvent } from '@/events/types';
 import { LinuxService, type UnitCheck } from './service/LinuxService';
@@ -66,6 +66,7 @@ import { rememberingText } from '@/network/core/Remembered';
 
 import type { EnabledState, ServiceState } from '../os/OSService';
 import { ManagerEnvironment } from './systemd/ManagerEnvironment';
+import { GENERATOR_LATE_DIR, SYSV_GENERATOR, SysvGenerator, isGeneratedFile } from './systemd/SysvGenerator';
 import { DEFAULT_TARGET_LINK } from './systemd/UnitFileInstaller';
 export type { ServiceState };
 
@@ -129,6 +130,7 @@ export interface ServiceUnit {
   readonly activeSince?: Date;
   timestamps?: UnitTimestamps;
   documentation?: readonly string[];
+  sourcePath?: string;
   lastExit?: { code?: number; signal?: string; pid?: number };
   failedReason?: string;
   startLimitHit?: boolean;
@@ -240,6 +242,27 @@ interface DefaultUnit {
 
 /** Vendor unit set installed in /lib/systemd/system on every machine. */
 const BASE_UNITS: DefaultUnit[] = [
+  {
+    name: 'rsync',
+    description: 'fast remote file copy program daemon',
+    type: 'simple',
+    execStart: '/usr/bin/rsync --daemon --no-detach',
+    enabledByDefault: false,
+  },
+  {
+    name: 'unattended-upgrades',
+    description: 'Unattended Upgrades Shutdown',
+    type: 'simple',
+    execStart: '/usr/share/unattended-upgrades/unattended-upgrade-shutdown --wait-for-signal',
+    enabledByDefault: true,
+  },
+  {
+    name: 'lvm2-lvmpolld',
+    description: 'LVM2 poll daemon',
+    type: 'simple',
+    execStart: '/sbin/lvmpolld -t 60 -f',
+    enabledByDefault: false,
+  },
   {
     name: 'ssh',
     description: 'OpenBSD Secure Shell server',
@@ -530,6 +553,13 @@ const SERVER_UNITS: DefaultUnit[] = [
     execStart: '/usr/sbin/smbd --foreground --no-process-group $SMBDOPTIONS',
     execReload: '/bin/kill -HUP $MAINPID',
     after: ['network.target'],
+    enabledByDefault: false,
+  },
+  {
+    name: 'apache-htcacheclean',
+    description: 'Disk Cache Cleaning Daemon for Apache HTTP Server',
+    type: 'forking',
+    execStart: '/usr/bin/htcacheclean -d $HTCACHECLEAN_DAEMON_INTERVAL -p $HTCACHECLEAN_PATH -l $HTCACHECLEAN_SIZE $HTCACHECLEAN_OPTIONS',
     enabledByDefault: false,
   },
   {
@@ -2070,7 +2100,7 @@ export class LinuxServiceManager {
 
   /** Return the unit, or null if not loaded. */
   status(name: string): LinuxService | null {
-    return this.unitNamed(name) ?? null;
+    return this.unitNamed(name) ?? (this.isMasked(unitName(name)) ? this.readUnit(unitName(name), { path: MASK_TARGET, content: '', mtime: 0 }, undefined) : null);
   }
 
   /** Find the unit whose main process is `pid` (used by the supervisor). */
@@ -2124,8 +2154,7 @@ export class LinuxServiceManager {
    * /lib/systemd/system. Preserves runtime state of already-loaded units.
    */
   hasUnitFile(name: string): boolean {
-    return this.vfs.exists(`${SYSTEM_UNIT_DIR}/${name}.service`)
-      || this.vfs.exists(`${ETC_UNIT_DIR}/${name}.service`);
+    return [SYSTEM_UNIT_DIR, ETC_UNIT_DIR].map((dir) => `${dir}/${name}.service`).some((path) => this.vfs.exists(path) && !this.masksUnit(path));
   }
 
   installPackagedUnit(name: string): boolean {
@@ -2140,7 +2169,16 @@ export class LinuxServiceManager {
     if (this.vfs.exists(path)) this.vfs.deleteFile(path);
   }
 
+  journalGenerator: (program: string, messages: readonly string[]) => void = () => undefined;
+
+  private runGenerators(): void {
+    const warnings: string[] = [];
+    new SysvGenerator(this.vfs, UNIT_SEARCH_PATH, (message) => warnings.push(message)).run();
+    if (warnings.length > 0) this.journalGenerator(SYSV_GENERATOR, warnings);
+  }
+
   daemonReload(): void {
+    this.runGenerators();
     const merged = new Map<string, UnitFileFragment>();
     for (const dir of UNIT_SEARCH_PATH) {
       for (const { name, ...file } of this.scanDir(dir)) if (!isTemplateName(name) && !merged.has(name)) merged.set(name, file);
@@ -2303,6 +2341,7 @@ export class LinuxServiceManager {
       name,
       description: expanded(parsed.description) ?? fullUnitName(name),
       documentation: parsed.documentation,
+      sourcePath: expanded(parsed.sourcePath),
       type: parsed.type ?? 'simple',
       remainAfterExit: parsed.remainAfterExit ?? false,
       execStart: parsed.execStart ?? '/bin/true',
@@ -2587,11 +2626,13 @@ export class LinuxServiceManager {
     if (name.endsWith('.target')) return 'static';
     if (this.vfs.exists(`${TRANSIENT_DIR}/${fullUnitName(name)}`)) return 'transient';
     if ((this.reloadView?.installDirectories ?? this.installDirectories()).some((dir) => this.vfs.existsNoFollow(`${dir}/${fullUnitName(name)}`))) return 'enabled';
+    if (isGeneratedFile(this.unitPath(name) ?? '')) return 'generated';
     return unitFile !== null && parseUnitFile(unitFile).installRules !== true ? 'static' : 'disabled';
   }
 
   private isMasked(name: string): boolean {
-    return MASKING_DIRS.some((dir) => this.masksUnit(`${dir}/${fullUnitName(name)}`));
+    const first = UNIT_SEARCH_PATH.map((dir) => `${dir}/${fullUnitName(name)}`).find((path) => this.vfs.existsNoFollow(path));
+    return first !== undefined && this.masksUnit(first);
   }
 
   private linksToTemplate(id: string): boolean {
@@ -2707,6 +2748,7 @@ export class LinuxServiceManager {
     for (const [target, names] of Object.entries(DISTRIBUTION_WANTS)) {
       for (const name of names) this.linkUnit(`${SYSTEM_UNIT_DIR}/${target}.wants/${name}`, `../${name}`);
     }
+    for (const [name, target] of Object.entries(DISTRIBUTION_UNIT_LINKS)) this.linkUnit(`${SYSTEM_UNIT_DIR}/${name}`, target);
     for (const [name, content] of Object.entries(DISTRIBUTION_UNIT_FILES)) {
       if (!name.endsWith('.socket') || this.vfs.exists(`${SYSTEM_UNIT_DIR}/${name}`)) continue;
       this.vfs.writeFile(`${SYSTEM_UNIT_DIR}/${name}`, content, 0, 0, 0o022);
@@ -2723,6 +2765,7 @@ export class LinuxServiceManager {
       const path = `${SYSTEM_UNIT_DIR}/${name}`;
       if (!this.vfs.exists(path)) this.vfs.writeFile(path, content, 0, 0, 0o022);
     }
+    this.linkUnit(`${ETC_UNIT_DIR}/sysinit.target.wants/lvm2-lvmpolld.socket`, '/lib/systemd/system/lvm2-lvmpolld.socket');
     for (const name of INSTALLED_TIMERS) this.linkUnit(`${ETC_UNIT_DIR}/timers.target.wants/${name}`, `/lib/systemd/system/${name}`);
   }
 
@@ -2734,7 +2777,7 @@ export class LinuxServiceManager {
   }
 
   private isWantedByDistribution(unit: LinuxService, reached: ReadonlySet<string>): boolean {
-    return [...reached].some((target) => this.vfs.existsNoFollow(`${SYSTEM_UNIT_DIR}/${target}.wants/${fullUnitName(unit.name)}`));
+    return [...reached].some((target) => [SYSTEM_UNIT_DIR, GENERATOR_LATE_DIR].some((dir) => this.vfs.existsNoFollow(`${dir}/${target}.wants/${fullUnitName(unit.name)}`)));
   }
 
   private startSocketsOf(u: LinuxService): void {
@@ -2751,7 +2794,7 @@ export class LinuxServiceManager {
     const reached = this.dependencyGraph().activationClosure(this.defaultTarget());
     this.startInOrder([...this.units.values()].filter((u) => this.isTargetReached(u, reached)
       || (u.enabled === 'enabled' && this.isWantedAtBoot(u, reached))
-      || (u.enabled === 'static' && this.isWantedByDistribution(u, reached))));
+      || ((u.enabled === 'static' || u.enabled === 'generated') && this.isWantedByDistribution(u, reached))));
   }
 
   private startInOrder(units: readonly LinuxService[]): void {
@@ -2828,6 +2871,7 @@ function renderUnitFile(u: DefaultUnit): string {
 interface ParsedUnit {
   description?: string;
   documentation?: string[];
+  sourcePath?: string;
   type?: ServiceType;
   remainAfterExit?: boolean;
   execStart?: string;
@@ -2884,6 +2928,7 @@ function parseUnitAssignments(assignments: readonly Assignment[]): ParsedUnit {
     if (section === 'Unit') {
       if (key === 'Description') out.description = val;
       else if (key === 'Documentation') out.documentation = val === '' ? [] : [...(out.documentation ?? []), ...val.split(/\s+/).filter(documentationUrlIsValid)];
+      else if (key === 'SourcePath') out.sourcePath = val === '' ? undefined : val;
       else if (key === 'After') out.after = unitNamesAfter(out.after, val);
       else if (key === 'Before') out.before = unitNamesAfter(out.before, val);
       else if (key === 'Requires') out.requires = unitNamesAfter(out.requires, val);

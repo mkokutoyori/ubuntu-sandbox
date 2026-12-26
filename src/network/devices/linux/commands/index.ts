@@ -205,7 +205,10 @@ import { getconfCommand } from './system/Getconf';
 import { lsbReleaseCommand } from './system/LsbRelease';
 import { swaponCommand, swapoffCommand } from './system/Swapon';
 import { mkswapCommand } from './system/Mkswap';
-import { lsmodCommand, modinfoCommand, modprobeCommand } from './system/Lsmod';
+import { lsmodCommand, modinfoCommand } from './system/Lsmod';
+import { insmodCommand, kmodCommand, modprobeCommand, rmmodCommand } from './system/Kmod';
+import { systemdModulesLoadCommand } from './system/SystemdModulesLoad';
+import { systemdSysctlCommand } from './system/SystemdSysctl';
 import { pmapCommand } from './system/Pmap';
 import { sensorsCommand } from './hw/Sensors';
 import { lognameCommand, usersCommand } from './iam/Logname';
@@ -452,6 +455,11 @@ export {
   mkswapCommand,
   lsmodCommand,
   modprobeCommand,
+  rmmodCommand,
+  insmodCommand,
+  kmodCommand,
+  systemdModulesLoadCommand,
+  systemdSysctlCommand,
   modinfoCommand,
   pmapCommand,
   sensorsCommand,
@@ -708,6 +716,11 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   mkswapCommand,
   lsmodCommand,
   modprobeCommand,
+  rmmodCommand,
+  insmodCommand,
+  kmodCommand,
+  systemdModulesLoadCommand,
+  systemdSysctlCommand,
   modinfoCommand,
   pmapCommand,
   sensorsCommand,

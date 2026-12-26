@@ -13,7 +13,7 @@ const UBUNTU_BINARY_LINKS: Readonly<Record<string, string>> = {
   '/usr/sbin/iptables-restore': '/etc/alternatives/iptables-restore', '/usr/sbin/iptables-save': '/etc/alternatives/iptables-save',
   '/usr/sbin/ip6tables': '/etc/alternatives/ip6tables', '/usr/sbin/ip6tables-restore': '/etc/alternatives/ip6tables-restore',
   '/usr/sbin/ip6tables-save': '/etc/alternatives/ip6tables-save', '/usr/sbin/lsmod': '/bin/kmod', '/usr/sbin/modinfo': '/bin/kmod',
-  '/usr/sbin/modprobe': '/bin/kmod', '/usr/sbin/lvdisplay': 'lvm', '/usr/sbin/pvdisplay': 'lvm', '/usr/sbin/vgdisplay': 'lvm',
+  '/usr/sbin/modprobe': '/bin/kmod', '/usr/sbin/rmmod': '/bin/kmod', '/usr/sbin/insmod': '/bin/kmod', '/usr/sbin/lvdisplay': 'lvm', '/usr/sbin/pvdisplay': 'lvm', '/usr/sbin/vgdisplay': 'lvm',
   '/usr/sbin/mkfs.ext4': 'mke2fs', '/usr/sbin/netplan': '../share/netplan/netplan.script',
 };
 

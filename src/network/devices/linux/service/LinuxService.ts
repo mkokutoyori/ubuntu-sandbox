@@ -81,6 +81,7 @@ export class LinuxService extends OSService implements ServiceUnit {
   portOverride?: { port: number; source: 'cli' | 'env' | 'config-reload'; cliArg?: string };
   timestamps: UnitTimestamps;
   documentation: string[];
+  sourcePath?: string;
   mainStartUsec?: number;
   mainExitUsec?: number;
   consumedCpuMs?: number;
@@ -124,6 +125,7 @@ export class LinuxService extends OSService implements ServiceUnit {
     this.runState = init.runState;
     this.ownsAccount = init.ownsAccount;
     this.documentation = [...(init.documentation ?? [])];
+    this.sourcePath = init.sourcePath;
     this.install = init.install ?? {};
     this.dynamicUser = init.dynamicUser ?? false;
     this.remainAfterExit = init.remainAfterExit ?? false;

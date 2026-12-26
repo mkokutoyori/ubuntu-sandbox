@@ -51,7 +51,7 @@ describe('who owns this file', () => {
 describe('what a package holds', () => {
   it('lists files with their directories', async () => {
     expect(await lines('dpkg -L sudo')).toEqual([
-      '/.', '/etc', '/etc/pam.d', '/etc/pam.d/sudo', '/etc/pam.d/sudo-i', '/etc/sudoers', '/etc/sudoers.d', '/etc/sudoers.d/README',
+      '/.', '/etc', '/etc/pam.d', '/etc/pam.d/sudo', '/etc/pam.d/sudo-i', '/etc/sudo.conf', '/etc/sudo_logsrvd.conf', '/etc/sudoers', '/etc/sudoers.d', '/etc/sudoers.d/README',
       '/usr', '/usr/bin', '/usr/bin/sudo', '/usr/sbin', '/usr/sbin/visudo',
     ]);
   });

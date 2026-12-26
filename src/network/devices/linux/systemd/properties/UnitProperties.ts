@@ -557,6 +557,7 @@ const READINGS: Readonly<Record<string, Reading>> = {
   FreezerState: always('running'),
   SubState: ({ unit }) => unit?.subState() ?? 'dead',
   FragmentPath: ({ unit, loadState }) => (loadState === 'masked' ? '/dev/null' : unit?.loadedFrom ?? ''),
+  SourcePath: ({ unit }) => unit?.sourcePath ?? '',
   DropInPaths: ({ dropInPaths }) => dropInPaths,
   UnitFileState: ({ unit }) => unit?.enabled ?? '',
   UnitFilePreset: ({ unit }) => (unit === null ? '' : vendorPresetOf(unit.enabled) ?? 'enabled'),
