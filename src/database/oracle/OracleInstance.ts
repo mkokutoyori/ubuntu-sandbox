@@ -3219,8 +3219,8 @@ export class OracleInstance {
     ];
   }
 
-  parameterChangeRefusal(name: string, value: string): string | null {
-    if (name.toLowerCase() === 'resource_manager_plan') return this.resourceManager.planParameterRefusal(value);
+  parameterChangeRefusal(name: string, value: string, scope?: 'MEMORY' | 'SPFILE' | 'BOTH'): string | null {
+    if (name.toLowerCase() === 'resource_manager_plan') return this.resourceManager.planParameterRefusal(value, (scope ?? (this.spfileInUse === null ? 'MEMORY' : 'BOTH')) !== 'MEMORY');
     if (/^dg_broker_config_file[12]$/i.test(name) && this.brokerRunning) {
       this.logAlert(`Cannot change ${name.toLowerCase()} when dg_broker_start is set to TRUE`);
       return `${ORACLE_ERRORS.ORA_02097}\n${ORACLE_ERRORS.ORA_16573}`;

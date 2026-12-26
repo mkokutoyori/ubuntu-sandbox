@@ -64,6 +64,7 @@ export interface PageTitles {
 
 export interface RenderSettings {
   bytesPerCharacter?: number;
+  typeAttributes?: (typeName: string) => string | undefined;
   heading: boolean;
   pagesize: number;
   linesize: number;
@@ -228,9 +229,16 @@ export class QueryResultRenderer {
   }
 
   private declaredWidth(dataType: ResultSet['columns'][number]['dataType'] | undefined): number | undefined {
+    if (dataType?.displayWidth !== undefined) return dataType.displayWidth;
     if (dataType?.precision === undefined) return undefined;
     if (dataType.baseType === 'VARCHAR' || dataType.baseType === 'CHAR') return dataType.precision;
     return dataType.baseType === 'RAW' ? 2 * dataType.precision : undefined;
+  }
+
+  private attributesOf(result: ResultSet, column: number): string | undefined {
+    const instance = result.rows.map(row => asTypeInstance(row[column])).find(held => held !== null) ?? null;
+    const typeName = instance === null ? result.columns[column].dataType?.name : `${instance.owner}.${instance.typeName}`;
+    return typeName === undefined ? undefined : this.settings.typeAttributes?.(typeName);
   }
 
   numberText(value: number, model?: string): string {
@@ -486,7 +494,8 @@ export class QueryResultRenderer {
       const timestamp = this.timestampDisplay(col.dataType);
       const interval = intervalPrecisionOf(col.dataType?.name ?? '') ?? undefined;
       const floating = binaryFloatingTypeOf(col.dataType) ?? undefined;
-      const header = this.headingLines(fmt?.heading ?? displayName);
+      const attributes = this.attributesOf(result, i);
+      const header = this.headingLines(fmt?.heading ?? `${displayName}${attributes ?? ''}`);
       const headerWidth = Math.max(...header.map(line => line.length));
 
       const characterFormatOnNumber = numeric && fmt?.format !== undefined && alphanumericFormatWidth(fmt.format) !== null;
@@ -503,7 +512,7 @@ export class QueryResultRenderer {
         if (isDate && !columnFormat) width = this.dateDisplayWidth();
         if ((timestamp !== undefined || interval !== undefined) && !columnFormat) width = DATETIME_DISPLAY_WIDTH;
         if (getSqlPlusColumnWidthMode() === 'compact' && !columnFormat && !isLong && col.dataType?.baseType !== 'BLOB') width = headerWidth;
-        if (result.rows.some(row => asTypeInstance(row[i])?.kind !== undefined && asTypeInstance(row[i])!.kind !== 'OBJECT')) width = this.settings.linesize;
+        if (attributes !== undefined || result.rows.some(row => asTypeInstance(row[i]) !== null)) width = this.settings.linesize;
         for (const row of result.rows) {
           if (row[i] === null || row[i] === undefined) continue;
           const len = isLong ? 0 : this.renderValue(row[i], columnFormat, numeric, isDate, timestamp, isLong, fmt?.nullText, interval, floating).length;

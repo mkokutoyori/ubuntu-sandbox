@@ -1,0 +1,253 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Index created.
+
+
+Index created.
+
+
+Table created.
+
+
+Table altered.
+
+
+Table created.
+
+
+Trigger created.
+
+
+View created.
+
+
+Synonym created.
+
+
+Procedure created.
+
+
+Comment created.
+
+
+Comment created.
+
+
+1 row created.
+
+
+Commit complete.
+
+drop table t
+           *
+ERROR at line 1:
+ORA-02449: unique/primary keys in table referenced by foreign keys
+
+
+
+Table dropped.
+
+
+OBJECT_NAME                      ORIGINAL_NAME  OPERATION TYPE                      TS_NAME                        CAN CAN
+-------------------------------- -------------- --------- ------------------------- ------------------------------ --- ---
+PARTITION_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+BIN                              T_B_I          DROP      INDEX                     USERS                          NO  YES
+
+
+BIN                              T_F_I          DROP      INDEX                     USERS                          NO  YES
+
+
+BIN                              T_PK           DROP      INDEX                     USERS                          NO  YES
+
+
+BIN                              T              DROP      TABLE                     USERS                          YES YES
+
+
+BIN                              T_BIR          DROP      TRIGGER                                                  NO  NO
+
+
+
+
+OBJECT_NAME                      OBJECT_TYPE             STATUS
+-------------------------------- ----------------------- -------
+SYS_C                            INDEX                   VALID
+SYS_C                            INDEX                   VALID
+P                                PROCEDURE               INVALID
+S                                SYNONYM                 INVALID
+CHILD                            TABLE                   VALID
+PARENT                           TABLE                   VALID
+V                                VIEW                    INVALID
+
+7 rows selected.
+
+
+INDEX_NAME                       TABLE_NAME                       DRO
+-------------------------------- -------------------------------- ---
+SYS_C                            CHILD                            NO
+SYS_C                            PARENT                           NO
+
+
+no rows selected
+
+
+CONSTRAINT_NAME                  C TABLE_NAME                       STATUS   INVALID INDEX_NAME
+-------------------------------- - -------------------------------- -------- ------- --------------------------------
+BIN                              C BIN                              ENABLED
+BIN                              C BIN                              ENABLED
+BIN                              P BIN                              ENABLED          BIN
+SYS_C                            P CHILD                            ENABLED          SYS_C
+SYS_C                            P PARENT                           ENABLED          SYS_C
+
+
+TABLE_NAME                       TABLE_TYPE
+-------------------------------- -------------
+COMMENTS
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+BIN                              TABLE
+the table
+
+CHILD                            TABLE
+
+
+PARENT                           TABLE
+
+
+V                                VIEW
+
+
+
+
+TABLE_NAME                       DRO
+-------------------------------- ---
+CHILD                            NO
+PARENT                           NO
+
+
+CONSTRAINT_NAME                  TABLE_NAME                       COLUMN_NAME    POSITION
+-------------------------------- -------------------------------- ------------ ----------
+BIN                              BIN                              B
+BIN                              BIN                              C
+BIN                              BIN                              ID                    1
+
+
+  COUNT(*)
+----------
+         0
+
+
+Flashback complete.
+
+
+OBJECT_NAME                      OBJECT_TYPE             STATUS
+-------------------------------- ----------------------- -------
+BIN                              INDEX                   VALID
+BIN                              INDEX                   VALID
+BIN                              INDEX                   VALID
+SYS_C                            INDEX                   VALID
+SYS_C                            INDEX                   VALID
+P                                PROCEDURE               INVALID
+S                                SYNONYM                 INVALID
+CHILD                            TABLE                   VALID
+PARENT                           TABLE                   VALID
+T                                TABLE                   VALID
+BIN                              TRIGGER                 INVALID
+V                                VIEW                    INVALID
+
+12 rows selected.
+
+
+INDEX_NAME                       TABLE_NAME                       UNIQUENES STATUS   DRO
+-------------------------------- -------------------------------- --------- -------- ---
+SYS_C                            CHILD                            UNIQUE    VALID    NO
+SYS_C                            PARENT                           UNIQUE    VALID    NO
+BIN                              T                                NONUNIQUE VALID    NO
+BIN                              T                                NONUNIQUE VALID    NO
+BIN                              T                                UNIQUE    VALID    NO
+
+
+TRIGGER_NAME                     TABLE_NAME                       STATUS
+-------------------------------- -------------------------------- --------
+BIN                              T                                ENABLED
+
+
+CONSTRAINT_NAME                  C TABLE_NAME                       STATUS   INVALID INDEX_NAME
+-------------------------------- - -------------------------------- -------- ------- --------------------------------
+SYS_C                            P CHILD                            ENABLED          SYS_C
+SYS_C                            P PARENT                           ENABLED          SYS_C
+BIN                              C T                                ENABLED
+BIN                              C T                                ENABLED
+BIN                              P T                                ENABLED          BIN
+
+
+TABLE_NAME                       TABLE_TYPE
+-------------------------------- -------------
+COMMENTS
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+CHILD                            TABLE
+
+
+PARENT                           TABLE
+
+
+T                                TABLE
+the table
+
+V                                VIEW
+
+
+
+
+  COUNT(*)
+----------
+         0
+
+
+1 row created.
+
+
+        ID B                   C          D
+---------- ---------- ---------- ----------
+         1 one                 1
+         2 two                 1
+
+insert into t (id, b, c) values (3, null, 1)
+                                    *
+ERROR at line 1:
+ORA-01400: cannot insert NULL into ("ZCU"."T"."B")
+
+
+
+        ID B
+---------- ----------
+         1 one
+         2 two
+
+
+        ID B                   C          D
+---------- ---------- ---------- ----------
+         1 one                 1
+         2 two                 1
+
+
+PL/SQL procedure successfully completed.
+
+
+OBJECT_NAME                      OBJECT_TYPE             STATUS
+-------------------------------- ----------------------- -------
+P                                PROCEDURE               VALID
+S                                SYNONYM                 VALID
+T                                TABLE                   VALID
+V                                VIEW                    VALID
+
+
+User dropped.
+

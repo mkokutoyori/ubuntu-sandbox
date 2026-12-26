@@ -1,12 +1,15 @@
+import { restoreNestedStorage } from '../nested/NestedStorage';
 import { generatedConstraintName } from '../storage/ConstraintHolders';
 import type { OracleDatabase } from '../OracleDatabase';
 import type { OracleExecutor } from '../OracleExecutor';
-import type { ConstraintMeta, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
+import { asTypeInstance, typeInstanceCell } from '../functions/TypeInstance';
+import type { CellValue, ConstraintMeta, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { PartitionAdmin } from '../partitioning/PartitionAdmin';
 import {
   admittedBy, decodeCell, inTransferOrder, isSelectedPartition, partitioningOf, tableDataObjects,
   type DataPumpDump, type DumpTableEntry, type DumpUserEntry, type ImportOptions, type TableDataObject,
+  isPartOfTable,
 } from './DataPumpEngine';
 import { objectLabel, type DumpObject } from './DumpObjects';
 import type { WrappedKey } from '../security/TdeCipher';
@@ -117,6 +120,15 @@ export class DataPumpImport {
     return this.opts.remapSchema?.from === schema ? this.opts.remapSchema.to : schema;
   }
 
+  private targetCluster(entry: DumpTableEntry): DumpTableEntry['cluster'] {
+    return entry.cluster === undefined ? undefined : { ...entry.cluster, schema: this.targetSchema(entry.cluster.schema) };
+  }
+
+  private missesItsCluster(entry: DumpTableEntry): boolean {
+    const cluster = this.targetCluster(entry);
+    return cluster !== undefined && this.db.storage.getCluster(cluster.schema, cluster.name) === undefined;
+  }
+
   private targetTable(entry: DumpTableEntry): string {
     return this.renamedTable(entry.schema, entry.name);
   }
@@ -195,7 +207,8 @@ export class DataPumpImport {
       const label = `"${schema}"."${name}"`;
       const tablespace = this.targetTablespace(entry.tablespace);
       const obstacle = !this.db.catalog.userExists(schema) ? oracleError(ORACLE_ERRORS.ORA_01918, schema)
-        : tablespace !== undefined && this.db.storage.getTablespace(tablespace) === undefined ? oracleError(ORACLE_ERRORS.ORA_00959, tablespace) : null;
+        : tablespace !== undefined && this.db.storage.getTablespace(tablespace) === undefined ? oracleError(ORACLE_ERRORS.ORA_00959, tablespace)
+        : entry.definition !== undefined && this.missesItsCluster(entry) && !this.db.storage.tableExists(schema, name) ? ORACLE_ERRORS.ORA_00943 : null;
       if (obstacle !== null) {
         this.fail('TABLE/TABLE', oracleError(ORACLE_ERRORS.ORA_39083, `TABLE:${label}`), obstacle, ...failingSql(this.remapped(entry.definition?.table ?? '')));
         this.tableFates.set(`${schema}.${name}`, 'failed');
@@ -249,15 +262,35 @@ export class DataPumpImport {
   }
 
   private createTable(schema: string, name: string, tablespace: string | undefined, entry: DumpTableEntry): void {
-    const constraints = entry.constraints.filter(c => c.type === 'NOT_NULL' || this.admits(c.type === 'FOREIGN_KEY' ? 'TABLE/CONSTRAINT/REF_CONSTRAINT' : 'TABLE/CONSTRAINT/CONSTRAINT', c.name, entry.name));
+    const constraints = entry.constraints.filter(c => isPartOfTable(c, entry.attributes ?? {}) || this.admits(c.type === 'FOREIGN_KEY' ? 'TABLE/CONSTRAINT/REF_CONSTRAINT' : 'TABLE/CONSTRAINT/CONSTRAINT', c.name, entry.name));
     const indexes = this.indexesOf(entry, constraints);
     const encryption = entry.columns.find(column => column.encryption !== undefined)?.encryption;
     this.db.storage.createTable({
+      ...entry.attributes,
       ...(encryption === undefined ? {} : { encryptionKey: this.db.storage.newDataKey(encryption.algorithm, this.db.instance.keystore.requireMasterKey()) }),
-      schema, name, columns: entry.columns, tablespace, rowCount: 0, partitioning: partitioningOf(entry),
+      ...(entry.nested === undefined ? {} : { nestedColumns: entry.nested.columns.map(column => ({ ...column, typeOwner: this.targetSchema(column.typeOwner) })) }),
+      schema, name, columns: entry.columns.map(column => this.retyped(column)), tablespace, cluster: this.targetCluster(entry), rowCount: 0, partitioning: partitioningOf(entry),
       constraints: name === entry.name ? constraints : constraints.map(c => (GENERATED_NAME.test(c.name) ? { ...c, name: this.renamed(c.name) } : c)),
     });
+    restoreNestedStorage(this.db.storage, schema, (entry.nested?.tables ?? []).map(({ meta, indexes: held }) => ({
+      meta: { ...meta, nestedIn: name, rowCount: 0, ...(meta.elementType === undefined ? {} : { elementType: this.movedName(meta.elementType) }), columns: meta.columns.map(column => this.retyped(column)) }, indexes: held,
+    })));
     for (const index of indexes) this.createIndex(schema, name, entry, index);
+  }
+
+  private retyped<Column extends TableMeta['columns'][number]>(column: Column): Column {
+    return { ...column, dataType: { ...column.dataType, name: this.movedName(String(column.dataType.name)) } };
+  }
+
+  private movedName(name: string): string {
+    const owner = name.includes('.') ? name.slice(0, name.indexOf('.')) : '';
+    return owner === '' ? name : `${this.targetSchema(owner)}${name.slice(owner.length)}`;
+  }
+
+  private ownedCell(cell: CellValue): CellValue {
+    const { remapSchema } = this.opts;
+    const instance = remapSchema === undefined ? null : asTypeInstance(cell);
+    return instance === null ? cell : typeInstanceCell(instance.ownedBy(remapSchema!.from, remapSchema!.to));
   }
 
   private renamed(name: string): string {
@@ -269,7 +302,7 @@ export class DataPumpImport {
   private indexesOf(entry: DumpTableEntry, constraints: readonly ConstraintMeta[]): NonNullable<DumpTableEntry['indexes']> {
     const keyIndexes = new Set(entry.constraints.filter(c => c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE').map(c => c.name));
     const kept = new Set(constraints.map(c => c.name));
-    return (entry.indexes ?? []).filter(index => (keyIndexes.has(index.name) ? kept.has(index.name) : this.admits('TABLE/INDEX/INDEX', index.name, entry.name)));
+    return (entry.indexes ?? []).filter(index => (keyIndexes.has(index.name) ? kept.has(index.name) : index.iotTop === true || this.admits('TABLE/INDEX/INDEX', index.name, entry.name)));
   }
 
   private createIndex(schema: string, table: string, entry: DumpTableEntry, index: NonNullable<DumpTableEntry['indexes']>[number]): void {
@@ -301,7 +334,7 @@ export class DataPumpImport {
       const schema = this.targetSchema(entry.schema);
       const name = this.targetTable(entry);
       if (this.tableFates.get(`${schema}.${name}`) !== 'failed') continue;
-      const wanted = entry.constraints.filter(c => (path.endsWith('REF_CONSTRAINT') ? c.type === 'FOREIGN_KEY' : c.type !== 'NOT_NULL' && c.type !== 'FOREIGN_KEY'));
+      const wanted = entry.constraints.filter(c => (path.endsWith('REF_CONSTRAINT') ? c.type === 'FOREIGN_KEY' : !isPartOfTable(c, entry.attributes ?? {}) && c.type !== 'FOREIGN_KEY'));
       for (const constraint of wanted) this.failDependent(path, `${path.endsWith('REF_CONSTRAINT') ? 'REF_CONSTRAINT' : 'CONSTRAINT'}:"${schema}"."${constraint.name}"`, `TABLE:"${schema}"."${name}"`);
     }
   }
@@ -318,14 +351,14 @@ export class DataPumpImport {
         this.fail('TABLE/TABLE_DATA', oracleError(ORACLE_ERRORS.ORA_39034, `TABLE_DATA:"${schema}"."${name}"`), '');
         continue;
       }
-      const rows: StorageRow[] = entry.rows.map(row => row.map(decodeCell));
+      const rows: StorageRow[] = entry.rows.map(row => row.map(cell => this.ownedCell(decodeCell(cell))));
       const refusal = fate === 'created' ? null : this.keyProblem(this.db.storage.tablespaceKeyOf(schema, name) ?? meta.encryptionKey) ?? this.refusalOf(schema, name, meta, rows);
       if (refusal !== null) {
         this.fail('TABLE/TABLE_DATA', oracleError(ORACLE_ERRORS.ORA_31693, `"${schema}"."${name}"`), refusal, '');
         continue;
       }
       this.loadRows(schema, name, meta, rows);
-      lines.push(...tableDataObjects(entry).filter(part => isSelectedPartition(entry, part.partition)).map(part => this.renderDataObject('imported', { ...part, schema, table: name })));
+      lines.push(...tableDataObjects(entry).filter(part => isSelectedPartition(entry, part.partition)).map(part => this.renderDataObject('imported', { ...part, schema, table: part.table === entry.name ? name : part.table })));
     }
   }
 

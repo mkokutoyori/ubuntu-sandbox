@@ -1,3 +1,4 @@
+import { typesInCreationOrder } from '../metadata/TypeDependencies';
 import { Logger } from '@/network/core/Logger';
 import type { CatalogPrivilege, CatalogRole, CatalogUser } from '../../engine/catalog/BaseCatalog';
 import type { SerializedTable, TablespaceMeta } from '../OracleStorage';
@@ -12,6 +13,7 @@ import { ROOT_CONTAINER_ID, ROOT_CONTAINER_NAME, type ServiceAttributes } from '
 import type { ApplicationContextDefinition, ApplicationContextType } from '../security/ApplicationContexts';
 
 import type { AwrContents } from '../awr/AwrSnapshotManager';
+import type { PreferenceContents } from '../statistics/StatisticsPreferences';
 import type { ResourceContents } from '../resource/ResourceManager';
 import type { SchedulerContents } from '../scheduler/SchedulerManager';
 import { adoptFields, changedFields, revived, saved, type SavedFields, type SavedValue } from './FieldState';
@@ -20,11 +22,19 @@ export interface SchemaObjectState extends SchemaObjectRef {
   ddl: string;
 }
 
+export interface SchemaTypeState {
+  readonly owner: string;
+  readonly name: string;
+  readonly ddl: string;
+  readonly alterations?: readonly string[];
+}
+
 export interface OracleDelta {
   users: Array<{ record: CatalogUser; password?: string }>;
   dump: unknown;
   sealedTables?: SerializedTable[];
   quotas?: QuotaRecord[];
+  types?: SchemaTypeState[];
   droppedUsers?: string[];
   droppedTables?: Array<{ schema: string; name: string }>;
   objects?: SchemaObjectState[];
@@ -45,6 +55,7 @@ export interface OracleDelta {
   auditTrails?: SavedFields;
   awr?: SavedValue;
   resourcePlans?: SavedValue;
+  statisticsPreferences?: SavedValue;
 }
 
 interface RoleGrantRow { grantee: string; role: string; adminOption: boolean }
@@ -129,6 +140,24 @@ const quotas: DeltaSection = {
   },
 };
 
+const userTypes: DeltaSection = {
+  capture(live, factory) {
+    const sources = (db: OracleDatabase): SchemaTypeState[] => {
+      const dictionary = new DictionaryDdl(db.storage, db.catalog, db.instance.types);
+      return typesInCreationOrder(db.instance.types).map(({ owner, typeName }) => {
+        const [ddl, ...alterations] = dictionary.typeStatements(owner, typeName);
+        return { owner, name: typeName, ddl, ...(alterations.length === 0 ? {} : { alterations }) };
+      });
+    };
+    const shipped = new Set(sources(factory).map(sig));
+    const changed = sources(live).filter((type) => !shipped.has(sig(type)));
+    return changed.length > 0 ? { types: changed } : {};
+  },
+  restore(db, delta) {
+    for (const type of delta.types ?? []) for (const statement of [...ddlStatements(type.ddl), ...(type.alterations ?? [])]) replay(db, statement, `TYPE:${type.owner}.${type.name}`);
+  },
+};
+
 function tablesAddedToSystemSchemas(live: OracleDatabase, factory: OracleDatabase): DataPumpDump['tables'] {
   const schemas = live.storage.getSchemas().filter((schema) => EXCLUDED_SCHEMAS.has(schema.toUpperCase()));
   const added = schemas.flatMap((schema) => live.storage.getTableNames(schema)
@@ -172,7 +201,7 @@ function ddlOf(db: OracleDatabase, ref: SchemaObjectRef): string | null {
 }
 
 const CREATION_ORDER: readonly SchemaObjectKind[] = [
-  'SEQUENCE', 'VIEW', 'SYNONYM', 'INDEX', 'PROCEDURE', 'FUNCTION', 'PACKAGE', 'PACKAGE_BODY', 'TRIGGER',
+  'CLUSTER', 'SEQUENCE', 'VIEW', 'SYNONYM', 'INDEX', 'PROCEDURE', 'FUNCTION', 'PACKAGE', 'PACKAGE_BODY', 'TRIGGER',
 ];
 
 function dropStatement(ref: SchemaObjectRef, isPublicSynonym: boolean): string {
@@ -487,6 +516,17 @@ const resourcePlans: DeltaSection = {
   },
 };
 
+const statisticsPreferences: DeltaSection = {
+  capture(live) {
+    const contents = live.instance.statistics?.preferences.contents();
+    return contents === undefined || contents.global.length + contents.tables.length === 0 ? {} : { statisticsPreferences: saved(contents) };
+  },
+  restore(db, delta) {
+    if (delta.statisticsPreferences === undefined) return;
+    db.instance.attachStatistics(db.storage).preferences.adoptContents(revived(delta.statisticsPreferences) as PreferenceContents);
+  },
+};
+
 const AUDIT_TRAILS = ['auditTrail', 'fgaTrail', 'unifiedAuditTrail'] as const;
 
 const auditTrails: DeltaSection = {
@@ -502,7 +542,7 @@ const auditTrails: DeltaSection = {
 };
 
 const SECTIONS: readonly DeltaSection[] = [
-  profiles, roles, accounts, tablespaces, quotas, tables, schemaObjects, grants, parameters, services, contexts, security, scheduler, workloadRepository, resourcePlans, auditTrails,
+  profiles, roles, accounts, tablespaces, quotas, userTypes, tables, schemaObjects, grants, parameters, services, contexts, security, scheduler, workloadRepository, resourcePlans, statisticsPreferences, auditTrails,
 ];
 
 const LAST_STORAGE_SECTION = tables;

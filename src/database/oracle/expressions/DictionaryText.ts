@@ -55,7 +55,8 @@ export class DictionaryText {
     const day = expr.type === 'Literal' || expr.type === 'FunctionCall' ? constantOf(expr)?.day ?? null : null;
     if (day !== null) return `TO_DATE(' ${day}', 'syyyy-mm-dd hh24:mi:ss')`;
     switch (expr.type) {
-      case 'Identifier': return expr.table === undefined ? quoted(expr.name) : `${quoted(expr.table)}.${quoted(expr.name)}`;
+      case 'Identifier': return [expr.schema, expr.table, expr.name].filter((part): part is string => part !== undefined).map(quoted).join('.');
+      case 'AttributeExpr': return `${this.value(expr.expr)}.${quoted(expr.attribute)}`;
       case 'Literal':
         if (expr.emptyString === true) return "''";
         if (expr.value === null || expr.dataType === 'null') return 'NULL';

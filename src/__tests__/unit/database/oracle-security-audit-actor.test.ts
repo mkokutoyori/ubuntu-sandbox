@@ -148,7 +148,7 @@ describe('security audit — Database Vault (SoD)', () => {
 
   it('DBA_DV_RULE shows the SoD predicates', () => {
     const sh = newSession('sec-sod-2');
-    const out = run(sh, `SELECT NAME, ENABLED FROM DBA_DV_RULE;`);
+    const out = run(sh, `SELECT NAME, RULE_EXPR FROM DBA_DV_RULE;`);
     expect(out).toMatch(/SOD_DBA_AUDITOR/);
     sh.dispose();
   });

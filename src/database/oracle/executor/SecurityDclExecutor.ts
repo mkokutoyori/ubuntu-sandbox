@@ -13,6 +13,7 @@
  * ORA-46651 (keystore location required).
  */
 
+import { isPrivateTable } from '../temporary/PrivateTemporaryTables';
 import { followSynonyms } from '../naming/SynonymResolution';
 import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 import { type ResultSet, emptyResult } from '../../engine/executor/ResultSet';
@@ -114,9 +115,14 @@ export class SecurityDclExecutor {
       exists: target => this.grantableObjectExists(target.schema, target.name), publicFallback: writtenSchema === undefined,
     });
     const supplied = { schema: 'SYS', name: written.name };
+    this.refusePrivateTable(resolved.schema, resolved.name);
     const throughPublicSynonym = writtenSchema === undefined && !this.grantableObjectExists(resolved.schema, resolved.name)
       && hasSuppliedPublicSynonym(written.name) && this.grantableObjectExists(supplied.schema, supplied.name);
     return throughPublicSynonym ? supplied : resolved;
+  }
+
+  private refusePrivateTable(schema: string, name: string): void {
+    if (isPrivateTable(this.storage.getTableMeta(schema, name))) throw this.failure(ORACLE_ERRORS.ORA_14451);
   }
 
   private assertDirectoryPrivileges(directory: string, privileges: readonly string[]): void {
@@ -490,6 +496,7 @@ export class SecurityDclExecutor {
     if (!stmt.onObject) return null;
     const schema = (stmt.onObject.schema ?? this.context.currentUser).toUpperCase();
     const name = stmt.onObject.name.toUpperCase();
+    if (isPrivateTable(this.storage.getTableMeta(schema, name))) throw this.auditFailure(ORACLE_ERRORS.ORA_14451);
     const found = this.catalog.enumerateObjects().find(o => o.owner.toUpperCase() === schema && o.name.toUpperCase() === name);
     if (!found) throw this.auditFailure(ORACLE_ERRORS.ORA_00942);
     return { schema, name, type: found.type };
@@ -686,6 +693,7 @@ export class SecurityDclExecutor {
     // Commenting on a foreign schema requires COMMENT ANY TABLE.
     this.privileges.requireTableOperation(schema, resolved.name, 'COMMENT ANY TABLE', []);
     const tableName = resolved.name;
+    this.refusePrivateTable(schema, tableName);
     const meta = this.storage.getTableMeta(schema, tableName);
     if (meta == null && this.storage.sequenceExists(schema, tableName)) throw this.failure(ORACLE_ERRORS.ORA_02201);
     if (meta == null && !this.grantableObjectExists(schema, tableName)) {

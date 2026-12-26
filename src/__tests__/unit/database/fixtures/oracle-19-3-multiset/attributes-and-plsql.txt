@@ -1,0 +1,168 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+OB('A',1,NULL).B
+----------------
+               1
+
+
+BOX(1,OB('X',7,NULL)).O.B
+-------------------------
+                        7
+
+
+NT(1)MULTISETUNIONNT(2)
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+NT(1, 2)
+
+
+CARDINALITY(NT(1))
+------------------
+                 1
+
+
+SET(NT(1))
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+NT(1)
+
+
+CAST(COLLECT(DUMMYORDERBYDUMMY)ASVA)
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+VA('X')
+
+
+CAST(COLLECT(1)ASNT)
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+NT(1)
+
+
+  COUNT(*)
+----------
+         0
+
+
+  COUNT(*)
+----------
+         1
+
+
+       V.B
+----------
+         3
+
+select t.v.zz from (select ob('a', 3, null) v from dual) t
+       *
+ERROR at line 1:
+ORA-00904: "T"."V"."ZZ": invalid identifier
+
+
+
+SUM(CARDINALITY(V))
+-------------------
+                  3
+
+
+R
+---
+oui
+
+
+R
+---
+oui
+
+
+     K
+------
+     1
+     3
+
+
+     K
+------
+     2
+
+select 1 multiset union nt(1) from dual
+       *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected UDT got NUMBER
+
+
+select nt(1) multiset nt(2) from dual
+                      *
+ERROR at line 1:
+ORA-00923: FROM keyword not found where expected
+
+
+select nt(1) multiset minus nt(2) from dual
+                      *
+ERROR at line 1:
+ORA-00923: FROM keyword not found where expected
+
+
+
+V
+--------------------------------------------------
+NT(2)
+
+select 1 from dual where nt(1) is a
+                               *
+ERROR at line 1:
+ORA-00905: missing keyword
+
+
+select 1 from dual where nt(1) is not a table
+                               *
+ERROR at line 1:
+ORA-00905: missing keyword
+
+
+union 1 2 2 2 3
+union distinct 1 2 3
+intersect 2
+except 1 2
+set 1 2
+nul NULL
+card 3
+member vrai
+non member faux
+sous vrai
+ensemble faux
+pas ensemble vrai
+vide faux
+non vide vrai
+egal vrai
+different faux
+nul inconnu
+dans vrai
+
+PL/SQL procedure successfully completed.
+
+
+User dropped.
+

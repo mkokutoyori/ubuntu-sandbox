@@ -1,0 +1,122 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Cluster created.
+
+
+Index created.
+
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+TABLE_NAME   CLUSTER_NAME CLUSTER_OWNER    PCT_FREE   PCT_USED	INI_TRANS  MAX_TRANS
+------------ ------------ -------------- ---------- ---------- ---------- ----------
+ZT0						 10	    40		1	 255
+ZT1	     ZCL	  SYSTEM		  0	     0		0	   0
+
+
+TABLE_NAME   CLUSTER_NAME CLUSTER_OWNER    PCT_FREE   PCT_USED	INI_TRANS  MAX_TRANS
+------------ ------------ -------------- ---------- ---------- ---------- ----------
+ZT0						 10	    40		1	 255
+ZT1	     ZCL	  SYSTEM		  0	     0		0	   0
+
+ZCL D NUMBER 22 4 Y 1 0
+ZCL S VARCHAR2 5  Y 2 5 B
+SYSTEM 10 2    YES 1 N YES 65536 NO VISIBLE
+
+PL/SQL procedure successfully completed.
+
+truncate table system.zt1
+                      *
+ERROR at line 1:
+ORA-03292: Table to be truncated is part of a cluster
+
+
+rename zt1 to zt2
+*
+ERROR at line 1:
+ORA-04043: object ZT1 does not exist
+
+
+lock table system.zcl in exclusive mode
+                  *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+Cluster created.
+
+
+Table created.
+
+create table t2 (d number(4), s varchar2(5)) cluster system.zcl (d, s)
+                                                            *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+
+1 row created.
+
+
+OBJECT_NAME||''||OBJECT_TYPE
+--------------------------------------------------------------------------------------------------------------------------------------------------------
+MINE CLUSTER
+SYS_LIKE TABLE
+
+
+no rows selected
+
+
+TABLE_NAME||''||CLUSTER_NAME
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+SYS_LIKE MINE
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Revoke succeeded.
+
+
+Grant succeeded.
+
+create table t2 (d number(4), s varchar2(5)) cluster system.zcl (d, s)
+                                                            *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+drop user zcu
+*
+ERROR at line 1:
+ORA-01922: CASCADE must be specified to drop 'ZCU'
+
+
+
+User dropped.
+
+
+Cluster dropped.
+
+
+Table dropped.
+

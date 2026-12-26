@@ -1,0 +1,400 @@
+
+Cluster created.
+
+
+Cluster created.
+
+create cluster system.zk3 (a number) size 32768
+                                          *
+ERROR at line 1:
+ORA-02229: invalid SIZE option value
+
+
+create cluster system.zk4 (a number) size 65535
+                                          *
+ERROR at line 1:
+ORA-02229: invalid SIZE option value
+
+
+create cluster system.zk5 (a number) size 65536
+                                          *
+ERROR at line 1:
+ORA-02229: invalid SIZE option value
+
+
+create cluster system.zk6 (a number) size 100000
+                                          *
+ERROR at line 1:
+ORA-02229: invalid SIZE option value
+
+
+
+Cluster created.
+
+
+CLUSTER_NAME||''||KEY_SIZE
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ZK1 8192
+ZK2 8193
+ZK7 0
+
+
+Cluster dropped.
+
+
+Cluster dropped.
+
+drop cluster system.zk3
+*
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+drop cluster system.zk4
+*
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+drop cluster system.zk5
+*
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+drop cluster system.zk6
+*
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+
+Cluster dropped.
+
+
+Cluster created.
+
+
+Table created.
+
+select * from system.zt1
+                     *
+ERROR at line 1:
+ORA-02032: clustered tables cannot be used before the cluster index is built
+
+
+
+Index created.
+
+create index system.zcli on cluster system.zcl pctfree 5 online
+                                           *
+ERROR at line 1:
+ORA-08108: may not build or rebuild this type of index online
+
+
+create index system.zcli on cluster system.zcl (d)
+                                               *
+ERROR at line 1:
+ORA-02158: invalid CREATE INDEX option
+
+
+create unique index system.zcli on cluster system.zcl
+                                   *
+ERROR at line 1:
+ORA-01715: UNIQUE may not be used with a cluster index
+
+
+
+Index created.
+
+
+INDEX_NAME INDEX_TYPE		       TABLE_NAME TABLE_TYPE  UNIQUENES LEAF_BLOCKS STATUS
+---------- --------------------------- ---------- ----------- --------- ----------- --------
+ZCLI	   CLUSTER		       ZCL	  CLUSTER     UNIQUE		    VALID
+
+
+INDEX_NAME TABLE_NAME COLUMN_NAM COLUMN_POSITION
+---------- ---------- ---------- ---------------
+ZCLI	   ZCL	      D 		       1
+ZCLI	   ZCL	      S 		       2
+
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+alter table system.zt1 move
+                   *
+ERROR at line 1:
+ORA-14512: cannot perform operation on a clustered object
+
+
+
+Table altered.
+
+alter table system.zt1 modify (s varchar2(9))
+                               *
+ERROR at line 1:
+ORA-01447: ALTER TABLE does not operate on clustered columns
+
+
+alter table system.zt1 drop column d
+                                   *
+ERROR at line 1:
+ORA-01447: ALTER TABLE does not operate on clustered columns
+
+
+
+Table altered.
+
+
+Table altered.
+
+
+	ID	   DD S 	 EXTRA
+---------- ---------- ----- ----------
+	 1	   10 a
+	 2
+
+
+COLUMN_NAM DATA_TYPE															    DATA_LENGTH COLUMN_ID
+---------- -------------------------------------------------------------------------------------------------------------------------------- ----------- ---------
+D	   NUMBER																     22 	1
+S	   VARCHAR2																      5 	2
+
+
+CLUSTER_NAME||''||CLU_COLUMN_NAME||''||TABLE_NAME||''||TAB_COLUMN_NAME
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ZCL D ZT9 DD
+ZCL S ZT9 S
+
+
+Cluster analyzed.
+
+alter cluster system.zcl size 200000
+                              *
+ERROR at line 1:
+ORA-02229: invalid SIZE option value
+
+
+alter cluster system.zcl tablespace users
+                         *
+ERROR at line 1:
+ORA-02230: invalid ALTER CLUSTER option
+
+
+alter cluster system.zcl
+                       *
+ERROR at line 1:
+ORA-02144: no option specified for ALTER CLUSTER
+
+
+
+Cluster altered.
+
+
+Cluster altered.
+
+
+Cluster altered.
+
+create table system.zt5 (d number(4), s varchar2(5)) cluster system.zcl (d, s) pctfree 5
+                                                                               *
+ERROR at line 1:
+ORA-01771: illegal option for a clustered table
+
+
+create table system.zt5 (d number(4), s varchar2(5)) pctfree 5 cluster system.zcl (d, s)
+                                                               *
+ERROR at line 1:
+ORA-01771: illegal option for a clustered table
+
+
+create table system.zt5 (d number(4), s varchar2(5)) cluster system.zcl (d, s) nologging
+                                                                               *
+ERROR at line 1:
+ORA-14106: LOGGING/NOLOGGING may not be specified for a clustered table
+
+
+create table system.zt5 (d number(4), s varchar2(5)) cluster system.zcl (d, s) parallel 2
+                                                                               *
+ERROR at line 1:
+ORA-01771: illegal option for a clustered table
+
+
+create table system.zt5 (d number(4), s varchar2(5)) cluster system.zcl (d, s) cache
+                                                                               *
+ERROR at line 1:
+ORA-01771: illegal option for a clustered table
+
+
+create table system.zt6 (d number(4), s varchar2(5)) cluster system.zcl
+                                                                      *
+ERROR at line 1:
+ORA-00906: missing left parenthesis
+
+
+create table system.zt6 (d number(4), s varchar2(5)) cluster (d, s)
+                                                             *
+ERROR at line 1:
+ORA-00903: invalid table name
+
+
+create table system.zt6 (d number(4), s varchar2(5)) cluster system.zcl (d, s, d)
+                                                                    *
+ERROR at line 1:
+ORA-00944: insufficient number of clustered columns
+
+
+create table system.zt6 (d number(4), s varchar2(5)) organization index cluster system.zcl (d, s)
+                                                                  *
+ERROR at line 1:
+ORA-25175: no PRIMARY KEY constraint found
+
+
+create global temporary table system.zt6 (d number(4), s varchar2(5)) cluster system.zcl (d, s)
+                                                                                     *
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+flashback table system.zt9 to before drop
+*
+ERROR at line 1:
+ORA-38305: object not in RECYCLE BIN
+
+
+
+Table dropped.
+
+
+Cluster dropped.
+
+drop cluster system.zcl including tables
+*
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+drop cluster system.zcl including
+                                *
+ERROR at line 1:
+ORA-02190: keyword TABLES expected
+
+
+drop cluster system.zcl purge
+                        *
+ERROR at line 1:
+ORA-00905: missing keyword
+
+
+create or replace cluster system.zcl (a number)
+                  *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+create cluster system.zcl (a number) index index
+                                           *
+ERROR at line 1:
+ORA-02462: Duplicate INDEX option specified
+
+
+create cluster system.zcl (a number) hashkeys 5 index
+                                                *
+ERROR at line 1:
+ORA-02464: Cluster definition can not be both HASH and INDEX
+
+
+create cluster system.zcl (a number) single table
+                                                *
+ERROR at line 1:
+ORA-25135: cannot use the SINGLE TABLE option
+
+
+create cluster system.zcl (a number) blah
+                                     *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+create cluster system.zcl (a number, b date, c timestamp, d raw(5), e nvarchar2(3), f rowid, g long)
+                                                                                             *
+ERROR at line 1:
+ORA-00997: illegal use of LONG datatype
+
+
+
+Cluster created.
+
+create cluster system.zcl2 (a number default 3)
+                                     *
+ERROR at line 1:
+ORA-02254: DEFAULT <expression> not allowed here
+
+
+create cluster system.zcl2 (a number not null)
+                                     *
+ERROR at line 1:
+ORA-02253: constraint specification not allowed here
+
+
+create cluster system.zcl2 (a)
+                             *
+ERROR at line 1:
+ORA-00902: invalid datatype
+
+
+create cluster system.zcl2 (a varchar2)
+                                      *
+ERROR at line 1:
+ORA-00906: missing left parenthesis
+
+
+create cluster system.zcl2 (a varchar2(4000), b varchar2(4000))
+*
+ERROR at line 1:
+ORA-01450: maximum key length (6396) exceeded
+
+
+
+DBMS_METADATA.GET_DDL('CLUSTER','ZCL','SYSTEM')
+--------------------------------------------------------------------------------
+
+   CREATE CLUSTER "SYSTEM"."ZCL"  (
+ 	"A" NUMBER,
+	"B" DATE,
+	"C" TIMESTAMP
+
+
+
+Cluster dropped.
+
+drop cluster system.zcl2
+*
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+truncate cluster
+               *
+ERROR at line 1:
+ORA-02227: invalid cluster name
+
+
+alter cluster
+            *
+ERROR at line 1:
+ORA-02227: invalid cluster name
+
+
+truncate system.zcl
+               *
+ERROR at line 1:
+ORA-03290: Invalid truncate command - missing CLUSTER or TABLE keyword
+
+

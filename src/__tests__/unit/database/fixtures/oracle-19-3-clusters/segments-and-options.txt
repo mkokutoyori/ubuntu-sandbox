@@ -1,0 +1,273 @@
+
+Cluster created.
+
+create cluster system.zh1 (a number(5), b number(5)) hashkeys 7 hash is mod(a + b, 7) size 200 cache parallel 3
+                      *
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+
+Cluster created.
+
+
+Cluster created.
+
+
+Cluster created.
+
+
+DBMS_METADATA.GET_DDL('CLUSTER','ZH1','SYSTEM')
+--------------------------------------------------------------------------------
+
+   CREATE CLUSTER "SYSTEM"."ZH1"  (
+ 	"A" NUMBER(5,0),
+	"B" NUMBER(5,0) )
+
+
+
+
+DBMS_METADATA.GET_DDL('CLUSTER','ZH2','SYSTEM')
+--------------------------------------------------------------------------------
+
+   CREATE CLUSTER "SYSTEM"."ZH2"  (
+ 	"A" NUMBER(5,0),
+	"B" NUMBER(5,0) SORT
+
+
+
+DBMS_METADATA.GET_DDL('CLUSTER','ZH4','SYSTEM')
+--------------------------------------------------------------------------------
+
+   CREATE CLUSTER "SYSTEM"."ZH4"  (
+ 	"A" NUMBER(5,0) )
+  PCTFREE 20 PCTUSED
+
+
+
+CLUSTER_NA   PCT_USED  FREELISTS FREELIST_GROUPS INITIAL_EXTENT  INI_TRANS   PCT_FREE DG	     INS	    CA	      ST	FUNCTION
+---------- ---------- ---------- --------------- -------------- ---------- ---------- -------------- -------------- --------- --------- ---------------
+ZH1		   40	       1	       1	  65536 	 2	   10 [ 	3]   [	       1]   [	 Y]   [    N]	HASH EXPRESSION
+ZH2							  65536 	 2	   10 [ 	1]   [	       1]   [	 N]   [    N]	DEFAULT2
+ZH3		   40	       1	       1	  65536 	 2	   10 [ 	1]   [	       1]   [	 N]   [    N]
+ZH4							 131072 	 4	   20 [ 	1]   [	       1]   [	 N]   [    N]
+
+
+OWNER	   CLUSTER_NA HASH_EXPRESSION
+---------- ---------- ------------------------------
+SYSTEM	   ZH1	      a
+
+create bitmap index system.zhi on cluster system.zh4
+                                  *
+ERROR at line 1:
+ORA-25111: creation of BITMAP cluster indices is not supported
+
+
+
+Index created.
+
+create index system.zhi on cluster system.zh4 invisible
+                                          *
+ERROR at line 1:
+ORA-02033: a cluster index for this cluster already exists
+
+
+create index system.zhi on cluster system.zh4 initrans 5 tablespace users
+                                          *
+ERROR at line 1:
+ORA-02033: a cluster index for this cluster already exists
+
+
+
+DBMS_METADATA.GET_DDL('INDEX','ZHI','SYSTEM')
+--------------------------------------------------------------------------------
+
+  CREATE INDEX "SYSTEM"."ZHI" ON CLUSTER "SYSTEM"."ZH4" REVERSE
+  PCTFREE 10 I
+
+
+
+Index altered.
+
+alter cluster system.zh1 size 300
+*
+ERROR at line 1:
+ORA-02466: The SIZE and INITRANS options cannot be altered for HASH CLUSTERS.
+
+
+
+Cluster altered.
+
+alter cluster system.zh4 hashkeys 5
+                         *
+ERROR at line 1:
+ORA-02230: invalid ALTER CLUSTER option
+
+
+
+Table created.
+
+
+SEGMENT_NA SEGMENT_TYPE       TABLESPACE      BYTES	BLOCKS	  EXTENTS
+---------- ------------------ ---------- ---------- ---------- ----------
+ZH1	   CLUSTER	      SYSTEM	      65536	     8		1
+ZH2	   CLUSTER	      USERS	     131072	    16		2
+ZH3	   CLUSTER	      SYSTEM	      65536	     8		1
+ZH4	   CLUSTER	      USERS	     131072	    16		2
+ZHI	   INDEX	      SYSTEM	      65536	     8		1
+
+
+CLUSTER_NA COLUMN_NAME
+---------- --------------------------------------------------------------------------------------------------------------------------------
+ZH1	   A
+ZH1	   B
+ZH2	   A
+ZH2	   B
+ZH3	   A
+ZH3	   B
+ZH4	   A
+ZHT	   A
+ZHT	   B
+
+9 rows selected.
+
+
+no rows selected
+
+ERROR:
+ORA-04043: object system.zh1 does not exist
+
+
+select * from system.zh1
+                     *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+insert into system.zh1 values (1, 2)
+                   *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+create view system.zhv as select * from system.zh1
+                                               *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+grant select on system.zh1 to scott
+                       *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+alter table system.zht modify (a not null)
+                               *
+ERROR at line 1:
+ORA-01447: ALTER TABLE does not operate on clustered columns
+
+
+
+Table altered.
+
+alter table system.zht set unused (a)
+                                   *
+ERROR at line 1:
+ORA-01447: ALTER TABLE does not operate on clustered columns
+
+
+alter table system.zht pctfree 5
+                   *
+ERROR at line 1:
+ORA-01771: illegal option for a clustered table
+
+
+alter table system.zht nologging
+*
+ERROR at line 1:
+ORA-14106: LOGGING/NOLOGGING may not be specified for a clustered table
+
+
+alter table system.zht shrink space
+*
+ERROR at line 1:
+ORA-10653: Table is in a cluster
+
+
+
+Table altered.
+
+alter table system.zht cache
+                   *
+ERROR at line 1:
+ORA-01771: illegal option for a clustered table
+
+
+alter table system.zht allocate extent
+                   *
+ERROR at line 1:
+ORA-01771: illegal option for a clustered table
+
+
+alter table system.zht compress
+                   *
+ERROR at line 1:
+ORA-01771: illegal option for a clustered table
+
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table created.
+
+create table system.zht4 (a number(5)) cluster system.zh4 (a) initrans 3
+                                                              *
+ERROR at line 1:
+ORA-01771: illegal option for a clustered table
+
+
+create table system.zht4 (a number(5)) cluster system.zh4 (a) storage (initial 64k)
+                                                              *
+ERROR at line 1:
+ORA-01771: illegal option for a clustered table
+
+
+
+Table created.
+
+create table system.zht4 (a number(5)) cluster system.zh4 (a) partition by range (a) (partition p values less than (5))
+                                                              *
+ERROR at line 1:
+ORA-14026: PARTITION and CLUSTER clauses are mutually exclusive
+
+
+
+Table dropped.
+
+
+Cluster dropped.
+
+drop table system.zht3
+                  *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+Cluster dropped.
+
+
+Cluster dropped.
+
+
+Cluster dropped.
+
+rc=0
+
+PL/SQL procedure successfully completed.
+

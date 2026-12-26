@@ -1,0 +1,290 @@
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => 'PS4', consumer_group1 => 'GA', group1_percent => 10, consumer_group2 => 'GA', group2_percent => 20); END;
+
+*
+ERROR at line 1:
+ORA-29364: plan directive PS4, GA already exists
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 509
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1870
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 997
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => 'PS5', consumer_group1 => 'LOW_GROUP', group1_percent => 10, consumer_group3 => 'GD', group3_percent => 5); END;
+
+*
+ERROR at line 1:
+ORA-29355: NULL or invalid CONSUMER_GROUP2 argument specified
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 962
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => 'PS8', consumer_group1 => 'GE', group1_percent => 101); END;
+
+*
+ERROR at line 1:
+ORA-29361: value 101 for MGMT_P1 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1934
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 981
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => null, consumer_group1 => 'GE', group1_percent => 101); END;
+
+*
+ERROR at line 1:
+ORA-29355: NULL or invalid SIMPLE_PLAN argument specified
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 866
+ORA-06512: at line 1
+
+
+
+PLAN                  N MGMT_METHOD        COMMENTS             MAN SUB
+------------ ---------- ------------------ -------------------- --- ---
+PS1                   3 RATIO              Simple plan          NO  NO
+PS2                   4 RATIO              Simple plan          NO  NO
+PS3                   3 RATIO              Simple plan          NO  NO
+PS6                   2 RATIO              Simple plan          NO  NO
+PS7                   4 RATIO              Simple plan          NO  NO
+
+
+PLAN         GROUP_OR_SUBPL    MGMT_P1    MGMT_P2    MGMT_P3 COMMENTS
+------------ -------------- ---------- ---------- ---------- --------------------
+PS1          GA                     71          0          0 Group 1
+PS1          OTHER_GROUPS            3          0          0 Other groups
+PS1          SYS_GROUP              35          0          0 Sys group
+PS2          GA                     60          0          0 Group 1
+PS2          GC                     41          0          0 Group 2
+PS2          OTHER_GROUPS            5          0          0 Other groups
+PS2          SYS_GROUP              50          0          0 Sys group
+PS3          GA                      0          0          0 Group 1
+PS3          OTHER_GROUPS            0          0          0 Other groups
+PS3          SYS_GROUP               0          0          0 Sys group
+PS6          OTHER_GROUPS            1          0          0 Other groups
+PS6          SYS_GROUP              10          0          0 Group 1
+PS7          GE                     10          0          0 Group 1
+PS7          GF                      0          0          0 Group 2
+PS7          OTHER_GROUPS            1          0          0 Other groups
+PS7          SYS_GROUP               5          0          0 Sys group
+
+16 rows selected.
+
+
+CONSUMER_GROUP                                                                                                                   COMMENTS
+-------------------------------------------------------------------------------------------------------------------------------- --------------------
+GA                                                                                                                               Group 1
+GC                                                                                                                               Group 2
+GE                                                                                                                               Group 1
+GF                                                                                                                               Group 2
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+no rows selected
+
+
+no rows selected
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.delete_plan_cascade('PTOP'); END;
+
+*
+ERROR at line 1:
+ORA-29388: plan/consumer_group PSUB is part of more than one top-plan
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1430
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1381
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1381
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 141
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.delete_plan_cascade('PSUB'); END;
+
+*
+ERROR at line 1:
+ORA-29381: plan/consumer_group PSUB referred to by another plan and cannot be deleted
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1430
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1344
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 141
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+no rows selected
+
+
+no rows selected
+
+BEGIN dbms_resource_manager.switch_plan('INTERNAL_QUIESCE'); END;
+
+*
+ERROR at line 1:
+ORA-02097: parameter cannot be modified because specified value is invalid
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 789
+ORA-56707: INTERNAL_QUIESCE plan cannot be specified as a top-level Resource Manager plan
+ORA-06512: at "SYS.DBMS_SQL", line 1721
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 783
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.switch_plan('ORA$AUTOTASK_PLAN'); END;
+
+*
+ERROR at line 1:
+ORA-02097: parameter cannot be modified because specified value is invalid
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 789
+ORA-56706: The specified Resource Manager plan is a subplan and cannot be set as a top-level plan
+ORA-06512: at "SYS.DBMS_SQL", line 1721
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 783
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+NAME                                 TYPE        VALUE
+------------------------------------ ----------- ------------------------------
+resource_manager_plan                string      DEFAULT_PLAN
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+NAME                                 TYPE        VALUE
+------------------------------------ ----------- ------------------------------
+resource_manager_plan                string
+BEGIN dbms_resource_manager.switch_plan('SCHEDULER[0x1]:DEFAULT_PLAN'); END;
+
+*
+ERROR at line 1:
+ORA-02097: parameter cannot be modified because specified value is invalid
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 789
+ORA-07452: specified resource manager plan does not exist in the data dictionary
+ORA-06512: at "SYS.DBMS_SQL", line 1721
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 783
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+NAME                                 TYPE        VALUE
+------------------------------------ ----------- ------------------------------
+resource_manager_plan                string      FORCE:DEFAULT_PLAN
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.switch_consumer_group_for_user('SYSTEM', 'NOSUCH'); END;
+
+*
+ERROR at line 1:
+ORA-29393: user SYSTEM does not exist or is not logged on
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 4493
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 4519
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 743
+ORA-06512: at line 1
+
+

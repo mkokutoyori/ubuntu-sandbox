@@ -78,6 +78,10 @@ export interface ParentRemoval {
   updateChildren(schema: string, table: string, columns: readonly string[], matches: (row: StorageRow) => boolean, changed: (row: StorageRow) => StorageRow): void;
 }
 
+export function valueTooLarge(column: readonly string[], actual: number, maximum: number): OracleError {
+  return oracleFailure(ORACLE_ERRORS.ORA_12899, column.map(part => `"${part}"`).join('.'), String(actual), String(maximum));
+}
+
 export class ConstraintValidator {
   constructor(
     private readonly storage: BaseStorage,
@@ -276,7 +280,7 @@ export class ConstraintValidator {
         if (maxLen != null && maxLen > 0) {
           const strVal = String(val);
           if (strVal.length > maxLen) {
-            throw new OracleError(12899, `value too large for column "${schema}"."${tableName}"."${col.name}" (actual: ${strVal.length}, maximum: ${maxLen})`);
+            throw valueTooLarge([schema, tableName, col.name], strVal.length, maxLen);
           }
           if (typeName === 'CHAR' || typeName === 'NCHAR') row[i] = strVal.padEnd(maxLen);
         }
@@ -286,7 +290,7 @@ export class ConstraintValidator {
         if (typeof val === 'string' && !/^[0-9A-Fa-f]*$/.test(val)) throw oracleFailure(ORACLE_ERRORS.ORA_01465);
         const bytes = Math.ceil(String(val).length / 2);
         if (dt.precision != null && dt.precision > 0 && bytes > dt.precision) {
-          throw new OracleError(12899, `value too large for column "${schema}"."${tableName}"."${col.name}" (actual: ${bytes}, maximum: ${dt.precision})`);
+          throw valueTooLarge([schema, tableName, col.name], bytes, dt.precision);
         }
       }
 

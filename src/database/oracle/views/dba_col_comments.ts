@@ -20,8 +20,7 @@ registerView({
     for (const view of storage.getAllViews()) {
       for (const columnName of view.columns ?? []) rows.push([view.schema, view.name, columnName, cat.getColumnComment?.(view.schema, view.name, columnName) ?? null, 1]);
     }
-    const recycling = catalog as unknown as { recycledTables(): Array<{ owner: string; name: string; meta: { name: string; columns: Array<{ name: string }> } }> };
-    for (const dropped of recycling.recycledTables()) {
+    for (const dropped of catalog.recycledTables()) {
       for (const c of dropped.meta.columns) rows.push([dropped.owner, dropped.name, c.name, cat.getColumnComment?.(dropped.owner, dropped.meta.name, c.name) ?? null, 1]);
     }
     return queryResult(

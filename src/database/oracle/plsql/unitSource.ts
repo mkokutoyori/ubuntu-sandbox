@@ -166,11 +166,12 @@ export function staticSqlErrors(program: Block, sourceLines: readonly string[], 
       continue;
     }
     const references = relationReferences(written);
-    const missing = references.find(reference => !relationExists.exists(reference.qualifier, reference.name));
+    const sessionPrivate = references.find(reference => relationExists.isPrivateToSession?.(reference.qualifier, reference.name) === true);
+    const missing = sessionPrivate ?? references.find(reference => !relationExists.exists(reference.qualifier, reference.name));
     if (missing !== undefined) {
       const statement = positionOf(statementStart, lineStarts);
       errors.push(
-        { ...failedAt(missing.nameIndex), text: 'PL/SQL: ORA-00942: table or view does not exist', statement },
+        { ...failedAt(missing.nameIndex), text: `PL/SQL: ${sessionPrivate === undefined ? ORACLE_ERRORS.ORA_00942 : ORACLE_ERRORS.ORA_14451}`, statement },
         { ...statement, text: 'PL/SQL: SQL Statement ignored', statement },
       );
       continue;

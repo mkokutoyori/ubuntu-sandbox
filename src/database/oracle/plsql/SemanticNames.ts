@@ -242,11 +242,12 @@ class SemanticNames {
 
   private declaredName(declaration: Exclude<Declaration, { kind: 'pragma' | 'pragma_exception_init' }>, scope: SemanticScope, repeated: boolean): DeclaredName {
     switch (declaration.kind) {
-      case 'var': return { components: this.componentsOf(declaration.type, scope), role: declaration.constant ? 'read-only' : 'variable', nature: natureOfType(declaration.type, scope), notNull: declaration.notNull || declaration.type.notNull === true, nameAt: declaration.nameAt };
+      case 'var': return { components: this.componentsOf(declaration.type, scope), role: declaration.constant ? 'read-only' : 'variable', nature: natureOfType(declaration.type, scope), notNull: declaration.notNull || declaration.type.notNull === true, elementNotNull: scope.get(declaration.type.name)?.elementNotNull, nameAt: declaration.nameAt };
       case 'exception': return { components: null, role: 'exception' };
       case 'subprogram': return { components: null, role: 'subprogram', nature: natureOfType(declaration.returnType, scope), ...(repeated ? {} : { params: declaration.params }) };
       case 'cursor': this.cursors.set(declaration.name.toUpperCase(), declaration); return OPAQUE_NAME;
-      default: return declaration.def.form === 'record' ? { components: new Set(declaration.def.fields.map(field => field.name.toUpperCase())) } : OPAQUE_NAME;
+      default: return declaration.def.form === 'record' ? { components: new Set(declaration.def.fields.map(field => field.name.toUpperCase())) }
+        : declaration.def.form !== 'subtype' && declaration.def.element.notNull === true ? { components: null, elementNotNull: true } : OPAQUE_NAME;
     }
   }
 
@@ -385,6 +386,8 @@ class SemanticNames {
           if (assigned?.notNull === true && statement.value.kind === 'null' && statement.value.at !== undefined) throw new SemanticRefusal(ORACLE_ERRORS.PLS_00382, statement.value.at);
           this.expect(statement.value, assigned?.nature, scope);
         }
+        if (statement.target.kind === 'index' && statement.target.base.kind === 'ident' && statement.value.kind === 'null' && statement.value.at !== undefined
+          && scope.get(statement.target.base.name.toUpperCase())?.elementNotNull === true) throw new SemanticRefusal(ORACLE_ERRORS.PLS_00382, statement.value.at);
         return;
       case 'call':
         this.callee(statement.name.toUpperCase(), statement.offset, scope, true);
@@ -506,6 +509,8 @@ class SemanticNames {
     this.suppliedPackage(name, offset, given, use, scope);
     this.requirePositionalFirst(given);
     if (offset === undefined) return;
+    const attributes = scope.has(name) ? undefined : this.settings.dictionary.objectAttributeCount?.(name);
+    if (attributes !== undefined && given.length !== attributes) throw wrongArguments(name, offset);
     const own = name.startsWith(`${this.settings.ownPackage?.name}.`) ? name.slice(name.indexOf('.') + 1) : name;
     const formals: readonly FormalArgument[] | null = scope.has(own) ? scope.get(own)!.params ?? null : this.settings.dictionary.callModes?.(name, given) ?? null;
     const refused = given.flatMap((argument, index): LocatedText[] => {

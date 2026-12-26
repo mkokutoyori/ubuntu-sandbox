@@ -1,3 +1,4 @@
+import type { NamedTypeState } from './metadata/TypeCompilation';
 import type { CompoundTriggerRun } from './plsql';
 import type { TimingPoint } from './triggers/CompoundTrigger';
 import type { ShutdownStatement } from '../engine/parser/ASTNode';
@@ -49,6 +50,7 @@ export interface SqlCommandHost {
   execCreateFlashbackArchive(stmt: CreateFlashbackArchiveStatement, ctx: ExecutionContext): ResultSet;
   execDropFlashbackArchive(stmt: DropFlashbackArchiveStatement, ctx: ExecutionContext): ResultSet;
   execPluggableDatabase(stmt: PluggableDatabaseStatement, ctx: ExecutionContext): ResultSet;
+  typeState(writtenName: string, schema: string): NamedTypeState;
   execCreateType(stmt: CreateTypeStatement, ctx: ExecutionContext): ResultSet;
   execAlterTableStorage(schema: string, table: string, action: AlterTableStorageAction): ResultSet;
   execAlterSession(stmt: AlterSessionStatement, ctx: ExecutionContext, sid: number): ResultSet;
@@ -56,6 +58,7 @@ export interface SqlCommandHost {
   /** SQL→PL/SQL bridge: evaluate a stored FUNCTION used in a SQL expression. */
   hasStoredFunction(executor: BaseExecutor, name: string): boolean;
   storedFunctionReturnType(executor: BaseExecutor, name: string): string | undefined;
+  collectionTypeReturnedBy(executor: BaseExecutor, name: string): string | undefined;
   execScalarFunctionCall(executor: BaseExecutor, qualifiedName: string, args: CellValue[], argNames?: (string | null)[]): { handled: boolean; value: CellValue };
   /**
    * Cross-link row source: materialise `schema.table@dbLink` by opening

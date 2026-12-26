@@ -1,0 +1,40 @@
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+TABLE_NAME T		PCT_USED  FREELISTS FREELIST_GROUPS SEG
+---------- ---------- ---------- ---------- --------------- ---
+ZT0	   SYSTEM	      40	  1		  1 YES
+ZT1	   SYSTEM	      55	  1		  1 YES
+ZT2	   USERS					    YES
+
+
+  PCT_FREE  FREELISTS FREELIST_GROUPS
+---------- ---------- ---------------
+	10	    1		    1
+
+
+SEGMENT_NAME SEGMENT_SU  FREELISTS FREELIST_GROUPS
+------------ ---------- ---------- ---------------
+ZT0	     MSSM		 1		 1
+ZT1	     MSSM		 1		 1
+ZT2	     ASSM
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+Table dropped.
+

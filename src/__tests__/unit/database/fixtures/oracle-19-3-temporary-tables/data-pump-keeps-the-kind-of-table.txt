@@ -1,0 +1,85 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+Table altered.
+
+Processing object type SCHEMA_EXPORT/TABLE/TABLE_DATA
+Processing object type SCHEMA_EXPORT/TABLE/INDEX/STATISTICS/
+Processing object type SCHEMA_EXPORT/TABLE/STATISTICS/TABLE_
+Processing object type SCHEMA_EXPORT/STATISTICS/MARKER
+Processing object type SCHEMA_EXPORT/USER
+Processing object type SCHEMA_EXPORT/SYSTEM_GRANT
+Processing object type SCHEMA_EXPORT/DEFAULT_ROLE
+Processing object type SCHEMA_EXPORT/TABLESPACE_QUOTA
+Processing object type SCHEMA_EXPORT/PRE_SCHEMA/PROCACT_SCHE
+Processing object type SCHEMA_EXPORT/TABLE/TABLE
+
+
+User dropped.
+
+Processing object type SCHEMA_EXPORT/USER
+Processing object type SCHEMA_EXPORT/SYSTEM_GRANT
+Processing object type SCHEMA_EXPORT/DEFAULT_ROLE
+Processing object type SCHEMA_EXPORT/TABLESPACE_QUOTA
+Processing object type SCHEMA_EXPORT/PRE_SCHEMA/PROCACT_SCHE
+Processing object type SCHEMA_EXPORT/TABLE/TABLE
+Processing object type SCHEMA_EXPORT/TABLE/TABLE_DATA
+. . imported "ZCU"."C"                                   5.0
+. . imported "ZCU"."I"                                   5.4
+. . imported "ZCU"."R"                                   5.0
+Processing object type SCHEMA_EXPORT/TABLE/INDEX/STATISTICS/
+Processing object type SCHEMA_EXPORT/TABLE/STATISTICS/TABLE_
+Processing object type SCHEMA_EXPORT/STATISTICS/MARKER
+
+
+TABLE_NAME T DURATION        IOT_TYPE     COMPRESS   PCT_FREE ROW_MOVE REA LOG
+---------- - --------------- ------------ -------- ---------- -------- --- ---
+C          N                              ENABLED           5 ENABLED  NO  YES
+G          Y SYS$SESSION                  DISABLED         10 DISABLED NO  NO
+I          N                 IOT          DISABLED          0 DISABLED NO
+R          N                              DISABLED         10 DISABLED YES YES
+
+
+  COUNT(*)
+----------
+         0
+
+
+  COUNT(*)
+----------
+         1
+
+
+User dropped.
+

@@ -237,7 +237,7 @@ describe('DBA_ Dictionary Views', () => {
       tableName: 'EMPLOYEES',
       isPublic: true,
     });
-    const result = exec('SELECT * FROM DBA_SYNONYMS');
+    const result = exec("SELECT * FROM DBA_SYNONYMS WHERE SYNONYM_NAME = 'EMP'");
     expect(result.rows.length).toBe(1);
     expect(result.rows[0][1]).toBe('EMP');
     expect(result.rows[0][3]).toBe('EMPLOYEES');

@@ -1,0 +1,64 @@
+
+Synonym created.
+
+
+Synonym created.
+
+
+Synonym created.
+
+
+Synonym created.
+
+
+Synonym created.
+
+
+SYNONYM_NAME           TABLE_OWNER TABLE_NAME
+---------------------- ----------- ------------------------
+S1                     SYS         DBA_USERS
+S2                     SYS         DBA_USERS
+S3                     SYS         V$INSTANCE
+S4                     SYS         V_$INSTANCE
+S5                     SYS         USER_TABLES
+
+
+  COUNT(*)
+----------
+         1
+
+
+  COUNT(*)
+----------
+         1
+
+
+  COUNT(*)
+----------
+         1
+
+
+  COUNT(*)
+----------
+         1
+
+
+  COUNT(*)
+----------
+         0
+
+
+Synonym dropped.
+
+
+Synonym dropped.
+
+
+Synonym dropped.
+
+
+Synonym dropped.
+
+
+Synonym dropped.
+

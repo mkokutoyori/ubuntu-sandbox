@@ -1,0 +1,434 @@
+BEGIN dbms_resource_manager.update_plan('PJOUR', new_comment => 'x'); END;
+
+*
+ERROR at line 1:
+ORA-29371: pending area is not active
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1242
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 834
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1141
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 104
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_consumer_group('CAISSE', new_comment => 'x'); END;
+
+*
+ERROR at line 1:
+ORA-29371: pending area is not active
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1595
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 834
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1524
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 207
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'CAISSE', new_mgmt_p1 => 10); END;
+
+*
+ERROR at line 1:
+ORA-29371: pending area is not active
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 834
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2239
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.delete_plan_cascade('PJOUR'); END;
+
+*
+ERROR at line 1:
+ORA-29371: pending area is not active
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1430
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 834
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1325
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 141
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PLAN                  N MGMT_METHOD        COMMENTS             STATUS
+------------ ---------- ------------------ -------------------- --------
+PSIMPLE               4 RATIO              Simple plan
+
+
+PLAN         GROUP_OR_SUBPL TYPE              MGMT_P1    MGMT_P2    MGMT_P3 COMMENTS
+------------ -------------- -------------- ---------- ---------- ---------- --------------------
+PSIMPLE      GA             CONSUMER_GROUP         70          0          0 Group 1
+PSIMPLE      GB             CONSUMER_GROUP         30          0          0 Group 2
+PSIMPLE      OTHER_GROUPS   CONSUMER_GROUP          5          0          0 Other groups
+PSIMPLE      SYS_GROUP      CONSUMER_GROUP         50          0          0 Sys group
+
+
+CONSUMER_GROUP MGMT_METHOD        CATEGORY       COMMENTS
+-------------- ------------------ -------------- --------------------
+GA             ROUND-ROBIN        OTHER          Group 1
+GB             ROUND-ROBIN        OTHER          Group 2
+
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => 'PSIMPLE', consumer_group1 => 'GA', group1_percent => 70); END;
+
+*
+ERROR at line 1:
+ORA-29357: object PSIMPLE already exists
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 819
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1112
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 320
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1068
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 56
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 812
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 969
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => 'PSIMPLE4'); END;
+
+*
+ERROR at line 1:
+ORA-29355: NULL or invalid CONSUMER_GROUP1 argument specified
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 955
+ORA-06512: at line 1
+
+
+
+PLAN                  N
+------------ ----------
+PSIMPLE               4
+PSIMPLE2              4
+PSIMPLE3              4
+
+
+PLAN         GROUP_OR_SUBPL    MGMT_P1    MGMT_P2    MGMT_P3
+------------ -------------- ---------- ---------- ----------
+PSIMPLE2     GA                     70          0          0
+PSIMPLE2     GB                     50          0          0
+PSIMPLE2     OTHER_GROUPS            6          0          0
+PSIMPLE2     SYS_GROUP              60          0          0
+PSIMPLE3     GA                     60          0          0
+PSIMPLE3     GC                     40          0          0
+PSIMPLE3     OTHER_GROUPS            5          0          0
+PSIMPLE3     SYS_GROUP              50          0          0
+
+8 rows selected.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.update_plan('NOSUCH', new_comment => 'Nouveau'); END;
+
+*
+ERROR at line 1:
+ORA-29358: resource plan NOSUCH does not exist
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1242
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 317
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1156
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 104
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan('PJOUR', new_mgmt_mth => 'BOGUS'); END;
+
+*
+ERROR at line 1:
+ORA-29359: invalid method name BOGUS specified for resource plan PJOUR
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1242
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1169
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 104
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan('DEFAULT_PLAN', new_comment => 'Nouveau'); END;
+
+*
+ERROR at line 1:
+ORA-29386: plan or consumer group DEFAULT_PLAN is mandatory and cannot be deleted or modified
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1242
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 335
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1159
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 104
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.update_consumer_group('NOSUCH', new_comment => 'Neuf'); END;
+
+*
+ERROR at line 1:
+ORA-29368: consumer group NOSUCH does not exist
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1595
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 390
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1541
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 207
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_consumer_group('CAISSE', new_mgmt_mth => 'BOGUS'); END;
+
+*
+ERROR at line 1:
+ORA-29369: invalid method name BOGUS specified for consumer group CAISSE
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1595
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1562
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 207
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_consumer_group('CAISSE', new_category => 'BOGUS'); END;
+
+*
+ERROR at line 1:
+ORA-56716: Category BOGUS does not exist
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1595
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 543
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1575
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 207
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_consumer_group('SYS_GROUP', new_comment => 'Neuf'); END;
+
+*
+ERROR at line 1:
+ORA-29386: plan or consumer group SYS_GROUP is mandatory and cannot be deleted or modified
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1595
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 408
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1544
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 207
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'LOW_GROUP', new_mgmt_p1 => 50); END;
+
+*
+ERROR at line 1:
+ORA-29362: plan directive PJOUR, LOW_GROUP does not exist
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 506
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2252
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('NOSUCH', 'LOW_GROUP', new_mgmt_p1 => 50); END;
+
+*
+ERROR at line 1:
+ORA-29358: resource plan NOSUCH does not exist
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 317
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2250
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'NOSUCH', new_mgmt_p1 => 50); END;
+
+*
+ERROR at line 1:
+ORA-29367: object NOSUCH does not exist
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 456
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2251
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PLAN                  N MGMT_METHOD        COMMENTS             STATUS
+------------ ---------- ------------------ -------------------- --------
+PJOUR                 2 EMPHASIS           Nouveau
+
+
+PLAN         GROUP_OR_SUBPL    MGMT_P1
+------------ -------------- ----------
+SWITCH_GROUP                                                                                                                     SWITCH_TIME
+-------------------------------------------------------------------------------------------------------------------------------- -----------
+MAX_IDLE_TIME COMMENTS             STATUS
+------------- -------------------- --------
+PJOUR        CAISSE                 50
+
+          300 Changee
+
+PJOUR        OTHER_GROUPS           40
+
+              Le reste
+
+
+
+CONSUMER_GROUP MGMT_METHOD        CATEGORY       COMMENTS
+-------------- ------------------ -------------- --------------------
+CAISSE         RUN-TO-COMPLETION  BATCH          Neuf
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.delete_plan_cascade('NOSUCH'); END;
+
+*
+ERROR at line 1:
+ORA-29358: resource plan NOSUCH does not exist
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1430
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 317
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1331
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 141
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.delete_plan_cascade('DEFAULT_PLAN'); END;
+
+*
+ERROR at line 1:
+ORA-29386: plan or consumer group DEFAULT_PLAN is mandatory and cannot be deleted or modified
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1430
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 335
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1333
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 141
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.delete_plan_cascade('PSIMPLE'); END;
+
+*
+ERROR at line 1:
+ORA-29388: plan/consumer_group GA is part of more than one top-plan
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1430
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1381
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1381
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 141
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.delete_plan_cascade('PSIMPLE3'); END;
+
+*
+ERROR at line 1:
+ORA-29388: plan/consumer_group GA is part of more than one top-plan
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1430
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1381
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1381
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 141
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PLAN
+------------
+PSIMPLE
+PSIMPLE2
+PSIMPLE3
+PSIMPLE5
+
+
+CONSUMER_GROUP
+--------------
+GA
+GB
+GC
+LOW_GROUP
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.delete_plan('PSIMPLE4'); END;
+
+*
+ERROR at line 1:
+ORA-29358: resource plan PSIMPLE4 does not exist
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1292
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 317
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1265
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 126
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PLAN
+------------
+PSIMPLE
+PSIMPLE2
+PSIMPLE3
+PSIMPLE5
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+

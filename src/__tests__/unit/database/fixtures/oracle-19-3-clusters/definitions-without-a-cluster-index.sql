@@ -1,0 +1,34 @@
+set lines 170 pages 100
+create cluster system.zh2 (a number(5)) hashkeys 7 size 5;
+create cluster system.zh2 (a number(5)) hashkeys 7 size 31;
+create cluster system.zh2 (a number(5)) hashkeys 1 size 1;
+create cluster system.zh2 (a number(5)) hashkeys 7 size 32 tablespace users;
+create cluster system.zh3 (a number(5)) hashkeys 7 size 31 tablespace users;
+create cluster system.zh4 (a number(5)) size 5 index;
+alter cluster system.zh4 size 3;
+create cluster system.zh5 (a number(5), b number(5) sort) hashkeys 7 hash is a size 50 cache;
+create index system.zhi on cluster system.zh4 reverse;
+create table system.zt (a number(5)) cluster system.zh4 (a);
+create table system.zt5 (a number(5)) cluster system.zh4 (a) enable row movement;
+insert into system.zt values (1);
+commit;
+drop index system.zhi;
+create table system.zz as select * from system.zt;
+select * from system.zz;
+create view system.zv as select * from system.zt;
+create table system.zz3 as select count(*) c from system.zt;
+insert into system.zz select * from system.zt;
+create index system.zhi on cluster system.zh4 reverse;
+set long 9000 longchunksize 200
+select dbms_metadata.get_ddl('CLUSTER', 'ZH5', 'SYSTEM') d from dual;
+select dbms_metadata.get_ddl('CLUSTER', 'ZH4', 'SYSTEM') d from dual;
+select dbms_metadata.get_ddl('INDEX', 'ZHI', 'SYSTEM') d from dual;
+select dbms_metadata.get_ddl('TABLE', 'ZT', 'SYSTEM') d from dual;
+select dbms_metadata.get_ddl('TABLE', 'ZT5', 'SYSTEM') d from dual;
+drop view system.zv;
+drop table system.zz purge;
+drop table system.zz3 purge;
+drop cluster system.zh2;
+drop cluster system.zh3;
+drop cluster system.zh5;
+drop cluster system.zh4 including tables;

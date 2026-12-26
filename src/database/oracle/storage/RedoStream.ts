@@ -1,3 +1,4 @@
+import { parseCells } from '../functions/TypeInstance';
 import type { StorageRow } from '../../engine/storage/BaseStorage';
 import type { UndoRecord } from '../transaction/TransactionManager';
 import type { TablespacePayload, SerializedTable } from '../OracleStorage';
@@ -24,7 +25,7 @@ export function parseRedoStream(text: string | null): RedoRecord[] {
   const line = text.split('\n').find((l) => l.startsWith(`${PAYLOAD_MARKER} `));
   if (!line) return [];
   try {
-    const parsed: unknown = JSON.parse(line.slice(PAYLOAD_MARKER.length + 1));
+    const parsed: unknown = parseCells(line.slice(PAYLOAD_MARKER.length + 1));
     return Array.isArray(parsed) ? (parsed as RedoRecord[]) : [];
   } catch {
     return [];

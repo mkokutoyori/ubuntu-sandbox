@@ -44,6 +44,7 @@ export interface ColumnDataType {
   /** Scale (decimal digits for NUMBER) */
   scale?: number;
   charSemantics?: boolean;
+  displayWidth?: number;
   /** Whether this type allows NULL values */
   nullable: boolean;
 }

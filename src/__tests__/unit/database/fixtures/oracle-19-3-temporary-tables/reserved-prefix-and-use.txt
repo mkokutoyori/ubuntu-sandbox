@@ -1,0 +1,404 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+create sequence ora$ptt_s
+*
+ERROR at line 1:
+ORA-32463: cannot create an object with a name matching private temporary table prefix
+
+
+
+Index created.
+
+create synonym ora$ptt_y for t
+*
+ERROR at line 1:
+ORA-32463: cannot create an object with a name matching private temporary table prefix
+
+
+create type ora$ptt_t as object (a number)
+*
+ERROR at line 1:
+ORA-32463: cannot create an object with a name matching private temporary table prefix
+
+
+create or replace view ora$ptt_v as select id from t where id > 0
+                                                   *
+ERROR at line 1:
+ORA-32463: cannot create an object with a name matching private temporary table prefix
+
+
+create view ora$ptt_v2 as select count(*) n, 1 b from t a, dual
+                                                      *
+ERROR at line 1:
+ORA-32463: cannot create an object with a name matching private temporary table prefix
+
+
+create materialized view ora$ptt_m as select id from t
+                                                     *
+ERROR at line 1:
+ORA-32463: cannot create an object with a name matching private temporary table prefix
+
+
+
+Cluster created.
+
+
+Database link created.
+
+
+Trigger created.
+
+create or replace function ora$ptt_f return number is begin return 1; end;
+*
+ERROR at line 1:
+ORA-32463: cannot create an object with a name matching private temporary table prefix
+
+
+create or replace package ora$ptt_k is end;
+*
+ERROR at line 1:
+ORA-32463: cannot create an object with a name matching private temporary table prefix
+
+
+
+Table altered.
+
+create table ora$ptt_zz as select * from t
+                                         *
+ERROR at line 1:
+ORA-32463: cannot create an object with a name matching private temporary table prefix
+
+
+
+Table created.
+
+
+1 row created.
+
+
+Rollback complete.
+
+drop table g
+           *
+ERROR at line 1:
+ORA-14452: attempt to create, alter or drop an index on temporary table already in use
+
+
+create global temporary table g (id number) on commit preserve rows
+                              *
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+
+1 row created.
+
+
+1 row deleted.
+
+
+Commit complete.
+
+drop table g
+           *
+ERROR at line 1:
+ORA-14452: attempt to create, alter or drop an index on temporary table already in use
+
+
+
+Table truncated.
+
+
+Table dropped.
+
+
+Table created.
+
+
+  COUNT(*)
+----------
+         0
+
+
+0 rows deleted.
+
+
+Table dropped.
+
+
+Table created.
+
+
+1 row created.
+
+alter table g add (b number)
+*
+ERROR at line 1:
+ORA-14450: attempt to access a transactional temp table already in use
+
+
+
+Table altered.
+
+rename g to g3
+*
+ERROR at line 1:
+ORA-04043: object G does not exist
+
+
+alter table g modify (id number(4))
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+create index gi on g (id)
+                   *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+no rows selected
+
+truncate table g
+               *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+create index gi on g (id)
+                   *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+insert into g values (1)
+            *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+drop index gi
+           *
+ERROR at line 1:
+ORA-01418: specified index does not exist
+
+
+alter index gi rebuild
+*
+ERROR at line 1:
+ORA-01418: specified index does not exist
+
+
+alter index gi rename to gj
+*
+ERROR at line 1:
+ORA-01418: specified index does not exist
+
+
+truncate table g
+               *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+drop table g
+           *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+create private temporary table ora$ptt_a (x blob)
+                                                *
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+
+Table created.
+
+create private temporary table ora$ptt_a (x xmltype)
+                                                   *
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+create private temporary table ora$ptt_a (x raw(5), y date, z timestamp, w interval day to second, v char(3), f float, i integer, bf binary_float, nv nvarchar2(5), ri rowid, tz timestamp with time zone)
+*
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+ Name                                                                                Null?    Type
+ ----------------------------------------------------------------------------------- -------- --------------------------------------------------------
+ X                                                                                            LONG
+
+
+Table dropped.
+
+
+Table created.
+
+create private temporary table ora$ptt_a (x number) as select 1 from dual
+                                          *
+ERROR at line 1:
+ORA-01773: may not specify column datatypes in this CREATE TABLE
+
+
+
+         X
+----------
+         1
+
+create private temporary table ora$ptt_a (x number)
+*
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+
+Commit complete.
+
+select * from ora$ptt_a
+              *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+create private temporary table ora$ptt_a as select to_clob('x') c from dual
+                                                                          *
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+
+Table created.
+
+
+         A B
+---------- -
+         1 x
+         2 y
+
+
+Rollback complete.
+
+
+         A B
+---------- -
+         1 x
+         2 y
+
+create private temporary table ora$ptt_n (x number) nologging
+                                                    *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+
+Table created.
+
+create private temporary table ora$ptt_n (x number) on commit preserve
+                                                                     *
+ERROR at line 1:
+ORA-00905: missing keyword
+
+
+create private temporary table ora$ptt_n (x number) on commit
+                                                            *
+ERROR at line 1:
+ORA-00901: invalid CREATE command
+
+
+create private temporary table ora$ptt_n (x number) on commit drop
+                                                                 *
+ERROR at line 1:
+ORA-00905: missing keyword
+
+
+create private temporary table ora$ptt_n
+                                       *
+ERROR at line 1:
+ORA-00906: missing left parenthesis
+
+
+create private temporary table ora$ptt_n ()
+                                          *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+
+1 row created.
+
+
+Commit complete.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Savepoint created.
+
+
+2 rows deleted.
+
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         2
+
+
+OBJECT_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+ORA$PTT_C
+ORA$PTT_G
+ORA$PTT_I
+ORA$PTT_L
+
+insert into ora$ptt_o (x, zz) values (1, 2)
+                          *
+ERROR at line 1:
+ORA-00904: "ZZ": invalid identifier
+
+
+select zz from ora$ptt_o
+       *
+ERROR at line 1:
+ORA-00904: "ZZ": invalid identifier
+
+
+
+         X
+----------
+         1
+         2
+
+
+2 rows created.
+
+
+  COUNT(*)
+----------
+         2
+
+
+User dropped.
+

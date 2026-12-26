@@ -1,0 +1,107 @@
+
+COLUMN_NAME             COLUMN_ID SEGMENT_COLUMN_ID INTERNAL_COLUMN_ID HID VIR GLO USE SEN IDE DEF COLLATION        NUM_NULLS SAMPLE_SIZE QUALIFIED_COL_NAME
+---------------------- ---------- ----------------- ------------------ --- --- --- --- --- --- --- --------------- ---------- ----------- ----------------------
+INSTANCE_NUMBER                 1                 1                  1 NO  NO  NO  NO  NO  NO  NO                                         INSTANCE_NUMBER
+INSTANCE_NAME                   2                 2                  2 NO  NO  NO  NO  NO  NO  NO  USING_NLS_COMP                         INSTANCE_NAME
+
+
+OWNER      OBJECT_NAME            OBJECT_TYPE
+---------- ---------------------- ------------
+SYS        AUD$                   TABLE
+PUBLIC     AUDIT_ACTIONS          SYNONYM
+SYS        AUDIT_ACTIONS          TABLE
+PUBLIC     CAT                    SYNONYM
+DVSYS      DBA_DV_REALM           VIEW
+PUBLIC     DBA_DV_REALM           SYNONYM
+PUBLIC     DBA_LOCK               SYNONYM
+SYS        DBA_LOCK               VIEW
+PUBLIC     DBA_LOCKS              SYNONYM
+PUBLIC     DICTIONARY             SYNONYM
+SYS        DICTIONARY             VIEW
+SYS        FGA_LOG$               TABLE
+PUBLIC     SYSTEM_PRIVILEGE_MAP   SYNONYM
+SYS        SYSTEM_PRIVILEGE_MAP   TABLE
+PUBLIC     TAB                    SYNONYM
+SYS        TAB                    VIEW
+AUDSYS     UNIFIED_AUDIT_TRAIL    VIEW
+PUBLIC     UNIFIED_AUDIT_TRAIL    SYNONYM
+PUBLIC     V$OBJECT_USAGE         SYNONYM
+PUBLIC     V$TEMPSEG_USAGE        SYNONYM
+
+20 rows selected.
+
+
+STATUS  T G S  NAMESPACE O SHARING        E A
+------- - - - ---------- - -------------- - -
+VALID   N N N          1 Y METADATA LINK  N N
+
+
+STATUS  T G S  NAMESPACE O SHARING        E A
+------- - - - ---------- - -------------- - -
+VALID   N N N          1 Y METADATA LINK  N N
+
+
+STATUS  T G S  NAMESPACE O SHARING        E A
+------- - - - ---------- - -------------- - -
+VALID   N N N          1 Y METADATA LINK  N N
+VALID   N N N          1 Y METADATA LINK  N N
+
+
+OWNER      SYNONYM_NAME           TABLE_OWNER TABLE_NAME               DB_LI ORIGIN_CON_ID
+---------- ---------------------- ----------- ------------------------ ----- -------------
+PUBLIC     V$INSTANCE             SYS         V_$INSTANCE                                0
+
+
+User created.
+
+
+Grant succeeded.
+
+
+OBJECT_NAME            OBJECT_TYPE  OWNER
+---------------------- ------------ ----------
+ALL_USERS              SYNONYM      PUBLIC
+ALL_USERS              VIEW         SYS
+DBA_USERS              SYNONYM      PUBLIC
+USER_USERS             SYNONYM      PUBLIC
+USER_USERS             VIEW         SYS
+V$INSTANCE             SYNONYM      PUBLIC
+V$VERSION              SYNONYM      PUBLIC
+V_$VERSION             VIEW         SYS
+
+8 rows selected.
+
+
+VIEW_NAME
+----------------------
+USER_USERS
+V_$VERSION
+
+
+SYNONYM_NAME
+----------------------
+DBA_USERS
+USER_USERS
+V$INSTANCE
+V$VERSION
+
+
+TABLE_NAME                 COUNT(*)
+------------------------ ----------
+USER_USERS                       19
+V_$VERSION                        4
+
+
+Grant succeeded.
+
+
+VIEW_NAME
+----------------------
+DBA_USERS
+USER_USERS
+V_$INSTANCE
+V_$VERSION
+
+
+User dropped.
+

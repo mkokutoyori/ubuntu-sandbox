@@ -1,0 +1,460 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Warning: Type created with compilation errors.
+
+Errors for TYPE N3:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+0/0      PL/SQL: Compilation unit analysis terminated
+1/21     PLS-00201: identifier 'NOSUCH' must be declared
+
+Warning: Type created with compilation errors.
+
+Errors for TYPE N4:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+0/0      PL/SQL: Compilation unit analysis terminated
+1/33     PLS-00201: identifier 'NOSUCH' must be declared
+
+Warning: Type created with compilation errors.
+
+Errors for TYPE N5:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+0/0      PL/SQL: Compilation unit analysis terminated
+1/25     PLS-00201: identifier 'ZCU.ZZ' must be declared
+
+NAME
+----------------------------------------------------------------------------------------------------
+TYPE                      LINE   POSITION
+------------------- ---------- ----------
+TEXT
+----------------------------------------------------------------------------------------------------
+N3
+TYPE                         1         21
+PLS-00201: identifier 'NOSUCH' must be declared
+
+N3
+TYPE                         0          0
+PL/SQL: Compilation unit analysis terminated
+
+N4
+TYPE                         1         33
+PLS-00201: identifier 'NOSUCH' must be declared
+
+N4
+TYPE                         0          0
+PL/SQL: Compilation unit analysis terminated
+
+N5
+TYPE                         1         25
+PLS-00201: identifier 'ZCU.ZZ' must be declared
+
+N5
+TYPE                         0          0
+PL/SQL: Compilation unit analysis terminated
+
+
+6 rows selected.
+
+
+OBJECT_NAME
+----------------------------------------------------------------------------------------------------
+STATUS
+-------
+N3
+INVALID
+
+N4
+INVALID
+
+N5
+INVALID
+
+
+
+TYPE_NAME
+----------------------------------------------------------------------------------------------------
+TYPECODE
+----------------------------------------------------------------------------------------------------
+ATTRIBUTES INC
+---------- ---
+N3
+OBJECT
+         0 YES
+
+N4
+OBJECT
+         0 YES
+
+N5
+OBJECT
+         0 YES
+
+
+create table t (x n3)
+                  *
+ERROR at line 1:
+ORA-00902: invalid datatype
+
+
+
+Type created.
+
+
+Type altered.
+
+
+OBJECT_NAME
+----------------------------------------------------------------------------------------------------
+STATUS
+-------
+N3
+VALID
+
+N4
+INVALID
+
+N5
+INVALID
+
+NOSUCH
+VALID
+
+
+create table t (x n4)
+                  *
+ERROR at line 1:
+ORA-00902: invalid datatype
+
+
+
+Type created.
+
+create type nosuch as object (k number);
+            *
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+
+OBJECT_NAME
+----------------------------------------------------------------------------------------------------
+STATUS
+-------
+W
+VALID
+
+
+
+Table created.
+
+
+OBJECT_NAME
+----------------------------------------------------------------------------------------------------
+STATUS
+-------
+W
+VALID
+
+
+
+Warning: Type created with compilation errors.
+
+
+Warning: Type altered with compilation errors.
+
+Errors for TYPE Y1:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+0/0      PL/SQL: Compilation unit analysis terminated
+1/32     PLS-00201: identifier 'NOSUCH3' must be declared
+create table ty (x y1)
+                   *
+ERROR at line 1:
+ORA-00902: invalid datatype
+
+
+
+Type created.
+
+
+Type altered.
+
+create table tf (x fw)
+                   *
+ERROR at line 1:
+ORA-02349: invalid user-defined type - type is incomplete
+
+
+
+Warning: Type created with compilation errors.
+
+Errors for TYPE Q1:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/29     PLS-00103: Encountered the symbol ")" when expecting one of the
+         following:
+         not pragma <an identifier>
+         <a double-quoted delimited-identifier> final instantiable
+         persistable current delete exists order overriding prior
+         static member constructor map
+
+
+Warning: Type created with compilation errors.
+
+Errors for TYPE Q2:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/21     PLS-00215: String length constraints must be in range (1 ..
+         32767)
+
+
+Warning: Type created with compilation errors.
+
+Errors for TYPE Q3:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+0/0      PL/SQL: Compilation unit analysis terminated
+1/20     PLS-00410: duplicate fields in RECORD,TABLE or argument list are
+         not permitted
+
+
+Warning: Type created with compilation errors.
+
+Errors for TYPE Q4:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/31     PLS-00215: String length constraints must be in range (1 ..
+         32767)
+
+
+Warning: Type created with compilation errors.
+
+Errors for TYPE Q5:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/29     PLS-00216: NUMBER precision constraint must be in range (1 .. 38)
+
+Warning: Type created with compilation errors.
+
+Errors for TYPE Q6:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/1      PLS-00589: no attributes found in object type "Q6"
+
+Warning: Type created with compilation errors.
+
+Errors for TYPE Q7:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+0/0      PL/SQL: Compilation unit analysis terminated
+4/5      PLS-00201: identifier 'NOSUCH2' must be declared
+
+Warning: Type created with compilation errors.
+
+Errors for TYPE Q8:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+0/0      PL/SQL: Compilation unit analysis terminated
+1/21     PLS-00905: object ZCU.Q7 is invalid
+
+Warning: Type created with compilation errors.
+
+Errors for TYPE Q9:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+0/0      PL/SQL: Compilation unit analysis terminated
+1/1      PLS-00318: type "Q9" is malformed because it is a non-REF
+         mutually recursive type
+
+
+Warning: Type created with compilation errors.
+
+
+TYPE_NAME
+----------------------------------------------------------------------------------------------------
+TYPECODE
+----------------------------------------------------------------------------------------------------
+INC
+---
+FW
+OBJECT
+YES
+
+N3
+COLLECTION
+NO
+
+N4
+OBJECT
+YES
+
+N5
+OBJECT
+YES
+
+NOSUCH
+OBJECT
+NO
+
+Q1
+OBJECT
+YES
+
+Q2
+OBJECT
+YES
+
+Q3
+OBJECT
+YES
+
+Q4
+OBJECT
+YES
+
+Q5
+OBJECT
+YES
+
+Q6
+OBJECT
+YES
+
+Q7
+OBJECT
+YES
+
+Q8
+OBJECT
+YES
+
+Q9
+OBJECT
+YES
+
+QA
+OBJECT
+YES
+
+W
+OBJECT
+NO
+
+Y1
+OBJECT
+YES
+
+
+17 rows selected.
+
+
+OBJECT_NAME
+----------------------------------------------------------------------------------------------------
+OBJECT_TYPE             STATUS
+----------------------- -------
+FW
+TYPE                    VALID
+
+N3
+TYPE                    VALID
+
+N4
+TYPE                    INVALID
+
+N5
+TYPE                    INVALID
+
+NOSUCH
+TYPE                    VALID
+
+Q1
+TYPE                    INVALID
+
+Q2
+TYPE                    INVALID
+
+Q3
+TYPE                    INVALID
+
+Q4
+TYPE                    INVALID
+
+Q5
+TYPE                    INVALID
+
+Q6
+TYPE                    INVALID
+
+Q7
+TYPE                    INVALID
+
+Q8
+TYPE                    INVALID
+
+Q9
+TYPE                    INVALID
+
+QA
+TYPE                    INVALID
+
+TW
+TABLE                   VALID
+
+W
+TYPE                    VALID
+
+Y1
+TYPE                    INVALID
+
+
+18 rows selected.
+
+
+Type created.
+
+
+OBJECT_NAME
+----------------------------------------------------------------------------------------------------
+OBJECT_TYPE             STATUS
+----------------------- -------
+Q1
+TYPE                    VALID
+
+
+
+  COUNT(*)
+----------
+         0
+
+
+User dropped.
+
+
+User dropped.
+

@@ -25,6 +25,7 @@ export interface ViewContext {
   readonly runtime: OracleRuntimeState;
   readonly catalog: OracleCatalog;
   readonly currentUser: string;
+  readonly onlyOwner?: string;
   /**
    * Roles the querying session has enabled, or `null` when every granted
    * role counts. `SESSION_ROLES` is the one view whose answer depends on

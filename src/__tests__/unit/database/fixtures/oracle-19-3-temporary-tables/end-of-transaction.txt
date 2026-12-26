@@ -1,0 +1,137 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Table created.
+
+select sid - sys_context('userenv','sid') sid, inst_id, owner, table_name, tablespace_name, duration, num_rows, blocks, avg_row_len, last_analyzed, txn_id, save_point_num from user_private_temp_tables
+                                               *
+ERROR at line 1:
+ORA-00904: "INST_ID": invalid identifier
+
+
+
+  COUNT(*)
+----------
+         0
+
+
+1 row created.
+
+
+Savepoint created.
+
+
+Table created.
+
+
+Table created.
+
+
+TABLE_NAME   DURATION         TXN_ID
+------------ ------------ ----------
+ORA$PTT_A    TRANSACTION          16
+ORA$PTT_B    TRANSACTION          16
+ORA$PTT_C    SESSION              16
+
+
+Rollback complete.
+
+
+TABLE_NAME
+------------
+ORA$PTT_A
+ORA$PTT_C
+
+
+Commit complete.
+
+
+Table created.
+
+
+Index created.
+
+
+TABLE_NAME
+------------
+ORA$PTT_C
+
+
+Table created.
+
+
+1 row created.
+
+
+Savepoint created.
+
+
+Table dropped.
+
+
+Rollback complete.
+
+select count(*) from ora$ptt_d
+                     *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+Table created.
+
+
+1 row created.
+
+
+Rollback complete.
+
+select count(*) from ora$ptt_d
+                     *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+insert into ora$ptt_d values (3)
+            *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+Rollback complete.
+
+select count(*) from ora$ptt_d
+                     *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+grant dba to zcu
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+create private temporary table ora$ptt_e (a number) tablespace nope
+*
+ERROR at line 1:
+ORA-00959: tablespace 'NOPE' does not exist
+
+
+create private temporary table ora$ptt_e (a number)
+*
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+
+User dropped.
+

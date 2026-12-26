@@ -1,0 +1,120 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Table created.
+
+insert into c (id, n) values (1, nt(1000))
+*
+ERROR at line 1:
+ORA-01438: value larger than specified precision allowed for this column
+
+
+insert into c (id, v) values (1, vt(1000))
+                                    *
+ERROR at line 1:
+ORA-22814: attribute or element value is larger than specified in type
+
+
+insert into c (id, o) values (1, ob(1000, 'a', null))
+                                    *
+ERROR at line 1:
+ORA-01438: value larger than specified precision allowed for this column
+
+
+insert into c (id, o) values (1, ob(10, 'abcd', null))
+            *
+ERROR at line 1:
+ORA-22814: attribute or element value is larger than specified in type
+
+
+insert into c (id, o) values (1, ob(10, 'abc', vt(1000)))
+                                                  *
+ERROR at line 1:
+ORA-22814: attribute or element value is larger than specified in type
+
+
+insert into c (id, n) select 1, nt(1000) from dual
+*
+ERROR at line 1:
+ORA-01438: value larger than specified precision allowed for this column
+
+
+
+1 row created.
+
+update c set n = nt(1000)
+*
+ERROR at line 1:
+ORA-01438: value larger than specified precision allowed for this column
+
+
+update c set o = ob(1000, 'a', null)
+                    *
+ERROR at line 1:
+ORA-01438: value larger than specified precision allowed for this column
+
+
+update c set v = vt(1000)
+                    *
+ERROR at line 1:
+ORA-22814: attribute or element value is larger than specified in type
+
+
+select ob(1000, 'a', null) from dual
+          *
+ERROR at line 1:
+ORA-01438: value larger than specified precision allowed for this column
+
+
+select ob(10, 'a', vt(1000)) from dual
+                      *
+ERROR at line 1:
+ORA-22814: attribute or element value is larger than specified in type
+
+
+select vt(1000) from dual
+          *
+ERROR at line 1:
+ORA-22814: attribute or element value is larger than specified in type
+
+
+insert into c (id, n) values (1, nt('x'))
+*
+ERROR at line 1:
+ORA-01722: invalid number
+
+
+insert into c (id, v) values (1, vt('x'))
+                                    *
+ERROR at line 1:
+ORA-01722: invalid number
+
+
+select nt('x') from dual
+          *
+ERROR at line 1:
+ORA-01722: invalid number
+
+
+update c set n = nt('x')
+*
+ERROR at line 1:
+ORA-01722: invalid number
+
+
+
+User dropped.
+

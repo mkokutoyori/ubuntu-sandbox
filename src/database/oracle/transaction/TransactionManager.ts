@@ -36,6 +36,7 @@ export interface SnapshotableStorage {
   updateRows(schema: string, tableName: string, predicate: (row: StorageRow) => boolean, updater: (row: StorageRow) => StorageRow): number;
   rewriteRows(schema: string, tableName: string, apply: (rows: StorageRow[]) => void): void;
   setUndoSink(sink: UndoSink | null): UndoSink | null;
+  getTableMeta(schema: string, table: string): { readonly temporary?: boolean } | undefined;
 }
 
 /** One attributed row change; `seq` is a global order across sessions. */
@@ -217,6 +218,12 @@ export class TransactionManager implements UndoSink {
     for (const change of this.changes.splice(downTo).reverse()) change.undo();
   }
 
+  unrecorded<T>(run: () => T): T {
+    const before = this.applyingUndo;
+    this.applyingUndo = true;
+    try { return run(); } finally { this.applyingUndo = before; }
+  }
+
   startStatement(): void { this.statement += 1; }
 
   /** This session's uncommitted changes for one table (for the coordinator). */
@@ -231,6 +238,7 @@ export class TransactionManager implements UndoSink {
    * physical rows directly (no other writer has uncommitted changes).
    */
   visibleRows(schema: string, tableName: string): StorageRow[] | null {
+    if (this.storage.getTableMeta(schema, tableName)?.temporary === true) return null;
     return this.coordinator?.committedImageFor(
       this, schema, tableName,
       () => this.storage.getRows(schema, tableName),

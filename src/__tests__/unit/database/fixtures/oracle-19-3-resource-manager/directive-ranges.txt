@@ -1,0 +1,900 @@
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', cpu_p1 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for CPU_P1 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 262
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1934
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_cpu_p1 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for NEW_CPU_P1 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 262
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2297
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', cpu_p2 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for CPU_P2 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1938
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_cpu_p2 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for NEW_CPU_P2 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2312
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', cpu_p8 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for CPU_P8 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1956
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_cpu_p8 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for NEW_CPU_P8 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2390
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', active_sess_pool_p1 => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for ACTIVE_SESS_POOL_P1 is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1974
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_active_sess_pool_p1 => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for NEW_ACTIVE_SESS_POOL_P1 is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2403
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', queueing_p1 => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for QUEUEING_P1 is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1977
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_queueing_p1 => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for NEW_QUEUEING_P1 is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2414
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', parallel_degree_limit_p1 => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for PARALLEL_DEGREE_LIMIT_P1 is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1979
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_parallel_degree_limit_p1 => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for NEW_PARALLEL_DEGREE_LIMIT_P1 is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2442
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', switch_time => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for SWITCH_TIME is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2007
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_switch_time => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for NEW_SWITCH_TIME is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2517
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', max_est_exec_time => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for MAX_EST_EXEC_TIME is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1982
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_max_est_exec_time => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for NEW_MAX_EST_EXEC_TIME is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2453
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', undo_pool => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for UNDO_POOL is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1984
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_undo_pool => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for NEW_UNDO_POOL is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2463
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', max_idle_time => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for MAX_IDLE_TIME is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1985
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_max_idle_time => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for NEW_MAX_IDLE_TIME is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2473
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', max_idle_blocker_time => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for MAX_IDLE_BLOCKER_TIME is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1986
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_max_idle_blocker_time => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for NEW_MAX_IDLE_BLOCKER_TIME is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2483
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', switch_time_in_call => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for SWITCH_TIME_IN_CALL is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2003
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_switch_time_in_call => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for NEW_SWITCH_TIME_IN_CALL is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2503
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', mgmt_p1 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for MGMT_P1 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1934
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_mgmt_p1 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for NEW_MGMT_P1 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2297
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', mgmt_p2 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for MGMT_P2 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1938
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_mgmt_p2 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for NEW_MGMT_P2 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2312
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', mgmt_p3 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for MGMT_P3 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1941
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_mgmt_p3 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for NEW_MGMT_P3 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2325
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', mgmt_p4 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for MGMT_P4 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1944
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_mgmt_p4 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for NEW_MGMT_P4 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2338
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', mgmt_p5 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for MGMT_P5 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1947
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_mgmt_p5 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for NEW_MGMT_P5 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2351
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', mgmt_p6 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for MGMT_P6 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1950
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_mgmt_p6 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for NEW_MGMT_P6 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2364
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', mgmt_p7 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for MGMT_P7 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1953
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_mgmt_p7 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for NEW_MGMT_P7 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2377
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', mgmt_p8 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for MGMT_P8 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1956
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_mgmt_p8 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for NEW_MGMT_P8 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2390
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', switch_io_megabytes => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for SWITCH_IO_MEGABYTES is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2019
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_switch_io_megabytes => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for NEW_SWITCH_IO_MEGABYTES is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2546
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', switch_io_reqs => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for SWITCH_IO_REQS is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2018
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_switch_io_reqs => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for NEW_SWITCH_IO_REQS is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2536
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', max_utilization_limit => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for MAX_UTILIZATION_LIMIT is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1961
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_max_utilization_limit => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for NEW_MAX_UTILIZATION_LIMIT is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2619
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', parallel_target_percentage => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for PARALLEL_TARGET_PERCENTAGE is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1967
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_parallel_target_percentage => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for NEW_PARALLEL_TARGET_PERCENTAGE is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2425
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', parallel_queue_timeout => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for PARALLEL_QUEUE_TIMEOUT is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1988
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_parallel_queue_timeout => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for NEW_PARALLEL_QUEUE_TIMEOUT is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2632
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', parallel_server_limit => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for PARALLEL_SERVER_LIMIT is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1967
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_parallel_server_limit => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for NEW_PARALLEL_SERVER_LIMIT is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2425
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', utilization_limit => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for UTILIZATION_LIMIT is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1961
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_utilization_limit => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for NEW_UTILIZATION_LIMIT is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2619
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', switch_io_logical => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for SWITCH_IO_LOGICAL is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2021
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_switch_io_logical => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for NEW_SWITCH_IO_LOGICAL is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2556
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', switch_elapsed_time => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for SWITCH_ELAPSED_TIME is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2023
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_switch_elapsed_time => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for NEW_SWITCH_ELAPSED_TIME is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 766
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2291
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', shares => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for SHARES is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1934
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_shares => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for NEW_SHARES is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2297
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', session_pga_limit => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for SESSION_PGA_LIMIT is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1990
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PJOUR', 'OTHER_GROUPS', new_session_pga_limit => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for NEW_SESSION_PGA_LIMIT is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2676
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', shares => 101); END;
+
+*
+ERROR at line 1:
+ORA-29361: value 101 for SHARES is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1934
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', pq_timeout_action => 'BAD'); END;
+
+*
+ERROR at line 1:
+ORA-29355: NULL or invalid PQ_TIMEOUT_ACTION argument specified
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 817
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2078
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PJOUR', 'LOW_GROUP', 'x', parallel_stmt_critical => 'BAD'); END;
+
+*
+ERROR at line 1:
+ORA-29355: NULL or invalid PARALLEL_STMT_CRITICAL argument specified
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 796
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2075
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+select mgmt_p1, max_idle_time, shares from dba_rsrc_plan_directives where plan = 'PJOUR' order by 1
+                               *
+ERROR at line 1:
+ORA-00904: "SHARES": invalid identifier
+
+
+
+PL/SQL procedure successfully completed.
+

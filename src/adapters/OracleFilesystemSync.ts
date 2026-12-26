@@ -55,6 +55,12 @@ export interface OracleFilesystemSyncCtx {
   resolveDatabase(deviceId: string): OracleDatabase | null;
 }
 
+interface PlacedFileOptions {
+  readonly declaredSizeBytes?: number;
+  readonly keepsOverwrittenRanges?: boolean;
+  readonly placedByRoot?: boolean;
+}
+
 /**
  * Equipment shape we touch — keeps the adapter independent of any
  * concrete subclass (LinuxServer, etc.).
@@ -62,7 +68,7 @@ export interface OracleFilesystemSyncCtx {
 interface FsEquipment {
   writeFileFromEditor(path: string, content: string): void;
   installSystemFile?: (
-    path: string, content: string, uid?: number, gid?: number, mode?: number, options?: { declaredSizeBytes?: number; keepsOverwrittenRanges?: boolean },
+    path: string, content: string, uid?: number, gid?: number, mode?: number, options?: PlacedFileOptions,
   ) => boolean;
   overwrittenFileRanges?: (path: string) => readonly ByteRange[];
   setOverwrittenFileRanges?: (path: string, ranges: readonly ByteRange[]) => void;
@@ -107,6 +113,7 @@ function appendAsOracle(dev: FsEquipment, path: string, content: string): boolea
 
 const HEALTH_CHECK_INTERVAL_MS = 60000;
 const AUDIT_FILE_MODE = 0o640;
+const ASM_DEVICE_MODE = 0o660;
 
 function changeTrackingFileContent(sizeBytes: number): string {
   return `[ORACLE CHANGE TRACKING FILE - ${sizeBytes} bytes]`;
@@ -114,7 +121,7 @@ function changeTrackingFileContent(sizeBytes: number): string {
 
 
 function writeAsOracle(
-  dev: FsEquipment, path: string, content: string, mode?: number, options: { declaredSizeBytes?: number; keepsOverwrittenRanges?: boolean } = {},
+  dev: FsEquipment, path: string, content: string, mode?: number, options: PlacedFileOptions = {},
 ): boolean {
   const placed = { declaredSizeBytes: declaredBytesOfImage(content), ...options };
   if (!dev.installSystemFile) {
@@ -342,6 +349,8 @@ export class OracleFilesystemSync {
         writeAsOracle(dev,
           e.payload.path,
           `[ASM DISK ${e.payload.diskName} - diskgroup ${e.payload.diskgroup} - ${e.payload.sizeMb}M]`,
+          ASM_DEVICE_MODE,
+          { placedByRoot: true },
         );
       }),
 

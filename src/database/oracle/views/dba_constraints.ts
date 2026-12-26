@@ -7,7 +7,7 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
 import { hostNowDate } from '../time/OracleHostClock';
-import { isValidated, type ConstraintMeta, type TableMeta } from '../../engine/storage/BaseStorage';
+import { isValidated, type ConstraintMeta } from '../../engine/storage/BaseStorage';
 import { constraintHolder, viewAsHolder, type ConstraintHolder } from '../storage/ConstraintHolders';
 
 const VIEW_CONSTRAINT = 'DEPEND ON VIEW';
@@ -63,18 +63,27 @@ registerView({
         ]);
       }
     }
-    for (const dropped of (catalog as unknown as { recycledTables(): Array<{ owner: string; name: string; meta: TableMeta; constraintNames: Map<ConstraintMeta, string> }> }).recycledTables()) {
-      for (const c of dropped.constraintNames.keys()) {
+    for (const table of storage.getAllTables()) {
+      for (const { keyName } of table.nestedColumns ?? []) {
+        rows.push([
+          table.schema, keyName, 'U', table.name, null, null, null, null, null, null, null, null, 'ENABLED', 'NOT DEFERRABLE', 'IMMEDIATE', 'VALIDATED', 'GENERATED NAME',
+          null, null, null, hostNowDate(), table.schema, keyName, null, null, null,
+        ]);
+      }
+    }
+    for (const dropped of catalog.recycledTables()) {
+      for (const [c, name] of dropped.constraintNames) {
+        const backing = dropped.backingIndexNames.get(c);
         const searchCondition = searchConditionOf(c);
         const enabled = c.enabled !== false;
         rows.push([
-          dropped.owner, dropped.constraintNames.get(c)!, typeCodeOf(c), dropped.name, searchCondition, searchCondition,
+          dropped.owner, name, typeCodeOf(c), dropped.name, searchCondition, searchCondition,
           null, null, null, null, null,
           deleteRuleOf(c), enabled ? 'ENABLED' : 'DISABLED',
           c.deferrable ? 'DEFERRABLE' : 'NOT DEFERRABLE', c.initiallyDeferred ? 'DEFERRED' : 'IMMEDIATE',
           isValidated(c) ? 'VALIDATED' : 'NOT VALIDATED',
           (c.generated ?? GENERATED_NAME.test(c.name)) ? 'GENERATED NAME' : 'USER NAME',
-          null, c.rely ? 'RELY' : null, null, c.lastChange ?? hostNowDate(), null, null, null, null, null,
+          null, c.rely ? 'RELY' : null, null, c.lastChange ?? hostNowDate(), backing === undefined ? null : c.indexOwner ?? dropped.owner, backing ?? null, null, null, null,
         ]);
       }
     }

@@ -1,3 +1,4 @@
+import type { SessionTables, TableData } from './SessionTables';
 import { carrySerial, forgetNumbering, keepNumbering, numberStoredRows, restartNumbering } from './RowIdentity';
 /**
  * BaseStorage — Abstract in-memory storage layer for a SQL database.
@@ -161,7 +162,29 @@ export interface IndexPartitionState {
   subpartitions?: Record<string, boolean>;
 }
 
+export interface ClusterMeta {
+  schema: string;
+  name: string;
+  columns: { name: string; dataType: ColumnMeta['dataType']; sort?: boolean }[];
+  tablespace: string;
+  size?: number;
+  hashKeys?: number;
+  hashExpression?: string;
+  singleTable?: boolean;
+  physical?: import('../parser/ASTNode').PhysicalAttributes;
+  heldExtents?: readonly HeldExtent[];
+}
+
+export interface TableCluster {
+  schema: string;
+  name: string;
+  columns: string[];
+}
+
 export interface IndexMeta {
+  nestedKey?: boolean;
+  onCluster?: boolean;
+  computedAtBuild?: boolean;
   heldExtents?: readonly HeldExtent[];
   owner?: string;
   tableSchema?: string;
@@ -207,6 +230,15 @@ export interface SequenceMeta {
   keep?: boolean;
 }
 
+export interface NestedColumnStorage {
+  readonly item: string;
+  readonly storageTable: string;
+  readonly typeOwner: string;
+  readonly typeName: string;
+  readonly locator?: boolean;
+  readonly keyName: string;
+}
+
 export interface TableMeta {
   heldExtents?: readonly HeldExtent[];
   schema: string;
@@ -214,11 +246,17 @@ export interface TableMeta {
   columns: ColumnMeta[];
   constraints: ConstraintMeta[];
   tablespace?: string;
+  cluster?: TableCluster;
   temporary?: boolean;
   onCommit?: 'DELETE_ROWS' | 'PRESERVE_ROWS';
+  privateDefinition?: 'DROP' | 'PRESERVE';
   organizationIndex?: boolean;
   indexOrganization?: import('../parser/ASTNode').IndexOrganizationOptions;
   readOnly?: boolean;
+  nestedColumns?: readonly NestedColumnStorage[];
+  lateItems?: readonly { readonly item: string; readonly after: number }[];
+  nestedIn?: string;
+  elementType?: string;
   encryptionKey?: EncryptionKeyRecord;
   rowCount: number;
   peakRowCount?: number;
@@ -329,13 +367,16 @@ export interface SynonymMeta {
 // ── Abstract Storage ────────────────────────────────────────────────
 
 export abstract class BaseStorage {
-  protected tables: Map<string, Map<string, { meta: TableMeta; rows: StorageRow[]; epoch: number }>> = new Map();
+  protected tables: Map<string, Map<string, TableData>> = new Map();
+  private readonly sessions = new Set<SessionTables>();
+  private session: SessionTables | null = null;
   protected static epochSource = 1;
   /** Active row-change listener for transactional undo (see UndoSink). */
   private undoSink: UndoSink | null = null;
   private readonly rowIndexes = new RowIndexCache(this.indexValueSemantics());
   /** Schema → Sequence name → Sequence state */
   protected sequences: Map<string, Map<string, SequenceMeta>> = new Map();
+  protected clusters: Map<string, Map<string, ClusterMeta>> = new Map();
   /** Schema → Index name → Index meta */
   protected indexes: Map<string, Map<string, IndexMeta>> = new Map();
   /** Schema → View name → View meta */
@@ -366,9 +407,36 @@ export abstract class BaseStorage {
 
   // ── Table operations ─────────────────────────────────────────────
 
+  closeSession(sid: number): void {
+    for (const open of this.sessions) if (open.sid() === sid) this.sessions.delete(open);
+  }
+
+  withinSession<T>(session: SessionTables, run: () => T): T {
+    const outer = this.session;
+    this.session = session;
+    try {
+      return run();
+    } finally {
+      this.session = outer;
+    }
+  }
+
+  usedByAnySession(meta: TableMeta): boolean {
+    return [...this.sessions].some(session => session.isUsing(meta));
+  }
+
+  privateTablesOfSessions(): { readonly sid: number; readonly meta: TableMeta }[] {
+    return [...this.sessions].flatMap(session => session.privateTables().map(meta => ({ sid: session.sid(), meta })));
+  }
+
   createTable(meta: TableMeta): void {
     const schema = meta.schema.toUpperCase();
     const name = meta.name.toUpperCase();
+    if (meta.privateDefinition !== undefined && this.session !== null) {
+      this.keepTrackOf(this.session);
+      this.session.define({ ...meta, schema, name }, BaseStorage.epochSource++);
+      return;
+    }
     this.ensureSchema(schema);
     const schemaTables = this.tables.get(schema)!;
     if (schemaTables.has(name)) {
@@ -380,10 +448,21 @@ export abstract class BaseStorage {
   dropTable(schema: string, name: string): void {
     const s = schema.toUpperCase();
     const n = name.toUpperCase();
+    if (this.session?.definitionOf(s, n) !== undefined) {
+      this.session.undefine(s, n);
+      this.rowIndexes.forgetTable(`${s}.${n}`);
+      return;
+    }
     const schemaTables = this.tables.get(s);
     if (!schemaTables?.has(n)) throw new Error(`Table ${s}.${n} does not exist`);
+    const nested = schemaTables.get(n)!.meta.nestedColumns ?? [];
+    for (const session of [...this.sessions, this.session]) session?.release(schemaTables.get(n)!.meta);
     schemaTables.delete(n);
     this.rowIndexes.forgetTable(`${s}.${n}`);
+    for (const { storageTable, keyName } of nested) {
+      if (schemaTables.has(storageTable)) this.dropTable(s, storageTable);
+      this.dropIndex(s, keyName);
+    }
     for (const schemaTriggers of this.triggers.values()) {
       for (const [triggerName, trigger] of schemaTriggers) {
         if (trigger.tableSchema.toUpperCase() === s && trigger.tableName.toUpperCase() === n) schemaTriggers.delete(triggerName);
@@ -413,11 +492,11 @@ export abstract class BaseStorage {
   }
 
   tableExists(schema: string, name: string): boolean {
-    return this.tables.get(schema.toUpperCase())?.has(name.toUpperCase()) ?? false;
+    return this.sharedOrPrivate(schema, name) !== undefined;
   }
 
   getTableMeta(schema: string, name: string): TableMeta | undefined {
-    return this.tables.get(schema.toUpperCase())?.get(name.toUpperCase())?.meta;
+    return this.sharedOrPrivate(schema, name)?.meta;
   }
 
   getTableNames(schema: string): string[] {
@@ -446,6 +525,7 @@ export abstract class BaseStorage {
   }
 
   private static syncRowCount(meta: TableMeta, rowCount: number): void {
+    if (meta.temporary === true) return;
     meta.rowCount = rowCount;
     meta.peakRowCount = Math.max(meta.peakRowCount ?? 0, rowCount);
   }
@@ -454,7 +534,7 @@ export abstract class BaseStorage {
     const table = this.getTableData(schema, tableName);
     table.rows.push(row);
     BaseStorage.syncRowCount(table.meta, table.rows.length);
-    table.meta.segmentCreated = true;
+    this.noteOccupied(table.meta);
     this.undoSink?.recordInsert(schema, tableName, row);
   }
 
@@ -462,7 +542,7 @@ export abstract class BaseStorage {
     const table = this.getTableData(schema, tableName);
     for (const row of rows) table.rows.push(row);
     BaseStorage.syncRowCount(table.meta, table.rows.length);
-    if (rows.length > 0) table.meta.segmentCreated = true;
+    if (rows.length > 0) this.noteOccupied(table.meta);
     if (this.undoSink) {
       for (const row of rows) this.undoSink.recordInsert(schema, tableName, row);
     }
@@ -570,8 +650,25 @@ export abstract class BaseStorage {
     delete table.meta.heldExtents;
   }
 
+  private noteOccupied(meta: TableMeta): void {
+    if (meta.temporary !== true) { meta.segmentCreated = true; return; }
+    if (this.session === null) return;
+    this.keepTrackOf(this.session);
+    this.session.markInUse(meta);
+  }
+
+  private keepTrackOf(session: SessionTables): void {
+    if (session.sid() > 0) this.sessions.add(session);
+  }
+
   truncateTable(schema: string, tableName: string): void {
     const table = this.getTableData(schema, tableName);
+    if (table.meta.temporary === true) {
+      this.session?.release(table.meta);
+      table.rows = [];
+      table.epoch = BaseStorage.epochSource++;
+      return;
+    }
     if (this.undoSink) {
       for (const row of table.rows) this.undoSink.recordDelete(schema, tableName, row);
     }
@@ -641,6 +738,40 @@ export abstract class BaseStorage {
     return out;
   }
 
+  createCluster(cluster: ClusterMeta): void {
+    this.ensureSchema(cluster.schema);
+    const owned = this.clusters.get(cluster.schema) ?? new Map<string, ClusterMeta>();
+    owned.set(cluster.name, cluster);
+    this.clusters.set(cluster.schema, owned);
+  }
+
+  getCluster(schema: string, name: string): ClusterMeta | undefined {
+    return this.clusters.get(schema.toUpperCase())?.get(name.toUpperCase());
+  }
+
+  getAllClusters(): ClusterMeta[] {
+    return [...this.clusters.values()].flatMap(owned => [...owned.values()]);
+  }
+
+  tablesOfCluster(schema: string, name: string): TableMeta[] {
+    return this.getAllTables().filter(table => table.cluster?.schema === schema && table.cluster.name === name);
+  }
+
+  clusterIndexOf(schema: string, name: string): { owner: string; index: IndexMeta } | undefined {
+    for (const [owner, byName] of this.indexes) {
+      for (const index of byName.values()) {
+        if (index.onCluster && index.tableName === name && indexedTableSchemaOf(index, owner) === schema) return { owner, index };
+      }
+    }
+    return undefined;
+  }
+
+  dropCluster(schema: string, name: string): void {
+    const built = this.clusterIndexOf(schema, name);
+    if (built !== undefined) this.dropIndex(built.owner, built.index.name);
+    this.clusters.get(schema)?.delete(name);
+  }
+
   // ── Index operations ─────────────────────────────────────────────
 
   private indexesAcrossSchemas = false;
@@ -674,10 +805,10 @@ export abstract class BaseStorage {
     const owned = Array.from(this.indexes.get(own)?.values() ?? []);
     if (!tableName) return owned;
     const table = tableName.toUpperCase();
-    const local = owned.filter(index => index.tableName === table && index.tableSchema === undefined);
+    const local = owned.filter(index => index.tableName === table && index.tableSchema === undefined && !index.onCluster);
     if (!this.indexesAcrossSchemas) return local;
     const elsewhere = Array.from(this.indexes.values()).flatMap(byName => Array.from(byName.values()))
-      .filter(index => index.tableSchema === own && index.tableName === table);
+      .filter(index => index.tableSchema === own && index.tableName === table && !index.onCluster);
     return [...local, ...elsewhere];
   }
 
@@ -687,7 +818,7 @@ export abstract class BaseStorage {
   }
 
   findCandidatesByKey(schema: string, tableName: string, columnOrdinals: number[], values: CellValue[]): RowCandidates | null {
-    const table = this.tables.get(schema.toUpperCase())?.get(tableName.toUpperCase());
+    const table = this.locate(schema, tableName);
     if (!table) return null;
     const positions = this.rowIndexes.probePositions(
       `${schema.toUpperCase()}.${tableName.toUpperCase()}`,
@@ -818,11 +949,19 @@ export abstract class BaseStorage {
 
   // ── Internals ────────────────────────────────────────────────────
 
-  protected getTableData(schema: string, tableName: string): { meta: TableMeta; rows: StorageRow[]; epoch: number } {
-    const s = schema.toUpperCase();
-    const n = tableName.toUpperCase();
-    const table = this.tables.get(s)?.get(n);
-    if (!table) throw new Error(`Table ${s}.${n} does not exist`);
+  private sharedOrPrivate(schema: string, name: string): TableData | undefined {
+    return this.session?.definitionOf(schema, name) ?? this.tables.get(schema.toUpperCase())?.get(name.toUpperCase());
+  }
+
+  private locate(schema: string, name: string): TableData | undefined {
+    const found = this.sharedOrPrivate(schema, name);
+    if (found?.meta.temporary !== true || found.meta.privateDefinition !== undefined || this.session === null) return found;
+    return this.session.dataOf(found.meta, () => BaseStorage.epochSource++);
+  }
+
+  protected getTableData(schema: string, tableName: string): TableData {
+    const table = this.locate(schema, tableName);
+    if (!table) throw new Error(`Table ${schema.toUpperCase()}.${tableName.toUpperCase()} does not exist`);
     return table;
   }
 }

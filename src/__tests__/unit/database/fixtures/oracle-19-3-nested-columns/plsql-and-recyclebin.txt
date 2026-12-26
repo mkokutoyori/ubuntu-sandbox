@@ -1,0 +1,260 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Table created.
+
+
+Index created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+View created.
+
+
+        ID COLUMN_VALUE
+---------- ------------
+         1            1
+         1            2
+
+insert into table(select n from w where id = 1) values (3)
+*
+ERROR at line 1:
+ORA-25015: cannot perform DML on this nested table view column
+
+
+insert into table(select n from (select id, n from c) where id = 1) values (4)
+*
+ERROR at line 1:
+ORA-25015: cannot perform DML on this nested table view column
+
+
+
+COLUMN_VALUE
+------------
+           1
+           2
+
+
+PL/SQL procedure successfully completed.
+
+0
+1
+26
+
+PL/SQL procedure successfully completed.
+
+
+        ID
+----------
+N
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+P(KIND, NUM)
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+         1
+NT(11, 12, 1)
+PHONES(PHONE('z', '26'))
+
+         2
+NT()
+
+
+         3
+NT(11, 12)
+PHONES(PHONE('z', '26'))
+
+
+
+Rollback complete.
+
+
+1 row merged.
+
+
+N
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+NT(8)
+
+
+Rollback complete.
+
+
+1 row deleted.
+
+
+Rollback complete.
+
+
+        ID          K
+---------- ----------
+         1          2
+         2          0
+
+
+Table dropped.
+
+
+no rows selected
+
+
+ORIGINAL_NAME                    TYPE                      CAN CAN
+-------------------------------- ------------------------- --- ---
+C_NI                             INDEX                     NO  YES
+SYS_C0010555                     INDEX                     NO  YES
+SYS_C0010556                     INDEX                     NO  YES
+SYS_C0010557                     INDEX                     NO  YES
+SYS_FK0000080060N00002$          INDEX                     NO  YES
+SYS_FK0000080060N00004$          INDEX                     NO  YES
+C_N                              NESTED TABLE              NO  NO
+C_P                              NESTED TABLE              NO  NO
+C                                TABLE                     YES YES
+
+9 rows selected.
+
+
+no rows selected
+
+
+Flashback complete.
+
+
+TABLE_NAME                       PARENT_TABLE_NAME                PARENT_TAB
+-------------------------------- -------------------------------- ----------
+BIN                              C                                N
+BIN                              C                                P
+
+
+O                                TABLE_NAME
+-------------------------------- --------------------------------
+BIN                              BIN$Y4RgmGR7fKDgYwIAAH9rEw==$0
+BIN                              BIN$Y4RgmGR7fKDgYwIAAH9rEw==$0
+BIN                              BIN$Y4RgmGR9fKDgYwIAAH9rEw==$0
+BIN                              C
+BIN                              C
+BIN                              C
+
+6 rows selected.
+
+
+        ID
+----------
+N
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+P(KIND, NUM)
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+         1
+NT(1, 2)
+PHONES(PHONE('a', '1'))
+
+         2
+NT()
+
+
+
+
+1 row created.
+
+
+Rollback complete.
+
+
+Table dropped.
+
+
+  COUNT(*)
+----------
+         0
+
+
+  COUNT(*)
+----------
+         0
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+        ID
+----------
+N
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+         1
+NT(7)
+
+         2
+NT(7)
+
+
+alter table c modify (n nt not null)
+                           *
+ERROR at line 1:
+ORA-02331: cannot create constraint on column of datatype Named Table Type
+
+
+alter table c add constraint ck check (cardinality(n) < 3)
+                                       *
+ERROR at line 1:
+ORA-22958: This operation is not allowed in check constraints or triggers
+
+
+
+1 row created.
+
+alter table c add constraint cu unique (n)
+                                        *
+ERROR at line 1:
+ORA-02329: column of datatype Named Table Type cannot be unique or a primary key
+
+
+
+Table truncated.
+
+
+  COUNT(*)
+----------
+         0
+
+drop type nt
+*
+ERROR at line 1:
+ORA-02303: cannot drop or replace a type with type or table dependents
+
+
+
+DBMS_METADATA.GET_DDL('TABLE','C')
+--------------------------------------------------------------------------------
+
+  CREATE TABLE "ZCU"."C"
+   (	"ID" NUMBER,
+	"N" "ZCU"."NT"  DEFAULT "ZCU"."NT
+
+
+
+User dropped.
+

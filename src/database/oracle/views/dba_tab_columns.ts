@@ -1,16 +1,19 @@
 import { hiddenIndexColumns, indexColumnEntries } from '../indexes/IndexColumns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import type { ColumnDataType } from '../../engine/catalog/DataType';
+import type { ClusterMeta, ColumnMeta, TableMeta } from '../../engine/storage/BaseStorage';
+import type { TypeRegistry } from '../metadata/TypeRegistry';
 import { col } from './_columns';
 import { registerView } from './registry';
 import { MAXIMUM_TEXT_BYTES } from '../executor/ExpressionTypes';
-import { liveInternalIds } from '../UnusedColumns';
+import { ColumnLayout, type LaidColumn } from '../nested/ColumnLayout';
+import { ownsSuppliedViews, suppliedObject, suppliedViewColumns } from './suppliedDictionary';
 
 const FIXED_LENGTHS: Record<string, number> = {
   NUMBER: 22, FLOAT: 22, BINARY_INTEGER: 22, DATE: 7, TIMESTAMP: 11, 'TIMESTAMP WITH TIME ZONE': 13, 'TIMESTAMP WITH LOCAL TIME ZONE': 11, BINARY_DOUBLE: 8, BINARY_FLOAT: 4, CLOB: 4000, NCLOB: 4000, BLOB: 4000, LONG: 0, ROWID: 10, UROWID: 4000,
 };
 
-function dataLengthOf(type: ColumnDataType): number | null {
+export function dataLengthOf(type: ColumnDataType): number | null {
   const name = type.name.toUpperCase();
   if (name === 'VARCHAR2' || name === 'CHAR' || name === 'NVARCHAR2' || name === 'NCHAR' || name === 'RAW') return type.precision === undefined ? null : type.charSemantics ? Math.min(MAXIMUM_TEXT_BYTES[name], type.precision * 4) : type.precision;
   if (name === 'CLOB' && type.precision !== undefined) return type.precision;
@@ -22,7 +25,7 @@ function isTimestamp(type: ColumnDataType): boolean {
 }
 
 function dataTypeTextOf(type: ColumnDataType): string {
-  if (!isTimestamp(type)) return type.name;
+  if (!isTimestamp(type)) return type.name.slice(type.name.lastIndexOf('.') + 1);
   const fraction = type.precision ?? 6;
   return type.name.toUpperCase().replace('TIMESTAMP', `TIMESTAMP(${fraction})`);
 }
@@ -59,7 +62,8 @@ export interface TableColumnRecord {
   virtual: boolean;
   segmentColumnId: number | null;
   internalColumnId: number;
-  indexGenerated?: boolean;
+  generated?: boolean;
+  qualifiedName?: string;
 }
 
 export const TAB_COLUMN_NAMES: readonly string[] = COLUMNS.map(c => c.name);
@@ -82,17 +86,31 @@ function withStatistics(cells: (string | number | null)[], stats: import('../sta
   return filled;
 }
 
-export function tableColumnRecords(storage: import('../OracleStorage').OracleStorage, statistics?: import('../statistics/StatisticsManager').StatisticsManager): TableColumnRecord[] {
+function laidColumnOf(place: LaidColumn, source: ColumnMeta): ColumnMeta {
+  return place.item === source.name && place.name === source.name ? source : { name: place.name, dataType: { ...place.dataType, nullable: true }, ordinalPosition: source.ordinalPosition, invisible: true };
+}
+
+function clusterShape(cluster: ClusterMeta): TableMeta {
+  return {
+    schema: cluster.schema, name: cluster.name, constraints: [], rowCount: 0,
+    columns: cluster.columns.map((column, ordinalPosition) => ({ name: column.name, dataType: column.dataType, ordinalPosition })),
+  };
+}
+
+export function tableColumnRecords(
+  storage: import('../OracleStorage').OracleStorage, layout: ColumnLayout, statistics?: import('../statistics/StatisticsManager').StatisticsManager,
+  wanted: (table: TableMeta) => boolean = table => table.nestedIn === undefined,
+): TableColumnRecord[] {
   const columnStats = new Map<string, import('../statistics/StatisticsManager').ColumnStatistics>();
   for (const stats of statistics?.getAllColumnStats() ?? []) columnStats.set(`${stats.owner}.${stats.tableName}.${stats.columnName}`, stats);
   const records: TableColumnRecord[] = [];
-  for (const t of storage.getAllTables()) {
+  for (const t of [...storage.getAllTables(), ...storage.getAllClusters().map(clusterShape)].filter(wanted)) {
     let visibleId = 0;
-    let segmentId = 0;
-    const internalIds = liveInternalIds(t.columns.length, t.unusedColumnDefinitions ?? []);
-    t.columns.forEach((c, position) => {
-      const invisible = c.invisible === true;
-      const virtual = c.virtual !== undefined;
+    const laid = layout.of(t);
+    laid.forEach(place => {
+      const c: ColumnMeta = laidColumnOf(place, t.columns[place.source]);
+      const invisible = place.hidden;
+      const declared = c === t.columns[place.source];
       const notNull = !c.dataType.nullable || t.constraints.some(k =>
         (k.type === 'NOT_NULL' && k.validated !== false && k.columns.length === 1 && k.columns[0] === c.name)
         || (k.type === 'PRIMARY_KEY' && k.columns.includes(c.name)));
@@ -103,26 +121,27 @@ export function tableColumnRecords(storage: import('../OracleStorage').OracleSto
         : c.identity ? `"${t.schema}"."${c.identity.sequence}".nextval`
         : c.defaultText ?? defaultTextOf(c.defaultExpr, c.defaultValue);
       if (!invisible) visibleId++;
-      if (!virtual) segmentId++;
       records.push({
         invisible,
-        virtual,
-        segmentColumnId: virtual ? null : segmentId + (t.unusedColumnDefinitions ?? []).filter(unused => unused.internalId < internalIds[position]).length,
-        internalColumnId: internalIds[position],
+        virtual: place.virtual,
+        segmentColumnId: place.segmentId,
+        internalColumnId: place.internalId,
+        ...(declared ? {} : { generated: true, qualifiedName: place.item }),
         cells: withStatistics([
-          t.schema, t.name, c.name, dataTypeTextOf(c.dataType), null, null,
-          dataLengthOf(c.dataType), isNumber ? c.dataType.precision ?? null : null, dataScaleOf(c.dataType),
-          notNull ? 'N' : 'Y', invisible ? null : visibleId, defaultText === null ? null : defaultText.length, defaultText, defaultText,
+          t.schema, t.name, c.name, dataTypeTextOf(c.dataType), null, place.typeOwner,
+          place.length, isNumber ? c.dataType.precision ?? null : null, dataScaleOf(c.dataType),
+          notNull ? 'N' : 'Y', declared && invisible && t.nestedIn === undefined ? null : invisible && (declared || visibleId === 0) ? null : visibleId, defaultText === null ? null : defaultText.length, defaultText, defaultText,
           null, null, null, null, null, null, null, null,
           isChar ? 'CHAR_CS' : null, isChar ? dataLengthOf(c.dataType) : null, 'NO', 'NO', null, isChar ? c.dataType.precision ?? null : 0, isChar ? (c.dataType.charSemantics ? 'C' : 'B') : null,
-          'YES', 'NO', 'NONE', c.defaultOnNull || (c.identity?.onNull === true) ? 'YES' : 'NO', 'NO', 'NO', c.identity ? 'YES' : 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
+          'YES', 'YES', 'NONE', c.defaultOnNull || (c.identity?.onNull === true) ? 'YES' : 'NO', 'NO', 'NO', c.identity ? 'YES' : 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
         ], columnStats.get(`${t.schema}.${t.name}.${c.name.toUpperCase()}`)),
       });
     });
     const siblings = storage.getIndexes(t.schema, t.name);
-    for (const hidden of hiddenIndexColumns(t, siblings)) {
-      const entry = indexColumnEntries(hidden.index, t, siblings)[hidden.position];
-      const source = t.columns.find(column => entry.expression?.toUpperCase().includes(`"${column.name.toUpperCase()}"`));
+    for (const hidden of hiddenIndexColumns(t, siblings, laid.length)) {
+      const entry = indexColumnEntries(hidden.index, t, siblings, laid.length)[hidden.position];
+      const attribute = laid.find(place => place.item.startsWith('"') && !place.virtual && entry.expression?.includes(place.item));
+      const source = attribute !== undefined ? { name: attribute.item, dataType: attribute.dataType } : t.columns.find(column => entry.expression?.toUpperCase().includes(`"${column.name.toUpperCase()}"`));
       const numeric = entry.expression !== null && /^[^']*[-+*/]/.test(entry.expression.replace(/"[^"]*"/g, 'c'));
       const textual = source !== undefined && ['VARCHAR2', 'CHAR', 'NVARCHAR2', 'NCHAR'].includes(source.dataType.name.toUpperCase());
       const formatted = entry.expression === null ? null : /^TO_CHAR\(.*,'([^']*)'\)$/i.exec(entry.expression);
@@ -133,7 +152,7 @@ export function tableColumnRecords(storage: import('../OracleStorage').OracleSto
       records.push({
         invisible: true,
         virtual: true,
-        indexGenerated: true,
+        generated: true,
         segmentColumnId: null,
         internalColumnId: hidden.internalId,
         cells: [
@@ -142,7 +161,7 @@ export function tableColumnRecords(storage: import('../OracleStorage').OracleSto
           'Y', null, entry.expression?.length ?? null, entry.expression, entry.expression,
           null, null, null, null, null, null, null, null,
           charSemantics ? 'CHAR_CS' : null, charSemantics ? typeLength : null, 'NO', 'NO', null, charSemantics ? typeLength : 0, charSemantics ? 'B' : null,
-          'YES', 'NO', 'NONE', 'NO', 'NO', 'NO', 'NO', 'NO', null, null, null, charSemantics ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
+          'YES', 'YES', 'NONE', 'NO', 'NO', 'NO', 'NO', 'NO', null, null, null, charSemantics ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
         ],
       });
     }
@@ -161,7 +180,7 @@ export function tableColumnRecords(storage: import('../OracleStorage').OracleSto
           unused.nullable ? 'Y' : 'N', null, null, null, null,
           null, null, null, null, null, null, null, null,
           isChar ? 'CHAR_CS' : null, isChar ? dataLengthOf(unused.dataType) : null, 'NO', 'NO', null, isChar ? unused.dataType.precision ?? null : 0, isChar ? (unused.dataType.charSemantics ? 'C' : 'B') : null,
-          'YES', 'NO', 'NONE', 'NO', 'NO', 'NO', 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
+          'YES', 'YES', 'NONE', 'NO', 'NO', 'NO', 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
         ],
       });
     }
@@ -169,29 +188,68 @@ export function tableColumnRecords(storage: import('../OracleStorage').OracleSto
   return records;
 }
 
+interface ViewColumn {
+  readonly name: string;
+  readonly type: ColumnDataType | undefined;
+  readonly nullable: boolean;
+}
+
+function viewColumnRecord(owner: string, view: string, column: ViewColumn, position: number): TableColumnRecord {
+  const { type } = column;
+  const name = type?.name.toUpperCase() ?? 'VARCHAR2';
+  const isNumber = name === 'NUMBER' || name === 'FLOAT';
+  const isChar = name === 'VARCHAR2' || name === 'CHAR' || name === 'NVARCHAR2' || name === 'NCHAR';
+  return {
+    invisible: false,
+    virtual: false,
+    segmentColumnId: position,
+    internalColumnId: position,
+    cells: [
+      owner, view, column.name, type ? dataTypeTextOf(type) : 'VARCHAR2', null, null,
+      type ? dataLengthOf(type) : null, isNumber ? type?.precision ?? null : null, type ? dataScaleOf(type) : null,
+      column.nullable ? 'Y' : 'N', position, null, null, null,
+      null, null, null, null, null, null, null, null,
+      isChar ? 'CHAR_CS' : null, isChar && type ? dataLengthOf(type) : null, 'NO', 'NO', null, isChar ? type?.precision ?? null : 0, isChar ? (type?.charSemantics ? 'C' : 'B') : null,
+      'YES', 'YES', 'NONE', 'NO', 'NO', 'NO', 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
+    ],
+  };
+}
+
+const suppliedRecords = new WeakMap<readonly string[], readonly TableColumnRecord[]>();
+
+function suppliedViewRecords(viewNames: readonly string[]): readonly TableColumnRecord[] {
+  let records = suppliedRecords.get(viewNames);
+  if (records === undefined) {
+    records = viewNames.flatMap(queried => {
+      const view = suppliedObject(queried);
+      return view === null ? [] : suppliedViewColumns(queried).map((column, index) =>
+        viewColumnRecord(view.owner, view.name, { name: column.name, type: column.dataType, nullable: column.dataType.nullable }, index + 1));
+    });
+    for (const { cells } of records) Object.freeze(cells);
+    suppliedRecords.set(viewNames, records);
+  }
+  return records;
+}
+
+export function relationColumnRecords(
+  storage: import('../OracleStorage').OracleStorage, catalog: import('../OracleCatalog').OracleCatalog, types: TypeRegistry, statistics?: import('../statistics/StatisticsManager').StatisticsManager,
+  onlyOwner?: string,
+): TableColumnRecord[] {
+  return [
+    ...tableColumnRecords(storage, new ColumnLayout(types, dataLengthOf), statistics),
+    ...storage.getAllViews().flatMap(view => (view.columns ?? []).map((name, index) =>
+      viewColumnRecord(view.schema, view.name, { name, type: view.columnTypes?.[index], nullable: view.columnNullable?.[index] !== false }, index + 1))),
+    ...(ownsSuppliedViews(onlyOwner) ? suppliedViewRecords(catalog.suppliedViewNames()) : []),
+  ];
+}
+
 registerView({
   name: 'DBA_TAB_COLUMNS',
   comment: 'Table columns',
-  query({ storage, instance }) {
+  query({ storage, catalog, instance, onlyOwner }) {
     const rows: (string | number | null)[][] = [];
-    for (const record of tableColumnRecords(storage, instance.statistics)) {
+    for (const record of relationColumnRecords(storage, catalog, instance.types, instance.statistics, onlyOwner)) {
       if (!record.invisible) rows.push(record.cells);
-    }
-    for (const view of storage.getAllViews()) {
-      (view.columns ?? []).forEach((columnName, index) => {
-        const type = view.columnTypes?.[index];
-        const name = type?.name.toUpperCase() ?? 'VARCHAR2';
-        const isNumber = name === 'NUMBER' || name === 'FLOAT';
-        const isChar = name === 'VARCHAR2' || name === 'CHAR' || name === 'NVARCHAR2' || name === 'NCHAR';
-        rows.push([
-          view.schema, view.name, columnName, type ? dataTypeTextOf(type) : 'VARCHAR2', null, null,
-          type ? dataLengthOf(type) : null, isNumber ? type?.precision ?? null : null, type ? dataScaleOf(type) : null,
-          view.columnNullable?.[index] === false ? 'N' : 'Y', index + 1, null, null, null,
-          null, null, null, null, null, null, null, null,
-          isChar ? 'CHAR_CS' : null, isChar && type ? dataLengthOf(type) : null, 'NO', 'NO', null, isChar ? type?.precision ?? null : 0, isChar ? (type?.charSemantics ? 'C' : 'B') : null,
-          'YES', 'NO', 'NONE', 'NO', 'NO', 'NO', 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
-        ]);
-      });
     }
     return queryResult(COLUMNS, rows);
   },

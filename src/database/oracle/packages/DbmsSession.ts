@@ -15,7 +15,9 @@
  * BOOLEAN PL/SQL variables.
  */
 
-import { builtinPackageRegistry, type IPackageRoutine, type PackageCallContext } from './PackageRegistry';
+import { ResourceManagerRefusal } from '../resource/ResourceManager';
+import { mayBeSwitchedTo, requireSwitchTarget } from '../resource/ConsumerGroupPrivileges';
+import { assignOutput, builtinPackageRegistry, type IPackageRoutine, type PackageCallContext } from './PackageRegistry';
 import { nullableArgument } from './packageArguments';
 import { packageFailure, withinPackage } from './packageFailure';
 import { ORACLE_ERRORS } from '../OracleConfig';
@@ -122,8 +124,36 @@ class UniqueSessionId implements IPackageRoutine {
   }
 }
 
+const SWITCH_CONSUMER_GROUP_LINE = 177;
+
+class SwitchCurrentConsumerGroup implements IPackageRoutine {
+  readonly fullName = 'DBMS_SESSION.SWITCH_CURRENT_CONSUMER_GROUP';
+  readonly parameters = ['NEW_CONSUMER_GROUP', 'OLD_CONSUMER_GROUP', 'INITIAL_GROUP_ON_ERROR'];
+  invoke(args: string[], ctx: PackageCallContext): string | null {
+    const { resourceManager, consumerGroups, catalog } = ctx.services;
+    if (!resourceManager || !consumerGroups || !catalog) return null;
+    const { sid, currentUser } = ctx.session;
+    const wanted = nullableArgument(args[0])?.toUpperCase() ?? null;
+    const previous = consumerGroups.explicitGroupOf(sid);
+    try {
+      if (wanted !== null) {
+        requireSwitchTarget(resourceManager, wanted);
+        if (!mayBeSwitchedTo(resourceManager, catalog, currentUser, wanted)) throw new ResourceManagerRefusal('switch-privilege', [ORACLE_ERRORS.ORA_01031]);
+      }
+    } catch (failure) {
+      if (!(failure instanceof ResourceManagerRefusal)) throw failure;
+      if (nullableArgument(args[2])?.toUpperCase() === 'TRUE') consumerGroups.switchSession(sid, null);
+      throw packageFailure(failure.lines[0], withinPackage('DBMS_SESSION', SWITCH_CONSUMER_GROUP_LINE));
+    }
+    consumerGroups.switchSession(sid, wanted);
+    assignOutput(this, ctx, 'OLD_CONSUMER_GROUP', previous);
+    return null;
+  }
+}
+
 export class DbmsSession {
   static register(): void {
+    builtinPackageRegistry.register(new SwitchCurrentConsumerGroup());
     builtinPackageRegistry.register(new SetIdentifier());
     builtinPackageRegistry.register(new ClearIdentifier());
     builtinPackageRegistry.register(new SetContext());

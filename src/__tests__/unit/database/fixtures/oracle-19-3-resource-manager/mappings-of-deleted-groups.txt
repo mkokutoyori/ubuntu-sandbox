@@ -1,0 +1,118 @@
+
+User created.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+VALUE        CONSUMER_GROUP
+------------ ----------------
+STATUS
+--------------------------------------------------------------------------------------------------------------------------------
+BOB          G1
+PENDING
+
+ZCU          G1
+PENDING
+
+BOB          G1
+
+
+ZCU          G1
+
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.set_consumer_group_mapping('CLIENT_ID', 'BOB', ''); END;
+
+*
+ERROR at line 1:
+ORA-29371: pending area is not active
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 3525
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 834
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 3435
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 546
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.submit_pending_area; END;
+
+*
+ERROR at line 1:
+ORA-29371: pending area is not active
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 3699
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 3809
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 4451
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 674
+ORA-06512: at line 1
+
+
+
+no rows selected
+
+
+USERNAME   INITIAL_RSRC_CONSUMER_GROU
+---------- --------------------------
+ZCU        DEFAULT_CONSUMER_GROUP
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+no rows selected
+
+
+USERNAME   INITIAL_RSRC_CONSUMER_GROU
+---------- --------------------------
+ZCU        DEFAULT_CONSUMER_GROUP
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+User dropped.
+

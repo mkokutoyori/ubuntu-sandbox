@@ -48,12 +48,115 @@ export const MAINTAINED_USER_IDS_19C: Readonly<Record<string, number>> = {
 export const FIRST_CREATED_USER_ID_19C = 104;
 export const RESERVED_USER_IDS_FROM = 2_000_000_000;
 
-export const ADMINISTRATIVE_ACCOUNT_GRANTS_19C: Readonly<Record<string, { readonly privileges: readonly (readonly [string, boolean])[]; readonly roles: readonly string[] }>> = {
+type AccountGrant = readonly [name: string, adminOption: boolean];
+
+export const MAINTAINED_ACCOUNT_GRANTS_19C: Readonly<Record<string, { readonly privileges: readonly AccountGrant[]; readonly roles: readonly AccountGrant[] }>> = {
+  ANONYMOUS: {
+    privileges: [['CREATE SESSION', false]],
+    roles: [],
+  },
+  APPQOSSYS: {
+    privileges: [['ADMINISTER RESOURCE MANAGER', false], ['ALTER SESSION', false], ['CREATE SESSION', false]],
+    roles: [],
+  },
+  AUDSYS: {
+    privileges: [['ALTER SESSION', false], ['ANALYZE ANY DICTIONARY', false], ['CREATE JOB', false], ['CREATE TABLE', false], ['SELECT ANY DICTIONARY', false], ['SET CONTAINER', false]],
+    roles: [],
+  },
+  CTXSYS: {
+    privileges: [['ALTER SESSION', false], ['CREATE JOB', false], ['CREATE PUBLIC SYNONYM', false], ['CREATE SESSION', false], ['CREATE SYNONYM', false], ['CREATE VIEW', false], ['DROP PUBLIC SYNONYM', false], ['INHERIT ANY PRIVILEGES', false], ['MANAGE SCHEDULER', false], ['SET CONTAINER', false], ['UNLIMITED TABLESPACE', false]],
+    roles: [['CTXAPP', true], ['RESOURCE', false]],
+  },
+  DBSFWUSER: {
+    privileges: [['CREATE SESSION', false]],
+    roles: [],
+  },
+  DBSNMP: {
+    privileges: [['CREATE PROCEDURE', false], ['CREATE TABLE', false], ['INHERIT ANY PRIVILEGES', false], ['SELECT ANY DICTIONARY', false], ['UNLIMITED TABLESPACE', false]],
+    roles: [['CDB_DBA', false], ['DV_MONITOR', false], ['OEM_MONITOR', false]],
+  },
+  DIP: {
+    privileges: [['CREATE SESSION', false]],
+    roles: [],
+  },
+  DVF: {
+    privileges: [['CREATE PROCEDURE', false]],
+    roles: [],
+  },
+  DVSYS: {
+    privileges: [['CREATE ANY CONTEXT', false], ['CREATE ROLE', false], ['DROP ANY CONTEXT', false], ['UNLIMITED TABLESPACE', false]],
+    roles: [],
+  },
+  GGSYS: {
+    privileges: [['ALTER ANY INDEX', false], ['ALTER ANY TABLE', false], ['CREATE ANY TABLE', false], ['CREATE DATABASE LINK', false], ['SELECT ANY DICTIONARY', false], ['SELECT ANY TABLE', false], ['UNLIMITED TABLESPACE', false]],
+    roles: [],
+  },
+  GSMADMIN_INTERNAL: {
+    privileges: [['ALTER ANY INDEX', false], ['ALTER ANY TABLE', false], ['ALTER DATABASE', false], ['ALTER SESSION', false], ['ALTER SYSTEM', false], ['ALTER TABLESPACE', false], ['CREATE ANY CREDENTIAL', false], ['CREATE ANY JOB', false], ['CREATE ANY TABLE', false], ['CREATE DATABASE LINK', false], ['CREATE EXTERNAL JOB', false], ['CREATE JOB', false], ['CREATE TABLESPACE', false], ['DROP TABLESPACE', false], ['GRANT ANY PRIVILEGE', false], ['GRANT ANY ROLE', false], ['INHERIT ANY PRIVILEGES', false], ['LOCK ANY TABLE', false], ['MANAGE SCHEDULER', false], ['SELECT ANY DICTIONARY', false], ['SELECT ANY TABLE', false], ['SET CONTAINER', false], ['UNLIMITED TABLESPACE', false]],
+    roles: [['DATAPUMP_EXP_FULL_DATABASE', false], ['DATAPUMP_IMP_FULL_DATABASE', false]],
+  },
+  GSMCATUSER: {
+    privileges: [['CREATE SESSION', false]],
+    roles: [['AQ_ADMINISTRATOR_ROLE', false], ['GSMADMIN_ROLE', false], ['GSM_POOLADMIN_ROLE', false]],
+  },
+  GSMROOTUSER: {
+    privileges: [],
+    roles: [['GSMROOTUSER_ROLE', false]],
+  },
+  GSMUSER: {
+    privileges: [],
+    roles: [['GSMUSER_ROLE', false]],
+  },
+  LBACSYS: {
+    privileges: [['ADMINISTER DATABASE TRIGGER', false], ['CREATE SESSION', false]],
+    roles: [['LBAC_DBA', true]],
+  },
+  MDSYS: {
+    privileges: [['ADMINISTER DATABASE TRIGGER', false], ['CREATE ANY SEQUENCE', false], ['CREATE INDEXTYPE', false], ['CREATE JOB', false], ['CREATE LIBRARY', false], ['CREATE OPERATOR', false], ['CREATE PROCEDURE', false], ['CREATE PUBLIC SYNONYM', false], ['CREATE SEQUENCE', false], ['CREATE TABLE', false], ['CREATE TRIGGER', false], ['CREATE TYPE', false], ['CREATE VIEW', false], ['DROP PUBLIC SYNONYM', false], ['EXEMPT ACCESS POLICY', false], ['INHERIT ANY PRIVILEGES', false], ['MANAGE SCHEDULER', false]],
+    roles: [['AQ_ADMINISTRATOR_ROLE', false], ['CTXAPP', false]],
+  },
+  OJVMSYS: {
+    privileges: [['UNLIMITED TABLESPACE', false]],
+    roles: [],
+  },
+  ORACLE_OCM: {
+    privileges: [['CREATE JOB', false], ['SET CONTAINER', false]],
+    roles: [],
+  },
+  ORDDATA: {
+    privileges: [['UNLIMITED TABLESPACE', false]],
+    roles: [],
+  },
+  ORDSYS: {
+    privileges: [['UNLIMITED TABLESPACE', false]],
+    roles: [],
+  },
+  SYS$UMF: {
+    privileges: [['CREATE SESSION', false]],
+    roles: [['SYSUMF_ROLE', false]],
+  },
   SYSBACKUP: {
     privileges: [['ALTER DATABASE', false], ['ALTER SESSION', false], ['ALTER SYSTEM', false], ['ALTER TABLESPACE', false], ['AUDIT ANY', false], ['CREATE ANY CLUSTER', false], ['CREATE ANY DIRECTORY', false], ['CREATE ANY TABLE', false], ['DROP TABLESPACE', false], ['RESUMABLE', false], ['SELECT ANY DICTIONARY', false], ['SELECT ANY TRANSACTION', false], ['UNLIMITED TABLESPACE', false]],
-    roles: ['SELECT_CATALOG_ROLE'],
+    roles: [['SELECT_CATALOG_ROLE', false]],
   },
-  SYSDG: { privileges: [['ALTER DATABASE', false], ['ALTER SESSION', false], ['ALTER SYSTEM', false], ['SELECT ANY DICTIONARY', false]], roles: [] },
-  SYSKM: { privileges: [['ADMINISTER KEY MANAGEMENT', true]], roles: [] },
-  SYSRAC: { privileges: [['ALTER DATABASE', false], ['ALTER SESSION', false], ['ALTER SYSTEM', false]], roles: ['AQ_ADMINISTRATOR_ROLE'] },
+  SYSDG: {
+    privileges: [['ALTER DATABASE', false], ['ALTER SESSION', false], ['ALTER SYSTEM', false], ['SELECT ANY DICTIONARY', false]],
+    roles: [],
+  },
+  SYSKM: {
+    privileges: [['ADMINISTER KEY MANAGEMENT', true]],
+    roles: [],
+  },
+  SYSRAC: {
+    privileges: [['ALTER DATABASE', false], ['ALTER SESSION', false], ['ALTER SYSTEM', false]],
+    roles: [['AQ_ADMINISTRATOR_ROLE', false]],
+  },
+  WMSYS: {
+    privileges: [['ADMINISTER DATABASE TRIGGER', false], ['ALTER ANY INDEX', false], ['ALTER ANY SEQUENCE', false], ['ALTER ANY TABLE', false], ['ALTER ANY TRIGGER', false], ['ALTER SESSION', false], ['ALTER USER', false], ['CREATE ANY INDEX', false], ['CREATE ANY PROCEDURE', false], ['CREATE ANY SEQUENCE', false], ['CREATE ANY TABLE', false], ['CREATE ANY TRIGGER', false], ['CREATE ANY VIEW', false], ['CREATE USER', false], ['DELETE ANY TABLE', false], ['DROP ANY INDEX', false], ['DROP ANY PROCEDURE', false], ['DROP ANY SEQUENCE', false], ['DROP ANY TABLE', false], ['DROP ANY TRIGGER', false], ['DROP ANY VIEW', false], ['DROP USER', false], ['EXECUTE ANY PROCEDURE', false], ['EXECUTE ANY TYPE', false], ['INHERIT ANY PRIVILEGES', false], ['INSERT ANY TABLE', false], ['LOCK ANY TABLE', false], ['SELECT ANY DICTIONARY', false], ['SELECT ANY SEQUENCE', false], ['SELECT ANY TABLE', false], ['UNLIMITED TABLESPACE', false], ['UPDATE ANY TABLE', false]],
+    roles: [['WM_ADMIN_ROLE', true]],
+  },
+  XDB: {
+    privileges: [['ALTER SESSION', false], ['CREATE JOB', false], ['CREATE LIBRARY', false], ['CREATE PUBLIC SYNONYM', false], ['CREATE SESSION', false], ['CREATE VIEW', false], ['DROP PUBLIC SYNONYM', false], ['INHERIT ANY PRIVILEGES', false], ['UNLIMITED TABLESPACE', false]],
+    roles: [['CTXAPP', false], ['DBFS_ROLE', false], ['RESOURCE', false], ['SODA_APP', true]],
+  },
 };

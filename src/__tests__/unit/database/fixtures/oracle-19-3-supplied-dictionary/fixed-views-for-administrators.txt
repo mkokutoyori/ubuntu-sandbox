@@ -1,0 +1,218 @@
+
+User created.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+grant select on v$instance to zcu
+                *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+grant select on sys.v$instance to zcu
+                    *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+revoke select on v$instance from zcu
+*
+ERROR at line 1:
+ORA-01927: cannot REVOKE privileges you did not grant
+
+
+audit select on v$instance
+                *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+drop view v$instance
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+drop view sys.v$instance
+*
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+drop table v$instance
+           *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+drop table sys.v$instance
+               *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+alter table v$instance add (a number)
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+alter table sys.v$instance add (a number)
+*
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+truncate table v$instance
+               *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+truncate table sys.v$instance
+                   *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+lock table v$instance in share mode
+           *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+lock table sys.v$instance in share mode
+               *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+comment on table v$instance is 'x'
+                 *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+comment on table sys.v$instance is 'x'
+                     *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+create index zi on v$instance(instance_name)
+                   *
+ERROR at line 1:
+ORA-01702: a view is not appropriate here
+
+
+create index zi on sys.v$instance(instance_name)
+                       *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+analyze table sys.v$instance compute statistics
+                  *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+select count(*) from sys.v$instance
+                         *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+select count(*) from v_$instance
+                     *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+  COUNT(*)
+----------
+         1
+
+grant select on v$instance to zcv
+                *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+grant select on sys.v$instance to zcv
+                    *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+comment on table v$instance is 'x'
+                 *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+drop view sys.v$instance
+*
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+lock table v$instance in share mode
+           *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+
+User dropped.
+
+
+User dropped.
+
+comment on column v$instance.status is 'x'
+                  *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+
+Comment created.
+
+insert into v$instance values (1)
+            *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+create or replace view v$instance as select 1 a from dual
+                       *
+ERROR at line 1:
+ORA-00999: invalid view name
+
+
+create table v$instance (a number)
+             *
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+create synonym v$instance for dual
+*
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+
+Table created.
+
+
+Table dropped.
+

@@ -6,8 +6,8 @@
  * Measured before the change: 20 of the 29 statements were accepted or answered otherwise (CREATE VIEW, SEQUENCE, SYNONYM, PUBLIC SYNONYM, PROCEDURE,
  * FUNCTION, PACKAGE, TRIGGER, TYPE and TABLESPACE needed no privilege at all; ALTER/TRUNCATE/ANALYZE/COMMENT/LOCK on another schema's table
  * were accepted, DROP TABLE answered ORA-01031 where Oracle hides the table with ORA-00942); 17 of the 29 fall before the fix (measured with git stash: the 16 above and CREATE DATABASE LINK with a dotted name, which did not parse). Three cases stay
- * different and are named: CREATE CLUSTER is not implemented, traditional AUDIT is 19c mixed-mode in the simulator. CREATE CONTEXT was a third one until
- * application contexts were implemented; it now answers ORA-01031 for want of CREATE ANY CONTEXT.
+ * different at the time: traditional AUDIT is 19c mixed-mode in the simulator; CREATE CLUSTER and CREATE CONTEXT were the two others until clusters and
+ * application contexts were implemented, CREATE CONTEXT now answers ORA-01031 for want of CREATE ANY CONTEXT.
  * The witnesses are the cases that already passed: CREATE TABLE, USER, ROLE, PROFILE, DIRECTORY, ALTER USER, ALTER SYSTEM, CREATE MATERIALIZED VIEW.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -42,7 +42,7 @@ const CASES: readonly Case[] = [
   { id: 11, sql: "create materialized view zzu.mv as select 1 x from dual;", code: 'ORA-01031' },
   { id: 12, sql: "create database link zzu.dl connect to a identified by b using 'x';", code: 'ORA-01031' },
   { id: 13, sql: "create public synonym zzpubsyn for zzo.t1;", code: 'ORA-01031' },
-  { id: 14, sql: "create cluster zzu.cl (id number);", code: 'ORA-01031', known: "CREATE CLUSTER is not implemented (ORA-00900 from the parser)" },
+  { id: 14, sql: "create cluster zzu.cl (id number);", code: 'ORA-01031' },
   { id: 15, sql: "create role zzrx;", code: 'ORA-01031' },
   { id: 16, sql: "create user zzx identified by \"Zzx_pass_123\";", code: 'ORA-01031' },
   { id: 17, sql: "create profile zzpx limit sessions_per_user 1;", code: 'ORA-01031' },

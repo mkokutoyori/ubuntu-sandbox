@@ -1,0 +1,318 @@
+
+User created.
+
+
+User created.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Table created.
+
+BEGIN dbms_stats.gather_table_stats('ZCU', 'NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Unable to analyze TABLE "ZCU"."NOPE", insufficient privileges or does not exist
+ORA-06512: at "SYS.DBMS_STATS", line 40751
+ORA-06512: at "SYS.DBMS_STATS", line 40024
+ORA-06512: at "SYS.DBMS_STATS", line 40183
+ORA-06512: at "SYS.DBMS_STATS", line 40732
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.gather_table_stats('NOBODY', 'NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Unable to analyze TABLE "NOBODY"."NOPE", insufficient privileges or does not exist
+ORA-06512: at "SYS.DBMS_STATS", line 40751
+ORA-06512: at "SYS.DBMS_STATS", line 40024
+ORA-06512: at "SYS.DBMS_STATS", line 40183
+ORA-06512: at "SYS.DBMS_STATS", line 40732
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.gather_schema_stats('NOBODY'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Schema "NOBODY" does not exist or insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 42210
+ORA-06512: at "SYS.DBMS_STATS", line 42165
+ORA-06512: at "SYS.DBMS_STATS", line 9404
+ORA-06512: at "SYS.DBMS_STATS", line 42048
+ORA-06512: at "SYS.DBMS_STATS", line 42196
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.lock_table_stats('ZCU', 'NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-20000: TABLE "ZCU"."NOPE" does not exist or insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 47116
+ORA-06512: at "SYS.DBMS_STATS", line 46990
+ORA-06512: at "SYS.DBMS_STATS", line 47022
+ORA-06512: at "SYS.DBMS_STATS", line 47107
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_stats.gather_table_stats('ZCU', 'T'); END;
+
+*
+ERROR at line 1:
+ORA-20005: object statistics are locked (stattype = ALL)
+ORA-06512: at "SYS.DBMS_STATS", line 40751
+ORA-06512: at "SYS.DBMS_STATS", line 40035
+ORA-06512: at "SYS.DBMS_STATS", line 9393
+ORA-06512: at "SYS.DBMS_STATS", line 10317
+ORA-06512: at "SYS.DBMS_STATS", line 39324
+ORA-06512: at "SYS.DBMS_STATS", line 40183
+ORA-06512: at "SYS.DBMS_STATS", line 40732
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_stats.gather_table_stats('ZCU', 'T'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Unable to analyze TABLE "ZCU"."T", insufficient privileges or does not exist
+ORA-06512: at "SYS.DBMS_STATS", line 40751
+ORA-06512: at "SYS.DBMS_STATS", line 40024
+ORA-06512: at "SYS.DBMS_STATS", line 40183
+ORA-06512: at "SYS.DBMS_STATS", line 40732
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.gather_table_stats('ZCU', 'NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Unable to analyze TABLE "ZCU"."NOPE", insufficient privileges or does not exist
+ORA-06512: at "SYS.DBMS_STATS", line 40751
+ORA-06512: at "SYS.DBMS_STATS", line 40024
+ORA-06512: at "SYS.DBMS_STATS", line 40183
+ORA-06512: at "SYS.DBMS_STATS", line 40732
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.gather_schema_stats('NOBODY'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Schema "NOBODY" does not exist or insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 42210
+ORA-06512: at "SYS.DBMS_STATS", line 42165
+ORA-06512: at "SYS.DBMS_STATS", line 9404
+ORA-06512: at "SYS.DBMS_STATS", line 42048
+ORA-06512: at "SYS.DBMS_STATS", line 42196
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.gather_schema_stats('SYS'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Insufficient privileges to analyze an object in Schema
+ORA-06512: at "SYS.DBMS_STATS", line 42210
+ORA-06512: at "SYS.DBMS_STATS", line 42165
+ORA-06512: at "SYS.DBMS_STATS", line 41983
+ORA-06512: at "SYS.DBMS_STATS", line 41163
+ORA-06512: at "SYS.DBMS_STATS", line 41930
+ORA-06512: at "SYS.DBMS_STATS", line 42115
+ORA-06512: at "SYS.DBMS_STATS", line 42196
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_stats.unlock_table_stats('ZCU', 'T'); END;
+
+*
+ERROR at line 1:
+ORA-20000: TABLE "ZCU"."T" does not exist or insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 47278
+ORA-06512: at "SYS.DBMS_STATS", line 46990
+ORA-06512: at "SYS.DBMS_STATS", line 47022
+ORA-06512: at "SYS.DBMS_STATS", line 47270
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_table_prefs('ZCU', 'T', 'STALE_PERCENT', '10'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Unable to set statistics preferences for table ZCU.T: does not exist or insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 52965
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_schema_prefs('ZCU', 'STALE_PERCENT', '10'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 53532
+ORA-06512: at "SYS.DBMS_STATS", line 10348
+ORA-06512: at "SYS.DBMS_STATS", line 53474
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_database_prefs('STALE_PERCENT', '10'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 53858
+ORA-06512: at "SYS.DBMS_STATS", line 10348
+ORA-06512: at "SYS.DBMS_STATS", line 53788
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_stats.gather_fixed_objects_stats; END;
+
+*
+ERROR at line 1:
+ORA-20000: Insufficient privileges to analyze an object in Fixed Ob
+ORA-06512: at "SYS.DBMS_STATS", line 43554
+ORA-06512: at "SYS.DBMS_STATS", line 43533
+ORA-06512: at "SYS.DBMS_STATS", line 41983
+ORA-06512: at "SYS.DBMS_STATS", line 41163
+ORA-06512: at "SYS.DBMS_STATS", line 41852
+ORA-06512: at "SYS.DBMS_STATS", line 43511
+ORA-06512: at "SYS.DBMS_STATS", line 43547
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_stats.gather_table_stats('ZCU', 'NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Unable to analyze TABLE "ZCU"."NOPE", insufficient privileges or does not exist
+ORA-06512: at "SYS.DBMS_STATS", line 40751
+ORA-06512: at "SYS.DBMS_STATS", line 40024
+ORA-06512: at "SYS.DBMS_STATS", line 40183
+ORA-06512: at "SYS.DBMS_STATS", line 40732
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.gather_table_stats('ZCU', 'T'); END;
+
+*
+ERROR at line 1:
+ORA-20005: object statistics are locked (stattype = ALL)
+ORA-06512: at "SYS.DBMS_STATS", line 40751
+ORA-06512: at "SYS.DBMS_STATS", line 40035
+ORA-06512: at "SYS.DBMS_STATS", line 9393
+ORA-06512: at "SYS.DBMS_STATS", line 10317
+ORA-06512: at "SYS.DBMS_STATS", line 39324
+ORA-06512: at "SYS.DBMS_STATS", line 40183
+ORA-06512: at "SYS.DBMS_STATS", line 40732
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_stats.gather_table_stats('SYS', 'DUAL'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Unable to analyze TABLE "SYS"."DUAL", insufficient privileges or does not exist
+ORA-06512: at "SYS.DBMS_STATS", line 40751
+ORA-06512: at "SYS.DBMS_STATS", line 40024
+ORA-06512: at "SYS.DBMS_STATS", line 40183
+ORA-06512: at "SYS.DBMS_STATS", line 40732
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.gather_dictionary_stats; END;
+
+*
+ERROR at line 1:
+ORA-20000: Insufficient privileges to analyze an object in Dictionary Schema
+ORA-06512: at "SYS.DBMS_STATS", line 46587
+ORA-06512: at "SYS.DBMS_STATS", line 46544
+ORA-06512: at "SYS.DBMS_STATS", line 41983
+ORA-06512: at "SYS.DBMS_STATS", line 41163
+ORA-06512: at "SYS.DBMS_STATS", line 41876
+ORA-06512: at "SYS.DBMS_STATS", line 46477
+ORA-06512: at "SYS.DBMS_STATS", line 46574
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.gather_system_stats('NOWORKLOAD'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Unable to gather system statistics : insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 46308
+ORA-06512: at "SYS.DBMS_STATS", line 46201
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_global_prefs('STALE_PERCENT', '10'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 10370
+ORA-06512: at "SYS.DBMS_STATS", line 52375
+ORA-06512: at "SYS.DBMS_STATS", line 52737
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.lock_table_stats('ZCU', 'NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-20000: TABLE "ZCU"."NOPE" does not exist or insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 47116
+ORA-06512: at "SYS.DBMS_STATS", line 46990
+ORA-06512: at "SYS.DBMS_STATS", line 47022
+ORA-06512: at "SYS.DBMS_STATS", line 47107
+ORA-06512: at line 1
+
+
+
+User dropped.
+
+
+User dropped.
+
+
+User dropped.
+

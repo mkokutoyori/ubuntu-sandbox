@@ -6,6 +6,9 @@
 
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
+import { findUserType } from '../functions/TypeElements';
+import { ColumnLayout } from '../nested/ColumnLayout';
+import { dataLengthOf } from './dba_tab_columns';
 import { registerView } from './registry';
 
 const LOB_TYPES = new Set(['CLOB', 'NCLOB', 'BLOB', 'BFILE']);
@@ -15,22 +18,25 @@ const padded = (value: number, width: number): string => String(value).padStart(
 registerView({
   name: 'DBA_LOBS',
   comment: 'LOB columns',
-  query({ storage, catalog }) {
+  query({ storage, catalog, instance }) {
     const rows: (string | number | null)[][] = [];
+    const layout = new ColumnLayout(instance.types, dataLengthOf);
     for (const t of storage.getAllTables()) {
-      t.columns.forEach((c, position) => {
-        const typeName = (c.dataType.name ?? '').toUpperCase();
-        if (!LOB_TYPES.has(typeName)) return;
-        const suffix = `${padded(catalog.objectIdOf(t.schema, t.name) ?? 0, 10)}C${padded(position + 1, 5)}$$`;
+      for (const place of layout.of(t)) {
+        const typeName = place.dataType.name.toUpperCase();
+        const user = place.typeOwner === null ? undefined : findUserType(instance.types, `${place.typeOwner}.${typeName}`, t.schema);
+        const largeVarray = user?.form === 'collection' && user.type.collType === 'VARRAY' && layout.isLargeVarray(user.type);
+        if (!LOB_TYPES.has(typeName) && !largeVarray) continue;
+        const suffix = `${padded(catalog.objectIdOf(t.schema, t.name) ?? 0, 10)}C${padded(place.internalId, 5)}$$`;
         rows.push([
-          t.schema, t.name, c.name,
+          t.schema, t.name, place.item,
           `SYS_LOB${suffix}`, t.tablespace ?? 'USERS', `SYS_IL${suffix}`,
           8192, null, null, null,
           'NO', 'YES', 'NO', 'NO', 'NO',
           'YES', typeName === 'CLOB' || typeName === 'NCLOB' ? 'ENDIAN NEUTRAL' : 'NOT APPLICABLE',
           'NO', (t.tablespace ?? 'USERS').toUpperCase() === 'SYSTEM' ? 'NO' : 'YES', 'YES', 'DEFAULT', null, 'NO', 4000,
         ]);
-      });
+      }
     }
     return queryResult(
       [

@@ -1,0 +1,70 @@
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.update_plan_directive('PZ', 'G1', new_pq_timeout_action => 'BAD'); END;
+
+*
+ERROR at line 1:
+ORA-29355: NULL or invalid PQ_TIMEOUT_ACTION argument specified
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 817
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2642
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PZ', 'G1', new_parallel_stmt_critical => 'BAD'); END;
+
+*
+ERROR at line 1:
+ORA-29355: NULL or invalid PARALLEL_STMT_CRITICAL argument specified
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 796
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2666
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PZ', 'G1', new_pq_timeout_action => 'CANCEL'); END;
+
+*
+ERROR at line 1:
+ORA-56751: PQ_TIMEOUT_ACTION is set without a corresponding PARALLEL_QUEUE_TIMEOUT directive
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 79
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2647
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+UTILIZATION_LIMIT MAX_UTILIZATION_LIMIT PARALLEL_STM PQ_TIM SWITC SWITC
+----------------- --------------------- ------------ ------ ----- -----
+               50                    50 QUEUE        CANCEL TRUE  FALSE
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+

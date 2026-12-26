@@ -1,0 +1,391 @@
+
+User created.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager_privs.grant_switch_consumer_group('ZCU', 'NOSUCH', false); END;
+
+*
+ERROR at line 1:
+ORA-29368: consumer group NOSUCH does not exist
+ORA-06512: at "SYS.DBMS_RMIN", line 36
+ORA-06512: at "SYS.DBMS_RMIN", line 85
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER_PRIVS", line 96
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager_privs.grant_switch_consumer_group('NOBODY', 'GA', false); END;
+
+*
+ERROR at line 1:
+ORA-29393: user NOBODY does not exist or is not logged on
+ORA-06512: at "SYS.DBMS_RMIN", line 36
+ORA-06512: at "SYS.DBMS_RMIN", line 85
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER_PRIVS", line 96
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager_privs.grant_switch_consumer_group('ZCU', 'OTHER_GROUPS', false); END;
+
+*
+ERROR at line 1:
+ORA-29397: cannot grant/revoke switch privilege for OTHER_GROUPS
+ORA-06512: at "SYS.DBMS_RMIN", line 36
+ORA-06512: at "SYS.DBMS_RMIN", line 85
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER_PRIVS", line 96
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+GRANTEE    GRANTED_GROUP            GRA INITIAL_GROUP
+---------- ------------------------ --- --------------
+ZCU        GA                       NO  NO
+ZCU        GB                       YES NO
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.set_initial_consumer_group('ZCV', 'GA'); END;
+
+*
+ERROR at line 1:
+ORA-29399: user ZCV does not have privilege to switch to consumer group GA
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 722
+ORA-06512: at "SYS.DBMS_RMIN", line 93
+ORA-06512: at "SYS.DBMS_RMIN", line 120
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 709
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.set_initial_consumer_group('ZCU', 'NOSUCH'); END;
+
+*
+ERROR at line 1:
+ORA-29368: consumer group NOSUCH does not exist
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 722
+ORA-06512: at "SYS.DBMS_RMIN", line 93
+ORA-06512: at "SYS.DBMS_RMIN", line 120
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 709
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.set_initial_consumer_group('NOBODY', 'GA'); END;
+
+*
+ERROR at line 1:
+ORA-29393: user NOBODY does not exist or is not logged on
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 722
+ORA-06512: at "SYS.DBMS_RMIN", line 93
+ORA-06512: at "SYS.DBMS_RMIN", line 120
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 709
+ORA-06512: at line 1
+
+
+
+USERNAME   INITIAL_RSRC_CONSUMER_GR
+---------- ------------------------
+ZCU        GA
+ZCV        DEFAULT_CONSUMER_GROUP
+
+
+GRANTEE    GRANTED_GROUP            GRA INITIAL_GROUP
+---------- ------------------------ --- --------------
+ZCU        GA                       NO  YES
+ZCU        GB                       YES NO
+
+
+PL/SQL procedure successfully completed.
+
+
+VALUE
+----------------------------------------
+PSIMPLE
+
+BEGIN dbms_resource_manager.switch_plan('NOSUCH'); END;
+
+*
+ERROR at line 1:
+ORA-32017: failure in updating SPFILE
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 789
+ORA-07452: specified resource manager plan does not exist in the data dictionary
+ORA-06512: at "SYS.DBMS_SQL", line 1721
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 783
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+VALUE
+----------------------------------------
+FORCE:PSIMPLE
+
+BEGIN dbms_resource_manager.switch_consumer_group_for_user('NOBODY', 'GA'); END;
+
+*
+ERROR at line 1:
+ORA-29393: user NOBODY does not exist or is not logged on
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 4493
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 4519
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 743
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.switch_consumer_group_for_user('ZCV', 'NOSUCH'); END;
+
+*
+ERROR at line 1:
+ORA-29393: user ZCV does not exist or is not logged on
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 4493
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 4519
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 743
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.switch_consumer_group_for_user('ZCV', 'GB'); END;
+
+*
+ERROR at line 1:
+ORA-29393: user ZCV does not exist or is not logged on
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 4493
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 4519
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 743
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.switch_consumer_group_for_sess(9999, 1, 'GB'); END;
+
+*
+ERROR at line 1:
+ORA-29394: session id 9999 and serial# 1 do not exist
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 4524
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 4547
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 756
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+OLD
+--------------------------------------------------------------------------------------------------------------------------------
+
+
+BEGIN dbms_session.switch_current_consumer_group('SYS_GROUP', :old, false); END;
+
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+ORA-06512: at "SYS.DBMS_SESSION", line 177
+ORA-06512: at line 1
+
+
+BEGIN dbms_session.switch_current_consumer_group('NOSUCH', :old, false); END;
+
+*
+ERROR at line 1:
+ORA-29368: consumer group NOSUCH does not exist
+ORA-06512: at "SYS.DBMS_SESSION", line 177
+ORA-06512: at line 1
+
+
+BEGIN dbms_session.switch_current_consumer_group('NOSUCH', :old, true); END;
+
+*
+ERROR at line 1:
+ORA-29368: consumer group NOSUCH does not exist
+ORA-06512: at "SYS.DBMS_SESSION", line 177
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager_privs.grant_switch_consumer_group('ZCV', 'GA', false); END;
+
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 36
+ORA-06512: at "SYS.DBMS_RMIN", line 85
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER_PRIVS", line 96
+ORA-06512: at line 1
+
+
+
+GRANTEE    GRANTED_GROUP            GRA INITIAL_GROUP
+---------- ------------------------ --- --------------
+ZCU        GA                       NO  YES
+ZCU        GB                       YES NO
+ZCV        GB                       NO  NO
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager_privs.revoke_switch_consumer_group('ZCU', 'GA'); END;
+
+*
+ERROR at line 1:
+ORA-01927: cannot REVOKE privileges you did not grant
+ORA-06512: at "SYS.DBMS_RMIN", line 36
+ORA-06512: at "SYS.DBMS_RMIN", line 85
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER_PRIVS", line 114
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager_privs.revoke_switch_consumer_group('ZCU', 'NOSUCH'); END;
+
+*
+ERROR at line 1:
+ORA-29368: consumer group NOSUCH does not exist
+ORA-06512: at "SYS.DBMS_RMIN", line 36
+ORA-06512: at "SYS.DBMS_RMIN", line 85
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER_PRIVS", line 114
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager_privs.revoke_switch_consumer_group('NOBODY', 'GB'); END;
+
+*
+ERROR at line 1:
+ORA-29393: user NOBODY does not exist or is not logged on
+ORA-06512: at "SYS.DBMS_RMIN", line 36
+ORA-06512: at "SYS.DBMS_RMIN", line 85
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER_PRIVS", line 114
+ORA-06512: at line 1
+
+
+
+GRANTEE    GRANTED_GROUP            GRA INITIAL_GROUP
+---------- ------------------------ --- --------------
+ZCU        GB                       YES NO
+ZCV        GB                       NO  NO
+
+
+USERNAME   INITIAL_RSRC_CONSUMER_GR
+---------- ------------------------
+ZCU        GA
+ZCV        DEFAULT_CONSUMER_GROUP
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager_privs.grant_system_privilege(grantee_name => 'NOBODY', admin_option => true); END;
+
+*
+ERROR at line 1:
+ORA-29393: user NOBODY does not exist or is not logged on
+ORA-06512: at "SYS.DBMS_RMIN", line 36
+ORA-06512: at "SYS.DBMS_RMIN", line 85
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER_PRIVS", line 46
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager_privs.grant_system_privilege(grantee_name => 'ZCV', privilege_name => 'CREATE SESSION', admin_option => true); END;
+
+*
+ERROR at line 1:
+ORA-29398: invalid privilege name specified
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 79
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER_PRIVS", line 14
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER_PRIVS", line 38
+ORA-06512: at line 1
+
+
+
+GRANTEE    PRIVILEGE                      ADM
+---------- ------------------------------ ---
+ZCU        ADMINISTER RESOURCE MANAGER    NO
+ZCV        ADMINISTER RESOURCE MANAGER    YES
+
+
+GRANTEE    PRIVILEGE                      ADM
+---------- ------------------------------ ---
+ZCU        ADMINISTER RESOURCE MANAGER    NO
+ZCU        CREATE SESSION                 NO
+ZCV        ADMINISTER RESOURCE MANAGER    YES
+ZCV        CREATE SESSION                 NO
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager_privs.grant_system_privilege(grantee_name => 'ZCV', admin_option => false); END;
+
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 36
+ORA-06512: at "SYS.DBMS_RMIN", line 85
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER_PRIVS", line 46
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager_privs.revoke_system_privilege('ZCU'); END;
+
+*
+ERROR at line 1:
+ORA-01952: system privileges not granted to 'ZCU'
+ORA-06512: at "SYS.DBMS_RMIN", line 36
+ORA-06512: at "SYS.DBMS_RMIN", line 85
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER_PRIVS", line 67
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager_privs.revoke_system_privilege('NOBODY'); END;
+
+*
+ERROR at line 1:
+ORA-29393: user NOBODY does not exist or is not logged on
+ORA-06512: at "SYS.DBMS_RMIN", line 36
+ORA-06512: at "SYS.DBMS_RMIN", line 85
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER_PRIVS", line 67
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+VALUE
+----------------------------------------
+
+
+
+User dropped.
+
+
+User dropped.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
