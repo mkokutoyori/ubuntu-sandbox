@@ -1,7 +1,7 @@
-import type { Expression, FunctionCallExpr, IdentifierExpr, SelectItem, SelectStatement } from '../../engine/parser/ASTNode';
+import type { CastExpr, Expression, FunctionCallExpr, IdentifierExpr, SelectItem, SelectStatement } from '../../engine/parser/ASTNode';
 import { ORACLE_ERRORS } from '../OracleConfig';
 
-export type LobTypeOf = (identifier: IdentifierExpr) => string | null;
+export type LobTypeOf = (expression: IdentifierExpr | FunctionCallExpr | CastExpr) => string | null;
 export type LobStarCheck = (qualifier: string | undefined) => string | null;
 
 export interface LobViolation {
@@ -19,12 +19,14 @@ export function lobTypeOfExpression(expression: Expression | undefined, typeOf: 
   if (expression === undefined) return null;
   if (expression.type === 'Identifier') return typeOf(expression);
   if (expression.type === 'ParenExpr') return lobTypeOfExpression(expression.expr, typeOf);
+  if (expression.type === 'CastExpr') return typeOf(expression);
   if (expression.type === 'FunctionCall' && NULL_PROPAGATING.has(expression.name.toUpperCase()) && expression.over === undefined) {
     for (const argument of expression.args) {
       const found = lobTypeOfExpression(argument, typeOf);
       if (found !== null) return found;
     }
   }
+  if (expression.type === 'FunctionCall') return typeOf(expression);
   return null;
 }
 
@@ -99,9 +101,9 @@ function firstSelectKey(items: readonly SelectItem[], typeOf: LobTypeOf, starTyp
   return null;
 }
 
-export function lobViolationOf(statement: SelectStatement, typeOf: LobTypeOf, starType: LobStarCheck): LobViolation | null {
+export function lobViolationOf(statement: SelectStatement, typeOf: LobTypeOf, starType: LobStarCheck, comparable = false): LobViolation | null {
   const joinConditions = (statement.joins ?? []).map(join => join.on);
-  const found = predicateViolation([statement.where, statement.having, joinConditions], typeOf)
+  const found = (comparable ? null : predicateViolation([statement.where, statement.having, joinConditions], typeOf))
     ?? aggregateViolation([statement.columns, statement.having, statement.orderBy], typeOf)
     ?? windowViolation(statement.columns, typeOf);
   if (found !== null) return found;
@@ -124,5 +126,5 @@ export function lobViolationOf(statement: SelectStatement, typeOf: LobTypeOf, st
     const hit = matching === undefined ? firstSelectKey(statement.columns, typeOf, starType) : selectItemKey(matching, typeOf, starType);
     if (hit !== null) return hit;
   }
-  return statement.setOp === undefined ? null : lobViolationOf(statement.setOp.right, typeOf, starType);
+  return statement.setOp === undefined ? null : lobViolationOf(statement.setOp.right, typeOf, starType, comparable);
 }

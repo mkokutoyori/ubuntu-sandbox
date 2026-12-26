@@ -1,4 +1,5 @@
 
+import { combinedElements, containsElement, includesElements, sameElements, withoutRepeats, type MultisetOperation } from '../functions/Multiset';
 import { asTypeInstance, type TypeInstance } from '../functions/TypeInstance';
 import { XML_METHODS, xmlMethod, xmlRoutine } from '../xml/XmlFunctions';
 import { blockCompilationMessage } from './blockCompilationMessage';
@@ -1547,7 +1548,7 @@ export class PlsqlInterpreter {
         return operand === null ? null : -Number(operand);
       }
       case 'binary': return this.evalBinary(e.op, e.left, e.right, scope);
-      case 'isnull': { const v = this.evalExpr(e.operand, scope); if (e.empty === true) return v instanceof PlsqlCollection && v.initialized ? (v.entries.size === 0) !== e.negated : null; const isn = v === null; return e.negated ? !isn : isn; }
+      case 'isnull': { const v = this.evalExpr(e.operand, scope); if (e.unique === true) return v instanceof PlsqlCollection && v.initialized ? (withoutRepeats(this.collectionValues(v), this.sameElement).length === v.count()) !== e.negated : null; if (e.empty === true) return v instanceof PlsqlCollection && v.initialized ? (v.entries.size === 0) !== e.negated : null; const isn = v === null; return e.negated ? !isn : isn; }
       case 'between': {
         const v = this.evalExpr(e.operand, scope);
         const lo = this.evalExpr(e.low, scope);
@@ -2005,7 +2006,7 @@ export class PlsqlInterpreter {
     if (delegated) return delegated;
     switch (up) {
       case 'CARDINALITY': { const c = ev(0); return h(c instanceof PlsqlCollection && c.initialized ? c.count() : null); }
-      case 'SET': { const c = ev(0); return h(c instanceof PlsqlCollection && c.initialized ? this.collectionLike(c, this.distinctValues(this.collectionValues(c))) : null); }
+      case 'SET': { const c = ev(0); return h(c instanceof PlsqlCollection && c.initialized ? this.collectionLike(c, withoutRepeats(this.collectionValues(c), this.sameElement)) : null); }
       case 'ROUND': {
         if (ev(0) instanceof Date) return { handled: false, value: null };
         return h(roundNumber(num(0), args.length > 1 ? num(1) : 0));
@@ -2103,8 +2104,8 @@ export class PlsqlInterpreter {
     }
     if (op.startsWith('MULTISET ') || op === 'MEMBER OF' || op === 'SUBMULTISET OF') return this.collectionOperation(op, l, r);
     if (l instanceof PlsqlCollection && r instanceof PlsqlCollection && (op === '=' || op === '<>' || op === '!=')) {
-      const same = this.multisetDifference(l, r).length === 0 && this.multisetDifference(r, l).length === 0;
-      return op === '=' ? same : !same;
+      const same = l.initialized && r.initialized ? sameElements(this.collectionValues(l), this.collectionValues(r), this.sameElement) : null;
+      return same === null || op === '=' ? same : !same;
     }
     if (['=', '<>', '!=', '<', '>', '<=', '>='].includes(op)) {
       if (l === null || r === null) return null;
@@ -2137,26 +2138,7 @@ export class PlsqlInterpreter {
     return c.sortedKeys().map(k => c.entries.get(k) ?? null);
   }
 
-  private sameElement(a: PlsqlValue, b: PlsqlValue): boolean {
-    return a === null || b === null ? a === b : this.cmp(a, b) === 0;
-  }
-
-  private multisetDifference(left: PlsqlCollection, right: PlsqlCollection): PlsqlValue[] {
-    const remaining = this.collectionValues(right);
-    const out: PlsqlValue[] = [];
-    for (const value of this.collectionValues(left)) {
-      const at = remaining.findIndex(other => this.sameElement(value, other));
-      if (at >= 0) remaining.splice(at, 1);
-      else out.push(value);
-    }
-    return out;
-  }
-
-  private distinctValues(values: PlsqlValue[]): PlsqlValue[] {
-    const out: PlsqlValue[] = [];
-    for (const value of values) if (!out.some(other => this.sameElement(value, other))) out.push(value);
-    return out;
-  }
+  private readonly sameElement = (a: PlsqlValue, b: PlsqlValue): boolean => (a === null || b === null ? a === b : this.cmp(a, b) === 0);
 
   private collectionLike(model: PlsqlCollection, values: PlsqlValue[]): PlsqlCollection {
     const out = new PlsqlCollection(model.typeName, model.form, model.limit, model.stringKeys);
@@ -2167,21 +2149,13 @@ export class PlsqlInterpreter {
   private collectionOperation(op: string, l: PlsqlValue, r: PlsqlValue): PlsqlValue {
     if (op === 'MEMBER OF') {
       if (l === null || !(r instanceof PlsqlCollection) || !r.initialized) return null;
-      return this.collectionValues(r).some(value => this.sameElement(l, value));
+      return containsElement(this.collectionValues(r), l, (left, right) => (left === null || right === null ? null : this.sameElement(left, right)));
     }
     if (!(l instanceof PlsqlCollection) || !(r instanceof PlsqlCollection) || !l.initialized || !r.initialized) return null;
-    if (op === 'SUBMULTISET OF') return this.multisetDifference(l, r).length === 0;
+    const [left, right] = [this.collectionValues(l), this.collectionValues(r)];
+    if (op === 'SUBMULTISET OF') return includesElements(right, left, this.sameElement);
     const [, kind, quantifier] = op.split(' ');
-    const left = this.collectionValues(l);
-    let result: PlsqlValue[];
-    if (kind === 'UNION') result = [...left, ...this.collectionValues(r)];
-    else if (kind === 'EXCEPT') result = this.multisetDifference(l, r);
-    else result = left.filter(value => !this.multisetDifference(this.collectionLike(l, [value]), r).length);
-    if (kind === 'INTERSECT' && quantifier !== 'DISTINCT') {
-      const available = this.collectionValues(r);
-      result = left.filter(value => { const at = available.findIndex(other => this.sameElement(value, other)); if (at < 0) return false; available.splice(at, 1); return true; });
-    }
-    return this.collectionLike(l, quantifier === 'DISTINCT' ? this.distinctValues(result) : result);
+    return this.collectionLike(l, combinedElements(kind as MultisetOperation, quantifier === 'DISTINCT', left, right, this.sameElement));
   }
 
   private cmp(a: PlsqlValue, b: PlsqlValue): number {

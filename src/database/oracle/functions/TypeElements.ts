@@ -20,6 +20,7 @@ export interface GivenElement {
 export interface ElementConversion {
   convert(value: CellValue, type: ElementType): CellValue;
   characterLength(value: CellValue): number;
+  shown(value: CellValue, type: ElementType): CellValue;
 }
 
 export type UserType = { readonly form: 'object'; readonly type: ObjectType } | { readonly form: 'collection'; readonly type: CollectionType };
@@ -59,13 +60,15 @@ export class TypeElements {
   private objectOf(type: ObjectType, given: readonly GivenElement[], constructorPosition?: number): CellValue {
     if (given.length !== type.attributes.length) throw oracleFailureAt(constructorPosition, ORACLE_ERRORS.ORA_02315);
     const values = given.map((element, index) => this.element(element, sizedType(type.attributes[index].typeName, type.attributes[index]), type.owner, ORACLE_ERRORS.ORA_01438));
-    return typeInstanceCell(new TypeInstance(type.owner, type.typeName, 'OBJECT', type.attributes.map(attribute => attribute.name), values));
+    return typeInstanceCell(new TypeInstance(type.owner, type.typeName, 'OBJECT', type.attributes.map(attribute => attribute.name), values,
+      values.map((value, index) => this.conversion.shown(value, sizedType(type.attributes[index].typeName, type.attributes[index])))));
   }
 
   private collectionOf(type: CollectionType, given: readonly GivenElement[], constructorPosition?: number): CellValue {
     if (type.collType === 'VARRAY' && type.upperBound !== null && given.length > type.upperBound) throw oracleFailureAt(constructorPosition, ORACLE_ERRORS.ORA_22909);
     const values = given.map(element => this.element(element, elementTypeOf(type), type.owner, ORACLE_ERRORS.ORA_22814));
-    return typeInstanceCell(new TypeInstance(type.owner, type.typeName, type.collType === 'VARRAY' ? 'VARRAY' : 'NESTED TABLE', this.attributesOf(type), values));
+    return typeInstanceCell(new TypeInstance(type.owner, type.typeName, type.collType === 'VARRAY' ? 'VARRAY' : 'NESTED TABLE', this.attributesOf(type), values,
+      values.map(value => this.conversion.shown(value, elementTypeOf(type)))));
   }
 
   private attributesOf(type: CollectionType): readonly string[] {

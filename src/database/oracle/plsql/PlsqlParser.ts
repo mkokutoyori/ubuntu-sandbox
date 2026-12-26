@@ -1037,6 +1037,7 @@ export class PlsqlParser {
       let negated = false;
       if (this.isKw('NOT')) { this.advance(); negated = true; }
       if (this.isKw('EMPTY')) { this.advance(); return { kind: 'isnull', operand: left, negated, empty: true, typedAt }; }
+      if (this.isKw('A') && this.isKw('SET', 1)) { this.advance(); this.advance(); return { kind: 'isnull', operand: left, negated, unique: true, typedAt }; }
       this.eatKw('NULL');
       return { kind: 'isnull', operand: left, negated, typedAt };
     }

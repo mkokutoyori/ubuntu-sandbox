@@ -23,7 +23,7 @@ type ExpressionForm =
   | { kind: 'call'; name: string; args: CallArg[]; at?: number }
   | { kind: 'unary'; op: string; operand: Expr }
   | { kind: 'binary'; op: string; left: Expr; right: Expr }
-  | { kind: 'isnull'; operand: Expr; negated: boolean; empty?: boolean }
+  | { kind: 'isnull'; operand: Expr; negated: boolean; empty?: boolean; unique?: boolean }
   | { kind: 'between'; operand: Expr; low: Expr; high: Expr; negated: boolean }
   | { kind: 'in'; operand: Expr; list: Expr[]; negated: boolean }
   | { kind: 'like'; operand: Expr; pattern: Expr; escape?: Expr; negated: boolean }

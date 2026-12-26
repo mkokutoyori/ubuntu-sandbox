@@ -204,7 +204,13 @@ export type Expression =
   | BinaryExpr | UnaryExpr
   | BetweenExpr | InExpr | LikeExpr | IsNullExpr | IsFloatingClassExpr | QuantifiedExpr | TupleExpr
   | FunctionCallExpr | CaseExpr | SubqueryExpr
-  | CastExpr | SequenceExpr | BindVariableExpr | ParenExpr;
+  | CastExpr | SequenceExpr | BindVariableExpr | ParenExpr | AttributeExpr;
+
+export interface AttributeExpr extends ASTNode {
+  type: 'AttributeExpr';
+  expr: Expression;
+  attribute: string;
+}
 
 // ── Type specifications ─────────────────────────────────────────────
 

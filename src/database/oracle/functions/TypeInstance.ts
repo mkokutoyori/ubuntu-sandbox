@@ -17,8 +17,15 @@ export class TypeInstance extends String {
     readonly kind: TypeInstanceKind,
     readonly attributeNames: readonly string[],
     readonly values: readonly unknown[],
+    readonly shownValues: readonly unknown[] = values,
+    readonly elementLength?: number,
   ) {
-    super(`${typeName}(${values.map(literalOf).join(', ')})`);
+    super(`${typeName}(${shownValues.map(literalOf).join(', ')})`);
+  }
+
+  holding(values: readonly unknown[]): TypeInstance {
+    const shown = values.map(value => this.shownValues[this.values.indexOf(value)] ?? value);
+    return new TypeInstance(this.owner, this.typeName, this.kind, this.attributeNames, values, shown);
   }
 }
 

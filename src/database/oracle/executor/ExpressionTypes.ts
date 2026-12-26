@@ -1,6 +1,6 @@
 import { INTERVAL_ARITHMETIC_PRECISION } from '../functions/intervalValue';
 import { oracleChar, oracleClob, oracleDate, oracleNumber, oracleVarchar2, parseOracleType, type ColumnDataType } from '../../engine/catalog/DataType';
-import type { CaseExpr, Expression, FunctionCallExpr, IdentifierExpr, LiteralExpr, SelectStatement } from '../../engine/parser/ASTNode';
+import type { AttributeExpr, CaseExpr, Expression, FunctionCallExpr, IdentifierExpr, LiteralExpr, SelectStatement } from '../../engine/parser/ASTNode';
 import { dateFormatLength } from '../functions/dateFormatModel';
 import { numberFormatLength } from '../functions/numberFormatModel';
 import { AGGREGATED_XML, XML_CALLS, XML_TYPED_CALLS } from '../xml/XmlFunctions';
@@ -12,6 +12,7 @@ export interface ExpressionTypeScope {
   columnType(identifier: IdentifierExpr): ColumnDataType | undefined;
   subqueryType(query: SelectStatement): ColumnDataType | undefined;
   constantValue(expr: Expression): { readonly value: unknown } | undefined;
+  attributeType?(attribute: AttributeExpr): ColumnDataType | undefined;
   storedFunctionReturnType?(name: string): string | undefined;
   readonly dateFormat: string;
   readonly timestampFormat: string;
@@ -250,6 +251,8 @@ class ExpressionTyper {
       case 'CastExpr':
         if (expr.validate !== undefined) return oracleNumber();
         return parseOracleType(expr.targetType.name, expr.targetType.precision, expr.targetType.scale, expr.targetType.lengthUnit);
+      case 'AttributeExpr':
+        return this.scope.attributeType?.(expr) ?? varchar2(MAX_VARCHAR2_BYTES);
       case 'SubqueryExpr':
         return this.scope.subqueryType(expr.query) ?? varchar2(MAX_VARCHAR2_BYTES);
       case 'FunctionCall':

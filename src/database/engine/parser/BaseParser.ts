@@ -3423,7 +3423,7 @@ export abstract class BaseParser {
       return { type: 'UnaryExpr', position: pos, operator: 'EXISTS', operand: { type: 'SubqueryExpr', position: pos, query } };
     }
 
-    let left = this.parseAddition();
+    let left = this.parseOperand();
     const pos = this.current().position;
 
     // IS [NOT] NULL
@@ -3435,9 +3435,19 @@ export abstract class BaseParser {
         while (['STRICT', 'LAX', 'WITH', 'WITHOUT', 'UNIQUE', 'KEYS', 'SCALARS', 'ARRAY', 'OBJECT', 'VALUE'].includes(this.current().value.toUpperCase()) && !this.check(TokenType.EOF)) this.advance();
         return { type: 'FunctionCall', position: pos, name: negated ? 'IS_NOT_JSON' : 'IS_JSON', args: [left] };
       }
+      if (this.checkIdentifierOrKeyword('A') && this.peekNext()?.value.toUpperCase() !== 'SET') throw this.error(MISSING_KEYWORD);
+      const collectionTest = this.matchWord('EMPTY') ? 'IS EMPTY' : this.checkIdentifierOrKeyword('A') && this.peekNext()?.value.toUpperCase() === 'SET' ? 'IS A SET' : undefined;
+      if (collectionTest !== undefined) {
+        if (collectionTest === 'IS A SET') { this.advance(); this.advance(); }
+        const test: Expression = { type: 'UnaryExpr', position: pos, operator: collectionTest, operand: left };
+        return negated ? { type: 'UnaryExpr', position: pos, operator: 'NOT', operand: test } : test;
+      }
       this.expectKeyword('NULL');
       return { type: 'IsNullExpr', position: pos, expr: left, negated };
     }
+
+    const membership = this.collectionCondition(left);
+    if (membership !== null) return membership;
 
     // [NOT] BETWEEN / IN / LIKE — only consume NOT when one of these
     // actually follows, so a trailing column constraint (… DEFAULT 0
@@ -3489,10 +3499,34 @@ export abstract class BaseParser {
         this.expect(TokenType.RPAREN);
         return { type: 'QuantifiedExpr', position: pos, expr: left, operator: op, quantifier, values };
       }
-      const right = this.parseAddition();
+      const right = this.parseOperand();
       left = { type: 'BinaryExpr', position: pos, operator: op, left, right };
     }
 
+    return left;
+  }
+
+  private collectionCondition(left: Expression): Expression | null {
+    const negated = this.checkKeyword('NOT');
+    const word = (negated ? this.peekNext() : this.current())?.value.toUpperCase();
+    if (word !== 'MEMBER' && word !== 'SUBMULTISET') return null;
+    const following = this.peekAt(negated ? 2 : 1);
+    if (following === undefined || (following.value.toUpperCase() !== 'OF' && following.type !== TokenType.IDENTIFIER)) return null;
+    if (negated) this.advance();
+    const position = this.advance().position;
+    this.matchWord('OF');
+    const condition: Expression = { type: 'BinaryExpr', position, operator: `${word} OF`, left, right: this.parseOperand() };
+    return negated ? { type: 'UnaryExpr', position, operator: 'NOT', operand: condition } : condition;
+  }
+
+  private parseOperand(): Expression {
+    let left = this.parseAddition();
+    while (this.checkIdentifierOrKeyword('MULTISET') && /^(?:UNION|INTERSECT|EXCEPT)$/i.test(this.peekNext()?.value ?? '')) {
+      const position = this.advance().position;
+      const operation = this.advance().value.toUpperCase();
+      const distinct = this.matchKeyword('DISTINCT') || (this.matchKeyword('ALL') && false);
+      left = { type: 'BinaryExpr', position, operator: `MULTISET ${operation} ${distinct ? 'DISTINCT' : 'ALL'}`, left, right: this.parseAddition() };
+    }
     return left;
   }
 
@@ -3538,7 +3572,17 @@ export abstract class BaseParser {
       const operand = this.parseUnary();
       return { type: 'UnaryExpr', position: pos, operator: op, operand };
     }
-    return this.parsePrimary();
+    return this.withAttributes(this.parsePrimary());
+  }
+
+  private withAttributes(operand: Expression): Expression {
+    let result = operand;
+    while (result.type === 'FunctionCall' || result.type === 'AttributeExpr' || (result.type === 'Identifier' && result.schema !== undefined && result.outerJoin !== true)) {
+      if (!this.check(TokenType.DOT) || this.peekAt(2)?.type === TokenType.LPAREN) break;
+      this.advance();
+      result = { type: 'AttributeExpr', position: operand.position, expr: result, attribute: this.wordOf(this.advance()).toUpperCase() };
+    }
+    return result;
   }
 
   protected intervalLiteral(position: import('../lexer/Token').SourcePosition, written: IntervalLiteralText): LiteralExpr {
@@ -3866,7 +3910,7 @@ export abstract class BaseParser {
             listaggOverflow = { truncate: true, indicator, withCount };
           }
         }
-        if (cleanName.toUpperCase() === 'JSON_ARRAYAGG' && this.checkKeyword('ORDER')) {
+        if (/^(?:JSON_ARRAYAGG|COLLECT)$/i.test(cleanName) && this.checkKeyword('ORDER')) {
           this.advance();
           this.expectKeyword('BY');
           inlineOrder = this.parseOrderByList();
