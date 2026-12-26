@@ -16,6 +16,12 @@ Quelqu'un a laissé une session d'administrateur ouverte sur le serveur. C'est v
 
 Trois gestes, dans l'esprit de ces attaques : les fichiers, puis les clichés, puis les copies du disque `D:`. Rien de tout cela n'a demandé un outil spécial.
 
+::: question
+Pourquoi avoir commencé par les fichiers et fini par les copies ? N'est-ce pas l'inverse de ce qu'on vient de dire ?
+:::
+
+Si, et un vrai attaquant aurait fait l'inverse, la nuit, sans bruit. Le résultat est le même pour nous : au moment où quelqu'un s'en aperçoit, les trois gestes sont faits. C'est ce qu'il faut retenir. On ne sera pas prévenu pendant, on sera prévenu **après**.
+
 ### Le cahier des charges
 
 Vous êtes le technicien. Le patron est derrière vous. Dans l'ordre :
@@ -87,6 +93,10 @@ Reste à savoir si l'intrus a laissé de quoi revenir. Sur la console du serveur
 
 Pas de service ajouté, pas de règle ouverte, pas de démarrage automatique, pas d'administrateur inconnu, pas de tâche étrangère. Au moindre doute, dans la vraie vie, on ne nettoie pas : on réinstalle Windows, puis on restaure les données. Un système dont on n'est pas sûr ne se répare pas, il se remplace. Et l'on change les mots de passe de tous les comptes qui ont ouvert une session sur la machine.
 
+::: info
+Notez ce que vous trouvez au fur et à mesure, avec l'heure : ce que vous avez vu, ce que vous avez fait. Dans deux heures, vous ne saurez plus dans quel ordre. Et l'assurance, la police et le patron vous poseront tous la même question.
+:::
+
 #### 5. Choisir la date
 
 La dernière copie du coffre est de la nuit, les dégâts sont du matin : elle est saine. Mais méfiez-vous : souvent, l'intrus était là depuis trois semaines. Ses fichiers à lui sont alors aussi dans les copies. On restaure donc les **données** de la dernière nuit, et le **système** d'une date antérieure à son arrivée. C'est pour cela qu'on garde plusieurs copies, et des journaux qui disent quand il est entré.
@@ -111,6 +121,12 @@ Puis la manœuvre du chapitre 36, à la lettre, avec son compte jetable :
 
 Les clients sont là, les droits sont ceux d'avant (la comparaison est muette), les partages pointent au bon endroit. Aucun `.perdu`, aucune lettre.
 
+::: question
+Et si la restauration avait échoué, là, maintenant ?
+:::
+
+Nous aurions recommencé avec la nuit d'avant. L'exemplaire resté dans le coffre n'a pas bougé : nous n'avons travaillé que sur une copie de la copie. Tant qu'on ne touche pas à l'original, on a droit à l'erreur.
+
 Avant toute autre chose, on se refait un filet, et l'on supprime le compte jetable :
 
 {{step:ch37-nouvelle-copie}}
@@ -132,6 +148,16 @@ Le rapport au patron tient en quatre lignes :
 > Ce matin, les fichiers de la comptabilité ont été détruits depuis une session d'administrateur restée ouverte. Le serveur a été isolé aussitôt. Les données ont été restaurées depuis la copie de la nuit : le travail de ce matin est à refaire, rien d'autre n'est perdu. Aucune rançon n'a été payée. À partir d'aujourd'hui, les sessions d'administrateur se ferment toutes seules.
 
 Si des données personnelles ont pu être lues ou emportées, il reste un devoir : prévenir la CNIL dans les soixante-douze heures, et porter plainte. Un cabinet comptable y est presque toujours obligé. Mieux vaut avoir écrit le numéro sur la feuille.
+
+### Le lendemain
+
+Une fois tout le monde au travail, on se remet à table, sans chercher de coupable, avec trois questions.
+
+**Qu'est-ce qui a marché ?** Le coffre, les journaux partis à temps, la feuille en papier. On garde.
+
+**Qu'est-ce qui a permis l'attaque ?** Une session ouverte sur le serveur. On ne travaille pas sur un serveur, on l'administre depuis son poste, puis on ferme. Un écran qui se verrouille tout seul après cinq minutes coûte un réglage.
+
+**Qu'est-ce qui nous a ralentis ?** Le mot de passe introuvable, le commutateur dont personne ne connaissait la prise. Une étiquette, une ligne de plus sur la feuille, et la prochaine fois ira plus vite.
 
 ### Et maintenant ?
 

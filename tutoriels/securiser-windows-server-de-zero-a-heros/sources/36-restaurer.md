@@ -4,6 +4,8 @@ Une sauvegarde jamais restaurée n'existe pas. C'est une croyance.
 
 Des entreprises très sérieuses l'ont découvert avec dix ans de copies parfaites : du mauvais dossier, chiffrées avec une clé perdue, ou illisibles depuis le changement de disque. Tous les voyants étaient verts. Aujourd'hui, nous allons casser des choses exprès, en commençant petit.
 
+Quatre pannes, de la plus banale à la plus grave : un fichier, un dossier, les réglages du système, puis le disque des copies lui-même. À chaque fois, la même méthode : **casser, constater, choisir la copie, restaurer, vérifier**. La vérification compte autant que le reste. « Opération terminée » veut dire que la commande est contente, pas que le comptable l'est.
+
 ### Un fichier
 
 Le cas de tous les jours. Quelqu'un a cliqué où il ne fallait pas :
@@ -32,6 +34,10 @@ Regardez la réponse d'`icacls` : les droits du chapitre 7 sont revenus avec le 
 
 `-overwrite` décide de ce qui arrive quand un fichier du même nom existe déjà : `Overwrite` l'écrase, `Skip` le garde, et `CreateCopy`, la valeur par défaut, garde les deux.
 
+::: info
+La dernière ligne de `wbadmin` donne le chemin d'un journal, dans `C:\Windows\Logs\WindowsServerBackup`. Il liste chaque fichier restauré. Pour un seul fichier, cela prête à sourire ; pour dix mille, c'est là qu'on cherche les trois qui ont échoué.
+:::
+
 ### Un dossier entier
 
 Un cran au-dessus. Nous notons d'abord les droits du dossier, puis nous supprimons tout, pour de bon :
@@ -59,6 +65,8 @@ L'espace est limité : quand il est plein, les plus anciennes photos disparaisse
 ::: warning
 Un cliché n'est **pas** une sauvegarde. Il vit sur le disque qu'il photographie : si `C:` meurt, il meurt avec. Et une seule commande d'administrateur les supprime tous. Gardez-les pour les petites bêtises.
 :::
+
+Quand choisir quoi ? La photo pour une bêtise de l'heure, la copie du disque `D:` pour une bêtise de la veille, le coffre pour une catastrophe. Du plus rapide au plus sûr. On commence par le haut de la liste, et l'on descend tant que ça ne suffit pas.
 
 ### L'état du système
 
@@ -111,6 +119,14 @@ Puis on va la chercher depuis le serveur, en tapant le mot de passe du compte :
 Et on range. Le compte disparaît, et la copie sortie du coffre avec lui :
 
 {{step:ch36-ranger}}
+
+### Les pièges qui attendent
+
+Trois surprises gâchent la plupart des premières restaurations. Autant les connaître avant.
+
+- **On restaure trop.** Il manquait un fichier, on a remis tout le dossier, et le travail de la matinée des collègues est écrasé. On ne rend que ce qui manque.
+- **On restaure trop tard.** Le fichier abîmé il y a un mois est abîmé dans toutes les copies du mois. D'où l'intérêt d'en garder de très anciennes, même peu nombreuses.
+- **On n'a plus le droit de lire.** Un fichier remis à la main par un administrateur peut perdre ses droits, et l'on passe l'après-midi à répondre au téléphone. `wbadmin` les rend ; une copie ordinaire, non. Vérifiez avec `icacls`, et surtout avec le compte d'un utilisateur.
 
 ### Le chronomètre
 
