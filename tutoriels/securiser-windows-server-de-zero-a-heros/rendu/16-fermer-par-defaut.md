@@ -13,13 +13,13 @@ Le pare-feu Windows a trois jeux de réglages, appelés **profils**. Lequel s'ap
 - **Public** : tout le reste, par défaut.
 
 ```powershell
-PS C:\> Get-NetFirewallProfile | Format-Table Name,Enabled,DefaultInboundAction,DefaultOutboundAction
+PS C:\Users\Administrator> Get-NetFirewallProfile | Format-Table Name,Enabled,DefaultInboundAction,DefaultOutboundAction
 Name    Enabled DefaultInboundAction DefaultOutboundAction
 ----    ------- -------------------- ---------------------
 Domain  True    Allow                Allow
 Private True    Allow                Allow
 Public  True    Allow                Allow
-PS C:\> Get-NetConnectionProfile | Format-List InterfaceAlias,NetworkCategory
+PS C:\Users\Administrator> Get-NetConnectionProfile | Format-List InterfaceAlias,NetworkCategory
 InterfaceAlias  : Ethernet 0
 NetworkCategory : Public
 ```
@@ -45,9 +45,9 @@ Non. Le pare-feu Windows est un pare-feu **à états** : il se souvient des conv
 Avant de fermer, regardons qui a déjà un laissez-passer :
 
 ```powershell
-PS C:\> (Get-NetFirewallRule -Direction Inbound -Enabled True -Action Allow | Measure-Object).Count
+PS C:\Users\Administrator> (Get-NetFirewallRule -Direction Inbound -Enabled True -Action Allow | Measure-Object).Count
 28
-PS C:\> Get-NetFirewallRule -Direction Inbound -Enabled True -Action Allow | Where-Object Name -notlike "CoreNet*" | Format-Table Name,DisplayName
+PS C:\Users\Administrator> Get-NetFirewallRule -Direction Inbound -Enabled True -Action Allow | Where-Object Name -notlike "CoreNet*" | Format-Table Name,DisplayName
 Name                          DisplayName
 ----                          -----------
 FPS-SMB-In-TCP                File and Printer Sharing (SMB-In)
@@ -81,10 +81,10 @@ Ne fermez **jamais** un pare-feu à distance sans avoir vérifié que votre prop
 Reprenons le tableau du chapitre 15 et traduisons chaque ligne « garder, limiter » en règle. Le Bureau à distance est déjà limité aux bureaux depuis le chapitre 12. Pour SSH, une règle existe : il suffit de réduire sa portée. Pour WinRM en HTTPS et pour SMB, on en crée une :
 
 ```powershell
-PS C:\> Set-NetFirewallRule -Name OpenSSH-Server-In-TCP -RemoteAddress 192.168.10.0/24
-PS C:\> New-NetFirewallRule -Name Arpege-WinRM -DisplayName "Administration depuis PC-ADMIN" -Direction Inbound -Protocol TCP -LocalPort 5986 -RemoteAddress 192.168.10.10 -Action Allow | Out-Null
-PS C:\> New-NetFirewallRule -Name Arpege-SMB -DisplayName "Partages pour le cabinet" -Direction Inbound -Protocol TCP -LocalPort 445 -RemoteAddress 192.168.10.0/24,192.168.20.20 -Action Allow | Out-Null
-PS C:\> Get-NetFirewallRule -Direction Inbound -Enabled True -Action Allow | Where-Object Name -notlike "CoreNet*" | Format-Table Name
+PS C:\Users\Administrator> Set-NetFirewallRule -Name OpenSSH-Server-In-TCP -RemoteAddress 192.168.10.0/24
+PS C:\Users\Administrator> New-NetFirewallRule -Name Arpege-WinRM -DisplayName "Administration depuis PC-ADMIN" -Direction Inbound -Protocol TCP -LocalPort 5986 -RemoteAddress 192.168.10.10 -Action Allow | Out-Null
+PS C:\Users\Administrator> New-NetFirewallRule -Name Arpege-SMB -DisplayName "Partages pour le cabinet" -Direction Inbound -Protocol TCP -LocalPort 445 -RemoteAddress 192.168.10.0/24,192.168.20.20 -Action Allow | Out-Null
+PS C:\Users\Administrator> Get-NetFirewallRule -Direction Inbound -Enabled True -Action Allow | Where-Object Name -notlike "CoreNet*" | Format-Table Name
 Name
 ----
 FPS-SMB-In-TCP
@@ -109,8 +109,8 @@ Chaque règle répond à trois questions : quel port, depuis où, et pourquoi. L
 Nous y sommes. Une seule commande :
 
 ```powershell
-PS C:\> Set-NetFirewallProfile -Profile Domain,Private,Public -DefaultInboundAction Block
-PS C:\> Get-NetFirewallProfile | Format-Table Name,Enabled,DefaultInboundAction,DefaultOutboundAction
+PS C:\Users\Administrator> Set-NetFirewallProfile -Profile Domain,Private,Public -DefaultInboundAction Block
+PS C:\Users\Administrator> Get-NetFirewallProfile | Format-Table Name,Enabled,DefaultInboundAction,DefaultOutboundAction
 Name    Enabled DefaultInboundAction DefaultOutboundAction
 ----    ------- -------------------- ---------------------
 Domain  True    Block                Allow
@@ -122,7 +122,7 @@ Public  True    Block                Allow
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 13:06 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:07 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 999 filtered tcp ports (no-response)
@@ -139,7 +139,7 @@ Le 135 a disparu : aucune règle n'en parlait, l'action par défaut l'a jeté. M
 Quand un port reste ouvert malgré un pare-feu fermé, il y a forcément une règle qui l'autorise. Cherchons toutes celles qui parlent du 445 :
 
 ```powershell
-PS C:\> Get-NetFirewallPortFilter | Where-Object LocalPort -eq 445 | Get-NetFirewallRule | Where-Object Direction -eq Inbound | Format-Table Name,DisplayGroup,Enabled
+PS C:\Users\Administrator> Get-NetFirewallPortFilter | Where-Object LocalPort -eq 445 | Get-NetFirewallRule | Where-Object Direction -eq Inbound | Format-Table Name,DisplayGroup,Enabled
 Name           DisplayGroup             Enabled
 ----           ------------             -------
 FPS-SMB-In-TCP File and Printer Sharing    True
@@ -151,8 +151,8 @@ Il y a la nôtre, `Arpege-SMB`, limitée aux bureaux et à la sauvegarde. Et il 
 C'est la leçon du chapitre. **Une règle d'autorisation trop large annule une règle d'autorisation étroite**, car il suffit d'une seule pour entrer. Nous désactivons le groupe entier ; notre règle, elle, suffit au cabinet :
 
 ```powershell
-PS C:\> Disable-NetFirewallRule -DisplayGroup "File and Printer Sharing"
-PS C:\> Get-NetFirewallRule -Direction Inbound -Enabled True -Action Allow | Where-Object Name -notlike "CoreNet*" | Format-Table Name
+PS C:\Users\Administrator> Disable-NetFirewallRule -DisplayGroup "File and Printer Sharing"
+PS C:\Users\Administrator> Get-NetFirewallRule -Direction Inbound -Enabled True -Action Allow | Where-Object Name -notlike "CoreNet*" | Format-Table Name
 Name
 ----
 RemoteDesktop-UserMode-In-TCP
@@ -167,7 +167,7 @@ Le pirate revient :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 13:06 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:07 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 1000 scanned ports on 192.168.20.10 are in ignored states.
@@ -211,9 +211,9 @@ Les fichiers et le Bureau à distance, oui ; l'administration par WinRM, non. Ch
 Nos trois règles de blocage des chapitres 12 à 14 ne servent plus. L'action par défaut fait leur travail, et mieux. Il faut les retirer : une règle devenue inutile embrouille le prochain qui lira la liste, et une règle qui bloque l'emporte sur toutes les autres, y compris sur celles que vous écrirez plus tard. Les règles WinRM en HTTP partent avec elles. Puis relisons ce qui reste, port par port :
 
 ```powershell
-PS C:\> Remove-NetFirewallRule -Name RDP-Hors-Cabinet,SSH-Hors-Cabinet,WinRM-Sauf-Admin
-PS C:\> Get-NetFirewallRule -DisplayGroup "Windows Remote Management" | Disable-NetFirewallRule
-PS C:\> Get-NetFirewallRule -Direction Inbound -Enabled True | Where-Object Name -notlike "CoreNet*" | ForEach-Object { [pscustomobject]@{ Regle = $_.Name; Port = ($_ | Get-NetFirewallPortFilter).LocalPort; Pour = ($_ | Get-NetFirewallAddressFilter).RemoteAddress } }
+PS C:\Users\Administrator> Remove-NetFirewallRule -Name RDP-Hors-Cabinet,SSH-Hors-Cabinet,WinRM-Sauf-Admin
+PS C:\Users\Administrator> Get-NetFirewallRule -DisplayGroup "Windows Remote Management" | Disable-NetFirewallRule
+PS C:\Users\Administrator> Get-NetFirewallRule -Direction Inbound -Enabled True | Where-Object Name -notlike "CoreNet*" | ForEach-Object { [pscustomobject]@{ Regle = $_.Name; Port = ($_ | Get-NetFirewallPortFilter).LocalPort; Pour = ($_ | Get-NetFirewallAddressFilter).RemoteAddress } }
 Regle                         Port Pour
 -----                         ---- ----
 RemoteDesktop-UserMode-In-TCP 3389 192.168.10.0/24
@@ -226,7 +226,7 @@ Quatre lignes. Voilà, en entier, qui peut entrer sur `SRV-ARPEGE`. Vous pourrie
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 22,135,445,3389,5985,5986 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 13:06 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:07 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -257,8 +257,8 @@ Ping statistics for 192.168.20.10:
 Le serveur va très bien. Le ping aussi était autorisé par le groupe que nous avons désactivé. Certains administrateurs laissent les choses ainsi, pour rester discrets. C'est un petit gain : un serveur qui répond sur le port 445 n'est pas vraiment caché. En échange, on perd l'outil le plus simple pour diagnostiquer une panne. Le bon compromis est de répondre **aux bureaux** :
 
 ```powershell
-PS C:\> Get-NetFirewallRule -Name FPS-ICMP4-ERQ-In | Set-NetFirewallRule -Enabled True -RemoteAddress 192.168.10.0/24
-PS C:\> Get-NetFirewallRule -Name FPS-ICMP4-ERQ-In | Format-List DisplayName,Enabled,Action
+PS C:\Users\Administrator> Get-NetFirewallRule -Name FPS-ICMP4-ERQ-In | Set-NetFirewallRule -Enabled True -RemoteAddress 192.168.10.0/24
+PS C:\Users\Administrator> Get-NetFirewallRule -Name FPS-ICMP4-ERQ-In | Format-List DisplayName,Enabled,Action
 DisplayName : File and Printer Sharing (Echo Request - ICMPv4-In)
 Enabled     : True
 Action      : Allow
@@ -293,8 +293,8 @@ PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
 Un portier qui refuse du monde sans rien noter ne vous apprend rien. Par défaut, le pare-feu Windows ne note rien. Demandons-lui d'écrire chaque paquet jeté, dans un fichier assez grand (16 Mo au lieu de 4) :
 
 ```powershell
-PS C:\> Set-NetFirewallProfile -Profile Domain,Private,Public -LogBlocked True -LogMaxSizeKilobytes 16384
-PS C:\> Get-NetFirewallProfile -Profile Public | Format-List LogFileName,LogAllowed,LogBlocked,LogMaxSizeKilobytes
+PS C:\Users\Administrator> Set-NetFirewallProfile -Profile Domain,Private,Public -LogBlocked True -LogMaxSizeKilobytes 16384
+PS C:\Users\Administrator> Get-NetFirewallProfile -Profile Public | Format-List LogFileName,LogAllowed,LogBlocked,LogMaxSizeKilobytes
 LogFileName         : %windir%\system32\logfiles\firewall\pfirewall.log
 LogAllowed          : False
 LogBlocked          : True
@@ -305,7 +305,7 @@ Le pirate, qui s'obstine, frappe à quelques portes :
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 21,22,23,80,445,3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 13:07 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:07 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -324,21 +324,21 @@ ssh: connect to host 192.168.20.10 port 22: Connection timed out
 Et nous, nous lisons :
 
 ```powershell
-PS C:\> Get-Content C:\Windows\System32\LogFiles\Firewall\pfirewall.log -TotalCount 8
+PS C:\Users\Administrator> Get-Content C:\Windows\System32\LogFiles\Firewall\pfirewall.log -TotalCount 8
 #Version: 1.5
 #Software: Microsoft Windows Firewall
 #Time Format: Local
 #Fields: date time action protocol src-ip dst-ip src-port dst-port size tcpflags tcpsyn tcpack tcpwin icmptype icmpcode info path
 
-2026-12-26 13:07:01 DROP TCP 203.0.113.66 192.168.20.10 41456 21 60 S 2181168566 0 65535 - - - RECEIVE
-2026-12-26 13:07:01 DROP TCP 203.0.113.66 192.168.20.10 35864 22 60 S 1779474491 0 65535 - - - RECEIVE
-2026-12-26 13:07:01 DROP TCP 203.0.113.66 192.168.20.10 55478 23 60 S 315186139 0 65535 - - - RECEIVE
+2026-12-21 10:07:49 DROP TCP 203.0.113.66 192.168.20.10 39844 21 60 S 140691441 0 65535 - - - RECEIVE
+2026-12-21 10:07:49 DROP TCP 203.0.113.66 192.168.20.10 53228 22 60 S 927016396 0 65535 - - - RECEIVE
+2026-12-21 10:07:49 DROP TCP 203.0.113.66 192.168.20.10 43116 23 60 S 3891693924 0 65535 - - - RECEIVE
 ```
 
 La ligne `#Fields` donne le sens des colonnes : la date, l'heure, l'action (`DROP`, « jeté »), le protocole, l'adresse source, l'adresse de destination, puis les ports source et destination. Tout à droite, `RECEIVE` dit que le paquet arrivait. Un fichier de plusieurs milliers de lignes ne se lit pas à l'œil : on le résume. On découpe chaque ligne en mots, on garde l'adresse source et le port visé, et on compte :
 
 ```powershell
-PS C:\> Select-String -Path C:\Windows\System32\LogFiles\Firewall\pfirewall.log -Pattern "DROP" | ForEach-Object { $champs = -split $_.Line; [pscustomobject]@{ Source = $champs[4]; Port = $champs[7] } } | Group-Object Source,Port -NoElement
+PS C:\Users\Administrator> Select-String -Path C:\Windows\System32\LogFiles\Firewall\pfirewall.log -Pattern "DROP" | ForEach-Object { $champs = -split $_.Line; [pscustomobject]@{ Source = $champs[4]; Port = $champs[7] } } | Group-Object Source,Port -NoElement
 Count Name
 ----- ----
     2 203.0.113.66, 21
@@ -360,19 +360,19 @@ Et la sortie ? `DefaultOutboundAction` est resté à `Allow` : le serveur peut a
 Nous connaissons aujourd'hui l'état exact du serveur, et nous savons qu'il est bon. Dans six mois, nous ne nous en souviendrons plus. Prenons donc une **photographie** : la liste des ports ouverts et celle des règles actives, rangées dans un dossier réservé aux administrateurs :
 
 ```powershell
-PS C:\> New-Item -ItemType Directory C:\Administration | Out-Null
-PS C:\> icacls C:\Administration /inheritance:r /grant "Administrators:(OI)(CI)F" /grant "SYSTEM:(OI)(CI)F"
+PS C:\Users\Administrator> New-Item -ItemType Directory C:\Administration | Out-Null
+PS C:\Users\Administrator> icacls C:\Administration /inheritance:r /grant "Administrators:(OI)(CI)F" /grant "SYSTEM:(OI)(CI)F"
 processed file: C:\Administration
 Successfully processed 1 files; Failed processing 0 files
-PS C:\> Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique | Set-Content C:\Administration\ports.txt
-PS C:\> Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object | Set-Content C:\Administration\regles.txt
-PS C:\> Get-Content C:\Administration\ports.txt
+PS C:\Users\Administrator> Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique | Set-Content C:\Administration\ports.txt
+PS C:\Users\Administrator> Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object | Set-Content C:\Administration\regles.txt
+PS C:\Users\Administrator> Get-Content C:\Administration\ports.txt
 22
 135
 445
 3389
 5986
-PS C:\> (Get-Content C:\Administration\regles.txt).Count
+PS C:\Users\Administrator> (Get-Content C:\Administration\regles.txt).Count
 22
 ```
 

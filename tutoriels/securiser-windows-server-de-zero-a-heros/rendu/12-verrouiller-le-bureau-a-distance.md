@@ -10,11 +10,11 @@ Nous sommes sur `PC-PIRATE`, de l'autre côté du routeur. Au chapitre 1, `nmap`
 
 ```console
 user@pc-pirate:~$ nmap -sV -p 3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 11:24 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 08:26 UTC
 Note: Host seems down. If it is really up, but blocking our ping probes, try -Pn
 Nmap done: 1 IP address (0 hosts up) scanned in 0.05 seconds
 user@pc-pirate:~$ nmap -Pn -sV -p 3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 11:24 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 08:26 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 PORT     STATE SERVICE       VERSION
@@ -44,10 +44,10 @@ Et si on déplaçait le Bureau à distance sur un autre port ? Le pirate cherche
 C'est un conseil très répandu. Essayons-le. Le port se règle dans la valeur `PortNumber` que nous avons vue au chapitre précédent ; il faut aussi l'ouvrir dans la règle de pare-feu, puis relancer le service pour qu'il en tienne compte :
 
 ```powershell
-PS C:\> Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp" -Name PortNumber -Value 13389
-PS C:\> Get-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Get-NetFirewallPortFilter | Set-NetFirewallPortFilter -LocalPort 13389
-PS C:\> Restart-Service TermService -Force
-PS C:\> netstat -an | Select-String "3389.*LISTENING"
+PS C:\Users\Administrator> Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp" -Name PortNumber -Value 13389
+PS C:\Users\Administrator> Get-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Get-NetFirewallPortFilter | Set-NetFirewallPortFilter -LocalPort 13389
+PS C:\Users\Administrator> Restart-Service TermService -Force
+PS C:\Users\Administrator> netstat -an | Select-String "3389.*LISTENING"
   TCP    0.0.0.0:13389          0.0.0.0:0              LISTENING
   TCP    [::]:13389             [::]:0                 LISTENING
 ```
@@ -56,7 +56,7 @@ PS C:\> netstat -an | Select-String "3389.*LISTENING"
 
 ```console
 user@pc-pirate:~$ nmap -Pn -sV -p 3389,13000-14000 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 11:24 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 08:26 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 1001 filtered tcp ports (no-response)
@@ -73,10 +73,10 @@ Trouvé, et reconnu : `nmap` identifie le service à sa **réponse**, pas à son
 Remettons le port d'origine :
 
 ```powershell
-PS C:\> Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp" -Name PortNumber -Value 3389
-PS C:\> Get-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Get-NetFirewallPortFilter | Set-NetFirewallPortFilter -LocalPort 3389
-PS C:\> Restart-Service TermService -Force
-PS C:\> netstat -an | Select-String "3389.*LISTENING"
+PS C:\Users\Administrator> Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp" -Name PortNumber -Value 3389
+PS C:\Users\Administrator> Get-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Get-NetFirewallPortFilter | Set-NetFirewallPortFilter -LocalPort 3389
+PS C:\Users\Administrator> Restart-Service TermService -Force
+PS C:\Users\Administrator> netstat -an | Select-String "3389.*LISTENING"
   TCP    0.0.0.0:3389           0.0.0.0:0              LISTENING
   TCP    [::]:3389              [::]:0                 LISTENING
 ```
@@ -92,7 +92,7 @@ Aux débuts de RDP, le serveur ouvrait d'abord l'écran de connexion, puis deman
 La réponse s'appelle **NLA** (*Network Level Authentication*, « authentification au niveau du réseau »). Avec elle, le client doit prouver son identité **avant** que le serveur ne crée la moindre session. Pas d'identité valable, pas d'écran. Vérifions notre serveur :
 
 ```powershell
-PS C:\> Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp" | Format-List UserAuthentication,SecurityLayer
+PS C:\Users\Administrator> Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp" | Format-List UserAuthentication,SecurityLayer
 UserAuthentication : 1
 SecurityLayer      : 1
 ```
@@ -107,10 +107,10 @@ Que se passe-t-il pour un client qui refuse NLA ? Sous Linux, le client du Burea
 
 ```console
 user@pc-pirate:~$ xfreerdp /v:192.168.20.10 /u:adm-tech /p:Arpege2020 /cert:ignore /sec:tls
-[11:24:19:284] [62:63] [WARN][com.freerdp.core.nego] - Error: HYBRID_REQUIRED_BY_SERVER
-[11:24:19:284] [62:63] [ERROR][com.freerdp.core.nego] - Protocol Security Negotiation Failure
-[11:24:19:284] [62:63] [ERROR][com.freerdp.core] - rdp_client_connect:freerdp_set_last_error_ex ERRCONNECT_SECURITY_NEGO_CONNECT_FAILED [0x0002000C]
-[11:24:19:284] [62:63] [ERROR][com.freerdp.core.connection] - Error: protocol security negotiation or connection failure
+[08:26:23:353] [56:57] [WARN][com.freerdp.core.nego] - Error: HYBRID_REQUIRED_BY_SERVER
+[08:26:23:353] [56:57] [ERROR][com.freerdp.core.nego] - Protocol Security Negotiation Failure
+[08:26:23:353] [56:57] [ERROR][com.freerdp.core] - rdp_client_connect:freerdp_set_last_error_ex ERRCONNECT_SECURITY_NEGO_CONNECT_FAILED [0x0002000C]
+[08:26:23:353] [56:57] [ERROR][com.freerdp.core.connection] - Error: protocol security negotiation or connection failure
 ```
 
 `HYBRID_REQUIRED_BY_SERVER` : le serveur exige NLA (son nom technique est « sécurité hybride »), et raccroche. Aucun mot de passe n'a été échangé, aucune session n'a été créée.
@@ -121,18 +121,18 @@ Le pirate accepte donc NLA. Il connaît un nom de compte, `adm-tech`, et essaie 
 
 ```console
 user@pc-pirate:~$ xfreerdp /v:192.168.20.10 /u:adm-tech /p:Arpege2020 /cert:ignore +auth-only
-[11:24:19:284] [62:63] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
-[11:24:19:284] [62:63] [WARN][com.freerdp.core.nla] - SPNEGO received NTSTATUS: STATUS_LOGON_FAILURE [0xC000006D] from server
-[11:24:19:284] [62:63] [ERROR][com.freerdp.core] - nla_recv_pdu:freerdp_set_last_error_ex ERRCONNECT_LOGON_FAILURE [0x00020014]
-[11:24:19:284] [62:63] [ERROR][com.freerdp.core.rdp] - rdp_recv_callback: CONNECTION_STATE_NLA - nla_recv_pdu() fail
-[11:24:19:284] [62:63] [ERROR][com.freerdp.core.transport] - transport_check_fds: transport->ReceiveCallback() - -1
-[11:24:19:284] [62:63] [ERROR][com.freerdp.core] - Authentication only, exit status 1
+[08:26:23:353] [56:57] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
+[08:26:23:353] [56:57] [WARN][com.freerdp.core.nla] - SPNEGO received NTSTATUS: STATUS_LOGON_FAILURE [0xC000006D] from server
+[08:26:23:353] [56:57] [ERROR][com.freerdp.core] - nla_recv_pdu:freerdp_set_last_error_ex ERRCONNECT_LOGON_FAILURE [0x00020014]
+[08:26:23:353] [56:57] [ERROR][com.freerdp.core.rdp] - rdp_recv_callback: CONNECTION_STATE_NLA - nla_recv_pdu() fail
+[08:26:23:353] [56:57] [ERROR][com.freerdp.core.transport] - transport_check_fds: transport->ReceiveCallback() - -1
+[08:26:23:353] [56:57] [ERROR][com.freerdp.core] - Authentication only, exit status 1
 ```
 
 Refusé : `STATUS_LOGON_FAILURE`. Le chapitre 6 a servi à quelque chose. Et comme toujours, le serveur a noté :
 
 ```powershell
-PS C:\> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1).Message -split "`n" | Select-String 'Account Name|Logon Type|Failure Reason|Workstation Name|Source Network Address|Authentication Package'
+PS C:\Users\Administrator> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1).Message -split "`n" | Select-String 'Account Name|Logon Type|Failure Reason|Workstation Name|Source Network Address|Authentication Package'
 	Account Name:		SRV-ARPEGE$
 Logon Type:			3
 	Account Name:		adm-tech
@@ -165,9 +165,9 @@ ERRCONNECT_ACCOUNT_LOCKED_OUT
 Quatre échecs, puis `ERRCONNECT_ACCOUNT_LOCKED_OUT` : le compte est verrouillé. Même la dernière ligne, qui était pourtant la bonne, est refusée. C'est la stratégie du chapitre 6 qui a joué, cinq échecs en comptant celui de tout à l'heure :
 
 ```powershell
-PS C:\> net user adm-tech | Select-String "Account active"
+PS C:\Users\Administrator> net user adm-tech | Select-String "Account active"
 Account active               Locked
-PS C:\> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4740} -MaxEvents 1).Message -split "`n" | Select-String 'Account Name|Caller'
+PS C:\Users\Administrator> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4740} -MaxEvents 1).Message -split "`n" | Select-String 'Account Name|Caller'
 	Account Name:		SRV-ARPEGE$
 	Account Name:		adm-tech
 	Caller Computer Name:	pc-pirate
@@ -192,9 +192,9 @@ Il n'a rien fait, et il ne peut plus travailler. Le pirate n'est pas entré, mai
 Débloquons le compte depuis la console :
 
 ```powershell
-PS C:\> net user adm-tech /active:yes
+PS C:\Users\Administrator> net user adm-tech /active:yes
 The command completed successfully.
-PS C:\> net user adm-tech | Select-String "Account active"
+PS C:\Users\Administrator> net user adm-tech | Select-String "Account active"
 Account active               Yes
 ```
 
@@ -205,12 +205,12 @@ Le verrouillage est utile, mais il ne règle pas le vrai problème : quelqu'un, 
 Regardons la règle de pare-feu du Bureau à distance, et surtout **pour qui** elle est ouverte. `Get-NetFirewallAddressFilter` lit la partie « adresses » d'une règle :
 
 ```powershell
-PS C:\> Get-NetFirewallRule -DisplayGroup "Remote Desktop" | Format-Table Name,Enabled,Action
+PS C:\Users\Administrator> Get-NetFirewallRule -DisplayGroup "Remote Desktop" | Format-Table Name,Enabled,Action
 Name                          Enabled Action
 ----                          ------- ------
 RemoteDesktop-UserMode-In-TCP    True Allow
 RemoteDesktop-UserMode-In-UDP   False Allow
-PS C:\> Get-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Get-NetFirewallAddressFilter
+PS C:\Users\Administrator> Get-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Get-NetFirewallAddressFilter
 LocalAddress  : Any
 RemoteAddress : Any
 ```
@@ -218,8 +218,8 @@ RemoteAddress : Any
 `RemoteAddress : Any` : le monde entier. Or, au cabinet, seuls les postes du réseau `192.168.10.0/24` ont besoin du Bureau à distance. C'est ce qu'on appelle la **portée** (*scope*) d'une règle. Réduisons-la :
 
 ```powershell
-PS C:\> Get-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Get-NetFirewallAddressFilter | Set-NetFirewallAddressFilter -RemoteAddress 192.168.10.0/24
-PS C:\> Get-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Get-NetFirewallAddressFilter
+PS C:\Users\Administrator> Get-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Get-NetFirewallAddressFilter | Set-NetFirewallAddressFilter -RemoteAddress 192.168.10.0/24
+PS C:\Users\Administrator> Get-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Get-NetFirewallAddressFilter
 LocalAddress  : Any
 RemoteAddress : 192.168.10.0/24
 ```
@@ -228,7 +228,7 @@ Et vérifions, toujours, du point de vue de l'attaquant :
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 11:24 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 08:26 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 PORT     STATE SERVICE
@@ -246,7 +246,7 @@ Rappelez-vous le chapitre 4 : notre pare-feu a pour politique entrante par défa
 La bonne solution est de passer la politique par défaut à `Block`. C'est un gros changement, qui touche tous les services du serveur ; le chapitre 16 lui est consacré. En attendant, ajoutons une règle qui **bloque** le Bureau à distance pour toutes les adresses situées avant et après notre réseau :
 
 ```powershell
-PS C:\> New-NetFirewallRule -Name RDP-Hors-Cabinet -DisplayName "Bureau a distance hors du cabinet" -Direction Inbound -Protocol TCP -LocalPort 3389 -RemoteAddress 0.0.0.0-192.168.9.255,192.168.11.0-255.255.255.255 -Action Block | Format-List Name,Enabled,Action
+PS C:\Users\Administrator> New-NetFirewallRule -Name RDP-Hors-Cabinet -DisplayName "Bureau a distance hors du cabinet" -Direction Inbound -Protocol TCP -LocalPort 3389 -RemoteAddress 0.0.0.0-192.168.9.255,192.168.11.0-255.255.255.255 -Action Block | Format-List Name,Enabled,Action
 Name    : RDP-Hors-Cabinet
 Enabled : True
 Action  : Block
@@ -256,7 +256,7 @@ Dans le pare-feu Windows, une règle qui bloque l'emporte sur une règle qui aut
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 11:24 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 08:26 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -264,10 +264,10 @@ PORT     STATE    SERVICE
 
 Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
 user@pc-pirate:~$ xfreerdp /v:192.168.20.10 /u:adm-tech /p:peu-importe /cert:ignore +auth-only
-[11:24:20:738] [62:63] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
-[11:24:20:738] [62:63] [ERROR][com.freerdp.core] - freerdp_tcp_connect:freerdp_set_last_error_ex ERRCONNECT_CONNECT_FAILED [0x00020006]
-[11:24:20:738] [62:63] [ERROR][com.freerdp.core] - failed to connect to 192.168.20.10
-[11:24:20:738] [62:63] [ERROR][com.freerdp.core] - Authentication only, exit status 1
+[08:26:24:756] [56:57] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
+[08:26:24:757] [56:57] [ERROR][com.freerdp.core] - freerdp_tcp_connect:freerdp_set_last_error_ex ERRCONNECT_CONNECT_FAILED [0x00020006]
+[08:26:24:757] [56:57] [ERROR][com.freerdp.core] - failed to connect to 192.168.20.10
+[08:26:24:757] [56:57] [ERROR][com.freerdp.core] - Authentication only, exit status 1
 ```
 
 `filtered` : cette fois, le port 3389 se tait comme les autres. Il n'atteint plus le service, donc il ne peut plus ni deviner un mot de passe, ni verrouiller un compte, ni exploiter une faille de RDP. Et le technicien, lui, entre toujours :
@@ -295,10 +295,10 @@ Et le technicien en déplacement ? Il ne doit **pas** être une raison de rouvri
 Il nous reste un problème du chapitre précédent : les sessions que personne ne ferme. Windows peut s'en charger, avec des limites de durée placées dans la clé des **stratégies** du Bureau à distance. Elles s'expriment en **millisecondes** :
 
 ```powershell
-PS C:\> New-Item "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services" -Force | Out-Null
-PS C:\> Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services" -Name MaxIdleTime -Value 1800000
-PS C:\> Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services" -Name MaxDisconnectionTime -Value 3600000
-PS C:\> Get-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services" | Format-List Max*
+PS C:\Users\Administrator> New-Item "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services" -Force | Out-Null
+PS C:\Users\Administrator> Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services" -Name MaxIdleTime -Value 1800000
+PS C:\Users\Administrator> Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services" -Name MaxDisconnectionTime -Value 3600000
+PS C:\Users\Administrator> Get-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services" | Format-List Max*
 MaxIdleTime          : 1800000
 MaxDisconnectionTime : 3600000
 ```
@@ -324,18 +324,18 @@ SRV-ARPEGE
 Une demi-heure passe :
 
 ```powershell
-PS C:\> quser
+PS C:\Users\Administrator> quser
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
->administrator         console             1  Active      none   12/26/2026 11:07 AM
- marie                                     2  Disc          32   12/26/2026 11:24 AM
+>administrator         console             1  Active      none   12/21/2026 8:10 AM
+ marie                                     2  Disc          32   12/21/2026 8:26 AM
 ```
 
 La session de Marie est `Disc` : le serveur l'a déconnectée. Son travail est encore là si elle revient. Elle ne revient pas ; une heure plus tard :
 
 ```powershell
-PS C:\> quser
+PS C:\Users\Administrator> quser
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
->administrator         console             1  Active      none   12/26/2026 11:07 AM
+>administrator         console             1  Active      none   12/21/2026 8:10 AM
 ```
 
 Plus de session, plus de jeton vivant. Quand Marie revient à son poste, son premier `hostname` part dans une fenêtre morte, qui se ferme ; le second répond depuis son propre poste :

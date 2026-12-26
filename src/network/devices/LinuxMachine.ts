@@ -4471,9 +4471,13 @@ export abstract class LinuxMachine extends EndHost
     socket.close();
   }
 
+  tnslsnrPid(): number | undefined {
+    return this.executor.processMgr.list({ comm: 'tnslsnr' })[0]?.pid;
+  }
+
   private bindTnsListener(): void {
     const stack = this.getTcpStack();
-    const identity = { pid: 2001, processName: 'tnslsnr' };
+    const identity = { pid: this.tnslsnrPid(), processName: 'tnslsnr' };
     for (const addr of ['0.0.0.0', '::']) {
       try {
         stack.listen(TNS_PORT, { onAccept: (socket) => this.acceptTnsConnection(socket), identity }, addr);

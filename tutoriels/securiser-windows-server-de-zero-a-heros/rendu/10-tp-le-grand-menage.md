@@ -114,7 +114,7 @@ Sophie lit le fichier des clients depuis le réseau, comme ses collègues :
 
 ```console
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'sophie%Un-bureau-pres-de-la-fenetre!' -c 'get clients.csv /tmp/clients.csv'
-getting file \clients.csv of size 94 as /tmp/clients.csv (940000.0 KiloBytes/sec) (average inf KiloBytes/sec)
+getting file \clients.csv of size 94 as /tmp/clients.csv (91.8 KiloBytes/sec) (average 91.8 KiloBytes/sec)
 root@srv-sauvegarde:~# cat /tmp/clients.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40

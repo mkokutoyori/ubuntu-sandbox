@@ -9,7 +9,7 @@ Dans ce chapitre, nous allons l'installer, nous y connecter, puis faire ce que l
 OpenSSH fait partie des *capacités* de Windows : des morceaux facultatifs que l'on ajoute au besoin. Demandons où nous en sommes, avec `-Online` pour désigner le Windows en marche :
 
 ```powershell
-PS C:\> Get-WindowsCapability -Online -Name OpenSSH*
+PS C:\Users\Administrator> Get-WindowsCapability -Online -Name OpenSSH*
 Name  : OpenSSH.Client~~~~0.0.1.0
 State : Installed
 
@@ -20,7 +20,7 @@ State : NotPresent
 Le **client** est là, le **serveur** non. C'est une bonne chose : ce qui n'est pas installé ne s'attaque pas. Ajoutons-le :
 
 ```powershell
-PS C:\> Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+PS C:\Users\Administrator> Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
 Path          :
 Online        : True
 RestartNeeded : False
@@ -29,14 +29,14 @@ RestartNeeded : False
 L'installation crée un service, `sshd` (le *d* final vient de *daemon*, le mot d'Unix pour « service »). Mais elle ne le démarre pas :
 
 ```powershell
-PS C:\> Get-Service sshd | Format-List Name,DisplayName,Status,StartType
+PS C:\Users\Administrator> Get-Service sshd | Format-List Name,DisplayName,Status,StartType
 Name        : sshd
 DisplayName : OpenSSH SSH Server
 Status      : Stopped
 StartType   : Manual
-PS C:\> Start-Service sshd
-PS C:\> Set-Service -Name sshd -StartupType Automatic
-PS C:\> Get-Service sshd | Format-List Name,DisplayName,Status,StartType
+PS C:\Users\Administrator> Start-Service sshd
+PS C:\Users\Administrator> Set-Service -Name sshd -StartupType Automatic
+PS C:\Users\Administrator> Get-Service sshd | Format-List Name,DisplayName,Status,StartType
 Name        : sshd
 DisplayName : OpenSSH SSH Server
 Status      : Running
@@ -50,13 +50,13 @@ StartType   : Automatic
 L'installation a aussi ouvert le pare-feu :
 
 ```powershell
-PS C:\> Get-NetFirewallRule -Name *ssh* | Format-List Name,DisplayName,Enabled,Direction,Action
+PS C:\Users\Administrator> Get-NetFirewallRule -Name *ssh* | Format-List Name,DisplayName,Enabled,Direction,Action
 Name        : OpenSSH-Server-In-TCP
 DisplayName : OpenSSH Server (sshd)
 Enabled     : True
 Direction   : Inbound
 Action      : Allow
-PS C:\> netstat -an | Select-String ":22 "
+PS C:\Users\Administrator> netstat -an | Select-String ":22 "
   TCP    0.0.0.0:22             0.0.0.0:0              LISTENING
   TCP    [::]:22                [::]:0                 LISTENING
 ```
@@ -68,7 +68,7 @@ Le port de SSH est le **22**. La règle ne précise aucune adresse : tout le mon
 Vous vous rappelez le chapitre 1 : tout ce qui traverse le réseau peut être intercepté. Avant de donner un mot de passe à un serveur, il faut donc être sûr que c'est le bon. Pour cela, chaque serveur SSH fabrique à son premier démarrage une **clé d'hôte**, sa carte d'identité. Elle est longue ; on en compare un résumé, l'**empreinte**. Lisons-la sur la console du serveur, là où personne ne peut nous mentir :
 
 ```powershell
-PS C:\> ssh-keygen -lf C:\ProgramData\ssh\ssh_host_ed25519_key.pub
+PS C:\Users\Administrator> ssh-keygen -lf C:\ProgramData\ssh\ssh_host_ed25519_key.pub
 256 SHA256:lrN22VuztBryyaB4O/R1cuPwIxBz/8JCAw4qKRpskA4 system@SRV-ARPEGE (ED25519)
 ```
 
@@ -133,18 +133,18 @@ Enter same passphrase again:
 Your identification has been saved in C:\Users\User/.ssh/id_ed25519
 Your public key has been saved in C:\Users\User/.ssh/id_ed25519.pub
 The key fingerprint is:
-SHA256:oEHRCGvT/kqETPrSTuo4I2LNqz1iRuCzBScfBlLfF3k user@PC-ADMIN
+SHA256:bSzGV8Pd0gxIoA01RdltKkHBE3+du6tvyYz9wNhai4s user@PC-ADMIN
 The key's randomart image is:
 +--[ED25519 256]--+
-| .o.o+  ..       |
-|.. =... ..E      |
-|. * + o ..       |
-|.B B o o         |
-|+ O =   S        |
-| * + .           |
-|o X . .          |
-|*@.= .           |
-|X=+o+            |
+|        ..+BB*.. |
+|         + o*o.==|
+|        . . +o++*|
+|       . o ....o.|
+|        S =  . . |
+|       . +   +  .|
+|            . X..|
+|           . = O.|
+|          E +o=oo|
 +----[SHA256]-----+
 ```
 
@@ -162,7 +162,7 @@ id_ed25519        444
 id_ed25519.pub     95
 known_hosts        95
 PS C:\Users\User> Get-Content C:\Users\User\.ssh\id_ed25519.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHBW0F3zN+E/Oo3EJO/+n5Ie0+V0MKLMlvU3XMwnzpoW user@PC-ADMIN
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIACUL1xf5eXc7J2KvQ/zkqN1bURD0Gx5VI3Sn1cTI3Gg user@PC-ADMIN
 ```
 
 Le fichier sans extension est la clé privée : on ne la copie pas, on ne l'envoie pas, on ne la montre pas. Le fichier `.pub` est la clé publique. C'est lui que nous allons porter sur le serveur, avec `scp`, la commande de copie de SSH :
@@ -177,7 +177,7 @@ id_ed25519.pub                               100%   95     0.1KB/s   00:00
 Regardons la configuration du serveur, `sshd_config`. `Select-String "^[^#]"` ne garde que les lignes qui ne commencent pas par un `#`, donc sans les commentaires :
 
 ```powershell
-PS C:\> Get-Content C:\ProgramData\ssh\sshd_config | Select-String "^[^#]"
+PS C:\Users\Administrator> Get-Content C:\ProgramData\ssh\sshd_config | Select-String "^[^#]"
 AuthorizedKeysFile	.ssh/authorized_keys
 Subsystem	sftp	sftp-server.exe
 Match Group administrators
@@ -193,9 +193,9 @@ Pourquoi cette différence ? Un programme malveillant lancé sans élévation pe
 Posons donc notre clé au bon endroit :
 
 ```powershell
-PS C:\> Copy-Item C:\Users\adm-tech\cle.pub C:\ProgramData\ssh\administrators_authorized_keys
-PS C:\> Remove-Item C:\Users\adm-tech\cle.pub
-PS C:\> icacls C:\ProgramData\ssh\administrators_authorized_keys
+PS C:\Users\Administrator> Copy-Item C:\Users\adm-tech\cle.pub C:\ProgramData\ssh\administrators_authorized_keys
+PS C:\Users\Administrator> Remove-Item C:\Users\adm-tech\cle.pub
+PS C:\Users\Administrator> icacls C:\ProgramData\ssh\administrators_authorized_keys
 C:\ProgramData\ssh\administrators_authorized_keys NT AUTHORITY\SYSTEM:(I)(F)
                                                   BUILTIN\Administrators:(I)(F)
                                                   NT AUTHORITY\Authenticated Users:(I)(RX)
@@ -206,10 +206,10 @@ Successfully processed 1 files; Failed processing 0 files
 Tout utilisateur connecté (`Authenticated Users`) peut lire ce fichier. Ce n'est pas une faille, puisqu'une clé publique n'est pas un secret. Mais inutile de révéler qui administre le serveur, et Microsoft recommande de réserver ce fichier aux administrateurs et au système. Avec les options du chapitre 7 :
 
 ```powershell
-PS C:\> icacls C:\ProgramData\ssh\administrators_authorized_keys /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"
+PS C:\Users\Administrator> icacls C:\ProgramData\ssh\administrators_authorized_keys /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"
 processed file: C:\ProgramData\ssh\administrators_authorized_keys
 Successfully processed 1 files; Failed processing 0 files
-PS C:\> icacls C:\ProgramData\ssh\administrators_authorized_keys
+PS C:\Users\Administrator> icacls C:\ProgramData\ssh\administrators_authorized_keys
 C:\ProgramData\ssh\administrators_authorized_keys BUILTIN\Administrators:(F)
                                                   NT AUTHORITY\SYSTEM:(F)
 
@@ -269,7 +269,7 @@ Identity added: C:\Users\User/.ssh/id_ed25519 (user@PC-ADMIN)
 
 ```powershell
 PS C:\Users\User> ssh-add -l
-256 SHA256:oEHRCGvT/kqETPrSTuo4I2LNqz1iRuCzBScfBlLfF3k user@PC-ADMIN (ED25519)
+256 SHA256:bSzGV8Pd0gxIoA01RdltKkHBE3+du6tvyYz9wNhai4s user@PC-ADMIN (ED25519)
 PS C:\Users\User> ssh adm-tech@192.168.20.10 hostname
 SRV-ARPEGE
 ```
@@ -289,12 +289,12 @@ Pour l'instant, la clé est seulement **possible** : le pirate peut toujours ess
 Dans le fichier d'origine, les réglages par défaut sont écrits en commentaire. `-replace` les remplace par les nôtres, et `` `n `` insère un retour à la ligne :
 
 ```powershell
-PS C:\> Copy-Item C:\ProgramData\ssh\sshd_config C:\ProgramData\ssh\sshd_config.avant
-PS C:\> $config = Get-Content C:\ProgramData\ssh\sshd_config
-PS C:\> $config = $config -replace '^#PasswordAuthentication yes','PasswordAuthentication no'
-PS C:\> $config = $config -replace '^#MaxAuthTries 6',"MaxAuthTries 3`nAllowGroups administrators"
-PS C:\> $config | Set-Content C:\ProgramData\ssh\sshd_config
-PS C:\> Get-Content C:\ProgramData\ssh\sshd_config | Select-String "^[^#]"
+PS C:\Users\Administrator> Copy-Item C:\ProgramData\ssh\sshd_config C:\ProgramData\ssh\sshd_config.avant
+PS C:\Users\Administrator> $config = Get-Content C:\ProgramData\ssh\sshd_config
+PS C:\Users\Administrator> $config = $config -replace '^#PasswordAuthentication yes','PasswordAuthentication no'
+PS C:\Users\Administrator> $config = $config -replace '^#MaxAuthTries 6',"MaxAuthTries 3`nAllowGroups administrators"
+PS C:\Users\Administrator> $config | Set-Content C:\ProgramData\ssh\sshd_config
+PS C:\Users\Administrator> Get-Content C:\ProgramData\ssh\sshd_config | Select-String "^[^#]"
 MaxAuthTries 3
 AllowGroups administrators
 AuthorizedKeysFile	.ssh/authorized_keys
@@ -311,9 +311,9 @@ Pourquoi ne pas simplement ajouter nos lignes à la fin ? Parce que le fichier s
 Une faute de frappe dans ce fichier, et `sshd` ne redémarre plus. L'option `-t` vérifie la configuration sans rien toucher ; pas de réponse, pas d'erreur :
 
 ```powershell
-PS C:\> C:\Windows\System32\OpenSSH\sshd.exe -t
-PS C:\> Restart-Service sshd
-PS C:\> Get-Service sshd
+PS C:\Users\Administrator> C:\Windows\System32\OpenSSH\sshd.exe -t
+PS C:\Users\Administrator> Restart-Service sshd
+PS C:\Users\Administrator> Get-Service sshd
 Status   Name               DisplayName
 ------   ----               -----------
 Running  sshd               OpenSSH SSH Server
@@ -330,7 +330,7 @@ SRV-ARPEGE
 
 ```console
 user@pc-pirate:~$ nmap -Pn -sV -p 22 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 12:57 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 09:59 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.00023s latency).
 PORT   STATE SERVICE VERSION
@@ -350,12 +350,12 @@ marie@192.168.20.10: Permission denied (publickey).
 SSH tient son propre journal, `OpenSSH/Operational` :
 
 ```powershell
-PS C:\> Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 30 | Where-Object Message -match "203.0.113.66|Accepted" | Select-Object -First 5 -ExpandProperty Message
-sshd: Connection closed by invalid user marie 203.0.113.66 port 42200 [preauth]
+PS C:\Users\Administrator> Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 30 | Where-Object Message -match "203.0.113.66|Accepted" | Select-Object -First 5 -ExpandProperty Message
+sshd: Connection closed by invalid user marie 203.0.113.66 port 50674 [preauth]
 sshd: User marie from 203.0.113.66 not allowed because none of user's groups are listed in AllowGroups
-sshd: Connection closed by authenticating user adm-tech 203.0.113.66 port 42186 [preauth]
-sshd: Connection closed by 203.0.113.66 port 42174
-sshd: Connection closed by 203.0.113.66 port 42164
+sshd: Connection closed by authenticating user adm-tech 203.0.113.66 port 50668 [preauth]
+sshd: Connection closed by 203.0.113.66 port 50664
+sshd: Connection closed by 203.0.113.66 port 50662
 ```
 
 La réponse faite au pirate est la même pour Marie et pour `adm-tech` ; la vraie raison n'est écrite que dans le journal. C'est voulu : on n'explique pas à un inconnu pourquoi il n'entre pas.
@@ -363,7 +363,7 @@ La réponse faite au pirate est la même pour Marie et pour `adm-tech` ; la vrai
 Reste qu'il **atteint** toujours le service. Même remède qu'au chapitre 12 :
 
 ```powershell
-PS C:\> New-NetFirewallRule -Name SSH-Hors-Cabinet -DisplayName "SSH hors du cabinet" -Direction Inbound -Protocol TCP -LocalPort 22 -RemoteAddress 0.0.0.0-192.168.9.255,192.168.11.0-255.255.255.255 -Action Block | Format-List Name,Enabled,Action
+PS C:\Users\Administrator> New-NetFirewallRule -Name SSH-Hors-Cabinet -DisplayName "SSH hors du cabinet" -Direction Inbound -Protocol TCP -LocalPort 22 -RemoteAddress 0.0.0.0-192.168.9.255,192.168.11.0-255.255.255.255 -Action Block | Format-List Name,Enabled,Action
 Name    : SSH-Hors-Cabinet
 Enabled : True
 Action  : Block
@@ -371,7 +371,7 @@ Action  : Block
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 22 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-26 12:57 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 09:59 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT   STATE    SERVICE
@@ -385,8 +385,8 @@ Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
 Dernier confort : SSH ouvre `cmd`, alors que nous travaillons en PowerShell. Le programme lancé à la connexion se choisit dans le registre, avec la valeur `DefaultShell` :
 
 ```powershell
-PS C:\> New-ItemProperty -Path HKLM:\SOFTWARE\OpenSSH -Name DefaultShell -Value C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -PropertyType String -Force | Out-Null
-PS C:\> Get-ItemProperty HKLM:\SOFTWARE\OpenSSH | Format-List DefaultShell
+PS C:\Users\Administrator> New-ItemProperty -Path HKLM:\SOFTWARE\OpenSSH -Name DefaultShell -Value C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -PropertyType String -Force | Out-Null
+PS C:\Users\Administrator> Get-ItemProperty HKLM:\SOFTWARE\OpenSSH | Format-List DefaultShell
 DefaultShell : C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
 ```
 
