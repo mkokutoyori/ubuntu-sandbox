@@ -1337,6 +1337,21 @@ index 000000000..c19ecdaaa
 +    expect(listed).toMatch(/^User\s+: Public$/m);
 +  });
 +});
+diff --git a/src/__tests__/unit/network-v2/probe-windows-server-ad-lab-gaps.test.ts b/src/__tests__/unit/network-v2/probe-windows-server-ad-lab-gaps.test.ts
+index 794108891..ed7edeb88 100644
+--- a/src/__tests__/unit/network-v2/probe-windows-server-ad-lab-gaps.test.ts
++++ b/src/__tests__/unit/network-v2/probe-windows-server-ad-lab-gaps.test.ts
+@@ -155,7 +155,9 @@ describe('Active Directory cmdlets evaluate what they accept', () => {
+     await run(ps1, 'New-ADGroup -Name GG-X -GroupScope Global');
+     await run(ps1, `New-ADUser -Name "Awa Compta" -SamAccountName awa -AccountPassword ${SAFE} -Enabled $true`);
+     await run(ps1, 'Add-ADGroupMember -Identity GG-X -Members awa');
+-    expect(await run(ps1, 'Get-ADGroupMember -Identity GG-X')).toMatch(/awa\s+Awa Compta/);
++    const members = await run(ps1, 'Get-ADGroupMember -Identity GG-X');
++    expect(members).toMatch(/^name +: Awa Compta$/m);
++    expect(members).toMatch(/^SamAccountName +: awa$/m);
+   });
+ 
+   it('Get-ADOrganizationalUnit -Filter and -SearchBase narrow the list', async () => {
 diff --git a/src/__tests__/unit/network-v2/scenario-windows-eventlog-structure-filtering.test.ts b/src/__tests__/unit/network-v2/scenario-windows-eventlog-structure-filtering.test.ts
 index 7558d518a..f742f61f4 100644
 --- a/src/__tests__/unit/network-v2/scenario-windows-eventlog-structure-filtering.test.ts
