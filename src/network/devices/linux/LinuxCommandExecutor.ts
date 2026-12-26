@@ -1508,6 +1508,10 @@ export class LinuxCommandExecutor {
     if (line.trim() !== '') this.shellMemory.commandNumber++;
   }
 
+  shellName(): string {
+    return spokenShellName(this.shellMemory.argumentZero);
+  }
+
   readTypedLine(typed: string): TypedLine {
     this.countTypedLine(typed);
     if (!this.shellMemory.keepsHistory) return { kind: 'run', line: typed, echo: '' };
@@ -1516,7 +1520,7 @@ export class LinuxCommandExecutor {
     const shopt = new Set((this.env.get('BASHOPTS') ?? '').split(':'));
     const outcome = this.liveShellOptions(this.buildEnvVars()).includes('histexpand')
       ? expandTypedCommand(typed, (text) => history.expand(text, { extendedGlob: shopt.has('extglob') })) : { kind: 'unchanged' as const, line: typed };
-    if (outcome.kind === 'error') return { kind: 'stop', output: `${spokenShellName(this.shellMemory.argumentZero)}: ${outcome.message}\n` };
+    if (outcome.kind === 'error') return { kind: 'stop', output: `${this.shellName()}: ${outcome.message}\n` };
     if (outcome.kind === 'print') {
       history.remember(outcome.line, host);
       return { kind: 'stop', output: `${outcome.line}\n` };
@@ -8732,7 +8736,7 @@ export class LinuxCommandExecutor {
     // is gone refuses to work (1) — both with the real tool's own wording
     // (docs/PRD-Pannes.md §F7.7). Only binaries the image really ships are
     // judged, so this can never fire for a name that was never on disk.
-    const missing = startedFrom === null ? checkCommandDependencies(this.vfs, cmd) : null;
+    const missing = startedFrom === null ? checkCommandDependencies(this.vfs, cmd, this.shellName()) : null;
     if (missing) return { output: missing.message, exitCode: missing.exitCode };
 
     const jobBuiltin = this.runJobBuiltin(cmd, args);

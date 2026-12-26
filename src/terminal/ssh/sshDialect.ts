@@ -1,7 +1,8 @@
 import type { TcpWireOutcome } from '@/network/tcp/types';
+import { GAI_NO_NAME } from '@/network/devices/NameResolution';
 
 export interface SshDialect {
-  unresolved(host: string, port: number, cause: string): string;
+  unresolved(host: string, port: number, cause?: string): string;
   refused(host: string, port: number): string;
   timedOut(host: string, port: number): string;
   unreachable(host: string, port: number): string;
@@ -9,7 +10,7 @@ export interface SshDialect {
 }
 
 export const OPENSSH_SSH: SshDialect = {
-  unresolved: (host, _port, cause) => `ssh: Could not resolve hostname ${host}: ${cause}`,
+  unresolved: (host, _port, cause = GAI_NO_NAME) => `ssh: Could not resolve hostname ${host}: ${cause}`,
   refused: (host, port) => `ssh: connect to host ${host} port ${port}: Connection refused`,
   timedOut: (host, port) => `ssh: connect to host ${host} port ${port}: Connection timed out`,
   unreachable: (host, port) => `ssh: connect to host ${host} port ${port}: Network is unreachable`,

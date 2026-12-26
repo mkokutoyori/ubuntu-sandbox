@@ -4618,11 +4618,11 @@ export abstract class LinuxMachine extends EndHost
   private registryDependencyFailure(
     cmd: LinuxCommand, name: string,
   ): { output: string; exitCode: number } | null {
-    const missing = checkCommandDependencies(this.executor.vfs, name, cmd.criticalFiles);
+    const missing = checkCommandDependencies(this.executor.vfs, name, this.executor.shellName(), cmd.criticalFiles);
     if (missing) return { output: missing.message, exitCode: missing.exitCode };
     if (cmd.binaryPath && !this.executor.vfs.exists(canonicalBinPath(cmd.binaryPath))) {
       return {
-        output: commandNotFoundMessage(name),
+        output: commandNotFoundMessage(this.executor.shellName(), name),
         exitCode: 127,
       };
     }
@@ -5675,7 +5675,7 @@ export abstract class LinuxMachine extends EndHost
     if (cmd && cmd.needsNetworkContext) {
       const tokenized = LinuxMachine.tokenizeArgsDetailed(noSudo);
       if (tokenized.unterminatedQuote) {
-        return 'bash: syntax error: unexpected end of file (unterminated quote)';
+        return `${this.executor.shellName()}: syntax error: unexpected end of file (unterminated quote)`;
       }
       const cmdArgs = tokenized.tokens.slice(1);
       // --help flag: return auto-generated help instead of running.
@@ -5751,7 +5751,7 @@ export abstract class LinuxMachine extends EndHost
         if (!match) return null;
         const tokenized = LinuxMachine.tokenizeArgsDetailed(noSudo);
         if (tokenized.unterminatedQuote) {
-          return 'bash: syntax error: unexpected end of file (unterminated quote)';
+          return `${this.executor.shellName()}: syntax error: unexpected end of file (unterminated quote)`;
         }
         // tokens: sshpass -p <pw> scp|sftp <...args>
         const password = tokenized.tokens[2];
@@ -5769,7 +5769,7 @@ export abstract class LinuxMachine extends EndHost
         // qui n'ont jamais posé de clé.
         const tokenized = LinuxMachine.tokenizeArgsDetailed(noSudo);
         if (tokenized.unterminatedQuote) {
-          return 'bash: syntax error: unexpected end of file (unterminated quote)';
+          return `${this.executor.shellName()}: syntax error: unexpected end of file (unterminated quote)`;
         }
         const result = await this.executor.runSshTransportAsync(
           firstCmd as 'scp' | 'sftp', tokenized.tokens.slice(1), '');

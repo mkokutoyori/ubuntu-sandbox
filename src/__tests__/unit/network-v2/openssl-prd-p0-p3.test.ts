@@ -641,18 +641,18 @@ describe('§P7 — s_client ouvre une vraie connexion', () => {
 
     const out = await client.executeCommand('openssl s_client -connect nulle-part.lab:443');
 
-    expect(out).toContain('Name or service not known\nconnect:errno=0');
+    expect(out).toContain('Temporary failure in name resolution\nconnect:errno=0');
   });
 
   it('un -connect malformé est refusé', async () => {
     const { client } = reseau();
     expect(await client.executeCommand('openssl s_client -connect nimportequoi'))
-      .toContain('Name or service not known\nconnect:errno=0');
+      .toContain('Temporary failure in name resolution\nconnect:errno=0');
   });
 
   it('`s_server` sans certificat échoue comme openssl, par le fichier par défaut absent', async () => {
     const { client } = reseau();
     const out = await client.executeCommand('openssl s_server -accept 4433');
-    expect(out).toContain('Can\'t open "server.pem" for reading');
+    expect(out).toContain('Could not open file or uri for loading server certificate private key from server.pem');
   });
 });
