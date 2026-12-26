@@ -33,12 +33,11 @@ const TIMESTAMP_ONLY_SLOTS = 9;
 const TIMESTAMP_WITH_ADDRESS_SLOTS = 4;
 const IP_OPTION_AREA_BYTES = 40;
 
-const OPTSTRING = 'h?4bRT:6F:N:aABc:CdDe:fi:I:l:Lm:M:nOp:qQ:rs:S:t:UvVw:W:';
+const OPTSTRING = 'h?4bRT:6F:N:aABc:dDfi:I:l:Lm:M:nOp:qQ:rs:S:t:UvVw:W:';
 
 const UNBUILDABLE: Readonly<Record<string, string>> = {
   a: 'an audible bell',
   A: 'an adaptive interval',
-  e: 'a chosen ICMP identifier',
   l: 'a preload of unanswered probes',
   m: 'SO_MARK',
   r: 'SO_DONTROUTE',
@@ -57,12 +56,8 @@ export const PING_USAGE = [
   '  -A                 use adaptive ping',
   '  -B                 sticky source address',
   '  -c <count>         stop after <count> replies',
-  '  -C                 call connect() syscall on socket creation',
   '  -D                 print timestamps',
   '  -d                 use SO_DEBUG socket option',
-  '  -e <identifier>    define identifier for ping session, default is random for',
-  '                     SOCK_RAW and kernel defined for SOCK_DGRAM',
-  '                     Imply using SOCK_RAW (for IPv4 only for identifier 0)',
   '  -f                 flood ping',
   '  -h                 print help and exit',
   '  -I <interface>     either interface name or address',
@@ -178,7 +173,7 @@ export function parsePingArgs(args: readonly string[], cmd: 'ping' | 'ping6' = '
         if (parsed.recordRoute) return fail(`${cmd}: only one of -T or -R may be used`);
         if (arg === 'tsonly' || arg === 'tsandaddr' || arg === 'tsprespec') { parsed.ipTimestamp = arg; return null; }
         return fail(`${cmd}: invalid timestamp type: ${arg}`);
-      case 'B': case 'C': case 'd': case 'L': case 'v': return null;
+      case 'B': case 'd': case 'L': case 'v': return null;
       case 'c': {
         const r = strtolOrErr(cmd, arg!, 'invalid argument', 1n, BigInt(LONG_MAX));
         if ('error' in r) return fail(r.error);
