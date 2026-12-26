@@ -525,7 +525,7 @@ import { setOomScoreAdjust, oomScoreOf } from './process/tools/SchedulingCalls';
 import type { ProcessToolHost, ToolOutcome } from './process/tools/ProcessTool';
 import { runStty, type SttyErrno, type SttyHost } from './tty/Stty';
 import { runTput } from './tty/Tput';
-import { TtyDevice } from './tty/TtyDevice';
+import { DEFAULT_TERMINAL, TtyDevice } from './tty/TtyDevice';
 import { DEFAULT_WINDOW_SIZE, type LinuxShellSession, type WindowSize } from './shell/LinuxShellSession';
 import { NameServiceSwitch } from './nss/NameServiceSwitch';
 import type { INssSource } from './nss/INssSource';
@@ -634,7 +634,6 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   'openssl',
 ];
 
-const DEFAULT_TERMINAL = 'pts/0';
 const SUDO_NEEDS_TERMINAL = 'sudo: a terminal is required to read the password; either use the -S option to read from standard input or configure an askpass helper';
 const SUDO_NEEDS_PASSWORD = 'sudo: a password is required';
 const SUDO_PASSWORD_TRIES = 3;
@@ -1664,7 +1663,7 @@ export class LinuxCommandExecutor {
       osGroup: users.gidToName(account?.gid ?? users.currentGid),
       isDbaGroup: (uid === 0 && superuserAdmittedAsOsdba()) || users.getUserGroups(user).some((group) => group.name === 'dba'),
       hostname: host,
-      terminal: 'pts/0',
+      terminal: this.controllingTerminal(),
       program: `${program}@${host} (TNS V1-V3)`,
     };
   }
@@ -2020,7 +2019,7 @@ export class LinuxCommandExecutor {
       uid,
       gid: uid,
       ppid: 1,
-      tty: 'pts/0',
+      tty: DEFAULT_TERMINAL,
       cwd: this.cwd,
       environ: this.buildEnvVars(false),
     });
@@ -2262,7 +2261,7 @@ export class LinuxCommandExecutor {
     this.serviceJournal = null;
     if (this.bus === null || this.attachedDeviceId === null) return;
     this.serviceJournal = new LinuxServiceJournalProjection(this.bus, this.logMgr, this.attachedDeviceId, (name) => this.serviceMgr.status(name)?.description || `${name}.service`);
-    this.auditTrail = new AuditTrailProjection(this.bus, this.auditLog, this.attachedDeviceId, () => this.auditSender());
+    this.auditTrail = new AuditTrailProjection(this.bus, this.auditLog, this.attachedDeviceId, () => this.auditSender(), () => this.controllingTerminal());
     for (const event of this.serviceMgr.takeFirstBootEvents()) {
       if (event.topic === 'linux.service.started' && event.payload.name === 'systemd-journald') this.openAuditSocketOfJournald();
       this.serviceJournal.observe(event);
@@ -2654,7 +2653,7 @@ export class LinuxCommandExecutor {
     const c = this.ctx();
     const proc = this.processMgr.spawn({
       command: label, comm: 'bash', user: this.userMgr.currentUser, uid: c.uid, gid: c.gid,
-      ppid: this.currentBashPid(), tty: 'pts/0', cwd: this.cwd,
+      ppid: this.currentBashPid(), tty: this.controllingTerminal(), cwd: this.cwd,
     });
     this.jobTable.add(proc.pid, `${label} &`);
     this.directoriesBehindBackgroundSubshells.push(this.cwd);
@@ -3692,7 +3691,7 @@ export class LinuxCommandExecutor {
     return {
       ppid: detached ? 1 : this.currentBashPid(),
       forkedBy: this.currentBashPid(),
-      tty: detached ? '?' : 'pts/0',
+      tty: detached ? '?' : this.controllingTerminal(),
       user: this.userMgr.currentUser,
       uid: c.uid,
       gid: c.gid,
@@ -4743,7 +4742,7 @@ export class LinuxCommandExecutor {
   }
 
   ptyExists(name: string): boolean {
-    return name === 'pts/0' || this.ttyLookup(name) !== undefined;
+    return name === DEFAULT_TERMINAL || this.ttyLookup(name) !== undefined;
   }
 
   terminalColumns(): number {
@@ -4829,7 +4828,7 @@ export class LinuxCommandExecutor {
       groupGid: (name: string) => this.userMgr.resolveGid(name),
       currentUser: this.userMgr.currentUser,
       currentUid: this.userMgr.currentUid,
-      tty: 'pts/0',
+      tty: this.controllingTerminal(),
       shellPid: this.shellPid,
       zone: this.localZone(),
       currentPid: this.currentBashPid(),
@@ -4995,7 +4994,7 @@ export class LinuxCommandExecutor {
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
       ppid: this.currentBashPid(),
-      tty: 'pts/0',
+      tty: this.controllingTerminal(),
       cwd: this.cwd,
     });
     return { process: child as LinuxProcess, forked: true };
@@ -5101,7 +5100,7 @@ export class LinuxCommandExecutor {
     const refused = this.execvpErrno(command[0], environment);
     if (refused !== null) return { ...this.wrapperExecFailure('setsid', command[0], refused, 'failed-to-execute'), exitCode: 0 };
     const lastBackground = this.env.get('!');
-    const spawned = this.spawnBackgroundJob(command.map(shellQuote).join(' '), false, undefined, environment, false, keepsTerminal ? 'pts/0' : '?');
+    const spawned = this.spawnBackgroundJob(command.map(shellQuote).join(' '), false, undefined, environment, false, keepsTerminal ? this.controllingTerminal() : '?');
     if (lastBackground === undefined) this.env.delete('!');
     else this.env.set('!', lastBackground);
     if (spawned === null) return { output: '', exitCode: 0 };
@@ -5423,7 +5422,7 @@ export class LinuxCommandExecutor {
       gid: runAs?.gid ?? c.gid,
       ppid: nohup || sessionTerminal !== null ? 1 : this.currentBashPid(),
       forkedBy: this.currentBashPid(),
-      tty: nohup ? '?' : 'pts/0',
+      tty: nohup ? '?' : this.controllingTerminal(),
       cwd: this.cwd,
       environ: { ...inheritedEnvironment, ...assigned },
     });
@@ -7451,7 +7450,7 @@ export class LinuxCommandExecutor {
   runInScope(launch: ScopeLaunch, stdin: string | undefined, outputPiped: boolean): Eventual<DispatchedCommand> {
     const { command, account, nice, environment, controlGroup } = launch;
     const pid = this.processMgr.spawn({
-      command: command.join(' '), user: account.name, uid: account.uid, gid: account.gid, ppid: this.currentBashPid(), tty: 'pts/0', nice, environ: { ...environment },
+      command: command.join(' '), user: account.name, uid: account.uid, gid: account.gid, ppid: this.currentBashPid(), tty: this.controllingTerminal(), nice, environ: { ...environment },
     }).pid;
     this.scopes.set(pid, controlGroup);
     this.processOfNextTool = takesOverItsProcess(command) ? pid : null;
@@ -7816,7 +7815,7 @@ export class LinuxCommandExecutor {
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
       ppid: this.currentBashPid(),
-      tty: 'pts/0',
+      tty: this.controllingTerminal(),
       cwd: this.cwd,
       environ: this.environmentOfCommand(),
     });
@@ -7897,7 +7896,7 @@ export class LinuxCommandExecutor {
     const { pid } = this.processMgr.spawn({
       command, comm: command.split(' ')[0], user,
       uid: account?.uid ?? this.userMgr.currentUid, gid: account?.gid ?? this.userMgr.currentGid,
-      ppid: this.currentBashPid(), tty: 'pts/0', cwd: this.cwd, environ: this.environmentOfCommand(),
+      ppid: this.currentBashPid(), tty: this.controllingTerminal(), cwd: this.cwd, environ: this.environmentOfCommand(),
     });
     return {
       pid,
@@ -8001,7 +8000,7 @@ export class LinuxCommandExecutor {
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
       ppid,
-      tty: 'pts/0',
+      tty: this.controllingTerminal(),
       cwd: this.cwd,
       environ: this.environmentOfCommand(),
     });
@@ -8084,7 +8083,7 @@ export class LinuxCommandExecutor {
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
       ppid,
-      tty: 'pts/0',
+      tty: this.controllingTerminal(),
       cwd: this.cwd,
       environ: this.environmentOfCommand(),
     });
@@ -9741,11 +9740,15 @@ export class LinuxCommandExecutor {
     return { auid: this.suStack.length > 0 ? this.suStack[0].uid : this.userMgr.currentUid, ses: 1 };
   }
 
+  controllingTerminal(): string {
+    return this.processMgr.get(this.currentBashPid())?.tty ?? DEFAULT_TERMINAL;
+  }
+
   terminalName(attached = this.hasControllingTty()): string | null {
     if (!attached) return null;
     const pid = this.currentBashPid();
     const session = this.sessionOwning(pid);
-    return session !== undefined && session.transport === 'ssh' ? session.tty : DEFAULT_TERMINAL;
+    return session !== undefined && session.transport === 'ssh' ? session.tty : this.controllingTerminal();
   }
 
   private terminalPath(): string | undefined {
@@ -9941,7 +9944,7 @@ export class LinuxCommandExecutor {
         uid: this.userMgr.currentUid,
         gid: this.userMgr.currentGid,
         ppid: this.currentBashPid(),
-        tty: 'pts/0',
+        tty: this.controllingTerminal(),
         cwd: this.cwd,
       }).pid,
       runChild: (pid, argv) => {
@@ -12613,7 +12616,7 @@ export class LinuxCommandExecutor {
   }
 
   private accountToolCaller(uid: number): ShadowToolCaller {
-    return { uid, gid: uid === this.userMgr.currentUid ? this.userMgr.currentGid : 0, name: uid === 0 ? 'root' : this.userMgr.currentUser, tty: '/dev/pts/0' };
+    return { uid, gid: uid === this.userMgr.currentUid ? this.userMgr.currentGid : 0, name: uid === 0 ? 'root' : this.userMgr.currentUser, tty: `/dev/${this.controllingTerminal()}` };
   }
 
   private shadowToolEnvironment(): ShadowToolEnvironment {
@@ -13672,7 +13675,7 @@ export class LinuxCommandExecutor {
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
       ppid: this.currentBashPid(),
-      tty: 'pts/0',
+      tty: this.controllingTerminal(),
       cwd: this.cwd,
     });
     this.supervisedPids.add(proc.pid);

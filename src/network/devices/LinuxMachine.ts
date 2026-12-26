@@ -208,6 +208,7 @@ import {
   type PidstatArgs,
 } from './linux/system/Pidstat';
 import type { HardwareProfile } from './host/hardware';
+import { NO_TERMINAL } from './linux/tty/TtyDevice';
 import { LinuxShellSession, TtyAllocator } from './linux/shell/LinuxShellSession';
 import type { SshClientHandle } from './linux/network/SshClientProcess';
 import type { SshPortForward } from './linux/network/SshPortForward';
@@ -7358,6 +7359,7 @@ export abstract class LinuxMachine extends EndHost
     env?: Map<string, string>;
     readsTerminal?: boolean;
     remoteCommand?: boolean;
+    terminal?: boolean;
     environment?: ReadonlyMap<string, string>;
     onDesktop?: boolean;
     clientIp?: string;
@@ -7366,7 +7368,7 @@ export abstract class LinuxMachine extends EndHost
     const login = this.loginFactsOf(init?.user ?? this.executor.getCurrentUser());
     const cwd = init?.cwd ?? login.home;
     const env = init?.env === undefined ? this.loginEnvironment(login, init?.onDesktop === true) : new Map(init.env);
-    const tty = this.tty.allocate();
+    const tty = init?.terminal === false ? NO_TERMINAL : this.tty.allocate();
     const ppid = init?.parentPid ?? INIT_PID;
     const proc = this.spawnLoginShell(login, ppid, tty, cwd);
     if (init?.limits !== undefined) proc.rlimits = copyRlimits(init.limits);
