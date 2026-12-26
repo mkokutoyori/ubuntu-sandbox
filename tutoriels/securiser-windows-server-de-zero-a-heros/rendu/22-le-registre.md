@@ -301,7 +301,7 @@ PS C:\Users\julien> $e = Get-WinEvent -FilterHashtable @{LogName='Security';Id=4
 PS C:\Users\julien> $e.Id
 4624
 PS C:\Users\julien> $e.Message -split "\n" | Select-String "Account Name|Source Network|Package Name"
-	Account Name:		SRV-ARPEGE$
+	Account Name:		-
 	Account Name:		sophie
 	Network Account Name:	-
 	Source Network Address:	192.168.20.20

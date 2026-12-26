@@ -99,7 +99,7 @@ Faisons l'inventaire :
 
 {{step:ch10-temp}}
 
-Cinq modèles de sécurité traînent là, laissés par les chapitres 6 et 9. Ils ne servent plus : la politique qu'ils décrivent est déjà appliquée. Mais ils ne sont pas inoffensifs. Le premier, `avant.inf`, est l'export de la politique **d'origine** :
+Cinq modèles de sécurité traînent là, laissés par les chapitres 6 et 9, à côté de deux bases `.sdb` que `secedit` a créées pour les appliquer. Ils ne servent plus : la politique qu'ils décrivent est déjà appliquée. Mais ils ne sont pas inoffensifs. Le premier, `avant.inf`, est l'export de la politique **d'origine** :
 
 {{step:ch10-avant}}
 
