@@ -25,7 +25,7 @@ import {
 import { SYSTEM_CONFIG_PATH } from '@/powershell/policySettings';
 import { SHIPPED_POWERSHELL_CONFIG } from '@/powershell/executionPolicy';
 import { HostsFile } from '../HostsFile';
-import { accountNameOf } from './PrincipalName';
+import { accountNameOf, type PrincipalKey } from './PrincipalName';
 import { fileRightsMask } from './FileRights';
 
 /**
@@ -163,7 +163,7 @@ export interface WindowsProcessDirectories {
 
 const directoryKey = (path: string): string => path.toLowerCase().replace(/\\+$/, '');
 
-export interface FileActor { readonly user: string; readonly process: string; readonly pid?: number }
+export interface FileActor { readonly user: string; readonly groups?: readonly string[]; readonly process: string; readonly pid?: number }
 
 export type AuditedRight = 'read' | 'write' | 'delete';
 
@@ -231,6 +231,7 @@ export class WindowsFileSystem {
   /** Host this FS belongs to — drives the (deterministic, per-machine)
    *  volume serial so `vol` and `dir` agree and two machines differ. */
   private readonly hostname: string;
+  private principalKey: PrincipalKey = accountNameOf;
 
   /**
    * Per-drive capacity in bytes. Each drive gets a deterministic but
@@ -1513,6 +1514,18 @@ export class WindowsFileSystem {
     return canonicalOrder([...explicit, ...inheritedBy(this.aclOf(parent), entry.type === 'directory')]);
   }
 
+  attachPrincipalNaming(principalKey: PrincipalKey): void {
+    this.principalKey = principalKey;
+  }
+
+  sameAccount(left: string, right: string): boolean {
+    return this.principalKey(left) === this.principalKey(right);
+  }
+
+  private keysOf(principals: Iterable<string>): ReadonlySet<string> {
+    return new Set([...principals].map((principal) => this.principalKey(principal)));
+  }
+
   private aclParentOf(absPath: string): string | null {
     const cut = absPath.lastIndexOf('\\');
     const parent = cut <= 2 ? absPath.substring(0, 3) : absPath.substring(0, cut);
@@ -1525,8 +1538,10 @@ export class WindowsFileSystem {
     if (!entry) return false;
     const acl = this.aclOf(absPath).filter((ace) => !(ace.inherit ?? []).includes('IO'));
     if (acl.length === 0) return entry.aclProtected !== true;
-    const applies = (ace: WinACE): boolean => identities.has(accountNameOf(ace.principal));
-    const deniedTo = (ace: WinACE): boolean => applies(ace) || denyOnly.has(accountNameOf(ace.principal));
+    const held = this.keysOf(identities);
+    const heldForDenial = this.keysOf(denyOnly);
+    const applies = (ace: WinACE): boolean => held.has(this.principalKey(ace.principal));
+    const deniedTo = (ace: WinACE): boolean => applies(ace) || heldForDenial.has(this.principalKey(ace.principal));
     if (acl.some((ace) => ace.type === 'deny' && deniedTo(ace) && grantsRight(ace.permissions, right))) return false;
     return acl.some((ace) => ace.type === 'allow' && applies(ace) && grantsRight(ace.permissions, right));
   }
@@ -1591,8 +1606,9 @@ export class WindowsFileSystem {
   }
 
   isAudited(absPath: string, identities: ReadonlySet<string>, right: AuditedRight, outcome: 'success' | 'failure'): boolean {
+    const held = this.keysOf(identities);
     return this.saclOf(absPath).some((rule) => !(rule.inherit ?? []).includes('IO')
-      && rule.flags.includes(outcome) && identities.has(accountNameOf(rule.principal))
+      && rule.flags.includes(outcome) && held.has(this.principalKey(rule.principal))
       && (fileRightsMask(rule.permissions) & AUDITED_RIGHT_MASK[right]) !== 0);
   }
 
@@ -1630,12 +1646,12 @@ export class WindowsFileSystem {
     const entry = this.resolve(absPath);
     if (!entry) return false;
     const before = entry.acl.length;
-    entry.acl = entry.acl.filter(a => accountNameOf(a.principal) !== accountNameOf(principal));
+    entry.acl = entry.acl.filter(a => !this.sameAccount(a.principal, principal));
     return entry.acl.length !== before;
   }
 
   checkAccess(absPath: string, principal: string, groups: string[], need: 'read' | 'write', denyOnly: readonly string[] = []): boolean {
-    return this.accessAllowed(absPath, new Set([principal, 'everyone', ...groups].map(accountNameOf)), need, new Set(denyOnly.map(accountNameOf)));
+    return this.accessAllowed(absPath, new Set([principal, 'everyone', ...groups]), need, new Set(denyOnly));
   }
 
 

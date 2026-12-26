@@ -344,7 +344,7 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
     const users = this.pc.getUserManager();
     const previous = this.fs().effectiveDescriptorOf(abs);
     e.acl = aces.map((ace) => ({
-      principal: users.qualifiedAccountName(ace.principal) ?? ace.principal, type: ace.type, permissions: [...ace.permissions],
+      principal: users.accessEntryName(ace.principal) ?? ace.principal, type: ace.type, permissions: [...ace.permissions],
       ...(ace.inherit && ace.inherit.length > 0 ? { inherit: ace.inherit.filter(isAceInheritFlag) } : {}),
     }));
     if (previous !== null) this.pc.announceDescriptorChange(abs, previous);
@@ -509,9 +509,9 @@ class WindowsSmbAdapter implements ISmbProvider {
   }
   newShare(name: string, path: string, opts?: { description?: string; fullAccess?: string[]; changeAccess?: string[]; readAccess?: string[]; encryptData?: boolean }) {
     const permissions = new Map<string, 'Full' | 'Change' | 'Read'>();
-    for (const p of opts?.fullAccess ?? []) permissions.set(p, 'Full');
-    for (const p of opts?.changeAccess ?? []) permissions.set(p, 'Change');
-    for (const p of opts?.readAccess ?? []) permissions.set(p, 'Read');
+    for (const p of opts?.fullAccess ?? []) permissions.set(this.shareAccount(p), 'Full');
+    for (const p of opts?.changeAccess ?? []) permissions.set(this.shareAccount(p), 'Change');
+    for (const p of opts?.readAccess ?? []) permissions.set(this.shareAccount(p), 'Read');
     if (permissions.size === 0) permissions.set('Everyone', 'Read');
     const res = this.pc.smbShares.add(name, path, { description: opts?.description, permissions, encryptData: opts?.encryptData });
     // 5142 — « un objet de partage réseau a été ajouté ». C'est
@@ -523,6 +523,10 @@ class WindowsSmbAdapter implements ISmbProvider {
     }
     return res;
   }
+  private shareAccount(account: string): string {
+    const users = this.pc.getUserManager();
+    return users.qualifiedAccountName(account) === null ? users.accessEntryName(account) ?? account : account;
+  }
   removeShare(name: string) {
     return this.pc.smbShares.remove(name);
   }
@@ -531,10 +535,10 @@ class WindowsSmbAdapter implements ISmbProvider {
     return share ? [...share.permissions.entries()].map(([account, access]) => ({ account, access })) : null;
   }
   grantShareAccess(name: string, account: string, access: 'Full' | 'Change' | 'Read') {
-    return this.pc.smbShares.grant(name, account, access);
+    return this.pc.smbShares.grant(name, this.shareAccount(account), access);
   }
   revokeShareAccess(name: string, account: string) {
-    return this.pc.smbShares.revoke(name, account);
+    return this.pc.smbShares.revoke(name, this.shareAccount(account));
   }
   listSessions(): SmbSessionInfo[] {
     const now = this.pc.simulatedDate().getTime();

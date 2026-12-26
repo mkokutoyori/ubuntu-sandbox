@@ -160,7 +160,9 @@ const RIGHT_CHECKED_LOGONS: ReadonlyMap<number, { readonly token: TokenLogon; re
 const JOINED_DOMAIN_GROUPS: ReadonlyArray<readonly [string, string]> = [['administrators', 'Domain Admins'], ['users', 'Domain Users']];
 
 export function domainAccountNames(session: DomainSession): string[] {
-  return [session.sam, ...session.groups].map((name) => `${session.netbiosName}\\${name}`);
+  const qualified = `${session.netbiosName}\\`;
+  const nested = (session.token?.groups ?? []).map(({ name }) => name).filter((name) => name.startsWith(qualified));
+  return [...new Set([...[session.sam, ...session.groups].map((name) => `${qualified}${name}`), ...nested])];
 }
 
 export class WindowsUserManager {
@@ -209,7 +211,7 @@ export class WindowsUserManager {
     this.domainLogon = logon;
   }
 
-  private membershipNamesOf(username: string): string[] {
+  membershipNamesOf(username: string): string[] {
     const session = username.toLowerCase() === this.currentUser.toLowerCase() ? this.domainLogon() : null;
     return session === null ? [username] : domainAccountNames(session);
   }
@@ -500,6 +502,16 @@ export class WindowsUserManager {
     const account = this.users.get(lower) ?? group;
     if (account === undefined) return null;
     return machine === '' ? account.name : `${machine}\\${account.name}`;
+  }
+
+  accessEntryName(principal: string): string | null {
+    const name = this.qualifiedAccountName(principal) ?? this.domainPrincipal(principal)?.account ?? null;
+    const machine = `${(this.machine?.hostname() ?? '').toUpperCase()}\\`;
+    return name !== null && machine !== '\\' && name.startsWith(machine) ? name.slice(machine.length) : name;
+  }
+
+  groupsHolding(accounts: readonly string[]): string[] {
+    return [...this.groups.values()].filter((group) => this.hasAnyMember(group.name, accounts)).map((group) => group.name);
   }
 
   getGroupsForUser(username: string): WindowsGroup[] {

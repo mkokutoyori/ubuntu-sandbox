@@ -32,8 +32,7 @@ export interface InsecureKeyFile { readonly principal: string | null }
 
 export function insecureKeyFile(fs: WindowsFileSystem, path: string, user: string): InsecureKeyFile | null {
   const trusted = (principal: string): boolean => {
-    const name = accountNameOf(principal);
-    return TRUSTED_WRITERS.has(name) || name === accountNameOf(user);
+    return TRUSTED_WRITERS.has(accountNameOf(principal)) || fs.sameAccount(principal, user);
   };
   if (!trusted(fs.getOwner(path))) return { principal: null };
   const writable = fs.aclOf(path).find((ace) => ace.type === 'allow' && !trusted(ace.principal) && grantsRight(ace.permissions, 'write'));
