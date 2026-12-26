@@ -51,7 +51,7 @@
 
 import { simulationNowMs } from '@/network/core/SystemClock';
 
-import type { LocalReference, NtpAgent, NtpPlatformProfile } from '../../../ntp/NtpAgent';
+import type { LocalReference, NtpAgent, NtpClientSockets, NtpPlatformProfile } from '../../../ntp/NtpAgent';
 import { DEFAULT_SELECTION_PARAMETERS, type DaemonLogSeverity } from '../../../ntp/ChronySelection';
 import type { ReglagesDiscipline } from '../../../ntp/discipline';
 import { TimeSmoothing } from '../../../ntp/TimeSmoothing';
@@ -69,8 +69,6 @@ import { ChronyAccessTable, chronyBadSubnet, chronyIpv4Subnet } from './ChronyAc
 import { IPAddress } from '../../../core/types';
 import { parseChronyKeys, type ChronyKeysLecture } from './ChronyKeys';
 import { isValidIPv4 } from '../../../core/ip';
-import type { ServiceSocketServer } from '../ports/ServiceSocketServer';
-import type { PortSpec } from '../../../core/ports/PortNumber';
 
 /** Le chemin Debian, celui que le tutoriel fait editer. */
 export const CHRONY_CONF_PATH = '/etc/chrony/chrony.conf';
@@ -84,6 +82,8 @@ export interface ChronyHost extends ChronyNtsHost {
   ntp(): NtpAgent;
   bindNtpPort?(port: number): boolean;
   releaseNtpPort?(port: number): void;
+  openClientSocket?(server: IPAddress, port: number, localPort: number | null): number | null;
+  closeClientSocket?(localPort: number): void;
   daemonExited?(reason: string): void;
   resolver?: ChronyResolverPort;
   bindCommandAddress?(address: string, port: number, listener: UdpListener): boolean;
@@ -111,7 +111,7 @@ interface NameBinding {
   readonly addresses: Set<string>;
 }
 
-export class LinuxChronyService implements ServiceSocketServer {
+export class LinuxChronyService {
   private actif = false;
   private conf: ChronyConf = parseChronyConf('');
   private demarreALe = 0;
@@ -133,12 +133,32 @@ export class LinuxChronyService implements ServiceSocketServer {
   /** Ce que le fichier de cles a donne au dernier demarrage/relecture. */
   private cles: ChronyKeysLecture = { cles: [], refusees: [] };
 
-  open(spec: PortSpec): boolean {
-    return this.host.bindNtpPort?.(spec.port) ?? false;
+  private serverSocketPort: number | null = null;
+
+  private hasPermanentServerSocket(): boolean { return this.conf.acquisitionPort === this.conf.ntpPort; }
+
+  private syncServerSocket(): void {
+    const { ntpPort } = this.conf;
+    const serves = this.hasPermanentServerSocket() || this.ntpAccess.isAnyAllowed()
+      || [...this.host.ntp().getConfig().associations.values()].some((association) => association.mode === 'symmetric-active');
+    const wanted = serves && ntpPort > 0 ? ntpPort : null;
+    if (wanted === this.serverSocketPort) return;
+    if (this.serverSocketPort !== null) this.host.releaseNtpPort?.(this.serverSocketPort);
+    this.serverSocketPort = wanted;
+    if (wanted !== null) this.host.bindNtpPort?.(wanted);
   }
 
-  close(spec: PortSpec): void {
-    this.host.releaseNtpPort?.(spec.port);
+  private clientSockets(): NtpClientSockets | null {
+    const { openClientSocket, closeClientSocket } = this.host;
+    if (openClientSocket === undefined) return null;
+    return {
+      open: (server, port) => {
+        const { acquisitionPort, ntpPort } = this.conf;
+        if (this.hasPermanentServerSocket()) return ntpPort;
+        return openClientSocket(server, port, acquisitionPort > 0 ? acquisitionPort : null);
+      },
+      close: (localPort) => { if (!this.hasPermanentServerSocket()) closeClientSocket?.(localPort); },
+    };
   }
 
   isRunning(): boolean { return this.actif; }
@@ -179,7 +199,7 @@ export class LinuxChronyService implements ServiceSocketServer {
     if (badSubnet !== null) return this.fatal(badSubnet);
     this.conf = conf;
     const agent = this.host.ntp();
-    this.host.bindNtpPort?.(UDP_PORT_NTP);
+    agent.setClientSockets(this.clientSockets());
     agent.setProfile(CHRONY_PROFILE);
     agent.setNtsSupport(this.nts);
     agent.setDaemonLog((severity, message) => this.log(severity, message));
@@ -305,9 +325,10 @@ export class LinuxChronyService implements ServiceSocketServer {
     this.nts.shutdown((ip) => this.host.ntp().getAssociation(ip)?.port ?? UDP_PORT_NTP);
     this.host.ntp().setNtsSupport(null);
     this.actif = false;
-    this.host.releaseNtpPort?.(UDP_PORT_NTP);
-    if (this.conf.ntpPort !== UDP_PORT_NTP && this.conf.ntpPort > 0) this.host.releaseNtpPort?.(this.conf.ntpPort);
     const agent = this.host.ntp();
+    agent.setClientSockets(null);
+    if (this.serverSocketPort !== null) this.host.releaseNtpPort?.(this.serverSocketPort);
+    this.serverSocketPort = null;
     agent.stop();
     this.log('info', 'chronyd exiting');
     agent.writeDriftFile();
@@ -396,6 +417,7 @@ export class LinuxChronyService implements ServiceSocketServer {
     if (subnet === null) return true;
     const table = kind === 'allow' || kind === 'deny' ? this.ntpAccess : this.cmdAccess;
     table.apply(kind === 'allow' || kind === 'cmdallow', subnet, includingChildren);
+    if (this.actif) this.syncServerSocket();
     return true;
   }
 
@@ -550,6 +572,7 @@ export class LinuxChronyService implements ServiceSocketServer {
   private removeAddress(address: string): void {
     this.nts.untrack(address);
     this.host.ntp().removeServer(address);
+    if (this.actif) this.syncServerSocket();
   }
 
   private installSource(source: ChronySource): void {
@@ -571,6 +594,7 @@ export class LinuxChronyService implements ServiceSocketServer {
       maxDelayQuant: source.maxdelayquant, filterLength: source.filter, fixedOffsetMs: source.offsetCorrection === undefined ? undefined : source.offsetCorrection * 1000,
       statistics: { minSamples: source.minsamples, maxSamples: source.maxsamples, minDelay: source.mindelay, asymmetry: source.asymmetry },
     });
+    if (this.actif) this.syncServerSocket();
     if (!existed && !source.offline) agent.setSourceOnline(source.hote, true);
   }
 
@@ -647,7 +671,6 @@ export class LinuxChronyService implements ServiceSocketServer {
     agent.getReference().setMaxChange(this.conf.maxChange);
     agent.setLogChangeThreshold(this.conf.logChangeSec);
     agent.setDriftFileWriter(this.conf.driftfile === '' ? null : (frequencyPpm, skewPpm) => this.writeDriftFile(frequencyPpm, skewPpm));
-    if (this.conf.ntpPort !== UDP_PORT_NTP && this.conf.ntpPort > 0) this.host.bindNtpPort?.(this.conf.ntpPort);
     agent.setServerPort(this.conf.ntpPort);
     const smooth = this.conf.smooth;
     const smoothKey = smooth === null ? '' : `${smooth.maxFrequencyPpm}:${smooth.maxWanderPpm}:${smooth.leapOnly}`;
@@ -662,6 +685,7 @@ export class LinuxChronyService implements ServiceSocketServer {
     this.applyLocal();
     this.manualEnabled = this.conf.manual;
     this.rebuildAccess();
+    this.syncServerSocket();
     this.openCommandChannel();
     agent.setClientAdmission((ip) => {
       const address = IPAddress.tryParse(ip);

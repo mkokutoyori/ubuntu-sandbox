@@ -29,8 +29,8 @@ describe('tcpdump on a machine that runs chrony against a Cisco master', () => {
   it('prints the client request and the server reply by name', async () => {
     const { pc } = await lab();
     const out = await pc.executeCommand('tcpdump -nn -r /tmp/n.pcap');
-    expect(out).toMatch(/10\.0\.0\.2\.123 > 10\.0\.0\.1\.123: NTPv4, Client, length 48/);
-    expect(out).toMatch(/10\.0\.0\.1\.123 > 10\.0\.0\.2\.123: NTPv4, Server, length 48/);
+    expect(out).toMatch(/10\.0\.0\.2\.(?!123 )\d+ > 10\.0\.0\.1\.123: NTPv4, Client, length 48/);
+    expect(out).toMatch(/10\.0\.0\.1\.123 > 10\.0\.0\.2\.\d{4,5}: NTPv4, Server, length 48/);
     expect(out).not.toContain('UDP, length 48');
   });
 

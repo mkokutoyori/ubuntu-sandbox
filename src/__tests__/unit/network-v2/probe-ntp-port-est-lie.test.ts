@@ -33,15 +33,12 @@
  * FERME (ICMP port unreachable, `nmap` dit `closed`), et le redemarrage
  * le rouvre.
  *
- * ── Divergence assumee et ecrite ────────────────────────────────────
+ * ── Quand chronyd lie-t-il 123 ? ────────────────────────────────────
  *
- * Un vrai `chronyd` en mode CLIENT n'occupe pas 0.0.0.0:123 — il emet
- * depuis un port ephemere et ne lie 123 que configure en serveur. Le
- * moteur NTP de ce depot est PARTAGE avec les routeurs Cisco et Huawei,
- * ou l'echange est 123 vers 123 (`ntp server` d'IOS), et il emet donc
- * depuis 123 comme `ntpd`. C'est ce que la machine FAIT, et c'est cela
- * que `ss` doit decrire : la coherence des vues prime ici sur le choix
- * du demon modelise.
+ * Quand une directive `allow` admet quelqu'un, et alors seulement (chrony
+ * 4.2, `ntp_core.c`) : la cible de ce banc sert donc son reseau. Le cas du
+ * client, qui ne tient pas le port, est dans
+ * `probe-chronyd-opens-the-ntp-port-only-to-serve`.
  *
  * ── Discrimination ─────────────────────────────────────────────────
  *
@@ -84,7 +81,8 @@ async function segment() {
   new Cable('c2').connect(cible.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
 
   await taper(scanner, 'sudo ip addr add 10.0.0.1/24 dev eth0', 'sudo ip link set eth0 up');
-  await taper(cible, 'sudo ip addr add 10.0.0.2/24 dev eth0', 'sudo ip link set eth0 up');
+  await taper(cible, 'sudo ip addr add 10.0.0.2/24 dev eth0', 'sudo ip link set eth0 up',
+    'echo allow 10.0.0.0/24 | sudo tee -a /etc/chrony/chrony.conf', 'sudo systemctl restart chrony');
 
   return { scanner, cible };
 }

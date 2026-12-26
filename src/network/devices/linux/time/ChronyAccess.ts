@@ -27,6 +27,8 @@ export function chronyIpv4Subnet(target: ChronyAccessTarget): ChronySubnet | nul
   return { network: (target.address.toUint32() & prefixMask(target.bits)) >>> 0, prefix: target.bits };
 }
 
+const isWithin = (inner: ChronySubnet, outer: ChronySubnet): boolean => ((inner.network & prefixMask(outer.prefix)) >>> 0) === outer.network;
+
 export class ChronyAccessTable {
   private entries: AccessEntry[] = [];
 
@@ -38,9 +40,18 @@ export class ChronyAccessTable {
       if (same) return false;
       if (!includingChildren) return true;
       return !(entry.subnet.prefix > subnet.prefix
-        && ((entry.subnet.network & prefixMask(subnet.prefix)) >>> 0) === subnet.network);
+        && isWithin(entry.subnet, subnet));
     });
     this.entries.push({ subnet, allowed });
+  }
+
+  isAnyAllowed(): boolean {
+    return this.entries.some(({ subnet, allowed }) => {
+      if (!allowed) return false;
+      const within = this.entries.filter((other) => other.subnet.prefix > subnet.prefix && isWithin(other.subnet, subnet));
+      const widest = within.filter((entry) => !within.some((other) => other.subnet.prefix < entry.subnet.prefix && isWithin(entry.subnet, other.subnet)));
+      return widest.reduce((total, entry) => total + 2 ** (32 - entry.subnet.prefix), 0) < 2 ** (32 - subnet.prefix);
+    });
   }
 
   isAllowed(address: IPAddress): boolean {

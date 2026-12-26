@@ -71,6 +71,7 @@ export interface ChronyConf {
   readonly localStratum: number | null;
   readonly maxdistanceSec: number | null;
   readonly ntpPort: number;
+  readonly acquisitionPort: number;
   readonly commandPort: number;
   readonly bindCommandAddresses: readonly string[];
   readonly commandRateLimit: ChronyRateLimit | null;
@@ -191,6 +192,7 @@ class ChronyConfReader {
   localOrphan = false;
   maxdistanceSec: number | null = null;
   ntpPort = 123;
+  acquisitionPort = -1;
   commandPort = 323;
   bindCommandAddress: string | null = null;
   smooth: ChronyConf['smooth'] = null;
@@ -478,7 +480,7 @@ class ChronyConfReader {
   }
 
   private readonly handlers: Readonly<Record<string, (line: string, normalized: string) => void>> = {
-    acquisitionport: this.unapplied((l) => this.parseInt(l)),
+    acquisitionport: (l) => { this.acquisitionPort = this.parseInt(l); },
     allow: (l) => this.parseAllowDeny('allow', l),
     authselectmode: this.unapplied((l) => this.parseKeyword(l, ['require', 'prefer', 'mix', 'ignore'])),
     bindacqaddress: this.unapplied((l) => this.parseBindAddress(l)),
@@ -625,6 +627,7 @@ export function parseChronyConf(text: string, options: ChronyConfOptions = {}): 
     localStratum: reader.localStratum,
     maxdistanceSec: reader.maxdistanceSec,
     ntpPort: reader.ntpPort,
+    acquisitionPort: reader.acquisitionPort,
     commandPort: reader.commandPort,
     bindCommandAddresses: reader.bindCommandAddress === null ? [] : [reader.bindCommandAddress],
     commandRateLimit: reader.commandRateLimit,

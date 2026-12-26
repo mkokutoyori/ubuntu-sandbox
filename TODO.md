@@ -356,21 +356,6 @@ dans `/var/log/vsftpd.log` (`logging.c` de vsftpd 3.0.5, lisible dans le
 tarball `vsftpd_3.0.5.orig.tar.gz` de archive.ubuntu.com) ; le simulateur
 n'ecrit rien.
 
-### [linux] chronyd ecoute le port 123 sans directive `allow`
-
-Mesure en preparant le chapitre 20 du livre de securite Linux : `ss -ulnp`
-montre `0.0.0.0:123 users:(("chronyd",...))` avec le `chrony.conf` de jammy,
-qui n'a aucune directive `allow`. chrony 4.2 (`ntp_io.c`, `NIO_Initialise` :
-`acquisitionport` vaut -1, donc `permanent_server_sockets` est faux ;
-`ntp_core.c`, « Keep server sockets open only when an address allowed »)
-n'ouvre le port serveur que lorsqu'un `allow` admet une adresse, et le
-client interroge ses sources depuis des sockets connectees a port
-ephemere. Le simulateur lie 123 a chaque demarrage
-(`LinuxChronyService.start`, `bindNtpPort(UDP_PORT_NTP)`) et la table
-`SERVICE_LISTENERS` le declare aussi. Le corriger change le moteur NTP
-(le client doit emettre depuis un port ephemere) et le chapitre 15 du
-livre, dont le scan UDP montre `123/udp open|filtered`.
-
 ### [linux] des fichiers d'unite pour des paquets absents, et des unites statiques dites `enabled`
 
 Mesure avec `systemctl list-unit-files --type=service` sur un serveur :

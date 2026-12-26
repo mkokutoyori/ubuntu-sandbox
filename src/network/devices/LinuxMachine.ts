@@ -2691,6 +2691,7 @@ export abstract class LinuxMachine extends EndHost
   }
 
   private ntpPortsBound = new Set<number>();
+  private readonly ntpClientSockets = new Map<number, import('./EndHost').ConnectedUdpSocket>();
 
   /**
    * chrony (`docs/PRD-NTP-Tutoriel.md` §4) — le paquet était déclaré
@@ -2937,6 +2938,21 @@ export abstract class LinuxMachine extends EndHost
     });
   }
 
+  private openNtpClientSocket(processName: string, server: IPAddress, port: number, localPort: number | null, pid?: number): number | null {
+    const socket = this.udpConnect(server, port, {
+      processName, pid, ...(localPort === null ? {} : { localPort }),
+      onDatagram: ({ inPort, sourceIP, udp }) => this.getNtpAgent().handleUdp(inPort, sourceIP as IPAddress, udp),
+    });
+    if (typeof socket === 'string') return null;
+    this.ntpClientSockets.set(socket.localPort, socket);
+    return socket.localPort;
+  }
+
+  private closeNtpClientSocket(localPort: number): void {
+    this.ntpClientSockets.get(localPort)?.close();
+    this.ntpClientSockets.delete(localPort);
+  }
+
   radvdService: LinuxRadvdService | null = null;
   private radvdDraws = 0;
 
@@ -2971,6 +2987,8 @@ export abstract class LinuxMachine extends EndHost
         if (!this.ntpPortsBound.delete(port)) return;
         this.udpClose(port);
       },
+      openClientSocket: (server, port, localPort) => this.openNtpClientSocket('chronyd', server, port, localPort, this.executor.serviceMgr.status('chrony')?.mainPid),
+      closeClientSocket: (localPort) => this.closeNtpClientSocket(localPort),
       daemonExited: (reason) => this.executor.serviceMgr.markFailed('chrony', reason),
       resolver: {
         addressInfo: (name) => getAddrInfo(this.executor.nss, name, { port: this.destinationSelectionPort(), policy: this.destinationPolicy() }),
@@ -2996,12 +3014,15 @@ export abstract class LinuxMachine extends EndHost
       trustAnchors: () => this.trustStore.anchors(),
       identity: () => ({
         processName: 'chronyd', service: 'chrony',
-        pid: this.executor.serviceMgr.getPortBinding('chrony')?.mainPid,
+        pid: this.executor.serviceMgr.status('chrony')?.mainPid,
       }),
       log: (message, severity) => this.logChronyd(message, severity),
     });
     this.executor.chronyService = this.chronyService;
-    this.executor.registerServiceSocketServer('chrony', this.chronyService);
+    this.getNtpAgent().setControlSockets({
+      open: (server, port) => this.openNtpClientSocket('ntpq', server, port, null),
+      close: (localPort) => this.closeNtpClientSocket(localPort),
+    });
     this.executor.ntpAgent = () => this.getNtpAgent();
     this.executor.dnsUpdateSender = () => (server, request, key) =>
       sendDynamicUpdate(this, server, request, 2000, key);
@@ -3016,13 +3037,13 @@ export abstract class LinuxMachine extends EndHost
         this.flushChronydStartupLines(undefined);
         return { ok: false, error: jobFailedMessage('chrony', 'exit-code'), verbatim: true };
       }
-      const mainPid = this.executor.serviceMgr.getPortBinding('chrony')?.mainPid;
+      const mainPid = this.executor.serviceMgr.status('chrony')?.mainPid;
       if (mainPid !== undefined) this.flushChronydStartupLines(mainPid);
       return { ok: true };
     });
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'chrony') return;
-      if (event === 'start') { this.flushChronydStartupLines(this.executor.serviceMgr.getPortBinding('chrony')?.mainPid); return; }
+      if (event === 'start') { this.flushChronydStartupLines(this.executor.serviceMgr.status('chrony')?.mainPid); return; }
       if (event === 'stop') { this.chronyService?.stop(); return; }
       if (event === 'reload') this.chronyService?.reload();
     });
@@ -3032,7 +3053,7 @@ export abstract class LinuxMachine extends EndHost
   private chronydPid: number | undefined;
 
   private logChronyd(message: string, severity?: DaemonLogSeverity): void {
-    const mainPid = this.executor.serviceMgr.getPortBinding('chrony')?.mainPid;
+    const mainPid = this.executor.serviceMgr.status('chrony')?.mainPid;
     if (this.chronydStartupLines !== null) {
       if (mainPid === undefined) {
         this.chronydStartupLines.push({ message, severity });
