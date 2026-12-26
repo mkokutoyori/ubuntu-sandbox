@@ -100,6 +100,13 @@ describe('the audit rules of the kernel', () => {
     expect(before).toBe('inactive\nenabled 2\n-w /etc/shadow -p wa -k comptes\n-w /srv -p rwa -k srv');
     expect(await (await reopened()).source.executeCommand(status)).toBe(before);
   });
+
+  it('leave the pid of a running auditd in the kernel (added later: `auditctl -s` said pid 0)', async () => {
+    const { source: back } = await reopened();
+    const pid = (await back.executeCommand('pidof auditd')).trim();
+    expect(pid).toMatch(/^\d+$/);
+    expect((await back.executeCommand('auditctl -s')).split('\n')).toContain(`pid ${pid}`);
+  });
 });
 
 describe('a file with a very long hole', () => {
