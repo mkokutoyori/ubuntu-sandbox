@@ -70,10 +70,10 @@ Voici la grille complète, à recopier et à dérouler deux fois par an :
 
 | Ce que l'on attend | La commande | Chapitre |
 |---|---|---|
-| des secrets, et pas des mots de passe lisibles | `show running-config \| include secret\|password` | 4, 36 |
-| aucun compte inconnu | `show running-config \| include ^username` | 19 |
+| des secrets, et pas des mots de passe lisibles | `show running-config`, les lignes `secret` et `password` | 4, 36 |
+| aucun compte inconnu | `show running-config`, les lignes `username` | 19 |
 | SSH version 2, pas de Telnet | `show ip ssh`, `nmap -p 22,23` | 18 |
-| un accès réservé à l'administration | `show running-config \| section line vty` | 18 |
+| un accès réservé à l'administration | `show running-config`, le bloc `line vty` | 18 |
 | l'heure, authentifiée | `show ntp status` | 21 |
 | des journaux envoyés ailleurs | `show logging` | 22 |
 | SNMPv3 chiffré, et rien d'autre | `show snmp user` | 23 |

@@ -233,13 +233,13 @@ describe('Partie 3 — LACP sur Cisco', () => {
     }
   });
 
-  it('§3.2 la configuration heritee est rejouee sur chaque membre', async () => {
+  it('§3.2 la configuration heritee est rejouee sur le Port-channel et sur chaque membre', async () => {
     const { a } = await laboCisco('active', 'active', 4);
     await taper(a, ['enable', 'configure terminal',
       'interface port-channel 1', 'switchport mode trunk', 'end']);
     const cfg = await a.executeCommand('show running-config');
     expect(cfg.split('\n').filter((l) => l.trim() === 'switchport mode trunk'))
-      .toHaveLength(CISCO_PORTS.length);
+      .toHaveLength(CISCO_PORTS.length + 1);
   });
 
   it('§3.2 etape 2 — `channel-group 1 mode active` est acceptee sans un mot', async () => {

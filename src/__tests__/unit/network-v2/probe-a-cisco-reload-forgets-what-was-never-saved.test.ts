@@ -4,11 +4,9 @@
  * and so were an access list, a user and a static OSPF process. Only
  * interface addressing and static routes were thrown away on a router.
  *
- * Discrimination: 1 case out of 4 falls when src/network comes back to
- * mandeng (router: globals never saved). The Catalyst case passes either
- * way, its boot starts from a blank configuration: it is the witness of
- * the expected behaviour. "Saved lines survive" and "nothing saved" are
- * non-regressions.
+ * Discrimination: 3 cases out of 5 fall on 074ddf1fb (the router, the
+ * Catalyst, and the numbered list). "A router keeps every line that was
+ * saved" and "a router that was never saved" are non-regressions.
  */
 import { describe, expect, it } from 'vitest';
 import { CiscoRouter } from '@/network/devices/CiscoRouter';
