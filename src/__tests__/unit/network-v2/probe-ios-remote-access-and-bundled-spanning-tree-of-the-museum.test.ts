@@ -15,8 +15,8 @@
  *  - `crypto key generate rsa` typed twice kept two pairs of one name;
  *  - `ssh` typed on a Catalyst ignored the address of its SVI.
  *
- * Eight cases; seven fall before the fixes. The witness (`the bundle forms and
- * the administrator reaches the switch`) passes either way: it proves the lab.
+ * Eight cases. On 6836a1867 seven fall; on 074ddf1fb, where the bundle BPDU and the banner were already repaired, five do. The witness
+ * (`the bundle forms and the administrator reaches the switch`) passes either way: it proves the lab.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CiscoSwitch } from '@/network/devices/CiscoSwitch';

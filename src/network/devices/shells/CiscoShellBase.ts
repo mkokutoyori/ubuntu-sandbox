@@ -745,7 +745,8 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     const commands = replaceCommands(running, saved);
     if (commands.length === 0) return;
     this.beginExecSession(15);
-    for (const command of ['configure terminal', ...commands, 'end']) this.execute(device, command);
+    const typist = this as unknown as { execute(target: TDevice, line: string): unknown };
+    for (const command of ['configure terminal', ...commands, 'end']) typist.execute(device, command);
   }
 
   protected reinitialiserSessionApresRedemarrage(): void {
