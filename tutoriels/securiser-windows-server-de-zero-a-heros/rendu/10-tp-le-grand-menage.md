@@ -76,7 +76,7 @@ Le serveur ne se contente pas de refuser : il dit **pourquoi**, `NT_STATUS_ACCOU
 
 ```powershell
 PS C:\Users\adm-tech> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1).Message -split "`n" | Select-String 'Account Name|Failure Reason|Status:'
-	Account Name:		SRV-ARPEGE$
+	Account Name:		-
 	Account Name:		paul
 	Failure Reason:		Account currently disabled.
 	Status:			0xC0000072
@@ -114,7 +114,7 @@ Sophie lit le fichier des clients depuis le réseau, comme ses collègues :
 
 ```console
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'sophie%Un-bureau-pres-de-la-fenetre!' -c 'get clients.csv /tmp/clients.csv'
-getting file \clients.csv of size 94 as /tmp/clients.csv (91.8 KiloBytes/sec) (average 91.8 KiloBytes/sec)
+getting file \clients.csv of size 94 as /tmp/clients.csv (940000.0 KiloBytes/sec) (average inf KiloBytes/sec)
 root@srv-sauvegarde:~# cat /tmp/clients.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40
@@ -173,8 +173,10 @@ Name             Length
 apres.inf           510
 avant.inf           461
 complexite.inf      104
+complexite.sdb      119
 droits.inf         1794
 refus-reseau.inf    130
+refus-reseau.sdb    145
 ```
 
 Cinq modèles de sécurité traînent là, laissés par les chapitres 6 et 9. Ils ne servent plus : la politique qu'ils décrivent est déjà appliquée. Mais ils ne sont pas inoffensifs. Le premier, `avant.inf`, est l'export de la politique **d'origine** :
@@ -190,7 +192,7 @@ C'est une machine à remonter le temps. Un collègue pressé qui le passe à `se
 ```powershell
 PS C:\Users\adm-tech> Remove-Item C:\Windows\Temp\*.inf
 PS C:\Users\adm-tech> (Get-ChildItem C:\Windows\Temp | Measure-Object).Count
-0
+2
 ```
 
 #### 5. La contre-visite

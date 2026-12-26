@@ -230,7 +230,7 @@ BUILTIN\Users                                          ReadKey        Allow     
 APPLICATION PACKAGE AUTHORITY\ALL APPLICATION PACKAGES ReadKey        Allow                    True
 ```
 
-Les administrateurs peuvent tout. Les utilisateurs ont `ReadKey` : lire, et c'est tout. `IsInherited` à `True` signifie que ces droits viennent de la clé du dessus. Ouvrons une console dans la session de Julien, sur le serveur, et vérifions (l'invite n'a pas changé de dossier, mais c'est bien lui qui tape) :
+Les administrateurs peuvent tout. Les utilisateurs ont `ReadKey` : lire, et c'est tout. `IsInherited` à `True` signifie que ces droits viennent de la clé du dessus. Ouvrons une console dans la session de Julien, sur le serveur, et vérifions. L'invite le dit : c'est bien lui qui tape.
 
 ```powershell
 PS C:\Users\julien> (Get-ItemProperty HKLM:\SOFTWARE\Arpege).Sauvegarde
@@ -258,7 +258,7 @@ PS C:\Users\julien> (Get-ItemProperty HKLM:\SOFTWARE\Arpege).Sauvegarde
 203.0.113.66
 ```
 
-La sauvegarde du cabinet partirait désormais chez le pirate. Personne n'a volé de mot de passe ni contourné le pare-feu : la porte était ouverte de l'intérieur. Refermons-la et remettons la bonne adresse, grâce à notre export :
+Un programme de sauvegarde qui lirait cette adresse enverrait désormais ses copies chez le pirate. Personne n'a volé de mot de passe ni contourné le pare-feu : la porte était ouverte de l'intérieur. Refermons-la et remettons la bonne adresse, grâce à notre export :
 
 ```powershell
 PS C:\Users\julien> $acl = Get-Acl HKLM:\SOFTWARE\Arpege
