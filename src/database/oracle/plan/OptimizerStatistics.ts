@@ -2,7 +2,8 @@ import { indexOwnerOf, type IndexMeta, type TableMeta } from '../../engine/stora
 import type { OracleStorage } from '../OracleStorage';
 import type { OracleInstance } from '../OracleInstance';
 import type { ColumnStatistics, IndexStatistics } from '../statistics/StatisticsManager';
-import { assumedLeafBlocks, expectedColumnLength, tableDataBlocks, tableFootprint } from '../storage/BlockModel';
+import { assumedLeafBlocks, expectedColumnLength, tableDataBlocks } from '../storage/BlockModel';
+import { footprintOf } from '../storage/SegmentCatalog';
 import { scalarOfCell, type Scalar } from './PlanConstant';
 import { indexedKeyText } from './PredicateText';
 
@@ -78,7 +79,7 @@ export class OptimizerStatistics {
     const rowLength = meta.columns.reduce((sum, column) => sum + expectedColumnLength(column), 0);
     const peak = Math.max(rows, meta.peakRowCount ?? 0);
     if (meta.external !== undefined) return { rows: Math.floor(EXTERNAL_TABLE_BYTES / Math.max(1, rowLength)), blocks: EXTERNAL_TABLE_BLOCKS, rowLength };
-    return { rows, blocks: tableFootprint(peak, this.sampledRowLength(schema, meta), meta.directlyLoadedRows === peak).formatted, rowLength };
+    return { rows, blocks: footprintOf(this.storage, meta, peak, this.sampledRowLength(schema, meta)).formatted, rowLength };
   }
 
   column(schema: string, table: string, column: string): ColumnEstimate | null {

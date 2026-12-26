@@ -94,7 +94,7 @@ import { MetadataApi, type MetadataFunction } from './metadata/MetadataApi';
 import { type ResultSet, emptyResult, queryResult, type ColumnMeta, type Row } from '../engine/executor/ResultSet';
 import { through, settle, andThen } from '../engine/executor/Continuation';
 import type { Statement, SelectStatement, SetOperator, InsertStatement, UpdateStatement, DeleteStatement,
-  CreateTableStatement, ExternalTableClause, TableRef, DropTableStatement, TruncateTableStatement, AlterTableStatement, AlterTableAction,
+  CreateTableStatement, ExternalTableClause, TableRef, DropTableStatement, TruncateTableStatement, TruncatedStorage, AlterTableStatement, AlterTableAction,
   CreateIndexStatement, DropIndexStatement, CreateSequenceStatement, DropSequenceStatement,
   CreateViewStatement, DropViewStatement,
   CommitStatement, RollbackStatement, GrantStatement, RevokeStatement,
@@ -863,7 +863,7 @@ export class OracleExecutor extends BaseExecutor {
       },
       indexAttributes: statement => (statement.physical ? this.indexPhysical(statement.physical) : {}),
       releaseForeignKeysOn: (schema, table, cascade) => this.releaseForeignKeysOn(schema, table, cascade),
-      emptyTable: (schema, table, keepsExtents) => this.emptyTable(schema, table, keepsExtents),
+      emptyTable: (schema, table, keepsExtents) => this.emptyTable(schema, table, keepsExtents ? 'REUSE' : 'DROP'),
       changeSpace: (cluster, change) => this.changeSpaceOf(() => clusterSegments(this.storage, cluster), cluster, null, { owner: cluster.schema, name: cluster.name, type: 'CLUSTER' }, change),
     });
     this.securityDcl = new SecurityDclExecutor({

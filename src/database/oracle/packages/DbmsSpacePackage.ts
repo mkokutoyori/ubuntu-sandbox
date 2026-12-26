@@ -96,7 +96,8 @@ class SpaceCalls {
   }
 
   private usage(): PackageOutcome {
-    const { unformatted, fromFullestToEmptiest, full } = this.space(LINES.SPACE_USAGE);
+    const { unformatted, fromFullestToEmptiest, full, onFreeList } = this.space(LINES.SPACE_USAGE);
+    if (onFreeList !== null) throw refusedAt(ORACLE_ERRORS.ORA_10614, LINES.SPACE_USAGE);
     this.give('UNFORMATTED', unformatted);
     fromFullestToEmptiest.forEach((blocks, at) => this.give(`FS${at + 1}`, blocks));
     this.give('FULL', full);
@@ -114,8 +115,11 @@ class SpaceCalls {
   }
 
   private freeBlocks(): PackageOutcome {
-    this.space(LINES.FREE_BLOCKS);
-    throw refusedAt(ORACLE_ERRORS.ORA_10618, LINES.FREE_BLOCKS);
+    const { onFreeList } = this.space(LINES.FREE_BLOCKS);
+    if (onFreeList === null) throw refusedAt(ORACLE_ERRORS.ORA_10618, LINES.FREE_BLOCKS);
+    if ((this.args.number('FREELIST_GROUP_ID') ?? 0) !== 0) throw refusedAt(ORACLE_ERRORS.ORA_03201, LINES.FREE_BLOCKS);
+    this.args.assign('FREE_BLKS', Math.min(onFreeList, this.args.number('SCAN_LIMIT') ?? onFreeList));
+    return answered();
   }
 
   private tableCost(): PackageOutcome {

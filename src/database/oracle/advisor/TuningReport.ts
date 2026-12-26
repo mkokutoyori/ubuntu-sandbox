@@ -3,7 +3,7 @@ import type { ExecutionPlan } from '../plan/ExecutionPlan';
 import { sqlIdentity } from '../views/sqlId';
 import { lastExecution, parameterOf, TUNING_EXECUTION, type TaskExecution, type TuningTask } from './AdvisorTasks';
 import { createIndexText, findingText } from './findingTexts';
-import type { TuningFinding } from './SqlTuningAdvisor';
+import type { TuningFinding, TuningOutcome } from './SqlTuningAdvisor';
 
 const WIDTH = 78;
 const STATEMENT_WIDTH = 77;
@@ -87,7 +87,7 @@ function plansSection(original: ExecutionPlan, withIndexes: ExecutionPlan | null
   return [...sectionTitle('EXPLAIN PLANS SECTION'), '', ...shown('1- Original', original), ...(withIndexes === null ? [] : shown('2- Using New Indices', withIndexes))];
 }
 
-function informationSection(outcome: TaskExecution['outcome']): string[] {
+function informationSection(outcome: TuningOutcome): string[] {
   const notes = [
     ...(outcome.supported ? [] : ['Type of SQL statement not supported.']),
     ...(outcome.missingBinds ? ["At least one important bind value was missing for this sql statement. The accuracy of the advisor's analysis may depend on all important bind values being supplied."] : []),

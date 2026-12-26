@@ -65,7 +65,7 @@ export function managementBlocks(extents: readonly number[]): number {
 }
 
 export interface TableFootprint {
-  readonly segment: number;
+  readonly empty: number;
   readonly formatted: number;
   readonly filled: number;
 }
@@ -78,19 +78,36 @@ export function tableExtents(highWaterBlocks: number, uniformBlocks?: number): n
   return extents;
 }
 
-export function tableFootprint(peakRows: number, averageRowLength: number, loadedDirectly = false): TableFootprint {
-  if (peakRows <= 0) return { segment: 0, formatted: 0, filled: 0 };
+const RAISED_TOGETHER = 5;
+
+export function manualHighWater(extents: readonly number[], dataBlocks: number, loadedDirectly: boolean): number {
+  if (loadedDirectly || dataBlocks <= RAISED_TOGETHER) return dataBlocks;
+  let before = 0;
+  for (const [position, size] of extents.entries()) {
+    const usable = position === 0 ? size - 1 : size;
+    if (before + usable >= dataBlocks) return before + Math.min(usable, Math.ceil((dataBlocks - before) / RAISED_TOGETHER) * RAISED_TOGETHER);
+    before += usable;
+  }
+  return Math.max(before, dataBlocks);
+}
+
+export function tableFootprint(peakRows: number, averageRowLength: number, loadedDirectly = false, manuallyManaged = false): TableFootprint {
+  if (peakRows <= 0) return { empty: 0, formatted: 0, filled: 0 };
   const data = tableDataBlocks(peakRows, averageRowLength);
   const extents = tableExtents(Math.max(MIN_TABLE_HIGH_WATER_BLOCKS, data + ROWS_FOLLOW_HEADER_BLOCKS));
   const segment = blocksIn(extents);
+  if (manuallyManaged) {
+    const raised = manualHighWater(extents, data, loadedDirectly);
+    return { empty: Math.max(0, segment - raised - 1), formatted: raised, filled: data };
+  }
   const overhead = managementBlocks(extents);
   const formatted = loadedDirectly ? Math.min(segment, data + overhead) : segment - overhead;
-  return { segment, formatted, filled: extents.length > SMALL_EXTENTS ? Math.min(data, formatted) : formatted };
+  return { empty: segment - formatted, formatted, filled: extents.length > SMALL_EXTENTS ? Math.min(data, formatted) : formatted };
 }
 
 export function unsegmentedFootprint(rows: number, averageRowLength: number): TableFootprint {
   const blocks = tableDataBlocks(rows, averageRowLength);
-  return { segment: 0, formatted: blocks, filled: blocks };
+  return { empty: 0, formatted: blocks, filled: blocks };
 }
 
 const INDEX_ENTRY_OVERHEAD = 11;

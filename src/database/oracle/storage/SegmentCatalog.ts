@@ -1,7 +1,7 @@
 import { indexPartitionOf } from '../partitioning/IndexPartitions';
 import { indexOwnerOf } from '../../engine/storage/BaseStorage';
 import type { OracleStorage } from '../OracleStorage';
-import { allocateExtents, tableExtents, allocatePartitionExtents, expectedColumnLength, indexSegmentBlocks, storedValueLength, tableHighWaterBlocks } from './BlockModel';
+import { allocateExtents, tableExtents, allocatePartitionExtents, expectedColumnLength, tableFootprint, unsegmentedFootprint, type TableFootprint, indexSegmentBlocks, storedValueLength, tableHighWaterBlocks } from './BlockModel';
 import { hashBlocksOf } from '../clusters/ClusterRules';
 import { parseSize } from '../views/_fileSize';
 import type { ClusterMeta, HeldExtent, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
@@ -106,6 +106,13 @@ export function describeSegments(storage: OracleStorage): SegmentDescription[] {
   return [...storage.getAllTables().flatMap(meta => tableSegments(storage, meta)), ...storage.getAllClusters().flatMap(cluster => clusterSegments(storage, cluster))];
 }
 
+export const isManuallyManaged = (storage: OracleStorage, tablespace: string): boolean => storage.getTablespace(tablespace)?.segmentSpaceManagement === 'MANUAL';
+
+export function footprintOf(storage: OracleStorage, meta: TableMeta, peakRows: number, rowLength: number): TableFootprint {
+  if (meta.external !== undefined) return unsegmentedFootprint(peakRows, rowLength);
+  return tableFootprint(peakRows, rowLength, meta.directlyLoadedRows === peakRows, isManuallyManaged(storage, storage.tablespaceOf(meta)));
+}
+
 export function clusterSegments(storage: OracleStorage, cluster: ClusterMeta): SegmentDescription[] {
   const tables = storage.tablesOfCluster(cluster.schema, cluster.name);
   const peaks = tables.map(table => Math.max(table.peakRowCount ?? 0, table.rowCount));
@@ -113,7 +120,7 @@ export function clusterSegments(storage: OracleStorage, cluster: ClusterMeta): S
   const rowLength = peak === 0 ? DEFAULT_ROW_LENGTH : Math.max(1, Math.round(tables.reduce((total, table, position) => total + averageRowLengthOf(table) * peaks[position], 0) / peak));
   const rowBlocks = tableHighWaterBlocks(peak, rowLength);
   const hashBlocks = hashBlocksOf(cluster);
-  const overhead = storage.getTablespace(cluster.tablespace)?.segmentSpaceManagement === 'AUTO' ? BITMAP_BLOCKS + 1 : 1;
+  const overhead = isManuallyManaged(storage, cluster.tablespace) ? 1 : BITMAP_BLOCKS + 1;
   const used = Math.max(rowBlocks, hashBlocks === 0 ? 0 : hashBlocks + overhead);
   const initial = Math.ceil(parseSize(cluster.physical?.initial) / 8192);
   const uniform = uniformBlocksOf(storage, cluster.tablespace);

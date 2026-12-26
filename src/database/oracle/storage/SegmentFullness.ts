@@ -1,8 +1,8 @@
 import type { IndexMeta, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
 import type { OracleStorage } from '../OracleStorage';
-import { indexLeafBlocks, managementBlocks, storedValueLength } from './BlockModel';
+import { indexLeafBlocks, managementBlocks, manualHighWater, storedValueLength } from './BlockModel';
 import { rowsPerDataBlock, rowsPerBlockOf } from './RowLocator';
-import { keyLengthOf, segmentExtents, tableSegments, type SegmentDescription } from './SegmentCatalog';
+import { isManuallyManaged, keyLengthOf, segmentExtents, tableSegments, type SegmentDescription } from './SegmentCatalog';
 import { indexPartitionOf } from '../partitioning/IndexPartitions';
 import { locatePartition } from '../partitioning/PartitionRouter';
 
@@ -10,6 +10,7 @@ const USABLE_BLOCK_BYTES = 8096;
 const FORMATTED_TOGETHER = 32;
 const FORMATTED_BY_PIECES = 128;
 const QUARTERS = 4;
+const PERCENT_USED = 0.4;
 const FILL_OF_A_LOADED_BLOCK = 0.9;
 const ROW_HEADER_BYTES = 3;
 const ROW_DIRECTORY_BYTES = 2;
@@ -33,12 +34,13 @@ export interface SegmentSpace {
   readonly fromFullestToEmptiest: readonly [number, number, number, number];
   readonly full: number;
   readonly occupancy: BlockOccupancy;
+  readonly onFreeList: number | null;
 }
 
 const NO_BLOCK: BlockOccupancy = { rowsInBlocks: [], rowBytes: 0, originalRows: () => 0, loadedDirectly: false };
 
 export const WITHOUT_SEGMENT: SegmentSpace = {
-  totalBlocks: 0, unusedBlocks: 0, lastExtent: { fileId: 0, blockId: 0 }, lastUsedBlock: 0, unformatted: 0, fromFullestToEmptiest: [0, 0, 0, 0], full: 0, occupancy: NO_BLOCK,
+  totalBlocks: 0, unusedBlocks: 0, lastExtent: { fileId: 0, blockId: 0 }, lastUsedBlock: 0, unformatted: 0, fromFullestToEmptiest: [0, 0, 0, 0], full: 0, occupancy: NO_BLOCK, onFreeList: null,
 };
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
@@ -115,6 +117,19 @@ function reachOf(extents: readonly number[], used: number, loadedDirectly: boole
   return { highWater: sum(extents.slice(0, held)), formatted: before + formattedThere, unformatted: inLastExtent - formattedThere, lastExtent: held - 1 };
 }
 
+function manualReach(extents: readonly number[], data: number, loadedDirectly: boolean): Reach {
+  const highWater = 1 + manualHighWater(extents, data, loadedDirectly);
+  let lastExtent = 0;
+  while (sum(extents.slice(0, lastExtent + 1)) < highWater) lastExtent += 1;
+  return { highWater, formatted: highWater - 1, unformatted: 0, lastExtent };
+}
+
+function blocksOnFreeList({ rowsInBlocks, rowBytes, originalRows, loadedDirectly }: BlockOccupancy, formatted: number): number {
+  const neverLeft = loadedDirectly || rowsInBlocks.length === 0 ? 0 : 1;
+  const emptied = rowsInBlocks.slice(0, rowsInBlocks.length - neverLeft).filter((rows, block) => rows < originalRows(block) && rows * rowBytes < USABLE_BLOCK_BYTES * PERCENT_USED).length;
+  return emptied + neverLeft + formatted - rowsInBlocks.length;
+}
+
 function tableStates({ rowsInBlocks, rowBytes, originalRows, loadedDirectly }: BlockOccupancy, formatted: number): { quarters: [number, number, number, number]; full: number } {
   const quarters: [number, number, number, number] = [0, 0, 0, 0];
   let full = 0;
@@ -137,13 +152,15 @@ export function spaceOf(storage: OracleStorage, meta: TableMeta, segment: Segmen
   const filled = occupancy.rowsInBlocks.length + (index === undefined ? 0 : branchesAbove(occupancy.rowsInBlocks.length));
   const builtWhole = occupancy.loadedDirectly || index !== undefined && filled <= 1;
   const spare = index !== undefined && occupancy.loadedDirectly && filled > 1 ? 1 : 0;
-  const reach = reachOf(segment.extentBlocks, filled + spare, builtWhole);
+  const manual = isManuallyManaged(storage, segment.tablespace);
+  const reach = manual ? manualReach(segment.extentBlocks, filled, builtWhole) : reachOf(segment.extentBlocks, filled + spare, builtWhole);
   const placed = segmentExtents(storage).filter(extent => extent.segment.owner === segment.owner && extent.segment.name === segment.name && extent.segment.partition === segment.partition)[reach.lastExtent];
   const { quarters, full } = index === undefined ? tableStates(occupancy, reach.formatted) : { quarters: [0, reach.formatted - filled, 0, 0] as const, full: filled };
   const totalBlocks = sum(segment.extentBlocks);
   return {
     totalBlocks, unusedBlocks: totalBlocks - reach.highWater, lastExtent: { fileId: placed?.fileId ?? 0, blockId: placed?.blockId ?? 0 },
     lastUsedBlock: reach.highWater - sum(segment.extentBlocks.slice(0, reach.lastExtent)), unformatted: reach.unformatted, fromFullestToEmptiest: quarters, full, occupancy,
+    onFreeList: manual ? blocksOnFreeList(occupancy, reach.formatted) : null,
   };
 }
 

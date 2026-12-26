@@ -16,7 +16,8 @@ import { indexOwnerOf, indexedTableSchemaOf } from '../../engine/storage/BaseSto
 import type { CellValue, ClusterMeta, IndexMeta, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
 import type { OracleStorage } from '../OracleStorage';
 import { hostNowDate } from '../time/OracleHostClock';
-import { allocateExtents, allocatePartitionExtents, BLOCK_HEADER_BYTES, indexLeafBlocks, ROW_SLOT_BYTES, rowsPerBlock, storedValueLength, tableFootprint, unsegmentedFootprint, tableHighWaterBlocks } from '../storage/BlockModel';
+import { allocateExtents, allocatePartitionExtents, BLOCK_HEADER_BYTES, indexLeafBlocks, ROW_SLOT_BYTES, rowsPerBlock, storedValueLength, tableHighWaterBlocks } from '../storage/BlockModel';
+import { footprintOf } from '../storage/SegmentCatalog';
 import { locatePartition } from '../partitioning/PartitionRouter';
 import { StatisticsPreferences } from './StatisticsPreferences';
 import { columnStatisticsInternalHex, compareColumnValues } from './ColumnValueEncoding';
@@ -371,11 +372,10 @@ export class StatisticsManager {
       }
     }
     const peakRows = Math.max(meta.peakRowCount ?? 0, rows.length);
-    const { segment: segmentBlocks, formatted: blocks, filled } = meta.external === undefined
-      ? tableFootprint(peakRows, avgRowLen, meta.directlyLoadedRows === peakRows) : unsegmentedFootprint(peakRows, avgRowLen);
+    const { empty, formatted: blocks, filled } = footprintOf(this.storage, meta, peakRows, avgRowLen);
     const analyzedRowLen = analyze ? avgRowLen + 3 : avgRowLen;
     const previous = this.tableStats.get(`${owner}.${tableName}`);
-    const emptyBlocks = analyze ? segmentBlocks - blocks : previous?.emptyBlocks ?? 0;
+    const emptyBlocks = analyze ? empty : previous?.emptyBlocks ?? 0;
     const averageSpace = analyze ? (filled > 0 ? Math.round(8192 - BLOCK_HEADER_BYTES - (rows.length * (analyzedRowLen + ROW_SLOT_BYTES)) / filled) : 0) : previous?.avgSpace ?? 0;
     this.partitionStats.delete(`${owner}.${tableName}`);
     this.partitionColumnStats.delete(`${owner}.${tableName}`);
