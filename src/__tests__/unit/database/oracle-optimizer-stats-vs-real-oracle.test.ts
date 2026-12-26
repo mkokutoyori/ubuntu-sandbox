@@ -4,7 +4,7 @@
  * distinct value, ENDPOINT_NUMBER cumulative, density 1/(2 x rows)) read back through USER_TAB_COL_STATISTICS and USER_TAB_HISTOGRAMS, whose ENDPOINT_VALUE is a NUMBER (the value, the Julian day of a
  * DATE, the 15-byte big-endian encoding of a string rounded to 15 digits) with ENDPOINT_ACTUAL_VALUE for numbers and strings only and none on the two min/max rows of a column without histogram;
  * DBMS_STATS.GET_PREFS answers the 15 defaults measured (ORA-20001 for an unknown name). Numbers wider than 1e21 and long fractions render like Oracle at a wide NUMWIDTH (the density printed .055555555555555594).
- * Not closed (TODO.md): HYBRID / TOP-FREQUENCY histograms are approximated (buckets, no endpoint repeat counts), SET_GLOBAL_PREFS / SET_TABLE_PREFS are not modelled, BLOCKS of a table (4 here, 7 in the simulator).
+ * Not closed (TODO.md): HYBRID / TOP-FREQUENCY histograms are approximated (buckets, no endpoint repeat counts), BLOCKS of a table (4 here, 7 in the simulator).
  * Discrimination (git stash -- src/database): 10 of 11 cases fail before; the witness (GATHER_TABLE_STATS with a literal owner) passes either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';

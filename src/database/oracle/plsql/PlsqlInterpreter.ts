@@ -1774,9 +1774,18 @@ export class PlsqlInterpreter {
     if (dynamicSql.handled) return dynamicSql.value;
 
     const argLits = evaluated().map(v => this.toSqlLiteral(v)).join(', ');
-    const r = this.host.runSql(`SELECT ${up}(${argLits}) FROM DUAL`);
+    const r = this.withoutSqlCallFrame(() => this.host.runSql(`SELECT ${up}(${argLits}) FROM DUAL`));
     if (r.isQuery && r.rows.length) return r.rows[0][0];
     throw new PlsqlException('USER_DEFINED', 6550, `PLS-00201: identifier '${up}' must be declared`);
+  }
+
+  private withoutSqlCallFrame<T>(run: () => T): T {
+    try {
+      return run();
+    } catch (failure) {
+      if (failure instanceof Error) failure.message = failure.message.replace(/(\nORA-06512: at "SYS\.\w+", line \d+)\nORA-06512: at line 1$/, '$1');
+      throw failure;
+    }
   }
 
   private xmlRoutineCall(up: string, args: CallArg[], scope: Scope): PlsqlValue | undefined {

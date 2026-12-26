@@ -1,0 +1,415 @@
+
+User created.
+
+
+Table created.
+
+
+Table created.
+
+
+Index created.
+
+
+100 rows created.
+
+
+Commit complete.
+
+
+  COUNT(*)
+----------
+         1
+
+
+PL/SQL procedure successfully completed.
+
+
+  NUM_ROWS STALE_S STATT
+---------- ------- -----
+       100 NO
+
+
+
+15 rows created.
+
+
+Commit complete.
+
+
+   INSERTS    UPDATES    DELETES
+---------- ---------- ----------
+        15          0          0
+
+
+STALE_S
+-------
+YES
+
+
+PL/SQL procedure successfully completed.
+
+
+   INSERTS    UPDATES    DELETES
+---------- ---------- ----------
+        15          0          0
+
+
+STALE_S
+-------
+YES
+
+
+PL/SQL procedure successfully completed.
+
+
+STALE_S
+-------
+NO
+
+
+PL/SQL procedure successfully completed.
+
+
+STALE_S
+-------
+YES
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+COLUMN_NAM HISTOGRAM       NUM_BUCKETS
+---------- --------------- -----------
+A          FREQUENCY                 3
+B          NONE                      1
+
+BEGIN dbms_stats.set_table_prefs('ZCU', 'T', 'METHOD_OPT', 'bogus'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Cannot parse for clause: BOGUS
+ORA-06512: at "SYS.DBMS_STATS", line 52970
+ORA-06512: at "SYS.DBMS_STATS", line 22904
+ORA-06512: at "SYS.DBMS_STATS", line 22944
+ORA-06512: at "SYS.DBMS_STATS", line 52931
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_table_prefs('ZCU', 'T', 'CASCADE', 'maybe'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal value for CASCADE MAYBE: must be {TRUE, FALSE,DBMS_STATS.AUTO_CASCADE}
+ORA-06512: at "SYS.DBMS_STATS", line 52970
+ORA-06512: at "SYS.DBMS_STATS_INTERNAL", line 3631
+ORA-06512: at "SYS.DBMS_STATS_INTERNAL", line 3492
+ORA-06512: at "SYS.DBMS_STATS", line 51935
+ORA-06512: at "SYS.DBMS_STATS", line 52637
+ORA-06512: at "SYS.DBMS_STATS", line 52939
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_stats.set_table_prefs('ZCU', 'T', 'DEGREE', 'x'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal degree
+ORA-06512: at "SYS.DBMS_STATS", line 52970
+ORA-06512: at "SYS.DBMS_STATS", line 51977
+ORA-06512: at "SYS.DBMS_STATS", line 52609
+ORA-06512: at "SYS.DBMS_STATS", line 52939
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_stats.set_table_prefs('ZCU', 'T', 'ESTIMATE_PERCENT', '200'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal sample percent 200: must be in the range [0.000001,100]
+ORA-06512: at "SYS.DBMS_STATS", line 52970
+ORA-06512: at "SYS.DBMS_STATS", line 9944
+ORA-06512: at "SYS.DBMS_STATS", line 51958
+ORA-06512: at "SYS.DBMS_STATS", line 52595
+ORA-06512: at "SYS.DBMS_STATS", line 52939
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_stats.set_table_prefs('ZCU', 'T', 'GRANULARITY', 'foo'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal granularity FOO: must be AUTO | ALL | GLOBAL | PARTITION | SUBPARTITION | GLOBAL AND PARTITION | APPROX_GLOBAL AND PARTITION
+ORA-06512: at "SYS.DBMS_STATS", line 52970
+ORA-06512: at "SYS.DBMS_STATS", line 9969
+ORA-06512: at "SYS.DBMS_STATS", line 52613
+ORA-06512: at "SYS.DBMS_STATS", line 52939
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_table_prefs('ZCU', 'T', 'PUBLISH', 'foo'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal value for PUBLISH FOO: must be {TRUE, FALSE,NULL}
+ORA-06512: at "SYS.DBMS_STATS", line 52970
+ORA-06512: at "SYS.DBMS_STATS_INTERNAL", line 3631
+ORA-06512: at "SYS.DBMS_STATS", line 51930
+ORA-06512: at "SYS.DBMS_STATS", line 51989
+ORA-06512: at "SYS.DBMS_STATS", line 52633
+ORA-06512: at "SYS.DBMS_STATS", line 52939
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_table_prefs('ZCU', 'T', 'INCREMENTAL', 'foo'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal value for INCREMENTAL FOO: must be {TRUE, FALSE,NULL}
+ORA-06512: at "SYS.DBMS_STATS", line 52970
+ORA-06512: at "SYS.DBMS_STATS_INTERNAL", line 3631
+ORA-06512: at "SYS.DBMS_STATS", line 51930
+ORA-06512: at "SYS.DBMS_STATS", line 52003
+ORA-06512: at "SYS.DBMS_STATS", line 52617
+ORA-06512: at "SYS.DBMS_STATS", line 52939
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_stats.set_table_prefs('ZCU', 'T', 'NO_INVALIDATE', 'foo'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal value for NO_INVALIDATE FOO: must be {TRUE, FALSE,DBMS_STATS.AUTO_INVALIDATE}
+ORA-06512: at "SYS.DBMS_STATS", line 52970
+ORA-06512: at "SYS.DBMS_STATS_INTERNAL", line 3631
+ORA-06512: at "SYS.DBMS_STATS", line 51930
+ORA-06512: at "SYS.DBMS_STATS", line 51946
+ORA-06512: at "SYS.DBMS_STATS", line 52641
+ORA-06512: at "SYS.DBMS_STATS", line 52939
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_table_prefs('ZCU', 'T', 'OPTIONS', 'foo'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal option FOO: must be GATHER | GATHER AUTO
+ORA-06512: at "SYS.DBMS_STATS", line 52970
+ORA-06512: at "SYS.DBMS_STATS", line 10222
+ORA-06512: at "SYS.DBMS_STATS", line 52654
+ORA-06512: at "SYS.DBMS_STATS", line 52939
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_stats.set_table_prefs('ZCU', 'T', 'STALE_PERCENT', '-1'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal staleness percentage -1: must be a non-negative number
+ORA-06512: at "SYS.DBMS_STATS", line 52970
+ORA-06512: at "SYS.DBMS_STATS", line 9954
+ORA-06512: at "SYS.DBMS_STATS", line 10156
+ORA-06512: at "SYS.DBMS_STATS", line 52645
+ORA-06512: at "SYS.DBMS_STATS", line 52939
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_stats.set_table_prefs('ZCU', 'T', 'CONCURRENT', 'ALL'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Invalid input values for pname
+ORA-06512: at "SYS.DBMS_STATS", line 52970
+ORA-06512: at "SYS.DBMS_STATS", line 52941
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_table_prefs('ZCU', 'T', 'AUTOSTATS_TARGET', 'ALL'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Invalid input values for pname
+ORA-06512: at "SYS.DBMS_STATS", line 52970
+ORA-06512: at "SYS.DBMS_STATS", line 52941
+ORA-06512: at line 1
+
+
+
+TABLE_ PREFERENCE_NAME                PREFERENCE_VALUE
+------ ------------------------------ ------------------------------
+T      CASCADE                        FALSE
+T      DEGREE                         4
+T      ESTIMATE_PERCENT                 50.000000
+T      INCREMENTAL                    TRUE
+T      METHOD_OPT                     FOR COLUMNS SIZE 254 A
+T      STALE_PERCENT                  10
+T      TABLE_CACHED_BLOCKS            5
+
+7 rows selected.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_stats.set_schema_prefs('NOBODY', 'STALE_PERCENT', '30'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Schema "NOBODY" does not exist or insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 53532
+ORA-06512: at "SYS.DBMS_STATS", line 9404
+ORA-06512: at "SYS.DBMS_STATS", line 53466
+ORA-06512: at line 1
+
+
+
+TABLE_ PREFERENCE_NAME                PREFERENCE_VALUE
+------ ------------------------------ ------------------------------
+T      CASCADE                        FALSE
+T      DEGREE                         4
+T      ESTIMATE_PERCENT                 50.000000
+T      INCREMENTAL                    TRUE
+T      METHOD_OPT                     FOR COLUMNS SIZE 254 A
+T      STALE_PERCENT                  30
+T      TABLE_CACHED_BLOCKS            5
+U      STALE_PERCENT                  30
+
+8 rows selected.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_stats.delete_table_prefs('ZCU', 'T', 'NOSUCH'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Invalid input values for pname
+ORA-06512: at "SYS.DBMS_STATS", line 53055
+ORA-06512: at "SYS.DBMS_STATS", line 53033
+ORA-06512: at line 1
+
+
+
+TABLE_ PREFERENCE_NAME                PREFERENCE_VALUE
+------ ------------------------------ ------------------------------
+T      CASCADE                        FALSE
+T      DEGREE                         4
+T      ESTIMATE_PERCENT                 50.000000
+T      INCREMENTAL                    TRUE
+T      METHOD_OPT                     FOR COLUMNS SIZE 254 A
+T      TABLE_CACHED_BLOCKS            5
+
+6 rows selected.
+
+BEGIN dbms_stats.set_global_prefs('STALE_PERCENT', 'abc'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal staleness percentage ABC: must be a non-negative number
+ORA-06512: at "SYS.DBMS_STATS_INTERNAL", line 3472
+ORA-06512: at "SYS.DBMS_STATS", line 10155
+ORA-06512: at "SYS.DBMS_STATS", line 52409
+ORA-06512: at "SYS.DBMS_STATS", line 52737
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_global_prefs('NOSUCH', '1'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Invalid input values for pname
+ORA-06512: at "SYS.DBMS_STATS", line 52489
+ORA-06512: at "SYS.DBMS_STATS", line 52737
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_global_prefs('CONCURRENT', 'foo'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal preference value FOO: must be one of MANUAL | AUTOMATIC | ALL | OFF
+ORA-06512: at "SYS.DBMS_STATS", line 52151
+ORA-06512: at "SYS.DBMS_STATS", line 52441
+ORA-06512: at "SYS.DBMS_STATS", line 52737
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_global_prefs('AUTOSTATS_TARGET', 'foo'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal autostats_target FOO: must be AUTO | ALL | ORACLE
+ORA-06512: at "SYS.DBMS_STATS", line 52140
+ORA-06512: at "SYS.DBMS_STATS", line 52423
+ORA-06512: at "SYS.DBMS_STATS", line 52737
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+P
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+12
+
+
+P
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+12
+
+
+PL/SQL procedure successfully completed.
+
+
+P
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+10
+
+
+Table dropped.
+
+
+Table created.
+
+
+no rows selected
+
+BEGIN dbms_stats.gather_index_stats('ZCU', 'TI'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Unable to analyze INDEX "ZCU"."TI", insufficient privileges or does not exist
+ORA-06512: at "SYS.DBMS_STATS", line 30110
+ORA-06512: at "SYS.DBMS_STATS", line 30024
+ORA-06512: at "SYS.DBMS_STATS", line 29963
+ORA-06512: at "SYS.DBMS_STATS", line 30097
+ORA-06512: at line 1
+
+
+
+User dropped.
+

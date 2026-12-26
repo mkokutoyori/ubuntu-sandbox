@@ -13,6 +13,7 @@ import { ROOT_CONTAINER_ID, ROOT_CONTAINER_NAME, type ServiceAttributes } from '
 import type { ApplicationContextDefinition, ApplicationContextType } from '../security/ApplicationContexts';
 
 import type { AwrContents } from '../awr/AwrSnapshotManager';
+import type { PreferenceContents } from '../statistics/StatisticsPreferences';
 import type { ResourceContents } from '../resource/ResourceManager';
 import type { SchedulerContents } from '../scheduler/SchedulerManager';
 import { adoptFields, changedFields, revived, saved, type SavedFields, type SavedValue } from './FieldState';
@@ -54,6 +55,7 @@ export interface OracleDelta {
   auditTrails?: SavedFields;
   awr?: SavedValue;
   resourcePlans?: SavedValue;
+  statisticsPreferences?: SavedValue;
 }
 
 interface RoleGrantRow { grantee: string; role: string; adminOption: boolean }
@@ -514,6 +516,17 @@ const resourcePlans: DeltaSection = {
   },
 };
 
+const statisticsPreferences: DeltaSection = {
+  capture(live) {
+    const contents = live.instance.statistics?.preferences.contents();
+    return contents === undefined || contents.global.length + contents.tables.length === 0 ? {} : { statisticsPreferences: saved(contents) };
+  },
+  restore(db, delta) {
+    if (delta.statisticsPreferences === undefined) return;
+    db.instance.attachStatistics(db.storage).preferences.adoptContents(revived(delta.statisticsPreferences) as PreferenceContents);
+  },
+};
+
 const AUDIT_TRAILS = ['auditTrail', 'fgaTrail', 'unifiedAuditTrail'] as const;
 
 const auditTrails: DeltaSection = {
@@ -529,7 +542,7 @@ const auditTrails: DeltaSection = {
 };
 
 const SECTIONS: readonly DeltaSection[] = [
-  profiles, roles, accounts, tablespaces, quotas, userTypes, tables, schemaObjects, grants, parameters, services, contexts, security, scheduler, workloadRepository, resourcePlans, auditTrails,
+  profiles, roles, accounts, tablespaces, quotas, userTypes, tables, schemaObjects, grants, parameters, services, contexts, security, scheduler, workloadRepository, resourcePlans, statisticsPreferences, auditTrails,
 ];
 
 const LAST_STORAGE_SECTION = tables;

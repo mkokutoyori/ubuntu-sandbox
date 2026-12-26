@@ -1637,7 +1637,7 @@ export class OracleDatabase implements SqlCommandHost {
 
   executeSqlSliced(executor: OracleExecutor, sql: string, sliceMs: number, cursorText?: string): ResultSet {
     const topLevel = executor.beginTopLevelCall();
-    if (topLevel) executor.serverOutput = new DbmsOutputBuffer();
+    if (topLevel) executor.openServerOutput();
     const sessionId = String(executor.boundSid);
     if (topLevel) this.securityEngine.sessions.beginCall(sessionId);
     const scope = executor.beginCallScope();
@@ -2430,8 +2430,8 @@ export class OracleDatabase implements SqlCommandHost {
           executor.returningCollector = null;
         }
       },
-      putLine: (t: string) => { if (ctx.dbmsOutputDisabled) return; reserve(t.length); output.putLine(t); },
-      put: (t: string) => { if (ctx.dbmsOutputDisabled) return; reserve(t.length); output.put(t); },
+      putLine: (t: string) => { if (ctx.dbmsOutputDisabled ?? !ctx.serverOutput) return; reserve(t.length); output.putLine(t); },
+      put: (t: string) => { if (ctx.dbmsOutputDisabled ?? !ctx.serverOutput) return; reserve(t.length); output.put(t); },
       setOutputBuffer: (enabled: boolean, limit?: number) => {
         executor.updateContext(limit !== undefined && Number.isFinite(limit) ? { dbmsOutputDisabled: !enabled, serverOutputLimit: limit } : { dbmsOutputDisabled: !enabled });
       },

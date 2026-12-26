@@ -47,7 +47,7 @@ import { TypeEvolution } from './metadata/TypeEvolution';
 import { ColumnLayout } from './nested/ColumnLayout';
 import { writtenItem } from './nested/UserTypeColumns';
 import { dataLengthOf } from './views/dba_tab_columns';
-import { elementTypeOf, findUserType, sizedType, TypeElements, type UserType } from './functions/TypeElements';
+import { elementTypeOf, findUserType, sizedType, StoredElementRefusal, TypeElements, type UserType } from './functions/TypeElements';
 import { rawCell } from './functions/RawValue';
 import { MAINTAINED_ACCOUNTS_CREATED_19C } from './security/maintainedAccounts19c';
 import { builtinPackageCallFault, requireBuiltinSqlFunction } from './packages/BuiltinPackageCalls';
@@ -1167,8 +1167,21 @@ export class OracleExecutor extends BaseExecutor {
     }
   }
 
+  private storingElements<T>(run: () => T): T {
+    try {
+      return run();
+    } catch (failure) {
+      throw failure instanceof StoredElementRefusal ? failure.whenStored : failure;
+    }
+  }
+
   private callFromSql(name: string, args: CellValue[] = [], argumentNames?: (string | null)[]): { handled: boolean; value: CellValue } {
-    return this.mutatingTables.duringCall(() => this.requireCommandHost().execScalarFunctionCall(this, name, args, argumentNames)) as { handled: boolean; value: CellValue };
+    try {
+      return this.mutatingTables.duringCall(() => this.requireCommandHost().execScalarFunctionCall(this, name, args, argumentNames)) as { handled: boolean; value: CellValue };
+    } catch (failure) {
+      if (failure instanceof OracleError && /\nORA-06512: at "SYS\.\w+", line \d+$/.test(failure.message)) failure.message += '\nORA-06512: at line 1';
+      throw failure;
+    }
   }
 
   private cascadeTargets(schema: string, tableName: string, seen: ReadonlySet<string> = new Set([tableName])): string[] {
@@ -2476,8 +2489,8 @@ export class OracleExecutor extends BaseExecutor {
       case 'DeleteStatement': {
         if (statement.table.dbLink) return this.executeRemoteDml(statement);
         this.acquireDmlTableLock(statement.table);
-        if (statement.type === 'InsertStatement') return this.executeInsert(statement);
-        if (statement.type === 'UpdateStatement') return this.executeUpdate(statement);
+        if (statement.type === 'InsertStatement') return this.storingElements(() => this.executeInsert(statement));
+        if (statement.type === 'UpdateStatement') return this.storingElements(() => this.executeUpdate(statement));
         return this.executeDelete(statement);
       }
       case 'CreateTableStatement': return this.executeCreateTable(statement);
@@ -2630,6 +2643,7 @@ export class OracleExecutor extends BaseExecutor {
           restoreNestedStorage(this.storage, owner, restored.nested);
           for (const { owner: indexOwner, index } of restored.indexes) this.storage.createIndex(indexOwner, index);
           for (const trigger of restored.triggers) this.storage.createTrigger(trigger);
+          this.instance.statistics?.renameTable(owner, entry.objectName, restoredName);
           catalog.recyclebinRemove(entry.objectName);
         }
         this.instance.logAlertEvent(`FLASHBACK ${s.target}${s.name ? ' ' + (s.schema ? s.schema + '.' : '') + s.name : ''} ${s.to}`);
@@ -9228,6 +9242,7 @@ export class OracleExecutor extends BaseExecutor {
         segmentBlocks: blocksOf.get(`TABLE.${schema}.${tableName}`),
         payload: { meta, rows, indexes, triggers, ...(nested.length === 0 ? {} : { nested }) } satisfies RecycledTablePayload,
       });
+      this.instance.statistics?.renameTable(schema, tableName, tableEntry.objectName);
       for (const { meta: storage } of nested) {
         catalog.recyclebinAdd({
           owner: schema,
@@ -9275,6 +9290,7 @@ export class OracleExecutor extends BaseExecutor {
       }
     }
     (this.catalog as OracleCatalog).invalidateDependentsOf(schema, tableName);
+    this.instance.statistics?.forgetTable(schema, tableName);
     this.storage.dropTable(schema, tableName);
     (this.catalog as OracleCatalog).forgetObjectPrivileges(schema, tableName);
     (this.catalog as OracleCatalog).forgetRlsPolicies(schema, tableName);
@@ -9688,6 +9704,7 @@ export class OracleExecutor extends BaseExecutor {
         (this.catalog as OracleCatalog).invalidateDependentsOf(schema, tableName);
         this.storage.renameTable(schema, tableName, newUpper);
         this.nestedTables.renameTable(schema, tableName, newUpper);
+        this.instance.statistics?.renameTable(schema, tableName, newUpper);
         (this.catalog as OracleCatalog).renameComments(schema, tableName, newUpper);
         for (const trigger of this.storage.getAllTriggers()) {
           if (trigger.tableSchema.toUpperCase() === schema && trigger.tableName.toUpperCase() === tableName) trigger.tableName = newUpper;
@@ -11585,6 +11602,12 @@ export class OracleExecutor extends BaseExecutor {
   sqlplusBinds: Map<string, { type: string; value: import('./plsql').Scalar }> | null = null;
 
   serverOutput = new DbmsOutputBuffer();
+  private serverOutputFetched = false;
+
+  openServerOutput(): void {
+    if (this.serverOutputFetched || this.context.dbmsOutputDisabled !== false) this.serverOutput = new DbmsOutputBuffer();
+    this.serverOutputFetched = this.context.serverOutput === true;
+  }
 
   beginTopLevelCall(): boolean {
     if (this.recursiveDepth > 0 || this.blockText !== null) return false;

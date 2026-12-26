@@ -1,10 +1,16 @@
 import type { CellValue } from '../../engine/storage/BaseStorage';
 import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
 import { OracleError } from '../../engine/types/DatabaseError';
-import { oracleFailureAt } from '../OracleFailure';
+import { oracleFailure, oracleFailureAt } from '../OracleFailure';
 import type { CollectionType, ObjectType, ObjectTypeAttribute, TypeRegistry } from '../metadata/TypeRegistry';
 import { DateTimeValue } from '../plsql/DateTimeValue';
 import { asTypeInstance, TypeInstance, typeInstanceCell } from './TypeInstance';
+
+export class StoredElementRefusal extends OracleError {
+  constructor(shown: OracleError, readonly whenStored: OracleError) {
+    super(oracleErrorCode(shown.message), shown.message, shown.position);
+  }
+}
 
 export interface ElementType {
   readonly name: string;
@@ -70,7 +76,18 @@ export class TypeElements {
 
   private collectionOf(type: CollectionType, given: readonly GivenElement[], constructorPosition?: number): CellValue {
     if (type.collType === 'VARRAY' && type.upperBound !== null && given.length > type.upperBound) throw oracleFailureAt(constructorPosition, ORACLE_ERRORS.ORA_22909);
-    const values = given.map(element => this.element(element, elementTypeOf(type), type.owner, ORACLE_ERRORS.ORA_22814));
+    const values = given.map(element => {
+      if (type.collType === 'VARRAY') return this.element(element, elementTypeOf(type), type.owner, ORACLE_ERRORS.ORA_22814);
+      try {
+        return this.element(element, elementTypeOf(type), type.owner, ORACLE_ERRORS.ORA_22814);
+      } catch (failure) {
+        if (!(failure instanceof OracleError) || !NUMERIC_TYPE.test(type.elemTypeName)) throw failure;
+        const code = oracleErrorCode(failure.message);
+        if (code === oracleErrorCode(ORACLE_ERRORS.ORA_22814)) throw new StoredElementRefusal(failure, oracleFailure(ORACLE_ERRORS.ORA_01438));
+        if (code === oracleErrorCode(ORACLE_ERRORS.ORA_01722)) throw new StoredElementRefusal(failure, oracleFailure(ORACLE_ERRORS.ORA_01722));
+        throw failure;
+      }
+    });
     return typeInstanceCell(new TypeInstance(type.owner, type.typeName, type.collType === 'VARRAY' ? 'VARRAY' : 'NESTED TABLE', this.attributesOf(type), values,
       values.map(value => this.conversion.shown(value, elementTypeOf(type)))));
   }

@@ -77,6 +77,7 @@ import './dba_tab_histograms';
 import './dba_optstat_operations';
 import './dba_optstat_operation_tasks';
 import './dba_tab_modifications';
+import './dba_tab_stat_prefs';
 import './dba_rsrc_consumer_groups';
 import './dba_rsrc_plans';
 import './dba_rsrc_plan_directives';

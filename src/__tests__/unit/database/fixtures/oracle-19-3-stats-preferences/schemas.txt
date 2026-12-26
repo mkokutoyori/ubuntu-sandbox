@@ -1,0 +1,472 @@
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+User created.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Table created.
+
+BEGIN dbms_stats.set_global_prefs('AUTO_TASK_INTERVAL', 'x'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal interval of auto task X: must be a non-negative number
+ORA-06512: at "SYS.DBMS_STATS", line 10201
+ORA-06512: at "SYS.DBMS_STATS", line 52487
+ORA-06512: at "SYS.DBMS_STATS", line 52737
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_global_prefs('AUTO_TASK_MAX_RUN_TIME', 'x'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal max runtime of auto task X: must be a non-negative number
+ORA-06512: at "SYS.DBMS_STATS", line 10184
+ORA-06512: at "SYS.DBMS_STATS", line 52485
+ORA-06512: at "SYS.DBMS_STATS", line 52737
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_global_prefs('SYS_FLAGS', 'x'); END;
+
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: character to number conversion error
+ORA-06512: at "SYS.DBMS_STATS", line 52438
+ORA-06512: at "SYS.DBMS_STATS", line 52737
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_global_prefs('ROOT_TRIGGER_PDB', 'x'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal value for ROOT_TRIGGER_PDB X: must be {TRUE, FALSE,NULL}
+ORA-06512: at "SYS.DBMS_STATS_INTERNAL", line 3631
+ORA-06512: at "SYS.DBMS_STATS", line 51930
+ORA-06512: at "SYS.DBMS_STATS", line 52017
+ORA-06512: at "SYS.DBMS_STATS", line 52477
+ORA-06512: at "SYS.DBMS_STATS", line 52737
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_global_prefs('COORDINATOR_TRIGGER_SHARD', 'x'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal value for COORDINATOR_TRIGGER_SHARD X: must be {TRUE, FALSE,NULL}
+ORA-06512: at "SYS.DBMS_STATS_INTERNAL", line 3631
+ORA-06512: at "SYS.DBMS_STATS", line 51930
+ORA-06512: at "SYS.DBMS_STATS", line 52031
+ORA-06512: at "SYS.DBMS_STATS", line 52479
+ORA-06512: at "SYS.DBMS_STATS", line 52737
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_stats.set_table_prefs('ZCU', 'T', 'DEGREE', 'auto_degree'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal degree
+ORA-06512: at "SYS.DBMS_STATS", line 52970
+ORA-06512: at "SYS.DBMS_STATS", line 51977
+ORA-06512: at "SYS.DBMS_STATS", line 52609
+ORA-06512: at "SYS.DBMS_STATS", line 52939
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_stats.set_table_prefs('ZCU', 'T', 'CASCADE', 'null'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal value for CASCADE NULL: must be {TRUE, FALSE,DBMS_STATS.AUTO_CASCADE}
+ORA-06512: at "SYS.DBMS_STATS", line 52970
+ORA-06512: at "SYS.DBMS_STATS_INTERNAL", line 3631
+ORA-06512: at "SYS.DBMS_STATS_INTERNAL", line 3492
+ORA-06512: at "SYS.DBMS_STATS", line 51935
+ORA-06512: at "SYS.DBMS_STATS", line 52637
+ORA-06512: at "SYS.DBMS_STATS", line 52939
+ORA-06512: at line 1
+
+
+
+PREFERENCE_NAME                PREFERENCE_VALUE
+------------------------------ ----------------------------------------
+DEGREE                         [NULL]
+ESTIMATE_PERCENT               [DBMS_STATS.AUTO_SAMPLE_SIZE]
+INCREMENTAL_STALENESS          [USE_STALE_PERCENT, USE_LOCKED_STATS]
+METHOD_OPT                     [FOR ALL COLUMNS SIZE AUTO]
+PUBLISH                        [NULL]
+STAT_CATEGORY                  [OBJECT_STATS,SYNOPSES]
+TABLE_CACHED_BLOCKS            [DBMS_STATS.AUTO_TABLE_CACHED_BLOCKS]
+
+7 rows selected.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_stats.set_schema_prefs('ZCU', 'METHOD_OPT', 'bogus'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Cannot parse for clause: BOGUS
+ORA-06512: at "SYS.DBMS_STATS", line 53532
+ORA-06512: at "SYS.DBMS_STATS", line 22904
+ORA-06512: at "SYS.DBMS_STATS", line 22929
+ORA-06512: at "SYS.DBMS_STATS", line 52605
+ORA-06512: at "SYS.DBMS_STATS", line 53497
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_schema_prefs('ZCU', 'INCREMENTAL_LEVEL', 'foo'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal value for INCREMENTAL_LEVEL FOO: must be {TABLE, PARTITION}
+ORA-06512: at "SYS.DBMS_STATS", line 53532
+ORA-06512: at "SYS.DBMS_STATS", line 52082
+ORA-06512: at "SYS.DBMS_STATS", line 52622
+ORA-06512: at "SYS.DBMS_STATS", line 53497
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_schema_prefs('ZCU', 'DEGREE', 'x'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal degree
+ORA-06512: at "SYS.DBMS_STATS", line 53532
+ORA-06512: at "SYS.DBMS_STATS", line 51977
+ORA-06512: at "SYS.DBMS_STATS", line 52609
+ORA-06512: at "SYS.DBMS_STATS", line 53497
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_database_prefs('INCREMENTAL_LEVEL', 'foo'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Illegal value for INCREMENTAL_LEVEL FOO: must be {TABLE, PARTITION}
+ORA-06512: at "SYS.DBMS_STATS", line 53858
+ORA-06512: at "SYS.DBMS_STATS", line 52082
+ORA-06512: at "SYS.DBMS_STATS", line 52622
+ORA-06512: at "SYS.DBMS_STATS", line 53825
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.delete_schema_prefs('ZCU', 'STALE_PERCENT'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 53604
+ORA-06512: at "SYS.DBMS_STATS", line 10348
+ORA-06512: at "SYS.DBMS_STATS", line 53573
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.delete_schema_prefs('ZCU', 'NOSUCH'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 53604
+ORA-06512: at "SYS.DBMS_STATS", line 10348
+ORA-06512: at "SYS.DBMS_STATS", line 53573
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.delete_schema_prefs('NOBODY', 'DEGREE'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Schema "NOBODY" does not exist or insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 53604
+ORA-06512: at "SYS.DBMS_STATS", line 9404
+ORA-06512: at "SYS.DBMS_STATS", line 53565
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.delete_database_prefs('STALE_PERCENT'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 53939
+ORA-06512: at "SYS.DBMS_STATS", line 10348
+ORA-06512: at "SYS.DBMS_STATS", line 53888
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.set_table_prefs('ZCU', 'NOPE', 'DEGREE', '1'); END;
+
+*
+ERROR at line 1:
+ORA-20000: TABLE "ZCU"."NOPE" does not exist or insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 52970
+ORA-06512: at "SYS.DBMS_STATS", line 9446
+ORA-06512: at "SYS.DBMS_STATS", line 52893
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.delete_schema_stats('NOBODY'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Schema "NOBODY" does not exist or insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 20225
+ORA-06512: at "SYS.DBMS_STATS", line 9404
+ORA-06512: at "SYS.DBMS_STATS", line 19557
+ORA-06512: at "SYS.DBMS_STATS", line 19762
+ORA-06512: at "SYS.DBMS_STATS", line 20208
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_stats.delete_database_stats; END;
+
+*
+ERROR at line 1:
+ORA-20000: Insufficient privileges to analyze an object within the database
+ORA-06512: at "SYS.DBMS_STATS", line 20298
+ORA-06512: at "SYS.DBMS_STATS", line 19734
+ORA-06512: at "SYS.DBMS_STATS", line 19777
+ORA-06512: at "SYS.DBMS_STATS", line 20281
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.delete_index_stats('ZCU', 'NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-20000: INDEX "ZCU"."NOPE" does not exist or insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 20023
+ORA-06512: at "SYS.DBMS_STATS", line 10321
+ORA-06512: at "SYS.DBMS_STATS", line 19996
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.delete_column_stats('ZCU', 'T', 'A'); END;
+
+*
+ERROR at line 1:
+ORA-20000: TABLE "ZCU"."T" does not exist or insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 19911
+ORA-06512: at "SYS.DBMS_STATS", line 10321
+ORA-06512: at "SYS.DBMS_STATS", line 19857
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.lock_schema_stats('ZCU'); END;
+
+*
+ERROR at line 1:
+ORA-20000: TABLE "ZCU"."T" does not exist or insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 47233
+ORA-06512: at "SYS.DBMS_STATS", line 46990
+ORA-06512: at "SYS.DBMS_STATS", line 47040
+ORA-06512: at "SYS.DBMS_STATS", line 47040
+ORA-06512: at "SYS.DBMS_STATS", line 47224
+ORA-06512: at line 1
+
+
+BEGIN dbms_stats.unlock_schema_stats('ZCU'); END;
+
+*
+ERROR at line 1:
+ORA-20000: TABLE "ZCU"."T" does not exist or insufficient privileges
+ORA-06512: at "SYS.DBMS_STATS", line 47373
+ORA-06512: at "SYS.DBMS_STATS", line 46990
+ORA-06512: at "SYS.DBMS_STATS", line 47040
+ORA-06512: at "SYS.DBMS_STATS", line 47040
+ORA-06512: at "SYS.DBMS_STATS", line 47364
+ORA-06512: at line 1
+
+
+
+P
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+4
+
+
+P
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+NULL
+
+BEGIN :p := dbms_stats.get_prefs('NOSUCH'); END;
+
+*
+ERROR at line 1:
+ORA-20001: Invalid input values for pname
+ORA-06512: at "SYS.DBMS_STATS", line 52800
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+P
+--------------------------------------------------------------------------------------------------------------------------------
+NULL
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+P
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+8
+
+
+P
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+8
+
+
+TABLE_NAME                                                                                                                       PREFERENCE_NAME
+-------------------------------------------------------------------------------------------------------------------------------- ------------------------------
+PREFERENCE_VALUE
+----------------------------------------
+T                                                                                                                                DEGREE
+8
+
+T                                                                                                                                ESTIMATE_PERCENT
+DBMS_STATS.AUTO_SAMPLE_SIZE
+
+T                                                                                                                                INCREMENTAL_STALENESS
+USE_STALE_PERCENT, USE_LOCKED_STATS
+
+T                                                                                                                                METHOD_OPT
+FOR ALL COLUMNS SIZE AUTO
+
+T                                                                                                                                PUBLISH
+NULL
+
+T                                                                                                                                STAT_CATEGORY
+OBJECT_STATS,SYNOPSES
+
+T                                                                                                                                TABLE_CACHED_BLOCKS
+DBMS_STATS.AUTO_TABLE_CACHED_BLOCKS
+
+
+7 rows selected.
+
+
+PL/SQL procedure successfully completed.
+
+
+TABLE_NAME                                                                                                                       STATT
+-------------------------------------------------------------------------------------------------------------------------------- -----
+T                                                                                                                                ALL
+T2                                                                                                                               ALL
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+TABLE_NAME                                                                                                                       STATT LAST_ANAL
+-------------------------------------------------------------------------------------------------------------------------------- ----- ---------
+T
+T2
+
+
+PL/SQL procedure successfully completed.
+
+
+TABLE_NAME                                                                                                                         NUM_ROWS
+-------------------------------------------------------------------------------------------------------------------------------- ----------
+T                                                                                                                                         0
+T2                                                                                                                                        0
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_stats.delete_column_stats(user, 'T', 'ZZ'); END;
+
+*
+ERROR at line 1:
+ORA-20000: ZZ invalid column name
+ORA-06512: at "SYS.DBMS_STATS", line 19911
+ORA-06512: at "SYS.DBMS_STATS", line 18701
+ORA-06512: at "SYS.DBMS_STATS", line 9460
+ORA-06512: at "SYS.DBMS_STATS", line 18388
+ORA-06512: at "SYS.DBMS_STATS", line 19881
+ORA-06512: at line 1
+
+
+
+COLUMN_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+B
+
+
+PL/SQL procedure successfully completed.
+
+
+TABLE_NAME                                                                                                                         NUM_ROWS
+-------------------------------------------------------------------------------------------------------------------------------- ----------
+T
+T2
+
+
+User dropped.
+
+
+User dropped.
+

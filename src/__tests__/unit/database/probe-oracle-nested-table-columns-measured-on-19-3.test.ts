@@ -5,6 +5,8 @@
  * definitions: DBMS_METADATA; dependencies-of-types and replaced-types: DBA_DEPENDENCIES, ORA-02303, ORA-22866, ORA-04063; dates-in-objects: the session date format on an attribute.
  * The lines of Data Pump come from expdp on the same server; its sizes in KB are not compared.
  *
+ * precision-of-elements came later (a number too large for an element: ORA-01438 when it is stored in a nested table, ORA-22814 elsewhere) and fails at the commit that precedes it.
+ *
  * Discriminated in a worktree at the previous commit: 12 of 13 cases fail before. The one that passes either way is the WITNESS (a table of scalar columns through the same export and import).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -56,6 +58,7 @@ beforeEach(() => {
 
 describe('columns of user types and their storage', () => {
   it.each([
+    'precision-of-elements',
     'declaration', 'rows-of-a-nested-table', 'attributes-of-objects', 'lengths-of-varrays', 'plsql-and-recyclebin',
     'definitions', 'dependencies-of-types', 'replaced-types', 'dates-in-objects',
   ])('%s.sql gets the lines of the real 19.3', async (name) => {

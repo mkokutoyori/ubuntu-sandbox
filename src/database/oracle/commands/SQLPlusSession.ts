@@ -2700,7 +2700,7 @@ export class SQLPlusSession {
         this.settings.serveroutput = parsed.settings.enabled;
         this.settings.serveroutputSize = parsed.settings.size;
         this.settings.serveroutputFormat = parsed.settings.format;
-        if (this.executor) this.executor.updateContext({ serverOutput: this.settings.serveroutput, serverOutputLimit: this.settings.serveroutputSize });
+        if (this.executor) this.executor.updateContext({ serverOutput: this.settings.serveroutput, dbmsOutputDisabled: !this.settings.serveroutput, serverOutputLimit: this.settings.serveroutputSize });
         break;
       }
       case 'FEEDBACK':

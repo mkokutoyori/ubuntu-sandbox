@@ -18,6 +18,7 @@ import type { OracleStorage } from '../OracleStorage';
 import { hostNowDate } from '../time/OracleHostClock';
 import { allocateExtents, allocatePartitionExtents, BLOCK_HEADER_BYTES, indexLeafBlocks, ROW_SLOT_BYTES, rowsPerBlock, storedValueLength, tableDataBlocks, tableHighWaterBlocks } from '../storage/BlockModel';
 import { locatePartition } from '../partitioning/PartitionRouter';
+import { StatisticsPreferences } from './StatisticsPreferences';
 import { columnStatisticsInternalHex, compareColumnValues } from './ColumnValueEncoding';
 
 const PARTITION_EXTENT_OVERHEAD_BLOCKS = 18;
@@ -194,6 +195,8 @@ export class StatisticsManager {
   private columnsUsed = new Set<string>();
   private lockedStatistics = new Map<string, Set<'DATA' | 'CACHE'>>();
 
+  readonly preferences = new StatisticsPreferences();
+
   constructor(private readonly storage: OracleStorage) {}
 
   noteColumnUse(owner: string, table: string, column: string): void {
@@ -304,11 +307,13 @@ export class StatisticsManager {
 
   /** Gather stats for one table. Walks the row set + columns to
    *  compute NUM_ROWS / NUM_DISTINCT / NUM_NULLS / AVG_COL_LEN. */
-  gatherTableStats(ownerIn: string, tableIn: string, sampleRatio: number = 1.0, methodOpt: string | undefined = undefined, analyze: boolean = false): boolean {
+  gatherTableStats(ownerIn: string, tableIn: string, sampleRatio: number = 1.0, methodOptIn: string | undefined = undefined, analyze: boolean = false, cascadeIn: boolean | undefined = undefined): boolean {
     const owner = ownerIn.toUpperCase();
     const tableName = tableIn.toUpperCase();
     const meta = this.storage.getTableMeta(owner, tableName);
     if (!meta) return false;
+    const methodOpt = methodOptIn || (analyze ? undefined : this.preferences.read('METHOD_OPT', owner, tableName));
+    const cascade = cascadeIn ?? (analyze || this.preferences.read('CASCADE', owner, tableName) !== 'FALSE');
     const rows = this.storage.getRows(owner, tableName);
     const now = hostNowDate();
     this.modifications.delete(`${owner}.${tableName}`);
@@ -381,7 +386,7 @@ export class StatisticsManager {
     ));
 
     // Per-index stats — real cost-model heuristics rather than constants.
-    for (const idx of this.storage.getIndexes(owner, tableName)) {
+    for (const idx of cascade ? this.storage.getIndexes(owner, tableName) : []) {
       const indexOwner = indexOwnerOf(idx, owner);
       const whole = this.indexStatisticsOf(indexOwner, idx, meta, rows, avgRowLen, now, sampleRatio);
       this.partitionIndexStats.delete(`${indexOwner}.${idx.name}`);
@@ -422,12 +427,54 @@ export class StatisticsManager {
     this.indexStats.set(`${owner}.${index.name}`, this.indexStatisticsOf(owner, index, shape, keys, 0, hostNowDate(), 1));
   }
 
-  gatherSchemaStats(schema: string): number {
+  private rekeyed<V>(entries: ReadonlyMap<string, V>, from: string, to: string): Map<string, V> {
+    return new Map([...entries].map(([key, held]) => [key === from ? to : key.startsWith(`${from}.`) ? `${to}${key.slice(from.length)}` : key, held]));
+  }
+
+  renameTable(ownerIn: string, oldIn: string, newIn: string): void {
+    const owner = ownerIn.toUpperCase(), oldName = oldIn.toUpperCase(), newName = newIn.toUpperCase();
+    const [from, to] = [`${owner}.${oldName}`, `${owner}.${newName}`];
+    const renamed = <T extends { owner: string; tableName: string }>(held: T): T =>
+      (held.owner === owner && held.tableName === oldName ? Object.assign(Object.create(Object.getPrototypeOf(held) as object) as T, held, { tableName: newName }) : held);
+    const move = <T extends { owner: string; tableName: string }>(entries: ReadonlyMap<string, T>): Map<string, T> =>
+      new Map([...this.rekeyed(entries, from, to)].map(([key, held]) => [key, renamed(held)]));
+    this.tableStats = move(this.tableStats);
+    this.columnStats = move(this.columnStats);
+    this.indexStats = new Map([...this.indexStats].map(([key, held]) => [key, renamed(held)]));
+    this.histogramBuckets = this.histogramBuckets.map(renamed);
+    this.modifications = this.rekeyed(this.modifications, from, to);
+    this.partitionStats = this.rekeyed(this.partitionStats, from, to);
+    this.partitionColumnStats = this.rekeyed(this.partitionColumnStats, from, to);
+    this.lockedStatistics = this.rekeyed(this.lockedStatistics, from, to);
+    this.preferences.renameTable(owner, oldName, newName);
+  }
+
+  forgetTable(owner: string, table: string): void {
+    const key = `${owner.toUpperCase()}.${table.toUpperCase()}`;
+    this.deleteTableStats(owner, table);
+    this.modifications.delete(key);
+    this.lockedStatistics.delete(key);
+    this.preferences.forgetTable(owner, table);
+  }
+
+  deleteColumnStats(ownerIn: string, tableIn: string, columnIn: string): void {
+    const owner = ownerIn.toUpperCase(), table = tableIn.toUpperCase(), column = columnIn.toUpperCase();
+    this.columnStats.delete(`${owner}.${table}.${column}`);
+    this.histogramBuckets = this.histogramBuckets.filter(bucket => !(bucket.owner === owner && bucket.tableName === table && bucket.columnName === column));
+  }
+
+  private wantedBy(options: string, owner: string, table: string): boolean {
+    if (!/^GATHER (?:STALE|EMPTY|AUTO)$/.test(options)) return true;
+    const missing = this.getTableStats(owner, table) === undefined;
+    return options === 'GATHER EMPTY' ? missing : options === 'GATHER STALE' ? this.isStale(owner, table) : missing || this.isStale(owner, table);
+  }
+
+  gatherSchemaStats(schema: string, methodOpt: string | undefined = undefined, cascade: boolean | undefined = undefined, options: string = 'GATHER'): number {
     const upper = schema.toUpperCase();
     let n = 0;
     for (const t of this.storage.getAllTables()) {
-      if (t.schema.toUpperCase() !== upper) continue;
-      if (this.gatherTableStats(t.schema, t.name)) n++;
+      if (t.schema.toUpperCase() !== upper || this.lockedStattype(t.schema, t.name) !== null) continue;
+      if (this.wantedBy(options, t.schema, t.name) && this.gatherTableStats(t.schema, t.name, 1.0, methodOpt, false, cascade)) n++;
     }
     return n;
   }
@@ -497,7 +544,7 @@ export class StatisticsManager {
     const stats = this.tableStats.get(key);
     const changed = this.modifications.get(key);
     if (!stats || !changed) return false;
-    return (changed.inserts + changed.updates + changed.deletes) > stats.numRows * 0.1;
+    return (changed.inserts + changed.updates + changed.deletes) > stats.numRows * (Number(this.preferences.read('STALE_PERCENT', owner, table)) / 100);
   }
 
   // ── Read APIs (consumed by views) ────────────────────────────────

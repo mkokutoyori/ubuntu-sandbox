@@ -6442,7 +6442,7 @@ Seen with `get` on every table of the schema at its default state (corpus genera
 
 - [oracle-transactions] Measured on Oracle Free 23.26.4, not closed: `SET TRANSACTION READ ONLY` followed by an INSERT printed `1 row created.` on the real container (the simulator refuses with ORA-01456); V$TRANSACTION.USED_UBLK is 1 for any small transaction (the simulator uses ceil(urec / 80)); undo record counts of triggers, LOB columns and partitioned tables are not measured.
 
-- [oracle-stats] Measured on Oracle Free 23.26.4, not closed after the METHOD_OPT / histogram series: with more distinct values than the SIZE the simulator builds an approximate histogram (HYBRID with n equal-count buckets, no ENDPOINT_REPEAT_COUNT, TOP-FREQUENCY never chosen); the default METHOD_OPT is `FOR ALL COLUMNS SIZE AUTO`, which on the real database creates histograms only for columns recorded in COL_USAGE$ (the simulator never does); DBMS_STATS.SET_GLOBAL_PREFS / SET_TABLE_PREFS / GET_PREFS(ownname, tabname) are not modelled (GET_PREFS answers the 15 database defaults); `dbms_stats.flush_database_monitoring_info` raised ORA-30926 on the real container (a quirk of that database, not reproduced).
+- [oracle-stats] Measured on Oracle Free 23.26.4, not closed after the METHOD_OPT / histogram series: with more distinct values than the SIZE the simulator builds an approximate histogram (HYBRID with n equal-count buckets, no ENDPOINT_REPEAT_COUNT, TOP-FREQUENCY never chosen); the default METHOD_OPT is `FOR ALL COLUMNS SIZE AUTO`, which on the real database creates histograms only for columns recorded in COL_USAGE$ (the simulator never does); the preferences are modelled as measured on 19.3 and METHOD_OPT, CASCADE and STALE_PERCENT decide; the others (PUBLISH and pending statistics, ESTIMATE_PERCENT and the sample size, TABLE_CACHED_BLOCKS and the clustering factor, INCREMENTAL, DEGREE, GRANULARITY, NO_INVALIDATE, OPTIONS, CONCURRENT, AUTO_TASK_*) are stored and shown like the real server does, without effect on what is gathered; EXPORT_*_PREFS / IMPORT_*_PREFS and the statistics tables (STATTAB) are not modelled.
 
 - [oracle-ddl] The text of a CHECK constraint is serialised from the AST (`a > 0`) where Oracle keeps what was typed (`a>0`) in USER_CONSTRAINTS.SEARCH_CONDITION. Measured on Oracle Free 23.26.4 with `constraint zt_ck check (a>0)`. Not closed: the parser holds tokens, not the source string, so the written text of a constraint cannot be sliced (the CREATE VIEW text is attached by the caller). Also open: the numbering of SYS_Cnnnnnn constraint names (008906 on the real database, 010041 here) is cosmetic.
 
@@ -7088,9 +7088,6 @@ Measured in battery q122 (19.9): `xmlelement`, `xmlagg`, `extractvalue(xmltype(.
 
 
 
-
-
-- **[oracle-stats-flush-privilege]** Measured on 19c (q178): `DBMS_STATS.FLUSH_DATABASE_MONITORING_INFO` by a user without ANALYZE ANY DICTIONARY / ANALYZE ANY is `ORA-20000: Insufficient privileges` with the DBMS_STATS line traces; the simulator has no such routine and answers success. Package routines have no access to the caller's privileges yet (`PackageCallContext` carries session and services only).
 
 
 - **[oracle-sqlplus-set-continuation]** Measured on 19c (q184): `set underline -` followed by `set colsep '|'` joins the two lines and takes the rest of the line as the VALUE of underline (`string beginning "set colsep..." is too long`), so the colsep is not changed; the simulator splits the joined line into two SET options and applies the colsep. SET with several options on one line is real, but a string-valued option takes the rest of the line.
