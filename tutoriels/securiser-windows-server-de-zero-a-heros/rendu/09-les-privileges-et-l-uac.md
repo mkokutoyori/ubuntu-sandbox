@@ -114,7 +114,7 @@ Non : c'est un **outil**. Un logiciel de sauvegarde doit pouvoir copier tous les
 Et un utilisateur ordinaire ? Ouvrons une session de Julien sur le serveur :
 
 ```powershell
-PS C:\> whoami /priv
+PS C:\Users\julien> whoami /priv
 PRIVILEGES INFORMATION
 ----------------------
 
@@ -147,15 +147,15 @@ Sur un poste de travail, les utilisateurs peuvent en plus **éteindre** la machi
 D'où viennent ces listes ? De la **stratégie de sécurité locale**, que nous avons déjà ouverte au chapitre 6 avec `secedit`. Cette fois, exportons la zone `USER_RIGHTS`, et filtrons quelques lignes, car le fichier en compte une trentaine :
 
 ```powershell
-PS C:\> secedit /export /cfg C:\Windows\Temp\droits.inf /areas USER_RIGHTS
+PS C:\Users\julien> secedit /export /cfg C:\Windows\Temp\droits.inf /areas USER_RIGHTS
 The task has completed successfully.
 See log %windir%\security\logs\scesrv.log for detail info.
-PS C:\> Select-String -Path C:\Windows\Temp\droits.inf -Pattern "SeNetworkLogonRight|SeInteractiveLogonRight|SeRemoteInteractiveLogonRight|SeDebugPrivilege|SeBackupPrivilege"
-Windows\Temp\droits.inf:4:SeNetworkLogonRight = *S-1-1-0,*S-1-5-32-544,*S-1-5-32-545,*S-1-5-32-551
-Windows\Temp\droits.inf:5:SeBackupPrivilege = *S-1-5-32-544,*S-1-5-32-551
-Windows\Temp\droits.inf:9:SeDebugPrivilege = *S-1-5-32-544
-Windows\Temp\droits.inf:17:SeInteractiveLogonRight = *S-1-5-32-544,*S-1-5-32-545,*S-1-5-32-551
-Windows\Temp\droits.inf:28:SeRemoteInteractiveLogonRight = *S-1-5-32-544,*S-1-5-32-555
+PS C:\Users\julien> Select-String -Path C:\Windows\Temp\droits.inf -Pattern "SeNetworkLogonRight|SeInteractiveLogonRight|SeRemoteInteractiveLogonRight|SeDebugPrivilege|SeBackupPrivilege"
+C:\Windows\Temp\droits.inf:4:SeNetworkLogonRight = *S-1-1-0,*S-1-5-32-544,*S-1-5-32-545,*S-1-5-32-551
+C:\Windows\Temp\droits.inf:5:SeBackupPrivilege = *S-1-5-32-544,*S-1-5-32-551
+C:\Windows\Temp\droits.inf:9:SeDebugPrivilege = *S-1-5-32-544
+C:\Windows\Temp\droits.inf:17:SeInteractiveLogonRight = *S-1-5-32-544,*S-1-5-32-545,*S-1-5-32-551
+C:\Windows\Temp\droits.inf:28:SeRemoteInteractiveLogonRight = *S-1-5-32-544,*S-1-5-32-555
 ```
 
 Chaque ligne associe un droit à une liste de comptes. Les comptes y sont écrits sous forme de SID, précédés d'une étoile, parce qu'un SID ne change jamais alors qu'un nom peut être modifié. Il suffit d'en connaître une poignée pour tout lire :
@@ -182,7 +182,7 @@ Ces réglages ont une interface graphique : la console `secpol.msc`, rubrique *S
 Au chapitre 5, nous avons créé `adm-tech`, un compte d'administration nominatif, membre d'`Administrators`. Regardons son jeton, en ouvrant une session à son nom :
 
 ```powershell
-PS C:\> whoami /groups
+PS C:\Users\adm-tech> whoami /groups
 GROUP INFORMATION
 -----------------
 
@@ -200,7 +200,7 @@ NT AUTHORITY\This Organization                                Well-known group S
 NT AUTHORITY\Local account                                    Well-known group S-1-5-113    Mandatory group, Enabled by default, Enabled group
 LOCAL                                                         Well-known group S-1-2-0      Mandatory group, Enabled by default, Enabled group
 NT AUTHORITY\NTLM Authentication                              Well-known group S-1-5-64-10  Mandatory group, Enabled by default, Enabled group
-PS C:\> whoami /priv
+PS C:\Users\adm-tech> whoami /priv
 PRIVILEGES INFORMATION
 ----------------------
 
@@ -226,11 +226,11 @@ Si l'administrateur n'a qu'à cliquer sur « Oui », à quoi bon ?
 Voyons-le à l'œuvre, toujours dans la session d'`adm-tech`. `net session` dresse la liste des ordinateurs connectés à nos partages ; c'est une commande réservée aux administrateurs. Nous la tapons une première fois, puis nous demandons une console élevée avec `Start-Process pwsh -Verb RunAs`, l'équivalent au clavier de « Exécuter en tant qu'administrateur » :
 
 ```powershell
-PS C:\> net session
+PS C:\Users\adm-tech> net session
 System error 5 has occurred.
 
 Access is denied.
-PS C:\> Start-Process pwsh -Verb RunAs
+PS C:\Users\adm-tech> Start-Process pwsh -Verb RunAs
 User Account Control
 Do you want to allow this app to make changes to your device?
 
@@ -247,7 +247,7 @@ The command completed successfully.
 PS C:\Windows\System32> whoami /groups | Select-String 'Mandatory Label'
 Mandatory Label\High Mandatory Level                          Label            S-1-16-12288
 PS C:\Windows\System32> exit
-PS C:\> whoami /groups | Select-String 'Mandatory Label'
+PS C:\Users\adm-tech> whoami /groups | Select-String 'Mandatory Label'
 Mandatory Label\Medium Mandatory Level                        Label            S-1-16-8192
 ```
 
@@ -260,7 +260,7 @@ L'élévation ne transforme pas la console où vous êtes : elle en ouvre une **
 Les réglages de l'UAC sont rangés dans le registre :
 
 ```powershell
-PS C:\> Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System | Format-List EnableLUA,ConsentPromptBehaviorAdmin,PromptOnSecureDesktop,FilterAdministratorToken
+PS C:\Users\adm-tech> Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System | Format-List EnableLUA,ConsentPromptBehaviorAdmin,PromptOnSecureDesktop,FilterAdministratorToken
 EnableLUA                  : 1
 ConsentPromptBehaviorAdmin : 5
 PromptOnSecureDesktop      : 1
@@ -308,15 +308,15 @@ Reste le compte `Administrator`, exempté comme toujours, qui entre sans difficu
 Microsoft donne, dans sa documentation du droit *Deny access to this computer from the network*, une liste de comptes à qui l'on refuse l'accès par le réseau. On y trouve la connexion anonyme, le compte invité, les comptes de service (sauf ceux qui doivent vraiment passer par le réseau)… et le **compte administrateur intégré**. C'est exactement notre cas. Écrivons un petit modèle qui interdit le réseau à `Administrator` et à `Guest`, et appliquons-le, cette fois avec `/areas USER_RIGHTS` :
 
 ```powershell
-PS C:\> Set-Content -Path C:\Windows\Temp\refus-reseau.inf -Value '[Unicode]','Unicode=yes','[Privilege Rights]','SeDenyNetworkLogonRight = Administrator,Guest','[Version]','signature="$CHICAGO$"','Revision=1'
-PS C:\> secedit /configure /db C:\Windows\Temp\refus-reseau.sdb /cfg C:\Windows\Temp\refus-reseau.inf /areas USER_RIGHTS
+PS C:\Users\adm-tech> Set-Content -Path C:\Windows\Temp\refus-reseau.inf -Value '[Unicode]','Unicode=yes','[Privilege Rights]','SeDenyNetworkLogonRight = Administrator,Guest','[Version]','signature="$CHICAGO$"','Revision=1'
+PS C:\Users\adm-tech> secedit /configure /db C:\Windows\Temp\refus-reseau.sdb /cfg C:\Windows\Temp\refus-reseau.inf /areas USER_RIGHTS
 The task has completed successfully.
 See log %windir%\security\logs\scesrv.log for detail info.
-PS C:\> secedit /export /cfg C:\Windows\Temp\droits.inf /areas USER_RIGHTS
+PS C:\Users\adm-tech> secedit /export /cfg C:\Windows\Temp\droits.inf /areas USER_RIGHTS
 The task has completed successfully.
 See log %windir%\security\logs\scesrv.log for detail info.
-PS C:\> Select-String -Path C:\Windows\Temp\droits.inf -Pattern Deny
-Windows\Temp\droits.inf:35:SeDenyNetworkLogonRight = Administrator,Guest
+PS C:\Users\adm-tech> Select-String -Path C:\Windows\Temp\droits.inf -Pattern Deny
+C:\Windows\Temp\droits.inf:35:SeDenyNetworkLogonRight = Administrator,Guest
 ```
 
 Vérifions depuis `PC-ADMIN` :
@@ -348,7 +348,7 @@ factures-2024.csv
 Enfin, la tentative du pirate a laissé une trace dans le journal de sécurité. L'événement 4625 (« un compte n'a pas réussi à ouvrir une session ») en donne la raison précise :
 
 ```powershell
-PS C:\> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1).Message -split "`n" | Select-String 'Failure Reason|Status:|Source Network Address'
+PS C:\Users\adm-tech> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1).Message -split "`n" | Select-String 'Failure Reason|Status:|Source Network Address'
 	Failure Reason:		The user has not been granted the requested logon type at this machine.
 	Status:			0xC000015B
 	Sub Status:		0x0

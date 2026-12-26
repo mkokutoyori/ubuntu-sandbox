@@ -1,3 +1,4 @@
+import { isEdwards } from '@/network/pki/rawKeys';
 import { bitLength, byteLength, materialToPrivateKey, rsaDigestInfo } from '@/crypto/rsa';
 import type { PkiPrivateKey, PkiPublicKey } from '@/network/pki/PkiKeyPair';
 import { signatureToDer } from '@/network/pki/der/X509Der';
@@ -71,7 +72,7 @@ function rsaAlgorithm(host: OpenSslHost, key: PkiPrivateKey, digest: OpenSslDige
 export function chosenSignatureAlgorithm(host: OpenSslHost, { key, digest: digestName, options }: SigningRequest): Loaded<PkiSignatureAlgorithm> {
   if (!canSign(key.algorithm)) return refused(withErrors(host, '', [CANNOT_SIGN]));
   const digest = findDigest(digestName ?? 'sha256');
-  if (key.algorithm !== 'ed25519') {
+  if (!isEdwards(key.algorithm)) {
     if (digest === null) return unknownDigest(host, key, digestName!);
     if (key.algorithm === 'rsa' && digest.rsaName === null) return refused(withErrors(host, '', [digestNotAllowed(digestName ?? digest.name)]));
   }
@@ -84,7 +85,7 @@ export function chosenSignatureAlgorithm(host: OpenSslHost, { key, digest: diges
       ? [controlNotSupported('digest', option.slice(separator + 1))] : applyKeyOption(settings, option, key.algorithm);
     if (errors !== null) return refused(withErrors(host, `parameter error "${option}"`, errors));
   }
-  if (key.algorithm === 'ed25519') return loaded(signatureAlgorithmOf('ed25519'));
+  if (isEdwards(key.algorithm)) return loaded(signatureAlgorithmOf(key.algorithm));
   if (key.algorithm === 'rsa') return rsaAlgorithm(host, key, digest!, settings);
   const name = digest!.rsaName as SignatureDigest | null;
   return name !== null && signatureAlgorithmExists(key.algorithm, name) ? loaded(signatureAlgorithmOf(key.algorithm, name)) : refused('');

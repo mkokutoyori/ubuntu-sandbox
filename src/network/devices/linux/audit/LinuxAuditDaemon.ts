@@ -1,5 +1,4 @@
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
-import { simulationNowMs } from '@/network/core/SystemClock';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import type { LinuxServiceManager } from '../LinuxServiceManager';
 import type { ServiceLifecyclePayload, ProcessSignalledPayload } from '../events';
@@ -412,7 +411,7 @@ export class LinuxAuditDaemon {
 
   private writeStateFile(): void {
     if (this.writer === null) return;
-    const seconds = Math.floor(simulationNowMs() / 1000);
+    const seconds = Math.floor(this.deps.auditLog.currentTimeMs() / 1000);
     const lines = [
       `audit version = ${AUDIT_VERSION}`,
       `current time = ${this.deps.localTime(seconds)}`,

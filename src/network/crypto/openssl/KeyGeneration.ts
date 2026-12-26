@@ -1,3 +1,4 @@
+import type { RawKeyAlgorithm } from '@/network/pki/rawKeys';
 import { groupNamed, modpGroup, MODP_GROUPS, namedGroupOf, RFC5114_GROUPS, type ModpGroup } from '@/crypto/dh/modp';
 import type { DhParameters } from '@/crypto/dh/keys';
 import { generateDsaDomain, type DsaDomain, type DsaGenerationMethod, type DsaGenerationProof } from '@/crypto/dsa';
@@ -24,12 +25,12 @@ const DEFAULT_PRIME_BITS = 2048;
 const DEFAULT_SUBPRIME_BITS = 224;
 const CHECK_ROUNDS = 64;
 
-export type GeneratedKeyType = 'RSA' | 'RSA-PSS' | 'EC' | 'ED25519' | 'X25519' | 'DSA' | 'DH' | 'DHX';
+export type GeneratedKeyType = 'RSA' | 'RSA-PSS' | 'EC' | 'ED25519' | 'ED448' | 'X25519' | 'X448' | 'DSA' | 'DH' | 'DHX';
 export type GenerationProblem = { readonly errors: readonly QueuedError[] } | { readonly unimplemented: string };
 export type GenerationProgress = (event: PrimeGenerationEvent) => void;
 
-const KEY_TYPES: readonly GeneratedKeyType[] = ['RSA', 'RSA-PSS', 'EC', 'ED25519', 'X25519', 'DSA', 'DH', 'DHX'];
-const UNIMPLEMENTED_KEY_TYPES: ReadonlySet<string> = new Set(['X448', 'ED448', 'SM2']);
+const KEY_TYPES: readonly GeneratedKeyType[] = ['RSA', 'RSA-PSS', 'EC', 'ED25519', 'ED448', 'X25519', 'X448', 'DSA', 'DH', 'DHX'];
+const UNIMPLEMENTED_KEY_TYPES: ReadonlySet<string> = new Set(['SM2']);
 
 const DSA_METHODS: Readonly<Record<string, DsaGenerationMethod | undefined>> = { default: undefined, fips186_2: 'fips186_2', fips186_4: 'fips186_4' };
 const DH_METHODS: readonly ('generator' | DsaGenerationMethod)[] = ['generator', 'fips186_2', 'fips186_4'];
@@ -162,8 +163,7 @@ export class KeyGeneration {
     switch (this.type) {
       case 'RSA': case 'RSA-PSS': return rsaShapeProblem(settings.bits, settings.shape)
         ?? PkiKeyPair.ofRsaShape(settings.bits, settings.shape, progress, this.type === 'RSA' ? undefined : { restrictions: settings.pss });
-      case 'ED25519': return PkiKeyPair.generate('ed25519');
-      case 'X25519': return PkiKeyPair.ofX25519(random);
+      case 'ED25519': case 'ED448': case 'X25519': case 'X448': return PkiKeyPair.ofRawKey(this.type.toLowerCase() as RawKeyAlgorithm, random);
       case 'EC': {
         const parameters = given?.kind === 'EC' ? given : this.ellipticParameters();
         if (!('curve' in parameters)) return parameters;

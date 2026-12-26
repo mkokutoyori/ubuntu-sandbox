@@ -70,7 +70,7 @@ const KEY_TYPES: Readonly<Record<string, string>> = { rsa: 'rsa_sign', dsa: 'dss
 function signedWithShared(certificate: X509Certificate, shared: readonly string[]): boolean {
   return shared.some((name) => {
     const { family, digest } = signatureSchemeNamed(name) ?? {};
-    if (digest === null || digest === undefined) return certificate.signatureAlgorithm === 'ED25519' && family === 'ed25519';
+    if (digest === null || digest === undefined) return family !== undefined && certificate.signatureAlgorithm === family.toUpperCase();
     return (family === 'pkcs1' && certificate.signatureAlgorithm === `${digest}WithRSAEncryption`)
       || (family === 'ecdsa' && certificate.signatureAlgorithm === `ecdsa-with-${digest.toUpperCase()}`);
   });

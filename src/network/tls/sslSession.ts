@@ -18,6 +18,8 @@ export interface SslSessionFields {
   readonly sessionIdContext?: Uint8Array;
   readonly verifyResult: number;
   readonly hostname?: string;
+  readonly pskIdentityHint?: string;
+  readonly pskIdentity?: string;
   readonly ticketLifetimeHint: number;
   readonly ticket?: Uint8Array;
   readonly flags?: number;
@@ -45,6 +47,8 @@ export function encodeSslSession(fields: SslSessionFields): Uint8Array {
     der.explicit(4, der.octetString(fields.sessionIdContext ?? new Uint8Array(0))),
     ...optionalInteger(5, fields.verifyResult),
     ...optionalOctets(6, fields.hostname === undefined ? undefined : text.encode(fields.hostname)),
+    ...optionalOctets(7, fields.pskIdentityHint === undefined ? undefined : text.encode(fields.pskIdentityHint)),
+    ...optionalOctets(8, fields.pskIdentity === undefined ? undefined : text.encode(fields.pskIdentity)),
     ...optionalInteger(9, fields.ticketLifetimeHint),
     ...optionalOctets(10, fields.ticket),
     ...optionalInteger(13, fields.flags ?? 0),
@@ -79,6 +83,7 @@ export function decodeSslSession(bytes: Uint8Array): SslSessionFields {
   const peer = optional.get(3);
   const hostname = octets(6);
   const alpn = octets(16);
+  const [hint, identity] = [octets(7), octets(8)];
   const decoder = new TextDecoder();
   return {
     protocolVersion: Number(integerValue(items[1])),
@@ -91,6 +96,7 @@ export function decodeSslSession(bytes: Uint8Array): SslSessionFields {
     ...(octets(4) === undefined ? {} : { sessionIdContext: octets(4) }),
     verifyResult: number(5),
     ...(hostname === undefined ? {} : { hostname: decoder.decode(hostname) }),
+    ...(hint === undefined ? {} : { pskIdentityHint: decoder.decode(hint) }), ...(identity === undefined ? {} : { pskIdentity: decoder.decode(identity) }),
     ticketLifetimeHint: number(9),
     ...(octets(10) === undefined ? {} : { ticket: octets(10) }),
     ...(number(13) !== 0 ? { flags: number(13) } : {}),

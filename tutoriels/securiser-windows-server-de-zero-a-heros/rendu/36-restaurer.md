@@ -27,7 +27,7 @@ PS C:\Users\Administrator> wbadmin get items "-version:$version"
 wbadmin 1.0 - Backup command-line tool
 (C) Copyright Microsoft Corporation. All rights reserved.
 
-Volume ID = {1b901b88-00f8-4fa6-b784-29e48de8bac3}
+Volume ID = {53c579cc-c46a-4942-a266-fc49c8fda90f}
 Volume '', mounted at C: (Selected Files)
 ```
 
@@ -60,7 +60,7 @@ Total files recovered: 1
 Total files failed: 0
 
 Log of files successfully recovered:
-C:\Windows\Logs\WindowsServerBackup\FileRestore-14-01-2027_10-11-55.log
+C:\Windows\Logs\WindowsServerBackup\FileRestore-14-01-2027_10-11-26.log
 PS C:\Users\Administrator> Get-Content C:\Retour\clients.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40
@@ -126,15 +126,15 @@ vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
 Successfully created shadow copy for 'C:\'
-    Shadow Copy ID: {da5105d3-38d3-43e7-9b24-ec6d7db1945e}
+    Shadow Copy ID: {22af171d-ba0e-4104-aff9-3628adb2ac8c}
     Shadow Copy Volume Name: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3
 PS C:\Users\Administrator> vssadmin list shadows
 vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
-Contents of shadow copy set ID: {74d5a2a8-10e6-4a69-8d8e-dfe24fa522ea}
-   Contained 1 shadow copies at creation time: 1/14/2027 10:11:55 AM
-      Shadow Copy ID: {da5105d3-38d3-43e7-9b24-ec6d7db1945e}
+Contents of shadow copy set ID: {8ce23c66-7086-4c3d-b690-0bc1489be146}
+   Contained 1 shadow copies at creation time: 1/14/2027 10:11:26 AM
+      Shadow Copy ID: {22af171d-ba0e-4104-aff9-3628adb2ac8c}
          Original Volume: (C:)\\?\Volume{84cc7d6e-68c6-41cb-ba4c-7779a35d1ad4}\
          Shadow Copy Volume: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3
          Originating Machine: SRV-ARPEGE
@@ -282,9 +282,9 @@ Puis on va la chercher depuis le serveur, en tapant le mot de passe du compte :
 ```powershell
 PS C:\Users\Administrator> scp -r retour@192.168.20.20:SRV-ARPEGE D:\WindowsImageBackup\
 Warning: Permanently added '192.168.20.20' (ED25519) to the list of known hosts.
-4435564a-e644-4d68-9e3a-043e3cff8cbe.vhdx    100%   44KB  43.6KB/s   00:00
+4e7c7697-2b1e-4a28-b921-f4291d108c5f.vhdx    100%   44KB  43.6KB/s   00:00
 SystemState.xml                              100%   72KB  72.3KB/s   00:00
-1b901b88-00f8-4fa6-b784-29e48de8bac3.vhdx    100%   44KB  43.7KB/s   00:00
+53c579cc-c46a-4942-a266-fc49c8fda90f.vhdx    100%   44KB  43.7KB/s   00:00
 SystemState.xml                              100%   73KB  72.7KB/s   00:00
 GlobalCatalog                                100%  697     0.7KB/s   00:00
 PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
@@ -295,13 +295,13 @@ Backup time: 1/13/2027 10:11 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/13/2027-10:11
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {b18a853a-7d3f-423e-a751-069ef54f3f9b}
+Snapshot ID: {2d80d5ab-77eb-41eb-967d-bb72dbbe1f10}
 
 Backup time: 1/14/2027 1:00 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/14/2027-01:00
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {19a23ffd-4866-459d-b8f2-ca656d27d42f}
+Snapshot ID: {f11304dd-c71d-4ea5-b724-84a722097ab7}
 ```
 
 `wbadmin` reconnaît la copie revenue comme si elle n'était jamais partie. On essaie, sinon rien n'est prouvé :

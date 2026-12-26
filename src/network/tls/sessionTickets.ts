@@ -52,6 +52,8 @@ export interface ExternalPsk {
 export class SessionTicketStore {
   private readonly tickets = new Map<string, SessionTicket>();
 
+  constructor(private readonly singleUse = true) {}
+
   issue(ticket: SessionTicket): void {
     this.tickets.set(ticket.ticket, ticket);
   }
@@ -65,7 +67,7 @@ export class SessionTicketStore {
   redeem(ticketId: string, nowMs: number): SessionTicket | null {
     const ticket = this.tickets.get(ticketId);
     if (!ticket || !isTicketFresh(ticket, nowMs)) return null;
-    ticket.consumed = true;
+    if (this.singleUse) ticket.consumed = true;
     return ticket;
   }
 }

@@ -9,6 +9,8 @@ export interface DialogueSettings {
   readonly convertsLineEnds: boolean;
   readonly readsCommands: boolean;
   readonly quiet: boolean;
+  readonly renegotiates: boolean;
+  readonly renegotiationNotices: readonly string[];
   readonly follow?: (ended: boolean) => readonly Spoken[];
 }
 
@@ -22,6 +24,10 @@ const LARGEST_READ = 8192;
 
 const wrongVersion = (routine: string, line: number): QueuedError => ({
   code: 0x0a00010a, library: 'SSL routines', routine, reason: 'wrong ssl version', file: '../ssl/ssl_lib.c', line,
+});
+
+const noRenegotiation = (routine: string, file: string, line: number): QueuedError => ({
+  code: 0x0a000153, library: 'SSL routines', routine, reason: 'no renegotiation', file: `../ssl/${file}`, line,
 });
 
 export class SClientDialogue {
@@ -81,8 +87,13 @@ export class SClientDialogue {
 
   private renegotiate(): DialogueStep {
     if (this.settings.version === '1.3') return this.interrupted('RENEGOTIATING', wrongVersion('can_renegotiate', 2323));
+    if (!this.settings.renegotiates) return this.interrupted('RENEGOTIATING', noRenegotiation('can_renegotiate', 'ssl_lib.c', 2294));
     this.channel.renegotiate();
-    return { output: '', notices: ['RENEGOTIATING'], status: null };
+    if (this.channel.refusedRenegotiation) {
+      this.channel.abort('handshake_failure');
+      return { output: '', notices: ['RENEGOTIATING', printErrors(this.host, [noRenegotiation('ssl3_read_bytes', 'record/rec_layer_s3.c', 1600)])], status: 1 };
+    }
+    return { output: '', notices: ['RENEGOTIATING', ...this.settings.renegotiationNotices], status: null };
   }
 
   private keyUpdate(requested: boolean): DialogueStep {
