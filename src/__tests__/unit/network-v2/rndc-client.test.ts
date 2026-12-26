@@ -99,7 +99,7 @@ describe('rndc real protocol — local (127.0.0.1) via -k (PRD P9)', () => {
 
     const out = await srv.executeCommand('rndc -k /etc/wrong.key status');
 
-    expect(out).toBe('not authenticated');
+    expect(out).toMatch(/^rndc: connection to remote host closed\.\n\* This may indicate that the\n/);
   });
 
   it('reports the real error when neither rndc.conf nor rndc.key exists and no -k/-c is given but -s is', async () => {
@@ -114,7 +114,7 @@ describe('rndc real protocol — local (127.0.0.1) via -k (PRD P9)', () => {
 
     const out = await srv.executeCommand(`rndc -s ${NS1_IP} status`);
 
-    expect(out).toBe('rndc: neither /etc/rndc.conf nor /etc/rndc.key was found');
+    expect(out).toBe('rndc: neither /etc/bind/rndc.conf nor /etc/bind/rndc.key was found');
   });
 
   it('reports a specific error when an explicit -k path does not exist', async () => {
@@ -162,7 +162,7 @@ describe('rndc real protocol — remote (-s <ip>) over real TCP (PRD P9)', () =>
 
     const out = await pc.executeCommand(`rndc -s ${NS1_IP} -k /etc/wrong.key status`);
 
-    expect(out).toBe('not authenticated');
+    expect(out).toMatch(/^rndc: connection to remote host closed\.\n\* This may indicate that the\n/);
   });
 
   it('a remote host outside the allow{} ACL for that inet clause is refused', async () => {

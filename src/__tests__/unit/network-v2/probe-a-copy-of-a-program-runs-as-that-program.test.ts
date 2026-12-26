@@ -93,6 +93,10 @@ describe('a program started by its path', () => {
     expect(await run('ls /nope')).toBe("ls: cannot access '/nope': No such file or directory");
   });
 
+  it('signs a message that follows output without a newline, and leaves it on stderr', async () => {
+    expect(await run("/usr/bin/printf 'abc%y' 1 2>/dev/null; echo; /usr/bin/printf 'abc%y' 1 2>&1 >/dev/null")).toBe('abc\n/usr/bin/printf: %y: invalid conversion specification');
+  });
+
   it('reaches the program that wants an absolute path', async () => {
     expect(await run('/usr/sbin/sshd -p 2200; echo -p 2201 | xargs /usr/sbin/sshd; ss -Hltn4 | grep -c :220[01]')).toBe('2');
     expect(await run('sshd -p 2202')).toBe('sshd re-exec requires execution with an absolute path');

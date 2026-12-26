@@ -1,3 +1,4 @@
+import { BIND_PACKAGE_FILES, DNS_ROOT_DATA_FILES } from './BindPackageFiles';
 import { programMode } from './SetuidPrograms';
 import { PWQUALITY_PROFILE } from '../pam/PamAuthUpdateFiles';
 import { SECURITY_PWQUALITY_CONF } from '../pam/UbuntuPamFiles';
@@ -27,7 +28,7 @@ import { initScriptPath } from '../service/RcLinks';
 import { PACKAGED_ALTERNATIVES, isManagedLink } from '../alternatives/PackagedAlternatives';
 import { commandsOfPackage } from '../commands/LinuxCommandPackages';
 import { MYSQL_SERVER_FILES, POSTGRESQL_COMMON_FILES } from './DatabaseServerFiles';
-import { canonicalBinPath, shippedProgramContent, STANDARD_BIN_PATHS } from '../service/CriticalFiles';
+import { canonicalBinPath, STANDARD_BIN_PATHS } from '../service/CriticalFiles';
 
 export interface PackageHost extends PackageStateHost {
   readonly vfs: VirtualFileSystem;
@@ -53,27 +54,16 @@ export interface PackageHost extends PackageStateHost {
   runMaintainerScript(script: string): { readonly output: string; readonly status: number };
 }
 
-const BIND9_DEFAULT_FILES: ReadonlyArray<readonly [string, string]> = [
-  ['/etc/bind/named.conf',
-    'include "/etc/bind/named.conf.options";\n' +
-    'include "/etc/bind/named.conf.local";\n'],
-  ['/etc/bind/named.conf.options',
-    'options {\n' +
-    '\tdirectory "/var/cache/bind";\n' +
-    '\n' +
-    '\tdnssec-validation auto;\n' +
-    '\n' +
-    '\tlisten-on-v6 { any; };\n' +
-    '};\n'],
-  ['/etc/bind/named.conf.local', ''],
-];
+const BIND9_POSTINST = [
+  'chown root:bind /var/lib/bind', 'chmod 775 /var/lib/bind', 'rndc-confgen -a',
+  'chown bind:bind /etc/bind/rndc.key', 'chgrp bind /etc/bind /etc/bind/named.conf* /var/cache/bind', 'chmod g+s /etc/bind',
+  'chmod g+r /etc/bind/rndc.key /etc/bind/named.conf*', 'chmod g+rwx /var/cache/bind',
+].join('; ');
 
 function provisionBind9(host: PackageHost): void {
-  if (!host.vfs.exists('/etc/bind')) host.vfs.mkdirp('/etc/bind', 0o755, 0, 0);
-  if (!host.vfs.exists('/var/cache/bind')) host.vfs.mkdirp('/var/cache/bind', 0o775, 0, 0);
-  for (const [path, content] of BIND9_DEFAULT_FILES) {
-    if (host.vfs.readFile(path) == null) host.vfs.writeFile(path, content, 0, 0, 0o022);
-  }
+  const isFirstInstall = !host.vfs.exists('/var/lib/bind');
+  unpackFiles(host, BIND_PACKAGE_FILES, ['/var/cache/bind', '/var/lib/bind']);
+  if (isFirstInstall) host.runMaintainerScript(BIND9_POSTINST);
 }
 
 function provisionVsftpd(host: PackageHost): void {
@@ -187,6 +177,7 @@ const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
   fail2ban: provisionFail2ban,
   strongswan: provisionStrongswan,
   bind9: provisionBind9,
+  'dns-root-data': (host) => unpackFiles(host, DNS_ROOT_DATA_FILES),
   vsftpd: provisionVsftpd,
   radvd: provisionRadvd,
   postfix: (host) => provisionPostfix(host, kernelHostname(host.vfs)),
@@ -255,7 +246,7 @@ export function installPackage(host: PackageHost, entry: PackageEntry, version: 
     if (!host.vfs.exists(file)) host.vfs.createFileAt(file, PROGRAM_FILE_CONTENT, 0o644, 0, 0);
   }
   for (const binary of shippedCommandBinaries(entry)) {
-    if (!host.vfs.exists(binary)) host.vfs.createFileAt(binary, shippedProgramContent(binary), programMode(binary), 0, 0);
+    if (!host.vfs.exists(binary)) host.vfs.shipProgram(binary, programMode(binary));
   }
   registerAlternatives(host, entry, 'install');
   unpackFiles(host, initScriptsOf(entry.name).map(({ name, content }) => ({ path: initScriptPath(name), content, mode: 0o755 })));

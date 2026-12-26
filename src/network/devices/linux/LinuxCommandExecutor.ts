@@ -135,7 +135,7 @@ import { PamReturn, pamStrError } from './pam/PamReturnCode';
 import { KeyringTable } from './kernel/KeyringTable';
 import { LinuxNetworkConfigManager } from './LinuxNetworkConfigManager';
 import { type ShellContext, cmdTouch, cmdLs, cmdEcho, cmdInstall, installOperands, cmdPwd, expandGlob } from './LinuxFileCommands';
-import { cmdGrep, cmdAwk, awkOptionError, cmdSed } from './LinuxTextCommands';
+import { cmdGrep, cmdSed } from './LinuxTextCommands';
 import { headIsServed, runHead } from './coreutils/HeadCommand';
 import { runWc } from './coreutils/WcCommand';
 import { runCut } from './coreutils/CutCommand';
@@ -150,7 +150,7 @@ import { runOd } from './coreutils/OdCommand';
 import { runRev } from './coreutils/RevCommand';
 import { runUpdateRcd } from './service/UpdateRcd';
 import { underTypedName } from './system/InvokedName';
-import { SCREEN_PROGRAMS, optionsImpliedByName } from './alternatives/ProgramNames';
+import { SCREEN_PROGRAMS, nameOnNftBackend, optionsImpliedByName } from './alternatives/ProgramNames';
 import { installImageAlternatives } from './alternatives/ImageAlternatives';
 import { runUpdateAlternatives, updateAlternativesOnTerminal } from './alternatives/UpdateAlternativesCommand';
 import { runGetopt } from './coreutils/GetoptCommand';
@@ -221,7 +221,9 @@ import { archiveAccessOf } from './coreutils/ArchiveAccess';
 import { systemdColorsEnabled, systemdPalette, type SystemdPalette } from './systemd/SystemdColors';
 import { cmdDiff } from './coreutils/DiffCommand';
 import { md5Hex } from '@/crypto/hash';
-import { awkReadsInput } from './awk';
+import { gawkReadsStandardInput, runGawk } from './awk/gawk/GawkCommand';
+import { gawkHost } from './awk/GawkHostAdapter';
+import type { GawkHost } from './awk/gawk/GawkStreams';
 import { formatStatTime } from './time/FileTimes';
 import { runXargs } from './coreutils/Xargs';
 import { cmdWhoami, cmdGroups, cmdWho, cmdW } from './LinuxUserCommands';
@@ -337,7 +339,7 @@ import { vfsAuditdConfigFs } from './audit/daemon/VfsAuditdConfigFs';
 import { Interpreter } from './audit/tools/AuditInterpret';
 import { hostClock } from './audit/tools/AuditHostClock';
 import {
-  STANDARD_BIN_PATHS, resolveExePath, checkCommandDependencies, canonicalBinPath, shippedCommandAt, shippedProgramContent,
+  STANDARD_BIN_PATHS, resolveExePath, checkCommandDependencies, canonicalBinPath, shippedCommandAt,
 } from './service/CriticalFiles';
 import { PortsFilesystem } from './ports/PortsFilesystem';
 import { STANDALONE_KERNEL_IP_FACTS, type KernelIpFacts, type KernelIpFactsSource } from './LinuxIpv4Settings';
@@ -592,7 +594,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   // File/dir basics
   'ls', 'cat', 'cp', 'mv', 'rm', 'mkdir', 'rmdir', 'touch', 'chmod',
   'chown', 'chgrp', 'ln', 'find', 'grep', 'egrep', 'fgrep', 'head', 'tail',
-  'wc', 'sort', 'cut', 'uniq', 'tr', 'awk', 'sed', 'stat', 'test', 'mkfifo', 'mknod',
+  'wc', 'sort', 'cut', 'uniq', 'tr', 'awk', 'gawk', 'nawk', 'sed', 'stat', 'test', 'mkfifo', 'mknod',
   'tee', 'basename', 'dirname', 'readlink', 'realpath', 'file', 'xargs', 'truncate',
   'dd', 'fallocate', 'sync', 'install',
   'expr', 'seq', 'od', '[',
@@ -828,8 +830,9 @@ const OPTIONS_GIVING_THE_PROGRAM: Readonly<Record<string, ReadonlySet<string>>> 
   egrep: new Set(['-e', '-f', '--regexp', '--file']),
   fgrep: new Set(['-e', '-f', '--regexp', '--file']),
   sed: new Set(['-e', '-f', '--expression', '--file']),
-  awk: new Set(['-f', '--file']),
 };
+
+const AWK_NAMES: ReadonlySet<string> = new Set(['awk', 'gawk', 'nawk']);
 
 function withoutTrailingStdin(argv: readonly string[], stdin: string | undefined): readonly string[] {
   return stdin !== undefined && stdin !== '' && argv.length > 1 && argv[argv.length - 1] === stdin ? argv.slice(0, -1) : argv;
@@ -837,6 +840,7 @@ function withoutTrailingStdin(argv: readonly string[], stdin: string | undefined
 
 function readsStandardInput(command: string, args: readonly string[]): boolean {
   if (ALWAYS_READ_STDIN.has(command)) return true;
+  if (AWK_NAMES.has(command)) return gawkReadsStandardInput(args);
   if (command === 'dd') return !args.some(arg => arg.startsWith('if='));
   if (command === 'rman') {
     const invocation = parseRmanInvocation(args);
@@ -846,7 +850,6 @@ function readsStandardInput(command: string, args: readonly string[]): boolean {
   const program = OPTIONS_GIVING_THE_PROGRAM[command] ?? new Set<string>();
   let operands = 0;
   let programGiven = false;
-  let firstOperand = '';
   for (let index = 0; index < args.length; index++) {
     const word = args[index];
     if (word === '--') {
@@ -862,11 +865,9 @@ function readsStandardInput(command: string, args: readonly string[]): boolean {
       continue;
     }
     if (command === 'od' && word.startsWith('+') && operands === 0 && args.includes('--traditional')) continue;
-    if (operands === 0) firstOperand = word;
     operands++;
   }
   if (READ_STDIN_WITHOUT_OPERAND.has(command)) return operands === 0;
-  if (command === 'awk' && !programGiven && operands > 0 && !awkReadsInput(firstOperand)) return false;
   const allowed = programGiven ? 0 : command === 'tr' ? 2 : 1;
   return READ_STDIN_WITH_ONE_OPERAND.has(command) && operands <= allowed;
 }
@@ -8535,7 +8536,19 @@ export class LinuxCommandExecutor {
     if (!argv[0].includes('/')) return [...this.linkedProgram(argv[0]) ?? [argv[0]], ...argv.slice(1)];
     const path = this.vfs.normalizePath(argv[0], this.cwd);
     const command = shippedCommandAt(path, this.vfs.readFile(path));
+    const interpreter = command === null ? this.programInterpreting(path) : null;
+    if (interpreter !== null) return [...interpreter.words, argv[0], ...argv.slice(1)];
     return command === null ? [...this.linkedProgram(argv[0]) ?? [argv[0]], ...argv.slice(1)] : [command, ...optionsImpliedByName(command, basenameOf(path)), ...argv.slice(1)];
+  }
+
+  private programInterpreting(path: string): { readonly name: string; readonly words: readonly string[] } | null {
+    if (this.vfs.getType(path) !== 'file' || !this.mayExecute(path)) return null;
+    const line = parseShebangLine(this.vfs.readFile(path) ?? '');
+    if (line === null || !line.interpreter.startsWith('/')) return null;
+    const program = shippedCommandAt(line.interpreter, this.vfs.readFile(line.interpreter));
+    if (program === null || SHELL_INTERPRETERS.has(program)) return null;
+    if (program === 'env' && (line.argument === null || SHELL_INTERPRETERS.has(line.argument) || shippedCommandAt(resolveExePath(line.argument), this.vfs.readFile(resolveExePath(line.argument))) === null)) return null;
+    return { name: line.interpreter, words: [program, ...(line.argument === null ? [] : [line.argument])] };
   }
 
   private linkedProgram(word: string): readonly string[] | null {
@@ -8544,7 +8557,9 @@ export class LinuxCommandExecutor {
       : this.isKnownCommand(word) ? this.fileInPlaceOf(word) : this.resolveExecutablePath(word, this.commandEnvironment().PATH);
     const program = path === null ? null : this.vfs.realpath(path);
     if (path === null || program === null) return null;
-    const command = shippedCommandAt(basenameOf(program) === basenameOf(path) ? path : program, this.vfs.readFile(program));
+    const command = shippedCommandAt(basenameOf(program) === basenameOf(path) || nameOnNftBackend(basenameOf(path)) !== null ? path : program, this.vfs.readFile(program));
+    const interpreter = command === null && !word.includes('/') ? this.programInterpreting(program) : null;
+    if (interpreter !== null) return [...interpreter.words, path];
     if (command === null && !word.includes('/') && this.isKnownCommand(word) && this.holdsScript(path, this.vfs.readFile(path) ?? '')) return [path];
     return command === null ? null : [command, ...optionsImpliedByName(command, basenameOf(path))];
   }
@@ -8555,6 +8570,10 @@ export class LinuxCommandExecutor {
 
   private commandNamed(word: string): string {
     return basenameOf(this.commandBehind(word));
+  }
+
+  private interpreterTyped(word: string): string | null {
+    return word === '' || (!word.includes('/') && this.isKnownCommand(word)) ? null : this.programInterpreting(this.programFileTyped(word))?.name ?? null;
   }
 
   startsRenamedProgram(word: string): boolean {
@@ -8636,7 +8655,7 @@ export class LinuxCommandExecutor {
       this.stdoutCaptured = outerCapture;
       this.imageName = undefined;
     }
-    const result = afterPrompts(this.sudoPrompts, command === typedAs ? ran : underTypedName(ran, command, typedAs));
+    const result = afterPrompts(this.sudoPrompts, command === typedAs ? ran : underTypedName(ran, command, this.interpreterTyped(typedAs) ?? typedAs));
     this.sudoPrompts = outerPrompts;
     this.noticeChildrenAfter(argv);
     useLocaleQuotes(callerLocale);
@@ -9336,6 +9355,25 @@ export class LinuxCommandExecutor {
     });
   }
 
+  private gawkHost(name: string, stdin: string | undefined): GawkHost {
+    const { currentUid: uid, currentGid: gid } = this.userMgr;
+    const ppid = this.currentBashPid();
+    return gawkHost({
+      name, standardInput: stdin ?? '', environment: this.commandEnvironment(), vfs: this.vfs, cwd: this.cwd, zone: this.localZone(), umask: this.umask,
+      process: {
+        pid: this.processMgr.latestPid + 1, ppid, pgrp: ppid, uid: this.userMgr.realIdentity?.uid ?? uid, euid: uid, gid: this.userMgr.realIdentity?.gid ?? gid, egid: gid,
+        groups: this.userMgr.processGroups().map((group) => group.gid),
+      },
+      nowMs: () => this.wallNow(),
+      readRefusal: (path) => this.readRefusal(path, uid, gid),
+      writeRefusal: (path, append) => this.openRefusal(path, append),
+      run: (argv, input) => {
+        const ran = this.runInnerCommandSync(argv, input ?? undefined);
+        return { stdout: ran.output, stderr: ran.stderr ?? '', status: ran.exitCode };
+      },
+    });
+  }
+
   private openRefusal(absPath: string, append = false): string | null {
     if (this.vfs.protectedSymlinkRefuses(absPath, this.currentPathActor().uid)) return this.refuseOpen(absPath, 'Permission denied');
     const unreachable = this.vfs.path(absPath, '/', this.currentPathActor()).traversalRefusal();
@@ -9769,7 +9807,7 @@ export class LinuxCommandExecutor {
       if (absent.has(name)) continue;
       const path = resolveExePath(name);
       if (!this.vfs.exists(path)) {
-        this.vfs.writeFile(path, shippedProgramContent(path), 0, 0, 0o022);
+        this.vfs.shipProgram(path);
       }
       this.vfs.chown(path, 0, 0);
       this.vfs.chmod(path, 0o4755);
@@ -9778,7 +9816,7 @@ export class LinuxCommandExecutor {
       const path = resolveExePath(name);
       const gid = baseGroupGid(group);
       if (gid === null) continue;
-      if (!this.vfs.exists(path)) this.vfs.writeFile(path, shippedProgramContent(path), 0, 0, 0o022);
+      if (!this.vfs.exists(path)) this.vfs.shipProgram(path);
       this.vfs.chown(path, 0, gid);
       this.vfs.chmod(path, 0o2755);
     }
@@ -9786,7 +9824,7 @@ export class LinuxCommandExecutor {
       const state = capabilitiesFromText(text);
       const encoded = state === null ? 'EINVAL' : stateToFileCapabilities(state);
       if (encoded === 'EINVAL') continue;
-      if (!this.vfs.exists(path)) this.vfs.writeFile(path, shippedProgramContent(path), 0, 0, 0o022);
+      if (!this.vfs.exists(path)) this.vfs.shipProgram(path);
       this.vfs.chmod(path, 0o755);
       this.vfs.setFileCapabilities(path, encoded);
     }
@@ -10521,10 +10559,9 @@ export class LinuxCommandExecutor {
       case 'cut': return asDispatch(runCut(args, coreutilsIO(c, stdin)));
       case 'uniq': return asDispatch(runUniq(args, coreutilsIO(c, stdin)));
       case 'tr': return asDispatch(runTr(args, coreutilsIO(c, stdin)));
-      case 'awk': {
-        const awkError = awkOptionError(args);
-        if (awkError !== null) return { output: '', stderr: `${awkError}\n`, exitCode: 2 };
-        return cmdAwk(c, args, stdin);
+      case 'awk': case 'gawk': case 'nawk': {
+        const ran = runGawk(args, this.gawkHost(cmd, stdin));
+        return { output: ran.stdout, exitCode: ran.exitCode, ...(ran.stderr === '' ? {} : { stderr: ran.stderr, interleaved: ran.transcript }) };
       }
       case 'sed': return cmdSed(c, args, stdin);
 

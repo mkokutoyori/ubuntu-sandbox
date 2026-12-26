@@ -1009,14 +1009,6 @@ nouvelle identite ; `sudo su; exit` laisse donc dans le shell root (`leaveTermin
 Non ferme : il faut suspendre l'interpreteur au milieu d'une ligne et le reprendre quand le cadre est depile, alors que
 `executeCommandInSession` rend une chaine a la fin de la ligne ; terminal, SSH, telnet et tutoriels lisent tous ce contrat.
 
-### [linux] les executables livres sont des souches de quelques octets
-Mesure (livre de securite Linux, chapitre 7) : `ls -l /usr/bin/passwd` affiche une taille de 10 octets, la ou le paquet `passwd`
-1:4.8.1-2ubuntu2 de jammy installe un fichier de 59 976 octets ; il en va de meme pour tout executable que `CriticalFiles` cree
-(`STANDARD_BIN_PATHS`). Le mode, le proprietaire et le bit SUID sont justes ; seule la taille (et donc `du`, `ls -s`, `stat -c %s`)
-est fausse. **Pourquoi ce n'est pas ferme** : il faut la taille reelle de chaque fichier de chaque paquet que l'image declare, prise dans
-les `.deb` de jammy (archive.ubuntu.com est joignable) ; c'est une table d'une centaine d'entrees a generer et a brancher sur la
-creation des fichiers, hors du chapitre en cours. Le livre lit les droits avec `stat -c '%A %U %G %n'`, qui ne montre pas la taille.
-
 ### [linux] les comptes de demonstration alice, bob, carl et dave existent sur chaque machine
 Chaque poste et serveur Linux nait avec quatre comptes (UID 1000 a 1003, membres de `sudo`) qu'aucune installation d'Ubuntu ne cree. Une
 grande partie des tests s'en sert ; les labs des livres les suppriment (`userdel -r`). Les retirer de l'image demande de faire creer
@@ -1171,12 +1163,6 @@ terminal (celui de sshpass) et lise `StrictHostKeyChecking` de `ssh_config` avan
   240 s d'horloge a chaque `netplan apply`). L'aide ecrit maintenant `NETPLAN_PATH` ; les labs deja exportes des livres FortiGate, RMAN,
   DNS de l'agence bancaire, Meridian et Lumiere portent encore `01-lab.yaml` tant qu'ils ne sont pas reexportes (`UPDATE_LABS=1`), ce
   qui demande de relancer leurs controles de sante.
-
-### [iputils] `ping -V` et `tracepath -V` annoncent 20221126, le paquet de jammy est 20211215
-Mesure en portant `arping` (iputils 20211215, celui de jammy) : `IPUTILS_VERSION_LINE` (`commands/net/IputilsCommon.ts`) vaut `20221126`, et
-`ping`/`tracepath` ont ete portes de cette version, alors que `dpkg -s iputils-ping` dit `3:20211215-1`. **Pourquoi ce n'est pas ferme** : il
-faut comparer `ping.c`, `ping_common.c` et `tracepath.c` des deux etiquettes et reprendre les sondes qui epinglent 20221126
-(`ping-iputils-one-runner`, `tracert-ping` 252, `tracepath-iputils`...) ; changer la seule chaine de version mentirait.
 
 ### [do-release-upgrade] la mise a niveau elle-meme n'est pas modelisee
 `do-release-upgrade` lit `meta-release-lts` par HTTP, annonce la version suivante et refuse tant que des mises a jour attendent ; une fois la
@@ -1513,24 +1499,6 @@ avec `/proc/<pid>/maps`). Restent :
 - la carte memoire de `/proc/<pid>/maps` et de `pmap` repartit la taille virtuelle
   du processus selon une disposition type (programme, tas, bibliotheque C, pile) :
   les bases et leur alea sont ceux du noyau x86_64, les tailles des regions non.
-
-### [bind9] le jeu de configuration du paquet n'est pose qu'en partie
-`apt install bind9` pose `named.conf`, `named.conf.options` et
-`named.conf.local`. Le paquet Ubuntu livre aussi `named.conf.default-zones`
-(inclus par `named.conf`, avec l'indice racine et les zones `localhost`,
-`127/0/255.in-addr.arpa`) et leurs fichiers `db.local`, `db.127`, `db.0`,
-`db.255`, `db.empty`, `zones.rfc1918`. `named.conf.options` ne porte que les
-directives certaines (`directory`, `dnssec-validation auto`,
-`listen-on-v6 { any; }`), sans les commentaires du paquet.
-**Pourquoi ce n'est pas ferme** : la source (paquet Ubuntu jammy sur
-launchpad.net, ou Debian sur salsa.debian.org) est refusee par le proxy de
-cet environnement ; CLAUDE.md §8 interdit de reconstituer un texte non
-consulte. A reprendre quand la source est joignable.
-**Ecart voisin mesure** : une requete recursive d'un client du reseau local
-(`dig @10.0.0.2 localhost` depuis 10.0.0.1) recoit `status: REFUSED` avec
-le drapeau `ra` pose ; le `allow-recursion` par defaut de BIND vaut
-`localnets; localhost;`, et un refus de recursion ne devrait pas annoncer
-`ra`.
 
 ### [oracle] services : ce que le registre unique ne porte pas encore
 Le registre `DatabaseServiceRegistry` (instance) est lu par `lsnrctl`,
@@ -5410,7 +5378,7 @@ groups, tty, nproc, free, env, printenv, uname, mkdir, rmdir, rm, cat, wc, tac,
 tee, basename, dirname, ls, head, sort, uniq, cut, tr and date. Measured with `<cmd> --zorglub` and still silent or
 treating the option as a file operand: du, find,
 date, base64, md5sum/sha256sum/cksum, rev, nl, fold, fmt, column, paste, comm,
-split, truncate, seq-less forms, which, passwd, sysctl, awk, lsof. Their option
+split, truncate, seq-less forms, which, passwd, sysctl, lsof. Their option
 sets were not written down here: each needs its own table and a run of the
 tests that use it.
 
@@ -5454,9 +5422,13 @@ Measured: `bgp default ?` now offers `ipv4-unicast` and `local-preference` and `
 
 `mv` evaluates -f, -n, -u, -v, -T and -t (and several sources). Still accepted and ignored: `-i` (no prompt on stdin), `-b`/`--backup`, `-S`, `-Z`, `--strip-trailing-slashes`. `stat` is a port of coreutils 8.32 stat.c and evaluates every option. Measured with the table of the GnuOptionGuard; the tables are coreutils 8.32 from memory.
 
-## column and awk: options accepted without effect
+## column: options accepted without effect
 
-`column` evaluates -t and -s only; -o, -c, -x, -J, -N, -n, -R, -H, -E, -l, -e, -d, -L and the tree options are accepted (table of util-linux 2.37 from memory; the dev container has no `column` to compare with) and ignored. `awk -W version` prints nothing where mawk prints its banner (version and compile-time limits); the banner of Ubuntu 22.04's mawk 1.3.4-20200120 was not available to copy.
+`column` evaluates -t and -s only; -o, -c, -x, -J, -N, -n, -R, -H, -E, -l, -e, -d, -L and the tree options are accepted (table of util-linux 2.37 from memory; the dev container has no `column` to compare with) and ignored.
+
+## gawk: --lint has no warning, and five modes are refused
+
+awk is a port of gawk 5.1.0 (src/network/devices/linux/awk/gawk). `--lint` and `--lint-old` are accepted but their warnings (about ninety texts spread over awkgram.y, eval.c, interpret.h and builtin.c) are not written; -M (MPFR arithmetic), -D (the debugger), -g, -o and -p (gettext template, pretty printer, profiler) answer `is not supported by this simulator`. Replayed test suite of the archive: 361 of 445, the rest being these modes, compiled extensions other than inplace, ordchr and readfile, undecodable locales, and error recovery after a first syntax error. Not closed: each mode is a project of its own (a big-number library, a debugger, a code printer).
 
 ## Huawei VRP: `Too many parameters` has no echoed line and caret
 

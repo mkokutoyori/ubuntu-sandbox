@@ -41,6 +41,7 @@ import { readDhcpLeaseFile, isDhcpLeasePath } from './dhcp/DhcpLeaseFile';
 import { namedCheckconfCommand } from './dns/NamedCheckconf';
 import { namedCheckzoneCommand } from './dns/NamedCheckzone';
 import { rndcCommand } from './dns/Rndc';
+import { ddnsConfgenCommand, rndcConfgenCommand, tsigKeygenCommand } from './dns/KeyConfgen';
 import { nmapCommand } from './net/Nmap';
 import { npingCommand } from './net/Nping';
 import { smbclientCommand } from './net/Smbclient';
@@ -234,6 +235,9 @@ export {
   namedCheckconfCommand,
   namedCheckzoneCommand,
   rndcCommand,
+  rndcConfgenCommand,
+  tsigKeygenCommand,
+  ddnsConfgenCommand,
   dhclientCommand,
   readDhcpLeaseFile,
   isDhcpLeasePath,
@@ -497,6 +501,9 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   namedCheckconfCommand,
   namedCheckzoneCommand,
   rndcCommand,
+  rndcConfgenCommand,
+  tsigKeygenCommand,
+  ddnsConfgenCommand,
   dhclientCommand,
   nmapCommand,
   npingCommand,

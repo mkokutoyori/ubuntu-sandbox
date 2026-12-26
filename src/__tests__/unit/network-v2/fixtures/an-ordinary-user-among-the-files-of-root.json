@@ -195,7 +195,7 @@
   },
   {
    "command": "awk \"BEGIN{print 1 > \\\"/srv/r/z\\\"}\"",
-   "answer": "awk: cannot open \"/srv/r/z\" for output (Permission denied)\n[2]\n"
+   "answer": "awk: cmd. line:1: fatal: cannot redirect to `/srv/r/z': Permission denied\n[2]\n"
   },
   {
    "command": "cp /etc/shadow /tmp/",
@@ -299,7 +299,7 @@
   },
   {
    "command": "awk 1 /etc/shadow",
-   "answer": "awk: cannot open \"/etc/shadow\" (Permission denied)\n[2]\n"
+   "answer": "awk: fatal: cannot open file `/etc/shadow' for reading: Permission denied\n[2]\n"
   },
   {
    "command": "nl /etc/shadow",

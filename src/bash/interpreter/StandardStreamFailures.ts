@@ -19,6 +19,7 @@ interface Reader {
   readonly exitCode?: number;
   readonly onClose?: string;
   readonly silent?: boolean;
+  readonly opensNull?: boolean;
   readonly afterOutput?: boolean;
   readonly shapeOnClose?: (output: string) => string;
 }
@@ -30,6 +31,7 @@ const diffTrouble = (reason: string, argv: readonly string[]): string => {
   return reason === BAD_DESCRIPTOR || other === undefined ? `diff: -: ${reason}` : `diff: -/${commandName(other)}: ${strerror('ENOENT')}`;
 };
 
+const GAWK_NAMES = ['awk', 'gawk', 'nawk'];
 const DIGESTS = ['md5sum', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum', 'b2sum'];
 const DASH_NAMED = ['paste', 'fold', 'expand', 'unexpand', 'comm', 'split', 'cksum', 'sum'];
 
@@ -43,7 +45,7 @@ const READERS: ReadonlyMap<string, Reader> = new Map<string, Reader>([
   ['sort', { message: (reason) => `sort: ${reason === BAD_DESCRIPTOR ? 'stat' : 'read'} failed: -: ${reason}`, exitCode: 2 }],
   ['grep', { message: (reason) => `grep: (standard input): ${reason}`, exitCode: 2 }],
   ['sed', { message: (reason) => `sed: read error on stdin: ${reason}`, exitCode: 4 }],
-  ['awk', { message: (reason) => `awk: read error (${reason})`, exitCode: 2, silent: true }],
+  ...GAWK_NAMES.map((name): [string, Reader] => [name, { message: () => `${name}: warning: command line argument \`-' is a directory: skipped`, exitCode: 0, opensNull: true }]),
   ['tr', { message: (reason) => `tr: read error: ${reason}` }],
   ['cut', { message: (reason) => `cut: -: ${reason}`, onClose: 'cut: -' }],
   ['uniq', { message: (reason) => `uniq: error reading '-': ${reason}` }],
@@ -69,7 +71,6 @@ const CLOSED_OUTPUT: ReadonlyMap<string, StreamFailure> = new Map([
   ['grep', { text: `grep: write error: ${BAD_DESCRIPTOR}`, exitCode: 2 }],
   ['cat', { text: `cat: standard output: ${BAD_DESCRIPTOR}`, exitCode: 1 }],
   ['sed', { text: `sed: couldn't close stdout: ${BAD_DESCRIPTOR}`, exitCode: 4 }],
-  ['awk', { text: `awk: close failed on file "/dev/stdout" (${BAD_DESCRIPTOR})`, exitCode: 2 }],
   ['sort', { text: `sort: fflush failed: 'standard output': ${BAD_DESCRIPTOR}\nsort: write error`, exitCode: 2 }],
 ]);
 
@@ -80,7 +81,7 @@ export function commandName(command: string): string {
 export function unreadableInput(argv: readonly string[], reason: string, ran: { readonly output: string; readonly stderr?: string }): FailedCommand | null {
   const name = commandName(argv[0]);
   const reader = READERS.get(name);
-  if (reader === undefined || (name === 'bash' && reason === BAD_DESCRIPTOR)) return null;
+  if (reader === undefined || (reason === BAD_DESCRIPTOR && (name === 'bash' || reader.opensNull === true))) return null;
   const closed = reason === BAD_DESCRIPTOR;
   const message = `${reader.message(reason, argv)}\n`;
   const closing = closed && reader.onClose !== undefined ? `${reader.onClose}: ${BAD_DESCRIPTOR}\n` : '';
@@ -92,8 +93,9 @@ export function unreadableInput(argv: readonly string[], reason: string, ran: { 
   };
 }
 
-export function closedOutput(command: string, builtin: boolean): StreamFailure {
+export function closedOutput(command: string, builtin: boolean): StreamFailure | null {
   const name = commandName(command);
+  if (READERS.get(name)?.opensNull === true) return null;
   return CLOSED_OUTPUT.get(name) ?? { text: `${builtin ? 'bash: ' : ''}${name}: write error: ${BAD_DESCRIPTOR}`, exitCode: 1 };
 }
 
