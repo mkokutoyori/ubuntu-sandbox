@@ -232,7 +232,7 @@ describe('systemd .socket units', () => {
     expect(out.output).toContain('[::]:7777');
     expect(out.output).toContain('echo.socket');
     expect(out.output).toContain('echo.service');
-    expect(out.output).toContain('8 sockets listed.');
+    expect(out.output).toContain('9 sockets listed.');
   });
 
   it('systemctl status renders active (listening) for a socket unit', () => {

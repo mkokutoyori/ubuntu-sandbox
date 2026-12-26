@@ -7,16 +7,8 @@
   "command": "ip -z",
   "reason": "not reproduced yet, see TODO.md"
  },
- "9": {
-  "command": "ip addr del 10.0.0.1/24 dev lo",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "16": {
   "command": "ip link set",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "20": {
-  "command": "ip link set lo mtu 100000",
   "reason": "not reproduced yet, see TODO.md"
  },
  "22": {
@@ -27,16 +19,8 @@
   "command": "ip link add type",
   "reason": "not reproduced yet, see TODO.md"
  },
- "24": {
-  "command": "ip link add name x type nosuchtype",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "27": {
   "command": "ip route add",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "28": {
-  "command": "ip route add 10.0.0.0/24",
   "reason": "not reproduced yet, see TODO.md"
  },
  "29": {
@@ -51,10 +35,6 @@
   "command": "ip route add nosuch",
   "reason": "not reproduced yet, see TODO.md"
  },
- "32": {
-  "command": "ip route del 10.0.0.0/24",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "33": {
   "command": "ip route get",
   "reason": "not reproduced yet, see TODO.md"
@@ -65,10 +45,6 @@
  },
  "35": {
   "command": "ip route get nosuch",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "36": {
-  "command": "ip route show table nosuch",
   "reason": "not reproduced yet, see TODO.md"
  },
  "37": {
@@ -142,6 +118,10 @@
  "69": {
   "command": "ping -z",
   "reason": "not reproduced yet, see TODO.md"
+ },
+ "70": {
+  "command": "ping 999.0.0.1",
+  "reason": "the container has a DNS server that answers NXDOMAIN; this machine has no cable, so its resolver fails temporarily"
  },
  "73": {
   "command": "ping -c 1 -W abc 127.0.0.1",
@@ -317,10 +297,6 @@
  },
  "134": {
   "command": "openssl list -z",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "138": {
-  "command": "ifconfig lo mtu abc",
   "reason": "not reproduced yet, see TODO.md"
  },
  "139": {
