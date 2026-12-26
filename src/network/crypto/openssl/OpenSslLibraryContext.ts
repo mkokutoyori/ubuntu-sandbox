@@ -29,7 +29,7 @@ export function engineNotFound(id: string): readonly QueuedError[] {
   ];
 }
 
-function engineMessage(host: OpenSslHost, id: string): string {
+export function engineMessage(host: OpenSslHost, id: string): string {
   if (id === 'auto') return 'Enabling auto ENGINE support';
   if (LOADABLE_ENGINES.has(id)) return `Engine "${id}" set.`;
   const library = id.includes('/') ? id : `lib${id}${MODULE_EXTENSION}`;

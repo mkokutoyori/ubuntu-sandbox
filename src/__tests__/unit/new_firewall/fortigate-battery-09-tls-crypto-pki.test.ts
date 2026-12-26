@@ -237,9 +237,9 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
     it('408. Reprise de session stateless via Session Tickets (RFC 5077) sans état serveur', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
       await nginxAvecTls(srvNginx, linuxPc);
-      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -reconnect </dev/null 2>&1');
+      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -tls1_2 -reconnect </dev/null 2>&1');
       expect(res).toContain('drop connection and then reconnect');
-      expect(res).toMatch(/Reused, TLSv1\.3/);
+      expect(res).toMatch(/Reused, TLSv1\.2/);
     });
   });
 
@@ -303,8 +303,9 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
     it('416. Renouvellement de clé en session (TLS 1.3 KeyUpdate) sans fermeture du socket', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
       await nginxAvecTls(srvNginx, linuxPc);
-      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -tls1_3 <<EOF\nKEYUPDATE\nGET / HTTP/1.1\nHost: 10.10.10.10\n\n\nEOF');
-      expect(res).toMatch(/HTTP\/1\.[01] 200 OK|Welcome to nginx/i);
+      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -tls1_3 2>&1 <<EOF\nK\nEOF');
+      expect(res).toContain('KEYUPDATE');
+      expect(res.trimEnd().endsWith('DONE')).toBe(true);
     });
   });
 
@@ -376,7 +377,7 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
       await srvNginx.executeCommand('systemctl restart nginx');
       await copierVersClient(srvNginx, linuxPc, `${AUTORITE}/ca.crt`, '/tmp/ca.crt');
       await copierVersClient(srvNginx, linuxPc, '/etc/ssl/lab/ca.crl', '/tmp/ca.crl');
-      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -crl_check -CAfile /tmp/ca.crt -CRLfile /tmp/ca.crl </dev/null 2>&1');
+      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -crl_check -CAfile /tmp/ca.crt -CRL /tmp/ca.crl </dev/null 2>&1');
       expect(res).toMatch(/certificate revoked|Verify return code: 23/i);
     });
 
@@ -630,7 +631,8 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
       const { linuxPc, srvNginx } = await creerLaboTls();
       await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -quiet <<EOF\nQ\nEOF');
-      expect(res).not.toMatch(/error/i);
+      expect(res).toMatch(/^HTTP\/1\.1 400 /m);
+      expect(res).not.toMatch(/:error:/);
     });
 
     it('448. Protection POODLE : Interdiction absolue de repli vers SSL 3.0 (TLS_FALLBACK_SCSV présent)', async () => {

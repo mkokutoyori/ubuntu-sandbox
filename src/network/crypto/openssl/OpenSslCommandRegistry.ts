@@ -35,7 +35,9 @@ import { runSmime } from './OpenSslSmime';
 import { runSpkac } from './OpenSslSpkac';
 import { runStoreUtility } from './OpenSslStoreUtility';
 import { runTs } from './OpenSslTs';
-import { runSClient, runSServer, type TlsToolOptions } from './OpenSslTlsTools';
+import { runSClient, type TlsToolOptions } from './OpenSslSClient';
+import { runSServer } from './OpenSslTlsTools';
+import { S_CLIENT_TABLE } from './TlsOptionTables';
 import { runVerify, VERIFY_TABLE } from './OpenSslVerify';
 import { runX509, X509_TABLE } from './OpenSslX509';
 import {
@@ -88,7 +90,7 @@ const COMMANDS: Readonly<Record<string, OpenSslCommand>> = {
   req: { table: REQ_TABLE, run: runReq },
   rsa: { table: RSA_TABLE, run: runRsa },
   rsautl: { table: RSAUTL_TABLE, run: runRsautl },
-  s_client: { table: null, run: (host, argv, options) => runSClient(host, argv, options.interactive === true) },
+  s_client: { table: S_CLIENT_TABLE, run: (host, argv, options) => runSClient(host, argv, options.interactive === true) },
   s_server: { table: null, run: runSServer },
   sess_id: { table: SESS_ID_OPTIONS, run: runSessId },
   smime: { table: SMIME_OPTIONS, run: runSmime },

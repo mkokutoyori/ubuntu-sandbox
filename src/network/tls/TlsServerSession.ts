@@ -37,14 +37,15 @@ import { deriveRecordKeys, openRecord } from './recordProtection';
 import { EarlyDataReceiver, earlyTrafficSecret } from './earlyData';
 import { sealFlight, openLeadingHandshake, withoutChangeCipherSpec, COMPATIBILITY_CHANGE_CIPHER_SPEC } from './handshakeProtection';
 import { exportKeyingMaterial, collapseFirstClientHello, deriveKeySchedule, computePskBinder, computeFinished, transcriptHash, nextTrafficSecret, expandLabel, certificateVerifyContent, ZERO_IKM } from './keySchedule';
-import { signCertificateVerify, verifyCertificateVerify, SUPPORTED_SIGNATURE_SCHEMES, schemeForKey } from './signature13';
+import { sharedSchemes, signCertificateVerify, verifyCertificateVerify, SUPPORTED_SIGNATURE_SCHEMES } from './signature13';
+import { schemeFitsKey } from './signatureSchemes';
 import { alertFromRecord, alertToRecord, certificateAlert, fatalAlert, type AlertDescription, type TlsAlert } from './alerts';
 import { DEFAULT_CIPHER_SUITES, parseTls13Ciphersuites, selectCipherSuite } from './cipherSuites';
 import { tls13CipherPermitted } from './legacy/securityPolicy';
 import { selectAlpnProtocol } from './alpn';
 import { type SessionTicket, SessionTicketStore, deriveResumptionPsk } from './sessionTickets';
 import {
-  PROTOCOL_VERSIONS_BY_PREFERENCE, permittedVersions, resolveLegacyPolicy, suiteUsableAt,
+  FALLBACK_SCSV, PROTOCOL_VERSIONS_BY_PREFERENCE, permittedVersions, resolveLegacyPolicy, suiteUsableAt,
   type LegacySuiteDefinition, type ResolvedLegacyPolicy, type LegacyVersion, type TlsProtocolVersion,
 } from './legacy/legacyCipherSuites';
 import { modpGroup, type ModpGroup } from '@/crypto/dh/modp';
@@ -89,6 +90,8 @@ export interface TlsServerConfig {
   readonly alpnMismatch?: 'reject' | 'ignore';
   /** Shared session-ticket registry (§4.6.1) — set to issue tickets and accept PSK/0-RTT resumption. */
   readonly sessionTicketStore?: SessionTicketStore;
+  readonly signatureSchemes?: readonly string[];
+  readonly clientSignatureSchemes?: readonly string[];
   /** Lifetime written in the NewSessionTicket and enforced by the store; default two hours. */
   readonly ticketLifetimeSeconds?: number;
   readonly deferTicket?: boolean;
@@ -387,6 +390,8 @@ export class TlsServerSession {
     const offered = offeredVersions(clientHello);
     const chosen = PROTOCOL_VERSIONS_BY_PREFERENCE.find((v) => this.protocols.includes(v) && offered.includes(v));
     if (!chosen) return this.reject('protocol_version');
+    const isFallback = clientHello.legacyCipherSuites?.includes(FALLBACK_SCSV) === true;
+    if (isFallback && chosen !== PROTOCOL_VERSIONS_BY_PREFERENCE.find((v) => this.protocols.includes(v))) return this.reject('inappropriate_fallback');
     if (chosen !== '1.3') return this.startLegacy(clientHello, clientHelloBytes, chosen);
     this.negotiatedVersion = '1.3';
 
@@ -476,6 +481,7 @@ export class TlsServerSession {
       ...(renegotiation ? { renegotiation } : {}),
       clientExtensions: extensions,
       clientSignatureAlgorithms: clientHello.extensions.signatureAlgorithms,
+      signatureSchemes: this.config.signatureSchemes, certificateRequestSchemes: this.config.clientSignatureSchemes ?? this.config.signatureSchemes,
       statusStaple: clientHello.extensions.statusRequest ? resolveStaple(this.config.ocspStaple, this.credentials.cert) ?? null : null,
       maxFragmentLength: this.negotiatedMaxFragmentLength,
       extendedMasterSecret: this.config.extendedMasterSecret !== false,
@@ -768,7 +774,7 @@ export class TlsServerSession {
 
     if (this.config.requestClientCert && !this.sessionResumed) {
       const certificateRequest: CertificateRequest = {
-        kind: 'certificate_request', certificateRequestContext: '', signatureAlgorithms: SUPPORTED_SIGNATURE_SCHEMES,
+        kind: 'certificate_request', certificateRequestContext: '', signatureAlgorithms: this.config.clientSignatureSchemes ?? this.config.signatureSchemes ?? SUPPORTED_SIGNATURE_SCHEMES,
         ...(this.config.verifier !== undefined && this.config.verifier.anchorSubjects().length > 0 ? { certificateAuthorities: this.config.verifier.anchorSubjects() } : {}),
       };
       bundle.push(certificateRequest);
@@ -786,10 +792,9 @@ export class TlsServerSession {
 
       const serverSignature = signCertificateVerify(
         this.credentials.privateKey, certificateVerifyContent('server', transcriptHash(this.transcript, this.hash)),
+        sharedSchemes(clientHello.extensions.signatureAlgorithms, this.config.signatureSchemes),
       );
-      if (serverSignature === null || !clientHello.extensions.signatureAlgorithms.includes(serverSignature.scheme)) {
-        return this.reject('handshake_failure');
-      }
+      if (serverSignature === null) return this.reject('handshake_failure');
       const certificateVerify: CertificateVerify = {
         kind: 'certificate_verify', signatureAlgorithm: serverSignature.scheme, signature: serverSignature.signature,
       };
@@ -876,7 +881,7 @@ export class TlsServerSession {
           }
         }
         const preVerify = certificateVerifyContent('client', transcriptHash(this.transcript, this.hash));
-        if (certificateVerify.signatureAlgorithm !== schemeForKey(leafCert.publicKey)) return this.reject('illegal_parameter');
+        if (!schemeFitsKey(leafCert.publicKey, certificateVerify.signatureAlgorithm, true)) return this.reject('illegal_parameter');
         if (!verifyCertificateVerify(leafCert.publicKey, preVerify, certificateVerify.signatureAlgorithm, certificateVerify.signature)) return this.reject('decrypt_error');
         this.transcript.push(rawOf(certificateVerify));
       }

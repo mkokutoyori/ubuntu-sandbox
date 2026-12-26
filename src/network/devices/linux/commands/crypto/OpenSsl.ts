@@ -1,3 +1,4 @@
+import { IPAddress, IPv6Address } from '@/network/core/types';
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 
 import type { Errno } from '@/network/core/Errno';
@@ -75,20 +76,12 @@ function linuxOpenSslHost(ctx: LinuxCommandContext, stdin?: string): OpenSslHost
     // `nc` et `nmap` — `EndHost.tcpConnectOutcome`, synchrone parce que
     // la livraison de trames l'est dans ce simulateur.
     tcpConnect: (ip, port) => ctx.net.tcpConnectOutcome(ip, port),
-    tlsPeerCertificate: (ip, port, servername, options) => {
-      const sonde = probeTlsPeer(ctx.net.getTcpStack(), ip, port, {
-        servername, ...options, trustAnchors: [...ctx.tlsTrustAnchors, ...(options?.trustAnchors ?? [])],
-      });
-      if (!sonde.ok) return { ok: false, reason: sonde.reason ?? 'handshake failed', alert: sonde.alert ?? null, bytesRead: sonde.bytesRead ?? 0, bytesWritten: sonde.bytesWritten ?? 0 };
-      return {
-        ok: true, certificate: sonde.certificate,
-        cipherSuite: sonde.cipherSuite, protocolVersion: sonde.protocolVersion ?? null, verified: sonde.verified,
-        staple: sonde.staple ?? null,
-        ...(sonde.received ? { received: sonde.received } : {}),
-        ...(sonde.chain ? { chain: sonde.chain } : {}),
-        ...(sonde.details ? { details: sonde.details } : {}),
-        ...(sonde.channel ? { channel: sonde.channel } : {}),
-      };
+    tlsPeerCertificate: (ip, port, options) => probeTlsPeer(ctx.net.getTcpStack(), ip, port, options),
+    servicePort: (name) => ctx.executor.resolveServicePort(name, 'tcp'),
+    ownsAddress: (address) => {
+      const v4 = IPAddress.tryParse(address);
+      const v6 = v4 === null ? IPv6Address.tryParse(address) : null;
+      return v4 !== null ? v4.isLoopback() || ctx.net.isLocalAddress(v4) : v6 !== null && (v6.isLoopback() || ctx.net.isLocalAddress6(v6));
     },
     httpGet: (ip, port, path, headers) => {
       const request = createRequest('GET', path);
@@ -252,7 +245,7 @@ export const opensslCommand: LinuxCommand = {
     const interactive = ctx.executor.interactiveTerminal && stdin === undefined && (args[0] === 's_client' || args[0] === 's_server');
     const print = ctx.executor.interactiveOutput ?? undefined;
     const r = runOpenSsl(linuxOpenSslHost(ctx, stdin), args, { interactive, ...(print ? { print } : {}) });
-    if (r.channel) ctx.executor.offerInteractive({ kind: 'tls-client', channel: r.channel, version: r.channelVersion ?? '1.3' });
+    if (r.dialogue) ctx.executor.offerInteractive({ kind: 'tls-client', dialogue: r.dialogue });
     if (r.streamServer) ctx.executor.offerInteractive({ kind: 'tls-server', controller: r.streamServer });
     return { output: r.output, exitCode: r.exitCode, stderr: r.stderr, ...(r.interleaved === undefined ? {} : { interleaved: r.interleaved }) };
   },

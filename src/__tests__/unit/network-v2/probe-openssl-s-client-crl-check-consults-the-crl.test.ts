@@ -1,9 +1,11 @@
 /**
- * OpenSSL 3.0.13 `s_client -crl_check -CRLfile crl.pem` (apps/s_client.c via the verify store options): the leaf is checked against the CRL; a revoked
+ * OpenSSL 3.0.13 `s_client -crl_check -CRL crl.pem` (apps/s_client.c via the verify store options): the leaf is checked against the CRL; a revoked
  * certificate stops the verification with code 23 "certificate revoked". `openssl ca -revoke` + `-gencrl` produce the list.
  *
  * Measured on the base: both options were ignored, a revoked leaf verified "ok" or failed only on the missing issuer (1 of 3 cases falls: the revoked
  * leaf under -crl_check); the witness (no -crl_check, the revoked leaf is trusted by the chain alone) and the good-leaf case pass either way.
+ *
+ * The option was first written `-CRLfile`, which belongs to `openssl verify`: s_client refuses it ("Unknown option: -CRLfile"), its own is `-CRL`.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { IPAddress, SubnetMask, resetCounters, MACAddress } from '@/network/core/types';
@@ -50,7 +52,7 @@ async function lab() {
   return client;
 }
 
-const check = '-crl_check -CAfile /etc/ssl/lab/ca.crt -CRLfile /etc/ssl/lab/ca.crl';
+const check = '-crl_check -CAfile /etc/ssl/lab/ca.crt -CRL /etc/ssl/lab/ca.crl';
 
 describe('openssl s_client -crl_check', () => {
   it('witness: without -crl_check the revoked leaf is accepted by its chain', async () => {

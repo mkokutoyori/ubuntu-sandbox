@@ -27,7 +27,7 @@ function cipherName(id: number): string {
   return TLS13_CIPHERS.find((cipher) => (cipher.id & 0xffff) === id)?.name ?? legacySuiteByCode(id)?.opensslName ?? id.toString(16).toUpperCase().padStart(4, '0');
 }
 
-function sessionText(session: SslSessionFields): string {
+export function sessionText(session: SslSessionFields): string {
   const tls13 = session.protocolVersion === TLS_1_3;
   return [
     'SSL-Session:', `    Protocol  : ${PROTOCOL_NAMES[session.protocolVersion] ?? 'unknown'}`, `    Cipher    : ${cipherName(session.cipherId)}`,

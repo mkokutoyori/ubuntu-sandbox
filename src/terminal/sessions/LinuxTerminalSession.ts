@@ -1152,7 +1152,7 @@ export class LinuxTerminalSession extends TerminalSession {
   private enterHandoff(handoff: InteractiveHandoff): void {
     switch (handoff.kind) {
       case 'tls-client':
-        this.activeSubShell = new OpenSslSClientSubShell(handoff.channel, handoff.version, (line) => { this.addLine(line); this.notify(); });
+        this.activeSubShell = new OpenSslSClientSubShell(handoff.dialogue, (line) => { this.addLine(line); this.notify(); });
         break;
       case 'at':
         this.activeSubShell = new AtSubShell(handoff.typing);

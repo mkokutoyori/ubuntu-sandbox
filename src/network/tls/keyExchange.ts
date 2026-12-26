@@ -56,6 +56,14 @@ export function isImplementedGroup(group: string): boolean {
   return IMPLEMENTED_GROUPS.includes(group);
 }
 
+const CURVE_TEXTS: Readonly<Record<string, string>> = { secp256r1: 'prime256v1, 256', secp384r1: 'secp384r1, 384', secp521r1: 'secp521r1, 521' };
+
+export function temporaryKeyText(group: string): string {
+  if (group === X25519_GROUP) return 'X25519, 253 bits';
+  if (group.startsWith('ffdhe')) return `DH, ${group.slice('ffdhe'.length)} bits`;
+  return `ECDH, ${CURVE_TEXTS[group] ?? `${group}, 0`} bits`;
+}
+
 export interface KeyExchangeKeyPair {
   readonly group: string;
   /** Le scalaire privé — jamais transmis. */

@@ -26,6 +26,8 @@ export interface ClientHelloExtensions {
   readonly preSharedKey?: string;
   readonly pskOffers?: readonly PskOffer[];
   readonly earlyData?: boolean;
+  readonly certificateAuthorities?: readonly string[];
+  readonly additional?: readonly number[];
 }
 
 export interface PskOffer {

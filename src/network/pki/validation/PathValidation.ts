@@ -9,9 +9,10 @@ import {
   ALL_REASONS, authorityKeyMismatch, factsOf, issuanceProblem, KEY_USAGE, lacksUsage, signingRefusal, type CertificateFacts,
 } from './CertificateFacts';
 import { crlFactsOf, listedStatus, type CrlFacts } from './CrlFacts';
+import { DanePolicy, type DaneMatch, type DaneRecord } from './dane';
 import { commonNamesVerdict, constrainedNamesVerdict, hasDnsName, nameEntryCount } from './nameConstraints';
 import { evaluatePolicies, hasInvalidPolicy, type PolicyOutcome } from './policyTree';
-import { presentsAddress, presentsHost, presentsMailbox } from './presentedIdentity';
+import { presentedHost, presentsAddress, presentsMailbox } from './presentedIdentity';
 import { authorityGrade, purposeGrade, purposeNamed, trustVerdict, type PurposeName, type TrustSetting, type TrustVerdict } from './purposes';
 import { completesBase, coveredReasons } from './revocationScope';
 import { suiteBChainProblem, suiteBListProblem, type SuiteBLevel } from './suiteB';
@@ -42,6 +43,7 @@ export interface PathParameters {
   readonly partialChain?: boolean;
   readonly proxyCertificates?: boolean;
   readonly distinguishedSigner?: boolean;
+  readonly dane?: { readonly records: readonly DaneRecord[]; readonly checksEndEntityName: boolean };
 }
 
 export interface PathSources {
@@ -72,6 +74,8 @@ export interface PathResult {
   readonly untrustedCount: number;
   readonly policy: PolicyOutcome | null;
   readonly revocationList: RefusedList | null;
+  readonly peerName: string | null;
+  readonly daneMatch: DaneMatch | null;
 }
 
 export interface RefusedList { readonly list: CertificateRevocationList; readonly signer: X509Certificate }
@@ -105,6 +109,9 @@ export class PathValidation {
   private current: CertificateFacts | null;
   private policy: PolicyOutcome | null = null;
   private refusedList: RefusedList | null = null;
+  private peerName: string | null = null;
+  private readonly dane: DanePolicy | null;
+  private bareAuthority = false;
   private readonly now: number | null;
   private readonly trustSetting: TrustSetting;
   private readonly untrusted: readonly CertificateFacts[];
@@ -118,7 +125,8 @@ export class PathValidation {
     this.current = this.chain[0];
     this.now = parameters.now === null ? null : wholeSeconds(parameters.now);
     this.trustSetting = parameters.trust ?? (parameters.purpose === undefined ? 'default' : purposeNamed(parameters.purpose).trust);
-    this.untrusted = sources.untrusted.map(factsOf);
+    this.dane = parent !== null || parameters.dane === undefined ? null : new DanePolicy(parameters.dane.records, parameters.dane.checksEndEntityName);
+    this.untrusted = [...(this.dane?.certificates ?? []), ...sources.untrusted].map(factsOf);
     this.trusted = (parent === null ? sources.trusted ?? sources.store : sources.store).map(factsOf);
   }
 
@@ -134,12 +142,13 @@ export class PathValidation {
     if (!accepted && this.error === VERIFY_ERROR.OK) this.error = VERIFY_ERROR.UNSPECIFIED;
     return {
       accepted, error: this.error, depth: this.depth, certificate: this.current?.certificate ?? null, chain: this.chain.map(({ certificate }) => certificate),
-      untrustedCount: this.untrustedCount, policy: this.policy, revocationList: this.refusedList,
+      untrustedCount: this.untrustedCount, policy: this.policy, revocationList: this.refusedList, peerName: this.peerName, daneMatch: this.dane?.match ?? null,
     };
   }
 
   private run(): void {
     this.failWhen(!keyPermitted(this.level, this.chain[0].certificate.publicKey), VERIFY_ERROR.EE_KEY_TOO_SMALL, 0);
+    if (this.dane !== null && this.settledByDane(this.dane)) return;
     this.buildChain();
     this.checkExtensions();
     this.checkSecurityLevel();
@@ -150,6 +159,39 @@ export class PathValidation {
     this.checkNameConstraints();
     if (this.parameters.policyCheck === true || this.parameters.explicitPolicy === true || this.parameters.inhibitAny === true
       || this.parameters.inhibitMapping === true || (this.parameters.policies ?? []).length > 0) this.checkPolicies();
+  }
+
+  private settledByDane(dane: DanePolicy): boolean {
+    const [leaf] = this.chain;
+    if (dane.matches(leaf.certificate, 0, 1)) {
+      this.checkSuiteB();
+      if (dane.checksEndEntityName) this.checkIdentity();
+      this.depth = 0;
+      this.current = leaf;
+      if (!this.emit('success')) throw new Interrupted();
+      return true;
+    }
+    if (dane.namesAuthorities || dane.match !== null) return false;
+    this.checkSuiteB();
+    this.fail(VERIFY_ERROR.DANE_NO_MATCH, 0);
+    return true;
+  }
+
+  private namedByDane(depth: number): boolean {
+    if (this.dane?.namesAuthorities !== true || depth === 0 || depth >= this.chain.length) return false;
+    if (!this.dane.matches(this.chain[depth].certificate, depth, this.untrustedCount)) return false;
+    this.untrustedCount = Math.max(1, depth - 1);
+    return true;
+  }
+
+  private signedByDaneKey(): boolean {
+    const top = this.chain[this.untrustedCount - 1]?.certificate;
+    if (this.dane === null || top === undefined) return false;
+    const signed = this.dane.matchesKey(this.untrustedCount - 1, (key) => PkiKeyPair.verify(key, tbsPayload(top), top.signature, top.signatureAlgorithm));
+    if (!signed) return false;
+    this.bareAuthority = true;
+    this.chain.length = this.untrustedCount;
+    return true;
   }
 
   private get level(): number {
@@ -201,6 +243,12 @@ export class PathValidation {
   }
 
   private checkTrust(untrustedCount: number): TrustVerdict {
+    if (untrustedCount > 0 && this.namedByDane(untrustedCount)) return 'trusted';
+    const verdict = this.storeTrust(untrustedCount);
+    return verdict === 'trusted' && this.dane !== null && !this.dane.notePkixTrust(untrustedCount) ? 'untrusted' : verdict;
+  }
+
+  private storeTrust(untrustedCount: number): TrustVerdict {
     for (let depth = untrustedCount; depth < this.chain.length; depth++) {
       const verdict = trustVerdict(this.chain[depth], this.trustSetting, true);
       if (verdict === 'trusted') return verdict;
@@ -227,12 +275,13 @@ export class PathValidation {
     const spare = [...this.untrusted];
     let trust: TrustVerdict = 'untrusted';
     let searchesUntrusted = true;
+    const usesStore = this.dane?.usesStore !== false;
     for (;;) {
       const count = this.chain.length;
       const top = this.chain[count - 1];
       this.depth = count - 1;
       if (top.invalid) this.abort(VERIFY_ERROR.UNSPECIFIED);
-      const issuer = count > maximum ? null : this.findIssuer(this.trusted, top, []);
+      const issuer = count > maximum || !usesStore ? null : this.findIssuer(this.trusted, top, []);
       const usable = issuer !== null && (!top.selfSigned || issuer.identity === top.identity);
       if (usable) {
         let untrusted = count;
@@ -256,7 +305,12 @@ export class PathValidation {
       spare.splice(spare.indexOf(next), 1);
       this.chain.push(next);
       this.untrustedCount++;
+      if (this.namedByDane(this.untrustedCount - 1)) {
+        trust = 'trusted';
+        break;
+      }
     }
+    if (this.chain.length <= maximum && trust === 'untrusted' && this.signedByDaneKey()) trust = 'trusted';
     if (this.chain.length <= maximum && trust === 'untrusted' && this.chain.length === this.untrustedCount) trust = this.checkTrust(this.chain.length);
     if (trust === 'trusted') this.error = previousError;
     else this.reportBrokenChain(maximum);
@@ -267,6 +321,7 @@ export class PathValidation {
     if (DATE_ERRORS.has(this.error)) throw new Interrupted();
     if (this.error !== VERIFY_ERROR.OK) return this.fail(this.error, top);
     this.failWhen(top + 1 > maximum, VERIFY_ERROR.CERT_CHAIN_TOO_LONG, top);
+    this.failWhen(this.dane?.leavesPkixBroken === true, VERIFY_ERROR.DANE_NO_MATCH, top);
     if (this.chain[top].selfSigned) return this.fail(top === 0 ? VERIFY_ERROR.DEPTH_ZERO_SELF_SIGNED_CERT : VERIFY_ERROR.SELF_SIGNED_CERT_IN_CHAIN, top);
     return this.fail(this.untrustedCount <= top ? VERIFY_ERROR.UNABLE_TO_GET_ISSUER_CERT : VERIFY_ERROR.UNABLE_TO_GET_ISSUER_CERT_LOCALLY, top);
   }
@@ -347,7 +402,8 @@ export class PathValidation {
   private checkIdentity(): void {
     const { host, mailbox, address } = this.parameters;
     const [leaf] = this.chain;
-    this.failWhen(host !== undefined && !presentsHost(leaf, host), VERIFY_ERROR.HOSTNAME_MISMATCH, 0);
+    if (host !== undefined) this.peerName = presentedHost(leaf, host);
+    this.failWhen(host !== undefined && this.peerName === null, VERIFY_ERROR.HOSTNAME_MISMATCH, 0);
     this.failWhen(mailbox !== undefined && !presentsMailbox(leaf, mailbox), VERIFY_ERROR.EMAIL_MISMATCH, 0);
     this.failWhen(address !== undefined && !presentsAddress(leaf, address), VERIFY_ERROR.IP_ADDRESS_MISMATCH, 0);
   }
@@ -498,7 +554,7 @@ export class PathValidation {
     let issuer = this.chain[depth];
     let subject = issuer;
     this.depth = depth;
-    if (issuanceProblem(issuer, issuer) !== null && this.parameters.partialChain !== true) {
+    if (!this.bareAuthority && issuanceProblem(issuer, issuer) !== null && this.parameters.partialChain !== true) {
       if (depth > 0) subject = this.chain[--depth];
       else this.fail(VERIFY_ERROR.UNABLE_TO_VERIFY_LEAF_SIGNATURE, 0);
       this.depth = depth;

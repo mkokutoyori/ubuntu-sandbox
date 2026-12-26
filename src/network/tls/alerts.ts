@@ -31,6 +31,7 @@ export type AlertDescription =
   | 'access_denied'
   | 'insufficient_security'
   | 'internal_error'
+  | 'inappropriate_fallback'
   | 'user_canceled'
   | 'no_renegotiation'
   | 'unrecognized_name'
@@ -62,6 +63,7 @@ export const ALERT_DESCRIPTION_CODE: Record<AlertDescription, number> = {
   protocol_version: 70,
   insufficient_security: 71,
   internal_error: 80,
+  inappropriate_fallback: 86,
   user_canceled: 90,
   no_renegotiation: 100,
   missing_extension: 109,
@@ -153,6 +155,7 @@ const OPENSSL_ALERT_REASON: Readonly<Partial<Record<AlertDescription, readonly [
   protocol_version: [1070, 'tlsv1 alert protocol version'],
   insufficient_security: [1071, 'tlsv1 alert insufficient security'],
   internal_error: [1080, 'tlsv1 alert internal error'],
+  inappropriate_fallback: [1086, 'tlsv1 alert inappropriate fallback'],
   user_canceled: [1090, 'tlsv1 alert user cancelled'],
   no_renegotiation: [1100, 'tlsv1 alert no renegotiation'],
   missing_extension: [1109, 'tlsv13 alert missing extension'],

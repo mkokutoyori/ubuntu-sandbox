@@ -9,7 +9,7 @@ import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import { withLibraryContext } from './OpenSslLibraryContext';
 import { parseCommandLine, type OptionTable } from './OpenSslOptions';
 import { HELP_OPTIONS } from './UtilityOptionTables';
-import type { TlsToolOptions } from './OpenSslTlsTools';
+import type { TlsToolOptions } from './OpenSslSClient';
 
 const HELP_WORDS: ReadonlySet<string> = new Set(['-help', '--help', '-h', '--h']);
 

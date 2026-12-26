@@ -1,7 +1,7 @@
 import { TlsClientChannel } from './TlsClientChannel';
 import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
 import type { TlsProtocolVersion } from './legacy/legacyCipherSuites';
-import { TlsClientSession } from './TlsClientSession';
+import { TlsClientSession, type CertificateSelection, type RequestedClientCertificate } from './TlsClientSession';
 import { CertificateVerifier } from '../pki/CertificateVerifier';
 import type { PeerSignature } from './signature13';
 import type { TcpStack } from '../tcp/TcpStack';
@@ -11,6 +11,9 @@ import type { PkiPrivateKey } from '../pki/PkiKeyPair';
 import type { X509Certificate } from '../pki/X509Certificate';
 import type { OcspResponseMessage } from '../pki/OcspWire';
 import { runTlsHandshakeOverSocket } from '../http/https/TlsRecordWire';
+import type { PortNumber } from '../core/ports/PortNumber';
+import type { IPAddress, IPv6Address } from '../core/types';
+import { negotiateStartTls, openProxyTunnel, type ProxyTunnel, type StartTlsOutcome, type StartTlsRequest } from './startTls';
 
 export interface TlsHandshakeDetails {
   readonly peerSignature: PeerSignature | null;
@@ -23,7 +26,10 @@ export interface TlsHandshakeDetails {
   readonly ticket: SessionTicket | null;
   readonly resumed: boolean;
   readonly earlyData: 'accepted' | 'rejected' | 'not-sent';
-  readonly requestedClientCertificateAuthorities: readonly string[] | null;
+  readonly certificateRequest: RequestedClientCertificate | null;
+  readonly legacyMaster: { readonly secret: string; readonly extended: boolean } | null;
+  readonly sentServerName: string | null;
+  readonly keyingMaterial: Uint8Array | null;
 }
 
 export interface TlsProbeOutcome {
@@ -41,6 +47,9 @@ export interface TlsProbeOutcome {
   readonly chain?: readonly X509Certificate[];
   readonly details?: TlsHandshakeDetails;
   readonly channel?: TlsClientChannel;
+  readonly completed?: boolean;
+  readonly peerAccepted?: boolean;
+  readonly clearText?: StartTlsOutcome;
 }
 
 export interface TlsProbeOptions {
@@ -60,56 +69,73 @@ export interface TlsProbeOptions {
   readonly crls?: readonly CertificateRevocationList[];
   readonly revocationCheck?: 'none' | 'crl-strict';
   readonly clientCredential?: { readonly chain: readonly X509Certificate[]; readonly privateKey: PkiPrivateKey };
-  readonly startTls?: { readonly protocol: 'smtp' | 'lmtp'; readonly hostname: string };
+  readonly startTls?: StartTlsRequest;
+  readonly proxy?: ProxyTunnel & { readonly program: string };
+  readonly source?: { readonly address?: IPAddress | IPv6Address; readonly port?: PortNumber };
+  readonly verifier?: CertificateVerifier;
+  readonly abortsOnUntrustedPeer?: boolean;
+  readonly tls13Ciphersuites?: string;
+  readonly signatureSchemes?: readonly string[];
+  readonly clientSignatureSchemes?: readonly string[];
+  readonly recordPadding?: number;
+  readonly selectClientCertificate?: CertificateSelection;
+  readonly certificateAuthorities?: readonly string[];
+  readonly additionalExtensions?: readonly number[];
+  readonly sendsFallbackSignal?: boolean;
+  readonly offersSessionTicket?: boolean;
+  readonly allowsUnsafeLegacyRenegotiation?: boolean;
+  readonly maxFragmentLength?: number;
+  readonly maxSendFragment?: number;
+  readonly keyLog?: (line: string) => void;
+  readonly exporter?: { readonly label: string; readonly length: number };
 }
 
-function plainStartTlsDialogue(
-  socket: ReturnType<TcpStack['connect']> & object, protocol: 'smtp' | 'lmtp', hostname: string,
-): { readonly foundStartTls: boolean; readonly accepted: boolean } {
-  let pending = '';
-  const unsubscribe = socket.onData((data) => { pending += String(data); });
-  const takeReply = (): string[] => {
-    const lines = pending.split('\r\n');
-    const last = lines.length - 1;
-    const complete = lines.slice(0, last).filter((line) => line.length > 0);
-    pending = lines[last];
-    return complete;
-  };
-  takeReply();
-  socket.write(`${protocol === 'lmtp' ? 'LHLO' : 'EHLO'} ${hostname}\r\n`);
-  const capabilities = takeReply();
-  const foundStartTls = capabilities.some((line) => line.includes('STARTTLS'));
-  socket.write('STARTTLS\r\n');
-  const answer = takeReply();
-  unsubscribe();
-  return { foundStartTls, accepted: answer.some((line) => line.startsWith('220')) };
-}
+const [FIRST_CONTENT_TYPE, LAST_CONTENT_TYPE, MAJOR_VERSION, LAST_MINOR_VERSION] = [0x14, 0x18, 3, 4];
 
-const TLS_RECORD = /^[\x14-\x18]\x03[\x00-\x04]/;
+function isTlsRecord(data: string): boolean {
+  const type = data.charCodeAt(0);
+  return type >= FIRST_CONTENT_TYPE && type <= LAST_CONTENT_TYPE && data.charCodeAt(1) === MAJOR_VERSION && data.charCodeAt(2) <= LAST_MINOR_VERSION;
+}
 
 export function probeTlsPeer(
   tcp: TcpStack, ip: string, port: number, options: TlsProbeOptions = {},
 ): TlsProbeOutcome {
-  const socket = tcp.connect(ip, port);
+  const { address, port: sourcePort } = options.source ?? {};
+  const socket = tcp.connect(ip, port, {
+    ...(address === undefined ? {} : { localIp: address.toString() }), ...(sourcePort === undefined ? {} : { localPort: sourcePort }),
+  });
   if (!socket || socket.state !== 'established') {
     return { ok: false, reason: 'connection refused', certificate: null, cipherSuite: null, verified: false };
   }
-  if (options.startTls) {
-    const dialogue = plainStartTlsDialogue(socket, options.startTls.protocol, options.startTls.hostname);
-    if (!dialogue.accepted) {
-      socket.close();
-      return { ok: false, reason: 'STARTTLS refused', certificate: null, cipherSuite: null, verified: false };
-    }
+  const clearText = options.proxy !== undefined ? openProxyTunnel(socket, options.proxy, options.proxy.program)
+    : options.startTls !== undefined ? negotiateStartTls(socket, options.startTls) : undefined;
+  if (clearText?.accepted === false) {
+    socket.close();
+    return { ok: false, reason: 'STARTTLS refused', certificate: null, cipherSuite: null, verified: false, clearText };
   }
 
   const anchors = options.trustAnchors ?? [];
   const session = new TlsClientSession({
-    verifier: new CertificateVerifier({
+    verifier: options.verifier ?? new CertificateVerifier({
       trustAnchors: anchors, clock: () => tcp.nowMs(),
       ...(options.crls ? { crls: options.crls } : {}), ...(options.revocationCheck ? { revocationCheck: options.revocationCheck } : {}),
     }),
     serverName: options.servername,
-    ...(options.send !== undefined || options.keepOpen === true ? { allowUntrustedPeer: true } : {}),
+    ...((options.send !== undefined || options.keepOpen === true || options.verifier !== undefined) && options.abortsOnUntrustedPeer !== true
+      ? { allowUntrustedPeer: true } : {}),
+    ...(options.tls13Ciphersuites !== undefined ? { tls13Ciphersuites: options.tls13Ciphersuites } : {}),
+    ...(options.signatureSchemes !== undefined ? { signatureSchemes: options.signatureSchemes } : {}),
+    ...(options.clientSignatureSchemes !== undefined ? { clientSignatureSchemes: options.clientSignatureSchemes } : {}),
+    ...(options.selectClientCertificate !== undefined ? { selectClientCertificate: options.selectClientCertificate } : {}),
+    ...(options.certificateAuthorities !== undefined ? { certificateAuthorities: options.certificateAuthorities } : {}),
+    ...(options.additionalExtensions !== undefined ? { additionalExtensions: options.additionalExtensions } : {}),
+    ...(options.sendsFallbackSignal === true ? { sendsFallbackSignal: true } : {}),
+    ...(options.recordPadding ? { recordPadding: options.recordPadding } : {}),
+    ...(options.offersSessionTicket === false ? { offersSessionTicket: false } : {}),
+    ...(options.allowsUnsafeLegacyRenegotiation === true ? { allowUnsafeLegacyRenegotiation: true } : {}),
+    ...(options.maxFragmentLength !== undefined ? { maxFragmentLength: options.maxFragmentLength } : {}),
+    ...(options.maxSendFragment !== undefined ? { maxSendFragment: options.maxSendFragment } : {}),
+    ...(options.keyLog !== undefined ? { keyLog: options.keyLog } : {}),
     ...(options.clientCredential ? { clientCert: options.clientCredential.chain[0], clientChain: options.clientCredential.chain.slice(1), clientPrivateKey: options.clientCredential.privateKey } : {}),
     ...(options.alpn && options.alpn.length > 0 ? { alpn: options.alpn } : {}),
     ...(options.supportedGroups ? { supportedGroups: options.supportedGroups } : {}),
@@ -126,7 +152,7 @@ export function probeTlsPeer(
   let answeredInClear = false;
   const counted = {
     write: (data: string): unknown => { bytesWritten += data.length; return socket.write(data); },
-    onData: (callback: Parameters<typeof socket.onData>[0]) => socket.onData((data) => { if (bytesRead === 0 && String(data).length > 0) answeredInClear = !TLS_RECORD.test(String(data)); bytesRead += String(data).length; callback(data); }),
+    onData: (callback: Parameters<typeof socket.onData>[0]) => socket.onData((data) => { if (bytesRead === 0 && String(data).length > 0) answeredInClear = !isTlsRecord(String(data)); bytesRead += String(data).length; callback(data); }),
     setNoDelay: (value: boolean) => socket.setNoDelay?.(value),
   };
   try {
@@ -155,10 +181,11 @@ export function probeTlsPeer(
     return {
       ok: false,
       reason: session.lacksProtocol ? 'no protocols available' : answeredInClear ? 'wrong version number' : session.lastAlert?.description ?? 'no certificate presented',
-      certificate: null, cipherSuite, protocolVersion, alert: session.peerAlert?.description ?? null, verified: false, bytesRead, bytesWritten,
+      certificate: null, cipherSuite, protocolVersion, ...(clearText === undefined ? {} : { clearText }), alert: session.peerAlert?.description ?? null, verified: false, bytesRead, bytesWritten,
     };
   }
-  return { ok: true, certificate, cipherSuite, protocolVersion, alert, verified: succeeded, staple: session.receivedStaple, ...(received ? { received } : {}), chain: session.peerCertificateChain,
+  const { exporter } = options;
+  return { ok: true, completed, peerAccepted: session.peerVerified || options.abortsOnUntrustedPeer !== true, ...(clearText === undefined ? {} : { clearText }), certificate, cipherSuite, protocolVersion, alert, verified: succeeded, staple: session.receivedStaple, ...(received ? { received } : {}), chain: session.peerCertificateChain,
     ...(keepOpen ? { channel } : {}),
     details: {
       peerSignature: session.peerSignature, serverTempKey: session.serverTempKey, bytesRead, bytesWritten,
@@ -166,7 +193,8 @@ export function probeTlsPeer(
       legacySession: session.exportLegacySession(),
       ticket: session.receivedTicket,
       resumed: session.pskResumed || session.legacyResumed,
-      requestedClientCertificateAuthorities: session.requestedClientCertificateAuthorities,
+      certificateRequest: session.certificateRequest, legacyMaster: session.legacyMaster, sentServerName: options.servername ?? null,
+      keyingMaterial: exporter === undefined ? null : session.exportKeyingMaterial(exporter.label, new Uint8Array(0), exporter.length),
       earlyData: session.earlyDataAccepted === true && session.pskResumed ? 'accepted' : session.rejectedEarlyData !== null ? 'rejected' : 'not-sent',
     } };
 }

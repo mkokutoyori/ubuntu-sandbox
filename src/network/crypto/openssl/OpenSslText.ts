@@ -7,7 +7,8 @@ import { signatureScheme } from '@/network/pki/signatureAlgorithms';
 import { publicKeyAlgorithmName, publicKeyBits } from './KeyText';
 import { children, integerValue, parseDer } from '@/network/pki/der/Asn1';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
-import { opensslDistinguishedName } from '@/network/pki/der/DistinguishedName';
+import { ONE_LINE_NAME, printedName, type NamePrintingStyle } from '@/network/pki/der/NamePrinting';
+import { factsOf } from '@/network/pki/validation/CertificateFacts';
 
 
 export function colonHexLines(bytes: Uint8Array, perLine: number, indent: string): string[] {
@@ -69,14 +70,15 @@ function signatureValueLines(algorithm: string, signature: string): string[] {
   return [...labeledBignumLines('r:   ', r), ...labeledBignumLines('s:   ', s)].map((row) => `        ${row}`);
 }
 
-export function peerChainLines(chain: readonly X509Certificate[], formatDate: (ms: number) => string, withCertificates = false): string[] {
+export function peerChainLines(chain: readonly X509Certificate[], withCertificates = false, style: NamePrintingStyle = ONE_LINE_NAME): string[] {
   const lines: string[] = [];
   chain.forEach((cert, depth) => {
     const keyText = `${publicKeyAlgorithmName(cert.publicKey)}, ${publicKeyBits(cert.publicKey)} (bit)`;
     const sigalg = signatureScheme(cert.signatureAlgorithm)?.shortName ?? cert.signatureAlgorithm;
-    lines.push(` ${depth} s:${opensslDistinguishedName(cert.subject)}`, `   i:${opensslDistinguishedName(cert.issuer)}`,
+    const { subjectNode, issuerNode } = factsOf(cert);
+    lines.push(`${String(depth).padStart(2)} s:${printedName(subjectNode, style)}`, `   i:${printedName(issuerNode, style)}`,
       `   a:PKEY: ${keyText}; sigalg: ${sigalg}`,
-      `   v:NotBefore: ${formatDate(cert.notBefore)}; NotAfter: ${formatDate(cert.notAfter)}`,
+      `   v:NotBefore: ${opensslDate(cert.notBefore)}; NotAfter: ${opensslDate(cert.notAfter)}`,
       ...(withCertificates ? [certToPem(cert).trimEnd()] : []));
   });
   return lines;

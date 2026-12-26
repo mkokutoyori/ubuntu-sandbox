@@ -42,7 +42,7 @@ function mailboxMatches(presented: string, reference: string): boolean {
 
 function identityMatches(
   facts: CertificateFacts, kind: number, attribute: string, matches: (presented: string) => boolean,
-): boolean {
+): string | null {
   let presented = false;
   for (const name of facts.alternativeNames ?? []) {
     const number = name.tag & 0x1f;
@@ -50,22 +50,24 @@ function identityMatches(
       const { type, value } = otherName(name);
       if (type !== SMTP_UTF8_MAILBOX) continue;
       presented = true;
-      if (value.tag === TAG.UTF8_STRING && matches(bytesToUtf8(value.content))) return true;
+      if (value.tag === TAG.UTF8_STRING && matches(bytesToUtf8(value.content))) return bytesToUtf8(value.content);
     } else if (number === kind) {
       presented = true;
-      if (name.content.length > 0 && matches(String.fromCharCode(...name.content))) return true;
+      const text = String.fromCharCode(...name.content);
+      if (text.length > 0 && matches(text)) return text;
     } else if (number === 0) presented = true;
   }
-  if (presented) return false;
-  return nameAttributes(facts.subjectNode, attribute).some((value: DerNode) => value.content.length > 0 && matches(bytesToUtf8(value.content)));
+  if (presented) return null;
+  const named = nameAttributes(facts.subjectNode, attribute).map((value: DerNode) => bytesToUtf8(value.content));
+  return named.find((text) => text.length > 0 && matches(text)) ?? null;
 }
 
-export function presentsHost(facts: CertificateFacts, host: string): boolean {
+export function presentedHost(facts: CertificateFacts, host: string): string | null {
   return identityMatches(facts, 2, '2.5.4.3', (presented) => hostMatches(presented, host));
 }
 
 export function presentsMailbox(facts: CertificateFacts, address: string): boolean {
-  return identityMatches(facts, 1, '1.2.840.113549.1.9.1', (presented) => mailboxMatches(presented, address));
+  return null !== identityMatches(facts, 1, '1.2.840.113549.1.9.1', (presented) => mailboxMatches(presented, address));
 }
 
 export function presentsAddress(facts: CertificateFacts, address: string): boolean {

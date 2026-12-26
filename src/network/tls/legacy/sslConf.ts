@@ -1,4 +1,6 @@
 import { createCipherList, openSslErrorText, DEFAULT_TLS13_CIPHERSUITES } from './cipherString';
+import { parseTls13Ciphersuites } from '../cipherSuites';
+import { parseSignatureSchemes } from '../signatureSchemes';
 import { isImplementedCipher, type TlsProtocolVersion } from './legacyCipherSuites';
 
 export type SslConfMode = 'file' | 'cmdline';
@@ -14,6 +16,9 @@ export interface SslConfState {
   sessionTicket: boolean | null;
   extendedMasterSecret: boolean | null;
   options: Set<string>;
+  signatureSchemes: string[] | null;
+  clientSignatureSchemes: string[] | null;
+  recordPadding: number;
   verifyMode: { request: boolean; require: boolean } | null;
 }
 
@@ -21,7 +26,7 @@ export function createSslConfState(): SslConfState {
   return {
     minProtocol: null, maxProtocol: null, protocolSwitches: new Map(), cipherString: null,
     tls13Ciphersuites: null, groups: null, serverPreference: null, sessionTicket: null,
-    extendedMasterSecret: null, options: new Set(), verifyMode: null,
+    extendedMasterSecret: null, options: new Set(), signatureSchemes: null, clientSignatureSchemes: null, recordPadding: 0, verifyMode: null,
   };
 }
 
@@ -239,6 +244,11 @@ export interface SslConfCommandOptions {
 
 const UNSUPPORTED_NOTE = 'is not applicable to this simulator\'s configuration surface';
 
+const LARGEST_PADDING_BLOCK = 16384;
+
+const inapplicable = (spec: CommandSpec, value: string): SslConfOutcome =>
+  ({ ok: false, errors: [errorEntry(REASON_BAD_VALUE, 'bad value', `cmd=${spec.name}, value=${value} ${UNSUPPORTED_NOTE}`)] });
+
 export function applySslConfCommand(
   state: SslConfState, command: string, value: string | null, options: SslConfCommandOptions = {},
 ): SslConfOutcome {
@@ -262,6 +272,7 @@ export function applySslConfCommand(
   if (value === null) return bad();
   switch (spec.name) {
     case 'Ciphersuites':
+      if (mode === 'cmdline' && value !== '' && parseTls13Ciphersuites(value).length === 0) return bad();
       state.tls13Ciphersuites = value;
       return { ok: true };
     case 'CipherString': {
@@ -279,6 +290,21 @@ export function applySslConfCommand(
       state.groups = parsed.groups;
       return { ok: true };
     }
+    case 'SignatureAlgorithms':
+    case 'ClientSignatureAlgorithms': {
+      if (mode === 'file') return inapplicable(spec, value);
+      const schemes = parseSignatureSchemes(value);
+      if (schemes === null) return bad();
+      state[spec.name === 'SignatureAlgorithms' ? 'signatureSchemes' : 'clientSignatureSchemes'] = schemes;
+      return { ok: true };
+    }
+    case 'RecordPadding': {
+      if (mode === 'file') return inapplicable(spec, value);
+      const block = Number.parseInt(value, 10) || 0;
+      if (block < 0 || block > LARGEST_PADDING_BLOCK) return bad();
+      state.recordPadding = block === 1 ? 0 : block;
+      return { ok: true };
+    }
     case 'Protocol':
       return applyProtocolList(state, value) ? { ok: true } : bad();
     case 'MinProtocol':
@@ -294,7 +320,7 @@ export function applySslConfCommand(
     case 'VerifyMode':
       return applyVerifyModeList(state, value, server) ? { ok: true } : bad();
     default:
-      return { ok: false, errors: [errorEntry(REASON_BAD_VALUE, 'bad value', `cmd=${spec.name}, value=${value} ${UNSUPPORTED_NOTE}`)] };
+      return inapplicable(spec, value);
   }
 }
 

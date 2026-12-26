@@ -1,6 +1,7 @@
 import { bytesToHex, bytesToUtf8, concatBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
 import { decodeCertificate, encodeCertificate, signatureFromDer, signatureToDer } from '@/network/pki/der/X509Der';
-import { der } from '@/network/pki/der/Asn1';
+import { der, parseDer } from '@/network/pki/der/Asn1';
+import { decodeName, encodeName } from '@/network/pki/der/DistinguishedName';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { decodeOcspResponse, encodeOcspResponse } from '@/network/pki/der/OcspDer';
 import {
@@ -135,7 +136,7 @@ function encodeFresh(message: Message, context: LegacyWireContext): Uint8Array {
       return handshake(HANDSHAKE_TYPE.certificateRequest, (body) => {
         body.vector(1, (types) => { for (const name of request.certificateTypes) types.u8(CERTIFICATE_TYPES[name] ?? 0); });
         if (context.version === '1.2') body.vector(2, (list) => { for (const name of request.signatureAlgorithms) list.u16(signatureSchemeCode(name)); });
-        body.vector(2, () => undefined);
+        body.vector(2, (names) => { for (const name of request.certificateAuthorities ?? []) names.vector(2, (entry) => entry.bytes(encodeName(name))); });
       });
     }
     case 'server_hello_done': return handshake(HANDSHAKE_TYPE.serverHelloDone, () => undefined);
@@ -252,7 +253,12 @@ export function decodeLegacyMessages(bytes: Uint8Array, initial: LegacyWireConte
           const list = body.vector(2);
           while (!list.done) signatureAlgorithms.push(signatureSchemeName(list.u16()));
         }
-        out.push({ kind: 'legacy_certificate_request', certificateTypes, signatureAlgorithms } as LegacyCertificateRequest);
+        const names = body.vector(2);
+        const certificateAuthorities: string[] = [];
+        while (!names.done) certificateAuthorities.push(decodeName(parseDer(names.vector(2).rest())));
+        out.push({
+          kind: 'legacy_certificate_request', certificateTypes, signatureAlgorithms, ...(certificateAuthorities.length > 0 ? { certificateAuthorities } : {}),
+        } as LegacyCertificateRequest);
         break;
       }
       case HANDSHAKE_TYPE.serverHelloDone: out.push({ kind: 'server_hello_done' } as ServerHelloDone); break;

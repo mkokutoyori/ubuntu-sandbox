@@ -70,14 +70,16 @@ export function passPhraseFailure(host: OpenSslHost, argument: string, summary: 
 
 const CERTIFICATE_KIND = 'cert';
 
-export function loadCertificate(host: OpenSslHost, path: string | undefined, description = 'certificate'): Loaded<X509Certificate> {
+export function loadCertificate(
+  host: OpenSslHost, path: string | undefined, description = 'certificate', format?: EncodedFormat,
+): Loaded<X509Certificate> {
   const read = readStore(host, path, description, CERTIFICATE_KIND);
   if (read.ok === false) return refused(`${read.error}\nUnable to load ${description}`);
-  const certificate = pemToCert(inputPem(read.value, 'CERTIFICATE'));
+  const certificate = isEncodedAs(read.value, format) ? pemToCert(inputPem(read.value, 'CERTIFICATE')) : null;
   return certificate === null
     ? refused(withErrors(
       host, `Could not read ${describesKey(description, CERTIFICATE_KIND)} from ${path ?? '<stdin>'}`,
-      read.value.includes('-----BEGIN ') || isMicrosoftKey(fileTextToBytes(read.value)) ? [DECODE_UNSUPPORTED] : [],
+      (format === undefined && read.value.includes('-----BEGIN ')) || isMicrosoftKey(fileTextToBytes(read.value)) ? [DECODE_UNSUPPORTED] : [],
     ) + `\nUnable to load ${description}`)
     : loaded(certificate);
 }
@@ -100,10 +102,12 @@ export function loadRevocationLists(host: OpenSslHost, path: string | undefined,
     : loaded(lists);
 }
 
-export function loadRevocationList(host: OpenSslHost, path: string | undefined, description: string): Loaded<CertificateRevocationList> {
+export function loadRevocationList(
+  host: OpenSslHost, path: string | undefined, description: string, format?: EncodedFormat,
+): Loaded<CertificateRevocationList> {
   const read = readStore(host, path, description, 'CRL');
   if (read.ok === false) return read;
-  const [list] = pemToCrls(inputPem(read.value, 'X509 CRL'));
+  const [list] = isEncodedAs(read.value, format) ? pemToCrls(inputPem(read.value, 'X509 CRL')) : [];
   return list === undefined
     ? refused(withErrors(host, `Could not read ${describesKey(description, 'CRL')} from ${path ?? '<stdin>'}`, undecodable(read.value)))
     : loaded(list);

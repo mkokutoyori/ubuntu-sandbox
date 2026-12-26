@@ -16,7 +16,7 @@
 import {
   deriveRecordKeys, sealRecord, openRecord, type RecordKeys,
 } from '@/network/tls/recordProtection';
-import { fragmentAsRecords, fragmentPlaintext, reassembleRecords, reassembleFragments, type TlsRecord } from '@/network/tls/recordLayer';
+import { fragmentAsRecords, fragmentPlaintext, paddedToBlock, reassembleRecords, reassembleFragments, type TlsRecord } from '@/network/tls/recordLayer';
 import type { TrafficProtection } from '@/network/tls/trafficProtection';
 import { suiteInfo, type Tls13Traffic } from '@/network/tls/suite13';
 import { nextTrafficSecret } from '@/network/tls/keySchedule';
@@ -59,7 +59,8 @@ export function encryptApplicationData(
   const k = keys(traffic);
   const limit = typeof traffic === 'string' ? undefined : traffic.maxFragment;
   const base = typeof traffic === 'string' ? 0 : traffic.sequenceBase ?? 0;
-  const records = fragmentAsRecords('application_data', plaintext, true, limit);
+  const padding = typeof traffic === 'string' ? 0 : traffic.paddingBlock ?? 0;
+  const records = fragmentAsRecords('application_data', plaintext, true, limit).map((record) => paddedToBlock(record, padding));
   let seq = startSeq;
   const encrypted = records.map((record): TlsRecord => sealRecord(k, base + seq++, record));
   return { records: encrypted, nextSeq: seq };

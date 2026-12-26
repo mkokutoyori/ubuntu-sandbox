@@ -3,10 +3,10 @@ import type { TlsProtocolVersion } from '@/network/tls/legacy/legacyCipherSuites
 import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
-import type { OcspResponseMessage } from '@/network/pki/OcspWire';
 import type { RehashDirectory } from './OpenSslRehash';
 import type { TcpWireOutcome } from '@/network/tcp/types';
-import type { TlsHandshakeDetails } from '@/network/tls/tlsPeerProbe';
+import type { TlsProbeOptions, TlsProbeOutcome } from '@/network/tls/tlsPeerProbe';
+import type { SClientDialogue } from './SClientDialogue';
 /**
  * docs/PRD-OpenSSL.md §6 — le port étroit que la plateforme remplit.
  *
@@ -56,35 +56,12 @@ export interface TlsStreamServerEvents {
   closed(): void;
 }
 
-export type TlsPeerProbe =
-  | { readonly ok: true; readonly certificate: X509Certificate | null;
-      readonly cipherSuite: string | null; readonly protocolVersion?: string | null;
-      readonly verified: boolean; readonly staple?: OcspResponseMessage | null;
-      readonly received?: Uint8Array; readonly chain?: readonly X509Certificate[];
-      readonly details?: TlsHandshakeDetails; readonly channel?: TlsPeerChannelPort }
-  | { readonly ok: false; readonly reason: string; readonly alert?: string | null; readonly bytesRead?: number; readonly bytesWritten?: number };
-
 export interface TlsServeSettings {
   readonly chain: readonly X509Certificate[];
   readonly privateKey: PkiPrivateKey;
   readonly protocols?: readonly TlsProtocolVersion[];
   readonly cipherList?: string;
   readonly clientAuth?: { readonly anchors: readonly X509Certificate[]; readonly required: boolean };
-}
-
-export interface TlsPeerProbeOptions {
-  readonly versions?: readonly TlsProtocolVersion[];
-  readonly cipherList?: string;
-  readonly requestStatus?: boolean;
-  readonly send?: Uint8Array;
-  readonly keepOpen?: boolean;
-  readonly trustAnchors?: readonly X509Certificate[];
-  readonly supportedGroups?: readonly string[];
-  readonly crls?: readonly CertificateRevocationList[];
-  readonly revocationCheck?: 'none' | 'crl-strict';
-  readonly alpn?: readonly string[];
-  readonly clientCredential?: { readonly chain: readonly X509Certificate[]; readonly privateKey: PkiPrivateKey };
-  readonly startTls?: { readonly protocol: 'smtp' | 'lmtp'; readonly hostname: string };
 }
 
 export interface OpenSslHost {
@@ -124,8 +101,12 @@ export interface OpenSslHost {
    * decrire deux certificats differents pour le meme serveur.
    */
   tlsPeerCertificate?(
-    ip: string, port: number, servername?: string, options?: TlsPeerProbeOptions,
-  ): TlsPeerProbe;
+    ip: string, port: number, options: TlsProbeOptions,
+  ): TlsProbeOutcome;
+
+  servicePort?(name: string): number | null;
+
+  ownsAddress?(address: string): boolean;
 
   httpGet?(
     ip: string, port: number, path: string, headers: Readonly<Record<string, string>>,
@@ -173,8 +154,7 @@ export interface OpenSslResult {
   exitCode: number;
   interleaved?: string;
   raw?: boolean;
-  channel?: TlsPeerChannelPort;
-  channelVersion?: string;
+  dialogue?: SClientDialogue;
   streamServer?: TlsStreamServerPort;
 }
 

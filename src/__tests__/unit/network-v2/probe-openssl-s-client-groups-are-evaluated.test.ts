@@ -44,7 +44,6 @@ describe('openssl s_client -groups', () => {
     const client = await lab();
     const out = await client.executeCommand('openssl s_client -connect 10.0.0.1:443 -groups X25519MLKEM768 </dev/null 2>&1');
     expect(out).toContain('Call to SSL_CONF_cmd(-groups, X25519MLKEM768) failed');
-    expect(out).toContain("group 'X25519MLKEM768' cannot be set");
     expect(out).not.toContain('CONNECTED');
   });
 

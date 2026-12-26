@@ -6,7 +6,7 @@ import { materialToPublicKey } from '@/crypto/rsa';
 import { strerror } from '@/network/core/Errno';
 import { trustOf, withTrust, type CertificateTrust } from '@/network/pki/CertificateTrust';
 import { factsOf } from '@/network/pki/validation/CertificateFacts';
-import { presentsAddress, presentsHost, presentsMailbox } from '@/network/pki/validation/presentedIdentity';
+import { presentedHost, presentsAddress, presentsMailbox } from '@/network/pki/validation/presentedIdentity';
 import { buildCertificateRequest, verifyCertificateRequest } from '@/network/pki/CertificateSigningRequest';
 import { children, contextTag, oidValue, parseDer, type DerNode } from '@/network/pki/der/Asn1';
 import { requestExtensionNodes, requestSubjectNode } from '@/network/pki/der/CsrDer';
@@ -468,7 +468,7 @@ class X509Session extends CommandSession {
 
 export function identityChecks(cert: X509Certificate, line: CommandLine): string {
   const checks: readonly (readonly [string, string, (value: string) => boolean])[] = [
-    ['checkhost', 'Hostname', (name) => presentsHost(factsOf(cert), name)], ['checkemail', 'Email', (address) => presentsMailbox(factsOf(cert), address)],
+    ['checkhost', 'Hostname', (name) => presentedHost(factsOf(cert), name) !== null], ['checkemail', 'Email', (address) => presentsMailbox(factsOf(cert), address)],
     ['checkip', 'IP', (address) => presentsAddress(factsOf(cert), address)],
   ];
   return checks.map(([name, title, matches]) => {

@@ -59,6 +59,12 @@ function protocolName(bytes: Uint8Array): string {
   return bytesToUtf8(bytes);
 }
 
+function writeCertificateAuthorities(inner: TlsWriter, authorities: readonly string[]): void {
+  extension(inner, EXTENSION.certificateAuthorities, (e) => e.vector(2, (list) => {
+    for (const name of authorities) list.vector(2, (entry) => entry.bytes(encodeName(name)));
+  }));
+}
+
 function eachExtension(reader: TlsReader, visit: (type: number, body: TlsReader) => void): void {
   while (!reader.done) {
     const type = reader.u16();
@@ -107,6 +113,8 @@ export function encodeClientHello(hello: ClientHello): Uint8Array {
         extension(inner, EXTENSION.keyShare, (e) => e.vector(2, (list) => { if (ext.keyShare !== '') writeKeyShareEntry(list, ext.keyShare); }));
       }
       if (ext.earlyData) extension(inner, EXTENSION.earlyData, () => undefined);
+      if (ext.certificateAuthorities !== undefined) writeCertificateAuthorities(inner, ext.certificateAuthorities);
+      for (const type of ext.additional ?? []) extension(inner, type, () => undefined);
       const offers = ext.pskOffers ?? (ext.preSharedKey !== undefined
         ? [{ identity: ext.preSharedKey, obfuscatedAge: 0, binder: '00'.repeat(PSK_BINDER_LENGTH) }] : []);
       if (offers.length > 0) {
@@ -132,10 +140,10 @@ export function decodeClientHello(reader: TlsReader): ClientHello {
     if (!isTls13CipherSuiteCode(code)) legacyCipherSuites.push(code);
   }
   reader.vector(1);
-  let supportedVersions: string[] = [];
+  const supportedVersions: string[] = [];
   let keyShare = '';
-  let supportedGroups: string[] = [];
-  let signatureAlgorithms: string[] = [];
+  const supportedGroups: string[] = [];
+  const signatureAlgorithms: string[] = [];
   let serverName: string | undefined;
   let statusRequest: boolean | undefined;
   let maxFragmentLength: number | undefined;
@@ -329,9 +337,7 @@ export function encodeCertificateRequest(message: CertificateRequest): Uint8Arra
         for (const name of message.signatureAlgorithms) list.u16(signatureSchemeCode(name));
       }));
       if (message.certificateAuthorities !== undefined && message.certificateAuthorities.length > 0) {
-        extension(inner, EXTENSION.certificateAuthorities, (e) => e.vector(2, (list) => {
-          for (const name of message.certificateAuthorities!) list.vector(2, (entry) => entry.bytes(encodeName(name)));
-        }));
+        writeCertificateAuthorities(inner, message.certificateAuthorities);
       }
     });
   });
