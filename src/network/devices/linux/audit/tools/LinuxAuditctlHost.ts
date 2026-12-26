@@ -58,7 +58,9 @@ export function saveKernelAudit(executor: LinuxCommandExecutor): string {
 }
 
 export function restoreKernelAudit(executor: LinuxCommandExecutor, saved: string): void {
+  const { pid } = executor.auditRules.kernel.status;
   executor.auditRules.rebootReset();
+  executor.auditRules.kernel.status.pid = pid;
   const host = auditctlHost(executor, true);
   const fromSaved: AuditctlHost = {
     ...host,

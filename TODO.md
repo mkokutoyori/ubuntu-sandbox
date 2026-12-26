@@ -355,21 +355,6 @@ dans `/var/log/vsftpd.log` (`logging.c` de vsftpd 3.0.5, lisible dans le
 tarball `vsftpd_3.0.5.orig.tar.gz` de archive.ubuntu.com) ; le simulateur
 n'ecrit rien.
 
-### [linux] chronyd ecoute le port 123 sans directive `allow`
-
-Mesure en preparant le chapitre 20 du livre de securite Linux : `ss -ulnp`
-montre `0.0.0.0:123 users:(("chronyd",...))` avec le `chrony.conf` de jammy,
-qui n'a aucune directive `allow`. chrony 4.2 (`ntp_io.c`, `NIO_Initialise` :
-`acquisitionport` vaut -1, donc `permanent_server_sockets` est faux ;
-`ntp_core.c`, « Keep server sockets open only when an address allowed »)
-n'ouvre le port serveur que lorsqu'un `allow` admet une adresse, et le
-client interroge ses sources depuis des sockets connectees a port
-ephemere. Le simulateur lie 123 a chaque demarrage
-(`LinuxChronyService.start`, `bindNtpPort(UDP_PORT_NTP)`) et la table
-`SERVICE_LISTENERS` le declare aussi. Le corriger change le moteur NTP
-(le client doit emettre depuis un port ephemere) et le chapitre 15 du
-livre, dont le scan UDP montre `123/udp open|filtered`.
-
 ### [linux] des fichiers d'unite pour des paquets absents, et des unites statiques dites `enabled`
 
 Mesure avec `systemctl list-unit-files --type=service` sur un serveur :
@@ -1210,9 +1195,14 @@ Brulerie (`linux-server`) :
   simulateur n'a pas l'unite native de ces paquets et que systemd-sysv-generator en ferait des unites `generated` qu'un vrai jammy n'a pas.
 - **Programmes sans moteur derriere une unite posee** : `lvm2-lvmpolld.service` et `apache-htcacheclean.service` lancent un processus qui ne fait rien
   (ni file de `pvmove`, ni cache disque d'Apache a nettoyer).
-- **`systemd-run` sans unites `.scope` chargees** : `systemd-run --scope` tourne dans son groupe de controle et ecrit son fichier, mais
-  `systemctl status X.scope` ne connait pas l'unite, pas plus que les `session-N.scope` de logind. `systemd-run --shell` et `-t bash` n'ouvrent
-  pas d'interpreteur interactif au terminal : le service lance l'interpreteur sans entree, qui se termine aussitot.
+- **`systemd-run --shell` au terminal** : l'interpreteur tourne dans l'unite (cgroup, compte, environnement), mais il garde le terminal de
+  l'appelant (`tty` rend le sien, l'unite n'a pas de `TTYPath=`), `^]` trois fois ne detache pas, et `systemctl stop` lance d'un autre terminal
+  arrete l'unite sans fermer l'interpreteur ouvert ici : il faut un second pseudo-terminal relie au premier, comme `ptyfwd.c`. Meme commande pour un
+  programme interactif qui n'est pas un shell (`-t vim`, `-t python3`) : il recoit une entree vide.
+- **La session de la console (`tty1`) n'a pas de `.scope`** : celles d'ssh ont la leur (`session-N.scope`), mais la console est inscrite dans la
+  table des sessions sans passer par pam_loginuid (`auditId` 0), et ses processus restent dans `/system.slice`. `loginctl session-status` nomme
+  donc une unite que `systemctl status` ne connait pas. Lui donner un identifiant d'audit change celui de tous les enregistrements d'audit de la
+  console (`auid`, `ses`), que des livres et des laboratoires impriment.
 - **`systemd-ask-password-console.path` et `systemd-ask-password-wall.path`** : jammy les livre actives (`systemctl list-units --type=path`) ; ici
   `paths.target` existe et les unites `.path` tournent, mais ces deux-la ne sont pas posees : leur service lance `systemd-tty-ask-password-agent`,
   et le simulateur n'a pas de demande de mot de passe sous `/run/systemd/ask-password` a transmettre.

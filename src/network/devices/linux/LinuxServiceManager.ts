@@ -185,6 +185,9 @@ const SERVICE_TYPES_ACTIVE_ONCE_FORKED: ReadonlySet<string> = new Set(['simple',
 const MASKING_DIRS: readonly string[] = [ETC_UNIT_DIR, '/run/systemd/system'];
 const BOOT_TARGETS: ReadonlySet<string> = new Set(['multi-user.target', 'graphical.target']);
 const UNIT_FILE_NAME = /\.(service|target|socket|timer|path)$/;
+const TRANSIENT_UNIT_NAME = /\.(service|target|socket|timer|path|scope)$/;
+const INIT_SCOPE = 'init.scope';
+const INIT_SCOPE_TEXT = '[Unit]\nDescription=System and Service Manager\nDocumentation=man:systemd(1)\nDefaultDependencies=no\n[Scope]\nSlice=-.slice\n';
 const UNIT_SEARCH_PATH = UNIT_LOOKUP_PATHS;
 /** multi-user.target.wants — Wants symlinks for the default boot target. */
 const WANTS_DIR = '/etc/systemd/system/multi-user.target.wants';
@@ -753,7 +756,6 @@ export const SERVICE_LISTENERS: Readonly<Record<string, ServiceListenerSpec>> = 
     processName: 'apache2',
     sockets: [{ port: 80, protocol: 'tcp' }, { port: 443, protocol: 'tcp' }],
   },
-  chrony: { processName: 'chronyd', sockets: [{ port: 123, protocol: 'udp' }] },
   lldpd: { processName: 'lldpd', sockets: [] },
   radvd: { processName: 'radvd', sockets: [] },
   'strongswan-starter': { processName: 'starter', sockets: [] },
@@ -1007,7 +1009,7 @@ export class LinuxServiceManager {
 
   triggeredUnit(u: LinuxService): string | null {
     const suffix = unitSuffix(u.name);
-    return suffix !== 'service' && suffix !== 'target' ? fullUnitName(this.canonicalName(this.activatedUnit(u))) : null;
+    return ['socket', 'timer', 'path'].includes(suffix) ? fullUnitName(this.canonicalName(this.activatedUnit(u))) : null;
   }
 
   linkedUnits(u: LinuxService): { readonly wants: readonly string[]; readonly requires: readonly string[] } {
@@ -1817,6 +1819,7 @@ export class LinuxServiceManager {
   stop(name: string): OperationResult {
     const unit = this.requireUnit(name);
     if (!unit.ok) return unit;
+    if (unit.unit.name === INIT_SCOPE) return { ok: false, error: `Job type stop is not applicable for unit ${INIT_SCOPE}.` };
     return settled(this.jobEngine().stop(unit.unit.name));
   }
 
@@ -2134,6 +2137,10 @@ export class LinuxServiceManager {
     const kept = new Set([...keptRunning].flatMap((name) => [name, ...this.socketsTriggering(name)]));
     for (const u of [...this.units.values()]) {
       if (kept.has(u.name)) continue;
+      if (unitSuffix(u.name) === 'scope') {
+        this.loseScope(u);
+        continue;
+      }
       u.autoRestartPending = false;
       u.startLimitHit = false;
       u.restartEpochs = [];
@@ -2147,6 +2154,15 @@ export class LinuxServiceManager {
       }
     }
     return running;
+  }
+
+  private loseScope(u: LinuxService): void {
+    if (u.name !== INIT_SCOPE) {
+      this.units.delete(u.name);
+      this.vfs.deleteFile(u.loadedFrom);
+    }
+    u.state = 'inactive';
+    u.timestamps = {};
   }
 
   /** Return the unit, or null if not loaded. */
@@ -2246,9 +2262,10 @@ export class LinuxServiceManager {
       this.reloadView = null;
     }
 
+    this.loadInitScope();
     // Drop units that no longer have a backing file (and stop them).
     for (const name of Array.from(this.units.keys())) {
-      if (!merged.has(name)) {
+      if (!merged.has(name) && name !== INIT_SCOPE && !this.isRunningScope(name)) {
         const u = this.unitNamed(name)!;
         this.runs?.forget(name);
         if (u.mainPid !== undefined) this.processMgr.kill(u.mainPid, 'SIGKILL');
@@ -2257,6 +2274,10 @@ export class LinuxServiceManager {
         this.units.delete(name);
       }
     }
+  }
+
+  private isRunningScope(name: string): boolean {
+    return unitSuffix(name) === 'scope' && this.units.get(name)?.state === 'active';
   }
 
   private reloadView: { readonly installDirectories: readonly string[]; readonly dropInDirectories: ReadonlySet<string> } | null = null;
@@ -2289,7 +2310,7 @@ export class LinuxServiceManager {
   private readonly heldTransients = new Set<string>();
 
   createTransientUnit(id: string, text: string): string | null {
-    if (!UNIT_FILE_NAME.test(id)) return `Unit type ${id.slice(id.lastIndexOf('.') + 1)} does not support transient units.`;
+    if (!TRANSIENT_UNIT_NAME.test(id)) return `Unit type ${id.slice(id.lastIndexOf('.') + 1)} does not support transient units.`;
     const name = unitName(id);
     if (this.unitNamed(name) !== undefined) return `Unit ${id} already exists.`;
     const path = `${TRANSIENT_DIR}/${id}`;
@@ -2298,6 +2319,42 @@ export class LinuxServiceManager {
     this.heldTransients.add(name);
     this.loadUnit(name, this.readUnitFile(path)!);
     return null;
+  }
+
+  startScope(id: string, text: string): string | null {
+    const refusal = this.createTransientUnit(id, text);
+    if (refusal !== null) return refusal;
+    this.enterScopeState(this.units.get(id)!, 'active');
+    this.emitLifecycle('start', id);
+    return null;
+  }
+
+  endScope(id: string): void {
+    const unit = this.units.get(id);
+    this.heldTransients.delete(id);
+    if (unit?.state !== 'active') return;
+    this.enterScopeState(unit, 'inactive');
+    this.journalUnitMessage(id, 'Deactivated successfully.', 'info');
+    this.collectTransient(id);
+  }
+
+  private enterScopeState(unit: LinuxService, state: 'active' | 'inactive'): void {
+    const from = unit.state;
+    unit.state = state;
+    this.emitStateChanged(unit.name, from, state);
+  }
+
+  onScopeStop: (id: string) => boolean = () => false;
+
+  private killScope(unit: LinuxService): void {
+    if (this.onScopeStop(unit.name)) return;
+    const group = this.controlGroupOf(unit.name);
+    for (const { pid } of this.machine.processes().filter((process) => process.group === group)) this.processMgr.kill(pid, 'SIGTERM');
+  }
+
+  private loadInitScope(): void {
+    const loaded = this.units.get(INIT_SCOPE) ?? this.loadUnit(INIT_SCOPE, { path: '', content: INIT_SCOPE_TEXT, mtime: 0 });
+    if (loaded.state !== 'active') this.enterScopeState(loaded, 'active');
   }
 
   releaseTransientUnit(id: string): void {
@@ -2485,7 +2542,7 @@ export class LinuxServiceManager {
   }
 
   private unitFragments(name: string, loadedFrom: string, searched = UNIT_SEARCH_PATH): UnitFileFragment[] {
-    const fragment = this.readUnitFile(loadedFrom);
+    const fragment = name === INIT_SCOPE ? { path: '', content: INIT_SCOPE_TEXT, mtime: 0 } : this.readUnitFile(loadedFrom);
     const directories = [name, templateOf(name)].flatMap((unit) => (unit === null ? [] : searched.map((dir) => `${dir}/${fullUnitName(unit)}.d`)))
       .filter((dir) => this.reloadView === null || this.reloadView.dropInDirectories.has(dir));
     return [
@@ -2658,6 +2715,7 @@ export class LinuxServiceManager {
     u.state = 'deactivating';
     if (unitSuffix(u.name) === 'timer') this.timers.disarm(u.name);
     if (unitSuffix(u.name) === 'path') this.paths.disarm(u.name);
+    if (unitSuffix(u.name) === 'scope') this.killScope(u);
     if (u.mainPid !== undefined) {
       // SIGTERM: the daemon gets to run its handler, and that is what
       // removes the pid file. A SIGKILL never reaches this path.

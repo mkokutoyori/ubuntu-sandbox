@@ -30,6 +30,10 @@ const PATH = declared(`
   Unit:s Paths:a(ss) MakeDirectory:b DirectoryMode:u Result:s
 `);
 
+const SCOPE = declared(`
+  Controller:s TimeoutStopUSec:t Result:s RuntimeMaxUSec:t
+`);
+
 const SOCKET = declared(`
   BindIPv6Only:s Backlog:u TimeoutUSec:t BindToDevice:s SocketUser:s SocketGroup:s SocketMode:u DirectoryMode:u Accept:b FlushPending:b Writable:b
   KeepAlive:b KeepAliveTimeUSec:t KeepAliveIntervalUSec:t KeepAliveProbes:u DeferAcceptUSec:t NoDelay:b Priority:i ReceiveBuffer:t SendBuffer:t
@@ -122,10 +126,11 @@ const MANAGER = declared(`
 
 export const MANAGER_PROPERTIES = MANAGER;
 
-export const UNIT_TYPE_PROPERTIES: Readonly<Record<'service' | 'timer' | 'path' | 'socket' | 'target', readonly PropertyDeclaration[]>> = {
+export const UNIT_TYPE_PROPERTIES: Readonly<Record<'service' | 'timer' | 'path' | 'scope' | 'socket' | 'target', readonly PropertyDeclaration[]>> = {
   service: [...SERVICE, ...CONTROL_GROUP, ...CGROUP_CONTEXT, ...EXEC_CONTEXT, ...KILL_CONTEXT, ...UNIT],
   timer: [...TIMER, ...UNIT],
   path: [...PATH, ...UNIT],
+  scope: [...SCOPE, ...CONTROL_GROUP, ...CGROUP_CONTEXT, ...KILL_CONTEXT, ...UNIT],
   socket: [...SOCKET, ...CONTROL_GROUP, ...CGROUP_CONTEXT, ...EXEC_CONTEXT, ...KILL_CONTEXT, ...UNIT],
   target: UNIT,
 };

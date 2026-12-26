@@ -26,6 +26,7 @@ const ACTIVE_SUBSTATE_OF_NON_SERVICE: Record<Exclude<ReturnType<typeof unitSuffi
   socket: 'listening',
   timer: 'waiting',
   path: 'waiting',
+  scope: 'running',
 };
 
 const AUTO_RESTART: ReadonlySet<RestartPolicy> = new Set<RestartPolicy>([
