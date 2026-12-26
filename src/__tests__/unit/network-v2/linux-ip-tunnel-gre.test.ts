@@ -78,16 +78,16 @@ describe('ip tunnel (GRE) command surface over the existing GRE engine (PRD-ip.m
     expect(pc1.getGreAgent().getTunnel('gre0')).toBeUndefined();
   });
 
-  it('ip tunnel del on a nonexistent tunnel fails with a real RTNETLINK error', async () => {
+  it('ip tunnel del on a nonexistent tunnel fails with the ioctl error', async () => {
     const pc1 = new LinuxPC('PC1', 0, 0);
     const output = await pc1.executeCommand('sudo ip tunnel del does-not-exist');
-    expect(output).toContain('RTNETLINK answers: No such device');
+    expect(output).toBe('delete tunnel "does-not-exist" failed: No such device');
   });
 
-  it('ip tunnel add without "remote"/"local" fails with a real usage error', async () => {
+  it('ip tunnel add without "remote" is refused : a multipoint tunnel is not modelled', async () => {
     const pc1 = new LinuxPC('PC1', 0, 0);
     const output = await pc1.executeCommand('sudo ip tunnel add gre0 mode gre local 10.0.0.1');
-    expect(output).toContain('"remote" address is required');
+    expect(output).toBe('add tunnel "gre0" failed: Operation not supported');
   });
 
   it('a GRE tunnel created via ip tunnel carries real ICMP traffic end-to-end between two LinuxPCs, and the reply completes a genuine round trip', async () => {

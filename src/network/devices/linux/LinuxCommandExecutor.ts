@@ -1,3 +1,4 @@
+import { runXtablesRestore, runXtablesSave, type XtablesFilePort } from './iptables/XtablesSaveRestore';
 import { endedLine } from '@/network/core/EndedLine';
 import { runPrintf } from './coreutils/PrintfCommand';
 import { grantedToAnyone, policyQuestion, retainedAuthorization } from './polkit/PolkitPolicies';
@@ -308,7 +309,7 @@ import { systemdVersionText } from './systemd/SystemdVersion';
 import { planSystemdCat, streamPreamble, systemdCatHelp, SYSTEMD_CAT_VALUED_OPTIONS, type JournalStreamRequest, type SystemdCatPlan } from './commands/system/SystemdCat';
 import { ToolFailure } from './commands/system/SystemdTool';
 import { SysfsTree } from './Sysfs';
-import { renderNetstatInterfaces, renderNetstatRoutes } from './LinuxNetCommands';
+import { renderNetstatInterfaces } from './LinuxNetCommands';
 import { PacketCaptureLog } from './network/PacketCaptureLog';
 import type { SocketTable } from '../../core/SocketTable';
 import { LinuxAuditLog } from './audit/LinuxAuditLog';
@@ -2419,14 +2420,14 @@ export class LinuxCommandExecutor {
   private renderProcNetArp(): string {
     const header = 'IP address       HW type     Flags       HW address            Mask     Device\n';
     if (!this.ipNetworkCtx) return header;
-    const entries = this.ipNetworkCtx.getNeighborTable().filter((n) => n.state !== 'FAILED');
-    const rows = entries.map((n) => {
-      const flag = n.state === 'PERMANENT' ? '0x6' : '0x2';
+    const rows = this.ipNetworkCtx.getNeighborTable().map((n) => {
+      const unresolved = n.state === 'FAILED' || n.state === 'INCOMPLETE';
+      const flag = unresolved ? '0x0' : n.state === 'PERMANENT' ? '0x6' : '0x2';
       return [
         padToWidth(n.ip, 16),
         padToWidth('0x1', 11),
         padToWidth(flag, 11),
-        padToWidth(n.mac, 21),
+        padToWidth(unresolved ? '00:00:00:00:00:00' : n.mac, 21),
         padToWidth('*', 8),
         n.iface,
       ].join(' ');
@@ -4669,8 +4670,8 @@ export class LinuxCommandExecutor {
     return destroyKernelSocket(row, this.tcpStackOfHost(), this.userMgr.currentUid === 0);
   }
 
-  netstatTable(kind: 'routes' | 'interfaces'): string {
-    return kind === 'routes' ? renderNetstatRoutes(this.ipNetworkCtx) : renderNetstatInterfaces(this.ipNetworkCtx);
+  netstatInterfaces(): string {
+    return renderNetstatInterfaces(this.ipNetworkCtx);
   }
 
   private ttyDevice: TtyDevice = new TtyDevice();
@@ -10735,26 +10736,10 @@ export class LinuxCommandExecutor {
 
       case 'ufw': return runUfw(this, args, stdin);
 
-      case 'iptables-save': return this.runIptablesSave(this.iptables, args);
-
-      // iptables-restore — load rules from stdin
-      case 'iptables-restore': {
-        const input = stdin ?? '';
-        if (!input) return { output: 'iptables-restore: unable to read from stdin', exitCode: 1 };
-        const result = this.iptables.executeRestore(input, args.includes('-n') || args.includes('--noflush'));
-        return { output: result.output, exitCode: result.exitCode };
-      }
-
-      // ip6tables-save — dump all v6 rules in iptables-save format
-      case 'ip6tables-save': return this.runIptablesSave(this.ip6tables, args);
-
-      // ip6tables-restore — load v6 rules from stdin
-      case 'ip6tables-restore': {
-        const input = stdin ?? '';
-        if (!input) return { output: 'ip6tables-restore: unable to read from stdin', exitCode: 1 };
-        const result = this.ip6tables.executeRestore(input, args.includes('-n') || args.includes('--noflush'));
-        return { output: result.output, exitCode: result.exitCode };
-      }
+      case 'iptables-save': return runXtablesSave(this.iptables, args, this.xtablesFiles(stdin));
+      case 'iptables-restore': return runXtablesRestore(this.iptables, args, this.xtablesFiles(stdin));
+      case 'ip6tables-save': return runXtablesSave(this.ip6tables, args, this.xtablesFiles(stdin));
+      case 'ip6tables-restore': return runXtablesRestore(this.ip6tables, args, this.xtablesFiles(stdin));
 
       // Logging commands
       case 'logger': {
@@ -11611,14 +11596,22 @@ export class LinuxCommandExecutor {
     return { output: stdout, exitCode, stderr } as { output: string; exitCode: number };
   }
 
-  private runIptablesSave(engine: LinuxIptablesManager, args: string[]): { output: string; exitCode: number } {
-    const saved = engine.executeSaveCommand(args, { nowMs: simulationNowMs(), zone: this.localZone() });
-    if (saved.file === undefined || saved.exitCode !== 0) return saved;
-    const path = this.vfs.normalizePath(saved.file, this.cwd);
-    if (!this.vfs.writeFile(path, `${saved.output}\n`, this.userMgr.currentUid, this.userMgr.currentGid, this.umask, false, undefined, false)) {
-      return { output: 'Failed to open file, error: No such file or directory', exitCode: 1 };
-    }
-    return { output: '', exitCode: 0 };
+  private xtablesFiles(stdin: string | undefined): XtablesFilePort {
+    return {
+      privileged: this.holdsCapability('CAP_NET_ADMIN'),
+      stamp: { nowMs: simulationNowMs(), zone: this.localZone() },
+      stdin: stdin ?? '',
+      readFile: (name) => {
+        const path = this.vfs.normalizePath(name, this.cwd);
+        const refusal = this.openForReadingRefusal(path);
+        return refusal === null ? { text: this.vfs.readFile(path) ?? '' } : { error: refusal };
+      },
+      writeFile: (name, text) => {
+        const path = this.vfs.normalizePath(name, this.cwd);
+        return this.vfs.writeFile(path, text, this.userMgr.currentUid, this.userMgr.currentGid, this.umask, false, undefined, false)
+          ? null : 'No such file or directory';
+      },
+    };
   }
 
   private handleRunParts(args: string[]): { output: string; exitCode: number } {

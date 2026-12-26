@@ -2,6 +2,8 @@ import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { makeArgCompleter } from '../completionHelpers';
 import { reverseNameOf } from '../../network/ReverseName';
+import { kernelRouteTable, numericNames, symbolicNames } from '../../network/KernelRouteTable';
+import { kernelRoutes } from './Route';
 import type { NssPasswdEntry } from '../../nss/types';
 import { runNetstat, type NetstatHost } from './netstat/NetstatRun';
 
@@ -62,8 +64,11 @@ function hostOf(ctx: LinuxCommandContext): NetstatHost {
     },
     programOf: (inode) => table().byInode.get(inode) ?? null,
     programNotice: () => table().notice,
-    routes: () => executor.netstatTable('routes'),
-    interfaces: () => executor.netstatTable('interfaces'),
+    routes: ({ numericHosts, extended }) => kernelRouteTable(
+      kernelRoutes(ctx), extended === 2 ? 'metric' : extended === 1 ? 'socket' : 'everything',
+      numericHosts ? numericNames : symbolicNames(executor.nss, (address) => reverseNameOf(executor.nss, address)),
+    ),
+    interfaces: () => executor.netstatInterfaces(),
   };
 }
 

@@ -41,6 +41,8 @@ import { Cable } from '@/network/hardware/Cable';
 import { IPAddress, MACAddress, SubnetMask, resetCounters } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
+import { nat, sudo } from '../../support/natGateway';
+import { loadNatDropAsNftWould } from '../../support/natDropRule';
 import { hooksOf, tcp4, tcp6 } from '../../support/natHooks';
 import { pingOnSimulatedClock } from '../../support/fastPing';
 
@@ -52,14 +54,6 @@ beforeEach(() => {
 });
 
 const SYN = { syn: true };
-interface Shell { executeCommand(command: string): Promise<string> | string }
-
-const sudo = async (host: Shell, command: string): Promise<string> => host.executeCommand(`sudo ${command}`);
-
-async function nat(host: Shell, ...rules: string[]): Promise<void> {
-  for (const rule of rules) expect(await sudo(host, `iptables -t nat ${rule}`)).toBe('');
-}
-
 const counted = (listing: string, target: string, protocol = 'tcp'): number => {
   const row = listing.split('\n').find((line) => new RegExp(`^\\s*\\d+\\s+\\d+\\s+${target}\\s+${protocol}\\s`).test(line)) ?? '';
   return Number(row.trim().split(/\s+/)[0]);
@@ -157,7 +151,7 @@ describe('a jump enters the user chain, comes back at RETURN or at its end, and 
     await sudo(host, 'ip6tables -t nat -A PREROUTING -j V6');
     await sudo(host, 'ip6tables -t nat -A V6 -p tcp --dport 80 -j REDIRECT --to-ports 8080');
     expect(hooksOf(host).evaluatePreRouting6('eth0', tcp6(SYN))).toEqual({ action: 'REDIRECT', address: '8080' });
-    await sudo(host, 'ip6tables -t nat -I V6 1 -p tcp --dport 80 -j DROP');
+    loadNatDropAsNftWould(host, '-I V6 1 -p tcp --dport 80 -j DROP', 6);
     expect(hooksOf(host).evaluatePreRouting6('eth0', tcp6(SYN))).toEqual({ action: 'DROP' });
   });
 });

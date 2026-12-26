@@ -26,7 +26,7 @@ import { Logger } from '@/network/core/Logger';
 import type { UdpDelivery } from '@/network/devices/EndHost';
 import type { LinuxIptablesManager, PacketInfo } from '@/network/devices/linux/LinuxIptablesManager';
 import { pingOnSimulatedClock } from '../../support/fastPing';
-import { natGateway, sudo, watchSources, type Host } from '../../support/natGateway';
+import { nat, natGateway, sudo, watchSources, type Host } from '../../support/natGateway';
 
 beforeEach(() => {
   resetCounters();
@@ -62,7 +62,7 @@ describe('the nat table decides at the INPUT hook too, before the datagram reach
   it('a DROP in the INPUT chain keeps the datagram from the socket', async () => {
     const { gateway, inside } = await natGateway();
     const sources = listenOn(gateway);
-    await sudo(gateway, 'iptables -t nat -A INPUT -p udp --dport 5000 -j DROP');
+    await nat(gateway, '-A INPUT -p udp --dport 5000 -j DROP');
     await sendUdp(inside, '10.0.0.1');
     expect(sources).toEqual([]);
   });
@@ -79,7 +79,7 @@ describe('the nat table decides at the INPUT hook too, before the datagram reach
 describe('a DROP in POSTROUTING stops what leaves, whether it is forwarded or sent by the gateway itself', () => {
   it('a DROP bound to the other interface stops nothing', async () => {
     const { gateway, inside, outside } = await natGateway();
-    await sudo(gateway, 'iptables -t nat -A POSTROUTING -o eth0 -j DROP');
+    await nat(gateway, '-A POSTROUTING -o eth0 -j DROP');
     const seen = await watchSources(outside, 'icmp', '10.0.0.2');
     expect(await pingOnSimulatedClock(inside, 'ping -c 1 -W 1 203.0.113.2')).toContain('1 received');
     expect(await seen()).toEqual({ '10.0.0.2': 1 });
@@ -87,7 +87,7 @@ describe('a DROP in POSTROUTING stops what leaves, whether it is forwarded or se
 
   it('a forwarded packet never reaches the far host', async () => {
     const { gateway, inside, outside } = await natGateway();
-    await sudo(gateway, 'iptables -t nat -A POSTROUTING -o eth1 -j DROP');
+    await nat(gateway, '-A POSTROUTING -o eth1 -j DROP');
     const seen = await watchSources(outside, 'icmp', '10.0.0.2');
     expect(await pingOnSimulatedClock(inside, 'ping -c 1 -W 1 203.0.113.2')).toContain('100% packet loss');
     expect(await seen()).toEqual({ '10.0.0.2': 0 });
@@ -95,7 +95,7 @@ describe('a DROP in POSTROUTING stops what leaves, whether it is forwarded or se
 
   it('a forwarded datagram is dropped without a word : the sender is not told and nothing is thrown', async () => {
     const { gateway, inside, outside } = await natGateway();
-    await sudo(gateway, 'iptables -t nat -A POSTROUTING -o eth1 -j DROP');
+    await nat(gateway, '-A POSTROUTING -o eth1 -j DROP');
     const received: string[] = [];
     outside.udpBind(5000, (delivery) => { received.push(String(delivery.udp.payload)); });
     expect(inside.sendUdpDatagram(new IPAddress('203.0.113.2'), 5000, 40000, 'x', 1)).toBe(true);
@@ -104,7 +104,7 @@ describe('a DROP in POSTROUTING stops what leaves, whether it is forwarded or se
 
   it('a packet the gateway sends itself never reaches the far host', async () => {
     const { gateway, outside } = await natGateway();
-    await sudo(gateway, 'iptables -t nat -A POSTROUTING -o eth1 -j DROP');
+    await nat(gateway, '-A POSTROUTING -o eth1 -j DROP');
     const seen = await watchSources(outside, 'icmp', '203.0.113.1');
     expect(await pingOnSimulatedClock(gateway, 'ping -c 1 -W 1 203.0.113.2')).toContain('100% packet loss');
     expect(await seen()).toEqual({ '203.0.113.1': 0 });

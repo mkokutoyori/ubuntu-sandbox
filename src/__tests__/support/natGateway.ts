@@ -1,3 +1,4 @@
+import { isNatDrop, loadNatDropAsNftWould } from './natDropRule';
 import { expect } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -79,7 +80,10 @@ export type Host = Parameters<typeof pingOnSimulatedClock>[0];
 export const sudo = async (host: Host, command: string): Promise<string> => host.executeCommand(`sudo ${command}`);
 
 export async function nat(host: Host, ...rules: string[]): Promise<void> {
-  for (const rule of rules) expect(await sudo(host, `iptables -t nat ${rule}`)).toBe('');
+  for (const rule of rules) {
+    if (isNatDrop(rule)) loadNatDropAsNftWould(host, rule);
+    else expect(await sudo(host, `iptables -t nat ${rule}`)).toBe('');
+  }
 }
 
 export const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

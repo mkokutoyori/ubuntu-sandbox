@@ -7,8 +7,9 @@ import { encodeDnsMessage } from '@/network/dns/wire/DnsMessageCodec';
 import { cookieOption, EDNS_OPTION_COOKIE, EDNS_OPTION_NSID, EDNS_OPTION_TCP_KEEPALIVE, extendedRcodeOf, findOpt, nsidOption, tcpKeepaliveOption, tcpKeepaliveUnits } from '@/network/dns/wire/EdnsOptRecord';
 import { CLIENT_COOKIE_LENGTH } from '@/network/dns/cookie/DnsCookie';
 import { systemRandom } from '@/crypto/random';
-import { cookieLine, DEFAULT_COOKIE_SETTING, parseCookieHex, readCookie, type CookieReading, type DigCookieSetting } from './DigCookie';
-import { EDNS_BADCOOKIE_RCODE, rrTypeFromName, rcodeText, isIpLiteral } from '@/network/dns/compat/DnsWireCompat';
+import { cookieLine, parseCookieHex, readCookie, type CookieReading, type DigCookieSetting } from './DigCookie';
+import { DigExit, digFatal, parseDigCommandLine, usesStream, type DigDisplay, type DigLookup, type DigSession } from './DigArguments';
+import { EDNS_BADCOOKIE_RCODE, rcodeText, isIpLiteral } from '@/network/dns/compat/DnsWireCompat';
 import type { DnsQueryFn, DnsQueryOptions } from '@/network/dns/compat/DnsWireCompat';
 import type { DnsMessage } from '@/network/dns/wire/DnsMessage';
 import { pemToCertChain, pemToPrivateKey } from '@/network/pki/pem';
@@ -19,278 +20,38 @@ import type {
 } from '@/network/dns/wire/ResourceRecord';
 import { formatQuestionLine, formatRdata, formatRecordLine, formatRecordLinesMultiline, headerFlags, isDisplayableRecord } from './RecordFormat';
 import { bindVersionOf } from '../../bind9/BindVersion';
-import { parseResolvConf, searchCandidates } from '../../nss/ResolvConf';
+import { nameserversToAsk, parseResolvConf, searchCandidates, type AddressFamilies } from '../../nss/ResolvConf';
 import type { ResolvConfOptions } from '../../nss/ResolvConf';
 
-interface DigDisplay {
-  cmd: boolean;
-  comments: boolean;
-  question: boolean;
-  answer: boolean;
-  authority: boolean;
-  additional: boolean;
-  stats: boolean;
-  multiline: boolean;
-}
-
-const DISPLAY_FLAGS = ['cmd', 'comments', 'question', 'answer', 'authority', 'additional', 'stats'] as const;
-const DISPLAY_OPTION = /^\+(no)?(cmd|comments|question|answer|authority|additional|stats)$/;
 const DEFAULT_EDNS_BUFFER = 1232;
+const EXIT_NO_REPLY = 9;
+const EXIT_BATCH_UNREADABLE = 8;
 
-interface DigInvocation {
-  server: string;
-  serverName?: string;
-  domain: string;
-  qtype: string;
-  qclass: number;
-  reverse: boolean;
-  short: boolean;
-  display: DigDisplay;
-  serverGiven: boolean;
-  noEdns: boolean;
-  tcp: boolean;
-  ignoreTruncation: boolean;
-  search: boolean;
-  /** `+tls` — DNS-over-TLS (RFC 7858), port 853 par défaut. */
-  tls: boolean;
-  /** `+https[=chemin]`, `+https-get[=chemin]` — DNS-over-HTTPS (RFC 8484), port 443 par défaut. */
-  https: { readonly path: string; readonly method: 'GET' | 'POST'; readonly plain: boolean } | null;
-  /** `+tls-ca[=fichier]` — authentifie le serveur ; sans fichier, les ancres du système. */
-  tlsCa: { readonly file: string | null } | null;
-  /** `+tls-hostname=nom` — nom présenté (SNI) et vérifié dans le certificat. */
-  tlsHostname: string | null;
-  tlsCertFile: string | null;
-  tlsKeyFile: string | null;
-  recurse: boolean;
-  dnssec: boolean;
-  keepalive: boolean;
-  nsid: boolean;
-  cookie: DigCookieSetting;
-  bufsize: number | null;
-  port: number | null;
-  tries: number;
-  timeoutSeconds: number;
-  trace: boolean;
-  typedArguments: string;
-}
-
-const DEFAULT_DOH_PATH = '/dns-query';
-const DEFAULT_TIMEOUT_SECONDS = 5;
-const DEFAULT_TRIES = 3;
-
-const CLASS_NAMES: Readonly<Record<string, number>> = {
-  IN: DnsClass.IN, CH: DnsClass.CH, CHAOS: DnsClass.CH, HS: DnsClass.HS,
+type DigInvocation = Omit<DigLookup, 'qtype' | 'qclass' | 'tcp'> & {
+  readonly qtype: string;
+  readonly qclass: number;
+  readonly tcp: boolean;
+  readonly serverName?: string;
+  readonly otherServers: readonly string[];
+  readonly short: boolean;
+  readonly printsCommand: boolean;
+  readonly greets: boolean;
+  readonly search: boolean;
+  readonly port: number | null;
+  readonly timeoutSeconds: number;
+  readonly typedArguments: string;
 };
-
-function newInvocation(): DigInvocation {
-  return {
-    server: '',
-    domain: '',
-    qtype: 'A',
-    qclass: DnsClass.IN,
-    reverse: false,
-    short: false,
-    display: { cmd: true, comments: true, question: true, answer: true, authority: true, additional: true, stats: true, multiline: false },
-    serverGiven: false,
-    noEdns: false,
-    tcp: false,
-    ignoreTruncation: false,
-    search: false,
-    tls: false,
-    https: null,
-    tlsCa: null,
-    tlsHostname: null,
-    tlsCertFile: null,
-    tlsKeyFile: null,
-    recurse: true,
-    dnssec: false,
-    keepalive: false,
-    nsid: false,
-    cookie: DEFAULT_COOKIE_SETTING,
-    bufsize: null,
-    port: null,
-    tries: DEFAULT_TRIES,
-    timeoutSeconds: DEFAULT_TIMEOUT_SECONDS,
-    trace: false,
-    typedArguments: '',
-  };
-}
-
-/**
- * Parses one dig invocation into one or more query groups: `@server` and
- * `+`/most `-` options are global (apply to every group), but each bare
- * `name [type] [class]` positional run starts its own group — real dig's
- * `dig www.example.com MX mail.example.com A` runs two lookups.
- */
-function parseDigInvocations(args: string[], resolverIP: string | undefined): DigInvocation[] {
-  let server = resolverIP ?? '';
-  let short = false;
-  let serverGiven = false;
-  let noEdns = false;
-  const display = newInvocation().display;
-  const setDisplay = (state: boolean, keys: readonly (keyof DigDisplay)[]): void => {
-    for (const key of keys) display[key] = state;
-  };
-  let tcp = false;
-  let ignoreTruncation = false;
-  let search = false;
-  let tls = false;
-  let https: DigInvocation['https'] = null;
-  let tlsCa: DigInvocation['tlsCa'] = null;
-  let tlsHostname: string | null = null;
-  let tlsCertFile: string | null = null;
-  let tlsKeyFile: string | null = null;
-  let recurse = true;
-  let dnssec = false;
-  let keepalive = false;
-  let nsid = false;
-  let cookie = DEFAULT_COOKIE_SETTING;
-  let bufsize: number | null = null;
-  let port: number | null = null;
-  let tries = DEFAULT_TRIES;
-  let timeoutSeconds = DEFAULT_TIMEOUT_SECONDS;
-  let trace = false;
-  let globalReverse = false;
-  let pendingQtype = 'A';
-  let pendingQclass: number = DnsClass.IN;
-
-  const groups: DigInvocation[] = [];
-  let current: DigInvocation | null = null;
-
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    const displayOption = DISPLAY_OPTION.exec(arg);
-    if (arg.startsWith('@')) { server = arg.slice(1); serverGiven = true; }
-    else if (arg === '+short') {
-      short = true;
-      setDisplay(false, DISPLAY_FLAGS);
-      display.answer = true;
-    }
-    else if (arg === '+noshort') short = false;
-    else if (arg === '+all' || arg === '+noall') setDisplay(arg === '+all', DISPLAY_FLAGS);
-    else if (displayOption) display[displayOption[2] as keyof DigDisplay] = displayOption[1] === undefined;
-    else if (arg === '+multiline' || arg === '+nomultiline') display.multiline = arg === '+multiline';
-    else if (arg === '+keepalive') keepalive = true;
-    else if (arg === '+nokeepalive') keepalive = false;
-    else if (arg === '+nsid') nsid = true;
-    else if (arg === '+nonsid') nsid = false;
-    else if (arg === '+cookie' || arg === '+nocookie' || arg.startsWith('+cookie=')) {
-      const send = arg !== '+nocookie';
-      cookie = { ...cookie, send, hex: arg.startsWith('+cookie=') ? arg.slice('+cookie='.length) : null };
-      if (send) noEdns = false;
-    }
-    else if (arg === '+badcookie' || arg === '+nobadcookie') cookie = { ...cookie, retryBadCookie: arg === '+badcookie' };
-    else if (arg === '+showbadcookie' || arg === '+noshowbadcookie') cookie = { ...cookie, showBadCookie: arg === '+showbadcookie' };
-    else if (arg === '+noedns') noEdns = true;
-    else if (arg === '+edns' || arg.startsWith('+edns=')) noEdns = false;
-    else if (arg === '+tcp' || arg === '+vc') tcp = true;
-    else if (arg === '+search') search = true;
-    else if (arg === '+nosearch') search = false;
-    else if (arg === '+ignore') ignoreTruncation = true;
-    else if (arg === '+noignore') ignoreTruncation = false;
-    else if (arg === '+tls') tls = true;
-    else if (arg === '+notls') tls = false;
-    else if (/^\+https(-post)?(=|$)/.test(arg)) https = { path: optionValue(arg) ?? DEFAULT_DOH_PATH, method: 'POST', plain: false };
-    else if (/^\+https-get(=|$)/.test(arg)) https = { path: optionValue(arg) ?? DEFAULT_DOH_PATH, method: 'GET', plain: false };
-    else if (/^\+http-plain(-post)?(=|$)/.test(arg)) https = { path: optionValue(arg) ?? DEFAULT_DOH_PATH, method: 'POST', plain: true };
-    else if (/^\+http-plain-get(=|$)/.test(arg)) https = { path: optionValue(arg) ?? DEFAULT_DOH_PATH, method: 'GET', plain: true };
-    else if (arg === '+nohttps' || arg === '+nohttp-plain') https = null;
-    else if (/^\+tls-ca(=|$)/.test(arg)) { tlsCa = { file: optionValue(arg) }; tls = true; }
-    else if (arg === '+notls-ca') tlsCa = null;
-    else if (arg.startsWith('+tls-hostname=')) { tlsHostname = optionValue(arg); tls = true; }
-    else if (arg === '+notls-hostname') tlsHostname = null;
-    else if (arg.startsWith('+tls-certfile=')) { tlsCertFile = optionValue(arg); tls = true; }
-    else if (arg === '+notls-certfile') tlsCertFile = null;
-    else if (arg.startsWith('+tls-keyfile=')) { tlsKeyFile = optionValue(arg); tls = true; }
-    else if (arg === '+notls-keyfile') tlsKeyFile = null;
-    else if (arg === '+norecurse') recurse = false;
-    else if (arg === '+recurse') recurse = true;
-    else if (arg === '+dnssec') dnssec = true;
-    else if (arg === '+trace') { trace = true; recurse = false; }
-    else if (arg.startsWith('+bufsize=')) bufsize = parseInt(arg.slice(9), 10) || null;
-    else if (arg.startsWith('+time=')) timeoutSeconds = parseInt(arg.slice(6), 10) || DEFAULT_TIMEOUT_SECONDS;
-    else if (arg.startsWith('+tries=')) tries = parseInt(arg.slice(7), 10) || DEFAULT_TRIES;
-    else if (arg === '-x') globalReverse = true;
-    else if (arg === '-p' && args[i + 1]) {
-      port = parseInt(args[++i], 10) || null;
-    } else if (arg === '-c' && args[i + 1]) {
-      pendingQclass = CLASS_NAMES[args[++i].toUpperCase()] ?? DnsClass.IN;
-      if (current) current.qclass = pendingQclass;
-    } else if (arg === '-t' && args[i + 1]) {
-      pendingQtype = args[++i].toUpperCase();
-      if (current) current.qtype = pendingQtype;
-    } else if (arg.startsWith('+') || arg.startsWith('-')) continue;
-    else if (current && rrTypeFromName(arg) !== null) current.qtype = arg.toUpperCase();
-    // `dig AAAA example.com` — le vrai dig reconnaît un type avant le nom.
-    // Sans ceci, `AAAA` devenait le nom cherché et la requête partait en A.
-    else if (!current && rrTypeFromName(arg) !== null) pendingQtype = arg.toUpperCase();
-    else if (current && CLASS_NAMES[arg.toUpperCase()] !== undefined) current.qclass = CLASS_NAMES[arg.toUpperCase()];
-    else {
-      if (current) groups.push(current);
-      current = newInvocation();
-      current.domain = arg;
-      current.qtype = pendingQtype;
-      current.qclass = pendingQclass;
-    }
-  }
-  if (current) groups.push(current);
-  if (groups.length === 0) {
-    const empty = newInvocation();
-    empty.qtype = pendingQtype;
-    empty.qclass = pendingQclass;
-    groups.push(empty);
-  }
-
-  for (const g of groups) {
-    g.server = server;
-    g.short = short;
-    g.display = { ...display };
-    g.serverGiven = serverGiven;
-    g.noEdns = noEdns;
-    g.tcp = tcp;
-    g.ignoreTruncation = ignoreTruncation;
-    g.search = search;
-    g.tls = tls;
-    g.https = https;
-    g.tlsCa = tlsCa;
-    g.tlsHostname = tlsHostname;
-    g.tlsCertFile = tlsCertFile;
-    g.tlsKeyFile = tlsKeyFile;
-    g.recurse = recurse;
-    g.dnssec = dnssec;
-    g.keepalive = keepalive;
-    g.nsid = nsid;
-    g.cookie = cookie;
-    g.bufsize = bufsize;
-    g.port = port;
-    g.tries = tries;
-    g.timeoutSeconds = timeoutSeconds;
-    g.trace = trace;
-    g.typedArguments = args.join(' ');
-    if (globalReverse && isIpLiteral(g.domain)) {
-      g.reverse = true;
-      g.qtype = 'PTR';
-    }
-    if (g.qtype === 'AXFR' || g.qtype === 'IXFR') g.tcp = true;
-  }
-  return groups;
-}
-
-function optionValue(arg: string): string | null {
-  const separator = arg.indexOf('=');
-  return separator === -1 ? null : arg.slice(separator + 1);
-}
 
 function digPort(invocation: DigInvocation): number {
   return invocation.port ?? (invocation.https !== null ? (invocation.https.plain ? 80 : 443) : invocation.tls ? 853 : 53);
 }
 
-function commandLines(invocation: DigInvocation): string[] {
-  if (!invocation.display.cmd) return [];
+function commandLines(invocation: DigInvocation, always = false): string[] {
+  if (!invocation.greets || !(invocation.printsCommand || always)) return [];
   return [
     '',
-    `; <<>> DiG ${bindVersionOf('dnsutils')} <<>> ${invocation.typedArguments}`,
-    ...(invocation.serverGiven ? ['; (1 server found)'] : []),
+    `; <<>> DiG ${bindVersionOf('dnsutils')} <<>>${invocation.typedArguments}`,
+    ...(invocation.announcesServer ? ['; (1 server found)'] : []),
     ';; global options: +cmd',
   ];
 }
@@ -305,15 +66,8 @@ function digDate(date: Date): string {
 /** The one diagnostic dig writes to stderr when no server answered. */
 export const DIG_NO_SERVERS = ';; no servers could be reached';
 
-/**
- * What a terminal shows when nothing answered. `+short` suppresses the
- * banner and every comment line from stdout, but the diagnostic is a
- * stderr line: a tty still displays it, `2>/dev/null` or a capture does
- * not. `digStreams()` is what separates the two for callers that care.
- */
 function noServersLine(invocation: DigInvocation, communications: readonly string[] = []): string {
-  const banner = commandLines({ ...invocation, display: { ...invocation.display, cmd: true } });
-  return [...communications, ...banner, DIG_NO_SERVERS].join('\n');
+  return [...communications, ...commandLines(invocation, true), DIG_NO_SERVERS].join('\n');
 }
 
 function shortOutput(answers: readonly ResourceRecord<ResourceRecordData>[]): string {
@@ -327,12 +81,17 @@ function transferOutput(invocation: DigInvocation, message: DnsMessage, elapsedM
     lines.push('; Transfer failed.');
     return lines.join('\n');
   }
-  lines.push(...(invocation.display.multiline ? formatRecordLinesMultiline(records) : records.map(formatRecordLine)));
+  lines.push(...recordLines(invocation.display, records));
   lines.push(`;; Query time: ${Math.round(elapsedMs)} msec`);
   lines.push(serverLine(invocation));
   lines.push(`;; WHEN: ${digDate(simulationDate())}`);
   lines.push(`;; XFR size: ${records.length} records (messages 1, bytes ${encodeDnsMessage(message).length})`);
   return lines.join('\n');
+}
+
+function recordLines(display: DigDisplay, records: readonly ResourceRecord<ResourceRecordData>[]): string[] {
+  const columns = { ttl: display.ttl, units: display.ttlUnits, recordClass: display.recordClass };
+  return display.multiline ? formatRecordLinesMultiline(records, columns) : records.map((record) => formatRecordLine(record, columns));
 }
 
 function pushSection(
@@ -345,7 +104,7 @@ function pushSection(
   const displayable = records.filter(isDisplayableRecord);
   if (!shown || displayable.length === 0) return;
   if (display.comments) lines.push(`;; ${title} SECTION:`);
-  lines.push(...(display.multiline ? formatRecordLinesMultiline(displayable) : displayable.map(formatRecordLine)));
+  lines.push(...recordLines(display, displayable));
   if (display.comments) lines.push('');
 }
 
@@ -403,7 +162,7 @@ function fullOutput(invocation: DigInvocation, message: DnsMessage, elapsedMs: n
   pushSection(lines, display, 'ADDITIONAL', display.additional, message.additionals);
   if (display.stats) {
     lines.push(
-      `;; Query time: ${Math.round(elapsedMs)} msec`,
+      `;; Query time: ${invocation.microseconds ? `${Math.round(elapsedMs * 1000)} usec` : `${Math.round(elapsedMs)} msec`}`,
       serverLine(invocation),
       `;; WHEN: ${digDate(simulationDate())}`,
       `;; MSG SIZE  rcvd: ${encodeDnsMessage(message).length}`,
@@ -524,6 +283,7 @@ const STREAM_FAILURE_TEXT: Readonly<Record<'refused' | 'alpn' | 'tls', string>> 
 };
 
 interface Exchange {
+  readonly server: string;
   readonly bareFailure: boolean;
   readonly message: DnsMessage | null;
   readonly startedAt: number;
@@ -541,6 +301,7 @@ function withCookieOption(options: DnsQueryOptions, cookie: Uint8Array | null): 
 }
 
 async function exchangeWith(invocation: DigInvocation, query: DnsQueryFn, options: DnsQueryOptions, clientCookie: Uint8Array | null): Promise<Exchange> {
+  let { server } = invocation;
   let message: DnsMessage | null = null;
   let startedAt = PathClock.now();
   const communications: string[] = [];
@@ -552,40 +313,42 @@ async function exchangeWith(invocation: DigInvocation, query: DnsQueryFn, option
     ...options,
     onTransportFailure: () => {
       refused = true;
-      communications.push(`;; communications error to ${invocation.server}#${digPort(invocation)}: connection refused`);
+      communications.push(`;; communications error to ${server}#${digPort(invocation)}: connection refused`);
     },
     onTlsVerifyFailure: (text) => { tlsFailure = text; },
     onStreamFailure: (failure) => {
       answeredWithError = true;
-      const where = `${invocation.server}#${digPort(invocation)}`;
+      const where = `${server}#${digPort(invocation)}`;
       if (failure === 'eof') {
         communications.push(`;; communications error to ${where}: end of file`);
         return;
       }
       bareFailure = true;
       communications.push(
-        `;; Connection to ${where}(${invocation.server}) for ${invocation.domain} failed: ${STREAM_FAILURE_TEXT[failure]}.`,
+        `;; Connection to ${where}(${server}) for ${invocation.domain} failed: ${STREAM_FAILURE_TEXT[failure]}.`,
         DIG_NO_SERVERS,
       );
     },
     onHttpFailure: () => {
       answeredWithError = true;
-      communications.push(`;; communications error to ${invocation.server}#${digPort(invocation)}: failure`);
+      communications.push(`;; communications error to ${server}#${digPort(invocation)}: failure`);
     },
   };
-  for (let attempt = 0; attempt < Math.max(1, invocation.tries); attempt++) {
+  const rotation = [...Array<string>(Math.max(1, invocation.tries)).fill(invocation.server), ...invocation.otherServers];
+  for (const candidate of rotation) {
+    server = candidate;
     startedAt = PathClock.now();
     refused = false;
     answeredWithError = false;
     message = await query(
-      invocation.server, invocation.domain, invocation.qtype,
+      server, invocation.domain, invocation.qtype,
       invocation.timeoutSeconds * 1000, attemptOptions,
     );
     if (message || tlsFailure !== null) break;
-    if (!refused && !answeredWithError) communications.push(`;; communications error to ${invocation.server}#${digPort(invocation)}: timed out`);
+    if (!refused && !answeredWithError) communications.push(`;; communications error to ${server}#${digPort(invocation)}: timed out`);
   }
   const preamble: string[] = [];
-  if (!message) return { message, startedAt, communications, retriedOverTcp: false, tlsFailure, bareFailure, preamble, cookie: null };
+  if (!message) return { server, message, startedAt, communications, retriedOverTcp: false, tlsFailure, bareFailure, preamble, cookie: null };
 
   let sent = clientCookie;
   let reading: CookieReading | null = null;
@@ -602,8 +365,8 @@ async function exchangeWith(invocation: DigInvocation, query: DnsQueryFn, option
     mode = withCookieOption({ ...mode, tcp: mode.tcp || seenBadCookie }, sent);
     seenBadCookie = true;
     startedAt = PathClock.now();
-    const retried = await query(invocation.server, invocation.domain, invocation.qtype, invocation.timeoutSeconds * 1000, mode);
-    if (retried === null) return { message: null, startedAt, communications, retriedOverTcp: false, tlsFailure, bareFailure, preamble, cookie: null };
+    const retried = await query(server, invocation.domain, invocation.qtype, invocation.timeoutSeconds * 1000, mode);
+    if (retried === null) return { server, message: null, startedAt, communications, retriedOverTcp: false, tlsFailure, bareFailure, preamble, cookie: null };
     message = retried;
   }
 
@@ -611,7 +374,7 @@ async function exchangeWith(invocation: DigInvocation, query: DnsQueryFn, option
   if (message.flags.tc && !options.tcp && !options.tls && !options.https && !invocation.ignoreTruncation) {
     const tcpOptions = withCookieOption({ ...options, tcp: true }, reading?.nextCookie ?? sent);
     const tcpMessage = await query(
-      invocation.server, invocation.domain, invocation.qtype,
+      server, invocation.domain, invocation.qtype,
       invocation.timeoutSeconds * 1000, tcpOptions,
     );
     if (tcpMessage) {
@@ -624,10 +387,11 @@ async function exchangeWith(invocation: DigInvocation, query: DnsQueryFn, option
       }
     }
   }
-  return { message, startedAt, communications, retriedOverTcp, tlsFailure, bareFailure, preamble, cookie: reading };
+  return { server, message, startedAt, communications, retriedOverTcp, tlsFailure, bareFailure, preamble, cookie: reading };
 }
 
 const COOKIE_DATA_LIMIT = 80;
+const EXIT_BAD_COOKIE = 10;
 
 function cookieFailure(setting: DigCookieSetting): string | null {
   if (!setting.send || setting.hex === null) return null;
@@ -635,26 +399,29 @@ function cookieFailure(setting: DigCookieSetting): string | null {
   return parseCookieHex(setting.hex) === null ? 'dig: isc_hex_decodestring: bad hex encoding' : null;
 }
 
+interface DigReply { readonly text: string; readonly exitCode: number }
+const answered = (text: string): DigReply => ({ text, exitCode: 0 });
+const unanswered = (text: string): DigReply => ({ text, exitCode: EXIT_NO_REPLY });
+
 async function executeSingleQuery(
   invocation: DigInvocation, query: DnsQueryFn, searchList: ResolvConfOptions, tls: DigTlsContext, processCookie: Uint8Array,
-): Promise<string> {
-  if (!invocation.server || !isIpLiteral(invocation.server)) {
-    return noServersLine(invocation);
-  }
+): Promise<DigReply> {
+  if (!invocation.server || !isIpLiteral(invocation.server)) return unanswered(noServersLine(invocation));
 
   if (invocation.trace) {
-    return traceOutput(invocation, query);
+    const printed = await traceOutput(invocation, query);
+    return printed.endsWith('no servers could be reached') ? unanswered(printed) : answered(printed);
   }
 
-  if ((invocation.tlsCertFile === null) !== (invocation.tlsKeyFile === null)) return TLS_IDENTITY_INCOMPLETE;
+  if ((invocation.tlsCertFile === null) !== (invocation.tlsKeyFile === null)) return unanswered(TLS_IDENTITY_INCOMPLETE);
   const authentication = tlsAuthentication(invocation, tls);
-  if (authentication === 'context') return TLS_CONTEXT_FAILURE;
+  if (authentication === 'context') return unanswered(TLS_CONTEXT_FAILURE);
   const identity = tlsClientIdentity(invocation, tls);
-  if (identity === 'context') return TLS_CONTEXT_FAILURE;
+  if (identity === 'context') return unanswered(TLS_CONTEXT_FAILURE);
 
   const failedCookie = cookieFailure(invocation.cookie);
-  if (failedCookie !== null) return failedCookie;
-  const clientCookie = invocation.cookie.send && !invocation.noEdns
+  if (failedCookie !== null) throw new DigExit(EXIT_BAD_COOKIE, failedCookie);
+  const clientCookie = invocation.cookie.send && invocation.edns
     ? (invocation.cookie.hex === null ? processCookie : parseCookieHex(invocation.cookie.hex))
     : null;
   const options: DnsQueryOptions = {
@@ -666,7 +433,7 @@ async function executeSingleQuery(
     ...(identity === null ? {} : { tlsClientIdentity: identity }),
     dnssecOk: invocation.dnssec,
     ...(invocation.keepalive || invocation.nsid || clientCookie !== null ? { ednsOptions: [...(invocation.nsid ? [nsidOption()] : []), ...(clientCookie !== null ? [cookieOption(clientCookie)] : []), ...(invocation.keepalive ? [tcpKeepaliveOption()] : [])] } : {}),
-    udpPayloadSize: invocation.bufsize ?? (invocation.dnssec ? 4096 : invocation.noEdns ? undefined : DEFAULT_EDNS_BUFFER),
+    udpPayloadSize: invocation.bufsize ?? (invocation.dnssec ? 4096 : !invocation.edns ? undefined : DEFAULT_EDNS_BUFFER),
     port: invocation.port ?? undefined,
     qclass: invocation.qclass,
   };
@@ -677,19 +444,20 @@ async function executeSingleQuery(
     asked = { ...invocation, domain: candidates[index] };
     exchange = await exchangeWith(asked, query, options, clientCookie);
   }
+  asked = { ...asked, server: exchange.server };
   const { startedAt, retriedOverTcp } = exchange;
   const message = exchange.message;
   if (!message && exchange.tlsFailure !== null) {
-    return `;; TLS peer certificate verification for ${asked.server}#${digPort(asked)} failed: ${exchange.tlsFailure}`;
+    return unanswered(`;; TLS peer certificate verification for ${asked.server}#${digPort(asked)} failed: ${exchange.tlsFailure}`);
   }
-  if (!message && exchange.bareFailure) return exchange.communications.join('\n');
-  if (!message) return noServersLine(asked, exchange.communications);
+  if (!message) return unanswered(exchange.bareFailure ? exchange.communications.join('\n') : noServersLine(asked, exchange.communications));
   if (asked.qtype === 'AXFR' || asked.qtype === 'IXFR') {
-    return transferOutput(asked, message, PathClock.now() - startedAt);
+    const printed = transferOutput(asked, message, PathClock.now() - startedAt);
+    return printed.endsWith('; Transfer failed.') ? unanswered(printed) : answered(printed);
   }
-  if (asked.short) return asked.display.answer ? shortOutput(message.answers) : '';
+  if (asked.short) return answered([...exchange.communications, asked.display.answer ? shortOutput(message.answers) : ''].filter(Boolean).join('\n'));
   const printed = fullOutput(retriedOverTcp ? { ...asked, tcp: true } : asked, message, PathClock.now() - startedAt, exchange.cookie);
-  return [...exchange.preamble, printed].join('\n');
+  return answered([...exchange.communications, ...exchange.preamble, printed].join('\n'));
 }
 
 export interface DigTlsContext {
@@ -726,51 +494,84 @@ function tlsAuthentication(
   return { anchors, serverName: invocation.tlsHostname ?? invocation.serverName ?? invocation.server };
 }
 
-/** Reads a `dig -f <file>` batch file: one query per non-empty, non-comment line. */
-function batchLines(content: string): string[] {
-  return content.split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0 && !line.startsWith(';'));
+export interface DigResult {
+  readonly output: string;
+  readonly stderr: string;
+  readonly exitCode: number;
 }
 
-export async function executeDig(
-  args: string[],
-  query: DnsQueryFn,
-  resolverIP?: string,
-  readFile?: (path: string) => string | null,
-  systemAnchors?: () => readonly X509Certificate[],
-  resolveServer?: (name: string) => Promise<string | null>,
-  processCookie: Uint8Array = systemRandom(CLIENT_COOKIE_LENGTH),
-): Promise<string> {
-  const fIndex = args.findIndex((a) => a === '-f');
-  if (fIndex !== -1 && args[fIndex + 1] !== undefined) {
-    const path = args[fIndex + 1];
-    if (!readFile) return `dig: batch mode (-f) is not supported here`;
-    const content = readFile(path);
-    if (content === null) return `dig: couldn't open ${path}: No such file or directory`;
+export interface DigHost {
+  readonly query: DnsQueryFn;
+  readonly families?: AddressFamilies;
+  readonly readFile?: (path: string) => string | null;
+  readonly systemAnchors?: () => readonly X509Certificate[];
+  readonly resolveServer?: (name: string) => Promise<string | null>;
+  readonly processCookie?: Uint8Array;
+}
 
-    const globalArgs = [...args.slice(0, fIndex), ...args.slice(fIndex + 2)];
-    const outputs: string[] = [];
-    for (const line of batchLines(content)) {
-      outputs.push(await executeDig([...globalArgs, ...line.split(/\s+/)], query, resolverIP, readFile, systemAnchors, resolveServer, processCookie));
-    }
-    return outputs.join('\n');
+async function reachableServer(lookup: DigLookup, transport: DigSession['transport'], host: DigHost, nameservers: readonly string[]): Promise<{ server: string; serverName?: string; otherServers: readonly string[] }> {
+  const { server, serverGiven } = lookup;
+  const usable = (address: string): boolean => transport === null || address.includes(':') === (transport === 6);
+  const families = host.families ?? { ipv4: true, ipv6: true };
+  if (!serverGiven) {
+    const [first, ...otherServers] = nameserversToAsk(nameservers, { ipv4: transport !== 6 && families.ipv4, ipv6: transport !== 4 && families.ipv6 });
+    return { server: first, otherServers };
   }
+  if (server !== '' && isIpLiteral(server) && usable(server)) return { server, otherServers: [] };
+  const address = server === '' || isIpLiteral(server) ? null : await host.resolveServer?.(server) ?? null;
+  if (address === null || !usable(address)) throw digFatal(`couldn't get address for '${server}': not found`);
+  return { server: address, serverName: server, otherServers: [] };
+}
 
-  const invocations = parseDigInvocations(args, resolverIP);
-  const searchList = parseResolvConf(readFile?.('/etc/resolv.conf') ?? '');
-  const outputs: string[] = [];
-  for (const original of invocations) {
-    let invocation = original;
-    if (original.serverGiven && original.server !== '' && !isIpLiteral(original.server) && resolveServer !== undefined) {
-      const address = await resolveServer(original.server);
-      if (address === null) {
-        outputs.push(`dig: couldn't get address for '${original.server}': not found`);
-        break;
-      }
-      invocation = { ...original, server: address, serverName: original.server };
-    }
-    outputs.push(await executeSingleQuery(invocation, query, searchList, { readFile, systemAnchors }, processCookie));
+async function runCommandLine(args: readonly string[], shown: readonly string[], host: DigHost, cookie: Uint8Array, stderr: string[], out: string[], batched: boolean): Promise<number> {
+  const { session, lookups, warnings } = parseDigCommandLine(args, '');
+  stderr.push(...warnings);
+  if (session.batchFile !== null && !batched) return runBatch(args, session.batchFile, host, cookie, stderr, out);
+  const configured = parseResolvConf(host.readFile?.('/etc/resolv.conf') ?? '');
+  const searchList = {
+    ...configured,
+    ...(session.searchDomain === null ? {} : { search: [session.searchDomain] }),
+    ...(session.ndots === null ? {} : { ndots: session.ndots }),
+  };
+  const targets = [];
+  for (const lookup of lookups) targets.push(await reachableServer(lookup, session.transport, host, configured.nameservers));
+  let exitCode = 0;
+  for (const [index, lookup] of lookups.entries()) {
+    const reply = await executeSingleQuery({
+      ...lookup, ...targets[index], qtype: lookup.qtype ?? 'A', qclass: lookup.qclass ?? DnsClass.IN, tcp: usesStream(lookup),
+      short: session.short, printsCommand: session.printsCommand, greets: index === 0, search: session.searches || session.searchDomain !== null,
+      port: session.port, timeoutSeconds: session.timeoutSeconds, typedArguments: shown.map((word) => ` ${word}`).join(''),
+    }, host.query, searchList, { readFile: host.readFile, systemAnchors: host.systemAnchors }, cookie);
+    out.push(reply.text);
+    exitCode = Math.max(exitCode, reply.exitCode);
   }
-  return outputs.join('\n');
+  return exitCode;
+}
+
+async function runBatch(args: readonly string[], file: string, host: DigHost, cookie: Uint8Array, stderr: string[], out: string[]): Promise<number> {
+  const content = host.readFile?.(file) ?? null;
+  if (content === null) {
+    stderr.push(`${file}: No such file or directory`, "dig: couldn't open specified batch file");
+    return EXIT_BATCH_UNREADABLE;
+  }
+  let exitCode = 0;
+  for (const line of content.split('\n').filter((text) => text.trim() !== '' && !/^[#;\r]/.test(text))) {
+    const words = line.trim().split(/\s+/);
+    exitCode = Math.max(exitCode, await runCommandLine([...args, ...words], [...args, ...words], host, cookie, stderr, out, true));
+  }
+  return exitCode;
+}
+
+export async function executeDig(args: readonly string[], host: DigHost): Promise<DigResult> {
+  const stderr: string[] = [];
+  const out: string[] = [];
+  const settled = (exitCode: number): DigResult => ({ output: out.join('\n'), stderr: stderr.join('\n'), exitCode });
+  try {
+    return settled(await runCommandLine(args, args, host, host.processCookie ?? systemRandom(CLIENT_COOKIE_LENGTH), stderr, out, false));
+  } catch (error) {
+    if (!(error instanceof DigExit)) throw error;
+    if (error.stdout !== '') out.push(error.stdout);
+    if (error.stderr !== '') stderr.push(error.stderr);
+    return settled(error.exitCode);
+  }
 }

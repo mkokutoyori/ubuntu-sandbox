@@ -21,6 +21,7 @@ export interface HostEntry {
 }
 
 const GAI_NO_NAME = 'Name or service not known';
+export const GAI_WRONG_FAMILY = 'Address family for hostname not supported';
 const GAI_AGAIN = 'Temporary failure in name resolution';
 const HOST_NOT_FOUND = 'Unknown host';
 const HOST_TRY_AGAIN = 'Host name lookup failure';

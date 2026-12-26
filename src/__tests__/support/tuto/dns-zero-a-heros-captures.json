@@ -1618,7 +1618,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53 & sleep 1; dig @203.0.113.10 many.banquehorizon.com +noedns +norecurse +noall +comments; sleep 1; sudo pkill tcpdump; sleep 1",
-    "output": "[1] 42\ntcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes\n;; Truncated, retrying in TCP mode.\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 182\n;; flags: qr aa; QUERY: 1, ANSWER: 60, AUTHORITY: 2, ADDITIONAL: 2\n11 packets captured\n11 packets received by filter\n0 packets dropped by kernel\n[1]+  Done                    sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53"
+    "output": "[1] 42\ntcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes\n;; Truncated, retrying in TCP mode.\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 182\n;; flags: qr aa; QUERY: 1, ANSWER: 60, AUTHORITY: 2, ADDITIONAL: 2\n\n11 packets captured\n11 packets received by filter\n0 packets dropped by kernel\n[1]+  Done                    sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53"
    },
    {
     "id": "f1.read",

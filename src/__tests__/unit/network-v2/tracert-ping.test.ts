@@ -1971,7 +1971,7 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
     it('251. should restrict flood ping option on Linux to root user (-f)', async () => {
       const pc = new LinuxPC('PC', 0, 0);
       const output = await pc.executeCommand('ping -f 127.0.0.1');
-      expect(output).toContain('ping: cannot flood; minimal interval allowed for user is 2ms');
+      expect(output).toContain('ping: cannot flood, minimal interval for user must be >= 2 ms, use -i 0.002 (or higher)');
     });
 
     it('252. lets a user go down to -i 0.1: iputils 20221126 only refuses under 2 ms', async () => {

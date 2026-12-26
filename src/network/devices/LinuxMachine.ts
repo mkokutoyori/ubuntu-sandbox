@@ -75,7 +75,7 @@ import { readSshdConfig } from '../protocols/ssh/server/SshdConfigText';
 import { tracerouteHostOf, type TracerouteHost } from './linux/commands/net/Traceroute';
 import { pingHostOf, type PingHost, type PingTiming } from './linux/commands/net/Ping';
 import { arpingHostOf, type ArpingHost } from './linux/commands/net/Arping';
-import { EndHost, ARP_MCAST_SOLICIT, ARP_RETRANS_TIME_MS, type PingResult, type ARPEntry, type HostRouteEntry, type HostPolicyRule, type TraceProbeMethod, type TraceSocketOptions, type EchoOptions, type Echo6Options, type EchoRoute, type TcpExchangeSocketOptions, type RouterAdvertisementAcceptance, type DnsExchange, type UdpDelivery, type SealedDatagram, type OpenedDatagram } from './EndHost';
+import { EndHost, ARP_MCAST_SOLICIT, ARP_RETRANS_TIME_MS, type PingResult, type ARPEntry, type HostRouteEntry, type RouteRemovalFilter, type HostPolicyRule, type TraceProbeMethod, type TraceSocketOptions, type EchoOptions, type Echo6Options, type EchoRoute, type TcpExchangeSocketOptions, type RouterAdvertisementAcceptance, type DnsExchange, type UdpDelivery, type SealedDatagram, type OpenedDatagram } from './EndHost';
 import { classifyIpv4Destination } from '@/network/layers/internet/InternetLayer';
 import { LacpAgent } from '@/network/lacp/LacpAgent';
 import { selectBundleMember } from '@/network/lacp/loadBalance';
@@ -4710,7 +4710,7 @@ export abstract class LinuxMachine extends EndHost
       linkOps: {
         addDummy: (name: string) => this.addDummyInterface(name),
       addBond: (name: string) => this.addBondInterface(name),
-        enslave: (bond: string, iface: string) => this.enslaveToBond(bond, iface),
+        enslave: (bond: string, iface: string) => this.enslaveIdleDevice(bond, iface),
         release: (iface: string) => {
           const b = this.bondOwning(iface);
           return b ? this.releaseFromBond(b, iface) : '';
@@ -4721,6 +4721,7 @@ export abstract class LinuxMachine extends EndHost
         addVlan: (name: string, parent: string, vid: number, mvrp?: boolean) => this.addVlanSubInterface(name, parent, vid, mvrp),
         addWireguard: (name: string) => this.addWireguardInterface(name),
         deleteLink: (name: string) => this.deleteVirtualInterface(name),
+        kindOf: (name: string) => this.netdevOf(name)?.kind ?? null,
       },
       netns: {
         add: (name: string) => this.addNetNamespace(name),
@@ -4861,15 +4862,22 @@ export abstract class LinuxMachine extends EndHost
     return null;
   }
 
+  private enslaveIdleDevice(bondName: string, iface: string): string {
+    const bond = this.bonds.get(bondName);
+    if (bond !== undefined && !bond.slaves.includes(iface) && this.ports.get(iface)?.getIsUp()) {
+      return 'Error: Device can not be enslaved while up.';
+    }
+    if (bond !== undefined) this.setAdminState(iface, true);
+    return this.enslaveToBond(bondName, iface);
+  }
+
   enslaveToBond(bondName: string, iface: string): string {
     const bond = this.bonds.get(bondName);
-    if (!bond) return `Error: argument "${bondName}" is wrong: Not a valid bond`;
+    if (!bond) return 'RTNETLINK answers: Operation not supported';
     if (!this.ports.has(iface)) return `Cannot find device "${iface}"`;
-    if (bond.slaves.includes(iface)) {
-      return `Error: argument "${iface}" is wrong: Device already enslaved`;
-    }
+    if (bond.slaves.includes(iface)) return '';
     const deja = this.bondOwning(iface);
-    if (deja) return `Error: argument "${iface}" is wrong: Device already enslaved`;
+    if (deja) this.releaseFromBond(deja, iface);
     const maitre = this.ports.get(bondName)!;
     const esclave = this.ports.get(iface)!;
     if (bond.slaves.length === 0) maitre.setMAC(esclave.getMAC());
@@ -5111,7 +5119,7 @@ export abstract class LinuxMachine extends EndHost
   private deleteVirtualInterface(name: string): string {
     if (!this.virtualInterfaces.has(name)) {
       return this.ports.has(name)
-        ? `RTNETLINK answers: Operation not permitted`
+        ? 'RTNETLINK answers: Operation not supported'
         : `Cannot find device "${name}"`;
     }
     const vlan = this.getVlanSubInterface(name);
@@ -5131,7 +5139,7 @@ export abstract class LinuxMachine extends EndHost
 
   private addNetNamespace(name: string): string {
     if (this.netNamespaces.has(name)) {
-      return `Cannot create namespace file "/var/run/netns/${name}": File exists`;
+      return `Cannot create namespace file "/run/netns/${name}": File exists`;
     }
     this.netNamespaces.set(name, { routingTable: [], arpTable: new Map(), defaultGateway: null });
     return '';
@@ -5139,7 +5147,7 @@ export abstract class LinuxMachine extends EndHost
 
   private deleteNetNamespace(name: string): string {
     if (!this.netNamespaces.has(name)) {
-      return `Cannot remove namespace file "/var/run/netns/${name}": No such file or directory`;
+      return `Cannot remove namespace file "/run/netns/${name}": No such file or directory`;
     }
     this.netNamespaces.delete(name);
     return '';
@@ -5972,11 +5980,11 @@ export abstract class LinuxMachine extends EndHost
       removeRoute: (
         network: IPAddress,
         mask: SubnetMask,
-        filter?: { nextHop?: IPAddress | null; metric?: number },
+        filter?: RouteRemovalFilter,
       ): boolean => {
         return this.removeRoute(network, mask, filter);
       },
-      gatewayReachable: (gw: IPAddress): boolean => this.gatewayReachable(gw),
+      gatewayReachable: (gw: IPAddress, iface?: string): boolean => this.gatewayReachable(gw, iface),
       setDefaultGateway: (gw: IPAddress): void => {
         this.setDefaultGateway(gw);
       },
@@ -5988,7 +5996,7 @@ export abstract class LinuxMachine extends EndHost
       },
       addDefaultRouteEntry: (gw: IPAddress, metric: number, mode: 'add' | 'append' | 'replace'): boolean =>
         this.addDefaultRouteEntry(gw, metric, mode),
-      removeDefaultRouteEntry: (filter: { nextHop?: IPAddress; metric?: number }): boolean =>
+      removeDefaultRouteEntry: (filter: RouteRemovalFilter): boolean =>
         this.removeDefaultRouteEntry(filter),
       getRoutingTableFor: (tableId: number): HostRouteEntry[] => {
         return this.getRoutingTableFor(tableId);
@@ -5996,7 +6004,7 @@ export abstract class LinuxMachine extends EndHost
       addStaticRouteToTable: (tableId: number, network: IPAddress, mask: SubnetMask, gw: IPAddress, metric?: number): boolean => {
         return this.addStaticRouteToTable(tableId, network, mask, gw, metric ?? 100);
       },
-      stampRouteProtocol: (tableId, network, mask, protocol) => { this.stampRouteProtocol(tableId, network, mask, protocol); },
+      stampRoute: (tableId, network, mask, attributes) => { this.stampRoute(tableId, network, mask, attributes); },
       addDeviceRouteToTable: (tableId: number, network: IPAddress, mask: SubnetMask, iface: string, metric?: number): boolean => {
         return this.addDeviceRouteToTable(tableId, network, mask, iface, metric ?? 0);
       },
@@ -6004,7 +6012,7 @@ export abstract class LinuxMachine extends EndHost
         tableId: number,
         network: IPAddress,
         mask: SubnetMask,
-        filter?: { nextHop?: IPAddress | null; metric?: number },
+        filter?: RouteRemovalFilter,
       ): boolean => {
         return this.removeRouteFromTable(tableId, network, mask, filter);
       },

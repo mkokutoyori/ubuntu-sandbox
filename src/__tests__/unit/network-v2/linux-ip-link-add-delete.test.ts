@@ -46,7 +46,7 @@ describe('ip link add/delete: dummy, veth, vlan (PRD-ip.md P5)', () => {
   it('ip link delete refuses to remove a real, profile-provisioned NIC', async () => {
     const pc = new LinuxPC('PC1', 0, 0);
     const output = await pc.executeCommand('sudo ip link delete eth0');
-    expect(output).toContain('RTNETLINK answers: Operation not permitted');
+    expect(output).toBe('RTNETLINK answers: Operation not supported');
     const show = await pc.executeCommand('ip link show eth0');
     expect(show).toContain('eth0');
   });
@@ -89,12 +89,13 @@ describe('ip link add/delete: dummy, veth, vlan (PRD-ip.md P5)', () => {
   it('ip link add vlan without "link DEV" fails with a real usage error', async () => {
     const pc = new LinuxPC('PC1', 0, 0);
     const output = await pc.executeCommand('sudo ip link add name eth0.100 type vlan id 100');
-    expect(output).toContain('vlan requires "link DEV"');
+    expect(output).toBe('Error: 8021q: link not specified.');
   });
 
-  it('ip link add veth without "peer name" fails with a real usage error', async () => {
+  it('ip link add veth without a peer names the other end itself, as the driver does', async () => {
     const pc = new LinuxPC('PC1', 0, 0);
     const output = await pc.executeCommand('sudo ip link add veth0 type veth');
-    expect(output).toContain('veth requires "peer name');
+    expect(output).toBe('');
+    expect(await pc.executeCommand('ip link show veth1')).toContain('veth1');
   });
 });

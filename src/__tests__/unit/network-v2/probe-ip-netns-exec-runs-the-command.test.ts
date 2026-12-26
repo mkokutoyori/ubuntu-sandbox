@@ -66,7 +66,7 @@ describe('sudo ip netns exec runs the command inside the namespace', () => {
 
   it('exec is reached by abbreviation, as matches() resolves it', async () => {
     const pc = await machineWithNamespace();
-    expect(await pc.executeCommand('ip netns e ns1 echo hi')).toBe('hi');
+    expect(await pc.executeCommand('sudo ip netns e ns1 echo hi')).toBe('hi');
   });
 
   it('an unknown namespace is refused on stderr with status 255', async () => {
@@ -82,17 +82,17 @@ describe('sudo ip netns exec runs the command inside the namespace', () => {
 
   it('exec without a command', async () => {
     const pc = await machineWithNamespace();
-    expect(await pc.executeCommand('sudo ip netns exec ns1; echo rc=$?')).toBe('No command specified\nrc=255');
+    expect(await pc.executeCommand('sudo ip netns exec ns1; echo rc=$?')).toBe('No command specified\nrc=1');
   });
 
   it('exec without a namespace', async () => {
     const pc = await machineWithNamespace();
-    expect(await pc.executeCommand('sudo ip netns exec; echo rc=$?')).toBe('No netns name specified\nrc=255');
+    expect(await pc.executeCommand('sudo ip netns exec; echo rc=$?')).toBe('No netns name specified\nrc=1');
   });
 
   it('add without a name', async () => {
     const pc = await machineWithNamespace();
-    expect(await pc.executeCommand('sudo ip netns add; echo rc=$?')).toBe('No netns name specified\nrc=255');
+    expect(await pc.executeCommand('sudo ip netns add; echo rc=$?')).toBe('No netns name specified\nrc=1');
   });
 
   it('a name holding a slash is invalid', async () => {
@@ -100,9 +100,9 @@ describe('sudo ip netns exec runs the command inside the namespace', () => {
     expect(await pc.executeCommand('sudo ip netns add a/b; echo rc=$?')).toBe('Invalid netns name "a/b"\nrc=255');
   });
 
-  it('adding an existing namespace fails with status 255', async () => {
+  it('adding an existing namespace fails with status 1', async () => {
     const pc = await machineWithNamespace();
-    expect(await pc.executeCommand('sudo ip netns add ns1; echo rc=$?')).toBe('Cannot create namespace file "/var/run/netns/ns1": File exists\nrc=255');
+    expect(await pc.executeCommand('sudo ip netns add ns1; echo rc=$?')).toBe('Cannot create namespace file "/run/netns/ns1": File exists\nrc=1');
   });
 
   it('help prints the usage of ipnetns.c and exits 255', async () => {

@@ -8,8 +8,9 @@
 
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
-import { executeNslookup } from './NslookupRunner';
-import { readResolverIP } from './resolverIP';
+import { parseResolvConf } from '../../nss/ResolvConf';
+import { executeNslookup, type BindNslookupHost } from './BindNslookup';
+import { addressFamilies } from './host/LinuxHostPort';
 
 export const nslookupCommand: LinuxCommand = {
   name: 'nslookup',
@@ -25,7 +26,19 @@ export const nslookupCommand: LinuxCommand = {
     '  name          The domain name to look up.\n' +
     '  server        The DNS server to query.',
 
-  run(ctx: LinuxCommandContext, args: string[]): Promise<string> {
-    return executeNslookup(args, (s, n, t, ms) => ctx.net.queryDns(s, n, t, ms), readResolverIP(ctx.executor));
+  readsStdin: true,
+  async run(ctx: LinuxCommandContext, args: string[], stdin?: string): Promise<string> {
+    const { output, stderr } = await executeNslookup(args, nslookupHost(ctx), stdin);
+    return [stderr, output].filter(Boolean).join('\n');
   },
+  runWithStatus: (ctx: LinuxCommandContext, args: string[], stdin?: string) => executeNslookup(args, nslookupHost(ctx), stdin),
 };
+
+export function nslookupHost(ctx: Pick<LinuxCommandContext, 'net' | 'executor'>): BindNslookupHost {
+  const { nameservers, search, ndots } = parseResolvConf(ctx.executor.readFile('/etc/resolv.conf') ?? '');
+  return {
+    query: (server, name, type, timeoutMs, options) => ctx.net.queryDns(server, name, type, timeoutMs, options),
+    nameservers, families: addressFamilies(ctx.net), search, ndots,
+    resolveServer: async (name) => (await ctx.net.resolveHostname(name))?.toString() ?? null,
+  };
+}

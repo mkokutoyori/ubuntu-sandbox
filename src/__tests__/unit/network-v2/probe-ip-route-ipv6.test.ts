@@ -92,9 +92,9 @@ describe('ip route et IPv6', () => {
     const { a } = await poste();
 
     expect(await a.executeCommand('sudo ip route add default via 2001:db8:1::zz'))
-      .toContain('is not a valid IPv6 address.');
+      .toBe('Error: any valid address is expected rather than "2001:db8:1::zz".');
     expect(await a.executeCommand('sudo ip -6 route add zorglub via 2001:db8:1::1'))
-      .toContain('is not a valid IPv6 prefix.');
+      .toBe('Error: inet6 prefix is expected rather than "zorglub".');
     expect(await a.executeCommand('ip -6 route show')).not.toContain('default');
   });
 
