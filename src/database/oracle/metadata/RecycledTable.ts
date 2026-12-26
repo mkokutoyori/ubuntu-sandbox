@@ -15,6 +15,35 @@ export interface RestoredTable {
   readonly triggers: readonly TriggerMeta[];
 }
 
+export interface RecycledTable {
+  readonly owner: string;
+  readonly name: string;
+  readonly meta: TableMeta;
+  readonly constraintNames: ReadonlyMap<ConstraintMeta, string>;
+  readonly backingIndexNames: ReadonlyMap<ConstraintMeta, string>;
+}
+
+function recycledName(table: RecyclebinEntry, dependents: readonly RecyclebinEntry[], type: string, owner: string, name: string): string | undefined {
+  return dependents.find(entry => entry.parent === table.objectName && entry.type === type && entry.owner === owner && entry.originalName === name)?.objectName;
+}
+
+function backingIndexName(table: RecyclebinEntry, dependents: readonly RecyclebinEntry[], constraint: ConstraintMeta): string | undefined {
+  return recycledName(table, dependents, 'INDEX', constraint.indexOwner ?? table.owner, constraint.indexName ?? constraint.name);
+}
+
+export function recycledTablesOf(entries: readonly RecyclebinEntry[]): RecycledTable[] {
+  return entries.flatMap(entry => {
+    const meta = entry.type === 'TABLE' ? (entry.payload as Partial<RecycledTablePayload> | null | undefined)?.meta : undefined;
+    if (meta === undefined) return [];
+    const constraintNames = recycledConstraintNames(entry, meta);
+    const backingIndexNames = new Map([...constraintNames.keys()].flatMap(constraint => {
+      const name = backingIndexName(entry, entries, constraint);
+      return name === undefined ? [] : [[constraint, name] as const];
+    }));
+    return [{ owner: entry.owner, name: entry.objectName, meta, constraintNames, backingIndexNames }];
+  });
+}
+
 export function recycledConstraintNames(table: RecyclebinEntry, meta: TableMeta): Map<ConstraintMeta, string> {
   return new Map(meta.constraints
     .filter(constraint => constraint.type !== 'FOREIGN_KEY')
@@ -23,8 +52,7 @@ export function recycledConstraintNames(table: RecyclebinEntry, meta: TableMeta)
 
 export function restoreRecycledTable(table: RecyclebinEntry, dependents: readonly RecyclebinEntry[], restoredName: string): RestoredTable {
   const payload = table.payload as RecycledTablePayload;
-  const binName = (type: string, owner: string, name: string): string | undefined =>
-    dependents.find(entry => entry.parent === table.objectName && entry.type === type && entry.owner === owner && entry.originalName === name)?.objectName;
+  const binName = (type: string, owner: string, name: string): string | undefined => recycledName(table, dependents, type, owner, name);
   const constraintNames = recycledConstraintNames(table, payload.meta);
   const indexes = (payload.indexes ?? []).flatMap(index => {
     const owner = indexOwnerOf(index, table.owner);
@@ -32,7 +60,7 @@ export function restoreRecycledTable(table: RecyclebinEntry, dependents: readonl
     return name === undefined ? [] : [{ owner, index: { ...index, name, tableName: restoredName } }];
   });
   const constraints = [...constraintNames].map(([constraint, name]) => {
-    const backing = binName('INDEX', constraint.indexOwner ?? table.owner, constraint.indexName ?? constraint.name);
+    const backing = backingIndexName(table, dependents, constraint);
     return { ...constraint, name, ...(backing === undefined ? {} : { indexName: backing }) };
   });
   const triggers = (payload.triggers ?? []).map(trigger => ({

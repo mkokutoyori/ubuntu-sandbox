@@ -7085,7 +7085,6 @@ Measured in battery q122 (19.9): `xmlelement`, `xmlagg`, `extractvalue(xmltype(.
 - [oracle-object-types-runtime] Constructors in a SQL select list now work (`nt(1,2,3)` prints `NT(1, 2, 3)`, ORA-02315, ORA-01722, q275). Still missing: the object value header `OT(1,'X')(A, B)`, object columns (`create table t (o ot)`, header `O(A, B)`), attribute access `t.o.a` and `ot(1,'x').a` (ORA-00923/ORA-00904), `table(t.n)` on a column, UPDATE of an object column, and constructors in PL/SQL. Collection types of a scalar now work in PL/SQL and in TABLE(). Measured q160.
 - [oracle-number-precision-in-to-char] to_char(1/3) and PL/SQL concatenation of 1/3 print 16 digits here and 40 on 19c (`.3333333333333333333333333333333333333333`): NUMBER is a double. Measured q157.
 
-- **[oracle-recyclebin-contents]** Measured on 19c (q164): `drop table t` puts three kinds of objects in the recycle bin (the table, its indexes including the primary-key index, and the TRIGGERs on it); the simulator recycles the table and indexes only. `flashback table t to before drop` restores the indexes, constraints and triggers under `BIN$…==$0` names (the trigger INVALID), and leaves the dependent VIEW and SYNONYM INVALID; the simulator restores the original names and revalidates the view and synonym. Not closed: the restore path in `OracleExecutor` (FLASHBACK TABLE … BEFORE DROP and the DROP TABLE soft-drop) needs renamed-object bookkeeping in the catalog.
 
 
 

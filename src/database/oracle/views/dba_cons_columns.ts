@@ -5,7 +5,6 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
-import type { ConstraintMeta, TableMeta } from '../../engine/storage/BaseStorage';
 import { viewAsHolder } from '../storage/ConstraintHolders';
 
 registerView({
@@ -22,10 +21,10 @@ registerView({
         }
       }
     }
-    for (const dropped of (catalog as unknown as { recycledTables(): Array<{ owner: string; name: string; meta: TableMeta; constraintNames: Map<ConstraintMeta, string> }> }).recycledTables()) {
-      for (const c of dropped.meta.constraints) {
+    for (const dropped of catalog.recycledTables()) {
+      for (const [c, name] of dropped.constraintNames) {
         const positional = c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE' || c.type === 'FOREIGN_KEY';
-        c.columns.forEach((column, i) => rows.push([dropped.owner, dropped.constraintNames.get(c)!, dropped.name, column, positional ? i + 1 : null, null, null]));
+        c.columns.forEach((column, i) => rows.push([dropped.owner, name, dropped.name, column, positional ? i + 1 : null, null, null]));
       }
     }
     return queryResult(

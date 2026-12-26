@@ -1,5 +1,5 @@
 import { declaredNoneditionable } from './views/dba_source';
-import { recycledConstraintNames } from './metadata/RecycledTable';
+import { recycledTablesOf, type RecycledTable } from './metadata/RecycledTable';
 import { FIRST_CREATED_USER_ID_19C, RESERVED_USER_IDS_FROM, ADMINISTRATIVE_ACCOUNT_GRANTS_19C, MAINTAINED_ACCOUNTS_19C, MAINTAINED_ACCOUNTS_CREATED_19C, MAINTAINED_USER_IDS_19C } from './security/maintainedAccounts19c';
 import { captureFields } from './triggers/memento';
 import type { SystemTrigger } from './triggers/SystemTrigger';
@@ -1468,15 +1468,8 @@ export class OracleCatalog extends BaseCatalog {
     return this.sysPrivileges.some(grant => grant.grantee === grantee && grant.privilege === privilege);
   }
 
-  recycledTables(): Array<{ owner: string; name: string; meta: import('../engine/storage/BaseStorage').TableMeta; constraintNames: Map<import('../engine/storage/BaseStorage').ConstraintMeta, string> }> {
-    const tables: Array<{ owner: string; name: string; meta: import('../engine/storage/BaseStorage').TableMeta; constraintNames: Map<import('../engine/storage/BaseStorage').ConstraintMeta, string> }> = [];
-    for (const entry of this.recyclebin) {
-      const payload = entry.payload as { meta?: import('../engine/storage/BaseStorage').TableMeta } | null | undefined;
-      if (entry.type !== 'TABLE' || payload?.meta === undefined) continue;
-      const constraintNames = recycledConstraintNames(entry, payload.meta);
-      tables.push({ owner: entry.owner, name: entry.objectName, meta: payload.meta, constraintNames });
-    }
-    return tables;
+  recycledTables(): RecycledTable[] {
+    return recycledTablesOf(this.recyclebin);
   }
 
   // ── Supplemental log groups ──────────────────────────────────────
