@@ -1,0 +1,933 @@
+
+
+Directory created.
+
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+## 1 fields (a integer(4), b integer(4))
+
+Table altered.
+
+
+         A          B
+---------- ----------
+         1         -2
+
+Field Definitions for table ZN
+  Record format FIXED, record length 8
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               Integer (4)
+      Record position (+0, +4)
+      Trim whitespace same as SQL Loader
+    B                               Integer (4)
+      Record position (+0, +4)
+      Trim whitespace same as SQL Loader
+
+## 2 fields (a unsigned integer(4), b unsigned integer(4))
+
+Table altered.
+
+
+         A          B
+---------- ----------
+         1 4294967294
+
+Field Definitions for table ZN
+  Record format FIXED, record length 8
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               Unsigned integer (4)
+      Record position (+0, +4)
+      Trim whitespace same as SQL Loader
+    B                               Unsigned integer (4)
+      Record position (+0, +4)
+      Trim whitespace same as SQL Loader
+
+## 3 fields (a integer, b integer)
+
+Table altered.
+
+
+         A          B
+---------- ----------
+         1         -2
+
+Field Definitions for table ZN
+  Record format FIXED, record length 8
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               Integer (4)
+      Record position (+0, +4)
+      Trim whitespace same as SQL Loader
+    B                               Integer (4)
+      Record position (+0, +4)
+      Trim whitespace same as SQL Loader
+
+## 4 fields (a integer(8), b position(1:2) integer(2))
+
+Table altered.
+
+
+         A          B
+---------- ----------
+-8.590E+09          1
+
+Field Definitions for table ZN
+  Record format FIXED, record length 8
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               Integer (8)
+      Record position (+0, +8)
+      Trim whitespace same as SQL Loader
+    B                               Integer (2)
+      Record position (1, 2)
+      Trim whitespace same as SQL Loader
+
+## 5 fields (a integer(2), b integer(1))
+
+Table altered.
+
+
+         A          B
+---------- ----------
+         1         -1
+
+Field Definitions for table ZN
+  Record format FIXED, record length 8
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               Integer (2)
+      Record position (+0, +2)
+      Trim whitespace same as SQL Loader
+    B                               Integer (1)
+      Record position (+0, +1)
+      Trim whitespace same as SQL Loader
+
+## 6 fields (a unsigned integer(2), b unsigned integer(1))
+
+Table altered.
+
+
+         A          B
+---------- ----------
+         1        255
+
+Field Definitions for table ZN
+  Record format FIXED, record length 8
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               Unsigned integer (2)
+      Record position (+0, +2)
+      Trim whitespace same as SQL Loader
+    B                               Unsigned integer (1)
+      Record position (+0, +1)
+      Trim whitespace same as SQL Loader
+
+## 7 fields (a integer(4), b unsigned integer(4))
+
+Table altered.
+
+
+         A          B
+---------- ----------
+  16842751 2147483649
+
+Field Definitions for table ZN
+  Record format FIXED, record length 8
+  Data in file is in big endian format
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               Integer (4)
+      Record position (+0, +4)
+      Trim whitespace same as SQL Loader
+    B                               Unsigned integer (4)
+      Record position (+0, +4)
+      Trim whitespace same as SQL Loader
+
+## 8 fields (a integer(4), b integer(4))
+
+Table altered.
+
+
+         A          B
+---------- ----------
+         1         -2
+
+Field Definitions for table ZN
+  Record format FIXED, record length 8
+  Data in file is in little endian format
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               Integer (4)
+      Record position (+0, +4)
+      Trim whitespace same as SQL Loader
+    B                               Integer (4)
+      Record position (+0, +4)
+      Trim whitespace same as SQL Loader
+
+## 9 fields (a integer(3), b integer(4))
+
+Table altered.
+
+select * from zn
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00561: invalid length for binary integer field A
+
+
+sed: can't read /tmp/bff/l9.log: No such file or directory
+
+## 10 fields (a float, b binary_float)
+
+Table altered.
+
+
+         A          B
+---------- ----------
+       1.5         -2
+
+Field Definitions for table ZN
+  Record format FIXED, record length 8
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               Single precision real
+      Record position (+0, +4)
+      Trim whitespace same as SQL Loader
+    B                               ieee binary float (4)
+      Record position (+0, +4)
+      Trim whitespace same as SQL Loader
+
+## 11 fields (a float(4), b float(4))
+
+Table altered.
+
+select * from zn
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "(": expecting one of: "comma, convert_error, defaultif, lls, lls_compat, no, nullif, )"
+KUP-01007: at line 1 column 60
+
+
+sed: can't read /tmp/bff/l11.log: No such file or directory
+
+## 12 fields (a float, b binary_float)
+
+Table altered.
+
+
+         A          B
+---------- ----------
+         1          2
+
+Field Definitions for table ZN
+  Record format FIXED, record length 8
+  Data in file is in big endian format
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               Single precision real
+      Record position (+0, +4)
+      Trim whitespace same as SQL Loader
+    B                               ieee binary float (4)
+      Record position (+0, +4)
+      Trim whitespace same as SQL Loader
+
+## 13 fields (a double, b position(1:8) binary_double)
+
+Table altered.
+
+
+         A          B
+---------- ----------
+       1.5        1.5
+      -2.5       -2.5
+
+Field Definitions for table ZN
+  Record format FIXED, record length 8
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               Double precision real
+      Record position (+0, +8)
+      Trim whitespace same as SQL Loader
+    B                               ieee binary double (8)
+      Record position (1, 8)
+      Trim whitespace same as SQL Loader
+
+## 14 fields (a decimal(5,2), b position(1:3) decimal(5))
+
+Table altered.
+
+
+         A          B
+---------- ----------
+    123.49      12349
+     10.05       1005
+
+Field Definitions for table ZN
+  Record format FIXED, record length 3
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               Decimal (3, 2)
+      Record position (+0, +3)
+      Trim whitespace same as SQL Loader
+    B                               Decimal (3, 0)
+      Record position (1, 3)
+      Trim whitespace same as SQL Loader
+
+## 15 fields (a zoned(3,1), b position(1:3) zoned(3))
+
+Table altered.
+
+
+         A          B
+---------- ----------
+     -12.3       -123
+     -34.4       -344
+
+Field Definitions for table ZN
+  Record format FIXED, record length 3
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               Zoned (3, 1)
+      Record position (+0, +3)
+      Trim whitespace same as SQL Loader
+    B                               Zoned (3, 0)
+      Record position (1, 3)
+      Trim whitespace same as SQL Loader
+
+## 16 fields (a oracle_number, b integer(4))
+
+Table altered.
+
+
+no rows selected
+
+Field Definitions for table ZN
+  Record format FIXED, record length 8
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               Oracle number
+      Record position (+0, +22)
+      Trim whitespace same as SQL Loader
+    B                               Integer (4)
+      Record position (+0, +4)
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field A
+KUP-04025: field extends beyond end of record
+KUP-04101: record 1 rejected in file /tmp/bff/i.dat
+
+## 18 fields missing field values are null (a varchar(2,20), b char(2))
+
+Table altered.
+
+
+A                                        B
+---------------------------------------- ----------------------------------------
+hello                                    ~
+yo                                       ~
+~                                        ~
+
+Field Definitions for table ZT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               VARCHAR (2, 20)
+      Trim whitespace same as SQL Loader
+    B                               CHAR (2)
+      Trim whitespace same as SQL Loader
+
+## 19 fields missing field values are null (a varchar(3), b char(2))
+
+Table altered.
+
+
+A                                        B
+---------------------------------------- ----------------------------------------
+yo                                       ~
+~                                        ~
+
+Field Definitions for table ZT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               VARCHAR (2, 3)
+      Trim whitespace same as SQL Loader
+    B                               CHAR (2)
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field A
+KUP-04026: field too long for datatype
+KUP-04101: record 1 rejected in file /tmp/bff/w.dat
+
+## 20 fields missing field values are null (a varcharc(3,20), b char(2))
+
+Table altered.
+
+
+A                                        B
+---------------------------------------- ----------------------------------------
+hello                                    ~
+yo                                       ~
+~                                        ~
+
+Field Definitions for table ZT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               VARCHARC (3, 20)
+      Trim whitespace same as SQL Loader
+    B                               CHAR (2)
+      Trim whitespace same as SQL Loader
+
+## 21 fields missing field values are null (a varcharc(3,4), b char(2))
+
+Table altered.
+
+
+A                                        B
+---------------------------------------- ----------------------------------------
+yo                                       ~
+~                                        ~
+
+Field Definitions for table ZT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               VARCHARC (3, 4)
+      Trim whitespace same as SQL Loader
+    B                               CHAR (2)
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field A
+KUP-04026: field too long for datatype
+KUP-04101: record 1 rejected in file /tmp/bff/c.dat
+
+## 22 fields missing field values are null (a varcharc(20), b char(2))
+
+Table altered.
+
+
+no rows selected
+
+Field Definitions for table ZT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               VARCHARC (5, 20)
+      Trim whitespace same as SQL Loader
+    B                               CHAR (2)
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field A
+KUP-04028: conversion of character length to a number failed
+KUP-04029: numeric field overflowed
+KUP-04101: record 1 rejected in file /tmp/bff/c.dat
+KUP-04021: field formatting error for field A
+KUP-04028: conversion of character length to a number failed
+KUP-04029: numeric field overflowed
+KUP-04101: record 2 rejected in file /tmp/bff/c.dat
+KUP-04021: field formatting error for field A
+KUP-04025: field extends beyond end of record
+KUP-04101: record 3 rejected in file /tmp/bff/c.dat
+
+## 23 fields (a varraw(2,20), b varraw(2,20))
+
+Table altered.
+
+
+A                                        B
+---------------------------------------- ----------------------------------------
+4142                                     434445
+
+Field Definitions for table ZR
+  Record format FIXED, record length 9
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               VARRAW (2, 20)
+      Trim whitespace same as SQL Loader
+    B                               VARRAW (2, 20)
+      Trim whitespace same as SQL Loader
+
+## 24 fields (a varchar(2,20), b varchar(2,20))
+
+Table altered.
+
+
+no rows selected
+
+Field Definitions for table ZT
+  Record format FIXED, record length 9
+  Data in file is in big endian format
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               VARCHAR (2, 20)
+      Trim whitespace same as SQL Loader
+    B                               VARCHAR (2, 20)
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field B
+KUP-04026: field too long for datatype
+KUP-04101: record 1 rejected in file /tmp/bff/be.dat
+
+## 25 fields missing field values are null (a varrawc(3,20), b raw(2))
+
+Table altered.
+
+
+A                                        B
+---------------------------------------- ----------------------------------------
+68656C6C6F                               ~
+796F                                     ~
+~                                        ~
+
+Field Definitions for table ZR
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               VARRAWC (3, 20)
+      Trim whitespace same as SQL Loader
+    B                               Raw (2)
+      Record position (+0, +2)
+      Trim whitespace same as SQL Loader
+
+## 26 fields (a raw(2), b position(3:4) raw)
+
+Table altered.
+
+select * from zr
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-03002: end position (1) <= start position (3) for field: B
+
+
+
+## 27 fields (a raw, b raw(3))
+
+Table altered.
+
+
+A                                        B
+---------------------------------------- ----------------------------------------
+41                                       420102
+43                                       440304
+
+Field Definitions for table ZR
+  Record format FIXED, record length 4
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               Raw (1)
+      Record position (+0, +1)
+      Trim whitespace same as SQL Loader
+    B                               Raw (3)
+      Record position (+0, +3)
+      Trim whitespace same as SQL Loader
+
+## 28 fields (a raw(2) nullif a = 'AB', b raw(2) defaultif (1:2) = 'CD')
+
+Table altered.
+
+
+A                                        B
+---------------------------------------- ----------------------------------------
+~                                        0102
+4344                                     ~
+
+Field Definitions for table ZT
+  Record format FIXED, record length 4
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               Raw (2)
+      Record position (+0, +2)
+      Trim whitespace same as SQL Loader
+      NULL if (A = AB)
+    B                               Raw (2)
+      Record position (+0, +2)
+      Trim whitespace same as SQL Loader
+      DEFAULT if ((1:2) = CD)
+
+## 29 fields terminated by ',' missing field values are null (x char(6), y char(6), b char(6)) c
+
+Table altered.
+
+
+A                                        B
+---------------------------------------- ----------------------------------------
+un                                       trois
+qu                                       ~
+
+Field Definitions for table ZT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    X                               CHAR (6)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    Y                               CHAR (6)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    B                               CHAR (6)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+
+  Column Transformations
+      columns A is set to first 2 byte(s) from field X
+
+## 30 fields terminated by ',' missing field values are null (x char(6), y char(6)) column trans
+
+Table altered.
+
+select * from zt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "startof": expecting one of: "constant, double-quoted-string, identifier, single-quoted-string"
+KUP-01007: at line 1 column 169
+
+
+sed: can't read /tmp/bff/l30.log: No such file or directory
+
+## 31 fields terminated by ',' (x char(6), y char(6)) column transforms (a from startof y, b fro
+
+Table altered.
+
+select * from zt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "comma": expecting one of: "("
+KUP-01007: at line 1 column 141
+
+
+sed: can't read /tmp/bff/l31.log: No such file or directory
+
+## 32 fields terminated by ',' (x char(6), y char(6)) column transforms (a from startof q (2), b
+
+Table altered.
+
+select * from zt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-04070: field Q referenced by column transform A not found
+
+
+sed: can't read /tmp/bff/l32.log: No such file or directory
+
+## 33 fields terminated by ',' (a integer external(6), b integer(4))
+
+Table altered.
+
+
+A                                        B
+---------------------------------------- ----------------------------------------
+un                                       2020959588
+
+Field Definitions for table ZT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               Integer external (6)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    B                               Integer (4)
+      Record position (+0, +4)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field B
+KUP-04025: field extends beyond end of record
+KUP-04101: record 2 rejected in file /tmp/bff/t.dat
+
+## 34 fields terminated by ',' (a raw(2), b char(4))
+
+Table altered.
+
+
+A                                        B
+---------------------------------------- ----------------------------------------
+756E                                     ~
+7175                                     atre
+
+Field Definitions for table ZT
+  Record format DELIMITED BY NEWLINE
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               Raw (2)
+      Record position (+0, +2)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+    B                               CHAR (4)
+      Terminated by ","
+      Trim whitespace same as SQL Loader
+
+## 35 fields (a integer(5.1), b integer(4))
+
+Table altered.
+
+select * from zn
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "dot": expecting one of: ")"
+KUP-01007: at line 1 column 64
+
+
+sed: can't read /tmp/bff/l35.log: No such file or directory
+
+## 36 fields (a unsigned float, b integer(4))
+
+Table altered.
+
+select * from zn
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "float": expecting one of: "integer"
+KUP-01007: at line 1 column 64
+
+
+sed: can't read /tmp/bff/l36.log: No such file or directory
+
+## 37 fields (a varchar, b integer(4))
+
+Table altered.
+
+select * from zt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "comma": expecting one of: "("
+KUP-01007: at line 1 column 62
+
+
+sed: can't read /tmp/bff/l37.log: No such file or directory
+
+## 38 fields (a varcharc, b integer(4))
+
+Table altered.
+
+select * from zt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "comma": expecting one of: "("
+KUP-01007: at line 1 column 63
+
+
+sed: can't read /tmp/bff/l38.log: No such file or directory
+
+## 39 fields (a varraw(2,3,4), b integer(4))
+
+Table altered.
+
+select * from zt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "comma": expecting one of: ")"
+KUP-01007: at line 1 column 65
+
+
+sed: can't read /tmp/bff/l39.log: No such file or directory
+
+## 40 fields (a decimal, b integer(4))
+
+Table altered.
+
+
+A                                        B
+---------------------------------------- ----------------------------------------
+1                                        -33554432
+
+Field Definitions for table ZT
+  Record format FIXED, record length 8
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               Decimal (1, 0)
+      Record position (+0, +1)
+      Trim whitespace same as SQL Loader
+    B                               Integer (4)
+      Record position (+0, +4)
+      Trim whitespace same as SQL Loader
+
+## 41 fields (a zoned, b integer(4))
+
+Table altered.
+
+
+A                                        B
+---------------------------------------- ----------------------------------------
+~                                        1
+
+Field Definitions for table ZT
+  Record format FIXED, record length 8
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               Zoned (0, 0)
+      Trim whitespace same as SQL Loader
+    B                               Integer (4)
+      Record position (+0, +4)
+      Trim whitespace same as SQL Loader
+
+## 42 fields (a binary_float(3), b integer(4))
+
+Table altered.
+
+select * from zt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "(": expecting one of: "comma, convert_error, defaultif, lls, lls_compat, no, nullif, )"
+KUP-01007: at line 1 column 67
+
+
+sed: can't read /tmp/bff/l42.log: No such file or directory
+
+## 43 fields (a raw(2), b raw(3))
+
+Table altered.
+
+
+no rows selected
+
+Field Definitions for table ZT
+  Record format FIXED, record length 4
+  Data in file has same endianness as the platform
+  Rows with all null fields are accepted
+
+  Fields in Data Source: 
+
+    A                               Raw (2)
+      Record position (+0, +2)
+      Trim whitespace same as SQL Loader
+    B                               Raw (3)
+      Record position (+0, +3)
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field B
+KUP-04025: field extends beyond end of record
+KUP-04101: record 1 rejected in file /tmp/bff/r.dat
+KUP-04021: field formatting error for field B
+KUP-04025: field extends beyond end of record
+KUP-04101: record 2 rejected in file /tmp/bff/r.dat
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+Directory dropped.
+

@@ -1,0 +1,148 @@
+
+Directory created.
+
+
+Table created.
+
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "fields": expecting one of: "double-quoted-string, identifier, single-quoted-string"
+KUP-01007: at line 1 column 48
+
+
+
+Table altered.
+
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "fields": expecting one of: "double-quoted-string, identifier, single-quoted-string"
+KUP-01007: at line 1 column 38
+
+
+
+Table altered.
+
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "fields": expecting one of: "double-quoted-string, equal, identifier, single-quoted-string"
+KUP-01007: at line 1 column 43
+
+
+
+Table altered.
+
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-04040: file a.csv in ZD not found
+
+
+
+Table altered.
+
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "fields": expecting one of: "double-quoted-string, identifier, single-quoted-string"
+KUP-01007: at line 1 column 46
+
+
+
+Table altered.
+
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "exit": expecting one of: "double-quoted-string, identifier, single-quoted-string"
+KUP-01007: at line 0 column 0
+
+
+
+Table altered.
+
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "exit": expecting one of: "double-quoted-string, identifier, single-quoted-string"
+KUP-01007: at line 0 column 0
+
+
+
+Table altered.
+
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "equal": expecting one of: "double-quoted-string, identifier, single-quoted-string"
+KUP-01007: at line 1 column 42
+
+
+
+Table altered.
+
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "exit": expecting one of: "double-quoted-string, identifier, single-quoted-string"
+KUP-01007: at line 0 column 0
+
+
+
+Table altered.
+
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "exit": expecting one of: "double-quoted-string, equal, identifier, single-quoted-string"
+KUP-01007: at line 0 column 0
+
+
+
+Table altered.
+
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-04040: file a.csv in ZD not found
+
+
+
+Table dropped.
+
+
+Directory dropped.
+

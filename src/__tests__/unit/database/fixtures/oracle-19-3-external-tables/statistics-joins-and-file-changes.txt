@@ -1,0 +1,150 @@
+
+
+Directory created.
+
+
+Table created.
+
+
+Table created.
+
+create table zxc organization external (type oracle_datapump default directory zd access parameters (logfile 'c.log') location ('b.dmp')) as select id, nom from zxa
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-11012: file b.dmp in /tmp/xtdb already exists
+
+
+$
+$
+ LOG file opened at 12/26/26 10:26:24$
+$
+KUP-11012: file b.dmp in /tmp/xtdb already exists$
+
+
+PL/SQL procedure successfully completed.
+
+
+  NUM_ROWS     BLOCKS AVG_ROW_LEN SAMPLE_SIZE
+---------- ---------- ----------- -----------
+         2          1           7           2
+
+
+COLUMN_NAME                                                                                                                      NUM_DISTINCT  NUM_NULLS
+-------------------------------------------------------------------------------------------------------------------------------- ------------ ----------
+AVG_COL_LEN HISTOGRAM
+----------- ---------------
+ID                                                                                                                                          2          0
+          3 NONE
+
+NOM                                                                                                                                         2          0
+          4 NONE
+
+
+
+Explained.
+
+
+PLAN_TABLE_OUTPUT
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+Plan hash value: 3347444797
+
+------------------------------------------------------------------------
+| Id  | Operation                  | Name | Rows  | Bytes | Cost (%CPU)|
+------------------------------------------------------------------------
+|   0 | SELECT STATEMENT           |      |     2 |    14 |     2   (0)|
+|   1 |  EXTERNAL TABLE ACCESS FULL| ZXA  |     2 |    14 |     2   (0)|
+------------------------------------------------------------------------
+
+8 rows selected.
+
+analyze table zxa compute statistics
+              *
+ERROR at line 1:
+ORA-30657: operation not supported on external organized table
+
+
+insert into zxa select * from zxa
+            *
+ERROR at line 1:
+ORA-30657: operation not supported on external organized table
+
+
+
+View created.
+
+
+        ID NOM
+---------- ----------
+         1 un
+
+
+NOM        NOM
+---------- ----------
+deux       deux
+un         un
+
+
+no rows selected
+
+
+OBJECT_NAME                                                                                                                      OBJECT_TYPE             STATUS
+-------------------------------------------------------------------------------------------------------------------------------- ----------------------- -------
+ZXA                                                                                                                              TABLE                   VALID
+ZXB                                                                                                                              TABLE                   VALID
+ZXV                                                                                                                              VIEW                    VALID
+
+
+select count(*) from zxa
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-04040: file a.csv in ZD not found
+
+
+
+Table altered.
+
+
+  COUNT(*)
+----------
+         2
+
+
+
+MAX(NOM)
+----------
+un
+
+
+Table altered.
+
+
+  COUNT(*)
+----------
+         3
+
+
+View dropped.
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+  COUNT(*)
+----------
+         0
+
+b.dmp
+b.log
+c.log
+z.csv
+
+
+Directory dropped.
+

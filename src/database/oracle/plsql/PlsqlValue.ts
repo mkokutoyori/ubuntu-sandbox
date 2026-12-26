@@ -286,6 +286,7 @@ export interface PlsqlHost {
   /** Server-side file I/O backing the UTL_FILE package, when available. */
   utlFile?: UtlFileApi;
   utlNetwork?: import('../network/UtlNetworkEngine').UtlNetworkEngine;
+  session?: import('../packages/DbmsSessionPackage').SessionApi;
   jobQueue?: import('../packages/DbmsJobPackage').JobQueueApi;
   schedulerCalendar?: import('../packages/SchedulerCalendarPackage').SchedulerCalendarApi;
   dynamicSql?: DynamicSqlCursors;

@@ -624,7 +624,7 @@ export class QueryResultRenderer {
       ?? (display.zone ? 'DD-MON-RR HH.MI.SSXFF AM TZR' : 'DD-MON-RR HH.MI.SSXFF AM');
     const sized = withFractionDigits(model, digits);
     const zone = match[3] === undefined || match[3] === 'Z' ? '+00:00' : match[3];
-    return renderDateFormat(wall, sized, 'timestamp', { language: this.settings.dateLanguage, fraction: (match[2] ?? '').padEnd(digits, '0').slice(0, digits), zone });
+    return renderDateFormat(wall, sized, 'timestamp', { language: this.settings.dateLanguage, decimal: this.settings.decimalCharacter, fraction: (match[2] ?? '').padEnd(digits, '0').slice(0, digits), zone });
   }
 
   private renderValue(value: unknown, format: string | undefined, numeric: boolean, isDate: boolean, timestamp?: TimestampDisplay, longText = false, nullText?: string, interval?: IntervalPrecision, floating?: BinaryFloatingType): string {

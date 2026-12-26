@@ -1,3 +1,4 @@
+import { DEFAULT_EDITION } from '../OracleConfig';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { col } from './_columns';
 import { findView, registerView } from './registry';
@@ -20,7 +21,7 @@ registerView({
       ['DEFAULT_TEMP_TABLESPACE', ctx.instance.getDefaultTablespace('TEMPORARY'), 'Name of default temporary tablespace'],
       ['DEFAULT_PERMANENT_TABLESPACE', ctx.instance.getDefaultTablespace('PERMANENT'), 'Name of default permanent tablespace'],
       ['DEFAULT_TBS_TYPE', 'SMALLFILE', 'Default tablespace type'],
-      ['DEFAULT_EDITION', 'ORA$BASE', 'Name of the database default edition'],
+      ['DEFAULT_EDITION', DEFAULT_EDITION, 'Name of the database default edition'],
       ['DBTIMEZONE', '+00:00', 'DB time zone'],
       ['GLOBAL_DB_NAME', `${ctx.instance.config.sid}${ctx.instance.getParameter('db_domain') ? `.${ctx.instance.getParameter('db_domain')}` : ''}`.toUpperCase(), 'Global database name'],
       ['MAX_STRING_SIZE', 'STANDARD', 'MAX_STRING_SIZE parameter used for dictionary metadata'],

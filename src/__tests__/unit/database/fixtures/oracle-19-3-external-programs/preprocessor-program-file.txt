@@ -1,0 +1,133 @@
+
+
+Directory created.
+
+
+Table created.
+
+
+        ID NOM
+---------- --------------------
+         1 UN
+         2 deux
+
+$
+$
+ LOG file opened at 12/26/26 T$
+$
+Total Number of Files=1$
+$
+Data File: a.csv$
+$
+Log File: p.log$
+$
+$
+$
+ LOG file opened at 12/26/26 T$
+$
+KUP-05007:   Warning: Intra source concurrency disabled because the preprocessor option is being used.$
+$
+Bad File: ZX_41897.bad$
+$
+Field Definitions for table ZX$
+  Record format DELIMITED BY NEWLINE$
+  Data in file has same endianness as the platform$
+  Rows with all null fields are accepted$
+$
+  Fields in Data Source: $
+$
+    ID                              CHAR (255)$
+      Terminated by ","$
+      Trim whitespace same as SQL Loader$
+    NOM                             CHAR (255)$
+      Terminated by ","$
+      Trim whitespace same as SQL Loader$
+
+
+Table altered.
+
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-04040: file absent.sh in /tmp/xtp2 not found
+
+
+
+
+Table altered.
+
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEFETCH callout
+ORA-29400: data cartridge error
+KUP-04095: preprocessor command /tmp/xtp2/pre.sh encountered error "error during exec: errno is 13
+"
+
+
+
+
+Table altered.
+
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEFETCH callout
+ORA-29400: data cartridge error
+KUP-04095: preprocessor command /tmp/xtp2/ko.sh encountered error "panne
+"
+
+
+
+Table altered.
+
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEFETCH callout
+ORA-29400: data cartridge error
+KUP-04095: preprocessor command /tmp/xtp2/pre.sh encountered error "error during exec: errno is 13
+"
+
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+
+Table created.
+
+select * from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-04087: no execute access to directory object ZD
+
+
+
+Grant succeeded.
+
+
+        ID NOM
+---------- --------------------
+         1 UN
+         2 deux
+
+
+User dropped.
+
+
+Table dropped.
+
+
+Directory dropped.
+

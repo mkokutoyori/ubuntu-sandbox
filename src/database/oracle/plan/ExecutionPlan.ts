@@ -16,7 +16,7 @@ import { hostNowDate } from '../time/OracleHostClock';
 export type PlanOperation =
   | 'SELECT STATEMENT' | 'INSERT STATEMENT' | 'UPDATE STATEMENT' | 'DELETE STATEMENT'
   | 'MERGE STATEMENT'
-  | 'TABLE ACCESS' | 'INDEX' | 'INDEX UNIQUE SCAN' | 'INDEX RANGE SCAN'
+  | 'TABLE ACCESS' | 'EXTERNAL TABLE ACCESS' | 'INDEX' | 'INDEX UNIQUE SCAN' | 'INDEX RANGE SCAN'
   | 'INDEX FULL SCAN' | 'INDEX FAST FULL SCAN' | 'INDEX SKIP SCAN'
   | 'BUFFER' | 'NESTED LOOPS' | 'HASH JOIN' | 'MERGE JOIN' | 'CARTESIAN'
   | 'SORT ORDER BY' | 'SORT AGGREGATE' | 'SORT GROUP BY' | 'SORT UNIQUE'
@@ -77,6 +77,17 @@ const OPTION_IN_NAME = /^(?:SORT|WINDOW) |^HASH (?:GROUP BY|UNIQUE)$/;
 export function operationOf(node: PlanNode): string {
   if (node.options === 'CARTESIAN') return `${node.operation} CARTESIAN`;
   return node.options === '' && OPTION_IN_NAME.test(node.operation) ? node.operation : `${node.operation} ${node.options}`;
+}
+
+export function operationColumnsOf(node: PlanNode): readonly [operation: string, options: string] {
+  if (node.options !== '' || !OPTION_IN_NAME.test(node.operation)) return [node.operation, node.options];
+  const [name, ...option] = node.operation.split(' ');
+  return [name, option.join(' ')];
+}
+
+export function operationNamed(operation: string, options: string): { operation: string; options: string } {
+  const joined = `${operation} ${options}`;
+  return OPTION_IN_NAME.test(joined) ? { operation: joined, options: '' } : { operation, options };
 }
 
 export function insertsOnlyValues(nodes: readonly PlanNode[]): boolean {

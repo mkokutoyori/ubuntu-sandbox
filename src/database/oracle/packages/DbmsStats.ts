@@ -20,6 +20,7 @@ import { builtinPackageRegistry, type IPackageRoutine, type PackageCallContext }
 import type { StatisticsManager } from '../statistics/StatisticsManager';
 import { ORACLE_MAINTAINED_USERS } from '../security/OracleMaintainedAccounts';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
+import { OracleError } from '../../engine/types/DatabaseError';
 import { packageFailure, withinPackage } from './packageFailure';
 import { DATABASE_SCOPE, SCHEMA_SCOPE, TABLE_SCOPE } from '../statistics/StatisticsPreferences';
 
@@ -126,7 +127,12 @@ class GatherTableStats implements IPackageRoutine {
     const { owner, table, exists } = tableOf(args, ctx);
     if (!exists || !mayAnalyze(owner, ctx)) throw packageFailure(oracleError(ORACLE_ERRORS.ORA_20000_ANALYZE, owner, table), inDbmsStats(40751), inDbmsStats(40024), inDbmsStats(40183), inDbmsStats(40732));
     if ((args[14] ?? '').toUpperCase() !== 'TRUE') requireUnlocked(m, owner, table, [inDbmsStats(40751), inDbmsStats(40035), inDbmsStats(9393), inDbmsStats(10317), inDbmsStats(39324), inDbmsStats(40183), inDbmsStats(40732)]);
-    m.gatherTableStats(owner, table, 1.0, args[5], false, cascadeOf(args[8]));
+    try {
+      m.gatherTableStats(owner, table, 1.0, args[5], false, cascadeOf(args[8]));
+    } catch (failure) {
+      if (!(failure instanceof OracleError)) throw failure;
+      throw packageFailure(oracleError(ORACLE_ERRORS.ORA_20011_NDV, failure.message), ...[40751, 40035, 38912, 37089, 34971, 34951, 36653, 38738, 39738, 40183, 40732].map(inDbmsStats));
+    }
     return null;
   }
 }

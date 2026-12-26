@@ -55,10 +55,6 @@ export class SessionTables {
     return [...this.definitions.values()].map(({ meta }) => meta);
   }
 
-  get holdsTransactionTables(): boolean {
-    return this.privateTables().some(meta => meta.privateDefinition === 'DROP');
-  }
-
   endTransaction(): void {
     for (const meta of [...this.held.keys()]) if (meta.onCommit === 'DELETE_ROWS') this.release(meta);
     for (const meta of this.privateTables()) if (meta.privateDefinition === 'DROP') this.undefine(meta.schema, meta.name);

@@ -3,7 +3,7 @@ import type { TimeZone } from '@/network/core/time/TimeZone';
 import { offsetMinutesAt, utcMsForLocal } from '@/network/core/time/TimeZoneRegistry';
 import { hostNowMs } from '../time/OracleHostClock';
 import { oracleDateText } from '../time/OracleTimeZone';
-import { readDateText, tokenizeDateInputFormat, type DateFormatToken } from './dateFormatModel';
+import { readDateText, tokenizeDateInputFormat, type DateFormatSubject, type DateFormatToken, type DateTextLocale } from './dateFormatModel';
 
 const pad = (n: number, width = 2): string => String(n).padStart(width, '0');
 
@@ -106,22 +106,22 @@ export function wallTimestampOf(instantMs: number, zone: TimeZone | null): strin
   return `${oracleDateText(second, zone === null ? 0 : offsetMinutesAt(zone, second))}.000`;
 }
 
-function readWallText(text: string, format: readonly DateFormatToken[]): { readonly wall: string; readonly zone: string } {
+function readWallText(text: string, format: readonly DateFormatToken[], locale: DateTextLocale, subject: DateFormatSubject): { readonly wall: string; readonly zone: string } {
   const now = new Date(hostNowMs());
-  const parsed = readDateText(text, format, { year: now.getUTCFullYear(), month: now.getUTCMonth() + 1, rrYear: resolveRRYear });
+  const parsed = readDateText(text, format, { year: now.getUTCFullYear(), month: now.getUTCMonth() + 1, rrYear: resolveRRYear, ...locale }, subject);
   const wall = `${pad(parsed.year, 4)}-${pad(parsed.month)}-${pad(parsed.day)} ${pad(parsed.hour)}:${pad(parsed.minute)}:${pad(parsed.second)}`;
   return { wall: parsed.fraction === '' ? wall : `${wall}.${parsed.fraction}`, zone: parsed.zone };
 }
 
-export function parseDateText(text: string, format: readonly DateFormatToken[]): string {
-  return readWallText(text, format).wall;
+export function parseDateText(text: string, format: readonly DateFormatToken[], locale: DateTextLocale = {}): string {
+  return readWallText(text, format, locale, 'date').wall;
 }
 
-export function parseZonedTimestampText(text: string, format: string): { readonly wall: string; readonly zone: string } {
-  return readWallText(text, tokenizeDateInputFormat(format, 'timestamp', true));
+export function parseZonedTimestampText(text: string, format: string, locale: DateTextLocale = {}): { readonly wall: string; readonly zone: string } {
+  return readWallText(text, tokenizeDateInputFormat(format, 'timestamp', true), locale, 'timestamp');
 }
 
-export function parseTimestampText(text: string, format: string): string {
-  const wall = parseDateText(text, tokenizeDateInputFormat(format, 'timestamp'));
+export function parseTimestampText(text: string, format: string, locale: DateTextLocale = {}): string {
+  const { wall } = readWallText(text, tokenizeDateInputFormat(format, 'timestamp'), locale, 'timestamp');
   return wall.includes('.') ? wall : `${wall}.000`;
 }

@@ -132,6 +132,11 @@ function bindWidening(sql: string, from: number, to: number): number {
     .reduce((added, use) => added + Math.max(0, `:B${numbers.get(use.name)} `.length - use.length), 0);
 }
 
+function refusedSetting(sql: string): StaticSqlFailure | null {
+  const setting = /^(\s*SET\s+)(?!TRANSACTION\b)/i.exec(sql);
+  return setting === null ? null : { text: ORACLE_ERRORS.ORA_00922, offset: setting[1].length };
+}
+
 const NOTHING_REFUSED = { incomplete: new Set<string>(), unread: new Set<Stmt>() };
 
 export function staticSqlErrors(program: Block, sourceLines: readonly string[], relationExists: RelationCheck, hostBinds: ReadonlySet<string> = new Set(), { incomplete, unread }: Pick<SemanticErrors, 'incomplete' | 'unread'> = NOTHING_REFUSED): PlsqlCompilationError[] {
@@ -187,7 +192,7 @@ export function staticSqlErrors(program: Block, sourceLines: readonly string[], 
       continue;
     }
     const sql = use.into === undefined ? written : withoutInto(written);
-    const failure = staticSqlFailure(sql, declared, records, relationExists) ?? intoFailure(use, written, scalars);
+    const failure = refusedSetting(written) ?? staticSqlFailure(sql, declared, records, relationExists) ?? intoFailure(use, written, scalars);
     if (failure !== null) {
       const statement = positionOf(statementStart, lineStarts);
       if (incomplete.has(/^ORA-00904: "([^".]+)"/.exec(failure.text)?.[1] ?? '')) errors.push({ ...failedAt(failure.offset), text: ORACLE_ERRORS.PLS_00320, statement });

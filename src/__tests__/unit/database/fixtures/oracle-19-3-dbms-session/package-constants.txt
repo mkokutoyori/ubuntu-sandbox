@@ -1,0 +1,47 @@
+0 12 10 18446744073709551615
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_output.put_line(dbms_sql.native||' '||dbms_sql.v6||' '||dbms_sql.varchar2_table_type); END;
+
+                                                                            *
+ERROR at line 1:
+ORA-06550: line 1, column 77:
+PLS-00302: component 'VARCHAR2_TABLE_TYPE' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+1 0
+
+PL/SQL procedure successfully completed.
+
+4 8
+
+PL/SQL procedure successfully completed.
+
+2 1 1
+
+PL/SQL procedure successfully completed.
+
+3 0 51
+
+PL/SQL procedure successfully completed.
+
+1 5
+
+PL/SQL procedure successfully completed.
+
+256 6 2
+
+PL/SQL procedure successfully completed.
+
+
+|19 0
+
+PL/SQL procedure successfully completed.
+
+101
+
+PL/SQL procedure successfully completed.
+

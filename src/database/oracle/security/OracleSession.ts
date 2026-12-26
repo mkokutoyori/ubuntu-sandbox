@@ -18,6 +18,8 @@
 
 
 
+import { DEFAULT_EDITION } from '../OracleConfig';
+import type { SqlTraceSettings } from '../session/SqlTrace';
 import type { NativeServicesInUse } from '@/network/oracle-net/native/NativeChannel';
 import { DEFAULT_DDL_TRANSFORM } from '../metadata/DdlTransform';
 import { NlsSettings } from '../nls/NlsSettings';
@@ -135,7 +137,6 @@ const USERENV_PARAMETERS_WITHOUT_VALUE: ReadonlySet<string> = new Set([
 ]);
 
 export class OracleSession {
-  readonly explainedPlans: { statementId: string | null; plan: import('../plan/ExecutionPlan').ExecutionPlan }[] = [];
   // ── Identity ────────────────────────────────────────────────────
   readonly sid: number;
   readonly serial: number;
@@ -359,7 +360,7 @@ export class OracleSession {
       case 'DATABASE_ROLE':                  return 'PRIMARY';
       case 'IS_DG_ROLLING_UPGRADE':          return 'FALSE';
       case 'CURRENT_EDITION_NAME':
-      case 'SESSION_EDITION_NAME':           return 'ORA$BASE';
+      case 'SESSION_EDITION_NAME':           return DEFAULT_EDITION;
       case 'CURRENT_EDITION_ID':
       case 'SESSION_EDITION_ID':             return 134;
       case 'SERVER_HOST':                    return this.serverHost;
@@ -462,13 +463,20 @@ export class OracleSession {
     this.currentSchema = schema.toUpperCase();
   }
 
+  private definerCalls = 0;
+  sqlTrace: SqlTraceSettings | null = null;
+
+  get underDefinerRights(): boolean { return this.definerCalls > 0; }
+
   actingAs<T>(owner: string, run: () => T): T {
     const invoker = { user: this.currentUser, schema: this.currentSchema };
     this.currentUser = owner.toUpperCase();
     this.currentSchema = owner.toUpperCase();
+    this.definerCalls += 1;
     try {
       return run();
     } finally {
+      this.definerCalls -= 1;
       this.currentUser = invoker.user;
       this.currentSchema = invoker.schema;
     }

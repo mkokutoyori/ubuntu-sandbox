@@ -1,0 +1,276 @@
+
+
+Directory created.
+
+
+Table created.
+
+
+no rows selected
+
+      Record position (+0, +3)
+      Trim whitespace same as SQL Loader
+KUP-04104: zoned decimal field has bad values for D
+KUP-04101: record 1 rejected in file /tmp/bfc/z.dat
+
+
+Table altered.
+
+
+no rows selected
+
+error processing column D in row 1 for datafile /tmp/bfc/u.dat
+ORA-01460: unimplemented or unreasonable conversion requested
+error processing column D in row 2 for datafile /tmp/bfc/u.dat
+ORA-01460: unimplemented or unreasonable conversion requested
+
+
+Table altered.
+
+
+D
+----------------------------------------
+e
+
+
+Table altered.
+
+
+D
+----------------------------------------
+e
+
+
+Table altered.
+
+select d from zv
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "constant, concat, lobfile, null, startof"
+KUP-01008: the bad identifier was: x
+KUP-01007: at line 1 column 109
+
+
+
+Table altered.
+
+select d from zv
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-04081: field X used in concatenation for column D is not a character type
+
+
+
+Table altered.
+
+select d from zv
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-04107: substring of field X for column D is not a character type
+
+
+
+Table altered.
+
+
+D                                         LENGTH(D)
+---------------------------------------- ----------
+DUMP(D)
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+~                                        ~
+NULL
+
+
+
+Table altered.
+
+
+D
+----------------------------------------
+e
+
+
+Table altered.
+
+
+D
+----------------------------------------
+e
+
+
+Table altered.
+
+
+no rows selected
+
+  Fields in Data Source: 
+
+    X                               Raw (2)
+      Record position (+0, +2)
+      Trim whitespace same as SQL Loader
+    D                               Double precision real
+      Record position (+0, +8)
+      Trim whitespace same as SQL Loader
+    Y                               Unsigned integer external (2)
+      Trim whitespace same as SQL Loader
+    Z                               zoned decimal external (3)
+      Trim whitespace same as SQL Loader
+    W                               packed decimal external (3)
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field D
+KUP-04025: field extends beyond end of record
+KUP-04101: record 1 rejected in file /tmp/bfc/u.dat
+
+
+Table altered.
+
+select d from zv
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "comma": expecting one of: ")"
+KUP-01007: at line 1 column 68
+
+
+
+Table altered.
+
+select d from zv
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "terminated": expecting one of: "comma, convert_error, defaultif, lls, lls_compat, no, nullif, )"
+KUP-01007: at line 1 column 69
+
+
+
+Table altered.
+
+select d from zv
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "comma, convert_error, defaultif, lls, lls_compat, no, nullif, )"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 72
+
+
+
+Table altered.
+
+select d from zv
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "comma, convert_error, defaultif, lls, lls_compat, no, nullif, )"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 54
+
+
+
+Table altered.
+
+select d from zv
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "comma, convert_error, defaultif, enclosed, lls, lls_compat, no, nullif, optionally, ),
+terminated"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 58
+
+
+
+Table altered.
+
+select d from zv
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "comma, counted, convert_error, defaultif, lls, lls_compat, no, nullif, )"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 59
+
+
+
+Table altered.
+
+select d from zv
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "comma, convert_error, defaultif, (, lls, lls_compat, no, nullif, )"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 55
+
+
+
+Table altered.
+
+select d from zv
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "comma, convert_error, defaultif, lls, lls_compat, no, nullif, )"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 58
+
+
+
+Table altered.
+
+select d from zv
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "comma, convert_error, defaultif, lls, lls_compat, no, nullif, )"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 56
+
+
+
+Table altered.
+
+select d from zv
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "comma, convert_error, defaultif, enclosed, (, lls, lls_compat, no, nullif, optionally, ),
+terminated"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 64
+
+
+
+Table dropped.
+
+
+Directory dropped.
+

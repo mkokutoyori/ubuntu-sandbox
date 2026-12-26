@@ -4,7 +4,7 @@ import { FREE, totalCost, type Cost } from './AccessPath';
 export interface AccessedObject {
   readonly owner: string;
   readonly name: string;
-  readonly type: 'TABLE' | 'INDEX' | 'PROCEDURE';
+  readonly type: 'TABLE' | 'INDEX' | 'INDEX (UNIQUE)' | 'PROCEDURE';
 }
 
 export interface PlanStep {

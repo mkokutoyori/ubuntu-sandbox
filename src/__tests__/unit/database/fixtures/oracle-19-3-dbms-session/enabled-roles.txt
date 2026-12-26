@@ -1,0 +1,174 @@
+
+Role created.
+
+
+Role created.
+
+
+Role created.
+
+
+Grant succeeded.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Procedure created.
+
+
+Procedure created.
+
+No errors.
+ZR1 yes yes yes
+ZR2 no no no
+ZR3 yes yes yes
+zr1 yes yes yes
+NOPE no no no
+PUBLIC yes yes yes
+
+PL/SQL procedure successfully completed.
+
+ZR1 yes no yes
+ZR2 no no no
+ZR3 yes no yes
+PUBLIC yes yes yes
+
+PL/SQL procedure successfully completed.
+
+
+Role set.
+
+ZR1 no no no
+ZR2 no no no
+ZR3 no no no
+zr1 no no no
+NOPE no no no
+PUBLIC yes yes yes
+
+PL/SQL procedure successfully completed.
+
+
+Role set.
+
+ZR1 no no no
+ZR2 yes yes yes
+ZR3 no no no
+zr1 no no no
+NOPE no no no
+PUBLIC yes yes yes
+
+PL/SQL procedure successfully completed.
+
+
+Role set.
+
+ZR1 yes yes yes
+ZR2 no no no
+ZR3 yes yes yes
+zr1 yes yes yes
+NOPE no no no
+PUBLIC yes yes yes
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_session.set_role('zr2'); END;
+
+*
+ERROR at line 1:
+ORA-01979: missing or invalid password for role 'ZR2'
+ORA-06512: at "SYS.DBMS_SESSION", line 183
+ORA-06512: at line 1
+
+
+BEGIN dbms_session.set_role('nope'); END;
+
+*
+ERROR at line 1:
+ORA-01924: role 'NOPE' not granted or does not exist
+ORA-06512: at "SYS.DBMS_SESSION", line 183
+ORA-06512: at line 1
+
+
+ZR1 yes yes yes
+ZR2 no no no
+ZR3 yes yes yes
+zr1 yes yes yes
+NOPE no no no
+PUBLIC yes yes yes
+
+PL/SQL procedure successfully completed.
+
+BEGIN if dbms_session.is_role_enabled('') then dbms_output.put_line('t'); end if; END;
+
+*
+ERROR at line 1:
+ORA-44003: invalid SQL name
+ORA-06512: at "SYS.DBMS_ASSERT", line 215
+ORA-06512: at "SYS.DBMS_SESSION", line 249
+ORA-06512: at line 1
+
+
+BEGIN if dbms_session.is_role_enabled('a b') then dbms_output.put_line('t'); else dbms_output.put_line('f'); end if; END;
+
+*
+ERROR at line 1:
+ORA-44003: invalid SQL name
+ORA-06512: at "SYS.DBMS_ASSERT", line 215
+ORA-06512: at "SYS.DBMS_SESSION", line 249
+ORA-06512: at line 1
+
+
+t
+
+PL/SQL procedure successfully completed.
+
+BEGIN if dbms_session.session_is_role_enabled('a b') then dbms_output.put_line('t'); else dbms_output.put_line('f'); end if; END;
+
+*
+ERROR at line 1:
+ORA-44003: invalid SQL name
+ORA-06512: at "SYS.DBMS_ASSERT", line 215
+ORA-06512: at "SYS.DBMS_SESSION", line 273
+ORA-06512: at line 1
+
+
+BEGIN if dbms_session.current_is_role_enabled('a b') then dbms_output.put_line('t'); else dbms_output.put_line('f'); end if; END;
+
+*
+ERROR at line 1:
+ORA-44003: invalid SQL name
+ORA-06512: at "SYS.DBMS_ASSERT", line 215
+ORA-06512: at "SYS.DBMS_SESSION", line 261
+ORA-06512: at line 1
+
+
+f
+
+PL/SQL procedure successfully completed.
+
+f
+
+PL/SQL procedure successfully completed.
+
+
+User dropped.
+
+
+Role dropped.
+
+
+Role dropped.
+
+
+Role dropped.
+

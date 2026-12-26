@@ -7,6 +7,8 @@ import { scalarOfCell, type Scalar } from './PlanConstant';
 import { indexedKeyText } from './PredicateText';
 
 const UNKNOWN_TABLE_ROWS = 1000;
+const EXTERNAL_TABLE_BYTES = 250 * 8168;
+const EXTERNAL_TABLE_BLOCKS = 1250;
 const UNKNOWN_ROW_LENGTH = 100;
 const SAMPLED_ROWS = 500;
 const MOST_SAMPLED_VALUES = 254;
@@ -74,6 +76,7 @@ export class OptimizerStatistics {
     if (meta === undefined) return { rows: UNKNOWN_TABLE_ROWS, blocks: tableDataBlocks(UNKNOWN_TABLE_ROWS, UNKNOWN_ROW_LENGTH), rowLength: UNKNOWN_ROW_LENGTH };
     const rows = meta.rowCount ?? 0;
     const rowLength = meta.columns.reduce((sum, column) => sum + declaredLength(column), 0);
+    if (meta.external !== undefined) return { rows: Math.floor(EXTERNAL_TABLE_BYTES / Math.max(1, rowLength)), blocks: EXTERNAL_TABLE_BLOCKS, rowLength };
     return { rows, blocks: tableDataBlocks(Math.max(rows, meta.peakRowCount ?? 0), this.sampledRowLength(schema, meta)), rowLength };
   }
 

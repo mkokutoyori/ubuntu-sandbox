@@ -1,0 +1,49 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Table created.
+
+
+Table renamed.
+
+explain plan into zorg.mine for select * from t
+                       *
+ERROR at line 1:
+ORA-02404: specified plan table not found
+
+
+
+Explained.
+
+
+Explained.
+
+explain plan into sys.zorg for select * from t
+                      *
+ERROR at line 1:
+ORA-02404: specified plan table not found
+
+
+
+  COUNT(*)
+----------
+         2
+
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         0
+
+
+User dropped.
+
