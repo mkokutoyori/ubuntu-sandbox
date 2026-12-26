@@ -1,4 +1,5 @@
 import { runXtablesRestore, xtablesAnswer, type XtablesAnswer, type XtablesInput } from './commands/net/XtablesRestore';
+import { runProcpsKill } from './ProcpsKill';
 import { endedLine } from '@/network/core/EndedLine';
 import { runPrintf } from './coreutils/PrintfCommand';
 import { grantedToAnyone, policyQuestion, retainedAuthorization } from './polkit/PolkitPolicies';
@@ -4795,6 +4796,7 @@ export class LinuxCommandExecutor {
     let result: ReturnType<LinuxCommandExecutor['dispatch']>;
     try {
       this.startedFrom = this.noteProgramTyped(program[0], argv[0]);
+      this.runsProgramFile = true;
       const ran = this.dispatch(program[0], program.slice(1), undefined, isSudo);
       result = program[0] === argv[0] ? ran : underTypedName(ran, program[0], argv[0]);
     } finally {
@@ -4930,7 +4932,8 @@ export class LinuxCommandExecutor {
   private runWrapped(
     command: readonly string[], env: Record<string, string> | undefined, stdin: string | undefined, outputPiped: boolean | undefined,
   ): { output: string; exitCode: number; stderr?: string } {
-    return this.dispatchFromInterpreter(stdin ? [...command, stdin] : [...command], env, undefined, outputPiped, stdin);
+    const program = command[0] === 'kill' ? this.resolveExecutablePath('kill') ?? 'kill' : command[0];
+    return this.dispatchFromInterpreter([program, ...command.slice(1), ...(stdin ? [stdin] : [])], env, undefined, outputPiped, stdin);
   }
 
   private journaling(streams: SystemdCatPlan, pid: number, name: string): (result: DispatchedCommand) => DispatchedCommand {
@@ -8547,6 +8550,7 @@ export class LinuxCommandExecutor {
   }
 
   private startedFrom: string | null = null;
+  private runsProgramFile = false;
   private typedProgram: { readonly name: string; readonly word: string } | null = null;
 
   private noteProgramTyped(name: string, word: string): string | null {
@@ -8741,6 +8745,7 @@ export class LinuxCommandExecutor {
     this.shellTypedAs = this.nameOfNextImage() ?? (argv[0] === typed[0] ? undefined : typed[0]);
     if (argv[0] !== typed[0]) startedFrom = this.noteProgramTyped(argv[0], typed[0]);
     this.startedFrom = startedFrom;
+    this.runsProgramFile = startedFrom !== null;
     if (setuidOwner !== null && !background) {
       const shell = SETUID_DROPPING_SHELLS.has(argv[0]);
       const options = argv.slice(1).filter((word, index, words) => words.slice(0, index + 1).every((w) => /^-[A-Za-z]+$/.test(w)));
@@ -10996,8 +11001,8 @@ export class LinuxCommandExecutor {
       // kill — send signal via process manager
       case 'kill': {
         this.publishSyscall('kill');
-        const r = cmdKill(args, this.processCmdContext());
-        return r;
+        const run = isSudo || this.runsProgramFile ? runProcpsKill : cmdKill;
+        return run(args, this.processCmdContext());
       }
       case 'pkill': {
         const r = cmdPkill(args, this.processCmdContext());
