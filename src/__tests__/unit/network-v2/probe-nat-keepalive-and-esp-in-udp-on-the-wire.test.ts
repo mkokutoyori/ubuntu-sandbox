@@ -142,6 +142,6 @@ describe('a laptop behind the NAT of a hotel', () => {
     await type('BOX-HOTEL', 'ios', 'enable\nconfigure terminal\nip access-list extended F\ndeny udp any any eq 4500\npermit ip any any\nexit\ninterface GigabitEthernet0/1\nip access-group F in\nend');
     const said = await connect();
     expect(said).toContain('retransmit 5 of request with message ID 1\ngiving up after 5 retransmits');
-    expect(await type('BOX-HOTEL', 'ios', 'show access-lists F')).toMatch(/eq 4500 \(6 matches\)/);
+    expect(await type('BOX-HOTEL', 'ios', 'show access-lists F')).toMatch(/eq non500-isakmp \(6 matches\)/);
   });
 });

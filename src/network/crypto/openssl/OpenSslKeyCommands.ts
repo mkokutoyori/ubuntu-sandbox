@@ -1,3 +1,4 @@
+import { isRawKeyAlgorithm } from '@/network/pki/rawKeys';
 import { materialToPublicKey, PUBLIC_EXPONENT, type PrimeGenerationEvent } from '@/crypto/rsa';
 import { materialToEcPublic } from '@/crypto/ecc';
 import {
@@ -525,6 +526,7 @@ export function runEc(host: OpenSslHost, argv: readonly string[]): OpenSslResult
     if (line.has('param_out')) content += curveParameters(curveOfEngine(materialToEcPublic(key.publicKey.material)!.curve), key.publicKey.encoding ?? NAMED_CURVE_ENCODING, asDer);
     else if (publicOutput || key.privateKey === null) content += publicContent(key.publicKey, asDer);
     else {
+      if (isRawKeyAlgorithm(key.publicKey.algorithm)) return finishWith(host, { path: line.value('out'), mode: 'text', ownerOnly: line.prog }, content, [...messages, 'unable to write EC key'].join('\n'), 1);
       if (cipher.cipher !== null && pass.output === null) return fail([...messages, missingOutputPassPhrase(host, line.prog)].join('\n'));
       content += keyContent(host, key.privateKey, { cipher: cipher.cipher, passPhrase: pass.output, traditional: true, der: asDer });
     }

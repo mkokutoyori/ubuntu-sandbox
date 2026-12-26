@@ -1,5 +1,5 @@
 import { dhSharedSecret, materialToDhPrivate, materialToDhPublic } from '@/crypto/dh/keys';
-import { isAllZero, materialToEcPrivate, materialToEcPublic, x25519 } from '@/crypto/ecc';
+import { materialToEcPrivate, materialToEcPublic } from '@/crypto/ecc';
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import { SHA1 } from '@/crypto/hash';
 import {
@@ -7,7 +7,8 @@ import {
   rsaOaepDecrypt, rsaOaepEncrypt,
 } from '@/crypto/rsa';
 import { canSign } from '@/network/pki/signatureAlgorithms';
-import { materialToX25519Point, materialToX25519Scalar, PkiKeyPair, publicKeyOf, type PkiPrivateKey, type PkiPublicKey } from '@/network/pki/PkiKeyPair';
+import { isEdwards, montgomeryShared, rawKeyOf } from '@/network/pki/rawKeys';
+import { PkiKeyPair, publicKeyOf, type PkiPrivateKey, type PkiPublicKey } from '@/network/pki/PkiKeyPair';
 import { findDigest, type OpenSslDigest } from './OpenSslDigests';
 import {
   openFailed, printErrors, PROVIDER_RSA_VERIFY, rsaError, SIGNATURE_KEYTYPE_UNSUPPORTED, UI_INTERRUPTED, withErrors, type QueuedError,
@@ -108,11 +109,12 @@ function initializationErrors(operation: Operation, key: OperationKey, raw: bool
   }
   if (operation === 'derive') return DERIVING.has(algorithm) ? null : [keytypeUnsupported('EVP_PKEY_derive_init_ex', 'exchange.c', 363)];
   if (operation === 'verifyrecover') return algorithm === 'rsa' ? null : [keytypeUnsupported('evp_pkey_signature_init', 'signature.c', 545)];
-  if (!canSign(algorithm) || (algorithm === 'ed25519' && !raw)) return [keytypeUnsupported('evp_pkey_signature_init', 'signature.c', operation === 'sign' ? 529 : 537)];
+  if (raw && !canSign(algorithm)) return [keytypeUnsupported('do_sigver_init', 'm_sigver.c', 305)];
+  if (!canSign(algorithm) || (isEdwards(algorithm) && !raw)) return [keytypeUnsupported('evp_pkey_signature_init', 'signature.c', operation === 'sign' ? 529 : 537)];
   return null;
 }
 
-const DERIVING: ReadonlySet<PkiPublicKey['algorithm']> = new Set(['ecdsa', 'dh', 'x25519']);
+const DERIVING: ReadonlySet<PkiPublicKey['algorithm']> = new Set(['ecdsa', 'dh', 'x25519', 'x448']);
 
 type Outcome = { readonly bytes: Uint8Array } | { readonly errors: readonly QueuedError[] };
 
@@ -186,11 +188,8 @@ function recover(key: PkiPublicKey, signature: Uint8Array, digest: OpenSslDigest
 function sharedSecret({ material: own }: PkiPrivateKey, { material: other }: PkiPublicKey): Uint8Array | null {
   const [elliptic, point] = [materialToEcPrivate(own), materialToEcPublic(other)];
   if (elliptic !== null) return point === null || elliptic.curve !== point.curve ? null : elliptic.curve.ecdh(elliptic.scalar, point.point);
-  const [scalar, montgomery] = [materialToX25519Scalar(own), materialToX25519Point(other)];
-  if (scalar !== null) {
-    const shared = montgomery === null ? null : x25519(scalar, montgomery);
-    return shared === null || isAllZero(shared) ? null : shared;
-  }
+  const raw = rawKeyOf(own);
+  if (raw !== null) return montgomeryShared(raw, rawKeyOf(other));
   const [exchange, peer] = [materialToDhPrivate(own), materialToDhPublic(other)];
   const secret = exchange === null || peer === null ? null : dhSharedSecret(exchange, peer);
   return secret === null ? null : bigToBe(secret, Math.max(1, Math.ceil(bitLength(secret) / 8)));
@@ -201,8 +200,8 @@ function edwardsBytes(signature: string): Uint8Array {
   return Uint8Array.from(hex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
 }
 
-function edwardsText(signature: Uint8Array): string {
-  return `ed25519:${Array.from(signature, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+function edwardsText(algorithm: string, signature: Uint8Array): string {
+  return `${algorithm}:${Array.from(signature, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
 }
 
 export function runPkeyutl(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
@@ -227,7 +226,7 @@ export function runPkeyutl(host: OpenSslHost, argv: readonly string[]): OpenSslR
   if (initialization !== null) return fail(withErrors(host, 'pkeyutl: Error initializing context', initialization));
   const { privateKey, publicKey } = key.value;
   let rawDigest: OpenSslDigest | null = null;
-  if (raw && publicKey.algorithm !== 'ed25519') {
+  if (raw && !isEdwards(publicKey.algorithm)) {
     rawDigest = findDigest(line.value('digest') ?? 'sha256');
     const refusal = rawDigest === null ? [] : signatureDigestRefusal(publicKey, rawDigest);
     if (refusal !== null) return fail(withErrors(host, 'pkeyutl: Error initializing context', refusal));
@@ -270,12 +269,13 @@ export function runPkeyutl(host: OpenSslHost, argv: readonly string[]): OpenSslR
   if (!raw && data.length > EVP_MAX_MD_SIZE && (operation === 'sign' || operation === 'verify')) {
     return fail('Error: The input data looks too long to be a hash');
   }
+  if (raw && data.length === 0 && isEdwards(publicKey.algorithm)) return fail('pkeyutl: Could not allocate 0 bytes for oneshot sign/verify buffer');
   const digest = rawDigest ?? settings.digest;
   const digested = rawDigest === null ? data : rawDigest.hash.digest(data);
 
   if (operation === 'verify') {
-    const errors = publicKey.algorithm === 'ed25519'
-      ? (PkiKeyPair.verify(publicKey, data, edwardsText(signature)) ? null : [])
+    const errors = isEdwards(publicKey.algorithm)
+      ? (PkiKeyPair.verify(publicKey, data, edwardsText(publicKey.algorithm, signature)) ? null : [])
       : verifyDigestValue(publicKey, digested, signature, digest, settings);
     const verdict = errors === null ? 'Signature Verified Successfully\n' : 'Signature Verification Failure\n';
     return finishWith(host, { path: line.value('out'), mode: 'text' }, verdict, errors === null ? '' : withErrors(host, '', errors), errors === null ? 0 : 1);
@@ -288,7 +288,7 @@ export function runPkeyutl(host: OpenSslHost, argv: readonly string[]): OpenSslR
   } else if (operation === 'encrypt') outcome = encrypt(host, publicKey, data, settings);
   else if (operation === 'decrypt') outcome = decrypt(privateKey!, data, settings);
   else if (operation === 'verifyrecover') outcome = recover(publicKey, data, digest);
-  else if (publicKey.algorithm === 'ed25519') outcome = { bytes: edwardsBytes(PkiKeyPair.sign(privateKey!, data)) };
+  else if (isEdwards(publicKey.algorithm)) outcome = { bytes: edwardsBytes(PkiKeyPair.sign(privateKey!, data)) };
   else outcome = sign(host, privateKey!, digested, digest, settings);
 
   if ('errors' in outcome) return fail(withErrors(host, 'Public Key operation error', outcome.errors));

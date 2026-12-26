@@ -58,9 +58,9 @@ Vous êtes le technicien. Le patron est derrière vous. Dans l'ordre :
 PS C:\Users\Administrator> Get-ChildItem C:\Compta | Format-Table Name,Length,LastWriteTime
 Name              Length LastWriteTime
 ----              ------ -------------
-Archives                 1/13/2027 10:11:52 AM
-clients.csv.perdu 20     1/14/2027 10:11:55 AM
-LISEZ-MOI.txt     52     1/14/2027 10:11:55 AM
+Archives                 1/13/2027 10:11:23 AM
+clients.csv.perdu 20     1/14/2027 10:11:26 AM
+LISEZ-MOI.txt     52     1/14/2027 10:11:26 AM
 PS C:\Users\Administrator> Get-Content C:\Compta\LISEZ-MOI.txt,C:\Compta\clients.csv.perdu
 Vos fichiers sont illisibles. Ceci est un exercice.
 #### illisible ####
@@ -97,10 +97,10 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#description SRV-ARPEGE isole
 SW-SERVEURS(config-if)#shutdown
-*Jan 14 10:13:55.389: %LINK-5-CHANGED: Interface FastEthernet0/2, changed state to administratively down
-*Jan 14 10:13:55.389: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
+*Jan 14 10:13:26.488: %LINK-5-CHANGED: Interface FastEthernet0/2, changed state to administratively down
+*Jan 14 10:13:26.488: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
 SW-SERVEURS(config-if)#end
-*Jan 14 10:13:55.389: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 14 10:13:26.488: %SYS-5-CONFIG_I: Configured from console by console
 SW-SERVEURS#show interfaces FastEthernet0/2 status
 Port      Name               Status       Vlan       Duplex  Speed Type
 Fa0/2     SRV-ARPEGE isole   disabled     1            auto   auto 10/100BaseTX
@@ -139,7 +139,7 @@ On n'interroge pas le serveur : on lit la copie de ses journaux, partie avant la
 
 ```console
 root@srv-sauvegarde:/srv/copies/2027-01-14# grep ' 4688 ' /var/log/distants/192.168.20.10.log | grep 'vssadmin.exe' | grep delete | tail -n 1 | grep -oE '^[^ ]+|Account Name: [^ ]+|Process Command Line: .* Token' | sed 's/<109>1 //; s/ Token//'
-2027-01-14T10:11:55+00:00
+2027-01-14T10:11:26+00:00
 Account Name: Administrator
 Account Name: -
 Process Command Line: "C:\Windows\System32\vssadmin.exe" delete shadows /all /quiet
@@ -147,7 +147,7 @@ Process Command Line: "C:\Windows\System32\vssadmin.exe" delete shadows /all /qu
 
 ```console
 root@srv-sauvegarde:/srv/copies/2027-01-14# grep ' 4663 ' /var/log/distants/192.168.20.10.log | grep 'Compta.*clients.csv' | grep WriteData | tail -n 1 | cut -d ' ' -f 1-4
-2027-01-14T10:11:55+00:00 SRV-ARPEGE 5649 4663
+2027-01-14T10:11:26+00:00 SRV-ARPEGE 5649 4663
 ```
 
 Une heure, un compte, une ligne de commande. Il ne s'agit pas d'accuser une personne, vous connaissez la règle depuis le chapitre 26 : le journal nomme un **compte**. La session restée ouverte, voilà la vraie cause.
@@ -156,7 +156,7 @@ Reste à savoir si l'intrus a laissé de quoi revenir. Sur la console du serveur
 
 ```powershell
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 01/14/2027 10:13:55
+Controle du 01/14/2027 10:13:26
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 1 jour(s)
@@ -205,14 +205,14 @@ SW-SERVEURS#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/1
 SW-SERVEURS(config-if)#shutdown
-*Jan 14 10:13:55.589: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
-*Jan 14 10:13:55.589: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
+*Jan 14 10:13:26.539: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
+*Jan 14 10:13:26.539: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
 SW-SERVEURS(config-if)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#no shutdown
-*Jan 14 10:13:55.589: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
-*Jan 14 10:13:55.589: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
+*Jan 14 10:13:26.539: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
+*Jan 14 10:13:26.539: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
 SW-SERVEURS(config-if)#end
-*Jan 14 10:13:55.590: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 14 10:13:26.539: %SYS-5-CONFIG_I: Configured from console by console
 SW-SERVEURS#show interfaces status | exclude notconnect
 Port      Name               Status       Vlan       Duplex  Speed Type
 Fa0/1                        disabled     1            auto   auto 10/100BaseTX
@@ -235,9 +235,9 @@ dr-xr-xr-x 5 retour retour 4096 Jan 14 10:13 SRV-ARPEGE
 
 ```powershell
 PS C:\Users\Administrator> scp -r retour@192.168.20.20:SRV-ARPEGE D:\WindowsImageBackup\
-4435564a-e644-4d68-9e3a-043e3cff8cbe.vhdx    100%   44KB  43.6KB/s   00:00
+4e7c7697-2b1e-4a28-b921-f4291d108c5f.vhdx    100%   44KB  43.6KB/s   00:00
 SystemState.xml                              100%   72KB  72.3KB/s   00:00
-1b901b88-00f8-4fa6-b784-29e48de8bac3.vhdx    100%   44KB  43.7KB/s   00:00
+53c579cc-c46a-4942-a266-fc49c8fda90f.vhdx    100%   44KB  43.7KB/s   00:00
 SystemState.xml                              100%   73KB  72.7KB/s   00:00
 GlobalCatalog                                100%  697     0.7KB/s   00:00
 PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
@@ -248,13 +248,13 @@ Backup time: 1/13/2027 10:11 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/13/2027-10:11
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {b18a853a-7d3f-423e-a751-069ef54f3f9b}
+Snapshot ID: {2d80d5ab-77eb-41eb-967d-bb72dbbe1f10}
 
 Backup time: 1/14/2027 1:00 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/14/2027-01:00
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {19a23ffd-4866-459d-b8f2-ca656d27d42f}
+Snapshot ID: {f11304dd-c71d-4ea5-b724-84a722097ab7}
 ```
 
 ```powershell
@@ -308,7 +308,7 @@ vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
 Successfully created shadow copy for 'C:\'
-    Shadow Copy ID: {4ec769ec-18c2-4df9-a83d-f3994810e09f}
+    Shadow Copy ID: {9bdc8962-7741-4b26-9bf8-787fd9ae4765}
     Shadow Copy Volume Name: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy5
 ```
 
@@ -332,12 +332,12 @@ SW-SERVEURS#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/1
 SW-SERVEURS(config-if)#no shutdown
-*Jan 14 10:13:55.837: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
-*Jan 14 10:13:55.837: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
+*Jan 14 10:13:26.736: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
+*Jan 14 10:13:26.736: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
 SW-SERVEURS(config-if)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#no description
 SW-SERVEURS(config-if)#end
-*Jan 14 10:13:55.837: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 14 10:13:26.736: %SYS-5-CONFIG_I: Configured from console by console
 SW-SERVEURS#show interfaces status | exclude notconnect
 Port      Name               Status       Vlan       Duplex  Speed Type
 Fa0/1                        connected    1          a-full  a-100 10/100BaseTX
@@ -355,7 +355,7 @@ Et la question rituelle, depuis Internet :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-14 10:15 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-14 10:14 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 1000 scanned ports on 192.168.20.10 are in ignored states.
@@ -363,7 +363,7 @@ Not shown: 1000 filtered tcp ports (no-response)
 
 Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
 user@pc-pirate:~$ nmap -Pn 192.168.20.20
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-14 10:15 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-14 10:14 UTC
 Nmap scan report for 192.168.20.20
 Host is up.
 All 1000 scanned ports on 192.168.20.20 are in ignored states.

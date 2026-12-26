@@ -233,11 +233,11 @@ APPLICATION PACKAGE AUTHORITY\ALL APPLICATION PACKAGES ReadKey        Allow     
 Les administrateurs peuvent tout. Les utilisateurs ont `ReadKey` : lire, et c'est tout. `IsInherited` à `True` signifie que ces droits viennent de la clé du dessus. Ouvrons une console dans la session de Julien, sur le serveur, et vérifions (l'invite n'a pas changé de dossier, mais c'est bien lui qui tape) :
 
 ```powershell
-PS C:\Users\Administrator> (Get-ItemProperty HKLM:\SOFTWARE\Arpege).Sauvegarde
+PS C:\Users\julien> (Get-ItemProperty HKLM:\SOFTWARE\Arpege).Sauvegarde
 192.168.20.20
-PS C:\Users\Administrator> Set-ItemProperty HKLM:\SOFTWARE\Arpege -Name Sauvegarde -Value 203.0.113.66
+PS C:\Users\julien> Set-ItemProperty HKLM:\SOFTWARE\Arpege -Name Sauvegarde -Value 203.0.113.66
 Set-ItemProperty: Requested registry access is not allowed.
-PS C:\Users\Administrator> Set-ItemProperty HKCU:\SOFTWARE -Name Essai -Value 1
+PS C:\Users\julien> Set-ItemProperty HKCU:\SOFTWARE -Name Essai -Value 1
 ```
 
 Il lit la valeur, il ne peut pas la changer. En revanche, sa troisième commande passe sans un mot : dans **sa** ruche `HKCU`, il est chez lui.
@@ -245,28 +245,28 @@ Il lit la valeur, il ne peut pas la changer. En revanche, sa troisième commande
 Maintenant, une histoire vraie. Un logiciel de paie refuse de démarrer pour les utilisateurs. Le support répond au téléphone : « donnez le contrôle total à tout le monde sur notre clé, ça marchera ». On le fait, ça marche, on oublie.
 
 ```powershell
-PS C:\Users\Administrator> $acl = Get-Acl HKLM:\SOFTWARE\Arpege
-PS C:\Users\Administrator> $acl.AddAccessRule((New-Object System.Security.AccessControl.RegistryAccessRule("BUILTIN\Users","FullControl","Allow")))
-PS C:\Users\Administrator> Set-Acl HKLM:\SOFTWARE\Arpege $acl
+PS C:\Users\julien> $acl = Get-Acl HKLM:\SOFTWARE\Arpege
+PS C:\Users\julien> $acl.AddAccessRule((New-Object System.Security.AccessControl.RegistryAccessRule("BUILTIN\Users","FullControl","Allow")))
+PS C:\Users\julien> Set-Acl HKLM:\SOFTWARE\Arpege $acl
 ```
 
 Quelques mois plus tard, toujours dans la session de Julien :
 
 ```powershell
-PS C:\Users\Administrator> Set-ItemProperty HKLM:\SOFTWARE\Arpege -Name Sauvegarde -Value 203.0.113.66
-PS C:\Users\Administrator> (Get-ItemProperty HKLM:\SOFTWARE\Arpege).Sauvegarde
+PS C:\Users\julien> Set-ItemProperty HKLM:\SOFTWARE\Arpege -Name Sauvegarde -Value 203.0.113.66
+PS C:\Users\julien> (Get-ItemProperty HKLM:\SOFTWARE\Arpege).Sauvegarde
 203.0.113.66
 ```
 
 La sauvegarde du cabinet partirait désormais chez le pirate. Personne n'a volé de mot de passe ni contourné le pare-feu : la porte était ouverte de l'intérieur. Refermons-la et remettons la bonne adresse, grâce à notre export :
 
 ```powershell
-PS C:\Users\Administrator> $acl = Get-Acl HKLM:\SOFTWARE\Arpege
-PS C:\Users\Administrator> $acl.RemoveAccessRule((New-Object System.Security.AccessControl.RegistryAccessRule("BUILTIN\Users","FullControl","Allow"))) | Out-Null
-PS C:\Users\Administrator> Set-Acl HKLM:\SOFTWARE\Arpege $acl
-PS C:\Users\Administrator> reg import C:\Administration\arpege.reg
+PS C:\Users\julien> $acl = Get-Acl HKLM:\SOFTWARE\Arpege
+PS C:\Users\julien> $acl.RemoveAccessRule((New-Object System.Security.AccessControl.RegistryAccessRule("BUILTIN\Users","FullControl","Allow"))) | Out-Null
+PS C:\Users\julien> Set-Acl HKLM:\SOFTWARE\Arpege $acl
+PS C:\Users\julien> reg import C:\Administration\arpege.reg
 The operation completed successfully.
-PS C:\Users\Administrator> (Get-Acl HKLM:\SOFTWARE\Arpege).Access | Format-Table IdentityReference,RegistryRights,AccessControlType,IsInherited
+PS C:\Users\julien> (Get-Acl HKLM:\SOFTWARE\Arpege).Access | Format-Table IdentityReference,RegistryRights,AccessControlType,IsInherited
 IdentityReference                                      RegistryRights AccessControlType IsInherited
 -----------------                                      -------------- ----------------- -----------
 CREATOR OWNER                                          FullControl    Allow                    True
@@ -297,10 +297,10 @@ getting file \clients.csv of size 94 as /tmp/clients.csv (940000.0 KiloBytes/sec
 Il l'accepte ! Et il l'a noté dans son journal :
 
 ```powershell
-PS C:\Users\Administrator> $e = Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624,4625} | Where-Object Message -match 'NtLmSsp' | Select-Object -First 1
-PS C:\Users\Administrator> $e.Id
+PS C:\Users\julien> $e = Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624,4625} | Where-Object Message -match 'NtLmSsp' | Select-Object -First 1
+PS C:\Users\julien> $e.Id
 4624
-PS C:\Users\Administrator> $e.Message -split "\n" | Select-String "Account Name|Source Network|Package Name"
+PS C:\Users\julien> $e.Message -split "\n" | Select-String "Account Name|Source Network|Package Name"
 	Account Name:		SRV-ARPEGE$
 	Account Name:		sophie
 	Network Account Name:	-
@@ -311,7 +311,7 @@ PS C:\Users\Administrator> $e.Message -split "\n" | Select-String "Account Name|
 `Package Name : NTLM V1`. Cherchez cette ligne dans vos journaux **avant** de couper : elle vous donne le nom et l'adresse des appareils anciens, souvent un copieur ou un disque réseau, qu'il faudra mettre à jour. Chez nous, il n'y en a pas. Coupons :
 
 ```powershell
-PS C:\Users\Administrator> Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Control\Lsa -Name LmCompatibilityLevel -Value 5 -Type DWord
+PS C:\Users\julien> Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Control\Lsa -Name LmCompatibilityLevel -Value 5 -Type DWord
 ```
 
 Le 5 est le niveau le plus strict : « n'envoyer que la version 2, refuser toutes les autres ».
@@ -339,13 +339,13 @@ PS C:\Users\User> curl.exe -kvsS --tlsv1.0 --tls-max 1.1 --ciphers "DEFAULT@SECL
 TLS 1.1 date de 2006, et il est officiellement abandonné depuis 2021. Windows Server 2022 l'accepte encore, pour ne fâcher personne. Ces versions se règlent dans des clés qui n'existent pas : c'est à nous de les créer. Une boucle évite de tout écrire deux fois :
 
 ```powershell
-PS C:\Users\Administrator> foreach ($version in "TLS 1.0","TLS 1.1") {
+PS C:\Users\julien> foreach ($version in "TLS 1.0","TLS 1.1") {
 >>   $cle = "HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL\Protocols\$version\Server"
 >>   New-Item $cle -Force | Out-Null
 >>   Set-ItemProperty $cle -Name Enabled -Value 0 -Type DWord
 >>   Set-ItemProperty $cle -Name DisabledByDefault -Value 1 -Type DWord
 >> }
-PS C:\Users\Administrator> reg query HKLM\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL\Protocols /s
+PS C:\Users\julien> reg query HKLM\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL\Protocols /s
 HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL\Protocols
 
 HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL\Protocols\SSL 2.0
@@ -387,10 +387,10 @@ Sur un vrai serveur, prévoyez un redémarrage après avoir touché à `SCHANNEL
 Le programme `lsass.exe` vérifie les mots de passe et garde en mémoire de quoi ne pas les redemander sans cesse. C'est donc la première chose qu'un pirate devenu administrateur essaie de lire. Deux réglages le concernent :
 
 ```powershell
-PS C:\Users\Administrator> (Get-Item HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest).Property -contains "UseLogonCredential"
+PS C:\Users\julien> (Get-Item HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest).Property -contains "UseLogonCredential"
 False
-PS C:\Users\Administrator> Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Control\Lsa -Name RunAsPPL -Value 1 -Type DWord
-PS C:\Users\Administrator> shutdown /r /t 0 /d p:4:1 /c "Protection de lsass"
+PS C:\Users\julien> Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Control\Lsa -Name RunAsPPL -Value 1 -Type DWord
+PS C:\Users\julien> shutdown /r /t 0 /d p:4:1 /c "Protection de lsass"
 ```
 
 - `UseLogonCredential` décide si Windows garde les mots de passe **en clair**. Chez nous, la valeur est **absente**, et c'est la bonne réponse : depuis Windows Server 2012 R2, « absente » veut dire non. Si un jour vous la trouvez à 1, quelqu'un l'y a mise, et ce n'était pas pour vous rendre service ;
@@ -399,7 +399,7 @@ PS C:\Users\Administrator> shutdown /r /t 0 /d p:4:1 /c "Protection de lsass"
 Le journal confirme la protection au démarrage :
 
 ```powershell
-PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='System';ProviderName='Microsoft-Windows-Wininit';Id=12} -MaxEvents 1 | Format-List Id,Message
+PS C:\Users\julien> Get-WinEvent -FilterHashtable @{LogName='System';ProviderName='Microsoft-Windows-Wininit';Id=12} -MaxEvents 1 | Format-List Id,Message
 Id      : 12
 Message : LSASS.exe was started as a protected process with level: 4
 ```
@@ -407,11 +407,11 @@ Message : LSASS.exe was started as a protected process with level: 4
 #### Retrouver ce que nous avions déjà fait
 
 ```powershell
-PS C:\Users\Administrator> Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters | Format-List *signature,SMB1
+PS C:\Users\julien> Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters | Format-List *signature,SMB1
 enablesecuritysignature  : 0
 RequireSecuritySignature : 1
 SMB1                     :
-PS C:\Users\Administrator> Get-SmbServerConfiguration | Format-List RequireSecuritySignature,EnableSMB1Protocol
+PS C:\Users\julien> Get-SmbServerConfiguration | Format-List RequireSecuritySignature,EnableSMB1Protocol
 RequireSecuritySignature : True
 EnableSMB1Protocol       : False
 ```
@@ -428,9 +428,9 @@ Un intrus a réussi à lancer un programme sur le serveur. Demain, on redémarre
 Jouons l'intrus :
 
 ```powershell
-PS C:\Users\Administrator> Copy-Item C:\Windows\System32\notepad.exe C:\Users\Public\assistant.exe
-PS C:\Users\Administrator> Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run -Name Assistant -Value C:\Users\Public\assistant.exe
-PS C:\Users\Administrator> Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce -Name Bienvenue -Value 'powershell.exe -Command "whoami >> C:\Users\Public\qui.txt"'
+PS C:\Users\julien> Copy-Item C:\Windows\System32\notepad.exe C:\Users\Public\assistant.exe
+PS C:\Users\julien> Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run -Name Assistant -Value C:\Users\Public\assistant.exe
+PS C:\Users\julien> Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce -Name Bienvenue -Value 'powershell.exe -Command "whoami >> C:\Users\Public\qui.txt"'
 ```
 
 Rien ne se passe. Personne n'a ouvert de session depuis. Puis, le lendemain, le technicien se connecte depuis `PC-ADMIN` pour tout autre chose :
@@ -456,10 +456,10 @@ Lisez la fin : `assistant` tourne, avec **le compte du technicien**. L'intrus n'
 Julien pourrait-il en faire autant ? Retour dans sa session :
 
 ```powershell
-PS C:\Users\Administrator> Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run -Name Velo -Value notepad.exe
+PS C:\Users\julien> Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run -Name Velo -Value notepad.exe
 Set-ItemProperty: Requested registry access is not allowed.
-PS C:\Users\Administrator> Set-ItemProperty HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run -Name Velo -Value notepad.exe
-PS C:\Users\Administrator> Remove-ItemProperty HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run -Name Velo
+PS C:\Users\julien> Set-ItemProperty HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run -Name Velo -Value notepad.exe
+PS C:\Users\julien> Remove-ItemProperty HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run -Name Velo
 ```
 
 Dans la clé de la machine, non. Dans la sienne, oui, mais le programme ne démarrerait que pour lui. Un pirate qui a volé une session ordinaire s'en contente souvent.
@@ -467,12 +467,12 @@ Dans la clé de la machine, non. Dans la sienne, oui, mais le programme ne déma
 Faisons l'inventaire :
 
 ```powershell
-PS C:\Users\Administrator> Get-CimInstance Win32_StartupCommand | Format-List Name,Command,Location,User
+PS C:\Users\julien> Get-CimInstance Win32_StartupCommand | Format-List Name,Command,Location,User
 Name     : Assistant
 Command  : C:\Users\Public\assistant.exe
 Location : HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run
 User     : Public
-PS C:\Users\Administrator> Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce
+PS C:\Users\julien> Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce
 ```
 
 `Win32_StartupCommand` liste ce qui démarre tout seul, avec l'emplacement. `User : Public` veut dire « tout le monde ». Notez l'absence de `Bienvenue` : `RunOnce` a effacé la trace en l'exécutant. Une clé `RunOnce` vide ne prouve donc pas qu'il ne s'est rien passé.
@@ -480,11 +480,11 @@ PS C:\Users\Administrator> Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\Cur
 Nettoyons, et apprenons à notre contrôle du matin à regarder là aussi :
 
 ```powershell
-PS C:\Users\Administrator> Remove-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run -Name Assistant
-PS C:\Users\Administrator> Remove-Item C:\Users\Public\assistant.exe,C:\Users\Public\qui.txt
-PS C:\Users\Administrator> Add-Content C:\Administration\controle.ps1 '"Demarrage auto        : $((Get-Item HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run,HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce).Property -join '', '')"'
-PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 01/11/2027 12:01:30
+PS C:\Users\julien> Remove-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run -Name Assistant
+PS C:\Users\julien> Remove-Item C:\Users\Public\assistant.exe,C:\Users\Public\qui.txt
+PS C:\Users\julien> Add-Content C:\Administration\controle.ps1 '"Demarrage auto        : $((Get-Item HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run,HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce).Property -join '', '')"'
+PS C:\Users\julien> pwsh -File C:\Administration\controle.ps1
+Controle du 01/11/2027 12:01:22
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -508,12 +508,12 @@ Hélas non : les services, les tâches planifiées, le dossier « Démarrage »�
 Gardons une copie des clés que nous avons réglées, et retirons notre tiroir d'exercice :
 
 ```powershell
-PS C:\Users\Administrator> reg export HKLM\SYSTEM\CurrentControlSet\Control\Lsa C:\Administration\lsa.reg /y
+PS C:\Users\julien> reg export HKLM\SYSTEM\CurrentControlSet\Control\Lsa C:\Administration\lsa.reg /y
 The operation completed successfully.
-PS C:\Users\Administrator> reg export HKLM\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL C:\Administration\schannel.reg /y
+PS C:\Users\julien> reg export HKLM\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL C:\Administration\schannel.reg /y
 The operation completed successfully.
-PS C:\Users\Administrator> Remove-Item HKLM:\SOFTWARE\Arpege
-PS C:\Users\Administrator> Get-ChildItem C:\Administration\*.reg | Format-Table Name
+PS C:\Users\julien> Remove-Item HKLM:\SOFTWARE\Arpege
+PS C:\Users\julien> Get-ChildItem C:\Administration\*.reg | Format-Table Name
 Name
 ----
 arpege.reg

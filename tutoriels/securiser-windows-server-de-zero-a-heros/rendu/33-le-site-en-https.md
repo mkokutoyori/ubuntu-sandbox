@@ -98,9 +98,9 @@ PS C:\Users\Administrator> $cert = New-SelfSignedCertificate -DnsName srv-arpege
 PS C:\Users\Administrator> $cert | Format-List Subject,Issuer,NotBefore,NotAfter,Thumbprint,HasPrivateKey
 Subject       : CN=srv-arpege.arpege.lan
 Issuer        : CN=srv-arpege.arpege.lan
-NotBefore     : 1/13/2027 8:40:40 AM
-NotAfter      : 1/13/2028 8:40:40 AM
-Thumbprint    : B7912C19B8105D80FD4B0E9AA2773D0768235FAD
+NotBefore     : 1/13/2027 8:40:14 AM
+NotAfter      : 1/13/2028 8:40:14 AM
+Thumbprint    : F6ED532A087260A5FDB323A25F990EC2F53FBE4A
 HasPrivateKey : True
 ```
 
@@ -134,7 +134,7 @@ PS C:\Users\Administrator> netsh http show sslcert
 SSL Certificate bindings:
 -----------------------------------------
     IP:port                 : 0.0.0.0:443
-    Certificate Hash        : b7912c19b8105d80fd4b0e9aa2773d0768235fad
+    Certificate Hash        : f6ed532a087260a5fdb323a25f990ec2f53fbe4a
     Application ID          : {4dc3e181-e14b-4a21-b022-59fc669b0914}
 PS C:\Users\Administrator> curl.exe -k -s -o NUL -w "%{http_code}" https://localhost/
 401
@@ -147,7 +147,7 @@ PS C:\Users\Administrator> curl.exe -k -s -o NUL -w "%{http_code}" https://local
 Depuis `PC-ADMIN` :
 
 ```powershell
-PS C:\Users\User> curl.exe https://srv-arpege.arpege.lan/
+PS C:\Users\Administrator> curl.exe https://srv-arpege.arpege.lan/
 curl: (60) SSL certificate problem: self-signed certificate
 More details here: https://curl.se/docs/sslcerts.html
 
@@ -169,42 +169,42 @@ PS C:\Users\Administrator> Export-Certificate -Cert $cert -FilePath C:\Users\adm
 PS C:\Users\Administrator> Get-Content C:\Users\adm-tech\agenda.cer
 -----BEGIN CERTIFICATE-----
 MIICCDCCAXGgAwIBAgICUAMwDQYJKoZIhvcNAQELBQAwIDEeMBwGA1UEAwwVc3J2
-LWFycGVnZS5hcnBlZ2UubGFuMB4XDTI3MDExMzA4NDA0MFoXDTI4MDExMzA4NDA0
-MFowIDEeMBwGA1UEAwwVc3J2LWFycGVnZS5hcnBlZ2UubGFuMIGfMA0GCSqGSIb3
-DQEBAQUAA4GNADCBiQKBgQCp7CWCIty9QtOieb8mMvfLeyC+eMr+x0eKjR1PUTH2
-4yIX1P5WXa9eVGoT52l1H2XNEkQHRqpIWbt9Jcppy6G6m3CRLbhQaptlkQOgQBcQ
-/RbgmZ7LSr0I9EIsQwzWWqTWgScYzNeRpY68jROGSsgdfLq5g+bURzBvvOj/dH8b
-JwIDAQABo1EwTzAJBgNVHRMEAjAAMAsGA1UdDwQEAwIFoDATBgNVHSUEDDAKBggr
+LWFycGVnZS5hcnBlZ2UubGFuMB4XDTI3MDExMzA4NDAxNFoXDTI4MDExMzA4NDAx
+NFowIDEeMBwGA1UEAwwVc3J2LWFycGVnZS5hcnBlZ2UubGFuMIGfMA0GCSqGSIb3
+DQEBAQUAA4GNADCBiQKBgQDFLqyP5Rm25QpQlrUEGfNTNEDqIrTj6DUSjK0oTWmW
+pJHSzBV0NIJ8GFBN3Mjvzs+hz1Cql1jc987ytDOie5T3FJK/CPmwX2LdHv1IZ2Ag
+mMeJg+teQ2wqHEly3sc19T/aNMxBLAAxaICULvUJMVszzCZUBH79sNf7+SEdhOpA
+5wIDAQABo1EwTzAJBgNVHRMEAjAAMAsGA1UdDwQEAwIFoDATBgNVHSUEDDAKBggr
 BgEFBQcDATAgBgNVHREEGTAXghVzcnYtYXJwZWdlLmFycGVnZS5sYW4wDQYJKoZI
-hvcNAQELBQADgYEAlI78SCpdTwx1niePEjV8ghQr7I5pM2b5cjgH70FHMvTZypNF
-RSoHrxZoiIh72ibMjN/6gXNMCnVM5lY+1o0H0TE8UHR+H3YFPWehxUOninnKaZSX
-nd7dgCOoR2QJACk8rBW9YHgZKMQU3ydD/XmTfA9o0jxNtBTC3y8X7PKV15g=
+hvcNAQELBQADgYEAQe4iXGWrofDh+Fn2tYrSgJbEUTXO7V/YPPKOPLr463KLXx6K
+XKXNKRaz0VdPp2+7tMH6fpmL1R7CfKvLmu0cuc3ozuTm4vbXJFsg21Kdz6f3C0JO
+Qi230u4ZIUtNej+9BqE4NOmLOPaweIt05Rk6tCb/Kf2JGd0G/yQGZyiOyCU=
 -----END CERTIFICATE-----
 ```
 
 `BEGIN CERTIFICATE`, et rien d'autre. S'il était écrit `PRIVATE KEY` quelque part, il faudrait tout arrêter. Reste à le transporter. Nous avons déjà un chemin sûr : la session chiffrée du chapitre 14, en `adm-tech`. Sur `PC-ADMIN`, on va chercher le fichier par là, puis on le range parmi les autorités de confiance :
 
 ```powershell
-PS C:\Users\User> $serveur = New-PSSession -ComputerName SRV-ARPEGE -UseSSL -Credential SRV-ARPEGE\adm-tech
+PS C:\Users\Administrator> $serveur = New-PSSession -ComputerName SRV-ARPEGE -UseSSL -Credential SRV-ARPEGE\adm-tech
 PowerShell credential request
 Enter your credentials.
 Password for user SRV-ARPEGE\adm-tech:
-PS C:\Users\User> Copy-Item -FromSession $serveur C:\Users\adm-tech\agenda.cer $HOME\agenda.cer
-PS C:\Users\User> Remove-PSSession $serveur
-PS C:\Users\User> Import-Certificate -FilePath $HOME\agenda.cer -CertStoreLocation Cert:\LocalMachine\Root
+PS C:\Users\Administrator> Copy-Item -FromSession $serveur C:\Users\adm-tech\agenda.cer $HOME\agenda.cer
+PS C:\Users\Administrator> Remove-PSSession $serveur
+PS C:\Users\Administrator> Import-Certificate -FilePath $HOME\agenda.cer -CertStoreLocation Cert:\LocalMachine\Root
    PSParentPath: Microsoft.PowerShell.Security\Certificate::LocalMachine\Root
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-B7912C19B8105D80FD4B0E9AA2773D0768235FAD  CN=srv-arpege.arpeg… Server Authentication
-PS C:\Users\User> curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" https://srv-arpege.arpege.lan/
+F6ED532A087260A5FDB323A25F990EC2F53FBE4A  CN=srv-arpege.arpeg… Server Authentication
+PS C:\Users\Administrator> curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" https://srv-arpege.arpege.lan/
 401 0
 ```
 
 `401` : on nous demande qui nous sommes, comme prévu. Et le `0` est le plus beau : c'est le résultat de la vérification, « aucune erreur ». Essayons maintenant par l'adresse :
 
 ```powershell
-PS C:\Users\User> curl.exe https://192.168.20.10/
+PS C:\Users\Administrator> curl.exe https://192.168.20.10/
 curl: (60) SSL: no alternative certificate subject name matches target host name '192.168.20.10'
 More details here: https://curl.se/docs/sslcerts.html
 
@@ -224,15 +224,15 @@ Sur vingt postes, on ne passe pas de bureau en bureau : une GPO distribue le cer
 Refaisons l'expérience du début, en HTTPS :
 
 ```powershell
-PS C:\Users\User> curl.exe -v -u julien:Bidon-2024 https://srv-arpege.arpege.lan/
+PS C:\Users\Administrator> curl.exe -v -u julien:Bidon-2024 https://srv-arpege.arpege.lan/
 <html><body><h2>401 - Unauthorized: Access is denied due to invalid credentials.</h2><h3>You do not have permission to view this directory or page using the credentials that you supplied.</h3></body></html>
 *   Trying 192.168.20.10:443...
 * Connected to srv-arpege.arpege.lan (192.168.20.10) port 443
 * SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384
 * Server certificate:
 *  subject: CN=srv-arpege.arpege.lan
-*  start date: Jan 13 08:40:40 2027 GMT
-*  expire date: Jan 13 08:40:40 2028 GMT
+*  start date: Jan 13 08:40:14 2027 GMT
+*  expire date: Jan 13 08:40:14 2028 GMT
 *  issuer: CN=srv-arpege.arpege.lan
 *  SSL certificate verify ok.
 > GET / HTTP/1.1
@@ -260,7 +260,7 @@ Au chapitre 22, nous avions éteint dans le registre les vieilles versions de TL
 
 ```console
 root@srv-sauvegarde:~# openssl s_client -connect 192.168.20.10:443 -tls1_1 -cipher 'DEFAULT@SECLEVEL=0' </dev/null 2>&1 | grep -E 'alert|Protocol'
-40A719B3467F0000:error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:../ssl/record/rec_layer_s3.c:1584:SSL alert number 70
+40B7F2408C7F0000:error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:../ssl/record/rec_layer_s3.c:1584:SSL alert number 70
     Protocol  : TLSv1.1
 root@srv-sauvegarde:~# openssl s_client -connect 192.168.20.10:443 -tls1_2 </dev/null 2>&1 | grep -E 'alert|New,'
 New, TLSv1.2, Cipher is ECDHE-RSA-AES256-GCM-SHA384
@@ -274,8 +274,8 @@ Le même outil sait aussi lire la carte d'identité à voix haute :
 root@srv-sauvegarde:~# openssl s_client -connect 192.168.20.10:443 </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -dates
 subject=CN = srv-arpege.arpege.lan
 issuer=CN = srv-arpege.arpege.lan
-notBefore=Jan 13 08:40:40 2027 GMT
-notAfter=Jan 13 08:40:40 2028 GMT
+notBefore=Jan 13 08:40:14 2027 GMT
+notAfter=Jan 13 08:40:14 2028 GMT
 ```
 
 Trois choses à relire dans n'importe quel dépannage : **quel nom**, **signé par qui**, **jusqu'à quand**.
@@ -301,7 +301,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-ARPEGE(config)#ip access-list extended DEPUIS-BUREAUX
 R-ARPEGE(config-ext-nacl)#90 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 443
 R-ARPEGE(config-ext-nacl)#end
-*Jan 13 08:40:40.895: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 13 08:40:14.194: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#write memory
 Building configuration...
 [OK]
@@ -323,18 +323,18 @@ Extended IP access list DEPUIS-BUREAUX
 Elle porte le numéro 90 : juste avant la ligne 100, celle qui refuse tout le reste. La comptabilité a maintenant le droit de passer, mais ne connaît toujours pas notre certificat. Depuis `PC-ADMIN`, avec le compte `depannage` du chapitre 28, nous le lui portons :
 
 ```powershell
-PS C:\Users\User> $compta = New-PSSession -ComputerName PC-COMPTA -Credential ARPEGE\depannage
+PS C:\Users\Administrator> $compta = New-PSSession -ComputerName PC-COMPTA -Credential ARPEGE\depannage
 PowerShell credential request
 Enter your credentials.
 Password for user ARPEGE\depannage:
-PS C:\Users\User> Copy-Item -ToSession $compta $HOME\agenda.cer C:\Users\Public\agenda.cer
-PS C:\Users\User> Invoke-Command -Session $compta { Import-Certificate -FilePath C:\Users\Public\agenda.cer -CertStoreLocation Cert:\LocalMachine\Root }
+PS C:\Users\Administrator> Copy-Item -ToSession $compta $HOME\agenda.cer C:\Users\Public\agenda.cer
+PS C:\Users\Administrator> Invoke-Command -Session $compta { Import-Certificate -FilePath C:\Users\Public\agenda.cer -CertStoreLocation Cert:\LocalMachine\Root }
    PSParentPath: Microsoft.PowerShell.Security\Certificate::LocalMachine\Root
 
 Thumbprint                                Subject              EnhancedKeyUsageList  PSComputerName
 ----------                                -------              --------------------  --------------
-B7912C19B8105D80FD4B0E9AA2773D0768235FAD  CN=srv-arpege.arpeg… Server Authentication PC-COMPTA
-PS C:\Users\User> Remove-PSSession $compta
+F6ED532A087260A5FDB323A25F990EC2F53FBE4A  CN=srv-arpege.arpeg… Server Authentication PC-COMPTA
+PS C:\Users\Administrator> Remove-PSSession $compta
 ```
 
 Et depuis `PC-COMPTA` :
@@ -370,8 +370,8 @@ Un certificat meurt. Le nôtre est valable un an, et ce jour-là, tout s'arrête
 PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Subject,NotAfter
 Subject                  NotAfter
 -------                  --------
-CN=SRV-ARPEGE            12/21/2027 9:59:29 AM
-CN=srv-arpege.arpege.lan 1/13/2028 8:40:40 AM
+CN=SRV-ARPEGE            12/21/2027 9:59:44 AM
+CN=srv-arpege.arpege.lan 1/13/2028 8:40:14 AM
 PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Where-Object NotAfter -lt (Get-Date).AddDays(30)
 ```
 
@@ -383,7 +383,7 @@ Nous avons ouvert un port, ajouté des règles et changé des services. Que dit 
 
 ```powershell
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 01/13/2027 08:40:40
+Controle du 01/13/2027 08:40:14
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -406,7 +406,7 @@ PS C:\Users\Administrator> Get-NetTCPConnection -State Listen | Select-Object -E
 PS C:\Users\Administrator> Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object | Set-Content C:\Administration\regles.txt
 PS C:\Users\Administrator> Get-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv C:\Administration\services.csv
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 01/13/2027 08:40:40
+Controle du 01/13/2027 08:40:14
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)

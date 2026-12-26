@@ -109,16 +109,22 @@ function ticketExtensions(bytes: Uint8Array): readonly (readonly [number, Uint8A
   return extensionBlock(bytes, ticket + 2 + u16(bytes, ticket));
 }
 
-export function extensionLines(event: TraceEvent, version: number): string[] {
+function clientHelloExtensions(bytes: Uint8Array): ReturnType<typeof extensionBlock> {
+  const suites = 38 + 1 + bytes[38];
+  const compression = suites + 2 + ((bytes[suites] << 8) | bytes[suites + 1]);
+  return extensionBlock(bytes, compression + 1 + bytes[compression]);
+}
+
+export function extensionLines(event: TraceEvent, version: number, sender: 'client' | 'server'): string[] {
   if (event.kind !== 'message' || event.sent || event.content !== 'handshake') return [];
   const { bytes } = event;
-  const extensions = bytes[0] === HANDSHAKE_MESSAGE.serverHello ? extensionBlock(bytes, 38 + 1 + bytes[38] + 3)
+  const extensions = bytes[0] === HANDSHAKE_MESSAGE.clientHello ? clientHelloExtensions(bytes) : bytes[0] === HANDSHAKE_MESSAGE.serverHello ? extensionBlock(bytes, 38 + 1 + bytes[38] + 3)
     : bytes[0] === HANDSHAKE_MESSAGE.encryptedExtensions ? extensionBlock(bytes, 4)
       : version !== TLS_1_3 ? [] : bytes[0] === HANDSHAKE_MESSAGE.certificate ? certificateExtensions(bytes)
         : bytes[0] === HANDSHAKE_MESSAGE.certificateRequest ? extensionBlock(bytes, 5 + bytes[4])
           : bytes[0] === HANDSHAKE_MESSAGE.newSessionTicket ? ticketExtensions(bytes) : [];
   return extensions.flatMap(([type, data]) => [
-    `TLS server extension "${EXTENSION_TEXTS[type] ?? 'unknown'}" (id=${type}), len=${data.length}`, ...opensslHexDump(data, ''),
+    `TLS ${sender} extension "${EXTENSION_TEXTS[type] ?? 'unknown'}" (id=${type}), len=${data.length}`, ...opensslHexDump(data, ''),
   ]);
 }
 

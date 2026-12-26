@@ -1,4 +1,3 @@
-import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { LinuxCommandExecutor } from '../../LinuxCommandExecutor';
 import { AUDITD_CONF_PATH, formatMessages, loadAuditdConfig } from '../daemon/AuditdConfig';
@@ -26,7 +25,7 @@ export function auditToolHost(executor: LinuxCommandExecutor): AuditSearchHost {
     groupName: (gid) => userMgr.getGroupByGid(gid)?.name ?? null,
     localTime: clock.localTime,
     mktime: clock.mktime,
-    nowSec: () => Math.floor(simulationNowMs() / 1000),
+    nowSec: () => Math.floor(executor.auditLog.currentTimeMs() / 1000),
     uptimeSec: () => parseFloat((vfs.readFile('/proc/uptime') ?? '0').split(' ')[0]) || 0,
     auditConfig: () => {
       const loaded = loadAuditdConfig(vfsAuditdConfigFs(vfs, userMgr, (host) => executor.resolveHostAddresses(host).length > 0, { uid: userMgr.currentUid, gids: [userMgr.currentGid] }), { configFile: AUDITD_CONF_PATH, allowLinks: false });

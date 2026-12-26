@@ -3,7 +3,7 @@
  * sans ces chiffrements refusait — sont négociées avec un openssl réel dans les deux sens : le
  * simulateur serveur est interrogé par `s_client -cipher`, le simulateur client parle à `s_server`.
  * La liste `openssl ciphers -v` du simulateur est identique, ligne à ligne, à celle d'openssl pour
- * CAMELLIA et ARIA (les suites DSS/PSK/SRP/anonymes que la pile ne fournit pas mises à part).
+ * CAMELLIA et ARIA.
  *
  * MESURÉ avant correctif : une énumération par python ssl contre un nginx simulé (relais TCP) acceptait 28 suites
  * sur les 48 que sait faire un certificat RSA ; les 16 refusées, hors NULL, étaient exactement les
@@ -78,7 +78,7 @@ describe('Camellia et ARIA ↔ openssl réel', () => {
   it('openssl ciphers -v CAMELLIA et ARIA : même liste, même ordre que openssl', async () => {
     const srv = new LinuxServer('linux-server', 'C'); srv.powerOn();
     for (const spec of ['CAMELLIA', 'ARIA']) {
-      const real = spawnSync('openssl', ['ciphers', '-v', spec], { encoding: 'utf8' }).stdout.trim().split('\n').filter((l) => !/Au=(DSS|PSK|None)|Kx=\w*PSK/.test(l));
+      const real = spawnSync('openssl', ['ciphers', '-v', spec], { encoding: 'utf8' }).stdout.trim().split('\n');
       const shown = (await srv.executeCommand(`openssl ciphers -v ${spec}`)).trim().split('\n');
       expect(shown.map((l) => l.replace(/\s+/g, ' '))).toEqual(real.map((l) => l.replace(/\s+/g, ' ')));
     }

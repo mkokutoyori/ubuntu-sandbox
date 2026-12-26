@@ -4,6 +4,7 @@ export {
   X25519_BASE, X25519_KEY_LEN,
 } from './x25519';
 export { x448, x448Base, X448_KEY_LEN } from './x448';
+export { ed448PublicKey, ed448Sign, ed448Verify, ED448_KEY_LEN, ED448_SIGNATURE_LEN } from './ed448';
 export {
   ed25519PublicKey, ed25519Sign, ed25519Verify,
   ED25519_ORDER, ED25519_KEY_LEN, ED25519_SIGNATURE_LEN,

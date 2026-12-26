@@ -42,7 +42,7 @@ Une demi-heure par serveur, une fois par trimestre, et après chaque grand chang
 | ☐ | Chaque port ouvert a une raison | `Get-NetTCPConnection -State Listen` | 15 |
 | ☐ | NetBIOS, LLMNR et mDNS se taisent | plus de port 139, 5353 ni 5355 | 15 |
 | ☐ | Tout ce qui n'est pas prévu est refusé | `Get-NetFirewallProfile` : `Block`, trois fois | 16 |
-| ☐ | Les règles sont celles de la photographie | `Compare-Object` avec `regles.txt` | 16 |
+| ☐ | Les règles sont celles de la photographie | `Compare-Object` avec `regles.txt` | 17 |
 | ☐ | Aucun relais caché | `netsh interface portproxy show all` | 17 |
 | ☐ | Vu d'Internet, rien ne répond | `nmap -Pn` depuis l'extérieur | 16, 23 |
 | ☐ | Le routeur filtre dans les trois sens | `show access-lists` | 23 |
@@ -58,7 +58,7 @@ Une demi-heure par serveur, une fois par trimestre, et après chaque grand chang
 | ☐ | Chaque exclusion est justifiée | `(Get-MpPreference).ExclusionPath` | 19 |
 | ☐ | Le spouleur est coupé si personne n'imprime | `Get-Service Spooler` | 20 |
 | ☐ | Aucun service inconnu | `Compare-Object` avec `services.csv` | 20 |
-| ☐ | Rien d'inconnu ne démarre tout seul | `Win32_StartupCommand`, `Get-ScheduledTask` | 22 |
+| ☐ | Rien d'inconnu ne démarre tout seul | `Win32_StartupCommand`, `Get-ScheduledTask` | 22, 25 |
 | ☐ | NTLM version 1 est refusé | `LmCompatibilityLevel` vaut 5 | 22 |
 | ☐ | TLS 1.0 et 1.1 sont éteints | `reg query …\SCHANNEL\Protocols /s` | 22 |
 | ☐ | La mémoire de `lsass` est protégée | `RunAsPPL` vaut 1, événement 12 | 22 |
@@ -77,7 +77,7 @@ Une demi-heure par serveur, une fois par trimestre, et après chaque grand chang
 
 | ✓ | À vérifier | Comment | Ch. |
 |---|------------|---------|-----|
-| ☐ | Le contrôleur ne rend aucun autre service | `Get-WindowsFeature` | 27 |
+| ☐ | Le contrôleur ne rend aucun autre service | `Get-WindowsFeature` | 32 |
 | ☐ | Les quatre groupes tout-puissants sont courts | `Get-ADGroupMember -Recursive` | 31 |
 | ☐ | Aucun compte abandonné | `Search-ADAccount -AccountInactive -UsersOnly` | 28 |
 | ☐ | Aucun mot de passe éternel | `Search-ADAccount -PasswordNeverExpires` | 31 |

@@ -23,7 +23,7 @@ d----          12/21/2026  8:10 AM                carl
 d----          12/21/2026  8:10 AM                dave
 d----          12/21/2026  8:10 AM                Default
 d----          12/21/2026  8:10 AM                Public
-d----           1/12/2027  7:19 AM                User
+d----           1/12/2027  7:18 AM                User
 PS C:\Users\Administrator> net use \\PC-ADMIN\C$ /delete
 \\PC-ADMIN\C$ was deleted successfully.
 ```
@@ -203,9 +203,9 @@ PS C:\Users\depannage> Get-LapsADPassword PC-COMPTA -AsPlainText
 ComputerName        : PC-COMPTA
 DistinguishedName   : CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
 Account             : Administrator
-Password            : -Quh*HyFu1raL{&Uk(x!
-PasswordUpdateTime  : 1/12/2027 7:20:30 AM
-ExpirationTimestamp : 2/11/2027 7:20:30 AM
+Password            : u/qvRtFAxErcbkUi00tO
+PasswordUpdateTime  : 1/12/2027 7:20:05 AM
+ExpirationTimestamp : 2/11/2027 7:20:05 AM
 Source              : EncryptedPassword
 DecryptionStatus    : Success
 AuthorizedDecryptor : ARPEGE\GG-Support
@@ -267,11 +267,11 @@ PS C:\Users\Administrator> Invoke-LapsPolicyProcessing
 PS C:\Users\Administrator> Get-WinEvent -LogName 'Microsoft-Windows-LAPS/Operational' -MaxEvents 5 | Format-Table Id,TimeCreated
    Id TimeCreated
    -- -----------
-10004 1/12/2027 7:20:30 AM
-10020 1/12/2027 7:20:30 AM
-10018 1/12/2027 7:20:30 AM
-10021 1/12/2027 7:20:30 AM
-10003 1/12/2027 7:20:30 AM
+10004 1/12/2027 7:20:05 AM
+10020 1/12/2027 7:20:05 AM
+10018 1/12/2027 7:20:05 AM
+10021 1/12/2027 7:20:05 AM
+10003 1/12/2027 7:20:05 AM
 ```
 
 Nouveau mot de passe, trente jours devant lui. Le papier du dépanneur ne vaut plus rien.
@@ -282,8 +282,8 @@ Et pour savoir si tout le parc est couvert, un tableau, **sans** aucun mot de pa
 PS C:\Users\Administrator> Get-ADComputer -Filter * -SearchBase 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan' | ForEach-Object { Get-LapsADPassword $_.Name } | Format-Table ComputerName,PasswordUpdateTime,ExpirationTimestamp
 ComputerName PasswordUpdateTime   ExpirationTimestamp
 ------------ ------------------   -------------------
-PC-COMPTA    1/12/2027 7:20:30 AM 2/11/2027 7:20:30 AM
-PC-ADMIN     1/12/2027 7:20:30 AM 2/11/2027 7:20:30 AM
+PC-COMPTA    1/12/2027 7:20:05 AM 2/11/2027 7:20:05 AM
+PC-ADMIN     1/12/2027 7:20:05 AM 2/11/2027 7:20:05 AM
 ```
 
 Une ligne sans date, dans un tel tableau, serait un poste que LAPS n'a jamais visité, donc un poste qui ouvre peut-être encore avec `Arpege2020`.

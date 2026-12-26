@@ -162,7 +162,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    096085-703956-433411-280786-207724-339570-181005-436293
+    297924-270886-293920-347754-282656-100628-584397-308726
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -170,8 +170,8 @@ PS C:\Users\Administrator> Remove-BitLockerKeyProtector D: -KeyProtectorId $anci
 PS C:\Users\Administrator> Remove-Item C:\Compta\cles-disque.txt
 PS C:\Users\Administrator> $nouvelle = (Get-BitLockerVolume D:).KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword'
 PS C:\Users\Administrator> $nouvelle | Format-List KeyProtectorId,RecoveryPassword
-KeyProtectorId   : {1444ADD6-8523-40CA-9BF7-23E0672863F2}
-RecoveryPassword : 096085-703956-433411-280786-207724-339570-181005-436293
+KeyProtectorId   : {BAC2A0B9-102E-4C1D-AE59-B4D9C06F37CA}
+RecoveryPassword : 297924-270886-293920-347754-282656-100628-584397-308726
 ```
 
 On ajoute la nouvelle **avant** de retirer l'ancienne : le disque n'est jamais sans secours. Le disque n'a pas besoin d'être chiffré à nouveau, d'ailleurs. On a changé la clé du coffre-fort où dort la vraie clé, pas la vraie clé.
@@ -203,13 +203,13 @@ PS C:\Users\Administrator> (Get-NetFirewallRule -Name Arpege-Web | Get-NetFirewa
 80
 443
 PS C:\Users\Administrator> (Get-WebBinding -Name Agenda -Protocol https).certificateHash
-C4F2100D43F5771CD8E942495E4EBE735BD994DF
+6A16E30108C8AD489D8C57214DEF3604CD5E7071
 PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Subject,NotAfter,Thumbprint
 Subject                  NotAfter              Thumbprint
 -------                  --------              ----------
-CN=SRV-ARPEGE            12/21/2027 9:59:29 AM 39CBB4ACE149FAE3C05245E87E0B00C2127BD792
-CN=srv-arpege.arpege.lan 1/13/2028 8:40:40 AM  B7912C19B8105D80FD4B0E9AA2773D0768235FAD
-CN=agenda                1/13/2028 8:40:41 AM  C4F2100D43F5771CD8E942495E4EBE735BD994DF
+CN=SRV-ARPEGE            12/21/2027 9:59:44 AM C759F847B67582053A54549420EEC74157951BEE
+CN=srv-arpege.arpege.lan 1/13/2028 8:40:14 AM  F6ED532A087260A5FDB323A25F990EC2F53FBE4A
+CN=agenda                1/13/2028 8:40:15 AM  6A16E30108C8AD489D8C57214DEF3604CD5E7071
 ```
 
 Tout y est. Une liaison `http` revenue sur le port 80, et le pare-feu rouvert pour elle. Une liaison `https` qui sert l'empreinte du certificat `CN=agenda`, fabriqué pendant le week-end. Et notre bon certificat, `CN=srv-arpege.arpege.lan`, toujours dans le magasin, que plus personne n'utilise.
@@ -231,8 +231,8 @@ Agenda 1  Started C:\Agenda                     https *:443:
 PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Subject,NotAfter,Thumbprint
 Subject                  NotAfter              Thumbprint
 -------                  --------              ----------
-CN=SRV-ARPEGE            12/21/2027 9:59:29 AM 39CBB4ACE149FAE3C05245E87E0B00C2127BD792
-CN=srv-arpege.arpege.lan 1/13/2028 8:40:40 AM  B7912C19B8105D80FD4B0E9AA2773D0768235FAD
+CN=SRV-ARPEGE            12/21/2027 9:59:44 AM C759F847B67582053A54549420EEC74157951BEE
+CN=srv-arpege.arpege.lan 1/13/2028 8:40:14 AM  F6ED532A087260A5FDB323A25F990EC2F53FBE4A
 ```
 
 Une liaison, un certificat pour le site, un autre pour l'administration à distance du chapitre 14. Un magasin de certificats bien tenu se lit d'un coup d'œil.
@@ -240,19 +240,19 @@ Une liaison, un certificat pour le site, un autre pour l'administration à dista
 #### 6. Le poste oublié
 
 ```powershell
-PS C:\Users\User> Get-BitLockerVolume
+PS C:\Users\Administrator> Get-BitLockerVolume
 VolumeType      Mount CapacityGB VolumeStatus           Encryption KeyProtector              AutoUnlock Protection
                 Point                                   Percentage                           Enabled    Status
 ----------      ----- ---------- ------------           ---------- ------------              ---------- ----------
 OperatingSystem C:        100.00 FullyDecrypted         0          {}                                   Off
 Data            D:         50.00 FullyDecrypted         0          {}                                   Off
-PS C:\Users\User> Add-BitLockerKeyProtector C: -RecoveryPasswordProtector
+PS C:\Users\Administrator> Add-BitLockerKeyProtector C: -RecoveryPasswordProtector
 WARNING: ACTIONS REQUIRED:
 
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    482526-397694-444642-160292-397342-175538-587312-212641
+    194843-690316-103532-189739-719092-606166-142868-187891
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -261,13 +261,13 @@ VolumeType      Mount CapacityGB VolumeStatus           Encryption KeyProtector 
                 Point                                   Percentage                           Enabled    Status
 ----------      ----- ---------- ------------           ---------- ------------              ---------- ----------
 OperatingSystem C:        100.00 FullyDecrypted         0          {RecoveryPassword}                   Off
-PS C:\Users\User> Enable-BitLocker C: -TpmProtector -SkipHardwareTest | Out-Null
+PS C:\Users\Administrator> Enable-BitLocker C: -TpmProtector -SkipHardwareTest | Out-Null
 ```
 
 En clair, évidemment, `C:` comme le second disque, qui est vide. C'est la première machine qu'un cambrioleur emporterait : elle est légère, elle est près de la fenêtre, et elle contient les copies que Marie se fait « pour aller plus vite ». Sa clé de secours rejoint les autres, avec le **nom du poste** dessus. Une heure et demie plus tard :
 
 ```powershell
-PS C:\Users\User> Get-BitLockerVolume
+PS C:\Users\Administrator> Get-BitLockerVolume
 VolumeType      Mount CapacityGB VolumeStatus           Encryption KeyProtector              AutoUnlock Protection
                 Point                                   Percentage                           Enabled    Status
 ----------      ----- ---------- ------------           ---------- ------------              ---------- ----------
@@ -318,7 +318,7 @@ Disques non proteges     :
 Sites en clair           :
 Certificats a renouveler :
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 01/13/2027 10:11:42
+Controle du 01/13/2027 10:11:15
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -340,9 +340,9 @@ Dernier envoi         : il y a 0 minute(s)
 Marie, depuis la comptabilité :
 
 ```powershell
-PS C:\Users\User> curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" https://srv-arpege.arpege.lan/
+PS C:\Users\Administrator> curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" https://srv-arpege.arpege.lan/
 401 0
-PS C:\Users\User> curl.exe --connect-timeout 2 http://srv-arpege.arpege.lan/
+PS C:\Users\Administrator> curl.exe --connect-timeout 2 http://srv-arpege.arpege.lan/
 curl: (7) Failed to connect to srv-arpege.arpege.lan port 80 after 0 ms: Couldn't connect to server
 ```
 

@@ -1,6 +1,7 @@
 import { hexToBytes } from '@/crypto/encoding';
 import { beToBig, materialToPrivateKey, modInverse, privateKeyToMaterial, rsaFactors } from '@/crypto/rsa';
-import { ed25519PrivateToMaterial, materialToEd25519Seed, materialToX25519Scalar, x25519PrivateToMaterial, type PkiPrivateKey, type PkiPublicKey } from '../PkiKeyPair';
+import { rawAlgorithmOfOid, rawKeyOf, rawKeyOid, rawPrivateToMaterial } from '../rawKeys';
+import { type PkiPrivateKey, type PkiPublicKey } from '../PkiKeyPair';
 import { der, children, parseDer, bitStringBytes, integerValue, oidValue, contextTag, DerError } from './Asn1';
 import { carriedEncoding, encodedPoint, NAMED_CURVE_ENCODING, pointFormOf } from './EcEncoding';
 import { ecPrivateToMaterial, materialToEcPrivate, materialToEcPublic } from '@/crypto/ecc';
@@ -80,10 +81,8 @@ export function encodePrivateKeyPkcs8(key: PkiPrivateKey): Uint8Array {
   if (discrete !== null) return der.sequence(der.integer(0n), dsaAlgorithm(discrete), der.octetString(positiveInteger(discrete.x)));
   const exchange = materialToDhPrivate(key.material);
   if (exchange !== null) return der.sequence(der.integer(0n), dhAlgorithm(exchange), der.octetString(positiveInteger(exchange.x)));
-  const scalar = materialToX25519Scalar(key.material);
-  if (scalar !== null) return der.sequence(der.integer(0n), der.sequence(der.oid(OID.x25519)), der.octetString(der.octetString(scalar)));
-  const seed = materialToEd25519Seed(key.material);
-  if (seed !== null) return der.sequence(der.integer(0n), der.sequence(der.oid(OID.ed25519)), der.octetString(der.octetString(seed)));
+  const raw = rawKeyOf(key.material);
+  if (raw !== null && raw.secret !== null) return der.sequence(der.integer(0n), der.sequence(der.oid(rawKeyOid(raw.algorithm))), der.octetString(der.octetString(raw.secret)));
   return der.sequence(der.integer(0n), ecAlgorithm(materialToEcPublic(key.material)!.curve, key.encoding), der.octetString(ecPrivateKey(key, false)));
 }
 
@@ -92,7 +91,8 @@ export function decodePrivateKeyPkcs8(bytes: Uint8Array): PkiPrivateKey {
   const oid = oidValue(children(algorithm)[0]);
   if (isRsaIdentifier(oid)) return { ...decodeRsaPrivateKeyPkcs1(body.content), ...pssKeyFrom(algorithm) };
   if (oid === OID.ecPublicKey) return decodeEcPrivateKeySec1(body.content, curveOfIdentifier(children(algorithm)[1]));
-  if (oid === OID.ed25519) return { algorithm: 'ed25519', material: ed25519PrivateToMaterial(parseDer(body.content).content) };
+  const raw = rawAlgorithmOfOid(oid);
+  if (raw !== undefined) return { algorithm: raw, material: rawPrivateToMaterial(raw, parseDer(body.content).content) };
   if (oid === OID.dsa) {
     const key = dsaPrivateKeyOf(dsaDomainFrom(children(algorithm)[1]), positiveValue(parseDer(body.content)));
     return { algorithm: 'dsa', material: dsaPrivateToMaterial(key) };
@@ -101,7 +101,6 @@ export function decodePrivateKeyPkcs8(bytes: Uint8Array): PkiPrivateKey {
     const key = dhPrivateKeyOf(dhParametersFrom(children(algorithm)[1], oid === OID.dhPublicNumber), positiveValue(parseDer(body.content)));
     return { algorithm: 'dh', material: dhPrivateToMaterial(key) };
   }
-  if (oid === OID.x25519) return { algorithm: 'x25519', material: x25519PrivateToMaterial(parseDer(body.content).content) };
   throw new DerError(`unsupported key algorithm ${oid}`);
 }
 

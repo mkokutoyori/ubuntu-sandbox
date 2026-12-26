@@ -1,3 +1,4 @@
+import { isEdwards } from '@/network/pki/rawKeys';
 import { bitLength, materialToPrivateKey } from '@/crypto/rsa';
 import { der, DerError, parseDer } from '@/network/pki/der/Asn1';
 import { algorithmFrom, algorithmIdentifier } from '@/network/pki/der/X509Der';
@@ -81,7 +82,7 @@ export function withSigner(data: SignedData, request: SignerRequest, input: Sign
     ]);
   }
   const identifier = partyIdentifier(certificate, request.byKeyIdentifier);
-  if (key.algorithm === 'ed25519' && request.digest === null) throw new ProcessingFailure([cmsError('no default digest', 'CMS_add1_signer', 'cms_sd', 361)]);
+  if (isEdwards(key.algorithm) && request.digest === null) throw new ProcessingFailure([cmsError('no default digest', 'CMS_add1_signer', 'cms_sd', 361)]);
   const digest = request.digest ?? findDigest(DEFAULT_MESSAGE_DIGEST)!;
   const settings = signatureSettings(key, digest, request.keyOptions);
   const signatureAlgorithm = signatureIdentifier(key, digest, settings);

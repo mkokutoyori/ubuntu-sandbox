@@ -189,7 +189,7 @@ nc: connect to 192.168.20.10 port 21 (tcp) timed out: Operation now in progress
 
 ```console
 root@srv-tilleuls:/srv/dossiers# grep INPUT-REFUSE /var/log/kern.log | tail -n 1
-Dec 23 16:00:22 srv-tilleuls kernel: [ 7225.992870] INPUT-REFUSE: IN=eth0 OUT= MAC=02:00:00:00:00:40:02:00:00:00:00:02:08:00 SRC=203.0.113.66 DST=192.168.20.10 LEN=60 TOS=0x00 PREC=0x00 TTL=63 ID=63509 DF PROTO=TCP SPT=39852 DPT=21 WINDOW=65535 RES=0x00 SYN URGP=0
+Dec 23 16:00:22 srv-tilleuls kernel: [ 7225.392870] INPUT-REFUSE: IN=eth0 OUT= MAC=02:00:00:00:00:40:02:00:00:00:00:02:08:00 SRC=203.0.113.66 DST=192.168.20.10 LEN=60 TOS=0x00 PREC=0x00 TTL=63 ID=63509 DF PROTO=TCP SPT=46630 DPT=21 WINDOW=65535 RES=0x00 SYN URGP=0
 ```
 
 C'est un peu dense, mais tout y est. Décortiquons la ligne :

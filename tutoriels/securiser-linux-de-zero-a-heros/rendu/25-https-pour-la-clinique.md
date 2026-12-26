@@ -31,8 +31,8 @@ root@srv-tilleuls:~# 11 packets captured
 0 packets dropped by kernel
 tcpdump -r web.pcap -A | grep -E "GET|<h1>"
 reading from file web.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-16:00:47.528668 IP 192.168.10.10.36356 > srv-tilleuls.http: Flags [P.], seq 1:109, ack 1, win 511, options [nop,nop,TS val 7238200 ecr 7238200], length 108: HTTP: GET /?animal=Moka&telephone=0612345678 HTTP/1.1
-.nr8.nr8GET /?animal=Moka&telephone=0612345678 HTTP/1.1
+16:00:46.828633 IP 192.168.10.10.42446 > srv-tilleuls.http: Flags [P.], seq 1:109, ack 1, win 511, options [nop,nop,TS val 7237500 ecr 7237500], length 108: HTTP: GET /?animal=Moka&telephone=0612345678 HTTP/1.1
+.no|.no|GET /?animal=Moka&telephone=0612345678 HTTP/1.1
 <html><body><h1>Clinique veterinaire des Tilleuls - dossiers des patients</h1></body></html>
 [1]+  Done                    tcpdump -i eth0 -w web.pcap tcp port 80
 root@srv-tilleuls:~# rm web.pcap
@@ -78,7 +78,7 @@ Enter PEM pass phrase:
 Verifying - Enter PEM pass phrase:
 user@pc-admin:~/ac$ ls -l
 total 4
--rw------- 1 user user 432 Dec 23 16:00 ac.key
+-rw------- 1 user user 399 Dec 23 16:00 ac.key
 ```
 
 La phrase de passe, tapée deux fois, ne s'affiche pas. Choisissez-en une vraie ; la nôtre sera « Les tilleuls fleurissent en juin ».
@@ -92,8 +92,8 @@ Enter pass phrase for ac.key:
 user@pc-admin:~/ac$ openssl x509 -in ac.crt -noout -subject -issuer -dates -ext basicConstraints
 subject=C = FR, O = Clinique des Tilleuls, CN = Autorite des Tilleuls
 issuer=C = FR, O = Clinique des Tilleuls, CN = Autorite des Tilleuls
-notBefore=Dec 23 16:00:47 2026 GMT
-notAfter=Dec 20 16:00:47 2036 GMT
+notBefore=Dec 23 16:00:46 2026 GMT
+notAfter=Dec 20 16:00:46 2036 GMT
 X509v3 Basic Constraints: critical
     CA:TRUE
 ```
@@ -115,7 +115,7 @@ root@srv-tilleuls:/etc/ssl/private# openssl genpkey -algorithm EC -pkeyopt ec_pa
 root@srv-tilleuls:/etc/ssl/private# openssl req -new -key srv-tilleuls.key -subj "/C=FR/O=Clinique des Tilleuls/CN=srv-tilleuls" -out /home/camille/srv-tilleuls.csr
 root@srv-tilleuls:/etc/ssl/private# ls -l srv-tilleuls.key /home/camille/srv-tilleuls.csr
 -rw-r--r-- 1 root root 420 Dec 23 16:00 /home/camille/srv-tilleuls.csr
--rw------- 1 root root 258 Dec 23 16:00 srv-tilleuls.key
+-rw------- 1 root root 241 Dec 23 16:00 srv-tilleuls.key
 root@srv-tilleuls:/etc/ssl/private# cd
 ```
 
@@ -176,8 +176,8 @@ user@pc-admin:~/ac$ cd ~/ac
 user@pc-admin:~/ac$ openssl x509 -in srv-tilleuls.crt -noout -subject -issuer -dates -ext subjectAltName
 subject=C = FR, O = Clinique des Tilleuls, CN = srv-tilleuls
 issuer=C = FR, O = Clinique des Tilleuls, CN = Autorite des Tilleuls
-notBefore=Dec 23 16:00:47 2026 GMT
-notAfter=Dec 23 16:00:47 2027 GMT
+notBefore=Dec 23 16:00:46 2026 GMT
+notAfter=Dec 23 16:00:46 2027 GMT
 X509v3 Subject Alternative Name:
     DNS:srv-tilleuls, IP Address:192.168.20.10
 user@pc-admin:~/ac$ openssl verify srv-tilleuls.crt
@@ -209,9 +209,9 @@ Sur `SRV-TILLEULS`, `install` copie le certificat à sa place avec les bons droi
 ```console
 root@srv-tilleuls:~# install -m 644 /home/camille/srv-tilleuls.crt /etc/ssl/certs/
 root@srv-tilleuls:~# openssl x509 -in /etc/ssl/certs/srv-tilleuls.crt -noout -pubkey | sha256sum
-b19d017f59f6a35e2911ccefddf17410086a5c2caadcc3df987c2b7f2515bea2  -
+bd147f11fe69024eb31b314c0ce953c891c8948a0f51b326f4a38495a31b3e80  -
 root@srv-tilleuls:~# openssl pkey -in /etc/ssl/private/srv-tilleuls.key -pubout | sha256sum
-b19d017f59f6a35e2911ccefddf17410086a5c2caadcc3df987c2b7f2515bea2  -
+bd147f11fe69024eb31b314c0ce953c891c8948a0f51b326f4a38495a31b3e80  -
 ```
 
 Deux fois la même empreinte : c'est la bonne paire. Il reste à le dire à `nginx`. Ajoutons un second site, à côté du premier :
@@ -236,8 +236,8 @@ nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
 nginx: configuration file /etc/nginx/nginx.conf test is successful
 root@srv-tilleuls:~# systemctl reload nginx
 root@srv-tilleuls:~# ss -tlnp | grep nginx
-LISTEN 0      511          0.0.0.0:80        0.0.0.0:*    users:(("nginx",pid=1222,fd=3),("nginx",pid=1221,fd=3),("nginx",pid=43,fd=3))
-LISTEN 0      511          0.0.0.0:443       0.0.0.0:*    users:(("nginx",pid=1222,fd=4),("nginx",pid=1221,fd=4),("nginx",pid=43,fd=4))
+LISTEN 0      511          0.0.0.0:80        0.0.0.0:*    users:(("nginx",pid=1187,fd=3),("nginx",pid=1186,fd=3),("nginx",pid=43,fd=3))
+LISTEN 0      511          0.0.0.0:443       0.0.0.0:*    users:(("nginx",pid=1187,fd=4),("nginx",pid=1186,fd=4),("nginx",pid=43,fd=4))
 ```
 
 - `listen 443 ssl` : le port de HTTPS est le 443, celui de HTTP reste le 80 ;
@@ -314,7 +314,7 @@ Windows a sa propre liste d'autorités. Il faut lui apporter la nôtre aussi, et
 ```console
 root@srv-tilleuls:~# install -m 644 /home/camille/ac.crt /var/www/site/
 root@srv-tilleuls:~# openssl x509 -in /var/www/site/ac.crt -noout -fingerprint -sha1
-sha1 Fingerprint=8D:C3:56:D4:30:42:1E:41:3A:5A:64:A3:52:FA:30:1F:E1:64:65:AF
+sha1 Fingerprint=96:24:D1:4B:07:5A:76:A9:38:04:31:3F:72:14:16:5C:0A:20:65:AA
 ```
 
 ::: question
@@ -330,7 +330,7 @@ PS C:\Users\User> Import-Certificate -FilePath $HOME\ac.crt -CertStoreLocation C
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-8DC356D430421E413A5A64A352FA301FE16465AF  CN=Autorite des Til…
+9624D14B075A76A93804313F7214165C0A2065AA  CN=Autorite des Til…
 PS C:\Users\User> (Invoke-WebRequest https://srv-tilleuls).StatusCode
 200
 ```
@@ -413,7 +413,7 @@ Verification: OK
 Server Temp Key: X25519, 253 bits
 DONE
 root@pc-admin:~# openssl s_client -connect srv-tilleuls:443 -servername srv-tilleuls -brief -tls1_1 </dev/null
-408744312B7F0000:error:0A0000BF:SSL routines:tls_setup_handshake:no protocols available:../ssl/statem/statem_lib.c:104:
+400783D6227F0000:error:0A0000BF:SSL routines:tls_setup_handshake:no protocols available:../ssl/statem/statem_lib.c:104:
 ```
 
 La première connexion utilise `TLSv1.3`, avec `AES` et `SHA384` : vous reconnaissez les outils du chapitre précédent. `Server Temp Key` est la clé de session, négociée pour l'occasion et jetée ensuite, et le certificat est jugé valable (`Verification: OK`). La seconde connexion n'a même pas lieu : *no protocols available*. L'OpenSSL d'Ubuntu refuse de **parler** TLS 1.1, et notre serveur aurait de toute façon refusé de lui répondre.
@@ -422,7 +422,7 @@ Refaisons enfin la capture du début, avec la même visite, mais en HTTPS :
 
 ```console
 root@srv-tilleuls:~# tcpdump -i eth0 -w web.pcap tcp port 443 &
-[1] 1235
+[1] 1200
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -463,7 +463,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-TILLEULS(config)#ip access-list extended DEPUIS-INTERNET
 R-TILLEULS(config-ext-nacl)#25 permit tcp any host 192.168.20.10 eq 443
 R-TILLEULS(config-ext-nacl)#end
-*Dec 23 16:00:50.543: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 16:00:49.944: %SYS-5-CONFIG_I: Configured from console by console
 R-TILLEULS#show access-lists DEPUIS-INTERNET
 Extended IP access list DEPUIS-INTERNET
     remark Trafic qui arrive d Internet
@@ -505,7 +505,7 @@ Un certificat qui expire est la panne la plus bête, et l'une des plus fréquent
 ```console
 root@srv-tilleuls:~# cd /etc/ssl/certs
 root@srv-tilleuls:/etc/ssl/certs# openssl x509 -in srv-tilleuls.crt -noout -enddate -checkend 2592000
-notAfter=Dec 23 16:00:47 2027 GMT
+notAfter=Dec 23 16:00:46 2027 GMT
 Certificate will not expire
 root@srv-tilleuls:/etc/ssl/certs# echo "code de retour : $?"
 code de retour : 0

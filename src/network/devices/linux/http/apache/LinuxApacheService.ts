@@ -261,6 +261,7 @@ export class LinuxApacheService implements ServiceSocketServer, ApacheControl {
       protocols: base.protocols, cipherList: base.cipherList, preferServerCiphers: base.preferServerCiphers,
       tls13Ciphersuites: base.tls13Ciphersuites, supportedGroups: base.groups ?? OPENSSL_DEFAULT_GROUPS,
       extendedMasterSecret: base.extendedMasterSecret,
+      encryptThenMac: base.encryptThenMac,
       sniCredentials: credentials, ocspStaple: base.staple,
       ...resumption,
       ...(verifying === undefined && port.vhosts.some((entry) => entry.tls.verifier !== null)

@@ -30,8 +30,9 @@ export class EarlyDataReceiver {
   private data: Uint8Array = new Uint8Array(0);
   private ended = false;
   endOfEarlyDataRaw: Uint8Array | null = null;
+  overflowed = false;
 
-  constructor(secret: string, suite: CipherSuite) {
+  constructor(secret: string, suite: CipherSuite, private readonly limit = Number.POSITIVE_INFINITY) {
     this.keys = deriveRecordKeys(secret, suite);
   }
 
@@ -45,12 +46,14 @@ export class EarlyDataReceiver {
 
   feed(records: readonly TlsRecord[]): TlsRecord[] {
     let index = 0;
-    for (; index < records.length && !this.ended; index++) {
+    for (; index < records.length && !this.ended && !this.overflowed; index++) {
       const opened = openRecord(this.keys, this.sequence, records[index]);
       if (opened === null) break;
       this.sequence++;
       const inner = reassembleRecords([opened], true);
       if (inner.contentType === 'application_data') {
+        this.overflowed = this.data.length + inner.plaintext.length > this.limit;
+        if (this.overflowed) break;
         const joined = new Uint8Array(this.data.length + inner.plaintext.length);
         joined.set(this.data); joined.set(inner.plaintext, this.data.length);
         this.data = joined;
