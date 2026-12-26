@@ -2343,15 +2343,6 @@ texte devine). `ERROR - No operation is currently in progress.` de
 Une sauvegarde planifiee se fait par une tache qui lance `wbadmin start
 backup`.
 
-### [vssadmin] un cliche ne survit pas a l'export de la topologie
-`ShadowCopyStore` fige l'arbre des fichiers en memoire ; l'export n'ecrit
-que les fichiers vivants.
-**Mesure** : `vssadmin create shadow /for=C:`, export, import,
-`vssadmin list shadows` repond `No items found`.
-**Pourquoi ce n'est pas ferme** : il faudrait ecrire dans le JSON une
-seconde arborescence par cliche, donc d'abord un format qui n'enregistre
-que les differences avec le volume vivant.
-
 ## Gestion (SNMP, NTP, syslog)
 
 ### [snmp] `snmp-server host <ip> vrf <nom>` est lu comme la communaute

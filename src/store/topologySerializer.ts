@@ -57,7 +57,8 @@ import {
 } from '@/terminal/commands/database';
 import { VirtualFileSystem, type INode } from '@/network/devices/linux/VirtualFileSystem';
 import { fileTextByteLength } from '@/crypto/encoding/index';
-import { deflatedText, inflatedText, packedJson, unpackedJson } from './packedJson';
+import { deflatedText, inflatedText, packedExactJson, packedJson, unpackedJson } from './packedJson';
+import type { SavedShadowCopies } from '@/network/devices/windows/backup/ShadowCopyStore';
 import { captureDeviceLogs, restoreDeviceLogs } from './savedLogs';
 import {
   captureHardLinks, captureInodeTable, extendedAttributesOf, factoryTimesOf, restoreExtendedAttributes, restoreHardLinks, restoreInodeTable,
@@ -396,6 +397,7 @@ interface TopologyDeviceExport {
   windowsServices?: TopologyWindowsServiceExport[];
   windowsScheduledTasks?: ScheduledTaskSnapshot[];
   windowsEventRecordIds?: Readonly<Record<string, number>>;
+  windowsShadowCopies?: string;
   windowsFirewallRules?: TopologyFirewallExport;
   windowsVpnConnections?: readonly VpnPhonebookSnapshot[];
   vlans?: TopologyVlanExport[];
@@ -1555,6 +1557,8 @@ function captureDevice(
     const bitLocker = device.bitLocker.export();
     if (bitLocker.length > 0) entry.windowsBitLocker = bitLocker;
     if (fileSecurity) entry.windowsFileSecurity = fileSecurity;
+    const shadowCopies = openedDisk(() => device.shadowCopies.saved());
+    if (shadowCopies !== undefined) entry.windowsShadowCopies = packedExactJson(shadowCopies);
     const accounts = captureWindowsAccounts(device, twin);
     if (accounts) entry.windowsAccounts = accounts;
     const certificates = captureWindowsCertificates(device, twin);
@@ -2132,6 +2136,10 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
   for (const settle of settledDisks) settle();
   for (const devData of json.devices) {
     const device = idMap.get(devData.id);
+    if (device instanceof WindowsPC && devData.windowsShadowCopies !== undefined) {
+      const saved = unpackedJson<SavedShadowCopies>(devData.windowsShadowCopies);
+      device.getFileSystem().withoutInspection(() => device.shadowCopies.restore(saved));
+    }
     if (device !== undefined && devData.logs !== undefined) restoreDeviceLogs(device, devData.logs, startsAgain && devData.isPoweredOn);
   }
 
