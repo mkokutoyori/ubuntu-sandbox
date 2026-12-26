@@ -148,6 +148,7 @@ import { runCat } from './coreutils/CatCommand';
 import { runOd } from './coreutils/OdCommand';
 import { runRev } from './coreutils/RevCommand';
 import { runUpdateRcd } from './service/UpdateRcd';
+import { underTypedName } from './system/InvokedName';
 import { SCREEN_PROGRAMS, optionsImpliedByName } from './alternatives/ProgramNames';
 import { installImageAlternatives } from './alternatives/ImageAlternatives';
 import { runUpdateAlternatives, updateAlternativesOnTerminal } from './alternatives/UpdateAlternativesCommand';
@@ -334,7 +335,7 @@ import { vfsAuditdConfigFs } from './audit/daemon/VfsAuditdConfigFs';
 import { Interpreter } from './audit/tools/AuditInterpret';
 import { hostClock } from './audit/tools/AuditHostClock';
 import {
-  STANDARD_BIN_PATHS, resolveExePath, checkCommandDependencies, canonicalBinPath, shippedCommandAt, SHIPPED_STUB_CONTENT,
+  STANDARD_BIN_PATHS, resolveExePath, checkCommandDependencies, canonicalBinPath, shippedCommandAt, shippedProgramContent,
 } from './service/CriticalFiles';
 import { PortsFilesystem } from './ports/PortsFilesystem';
 import { STANDALONE_KERNEL_IP_FACTS, type KernelIpFacts, type KernelIpFactsSource } from './LinuxIpv4Settings';
@@ -2577,10 +2578,24 @@ export class LinuxCommandExecutor {
     if (name === '' || name.includes('/')) return null;
     const searchPath = this.commandEnvironment().PATH ?? '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
     if (!searchPath.split(':').some((directory) => this.vfs.getType(this.vfs.normalizePath(`${directory === '' ? '.' : directory}/${name}`, this.cwd)) === 'file')) return null;
-    if (STANDARD_BIN_PATHS[name] !== undefined || this.knownCommandSet().has(name)) return null;
-    const resolved = this.resolveExecutablePath(name, searchPath);
+    const resolved = this.isKnownCommand(name) ? this.fileInPlaceOf(name) : this.resolveExecutablePath(name, searchPath);
     if (resolved === null) return null;
     return this.holdsScript(resolved, this.vfs.readFile(resolved) ?? '') ? resolved : null;
+  }
+
+  private isKnownCommand(name: string): boolean {
+    return STANDARD_BIN_PATHS[name] !== undefined || this.knownCommandSet().has(name);
+  }
+
+  private fileInPlaceOf(command: string): string | null {
+    if (SHELL_CATALOG.builtin(command) !== undefined) return null;
+    const directories = (this.commandEnvironment().PATH ?? CONFSTR_CS_PATH).split(':');
+    const path = directories.map((directory) => this.vfs.normalizePath(`${directory === '' ? '.' : directory}/${command}`, this.cwd))
+      .find((candidate) => this.vfs.getType(candidate) === 'file' && this.mayExecute(candidate));
+    if (path === undefined) return null;
+    const content = this.vfs.readFile(path) ?? '';
+    const shipped = shippedCommandAt(path, content);
+    return shipped === command || (shipped === null && !this.holdsScript(path, content)) ? null : path;
   }
 
   resolveExecutablePath(name: string, searchPath?: string): string | null {
@@ -4645,16 +4660,19 @@ export class LinuxCommandExecutor {
   private runClosed(argv: readonly string[], isSudo: boolean): { stdout: string; stderr: string; exitCode: number } {
     const aliasColor = this.displayColor;
     this.displayColor = false;
+    const program = this.shippedBinaryInvocation([...argv]);
     let result: ReturnType<LinuxCommandExecutor['dispatch']>;
     try {
-      result = this.dispatch(argv[0], argv.slice(1), undefined, isSudo);
+      this.startedFrom = program[0] === argv[0] ? null : this.programFileTyped(argv[0]);
+      const ran = this.dispatch(program[0], program.slice(1), undefined, isSudo);
+      result = program[0] === argv[0] ? ran : underTypedName(ran, program[0], argv[0]);
     } finally {
       this.displayColor = aliasColor;
     }
     const closed = endedLine;
-    const printsNothing = argv[0] === 'echo' && argv.slice(1).some((word) => /^-[neE]*n[neE]*$/.test(word));
-    const echoLine = argv[0] === 'echo' && !printsNothing && result.exitCode === 0;
-    return { stdout: echoLine ? `${result.output}\n` : writesLines(argv) ? closed(result.output) : result.output, stderr: closed(result.stderr ?? ''), exitCode: result.exitCode };
+    const printsNothing = program[0] === 'echo' && argv.slice(1).some((word) => /^-[neE]*n[neE]*$/.test(word));
+    const echoLine = program[0] === 'echo' && !printsNothing && result.exitCode === 0;
+    return { stdout: echoLine ? `${result.output}\n` : writesLines(program) ? closed(result.output) : result.output, stderr: closed(result.stderr ?? ''), exitCode: result.exitCode };
   }
 
   private sttyHost(standardInputIsTerminal: boolean, outputPiped: boolean): SttyHost {
@@ -5298,7 +5316,7 @@ export class LinuxCommandExecutor {
     let spentSeconds = 0;
     let exitCode = 0;
     let parked = false;
-    const program = basenameOf(programBehindWrappers(privileged)[0] ?? '');
+    const program = this.commandNamed(programBehindWrappers(privileged)[0] ?? '');
     const runsOnTheNetwork = this.networkRunner !== null && this.isNetworkCommandName(program) && !typed.some((word) => COMMAND_LIST_OPERATORS.has(word));
     const runHere = (): void => {
       const parentUmask = this.umask;
@@ -5951,7 +5969,7 @@ export class LinuxCommandExecutor {
 
   private dispatchForUnit(request: ExternalRequest, context: ProcessContext): ExternalCommandResult | Promise<NetworkAnswer> {
     const { argv, env, background, outputPiped, stdin } = request;
-    if (background === true || this.networkRunner === null || argv.length === 0 || !this.waitsForReplies(basenameOf(argv[0]))) {
+    if (background === true || this.networkRunner === null || argv.length === 0 || !this.waitsForReplies(this.commandNamed(argv[0]))) {
       return this.dispatchFromInterpreter(argv, env ?? this._cmdEnv, background, outputPiped, stdin);
     }
     const onTheNetwork = (): Promise<NetworkAnswer> => this.networkCommandOf(context, request);
@@ -7042,9 +7060,15 @@ export class LinuxCommandExecutor {
     | null = null;
 
   setNetworkCommandRunner(
-    runner: (argv: string[], env?: Record<string, string>, viaSudo?: SudoLead | null, stdin?: string, outputPiped?: boolean) => Promise<ForegroundResult> | null,
+    runner: (argv: string[], env?: Record<string, string>, viaSudo?: SudoLead | null, stdin?: string, outputPiped?: boolean, typedAs?: string) => Promise<ForegroundResult> | null,
   ): void {
-    this.networkRunner = runner;
+    this.networkRunner = (argv, env, viaSudo, stdin, outputPiped) => {
+      const typed = argv[0] ?? '';
+      if (typed === '' || this.commandBehind(typed) === typed) return runner(argv, env, viaSudo, stdin, outputPiped);
+      const behind = this.shippedBinaryInvocation(argv);
+      if (behind[0].startsWith('/') || this.unexecutableShippedBinary(typed) !== null) return null;
+      return runner(behind, env, viaSudo, stdin, outputPiped, typed)?.then((result) => underTypedName(result, behind[0], typed)) ?? null;
+    };
   }
 
   private isForegroundClient: (name: string) => boolean = () => false;
@@ -7058,11 +7082,14 @@ export class LinuxCommandExecutor {
   private waitsForReplies: (name: string) => boolean = () => false;
 
   setReplyWaitingPredicate(pred: (name: string) => boolean): void {
-    this.waitsForReplies = pred;
+    this.waitsForReplies = (name) => pred(this.commandBehind(name));
   }
 
   setNetworkCommandNamePredicate(pred: (name: string) => boolean): void {
-    this.isNetworkCommandName = pred;
+    this.isNetworkCommandName = (name) => {
+      const behind = this.commandBehind(name);
+      return (behind !== name && behind.startsWith('/')) || pred(behind);
+    };
   }
 
   private scheduler: () => IScheduler = getDefaultScheduler;
@@ -7381,7 +7408,9 @@ export class LinuxCommandExecutor {
     if (!background && argv.length > 0) {
       const sudoLead = this.sudoRun(argv);
       const effective = argv[0] !== 'sudo' ? argv : [...(sudoLead?.command ?? [])];
-      const cmd0 = effective[0] ?? '';
+      const typed0 = effective[0] ?? '';
+      const behind0 = this.commandBehind(typed0);
+      const cmd0 = SHELL_INTERPRETERS.has(behind0) && this.unexecutableShippedBinary(typed0) === null && this.setuidOwnerOf(typed0) === null ? behind0 : typed0;
       const rest = withoutTrailingStdin(effective, stdin).slice(1);
       if (env?.PWD) this.syncCwdFromScript(env.PWD);
       const childEnv = this.environmentBehind(sudoLead, env);
@@ -7399,7 +7428,10 @@ export class LinuxCommandExecutor {
         return started === null ? started : started.finally(restore) as T;
       };
       const scriptForm = (input: string | undefined): Promise<{ output: string; exitCode: number; stderr?: string }> | null => {
-        if (cmd0 === 'bash' || cmd0 === 'sh' || cmd0 === 'dash') return this.runBashOrShAsync(cmd0, rest, input);
+        if (cmd0 === 'bash' || cmd0 === 'sh' || cmd0 === 'dash') {
+          this.shellTypedAs = cmd0 === typed0 ? undefined : typed0;
+          return this.runBashOrShAsync(cmd0, rest, input);
+        }
         if (cmd0 === 'run-parts') return this.handleRunPartsAsync(rest);
         if (this.systemctlWaitsFor(cmd0, rest)) return this.systemctlPatiently(rest, outputPiped === true);
         if (cmd0.startsWith('./') || cmd0.startsWith('/')) {
@@ -8164,26 +8196,53 @@ export class LinuxCommandExecutor {
   }
 
   private unexecutableShippedBinary(command: string): { output: string; exitCode: number } | null {
-    if (!command.startsWith('/')) return null;
-    const path = this.vfs.normalizePath(command, this.cwd);
-    if (shippedCommandAt(path, this.vfs.readFile(path)) === null || this.mayExecute(path)) return null;
-    return { output: `${command}: Permission denied`, exitCode: 126 };
+    const searched = !command.includes('/');
+    if (command === '' || (searched && this.isKnownCommand(command))) return null;
+    const path = searched ? this.resolveExecutablePath(command, this.commandEnvironment().PATH) : this.vfs.normalizePath(command, this.cwd);
+    if (path === null || shippedCommandAt(path, this.vfs.readFile(path)) === null || this.mayExecute(path)) return null;
+    return { output: `${searched ? path : command}: Permission denied`, exitCode: 126 };
+  }
+
+  private startedFrom: string | null = null;
+
+  private programFileTyped(word: string): string {
+    return word.includes('/') ? this.vfs.normalizePath(word, this.cwd) : this.resolveExecutablePath(word, this.commandEnvironment().PATH) ?? resolveExePath(word);
+  }
+
+  private takeStartedFrom(command: string): string | null {
+    const file = this.startedFrom;
+    this.startedFrom = null;
+    return file === null || canonicalBinPath(file) === canonicalBinPath(resolveExePath(command)) ? null : file;
   }
 
   private shippedBinaryInvocation(argv: string[]): string[] {
     if (!argv[0].includes('/')) return [...this.linkedProgram(argv[0]) ?? [argv[0]], ...argv.slice(1)];
     const path = this.vfs.normalizePath(argv[0], this.cwd);
     const command = shippedCommandAt(path, this.vfs.readFile(path));
-    return command === null ? [...this.linkedProgram(argv[0]) ?? [argv[0]], ...argv.slice(1)] : [command, ...argv.slice(1)];
+    return command === null ? [...this.linkedProgram(argv[0]) ?? [argv[0]], ...argv.slice(1)] : [command, ...optionsImpliedByName(command, basenameOf(path)), ...argv.slice(1)];
   }
 
   private linkedProgram(word: string): readonly string[] | null {
-    if (word === '' || (!word.includes('/') && (STANDARD_BIN_PATHS[word] !== undefined || this.knownCommandSet().has(word)))) return null;
-    const path = word.includes('/') ? this.vfs.normalizePath(word, this.cwd) : this.resolveExecutablePath(word, this.commandEnvironment().PATH);
+    if (word === '') return null;
+    const path = word.includes('/') ? this.vfs.normalizePath(word, this.cwd)
+      : this.isKnownCommand(word) ? this.fileInPlaceOf(word) : this.resolveExecutablePath(word, this.commandEnvironment().PATH);
     const program = path === null ? null : this.vfs.realpath(path);
-    if (path === null || program === null || program === path) return null;
-    const command = shippedCommandAt(program, this.vfs.readFile(program));
+    if (path === null || program === null) return null;
+    const command = shippedCommandAt(basenameOf(program) === basenameOf(path) ? path : program, this.vfs.readFile(program));
+    if (command === null && !word.includes('/') && this.isKnownCommand(word) && this.holdsScript(path, this.vfs.readFile(path) ?? '')) return [path];
     return command === null ? null : [command, ...optionsImpliedByName(command, basenameOf(path))];
+  }
+
+  commandBehind(word: string): string {
+    return word === '' ? word : this.shippedBinaryInvocation([word])[0];
+  }
+
+  private commandNamed(word: string): string {
+    return basenameOf(this.commandBehind(word));
+  }
+
+  startsRenamedProgram(word: string): boolean {
+    return word !== 'sudo' && this.linkedProgram(word) !== null;
   }
 
   screenLineBehindLinks(line: string): string {
@@ -8250,19 +8309,22 @@ export class LinuxCommandExecutor {
     this.sudoPrompts = '';
     const outerCapture = this.stdoutCaptured;
     this.stdoutCaptured = outerCapture || outputPiped === true;
+    const typedAs = argv[0] ?? '';
+    const command = this.commandBehind(typedAs);
+    const named = command === typedAs ? argv : [command, ...argv.slice(1)];
     let ran: ReturnType<LinuxCommandExecutor['dispatchResolved']>;
     try {
       const dispatch = () => this.readingStandardInputByName(argv, interpreterStdin, () => this.dispatchResolved(argv, env, background, outputPiped, interpreterStdin));
-      ran = writesOnlyItsOwnFiles(basenameOf(argv[0] ?? '')) ? this.vfs.underFileSizeCeiling(this.fileSizeCeiling(), dispatch) : dispatch();
+      ran = writesOnlyItsOwnFiles(basenameOf(command)) ? this.vfs.underFileSizeCeiling(this.fileSizeCeiling(), dispatch) : dispatch();
     } finally {
       this.stdoutCaptured = outerCapture;
     }
-    const result = afterPrompts(this.sudoPrompts, ran);
+    const result = afterPrompts(this.sudoPrompts, command === typedAs ? ran : underTypedName(ran, command, typedAs));
     this.sudoPrompts = outerPrompts;
     this.noticeChildrenAfter(argv);
     useLocaleQuotes(callerLocale);
     const innerLineOriented = (result as { lineOriented?: boolean }).lineOriented === true;
-    return { ...result, lineOriented: innerLineOriented || writesLines(argv) || reportsOwnFailure(argv, result.exitCode) };
+    return { ...result, lineOriented: innerLineOriented || writesLines(named) || reportsOwnFailure(named, result.exitCode) };
   }
 
   private readingStandardInputByName<T>(argv: readonly string[], stdin: string | undefined, run: () => T): T {
@@ -8281,6 +8343,7 @@ export class LinuxCommandExecutor {
     background?: boolean,
     outputPiped?: boolean,
     interpreterStdin?: string,
+    startedFrom: string | null = null,
   ): { output: string; exitCode: number; backgroundPid?: number; stderr?: string } {
     this._cmdEnv = env;
     if (env && env['PWD'] && env['PWD'] !== this.cwd && this.vfs.resolveInode(env['PWD'])) {
@@ -8298,9 +8361,11 @@ export class LinuxCommandExecutor {
     const unexecutable = this.unexecutableShippedBinary(argv[0]);
     if (unexecutable !== null) return unexecutable;
     const setuidOwner = this.setuidOwnerOf(argv[0]);
-    const typedAs = argv[0];
+    const typed = argv;
     argv = this.shippedBinaryInvocation(argv);
-    this.shellTypedAs = argv[0] === typedAs ? undefined : typedAs;
+    this.shellTypedAs = argv[0] === typed[0] ? undefined : typed[0];
+    if (argv[0] !== typed[0]) startedFrom = this.programFileTyped(typed[0]);
+    this.startedFrom = startedFrom;
     if (setuidOwner !== null && !background) {
       const shell = SETUID_DROPPING_SHELLS.has(argv[0]);
       const options = argv.slice(1).filter((word, index, words) => words.slice(0, index + 1).every((w) => /^-[A-Za-z]+$/.test(w)));
@@ -8312,13 +8377,13 @@ export class LinuxCommandExecutor {
           return { output: '', exitCode: 0 };
         }
         const resolved = argv;
-        return this.runSetuid(setuidOwner, () => this.dispatchResolved(resolved, env, background, outputPiped, interpreterStdin));
+        return this.runSetuid(setuidOwner, () => this.dispatchResolved(resolved, env, background, outputPiped, interpreterStdin, startedFrom));
       }
     }
     if (background) {
-      const fed = interpreterStdin !== undefined && interpreterStdin !== '' && argv[argv.length - 1] === interpreterStdin;
+      const fed = interpreterStdin !== undefined && interpreterStdin !== '' && typed[typed.length - 1] === interpreterStdin;
       const redirections = this.takeBackgroundRedirections();
-      const spawned = this.spawnBackgroundJob(`${(fed ? argv.slice(0, -1) : argv).map(quoteShellWord).join(' ')}${redirections}`, false, fed ? interpreterStdin : undefined, env ?? this.environmentOfCommand());
+      const spawned = this.spawnBackgroundJob(`${(fed ? typed.slice(0, -1) : typed).map(quoteShellWord).join(' ')}${redirections}`, false, fed ? interpreterStdin : undefined, env ?? this.environmentOfCommand());
       if (!spawned) return { output: '', exitCode: 0 };
       return { output: '', exitCode: 0, backgroundPid: spawned.pid };
     }
@@ -8331,7 +8396,7 @@ export class LinuxCommandExecutor {
     // is gone refuses to work (1) — both with the real tool's own wording
     // (docs/PRD-Pannes.md §F7.7). Only binaries the image really ships are
     // judged, so this can never fire for a name that was never on disk.
-    const missing = checkCommandDependencies(this.vfs, cmd);
+    const missing = startedFrom === null ? checkCommandDependencies(this.vfs, cmd) : null;
     if (missing) return { output: missing.message, exitCode: missing.exitCode };
 
     const jobBuiltin = this.runJobBuiltin(cmd, args);
@@ -9403,13 +9468,13 @@ export class LinuxCommandExecutor {
     for (const [name, declared] of Object.entries(STANDARD_BIN_PATHS)) {
       if (absent.has(name)) continue;
       const path = canonicalBinPath(declared);
-      if (!this.vfs.exists(path)) this.vfs.shipProgram(path, SHIPPED_STUB_CONTENT);
+      if (!this.vfs.exists(path)) this.vfs.shipProgram(path);
     }
     for (const name of SETUID_ROOT_PROGRAMS) {
       if (absent.has(name)) continue;
       const path = resolveExePath(name);
       if (!this.vfs.exists(path)) {
-        this.vfs.writeFile(path, `#!/bin/sh\n# ${name}\n`, 0, 0, 0o022);
+        this.vfs.writeFile(path, shippedProgramContent(path), 0, 0, 0o022);
       }
       this.vfs.chown(path, 0, 0);
       this.vfs.chmod(path, 0o4755);
@@ -9418,7 +9483,7 @@ export class LinuxCommandExecutor {
       const path = resolveExePath(name);
       const gid = baseGroupGid(group);
       if (gid === null) continue;
-      if (!this.vfs.exists(path)) this.vfs.writeFile(path, `#!/bin/sh\n# ${name}\n`, 0, 0, 0o022);
+      if (!this.vfs.exists(path)) this.vfs.writeFile(path, shippedProgramContent(path), 0, 0, 0o022);
       this.vfs.chown(path, 0, gid);
       this.vfs.chmod(path, 0o2755);
     }
@@ -9426,7 +9491,7 @@ export class LinuxCommandExecutor {
       const state = capabilitiesFromText(text);
       const encoded = state === null ? 'EINVAL' : stateToFileCapabilities(state);
       if (encoded === 'EINVAL') continue;
-      if (!this.vfs.exists(path)) this.vfs.writeFile(path, SHIPPED_STUB_CONTENT, 0, 0, 0o022);
+      if (!this.vfs.exists(path)) this.vfs.writeFile(path, shippedProgramContent(path), 0, 0, 0o022);
       this.vfs.chmod(path, 0o755);
       this.vfs.setFileCapabilities(path, encoded);
     }
@@ -9863,6 +9928,7 @@ export class LinuxCommandExecutor {
       const refused = /unrecognized option|invalid option/.test(listed.stderr ?? '');
       return { ...listed, exitCode: refused ? 2 : listed.exitCode, output: renamed(listed.output) ?? '', stderr: renamed(listed.stderr), interleaved: renamed(listed.interleaved) };
     }
+    const copy = this.takeStartedFrom(cmd);
     const c = this.ctx(outputPiped);
     useLocaleQuotes(localeCategory(this.commandEnvironment(), 'LC_CTYPE'));
     if (!cmd.startsWith('/') && !cmd.startsWith('.')) this.currentCommandHead = cmd;
@@ -9885,6 +9951,9 @@ export class LinuxCommandExecutor {
       if (!canExec && this.vfs.exists(abs)) {
         return { output: `${cmd}: Permission denied`, exitCode: 126 };
       }
+    } else if (copy !== null) {
+      this.publishFsAccess(copy, 'x');
+      this.publishSyscall('execve', copy);
     } else if (isSudo || SHELL_CATALOG.builtin(cmd) === undefined) {
       this.publishFsAccess(`/usr/bin/${cmd}`, 'x');
       this.publishFsAccess(`/bin/${cmd}`, 'x');
@@ -10644,7 +10713,7 @@ export class LinuxCommandExecutor {
             const refused = this.execvpErrno(argv[0]);
             if (refused !== null) return { output: '', exitCode: refused === 'ENOENT' ? 127 : 126, execErrno: refused };
             const closed = this.runClosed(argv, isSudo);
-            return { output: closed.stdout, exitCode: closed.exitCode };
+            return { output: closed.stdout, stderr: closed.stderr, exitCode: closed.exitCode };
           },
           readFile: (path) => this.readForUser(path),
           readRefusal: (path) => this.fileAccess().readRefusal(this.vfs.normalizePath(path, this.cwd)),
@@ -13155,7 +13224,7 @@ export class LinuxCommandExecutor {
         ? this.networkRunner?.(inner, innerEnv, viaSudo, stdin, piped) ?? null
         : this.networkCommandBehindWrapper(inner, innerEnv, viaSudo, stdin, piped);
     };
-    const program = basenameOf(programBehindWrappers(argv)[0] ?? '');
+    const program = this.commandNamed(programBehindWrappers(argv)[0] ?? '');
     if (!this.isNetworkCommandName(program) && !(SHELL_INTERPRETERS.has(program) && argv.some(mentionsNetworkPath))) return null;
     const args = argv.slice(1);
     switch (argv[0]) {

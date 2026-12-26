@@ -18,6 +18,8 @@
  * so the check is existence, never emptiness.
  */
 
+import { shippedLinkAt } from '../system/ShippedLinks';
+
 /** Outcome shaped like the service manager's own `OperationResult`. */
 export interface ConfigCheckResult {
   readonly ok: boolean;
@@ -257,19 +259,29 @@ const COMMAND_AT_PATH: ReadonlyMap<string, string> = new Map(
   Object.entries(STANDARD_BIN_PATHS).map(([name, path]) => [canonicalBinPath(path), name]),
 );
 
-export const SHIPPED_STUB_CONTENT = '#!/bin/sh\n';
-
-const SHIPPED_STUB_CONTENTS: ReadonlySet<string> = new Set([SHIPPED_STUB_CONTENT]);
+const UNNAMED_STUB_CONTENT = '#!/bin/sh\n';
 
 export function binaryStubContent(command: string): string {
   return `#!/bin/bash\n# ${command} binary stub\n`;
 }
 
+export function shippedProgramContent(path: string, linkedAs = path): string {
+  const atPath = (file: string): string | undefined => COMMAND_AT_PATH.get(canonicalBinPath(file));
+  return binaryStubContent(atPath(path) ?? atPath(linkedAs) ?? linkedAs.slice(linkedAs.lastIndexOf('/') + 1));
+}
+
+function programFileOf(command: string): string {
+  const path = canonicalBinPath(resolveExePath(command));
+  return shippedLinkAt(path)?.program ?? path;
+}
+
 export function shippedCommandAt(path: string, content: string | null): string | null {
   if (content === null) return null;
-  const marked = /^#!\/bin\/bash\n# (\S+) binary stub\n$/.exec(content);
-  if (marked !== null) return marked[1];
-  return SHIPPED_STUB_CONTENTS.has(content) ? COMMAND_AT_PATH.get(canonicalBinPath(path)) ?? null : null;
+  if (content === UNNAMED_STUB_CONTENT) return COMMAND_AT_PATH.get(canonicalBinPath(path)) ?? null;
+  const program = /^#!\/bin\/bash\n# (\S+) binary stub\n$/.exec(content)?.[1];
+  if (program === undefined) return null;
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  return STANDARD_BIN_PATHS[name] !== undefined && programFileOf(name) === programFileOf(program) ? name : program;
 }
 
 export function resolveExePath(name: string): string {

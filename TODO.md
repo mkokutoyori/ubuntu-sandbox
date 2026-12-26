@@ -684,10 +684,6 @@ dictionnaire du conteneur 19.3. Les 281 packages dont la specification est livre
 `DBMS_STATS_INTERNAL`) n'y sont pas : un membre inexistant de ceux-la est execute sans erreur. **Bloque par** : une specification chiffree ne montre
 ni ses constantes ni ses types, et refuser sur la seule liste des sous-programmes refuserait des noms valides.
 
-### [linux] une copie renommee d'un binaire n'imprime rien
-**Mesure** : `cp /bin/ls ./myls; ./myls` n'affiche rien ; un vrai Linux execute la copie.
-**Pourquoi ce n'est pas ferme** : releve en travaillant sur PATH, non analyse.
-
 ### [oracle] SQL*Plus : `SET MARKUP HTML ON` est refuse, et `CURSOR(...)` dans une liste SELECT aussi
 
 Vu en ecrivant le chapitre 45 du livre d'administration. `SET MARKUP CSV` est evalue (mesure sur la 19.3, sonde

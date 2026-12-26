@@ -1239,10 +1239,11 @@ export abstract class LinuxMachine extends EndHost
       this.asRoot(`${NETFILTER_PERSISTENT_PROGRAM} start`);
     });
 
-    this.executor.setNetworkCommandRunner((argv, env, viaSudo = null, stdin, outputPiped = false) => {
+    this.executor.setNetworkCommandRunner((argv, env, viaSudo = null, stdin, outputPiped = false, typedAs) => {
       const cmd = this.commands.get(argv[0]);
       if (!cmd || !cmd.needsNetworkContext) return null;
-      const unavailable = this.registryDependencyFailure(cmd, argv[0]);
+      const program = typedAs ?? argv[0];
+      const unavailable = typedAs === undefined ? this.registryDependencyFailure(cmd, argv[0]) : null;
       if (unavailable) return Promise.resolve(unavailable);
       const split = splitRegistryStdin(cmd, argv.slice(1), stdin);
       const args = split.argv;
@@ -1264,8 +1265,8 @@ export abstract class LinuxMachine extends EndHost
       // seule, et l'autorisation sudoers n'était jamais consultée.
       let closeSudo = (): void => undefined;
       if (viaSudo) {
-        this.executor.noteSudoExec(['sudo', argv[0], ...args]);
-        const admission = this.executor.admitSudo(argv[0], args, viaSudo.runas, viaSudo.readsPassword ? stdin ?? null : null, viaSudo);
+        this.executor.noteSudoExec(['sudo', program, ...args]);
+        const admission = this.executor.admitSudo(program, args, viaSudo.runas, viaSudo.readsPassword ? stdin ?? null : null, viaSudo);
         if (admission.refusal !== null) return Promise.resolve(admission.refusal);
         closeSudo = admission.close;
         prompts = admission.prompts;
@@ -5299,7 +5300,7 @@ export abstract class LinuxMachine extends EndHost
     if (words.some(w => w === 'ps' || w === 'sshd')) return true;
     if (LinuxMachine.UNIT_JOB_RE.test(input)
       && (input.includes('/systemd/system/') || input.split(/[\s;|&'"]+/).some((word) => this.executor.serviceMgr.runsOwnPrograms(word)))) return true;
-    if (words.some(w => this.executor.pathScript(w) !== null)) return true;
+    if (words.some(w => this.executor.pathScript(w) !== null || this.executor.startsRenamedProgram(w))) return true;
     // `bash script.sh` / `./script.sh` / `run-parts DIR` at the top of the
     // line: a network command (`ssh`, `curl`, …) may be hiding inside the
     // script file's content, invisible to the string scan above — treat
@@ -5620,7 +5621,7 @@ export abstract class LinuxMachine extends EndHost
     if (firstCmd) this.executor.setCommandHead(firstCmd);
 
     // 1. Commands registered in the LinuxCommandRegistry
-    const cmd = this.commands.get(firstCmd);
+    const cmd = this.executor.pathScript(firstCmd) === null ? this.commands.get(firstCmd) : undefined;
     if (cmd && cmd.needsNetworkContext) {
       const tokenized = LinuxMachine.tokenizeArgsDetailed(noSudo);
       if (tokenized.unterminatedQuote) {

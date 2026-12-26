@@ -52,7 +52,7 @@ import { isTransientFile, TRANSIENT_DIR, UNIT_LOOKUP_PATHS } from './systemd/Uni
 import { inFileOrder, unitFileProblems } from './systemd/UnitFileKeys';
 import type { UnitLoadState } from './systemd/properties/UnitProperties';
 import { UnitInspector, type InspectedMachine } from './systemd/properties/UnitInspector';
-import { canonicalBinPath, SHIPPED_STUB_CONTENT } from './service/CriticalFiles';
+import { canonicalBinPath, shippedProgramContent } from './service/CriticalFiles';
 import {
   runtimeArtifactsFor, runtimeDirectoryFor, UNIT_PIDFILE_DIRECTIVE, UNIT_RUNTIME_DIRECTORY,
 } from './service/RuntimeArtifacts';
@@ -2711,7 +2711,7 @@ export class LinuxServiceManager {
       if (this.vfs.exists(exe)) continue;
       const dir = exe.slice(0, exe.lastIndexOf('/'));
       if (dir) this.vfs.mkdirp(dir, 0o755, 0, 0);
-      this.vfs.writeFile(exe, SHIPPED_STUB_CONTENT, 0, 0, 0o022);
+      this.vfs.writeFile(exe, shippedProgramContent(exe), 0, 0, 0o022);
       this.vfs.chmod(exe, 0o755);
     }
   }
