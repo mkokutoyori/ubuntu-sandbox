@@ -8,7 +8,7 @@ Pas de rançon, pas de page noire, aucun journal suspect. Juste un objet qui n'e
 
 ### Le lab
 
-Importez `labs/35-portable-vole.json` : la clinique telle que nous l'avons laissée au chapitre précédent. Si vous avez suivi toute la partie dans le même lab, gardez le vôtre, c'est le même.
+Importez `labs/36-portable-vole.json` : la clinique telle que nous l'avons laissée au chapitre précédent. Si vous avez suivi toute la partie dans le même lab, gardez le vôtre, c'est le même.
 
 **Votre mission :**
 
@@ -44,11 +44,11 @@ Et ce qui n'y était **pas** : le téléphone, donc les codes du chapitre 32 ; l
 On commence par ce qui n'a pas de serrure :
 
 ```console
-root@srv-tilleuls:~# wg set wg0 peer '2m3A8zlwb0ZsTATCd1voHn2K5+T30QYuot7jM9owLiI=' remove
+root@srv-tilleuls:~# wg set wg0 peer '1obK5WU9sMFQzK06hFabmDP4TEZ3YTlP9VvHUk0Wr18=' remove
 root@srv-tilleuls:~# sed -i '/^\[Peer\]/,$d' /etc/wireguard/wg0.conf
 root@srv-tilleuls:~# wg
 interface: wg0
-  public key: JnOyCZzbwyGyrbnRqQGeZbPDD+0wxmbRUT+z4g8GsQA=
+  public key: aWIOfAXeLWVZuJ8pYCKMcaMRm9syMa7gOpFOUgr6h3o=
   private key: (hidden)
   listening port: 51820
 root@srv-tilleuls:~# cat /etc/wireguard/wg0.conf | grep -c Peer
@@ -85,7 +85,7 @@ root@srv-tilleuls:~# sshd -t && systemctl reload ssh
 root@srv-tilleuls:~# sshd -T | grep -i revoked
 revokedkeys /etc/ssh/cles-revoquees
 root@srv-tilleuls:~# ssh-keygen -lf /etc/ssh/cles-revoquees
-256 SHA256:GB8KlZs57q5LWaoCOR8FQpzyalHD/TmY4YaXHuGTaeo camille@portable (ED25519)
+256 SHA256:PKHGRCKBzmp1waNw66TdHJDXj8lhDJd8Jl0H1AWjKrI camille@portable (ED25519)
 ```
 
 `RevokedKeys` désigne un fichier de clés que `sshd` refusera **toujours**, quel que soit le compte, et même si quelqu'un les remet un jour dans un `authorized_keys`. Ce jour arrive plus souvent qu'on ne croit : on restaure une vieille sauvegarde, et la clé volée revient avec elle.
@@ -112,15 +112,15 @@ Camille s'est aperçue du vol à 19 heures. Le sac, lui, a pu disparaître une h
 root@srv-tilleuls:~# grep 'Accepted' /var/log/auth.log | grep -c '10\.8\.0\.2'
 7
 root@srv-tilleuls:~# grep 'Accepted' /var/log/auth.log | tail -n 3
-Dec 23 17:28:42 srv-tilleuls sshd[215]: Accepted publickey for camille from 192.168.10.10 port 37242 ssh2: ED25519 SHA256:u0IHOz0Hw2xN0eaDyl+uCAVdHeD3VgiXAQncs4/5z8U
-Dec 23 17:30:44 srv-tilleuls sshd(pam_google_authenticator)[442]: Accepted google_authenticator for camille
-Dec 23 17:30:44 srv-tilleuls sshd[442]: Accepted keyboard-interactive/pam for camille from 10.8.0.2 port 40424 ssh2
+Dec 23 17:28:35 srv-tilleuls sshd[651]: Accepted publickey for camille from 192.168.10.10 port 48652 ssh2: ED25519 SHA256:ixtYB86XI5Ai1BAoQ5FJYsPp7nGLO4rM3JbEUCjcXwo
+Dec 23 17:30:38 srv-tilleuls sshd(pam_google_authenticator)[5416]: Accepted google_authenticator for camille
+Dec 23 17:30:38 srv-tilleuls sshd[5416]: Accepted keyboard-interactive/pam for camille from 10.8.0.2 port 49576 ssh2
 root@srv-tilleuls:~# last -n 5 camille
 camille  pts/0        192.168.10.10    Wed Dec 23 16:04 - 16:04  (00:00)
 camille  pts/0        192.168.10.10    Wed Dec 23 16:03 - 16:03  (00:00)
 camille  pts/0        192.168.10.10    Wed Dec 23 16:02 - 16:02  (00:00)
 
-wtmp begins Wed Dec 23 14:00:00 2026
+wtmp begins Wed Dec 23 13:59:57 2026
 ```
 
 Le compteur du haut donne le nombre de lignes « Accepted » venues de `10.8.0.2`, l'adresse du portable dans le tunnel. Relisez leurs heures : ce sont nos propres essais des chapitres 30 à 34, et rien d'autre. On **note** cette conclusion, avec l'heure à laquelle on l'a vérifiée ; dans trois mois, quelqu'un la demandera.
@@ -254,10 +254,10 @@ Alors seulement, on accepte :
 root@srv-tilleuls:~# aide --update --config=/etc/aide/aide.conf > /dev/null
 root@srv-tilleuls:~# cp /var/lib/aide/aide.db.new /var/lib/aide/aide.db
 root@srv-tilleuls:~# sha256sum /var/lib/aide/aide.db
-c1bf1826bd0060cbd03e8c57c51b25ba45852f30a0e02f814a4cb0dc98b4f5f3  /var/lib/aide/aide.db
+13dd5092bb56221f9988ff8a2cf8924a708c881fac7b34b46d7b917d38ccc72c  /var/lib/aide/aide.db
 ```
 
-L'empreinte ira au coffre, comme au chapitre 34, dès que le prochain ordinateur aura sa propre clé. En attendant, recopiez-la sur la feuille : c'est aussi un endroit que le serveur ne peut pas modifier.
+L'empreinte ira au coffre, comme au chapitre 35, dès que le prochain ordinateur aura sa propre clé. En attendant, recopiez-la sur la feuille : c'est aussi un endroit que le serveur ne peut pas modifier.
 
 ### 8. Vu du dehors
 

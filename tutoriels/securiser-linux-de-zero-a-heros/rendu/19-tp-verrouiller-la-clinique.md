@@ -39,8 +39,8 @@ root@srv-sauvegarde:~# ufw status
 Status: inactive
 root@srv-sauvegarde:~# ss -tln
 State    Recv-Q   Send-Q     Local Address:Port     Peer Address:Port  Process
-LISTEN   0        128              0.0.0.0:22            0.0.0.0:*
 LISTEN   0        4096       127.0.0.53%lo:53            0.0.0.0:*
+LISTEN   0        128              0.0.0.0:22            0.0.0.0:*
 LISTEN   0        128                 [::]:22               [::]:*
 ```
 
@@ -136,7 +136,7 @@ Le refus a-t-il été noté ? Le journal d'UFW est `/var/log/ufw.log` ; cherchon
 
 ```console
 root@srv-sauvegarde:~# grep 'SRC=192.168.10.20' /var/log/ufw.log | tail -n 1
-Dec 23 16:00:35 srv-sauvegarde kernel: [ 7265.424383] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:44:02:00:00:00:00:02:08:00 SRC=192.168.10.20 DST=192.168.20.20 LEN=60 TOS=0x00 PREC=0x00 TTL=127 ID=19239 DF PROTO=TCP SPT=49153 DPT=22 WINDOW=65535 RES=0x00 SYN URGP=0
+Dec 23 16:00:39 srv-sauvegarde kernel: [ 7242.324648] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:44:02:00:00:00:00:02:08:00 SRC=192.168.10.20 DST=192.168.20.20 LEN=60 TOS=0x00 PREC=0x00 TTL=127 ID=19239 DF PROTO=TCP SPT=49153 DPT=22 WINDOW=65535 RES=0x00 SYN URGP=0
 ```
 
 Vous savez lire cette ligne depuis le chapitre 17 : `[UFW BLOCK]`, un paquet jeté, venu de `192.168.10.20` (`SRC`), vers notre serveur (`DST`), en TCP, vers le port 22 (`DPT`), avec le drapeau `SYN` : une tentative d'ouverture de connexion. Remarquez le champ `TTL=127`. Windows envoie ses paquets avec une durée de vie de 128, et chaque routeur traversé la diminue de 1 : le paquet est passé par `R-TILLEULS`. La consigne 4 est remplie.

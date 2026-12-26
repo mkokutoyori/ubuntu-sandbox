@@ -96,11 +96,11 @@ Un programme qui attend des connexions venant du réseau « écoute » sur un **
 ```console
 root@srv-tilleuls:~# ss -tlnp
 State     Recv-Q    Send-Q       Local Address:Port        Peer Address:Port    Process
-LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=50,fd=3))
-LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=56,fd=4))
-LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=65,fd=3),("nginx",pid=64,fd=3),("nginx",pid=63,fd=3))
-LISTEN    0         32                 0.0.0.0:21               0.0.0.0:*        users:(("vsftpd",pid=67,fd=3))
-LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=50,fd=4))
+LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=58,fd=4))
+LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=71,fd=3),("nginx",pid=70,fd=3),("nginx",pid=69,fd=3))
+LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=73,fd=3))
+LISTEN    0         32                 0.0.0.0:21               0.0.0.0:*        users:(("vsftpd",pid=76,fd=3))
+LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=73,fd=4))
 ```
 
 La colonne qui compte, c'est `Local Address:Port`. On y lit :
@@ -116,9 +116,9 @@ Pourquoi `nginx` apparaît-il trois fois sur la même ligne ? Parce qu'un serveu
 
 ```console
 root@srv-tilleuls:~# ps -ef | grep nginx
-root          63       1  0 14:00 ?        00:00:00 nginx: master process /usr/sbin/nginx -g daemon on; master_process on;
-www-data      64      63  0 14:00 ?        00:00:00 nginx: worker process
-www-data      65      63  0 14:00 ?        00:00:00 nginx: worker process
+root          69       1  0 14:00 ?        00:00:00 nginx: master process /usr/sbin/nginx -g daemon on; master_process on;
+www-data      70      69  0 14:00 ?        00:00:00 nginx: worker process
+www-data      71      69  0 14:00 ?        00:00:00 nginx: worker process
 ```
 
 Un **maître** (`master process`), lancé par `root`, ouvre le port 80 : sous Linux, seul un programme privilégié peut ouvrir un port inférieur à 1024. Puis il embauche des **ouvriers** (`worker process`), un par processeur, qui répondent aux visiteurs. Et les ouvriers tournent sous le compte `www-data`, un compte sans aucun privilège. Un visiteur malveillant qui piégerait un ouvrier ne serait donc pas `root` : il ne pourrait que ce que peut `www-data`. Retenez cette idée, elle reviendra tout au long du livre : **un programme exposé doit tourner avec le moins de droits possible**.
@@ -137,24 +137,25 @@ Les programmes qui tournent en permanence en arrière-plan s'appellent des **ser
 
 ```console
 root@srv-tilleuls:~# systemctl list-units --type=service --state=running
-  UNIT                     LOAD   ACTIVE SUB     DESCRIPTION
-  atd.service              loaded active running Deferred execution scheduler
-  chrony.service           loaded active running chrony, an NTP client/server
-  cron.service             loaded active running Regular background program processing daemon
-  dbus.service             loaded active running D-Bus System Message Bus
-  nginx.service            loaded active running A high performance web server and a reverse proxy server
-  rsyslog.service          loaded active running System Logging Service
-  ssh.service              loaded active running OpenBSD Secure Shell server
-  systemd-journald.service loaded active running Journal Service
-  systemd-logind.service   loaded active running User Login Management
-  systemd-networkd.service loaded active running Network Configuration
-  systemd-resolved.service loaded active running Network Name Resolution
-  vsftpd.service           loaded active running vsftpd FTP server
+  UNIT                        LOAD   ACTIVE SUB     DESCRIPTION
+  atd.service                 loaded active running Deferred execution scheduler
+  chrony.service              loaded active running chrony, an NTP client/server
+  cron.service                loaded active running Regular background program processing daemon
+  dbus.service                loaded active running D-Bus System Message Bus
+  nginx.service               loaded active running A high performance web server and a reverse proxy server
+  rsyslog.service             loaded active running System Logging Service
+  ssh.service                 loaded active running OpenBSD Secure Shell server
+  systemd-journald.service    loaded active running Journal Service
+  systemd-logind.service      loaded active running User Login Management
+  systemd-networkd.service    loaded active running Network Configuration
+  systemd-resolved.service    loaded active running Network Name Resolution
+  unattended-upgrades.service loaded active running Unattended Upgrades Shutdown
+  vsftpd.service              loaded active running vsftpd FTP server
 
 LOAD   = Reflects whether the unit definition was properly loaded.
 ACTIVE = The high-level unit activation state, i.e. generalization of SUB.
 SUB    = The low-level unit activation state, values depend on unit type.
-12 loaded units listed.
+13 loaded units listed.
 ```
 
 On retrouve nos trois services réseau (`nginx`, `ssh` et `vsftpd`), plus quelques services système indispensables : `cron` (qui lance des tâches à heure fixe), `rsyslog` et `systemd-journald` (qui tiennent les journaux), `chrony` (qui garde l'horloge à l'heure), etc. Rien d'anormal, à part notre FTP. Nous apprendrons à distinguer l'utile de l'inutile au chapitre 20.
