@@ -53,7 +53,7 @@ Allons voir le poste. `gpupdate /force` lui demande de relire ses stratégies to
 
 {{step:ch29-rien}}
 
-Seulement `Default Domain Policy`. La nôtre a été ignorée. Avons-nous raté quelque chose ?
+Le rapport dit d'abord de qui il parle : la fiche du poste dans l'annuaire (`CN=PC-COMPTA`…), le contrôleur qui a répondu, et si la liaison est trop lente (`slow link`) pour tout télécharger. Puis vient la liste qui nous intéresse. Seulement `Default Domain Policy` : la nôtre a été ignorée. Avons-nous raté quelque chose ?
 
 Oui : nous avons écrit une loi, mais nous n'avons pas dit **à qui** elle s'applique. Une GPO ne fait rien tant qu'elle n'est pas **liée** à un tiroir de l'annuaire. Et voilà pourquoi nous avons rangé avant de remplir :
 

@@ -267,7 +267,7 @@ Extended IP access list DEPUIS-BUREAUX
     60 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 8530
     70 permit icmp 192.168.10.0 0.0.0.255 host 192.168.20.10 echo
     100 deny ip any 192.168.20.0 0.0.0.255 log
-    110 permit tcp 192.168.10.0 0.0.0.255 any eq 80
+    110 permit tcp 192.168.10.0 0.0.0.255 any eq www
     120 permit tcp 192.168.10.0 0.0.0.255 any eq 443
 ```
 
