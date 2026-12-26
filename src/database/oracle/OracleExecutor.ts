@@ -42,6 +42,8 @@ import { asTypeInstance, TypeInstance, typeInstanceCell } from './functions/Type
 import { COLLECTED_TYPE_NAME, COLLECTION_TESTS, MULTISET_CONDITIONS, MULTISET_FUNCTIONS, MultisetOperators, nestedTableAt, qualifiedTypeName, typeOfCell } from './functions/MultisetOperators';
 import type { MultisetOperation } from './functions/Multiset';
 import { columnPath, NestedTables, placedColumn, withAttribute } from './nested/NestedTables';
+import { NATIVE_COLUMN_TYPES, ODCI_COLLECTION_TYPES } from './metadata/NativeTypes';
+import { TypeEvolution } from './metadata/TypeEvolution';
 import { ColumnLayout } from './nested/ColumnLayout';
 import { writtenItem } from './nested/UserTypeColumns';
 import { dataLengthOf } from './views/dba_tab_columns';
@@ -233,7 +235,7 @@ const DDL_STATEMENT_TYPES: ReadonlySet<string> = new Set([
   'CreateDbLinkStatement', 'DropDbLinkStatement',
   'CreateDirectoryStatement', 'DropDirectoryStatement',
   'CreateContextStatement', 'DropContextStatement',
-  'CreateTypeStatement', 'AlterCompileStatement',
+  'CreateTypeStatement', 'AlterTypeStatement', 'AlterCompileStatement',
   'CreateFlashbackArchiveStatement', 'DropFlashbackArchiveStatement', 'CreateRestorePointStatement', 'DropRestorePointStatement',
   'CreateAuditPolicyStatement', 'AlterAuditPolicyStatement', 'AuditContextStatement', 'DropAuditPolicyStatement', 'AuditPolicyStatement',
   'AuditStatement', 'NoauditStatement', 'RenameStatement',
@@ -254,7 +256,7 @@ const REQUIRES_OPEN_DATABASE: ReadonlySet<string> = new Set([
   'CreateTriggerStatement', 'DropTriggerStatement', 'AlterTriggerStatement',
   'CreateSynonymStatement', 'DropSynonymStatement',
   'CreateTablespaceStatement', 'DropTablespaceStatement',
-  'CreateTypeStatement', 'CommentStatement', 'AnalyzeStatement',
+  'CreateTypeStatement', 'AlterTypeStatement', 'CommentStatement', 'AnalyzeStatement',
   'CreateDbLinkStatement', 'DropDbLinkStatement',
   'CreateDirectoryStatement', 'DropDirectoryStatement',
   'CreateContextStatement', 'DropContextStatement',
@@ -438,11 +440,6 @@ function nthKeyKeywordOffset(sql: string, from: number, occurrence: number): num
 }
 
 const CONSTRAINT_VIOLATION_CODES: ReadonlySet<string> = new Set(['ORA-00001', 'ORA-02290', 'ORA-02291', 'ORA-02292', 'ORA-02298', 'ORA-02437', 'ORA-02296']);
-const NATIVE_COLUMN_TYPES: ReadonlySet<string> = new Set([
-  'NUMBER', 'NUMERIC', 'DECIMAL', 'DEC', 'INTEGER', 'INT', 'SMALLINT', 'FLOAT', 'REAL', 'DOUBLE PRECISION', 'BINARY_FLOAT', 'BINARY_DOUBLE',
-  'VARCHAR2', 'VARCHAR', 'NVARCHAR2', 'CHAR', 'CHARACTER', 'NCHAR', 'NATIONAL CHARACTER', 'DATE', 'TIMESTAMP', 'TIMESTAMP WITH TIME ZONE', 'TIMESTAMP WITH LOCAL TIME ZONE',
-  'INTERVAL YEAR TO MONTH', 'INTERVAL DAY TO SECOND', 'CLOB', 'NCLOB', 'BLOB', 'BFILE', 'RAW', 'LONG', 'LONG RAW', 'ROWID', 'UROWID', 'XMLTYPE', 'ANYDATA',
-]);
 const VALIDATE_CONVERSION_TARGETS = new Set(['NUMBER', 'INTEGER', 'INT', 'DATE', 'TIMESTAMP', 'BINARY_FLOAT', 'BINARY_DOUBLE', 'INTERVAL', 'INTERVAL DAY TO SECOND', 'INTERVAL YEAR TO MONTH']);
 const NUMBER_UPPER_BOUND = 1e126;
 const NUMBER_LOWER_BOUND = 1e-130;
@@ -527,11 +524,6 @@ function typeFamily(type: ColumnDataType): 'CHAR' | 'NUMBER' | null {
   return ['NUMERIC', 'DECIMAL', 'INTEGER', 'SMALLINT', 'BIGINT'].includes(type.baseType) ? 'NUMBER' : null;
 }
 
-const ODCI_COLLECTION_TYPES: Readonly<Record<string, { name: string; precision?: number }>> = {
-  ODCINUMBERLIST: { name: 'NUMBER' },
-  ODCIVARCHAR2LIST: { name: 'VARCHAR2', precision: 4000 },
-  ODCIDATELIST: { name: 'DATE' },
-};
 
 const INSTANCE_REFUSING_FUNCTIONS: Readonly<Record<string, string>> = { LENGTH: 'CHAR', DUMP: '-', TO_CHAR: 'NUMBER' };
 const INSTANCE_EQUALITIES: ReadonlySet<string> = new Set(['=', '<>', '!=', '^=']);
@@ -732,6 +724,7 @@ export class OracleExecutor extends BaseExecutor {
   private readonly userAdmin: UserAdminExecutor;
   private readonly clusters: ClusterExecutor;
   private readonly nestedTables: NestedTables;
+  private readonly typeEvolution: TypeEvolution;
   private readonly columnLayout: ColumnLayout;
   /** GRANT/REVOKE/AUDIT/TDE/COMMENT handlers (extracted — O7). */
   private readonly securityDcl: SecurityDclExecutor;
@@ -822,6 +815,13 @@ export class OracleExecutor extends BaseExecutor {
       },
       generatedConstraintName: () => this.generatedConstraintName(),
       objectIdOf: (schema, table) => (this.catalog as OracleCatalog).objectIdOf(schema, table),
+    });
+    this.typeEvolution = new TypeEvolution({
+      types: this.instance.types, storage,
+      resolve: (typeName, owner) => this.requireCommandHost().typeState(typeName, owner),
+      addNestedStorage: (table, path) => this.nestedTables.addGeneratedStorage(table, path),
+      dropNestedStorage: (table, item) => this.nestedTables.dropItems(table, held => held === item || held.startsWith(`${item}.`)),
+      invalidateDependentsOf: (owner, name) => (this.catalog as OracleCatalog).invalidateDependentsOf(owner, name),
     });
     this.clusters = new ClusterExecutor({
       storage, catalog, privileges: this.privileges,
@@ -2299,7 +2299,7 @@ export class OracleExecutor extends BaseExecutor {
       CommentStatement: 'COMMENT',
       RenameStatement: 'RENAME',
       LockTableStatement: 'LOCK',
-      CreateTypeStatement: 'CREATE TYPE',
+      CreateTypeStatement: 'CREATE TYPE', AlterTypeStatement: 'ALTER TYPE',
       CreateDbLinkStatement: 'CREATE DATABASE LINK',
       DropDbLinkStatement: 'DROP DATABASE LINK',
       CreateDirectoryStatement: 'CREATE DIRECTORY',
@@ -2720,6 +2720,14 @@ export class OracleExecutor extends BaseExecutor {
         this.staticPlans.clear();
         if (statement.invalidOption === true) throw oracleFailure(ORACLE_ERRORS.ORA_00922);
         return this.requireCommandHost().execAlterSession(statement, this.context, this.boundSid);
+      case 'AlterTypeStatement': {
+        const owner = this.resolveSchema(statement.schema);
+        this.requireObjectChange(owner, statement.name, 'ALTER ANY TYPE');
+        const written = (statement as unknown as { sourceText?: string }).sourceText ?? this._lastSqlText;
+        this.typeEvolution.alter(owner, statement, written.trim().replace(/\s*;\s*$/, ''));
+        this.staticPlans.clear();
+        return emptyResult('Type altered.');
+      }
       case 'AlterCompileStatement':
         if (statement.objectKind !== 'SYNONYM') this.requireObjectChange(this.resolveSchema(statement.schema), statement.name, statement.objectKind === 'TYPE' ? 'ALTER ANY TYPE' : 'ALTER ANY PROCEDURE');
         return this.requireCommandHost().execAlterCompile(statement, this.context);
@@ -4317,11 +4325,12 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private attributeOfColumn(expr: IdentifierExpr, columns: StorageColMeta[]): AttributeExpr | null {
-    if (expr.schema === undefined || expr.table === undefined) return null;
+    if (expr.table === undefined) return null;
     if (columns.length > 0 && !('_qualifiedNames' in columns[0])) {
       const rooted = this.rootedAt(columns, expr) as Expression;
       return rooted.type === 'AttributeExpr' ? rooted : null;
     }
+    if (expr.schema === undefined) return null;
     const holder: IdentifierExpr = { type: 'Identifier', position: expr.position, table: expr.schema, name: expr.table };
     const at = this.resolveColumnIndex(holder, columns);
     return at < 0 || (columns[at] as { unaliased?: boolean }).unaliased === true ? null : { type: 'AttributeExpr', position: expr.position, expr: holder, attribute: expr.name.toUpperCase() };
@@ -9386,6 +9395,9 @@ export class OracleExecutor extends BaseExecutor {
   private assertTypeSpecInRange(spec: TypeSpec, modifying = false): void {
     const name = spec.name.toUpperCase();
     if (name !== '' && !NATIVE_COLUMN_TYPES.has(name) && !this.userDefinedTypeNamed(name)) {
+      const state = this.requireCommandHost().typeState(spec.written ?? name, this.context.currentSchema);
+      if (state === 'known') return;
+      if (state === 'forward') throw this.positionedFailure(spec.position.offset, ORACLE_ERRORS.ORA_02349);
       if (spec.precision === undefined) throw this.positionedFailure(spec.position.offset, ORACLE_ERRORS.ORA_00902);
       throw this.positionedFailure(this._lastSqlText.indexOf('(', spec.position.offset), ORACLE_ERRORS.ORA_00907);
     }

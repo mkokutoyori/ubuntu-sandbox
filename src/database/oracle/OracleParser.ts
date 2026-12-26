@@ -18,6 +18,7 @@ import { ORACLE_ERRORS } from './OracleConfig';
 import { isSystemPrivilege } from './security/systemPrivileges';
 import { PROFILE_RESOURCE_NAMES } from './security/ProfileLimitValidator';
 import { oracleFailureAt } from './OracleFailure';
+import { NATIVE_COLUMN_TYPES } from './metadata/NativeTypes';
 import { CLUSTER_SIZE_LIMIT } from './clusters/ClusterRules';
 import type {
   AlterClusterStatement, ClusterColumnDefinition, ClusterPlacement, ClusterTarget, CreateClusterStatement, DropClusterStatement, PhysicalAttributes, TruncateClusterStatement,
@@ -33,7 +34,11 @@ import type {
   MergeStatement, Expression, SetTransactionStatement,
   AuditStatement, NoauditStatement, CreateContextStatement, CreateControlFileStatement,
 } from '../engine/parser/ASTNode';
+import type { AlterTypeStatement, MalformedType, TypeAlteration, TypeAttribute, TypeSize } from '../engine/parser/ASTNode';
 import type { SourcePosition } from '../engine/lexer/Token';
+import { AFTER_ATTRIBUTE_COMMA, AFTER_ATTRIBUTE_WORD, AFTER_OBJECT, AFTER_TYPE_CHANGE, AFTER_TYPE_PROPERTY, ATTRIBUTE_NAME } from './plsql/ExpectedSymbols';
+
+const SIZED_TYPES: ReadonlySet<string> = new Set(['VARCHAR2', 'VARCHAR', 'CHAR', 'CHARACTER', 'NVARCHAR2', 'NCHAR', 'RAW']);
 
 const PARAMETER_VALUE_FORMS: ReadonlyMap<string, ParameterValueForm> = new Map([
   [TokenType.NUMBER_LITERAL, 'number'], [TokenType.STRING_LITERAL, 'string'], [TokenType.ARITHMETIC_OP, 'signed'],
@@ -254,10 +259,13 @@ export class OracleParser extends XmlCallParser {
 
   private parseCreateType(pos: SourcePosition, replace = false): import('../engine/parser/ASTNode').CreateTypeStatement {
     let schema: string | undefined;
+    const sourceOffset = this.tokens[this.pos - 1].position.offset;
     const nameOffset = this.current().position.offset;
     let name = this.expectIdentifier();
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
     const force = this.matchWord('FORCE');
+    const head = { type: 'CreateTypeStatement' as const, position: pos, schema, name, replace, force, nameOffset, sourceOffset };
+    if (this.atStatementEnd()) return { ...head, form: 'object', attributes: [], forward: true };
     if (!this.matchKeyword('AS') && !this.matchKeyword('IS')) this.expectKeyword('AS');
 
     if (this.matchWord('VARRAY') || this.matchWord('VARYING')) {
@@ -268,43 +276,158 @@ export class OracleParser extends XmlCallParser {
         this.expect(TokenType.RPAREN);
       }
       this.expectWord('OF');
-      const elemType = this.expectIdentifierOrKeyword().toUpperCase();
-      const elemSize = this.parseTypeSize(elemType);
-      return { type: 'CreateTypeStatement', position: pos, schema, name, replace, force, nameOffset, form: 'collection', collKind: 'VARRAY', upperBound, elemType, elemSize };
+      return { ...head, ...this.parseElementType(), form: 'collection', collKind: 'VARRAY', upperBound };
     }
     if (this.matchWord('TABLE')) {
       this.expectWord('OF');
-      const elemType = this.expectIdentifierOrKeyword().toUpperCase();
-      const elemSize = this.parseTypeSize(elemType);
-      return { type: 'CreateTypeStatement', position: pos, schema, name, replace, force, nameOffset, form: 'collection', collKind: 'TABLE', upperBound: null, elemType, elemSize };
+      return { ...head, ...this.parseElementType(), form: 'collection', collKind: 'TABLE', upperBound: null };
     }
 
     this.expectWord('OBJECT');
-    const attributes: import('../engine/parser/ASTNode').TypeAttribute[] = [];
+    const attributes: TypeAttribute[] = [];
+    const stoppedAt = (expected: readonly string[]): import('../engine/parser/ASTNode').CreateTypeStatement => {
+      const { value, position } = this.current();
+      this.consumeRestOfStatement();
+      return { ...head, form: 'object', attributes, malformed: { offset: position.offset, symbol: value === '' ? ';' : value, expected } };
+    };
+    if (this.atStatementEnd()) return stoppedAt(AFTER_OBJECT);
     this.expect(TokenType.LPAREN);
-    do {
-      if (this.isTypeMethodAhead()) { this.skipMember(); continue; }
-      const attrName = this.expectIdentifier().toUpperCase();
-      const typeName = this.expectIdentifierOrKeyword().toUpperCase();
-      attributes.push({ name: attrName, typeName, ...this.parseTypeSize(typeName) });
-    } while (this.match(TokenType.COMMA));
+    if (!this.check(TokenType.RPAREN)) {
+      do {
+        if (this.check(TokenType.RPAREN)) return stoppedAt(AFTER_ATTRIBUTE_COMMA);
+        if (this.isTypeMethodAhead()) { this.skipMember(); continue; }
+        attributes.push(this.parseTypeAttribute());
+      } while (this.match(TokenType.COMMA));
+    }
     this.expect(TokenType.RPAREN);
     const finalType = !(this.matchWord('NOT') && this.matchWord('FINAL'));
     if (finalType) this.matchWord('FINAL');
-    return { type: 'CreateTypeStatement', position: pos, schema, name, replace, force, nameOffset, form: 'object', attributes, finalType };
+    return { ...head, form: 'object', attributes, finalType };
   }
 
-  private parseTypeSize(typeName: string): { length?: number; precision?: number; scale?: number; charUsed?: 'B' | 'C' } {
-    if (!this.match(TokenType.LPAREN)) return {};
-    const first = Number(this.expect(TokenType.NUMBER_LITERAL).value);
-    if (['VARCHAR2', 'VARCHAR', 'CHAR', 'NVARCHAR2', 'NCHAR', 'RAW'].includes(typeName)) {
-      const charUsed = this.matchWord('CHAR') ? 'C' : (this.matchWord('BYTE'), 'B');
-      this.expect(TokenType.RPAREN);
-      return { length: first, charUsed };
+  private parseTypeAttribute(): TypeAttribute {
+    const nameOffset = this.current().position.offset;
+    const name = this.expectIdentifier().toUpperCase();
+    return { name, nameOffset, ...this.parseAttributeType() };
+  }
+
+  private parseElementType(): { elemType: string; elemSize: TypeSize; elemOffset?: number; elemSizeOffset?: number } {
+    const { typeName, typeOffset, sizeOffset, ...elemSize } = this.parseAttributeType();
+    return { elemType: typeName, elemSize, elemOffset: typeOffset, elemSizeOffset: sizeOffset };
+  }
+
+  private parseAttributeType(): Omit<TypeAttribute, 'name'> {
+    const typeOffset = this.current().position.offset;
+    const start = this.pos;
+    const { name, precision, scale, lengthUnit, written } = this.parseTypeSpec();
+    const native = NATIVE_COLUMN_TYPES.has(name.toUpperCase());
+    const typeName = (native ? name : (written ?? name).replace(/\(.*$/, '')).toUpperCase();
+    const opening = this.tokens.slice(start, this.pos).find(token => token.type === TokenType.LPAREN);
+    const size: TypeSize = SIZED_TYPES.has(typeName)
+      ? { ...(precision === undefined ? {} : { length: precision, charUsed: lengthUnit === 'CHAR' ? 'C' : 'B' }) }
+      : { ...(precision === undefined ? {} : { precision }), ...(scale === undefined ? {} : { scale }) };
+    return { typeName, typeOffset, ...(opening === undefined ? {} : { sizeOffset: opening.position.offset + 1 }), ...size };
+  }
+
+  private malformedHere(expected: readonly string[], ignored = false): MalformedType {
+    const { value, position } = this.current();
+    const symbol = this.atStatementEnd() ? 'end-of-file' : value.toUpperCase();
+    this.consumeRestOfStatement();
+    return { offset: position.offset, symbol, expected, ...(ignored ? { ignored } : {}) };
+  }
+
+  private parseAlterType(pos: SourcePosition): AlterTypeStatement {
+    const nameOffset = this.current().position.offset;
+    let name = this.expectIdentifier();
+    let schema: string | undefined;
+    if (this.match(TokenType.DOT)) { schema = name.toUpperCase(); name = this.expectIdentifier(); }
+    const alterations: TypeAlteration[] = [];
+    const finished = (rest: Partial<AlterTypeStatement> = {}): AlterTypeStatement => ({ type: 'AlterTypeStatement', position: pos, schema, name: name.toUpperCase(), alterations, ...rest });
+    if (this.atStatementEnd()) throw oracleFailureAt(nameOffset, ORACLE_ERRORS.ORA_00922);
+    if (this.matchWord('REPLACE')) {
+      const definition = this.parseReplacedType(pos, name);
+      return finished({ alterations: [{ action: 'replace', definition }] });
     }
-    const scale = this.match(TokenType.COMMA) ? Number(this.expect(TokenType.NUMBER_LITERAL).value) : undefined;
+    do {
+      const holds = !this.matchWord('NOT');
+      if (this.matchWord('FINAL')) { alterations.push({ action: 'final', holds }); break; }
+      if (this.matchWord('INSTANTIABLE')) { alterations.push({ action: 'instantiable', holds }); break; }
+      const change = this.parseTypeChange();
+      if ('expected' in change) return finished({ malformed: change });
+      alterations.push(change);
+    } while (this.match(TokenType.COMMA));
+    if (this.check(TokenType.COMMA)) return finished({ malformed: this.malformedHere(AFTER_TYPE_PROPERTY, true) });
+    return this.parseTypeDependents(finished);
+  }
+
+  private parseReplacedType(pos: SourcePosition, name: string): import('../engine/parser/ASTNode').CreateTypeStatement {
+    if (!this.matchKeyword('AS') && !this.matchKeyword('IS')) this.refuseHere(ORACLE_ERRORS.ORA_00922);
+    this.expectWord('OBJECT');
+    this.expect(TokenType.LPAREN);
+    const attributes: TypeAttribute[] = [];
+    do {
+      if (this.isTypeMethodAhead()) this.skipMember();
+      else attributes.push(this.parseTypeAttribute());
+    } while (this.match(TokenType.COMMA));
     this.expect(TokenType.RPAREN);
-    return { precision: first, scale };
+    this.consumeRestOfStatement();
+    return { type: 'CreateTypeStatement', position: pos, name, form: 'object', attributes };
+  }
+
+  private parseTypeChange(): TypeAlteration | MalformedType {
+    const action = this.matchWord('ADD') ? 'add' as const : this.matchWord('DROP') ? 'drop' as const : this.matchWord('MODIFY') ? 'modify' as const : this.refuseHere(ORACLE_ERRORS.ORA_00922);
+    if (action === 'modify') {
+      const offset = this.current().position.offset;
+      if (this.matchWord('LIMIT')) return { action: 'limit', limit: Number(this.expect(TokenType.NUMBER_LITERAL).value), offset };
+      if (this.matchWord('ELEMENT')) {
+        this.expectWord('TYPE');
+        return { action: 'element', element: { name: '', ...this.parseAttributeType() } };
+      }
+    } else if (this.isTypeMethodAhead()) {
+      while (!this.atStatementEnd() && !this.check(TokenType.COMMA) && !this.checkIdentifierOrKeyword('CASCADE') && !this.checkIdentifierOrKeyword('INVALIDATE')) {
+        if (this.match(TokenType.LPAREN)) { this.skipMemberArguments(); continue; }
+        this.advance();
+      }
+      return { action: 'method' };
+    }
+    if (!this.matchWord('ATTRIBUTE')) return this.malformedHere(action === 'modify' ? ['attribute'] : AFTER_TYPE_CHANGE);
+    const several = this.match(TokenType.LPAREN);
+    if (this.atStatementEnd()) return this.malformedHere(several ? ATTRIBUTE_NAME : AFTER_ATTRIBUTE_WORD);
+    const names: string[] = [];
+    const attributes: TypeAttribute[] = [];
+    do {
+      if (action === 'drop') names.push(this.expectIdentifier().toUpperCase());
+      else attributes.push(this.parseTypeAttribute());
+    } while (several && this.match(TokenType.COMMA));
+    if (several) this.expect(TokenType.RPAREN);
+    return action === 'drop' ? { action, names } : { action, attributes };
+  }
+
+  private skipMemberArguments(): void {
+    this.skipToClosing();
+    this.expect(TokenType.RPAREN);
+  }
+
+  private skipToClosing(): void {
+    let depth = 0;
+    while (!this.check(TokenType.EOF)) {
+      if (this.check(TokenType.LPAREN)) depth++;
+      if (this.check(TokenType.RPAREN) && depth-- === 0) return;
+      this.advance();
+    }
+  }
+
+  private parseTypeDependents(finished: (rest?: Partial<AlterTypeStatement>) => AlterTypeStatement): AlterTypeStatement {
+    if (this.matchWord('NOT')) return finished({ malformed: this.malformedHere(['null']) });
+    const dependents = this.matchWord('INVALIDATE') ? 'invalidate' as const : this.matchWord('CASCADE') ? 'cascade' as const : undefined;
+    let convertsToSubstitutable = false;
+    if (dependents === 'cascade') {
+      if (this.matchWord('CONVERT')) { this.expectWord('TO'); this.expectWord('SUBSTITUTABLE'); convertsToSubstitutable = true; }
+      else if (this.matchWord('NOT') || this.checkIdentifierOrKeyword('INCLUDING')) { this.expectWord('INCLUDING'); this.expectWord('TABLE'); this.expectWord('DATA'); }
+      this.matchWord('FORCE');
+    }
+    if (!this.atStatementEnd()) this.refuseHere(ORACLE_ERRORS.ORA_00922);
+    return finished({ ...(dependents === undefined ? {} : { dependents }), ...(convertsToSubstitutable ? { convertsToSubstitutable } : {}) });
   }
 
   private isTypeMethodAhead(): boolean {
@@ -332,10 +455,14 @@ export class OracleParser extends XmlCallParser {
     let schema: string | undefined;
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
     let part: 'SPECIFICATION' | 'BODY' | 'PACKAGE' | undefined;
-    if (objectKind === 'TYPE' && !this.checkIdentifierOrKeyword('COMPILE')) throw this.error(`Unsupported ALTER TYPE action: ${this.current().value}`);
     if (this.matchWord('COMPILE')) part = this.parseCompileOptions();
     else if (!this.matchWord('EDITIONABLE') && !this.matchWord('NONEDITIONABLE')) this.refuseHere(ORACLE_ERRORS.ORA_00922);
     return { type: 'AlterCompileStatement', position: pos, objectKind, schema: schema?.toUpperCase(), name: name.toUpperCase(), part, ...(isPublic ? { isPublic } : {}) };
+  }
+
+  private recompilesType(): boolean {
+    const name = this.tokens[this.pos + 2]?.type === TokenType.DOT ? 3 : 1;
+    return this.tokens[this.pos + name + 1]?.value.toUpperCase() === 'COMPILE';
   }
 
   private parseCompileOptions(): 'SPECIFICATION' | 'BODY' | 'PACKAGE' | undefined {
@@ -757,6 +884,7 @@ export class OracleParser extends XmlCallParser {
     }
     if (this.matchWord('PLUGGABLE')) return this.parsePluggableDatabase(pos, 'ALTER');
     if (this.matchKeyword('SESSION')) return this.parseAlterSession(pos);
+    if (this.checkIdentifierOrKeyword('TYPE') && !this.recompilesType()) { this.advance(); return this.parseAlterType(pos); }
     if (this.checkIdentifierOrKeyword('PROCEDURE') || this.checkIdentifierOrKeyword('FUNCTION') || this.checkIdentifierOrKeyword('PACKAGE') || this.checkIdentifierOrKeyword('SYNONYM') || this.checkIdentifierOrKeyword('TYPE')
       || (this.checkIdentifierOrKeyword('PUBLIC') && this.peekNext()?.value.toUpperCase() === 'SYNONYM')) {
       return this.parseAlterCompile(pos);

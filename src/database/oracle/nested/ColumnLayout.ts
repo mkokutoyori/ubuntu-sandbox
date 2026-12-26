@@ -50,8 +50,11 @@ export class ColumnLayout {
       laid.push({ ...column, name, internalId, segmentId: column.virtual ? null : ++segmentId });
       return internalId;
     };
-    const place = (source: number, path: readonly string[], dataType: ColumnDataType, schema: string, declared?: { hidden: boolean; virtual: boolean }): void => {
+    const late = table.lateItems ?? [];
+    const postponed = new Map<string, () => void>();
+    const place = (source: number, path: readonly string[], dataType: ColumnDataType, schema: string, declared?: { hidden: boolean; virtual: boolean }, resumed = false): void => {
       const item = writtenItem(path);
+      if (!resumed && late.some(waiting => waiting.item === item)) { postponed.set(item, () => place(source, path, dataType, schema, declared, true)); return; }
       const user = findUserType(this.types, String(dataType.name), schema);
       const base = { source, item, dataType, hidden: declared?.hidden ?? true, ...(declared === undefined ? {} : { name: path[0] }) };
       if (user === undefined) { add({ ...base, typeOwner: null, length: this.nativeLength(dataType), virtual: declared?.virtual ?? false }); return; }
@@ -66,13 +69,16 @@ export class ColumnLayout {
     };
     const declared = table.columns.map((column, source) => ({ column, source }));
     const ordered = table.nestedIn === undefined ? declared : [...declared.filter(({ column }) => column.name === NESTED_TABLE_ID), ...declared.filter(({ column }) => column.name !== NESTED_TABLE_ID)];
-    for (const { column, source } of ordered) {
+    ordered.forEach(({ column, source }, index) => {
       place(source, [column.name], column.dataType, table.schema, { hidden: column.invisible === true, virtual: column.virtual !== undefined });
       if (column.name === NESTED_TABLE_ID && table.elementType !== undefined) {
         const [owner, name] = table.elementType.split('.');
         add({ source, name: 'SYS_NC_ROWINFO$', item: 'SYS_NC_ROWINFO$', dataType: { ...column.dataType, name }, typeOwner: owner, length: OBJECT_LENGTH, hidden: true, virtual: true });
       }
-    }
+      for (const { item, after } of late) {
+        if (after === index + 1 || (after > ordered.length && index === ordered.length - 1)) postponed.get(item)?.();
+      }
+    });
     return laid;
   }
 

@@ -40,7 +40,7 @@ const STATEMENT_ACTIONS: Readonly<Record<string, string>> = {
   DropDiskgroupStatement: 'DROP DISKGROUP', AlterSystemStatement: 'ALTER SYSTEM', AlterDatabaseStatement: 'ALTER DATABASE',
   AlterSessionStatement: 'ALTER SESSION', CreateProfileStatement: 'CREATE PROFILE', AlterProfileStatement: 'ALTER PROFILE',
   DropProfileStatement: 'DROP PROFILE', AlterResourceCostStatement: 'ALTER RESOURCE COST', CommentStatement: 'COMMENT',
-  RenameStatement: 'RENAME', CreateTypeStatement: 'CREATE TYPE', CreateDirectoryStatement: 'CREATE DIRECTORY',
+  RenameStatement: 'RENAME', CreateTypeStatement: 'CREATE TYPE', AlterTypeStatement: 'ALTER TYPE', CreateDirectoryStatement: 'CREATE DIRECTORY',
   DropDirectoryStatement: 'DROP DIRECTORY', CreateContextStatement: 'CREATE CONTEXT', DropContextStatement: 'DROP CONTEXT',
   CreateMaterializedViewStatement: 'CREATE MATERIALIZED VIEW', AlterMaterializedViewStatement: 'ALTER MATERIALIZED VIEW',
   DropMaterializedViewStatement: 'DROP MATERIALIZED VIEW', CreateMviewLogStatement: 'CREATE MATERIALIZED VIEW LOG',

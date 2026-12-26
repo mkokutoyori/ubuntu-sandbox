@@ -27,6 +27,20 @@ export function dependentTypes(types: TypeRegistry, type: TypeName): TypeName[] 
   return types.getObjectTypes().filter(candidate => !candidate.predefined && typesOfType(types, candidate).some(used => isNamed(used, type)));
 }
 
+export function typesInCreationOrder(types: TypeRegistry): TypeName[] {
+  const listed = types.listSources().map(({ owner, name }): TypeName => ({ owner, typeName: name }));
+  const ordered: TypeName[] = [];
+  const visiting = new Set<TypeName>();
+  const place = (type: TypeName): void => {
+    if (visiting.has(type)) return;
+    visiting.add(type);
+    for (const used of typesOfType(types, type)) for (const candidate of listed) if (isNamed(candidate, used)) place(candidate);
+    ordered.push(type);
+  };
+  listed.forEach(place);
+  return ordered;
+}
+
 export function dependentTables(types: TypeRegistry, storage: BaseStorage, type: TypeName): TableMeta[] {
   const reached: TypeName[] = [type];
   for (let next = 0; next < reached.length; next++) {

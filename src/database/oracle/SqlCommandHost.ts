@@ -1,3 +1,4 @@
+import type { NamedTypeState } from './metadata/TypeCompilation';
 import type { CompoundTriggerRun } from './plsql';
 import type { TimingPoint } from './triggers/CompoundTrigger';
 import type { ShutdownStatement } from '../engine/parser/ASTNode';
@@ -49,6 +50,7 @@ export interface SqlCommandHost {
   execCreateFlashbackArchive(stmt: CreateFlashbackArchiveStatement, ctx: ExecutionContext): ResultSet;
   execDropFlashbackArchive(stmt: DropFlashbackArchiveStatement, ctx: ExecutionContext): ResultSet;
   execPluggableDatabase(stmt: PluggableDatabaseStatement, ctx: ExecutionContext): ResultSet;
+  typeState(writtenName: string, schema: string): NamedTypeState;
   execCreateType(stmt: CreateTypeStatement, ctx: ExecutionContext): ResultSet;
   execAlterTableStorage(schema: string, table: string, action: AlterTableStorageAction): ResultSet;
   execAlterSession(stmt: AlterSessionStatement, ctx: ExecutionContext, sid: number): ResultSet;

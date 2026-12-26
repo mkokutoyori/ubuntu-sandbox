@@ -551,8 +551,18 @@ export class DictionaryDdl {
   }
 
   private typeSpecification(owner: string, name: string): string | null {
+    const [specification, ...alterations] = this.typeStatements(owner, name);
+    return specification === undefined ? null : [specification, ...alterations.map(text => ` ${text}`)].join('\n');
+  }
+
+  typeStatements(owner: string, name: string): string[] {
     const written = this.types?.getSource(owner, name);
-    return written === undefined ? null : this.headed('TYPE', owner, name, written.split('\n'));
+    if (written === undefined) return [];
+    const alterations = this.types!.alterationsOf(owner, name);
+    const base = alterations.length === 0 ? written : written.replace(/\s*;\s*$/, '');
+    const altered = new RegExp(`^(alter\\s+type\\s+)(?:"?[\\w$#\\uE000-\\uEFFF]+"?\\s*\\.\\s*)?"?[\\w$#\\uE000-\\uEFFF]+"?`, 'i');
+    const head = this.headed('TYPE', owner, name, base.split('\n'));
+    return [alterations.length === 0 ? head : head.replace(/;$/, ''), ...alterations.map(text => text.replace(altered, (_, head: string) => `${head}${this.named(owner, name)}`))];
   }
 
   private unit(unitType: string, owner: string, name: string): string | null {

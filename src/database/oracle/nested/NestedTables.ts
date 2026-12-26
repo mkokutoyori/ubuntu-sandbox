@@ -14,6 +14,7 @@ import { asTypeInstance, TypeInstance, typeInstanceCell } from '../functions/Typ
 import type { TypeRegistry } from '../metadata/TypeRegistry';
 import type { ColumnLayout } from './ColumnLayout';
 import { NESTED_TABLE_ID, nestedKeyType } from './NestedTableKey';
+import { exactName } from '../naming/QuotedNames';
 import { collectionItems, itemPath, writtenItem } from './UserTypeColumns';
 
 const ROW_KEY_WIDTH = 32;
@@ -66,6 +67,9 @@ export interface NestedPlacement {
   readonly item: NestedItem;
   readonly clause: NestedTableStorageClause;
 }
+
+const STORAGE_NAME_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const generatedStorageName = (): string => exactName(`SYSNT${Array.from({ length: 24 }, () => STORAGE_NAME_LETTERS[Math.floor(Math.random() * STORAGE_NAME_LETTERS.length)]).join('')}`);
 
 const rowKey = (position: number): string => (position + 1).toString(16).toUpperCase().padStart(ROW_KEY_WIDTH, '0');
 
@@ -135,8 +139,33 @@ export class NestedTables {
     }
   }
 
+  addGeneratedStorage(table: TableMeta, path: readonly string[]): void {
+    const root = this.typeNameAt(table, path);
+    if (root === undefined) return;
+    const placements = collectionItems(this.deps.types, path, root.typeName, root.schema).filter(({ type }) => type.collType === 'TABLE').map(({ path: item, type }): NestedPlacement => {
+      const position = { offset: 0, line: 1, column: 1 };
+      const clause: NestedTableStorageClause = { type: 'NestedTableStorageClause', position, locator: false, item: [...item], storageTable: generatedStorageName(), storageOffset: 0, constraints: [] };
+      return { item: { path: item, typeName: `${type.owner}.${type.typeName}`, offset: 0 }, clause };
+    });
+    if (placements.length > 0) this.createStorage(table.schema, table.name, placements);
+  }
+
+  private typeNameAt(table: TableMeta, [column, ...attributes]: readonly string[]): { typeName: string; schema: string } | undefined {
+    const declared = table.columns.find(candidate => candidate.name === column);
+    return attributes.reduce<{ typeName: string; schema: string } | undefined>((held, name) => {
+      const user = held === undefined ? undefined : findUserType(this.deps.types, held.typeName, held.schema);
+      const attribute = user?.form === 'object' ? user.type.attributes.find(candidate => candidate.name === name) : undefined;
+      return attribute === undefined ? undefined : { typeName: attribute.typeName, schema: user!.type.owner };
+    }, declared === undefined ? undefined : { typeName: String(declared.dataType.name), schema: table.schema });
+  }
+
   dropStorage(parent: TableMeta, column: string): void {
-    const leaving = (parent.nestedColumns ?? []).filter(nested => nested.item === column || nested.item.startsWith(`"${column}".`));
+    this.dropItems(parent, item => item === column || item.startsWith(`"${column}".`));
+  }
+
+  dropItems(parent: TableMeta, leaves: (item: string) => boolean): void {
+    const leaving = (parent.nestedColumns ?? []).filter(nested => leaves(nested.item));
+    if (leaving.length === 0) return;
     for (const nested of leaving) {
       this.deps.storage.dropTable(parent.schema, nested.storageTable);
       this.deps.storage.dropIndex(parent.schema, nested.keyName);

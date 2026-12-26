@@ -1633,6 +1633,35 @@ export interface TypeSize {
 export interface TypeAttribute extends TypeSize {
   name: string;
   typeName: string;
+  nameOffset?: number;
+  typeOffset?: number;
+  sizeOffset?: number;
+}
+
+export interface MalformedType {
+  readonly offset: number;
+  readonly symbol: string;
+  readonly expected: readonly string[];
+  readonly ignored?: boolean;
+}
+
+export type TypeAlteration =
+  | { readonly action: 'add' | 'modify'; readonly attributes: readonly TypeAttribute[] }
+  | { readonly action: 'drop'; readonly names: readonly string[] }
+  | { readonly action: 'limit'; readonly limit: number; readonly offset: number }
+  | { readonly action: 'element'; readonly element: TypeAttribute }
+  | { readonly action: 'final' | 'instantiable'; readonly holds: boolean }
+  | { readonly action: 'method' }
+  | { readonly action: 'replace'; readonly definition: CreateTypeStatement };
+
+export interface AlterTypeStatement extends ASTNode {
+  type: 'AlterTypeStatement';
+  schema?: string;
+  name: string;
+  alterations: readonly TypeAlteration[];
+  dependents?: 'cascade' | 'invalidate';
+  convertsToSubstitutable?: boolean;
+  malformed?: MalformedType;
 }
 
 /**
@@ -1643,6 +1672,11 @@ export interface CreateTypeStatement extends ASTNode {
   replace?: boolean;
   force?: boolean;
   nameOffset?: number;
+  sourceOffset?: number;
+  malformed?: MalformedType;
+  forward?: boolean;
+  elemOffset?: number;
+  elemSizeOffset?: number;
   schema?: string;
   name: string;
   form: 'object' | 'collection';
@@ -1820,7 +1854,7 @@ export type Statement =
   | CreateFlashbackArchiveStatement | DropFlashbackArchiveStatement
   | CreateRestorePointStatement | DropRestorePointStatement
   | PluggableDatabaseStatement
-  | CreateTypeStatement
+  | CreateTypeStatement | AlterTypeStatement
   | AlterSessionStatement | AlterCompileStatement
   | CommentStatement
   // Directory objects

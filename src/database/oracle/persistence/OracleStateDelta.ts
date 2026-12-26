@@ -1,3 +1,4 @@
+import { typesInCreationOrder } from '../metadata/TypeDependencies';
 import { Logger } from '@/network/core/Logger';
 import type { CatalogPrivilege, CatalogRole, CatalogUser } from '../../engine/catalog/BaseCatalog';
 import type { SerializedTable, TablespaceMeta } from '../OracleStorage';
@@ -24,6 +25,7 @@ export interface SchemaTypeState {
   readonly owner: string;
   readonly name: string;
   readonly ddl: string;
+  readonly alterations?: readonly string[];
 }
 
 export interface OracleDelta {
@@ -140,14 +142,17 @@ const userTypes: DeltaSection = {
   capture(live, factory) {
     const sources = (db: OracleDatabase): SchemaTypeState[] => {
       const dictionary = new DictionaryDdl(db.storage, db.catalog, db.instance.types);
-      return db.instance.types.listSources().map(({ owner, name }) => ({ owner, name, ddl: dictionary.ddlOf('TYPE_SPEC', name, owner)! }));
+      return typesInCreationOrder(db.instance.types).map(({ owner, typeName }) => {
+        const [ddl, ...alterations] = dictionary.typeStatements(owner, typeName);
+        return { owner, name: typeName, ddl, ...(alterations.length === 0 ? {} : { alterations }) };
+      });
     };
     const shipped = new Set(sources(factory).map(sig));
     const changed = sources(live).filter((type) => !shipped.has(sig(type)));
     return changed.length > 0 ? { types: changed } : {};
   },
   restore(db, delta) {
-    for (const type of delta.types ?? []) for (const statement of ddlStatements(type.ddl)) replay(db, statement, `TYPE:${type.owner}.${type.name}`);
+    for (const type of delta.types ?? []) for (const statement of [...ddlStatements(type.ddl), ...(type.alterations ?? [])]) replay(db, statement, `TYPE:${type.owner}.${type.name}`);
   },
 };
 

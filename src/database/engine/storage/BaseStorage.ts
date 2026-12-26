@@ -252,6 +252,7 @@ export interface TableMeta {
   indexOrganization?: import('../parser/ASTNode').IndexOrganizationOptions;
   readOnly?: boolean;
   nestedColumns?: readonly NestedColumnStorage[];
+  lateItems?: readonly { readonly item: string; readonly after: number }[];
   nestedIn?: string;
   elementType?: string;
   encryptionKey?: EncryptionKeyRecord;

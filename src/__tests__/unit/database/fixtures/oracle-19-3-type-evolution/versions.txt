@@ -1,0 +1,313 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Type created.
+
+
+Type altered.
+
+
+Type altered.
+
+alter type s modify attribute b number(6)
+*
+ERROR at line 1:
+ORA-22324: altered type has compilation errors
+ORA-22328: object "ZCU"."S" has errors.
+PLS-00719: only widening of attribute 'B' constraints is allowed
+ORA-06550: line 0, column 0:
+PL/SQL: Compilation unit analysis terminated
+
+
+
+Type altered.
+
+
+Type altered.
+
+
+Type altered.
+
+alter type s modify attribute c number
+*
+ERROR at line 1:
+ORA-22324: altered type has compilation errors
+ORA-22328: object "ZCU"."S" has errors.
+PLS-00719: only widening of attribute 'C' constraints is allowed
+ORA-06550: line 0, column 0:
+PL/SQL: Compilation unit analysis terminated
+
+
+alter type s modify attribute c char(20)
+*
+ERROR at line 1:
+ORA-22324: altered type has compilation errors
+ORA-22328: object "ZCU"."S" has errors.
+PLS-00719: only widening of attribute 'C' constraints is allowed
+ORA-06550: line 0, column 0:
+PL/SQL: Compilation unit analysis terminated
+
+
+
+Type altered.
+
+
+OBJECT_NAME
+----------------------------------------------------------------------------------------------------
+SUBOBJECT_NAME
+----------------------------------------------------------------------------------------------------
+STATUS  OBJECT_TYPE
+------- -----------------------
+S
+$VSN_1
+VALID   TYPE
+
+S
+$VSN_2
+VALID   TYPE
+
+S
+$VSN_3
+VALID   TYPE
+
+S
+$VSN_4
+VALID   TYPE
+
+S
+$VSN_5
+VALID   TYPE
+
+S
+
+VALID   TYPE
+
+
+6 rows selected.
+
+
+TYPECODE
+----------------------------------------------------------------------------------------------------
+STATUS        LINE TEXT                                                           VERSION#
+------- ---------- ------------------------------------------------------------ ----------
+LENGTH(HASHCODE)
+----------------
+OBJECT
+VALID            1 type s as object (a number, b number(5), c varchar2(5));              1
+              34
+
+OBJECT
+VALID            1 type s as object (a number, b number(5), c varchar2(5))               2
+              34
+
+OBJECT
+VALID            2  alter type s add attribute d number                                  2
+              34
+
+OBJECT
+VALID            1 type s as object (a number, b number(5), c varchar2(5))               3
+              34
+
+OBJECT
+VALID            2  alter type s add attribute d number                                  3
+              34
+
+OBJECT
+VALID            3  alter type s modify attribute b number(7)                            3
+              34
+
+OBJECT
+VALID            1 type s as object (a number, b number(5), c varchar2(5))               4
+              34
+
+OBJECT
+VALID            2  alter type s add attribute d number                                  4
+              34
+
+OBJECT
+VALID            3  alter type s modify attribute b number(7)                            4
+              34
+
+OBJECT
+VALID            4  alter type s modify attribute b number(9,2)                          4
+              34
+
+OBJECT
+VALID            1 type s as object (a number, b number(5), c varchar2(5))               5
+              34
+
+OBJECT
+VALID            2  alter type s add attribute d number                                  5
+              34
+
+OBJECT
+VALID            3  alter type s modify attribute b number(7)                            5
+              34
+
+OBJECT
+VALID            4  alter type s modify attribute b number(9,2)                          5
+              34
+
+OBJECT
+VALID            5  alter type s modify attribute b number                               5
+              34
+
+OBJECT
+VALID            1 type s as object (a number, b number(5), c varchar2(5))               6
+              34
+
+OBJECT
+VALID            2  alter type s add attribute d number                                  6
+              34
+
+OBJECT
+VALID            3  alter type s modify attribute b number(7)                            6
+              34
+
+OBJECT
+VALID            4  alter type s modify attribute b number(9,2)                          6
+              34
+
+OBJECT
+VALID            5  alter type s modify attribute b number                               6
+              34
+
+OBJECT
+VALID            6  alter type s modify attribute c varchar2(9)                          6
+              34
+
+
+21 rows selected.
+
+
+Type created.
+
+
+Type created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Type altered.
+
+
+no rows selected
+
+
+Type altered.
+
+
+Type altered.
+
+
+Type altered.
+
+
+TABLE_TYPE_NAME
+----------------------------------------------------------------------------------------------------
+PARENT_TABLE_COLUMN
+----------------------------------------------------------------------------------------------------
+N
+"X"."G"
+
+
+
+Table altered.
+
+
+COLUMN_NAME
+----------------------------------------------------------------------------------------------------
+DATA_TYPE
+----------------------------------------------------------------------------------------------------
+         I
+----------
+K
+NUMBER
+         1
+
+X
+V
+         2
+
+SYS_NC00003$
+NUMBER
+         3
+
+SYS_NC00004$
+N
+         4
+
+SYS_NC0000400005$
+RAW
+         5
+
+Q
+NUMBER
+         6
+
+
+6 rows selected.
+
+alter type n add attribute z number cascade
+*
+ERROR at line 1:
+ORA-22324: altered type has compilation errors
+ORA-22328: object "ZCU"."N" has errors.
+PLS-00103: Encountered the symbol "ADD" when expecting one of the following:
+. not persistable modify
+
+
+
+Type dropped.
+
+
+Type created.
+
+
+  COUNT(*)
+----------
+         1
+
+
+Type altered.
+
+
+Type altered.
+
+alter type s instantiable, final
+*
+ERROR at line 1:
+ORA-06545: PL/SQL: compilation error - compilation aborted
+ORA-06550: line 4, column 27:
+PLS-00103: Encountered the symbol "," when expecting one of the following:
+; not alter final instantiable persistable invalidate cascade
+The symbol "," was ignored.
+ORA-06550: line 0, column 0:
+PLS-00565: S must be completed as a potential REF target (object type)
+
+
+
+FIN INS
+--- ---
+NO  NO
+
+
+User dropped.
+
+
+User dropped.
+

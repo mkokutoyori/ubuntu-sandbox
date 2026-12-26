@@ -1,3 +1,4 @@
+import { typesInCreationOrder } from '../metadata/TypeDependencies';
 import type { OracleDatabase } from '../OracleDatabase';
 import { DictionaryDdl, ddlStatements } from '../metadata/DictionaryDdl';
 import { listSchemaObjects, type SchemaObjectKind } from '../metadata/SchemaObjects';
@@ -74,10 +75,9 @@ export function collectDumpObjects(db: OracleDatabase, schemas: ReadonlySet<stri
     }
   }
   objects.push(...clustersOf(db, schemas, extractor));
-  for (const type of db.instance.types.listSources()) {
+  for (const type of typesInCreationOrder(db.instance.types)) {
     if (!schemas.has(type.owner)) continue;
-    const ddl = extractor.ddlOf('TYPE_SPEC', type.name, type.owner);
-    if (ddl !== null) objects.push({ path: 'TYPE/TYPE_SPEC', type: 'TYPE', owner: type.owner, name: type.name, statements: [ddl] });
+    objects.push({ path: 'TYPE/TYPE_SPEC', type: 'TYPE', owner: type.owner, name: type.typeName, statements: extractor.typeStatements(type.owner, type.typeName) });
   }
   for (const [key, type] of baseTypes) {
     if (type !== 'TABLE' && type !== 'VIEW') continue;

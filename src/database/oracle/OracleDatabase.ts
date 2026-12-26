@@ -9,6 +9,8 @@
  *   - OracleExecutor (statement execution)
  */
 
+import { NATIVE_COLUMN_TYPES, ODCI_COLLECTION_TYPES, PLSQL_ONLY_TYPES } from './metadata/NativeTypes';
+import { typeCompilationErrors, type NamedTypeState } from './metadata/TypeCompilation';
 import { dependentTables, dependentTypes, forgetType, type TypeName } from './metadata/TypeDependencies';
 import { isNlsParameter, NlsSettings } from './nls/NlsSettings';
 import { messageTranslatorOf } from './nls/MessageLanguage';
@@ -2167,7 +2169,12 @@ export class OracleDatabase implements SqlCommandHost {
     }
     if (stmt.objectKind === 'TYPE') {
       const { types } = this.instance;
-      if (![...types.getObjectTypes(), ...types.getCollectionTypes()].some(type => type.owner === schema && type.typeName === stmt.name)) throw oracleFailure(ORACLE_ERRORS.ORA_04043, stmt.name);
+      const held = types.getObjectTypes().find(type => type.owner === schema && type.typeName === stmt.name);
+      if (held === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_04043, stmt.name);
+      const compiled = { owner: schema, typeName: stmt.name };
+      if (held.incomplete && held.forward !== true) {
+        if (!this.recompileType(compiled)) return emptyResult('Warning: Type altered with compilation errors.');
+      } else if (dependentTypes(types, compiled).length > 0 || dependentTables(types, this.storage, compiled).length > 0) throw oracleFailureAt(0, ORACLE_ERRORS.ORA_02311);
       return emptyResult(stmt.part === 'BODY' ? 'Type body altered.' : 'Type altered.');
     }
     const key = `${schema}.${stmt.name}`;
@@ -2999,6 +3006,8 @@ export class OracleDatabase implements SqlCommandHost {
     return emptyResult('Type dropped.');
   }
 
+  private readonly compilingTypes = new Set<string>();
+
   private requireReplaceableType(stmt: CreateTypeStatement, type: TypeName): void {
     const { types } = this.instance;
     const exists = types.getObjectTypes().some(candidate => candidate.owner === type.owner && candidate.typeName === type.typeName && !candidate.predefined);
@@ -3006,9 +3015,12 @@ export class OracleDatabase implements SqlCommandHost {
       if (this.storage.tableExists(type.owner, type.typeName) || this.storage.getViewMeta(type.owner, type.typeName) !== undefined) throw oracleFailureAt(0, ORACLE_ERRORS.ORA_00955);
       return;
     }
+    const held = types.getObjectTypes().find(candidate => candidate.owner === type.owner && candidate.typeName === type.typeName);
+    if (held?.forward === true && stmt.forward !== true) return;
     if (stmt.replace !== true) throw oracleFailureAt(stmt.nameOffset ?? 0, ORACLE_ERRORS.ORA_00955);
     const usedByTables = dependentTables(types, this.storage, type).length > 0;
     if (stmt.force === true && usedByTables) throw oracleFailure(ORACLE_ERRORS.ORA_22866);
+    if (types.versionOf(type.owner, type.typeName) > 1 && (usedByTables || dependentTypes(types, type).length > 0)) throw oracleFailureAt(0, ORACLE_ERRORS.ORA_22308);
     if (stmt.force !== true && (usedByTables || dependentTypes(types, type).length > 0)) throw oracleFailure(ORACLE_ERRORS.ORA_02303);
   }
 
@@ -3018,17 +3030,57 @@ export class OracleDatabase implements SqlCommandHost {
     const written = (stmt as unknown as { sourceText?: string }).sourceText;
     this.requireReplaceableType(stmt, { owner, typeName: name });
     if (written !== undefined) this.instance.types.setSource(owner, name, this.withEdition(written.replace(/\s*\/\s*$/, '')));
-    if (stmt.form === 'collection') {
-      this.instance.types.addCollectionType(owner, name, {
-        collType: stmt.collKind === 'TABLE' ? 'TABLE' : 'VARRAY',
-        upperBound: stmt.upperBound ?? null,
-        elemTypeName: (stmt.elemType ?? '').toUpperCase(),
-        ...stmt.elemSize,
-      });
-      return emptyResult('Type created.');
+    return emptyResult(this.compileType(stmt, written ?? '', { owner, typeName: name }) ? 'Type created.' : 'Warning: Type created with compilation errors.');
+  }
+
+  typeState(writtenName: string, schema: string): NamedTypeState {
+    const { types } = this.instance;
+    const typeName = writtenName.toUpperCase();
+    const bare = typeName.slice(typeName.lastIndexOf('.') + 1);
+    const owner = typeName.includes('.') ? typeName.slice(0, typeName.indexOf('.')) : schema.toUpperCase();
+    if (NATIVE_COLUMN_TYPES.has(bare) || PLSQL_ONLY_TYPES.has(bare) || this.plsqlUserType(typeName, schema) !== undefined) return 'known';
+    const held = types.getObjectTypes().find(type => type.owner === owner && type.typeName === bare);
+    if (held?.predefined === true || types.getObjectTypes().some(type => type.predefined && type.typeName === bare)) return 'known';
+    if (held === undefined) return ODCI_COLLECTION_TYPES[bare] === undefined && this.storage.getSynonym('PUBLIC', bare) === undefined ? 'unknown' : 'known';
+    if (held.forward === true) return 'forward';
+    if (this.compilingTypes.has(`${owner}.${bare}`)) return 'invalid';
+    return this.recompileType({ owner, typeName: bare }) ? 'known' : 'invalid';
+  }
+
+  private compileType(stmt: CreateTypeStatement, sql: string, { owner, typeName }: TypeName): boolean {
+    const { types } = this.instance;
+    const key = `${owner}.${typeName}`;
+    this.compilingTypes.add(key);
+    try {
+      const errors = typeCompilationErrors(stmt, sql, owner, written => this.typeState(written, owner));
+      this.catalog.noteCompiled(owner, typeName, 'TYPE');
+      if (errors.length > 0) {
+        types.addObjectType(owner, typeName, [], { incomplete: true });
+        this.catalog.setCompilationErrors(owner, typeName, 'TYPE', errors);
+        return false;
+      }
+    } finally {
+      this.compilingTypes.delete(key);
     }
-    this.instance.types.addObjectType(owner, name, stmt.attributes ?? [], { finalType: stmt.finalType ?? true });
-    return emptyResult('Type created.');
+    this.catalog.clearCompilationErrors(owner, typeName, 'TYPE');
+    if (stmt.form === 'collection') {
+      types.addCollectionType(owner, typeName, {
+        collType: stmt.collKind === 'TABLE' ? 'TABLE' : 'VARRAY', upperBound: stmt.upperBound ?? null, elemTypeName: (stmt.elemType ?? '').toUpperCase(), ...stmt.elemSize,
+      });
+    } else types.addObjectType(owner, typeName, stmt.attributes ?? [], { finalType: stmt.finalType ?? true, ...(stmt.forward === true ? { incomplete: true, forward: true } : {}) });
+    return true;
+  }
+
+  recompileInvalidTypes(): void {
+    for (const { owner, typeName, incomplete, forward } of [...this.instance.types.getObjectTypes()]) if (incomplete && forward !== true) this.recompileType({ owner, typeName });
+  }
+
+  private recompileType(type: TypeName): boolean {
+    const written = this.instance.types.getSource(type.owner, type.typeName);
+    if (written === undefined || this.instance.types.alterationsOf(type.owner, type.typeName).length > 0) return false;
+    const sql = /^\s*create\b/i.test(written) ? written : `create ${written}`;
+    const statement = new OracleParser().parse(new OracleLexer().tokenize(sql));
+    return statement.type === 'CreateTypeStatement' && this.compileType(statement, sql, type);
   }
 
   /**

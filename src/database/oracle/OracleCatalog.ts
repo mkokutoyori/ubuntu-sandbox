@@ -2368,14 +2368,17 @@ export class OracleCatalog extends BaseCatalog {
     for (const type of this.instance.types.getObjectTypes()) {
       if (type.predefined || type.owner === 'SYS') continue;
       const { created, lastDdl } = this.objectTimesOf('TYPE', type.owner, type.typeName);
-      out.push({
-        owner: type.owner, name: type.typeName, subobject: null,
-        objectId: allocId(nextId++), dataObjectId: null,
-        type: 'TYPE', created, lastDdl,
-        timestamp: ts(created), status: type.incomplete ? 'INVALID' : 'VALID',
-        temporary: 'N', generated: 'N', secondary: 'N',
-        namespace: 1, oracleMaintained: SYS_SCHEMAS.has(type.owner) ? 'Y' : 'N',
-      });
+      const versions = this.instance.types.versionOf(type.owner, type.typeName);
+      for (let version = versions; version > 0; version--) {
+        out.push({
+          owner: type.owner, name: type.typeName, subobject: version === versions ? null : `$VSN_${version}`,
+          objectId: allocId(nextId++), dataObjectId: null,
+          type: 'TYPE', created, lastDdl,
+          timestamp: ts(created), status: type.incomplete && type.forward !== true ? 'INVALID' : 'VALID',
+          temporary: 'N', generated: 'N', secondary: 'N',
+          namespace: 1, oracleMaintained: SYS_SCHEMAS.has(type.owner) ? 'Y' : 'N',
+        });
+      }
     }
 
     // Triggers.
