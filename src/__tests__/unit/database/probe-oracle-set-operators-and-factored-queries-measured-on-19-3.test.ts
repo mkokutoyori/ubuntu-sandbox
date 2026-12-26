@@ -1,9 +1,10 @@
 /**
  * Measured on a real 19.3 (container ora19). fixtures/oracle-19-3-set-operators holds what was typed at SQL*Plus and what the real server answered.
  * UNION, UNION ALL, INTERSECT and MINUS have one precedence and apply from left to right; parentheses regroup them, on either side, wherever a query is written;
- * a name defined by WITH is seen by every query nested below it; the refusals of the WITH clause (ORA-32031, 32034, 32038 to 32042).
+ * a name defined by WITH is seen by every query nested below it; the refusals of the WITH clause (ORA-32031, 32034, 32038 to 32042);
+ * SEARCH and CYCLE add a column to the declared list; the last branch decides whether a VARCHAR2 column counts bytes or characters.
  *
- * Discriminated in a worktree at the previous commit: 4 of 5 cases fail before. Passes either way: the WITNESS (one UNION between two queries).
+ * Discriminated in a worktree at the previous commit: 5 of 6 cases fail before. Passes either way: the WITNESS (one UNION between two queries).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -28,7 +29,7 @@ beforeEach(() => {
 });
 
 describe('set operators and factored queries', () => {
-  it.each(['left-to-right-and-parentheses', 'where-queries-nest', 'factored-queries', 'refused-factoring'])('%s.sql gets the lines of the real 19.3', async (name) => {
+  it.each(['left-to-right-and-parentheses', 'where-queries-nest', 'factored-queries', 'refused-factoring', 'recursive-order-and-column-units'])('%s.sql gets the lines of the real 19.3', async (name) => {
     expect(comparable(await sqlplus(captured(`${name}.sql`)))).toEqual(comparable(captured(`${name}.txt`).split('\n')));
   });
 

@@ -3491,14 +3491,12 @@ export class OracleExecutor extends BaseExecutor {
           : cte.query;
 
         const recursive = recursiveQuery(cte);
-        let cteResult: ResultSet;
-        if (recursive !== null) {
-          cteResult = this.executeRecursiveCte(cteName, cteSchema, cte.columns, recursive, cteNames, cte);
-        } else {
-          cteResult = this.selectAsRowSource(patchedQuery);
-        }
+        const cteResult = recursive !== null
+          ? this.executeRecursiveCte(cteName, cteSchema, cte.columns, recursive, cteNames, cte)
+          : this.selectAsRowSource(patchedQuery);
+        const orderingColumns = recursive === null ? 0 : [cte.search, cte.cycle].filter(clause => clause !== undefined).length;
 
-        if (cte.columns !== undefined && cte.columns.length !== cteResult.columns.length) throw this.positionedFailure(this.relationOffset(cte.query), ORACLE_ERRORS.ORA_32038);
+        if (cte.columns !== undefined && cte.columns.length + orderingColumns !== cteResult.columns.length) throw this.positionedFailure(this.relationOffset(cte.query), ORACLE_ERRORS.ORA_32038);
         cteNames.push(cteName);
 
         // Create a temporary table in a special CTE schema
@@ -6184,7 +6182,7 @@ export class OracleExecutor extends BaseExecutor {
     if (operators.some(operator => operator !== 'UNION_ALL') && first.columns.some(column => column.dataType.baseType === 'XMLTYPE')) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_22950);
     const columns = first.columns.map((column, index) => {
       const typed = results.filter((_, at) => !isNullLiteralItem(operands[at], index)).map(result => result.columns[index].dataType);
-      return { ...column, dataType: typed.length === 0 ? results[results.length - 1].columns[index].dataType : typed.reduce((widest, type) => commonType([widest, type], 'union', this.bytesPerCharacter())) };
+      return { ...column, dataType: typed.length === 0 ? results[results.length - 1].columns[index].dataType : commonType(typed, 'union', this.bytesPerCharacter()) };
     });
     return queryResult(columns, combined());
   }
