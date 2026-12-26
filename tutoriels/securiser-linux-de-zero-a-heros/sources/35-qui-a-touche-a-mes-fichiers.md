@@ -46,7 +46,7 @@ Chaque matin, AIDE voudra envoyer son rapport à `root`. Il lui faut un facteur 
 
 {{step:ch35-facteur}}
 
-`inet_interfaces = loopback-only` veut dire : n'écoute que sur la boucle locale. La dernière commande le confirme, le port 25 est ouvert sur `127.0.0.1` et `::1`, et nulle part ailleurs. Un serveur de messagerie ouvert à tous est un cadeau pour les expéditeurs de courrier indésirable ; un facteur qui ne sert que la maison ne gêne personne. C'est la leçon du chapitre 20, appliquée au moment même où l'on allume un service.
+`inet_interfaces = loopback-only` veut dire : n'écoute que sur la boucle locale. La dernière commande le confirme, le port 25 est ouvert sur `127.0.0.1` et `::1`, et nulle part ailleurs. `myhostname` lui donne le nom actuel de la machine : sans lui, le facteur chercherait encore l'ancien nom sur la boîte aux lettres, et garderait le rapport dans sa sacoche. Un serveur de messagerie ouvert à tous est un cadeau pour les expéditeurs de courrier indésirable ; un facteur qui ne sert que la maison ne gêne personne. C'est la leçon du chapitre 20, appliquée au moment même où l'on allume un service.
 
 ### La photo de référence
 

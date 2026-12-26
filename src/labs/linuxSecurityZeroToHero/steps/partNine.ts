@@ -307,7 +307,7 @@ cat > /etc/aide/aide.conf.d/40_clinique <<'FIN'
 /var/log/audit/audit\\.log$ f Log
 FIN
 aide --config=/etc/aide/aide.conf --path-check=f:/srv/dossiers/patients.csv`, [/^\[X\] f '\/srv\/dossiers\/patients\.csv'/m, /^\[ \] f '\/srv\/dossiers\/patients\.csv'/m]),
-  linux('ch35-facteur', 'SRV-TILLEULS', "postconf -e 'inet_interfaces = loopback-only'\nsystemctl enable --now postfix\nss -ltn | grep ':25 '", [
+  linux('ch35-facteur', 'SRV-TILLEULS', "postconf -e 'inet_interfaces = loopback-only' 'myhostname = srv-tilleuls'\nsystemctl enable --now postfix\nss -ltn | grep ':25 '", [
     /^LISTEN +0 +100 +127\.0\.0\.1:25 /m, /^LISTEN +0 +100 +\[::1\]:25 /m,
   ], { forbids: [/0\.0\.0\.0:25 /] }),
   linux('ch35-init', 'SRV-TILLEULS', 'aideinit -y -f | head -n 7\nls -l /var/lib/aide', [/^Running aide --init\.\.\.$/m, /aide\.db$/m, /aide\.db\.new$/m]),
