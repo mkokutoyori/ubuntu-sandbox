@@ -51,7 +51,7 @@ Allons voir ce que le micro a entendu, et ce que `SRV-LOGS` en a fait :
 
 ```console
 root@srv-logs:~# cat /tmp/routeur.txt
-08:12:30.226760 IP 192.168.50.1.49153 > 192.168.50.10.514: SYSLOG local7.notice, length: 99
+08:12:30.226830 IP 192.168.50.1.49153 > 192.168.50.10.514: SYSLOG local7.notice, length: 99
 E....#@.@.]...2...2
 .....k..<189>12: 000002: *Jan  4 2027 08:12:30.226 UTC: %SYS-5-CONFIG_I: Configured from console by console
 [1]+  Done                    tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.1 > /tmp/routeur.txt 2>/dev/null

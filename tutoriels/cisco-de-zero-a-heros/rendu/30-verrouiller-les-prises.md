@@ -104,7 +104,7 @@ SW-ATELIER(config)#interface FastEthernet0/24
 SW-ATELIER(config-if)#no spanning-tree bpduguard enable
 SW-ATELIER(config-if)#shutdown
 SW-ATELIER(config-if)#no shutdown
-*Jan  4 10:05:43.732 CET: %LINK-3-UPDOWN: Interface FastEthernet0/24, changed state to up
+*Jan  4 10:05:43.332 CET: %LINK-3-UPDOWN: Interface FastEthernet0/24, changed state to up
 SW-ATELIER(config-if)#end
 ```
 

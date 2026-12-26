@@ -17,7 +17,7 @@ export const PART_FOUR_STEPS: readonly TutorialStep[] = [
     /^Connection to 192\.168\.20\.10 21 port \[tcp\/ftp\] succeeded!$/m, /^nc: connect to 192\.168\.20\.10 port 9999 \(tcp\) failed: Connection refused$/m,
   ]),
   linux('ch15-scan-udp', 'PC-PIRATE', 'nmap -sU -p 53,123,161 192.168.20.10', [
-    /^53\/udp {2}closed {8}domain$/m, /^123\/udp closed {8}ntp$/m, /^161\/udp closed {8}snmp$/m,
+    /^53\/udp {2}closed domain$/m, /^123\/udp closed ntp$/m, /^161\/udp closed snmp$/m,
   ]),
   linux('ch15-regles', 'SRV-TILLEULS', 'iptables -L -n -v', [
     /^Chain INPUT \(policy ACCEPT \d+ packets, \S+ bytes\)$/m, /f2b-sshd +tcp +-- .*multiport dports 22$/m,
