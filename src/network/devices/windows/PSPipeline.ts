@@ -28,6 +28,7 @@ import { processView } from './ProcessView';
 import { registryKeyView } from './RegistryView';
 import { websiteView } from './server/iis/WebsiteView';
 import { bitLockerVolumeView } from './bitlocker/BitLockerView';
+import { isSelectedObject } from '@/powershell/runtime/PSSelectedObject';
 import { isHashtable } from '@/powershell/runtime/PSHashtable';
 import { JOB_TYPE } from '@/powershell/providers/JobTable';
 import { psValueToString, registeredDisplay, toCultureString } from '@/powershell/runtime/PSExpansion';
@@ -763,6 +764,7 @@ export function formatList(objects: PSObject[], args: string): string {
  */
 export function formatDefault(objects: PSObject[]): string {
   if (objects.length === 0) return '';
+  if (objects.every(isSelectedObject)) return genericView(objects);
   const shown = showsComputerName(objects[0]);
   if (shown === null) return predefinedView(objects) ?? genericView(objects);
   const view = predefinedView(objects.map(entry => withoutKeys(entry, ['PSComputerName', 'RunspaceId'])));

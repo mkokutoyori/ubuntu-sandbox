@@ -414,7 +414,7 @@ function formatUserDetails(ctx: NetUserContext, username: string): string {
     lockedOut: ctx.userManager.isLockedOut(user.name),
     accountExpires: user.accountExpires ?? null,
     accountExpiresZone: 'UTC',
-    passwordLastSet: user.passwordLastSet,
+    passwordLastSet: user.passwordLastSet ?? ctx.now(),
     passwordExpires: expiresAt === null ? null : new Date(expiresAt),
     minimumPasswordAgeDays: ctx.userManager.passwordMinimumAgeDays(),
     passwordRequired: user.passwordRequired,
