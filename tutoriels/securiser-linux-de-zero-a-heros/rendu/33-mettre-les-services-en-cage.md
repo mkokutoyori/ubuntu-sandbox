@@ -220,7 +220,7 @@ root@srv-tilleuls:~# systemctl status rappels --no-pager | head -n 8
      Loaded: loaded (/etc/systemd/system/rappels.service; static)
     Drop-In: /etc/systemd/system/rappels.service.d
              └─cage.conf
-     Active: failed (Result: exit-code) since Wed 2026-12-23 17:28:37 UTC; 110us ago
+     Active: failed (Result: exit-code) since Wed 2026-12-23 17:28:37 UTC; 111us ago
     Process: 761 ExecStart=/home/camille/rappels (code=exited, status=203/EXEC)
    Main PID: 761 (code=exited, status=203/EXEC)
 ```

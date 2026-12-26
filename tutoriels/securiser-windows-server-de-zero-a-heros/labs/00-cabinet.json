@@ -1,7 +1,7 @@
 {
   "version": 1,
   "projectName": "Administrer et securiser un serveur Windows de zero a heros - Cabinet Arpege",
-  "exportedAt": "2026-12-26T20:02:37.205Z",
+  "exportedAt": "2026-12-26T21:41:07.245Z",
   "clock": "2026-12-21T08:10:00.000Z",
   "installed": "2026-12-21T08:10:00.000Z",
   "devices": [
@@ -350,22 +350,22 @@
         {
           "path": "C:\\ProgramData\\ssh\\ssh_host_ecdsa_key",
           "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQSog8p65IT1XLK/ml5OpV1P38sCwrhA\nuaA43K8t7t15EWK93JkBi+YTn37zARguA4yROPni2opFddNTBynVkJ/RAAAAqA1WCxkNVg\nsZAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKiDynrkhPVcsr+a\nXk6lXU/fywLCuEC5oDjcry3u3XkRYr3cmQGL5hOffvMBGC4DjJE4+eLaikV101MHKdWQn9\nEAAAAhAKhURB3StAEmyN7LXGAhYHNgeKmTUJnEYUtOCwE3RPaeAAAACHJvb3RAUEMxAQID\nBAUGBw==\n-----END OPENSSH PRIVATE KEY-----\n",
-          "mtime": 1797840600688
+          "mtime": 1797840600724
         },
         {
           "path": "C:\\ProgramData\\ssh\\ssh_host_ecdsa_key.pub",
           "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKiDynrkhPVcsr+aXk6lXU/fywLCuEC5oDjcry3u3XkRYr3cmQGL5hOffvMBGC4DjJE4+eLaikV101MHKdWQn9E= system@PC1\n",
-          "mtime": 1797840600686
+          "mtime": 1797840600722
         },
         {
           "path": "C:\\ProgramData\\ssh\\ssh_host_ed25519_key",
           "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACA811mhsLGWDdh6XB0IrRmLYDSaI8Go/Jn74HAJjmjgkgAAAJAtDNF7LQzR\newAAAAtzc2gtZWQyNTUxOQAAACA811mhsLGWDdh6XB0IrRmLYDSaI8Go/Jn74HAJjmjgkg\nAAAEBcYZg+iPPeQkH7LoN3N+2iWsP7rE61QZSCxIvbsSXz1TzXWaGwsZYN2HpcHQitGYtg\nNJojwaj8mfvgcAmOaOCSAAAACHJvb3RAUEMxAQIDBAU=\n-----END OPENSSH PRIVATE KEY-----\n",
-          "mtime": 1797840600692
+          "mtime": 1797840600728
         },
         {
           "path": "C:\\ProgramData\\ssh\\ssh_host_ed25519_key.pub",
           "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDzXWaGwsZYN2HpcHQitGYtgNJojwaj8mfvgcAmOaOCS system@PC1\n",
-          "mtime": 1797840600690
+          "mtime": 1797840600726
         }
       ],
       "windowsAccounts": {
@@ -447,22 +447,22 @@
         {
           "path": "C:\\ProgramData\\ssh\\ssh_host_ecdsa_key",
           "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQQJZNaR8iV/qOM79iqZGXLMk8sMFUEx\nOkdrveguR2l6DtXkfkdgQTP1fXkTxbI6NTSDzXXkCfS+TJyJDjkdJb3+AAAAqPc8CWP3PA\nljAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAlk1pHyJX+o4zv2\nKpkZcsyTywwVQTE6R2u96C5HaXoO1eR+R2BBM/V9eRPFsjo1NIPNdeQJ9L5MnIkOOR0lvf\n4AAAAhAL4hfV7dNF+TYagdt8XTSLNX7QgVeOK6xpxHHgdxDGC1AAAACHJvb3RAUEMyAQID\nBAUGBw==\n-----END OPENSSH PRIVATE KEY-----\n",
-          "mtime": 1797840600688
+          "mtime": 1797840600724
         },
         {
           "path": "C:\\ProgramData\\ssh\\ssh_host_ecdsa_key.pub",
           "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAlk1pHyJX+o4zv2KpkZcsyTywwVQTE6R2u96C5HaXoO1eR+R2BBM/V9eRPFsjo1NIPNdeQJ9L5MnIkOOR0lvf4= system@PC2\n",
-          "mtime": 1797840600686
+          "mtime": 1797840600722
         },
         {
           "path": "C:\\ProgramData\\ssh\\ssh_host_ed25519_key",
           "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACAs+oaTuiXAgS+niFQ+JALWlMNwPdCjCku4z2SWw+XR/gAAAJB4VIh7eFSI\newAAAAtzc2gtZWQyNTUxOQAAACAs+oaTuiXAgS+niFQ+JALWlMNwPdCjCku4z2SWw+XR/g\nAAAECNWf0gmh6iu9785IL6P6+5Q5Dfe+bnsXhJ8aYvNFEdZyz6hpO6JcCBL6eIVD4kAtaU\nw3A90KMKS7jPZJbD5dH+AAAACHJvb3RAUEMyAQIDBAU=\n-----END OPENSSH PRIVATE KEY-----\n",
-          "mtime": 1797840600692
+          "mtime": 1797840600728
         },
         {
           "path": "C:\\ProgramData\\ssh\\ssh_host_ed25519_key.pub",
           "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICz6hpO6JcCBL6eIVD4kAtaUw3A90KMKS7jPZJbD5dH+ system@PC2\n",
-          "mtime": 1797840600690
+          "mtime": 1797840600726
         }
       ],
       "windowsAccounts": {
@@ -559,7 +559,12 @@
         {
           "path": "C:\\Compta\\clients.csv",
           "content": "id;client;solde\n1;Boulangerie Dupain;1250.40\n2;Garage Moteur;8790.00\n3;Cabinet Lumiere;430.15\n",
-          "mtime": 1797840600763
+          "mtime": 1797840600801
+        },
+        {
+          "path": "C:\\Windows\\Temp\\simple.sdb",
+          "content": "\u0000\u0000\u0000\u0000ïÍ«[Unicode]\r\nUnicode=yes\r\n[system access]\r\npasswordcomplexity = 0\r\n[Version]\r\nsignature=\"$CHICAGO$\"\r\nRevision=1\r\n",
+          "mtime": 1797840600780
         }
       ],
       "removedPaths": [

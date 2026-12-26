@@ -136,8 +136,8 @@ Aucune réponse, et c'est normal : le paquet n'a pas dépassé l'entrée de `SRV
 
 ```console
 root@srv-tilleuls:~# dmesg | grep -A 1 martian
-[   17.429216] IPv4: martian source 192.168.20.10 from 127.0.0.1, on dev eth0
-[   17.429216] ll header: 00000000: 02 00 00 00 00 40 02 00 00 00 00 44 08 00
+[   24.929504] IPv4: martian source 192.168.20.10 from 127.0.0.1, on dev eth0
+[   24.929504] ll header: 00000000: 02 00 00 00 00 40 02 00 00 00 00 44 08 00
 ```
 
 Le noyau a noté le martien : il était adressé à `192.168.20.10` (`martian source 192.168.20.10`), prétendait venir de `127.0.0.1` et est arrivé par `eth0`. La seconde ligne, `ll header`, recopie l'en-tête Ethernet du paquet : les six premiers octets sont l'adresse matérielle (MAC) de notre carte, les six suivants celle de la carte qui a **vraiment** envoyé le paquet, et `08 00` signifie « ceci est un paquet IPv4 ». Le menteur a beau maquiller son adresse IP, il a laissé son adresse MAC sur le paquet : de quoi retrouver la machine fautive sur le réseau local.
@@ -194,7 +194,7 @@ Le deuxième concerne les **liens symboliques** (*symbolic links*), ces raccourc
 ```console
 root@srv-tilleuls:~# su camille -c "ln -s /etc/shadow /tmp/journal"
 root@srv-tilleuls:~# ls -l /tmp/journal
-lrwxrwxrwx 1 camille camille 11 Dec 23 16:00 /tmp/journal -> /etc/shadow
+lrwxrwxrwx 1 camille camille 11 Dec 23 16:01 /tmp/journal -> /etc/shadow
 root@srv-tilleuls:~# echo test > /tmp/journal
 bash: /tmp/journal: Permission denied
 root@srv-tilleuls:~# sysctl fs.protected_symlinks
@@ -208,7 +208,7 @@ Le troisième, `fs.protected_regular`, vise un dernier piège. Imaginons qu'un s
 ```console
 root@srv-tilleuls:~# su camille -c "echo bonjour > /tmp/rapport"
 root@srv-tilleuls:~# ls -l /tmp/rapport
--rw-rw---- 1 camille camille 8 Dec 23 16:00 /tmp/rapport
+-rw-rw---- 1 camille camille 8 Dec 23 16:01 /tmp/rapport
 root@srv-tilleuls:~# echo secret > /tmp/rapport
 bash: /tmp/rapport: Permission denied
 root@srv-tilleuls:~# cat /tmp/rapport
@@ -233,9 +233,9 @@ Le réglage `kernel.randomize_va_space` lui complique la tâche : il demande au 
 root@srv-tilleuls:~# sysctl kernel.randomize_va_space
 kernel.randomize_va_space = 2
 root@srv-tilleuls:~# bash -c "grep stack /proc/self/maps"
-7ffdabc28000-7ffdabc3d000 rw-p 00000000 00:00 0                          [stack]
+7ffd71278000-7ffd7128d000 rw-p 00000000 00:00 0                          [stack]
 root@srv-tilleuls:~# bash -c "grep stack /proc/self/maps"
-7ffefb696000-7ffefb6ab000 rw-p 00000000 00:00 0                          [stack]
+7ffdf8216000-7ffdf822b000 rw-p 00000000 00:00 0                          [stack]
 root@srv-tilleuls:~# sysctl -w kernel.randomize_va_space=0
 kernel.randomize_va_space = 0
 root@srv-tilleuls:~# bash -c "grep stack /proc/self/maps"

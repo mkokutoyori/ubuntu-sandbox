@@ -66,7 +66,7 @@ PORT   STATE SERVICE
 22/tcp open  ssh
 80/tcp open  http
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 0.00 seconds
 ```
 
 Le verdict tient en trois lignes : les ports 21 (`ftp`), 22 (`ssh`) et 80 (`http`) sont `open`, ouverts. Le pirate sait désormais exactement par où entrer. La ligne `Not shown: 997 closed tcp ports (reset)` est tout aussi instructive : les 997 autres ports sont `closed`, fermés, et `nmap` le sait parce que le serveur le lui a **dit** (`reset`).
@@ -100,7 +100,7 @@ PORT    STATE         SERVICE
 123/udp open|filtered ntp
 161/udp closed        snmp
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 1.20 seconds
 ```
 
 Les ports 53 et 161 sont `closed` : le noyau a répondu par un message ICMP *port unreachable*, l'équivalent UDP du RST. Le port 123 est `open|filtered` : `nmap` n'a reçu aucune réponse, et ne peut pas savoir si `chronyd` a ignoré sa requête ou si un pare-feu l'a jetée. Retenez cette ambiguïté : elle explique pourquoi les scans UDP sont si lents et si peu fiables, et pourquoi on n'oublie jamais UDP en écrivant ses règles.
@@ -168,8 +168,8 @@ On peut consulter la mémoire du concierge avec la commande `conntrack` :
 
 ```console
 root@srv-tilleuls:/srv/dossiers# conntrack -L -p tcp --dport 21
-tcp      6 6 CLOSE src=203.0.113.66 dst=192.168.20.10 sport=53090 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=53090 mark=0 use=1
-tcp      6 119 TIME_WAIT src=203.0.113.66 dst=192.168.20.10 sport=43944 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=43944 [ASSURED] mark=0 use=1
+tcp      6 5 CLOSE src=203.0.113.66 dst=192.168.20.10 sport=64384 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=64384 mark=0 use=1
+tcp      6 119 TIME_WAIT src=203.0.113.66 dst=192.168.20.10 sport=37644 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=37644 [ASSURED] mark=0 use=1
 conntrack v1.4.7 (conntrack-tools): 2 flow entries have been shown.
 ```
 

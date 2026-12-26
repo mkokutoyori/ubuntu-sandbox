@@ -141,7 +141,7 @@ Le pare-feu tient un journal de ses propres réglages :
 
 ```powershell
 PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName="Microsoft-Windows-Windows Firewall With Advanced Security/Firewall";Id=2004} | Where-Object Message -like "*MajPilotes*" | Format-List TimeCreated,Id,Message
-TimeCreated : 12/21/2026 11:41:39 AM
+TimeCreated : 12/21/2026 11:41:59 AM
 Id          : 2004
 Message     : A rule has been added to the Windows Defender Firewall exception list.
 
