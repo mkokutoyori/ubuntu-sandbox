@@ -505,17 +505,6 @@ par bloc de mode. (2) Chaque famille d'objets Oracle demande une section dans `O
 un enumerateur sur le catalogue et sa restitution). (3) Chaque role Windows demande un `RolePersister`
 (`src/store/windowsServerRoles.ts`).
 
-### [persistance] un repertoire parent que l'export omet revient `root:root 0755` a l'import
-**Mesure** (lab `labs/ecommerce-lumiere/topology.json`, ORA-PRD ; meme forme dans `tutoriels/rman-de-zero-a-heros/labs/refuge.json`,
-SRV-ORA) : construit, `/home/oracle` appartient a `oracle:oinstall` ; l'export ne l'ecrit pas, car il ne differe pas du jumeau, qui
-provisionne Oracle lui aussi ; il n'ecrit que `/home/oracle/scripts` et `/home/oracle/logs`. A l'import, `restoreLinuxFiles` cree
-ces deux repertoires avec leurs parents manquants en `root:root 0755`, puis `restoreOracleState` provisionne l'identite Oracle : le
-`useradd -m -d /home/oracle` trouve le repertoire et, comme shadow 4.8.1, le laisse tel quel. Rouvert, `/home/oracle` appartient donc
-a `root` en `0755`, alors que le lab construit le donnait a `oracle`.
-**Pourquoi ce n'est pas ferme** : la correction est dans l'export (ecrire aussi tout ancetre d'une entree exportee que l'import ne
-recreerait pas a l'identique, c'est-a-dire qui n'est pas `root:root 0755`), et elle demande de reexporter les labs des livres
-concernes (`UPDATE_LABS=1`) puis de rejouer leurs tests et l'e2e.
-
 ### [oracle] Une piece de sauvegarde est ecrite deux fois : catalogue RMAN et enregistrements de l'instance
 Chaque piece vit dans le catalogue RMAN (`InMemoryRmanCatalog`, via DeviceCatalogRegistry) ET
 dans les enregistrements de l'instance (`OracleRuntimeState.backups`, que lisent V$BACKUP_PIECE, V$BACKUP_SET, V$BACKUP_DATAFILE et la
