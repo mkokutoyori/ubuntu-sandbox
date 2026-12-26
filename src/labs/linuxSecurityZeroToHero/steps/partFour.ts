@@ -8,7 +8,7 @@ const lastRule = 'iptables -S INPUT | tail -n 1';
 export const PART_FOUR_STEPS: readonly TutorialStep[] = [
   linux('ch15-portes', 'SRV-TILLEULS', 'ss -tulnp', [
     /127\.0\.0\.1:323 .*"chronyd"/, /127\.0\.0\.53%lo:53 .*"systemd-resolve"/,
-    /0\.0\.0\.0:21 .*"vsftpd"/, /0\.0\.0\.0:80 .*"nginx"/, /0\.0\.0\.0:22 .*"sshd"/,
+    /\*:21 .*"vsftpd"/, /0\.0\.0\.0:80 .*"nginx"/, /0\.0\.0\.0:22 .*"sshd"/,
   ]),
   linux('ch15-scan', 'PC-PIRATE', 'nmap 192.168.20.10', [
     /^Not shown: 997 closed tcp ports \(reset\)$/m, /^21\/tcp open {2}ftp$/m, /^22\/tcp open {2}ssh$/m, /^80\/tcp open {2}http$/m,

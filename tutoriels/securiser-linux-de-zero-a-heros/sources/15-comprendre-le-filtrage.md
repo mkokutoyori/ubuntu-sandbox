@@ -24,7 +24,7 @@ Lisons ce tableau ligne par ligne. La colonne `Local Address:Port` est la plus i
 
 - `chronyd`, qui tient l'horloge, écoute en UDP sur `127.0.0.1:323`, l'adresse de **bouclage** (*loopback*), celle qui ne sort jamais de la machine : c'est le canal par lequel la commande `chronyc` lui parle. Il **demande** l'heure à d'autres serveurs, il ne la donne à personne : aucun port 123 ouvert, donc rien à protéger.
 - `systemd-resolve` écoute sur `127.0.0.53:53`, encore une adresse de bouclage : c'est le petit résolveur DNS local de la machine, invisible depuis le réseau.
-- `vsftpd` écoute en TCP sur `0.0.0.0:21` : un serveur **FTP**, le vieux protocole de transfert de fichiers.
+- `vsftpd` écoute en TCP sur `*:21` : un serveur **FTP**, le vieux protocole de transfert de fichiers. L'étoile veut dire « toutes les adresses, IPv4 **et** IPv6 » : une seule oreille pour les deux.
 - `nginx` écoute en TCP sur `0.0.0.0:80` : le serveur Web, qui affiche le portail de la clinique.
 - `sshd` écoute en TCP sur `0.0.0.0:22` et `[::]:22` : notre porte blindée, en IPv4 et en IPv6.
 

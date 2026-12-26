@@ -6,7 +6,7 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^ {2}vsftpd\.service +loaded active running vsftpd FTP server$/m, /^ {2}fail2ban\.service +loaded active running Fail2Ban Service$/m, /^14 loaded units listed\.$/m,
   ], { forbids: [/Pass --all/] }),
   linux('ch20-a-l-ecoute', 'SRV-TILLEULS', 'ss -tlnp', [
-    /^LISTEN +0 +32 +0\.0\.0\.0:21 +0\.0\.0\.0:\* +users:\(\("vsftpd",pid=\d+,fd=\d+\)\)/m,
+    /^LISTEN +0 +32 +\*:21 +\*:\* +users:\(\("vsftpd",pid=\d+,fd=\d+\)\)/m,
     /^LISTEN +0 +511 +0\.0\.0\.0:80 +0\.0\.0\.0:\* +users:\(\("nginx",/m, /127\.0\.0\.53%lo:53 .*systemd-resolve/,
   ]),
   linux('ch20-capture', 'SRV-TILLEULS', 'tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21 &\ncurl -s ftp://camille:Camille2024@127.0.0.1/\ntcpdump -r /tmp/ftp.pcap -A | grep -E "USER|PASS|230 "', [
