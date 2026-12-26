@@ -1,3 +1,4 @@
+import { PKCS8_TABLE, runPkcs8 } from './OpenSslPkcs8';
 import { runDsa, runDsaparam, runGendsa } from './OpenSslDsa';
 import { ASN1PARSE_OPTIONS, CRL2PKCS7_OPTIONS, CRL_OPTIONS, NSEQ_OPTIONS, PKCS12_OPTIONS, PKCS7_OPTIONS, STOREUTL_OPTIONS } from './ContainerOptionTables';
 import { OCSP_OPTIONS } from './OcspOptionTable';
@@ -12,7 +13,7 @@ import type { OpenSslHost, OpenSslResult } from './OpenSslHost';
 import { runErrstr, runInfo, runVersion } from './OpenSslInformation';
 import { runKdf } from './OpenSslKdf';
 import {
-  EC_TABLE, ECPARAM_TABLE, GENPKEY_TABLE, GENRSA_TABLE, PKCS8_TABLE, PKEY_TABLE, RSA_TABLE, runEc, runEcparam, runGenpkey, runGenRsa, runPkcs8, runPkey, runRsa,
+  EC_TABLE, ECPARAM_TABLE, GENPKEY_TABLE, GENRSA_TABLE, PKEY_TABLE, RSA_TABLE, runEc, runEcparam, runGenpkey, runGenRsa, runPkey, runRsa,
 } from './OpenSslKeyCommands';
 import { runList } from './OpenSslList';
 import { CMS_OPTIONS, SMIME_OPTIONS, TS_OPTIONS } from './MessageOptionTables';

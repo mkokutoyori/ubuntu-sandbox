@@ -4,7 +4,7 @@ import { gmacWith, poly1305 } from '@/crypto/cipher';
 import { systemRandom } from '@/crypto/random';
 import { blake2b, blake2s } from '@/crypto/hash';
 import { blockCipherCmac, hmac, kmac, sipHash, type SipHashShape } from '@/crypto/mac';
-import { findDigest, legacyDigestErrors } from './OpenSslDigests';
+import { digestFetchFailure, findDigest } from './OpenSslDigests';
 import { fetchUnsupported, type QueuedError } from './OpenSslErrorQueue';
 import { ParameterRefusal, type ParameterTypes, type ProviderParameters } from './ProviderParameters';
 
@@ -29,9 +29,7 @@ const refuse = (summary: string, ...queue: readonly QueuedError[]): never => { t
 export function requiredDigest(name: string, summary: string) {
   const digest = findDigest(name);
   if (digest !== null) return digest;
-  const legacy = legacyDigestErrors(name);
-  const number = /: (\d+)\)/.exec(legacy?.[0].data ?? '')?.[1] ?? '0';
-  return refuse(summary, fetchUnsupported(`${name} : ${number}`, '<null>'));
+  return refuse(summary, digestFetchFailure(name));
 }
 
 const HMAC: MacAlgorithm = {

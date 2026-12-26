@@ -22,6 +22,8 @@ export function normalized(outcome: Outcome): Outcome {
   return { ...outcome, out: stable(outcome.out), err: stable(outcome.err) };
 }
 
+export type Environment = Readonly<Record<string, string>>;
+
 export class OpenSslOracle {
   readonly work = mkdtempSync(join(tmpdir(), 'openssl-oracle-'));
   readonly server = new LinuxServer('linux-server', 'srv');
@@ -53,19 +55,20 @@ export class OpenSslOracle {
     }
   }
 
-  real(command: string, input = ''): Outcome {
-    const result = spawnSync('setsid', ['-w', 'openssl', ...words(command)], { cwd: this.work, input, maxBuffer: 1 << 26 });
+  real(command: string, input = '', environment: Environment = {}): Outcome {
+    const result = spawnSync('setsid', ['-w', 'openssl', ...words(command)], { cwd: this.work, input, maxBuffer: 1 << 26, env: { ...process.env, ...environment } });
     return { out: bytesToFileText(new Uint8Array(result.stdout)), err: result.stderr.toString(), status: result.status ?? -1 };
   }
 
-  async simulated(command: string, input?: string): Promise<Outcome> {
+  async simulated(command: string, input?: string, environment: Environment = {}): Promise<Outcome> {
     let source = '/dev/null';
     if (input !== undefined) {
       this.vfs.writeFile('/tmp/i', input, 0, 0, 0o022);
       source = '/tmp/i';
     }
+    const settings = Object.entries(environment).map(([name, value]) => `${name}=${quoted(value)} `).join('');
     const status = await this.server.executeCommand(
-      `cd ${DIRECTORY}; openssl ${words(command).map(quoted).join(' ')} <${source} >/tmp/o 2>/tmp/e; echo $?`,
+      `cd ${DIRECTORY}; ${settings}openssl ${words(command).map(quoted).join(' ')} <${source} >/tmp/o 2>/tmp/e; echo $?`,
     );
     return { out: this.vfs.readFile('/tmp/o') ?? '', err: this.vfs.readFile('/tmp/e') ?? '', status: Number(status.trim()) };
   }
@@ -80,9 +83,9 @@ export class OpenSslOracle {
     return target;
   }
 
-  async sameAnswer(command: string, input?: string, wordingOfAnnouncedVersion: (text: string) => string = (text) => text): Promise<void> {
-    const answered = normalized(this.real(command, input ?? ''));
+  async sameAnswer(command: string, input?: string, wordingOfAnnouncedVersion: (text: string) => string = (text) => text, environment: Environment = {}): Promise<void> {
+    const answered = normalized(this.real(command, input ?? '', environment));
     const real = { ...answered, out: wordingOfAnnouncedVersion(answered.out), err: wordingOfAnnouncedVersion(answered.err) };
-    expect({ command, ...normalized(await this.simulated(command, input)) }).toEqual({ command, ...real });
+    expect({ command, ...normalized(await this.simulated(command, input, environment)) }).toEqual({ command, ...real });
   }
 }

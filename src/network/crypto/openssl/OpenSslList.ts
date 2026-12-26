@@ -5,6 +5,7 @@ import {
 import { CIPHER_COMMANDS, commandColumns, DIGEST_COMMANDS, isAvailableCipherCommand, isAvailableDigestCommand, STANDARD_COMMANDS } from './OpenSslHelp';
 import { fail, type OpenSslResult } from './OpenSslHost';
 import { parseCommandLine, type CommandLine, type OptionTable } from './OpenSslOptions';
+import { activeProviders } from './OpenSslProviders';
 import { OPENSSL_VERSION } from './opensslVersion';
 import { LIST_OPTIONS } from './UtilityOptionTables';
 
@@ -30,8 +31,7 @@ class AlgorithmListing {
   private readonly providers: readonly ProviderName[];
 
   constructor(private readonly line: CommandLine) {
-    const loaded = line.values('provider') as ProviderName[];
-    this.providers = loaded.length === 0 ? ['default'] : [...new Set(loaded)];
+    this.providers = activeProviders();
   }
 
   private selected(entries: readonly string[]): readonly string[] {

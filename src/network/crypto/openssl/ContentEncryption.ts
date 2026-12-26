@@ -5,6 +5,7 @@ import { objectByText, objectLongName } from '@/network/pki/der/objectIdentifier
 import { algorithm } from './SignedData';
 import { cipherFetchFailure, opensslCipherNamed, runCipher, type OpenSslCipher } from './OpenSslCiphers';
 import type { QueuedError } from './OpenSslErrorQueue';
+import { providerIsActive } from './OpenSslProviders';
 import { writtenPieces, type StreamedContent } from './MessageEncoding';
 
 const GCM_IV = 12;
@@ -40,8 +41,8 @@ export function cipherIdentifier({ name }: ContentCipher): string | null {
   return object === undefined || object.oid === '' ? null : object.oid;
 }
 
-export function providerRefusal({ cipher }: ContentCipher, legacyLoaded: boolean): QueuedError | null {
-  return cipher === null || cipher.provider === 'default' || legacyLoaded ? null : cipherFetchFailure(cipher);
+export function providerRefusal({ cipher }: ContentCipher): QueuedError | null {
+  return cipher === null || providerIsActive(cipher.provider) ? null : cipherFetchFailure(cipher);
 }
 
 export function cipherAlgorithm(chosen: ContentCipher, iv: Uint8Array): Uint8Array {

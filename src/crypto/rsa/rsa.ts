@@ -28,7 +28,7 @@
  */
 
 import {
-  MD5, SHA1, SHA224, SHA256, SHA384, SHA512, SHA512_224, SHA512_256, SHA3_224, SHA3_256, SHA3_384, SHA3_512, type HashAlgorithm,
+  MD4, MD5, RIPEMD160, SHA1, SHA224, SHA256, SHA384, SHA512, SHA512_224, SHA512_256, SHA3_224, SHA3_256, SHA3_384, SHA3_512, type HashAlgorithm,
 } from '@/crypto/hash';
 import { bytesToHex, hexToBytes } from '@/crypto/encoding';
 import { bitLength, defaultRandom, generatePrime, modPow, type PrimeGenerationEvent, type PrimeSearch, type RandomBytes } from '../numbers/primes';
@@ -111,7 +111,7 @@ export function beToBig(bytes: Uint8Array): bigint {
 }
 
 export type RsaDigestName =
-  | 'md5' | 'sha1' | 'sha224' | 'sha256' | 'sha384' | 'sha512' | 'sha512-224' | 'sha512-256'
+  | 'md4' | 'ripemd160' | 'md5' | 'sha1' | 'sha224' | 'sha256' | 'sha384' | 'sha512' | 'sha512-224' | 'sha512-256'
   | 'sha3-224' | 'sha3-256' | 'sha3-384' | 'sha3-512' | 'md5sha1';
 
 export type RsaSignatureHash = RsaDigestName;
@@ -119,6 +119,8 @@ export type RsaSignatureHash = RsaDigestName;
 const NIST_HASH_ARC = [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02];
 
 const DIGEST_OID_CONTENT: Readonly<Record<Exclude<RsaDigestName, 'md5sha1'>, readonly number[]>> = {
+  md4: [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x02, 0x03],
+  ripemd160: [0x2b, 0x24, 0x03, 0x02, 0x01],
   md5: [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x02, 0x05],
   sha1: [0x2b, 0x0e, 0x03, 0x02, 0x1a],
   sha256: [...NIST_HASH_ARC, 0x01], sha384: [...NIST_HASH_ARC, 0x02], sha512: [...NIST_HASH_ARC, 0x03],
@@ -136,7 +138,7 @@ export function rsaDigestInfo(name: RsaDigestName, digest: Uint8Array): Uint8Arr
 }
 
 const DIGESTS: Readonly<Record<Exclude<RsaDigestName, 'md5sha1'>, HashAlgorithm>> = {
-  md5: MD5, sha1: SHA1, sha224: SHA224, sha256: SHA256, sha384: SHA384, sha512: SHA512, 'sha512-224': SHA512_224, 'sha512-256': SHA512_256,
+  md4: MD4, ripemd160: RIPEMD160, md5: MD5, sha1: SHA1, sha224: SHA224, sha256: SHA256, sha384: SHA384, sha512: SHA512, 'sha512-224': SHA512_224, 'sha512-256': SHA512_256,
   'sha3-224': SHA3_224, 'sha3-256': SHA3_256, 'sha3-384': SHA3_384, 'sha3-512': SHA3_512,
 };
 

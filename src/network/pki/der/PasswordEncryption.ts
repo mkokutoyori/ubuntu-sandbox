@@ -1,6 +1,6 @@
 import { BLOCK_CIPHERS, cipherNamed, type NamedCipher } from '@/crypto/cipher/namedCiphers';
 import { utf8ToBytes } from '@/crypto/encoding';
-import { MD5, SHA1, SHA224, SHA256, SHA384, SHA512, type HashAlgorithm } from '@/crypto/hash';
+import { MD5, SHA1, SHA224, SHA256, SHA384, SHA512, SHA512_224, SHA512_256, type HashAlgorithm } from '@/crypto/hash';
 import { evpBytesToKey, pbkdf2, pkcs12Kdf, PKCS12_IV_ID, PKCS12_KEY_ID } from '@/crypto/kdf';
 import { scrypt } from '@/crypto/kdf/scrypt';
 import { children, der, DerError, integerValue, oidValue, TAG, type DerNode } from './Asn1';
@@ -11,14 +11,25 @@ export const OID_PBKDF2 = '1.2.840.113549.1.5.12';
 export const OID_SCRYPT = '1.3.6.1.4.1.11591.4.11';
 const OID_HMAC_SHA256 = '1.2.840.113549.2.9';
 const OID_HMAC_SHA1 = '1.2.840.113549.2.7';
-const PBES2_SALT_LENGTH = 16;
-const PBE_SALT_LENGTH = 8;
+const SALT_LENGTH = 8;
 
 export const DEFAULT_PBE_ITERATIONS = 2048;
 
 const PRF_HASHES: Readonly<Record<string, HashAlgorithm>> = {
   [OID_HMAC_SHA1]: SHA1, '1.2.840.113549.2.8': SHA224, [OID_HMAC_SHA256]: SHA256, '1.2.840.113549.2.10': SHA384, '1.2.840.113549.2.11': SHA512,
+  '1.2.840.113549.2.6': MD5, '1.3.6.1.5.5.8.1.1': MD5, '1.3.6.1.5.5.8.1.2': SHA1, '1.2.840.113549.2.12': SHA512_224, '1.2.840.113549.2.13': SHA512_256,
 };
+
+export type KeyDerivationChoice =
+  | { readonly kind: 'pbkdf2'; readonly prf: string }
+  | { readonly kind: 'scrypt'; readonly cost: number; readonly blockSize: number; readonly parallelism: number };
+
+const DEFAULT_DERIVATION: KeyDerivationChoice = { kind: 'pbkdf2', prf: OID_HMAC_SHA256 };
+
+export function pseudoRandomFunctionNamed(name: string): string | null {
+  const oid = objectByText(name)?.oid;
+  return oid !== undefined && PRF_HASHES[oid] !== undefined ? oid : null;
+}
 
 interface PbeScheme { readonly cipher: string; readonly derivation: 'pkcs12' | 'pbkdf1'; readonly hash: HashAlgorithm; readonly legacy: string | null }
 
@@ -79,12 +90,13 @@ function derivedSecrets(scheme: PbeScheme, password: string | null, salt: Uint8A
 
 export function sealWithPassword(
   plain: Uint8Array, password: string | null, random: (length: number) => Uint8Array, iterations: number, scheme: string,
+  derivation: KeyDerivationChoice = DEFAULT_DERIVATION,
 ): PasswordSealed {
   const oid = cipherIdentifier(scheme);
   if (oid === undefined) throw new DerError(`unsupported encryption scheme ${scheme}`);
   const pbe = PBE_SCHEMES[oid];
   if (pbe !== undefined) {
-    const salt = random(PBE_SALT_LENGTH);
+    const salt = random(SALT_LENGTH);
     const { key, iv } = derivedSecrets(pbe, password, salt, iterations);
     return {
       ciphertext: requiredCipher(pbe.cipher).seal(key, iv, plain),
@@ -92,16 +104,27 @@ export function sealWithPassword(
     };
   }
   const cipher = requiredCipher(cipherNameOf(oid) ?? scheme);
-  const salt = random(PBES2_SALT_LENGTH);
+  const salt = random(SALT_LENGTH);
   const iv = random(cipher.ivLen);
-  const key = pbkdf2(SHA256, utf8ToBytes(password ?? ''), salt, iterations, cipher.keyLen);
+  const key = derivedKey(derivation, password ?? '', salt, iterations, cipher.keyLen);
   return {
     ciphertext: cipher.seal(key, iv, plain),
-    algorithm: der.sequence(der.oid(OID_PBES2), der.sequence(
-      der.sequence(der.oid(OID_PBKDF2), der.sequence(der.octetString(salt), der.integer(BigInt(iterations)), der.sequence(der.oid(OID_HMAC_SHA256), der.null()))),
-      der.sequence(der.oid(oid), der.octetString(iv)),
-    )),
+    algorithm: der.sequence(der.oid(OID_PBES2), der.sequence(derivationIdentifier(derivation, salt, iterations), der.sequence(der.oid(oid), der.octetString(iv)))),
   };
+}
+
+function derivedKey(derivation: KeyDerivationChoice, password: string, salt: Uint8Array, iterations: number, length: number): Uint8Array {
+  if (derivation.kind === 'pbkdf2') return pbkdf2(PRF_HASHES[derivation.prf], utf8ToBytes(password), salt, iterations, length);
+  return scrypt(utf8ToBytes(password), salt, derivation.cost, derivation.blockSize, derivation.parallelism, length);
+}
+
+function derivationIdentifier(derivation: KeyDerivationChoice, salt: Uint8Array, iterations: number): Uint8Array {
+  if (derivation.kind === 'scrypt') {
+    const { cost, blockSize, parallelism } = derivation;
+    return der.sequence(der.oid(OID_SCRYPT), der.sequence(der.octetString(salt), ...[cost, blockSize, parallelism].map((value) => der.integer(BigInt(value)))));
+  }
+  const prf = derivation.prf === OID_HMAC_SHA1 ? [] : [der.sequence(der.oid(derivation.prf), der.null())];
+  return der.sequence(der.oid(OID_PBKDF2), der.sequence(der.octetString(salt), der.integer(BigInt(iterations)), ...prf));
 }
 
 function pbes2Key(derivation: DerNode, password: string, length: number): Uint8Array {

@@ -3,6 +3,7 @@ import { readInputText } from './OpenSslIo';
 import { withErrors, type QueuedError } from './OpenSslErrorQueue';
 import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import { LIST_SEPARATOR, LOADABLE_ENGINES, LOADABLE_PROVIDERS, MODULE_EXTENSION, OPENSSL_ENGINES_DIRECTORY, OPENSSL_MODULES_DIRECTORY } from './OpenSslInstallation';
+import { withProviders } from './OpenSslProviders';
 import type { OptionTable } from './OpenSslOptions';
 
 const RANDOM_FILE_LENGTH = 1024;
@@ -75,7 +76,9 @@ const joined = (...texts: readonly string[]): string => texts.filter((text) => t
 
 export function withLibraryContext(host: OpenSslHost, table: OptionTable, argv: readonly string[], run: () => OpenSslResult): OpenSslResult {
   const options = libraryOptions(table, argv);
-  if (options.length === 0) return run();
+  const requested = options.filter(([name]) => name === 'provider').map(([, value]) => value);
+  const provided = (): OpenSslResult => withProviders(host, requested, run);
+  if (options.length === 0) return provided();
   const before: string[] = [];
   let modules = host.environmentVariable?.('OPENSSL_MODULES') ?? OPENSSL_MODULES_DIRECTORY;
   for (const [name, value] of options) {
@@ -86,7 +89,7 @@ export function withLibraryContext(host: OpenSslHost, table: OptionTable, argv: 
   const refusals = options.filter(([name]) => name === 'rand')
     .flatMap(([, list]) => list.split(LIST_SEPARATOR).map((path) => seedRefusal(host, path)).filter((refusal): refusal is string => refusal !== null));
   if (refusals.length > 0) return fail(joined(...before, ...refusals));
-  const result = run();
+  const result = provided();
   const destination = options.filter(([name]) => name === 'writerand').at(-1)?.[1];
   const after = destination === undefined ? '' : writtenSeed(host, destination);
   if (before.length === 0 && after === '') return result;

@@ -298,7 +298,7 @@ class CmsCommand extends MessageCommand {
 
   private cipherRefusal(cipher: ContentCipher): readonly QueuedError[] | null {
     const failure = (reason: string, line: number): QueuedError => cmsError(reason, 'ossl_cms_EncryptedContent_init_bio', 'cms_enc', line);
-    const missing = providerRefusal(cipher, this.line.values('provider').includes('legacy'));
+    const missing = providerRefusal(cipher);
     if (missing !== null) return [missing, failure('cipher initialisation error', 78), CMS_FINAL_LIBRARY];
     return cipherIdentifier(cipher) === null ? [UNSUPPORTED_CONTENT_CIPHER, CMS_FINAL_LIBRARY] : null;
   }
@@ -368,7 +368,7 @@ class CmsCommand extends MessageCommand {
     const failure = (reason: string, line: number): QueuedError => cmsError(reason, 'ossl_cms_EncryptedContent_init_bio', 'cms_enc', line);
     if (read === null) throw new ProcessingFailure([failure('unknown cipher', 72)]);
     const { chosen, iv } = read;
-    const missing = providerRefusal(chosen, this.line.values('provider').includes('legacy'));
+    const missing = providerRefusal(chosen);
     if (missing !== null) throw new ProcessingFailure([missing, failure('cipher initialisation error', 78)]);
     if (iv === null || iv.length !== chosen.ivLength) throw new ProcessingFailure([failure('cipher parameter initialisation error', 93)]);
     const key = recovered !== null && recovered.length === chosen.keyLength ? recovered : this.random(chosen.keyLength);

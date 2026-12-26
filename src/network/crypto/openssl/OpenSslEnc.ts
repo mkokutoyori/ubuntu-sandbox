@@ -1,3 +1,4 @@
+import { providerIsActive } from './OpenSslProviders';
 import { bytesToFileText, bytesToHex, concatBytes, fileTextToBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
 import { SHA256, type HashAlgorithm } from '@/crypto/hash';
 import { evpBytesToKey, pbkdf2 } from '@/crypto/kdf';
@@ -5,10 +6,10 @@ import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { decodeBase64Filter, encodeBase64Filter } from './Base64Filter';
 import { CommandSession, resultOf } from './CommandSession';
 import {
-  AEAD_CIPHER_NAMES, cipherFetchFailure, listedCipherNames, opensslCipherNamed, runCipher, XTS_CIPHER_NAMES, type OpenSslCipher,
+  AEAD_CIPHER_NAMES, cipherFetchFailure, listedCipherNames, opensslCipherNamed, runCipher, XTS_CIPHER_NAMES, unavailableCipher, type OpenSslCipher,
 } from './OpenSslCiphers';
-import { findDigest } from './OpenSslDigests';
-import { fetchUnsupported, UI_INTERRUPTED, withErrors } from './OpenSslErrorQueue';
+import { digestFetchFailure, findDigest } from './OpenSslDigests';
+import { UI_INTERRUPTED, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import type { OpenSslHost, OpenSslResult } from './OpenSslHost';
 import { finishWith, outputRefusal, readInputText } from './OpenSslIo';
 import { passPhraseFailure, passPhraseSource } from './OpenSslKeys';
@@ -92,7 +93,7 @@ class SymmetricCipherCommand extends CommandSession {
     if (cipher === null) return this.counted(finish, input, armoured(readable));
 
     const { secrets, header, body, salt } = this.secretsFor(cipher, digest, password, readable);
-    if (cipher.provider === 'legacy' && !this.legacyProviderLoaded()) {
+    if (!providerIsActive(cipher.provider)) {
       this.say(withErrors(host, `Error setting cipher ${cipher.label}`, [cipherFetchFailure(cipher)]));
       return finish(header.length === 0 ? '' : armoured(header), true);
     }
@@ -145,21 +146,21 @@ class SymmetricCipherCommand extends CommandSession {
     const name = this.line.unknown ?? (this.command === 'enc' || this.command === 'base64' ? null : this.command);
     if (name === null || (this.line.has('none') && this.line.lastOf(['none', '']) === 'none')) return null;
     const cipher = opensslCipherNamed(name);
-    if (cipher !== undefined) return cipher;
+    if (cipher !== undefined && (cipher.provider === 'legacy' || providerIsActive(cipher.provider))) return cipher;
     if (XTS_CIPHER_NAMES.has(name.toLowerCase())) return this.usage(`${this.command} XTS ciphers not supported`);
     if (AEAD_CIPHER_NAMES.has(name.toLowerCase())) return this.usage(`${this.command}: AEAD ciphers not supported`);
-    return this.usageThenQueue(`${this.command}: Unknown cipher: ${name}`, name);
+    return this.usageThenQueue(`${this.command}: Unknown cipher: ${name}`, unavailableCipher(name));
   }
 
   private digest(): HashAlgorithm {
     const name = this.line.value('md');
     if (name === undefined) return SHA256;
     const digest = findDigest(name);
-    return digest === null ? this.usageThenQueue(`${this.command}: Unknown option or message digest: ${name}`, name) : digest.hash;
+    return digest === null ? this.usageThenQueue(`${this.command}: Unknown option or message digest: ${name}`, digestFetchFailure(name)) : digest.hash;
   }
 
-  private usageThenQueue(message: string, algorithm: string): never {
-    return this.refuse(message, withErrors(this.host, `${this.command}: Use -help for summary.`, [fetchUnsupported(`${algorithm} : 0`, '<null>')]));
+  private usageThenQueue(message: string, missing: QueuedError): never {
+    return this.refuse(message, withErrors(this.host, `${this.command}: Use -help for summary.`, [missing]));
   }
 
   private nextLine(): string | null {
@@ -237,10 +238,6 @@ class SymmetricCipherCommand extends CommandSession {
       material = evpBytesToKey(utf8ToBytes(password), salt, total, digest);
     }
     return { key: material.slice(0, cipher.keyLen), iv: material.slice(cipher.keyLen, total) };
-  }
-
-  private legacyProviderLoaded(): boolean {
-    return this.line.values('provider').includes('legacy');
   }
 
   private printedSecrets(cipher: OpenSslCipher, { key, iv }: Secrets, salt: Uint8Array): string {

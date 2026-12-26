@@ -2,7 +2,7 @@ import { withOwnObjects } from '@/network/pki/der/objectIdentifiers';
 import { openSslCommandNamed, type OpenSslCommand } from './OpenSslCommandRegistry';
 import { AEAD_CIPHER_NAMES, opensslCipherNamed, XTS_CIPHER_NAMES } from './OpenSslCiphers';
 import { digestTable, runDgst } from './OpenSslDgst';
-import { DIGEST_COMMANDS, legacyDigestErrors } from './OpenSslDigests';
+import { DIGEST_COMMANDS } from './OpenSslDigests';
 import { ENC_OPTIONS, runEnc } from './OpenSslEnc';
 import { opensslHelpLines, STANDARD_COMMANDS } from './OpenSslHelp';
 import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
@@ -26,7 +26,7 @@ export function runOpenSsl(host: OpenSslHost, argv: readonly string[], options: 
 function commandNamed(name: string): OpenSslCommand | undefined {
   const command = openSslCommandNamed(name);
   if (command !== undefined) return command;
-  if (DIGEST_COMMANDS.has(name) || legacyDigestErrors(name) !== null) return { table: digestTable(name), run: (host, argv) => runDgst(host, argv, name) };
+  if (DIGEST_COMMANDS.has(name) || name === 'rmd160') return { table: digestTable(name), run: (host, argv) => runDgst(host, argv, name) };
   if (opensslCipherNamed(name) === undefined && !AEAD_CIPHER_NAMES.has(name) && !XTS_CIPHER_NAMES.has(name)) return undefined;
   const table: OptionTable = { ...ENC_OPTIONS, prog: name };
   return { table, run: (host, argv) => runEnc(host, argv, name) };

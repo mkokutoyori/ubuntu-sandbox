@@ -1,3 +1,4 @@
+import { providersWereRequested } from './OpenSslProviders';
 import { canSign } from '@/network/pki/signatureAlgorithms';
 import { CANNOT_SIGN } from './OpenSslCertificateSigning';
 import { bytesToBase64, bytesToFileText, bytesToHex, fileTextToBytes, utf8ToBytes } from '@/crypto/encoding';
@@ -5,8 +6,8 @@ import { hmac } from '@/crypto/mac';
 import { strerror } from '@/network/core/Errno';
 import { publicKeyOf, type PkiPrivateKey, type PkiPublicKey } from '@/network/pki/PkiKeyPair';
 import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
-import { findDigest, legacyDigestErrors, SUPPORTED_DIGEST_NAMES, type OpenSslDigest } from './OpenSslDigests';
-import { DIRECTORY_READ, fetchUnsupported, openFailed, printErrors, readFilenameFailed, withErrors, type QueuedError } from './OpenSslErrorQueue';
+import { findDigest, digestFetchFailure, unavailableDigestErrors, SUPPORTED_DIGEST_NAMES, type OpenSslDigest } from './OpenSslDigests';
+import { DIRECTORY_READ, openFailed, printErrors, readFilenameFailed, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import { finishWith, type Loaded } from './OpenSslIo';
 import { keyTypeName, loadPrivateKey, loadPublicKey, passPhraseFailure, passPhraseSource } from './OpenSslKeys';
 import {
@@ -104,9 +105,9 @@ export function runDgst(host: OpenSslHost, argv: readonly string[], prog = 'dgst
     const named = findDigest(digestName);
     if (named !== null) digest = named;
     else {
-      const legacy = legacyDigestErrors(digestName);
-      if (legacy !== null) return fail(withErrors(host, 'Error setting digest', legacy));
-      return fail(withErrors(host, `${prog}: Unknown option or message digest: ${digestName}\n${prog}: Use -help for summary.`, [fetchUnsupported(`${digestName} : 0`, '<null>')]));
+      const legacy = unavailableDigestErrors(digestName);
+      if (legacy !== null && !providersWereRequested()) return fail(withErrors(host, 'Error setting digest', legacy));
+      return fail(withErrors(host, `${prog}: Unknown option or message digest: ${digestName}\n${prog}: Use -help for summary.`, [digestFetchFailure(digestName)]));
     }
   }
 

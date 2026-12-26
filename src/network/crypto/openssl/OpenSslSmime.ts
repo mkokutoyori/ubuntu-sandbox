@@ -130,7 +130,7 @@ class SmimeCommand extends MessageCommand {
         throw new ProcessingFailure([libError('cipher has no object identifier', 'PKCS7_set_cipher', 694), smimeError('error setting cipher', 'PKCS7_encrypt_ex', 460)]);
       }
       const streamed = this.line.lastOf(['stream', 'indef', 'noindef']);
-      const refusal = cipher.authenticated ? PARAMETER_ERROR : providerRefusal(cipher, this.line.values('provider').includes('legacy'));
+      const refusal = cipher.authenticated ? PARAMETER_ERROR : providerRefusal(cipher);
       if (recipients.some(({ publicKey }) => publicKey.algorithm !== 'rsa')) {
         throw new ProcessingFailure([
           libError('encryption not supported for this key type', 'PKCS7_RECIP_INFO_set', 645), smimeError('error adding recipient', 'PKCS7_encrypt_ex', 467),

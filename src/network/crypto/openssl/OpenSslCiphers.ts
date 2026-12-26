@@ -120,6 +120,21 @@ export function opensslCipherNamed(name: string): OpenSslCipher | undefined {
   return { ...cipher, provider, label: canonical === 'chacha20' ? 'ChaCha20' : canonical.toUpperCase() };
 }
 
+const DEFAULT_FETCH_NUMBERS: Readonly<Record<string, number>> = {
+  'aes-128-cbc': 62, 'aes-128-cfb': 24, 'aes-128-ecb': 5, 'aes-128-ofb': 3, 'aes-192-cbc': 50, 'aes-192-cfb': 12, 'aes-192-ecb': 52, 'aes-192-ofb': 73,
+  'aes-256-cbc': 26, 'aes-256-cfb': 36, 'aes-256-ecb': 43, 'aes-256-ofb': 34, 'aria-128-cbc': 67, 'aria-128-cfb': 54, 'aria-128-ctr': 42, 'aria-128-ecb': 77,
+  'aria-128-ofb': 44, 'aria-192-cbc': 51, 'aria-192-cfb': 78, 'aria-192-ctr': 75, 'aria-192-ecb': 33, 'aria-192-ofb': 79, 'aria-256-cbc': 6, 'aria-256-cfb': 45,
+  'aria-256-ctr': 55, 'aria-256-ecb': 13, 'aria-256-ofb': 70, 'camellia-128-cbc': 14, 'camellia-128-cfb': 29, 'camellia-128-ctr': 17, 'camellia-128-ecb': 47,
+  'camellia-128-ofb': 68, 'camellia-192-cbc': 48, 'camellia-192-cfb': 20, 'camellia-192-ctr': 35, 'camellia-192-ecb': 30, 'camellia-192-ofb': 60,
+  'camellia-256-cbc': 64, 'camellia-256-cfb': 28, 'camellia-256-ctr': 71, 'camellia-256-ecb': 76, 'camellia-256-ofb': 63, 'des-ede': 72, 'des-ede3-cbc': 27,
+  'id-aes128-wrap': 15, 'id-aes128-wrap-pad': 41, 'id-aes192-wrap': 58, 'id-aes192-wrap-pad': 82, 'id-aes256-wrap': 31, 'id-aes256-wrap-pad': 57,
+  'id-smime-alg-cms3deswrap': 16, 'sm4-cbc': 56, 'sm4-cfb': 65, 'sm4-ctr': 59, 'sm4-ecb': 10, 'sm4-ofb': 19,
+};
+
+export function unavailableCipher(name: string): QueuedError {
+  return fetchUnsupported(`${name} : ${ownEntry(DEFAULT_FETCH_NUMBERS, name.toLowerCase()) ?? 0}`, '<null>');
+}
+
 export function cipherFetchFailure(cipher: OpenSslCipher): QueuedError {
   return fetchUnsupported(`${cipher.label} : ${FETCH_NUMBERS[cipher.label] ?? 0}`, '');
 }

@@ -1,5 +1,5 @@
 import {
-  MD5, SHA1, SHA224, SHA256, SHA384, SHA512, SHA512_224, SHA512_256, SHA3_224, SHA3_256, SHA3_384, SHA3_512, type HashAlgorithm,
+  MD4, MD5, RIPEMD160, SHA1, SHA224, SHA256, SHA384, SHA512, SHA512_224, SHA512_256, SHA3_224, SHA3_256, SHA3_384, SHA3_512, type HashAlgorithm,
 } from '@/crypto/hash';
 import type { RsaDigestName } from '@/crypto/rsa';
 
@@ -18,7 +18,7 @@ export interface SignatureScheme {
 }
 
 export const DIGESTS: Readonly<Record<SignatureDigest, { readonly oid: string; readonly hash: HashAlgorithm }>> = {
-  md5: { oid: '1.2.840.113549.2.5', hash: MD5 }, sha1: { oid: '1.3.14.3.2.26', hash: SHA1 }, sha224: { oid: '2.16.840.1.101.3.4.2.4', hash: SHA224 },
+  md4: { oid: '1.2.840.113549.2.4', hash: MD4 }, ripemd160: { oid: '1.3.36.3.2.1', hash: RIPEMD160 }, md5: { oid: '1.2.840.113549.2.5', hash: MD5 }, sha1: { oid: '1.3.14.3.2.26', hash: SHA1 }, sha224: { oid: '2.16.840.1.101.3.4.2.4', hash: SHA224 },
   sha256: { oid: '2.16.840.1.101.3.4.2.1', hash: SHA256 }, sha384: { oid: '2.16.840.1.101.3.4.2.2', hash: SHA384 },
   sha512: { oid: '2.16.840.1.101.3.4.2.3', hash: SHA512 }, 'sha512-224': { oid: '2.16.840.1.101.3.4.2.5', hash: SHA512_224 },
   'sha512-256': { oid: '2.16.840.1.101.3.4.2.6', hash: SHA512_256 }, 'sha3-224': { oid: '2.16.840.1.101.3.4.2.7', hash: SHA3_224 },
@@ -38,6 +38,7 @@ export const OID_MGF1 = `${PKCS1}.8`;
 
 const SCHEMES: readonly SignatureScheme[] = [
   rsa('sha256WithRSAEncryption', 'RSA-SHA256', `${PKCS1}.11`, 'sha256'), rsa('md5WithRSAEncryption', 'RSA-MD5', `${PKCS1}.4`, 'md5'),
+  rsa('md4WithRSAEncryption', 'RSA-MD4', `${PKCS1}.3`, 'md4'), rsa('ripemd160WithRSA', 'RSA-RIPEMD160', '1.3.36.3.3.1.2', 'ripemd160'),
   rsa('sha1WithRSAEncryption', 'RSA-SHA1', `${PKCS1}.5`, 'sha1'), rsa('sha224WithRSAEncryption', 'RSA-SHA224', `${PKCS1}.14`, 'sha224'),
   rsa('sha384WithRSAEncryption', 'RSA-SHA384', `${PKCS1}.12`, 'sha384'), rsa('sha512WithRSAEncryption', 'RSA-SHA512', `${PKCS1}.13`, 'sha512'),
   rsa('sha512-224WithRSAEncryption', 'RSA-SHA512/224', `${PKCS1}.15`, 'sha512-224'), rsa('sha512-256WithRSAEncryption', 'RSA-SHA512/256', `${PKCS1}.16`, 'sha512-256'),

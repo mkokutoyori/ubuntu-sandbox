@@ -30,7 +30,8 @@ import {
 } from './OpenSslCertificateText';
 import { configString, readConfiguration, type ConfigFile } from './OpenSslConfig';
 import { findDigest } from './OpenSslDigests';
-import { fetchUnsupported, keyMismatchErrors, noStartLine, openFailed, withErrors, type QueuedError } from './OpenSslErrorQueue';
+import { digestFetchFailure } from './OpenSslDigests';
+import { keyMismatchErrors, noStartLine, openFailed, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import { finishWith, loaded, readInputText, refused, type Loaded } from './OpenSslIo';
 import { inputPem, loadCertificate, loadPrivateKey, loadPublicKey, passPhraseFailure, passPhraseSource } from './OpenSslKeys';
@@ -448,7 +449,7 @@ class X509Session extends CommandSession {
       content += printing.text;
       if (printing.notice !== undefined) messages.push(printing.notice);
       if (printing.stops === true) {
-        return finishWith(host, target, content, withErrors(host, messages.join('\n'), [fetchUnsupported(`${line.unknown} : 0`, '<null>')]), 1);
+        return finishWith(host, target, content, withErrors(host, messages.join('\n'), [digestFetchFailure(line.unknown ?? '')]), 1);
       }
     }
     const checkend = line.value('checkend');

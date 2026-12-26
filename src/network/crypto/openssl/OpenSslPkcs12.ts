@@ -1,3 +1,5 @@
+import { KEY_ENCRYPTION_ERRORS, missingSchemeProvider, schemeErrors } from './KeyEncryptionRefusals';
+import { withLegacyProvider } from './OpenSslProviders';
 import { canonicalCipherName } from '@/crypto/cipher/namedCiphers';
 import { bytesToBinaryString, bytesToFileText, bytesToHex, fileTextToBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
 import type { HashAlgorithm } from '@/crypto/hash';
@@ -7,7 +9,7 @@ import { certToPem } from '@/network/pki/pem';
 import { children, DerError, integerValue, oidValue, TAG, type DerNode } from '@/network/pki/der/Asn1';
 import { objectByText, objectLongName, objectShortName } from '@/network/pki/der/objectIdentifiers';
 import {
-  isPasswordScheme, legacyAlgorithmOf, OID_PBES2, OID_PBKDF2, OID_SCRYPT,
+  OID_PBES2, OID_PBKDF2, OID_SCRYPT,
 } from '@/network/pki/der/PasswordEncryption';
 import {
   bmpText, buildPkcs12, certificateOfBag, keyInfoOfBag, nestedPkcs12Bags, parsePkcs12, pkcs12Bags, PKCS12_BAG, OID_LOCAL_KEY_ID, verifiesPkcs12Mac,
@@ -20,7 +22,7 @@ import { x509VerifyError } from '@/network/pki/x509VerifyErrors';
 import { asn1LibraryError } from './Asn1Dump';
 import { PKCS12_OPTIONS } from './ContainerOptionTables';
 import { findDigest } from './OpenSslDigests';
-import { BAD_DECRYPT, fetchUnsupported, keyMismatchErrors, PEM_PASS_PHRASE_UNREADABLE, PKCS12_CIPHERFINAL, printErrors, UI_INTERRUPTED, withErrors, type QueuedError } from './OpenSslErrorQueue';
+import { BAD_DECRYPT, keyMismatchErrors, PEM_PASS_PHRASE_UNREADABLE, PKCS12_CIPHERFINAL, printErrors, UI_INTERRUPTED, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import { type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import { outputRefusal, readInputText, type OutputTarget } from './OpenSslIo';
 import {
@@ -116,7 +118,8 @@ export function runPkcs12(host: OpenSslHost, argv: readonly string[]): OpenSslRe
     cipher: named ?? (plainFlag === undefined ? (legacy ? 'des-ede3-cbc' : DEFAULT_CIPHER) : null),
     target: { path: line.value('out'), mode: exporting ? 'binary' : 'text', ownerOnly: 'pkcs12' },
   };
-  return exporting ? exported(host, settings, transcript) : imported(host, settings, transcript);
+  const run = (): OpenSslResult => (exporting ? exported(host, settings, transcript) : imported(host, settings, transcript));
+  return legacy ? withLegacyProvider(run) : run();
 }
 
 interface ExportMaterial { readonly key: PkiPrivateKey | null; readonly own: X509Certificate | null; readonly others: readonly X509Certificate[] }
@@ -190,27 +193,11 @@ function schemeOf(line: CommandLine, option: 'certpbe' | 'keypbe', legacyScheme:
   return chosen === undefined ? (legacy ? legacyScheme : undefined) : line.value(option);
 }
 
-const ENCRYPT_FAILURES: Readonly<Record<'certpbe' | 'keypbe', readonly QueuedError[]>> = {
-  certpbe: [
-    pkcs12Error(103, 'PKCS12_item_i2d_encrypt_ex', 'encrypt error', 'p12_decr.c', 186),
-    pkcs12Error(103, 'PKCS12_pack_p7encdata_ex', 'encrypt error', 'p12_add.c', 133),
-  ],
-  keypbe: [
-    pkcs12Error(103, 'PKCS12_item_i2d_encrypt_ex', 'encrypt error', 'p12_decr.c', 186),
-    pkcs12Error(103, 'PKCS8_set0_pbe_ex', 'encrypt error', 'p12_p8e.c', 80),
-  ],
-};
+const CERTIFICATE_ENCRYPTION_ERRORS: readonly QueuedError[] = [KEY_ENCRYPTION_ERRORS[0], pkcs12Error(103, 'PKCS12_pack_p7encdata_ex', 'encrypt error', 'p12_add.c', 133)];
 
-function schemeRefusal(scheme: string | null | undefined, option: 'certpbe' | 'keypbe', legacy: boolean): readonly QueuedError[] | null {
-  if (scheme === null || scheme === undefined) return null;
-  if (!isPasswordScheme(scheme)) {
-    return [{
-      code: 0x03000079, library: 'digital envelope routines', routine: 'EVP_PBE_CipherInit_ex', reason: 'unknown pbe algorithm',
-      file: '../crypto/evp/evp_pbe.c', line: 109, data: `TYPE=${scheme}`,
-    }, ...ENCRYPT_FAILURES[option]];
-  }
-  const needed = legacyAlgorithmOf(objectByText(scheme)?.oid ?? '');
-  return needed === null || legacy ? null : [fetchUnsupported(needed.algorithm, needed.properties), ...ENCRYPT_FAILURES[option]];
+function schemeRefusal(scheme: string | null | undefined, option: 'certpbe' | 'keypbe'): readonly QueuedError[] | null {
+  const errors = scheme === null || scheme === undefined ? null : schemeErrors(scheme);
+  return errors === null ? null : [...errors, ...(option === 'certpbe' ? CERTIFICATE_ENCRYPTION_ERRORS : KEY_ENCRYPTION_ERRORS)];
 }
 
 function iterationsOf(line: CommandLine): { readonly encryption: number | undefined; readonly mac: number | undefined } {
@@ -252,8 +239,8 @@ function exported(host: OpenSslHost, settings: Settings, transcript: Transcript)
   };
   const certificateScheme = schemeOf(line, 'certpbe', LEGACY_CERTIFICATE_SCHEME, legacy);
   const keyScheme = schemeOf(line, 'keypbe', TRIPLE_DES_SCHEME, legacy);
-  const refusal = (certificates.length > 0 ? schemeRefusal(certificateScheme, 'certpbe', legacy) : null)
-    ?? (keyEntry === null ? null : schemeRefusal(keyScheme, 'keypbe', legacy));
+  const refusal = (certificates.length > 0 ? schemeRefusal(certificateScheme, 'certpbe') : null)
+    ?? (keyEntry === null ? null : schemeRefusal(keyScheme, 'keypbe'));
   if (refusal !== null) return refuse(withErrors(host, `Error creating PKCS12 structure for ${target.path ?? '(null)'}`, refusal));
 
   const digestName = line.value('macalg') ?? (legacy ? 'sha1' : 'sha256');
@@ -350,8 +337,8 @@ class BagPrinter {
   }
 
   private decryptionRefusal(algorithm: DerNode): readonly QueuedError[] | null {
-    const needed = legacyAlgorithmOf(oidValue(children(algorithm)[0]));
-    return needed === null || this.settings.legacy ? null : [fetchUnsupported(needed.algorithm, needed.properties)];
+    const missing = missingSchemeProvider(oidValue(children(algorithm)[0]));
+    return missing === null ? null : [missing];
   }
 
   private printBags(bags: readonly Pkcs12Bag[]): readonly QueuedError[] | null {

@@ -3,7 +3,7 @@ import type { QueuedError } from './OpenSslErrorQueue';
 
 const LIBRARY_SHIFT = 23;
 
-export const LIBRARY = { evp: 6, pem: 9, asn1: 13, pkcs7: 33, x509v3: 34, cms: 46, ts: 47, ess: 54, provider: 57 } as const;
+export const LIBRARY = { evp: 6, pem: 9, asn1: 13, pkcs7: 33, x509v3: 34, pkcs12: 35, cms: 46, ts: 47, ess: 54, provider: 57 } as const;
 
 function reasonNumber(library: number, reason: string): number {
   for (const reasons of [LIBRARY_REASONS.get(library), COMMON_REASONS]) {

@@ -12,6 +12,7 @@ import { ONE_LINE_NAME, titledName, type NamePrintingStyle } from '@/network/pki
 import { issuerNameDerOf, subjectNameDerOf } from '@/network/pki/der/X509Der';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { OpenSslHost } from './OpenSslHost';
+import { keyDecryptionRefusal } from './KeyEncryptionRefusals';
 import { BAD_DECRYPT, DECODE_UNSUPPORTED, NO_PASS_PHRASE, openFailed, PKCS12_CIPHERFINAL, storeOpenFailed, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import { loaded, refused, type Loaded } from './OpenSslIo';
 
@@ -129,6 +130,11 @@ function readStore(host: OpenSslHost, path: string | undefined, description: str
   return loaded(host.readFile(path) ?? '');
 }
 
+function decryptionErrors(pem: string): readonly QueuedError[] {
+  const missing = keyDecryptionRefusal(pem);
+  return missing === null ? [BAD_DECRYPT, PKCS12_CIPHERFINAL] : [missing];
+}
+
 export function loadPrivateKey(
   host: OpenSslHost, path: string | undefined, passPhrase: string | null, description = 'private key',
 ): Loaded<PkiPrivateKey> {
@@ -136,13 +142,13 @@ export function loadPrivateKey(
   if (read.ok === false) return read;
   const from = path ?? '<stdin>';
   const text = privateKeyInput(read.value);
-  const key = pemToPrivateKeyWithPassphrase(text, passPhrase);
+  const key = keyDecryptionRefusal(text) === null ? pemToPrivateKeyWithPassphrase(text, passPhrase) : null;
   if (key !== null) return loaded(key);
   const failure = `Could not read ${describesKey(description, 'key')} from ${from}`;
   if (isEncryptedPrivateKeyPem(text)) {
     return passPhrase === null
       ? refused(withErrors(host, `${promptFailure(from)}\n${failure}`, [DECODE_UNSUPPORTED, ...NO_PASS_PHRASE]))
-      : refused(withErrors(host, failure, [DECODE_UNSUPPORTED, BAD_DECRYPT, PKCS12_CIPHERFINAL]));
+      : refused(withErrors(host, failure, [DECODE_UNSUPPORTED, ...decryptionErrors(text)]));
   }
   return refused(withErrors(host, failure, /-----BEGIN (?!CERTIFICATE-)/.test(text) ? [DECODE_UNSUPPORTED, DECODE_UNSUPPORTED] : []));
 }

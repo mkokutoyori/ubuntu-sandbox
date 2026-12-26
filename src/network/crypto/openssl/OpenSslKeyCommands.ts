@@ -15,17 +15,17 @@ import { LIBRARY, namedError } from './namedErrors';
 import { materialToDsaPublic } from '@/crypto/dsa';
 import { canonicalCipherName } from '@/crypto/cipher/namedCiphers';
 import {
-  armourDer, derFromPem, hasTraditionalForm, isDerText, pemToCert, isEncryptedPrivateKeyPem, pemToEncryptedPrivateKey, publicKeyToPem,
+  armourDer, derFromPem, hasTraditionalForm, pemToCert, publicKeyToPem,
 } from '@/network/pki/pem';
 import { PkiKeyPair, publicKeyOf, type PkiPrivateKey, type PkiPublicKey } from '@/network/pki/PkiKeyPair';
 import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 import {
-  BAD_DECRYPT, fetchUnsupported, KEY_SIZE_TOO_SMALL, noStartLine, PKCS12_CIPHERFINAL, withErrors,
+  fetchUnsupported, KEY_SIZE_TOO_SMALL, noStartLine, withErrors,
   openFailed, type QueuedError,
 } from './OpenSslErrorQueue';
-import { finishWith, readInputText } from './OpenSslIo';
+import { finishWith } from './OpenSslIo';
 import {
-  loadPrivateKey, loadPublicKey, passPhraseFailure, passPhraseSource, pemToPrivateKey, privateKeyInput,
+  loadPrivateKey, loadPublicKey, passPhraseFailure, passPhraseSource,
   privateKeyIsConsistent, writtenPrivateKey,
 } from './OpenSslKeys';
 import {
@@ -571,76 +571,3 @@ export function runEcparam(host: OpenSslHost, argv: readonly string[]): OpenSslR
     content, messages.join('\n'),
   );
 }
-
-export const PKCS8_TABLE: OptionTable = {
-  prog: 'pkcs8',
-  entries: [
-    section('General'), HELP_OPTION, ENGINE_OPTION,
-    option('v1', 's', 'Use PKCS#5 v1.5 and cipher'),
-    option('v2', 's', 'Use PKCS#5 v2.0 and cipher'),
-    option('v2prf', 's', 'Set the PRF algorithm to use with PKCS#5 v2.0'),
-    section('Input'),
-    option('in', '<', 'Input file'),
-    option('inform', 'F', 'Input format (DER or PEM)'),
-    option('passin', 's', 'Input file pass phrase source'),
-    option('nocrypt', '-', 'Use or expect unencrypted private key'),
-    section('Output'),
-    option('out', '>', 'Output file'),
-    option('outform', 'F', 'Output format (DER or PEM)'),
-    option('topk8', '-', 'Output PKCS8 file'),
-    option('passout', 's', 'Output file pass phrase source'),
-    option('traditional', '-', 'use traditional format private key'),
-    option('iter', 'p', 'Specify the iteration count'),
-    option('noiter', '-', 'Use 1 as iteration count'),
-    section('Scrypt'),
-    option('scrypt', '-', 'Use scrypt algorithm'),
-    option('scrypt_N', 's', 'Set scrypt N parameter'),
-    option('scrypt_r', 's', 'Set scrypt r parameter'),
-    option('scrypt_p', 's', 'Set scrypt p parameter'),
-    ...RANDOM_OPTIONS, ...PROVIDER_OPTIONS,
-  ],
-};
-
-const PKCS8_UNIMPLEMENTED = ['v1', 'v2prf', 'iter', 'noiter', 'scrypt', 'scrypt_N', 'scrypt_r', 'scrypt_p'];
-
-function decodePkcs8(host: OpenSslHost, text: string, line: CommandLine, passPhrase: string | null): PkiPrivateKey | OpenSslResult {
-  const pem = privateKeyInput(text);
-  if (line.has('nocrypt')) {
-    const key = isDerText(text) || pem.includes('-----BEGIN PRIVATE KEY-----') ? pemToPrivateKey(pem) : null;
-    return key ?? fail(withErrors(host, 'Error decrypting key', [noStartLine('PRIVATE KEY')]));
-  }
-  if (!isEncryptedPrivateKeyPem(pem)) return fail(withErrors(host, 'Error reading key', [noStartLine('ENCRYPTED PRIVATE KEY')]));
-  if (passPhrase === null) return fail("Enter Password:\nCan't read Password");
-  return pemToEncryptedPrivateKey(pem, passPhrase) ?? fail(withErrors(host, 'Error decrypting key', [BAD_DECRYPT, PKCS12_CIPHERFINAL]));
-}
-
-export function runPkcs8(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
-  const parsed = parseCommandLine(PKCS8_TABLE, argv);
-  if (parsed.ok === false) return parsed.result;
-  const { line } = parsed;
-  if (line.rest.length > 0) return line.usageError();
-  const unimplemented = line.lastOf(PKCS8_UNIMPLEMENTED);
-  if (unimplemented !== undefined) return notImplemented(`pkcs8 -${unimplemented}`);
-  const cipher = chosenCipher(host, line, true, line.value('v2') ?? null);
-  if (cipher.ok === false) return cipher.result;
-  const pass = passPhrases(host, line.value('passin'), line.value('passout'), 'Error getting passwords');
-  if (pass.ok === false) return pass.result;
-  const input = readInputText(host, line.value('in'));
-  if (input.ok === false) return fail(input.error);
-  const asDer = line.wantsDer();
-  const target = { path: line.value('out'), mode: asDer ? 'binary' as const : 'text' as const, ownerOnly: line.prog };
-  if (line.has('topk8')) {
-    const key = loadPrivateKey(host, line.value('in'), pass.input, 'key');
-    if (key.ok === false) return fail(key.error);
-    if (line.has('nocrypt')) {
-      return finishWith(host, target, keyContent(host, key.value, { cipher: null, passPhrase: null, traditional: false, der: asDer }));
-    }
-    if (pass.output === null) return fail('Enter Encryption Password:');
-    const pem = writtenPrivateKey(host, key.value, { cipher: cipher.cipher ?? 'aes-256-cbc', passPhrase: pass.output, traditional: false });
-    return finishWith(host, target, asDer ? derFromPem(pem) ?? '' : pem);
-  }
-  const key = decodePkcs8(host, input.value, line, pass.input);
-  if ('exitCode' in key) return key;
-  return finishWith(host, target, keyContent(host, key, { cipher: null, passPhrase: null, traditional: line.has('traditional') || asDer, der: asDer }));
-}
-

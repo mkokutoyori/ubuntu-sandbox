@@ -4,7 +4,7 @@ import { signatureToDer } from '@/network/pki/der/X509Der';
 import {
   canSign, pssAlgorithmName, signatureAlgorithmExists, signatureAlgorithmOf, signatureScheme, type PkiSignatureAlgorithm, type SignatureDigest,
 } from '@/network/pki/signatureAlgorithms';
-import { findDigest, legacyDigestErrors, type OpenSslDigest } from './OpenSslDigests';
+import { findDigest, unavailableDigestErrors, type OpenSslDigest } from './OpenSslDigests';
 import { controlNotSupported, digestNotAllowed, fetchUnsupported, rsaError, SIGNATURE_KEYTYPE_UNSUPPORTED, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import type { OpenSslHost } from './OpenSslHost';
 import { loaded, refused, type Loaded } from './OpenSslIo';
@@ -36,7 +36,7 @@ function unknownDigest(host: OpenSslHost, key: PkiPrivateKey, name: string): Loa
   const setup = (code: number, reason: string, line: number, data: string): QueuedError => (key.algorithm === 'rsa'
     ? signatureProviderError(code, 'rsa_setup_md', reason, line, data)
     : { code, library: 'Provider routines', routine: 'ecdsa_setup_md', reason, file: '../providers/implementations/signature/ecdsa_sig.c', line: 236, data });
-  if (legacyDigestErrors(name) === null) return refused(withErrors(host, '', [fetchUnsupported(`${name} : 0`, '<null>'), SIGNATURE_INITIALIZATION]));
+  if (unavailableDigestErrors(name) === null) return refused(withErrors(host, '', [fetchUnsupported(`${name} : 0`, '<null>'), SIGNATURE_INITIALIZATION]));
   return refused(withErrors(host, '', [
     fetchUnsupported(LEGACY_IDENTIFIERS[name] ?? `${name} : 0`, '<null>'),
     setup(0x1c80007a, 'invalid digest', 302, `${name} could not be fetched`),
