@@ -324,7 +324,8 @@ import type { GpoSettings } from './windows/server/ad/AdTypes';
 import { normalisedPolicyKey } from './windows/server/ad/AdTypes';
 import { cmdNltest, cmdDcdiag, cmdKlist } from './windows/WinDomainDiag';
 import { discoverDc, readClientSiteName } from './windows/domain/DcHostnameDiscovery';
-import { listDomainControllers, readDomainAccount } from './windows/domain/MemberDirectoryQueries';
+import { directoryOfController, type DomainDirectory } from './windows/domain/DomainAccountQueries';
+import { listDomainControllers, openMemberDirectory, readDomainAccount } from './windows/domain/MemberDirectoryQueries';
 import { locateDomainController, type DnsRecordLookup } from './windows/domain/DcLocator';
 import { cmdRepadmin, type RepadminContext } from './windows/WinRepadmin';
 import { cmdDnscmd } from './windows/WinDnscmd';
@@ -3044,7 +3045,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         if (cause === 'bad-password') ownDirectory.recordBadPasswordAttempt(sam);
         return { ok: false, sam, groups: [], authoritative: true, cause };
       }
-      ownDirectory.resetBadPasswordCount(sam);
+      ownDirectory.recordSuccessfulLogon(sam);
       return { ok: true, sam, groups: ownDirectory.groupsForUser(sam).map(g => g.name), authoritative: true };
     }
     if (!this.domainMembership) return null;
@@ -6698,9 +6699,19 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private netUserContext(): NetUserContext {
     return {
       hostname: this.hostname, userManager: this.userMgr, directoryStore: this.getDirectoryStore(), timezone: this.identity.timezone,
+      now: () => this.simulatedDate(),
+      domainName: () => this.domainMembership?.dnsName ?? 'WORKGROUP',
+      openDomainDirectory: () => this.openDomainDirectory(),
       promptedPassword: () => this.takeNetUserPassword(),
       enumerated: (kind, target) => this.announceGroupEnumeration(kind, target, 'C:\\Windows\\System32\\net1.exe'),
     };
+  }
+
+  private openDomainDirectory(): DomainDirectory | null {
+    const store = this.getDirectoryStore();
+    if (store !== null) return directoryOfController(store, this.getHostname());
+    if (this.domainMembership === null) return null;
+    return openMemberDirectory(this.getTcpStack(), { computerName: this.getHostname(), membership: this.domainMembership });
   }
 
   announceGroupEnumeration(kind: 'user-groups' | 'group-members', target: string, processName: string): void {
@@ -7700,6 +7711,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         site: store.siteForDc(this.getHostname()),
       }),
       clientSite: () => store.siteForIp(socket.remoteIp),
+      constructedAttributes: (entry, wanted) => store.constructedAttributes(entry, wanted),
       attributeAccess: (subject, dn, attribute, access) => new LapsDirectory(store).accessResult(subject, dn, attribute, access),
     }).register(socket);
   }

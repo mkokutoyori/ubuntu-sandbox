@@ -62,7 +62,7 @@ export function snapshotAsDelta(snapshot: DirectorySnapshot): DirectoryDelta {
 
 const VOLATILE_ATTRIBUTES = new Set([
   'objectguid', 'whencreated', 'whenchanged', 'usncreated', 'usnchanged', 'pwdlastset',
-  'lastlogon', 'lastlogontimestamp', 'badpasswordtime', 'logoncount',
+  'badpasswordtime', 'logoncount',
 ]);
 
 const sameKey = (dn: string): string => dn.toLowerCase();

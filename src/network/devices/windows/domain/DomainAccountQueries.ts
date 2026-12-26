@@ -1,9 +1,8 @@
 import type { DirectoryStore } from '../server/ad/DirectoryStore';
 import type { LdapFilter } from '../server/ad/ldap/LdapFilter';
 import { formatDN, leafValue, parseDN } from '../server/ad/ldap/LdapDN';
-import { accountExpiresDate, USER_ACCOUNT_CONTROL } from '../server/ad/adUser';
+import { accountExpiresDate, fileTimeInstant, USER_ACCOUNT_CONTROL } from '../server/ad/adUser';
 import { groupTypeParts } from '../server/ad/adGroup';
-import { fromFileTime } from '../fileTime';
 
 export interface DirectoryRecord {
   readonly dn: string;
@@ -129,14 +128,10 @@ export function readDomainUser(directory: DomainDirectory, sam: string): DomainU
     scriptPath: valueOf(user, 'scriptPath'),
     profilePath: valueOf(user, 'profilePath'),
     homeDirectory: valueOf(user, 'homeDirectory'),
-    lastLogon: logonInstant(valueOf(user, 'lastLogon')),
+    lastLogon: fileTimeInstant(valueOf(user, 'lastLogon')),
     localGroups: names(true),
     globalGroups: names(false),
   };
-}
-
-export function logonInstant(raw: string): Date | null {
-  return raw === '' || raw === '0' ? null : fromFileTime(BigInt(raw));
 }
 
 function scopeOf(group: DirectoryRecord): string {

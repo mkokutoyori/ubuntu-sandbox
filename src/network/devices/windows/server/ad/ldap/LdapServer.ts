@@ -74,6 +74,7 @@ export interface LdapServerContext {
   /** This DC's own name and site, published in the rootDSE as `dnsHostName`/`serverName` — how a client learns WHICH DC answered it. */
   serverIdentity?: () => { hostname: string; dnsName: string; site: string | null };
   clientSite?: () => string | null;
+  constructedAttributes?: (entry: DirectoryEntry, wanted: readonly string[]) => PartialAttribute[];
   attributeAccess?: (subject: string, dn: DistinguishedName, attribute: string, access: 'read' | 'write') => number;
 }
 
@@ -253,8 +254,8 @@ export class LdapServerHandler {
     return this.ctx.attributeAccess?.(this.subject, dn, attribute, access) ?? LdapResultCode.success;
   }
 
-  private readableAttributes(entry: DirectoryEntry): PartialAttribute[] {
-    return entryToAttributes(this.ctx.tree, entry)
+  private readableAttributes(entry: DirectoryEntry, wanted: readonly string[] = []): PartialAttribute[] {
+    return [...entryToAttributes(this.ctx.tree, entry), ...(this.ctx.constructedAttributes?.(entry, wanted) ?? [])]
       .filter(attribute => this.accessResult(entry.dn, attribute.type, 'read') === LdapResultCode.success);
   }
 
@@ -393,7 +394,7 @@ export class LdapServerHandler {
           this.reply(socket, msg.messageID, {
             kind: 'searchResultEntry',
             objectName: formatDN(entry.dn),
-            attributes: selectAttributes(this.readableAttributes(entry), op.attributes, op.typesOnly).map(attributeToWire),
+            attributes: selectAttributes(this.readableAttributes(entry, op.attributes), op.attributes, op.typesOnly).map(attributeToWire),
           });
         }
         if (paged.responseControls) responseControls.push(...paged.responseControls);

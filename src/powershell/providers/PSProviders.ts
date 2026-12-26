@@ -306,6 +306,7 @@ export interface AdUserInfo {
   accountExpirationDate: Date | null;
   cannotChangePassword: boolean;
   changePasswordAtLogon: boolean;
+  lastLogonDate: Date | null;
   /** Roaming profile (`ProfilePath`), redirected home folder (`HomeDirectory`/`HomeDrive`) — real LDAP `profilePath`/`homeDirectory`/`homeDrive` attributes, PRD AD roaming-profiles gap. */
   profilePath: string; homeDirectory: string; homeDrive: string;
 }
@@ -341,6 +342,7 @@ export interface AdGroupInfo {
 }
 export interface AdComputerInfo {
   sid?: string; guid?: string;
+  lastLogonDate?: Date | null;
   name: string; dn: string; enabled: boolean; servicePrincipalNames: string[];
   sam?: string;
   /** The site this DC is (explicitly or IP-derived) assigned to — undefined for a plain (non-DC) computer object. */
