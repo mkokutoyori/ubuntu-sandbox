@@ -11,6 +11,7 @@
  * already be a promoted domain controller.
  */
 
+import { boundBoolean } from '@/powershell/cmdlets/cimCommon';
 import { AMBIGUOUS_PARAMETER_SET } from '../cimCommon';
 import { machineDate, parseDateTime } from '@/powershell/runtime/dotnetDateTime';
 
@@ -385,15 +386,8 @@ function ouAttributesFrom(ctx: CmdletContext): Record<string, string> {
   return attributes;
 }
 
-function booleanArg(ctx: CmdletContext, key: string): boolean | undefined {
-  const raw = ctx.named[key];
-  if (raw === undefined) return undefined;
-  if (typeof raw === 'boolean') return raw;
-  const text = psValueToString(raw).trim().toLowerCase();
-  if (text === '1' || text === 'true' || text === '$true') return true;
-  if (text === '0' || text === 'false' || text === '$false') return false;
-  return undefined;
-}
+const USER_BOOLEAN_PARAMETERS = [...USER_FLAG_PARAMETERS, 'ChangePasswordAtLogon', 'CannotChangePassword'];
+const OU_BOOLEAN_PARAMETERS = ['ProtectedFromAccidentalDeletion'];
 
 function restartAfterPromotion(ctx: CmdletContext): void {
   if (promotionRestartsComputer(ctx.named['norebootoncompletion'] === true)) ctx.providers.power?.request('restart');
@@ -573,7 +567,7 @@ function userAttributesFrom(ctx: CmdletContext): Record<string, string> {
 function userFlagsFrom(ctx: CmdletContext): Record<string, boolean> {
   const flags: Record<string, boolean> = {};
   for (const spec of USER_FLAGS) {
-    const given = booleanArg(ctx, spec.parameter.toLowerCase());
+    const given = boundBoolean(ctx.named[spec.parameter.toLowerCase()]);
     if (given !== undefined) flags[spec.parameter] = given;
   }
   return flags;
@@ -588,6 +582,7 @@ export class NewADUserCmdlet implements ICmdlet {
     'AccountExpirationDate', 'ChangePasswordAtLogon', 'CannotChangePassword', 'ServicePrincipalNames',
     'PassThru', 'Credential', 'WhatIf', 'Confirm',
     ...USER_PROPERTY_PARAMETERS, ...USER_FLAG_PARAMETERS] as const;
+  readonly booleanParameters = USER_BOOLEAN_PARAMETERS;
   readonly parameterValues = { Path: 'path' } as const;
 
   execute(ctx: CmdletContext): PSValue {
@@ -612,12 +607,12 @@ export class NewADUserCmdlet implements ICmdlet {
       fullName: attributes['displayName'] ?? (name || undefined),
       commonName: name || undefined,
       path: ctx.named['path'] !== undefined ? psValueToString(ctx.named['path']) : undefined,
-      enabled: booleanArg(ctx, 'enabled') ?? false,
+      enabled: boundBoolean(ctx.named['enabled']) ?? false,
       attributes, flags,
       spns: stringListArg(ctx, 'serviceprincipalnames'),
       accountExpires: expiry,
-      changePasswordAtLogon: booleanArg(ctx, 'changepasswordatlogon') ?? false,
-      cannotChangePassword: booleanArg(ctx, 'cannotchangepassword') ?? false,
+      changePasswordAtLogon: boundBoolean(ctx.named['changepasswordatlogon']) ?? false,
+      cannotChangePassword: boundBoolean(ctx.named['cannotchangepassword']) ?? false,
       actingSam: ctx.named['credential'] !== undefined ? subjectUserOf(ctx) : undefined,
     });
     if (!res.ok) { ctx.emitError(`New-ADUser : ${res.message}`); return null; }
@@ -684,6 +679,7 @@ export class SetADUserCmdlet implements ICmdlet {
   readonly parameters = ['Identity', 'Enabled', 'DisplayName', 'AccountPassword', 'Department', 'Title', 'Add', 'Remove', 'Credential', 'ProfilePath', 'HomeDirectory', 'HomeDrive', 'SamAccountName',
     'AccountExpirationDate', 'ChangePasswordAtLogon', 'CannotChangePassword',
     ...USER_PROPERTY_PARAMETERS.filter(parameter => !SET_USER_DEDICATED.has(parameter)), ...USER_FLAG_PARAMETERS.filter(parameter => parameter !== 'Enabled')] as const;
+  readonly booleanParameters = USER_BOOLEAN_PARAMETERS;
 
   execute(ctx: CmdletContext): PSValue {
     const ad = requireAd(ctx, 'Set-ADUser');
@@ -695,8 +691,8 @@ export class SetADUserCmdlet implements ICmdlet {
     const { Enabled: _enabled, ...flags } = userFlagsFrom(ctx);
     if (Object.keys(flags).length > 0) opts.flags = flags;
     if (ctx.named['accountexpirationdate'] !== undefined) opts.accountExpires = accountExpiresValue(dateTimeIn(ctx, 'accountexpirationdate'));
-    if (ctx.named['changepasswordatlogon'] !== undefined) opts.changePasswordAtLogon = booleanArg(ctx, 'changepasswordatlogon');
-    if (ctx.named['cannotchangepassword'] !== undefined) opts.cannotChangePassword = booleanArg(ctx, 'cannotchangepassword');
+    if (ctx.named['changepasswordatlogon'] !== undefined) opts.changePasswordAtLogon = boundBoolean(ctx.named['changepasswordatlogon']);
+    if (ctx.named['cannotchangepassword'] !== undefined) opts.cannotChangePassword = boundBoolean(ctx.named['cannotchangepassword']);
     if (ctx.named['enabled'] !== undefined) opts.enabled = ctx.named['enabled'] === true;
     if (ctx.named['displayname'] !== undefined) opts.fullName = psValueToString(ctx.named['displayname']);
     if (ctx.named['department'] !== undefined) opts.department = psValueToString(ctx.named['department']);
@@ -889,6 +885,7 @@ export class SetADAccountControlCmdlet implements ICmdlet {
     ...ACCOUNT_CONTROL_FLAGS.map(flag => flag.parameter), 'CannotChangePassword',
     'HomedirRequired', 'MNSLogonAccount', 'TrustedToAuthForDelegation', 'UseDESKeyOnly',
     'Credential', 'Server', 'AuthType', 'PassThru', 'WhatIf', 'Confirm'] as const;
+  readonly booleanParameters = [...ACCOUNT_CONTROL_FLAGS.map(flag => flag.parameter), 'CannotChangePassword'];
 
   execute(ctx: CmdletContext): PSValue {
     const ad = requireAd(ctx, 'Set-ADAccountControl');
@@ -905,10 +902,10 @@ export class SetADAccountControlCmdlet implements ICmdlet {
     }
     const flags: Record<string, boolean> = {};
     for (const spec of ACCOUNT_CONTROL_FLAGS) {
-      const given = booleanArg(ctx, spec.parameter.toLowerCase());
+      const given = boundBoolean(ctx.named[spec.parameter.toLowerCase()]);
       if (given !== undefined) flags[spec.parameter] = given;
     }
-    const cannotChangePassword = booleanArg(ctx, 'cannotchangepassword');
+    const cannotChangePassword = boundBoolean(ctx.named['cannotchangepassword']);
     const results: PSValue[] = [];
     for (const identity of identities) {
       if (ctx.named['whatif'] === true) {
@@ -1770,6 +1767,7 @@ export class NewADOrganizationalUnitCmdlet implements ICmdlet {
   readonly aliases = [] as const;
   readonly parameters = ['Name', 'Path', 'Instance', 'OtherAttributes', 'ProtectedFromAccidentalDeletion',
     'PassThru', 'Credential', 'Server', 'AuthType', 'WhatIf', 'Confirm', ...OU_PROPERTY_PARAMETERS] as const;
+  readonly booleanParameters = OU_BOOLEAN_PARAMETERS;
   readonly parameterValues = { Path: 'path' } as const;
 
   execute(ctx: CmdletContext): PSValue {
@@ -1777,7 +1775,7 @@ export class NewADOrganizationalUnitCmdlet implements ICmdlet {
     const name = psValueToString(ctx.named['name'] ?? ctx.positional[0] ?? '');
     if (!name) { ctx.emitError('New-ADOrganizationalUnit : Cannot process command because of one or more missing mandatory parameters: Name.'); return null; }
     const path = ctx.named['path'] !== undefined ? psValueToString(ctx.named['path']) : undefined;
-    const protectedFlag = booleanArg(ctx, 'protectedfromaccidentaldeletion') ?? true;
+    const protectedFlag = boundBoolean(ctx.named['protectedfromaccidentaldeletion']) ?? true;
     if (ctx.named['whatif'] === true) {
       ctx.emit(`What if: Performing the operation "New" on target "OU=${name}${path ? `,${path}` : ''}".`);
       return null;
@@ -1798,6 +1796,7 @@ export class SetADOrganizationalUnitCmdlet implements ICmdlet {
   readonly aliases = [] as const;
   readonly parameters = ['Identity', 'ProtectedFromAccidentalDeletion', 'PassThru', 'Credential',
     'Server', 'AuthType', 'WhatIf', 'Confirm', ...OU_PROPERTY_PARAMETERS] as const;
+  readonly booleanParameters = OU_BOOLEAN_PARAMETERS;
 
   execute(ctx: CmdletContext): PSValue {
     const ad = requireAd(ctx, 'Set-ADOrganizationalUnit');
@@ -1807,7 +1806,7 @@ export class SetADOrganizationalUnitCmdlet implements ICmdlet {
       ctx.emit(`What if: Performing the operation "Set" on target "${identity}".`);
       return null;
     }
-    const res = ad.setOrganizationalUnit(identity, ouAttributesFrom(ctx), booleanArg(ctx, 'protectedfromaccidentaldeletion'), remoteTargetOf(ctx));
+    const res = ad.setOrganizationalUnit(identity, ouAttributesFrom(ctx), boundBoolean(ctx.named['protectedfromaccidentaldeletion']), remoteTargetOf(ctx));
     if (!res.ok) { ctx.emitError(`Set-ADOrganizationalUnit : ${res.message}`); return null; }
     if (ctx.named['passthru'] !== true) return null;
     const ou = ad.getOrganizationalUnit(identity);

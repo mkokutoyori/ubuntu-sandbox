@@ -16,15 +16,12 @@ export class WriteOutputCmdlet implements ICmdlet {
   readonly name = 'write-output';
   readonly aliases = ['echo'] as const;
   readonly parameters = ['InputObject', 'NoEnumerate'] as const;
+  readonly switchParameters = ['NoEnumerate'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     // Write-Output emits ONE item per positional arg (matches real PS).
     // `echo hello world` writes two lines: "hello" then "world".
     // Falls back to the pipeline input when there are no explicit args.
-    if (ctx.named['noenumerate'] !== undefined && ctx.named['noenumerate'] !== false) {
-      ctx.emitError('Write-Output : -NoEnumerate cannot be honoured here — every stage of this pipeline enumerates a collection, so a collection cannot be passed down as a single object.');
-      return null;
-    }
     const given = ctx.named['inputobject'];
     const explicit: PSValue[] = ctx.positional.length > 0
       ? ctx.positional
@@ -43,6 +40,10 @@ export class WriteOutputCmdlet implements ICmdlet {
       else flat.push(item);
     }
     for (const item of flat) ctx.emit(psValueToString(item));
+    if (explicit.length > 0 && ctx.named['noenumerate'] === true) {
+      const written = explicit.length === 1 ? explicit[0] : explicit;
+      return Array.isArray(written) ? [written] as PSValue : written;
+    }
     return flat.length === 1 ? flat[0] : (flat as PSValue);
   }
 }

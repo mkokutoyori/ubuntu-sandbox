@@ -41,7 +41,7 @@ export interface WindowsUser {
   password: string;
   passwordRequired: boolean;
   userMayChangePassword: boolean;
-  passwordLastSet: Date;
+  passwordLastSet: Date | null;
   lastLogon: Date | null;
   builtIn: boolean;
   /** Previous passwords, most-recent-first — checked against /uniquepw. */
@@ -306,7 +306,7 @@ export class WindowsUserManager {
       name: 'Guest', fullName: '', description: 'Built-in account for guest access to the computer/domain',
       sid: WELL_KNOWN_ACCOUNT_SIDS.guest, enabled: false, password: '',
       passwordRequired: false, userMayChangePassword: false,
-      passwordLastSet: this.nowDate(), lastLogon: null, builtIn: true,
+      passwordLastSet: null, lastLogon: null, builtIn: true,
       passwordHistory: [], failedLogonCount: 0, lockedUntil: null, accountExpires: null,
     });
 
@@ -314,7 +314,7 @@ export class WindowsUserManager {
       name: 'DefaultAccount', fullName: '', description: 'A user account managed by the system.',
       sid: WELL_KNOWN_ACCOUNT_SIDS.defaultaccount, enabled: false, password: '',
       passwordRequired: false, userMayChangePassword: false,
-      passwordLastSet: this.nowDate(), lastLogon: null, builtIn: true,
+      passwordLastSet: null, lastLogon: null, builtIn: true,
       passwordHistory: [], failedLogonCount: 0, lockedUntil: null, accountExpires: null,
     });
 
@@ -677,7 +677,7 @@ export class WindowsUserManager {
       return 'The specified network password is not correct.';
     }
     if (!user.userMayChangePassword) return 'The password of this user cannot be changed.';
-    const changeableAt = user.passwordLastSet.getTime() + (this.policy?.snapshot().minPasswordAge ?? 0) * 86_400_000;
+    const changeableAt = (user.passwordLastSet?.getTime() ?? 0) + (this.policy?.snapshot().minPasswordAge ?? 0) * 86_400_000;
     if (changeableAt > this.nowMs()) return 'The password of this user is too recent to change.';
     const failure = this.storePassword(user, newPassword);
     if (failure) return failure;
@@ -906,7 +906,7 @@ export class WindowsUserManager {
     const user = this.users.get(name.toLowerCase());
     if (!user || user.passwordNeverExpires === true) return null;
     const maxAge = this.policy?.snapshot().maxPasswordAge ?? -1;
-    if (maxAge < 0) return null;
+    if (maxAge < 0 || user.passwordLastSet === null) return null;
     return user.passwordLastSet.getTime() + maxAge * 86_400_000;
   }
 

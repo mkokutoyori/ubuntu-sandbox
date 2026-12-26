@@ -90,6 +90,8 @@ export interface ICmdlet {
 
   readonly switchParameters?: readonly string[];
 
+  readonly booleanParameters?: readonly string[];
+
   readonly supportsShouldProcess?: true;
 
   whatIfTarget?(ctx: CmdletContext): string;
