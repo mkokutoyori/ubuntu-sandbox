@@ -119,6 +119,7 @@ import { SodEvaluator } from './security/audit/SodEvaluator';
 import { DormantAccountAnalyzer } from './security/audit/DormantAccountAnalyzer';
 import { FraudScenarioSimulator } from './security/audit/FraudScenarioSimulator';
 import { builtinPackageRegistry } from './packages';
+import type { PackageOutputAssignment } from './packages/PackageRegistry';
 import { runDataPumpJob } from './datapump/DataPumpJob';
 import { UtlFileEngine } from './UtlFileEngine';
 import { UtlNetworkEngine, type ServerNetwork } from './network/UtlNetworkEngine';
@@ -443,6 +444,7 @@ export class OracleDatabase implements SqlCommandHost {
     return {
       awr: this.instance.awrManager,
       resourceManager: this.instance.resourceManager,
+      consumerGroups: this.consumerGroupSwitcher,
       statistics: this.instance.statistics,
       scheduler: this.scheduler,
       storage: this.storage,
@@ -2460,8 +2462,8 @@ export class OracleDatabase implements SqlCommandHost {
       withRightsOf: <T>(owner: string, run: () => T): T => executor.withDefinerRights(owner, run),
       packageSubtype: (name: string) => this.packageSubtype(ctx.currentSchema ?? 'SYS', name),
       resolvePackage: (name: string) => this.resolvePackageHandle(executor, name),
-      callBuiltin: (name: string, argumentsText: string, callingUnit: string | null) =>
-        this.routeBuiltinPackageCall(executor, argumentsText ? `${name}(${argumentsText})` : `${name}`, output, callingUnit),
+      callBuiltin: (name: string, argumentsText: string, callingUnit: string | null, assignOutput: PackageOutputAssignment) =>
+        this.routeBuiltinPackageCall(executor, argumentsText ? `${name}(${argumentsText})` : `${name}`, output, callingUnit, assignOutput),
       utlFile: this.utlFileOf(executor),
       utlNetwork: executor.utlNetwork,
       schedulerCalendar: {
@@ -2901,13 +2903,13 @@ export class OracleDatabase implements SqlCommandHost {
     return owner.toUpperCase() === (mandatorilyAuditedPackageOwner(packageName) ?? 'SYS') ? call.slice(owner.length + 1) : call;
   }
 
-  private routeBuiltinPackageCall(executor: OracleExecutor, writtenCall: string, output: DbmsOutputBuffer, callingUnit: string | null): boolean {
+  private routeBuiltinPackageCall(executor: OracleExecutor, writtenCall: string, output: DbmsOutputBuffer, callingUnit: string | null, assignOutput: PackageOutputAssignment): boolean {
     const call = this.withoutPackageOwner(writtenCall);
     const upper = call.toUpperCase();
     const noVars = new Map<string, { type: string; value: import('../engine/storage/BaseStorage').CellValue }>();
     const packageName = /^([A-Z_][A-Z0-9_$#]*)\./.exec(upper)?.[1];
     if (packageName !== undefined && builtinPackageRegistry.hasPackage(packageName)) {
-      this.invokeBuiltinPackage(executor, call, noVars, output, callingUnit);
+      this.invokeBuiltinPackage(executor, call, noVars, output, callingUnit, assignOutput);
       return true;
     }
     if (upper.startsWith('DBMS_MACADM.')) { this.executeDbmsMacadmCall(call); return true; }
@@ -4143,6 +4145,7 @@ export class OracleDatabase implements SqlCommandHost {
     _variables: Map<string, { type: string; value: import('../engine/storage/BaseStorage').CellValue }>,
     output: DbmsOutputBuffer,
     callingUnit: string | null,
+    assignOutput: PackageOutputAssignment,
   ): void {
     const m = call.match(/^([A-Z_][A-Z0-9_]*\.[A-Z_][A-Z0-9_]*)\s*(?:\(([\s\S]*)\))?/i);
     if (!m) return;
@@ -4156,7 +4159,10 @@ export class OracleDatabase implements SqlCommandHost {
       this.splitTopLevelArgs(argString), routine.parameters, fullName.split('.')[1]).map(a => this.unquoteLiteral(this.evaluatedPackageArgument(executor, a)));
     const session = executor.getContext().session as import('./security/OracleSession').OracleSession | undefined;
     if (!session) return;
-    const result = routine.invoke(args, { session, rawCall: call, services: { ...this.packageServices(), commit: () => executor.commitTransaction() }, callingUnit });
+    const result = routine.invoke(args, { session, rawCall: call, services: {
+      ...this.packageServices(), commit: () => executor.commitTransaction(),
+      alterSystem: assignment => { this.executeSql(executor, `ALTER SYSTEM SET ${assignment}`); },
+    }, callingUnit, assignOutput });
     if (result !== null) output.putLine(result);
   }
 

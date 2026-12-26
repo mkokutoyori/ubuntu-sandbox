@@ -1,6 +1,6 @@
 import { declaredNoneditionable } from './views/dba_source';
 import { recycledTablesOf, type RecycledTable } from './metadata/RecycledTable';
-import { FIRST_CREATED_USER_ID_19C, RESERVED_USER_IDS_FROM, ADMINISTRATIVE_ACCOUNT_GRANTS_19C, MAINTAINED_ACCOUNTS_19C, MAINTAINED_ACCOUNTS_CREATED_19C, MAINTAINED_USER_IDS_19C } from './security/maintainedAccounts19c';
+import { FIRST_CREATED_USER_ID_19C, RESERVED_USER_IDS_FROM, MAINTAINED_ACCOUNT_GRANTS_19C, MAINTAINED_ACCOUNTS_19C, MAINTAINED_ACCOUNTS_CREATED_19C, MAINTAINED_USER_IDS_19C } from './security/maintainedAccounts19c';
 import { captureFields } from './triggers/memento';
 import type { SystemTrigger } from './triggers/SystemTrigger';
 import type { OsAuditProcess } from './security/audit/OsAuditTrail';
@@ -672,9 +672,9 @@ export class OracleCatalog extends BaseCatalog {
       for (const [role, adminOption] of BUILTIN_ACCOUNT_ROLES[account]) this.grantRole(account, role, adminOption);
     }
 
-    for (const [account, grants] of Object.entries(ADMINISTRATIVE_ACCOUNT_GRANTS_19C)) {
+    for (const [account, grants] of Object.entries(MAINTAINED_ACCOUNT_GRANTS_19C)) {
       for (const [privilege, adminOption] of grants.privileges) this.grantSystemPrivilege(account, privilege, adminOption);
-      for (const role of grants.roles) this.grantRole(account, role, false);
+      for (const [role, adminOption] of grants.roles) this.grantRole(account, role, adminOption);
     }
 
     // HR, SCOTT, and FCUBSLIVE get basic privileges

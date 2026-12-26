@@ -1,5 +1,5 @@
 {
- "reference": "Oracle Database Free 23.26.4, PDB FREEPDB1",
+ "reference": "Oracle Database Free 23.26.4, PDB FREEPDB1 ; rows of #1 and #2 measured again on 19.3 (DEFAULT_CONSUMER_GROUP is granted with GRANT_OPTION, EM_EXPRESS_ALL exists)",
  "corpus": [
   {
    "id": 1,
@@ -71,7 +71,7 @@
     [
      "PUBLIC",
      "DEFAULT_CONSUMER_GROUP",
-     "NO",
+     "YES",
      "YES"
     ],
     [
@@ -104,6 +104,11 @@
     ],
     [
      "DBA",
+     "ADMINISTER RESOURCE MANAGER",
+     "NO"
+    ],
+    [
+     "EM_EXPRESS_ALL",
      "ADMINISTER RESOURCE MANAGER",
      "NO"
     ],

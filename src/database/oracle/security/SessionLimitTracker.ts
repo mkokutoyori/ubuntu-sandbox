@@ -61,6 +61,7 @@ export interface ActiveSessionInfo {
   resourceConsumerGroup: string;
   resourceMappingAttribute: string | null;
   mappedConsumerGroup: string | null;
+  explicitConsumerGroup: string | null;
 }
 
 export class SessionLimitTracker {
@@ -114,6 +115,7 @@ export class SessionLimitTracker {
       resourceConsumerGroup: 'DEFAULT_CONSUMER_GROUP',
       resourceMappingAttribute: null,
       mappedConsumerGroup: null,
+      explicitConsumerGroup: null,
     };
     this.sessions.set(sessionId, info);
     return info;

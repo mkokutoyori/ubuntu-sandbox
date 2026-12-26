@@ -302,6 +302,7 @@ export class UserAdminExecutor {
     for (const sid of killedSids) this.deps.instance.releaseServerProcess(sid);
     catalog.dropUser(username);
     this.deps.instance.networkAcls.removePrincipal(username);
+    this.deps.instance.resourceManager.forgetPrincipal(username);
     this.emitUserActivity(username, 'DROPPED', {});
     return emptyResult('User dropped.');
   }
@@ -374,6 +375,7 @@ export class UserAdminExecutor {
       throw new OracleError(28014, 'cannot drop administrative user or role');
     }
     catalog.dropRole(stmt.name);
+    this.deps.instance.resourceManager.forgetPrincipal(upperName);
     return emptyResult('Role dropped.');
   }
 

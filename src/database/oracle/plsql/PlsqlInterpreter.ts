@@ -1227,7 +1227,10 @@ export class PlsqlInterpreter {
       return;
     }
 
-    if (this.host.callBuiltin(up, this.bindStaticSql(rawArgs, scope).sql, this.callingUnit())) return;
+    if (this.host.callBuiltin(up, this.bindStaticSql(rawArgs, scope).sql, this.callingUnit(), (parameter, position, value) => {
+      const given = args.find(({ name: named }) => named?.toUpperCase() === parameter) ?? (args[position]?.name === null ? args[position] : undefined);
+      if (given !== undefined) this.packageCallSite(scope).assign(given, value);
+    })) return;
 
     throw new PlsqlException('USER_DEFINED', 6550, oracleError(ORACLE_ERRORS.PLS_00201, up.split('.').slice(0, 2).join('.')));
   }

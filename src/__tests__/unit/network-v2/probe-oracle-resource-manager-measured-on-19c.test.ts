@@ -144,7 +144,7 @@ describe('the pending area', () => {
       'ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1453', 'ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 175', 'ORA-06512: at line 1',
       'ORA-29371: pending area is not active',
       'ORA-06512: at "SYS.DBMS_RMIN_SYS", line 3699', 'ORA-06512: at "SYS.DBMS_RMIN_SYS", line 3809',
-      'ORA-06512: at "SYS.DBMS_RMIN_SYS", line 4451', 'ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 679', 'ORA-06512: at line 1',
+      'ORA-06512: at "SYS.DBMS_RMIN_SYS", line 4451', 'ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 674', 'ORA-06512: at line 1',
     ]);
   });
 

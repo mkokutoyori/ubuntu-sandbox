@@ -1,0 +1,445 @@
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => 'PS4', consumer_group1 => 'GA', group1_percent => 100, consumer_group2 => 'GB', group2_percent => 100, consumer_group3 => 'GC', group3_percent => 100, consumer_group4 => 'GD', group4_percent => 100, consumer_group5 => 'GE', group5_percent => 100, consumer_group6 => 'GF', group6_percent => 100); END;
+
+*
+ERROR at line 1:
+ORA-29361: value 300 for MGMT_P1 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1934
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1135
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => 'PZ', consumer_group1 => 'GA', consumer_group2 => 'GB', group2_percent => 101); END;
+
+*
+ERROR at line 1:
+ORA-29357: object PZ already exists
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 819
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1112
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 320
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1068
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 56
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 812
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 969
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => 'PZ', consumer_group1 => 'GA', consumer_group2 => 'GB', consumer_group3 => 'GC', group3_percent => 101); END;
+
+*
+ERROR at line 1:
+ORA-29357: object PZ already exists
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 819
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1112
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 320
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1068
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 56
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 812
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 969
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => 'PZ', consumer_group1 => 'GA', consumer_group2 => 'GB', consumer_group3 => 'GC', consumer_group4 => 'GD', group4_percent => 101); END;
+
+*
+ERROR at line 1:
+ORA-29357: object PZ already exists
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 819
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1112
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 320
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1068
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 56
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 812
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 969
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => 'PZ', consumer_group1 => 'GA', consumer_group2 => 'GB', consumer_group4 => 'GD'); END;
+
+*
+ERROR at line 1:
+ORA-29355: NULL or invalid CONSUMER_GROUP3 argument specified
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 962
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_simple_plan(simple_plan => 'PZ', consumer_group1 => 'GA', consumer_group3 => 'GB', consumer_group4 => 'GD'); END;
+
+*
+ERROR at line 1:
+ORA-29355: NULL or invalid CONSUMER_GROUP2 argument specified
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1175
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 962
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PLAN         GROUP_OR_SUBPL    MGMT_P1
+------------ -------------- ----------
+PS1          GA                      1
+PS1          OTHER_GROUPS            1
+PS1          SYS_GROUP               1
+PS2          GA                     30
+PS2          OTHER_GROUPS            1
+PS2          SYS_GROUP              15
+PS3          GA                     39
+PS3          OTHER_GROUPS            1
+PS3          SYS_GROUP              19
+PS4          GA                    100
+PS4          GB                     50
+PS4          GC                      0
+PS4          OTHER_GROUPS            7
+PS4          SYS_GROUP              75
+PS5          GA                     10
+PS5          OTHER_GROUPS           30
+PS5          SYS_GROUP              20
+PS6          GA                     30
+PS6          OTHER_GROUPS            1
+PS6          SYS_GROUP              15
+PS7          DEFAULT_PLAN           10
+PS7          OTHER_GROUPS            1
+PS7          SYS_GROUP               5
+PS8          GA                     10
+PS8          GB                     20
+PS8          OTHER_GROUPS            1
+PS8          SYS_GROUP              15
+PZ           GA                      0
+PZ           OTHER_GROUPS            0
+PZ           SYS_GROUP               0
+
+30 rows selected.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.create_plan_directive('PS1', 'GB', 'x', mgmt_p1 => 101); END;
+
+*
+ERROR at line 1:
+ORA-29361: value 101 for MGMT_P1 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1934
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PS1', 'GB', 'x', mgmt_p3 => -5); END;
+
+*
+ERROR at line 1:
+ORA-29361: value -5 for MGMT_P3 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 258
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1941
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PS1', 'GB', 'x', max_idle_time => -5); END;
+
+*
+ERROR at line 1:
+ORA-56732: value -5 for MAX_IDLE_TIME is outside valid range of 0 to 4294967295
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 282
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 1985
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('PS1', 'GB', 'x', switch_group => 'NOSUCH', switch_time => 5); END;
+
+*
+ERROR at line 1:
+ORA-29368: consumer group NOSUCH does not exist
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2131
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 390
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2060
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 345
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('PS1', 'GA', new_mgmt_p1 => 101); END;
+
+*
+ERROR at line 1:
+ORA-29361: value 101 for NEW_MGMT_P1 is outside valid range of 0 to 100
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 211
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 260
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2297
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.update_plan_directive('PS1', 'GA', new_switch_group => 'NOSUCH', new_switch_time => 5); END;
+
+*
+ERROR at line 1:
+ORA-29368: consumer group NOSUCH does not exist
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 390
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2602
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.update_plan_directive('INTERNAL_PLAN', 'SYS_GROUP', new_mgmt_p1 => 5); END;
+
+*
+ERROR at line 1:
+ORA-29363: plan directive INTERNAL_PLAN, SYS_GROUP is mandatory and cannot be modified or deleted
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2690
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 526
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 2255
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 461
+ORA-06512: at line 1
+
+
+
+   MGMT_P1 SWITCH_TIME SWITC
+---------- ----------- -----
+         7           5 TRUE
+
+
+PL/SQL procedure successfully completed.
+
+
+User created.
+
+
+User created.
+
+
+Role created.
+
+
+Grant succeeded.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+Grant succeeded.
+
+
+PL/SQL procedure successfully completed.
+
+
+GRANTED_GROUP            GRA INI
+------------------------ --- ---
+GA                       YES NO
+
+
+no rows selected
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager_privs.revoke_switch_consumer_group('ZCU', 'GA'); END;
+
+*
+ERROR at line 1:
+ORA-01749: you may not GRANT/REVOKE privileges to/from yourself
+ORA-06512: at "SYS.DBMS_RMIN", line 36
+ORA-06512: at "SYS.DBMS_RMIN", line 85
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER_PRIVS", line 114
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager_privs.revoke_switch_consumer_group('ZRG', 'GB'); END;
+
+*
+ERROR at line 1:
+ORA-01927: cannot REVOKE privileges you did not grant
+ORA-06512: at "SYS.DBMS_RMIN", line 36
+ORA-06512: at "SYS.DBMS_RMIN", line 85
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER_PRIVS", line 114
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_session.switch_current_consumer_group('GC', :old, false); END;
+
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+ORA-06512: at "SYS.DBMS_SESSION", line 177
+ORA-06512: at line 1
+
+
+BEGIN dbms_session.switch_current_consumer_group('GD', :old, false); END;
+
+*
+ERROR at line 1:
+ORA-29368: consumer group GD does not exist
+ORA-06512: at "SYS.DBMS_SESSION", line 177
+ORA-06512: at line 1
+
+
+BEGIN dbms_session.switch_current_consumer_group('OTHER_GROUPS', :old, false); END;
+
+*
+ERROR at line 1:
+ORA-29396: cannot switch group to OTHER_GROUPS
+ORA-06512: at "SYS.DBMS_SESSION", line 177
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_session.switch_current_consumer_group('GD', :old, true); END;
+
+*
+ERROR at line 1:
+ORA-29368: consumer group GD does not exist
+ORA-06512: at "SYS.DBMS_SESSION", line 177
+ORA-06512: at line 1
+
+
+
+OLD
+--------------------------------------------------------------------------------------------------------------------------------
+GB
+
+
+GRANTEE    GRANTED_GROUP            GRA INI
+---------- ------------------------ --- ---
+ZCU        GA                       YES NO
+ZRG        GB                       NO  NO
+
+BEGIN dbms_session.switch_current_consumer_group('GD', :old, false); END;
+
+*
+ERROR at line 1:
+ORA-29368: consumer group GD does not exist
+ORA-06512: at "SYS.DBMS_SESSION", line 177
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager_privs.grant_switch_consumer_group('', 'GA', false); END;
+
+*
+ERROR at line 1:
+ORA-29355: NULL or invalid GRANTEE_NAME argument specified
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER_PRIVS", line 81
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager_privs.grant_system_privilege('ZCU', 'administer resource manager', false); END;
+
+*
+ERROR at line 1:
+ORA-29398: invalid privilege name specified
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 79
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER_PRIVS", line 14
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER_PRIVS", line 38
+ORA-06512: at line 1
+
+
+
+GRANTEE    PRIVILEGE                      ADM
+---------- ------------------------------ ---
+ZCU        ADMINISTER RESOURCE MANAGER    NO
+ZCU        CREATE SESSION                 NO
+
+
+PL/SQL procedure successfully completed.
+
+
+User dropped.
+
+
+User dropped.
+
+
+Role dropped.
+
+
+no rows selected
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+

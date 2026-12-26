@@ -280,7 +280,7 @@ export class InstanceAdminExecutor {
       this.requireLiteralSid(stmt);
       this.requireParameterValue(stmt, parameterName, given);
       if (scope !== 'SPFILE' && this.instance.state !== 'SHUTDOWN') {
-        const refusal = this.undoTablespaceRefusal(parameterName, given) ?? this.instance.parameterChangeRefusal(parameterName, given);
+        const refusal = this.undoTablespaceRefusal(parameterName, given) ?? this.instance.parameterChangeRefusal(parameterName, given, scope);
         if (refusal !== null) throw oracleFailure(refusal);
       }
       this.requireWritableSpfile(scope);

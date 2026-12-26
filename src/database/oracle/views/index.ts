@@ -80,6 +80,7 @@ import './dba_tab_modifications';
 import './dba_tab_stat_prefs';
 import './dba_rsrc_consumer_groups';
 import './dba_rsrc_plans';
+import './rsrc_privileges';
 import './dba_rsrc_plan_directives';
 import './dba_rsrc_mapping_priority';
 import './dba_rsrc_group_mappings';
