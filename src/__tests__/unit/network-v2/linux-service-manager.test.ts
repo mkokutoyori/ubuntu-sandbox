@@ -201,10 +201,10 @@ WantedBy=multi-user.target
   });
 
   describe('server-specific defaults', () => {
-    it('server profile loads database service units', () => {
+    it('server profile loads apache2, and no unit of a package that is not installed', () => {
       const sm2 = new LinuxServiceManager(new VirtualFileSystem(), new LinuxProcessManager(), { isServer: true });
       expect(sm2.status('apache2')).not.toBeNull();
-      expect(sm2.status('mysql')).not.toBeNull();
+      expect(sm2.status('mysql')).toBeNull();
     });
 
     it('apache2 is loaded but inactive by default on server', () => {

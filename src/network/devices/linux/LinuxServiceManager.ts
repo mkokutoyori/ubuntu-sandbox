@@ -26,6 +26,7 @@ import { inspectedProcess } from './service/InspectedProcesses';
 import type { DaemonDescription, WorkerProcess } from './service/DaemonProcesses';
 import { installImageInitScripts } from './service/InitScripts';
 import { APACHE2_UNIT_FILE, DAEMON_DEFAULTS_FILES, DISTRIBUTION_UNIT_FILES, DISTRIBUTION_UNIT_LINKS, DISTRIBUTION_WANTS, NGINX_UNIT_FILE } from './service/PackagedUnitFiles';
+import { POSTGRESQL_UNIT_FILE } from './service/PostgresqlUnitFile';
 import type { IEventBus } from '@/events/EventBus';
 import type { DomainEvent } from '@/events/types';
 import { LinuxService, type UnitCheck } from './service/LinuxService';
@@ -237,6 +238,7 @@ interface DefaultUnit {
   user?: string;
   after?: string[];
   enabledByDefault: boolean;
+  installedLocally?: boolean;
   verbatim?: string;
 }
 
@@ -279,6 +281,7 @@ const BASE_UNITS: DefaultUnit[] = [
     execStart: '/usr/sbin/in.telnetd',
     after: ['network.target'],
     enabledByDefault: false,
+    installedLocally: true,
   },
   {
     // chrony (`docs/PRD-NTP-Tutoriel.md` §4). L'unite s'appelle `chrony`
@@ -457,6 +460,24 @@ const BASE_UNITS: DefaultUnit[] = [
 
 const PACKAGED_UNITS: DefaultUnit[] = [
   {
+    name: 'postgresql',
+    description: 'PostgreSQL RDBMS',
+    type: 'oneshot',
+    remainAfterExit: true,
+    execStart: '/bin/true',
+    enabledByDefault: true,
+    verbatim: POSTGRESQL_UNIT_FILE,
+  },
+  {
+    name: 'mysql',
+    description: 'MySQL Community Server',
+    type: 'notify',
+    execStart: '/usr/sbin/mysqld',
+    user: 'mysql',
+    after: ['network.target'],
+    enabledByDefault: true,
+  },
+  {
     name: 'netfilter-persistent',
     description: 'netfilter persistent configuration',
     type: 'oneshot',
@@ -626,6 +647,7 @@ const SERVER_UNITS: DefaultUnit[] = [
     user: 'root',
     after: ['network.target'],
     enabledByDefault: false,
+    installedLocally: true,
   },
   {
     name: 'otelcol',
@@ -635,6 +657,7 @@ const SERVER_UNITS: DefaultUnit[] = [
     user: 'root',
     after: ['network.target'],
     enabledByDefault: false,
+    installedLocally: true,
   },
   {
     name: 'envoy',
@@ -644,6 +667,7 @@ const SERVER_UNITS: DefaultUnit[] = [
     user: 'root',
     after: ['network.target'],
     enabledByDefault: false,
+    installedLocally: true,
   },
   {
     name: 'prometheus',
@@ -653,6 +677,7 @@ const SERVER_UNITS: DefaultUnit[] = [
     user: 'root',
     after: ['network.target'],
     enabledByDefault: false,
+    installedLocally: true,
   },
   {
     name: 'alertmanager',
@@ -662,6 +687,7 @@ const SERVER_UNITS: DefaultUnit[] = [
     user: 'root',
     after: ['network.target'],
     enabledByDefault: false,
+    installedLocally: true,
   },
   {
     name: 'nginx',
@@ -672,30 +698,12 @@ const SERVER_UNITS: DefaultUnit[] = [
     verbatim: NGINX_UNIT_FILE,
   },
   {
-    name: 'mysql',
-    description: 'MySQL Community Server',
-    type: 'notify',
-    execStart: '/usr/sbin/mysqld',
-    user: 'mysql',
-    after: ['network.target'],
-    enabledByDefault: false,
-  },
-  {
-    name: 'postgresql',
-    description: 'PostgreSQL RDBMS',
-    type: 'oneshot',
-    remainAfterExit: true,
-    execStart: '/bin/true',
-    user: 'postgres',
-    after: ['network.target'],
-    enabledByDefault: false,
-  },
-  {
     name: 'oracle-ohasd',
     description: 'Oracle High Availability Services',
     type: 'simple',
     execStart: '/etc/init.d/init.ohasd run',
     enabledByDefault: true,
+    installedLocally: true,
   },
   {
     name: 'freeradius',
@@ -2730,7 +2738,7 @@ export class LinuxServiceManager {
 
     const units = [...BASE_UNITS, ...(this.opts.isServer ? SERVER_UNITS : [])];
     for (const u of units) {
-      const path = `${SYSTEM_UNIT_DIR}/${u.name}.service`;
+      const path = `${u.installedLocally === true ? ETC_UNIT_DIR : SYSTEM_UNIT_DIR}/${u.name}.service`;
       if (!this.vfs.exists(path)) {
         this.vfs.writeFile(path, renderUnitFile(u), 0, 0, 0o022);
       }

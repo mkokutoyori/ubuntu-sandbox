@@ -28,6 +28,7 @@ import { OPENSSH_PACKAGE_VERSION } from '../../../protocols/ssh/serverIdentifica
 import { AUDIT_PACKAGE_FILES } from '../audit/LinuxAuditRules';
 import { RELEASE_UPGRADER_FILES } from '../system/ReleaseUpgraderFiles';
 import { UNATTENDED_UPGRADES_MESSAGE_FILES, UPDATE_NOTIFIER_FILES } from '../system/DynamicMotdFiles';
+import { MYSQL_SERVER_FILES, POSTGRESQL_COMMON_FILES } from './DatabaseServerFiles';
 import { UNATTENDED_UPGRADES_PACKAGE_FILES } from './UnattendedUpgradesFiles';
 import { IPSET_PERSISTENT_FILES, IPTABLES_PERSISTENT_FILES, NETFILTER_PERSISTENT_FILES } from '../netfilter/NetfilterPersistentPackageFiles';
 
@@ -278,6 +279,13 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'tools for mounting and manipulating filesystems', },
   { name: 'mtr-tiny', version: '0.95-1', arch: 'amd64',
     summary: 'Full screen ncurses traceroute tool', },
+  { name: 'mysql-server', version: '8.0.28-0ubuntu4', arch: 'all', absentFromImage: true,
+    summary: 'MySQL database server (metapackage depending on the latest version)', depends: ['mysql-server-8.0'] },
+  { name: 'mysql-server-8.0', version: '8.0.28-0ubuntu4', arch: 'amd64', absentFromImage: true,
+    summary: 'MySQL database server binaries and system database setup', units: ['mysql'], depends: ['mysql-server-core-8.0'],
+    files: MYSQL_SERVER_FILES.map((file) => file.path), postrmPurgeRemoves: ['/var/lib/mysql', '/var/lib/mysql-files', '/var/lib/mysql-keyring', '/var/log/mysql'] },
+  { name: 'mysql-server-core-8.0', version: '8.0.28-0ubuntu4', arch: 'amd64', absentFromImage: true,
+    summary: 'MySQL database server binaries', programFiles: ['/usr/sbin/mysqld'] },
   { name: 'nano', version: '6.2-1', arch: 'amd64',
     summary: 'small, friendly text editor inspired by Pico', },
   { name: 'ncal', version: '12.1.7+nmu3ubuntu2', arch: 'amd64',
@@ -330,6 +338,14 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'PCI utilities', },
   { name: 'postfix', version: '3.6.4-1ubuntu1.3', arch: 'amd64',
     summary: 'High-performance mail transport agent', units: ['postfix'], programFiles: ['/usr/sbin/postfix'], files: ['/etc/postfix/main.cf'] },
+  { name: 'postgresql', version: '14+238', arch: 'all', absentFromImage: true,
+    summary: 'object-relational SQL database (supported version)', depends: ['postgresql-14'] },
+  { name: 'postgresql-14', version: '14.2-1ubuntu1', arch: 'amd64', absentFromImage: true,
+    summary: "The World's Most Advanced Open Source Relational Database", depends: ['postgresql-common'],
+    programFiles: ['/usr/lib/postgresql/14/bin/postgres'] },
+  { name: 'postgresql-common', version: '238', arch: 'all', absentFromImage: true,
+    summary: 'PostgreSQL database-cluster manager', units: ['postgresql'],
+    files: POSTGRESQL_COMMON_FILES.map((file) => file.path) },
   { name: 'procps', version: '2:3.3.17-6ubuntu2', arch: 'amd64',
     summary: '/proc file system utilities', },
   { name: 'psmisc', version: '23.7-1build1', arch: 'amd64',

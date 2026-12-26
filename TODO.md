@@ -371,20 +371,6 @@ ephemere. Le simulateur lie 123 a chaque demarrage
 (le client doit emettre depuis un port ephemere) et le chapitre 15 du
 livre, dont le scan UDP montre `123/udp open|filtered`.
 
-### [linux] des fichiers d'unite pour des paquets absents, et des unites statiques dites `enabled`
-
-Mesure avec `systemctl list-unit-files --type=service` sur un serveur :
-`apache2`, `mysql`, `postgresql`, `smbd`, `telnet`, `prometheus`… ont un
-fichier d'unite (`disabled`) alors que `dpkg -l` ne connait pas leur
-paquet : deux vues de la machine se contredisent. `systemd-journald`,
-`systemd-logind` et `dbus` sont `enabled`, la ou Ubuntu les livre sans
-section `[Install]` (`static`), et `networking.service` (ifupdown) n'existe
-pas sur un jammy netplan. `renderUnitFile` ecrit `WantedBy=multi-user.target`
-pour toute unite de base, et le demarrage n'allume que les unites
-`enabled` : rendre ces trois-la statiques suppose que le demarrage suive
-les `Wants=` des cibles. Le livre s'en tient a `list-units --state=running`
-et a `is-enabled` sur des unites nommees.
-
 ### [linux] le terminal par defaut est a la fois une console et un pseudo-terminal
 
 Mesure en portant `under_ssh` de ufw. `who` et `last` montrent une connexion

@@ -79,7 +79,7 @@ async function buildLan() {
     um.useradd('alice', { m: true, s: '/bin/bash' });
     um.setPassword('alice', 'admin');
   }
-  await backend.executeCommand('systemctl start mysql');
+  await backend.executeCommand('apt install -y mysql-server');
   // systemctl projects mysqld into /proc/net/tcp but does not open a real
   // TCP accept-loop; bind one explicitly so the TCP stack answers SYNs
   // — this is the mysqld daemon that listens for clients.
