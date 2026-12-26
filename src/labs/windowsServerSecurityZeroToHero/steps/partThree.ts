@@ -13,7 +13,7 @@ const escaped = (text: string): RegExp => new RegExp(text.replace(/[.*+?^${}()|[
 
 export const PART_THREE_CHAPTER_ELEVEN: readonly TutorialStep[] = [
   server('ch11-conditions', `Get-Service TermService\nGet-ItemProperty "${TERMINAL_SERVER}" | Format-List fDenyTSConnections\nGet-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Format-List Name,Enabled\nnetstat -an | Select-String ":3389"`, [
-    /^Running TermService Remote Desktop Services\s*$/m, /^fDenyTSConnections : 0$/m, /^Enabled : True$/m, /TCP\s+0\.0\.0\.0:3389\s+0\.0\.0\.0:0\s+LISTENING/,
+    /^Running\s+TermService\s+Remote Desktop Services\s*$/m, /^fDenyTSConnections : 0$/m, /^Enabled : True$/m, /TCP\s+0\.0\.0\.0:3389\s+0\.0\.0\.0:0\s+LISTENING/,
   ]),
   server('ch11-rdp-tcp', `Get-ItemProperty "${TERMINAL_SERVER}\\WinStations\\RDP-Tcp" | Format-List fEnableWinStation,PortNumber`, [/^fEnableWinStation : 1$/m, /^PortNumber\s+: 3389$/m]),
   server('ch11-droit', 'secedit /export /cfg C:\\Windows\\Temp\\droits.inf /areas USER_RIGHTS\nSelect-String -Path C:\\Windows\\Temp\\droits.inf -Pattern "RemoteInteractive"\nRemove-Item C:\\Windows\\Temp\\droits.inf', [
@@ -91,7 +91,7 @@ export const PART_THREE_CHAPTER_TWELVE: readonly TutorialStep[] = [
   powershell('ch12-technicien-bloque', 'PC-ADMIN', MSTSC, [/^User name: adm-tech$/m, /the user account has been locked because there were too many logon attempts/], { typed: TECHNICIAN_CREDENTIALS }),
   server('ch12-deverrouiller', 'net user adm-tech /active:yes\nnet user adm-tech | Select-String "Account active"', [/^The command completed successfully\.$/m, /^Account active\s+Yes$/m]),
   server('ch12-portee', `Get-NetFirewallRule -DisplayGroup "Remote Desktop" | Format-Table Name,Enabled,Action\nGet-NetFirewallRule -Name ${RDP_RULE} | Get-NetFirewallAddressFilter`, [
-    /^RemoteDesktop-UserMode-In-TCP True\s+Allow\s*$/m, /^RemoteAddress : Any$/m,
+    /^RemoteDesktop-UserMode-In-TCP\s+True\s+Allow\s*$/m, /^RemoteAddress : Any$/m,
   ]),
   server('ch12-restreindre', `Get-NetFirewallRule -Name ${RDP_RULE} | Get-NetFirewallAddressFilter | Set-NetFirewallAddressFilter -RemoteAddress 192.168.10.0/24\nGet-NetFirewallRule -Name ${RDP_RULE} | Get-NetFirewallAddressFilter`, [/^RemoteAddress : 192\.168\.10\.0\/24$/m]),
   pirate('ch12-toujours-ouvert', `nmap -Pn -p 3389 ${s.windows}`, [/^3389\/tcp open {2}ms-wbt-server$/m]),

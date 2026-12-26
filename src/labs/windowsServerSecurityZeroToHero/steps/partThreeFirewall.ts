@@ -17,7 +17,7 @@ const FAILURE = /cannot|Exception|not recognized|denied/i;
 
 export const reach = (ports: string): string =>
   `${ports} | ForEach-Object { Test-NetConnection ${s.windows} -Port $_ -WarningAction SilentlyContinue } | Format-Table RemotePort,TcpTestSucceeded`;
-export const reached = (port: number, answered: boolean): RegExp => new RegExp(`^\\s+${port} ${answered ? 'True' : 'False'}\\s*$`, 'm');
+export const reached = (port: number, answered: boolean): RegExp => new RegExp(`^\\s+${port}\\s+${answered ? 'True' : 'False'}\\s*$`, 'm');
 
 export const PART_THREE_CHAPTER_FIFTEEN: readonly TutorialStep[] = [
   server('ch15-netstat', 'netstat -ano', [
