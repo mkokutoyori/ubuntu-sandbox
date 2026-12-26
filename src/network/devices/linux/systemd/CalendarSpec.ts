@@ -225,7 +225,7 @@ function splitZone(text: string, clock: SystemdClock): { readonly body: string }
 function read(expression: string, clock: SystemdClock): CalendarSpec {
   const { body, ...zone } = splitZone(expression, clock);
   if (body === '') refuse();
-  const shorthand = Object.hasOwn(SHORTHANDS, body.toLowerCase()) ? SHORTHANDS[body.toLowerCase()] : undefined;
+  const shorthand = Object.entries(SHORTHANDS).find(([name]) => name === body.toLowerCase())?.[1];
   if (shorthand !== undefined) return { ...zone, ...shorthand, year: null, endOfMonth: false };
   const reader = new Reader(body);
   const weekdays = readWeekdays(reader);
@@ -277,7 +277,7 @@ function chainText(chain: Chain, width: number, unit = 1): string {
 }
 
 function calendarText(spec: CalendarSpec, clock: SystemdClock): string {
-  const zone = spec.utc ? ' UTC' : spec.timezone !== null ? ` ${spec.timezone}` : spec.dst >= 0 ? ` ${clock.local.standardAndDaylightNames()[spec.dst]}` : '';
+  const zone = spec.utc ? ' UTC' : spec.timezone !== null ? ` ${spec.timezone}` : spec.dst >= 0 ? ` ${clock.local.standardAndDaylightNames()[spec.dst === 0 ? 0 : 1]}` : '';
   return `${spec.weekdays === 0 ? '' : `${weekdaysText(spec.weekdays)} `}${chainText(spec.year, 4)}-${chainText(spec.month, 2)}${spec.endOfMonth ? '~' : '-'}${chainText(spec.day, 2)}`
     + ` ${chainText(spec.hour, 2)}:${chainText(spec.minute, 2)}:${chainText(spec.microsecond, 2, USEC_PER_SEC)}${zone}`;
 }

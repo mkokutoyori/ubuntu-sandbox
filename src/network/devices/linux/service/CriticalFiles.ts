@@ -322,8 +322,8 @@ export function canonicalBinPath(path: string): string {
 }
 
 /** What a shell prints when the executable itself is gone (exit 127). */
-export function commandNotFoundMessage(name: string): string {
-  return `bash: ${name}: command not found`;
+export function commandNotFoundMessage(shell: string, name: string): string {
+  return `${shell}: ${name}: command not found`;
 }
 
 export interface MissingCommandDependency {
@@ -342,6 +342,7 @@ export interface MissingCommandDependency {
 export function checkCommandDependencies(
   probe: FileProbe,
   name: string,
+  shell: string,
   extra?: readonly CriticalRequirement[],
 ): MissingCommandDependency | null {
   // The guard-rail that makes this safe to put on the hottest path in the
@@ -353,7 +354,7 @@ export function checkCommandDependencies(
   // stands aside and the existing dispatch decides.
   const path = STANDARD_BIN_PATHS[name];
   if (path && !probe.exists(canonicalBinPath(path))) {
-    return { message: commandNotFoundMessage(name), exitCode: 127 };
+    return { message: commandNotFoundMessage(shell, name), exitCode: 127 };
   }
   if (extra) {
     const missing = firstMissingRequirement(probe, extra);

@@ -29,8 +29,8 @@ async function type(server: LinuxServer, ...lines: string[]): Promise<string> {
 
 describe('two terminals are two shells', () => {
   it.each([
-    ['an alias', "alias zz='echo ALIAS'", 'zz', 'ALIAS', 'bash: zz: command not found'],
-    ['a function', 'ff() { echo FUNC; }', 'ff', 'FUNC', 'bash: ff: command not found'],
+    ['an alias', "alias zz='echo ALIAS'", 'zz', 'ALIAS', '-bash: zz: command not found'],
+    ['a function', 'ff() { echo FUNC; }', 'ff', 'FUNC', '-bash: ff: command not found'],
     ['an array', 'arr=(a b)', 'echo [${arr[1]}]', '[b]', '[]'],
     ['positional parameters', 'set -- p1 p2', 'echo $# $2', '2 p2', '0'],
     ['a disabled builtin', 'enable -n pwd', 'enable -n', 'enable -n pwd', ''],
@@ -49,12 +49,12 @@ describe('from one typed line to the next', () => {
   it.each([
     ['an associative array', ['declare -A m=([k]=v)', 'echo ${m[k]}'], 'v'],
     ['the integer attribute', ['declare -i n', 'n=3+4', 'echo $n'], '7'],
-    ['a readonly variable', ['readonly r=1', 'r=2; echo $r'], 'bash: r: readonly variable'],
+    ['a readonly variable', ['readonly r=1', 'r=2; echo $r'], '-bash: r: readonly variable'],
     ['a name reference', ['t=x; declare -n ref=t', 'ref=y', 'echo $t'], 'y'],
     ['a shifted parameter', ['set -- a b c', 'shift', 'echo $1 $#'], 'b 2'],
     ['a descriptor open for writing', ['exec 5>/tmp/five', 'echo w >&5', 'cat /tmp/five'], 'w'],
     ['a descriptor open for reading', ['echo one > /tmp/in; exec 6</tmp/in', 'read -u 6 x', 'echo $x'], 'one'],
-    ['a closed descriptor', ['exec 5>/tmp/five', 'exec 5>&-', 'echo w >&5'], 'bash: 5: Bad file descriptor'],
+    ['a closed descriptor', ['exec 5>/tmp/five', 'exec 5>&-', 'echo w >&5'], '-bash: 5: Bad file descriptor'],
     ['the standard output of the shell', ['exec 1>/tmp/out', 'echo hidden', 'exec 1>/dev/tty', 'cat /tmp/out'], 'hidden'],
     ['an unset array', ['a=(1 2)', 'unset a', 'echo [${a[1]}]'], '[]'],
     ['witness: an exported scalar', ['export E=1', 'printenv E'], '1'],
@@ -114,8 +114,8 @@ describe('export -f', () => {
     ['set does not show the variable', ['f() { echo A; }; export -f f', 'export -p | grep -c FUNC_'], '0'],
     ['env -i drops it', ['f() { echo A; }; export -f f', 'env -i bash -c f'], 'bash: line 1: f: command not found'],
     ['declare -F names the attribute', ['f() { echo A; }; export -f f', 'declare -F'], 'declare -fx f'],
-    ['a name with a slash', ['a/b() { :; }', 'export -f a/b'], 'bash: export: a/b: cannot export'],
-    ['witness: a name that is no function', ['export -f nope'], 'bash: export: nope: not a function'],
+    ['a name with a slash', ['a/b() { :; }', 'export -f a/b'], '-bash: export: a/b: cannot export'],
+    ['witness: a name that is no function', ['export -f nope'], '-bash: export: nope: not a function'],
   ])('%s', async (_what, lines, expected) => {
     expect(await type(machine(), ...lines)).toBe(expected);
   });
@@ -123,9 +123,9 @@ describe('export -f', () => {
 
 describe('a readonly function', () => {
   it.each([
-    ['is not redefined', 'f() { echo B; }', 'bash: f: readonly function'],
-    ['is not unset', 'unset -f f', 'bash: unset: f: cannot unset: readonly function'],
-    ['does not lose the attribute', 'declare -f +r f', 'bash: declare: f: readonly function'],
+    ['is not redefined', 'f() { echo B; }', '-bash: f: readonly function'],
+    ['is not unset', 'unset -f f', '-bash: unset: f: cannot unset: readonly function'],
+    ['does not lose the attribute', 'declare -f +r f', '-bash: declare: f: readonly function'],
     ['is listed with it', 'readonly -f', 'f () \n{ \n    echo A\n}\ndeclare -fr f'],
   ])('%s', async (_what, line, expected) => {
     expect(await type(machine(), 'f() { echo A; }; readonly -f f', line)).toBe(expected);

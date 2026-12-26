@@ -25,9 +25,9 @@ function hostOf(ctx: LinuxCommandContext): ProHost {
     outputIsPiped: ctx.outputPiped === true,
     nowMs: executor.serviceMgr.nowUsec() / 1000,
     userCode: () => Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]).join(''),
-    read: (path) => vfs.readFile(vfs.normalizePath(path, executor.cwd)),
+    read: (path) => vfs.readFile(vfs.normalizePath(path, executor.getCwd())),
     write: (path, content, mode) => {
-      const target = vfs.normalizePath(path, executor.cwd);
+      const target = vfs.normalizePath(path, executor.getCwd());
       vfs.mkdirp(target.slice(0, target.lastIndexOf('/')) || '/', 0o755, 0, 0);
       vfs.writeFile(target, content, userMgr.currentUid, userMgr.currentGid, 0o022);
       vfs.chmod(target, mode);

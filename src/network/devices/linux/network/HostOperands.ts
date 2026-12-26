@@ -32,7 +32,7 @@ export function hostOperandsOf(command: string, args: readonly string[]): string
     }
     case 'openssl': {
       return args.flatMap((word, index) => {
-        if (args[index - 1] === '-connect') return [word.slice(0, Math.max(0, word.lastIndexOf(':')))];
+        if (args[index - 1] === '-connect') return [word.includes(':') ? word.slice(0, word.lastIndexOf(':')) : word];
         if (args[index - 1] === '-url') return [/^https?:\/\/([^/:]+)/.exec(word)?.[1] ?? ''];
         return [];
       });

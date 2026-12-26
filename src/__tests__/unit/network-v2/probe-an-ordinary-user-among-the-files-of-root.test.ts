@@ -105,7 +105,7 @@ describe('what the real machine of the fixture has not', () => {
 describe('/dev/full', () => {
   beforeEach(boot);
   it('refuses every byte, each program in its words', async () => {
-    expect(await run('echo a > /dev/full; echo $?')).toBe('bash: echo: write error: No space left on device\n1');
+    expect(await run('echo a > /dev/full; echo $?')).toBe('-bash: echo: write error: No space left on device\n1');
     expect(await run('sh -c "echo a > /dev/full"')).toBe('sh: 1: echo: echo: I/O error');
     expect(await run('ls / > /dev/full; echo $?')).toBe('ls: write error: No space left on device\n2');
     expect(await run('sed p /etc/hostname > /dev/full; echo $?')).toBe("sed: couldn't flush stdout: No space left on device\n4");

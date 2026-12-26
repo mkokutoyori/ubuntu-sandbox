@@ -1,3 +1,4 @@
+import type { UnitSuffix } from '../DependencyGraph';
 import { isTransientUnit } from '../UnitLookupPaths';
 import { unitScheduling } from '../UnitScheduling';
 import { signalNumber } from '@/bash/runtime/Signals';
@@ -18,7 +19,7 @@ import { timestampOrNotAvailable, UNPRINTABLE_STRUCTURE, yesNo, type PropertyVal
 import type { MachineLimits, ResourceControl } from './ResourceControl';
 import type { FilterList, UnitSettingReader } from './UnitSettingReader';
 
-export type UnitType = 'service' | 'timer' | 'path' | 'scope' | 'socket' | 'target';
+export type UnitType = UnitSuffix;
 export type UnitLoadState = 'loaded' | 'not-found' | 'masked' | 'bad-setting';
 export type UnitRelation =
   | 'Requires' | 'Requisite' | 'Wants' | 'BindsTo' | 'PartOf' | 'RequiredBy' | 'RequisiteOf' | 'WantedBy' | 'BoundBy' | 'ConsistsOf'
@@ -305,7 +306,7 @@ function resultOf({ unit }: UnitFacts): string {
 
 function cleanableResources({ settings, type }: UnitFacts): string[] {
   if (type === 'timer') return settings.boolean('Persistent', false) ? ['state'] : [];
-  return type === 'target' || type === 'path' || type === 'scope' ? [] : EXEC_DIRECTORIES.filter(([key]) => settings.words(key).length > 0).map(([, resource]) => resource);
+  return type === 'target' || type === 'path' || type === 'scope' || type === 'slice' ? [] : EXEC_DIRECTORIES.filter(([key]) => settings.words(key).length > 0).map(([, resource]) => resource);
 }
 
 const timerValues = ({ timer, settings }: UnitFacts): readonly TimerValueView[] => timer?.values ?? timerSettingsOf(settings).values.map((value) => ({ ...value, nextElapse: 0 }));

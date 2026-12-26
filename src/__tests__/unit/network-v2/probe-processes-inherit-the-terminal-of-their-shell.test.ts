@@ -7,17 +7,17 @@
  * the shell itself.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { LinuxServer } from '@/network/devices/LinuxServer';
+import { LinuxPC } from '@/network/devices/LinuxPC';
 import { buildLan, assignIps, PC2_IP } from './ssh-lan-fixtures';
 import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
 
-let server: LinuxServer;
+let server: LinuxPC;
 let first: LinuxShellSession;
 let second: LinuxShellSession;
 const typed = (session: LinuxShellSession, line: string): Promise<string> => server.executeCommandInSession(line, session);
 
 beforeEach(() => {
-  server = new LinuxServer('linux-server', 'SRV', 0, 0);
+  server = new LinuxPC('linux-pc', 'PC', 0, 0);
   server.powerOn();
   first = server.openShellSession({ user: 'root' });
   second = server.openShellSession({ user: 'root' });

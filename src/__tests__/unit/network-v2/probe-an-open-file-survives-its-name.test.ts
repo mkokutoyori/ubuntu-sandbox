@@ -113,7 +113,7 @@ describe('dd fills the disk', () => {
     const out = await run('dd if=/dev/zero of=/root/big bs=1M');
     expect(out).toMatch(/^dd: error writing '\/root\/big': No space left on device\n(\d+)\+0 records in\n\d+\+0 records out\n/);
     expect(await freeKib()).toBe(0);
-    expect(await run('echo x > /root/one; echo "rc $?"')).toBe('bash: echo: write error: No space left on device\nrc 1');
+    expect(await run('echo x > /root/one; echo "rc $?"')).toBe('-bash: echo: write error: No space left on device\nrc 1');
   });
 
   it('dd with a count that fits copies exactly that', async () => {
