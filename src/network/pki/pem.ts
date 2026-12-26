@@ -28,7 +28,8 @@ import { encodeCrl, decodeCrl } from './der/CrlDer';
 import { encodeCertificateRequest, decodeCertificateRequest } from './der/CsrDer';
 import type { DsaDomain } from '@/crypto/dsa';
 import type { DhParameters } from '@/crypto/dh/keys';
-import { encodeCertificate, decodeCertificate, dhParametersFrom, dsaDomainFrom, encodeDhParameters, encodeDsaDomain } from './der/X509Der';
+import { materialToPublicKey, publicKeyToMaterial } from '@/crypto/rsa';
+import { encodeCertificate, decodeCertificate, decodeRsaPublicKey, encodeRsaPublicKey, dhParametersFrom, dsaDomainFrom, encodeDhParameters, encodeDsaDomain } from './der/X509Der';
 import { encryptPrivateKeyPkcs8, decryptPrivateKeyPkcs8, type KeyEncryptionCipher } from './der/EncryptedKeyDer';
 import {
   encodePrivateKeyPkcs8, decodePrivateKeyPkcs8, encodeDsaPrivateKey, encodeRsaPrivateKeyPkcs1, decodeDsaPrivateKey, decodeRsaPrivateKeyPkcs1,
@@ -314,9 +315,18 @@ export function publicKeyToPem(key: PkiPublicKey): string {
   return armourBytes('PUBLIC KEY', encodePublicKeySpki(key));
 }
 
+export function rsaPublicKeyToPem({ material }: PkiPublicKey): string {
+  return armourBytes('RSA PUBLIC KEY', encodeRsaPublicKey(materialToPublicKey(material)!));
+}
+
+function pemToRsaPublicKey(pem: string): PkiPublicKey | null {
+  const bytes = unarmourBytes(pem, 'RSA PUBLIC KEY');
+  try { return bytes === null ? null : { algorithm: 'rsa', material: publicKeyToMaterial(decodeRsaPublicKey(bytes)) }; } catch { return null; }
+}
+
 export function pemToPublicKey(pem: string): PkiPublicKey | null {
   const bytes = unarmourBytes(pem, 'PUBLIC KEY');
-  if (bytes === null) return null;
+  if (bytes === null) return pemToRsaPublicKey(pem);
   try {
     if (bytes[0] === 0x7b) {
       const legacy = JSON.parse(bytesToUtf8(bytes)) as PkiPublicKey;

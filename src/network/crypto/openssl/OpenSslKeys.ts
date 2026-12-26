@@ -7,11 +7,15 @@ import {
   type PemLabel,
 } from '@/network/pki/pem';
 import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
+import { fileTextToBytes } from '@/crypto/encoding';
+import { isMicrosoftKey, keyOfBlob, keyVaultOf, openVault } from '@/network/pki/MicrosoftKey';
 import { parseDer } from '@/network/pki/der/Asn1';
 import { ONE_LINE_NAME, titledName, type NamePrintingStyle } from '@/network/pki/der/NamePrinting';
 import { issuerNameDerOf, subjectNameDerOf } from '@/network/pki/der/X509Der';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { OpenSslHost } from './OpenSslHost';
+import { VAULT_PROMPT } from './MicrosoftKeyOutput';
+import { providerIsActive } from './OpenSslProviders';
 import { keyDecryptionRefusal } from './KeyEncryptionRefusals';
 import { BAD_DECRYPT, DECODE_UNSUPPORTED, NO_PASS_PHRASE, openFailed, PKCS12_CIPHERFINAL, storeOpenFailed, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import { loaded, refused, type Loaded } from './OpenSslIo';
@@ -34,7 +38,7 @@ export function pemToPrivateKey(text: string): PkiPrivateKey | null {
 }
 
 export function pemToPublicKey(text: string): PkiPublicKey | null {
-  return strictPemToPublicKey(inputPem(text, 'PUBLIC KEY'));
+  return strictPemToPublicKey(inputPem(text, 'PUBLIC KEY')) ?? (isDerText(text) ? strictPemToPublicKey(armourDer(text, 'RSA PUBLIC KEY')) : null);
 }
 
 const PASS_SOURCE_NAME_LIMIT = 5;
@@ -74,7 +78,7 @@ export function loadCertificate(host: OpenSslHost, path: string | undefined, des
   return certificate === null
     ? refused(withErrors(
       host, `Could not read ${describesKey(description, CERTIFICATE_KIND)} from ${path ?? '<stdin>'}`,
-      read.value.includes('-----BEGIN ') ? [DECODE_UNSUPPORTED] : [],
+      read.value.includes('-----BEGIN ') || isMicrosoftKey(fileTextToBytes(read.value)) ? [DECODE_UNSUPPORTED] : [],
     ) + `\nUnable to load ${description}`)
     : loaded(certificate);
 }
@@ -135,16 +139,38 @@ function decryptionErrors(pem: string): readonly QueuedError[] {
   return missing === null ? [BAD_DECRYPT, PKCS12_CIPHERFINAL] : [missing];
 }
 
+export type EncodedFormat = 'PEM' | 'DER';
+
+function isEncodedAs(text: string, format: EncodedFormat | undefined): boolean {
+  if (format === undefined) return true;
+  return format === 'PEM' ? text.includes('-----BEGIN ') : isDerText(text);
+}
+
+function microsoftPrivateKey(host: OpenSslHost, text: string, passPhrase: string | null, failure: string): Loaded<PkiPrivateKey> | null {
+  const bytes = fileTextToBytes(text);
+  const found = keyOfBlob(bytes);
+  if (found !== null) return found.kind === 'private' ? loaded(found.key) : refused(failure);
+  const vault = keyVaultOf(bytes);
+  if (vault === null) return null;
+  const isSealed = vault.salt.length > 0;
+  const key = isSealed && !providerIsActive('legacy') ? null : openVault(vault, passPhrase);
+  if (key !== null) return loaded(key);
+  return refused(withErrors(host, isSealed && passPhrase === null ? `${VAULT_PROMPT}\n${failure}` : failure, [DECODE_UNSUPPORTED]));
+}
+
 export function loadPrivateKey(
-  host: OpenSslHost, path: string | undefined, passPhrase: string | null, description = 'private key',
+  host: OpenSslHost, path: string | undefined, passPhrase: string | null, description = 'private key', format?: EncodedFormat,
 ): Loaded<PkiPrivateKey> {
   const read = readStore(host, path, description);
   if (read.ok === false) return read;
   const from = path ?? '<stdin>';
+  const failure = `Could not read ${describesKey(description, 'key')} from ${from}`;
+  if (!isEncodedAs(read.value, format)) return refused(failure);
+  const microsoft = microsoftPrivateKey(host, read.value, passPhrase, failure);
+  if (microsoft !== null) return microsoft;
   const text = privateKeyInput(read.value);
   const key = keyDecryptionRefusal(text) === null ? pemToPrivateKeyWithPassphrase(text, passPhrase) : null;
   if (key !== null) return loaded(key);
-  const failure = `Could not read ${describesKey(description, 'key')} from ${from}`;
   if (isEncryptedPrivateKeyPem(text)) {
     return passPhrase === null
       ? refused(withErrors(host, `${promptFailure(from)}\n${failure}`, [DECODE_UNSUPPORTED, ...NO_PASS_PHRASE]))
@@ -154,16 +180,18 @@ export function loadPrivateKey(
 }
 
 export function loadPublicKey(
-  host: OpenSslHost, path: string | undefined, description = 'public key',
+  host: OpenSslHost, path: string | undefined, description = 'public key', format?: EncodedFormat,
 ): Loaded<PkiPublicKey> {
   const read = readStore(host, path, description);
   if (read.ok === false) return read;
-  const key = pemToPublicKey(read.value);
+  const failure = `Could not read ${describesKey(description, 'public key')} from ${path ?? '<stdin>'}`;
+  if (!isEncodedAs(read.value, format)) return refused(failure);
+  const bytes = fileTextToBytes(read.value);
+  const blob = keyOfBlob(bytes);
+  const key = blob?.kind === 'public' ? blob.key : pemToPublicKey(read.value);
   if (key !== null) return loaded(key);
-  return refused(withErrors(
-    host, `Could not read ${describesKey(description, 'public key')} from ${path ?? '<stdin>'}`,
-    read.value.includes('-----BEGIN ') ? [DECODE_UNSUPPORTED] : [],
-  ));
+  const isPrivate = isMicrosoftKey(bytes) || (read.value.includes('-----BEGIN ') && !read.value.includes('-----BEGIN CERTIFICATE-'));
+  return refused(withErrors(host, failure, isPrivate ? [DECODE_UNSUPPORTED] : []));
 }
 
 export function writtenPrivateKey(

@@ -3,6 +3,7 @@ import { sha1 } from '@/crypto/hash';
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import { carriedEncoding, encodedPoint, explicitCurveParameters, NAMED_CURVE_ENCODING, pointFormOf, type EcEncoding } from './EcEncoding';
 import { curveNamed, curveOfDomain, ecPointFromBytes, isGenerator, ecPublicToMaterial, materialToEcPublic, type NistCurve } from '@/crypto/ecc';
+import { beToBig, publicKeyToMaterial, type RsaPublicKey } from '@/crypto/rsa';
 import { dhPublicToMaterial, materialToDhPublic, type DhParameters } from '@/crypto/dh/keys';
 import { dsaPublicToMaterial, materialToDsaPublic, type DsaDomain } from '@/crypto/dsa';
 import type { PkiKeyAlgorithm, PkiPublicKey } from '../PkiKeyPair';
@@ -182,11 +183,18 @@ export function dsaAlgorithm(domain: DsaDomain): Uint8Array {
   return der.sequence(der.oid(OID.dsa), encodeDsaDomain(domain));
 }
 
+export const encodeRsaPublicKey = ({ n, e }: RsaPublicKey): Uint8Array => der.sequence(positiveInteger(n), positiveInteger(e));
+
+export function decodeRsaPublicKey(bytes: Uint8Array): RsaPublicKey {
+  const fields = children(expectTag(parseDer(bytes), TAG.SEQUENCE, 'RSAPublicKey'));
+  if (fields.length !== 2) throw new DerError('not an RSA public key');
+  return { n: positiveValue(fields[0]), e: positiveValue(fields[1]) };
+}
+
 export function encodeSubjectPublicKeyInfo(key: PkiPublicKey): Uint8Array {
   const parts = key.material.split(':');
   if (parts[0] === 'rsa-pub' && parts.length >= 3) {
-    const exponent = parts[2].length % 2 === 1 ? `0${parts[2]}` : parts[2];
-    const rsaKey = der.sequence(unsignedIntegerBytes(hexToBytes(parts[1])), unsignedIntegerBytes(hexToBytes(exponent)));
+    const rsaKey = encodeRsaPublicKey({ n: beToBig(hexToBytes(parts[1])), e: BigInt(`0x${parts[2]}`) });
     return der.sequence(der.sequence(der.oid(OID.rsaEncryption), der.null()), der.bitString(rsaKey));
   }
   const elliptic = parts[0] === 'ec-pub' ? materialToEcPublic(key.material) : null;
@@ -208,8 +216,7 @@ export function decodeSubjectPublicKeyInfo(node: DerNode): PkiPublicKey {
   const oid = oidValue(children(algorithm)[0]);
   const body = bitStringBytes(bits).bytes;
   if (oid === OID.rsaEncryption) {
-    const [modulus, exponent] = children(parseDer(body));
-    return { algorithm: 'rsa', material: `rsa-pub:${bytesToHex(integerMagnitude(modulus))}:${integerValue(exponent).toString(16)}` };
+    return { algorithm: 'rsa', material: publicKeyToMaterial(decodeRsaPublicKey(body)) };
   }
   if (oid === OID.ecPublicKey) {
     const { curve, encoding } = curveOfIdentifier(children(algorithm)[1]);

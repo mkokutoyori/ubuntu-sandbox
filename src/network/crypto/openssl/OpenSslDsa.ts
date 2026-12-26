@@ -5,18 +5,18 @@ import { CommandSession, resultOf } from './CommandSession';
 import { KeyGeneration } from './KeyGeneration';
 import { keyParametersContent, keyParametersText, loadKeyParameters, type KeyParameters } from './KeyParameters';
 import { privateKeyText, publicKeyText } from './KeyText';
+import { microsoftContent, microsoftForm } from './MicrosoftKeyOutput';
+import { missingOutputPassPhrase } from './MissingPassPhrase';
 import { LIBRARY, namedError } from './namedErrors';
 import { printErrors } from './OpenSslErrorQueue';
 import type { OpenSslHost, OpenSslResult } from './OpenSslHost';
 import { finishWith, outputRefusal, type OutputTarget } from './OpenSslIo';
-import { chosenCipher, keyContent, loadKey, NO_OUTPUT_PASS_PHRASE, notImplemented, passPhrases, PROGRESS_MARKS, publicContent } from './OpenSslKeyCommands';
+import { chosenCipher, keyContent, loadKey, passPhrases, PROGRESS_MARKS, publicContent } from './OpenSslKeyCommands';
 import { numberError, parseCommandLine, parseLong, type CommandLine } from './OpenSslOptions';
 import { DSA_OPTIONS, DSAPARAM_OPTIONS, GENDSA_OPTIONS } from './UtilityOptionTables';
 
 const RECOMMENDED_MODULUS_BITS = 10000;
-const BLOB_SUBPRIME_BITS = 160;
 
-const NOT_BLOB_SIZES = namedError(LIBRARY.pem, 'unsupported key components', 'check_bitlen_dsa', '../crypto/pem/pvkfmt.c', 709);
 const NO_CONTEXT = namedError(LIBRARY.evp, 'unsupported algorithm', 'int_ctx_new', '../crypto/evp/pmeth_lib.c', 317);
 
 const oversizeWarning = (bits: number): readonly string[] => (bits <= RECOMMENDED_MODULUS_BITS ? [] : [
@@ -99,7 +99,7 @@ class GenerateDsaKeyCommand extends DsaCommand {
     const target = this.opened(true, false);
     const bits = bitLength(domain.p);
     this.say(...oversizeWarning(bits), ...(line.has('verbose') ? [`Generating DSA key with ${bits} bits`] : []));
-    if (cipher.cipher !== null && pass.output === null) return this.refuse(NO_OUTPUT_PASS_PHRASE);
+    if (cipher.cipher !== null && pass.output === null) return this.refuse(missingOutputPassPhrase(host, line.prog));
     const pair = PkiKeyPair.ofDsaDomain(domain, this.random);
     return this.finished(target, keyContent(host, pair.privateKey, { cipher: cipher.cipher, passPhrase: pass.output, traditional: false, der: false }));
   }
@@ -121,25 +121,20 @@ class DsaKeyCommand extends DsaCommand {
     const discrete = materialToDsaPublic(key.publicKey.material);
     if (discrete === null) return this.refuse('Not a DSA key');
     const asDer = line.wantsDer();
-    const target = this.opened(!publicOutput || (line.has('text') && !publicInput), asDer && !noout);
+    const microsoft = microsoftForm(line);
+    const target = this.opened(!publicOutput || (line.has('text') && !publicInput), (asDer || microsoft !== null) && !noout);
     let content = '';
     if (line.has('text')) content += (key.privateKey === null ? publicKeyText(key.publicKey) : privateKeyText(key.privateKey)).map((row) => `${row}\n`).join('');
     if (line.has('modulus')) content += `Public Key=${discrete.y.toString(16).toUpperCase()}\n`;
     if (noout) return this.finished(target, content);
     this.say('writing DSA key');
-    this.refuseBlob(discrete, publicInput);
+    if (microsoft !== null) {
+      const written = microsoftContent(host, line, microsoft, { ...key, publicOnly: publicOutput, passPhrase: pass.output });
+      return 'refusal' in written ? this.refuse(written.refusal) : this.finished(target, content + written.content);
+    }
     if (publicOutput || key.privateKey === null) return this.finished(target, content + publicContent(key.publicKey, asDer));
-    if (cipher.cipher !== null && pass.output === null) return this.refuse(NO_OUTPUT_PASS_PHRASE);
+    if (cipher.cipher !== null && pass.output === null) return this.refuse(missingOutputPassPhrase(host, line.prog));
     return this.finished(target, content + keyContent(host, key.privateKey, { cipher: cipher.cipher, passPhrase: pass.output, traditional: true, der: asDer }));
-  }
-
-  private refuseBlob({ q }: DsaDomain, publicInput: boolean): void {
-    const form = this.line.value('outform') ?? '';
-    const isVaulted = /^pvk$/i.test(form);
-    if (!isVaulted && !/^m/i.test(form)) return;
-    if (isVaulted && publicInput) this.refuse('PVK form impossible with public key input');
-    if (bitLength(q) !== BLOB_SUBPRIME_BITS) this.refuse('unable to write key', printErrors(this.host, [NOT_BLOB_SIZES]));
-    this.refuse(notImplemented(`dsa -outform ${form}`).stderr);
   }
 }
 

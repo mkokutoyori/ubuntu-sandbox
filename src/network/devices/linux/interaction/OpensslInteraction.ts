@@ -9,6 +9,10 @@ import {
 } from '@/network/crypto/openssl/OpenSslReq';
 import { configString, parseOpensslConfig } from '@/network/crypto/openssl/OpenSslConfig';
 import { opensslCipherNamed } from '@/network/crypto/openssl/OpenSslCiphers';
+import { outputPrompt, PEM_PROMPT } from '@/network/crypto/openssl/MissingPassPhrase';
+import { VAULT_PROMPT } from '@/network/crypto/openssl/MicrosoftKeyOutput';
+import { fileTextToBytes } from '@/crypto/encoding';
+import { keyVaultOf } from '@/network/pki/MicrosoftKey';
 import { isEncryptedPrivateKeyPem } from '@/network/pki/pem';
 
 export interface OpensslPlannerDevice {
@@ -43,13 +47,20 @@ function secretSteps(prompt: string, storeAs: string, minimum: number, verify: b
   return steps;
 }
 
-function rewriteAndRun(tokens: readonly string[], extra: (values: ReadonlyMap<string, string>) => string[]): InteractionStep {
+function withoutPreface(result: string, preface: readonly string[]): string {
+  const rows = result.split('\n');
+  return preface.every((row, index) => rows[index] === row) ? rows.slice(preface.length).join('\n') : result;
+}
+
+function rewriteAndRun(
+  tokens: readonly string[], extra: (values: ReadonlyMap<string, string>) => string[], preface: readonly string[] = [],
+): InteractionStep {
   return {
     kind: 'run',
     run: async (rt: InteractionRuntime) => {
       const added = extra(rt.values);
       const words = added[0]?.startsWith('-') ? [...tokens.slice(0, 2), ...added, ...tokens.slice(2)] : [...tokens, ...added];
-      const result = await rt.exec(words.map(shellQuote).join(' '));
+      const result = withoutPreface(await rt.exec(words.map(shellQuote).join(' ')), preface);
       if (result) rt.output(result);
     },
   };
@@ -177,13 +188,23 @@ function passwdPlan(tokens: readonly string[]): CommandInteractionPlan | null {
   };
 }
 
+const PREFACES: Readonly<Record<string, readonly string[]>> = {
+  rsa: ['writing RSA key'], ec: ['read EC key', 'writing EC key'], dsa: ['read DSA key', 'writing DSA key'],
+};
+
 function keyWritingPlan(tokens: readonly string[], option: string): CommandInteractionPlan | null {
   const flags = new Set(tokens);
-  if (!CIPHER_FLAGS.some((flag) => flags.has(flag)) || flags.has(option) || flags.has('-help')) return null;
+  if (flags.has(option) || flags.has('-help') || flags.has('-noout')) return null;
+  const form = flags.has('-outform') ? tokens[tokens.indexOf('-outform') + 1] ?? '' : '';
+  const seals = /^pvk$/i.test(form) && !flags.has('-pvk-none');
+  if (!seals && !CIPHER_FLAGS.some((flag) => flags.has(flag))) return null;
+  const prompt = seals ? VAULT_PROMPT : outputPrompt(tokens[1], flags.has('-traditional'));
+  const preface = PREFACES[tokens[1]] ?? [];
   return {
     steps: [
-      ...secretSteps('Enter PEM pass phrase:', 'pem_pass_phrase', MINIMUM_PASS_PHRASE_LENGTH, true),
-      rewriteAndRun(tokens, (values) => [option, `pass:${values.get('pem_pass_phrase') ?? ''}`]),
+      ...(preface.length === 0 ? [] : [{ kind: 'output' as const, lines: [...preface] }]),
+      ...secretSteps(prompt, 'pem_pass_phrase', prompt === PEM_PROMPT ? MINIMUM_PASS_PHRASE_LENGTH : 0, true),
+      rewriteAndRun(tokens, (values) => [option, `pass:${values.get('pem_pass_phrase') ?? ''}`], preface),
     ],
   };
 }
@@ -347,10 +368,17 @@ function caSigningPlan(tokens: readonly string[], device: OpensslPlannerDevice):
 }
 
 const KEY_FILE_OPTIONS: Readonly<Record<string, readonly string[]>> = {
-  rsa: ['-in'], pkey: ['-in'], ec: ['-in'], pkcs8: ['-in'],
+  rsa: ['-in'], pkey: ['-in'], ec: ['-in'], dsa: ['-in'], pkcs8: ['-in'], dgst: ['-sign'], spkac: ['-key'],
+  smime: ['-inkey', '-recip', '-signer'], cms: ['-inkey', '-recip', '-signer'], ts: ['-inkey'],
   req: ['-key'], x509: ['-signkey', '-CAkey'],
   pkeyutl: ['-inkey'], rsautl: ['-inkey'], ocsp: ['-rkey'],
 };
+
+function sealedKeyPrompt(path: string, text: string): string | null {
+  if (isEncryptedPrivateKeyPem(text)) return `Enter pass phrase for ${path}:`;
+  const vault = keyVaultOf(fileTextToBytes(text));
+  return vault !== null && vault.salt.length > 0 ? VAULT_PROMPT : null;
+}
 
 function encryptedKeyPlan(
   tokens: readonly string[], device: OpensslPlannerDevice,
@@ -363,10 +391,11 @@ function encryptedKeyPlan(
     const path = at >= 0 ? tokens[at + 1] : undefined;
     if (path === undefined) continue;
     const text = device.readTextFile(path);
-    if (text === null || !isEncryptedPrivateKeyPem(text)) continue;
+    const prompt = text === null ? null : sealedKeyPrompt(path, text);
+    if (prompt === null) continue;
     return {
       steps: [
-        ...secretSteps(`Enter pass phrase for ${path}:`, 'key_pass_phrase', 0, false),
+        ...secretSteps(prompt, 'key_pass_phrase', 0, false),
         rewriteAndRun(tokens, (values) => ['-passin', `pass:${values.get('key_pass_phrase') ?? ''}`]),
       ],
     };
@@ -387,7 +416,8 @@ export function buildOpensslInteractionPlan(
   if (sub === 'ca') return caSigningPlan(tokens, device) ?? authorityKeyPlan(tokens, device);
   if (sub === 'genrsa') return keyWritingPlan(tokens, '-passout');
   if (sub === 'genpkey') return keyWritingPlan(tokens, '-pass');
-  if (sub === 'rsa' || sub === 'pkey' || sub === 'ec') return encryptedKeyPlan(tokens, device) ?? keyWritingPlan(tokens, '-passout');
+  if (sub === 'gendsa') return keyWritingPlan(tokens, '-passout');
+  if (sub === 'rsa' || sub === 'pkey' || sub === 'ec' || sub === 'dsa') return encryptedKeyPlan(tokens, device) ?? keyWritingPlan(tokens, '-passout');
   if (sub === 'pkcs12') return pkcs12Plan(tokens, device);
   if (sub === 'pkcs8') return pkcs8Plan(tokens) ?? encryptedKeyPlan(tokens, device);
   return encryptedKeyPlan(tokens, device);

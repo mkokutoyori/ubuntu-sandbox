@@ -1,7 +1,7 @@
 import { bytesToBase64, base64ToBytes } from '@/crypto/encoding';
 import { bitLength } from '@/crypto/rsa/rsa';
-import { der, children, parseDer, integerValue, oidValue, bitStringBytes, unsignedIntegerBytes } from '@/network/pki/der/Asn1';
-import { OID } from '@/network/pki/der/X509Der';
+import { der, children, parseDer, oidValue, bitStringBytes } from '@/network/pki/der/Asn1';
+import { decodeRsaPublicKey, encodeRsaPublicKey, OID } from '@/network/pki/der/X509Der';
 import {
   ecdsaCurveOf,
   isEcdsaKey,
@@ -17,17 +17,7 @@ const CURVE_OIDS: Readonly<Record<EcdsaAlgorithm, string>> = {
   'ecdsa-sha2-nistp521': '1.3.132.0.35',
 };
 
-function bigToMagnitude(value: bigint): Uint8Array {
-  const hex = value.toString(16);
-  const padded = hex.length % 2 === 1 ? `0${hex}` : hex;
-  const out = new Uint8Array(padded.length / 2);
-  for (let i = 0; i < out.length; i++) out[i] = parseInt(padded.slice(2 * i, 2 * i + 2), 16);
-  return out;
-}
-
-export function rsaPublicKeyPkcs1(key: Extract<SshPublicKey, { algorithm: 'ssh-rsa' }>): Uint8Array {
-  return der.sequence(unsignedIntegerBytes(bigToMagnitude(key.n)), unsignedIntegerBytes(bigToMagnitude(key.e)));
-}
+export const rsaPublicKeyPkcs1 = (key: Extract<SshPublicKey, { algorithm: 'ssh-rsa' }>): Uint8Array => encodeRsaPublicKey(key);
 
 export function publicKeySpki(key: SshPublicKey): Uint8Array {
   if (key.algorithm === 'ssh-rsa') {
@@ -61,8 +51,7 @@ export function publicKeyFromSpki(bytes: Uint8Array): SshPublicKey | null {
 
 export function publicKeyFromPkcs1(bytes: Uint8Array): SshPublicKey | null {
   try {
-    const [modulus, exponent] = children(parseDer(bytes));
-    return { algorithm: 'ssh-rsa', n: integerValue(modulus), e: integerValue(exponent) };
+    return { algorithm: 'ssh-rsa', ...decodeRsaPublicKey(bytes) };
   } catch {
     return null;
   }

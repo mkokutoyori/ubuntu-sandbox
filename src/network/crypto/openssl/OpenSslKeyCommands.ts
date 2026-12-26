@@ -1,6 +1,4 @@
-import { bytesToFileText, hexToBytes } from '@/crypto/encoding';
 import { materialToPublicKey, type PrimeGenerationEvent } from '@/crypto/rsa';
-import { der, unsignedIntegerBytes } from '@/network/pki/der/Asn1';
 import { materialToEcPublic } from '@/crypto/ecc';
 import {
   curveListing, curveOfEngine, curveParameters, curveParametersText, openSslCurve,
@@ -10,6 +8,8 @@ import {
 } from './KeyGeneration';
 import { chosenEncoding, encodingChoice, withEncoding } from './EcEncodingOptions';
 import { NAMED_CURVE_ENCODING, type EcEncoding } from '@/network/pki/der/EcEncoding';
+import { missingOutputPassPhrase } from './MissingPassPhrase';
+import { microsoftContent, microsoftForm } from './MicrosoftKeyOutput';
 import { keyParametersContent, keyParametersFrom, keyParametersText, loadKeyParameters, NO_SUPPORTED_DATA, type KeyParameters } from './KeyParameters';
 import { privateKeyText, publicKeyText } from './KeyText';
 import { CommandSession, resultOf } from './CommandSession';
@@ -17,7 +17,7 @@ import { LIBRARY, namedError } from './namedErrors';
 import { materialToDsaPublic } from '@/crypto/dsa';
 import { canonicalCipherName } from '@/crypto/cipher/namedCiphers';
 import {
-  armourDer, derFromPem, hasTraditionalForm, pemToCert, publicKeyToPem,
+  derFromPem, hasTraditionalForm, pemToCert, publicKeyToPem, rsaPublicKeyToPem,
 } from '@/network/pki/pem';
 import { PkiKeyPair, publicKeyOf, type PkiPrivateKey, type PkiPublicKey } from '@/network/pki/PkiKeyPair';
 import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
@@ -28,7 +28,7 @@ import {
 import { finishWith } from './OpenSslIo';
 import {
   loadPrivateKey, loadPublicKey, passPhraseFailure, passPhraseSource,
-  privateKeyIsConsistent, writtenPrivateKey,
+  privateKeyIsConsistent, writtenPrivateKey, type EncodedFormat,
 } from './OpenSslKeys';
 import {
   CONFIG_OPTION, header, HELP_OPTION, numberError, option, parameters, parseCommandLine, parseLong, PROVIDER_OPTIONS,
@@ -68,8 +68,6 @@ export function passPhrases(host: OpenSslHost, input: string | undefined, output
   if (written.ok === false) return { ok: false, result: fail(passPhraseFailure(host, output!, summary, written.error)) };
   return { ok: true, input: read.value, output: written.value };
 }
-
-export const NO_OUTPUT_PASS_PHRASE = 'Enter PEM pass phrase:';
 
 interface KeyWriting {
   readonly cipher: string | null;
@@ -135,7 +133,7 @@ export function runGenRsa(host: OpenSslHost, argv: readonly string[]): OpenSslRe
   const pass = passPhrases(host, undefined, line.value('passout'), 'Error getting password');
   if (pass.ok === false) return pass.result;
   if (bits < RSA_MIN_MODULUS_BITS) return fail(withErrors(host, 'Error setting RSA length', [KEY_SIZE_TOO_SMALL]));
-  if (cipher.cipher !== null && pass.output === null) return fail(NO_OUTPUT_PASS_PHRASE);
+  if (cipher.cipher !== null && pass.output === null) return fail(missingOutputPassPhrase(host, line.prog, line.has('traditional')));
   const verbose = line.has('verbose');
   let trace = verbose ? `Generating RSA key with ${bits} bits\n` : '';
   const pair = PkiKeyPair.generate('rsa', bits, verbose ? (event) => { trace += PROGRESS_MARKS[event]; } : undefined);
@@ -199,7 +197,7 @@ class GenerateKeyCommand extends CommandSession {
     }
     const pair = generation.keyPair(random, progress);
     if (isProblem(pair)) return this.stop(pair, `genpkey: Error generating ${algorithm} key`, '-pkeyopt ');
-    if (cipher.cipher !== null && pass.output === null) return this.refuse(NO_OUTPUT_PASS_PHRASE);
+    if (cipher.cipher !== null && pass.output === null) return this.refuse(missingOutputPassPhrase(host, line.prog));
     const content = keyContent(host, pair.privateKey, { cipher: cipher.cipher, passPhrase: pass.output, traditional: asDer, der: asDer })
       + (line.has('text') ? lines(privateKeyText(pair.privateKey)) : '');
     return finishWith(host, target, content, trace);
@@ -306,12 +304,18 @@ export const PKEY_TABLE: OptionTable = {
 
 type AnyKey = { readonly privateKey: PkiPrivateKey | null; readonly publicKey: PkiPublicKey };
 
+function encodedFormat(line: CommandLine): EncodedFormat | undefined {
+  const given = line.value('inform');
+  return line.wantsDer('inform') ? 'DER' : given !== undefined && /^p(em)?$/i.test(given) ? 'PEM' : undefined;
+}
+
 export function loadKey(host: OpenSslHost, line: CommandLine, passPhrase: string | null, privateName: string, publicName: string): AnyKey | { readonly error: string } {
-  if (line.has('pubin')) {
-    const key = loadPublicKey(host, line.value('in'), publicName);
+  const format = encodedFormat(line);
+  if (line.has('pubin') || line.has('RSAPublicKey_in')) {
+    const key = loadPublicKey(host, line.value('in'), publicName, format);
     return key.ok === false ? { error: key.error } : { privateKey: null, publicKey: key.value };
   }
-  const key = loadPrivateKey(host, line.value('in'), passPhrase, privateName);
+  const key = loadPrivateKey(host, line.value('in'), passPhrase, privateName, format);
   return key.ok === false ? { error: key.error } : { privateKey: key.value, publicKey: publicKeyOf(key.value) };
 }
 
@@ -360,7 +364,7 @@ export function runPkey(host: OpenSslHost, argv: readonly string[]): OpenSslResu
     if (publicOnly || key.privateKey === null) content += publicContent(key.publicKey, asDer);
     else if (line.has('traditional') && !asDer && !hasTraditionalForm(key.privateKey)) return fail(withErrors(host, warnings.join('\n'), [NO_TRADITIONAL_FORM]));
     else {
-      if (cipher.cipher !== null && pass.output === null) return fail([...warnings, NO_OUTPUT_PASS_PHRASE].join('\n'));
+      if (cipher.cipher !== null && pass.output === null) return fail([...warnings, missingOutputPassPhrase(host, line.prog, line.has('traditional'))].join('\n'));
       content += keyContent(host, key.privateKey, { cipher: cipher.cipher, passPhrase: pass.output, traditional: line.has('traditional') || asDer, der: asDer });
     }
   }
@@ -402,10 +406,8 @@ export const RSA_TABLE: OptionTable = {
 };
 
 function pkcs1PublicKey(key: PkiPublicKey, asDer: boolean): string {
-  const [, modulus, exponent] = key.material.split(':');
-  const evenExponent = exponent.length % 2 === 1 ? `0${exponent}` : exponent;
-  const encoded = bytesToFileText(der.sequence(unsignedIntegerBytes(hexToBytes(modulus)), unsignedIntegerBytes(hexToBytes(evenExponent))));
-  return asDer ? encoded : armourDer(encoded, 'RSA PUBLIC KEY');
+  const pem = rsaPublicKeyToPem(key);
+  return asDer ? derFromPem(pem) ?? '' : pem;
 }
 
 export function runRsa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
@@ -413,12 +415,11 @@ export function runRsa(host: OpenSslHost, argv: readonly string[]): OpenSslResul
   if (parsed.ok === false) return parsed.result;
   const { line } = parsed;
   if (line.rest.length > 0) return line.usageError();
-  if (line.has('RSAPublicKey_in')) return notImplemented('rsa -RSAPublicKey_in');
-  if (/^(pvk|m)/i.test(line.value('outform') ?? '')) return notImplemented(`rsa -outform ${line.value('outform')}`);
   const cipher = chosenCipher(host, line, true);
   if (cipher.ok === false) return cipher.result;
-  const publicInput = line.has('pubin');
+  const publicInput = line.has('pubin') || line.has('RSAPublicKey_in');
   const noout = line.has('noout');
+  const microsoft = microsoftForm(line);
   const pkcs1 = line.lastOf(['pubout', 'RSAPublicKey_out']) === 'RSAPublicKey_out';
   const publicOutput = pkcs1 || line.has('pubout');
   const isPrivate = (line.has('text') && !publicInput) || (!publicOutput && !noout);
@@ -440,15 +441,19 @@ export function runRsa(host: OpenSslHost, argv: readonly string[]): OpenSslResul
   const asDer = line.wantsDer();
   if (!noout) {
     messages.push('writing RSA key');
-    if (publicOutput || key.privateKey === null) {
+    if (microsoft !== null) {
+      const written = microsoftContent(host, line, microsoft, { ...key, publicOnly: publicOutput, passPhrase: pass.output });
+      if ('refusal' in written) return fail([...messages, written.refusal].join('\n'));
+      content += written.content;
+    } else if (publicOutput || key.privateKey === null) {
       content += pkcs1 ? pkcs1PublicKey(key.publicKey, asDer) : publicContent(key.publicKey, asDer);
     } else {
-      if (cipher.cipher !== null && pass.output === null) return fail([...messages, NO_OUTPUT_PASS_PHRASE].join('\n'));
+      if (cipher.cipher !== null && pass.output === null) return fail([...messages, missingOutputPassPhrase(host, line.prog, line.has('traditional'))].join('\n'));
       content += keyContent(host, key.privateKey, { cipher: cipher.cipher, passPhrase: pass.output, traditional: line.has('traditional'), der: asDer });
     }
   }
   return finishWith(
-    host, { path: line.value('out'), mode: asDer && !noout ? 'binary' : 'text', ...(isPrivate ? { ownerOnly: line.prog } : {}) },
+    host, { path: line.value('out'), mode: (asDer || microsoft !== null) && !noout ? 'binary' : 'text', ...(isPrivate ? { ownerOnly: line.prog } : {}) },
     content, messages.join('\n'),
   );
 }
@@ -508,7 +513,7 @@ export function runEc(host: OpenSslHost, argv: readonly string[]): OpenSslResult
     if (line.has('param_out')) content += curveParameters(curveOfEngine(materialToEcPublic(key.publicKey.material)!.curve), key.publicKey.encoding ?? NAMED_CURVE_ENCODING, asDer);
     else if (publicOutput || key.privateKey === null) content += publicContent(key.publicKey, asDer);
     else {
-      if (cipher.cipher !== null && pass.output === null) return fail([...messages, NO_OUTPUT_PASS_PHRASE].join('\n'));
+      if (cipher.cipher !== null && pass.output === null) return fail([...messages, missingOutputPassPhrase(host, line.prog)].join('\n'));
       content += keyContent(host, key.privateKey, { cipher: cipher.cipher, passPhrase: pass.output, traditional: true, der: asDer });
     }
   }

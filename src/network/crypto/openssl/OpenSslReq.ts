@@ -1,3 +1,4 @@
+import { missingOutputPassPhrase } from './MissingPassPhrase';
 import { bitLength, materialToPublicKey } from '@/crypto/rsa';
 import { buildCertificateRequest, verifyCertificateRequest } from '@/network/pki/CertificateSigningRequest';
 import { parseDer, type DerNode } from '@/network/pki/der/Asn1';
@@ -248,8 +249,6 @@ function requestedExtensions(
 
 const PRECERTIFICATE_POISON: ExtensionNode = { oid: '1.3.6.1.4.1.11129.2.4.3', critical: true, value: new Uint8Array(0) };
 
-const NO_OUTPUT_PASS_PHRASE = 'Enter PEM pass phrase:';
-
 const WRONG_PUBLIC_KEY: QueuedError = {
   code: 0x068000c8, library: 'asn1 encoding routines', routine: 'ASN1_item_verify_ctx', reason: 'wrong public key type',
   file: '../crypto/asn1/a_verify.c', line: 178,
@@ -333,7 +332,7 @@ export function runReq(host: OpenSslHost, argv: readonly string[]): OpenSslResul
   if (key !== null && (keyPath === undefined || keyOut !== undefined)) {
     const encrypts = !line.has('noenc') && !line.has('nodes') && (settings('encrypt_rsa_key') ?? settings('encrypt_key')) !== 'no';
     const passPhrase = passOut.value ?? settings('output_password') ?? null;
-        if (encrypts && passPhrase === null) return refuse(trace + NO_OUTPUT_PASS_PHRASE);
+    if (encrypts && passPhrase === null) return refuse(trace + missingOutputPassPhrase(host, 'req'));
     const pem = writtenPrivateKey(host, key, { cipher: encrypts ? 'aes-256-cbc' : null, passPhrase, traditional: false });
     const written = finishWith(host, { path: keyOut, mode: 'text', ownerOnly: 'req' }, pem);
     if (written.exitCode !== 0) return refuse(trace + written.stderr);
