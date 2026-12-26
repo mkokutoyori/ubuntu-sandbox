@@ -1,4 +1,6 @@
-import { unitName, type DependencyKind } from '@/network/devices/linux/systemd/DependencyGraph';
+import { unitName, unitSuffix, type DependencyKind } from '@/network/devices/linux/systemd/DependencyGraph';
+
+const SERVICE_START_COST = 1;
 
 export interface OrderedUnits {
   edges(unit: string, kind: Extract<DependencyKind, 'after' | 'before'>): readonly string[];
@@ -25,15 +27,23 @@ export function orderUnits(units: readonly string[], graph: OrderedUnits): Order
 
   const order: string[] = [];
   const placed = new Set<string>();
+  const startsAt = new Map<string, number>();
+  const startTime = (unit: string): number =>
+    Math.max(0, ...[...predecessors.get(unit)!].map((p) => startsAt.get(p)! + (unitSuffix(p) === 'service' ? SERVICE_START_COST : 0)));
+  const ready = new Set<string>();
   while (order.length < members.size) {
-    const startingTogether = [...members].filter((u) => !placed.has(u) && [...predecessors.get(u)!].every((p) => placed.has(p)));
-    if (startingTogether.length === 0) {
+    for (const unit of members) {
+      if (startsAt.has(unit) || ![...predecessors.get(unit)!].every((p) => placed.has(p))) continue;
+      startsAt.set(unit, startTime(unit));
+      ready.add(unit);
+    }
+    if (ready.size === 0) {
       return { order, cycle: findCycle(members, predecessors, placed) };
     }
-    for (const unit of startingTogether) {
-      order.push(unit);
-      placed.add(unit);
-    }
+    const next = [...ready].reduce((first, unit) => (startsAt.get(unit)! < startsAt.get(first)! ? unit : first));
+    ready.delete(next);
+    order.push(next);
+    placed.add(next);
   }
   return { order, cycle: null };
 }
