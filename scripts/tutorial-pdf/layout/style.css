@@ -22,6 +22,7 @@
     border-bottom: 0.6pt solid #222;
     vertical-align: bottom;
     padding-bottom: 1.5mm;
+    margin-bottom: 3mm;
   }
   @top-right {
     content: counter(page) "/" counter(pages);
@@ -31,6 +32,7 @@
     border-bottom: 0.6pt solid #222;
     vertical-align: bottom;
     padding-bottom: 1.5mm;
+    margin-bottom: 3mm;
   }
 }
 
@@ -119,7 +121,7 @@ nav.toc h2.toc-title {
 
 h1 { string-set: part content(text); }
 
-nav.toc ul { list-style: none; margin: 0; padding: 0; }
+nav.toc ul { list-style: none; margin: 0; padding: 0; line-height: 1.33; }
 
 nav.toc li a {
   display: flex;
@@ -209,6 +211,8 @@ code {
 }
 
 .code { margin: 2.5mm 0 3.5mm 0; break-inside: avoid; }
+
+.summary { break-inside: avoid; }
 
 .code-label {
   font-family: "Liberation Serif", serif;
@@ -321,6 +325,10 @@ td {
   vertical-align: top;
   background: #f7f9fb;
 }
+
+th code { background: none; color: inherit; padding: 0; }
+
+table.crowded code { overflow-wrap: anywhere; }
 
 td p, th p { margin: 0; text-align: left; }
 

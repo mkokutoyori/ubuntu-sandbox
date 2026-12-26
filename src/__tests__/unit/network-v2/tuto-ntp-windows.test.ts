@@ -283,7 +283,7 @@ describe('§6.3 — le fuseau horaire', () => {
   it('un identifiant inconnu est refuse', async () => {
     const pc = admin(new WindowsPC('windows-pc', `W${++serie}`));
     const out = await pc.executeCommand('powershell -c "Set-TimeZone -Id \'Mars/Olympus\'"');
-    expect(out).toContain('Cannot find the time zone');
+    expect(out).toContain("The time zone ID 'Mars/Olympus' was not found on the local computer.");
     expect(await pc.executeCommand('powershell -c "Get-TimeZone"')).toContain(': UTC');
   });
 

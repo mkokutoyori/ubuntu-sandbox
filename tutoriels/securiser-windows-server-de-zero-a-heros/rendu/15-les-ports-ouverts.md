@@ -88,7 +88,7 @@ L'intérieur ne raconte que la moitié de l'histoire. Entre un port qui écoute 
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p- 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:10 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 09:59 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 65532 filtered tcp ports (no-response)
@@ -97,7 +97,7 @@ PORT    STATE SERVICE
 139/tcp open  netbios-ssn
 445/tcp open  microsoft-ds
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 129.00 seconds
 ```
 
 Sur 65 535 portes, 65 532 se taisent. Parmi elles, il y a celles que nous avons fermées aux inconnus dans les trois derniers chapitres (22, 3389, 5985 et 5986), et toutes celles où aucun programme n'écoute : grâce au mode furtif du chapitre 12, le pirate ne peut pas les distinguer. Mais trois portes sont grandes ouvertes : **135**, **139** et **445**.
@@ -203,7 +203,7 @@ Avons-nous cassé quelque chose ? C'est la question à se poser après chaque fe
 
 ```console
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'sophie%Un-bureau-pres-de-la-fenetre!' -c 'get clients.csv /tmp/clients.csv'
-getting file \clients.csv of size 94 as /tmp/clients.csv (940000.0 KiloBytes/sec) (average inf KiloBytes/sec)
+getting file \clients.csv of size 94 as /tmp/clients.csv (91.8 KiloBytes/sec) (average 91.8 KiloBytes/sec)
 ```
 
 Et du point de vue du pirate :
@@ -218,7 +218,7 @@ PORT    STATE SERVICE
 135/tcp open  msrpc
 445/tcp open  microsoft-ds
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 29.60 seconds
 ```
 
 Le 139 n'est plus là. Restent le 135 et le 445, ouverts à Internet tout entier. Nous ne pouvons pas arrêter ces deux programmes : l'un est vital pour Windows, l'autre pour la comptabilité. Il faut donc que quelqu'un, à l'entrée, trie les visiteurs. C'est tout l'objet du prochain chapitre.

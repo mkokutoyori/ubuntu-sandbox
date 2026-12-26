@@ -25,7 +25,7 @@ PORT     STATE SERVICE
 22/tcp   open  ssh
 1521/tcp open  oracle-tns
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 0.00 seconds
 root@pc-pirate:~# nmap -Pn 203.0.113.1
 Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-11 12:01 UTC
 Nmap scan report for _gateway (203.0.113.1)
@@ -35,7 +35,7 @@ PORT   STATE SERVICE
 23/tcp open  telnet
 MAC Address: 02:00:00:00:00:03 (Unknown)
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 0.00 seconds
 ```
 
 Trois mauvaises nouvelles :
@@ -113,7 +113,7 @@ R-ARPEGE(config-ext-nacl)#exit
 R-ARPEGE(config)#interface GigabitEthernet0/2
 R-ARPEGE(config-if)#ip access-group DEPUIS-INTERNET in
 R-ARPEGE(config-if)#end
-*Jan 11 12:01:28.671: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 11 12:01:27.871: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#show access-lists DEPUIS-INTERNET
 Extended IP access list DEPUIS-INTERNET
     remark Rien n entre sans avoir ete demande
@@ -145,7 +145,7 @@ PORT     STATE    SERVICE
 22/tcp   filtered ssh
 1521/tcp filtered oracle-tns
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 2.10 seconds
 root@pc-pirate:~# nmap -Pn -p 22,23,80 203.0.113.1
 Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-11 12:01 UTC
 Nmap scan report for _gateway (203.0.113.1)
@@ -156,7 +156,7 @@ PORT   STATE    SERVICE
 80/tcp filtered http
 MAC Address: 02:00:00:00:00:03 (Unknown)
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 1.20 seconds
 ```
 
 `filtered` partout, et le ping reçoit un poli « paquet filtré », signé du routeur. Le routeur s'est protégé lui-même au passage : son Telnet n'est plus visible non plus, car la liste s'applique aussi aux paquets qui lui sont **destinés**.
@@ -172,17 +172,17 @@ Extended IP access list DEPUIS-INTERNET
     30 permit icmp any 192.168.0.0 0.0.255.255 echo-reply
     40 deny ip any any log (11 matches)
 R-ARPEGE#show logging | include DEPUIS-INTERNET
-*Jan 11 12:01:33.671: %SEC-6-IPACCESSLOGDP: list DEPUIS-INTERNET denied icmp 203.0.113.66 -> 192.168.20.10 (8/0), 1 packet
-*Jan 11 12:01:33.671: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(37038) -> 192.168.20.20(22), 1 packet
-*Jan 11 12:01:33.671: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(37038) -> 192.168.20.20(1521), 1 packet
-*Jan 11 12:01:34.671: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(37040) -> 192.168.20.20(22), 1 packet
-*Jan 11 12:01:34.671: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(37040) -> 192.168.20.20(1521), 1 packet
-*Jan 11 12:01:34.671: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(46946) -> 203.0.113.1(22), 1 packet
-*Jan 11 12:01:34.671: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(46946) -> 203.0.113.1(23), 1 packet
-*Jan 11 12:01:34.671: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(46946) -> 203.0.113.1(80), 1 packet
-*Jan 11 12:01:34.771: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(46948) -> 203.0.113.1(22), 1 packet
-*Jan 11 12:01:34.771: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(46948) -> 203.0.113.1(23), 1 packet
-*Jan 11 12:01:34.771: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(46948) -> 203.0.113.1(80), 1 packet
+*Jan 11 12:01:32.871: %SEC-6-IPACCESSLOGDP: list DEPUIS-INTERNET denied icmp 203.0.113.66 -> 192.168.20.10 (8/0), 1 packet
+*Jan 11 12:01:32.871: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(54935) -> 192.168.20.20(22), 1 packet
+*Jan 11 12:01:32.871: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(54935) -> 192.168.20.20(1521), 1 packet
+*Jan 11 12:01:34.871: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(54937) -> 192.168.20.20(22), 1 packet
+*Jan 11 12:01:34.871: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(54937) -> 192.168.20.20(1521), 1 packet
+*Jan 11 12:01:34.871: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(36593) -> 203.0.113.1(22), 1 packet
+*Jan 11 12:01:34.871: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(36593) -> 203.0.113.1(23), 1 packet
+*Jan 11 12:01:34.871: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(36593) -> 203.0.113.1(80), 1 packet
+*Jan 11 12:01:35.071: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(36595) -> 203.0.113.1(22), 1 packet
+*Jan 11 12:01:35.071: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(36595) -> 203.0.113.1(23), 1 packet
+*Jan 11 12:01:35.071: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(36595) -> 203.0.113.1(80), 1 packet
 ```
 
 `(… matches)` compte les paquets arrêtés par chaque ligne. Et chaque ligne du journal donne l'expéditeur, la destination, et entre parenthèses les ports. Quelqu'un frappe à la porte 22 du serveur de sauvegarde : nous le savons maintenant.
@@ -220,7 +220,7 @@ R-ARPEGE(config-ext-nacl)#exit
 R-ARPEGE(config)#interface GigabitEthernet0/0
 R-ARPEGE(config-if)#ip access-group DEPUIS-BUREAUX in
 R-ARPEGE(config-if)#end
-*Jan 11 12:01:34.772: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 11 12:01:35.072: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Tout y est. Marie décroche son téléphone avant même que nous ayons posé le clavier.
@@ -258,7 +258,7 @@ R-ARPEGE(config-ext-nacl)#100 deny ip any 192.168.20.0 0.0.0.255 log
 R-ARPEGE(config-ext-nacl)#110 permit tcp 192.168.10.0 0.0.0.255 any eq www
 R-ARPEGE(config-ext-nacl)#120 permit tcp 192.168.10.0 0.0.0.255 any eq 443
 R-ARPEGE(config-ext-nacl)#end
-*Jan 11 12:01:34.772: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 11 12:01:35.072: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#show access-lists DEPUIS-BUREAUX
 Extended IP access list DEPUIS-BUREAUX
     10 permit ip host 192.168.10.10 192.168.20.0 0.0.0.255
@@ -313,7 +313,7 @@ R-ARPEGE(config-ext-nacl)#exit
 R-ARPEGE(config)#interface GigabitEthernet0/1
 R-ARPEGE(config-if)#ip access-group DEPUIS-SERVEURS in
 R-ARPEGE(config-if)#end
-*Jan 11 12:01:34.773: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 11 12:01:35.072: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#show access-lists DEPUIS-SERVEURS
 Extended IP access list DEPUIS-SERVEURS
     10 permit tcp 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255 established
@@ -348,12 +348,12 @@ Ni Internet, ni les postes des bureaux. En revanche, `SRV-SAUVEGARDE` répond to
 
 ```ios
 R-ARPEGE#show logging | include DEPUIS-SERVEURS
-*Jan 11 12:01:34.773: %SEC-6-IPACCESSLOGDP: list DEPUIS-SERVEURS denied icmp 192.168.20.10 -> 203.0.113.66 (8/0), 1 packet
-*Jan 11 12:01:34.773: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied tcp 192.168.20.10(49152) -> 203.0.113.66(22), 1 packet
-*Jan 11 12:01:34.773: %SEC-6-IPACCESSLOGDP: list DEPUIS-SERVEURS denied icmp 192.168.20.10 -> 192.168.10.10 (8/0), 1 packet
-*Jan 11 12:01:34.773: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied tcp 192.168.20.10(49153) -> 192.168.10.10(22), 1 packet
-*Jan 11 12:01:34.773: %SEC-6-IPACCESSLOGDP: list DEPUIS-SERVEURS denied icmp 192.168.20.10 -> 192.168.10.10 (8/0), 1 packet
-*Jan 11 12:01:34.773: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied tcp 192.168.20.10(49154) -> 192.168.10.10(445), 1 packet
+*Jan 11 12:01:35.072: %SEC-6-IPACCESSLOGDP: list DEPUIS-SERVEURS denied icmp 192.168.20.10 -> 203.0.113.66 (8/0), 1 packet
+*Jan 11 12:01:35.073: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied tcp 192.168.20.10(49152) -> 203.0.113.66(22), 1 packet
+*Jan 11 12:01:35.073: %SEC-6-IPACCESSLOGDP: list DEPUIS-SERVEURS denied icmp 192.168.20.10 -> 192.168.10.10 (8/0), 1 packet
+*Jan 11 12:01:35.073: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied tcp 192.168.20.10(49153) -> 192.168.10.10(22), 1 packet
+*Jan 11 12:01:35.073: %SEC-6-IPACCESSLOGDP: list DEPUIS-SERVEURS denied icmp 192.168.20.10 -> 192.168.10.10 (8/0), 1 packet
+*Jan 11 12:01:35.073: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied tcp 192.168.20.10(49154) -> 192.168.10.10(445), 1 packet
 ```
 
 Un serveur qui tente soudain de sortir est l'un des meilleurs signaux d'alarme qui soient. Vous verrez peut-être aussi des lignes vers `192.168.20.1`, port 53 : ce sont des demandes de noms (DNS), adressées à un routeur qui n'a jamais su y répondre. Rien de méchant : juste un réglage oublié que le journal vient de nous montrer.
@@ -373,7 +373,7 @@ R-ARPEGE(config)#enable secret Un-aiguillage-bien-garde-7
 R-ARPEGE(config)#username adm-tech privilege 15 secret La-cle-du-local-technique-9
 R-ARPEGE(config)#service password-encryption
 R-ARPEGE(config)#end
-*Jan 11 12:01:34.773: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 11 12:01:35.073: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#show running-config | include username|secret
 enable secret 5 $1$24da9369$uMwSzMII7QoVpzMhqqmcp0
 username adm-tech privilege 15 secret 5 $1$e5d5921f$Y5378bo19tg9CksZJ6/9a0
@@ -409,7 +409,7 @@ R-ARPEGE(config-line)#transport input ssh
 R-ARPEGE(config-line)#access-class ADMINISTRATION in
 R-ARPEGE(config-line)#exec-timeout 10 0
 R-ARPEGE(config-line)#end
-*Jan 11 12:01:34.773: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 11 12:01:35.073: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#show ip ssh
 SSH Enabled - version 2.0
 Authentication timeout: 120 secs; Authentication retries: 3
@@ -432,7 +432,7 @@ Le routeur a besoin d'un nom de domaine et d'une paire de clés pour chiffrer. L
 PS C:\Users\User> ssh -o StrictHostKeyChecking=accept-new adm-tech@192.168.10.1 "show clock"
 Warning: Permanently added '192.168.10.1' (RSA) to the list of known hosts.
 (adm-tech@192.168.10.1) Password:
-*12:01:34.774 UTC Mon Jan 11 2027
+*12:01:35.074 UTC Mon Jan 11 2027
 ```
 
 ```powershell
@@ -460,7 +460,7 @@ R-ARPEGE(config-if)#no cdp enable
 R-ARPEGE(config-if)#no ip proxy-arp
 R-ARPEGE(config-if)#no ip unreachables
 R-ARPEGE(config-if)#end
-*Jan 11 12:01:34.774: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 11 12:01:35.074: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#show running-config interface GigabitEthernet0/2
 Building configuration...
 
@@ -564,7 +564,7 @@ Le serveur, ses mises à jour et notre contrôle habituel :
 ```powershell
 PS C:\Users\julien> Update-MpSignature
 PS C:\Users\julien> pwsh -File C:\Administration\controle.ps1
-Controle du 01/11/2027 12:01:36
+Controle du 01/11/2027 12:01:37
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -592,7 +592,7 @@ Host is up.
 All 1000 scanned ports on 192.168.20.10 are in ignored states.
 Not shown: 1000 filtered tcp ports (no-response)
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 201.00 seconds
 root@pc-pirate:~# nmap -Pn 192.168.20.20
 Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-11 12:01 UTC
 Nmap scan report for 192.168.20.20
@@ -600,7 +600,7 @@ Host is up.
 All 1000 scanned ports on 192.168.20.20 are in ignored states.
 Not shown: 1000 filtered tcp ports (no-response)
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 201.00 seconds
 root@pc-pirate:~# nmap -Pn 203.0.113.1
 Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-11 12:01 UTC
 Nmap scan report for _gateway (203.0.113.1)
@@ -609,7 +609,7 @@ All 1000 scanned ports on _gateway (203.0.113.1) are in ignored states.
 Not shown: 1000 filtered tcp ports (no-response)
 MAC Address: 02:00:00:00:00:03 (Unknown)
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 21.00 seconds
 ```
 
 Trois machines, trois mille ports, trois fois rien. Voici le tableau à coller dans la baie :
