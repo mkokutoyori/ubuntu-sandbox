@@ -6,6 +6,7 @@ import { col } from './_columns';
 import { registerView } from './registry';
 import { MAXIMUM_TEXT_BYTES } from '../executor/ExpressionTypes';
 import { liveInternalIds } from '../UnusedColumns';
+import { ownsSuppliedViews, suppliedObject, suppliedViewColumns } from './suppliedDictionary';
 
 const FIXED_LENGTHS: Record<string, number> = {
   NUMBER: 22, FLOAT: 22, BINARY_INTEGER: 22, DATE: 7, TIMESTAMP: 11, 'TIMESTAMP WITH TIME ZONE': 13, 'TIMESTAMP WITH LOCAL TIME ZONE': 11, BINARY_DOUBLE: 8, BINARY_FLOAT: 4, CLOB: 4000, NCLOB: 4000, BLOB: 4000, LONG: 0, ROWID: 10, UROWID: 4000,
@@ -123,7 +124,7 @@ export function tableColumnRecords(storage: import('../OracleStorage').OracleSto
           notNull ? 'N' : 'Y', invisible ? null : visibleId, defaultText === null ? null : defaultText.length, defaultText, defaultText,
           null, null, null, null, null, null, null, null,
           isChar ? 'CHAR_CS' : null, isChar ? dataLengthOf(c.dataType) : null, 'NO', 'NO', null, isChar ? c.dataType.precision ?? null : 0, isChar ? (c.dataType.charSemantics ? 'C' : 'B') : null,
-          'YES', 'NO', 'NONE', c.defaultOnNull || (c.identity?.onNull === true) ? 'YES' : 'NO', 'NO', 'NO', c.identity ? 'YES' : 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
+          'YES', 'YES', 'NONE', c.defaultOnNull || (c.identity?.onNull === true) ? 'YES' : 'NO', 'NO', 'NO', c.identity ? 'YES' : 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
         ], columnStats.get(`${t.schema}.${t.name}.${c.name.toUpperCase()}`)),
       });
     });
@@ -150,7 +151,7 @@ export function tableColumnRecords(storage: import('../OracleStorage').OracleSto
           'Y', null, entry.expression?.length ?? null, entry.expression, entry.expression,
           null, null, null, null, null, null, null, null,
           charSemantics ? 'CHAR_CS' : null, charSemantics ? typeLength : null, 'NO', 'NO', null, charSemantics ? typeLength : 0, charSemantics ? 'B' : null,
-          'YES', 'NO', 'NONE', 'NO', 'NO', 'NO', 'NO', 'NO', null, null, null, charSemantics ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
+          'YES', 'YES', 'NONE', 'NO', 'NO', 'NO', 'NO', 'NO', null, null, null, charSemantics ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
         ],
       });
     }
@@ -169,7 +170,7 @@ export function tableColumnRecords(storage: import('../OracleStorage').OracleSto
           unused.nullable ? 'Y' : 'N', null, null, null, null,
           null, null, null, null, null, null, null, null,
           isChar ? 'CHAR_CS' : null, isChar ? dataLengthOf(unused.dataType) : null, 'NO', 'NO', null, isChar ? unused.dataType.precision ?? null : 0, isChar ? (unused.dataType.charSemantics ? 'C' : 'B') : null,
-          'YES', 'NO', 'NONE', 'NO', 'NO', 'NO', 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
+          'YES', 'YES', 'NONE', 'NO', 'NO', 'NO', 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
         ],
       });
     }
@@ -177,29 +178,68 @@ export function tableColumnRecords(storage: import('../OracleStorage').OracleSto
   return records;
 }
 
+interface ViewColumn {
+  readonly name: string;
+  readonly type: ColumnDataType | undefined;
+  readonly nullable: boolean;
+}
+
+function viewColumnRecord(owner: string, view: string, column: ViewColumn, position: number): TableColumnRecord {
+  const { type } = column;
+  const name = type?.name.toUpperCase() ?? 'VARCHAR2';
+  const isNumber = name === 'NUMBER' || name === 'FLOAT';
+  const isChar = name === 'VARCHAR2' || name === 'CHAR' || name === 'NVARCHAR2' || name === 'NCHAR';
+  return {
+    invisible: false,
+    virtual: false,
+    segmentColumnId: position,
+    internalColumnId: position,
+    cells: [
+      owner, view, column.name, type ? dataTypeTextOf(type) : 'VARCHAR2', null, null,
+      type ? dataLengthOf(type) : null, isNumber ? type?.precision ?? null : null, type ? dataScaleOf(type) : null,
+      column.nullable ? 'Y' : 'N', position, null, null, null,
+      null, null, null, null, null, null, null, null,
+      isChar ? 'CHAR_CS' : null, isChar && type ? dataLengthOf(type) : null, 'NO', 'NO', null, isChar ? type?.precision ?? null : 0, isChar ? (type?.charSemantics ? 'C' : 'B') : null,
+      'YES', 'YES', 'NONE', 'NO', 'NO', 'NO', 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
+    ],
+  };
+}
+
+const suppliedRecords = new WeakMap<readonly string[], readonly TableColumnRecord[]>();
+
+function suppliedViewRecords(viewNames: readonly string[]): readonly TableColumnRecord[] {
+  let records = suppliedRecords.get(viewNames);
+  if (records === undefined) {
+    records = viewNames.flatMap(queried => {
+      const view = suppliedObject(queried);
+      return view === null ? [] : suppliedViewColumns(queried).map((column, index) =>
+        viewColumnRecord(view.owner, view.name, { name: column.name, type: column.dataType, nullable: column.dataType.nullable }, index + 1));
+    });
+    for (const { cells } of records) Object.freeze(cells);
+    suppliedRecords.set(viewNames, records);
+  }
+  return records;
+}
+
+export function relationColumnRecords(
+  storage: import('../OracleStorage').OracleStorage, catalog: import('../OracleCatalog').OracleCatalog, statistics?: import('../statistics/StatisticsManager').StatisticsManager,
+  onlyOwner?: string,
+): TableColumnRecord[] {
+  return [
+    ...tableColumnRecords(storage, statistics),
+    ...storage.getAllViews().flatMap(view => (view.columns ?? []).map((name, index) =>
+      viewColumnRecord(view.schema, view.name, { name, type: view.columnTypes?.[index], nullable: view.columnNullable?.[index] !== false }, index + 1))),
+    ...(ownsSuppliedViews(onlyOwner) ? suppliedViewRecords(catalog.suppliedViewNames()) : []),
+  ];
+}
+
 registerView({
   name: 'DBA_TAB_COLUMNS',
   comment: 'Table columns',
-  query({ storage, instance }) {
+  query({ storage, catalog, instance, onlyOwner }) {
     const rows: (string | number | null)[][] = [];
-    for (const record of tableColumnRecords(storage, instance.statistics)) {
+    for (const record of relationColumnRecords(storage, catalog, instance.statistics, onlyOwner)) {
       if (!record.invisible) rows.push(record.cells);
-    }
-    for (const view of storage.getAllViews()) {
-      (view.columns ?? []).forEach((columnName, index) => {
-        const type = view.columnTypes?.[index];
-        const name = type?.name.toUpperCase() ?? 'VARCHAR2';
-        const isNumber = name === 'NUMBER' || name === 'FLOAT';
-        const isChar = name === 'VARCHAR2' || name === 'CHAR' || name === 'NVARCHAR2' || name === 'NCHAR';
-        rows.push([
-          view.schema, view.name, columnName, type ? dataTypeTextOf(type) : 'VARCHAR2', null, null,
-          type ? dataLengthOf(type) : null, isNumber ? type?.precision ?? null : null, type ? dataScaleOf(type) : null,
-          view.columnNullable?.[index] === false ? 'N' : 'Y', index + 1, null, null, null,
-          null, null, null, null, null, null, null, null,
-          isChar ? 'CHAR_CS' : null, isChar && type ? dataLengthOf(type) : null, 'NO', 'NO', null, isChar ? type?.precision ?? null : 0, isChar ? (type?.charSemantics ? 'C' : 'B') : null,
-          'YES', 'NO', 'NONE', 'NO', 'NO', 'NO', 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
-        ]);
-      });
     }
     return queryResult(COLUMNS, rows);
   },

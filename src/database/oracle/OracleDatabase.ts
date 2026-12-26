@@ -3930,6 +3930,7 @@ export class OracleDatabase implements SqlCommandHost {
     const orReplace = !!match[1];
     const schema = (match[2] || executor.getContext().currentSchema || 'SYS').toUpperCase();
     const name = match[3].toUpperCase();
+    executor.refuseFixedView('CreateTriggerStatement', { schema: match[8], name: match[9] });
     executor.requireCreatePrivilege(schema, 'CREATE TRIGGER', 'CREATE ANY TRIGGER');
     const written = match[4].toUpperCase().replace(/\s+/g, ' ');
     const declaresPoints = written === 'FOR';

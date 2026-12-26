@@ -148,3 +148,7 @@ export const BUILTIN_VIEW_BY_NAME: ReadonlyMap<string, BuiltinViewEntry> =
 
 /** Names of every built-in view, uppercased. */
 export const BUILTIN_VIEW_NAMES: readonly string[] = BUILTIN_VIEWS.map(v => v.name);
+
+export function isFixedTable(name: string): boolean {
+  return BUILTIN_VIEWS.some(view => view.name === name || view.text.includes(` ${name} `));
+}

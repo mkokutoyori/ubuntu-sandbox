@@ -33,6 +33,7 @@ import { redactedValue, redactionSignature, type RedactionColumn } from './secur
 import { ORACLE_MAINTAINED_USERS } from './security/OracleMaintainedAccounts';
 import { builtinPackageRegistry } from './packages/PackageRegistry';
 import { SYS_PACKAGE_NAMES } from './naming/SysPackages';
+import { fixedViewRefusal, isFixedViewName, writtenTarget, type WrittenTarget } from './naming/FixedViewTargets';
 import { TypeInstance, typeInstanceCell } from './functions/TypeInstance';
 import { rawCell } from './functions/RawValue';
 import { MAINTAINED_ACCOUNTS_CREATED_19C } from './security/maintainedAccounts19c';
@@ -2423,6 +2424,7 @@ export class OracleExecutor extends BaseExecutor {
   private dispatchStatement(statement: Statement): ResultSet {
     this.rowSequenceValues = new WeakMap();
     this.statementNextvals = statement.type === 'SelectStatement' ? this.nextvalSequencesOf(statement.columns) : new Set();
+    this.refuseFixedView(statement.type, writtenTarget(statement));
     switch (statement.type) {
       case 'SelectStatement':
         this.validateSelectNames(statement);
@@ -4555,12 +4557,16 @@ export class OracleExecutor extends BaseExecutor {
       return { kind: 'view', view };
     }
     if (operation === 'SELECT') {
+      if (/^G?V_\$/.test(name) && schema !== 'SYS') throw missingRelation();
       const catalogName = this.catalogNameOf(ref, name);
       const session = this.context.session as
         { getEnabledRoles?: () => ReadonlySet<string> | null; nls?: import('./nls/NlsSettings').NlsSettings } | undefined;
       const result = (this.catalog as OracleCatalog).withQuerySession({ nls: session?.nls, sid: this.boundSid || undefined, containerId: this.getCurrentContainer().id }, () => (this.catalog as OracleCatalog).queryCatalogView(
         catalogName, this.context.currentUser, session?.getEnabledRoles?.() ?? null, this.instance));
-      if (result && result.isQuery) return { kind: 'catalog', result: withWrittenNames(result) };
+      if (result && result.isQuery) {
+        if (this.privileges.ignoresRoles() && !(this.catalog as OracleCatalog).readsDictionaryViewWithoutRoles(this.context.currentUser, name)) throw missingRelation();
+        return { kind: 'catalog', result: withWrittenNames(result) };
+      }
     }
     const meta = this.requireTableMeta(schema, name);
     this.privileges.requireObjectAccess(schema, name, operation);
@@ -6290,6 +6296,17 @@ export class OracleExecutor extends BaseExecutor {
     return expr.type === 'ParenExpr' ? this.operandOffset(expr.expr) : expr.position.offset;
   }
 
+  refuseFixedView(kind: Statement['type'], target: WrittenTarget | null): void {
+    if (target === null || !isFixedViewName(target.name)) return;
+    const name = target.name.toUpperCase();
+    const schema = this.resolveSchema(target.schema);
+    const catalog = this.catalog as OracleCatalog;
+    if (!catalog.isFixedView(name) || (schema !== 'SYS' && (target.schema !== undefined || this.schemaObjectNameUsed(schema, name)))) return;
+    const isSys = this.context.currentUser.toUpperCase() === 'SYS';
+    const refusal = fixedViewRefusal(kind, target, { isSys, inSysSchema: schema === 'SYS', readsTheView: catalog.canQueryDictionaryView(this.context.currentUser, name) }, this._lastSqlText);
+    if (refusal !== null) throw this.positionedFailure(refusal.offset, refusal.template);
+  }
+
   private positionedFailure(offset: number, template: string, ...values: string[]): OracleError {
     const message = oracleError(template, ...values);
     return new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''), offset);
@@ -6993,6 +7010,7 @@ export class OracleExecutor extends BaseExecutor {
     }
     if (this.storage.viewExists(target.schema, target.name)) catalog.markValid('VIEW', target.schema, target.name);
     if (followed && !isRelation(this.storage, this.catalog, target)) {
+      if (catalog.suppliesView(target.name)) return { schema: 'SYS', name: target.name };
       throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_00980), ORACLE_ERRORS.ORA_00980.replace(/^ORA-\d+: /, ''));
     }
     if (this.storage.sequenceExists(target.schema, target.name) && !isRelation(this.storage, this.catalog, target)
@@ -10138,7 +10156,7 @@ export class OracleExecutor extends BaseExecutor {
     const printed = this.serverOutput;
     this.serverOutput = new DbmsOutputBuffer();
     try {
-      described = this.definingObject(() => (schema === this.context.currentUser ? this.executeSelect(stmt.query) : this.withRightsOf(schema, () => this.executeSelect(stmt.query))));
+      described = this.definingObject(() => (schema === this.context.currentUser ? this.executeSelect(stmt.query) : this.withRightsOf(schema, () => this.privileges.withoutRoles(() => this.executeSelect(stmt.query)))));
     } catch (failure) {
       const unresolved = failure instanceof OracleError && (failure.code === 'ORA-00942' || failure.code === 'ORA-00904');
       if (!unresolved) described = this.executeSelect(withoutRows(stmt.query));

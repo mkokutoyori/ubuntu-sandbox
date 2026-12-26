@@ -1,0 +1,63 @@
+
+VIEW_NAME              TEXT_LENGTH
+---------------------- -----------
+TEXT_VC
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------
+GV_$INSTANCE                   342
+select "INST_ID","INSTANCE_NUMBER","INSTANCE_NAME","HOST_NAME","VERSION","VERSION_LEGACY","VERSION_FULL","STARTUP_TIME","STATUS","PARALLEL","THREAD#","ARCHIVER","LOG
+_SWITCH_WAIT","LOGINS","SHUTDOWN_PENDING","DATABASE_STATUS","INSTANCE_ROLE","ACTIVE_STATE","BLOCKED","CON_ID","INSTANCE_MODE","EDITION","FAMILY","DATABASE_TYPE" from
+ gv$instance
+
+GV_$PARAMETER                  285
+select "INST_ID","NUM","NAME","TYPE","VALUE","DISPLAY_VALUE","DEFAULT_VALUE","ISDEFAULT","ISSES_MODIFIABLE","ISSYS_MODIFIABLE","ISPDB_MODIFIABLE","ISINSTANCE_MODIFIA
+BLE","ISMODIFIED","ISADJUSTED","ISDEPRECATED","ISBASIC","DESCRIPTION","UPDATE_COMMENT","HASH","CON_ID" from gv$parameter
+
+V_$ASM_CLIENT                  138
+SELECT "GROUP_NUMBER","INSTANCE_NAME","DB_NAME","CLUSTER_NAME","STATUS","SOFTWARE_VERSION","COMPATIBLE_VERSION","CON_ID" FROM v$asm_client
+
+V_$INSTANCE                    331
+select "INSTANCE_NUMBER","INSTANCE_NAME","HOST_NAME","VERSION","VERSION_LEGACY","VERSION_FULL","STARTUP_TIME","STATUS","PARALLEL","THREAD#","ARCHIVER","LOG_SWITCH_WA
+IT","LOGINS","SHUTDOWN_PENDING","DATABASE_STATUS","INSTANCE_ROLE","ACTIVE_STATE","BLOCKED","CON_ID","INSTANCE_MODE","EDITION","FAMILY","DATABASE_TYPE" from v$instanc
+e
+
+V_$OPTION                       49
+select "PARAMETER","VALUE","CON_ID" from v$option
+
+
+
+SYNONYM_NAME           TABLE_OWNER TABLE_NAME               DB_LI ORIGIN_CON_ID
+---------------------- ----------- ------------------------ ----- -------------
+AUDIT_ACTIONS          SYS         AUDIT_ACTIONS                              0
+CAT                    SYS         USER_CATALOG                               0
+CLU                    SYS         USER_CLUSTERS                              0
+COLS                   SYS         USER_TAB_COLUMNS                           0
+DBA_LOCKS              SYS         DBA_LOCK                                   0
+DBA_USERS              SYS         DBA_USERS                                  0
+DICT                   SYS         DICTIONARY                                 0
+DUAL                   SYS         DUAL                                       0
+GV$INSTANCE            SYS         GV_$INSTANCE                               0
+IND                    SYS         USER_INDEXES                               0
+OBJ                    SYS         USER_OBJECTS                               0
+RECYCLEBIN             SYS         USER_RECYCLEBIN                            0
+SEQ                    SYS         USER_SEQUENCES                             0
+SYN                    SYS         USER_SYNONYMS                              0
+TAB                    SYS         TAB                                        0
+TABS                   SYS         USER_TABLES                                0
+UNIFIED_AUDIT_TRAIL    AUDSYS      UNIFIED_AUDIT_TRAIL                        0
+USER_TABLES            SYS         USER_TABLES                                0
+V$INSTANCE             SYS         V_$INSTANCE                                0
+V$TEMPSEG_USAGE        SYS         V_$SORT_USAGE                              0
+
+20 rows selected.
+
+
+  COUNT(*)
+----------
+         0
+
+
+OWNER      OBJECT_NAME            OBJECT_TYPE
+---------- ---------------------- ------------
+PUBLIC     V$RMAN_STATUS          SYNONYM
+SYS        V_$RMAN_STATUS         VIEW
+

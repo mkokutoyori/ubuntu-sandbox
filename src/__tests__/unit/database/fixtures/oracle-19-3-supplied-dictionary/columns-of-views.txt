@@ -1,0 +1,138 @@
+
+TABLE_NAME               COLUMN_NAME            DATA_TYPE                DATA_LENGTH DATA_PRECISION DATA_SCALE N  COLUMN_ID CHAR_LENGTH C CHARACTE NUM_DISTINCT
+------------------------ ---------------------- ------------------------ ----------- -------------- ---------- - ---------- ----------- - -------- ------------
+AVG_COL_LEN COLLATION       CHAR_COL_DECL_LENGTH DEFAULT_LENGTH HID DAT HISTOGRAM       USE VIR EVALU
+----------- --------------- -------------------- -------------- --- --- --------------- --- --- -----
+DBA_CLUSTERS             OWNER                  VARCHAR2                         128                           N          1         128 B CHAR_CS
+            USING_NLS_COMP                   128                NO  YES NONE            YES NO
+
+DBA_CLUSTERS             CLUSTER_NAME           VARCHAR2                         128                           N          2         128 B CHAR_CS
+            USING_NLS_COMP                   128                NO  YES NONE            YES NO
+
+DBA_CLUSTERS             TABLESPACE_NAME        VARCHAR2                          30                           N          3          30 B CHAR_CS
+            USING_NLS_COMP                    30                NO  YES NONE            YES NO
+
+DBA_CLUSTERS             PCT_FREE               NUMBER                            22                           Y          4           0
+                                                                NO  YES NONE            YES NO
+
+DBA_CLUSTERS             PCT_USED               NUMBER                            22                           Y          5           0
+                                                                NO  YES NONE            YES NO
+
+USER_OBJECTS             OBJECT_NAME            VARCHAR2                         128                           Y          1         128 B CHAR_CS
+            USING_NLS_COMP                   128                NO  YES NONE            YES NO
+
+USER_OBJECTS             SUBOBJECT_NAME         VARCHAR2                         128                           Y          2         128 B CHAR_CS
+            USING_NLS_COMP                   128                NO  YES NONE            YES NO
+
+USER_OBJECTS             OBJECT_ID              NUMBER                            22                           Y          3           0
+                                                                NO  YES NONE            YES NO
+
+USER_OBJECTS             DATA_OBJECT_ID         NUMBER                            22                           Y          4           0
+                                                                NO  YES NONE            YES NO
+
+USER_OBJECTS             OBJECT_TYPE            VARCHAR2                          23                           Y          5          23 B CHAR_CS
+            USING_NLS_COMP                    23                NO  YES NONE            YES NO
+
+USER_OBJECTS             CREATED                DATE                               7                           Y          6           0
+                                                                NO  YES NONE            YES NO
+
+USER_OBJECTS             LAST_DDL_TIME          DATE                               7                           Y          7           0
+                                                                NO  YES NONE            YES NO
+
+V_$DATABASE              DBID                   NUMBER                            22                           Y          1           0
+                                                                NO  YES NONE            YES NO
+
+V_$DATABASE              NAME                   VARCHAR2                           9                           Y          2           9 B CHAR_CS
+            USING_NLS_COMP                     9                NO  YES NONE            YES NO
+
+V_$DATABASE              CREATED                DATE                               7                           Y          3           0
+                                                                NO  YES NONE            YES NO
+
+V_$DATABASE              RESETLOGS_CHANGE#      NUMBER                            22                           Y          4           0
+                                                                NO  YES NONE            YES NO
+
+V_$DATABASE              RESETLOGS_TIME         DATE                               7                           Y          5           0
+                                                                NO  YES NONE            YES NO
+
+V_$DATABASE              PRIOR_RESETLOGS_TIME   DATE                               7                           Y          7           0
+                                                                NO  YES NONE            YES NO
+
+V_$DATABASE              CONTROLFILE_CREATED    DATE                               7                           Y         12           0
+                                                                NO  YES NONE            YES NO
+
+V_$DATABASE              CONTROLFILE_TIME       DATE                               7                           Y         15           0
+                                                                NO  YES NONE            YES NO
+
+V_$DATABASE              VERSION_TIME           DATE                               7                           Y         17           0
+                                                                NO  YES NONE            YES NO
+
+V_$INSTANCE              INSTANCE_NUMBER        NUMBER                            22                           Y          1           0
+                                                                NO  YES NONE            YES NO
+
+V_$INSTANCE              INSTANCE_NAME          VARCHAR2                          16                           Y          2          16 B CHAR_CS
+            USING_NLS_COMP                    16                NO  YES NONE            YES NO
+
+V_$INSTANCE              HOST_NAME              VARCHAR2                          64                           Y          3          64 B CHAR_CS
+            USING_NLS_COMP                    64                NO  YES NONE            YES NO
+
+V_$INSTANCE              VERSION                VARCHAR2                          17                           Y          4          17 B CHAR_CS
+            USING_NLS_COMP                    17                NO  YES NONE            YES NO
+
+V_$INSTANCE              VERSION_LEGACY         VARCHAR2                          17                           Y          5          17 B CHAR_CS
+            USING_NLS_COMP                    17                NO  YES NONE            YES NO
+
+V_$INSTANCE              STARTUP_TIME           DATE                               7                           Y          7           0
+                                                                NO  YES NONE            YES NO
+
+
+27 rows selected.
+
+
+OWNER      TABLE_NAME
+---------- ------------------------
+SYS        DBA_USERS
+SYS        GV_$SESSION
+SYS        V_$INSTANCE
+
+
+  COUNT(*)
+----------
+        25
+
+
+  COUNT(*)
+----------
+       103
+
+
+  COUNT(*)
+----------
+        25
+
+
+OBJECT_TYPE  OWNER      OBJECT_NAME            STATUS
+------------ ---------- ---------------------- -------
+SYNONYM      PUBLIC     DBA_CLUSTERS           VALID
+SYNONYM      PUBLIC     DBA_USERS              VALID
+SYNONYM      PUBLIC     V$INSTANCE             VALID
+VIEW         SYS        DBA_CLUSTERS           VALID
+VIEW         SYS        DBA_USERS              VALID
+VIEW         SYS        V_$INSTANCE            VALID
+
+6 rows selected.
+
+
+OWNER      VIEW_NAME              TEXT_LENGTH
+---------- ---------------------- -----------
+SYS        V_$INSTANCE                    331
+
+
+  COUNT(*)
+----------
+        25
+
+
+  COUNT(*)
+----------
+        83
+

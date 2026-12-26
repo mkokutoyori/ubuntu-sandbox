@@ -1,0 +1,160 @@
+
+User created.
+
+grant select on v$instance to zcu
+                *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+grant select on sys.v$instance to zcu
+                    *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+grant select on gv$instance to zcu
+                *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+grant select on x$ksppi to zcu
+                *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+grant update on v$instance to zcu
+                *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+grant select on v$nothing to zcu
+                *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+grant select on v$instance to nobody
+                *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+
+Grant succeeded.
+
+revoke select on v$instance from zcu
+                 *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+revoke select on v$instance from nobody
+                 *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+audit select on v$instance
+                *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+create view system.zv as select * from v$instance
+                                       *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+Synonym created.
+
+
+  COUNT(*)
+----------
+         1
+
+
+Synonym dropped.
+
+create index system.zi on v$instance(instance_name)
+                          *
+ERROR at line 1:
+ORA-01702: a view is not appropriate here
+
+
+comment on table v$instance is 'x'
+                 *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+drop view system.zv
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+drop view v$instance
+*
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+drop view v_$nothing
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+drop table v$instance
+           *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+alter table v$instance add (a number)
+*
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+truncate table v$instance
+               *
+ERROR at line 1:
+ORA-01702: a view is not appropriate here
+
+
+lock table v$instance in share mode
+           *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+
+User dropped.
+
+
+  COUNT(*)
+----------
+         1
+
+
+  COUNT(*)
+----------
+         1
+
+
+  COUNT(*)
+----------
+         1
+
+
+  COUNT(*)
+----------
+         1
+
