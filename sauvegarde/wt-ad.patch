@@ -199,10 +199,10 @@ index f2fe1e6f8..bdc8314e2 100644
      await page.waitForTimeout(500);
    });
 diff --git a/e2e/tutorial-book-labs-import.spec.ts b/e2e/tutorial-book-labs-import.spec.ts
-index 6b65397a0..89c472e2b 100644
+index 6b65397a0..d7f23523a 100644
 --- a/e2e/tutorial-book-labs-import.spec.ts
 +++ b/e2e/tutorial-book-labs-import.spec.ts
-@@ -220,3 +220,29 @@ test('21-fin-de-la-partie-4.json (Windows Server security book, end of part 4) o
+@@ -220,3 +220,31 @@ test('21-fin-de-la-partie-4.json (Windows Server security book, end of part 4) o
    expect(await runOnLabDevice(page, 'PC-PIRATE', 'nmap -Pn 192.168.20.10')).toMatch(/1000 filtered/);
    expect(opened.pageErrors).toEqual([]);
  });
@@ -215,7 +215,9 @@ index 6b65397a0..89c472e2b 100644
 +  expect(opened.cables).toBe(opened.expectedCables);
 +  expect(await runOnLabDevice(page, 'PC-COMPTA', 'ping -n 2 192.168.20.10')).toMatch(/\(0% loss\)/);
 +  expect(await runOnLabDevice(page, 'SRV-ARPEGE', 'auditpol /get "/subcategory:File System"')).toMatch(/File System +Success and Failure/);
-+  expect(await runOnLabDevice(page, 'SRV-SAUVEGARDE', "grep -c ' 1102 ' /var/log/distants/192.168.20.10.log")).toMatch(/^[1-9]\d*$/m);
++  expect(await runOnLabDevice(page, 'SRV-ARPEGE', 'net user passage Un-bref-detour-1 /add')).toMatch(/The command completed successfully/);
++  await runOnLabDevice(page, 'SRV-ARPEGE', 'schtasks /run /tn Arpege-Journaux');
++  await expect.poll(() => runOnLabDevice(page, 'SRV-SAUVEGARDE', "grep -c 'passage' /var/log/distants/192.168.20.10.log"), { timeout: 60_000 }).toMatch(/^[1-9]\d*$/m);
 +  expect(opened.pageErrors).toEqual([]);
 +});
 +
@@ -225,8 +227,8 @@ index 6b65397a0..89c472e2b 100644
 +  const opened = await openLabThroughImportButton(page, WINDOWS_SECURITY_PART_SEVEN_LAB);
 +  expect(opened.missingCables).toEqual([]);
 +  expect(opened.cables).toBe(opened.expectedCables);
-+  expect(await runOnLabDevice(page, 'PC-COMPTA', 'ping -n 2 192.168.20.30')).toMatch(/\(0% loss\)/);
-+  expect(await runOnLabDevice(page, 'PC-COMPTA', 'Test-ComputerSecureChannel')).toMatch(/^True$/m);
++  expect(await runOnLabDevice(page, 'PC-COMPTA', 'ping -n 2 192.168.20.10')).toMatch(/\(0% loss\)/);
++  expect(await runOnLabDevice(page, 'PC-COMPTA', 'pwsh -Command Test-ComputerSecureChannel')).toMatch(/^True$/m);
 +  expect(await runOnLabDevice(page, 'PC-COMPTA', 'gpresult /r /scope computer')).toMatch(/^\s+Postes - protections$/m);
 +  expect(await runOnLabDevice(page, 'SRV-DOMAINE', 'pwsh -File C:\\Administration\\domaine.ps1')).toMatch(/^Chefs en plus ou en moins : *$/m);
 +  expect(await runOnLabDevice(page, 'PC-PIRATE', 'nmap -Pn 192.168.20.30')).toMatch(/1000 filtered/);
@@ -1337,6 +1339,21 @@ index 000000000..c19ecdaaa
 +    expect(listed).toMatch(/^User\s+: Public$/m);
 +  });
 +});
+diff --git a/src/__tests__/unit/network-v2/probe-windows-server-ad-lab-gaps.test.ts b/src/__tests__/unit/network-v2/probe-windows-server-ad-lab-gaps.test.ts
+index 794108891..ed7edeb88 100644
+--- a/src/__tests__/unit/network-v2/probe-windows-server-ad-lab-gaps.test.ts
++++ b/src/__tests__/unit/network-v2/probe-windows-server-ad-lab-gaps.test.ts
+@@ -155,7 +155,9 @@ describe('Active Directory cmdlets evaluate what they accept', () => {
+     await run(ps1, 'New-ADGroup -Name GG-X -GroupScope Global');
+     await run(ps1, `New-ADUser -Name "Awa Compta" -SamAccountName awa -AccountPassword ${SAFE} -Enabled $true`);
+     await run(ps1, 'Add-ADGroupMember -Identity GG-X -Members awa');
+-    expect(await run(ps1, 'Get-ADGroupMember -Identity GG-X')).toMatch(/awa\s+Awa Compta/);
++    const members = await run(ps1, 'Get-ADGroupMember -Identity GG-X');
++    expect(members).toMatch(/^name +: Awa Compta$/m);
++    expect(members).toMatch(/^SamAccountName +: awa$/m);
+   });
+ 
+   it('Get-ADOrganizationalUnit -Filter and -SearchBase narrow the list', async () => {
 diff --git a/src/__tests__/unit/network-v2/scenario-windows-eventlog-structure-filtering.test.ts b/src/__tests__/unit/network-v2/scenario-windows-eventlog-structure-filtering.test.ts
 index 7558d518a..f742f61f4 100644
 --- a/src/__tests__/unit/network-v2/scenario-windows-eventlog-structure-filtering.test.ts
@@ -1695,7 +1712,7 @@ index 000000000..5c5903d17
 +  devices.set(DOMAIN_SERVER, server);
 +}
 diff --git a/src/labs/windowsServerSecurityZeroToHero/labHealth.ts b/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
-index 6aef30727..bc6dce4b3 100644
+index 6aef30727..d226ad629 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
 +++ b/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
 @@ -1,7 +1,9 @@
@@ -1743,7 +1760,7 @@ index 6aef30727..bc6dce4b3 100644
 +  server('audit', 'auditpol /get "/category:Detailed Tracking,Object Access"', [/^\s+File System\s+Success and Failure$/m, /^\s+Process Creation\s+Success$/m]),
 +  server('journaux', 'Get-Content C:\\Administration\\controle.txt', [/^Audit modifie\s+:\s*$/m, /^Dernier envoi\s+: il y a \d+ minute/m]),
 +  server('administrateurs', 'net localgroup Administrators', [/^adm-tech$/m], { forbids: [/support/] }),
-+  server('trace', 'net user passage Un-simple-passage-1 /add\nnet user passage /delete', [/The command completed successfully/]),
++  server('trace', 'net user passage Un-bref-detour-1 /add\nnet user passage /delete', [/The command completed successfully/]),
 +  linux('copie', 'SRV-SAUVEGARDE', `grep ' 4720 ' /var/log/distants/${ARPEGE.servers.windows}.log | grep -c 'passage'`, [/^1$/m], { advanceMs: 120_000 }),
 +])];
 +

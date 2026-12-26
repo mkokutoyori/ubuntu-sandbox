@@ -15,6 +15,10 @@ export function packedJson(value: unknown): string {
   return deflatedText(JSON.stringify(value));
 }
 
+export function packedExactJson(value: unknown): string {
+  return deflatedText(JSON.stringify(value).replace(/[\u0080-\uffff]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`));
+}
+
 export function unpackedJson<T>(packed: string): T {
   return JSON.parse(inflatedText(packed)) as T;
 }
