@@ -40,11 +40,22 @@ export interface WindowsFeatureDef {
    */
   readonly aliases?: readonly string[];
   readonly restartRequired?: true;
+  readonly installedByDefault?: true;
+  readonly ownsShippedServices?: true;
 }
 
 const LSASS = 'C:\\Windows\\System32\\lsass.exe';
 
 export const WINDOWS_FEATURE_CATALOG: readonly WindowsFeatureDef[] = [
+  { name: 'FileAndStorage-Services', displayName: 'File and Storage Services', featureType: 'Role', services: [], installedByDefault: true },
+  { name: 'Storage-Services', displayName: 'Storage Services', featureType: 'Role Service', services: [], installedByDefault: true },
+  { name: 'NET-Framework-45-Features', displayName: '.NET Framework 4.6 Features', featureType: 'Feature', services: [], installedByDefault: true },
+  { name: 'NET-Framework-45-Core', displayName: '.NET Framework 4.6', featureType: 'Feature', services: [], installedByDefault: true },
+  { name: 'NET-WCF-Services45', displayName: 'WCF Services', featureType: 'Feature', services: [], installedByDefault: true },
+  { name: 'NET-WCF-TCP-PortSharing45', displayName: 'TCP Port Sharing', featureType: 'Feature', services: [], installedByDefault: true },
+  { name: 'Windows-Defender-Features', displayName: 'Windows Defender Features', featureType: 'Feature', services: [], installedByDefault: true },
+  { name: 'Windows-Defender', displayName: 'Windows Defender', featureType: 'Feature', services: ['WinDefend'], installedByDefault: true, ownsShippedServices: true, restartRequired: true },
+  { name: 'WoW64-Support', displayName: 'WoW64 Support', featureType: 'Feature', services: [], installedByDefault: true },
   {
     name: 'BitLocker', displayName: 'BitLocker Drive Encryption',
     featureType: 'Feature',

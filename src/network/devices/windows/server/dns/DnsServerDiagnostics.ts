@@ -1,5 +1,6 @@
 import { IPAddress } from '@/network/core/types';
-import { joinMultiString, splitMultiString, type DnsServerParameters } from './DnsServerParameters';
+import { joinMultiString, splitMultiString } from '../../registryMultiString';
+import type { DnsServerParameters } from './DnsServerParameters';
 
 export type DnsDiagnosticsKind = 'flag' | 'count' | 'text' | 'addresses';
 

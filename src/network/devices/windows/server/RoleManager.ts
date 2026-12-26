@@ -36,7 +36,7 @@ const ROLE_SERVICE_START_TYPE: ServiceStartType = 'Automatic';
 export type FeatureLifecycleListener = (feature: string, event: 'install' | 'uninstall') => void;
 
 export class RoleManager {
-  private readonly installed = new Set<string>();
+  private readonly installed: Set<string>;
   private readonly awaitingRestart = new Set<string>();
   private readonly lifecycleListeners: FeatureLifecycleListener[] = [];
 
@@ -61,7 +61,9 @@ export class RoleManager {
   constructor(
     private readonly services: WindowsServiceManager,
     private readonly catalog: readonly WindowsFeatureDef[] = WINDOWS_FEATURE_CATALOG,
-  ) {}
+  ) {
+    this.installed = new Set(catalog.filter(({ installedByDefault }) => installedByDefault).map(({ name }) => name.toLowerCase()));
+  }
 
   private find(name: string): WindowsFeatureDef | undefined {
     const lower = name.toLowerCase();
@@ -106,6 +108,7 @@ export class RoleManager {
    * Role-only services (NTDS, DNS, DHCPServer, IAS, W3SVC…) are created here.
    */
   private bringUpService(name: string, isAdmin: boolean, image?: string, displayName?: string): void {
+    this.services.reinstateService(name);
     const existing = this.services.getService(name);
     if (!existing) {
       this.services.createService(name, {
@@ -179,7 +182,10 @@ export class RoleManager {
     }
     this.installed.delete(f.name.toLowerCase());
     this.awaitingRestart.delete(f.name.toLowerCase());
-    for (const svcName of f.services) this.retireService(svcName, isAdmin);
+    for (const svcName of f.services) {
+      if (f.ownsShippedServices) this.services.withdrawService(svcName);
+      else this.retireService(svcName, isAdmin);
+    }
     this.announce(f.name, 'uninstall');
     return { ok: true, message: 'Success', changed: [this.toView(f)], restartNeeded: f.restartRequired === true };
   }

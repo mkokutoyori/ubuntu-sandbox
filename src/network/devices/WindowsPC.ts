@@ -188,6 +188,7 @@ import type { TranscriptPort } from './windows/TranscriptPort';
 import { WindowsShellSession } from './windows/shell/WindowsShellSession';
 import { WindowsUserManager, domainAccountNames, isSystemAccount, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
 import { WindowsSecurityAudit } from './windows/WindowsSecurityAudit';
+import { AD_WEB_SERVICES_PORT, closeOnUnreadableRequest, greetWithRpcOverHttp, KPASSWD_PORT, RPC_OVER_HTTP_ENDPOINT_MAPPER_PORT } from './windows/server/ad/domainControllerPorts';
 import { accountNameOf, principalKeyAmong, type PrincipalKey } from './windows/PrincipalName';
 import { createAuditIdentity, SYSTEM_SID, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
 import { NTLM_NETWORK_LOGON, type WindowsLogonDetails } from './windows/events';
@@ -1573,6 +1574,27 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       owner: { image: 'lsass.exe' },
       active: () => this.isDomainController(),
       accept: () => (socket) => this.serveKdc(socket),
+    });
+    this.servicePortProjection.declare({
+      ports: [KPASSWD_PORT],
+      owner: { image: 'lsass.exe' },
+      active: () => this.isDomainController(),
+      accept: () => closeOnUnreadableRequest,
+      families: DUAL_STACK,
+    });
+    this.servicePortProjection.declare({
+      ports: [RPC_OVER_HTTP_ENDPOINT_MAPPER_PORT],
+      owner: { service: 'RpcSs' },
+      active: () => this.isDomainController() && this.svcMgr.isStarted('RpcSs'),
+      accept: () => greetWithRpcOverHttp,
+      families: DUAL_STACK,
+    });
+    this.servicePortProjection.declare({
+      ports: [AD_WEB_SERVICES_PORT],
+      owner: { service: 'ADWS' },
+      active: () => this.isDomainController() && this.svcMgr.isStarted('ADWS'),
+      accept: () => closeOnUnreadableRequest,
+      families: DUAL_STACK,
     });
     this.servicePortProjection.declare({
       ports: [AD_REPLICATION_PORT],

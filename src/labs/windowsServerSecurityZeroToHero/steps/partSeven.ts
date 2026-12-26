@@ -37,11 +37,12 @@ export const PART_SEVEN_CHAPTER_TWENTY_SEVEN: readonly TutorialStep[] = [
   join('ch27-joindre-serveur', 'SRV-ARPEGE', SERVERS),
   domain('ch27-ordinateurs', 'Get-ADComputer -Filter * | Format-Table Name,Enabled,DistinguishedName', [/^PC-COMPTA\s+True/m, /^PC-ADMIN\s+True/m, /^SRV-ARPEGE\s+True/m]),
   administrator('ch27-maitres', 'PC-COMPTA', 'Get-LocalGroupMember Administrators', [/ARPEGE\\Domain Admins/]),
-  domain('ch27-ports', '(Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique) -join " "\nGet-NetFirewallProfile | Format-Table Name,DefaultInboundAction', [/^22 53 88 135 139 389 445/m, /^Domain\s+Allow/m]),
+  domain('ch27-ports', '(Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique) -join " "\nGet-NetFirewallProfile | Format-Table Name,DefaultInboundAction', [/^22 53 88 135 139 389 445 464 593 636 3268 3269 5985 9389$/m, /^Domain\s+Allow/m]),
   domain('ch27-fermer', [
     "$cabinet = '192.168.10.0/24','192.168.20.0/24'",
     "New-NetFirewallRule -Name Arpege-Domaine-TCP -DisplayName 'Domaine pour le cabinet (TCP)' -Direction Inbound -Protocol TCP -LocalPort 53,88,135,389,445,464,636,3268,3269,'49152-65535' -RemoteAddress $cabinet -Action Allow | Out-Null",
     "New-NetFirewallRule -Name Arpege-Domaine-UDP -DisplayName 'Domaine pour le cabinet (UDP)' -Direction Inbound -Protocol UDP -LocalPort 53,88,123,389,464 -RemoteAddress $cabinet -Action Allow | Out-Null",
+    "Disable-NetFirewallRule -DisplayGroup 'Active Directory Domain Services','Active Directory Web Services','Kerberos Key Distribution Center'",
     "Disable-NetFirewallRule -DisplayGroup 'Windows Remote Management'",
     'Disable-NetFirewallRule -Name OpenSSH-Server-In-TCP',
     'Set-NetFirewallProfile -Profile Domain,Private,Public -DefaultInboundAction Block -LogBlocked True',

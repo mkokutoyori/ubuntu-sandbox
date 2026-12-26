@@ -29,7 +29,8 @@ import {
 } from './NamespaceDrives';
 import { fileSystemDriveExists, itemNotFound, pathInfoOf, providerPathOf } from './ProviderPaths';
 import { registryProviderPath, type RegistryKeyInfo, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
-import { registryKeyObject, registryNotes, registryRulesFrom, shownRegistryRules } from './RegistryKeyObject';
+import { parameterNotFound } from '@/powershell/runtime/semantics/PSParameterBinder';
+import { registryKeyObject, registryNotes, registryRulesFrom, shownRegistryRules, shownRegistryValues, storedRegistryValue } from './RegistryKeyObject';
 import {
   certificateProviderPath, isCertificatePath, listCertificatePath, parseCertificatePath, type CertificateListing,
 } from '@/network/devices/windows/PSCertificatePaths';
@@ -1628,8 +1629,8 @@ export class GetItemPropertyCmdlet implements ICmdlet {
       const reg = ctx.providers.registry;
       if (reg.getItemPropertyValues) {
         const info = readableRegistryKey(ctx, path);
-        const values = info === null ? null : reg.getItemPropertyValues(path);
-        if (info === null || values === null) return null;
+        if (info === null) return null;
+        const values = shownRegistryValues(info);
         const notes = registryNotes(info);
         if (name) {
           const key = Object.keys(values).find(k => k.toLowerCase() === name.toLowerCase());
@@ -1694,15 +1695,19 @@ export class SetItemPropertyCmdlet implements ICmdlet {
   private write(ctx: CmdletContext, path: string): PSValue {
     const name  = psValueToString(ctx.named['name']  ?? ctx.positional[1] ?? '');
     const raw   = ctx.named['value'] ?? ctx.positional[2];
-    const value = typeof raw === 'number' ? raw : psValueToString(raw ?? '');
     if (isRegistryPath(path)) {
       if (!ctx.providers.registry) requireRegistryProvider(path);
-      const kind = registryKindOf(ctx, 'type');
-      return kind === null ? null : reportRegistryFailure(ctx, ctx.providers.registry.setItemProperty(path, name, value, kind));
+      const requested = registryKindOf(ctx, 'type');
+      if (requested === null) return null;
+      const { value, kind } = storedRegistryValue(raw ?? '', requested);
+      return reportRegistryFailure(ctx, ctx.providers.registry.setItemProperty(path, name, value, kind));
     }
     if (hivePathMissingDrive(path)) {
       reportMissingDrive(ctx, path);
       return null;
+    }
+    if (ctx.named['type'] !== undefined) {
+      throw parameterNotFound('Type');
     }
     requireRegistryProvider(path);
     return null;
@@ -1737,9 +1742,9 @@ export class NewItemPropertyCmdlet implements ICmdlet {
   private create(ctx: CmdletContext, path: string): PSValue {
     const name = psValueToString(ctx.named['name'] ?? ctx.positional[1] ?? '');
     const raw  = ctx.named['value'] ?? ctx.positional[2];
-    const kind = registryKindOf(ctx, 'propertytype');
-    if (kind === null) return null;
-    const value: string | number = typeof raw === 'number' ? raw : psValueToString(raw ?? '');
+    const requested = registryKindOf(ctx, 'propertytype');
+    if (requested === null) return null;
+    const { value, kind } = storedRegistryValue(raw ?? '', requested);
     if (!path) { ctx.emitError('New-ItemProperty requires -Path'); return null; }
     if (!name) { ctx.emitError('New-ItemProperty requires -Name'); return null; }
 

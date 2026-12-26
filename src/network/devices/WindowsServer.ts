@@ -16,6 +16,7 @@
  * (P7-P11) all attach here, not to `WindowsPC`.
  */
 
+import { addDomainControllerFirewallRules } from './windows/builtInFirewallRules';
 import { ON_DEMAND_ON_SERVER, SERVER_SERVICES } from './windows/server/shippedServices';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import type { IEventBus } from '@/events/EventBus';
@@ -1965,7 +1966,10 @@ export class WindowsServer extends WindowsPC {
     svcMgr.addService('Kdc', 'Kerberos Key Distribution Center', 'Issues session tickets and temporary session keys used in the Windows Kerberos SSO scheme',
       { dependencies: ['NTDS'], account: 'LocalSystem' });
     svcMgr.addService('ADWS', 'Active Directory Web Services', 'Provides a web service interface to Active Directory domains',
-      { dependencies: ['NTDS'], account: 'NT AUTHORITY\\NETWORK SERVICE', processName: 'Microsoft.ActiveDirectory.WebServices.exe' });
+      { dependencies: ['NTDS'], account: 'NT AUTHORITY\\NETWORK SERVICE', processName: 'Microsoft.ActiveDirectory.WebServices.exe', binaryPath: 'C:\\Windows\\ADWS\\Microsoft.ActiveDirectory.WebServices.exe' });
+    const webServices = svcMgr.getService('ADWS');
+    if (webServices?.state === 'Running') this.getProcessManager().onServiceStarted(webServices);
+    for (const rule of addDomainControllerFirewallRules(this.firewallRules)) this.announceFirewallRuleChange('added', rule);
     this.startDomainTimeServer();
     this.reconcileListeners();
   }
