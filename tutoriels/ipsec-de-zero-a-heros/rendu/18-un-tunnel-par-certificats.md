@@ -241,16 +241,16 @@ root@ecoute:~# 8 packets captured
 0 packets dropped by kernel
 tcpdump -n -v -r certificats.pcap udp | grep -E 'proto|isakmp|v2e'
 reading from file certificats.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-13:48:33.353799 IP (tos 0x0, ttl 63, id 43083, offset 0, flags [DF], proto UDP (17), length 269)
+13:48:33.353797 IP (tos 0x0, ttl 63, id 43083, offset 0, flags [DF], proto UDP (17), length 269)
     203.0.113.10.500 > 203.0.113.2.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[I]:
         (p: #1 protoid=isakmp transform=4 len=44
-13:48:33.353809 IP (tos 0x0, ttl 63, id 30950, offset 0, flags [DF], proto UDP (17), length 269)
+13:48:33.353807 IP (tos 0x0, ttl 63, id 30950, offset 0, flags [DF], proto UDP (17), length 269)
     203.0.113.2.500 > 203.0.113.10.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[R]:
         (p: #1 protoid=isakmp transform=4 len=44
-13:48:33.353841 IP (tos 0x0, ttl 63, id 43084, offset 0, flags [DF], proto UDP (17), length 1228)
+13:48:33.353839 IP (tos 0x0, ttl 63, id 43084, offset 0, flags [DF], proto UDP (17), length 1228)
     203.0.113.10.500 > 203.0.113.2.500: isakmp 2.0 msgid 00000001: child_sa  ikev2_auth[I]:
     (v2e: len=1168)
-13:48:33.353882 IP (tos 0x0, ttl 63, id 30951, offset 0, flags [DF], proto UDP (17), length 1276)
+13:48:33.353880 IP (tos 0x0, ttl 63, id 30951, offset 0, flags [DF], proto UDP (17), length 1276)
     203.0.113.2.500 > 203.0.113.10.500: isakmp 2.0 msgid 00000001: child_sa  ikev2_auth[R]:
     (v2e: len=1216)
 [1]+  Done                    tcpdump -i eth0 -n -w certificats.pcap host 203.0.113.2 and host 203.0.113.10
@@ -629,10 +629,10 @@ certificate status is not available
   reached self-signed root ca with a path length of 0
 authentication of 'C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2' with RSA signature successful
 IKE_SA treval[1] established between 203.0.113.18[C=FR, O=Les Moulins de Treval, CN=203.0.113.18]...203.0.113.2[C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2]
-scheduling reauthentication in 10246s
-maximum IKE_SA lifetime 10786s
+scheduling reauthentication in 10252s
+maximum IKE_SA lifetime 10792s
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-CHILD_SA treval{2} established with SPIs 224881ac_i 5196d039_o and TS 10.40.0.0/24 === 10.10.0.0/24
+CHILD_SA treval{2} established with SPIs 49101f1e_i d3e0b9cc_o and TS 10.40.0.0/24 === 10.10.0.0/24
 connection 'treval' established successfully
 ```
 
@@ -647,7 +647,7 @@ FGT-TREVAL # execute log filter field subtype vpn
 FGT-TREVAL # execute log filter field action negotiate
 FGT-TREVAL # execute log filter view-lines 200
 FGT-TREVAL # execute log display | grep revoked
-102: date=2026-12-28 time=14:56:41 eventtime=1798466201855807500 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.18 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="3fc9ff2f0dec3e96/ec00e114b82b3b66" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-BREZAC" status="negotiate_error" reason="Certificate revoked"
+102: date=2026-12-28 time=14:56:41 eventtime=1798466201855807500 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.18 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="ff9c10232faad573/2ff22afe4867df17" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-BREZAC" status="negotiate_error" reason="Certificate revoked"
 ```
 
 `vpntunnel="VPN-BREZAC"`, et tout à la fin de la ligne, `Certificate revoked`. Reste à savoir lequel, et le registre de l'autorité répond :

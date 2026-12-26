@@ -65,7 +65,7 @@ export class WriteHostCmdlet implements ICmdlet {
       parts.push(...flatten(ctx.pipeInput));
 
     const sep = ctx.named['separator'] !== undefined ? psValueToString(ctx.named['separator']) : ' ';
-    ctx.emit(parts.join(sep));
+    ctx.emitHostMessage(parts.join(sep));
     return null;
   }
 }

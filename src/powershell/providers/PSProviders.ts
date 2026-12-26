@@ -34,6 +34,7 @@ import type {
 } from '@/network/devices/windows/server/dhcp/WindowsDhcpv6';
 import type { GroupWriteOptions, OrgUnitWriteOptions, UserStateChanges, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
 
+import type { AccountLockoutState } from '@/network/devices/windows/server/ad/adUser';
 import type { AddsForestOptions } from '@/network/devices/windows/server/ad/adFunctionalLevels';
 import type { RemoteDirectoryTarget } from './adRemoteDirectory';
 import type { NetRouteIdentity, NetRouteUpdate } from '@/network/devices/windows/netRoute';
@@ -301,7 +302,7 @@ export interface ISmbProvider {
 export interface AdUserInfo {
   guid: string; commonName: string; memberOfDns: string[];
   sam: string; upn: string; dn: string; sid: string; enabled: boolean; memberOf: string[]; fullName: string;
-  department: string; title: string; emailAddress: string; passwordLastSet: string; passwordNeverExpires: boolean;
+  department: string; title: string; emailAddress: string; passwordLastSet: Date | null; passwordNeverExpires: boolean;
   servicePrincipalNames: string[];
   properties: Record<string, string>;
   flags: Record<string, boolean>;
@@ -395,7 +396,7 @@ export interface IAdProvider {
   listObjectsWithSpns(): Array<{ name: string; servicePrincipalNames: string[] }>;
   /** `Search-ADAccount -LockedOut`. */
   listLockedOutUsers(): Array<{ sam: string; name: string; badPwdCount: number }>;
-  lockoutState(identity: string): { lockedOut: boolean; badLogonCount: number; lockoutTime: Date | null };
+  lockoutState(identity: string): AccountLockoutState;
 
   newGroup(sam: string, scope: AdGroupInfo['scope'], path?: string, category?: AdGroupInfo['category'], opts?: GroupWriteOptions): AdOpResult;
   setGroup(identity: string, attributes: Record<string, string>, target?: RemoteDirectoryTarget): AdOpResult;
@@ -545,7 +546,7 @@ export interface AdKdsRootKeyInfo { keyId: string; effectiveTime: string }
 export interface AdServiceAccountInfo {
   sam: string; dn: string; dnsHostName: string; description: string; isGroupManaged: boolean;
   principalsAllowed: string[]; managedPasswordIntervalDays: number; hostComputerDn: string;
-  servicePrincipalNames: string[]; passwordLastSet: string;
+  servicePrincipalNames: string[]; passwordLastSet: Date | null;
 }
 
 export interface AdPasswordPolicyInfo {

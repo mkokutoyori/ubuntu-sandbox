@@ -10,6 +10,11 @@ import { makeTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
 import { formatDotNetDate } from './dotnetDateFormat';
 import { parseCimDateTime } from '@/network/devices/windows/WmiClasses';
 import type { PSValue } from './PSEnvironment';
+import { fromFileTime, toFileTime } from '@/network/devices/windows/fileTime';
+import { failing } from './semantics/DotNetString';
+import { castToNumeric } from './semantics/PSConvert';
+import { PSNumber } from './semantics/PSNumber';
+import { psValueToString } from './PSExpansion';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const TICKS_PER_MS = 10_000;
@@ -105,6 +110,7 @@ export function dateMember(d: Date, member: string): PSValue {
       : likeDate(d, d.getTime() - timeSpanMs(other))) as unknown as PSValue;
     case 'compareto': return (other: PSValue) => Math.sign(d.getTime() - (other as Date).getTime());
     case 'equals': return (other: PSValue) => other instanceof Date && other.getTime() === d.getTime();
+    case 'tofiletime': case 'tofiletimeutc': return () => new PSNumber('int64', toFileTime(d)) as unknown as PSValue;
     case 'gettime': return () => d.getTime();
     default: return null;
   }
@@ -114,6 +120,16 @@ export function parseDateTime(text: string, providers: PSProviders): Date | null
   const now = machineDate(providers);
   const instant = parseGnuDate(text, { nowMs: now.getTime(), zone: machineZoneOf(providers) });
   return instant === null ? null : now.withInstant(instant);
+}
+
+const LAST_FILE_TIME = toFileTime(new Date(253_402_300_799_999));
+
+function instantOfFileTime(value: PSValue, method: string): Date {
+  const ticks = BigInt(psValueToString(castToNumeric('int64', value) as PSValue));
+  if (ticks < 0n || ticks > LAST_FILE_TIME) {
+    return failing(method, 1, "Not a valid Win32 FileTime. (Parameter 'fileTime')");
+  }
+  return fromFileTime(ticks);
 }
 
 export function dateTimeStatics(providers: PSProviders): Record<string, PSValue> {
@@ -137,6 +153,8 @@ export function dateTimeStatics(providers: PSProviders): Record<string, PSValue>
     tryparse: (s: PSValue) => parseDateTime(String(s), providers) as unknown as PSValue,
     daysinmonth: (y: PSValue, m: PSValue) => new Date(Date.UTC(Number(y), Number(m), 0)).getUTCDate(),
     isleapyear: (y: PSValue) => { const n = Number(y); return (n % 4 === 0 && n % 100 !== 0) || n % 400 === 0; },
+    fromfiletime: (value: PSValue) => ZonedDate.in(instantOfFileTime(value, 'FromFileTime').getTime(), providers.identity?.timezone) as unknown as PSValue,
+    fromfiletimeutc: (value: PSValue) => new ZonedDate(instantOfFileTime(value, 'FromFileTimeUtc').getTime(), null) as unknown as PSValue,
     minvalue: new Date(-62_135_596_800_000) as unknown as PSValue,
     maxvalue: new Date(253_402_300_799_999) as unknown as PSValue,
   } as Record<string, PSValue>;

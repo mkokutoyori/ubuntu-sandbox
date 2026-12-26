@@ -185,6 +185,7 @@ export class ForEachObjectCmdlet implements ICmdlet {
   readonly name = 'foreach-object';
   readonly parameters = ['Process', 'InputObject', 'Begin', 'End', 'MemberName', 'ArgumentList', 'Parallel', 'ThrottleLimit'] as const;
   readonly aliases = ['foreach', '%'] as const;
+  readonly relaysBlockOutput = true;
 
   execute(ctx: CmdletContext): PSValue {
     const input = toArray(ctx.pipeInput);
@@ -219,22 +220,20 @@ export class ForEachObjectCmdlet implements ICmdlet {
           else collect(this.callStringMember(item, memberNameValue, memberArgs));
         }
       }
-      if (out.length === 0) return null;
-      return out.length === 1 ? out[0] : out;
+      return ctx.runtime.returnedFromBlock(out);
     }
 
     const script = (ctx.named['parallel'] ?? namedProcess ?? firstPos) as PSScriptBlock;
     const begin  = ctx.named['begin']  as PSScriptBlock | undefined;
     const end    = ctx.named['end']    as PSScriptBlock | undefined;
     const scope  = ctx.runtime.makeChildScope(ctx.env);
-    if (begin)  collect(ctx.runtime.invokeBlockInScope(begin,  scope, null));
+    if (begin)  out.push(...ctx.runtime.collectBlockInScope(begin,  scope, null));
     if (script) {
-      for (const item of input) collect(ctx.runtime.invokeBlockInScope(script, scope, item));
+      for (const item of input) out.push(...ctx.runtime.collectBlockInScope(script, scope, item));
     }
-    if (end)    collect(ctx.runtime.invokeBlockInScope(end,    scope, null));
+    if (end)    out.push(...ctx.runtime.collectBlockInScope(end,    scope, null));
 
-    if (out.length === 0) return null;
-    return out.length === 1 ? out[0] : out;
+    return ctx.runtime.returnedFromBlock(out);
   }
 
   private callStringMember(s: string, name: string, args: PSValue[]): PSValue {

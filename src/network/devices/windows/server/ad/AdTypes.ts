@@ -23,7 +23,7 @@ export interface AdUser {
   department: string;
   title: string;
   emailAddress: string;
-  passwordLastSet: string;
+  passwordLastSet: Date | null;
   passwordNeverExpires: boolean;
   servicePrincipalNames: string[];
   /** Roaming profile / redirected home folder (real LDAP `profilePath`/`homeDirectory`/`homeDrive` attributes, PRD AD roaming-profiles gap). */
@@ -248,7 +248,7 @@ export interface AdServiceAccount {
   managedPasswordIntervalDays: number;
   hostComputerDn: string;
   servicePrincipalNames: string[];
-  passwordLastSet: string;
+  passwordLastSet: Date | null;
 }
 
 export type GpLink = ReturnType<typeof decodeGpLink>;

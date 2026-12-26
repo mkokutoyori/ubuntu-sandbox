@@ -110,8 +110,8 @@ Je vous dois un avertissement honnête : après votre première réparation, le 
 Kermaric, cette fois. La page des commandes ne s'ouvre plus. « C'est le VPN, comme d'habitude. »
 
 ```powershell
-PS C:\Users\User> curl.exe -s -m 5 http://10.10.0.20/
-PS C:\Users\User> "code de sortie : $LASTEXITCODE"
+PS C:\Users\Administrator> curl.exe -s -m 5 http://10.10.0.20/
+PS C:\Users\Administrator> "code de sortie : $LASTEXITCODE"
 code de sortie : 7
 ```
 
@@ -217,7 +217,7 @@ FGT-TREVAL # execute log filter field level error
 FGT-TREVAL # execute log filter view-lines 100
 FGT-TREVAL # execute log display
 [... 47 lignes omises ...]
-44: date=2026-12-28 time=16:43:08 eventtime=1798472588940891000 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="b6d8ecc9ff7c107d/ecf9d2332f6878bd" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="peer SA proposal not match local policy"
+44: date=2026-12-28 time=16:43:08 eventtime=1798472588695369700 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="485eff78e4306b89/9a3e376ad5cec312" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="peer SA proposal not match local policy"
 ```
 
 `peer SA proposal not match local policy` : même histoire, racontée par l'autre témoin. (Et son heure avance de soixante minutes sur celle d'Ancelin, souvenez-vous du chapitre 26.) On compare donc les deux recettes, ligne à ligne :
@@ -376,7 +376,7 @@ Une remarque pour les politiques : `set service "ALL"` aurait marché, en deux s
 Une question, une seule, avant d'ouvrir la moindre configuration :
 
 ```powershell
-PS C:\Users\User> ping -n 2 10.10.0.20
+PS C:\Users\Administrator> ping -n 2 10.10.0.20
 Pinging 10.10.0.20 with 32 bytes of data:
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=62
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=62
@@ -405,7 +405,7 @@ active
 ```
 
 ```powershell
-PS C:\Users\User> curl.exe -s -m 5 http://10.10.0.20/
+PS C:\Users\Administrator> curl.exe -s -m 5 http://10.10.0.20/
 <html><body><h1>Moulins de Treval - commandes de farine</h1></body></html>
 ```
 
@@ -422,7 +422,7 @@ Rien ne passe, et c'est un silence. Au travail, sur la passerelle :
 ```console
 root@gw-brezac:~# ipsec statusall | grep -E 'ESTABLISHED|bytes_i'
    treval[1]: ESTABLISHED 23 minutes ago, 203.0.113.18[C=FR, O=Les Moulins de Treval, CN=203.0.113.18]...203.0.113.2[C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2]
-   treval{2}:  AES_CBC_256/HMAC_SHA2_256_128, 50134 bytes_i (440 pkts, 513s ago), 54846 bytes_o (442 pkts, 513s ago), rekeying in 23 minutes
+   treval{2}:  AES_CBC_256/HMAC_SHA2_256_128, 50134 bytes_i (440 pkts, 513s ago), 54846 bytes_o (442 pkts, 513s ago), rekeying in 24 minutes
 root@gw-brezac:~# ping -c 2 -I 10.40.0.1 10.10.0.20
 PING 10.10.0.20 (10.10.0.20) from 10.40.0.1 : 56(84) bytes of data.
 64 bytes from 10.10.0.20: icmp_seq=1 ttl=63 time=0.015 ms
@@ -496,7 +496,7 @@ La clé :
 
 ```console
 root@gw-brezac:~# openssl rand -base64 24
-XBNxnsji6iHGikId+qR2fZudIirZQJhN
+oiHeqSn9lOnMz2NmgBQxZNyrdUOSD2l5
 ```
 
 Brézac, les trois pièces en une fois :
@@ -517,7 +517,7 @@ conn ancelin
     dpdaction=restart
     dpddelay=10s
 EOF
-root@gw-brezac:~# echo '203.0.113.18 203.0.113.14 : PSK "XBNxnsji6iHGikId+qR2fZudIirZQJhN"' >> /etc/ipsec.secrets
+root@gw-brezac:~# echo '203.0.113.18 203.0.113.14 : PSK "oiHeqSn9lOnMz2NmgBQxZNyrdUOSD2l5"' >> /etc/ipsec.secrets
 root@gw-brezac:~# iptables -I INPUT 3 -s 203.0.113.14 -p udp -m multiport --dports 500,4500 -j ACCEPT
 root@gw-brezac:~# iptables -I INPUT 4 -s 203.0.113.14 -p esp -j ACCEPT
 root@gw-brezac:~# netfilter-persistent save
@@ -541,7 +541,7 @@ Enter system view, return user view with return command.
 [R-ANCELIN]ike peer BREZAC
 [R-ANCELIN-ike-peer-BREZAC]undo version 1
 [R-ANCELIN-ike-peer-BREZAC]ike-proposal 20
-[R-ANCELIN-ike-peer-BREZAC]pre-shared-key cipher XBNxnsji6iHGikId+qR2fZudIirZQJhN
+[R-ANCELIN-ike-peer-BREZAC]pre-shared-key cipher oiHeqSn9lOnMz2NmgBQxZNyrdUOSD2l5
 [R-ANCELIN-ike-peer-BREZAC]remote-address 203.0.113.18
 [R-ANCELIN-ike-peer-BREZAC]dpd type periodic
 [R-ANCELIN-ike-peer-BREZAC]dpd idle-time 10
@@ -610,7 +610,7 @@ Routed Connections:
   ancelin{2}:   10.40.0.0/24 === 10.30.0.0/24
 Security Associations (1 up, 0 connecting):
   ancelin[3]: ESTABLISHED 22 seconds ago, 203.0.113.18[203.0.113.18]...203.0.113.14[203.0.113.14]
-  ancelin{3}:  INSTALLED, TUNNEL, reqid 2, ESP SPIs: e65007f0_i 84ab8a1f_o
+  ancelin{3}:  INSTALLED, TUNNEL, reqid 2, ESP SPIs: 372f0ec2_i 921a88b1_o
   ancelin{3}:   10.40.0.0/24 === 10.30.0.0/24
 ```
 

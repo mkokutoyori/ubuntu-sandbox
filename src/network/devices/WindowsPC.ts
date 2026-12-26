@@ -148,7 +148,7 @@ import { BatchInterpreter } from '@/cmd/interpreter/BatchInterpreter';
 import { createWindowsBatchHost } from './windows/WindowsBatchHost';
 import { WindowsAccountsPolicy } from './windows/security/WindowsAccountsPolicy';
 import { UserRightsAssignment } from './windows/security/UserRights';
-import { buildLogonToken, isBuiltinAlias, type AccessToken, type TokenLogon } from './windows/security/AccessToken';
+import { ADMINISTRATORS_SID, buildLogonToken, isBuiltinAlias, type AccessToken, type TokenLogon } from './windows/security/AccessToken';
 import { UAC_POLICY_KEY, tokenIsFiltered, uacSettingsFrom, type UacSettings } from './windows/security/UacPolicy';
 import { askForElevation, elevationDemandOf, type ElevationAnswer, type ElevationPrompt } from './windows/security/ElevationConsent';
 import { DoskeyTable } from './windows/cli/DoskeyTable';
@@ -195,6 +195,7 @@ import type { NetbiosName } from '@/network/netbios/NetbiosNamePacket';
 import {
   NETBIOS_NAME_PORT, NetbiosNameService, SUFFIX_DOMAIN_CONTROLLERS, SUFFIX_FILE_SERVER, SUFFIX_WORKSTATION, type NetbiosInterface,
 } from '@/network/netbios/NetbiosNameService';
+import type { DirectoryStore } from './windows/server/ad/DirectoryStore';
 import { AD_WEB_SERVICES_PORT, closeOnUnreadableRequest, greetWithRpcOverHttp, KPASSWD_PORT, RPC_OVER_HTTP_ENDPOINT_MAPPER_PORT } from './windows/server/ad/domainControllerPorts';
 import { accountNameOf, principalKeyAmong, type PrincipalKey } from './windows/PrincipalName';
 import { createAuditIdentity, SYSTEM_SID, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
@@ -310,7 +311,7 @@ import { EquipmentRegistry } from '../equipment/EquipmentRegistry';
 import type { EventLogEntry } from './windows/PSEventLogProvider';
 import { type DomainMembership, type DomainPrincipal, type DomainPrincipals, type DomainSession, DomainTokenIdentity, type GroupPolicyClientState, type GroupPolicySource, type WindowsDomainState, parseDomainQualifiedUser } from './windows/domain/DomainTypes';
 import { joinDomain, type DomainJoinResult } from './windows/domain/DomainJoinClient';
-import { expandTokenIdentity, logonDomainUser, lookupDomainSession, lookupDomainPrincipal } from './windows/domain/DomainLogonClient';
+import { DOMAIN_CONTROLLERS, expandTokenIdentity, logonDomainUser, lookupDomainSession, lookupDomainPrincipal } from './windows/domain/DomainLogonClient';
 import { pullGroupPolicy } from './windows/domain/GpoPullClient';
 import { renderGroupPolicyResult } from './windows/domain/GroupPolicyResultReport';
 import { domainRoleOf, osConfigurationName, type WindowsDomainRole } from './windows/domain/DomainRole';
@@ -3652,7 +3653,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     // HKCU registry policy, …) against THIS object's own OU, independently
     // of where the computer object sits (PRD AD roaming-profiles gap).
     const currentUser = this.userMgr.currentUser;
-    const userSam = currentUser.includes('\\') ? currentUser.split('\\').pop() : currentUser;
+    const userSam = localStore === null && this.activeDomainSession() === null ? undefined
+      : currentUser.slice(currentUser.lastIndexOf('\\') + 1);
     let appliedGpoNames: string[];
     let appliedUserGpoNames: string[];
     let settings: GpoSettings;
@@ -3664,6 +3666,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       this.gpoSource = {
         ...localStore.policySubjects(this.getHostname(), userSam),
         domainController: `${this.getHostname()}.${localStore.dnsName}`, site: localStore.siteForDc(this.getHostname()),
+        emptyGpoNames: rsop.emptyGpoNames, emptyUserGpoNames: rsop.emptyUserGpoNames, computerIdentity: this.controllerIdentity(localStore),
       };
     } else {
       const result = pullGroupPolicy(this.getTcpStack(), this.domainMembership, this.getHostname(), userSam);
@@ -3790,6 +3793,22 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.gpoRefreshDueAt = now + this.groupPolicyRefreshDelay();
   }
 
+  private controllerIdentity(store: DirectoryStore): DomainTokenIdentity | null {
+    const { computerDn } = store.policySubjects(this.getHostname());
+    return computerDn === null ? null
+      : expandTokenIdentity(store.netbiosName, store.accountViewAt(computerDn), dn => store.accountViewAt(dn), DOMAIN_CONTROLLERS);
+  }
+
+  private computerAccessToken(): AccessToken | null {
+    const identity = this.gpoSource?.computerIdentity ?? null;
+    if (identity === null) return null;
+    return buildLogonToken({
+      userSid: identity.userSid, domainGroups: identity.groups.filter(group => !isBuiltinAlias(group.sid)), localAccount: false,
+      logon: 'network', rights: this.userRights, filtered: false,
+      aliases: [{ sid: ADMINISTRATORS_SID, name: 'BUILTIN\\Administrators' }, ...identity.groups.filter(group => isBuiltinAlias(group.sid))],
+    });
+  }
+
   private domainControllerIdentity(): { netbiosName: string; dcAddress: string } | null {
     const store = this.getDirectoryStore();
     if (!store) return null;
@@ -3816,6 +3835,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       lastApplied: applied ? `${applied.toLocaleDateString('en-US', { timeZone: 'UTC' })} at ${applied.toLocaleTimeString('en-US', { timeZone: 'UTC' })}` : 'N/A',
       linkKbps: Math.max(0, ...this.getInterfaces().filter((port) => port.getIPAddress() !== null).map((port) => port.getNegotiatedSpeed() * 1000)),
       policyValues: this.groupPolicySystemValues(), computerPolicies: this.gpoAppliedNames, userPolicies: this.gpoAppliedUserNames,
+      computerToken: this.computerAccessToken(), userToken: this.currentAccessToken(),
       logonBanner: this.gpoLogonBanner, startupScript: this.gpoStartupScript,
     });
   }

@@ -301,14 +301,14 @@ reading from file premier.pcap, link-type EN10MB (Ethernet), snapshot length 262
 08:04:28.106039 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
 08:04:28.106047 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R oakley-quick[E]
 08:04:28.106052 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
-08:04:28.106057 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x26e79984,seq=0x1), length 104
-08:04:28.106065 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x37cf4369,seq=0x1), length 104
-08:04:28.106071 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x26e79984,seq=0x2), length 104
-08:04:28.106077 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x37cf4369,seq=0x2), length 104
-08:04:28.106084 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x26e79984,seq=0x3), length 104
-08:04:28.106090 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x37cf4369,seq=0x3), length 104
-08:04:28.106096 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x26e79984,seq=0x4), length 104
-08:04:28.106102 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x37cf4369,seq=0x4), length 104
+08:04:28.106056 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x21f0278e,seq=0x1), length 104
+08:04:28.106065 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xa023cd97,seq=0x1), length 104
+08:04:28.106071 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x21f0278e,seq=0x2), length 104
+08:04:28.106077 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xa023cd97,seq=0x2), length 104
+08:04:28.106083 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x21f0278e,seq=0x3), length 104
+08:04:28.106090 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xa023cd97,seq=0x3), length 104
+08:04:28.106096 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x21f0278e,seq=0x4), length 104
+08:04:28.106102 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xa023cd97,seq=0x4), length 104
 [1]+  Done                    tcpdump -i eth0 -n -w premier.pcap ip
 ```
 
@@ -356,11 +356,11 @@ interface: GigabitEthernet0/0
 
      local crypto endpt.: 203.0.113.10, remote crypto endpt.: 203.0.113.14
      plaintext mtu 1438, path mtu 1500, ip mtu 1500, ip mtu idb GigabitEthernet0/0
-     current outbound spi: 0x26E79984(652712324)
+     current outbound spi: 0x21F0278E(569386894)
      PFS (Y/N): N, DH group: none
 
      inbound esp sas:
-      spi: 0x37CF4369(936330089)
+      spi: 0xA023CD97(2686700951)
         transform: esp-256-aes esp-sha256-hmac ,
         in use settings ={Tunnel, }
         conn id: 1, flow_id: SW:1, sibling_flags 80000040, crypto map: MOULINS
@@ -374,7 +374,7 @@ interface: GigabitEthernet0/0
      inbound pcp sas:
 
      outbound esp sas:
-      spi: 0x26E79984(652712324)
+      spi: 0x21F0278E(569386894)
         transform: esp-256-aes esp-sha256-hmac ,
         in use settings ={Tunnel, }
         conn id: 2, flow_id: SW:2, sibling_flags 80000040, crypto map: MOULINS
@@ -443,7 +443,7 @@ Interface: GigabitEthernet0/0/0
     Flow destination  : 10.20.0.0/255.255.255.0 0/0
 
     [Outbound ESP SAs]
-      SPI: 936330089 (0x37cf4369)
+      SPI: 2686700951 (0xa023cd97)
       Proposal: ESP-ENCRYPT-AES-256 SHA2-256-128
       SA remaining key duration (kilobytes/sec): 1843199/3500
       Outpacket count       : 4
@@ -454,7 +454,7 @@ Interface: GigabitEthernet0/0/0
       UDP encapsulation used for NAT traversal: N
 
     [Inbound ESP SAs]
-      SPI: 652712324 (0x26e79984)
+      SPI: 569386894 (0x21f0278e)
       Proposal: ESP-ENCRYPT-AES-256 SHA2-256-128
       SA remaining key duration (kilobytes/sec): 1843199/3500
       Inpacket count        : 4

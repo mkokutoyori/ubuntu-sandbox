@@ -88,7 +88,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended SORTIE-INTERNET
 R-KERMARIC(config-ext-nacl)#no deny ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 13:07:46.341: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:07:46.541: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -165,7 +165,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended KERMARIC-TREVAL
 R-KERMARIC(config-ext-nacl)#permit ip 10.21.0.0 0.0.0.255 10.10.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 13:05:26.240: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:05:26.490: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -385,7 +385,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended SORTIE-INTERNET
 R-KERMARIC(config-ext-nacl)#deny ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 13:11:20.342: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:11:20.542: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear ip nat translation *
 R-KERMARIC#show access-lists SORTIE-INTERNET
 Extended IP access list SORTIE-INTERNET
@@ -413,7 +413,7 @@ R-KERMARIC(config)#ip access-list extended SORTIE-INTERNET
 R-KERMARIC(config-ext-nacl)#no 40
 R-KERMARIC(config-ext-nacl)#15 deny ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 13:12:01.342: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:12:01.542: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear ip nat translation *
 R-KERMARIC#write memory
 Building configuration...
@@ -452,7 +452,7 @@ Routed Connections:
    treval{1}:   10.40.0.0/24 === 10.10.0.0/24
 Security Associations (1 up, 0 connecting):
    treval[1]: ESTABLISHED 21 minutes ago, 203.0.113.18[203.0.113.18]...203.0.113.2[203.0.113.2]
-   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: d885f504_i 1f69b280_o
+   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: 494bbdd1_i fb827a7e_o
    treval{2}:   10.40.0.0/24 === 10.10.0.0/24
 ```
 
@@ -488,8 +488,8 @@ root@ecoute:~# 2 packets captured
 0 packets dropped by kernel
 tcpdump -n -r brezac.pcap
 reading from file brezac.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-13:13:41.442484 IP 203.0.113.2 > 203.0.113.18: ESP(spi=0xd885f504,seq=0x3), length 104
-13:13:45.442521 IP 203.0.113.2 > 203.0.113.18: ESP(spi=0xd885f504,seq=0x4), length 104
+13:13:41.642484 IP 203.0.113.2 > 203.0.113.18: ESP(spi=0x494bbdd1,seq=0x3), length 104
+13:13:45.642520 IP 203.0.113.2 > 203.0.113.18: ESP(spi=0x494bbdd1,seq=0x4), length 104
 [1]+  Done                    tcpdump -i eth0 -n -w brezac.pcap esp and host 203.0.113.18
 ```
 
