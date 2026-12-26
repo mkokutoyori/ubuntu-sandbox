@@ -16,11 +16,13 @@
 import {
   deriveRecordKeys, sealRecord, openRecord, type RecordKeys,
 } from '@/network/tls/recordProtection';
-import { fragmentAsRecords, fragmentPlaintext, reassembleRecords, reassembleFragments, type TlsRecord } from '@/network/tls/recordLayer';
+import { fragmentAsRecords, fragmentPlaintext, paddedToBlock, reassembleRecords, reassembleFragments, type TlsRecord } from '@/network/tls/recordLayer';
 import type { TrafficProtection } from '@/network/tls/trafficProtection';
 import { suiteInfo, type Tls13Traffic } from '@/network/tls/suite13';
 import { nextTrafficSecret } from '@/network/tls/keySchedule';
 import { decodeHandshakeMessage } from '@/network/tls/messages';
+import { ALERT_DESCRIPTION_CODE } from '@/network/tls/alerts';
+import type { ContentType } from '@/network/tls/types';
 import { concatBytes } from '@/crypto/encoding';
 
 function isLegacy(traffic: TrafficProtection): traffic is Exclude<TrafficProtection, string | Tls13Traffic> {
@@ -49,17 +51,18 @@ function keys(traffic: string | Tls13Traffic): RecordKeys {
  * consuming one sequence number per record.
  */
 export function encryptApplicationData(
-  traffic: TrafficProtection, startSeq: number, plaintext: Uint8Array,
+  traffic: TrafficProtection, startSeq: number, plaintext: Uint8Array, contentType: ContentType = 'application_data',
 ): EncryptedApplicationData {
   if (isLegacy(traffic)) {
     let legacySeq = startSeq;
-    const sealed = fragmentPlaintext('application_data', plaintext, traffic.maxFragment).map((record): TlsRecord => traffic.seal(legacySeq++, record));
+    const sealed = fragmentPlaintext(contentType, plaintext, traffic.maxFragment).map((record): TlsRecord => traffic.seal(legacySeq++, record));
     return { records: sealed, nextSeq: legacySeq };
   }
   const k = keys(traffic);
   const limit = typeof traffic === 'string' ? undefined : traffic.maxFragment;
   const base = typeof traffic === 'string' ? 0 : traffic.sequenceBase ?? 0;
-  const records = fragmentAsRecords('application_data', plaintext, true, limit);
+  const padding = typeof traffic === 'string' ? 0 : traffic.paddingBlock ?? 0;
+  const records = fragmentAsRecords(contentType, plaintext, true, limit).map((record) => paddedToBlock(record, padding));
   let seq = startSeq;
   const encrypted = records.map((record): TlsRecord => sealRecord(k, base + seq++, record));
   return { records: encrypted, nextSeq: seq };
@@ -68,6 +71,7 @@ export function encryptApplicationData(
 export interface DecryptedApplicationData {
   readonly plaintext: Uint8Array;
   readonly nextSeq: number;
+  readonly closed?: boolean;
   readonly peerKeyUpdates?: number;
   readonly peerRequestedKeyUpdate?: boolean;
   readonly renegotiation?: { readonly records: readonly TlsRecord[]; readonly sequence: number };
@@ -93,6 +97,9 @@ export class BadRecordMacError extends Error {
   constructor() { super('bad_record_mac'); this.name = 'BadRecordMacError'; }
 }
 
+const announcesClosure = (contentType: ContentType, [, description]: Uint8Array): boolean =>
+  contentType === 'alert' && description === ALERT_DESCRIPTION_CODE.close_notify;
+
 /** L'inverse d'`encryptApplicationData`. */
 export function decryptApplicationData(
   traffic: TrafficProtection, startSeq: number, records: readonly TlsRecord[],
@@ -108,7 +115,8 @@ export function decryptApplicationData(
         return { plaintext: joinedPlaintext(opened), nextSeq: legacySeq, renegotiation: { records: records.slice(index), sequence: legacySeq } };
       }
       legacySeq++;
-      opened.push(plain);
+      if (plain.contentType === 'application_data') opened.push(plain);
+      if (announcesClosure(plain.contentType, plain.fragment)) return { plaintext: joinedPlaintext(opened), nextSeq: legacySeq, closed: true };
     }
     return { plaintext: joinedPlaintext(opened), nextSeq: legacySeq };
   }
@@ -127,6 +135,7 @@ export function decryptApplicationData(
     }
     const inner = reassembleRecords([clair], true);
     if (inner.contentType === 'application_data') parts.push(inner.plaintext);
+    if (announcesClosure(inner.contentType, inner.plaintext)) return { plaintext: concatBytes(parts), nextSeq: seq, closed: true };
     if (inner.contentType === 'handshake' && typeof current !== 'string') {
       const message = decodeHandshakeMessage(inner.plaintext);
       if (message.kind === 'key_update') {

@@ -55,6 +55,24 @@ export const SIGNATURE_KEYTYPE_UNSUPPORTED: QueuedError = {
   reason: 'operation not supported for this keytype', file: '../crypto/evp/signature.c', line: 529,
 };
 
+export const UI_INTERRUPTED: QueuedError = {
+  code: 0x1400006b, library: 'UI routines', routine: 'UI_process', reason: 'processing error', file: '../crypto/ui/ui_lib.c', line: 544,
+  data: 'while reading strings',
+};
+
+export const PEM_PASS_PHRASE_UNREADABLE: readonly QueuedError[] = [
+  UI_INTERRUPTED,
+  { code: 0x0480006d, library: 'PEM routines', routine: 'PEM_def_callback', reason: 'problems getting password', file: '../crypto/pem/pem_lib.c', line: 62 },
+  { code: 0x07880109, library: 'common libcrypto routines', routine: 'do_ui_passphrase', reason: 'interrupted or cancelled', file: '../crypto/passphrase.c', line: 184 },
+  { code: 0x1c80009f, library: 'Provider routines', routine: 'p8info_to_encp8', reason: 'unable to get passphrase', file: '../providers/implementations/encode_decode/encode_key2any.c', line: 116 },
+];
+
+export const NO_PASS_PHRASE: readonly QueuedError[] = [
+  UI_INTERRUPTED,
+  { code: 0x07880028, library: 'common libcrypto routines', routine: 'do_ui_passphrase', reason: 'UI lib', file: '../crypto/passphrase.c', line: 187 },
+  { code: 0x1c80009f, library: 'Provider routines', routine: 'epki2pki_decode', reason: 'unable to get passphrase', file: '../providers/implementations/encode_decode/decode_epki2pki.c', line: 96 },
+];
+
 export function rsaError(code: number, routine: string, reason: string, file: string, line: number): QueuedError {
   return { code: 0x02000000 + code, library: 'rsa routines', routine, reason, file: `../crypto/rsa/${file}`, line };
 }
@@ -144,4 +162,17 @@ export function noStartLine(label: string): QueuedError {
     code: 0x0480006c, library: 'PEM routines', routine: 'get_name', reason: 'no start line',
     file: '../crypto/pem/pem_lib.c', line: 763, data: `Expecting: ${label}`,
   };
+}
+
+const checkedKeyError = (code: number, reason: string, line: number): QueuedError => ({
+  code: 0x05800000 + code, library: 'x509 certificate routines', routine: 'X509_check_private_key', reason, file: '../crypto/x509/x509_cmp.c', line,
+});
+
+const DIFFERENT_KEY_TYPES: QueuedError = {
+  code: 0x03000065, library: 'digital envelope routines', routine: 'evp_keymgmt_util_match', reason: 'different key types',
+  file: '../crypto/evp/keymgmt_lib.c', line: 379,
+};
+
+export function keyMismatchErrors(left: { readonly algorithm: string }, right: { readonly algorithm: string }): readonly QueuedError[] {
+  return left.algorithm === right.algorithm ? [checkedKeyError(0x74, 'key values mismatch', 405)] : [DIFFERENT_KEY_TYPES, checkedKeyError(0x73, 'key type mismatch', 408)];
 }

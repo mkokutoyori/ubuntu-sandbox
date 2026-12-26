@@ -1,0 +1,247 @@
+ 03 c2 02 18 00 00 00 00 00 00 00 00 00 00 00 00
+ 00 00 00 00 00 00
+
+
+Directory created.
+
+
+Table created.
+
+
+         A
+----------
+       123
+
+
+Table altered.
+
+
+         A
+----------
+       123
+
+  Fields in Data Source: 
+
+    A                               Counted Oracle number
+      Record position (+0, +22)
+      Trim whitespace same as SQL Loader
+
+
+Table altered.
+
+
+         A
+----------
+       123
+
+  Fields in Data Source: 
+
+    A                               Counted Oracle number
+      Record position (+0, +22)
+      Trim whitespace same as SQL Loader
+
+
+Table altered.
+
+
+no rows selected
+
+      Record position (+0, +22)
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field A
+KUP-04025: field extends beyond end of record
+KUP-04101: record 1 rejected in file /tmp/bfb/n.dat
+
+
+Table altered.
+
+select * from zn
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "(": expecting one of: "comma, counted, convert_error, defaultif, lls, lls_compat, no, nullif, )"
+KUP-01007: at line 1 column 66
+
+
+
+Table created.
+
+
+TO_CHAR(D,'YYYY-MM-
+-------------------
+2020-04-05 10:11:12
+
+
+Table created.
+
+
+D
+----------------------------------------
+05-APR-20
+
+
+Table altered.
+
+
+no rows selected
+
+cat: /tmp/bfb/z.log: No such file or directory
+
+
+Table altered.
+
+
+D
+----------------------------------------
+787804
+
+
+    D                               Decimal (3, 0)
+      Record position (+0, +3)
+      Trim whitespace same as SQL Loader
+
+
+Table altered.
+
+select d from zv
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-03002: end position (1) <= start position (2) for field: D
+
+
+
+Table altered.
+
+
+D
+----------------------------------------
+78
+
+
+Table altered.
+
+select d from zv
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-03003: absolute end(3) - start(1) != fieldlength (2) for field D
+
+
+Data File: dt.dat
+
+Log File: j.log
+
+
+
+Table altered.
+
+select d from zv
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00561: invalid length for binary integer field D
+
+
+tail: cannot open '/tmp/bfb/k.log' for reading: No such file or directory
+
+
+Table altered.
+
+
+D
+----------------------------------------
+1144
+
+
+    D                               Integer (2)
+      Record position (2, +2)
+      Trim whitespace same as SQL Loader
+
+
+Table altered.
+
+
+D
+----------------------------------------
+1284
+
+
+    D                               Integer (2)
+      Record position (+2, +2)
+      Trim whitespace same as SQL Loader
+
+
+Table altered.
+
+
+no rows selected
+
+  Fields in Data Source: 
+
+    D                               VARCHARC (3, 20)
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field D
+KUP-04028: conversion of character length to a number failed
+KUP-04030: invalid numeric data
+KUP-04101: record 1 rejected in file /tmp/bfb/dt.dat
+
+
+Table altered.
+
+
+no rows selected
+
+
+  Fields in Data Source: 
+
+    D                               VARCHAR (1, 20)
+      Trim whitespace same as SQL Loader
+KUP-04021: field formatting error for field D
+KUP-04026: field too long for datatype
+KUP-04101: record 1 rejected in file /tmp/bfb/dt.dat
+
+
+Table altered.
+
+select d from zv
+       *
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEFETCH callout
+ORA-29401: data cartridge internal error [KUP-04032: internal error invalid length of length while parsing field D:
+]
+
+
+
+Table altered.
+
+
+D
+----------------------------------------
+6.2287367871972400000000000000000000E-36
+
+
+Table altered.
+
+
+D
+----------------------------------------
+xx
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+Directory dropped.
+

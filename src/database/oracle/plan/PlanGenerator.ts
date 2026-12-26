@@ -91,6 +91,12 @@ function oneSortMore(cost: Cost): Cost {
   return addCosts(cost, cpuCost(1));
 }
 
+function startBeforeStop(condition: Expression): Expression[] {
+  if (condition.type !== 'BetweenExpr' || condition.negated) return [condition];
+  const { position, expr: left } = condition;
+  return [{ type: 'BinaryExpr', position, operator: '>=', left, right: condition.low }, { type: 'BinaryExpr', position, operator: '<=', left, right: condition.high }];
+}
+
 export class PlanGenerator {
   private readonly statistics: OptimizerStatistics;
   private readonly paths: AccessPathChooser;
@@ -344,12 +350,13 @@ export class PlanGenerator {
     const text = (parts: readonly Expression[]): string | null => predicateText(parts.map((part) => this.withConversions(part, schema, table)));
     const width = this.widthOf(request);
     const target: AccessedObject = { owner: schema, name: table, type: 'TABLE' };
-    if (path.index === null) return { operation: 'TABLE ACCESS', options: 'FULL', object: target, rows: path.rows, width, cost: path.cost, filter: text(path.filter) };
+    const whole = this.storage.getTableMeta(schema, table)?.external === undefined ? 'TABLE ACCESS' : 'EXTERNAL TABLE ACCESS';
+    if (path.index === null) return { operation: whole, options: 'FULL', object: target, rows: path.rows, width, cost: path.cost, filter: text(path.filter) };
     const options = { UNIQUE: 'UNIQUE SCAN', RANGE: 'RANGE SCAN', 'FAST FULL': 'FAST FULL SCAN', WHOLE: 'FULL SCAN' }[path.kind as Exclude<AccessPath['kind'], 'FULL'>];
     const direct = path.covering || (use !== 'QUERY' && path.filter.length === 0);
     const index: PlanStep = {
-      operation: 'INDEX', options, object: { owner: path.index.owner, name: path.index.name, type: 'INDEX' }, rows: direct ? path.rows : path.indexRows, width,
-      cost: path.indexCost, access: text(path.access), filter: direct ? text(path.filter) : null,
+      operation: 'INDEX', options, object: { owner: path.index.owner, name: path.index.name, type: path.index.unique ? 'INDEX (UNIQUE)' : 'INDEX' }, rows: direct ? path.rows : path.indexRows, width,
+      cost: path.indexCost, access: text(path.access.flatMap(startBeforeStop)), filter: direct ? text(path.filter) : null,
     };
     const sortedBy = path.index.columns.slice(path.access.filter((part) => comparisonsOf(part).some(({ operator, value }) => operator === '=' && columnReference(value) === null)).length);
     if (direct) return { ...index, ...(path.kind === 'FAST FULL' ? {} : { sortedBy }) };

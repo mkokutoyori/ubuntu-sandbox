@@ -1,10 +1,13 @@
+import { providersWereRequested } from './OpenSslProviders';
+import { canSign } from '@/network/pki/signatureAlgorithms';
+import { CANNOT_SIGN } from './OpenSslCertificateSigning';
 import { bytesToBase64, bytesToFileText, bytesToHex, fileTextToBytes, utf8ToBytes } from '@/crypto/encoding';
 import { hmac } from '@/crypto/mac';
 import { strerror } from '@/network/core/Errno';
 import { publicKeyOf, type PkiPrivateKey, type PkiPublicKey } from '@/network/pki/PkiKeyPair';
 import { fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
-import { findDigest, legacyDigestErrors, SUPPORTED_DIGEST_NAMES, type OpenSslDigest } from './OpenSslDigests';
-import { DIRECTORY_READ, fetchUnsupported, openFailed, printErrors, readFilenameFailed, withErrors, type QueuedError } from './OpenSslErrorQueue';
+import { findDigest, digestFetchFailure, unavailableDigestErrors, SUPPORTED_DIGEST_NAMES, type OpenSslDigest } from './OpenSslDigests';
+import { DIRECTORY_READ, openFailed, printErrors, readFilenameFailed, withErrors, type QueuedError } from './OpenSslErrorQueue';
 import { finishWith, type Loaded } from './OpenSslIo';
 import { keyTypeName, loadPrivateKey, loadPublicKey, passPhraseFailure, passPhraseSource } from './OpenSslKeys';
 import {
@@ -12,7 +15,7 @@ import {
   type OptionTable,
 } from './OpenSslOptions';
 import {
-  applyKeyOption, defaultSettings, signatureDigestRefusal, signDigestValue, verifyDigestValue, type KeyOperationSettings,
+  applyKeyOption, defaultSettings, settingsForKey, signatureDigestRefusal, signDigestValue, signatureIsUnreadable, verifyDigestValue, type KeyOperationSettings,
 } from './OpenSslSigning';
 
 const DGST_ENTRIES = [
@@ -82,8 +85,10 @@ function verificationKey(host: OpenSslHost, path: string, usePublic: boolean, pa
   return loadedKey.ok === false ? loadedKey : { ok: true, value: publicKeyOf(loadedKey.value) };
 }
 
+export const digestTable = (prog: string): OptionTable => ({ prog, entries: DGST_ENTRIES });
+
 export function runDgst(host: OpenSslHost, argv: readonly string[], prog = 'dgst'): OpenSslResult {
-  const table: OptionTable = { prog, entries: DGST_ENTRIES };
+  const table = digestTable(prog);
   const parsed = parseCommandLine(table, argv);
   if (parsed.ok === false) return parsed.result;
   const { line } = parsed;
@@ -100,9 +105,9 @@ export function runDgst(host: OpenSslHost, argv: readonly string[], prog = 'dgst
     const named = findDigest(digestName);
     if (named !== null) digest = named;
     else {
-      const legacy = legacyDigestErrors(digestName);
-      if (legacy !== null) return fail(withErrors(host, 'Error setting digest', legacy));
-      return fail(withErrors(host, `${prog}: Unknown option or message digest: ${digestName}\n${prog}: Use -help for summary.`, [fetchUnsupported(`${digestName} : 0`, '<null>')]));
+      const legacy = unavailableDigestErrors(digestName);
+      if (legacy !== null && !providersWereRequested()) return fail(withErrors(host, 'Error setting digest', legacy));
+      return fail(withErrors(host, `${prog}: Unknown option or message digest: ${digestName}\n${prog}: Use -help for summary.`, [digestFetchFailure(digestName)]));
     }
   }
 
@@ -124,13 +129,15 @@ export function runDgst(host: OpenSslHost, argv: readonly string[], prog = 'dgst
     if (typeof made === 'string') return fail(made);
     mac = made;
   }
-  const settings: KeyOperationSettings = defaultSettings();
+  let settings: KeyOperationSettings = { ...defaultSettings(), digest };
   if (keyFile !== undefined) {
     const key = verifying ? verificationKey(host, keyFile, line.has('verify'), passIn.value) : loadPrivateKey(host, keyFile, passIn.value);
     if (key.ok === false) return fail(key.error);
+    if (!canSign(key.value.algorithm)) return fail(withErrors(host, 'Error setting context', [CANNOT_SIGN]));
     if (key.value.algorithm === 'ed25519') return fail('Key type not supported for this operation');
     const refusal = signatureDigestRefusal(key.value, digest);
     if (refusal !== null) return fail(withErrors(host, 'Error setting context', refusal));
+    settings = settingsForKey(key.value, digest, verifying);
     for (const given of line.values('sigopt')) {
       const errors = applyKeyOption(settings, given, key.value.algorithm);
       if (errors !== null) return fail(withErrors(host, `Signature parameter error "${given}"`, errors));
@@ -157,7 +164,9 @@ export function runDgst(host: OpenSslHost, argv: readonly string[], prog = 'dgst
   const process = (content: Uint8Array, name: string, signatureType: string | null): void => {
     if (signing !== null && signing.kind === 'verify') {
       const errors = verifyDigestValue(signing.key, digest.hash.digest(content), signing.signature, digest, settings);
-      output += errors === null ? 'Verified OK\n' : 'Verification failure\n';
+      const isUnreadable = signatureIsUnreadable(signing.key, signing.signature);
+      if (isUnreadable) messages.push('Error verifying data');
+      else output += errors === null ? 'Verified OK\n' : 'Verification failure\n';
       if (errors !== null) { status = 1; queue.push(...errors); }
       return;
     }
@@ -201,7 +210,7 @@ export function runDgst(host: OpenSslHost, argv: readonly string[], prog = 'dgst
   return finishWith(host, { path: line.value('out'), mode: binary && signing?.kind !== 'verify' ? 'binary' : 'text' }, output, messages.join('\n'), status);
 }
 
-const RAND_TABLE: OptionTable = {
+export const RAND_TABLE: OptionTable = {
   prog: 'rand',
   entries: [
     header('Usage: %s [options] num\n'),

@@ -28,7 +28,8 @@ import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 // Date parsing/formatting lives in one place — dateSupport — so the SQL
 // scalar evaluator and the PL/SQL interpreter cannot drift apart.
 import { DEFAULT_TIMESTAMP_FORMAT, coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, instantMsOf, parseDateText, parseTimestampText, parseZonedTimestampText, wallTimestampOf, zoneTextOf } from './dateSupport';
-import { withFractionDigits, renderDateFormat, tokenizeDateInputFormat } from './dateFormatModel';
+import { withFractionDigits, renderDateFormat, tokenizeDateInputFormat, type DateTextLocale } from './dateFormatModel';
+import { isCharacterType, parseOracleType } from '../../engine/catalog/DataType';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { RawValue, rawCell } from './RawValue';
 import { collationFor, binarySortKeyHex } from '../nls/Collation';
@@ -53,7 +54,6 @@ export { coerceDate, formatDate };
 export interface ScalarFunctionHost {
   evaluateExpression(expr: Expression, row: StorageRow, columns: StorageColMeta[]): CellValue;
   expressionType(expr: Expression, columns: StorageColMeta[]): ColumnDataType;
-  dateText(value: string | Date): string;
   compareValues(a: CellValue, b: CellValue): number;
   metadataFunction(name: import('../metadata/MetadataApi').MetadataFunction, args: CellValue[]): CellValue;
   schemaExists(name: string): boolean;
@@ -74,8 +74,11 @@ export interface ScalarFunctionHost {
   userId?(username: string): number | null;
   applicationContextValue?(namespace: string, attribute: string): string | null;
   sysGuid(): CellValue;
+  characterAsDateTime(value: CellValue, source: ColumnDataType, target: ColumnDataType, offset: number | undefined): CellValue;
   callOut?(): import('../network/UtlNetworkEngine').UtlNetworkEngine | undefined;
 }
+
+const DATE_TYPE = parseOracleType('DATE');
 
 const PUBLIC_PACKAGES_CHECKED_FOR_EXECUTE: ReadonlySet<string> = new Set(['UTL_HTTP', 'UTL_INADDR']);
 
@@ -118,7 +121,7 @@ export const CONVERSION_ERROR_CODES: ReadonlySet<number> = new Set([1722, 1830, 
 
 const USERENV_ACCOUNT_IDS: Record<string, string> = { SESSION_USERID: 'SESSION_USER', CURRENT_USERID: 'CURRENT_USER', CURRENT_SCHEMAID: 'CURRENT_SCHEMA', PROXY_USERID: 'PROXY_USER' };
 
-const DATE_AS_TEXT_FUNCTIONS: ReadonlySet<string> = new Set(['LENGTH', 'LENGTHB', 'SUBSTR', 'UPPER', 'LOWER', 'INITCAP', 'LPAD', 'RPAD', 'CONCAT', 'INSTR', 'LTRIM', 'RTRIM', 'TRIM', 'REPLACE', 'TRANSLATE', 'ASCII']);
+const DATE_AS_TEXT_FUNCTIONS: ReadonlySet<string> = new Set(['LENGTH', 'LENGTHB', 'SUBSTR', 'UPPER', 'LOWER', 'INITCAP', 'LPAD', 'RPAD', 'CONCAT', 'INSTR', 'LTRIM', 'RTRIM', 'TRIM', 'REPLACE', 'TRANSLATE', 'ASCII', 'REGEXP_LIKE', 'REGEXP_SUBSTR', 'REGEXP_INSTR', 'REGEXP_REPLACE', 'REGEXP_COUNT']);
 
 const withinPublicFunction = (name: string, template: string): Error => oracleFailure([template, backtraceLine(`SYS.${name}`, 1)].join('\n'));
 
@@ -135,6 +138,42 @@ export class ScalarFunctionEvaluator {
     if (digits === undefined || digits === null) return timestamp;
     if (Number(digits) > MAX_FRACTIONAL_PRECISION) this.atArgument(expr, 0, () => { throw oracleFailure(ORACLE_ERRORS.ORA_30088); });
     return withFractionalPrecision(timestamp, Number(digits));
+  }
+
+  private dateLocale(expr: FunctionCallExpr, parameterString: CellValue | undefined): DateTextLocale {
+    const given = parameterString == null ? undefined : this.atArgument(expr, 2, () => dateLanguageWith(String(parameterString)));
+    const locale = this.sessionLocale();
+    return given === undefined ? locale : { ...locale, language: given };
+  }
+
+  private sessionLocale(): DateTextLocale {
+    return (this.host.getContext().session as { nls?: NlsSettings } | undefined)?.nls?.dateTextLocale() ?? {};
+  }
+
+  dateTimeAsText(value: string | Date, type: ColumnDataType): string | Date {
+    const wall = dateTimeKindOf(type.name) === null ? null : this.wallDate(value);
+    return wall === null ? value : this.shownDateTime(wall, value, type, this.sessionLocale());
+  }
+
+  private shownDateTime(wall: Date, value: CellValue, type: ColumnDataType, locale: DateTextLocale): string {
+    const session = this.host.getContext().session as { nlsDateFormat?: string; nlsTimestampFormat?: string; nlsTimestampTzFormat?: string } | undefined;
+    if (type.baseType !== 'TIMESTAMP') return renderDateFormat(wall, session?.nlsDateFormat ?? 'DD-MON-RR', 'date', locale);
+    const zoned = dateTimeKindOf(type.name) === 'TIMESTAMP WITH TIME ZONE';
+    const model = (zoned ? session?.nlsTimestampTzFormat : session?.nlsTimestampFormat) ?? (zoned ? `${DEFAULT_TIMESTAMP_FORMAT} TZR` : DEFAULT_TIMESTAMP_FORMAT);
+    const digits = type.precision ?? 6;
+    return renderDateFormat(wall, withFractionDigits(model, digits), 'timestamp', {
+      fraction: (fractionTextOf(value) ?? '').padEnd(digits, '0').slice(0, digits), zone: zoneTextOf(value) ?? (zoned ? '+00:00' : undefined), ...locale,
+    });
+  }
+
+  private dateArgument(expr: FunctionCallExpr, index: number, args: readonly CellValue[], columns: StorageColMeta[]): Date | null {
+    return this.wallDate(this.host.characterAsDateTime(args[index], this.host.expressionType(expr.args[index], columns), DATE_TYPE, expr.args[index].position.offset));
+  }
+
+  private likeFirstDateTime(expr: FunctionCallExpr, args: CellValue[], columns: StorageColMeta[]): CellValue[] {
+    if (typeof args[0] === 'number' || !args.some((value, index) => index > 0 && typeof value === 'string')) return args;
+    const target = this.host.expressionType(expr.args[0], columns);
+    return args.map((value, index) => (index === 0 ? value : this.host.characterAsDateTime(value, this.host.expressionType(expr.args[index], columns), target, expr.args[index].position.offset)));
   }
 
   private wallDate(value: CellValue): Date | null {
@@ -205,7 +244,7 @@ export class ScalarFunctionEvaluator {
     const name = expr.name.toUpperCase();
     const evaluated = expr.args.map(a => this.host.evaluateExpression(a, row, columns));
     const args = expr.schema === undefined && DATE_AS_TEXT_FUNCTIONS.has(name)
-      ? evaluated.map((value, index) => ((typeof value === 'string' || value instanceof Date) && this.host.expressionType(expr.args[index], columns).baseType === 'DATE' ? this.host.dateText(value) : value))
+      ? evaluated.map((value, index) => (typeof value === 'string' || value instanceof Date ? this.dateTimeAsText(value, this.host.expressionType(expr.args[index], columns)) : value))
       : evaluated;
 
     // A qualified name (PKG.FN) only matches built-in package members; plain
@@ -235,7 +274,7 @@ export class ScalarFunctionEvaluator {
 
     if (name === 'DUMP' && args[0] != null && this.host.expressionType(expr.args[0], columns)?.baseType === 'DATE') {
       const instant = this.wallDate(args[0]);
-      if (instant !== null) return dumpDate(instant, expr.args[0].type === 'Identifier' && !/^(?:SYSDATE|CURRENT_DATE)$/i.test(expr.args[0].name));
+      if (instant !== null) return dumpDate(instant, (expr.args[0].type === 'Literal' && expr.args[0].settledAs !== undefined) || (expr.args[0].type === 'Identifier' && !/^(?:SYSDATE|CURRENT_DATE)$/i.test(expr.args[0].name)));
     }
     if (name === 'VSIZE' && args[0] != null && this.host.expressionType(expr.args[0], columns)?.baseType === 'DATE') return 7;
     if (name === 'DUMP' && (typeof args[0] === 'string' || args[0] instanceof RawValue)) {
@@ -262,40 +301,41 @@ export class ScalarFunctionEvaluator {
       }
       case 'ADD_MONTHS': {
         if (args[0] == null || args[1] == null) return null;
-        const base = this.wallDate(args[0]);
-        if (base == null && typeof args[0] === 'string') this.atArgument(expr, 0, () => { throw oracleFailure(ORACLE_ERRORS.ORA_01858); });
+        const base = this.dateArgument(expr, 0, args, columns);
         return base == null ? null : formatDate(addMonths(base, Number(args[1])));
       }
       case 'MONTHS_BETWEEN': {
         if (args[0] == null || args[1] == null) return null;
-        const a = this.wallDate(args[0]);
-        const b = this.wallDate(args[1]);
+        const a = this.dateArgument(expr, 0, args, columns);
+        const b = this.dateArgument(expr, 1, args, columns);
         return a && b ? monthsBetween(a, b) : null;
       }
       case 'NEXT_DAY': {
         if (args[0] == null || args[1] == null) return null;
-        const base = this.wallDate(args[0]);
-        const next = base ? nextDay(base, String(args[1])) : null;
+        const base = this.dateArgument(expr, 0, args, columns);
+        const next = base ? this.atArgument(expr, 1, () => nextDay(base, args[1] as string | number, this.dateLocale(expr, null).language)) : null;
         return next ? formatDate(next) : null;
       }
       case 'LAST_DAY': {
         if (args[0] == null) return null;
-        const base = this.wallDate(args[0]);
+        const base = this.dateArgument(expr, 0, args, columns);
         return base ? formatDate(lastDay(base)) : null;
       }
       case 'TO_TIMESTAMP': {
         if (args[0] == null || args[0] === '') return null;
         const text = String(args[0]);
         const session = this.host.getContext().session as { nlsTimestampFormat?: string } | undefined;
-        return this.atArgument(expr, 0, () => parseTimestampText(text, args[1] != null ? String(args[1]) : session?.nlsTimestampFormat ?? DEFAULT_TIMESTAMP_FORMAT));
+        const locale = this.dateLocale(expr, args[2]);
+        return this.atArgument(expr, 0, () => parseTimestampText(text, args[1] != null ? String(args[1]) : session?.nlsTimestampFormat ?? DEFAULT_TIMESTAMP_FORMAT, locale));
       }
       case 'TO_TIMESTAMP_TZ': {
         if (args.length === 0) throw oracleFailure(ORACLE_ERRORS.ORA_00938);
         if (args[0] == null || args[0] === '') return null;
         const text = String(args[0]);
+        const locale = this.dateLocale(expr, args[2]);
         return this.atArgument(expr, 0, () => {
           const session = this.host.getContext().session as { nlsTimestampTzFormat?: string } | undefined;
-          const { wall, zone } = parseZonedTimestampText(text, args[1] != null ? String(args[1]) : session?.nlsTimestampTzFormat ?? `${DEFAULT_TIMESTAMP_FORMAT} TZR`);
+          const { wall, zone } = parseZonedTimestampText(text, args[1] != null ? String(args[1]) : session?.nlsTimestampTzFormat ?? `${DEFAULT_TIMESTAMP_FORMAT} TZR`, locale);
           return attachTimeZone(wall, zone === '' ? this.host.clockText().sessionTimeZone : zone);
         });
       }
@@ -312,7 +352,7 @@ export class ScalarFunctionEvaluator {
       }
       case 'NEW_TIME': {
         if (args[0] == null || args[1] == null || args[2] == null) return null;
-        const base = this.wallDate(args[0]);
+        const base = this.dateArgument(expr, 0, args, columns);
         return base ? formatDate(newTime(base, String(args[1]), String(args[2]))) : null;
       }
       case 'MOD': {
@@ -328,13 +368,13 @@ export class ScalarFunctionEvaluator {
       // Oracle: GREATEST/LEAST return NULL when ANY argument is NULL.
       case 'GREATEST':
         if (args.length === 0 || args.some(a => a == null)) return null;
-        return this.likeFirstArgument(expr, args).reduce<CellValue>((a, b) => (this.host.compareValues(a, b) >= 0 ? a : b), args[0]);
+        return this.likeFirstArgument(expr, this.likeFirstDateTime(expr, args, columns)).reduce<CellValue>((a, b) => (this.host.compareValues(a, b) >= 0 ? a : b), args[0]);
       case 'LEAST':
         if (args.length === 0 || args.some(a => a == null)) return null;
-        return this.likeFirstArgument(expr, args).reduce<CellValue>((a, b) => (this.host.compareValues(a, b) <= 0 ? a : b), args[0]);
+        return this.likeFirstArgument(expr, this.likeFirstDateTime(expr, args, columns)).reduce<CellValue>((a, b) => (this.host.compareValues(a, b) <= 0 ? a : b), args[0]);
 
       // Null handling
-      case 'NVL': return args[0] ?? args[1] ?? null;
+      case 'NVL': return args[0] ?? this.likeFirstDateTime(expr, args, columns)[1] ?? null;
       case 'NVL2': return args[0] != null ? (args[1] ?? null) : (args[2] ?? null);
       case 'COALESCE': return args.find(a => a != null) ?? null;
       case 'NULLIF': return this.host.compareValues(args[0], args[1]) === 0 ? null : args[0];
@@ -345,9 +385,10 @@ export class ScalarFunctionEvaluator {
         if (args.length < 2 || args[1] == null) return null;
         const fromInterval = typeof args[1] === 'string' ? extractIntervalField(args[1], String(args[0])) : null;
         if (fromInterval !== null) return fromInterval;
+        const field = String(args[0]);
+        if (isCharacterType(this.host.expressionType(expr.args[1], columns))) this.atArgument(expr, 1, () => { throw oracleFailure(ORACLE_ERRORS.ORA_30076); });
         const d = this.wallDate(args[1]);
         if (d === null) return null;
-        const field = String(args[0]);
         if (/^(?:HOUR|MINUTE|SECOND|TIMEZONE_\w+)$/i.test(field) && this.host.expressionType(expr.args[1], columns).baseType === 'DATE') this.atArgument(expr, 1, () => { throw oracleFailure(ORACLE_ERRORS.ORA_30076); });
         const fraction = field.toUpperCase() === 'SECOND' ? fractionTextOf(args[1]) : undefined;
         return fraction === undefined ? extractField(d, field) : Number(`${d.getUTCSeconds()}.${fraction}`);
@@ -377,23 +418,18 @@ export class ScalarFunctionEvaluator {
           const locale = this.numberLocale(args[2]);
           return args[1] != null ? formatNumberModel(args[0], String(args[1]), locale) : numberText(args[0], locale);
         }
+        if (args[1] != null && isCharacterType(this.host.expressionType(expr.args[0], columns))) {
+          const number = Number(args[0]);
+          if (Number.isNaN(number)) this.atArgument(expr, 0, () => { throw oracleFailure(ORACLE_ERRORS.ORA_01722); });
+          return formatNumberModel(number, String(args[1]), this.numberLocale(args[2]));
+        }
         const d = this.wallDate(args[0]);
         if (d) {
-          const session = this.host.getContext().session as { nlsDateFormat?: string; nls?: NlsSettings } | undefined;
-          const language = (args[2] != null ? dateLanguageWith(String(args[2])) : undefined) ?? session?.nls?.get('NLS_DATE_LANGUAGE');
+          const locale = this.dateLocale(expr, args[2]);
           if (args[1] != null) {
-            return this.atArgument(expr, 1, () => renderDateFormat(d, String(args[1]), 'timestamp', { fraction: fractionTextOf(args[0]), zone: zoneTextOf(args[0]), language }));
+            return this.atArgument(expr, 1, () => renderDateFormat(d, String(args[1]), 'timestamp', { fraction: fractionTextOf(args[0]), zone: zoneTextOf(args[0]), ...locale }));
           }
-          const type = this.host.expressionType(expr.args[0], columns);
-          if (type?.baseType === 'TIMESTAMP') {
-            const zoned = type.name.toUpperCase() === 'TIMESTAMP WITH TIME ZONE';
-            const nls = session as { nlsTimestampFormat?: string; nlsTimestampTzFormat?: string } | undefined;
-            const model = (zoned ? nls?.nlsTimestampTzFormat : nls?.nlsTimestampFormat) ?? (zoned ? 'DD-MON-RR HH.MI.SSXFF AM TZR' : 'DD-MON-RR HH.MI.SSXFF AM');
-            const digits = type.precision ?? 6;
-            const sized = withFractionDigits(model, digits);
-            return renderDateFormat(d, sized, 'timestamp', { fraction: (fractionTextOf(args[0]) ?? '').padEnd(digits, '0').slice(0, digits), zone: zoneTextOf(args[0]) ?? (zoned ? '+00:00' : undefined), language });
-          }
-          return renderDateFormat(d, session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language });
+          return this.shownDateTime(d, args[0], this.host.expressionType(expr.args[0], columns), locale);
         }
         return String(args[0]);
       }
@@ -432,7 +468,8 @@ export class ScalarFunctionEvaluator {
         const format = args[1] != null
           ? this.atArgument(expr, 1, () => tokenizeDateInputFormat(String(args[1])))
           : tokenizeDateInputFormat(session?.nlsDateFormat ?? 'DD-MON-RR');
-        return this.atArgument(expr, 0, () => parseDateText(String(args[0]), format));
+        const locale = this.dateLocale(expr, args[2]);
+        return this.atArgument(expr, 0, () => parseDateText(String(args[0]), format, locale));
       }
 
       // System functions

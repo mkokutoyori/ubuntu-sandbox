@@ -3,18 +3,17 @@ import type {
   OcspCertId, OcspRequestMessage, OcspResponderId, OcspResponseMessage, OcspSingle, OcspStatus,
 } from '../OcspWire';
 import { OCSP_RESPONSE_STATUS_CODE } from '../OcspWire';
-import { decodeCertificate, encodeCertificate } from './X509Der';
+import { DIGESTS, digestByOid } from '../signatureAlgorithms';
+import { decodeCertificate, encodeCertificate, extensionNodes } from './X509Der';
 import { der, children, contextTag, expectTag, integerMagnitude, oidValue, parseDer, timeValue, bitStringBytes, tlv, unsignedIntegerBytes, TAG, type DerNode } from './Asn1';
 import { encodeName, decodeName } from './DistinguishedName';
 import {
   OID, canonicalSerial, extension, algorithmIdentifier, algorithmFrom, signatureToDer, signatureFromDer,
 } from './X509Der';
 
-const HASH_OIDS = { sha1: OID.sha1, sha256: OID.sha256 } as const;
-
 function encodeCertId(id: OcspCertId): Uint8Array {
   return der.sequence(
-    der.sequence(der.oid(HASH_OIDS[id.hashAlgorithm]), der.null()),
+    der.sequence(der.oid(DIGESTS[id.hashAlgorithm].oid), der.null()),
     der.octetString(hexToBytes(id.issuerNameHash)),
     der.octetString(hexToBytes(id.issuerKeyHash)),
     unsignedIntegerBytes(hexToBytes(canonicalSerial(id.serialNumber))),
@@ -24,7 +23,7 @@ function encodeCertId(id: OcspCertId): Uint8Array {
 function decodeCertId(node: DerNode): OcspCertId {
   const [algorithm, nameHash, keyHash, serial] = children(expectTag(node, TAG.SEQUENCE, 'CertID'));
   const oid = oidValue(children(algorithm)[0]);
-  const hashAlgorithm = Object.entries(HASH_OIDS).find(([, value]) => value === oid)?.[0] as OcspCertId['hashAlgorithm'] | undefined;
+  const hashAlgorithm = digestByOid(oid);
   if (!hashAlgorithm) throw new Error(`unsupported CertID hash ${oid}`);
   return {
     hashAlgorithm,
@@ -47,20 +46,51 @@ function nonceFrom(wrapper: DerNode | undefined): string | undefined {
   return undefined;
 }
 
+const RECEIVED_REQUEST = new WeakMap<object, Uint8Array>();
+
+export function requestDataOf(request: OcspRequestMessage): Uint8Array {
+  const received = RECEIVED_REQUEST.get(request);
+  if (received !== undefined) return received;
+  return der.sequence(
+    ...(request.requestor === undefined ? [] : [der.explicit(1, der.explicit(4, encodeName(request.requestor)))]),
+    der.sequence(...request.ids.map((id) => der.sequence(encodeCertId(id)))),
+    ...(request.nonce === undefined ? [] : [der.explicit(2, der.sequence(nonceExtension(request.nonce)))]),
+  );
+}
+
 export function encodeOcspRequest(request: OcspRequestMessage): Uint8Array {
-  const list = der.sequence(...request.ids.map((id) => der.sequence(encodeCertId(id))));
-  const extensions = request.nonce === undefined ? [] : [der.explicit(2, der.sequence(nonceExtension(request.nonce)))];
-  return der.sequence(der.sequence(list, ...extensions));
+  const { signature } = request;
+  if (signature === undefined) return der.sequence(requestDataOf(request));
+  return der.sequence(requestDataOf(request), der.explicit(0, der.sequence(
+    algorithmIdentifier(signature.algorithm), der.bitString(signatureToDer(signature.algorithm, signature.value)),
+    ...(signature.certificates.length === 0 ? [] : [der.explicit(0, der.sequence(...signature.certificates.map(encodeCertificate)))]),
+  )));
+}
+
+function requestSignature(wrapper: DerNode): NonNullable<OcspRequestMessage['signature']> {
+  const [algorithmNode, value, certificates] = children(children(wrapper)[0]);
+  const algorithm = algorithmFrom(algorithmNode);
+  return {
+    algorithm, value: signatureFromDer(algorithm, bitStringBytes(value).bytes),
+    certificates: certificates === undefined ? [] : children(children(certificates)[0]).map((node) => decodeCertificate(node.raw)),
+  };
 }
 
 export function decodeOcspRequest(bytes: Uint8Array): OcspRequestMessage {
-  const tbs = children(expectTag(parseDer(bytes), TAG.SEQUENCE, 'OCSPRequest'))[0];
+  const [tbs, signed] = children(expectTag(parseDer(bytes), TAG.SEQUENCE, 'OCSPRequest'));
   const fields = children(tbs);
   const list = fields.find((field) => field.tag === TAG.SEQUENCE);
   if (!list) throw new Error('OCSPRequest without request list');
   const ids = children(list).map((request) => decodeCertId(children(request)[0]));
   const nonce = nonceFrom(fields.find((field) => field.tag === contextTag(2, true)));
-  return { ids, ...(nonce !== undefined ? { nonce } : {}) };
+  const requestor = fields.find((field) => field.tag === contextTag(1, true));
+  const name = requestor === undefined ? undefined : children(requestor)[0];
+  const decoded: OcspRequestMessage = {
+    ids, ...(nonce !== undefined ? { nonce } : {}), ...(name?.tag === contextTag(4, true) ? { requestor: decodeName(children(name)[0]) } : {}),
+    ...(signed === undefined ? {} : { signature: requestSignature(signed) }),
+  };
+  RECEIVED_REQUEST.set(decoded, tbs.raw);
+  return decoded;
 }
 
 function encodeSingle(single: OcspSingle): Uint8Array {
@@ -78,6 +108,8 @@ function encodeSingle(single: OcspSingle): Uint8Array {
     status,
     der.generalizedTime(single.thisUpdate),
     ...(single.nextUpdate !== undefined ? [der.explicit(0, der.generalizedTime(single.nextUpdate))] : []),
+    ...(single.extensions === undefined || single.extensions.length === 0 ? []
+      : [der.explicit(1, der.sequence(...single.extensions.map(({ oid, critical, value }) => extension(oid, critical, hexToBytes(value)))))]),
   );
 }
 
@@ -95,12 +127,14 @@ function decodeSingle(node: DerNode): OcspSingle {
     if (reason) revocationReason = children(reason)[0].content[0];
   }
   const next = rest.find((field) => field.tag === contextTag(0, true));
+  const extensions = rest.find((field) => field.tag === contextTag(1, true));
   return {
     certId: decodeCertId(certId), status,
     ...(revokedAt !== undefined ? { revokedAt } : {}),
     ...(revocationReason !== undefined ? { revocationReason } : {}),
     thisUpdate: timeValue(thisUpdate),
     ...(next ? { nextUpdate: timeValue(children(next)[0]) } : {}),
+    ...(extensions ? { extensions: extensionNodes(children(extensions)[0]).map(({ oid, critical, value }) => ({ oid, critical, value: bytesToHex(value) })) } : {}),
   };
 }
 

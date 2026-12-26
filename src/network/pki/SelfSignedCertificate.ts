@@ -35,7 +35,7 @@ export interface SelfSignedCertificateOptions {
    * checked — the same blind spot that hid the mismatched key pair above.
    */
   readonly subjectAltName?: readonly string[];
-  readonly extensions?: NonNullable<X509CertificateFields['extensions']>;
+  readonly extensions?: NonNullable<X509CertificateFields['extensions']> | null;
 }
 
 let serialCounter = 0x5000;
@@ -61,7 +61,7 @@ export function generateSelfSignedCertificate(
     notAfter: opts.now + (opts.validityMs ?? 365 * 24 * 3600 * 1000),
     publicKey: keys.publicKey,
     signatureAlgorithm: signatureAlgorithmOf(keys.privateKey.algorithm),
-    extensions: opts.extensions ?? Object.freeze({
+    extensions: opts.extensions === null ? undefined : opts.extensions ?? Object.freeze({
       basicConstraints: Object.freeze({ cA: false }),
       keyUsage: Object.freeze(['digitalSignature', 'keyEncipherment'] as const),
       extKeyUsage: opts.extKeyUsage ? Object.freeze([...opts.extKeyUsage]) : undefined,

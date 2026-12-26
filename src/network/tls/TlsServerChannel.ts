@@ -1,4 +1,5 @@
 import type { TcpSocket } from '@/network/tcp/TcpStack';
+import { alertToRecord } from './alerts';
 import type { TlsRecord } from './recordLayer';
 import type { TlsServerSession } from './TlsServerSession';
 import type { ClientCertPolicy } from './clientAuthPolicy';
@@ -13,6 +14,7 @@ export interface TlsServerChannelHandlers {
   onData(plaintext: Uint8Array): void;
   onEarlyData?(plaintext: Uint8Array): void;
   onRenegotiated?(): void;
+  onCloseNotify?(): void;
 }
 
 export class TlsServerChannel {
@@ -71,6 +73,7 @@ export class TlsServerChannel {
       }
     }
     if (opened.plaintext.length > 0) this.handlers.onData(opened.plaintext);
+    if (opened.closed) this.handlers.onCloseNotify?.();
   }
 
   private continueRenegotiation(records: readonly TlsRecord[]): void {
@@ -105,6 +108,16 @@ export class TlsServerChannel {
     const records = this.tls.sendKeyUpdate(requestUpdate, this.serverSequence);
     this.serverSequence = 0;
     this.emit(records);
+  }
+
+  shutdown(): void {
+    if (this.tls.result === 'accept') {
+      const { fragment } = alertToRecord({ level: 'warning', description: 'close_notify' });
+      const sealed = encryptApplicationData(this.tls.serverTraffic(), this.serverSequence, fragment, 'alert');
+      this.serverSequence = sealed.nextSeq;
+      this.emit(sealed.records);
+    }
+    this.close();
   }
 
   close(): void {

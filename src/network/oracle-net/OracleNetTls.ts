@@ -27,7 +27,7 @@ export function secureOracleNetSocket(
     serverCert: wallet.certificate, serverPrivateKey: wallet.privateKey,
     ...(clientAuthentication === undefined ? {} : {
       requestClientCert: true, clientCertPolicy: 'strict' as const,
-      verifier: new CertificateVerifier({ trustAnchors: clientAuthentication.trustAnchors }),
+      verifier: new CertificateVerifier({ trustAnchors: clientAuthentication.trustAnchors, unconstrainedAnchors: true }),
     }),
   });
   const stream = tlsServerStream(socket, session);
@@ -50,7 +50,7 @@ export function secureOracleNetTransport(
       const socket = stack.connect(ip.toString(), port);
       if (!socket || socket.state !== 'established') { socket?.close(); return null; }
       const tls = new TlsClientSession({
-        verifier: new CertificateVerifier({ trustAnchors }), serverName, verifyHostname: false,
+        verifier: new CertificateVerifier({ trustAnchors, unconstrainedAnchors: true }), serverName, verifyHostname: false,
         ...(identity === undefined ? {} : { clientCert: identity.certificate, clientPrivateKey: identity.privateKey }),
       });
       const stream = tlsClientStream(socket, tls);

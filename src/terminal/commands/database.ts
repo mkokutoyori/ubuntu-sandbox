@@ -33,6 +33,7 @@ import { databaseCreationParameterFile } from '@/database/oracle/ServerParameter
 import { defaultOracleConfig } from '@/database/engine/types/DatabaseConfig';
 import { controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf } from '@/database/oracle/storage/ControlFileImage';
 import { databaseFilesOf, OracleFilesystemSync, type SavedDatabaseDamage } from '@/adapters/OracleFilesystemSync';
+import { PLAN_TABLE_SCRIPT } from '@/database/oracle/plan/PlanTable';
 import { ORACLE_CREATED_FILE_MODE } from '@/database/oracle/storage/OracleFileModes';
 import { OracleRedoTransport } from '@/adapters/OracleRedoTransport';
 import { OracleManagedRecovery } from '@/adapters/OracleManagedRecovery';
@@ -60,7 +61,7 @@ import { attachRacCssAgent, _resetRacCssAgentAttachments } from '@/database/orac
 import { attachRacCacheFusionAgent, _resetRacCacheFusionAgentAttachments } from '@/database/oracle/rac/RacCacheFusionAgent';
 import { DEFAULT_HOST_CLOCK, type OracleHostClock } from '@/database/oracle/time/OracleHostClock';
 import type { AlertLogEntry } from '@/database/oracle/alert/AlertLog';
-import type { DatabaseIdentity, OracleHostIdentity } from '@/database/oracle/OracleInstance';
+import type { DatabaseIdentity, OracleHostIdentity, ServerProgramRunner } from '@/database/oracle/OracleInstance';
 import { IPAddress } from '@/network/core/types';
 import type { ClientProgram } from '@/network/equipment/HostCapabilities';
 
@@ -228,6 +229,10 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     db.instance.setDeviceFileStatus((path) => {
       const dev = EquipmentRegistry.getInstance().getById(deviceId) as unknown as { fileStatusAsOracle?: (p: string) => UtlFileStatus } | null;
       return typeof dev?.fileStatusAsOracle === 'function' ? dev.fileStatusAsOracle(path) : null;
+    });
+    db.instance.setServerProgramRunner((argv, directory, environment) => {
+      const dev = EquipmentRegistry.getInstance().getById(deviceId) as unknown as { runProgramAsOracle?: ServerProgramRunner } | null;
+      return typeof dev?.runProgramAsOracle === 'function' ? dev.runProgramAsOracle(argv, directory, environment) : { errno: 'ENOENT' };
     });
     db.instance.setOsCommandRunner((cmd) => {
       const dev = EquipmentRegistry.getInstance().getById(deviceId);
@@ -919,6 +924,8 @@ REM   Recompiles all invalid PL/SQL objects.
 -- Recompilation logic simulated
 SELECT 'All objects recompiled successfully.' FROM DUAL;
 `,
+
+    [`${oracleHome}/rdbms/admin/utlxplan.sql`]: PLAN_TABLE_SCRIPT,
 
     [`${oracleHome}/rdbms/admin/utlpwdmg.sql`]: PASSWORD_MANAGEMENT_SCRIPT,
 

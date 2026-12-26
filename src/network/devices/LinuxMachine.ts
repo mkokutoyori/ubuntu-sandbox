@@ -5456,7 +5456,7 @@ export abstract class LinuxMachine extends EndHost
     if (!this.isPoweredOn) return 'Device is powered off';
     const oracle = this.executor.oracleWantedByLine(stdin === undefined ? command : `${command}\n${stdin}`);
     if (oracle !== null) await oracle;
-    const names = LinuxMachine.hostOperandsInLine(command);
+    const names = [...LinuxMachine.hostOperandsInLine(command), ...this.executor.revocationHostsIn(command)];
     try {
       if (names.length === 0) return await this.executeCommandLine(command, stdin);
       return await this.executor.withResolvedNames(names, () => this.executeCommandLine(command, stdin));
@@ -6879,6 +6879,11 @@ export abstract class LinuxMachine extends EndHost
       user: 'oracle',
       groupNames: groups.map((g) => g.name),
     };
+  }
+
+  runProgramAsOracle(argv: readonly [path: string, ...args: string[]], directory: string, environment: Readonly<Record<string, string>>): ReturnType<LinuxCommandExecutor['runProgramAs']> {
+    const { user, uid, gid } = this.oracleOsActor();
+    return this.executor.runProgramAs({ name: user ?? 'oracle', uid, gid }, directory, argv, environment);
   }
 
   fileStatusAsOracle(path: string): { kind: 'absent' | 'regular' | 'other'; size: number } {

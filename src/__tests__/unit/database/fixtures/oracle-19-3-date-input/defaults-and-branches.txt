@@ -1,0 +1,145 @@
+create table zc3 (d date default '2020-01-01')
+                                 *
+ERROR at line 1:
+ORA-01861: literal does not match format string
+
+
+create table zc3 (d date default 5)
+                                 *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected DATE got NUMBER
+
+
+create table zc3 (n number default 'x')
+                                   *
+ERROR at line 1:
+ORA-01722: invalid number
+
+
+create table zc3 (n number default sysdate)
+                                   *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+
+
+create table zc3 (t timestamp default 'x')
+                                      *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+
+Table created.
+
+
+Table dropped.
+
+create table zc3 (d date default '01-JAN-20', c varchar2(2) default 'abc')
+                                                                    *
+ERROR at line 1:
+ORA-01401: inserted value too large for column
+
+
+
+Table created.
+
+alter table zc3 modify d default 'x'
+                                 *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+alter table zc3 add e date default 'x'
+                                   *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+
+Table altered.
+
+alter table zc3 modify c default 'abc'
+                                 *
+ERROR at line 1:
+ORA-01401: inserted value too large for column
+
+
+
+Session altered.
+
+
+1 row created.
+
+
+1 row created.
+
+01-JAN-20 12.00.00.000000000 AM
+02-JAN-20 12.00.00.000000000 AM
+
+select date '2020-01-01' from dual union select 5 from dual
+       *
+ERROR at line 1:
+ORA-01790: expression must have same datatype as corresponding expression
+
+
+2020-01-01
+
+
+select timestamp '2020-01-01 00:00:00' from dual union select 'x' from dual
+       *
+ERROR at line 1:
+ORA-01790: expression must have same datatype as corresponding expression
+
+
+select coalesce(timestamp '2020-01-01 00:00:00', 'x') from dual
+                                                 *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected TIMESTAMP got CHAR
+
+
+select coalesce(sysdate, 5) from dual
+                         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected DATE got NUMBER
+
+
+select coalesce('x', sysdate) from dual
+                     *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected CHAR got DATE
+
+
+
+no rows selected
+
+select case 1 when 1 then sysdate else 5 end from dual
+                                       *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected DATE got NUMBER
+
+
+select case 1 when 1 then 5 else sysdate end from dual
+                                 *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+
+
+select case 1 when 1 then timestamp '2020-01-01 00:00:00' else 'x' end from dual
+                                                               *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected TIMESTAMP got CHAR
+
+
+ 1234
+
+select to_char('abc','9999') from dual
+               *
+ERROR at line 1:
+ORA-01722: invalid number
+
+
+abc
+
+
+Table dropped.
+

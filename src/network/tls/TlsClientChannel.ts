@@ -3,6 +3,7 @@ import { bytesToFileText } from '@/crypto/encoding';
 import type { TlsRecord } from './recordLayer';
 import type { TlsClientSession } from './TlsClientSession';
 import { encodeRecords, decodeRecords, bytesToBinaryString, binaryStringToBytes } from '../http/https/TlsRecordWire';
+import { alertToRecord } from './alerts';
 import { encryptApplicationData, decryptApplicationData } from '../http/https/ApplicationDataCipher';
 
 export class TlsClientChannel {
@@ -127,6 +128,14 @@ export class TlsClientChannel {
     const records = this.session.sendKeyUpdate(requestUpdate, this.clientSequence);
     this.clientSequence = 0;
     this.collect(() => this.write(records));
+  }
+
+  shutdown(): void {
+    const { fragment } = alertToRecord({ level: 'warning', description: 'close_notify' });
+    const sealed = encryptApplicationData(this.session.clientTraffic(), this.clientSequence, fragment, 'alert');
+    this.clientSequence = sealed.nextSeq;
+    this.write(sealed.records);
+    this.close();
   }
 
   close(): void {

@@ -1,4 +1,5 @@
-import { ORACLE_ERRORS } from '../OracleConfig';
+import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
+import { PlsqlException } from '../plsql/PlsqlException';
 import { oracleFailure } from '../OracleFailure';
 import type { DescribedSubprogram } from '../commands/DescribeObject';
 import { builtinPackageMembers, builtinPackageSpec } from './BuiltinPackageSpecs';
@@ -29,6 +30,14 @@ function repeatsArgument(overloads: readonly DescribedSubprogram[], given: reado
 export function builtinPackageArguments(packageName: string, member: string, given: readonly GivenArgument[]): DescribedSubprogram['parameters'] | null {
   const accepting = builtinPackageSpec(packageName)?.members.filter(candidate => candidate.name === member && acceptsArguments(candidate, given)) ?? [];
   return accepting.length === 1 ? accepting[0].parameters : null;
+}
+
+export function acceptedParameters(packageName: string, member: string, given: readonly GivenArgument[]): readonly string[] {
+  const overloads = (builtinPackageSpec(packageName)?.members ?? []).filter(({ name }) => name === member);
+  if (overloads.length === 0) throw new PlsqlException('USER_DEFINED', 6550, oracleError(ORACLE_ERRORS.PLS_00302, member));
+  const accepts = overloads.find(overload => acceptsArguments(overload, given));
+  if (accepts === undefined) throw new PlsqlException('USER_DEFINED', 6550, oracleError(ORACLE_ERRORS.PLS_00306, member));
+  return accepts.parameters.map(({ name }) => name);
 }
 
 function memberFault(packageName: string, member: string, use: PackageUse): PackageCallFault | null {

@@ -1,0 +1,318 @@
+
+Table created.
+
+alter table zc add constraint k1 check (d > to_date('01-JAN-20'))
+                                                    *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zc add constraint k4 check (d > to_date(c,'DD-MON-RR'))
+                                                    *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zc add constraint k7 check (d > to_date('2020','YYYY'))
+                                                    *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+alter table zc add constraint k8 check (d > to_date('01-01','DD-MM'))
+                                                    *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+alter table zc add constraint k9 check (d > to_date('01-01-020','DD-MM-YYY'))
+                                                    *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zc add constraint k12 check (d > to_date('01-01-2020',c))
+                                                                  *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zc add constraint k16 check (t > to_timestamp('01-JAN-20'))
+                                             *
+ERROR at line 1:
+ORA-30075: TIME/TIMESTAMP WITH TIME ZONE literal must be specified in CHECK constraint
+
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zc add constraint k19 check (z > '01-JAN-20')
+                                             *
+ERROR at line 1:
+ORA-30075: TIME/TIMESTAMP WITH TIME ZONE literal must be specified in CHECK constraint
+
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zc add constraint k27 check (d > 'x')
+*
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zc add constraint k30 check (n > d)
+                                           *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+
+
+alter table zc add constraint k31 check (c > d)
+                                         *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+
+Table altered.
+
+alter table zc add constraint k33 check (uid = 5)
+                                         *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+alter table zc add constraint k34 check (c = userenv('SID'))
+                                             *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+
+Table altered.
+
+alter table zc add constraint k36 check (d > localtimestamp)
+                                             *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+alter table zc add constraint k37 check (d > current_timestamp)
+                                             *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+alter table zc add constraint k38 check (c = sessiontimezone)
+                                             *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+alter table zc add constraint k39 check (c = dbtimezone)
+                                             *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+alter table zc add constraint k40 check (level > 1)
+                                         *
+ERROR at line 1:
+ORA-00976: Specified pseudocolumn or operator not allowed here.
+
+
+
+Table altered.
+
+alter table zc add constraint k42 check (n = dbms_random.value)
+                                             *
+ERROR at line 1:
+ORA-00904: "DBMS_RANDOM"."VALUE": invalid identifier
+
+
+alter table zc add constraint k43 check (nvl(d,'01-JAN-20') > d)
+                                               *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+
+Table altered.
+
+alter table zc add constraint k45 check (case when d > '01-JAN-20' then 1 else 0 end = 1)
+                                                       *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+alter table zc add constraint k46 check (d not in (date '2020-01-01','01-JAN-20'))
+                                                                     *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+alter table zc add constraint k47 check (d not between date '2020-01-01' and '01-JAN-20')
+                                                                             *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+alter table zc add constraint k48 check (not (d > '01-JAN-20'))
+                                                  *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+
+Table altered.
+
+alter table zc add constraint k50 check (d = null)
+                                             *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+alter table zc add constraint k51 check (add_months('01-JAN-20',1) > d)
+                                                    *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zc add constraint k55 check (d > sysdate + 1)
+                                             *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+alter table zc add constraint k56 check (rowid is not null)
+                                         *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+
+Table altered.
+
+alter table zc add constraint k58 check (d > cast('01-JAN-20' as date))
+                                                  *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+alter table zc add constraint k59 check (d > cast(c as date))
+                                                  *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zc add constraint k62 check (last_day('01-JAN-20') = d)
+                                                  *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+
+Table altered.
+
+alter table zc add constraint k64 check (c = to_char(sysdate))
+                                                     *
+ERROR at line 1:
+ORA-02436: date or system variable wrongly specified in CHECK constraint
+
+
+alter table zc add constraint k65 check (ora_rowscn > 1)
+                                         *
+ERROR at line 1:
+ORA-00904: "ORA_ROWSCN": invalid identifier
+
+
+alter table zc add constraint k66 check (seqx.nextval > 1)
+                                         *
+ERROR at line 1:
+ORA-00904: "SEQX"."NEXTVAL": invalid identifier
+
+
+alter table zc add constraint k67 check (max(n) > 1)
+                                         *
+ERROR at line 1:
+ORA-00934: group function is not allowed here
+
+
+alter table zc add constraint k68 check (prior n = 1)
+                                         *
+ERROR at line 1:
+ORA-00976: Specified pseudocolumn or operator not allowed here.
+
+
+
+Table dropped.
+

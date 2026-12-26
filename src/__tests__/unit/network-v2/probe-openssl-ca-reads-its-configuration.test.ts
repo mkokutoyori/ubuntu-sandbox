@@ -4,11 +4,12 @@
  * etait lu et ignore, et l'index vivait toujours dans /etc/ssl/CA.
  * Autorite : OpenSSL 3.0.2, apps/ca.c (ca_main, lookup_conf, do_body, do_revoke) et apps/lib/apps.c (load_index) ; « Database updated »
  * reste le texte deja mesure par openssl-ca-confirmation-probe.
- * Avant correctif (git stash), 8 cas tombent sur 9 ; passe dans les deux etats : le TEMOIN, la forme `-cert`/`-keyfile` sans
- * configuration, que d'autres labs emploient.
+ * Avant correctif (git stash), 8 cas tombent sur 9 ; passe dans les deux etats : le TEMOIN, `-cert`/`-keyfile` sur la ligne de commande.
+ * `unique_subject` : index.txt.attr, ecrit a la premiere signature, l'emporte ensuite sur la configuration (load_index), comme sur le vrai.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
+import { CA_COMMAND } from './_caConfiguration';
 
 let server: LinuxServer;
 const type = async (...lines: string[]): Promise<string> => {
@@ -62,8 +63,8 @@ beforeEach(async () => {
 });
 
 describe('openssl ca reads its configuration', () => {
-  it('WITNESS: the form without a configuration still signs', async () => {
-    expect(await type('openssl ca -batch -cert /root/pki/ca.crt -keyfile /root/pki/ca.key -in /root/pki/a.csr -out /tmp/a.crt')).toContain('Database updated');
+  it('WITNESS: -cert and -keyfile given on the command line are used', async () => {
+    expect(await type(`${CA_COMMAND} -batch -cert /root/pki/ca.crt -keyfile /root/pki/ca.key -in /root/pki/a.csr -out /tmp/a.crt`)).toContain('Database updated');
   });
 
   it('signs with the key, the serial, the duration and the extensions it names', async () => {
@@ -88,17 +89,19 @@ describe('openssl ca reads its configuration', () => {
     expect(await type(sign('c'))).toContain('The commonName field needed to be supplied and was missing');
   });
 
-  it('refuses a second valid certificate for one subject, unless unique_subject = no', async () => {
+  it('refuses a second valid certificate for one subject, unless its attribute file says unique_subject = no', async () => {
     await type(sign('a'));
     expect(await type(sign('a'))).toContain('ERROR:There is already a certificate for /C=FR/O=Moulins/CN=a.lab');
     await type(CONFIGURATION('unique_subject = no'));
+    expect(await type(sign('a'))).toContain('ERROR:There is already a certificate for');
+    await type("echo 'unique_subject = no' > /root/pki/index.txt.attr");
     expect(await type(sign('a'))).toContain('Database updated');
   });
 
   it('copies the names of the request only when told to', async () => {
     await type(...request('d', '/O=Moulins/CN=d.lab', '-addext "subjectAltName = DNS:d.lab"'), sign('d'));
     expect(await type('openssl x509 -in /root/pki/d.crt -noout -text')).not.toContain('DNS:d.lab');
-    await type(CONFIGURATION('unique_subject = no\ncopy_extensions = copy'), sign('d'));
+    await type("echo 'unique_subject = no' > /root/pki/index.txt.attr", CONFIGURATION('copy_extensions = copy'), sign('d'));
     expect(await type('openssl x509 -in /root/pki/d.crt -noout -text')).toContain('DNS:d.lab');
   });
 

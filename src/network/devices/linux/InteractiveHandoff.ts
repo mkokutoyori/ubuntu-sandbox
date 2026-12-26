@@ -1,16 +1,16 @@
 import type { AtTyping } from './at/AtCommand';
 import type { DialogStep } from './apparmor/utils/PromptDialog';
-import type { TlsPeerChannelPort, TlsStreamServerPort } from '@/network/crypto/openssl/OpenSslHost';
+import type { SClientDialogue } from '@/network/crypto/openssl/SClientDialogue';
+import type { SServerConsole } from '@/network/crypto/openssl/SServerConsole';
 
 export interface TlsClientHandoff {
   readonly kind: 'tls-client';
-  readonly channel: TlsPeerChannelPort;
-  readonly version: string;
+  readonly dialogue: SClientDialogue;
 }
 
 export interface TlsServerHandoff {
   readonly kind: 'tls-server';
-  readonly controller: TlsStreamServerPort;
+  readonly console: SServerConsole;
 }
 
 export interface AtHandoff {

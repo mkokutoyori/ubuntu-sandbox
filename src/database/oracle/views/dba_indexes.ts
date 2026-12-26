@@ -2,6 +2,7 @@
  * DBA_INDEXES — indexes, from real storage.
  */
 
+import { durationOf } from '../temporary/PrivateTemporaryTables';
 import { indexedTableSchemaOf } from '../../engine/storage/BaseStorage';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
@@ -49,7 +50,7 @@ registerView({
           idx.initTrans ?? 2, idx.maxTrans ?? 255, allocated ? 65536 : null, allocated ? 1048576 : null, allocated ? 1 : null, allocated ? 2147483645 : null, null, null, null, freelists, freelists, idx.pctFree ?? 10,
           idx.logging === false ? 'NO' : 'YES', s?.bLevel ?? null, s?.leafBlocks ?? (lobIndexNames.has(idx.name) ? 0 : null), s?.distinctKeys ?? null, s?.avgLeafBlocksPerKey ?? null, s?.avgDataBlocksPerKey ?? null,
           s?.clusterFactor ?? null, idx.local ? 'N/A' : idx.unusable === true ? 'UNUSABLE' : 'VALID', s?.numRows ?? null, s?.sampleSize ?? null, s ? s.lastAnalyzed.toISOString() : null,
-          idx.parallel === undefined ? '1' : idx.parallel === 0 ? 'DEFAULT' : String(idx.parallel), '1', idx.local ? 'YES' : 'NO', 'N', generated ? 'Y' : 'N', 'N', 'DEFAULT', 'DEFAULT', 'DEFAULT', 'NO', null, null, null, null, null,
+          idx.parallel === undefined ? '1' : idx.parallel === 0 ? 'DEFAULT' : String(idx.parallel), '1', idx.local ? 'YES' : 'NO', table?.temporary ? 'Y' : 'N', generated ? 'Y' : 'N', 'N', 'DEFAULT', 'DEFAULT', 'DEFAULT', 'NO', durationOf(table), null, null, null, null,
           s ? 'YES' : 'NO', null, null, FUNCTION_BASED(idx) ? 'ENABLED' : null, 'NO', 'NO', 'NO', idx.visible === false ? 'INVISIBLE' : 'VISIBLE', null,
           allocated ? 'YES' : 'NO', 'NO', 'FULL', 'NO', keyIndexes.has(idx.name) ? 'YES' : 'NO',
         ]);

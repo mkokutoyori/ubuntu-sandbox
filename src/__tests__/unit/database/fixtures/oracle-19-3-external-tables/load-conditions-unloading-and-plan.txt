@@ -1,0 +1,390 @@
+
+
+
+User created.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Directory created.
+
+
+Directory created.
+
+
+Directory created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+        ID NAME
+---------- ----------
+         1 alpha
+
+a.csv
+b1.bad
+b1.dsc
+b1.log
+
+5
+x,gamma
+4,delta much too long
+--
+2,beta
+--
+$
+$
+ LOG file opened at 12/26/26 10:21:59$
+$
+Total Number of Files=1$
+$
+Data File: a.csv$
+$
+Log File: b1.log$
+$
+$
+$
+ LOG file opened at 12/26/26 10:21:59$
+$
+Bad File: b1.bad$
+$
+Field Definitions for table B1$
+  Record format DELIMITED BY NEWLINE$
+  Data in file has same endianness as the platform$
+  Rows with all null fields are accepted$
+  Load when (NAME != beta)$
+$
+  Fields in Data Source: $
+$
+    ID                              CHAR (255)$
+      Terminated by ","$
+      Trim whitespace same as SQL Loader$
+    NAME                            CHAR (255)$
+      Terminated by ","$
+      Trim whitespace same as SQL Loader$
+KUP-04102: record 2 discarded from file /tmp/xtd3/a.csv$
+KUP-04021: field formatting error for field NAME$
+KUP-04023: field start is after end of record$
+KUP-04101: record 5 rejected in file /tmp/xtd3/a.csv$
+error processing column ID in row 3 for datafile /tmp/xtd3/a.csv$
+ORA-01722: invalid number$
+error processing column NAME in row 4 for datafile /tmp/xtd3/a.csv$
+ORA-12899: value too large for column NAME (actual: 19, maximum: 10)$
+
+
+        ID NAME
+---------- ----------
+         1 alpha
+
+4
+
+3 /tmp/xtd3/b1.bad
+
+
+Grant succeeded.
+
+select * from zcu.b1
+                  *
+ERROR at line 1:
+ORA-06564: object ZD does not exist
+
+
+create table c1 (id number) organization external (type oracle_loader default directory zd location ('a.csv'))
+                                                                                        *
+ERROR at line 1:
+ORA-06564: object ZD does not exist
+
+
+
+Grant succeeded.
+
+select * from zcu.b1
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-04074: no write access to directory object ZD
+
+
+
+Grant succeeded.
+
+
+  COUNT(*)
+----------
+         1
+
+
+Table created.
+
+select * from zz1
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-04040: file a.csv in ZNO not found
+
+
+
+Table altered.
+
+select * from zz1
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-04040: file a.csv in ZNO not found
+
+
+
+Table altered.
+
+
+        ID NAME
+---------- ----------
+         1 alpha
+         2 beta
+
+
+Directory dropped.
+
+select * from zz1
+              *
+ERROR at line 1:
+ORA-06564: object ZD does not exist
+
+
+
+Table dropped.
+
+
+Directory created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+        ID NAME                                      D
+---------- ----------------------------------------- ---------
+         1 n1                                        02-JAN-24
+         2 n2                                        03-JAN-24
+         3 n3                                        04-JAN-24
+
+create table d1b organization external (type oracle_datapump default directory zd location ('d1.dmp')) as select 1 id from dual
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-11012: file d1.dmp in /tmp/xtd3 already exists
+
+
+
+Table created.
+
+
+        ID NAME                                      D
+---------- ----------------------------------------- ---------
+         1 n1                                        02-JAN-24
+         2 n2                                        03-JAN-24
+         3 n3                                        04-JAN-24
+
+
+Table created.
+
+select * from d3
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+ORA-26034: Column ZORG does not exist in stream
+
+
+
+Table created.
+
+select * from d4
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-31619: invalid dump file "/tmp/xtd3/a.csv"
+ORA-27072: File I/O error
+Linux-x86_64 Error: 25: Inappropriate ioctl for device
+Additional information: 4
+Additional information: 1
+Additional information: 47
+
+
+create table d5 organization external (type oracle_loader default directory zd location ('d5.csv')) as select 1 id from dual
+             *
+ERROR at line 1:
+ORA-30657: operation not supported on external organized table
+
+
+insert into d1 values (1, 'a', sysdate)
+            *
+ERROR at line 1:
+ORA-30657: operation not supported on external organized table
+
+
+
+Table dropped.
+
+D1B_n.log
+D1_n.log
+D2_n.log
+D3_n.log
+D4_n.log
+a.csv
+b1.bad
+b1.dsc
+b1.log
+d1.dmp
+zz1.log
+
+$
+$
+ LOG file opened at 12/26/26 T$
+$
+$
+$
+ LOG file opened at 12/26/26 T$
+$
+$
+$
+ LOG file opened at 12/26/26 T$
+$
+$
+$
+ LOG file opened at 12/26/26 T$
+$
+
+
+Table created.
+
+
+no rows selected
+
+
+Table created.
+
+
+TYPE_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+ORACLE_LOADER
+
+create table g3 (id number) organization external
+                                                *
+ERROR at line 1:
+ORA-00906: missing left parenthesis
+
+
+
+Table created.
+
+select * from g3
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "skip": expecting one of: "all, column, convert_error, csv, date_format, enclosed, ignore_chars_after_eor, (, ltrim, lrtrim, ldrtrim,
+missing, notrim, nullif, number_format, optionally, rtrim, remove_quotes, reject, terminated, truncate_columns"
+KUP-01007: at line 1 column 26
+
+
+
+DBMS_METADATA.GET_DDL('TABLE','B1')
+--------------------------------------------------------------------------------
+
+  CREATE TABLE "ZCU"."B1"
+   (	"ID" NUMBER,
+	"NAME" VARCHAR2(10)
+   )
+   ORG
+
+
+
+DBMS_METADATA.GET_DDL('TABLE','B1')
+--------------------------------------------------------------------------------
+
+  CREATE TABLE "ZCU"."B1"
+   (	"ID" NUMBER,
+	"NAME" VARCHAR2(10)
+   )
+   ORGANIZATION EXTERNAL
+    ( TYPE ORACLE_LOADER
+      DEFAULT DIRECTORY "ZD"
+      ACCESS PARAMETERS
+      ( records delimited by newline badfile 'b1.bad' logfile 'b1.log' discardfi
+le 'b1.dsc' load when (name != 'beta') fields terminated by ',')
+      LOCATION
+       ( 'a.csv'
+       )
+    )
+   REJECT LIMIT UNLIMITED
+
+
+
+Explained.
+
+
+PLAN_TABLE_OUTPUT
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Plan hash value: 1200123305
+
+-----------------------------------------------------------------------------------
+| Id  | Operation                  | Name | Rows  | Bytes | Cost (%CPU)| Time     |
+-----------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT           |      |   102K|  1994K|   341   (1)| 00:00:01 |
+|   1 |  EXTERNAL TABLE ACCESS FULL| B1   |   102K|  1994K|   341   (1)| 00:00:01 |
+-----------------------------------------------------------------------------------
+
+8 rows selected.
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ TABLE_NAME                                                                                      NOT NULL VARCHAR2(128)
+ TYPE_OWNER                                                                                               CHAR(3)
+ TYPE_NAME                                                                                                VARCHAR2(128)
+ DEFAULT_DIRECTORY_OWNER                                                                                  CHAR(3)
+ DEFAULT_DIRECTORY_NAME                                                                                   VARCHAR2(128)
+ REJECT_LIMIT                                                                                             VARCHAR2(40)
+ ACCESS_TYPE                                                                                              VARCHAR2(7)
+ ACCESS_PARAMETERS                                                                                        CLOB
+ PROPERTY                                                                                                 VARCHAR2(10)
+ INMEMORY                                                                                                 VARCHAR2(8)
+ INMEMORY_COMPRESSION                                                                                     VARCHAR2(17)
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ TABLE_NAME                                                                                      NOT NULL VARCHAR2(128)
+ LOCATION                                                                                                 VARCHAR2(4000)
+ DIRECTORY_OWNER                                                                                          CHAR(3)
+ DIRECTORY_NAME                                                                                           VARCHAR2(128)
+
+
+User dropped.
+
+
+User dropped.
+
+
+Directory dropped.
+
+
+Directory dropped.
+
+
+Directory dropped.
+

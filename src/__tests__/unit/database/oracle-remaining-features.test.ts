@@ -95,7 +95,7 @@ describe('Built-in PL/SQL Packages', () => {
 
   describe('DBMS_SESSION', () => {
     test('DBMS_SESSION.SET_NLS executes without error', () => {
-      const result = exec(`BEGIN DBMS_SESSION.SET_NLS('NLS_DATE_FORMAT', 'YYYY-MM-DD'); END`);
+      const result = exec(`BEGIN DBMS_SESSION.SET_NLS('NLS_DATE_FORMAT', '''YYYY-MM-DD'''); END`);
       expect(result.message).toContain('PL/SQL');
     });
   });

@@ -13,3 +13,7 @@ export const ERROR_BAD_NETPATH = 'The network path was not found.';
 export const CMD_UNC_CURRENT_DIRECTORY = 'CMD does not support UNC paths as current directories.';
 export const ERROR_NOT_SAME_DEVICE = 'The system cannot move the file to a different disk drive.';
 export const ERROR_DUPLICATE_NAME = 'A duplicate file name exists, or the file cannot be found.';
+export const ERROR_VIRUS_INFECTED = 'Operation did not complete successfully because the file contains a virus or potentially unwanted software.';
+export const ERROR_ACCOUNT_DISABLED = `This user can't sign in because this account is currently disabled.`;
+export const ERROR_LOGON_TYPE_NOT_GRANTED = 'Logon failure: the user has not been granted the requested logon type at this computer.';
+export const ERROR_ACCOUNT_LOCKED_OUT = 'The referenced account is currently locked out and may not be logged on to.';

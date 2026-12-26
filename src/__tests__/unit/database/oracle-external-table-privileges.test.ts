@@ -23,7 +23,7 @@ beforeEach(() => {
   hostFiles.set('/home/oracle/load/e.csv', '1,a\n2,b\n');
   exec(`CREATE TABLE ext (id NUMBER, s VARCHAR2(10)) ORGANIZATION EXTERNAL
           (TYPE ORACLE_LOADER DEFAULT DIRECTORY ext_dir
-           ACCESS PARAMETERS (FIELDS TERMINATED BY ',') LOCATION ('e.csv'))`, sys);
+           ACCESS PARAMETERS (RECORDS DELIMITED BY NEWLINE NOLOGFILE NOBADFILE FIELDS TERMINATED BY ',') LOCATION ('e.csv'))`, sys);
   exec('CREATE USER alice IDENTIFIED BY pw', sys);
   exec('GRANT CREATE SESSION TO alice', sys);
   exec('GRANT SELECT ON ext TO alice', sys);
@@ -40,6 +40,12 @@ describe('External-table queries enforce directory READ', () => {
     exec('GRANT READ ON DIRECTORY ext_dir TO alice', sys);
     const r = exec('SELECT COUNT(*) FROM sys.ext', alice);
     expect(r.rows[0][0]).toBe(2);
+  });
+
+  test('READ without WRITE is refused as soon as the table keeps a log file', () => {
+    exec("ALTER TABLE ext ACCESS PARAMETERS (FIELDS TERMINATED BY ',')", sys);
+    exec('GRANT READ ON DIRECTORY ext_dir TO alice', sys);
+    expect(() => exec('SELECT COUNT(*) FROM sys.ext', alice)).toThrow('KUP-04074: no write access to directory object EXT_DIR');
   });
 
   test('the owner (SYS) queries without an explicit directory grant', () => {

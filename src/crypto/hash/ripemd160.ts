@@ -1,3 +1,4 @@
+import type { HashAlgorithm } from './HashAlgorithm';
 import { loadLittleEndianWords, padWithBitLength, storeLittleEndianWords } from './littleEndianWords';
 
 const BLOCK_SIZE = 64;
@@ -67,3 +68,5 @@ export function ripemd160(input: Uint8Array): Uint8Array {
   }
   return storeLittleEndianWords(state);
 }
+
+export const RIPEMD160: HashAlgorithm = { blockSize: 64, digestSize: 20, digest: ripemd160 };

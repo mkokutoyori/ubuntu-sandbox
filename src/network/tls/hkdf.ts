@@ -20,7 +20,7 @@
 
 import { SHA256, SHA384 } from '@/crypto/hash';
 import type { HashAlgorithm } from '@/crypto/hash';
-import { hmac } from '@/crypto/mac';
+import { hkdfExpand as expand, hkdfExtract as extract } from '@/crypto/kdf';
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
 
 /** La taille de sortie de SHA-256, celle que le §7.1 appelle `Hash.length`. */
@@ -46,7 +46,7 @@ export function toBytes(s: string): Uint8Array {
 
 /** `HKDF-Extract(salt, IKM) = HMAC-Hash(salt, IKM)` (RFC 5869 §2.2). */
 export function hkdfExtract(salt: Uint8Array, ikm: Uint8Array, hash: Tls13Hash = 'sha256'): Uint8Array {
-  return hmac(hashFunction(hash), salt, ikm);
+  return extract(hashFunction(hash), salt, ikm);
 }
 
 /**
@@ -56,21 +56,7 @@ export function hkdfExtract(salt: Uint8Array, ikm: Uint8Array, hash: Tls13Hash =
  * blocs qu'impose la RFC.
  */
 export function hkdfExpand(prk: Uint8Array, info: Uint8Array, length: number, hash: Tls13Hash = 'sha256'): Uint8Array {
-  if (length > 255 * hashLength(hash)) throw new RangeError('HKDF: requested length too large');
-  const out = new Uint8Array(length);
-  let previous = new Uint8Array(0);
-  let written = 0;
-  for (let counter = 1; written < length; counter++) {
-    const input = new Uint8Array(previous.length + info.length + 1);
-    input.set(previous, 0);
-    input.set(info, previous.length);
-    input[input.length - 1] = counter;
-    previous = hmac(hashFunction(hash), prk, input);
-    const take = Math.min(previous.length, length - written);
-    out.set(previous.subarray(0, take), written);
-    written += take;
-  }
-  return out;
+  return expand(hashFunction(hash), prk, info, length);
 }
 
 /**
