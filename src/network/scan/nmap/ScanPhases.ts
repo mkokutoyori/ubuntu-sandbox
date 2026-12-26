@@ -36,22 +36,17 @@ export interface ScanPhase {
   unit: 'host' | 'port';
   /** La cible et son nombre de sondes, quand la phase en balaye une. */
   scanning?: { target: string; probes: number };
+  elapsedMs: number;
 }
 
-/**
- * timing.cc:765 et 2777. La duree est celle que le rapport annonce deja
- * par ailleurs : ce simulateur livre ses trames de facon synchrone, donc
- * elle est estimee et non mesuree, et l'inventer differemment ici ferait
- * dire deux choses a une meme sortie.
- */
-export function renderPhase(phase: ScanPhase, hhmm: string, elapsedSeconds: number): string[] {
-  const lines = [`Initiating ${phase.name} at ${hhmm}`];
+export function renderPhase(phase: ScanPhase, startedAt: string, completedAt: string): string[] {
+  const lines = [`Initiating ${phase.name} at ${startedAt}`];
   if (phase.scanning) {
     const n = phase.scanning.probes;
     lines.push(`Scanning ${phase.scanning.target} [${n} port${n === 1 ? '' : 's'}]`);
   }
   const unit = `${phase.total} total ${phase.unit}${phase.total === 1 ? '' : 's'}`;
   lines.push(
-    `Completed ${phase.name} at ${hhmm}, ${elapsedSeconds.toFixed(2)}s elapsed (${unit})`);
+    `Completed ${phase.name} at ${completedAt}, ${(phase.elapsedMs / 1000).toFixed(2)}s elapsed (${unit})`);
   return lines;
 }

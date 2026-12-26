@@ -208,7 +208,7 @@ PS C:\> Add-LocalGroupMember -Group Administrators -Member adm-tech
 Désormais, les journaux sauront distinguer vos actions de celles d'un éventuel intrus qui aurait trouvé le mot de passe de `Administrator`.
 
 ::: info
-On recommande souvent, en plus, de **renommer** le compte `Administrator`, pour que les robots ne connaissent pas d'avance la moitié de l'équation. C'est utile, mais c'est une protection faible : le RID 500 trahit le compte quel que soit son nom. Nous verrons au chapitre suivant comment le faire proprement, avec la stratégie de sécurité locale.
+On recommande souvent, en plus, de **renommer** le compte `Administrator`, pour que les robots ne connaissent pas d'avance la moitié de l'équation. C'est utile, mais c'est une protection faible : le RID 500 trahit le compte quel que soit son nom. Si vous y tenez, `Rename-LocalUser` s'en charge, et la ligne `NewAdministratorName` que vous verrez au chapitre suivant garde la trace du nouveau nom.
 :::
 
 Vérifions le résultat final :

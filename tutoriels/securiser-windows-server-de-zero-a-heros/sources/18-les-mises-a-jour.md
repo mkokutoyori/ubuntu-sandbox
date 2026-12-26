@@ -36,7 +36,7 @@ Et les postes ?
 
 {{step:ch18-etat-poste}}
 
-Le poste de la comptabilité est à jour : Windows 11 s'en occupe tout seul, et Marie éteint son poste le soir. Le serveur, lui, ne s'éteint jamais, et personne n'ose le redémarrer. C'est presque toujours ainsi : dans une entreprise, la machine la plus importante est la moins à jour.
+Le poste de la comptabilité se porte bien mieux : son dernier correctif est de février 2026, le plus récent que connaisse notre laboratoire. Windows 11 s'en occupe tout seul, et Marie éteint son poste le soir. Le serveur, lui, ne s'éteint jamais, et personne n'ose le redémarrer. C'est presque toujours ainsi : dans une entreprise, la machine la plus importante est la moins à jour.
 
 ### Qui fait le travail
 

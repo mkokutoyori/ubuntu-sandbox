@@ -33,7 +33,7 @@ Et voici comment tout cela est branché :
          .10        .20                  .10          .20
 ```
 
-Le routeur est le **point de passage obligé** entre trois réseaux : celui des postes, celui des serveurs et « Internet ». Ce découpage n'est pas innocent : séparer les postes des serveurs, c'est déjà de la sécurité. Nous en profiterons dans la partie sur le pare-feu.
+Le routeur est le **point de passage obligé** entre trois réseaux : celui des postes, celui des serveurs et « Internet ». Ce découpage n'est pas innocent : séparer les postes des serveurs, c'est déjà de la sécurité. Nous en profiterons aux chapitres 16 et 23, quand il s'agira de trier les visiteurs.
 
 ### Un serveur volontairement mal tenu
 
@@ -87,7 +87,7 @@ Enfin le pirate, qui est sur un autre réseau mais qui joint le serveur sans auc
 
 {{step:ch02-pirate}}
 
-Terminons par la façon dont les employés utilisent le serveur : ils **montent le partage** `Compta` comme un lecteur réseau, ici le lecteur `Z:`. Depuis `PC-ADMIN`, en s'identifiant avec le compte de Marie (`/user:`, puis son mot de passe) puisque ce poste ne fait pas partie d'un domaine et que le serveur ne connaît pas son utilisateur courant :
+Terminons par la façon dont les employés utilisent le serveur : ils **montent le partage** `Compta` comme un lecteur réseau, ici le lecteur `Z:`. Depuis `PC-ADMIN`, en s'identifiant avec le compte de Marie (`/user:`, puis son mot de passe) puisque le serveur ne connaît pas l'utilisateur courant de ce poste :
 
 {{step:ch02-partage}}
 
