@@ -5,10 +5,12 @@
  * results never leak the parent prefix. Matches sshd ChrootDirectory.
  */
 
+import type { Acl } from '@/network/devices/linux/acl/PosixAcl';
 import { type Result, err, ok, propagateErr } from '../Result';
 import type {
   EntryType,
   ISftpFileSystem,
+  InodeFacts,
   SftpDirEntry,
   SftpFileAttrs,
 } from './ISftpFileSystem';
@@ -42,6 +44,30 @@ export class ChrootedSftpFileSystem implements ISftpFileSystem {
   stat(path: string): Result<SftpFileAttrs> { return this.base.stat(this.toReal(path)); }
   setTimes(path: string, times: { readonly atime: number; readonly mtime: number }): Result<void> {
     return this.base.setTimes?.(this.toReal(path), times) ?? err({ kind: 'IO_ERROR', message: 'utimes not supported' });
+  }
+
+  inodeFacts(path: string): InodeFacts | null {
+    return this.base.inodeFacts?.(this.toReal(path)) ?? null;
+  }
+
+  setAcl(path: string, kind: 'access' | 'default', acl: Acl): Result<void> {
+    return this.base.setAcl?.(this.toReal(path), kind, acl) ?? err({ kind: 'UNKNOWN_OP', op: 'setfacl' });
+  }
+
+  setAttributes(path: string, attributes: ReadonlyMap<string, string>): Result<void> {
+    return this.base.setAttributes?.(this.toReal(path), attributes) ?? err({ kind: 'UNKNOWN_OP', op: 'setxattr' });
+  }
+
+  createSymlink(linkPath: string, targetPath: string): Result<void> {
+    return this.base.createSymlink?.(this.toReal(linkPath), targetPath) ?? err({ kind: 'UNKNOWN_OP', op: 'symlink' });
+  }
+
+  readSymlink(path: string): Result<string> {
+    return this.base.readSymlink?.(this.toReal(path)) ?? err({ kind: 'UNKNOWN_OP', op: 'readlink' });
+  }
+
+  createHardLink(newPath: string, existingPath: string): Result<void> {
+    return this.base.createHardLink?.(this.toReal(newPath), this.toReal(existingPath)) ?? err({ kind: 'UNKNOWN_OP', op: 'hardlink' });
   }
 
   listDirectory(path: string): Result<readonly SftpDirEntry[]> {

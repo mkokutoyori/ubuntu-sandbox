@@ -5,6 +5,7 @@ import type { SshKeygenTerminal } from '@/network/protocols/ssh/keygen/KeygenTyp
 export type TerminalProgram = (terminal: SshKeygenTerminal) => Promise<unknown>;
 
 export interface TerminalPlannerDevice {
+  rsyncOnTerminal?(args: readonly string[]): TerminalProgram | null;
   sshAddOnTerminal?(args: readonly string[]): TerminalProgram | null;
   updateAlternativesOnTerminal?(args: readonly string[], asRoot: boolean): TerminalProgram;
   loginOnTerminal?(args: readonly string[]): { readonly program: TerminalProgram; readonly shellLine: () => string | null } | null;
@@ -77,6 +78,12 @@ function dialogueSteps(program: TerminalProgram): InteractionStep[] {
 export function sshAddSteps(commandLine: string, words: readonly string[], device: TerminalPlannerDevice): InteractionStep[] | null {
   if (words[0] !== 'ssh-add' || SHELL_SYNTAX.test(commandLine)) return null;
   const program = device.sshAddOnTerminal?.(words.slice(1)) ?? null;
+  return program === null ? null : dialogueSteps(program);
+}
+
+export function rsyncSteps(commandLine: string, words: readonly string[], device: TerminalPlannerDevice): InteractionStep[] | null {
+  if (words[0] !== 'rsync' || SHELL_SYNTAX.test(commandLine)) return null;
+  const program = device.rsyncOnTerminal?.(words.slice(1)) ?? null;
   return program === null ? null : dialogueSteps(program);
 }
 

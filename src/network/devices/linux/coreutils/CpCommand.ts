@@ -281,7 +281,7 @@ class Copier {
       return;
     }
     if (request.hardLink || request.symbolicLink) {
-      const made = request.symbolicLink ? ctx.vfs.createSymlink(target, sourceName, ctx.uid, ctx.gid) : ctx.vfs.createHardLink(target, source);
+      const made = request.symbolicLink ? ctx.vfs.createSymlink(target, sourceName, ctx.uid, ctx.gid) : ctx.vfs.createHardLink(target, inode.type === 'symlink' ? source : ctx.vfs.realpath(source) ?? source);
       if (!made) this.fail(`cannot create ${request.symbolicLink ? 'symbolic' : 'hard'} link ${quoteShell(targetName)} to ${quoteShell(sourceName)}`);
       else this.announce(sourceName, targetName, backup, target);
       return;

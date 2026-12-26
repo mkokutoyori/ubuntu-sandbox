@@ -1141,7 +1141,7 @@ export class VirtualFileSystem {
 
   mayLink(targetPath: string, newPath: string): Errno | null {
     if (this.isReadOnly(newPath, false)) return 'EROFS';
-    const target = this.resolveInode(targetPath);
+    const target = this.resolveInode(targetPath, false);
     if (this.isImmutable(target) || this.isAppendOnly(target)) return 'EPERM';
     return this.mayCreate(newPath);
   }
@@ -2269,7 +2269,7 @@ export class VirtualFileSystem {
   }
 
   createHardLink(path: string, targetPath: string): boolean {
-    const targetInode = this.resolveInode(targetPath);
+    const targetInode = this.resolveInode(targetPath, false);
     if (!targetInode || targetInode.type === 'directory') return false;
 
     const parent = this.resolveParent(path);

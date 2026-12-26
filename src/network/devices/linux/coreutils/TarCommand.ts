@@ -233,10 +233,11 @@ function listingDate(ms: number): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 
-function modeString(mode: number, type: ArchiveMember['type']): string {
-  const bit = (m: number, r: number, w: number, x: number): string => `${m & r ? 'r' : '-'}${m & w ? 'w' : '-'}${m & x ? 'x' : '-'}`;
+export function modeString(mode: number, type: ArchiveMember['type']): string {
+  const bit = (m: number, r: number, w: number, x: number, special = 0, letter = ''): string =>
+    `${m & r ? 'r' : '-'}${m & w ? 'w' : '-'}${(m & special) === 0 ? (m & x ? 'x' : '-') : m & x ? letter : letter.toUpperCase()}`;
   const kind = type === 'dir' ? 'd' : type === 'symlink' ? 'l' : '-';
-  return kind + bit(mode, 0o400, 0o200, 0o100) + bit(mode, 0o040, 0o020, 0o010) + bit(mode, 0o004, 0o002, 0o001);
+  return kind + bit(mode, 0o400, 0o200, 0o100, 0o4000, 's') + bit(mode, 0o040, 0o020, 0o010, 0o2000, 's') + bit(mode, 0o004, 0o002, 0o001, 0o1000, 't');
 }
 
 function memberLine(ctx: ArchiveCtx, member: ArchiveMember, o: TarOptions): string {

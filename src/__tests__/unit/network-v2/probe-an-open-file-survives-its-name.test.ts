@@ -132,7 +132,8 @@ describe('logrotate.timer', () => {
   it('really rotates: once the next Sunday is over the weekly logs have their .1', async () => {
     await run('logger first-week');
     const weekday = Number(await run('date +%w'));
-    clock.advance((8 - weekday) * DAY_MS);
+    const saturday = 6;
+    clock.advance((8 - weekday + (weekday === saturday ? 7 : 0)) * DAY_MS);
     expect(await run('cat /var/log/syslog.1')).toContain('first-week');
     expect(await run('cat /var/lib/logrotate/status')).toMatch(/^logrotate state -- version 2$/m);
   });

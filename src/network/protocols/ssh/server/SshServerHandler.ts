@@ -27,6 +27,8 @@ import type { AccountLifecycleVerdict, AskKeyboardInteractive, SshPeer } from '.
 import { PermissionCheckingFSDecorator } from '../sftp/PermissionCheckingFSDecorator';
 import { SftpWireSession } from '../sftp/SftpWireSession';
 import { DEFAULT_SFTP_SERVER_OPTIONS } from '../sftp/server/SftpServerOptions';
+import { parseRsyncServerCommand, serveRsync, type RsyncServerCommand } from '@/network/protocols/rsync/RsyncServer';
+import type { RsyncTransport } from '@/network/protocols/rsync/RsyncPeer';
 import { isInternalSftp, sftpProgramOf, type SftpLaunch, type SftpServicePlan } from './SftpServicePlan';
 import { ScpServerSession, parseScpServerCommand, type ScpServerCommand } from '../scp/ScpServerSession';
 import { encodeSftpWirePacket, decodeSftpWirePacket } from '../sftp/SftpWireCodec';
@@ -206,6 +208,28 @@ export class SshServerHandler {
         kind: 'channel_closed', user: user.username, channelType: 'exec', durationMs: simulationNowMs() - openedAt,
       });
     }).start();
+  }
+
+  private rsyncCommandOf(asked: string): RsyncServerCommand | null {
+    return this.ctx.rsyncAccounts?.() ? parseRsyncServerCommand(asked) : null;
+  }
+
+  private serveRsync(channel: ConnectionChannel, user: SshUserContext, clientIp: string, command: RsyncServerCommand): void {
+    const fs = new PermissionCheckingFSDecorator(this.ctx.getFilesystem(user, clientIp), user);
+    const accounts = this.ctx.rsyncAccounts?.();
+    if (!accounts) return;
+    const openedAt = simulationNowMs();
+    this.eventBus.emit({ kind: 'channel_opened', user: user.username, channelType: 'exec' });
+    const transport: RsyncTransport = {
+      write: (data) => channel.write(data), eof: () => undefined, close: () => undefined,
+      onData: (handler) => channel.onData(handler), onEof: (handler) => channel.onEof(handler), onClose: (handler) => channel.onClose(handler),
+    };
+    void serveRsync(transport, command, { fs, home: user.homeDirectory, uid: user.uid, accounts, nowSeconds: () => Math.floor(this.wallClockMs() / 1000) }).then((exitCode) => {
+      void channel.request('exit-status', encodeExitStatus(exitCode));
+      channel.eof();
+      channel.close();
+      this.eventBus.emit({ kind: 'channel_closed', user: user.username, channelType: 'exec', durationMs: simulationNowMs() - openedAt });
+    });
   }
 
   private sftpPlanFor(
@@ -586,6 +610,11 @@ export class SshServerHandler {
               const scpCommand = forced === null ? parseScpServerCommand(asked, /windows/i.test(this.ctx.serverIdentification?.() ?? '')) : null;
               if (scpCommand !== null) {
                 this.serveScp(channel, user, clientIp, scpCommand);
+                return;
+              }
+              const rsyncCommand = forced === null ? this.rsyncCommandOf(asked) : null;
+              if (rsyncCommand !== null) {
+                this.serveRsync(channel, user, clientIp, rsyncCommand);
                 return;
               }
               const command = forced === null ? asked : this.ctx.originalCommandLine?.(forced, asked) ?? forced;

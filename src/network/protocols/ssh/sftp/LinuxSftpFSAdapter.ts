@@ -13,16 +13,20 @@ import type {
   INode,
   VirtualFileSystem,
 } from '@/network/devices/linux/VirtualFileSystem';
-import { fileTextOfWireString, wireStringOfFileText } from '@/crypto/encoding';
+import { binaryStringToBytes, bytesToBinaryString, fileTextOfWireString, wireStringOfFileText } from '@/crypto/encoding';
+import { accessAclOf, type Acl } from '@/network/devices/linux/acl/PosixAcl';
+import { decodeCapabilityAttribute, encodeCapabilityAttribute } from '@/network/devices/linux/security/FileCapabilities';
 import { lsSize } from '@/network/devices/linux/LinuxFileCommands';
 import { type Result, err, ok } from '../Result';
 import type {
   EntryType,
   ISftpFileSystem,
+  InodeFacts,
   SftpDirEntry,
   SftpFileAttrs,
 } from './ISftpFileSystem';
 
+const CAPABILITY_ATTRIBUTE = 'security.capability';
 const DEFAULT_FILE_PERMS = 0o644;
 const DEFAULT_DIR_PERMS = 0o755;
 const DEFAULT_UMASK = 0o022;
@@ -32,6 +36,7 @@ export class LinuxSftpFSAdapter implements ISftpFileSystem {
     private readonly vfs: VirtualFileSystem,
     private readonly defaultUid: number,
     private readonly defaultGid: number,
+    private readonly deviceOf: (path: string) => number = () => 0,
   ) {}
 
   // ── ISftpNavigable ─────────────────────────────────────────────────
@@ -174,6 +179,28 @@ export class LinuxSftpFSAdapter implements ISftpFileSystem {
 
   permits(path: string, mode: 'r' | 'w' | 'x', uid: number, gid: number, gids: readonly number[]): boolean | null {
     return this.vfs.permits(path, mode, uid, gid, gids);
+  }
+
+  inodeFacts(path: string): InodeFacts | null {
+    const inode = this.vfs.lstat(path);
+    if (inode === null) return null;
+    return {
+      inode: inode.id, links: inode.linkCount, device: this.deviceOf(path), accessedAt: inode.atime, accessAcl: accessAclOf(inode), defaultAcl: inode.defaultAcl ?? [],
+      attributes: inode.fileCapabilities === undefined ? new Map() : new Map([[CAPABILITY_ATTRIBUTE, bytesToBinaryString(encodeCapabilityAttribute(inode.fileCapabilities))]]),
+    };
+  }
+
+  setAcl(path: string, kind: 'access' | 'default', acl: Acl): Result<void> {
+    const refusal = this.vfs.setAcl(path, kind, acl);
+    return refusal === null ? ok(undefined) : err({ kind: 'IO_ERROR', message: `${path}: ${refusal}` });
+  }
+
+  setAttributes(path: string, attributes: ReadonlyMap<string, string>): Result<void> {
+    const encoded = attributes.get(CAPABILITY_ATTRIBUTE);
+    const wanted = encoded === undefined ? null : decodeCapabilityAttribute(binaryStringToBytes(encoded));
+    if (wanted === null && this.vfs.fileCapabilitiesOf(path) === null) return ok(undefined);
+    const refusal = this.vfs.setFileCapabilities(path, wanted);
+    return refusal === null ? ok(undefined) : err({ kind: 'IO_ERROR', message: `${path}: ${refusal}` });
   }
 
   // ── symlinks (optional capability) ──────────────────────────────────

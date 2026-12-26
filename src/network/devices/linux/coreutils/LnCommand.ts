@@ -47,6 +47,7 @@ export function runLn(ctx: ShellContext, args: readonly string[], stdin: string 
   let force = false;
   let interactive = false;
   let noDereference = false;
+  let logical = false;
   let verbose = false;
   let relative = false;
   let noTargetDirectory = false;
@@ -64,6 +65,8 @@ export function runLn(ctx: ShellContext, args: readonly string[], stdin: string 
       case 'f': force = true; interactive = false; break;
       case 'i': interactive = true; force = false; break;
       case 'n': noDereference = true; break;
+      case 'L': logical = true; break;
+      case 'P': logical = false; break;
       case 'v': verbose = true; break;
       case 'r': relative = true; break;
       case 'T': noTargetDirectory = true; break;
@@ -140,7 +143,8 @@ export function runLn(ctx: ShellContext, args: readonly string[], stdin: string 
       streams.exitCode = 1;
     };
     if (linkText === '' || (symbolic && source === '')) { fail('No such file or directory'); continue; }
-    const sourcePath = ctx.vfs.path(source, ctx.cwd, actor);
+    const typedPath = ctx.vfs.path(source, ctx.cwd, actor);
+    const sourcePath = logical && !symbolic && typedPath.lstatNode()?.type === 'symlink' ? ctx.vfs.path(ctx.vfs.realpath(typedPath.value) ?? typedPath.value, '/', actor) : typedPath;
     if (!symbolic) {
       const node = sourcePath.lstatNode();
       if (node === null) {

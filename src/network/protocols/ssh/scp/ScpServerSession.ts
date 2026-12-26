@@ -21,7 +21,7 @@ const SINK_UMASK = 0o022;
 
 const SERVER_FLAGS = new Set(['-t', '-f', '-r', '-p', '-d', '-v']);
 
-function splitWords(command: string, backslashEscapes: boolean): ScpServerWord[] | null {
+export function splitWords(command: string, backslashEscapes: boolean): ScpServerWord[] | null {
   const words: ScpServerWord[] = [];
   let text = '';
   let literal = false;

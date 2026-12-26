@@ -92,6 +92,8 @@ import { getAddrInfo, lookupFailureText } from './linux/nss/HostLookup';
 import { GAI_CONF_PATH, parseGaiConf } from './linux/network/GaiConf';
 import { GLIBC_POLICY, type DestinationPolicy } from '../layers/internet/DestinationSelection';
 import { LinuxNginxService, type NginxHostFs } from './linux/http/nginx/LinuxNginxService';
+import { LinuxRsyncDaemon } from './linux/rsync/LinuxRsyncDaemon';
+import { accountsOf } from './linux/rsync/LinuxRsyncClient';
 import { apacheProcesses, chronydProcesses, nginxProcesses, postfixProcesses, unattendedUpgradesProcesses, sshdProcesses } from './linux/service/DaemonProcesses';
 import { LinuxTftpdService } from './linux/tftp/LinuxTftpdService';
 import { LinuxVsftpdService } from './linux/ftp/LinuxVsftpdService';
@@ -2324,6 +2326,18 @@ export abstract class LinuxMachine extends EndHost
       authenticate: (service, username, password) => this.executor.authenticateService(service, username, password, { tty: 'ftp' }).ok,
     });
     this.executor.registerServiceSocketServer('vsftpd', this.vsftpdService);
+    this.executor.rsyncDaemon = new LinuxRsyncDaemon({
+      deviceOf: (path) => this.executor.unixFileDevice(path),
+      vfs, accounts: accountsOf(this.executor.userMgr), tcpStack: () => this.getTcpStack(),
+      groupNamesOf: (user) => this.executor.userMgr.getUserGroups(user).map((group) => group.name),
+      hostNameOf: (address) => reverseNameOf(this.executor.nss, address),
+      nowSeconds: () => Math.floor(this.executor.simulatedDate().getTime() / 1000),
+      timestamp: (seconds) => this.executor.rsyncTimestamp(seconds),
+      mainPid: () => this.executor.serviceMgr.status('rsync')?.mainPid ?? 1,
+      syslog: (facility, tag, line) => { this.executor.logMgr.logAt(`${facility}.info`, tag, line, this.executor.serviceMgr.status('rsync')?.mainPid ?? 1); },
+      runHook: (command, environment) => this.executor.runInnerCommandSync(['env', ...Object.entries(environment).map(([name, value]) => `${name}=${value}`), 'sh', '-c', command]).exitCode,
+    });
+    this.executor.registerServiceSocketServer('rsync', this.executor.rsyncDaemon);
     this.executor.registerServiceSocketServer('smbd', new LinuxSambaService({
       vfs,
       tcpStack: () => this.getTcpStack(),
@@ -7217,6 +7231,8 @@ export abstract class LinuxMachine extends EndHost
     });
     return this.executor.rmDryRun(expanded, answers);
   }
+
+  rsyncOnTerminal(args: readonly string[]): ReturnType<LinuxCommandExecutor['rsyncOnTerminal']> { return this.executor.rsyncOnTerminal(args); }
 
   sshAddOnTerminal(args: readonly string[]): ReturnType<LinuxCommandExecutor['sshAddOnTerminal']> {
     return this.executor.sshAddOnTerminal(args);

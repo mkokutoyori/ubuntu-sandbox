@@ -779,6 +779,7 @@ export const SERVICE_LISTENERS: Readonly<Record<string, ServiceListenerSpec>> = 
     processName: 'dhcpd',
     sockets: [{ port: 547, protocol: 'udp' }],
   },
+  rsync: { processName: 'rsync', sockets: [{ port: 873, protocol: 'tcp' }] },
   mysql: { processName: 'mysqld', sockets: [{ port: 3306, protocol: 'tcp' }] },
   postgresql: { processName: 'postgres', sockets: [{ port: 5432, protocol: 'tcp' }] },
   rpcbind: { processName: 'rpcbind', sockets: [{ port: 111, protocol: 'tcp' }] },

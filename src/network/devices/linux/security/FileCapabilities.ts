@@ -197,6 +197,12 @@ export function permitsCapability(set: FileCapabilitySet, name: string): boolean
   return (set.permitted >> BigInt(capabilityNamed(name.toLowerCase())) & 1n) === 1n;
 }
 
+export function decodeCapabilityAttribute(bytes: Uint8Array): FileCapabilitySet {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const pair = (low: number, high: number): bigint => BigInt(view.getUint32(low, true)) | (BigInt(view.getUint32(high, true)) << 32n);
+  return { permitted: pair(4, 12), inheritable: pair(8, 16), effective: (view.getUint32(0, true) & VFS_CAP_FLAGS_EFFECTIVE) !== 0 };
+}
+
 export function encodeCapabilityAttribute(set: FileCapabilitySet): Uint8Array {
   const words = [
     VFS_CAP_REVISION_2 | (set.effective ? VFS_CAP_FLAGS_EFFECTIVE : 0),

@@ -434,6 +434,11 @@ import { splitSshCommandLine } from '../../protocols/ssh/client/SshClientInvocat
 import { parseScpEndpoint, parseSshAuthority, type SshAuthority } from '../../protocols/ssh/Scp';
 import type { TerminalProgram } from './interaction/TerminalDialogueInteraction';
 import { openJumpChain, PROXY_CLOSED, type JumpChain } from './network/SshProxyJump';
+import { hostSpecificationOf, runRsync, type RsyncClientHost } from '../../protocols/rsync/RsyncClient';
+import { parseRsyncDaemonArguments } from '../../protocols/rsync/RsyncDaemonArguments';
+import { exitLine } from '../../protocols/rsync/RsyncErrors';
+import { accountsOf, dialRsyncDaemon } from './rsync/LinuxRsyncClient';
+import { RSYNCD_CONF, RSYNC_PORT, type LinuxRsyncDaemon } from './rsync/LinuxRsyncDaemon';
 import { runScpClient, type ScpClientHost } from '../../protocols/ssh/scp/ScpClientCommand';
 import { SftpLocalPort } from '../../protocols/ssh/sftp/client/SftpLocalPort';
 import { runSftpCommand, SftpClientSession, type SftpCommandHost, type SftpConnection } from '../../protocols/ssh/sftp/client/SftpClientCommand';
@@ -984,19 +989,6 @@ function stateLabel(s: string): string {
 }
 
 const SSH_COPY_ID_VALUE_FLAGS: ReadonlySet<string> = new Set(['-p', '-o', '-F', '-t']);
-
-function transferAuthority(
-  cmd: 'scp' | 'sftp' | 'rsync', positional: readonly string[], dest: string,
-): SshAuthority | null {
-  if (cmd === 'sftp') return parseSshAuthority(dest);
-  for (const token of positional) {
-    const endpoint = parseScpEndpoint(token);
-    if (endpoint.remote && endpoint.host !== undefined) {
-      return { user: endpoint.user, host: endpoint.host };
-    }
-  }
-  return null;
-}
 
 interface TransferWireOptions {
   readonly port: number;
@@ -2895,31 +2887,78 @@ export class LinuxCommandExecutor {
     this.registerSysfsFiles();
   }
 
-  /**
-   * scp / sftp / rsync share the SSH transport: same lookup + sshd gating
-   * as runSshClient, but with command-specific output for the success case.
-   * Mirrors real OpenSSH where these tools fail with the same
-   * "Connection refused" / "Could not resolve hostname" as the parent.
-   */
-  async runRsyncAsync(
-    args: string[], offeredPassword?: string,
-  ): Promise<{ output: string; exitCode: number }> {
-    const positional = args.filter(a => !a.startsWith('-'));
-    const dest = positional.find(p => /[@:]/.test(p)) ?? positional[0];
-    if (!dest) return { output: 'rsync: no destination specified', exitCode: 1 };
-    const authority = transferAuthority('rsync', positional, dest);
-    if (!authority) return { output: `rsync: ${dest}: no route to host`, exitCode: 1 };
-    const remoteUser = authority.user ?? this.userMgr.currentUser;
-    const options = this.transferWireOptions(args);
-    const failure = await this.openTransferSession(authority.host, remoteUser, offeredPassword, options);
-    if (failure.session === null) {
-      return { output: `rsync: connection unexpectedly closed ${failure.output}\n`, exitCode: failure.exitCode };
-    }
-    failure.session.disconnect();
+  private rsyncHost(offeredPassword: string | undefined, stdin: string | undefined, terminal: SshKeygenTerminal | null): RsyncClientHost {
+    const environment = this.commandEnvironment();
+    const uid = this.userMgr.currentUid;
+    const { currentUser, currentGid } = this.userMgr;
+    const user = new SshUserContext(currentUser, uid, currentGid, this.userMgr.processGroups().map((group) => group.gid), this.sshHomeDir());
+    const io: ITerminalIO | null = terminal === null ? null : { writeLine: (text) => terminal.print(text), readInput: (prompt, secret) => terminal.ask(prompt, secret) };
     return {
-      output: 'sent 128 bytes  received 32 bytes  160.00 bytes/sec\ntotal size is 1024  speedup is 6.40',
-      exitCode: 0,
+      station: {
+        fs: new PermissionCheckingFSDecorator(new LinuxSftpFSAdapter(this.vfs, uid, currentGid, (path) => this.unixFileDevice(path)), user), cwd: this.cwd, isRoot: uid === 0, uid, umask: this.umask,
+        accounts: accountsOf(this.userMgr), module: null, home: environment.HOME ?? null, nowSeconds: () => Math.floor(this.simulatedDate().getTime() / 1000),
+      },
+      pid: this.currentPid(), environment, standardInput: stdin,
+      timestamp: (seconds) => this.rsyncTimestamp(seconds),
+      remoteShell: async ([program, ...shellArguments], login, host, remoteCommand) => {
+        if (program !== 'ssh' && program !== '/usr/bin/ssh') {
+          return { kind: 'refused', lines: [`rsync: [sender] Failed to exec ${program}: No such file or directory (2)`], exitCode: 127 };
+        }
+        const connection = await this.connectTransferSession(
+          { sshArguments: [...shellArguments, login === null ? host : `${login}@${host}`], password: offeredPassword, verbose: false, remoteCommand, io }, '', false);
+        return connection;
+      },
+      dial: (host, port) => dialRsyncDaemon((this.localDevice as { getTcpStack(): TcpStack }).getTcpStack(), (name) => this.resolveHostIpv4(name), host, port),
+      askPassword: async () => (terminal === null ? offeredPassword ?? '' : terminal.ask('Password: ', true)),
     };
+  }
+
+  rsyncTimestamp(seconds: number): string {
+    const at = ZonedDate.in(seconds * 1000, this.localZone());
+    const two = (value: number): string => String(value).padStart(2, '0');
+    return `${at.getFullYear()}/${two(at.getMonth() + 1)}/${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())}`;
+  }
+
+  rsyncDaemon: LinuxRsyncDaemon | null = null;
+
+  async runRsyncAsync(
+    args: string[], offeredPassword?: string, stdin?: string, terminal: SshKeygenTerminal | null = null,
+  ): Promise<{ output: string; exitCode: number; stderr?: string }> {
+    if (args.some((word) => /^--(daemon|config(=.*)?|dparam(=.*)?|no-detach|detach)$/.test(word))) return this.startRsyncDaemon(args);
+    const { chunks, exitCode } = await runRsync(args.map((word) => this.expandTilde(word)), this.rsyncHost(offeredPassword, stdin, terminal));
+    if (terminal !== null) {
+      const shown = chunks.map(({ text }) => text).join('').replace(/\n$/, '');
+      if (shown !== '') terminal.print(shown);
+      return { output: '', exitCode };
+    }
+    const textOf = (fd: 1 | 2): string => chunks.filter((chunk) => chunk.fd === fd).map(({ text }) => text).join('').replace(/\n$/, '');
+    const stderr = textOf(2);
+    return { output: textOf(1), exitCode, ...(stderr === '' ? {} : { stderr }) };
+  }
+
+  rsyncOnTerminal(args: readonly string[]): TerminalProgram | null {
+    if (!args.some((word) => hostSpecificationOf(word) !== null)) return null;
+    return async (terminal) => {
+      this.lastExitCode = (await this.runRsyncAsync([...args], undefined, undefined, terminal)).exitCode;
+    };
+  }
+
+  private startRsyncDaemon(args: readonly string[]): { output: string; exitCode: number; stderr?: string } {
+    const request = parseRsyncDaemonArguments(args);
+    if ('output' in request) return request;
+    const refused = (stderr: string, exitCode: number): { output: string; exitCode: number; stderr: string } => ({ output: '', stderr, exitCode });
+    const port = request.port ?? RSYNC_PORT;
+    if (this.userMgr.currentUid !== 0 && port < 1024) return refused(`rsync: [Receiver] bind() failed: Permission denied (13) (address-family 2)\n${exitLine(10, 'socket.c(597)', 'Receiver')}`, 10);
+    const configuration = this.vfs.normalizePath(request.config ?? RSYNCD_CONF, this.cwd);
+    if (this.rsyncDaemon === null || this.vfs.readFile(configuration) === null) return refused(`Failed to parse config file: ${configuration}\n${exitLine(1, 'clientserver.c(1295)', 'Receiver')}`, 1);
+    const { pid } = this.processMgr.spawn({ command: `rsync ${args.join(' ')}`, exe: '/usr/bin/rsync', user: this.userMgr.currentUser, uid: this.userMgr.currentUid, gid: this.userMgr.currentGid, ppid: 1 });
+    const failure = this.rsyncDaemon.listen(port, configuration, request.port, { pid, processName: 'rsync' }, () => pid);
+    if (failure !== null) {
+      this.processMgr.reap(pid);
+      return failure === 'bind' ? { output: '', exitCode: 0 } : refused(failure, 1);
+    }
+    this.processMgr.whenGone(pid, () => this.rsyncDaemon?.stop(port));
+    return { output: '', exitCode: 0 };
   }
 
   private transferWireOptions(args: string[]): TransferWireOptions {
@@ -2956,26 +2995,6 @@ export class LinuxCommandExecutor {
 
   private unreachableWithoutAddress(host: string, port: number): string {
     return `ssh: connect to host ${host} port ${port}: Network is unreachable`;
-  }
-
-  private async openTransferSession(
-    host: string, user: string, password: string | undefined,
-    options: TransferWireOptions,
-  ): Promise<
-    { session: SshSession; output: ''; exitCode: 0 } | { session: null; output: string; exitCode: number }
-  > {
-    if (this.firstConfiguredIp() === null) {
-      return { session: null, output: this.unreachableWithoutAddress(host, options.port), exitCode: 255 };
-    }
-    const resolution = await resolveSshTarget(this.localDevice as never, host, options.port, OPENSSH_SSH);
-    if (resolution.kind === 'failed') return { session: null, output: resolution.line, exitCode: 255 };
-    const wire = await this.connectWireSsh(
-      host, user, password || undefined, options.port, options.identities, options.strict, options.authentication,
-      options.algorithms, resolution.address, undefined, { certificateFiles: options.certificateFiles, ...(options.revokedHostKeys === undefined ? {} : { revokedHostKeys: options.revokedHostKeys }) });
-    if (wire.session) return { session: wire.session, output: '', exitCode: 0 };
-    const reason = wire.keyExchangeFailure ?? wire.hostKeyRefusal ?? wire.connectionFailure ?? wire.denial
-      ?? `${user}@${host}: Permission denied (publickey,password).`;
-    return { session: null, output: reason, exitCode: 255 };
   }
 
   /**
