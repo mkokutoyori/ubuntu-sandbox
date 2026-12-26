@@ -27,7 +27,8 @@
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { Equipment } from '@/network/equipment/Equipment';
 import { DEFAULT_LISTENER } from '@/database/oracle/listener/ListenerConfiguration';
-import { ORACLE_HOME_BIN, ORACLE_HOME_PROGRAMS } from '@/database/oracle/client/LocalInstance';
+import { ORACLE_HOME_BIN } from '@/database/oracle/client/LocalInstance';
+import { ORACLE_HOME_PROGRAMS } from '@/database/oracle/client/homePrograms';
 import { ORACLE_OS_GID, ORACLE_OS_UID } from '@/database/oracle/OracleConfig';
 import { binaryStubContent } from '@/network/devices/linux/service/CriticalFiles';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';

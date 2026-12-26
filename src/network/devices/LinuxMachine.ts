@@ -4476,7 +4476,7 @@ export abstract class LinuxMachine extends EndHost
     open: (spec, identity) => {
       if (this.getTcpStack().listListeners().some(({ localPort }) => localPort === spec.port)) return true;
       for (const address of ['0.0.0.0', '::']) {
-        this.getTcpStack().listen(spec.port, { onAccept: (socket) => this.acceptTnsConnection(socket), identity: { ...identity, banner: TNS_BOOT_BANNER } }, address);
+        this.getTcpStack().listen(spec.port, { onAccept: (socket) => this.acceptTnsConnection(socket), identity }, address);
       }
       return true;
     },
