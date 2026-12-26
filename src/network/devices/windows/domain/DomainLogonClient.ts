@@ -40,7 +40,11 @@ function causeOfKerberosError(code: number | undefined): DomainLogonCause | unde
   return undefined;
 }
 
-const DOMAIN_USERS_RID = 513;
+export interface PrimaryGroup { readonly rid: number; readonly name: string }
+
+const DOMAIN_USERS: PrimaryGroup = { rid: 513, name: 'Domain Users' };
+export const DOMAIN_COMPUTERS: PrimaryGroup = { rid: 515, name: 'Domain Computers' };
+export const DOMAIN_CONTROLLERS: PrimaryGroup = { rid: 516, name: 'Domain Controllers' };
 
 export interface DirectoryAccountView { readonly name: string; readonly sid: string; readonly memberOf: readonly string[]; readonly groupType: number }
 
@@ -72,10 +76,11 @@ function readSession(ldap: LdapClient, membership: DomainMembership, sam: string
 
 export function expandTokenIdentity(
   domainNetbiosName: string, subject: DirectoryAccountView | null, groupAt: (dn: string) => DirectoryAccountView | null,
+  primaryGroup: PrimaryGroup = DOMAIN_USERS,
 ): DomainTokenIdentity | null {
   if (!subject || subject.sid === '') return null;
-  const domainUsers = `${subject.sid.slice(0, subject.sid.lastIndexOf('-'))}-${DOMAIN_USERS_RID}`;
-  const found = new Map<string, TokenDomainGroup>([[domainUsers, { sid: domainUsers, name: `${domainNetbiosName}\\Domain Users`, domainLocal: false }]]);
+  const primary = `${subject.sid.slice(0, subject.sid.lastIndexOf('-'))}-${primaryGroup.rid}`;
+  const found = new Map<string, TokenDomainGroup>([[primary, { sid: primary, name: `${domainNetbiosName}\\${primaryGroup.name}`, domainLocal: false }]]);
   const visit = (account: DirectoryAccountView): void => {
     for (const dn of account.memberOf) {
       const group = groupAt(dn);
@@ -91,7 +96,9 @@ export function expandTokenIdentity(
   return { userSid: subject.sid, groups: [...found.values()] };
 }
 
-function readTokenIdentity(ldap: LdapClient, membership: DomainMembership, sam: string): DomainTokenIdentity | null {
+export function readTokenIdentity(
+  ldap: LdapClient, membership: DomainMembership, sam: string, primaryGroup: PrimaryGroup = DOMAIN_USERS,
+): DomainTokenIdentity | null {
   const root = rootDnOf(membership.dnsName);
   const read = (base: string, scope: 'base' | 'sub', filter: LdapFilter): DirectoryAccountView | null => {
     const entry = ldap.search(base, scope, filter, ['sAMAccountName', 'objectSid', 'memberOf', 'groupType']).entries[0];
@@ -100,7 +107,7 @@ function readTokenIdentity(ldap: LdapClient, membership: DomainMembership, sam: 
     return { name: valuesOf('samaccountname')[0] ?? '', sid: valuesOf('objectsid')[0] ?? '', memberOf: valuesOf('memberof'), groupType: Number(valuesOf('grouptype')[0] ?? 0) };
   };
   return expandTokenIdentity(membership.netbiosName, read(root, 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam }),
-    dn => read(dn, 'base', { kind: 'present', attr: 'objectClass' }));
+    dn => read(dn, 'base', { kind: 'present', attr: 'objectClass' }), primaryGroup);
 }
 
 function readGroups(ldap: LdapClient, membership: DomainMembership, sam: string): string[] {

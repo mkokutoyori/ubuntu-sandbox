@@ -10,6 +10,8 @@ export interface GpoContainerReader {
 export interface GroupPolicyResult {
   appliedGpoNames: string[];
   appliedUserGpoNames: string[];
+  emptyGpoNames: string[];
+  emptyUserGpoNames: string[];
   settings: GpoSettings;
 }
 
@@ -101,19 +103,24 @@ export function resolveGroupPolicy(
   reader: GpoContainerReader, computerChain: readonly string[], userChain?: readonly string[],
 ): GroupPolicyResult {
   const settings: GpoSettings = {};
-  const computerApplied = applicationOrder(candidatesOf(reader, computerChain));
-  for (const candidate of computerApplied) mergeGpoSettings(settings, scopedSettings(candidate.settings, 'computer'));
-
-  const userApplied: Candidate[] = [];
-  for (const candidate of applicationOrder(userChain ? candidatesOf(reader, userChain) : [])) {
-    const userSettings = scopedSettings(candidate.settings, 'user');
-    if (userSettings.registryPolicy === undefined) continue;
-    mergeGpoSettings(settings, userSettings);
-    userApplied.push(candidate);
-  }
+  const applyScope = (scope: 'computer' | 'user', chain: readonly string[]): { applied: string[]; empty: string[] } => {
+    const applied: string[] = [];
+    const empty: string[] = [];
+    for (const candidate of applicationOrder(candidatesOf(reader, chain))) {
+      const own = scopedSettings(candidate.settings, scope);
+      const configured = Object.values(own).some(value => value !== undefined);
+      if (configured) mergeGpoSettings(settings, own);
+      (configured ? applied : empty).unshift(candidate.name);
+    }
+    return { applied, empty };
+  };
+  const computer = applyScope('computer', computerChain);
+  const user = applyScope('user', userChain ?? []);
   return {
-    appliedGpoNames: computerApplied.map(c => c.name).reverse(),
-    appliedUserGpoNames: userApplied.map(c => c.name).reverse(),
+    appliedGpoNames: computer.applied,
+    appliedUserGpoNames: user.applied,
+    emptyGpoNames: computer.empty,
+    emptyUserGpoNames: user.empty,
     settings,
   };
 }
