@@ -23,6 +23,8 @@ export interface SmtpServerConfig {
   readonly pipeliningEnabled?: boolean;
   readonly eightBitMimeEnabled?: boolean;
   readonly tlsSupported?: boolean;
+  readonly tlsRequired?: boolean;
+  readonly syslogName?: string;
   readonly users?: ReadonlyMap<string, string>;
   readonly authenticate?: (username: string, password: string) => boolean;
   readonly submissionMode?: boolean;
@@ -58,6 +60,7 @@ export interface SmtpDeliveredMessage {
 }
 
 const CRLF = '\r\n';
+const COMMANDS_BEFORE_TLS: ReadonlySet<string> = new Set(['HELO', 'EHLO', 'STARTTLS', 'NOOP', 'QUIT']);
 
 export class SmtpServerSession {
   result: 'open' | 'closed' = 'open';
@@ -113,6 +116,9 @@ export class SmtpServerSession {
   }
 
   private dispatch(cmd: SmtpCommand): readonly SmtpReply[] {
+    if (this.config.tlsRequired === true && !this.tlsActive && !COMMANDS_BEFORE_TLS.has(cmd.verb)) {
+      return [replyEnhanced(530, ENHANCED.SECURITY_POLICY, 'Must issue a STARTTLS command first')];
+    }
     switch (cmd.verb) {
       case 'HELO': return [this.handleHelo(cmd)];
       case 'EHLO': return [this.handleEhlo(cmd)];

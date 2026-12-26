@@ -88,10 +88,11 @@ export const TIMESPAN_NAMES: ReadonlySet<string> = new Set(names(`
 
 export const TIMER_ELAPSE_NAMES: ReadonlySet<string> = new Set(['OnActiveSec', 'OnBootSec', 'OnStartupSec', 'OnUnitActiveSec', 'OnUnitInactiveSec']);
 
-export const ASSIGNABLE_NAMES: Readonly<Record<'service' | 'socket' | 'timer' | 'path' | 'scope', ReadonlySet<string>>> = {
+export const ASSIGNABLE_NAMES: Readonly<Record<'service' | 'socket' | 'timer' | 'path' | 'scope' | 'slice', ReadonlySet<string>>> = {
   service: new Set([...CONTROL_GROUP, ...EXECUTION, ...KILLING, ...SERVICE, ...UNIT]),
   socket: new Set([...CONTROL_GROUP, ...EXECUTION, ...KILLING, ...SOCKET, ...UNIT]),
   timer: new Set([...TIMER, ...UNIT]),
   path: new Set([...PATH, ...UNIT]),
   scope: new Set([...CONTROL_GROUP, ...KILLING, 'RuntimeMaxSec', 'TimeoutStopSec', ...UNIT]),
+  slice: new Set([...CONTROL_GROUP, ...UNIT]),
 };

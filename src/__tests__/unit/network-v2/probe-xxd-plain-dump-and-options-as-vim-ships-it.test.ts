@@ -7,6 +7,7 @@
  * Avant correctif (git stash), 18 des 22 cas tombent. Passent dans les deux etats : le vidage sans option
  * (TEMOIN que le fichier et le vidage sont sains), le fichier absent, le vidage ordinaire defait par `xxd -r` (non-regression)
  * et l'aller-retour `-p` / `-r -p`, parce que l'option etait ignoree dans les deux sens.
+ * Le quatrieme lot (-E, `xxd -r` qui complete un fichier, le refus de reculer, les codes de retour) tombe sur le commit qui precede.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -66,5 +67,12 @@ describe('xxd as vim 8.2.3995 ships it', () => {
   it('turns an ordinary dump back into the bytes it came from', async () => {
     await server.executeCommand('xxd /tmp/a > /tmp/a.txt; xxd -r /tmp/a.txt > /tmp/b');
     expect(await server.executeCommand('cmp /tmp/a /tmp/b && stat -c %s /tmp/b')).toBe('48');
+  });
+
+  it('reads EBCDIC, patches a file at the offset of the dump, and refuses to go backwards', async () => {
+    expect(await server.executeCommand("printf '\\301\\302\\303\\201' | xxd -E")).toBe('00000000: c1c2 c381                                ABCa');
+    expect(await server.executeCommand("printf 'hello' > /tmp/h; echo '0003: 5a' | xxd -r - /tmp/h; cat /tmp/h")).toBe('helZo');
+    expect(await server.executeCommand("echo '0000: 41 42 zz' | xxd -r -s 2 | xxd -p")).toBe('00004142');
+    expect(await server.executeCommand("printf '4: 41\\n0: 42\\n' | xxd -r 2>&1 >/dev/null; xxd /nope 2>/dev/null; echo $?; xxd -s -300 /tmp/h; echo $?")).toBe('xxd: Sorry, cannot seek backwards.\n2\nxxd: Sorry, cannot seek.\n4');
   });
 });

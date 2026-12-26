@@ -38,22 +38,20 @@ describe('ufw ↔ systemd coherence', () => {
     expect(status).not.toMatch(/inactive/);
   });
 
-  it('ufw disable makes systemctl status ufw report inactive', async () => {
+  it('ufw disable leaves the oneshot unit active (exited)', async () => {
     await server.executeCommand('ufw enable');
     await server.executeCommand('ufw disable');
     const status = await server.executeCommand('systemctl status ufw');
-    expect(status).toMatch(/inactive/);
+    expect(status).toContain('Active: active (exited)');
   });
 
-  it('systemctl stop ufw does not disable the live firewall (no ExecStop side effect, by design)', async () => {
+  it('systemctl stop ufw runs ExecStop=/lib/ufw/ufw-init stop, which takes the rules away', async () => {
     await server.executeCommand('ufw default deny incoming');
     await server.executeCommand('ufw enable');
     await server.executeCommand('systemctl stop ufw');
 
-    // The firewall's own state is unaffected by stopping the unit — real
-    // ufw.service has no meaningful ExecStop for the same reason.
-    const status = await server.executeCommand('ufw status');
-    expect(status).toMatch(/^Status: active/);
+    expect(await server.executeCommand('ufw status')).toBe('Status: inactive');
+    expect(await server.executeCommand('grep ^ENABLED /etc/ufw/ufw.conf')).toBe('ENABLED=yes');
   });
 
   it('systemctl start ufw does not blindly enable the firewall — it defers to ufw.conf', async () => {

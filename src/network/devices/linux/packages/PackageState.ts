@@ -108,7 +108,7 @@ export function packageStateOf(host: PackageStateHost, name: string): DpkgState 
   return packageRecords(host).find((record) => record.entry.name === name)?.state;
 }
 
-function leavesConfiguration(entry: PackageEntry, conffiles: readonly FileHash[]): boolean {
+export function leavesConfiguration(entry: PackageEntry, conffiles: readonly FileHash[]): boolean {
   return conffiles.length > 0 || unitsOf(entry).length > 0 || (entry.postrmPurgeRemoves ?? []).length > 0;
 }
 

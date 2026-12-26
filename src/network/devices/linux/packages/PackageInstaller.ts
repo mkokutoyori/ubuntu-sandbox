@@ -1,10 +1,14 @@
 import { BIND_PACKAGE_FILES, DNS_ROOT_DATA_FILES } from './BindPackageFiles';
 import { programMode } from './SetuidPrograms';
+import { programSize } from './ProgramSizes';
+import { readStatOverrides } from './StatOverrideDatabase';
+import { NEEDRESTART_CONFFILES, NEEDRESTART_PROGRAMS } from '../needrestart/NeedrestartPackageFiles';
 import { PWQUALITY_PROFILE } from '../pam/PamAuthUpdateFiles';
 import { SECURITY_PWQUALITY_CONF } from '../pam/UbuntuPamFiles';
 import { APPARMOR_UTILS_PACKAGE_FILES } from '../apparmor/utils/UtilsPackageFiles';
 import { AIDE_CONFIGURATION_FILES, AIDE_DIRECTORIES, AIDE_PROGRAM_FILES } from '../aide/AidePackageFiles';
 import { kernelHostname } from '../KernelHostname';
+import { UFW_PROFILES_BY_PACKAGE } from '../ufw/ApplicationProfileFiles';
 import { provisionPostfix } from '../mail/PostfixFiles';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import type { UseraddOptions } from '../LinuxUserManager';
@@ -51,6 +55,7 @@ export interface PackageHost extends PackageStateHost {
     useradd(name: string, options: UseraddOptions): unknown;
   };
   adduser(args: readonly string[]): unknown;
+  mapPrograms(): void;
   runMaintainerScript(script: string): { readonly output: string; readonly status: number };
 }
 
@@ -177,6 +182,7 @@ const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
   fail2ban: provisionFail2ban,
   strongswan: provisionStrongswan,
   bind9: provisionBind9,
+  needrestart: (host) => unpackFiles(host, [...NEEDRESTART_CONFFILES, ...NEEDRESTART_PROGRAMS]),
   'dns-root-data': (host) => unpackFiles(host, DNS_ROOT_DATA_FILES),
   vsftpd: provisionVsftpd,
   radvd: provisionRadvd,
@@ -219,8 +225,47 @@ function unpackShippedFiles(host: PackageHost, entry: PackageEntry): void {
   writeShippedFiles(host, packagePaths(entry).filter((path) => !host.vfs.exists(path)));
 }
 
-export function restoreProgramFiles(host: PackageHost, entry: PackageEntry): void {
-  writeShippedFiles(host, packagedHashes(host.vfs, entry).map((file) => file.path));
+function programFilesOf(host: PackageHost, entry: PackageEntry): string[] {
+  return [...new Set([...packagedHashes(host.vfs, entry).map((file) => file.path), ...(entry.programFiles ?? []), ...shippedCommandBinaries(entry)])];
+}
+
+function overriddenPaths(host: PackageHost): ReadonlySet<string> {
+  const read = readStatOverrides(host.vfs);
+  return new Set('overrides' in read ? read.overrides.map((override) => override.path) : []);
+}
+
+function statusLoggers(host: PackageHost): string[] {
+  const directory = '/etc/dpkg/dpkg.cfg.d';
+  return host.vfs.globExpand(`${directory}/*`, '/')
+    .filter((path) => /^[\w-]+$/.test(path.slice(directory.length + 1)))
+    .flatMap((path) => (host.vfs.readFile(path) ?? '').split('\n'))
+    .flatMap((line) => /^status-logger[= ](.*)$/.exec(line.trim())?.[1] ?? []);
+}
+
+function reportStatus(host: PackageHost, entry: PackageEntry, status: string): void {
+  for (const logger of statusLoggers(host)) host.runMaintainerScript(`echo 'status: ${entry.name}: ${status}' | { ${logger}; }`);
+}
+
+export function unpackAgain(host: PackageHost, entry: PackageEntry): void {
+  const { vfs } = host;
+  host.mapPrograms();
+  const overridden = overriddenPaths(host);
+  const binaries = new Set(shippedCommandBinaries(entry));
+  for (const path of programFilesOf(host, entry)) {
+    const inode = vfs.lstat(path);
+    if (inode !== null && inode.type !== 'file') continue;
+    const shipped = host.shippedFile?.(path);
+    const content = shipped?.content ?? inode?.content;
+    if (content === undefined) continue;
+    const shippedMode = shipped?.mode ?? (binaries.has(path) ? programMode(path) : undefined);
+    const mode = (inode !== null && overridden.has(path) ? inode.permissions : shippedMode) ?? inode?.permissions ?? 0o644;
+    const bytes = inode?.content === content ? inode.size : programSize(vfs.realpath(path, '/', false) ?? path);
+    const [uid, gid] = [inode?.uid ?? 0, inode?.gid ?? 0];
+    if (inode !== null && !vfs.deleteFile(path)) continue;
+    const unpacked = vfs.createFileAt(path, content, mode, uid, gid, [], bytes);
+    if (unpacked !== null && inode?.fileCapabilities !== undefined) unpacked.fileCapabilities = inode.fileCapabilities;
+  }
+  reportStatus(host, entry, 'unpacked');
 }
 
 function writeShippedFiles(host: PackageHost, paths: readonly string[]): void {
@@ -241,6 +286,7 @@ export function installPackage(host: PackageHost, entry: PackageEntry, version: 
   const accounts = ACCOUNTS_OF_PACKAGE[entry.name];
   if (accounts !== undefined && !host.userMgr.getUser(accounts.account.name)) host.adduser(adduserArgumentsOf(accounts));
   PROVISIONERS[entry.name]?.(host);
+  unpackFiles(host, UFW_PROFILES_BY_PACKAGE[entry.name] ?? []);
   for (const file of entry.programFiles ?? []) {
     host.vfs.mkdirp(file.slice(0, file.lastIndexOf('/')), 0o755, 0, 0);
     if (!host.vfs.exists(file)) host.vfs.createFileAt(file, PROGRAM_FILE_CONTENT, 0o644, 0, 0);
@@ -262,6 +308,7 @@ export function installPackage(host: PackageHost, entry: PackageEntry, version: 
     host.serviceMgr.start(unit);
   }
   recordPackageState(host, entry, 'installed', version);
+  reportStatus(host, entry, 'unpacked');
 }
 
 const systemdPostinst = (replaced: string): string => [
@@ -269,16 +316,59 @@ const systemdPostinst = (replaced: string): string => [
   '    if ! grep -Fqsx systemd /run/reboot-required.pkgs; then',
   '        echo systemd >> /run/reboot-required.pkgs || true',
   '    fi',
+  '    systemctl daemon-reload || true',
+  'else',
+  '    systemctl daemon-reexec || true',
+  'fi',
+  ...['networkd', 'resolved', 'journald'].map((service) => `systemctl try-restart systemd-${service}.service || true`),
+].join('\n');
+
+const NOTIFY_REBOOT_REQUIRED = '/usr/share/update-notifier/notify-reboot-required';
+
+const LIBC6_POSTINST = [
+  `if [ -x ${NOTIFY_REBOOT_REQUIRED} ]; then`,
+  `    ${NOTIFY_REBOOT_REQUIRED}`,
+  'fi',
+  'systemctl daemon-reexec',
+].join('\n');
+
+const DBUS_POSTINST = [
+  'if pidof -c /bin/dbus-daemon /usr/bin/dbus-daemon >/dev/null; then',
+  '    echo "A reboot is required to replace the running dbus-daemon." >&2',
+  '    echo "Please reboot the system when convenient." >&2',
+  '    touch /var/run/reboot-required || true',
+  '    if ! grep -Fqsx dbus /run/reboot-required.pkgs; then',
+  '        echo dbus >> /run/reboot-required.pkgs || true',
+  '    fi',
+  `    [ -x ${NOTIFY_REBOOT_REQUIRED} ] && \\`,
+  `        ${NOTIFY_REBOOT_REQUIRED} || true`,
   'fi',
 ].join('\n');
 
-export function upgradePackage(host: PackageHost, entry: PackageEntry, version: string): void {
+const UPGRADE_POSTINSTS: Readonly<Record<string, (replaced: string) => string>> = {
+  systemd: systemdPostinst, libc6: () => LIBC6_POSTINST, dbus: () => DBUS_POSTINST,
+};
+
+const RUNS_ON_AFTER_ITS_UPGRADE: ReadonlySet<string> = new Set([
+  'apparmor', 'cloud-init', 'dbus', 'ifupdown', 'lm-sensors', 'plocate', 'plymouth', 'postgresql-common', 'sysstat', 'ubuntu-pro-client', 'ufw',
+  'unattended-upgrades', 'xfsprogs',
+]);
+
+export function upgradePackage(host: PackageHost, entry: PackageEntry, version: string): string {
+  unpackAgain(host, entry);
+  return configureUpgrade(host, entry, version);
+}
+
+export function configureUpgrade(host: PackageHost, entry: PackageEntry, version: string): string {
   const replaced = packageRecords(host).find((record) => record.entry.name === entry.name)?.version ?? '';
   recordPackageState(host, entry, 'installed', version);
-  if (entry.name === 'systemd') host.runMaintainerScript(systemdPostinst(replaced));
+  const postinst = UPGRADE_POSTINSTS[entry.name]?.(replaced);
+  const said = postinst === undefined ? '' : host.runMaintainerScript(`export DPKG_MAINTSCRIPT_PACKAGE=${entry.name}\n${postinst}`).output;
+  if (RUNS_ON_AFTER_ITS_UPGRADE.has(entry.name)) return said;
   for (const unit of entry.units ?? []) {
     if (host.serviceMgr.isActive(unit)) host.serviceMgr.restart(unit);
   }
+  return said;
 }
 
 export function removePackage(host: PackageHost, entry: PackageEntry, purge: boolean): void {

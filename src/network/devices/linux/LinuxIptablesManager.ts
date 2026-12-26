@@ -430,6 +430,35 @@ interface IptablesTable {
   chains: Map<string, IptablesChain>;
 }
 
+interface IptablesOutcome {
+  readonly output: string;
+  readonly exitCode: number;
+}
+
+export interface IptablesRestoreOptions {
+  readonly noflush?: boolean;
+  readonly testing?: boolean;
+  readonly counters?: boolean;
+  readonly only?: string;
+}
+
+const MAX_CHAIN_NAME = 28;
+
+const builtinChains = (table: TableName): Map<string, IptablesChain> => new Map(
+  TABLE_BUILTIN_CHAINS[table].map((name) => [name, { name, policy: 'ACCEPT', rules: [], pkts: 0, bytes: 0 }]),
+);
+
+const LISTING_OPTIONS: ReadonlySet<string> = new Set(['-n', '--numeric', '-v', '--verbose', '-x', '--exact', '--line-numbers']);
+
+function commandFirst(args: readonly string[]): string[] {
+  const words = args.flatMap((word) => {
+    const cluster = /^-([nvx]*)([LSFZ])([nvx]*)$/.exec(word);
+    return cluster === null ? [word] : [...cluster[1]].map((letter) => `-${letter}`).concat(`-${cluster[2]}`, [...cluster[3]].map((letter) => `-${letter}`));
+  });
+  const at = words.findIndex((word) => !LISTING_OPTIONS.has(word));
+  return at <= 0 ? words : [...words.slice(at), ...words.slice(0, at)];
+}
+
 interface ListedRule {
   readonly r: IptablesRule;
   readonly index: number;
@@ -649,21 +678,9 @@ export class LinuxIptablesManager {
   }
 
   private initializeTables(): void {
-    for (const [tableName, chainNames] of Object.entries(TABLE_BUILTIN_CHAINS)) {
-      const table: IptablesTable = {
-        name: tableName as TableName,
-        chains: new Map(),
-      };
-      for (const chainName of chainNames) {
-        table.chains.set(chainName, {
-          name: chainName,
-          policy: 'ACCEPT',
-          rules: [],
-          pkts: 0,
-          bytes: 0,
-        });
-      }
-      this.tables.set(tableName as TableName, table);
+    for (const tableName of Object.keys(TABLE_BUILTIN_CHAINS)) {
+      const name = tableName as TableName;
+      this.tables.set(name, { name, chains: builtinChains(name) });
     }
   }
 
@@ -1457,8 +1474,7 @@ export class LinuxIptablesManager {
     const table = this.tables.get(tableName)!;
     if (a.length === 0) return { output: this.showUsage(), exitCode: 2 };
 
-    const cmd = a[0];
-    const rest = a.slice(1);
+    const [cmd, ...rest] = commandFirst(a);
 
     switch (cmd) {
       case '-L': case '--list':       return this.cmdList(table, rest);
@@ -2209,44 +2225,84 @@ export class LinuxIptablesManager {
     };
   }
 
-  executeRestore(input: string, noflush = false): { output: string; exitCode: number } {
-    const lines = input.split('\n');
-    let curTable: IptablesTable | null = null;
+  private lineFailed(lineNumber: number): IptablesOutcome {
+    return { output: `${this.restoreProgram()}: line ${lineNumber} failed`, exitCode: 1 };
+  }
 
-    for (const [index, raw] of lines.entries()) {
-      const lineNumber = index + 1;
-      const line = raw.trim();
-      if (!line || line.startsWith('#')) continue;
+  private flushTable(table: IptablesTable): void {
+    table.chains = builtinChains(table.name);
+  }
 
-      if (line.startsWith('*')) {
-        const tn = line.slice(1).split(/[ \t]/)[0];
-        if (!VALID_TABLES.has(tn)) {
-          return this.restoreFailure(this.parameterProblem(`${this.restoreProgram()}: line ${lineNumber} table name '${tn}' invalid\n`), lineNumber);
-        }
-        curTable = this.tables.get(tn as TableName)!;
-        if (!noflush) for (const ch of curTable.chains.values()) ch.rules = [];
-        continue;
-      }
-      if (line === 'COMMIT') { curTable = null; continue; }
-      if (!curTable) continue;
-
-      if (line.startsWith(':')) {
-        const m = line.match(/^:(\S+)\s+(\S+)\s+\[(\d+):(\d+)\]/);
-        if (m) {
-          let ch = curTable.chains.get(m[1]);
-          if (!ch) { ch = { name: m[1], policy: null, rules: [], pkts: 0, bytes: 0 }; curTable.chains.set(m[1], ch); }
-          else if (noflush && ch.policy === null) ch.rules = [];
-          if (m[2] !== '-') ch.policy = m[2] as BuiltinPolicy;
-          ch.pkts = parseInt(m[3]); ch.bytes = parseInt(m[4]);
-        }
-        continue;
-      }
-
-      const res = line.startsWith('-A ') ? this.cmdAppend(curTable, this.tokenize(line.slice(3))) : this.restoreCommand(curTable.name, line);
-      if (res.exitCode !== 0) return this.restoreFailure(res.output, lineNumber);
+  private declareChain(table: IptablesTable, line: string, lineNumber: number, noflush: boolean, counters: boolean): IptablesOutcome | null {
+    const [name, policy, counts] = line.slice(1).split(/[ \t]+/);
+    const refuse = (message: string): IptablesOutcome => this.restoreFailure(this.parameterProblem(message), lineNumber);
+    if (!name) return refuse(`${this.restoreProgram()}: line ${lineNumber} chain name invalid\n`);
+    if (name.length > MAX_CHAIN_NAME) return refuse(`Invalid chain name \`${name}' (${MAX_CHAIN_NAME} chars max)`);
+    if (!policy) return refuse(`${this.restoreProgram()}: line ${lineNumber} policy invalid\n`);
+    const present = table.chains.get(name);
+    if (present === undefined || present.policy === null) {
+      if (present === undefined) table.chains.set(name, { name, policy: null, rules: [], pkts: 0, bytes: 0 });
+      else if (noflush) present.rules = [];
+      return null;
     }
-    if (curTable !== null) return { output: `${this.restoreProgram()}: COMMIT expected at line ${lines.length + (input.endsWith('\n') ? 0 : 1)}`, exitCode: 1 };
-    return { output: '', exitCode: 0 };
+    const counted = /^\[(\d+):(\d+)\]$/.exec(counts ?? '');
+    if (counters && counted === null) return refuse(`invalid policy counters for chain '${name}'\n`);
+    if (policy !== '-' && policy !== 'ACCEPT' && policy !== 'DROP') return this.lineFailed(lineNumber);
+    if (policy !== '-') present.policy = policy;
+    present.pkts = counters && counted !== null ? Number(counted[1]) : 0;
+    present.bytes = counters && counted !== null ? Number(counted[2]) : 0;
+    return null;
+  }
+
+  private restoreRule(table: IptablesTable, line: string, lineNumber: number, counters: boolean): IptablesOutcome | null {
+    const counted = /^\[(\d+):(\d+)\]\s*/.exec(line);
+    const command = counted === null ? line : line.slice(counted[0].length);
+    const appended = command.startsWith('-A ');
+    const result = appended ? this.cmdAppend(table, this.tokenize(command.slice(3))) : this.restoreCommand(table.name, command);
+    if (result.exitCode !== 0) return this.restoreFailure(result.output, lineNumber);
+    if (appended && counters && counted !== null) {
+      const rule = table.chains.get(this.tokenize(command)[1])?.rules.at(-1);
+      if (rule !== undefined) { rule.pkts = Number(counted[1]); rule.bytes = Number(counted[2]); }
+    }
+    return null;
+  }
+
+  executeRestore(input: string, { noflush = false, testing = false, counters = false, only }: IptablesRestoreOptions = {}): IptablesOutcome {
+    const lines = input.replace(/\n$/, '').split('\n');
+    let table: IptablesTable | null = null;
+    let named: string | null = null;
+    let committed: Map<string, IptablesChain> | null = null;
+    const abort = (): void => { if (table !== null && committed !== null) table.chains = committed; };
+    for (const [index, line] of lines.entries()) {
+      const lineNumber = index + 1;
+      let failed: IptablesOutcome | null = null;
+      if (line === '' || line.startsWith('#')) continue;
+      if (table !== null && line === 'COMMIT') {
+        if (testing) abort();
+        table = null;
+        committed = null;
+      } else if (table === null && line.startsWith('*')) {
+        named = line.slice(1).split(/[ \t]/)[0];
+        if (!VALID_TABLES.has(named)) {
+          failed = this.restoreFailure(this.parameterProblem(`${this.restoreProgram()}: line ${lineNumber} table name ${named === '' ? '' : `'${named}' `}invalid\n`), lineNumber);
+        } else if (only === undefined || only === named) {
+          table = this.tables.get(named as TableName)!;
+          committed = new Map([...table.chains].map(([name, chain]) => [name, { ...chain, rules: [...chain.rules] }]));
+          if (!noflush) this.flushTable(table);
+        }
+      } else if (table !== null) {
+        failed = line.startsWith(':') ? this.declareChain(table, line, lineNumber, noflush, counters) : this.restoreRule(table, line, lineNumber, counters);
+      } else if (only === undefined || named === null || named === only) {
+        failed = this.lineFailed(lineNumber);
+      }
+      if (failed !== null) {
+        abort();
+        return failed;
+      }
+    }
+    if (table === null) return { output: '', exitCode: 0 };
+    abort();
+    return { output: `${this.restoreProgram()}: COMMIT expected at line ${lines.length + 1}`, exitCode: 1 };
   }
 
   // ═══════════════════════════════════════════════════════════════════

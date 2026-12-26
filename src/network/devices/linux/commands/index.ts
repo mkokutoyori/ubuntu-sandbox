@@ -29,6 +29,7 @@ import { pingCommand, ping6Command } from './net/Ping';
 import { tracerouteCommand, traceroute6Command } from './net/Traceroute';
 import { radvdCommand } from './net/Radvd';
 import { postconfCommand } from './net/mail/Postconf';
+import { mailCommand, mailxCommand } from './net/mail/Mail';
 import { ethtoolCommand } from './net/Ethtool';
 import { routeCommand } from './net/Route';
 import { digCommand } from './dns/Dig';
@@ -182,7 +183,12 @@ import { fuserCommand } from './system/Fuser';
 import { psCommand } from './system/Ps';
 import { aptCacheCommand } from './system/AptCache';
 import { aptCommand, aptGetCommand } from './system/Apt';
-import { dumpe2fsCommand, e2labelCommand, tune2fsCommand } from './fs/Ext4Tools';
+import { dumpe2fsCommand, e2labelCommand } from './fs/Ext4Tools';
+import { tune2fsCommand } from './fs/Tune2fs';
+import { e2fsckCommands } from './fs/E2fsck';
+import { e2undoCommand } from './fs/E2undo';
+import { fsckCommand } from './fs/Fsck';
+import { mountpointCommand } from './system/Mountpoint';
 import { fstrimCommand } from './fs/Fstrim';
 import { systemdTmpfilesCommand } from './system/SystemdTmpfiles';
 import { systemdUserSessionsCommand } from './system/SystemdUserSessions';
@@ -190,6 +196,8 @@ import { pamAuthUpdateCommand } from './system/PamAuthUpdate';
 import { packageDataDownloaderCommand } from './system/PackageDataDownloader';
 import { checkNewReleaseCommand, doReleaseUpgradeCommand } from './system/ReleaseUpgrade';
 import { aptCheckCommand } from './system/AptCheck';
+import { needrestartCommand } from './system/Needrestart';
+import { proCommand, uaCommand, ubuntuAdvantageCommand, ubuntuSecurityStatusCommand } from './system/Pro';
 import { aptConfigCommand, aptHelperCommand } from './system/AptConfig';
 import { aptMarkCommand } from './system/AptMark';
 import { dpkgCommand, dpkgQueryCommand } from './system/Dpkg';
@@ -225,6 +233,8 @@ export {
   traceroute6Command,
   radvdCommand,
   postconfCommand,
+  mailCommand,
+  mailxCommand,
   ethtoolCommand,
   routeCommand,
   ipCommand,
@@ -429,6 +439,11 @@ export {
   aptConfigCommand,
   aptHelperCommand,
   aptCheckCommand,
+  needrestartCommand,
+  proCommand,
+  uaCommand,
+  ubuntuAdvantageCommand,
+  ubuntuSecurityStatusCommand,
   packageDataDownloaderCommand,
   checkNewReleaseCommand,
   doReleaseUpgradeCommand,
@@ -439,6 +454,9 @@ export {
   dumpe2fsCommand,
   tune2fsCommand,
   e2labelCommand,
+  e2undoCommand,
+  fsckCommand,
+  mountpointCommand,
   dpkgCommand,
   aptMarkCommand,
   dpkgQueryCommand,
@@ -491,6 +509,8 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   traceroute6Command,
   radvdCommand,
   postconfCommand,
+  mailCommand,
+  mailxCommand,
   ethtoolCommand,
   routeCommand,
   ipCommand,
@@ -693,6 +713,11 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   aptConfigCommand,
   aptHelperCommand,
   aptCheckCommand,
+  needrestartCommand,
+  proCommand,
+  uaCommand,
+  ubuntuAdvantageCommand,
+  ubuntuSecurityStatusCommand,
   packageDataDownloaderCommand,
   checkNewReleaseCommand,
   doReleaseUpgradeCommand,
@@ -703,6 +728,10 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   dumpe2fsCommand,
   tune2fsCommand,
   e2labelCommand,
+  ...e2fsckCommands,
+  e2undoCommand,
+  fsckCommand,
+  mountpointCommand,
   dpkgCommand,
   aptMarkCommand,
   dpkgQueryCommand,

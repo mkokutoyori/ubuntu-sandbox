@@ -57,6 +57,9 @@ const BUILT_IN: Readonly<Record<string, string>> = Object.freeze({
   relayhost: '',
   smtpd_banner: '$myhostname ESMTP $mail_name',
   smtpd_relay_restrictions: 'permit_mynetworks, permit_sasl_authenticated, defer_unauth_destination',
+  smtpd_tls_security_level: '',
+  smtpd_tls_wrappermode: 'no',
+  syslog_name: 'postfix',
 });
 
 const PARAMETER_LINE = /^([^\s=#][^\s=]*)\s*=\s*(.*)$/;
@@ -102,8 +105,8 @@ export function editMainCf(text: string, changes: ReadonlyMap<string, string>): 
 export class PostfixParameters {
   private readonly configured: ReadonlyMap<string, string>;
 
-  constructor(mainCf: string, private readonly kernelHostname: string) {
-    this.configured = parseMainCf(mainCf);
+  constructor(mainCf: string, private readonly kernelHostname: string, overrides: ReadonlyMap<string, string> = new Map()) {
+    this.configured = new Map([...parseMainCf(mainCf), ...overrides]);
   }
 
   names(): readonly string[] { return [...this.configured.keys()].sort(); }

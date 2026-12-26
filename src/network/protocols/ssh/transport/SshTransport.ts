@@ -169,7 +169,6 @@ export class SshTransport {
     conn.onData((data) => this.receive(data));
     conn.onClose?.((reason) => this.lost(reason));
     conn.write(identificationLine(config.identification));
-    this.sendPacket(this.myKexInit);
     this.processing = false;
     this.drain();
   }
@@ -279,6 +278,7 @@ export class SshTransport {
       while (this.phase !== 'closed') {
         if (this.peer === null) {
           if (!this.readIdentification()) break;
+          this.sendPacket(this.myKexInit);
           continue;
         }
         const result = this.reader.read(this.incoming, this.recvSeq);

@@ -1,7 +1,7 @@
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../Getopt';
-import { PSEUDO_FSTYPES } from '../../LinuxSystemCommands';
+import { PSEUDO_FSTYPES } from '../../fs/PseudoFilesystems';
 import { sizeToHumanString } from '../UtilLinuxSize';
 import { parseFallocateSize } from './Fallocate';
 

@@ -21,7 +21,7 @@ export interface AtDaemonHost {
   account(uid: number): AtAccount | null;
   openSession(account: AtAccount): AtSession | null;
   runScript(script: string, account: AtAccount, gid: number, niceness: number, sessionPid: number): Eventual<string>;
-  mail(recipient: string, message: string, sender: AtAccount): void;
+  sendmail(sender: AtAccount, args: readonly string[], message: string): number | null;
   log(message: string): void;
 }
 
@@ -57,7 +57,8 @@ export class AtDaemon {
     whenReady(this.host.runScript(script, account, header.gid, (job.queue.toLowerCase().charCodeAt(0) - 'a'.charCodeAt(0)) * 2, session.pid), (output) => {
       session.close();
       if (header.mail === 'always' || (header.mail === 'on-output' && output !== '')) {
-        this.host.mail(header.mailTo, `Subject: Output from your job ${String(job.number).padStart(8)}\nTo: ${header.mailTo}\n\n${output}`, account);
+        const message = `Subject: Output from your job ${String(job.number).padStart(8)}\nTo: ${header.mailTo}\n\n${output}`;
+        if (this.host.sendmail(account, ['-i', header.mailTo], message) === null) this.host.log('Exec failed for mail command: No such file or directory');
       }
       spool.remove(running);
     });

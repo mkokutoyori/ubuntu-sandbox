@@ -54,7 +54,7 @@ describe('passwd -a and the useradd defaults', () => {
   it('local delivery creates the absent mailbox as useradd would, user:mail 0660', async () => {
     const machine = server();
     await machine.executeCommand('useradd -m zed');
-    await machine.executeCommand('echo bonjour | mail -s test zed');
+    await machine.executeCommand('systemctl start postfix; echo bonjour | mail -s test zed');
     expect(await machine.executeCommand("stat -c '%U:%G %a' /var/mail/zed")).toBe('zed:mail 660');
   });
 });

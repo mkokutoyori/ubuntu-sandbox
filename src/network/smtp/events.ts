@@ -4,6 +4,7 @@ export interface SmtpConnectionRef {
 
 export interface SmtpPeerRef extends SmtpConnectionRef {
   readonly remoteIp: string;
+  readonly syslogName?: string;
 }
 
 export interface SmtpSessionAbort {

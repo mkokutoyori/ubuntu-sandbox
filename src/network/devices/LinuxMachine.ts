@@ -114,6 +114,10 @@ import { LinuxRsyslogDaemon, RSYSLOG_BINARY_MODULES, RSYSLOG_MODULE_DIRECTORY, U
 import { LinuxRsyslogHost } from './linux/syslog/LinuxRsyslogHost';
 import { ClockTimers } from './linux/syslog/ClockTimers';
 import { forwardAddressOf, reverseNameOf } from './linux/network/ReverseName';
+import { createDnsLookupAdapter } from '../smtp/DnsLookupAdapter';
+import { maildropDirectory } from './linux/mail/MaildropDirectory';
+import { PostfixMailSystem } from './linux/mail/PostfixMailSystem';
+import { PostfixService } from './linux/mail/PostfixService';
 import { LinuxSnmptrapdService, SNMPTRAPD_PROCESS_NAME } from './linux/snmp/LinuxSnmptrapdService';
 import { seedMacchangerLists } from './linux/net/MacchangerData';
 import { seedWireGuardTools } from '../wireguard/WireGuardFiles';
@@ -142,7 +146,7 @@ import {
 } from './linux/http/apache/ApacheFiles';
 import { checkNginxCriticalFiles } from './linux/service/CriticalFiles';
 import {
-  NGINX_CONF, NGINX_CONF_PATH, NGINX_DEFAULT_SITE, NGINX_WELCOME_PAGE,
+  NGINX_ACCESS_LOG, NGINX_CONF, NGINX_CONF_PATH, NGINX_ERROR_LOG, NGINX_DEFAULT_SITE, NGINX_WELCOME_PAGE,
   NGINX_SITES_AVAILABLE, NGINX_SITES_ENABLED, NGINX_DEFAULT_ROOT, NGINX_DEFAULT_INDEX,
 } from './linux/http/nginx/NginxFiles';
 import { NGINX_MIME_TYPES, NGINX_MIME_TYPES_PATH } from './linux/http/nginx/NginxMimeTypes';
@@ -296,6 +300,8 @@ import type { DsRecordData, ResourceRecord, ResourceRecordData } from '../dns/wi
 import { decodeDnsMessage, encodeDnsMessage } from '../dns/wire/DnsMessageCodec';
 import type { X509Certificate } from '../pki/X509Certificate';
 import type { NatHook, NatHookContext, NatResult, PacketFacts, PacketInfo, LinuxIptablesManager } from './linux/LinuxIptablesManager';
+import { ufwConfirmation } from './linux/commands/system/Ufw';
+import { UFW_CONF, UFW_INIT_PROGRAM } from './linux/netfilter/UfwPackageFiles';
 import { NETFILTER_PERSISTENT_PROGRAM } from './linux/netfilter/NetfilterPersistentPackageFiles';
 import { SYSLOG_PRIORITY_NAMES, type XtLogInfo } from './linux/netfilter/XtLog';
 import { nfLogIpv4Line, nfLogIpv6Line, type NfLogHook } from './linux/netfilter/NfLogSyslog';
@@ -443,6 +449,8 @@ const NOBODY: PathActor = { uid: 65534, gid: 65534 };
 const CRON_WAKES_AFTER_THE_MINUTE_MS = 1_000;
 
 const INTERPRETER_SHELL = 'bash';
+
+const SMTPD_FIRST_PID = 3100;
 
 export abstract class LinuxMachine extends EndHost
   implements UserAccountHost, ShellIdentityHost, FileEditorHost {
@@ -818,6 +826,7 @@ export abstract class LinuxMachine extends EndHost
 
     // 1. Ports
     this.createPortsFromProfile();
+    this.nameAdaptersAfterPorts();
 
     // 2. Kernel / userspace — the executor shares this host's hardware
     //    inventory, lifecycle and system identity so lscpu / free / /proc /
@@ -1243,12 +1252,11 @@ export abstract class LinuxMachine extends EndHost
       }
     });
 
-    // PRD-Iptables-UFW.md Phase 5 (objectifs A.1/A.2): systemctl start ufw
-    // (and the boot-time activation of enabled units) reconciles the live
-    // firewall with /etc/ufw/ufw.conf instead of always turning it on.
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'ufw') return;
-      if (event === 'start' || event === 'restart') this.executor.firewall.reconcileFromBoot();
+      if (event === 'stop' || event === 'restart') this.asRoot(`${UFW_INIT_PROGRAM} stop`);
+      if (event !== 'start' && event !== 'restart') return;
+      if (/^ENABLED="?yes/m.test(this.executor.vfs.readFile(UFW_CONF) ?? '')) this.asRoot(`${UFW_INIT_PROGRAM} start quiet`);
     });
 
     this.executor.serviceMgr.onLifecycle((event, name) => {
@@ -2275,6 +2283,14 @@ export abstract class LinuxMachine extends EndHost
                        NGINX_DEFAULT_ROOT, '/var/log/nginx']) {
       if (!vfs.exists(dir)) vfs.mkdirp(dir, 0o755, 0, 0);
     }
+    vfs.chown('/var/log/nginx', 0, this.executor.userMgr.getGroup('adm')?.gid ?? 0);
+    const logOwner = this.executor.userMgr.getUser('www-data');
+    const logReaders = this.executor.userMgr.getGroup('adm');
+    for (const log of [NGINX_ACCESS_LOG, NGINX_ERROR_LOG]) {
+      if (vfs.exists(log)) continue;
+      vfs.writeFile(log, '', 0, 0, 0o027);
+      vfs.chown(log, logOwner?.uid ?? 0, logReaders?.gid ?? 0);
+    }
     if (!vfs.exists(NGINX_CONF_PATH)) vfs.writeFile(NGINX_CONF_PATH, NGINX_CONF, 0, 0, 0o022, true);
     if (!vfs.exists(NGINX_MIME_TYPES_PATH)) vfs.writeFile(NGINX_MIME_TYPES_PATH, NGINX_MIME_TYPES, 0, 0, 0o022, true);
     const site = `${NGINX_SITES_AVAILABLE}/default`;
@@ -2403,6 +2419,13 @@ export abstract class LinuxMachine extends EndHost
       this.nginxService?.workerCount(this.executor.hardware.cpu.logicalCpus) ?? 1,
     ));
     this.executor.serviceMgr.describeDaemon('postfix', postfixProcesses);
+    const mailSystem = this.createMailSystem();
+    this.executor.mailSubmission = mailSystem.service;
+    this.executor.serviceMgr.onLifecycle((event, name) => {
+      if (name !== 'postfix') return;
+      if (event === 'stop') mailSystem.stop();
+      else mailSystem.start();
+    });
     this.executor.serviceMgr.describeDaemon('unattended-upgrades', unattendedUpgradesProcesses);
     this.executor.serviceMgr.describeDaemon('chrony', chronydProcesses);
     this.executor.serviceMgr.onLifecycle((event, name) => {
@@ -2417,6 +2440,41 @@ export abstract class LinuxMachine extends EndHost
       this.publishNginxPorts();
       this.executor.resyncServicePorts('nginx');
     });
+  }
+
+  private createMailSystem(): PostfixMailSystem {
+    const { executor } = this;
+    let pid = SMTPD_FIRST_PID;
+    const service = new PostfixService({
+      files: executor.vfs,
+      bus: this.getBus(),
+      hostname: () => this.getHostname(),
+      zone: () => executor.identity.timezone,
+      nowMs: () => executor.simulatedDate().getTime(),
+      account: (name) => executor.userMgr.getUser(name),
+      reverseNameOf: (address) => reverseNameOf(executor.nss, address),
+      log: (program, message, processId) => { executor.logMgr.logAt('mail.info', program, message, processId); },
+      nextPid: () => pid++,
+      tcp: () => this.getTcpStack(),
+      scheduler: () => this.getScheduler(),
+      ownsAddress: (address) => IPAddress.tryParse(address)?.isLoopback() === true || address === '::1'
+        || this.getInterfaces().some((port) => port.getIPAddress()?.toString() === address),
+      maildrop: maildropDirectory(executor.vfs),
+      localAddress: () => this.getInterfaces().find((port) => port.getIPAddress() !== null)?.getIPAddress()?.toString(),
+      dns: () => {
+        const server = /^\s*nameserver\s+(\S+)/m.exec(executor.readFile('/etc/resolv.conf') ?? '')?.[1];
+        const address = server === undefined ? null : IPAddress.tryParse(server);
+        return address === null ? undefined : createDnsLookupAdapter(this, address);
+      },
+    });
+    return new PostfixMailSystem({
+      bus: this.getBus(),
+      hostname: () => this.getHostname(),
+      tcp: () => this.getTcpStack(),
+      readFile: (path) => executor.vfs.readFile(path),
+      servicePort: (name) => executor.resolveServicePort(name, 'tcp'),
+      masterPid: () => executor.serviceMgr.status('postfix')?.mainPid,
+    }, service);
   }
 
   rsyslogDaemon: LinuxRsyslogDaemon | null = null;
@@ -3822,7 +3880,10 @@ export abstract class LinuxMachine extends EndHost
     this.materializePtsNode(session.tty, session.uid, account?.gid ?? session.uid);
     if (session.shellPid !== undefined) this.persistLogindSession(session, session.shellPid, fromIp);
     const shell = session.shellPid === undefined ? undefined : this.executor.processMgr.get(session.shellPid);
-    if (shell !== undefined) Object.assign(shell, { command: '-bash', comm: 'bash', exe: STANDARD_BIN_PATHS.bash, tty: session.tty });
+    if (shell !== undefined) {
+      Object.assign(shell, { command: '-bash', comm: 'bash', tty: session.tty });
+      this.executor.processMgr.execute(shell, STANDARD_BIN_PATHS.bash);
+    }
     this.recordTerminalLogin(session);
   }
 
@@ -4576,6 +4637,10 @@ export abstract class LinuxMachine extends EndHost
     lo.configureIP(new IPAddress('127.0.0.1'), SubnetMask.fromCIDR(8));
     lo.configureIPv6(new IPv6Address('::1'), 128);
     this.addPort(lo);
+  }
+
+  private nameAdaptersAfterPorts(): void {
+    for (const adapter of this.hardware.adapters) adapter.macAddress = this.ports.get(adapter.name)?.getMAC().toString() ?? adapter.macAddress;
   }
 
   private createPortsFromProfile(): void {
@@ -7236,7 +7301,7 @@ export abstract class LinuxMachine extends EndHost
   }
 
   ufwConfirmation(args: string[]): string | null {
-    return this.executor.firewall.confirmationPrompt(args, this.executor.isUnderSsh());
+    return this.executor.runAsUserSync('root', () => ufwConfirmation(this.executor, args));
   }
 
   aptConfirmation(args: string[]): string | null {

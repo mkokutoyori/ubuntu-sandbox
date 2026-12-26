@@ -149,11 +149,11 @@ export function checkDhcpdCriticalFiles(probe: FileProbe): ConfigCheckResult {
 const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
   '/bin': [
     'dash', 'dd', 'df', 'dir', 'dnsdomainname', 'domainname', 'egrep', 'false', 'fgrep', 'findmnt', 'getfacl', 'gunzip', 'loginctl', 'lsblk', 'lslocks', 'mknod',
-    'mktemp', 'more', 'mount', 'nano', 'networkctl', 'nisdomainname', 'pidof', 'ping6', 'pwd', 'readlink', 'rnano', 'setfacl', 'sleep', 'stty',
+    'mktemp', 'more', 'mount', 'mountpoint', 'nano', 'networkctl', 'nisdomainname', 'pidof', 'ping6', 'pwd', 'readlink', 'rnano', 'setfacl', 'sleep', 'stty',
     'sync', 'systemd-tmpfiles', 'true', 'umount', 'vdir', 'ypdomainname', 'zcat',
   ],
   '/sbin': [
-    'blkid', 'dhclient', 'dumpe2fs', 'e2label', 'ethtool', 'fdisk', 'fstrim', 'halt', 'hdparm', 'ifdown', 'ifup', 'lvdisplay', 'mkfs', 'mkfs.btrfs', 'mkfs.ext4', 'mkfs.xfs', 'parted',
+    'blkid', 'dhclient', 'dumpe2fs', 'e2fsck', 'e2label', 'e2undo', 'ethtool', 'fdisk', 'fsck', 'fsck.ext2', 'fsck.ext3', 'fsck.ext4', 'fstrim', 'halt', 'hdparm', 'ifdown', 'ifup', 'lvdisplay', 'mkfs', 'mkfs.btrfs', 'mkfs.ext4', 'mkfs.xfs', 'parted',
     'pam-auth-update', 'poweroff', 'pvdisplay', 'route', 'runlevel', 'showmount', 'sysctl', 'tc', 'tune2fs', 'vgdisplay',
   ],
   '/usr/bin': [
@@ -175,7 +175,7 @@ const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
   '/usr/sbin': [
     'addgroup', 'adduser', 'anacron', 'arp', 'chpasswd', 'deluser', 'dmidecode', 'dnsmasq', 'exportfs', 'faillock', 'freeradius', 'groupdel',
     'groupmod', 'grpck', 'hping3', 'hwinfo', 'ip6tables', 'ip6tables-restore', 'ip6tables-save', 'iptables-restore', 'iptables-save', 'netplan',
-    'nft', 'pwck', 'grpck', 'pwconv', 'pwunconv', 'grpconv', 'grpunconv', 'vipw', 'vigr', 'cppw', 'cpgr', 'chgpasswd', 'newusers', 'groupmems', 'radmin', 'rndc', 'rndc-confgen', 'ddns-confgen', 'tsig-keygen', 'sendmail', 'snmpd', 'snmptrapd', 'sshd', 'visudo',
+    'nft', 'pwck', 'grpck', 'pwconv', 'pwunconv', 'grpconv', 'grpunconv', 'vipw', 'vigr', 'cppw', 'cpgr', 'chgpasswd', 'newusers', 'groupmems', 'radmin', 'rndc', 'rndc-confgen', 'ddns-confgen', 'tsig-keygen', 'postconf', 'sendmail', 'snmpd', 'snmptrapd', 'sshd', 'visudo',
   ],
 };
 
@@ -240,7 +240,8 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   modprobe: '/sbin/modprobe', rmmod: '/sbin/rmmod', insmod: '/sbin/insmod', kmod: '/bin/kmod',
   'systemd-sysctl': '/lib/systemd/systemd-sysctl', 'systemd-modules-load': '/lib/systemd/systemd-modules-load',
   hwclock: '/usr/sbin/hwclock', swapon: '/sbin/swapon', swapoff: '/sbin/swapoff', mkswap: '/sbin/mkswap',
-  lid: '/usr/sbin/lid', conntrack: '/usr/sbin/conntrack',
+  lid: '/usr/sbin/lid', conntrack: '/usr/sbin/conntrack', needrestart: '/usr/sbin/needrestart',
+  'ubuntu-advantage': '/usr/bin/ubuntu-advantage', pro: '/usr/bin/pro', ua: '/usr/bin/ua', 'ubuntu-security-status': '/usr/bin/ubuntu-security-status',
   vsftpd: '/usr/sbin/vsftpd',
   'fail2ban-client': '/usr/bin/fail2ban-client', ufw: '/usr/sbin/ufw',
   'unattended-upgrade': '/usr/bin/unattended-upgrade', 'apt-helper': '/usr/lib/apt/apt-helper', 'apt-check': '/usr/lib/update-notifier/apt-check',

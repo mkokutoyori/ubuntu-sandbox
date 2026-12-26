@@ -1,5 +1,6 @@
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
+import { xtablesAnswer } from './XtablesRestore';
 import { Deny, Satisfy, Scope } from '../../iam/policy/CommandPrivilegePolicy';
 
 export const iptablesCommand: LinuxCommand = {
@@ -10,7 +11,5 @@ export const iptablesCommand: LinuxCommand = {
   run(ctx: LinuxCommandContext, args: string[]): string {
     return ctx.executor.iptables.execute(args).output;
   },
-  runWithStatus(ctx: LinuxCommandContext, args: string[]): Promise<{ output: string; exitCode: number }> {
-    return Promise.resolve(ctx.executor.iptables.execute(args));
-  },
+  runWithStatusSync: (ctx, args) => xtablesAnswer(ctx.executor.iptables.execute(args)),
 };

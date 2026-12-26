@@ -1,7 +1,7 @@
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import type { ISubShell, SubShellKeyResult, SubShellResult } from '@/terminal/subshells/ISubShell';
 import type { KeyedDialogHandoff } from '@/network/devices/linux/InteractiveHandoff';
-import type { DialogStep } from '@/network/devices/linux/apparmor/utils/PromptDialog';
+import { END_OF_INPUT, INTERRUPT, type DialogStep } from '@/network/devices/linux/apparmor/utils/PromptDialog';
 
 const NAMED_KEYS: Readonly<Record<string, string>> = { Enter: '', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Tab: '', ' ': '' };
 const INTERRUPTED = 130;
@@ -22,6 +22,9 @@ export class KeyedDialogSubShell implements ISubShell {
 
   interceptKey(e: KeyEvent, pending: string): SubShellKeyResult | null {
     if (this.step.question?.kind === 'line') {
+      const { endsAtEof, catchesInterrupt } = this.step.question;
+      if (e.ctrlKey && e.key === 'd' && endsAtEof === true && pending === '') return this.afterKey(END_OF_INPUT, '');
+      if (e.ctrlKey && e.key === 'c' && catchesInterrupt === true) return this.afterKey(INTERRUPT, `${pending}^C`);
       if (!e.ctrlKey || e.key !== 'c') return null;
       return { output: [`${this.getPrompt()}${pending}^C`], exit: true, exitCode: INTERRUPTED, prompt: '', clearInput: true };
     }
@@ -33,6 +36,13 @@ export class KeyedDialogSubShell implements ISubShell {
   processLine(line: string): SubShellKeyResult { return this.advance(line); }
 
   dispose(): void { this.dialog.leave(); }
+
+  private afterKey(key: string, echoed: string): SubShellKeyResult {
+    const typedLine = `${this.getPrompt()}${echoed}`;
+    const answered = this.advance(key);
+    const [first = '', ...rest] = answered.output;
+    return { ...answered, output: first === '' ? [typedLine, ...rest] : [typedLine, first, ...rest], clearInput: true };
+  }
 
   private advance(typed: string): SubShellKeyResult {
     this.step = this.dialog.answer(typed);

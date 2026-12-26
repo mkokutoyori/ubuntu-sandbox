@@ -104,7 +104,7 @@ describe('`ufw show` regarde le moteur iptables, et lui seul', () => {
   it('show raw annonce la famille v6 comme la v4', async () => {
     const out = String(await (await pareFeu()).executeCommand('ufw show raw'));
     expect(out).toContain('IPV4 (raw):');
-    expect(out).toContain('IPV6 (raw):');
+    expect(out).toContain('IPV6:\n');
   });
 
   it('show raw emploie les colonnes exactes de `-x`', async () => {

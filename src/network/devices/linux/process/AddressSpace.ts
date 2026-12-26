@@ -113,3 +113,4 @@ export function renderMaps(regions: readonly AddressRegion[], names: MapsNames):
 }
 
 export const LIBC_PATH = '/usr/lib/x86_64-linux-gnu/libc.so.6';
+export const LIBC_BYTES = 2_220_400;

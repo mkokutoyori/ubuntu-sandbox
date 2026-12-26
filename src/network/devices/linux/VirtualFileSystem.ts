@@ -1,3 +1,4 @@
+import { emptyCensus, type TreeCensus } from './ext4/TreeCensus';
 import type { FileSizeCeiling } from './limits/FileSizeCeiling';
 import { FileLockTable } from './fs/FileLockTable';
 import { strerror } from '@/network/core/Errno';
@@ -8,12 +9,13 @@ import {
 import { SYSCTL_PACKAGE_FILES } from './SysctlPackageFiles';
 import { JAMMY_CLOUD_SOURCES_LIST, SOURCES_LIST_D, SOURCES_LIST_PATH } from './packages/AptSources';
 import { provisionUnattendedUpgrades } from './packages/UnattendedUpgradesFiles';
-import { LIBC_PATH } from './process/AddressSpace';
+import { BOOT_FILES, BOOT_LINKS } from './boot/KernelImageFiles';
+import { LIBC_BYTES, LIBC_PATH } from './process/AddressSpace';
 import { EXT4_EXTENTS_FL, EXT4_NOATIME_FL, initialInodeFlags, isAppendOnlyFlags, isImmutableFlags } from './fs/Ext4InodeFlags';
 import type { Errno } from '@/network/core/Errno';
 import type { FileCapabilitySet } from './security/FileCapabilities';
 import { UFW_PACKAGE_FILES } from './netfilter/UfwPackageFiles';
-import { UFW_RULES_FILES, UFW_SHARED_RULES_DIRECTORY } from './netfilter/UfwInit';
+import { UFW_PROFILES_BY_PACKAGE } from './ufw/ApplicationProfileFiles';
 import { deferContent } from '@/network/core/DeferredContent';
 import { UBUNTU_2204_SSH_CONFIG } from '@/network/protocols/ssh/client/UbuntuSshClientConfigFile';
 import { bytesToFileText, fileTextByteLength, fileTextToBytes, joinFileText } from '@/crypto/encoding';
@@ -69,6 +71,11 @@ const CAP_DAC_OVERRIDE = 1;
 const CAP_DAC_READ_SEARCH = 2;
 
 export type FileType = 'file' | 'directory' | 'symlink' | 'fifo' | 'chardev' | 'blockdev' | 'socket';
+
+const LONGEST_FAST_SYMLINK = 60;
+const CENSUS_KIND: Readonly<Record<FileType, keyof TreeCensus>> = {
+  file: 'regular', directory: 'directories', symlink: 'symbolicLinks', fifo: 'fifos', chardev: 'characterDevices', blockdev: 'blockDevices', socket: 'sockets',
+};
 
 const CHAR_DEVICE_DRIVERS: ReadonlyMap<string, string> = new Map([['1:3', 'null'], ['1:5', 'zero'], ['1:7', 'full'], ['1:8', 'random'], ['1:9', 'urandom']]);
 const DEVICES_TAKING_ANY_WRITE: ReadonlySet<string | undefined> = new Set(['null', 'zero', 'random', 'urandom']);
@@ -191,6 +198,7 @@ export interface INode {
    */
   targetGenerator?: () => string;
   openedInode?: INode;
+  openedFile?: () => INode | null;
   acl?: ExtendedAcl;
   defaultAcl?: Acl;
 }
@@ -241,11 +249,17 @@ export interface OpenDescription {
   currentName(): string;
 }
 
+export interface MappedFile extends OpenDescription {
+  unmap(): void;
+}
+
 interface HeldInode {
   readonly inode: INode;
   path: string;
   deleted: boolean;
 }
+
+const openedBehind = (link: INode): INode | null => link.openedInode ?? link.openedFile?.() ?? null;
 
 const nameOfHeld = (held: HeldInode): string => (held.deleted ? `${held.path} (deleted)` : held.path);
 
@@ -447,6 +461,26 @@ export class VirtualFileSystem {
     };
   }
 
+  private readonly mappedFiles = new Map<number, { readonly open: ReturnType<VirtualFileSystem['hold']>; mappings: number }>();
+
+  mapFile(path: string): MappedFile | null {
+    const canonical = this.realpath(path, '/', false);
+    const inode = canonical === null ? null : this.resolveInode(canonical);
+    if (canonical === null || inode?.type !== 'file') return null;
+    const mapped = this.mappedFiles.get(inode.id) ?? { open: this.hold(inode, canonical), mappings: 0 };
+    mapped.mappings++;
+    this.mappedFiles.set(inode.id, mapped);
+    return {
+      ...mapped.open.description,
+      unmap: () => {
+        mapped.mappings--;
+        if (mapped.mappings > 0) return;
+        this.mappedFiles.delete(inode.id);
+        mapped.open.close();
+      },
+    };
+  }
+
   private forget(inode: INode): void {
     this.treeRearranged(inode);
     this.inodes.delete(inode.id);
@@ -455,11 +489,20 @@ export class VirtualFileSystem {
 
   private nameRemoved(inode: INode, path: string): void {
     if (this.heldInodes.size === 0) return;
-    const name = this.canonicalKey(path);
+    const name = this.nameOnDisk(path);
     for (const held of this.heldInodes) if (held.inode === inode && held.path === name) held.deleted = true;
   }
 
-  private nameMoved(from: string, to: string): void {
+  private nameOnDisk(path: string): string {
+    const name = this.canonicalKey(path);
+    const slash = name.lastIndexOf('/');
+    const directory = slash <= 0 ? '' : this.realpath(name.slice(0, slash), '/', false) ?? name.slice(0, slash);
+    return `${directory === '/' ? '' : directory}${name.slice(slash)}`;
+  }
+
+  private nameMoved(moved: string, target: string): void {
+    if (this.heldInodes.size === 0) return;
+    const [from, to] = [this.nameOnDisk(moved), this.nameOnDisk(target)];
     for (const held of this.heldInodes) {
       if (held.deleted) continue;
       if (held.path === from) held.path = to;
@@ -727,7 +770,9 @@ export class VirtualFileSystem {
     this.createFileAt('/etc/shells', UBUNTU_SHELLS, 0o644, 0, 0);
     this.createFileAt(SYSTEM_CONFIG_FILE, SYSTEM_CONFIG_DEFAULTS, 0o644, 0, 0);
     for (const path of pluginFilePaths(LIBSASL2_MODULES_PLUGINS)) this.createFileAt(path, '\x7fELF', 0o644, 0, 0);
-    this.createFileAt(LIBC_PATH, '\x7fELF', 0o755, 0, 0);
+    this.createFileAt(LIBC_PATH, '\x7fELF', 0o755, 0, 0, [], LIBC_BYTES);
+    for (const { path, mode, content, bytes } of BOOT_FILES) this.createFileAt(path, content(), mode, 0, 0, [], bytes);
+    for (const [link, target] of BOOT_LINKS) this.createSymlink(link, target, 0, 0);
     this.createFileAt(SAVELOG_PATH, SAVELOG_SCRIPT, 0o755, 0, 0);
     this.createFileAt('/etc/debian_version', DEBIAN_VERSION, 0o644, 0, 0);
     this.createFileAt('/usr/lib/os-release', OS_RELEASE, 0o644, 0, 0);
@@ -760,28 +805,15 @@ export class VirtualFileSystem {
       if (!this.exists(directory)) this.mkdirp(directory, 0o755, 0, 0);
       this.createFileAt(file.path, file.content, file.mode, 0, 0);
     }
-    this.mkdirp(UFW_SHARED_RULES_DIRECTORY, 0o755, 0, 0);
+    this.mkdirp('/usr/share/ufw/iptables', 0o755, 0, 0);
     for (const file of UFW_PACKAGE_FILES) {
-      if (!UFW_RULES_FILES.includes(file.path)) continue;
-      this.createFileAt(`${UFW_SHARED_RULES_DIRECTORY}/${file.path.slice(file.path.lastIndexOf('/') + 1)}`, file.content, 0o644, 0, 0);
+      if (!file.path.endsWith('.rules')) continue;
+      const name = file.path.slice(file.path.lastIndexOf('/') + 1);
+      this.createFileAt(`/usr/share/ufw/iptables/${name}`, file.content, 0o644, 0, 0);
+      this.createSymlink(`/usr/share/ufw/${name}`, `iptables/${name}`, 0, 0);
     }
 
-    // UFW application profiles
-    this.createFileAt('/etc/ufw/applications.d/openssh-server',
-      '[OpenSSH]\ntitle=Secure shell server, an rshd replacement\ndescription=OpenSSH is a free implementation of the Secure Shell protocol.\nports=22/tcp\n',
-      0o644, 0, 0);
-
-    this.createFileAt('/etc/ufw/applications.d/apache2',
-      '[Apache]\ntitle=Apache HTTP Server\ndescription=Apache v2 is the next generation of the omnipresent Apache web server.\nports=80/tcp\n\n' +
-      '[Apache Full]\ntitle=Apache HTTP + HTTPS\ndescription=Apache v2 is the next generation of the omnipresent Apache web server.\nports=80,443/tcp\n\n' +
-      '[Apache Secure]\ntitle=Apache HTTPS\ndescription=Apache v2 is the next generation of the omnipresent Apache web server.\nports=443/tcp\n',
-      0o644, 0, 0);
-
-    this.createFileAt('/etc/ufw/applications.d/nginx',
-      '[Nginx HTTP]\ntitle=Nginx HTTP Server\ndescription=Small, but very powerful and efficient web server.\nports=80/tcp\n\n' +
-      '[Nginx Full]\ntitle=Nginx HTTP + HTTPS\ndescription=Small, but very powerful and efficient web server.\nports=80,443/tcp\n\n' +
-      '[Nginx HTTPS]\ntitle=Nginx HTTPS Server\ndescription=Small, but very powerful and efficient web server.\nports=443/tcp\n',
-      0o644, 0, 0);
+    for (const file of UFW_PROFILES_BY_PACKAGE['openssh-server']) this.createFileAt(file.path, file.content, file.mode, 0, 0);
 
     for (const program of ['/usr/sbin/ufw', '/usr/sbin/nologin', '/usr/lib/systemd/systemd']) this.shipProgram(program);
 
@@ -1068,6 +1100,27 @@ export class VirtualFileSystem {
     return walk(directory) + orphaned.reduce((total, inode) => total + (this.countsAgainstCapacity(inode) ? inode.size : 0), 0);
   }
 
+  censusOf(path: string): TreeCensus {
+    const census = emptyCensus();
+    const seen = new Set<number>();
+    const pending = [this.resolveInode(path)];
+    for (let directory = pending.pop(); directory !== undefined; directory = pending.pop()) {
+      for (const [name, childId] of directory?.children ?? []) {
+        const child = name === '.' || name === '..' ? undefined : this.inodes.get(childId);
+        if (child === undefined) continue;
+        if (seen.has(childId)) {
+          census.extraLinks += 1;
+          continue;
+        }
+        seen.add(childId);
+        census[CENSUS_KIND[child.type]] += 1;
+        if (child.type === 'symlink' && child.target.length < LONGEST_FAST_SYMLINK) census.fastSymbolicLinks += 1;
+        if (child.type === 'directory') pending.push(child);
+      }
+    }
+    return census;
+  }
+
   private discardTree(directory: INode): void {
     for (const [name, childId] of directory.children) {
       if (name === '.' || name === '..') continue;
@@ -1322,8 +1375,9 @@ export class VirtualFileSystem {
       // demande un `lstat` : `followSymlinks` ne parle que du DERNIER
       // composant, comme `lstat(2)`. Sans cela, `ls /lib/modules`
       // echouait parce que `/lib` est un lien vers `usr/lib`.
-      if (current.type === 'symlink' && current.openedInode !== undefined) {
-        current = current.openedInode;
+      const opened: INode | null = current.type === 'symlink' ? openedBehind(current) : null;
+      if (opened !== null) {
+        current = opened;
         stableWalk = false;
       }
       if (current.type === 'symlink') {
@@ -1357,7 +1411,8 @@ export class VirtualFileSystem {
 
     // Final symlink resolution
     if (current.type === 'symlink' && followSymlinks) {
-      if (current.openedInode !== undefined) return current.openedInode;
+      const opened = openedBehind(current);
+      if (opened !== null) return opened;
       const parentDir = '/' + parts.slice(0, -1).join('/');
       const target = this.normalizePath(this.resolutionTarget(current), parentDir || '/');
       return this.resolveInode(target, true, maxDepth - 1);
@@ -2014,12 +2069,13 @@ export class VirtualFileSystem {
    * resolution. Idempotent: re-registering swaps the generator.
    */
   registerGeneratedSymlink(
-    path: string, generator: () => string, uid = 0, gid = 0,
+    path: string, generator: () => string, uid = 0, gid = 0, opened?: () => INode | null,
   ): void {
     const existing = this.resolveInode(path, false);
     if (existing && existing.type === 'symlink') {
       this.treeRearranged();
       existing.targetGenerator = generator;
+      existing.openedFile = opened;
       return;
     }
     // The stored target is the resolvable one: strip whatever suffix the
@@ -2028,7 +2084,7 @@ export class VirtualFileSystem {
     if (!this.createSymlink(path, plain, uid, gid)) return;
     const node = this.resolveInode(path, false);
     this.treeRearranged();
-    if (node) node.targetGenerator = generator;
+    if (node) Object.assign(node, { targetGenerator: generator, openedFile: opened });
   }
 
   /** What `ls -l` and `readlink` print for a symlink. */

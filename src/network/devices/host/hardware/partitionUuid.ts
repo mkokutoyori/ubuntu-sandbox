@@ -1,10 +1,12 @@
 import type { DiskPartition } from './StorageDevice';
 import { uuidFromSeed } from './HardwareIdentity';
 
+const seededUuid = (part: DiskPartition): string => uuidFromSeed(`filesystem:${part.name}`);
+
 export function partitionUuid(part: DiskPartition): string {
-  return part.uuid || uuidFromSeed(`filesystem:${part.name}`);
+  return part.uuid || seededUuid(part);
 }
 
 export function partitionPartUuid(part: DiskPartition): string {
-  return uuidFromSeed(`partition:${partitionUuid(part)}`);
+  return uuidFromSeed(`partition:${part.uuidAtFormat || seededUuid(part)}`);
 }

@@ -420,7 +420,6 @@ export class LinuxNetworkConfigManager {
     if (!port) return `ifdown: unknown interface ${ifaceName}`;
     net.clearInterfaceIP(ifaceName);
     net.setInterfaceAdmin(ifaceName, false);
-    this.logMgr.logDaemon('ifdown', `${ifaceName}: interface brought down and IPv4 config cleared`);
     return '';
   }
 

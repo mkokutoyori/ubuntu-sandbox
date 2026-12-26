@@ -23,34 +23,27 @@ function buildTopology() {
   return { pc, srv };
 }
 
-describe('LinuxServer can host a real SMTP service on 25/587/465 (§2.1.16/P17)', () => {
-  it('does not listen on any SMTP port until the service is explicitly enabled (no MTA installed by default)', () => {
+const ports = (srv: LinuxServer): number[] => srv.getTcpStack().listListeners().map((listener) => listener.localPort);
+
+async function withEveryService(srv: LinuxServer): Promise<void> {
+  await srv.executeCommand("sed -i -E 's/^#((submission|smtps) )/\\1/; s/^#(  -o smtpd_tls)/\\1/' /etc/postfix/master.cf; systemctl start postfix");
+}
+
+describe('LinuxServer can host a real SMTP service (§2.1.16/P17)', () => {
+  it('does not listen on any SMTP port until the service is started', () => {
     const { srv } = buildTopology();
-    const before = srv.getTcpStack().listListeners().map((l) => l.localPort);
-    expect(before).not.toContain(SMTP_PORT);
-    expect(before).not.toContain(SMTP_SUBMISSION_PORT);
-    expect(before).not.toContain(SMTP_SUBMISSION_TLS_PORT);
+    for (const port of [SMTP_PORT, SMTP_SUBMISSION_PORT, SMTP_SUBMISSION_TLS_PORT]) expect(ports(srv)).not.toContain(port);
   });
 
-  it('listens on all three SMTP ports once enableSmtpService() runs', () => {
+  it('listens on the services of master.cf', async () => {
     const { srv } = buildTopology();
-    srv.enableSmtpService();
-    const ports = srv.getTcpStack().listListeners().map((l) => l.localPort);
-    expect(ports).toContain(SMTP_PORT);
-    expect(ports).toContain(SMTP_SUBMISSION_PORT);
-    expect(ports).toContain(SMTP_SUBMISSION_TLS_PORT);
+    await withEveryService(srv);
+    expect(ports(srv)).toEqual(expect.arrayContaining([SMTP_PORT, SMTP_SUBMISSION_PORT, SMTP_SUBMISSION_TLS_PORT]));
   });
 
-  it('exposes getSmtpServer()/getSmtpSubmissionServer()/getSmtpImplicitTlsServer() accessors', () => {
-    const { srv } = buildTopology();
-    expect(srv.getSmtpServer()).toBeDefined();
-    expect(srv.getSmtpSubmissionServer()).toBeDefined();
-    expect(srv.getSmtpImplicitTlsServer()).toBeDefined();
-  });
-
-  it('a real client can complete a full SMTP transaction against port 25', () => {
+  it('a real client can complete a full SMTP transaction against port 25', async () => {
     const { pc, srv } = buildTopology();
-    srv.enableSmtpService();
+    await srv.executeCommand('systemctl start postfix');
     const client = new SmtpClientSession(pc.getTcpStack(), '10.0.1.10', '10.0.1.2');
     client.connect();
     client.sendCommand({ verb: 'EHLO', argument: 'client.example.org' });
@@ -61,9 +54,9 @@ describe('LinuxServer can host a real SMTP service on 25/587/465 (§2.1.16/P17)'
     expect(final?.code).toBe(250);
   });
 
-  it('port 587 (submission) requires AUTH before MAIL FROM', () => {
+  it('port 587 (submission) requires STARTTLS before MAIL FROM', async () => {
     const { pc, srv } = buildTopology();
-    srv.enableSmtpService();
+    await withEveryService(srv);
     const client = new SmtpClientSession(pc.getTcpStack(), '10.0.1.10', '10.0.1.2', SMTP_SUBMISSION_PORT);
     client.connect();
     client.sendCommand({ verb: 'EHLO', argument: 'client.example.org' });
@@ -71,11 +64,10 @@ describe('LinuxServer can host a real SMTP service on 25/587/465 (§2.1.16/P17)'
     expect(r?.code).toBe(530);
   });
 
-  it('port 465 (smtps) refuses a plaintext handshake (implicit TLS, never a clear banner)', () => {
+  it('port 465 (smtps) refuses a plaintext handshake (implicit TLS, never a clear banner)', async () => {
     const { pc, srv } = buildTopology();
-    srv.enableSmtpService();
+    await withEveryService(srv);
     const client = new SmtpClientSession(pc.getTcpStack(), '10.0.1.10', '10.0.1.2', SMTP_SUBMISSION_TLS_PORT);
-    const banner = client.connect();
-    expect(banner).toBeNull();
+    expect(client.connect()).toBeNull();
   });
 });

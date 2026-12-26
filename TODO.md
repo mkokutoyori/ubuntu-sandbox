@@ -275,27 +275,6 @@ en-tete MAC, `LEN TOS PREC TTL ID`, `DF/MF/CE`, `FRAG`, champs TCP, UDP, ICMP
   attacher l'identite du processus emetteur au datagramme sortant.
 
 
-### [ufw] ce que ufw 0.36.1 fait encore et que le simulateur ne fait pas
-
-Mesure en portant ufw pour le chapitre 17 du livre de securite Linux. Les
-chaines de `ufw-init` (IPv4 `ufw-`, IPv6 `ufw6-`), `before.rules` et
-`before6.rules` verbatim, la journalisation de `_get_logging_rules` routee par
-`20-ufw.conf`, les questions de `delete`, `reset` et `enable` sous ssh et la
-remise en place de `reset` suivent l'amont. Restent :
-
-- `/etc/ufw/user.rules` et `user6.rules` sont ecrits dans un format propre au
-  simulateur, pas celui de `backend_iptables._write_rules` (lignes
-  `### tuple ###`, chaines `-logging-`, sections `### RULES ###`,
-  `### END RULES ###`, `### LOGGING ###`, `### END LOGGING ###`,
-  `### RATE LIMITING ###`) ; le simulateur relit son propre format.
-- les profils d'application de `/etc/ufw/applications.d` sont poses a
-  l'installation de ufw, alors que chaque paquet depose le sien (OpenSSH par
-  `openssh-server`, Nginx par `nginx-common`).
-- `ufw --dry-run` n'est pas reconnu.
-- `iptables-restore` applique le lot ligne par ligne : une ligne en echec
-  laisse en place celles qui la precedent, la ou `xtables-restore` (1.8.7)
-  n'engage rien avant `COMMIT`.
-
 ### [ios] le texte de `%SEC-6-IPACCESSLOG*` pour une entree `ip` n'est pas source
 
 Mesure en ecrivant le chapitre 18 du livre de securite Linux. Une entree
@@ -1008,10 +987,6 @@ ces comptes par les tests qui en ont besoin.
 ### [journal] ce qu'un vrai Ubuntu 22.04 ecrit encore et que le journal du simulateur n'ecrit pas, ou ecrit autrement
 Les lignes inventees de `PortActivityLogProjection` et de `LinuxNetworkConfigManager` sont retirees ; restent des ecarts mesures sur deux
 `linux-server` cables (sonde `probe-linux-journal-writes-ubuntu-lines.test.ts`) et non fermes :
-- **Amorcage du noyau** : `KernelBootLog` ecrit `e1000 0000:00:03.0 eth0: (PCI:33MHz:32-bit) link up`, ligne qu'aucun e1000 n'ecrit. Le pilote
-  de la v5.15 (`e1000_main.c`) ecrit `e1000: Intel(R) PRO/1000 Network Driver`, `e1000: Copyright (c) 1999-2006 Intel Corporation.`, puis
-  par carte `e1000 0000:00:03.0 eth0: (PCI:33MHz:32-bit) <MAC>` et `e1000 0000:00:03.0 eth0: Intel(R) PRO/1000 Network Connection`. La MAC
-  doit etre celle du port, et l'accord entre les adaptateurs de `hardware` et les ports n'est pas verifie.
 - **Amorcage d'une machine posee sur le canevas** : une machine importee demarre une fois depuis son disque restaure
   (`LinuxMachine.bootFromRestoredDisk`, sonde `probe-linux-import-boots-once-from-the-restored-disk.test.ts`) ; une machine construite dans
   le canevas, elle, ecrit encore ses lignes d'amorcage du noyau et de systemd sous `localhost` (le journal est seme dans le constructeur de
@@ -1024,8 +999,9 @@ Les lignes inventees de `PortActivityLogProjection` et de `LinuxNetworkConfigMan
 - **systemd-networkd 249** : `Gained IPv6LL` (networkd-link.c) n'est pas ecrit ; un redemarrage du service n'ecrit ni `Link UP` /
   `Gained carrier` des liens enumeres ni `Enumeration completed` ; `netplan apply` n'ecrit pas la sequence d'arret/demarrage de networkd ;
   les lignes de networkd portent `_TRANSPORT=syslog` la ou le vrai ecrit par le protocole natif (`journal`).
-- **ifup** (`ifupdown`) ecrit encore une ligne `... applied from configuration file` qu'aucun ifup n'ecrit ; il faut porter les messages
-  d'`ifupdown` 0.8 ou ne rien ecrire.
+- **ifup** (`ifupdown`) ecrit encore une ligne `... applied from configuration file` qu'aucun ifup n'ecrit, et ne fait rien d'une interface `inet dhcp`. La source d'ifupdown 0.8.36 se lit dans
+  `archive.ubuntu.com/ubuntu/pool/universe/i/ifupdown/` : il faut porter `config.c`, `execute.c`, `main.c` et les commandes d'`inet.defn`, ce qui demande d'abord que `ip addr add` accepte
+  `broadcast`, `peer`, `scope` et `label` (aujourd'hui `Error: garbage instead of arguments`, avec un code 0) et les mots de `ipaddr_modify()` (iproute2 `ip/ipaddress.c`).
 - **charon** (strongSwan 5.9.5) : ses lignes d'etat passent par les journaliseurs `sys_logger.c` par defaut (sonde
   `probe-charon-logs-through-sys-logger-like-strongswan-5-9-5.test.ts`). Restent non ecrits : les lignes de demarrage et d'arret du
   demon (`Starting IKE charon daemon`, `loaded plugins:`, `received stroke: add connection`, `added configuration`, la sequence de
@@ -1099,22 +1075,13 @@ amorcage (local-fs.target), et `reboot` ne demonte ni ne remonte rien. Non ferme
 processus `mount` ni les dependances entre cibles ; le correctif s'en est tenu a remote-fs.target, que le lab Oracle de reference
 utilise.
 
-### [systemd] le catalogue des unites ne porte pas le `Type=` de jammy, et l'audit d'une `oneshot`
+### [systemd] une unite `Type=notify` n'attend pas `READY=1`
 Mesure sur un `linux-server` importe (`journalctl -b _PID=1`, `systemctl status`), apres que l'amorcage ecrit les lignes des unites
 qu'il demarre (sonde `probe-linux-boot-journals-units-like-systemd-249.test.ts`) et qu'une unite `oneshot` va au bout de sa commande
 (sonde `probe-systemd-oneshot-runs-to-completion.test.ts`) :
-- **`Type=`** : `cron`, `atd` et `fail2ban` sont declares `forking` dans `LinuxServiceManager`, d'ou une ligne `Starting ...` a l'amorcage ;
-  leurs unites de jammy lancent le demon au premier plan (`cron -f`, `atd -f`, `fail2ban-server -xf start`), donc `Type=simple`, actif des le
-  fork, sans `Starting`. Les fichiers d'unite des paquets n'ont pas pu etre lus (salsa.debian.org refuse par le proxy) ; le type n'est pas
-  change de memoire.
-- **`RemainAfterExit=yes`** des six `oneshot` du catalogue (`networking`, `ufw`, `netfilter-persistent`, `apparmor`, `nfs-kernel-server`,
-  `postgresql`) : il garde l'etat que le simulateur montrait deja (actives apres leur demarrage) et n'est pas lu dans les fichiers des
-  paquets, pour la meme raison.
 - **`Type=notify`** : une unite de l'utilisateur est active des que son programme est lance, comme `simple` ; systemd attend `READY=1` sur
   la socket `NOTIFY_SOCKET`, que ni `systemd-notify` ni les demons du simulateur n'ecrivent.
-- **Audit** : une `oneshot` qui retourne a `inactive` n'ecrit que `SERVICE_START` ; `unit_notify` (unit.c) ecrit aussi `SERVICE_STOP`.
-**Pourquoi ce n'est pas ferme** : il faut les fichiers d'unite de jammy (paquets cron 3.0pl1, at 3.2.5, fail2ban 0.11.2, apparmor,
-ifupdown, ufw, netfilter-persistent, nfs-kernel-server, postgresql-common) ; l'audit est l'increment suivant du modele des unites.
+**Pourquoi ce n'est pas ferme** : la fin du demarrage doit attendre un message que le programme de l'unite envoie pendant qu'il tourne, donc un `ExecStart=` qui s'execute en parallele du gestionnaire.
 
 ### [systemd] `systemd-analyze` ne sait pas dire la duree du demarrage
 
@@ -1144,10 +1111,7 @@ relecture apres SIGHUP aussi (`probe-sshd-sighup-listens-again.test.ts`). Resten
 de la configuration dans le gestionnaire de signaux de sshd ; la cle d'hote sous sshpass demande que le chemin d'exec sache s'il a un
 terminal (celui de sshpass) et lise `StrictHostKeyChecking` de `ssh_config` avant de choisir `accept-new`.
 
-### [nginx] proprietaire des journaux et labs exportes avant le fichier netplan d'usine
-- **Proprietaire** : nginx ouvre `/var/log/nginx/access.log` et `error.log` a son demarrage (sonde
-  `probe-linux-boot-journals-units-like-systemd-249.test.ts`), crees `root:adm 0640`. Sur jammy ils sont `www-data:adm` (paquet
-  nginx-common et `create 0640 www-data adm` de `/etc/logrotate.d/nginx`) ; le postinst n'a pas pu etre lu (salsa.debian.org refuse).
+### [labs] labs exportes avant le fichier netplan d'usine
 - **Labs exportes avec `01-lab.yaml`** : `configureLinuxAddressing` (`src/labs/hostAddressing.ts`) ecrivait `/etc/netplan/01-lab.yaml` a
   cote du fichier d'usine `01-netcfg.yaml` (`dhcp4: true`) ; netplan fusionne les deux dans l'ordre lexical, si bien que l'interface etait
   en DHCP en plus de son adresse fixe (`networkctl status` : `Network File: /etc/netplan/01-netcfg.yaml`, `routable (configuring)`, et
@@ -1250,12 +1214,6 @@ enregistrees chez l'outil reel (`tcpreplay-oracle`), plus 3718 vecteurs de l'ari
 pair est enregistre le premier) ; le simulateur repond `veth0` (6) puis `veth1` (7), sans le suffixe `@pair`. Vu par `tcpreplay --listnics`
 (l'ordre de `pcap_findalldevs` suit l'indice) et par les alias `%N` ; `tcpreplay-oracle` ne compare donc que l'ensemble des noms `veth*`.
 **Pourquoi ce n'est pas ferme** : plusieurs suites epinglent les indices et les lignes de `ip link` d'une paire.
-
-### [xxd] les options autres que `-l`, `-s` et `-r` sont acceptees et ignorees
-**Mesure** : `xxd -p -l 2 /tmp/t.tgz` repond `00000000: 1f8b  ..`, la mise en page par defaut, au lieu de `1f8b` ; `-p`, `-c`, `-g`,
-`-u`, `-i`, `-b`, `-e` et `-o` passent de meme sans effet ni refus (`Xxd.ts` saute tout argument qui commence par `-`).
-**Pourquoi ce n'est pas ferme** : chaque option change la mise en page, et le source de reference (`src/xxd/xxd.c` de vim, a la version
-que le simulateur annonce) n'a pas ete lu ; la sonde `probe-vfs-files-hold-bytes-stat-wc-xxd-agree` lit donc la mise en page par defaut.
 
 ### [zip] `zip` ecrit une enveloppe maison que `file` presente comme une archive Zip
 **Mesure** : `zip /tmp/z.zip /tmp/a` ecrit `!<simzip>\n{"v":1,"members":[...]}` (129 octets, JSON en clair) et `file /tmp/z.zip` repond
@@ -1393,9 +1351,8 @@ paquet puis les demarre. Restent :
   wireguard-tools, macchanger, tftpd-hpa : `apt list --installed` les montre
   `[installed,local]`. Les aligner demande de reporter chaque outil sur sa
   version jammy ;
-- `/var/log/apt/history.log` n'a pas de ligne `Requested-By:` (apt l'ecrit
-  d'apres SUDO_UID, que le `sudo` simule ne pose pas), et
-  `/var/log/apt/term.log` et `/var/log/dpkg.log` ne sont pas ecrits ;
+- `/var/log/dpkg.log` ne porte ni les declencheurs (`trigproc man-db`,
+  `triggers-pending`) ni les lignes `conffile` : apt ne les simule pas ;
 - une mise a jour ne change que la version : le comportement de l'outil mis
   a jour reste celui de la version portee (seuls `systemctl --version`,
   `networkctl`, `resolvectl`, `ssh -V` et la banniere de sshd suivent le
@@ -1460,11 +1417,11 @@ et `rss` un modele de la memoire demandee par chaque programme ; `core` des imag
 signaux temps reel en file.
 `cat` sous `ulimit -n 3` n'echoue pas non plus au chargement de sa libc (`error while loading shared libraries`).
 
-### [linux] des disques sans noeud dans `/dev`, et deux outils absents
-**Mesure** : `ls -l /dev/sda` repond `No such file or directory` quand `lsblk` liste `sda` en 8:0 ; `/proc/partitions` n'existe pas ;
-`findmnt -o TARGET,MAJ:MIN` repond `unknown column: MAJ:MIN` ; `mountpoint` n'existe pas.
-**Pourquoi ce n'est pas ferme** : le systeme de fichiers virtuel ne sait creer que des peripheriques caractere, et `dd`, `mkfs`, `fdisk` et `mount`
-devraient alors lire et ecrire le contenu d'un vrai peripherique bloc.
+### [linux] le contenu brut d'un disque
+`/dev/sda`, `/dev/sda1`... sont de vrais noeuds bloc (`stat`, `find -type b`, `mountpoint -x`, `tune2fs`, `e2fsck`), mais ils n'ont pas d'octets : `dd if=/dev/sda bs=512 count=1` et
+`cat /dev/sda1` repondent `No such file or directory`, et ecrire dessus `No space left on device`. `mkfs*` et `fdisk` en ecriture restent des reponses sans effet pour la meme raison.
+**Pourquoi ce n'est pas ferme** : il faut un ecrivain de table de partitions et d'image ext4 (super-bloc, descripteurs, tables d'inodes, extents) derive du systeme de fichiers virtuel, et un
+lecteur qui en refasse un systeme de fichiers : un sous-systeme entier.
 
 ### [linux] reglages du noyau encore absents ou partiels
 Les reglages que le chapitre 22 du livre de securite Linux avait trouves absents
@@ -7551,13 +7508,11 @@ Le paquet iptables de jammy enregistre `/usr/sbin/iptables-legacy` (priorite 10)
 `probe-update-alternatives-of-dpkg-1-21.test.ts`). **Pourquoi ce n'est pas ferme** : legacy et nft tiennent deux jeux de tables distincts dans le
 noyau, tous deux traverses par les paquets ; `LinuxIptablesManager` n'en tient qu'un, et poser les programmes sans le second jeu mentirait.
 
-### [linux] cron, at et `mail` deposent un courriel meme quand Postfix est arrete
+### [linux] `mail` : trois commandes de mailutils 3.14 ne sont pas portees
 
-`sendmail` (rsyslog `ommail`, ligne de commande) passe par le `maildrop` de Postfix 3.6.4 et attend le demarrage du service,
-visible par `mailq`. cron, at et `mail` ecrivent encore directement dans la boite (`linux/mail/MailContent.ts` face a
-`linux/mail/Sendmail.ts`), donc le message arrive sans Postfix. De plus les ports 587 et 465 sont ouverts, alors que le
-`master.cf` livre les laisse en commentaire. **Pourquoi ce n'est pas ferme** : une vingtaine de sondes de cron et d'at lisent
-la boite sans demarrer Postfix ; les faire passer par la file demande de les revoir une a une.
+`edit`, `visual` (et les echappements `~e`, `~v`) ouvrent un editeur au milieu du dialogue, et `variable` imprime la table
+descriptive des variables ; la commande repond `Unknown command` et l'aide ne les annonce pas. **Pourquoi ce n'est pas ferme** :
+un dialogue (`RunningDialog`) ne sait rendre la main qu'a une question, pas a un autre programme plein ecran.
 
 
 ### [powershell] trois ecarts mesures en ecrivant le chapitre 23 du livre Syslog

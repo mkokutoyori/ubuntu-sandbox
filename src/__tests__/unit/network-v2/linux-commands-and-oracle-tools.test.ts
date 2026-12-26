@@ -345,7 +345,7 @@ describe('apt / dpkg', () => {
   });
 
   it('apt install shows already installed', async () => {
-    const out = await server.executeCommand('apt install vim');
+    const out = await server.executeCommand('apt install curl');
     expect(out).toContain('newest version');
   });
 
