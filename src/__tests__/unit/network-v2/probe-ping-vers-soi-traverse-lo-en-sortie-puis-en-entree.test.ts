@@ -34,6 +34,9 @@
  * silence et les deux de Windows (code deplace sans changement : non-regression), le temoin Windows (rien n'etait filtre avant, et la
  * sonde interdit que cela change) et le cas IPv4 de l'ordre « la route decide avant le voisin » (la commande ping decidait avant tout,
  * le moteur doit garder cet ordre : non-regression -- la premiere version du deplacement le perdait, et le cas tombe contre elle).
+ *
+ * chronyd demande les noms de son `pool` au resolveur 127.0.0.53 des l'amorcage (ff53356d1) : ces requetes traversent `lo` et y sont
+ * comptees, comme sur un vrai poste. Le poste mesure arrete donc chrony, et compte `lo` a partir de la.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -52,15 +55,22 @@ beforeEach(() => {
   Logger.reset();
 });
 
-function machine(): LinuxPC {
-  const host = new LinuxPC('H', 0, 0);
+async function withoutTimeService(host: LinuxPC): Promise<LinuxPC> {
+  await host.executeCommand('sudo systemctl stop chrony');
+  for (let turn = 0; turn < 5; turn++) await new Promise((done) => setImmediate(done));
+  host.getPort('lo')!.resetCounters();
+  return host;
+}
+
+async function machine(): Promise<LinuxPC> {
+  const host = await withoutTimeService(new LinuxPC('H', 0, 0));
   host.configureInterface('eth0', new IPAddress('10.0.0.1'), new SubnetMask('255.255.255.0'));
   host.configureIPv6Interface('eth0', new IPv6Address('2001:db8::1'), 64);
   return host;
 }
 
-function machineWithPeer(): { host: LinuxPC; peer: LinuxPC } {
-  const host = machine();
+async function machineWithPeer(): Promise<{ host: LinuxPC; peer: LinuxPC }> {
+  const host = await machine();
   const peer = new LinuxPC('P', 0, 0);
   new Cable('c').connect(host.getPort('eth0')!, peer.getPort('eth0')!);
   peer.configureInterface('eth0', new IPAddress('10.0.0.2'), new SubnetMask('255.255.255.0'));
@@ -112,12 +122,12 @@ describe.each(FAMILIES)('$name : a ping to oneself crosses OUTPUT, then INPUT, f
     const probe = family.pingCommand(target);
 
     it('TEMOIN : with no rule the probe is answered and every rule below is what removes the answer', async () => {
-      const host = machine();
+      const host = await machine();
       expect(await pingOnSimulatedClock(host, probe)).toContain(`64 bytes from ${target}: icmp_seq=1`);
     });
 
     it('a DROP on lo in OUTPUT refuses the send : nothing printed, one packet counted, INPUT never reached', async () => {
-      const host = machine();
+      const host = await machine();
       await sudo(host, `${family.tool} -A OUTPUT -o lo -j DROP`);
       await sudo(host, `${family.tool} -A INPUT -j ACCEPT`);
       const out = await pingOnSimulatedClock(host, probe);
@@ -129,7 +139,7 @@ describe.each(FAMILIES)('$name : a ping to oneself crosses OUTPUT, then INPUT, f
     });
 
     it('a DROP on lo in INPUT loses the request after it left : one packet counted in each chain', async () => {
-      const host = machine();
+      const host = await machine();
       await sudo(host, `${family.tool} -A OUTPUT -o lo -j ACCEPT`);
       await sudo(host, `${family.tool} -A INPUT -i lo -j DROP`);
       const out = await pingOnSimulatedClock(host, probe);
@@ -140,7 +150,7 @@ describe.each(FAMILIES)('$name : a ping to oneself crosses OUTPUT, then INPUT, f
     });
 
     it.each(['echo-request', 'echo-reply'])('a DROP on the %s type in INPUT is enough to lose the probe', async (type) => {
-      const host = machine();
+      const host = await machine();
       await sudo(host, `${family.tool} -A INPUT -p ${family.icmp} ${family.typeOption} ${type} -j DROP`);
       const out = await pingOnSimulatedClock(host, probe);
       expect(out).not.toContain('bytes from');
@@ -148,7 +158,7 @@ describe.each(FAMILIES)('$name : a ping to oneself crosses OUTPUT, then INPUT, f
     });
 
     it('a DROP on echo-reply in OUTPUT lets the request in and loses the answer that the kernel builds', async () => {
-      const host = machine();
+      const host = await machine();
       await sudo(host, `${family.tool} -A INPUT -p ${family.icmp} ${family.typeOption} echo-request -j ACCEPT`);
       await sudo(host, `${family.tool} -A OUTPUT -p ${family.icmp} ${family.typeOption} echo-reply -j DROP`);
       const out = await pingOnSimulatedClock(host, probe);
@@ -160,7 +170,7 @@ describe.each(FAMILIES)('$name : a ping to oneself crosses OUTPUT, then INPUT, f
     });
 
     it('TEMOIN : a rule on another message type changes nothing, and the rule removed gives the answer back', async () => {
-      const host = machine();
+      const host = await machine();
       await sudo(host, `${family.tool} -A INPUT -p ${family.icmp} ${family.typeOption} destination-unreachable -j DROP`);
       expect(await pingOnSimulatedClock(host, probe)).toContain(`64 bytes from ${target}: icmp_seq=1`);
       await sudo(host, `${family.tool} -A INPUT -j DROP`);
@@ -170,7 +180,7 @@ describe.each(FAMILIES)('$name : a ping to oneself crosses OUTPUT, then INPUT, f
     });
 
     it('a REJECT of the request in OUTPUT hands the socket the error, then the send fails', async () => {
-      const host = machine();
+      const host = await machine();
       await sudo(host, `${family.tool} -A OUTPUT -o lo -p ${family.icmp} ${family.typeOption} echo-request -j REJECT`);
       const lines = (await pingOnSimulatedClock(host, probe)).split('\n');
       expect(lines).toContain(`${family.errorFrom(target)} icmp_seq=1 ${family.unreachable}`);
@@ -179,7 +189,7 @@ describe.each(FAMILIES)('$name : a ping to oneself crosses OUTPUT, then INPUT, f
     });
 
     it('a REJECT of the request in INPUT answers the sender through lo, and the send itself succeeded', async () => {
-      const host = machine();
+      const host = await machine();
       await sudo(host, `${family.tool} -A INPUT -i lo -p ${family.icmp} ${family.typeOption} echo-request -j REJECT`);
       const out = await pingOnSimulatedClock(host, probe);
       expect(out.split('\n')).toContain(`${family.errorFrom(target)} icmp_seq=1 ${family.unreachable}`);
@@ -188,7 +198,7 @@ describe.each(FAMILIES)('$name : a ping to oneself crosses OUTPUT, then INPUT, f
     });
 
     it('a REJECT that also catches the error it generates is answered by nothing : no error about an error', async () => {
-      const host = machine();
+      const host = await machine();
       await sudo(host, `${family.tool} -A INPUT -i lo -j REJECT`);
       const out = await pingOnSimulatedClock(host, probe);
       expect(out).not.toContain('From ');
@@ -204,7 +214,7 @@ describe('every packet that crosses lo is counted once out and once in, in IP by
   }
 
   it('IPv4 : three probes are six packets of 84 bytes each way', async () => {
-    const host = machine();
+    const host = await machine();
     await pingOnSimulatedClock(host, 'ping -c 3 127.0.0.1');
     expect(await loRow(host)).toMatch(/^\s*lo:\s+504\s+6\s+0\s+0\s+0\s+0\s+0\s+0\s+504\s+6\s+/);
     const link = await host.executeCommand('ip -s link show lo');
@@ -213,34 +223,34 @@ describe('every packet that crosses lo is counted once out and once in, in IP by
   });
 
   it('IPv6 : two probes are four packets of 104 bytes each way', async () => {
-    const host = machine();
+    const host = await machine();
     await pingOnSimulatedClock(host, 'ping -6 -c 2 ::1');
     expect(await loRow(host)).toMatch(/^\s*lo:\s+416\s+4\s+0\s+0\s+0\s+0\s+0\s+0\s+416\s+4\s+/);
   });
 
   it('a request that OUTPUT refuses is not counted : nothing left', async () => {
-    const host = machine();
+    const host = await machine();
     await sudo(host, 'iptables -A OUTPUT -o lo -j DROP');
     await pingOnSimulatedClock(host, 'ping -c 2 127.0.0.1');
     expect(await loRow(host)).toMatch(/^\s*lo:\s+0\s+0\s+0\s+0\s+0\s+0\s+0\s+0\s+0\s+0\s+/);
   });
 
   it('a request that INPUT drops was carried by lo first : counted out and in', async () => {
-    const host = machine();
+    const host = await machine();
     await sudo(host, 'iptables -A INPUT -i lo -j DROP');
     await pingOnSimulatedClock(host, 'ping -c 2 127.0.0.1');
     expect(await loRow(host)).toMatch(/^\s*lo:\s+168\s+2\s+0\s+0\s+0\s+0\s+0\s+0\s+168\s+2\s+/);
   });
 
   it('the source given with -I is the source of the request on lo', async () => {
-    const host = machine();
+    const host = await machine();
     await sudo(host, 'iptables -A OUTPUT -o lo -s 10.0.0.1 -d 127.0.0.1 -p icmp -j ACCEPT');
     await pingOnSimulatedClock(host, 'ping -I 10.0.0.1 -c 2 127.0.0.1');
     expect(counters(chainLine(await sudo(host, 'iptables -L OUTPUT -v -n'), 'ACCEPT'))[0]).toBe(2);
   });
 
   it('TEMOIN : eth0 carries none of it', async () => {
-    const host = machine();
+    const host = await machine();
     const before = (await host.executeCommand('cat /proc/net/dev')).split('\n').find((line) => line.trim().startsWith('eth0:'));
     await pingOnSimulatedClock(host, 'ping -c 2 10.0.0.1');
     const after = (await host.executeCommand('cat /proc/net/dev')).split('\n').find((line) => line.trim().startsWith('eth0:'));
@@ -260,14 +270,14 @@ describe('the size rule lives in the engine : 65535 bytes of IP at most, and the
     ['ping -6 -c 1 -M do -s 65488 ::1', '65496 bytes from ::1: icmp_seq=1'],
     ['ping -6 -c 1 -M do -s 65489 ::1', 'ping: local error: message too long, mtu: 65536'],
   ])('%s', async (command, line) => {
-    const host = machine();
+    const host = await machine();
     const out = await pingOnSimulatedClock(host, command);
     expect(out.split('\n').some((candidate) => candidate.startsWith(line))).toBe(true);
     if (line.startsWith('ping:')) expect(out).toContain('1 packets transmitted, 0 received, +1 errors, 100% packet loss');
   });
 
   it('a smaller MTU on lo is the limit for a packet that may not be fragmented, and no limit otherwise', async () => {
-    const host = machine();
+    const host = await machine();
     await sudo(host, 'ip link set lo mtu 1500');
     expect(await pingOnSimulatedClock(host, 'ping -c 1 -M do -s 1473 127.0.0.1')).toContain('ping: local error: message too long, mtu=1500');
     expect(await pingOnSimulatedClock(host, 'ping -c 1 -M do -s 1472 127.0.0.1')).toContain('1480 bytes from 127.0.0.1: icmp_seq=1');
@@ -275,7 +285,7 @@ describe('the size rule lives in the engine : 65535 bytes of IP at most, and the
   });
 
   it('TEMOIN : the remote send obeys the same function : a probe over 65535 bytes is refused whatever the route, the MTU reported is the route\'s', async () => {
-    const { host } = machineWithPeer();
+    const { host } = await machineWithPeer();
     expect(await pingOnSimulatedClock(host, 'ping -c 1 -W 1 -s 65508 10.0.0.2')).toContain('ping: local error: message too long, mtu=1500');
     expect(await pingOnSimulatedClock(host, 'ping -c 1 -W 1 -M do -s 1473 10.0.0.2')).toContain('ping: local error: message too long, mtu=1500');
     expect(await pingOnSimulatedClock(host, 'ping -c 1 -W 1 -M do -s 1472 10.0.0.2')).toContain('1480 bytes from 10.0.0.2: icmp_seq=1');
@@ -291,7 +301,7 @@ describe('the size rule is decided by the route : before anything is asked of th
     ['IPv4', 'ping -c 1 -W 1 -M do -s 1473 10.0.0.77', 'ping -c 1 -W 1 10.0.0.77', 'ping: local error: message too long, mtu=1500', 'Destination Host Unreachable'],
     ['IPv6', 'ping -6 -c 1 -W 1 -M do -s 1453 2001:db8::77', 'ping -6 -c 1 -W 1 2001:db8::77', 'ping: local error: message too long, mtu: 1500', 'Address unreachable'],
   ])('%s : a probe that is too big is refused at once and sends nothing, where a small probe to the same address asks and finds nobody', async (_family, big, small, refused, unreachable) => {
-    const { host } = machineWithPeer();
+    const { host } = await machineWithPeer();
     const frames = framesSentOn(host, 'eth0');
     const refusal = await timedOnSimulatedClock(host, big);
     expect(refusal.output).toContain(refused);
@@ -327,7 +337,7 @@ describe('UDP to oneself crosses the same two chains', () => {
     ['IPv4', 'iptables', (host: LinuxPC) => host.sendUdpDatagram(new IPAddress('127.0.0.1'), PORT, 4000, 'x', 1)],
     ['IPv6', 'ip6tables', (host: LinuxPC) => host.sendUdpDatagram6(new IPv6Address('::1'), PORT, 4000, 'x', 1)],
   ] as const)('%s : TEMOIN, then OUTPUT refuses the send, then INPUT loses it', async (_name, tool, send) => {
-    const host = machine();
+    const host = await machine();
     listener(host);
     expect(send(host)).toBe(true);
     expect(await received(host, tool)).toBe(1);
@@ -345,14 +355,14 @@ describe('UDP to oneself crosses the same two chains', () => {
   });
 
   it('a REJECT in OUTPUT refuses the send like a DROP does', async () => {
-    const host = machine();
+    const host = await machine();
     listener(host);
     await sudo(host, `iptables -A OUTPUT -o lo -p udp --dport ${PORT} -j REJECT`);
     expect(host.sendUdpDatagram(new IPAddress('127.0.0.1'), PORT, 4000, 'x', 1)).toBe(false);
   });
 
   it('a datagram to a port nobody listens on is answered by a port unreachable that comes back through INPUT on lo', async () => {
-    const host = machine();
+    const host = await machine();
     await sudo(host, 'iptables -A INPUT -i lo -p icmp --icmp-type destination-unreachable -j ACCEPT');
     expect(host.sendUdpDatagram(new IPAddress('127.0.0.1'), PORT, 4000, 'x', 1)).toBe(true);
     expect(counters(chainLine(await sudo(host, 'iptables -L INPUT -v -n'), 'ACCEPT'))[0]).toBe(1);
@@ -361,7 +371,7 @@ describe('UDP to oneself crosses the same two chains', () => {
 
 describe('the round trip and the interval of the probes do not depend on where the probe goes', () => {
   it('TEMOIN : a probe to a neighbour is timed on the wire, and only a probe to oneself is floored at 0.01 ms', async () => {
-    const { host } = machineWithPeer();
+    const { host } = await machineWithPeer();
     const remote = Number(/time=([\d.]+) ms/.exec(await pingOnSimulatedClock(host, 'ping -c 1 -W 1 10.0.0.2'))?.[1]);
     const local = Number(/time=([\d.]+) ms/.exec(await pingOnSimulatedClock(host, 'ping -c 1 -W 1 127.0.0.1'))?.[1]);
     const local6 = Number(/time=([\d.]+) ms/.exec(await pingOnSimulatedClock(host, 'ping -6 -c 1 -W 1 ::1'))?.[1]);
@@ -375,7 +385,7 @@ describe('the round trip and the interval of the probes do not depend on where t
     ['IPv4', 'iptables', 'ping -c 2 -W 3 127.0.0.1'],
     ['IPv6', 'ip6tables', 'ping -6 -c 2 -W 3 ::1'],
   ])('%s : a send that OUTPUT refuses does not wait for a reply that cannot come', async (_name, tool, command) => {
-    const host = machine();
+    const host = await machine();
     await sudo(host, `${tool} -A OUTPUT -o lo -j DROP`);
     expect(await pingOnSimulatedClock(host, command)).toContain('time 1000ms');
   });
@@ -385,13 +395,13 @@ describe('the round trip and the interval of the probes do not depend on where t
     ['an error reply, with a longer interval', 'iptables -A INPUT -p icmp -j REJECT', 'ping -c 3 -i 2 -W 1 10.0.0.2', 'time 4000ms'],
     ['silence', 'iptables -A INPUT -p icmp -j DROP', 'ping -c 2 -W 1 10.0.0.2', 'time 1000ms'],
   ])('after %s the next probe leaves one interval later and the last probe is not followed by a pause', async (_name, rule, command, elapsed) => {
-    const { host, peer } = machineWithPeer();
+    const { host, peer } = await machineWithPeer();
     await sudo(peer, rule);
     expect(await pingOnSimulatedClock(host, command)).toContain(elapsed);
   });
 
   it('the command ends with the last error reply : the pause that follows an error reply is only between two probes', async () => {
-    const { host, peer } = machineWithPeer();
+    const { host, peer } = await machineWithPeer();
     await sudo(peer, 'iptables -A INPUT -p icmp -j REJECT');
     const { elapsedMs } = await timedOnSimulatedClock(host, 'ping -c 3 -i 2 -W 1 10.0.0.2');
     expect(elapsedMs).toBeGreaterThanOrEqual(4000);
@@ -413,7 +423,7 @@ describe('the datagram counters of the IP layer see each leg once', () => {
     [4, 'ping -c 3 127.0.0.1', 6],
     [6, 'ping -6 -c 2 ::1', 4],
   ] as const)('IPv%i : %s moves received, delivered and requested by the same number', async (family, command, legs) => {
-    const host = machine();
+    const host = await machine();
     const names = ['InReceives', 'InDelivers', 'OutRequests'];
     const before = await Promise.all(names.map((name) => field(host, family, name)));
     await pingOnSimulatedClock(host, command);
