@@ -115,7 +115,7 @@ export class LinuxAuditLog {
    */
   record(type: string, fields: Record<string, string | number> = {}): LinuxAuditRecord {
     if (!this.admission(type)) return new LinuxAuditRecord(type, 0, fields, this.nowMs());
-    const entry = new LinuxAuditRecord(type, ++this.serialCounter, fields);
+    const entry = new LinuxAuditRecord(type, ++this.serialCounter, fields, this.nowMs());
     this.records.push(entry);
     this.deliver(entry);
     return entry;
