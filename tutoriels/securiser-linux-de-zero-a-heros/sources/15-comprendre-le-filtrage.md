@@ -22,7 +22,7 @@ Nous avons croisé la commande `ss` au chapitre 4. Demandons-lui cette fois la l
 
 Lisons ce tableau ligne par ligne. La colonne `Local Address:Port` est la plus importante : elle dit **sur quelle adresse** et **sur quel port** le programme attend.
 
-- `chronyd` écoute en UDP sur `0.0.0.0:123` : c'est le serveur de temps, ouvert sur toutes les adresses de la machine. Il écoute aussi sur `127.0.0.1:323`, mais seulement sur l'adresse de **bouclage** (*loopback*), celle qui ne sort jamais de la machine : c'est le canal par lequel la commande `chronyc` lui parle.
+- `chronyd`, qui tient l'horloge, écoute en UDP sur `127.0.0.1:323`, l'adresse de **bouclage** (*loopback*), celle qui ne sort jamais de la machine : c'est le canal par lequel la commande `chronyc` lui parle. Il **demande** l'heure à d'autres serveurs, il ne la donne à personne : aucun port 123 ouvert, donc rien à protéger.
 - `systemd-resolve` écoute sur `127.0.0.53:53`, encore une adresse de bouclage : c'est le petit résolveur DNS local de la machine, invisible depuis le réseau.
 - `vsftpd` écoute en TCP sur `0.0.0.0:21` : un serveur **FTP**, le vieux protocole de transfert de fichiers.
 - `nginx` écoute en TCP sur `0.0.0.0:80` : le serveur Web, qui affiche le portail de la clinique.
@@ -64,7 +64,9 @@ UDP est plus capricieux. Comme il n'y a pas de connexion, un service UDP qui re�
 
 {{step:ch15-scan-udp}}
 
-Les ports 53 et 161 sont `closed` : le noyau a répondu par un message ICMP *port unreachable*, l'équivalent UDP du RST. Le port 123 est `open|filtered` : `nmap` n'a reçu aucune réponse, et ne peut pas savoir si `chronyd` a ignoré sa requête ou si un pare-feu l'a jetée. Retenez cette ambiguïté : elle explique pourquoi les scans UDP sont si lents et si peu fiables, et pourquoi on n'oublie jamais UDP en écrivant ses règles.
+Les trois ports sont `closed` : le noyau a répondu à chaque fois par un message ICMP *port unreachable*, l'équivalent UDP du RST. Le port 53 est pourtant utilisé par `systemd-resolve`, mais sur l'adresse de bouclage : vu du réseau, il n'existe pas.
+
+Et si un programme avait écouté sans répondre, ou si un pare-feu avait jeté la question ? `nmap` aurait écrit `open|filtered`, « ouvert **ou** filtré » : le silence ne permet pas de trancher. Retenez cette ambiguïté : elle explique pourquoi les scans UDP sont si lents et si peu fiables, et pourquoi on n'oublie jamais UDP en écrivant ses règles.
 
 ::: warning
 Ne scannez **jamais** une machine qui ne vous appartient pas, ou pour laquelle vous n'avez pas une autorisation écrite. En France, l'article 323-1 du Code pénal que nous avons affiché dans notre bannière au chapitre 12 s'applique aussi à celui qui frappe aux portes. Dans notre laboratoire, toutes les machines sont à nous : profitons-en.
