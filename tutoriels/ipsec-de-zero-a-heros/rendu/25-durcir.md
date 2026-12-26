@@ -28,7 +28,7 @@ On en profite pour changer sa clé. `Meule-Bise-1187` est jolie, elle se dicte a
 
 ```console
 root@gw-brezac:~# openssl rand -base64 24
-kXJNj1+bi/2W7XnHZnO7K8p7yWElaZmK
+tAVI35KUtz4iF1Mq09l3olf77DFRhj7Y
 ```
 
 Vingt-quatre octets de hasard, écrits en trente-deux caractères. Elle n'est dans aucun dictionnaire, et elle ne ressemble à rien. Votre tirage sera évidemment différent du mien.
@@ -53,7 +53,7 @@ R-KERMARIC(config-ikev2-policy)#exit
 R-KERMARIC(config)#crypto ikev2 keyring CLES
 R-KERMARIC(config-ikev2-keyring)#peer ANCELIN
 R-KERMARIC(config-ikev2-keyring-peer)#address 203.0.113.14
-R-KERMARIC(config-ikev2-keyring-peer)#pre-shared-key kXJNj1+bi/2W7XnHZnO7K8p7yWElaZmK
+R-KERMARIC(config-ikev2-keyring-peer)#pre-shared-key tAVI35KUtz4iF1Mq09l3olf77DFRhj7Y
 R-KERMARIC(config-ikev2-keyring-peer)#exit
 R-KERMARIC(config-ikev2-keyring)#exit
 R-KERMARIC(config)#crypto ikev2 profile PROFIL-ANCELIN
@@ -68,7 +68,7 @@ R-KERMARIC(config)#crypto map MOULINS 10 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#set ikev2-profile PROFIL-ANCELIN
 R-KERMARIC(config-crypto-map)#set pfs group19
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 15:21:36.019: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:21:35.919: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Trois lignes méritent un arrêt. `group 19` et `set pfs group19` : tant qu'à changer, on prend une courbe elliptique partout. `lifetime 28800` : huit heures, au lieu des vingt-quatre par défaut. Et `dpd 10 3 periodic`, cette fois **dans** le profil : la détection du correspondant mort, promise au chapitre 10.
@@ -84,7 +84,7 @@ Enter system view, return user view with return command.
 [R-ANCELIN-ike-peer-KERMARIC]version 2
 [R-ANCELIN-ike-peer-KERMARIC]undo version 1
 [R-ANCELIN-ike-peer-KERMARIC]ike-proposal 20
-[R-ANCELIN-ike-peer-KERMARIC]pre-shared-key cipher kXJNj1+bi/2W7XnHZnO7K8p7yWElaZmK
+[R-ANCELIN-ike-peer-KERMARIC]pre-shared-key cipher tAVI35KUtz4iF1Mq09l3olf77DFRhj7Y
 [R-ANCELIN-ike-peer-KERMARIC]quit
 [R-ANCELIN]ipsec policy MOULINS 10 isakmp
 [R-ANCELIN-ipsec-policy-MOULINS-10]pfs dh-group19
@@ -104,11 +104,11 @@ L'ordre compte : `version 2` d'abord, `undo version 1` ensuite. Un correspondant
 
 ```ios
 R-KERMARIC#clear crypto session
-*Dec 28 15:22:16.019: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
+*Dec 28 15:22:15.919: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
 ```
 
 ```powershell
-PS C:\Users\User> ping -n 2 10.30.0.10
+PS C:\Users\Administrator> ping -n 2 10.30.0.10
 Pinging 10.30.0.10 with 32 bytes of data:
 Reply from 10.30.0.10: bytes=32 time<1ms TTL=62
 Reply from 10.30.0.10: bytes=32 time<1ms TTL=62
@@ -167,7 +167,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#no crypto isakmp key Meule-Bise-1187 address 203.0.113.14
 R-KERMARIC(config)#no crypto isakmp policy 10
 R-KERMARIC(config)#end
-*Dec 28 15:23:38.120: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:23:38.020: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Plus de clé, plus de politique. Vérifions que le placard est vide :
@@ -203,7 +203,7 @@ R-KERMARIC#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#no crypto isakmp default policy
 R-KERMARIC(config)#end
-*Dec 28 15:24:18.120: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:24:18.020: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#show crypto isakmp policy
 Global IKE policy
 R-KERMARIC#write memory
@@ -272,9 +272,9 @@ R-KERMARIC(config-if)#ip access-group PORTE-INTERNET in
 R-KERMARIC(config-if)#exit
 R-KERMARIC(config)#no ip access-list extended FILTRE-INTERNET
 R-KERMARIC(config)#end
-*Dec 28 15:24:58.120: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:24:58.020: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 15:24:58.120: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.14:500       Id: 203.0.113.14
+*Dec 28 15:24:58.020: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.14:500       Id: 203.0.113.14
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -285,7 +285,7 @@ Lisez-la comme un videur lit sa feuille. Les **passerelles**, nommément, pour U
 Une astuce de méthode : la nouvelle liste porte un **nouveau nom**. On l'écrit tranquillement, puis on bascule l'interface en une seule ligne, et l'on jette l'ancienne après. L'interface n'est jamais restée sans gardien, et le retour en arrière aurait tenu en une ligne aussi.
 
 ```powershell
-PS C:\Users\User> ping -n 1 10.30.0.10
+PS C:\Users\Administrator> ping -n 1 10.30.0.10
 Pinging 10.30.0.10 with 32 bytes of data:
 Reply from 10.30.0.10: bytes=32 time<1ms TTL=62
 
@@ -293,7 +293,7 @@ Ping statistics for 10.30.0.10:
     Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),
 Approximate round trip times in milli-seconds:
     Minimum = 0ms, Maximum = 0ms, Average = 0ms
-PS C:\Users\User> ping -n 1 10.10.0.20
+PS C:\Users\Administrator> ping -n 1 10.10.0.20
 Pinging 10.10.0.20 with 32 bytes of data:
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=62
 
@@ -301,7 +301,7 @@ Ping statistics for 10.10.0.20:
     Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),
 Approximate round trip times in milli-seconds:
     Minimum = 0ms, Maximum = 0ms, Average = 0ms
-PS C:\Users\User> ping -n 1 203.0.113.22
+PS C:\Users\Administrator> ping -n 1 203.0.113.22
 Pinging 203.0.113.22 with 32 bytes of data:
 Reply from 203.0.113.22: bytes=32 time<1ms TTL=61
 
@@ -339,10 +339,10 @@ Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
 R-KERMARIC#show ip access-lists PORTE-INTERNET
 Extended IP access list PORTE-INTERNET
     remark Les passerelles des moulins, et elles seules
-    10 permit udp host 203.0.113.2 host 203.0.113.10 eq 500 (2 matches)
-    20 permit udp host 203.0.113.14 host 203.0.113.10 eq 500 (8 matches)
-    30 permit udp host 203.0.113.2 host 203.0.113.10 eq 4500
-    40 permit udp host 203.0.113.14 host 203.0.113.10 eq 4500
+    10 permit udp host 203.0.113.2 host 203.0.113.10 eq isakmp (2 matches)
+    20 permit udp host 203.0.113.14 host 203.0.113.10 eq isakmp (8 matches)
+    30 permit udp host 203.0.113.2 host 203.0.113.10 eq non500-isakmp
+    40 permit udp host 203.0.113.14 host 203.0.113.10 eq non500-isakmp
     50 permit esp host 203.0.113.2 host 203.0.113.10 (1 match)
     60 permit esp host 203.0.113.14 host 203.0.113.10 (1 match)
     remark Ce que le reseau doit pouvoir nous dire
@@ -464,7 +464,7 @@ R-KERMARIC(config-line)#transport input ssh
 R-KERMARIC(config-line)#access-class GESTION in
 R-KERMARIC(config-line)#exec-timeout 5 0
 R-KERMARIC(config-line)#end
-*Dec 28 15:27:44.621: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:27:44.321: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -598,7 +598,7 @@ Une clé vieillit. Des gens l'ont vue, certains sont partis. Il faut donc la **r
 
 ```console
 root@gw-brezac:~# openssl rand -base64 24
-irmgT9opeN9xGq9GzDIAXR6DeYe+IshH
+y643DgzYOFSkR87VZC434TuGg4iv3S//
 ```
 
 D'abord à Ancelin, et à Ancelin seulement :
@@ -607,7 +607,7 @@ D'abord à Ancelin, et à Ancelin seulement :
 <R-ANCELIN>system-view
 Enter system view, return user view with return command.
 [R-ANCELIN]ike peer TREVAL
-[R-ANCELIN-ike-peer-TREVAL]pre-shared-key cipher irmgT9opeN9xGq9GzDIAXR6DeYe+IshH
+[R-ANCELIN-ike-peer-TREVAL]pre-shared-key cipher y643DgzYOFSkR87VZC434TuGg4iv3S//
 [R-ANCELIN-ike-peer-TREVAL]quit
 [R-ANCELIN]quit
 <R-ANCELIN>save
@@ -635,7 +635,7 @@ Pas du tout. La clé pré-partagée ne chiffre **rien**. Elle ne sert qu'à se r
 ```fortios
 FGT-TREVAL # config vpn ipsec phase1-interface
 FGT-TREVAL (phase1-interface) # edit "VPN-ANCELIN"
-FGT-TREVAL (VPN-ANCELIN) # set psksecret "irmgT9opeN9xGq9GzDIAXR6DeYe+IshH"
+FGT-TREVAL (VPN-ANCELIN) # set psksecret "y643DgzYOFSkR87VZC434TuGg4iv3S//"
 FGT-TREVAL (VPN-ANCELIN) # next
 FGT-TREVAL (phase1-interface) # end
 FGT-TREVAL # diagnose vpn ike gateway clear name VPN-ANCELIN
