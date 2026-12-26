@@ -8,7 +8,7 @@ Laboratoire de départ : `labs/26-fin-de-la-partie-6.json`.
 
 ## Un domaine pour le cabinet
 
-Lundi, 8 h 30. Marie a oublié le mot de passe de son poste. Vous le changez. À 8 h 35, elle rappelle : son poste s'ouvre, mais plus le partage `Compta`. Bien sûr : vous aviez changé le mot de passe **du poste**, et le serveur, lui, a toujours l'ancien. Il y a deux Marie, une sur chaque machine, qui n'ont en commun que le prénom.
+8 h 30. Marie a oublié le mot de passe de son poste. Vous le changez. À 8 h 35, elle rappelle : son poste s'ouvre, mais le partage `Compta` refuse ce nouveau mot de passe. Bien sûr : vous aviez changé celui **du poste**, et le serveur, lui, n'en sait rien. Pour les machines, il y a deux Marie, une sur chacune, qui n'ont rien en commun.
 
 Avec trois machines, on en rit. Avec trente, on démissionne.
 
@@ -186,6 +186,7 @@ Quatorze ports, et un pare-feu qui laisse tout entrer. Une partie de ces ports e
 | 445 | SMB : les stratégies s'y téléchargent | toutes |
 | 464 | changement de mot de passe | toutes |
 | 3268, 3269 | catalogue global, l'annuaire de la forêt | toutes |
+| 139 | SMB par NetBIOS, l'ancêtre du chapitre 15 | personne |
 | 593 | RPC à travers HTTP, un héritage | personne au cabinet |
 | 9389 | le service qui répond aux commandes `Get-ADUser`, `New-ADUser`… lancées à distance | personne : nous les tapons sur le contrôleur lui-même |
 | 22, 5985 | SSH et WinRM | personne : on administre ce serveur devant sa console |
