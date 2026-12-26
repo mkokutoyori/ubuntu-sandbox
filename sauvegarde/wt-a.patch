@@ -2016,6 +2016,111 @@ index 000000000..ca492fa9f
 +    expect(await client.executeCommand('nbtstat -n')).toMatch(/PC-COMPTA\s+<00>\s+UNIQUE/);
 +  });
 +});
+diff --git a/src/__tests__/unit/network-v2/probe-windows-object-types-time-zone-privilege-and-null-caller.test.ts b/src/__tests__/unit/network-v2/probe-windows-object-types-time-zone-privilege-and-null-caller.test.ts
+new file mode 100644
+index 000000000..da106c6cd
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-windows-object-types-time-zone-privilege-and-null-caller.test.ts
+@@ -0,0 +1,99 @@
++/*
++ * 1. A record a cmdlet returns is no hashtable: `-is [hashtable]` was true
++ *    for each, and GetType and Get-Member each had their own table of names.
++ *    One function names the type (ObjectType.ts); processes, files, local
++ *    accounts and events carry the name of their .NET class.
++ * 2. Set-TimeZone asks for SeTimeZonePrivilege and refuses with the texts of
++ *    TimeZoneCommands.cs / TimeZoneResources.resx (PowerShell v7.6.0) and
++ *    Strings.resx (.NET 10): the position is -Name, a pattern.
++ * 3. A logon that NTLM or Kerberos authenticates from the network has no
++ *    calling process: its subject is the null SID; the account of a 4625 is
++ *    the null SID too (Microsoft Learn, events 4624 and 4625).
++ * 4. C:\Windows\security, where secedit keeps its database, exists.
++ *
++ * DISCRIMINATION: read against 615356303, not run on it. Witness, true on
++ * both sides: "a hashtable is a hashtable".
++ */
++import { describe, it, expect, beforeEach } from 'vitest';
++import { WindowsServer } from '@/network/devices/WindowsServer';
++import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
++import { WindowsSecurityAudit } from '@/network/devices/windows/WindowsSecurityAudit';
++import { NTLM_NETWORK_LOGON } from '@/network/devices/windows/events';
++import { resetCounters } from '@/network/core/types';
++
++beforeEach(() => { resetCounters(); });
++
++async function run(account: string, ...lines: string[]): Promise<string> {
++  const server = new WindowsServer('windows-server', 'SRV');
++  server.setCurrentUser('Administrator');
++  await server.executeCommand('net user paul Trois-cafes-sans-sucre! /add');
++  server.setCurrentUser(account);
++  const { subShell } = PowerShellSubShell.create(server);
++  let last = '';
++  for (const line of lines) last = (await subShell.processLine(line)).output.join('\n').trim();
++  return last;
++}
++const admin = (...lines: string[]): Promise<string> => run('Administrator', ...lines);
++
++describe('the type of what a cmdlet returns', () => {
++  it('a hashtable is a hashtable', async () => {
++    expect(await admin('@{A=1} -is [hashtable]')).toBe('True');
++    expect(await admin('(@{A=1}).GetType().FullName')).toBe('System.Collections.Hashtable');
++  });
++
++  it('a record is not', async () => {
++    expect(await admin('(Get-LocalUser Guest) -is [hashtable]')).toBe('False');
++    expect(await admin('([pscustomobject]@{A=1}) -is [hashtable]')).toBe('False');
++    expect(await admin('([ordered]@{A=1}) -is [hashtable]')).toBe('False');
++  });
++
++  it('GetType and Get-Member name the same class', async () => {
++    for (const [expression, type] of [
++      ['Get-LocalUser Guest', 'Microsoft.PowerShell.Commands.LocalUser'],
++      ['Get-LocalGroup Users', 'Microsoft.PowerShell.Commands.LocalGroup'],
++      ['Get-Process -Id 4', 'System.Diagnostics.Process'],
++      ['Get-Item C:\\Windows', 'System.IO.DirectoryInfo'],
++      ['Get-Item C:\\Windows\\System32\\cmd.exe', 'System.IO.FileInfo'],
++      ['[timespan]::FromSeconds(3)', 'System.TimeSpan'],
++    ]) {
++      expect(await admin(`(${expression}).GetType().FullName`)).toBe(type);
++      expect(await admin(`${expression} | Get-Member`)).toContain(`TypeName: ${type}`);
++    }
++  });
++});
++
++describe('Set-TimeZone', () => {
++  it('takes a pattern at its position and refuses what it does not find', async () => {
++    expect(await admin('Set-TimeZone Tokyo*', '(Get-TimeZone).Id')).toBe('Tokyo Standard Time');
++    expect(await admin('Set-TimeZone Mars')).toBe("Set-TimeZone: The time zone name 'Mars' was not found on the local computer.");
++    expect(await admin('Set-TimeZone -Id Mars')).toBe("Set-TimeZone: The time zone ID 'Mars' was not found on the local computer.");
++    expect(await admin('Set-TimeZone *Europe*')).toBe("Set-TimeZone: Cannot set the local time zone because the name '*Europe*' resolves to multiple entries.");
++  });
++
++  it('is refused to an account without SeTimeZonePrivilege', async () => {
++    expect(await run('paul', 'Set-TimeZone -Id "Tokyo Standard Time"')).toBe('Set-TimeZone: A required privilege is not held by the client.');
++    expect(await run('paul', 'Set-TimeZone -Id "Tokyo Standard Time"', '(Get-TimeZone).Id')).not.toBe('Tokyo Standard Time');
++  });
++});
++
++describe('the subject of a network logon', () => {
++  function recorded(write: (audit: WindowsSecurityAudit) => void): Record<string, string> {
++    const seen: Record<string, string>[] = [];
++    write(new WindowsSecurityAudit({ writeEventLog: (...event: unknown[]) => { seen.push(event.find((part) => typeof part === 'object' && part !== null && 'SubjectUserSid' in part) as Record<string, string>); } } as never));
++    return seen[0];
++  }
++
++  it('NTLM over the network: null caller, and null account when it failed', () => {
++    const failed = recorded((audit) => audit.logonFailure('sophie', 3, 'bad-password', NTLM_NETWORK_LOGON));
++    expect(failed).toMatchObject({ SubjectUserSid: 'S-1-0-0', SubjectUserName: '-', SubjectLogonId: '0x0', TargetUserSid: 'S-1-0-0', TargetUserName: 'sophie' });
++    expect(recorded((audit) => audit.logonSuccess('sophie', 3, undefined, NTLM_NETWORK_LOGON))).toMatchObject({ SubjectUserSid: 'S-1-0-0' });
++  });
++
++  it('a local logon keeps SYSTEM', () => {
++    expect(recorded((audit) => audit.logonFailure('sophie', 2, 'bad-password'))).toMatchObject({ SubjectUserSid: 'S-1-5-18' });
++  });
++});
++
++it('the folder of the security databases exists', async () => {
++  expect(await admin('Test-Path C:\\Windows\\security\\database')).toBe('True');
++});
 diff --git a/src/__tests__/unit/network-v2/probe-windows-ping-refused-by-an-outbound-rule.test.ts b/src/__tests__/unit/network-v2/probe-windows-ping-refused-by-an-outbound-rule.test.ts
 new file mode 100644
 index 000000000..2867fe980
@@ -2859,7 +2964,7 @@ index 32b8af4c9..a73d200a3 100644
      mgr.daemonReload();
      if (desired === 'active') {
 diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
-index 8d1c79204..2603c9977 100644
+index 8d1c79204..f8759e6d1 100644
 --- a/src/network/devices/WindowsPC.ts
 +++ b/src/network/devices/WindowsPC.ts
 @@ -161,7 +161,7 @@ import { VpnPhonebook, type PhonebookScope } from './windows/vpnPhonebook';
@@ -3249,7 +3354,7 @@ index 8d1c79204..2603c9977 100644
        bootedAt: () => this.getLifecycle().bootedAt() ?? null,
        installedUpdates: () => installedUpdates(this.registry),
        startupCommands: () => startupCommands(this.registry),
-@@ -6747,27 +6826,55 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -6747,27 +6826,59 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    private netUserContext(): NetUserContext {
      return {
        hostname: this.hostname, userManager: this.userMgr, directoryStore: this.getDirectoryStore(), timezone: this.identity.timezone,
@@ -3289,6 +3394,10 @@ index 8d1c79204..2603c9977 100644
 +    return host?.pid ?? 0;
 +  }
 +
++  mayChangeTimezone(processName = POWERSHELL_HOST_APPLICATION): boolean {
++    return this.exercisePrivilege({ privilege: 'SeTimeZonePrivilege', server: 'Security', processName });
++  }
++
 +  changeSystemTime(epochMs: number, processName = POWERSHELL_HOST_APPLICATION): boolean {
 +    if (!this.exercisePrivilege({ privilege: 'SeSystemtimePrivilege', server: 'Security', processName })) return false;
 +    this.setSystemTime(epochMs, processName);
@@ -3310,7 +3419,7 @@ index 8d1c79204..2603c9977 100644
        },
      });
    }
-@@ -7171,7 +7278,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -7171,7 +7282,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    }
  
    private cmdClock(): WinSys.SystemClockControl {
@@ -3319,7 +3428,7 @@ index 8d1c79204..2603c9977 100644
    }
  
    private cmdDate(args: string[]): string {
-@@ -7203,10 +7310,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -7203,10 +7314,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    }
  
    private cmdNbtstat(args: string[]): string {
@@ -3339,7 +3448,7 @@ index 8d1c79204..2603c9977 100644
    }
  
    private cmdWmic(args: string[]): string {
-@@ -7738,6 +7850,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -7738,6 +7854,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
          site: store.siteForDc(this.getHostname()),
        }),
        clientSite: () => store.siteForIp(socket.remoteIp),
@@ -3347,7 +3456,7 @@ index 8d1c79204..2603c9977 100644
        attributeAccess: (subject, dn, attribute, access) => new LapsDirectory(store).accessResult(subject, dn, attribute, access),
      }).register(socket);
    }
-@@ -7979,7 +8092,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -7979,7 +8096,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    readonly power: WindowsPowerControl = new WindowsPowerControl({
      computer: () => this.hostname.toUpperCase(),
      user: () => `${this.getEnvVars().get('USERDOMAIN') ?? this.hostname.toUpperCase()}\\${this.userMgr.currentUser}`,
@@ -4594,8 +4703,22 @@ index f17088584..c473bbeb7 100644
    const getIndex = args.findIndex((a) => a.toLowerCase() === 'get');
    if (getIndex > 1) return aliasNotFound(alias);
    const asked = getIndex < 0 ? [] : parseWmicProperties(args.slice(getIndex + 1));
+diff --git a/src/network/devices/windows/WindowsFileSystem.ts b/src/network/devices/windows/WindowsFileSystem.ts
+index 2a24e7efb..213c93c17 100644
+--- a/src/network/devices/windows/WindowsFileSystem.ts
++++ b/src/network/devices/windows/WindowsFileSystem.ts
+@@ -306,6 +306,9 @@ export class WindowsFileSystem {
+       'C:\\Windows\\SysWOW64',
+       'C:\\Windows\\Temp',
+       'C:\\Windows\\Logs',
++      'C:\\Windows\\security',
++      'C:\\Windows\\security\\database',
++      'C:\\Windows\\security\\logs',
+     ];
+     for (const dir of dirs) {
+       this.mkdirp(dir);
 diff --git a/src/network/devices/windows/WindowsSecurityAudit.ts b/src/network/devices/windows/WindowsSecurityAudit.ts
-index baed678df..7a1cf5ee2 100644
+index baed678df..0db2a1eb1 100644
 --- a/src/network/devices/windows/WindowsSecurityAudit.ts
 +++ b/src/network/devices/windows/WindowsSecurityAudit.ts
 @@ -13,7 +13,7 @@
@@ -4607,7 +4730,47 @@ index baed678df..7a1cf5ee2 100644
  import type { AuditedRight } from './WindowsFileSystem';
  import { shippedImagePath } from './WinPrograms';
  import { START_TYPE_CODES, type ServiceStartType } from './WindowsServiceManager';
-@@ -525,13 +525,10 @@ export class WindowsSecurityAudit {
+@@ -196,6 +196,8 @@ export interface FileAccess {
+ 
+ const NO_TRANSACTION = '{00000000-0000-0000-0000-000000000000}';
+ const NULL_SUBJECT = { TargetUserSid: 'S-1-0-0', TargetUserName: '-', TargetDomainName: '-', TargetLogonId: '0x0' } as const;
++const NULL_CALLER: Record<string, string> = { SubjectUserSid: 'S-1-0-0', SubjectUserName: '-', SubjectDomainName: '-', SubjectLogonId: '0x0' };
++const NETWORK_LOGON_PROCESSES: ReadonlySet<string> = new Set(['NtLmSsp', 'Kerberos']);
+ const SHARE_READ = { AccessMask: '0x1', AccessList: '%%4416\n\t\t\t\t' } as const;
+ 
+ const hex = (value: number): string => `0x${value.toString(16)}`;
+@@ -336,6 +338,10 @@ export class WindowsSecurityAudit {
+     this.record(eventId, 'SuccessAudit', fields, message);
+   }
+ 
++  private callerFields(details: LogonDetails): Record<string, string> {
++    return NETWORK_LOGON_PROCESSES.has((details.logonProcess ?? '').trim()) ? NULL_CALLER : this.subjectFields('SYSTEM');
++  }
++
+   // ─── Logon / logoff ────────────────────────────────────────────────────
+ 
+   /**
+@@ -351,7 +357,7 @@ export class WindowsSecurityAudit {
+     this.identity.openSession(name, id);
+     const target = this.targetFields(name);
+     this.record(SECURITY_EVENT.LOGON_SUCCESS, 'SuccessAudit', {
+-      ...this.subjectFields('SYSTEM'),
++      ...this.callerFields(details),
+       TargetUserSid: target.TargetSid, TargetUserName: target.TargetUserName,
+       TargetDomainName: target.TargetDomainName, TargetLogonId: id,
+       LogonType: String(logonType),
+@@ -381,8 +387,8 @@ export class WindowsSecurityAudit {
+     const codes = FAILURE_STATUS[cause];
+     const target = this.targetFields(name);
+     this.record(SECURITY_EVENT.LOGON_FAILURE, 'FailureAudit', {
+-      ...this.subjectFields('SYSTEM'),
+-      TargetUserSid: cause === 'unknown-user' ? 'S-1-0-0' : target.TargetSid,
++      ...this.callerFields(details),
++      TargetUserSid: 'S-1-0-0',
+       TargetUserName: target.TargetUserName, TargetDomainName: target.TargetDomainName,
+       Status: codes.status, FailureReason: codes.reason, SubStatus: codes.subStatus,
+       LogonType: String(logonType),
+@@ -525,13 +531,10 @@ export class WindowsSecurityAudit {
      });
    }
  
@@ -7873,18 +8036,19 @@ index 8c53fd7ba..38e7b8564 100644
    const raw = ctx.named[key];
    if (raw === undefined) return undefined;
 diff --git a/src/powershell/cmdlets/core/CollectionCmdlets.ts b/src/powershell/cmdlets/core/CollectionCmdlets.ts
-index b24c25f34..ebc4f1214 100644
+index b24c25f34..bc43d2cce 100644
 --- a/src/powershell/cmdlets/core/CollectionCmdlets.ts
 +++ b/src/powershell/cmdlets/core/CollectionCmdlets.ts
-@@ -8,6 +8,7 @@
+@@ -8,6 +8,8 @@
   * None require system providers.
   */
  
++import { describeObjectType } from '@/powershell/runtime/semantics/ObjectType';
 +import { asSelectedObject } from '@/powershell/runtime/PSSelectedObject';
  import { matchObject } from '@/powershell/runtime/semantics/PSMatch';
  import { INPUT_STREAM, isMatchInfo, matchInfoRecord, searchedFromOf } from '@/powershell/runtime/matchInfo';
  import type { ICmdlet } from '../ICmdlet';
-@@ -366,7 +367,7 @@ export class SelectObjectCmdlet implements ICmdlet {
+@@ -366,7 +368,7 @@ export class SelectObjectCmdlet implements ICmdlet {
            out[col.name] = ctx.invokeBlock(col.expr, item);
          }
        }
@@ -7893,11 +8057,27 @@ index b24c25f34..ebc4f1214 100644
      });
    }
  }
+@@ -1038,14 +1040,7 @@ export class GetMemberCmdlet implements ICmdlet {
+     const out: PSValue[] = [];
+     for (const sample of input) {
+       const described = sample === null || sample === undefined ? null : describeScalarType(sample);
+-      const typeName = described !== null ? described.fullName
+-        : sample instanceof Date ? 'System.DateTime'
+-        : Array.isArray(sample) ? 'System.Object[]'
+-        : sample !== null && typeof sample === 'object' && (sample as Record<string, unknown>).__pscustomobject__ === true
+-          ? 'System.Management.Automation.PSCustomObject'
+-          : sample !== null && typeof sample === 'object' && typeof (sample as Record<string, unknown>).__type__ === 'string'
+-            ? String((sample as Record<string, unknown>).__type__)
+-            : 'System.Collections.Hashtable';
++      const typeName = describeObjectType(sample)?.fullName ?? 'System.Object';
+       if (shown.has(typeName)) continue;
+       shown.add(typeName);
+ 
 diff --git a/src/powershell/cmdlets/core/DateTimeCmdlets.ts b/src/powershell/cmdlets/core/DateTimeCmdlets.ts
-index 9c43d1093..dd00b895b 100644
+index 9c43d1093..5ba489398 100644
 --- a/src/powershell/cmdlets/core/DateTimeCmdlets.ts
 +++ b/src/powershell/cmdlets/core/DateTimeCmdlets.ts
-@@ -9,7 +9,7 @@ import type { ICmdlet } from '../ICmdlet';
+@@ -9,13 +9,16 @@ import type { ICmdlet } from '../ICmdlet';
  import type { CmdletContext } from '../CmdletContext';
  import type { PSValue } from '@/powershell/runtime/PSEnvironment';
  import { psValueToString } from '@/powershell/runtime/PSExpansion';
@@ -7906,7 +8086,53 @@ index 9c43d1093..dd00b895b 100644
  import { formatDotNetDate } from '@/powershell/runtime/dotnetDateFormat';
  import { machineDate, parseDateTime } from '@/powershell/runtime/dotnetDateTime';
  import { ZonedDate } from '@/network/core/time/ZonedDate';
-@@ -156,8 +156,13 @@ export class SetDateCmdlet implements ICmdlet {
+ import { formatLocalTime } from '@/network/devices/linux/system/SystemInfo';
+ import type { PSScriptBlock } from '@/powershell/parser/PSASTNode';
+ import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
++import { missingMandatoryMessage } from '@/powershell/runtime/semantics/ParameterBindingMessages';
++import { wildcardMatches } from '@/powershell/runtime/PSWildcard';
++import { WIN32_MESSAGES } from '@/network/devices/windows/Win32Messages';
+ import { TimeZone } from '@/network/core/time/TimeZone';
+ import {
+   INTERNATIONAL_KEY, WINDOWS_CULTURES, cultureRecordedIn, cultureRegistryValues, findCulture, regionalFormatsFrom,
+@@ -76,18 +79,25 @@ export class SetTimeZoneCmdlet implements ICmdlet {
+   readonly parameters = ['Id', 'Name'] as const;
+ 
+   execute(ctx: CmdletContext): PSValue {
+-    const demande = ctx.named['id'] ?? ctx.named['name'] ?? ctx.positional[0];
+-    if (demande === undefined || demande === null) {
+-      throw new PSRuntimeError(
+-        "Set-TimeZone: Cannot bind argument to parameter 'Id' because it is null.");
++    const named = ctx.named['name'] ?? ctx.positional[0];
++    const given = ctx.named['id'] ?? named;
++    if (given === undefined || given === null) throw new PSRuntimeError(missingMandatoryMessage(['Name']));
++    const typed = psValueToString(given);
++    const wanted = typed.toLowerCase();
++    const zones = ctx.named['id'] !== undefined
++      ? ZONES_WINDOWS.filter((zone) => zone.id.toLowerCase() === wanted || zone.iana.toLowerCase() === wanted)
++      : ZONES_WINDOWS.filter((zone) => wildcardMatches(typed, zone.id));
++    if (zones.length === 0) {
++      throw new PSRuntimeError(ctx.named['id'] !== undefined
++        ? `The time zone ID '${typed}' was not found on the local computer.`
++        : `The time zone name '${typed}' was not found on the local computer.`, 'System.TimeZoneNotFoundException');
+     }
+-    const voulu = psValueToString(demande);
+-    const z = ZONES_WINDOWS.find((x) => x.id.toLowerCase() === voulu.toLowerCase());
+-    // Un identifiant inconnu est REFUSE : l'accepter reviendrait a
+-    // laisser croire que le fuseau a change.
+-    if (!z) {
+-      throw new PSRuntimeError(
+-        `Set-TimeZone: Cannot find the time zone with identifier "${voulu}" on the local computer.`);
++    if (named !== undefined && ctx.named['id'] === undefined && zones.length > 1) {
++      throw new PSRuntimeError(`Cannot set the local time zone because the name '${typed}' resolves to multiple entries.`);
++    }
++    const [z] = zones;
++    if (ctx.providers.identity?.mayChangeTimezone?.() === false) {
++      throw new PSRuntimeError(WIN32_MESSAGES.get(1314)!, 'System.ComponentModel.Win32Exception');
+     }
+     ctx.providers.identity?.setTimezone(z.iana);
+     return null;
+@@ -156,8 +166,13 @@ export class SetDateCmdlet implements ICmdlet {
      const adjust = ctx.named['adjust'];
      const dateArg = ctx.named['date'] ?? ctx.positional[0];
      let target: Date;
@@ -8067,6 +8293,37 @@ index c38c1535d..cda508ed5 100644
      }));
      for (const entry of saved) provider.saveDohServer(entry);
      return isSwitch(ctx.named['passthru']) ? saved.map(dohToPSObject) as PSValue : null;
+diff --git a/src/powershell/cmdlets/core/EventLogCmdlets.ts b/src/powershell/cmdlets/core/EventLogCmdlets.ts
+index e8d52bdc4..86db80029 100644
+--- a/src/powershell/cmdlets/core/EventLogCmdlets.ts
++++ b/src/powershell/cmdlets/core/EventLogCmdlets.ts
+@@ -16,7 +16,7 @@ import type { CmdletContext } from '../CmdletContext';
+ import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
+ import type { PSValue } from '@/powershell/runtime/PSEnvironment';
+ import type { IEventLogProvider, EventLogEntryInfo } from '@/powershell/providers/PSProviders';
+-import { psValueToString, registerPSDisplayFormatter } from '@/powershell/runtime/PSExpansion';
++import { declaredAs, psValueToString, registerPSDisplayFormatter } from '@/powershell/runtime/PSExpansion';
+ import { wildcardMatches } from '@/powershell/runtime/PSWildcard';
+ import { channelType, isolationOf } from '@/network/devices/windows/eventlog/ChannelFacts';
+ import { parseEventHashtable } from '@/network/devices/windows/eventlog/WinEventHashFilter';
+@@ -36,7 +36,7 @@ function requireEventLog(ctx: CmdletContext): IEventLogProvider {
+ function winEventObject(e: EventLogEntryInfo, logName: string, machine: string): Record<string, PSValue> {
+   const descriptor = describeEvent(e);
+   const xml = renderEventXml(e, { channel: logName, computer: machine });
+-  return {
++  return declaredAs({
+     LogName: logName,
+     Id: e.eventId,
+     Version: descriptor.version,
+@@ -57,7 +57,7 @@ function winEventObject(e: EventLogEntryInfo, logName: string, machine: string):
+     MachineName: e.data?.MachineName ?? machine,
+     Properties: Object.values(e.data ?? {}).map(value => ({ Value: value })) as unknown as PSValue,
+     ToXml: () => xml,
+-  } as Record<string, PSValue>;
++  } as Record<string, PSValue>, 'System.Diagnostics.Eventing.Reader.EventLogRecord');
+ }
+ 
+ // ── Get-WinEvent (modern API — same data behind it for the simulator) ─────
 diff --git a/src/powershell/cmdlets/core/ExchangeCmdlets.ts b/src/powershell/cmdlets/core/ExchangeCmdlets.ts
 index e6952d5ba..a1597701f 100644
 --- a/src/powershell/cmdlets/core/ExchangeCmdlets.ts
@@ -8163,9 +8420,18 @@ index 960907703..fdec8421a 100644
    }
  }
 diff --git a/src/powershell/cmdlets/core/PathCmdlets.ts b/src/powershell/cmdlets/core/PathCmdlets.ts
-index 6e14bd522..7e9a96a4a 100644
+index 6e14bd522..4fa8ccc88 100644
 --- a/src/powershell/cmdlets/core/PathCmdlets.ts
 +++ b/src/powershell/cmdlets/core/PathCmdlets.ts
+@@ -14,7 +14,7 @@ import type { PSValue } from '@/powershell/runtime/PSEnvironment';
+ import { isScriptBlockValue } from '@/powershell/parser/PSASTNode';
+ import { AD_NULL_GUID } from '@/network/devices/windows/server/ad/AdTypes';
+ import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
+-import { psValueToString } from '@/powershell/runtime/PSExpansion';
++import { declaredAs, psValueToString } from '@/powershell/runtime/PSExpansion';
+ import { fileDigestHex, fileDigestName } from '@/crypto/hash';
+ import { commandNotFoundMessage } from '@/powershell/commandNotFound';
+ import { wildcardToRegex, wildcardMatches, hasWildcard } from '@/powershell/runtime/PSWildcard';
 @@ -29,7 +29,8 @@ import {
  } from './NamespaceDrives';
  import { fileSystemDriveExists, itemNotFound, pathInfoOf, providerPathOf } from './ProviderPaths';
@@ -8176,7 +8442,39 @@ index 6e14bd522..7e9a96a4a 100644
  import {
    certificateProviderPath, isCertificatePath, listCertificatePath, parseCertificatePath, type CertificateListing,
  } from '@/network/devices/windows/PSCertificatePaths';
-@@ -1629,8 +1630,8 @@ export class GetItemPropertyCmdlet implements ICmdlet {
+@@ -519,10 +520,14 @@ function renderedAs<T extends object>(record: T, text: () => string): T {
+   return record;
+ }
+ 
++const DIRECTORY_TYPE = 'System.IO.DirectoryInfo';
++const FILE_TYPE = 'System.IO.FileInfo';
++
+ function directoryInfo(path: string, shown: 'name' | 'full'): Record<string, PSValue> {
+   const isRoot = parentPathOf(path) === '';
+   const name = isRoot ? path : baseNameOf(path);
+   const record: Record<string, PSValue> = { Name: name, FullName: path, Exists: true, PSIsContainer: true };
++  declaredAs(record, DIRECTORY_TYPE);
+   renderedAs(record, () => (shown === 'name' ? name : path));
+   Object.defineProperty(record, 'Parent', { get: () => (isRoot ? null : directoryInfo(parentPathOf(path), 'name')), enumerable: false });
+   return record;
+@@ -565,6 +570,7 @@ function entryObject(dir: string, e: DirEntry, shown: 'name' | 'full' = 'name'):
+     record['Directory'] = directoryInfo(dir, 'full');
+     record['DirectoryName'] = dir;
+   }
++  declaredAs(record, e.isDirectory ? DIRECTORY_TYPE : FILE_TYPE);
+   renderedAs(record, () => (shown === 'name' ? e.name : fullName));
+   return record;
+ }
+@@ -1397,7 +1403,7 @@ export function itemObject(
+     Extension: isDir ? '' : (name.includes('.') ? name.slice(name.lastIndexOf('.')) : ''),
+     Mode: modeOf(isDir, new Set(isDir ? [] : ['archive'])),
+   };
+-  return renderedAs(record, () => absolute);
++  return renderedAs(declaredAs(record, isDir ? DIRECTORY_TYPE : FILE_TYPE), () => absolute);
+ }
+ 
+ // ─── Move-Item ────────────────────────────────────────────────────────────
+@@ -1629,8 +1635,8 @@ export class GetItemPropertyCmdlet implements ICmdlet {
        const reg = ctx.providers.registry;
        if (reg.getItemPropertyValues) {
          const info = readableRegistryKey(ctx, path);
@@ -8187,7 +8485,7 @@ index 6e14bd522..7e9a96a4a 100644
          const notes = registryNotes(info);
          if (name) {
            const key = Object.keys(values).find(k => k.toLowerCase() === name.toLowerCase());
-@@ -1695,16 +1696,20 @@ export class SetItemPropertyCmdlet implements ICmdlet {
+@@ -1695,16 +1701,20 @@ export class SetItemPropertyCmdlet implements ICmdlet {
    private write(ctx: CmdletContext, path: string): PSValue {
      const name  = psValueToString(ctx.named['name']  ?? ctx.positional[1] ?? '');
      const raw   = ctx.named['value'] ?? ctx.positional[2];
@@ -8211,7 +8509,7 @@ index 6e14bd522..7e9a96a4a 100644
      requireRegistryProvider(path);
      return null;
    }
-@@ -1738,9 +1743,9 @@ export class NewItemPropertyCmdlet implements ICmdlet {
+@@ -1738,9 +1748,9 @@ export class NewItemPropertyCmdlet implements ICmdlet {
    private create(ctx: CmdletContext, path: string): PSValue {
      const name = psValueToString(ctx.named['name'] ?? ctx.positional[1] ?? '');
      const raw  = ctx.named['value'] ?? ctx.positional[2];
@@ -8294,6 +8592,48 @@ index 43c5634f5..768f246cf 100644
  // ── Get-PrintJob ─────────────────────────────────────────────────────────
  
  export class GetPrintJobCmdlet implements ICmdlet {
+diff --git a/src/powershell/cmdlets/core/ProcessCmdlets.ts b/src/powershell/cmdlets/core/ProcessCmdlets.ts
+index 500f56835..b0324638b 100644
+--- a/src/powershell/cmdlets/core/ProcessCmdlets.ts
++++ b/src/powershell/cmdlets/core/ProcessCmdlets.ts
+@@ -3,7 +3,7 @@ import type { CmdletContext } from '../CmdletContext';
+ import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
+ import type { PSValue } from '@/powershell/runtime/PSEnvironment';
+ import type { ProcessInfo, IProcessProvider } from '@/powershell/providers/PSProviders';
+-import { psValueToString } from '@/powershell/runtime/PSExpansion';
++import { declaredAs, psValueToString } from '@/powershell/runtime/PSExpansion';
+ import { namedCredential } from './RemotingCmdlets';
+ import { commandNotFoundMessage } from '@/powershell/commandNotFound';
+ import { WIN32_MESSAGES } from '@/network/devices/windows/Win32Messages';
+@@ -17,10 +17,12 @@ function requireProcesses(ctx: CmdletContext): IProcessProvider {
+   return ctx.providers.processes;
+ }
+ 
++const PROCESS_TYPE = 'System.Diagnostics.Process';
++
+ function toPSObject(p: ProcessInfo): Record<string, PSValue> {
+   const baseName = p.name.replace(/\.exe$/i, '');
+   const cpuRounded = Math.round(p.cpuSec * 100) / 100;
+-  return {
++  return declaredAs({
+     Handles:        p.handles,
+     CPU:            cpuRounded,
+     WS:             Math.floor(p.wsK) * 1024,
+@@ -36,12 +38,12 @@ function toPSObject(p: ProcessInfo): Record<string, PSValue> {
+     Status:         p.status,
+     Path:           p.path ?? null,
+     Owner:          p.owner,
+-  };
++  }, PROCESS_TYPE);
+ }
+ 
+ function asPSObjects(list: ProcessInfo[], withUserName = false): PSValue {
+   return list.map(p => withUserName
+-    ? { UserName: p.owner, ...toPSObject(p) }
++    ? declaredAs({ UserName: p.owner, ...toPSObject(p) }, PROCESS_TYPE)
+     : toPSObject(p)) as PSValue;
+ }
+ 
 diff --git a/src/powershell/cmdlets/core/RegistryKeyObject.ts b/src/powershell/cmdlets/core/RegistryKeyObject.ts
 index 7c8fb03a4..dc6870f69 100644
 --- a/src/powershell/cmdlets/core/RegistryKeyObject.ts
@@ -8462,6 +8802,48 @@ index e9089f832..ff69a1b39 100644
          PrimaryOwnerName:    String(values['RegisteredOwner'] ?? 'User'),
        } as Record<string, PSValue>;
      }
+diff --git a/src/powershell/cmdlets/core/UserCmdlets.ts b/src/powershell/cmdlets/core/UserCmdlets.ts
+index 944c4e0b3..6203e2bc5 100644
+--- a/src/powershell/cmdlets/core/UserCmdlets.ts
++++ b/src/powershell/cmdlets/core/UserCmdlets.ts
+@@ -12,7 +12,7 @@ import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
+ import { commandNotFoundMessage } from '@/powershell/commandNotFound';
+ import type { PSValue } from '@/powershell/runtime/PSEnvironment';
+ import type { UserInfo, GroupInfo, IUserProvider, LocalUserChanges } from '@/powershell/providers/PSProviders';
+-import { psValueToString } from '@/powershell/runtime/PSExpansion';
++import { declaredAs, psValueToString } from '@/powershell/runtime/PSExpansion';
+ import { securePasswordOf } from './SecurePassword';
+ import { NERR_MESSAGES } from '@/network/devices/windows/NerrMessages';
+ 
+@@ -31,7 +31,7 @@ function requireUsers(ctx: CmdletContext): IUserProvider {
+ }
+ 
+ function userToPSObject(u: UserInfo): Record<string, PSValue> {
+-  return {
++  return declaredAs({
+     Name:             u.name,
+     FullName:         u.fullName,
+     Description:      u.description,
+@@ -46,16 +46,16 @@ function userToPSObject(u: UserInfo): Record<string, PSValue> {
+     PasswordChangeableDate: u.passwordChangeableDate ?? null,
+     PrincipalSource:  'Local',
+     ObjectClass:      'User',
+-  };
++  }, 'Microsoft.PowerShell.Commands.LocalUser');
+ }
+ 
+ function groupToPSObject(g: GroupInfo): Record<string, PSValue> {
+-  return {
++  return declaredAs({
+     Name:        g.name,
+     Description: g.description,
+     SID:         g.sid,
+     Members:     [...g.members] as PSValue,
+-  };
++  }, 'Microsoft.PowerShell.Commands.LocalGroup');
+ }
+ 
+ function pickName(ctx: CmdletContext, paramName = 'name'): string | string[] | null {
 diff --git a/src/powershell/cmdlets/core/VpnCmdlets.ts b/src/powershell/cmdlets/core/VpnCmdlets.ts
 index b999f4259..7c3c2ed0e 100644
 --- a/src/powershell/cmdlets/core/VpnCmdlets.ts
@@ -8610,7 +8992,7 @@ index dd5f10d7e..353412973 100644
          args.push(argument);
          sequence.push(argument);
 diff --git a/src/powershell/providers/PSProviders.ts b/src/powershell/providers/PSProviders.ts
-index 4641b36b4..ba90c7d37 100644
+index 4641b36b4..2ba84ef92 100644
 --- a/src/powershell/providers/PSProviders.ts
 +++ b/src/powershell/providers/PSProviders.ts
 @@ -292,6 +292,8 @@ export interface ISmbProvider {
@@ -8660,8 +9042,16 @@ index 4641b36b4..ba90c7d37 100644
    /** `Add-Printer -ShareName <name>` — exposes a new shared queue, reachable by remote hosts via LPD (RFC 1179, TCP/515). */
    addPrinter(shareName: string): PrintOpResult;
    /** `Get-PrintJob -PrinterName <shareName>`. */
+@@ -2050,6 +2061,7 @@ export interface IEventLogProvider {
+ export interface ITimezoneProvider {
+   readonly timezone: string;
+   setTimezone(nom: string): void;
++  mayChangeTimezone?(): boolean;
+ }
+ 
+ export interface DnsClientInterfaceRow {
 diff --git a/src/powershell/providers/WindowsPSProviders.ts b/src/powershell/providers/WindowsPSProviders.ts
-index 825b2e979..b97c479b8 100644
+index 825b2e979..70572b2ef 100644
 --- a/src/powershell/providers/WindowsPSProviders.ts
 +++ b/src/powershell/providers/WindowsPSProviders.ts
 @@ -52,6 +52,7 @@ import { IPAddress, IPv6Address, MACAddress, SubnetMask } from '@/network/core/t
@@ -8800,7 +9190,20 @@ index 825b2e979..b97c479b8 100644
    addPrinter(shareName: string): PrintOpResult { return this.requireRole('Add-Printer').addPrinter(shareName); }
  
    getPrintJobs(shareName: string): PrintJobInfo[] {
-@@ -4227,7 +4255,7 @@ export function createWindowsPSProviders(
+@@ -4196,7 +4224,11 @@ export function createWindowsPSProviders(
+     vpn:            new WindowsVpnAdapter(pc),
+     // Le fuseau vit sur l'identite de la machine, la meme que
+     // `timedatectl` lit cote Linux (`PRD-NTP-Tutoriel.md` §5).
+-    identity: (pc as unknown as { getTimezoneStore?: () => { timezone: string; setTimezone(n: string): void } }).getTimezoneStore?.() ?? null,
++    identity: {
++      get timezone(): string { return pc.getTimezoneStore().timezone; },
++      setTimezone: (name: string) => { pc.getTimezoneStore().setTimezone(name); },
++      mayChangeTimezone: () => pc.mayChangeTimezone(),
++    },
+     scheduledTasks: new WindowsScheduledTaskAdapter(pc),
+     disks:          new WindowsDiskAdapter(pc),
+     wmi:            new WindowsWmiAdapter(pc),
+@@ -4227,7 +4259,7 @@ export function createWindowsPSProviders(
      defender:       { engine: pc.defender, isAdmin: () => pc.getUserManager().isCurrentUserAdmin(), machineId: () => pc.machineUuid() },
      windowsUpdate:  new WindowsUpdateClientAdapter(pc),
      power:          { request: (kind) => pc.power.requestFromCim(kind) },
@@ -8856,7 +9259,7 @@ index fa9aa2c53..b65882a00 100644
        }
        scope = scope.parent;
 diff --git a/src/powershell/runtime/PSRuntime.ts b/src/powershell/runtime/PSRuntime.ts
-index 0550ffa8d..cba6b6740 100644
+index 0550ffa8d..329f60f0f 100644
 --- a/src/powershell/runtime/PSRuntime.ts
 +++ b/src/powershell/runtime/PSRuntime.ts
 @@ -56,6 +56,7 @@ import { PASS_THROUGH_CMDLETS, unboxDeep } from './semantics/PSUnbox';
@@ -8867,15 +9270,16 @@ index 0550ffa8d..cba6b6740 100644
  import { matchObject, NO_MATCH } from './semantics/PSMatch';
  import { splitWithPredicate, splitWithPredicateFromEnd } from './semantics/PSSplit';
  import { createPowerShellHost, createRunspace } from './PSHost';
-@@ -91,6 +92,7 @@ import type {
+@@ -91,6 +92,8 @@ import type {
  } from '@/powershell/parser/PSASTNode';
  import { isScriptBlockValue } from '@/powershell/parser/PSASTNode';
  import { findInstalledModule, type InstalledModule } from '@/powershell/runtime/ModulePath';
++import { describeObjectType } from '@/powershell/runtime/semantics/ObjectType';
 +import { switchParametersOf } from '@/powershell/runtime/semantics/SwitchParameters';
  import { asHashtable, asObject, isHashtable } from '@/powershell/runtime/PSHashtable';
  
  // ═══════════════════════════════════════════════════════════════════════════════
-@@ -111,6 +113,7 @@ export class ContinueSignal { readonly emitted: PSValue[] = []; constructor(publ
+@@ -111,6 +114,7 @@ export class ContinueSignal { readonly emitted: PSValue[] = []; constructor(publ
  
  export { PSRuntimeError } from './PSRuntimeError';
  
@@ -8883,7 +9287,7 @@ index 0550ffa8d..cba6b6740 100644
  const GENERIC_COLLECTION = /^(?:system\.collections\.generic\.|collections\.generic\.)?list\[(.+)\]$|^(?:system\.collections\.objectmodel\.|collections\.objectmodel\.)collection\[(.+)\]$/i;
  
  const NUMERIC_CONVERSION_METHODS: Readonly<Record<string, NumericKind>> = {
-@@ -1426,6 +1429,7 @@ export class PSRuntime {
+@@ -1426,6 +1430,7 @@ export class PSRuntime {
        return this.execAssignment({ ...node, operator: '=' }, env);
      }
      const linesBefore = this.outputLines.length;
@@ -8891,7 +9295,7 @@ index 0550ffa8d..cba6b6740 100644
      let rhs = this.consumingValues(() => this.evalExpr(node.value, env));
      const printed = this.takeNonStreamLines(linesBefore);
      if ((rhs === null || rhs === undefined) && printed.length > 0) rhs = printed.length === 1 ? printed[0] : printed;
-@@ -1476,7 +1480,12 @@ export class PSRuntime {
+@@ -1476,7 +1481,12 @@ export class PSRuntime {
        else env.update(name, val);
      };
  
@@ -8905,7 +9309,7 @@ index 0550ffa8d..cba6b6740 100644
  
      const readCurrent = (): PSValue => {
        if (scope === 'env') return this.providers.environment?.get(varName) ?? '';
-@@ -1490,6 +1499,36 @@ export class PSRuntime {
+@@ -1490,6 +1500,36 @@ export class PSRuntime {
      return node.postfix === true ? current : result;
    }
  
@@ -8942,7 +9346,7 @@ index 0550ffa8d..cba6b6740 100644
    private destructure(targets: PSVariableExpression[], value: PSValue, env: PSEnvironment): PSValue {
      const values = Array.isArray(value) ? value : value === null || value === undefined ? [] : [value];
      targets.forEach((target, index) => {
-@@ -1839,6 +1878,15 @@ export class PSRuntime {
+@@ -1839,6 +1879,15 @@ export class PSRuntime {
      return captured.length === 1 ? captured[0] : captured;
    }
  
@@ -8958,7 +9362,7 @@ index 0550ffa8d..cba6b6740 100644
    /**
     * A `.ps1` invoked as a command. This is where `exit` stops: it ends
     * the script and sets $LASTEXITCODE, and the caller carries on — which
-@@ -1915,18 +1963,21 @@ export class PSRuntime {
+@@ -1915,18 +1964,21 @@ export class PSRuntime {
  
      const command = this.bindParametersInto(childEnv, block, namedArgs, positionalArgs, parentEnv, null);
  
@@ -8984,7 +9388,7 @@ index 0550ffa8d..cba6b6740 100644
        }
      });
    }
-@@ -2311,14 +2362,16 @@ export class PSRuntime {
+@@ -2311,14 +2363,16 @@ export class PSRuntime {
      }
      for (const stmt of node.elements) {
        if (!this.isValueExpressionStatement(stmt)) {
@@ -9002,7 +9406,7 @@ index 0550ffa8d..cba6b6740 100644
      }
      return result;
    }
-@@ -2574,6 +2627,10 @@ export class PSRuntime {
+@@ -2574,6 +2628,10 @@ export class PSRuntime {
        return ((initial?: PSValue) => this.newGenericList(kind, genericStatic[1] ?? genericStatic[2],
          Array.isArray(initial) ? initial : [])) as unknown as PSValue;
      }
@@ -9013,7 +9417,16 @@ index 0550ffa8d..cba6b6740 100644
      const typeObj = STATIC_TYPES[tname === 'system.management.automation.pscredential' ? 'pscredential' : tname]
        // Generic list fallback: List[T] for any T
        ?? (tname.match(/^(system\.collections\.generic\.list|collections\.generic\.list)\[.+\]$/)
-@@ -2836,8 +2893,9 @@ export class PSRuntime {
+@@ -2651,7 +2709,7 @@ export class PSRuntime {
+       throw new PSRuntimeError('You cannot call a method on a null-valued expression.', 'System.Management.Automation.RuntimeException');
+     }
+     const name = typeof callee.member === 'string' ? callee.member : psValueToString(this.evalExpr(callee.member, env));
+-    const typeName = this.describeType(target)?.fullName ?? 'System.Object';
++    const typeName = describeObjectType(target)?.fullName ?? 'System.Object';
+     throw new PSRuntimeError(`Method invocation failed because [${typeName}] does not contain a method named '${name}'.`, 'System.Management.Automation.RuntimeException');
+   }
+ 
+@@ -2836,8 +2894,9 @@ export class PSRuntime {
    private execSwitch(node: PSSwitchStatement, env: PSEnvironment): PSValue {
      let subject = this.evalExpr(node.subject, env);
      const flags = (node.flags ?? []).map(f => f.toLowerCase());
@@ -9025,7 +9438,7 @@ index 0550ffa8d..cba6b6740 100644
      const caseSensitive = flags.includes('casesensitive');
      const fromFile = flags.includes('file');
  
-@@ -2926,23 +2984,9 @@ export class PSRuntime {
+@@ -2926,23 +2985,9 @@ export class PSRuntime {
      }
      const s = String(subject);
      const t = String(test);
@@ -9052,7 +9465,7 @@ index 0550ffa8d..cba6b6740 100644
      if (typeof subject === 'string' && typeof test === 'string') {
        return opts.caseSensitive ? subject === test : subject.toLowerCase() === test.toLowerCase();
      }
-@@ -3222,6 +3266,7 @@ export class PSRuntime {
+@@ -3222,6 +3267,7 @@ export class PSRuntime {
  
    private execReturn(node: PSReturnStatement, env: PSEnvironment): PSValue {
      const val = node.value ? this.evalExpr(node.value, env) : null;
@@ -9060,7 +9473,7 @@ index 0550ffa8d..cba6b6740 100644
      throw new ReturnSignal(val);
    }
  
-@@ -3292,12 +3337,19 @@ export class PSRuntime {
+@@ -3292,12 +3338,19 @@ export class PSRuntime {
        if (valueIsConsumed) this.takeNonStreamLines(printedByThisStage);
        const variable = this.pipelineVariableOf(commands[i], env);
        if (variable !== null && i < to - 1) return this.flowPerItem(commands, i + 1, to, result, variable, env, final);
@@ -9081,7 +9494,7 @@ index 0550ffa8d..cba6b6740 100644
    private pipelineVariableOf(command: PSCommand, env: PSEnvironment): string | null {
      const parameter = command.parameters.find(candidate => {
        const name = candidate.name.toLowerCase();
-@@ -3778,6 +3830,7 @@ export class PSRuntime {
+@@ -3778,6 +3831,7 @@ export class PSRuntime {
      const linesBefore = this.outputLines.length;
      const writtenBefore = this.writtenObjects.length;
      const streamLinesBefore = this.streams.linesWritten;
@@ -9089,7 +9502,7 @@ index 0550ffa8d..cba6b6740 100644
      const result = this.execStatement(stmt, env);
      if (this.writtenObjects.length > writtenBefore) captured.push(...this.writtenObjects.splice(writtenBefore));
      const didEmit = this.outputLines.length - linesBefore > this.streams.linesWritten - streamLinesBefore;
-@@ -3789,7 +3842,14 @@ export class PSRuntime {
+@@ -3789,7 +3843,14 @@ export class PSRuntime {
          && stmt.type !== 'FunctionDefinition') {
        if (Array.isArray(result)) captured.push(...result);
        else captured.push(result);
@@ -9105,7 +9518,7 @@ index 0550ffa8d..cba6b6740 100644
    }
  
    private functionSignature(name: string): FunctionSignature | null {
-@@ -4291,14 +4351,15 @@ export class PSRuntime {
+@@ -4291,14 +4352,15 @@ export class PSRuntime {
          this.rejectAbsentParameters(cmdlet, cmdletNamed);
          this.resolveParameterAliases(cmdlet.parameterAliases ?? {}, cmdletNamed);
          this.resolveParameterPrefixes(cmdlet.parameters as readonly string[] | undefined, cmdletNamed, cmdlet.closedParameterSet === true);
@@ -9123,7 +9536,7 @@ index 0550ffa8d..cba6b6740 100644
        const declared = new Set(
          ((cmdlet.parameters ?? []) as readonly string[]).map(p => p.toLowerCase()));
        for (const commun of ['whatif', 'confirm'] as const) {
-@@ -4668,6 +4729,7 @@ export class PSRuntime {
+@@ -4668,6 +4730,7 @@ export class PSRuntime {
        acceptNativeResult: (result) => self.acceptNativeResult(result),
        takeNativeResult: () => self.takeNativeResult(),
        executeForValue:    (code) => self.executeForValue(code),
@@ -9131,7 +9544,7 @@ index 0550ffa8d..cba6b6740 100644
        invokeScriptText:   (code, scope) => self.invokeScriptText(code, scope),
        getVariable:        (name) => self.getVariable(name),
        setVariable:        (name, val) => self.global.set(name, val),
-@@ -5007,8 +5069,6 @@ export class PSRuntime {
+@@ -5007,8 +5070,6 @@ export class PSRuntime {
          }
        }
        this.global.set('Matches', asHashtable(matches));
@@ -9140,18 +9553,61 @@ index 0550ffa8d..cba6b6740 100644
      }
      return match !== null;
    }
-@@ -5071,6 +5131,11 @@ export class PSRuntime {
-     return { name: 'Hashtable', fullName: 'System.Collections.Hashtable' };
+@@ -5023,7 +5084,8 @@ export class PSRuntime {
+     switch (t) {
+       case 'null':                       return val === null;
+       case 'datetime': case 'system.datetime': return val instanceof Date;
+-      case 'hashtable':                  return val !== null && typeof val === 'object' && !Array.isArray(val) && !(val instanceof Date) && !(val instanceof PSNumber) && !(val instanceof PSChar);
++      case 'hashtable': case 'system.collections.hashtable':
++        return describeObjectType(val)?.fullName === 'System.Collections.Hashtable';
+       case 'pscustomobject': case 'psobject': case 'system.management.automation.pscustomobject': case 'system.management.automation.psobject':
+         return val !== null && typeof val === 'object' && (val as unknown as Record<string, unknown>)['__pscustomobject__'] === true;
+       case 'scriptblock': case 'system.management.automation.scriptblock': return this.isScriptBlock(val);
+@@ -5043,32 +5105,9 @@ export class PSRuntime {
+     return lowerName.includes('.') || KNOWN_TYPE_NAMES.has(lowerName) || STATIC_TYPES[lowerName] !== undefined;
    }
  
+-  private describeType(obj: PSValue): { name: string; fullName: string } | null {
+-    if (Array.isArray(obj) && typeof (obj as unknown as Record<string, unknown>)['__generic__'] === 'string') {
+-      const generic = String((obj as unknown as Record<string, unknown>)['__generic__']);
+-      const namespace = generic === 'List' ? 'System.Collections.Generic' : 'System.Collections.ObjectModel';
+-      const element = typeSpecName(parseTypeName(String((obj as unknown as Record<string, unknown>)['__genericElement__'] ?? 'object'))).fullName;
+-      return { name: `${generic}\`1`, fullName: `${namespace}.${generic}\`1[[${element}]]` };
+-    }
+-    const scalar = describeScalarType(obj);
+-    if (scalar !== null) return scalar;
+-    if (obj instanceof Date) return { name: 'DateTime', fullName: 'System.DateTime' };
+-    if (typeof obj === 'function') return { name: 'ScriptBlock', fullName: 'System.Management.Automation.ScriptBlock' };
+-    if (typeof obj !== 'object') return null;
+-    const rec = obj as Record<string, PSValue>;
+-    if (isTimeSpan(rec)) return { name: 'TimeSpan', fullName: 'System.TimeSpan' };
+-    if (this.isScriptBlock(obj)) return { name: 'ScriptBlock', fullName: 'System.Management.Automation.ScriptBlock' };
+-    if (isPSCredential(rec)) return { name: 'PSCredential', fullName: PS_CREDENTIAL_TYPE_NAME };
+-    if (isSecureStringValue(rec)) return { name: 'SecureString', fullName: SECURE_STRING_TYPE_NAME };
+-    const declared = rec['__type__'];
+-    if (typeof declared === 'string') return { name: declared.slice(declared.lastIndexOf('.') + 1), fullName: declared };
+-    if ((rec as unknown as Record<string, unknown>)['__pscustomobject__'] === true) {
+-      return { name: 'PSCustomObject', fullName: 'System.Management.Automation.PSCustomObject' };
+-    }
+-    if ((rec as unknown as Record<string, unknown>)['__ordered__'] === true) {
+-      return { name: 'OrderedDictionary', fullName: 'System.Collections.Specialized.OrderedDictionary' };
+-    }
+-    return { name: 'Hashtable', fullName: 'System.Collections.Hashtable' };
 +  newTypedArray(elementType: string, length: PSValue): PSValue[] {
 +    const initial = VALUE_TYPE_NAME.test(elementType) ? this.psCast(0, elementType) : null;
 +    return new Array<PSValue>(Number(castToNumeric('int32', length))).fill(initial);
-+  }
-+
+   }
+ 
    newGenericList(kind: 'List' | 'Collection', elementType: string, source: readonly PSValue[]): PSValue {
-     const list: PSValue[] = source.map(item => this.psCast(item, elementType));
-     Object.defineProperty(list, '__list__', { value: list, enumerable: true, configurable: true });
+@@ -5103,7 +5142,7 @@ export class PSRuntime {
+   getMember(obj: PSValue, member: string): PSValue {
+     if (obj === null || obj === undefined) return null;
+     if (member === 'gettype' && !(typeof obj === 'object' && !Array.isArray(obj) && 'gettype' in (obj as object))) {
+-      const described = this.describeType(obj);
++      const described = describeObjectType(obj);
+       if (described !== null) {
+         const element = Array.isArray(obj) ? (obj as unknown as Record<string, unknown>)['__genericElement__'] : undefined;
+         return () => {
 diff --git a/src/powershell/runtime/PSSelectedObject.ts b/src/powershell/runtime/PSSelectedObject.ts
 new file mode 100644
 index 000000000..d7583d4f1
@@ -9200,6 +9656,47 @@ index 52ea71967..33900e935 100644
  export function booleanArgument(parameter: string, raw: PSValue): BooleanArgument {
    if (typeof raw === 'boolean' || typeof raw === 'number' || raw instanceof PSNumber) return { ok: true, value: truthiness(raw) };
    const typeName = describeScalarType(raw)?.fullName ?? '';
+diff --git a/src/powershell/runtime/semantics/ObjectType.ts b/src/powershell/runtime/semantics/ObjectType.ts
+new file mode 100644
+index 000000000..e88a15ac5
+--- /dev/null
++++ b/src/powershell/runtime/semantics/ObjectType.ts
+@@ -0,0 +1,35 @@
++import { isScriptBlockValue } from '@/powershell/parser/PSASTNode';
++import { isPSCredential, isSecureStringValue, PS_CREDENTIAL_TYPE_NAME, SECURE_STRING_TYPE_NAME } from '@/powershell/credential/PSCredential';
++import { isTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
++import type { PSValue } from '@/powershell/runtime/PSEnvironment';
++import { isHashtable } from '@/powershell/runtime/PSHashtable';
++import { describeScalarType, parseTypeName, typeSpecName } from './PSTypes';
++
++export function describeObjectType(obj: PSValue): { name: string; fullName: string } | null {
++  if (Array.isArray(obj) && typeof (obj as unknown as Record<string, unknown>)['__generic__'] === 'string') {
++    const generic = String((obj as unknown as Record<string, unknown>)['__generic__']);
++    const namespace = generic === 'List' ? 'System.Collections.Generic' : 'System.Collections.ObjectModel';
++    const element = typeSpecName(parseTypeName(String((obj as unknown as Record<string, unknown>)['__genericElement__'] ?? 'object'))).fullName;
++    return { name: `${generic}\`1`, fullName: `${namespace}.${generic}\`1[[${element}]]` };
++  }
++  const scalar = describeScalarType(obj);
++  if (scalar !== null) return scalar;
++  if (obj instanceof Date) return { name: 'DateTime', fullName: 'System.DateTime' };
++  if (typeof obj === 'function') return { name: 'ScriptBlock', fullName: 'System.Management.Automation.ScriptBlock' };
++  if (typeof obj !== 'object') return null;
++  const rec = obj as Record<string, PSValue>;
++  if (isTimeSpan(rec)) return { name: 'TimeSpan', fullName: 'System.TimeSpan' };
++  if (isScriptBlockValue(obj)) return { name: 'ScriptBlock', fullName: 'System.Management.Automation.ScriptBlock' };
++  if (isPSCredential(rec)) return { name: 'PSCredential', fullName: PS_CREDENTIAL_TYPE_NAME };
++  if (isSecureStringValue(rec)) return { name: 'SecureString', fullName: SECURE_STRING_TYPE_NAME };
++  const declared = rec['__type__'] ?? rec['__type'];
++  if (typeof declared === 'string') return { name: declared.slice(declared.lastIndexOf('.') + 1), fullName: declared };
++  if ((rec as unknown as Record<string, unknown>)['__pscustomobject__'] === true) {
++    return { name: 'PSCustomObject', fullName: 'System.Management.Automation.PSCustomObject' };
++  }
++  if ((rec as unknown as Record<string, unknown>)['__ordered__'] === true) {
++    return { name: 'OrderedDictionary', fullName: 'System.Collections.Specialized.OrderedDictionary' };
++  }
++  if (isHashtable(rec)) return { name: 'Hashtable', fullName: 'System.Collections.Hashtable' };
++  return { name: 'PSCustomObject', fullName: 'System.Management.Automation.PSCustomObject' };
++}
 diff --git a/src/powershell/runtime/semantics/PSParameterBinder.ts b/src/powershell/runtime/semantics/PSParameterBinder.ts
 index d085de4a2..90a63c190 100644
 --- a/src/powershell/runtime/semantics/PSParameterBinder.ts
