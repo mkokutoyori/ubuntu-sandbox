@@ -3,8 +3,8 @@
  * the resolver 10.20.20.53) and ran the real host 431 times: the 43 questions of the first recording with and without the server on the command line, 171 option cases (-v -d -a -A -t -c -N -W -R -p -r -T -U
  * -4 -6 -s -w -i -n -m -D -V, abbreviations and clusters, options after the name, `--`, bad options and missing arguments), 17 and 61 cases through a resolv.conf with a search list, ndots, several or no
  * servers, a silent server and a bare `search`, 36 zone transfers and -C comparisons (-l, -t AXFR, -t ixfr=N, -v, -a, -A) against the primary, 22 cases of a silent or unreachable server (UDP, TCP, -R, -W)
- * and 36 names (illegal, escaped, too long, IPv4 and IPv6 literals). The replay builds the lab, writes the recorded resolv.conf in the client PC-CONSEILLER, lets the primary transfer to anybody (the
- * recording ran with allow-transfer any) and compares the status and what host prints on stdout and stderr, the lines of a block being compared as a set (the resolver rotates the records of a set, the
+ * and 36 names (illegal, escaped, too long, IPv4 and IPv6 literals). The replay builds the lab, writes the recorded resolv.conf in the client PC-CONSEILLER, lets the primary transfer to anybody and sets `minimal-responses no` on the four BIND (the
+ * recording ran with allow-transfer any and minimal-responses no) and compares the status and what host prints on stdout and stderr, the lines of a block being compared as a set (the resolver rotates the records of a set, the
  * transfer lists the names in its own order) and the structure of the other lines in order. Masked: the message id, the elapsed time, the TTLs (the cache decays them by the clock of the recording), the
  * version of BIND and, for a transfer, the size in bytes (the zone is encoded with other compression pointers).
  * What the recording measured: the engine of dighost.c (a try counter shared by the servers of a lookup, a UDP error retries the same server, a TCP error or a setup error requeues the lookup, `no servers
@@ -116,7 +116,9 @@ describe('host against the real tool', () => {
     const original = vfs.readFile('/etc/resolv.conf') ?? '';
     const zoneServer = devices.get(PLAN.ns1Bank.name)!;
     await lab.bench.writeFile(zoneServer, '/etc/bind/named.conf', BANK_NAMED_CONF.replace(/allow-transfer \{[^}]*\};/, 'allow-transfer { any; };'));
-    await lab.bench.shell(zoneServer, 'sudo systemctl restart named');
+    for (const { name } of [PLAN.rootNs, PLAN.ns1Bank, PLAN.ns2Bank, PLAN.dnsRes]) {
+      await lab.bench.shell(devices.get(name)!, "sudo sed -i 's/^options {/options { minimal-responses no;/' /etc/bind/named.conf /etc/bind/named.conf.options", 'sudo systemctl restart named');
+    }
     const differing: string[] = [];
     let replayed = 0;
     let setAside = 0;
