@@ -22,7 +22,7 @@ import { dhParametersToPem, pemToDhParameters as strictPemToDhParameters, type D
 import { parseGroupList } from '@/network/tls/legacy/sslConf';
 import { type X509Certificate } from '@/network/pki/X509Certificate';
 import { opensslDistinguishedName } from '@/network/pki/der/DistinguishedName';
-import { certToPem, pemToCert as pemToCertChain, pemToCrl as strictPemToCrl, derFromPem } from '@/network/pki/pem';
+import { certToPem, pemToCertChain, pemToCrl as strictPemToCrl, derFromPem } from '@/network/pki/pem';
 
 function pemToCrl(text: string): CertificateRevocationList | null { return strictPemToCrl(inputPem(text, 'X509 CRL')); }
 function pemToDhParameters(text: string): DhParameters | null { return strictPemToDhParameters(inputPem(text, 'DH PARAMETERS')); }
