@@ -1,6 +1,6 @@
 ## TP : le déménagement
 
-Les disques sont chiffrés, l'agenda est en HTTPS. Le cabinet, lui, change d'étage. Un serveur qui déménage, c'est un serveur que quelqu'un débranche, porte, repose, et « remet en route ». Vous connaissez la règle : l'énoncé, les indices, la correction, dans cet ordre.
+Les disques sont chiffrés, l'agenda est en HTTPS. Le cabinet, lui, change d'adresse : trois rues plus loin, des bureaux plus grands. Un serveur qui déménage, c'est un serveur que quelqu'un débranche, porte, repose, et « remet en route ». Vous connaissez la règle : l'énoncé, les indices, la correction, dans cet ordre.
 
 ### Le cahier des charges
 
@@ -10,7 +10,7 @@ C'est vous qui jouez son rôle. Sur `SRV-ARPEGE` :
 
 {{step:ch34-demenageur}}
 
-Oubliez tout. C'est le premier matin au nouvel étage, et Marie est déjà au téléphone. Votre mission :
+Oubliez tout. C'est le premier matin dans les nouveaux bureaux, et Marie est déjà au téléphone. Votre mission :
 
 1. **L'appel de Marie.** L'agenda affiche une page rouge. Le déménageur, au téléphone, lui conseille d'enlever le `s` de `https` : « chez moi, ça marche très bien ». Qu'en pensez-vous ?
 2. **Les archives.** Le patron ne trouve plus les dossiers clos. Où sont-ils ? Et dans quel état sont les disques ?
@@ -50,7 +50,7 @@ La seconde commande suit le conseil du déménageur. Cherchez le code de répons
 Deux pannes différentes, avec deux gravités différentes :
 
 - `D:` affiche `0.00` et `Unknown`, comme au chapitre 32 : il est **verrouillé**. Il ne s'est pas ouvert au démarrage. C'est gênant, et c'est **sûr** : personne ne peut le lire, nous compris ;
-- `C:` est `FullyEncrypted`, avec `ProtectionStatus` à `Off`. Il fonctionne, personne ne s'est plaint, et c'est **grave** : la clé est posée à côté de la serrure, sans limite de durée. Le serveur a traversé la ville dans cet état.
+- `C:` est `FullyEncrypted`, avec `ProtectionStatus` à `Off`. Il fonctionne, personne ne s'est plaint, et c'est **grave** : la clé est posée à côté de la serrure, sans limite de durée. Le serveur a attendu sur un trottoir, dans cet état, pendant que le camion se garait.
 
 Retenez-le : la panne qui fait du bruit n'est pas toujours la plus dangereuse.
 
@@ -90,9 +90,9 @@ L'ancienne feuille est bonne pour la corbeille, et la nouvelle part dans le coff
 
 {{step:ch34-liaisons}}
 
-Tout y est. Une liaison `http` revenue sur le port 80. Une liaison `https` qui sert l'empreinte du certificat `CN=agenda`, fabriqué pendant le week-end. Et notre bon certificat, `CN=srv-arpege.arpege.lan`, toujours dans le magasin, que plus personne n'utilise.
+Tout y est. Une liaison `http` revenue sur le port 80, et le pare-feu rouvert pour elle. Une liaison `https` qui sert l'empreinte du certificat `CN=agenda`, fabriqué pendant le week-end. Et notre bon certificat, `CN=srv-arpege.arpege.lan`, toujours dans le magasin, que plus personne n'utilise.
 
-La tentation serait de distribuer le nouveau aux postes. Mais `agenda` n'est pas le nom que les gens tapent : même approuvé, il serait refusé. On remet l'ancien, et on fait le ménage :
+La tentation serait de distribuer le nouveau aux postes. Mais `agenda` n'est pas le nom que les gens tapent : même approuvé, il serait refusé. On remet l'ancien, et on fait le ménage, sans oublier le pare-feu :
 
 {{step:ch34-reparer-site}}
 
@@ -112,7 +112,7 @@ Pour vingt postes, personne ne recopie vingt feuilles. Dans un domaine, une GPO 
 
 #### 7. Le contrôle du matin
 
-Trois questions, une par bêtise du week-end : un disque sans protection ? un site en clair ? un certificat qui va mourir ?
+Le contrôle du chapitre 21 n'a rien dit de tout cela : la règle de pare-feu porte toujours le même nom, et le port 80 est retombé avec la liaison. Il lui manque trois questions, une par bêtise du week-end : un disque sans protection ? un site en clair ? un certificat qui va mourir ?
 
 {{step:ch34-controle}}
 
