@@ -58,6 +58,10 @@ import { stampUnitTransition, type UnitTimestamps } from './systemd/UnitTimestam
 import { documentationUrlIsValid } from './systemd/WebUtil';
 import { whenReady, type Eventual } from '@/events/Eventual';
 
+import { DEFAULT_LISTENER } from '@/database/oracle/listener/ListenerConfiguration';
+import { listenerUnit } from '@/database/oracle/listener/ListenerUnit';
+import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
+import { renderInstalledUnit } from './service/InstalledUnit';
 import type { ServiceState } from '../os/OSService';
 import { ManagerEnvironment } from './systemd/ManagerEnvironment';
 import { DEFAULT_TARGET_LINK } from './systemd/UnitFileInstaller';
@@ -518,6 +522,8 @@ const PACKAGED_UNITS: DefaultUnit[] = [
 ];
 
 /** Extra units only installed on machines flagged as servers. */
+const BOOT_LISTENER = listenerUnit(ORACLE_CONFIG.SID, DEFAULT_LISTENER, 1521);
+
 const SERVER_UNITS: DefaultUnit[] = [
   {
     name: 'smbd',
@@ -664,6 +670,15 @@ const SERVER_UNITS: DefaultUnit[] = [
     enabledByDefault: true,
   },
   {
+    name: BOOT_LISTENER.name,
+    description: BOOT_LISTENER.description,
+    type: 'simple',
+    execStart: BOOT_LISTENER.execStart,
+    user: BOOT_LISTENER.user,
+    enabledByDefault: true,
+    verbatim: renderInstalledUnit(BOOT_LISTENER),
+  },
+  {
     name: 'freeradius',
     description: 'FreeRADIUS multi-protocol policy server',
     type: 'forking',
@@ -753,6 +768,7 @@ export const SERVICE_LISTENERS: Readonly<Record<string, ServiceListenerSpec>> = 
     sockets: [{ port: 2049, protocol: 'tcp' }, { port: 20048, protocol: 'tcp' }],
   },
   'oracle-ohasd': { processName: 'init.ohasd', sockets: [] },
+  ...(BOOT_LISTENER.listener === undefined ? {} : { [BOOT_LISTENER.name]: BOOT_LISTENER.listener }),
   vsftpd: { processName: 'vsftpd', sockets: [{ port: 21, protocol: 'tcp' }] },
   smbd: { processName: 'smbd', sockets: [{ port: 445, protocol: 'tcp' }, { port: 139, protocol: 'tcp' }] },
 };
@@ -1226,7 +1242,8 @@ export class LinuxServiceManager {
 
   private graphNode(u: LinuxService): UnitNode {
     const entries = [ETC_UNIT_DIR, SYSTEM_UNIT_DIR].flatMap((directory) => this.vfs.listDirectory(`${directory}/${fullUnitName(u.name)}.wants`) ?? []);
-    if (entries.length === 0 && !u.name.endsWith('.target')) return u;
+    const ordersItsWants = u.name.endsWith('.target');
+    if (entries.length === 0 && !ordersItsWants) return u;
     const linked = entries.map((e) => e.name.replace(/\.service$/, '')).filter((name) => this.units.has(name));
     const wants = [...new Set([...u.wants, ...linked])];
     return {
@@ -1236,7 +1253,7 @@ export class LinuxServiceManager {
       bindsTo: u.bindsTo,
       partOf: u.partOf,
       conflicts: u.conflicts,
-      after: [...new Set([...u.after, ...u.requires, ...wants, ...u.bindsTo])],
+      after: ordersItsWants ? [...new Set([...u.after, ...u.requires, ...wants, ...u.bindsTo])] : u.after,
       before: u.before,
     };
   }
