@@ -22,7 +22,8 @@ async function sqlplus(script: string): Promise<string[]> {
   return output.split('\n').filter(line => line.trim() !== '');
 }
 
-const layout = (lines: readonly string[]): string[] => lines.map(line => line.replace(/\t/g, ' ').replace(/ +/g, match => (line.trim() === '*' ? match : ' ')).trimEnd());
+const DAY_OF_THE_RUN = /^(?:\d\d-[A-Z]{3}-\d\d|20\d\d [A-Z]\S+)$/;
+const layout = (lines: readonly string[]): string[] => lines.map(line => line.replace(/\t/g, ' ').replace(DAY_OF_THE_RUN, 'DD-MON-YY').replace(/ +/g, match => (line.trim() === '*' ? match : ' ')).trimEnd());
 const captured = (name: string): string => readFileSync(join(CAPTURES, name), 'utf8');
 
 beforeEach(() => {

@@ -387,6 +387,9 @@ interface GroupedWindows {
 
 const ANALYTIC_ONLY_FUNCTIONS = new Set(['LAG', 'LEAD', 'ROW_NUMBER', 'NTILE', 'FIRST_VALUE', 'LAST_VALUE', 'RATIO_TO_REPORT']);
 const ANALYTIC_ONLY_WITHOUT_ARGUMENTS = new Set(['RANK', 'DENSE_RANK', 'CUME_DIST', 'PERCENT_RANK']);
+
+const lacksItsWindow = (call: FunctionCallExpr): boolean => call.over === undefined && call.schema === undefined
+  && (ANALYTIC_ONLY_FUNCTIONS.has(call.name.toUpperCase()) || (ANALYTIC_ONLY_WITHOUT_ARGUMENTS.has(call.name.toUpperCase()) && call.args.length === 0));
 const ORDER_REQUIRED_WINDOW_FUNCTIONS = new Set(['ROW_NUMBER', 'RANK', 'DENSE_RANK', 'NTILE', 'LAG', 'LEAD', 'CUME_DIST', 'PERCENT_RANK']);
 
 const NUMERIC_COLUMN_TYPE = /^(?:NUMBER|INTEGER|INT|FLOAT|SMALLINT|DECIMAL|NUMERIC|BINARY_FLOAT|BINARY_DOUBLE)$/;
@@ -3533,6 +3536,7 @@ export class OracleExecutor extends BaseExecutor {
 
     // ── Step 2b: CONNECT BY (hierarchical query) ─────────────────
     if (stmt.connectBy) {
+      this.rejectWindowsIn(stmt.connectBy);
       if (!stmt.connectBy.noCycle) {
         const cycleReference = this.findIdentifierNamed([stmt.columns.map(item => item.expr), stmt.where, stmt.orderBy?.map(item => item.expr)], 'CONNECT_BY_ISCYCLE');
         if (cycleReference !== null) throw oracleFailure(ORACLE_ERRORS.ORA_30930);
@@ -3650,7 +3654,7 @@ export class OracleExecutor extends BaseExecutor {
           const visible = [...selectedMetas, ...columns.map(column => (aliases.has(column.name) ? { ...column, name: '' } : column))];
           return rows.map((source, index) => this.evaluateExpression(ob.expr, [...resultRows[index], ...source], visible));
         }
-        if (resolved[position] < 0) return rows.map(source => this.evaluateExpression(ob.expr, source, columns));
+        if (resolved[position] < 0) return this.orderingValues(ob.expr, rows, columns);
         const selected = selectCols[resolved[position]].colIndex;
         return redactionAt(selected) === undefined ? null : rows.map(source => source[selected]);
       });
@@ -4745,16 +4749,28 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private validateWindowSpecifications(stmt: SelectStatement): void {
+    this.rejectWindowsIn([stmt.having, stmt.groupBy]);
     const visit = (node: unknown): void => {
       if (Array.isArray(node)) { node.forEach(visit); return; }
       if (node === null || typeof node !== 'object') return;
       const candidate = node as Expression;
       if (candidate.type === 'SubqueryExpr') return;
       if (candidate.type === 'FunctionCall' && candidate.over !== undefined) this.validateWindowOf(candidate);
-      if (candidate.type === 'FunctionCall' && candidate.over === undefined && candidate.schema === undefined && (ANALYTIC_ONLY_FUNCTIONS.has(candidate.name.toUpperCase()) || (ANALYTIC_ONLY_WITHOUT_ARGUMENTS.has(candidate.name.toUpperCase()) && candidate.args.length === 0))) throw this.positionedFailure(candidate.position.offset, ORACLE_ERRORS.ORA_30484);
+      if (candidate.type === 'FunctionCall' && (candidate.over !== undefined || isAggregateFunction(candidate.name.toUpperCase()))) this.rejectWindowsIn(candidate.args);
+      if (candidate.type === 'FunctionCall' && lacksItsWindow(candidate)) throw this.positionedFailure(candidate.position.offset, ORACLE_ERRORS.ORA_30484);
       for (const [key, value] of Object.entries(node)) if (key !== 'position') visit(value);
     };
     for (const item of stmt.columns) if (item.expr.type !== 'Star') visit(item.expr);
+  }
+
+  private rejectWindowsIn(node: unknown): void {
+    if (Array.isArray(node)) { node.forEach(child => this.rejectWindowsIn(child)); return; }
+    if (node === null || typeof node !== 'object') return;
+    const candidate = node as Expression | SelectStatement;
+    if (candidate.type === 'SubqueryExpr' || candidate.type === 'SelectStatement') return;
+    if (candidate.type === 'FunctionCall' && candidate.over !== undefined) throw this.positionedFailure(candidate.position.offset, ORACLE_ERRORS.ORA_30483);
+    if (candidate.type === 'FunctionCall' && lacksItsWindow(candidate)) throw this.positionedFailure(candidate.position.offset, ORACLE_ERRORS.ORA_30484);
+    for (const [key, value] of Object.entries(node)) if (key !== 'position') this.rejectWindowsIn(value);
   }
 
   private validateWindowOf(call: FunctionCallExpr): void {
@@ -5283,6 +5299,14 @@ export class OracleExecutor extends BaseExecutor {
       } else walk(expression, true);
     }
     return found;
+  }
+
+  private orderingValues(expression: Expression, rows: StorageRow[], columns: StorageColMeta[]): CellValue[] {
+    const windows = expression.type === 'FunctionCall' && expression.over !== undefined ? [expression] : this.nestedWindowCalls([{ expr: expression } as SelectItem]);
+    if (windows.length === 0) return rows.map(source => this.evaluateExpression(expression, source, columns));
+    const values: Row[] = rows.map(() => new Array(windows.length).fill(null));
+    this.evaluateWindowFunctions(values, rows, columns, windows.map(call => ({ expr: call }) as SelectItem), windows.map((_, index) => index));
+    return rows.map((source, index) => this.evaluateExpression(this.withWindowValues(expression, windows, values[index]), source, columns));
   }
 
   private withWindowValues(expr: Expression, calls: FunctionCallExpr[], values: Row): Expression {
@@ -6093,12 +6117,13 @@ export class OracleExecutor extends BaseExecutor {
       if (Array.isArray(node)) { for (const child of node) { const hit = find(child); if (hit !== null) return hit; } return null; }
       const candidate = node as { type?: string; name?: string; over?: unknown };
       if (candidate.type === 'SubqueryExpr' || candidate.type === 'SelectStatement') return null;
-      if (candidate.type === 'FunctionCall' && candidate.over === undefined && (isAggregateFunction(String(candidate.name).toUpperCase()) || isHypotheticalAggregate(candidate))) return node as FunctionCallExpr;
+      if (candidate.type === 'FunctionCall' && !lacksItsWindow(node as FunctionCallExpr) && (isAggregateFunction(String(candidate.name).toUpperCase()) || isHypotheticalAggregate(candidate))) return node as FunctionCallExpr;
       for (const [key, value] of Object.entries(node)) { if (key === 'position') continue; const hit = find(value); if (hit !== null) return hit; }
       return null;
     };
     const aggregate = find(condition);
     if (aggregate !== null) throw this.positionedFailure(aggregate.position.offset, ORACLE_ERRORS.ORA_00934);
+    this.rejectWindowsIn(condition);
   }
 
   private rejectPseudocolumnsInSiblingsOrder(stmt: SelectStatement): void {
@@ -6844,6 +6869,8 @@ export class OracleExecutor extends BaseExecutor {
     if (followed && !isRelation(this.storage, this.catalog, target)) {
       throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_00980), ORACLE_ERRORS.ORA_00980.replace(/^ORA-\d+: /, ''));
     }
+    if (this.storage.sequenceExists(target.schema, target.name) && !isRelation(this.storage, this.catalog, target)
+      && this.privileges.mayChangeObject(target.schema, target.name, 'SELECT ANY SEQUENCE', 'SELECT')) throw oracleFailure(ORACLE_ERRORS.ORA_02201);
     return target;
   }
 
@@ -7165,6 +7192,10 @@ export class OracleExecutor extends BaseExecutor {
     return this.executeInsert({ ...stmt, table: this.joinViewBase(join, alias, schema, stmt.table), columns: targets.map(target => target.column) });
   }
 
+  private checkOptionViolation(written: import('../engine/parser/ASTNode').TableRef): OracleError {
+    return this.positionedFailure(written.position.offset, ORACLE_ERRORS.ORA_01402);
+  }
+
   private executeViewInsert(stmt: InsertStatement, schema: string, viewName: string): ResultSet {
     const joined = this.joinViewFor(schema, viewName);
     if (joined !== null) return this.executeJoinViewInsert(stmt, joined, schema, viewName);
@@ -7176,10 +7207,10 @@ export class OracleExecutor extends BaseExecutor {
       for (const valueList of stmt.values) {
         const row = this.buildInsertRow(baseMeta, mapped, valueList);
         const missingMandatory = baseMeta.columns.some((column, index) => column.dataType.nullable === false && row[index] === null);
-        if (!missingMandatory && !this.evaluateCondition(target.where, row, baseMeta.columns)) refuseIndex(ORACLE_ERRORS.ORA_01402);
+        if (!missingMandatory && !this.evaluateCondition(target.where, row, baseMeta.columns)) throw this.checkOptionViolation(stmt.table);
       }
     }
-    return this.executeInsert({ ...stmt, table, columns: mapped });
+    return this.executeInsert({ ...stmt, table, columns: mapped, ...(target.checkOption && target.where !== undefined && stmt.query !== undefined ? { viewCheck: target.where } : {}) });
   }
 
   private executeViewUpdate(stmt: UpdateStatement, schema: string, viewName: string): ResultSet {
@@ -7198,7 +7229,7 @@ export class OracleExecutor extends BaseExecutor {
           const index = this.findColumnIndex(baseMeta, assignment.column);
           if (index >= 0) next[index] = this.evaluateExpression(assignment.value, row, baseMeta.columns);
         }
-        if (!this.evaluateCondition(target.where, next, baseMeta.columns)) refuseIndex(ORACLE_ERRORS.ORA_01402);
+        if (!this.evaluateCondition(target.where, next, baseMeta.columns)) throw this.checkOptionViolation(stmt.table);
       }
     }
     return this.executeUpdate({ ...stmt, table, assignments, where });
@@ -7256,9 +7287,10 @@ export class OracleExecutor extends BaseExecutor {
     const schema = this.resolveSchema(undefined);
     const name = `INLINE$VIEW$${this.storage.getAllViews().length}`;
     const described = this.executeSelect(query);
-    this.storage.createView({ schema, name, columns: described.columns.map(c => c.name), columnTypes: described.columns.map(c => c.dataType), queryText: this.serializeSelect(query), queryAST: query });
+    this.storage.createView({ schema, name, columns: described.columns.map(c => c.name), columnTypes: described.columns.map(c => c.dataType), queryText: this.serializeSelect(query), queryAST: query, withCheckOption: stmt.table.restriction === 'CHECK OPTION', withReadOnly: stmt.table.restriction === 'READ ONLY' });
     try {
-      return run({ ...stmt, table: { ...stmt.table, schema, name, inlineQuery: undefined } });
+      const checked = stmt.table.restriction === 'CHECK OPTION' ? query.from?.[0]?.position : undefined;
+      return run({ ...stmt, table: { ...stmt.table, schema, name, inlineQuery: undefined, position: checked ?? stmt.table.position } });
     } finally {
       this.storage.dropView(schema, name);
     }
@@ -7318,6 +7350,7 @@ export class OracleExecutor extends BaseExecutor {
     }
     this.rejectColumnsInValues(stmt);
     this.requireDmlColumnNames(stmt);
+    this.rejectWindowsIn(stmt.values);
     if (stmt.values !== undefined) this.rejectNonNumericOperands(stmt, stmt.values, []);
     this.requireWritableTransaction();
     this.txn.begin();
@@ -7349,6 +7382,7 @@ export class OracleExecutor extends BaseExecutor {
       if (checkOption && !checkOption(row)) {
         throw new OracleError(28115, 'policy with check option violation');
       }
+      if (stmt.viewCheck !== undefined && !this.evaluateCondition(stmt.viewCheck, row, tableMeta.columns)) throw this.checkOptionViolation(stmt.table);
     };
     let insertedCount = 0;
     const returned: StorageRow[] = [];
@@ -7646,6 +7680,7 @@ export class OracleExecutor extends BaseExecutor {
     this.requireDmlColumnNames(stmt);
     this.rejectNonNumericDmlOperands(stmt);
     this.rejectTextAgainstNumberColumn(stmt.table, stmt.where);
+    this.rejectWindowsIn(stmt.assignments.map(assignment => assignment.value));
     this.rejectAggregateIn(stmt.where);
     for (const assignment of stmt.assignments) {
       if (assignment.value.type === 'SubqueryExpr' && assignment.value.selectColumn === undefined && assignment.value.query.columns.length > 1) this.refuse(ORACLE_ERRORS.ORA_00913);

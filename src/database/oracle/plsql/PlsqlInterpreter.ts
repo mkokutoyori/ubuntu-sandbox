@@ -1278,8 +1278,8 @@ export class PlsqlInterpreter {
    * Bridge for SQL-level scalar calls on package functions
    * (SELECT pkg.fn(…) FROM dual) with pre-evaluated argument values.
    */
-  callPackageFunction(handle: PackageRuntimeHandle, member: string, argValues: Scalar[]): PlsqlValue {
-    const args: CallArg[] = argValues.map(v => ({ name: null, value: scalarToExpr(v) }));
+  callPackageFunction(handle: PackageRuntimeHandle, member: string, argValues: Scalar[], argNames: (string | null)[] = []): PlsqlValue {
+    const args: CallArg[] = argValues.map((v, i) => ({ name: argNames[i] ?? null, value: scalarToExpr(v) }));
     return this.callPackageSubprogram(handle, member, args, new Scope(null));
   }
 

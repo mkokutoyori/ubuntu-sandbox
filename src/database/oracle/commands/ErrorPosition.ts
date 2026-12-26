@@ -5,7 +5,7 @@ import { ErrorTriggerRefusal } from '../triggers/systemEvents';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { isAdministrativePrivilege, isSystemPrivilege } from '../security/systemPrivileges';
 import { ParserError } from '../../engine/parser/ParserError';
-import { INVALID_COLUMN_SPECIFICATION, INVALID_RELATIONAL_OPERATOR, INVALID_TABLE_OPTION, INVALID_ANALYZE_COMMAND, INVALID_DATATYPE, INVALID_REJECT_LIMIT, MISPLACED_CONSTRAINT, REJECT_WITHOUT_LIMIT, MISSING_GRANT_DIRECTION, MISSING_LIMIT, MISSING_PROFILE_VALUE, MISSING_SAVEPOINT_NAME, MEMOPTIMIZED_ROWSTORE, MISSING_COLUMN_NAME, MISSING_DIRECTORY_NAME, MISSING_EXCEPT, MISSING_FROM, MISSING_IDENTITY_AS, MISSING_INDEX_NAME, MISSING_OBJECT_NAME, MISSING_PRIVILEGE, MISSING_ROLE_NAME, MISSING_SELECT_KEYWORD, MISSING_SEQUENCE_NAME, MISSING_SYNONYM_NAME, MISSING_TABLE_NAME, MISSING_TABLE_OPTION_KEYWORD, MISSING_TABLESPACE_NAME, MISSING_TRIGGER_NAME, MISSING_VIEW_NAME, NO_ALTER_USER_OPTION } from '../../engine/parser/BaseParser';
+import { INVALID_COLUMN_SPECIFICATION, INVALID_RELATIONAL_OPERATOR, INVALID_TABLE_OPTION, INVALID_ANALYZE_COMMAND, INVALID_DATATYPE, INVALID_REJECT_LIMIT, MISPLACED_CONSTRAINT, MISSING_KEYWORD, REJECT_WITHOUT_LIMIT, MISSING_GRANT_DIRECTION, MISSING_LIMIT, MISSING_PROFILE_VALUE, MISSING_SAVEPOINT_NAME, MEMOPTIMIZED_ROWSTORE, MISSING_COLUMN_NAME, MISSING_DIRECTORY_NAME, MISSING_EXCEPT, MISSING_FROM, MISSING_IDENTITY_AS, MISSING_INDEX_NAME, MISSING_OBJECT_NAME, MISSING_PRIVILEGE, MISSING_ROLE_NAME, MISSING_SELECT_KEYWORD, MISSING_SEQUENCE_NAME, MISSING_SYNONYM_NAME, MISSING_TABLE_NAME, MISSING_TABLE_OPTION_KEYWORD, MISSING_TABLESPACE_NAME, MISSING_TRIGGER_NAME, MISSING_VIEW_NAME, NO_ALTER_USER_OPTION } from '../../engine/parser/BaseParser';
 import { isReadableBeforeOpen, isReadFromTheControlFile } from '../MountedStateGuard';
 import { DatabaseError, OracleError } from '../../engine/types/DatabaseError';
 import { PlsqlException } from '../plsql/PlsqlException';
@@ -626,7 +626,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '04082': case '04084': case '04085': case '25001': return afterKeyword(sql, /^\s*create\s+(?:or\s+replace\s+)?trigger\s+(?:(?:"[^"]+"|[A-Za-z][\w$#]*)\.)?((?:"[^"]+"|[A-Za-z][\w$#]*))/i);
     case '30500': case '30501': case '30508': case '30509': return afterKeyword(sql, /^\s*create\s+(?:or\s+replace\s+)?trigger\s+(?:(?:"[^"]+"|[A-Za-z][\w$#]*)\.)?(?:"[^"]+"|[A-Za-z][\w$#]*)\s+(before|after)\b/i);
     case '25002': return afterKeyword(sql, /\bon\s+(?:(?:"[^"]+"|[A-Za-z][\w$#]*)\.)?((?:"[^"]+"|[A-Za-z][\w$#]*))/i);
-    case '02201': return afterKeyword(sql, /^\s*comment\s+on\s+table\s+(?:(?:"[^"]+"|[A-Za-z][\w$#]*)\.)?((?:"[^"]+"|[A-Za-z][\w$#]*))/i);
+    case '02201': return missingRelation(sql, exists) ?? afterKeyword(sql, /^\s*comment\s+on\s+table\s+(?:(?:"[^"]+"|[A-Za-z][\w$#]*)\.)?((?:"[^"]+"|[A-Za-z][\w$#]*))/i);
     case '14095': case '14096': case '14098': case '14099': case '14276': case '14277': case '14279': case '14280': case '14291': case '14292': case '14293': case '14294': return afterKeyword(sql, /\bwith\s+table\s+(?:(?:"[^"]+"|[A-Za-z][\w$#]*)\.)?((?:"[^"]+"|[A-Za-z][\w$#]*))/i);
     case '14251': case '14253': return afterKeyword(sql, /\bsubpartition\s+(\S)/i);
     case '12083': return afterKeyword(sql, /^\s*drop\s+table\s+(?:(?:"[^"]+"|[A-Za-z][\w$#]*)\.)?((?:"[^"]+"|[A-Za-z][\w$#]*))/i);
@@ -715,6 +715,7 @@ const MISSING_NAME_ERRORS: Readonly<Record<string, string>> = {
   [REJECT_WITHOUT_LIMIT]: ORACLE_ERRORS.ORA_30652,
   [INVALID_DATATYPE]: ORACLE_ERRORS.ORA_00902,
   [MISPLACED_CONSTRAINT]: ORACLE_ERRORS.ORA_02253,
+  [MISSING_KEYWORD]: ORACLE_ERRORS.ORA_00905,
   [MISSING_COLUMN_NAME]: ORACLE_ERRORS.ORA_00904_UNNAMED,
   [MISSING_VIEW_NAME]: ORACLE_ERRORS.ORA_00999,
   [MISSING_INDEX_NAME]: ORACLE_ERRORS.ORA_00953,

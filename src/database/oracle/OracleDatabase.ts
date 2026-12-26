@@ -2750,7 +2750,7 @@ export class OracleDatabase implements SqlCommandHost {
         const { host } = this.buildPlsqlHost(oraExecutor, oraExecutor.serverOutput);
         const interp = new PlsqlInterpreter(host);
         try {
-          return { handled: true, value: this.scalarToCell(interp.callPackageFunction(handle, member, args as Scalar[])) };
+          return { handled: true, value: this.scalarToCell(interp.callPackageFunction(handle, member, args as Scalar[], argNames)) };
         } catch (e) {
           if (this.endsQuietlyInSql(e)) return { handled: true, value: null };
           const msg = e instanceof Error ? e.message : String(e);

@@ -9,6 +9,7 @@
  *   - Oracle outer join (+)
  */
 
+import { PLSQL_ROUTINES_OF_STANDARD, SQL_ONLY_FUNCTIONS, STANDARD_FUNCTIONS } from './plsql/standardFunctions';
 import { TokenType } from '../engine/lexer/Token';
 import { BaseParser, MISSING_DIRECTORY_NAME, MISSING_OBJECT_NAME, MISSING_SYNONYM_NAME, MISSING_TABLE_NAME, MISSING_TABLESPACE_NAME, MISSING_TRIGGER_NAME } from '../engine/parser/BaseParser';
 import { ParserError } from '../engine/parser/ParserError';
@@ -63,6 +64,11 @@ const TABLESPACE_CLAUSE_WORDS: ReadonlySet<string> = new Set([
 const DATAFILE_CLAUSES: ReadonlySet<string> = new Set(['ONLINE', 'OFFLINE', 'RESIZE', 'AUTOEXTEND', 'END', 'DROP', 'ENABLE', 'REMOVE', 'SUSPEND', 'ENCRYPT', 'DECRYPT']);
 
 export class OracleParser extends BaseParser {
+
+  protected override acceptsNamedArguments(routine: string): boolean {
+    const name = routine.toUpperCase();
+    return !SQL_ONLY_FUNCTIONS.has(name) && (!STANDARD_FUNCTIONS.has(name) || PLSQL_ROUTINES_OF_STANDARD.has(name));
+  }
 
   // ── PRIOR as unary operator ──────────────────────────────────────
 

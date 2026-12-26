@@ -242,6 +242,7 @@ export interface TableRef extends ASTNode {
   sample?: { percent: number; block: boolean; seed?: number };
   pivot?: PivotClause;
   inlineQuery?: SelectStatement;
+  restriction?: ViewRestrictionClause;
 }
 
 export interface PivotAggregate { fn: string; column?: string; star?: boolean; alias?: string }
@@ -330,6 +331,8 @@ export interface ReturningClause extends ASTNode {
 }
 
 // ── Constraint definitions ──────────────────────────────────────────
+
+export type ViewRestrictionClause = 'CHECK OPTION' | 'READ ONLY';
 
 export interface SegmentSpaceChange {
   space: 'ALLOCATE' | 'DEALLOCATE';
@@ -462,6 +465,7 @@ export interface MultiInsert {
 }
 
 export interface InsertStatement extends ASTNode {
+  viewCheck?: Expression;
   type: 'InsertStatement';
   multi?: MultiInsert;
   table: TableRef;

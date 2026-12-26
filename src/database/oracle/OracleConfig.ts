@@ -920,6 +920,8 @@ export const ORACLE_ERRORS = {
   ORA_22859: 'ORA-22859: invalid modification of columns',
   ORA_22858: 'ORA-22858: invalid alteration of datatype',
   ORA_06553_NOT_A_ROUTINE: 'ORA-06553: PLS-221: \'%s\' is not a procedure or is undefined',
+  ORA_06553_POSITIONAL: 'ORA-06553: PLS-312: a positional parameter association may not follow a named association',
+  ORA_30483: 'ORA-30483: window  functions are not allowed here',
   ORA_06553: 'ORA-06553: PLS-306: wrong number or types of arguments in call to \'%s\'',
   ORA_06577: 'ORA-06577: output parameter not a bind variable',
   ORA_06550: 'ORA-06550: line %s, column %s:\nPLS-%s: %s',

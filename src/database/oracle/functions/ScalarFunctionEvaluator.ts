@@ -21,7 +21,7 @@ import type { TimeZone } from '@/network/core/time/TimeZone';
 import type { FunctionCallExpr, Expression } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
 import { PlsqlException } from '../plsql/PlsqlException';
-import { invalidNumber, oracleFailure } from '../OracleFailure';
+import { invalidNumber, oracleFailure, oracleFailureAt } from '../OracleFailure';
 import type { CellValue, StorageRow, ColumnMeta as StorageColMeta } from '../../engine/storage/BaseStorage';
 import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 // Date parsing/formatting lives in one place — dateSupport — so the SQL
@@ -640,6 +640,8 @@ export class ScalarFunctionEvaluator {
     if (constructed !== undefined) return constructed;
     const given = call === undefined ? args : args.map((value, index) => this.typedMoment(value, call.args[index], columns));
     let bridged: ReturnType<NonNullable<typeof this.host.callStoredFunction>> | undefined;
+    const named = call?.argNames?.findIndex(name => name !== null) ?? -1;
+    if (named >= 0 && call!.argNames!.slice(named).includes(null)) throw oracleFailureAt(call!.position.offset, ORACLE_ERRORS.ORA_06553_POSITIONAL);
     try {
       bridged = this.host.callStoredFunction?.(fullName, given, call?.argNames);
     } catch (failure) {
