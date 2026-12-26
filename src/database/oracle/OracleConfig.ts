@@ -206,6 +206,7 @@ export const ORACLE_ERRORS = {
   ORA_30930: 'ORA-30930: NOCYCLE keyword is required with CONNECT_BY_ISCYCLE pseudocolumn',
   ORA_01785: 'ORA-01785: ORDER BY item must be the number of a SELECT-list expression',
   ORA_01790: 'ORA-01790: expression must have same datatype as corresponding expression',
+  ORA_25155: 'ORA-25155: column used in NATURAL join cannot have qualifier',
   ORA_25154: 'ORA-25154: column part of USING clause cannot have qualifier',
   ORA_00918: 'ORA-00918: column ambiguously defined',
   /** FROM keyword not found where expected */
@@ -472,6 +473,10 @@ export const ORACLE_ERRORS = {
   ORA_01428: "ORA-01428: argument '%s' is out of range",
   ORA_07443: 'ORA-07443: function %s not found',
   ORA_06575: 'ORA-06575: Package or function %s is in an invalid state',
+  ORA_01705: 'ORA-01705: an outer join cannot be specified on a correlation column',
+  ORA_01719: 'ORA-01719: outer join operator (+) not allowed in operand of OR or IN',
+  ORA_01799: 'ORA-01799: a column may not be outer-joined to a subquery',
+  ORA_30563: 'ORA-30563: outer join operator (+) is not allowed here',
   ORA_01468: 'ORA-01468: a predicate may reference only one outer-joined table',
   ORA_32031: 'ORA-32031: illegal reference of a query name in WITH clause',
   ORA_32034: 'ORA-32034: unsupported use of WITH clause',

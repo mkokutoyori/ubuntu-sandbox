@@ -1,0 +1,12 @@
+create table ta (id number, x number);
+insert into ta values (1, 10);
+insert into ta values (1, 20);
+insert into ta values (2, 30);
+update ta a set x = (select b.x + 1 from ta b where b.rowid = a.rowid);
+select * from ta order by 1, 2;
+update ta set x = (select b.x + 1 from ta b where b.rowid = ta.rowid);
+select * from ta order by 1, 2;
+delete from ta a where a.rowid > (select min(b.rowid) from ta b where b.id = a.id);
+select * from ta order by 1, 2;
+select a.x, (select b.x from ta b where b.rowid = a.rowid) y from ta a order by 1;
+drop table ta;

@@ -1,0 +1,18 @@
+create table ta (id number, x number);
+create table tb (id number, y number);
+insert into ta values (1, 10);
+insert into tb values (1, 100);
+select a.id from ta a join tb b using (id);
+select x from ta a join tb b using (id) where a.id = 1;
+select x from ta a join tb b using (id) order by b.id;
+select a.id from ta a natural join tb b;
+select x from ta a natural join tb b where b.id = 1;
+select a.x, b.y, id from ta a natural join tb b;
+select a.*, b.y from ta a join tb b using (id);
+select id from ta a join tb b using (id) where exists (select 1 from ta c where c.id = 1);
+select c.id from ta c where c.id in (select id from ta a join tb b using (id));
+create view zv as select a.id from ta a natural join tb b;
+create table tc as select a.id from ta a join tb b using (id);
+insert into ta select a.id, 2 from ta a join tb b using (id);
+drop table ta;
+drop table tb;

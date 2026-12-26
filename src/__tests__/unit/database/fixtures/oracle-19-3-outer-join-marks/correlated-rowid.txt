@@ -1,0 +1,50 @@
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+3 rows updated.
+
+
+	ID	    X
+---------- ----------
+	 1	   11
+	 1	   21
+	 2	   31
+
+
+3 rows updated.
+
+
+	ID	    X
+---------- ----------
+	 1	   12
+	 1	   22
+	 2	   32
+
+
+1 row deleted.
+
+
+	ID	    X
+---------- ----------
+	 1	   12
+	 2	   32
+
+
+	 X	    Y
+---------- ----------
+	12	   12
+	32	   32
+
+
+Table dropped.
+

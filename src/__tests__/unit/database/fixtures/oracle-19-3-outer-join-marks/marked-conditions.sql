@@ -1,0 +1,53 @@
+set serveroutput on
+create table ta (id number, x number);
+create table tb (id number, y number);
+create table tc (id number, z number);
+insert into ta values (1, 10);
+insert into ta values (2, 20);
+insert into ta values (3, 30);
+insert into tb values (1, 100);
+insert into tb values (2, 200);
+insert into tc values (1, 5);
+select a.id, b.y from ta a, tb b where a.id = b.id(+) and (b.y(+) = 100 or b.y(+) = 200) order by 1;
+select a.id, b.y from ta a, tb b where (b.id(+) = 1 or a.id = b.id(+)) order by 1;
+select a.id, b.y from ta a, tb b where a.id = b.id(+) and b.y(+) between 150 and 250 order by 1;
+select a.id, b.y from ta a, tb b where a.id = b.id(+) and b.y(+) is not null order by 1;
+select a.id, b.y from ta a, tb b where a.id = b.id(+) and b.y(+) is null order by 1;
+select a.id, b.y from ta a, tb b where a.id = b.id(+) and b.y(+) like '1%' order by 1;
+select a.id, b.y from ta a, tb b where a.id = nvl(b.id(+), 0) order by 1;
+select a.id, b.y from ta a, tb b where a.id = b.id(+) and not b.y(+) = 100 order by 1;
+select a.id, b.y from ta a, tb b where a.id = b.id(+) and not (b.y(+) = 100) order by 1;
+select a.id, b.y from ta a, tb b where a.id = b.id(+) and b.y(+) not in (100) order by 1;
+select a.id, b.y from ta a, tb b where a.id(+) = b.id(+);
+select a.id, b.y from ta a, tb b where a.id = b.id(+) + a.x(+);
+select a.id, b.y from ta a, tb b where a.id = b.id(+) and b.y(+) = (select 100 from dual) order by 1;
+select a.id, b.y from ta a, tb b where a.id = b.id(+) and exists (select 1 from tc where tc.id = b.id) order by 1;
+select a.id, (select max(c.z) from tc c where c.id(+) = a.id) m from ta a order by 1;
+select a.id from ta a where a.id(+) = 1;
+select a.id from ta a where a.id = (select b.id from tb b where b.id = a.id(+)) order by 1;
+select id(+) from ta;
+select a.id from ta a, tb b where a.id = b.id(+) order by b.id(+);
+select a.id, count(b.id) n from ta a, tb b where a.id = b.id(+) group by a.id having count(b.id) = 0 order by 1;
+select * from tb b, ta a, tc c where a.id = b.id(+) and c.id(+) = a.id order by 3;
+select * from tb b, ta a where a.id = b.id(+) order by 3;
+select b.*, a.x from tb b, ta a, tc c where a.id = b.id(+) and c.id(+) = b.id order by 3;
+select a.id, b.y from ta a, tb b, tc c where a.id = b.id(+) and c.id < b.id(+) order by 1;
+select a.id, b.y from ta a, tb b, tc c where a.id = b.id(+) and c.id = a.id and b.y is null order by 1;
+select a.id, b.id, c.id from ta a, tb b, tc c where a.id = b.id(+) and b.id = c.id(+) and a.x > 10 order by 1;
+with w as (select id, y from tb) select a.id, w.y, c.z from ta a, w, tc c where a.id = w.id(+) and w.id = c.id(+) order by 1;
+select a.id, u.username from ta a, tc c, user_users u where a.id = c.id(+) and c.id = u.user_id(+) order by 1;
+create table tm as select a.id, b.y, c.z from ta a, tb b, tc c where a.id = b.id(+) and b.id = c.id(+);
+select * from tm order by 1;
+insert into tm select a.id, b.y, c.z from ta a, tb b, tc c where a.id = b.id(+) and b.id = c.id(+);
+update ta set x = (select max(c.z) from tb b, tc c where b.id = c.id(+) and b.id = ta.id);
+select * from ta order by 1;
+begin
+  for r in (select a.id, b.y, c.z from ta a, tb b, tc c where a.id = b.id(+) and b.id = c.id(+) order by 1) loop
+    dbms_output.put_line(r.id || '/' || r.y || '/' || r.z);
+  end loop;
+end;
+/
+drop table tm;
+drop table ta;
+drop table tb;
+drop table tc;
