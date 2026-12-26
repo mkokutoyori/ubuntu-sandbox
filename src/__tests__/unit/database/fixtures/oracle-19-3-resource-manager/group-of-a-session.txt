@@ -1,0 +1,294 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+alter system set resource_manager_plan = 'NOSUCH' scope = memory
+*
+ERROR at line 1:
+ORA-02097: parameter cannot be modified because specified value is invalid
+ORA-07452: specified resource manager plan does not exist in the data dictionary
+
+
+alter system set resource_manager_plan = 'NOSUCH'
+*
+ERROR at line 1:
+ORA-32017: failure in updating SPFILE
+ORA-07452: specified resource manager plan does not exist in the data dictionary
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+ATTRIBUTE        VALUE                          CONSUMER_GROUP
+---------------- ------------------------------ ----------------------
+ORACLE_USER      ZCU                            GA
+
+
+RESOURCE_CONSUMER_GROUP
+------------------------
+GA
+
+
+MAPPING_ATTRIBUTE  MAPPED_CONSUMER_GROUP
+------------------ ----------------------
+ORACLE_USER        GA
+
+
+PL/SQL procedure successfully completed.
+
+
+OLD
+--------------------------------------------------------------------------------------------------------------------------------
+
+
+
+RESOURCE_CONSUMER_GROUP
+------------------------
+GB
+
+
+MAPPING_ATTRIBUTE  MAPPED_CONSUMER_GROUP
+------------------ ----------------------
+EXPLICIT           GB
+
+
+PL/SQL procedure successfully completed.
+
+
+OLD
+--------------------------------------------------------------------------------------------------------------------------------
+GB
+
+
+RESOURCE_CONSUMER_GROUP
+------------------------
+OTHER_GROUPS
+
+BEGIN dbms_session.switch_current_consumer_group('SYS_GROUP', :old, true); END;
+
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+ORA-06512: at "SYS.DBMS_SESSION", line 177
+ORA-06512: at line 1
+
+
+
+OLD
+--------------------------------------------------------------------------------------------------------------------------------
+GB
+
+
+RESOURCE_CONSUMER_GROUP
+------------------------
+GA
+
+
+PL/SQL procedure successfully completed.
+
+
+RESOURCE_CONSUMER_GROUP
+------------------------
+GB
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_resource_manager.switch_consumer_group_for_user('ZCU', 'NOSUCH'); END;
+
+*
+ERROR at line 1:
+ORA-29368: consumer group NOSUCH does not exist
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 4493
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 4519
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 743
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.switch_consumer_group_for_user('ZCU', 'OTHER_GROUPS'); END;
+
+*
+ERROR at line 1:
+ORA-29396: cannot switch group to OTHER_GROUPS
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 4493
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 4519
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 743
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+RESOURCE_CONSUMER_GROUP
+------------------------
+GA
+
+
+PL/SQL procedure successfully completed.
+
+
+RESOURCE_CONSUMER_GROUP
+------------------------
+GB
+
+BEGIN for s in (select sid, serial# n from v$session where sid = sys_context('userenv', 'sid')) loop dbms_resource_manager.switch_consumer_group_for_sess(s.sid, s.n, 'NOSUCH'); end loop; END;
+
+*
+ERROR at line 1:
+ORA-29368: consumer group NOSUCH does not exist
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 4524
+ORA-06512: at "SYS.DBMS_RMIN_SYS", line 4547
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 756
+ORA-06512: at line 1
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+RESOURCE_CONSUMER_GROUP
+------------------------
+OTHER_GROUPS
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+RESOURCE_CONSUMER_GROUP
+------------------------
+GB
+
+
+USERNAME   INITIAL_RSRC_CONSUMER_GR
+---------- ------------------------
+ZCU        GB
+
+
+GRANTEE    GRANTED_GROUP            GRA INITIAL_GROUP
+---------- ------------------------ --- --------------
+ZCU        BATCH_GROUP              NO  NO
+ZCU        GA                       NO  NO
+ZCU        GB                       NO  YES
+
+
+PL/SQL procedure successfully completed.
+
+
+RESOURCE_CONSUMER_GROUP
+------------------------
+GB
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+USERNAME   INITIAL_RSRC_CONSUMER_GR
+---------- ------------------------
+ZCU        DEFAULT_CONSUMER_GROUP
+
+
+RESOURCE_CONSUMER_GROUP
+------------------------
+OTHER_GROUPS
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+USERNAME   INITIAL_RSRC_CONSUMER_GR
+---------- ------------------------
+ZCU        DEFAULT_CONSUMER_GROUP
+
+
+GRANTEE    GRANTED_GROUP            GRA INITIAL_GROUP
+---------- ------------------------ --- --------------
+PUBLIC     DEFAULT_CONSUMER_GROUP   YES YES
+PUBLIC     LOW_GROUP                NO  NO
+SYSTEM     SYS_GROUP                NO  YES
+ZCU        BATCH_GROUP              NO  NO
+
+
+RESOURCE_CONSUMER_GROUP
+------------------------
+OTHER_GROUPS
+
+
+User dropped.
+
+
+GRANTEE    GRANTED_GROUP            GRA INITIAL_GROUP
+---------- ------------------------ --- --------------
+PUBLIC     DEFAULT_CONSUMER_GROUP   YES YES
+PUBLIC     LOW_GROUP                NO  NO
+SYSTEM     SYS_GROUP                NO  YES
+
+ Name                                                                                Null?    Type
+ ----------------------------------------------------------------------------------- -------- --------------------------------------------------------
+ GRANTEE                                                                             NOT NULL VARCHAR2(128)
+ GRANTED_GROUP                                                                                VARCHAR2(128)
+ GRANT_OPTION                                                                                 VARCHAR2(3)
+ INITIAL_GROUP                                                                                VARCHAR2(3)
+
+ Name                                                                                Null?    Type
+ ----------------------------------------------------------------------------------- -------- --------------------------------------------------------
+ GRANTED_GROUP                                                                                VARCHAR2(128)
+ GRANT_OPTION                                                                                 VARCHAR2(3)
+ INITIAL_GROUP                                                                                VARCHAR2(3)
+
+ Name                                                                                Null?    Type
+ ----------------------------------------------------------------------------------- -------- --------------------------------------------------------
+ PRIVILEGE                                                                           NOT NULL VARCHAR2(40)
+ ADMIN_OPTION                                                                                 VARCHAR2(3)
+
+
+no rows selected
+
+
+PRIVILEGE                                ADM
+---------------------------------------- ---
+ADMINISTER RESOURCE MANAGER              NO
+

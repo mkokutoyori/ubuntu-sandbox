@@ -1,12 +1,16 @@
 import { builtinPackageRegistry, type IPackageRoutine, type PackageCallContext } from './PackageRegistry';
-import { MAPPING_ATTRIBUTES, ResourceManagerRefusal, type ResourceManager, type ResourceManagerCheck } from '../resource/ResourceManager';
+import { MAPPING_ATTRIBUTES, OTHER_GROUPS, ResourceManagerRefusal, SYS_GROUP, type ResourceManager, type ResourceManagerCheck } from '../resource/ResourceManager';
 import { packageFailure, withinPackage } from './packageFailure';
 import { nullableArgument } from './packageArguments';
+import { CHANGED_DIRECTIVE_PARAMETERS, DirectiveArguments, PLAN_DIRECTIVE_PARAMETERS, type DirectiveRefusal } from './planDirectiveArguments';
+import { mayBeSwitchedTo, requireSwitchTarget, RESOURCE_MANAGER_PRIVILEGE } from '../resource/ConsumerGroupPrivileges';
+import { OracleError } from '../../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 
 const PACKAGE = 'DBMS_RESOURCE_MANAGER';
 const INTERNALS = 'DBMS_RMIN_SYS';
 const SYS_ERROR = 'DBMS_SYS_ERROR';
+export const PRIVILEGE_INTERNALS = 'DBMS_RMIN';
 
 type Frame = number | readonly [string, number];
 type RoutineStacks = Partial<Record<ResourceManagerCheck, readonly Frame[]>>;
@@ -85,7 +89,7 @@ class ValidatePendingArea implements IPackageRoutine {
   invoke(_args: string[], ctx: PackageCallContext): string | null {
     const rm = manager(ctx);
     if (!rm) return null;
-    return runOrFail(669, {
+    return runOrFail(rm.changesPending ? 669 : 664, {
       pending: [3699, 3809], validation: [3699, 3809], 'other-groups': [3743, sysError(95), 3733, 3794, 3806],
     }, () => rm.validatePendingArea());
   }
@@ -97,7 +101,7 @@ class SubmitPendingArea implements IPackageRoutine {
   invoke(_args: string[], ctx: PackageCallContext): string | null {
     const rm = manager(ctx);
     if (!rm) return null;
-    return runOrFail(679, {
+    return runOrFail(rm.changesPending ? 679 : 674, {
       pending: [3699, 3809, 4451], validation: [3699, 3809, 4451], 'other-groups': [3743, sysError(95), 3733, 3794, 3806, 4451],
     }, () => rm.submitPendingArea());
   }
@@ -162,22 +166,11 @@ class DeletePlan implements IPackageRoutine {
   }
 }
 
-const PLAN_DIRECTIVE_PARAMETERS = [
-  'PLAN', 'GROUP_OR_SUBPLAN', 'COMMENT', 'CPU_P1', 'CPU_P2', 'CPU_P3', 'CPU_P4', 'CPU_P5', 'CPU_P6', 'CPU_P7', 'CPU_P8',
-  'ACTIVE_SESS_POOL_P1', 'QUEUEING_P1', 'PARALLEL_DEGREE_LIMIT_P1', 'SWITCH_GROUP', 'SWITCH_TIME', 'SWITCH_ESTIMATE',
-  'MAX_EST_EXEC_TIME', 'UNDO_POOL', 'MAX_IDLE_TIME', 'MAX_IDLE_BLOCKER_TIME', 'SWITCH_TIME_IN_CALL',
-  'MGMT_P1', 'MGMT_P2', 'MGMT_P3', 'MGMT_P4', 'MGMT_P5', 'MGMT_P6', 'MGMT_P7', 'MGMT_P8',
-  'SWITCH_IO_MEGABYTES', 'SWITCH_IO_REQS', 'SWITCH_FOR_CALL', 'MAX_UTILIZATION_LIMIT', 'PARALLEL_TARGET_PERCENTAGE',
-  'PARALLEL_QUEUE_TIMEOUT', 'PARALLEL_SERVER_LIMIT', 'UTILIZATION_LIMIT', 'SWITCH_IO_LOGICAL', 'SWITCH_ELAPSED_TIME', 'SHARES',
-  'PARALLEL_STMT_CRITICAL', 'SESSION_PGA_LIMIT', 'PQ_TIMEOUT_ACTION',
-] as const;
-
-const UNENFORCED_DIRECTIVE_LIMITS = [
-  'PARALLEL_DEGREE_LIMIT_P1', 'SWITCH_ESTIMATE', 'UNDO_POOL', 'MAX_IDLE_BLOCKER_TIME', 'SWITCH_TIME_IN_CALL', 'SWITCH_IO_MEGABYTES',
-  'SWITCH_IO_REQS', 'MAX_UTILIZATION_LIMIT', 'PARALLEL_TARGET_PERCENTAGE', 'PARALLEL_QUEUE_TIMEOUT', 'PARALLEL_SERVER_LIMIT',
-  'UTILIZATION_LIMIT', 'SWITCH_IO_LOGICAL', 'SWITCH_ELAPSED_TIME', 'SHARES', 'PARALLEL_STMT_CRITICAL', 'SESSION_PGA_LIMIT',
-  'PQ_TIMEOUT_ACTION',
-] as const;
+function directiveRefusal(entryLine: number, packageLine: number, enclosing: readonly Frame[] = []): DirectiveRefusal {
+  return (message, line, ...frames) => {
+    throw packageFailure(message, ...stackOf([...enclosing, entryLine, sysError(line), ...frames], packageLine));
+  };
+}
 
 class CreatePlanDirective implements IPackageRoutine {
   readonly fullName = `${PACKAGE}.CREATE_PLAN_DIRECTIVE`;
@@ -185,23 +178,219 @@ class CreatePlanDirective implements IPackageRoutine {
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const rm = manager(ctx);
     if (!rm) return null;
-    const named = (name: typeof PLAN_DIRECTIVE_PARAMETERS[number]): string | undefined => args[PLAN_DIRECTIVE_PARAMETERS.indexOf(name)];
-    const mgmt = [1, 2, 3, 4, 5, 6, 7, 8].map(level => numberOrNull(named(`MGMT_P${level}` as 'MGMT_P1')) ?? numberOrNull(named(`CPU_P${level}` as 'CPU_P1')));
+    const given = new DirectiveArguments(args, null, directiveRefusal(2131, 345));
+    const [plan, groupOrSubplan] = [given.text('PLAN') ?? '', given.text('GROUP_OR_SUBPLAN') ?? ''];
     return runOrFail(345, {
       pending: [2131, 834, 1846], 'missing-plan': [2131, sysError(86), 317, 1868], 'missing-object': [2131, sysError(86), 456, 1869],
-      exists: [2131, sysError(95), 509, 1870],
-    }, () => rm.createPlanDirective({
-      plan: text(named('PLAN')) ?? '', groupOrSubplan: text(named('GROUP_OR_SUBPLAN')) ?? '', comment: text(named('COMMENT')) ?? '',
-      mgmt, activeSessPool: numberOrNull(named('ACTIVE_SESS_POOL_P1')), queueing: numberOrNull(named('QUEUEING_P1')),
-      switchGroup: text(named('SWITCH_GROUP')), switchTime: numberOrNull(named('SWITCH_TIME')),
-      switchForCall: booleanOf(named('SWITCH_FOR_CALL')) ?? false,
-      maxEstExecTime: numberOrNull(named('MAX_EST_EXEC_TIME')), maxIdleTime: numberOrNull(named('MAX_IDLE_TIME')),
-      unenforced: Object.fromEntries(UNENFORCED_DIRECTIVE_LIMITS.flatMap(name => {
-        const given = text(named(name));
-        if (given === null) return [];
-        return [[name, /^-?\d+(\.\d+)?$/.test(given.trim()) ? Number(given) : given.toUpperCase()]];
-      })),
+      exists: [2131, sysError(95), 509, 1870], 'missing-group': [2131, sysError(86), 390, 2060],
+    }, () => {
+      rm.requireNewDirective(plan, groupOrSubplan);
+      const change = given.change(group => rm.requirePendingGroup(group));
+      rm.createPlanDirective({ ...change, plan, groupOrSubplan, comment: change.comment ?? '', unenforced: definedOnly(change.unenforced) });
+    });
+  }
+}
+
+function definedOnly(values: Readonly<Record<string, number | string | null>>): Record<string, number | string> {
+  return Object.fromEntries(Object.entries(values).filter((entry): entry is [string, number | string] => entry[1] !== null));
+}
+
+class UpdatePlanDirective implements IPackageRoutine {
+  readonly fullName = `${PACKAGE}.UPDATE_PLAN_DIRECTIVE`;
+  readonly parameters = CHANGED_DIRECTIVE_PARAMETERS;
+  invoke(args: string[], ctx: PackageCallContext): string | null {
+    const rm = manager(ctx);
+    if (!rm) return null;
+    return runOrFail(461, {
+      pending: [2690, 834, 2239], 'missing-plan': [2690, sysError(86), 317, 2250], 'missing-object': [2690, sysError(86), 456, 2251],
+      'missing-directive': [2690, sysError(95), 506, 2252], 'mandatory-directive': [2690, sysError(95), 526, 2255],
+      'missing-group': [2690, sysError(86), 390, 2602],
+    }, () => {
+      const existing = rm.directiveToUpdate(text(args[0]) ?? '', text(args[1]) ?? '');
+      rm.updatePlanDirective(existing, new DirectiveArguments(args, existing, directiveRefusal(2690, 461)).change(group => rm.requirePendingGroup(group)));
+    });
+  }
+}
+
+class UpdatePlan implements IPackageRoutine {
+  readonly fullName = `${PACKAGE}.UPDATE_PLAN`;
+  readonly parameters = [
+    'PLAN', 'NEW_COMMENT', 'NEW_CPU_MTH', 'NEW_ACTIVE_SESS_POOL_MTH', 'NEW_PARALLEL_DEGREE_LIMIT_MTH', 'NEW_QUEUEING_MTH',
+    'NEW_MGMT_MTH', 'NEW_SUB_PLAN', 'NEW_MAX_IOPS', 'NEW_MAX_MBPS',
+  ];
+  invoke(args: string[], ctx: PackageCallContext): string | null {
+    const rm = manager(ctx);
+    if (!rm) return null;
+    return runOrFail(104, {
+      pending: [1242, 834, 1141], 'missing-plan': [1242, sysError(86), 317, 1156], mandatory: [1242, sysError(86), 335, 1159],
+      method: [1242, sysError(95), 1169],
+    }, () => rm.updatePlan(text(args[0]) ?? '', { comment: text(args[1]), method: text(args[6]) ?? text(args[2]), subPlan: booleanOf(args[7]) }));
+  }
+}
+
+class UpdateConsumerGroup implements IPackageRoutine {
+  readonly fullName = `${PACKAGE}.UPDATE_CONSUMER_GROUP`;
+  readonly parameters = ['CONSUMER_GROUP', 'NEW_COMMENT', 'NEW_CPU_MTH', 'NEW_MGMT_MTH', 'NEW_CATEGORY'];
+  invoke(args: string[], ctx: PackageCallContext): string | null {
+    const rm = manager(ctx);
+    if (!rm) return null;
+    return runOrFail(207, {
+      pending: [1595, 834, 1524], 'missing-group': [1595, sysError(86), 390, 1541], mandatory: [1595, sysError(86), 408, 1544],
+      method: [1595, sysError(95), 1562], category: [1595, sysError(86), 543, 1575],
+    }, () => rm.updateConsumerGroup(text(args[0]) ?? '', { comment: text(args[1]), method: text(args[3]) ?? text(args[2]), category: text(args[4]) }));
+  }
+}
+
+class DeletePlanCascade implements IPackageRoutine {
+  readonly fullName = `${PACKAGE}.DELETE_PLAN_CASCADE`;
+  readonly parameters = ['PLAN'];
+  invoke(args: string[], ctx: PackageCallContext): string | null {
+    const rm = manager(ctx);
+    if (!rm) return null;
+    return runOrFail(141, {
+      pending: [1430, 834, 1325], 'missing-plan': [1430, sysError(86), 317, 1331], mandatory: [1430, sysError(86), 335, 1333],
+      referenced: [1430, sysError(86), 1344], 'several-tops': [1430, sysError(86), 1381, 1381],
+    }, () => rm.deletePlanCascade(text(args[0]) ?? ''));
+  }
+}
+
+const SIMPLE_PLAN_GROUPS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
+const SIMPLE_PLAN_GROUP_LINES = [981, 997, 1014, 1031, 1048, 1065, 1082, 1099] as const;
+const SIMPLE_PLAN_SYS_GROUP_LINE = 1135;
+const SIMPLE_PLAN_OTHER_GROUPS_LINE = 1152;
+const SIMPLE_PLAN_HANDLER: Frame = [PACKAGE, 1175];
+
+function reservedShare(total: number, divisor: number): number {
+  return total > 0 ? Math.max(1, Math.trunc(total / divisor)) : 0;
+}
+
+class CreateSimplePlan implements IPackageRoutine {
+  readonly fullName = `${PACKAGE}.CREATE_SIMPLE_PLAN`;
+  readonly parameters = [
+    'SIMPLE_PLAN', ...SIMPLE_PLAN_GROUPS.flatMap(n => [`CONSUMER_GROUP${n}`, `GROUP${n}_CPU`]), ...SIMPLE_PLAN_GROUPS.map(n => `GROUP${n}_PERCENT`),
+  ];
+
+  invoke(args: string[], ctx: PackageCallContext): string | null {
+    const rm = manager(ctx);
+    if (!rm) return null;
+    const named = (name: string): string | null => text(args[this.parameters.indexOf(name)]);
+    const missing = (name: string, line: number): never => argumentFailure(ORACLE_ERRORS.ORA_29355, name, [SIMPLE_PLAN_HANDLER, sysError(86)], line);
+    const plan = named('SIMPLE_PLAN') ?? missing('SIMPLE_PLAN', 866);
+    const groups = SIMPLE_PLAN_GROUPS.map(n => named(`CONSUMER_GROUP${n}`)?.toUpperCase() ?? null);
+    const count = groups.reduce((last, group, index) => (group === null ? last : index + 1), 0);
+    const unnamed = groups.slice(0, Math.max(1, count)).indexOf(null);
+    if (unnamed >= 0) missing(`CONSUMER_GROUP${unnamed + 1}`, unnamed === 0 ? 955 : 962);
+    const members = groups.slice(0, count).map((group, index) => ({
+      group: group!, share: this.shareGiven(named, SIMPLE_PLAN_GROUPS[index]), comment: `Group ${index + 1}`, line: SIMPLE_PLAN_GROUP_LINES[index],
     }));
+    const total = members.reduce((sum, { share }) => sum + share, 0);
+    const reserved = [
+      { group: SYS_GROUP, share: reservedShare(total, 2), comment: 'Sys group', line: SIMPLE_PLAN_SYS_GROUP_LINE },
+      { group: OTHER_GROUPS, share: reservedShare(total, 20), comment: 'Other groups', line: SIMPLE_PLAN_OTHER_GROUPS_LINE },
+    ].filter(({ group }) => !groups.includes(group));
+    rm.createPendingArea();
+    try {
+      this.build(rm, plan, [...members, ...reserved]);
+    } finally {
+      rm.clearPendingArea();
+    }
+    return null;
+  }
+
+  private shareGiven(named: (name: string) => string | null, group: number): number {
+    const given = Number(named(`GROUP${group}_CPU`) ?? named(`GROUP${group}_PERCENT`) ?? 0);
+    return given === -1 ? 0 : given;
+  }
+
+  private build(rm: ResourceManager, plan: string, members: ReadonlyArray<{ group: string; share: number; comment: string; line: number }>): void {
+    runOrFail(969, {
+      exists: [SIMPLE_PLAN_HANDLER, [PACKAGE, 819], 1112, sysError(86), 320, 1068, [PACKAGE, 56], [PACKAGE, 812]],
+    }, () => rm.createPlan(plan, 'Simple plan', 'RATIO', false));
+    for (const { group, share, comment, line } of members) {
+      runOrFail(line, { exists: [SIMPLE_PLAN_HANDLER, 2131, sysError(95), 509, 1870, [PACKAGE, 345]] }, () => {
+        if (!rm.pendingObjectExists(group)) rm.createConsumerGroup(group, comment, 'ROUND-ROBIN', 'OTHER');
+        rm.requireNewDirective(plan, group);
+        const values = PLAN_DIRECTIVE_PARAMETERS.map(name => (name === 'MGMT_P1' ? String(share) : ''));
+        const change = new DirectiveArguments(values, null, (message, sysErrorLine, ...frames) => {
+          throw packageFailure(message, ...stackOf([SIMPLE_PLAN_HANDLER, 2131, sysError(sysErrorLine), ...frames, [PACKAGE, 345]], line));
+        }).change(() => undefined);
+        rm.createPlanDirective({ ...change, plan, groupOrSubplan: group, comment, unenforced: {} });
+      });
+    }
+    rm.submitPendingArea();
+  }
+}
+
+class SetInitialConsumerGroup implements IPackageRoutine {
+  readonly fullName = `${PACKAGE}.SET_INITIAL_CONSUMER_GROUP`;
+  readonly parameters = ['USER', 'CONSUMER_GROUP'];
+  invoke(args: string[], ctx: PackageCallContext): string | null {
+    const rm = manager(ctx);
+    const { catalog, consumerGroups } = ctx.services;
+    if (!rm || !catalog) return null;
+    const user = (text(args[0]) ?? '').toUpperCase();
+    const frames: readonly Frame[] = [[PACKAGE, 722], [PRIVILEGE_INTERNALS, 93], [PRIVILEGE_INTERNALS, 120]];
+    return runOrFail(709, { 'missing-group': frames, 'missing-user': frames, 'switch-privilege': frames }, () => {
+      const group = rm.requireSwitchableGroup(text(args[1]) ?? '');
+      if (!catalog.userExists(user)) throw new ResourceManagerRefusal('missing-user', [oracleError(ORACLE_ERRORS.ORA_29393, user)]);
+      if (!mayBeSwitchedTo(rm, catalog, user, group)) throw new ResourceManagerRefusal('switch-privilege', [oracleError(ORACLE_ERRORS.ORA_29399, user, group)]);
+      rm.setInitialConsumerGroup(user, group);
+      consumerGroups?.remapAll();
+    });
+  }
+}
+
+class SwitchConsumerGroupForSession implements IPackageRoutine {
+  readonly fullName = `${PACKAGE}.SWITCH_CONSUMER_GROUP_FOR_SESS`;
+  readonly parameters = ['SESSION_ID', 'SESSION_SERIAL', 'CONSUMER_GROUP'];
+  invoke(args: string[], ctx: PackageCallContext): string | null {
+    const rm = manager(ctx);
+    const { consumerGroups } = ctx.services;
+    if (!rm || !consumerGroups) return null;
+    const [sid, serial] = [Number(args[0]), Number(args[1])];
+    const group = (text(args[2]) ?? '').toUpperCase();
+    return runOrFail(756, { 'missing-session': [4524, 4547], 'missing-group': [4524, 4547], 'other-groups-target': [4524, 4547] }, () => {
+      if (!consumerGroups.isOpen(sid, serial)) throw new ResourceManagerRefusal('missing-session', [oracleError(ORACLE_ERRORS.ORA_29394, sid, serial)]);
+      requireSwitchTarget(rm, group);
+      consumerGroups.switchSession(sid, group);
+    });
+  }
+}
+
+class SwitchConsumerGroupForUser implements IPackageRoutine {
+  readonly fullName = `${PACKAGE}.SWITCH_CONSUMER_GROUP_FOR_USER`;
+  readonly parameters = ['USER', 'CONSUMER_GROUP'];
+  invoke(args: string[], ctx: PackageCallContext): string | null {
+    const rm = manager(ctx);
+    const { consumerGroups } = ctx.services;
+    if (!rm || !consumerGroups) return null;
+    const user = (text(args[0]) ?? '').toUpperCase();
+    const group = (text(args[1]) ?? '').toUpperCase();
+    return runOrFail(743, { 'missing-user': [4493, 4519], 'missing-group': [4493, 4519], 'other-groups-target': [4493, 4519] }, () => {
+      const sessions = consumerGroups.sessionsOf(user);
+      if (sessions.length === 0) throw new ResourceManagerRefusal('missing-user', [oracleError(ORACLE_ERRORS.ORA_29393, user)]);
+      requireSwitchTarget(rm, group);
+      for (const sid of sessions) consumerGroups.switchSession(sid, group);
+    });
+  }
+}
+
+class SwitchPlan implements IPackageRoutine {
+  readonly fullName = `${PACKAGE}.SWITCH_PLAN`;
+  readonly parameters = ['PLAN_NAME', 'SID', 'ALLOW_SCHEDULER_PLAN_SWITCHES'];
+  invoke(args: string[], ctx: PackageCallContext): string | null {
+    const plan = text(args[0]) ?? '';
+    const sid = text(args[1]) ?? '*';
+    const forced = booleanOf(args[2]) === false && plan !== '' ? 'FORCE:' : '';
+    const quoted = (value: string): string => `'${value.replace(/'/g, "''")}'`;
+    try {
+      ctx.services.alterSystem?.(`resource_manager_plan = ${quoted(`${forced}${plan}`)} SID = ${quoted(sid)}`);
+    } catch (failure) {
+      if (!(failure instanceof OracleError)) throw failure;
+      const [first, ...reasons] = failure.message.split('\n');
+      throw packageFailure(first, withinPackage(PACKAGE, 789), ...reasons, withinPackage('DBMS_SQL', 1721), withinPackage(PACKAGE, 783));
+    }
+    return null;
   }
 }
 
@@ -255,13 +444,14 @@ class SetConsumerGroupMappingPriorities implements IPackageRoutine {
 const PRIVILEGE_CHECK_LINES: Readonly<Record<string, number>> = {
   CREATE_PENDING_AREA: 642, CLEAR_PENDING_AREA: 652, VALIDATE_PENDING_AREA: 662, SUBMIT_PENDING_AREA: 672,
   CREATE_CONSUMER_GROUP: 154, DELETE_CONSUMER_GROUP: 219, CREATE_PLAN: 23, DELETE_PLAN: 119,
-  CREATE_PLAN_DIRECTIVE: 335, DELETE_PLAN_DIRECTIVE: 514, SET_CONSUMER_GROUP_MAPPING: 537, SET_CONSUMER_GROUP_MAPPING_PRI: 578,
+  UPDATE_PLAN: 82, UPDATE_CONSUMER_GROUP: 193, UPDATE_PLAN_DIRECTIVE: 451, DELETE_PLAN_CASCADE: 135, SET_INITIAL_CONSUMER_GROUP: 686,
+  SWITCH_CONSUMER_GROUP_FOR_SESS: 754, SWITCH_CONSUMER_GROUP_FOR_USER: 734, CREATE_SIMPLE_PLAN: 862, CREATE_PLAN_DIRECTIVE: 335, DELETE_PLAN_DIRECTIVE: 514, SET_CONSUMER_GROUP_MAPPING: 537, SET_CONSUMER_GROUP_MAPPING_PRI: 578,
 };
 
-function administersResourceManager({ session, services }: PackageCallContext): boolean {
+export function administersResourceManager({ session, services }: PackageCallContext): boolean {
   const privileges = services.catalog?.getSecurityEngine()?.privileges;
   return session.currentUser === 'SYS' || privileges === undefined
-    || privileges.hasSystemPrivilege(session.currentUser, 'ADMINISTER RESOURCE MANAGER', session.getEnabledRoles());
+    || privileges.hasSystemPrivilege(session.currentUser, RESOURCE_MANAGER_PRIVILEGE, session.getEnabledRoles());
 }
 
 function reservedToAdministrators(routine: IPackageRoutine): IPackageRoutine {
@@ -269,7 +459,11 @@ function reservedToAdministrators(routine: IPackageRoutine): IPackageRoutine {
   return {
     fullName: routine.fullName, parameters: routine.parameters, returnType: routine.returnType,
     invoke: (args, ctx) => {
-      if (!administersResourceManager(ctx)) throw packageFailure(ORACLE_ERRORS.ORA_56713, withinPackage('DBMS_RMIN', 6), withinPackage(PACKAGE, line));
+      if (!administersResourceManager(ctx)) {
+        const refused = [withinPackage(PRIVILEGE_INTERNALS, 6), withinPackage(PACKAGE, line)];
+        const handler = [withinPackage(PRIVILEGE_INTERNALS, 6), withinPackage(PACKAGE, 652), withinPackage(PACKAGE, 1174), ORACLE_ERRORS.ORA_56713];
+        throw packageFailure(ORACLE_ERRORS.ORA_56713, ...(routine instanceof CreateSimplePlan ? handler : []), ...refused);
+      }
       return routine.invoke(args, ctx);
     },
   };
@@ -281,6 +475,9 @@ export class DbmsResourceManager {
       new CreatePendingArea(), new ClearPendingArea(), new ValidatePendingArea(), new SubmitPendingArea(),
       new CreateConsumerGroup(), new DeleteConsumerGroup(), new CreatePlan(), new DeletePlan(),
       new CreatePlanDirective(), new DeletePlanDirective(), new SetConsumerGroupMapping(), new SetConsumerGroupMappingPriorities(),
+      new UpdatePlan(), new UpdateConsumerGroup(), new UpdatePlanDirective(), new DeletePlanCascade(), new CreateSimplePlan(),
+      new SetInitialConsumerGroup(), new SwitchConsumerGroupForSession(), new SwitchConsumerGroupForUser(),
     ]) builtinPackageRegistry.register(reservedToAdministrators(routine));
+    builtinPackageRegistry.register(new SwitchPlan());
   }
 }

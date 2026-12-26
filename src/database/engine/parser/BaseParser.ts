@@ -1078,14 +1078,14 @@ export abstract class BaseParser {
     return { type: 'CreateTableStatement', position: pos, schema, name, columns, constraints, ...properties, asSelect: this.parseCreatingQuery() };
   }
 
-  private parseCreatingQuery(): SelectStatement {
+  protected parseCreatingQuery(): SelectStatement {
     if (!this.match(TokenType.LPAREN)) return this.parseSelect();
     const query = this.parseCreatingQuery();
     this.expect(TokenType.RPAREN);
     return this.parseSetOperation(query);
   }
 
-  private createsTableFromQuery(): boolean {
+  protected createsTableFromQuery(): boolean {
     let depth = 0;
     for (let at = this.pos; at < this.tokens.length; at++) {
       const token = this.tokens[at];
@@ -1096,7 +1096,7 @@ export abstract class BaseParser {
     return false;
   }
 
-  private isAsBeforeQuery(at: number): boolean {
+  protected isAsBeforeQuery(at: number): boolean {
     if (this.tokens[at]?.type !== TokenType.KEYWORD || this.tokens[at].value.toUpperCase() !== 'AS') return false;
     const next = this.tokens[at + 1];
     return next === undefined || next.type === TokenType.LPAREN || next.type === TokenType.EOF || next.type === TokenType.SEMICOLON || ['SELECT', 'WITH'].includes(next.value.toUpperCase());
@@ -1768,7 +1768,7 @@ export abstract class BaseParser {
     return null;
   }
 
-  private atTableConstraint(): boolean {
+  protected atTableConstraint(): boolean {
     if (!this.checkKeyword('CONSTRAINT')) return this.checkKeyword('PRIMARY') || this.checkKeyword('FOREIGN') || this.checkKeyword('UNIQUE') || this.checkKeyword('CHECK');
     const [kind, next] = this.tokens.slice(this.pos + 2, this.pos + 4).map(token => token.value.toUpperCase());
     if (kind === 'UNIQUE' || kind === 'CHECK' || ((kind === 'PRIMARY' || kind === 'FOREIGN') && next === 'KEY')) return true;

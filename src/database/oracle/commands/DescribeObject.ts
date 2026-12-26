@@ -38,7 +38,8 @@ export type DescribedObject =
   | { readonly kind: 'missing'; readonly error: string };
 
 export function describeObject(...request: Parameters<typeof describedAsStored>): DescribedObject {
-  const described = describedAsStored(...request);
+  const executor = request[1];
+  const described = executor === null ? describedAsStored(...request) : executor.withinSessionTables(() => describedAsStored(...request));
   switch (described.kind) {
     case 'columns': return { ...described, columns: described.columns.map((column) => ({ ...column, name: writtenName(column.name) })) };
     case 'package': return { ...described, members: described.members.map(withWrittenParameters) };

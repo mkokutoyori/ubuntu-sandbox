@@ -18,7 +18,7 @@
  * READ_* routines surface the current value back as a string.
  */
 
-import { builtinPackageRegistry, type IPackageRoutine, type PackageCallContext } from './PackageRegistry';
+import { assignOutput, builtinPackageRegistry, type IPackageRoutine, type PackageCallContext } from './PackageRegistry';
 
 class SetModule implements IPackageRoutine {
   readonly fullName = 'DBMS_APPLICATION_INFO.SET_MODULE';
@@ -48,15 +48,22 @@ class SetClientInfo implements IPackageRoutine {
 
 class ReadModule implements IPackageRoutine {
   readonly fullName = 'DBMS_APPLICATION_INFO.READ_MODULE';
+  readonly parameters = ['MODULE_NAME', 'ACTION_NAME'];
+  readonly outputLines = { MODULE_NAME: 66, ACTION_NAME: 67 };
   invoke(_args: string[], ctx: PackageCallContext): string | null {
-    return `MODULE=${ctx.session.module ?? ''} ACTION=${ctx.session.action ?? ''}`;
+    assignOutput(this, ctx, 'MODULE_NAME', ctx.session.module);
+    assignOutput(this, ctx, 'ACTION_NAME', ctx.session.action);
+    return null;
   }
 }
 
 class ReadClientInfo implements IPackageRoutine {
   readonly fullName = 'DBMS_APPLICATION_INFO.READ_CLIENT_INFO';
+  readonly parameters = ['CLIENT_INFO'];
+  readonly outputLines = { CLIENT_INFO: 81 };
   invoke(_args: string[], ctx: PackageCallContext): string | null {
-    return ctx.session.clientInfo ?? '';
+    assignOutput(this, ctx, 'CLIENT_INFO', ctx.session.clientInfo);
+    return null;
   }
 }
 

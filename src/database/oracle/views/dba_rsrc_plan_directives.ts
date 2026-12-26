@@ -1,6 +1,7 @@
 import { columnsOf, rowsOf, type ColumnSpec } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
+import type { PlanDirective } from '../resource/ResourceManager';
 
 const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -20,13 +21,17 @@ const COLUMNS: readonly ColumnSpec[] = [
   ['MANDATORY', 'str', 3],
 ];
 
+const utilizationLimit = ({ unenforced }: PlanDirective) => unenforced.UTILIZATION_LIMIT ?? unenforced.MAX_UTILIZATION_LIMIT ?? null;
+
 registerView({
   name: 'DBA_RSRC_PLAN_DIRECTIVES',
   comment: 'all the resource plan directives',
   query({ instance }) {
     return queryResult(columnsOf(COLUMNS), rowsOf(COLUMNS, instance.resourceManager.versions().flatMap(({ catalog, status }) =>
       catalog.directives.map(directive => ({
+        PQ_TIMEOUT_ACTION: 'CANCEL', PARALLEL_STMT_CRITICAL: 'FALSE',
         ...directive.unenforced,
+        UTILIZATION_LIMIT: utilizationLimit(directive), MAX_UTILIZATION_LIMIT: utilizationLimit(directive),
         PLAN: directive.plan, GROUP_OR_SUBPLAN: directive.groupOrSubplan, TYPE: directive.type,
         ...Object.fromEntries(LEVELS.flatMap(level => [[`CPU_P${level}`, directive.mgmt[level - 1]], [`MGMT_P${level}`, directive.mgmt[level - 1]]])),
         ACTIVE_SESS_POOL_P1: directive.activeSessPool, QUEUEING_P1: directive.queueing, SWITCH_GROUP: directive.switchGroup,

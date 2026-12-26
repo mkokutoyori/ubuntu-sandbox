@@ -12,6 +12,8 @@ const MANAGEMENT_LEVELS = 8;
 export const OTHER_GROUPS = 'OTHER_GROUPS';
 export const DEFAULT_CONSUMER_GROUP = 'DEFAULT_CONSUMER_GROUP';
 export const INTERNAL_PLAN = 'INTERNAL_PLAN';
+const QUIESCE_PLAN = 'INTERNAL_QUIESCE';
+export const SYS_GROUP = 'SYS_GROUP';
 
 export interface ConsumerGroup {
   readonly id: number;
@@ -87,11 +89,25 @@ export interface SessionMappingIdentity {
 
 export interface SessionGroupResolution {
   readonly consumerGroup: string;
-  readonly mappingAttribute: MappingAttribute | null;
+  readonly mappingAttribute: MappingAttribute | 'EXPLICIT' | null;
   readonly mappedConsumerGroup: string | null;
 }
 
+export interface SwitchGrant {
+  readonly grantee: string;
+  readonly group: string;
+  readonly grantOption: boolean;
+  readonly grantor: string;
+}
+
+const SEEDED_SWITCH_GRANTS: readonly SwitchGrant[] = [
+  { grantee: 'PUBLIC', group: DEFAULT_CONSUMER_GROUP, grantOption: true, grantor: 'SYS' },
+  { grantee: 'PUBLIC', group: 'LOW_GROUP', grantOption: false, grantor: 'SYS' },
+  { grantee: 'SYSTEM', group: 'SYS_GROUP', grantOption: false, grantor: 'SYS' },
+];
+
 export type ResourceManagerCheck =
+  | 'missing-user' | 'missing-session' | 'switch-privilege' | 'several-tops' | 'mandatory-directive' | 'other-groups-target'
   | 'pending' | 'exists' | 'missing-plan' | 'missing-group' | 'missing-object' | 'missing-directive' | 'mandatory'
   | 'referenced' | 'method' | 'category' | 'attribute' | 'explicit-priority' | 'duplicate-priority' | 'other-groups' | 'validation';
 
@@ -132,6 +148,13 @@ export class ResourceCatalog {
     return this.directives.filter(directive => directive.plan === plan);
   }
 
+  membersOf(plan: string, visited: Set<string> = new Set()): string[] {
+    if (visited.has(plan)) return [];
+    visited.add(plan);
+    return this.directivesOf(plan).flatMap(({ type, groupOrSubplan }) =>
+      type === 'PLAN' ? [groupOrSubplan, ...this.membersOf(groupOrSubplan, visited)] : [groupOrSubplan]);
+  }
+
   prioritiesInOrder(): Array<[MappingPriorityAttribute, number]> {
     return [...this.priorities.entries()].sort((a, b) => a[1] - b[1]);
   }
@@ -155,6 +178,12 @@ export class ResourceCatalog {
 export interface CatalogVersion {
   readonly catalog: ResourceCatalog;
   readonly status: 'PENDING' | null;
+}
+
+export interface PlanDirectiveChange extends Partial<PlanDirectiveLimits> {
+  readonly comment?: string;
+  readonly mgmt: ReadonlyArray<number | null>;
+  readonly unenforced: Readonly<Record<string, number | string | null>>;
 }
 
 export interface NewPlanDirective extends Partial<PlanDirectiveLimits> {
@@ -189,11 +218,13 @@ function mappingKey(attribute: MappingAttribute, session: SessionMappingIdentity
   }
 }
 
-export type ResourceContents = Pick<ResourceCatalog, 'groups' | 'plans' | 'directives' | 'mappings' | 'priorities'>;
+export type ResourceContents = Pick<ResourceCatalog, 'groups' | 'plans' | 'directives' | 'mappings' | 'priorities'>
+  & { readonly switchGrants?: readonly SwitchGrant[] };
 
 export class ResourceManager {
   private current = ResourceCatalog.seeded();
   private pending: ResourceCatalog | null = null;
+  private switchGrants: readonly SwitchGrant[] = SEEDED_SWITCH_GRANTS;
   private nextObjectId = Math.max(...SEEDED_CONSUMER_GROUPS.map(group => group.id), ...SEEDED_PLANS.map(plan => plan.id)) + 1;
   private readPlanParameter: () => string = () => '';
   private readonly submitted: Array<() => void> = [];
@@ -222,10 +253,19 @@ export class ResourceManager {
     return this.current;
   }
 
-  planParameterRefusal(value: string): string | null {
+  planParameterRefusal(value: string, intoSpfile: boolean): string | null {
+    const invalid = (reason: string): string => `${ORACLE_ERRORS.ORA_02097}\n${reason}`;
+    if (/^'?SCHEDULER\[/i.test(value.trim())) return invalid(ORACLE_ERRORS.ORA_07452);
     const plan = topPlanOf(value);
-    if (plan === INTERNAL_PLAN || this.current.plans.has(plan)) return null;
-    return `${ORACLE_ERRORS.ORA_02097}\n${ORACLE_ERRORS.ORA_07452}`;
+    if (plan === INTERNAL_PLAN) return null;
+    if (plan === QUIESCE_PLAN) return invalid(ORACLE_ERRORS.ORA_56707);
+    const known = this.current.plans.get(plan);
+    if (known === undefined) return intoSpfile ? `${ORACLE_ERRORS.ORA_32017}\n${ORACLE_ERRORS.ORA_07452}` : invalid(ORACLE_ERRORS.ORA_07452);
+    return known.subPlan ? invalid(ORACLE_ERRORS.ORA_56706) : null;
+  }
+
+  get changesPending(): boolean {
+    return this.pending !== null;
   }
 
   createPendingArea(): void {
@@ -242,6 +282,7 @@ export class ResourceManager {
 
   submitPendingArea(): void {
     const pending = this.requirePending();
+    this.dropMappingsOfDeletedGroups(pending);
     this.validate(pending);
     for (const [name, group] of pending.groups) {
       if (group.id === 0) pending.groups.set(name, { ...group, id: this.nextObjectId++ });
@@ -251,6 +292,7 @@ export class ResourceManager {
     }
     this.current = pending;
     this.pending = null;
+    this.switchGrants = this.switchGrants.filter(({ group }) => pending.groups.has(group));
     for (const listener of this.submitted) listener();
   }
 
@@ -263,6 +305,19 @@ export class ResourceManager {
     const chosenCategory = category.toUpperCase();
     if (!CONSUMER_GROUP_CATEGORIES.includes(chosenCategory)) refuse('category', oracleError(ORACLE_ERRORS.ORA_56716, category));
     pending.groups.set(upper, { id: 0, name: upper, method: chosen as GroupMethod, category: chosenCategory, mandatory: false, comment });
+  }
+
+  updateConsumerGroup(name: string, change: { comment: string | null; method: string | null; category: string | null }): void {
+    const pending = this.requirePending();
+    const upper = name.toUpperCase();
+    const group = pending.groups.get(upper);
+    if (group === undefined) refuse('missing-group', oracleError(ORACLE_ERRORS.ORA_29368, upper));
+    if (group.mandatory) refuse('mandatory', oracleError(ORACLE_ERRORS.ORA_29386, upper));
+    const method = change.method?.toUpperCase() ?? group.method;
+    if (!GROUP_METHODS.includes(method)) refuse('method', oracleError(ORACLE_ERRORS.ORA_29369, change.method, upper));
+    const category = change.category?.toUpperCase() ?? group.category;
+    if (!CONSUMER_GROUP_CATEGORIES.includes(category)) refuse('category', oracleError(ORACLE_ERRORS.ORA_56716, change.category));
+    pending.groups.set(upper, { ...group, comment: change.comment ?? group.comment, method: method as GroupMethod, category });
   }
 
   deleteConsumerGroup(name: string): void {
@@ -284,28 +339,105 @@ export class ResourceManager {
     pending.plans.set(upper, { id: 0, name: upper, method: chosen as PlanMethod, subPlan, mandatory: false, comment });
   }
 
-  deletePlan(name: string): void {
+  updatePlan(name: string, change: { comment: string | null; method: string | null; subPlan: boolean | null }): void {
     const pending = this.requirePending();
     const upper = name.toUpperCase();
+    const plan = this.requireOwnPlan(pending, upper);
+    const method = change.method?.toUpperCase() ?? plan.method;
+    if (!PLAN_METHODS.includes(method)) refuse('method', oracleError(ORACLE_ERRORS.ORA_29359, change.method, upper));
+    pending.plans.set(upper, {
+      ...plan, comment: change.comment ?? plan.comment, method: method as PlanMethod, subPlan: change.subPlan ?? plan.subPlan,
+    });
+  }
+
+  private requireOwnPlan(pending: ResourceCatalog, upper: string): ResourcePlan {
     const plan = pending.plans.get(upper);
     if (plan === undefined) refuse('missing-plan', oracleError(ORACLE_ERRORS.ORA_29358, upper));
     if (plan.mandatory) refuse('mandatory', oracleError(ORACLE_ERRORS.ORA_29386, upper));
-    pending.plans.delete(upper);
-    for (let index = pending.directives.length - 1; index >= 0; index--) {
-      if (pending.directives[index].plan === upper) pending.directives.splice(index, 1);
+    return plan;
+  }
+
+  deletePlanCascade(name: string): void {
+    const pending = this.requirePending();
+    const upper = name.toUpperCase();
+    this.requireOwnPlan(pending, upper);
+    if (pending.directives.some(({ groupOrSubplan }) => groupOrSubplan === upper)) refuse('referenced', oracleError(ORACLE_ERRORS.ORA_29381, upper));
+    const members = [...new Set(pending.membersOf(upper))].filter(member => (pending.plans.get(member) ?? pending.groups.get(member))?.mandatory === false);
+    const deleted = new Set([upper, ...members]);
+    const shared = members.find(member => pending.directives.some(({ plan, groupOrSubplan }) => groupOrSubplan === member && !deleted.has(plan)));
+    if (shared !== undefined) refuse('several-tops', oracleError(ORACLE_ERRORS.ORA_29388, shared));
+    for (const object of deleted) {
+      pending.plans.delete(object);
+      pending.groups.delete(object);
     }
+    this.dropDirectives(pending, ({ plan }) => deleted.has(plan));
+  }
+
+  private dropDirectives(pending: ResourceCatalog, dropped: (directive: PlanDirective) => boolean): void {
+    const kept = pending.directives.filter(directive => !dropped(directive));
+    pending.directives.splice(0, pending.directives.length, ...kept);
+  }
+
+  deletePlan(name: string): void {
+    const pending = this.requirePending();
+    const upper = name.toUpperCase();
+    this.requireOwnPlan(pending, upper);
+    pending.plans.delete(upper);
+    this.dropDirectives(pending, ({ plan }) => plan === upper);
+  }
+
+  requireNewDirective(planName: string, groupOrSubplan: string): void {
+    this.newDirectivePlace(this.requirePending(), planName.toUpperCase(), groupOrSubplan.toUpperCase());
+  }
+
+  requirePendingGroup(name: string): void {
+    if (!this.requirePending().groups.has(name.toUpperCase())) refuse('missing-group', oracleError(ORACLE_ERRORS.ORA_29368, name.toUpperCase()));
+  }
+
+  pendingObjectExists(name: string): boolean {
+    const pending = this.requirePending();
+    return pending.plans.has(name.toUpperCase()) || pending.groups.has(name.toUpperCase());
+  }
+
+  directiveToUpdate(planName: string, groupOrSubplan: string): PlanDirective {
+    const pending = this.requirePending();
+    const [plan, target] = [planName.toUpperCase(), groupOrSubplan.toUpperCase()];
+    this.directiveTargetType(pending, plan, target);
+    const existing = pending.directives.find(directive => directive.plan === plan && directive.groupOrSubplan === target);
+    if (existing === undefined) refuse('missing-directive', oracleError(ORACLE_ERRORS.ORA_29362, plan, target));
+    if (existing.mandatory) refuse('mandatory-directive', oracleError(ORACLE_ERRORS.ORA_29363, plan, target));
+    return existing;
+  }
+
+  updatePlanDirective(existing: PlanDirective, { mgmt, unenforced, ...limits }: PlanDirectiveChange): void {
+    const { directives } = this.requirePending();
+    const given = Object.fromEntries(Object.entries(limits).filter(([, value]) => value !== undefined));
+    directives[directives.indexOf(existing)] = {
+      ...existing, ...given, mgmt: existing.mgmt.map((share, level) => mgmt[level] ?? share),
+      unenforced: { ...existing.unenforced, ...unenforced },
+    };
+  }
+
+  private directiveTargetType(pending: ResourceCatalog, plan: string, target: string): PlanDirective['type'] {
+    if (!pending.plans.has(plan)) refuse('missing-plan', oracleError(ORACLE_ERRORS.ORA_29358, plan));
+    if (pending.plans.has(target)) return 'PLAN';
+    if (pending.groups.has(target)) return 'CONSUMER_GROUP';
+    refuse('missing-object', oracleError(ORACLE_ERRORS.ORA_29367, target));
+  }
+
+  private newDirectivePlace(pending: ResourceCatalog, plan: string, target: string): PlanDirective['type'] {
+    const type = this.directiveTargetType(pending, plan, target);
+    if (pending.directives.some(existing => existing.plan === plan && existing.groupOrSubplan === target)) {
+      refuse('exists', oracleError(ORACLE_ERRORS.ORA_29364, plan, target));
+    }
+    return type;
   }
 
   createPlanDirective(directive: NewPlanDirective): void {
     const pending = this.requirePending();
     const plan = directive.plan.toUpperCase();
     const target = directive.groupOrSubplan.toUpperCase();
-    if (!pending.plans.has(plan)) refuse('missing-plan', oracleError(ORACLE_ERRORS.ORA_29358, plan));
-    const type = pending.plans.has(target) ? 'PLAN' : pending.groups.has(target) ? 'CONSUMER_GROUP' : null;
-    if (type === null) refuse('missing-object', oracleError(ORACLE_ERRORS.ORA_29367, target));
-    if (pending.directives.some(existing => existing.plan === plan && existing.groupOrSubplan === target)) {
-      refuse('exists', oracleError(ORACLE_ERRORS.ORA_29364, plan, target));
-    }
+    const type = this.newDirectivePlace(pending, plan, target);
     pending.directives.push({
       plan, groupOrSubplan: target, type, comment: directive.comment, mandatory: false,
       mgmt: Array.from({ length: MANAGEMENT_LEVELS }, (_, level) => directive.mgmt[level] ?? 0),
@@ -351,14 +483,50 @@ export class ResourceManager {
     MAPPING_PRIORITY_ATTRIBUTES.forEach((attribute, index) => pending.priorities.set(attribute, priorities[index]));
   }
 
+  switchGrantsHeld(): readonly SwitchGrant[] {
+    return this.switchGrants;
+  }
+
+  requireSwitchableGroup(name: string): string {
+    const group = name.toUpperCase();
+    if (!this.current.groups.has(group)) refuse('missing-group', oracleError(ORACLE_ERRORS.ORA_29368, group));
+    return group;
+  }
+
+  grantSwitch(grantee: string, group: string, grantOption: boolean, grantor: string): void {
+    const held = this.switchGrants.find(grant => grant.grantee === grantee && grant.group === group);
+    this.switchGrants = [
+      ...this.switchGrants.filter(grant => grant !== held),
+      { grantee, group, grantOption: grantOption || held?.grantOption === true, grantor: held?.grantor ?? grantor },
+    ];
+  }
+
+  revokeSwitch(grantee: string, group: string): void {
+    this.switchGrants = this.switchGrants.filter(grant => grant.grantee !== grantee || grant.group !== group);
+  }
+
+  forgetPrincipal(name: string): void {
+    this.switchGrants = this.switchGrants.filter(({ grantee }) => grantee !== name);
+    this.setInitialConsumerGroup(name, null);
+  }
+
+  setInitialConsumerGroup(username: string, consumerGroup: string | null): void {
+    for (const { mappings } of this.pending === null ? [this.current] : [this.current, this.pending]) {
+      const index = mappings.findIndex(mapping => mapping.attribute === 'ORACLE_USER' && mapping.value === username);
+      if (index >= 0) mappings.splice(index, 1);
+      if (consumerGroup !== null) mappings.push({ attribute: 'ORACLE_USER', value: username, consumerGroup });
+    }
+  }
+
   initialConsumerGroup(username: string): string {
     const upper = username.toUpperCase();
     return this.current.mappings.find(mapping => mapping.attribute === 'ORACLE_USER' && mapping.value === upper)?.consumerGroup
       ?? DEFAULT_CONSUMER_GROUP;
   }
 
-  resolveSession(session: SessionMappingIdentity): SessionGroupResolution {
-    const matched = this.matchingMapping(session);
+  resolveSession(session: SessionMappingIdentity, explicitGroup: string | null = null): SessionGroupResolution {
+    const matched = explicitGroup !== null && this.current.groups.has(explicitGroup)
+      ? { attribute: 'EXPLICIT' as const, consumerGroup: explicitGroup } : this.matchingMapping(session);
     const wanted = matched?.consumerGroup ?? this.initialConsumerGroup(session.username);
     return {
       consumerGroup: this.current.planTreeIncludes(this.topPlan, wanted) ? wanted : OTHER_GROUPS,
@@ -417,10 +585,11 @@ export class ResourceManager {
 
   contents(): ResourceContents {
     const { groups, plans, directives, mappings, priorities } = this.current;
-    return { groups, plans, directives, mappings, priorities };
+    return { groups, plans, directives, mappings, priorities, switchGrants: this.switchGrants };
   }
 
-  adoptContents({ groups, plans, directives, mappings, priorities }: ResourceContents): void {
+  adoptContents({ groups, plans, directives, mappings, priorities, switchGrants }: ResourceContents): void {
+    this.switchGrants = switchGrants ?? SEEDED_SWITCH_GRANTS;
     this.current = new ResourceCatalog(groups, plans, directives, mappings, priorities);
     this.nextObjectId = Math.max(...[...groups.values(), ...plans.values()].map(({ id }) => id)) + 1;
   }
@@ -428,6 +597,11 @@ export class ResourceManager {
   private requirePending(): ResourceCatalog {
     if (this.pending === null) refuse('pending', ORACLE_ERRORS.ORA_29371);
     return this.pending;
+  }
+
+  private dropMappingsOfDeletedGroups(pending: ResourceCatalog): void {
+    const kept = pending.mappings.filter(({ consumerGroup }) => pending.groups.has(consumerGroup) || !this.current.groups.has(consumerGroup));
+    pending.mappings.splice(0, pending.mappings.length, ...kept);
   }
 
   private validate(catalog: ResourceCatalog): void {

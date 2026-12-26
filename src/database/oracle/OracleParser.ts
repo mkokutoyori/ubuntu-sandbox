@@ -21,7 +21,7 @@ import { oracleFailureAt } from './OracleFailure';
 import { NATIVE_COLUMN_TYPES } from './metadata/NativeTypes';
 import { CLUSTER_SIZE_LIMIT } from './clusters/ClusterRules';
 import type {
-  AlterClusterStatement, ClusterColumnDefinition, ClusterPlacement, ClusterTarget, CreateClusterStatement, DropClusterStatement, PhysicalAttributes, TruncateClusterStatement,
+  AlterClusterStatement, ClusterColumnDefinition, ColumnDefinition, CreateTableStatement, ClusterPlacement, ClusterTarget, CreateClusterStatement, DropClusterStatement, PhysicalAttributes, TruncateClusterStatement,
 } from '../engine/parser/ASTNode';
 import type { IntervalLiteralText, LiteralExpr, ViewConstraintChange, ViewConstraintTarget } from '../engine/parser/ASTNode';
 import { takesExactlySeveralArguments } from './functions/functionArity';
@@ -38,6 +38,7 @@ import type { AlterTypeStatement, MalformedType, TypeAlteration, TypeAttribute, 
 import type { SourcePosition } from '../engine/lexer/Token';
 import { AFTER_ATTRIBUTE_COMMA, AFTER_ATTRIBUTE_WORD, AFTER_OBJECT, AFTER_TYPE_CHANGE, AFTER_TYPE_PROPERTY, ATTRIBUTE_NAME } from './plsql/ExpectedSymbols';
 
+const TYPES_REFUSED_IN_PRIVATE_TABLES: ReadonlySet<string> = new Set(['CLOB', 'NCLOB', 'BLOB', 'BFILE', 'XMLTYPE', 'ANYDATA']);
 const SIZED_TYPES: ReadonlySet<string> = new Set(['VARCHAR2', 'VARCHAR', 'CHAR', 'CHARACTER', 'NVARCHAR2', 'NCHAR', 'RAW']);
 
 const PARAMETER_VALUE_FORMS: ReadonlyMap<string, ParameterValueForm> = new Map([
@@ -805,8 +806,64 @@ export class OracleParser extends XmlCallParser {
     return this.clauseWordUsedAsAlias();
   }
 
+  private parseCreatePrivateTable(pos: SourcePosition): CreateTableStatement {
+    if (this.peekNext()?.value.toUpperCase() !== 'TEMPORARY') this.refuseHere(ORACLE_ERRORS.ORA_00901);
+    this.advance(); this.advance();
+    if (!this.matchKeyword('TABLE')) this.refuseHere(ORACLE_ERRORS.ORA_00966);
+    let schema: string | undefined;
+    let name = this.expectObjectName(MISSING_TABLE_NAME);
+    if (this.match(TokenType.DOT)) { schema = name; name = this.expectObjectName(MISSING_TABLE_NAME); }
+    const fromQuery = this.createsTableFromQuery();
+    const columns: ColumnDefinition[] = [];
+    if (!fromQuery || this.check(TokenType.LPAREN)) {
+      this.expect(TokenType.LPAREN);
+      do columns.push(this.parsePrivateColumn(fromQuery)); while (this.match(TokenType.COMMA));
+      this.expect(TokenType.RPAREN);
+    }
+    const table: CreateTableStatement = {
+      type: 'CreateTableStatement', position: pos, schema, name, columns, constraints: [], temporary: true, onCommit: 'PRESERVE_ROWS', ...this.parsePrivateTableProperties(),
+    };
+    if (!fromQuery) return table;
+    this.expectKeyword('AS');
+    return { ...table, asSelect: this.parseCreatingQuery() };
+  }
+
+  private parsePrivateColumn(typedByQuery: boolean): ColumnDefinition {
+    if (this.check(TokenType.RPAREN)) this.refuseHere(ORACLE_ERRORS.ORA_00904_UNNAMED);
+    if (this.atTableConstraint()) {
+      this.parseTableConstraint();
+      this.refuseHere(ORACLE_ERRORS.ORA_14451);
+    }
+    const column = this.parseColumnDefinition(typedByQuery);
+    if (column.virtual !== undefined) this.refuseHere(ORACLE_ERRORS.ORA_54010);
+    const type = column.dataType.name.toUpperCase().replace(/\s*\(.*?\)/g, '');
+    const storable = type === '' || (NATIVE_COLUMN_TYPES.has(type) && !TYPES_REFUSED_IN_PRIVATE_TABLES.has(type));
+    if (!storable || column.constraints.length > 0 || column.defaultValue !== undefined || column.identity !== undefined) this.refuseHere(ORACLE_ERRORS.ORA_14451);
+    return column;
+  }
+
+  private parsePrivateTableProperties(): { tablespace?: string; privateDefinition: 'DROP' | 'PRESERVE' } {
+    let tablespace: string | undefined;
+    let kept: 'DROP' | 'PRESERVE' | undefined;
+    while (!this.atStatementEnd() && !this.isAsBeforeQuery(this.pos)) {
+      if (this.matchKeyword('TABLESPACE')) { tablespace = this.expectIdentifier(); continue; }
+      if (this.matchWord('CACHE') || this.matchWord('NOCACHE')) continue;
+      if (this.matchWord('ORGANIZATION')) {
+        if (this.checkKeyword('INDEX')) this.refuseHere(ORACLE_ERRORS.ORA_14458);
+        this.refuseHere(ORACLE_ERRORS.ORA_14451);
+      }
+      if (kept !== undefined || !this.checkKeyword('ON')) this.refuseHere(ORACLE_ERRORS.ORA_00922);
+      this.advance();
+      this.expectWord('COMMIT');
+      kept = this.matchWord('DROP') ? 'DROP' : this.matchWord('PRESERVE') ? 'PRESERVE' : this.refuseHere(ORACLE_ERRORS.ORA_00901);
+      if (!this.matchWord('DEFINITION')) this.refuseHere(ORACLE_ERRORS.ORA_00905);
+    }
+    return { ...(tablespace === undefined ? {} : { tablespace }), privateDefinition: kept ?? 'DROP' };
+  }
+
   protected override parseDialectCreate(pos: SourcePosition, orReplace: boolean): Statement | null {
     if (!orReplace && this.matchWord('CLUSTER')) return this.parseCreateCluster(pos);
+    if (!orReplace && this.checkIdentifierOrKeyword('PRIVATE')) return this.parseCreatePrivateTable(pos);
     if (this.checkIdentifierOrKeyword('RESTORE') && this.peekNext()?.value.toUpperCase() === 'POINT') {
       this.advance(); this.advance();
       const name = this.expectIdentifier();
