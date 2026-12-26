@@ -28,11 +28,9 @@ interface HostLike {
 export interface OracleListenerNetworkBindingConfig {
   readonly host: HostLike;
   readonly listener: ListenerControl;
-  readonly tnsBanner?: string;
   readonly listenerPid?: number;
 }
 
-const DEFAULT_TNS_BANNER = '(CONNECT_DATA=(SERVICE_NAME=ORCL))\r\n';
 const TNSLSNR_PROCESS = 'tnslsnr';
 const DEFAULT_LISTENER_PID = 2001;
 /**
@@ -45,7 +43,6 @@ const LISTEN_ADDRESSES: readonly string[] = ['0.0.0.0', '::'];
 export class OracleListenerNetworkBinding {
   private readonly host: HostLike;
   private readonly listener: ListenerControl;
-  private readonly banner: string;
   private readonly pid: number;
   private attached = false;
   private boundPort: number | null = null;
@@ -54,7 +51,6 @@ export class OracleListenerNetworkBinding {
   constructor(cfg: OracleListenerNetworkBindingConfig) {
     this.host = cfg.host;
     this.listener = cfg.listener;
-    this.banner = cfg.tnsBanner ?? DEFAULT_TNS_BANNER;
     this.pid = cfg.listenerPid ?? DEFAULT_LISTENER_PID;
     this.service = new OracleNetService(this.listener);
   }

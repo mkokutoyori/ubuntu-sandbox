@@ -85,6 +85,10 @@ export function validatedNlsValue(name: NlsParameterName, raw: string): string {
 
 const SENT_ONLY_WHEN_OVERRIDDEN: ReadonlySet<NlsParameterName> = new Set(['NLS_LENGTH_SEMANTICS', 'NLS_NCHAR_CONV_EXCP']);
 
+export function nlsEnvironmentText(environment: Readonly<Record<string, string>> = new NlsSettings().snapshot()): string {
+  return NLS_SESSION_PARAMETER_ORDER.map(name => `${name}='${environment[name]}'`).join(' ');
+}
+
 export function isNlsParameter(name: string): name is NlsParameterName {
   return (NLS_SESSION_PARAMETER_ORDER as readonly string[]).includes(name);
 }
@@ -114,6 +118,10 @@ export class NlsSettings {
 
   snapshot(): Readonly<Record<string, string>> {
     return Object.fromEntries(NLS_SESSION_PARAMETER_ORDER.map(name => [name, this.get(name)]));
+  }
+
+  adopt(environment: Readonly<Record<string, string>>): void {
+    for (const name of NLS_SESSION_PARAMETER_ORDER) this.effective.set(name, environment[name]);
   }
 
   numberLocale(): NumberLocale {

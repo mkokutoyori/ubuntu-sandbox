@@ -128,7 +128,7 @@ describe('clé ISAKMP par nom d\'hôte — le tunnel monte pour de vrai', () => 
     const t = await lab('crypto isakmp key BONNE hostname rB',
                         'crypto isakmp key AUTRE hostname rA');
     expect(await pingOnSimulatedClock(t.pa, 'ping -c 2 -W 2 192.168.2.10')).toContain(', 100% packet loss');
-    expect(await t.a.executeCommand('show crypto isakmp sa')).toContain('MM_NO_STATE');
+    expect(await t.a.executeCommand('show crypto isakmp sa')).toContain('MM_KEY_EXCH');
   }, 40000);
 
   it('la casse du nom n\'a pas d\'importance (RFC 4343)', async () => {

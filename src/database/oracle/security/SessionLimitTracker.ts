@@ -157,6 +157,10 @@ export class SessionLimitTracker {
     if (info) info.currentCursor = info.suspendedCursors.pop() ?? null;
   }
 
+  previousSqlId(sid: number): string | null {
+    return this.getSessionBySid(sid)?.previousCursor?.sqlId ?? null;
+  }
+
   latestSqlId(sid: number): string | null {
     const info = this.getSessionBySid(sid);
     return info?.currentCursor?.sqlId ?? info?.previousCursor?.sqlId ?? null;

@@ -24,7 +24,7 @@ class CreateErrorLog implements IPackageRoutine {
     const meta = storage.getTableMeta(dmlOwner, dmlName);
     if (!meta) throw failure(ORACLE_ERRORS.ORA_00942, 'ORA-06512: at "SYS.DBMS_SQL", line 1134', WITHIN_DBMS_ERRLOG(225));
     const logName = (args[1] ?? '') === '' ? defaultErrorLogTableName(dmlName) : args[1].toUpperCase();
-    const logOwner = (args[2] ?? '') === '' ? current : args[2].toUpperCase();
+    const logOwner = (args[2] ?? '') === '' ? dmlOwner : args[2].toUpperCase();
     const skip = (args[4] ?? '').toUpperCase() === 'TRUE';
     const source = skip ? meta.columns.filter(column => /^(NUMBER|FLOAT|VARCHAR2|NVARCHAR2|CHAR|NCHAR|DATE|RAW|TIMESTAMP.*|ROWID|UROWID)$/i.test(column.dataType.name)) : meta.columns;
     const columns = (() => {
@@ -36,8 +36,9 @@ class CreateErrorLog implements IPackageRoutine {
     if (storage.getTableMeta(logOwner, logName) || storage.viewExists(logOwner, logName)) {
       throw failure(ORACLE_ERRORS.ORA_00955, WITHIN_DBMS_ERRLOG(117), WITHIN_DBMS_ERRLOG(111), WITHIN_DBMS_ERRLOG(460));
     }
+    ctx.services.commit?.();
     storage.ensureSchema(logOwner);
-    storage.createTable({ schema: logOwner, name: logName, columns, constraints: [], tablespace: 'USERS', rowCount: 0 });
+    storage.createTable({ schema: logOwner, name: logName, columns, constraints: [], tablespace: (args[3] ?? '') === '' ? ctx.services.catalog?.getUser(logOwner)?.defaultTablespace ?? 'USERS' : args[3].toUpperCase(), rowCount: 0 });
     return null;
   }
 }

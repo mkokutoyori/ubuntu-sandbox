@@ -83,7 +83,7 @@ export class OracleManagedRecovery {
     const vecteurs: RedoRecord[] = parseRedoStream(corps).filter((record) => record.scn > floor);
     const parChemin = image?.datafiles ?? {};
     for (const ts of storage.getAllTablespaces()) {
-      if (ts.type === 'TEMPORARY' || ts.encrypted) continue;
+      if (ts.type === 'TEMPORARY') continue;
       const df = ts.datafiles[0];
       if (!df) continue;
       const lu = dev.readFileAsOracle?.(df.path) ?? dev.readFileForEditor?.(df.path);

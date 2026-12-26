@@ -36,6 +36,7 @@ export class ShellMemory {
   readonly descriptorOutputs = new Map<number, Sink>();
   readonly descriptorInputs = new Map<number, StdinSource>();
   readonly connections = new Set<ShellConnection>();
+  private readonly closings = new Map<object, () => void>();
   outputs: ReadonlyMap<1 | 2, Sink> = new Map();
   variables: CarriedVariables | undefined = undefined;
   readonly history = new CommandHistory();
@@ -48,11 +49,40 @@ export class ShellMemory {
   lastBuiltin: string | null = null;
   announcesExit = true;
 
-  constructor(readonly login: boolean, readonly shellOnlyVariables: Set<string> = new Set()) {}
+  constructor(readonly login: boolean, readonly shellOnlyVariables: Set<string> = new Set(), private readonly parent: ShellMemory | null = null) {
+    for (const [descriptor, sink] of parent?.descriptorOutputs ?? []) if (sink.kind === 'file') this.descriptorOutputs.set(descriptor, sink);
+    for (const [descriptor, source] of parent?.descriptorInputs ?? []) this.descriptorInputs.set(descriptor, source);
+  }
+
+  openDescriptions(): ReadonlySet<object> {
+    return new Set<object>([...this.descriptorOutputs.values(), ...this.descriptorInputs.values()]);
+  }
+
+  outermostShellHolds(description: object): boolean {
+    return this.parent?.outermostShellHolds(description) ?? this.openDescriptions().has(description);
+  }
 
   closeConnections(): void {
     for (const connection of this.connections) connection.close();
     this.connections.clear();
+    this.closeFilesExcept(new Set());
+  }
+
+  onFileClosed(description: object, act: () => void): void {
+    if (this.parent?.openDescriptions().has(description)) this.parent.onFileClosed(description, act);
+    else this.closings.set(description, act);
+  }
+
+  get awaitsFileClosings(): boolean {
+    return this.closings.size > 0;
+  }
+
+  closeFilesExcept(held: ReadonlySet<object>): void {
+    for (const [description, act] of [...this.closings]) {
+      if (held.has(description)) continue;
+      this.closings.delete(description);
+      act();
+    }
   }
 
   static withoutTerminal(): ShellMemory {

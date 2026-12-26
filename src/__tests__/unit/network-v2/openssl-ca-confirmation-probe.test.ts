@@ -16,6 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { prepareAuthority } from './_caConfiguration';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { play } from './_opensslPlan';
@@ -48,7 +49,7 @@ function realRun(answers: string, flags: string[]): string {
 async function simulatedRun(answers: string, flags: string): Promise<{ srv: LinuxServer; text: string }> {
   const srv = new LinuxServer('linux-server', 'S'); srv.powerOn();
   const sh = (c: string): Promise<string> => srv.executeCommand(c);
-  await sh(`mkdir -p ${CA}`);
+  await prepareAuthority(srv, CA);
   await sh(`openssl req -x509 -newkey rsa:1024 -nodes -keyout ${CA}/ca.key -out ${CA}/ca.crt -days 365 -subj "/CN=Real CA"`);
   await sh('openssl req -new -newkey rsa:1024 -nodes -keyout /tmp/l.key -out /tmp/l.csr -subj "/C=FR/O=Lab/CN=www.lab"');
   const text = await sh(`sh -c "printf '${answers}' | openssl ca -config ca.cnf -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /tmp/l.csr -out /tmp/l.crt -days 30 ${flags} 2>&1"`);
@@ -58,7 +59,7 @@ async function simulatedRun(answers: string, flags: string): Promise<{ srv: Linu
 describe('openssl ca : confirmations', () => {
   it('témoin : -batch signe et inscrit le certificat à l\'index', async () => {
     const { srv } = await simulatedRun('', '-batch');
-    expect(await srv.executeCommand(`cat ${CA}/index.txt`)).toMatch(/^V\t.*\t1000\tunknown\t\/C=FR\/O=Lab\/CN=www\.lab$/m);
+    expect(await srv.executeCommand(`cat ${CA}/index.txt`)).toMatch(/^V\t.*\t1000\tunknown\t\/CN=www\.lab\/O=Lab\/C=FR$/m);
   });
 
   it('oui puis oui : trace identique à openssl réel', async () => {

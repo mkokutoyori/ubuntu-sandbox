@@ -1,5 +1,10 @@
+import { ColumnLayout } from '../nested/ColumnLayout';
+import { dataLengthOf } from '../views/dba_tab_columns';
+import { findUserType } from '../functions/TypeElements';
+import { degreeText } from '../views/_parallelDegree';
+import { indexPartitionOf } from '../partitioning/IndexPartitions';
 import type { ColumnMeta, ConstraintMeta, IndexMeta, PartitionMeta, PartitioningMeta, SequenceMeta, TableMeta } from '../../engine/storage/BaseStorage';
-import { indexedTableSchemaOf, indexOwnerOf } from '../../engine/storage/BaseStorage';
+import { indexedTableSchemaOf, indexOwnerOf, isValidated } from '../../engine/storage/BaseStorage';
 import type { OracleCatalog } from '../OracleCatalog';
 import { sequenceLastNumber } from '../sequences/SequenceRules';
 import { autoextendIncrementBytes, type DatafileEntry, type OracleStorage } from '../OracleStorage';
@@ -15,7 +20,7 @@ import { DEFAULT_DDL_TRANSFORM, unprettied, type DdlTransform } from './DdlTrans
 import type { TypeRegistry } from './TypeRegistry';
 
 export type DictionaryObjectType =
-  | 'TABLE' | 'VIEW' | 'INDEX' | 'SEQUENCE' | 'SYNONYM' | 'TRIGGER' | 'USER' | 'ROLE' | 'PROFILE' | 'TABLESPACE'
+  | 'CLUSTER' | 'TABLE' | 'VIEW' | 'INDEX' | 'SEQUENCE' | 'SYNONYM' | 'TRIGGER' | 'USER' | 'ROLE' | 'PROFILE' | 'TABLESPACE'
   | 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'PACKAGE_SPEC' | 'PACKAGE_BODY' | 'TYPE' | 'TYPE_SPEC' | 'TYPE_BODY'
   | 'MATERIALIZED_VIEW' | 'CONSTRAINT' | 'REF_CONSTRAINT';
 
@@ -23,7 +28,7 @@ export type DependentObjectType = 'INDEX' | 'TRIGGER' | 'CONSTRAINT' | 'REF_CONS
 export type GrantedObjectType = 'SYSTEM_GRANT' | 'ROLE_GRANT' | 'OBJECT_GRANT' | 'DEFAULT_ROLE' | 'TABLESPACE_QUOTA';
 
 export const DICTIONARY_OBJECT_TYPES: ReadonlySet<string> = new Set<DictionaryObjectType>([
-  'TABLE', 'VIEW', 'INDEX', 'SEQUENCE', 'SYNONYM', 'TRIGGER', 'USER', 'ROLE', 'PROFILE', 'TABLESPACE', 'PROCEDURE', 'FUNCTION',
+  'CLUSTER', 'TABLE', 'VIEW', 'INDEX', 'SEQUENCE', 'SYNONYM', 'TRIGGER', 'USER', 'ROLE', 'PROFILE', 'TABLESPACE', 'PROCEDURE', 'FUNCTION',
   'PACKAGE', 'PACKAGE_SPEC', 'PACKAGE_BODY', 'TYPE', 'TYPE_SPEC', 'TYPE_BODY', 'MATERIALIZED_VIEW', 'CONSTRAINT', 'REF_CONSTRAINT',
 ]);
 export const DEPENDENT_OBJECT_TYPES: ReadonlySet<string> = new Set<DependentObjectType>(['INDEX', 'TRIGGER', 'CONSTRAINT', 'REF_CONSTRAINT', 'COMMENT', 'OBJECT_GRANT']);
@@ -161,6 +166,7 @@ export class DictionaryDdl {
       case 'INDEX': return this.index(owner, name);
       case 'VIEW': return this.view(owner, name);
       case 'SEQUENCE': return this.sequence(owner, name);
+      case 'CLUSTER': return this.cluster(owner, name);
       case 'SYNONYM': return this.synonym(owner, name);
       case 'TRIGGER': return this.trigger(owner, name);
       case 'PROCEDURE': case 'FUNCTION': return this.unit(objectType, owner, name);
@@ -186,7 +192,10 @@ export class DictionaryDdl {
     return specification === null || body === null ? specification : `${specification}\n${body.replace(/^ {2}/, '')}`;
   }
 
-  private columnType(column: ColumnMeta): string {
+  private columnType(column: ColumnMeta, schema: string): string {
+    if (String(column.dataType.name) === '') return '';
+    const user = this.types === undefined ? undefined : findUserType(this.types, String(column.dataType.name), schema);
+    if (user !== undefined) return `${this.named(user.type.owner, user.type.typeName)} `;
     const type = column.dataType;
     const name = type.name.toUpperCase();
     switch (name) {
@@ -210,8 +219,8 @@ export class DictionaryDdl {
   }
 
   private stateOf(constraint: ConstraintMeta): string {
-    if (constraint.enabled === false) return 'DISABLE';
-    return constraint.validated === false ? 'ENABLE NOVALIDATE' : 'ENABLE';
+    if (constraint.enabled === false) return isValidated(constraint) ? 'DISABLE VALIDATE' : 'DISABLE';
+    return isValidated(constraint) ? 'ENABLE' : 'ENABLE NOVALIDATE';
   }
 
   private defaultOf(column: ColumnMeta): string {
@@ -222,7 +231,7 @@ export class DictionaryDdl {
   }
 
   private columnLine(table: TableMeta, column: ColumnMeta): string {
-    const head = `\t${quoted(column.name)} ${this.columnType(column)}${column.invisible ? ' INVISIBLE' : ''}`;
+    const head = `\t${quoted(column.name)} ${this.columnType(column, table.schema)}${column.invisible ? ' INVISIBLE' : ''}`;
     if (column.virtual) return `${head} GENERATED ALWAYS AS (${this.quotingColumns(table, column.virtual.text)}) VIRTUAL `;
     const notNull = table.constraints.find(constraint => constraint.type === 'NOT_NULL' && constraint.columns.length === 1 && constraint.columns[0] === column.name);
     if (column.identity !== undefined) {
@@ -299,7 +308,7 @@ export class DictionaryDdl {
 
   private table(owner: string, name: string, includes: (constraint: ConstraintMeta) => boolean): string | null {
     const table = this.storage.getTableMeta(owner, name);
-    if (table === undefined || table === null) return null;
+    if (table === undefined || table === null || table.nestedIn !== undefined) return null;
     const constraints = this.transform.CONSTRAINTS ? this.inTableOrder(table).filter(includes) : [];
     const inline = this.transform.CONSTRAINTS_AS_ALTER ? [] : constraints;
     const lines = [
@@ -316,6 +325,7 @@ export class DictionaryDdl {
   private tableAttributes(table: TableMeta): string {
     if (table.temporary) return `ON COMMIT ${table.onCommit === 'DELETE_ROWS' ? 'DELETE' : 'PRESERVE'} ROWS `;
     if (table.organizationIndex) return this.indexOrganization(table);
+    if (table.cluster !== undefined) return `CLUSTER ${this.named(table.cluster.schema, table.cluster.name)} (${table.cluster.columns.map(quoted).join(', ')})`;
     const trailing = this.trailingAttributes(table);
     if (table.partitioning !== undefined) {
       const segment = this.transform.SEGMENT_ATTRIBUTES ? `${this.physicalLine(table)}${this.segmentPlace(table, 'deferred')}` : '';
@@ -333,10 +343,33 @@ export class DictionaryDdl {
 
   private trailingAttributes(table: TableMeta): string {
     const lobs = table.columns.filter(column => /^(?:CLOB|BLOB|NCLOB)$/i.test(column.dataType.name)).map(column => this.lobStorage(table, column)).join('');
+    const varrays = table.columns.filter(column => this.isLargeVarray(table.schema, column)).map(column => this.varrayStorage(table, column)).join('');
     const { cache, parallel } = table.physical ?? {};
     const degree = parallel === undefined || parallel === 1 ? '' : `PARALLEL ${parallel > 1 && Number.isFinite(parallel) ? `${parallel} ` : ''}`;
     const sharing = cache || degree !== '' ? `\n  ${cache ? ' CACHE ' : ''}${degree}` : '';
-    return `${this.transform.SEGMENT_ATTRIBUTES ? lobs : ''}${sharing}${table.rowMovement ? ' ENABLE ROW MOVEMENT ' : ''}`;
+    return `${this.transform.SEGMENT_ATTRIBUTES ? lobs + varrays : ''}${this.nestedStorage(table)}${sharing}${table.rowMovement ? ' ENABLE ROW MOVEMENT ' : ''}`;
+  }
+
+  private isLargeVarray(schema: string, column: ColumnMeta): boolean {
+    const user = this.types === undefined ? undefined : findUserType(this.types, String(column.dataType.name), schema);
+    return user?.form === 'collection' && user.type.collType === 'VARRAY' && new ColumnLayout(this.types!, dataLengthOf).isLargeVarray(user.type);
+  }
+
+  private varrayStorage(table: TableMeta, column: ColumnMeta): string {
+    return `\n VARRAY ${quoted(column.name)} STORE AS SECUREFILE LOB \n  ( TABLESPACE ${quoted(table.tablespace ?? 'USERS')} ENABLE STORAGE IN ROW CHUNK 8192\n  CACHE  NOCOMPRESS  KEEP_DUPLICATES ) `;
+  }
+
+  private nestedStorage(table: TableMeta): string {
+    return (table.nestedColumns ?? []).map(({ item, storageTable, locator }) => {
+      const storage = this.storage.getTableMeta(table.schema, storageTable)!;
+      const place = this.transform.TABLESPACE ? `\n  TABLESPACE ${quoted(storage.tablespace ?? 'USERS')}` : '';
+      const created = storage.segmentCreated === true && this.transform.STORAGE ? `\n${storageOf(DEFAULT_INITIAL_EXTENT, DEFAULT_NEXT_EXTENT)}` : '';
+      const heap = this.transform.SEGMENT_ATTRIBUTES ? ` (PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 LOGGING\n NOCOMPRESS ${created}${place} )` : '';
+      const segment = this.transform.SEGMENT_ATTRIBUTES ? `PCTFREE 10 INITRANS 2 MAXTRANS 255 LOGGING${this.transform.STORAGE ? `\n${storageOf(DEFAULT_INITIAL_EXTENT, DEFAULT_NEXT_EXTENT)}` : ''}${place} ` : '';
+      const keys = storage.constraints.filter(constraint => constraint.type === 'PRIMARY_KEY').map(constraint => `( PRIMARY KEY (${listOf(constraint.columns)}) ${this.stateOf(constraint)})`).join('');
+      const body = storage.organizationIndex ? ` (${keys}\n ORGANIZATION INDEX PCTTHRESHOLD 50 \n COMPRESS 1 ${segment})` : heap;
+      return `\n NESTED TABLE ${item.startsWith('"') ? item : quoted(item)} STORE AS ${quoted(storageTable)}${`\n${body}`} RETURN AS ${locator === true ? 'LOCATOR' : 'VALUE'}`;
+    }).join('');
   }
 
   private lobStorage(table: TableMeta, column: ColumnMeta): string {
@@ -415,6 +448,7 @@ export class DictionaryDdl {
   private index(owner: string, name: string): string | null {
     const index = this.storage.getIndexes(owner).find(candidate => candidate.name.toUpperCase() === name);
     if (index === undefined) return null;
+    if (index.onCluster) return this.clusterIndex(owner, index);
     const tableOwner = indexedTableSchemaOf(index, owner);
     const table = this.storage.getTableMeta(tableOwner, index.tableName);
     const columns = index.columns.map((column, position) => {
@@ -442,8 +476,9 @@ export class DictionaryDdl {
 
   private localPartitions(table: TableMeta, partitioning: PartitioningMeta, index: IndexMeta): string[] {
     return partitioning.partitions.filter(partition => !partition.interval).map(partition => {
-      const head = `PARTITION ${quoted(partition.name)} NOCOMPRESS `;
-      const place = `\n  TABLESPACE ${quoted(index.tablespace ?? partition.tablespace ?? table.tablespace ?? 'USERS')} `;
+      const local = indexPartitionOf(index, partition);
+      const head = `PARTITION ${quoted(local.name)} NOCOMPRESS `;
+      const place = `\n  TABLESPACE ${quoted(local.tablespace ?? table.tablespace ?? 'USERS')} `;
       if (partitioning.type === 'HASH') return `${head}${place}`;
       const storage = partition.segmentCreated === true ? storageOf(DEFAULT_INITIAL_EXTENT, DEFAULT_NEXT_EXTENT) : DEFERRED_STORAGE;
       return `${head}\n  PCTFREE ${index.pctFree ?? 10} INITRANS ${index.initTrans ?? 2} MAXTRANS ${index.maxTrans ?? 255} ${index.logging === false ? 'NOLOGGING' : 'LOGGING'} \n${storage}${place}`;
@@ -462,6 +497,35 @@ export class DictionaryDdl {
     const text = view.sourceText?.trim() ?? `${view.queryText}${check}`;
     const named = view.constraintName === undefined || GENERATED_CONSTRAINT_NAME.test(view.constraintName) ? text : `${text} CONSTRAINT ${quoted(view.constraintName)}`;
     return `  CREATE OR REPLACE ${this.transform.FORCE ? 'FORCE ' : ''}${view.noneditionable ? 'NONEDITIONABLE' : editionOf(owner)} VIEW ${this.named(owner, view.name)}${columns} AS \n  ${named}`;
+  }
+
+  private cluster(owner: string, name: string): string | null {
+    const cluster = this.storage.getCluster(owner, name);
+    if (cluster === undefined) return null;
+    const { physical = {} } = cluster;
+    const columns = cluster.columns.map((column, ordinalPosition) => `${quoted(column.name)} ${this.columnType({ ...column, ordinalPosition }, owner)}${column.sort ? ' SORT' : ''}`);
+    const lines = [
+      `   CREATE CLUSTER ${this.named(owner, name)}  ( \n \t${columns.join(', \n\t')} ) `,
+      ...(cluster.size === undefined ? [] : [`     SIZE ${cluster.size} `]),
+      `  PCTFREE ${physical.pctFree ?? 10} PCTUSED ${physical.pctUsed ?? 40} INITRANS ${physical.initTrans ?? 2} MAXTRANS ${physical.maxTrans ?? 255} `,
+      ...(this.transform.STORAGE ? [storageOf(parseSize(physical.initial) || DEFAULT_INITIAL_EXTENT, parseSize(physical.next) || DEFAULT_NEXT_EXTENT)] : []),
+      ...(this.transform.TABLESPACE ? [`  TABLESPACE ${quoted(cluster.tablespace)} `] : []),
+      ...(cluster.singleTable ? ['  SINGLE TABLE '] : []),
+      ...(cluster.hashExpression === undefined ? [] : [`  HASH IS ${cluster.hashExpression}`]),
+      ...(cluster.hashKeys === undefined ? [] : [`  HASHKEYS ${cluster.hashKeys} `]),
+      `  ${physical.cache ? ' CACHE ' : ''}PARALLEL (DEGREE ${degreeText(physical.parallel)} INSTANCES ${degreeText(physical.parallelInstances)}) `,
+    ];
+    return lines.join('\n');
+  }
+
+  private clusterIndex(owner: string, index: IndexMeta): string {
+    const attributes = `${index.visible === false ? 'INVISIBLE ' : ''}${index.computedAtBuild ? 'COMPUTE STATISTICS ' : ''}${index.logging === false ? 'NOLOGGING ' : ''}`;
+    return [
+      `  CREATE INDEX ${this.named(owner, index.name)} ON CLUSTER ${this.named(indexedTableSchemaOf(index, owner), index.tableName)} ${index.reverse ? 'REVERSE ' : ''}`,
+      ...(this.transform.SEGMENT_ATTRIBUTES ? [`  PCTFREE ${index.pctFree ?? 10} INITRANS ${index.initTrans ?? 2} MAXTRANS ${index.maxTrans ?? 255} ${attributes}`] : []),
+      ...(this.transform.SEGMENT_ATTRIBUTES && this.transform.STORAGE ? [storageOf(DEFAULT_INITIAL_EXTENT, DEFAULT_NEXT_EXTENT)] : []),
+      ...(this.transform.SEGMENT_ATTRIBUTES && this.transform.TABLESPACE ? [`  TABLESPACE ${quoted(index.tablespace ?? 'USERS')} `] : []),
+    ].join('\n');
   }
 
   private sequence(owner: string, name: string): string | null {
@@ -487,8 +551,18 @@ export class DictionaryDdl {
   }
 
   private typeSpecification(owner: string, name: string): string | null {
+    const [specification, ...alterations] = this.typeStatements(owner, name);
+    return specification === undefined ? null : [specification, ...alterations.map(text => ` ${text}`)].join('\n');
+  }
+
+  typeStatements(owner: string, name: string): string[] {
     const written = this.types?.getSource(owner, name);
-    return written === undefined ? null : this.headed('TYPE', owner, name, written.split('\n'));
+    if (written === undefined) return [];
+    const alterations = this.types!.alterationsOf(owner, name);
+    const base = alterations.length === 0 ? written : written.replace(/\s*;\s*$/, '');
+    const altered = new RegExp(`^(alter\\s+type\\s+)(?:"?[\\w$#\\uE000-\\uEFFF]+"?\\s*\\.\\s*)?"?[\\w$#\\uE000-\\uEFFF]+"?`, 'i');
+    const head = this.headed('TYPE', owner, name, base.split('\n'));
+    return [alterations.length === 0 ? head : head.replace(/;$/, ''), ...alterations.map(text => text.replace(altered, (_, head: string) => `${head}${this.named(owner, name)}`))];
   }
 
   private unit(unitType: string, owner: string, name: string): string | null {

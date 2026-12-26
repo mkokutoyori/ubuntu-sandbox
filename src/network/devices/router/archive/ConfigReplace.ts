@@ -120,24 +120,56 @@ export function replacePlan(courante: string, cible: string): {
   return { ajouts, suppressions };
 }
 
-/**
- * Les lignes de configuration à REJOUER pour appliquer le plan : les
- * suppressions deviennent des `no <ligne>`, et un bloc entier disparu
- * devient `no <contexte>`.
- */
-export function replaceCommands(plan: { ajouts: string[]; suppressions: string[] }): string[] {
-  const out: string[] = [];
-  let contexte = '';
-  for (const ligne of plan.suppressions) {
-    if (/^\S/.test(ligne)) {
-      contexte = ligne;
-      out.push(`no ${ligne}`);
-      continue;
-    }
-    out.push(contexte, `no ${ligne.trim()}`);
+const negated = (line: string): string => (/^no\s/.test(line) ? line.replace(/^no\s+/, '') : `no ${line}`);
+
+const contextsOf = (text: string): ReadonlySet<string> => new Set(text.split('\n').map((line) => line.trimEnd()).filter((line) => /^\S/.test(line)));
+
+const numberedListOf = (line: string): string | undefined => /^access-list \d+(?= )/.exec(line)?.[0];
+
+const numberedLists = (text: string): ReadonlyMap<string, readonly string[]> => {
+  const lists = new Map<string, string[]>();
+  for (const line of text.split('\n').map((raw) => raw.trimEnd())) {
+    const list = numberedListOf(line);
+    if (list !== undefined) lists.set(list, [...(lists.get(list) ?? []), line]);
   }
-  out.push(...plan.ajouts);
-  return out;
+  return lists;
+};
+
+function numberedListCommands(current: string, target: string): string[] {
+  const before = numberedLists(current);
+  const after = numberedLists(target);
+  return [...new Set([...before.keys(), ...after.keys()])].flatMap((list) => {
+    const [had, wants] = [before.get(list) ?? [], after.get(list) ?? []];
+    if (had.join('\n') === wants.join('\n')) return [];
+    return [...(had.length > 0 ? [`no ${list}`] : []), ...wants];
+  });
+}
+
+export function replaceCommands(current: string, target: string): string[] {
+  const plan = replacePlan(current, target);
+  const outsideNumberedLists = (line: string): boolean => numberedListOf(line) === undefined;
+  const ajouts = plan.ajouts.filter(outsideNumberedLists);
+  const suppressions = plan.suppressions.filter(outsideNumberedLists);
+  const kept = contextsOf(target);
+  const commands: string[] = [];
+  let open = false;
+  const leave = (): void => { if (open) commands.push('exit'); open = false; };
+  for (const line of suppressions) {
+    if (/^\S/.test(line)) {
+      leave();
+      open = kept.has(line);
+      commands.push(open ? line : negated(line));
+    } else if (open) {
+      commands.push(negated(line.trim()));
+    }
+  }
+  for (const line of ajouts) {
+    if (/^\S/.test(line)) leave();
+    else open = true;
+    commands.push(line.trim());
+  }
+  leave();
+  return [...commands, ...numberedListCommands(current, target)];
 }
 
 /** La bannière qu'IOS écrit avant d'appliquer, mot pour mot. */

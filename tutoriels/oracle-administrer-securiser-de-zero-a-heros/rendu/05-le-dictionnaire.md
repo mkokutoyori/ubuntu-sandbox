@@ -180,7 +180,7 @@ SQL> SELECT COUNT(*) FROM v$fixed_table WHERE name LIKE 'V$%';
 
   COUNT(*)
 ----------
-       277
+       278
 
 SQL> COLUMN sid FORMAT 9999
 SQL> COLUMN username FORMAT a10
@@ -189,7 +189,7 @@ SQL> SELECT sid, username, status, program FROM v$session WHERE username IS NOT 
 
   SID USERNAME   STATUS   PROGRAM
 ----- ---------- -------- ----------------------------------
-   66 SYS        ACTIVE   sqlplus@srv-ora (TNS V1-V3)
+   47 SYS        ACTIVE   sqlplus@srv-ora (TNS V1-V3)
 ```
 
 `V$FIXED_TABLE` en donne la liste : elles sont près de trois cents dans le laboratoire. Et `V$SESSION`, la plus célèbre, montre qui est connecté à cet instant. Pour l'heure, il n'y a que vous.

@@ -202,7 +202,7 @@ prompt ==
 desc dbms_datapump_utl
 desc dbms_lock`);
     const [, plain, administrator] = screen.split('==\n');
-    expect(plain).toMatch(/^ERROR:\nORA-04043: object dbms_lock does not exist\n+PROCEDURE CREATE_ERROR_LOG\n/);
+    expect(plain).toMatch(/^ERROR:\nORA-04043: object "SYS"\."DBMS_LOCK" does not exist\n+PROCEDURE CREATE_ERROR_LOG\n/);
     expect(administrator).toMatch(/^ERROR:\nORA-04043: object dbms_datapump_utl does not exist\n+PROCEDURE ALLOCATE_UNIQUE\n/);
   });
 

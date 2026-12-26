@@ -390,6 +390,7 @@ class PtcpServer implements InputInstance {
       if (listener.statistics !== null) this.context.statistics.remove(listener.statistics);
     }
     this.listeners.length = 0;
+    this.limiter?.close();
     if (this.unixBound && this.settings.unlink && this.settings.path !== null) this.context.host.files.remove(this.settings.path.slice(0, UNIX_PATH_LIMIT));
     this.unixBound = false;
     if (runtime.running > 0) runtime.running--;

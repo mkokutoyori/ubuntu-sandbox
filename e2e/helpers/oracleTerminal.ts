@@ -54,7 +54,7 @@ export async function runBlock(page: Page, lines: string[]): Promise<string> {
 export async function launchSqlplus(page: Page): Promise<void> {
   await typeLine(page, 'sqlplus / as sysdba');
   await expect(
-    page.locator('[data-testid="terminal-modal"]').getByText('Connected.', { exact: false }),
+    page.locator('[data-testid="terminal-modal"]').getByText('Connected to:', { exact: false }),
   ).toBeVisible({ timeout: 10_000 });
 }
 
@@ -89,7 +89,7 @@ export async function buildWindowsOracleLab(page: Page): Promise<{ win: string; 
     const server = add('linux-server', 220, 260);
     const win = add('windows-pc', 520, 260);
     await exec(server, `sudo ip addr add 10.0.0.2/24 dev ${eth(server)}`);
-    await exec(server, 'id oracle >/dev/null 2>&1 || useradd -m oracle');
+    await exec(server, 'id oracle >/dev/null 2>&1 || useradd -m -s /bin/bash oracle');
     await exec(server, 'groupadd -f dba');
     await exec(server, 'usermod -aG dba oracle');
     await exec(server, 'echo oracle:oracle | chpasswd');

@@ -1,3 +1,8 @@
+export interface StaticCursor {
+  readonly text: string;
+  readonly binds: readonly (string | null)[];
+}
+
 export type StaticSqlPiece =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'verbatim'; readonly text: string }
@@ -6,7 +11,7 @@ export type StaticSqlPiece =
   | { readonly kind: 'hostBind'; readonly key: string }
   | { readonly kind: 'outBind'; readonly index: number };
 
-function numberByLatestLastOccurrence(keys: readonly string[], firstNumber: number): Map<string, number> {
+export function numberByLatestLastOccurrence(keys: readonly string[], firstNumber: number): Map<string, number> {
   const numbers = new Map<string, number>();
   for (let i = keys.length - 1; i >= 0; i--) {
     if (!numbers.has(keys[i])) numbers.set(keys[i], firstNumber + numbers.size);

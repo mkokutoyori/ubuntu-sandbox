@@ -1,0 +1,66 @@
+1
+5
+1
+X
+1
+3
+4
+q5
+
+PL/SQL procedure successfully completed.
+
+shut
+declare cursor c is select 1 n from dual; begin
+*
+ERROR at line 1:
+ORA-01001: invalid cursor
+ORA-06512: at line 3
+
+
+in
+declare
+*
+ERROR at line 1:
+ORA-01001: invalid cursor
+ORA-06512: at line 7
+ORA-06512: at line 7
+
+
+declare
+*
+ERROR at line 1:
+ORA-01001: invalid cursor
+ORA-06512: at line 7
+
+
+declare
+*
+ERROR at line 1:
+ORA-01001: invalid cursor
+ORA-06512: at line 4
+ORA-01403: no data found
+ORA-06512: at line 6
+ORA-06512: at line 6
+
+
+declare
+*
+ERROR at line 1:
+ORA-06511: PL/SQL: cursor already open
+ORA-06512: at line 3
+ORA-06512: at line 6
+ORA-06512: at line 6
+
+
+
+PL/SQL procedure successfully completed.
+
+  for q in (select 1 n from zork) loop null; end loop;
+                            *
+ERROR at line 3:
+ORA-06550: line 3, column 29:
+PL/SQL: ORA-00942: table or view does not exist
+ORA-06550: line 3, column 13:
+PL/SQL: SQL Statement ignored
+
+

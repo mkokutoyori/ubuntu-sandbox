@@ -125,7 +125,11 @@ export function runTruncate(ctx: ShellContext, args: readonly string[], onFile: 
       return streams.result();
     }
     onFile(path.value);
-    if (!ctx.vfs.truncateFile(path.value, target, ctx.uid, ctx.gid, ctx.umask)) fail('No space left on device');
+    if (node === null && !ctx.vfs.truncateFile(path.value, 0, ctx.uid, ctx.gid, ctx.umask)) { fail(strerror(ctx.vfs.writeErrno)); continue; }
+    if (!ctx.vfs.truncateFile(path.value, target, ctx.uid, ctx.gid, ctx.umask)) {
+      streams.diagnostic(`truncate: failed to truncate ${quoteShell(operand)} at ${target} bytes: ${strerror(ctx.vfs.writeErrno)}`);
+      streams.exitCode = 1;
+    }
   }
   return streams.result();
 }

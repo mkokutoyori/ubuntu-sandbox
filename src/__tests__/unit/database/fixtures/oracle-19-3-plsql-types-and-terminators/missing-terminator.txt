@@ -1,0 +1,194 @@
+
+Package created.
+
+
+Package dropped.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+begin execute immediate 'begin null'; end;
+*
+ERROR at line 1:
+ORA-06550: line 1, column 10:
+PLS-00103: Encountered the symbol "end-of-file" when expecting one of the following:
+;
+ORA-06512: at line 1
+
+
+begin execute immediate 'begin null; end'; end;
+*
+ERROR at line 1:
+ORA-06550: line 1, column 15:
+PLS-00103: Encountered the symbol "end-of-file" when expecting one of the following:
+; <an identifier> <a double-quoted delimited-identifier>
+The symbol ";" was substituted for "end-of-file" to continue.
+ORA-06512: at line 1
+
+
+
+Warning: Procedure created with compilation errors.
+
+Errors for PROCEDURE HQP:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/32	 PLS-00103: Encountered the symbol "end-of-file" when expecting
+	 one of the following:
+	 ; <an identifier> <a double-quoted delimited-identifier>
+	 current delete exists prior <a single-quoted SQL string>
+	 The symbol ";" was substituted for "end-of-file" to continue.
+
+
+Procedure dropped.
+
+
+Warning: Procedure created with compilation errors.
+
+Errors for PROCEDURE HQP:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+4/7	 PLS-00103: Encountered the symbol "end-of-file" when expecting
+	 one of the following:
+	 ;
+	 The symbol ";" was substituted for "end-of-file" to continue.
+
+
+Procedure dropped.
+
+
+Warning: Function created with compilation errors.
+
+Errors for FUNCTION HQF:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/49	 PLS-00103: Encountered the symbol "end-of-file" when expecting
+	 one of the following:
+	 ; <an identifier> <a double-quoted delimited-identifier>
+	 current delete exists prior <a single-quoted SQL string>
+	 The symbol ";" was substituted for "end-of-file" to continue.
+
+
+Function dropped.
+
+
+Warning: Package created with compilation errors.
+
+Errors for PACKAGE HQK:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/31	 PLS-00103: Encountered the symbol "end-of-file" when expecting
+	 one of the following:
+	 ; <an identifier> <a double-quoted delimited-identifier>
+	 The symbol ";" was substituted for "end-of-file" to continue.
+
+
+Package dropped.
+
+
+Package created.
+
+
+Warning: Package Body created with compilation errors.
+
+Errors for PACKAGE BODY HRK:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/55	 PLS-00103: Encountered the symbol "end-of-file" when expecting
+	 one of the following:
+	 ; <an identifier> <a double-quoted delimited-identifier>
+	 The symbol ";" was substituted for "end-of-file" to continue.
+
+
+Warning: Package Body created with compilation errors.
+
+Errors for PACKAGE BODY HRK:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/71	 PLS-00103: Encountered the symbol "end-of-file" when expecting
+	 one of the following:
+	 ;
+	 The symbol ";" was substituted for "end-of-file" to continue.
+
+
+Warning: Package created with compilation errors.
+
+Errors for PACKAGE HRK:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/35	 PLS-00103: Encountered the symbol "end-of-file" when expecting
+	 one of the following:
+	 ;
+	 The symbol ";" was substituted for "end-of-file" to continue.
+
+
+Package dropped.
+
+
+Warning: Procedure created with compilation errors.
+
+Errors for PROCEDURE HRP:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/39	 PLS-00103: Encountered the symbol "end-of-file" when expecting
+	 one of the following:
+	 ; <an identifier> <a double-quoted delimited-identifier>
+	 current delete exists prior <a single-quoted SQL string>
+	 The symbol ";" was substituted for "end-of-file" to continue.
+
+
+Procedure created.
+
+No errors.
+
+Procedure dropped.
+
+
+Warning: Procedure created with compilation errors.
+
+Errors for PROCEDURE HRP:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/32	 PLS-00103: Encountered the symbol "end-of-file" when expecting
+	 one of the following:
+	 ; <an identifier> <a double-quoted delimited-identifier>
+	 current delete exists prior <a single-quoted SQL string>
+	 The symbol ";" was substituted for "end-of-file" to continue.
+
+
+Procedure dropped.
+
+begin execute immediate 'begin null; end x'; end;
+*
+ERROR at line 1:
+ORA-06550: line 1, column 17:
+PLS-00103: Encountered the symbol "end-of-file" when expecting one of the following:
+;
+The symbol ";" was substituted for "end-of-file" to continue.
+ORA-06512: at line 1
+
+
+begin execute immediate 'begin zork; end'; end;
+*
+ERROR at line 1:
+ORA-06550: line 1, column 15:
+PLS-00103: Encountered the symbol "end-of-file" when expecting one of the following:
+; <an identifier> <a double-quoted delimited-identifier>
+The symbol ";" was substituted for "end-of-file" to continue.
+ORA-06512: at line 1
+
+

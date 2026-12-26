@@ -62,6 +62,7 @@ function readingOf(scheduler: IScheduler): number {
 }
 
 let resumedOffsetMs = 0;
+let heldAtMs: number | null = null;
 
 function epochOf(scheduler: IScheduler): number {
   return resumedOffsetMs + rawEpochOf(scheduler);
@@ -79,6 +80,7 @@ export function schedulerWallClock(
   let origin = readingOf(followed);
   let lastReading = origin;
   return () => {
+    if (heldAtMs !== null) return heldAtMs;
     const current = unwrapped(scheduler());
     if (current !== followed) {
       epochAtOrigin += Math.max(lastReading, readingOf(followed)) - origin;
@@ -110,11 +112,22 @@ function virtualOriginOf(scheduler: IScheduler): number {
 }
 
 export function simulationNowMs(): number {
+  if (heldAtMs !== null) return heldAtMs;
   return Math.floor(epochOf(unwrapped(getDefaultScheduler())) + PathClock.horizon());
 }
 
 export function resumeSimulationClockAt(epochMs: number | null): void {
   resumedOffsetMs = epochMs === null ? 0 : epochMs - rawEpochOf(unwrapped(getDefaultScheduler()));
+}
+
+export function withSimulationClockHeldAt<T>(epochMs: number, run: () => T): T {
+  const outer = heldAtMs;
+  heldAtMs = epochMs;
+  try {
+    return run();
+  } finally {
+    heldAtMs = outer;
+  }
 }
 
 const MS_PER_UTC_DAY = 86_400_000;

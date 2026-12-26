@@ -1,4 +1,4 @@
-function littleEndian32(bytes: Uint8Array, offset: number): number {
+export function littleEndian32(bytes: Uint8Array, offset: number): number {
   return ((bytes[offset] ?? 0) | ((bytes[offset + 1] ?? 0) << 8) | ((bytes[offset + 2] ?? 0) << 16) | ((bytes[offset + 3] ?? 0) << 24)) >>> 0;
 }
 

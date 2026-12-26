@@ -364,6 +364,7 @@ describe('Windows event-log filesystem materialisation', () => {
     const fakeFs = {
       mkdirp: () => { /* noop */ },
       createFile: (path: string, content: string) => { fsCalls[path] = content; return { ok: true }; },
+      createDeferredFile: (path: string, produce: () => string) => { fsCalls[path] = produce(); return { ok: true }; },
     };
     const provider = new PSEventLogProvider();
     provider.attachFilesystem(fakeFs);

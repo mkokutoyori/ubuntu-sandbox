@@ -1,5 +1,5 @@
 import { computeIPv4Checksum } from '../../../../core/types';
-import { computeTcpChecksum } from '../../../../tcp/types';
+import { clampSynMss } from '../../../../ipsec/TcpMssClamper';
 import { Continue, Drop, type FilterVerdict } from '../../../../core/FilterChain';
 import { decrementForForwarding } from '../../../../layers/internet/InternetLayer';
 import { getPacketDstPort, getPacketSrcPort, rewriteSrcIP } from '../../../../nat/rewrite';
@@ -1189,13 +1189,9 @@ function clampMss(context: PacketContext, rule: SecurityRule | undefined): strin
   }
   const ceiling = segment.flags.ack ? rule?.tcpMssReceiver : rule?.tcpMssSender;
   if (ceiling === undefined || ceiling <= 0) return 'unset';
-  const clamped = segment.options.map(option =>
-    option.kind === 'mss' && option.value > ceiling ? { ...option, value: ceiling } : option);
-  if (clamped.every((option, index) => option === segment.options[index])) return 'within';
-  const rewritten: TcpSegment = { ...segment, options: clamped, checksum: 0 };
-  rewritten.checksum = computeTcpChecksum(
-    rewritten, packet.sourceIP.toString(), packet.destinationIP.toString());
-  context.packet = { ...packet, payload: rewritten };
+  const clamped = clampSynMss(packet, ceiling);
+  if (clamped === packet) return 'within';
+  context.packet = clamped;
   return `clamped-${ceiling}`;
 }
 

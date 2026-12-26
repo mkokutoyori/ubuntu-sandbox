@@ -3,15 +3,8 @@ import { PlsqlRecord, type PlsqlValue, type UtlFileApi, type UtlFileCharset, typ
 import { PlsqlException } from './PlsqlException';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { bytesToHex } from '@/crypto/encoding';
+import { PackageArguments, answered, type PackageCallSite, type PackageOutcome } from './PackageArguments';
 import { RawValue } from '../functions/RawValue';
-
-export interface UtlFileCallSite {
-  evaluate(argument: CallArg): PlsqlValue;
-  assign(argument: CallArg, value: PlsqlValue): void;
-  text(value: PlsqlValue): string;
-}
-
-export type UtlFileOutcome = { readonly handled: false } | { readonly handled: true; readonly value: PlsqlValue };
 
 const FILE = 'FILE';
 const LINE_ARGUMENTS = ['ARG1', 'ARG2', 'ARG3', 'ARG4', 'ARG5'];
@@ -60,37 +53,23 @@ function formatted(format: string, values: readonly string[]): string {
 export class UtlFilePackage {
   constructor(private readonly api: UtlFileApi) {}
 
-  call(member: string, args: readonly CallArg[], site: UtlFileCallSite): UtlFileOutcome {
+  call(member: string, args: readonly CallArg[], site: PackageCallSite): PackageOutcome {
     const national = member.endsWith(NATIONAL) && NATIONAL_ROUTINES.has(member.slice(0, -NATIONAL.length));
     const routine = national ? member.slice(0, -NATIONAL.length) : member;
     const parameters = PARAMETERS.get(routine);
     if (parameters === undefined) throw new PlsqlException('USER_DEFINED', 6550, oracleError(ORACLE_ERRORS.PLS_00302, member));
     const charset: UtlFileCharset = national ? 'NCHAR' : 'CHAR';
-    const argument = (name: string): CallArg | undefined =>
-      args.find((candidate, index) => (candidate.name === null ? parameters[index] === name : candidate.name.toUpperCase() === name));
-    const value = (name: string): PlsqlValue => {
-      const given = argument(name);
-      return given === undefined ? null : site.evaluate(given);
-    };
-    const text = (name: string): string | null => {
-      const given = value(name);
-      return given === null || given === '' ? null : site.text(given);
-    };
-    const number = (name: string): number | null => {
-      const given = value(name);
-      return given === null ? null : Number(given);
-    };
-    const flag = (name: string): boolean => value(name) === true;
-    const assign = (name: string, result: PlsqlValue): void => {
-      const target = argument(name);
-      if (target !== undefined) site.assign(target, result);
-    };
+    const given = new PackageArguments(parameters, args, site);
+    const text = (name: string): string | null => given.text(name);
+    const number = (name: string): number | null => given.number(name);
+    const flag = (name: string): boolean => given.flag(name);
+    const assign = (name: string, result: PlsqlValue): void => given.assign(name, result);
     const file = (): number | null => {
-      const given = value(FILE);
-      const id = given instanceof PlsqlRecord ? given.fields.get('ID')?.value ?? null : null;
+      const handle = given.value(FILE);
+      const id = handle instanceof PlsqlRecord ? handle.fields.get('ID')?.value ?? null : null;
       return id === null ? null : Number(id);
     };
-    const done = (result: PlsqlValue = null): UtlFileOutcome => ({ handled: true, value: result });
+    const done = answered;
 
     switch (routine) {
       case 'FOPEN': return done(fileRecord(this.api.fopen(text('LOCATION'), text('FILENAME'), text('OPEN_MODE'), number('MAX_LINESIZE'), charset)));
@@ -99,7 +78,7 @@ export class UtlFilePackage {
       case 'FCLOSE_ALL': this.api.fcloseAll(); return done();
       case 'GET_LINE': assign('BUFFER', this.api.getLine(file(), number('LEN'), charset) || null); return done();
       case 'PUT': this.api.put(file(), text('BUFFER') ?? '', charset); return done();
-      case 'NEW_LINE': this.api.newLine(file(), argument('LINES') === undefined ? 1 : number('LINES') ?? 0); return done();
+      case 'NEW_LINE': this.api.newLine(file(), !given.has('LINES') ? 1 : number('LINES') ?? 0); return done();
       case 'PUT_LINE': this.api.putLine(file(), text('BUFFER') ?? '', flag('AUTOFLUSH'), charset); return done();
       case 'PUTF': this.api.putf(file(), formatted(text('FORMAT') ?? '', LINE_ARGUMENTS.map(name => text(name) ?? '')), charset); return done();
       case 'FFLUSH': this.api.fflush(file()); return done();

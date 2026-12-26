@@ -1,3 +1,4 @@
+import { cimNotFoundByProperty } from '@/network/devices/windows/cimQuery';
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
@@ -329,7 +330,7 @@ export class GetDnsClientNrptRuleCmdlet implements ICmdlet {
     const rules = provider.nrptRules();
     const matched = wanted === undefined ? rules : rules.filter(rule => wanted.some(name => name.toLowerCase() === rule.name.toLowerCase()));
     if (wanted !== undefined && matched.length === 0) {
-      return fail(ctx, this.displayName, `No MSFT_DnsClientNrptRule objects found with property 'Name' equal to '${wanted[0]}'.  Verify the value of the property and retry.`);
+      return fail(ctx, this.displayName, cimNotFoundByProperty('MSFT_DnsClientNrptRule', 'Name', wanted[0]));
     }
     return matched.map(nrptToPSObject) as PSValue;
   }
@@ -367,7 +368,7 @@ export class SetDnsClientNrptRuleCmdlet implements ICmdlet {
     const wanted = psValueToString(name);
     const known = provider.nrptRules().find(rule => rule.name.toLowerCase() === wanted.toLowerCase());
     if (known === undefined) {
-      return fail(ctx, this.displayName, `No MSFT_DnsClientNrptRule objects found with property 'Name' equal to '${wanted}'.  Verify the value of the property and retry.`);
+      return fail(ctx, this.displayName, cimNotFoundByProperty('MSFT_DnsClientNrptRule', 'Name', wanted));
     }
     const rule = provider.changeNrptRule(known.name, rulePartial(ctx, choices, false));
     return rule !== null && isSwitch(ctx.named['passthru']) ? nrptToPSObject(rule) : null;
@@ -400,7 +401,7 @@ export class RemoveDnsClientNrptRuleCmdlet implements ICmdlet {
     const wanted = psValueToString(name);
     const known = provider.nrptRules().find(rule => rule.name.toLowerCase() === wanted.toLowerCase());
     if (known === undefined) {
-      return fail(ctx, this.displayName, `No MSFT_DnsClientNrptRule objects found with property 'Name' equal to '${wanted}'.  Verify the value of the property and retry.`);
+      return fail(ctx, this.displayName, cimNotFoundByProperty('MSFT_DnsClientNrptRule', 'Name', wanted));
     }
     if (!isSwitch(ctx.named['force']) && !mayProceed(ctx, this.displayName, 'High')) return null;
     provider.removeNrptRule(known.name);
@@ -585,7 +586,7 @@ export class GetDnsClientDohServerAddressCmdlet implements ICmdlet {
     const matched = wanted === undefined ? entries
       : entries.filter(entry => wanted.some(address => address.toLowerCase() === entry.serverAddress.toLowerCase()));
     if (wanted !== undefined && matched.length === 0) {
-      return fail(ctx, this.displayName, `No MSFT_DnsClientDohServerAddress objects found with property 'ServerAddress' equal to '${wanted[0]}'.  Verify the value of the property and retry.`);
+      return fail(ctx, this.displayName, cimNotFoundByProperty('MSFT_DnsClientDohServerAddress', 'ServerAddress', wanted[0]));
     }
     return matched.map(dohToPSObject) as PSValue;
   }
@@ -623,7 +624,7 @@ export class SetDnsClientDohServerAddressCmdlet implements ICmdlet {
     for (const address of addresses) {
       const entry = known.find(candidate => candidate.serverAddress.toLowerCase() === address.toLowerCase());
       if (entry === undefined) {
-        return fail(ctx, this.displayName, `No MSFT_DnsClientDohServerAddress objects found with property 'ServerAddress' equal to '${address}'.  Verify the value of the property and retry.`);
+        return fail(ctx, this.displayName, cimNotFoundByProperty('MSFT_DnsClientDohServerAddress', 'ServerAddress', address));
       }
       targets.push(entry);
     }
@@ -665,7 +666,7 @@ export class RemoveDnsClientDohServerAddressCmdlet implements ICmdlet {
     const known = provider.dohServers();
     for (const address of addresses) {
       if (!known.some(entry => entry.serverAddress.toLowerCase() === address.toLowerCase())) {
-        return fail(ctx, this.displayName, `No MSFT_DnsClientDohServerAddress objects found with property 'ServerAddress' equal to '${address}'.  Verify the value of the property and retry.`);
+        return fail(ctx, this.displayName, cimNotFoundByProperty('MSFT_DnsClientDohServerAddress', 'ServerAddress', address));
       }
     }
     if (!mayProceed(ctx, this.displayName, 'High')) return null;

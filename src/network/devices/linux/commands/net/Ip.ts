@@ -5,6 +5,7 @@
  * This file only bridges the `LinuxCommand` interface to `IpNetworkContext`.
  */
 
+import type { IpXfrmContext } from '../../xfrm/IpXfrmCommand';
 import { selectIpv6SourceAddress } from '../../../../layers/internet/Ipv6Egress';
 import { DEFAULT_QDISC_FALLBACK } from '../../LinuxIpv4Settings';
 import type { LinuxCommand } from '../LinuxCommand';
@@ -16,7 +17,6 @@ import {
   type IpInterfaceInfo,
   type IpRouteEntry,
   type IpNeighborEntry,
-  type IpXfrmContext,
   type IpTunnelContext,
   type IpTunnelInfo,
   type IpLinkOpsContext,
@@ -410,7 +410,7 @@ export function buildIpCtx(
     },
     resolveRouteWithRules(dest: IPAddress, from: IPAddress | null) {
       const r = net.resolveRouteFromTable(dest, from);
-      return r ? { iface: r.iface, nextHopIP: r.nextHopIP.toString(), table: r.table } : null;
+      return r ? { iface: r.iface, nextHopIP: r.nextHopIP.toString(), table: r.table, source: r.source?.toString() } : null;
     },
     getNeighborTable(): IpNeighborEntry[] {
       const entries: IpNeighborEntry[] = [];
@@ -593,6 +593,15 @@ const IP_FAILURES: ReadonlyArray<readonly [RegExp, number]> = [
   [/^setting the network namespace /, 255],
   [/^Cannot remove namespace file /, 255],
   [/^No netns name specified$/, 255],
+  [/^Usage: ip xfrm /, 255],
+  [/^Command line is not complete\. Try option "help"$/, 255],
+  [/^Error: argument ".*" is required$/, 255],
+  [/^Error: duplicate ".*": /, 255],
+  [/^Error: (esn flag set|replay-window \()/, 255],
+  [/^Not enough information: (ID|DIR|either SELECTOR or INDEX) is required/, 1],
+  [/^ALGO(-TYPE values?)? .* with XFRM-PROTO value /, 1],
+  [/^SPI value is too large with XFRM-PROTO value /, 1],
+  [/^"(sport|type)" and "(dport|code)" are invalid with PROTO value /, 1],
   [/^No command specified$/, 255],
   [/^Invalid netns name /, 255],
   [/^Usage:\tip netns list$/, 255],

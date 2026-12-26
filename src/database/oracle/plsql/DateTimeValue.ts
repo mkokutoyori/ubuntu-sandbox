@@ -1,6 +1,6 @@
 import { addMonths } from '../functions/dateArithmetic';
 import { coerceDateValue, formatDateValue, fractionTextOf, WallDate, zoneTextOf } from '../functions/dateSupport';
-import { intervalArithmetic, type IntervalValue, formatDayToSecond, formatInterval, formatYearToMonth, intervalPrecisionOf, isCanonicalIntervalText, parseIntervalText } from '../functions/intervalValue';
+import { intervalArithmetic, formatDayToSecond, formatInterval, intervalPrecisionOf, isCanonicalIntervalText, parseIntervalText } from '../functions/intervalValue';
 
 export type DateTimeKind = 'DATE' | 'TIMESTAMP' | 'TIMESTAMP WITH TIME ZONE' | 'TIMESTAMP WITH LOCAL TIME ZONE';
 
@@ -8,7 +8,6 @@ const DEFAULT_FRACTION_DIGITS = 6;
 const EXPRESSION_FRACTION_DIGITS = 9;
 const MILLISECONDS_PER_DAY = 86_400_000;
 const NANOSECONDS_PER_MILLISECOND = 1_000_000n;
-const INTERVAL_LEADING = 2;
 const DIFFERENCE_LEADING = 9;
 
 function zoneOffsetMs(zone: string | undefined): number {
@@ -96,31 +95,16 @@ export function dateTimeArithmetic(operator: string, left: unknown, right: unkno
   return null;
 }
 
-export function intervalLiteral(text: string): string | null {
-  const interval = parseIntervalText(text);
-  if (interval === null) return null;
-  if (interval.kind === 'DAY TO SECOND') return formatDayToSecond(interval.nanoseconds, INTERVAL_LEADING, DEFAULT_FRACTION_DIGITS);
-  return formatYearToMonth(interval.months, INTERVAL_LEADING);
-}
-
 export function intervalOfType(text: string, typeName: string): string | null {
   const interval = parseIntervalText(text);
   const precision = intervalPrecisionOf(typeName);
   return interval === null || precision === null ? null : formatInterval(interval, precision);
 }
 
-const intervalIn = (value: unknown): IntervalValue | null => (typeof value === 'string' && isCanonicalIntervalText(value) ? parseIntervalText(value) : null);
 
 export function combinedIntervals(operator: string, left: unknown, right: unknown): string | null {
-  const operand = (value: unknown): value is string | number => typeof value === 'number' || intervalIn(value) !== null;
+  const operand = (value: unknown): value is string | number => typeof value === 'number' || (typeof value === 'string' && isCanonicalIntervalText(value));
   if (!operand(left) || !operand(right)) return null;
-  const combined = intervalIn(intervalArithmetic(operator, left, right));
-  return combined === null ? null : formatInterval(combined, { leading: DIFFERENCE_LEADING, fraction: EXPRESSION_FRACTION_DIGITS });
+  return intervalArithmetic(operator, left, right);
 }
 
-export function comparedIntervals(left: unknown, right: unknown): number | null {
-  const [a, b] = [intervalIn(left), intervalIn(right)];
-  if (a === null || b === null || a.kind !== b.kind) return null;
-  const size = (value: IntervalValue): bigint => (value.kind === 'YEAR TO MONTH' ? BigInt(value.months) : value.nanoseconds);
-  return size(a) < size(b) ? -1 : size(a) > size(b) ? 1 : 0;
-}

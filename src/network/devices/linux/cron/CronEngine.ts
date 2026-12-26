@@ -11,9 +11,11 @@ export interface CronRunContext {
   readonly user: string;
   readonly env: Record<string, string>;
   readonly input: string;
+  readonly sessionPid?: number;
 }
 
 export interface CronSession {
+  readonly pid: number;
   readonly environment: Readonly<Record<string, string>>;
   close(): void;
 }
@@ -31,9 +33,11 @@ export interface CronEngineDeps {
   syslog(tag: string, message: string): void;
   deliverMail(recipient: string, body: string): void;
   homeFor(user: string): string;
-  hostname: string;
+  hostname(): string;
   now(): Date;
 }
+
+export const MINUTE_MS = 60_000;
 
 export class CronEngine {
   private running = false;
@@ -52,7 +56,7 @@ export class CronEngine {
   }
 
   alignTo(now: Date): void {
-    this.lastMinute = Math.floor(now.getTime() / 60_000);
+    this.lastMinute = Math.floor(now.getTime() / MINUTE_MS);
   }
 
   stop(): void {
@@ -61,7 +65,7 @@ export class CronEngine {
 
   tick(now: Date = this.deps.now()): void {
     if (!this.running) return;
-    const key = Math.floor(now.getTime() / 60_000);
+    const key = Math.floor(now.getTime() / MINUTE_MS);
     if (key === this.lastMinute) return;
     this.lastMinute = key;
     for (const source of this.deps.sources) {
@@ -85,7 +89,7 @@ export class CronEngine {
     const entryEnv = this.entryEnvironment(job);
     this.deps.syslog('CRON', `(${job.user}) CMD (${command})`);
     const env = { ...session?.environment, ...entryEnv };
-    whenReady(this.deps.runner(command, { user: job.user, env, input }), (result) => {
+    whenReady(this.deps.runner(command, { user: job.user, env, input, sessionPid: session?.pid }), (result) => {
       this.maybeMail(job, command, entryEnv, result);
       session?.close();
     });
@@ -109,7 +113,7 @@ export class CronEngine {
   private formatMail(
     job: CronJob, command: string, recipient: string, env: Readonly<Record<string, string>>, result: CronRunResult,
   ): string {
-    const [shortHostname] = this.deps.hostname.split('.');
+    const [shortHostname] = this.deps.hostname().split('.');
     const headers = [
       'From: root (Cron Daemon)',
       `To: ${recipient}`,

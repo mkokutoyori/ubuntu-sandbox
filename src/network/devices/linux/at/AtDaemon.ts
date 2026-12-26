@@ -11,6 +11,7 @@ export interface AtAccount {
 }
 
 export interface AtSession {
+  readonly pid: number;
   close(): void;
 }
 
@@ -19,7 +20,7 @@ export interface AtDaemonHost {
   loadAverage(): number;
   account(uid: number): AtAccount | null;
   openSession(account: AtAccount): AtSession | null;
-  runScript(script: string, account: AtAccount, gid: number, niceness: number): Eventual<string>;
+  runScript(script: string, account: AtAccount, gid: number, niceness: number, sessionPid: number): Eventual<string>;
   mail(recipient: string, message: string, sender: AtAccount): void;
   log(message: string): void;
 }
@@ -53,7 +54,7 @@ export class AtDaemon {
       spool.remove(running);
       return;
     }
-    whenReady(this.host.runScript(script, account, header.gid, (job.queue.toLowerCase().charCodeAt(0) - 'a'.charCodeAt(0)) * 2), (output) => {
+    whenReady(this.host.runScript(script, account, header.gid, (job.queue.toLowerCase().charCodeAt(0) - 'a'.charCodeAt(0)) * 2, session.pid), (output) => {
       session.close();
       if (header.mail === 'always' || (header.mail === 'on-output' && output !== '')) {
         this.host.mail(header.mailTo, `Subject: Output from your job ${String(job.number).padStart(8)}\nTo: ${header.mailTo}\n\n${output}`, account);

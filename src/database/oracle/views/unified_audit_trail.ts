@@ -69,6 +69,7 @@ registerView({
         OBJECT_SCHEMA: entry.objOwner,
         OBJECT_NAME: entry.objName,
         SQL_TEXT: entry.sqlText,
+        SQL_BINDS: entry.sqlBind,
         SYSTEM_PRIVILEGE_USED: entry.privUsed,
         SYSTEM_PRIVILEGE: entry.systemPrivilege,
         ROLE: entry.role,

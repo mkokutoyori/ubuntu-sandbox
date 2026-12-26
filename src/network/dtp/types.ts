@@ -6,8 +6,7 @@ export type DtpAdminMode =
   | 'access'
   | 'trunk'
   | 'dynamic-auto'
-  | 'dynamic-desirable'
-  | 'nonegotiate';
+  | 'dynamic-desirable';
 
 export type DtpOperationalMode = 'access' | 'trunk';
 
@@ -22,6 +21,7 @@ export interface DtpFrame extends NetworkPdu {
 
 export interface DtpPortState {
   adminMode: DtpAdminMode;
+  nonegotiate: boolean;
   operationalMode: DtpOperationalMode;
   trunkEncapsulation: 'dot1q' | 'isl' | 'negotiated';
   peerAdminMode: DtpAdminMode | null;
@@ -46,7 +46,8 @@ export function createDefaultDtpConfig(): DtpConfig {
 export function defaultPortState(adminMode: DtpAdminMode = 'access'): DtpPortState {
   return {
     adminMode,
-    operationalMode: adminMode === 'trunk' || adminMode === 'nonegotiate' ? 'trunk' : 'access',
+    nonegotiate: false,
+    operationalMode: adminMode === 'trunk' ? 'trunk' : 'access',
     trunkEncapsulation: 'negotiated',
     peerAdminMode: null,
     peerMac: null,
@@ -60,10 +61,9 @@ export function resolveOperationalMode(
 ): DtpOperationalMode {
   if (local === 'access') return 'access';
   if (local === 'trunk') return 'trunk';
-  if (local === 'nonegotiate') return 'trunk';
   if (peer === null) return 'access';
   if (peer === 'access') return 'access';
-  if (peer === 'trunk' || peer === 'nonegotiate') return 'trunk';
+  if (peer === 'trunk') return 'trunk';
   if (peer === 'dynamic-desirable') return 'trunk';
   if (peer === 'dynamic-auto') {
     return local === 'dynamic-desirable' ? 'trunk' : 'access';
@@ -71,9 +71,6 @@ export function resolveOperationalMode(
   return 'access';
 }
 
-export function shouldEmitDtp(adminMode: DtpAdminMode): boolean {
-  return adminMode === 'dynamic-auto'
-      || adminMode === 'dynamic-desirable'
-      || adminMode === 'trunk'
-      || adminMode === 'access';
+export function isDynamicMode(adminMode: DtpAdminMode): boolean {
+  return adminMode === 'dynamic-auto' || adminMode === 'dynamic-desirable';
 }

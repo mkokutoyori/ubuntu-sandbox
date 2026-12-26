@@ -1,6 +1,6 @@
 import { ORACLE_ERRORS, ORACLE_OS_UID, oracleErrorCode } from '../OracleConfig';
 
-export type TerminationReason = 'alter system kill session' | 'alter system disconnect session' | 'dbms_service.stop_service';
+export type TerminationReason = 'alter system kill session' | 'alter system disconnect session' | 'dbms_service.stop_service' | 'resource manager max_idle_time';
 
 export interface SessionTermination {
   readonly reason: TerminationReason;
@@ -20,7 +20,7 @@ export type ServiceDisconnection = 'POST_TRANSACTION' | 'IMMEDIATE' | 'NOREPLAY'
 export type KillOutcome = 'terminated' | 'unknown-session' | 'current-session';
 
 export interface TerminationRequester {
-  readonly name: 'USER' | 'SVCB';
+  readonly name: 'USER' | 'SVCB' | 'DBRM';
   readonly orapid: number;
   readonly ospid: number;
 }
@@ -69,6 +69,10 @@ export function serviceStopTermination(replay: boolean): SessionTermination {
     disconnect: false, postTransaction: false, noReplay: !replay,
   };
 }
+
+export const PLAN_IDLE_LIMIT_TERMINATION: SessionTermination = {
+  reason: 'resource manager max_idle_time', hard: 'SAFE', disconnect: false, postTransaction: false, noReplay: true,
+};
 
 function withoutCode(message: string): TerminationError {
   return { code: oracleErrorCode(message), message: message.replace(/^ORA-\d+: /, '') };

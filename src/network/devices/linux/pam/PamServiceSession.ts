@@ -1,4 +1,5 @@
 import type { LinuxPam, PamTransactionOptions } from './LinuxPam';
+import type { ResourceLimits } from '../limits/ResourceLimits';
 import type { LinuxPamHost } from './PamLinuxHost';
 import { PamFlag, PamReturn } from './PamReturnCode';
 import { PamDialogue } from './PamDialogue';
@@ -23,6 +24,10 @@ export class PamServiceSession {
 
   get sessionUmask(): number {
     return this.transaction.handle.host.process.umask;
+  }
+
+  get sessionLimits(): ResourceLimits {
+    return this.transaction.handle.host.process.limits;
   }
 
   constructor(pam: LinuxPam, service: string, options: PamTransactionOptions, subject: PamSessionSubject) {

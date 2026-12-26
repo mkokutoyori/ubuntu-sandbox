@@ -52,11 +52,6 @@
    "sql": "SELECT COUNT(*) AS n FROM DBA_XDS_ACL_REFSTAT"
   },
   {
-   "id": 11,
-   "kind": "query",
-   "sql": "SELECT COUNT(*) AS n FROM DBA_END_USER_SECURITY_CONTEXTS"
-  },
-  {
    "id": 12,
    "kind": "query",
    "sql": "SELECT COUNT(*) AS n FROM DBA_GOLDENGATE_PRIVILEGES"
@@ -214,18 +209,6 @@
    ]
   },
   "10": {
-   "error": null,
-   "message": null,
-   "header": [
-    "N"
-   ],
-   "rows": [
-    [
-     "0"
-    ]
-   ]
-  },
-  "11": {
    "error": null,
    "message": null,
    "header": [

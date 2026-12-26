@@ -289,8 +289,8 @@ export const IPSEC_CONSTANTS = {
   DEFAULT_IKE_SA_LIFETIME_S: 86_400,
   /** Default IPSec SA traffic limit in KB (4608000 KB ≈ 4.4 GB) */
   DEFAULT_SA_LIFETIME_KB: 4_608_000,
-  /** Default IKE SA lifetime for IKEv2 in seconds (8 hours) */
-  DEFAULT_IKEV2_SA_LIFETIME_S: 28_800,
+  /** Default IKE SA lifetime for IKEv2 in seconds (24 hours) */
+  DEFAULT_IKEV2_SA_LIFETIME_S: 86_400,
 } as const;
 
 // ─── Multicast Addresses ────────────────────────────────────────────

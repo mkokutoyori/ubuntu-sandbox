@@ -17,7 +17,8 @@ import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/D
 import { registerView } from './registry';
 import { processAddr } from './_processAddr';
 import type { BackgroundProcess } from '../OracleInstance';
-import { hostNowDate } from '../time/OracleHostClock';
+import { ROW_LOCK_WAIT } from '../wait/WaitEvent';
+import { hostNowDate, hostNowMs } from '../time/OracleHostClock';
 import { BACKGROUND_SERVICE, USERS_SERVICE } from '../services/DatabaseServiceRegistry';
 
 const BACKGROUND_CONSUMER_GROUP = '_ORACLE_BACKGROUND_GROUP_';
@@ -138,6 +139,7 @@ registerView({
         const blocker = instance.lockManager.blockingSessionFor(String(s.sid)) ?? s.blockingSession;
         const current = s.currentCursor;
         const previous = s.previousCursor;
+        const rowWait = instance.lockManager.rowWait(String(s.sid));
         const transaction = [...runtime.transactions.values()].find(t => t.status === 'ACTIVE' && !t.readOnly && t.sessionId === String(s.sid));
         return [
         saddr(s.sid), s.sid, s.serial, live?.auditSessionId ?? 0, paddr(s.sid),
@@ -153,7 +155,8 @@ registerView({
         s.logonTime.toISOString(), engine?.sessions.idleSeconds(s) ?? s.lastCallEt,
         'NO', 'NONE', 'NONE', 'NO',
         s.resourceConsumerGroup, 'DISABLED', 'ENABLED', 'ENABLED',
-        0, s.event, 6, s.waitClass, 0, s.secondsInWait, s.state,
+        0, rowWait === undefined ? s.event : ROW_LOCK_WAIT.name, 6, rowWait === undefined ? s.waitClass : ROW_LOCK_WAIT.waitClass, 0,
+        rowWait === undefined ? s.secondsInWait : Math.floor((hostNowMs() - rowWait.acquiredAt) / 1000), rowWait === undefined ? s.state : 'WAITING',
         blocker === null ? 'NO HOLDER' : 'VALID',
         blocker, 'DISABLED', live?.service ?? s.service, live?.containerId ?? 1,
       ];

@@ -161,7 +161,8 @@ describe('Linux Advanced Logging and Auditing Suite', () => {
       const pc = setupLinuxHost();
       const massiveLog = 'x'.repeat(4000);
       await pc.executeCommand(`logger "${massiveLog}"`);
-      const syslog = await pc.executeCommand('cat /var/log/syslog');
+      const syslog = await pc.executeCommand('tail -n 1 /var/log/syslog');
+      expect(syslog).toContain('xxxx');
       expect(syslog.length).toBeLessThan(4500);
     });
 
@@ -312,7 +313,8 @@ describe('Linux Advanced Logging and Auditing Suite', () => {
       const pc = setupLinuxHost();
       const ultraLongTag = 'T'.repeat(300);
       await pc.executeCommand(`logger -t ${ultraLongTag} "tag validation overflow"`);
-      const syslog = await pc.executeCommand('cat /var/log/syslog');
+      const syslog = await pc.executeCommand('tail -n 1 /var/log/syslog');
+      expect(syslog).toContain('tag validation overflow');
       expect(syslog.length).toBeLessThan(4500);
     });
 

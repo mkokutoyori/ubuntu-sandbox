@@ -24,6 +24,8 @@ beforeEach(() => {
 const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\n${lines.join('\n')}\nEXIT\nEOF`);
 const SETUP = ['create table c##fbb (a number) enable row movement;', 'insert into c##fbb values (1);', 'commit;'];
 
+const OWNED = ['create user c##fbu identified by "Refuge-2450" quota 5m on users;', 'create table c##fbu.t (a number) enable row movement;', 'insert into c##fbu.t values (1);', 'commit;'];
+
 describe('flashback bounds', () => {
   it('witness: AS OF the current SCN answers', async () => {
     const out = await sql(...SETUP, 'select count(*) from c##fbb as of scn (select current_scn from v$database);');
@@ -37,9 +39,9 @@ describe('flashback bounds', () => {
     expect(await sql(...SETUP, 'select * from c##fbb as of scn 999999999999;')).toContain('ORA-08181');
   });
   it('FLASHBACK TABLE TO SCN 1 is ORA-08181', async () => {
-    expect(await sql(...SETUP, 'flashback table c##fbb to scn 1;')).toContain('ORA-08181: specified number is not a valid system change number');
+    expect(await sql(...OWNED, 'flashback table c##fbu.t to scn 1;')).toContain('ORA-08181: specified number is not a valid system change number');
   });
   it('FLASHBACK TABLE TO a future timestamp is ORA-08186', async () => {
-    expect(await sql(...SETUP, "flashback table c##fbb to timestamp (systimestamp + interval '1' day);")).toContain('ORA-08186: invalid timestamp specified');
+    expect(await sql(...OWNED, "flashback table c##fbu.t to timestamp (systimestamp + interval '1' day);")).toContain('ORA-08186: invalid timestamp specified');
   });
 });

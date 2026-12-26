@@ -139,8 +139,17 @@ export function rfc2253DistinguishedName(text: string): string {
   return splitDistinguishedName(text).reverse().map(({ type, value }) => `${type}=${value.replace(/([,+"\\<>;])/g, '\\$1')}`).join(',');
 }
 
+export function longAttributeName(type: string): string {
+  return LONG_ATTRIBUTE_NAMES[type] ?? type;
+}
+
+export function attributeTypeNamed(name: string): string | undefined {
+  const short = Object.entries(LONG_ATTRIBUTE_NAMES).find(([, long]) => long === name)?.[0] ?? name;
+  return isKnownAttributeType(short) ? short : undefined;
+}
+
 export function multilineDistinguishedName(text: string, indent: string): string {
-  return splitDistinguishedName(text).map(({ type, value }) => `${indent}${(LONG_ATTRIBUTE_NAMES[type] ?? type).padEnd(25)} = ${value}`).join('\n');
+  return splitDistinguishedName(text).map(({ type, value }) => `${indent}${longAttributeName(type).padEnd(25)} = ${value}`).join('\n');
 }
 
 export function canonicalNameBytes(name: DerNode): Uint8Array {

@@ -757,8 +757,8 @@ describe('PL/SQL constructs formerly only fake-succeeding in the legacy engine',
 
   it('PRAGMA AUTONOMOUS_TRANSACTION procedures execute their DML for real', () => {
     const sh = session(server('feat4'));
-    run(sh, 'CREATE TABLE log_msg (level VARCHAR2(10), msg VARCHAR2(200));');
-    run(sh, "CREATE OR REPLACE PROCEDURE log_autonomous(p_msg VARCHAR2) IS PRAGMA AUTONOMOUS_TRANSACTION; BEGIN INSERT INTO log_msg (level, msg) VALUES ('AUTO', p_msg); COMMIT; END;");
+    run(sh, 'CREATE TABLE log_msg (severity VARCHAR2(10), msg VARCHAR2(200));');
+    run(sh, "CREATE OR REPLACE PROCEDURE log_autonomous(p_msg VARCHAR2) IS PRAGMA AUTONOMOUS_TRANSACTION; BEGIN INSERT INTO log_msg (severity, msg) VALUES ('AUTO', p_msg); COMMIT; END;");
     const out = run(sh, "EXEC log_autonomous('hello')");
     expect(out).toMatch(/successfully completed/);
     expect(run(sh, 'SELECT msg FROM log_msg;')).toMatch(/hello/);

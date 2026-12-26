@@ -23,7 +23,7 @@ const refuseUnknownLsdbSelector = (args: readonly string[]): void =>
   refuseUnknownSelector(args, { keywords: ['detail', 'self-originate', 'adv-router'], addresses: true, max: 3 });
 
 import { CISCO_ERRORS } from '../cli-utils';
-import { inSameSubnet, isValidIPv4 } from '../../../core/ip';
+import { classfulMask, inSameSubnet, isValidIPv4 } from '../../../core/ip';
 import { CommandTrie } from '../CommandTrie';
 import { EIGRP_EXTERNAL_AD } from '../../../eigrp/EIGRPEngine';
 import { IPAddress, SubnetMask } from '../../../core/types';
@@ -2339,6 +2339,14 @@ function showIpOspfInterface(router: Router, ifName?: string): string {
     lines.push(`  BDR: ${operUp ? iface.bdr : '0.0.0.0'}`);
     lines.push(`  Timer intervals configured, Hello ${iface.helloInterval}, Dead ${iface.deadInterval}, Wait ${iface.deadInterval}, Retransmit ${iface.retransmitInterval}`);
     lines.push(`  Hello due in 00:00:${String(iface.helloInterval).padStart(2, '0')}`);
+    const ospfAuthType = iface.authType ?? 0;
+    const ospfKeyIds = [...(iface.md5Keys?.keys() ?? [])];
+    if (ospfAuthType === 2 || ospfKeyIds.length > 0) {
+      lines.push('  Message digest authentication enabled');
+      lines.push(ospfKeyIds.length > 0 ? `    Youngest key id is ${Math.max(...ospfKeyIds)}` : '    No key configured, using default key id 0');
+    } else if (ospfAuthType === 1) {
+      lines.push('  Simple password authentication enabled');
+    }
     lines.push(`  Neighbor Count is ${iface.neighbors.size}, Adjacent neighbor count is ${countFullNeighbors(iface)}`);
     if (iface.passive) lines.push(`  No Hellos (Passive interface)`);
     if (extra.bfdAllInterfaces) lines.push(`  BFD enabled`);
@@ -3181,7 +3189,9 @@ export function renderRouteEntryDetail(
       bestLen = cidr;
     }
   }
-  if (bestLen < 0) return '% Network not in table';
+  if (bestLen < 0 || (bestLen === 0 && destIP !== '0.0.0.0')) {
+    return table.some((r) => ipInSubnet(r.network.toString(), destIP, classfulMask(destIP))) ? '% Subnet not in table' : '% Network not in table';
+  }
 
   const candidates = table.filter((r) => maskToCIDR(r.mask.toString()) === bestLen
     && ipInSubnet(destIP, r.network.toString(), r.mask.toString()));
@@ -3269,7 +3279,7 @@ function getOSPFRouteCode(router: Router, net: string, cidr: number, routeEntry?
       return mt === 1 ? 'O*E1' : 'O*E2';
     }
     const shared = normalizeOspfRouteType(routeEntry.routeType);
-    if (shared && shared !== 'intra-area') return ospfRouteCode(shared, isDefault);
+    if (shared) return ospfRouteCode(shared, isDefault);
   }
 
   if (isDefault) {

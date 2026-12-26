@@ -1,0 +1,108 @@
+
+Procedure created.
+
+
+Procedure created.
+
+begin
+*
+ERROR at line 1:
+ORA-01403: no data found
+ORA-06512: at "SYS.ZPF", line 3
+ORA-06512: at line 3
+ORA-06512: at line 3
+
+
+begin
+*
+ERROR at line 1:
+ORA-01403: no data found
+ORA-06512: at "SYS.ZPF", line 3
+ORA-06512: at "SYS.ZPG", line 4
+ORA-06512: at "SYS.ZPG", line 4
+ORA-06512: at line 2
+
+
+begin
+*
+ERROR at line 1:
+ORA-01403: no data found
+ORA-06512: at line 4
+ORA-06512: at line 4
+
+
+begin
+*
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at line 4
+ORA-06512: at line 4
+
+
+ORA-06512: at line 4
+
+begin
+*
+ERROR at line 1:
+ORA-01403: no data found
+ORA-06512: at line 7
+ORA-06512: at line 7
+ORA-06512: at line 4
+
+
+ORA-06512: at line 3
+ORA-06512: at line 3
+
+ORA-01403: no data found
+ORA-06512: at line 3
+
+
+PL/SQL procedure successfully completed.
+
+begin
+*
+ERROR at line 1:
+ORA-01403: no data found
+ORA-06512: at line 6
+ORA-06512: at line 3
+ORA-06512: at line 3
+
+
+begin
+*
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at line 2
+ORA-06512: at line 2
+
+
+begin
+*
+ERROR at line 1:
+ORA-20001: boo
+ORA-06512: at line 3
+ORA-06512: at line 3
+
+
+begin
+*
+ERROR at line 1:
+ORA-00900: invalid SQL statement
+ORA-06512: at line 3
+ORA-06512: at line 3
+
+
+begin
+*
+ERROR at line 1:
+ORA-12899: value too large for column "SYS"."DUAL"."DUMMY" (actual: 3, maximum: 1)
+ORA-06512: at line 3
+ORA-06512: at line 3
+
+
+
+Procedure dropped.
+
+
+Procedure dropped.
+

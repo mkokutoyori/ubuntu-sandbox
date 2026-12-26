@@ -184,6 +184,8 @@ const NAT_EPHEMERAL_MIN = 1024;
 
 const DEFAULT_FRAGMENT_LIFETIME_MS = 3000;
 
+const AGE_OUT_GRAIN_MS = 1_000;
+
 export const DEFAULT_NAT_TIMEOUTS: Readonly<NatTimeouts> = Object.freeze({
   tcp:         86_400_000,   // 24 h  — RFC 2663 §2.3.1
   tcpHalfOpen:     30_000,   // 30 s  — RFC 6146 §4
@@ -197,6 +199,7 @@ export const DEFAULT_NAT_TIMEOUTS: Readonly<NatTimeouts> = Object.freeze({
 export class NATEngine {
   private insideIfaces = new Set<string>();
   private outsideIfaces = new Set<string>();
+  private insideImplied = false;
   private staticEntries: NatStaticEntry[] = [];
   private pools = new Map<string, NatPool>();
   private dynamicRules: NatDynamicRule[] = [];
@@ -223,6 +226,7 @@ export class NATEngine {
   private hitCount = 0;
   private missCount = 0;
   private expiredCount = 0;
+  private lastAgedOutMs = 0;
   /** High-water mark of `getTranslationCount()`, for `show ip nat statistics`'s "Peak translations". */
   private peakTranslationCount = 0;
   private maxEntries: number | null = null;
@@ -333,6 +337,12 @@ export class NATEngine {
     this.reassembly = reassembly;
     for (const iface of [...this.insideIfaces, ...this.outsideIfaces]) reassembly.retain(iface);
     this.fragmentLifetimeMs = (iface) => reassembly.lifetimeMs(iface);
+  }
+
+  implyInsideInterfaces(): void { this.insideImplied = true; }
+
+  private comesFromInside(iface: string): boolean {
+    return this.insideIfaces.has(iface) || (this.insideImplied && iface !== '' && !this.outsideIfaces.has(iface));
   }
 
   isInsideInterface(iface: string): boolean  { return this.insideIfaces.has(iface); }
@@ -524,6 +534,7 @@ export class NATEngine {
    * Returns a modified packet (with translated dst) or null if no translation.
    */
   translateInbound(pkt: IPv4Packet, inIface: string): IPv4Packet | null {
+    this.ageOut();
     const translated = this.translateInboundPacket(pkt, inIface);
     if (!translated || translated.protocol !== IP_PROTO_TCP) return translated;
     const tcp = pkt.payload as TcpSegment;
@@ -691,6 +702,7 @@ export class NATEngine {
     pkt: IPv4Packet, outIface: string, inIface: string,
     opts?: { isHairpin?: boolean; aclMatchPkt?: IPv4Packet },
   ): IPv4Packet | null {
+    this.ageOut();
     const translated = this.translateOutboundPacket(pkt, outIface, inIface, opts);
     if (!translated || translated.protocol !== IP_PROTO_TCP) return translated;
     const inspected = inspectAndRewriteFtpAlg(translated, this, translated.sourceIP.toString());
@@ -756,7 +768,7 @@ export class NATEngine {
     const isHairpin = opts?.isHairpin ?? false;
     if (!this.outsideIfaces.has(outIface) && !isHairpin) return null;
     // Only translate traffic originating from inside
-    if (!this.insideIfaces.has(inIface)) return null;
+    if (!this.comesFromInside(inIface)) return null;
 
     const srcIP   = pkt.sourceIP.toString();
     const srcPort = getPacketSrcPort(pkt);
@@ -1235,6 +1247,13 @@ export class NATEngine {
     this.forgetReverse(session);
     this.announceRemoved(session, 'manual');
     return true;
+  }
+
+  private ageOut(): void {
+    const now = simulationNowMs();
+    if (this.sessions.size === 0 || now - this.lastAgedOutMs < AGE_OUT_GRAIN_MS) return;
+    this.lastAgedOutMs = now;
+    this.purgeStale();
   }
 
   /**

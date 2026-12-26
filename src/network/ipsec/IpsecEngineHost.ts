@@ -1,4 +1,5 @@
-import { IPAddress, UDP_PORT_IKE, UDP_PORT_IKE_NAT_T } from '../core/types';
+import { IPAddress, UDP_PORT_IKE_NAT_T } from '../core/types';
+import { ikePortFor } from './exchange/IkeWire';
 import { RouterHostsTable } from '../devices/router/dns/RouterHostsTable';
 import type { IPSecEngine } from './IPSecEngine';
 
@@ -11,7 +12,7 @@ export interface IpsecClientHostPort {
   interfaceDown(iface: string): boolean;
   interfaceMtu(iface: string): number | undefined;
   egressInterfaceFor(destination: IPAddress): string | undefined;
-  sendUdp(destination: IPAddress, port: number, payload: unknown): boolean;
+  sendUdp(destination: IPAddress, port: number, payload: unknown, destinationPort?: number): boolean;
 }
 
 export function ipsecEngineHostFor(host: IpsecClientHostPort): ConstructorParameters<typeof IPSecEngine>[0] {
@@ -22,7 +23,8 @@ export function ipsecEngineHostFor(host: IpsecClientHostPort): ConstructorParame
     getName: () => host.name,
     _getHostnameInternal: () => host.hostname(),
     _getHostsTable: () => hostsTable,
-    _sendIkeUdp: (destIp: string, payload: unknown) => host.sendUdp(new IPAddress(destIp), UDP_PORT_IKE, payload),
+    _sendIkeUdp: (destIp: string, payload: unknown, destinationPort?: number) =>
+      host.sendUdp(new IPAddress(destIp), ikePortFor(payload), payload, destinationPort),
     _sendNatTKeepalive: (destIp: string) => host.sendUdp(new IPAddress(destIp), UDP_PORT_IKE_NAT_T,
       { type: 'nat-t-keepalive', bytes: new Uint8Array([0xff]) }),
     _ipsecLocalIp: (iface: string) => host.interfaceAddress(iface)?.toString() ?? null,

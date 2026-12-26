@@ -45,6 +45,10 @@ export class PeapMsChapV2InnerAuthServer implements InnerAuthServer {
 
   authenticatedUser(): string | null { return this.state === 'success' ? this.username : null; }
 
+  claimedUser(): string | null { return this.username; }
+
+  hasRefused(): boolean { return this.state === 'failure'; }
+
   start(): Uint8Array {
     if (this.knownIdentity !== undefined) return this.challenge(this.knownIdentity, this.identifier);
     return encodeEapPacket({ type: 'eap', code: 'request', identifier: this.identifier, eapType: 'identity', payload: '' });

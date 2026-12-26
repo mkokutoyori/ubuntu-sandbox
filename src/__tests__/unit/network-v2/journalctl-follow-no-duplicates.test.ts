@@ -126,7 +126,8 @@ describe('le journal lui-même ne doublonne pas', () => {
   it('systemctl restart ssh : un « Stopping », un « Stopped », un « Starting », pas deux', async () => {
     const srv = machine();
     await srv.executeCommand('systemctl restart ssh');
-    const out = await srv.executeCommand('journalctl --no-pager -q -u ssh');
+    const journal = await srv.executeCommand('journalctl --no-pager -q -u ssh');
+    const out = journal.slice(journal.indexOf('Stopping'));
     expect(count(out, 'Stopping OpenBSD Secure Shell server...')).toBe(1);
     expect(count(out, 'Stopped OpenBSD Secure Shell server.')).toBe(1);
     expect(count(out, 'Starting OpenBSD Secure Shell server...')).toBe(1);

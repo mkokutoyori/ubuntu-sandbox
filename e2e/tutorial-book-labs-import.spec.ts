@@ -36,6 +36,21 @@ test('00-brulerie.json (Syslog book) opens through the Import button, every devi
   expect(opened.pageErrors).toEqual([]);
 });
 
+for (const [file, drawer] of [
+  ['07-fin-de-la-partie-1.json', null], ['12-fin-de-la-partie-2.json', '/var/log/syslog'],
+  ['17-fin-de-la-partie-3.json', '/var/log/machines/srv-web/messages.log'], ['22-fin-de-la-partie-4.json', '/var/log/machines/srv-web/messages.log'],
+] as const) {
+  test(`${file} (Syslog book) opens through the Import button, every device and cable, and the collector hears the web server as at the end of the part`, async ({ page }) => {
+    const opened = await openLabThroughImportButton(page, join(process.cwd(), 'tutoriels/syslog-de-zero-a-heros/labs', file));
+    expect(opened.missingCables).toEqual([]);
+    expect(opened.cables).toBe(opened.expectedCables);
+    expect(await runOnLabDevice(page, 'PC-ADMIN', 'ping -c 2 srv-logs')).toMatch(/(?<![0-9])0% packet loss/);
+    expect(await runOnLabDevice(page, 'SRV-WEB', 'logger -t reprise "e2e"; tail -n 1 /var/log/syslog')).toMatch(/ srv-web reprise: e2e$/m);
+    if (drawer !== null) expect(await runOnLabDevice(page, 'SRV-LOGS', `sleep 1; grep -c 'reprise: e2e' ${drawer}`)).toMatch(/^1$/m);
+    expect(opened.pageErrors).toEqual([]);
+  });
+}
+
 const LINUX_SECURITY_LAB = join(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros/labs/00-clinique.json');
 
 test('00-clinique.json (Linux security book) opens through the Import button, every device and cable, the clinic server answers and its weak points are the ones the book audits', async ({ page }) => {

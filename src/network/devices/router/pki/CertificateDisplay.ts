@@ -22,17 +22,19 @@ export function certificateFingerprints(certificate: X509Certificate): { md5: st
   return { md5: colonHex(md5(der)), sha1: colonHex(sha1(der)) };
 }
 
+export const displayedSerial = (serial: string): string => serial.replace(/^(?:00)+(?=..)/, '');
+
 const nameLines = (distinguishedName: string): string[] =>
   distinguishedName.split(',').map((part) => `  ${part.trim().toLowerCase()}`);
 
 export function describeCertificate(certificate: X509Certificate, title: string, associated: string, usage: string, verbose: boolean): string[] {
   if (!verbose) {
-    return [title, '  Status: Available', `  Certificate Serial Number: ${certificate.serialNumber}`, `  Key Usage: ${usage}`];
+    return [title, '  Status: Available', `  Certificate Serial Number: ${displayedSerial(certificate.serialNumber)}`, `  Key Usage: ${usage}`];
   }
   const fingerprints = certificateFingerprints(certificate);
   const usages = certificate.extensions?.keyUsage ?? [];
   return [
-    title, '  Status: Available', '  Version: 3', `  Certificate Serial Number: ${certificate.serialNumber}`,
+    title, '  Status: Available', '  Version: 3', `  Certificate Serial Number: ${displayedSerial(certificate.serialNumber)}`,
     `  Certificate Usage: ${usage}`,
     '  Issuer:', ...nameLines(certificate.issuer).map((line) => `  ${line}`),
     '  Subject:', ...nameLines(certificate.subject).map((line) => `  ${line}`),

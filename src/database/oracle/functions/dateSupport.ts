@@ -23,7 +23,7 @@ function resolveRRYear(twoDigit: number): number {
   return currentYY <= 49 ? century - 100 + twoDigit : century + twoDigit;
 }
 
-const TIMESTAMP_TEXT_FORMAT = 'YYYY-MM-DD HH24:MI:SSXFF';
+export const DEFAULT_TIMESTAMP_FORMAT = 'DD-MON-RR HH.MI.SSXFF AM';
 const WALL_TEXT = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?)?$/;
 const INSTANT_TEXT = /^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s*(Z|[+-]\d{2}:\d{2})$/;
 
@@ -106,14 +106,22 @@ export function wallTimestampOf(instantMs: number, zone: TimeZone | null): strin
   return `${oracleDateText(second, zone === null ? 0 : offsetMinutesAt(zone, second))}.000`;
 }
 
-export function parseDateText(text: string, format: readonly DateFormatToken[]): string {
+function readWallText(text: string, format: readonly DateFormatToken[]): { readonly wall: string; readonly zone: string } {
   const now = new Date(hostNowMs());
   const parsed = readDateText(text, format, { year: now.getUTCFullYear(), month: now.getUTCMonth() + 1, rrYear: resolveRRYear });
   const wall = `${pad(parsed.year, 4)}-${pad(parsed.month)}-${pad(parsed.day)} ${pad(parsed.hour)}:${pad(parsed.minute)}:${pad(parsed.second)}`;
-  return parsed.fraction === '' ? wall : `${wall}.${parsed.fraction}`;
+  return { wall: parsed.fraction === '' ? wall : `${wall}.${parsed.fraction}`, zone: parsed.zone };
 }
 
-export function parseTimestampText(text: string, format = TIMESTAMP_TEXT_FORMAT): string {
+export function parseDateText(text: string, format: readonly DateFormatToken[]): string {
+  return readWallText(text, format).wall;
+}
+
+export function parseZonedTimestampText(text: string, format: string): { readonly wall: string; readonly zone: string } {
+  return readWallText(text, tokenizeDateInputFormat(format, 'timestamp', true));
+}
+
+export function parseTimestampText(text: string, format: string): string {
   const wall = parseDateText(text, tokenizeDateInputFormat(format, 'timestamp'));
   return wall.includes('.') ? wall : `${wall}.000`;
 }

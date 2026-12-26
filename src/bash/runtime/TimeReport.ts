@@ -1,43 +1,45 @@
-import { simulationNowMs } from '@/network/core/SystemClock';
+import type { TimedAs } from '@/bash/parser/ASTNode';
 
-export interface TimeMeasurement {
-  realMs: number;
-  userMs: number;
-  sysMs: number;
+const BASH_TIMEFORMAT = '\nreal\t%3lR\nuser\t%3lU\nsys\t%3lS';
+const POSIX_TIMEFORMAT = 'real %2R\nuser %2U\nsys %2S';
+const DEFAULT_PRECISION = 3;
+
+export interface ElapsedTimes {
+  readonly realMs: number;
+  readonly userMs: number;
+  readonly sysMs: number;
 }
 
-export const DEFAULT_TIME_FORMAT = '\nreal\t%3lR\nuser\t%3lU\nsys\t%3lS';
-export const POSIX_TIME_FORMAT = 'real %2R\nuser %2U\nsys %2S';
+export type TimeReport = { readonly text: string } | { readonly invalid: string } | null;
 
-const PRECISION_LIMIT = 3;
-const TIME_CONVERSION = /%(%|(\d)?(l)?([RUS])|P|[\s\S]|$)/g;
-
-function seconds(ms: number, precision: number, long: boolean): string {
-  const unit = 10 ** precision;
-  const ticks = Math.floor((ms * unit) / 1000);
-  const total = ticks / unit;
-  if (!long) return total.toFixed(precision);
-  const minutes = Math.floor(total / 60);
-  return `${minutes}m${(total - minutes * 60).toFixed(precision)}s`;
+export function timeFormat(timedAs: TimedAs, declared: string | undefined): string {
+  return timedAs === 'posix' ? POSIX_TIMEFORMAT : declared ?? BASH_TIMEFORMAT;
 }
 
-export function formatTimes(m: TimeMeasurement, format: string = DEFAULT_TIME_FORMAT): string {
-  if (format === '') return '';
-  const measured: Readonly<Record<string, number>> = { R: m.realMs, U: m.userMs, S: m.sysMs };
-  return `${format.replace(TIME_CONVERSION, (whole, body: string, digit: string | undefined, long: string | undefined, letter: string | undefined) => {
-    if (body === '%') return '%';
-    if (body === 'P') return (m.realMs <= 0 ? 0 : Math.min(100, ((m.userMs + m.sysMs) * 100) / m.realMs)).toFixed(2);
-    if (letter === undefined) return whole;
-    return seconds(measured[letter], digit === undefined ? PRECISION_LIMIT : Math.min(PRECISION_LIMIT, Number(digit)), long !== undefined);
-  })}\n`;
+function duration(ms: number, precision: number, long: boolean): string {
+  const whole = Math.floor(ms / 1000);
+  const fraction = String(Math.floor(ms % 1000)).padStart(3, '0').slice(0, precision);
+  const seconds = `${long ? whole % 60 : whole}${precision === 0 ? '' : `.${fraction}`}`;
+  return long ? `${Math.floor(whole / 60)}m${seconds}s` : seconds;
 }
 
-export function measure<T>(work: () => T): { result: T; timing: TimeMeasurement } {
-  const startedAt = simulationNowMs();
-  const result = work();
-  return { result, timing: shellTimes(simulationNowMs() - startedAt) };
+function processorShare(times: ElapsedTimes): string {
+  const share = times.realMs === 0 ? 0 : ((times.userMs + times.sysMs) * 100) / times.realMs;
+  return (Math.floor(share * 100) / 100).toFixed(2);
 }
 
-export function shellTimes(realMs: number): TimeMeasurement {
-  return { realMs, userMs: 1, sysMs: 1 };
+export function timeReport(format: string, times: ElapsedTimes): TimeReport {
+  if (format === '') return null;
+  let invalid: string | undefined;
+  const text = format.replace(/%(?:(%)|(P)|(\d)?(l)?([\s\S]))/g, (directive, percent, share, digit, long, letter) => {
+    if (percent !== undefined) return '%';
+    if (share !== undefined) return processorShare(times);
+    const ms = { R: times.realMs, E: times.realMs, U: times.userMs, S: times.sysMs }[letter as string];
+    if (ms === undefined) {
+      invalid ??= letter;
+      return directive;
+    }
+    return duration(ms, Math.min(Number(digit ?? DEFAULT_PRECISION), DEFAULT_PRECISION), long !== undefined);
+  });
+  return invalid === undefined ? { text } : { invalid };
 }

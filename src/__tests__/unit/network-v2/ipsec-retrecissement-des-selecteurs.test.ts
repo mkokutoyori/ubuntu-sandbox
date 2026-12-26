@@ -39,6 +39,8 @@
  * l'intersection. C'est le cas « les DEUX bouts retiennent les MEMES
  * selecteurs » qui distingue les deux situations, et c'est pour cela
  * qu'il existe.
+ *
+ * Le laboratoire negociait en IKEv1, ou aucune intersection n'existe : il monte maintenant en IKEv2, et un cas IKEv1 fixe le refus.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetCounters } from '@/network/core/types';
@@ -59,24 +61,35 @@ interface Cote {
   regle: string;
 }
 
-async function configurer(router: CiscoRouter, cote: Cote, psk: string): Promise<void> {
+const ikev1 = (peer: string, psk: string): string[] => [
+  'crypto isakmp policy 10', 'encryption aes 256', 'hash sha256', 'authentication pre-share', 'group 14', 'exit',
+  `crypto isakmp key ${psk} address ${peer}`,
+];
+
+const ikev2 = (peer: string, psk: string): string[] => [
+  'crypto ikev2 proposal PROP', 'encryption aes-cbc-256', 'integrity sha256', 'group 14', 'exit',
+  'crypto ikev2 policy POL', 'proposal PROP', 'exit',
+  'crypto ikev2 keyring KR', 'peer P', `address ${peer}`, `pre-shared-key ${psk}`, 'exit', 'exit',
+  'crypto ikev2 profile PROF', `match identity remote address ${peer} 255.255.255.255`,
+  'authentication remote pre-share', 'authentication local pre-share', 'keyring local KR', 'exit',
+];
+
+async function configurer(router: CiscoRouter, cote: Cote, psk: string, version: 1 | 2): Promise<void> {
   for (const cmd of [
     'enable', 'configure terminal',
     'interface GigabitEthernet0/1', `ip address ${cote.wanIp} 255.255.255.252`, 'no shutdown', 'exit',
     'interface GigabitEthernet0/0', `ip address ${cote.lanIp} 255.255.255.0`, 'no shutdown', 'exit',
-    'crypto isakmp policy 10', 'encryption aes 256', 'hash sha256',
-    'authentication pre-share', 'group 14', 'exit',
-    `crypto isakmp key ${psk} address ${cote.peerWan}`,
+    ...(version === 2 ? ikev2(cote.peerWan, psk) : ikev1(cote.peerWan, psk)),
     'crypto ipsec transform-set TSET esp-aes 256 esp-sha256-hmac', 'mode tunnel', 'exit',
     'ip access-list extended VPN', `permit ip ${cote.regle}`, 'exit',
     'crypto map CMAP 10 ipsec-isakmp',
-    `set peer ${cote.peerWan}`, 'set transform-set TSET', 'match address VPN', 'exit',
+    `set peer ${cote.peerWan}`, 'set transform-set TSET', 'match address VPN', ...(version === 2 ? ['set ikev2-profile PROF'] : []), 'exit',
     'interface GigabitEthernet0/1', 'crypto map CMAP', 'exit',
     'end',
   ]) await router.executeCommand(cmd);
 }
 
-async function labo(regleR1: string, regleR2: string) {
+async function labo(regleR1: string, regleR2: string, version: 1 | 2 = 2) {
   const r1 = new CiscoRouter('R1');
   const r2 = new CiscoRouter('R2');
   const pc1 = new LinuxPC('linux-pc', 'PC1');
@@ -87,10 +100,10 @@ async function labo(regleR1: string, regleR2: string) {
   const psk = 'RetrecissementSecret';
   await configurer(r1, {
     wanIp: '10.0.12.1', peerWan: '10.0.12.2', lanIp: '10.1.0.1', regle: regleR1,
-  }, psk);
+  }, psk, version);
   await configurer(r2, {
     wanIp: '10.0.12.2', peerWan: '10.0.12.1', lanIp: '192.168.2.1', regle: regleR2,
-  }, psk);
+  }, psk, version);
   await r1.executeCommand('configure terminal');
   await r1.executeCommand('ip route 192.168.2.0 255.255.255.0 10.0.12.2');
   await r1.executeCommand('end');
@@ -104,11 +117,10 @@ async function labo(regleR1: string, regleR2: string) {
   return { r1, r2, pc1, pc2 };
 }
 
-/** La ligne `Traffic selectors:` que rend `show crypto ipsec sa detail`. */
 function selecteursRendus(vue: string): string[] {
-  return vue.split('\n')
-    .filter(l => l.includes('Traffic selectors:'))
-    .map(l => l.trim());
+  const local = [...vue.matchAll(/local  ident \(addr\/mask\/prot\/port\): \((\S+)\)/g)].map((m) => m[1]);
+  const distant = [...vue.matchAll(/remote ident \(addr\/mask\/prot\/port\): \((\S+)\)/g)].map((m) => m[1]);
+  return local.map((bout, i) => `${bout} -> ${distant[i]}`);
 }
 
 async function negocier(l: Awaited<ReturnType<typeof labo>>) {
@@ -130,7 +142,7 @@ describe('IPsec : RFC 7296 §2.9 — le repondeur rend l intersection', () => {
 
     expect(ping).toMatch(/, 0% packet loss/);
     expect(surR1).toContain(
-      'Traffic selectors: src=10.1.0.0/0.0.255.255 dst=192.168.2.0/0.0.0.255 proto=any');
+      '10.1.0.0/255.255.0.0/0/0 -> 192.168.2.0/255.255.255.0/0/0');
     expect(surR2.length).toBeGreaterThan(0);
   });
 
@@ -143,7 +155,7 @@ describe('IPsec : RFC 7296 §2.9 — le repondeur rend l intersection', () => {
 
     expect(ping).toMatch(/, 0% packet loss/);
     expect(surR2).toContain(
-      'Traffic selectors: src=192.168.2.0/0.0.0.255 dst=10.1.0.0/0.0.255.255 proto=any');
+      '192.168.2.0/255.255.255.0/0/0 -> 10.1.0.0/255.255.0.0/0/0');
   });
 
   it('les DEUX bouts retiennent les MEMES selecteurs', async () => {
@@ -154,9 +166,9 @@ describe('IPsec : RFC 7296 §2.9 — le repondeur rend l intersection', () => {
     const { surR1, surR2 } = await negocier(l);
 
     expect(surR1).toContain(
-      'Traffic selectors: src=10.1.0.0/0.0.255.255 dst=192.168.2.0/0.0.0.255 proto=any');
+      '10.1.0.0/255.255.0.0/0/0 -> 192.168.2.0/255.255.255.0/0/0');
     expect(surR2).toContain(
-      'Traffic selectors: src=192.168.2.0/0.0.0.255 dst=10.1.0.0/0.0.255.255 proto=any');
+      '192.168.2.0/255.255.255.0/0/0 -> 10.1.0.0/255.255.0.0/0/0');
   });
 
   it('le retrecissement joue aussi quand c est le REPONDEUR qui est large', async () => {
@@ -168,9 +180,19 @@ describe('IPsec : RFC 7296 §2.9 — le repondeur rend l intersection', () => {
 
     expect(ping).toMatch(/, 0% packet loss/);
     expect(surR1).toContain(
-      'Traffic selectors: src=10.1.0.0/0.0.255.255 dst=192.168.2.0/0.0.0.255 proto=any');
+      '10.1.0.0/255.255.0.0/0/0 -> 192.168.2.0/255.255.255.0/0/0');
     expect(surR2).toContain(
-      'Traffic selectors: src=192.168.2.0/0.0.0.255 dst=10.1.0.0/0.0.255.255 proto=any');
+      '192.168.2.0/255.255.255.0/0/0 -> 10.1.0.0/255.255.0.0/0/0');
+  });
+
+  it('IKEv1 ne retrecit pas : des identites de proxy plus larges que la liste du repondeur sont refusees (RFC 2409 section 5.5)', async () => {
+    const l = await labo('10.0.0.0 0.255.255.255 192.168.2.0 0.0.0.255', '192.168.2.0 0.0.0.255 10.1.0.0 0.0.255.255', 1);
+
+    const { ping, surR1, surR2 } = await negocier(l);
+
+    expect(ping).toMatch(/, 100% packet loss/);
+    expect(surR1).toHaveLength(0);
+    expect(surR2).toHaveLength(0);
   });
 
   it('deux ensembles DISJOINTS restent refuses', async () => {

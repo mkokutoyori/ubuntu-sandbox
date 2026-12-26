@@ -24,7 +24,12 @@ export interface SchedulerJobInit {
   maxRuns?: number | null;
   maxFailures?: number | null;
   autoDrop?: boolean;
+  queueNumber?: number | null;
+  instanceId?: number;
+  nlsEnvironment?: Readonly<Record<string, string>> | null;
 }
+
+export type SchedulerJobFields = Omit<SchedulerJob, 'enable' | 'disable' | 'recordStart' | 'recordEnd'>;
 
 export class SchedulerJob {
   readonly owner: string;
@@ -49,6 +54,10 @@ export class SchedulerJob {
   maxRuns: number | null;
   maxFailures: number | null;
   autoDrop: boolean;
+  readonly queueNumber: number | null;
+  instanceId: number;
+  readonly nlsEnvironment: Readonly<Record<string, string>> | null;
+  uncommitted = false;
   runCount: number = 0;
   failureCount: number = 0;
   lastStartDate: Date | null = null;
@@ -77,7 +86,14 @@ export class SchedulerJob {
     this.maxRuns = init.maxRuns ?? null;
     this.maxFailures = init.maxFailures ?? null;
     this.autoDrop = init.autoDrop ?? true;
+    this.queueNumber = init.queueNumber ?? null;
+    this.instanceId = init.instanceId ?? 0;
+    this.nlsEnvironment = init.nlsEnvironment ?? null;
     this.nextRunDate = null;
+  }
+
+  static withFields(fields: SchedulerJobFields): SchedulerJob {
+    return Object.assign(new SchedulerJob(fields), fields);
   }
 
   enable(): void {

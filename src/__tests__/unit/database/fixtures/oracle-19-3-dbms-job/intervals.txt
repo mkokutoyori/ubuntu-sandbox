@@ -1,0 +1,29 @@
+zorg => ORA-27412: repeat interval or calendar contains invalid identifier: "SYS"."ZORG" ORA-06512: at "SYS.DBMS_ISCHED", line 175 ORA-06512: at
+"SYS.DBMS_SCHEDULER", line 286
+zorg+ => ICAL interval interpreter ORA-27418: syntax error in repeat interval or calendar ORA-06512: at "SYS.DBMS_ISCHED", line 175 ORA-06512: at
+"SYS.DBMS_SCHEDULER", line 286
+zorg+1 => ICAL interval interpreter ORA-27418: syntax error in repeat interval or calendar ORA-06512: at "SYS.DBMS_ISCHED", line 175 ORA-06512: at
+"SYS.DBMS_SCHEDULER", line 286
+zorg-1 => ICAL interval interpreter ORA-27418: syntax error in repeat interval or calendar ORA-06512: at "SYS.DBMS_ISCHED", line 175 ORA-06512: at
+"SYS.DBMS_SCHEDULER", line 286
+zorg(1) => ICAL interval interpreter ORA-27418: syntax error in repeat interval or calendar ORA-06512: at "SYS.DBMS_ISCHED", line 175 ORA-06512: at
+"SYS.DBMS_SCHEDULER", line 286
+sysdate + => ICAL interval interpreter ORA-27415: repeat interval or calendar must start with a frequency clause ORA-06512: at "SYS.DBMS_ISCHED", line
+175 ORA-06512: at "SYS.DBMS_SCHEDULER", line 286
+sysdate+zorg => ICAL interval interpreter ORA-27415: repeat interval or calendar must start with a frequency clause ORA-06512: at "SYS.DBMS_ISCHED",
+line 175 ORA-06512: at "SYS.DBMS_SCHEDULER", line 286
+sysdate+1) => ICAL interval interpreter ORA-27415: repeat interval or calendar must start with a frequency clause ORA-06512: at "SYS.DBMS_ISCHED",
+line 175 ORA-06512: at "SYS.DBMS_SCHEDULER", line 286
+sysdate2+1 => ICAL interval interpreter ORA-27418: syntax error in repeat interval or calendar ORA-06512: at "SYS.DBMS_ISCHED", line 175 ORA-06512: at
+"SYS.DBMS_SCHEDULER", line 286
+systimestamp+zorg => ICAL interval interpreter ORA-27418: syntax error in repeat interval or calendar ORA-06512: at "SYS.DBMS_ISCHED", line 175
+ORA-06512: at "SYS.DBMS_SCHEDULER", line 286
+zorg+a => ICAL interval interpreter ORA-27418: syntax error in repeat interval or calendar ORA-06512: at "SYS.DBMS_ISCHED", line 175 ORA-06512: at
+"SYS.DBMS_SCHEDULER", line 286
+zorg.x+1 => ICAL interval interpreter ORA-27418: syntax error in repeat interval or calendar ORA-06512: at "SYS.DBMS_ISCHED", line 175 ORA-06512: at
+"SYS.DBMS_SCHEDULER", line 286
+zorg+1D => ORA-27412: repeat interval or calendar contains invalid identifier: "SYS"."ZORG" ORA-06512: at "SYS.DBMS_ISCHED", line 175 ORA-06512: at
+"SYS.DBMS_SCHEDULER", line 286
+ok sysdate+'a'
+1+1 => ICAL interval interpreter ORA-27415: repeat interval or calendar must start with a frequency clause ORA-06512: at "SYS.DBMS_ISCHED", line 175
+ORA-06512: at "SYS.DBMS_SCHEDULER", line 286

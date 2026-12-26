@@ -283,6 +283,7 @@ export class Port {
 
   // ─── Port Security (delegated to PortSecurity class) ──────────────
   private _security: PortSecurity | null = null;
+  private securityVlanOf: (frame: EthernetFrame) => number = () => 1;
   private get security(): PortSecurity {
     if (!this._security) {
       this._security = new PortSecurity(this.name, this.equipmentId);
@@ -944,8 +945,12 @@ export class Port {
    * Check if a source MAC passes port security.
    * Delegates to PortSecurity.evaluate() which returns explicit verdicts.
    */
-  private checkPortSecurity(srcMAC: MACAddress): boolean {
-    const verdict = this.security.evaluate(srcMAC);
+  setSecurityVlanResolver(resolver: (frame: EthernetFrame) => number): void { this.securityVlanOf = resolver; }
+
+  private checkPortSecurity(frame: EthernetFrame): boolean {
+    if (!this.security.isEnabled()) return true;
+    const srcMAC = frame.srcMAC;
+    const verdict = this.security.evaluate(srcMAC, this.securityVlanOf(frame));
     if (verdict.learned && verdict.learned.type === 'sticky') {
       this.getBus().publish({
         topic: 'port.security.sticky-saved',
@@ -1286,7 +1291,7 @@ export class Port {
     }
 
     // Port security check
-    if (!this.checkPortSecurity(frame.srcMAC)) {
+    if (!this.checkPortSecurity(frame)) {
       this.counters.dropsIn++;
       this.getBus().publish({
         topic: 'port.frame.dropped',

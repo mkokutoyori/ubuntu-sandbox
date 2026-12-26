@@ -43,10 +43,10 @@ describe('services of a Windows Server', () => {
     expect(await run('(Get-Service MSDTC).BinaryPathName')).toBe('C:\\Windows\\System32\\msdtc.exe');
   });
 
-  it('sorts a status as an enumeration and aligns it left', async () => {
+  it('sorts a status as an enumeration and aligns it right', async () => {
     const out = await run('Get-Service Spooler,bthserv | Group-Object Status | Format-Table Name,Count');
     expect(out.indexOf('Stopped')).toBeLessThan(out.indexOf('Running'));
-    expect(await run('Get-Service Spooler | Format-Table Status,Name')).toMatch(/^Status {2}Name\s*$/m);
+    expect(await run('Get-Service Spooler | Format-Table Status,Name')).toMatch(/^Status Name\s*\n ------ ----/);
   });
 });
 

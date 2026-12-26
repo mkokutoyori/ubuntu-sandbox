@@ -27,7 +27,7 @@ beforeEach(() => {
 const sql = async (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\nset linesize 150\nset pagesize 0\n${lines.join('\n')}\nEXIT\nEOF`);
 
 describe('materialized views 19c', () => {
-  const lab = 'create user u1 identified by u1 quota unlimited on users;\ncreate table u1.t (a number primary key);\ncreate materialized view log on u1.t with primary key;\ncreate materialized view u1.mf refresh fast as select a from u1.t;\n';
+  const lab = 'create user u1 identified by u1 quota unlimited on users;\ngrant create table to u1;\ncreate table u1.t (a number primary key);\ncreate materialized view log on u1.t with primary key;\ncreate materialized view u1.mf refresh fast as select a from u1.t;\n';
   it('witness: dba_mviews lists the view', async () => {
     expect(await sql(lab + "select mview_name from dba_mviews where owner='U1';")).toContain('MF');
   });

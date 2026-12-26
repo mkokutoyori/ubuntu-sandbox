@@ -6,6 +6,8 @@
  * classes the simulator actually supports.
  */
 
+import { cimNotFound, cimNotFoundByProperty } from '@/network/devices/windows/cimQuery';
+import { TASK_HAS_NOT_RUN } from '@/network/devices/windows/TaskResult';
 import { cimRowToObject, machineDate } from '@/powershell/runtime/dotnetDateTime';
 import { simulationDate } from '@/network/core/SystemClock';
 
@@ -110,7 +112,10 @@ export class GetScheduledTaskCmdlet implements ICmdlet {
     const filter = ctx.named['taskname']
       ? psValueToString(ctx.named['taskname'])
       : ctx.positional[0] ? psValueToString(ctx.positional[0]) : undefined;
-    return tasks.listTasks(filter).map(taskToPSObject) as PSValue;
+    const found = tasks.listTasks(filter);
+    const absent = found.length > 0 || filter === undefined ? null : cimNotFound('MSFT_ScheduledTask', [['TaskName', [filter]]]);
+    if (absent !== null) ctx.emitError(absent);
+    return found.map(taskToPSObject) as PSValue;
   }
 }
 
@@ -232,10 +237,11 @@ function pipedTaskNames(ctx: CmdletContext): string[] {
 function namedTasks(ctx: CmdletContext, verb: string): ScheduledTaskInfo[] {
   const typed = taskNameOf(ctx);
   const names = typed ? [typed] : pipedTaskNames(ctx);
+  if (names.length === 0 && ctx.pipeInput !== undefined) return [];
   if (names.length === 0) { missingParameter(ctx, verb, 'TaskName'); return []; }
   return names.flatMap(name => {
     const found = requireTasks(ctx).listTasks(name)[0];
-    if (!found) { ctx.emitError(`${verb} : No MSFT_ScheduledTask objects found with property 'TaskName' equal to '${name}'.`); return []; }
+    if (!found) { ctx.emitError(cimNotFoundByProperty('MSFT_ScheduledTask', 'TaskName', name)); return []; }
     return [found];
   });
 }
@@ -251,7 +257,7 @@ export class GetScheduledTaskInfoCmdlet implements ICmdlet {
       TaskName: t.taskName,
       TaskPath: t.taskPath,
       LastRunTime: (t.lastRunTime ?? null) as unknown as PSValue,
-      LastTaskResult: t.lastRunTime ? 0 : 267011,
+      LastTaskResult: t.lastResult ?? TASK_HAS_NOT_RUN,
       NextRunTime: (t.runAt ?? null) as unknown as PSValue,
       NumberOfMissedRuns: t.missedRuns ?? 0,
     } as Record<string, PSValue>)) as PSValue;
@@ -489,7 +495,7 @@ export class GetDiskCmdlet implements ICmdlet {
       const wanted = psValueToString(asked).replace(/^["']|["']$/g, '');
       kept = kept.filter(r => psValueToString(r[property]).toLowerCase() === wanted.toLowerCase());
       if (kept.length === 0) {
-        ctx.emitError(`Get-Disk : No MSFT_Disk objects found with ${property} = ${wanted}.`);
+        ctx.emitError(cimNotFoundByProperty('MSFT_Disk', property, wanted));
         return null;
       }
     }
@@ -535,7 +541,7 @@ export class GetPartitionCmdlet implements ICmdlet {
       const wanted = psValueToString(asked).replace(/^["']|["']$/g, '').replace(/:$/, '');
       kept = kept.filter(r => psValueToString(r[property]).toLowerCase() === wanted.toLowerCase());
       if (kept.length === 0) {
-        ctx.emitError(`Get-Partition : No MSFT_Partition objects found with ${property} = ${wanted}.`);
+        ctx.emitError(cimNotFoundByProperty('MSFT_Partition', property, wanted));
         return null;
       }
     }
@@ -570,7 +576,7 @@ export class GetVolumeCmdlet implements ICmdlet {
       const wanted = psValueToString(fileSystem).toUpperCase();
       const byFs = rows.filter(r => psValueToString(r['FileSystem']).toUpperCase() === wanted);
       if (byFs.length === 0) {
-        ctx.emitError(`Get-Volume : No MSFT_Volume objects found with FileSystemType = ${wanted}.`);
+        ctx.emitError(cimNotFoundByProperty('MSFT_Volume', 'FileSystemType', wanted));
         return null;
       }
       return byFs as PSValue;
@@ -580,7 +586,7 @@ export class GetVolumeCmdlet implements ICmdlet {
       const wanted = psValueToString(label).toUpperCase();
       const byLabel = rows.filter(r => psValueToString(r['FileSystemLabel']).toUpperCase() === wanted);
       if (byLabel.length === 0) {
-        ctx.emitError(`Get-Volume : No MSFT_Volume objects found with FileSystemLabel = ${psValueToString(label)}.`);
+        ctx.emitError(cimNotFoundByProperty('MSFT_Volume', 'FileSystemLabel', psValueToString(label)));
         return null;
       }
       return byLabel as PSValue;
@@ -590,7 +596,7 @@ export class GetVolumeCmdlet implements ICmdlet {
     if (!asked) return rows as PSValue;
     const kept = rows.filter(r => psValueToString(r['DriveLetter']).toUpperCase() === asked);
     if (kept.length === 0) {
-      ctx.emitError(`Get-Volume : No MSFT_Volume objects found with DriveLetter = ${asked}.`);
+      ctx.emitError(cimNotFoundByProperty('MSFT_Volume', 'DriveLetter', asked));
       return null;
     }
     return kept as PSValue;

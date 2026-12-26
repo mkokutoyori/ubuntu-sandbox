@@ -13,11 +13,24 @@ const HEX_ALPHABET = '0123456789abcdef';
 const BASE64_ALPHABET =
   'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
+const SHORT_TEXT = 64;
+const BEYOND_ASCII = /[\u0080-\uffff]/;
+
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
 /** Encode a JavaScript string into its UTF-8 byte sequence. */
 export function utf8ToBytes(text: string): Uint8Array {
+  if (text.length <= SHORT_TEXT) {
+    const bytes = new Uint8Array(text.length);
+    let index = 0;
+    while (index < text.length) {
+      const unit = text.charCodeAt(index);
+      if (unit >= 0x80) break;
+      bytes[index++] = unit;
+    }
+    if (index === text.length) return bytes;
+  }
   return textEncoder.encode(text);
 }
 
@@ -116,6 +129,7 @@ export function joinFileText(head: string, tail: string): string {
 }
 
 export function fileTextByteLength(text: string): number {
+  if (!BEYOND_ASCII.test(text)) return text.length;
   let length = 0;
   for (let i = 0; i < text.length; i++) {
     const unit = text.charCodeAt(i);
@@ -137,6 +151,21 @@ export function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
 }
 
 const BINARY_STRING_CHUNK = 0x2000;
+
+export function utf8ByteLength(text: string): number {
+  if (!BEYOND_ASCII.test(text)) return text.length;
+  let length = 0;
+  for (let index = 0; index < text.length; index++) {
+    const unit = text.charCodeAt(index);
+    if (unit < 0x80) length += 1;
+    else if (unit < 0x800) length += 2;
+    else if (unit >= 0xd800 && unit < 0xdc00 && (text.charCodeAt(index + 1) & 0xfc00) === 0xdc00) {
+      length += 4;
+      index++;
+    } else length += 3;
+  }
+  return length;
+}
 
 export function bytesToBinaryString(bytes: Uint8Array): string {
   const parts: string[] = [];

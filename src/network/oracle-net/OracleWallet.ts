@@ -3,12 +3,19 @@ import type { PkiPrivateKey, PkiPublicKey } from '../pki/PkiKeyPair';
 import { PkiKeyPair } from '../pki/PkiKeyPair';
 import { generateSelfSignedCertificate } from '../pki/SelfSignedCertificate';
 import { certToPem, pemToCert, privateKeyToPem, pemToPrivateKey, publicKeyToPem, pemToPublicKey } from '../pki/pem';
+import { isSealedWallet, openWalletText, sealWalletText } from './WalletSeal';
 import { sha256Hex } from '@/crypto/hash/sha256';
 
 export const WALLET_FILE = 'ewallet.p12';
 export const AUTO_LOGIN_FILE = 'cwallet.sso';
 
+export interface WalletSecret {
+  readonly alias: string;
+  readonly value: string;
+}
+
 interface WalletRecord {
+  readonly secrets?: readonly WalletSecret[];
   readonly format: 'oracle-wallet-pkcs12';
   readonly passwordDigest: string | null;
   readonly userCertificates: ReadonlyArray<{ readonly certificate: string; readonly privateKey: string }>;
@@ -17,6 +24,7 @@ interface WalletRecord {
 }
 
 export interface Wallet {
+  readonly secrets: readonly WalletSecret[];
   readonly passwordDigest: string | null;
   readonly userCertificates: ReadonlyArray<{ readonly certificate: X509Certificate; readonly privateKey: PkiPrivateKey }>;
   readonly trustedCertificates: readonly X509Certificate[];
@@ -31,7 +39,7 @@ export interface WalletFiles {
 function digest(password: string): string { return sha256Hex(password); }
 
 export function emptyWallet(password: string | null): Wallet {
-  return { passwordDigest: password === null ? null : digest(password), userCertificates: [], trustedCertificates: [], requests: [] };
+  return { passwordDigest: password === null ? null : digest(password), userCertificates: [], trustedCertificates: [], requests: [], secrets: [] };
 }
 
 export function passwordMatches(wallet: Wallet, password: string | null): boolean {
@@ -58,10 +66,7 @@ export function addCertificateRequest(wallet: Wallet, dn: string, keySize: numbe
 
 export function importUserCertificate(wallet: Wallet, certificate: X509Certificate): Wallet | string {
   const index = wallet.requests.findIndex((entry) => entry.publicKey.material === certificate.publicKey.material);
-  if (index < 0) return 'no certificate request of the wallet matches the public key of the certificate';
-  if (!wallet.trustedCertificates.some((trusted) => trusted.subject === certificate.issuer)) {
-    return 'the issuer of the certificate is not a trusted certificate of the wallet';
-  }
+  if (index < 0) return 'PKI-04006: No matching private key in the wallet. ';
   const request = wallet.requests[index];
   return {
     ...wallet,
@@ -75,14 +80,39 @@ export function addTrusted(wallet: Wallet, certificate: X509Certificate): Wallet
 }
 
 export function certificateByDn(wallet: Wallet, dn: string): X509Certificate | undefined {
-  const wanted = dn.replace(/\s+/g, '').toLowerCase();
   return [...wallet.userCertificates.map((entry) => entry.certificate), ...wallet.trustedCertificates]
-    .find((certificate) => certificate.subject.replace(/\s+/g, '').toLowerCase() === wanted);
+    .find((certificate) => sameName(certificate.subject, dn));
+}
+
+export function withSecret(wallet: Wallet, alias: string, value: string): Wallet {
+  return { ...wallet, secrets: [...wallet.secrets.filter((secret) => secret.alias !== alias), { alias, value }] };
+}
+
+export function withoutSecrets(wallet: Wallet, aliases: readonly string[]): Wallet {
+  return { ...wallet, secrets: wallet.secrets.filter(({ alias }) => !aliases.includes(alias)) };
+}
+
+export function changeWalletPassword(wallet: Wallet, password: string): Wallet {
+  return { ...wallet, passwordDigest: digest(password) };
+}
+
+export function sameName(one: string, other: string): boolean {
+  const compact = (name: string): string => name.replace(/\s+/g, '').toLowerCase();
+  return compact(one) === compact(other);
+}
+
+export function secretOf(wallet: Wallet, alias: string): string | undefined {
+  return wallet.secrets.find((secret) => secret.alias === alias)?.value;
+}
+
+export function sealWallet(wallet: Wallet, password: string | null, bytes: number): string {
+  return sealWalletText(serializeWallet(wallet), password, bytes);
 }
 
 export function serializeWallet(wallet: Wallet): string {
   const record: WalletRecord = {
     format: 'oracle-wallet-pkcs12',
+    ...(wallet.secrets.length === 0 ? {} : { secrets: wallet.secrets }),
     passwordDigest: wallet.passwordDigest,
     userCertificates: wallet.userCertificates.map((entry) => ({ certificate: certToPem(entry.certificate), privateKey: privateKeyToPem(entry.privateKey) })),
     trustedCertificates: wallet.trustedCertificates.map(certToPem),
@@ -91,7 +121,8 @@ export function serializeWallet(wallet: Wallet): string {
   return JSON.stringify(record);
 }
 
-export function parseWallet(text: string | null): Wallet | null {
+export function parseWallet(written: string | null, password: string | null = null): Wallet | null {
+  const text = written !== null && isSealedWallet(written) ? openWalletText(written, password) : written;
   if (text === null) return null;
   try {
     const record = JSON.parse(text) as WalletRecord;
@@ -107,6 +138,7 @@ export function parseWallet(text: string | null): Wallet | null {
       userCertificates: users as Wallet['userCertificates'],
       trustedCertificates: trusted as X509Certificate[],
       requests: requests as Wallet['requests'],
+      secrets: record.secrets ?? [],
     };
   } catch { return null; }
 }
@@ -116,12 +148,15 @@ export function openWallet(files: WalletFiles): Wallet | null {
   return parseWallet(auto) ?? null;
 }
 
+const subjectLine = (dn: string): string => `Subject:        ${dn.replace(/,\s+/g, ',')}`;
+
 export function displayWallet(wallet: Wallet): string[] {
   const lines = ['Requested Certificates: '];
-  for (const entry of wallet.requests) lines.push(`Subject:        ${entry.dn}`);
+  for (const entry of wallet.requests) lines.push(subjectLine(entry.dn));
   lines.push('User Certificates:');
-  for (const entry of wallet.userCertificates) lines.push(`Subject:        ${entry.certificate.subject}`);
+  for (const entry of wallet.userCertificates) lines.push(subjectLine(entry.certificate.subject));
+  if (wallet.secrets.length > 0) lines.push('Oracle Secret Store entries: ', ...wallet.secrets.map(({ alias }) => alias).sort());
   lines.push('Trusted Certificates: ');
-  for (const certificate of wallet.trustedCertificates) lines.push(`Subject:        ${certificate.subject}`);
+  for (const certificate of wallet.trustedCertificates) lines.push(subjectLine(certificate.subject));
   return lines;
 }

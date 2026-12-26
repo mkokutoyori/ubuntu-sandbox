@@ -119,7 +119,7 @@ describe('ce que la migration ne devait pas changer', () => {
   it.each([
     ['show crypto pki trustpoints', 'No trustpoints configured'],
     ['show crypto key mypubkey rsa', '% No RSA key generated.'],
-    ['show crypto map interface', 'No crypto maps configured'],
+    ['show crypto map interface GigabitEthernet0/0', 'IPSec not configured.'],
     ['show crypto isakmp profile', 'No active ISAKMP profile sessions'],
   ])('`%s` rend toujours `%s`', async (command, attendu) => {
     expect(await (await privilegie()).executeCommand(command)).toBe(attendu);

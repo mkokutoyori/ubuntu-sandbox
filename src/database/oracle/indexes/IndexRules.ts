@@ -1,5 +1,6 @@
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { OracleError } from '../../engine/types/DatabaseError';
+import { sameWhateverTheOrder } from './IndexedExpression';
 import type { IndexMeta } from '../../engine/storage/BaseStorage';
 
 export function refuseIndex(template: string, ...values: string[]): never {
@@ -8,7 +9,7 @@ export function refuseIndex(template: string, ...values: string[]): never {
 }
 
 export function columnListSignature(index: Pick<IndexMeta, 'columns' | 'expressions' | 'descending'>): string {
-  return index.columns.map((c, i) => `${index.expressions?.[i] ?? c}${index.descending?.[i] ? ' DESC' : ''}`).join(',');
+  return index.columns.map((c, i) => `${index.expressions?.[i] == null ? c : sameWhateverTheOrder(index.expressions[i] as string)}${index.descending?.[i] ? ' DESC' : ''}`).join(',');
 }
 
 export function isVisible(index: IndexMeta): boolean {

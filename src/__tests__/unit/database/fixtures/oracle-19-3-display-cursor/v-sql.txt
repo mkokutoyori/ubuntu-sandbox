@@ -1,0 +1,182 @@
+
+Table created.
+
+
+100 rows created.
+
+
+1 row created.
+
+
+1 row updated.
+
+
+1 row deleted.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+         X Y
+---------- --------------------
+         5 a
+
+
+         X Y
+---------- --------------------
+         6 a
+
+
+Y
+--------------------
+a
+
+
+         X
+----------
+         6
+
+
+SYSDATE-SYSDATE
+---------------
+              0
+
+
+D
+-
+X
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+  COUNT(*)
+----------
+       101
+
+
+PL/SQL procedure successfully completed.
+
+
+    MAX(X)
+----------
+      2000
+
+
+T                                                 C P             L          E MODULE                             ACTION             UO         OV         KV
+---------------------------------------- ---------- ---- ---------- ---------- ---------------------------------- ---------- ---------- ---------- ----------
+OBJECT_STATUS
+-------------------
+begin /* swz1v */ null; end;                      0 zero          1          1 sqlplus                                                0          0          0
+VALID
+
+delete /* swz1v */ from vt where x=1000           0 plan          1          1 sqlplus                                                0          0          0
+VALID
+
+insert /* swz1v */ into vt select 2000,'          0 plan          1          1 sqlplus                                                0          0          0
+VALID
+
+insert /* swz1v */ into vt values(1000,'          0 zero          1          1 sqlplus                                                0          0          0
+VALID
+
+select /* swz1v */  * from vt where x=6           0 plan          1          1 sqlplus                                                0          0          0
+VALID
+
+select /* swz1v */ * from vt where x=5            0 plan          1          1 sqlplus                                                0          0          0
+VALID
+
+select /* swz1v */ count(*) from vt               0 plan          1          1 PAIE                               CALCUL              0          0          0
+VALID
+
+select /* swz1v */ dummy from dual                0 plan          1          1 sqlplus                                                0          0          0
+VALID
+
+select /* swz1v */ max(x) from vt                 0 plan          1          1                                                        0          0          0
+VALID
+
+select /* swz1v */ sysdate-sysdate from           0 plan          1          1 sqlplus                                                0          0          0
+VALID
+
+select /* swz1v */ x from vt where x=6            0 plan          1          1 sqlplus                                                0          0          0
+VALID
+
+select /* swz1v */ y from vt where x=6            0 plan          1          1 sqlplus                                                0          0          0
+VALID
+
+update /* swz1v */ vt set y='c' where x=          0 plan          1          1 sqlplus                                                0          0          0
+VALID
+
+
+13 rows selected.
+
+
+         N
+----------
+         1
+
+
+         N
+----------
+         0
+
+
+         N
+----------
+         0
+
+
+         N
+----------
+         0
+
+
+MODULE                             ACTION
+---------------------------------- ----------
+
+
+
+Index created.
+
+
+T                                                 C          L          I      LOADS P    OBJECT_STATUS
+---------------------------------------- ---------- ---------- ---------- ---------- ---- -------------------
+select /* swz1v */  * from vt where x=6           0          1          1          1 plan INVALID_UNAUTH
+select /* swz1v */ * from vt where x=5            0          1          1          1 plan INVALID_UNAUTH
+select /* swz1v */ count(*) from vt               0          1          1          1 plan INVALID_UNAUTH
+select /* swz1v */ max(x) from vt                 0          1          1          1 plan INVALID_UNAUTH
+select /* swz1v */ x from vt where x=6            0          1          1          1 plan INVALID_UNAUTH
+select /* swz1v */ y from vt where x=6            0          1          1          1 plan INVALID_UNAUTH
+
+6 rows selected.
+
+
+         X Y
+---------- --------------------
+         5 a
+
+
+T                                                 C          L          I      LOADS          E OBJECT_STATUS
+---------------------------------------- ---------- ---------- ---------- ---------- ---------- -------------------
+select /* swz1v */ * from vt where x=5            0          1          1          2          1 VALID
+
+
+Table dropped.
+
+
+T                                                 C          L          I      LOADS          E OBJECT_STATUS
+---------------------------------------- ---------- ---------- ---------- ---------- ---------- -------------------
+select /* swz1v */  * from vt where x=6           0          1          1          1          1 INVALID_UNAUTH
+select /* swz1v */ * from vt where x=5            0          1          2          2          1 INVALID_UNAUTH
+select /* swz1v */ count(*) from vt               0          1          1          1          1 INVALID_UNAUTH
+select /* swz1v */ max(x) from vt                 0          1          1          1          1 INVALID_UNAUTH
+select /* swz1v */ x from vt where x=6            0          1          1          1          1 INVALID_UNAUTH
+select /* swz1v */ y from vt where x=6            0          1          1          1          1 INVALID_UNAUTH
+
+6 rows selected.
+

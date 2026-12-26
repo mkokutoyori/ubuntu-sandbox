@@ -1,12 +1,12 @@
 import type { IpsecTunnelTable } from '../../../vpn/IpsecTunnelTable';
+import type { IkeGatewayView } from '../diag/vpnTunnelRenderer';
 
-export function renderIpsecTunnelStats(tunnels: IpsecTunnelTable): string {
+export function renderIpsecTunnelStats(tunnels: IpsecTunnelTable, host: Pick<IkeGatewayView, 'selectorIsUp'>): string {
   const all = tunnels.all();
   const states = all.map(tunnel => tunnels.stateOf(tunnel.name));
 
   const selectors = all.flatMap(tunnel =>
-    tunnels.selectorsOf(tunnel.name)
-      .map(() => tunnels.stateOf(tunnel.name)?.status === 'up'));
+    tunnels.selectorsOf(tunnel.name).map(selector => host.selectorIsUp(selector, tunnel)));
 
   return [
     'tunnels',

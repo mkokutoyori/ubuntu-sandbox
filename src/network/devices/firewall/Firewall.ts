@@ -1,3 +1,4 @@
+import { registerDeviceFamily } from '../deviceFamilies';
 import { AccessProxyRegistry } from './ztna/AccessProxyRegistry';
 import type { ShaperStore } from './model/TrafficShaper';
 import { SdwanRateMeter } from './sdwan/SdwanRateMeter';
@@ -167,7 +168,7 @@ import type { PolicyDecision } from './policy/PolicyEvaluator';
 import { FirewallDhcp6, type Dhcp6Scope } from './l3/FirewallDhcp6';
 import type { PolicyProbe } from './policy/PolicyProbe';
 import { FirewallPing6 } from './diag/FirewallPing6';
-import { getDefaultScheduler, type TimerHandle } from '@/events/Scheduler';
+import type { TimerHandle } from '@/events/Scheduler';
 import type { IEventBus } from '@/events/EventBus';
 import type { BgpNeighborStateChangedPayload } from '../../bgp/events';
 import type { OspfNeighborStateChangedPayload } from '../../ospf/events';
@@ -179,9 +180,11 @@ import type { TacacsClientAgent } from '../../tacacs/TacacsClientAgent';
 import type { IdentityTable } from './identity/IdentityTable';
 import type { RemoteServer, UserDirectory } from './identity/UserDirectory';
 import { ceilingOf, type VdomResource, type VdomResourceLimits } from './vdom/VdomLimits';
-import type { GatewaySecurityAssociation, IpsecTunnelTable, Phase1Tunnel } from './vpn/IpsecTunnelTable';
+import type { GatewaySecurityAssociation, IpsecTunnelTable, Phase1Tunnel, Phase2Tunnel } from './vpn/IpsecTunnelTable';
 import type { CertificateStore } from './vpn/CertificateStore';
 import type { PkiPeerStore } from './vpn/PkiPeers';
+import type { X509Certificate } from '../../pki/X509Certificate';
+import type { CrlPolicyDeps, CrlPolicyStore, CrlVerdict } from './vpn/CrlPolicy';
 import type { OcspPolicyStore } from './vpn/OcspPolicy';
 import type { IpsecConcentratorStore } from './vpn/IpsecConcentratorStore';
 import type { FirewallRouting } from './routing/FirewallRouting';
@@ -237,6 +240,7 @@ import {
   DNS_PORT, FirewallDnsClient, } from './l3/FirewallDnsClient';
 import { FirewallDdns } from './l3/FirewallDdns';
 import { DhcpDebug } from './l3/DhcpDebug';
+import { VpnEventLog, type VpnEventOwner } from './vpn/VpnEventLog';
 import { ikeDebugLine } from './vpn/IkeDebugLines';
 import { FirewallDnsServer, type FirewallDns64Settings } from './l3/FirewallDnsServer';
 import { transferTransportOf } from '../../dns/transfer/ZoneTransferClient';
@@ -249,7 +253,8 @@ import type {
 } from './sdwan/SdwanTable';
 import type { SslVpnPortal, SslVpnSettings } from './vpn/SslVpnPortal';
 import type { IPSecEngine } from '../../ipsec/IPSecEngine';
-import { bringUpTunnel, cryptoEntryFor, programIpsecEngine } from './vpn/IpsecProgramming';
+import { ikePayloadLength } from '../../ipsec/exchange/IkeWire';
+import { bringUpTunnel, cryptoEntriesFor, programIpsecEngine, selectorsOf } from './vpn/IpsecProgramming';
 import { RouterHostsTable } from '../router/dns/RouterHostsTable';
 import type { VdomServices } from './pipeline/stages/coreStages';
 import { ScheduleStore, type ScheduleObject } from './model/ScheduleObject';
@@ -276,6 +281,7 @@ import { dosFinding, dosTrafficOfIpv4, type DosTraffic } from './dos/DosGate';
 import { LoggingConfig } from '../inspection/config/LoggingConfig';
 import { localOriginatedSessions } from './session/LocalOriginatedSessions';
 import { SyslogAgent } from '../../syslog/SyslogAgent';
+import { DeferredLogRelay } from './logging/DeferredLogRelay';
 import { SyslogCollectorTable } from './logging/SyslogCollectors';
 import { projectLoggingOntoSyslogAgent } from '../../syslog/loggingProjection';
 import { LogRoller } from './logging/LogRoller';
@@ -382,7 +388,7 @@ export class Firewall extends Equipment {
   private readonly vdomLinks: VdomLinkTable;
   private readonly bridges = new Map<string, BridgeFdb>();
   private readonly fragments = new FragmentReassembly();
-  private readonly fragments6 = new Ipv6FragmentReassembly(() => getDefaultScheduler());
+  private readonly fragments6 = new Ipv6FragmentReassembly(() => this.getScheduler());
   private readonly sessionTimers: { -readonly [K in keyof SessionTimeoutProfile]: number };
   private readonly sessionHelpers: SessionHelperTable;
   private readonly ipMacBindings = new IpMacBindings();
@@ -400,7 +406,7 @@ export class Firewall extends Equipment {
     ports: () => this.portMap(),
     sendFrame: (iface, frame) => { this.sendFrame(iface, frame); },
     bus: () => this.getBus(),
-    scheduler: () => getDefaultScheduler(),
+    scheduler: () => this.getScheduler(),
     managementAllows: (iface, service) => this.ipv6.allowsAccess(iface, service),
     onEchoReply: (payload) => {
       this.ping6.observeReply(payload);
@@ -674,7 +680,7 @@ export class Firewall extends Equipment {
         if (source !== 'bgp') this.l3?.routingOf(vdom).getBgp().scheduleReadvertisement();
         if (source !== 'ospf') this.l3?.routingOf(vdom).refreshOspfRedistribution();
       },
-      scheduler: () => getDefaultScheduler(),
+      scheduler: () => this.getScheduler(),
       timezone: () => this.getTimeZone(),
       deviceId: this.id,
       bus: () => this.getBus(),
@@ -692,8 +698,8 @@ export class Firewall extends Equipment {
         });
       },
       onLogRecord: (record) => {
-        this.logRecordRelay?.(record);
-        this.automation?.engine.observe(record);
+        if (record.type === 'event' && record.subtype === 'vpn') this.vpnRecordRelay.accept(record);
+        else this.relayLogRecord(record);
       },
       policyKeyedBy: profile.policyKeyedBy,
       policyNamesZones: profile.policyNamesZones,
@@ -825,6 +831,7 @@ export class Firewall extends Equipment {
     for (const stage of createCoreStages(this.services)) this.registry.register(stage);
 
     const agents = buildFirewallAgents({
+      scheduler: () => this.getScheduler(),
       id: this.id,
       name: this.name,
       hostname: () => this.getHostname(),
@@ -847,7 +854,7 @@ export class Firewall extends Equipment {
         return entry === undefined || ip === undefined ? undefined : { ip, mtu: entry.mtu, up: entry.up };
       },
       isLocalAddress: (ip) => this.interfaces.owningInterface(ip.toString()) !== undefined,
-      sendUdp: (destIp, port, payload) => this.sendUdpToPeer(destIp, port, payload),
+      sendUdp: (destIp, port, payload, destinationPort) => this.sendUdpToPeer(destIp, port, payload, destinationPort),
       ...ipsecHostFacts({
         interfaces: this.interfaces,
         egressFor: (peer) => this.tunnelInterfaceTowards(peer) ?? this.localEgress(peer, {})?.iface,
@@ -892,6 +899,7 @@ export class Firewall extends Equipment {
       ports: () => [...this.getPorts().values()],
       sendUdpDatagram: (request) => this.sendUdpDatagram(request),
       systemClock: () => this.getSystemClock(),
+      scheduler: () => this.getScheduler(),
       sendFrame: (iface, frame) => { this.sendFrame(iface, frame); },
       sessions: () => this.vdoms.names().map((vdom) => ({ vdom, table: this.getVdom(vdom).sessions })),
       connectedRoutes: () => this.interfaces.connectedRoutes(),
@@ -1034,6 +1042,7 @@ export class Firewall extends Equipment {
         if (!event.topic.startsWith('ipsec.')) return;
         const payload = event.payload as { deviceId?: string };
         if (!ours(payload)) return;
+        this.vpnEvents.observe(event);
         const line = ikeDebugLine(event, (peer) => this.tunnelNameForPeer(peer));
         if (line !== null) this.dhcpDebug.emitRaw('ike', line);
       }),
@@ -1041,12 +1050,39 @@ export class Firewall extends Equipment {
     this.detachTrapSources = () => { for (const unsubscribe of unsubscribers) unsubscribe(); };
   }
 
+  private readonly vpnRecordRelay = new DeferredLogRelay((record) => this.relayLogRecord(record));
+
+  private relayLogRecord(record: FirewallLogRecord): void {
+    this.logRecordRelay?.(record);
+    this.automation?.engine.observe(record);
+  }
+
+  private readonly vpnEvents = new VpnEventLog({
+    now: () => this.now(),
+    childrenOf: (peer) => this.ipsec.getIPSecSAs(peer).length,
+    ownerOf: (peer) => this.tunnelOfPeer(peer),
+    addressOf: (iface) => this.interfaces.get(iface)?.ip,
+    append: (vdom, draft) => { this.getLogStore(vdom).append(draft); },
+  });
+
+  private tunnelOfPeer(peer: string): VpnEventOwner | undefined {
+    const negotiated = this.ipsec.negotiatedEntryFor(peer);
+    const owner = (negotiated && this.tunnelNegotiatedBy(negotiated)) ?? this.declaredTunnelTowards(peer);
+    return owner && { ...owner, assignment: this.modeCfg.assignmentOf(owner.tunnel.name, peer) };
+  }
+
+  private declaredTunnelTowards(peer: string): VpnEventOwner | undefined {
+    const declared = this.vdoms.names().flatMap((vdom) => this.getVdom(vdom).tunnels.all().map((tunnel) => ({ tunnel, vdom })));
+    return declared.find(({ tunnel }) => tunnel.remoteGateway === peer) ?? declared.find(({ tunnel }) => tunnel.type === 'dynamic');
+  }
+
+  selectorIsUp(selector: Phase2Tunnel, tunnel: Phase1Tunnel): boolean {
+    const peers = tunnel.type === 'dynamic' ? this.ikeGatewaysOf(tunnel.name).map((gateway) => gateway.peer) : [tunnel.remoteGateway];
+    return peers.some((peer) => this.ipsec.carriesSelectors(peer, selectorsOf(selector)));
+  }
+
   private tunnelNameForPeer(peer: string): string {
-    for (const vdom of this.vdoms.names()) {
-      const tunnel = this.getVdom(vdom).tunnels.all().find((entry) => entry.remoteGateway === peer);
-      if (tunnel) return tunnel.name;
-    }
-    return peer;
+    return this.tunnelOfPeer(peer)?.tunnel.name ?? peer;
   }
 
   override setEventBus(bus: IEventBus | null): void {
@@ -1220,6 +1256,11 @@ export class Firewall extends Equipment {
     return beginSniffer({
       observe: (listener) => capture.observe(listener),
     }, selection);
+  }
+
+  override powerOff(): void {
+    super.powerOff();
+    this.ipsec.clearAllSAs();
   }
 
   shutdownNow(): void { this.powerOff(); }
@@ -1927,6 +1968,7 @@ export class Firewall extends Equipment {
       serverName: () => this.getHostname(),
       pkiPeers: vdom.pkiPeers,
       ocsp: { policy: vdom.ocsp, deps: { tcpStack: () => this.tcp, now: this.services.now } },
+      crls: { policy: vdom.crls, deps: this.crlDeps() },
     });
     this.ipsec.setConfigMethod((peer, request, negotiated) => this.answerConfigMethod(peer, request, negotiated));
   }
@@ -1934,6 +1976,18 @@ export class Firewall extends Equipment {
   getPkiPeers(v?: string): PkiPeerStore { return this.getVdom(v).pkiPeers; }
 
   getOcspPolicy(v?: string): OcspPolicyStore { return this.getVdom(v).ocsp; }
+
+  getCrlPolicy(v?: string): CrlPolicyStore { return this.getVdom(v).crls; }
+
+  updateCrl(name: string, v?: string): boolean { return this.getCrlPolicy(v).update(name, this.crlDeps()); }
+
+  crlVerdictFor(certificate: X509Certificate, issuer: X509Certificate, v?: string): CrlVerdict {
+    return this.getCrlPolicy(v).verdictFor(certificate, issuer, this.crlDeps());
+  }
+
+  private crlDeps(): CrlPolicyDeps {
+    return { tcpStack: () => this.tcp, now: this.services.now, resolve: (name) => this.resolveHostName(name) };
+  }
 
   getIpsecConcentrators(v?: string): IpsecConcentratorStore { return this.getVdom(v).ipsecConcentrators; }
 
@@ -1963,12 +2017,11 @@ export class Firewall extends Equipment {
   }
 
   ikeGatewaysOf(tunnel: string): readonly GatewaySecurityAssociation[] {
-    const entry = cryptoEntryFor(this.ipsec, tunnel);
-    if (!entry) return [];
+    const entries = cryptoEntriesFor(this.ipsec, tunnel);
     return this.ipsec.observables.ikeSAs.get()
-      .filter(sa => this.ipsec.negotiatedEntryFor(sa.peerIp) === entry && this.ipsec.hasIkeSA(sa.peerIp))
+      .filter(sa => entries.some(entry => entry === this.ipsec.negotiatedEntryFor(sa.peerIp)) && this.ipsec.hasIkeSA(sa.peerIp))
       .map(sa => ({
-        peer: sa.peerIp, local: sa.localIp, createdAt: sa.createdAt,
+        peer: sa.peerIp, peerPort: this.ipsec.peerPortOf(sa.peerIp), local: sa.localIp, createdAt: sa.createdAt,
         natTraversal: this.ipsec.getIPSecSAs(sa.peerIp)[0]?.natT === true,
       }));
   }
@@ -2007,7 +2060,7 @@ export class Firewall extends Equipment {
       const groups = directory.groupsOf(request.identity);
       this.getVdom(vdom).identities.bind({
         address: assignment.address, user: request.identity, source: 'local', groups,
-        groupIds: directory.groupIdsOf(groups), timeoutSec: tunnel.keyLifeSeconds,
+        groupIds: directory.groupIdsOf(groups), timeoutSec: tunnel.keyLifeSeconds, livesWithTunnel: true,
       });
     }
 
@@ -2056,7 +2109,7 @@ export class Firewall extends Equipment {
   private tunnelNegotiatedBy(entry: CryptoMapEntry): { tunnel: Phase1Tunnel; vdom: string } | undefined {
     for (const vdom of this.vdoms.names()) {
       for (const tunnel of this.getVdom(vdom).tunnels.all()) {
-        if (cryptoEntryFor(this.ipsec, tunnel.name) === entry) return { tunnel, vdom };
+        if (cryptoEntriesFor(this.ipsec, tunnel.name).includes(entry)) return { tunnel, vdom };
       }
     }
     return undefined;
@@ -2108,9 +2161,26 @@ export class Firewall extends Equipment {
 
   clearIpsecGateway(name: string, v?: string): void {
     const tunnels = this.getVdom(v).tunnels;
+    const dialup = this.dialupGatewaysNamed(name, v);
+    if (dialup !== undefined) {
+      for (const gateway of dialup) this.ipsec.clearSAsForPeer(gateway.peer);
+      return;
+    }
     if (!this.dropIpsecGateway(name, v)) return;
     this.syncIpsecTunnels(v);
     bringUpTunnel(this.ipsec, tunnels, name);
+  }
+
+  knowsIpsecGateway(name: string, v?: string): boolean {
+    return this.getVdom(v).tunnels.getPhase1(name) !== undefined || (this.dialupGatewaysNamed(name, v)?.length ?? 0) > 0;
+  }
+
+  private dialupGatewaysNamed(name: string, v?: string): readonly GatewaySecurityAssociation[] | undefined {
+    const tunnels = this.getVdom(v).tunnels;
+    if (tunnels.getPhase1(name)?.type === 'dynamic') return this.ikeGatewaysOf(name);
+    const instance = /^(.+)_(\d+)$/.exec(name);
+    if (instance === null || tunnels.getPhase1(name) !== undefined || tunnels.getPhase1(instance[1])?.type !== 'dynamic') return undefined;
+    return this.ikeGatewaysOf(instance[1]).slice(Number(instance[2]), Number(instance[2]) + 1);
   }
 
   bringDownIpsecTunnel(name: string, v?: string): boolean {
@@ -2128,12 +2198,12 @@ export class Firewall extends Equipment {
     return true;
   }
 
-  private sendUdpToPeer(destIp: string, port: number, payload: unknown): boolean {
+  private sendUdpToPeer(destIp: string, port: number, payload: unknown, destinationPort = port): boolean {
     const iface = this.tunnelInterfaceTowards(destIp);
     return this.sendUdpDatagram({
       destination: new IPAddress(destIp),
-      destinationPort: port, sourcePort: port, payload,
-      payloadBytes: payload instanceof Uint8Array ? payload.length : 64,
+      destinationPort, sourcePort: port, payload,
+      payloadBytes: ikePayloadLength(payload),
       ...(iface === undefined ? {} : { iface }),
     });
   }
@@ -4713,3 +4783,5 @@ function vdomServices(context: VdomContext): VdomServices {
 
 export { proxyOwnerKey };
 export type { ProxyArpEntry };
+
+registerDeviceFamily('Firewall', Firewall);

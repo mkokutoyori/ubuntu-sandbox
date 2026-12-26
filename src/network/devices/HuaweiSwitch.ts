@@ -1,3 +1,4 @@
+import { vrpVtyBanners, type VtyBanners } from './router/vty/vtyBanners';
 import { DeviceType, EthernetFrame, ETHERTYPE_IPV4, IPAddress, type MACAddress } from '../core/types';
 import type { SshClientProfile } from '../protocols/ssh/SshClientProfile';
 import type { SshTransportPolicy } from '../protocols/ssh/server/ISshServerContext';
@@ -28,6 +29,12 @@ import type { SshServerConfig } from '../protocols/ssh/server/ISshServerContext'
 import { VRP_ARP_EXPIRE_TIME_DEFAULT_SEC } from './shells/huawei/HuaweiConfigCommands';
 
 export class HuaweiSwitch extends Switch {
+  protected override vtyBanners(): VtyBanners { return vrpVtyBanners((kind) => this.getBanner(kind)); }
+
+  protected override vtyAuthHeader(): string | null { return null; }
+
+  protected override accessVlanChanged(portName: string): void { this.stpAgent?.onAccessVlanChanged(portName); }
+
   static readonly MAX_PORT_GROUPS = 32;
   static readonly MAX_PORT_GROUP_MEMBERS = 48;
 

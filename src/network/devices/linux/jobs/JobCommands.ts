@@ -139,7 +139,7 @@ export function cmdDisown(args: string[], ctx: JobCmdContext): JobResult {
   const { operands, letters } = builtinCall('disown', args);
   const release = (job: JobEntry): void => {
     if (letters.has('h')) job.nohup = true;
-    else ctx.jobs.remove(job.id);
+    else ctx.jobs.abandon(job.id);
   };
   if (operands.length === 0 && (letters.has('a') || letters.has('r'))) {
     ctx.jobs.list().filter((job) => !letters.has('r') || job.isRunning()).forEach(release);

@@ -270,6 +270,7 @@ export interface EchoProbe {
   df: boolean;
   socket: TraceSocketOptions;
   ipOptions?: readonly IPv4Option[];
+  pattern?: readonly number[];
 }
 
 export interface Echo6Probe {
@@ -280,6 +281,7 @@ export interface Echo6Probe {
   trafficClass?: number;
   flowLabel?: number;
   dataSize: number;
+  pattern?: readonly number[];
 }
 
 export interface PingHost {
@@ -316,6 +318,10 @@ function patternBytes(pattern: string): number[] {
     rest = rest.slice(m[0].length);
   }
   return bytes;
+}
+
+function fillOf(args: ParsedPingArgs): { pattern?: readonly number[] } {
+  return args.pattern === undefined ? {} : { pattern: patternBytes(args.pattern) };
 }
 
 function timestampPrefix(enabled: boolean, nowMs: number): string {
@@ -536,6 +542,7 @@ export function createPing(
           ident, timeoutMs: args.timeoutMs, ttl: args.ttl, tos: args.tos, dataSize: args.size,
           df: mtuDisc === 'do' || (mtuDisc === 'want' && fits), socket,
           ...(ipOptions.length === 0 ? {} : { ipOptions }),
+          ...fillOf(args),
         });
       },
       localErrorText: (error) => renderLocalError(error, '='),
@@ -560,7 +567,7 @@ export function createPing(
       learn: () => Promise.resolve(),
       echo: (seq) => host.echo6(resolved, seq, {
         ident, timeoutMs: args.timeoutMs, neverFragment: args.mtuDisc === 'do', hopLimit: args.ttl, trafficClass: args.tos,
-        flowLabel: args.flowLabel, dataSize: args.size,
+        flowLabel: args.flowLabel, dataSize: args.size, ...fillOf(args),
       }),
       localErrorText: (error) => renderLocalError(error, ': '),
     };
@@ -681,14 +688,14 @@ export function pingHostOf(
     echo: async (target, seq, probe) => {
       const [result] = await ctx.net.pingSequence(target, 1, probe.timeoutMs, probe.ttl, {
         dataSize: probe.dataSize, tos: probe.tos, df: probe.df, firstSeq: seq, ident: probe.ident, socket: probe.socket,
-        ...(probe.ipOptions === undefined ? {} : { ipOptions: probe.ipOptions }),
+        ...(probe.ipOptions === undefined ? {} : { ipOptions: probe.ipOptions }), pattern: probe.pattern,
       });
       return result ?? { success: false, rttMs: 0, ttl: 0, seq, bytes: 0, fromIP: '' };
     },
     echo6: async (target, seq, probe) => {
       const [result] = await ctx.net.ping6Sequence(target, 1, probe.timeoutMs, {
         dataSize: probe.dataSize, neverFragment: probe.neverFragment, hopLimit: probe.hopLimit,
-        trafficClass: probe.trafficClass, flowLabel: probe.flowLabel, firstSeq: seq, ident: probe.ident,
+        trafficClass: probe.trafficClass, flowLabel: probe.flowLabel, firstSeq: seq, ident: probe.ident, pattern: probe.pattern,
       });
       return { ...(result ?? { success: false, rttMs: 0, ttl: 0, bytes: 0, fromIP: '' }), seq };
     },

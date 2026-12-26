@@ -19,10 +19,6 @@ describe('DTP — pure resolution matrix', () => {
     expect(resolveOperationalMode('access', 'trunk')).toBe('access');
     expect(resolveOperationalMode('trunk', 'access')).toBe('trunk');
   });
-  it('nonegotiate is always trunk', () => {
-    expect(resolveOperationalMode('nonegotiate', null)).toBe('trunk');
-    expect(resolveOperationalMode('nonegotiate', 'access')).toBe('trunk');
-  });
   it('auto + auto = access', () => {
     expect(resolveOperationalMode('dynamic-auto', 'dynamic-auto')).toBe('access');
   });
@@ -122,7 +118,7 @@ describe('DTP — negotiation across a cable', () => {
     expect(s2.getDtpAgent().getOperationalMode('FastEthernet0/1')).toBe('access');
   });
 
-  it('nonegotiate stops sending DTP frames and forces local trunk', async () => {
+  it('nonegotiate on a trunk stops sending DTP frames and leaves the trunk', async () => {
     const bus = new EventBus();
     const s1 = new CiscoSwitch('switch-cisco', 'SW1', 4);
     const s2 = new CiscoSwitch('switch-cisco', 'SW2', 4);
@@ -134,7 +130,8 @@ describe('DTP — negotiation across a cable', () => {
     await s1.executeCommand('switchport mode trunk');
     await s1.executeCommand('switchport nonegotiate');
     await s1.executeCommand('end');
-    expect(s1.getDtpAgent().getAdminMode('FastEthernet0/1')).toBe('nonegotiate');
+    expect(s1.getDtpAgent().isNonegotiate('FastEthernet0/1')).toBe(true);
+    expect(s1.getDtpAgent().getOperationalMode('FastEthernet0/1')).toBe('trunk');
 
     const sent: string[] = [];
     bus.subscribe('dtp.frame.sent', (e) => {

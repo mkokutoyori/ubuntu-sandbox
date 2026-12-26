@@ -694,6 +694,15 @@ export const VPN_CERTIFICATE_CRL_GEN2: FortiTableSpec = {
     count('update-interval', 'Time in seconds before the FortiGate checks for an updated CRL. Set to 0 to update only when it expires.', 0, 4294967295, 0),
     { ...address('source-ip', 'Source IP address for communications to a HTTP or SCEP CA server.', '0.0.0.0'), rejects: sourceAddressOnInterface() },
   ],
+  onCommit(object, context) {
+    context.device.applyCrlSource({
+      name: object.key, pem: object.effective('crl')[0] ?? '', httpUrl: object.effective('http-url')[0] ?? '',
+      updateIntervalSeconds: Number(object.effective('update-interval')[0] ?? 0),
+    });
+  },
+  onDelete(key, context) {
+    context.device.removeCrlSource(key);
+  },
 };
 
 export const VPN_CERTIFICATE_REMOTE_GEN2: FortiTableSpec = {

@@ -45,8 +45,8 @@ describe('renice — set then show', () => {
     expect(exec.execute('renice 5 -p 999999')).toContain('No such process');
   });
 
-  it('renice with no argument prints usage', () => {
-    expect(exec.execute('renice')).toContain('usage');
+  it('renice with no argument says what is missing', () => {
+    expect(exec.execute('renice')).toBe("renice: not enough arguments\nTry 'renice --help' for more information.");
   });
 });
 
@@ -73,7 +73,7 @@ describe('chrt / ionice / taskset — set then show', () => {
 
   it('chrt shows SCHED_OTHER by default and reflects a policy change', () => {
     expect(exec.execute(`chrt -p ${pid}`)).toContain('SCHED_OTHER');
-    exec.execute(`chrt -f 50 -p ${pid}`);
+    exec.execute(`chrt -f -p 50 ${pid}`);
     const after = exec.execute(`chrt -p ${pid}`);
     expect(after).toContain('SCHED_FIFO');
     expect(after).toContain('priority: 50');
@@ -94,7 +94,7 @@ describe('chrt / ionice / taskset — set then show', () => {
   });
 
   it('ionice rejects an invalid class', () => {
-    expect(exec.execute(`ionice -c 9 -p ${pid}`)).toContain('invalid class');
+    expect(exec.execute(`ionice -c 9 -p ${pid}`)).toBe('ionice: unknown prio class 9\nionice: ioprio_set failed: Invalid argument');
   });
 
   it('taskset shows an affinity mask and list', () => {

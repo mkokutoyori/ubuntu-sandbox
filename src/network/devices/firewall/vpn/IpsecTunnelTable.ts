@@ -88,6 +88,7 @@ export interface Phase2Tunnel {
 
 export interface GatewaySecurityAssociation {
   readonly peer: string;
+  readonly peerPort?: number;
   readonly local: string;
   readonly createdAt: number;
   readonly natTraversal: boolean;

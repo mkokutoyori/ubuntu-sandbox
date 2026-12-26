@@ -1,0 +1,176 @@
+
+User created.
+
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+alter table zerr.zs exchange partition p1 with table zerr.ztype
+                                                          *
+ERROR at line 1:
+ORA-14292: Partitioning type of table must match subpartitioning type of composite partition
+
+
+alter table zerr.zs exchange partition p1 with table zerr.zcount
+                                                          *
+ERROR at line 1:
+ORA-14294: Number of partitions does not match number of subpartitions
+
+
+alter table zerr.zs exchange partition p1 with table zerr.zcols
+                                                          *
+ERROR at line 1:
+ORA-14293: Number of partitioning columns does not match number of subpartitioning columns
+
+
+alter table zerr.zs exchange partition p1 with table zerr.zother
+*
+ERROR at line 1:
+ORA-14295: column type or size mismatch between partitioning columns and subpartitioning columns
+
+
+
+5 rows created.
+
+
+3 rows created.
+
+
+2 rows created.
+
+
+Table altered.
+
+
+	ID   COUNT(*)
+---------- ----------
+	 1	    5
+	12	    2
+
+
+	ID   COUNT(*)
+---------- ----------
+	 2	    3
+
+
+1 row created.
+
+alter table zerr.zs exchange partition p1 with table zerr.zok
+                                                          *
+ERROR at line 1:
+ORA-14099: all rows in table do not qualify for specified partition
+
+
+alter table zerr.zs exchange partition p1 with table zerr.zs
+                                                          *
+ERROR at line 1:
+ORA-14292: Partitioning type of table must match subpartitioning type of composite partition
+
+
+
+Table created.
+
+
+Table altered.
+
+alter table zerr.zr exchange partition p1 with table zerr.zok
+                                                          *
+ERROR at line 1:
+ORA-14292: Partitioning type of table must match subpartitioning type of composite partition
+
+
+
+Table created.
+
+
+Table created.
+
+alter table zerr.zs exchange subpartition s3 with table zerr.zx
+                                                             *
+ERROR at line 1:
+ORA-14277: tables in EXCHANGE SUBPARTITION must have the same number of columns
+
+
+alter table zerr.zs exchange subpartition s3 with table zerr.zv
+*
+ERROR at line 1:
+ORA-14278: column type or size mismatch in EXCHANGE SUBPARTITION
+
+
+alter table zerr.zs exchange subpartition s3 with table zerr.zok
+                                                             *
+ERROR at line 1:
+ORA-14276: EXCHANGE SUBPARTITION requires a non-partitioned, non-clustered table
+
+
+
+Table created.
+
+alter table zerr.zs add constraint c1 check (m > 0)
+                                   *
+ERROR at line 1:
+ORA-02293: cannot validate (ZERR.C1) - check constraint violated
+
+
+
+Table altered.
+
+alter table zerr.zs drop constraint c1
+                                    *
+ERROR at line 1:
+ORA-02443: Cannot drop constraint  - nonexistent constraint
+
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zerr.zs exchange subpartition s3 with table zerr.zk
+*
+ERROR at line 1:
+ORA-14283: UNIQUE constraints mismatch in ALTER TABLE EXCHANGE SUBPARTITION
+
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zerr.zs exchange subpartition s3 with table zerr.zk
+*
+ERROR at line 1:
+ORA-25128: No insert/update/delete on table with constraint (ZERR.U1) disabled and validated
+
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+
+User dropped.
+

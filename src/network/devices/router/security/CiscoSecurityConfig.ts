@@ -1,3 +1,4 @@
+import { renderBannerLines } from '@/network/devices/shells/cisco/ciscoBannerTokens';
 import type { EnableSecretAlgorithm } from '../../../equipment/Equipment';
 import { ServerLiveness } from '../../../radius/ServerLiveness';
 import { DomainStripping } from '../aaa/UsernameRouting';
@@ -46,6 +47,7 @@ export const RADIUS_LEGACY_ACCT_PORT = 1646;
 export const TACACS_DEFAULT_PORT = 49;
 
 export interface RadiusGlobalDefaults {
+  sourceInterface?: string;
   key?: string;
   timeoutSec?: number;
   retransmit?: number;
@@ -309,6 +311,7 @@ export interface PkiTrustpoint {
   keyExportable?: boolean;
   /** The revocation list fetched from the CA by `crypto pki crl request` or at enrollment. */
   crl?: import('../../../pki/CertificateRevocationList').CertificateRevocationList;
+  crlOrigin?: string;
 }
 
 export interface ParameterMapInspect {
@@ -718,8 +721,8 @@ export class CiscoSecurityConfig {
       if (this.aaaMaxSessions !== undefined) lines.push(`aaa max-sessions ${this.aaaMaxSessions}`);
     }
     lines.push(...this.kerberos.asRunningConfigLines());
-    if (this.aaaLoginBanner !== undefined) lines.push(`aaa authentication banner ^C\n${this.aaaLoginBanner}\n^C`);
-    if (this.aaaFailMessage !== undefined) lines.push(`aaa authentication fail-message ^C\n${this.aaaFailMessage}\n^C`);
+    if (this.aaaLoginBanner !== undefined) lines.push(renderBannerLines('aaa authentication banner', this.aaaLoginBanner));
+    if (this.aaaFailMessage !== undefined) lines.push(renderBannerLines('aaa authentication fail-message', this.aaaFailMessage));
     if (this.aaaUsernamePrompt !== undefined) lines.push(`aaa authentication username-prompt "${this.aaaUsernamePrompt}"`);
     if (this.aaaPasswordPrompt !== undefined) lines.push(`aaa authentication password-prompt "${this.aaaPasswordPrompt}"`);
     // Les comptes locaux sont rendus par le magasin d'identifiants
@@ -801,10 +804,7 @@ export class CiscoSecurityConfig {
         }
       }
     }
-    for (const k of this.cryptoKeys) {
-      if (k.general) lines.push(`crypto key generate rsa general-keys modulus ${k.modulus} label ${k.label}`);
-      else lines.push(`crypto key generate rsa modulus ${k.modulus}`);
-    }
+    if (this.radiusDefaults.sourceInterface) lines.push(`ip radius source-interface ${this.radiusDefaults.sourceInterface}`);
     if (this.radiusDefaults.key) lines.push(`radius-server key ${this.radiusDefaults.key}`);
     lines.push(...this.radiusAttributeLines());
     if (this.radiusDefaults.timeoutSec !== undefined) {

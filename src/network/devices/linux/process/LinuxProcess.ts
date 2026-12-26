@@ -11,6 +11,7 @@
  */
 
 import { OSProcess } from '../../os/OSProcess';
+import { defaultRlimits, type ResourceLimits } from '../limits/ResourceLimits';
 import { tokenizeCommand, type ProcessInfo, type ProcessState } from '../LinuxProcessManager';
 import { chooseAddressLayout, type AddressLayout } from './AddressSpace';
 
@@ -22,6 +23,8 @@ export class LinuxProcess extends OSProcess implements ProcessInfo {
   titled: readonly string[] | null = null;
 
   addressLayout: AddressLayout = chooseAddressLayout(2);
+
+  rlimits: ResourceLimits = defaultRlimits();
 
   constructor(init: ProcessInfo) {
     super({

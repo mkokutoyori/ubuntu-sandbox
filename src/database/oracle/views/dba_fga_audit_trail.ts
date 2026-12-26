@@ -25,7 +25,7 @@ const META = [
 export function fgaTrailRows(records: readonly FgaAuditRecord[], dbId: number, trail: 'DB' | 'XML'): Cell[][] {
   return records.filter(f => (f.trail ?? 'DB') === trail).map((f, index) => [
     f.sessionId, f.timestamp.toISOString(), f.dbUser, f.osUser, 'localhost', null, null, null, f.objectSchema, f.objectName,
-    f.policyName, f.scn ?? null, f.sqlText, null, null, f.statementType, f.timestamp.toISOString(), null, null, 1, null, null,
+    f.policyName, f.scn ?? null, f.sqlText, f.sqlBind ?? null, null, f.statementType, f.timestamp.toISOString(), null, null, 1, null, null,
     f.statementId ?? null, f.entryId ?? index + 1, null, dbId, null, f.dbUser,
   ]);
 }

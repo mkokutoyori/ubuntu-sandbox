@@ -24,7 +24,7 @@ import { installVirtualClock } from '@/__tests__/support/ntpTime';
 import type { VirtualTimeScheduler } from '@/events/Scheduler';
 import { getSecurityConfig } from '@/network/devices/shells/cisco/CiscoSecurityCommands';
 import { pemToCert } from '@/network/pki/pem';
-import { certificateFingerprints } from '@/network/devices/router/pki/CertificateDisplay';
+import { certificateFingerprints, displayedSerial } from '@/network/devices/router/pki/CertificateDisplay';
 import { buildLab, buildCa, enrollTrustpoint } from './_helpers/pkiIpsecLab';
 
 let clock: VirtualTimeScheduler;
@@ -48,9 +48,9 @@ describe('show crypto pki certificates', () => {
     const trustpoint = getSecurityConfig(l.r1).pkiTrustpoints.get('TP')!;
     const out = await l.r1.executeCommand('show crypto pki certificates');
     expect(out).toMatch(/^Certificate\n {2}Status: Available/);
-    expect(out).toContain(`Certificate Serial Number: ${trustpoint.localCert!.serialNumber}`);
+    expect(out).toContain(`Certificate Serial Number: ${displayedSerial(trustpoint.localCert!.serialNumber)}`);
     expect(out).toContain('CA Certificate');
-    expect(out).toContain(`Certificate Serial Number: ${trustpoint.caCert!.serialNumber}`);
+    expect(out).toContain(`Certificate Serial Number: ${displayedSerial(trustpoint.caCert!.serialNumber)}`);
     expect(out).toContain('Key Usage: Not Set');
   });
 

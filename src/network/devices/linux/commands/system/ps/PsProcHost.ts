@@ -16,6 +16,7 @@ export type PsHostSource = Pick<LinuxCommandContext, 'executor' | 'outputPiped'>
 
 export class PsProcHost implements PsHost {
   readonly selfPid: number;
+  private readonly ownsProcess: boolean;
   private readonly executor: LinuxCommandContext['executor'];
   private readonly environ: Readonly<Record<string, string>>;
   private readonly calendar: LocalCalendar;
@@ -28,7 +29,9 @@ export class PsProcHost implements PsHost {
     this.calendar = new LocalCalendar(this.executor.localZone());
     this.nowMs = this.executor.simulatedDate().getTime();
     this.bootEpochMs = (this.executor.lifecycle.bootedAt() ?? this.executor.simulatedDate()).getTime();
-    const self = this.executor.processMgr.spawn({
+    const current = this.executor.processMgr.get(this.executor.currentPid());
+    this.ownsProcess = current?.comm !== 'ps';
+    const self = !this.ownsProcess && current !== undefined ? current : this.executor.processMgr.spawn({
       command: ['ps', ...args].join(' '),
       comm: 'ps',
       user: this.executor.userMgr.currentUser,
@@ -46,6 +49,7 @@ export class PsProcHost implements PsHost {
   }
 
   release(): void {
+    if (!this.ownsProcess) return;
     this.executor.processMgr.exit(this.selfPid, 0);
     this.executor.processMgr.reap(this.selfPid);
   }

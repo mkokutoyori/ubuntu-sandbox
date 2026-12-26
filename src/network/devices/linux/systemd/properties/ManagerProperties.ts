@@ -1,4 +1,4 @@
-import { defaultLimit } from './UnitProperties';
+import { defaultLimit } from '../UnitLimits';
 import type { PropertyDeclaration } from './PropertyTables';
 import { UNPRINTABLE_STRUCTURE, type PropertyValue } from './PropertyPrinter';
 import { SYSTEMD_249_FEATURES, SYSTEMD_GIT_VERSION } from '../SystemdVersion';

@@ -36,7 +36,7 @@ describe('OSProcess — rich process record', () => {
     expect(p.schedPolicy).toBe('SCHED_OTHER');
     expect(p.ioClass).toBe('best-effort');
     expect(p.openFiles).toEqual([]);
-    expect(p.cpuAffinity).toEqual([0]);
+    expect(p.cpuAffinity).toBeUndefined();
   });
 
   it('isAlive is true except for Z (zombie) and X (dead)', () => {

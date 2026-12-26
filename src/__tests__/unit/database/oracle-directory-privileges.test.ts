@@ -1,3 +1,4 @@
+import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { describe, test, expect, beforeEach } from 'vitest';
 import { OracleDatabase } from '../../../database/oracle/OracleDatabase';
 import type { OracleExecutor } from '../../../database/oracle/OracleExecutor';
@@ -57,8 +58,9 @@ describe('GRANT/REVOKE on directory objects', () => {
 describe('Directory grant authorization', () => {
   test('a user without WITH GRANT OPTION cannot grant the directory privilege', () => {
     const alice = db.connect('alice', 'pw').executor;
-    expect(() => exec('GRANT READ ON DIRECTORY ext_dir TO bob', alice))
-      .toThrow(/1031|insufficient privileges/i);
+    expect(() => exec('GRANT READ ON DIRECTORY ext_dir TO bob', alice)).toThrow(ORACLE_ERRORS.ORA_22930);
+    exec('GRANT READ ON DIRECTORY ext_dir TO alice');
+    expect(() => exec('GRANT READ ON DIRECTORY ext_dir TO bob', alice)).toThrow(ORACLE_ERRORS.ORA_01031);
   });
 
   test('a grantee WITH GRANT OPTION can pass the directory privilege on', () => {

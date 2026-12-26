@@ -1,3 +1,8 @@
+import type { ParameterValueForm } from '../engine/parser/ASTNode';
+import { ORACLE_ERRORS } from './OracleConfig';
+import { oracleFailure } from './OracleFailure';
+import { BOOLEAN_PARAMETER, INTEGER_PARAMETER, LARGEST_INTEGER, parameterBytes } from './views/_params';
+
 export interface EnumeratedParameter {
   readonly name: string;
   readonly values: readonly string[];
@@ -76,15 +81,44 @@ const ROWS: readonly Row[] = [
 
 export const ENUMERATED_PARAMETERS: readonly EnumeratedParameter[] = ROWS.map(([name, values, defaultValue]) => ({ name, values, defaultValue: defaultValue ?? null }));
 
-const NAMED_IN_LOWER_CASE: ReadonlySet<string> = new Set(['optimizer_mode']);
+const NAMED_IN_LOWER_CASE: ReadonlySet<string> = new Set([
+  'approx_for_percentile', 'default_sharing', 'multishard_query_data_consistency', 'multishard_query_partial_results', 'optimizer_mode',
+  'query_rewrite_enabled', 'query_rewrite_integrity', 'recyclebin', 'remote_dependencies_mode', 'xml_db_events',
+]);
 
 const BOUNDS: ReadonlyMap<string, readonly [lowest: number, highest: number]> = new Map([
+  ['aq_tm_processes', [0, 40]],
+  ['autotask_max_active_pdbs', [0, 4098]],
+  ['awr_pdb_max_parallel_slaves', [1, 30]],
+  ['containers_parallel_degree', [2, 65535]],
+  ['control_file_record_keep_time', [0, 365]],
+  ['data_guard_max_io_time', [10, 7200]],
+  ['data_guard_max_longio_time', [10, 7200]],
+  ['ddl_lock_timeout', [0, 1000000]],
+  ['global_txn_processes', [0, 20]],
+  ['inmemory_max_populate_servers', [0, 1024]],
+  ['inmemory_trickle_repopulate_servers_percent', [0, 50]],
+  ['job_queue_processes', [0, 4000]],
+  ['log_archive_max_processes', [1, 30]],
+  ['log_archive_min_succeed_dest', [1, 31]],
+  ['log_archive_trace', [0, 131071]],
+  ['ofs_threads', [2, 128]],
   ['open_cursors', [0, 65535]],
+  ['optimizer_dynamic_sampling', [0, 11]],
+  ['optimizer_index_caching', [0, 100]],
   ['optimizer_index_cost_adj', [1, 10000]],
+  ['parallel_max_servers', [0, 32767]],
+  ['parallel_min_percent', [0, 100]],
+  ['parallel_threads_per_cpu', [0, 255]],
+  ['plsql_optimize_level', [0, 3]],
+  ['sessions', [1, 65535]],
 ]);
 
 const REFUSING_ANOTHER_VALUE: ReadonlySet<string> = new Set([
-  'cursor_sharing', 'optimizer_features_enable', 'optimizer_mode', 'plsql_code_type', 'statistics_level',
+  'approx_for_percentile', 'cell_offload_compaction', 'cell_offload_plan_display', 'cursor_invalidation', 'cursor_sharing', 'db_index_compression_inheritance',
+  'db_securefile', 'default_sharing', 'heat_map', 'inmemory_query', 'multishard_query_data_consistency', 'multishard_query_partial_results',
+  'optimizer_features_enable', 'optimizer_mode', 'parallel_degree_policy', 'plsql_code_type', 'query_rewrite_enabled', 'query_rewrite_integrity', 'recyclebin',
+  'remote_dependencies_mode', 'result_cache_mode', 'star_transformation_enabled', 'statistics_level', 'workarea_size_policy', 'xml_db_events',
 ]);
 
 export function valuesRefusingOthers(name: string): string[] | null {
@@ -94,6 +128,23 @@ export function valuesRefusingOthers(name: string): string[] | null {
   return [...parameter.values].reverse().map(value => (NAMED_IN_LOWER_CASE.has(key) ? value.toLowerCase() : value));
 }
 
-export function boundsOfParameter(name: string): readonly [lowest: number, highest: number] | null {
-  return BOUNDS.get(name.toLowerCase()) ?? null;
+export function misspelledParameterValue(type: number, given: string, writtenAs: ParameterValueForm | undefined): string | null {
+  if (type === INTEGER_PARAMETER) {
+    const whole = writtenAs === 'number' && /^\d+[KMGT]?$/i.test(given) && Number.parseInt(given, 10) <= LARGEST_INTEGER;
+    return whole ? null : ORACLE_ERRORS.ORA_02017;
+  }
+  if (type === BOOLEAN_PARAMETER) return writtenAs === 'word' && /^(?:TRUE|FALSE)$/i.test(given) ? null : ORACLE_ERRORS.ORA_00922;
+  return null;
+}
+
+export function requirePermittedValue(name: string, type: number, given: string): void {
+  const bounds = type === INTEGER_PARAMETER ? BOUNDS.get(name.toLowerCase()) : undefined;
+  const value = bounds === undefined ? 0 : Number(parameterBytes(given));
+  if (bounds !== undefined && (value < bounds[0] || value > bounds[1])) {
+    throw oracleFailure(ORACLE_ERRORS.ORA_00068, given, name.toLowerCase(), String(bounds[0]), String(bounds[1]));
+  }
+  const allowed = valuesRefusingOthers(name);
+  if (allowed !== null && !allowed.some(entry => entry.toUpperCase() === given.toUpperCase())) {
+    throw oracleFailure(ORACLE_ERRORS.ORA_00096, given, name.toLowerCase(), allowed.join(', '));
+  }
 }

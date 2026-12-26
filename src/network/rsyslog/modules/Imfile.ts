@@ -4,7 +4,7 @@ import { getParams, numberParam, reportUnused, stringParam, type ParamDescriptor
 import { PRIVATE_FILE_MODE, type FileChange, type ReadableFile } from '../engine/Host';
 import { RS_RET } from '../engine/Log';
 import type { StatsObject } from '../engine/Statistics';
-import type { DirectiveRegistration, InputContext, InputInstance, InputModule, ModuleContext } from '../engine/Modules';
+import type { DirectiveRegistration, InputContext, InputInstance, InputModule, ModuleContext, ModuleRateLimiter } from '../engine/Modules';
 import { jsonText } from '../Json';
 import type { JsonValue } from '../Message';
 import { sipHash24 } from '@/crypto/mac/sipHash';
@@ -174,6 +174,7 @@ interface ActiveObject {
   readonly inode: number;
   readonly handle: ReadableFile | null;
   stream: MonitorStream | null;
+  limiter: ModuleRateLimiter | undefined;
   nRecords: number;
   lineNum: number;
   timeToDelete: number;
@@ -442,11 +443,12 @@ class ImfileMonitor {
       return false;
     }
     const act: ActiveObject = {
-      edge, name, basename: basenameOf(name), sourceName: source, isSymlink, inode, handle: opened.file, stream: null, nRecords: 0,
+      edge, name, basename: basenameOf(name), sourceName: source, isSymlink, inode, handle: opened.file, stream: null, limiter: undefined, nRecords: 0,
       lineNum: 0, timeToDelete: 0, fileId: '', fileIdPrevious: '', inMove: false, bytesProcessed: 0, linesProcessed: 0, statistics: null,
       pending: [], watched: this.acquireWatch(),
     };
     if (isFile && !isSymlink) {
+      act.limiter = this.context.rateLimiter({ module: MODULE_NAME, dynamicName: name, interval: 0, burst: 0, configName: null, forInput: true })?.limiter ?? undefined;
       act.statistics = this.context.statistics.create(name, { origin: MODULE_NAME });
       act.statistics.addCounter({ name: 'bytes.processed', read: () => act.bytesProcessed, reset: () => { act.bytesProcessed = 0; } });
       act.statistics.addCounter({ name: 'lines.processed', read: () => act.linesProcessed, reset: () => { act.linesProcessed = 0; } });
@@ -533,6 +535,7 @@ class ImfileMonitor {
         this.host.files.remove(toDelete);
       }
     }
+    act.limiter?.close();
     act.handle?.close();
     if (act.watched) this.watchCount--;
   }
@@ -763,6 +766,7 @@ class ImfileMonitor {
     };
     this.context.submitter.submit({
       raw, inputName: MODULE_NAME, fromHost: null, fromHostIp: '127.0.0.1', fromHostPort: null, ruleset, localOrigin: true, flowControl: 'full',
+      limiter: act.limiter,
       ...(settings.addMetadata ? { cee: { metadata } } : {}),
       ...(settings.needParse
         ? {}

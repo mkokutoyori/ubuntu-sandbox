@@ -30,6 +30,7 @@ import { IpsecTunnelTable, type Phase1Tunnel, type TunnelStatus } from '../vpn/I
 import { CertificateStore } from '../vpn/CertificateStore';
 import { PkiPeerStore } from '../vpn/PkiPeers';
 import { OcspPolicyStore } from '../vpn/OcspPolicy';
+import { CrlPolicyStore } from '../vpn/CrlPolicy';
 import { IpsecConcentratorStore } from '../vpn/IpsecConcentratorStore';
 import { seedFactoryCertificates } from '../vpn/FactoryCertificates';
 import { NetworkOsCredentialStore } from '../../router/aaa/NetworkOsCredentialStore';
@@ -81,6 +82,7 @@ export interface VdomContext {
   readonly certificates: CertificateStore;
   readonly pkiPeers: PkiPeerStore;
   readonly ocsp: OcspPolicyStore;
+  readonly crls: CrlPolicyStore;
   readonly ipsecConcentrators: IpsecConcentratorStore;
   readonly settings: VdomSettings;
 }
@@ -324,6 +326,7 @@ export class VdomRegistry {
       certificates: buildCertificateStore(this.deps.now()),
       pkiPeers: new PkiPeerStore(),
       ocsp: new OcspPolicyStore(),
+      crls: new CrlPolicyStore(),
       ipsecConcentrators: new IpsecConcentratorStore(),
       users: new UserDirectory({
         credentials: new NetworkOsCredentialStore({

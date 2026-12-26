@@ -1,0 +1,147 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Grant succeeded.
+
+create materialized view zown.mv1 as select * from zown.t1
+                                                        *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+
+Grant succeeded.
+
+
+Materialized view created.
+
+
+User dropped.
+
+create table zlong (a number, select number)
+                              *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+create table zlong (level number)
+                    *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+create table zlong (varchar2 number)
+                    *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+
+Table created.
+
+select varchar2 from dual
+       *
+ERROR at line 1:
+ORA-00936: missing expression
+
+
+create user select identified by x
+            *
+ERROR at line 1:
+ORA-01935: missing user or role name
+
+
+create role select
+            *
+ERROR at line 1:
+ORA-01937: missing or invalid role name
+
+
+alter user select identified by x
+           *
+ERROR at line 1:
+ORA-01935: missing user or role name
+
+
+drop user level
+          *
+ERROR at line 1:
+ORA-01935: missing user or role name
+
+
+create tablespace select datafile '/tmp/x.dbf' size 5m
+                  *
+ERROR at line 1:
+ORA-02216: tablespace name expected
+
+
+create directory select as '/tmp'
+                 *
+ERROR at line 1:
+ORA-22929: invalid or missing directory name
+
+
+create or replace procedure select is begin null; end;
+                            *
+ERROR at line 1:
+ORA-04050: invalid or missing procedure, function, or package name
+
+
+create trigger select before insert on zlong begin null; end;
+               *
+ERROR at line 1:
+ORA-04070: invalid trigger name
+
+
+insert into select values (1)
+            *
+ERROR at line 1:
+ORA-00903: invalid table name
+
+
+update select set a=1
+       *
+ERROR at line 1:
+ORA-00903: invalid table name
+
+
+delete from level
+            *
+ERROR at line 1:
+ORA-00903: invalid table name
+
+
+rename dual to select
+               *
+ERROR at line 1:
+ORA-00903: invalid table name
+
+
+grant select on select to public
+                *
+ERROR at line 1:
+ORA-00903: invalid table name
+
+
+
+Table dropped.
+
+create synonym public.zs for dual
+               *
+ERROR at line 1:
+ORA-00995: missing or invalid synonym identifier
+
+
+drop synonym public.zs
+             *
+ERROR at line 1:
+ORA-00995: missing or invalid synonym identifier
+
+

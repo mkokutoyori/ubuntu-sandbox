@@ -172,6 +172,15 @@ export const ipsecCommand: LinuxCommand = {
         if (verb === 'rereadcacerts' || verb === 'rereadall') charon.rereadCaCerts();
         return answer(result('', 0));
       }
+      case 'listcerts':
+      case 'listcacerts':
+      case 'leases': {
+        const charon = ctx.charon;
+        if (charon === undefined || !charon.running) return answer(result('', LSB_RC_NOT_RUNNING));
+        if (!isRoot(ctx)) return answer(strokeRefused());
+        if (verb === 'leases') return answer(result(charon.leases(args[0], args[1]), 0));
+        return answer(result(charon.listCertificates(verb === 'listcerts' ? 'end-entity' : 'ca'), 0));
+      }
       case 'update': return answer(signalStarter(ctx, 'Updating'));
       case 'up':
       case 'down':

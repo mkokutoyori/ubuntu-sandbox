@@ -1,7 +1,7 @@
 import { WIN32_MESSAGES } from './Win32Messages';
 
 export const RAS_MESSAGES: ReadonlyMap<number, string> = new Map([
-  [623, 'Cannot find the specified phone book entry.'],
+  [623, 'The system could not find the phone book entry for this connection.'],
   [691, 'Access denied because the user name, password, or both is not valid on the domain.'],
   [809, 'The network connection between your computer and the VPN server could not be established because the remote server is not responding. This could be because one of the network devices (for example, firewalls, NAT, routers) between your computer and the remote server is not configured to allow VPN connections.'],
   [817, 'Cannot delete a connection while it is connected.'],

@@ -17,6 +17,12 @@ function nextMacrotask(): Promise<void> {
   });
 }
 
+const LOCK_RETRY_MS = 50;
+
+export function pauseBeforeRetry(): Promise<void> {
+  return new Promise<void>((resolve) => { globalThis.setTimeout(resolve, LOCK_RETRY_MS); });
+}
+
 export async function yieldToEventLoop(): Promise<void> {
   await nextMacrotask();
   sliceStartedMs = performance.now();

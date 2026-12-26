@@ -764,7 +764,7 @@ describe('un redémarrage emporte le tampon, comme la mémoire vive', () => {
     const apres = lignes(await r.executeCommand('show logging'));
     // Les remontées d'interface sont en sévérité 3 et 5 : sous
     // `critical` (2), aucune ne passe la fenêtre du redémarrage.
-    expect(apres.some(l => l.includes('LINEPROTO'))).toBe(false);
+    expect(apres.some(l => l.includes('%LINK-'))).toBe(false);
   });
 
   it('`message-limit` borne leur NOMBRE', async () => {
@@ -785,7 +785,7 @@ describe('un redémarrage emporte le tampon, comme la mémoire vive', () => {
     await r.executeCommand('reload');
     await r.executeCommand('enable');
     const apres = lignes(await r.executeCommand('show logging'));
-    expect(apres.some(l => l.includes('LINEPROTO'))).toBe(true);
+    expect(apres.some(l => l.includes('%LINK-'))).toBe(true);
   });
 });
 

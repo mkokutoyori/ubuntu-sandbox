@@ -1,0 +1,98 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+View created.
+
+
+Procedure created.
+
+
+Warning: Function created with compilation errors.
+
+
+View created.
+
+
+Table dropped.
+
+
+Table created.
+
+
+N				 OBJECT_TYPE		 STATUS
+-------------------------------- ----------------------- -------
+F1				 FUNCTION		 INVALID
+P1				 PROCEDURE		 INVALID
+T1				 TABLE			 VALID
+V1				 VIEW			 INVALID
+
+
+PL/SQL procedure successfully completed.
+
+
+N				 OBJECT_TYPE		 STATUS
+-------------------------------- ----------------------- -------
+F1				 FUNCTION		 INVALID
+P1				 PROCEDURE		 VALID
+T1				 TABLE			 VALID
+V1				 VIEW			 VALID
+
+
+Table dropped.
+
+
+PL/SQL procedure successfully completed.
+
+
+N				 OBJECT_TYPE		 STATUS
+-------------------------------- ----------------------- -------
+F1				 FUNCTION		 INVALID
+P1				 PROCEDURE		 INVALID
+V1				 VIEW			 INVALID
+
+
+Table created.
+
+
+PL/SQL procedure successfully completed.
+
+
+N				 OBJECT_TYPE		 STATUS
+-------------------------------- ----------------------- -------
+F1				 FUNCTION		 INVALID
+P1				 PROCEDURE		 VALID
+T1				 TABLE			 VALID
+V1				 VIEW			 VALID
+
+BEGIN dbms_utility.compile_schema('SYSTEM'); END;
+
+*
+ERROR at line 1:
+ORA-20000:
+ORA-06512: at "SYS.DBMS_UTILITY", line 427
+ORA-06512: at "SYS.DBMS_UTILITY", line 427
+ORA-24237: object id argument passed to DBMS_UTILITY.INVALIDATE is not legal
+ORA-06512: at "SYS.DBMS_UTILITY", line 1456
+ORA-06512: at "SYS.DBMS_UTILITY", line 422
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+View dropped.
+
+
+User dropped.
+

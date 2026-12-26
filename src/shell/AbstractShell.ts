@@ -21,6 +21,7 @@
  * `classifyKey`.
  */
 
+import { oracleWantedBy } from '@/adapters/oracle/OraclePlatform';
 import type { Equipment } from '@/network';
 import type {
   IShell, ShellConnection, ShellKeyEvent, ShellLineResult, ShellSpecialAction,
@@ -186,6 +187,9 @@ export abstract class AbstractShell implements IShell {
     if (!continuing && this.clearWords.has(lower)) {
       return { output: [], clearScreen: true };
     }
+
+    const oracle = oracleWantedBy(trimmed);
+    if (oracle !== null) await oracle;
 
     const result = await this.dispatch(this.passesTypedLines ? line.replace(/\r?\n$/, '') : trimmed);
     // Normalise the readonly contract — never mutate the caller's array.

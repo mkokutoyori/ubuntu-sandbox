@@ -48,6 +48,7 @@ describe('Scénario 4 — extinction du routeur RTR-MANDENG-01', () => {
     await rtr.executeCommand('ip address 192.168.20.254 255.255.255.0');
     await rtr.executeCommand('no shutdown');
     await rtr.executeCommand('end');
+    await rtr.executeCommand('write memory');
 
     pc1 = new LinuxPC('linux-pc', 'pc-linux-1', 0, 0);
     pc2 = new LinuxPC('linux-pc', 'pc-linux-2', 0, 0);

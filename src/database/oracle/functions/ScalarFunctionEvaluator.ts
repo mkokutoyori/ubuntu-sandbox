@@ -9,22 +9,25 @@
  */
 
 
-import { MAX_FRACTIONAL_PRECISION, withFractionalPrecision } from '../time/OracleTimeZone';
+import { moduloOf, remainderOf } from './exactDivision';
+import { backtraceLine } from '../plsql/PlsqlException';
+import { isReservedSysPackage } from '../naming/SysPackages';
+import { MAX_FRACTIONAL_PRECISION, parseNamedTimeZone, withFractionalPrecision } from '../time/OracleTimeZone';
 import { dateTimeKindOf, DateTimeValue, isFullCellText } from '../plsql/DateTimeValue';
 import { extractIntervalField } from './intervalValue';
-import { transactionXid } from '../views/v_transaction';
+import { transactionXid } from '../storage/UndoSegments';
 import { checkFunctionArity, firstExtraArgument } from './functionArity';
 import type { TimeZone } from '@/network/core/time/TimeZone';
 
 import type { FunctionCallExpr, Expression } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
 import { PlsqlException } from '../plsql/PlsqlException';
-import { invalidNumber, oracleFailure } from '../OracleFailure';
+import { invalidNumber, oracleFailure, oracleFailureAt } from '../OracleFailure';
 import type { CellValue, StorageRow, ColumnMeta as StorageColMeta } from '../../engine/storage/BaseStorage';
 import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 // Date parsing/formatting lives in one place — dateSupport — so the SQL
 // scalar evaluator and the PL/SQL interpreter cannot drift apart.
-import { coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, instantMsOf, parseDateText, parseTimestampText, wallTimestampOf, zoneTextOf } from './dateSupport';
+import { DEFAULT_TIMESTAMP_FORMAT, coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, instantMsOf, parseDateText, parseTimestampText, parseZonedTimestampText, wallTimestampOf, zoneTextOf } from './dateSupport';
 import { withFractionDigits, renderDateFormat, tokenizeDateInputFormat } from './dateFormatModel';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { RawValue, rawCell } from './RawValue';
@@ -57,10 +60,10 @@ export interface ScalarFunctionHost {
   objectVisible(qualifier: string | null, name: string): boolean;
   getContext(): ExecutionContext;
   serverZone(): TimeZone | null;
-  clockText(): { sysdate: string; systimestamp: string; currentTimestamp: string; localTimestamp: string };
+  clockText(): { sysdate: string; systimestamp: string; currentTimestamp: string; localTimestamp: string; sessionTimeZone: string };
   /** Optional SQL→PL/SQL bridge for stored functions (SELECT pkg.fn(…)). */
   callStoredFunction?(qualifiedName: string, args: CellValue[], argNames?: (string | null)[]): { handled: boolean; value: CellValue };
-  constructType?(qualifiedName: string, args: CellValue[]): CellValue | undefined;
+  constructType?(qualifiedName: string, args: CellValue[], call?: FunctionCallExpr): CellValue | undefined;
   /** Read a BFILE's host content (directory + filename); null when the file is absent. */
   readBfile?(directory: string, filename: string): string | null;
   currentScn(): number;
@@ -71,9 +74,12 @@ export interface ScalarFunctionHost {
   userId?(username: string): number | null;
   applicationContextValue?(namespace: string, attribute: string): string | null;
   sysGuid(): CellValue;
+  callOut?(): import('../network/UtlNetworkEngine').UtlNetworkEngine | undefined;
 }
 
-const PACKAGES_WITHOUT_PUBLIC_EXECUTE: ReadonlySet<string> = new Set(['DBMS_CRYPTO', 'DBMS_LOCK', 'DBMS_FLASHBACK']);
+const PUBLIC_PACKAGES_CHECKED_FOR_EXECUTE: ReadonlySet<string> = new Set(['UTL_HTTP', 'UTL_INADDR']);
+
+const checkedForExecute = (packageName: string): boolean => PUBLIC_PACKAGES_CHECKED_FOR_EXECUTE.has(packageName) || isReservedSysPackage(packageName);
 
 function parseBfileLocator(v: CellValue): { dir: string; file: string } | null {
   if (typeof v !== 'string' || !v.startsWith('BFILE:')) return null;
@@ -113,6 +119,8 @@ export const CONVERSION_ERROR_CODES: ReadonlySet<number> = new Set([1722, 1830, 
 const USERENV_ACCOUNT_IDS: Record<string, string> = { SESSION_USERID: 'SESSION_USER', CURRENT_USERID: 'CURRENT_USER', CURRENT_SCHEMAID: 'CURRENT_SCHEMA', PROXY_USERID: 'PROXY_USER' };
 
 const DATE_AS_TEXT_FUNCTIONS: ReadonlySet<string> = new Set(['LENGTH', 'LENGTHB', 'SUBSTR', 'UPPER', 'LOWER', 'INITCAP', 'LPAD', 'RPAD', 'CONCAT', 'INSTR', 'LTRIM', 'RTRIM', 'TRIM', 'REPLACE', 'TRANSLATE', 'ASCII']);
+
+const withinPublicFunction = (name: string, template: string): Error => oracleFailure([template, backtraceLine(`SYS.${name}`, 1)].join('\n'));
 
 export class ScalarFunctionEvaluator {
   constructor(private readonly host: ScalarFunctionHost) {}
@@ -203,7 +211,7 @@ export class ScalarFunctionEvaluator {
     // A qualified name (PKG.FN) only matches built-in package members; plain
     // scalar builtins must not shadow it (SELECT NO_PKG.UPPER(...) is 904).
     const qualifier = expr.schema?.toUpperCase();
-    if (qualifier !== undefined && PACKAGES_WITHOUT_PUBLIC_EXECUTE.has(qualifier) && this.host.packageExecutable?.(qualifier) === false) return this.resolveNonBuiltin(`${qualifier}.${name}`, args, expr, columns);
+    if (qualifier !== undefined && checkedForExecute(qualifier) && this.host.packageExecutable?.(qualifier) === false) return this.resolveNonBuiltin(`${qualifier}.${name}`, args, expr, columns);
     const registered = qualifier === 'DBMS_LOB' && ['SUBSTR', 'INSTR', 'COMPARE'].includes(name) ? this.registry.resolve(name, qualifier) : undefined;
     if (registered !== undefined) return registered(args, this.functionContext());
     if (qualifier && !BUILTIN_PACKAGES.has(qualifier)) {
@@ -278,12 +286,25 @@ export class ScalarFunctionEvaluator {
       case 'TO_TIMESTAMP': {
         if (args[0] == null || args[0] === '') return null;
         const text = String(args[0]);
-        return this.atArgument(expr, 0, () => parseTimestampText(text, args[1] != null ? String(args[1]) : undefined));
+        const session = this.host.getContext().session as { nlsTimestampFormat?: string } | undefined;
+        return this.atArgument(expr, 0, () => parseTimestampText(text, args[1] != null ? String(args[1]) : session?.nlsTimestampFormat ?? DEFAULT_TIMESTAMP_FORMAT));
+      }
+      case 'TO_TIMESTAMP_TZ': {
+        if (args.length === 0) throw oracleFailure(ORACLE_ERRORS.ORA_00938);
+        if (args[0] == null || args[0] === '') return null;
+        const text = String(args[0]);
+        return this.atArgument(expr, 0, () => {
+          const session = this.host.getContext().session as { nlsTimestampTzFormat?: string } | undefined;
+          const { wall, zone } = parseZonedTimestampText(text, args[1] != null ? String(args[1]) : session?.nlsTimestampTzFormat ?? `${DEFAULT_TIMESTAMP_FORMAT} TZR`);
+          return attachTimeZone(wall, zone === '' ? this.host.clockText().sessionTimeZone : zone);
+        });
       }
       case 'FROM_TZ': {
         if (args[0] == null || args[1] == null) return null;
+        const zone = String(args[1]);
+        this.atArgument(expr, 1, () => parseNamedTimeZone(zone));
         const wall = this.wallDate(args[0]);
-        return wall ? attachTimeZone(`${formatDate(wall)}${/\.\d+/.exec(String(args[0]))?.[0] ?? ''}`, String(args[1])) : null;
+        return wall ? attachTimeZone(`${formatDate(wall)}${/\.\d+/.exec(String(args[0]))?.[0] ?? ''}`, zone) : null;
       }
       case 'SYS_EXTRACT_UTC': {
         if (args[0] == null) return null;
@@ -294,17 +315,14 @@ export class ScalarFunctionEvaluator {
         const base = this.wallDate(args[0]);
         return base ? formatDate(newTime(base, String(args[1]), String(args[2]))) : null;
       }
-      // Oracle: MOD(n, 0) returns n (not NaN); REMAINDER(n, 0) is NULL.
       case 'MOD': {
         if (args[0] == null || args[1] == null) return null;
-        const divisor = Number(args[1]);
-        return divisor === 0 ? Number(args[0]) : Number(args[0]) % divisor;
+        return moduloOf(Number(args[0]), Number(args[1]));
       }
       case 'REMAINDER': {
         if (args[0] == null || args[1] == null) return null;
-        const n = Number(args[0]);
-        const divisor = Number(args[1]);
-        return divisor === 0 ? null : n - Math.round(n / divisor) * divisor;
+        if (Number(args[1]) === 0 && expr.args.some(argument => binaryFloatingTypeOf(this.host.expressionType(argument, columns)) !== null)) return NaN;
+        return this.atFunction(expr, () => remainderOf(Number(args[0]), Number(args[1])));
       }
       case 'SIGN': return args[0] != null ? Math.sign(Number(args[0])) : null;
       // Oracle: GREATEST/LEAST return NULL when ANY argument is NULL.
@@ -341,16 +359,16 @@ export class ScalarFunctionEvaluator {
       case 'CURRENT_TIMESTAMP': return this.clockAtPrecision(expr, this.host.clockText().currentTimestamp, args[0]);
       case 'LOCALTIMESTAMP': return this.clockAtPrecision(expr, this.host.clockText().localTimestamp, args[0]);
       case 'TIMESTAMP_TO_SCN': {
-        if (args[0] == null) return null;
+        if (args[0] == null) throw oracleFailure(ORACLE_ERRORS.ORA_01405);
         const instant = instantMsOf(args[0], this.host.serverZone());
         const scn = instant === null ? null : this.host.scnAt?.(instant) ?? null;
-        if (scn === null) throw oracleFailure(ORACLE_ERRORS.ORA_08180);
+        if (scn === null) throw withinPublicFunction('TIMESTAMP_TO_SCN', ORACLE_ERRORS.ORA_08180);
         return scn;
       }
       case 'SCN_TO_TIMESTAMP': {
-        if (args[0] == null) return null;
+        if (args[0] == null) throw oracleFailure(ORACLE_ERRORS.ORA_01405);
         const instant = this.host.timeOfScn?.(Number(args[0])) ?? null;
-        if (instant === null) throw oracleFailure(ORACLE_ERRORS.ORA_08181);
+        if (instant === null) throw withinPublicFunction('SCN_TO_TIMESTAMP', ORACLE_ERRORS.ORA_08181);
         return wallTimestampOf(instant, this.host.serverZone());
       }
       case 'TO_CHAR': {
@@ -470,18 +488,6 @@ export class ScalarFunctionEvaluator {
           return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
         }
         return null;
-      }
-
-      // DBMS_LOCK.SLEEP (as function call — returns immediately in simulator)
-      case 'SLEEP': {
-        if (expr.schema?.toUpperCase() === 'DBMS_LOCK') return null;
-        return null;
-      }
-
-      case 'GET_PREFS': {
-        const preference = expr.schema?.toUpperCase() === 'DBMS_STATS' ? this.registry.resolve('GET_PREFS', 'DBMS_STATS') : undefined;
-        if (preference === undefined) return null;
-        return preference(args, this.functionContext());
       }
 
       case 'LOCAL_TRANSACTION_ID': {
@@ -607,6 +613,7 @@ export class ScalarFunctionEvaluator {
       schemaExists: name => this.host.schemaExists(name),
       objectVisible: (qualifier, name) => this.host.objectVisible(qualifier, name),
       sysGuid: () => this.host.sysGuid(),
+      callOut: () => this.host.callOut?.(),
     };
   }
 
@@ -621,10 +628,12 @@ export class ScalarFunctionEvaluator {
   }
 
   private resolveNonBuiltin(fullName: string, args: CellValue[], call?: FunctionCallExpr, columns: StorageColMeta[] = []): CellValue {
-    const constructed = this.host.constructType?.(fullName, args);
-    if (constructed !== undefined) return constructed;
     const given = call === undefined ? args : args.map((value, index) => this.typedMoment(value, call.args[index], columns));
+    const constructed = this.host.constructType?.(fullName, given, call);
+    if (constructed !== undefined) return constructed;
     let bridged: ReturnType<NonNullable<typeof this.host.callStoredFunction>> | undefined;
+    const named = call?.argNames?.findIndex(name => name !== null) ?? -1;
+    if (named >= 0 && call!.argNames!.slice(named).includes(null)) throw oracleFailureAt(call!.position.offset, ORACLE_ERRORS.ORA_06553_POSITIONAL);
     try {
       bridged = this.host.callStoredFunction?.(fullName, given, call?.argNames);
     } catch (failure) {

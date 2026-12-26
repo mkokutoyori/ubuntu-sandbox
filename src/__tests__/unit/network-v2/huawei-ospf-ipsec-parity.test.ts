@@ -398,8 +398,8 @@ describe('IPSec Batch 2: Security Policy & Additional Commands', () => {
 
   it('should reset ipsec sa with peer filter', async () => {
     const r = new HuaweiRouter('R1');
-    const result = await r.executeCommand('reset ipsec sa');
-    expect(result).toContain('Info');
+    expect(await r.executeCommand('reset ipsec sa')).toBe('');
+    expect(await r.executeCommand('reset ipsec sa remote 203.0.113.2')).toBe('');
   });
 
   it('should support debugging ike/ipsec', async () => {

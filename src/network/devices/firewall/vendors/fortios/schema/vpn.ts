@@ -10,6 +10,7 @@ import { passwordPolicyRefusal } from './passwordPolicy';
 import * as rejections from './rejections';
 import { emptyPresharedKey, shortPresharedKey } from './rejections';
 import type { PeerType } from '../../../vpn/IpsecTunnelTable';
+import type { CrlVerificationAction } from '../../../vpn/CrlPolicy';
 
 const POLICY_BASED_HINT = 'policy-based IPsec (`config vpn ipsec phase1`, '
   + 'without `-interface`) is the legacy mode: the tunnel is not an interface, '
@@ -568,6 +569,36 @@ const RESIGNING_KEYS: readonly (readonly [string, string])[] = [
   ['ed25519', '253 bit EdDSA'], ['ed448', '456 bit EdDSA'],
 ];
 
+const crlVerificationChoice = (name: string, when: string, ignored: string, revoked: string): FortiAttributeSpec =>
+  choice(name, `CRL verification option when ${when} (default = ignore).`, [
+    { keyword: 'ignore', description: ignored }, { keyword: 'revoke', description: revoked },
+  ], 'ignore');
+
+const crlAction = (object: FortiObjectView, name: string): CrlVerificationAction =>
+  (object.effective(name)[0] === 'revoke' ? 'revoke' : 'ignore');
+
+const CRL_VERIFICATION: FortiTableSpec = {
+  path: ['crl-verification'],
+  kind: 'object',
+  scope: 'vdom',
+  accessGroup: 'vpngrp',
+  renderOrder: 117.21,
+  help: 'CRL verification options.',
+  attributes: [
+    crlVerificationChoice('expiry', 'CRL is expired',
+      'Certificate status will be verified even if CRL is expired.', 'Certificate will be revoked if CRL is expired.'),
+    crlVerificationChoice('leaf-crl-absence', 'leaf CRL is absent',
+      'CRL verification against leaf certificate is ignored if CRL is absent.', 'Certificate will be revoked if CRL of leaf certificate is absent.'),
+    crlVerificationChoice('chain-crl-absence', 'CRL of any certificate in chain is absent',
+      'CRL verification is ignored if CRL of any certificate in chain is absent.', 'Certificate will be revoked if CRL of any certificate in chain is absent.'),
+  ],
+  onCommit(object, context) {
+    context.device.applyCrlVerification({
+      expiry: crlAction(object, 'expiry'), leafAbsence: crlAction(object, 'leaf-crl-absence'), chainAbsence: crlAction(object, 'chain-crl-absence'),
+    });
+  },
+};
+
 export const VPN_CERTIFICATE_SETTING: FortiTableSpec = {
   path: ['vpn', 'certificate', 'setting'],
   kind: 'object',
@@ -611,6 +642,7 @@ export const VPN_CERTIFICATE_SETTING: FortiTableSpec = {
       strict: object.effective('strict-ocsp-check')[0] === 'enable',
     });
   },
+  children: [CRL_VERIFICATION],
 };
 
 export const VPN_SSL_WEB_REALM: FortiTableSpec = {

@@ -91,7 +91,7 @@ describe('systemd UnitOrdering — topological sort (After/Before)', () => {
     expect(['a', 'b', 'c'].some((u) => cycle!.includes(u))).toBe(true);
   });
 
-  it('orders independent units deterministically by name', () => {
+  it('keeps the order its caller gives to independent units', () => {
     writeUnit(vfs, 'zeta', ['[Unit]', '[Service]', 'ExecStart=/x'].join('\n'));
     writeUnit(vfs, 'alpha', ['[Unit]', '[Service]', 'ExecStart=/x'].join('\n'));
     sm.daemonReload();
@@ -99,6 +99,6 @@ describe('systemd UnitOrdering — topological sort (After/Before)', () => {
 
     const { order } = orderUnits(['zeta', 'alpha'], graph);
 
-    expect(order).toEqual(['alpha', 'zeta']);
+    expect(order).toEqual(['zeta', 'alpha']);
   });
 });

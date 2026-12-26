@@ -47,7 +47,6 @@ import type { RemoteEditorTransport } from '@/terminal/editors/RemoteEditorContr
 import { createRemoteEditorController } from '@/terminal/editors/RemoteEditorController';
 import { parseEditorLaunch, type NanoLaunch } from '@/network/devices/linux/editors/editorLaunch';
 import { matchFullScreenProgram } from '@/network/devices/linux/editors/FullScreenPrograms';
-import { installDefaultEditors } from '@/network/devices/linux/editors/registerEditors';
 import { completedWordStart, describeLineEdit, opensCompletion, rewritesLine } from '@/terminal/completion/popupTyping';
 
 // ─── Constants ────────────────────────────────────────────────────
@@ -666,7 +665,6 @@ export abstract class TerminalSession {
       editorTransport?: () => RemoteEditorTransport;
     } | null;
     if (!sub?.openRemoteEditor || !sub.editorTransport) return false;
-    installDefaultEditors();
     if (matchFullScreenProgram(line) === null) return false;
 
     void sub.openRemoteEditor(line).then((view) => {

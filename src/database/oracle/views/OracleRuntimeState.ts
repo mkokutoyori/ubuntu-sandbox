@@ -1,3 +1,4 @@
+import type { CursorBind } from '../cursor/CursorBinds';
 import type { OracleBlockCorruptionType } from '../events';
 import { hostNowMs } from '../time/OracleHostClock';
 import type { BackupDatafileRecord, RmanOutputLine, RmanStatusKey, RmanStatusRow } from '../events';
@@ -70,6 +71,11 @@ export interface RuntimeSqlRecord {
   rowsProcessed: number;
   firstLoadTime: number;
   lastLoadTime: number;
+  loads: number;
+  invalidations: number;
+  invalidated: boolean;
+  binds: readonly CursorBind[];
+  bindsCapturedAt: number;
 }
 
 export interface RuntimeTransactionRecord {
@@ -261,6 +267,7 @@ export class OracleRuntimeState {
 
   planProvider: ((sqlText: string, parsingSchema: string) => RuntimePlanLine[] | null) | null = null;
   readonly transactions = new Map<number, RuntimeTransactionRecord>();
+  readonly undoReleasedAt = new Map<number, number>();
   readonly locks: RuntimeLockRecord[] = [];
   readonly archivedLogs: RuntimeArchivedLogRecord[] = [];
   readonly shippedLogs: RuntimeShippedLogRecord[] = [];

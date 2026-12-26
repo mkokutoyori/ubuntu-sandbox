@@ -136,7 +136,7 @@ describe('Batch 4: display current-configuration completeness', () => {
     await r.executeCommand('quit');
     const cfg = await r.executeCommand('display current-configuration');
     expect(cfg).toContain('ike proposal 10');
-    expect(cfg).toContain('encryption-algorithm aes-cbc-128');
+    expect(cfg).toContain(' encryption-algorithm aes-128');
   });
 
   it('should include IPSec proposal section in current-config when configured', async () => {

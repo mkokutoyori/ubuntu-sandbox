@@ -26,6 +26,11 @@ export const WINDOWS_CULTURES: readonly WindowsCulture[] = [
   { name: 'zh-CN', lcid: 2052, displayName: 'Chinese (Simplified, PRC)', shortDate: 'yyyy/M/d', timeFormat: 'H:mm:ss', countryCode: 86, countryName: "People's Republic of China", languageAbbreviation: 'CHS' },
 ];
 
+export function cultureRecordedIn(values: Readonly<Record<string, unknown>> | null | undefined): WindowsCulture {
+  const name = values?.LocaleName;
+  return (typeof name === 'string' ? findCulture(name) : undefined) ?? WINDOWS_CULTURES[0];
+}
+
 export function findCulture(name: string): WindowsCulture | undefined {
   const lower = name.toLowerCase();
   return WINDOWS_CULTURES.find((culture) => culture.name.toLowerCase() === lower);

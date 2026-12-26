@@ -2,7 +2,9 @@ import type { OracleDatabase } from '../OracleDatabase';
 import type { OracleExecutor } from '../OracleExecutor';
 import type { RelationCatalog } from './ErrorPosition';
 
-export interface DescribedColumn { name: string; nullable: boolean; type: string; precision?: number; scale?: number; charSemantics?: boolean }
+export interface DescribedColumn { name: string; nullable: boolean; type: string; precision?: number; scale?: number; charSemantics?: boolean; encrypted?: boolean }
+
+const typeSeenFrom = (schema: string, name: string): string => (name.startsWith(`${schema}.`) ? name.slice(schema.length + 1) : name);
 
 export function relationColumns(db: OracleDatabase, executor: OracleExecutor | null, schema: string, name: string): DescribedColumn[] | null {
   const tableMeta = db.storage.getTableMeta(schema, name);
@@ -10,10 +12,11 @@ export function relationColumns(db: OracleDatabase, executor: OracleExecutor | n
     return tableMeta.columns.filter(c => !c.invisible).map(c => ({
       name: c.name,
       nullable: c.dataType.nullable !== false,
-      type: c.dataType.name,
+      type: c.dataType.name.toUpperCase() === 'XMLTYPE' ? 'XMLTYPE STORAGE BINARY' : typeSeenFrom(executor?.getContext().currentSchema ?? schema, c.dataType.name),
       precision: c.dataType.precision,
       scale: c.dataType.scale,
       charSemantics: c.dataType.charSemantics,
+      ...(c.encryption === undefined ? {} : { encrypted: true }),
     }));
   }
   if (!db.storage.getViewMeta(schema, name) || executor === null) return null;
@@ -23,7 +26,7 @@ export function relationColumns(db: OracleDatabase, executor: OracleExecutor | n
       return rs.columns.map(c => ({
         name: c.name,
         nullable: c.dataType?.nullable !== false,
-        type: c.dataType?.name ?? 'VARCHAR2',
+        type: typeSeenFrom(executor.getContext().currentSchema, c.dataType?.name ?? 'VARCHAR2'),
         precision: c.dataType?.precision,
         scale: c.dataType?.scale,
         charSemantics: c.dataType?.charSemantics,

@@ -1,0 +1,112 @@
+create table zr (a number default nvl(zork, 1))
+                                      *
+ERROR at line 1:
+ORA-00904: "ZORK": invalid identifier
+
+
+create table zr (a number default (zork(1)))
+                                   *
+ERROR at line 1:
+ORA-04044: procedure, function, package, or type is not allowed here
+
+
+create table zr (a number default upper(zork('a')))
+                                        *
+ERROR at line 1:
+ORA-04044: procedure, function, package, or type is not allowed here
+
+
+
+Table created.
+
+alter table zq modify b default zork
+                      *
+ERROR at line 1:
+ORA-02262: ORA-904 occurs while type-checking column default value expression
+
+
+alter table zq modify b default 'a'
+                                *
+ERROR at line 1:
+ORA-01722: invalid number
+
+
+alter table zq modify b default to_date('a')
+                      *
+ERROR at line 1:
+ORA-02262: ORA-932 occurs while type-checking column default value expression
+
+
+alter table zq modify b default 1 + zork(1)
+                      *
+ERROR at line 1:
+ORA-02262: ORA-904 occurs while type-checking column default value expression
+
+
+alter table zq modify b date default 5
+                      *
+ERROR at line 1:
+ORA-02262: ORA-932 occurs while type-checking column default value expression
+
+
+alter table zq modify b number default 'x'
+                                       *
+ERROR at line 1:
+ORA-01722: invalid number
+
+
+alter table zq add c number default 'x'
+                                    *
+ERROR at line 1:
+ORA-01722: invalid number
+
+
+alter table zq add d date default 5
+                                  *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected DATE got NUMBER
+
+
+create table zs (d date default 5)
+                                *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected DATE got NUMBER
+
+
+create table zs (d number default sysdate)
+                                  *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+
+
+create table zs (d number default rownum)
+                                  *
+ERROR at line 1:
+ORA-00976: Specified pseudocolumn or operator not allowed here.
+
+
+create table zs (d number default (select 1 from dual))
+                                  *
+ERROR at line 1:
+ORA-22818: subquery expressions not allowed here
+
+
+ Name											   Null?    Type
+ ----------------------------------------------------------------------------------------- -------- ------------------------------------------------------------
+ B												    NUMBER
+
+
+Table dropped.
+
+drop table zr purge
+           *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+drop table zs purge
+           *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+

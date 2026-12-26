@@ -19,13 +19,14 @@
  * just when a neighbor goes up or down » ; forme `no log-adjacency-changes
  * [detail]`. Les exemples de configuration de la meme reference montrent
  * ` log-adjacency-changes` sous `router ospf`. Le LIBELLE de la ligne
- * %OSPF-5-ADJCHG n'est attesté par aucun document du depot : il est laisse
- * tel quel (voir TODO.md).
+ * %OSPF-5-ADJCHG (etats en majuscules, `Loading Done`, `Neighbor Down: …`)
+ * vient des journaux reproduits sur community.cisco.com et de la note
+ * technique Cisco « OSPF neighbor down ».
  *
  * Discrimination, mesuree sur le commit de base avec ce fichier copie :
  * 6 des 11 cas tombent. Passent des deux cotes cinq cas, nommes : les trois
- * TEMOINS (une seule ligne `to Full` par defaut, aucune transition
- * intermediaire par defaut, `from Full to Down` par defaut) et deux cas qui
+ * TEMOINS (une seule ligne `to FULL` par defaut, aucune transition
+ * intermediaire par defaut, `from FULL to DOWN` par defaut) et deux cas qui
  * ne discriminent que par ceux qui les entourent — `no … detail` revient a
  * Full / Down (sur la base `detail` n'a jamais rien change) et
  * `log-adjacency-changes` rallume (sur la base le syslog n'a jamais ete
@@ -73,24 +74,24 @@ const adjacencyLines = async (router: CiscoRouter) =>
 const ospfBlock = (router: CiscoRouter) => router.executeCommand('show running-config | section router ospf');
 
 describe('par defaut : seulement entrer dans Full ou en sortir', () => {
-  it('WITNESS: une ligne `to Full` quand l\'adjacence monte', async () => {
+  it('WITNESS: une ligne `to FULL` quand l\'adjacence monte', async () => {
     const { r1 } = await lab([]);
     const lines = await adjacencyLines(r1);
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain('Nbr 2.2.2.2 on GigabitEthernet0/0 from Loading to Full');
+    expect(lines[0]).toContain('Nbr 2.2.2.2 on GigabitEthernet0/0 from LOADING to FULL, Loading Done');
   });
 
   it('WITNESS: aucune transition intermediaire n\'est journalisee', async () => {
     const { r1 } = await lab([]);
     const text = (await adjacencyLines(r1)).join('\n');
-    for (const state of ['Init', 'ExStart', 'Exchange', 'Loading']) expect(text).not.toContain(`to ${state}`);
+    for (const state of ['INIT', 'EXSTART', 'EXCHANGE', 'LOADING']) expect(text).not.toContain(`to ${state}`);
   });
 
-  it('WITNESS: la chute de l\'adjacence journalise `from Full to Down`', async () => {
+  it('WITNESS: la chute de l\'adjacence journalise `from FULL to DOWN`', async () => {
     const { r1, r2 } = await lab([]);
     await type(r2, ['configure terminal', 'interface GigabitEthernet0/0', 'shutdown', 'end']);
     clock.advance(60_000);
-    expect((await adjacencyLines(r1)).join('\n')).toContain('from Full to Down');
+    expect((await adjacencyLines(r1)).join('\n')).toContain('from FULL to DOWN, Neighbor Down: ');
   });
 });
 
@@ -98,14 +99,14 @@ describe('detail', () => {
   it('journalise chaque changement d\'etat, pas seulement Full', async () => {
     const { r1 } = await lab(['log-adjacency-changes detail']);
     const text = (await adjacencyLines(r1)).join('\n');
-    for (const state of ['Init', 'ExStart', 'Exchange', 'Loading', 'Full']) expect(text).toContain(`to ${state}`);
+    for (const state of ['INIT', 'EXSTART', 'EXCHANGE', 'LOADING', 'FULL']) expect(text).toContain(`to ${state}`);
   });
 
   it('no log-adjacency-changes detail revient a Full / Down seulement', async () => {
     const { r1 } = await lab(['log-adjacency-changes detail', 'no log-adjacency-changes detail']);
     const text = (await adjacencyLines(r1)).join('\n');
-    expect(text).toContain('to Full');
-    expect(text).not.toContain('to Init');
+    expect(text).toContain('to FULL');
+    expect(text).not.toContain('to INIT');
   });
 });
 

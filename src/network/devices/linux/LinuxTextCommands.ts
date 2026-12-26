@@ -189,7 +189,7 @@ General help using GNU software: <https://www.gnu.org/gethelp/>`;
 
 export function cmdGrep(
   ctx: ShellContext, args: string[], stdin?: string, variant: GrepVariant = 'grep',
-): { output: string; exitCode: number } {
+): GrepOutcome {
   const fl: GrepFlags = {
     caseInsensitive: false, countOnly: false, recursive: false, invert: false,
     lineNumbers: false, filesOnly: false, filesWithout: false, wholeWord: false,
@@ -306,15 +306,19 @@ export function cmdGrep(
 
   if (fl.recursive && files.length === 0) files.push('.');
 
-  const run: GrepRun = { fl, matchers, lineMatches, showFilename: false, out: '', printedAny: false };
+  const run: GrepRun = { fl, matchers, lineMatches, showFilename: false, out: '', errors: '', transcript: '', printedAny: false };
   let anyMatch = false;
   let errorCount = 0;
   const failWith = (message: string): void => {
     errorCount++;
-    if (!fl.suppressErrors) { run.out += `${message}\n`; }
+    if (fl.suppressErrors) return;
+    run.errors += `${message}\n`;
+    run.transcript += `${message}\n`;
   };
-  const finish = (): { output: string; exitCode: number } => ({
-    output: fl.nullData ? run.out : run.out.replace(/\n$/, ''),
+  const closed = (text: string): string => (fl.nullData ? text : text.replace(/\n$/, ''));
+  const finish = (): GrepOutcome => ({
+    output: closed(run.out),
+    ...(run.errors === '' ? {} : { stderr: run.errors.replace(/\n$/, ''), interleaved: closed(run.transcript) }),
     exitCode: anyMatch && fl.quiet ? 0 : errorCount > 0 ? 2 : anyMatch ? 0 : 1,
   });
   const listName = (name: string): string => `${grepPaint(fl.color, GREP_FILENAME, name)}${fl.nullSeparator ? '\0' : '\n'}`;
@@ -329,7 +333,7 @@ export function cmdGrep(
     if (fl.filesOnly || fl.filesWithout) {
       const has = splitInputLines(content).some(lineMatches);
       if (has) anyMatch = true;
-      if ((fl.filesOnly && has) || (fl.filesWithout && !has)) run.out += listName(fl.label);
+      if ((fl.filesOnly && has) || (fl.filesWithout && !has)) grepWrite(run, listName(fl.label));
       return finish();
     }
     if (grepStream(run, content, fl.label) > 0) anyMatch = true;
@@ -362,7 +366,7 @@ export function cmdGrep(
     if (fl.filesOnly || fl.filesWithout) {
       const has = splitInputLines(content).some(lineMatches);
       if (has) anyMatch = true;
-      if ((fl.filesOnly && has) || (fl.filesWithout && !has)) run.out += listName(f);
+      if ((fl.filesOnly && has) || (fl.filesWithout && !has)) grepWrite(run, listName(f));
       continue;
     }
     if (grepStream(run, content, f) > 0) anyMatch = true;
@@ -448,11 +452,25 @@ interface GrepRun {
   readonly lineMatches: (line: string) => boolean;
   showFilename: boolean;
   out: string;
+  errors: string;
+  transcript: string;
   printedAny: boolean;
 }
 
+export interface GrepOutcome {
+  readonly output: string;
+  readonly exitCode: number;
+  readonly stderr?: string;
+  readonly interleaved?: string;
+}
+
+function grepWrite(run: GrepRun, text: string): void {
+  run.out += text;
+  run.transcript += text;
+}
+
 function grepEmit(run: GrepRun, record: string): void {
-  run.out += `${record}${run.fl.nullData ? '\0' : '\n'}`;
+  grepWrite(run, `${record}${run.fl.nullData ? '\0' : '\n'}`);
   run.printedAny = true;
 }
 
@@ -490,7 +508,7 @@ function grepStream(run: GrepRun, content: string, name: string): number {
   const nameText = grepPaint(fl.color, GREP_FILENAME, name);
   const separator = (mark: string): string => (fl.nullSeparator ? '\0' : grepPaint(fl.color, GREP_SEPARATOR, mark));
   if (fl.countOnly) {
-    run.out += `${run.showFilename ? `${nameText}${separator(':')}` : ''}${selected.length}\n`;
+    grepWrite(run, `${run.showFilename ? `${nameText}${separator(':')}` : ''}${selected.length}\n`);
     return selected.length;
   }
   if (binary && selected.length > 0) {

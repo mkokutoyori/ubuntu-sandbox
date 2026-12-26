@@ -1,0 +1,291 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Type created.
+
+
+Type created.
+
+
+Table created.
+
+
+1 row created.
+
+
+Commit complete.
+
+alter type p add attribute (z date)
+*
+ERROR at line 1:
+ORA-22312: must specify either CASCADE or INVALIDATE option
+
+
+
+Type altered.
+
+alter type p add attribute z date cascade
+*
+ERROR at line 1:
+ORA-22324: altered type has compilation errors
+ORA-22328: object "ZCU"."P" has errors.
+PLS-00410: duplicate fields in RECORD,TABLE or argument list are not permitted
+ORA-06550: line 0, column 0:
+PL/SQL: Compilation unit analysis terminated
+
+
+
+         K
+----------
+X(ID, NAME, Z)
+----------------------------------------------------------------------------------------------------
+XS(ID, NAME, Z)
+----------------------------------------------------------------------------------------------------
+         1
+P(1, 'a', NULL)
+PS(P(2, 'b', NULL))
+
+
+ Name                                                  Null?    Type
+ ----------------------------------------------------- -------- ------------------------------------
+ ID                                                             NUMBER
+ NAME                                                           VARCHAR2(10)
+ Z                                                              DATE
+
+ Name                                                  Null?    Type
+ ----------------------------------------------------- -------- ------------------------------------
+ K                                                              NUMBER
+ X                                                              P
+ XS                                                             PS
+
+
+COLUMN_NAME
+----------------------------------------------------------------------------------------------------
+DATA_TYPE
+----------------------------------------------------------------------------------------------------
+         I          S
+---------- ----------
+K
+NUMBER
+         1          1
+
+X
+P
+         2          2
+
+SYS_NC00003$
+NUMBER
+         3          3
+
+SYS_NC00004$
+VARCHAR2
+         4          4
+
+XS
+PS
+         5
+
+SYS_NC0000500006$
+RAW
+         6          5
+
+SYS_NC00007$
+DATE
+         7          6
+
+
+7 rows selected.
+
+insert into tp values (2, p(1, 'a'), ps())
+                          *
+ERROR at line 1:
+ORA-02315: incorrect number of arguments for default constructor
+
+
+
+1 row created.
+
+
+Rollback complete.
+
+
+Type altered.
+
+alter type p modify attribute name varchar2(2) cascade
+*
+ERROR at line 1:
+ORA-22324: altered type has compilation errors
+ORA-22328: object "ZCU"."P" has errors.
+PLS-00719: only widening of attribute 'NAME' constraints is allowed
+ORA-06550: line 0, column 0:
+PL/SQL: Compilation unit analysis terminated
+
+
+alter type p modify attribute nosuch varchar2(2) cascade
+*
+ERROR at line 1:
+ORA-22324: altered type has compilation errors
+ORA-22328: object "ZCU"."P" has errors.
+PLS-00715: attribute or method by name 'NOSUCH' does not exist
+ORA-06550: line 0, column 0:
+PL/SQL: Compilation unit analysis terminated
+
+
+
+Type altered.
+
+alter type p drop attribute nosuch
+*
+ERROR at line 1:
+ORA-22324: altered type has compilation errors
+ORA-22328: object "ZCU"."P" has errors.
+PLS-00715: attribute or method by name 'NOSUCH' does not exist
+ORA-06550: line 0, column 0:
+PL/SQL: Compilation unit analysis terminated
+
+
+alter type p add attribute id number cascade
+*
+ERROR at line 1:
+ORA-22324: altered type has compilation errors
+ORA-22328: object "ZCU"."P" has errors.
+PLS-00410: duplicate fields in RECORD,TABLE or argument list are not permitted
+ORA-06550: line 0, column 0:
+PL/SQL: Compilation unit analysis terminated
+
+
+
+Type altered.
+
+ERROR:
+ORA-22337: the type of accessed object has been evolved
+
+
+
+no rows selected
+
+
+TYPE_NAME
+----------------------------------------------------------------------------------------------------
+ATTRIBUTES
+----------
+P
+         4
+
+PS
+         0
+
+
+
+      LINE
+----------
+TEXT
+----------------------------------------------------------------------------------------------------
+         1
+type p as object (id number, name varchar2(10))
+
+         2
+ alter type p add attribute (z date) cascade
+
+         3
+ alter type p modify attribute name varchar2(20) cascade
+
+         4
+ alter type p drop attribute z cascade
+
+         5
+ alter type p add attribute (w number, y number) cascade including table data
+
+
+
+DBMS_METADATA.GET_DDL('TYPE','P')
+--------------------------------------------------------------------------------
+
+  CREATE OR REPLACE EDITIONABLE TYPE "ZCU"."P" as object (id number, name varch
+
+
+alter type ps modify element type p cascade
+*
+ERROR at line 1:
+ORA-22324: altered type has compilation errors
+ORA-22328: object "ZCU"."PS" has errors.
+PLS-00730: collection element type does not allow modifications
+ORA-06550: line 0, column 0:
+PL/SQL: Compilation unit analysis terminated
+
+
+
+Type created.
+
+
+Type altered.
+
+alter type vv modify limit 2 cascade
+*
+ERROR at line 1:
+ORA-22324: altered type has compilation errors
+ORA-22328: object "ZCU"."VV" has errors.
+PLS-00728: the limit of a VARRAY can only be increased and to a maximum 2147483647
+
+
+
+Type altered.
+
+alter type vv modify element type varchar2(3) cascade
+*
+ERROR at line 1:
+ORA-22324: altered type has compilation errors
+ORA-22328: object "ZCU"."VV" has errors.
+PLS-00729: only widening of the collection element type is allowed
+ORA-06550: line 0, column 0:
+PL/SQL: Compilation unit analysis terminated
+
+
+
+TYPE_NAME
+----------------------------------------------------------------------------------------------------
+UPPER_BOUND     LENGTH
+----------- ----------
+PS
+
+
+VV
+          5          8
+
+
+alter type nosuch2 compile
+*
+ERROR at line 1:
+ORA-04043: object NOSUCH2 does not exist
+
+
+alter type p compile
+*
+ERROR at line 1:
+ORA-02311: cannot alter with COMPILE option a valid type with type or table dependents
+
+
+
+Type altered.
+
+
+FIN INS
+--- ---
+NO  YES
+
+
+User dropped.
+
+
+User dropped.
+

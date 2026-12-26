@@ -59,6 +59,7 @@ function categoriesSansEmetteur(): string[] {
   // Le moteur IPSec emet par un aiguillage, pas par un litteral.
   emises.add('crypto.ipsec');
   emises.add('crypto.isakmp');
+  emises.add('crypto.ikev2');
   return declarees.filter((c) => !emises.has(c));
 }
 
@@ -86,13 +87,12 @@ describe('a family with no trace point is refused, and says which brick is missi
     expect(await r.executeCommand('show debugging')).toBe('No debug flags are enabled');
   });
 
-  it('`debug crypto ikev2` names the channel its engine really uses', async () => {
+  it('`debug crypto ikev2` arms its own channel', async () => {
     const r = new CiscoRouter('RP2');
     await r.executeCommand('enable');
     const out = await r.executeCommand('debug crypto ikev2');
-    expect(out).toMatch(/^% IKEv2 has no trace point/);
-    expect(out).toMatch(/ISAKMP channel/);
-    expect(await r.executeCommand('show debugging')).toBe('No debug flags are enabled');
+    expect(out).toBe('IKEv2 default debugging is on');
+    expect(await r.executeCommand('show debugging')).toContain('IKEv2 default debugging is on');
   });
 
   it('the families that DO have a trace point still arm', async () => {

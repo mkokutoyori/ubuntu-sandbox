@@ -1,0 +1,132 @@
+
+User created.
+
+== subpartition
+
+Table created.
+
+
+Table created.
+
+
+8 rows created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+Table altered.
+
+
+	ID	    N
+---------- ----------
+	12	    5
+
+
+	ID	    N
+---------- ----------
+	11	    1
+
+alter table zerr.zs exchange subpartition s1 with table zerr.zx
+                                                             *
+ERROR at line 1:
+ORA-14280: all rows in table do not qualify for specified subpartition
+
+
+alter table zerr.zs exchange subpartition nosuch with table zerr.zx
+                                          *
+ERROR at line 1:
+ORA-14251: Specified subpartition does not exist
+
+
+alter table zerr.zs exchange partition p2 with table zerr.zx
+                                                          *
+ERROR at line 1:
+ORA-14291: cannot EXCHANGE a composite partition with a non-partitioned table
+
+
+alter table zerr.zs exchange partition p1 with table zerr.zx
+                                                          *
+ERROR at line 1:
+ORA-14291: cannot EXCHANGE a composite partition with a non-partitioned table
+
+
+alter table zerr.zs exchange subpartition s3 with table zerr.nosuch
+                                                             *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+Table altered.
+
+
+Table altered.
+
+
+Table altered.
+
+alter table zerr.zs exchange subpartition s3 with table zerr.zs
+                                                             *
+ERROR at line 1:
+ORA-14276: EXCHANGE SUBPARTITION requires a non-partitioned, non-clustered table
+
+
+
+Index created.
+
+alter table zerr.zs exchange subpartition s3 with table zerr.zx including indexes
+                                                             *
+ERROR at line 1:
+ORA-14279: index mismatch for tables in ALTER TABLE EXCHANGE SUBPARTITION
+
+
+
+Table altered.
+
+
+SUBPARTITION_NAME														 STATUS
+-------------------------------------------------------------------------------------------------------------------------------- --------
+S1																 USABLE
+S2																 USABLE
+S3																 UNUSABLE
+
+
+Index created.
+
+
+Table altered.
+
+
+SUBPARTITION_NAME														 STATUS
+-------------------------------------------------------------------------------------------------------------------------------- --------
+S1																 USABLE
+S2																 USABLE
+S3																 USABLE
+
+
+INDEX_NAME															 STATUS
+-------------------------------------------------------------------------------------------------------------------------------- --------
+ZXI																 UNUSABLE
+
+
+Table created.
+
+alter table zerr.zy exchange subpartition s1 with table zerr.zx
+                                          *
+ERROR at line 1:
+ORA-14253: table is not partitioned by composite partition method
+
+
+
+1 row created.
+
+
+User dropped.
+

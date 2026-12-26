@@ -204,6 +204,7 @@ class ImudpListener implements InputInstance {
   stop(): void {
     for (const listener of this.listeners) listener.close();
     this.listeners = [];
+    for (const limiter of this.limiters.values()) limiter?.close();
     for (const object of this.statisticsObjects) this.context.statistics.remove(object);
     this.statisticsObjects = [];
     this.counters.clear();

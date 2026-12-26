@@ -1,3 +1,6 @@
+import type { NamedTypeState } from './metadata/TypeCompilation';
+import type { CompoundTriggerRun } from './plsql';
+import type { TimingPoint } from './triggers/CompoundTrigger';
 import type { ShutdownStatement } from '../engine/parser/ASTNode';
 import type { ColumnDataType } from '../engine/catalog/DataType';
 import type { ResultSet } from '../engine/executor/ResultSet';
@@ -23,6 +26,8 @@ export interface TriggerFiring {
   readonly oldRow: StorageRow | null;
   readonly newRow: StorageRow | null;
   readonly updatedColumns?: readonly string[];
+  readonly point: TimingPoint;
+  readonly compound?: CompoundTriggerRun;
 }
 
 export interface DbLinkCaller {
@@ -31,11 +36,13 @@ export interface DbLinkCaller {
 }
 
 export interface SqlCommandHost {
+  namesStoredUnit(schema: string, name: string): boolean;
   connectionLostError(sid: number): TerminationError;
   auditShutdown(sessionSid: number, mode: ShutdownStatement['mode']): void;
   recordSysOperation(sessionSid: number, text: string, commandType: number, returncode: number): void;
   withDdlTriggers(executor: BaseExecutor, sql: string, describe: () => readonly SystemEvent[], run: () => ResultSet): ResultSet;
   compileSystemTrigger(trigger: SystemTrigger): boolean;
+  openCompoundTrigger(executor: BaseExecutor, trigger: TriggerMeta): CompoundTriggerRun | undefined;
   runTrigger(executor: BaseExecutor, firing: TriggerFiring): StorageRow | null;
   compileTrigger(trigger: TriggerMeta): Array<{ line: number; position: number; text: string }>;
   execLockTable(stmt: LockTableStatement, ctx: ExecutionContext): ResultSet;
@@ -43,6 +50,7 @@ export interface SqlCommandHost {
   execCreateFlashbackArchive(stmt: CreateFlashbackArchiveStatement, ctx: ExecutionContext): ResultSet;
   execDropFlashbackArchive(stmt: DropFlashbackArchiveStatement, ctx: ExecutionContext): ResultSet;
   execPluggableDatabase(stmt: PluggableDatabaseStatement, ctx: ExecutionContext): ResultSet;
+  typeState(writtenName: string, schema: string): NamedTypeState;
   execCreateType(stmt: CreateTypeStatement, ctx: ExecutionContext): ResultSet;
   execAlterTableStorage(schema: string, table: string, action: AlterTableStorageAction): ResultSet;
   execAlterSession(stmt: AlterSessionStatement, ctx: ExecutionContext, sid: number): ResultSet;
@@ -50,6 +58,7 @@ export interface SqlCommandHost {
   /** SQL→PL/SQL bridge: evaluate a stored FUNCTION used in a SQL expression. */
   hasStoredFunction(executor: BaseExecutor, name: string): boolean;
   storedFunctionReturnType(executor: BaseExecutor, name: string): string | undefined;
+  collectionTypeReturnedBy(executor: BaseExecutor, name: string): string | undefined;
   execScalarFunctionCall(executor: BaseExecutor, qualifiedName: string, args: CellValue[], argNames?: (string | null)[]): { handled: boolean; value: CellValue };
   /**
    * Cross-link row source: materialise `schema.table@dbLink` by opening

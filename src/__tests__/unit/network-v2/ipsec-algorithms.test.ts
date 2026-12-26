@@ -288,14 +288,11 @@ describe('IPSec – Combinaisons d\'algorithmes ESP/AH', () => {
     expect(sa).toContain('ah-sha256-hmac');
 
     // Avec AH seul, on voit les SAs AH (pas ESP)
-    expect(sa).toContain('inbound ah sas:');
-    expect(sa).toContain('outbound ah sas:');
+    expect(sa).toMatch(/inbound ah sas:\n +spi: 0x/);
+    expect(sa).toMatch(/outbound ah sas:\n +spi: 0x/);
     // Pas de SA ESP
-    expect(sa).not.toContain('inbound esp sas:');
-    expect(sa).not.toContain('outbound esp sas:');
-
-    // SPI AH présent
-    expect(sa).toMatch(/spi:.*\(ah\)/i);
+    expect(sa).toMatch(/inbound esp sas:\n\n/);
+    expect(sa).toMatch(/outbound esp sas:\n\n/);
 
     expect(sa).toContain('#pkts encaps: 3');
     expect(sa).toContain('#recv errors 0');

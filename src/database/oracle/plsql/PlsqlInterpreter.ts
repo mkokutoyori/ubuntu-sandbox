@@ -1,6 +1,16 @@
 
+import { combinedElements, containsElement, includesElements, sameElements, withoutRepeats, type MultisetOperation } from '../functions/Multiset';
+import { asTypeInstance, type TypeInstance } from '../functions/TypeInstance';
+import { XML_METHODS, xmlMethod, xmlRoutine } from '../xml/XmlFunctions';
+import { blockCompilationMessage } from './blockCompilationMessage';
+import { compileDynamicBlock, unterminatedBlock } from './index';
+import { blockWithVariables, isPlaceholderVariable } from './placeholders';
+import { requestedSleep } from '../packages/SleepPackages';
+import { callDbmsJob } from '../packages/DbmsJobPackage';
+import { callSchedulerCalendar } from '../packages/SchedulerCalendarPackage';
 import type {
   Block, Stmt, Expr, Declaration, TypeRef, CallArg, AssignTarget, SubprogramDecl,
+  CursorDecl,
 } from './PlsqlAst';
 import { terminatorRefusal } from './dynamicTerminator';
 import {
@@ -11,25 +21,29 @@ import { PlsqlException, backtraceLine, isBacktraceLine, findPredefinedException
 import { parsePlsql, PlsqlParser } from './PlsqlParser';
 import { ORACLE_ERRORS, oracleError, oracleMessageOfCode, sqlerrmOfCode, oracleErrorCode } from '../OracleConfig';
 import { buildSubprogramSource, absoluteLineOf } from './unitSource';
-import { UtlFilePackage, type UtlFileOutcome } from './UtlFilePackage';
+import { UtlFilePackage } from './UtlFilePackage';
+import { callNetworkPackage } from './UtlNetworkPackages';
+import type { PackageCallSite, PackageOutcome } from './PackageArguments';
 import { DbmsSqlPackage, type DynamicSqlOutcome } from './DbmsSqlPackage';
 import { placeholdersOf, replacePlaceholders } from './placeholders';
 import type { PackageRuntimeHandle } from './PackageUnit';
 import { createDefaultSqlFunctionRegistry, EXTENDED_SQL_FUNCTION_NAMES, type SqlFunctionContext } from '../functions';
 import { RawValue, rawCell } from '../functions/RawValue';
 import { parseNumberModel } from '../functions/numberFormatModel';
+import { moduloOf } from '../functions/exactDivision';
 import { roundNumber, truncateNumber } from '../functions/numericFunctions';
 import { likeRegExp } from '../functions/likePattern';
 import { extractField } from '../functions/dateArithmetic';
 import { coerceDateValue, formatDateValue } from '../functions/dateSupport';
 import { extractIntervalField } from '../functions/intervalValue';
-import { combinedIntervals, comparedIntervals, dateTimeArithmetic, dateTimeKindOf, DateTimeValue, intervalOfType, isFullCellText, type DateTimeKind } from './DateTimeValue';
+import { comparedIntervals } from '../functions/intervalValue';
+import { combinedIntervals, dateTimeArithmetic, dateTimeKindOf, DateTimeValue, intervalOfType, isFullCellText, type DateTimeKind } from './DateTimeValue';
 import type { CellValue } from '../../engine/storage/BaseStorage';
 import { binaryFloatingTypeNamed, parseBinaryFloating, toBinaryFloating } from '../functions/binaryFloating';
-import { quotedEnd, standaloneSqlNames, staticCursorText, type StaticSqlPiece } from './staticSqlText';
+import { quotedEnd, standaloneSqlNames, staticCursorText, type StaticCursor, type StaticSqlPiece } from './staticSqlText';
 
 const COMPILATION_FAILURE = 6550;
-const FETCH_FAILURES: ReadonlySet<number> = new Set([1427, 1476, 1722]);
+const READS_OR_CHANGES_ROWS = /^\s*(?:SELECT|WITH|INSERT|UPDATE|DELETE|MERGE)\b/i;
 const MAX_LOOP = 1_000_000;
 
 const RETURNING_PLACEHOLDER_PREFIX = 'PLSQL_RETURN';
@@ -38,10 +52,10 @@ const RETURNING_PLACEHOLDER = new RegExp(`^${RETURNING_PLACEHOLDER_PREFIX}(\\d+)
 
 interface BoundStaticSql {
   readonly sql: string;
-  readonly cursorText: string | undefined;
+  readonly cursor: StaticCursor | undefined;
 }
 
-export const DBMS_OUTPUT_ARITY: Readonly<Record<string, readonly number[]>> = { PUT_LINE: [1], PUT: [1], NEW_LINE: [0], ENABLE: [0, 1], DISABLE: [0], GET_LINE: [2], GET_LINES: [2] };
+const DBMS_OUTPUT_ARITY: Readonly<Record<string, readonly number[]>> = { PUT_LINE: [1], PUT: [1], NEW_LINE: [0], ENABLE: [0, 1], DISABLE: [0], GET_LINE: [2], GET_LINES: [2] };
 
 const VALUE_PRESERVING_SQL_BUILTINS = new Set([
   'NVL', 'NVL2', 'COALESCE', 'NULLIF', 'DECODE', 'GREATEST', 'LEAST',
@@ -62,13 +76,40 @@ const SQL_KEYWORDS = new Set([
   'TRUE', 'FALSE', 'SYSDATE', 'CURRENT_TIMESTAMP', 'SYSTIMESTAMP', 'ROWNUM',
 ]);
 
+const SIZED_TEXT = /^(?:N?VARCHAR2?|N?CHAR|STRING)$/;
+
+const BULK_BIND_REFUSALS: ReadonlyArray<{ readonly suffix: string; readonly message: string }> = [
+  { suffix: 'character string buffer too small', message: oracleError(ORACLE_ERRORS.ORA_06502, ': Bulk Bind: Truncated Bind') },
+  { suffix: 'number precision too large', message: oracleError(ORACLE_ERRORS.ORA_06502, ': Bulk bind: Error in define') },
+  { suffix: 'character to number conversion error', message: ORACLE_ERRORS.ORA_01722 },
+];
+
 const PLS_INTEGER_LIMIT = 2147483647;
 const PLS_INTEGER_SUBTYPE_FLOOR: Readonly<Record<string, number>> = { POSITIVE: 1, POSITIVEN: 1, NATURAL: 0, NATURALN: 0 };
 
 const UNHANDLED_USER_EXCEPTION = 'ORA-06510: PL/SQL: unhandled user-defined exception';
 const USER_DEFINED_SQLCODE = 1;
 const OPERAND_EXPECTED = /(?:[=<>+\-*/(,|]|\b(?:select|where|and|or|not|between|like|values|when|then|else|in|on|having|by))\s*$/i;
+const NESTED_UNIT_FRAME = /^ORA-06512: at "/m;
 const USER_DEFINED_SQLERRM = 'User-Defined Exception';
+
+const WORDS_BEFORE_A_VALUE: ReadonlySet<string> = new Set([
+  'ALL', 'ANY', 'BY', 'CASE', 'DATE', 'DISTINCT', 'ESCAPE', 'FIRST', 'INTERVAL', 'LIKEC', 'LIKE2', 'LIKE4', 'LIMIT', 'NEXT', 'OF', 'OFFSET', 'PRIOR', 'SCN', 'SOME',
+  'TIMESTAMP', 'UNIQUE', 'WAIT', 'WITH',
+]);
+const STORED_SCN_FUNCTIONS: ReadonlySet<string> = new Set(['SCN_TO_TIMESTAMP', 'TIMESTAMP_TO_SCN']);
+const CURSOR_ATTRIBUTES: ReadonlySet<string> = new Set(['ISOPEN', 'FOUND', 'NOTFOUND', 'ROWCOUNT']);
+const FETCH_TIME_ERRORS: ReadonlySet<number> = new Set([1476, 1722]);
+
+function invalidCursor(): PlsqlException {
+  return new PlsqlException('INVALID_CURSOR', 1001, ORACLE_ERRORS.ORA_01001);
+}
+
+function closeCursor(cursor: CursorRuntime): void {
+  cursor.isOpen = false;
+  cursor.rows = null;
+  cursor.position = -1;
+}
 
 function splitTopLevel(text: string): string[] {
   const parts: string[] = [];
@@ -85,6 +126,13 @@ function splitTopLevel(text: string): string[] {
   }
   parts.push(text.slice(start).trim());
   return parts.filter(part => part.length > 0);
+}
+
+const firstCompilationError = (message: string): string => /^ORA-06550: [\s\S]*?(?=\nORA-06550: )/.exec(message)?.[0] ?? message;
+
+function uninitializedComposite(): PlsqlException {
+  const { name, errorCode, defaultMessage } = findPredefinedException('ACCESS_INTO_NULL')!;
+  return new PlsqlException(name, errorCode, defaultMessage);
 }
 
 export class PlsqlInterpreter {
@@ -128,18 +176,37 @@ export class PlsqlInterpreter {
     }
   }
 
-  runWithVariables(block: Block, preset: ReadonlyMap<string, Scalar>): Map<string, Scalar> {
+  openUnit(declarations: readonly Declaration[]): Scope {
+    const shared = new Scope(null);
+    for (const declaration of declarations) this.declare(declaration, shared);
+    return shared;
+  }
+
+  runWithin(shared: Scope, block: Block, preset: ReadonlyMap<string, Scalar>, assignmentRefusals: ReadonlyMap<string, string>): Map<string, Scalar> {
+    for (const [name, value] of preset) shared.declareVar(name, { type: { name: 'VARCHAR2', args: [] }, value, constant: false, assignmentRefusal: assignmentRefusals.get(name) });
+    this.drive(this.execBlockSteps(block, shared));
+    return new Map([...preset.keys()].map(name => [name, (shared.vars.get(name.toUpperCase())?.value ?? null) as Scalar]));
+  }
+
+  runWithVariables(block: Block, preset: ReadonlyMap<string, Scalar>, assignmentRefusals: ReadonlyMap<string, string> = new Map()): Map<string, Scalar> {
     const root = new Scope(null);
-    for (const [name, value] of preset) root.declareVar(name, { type: { name: 'VARCHAR2', args: [] }, value, constant: false });
+    for (const [name, value] of preset) root.declareVar(name, { type: { name: 'VARCHAR2', args: [] }, value, constant: false, assignmentRefusal: assignmentRefusals.get(name) });
     this.drive(this.execBlockSteps(block, root));
     const after = new Map<string, Scalar>();
     for (const name of preset.keys()) after.set(name, (root.vars.get(name.toUpperCase())?.value ?? null) as Scalar);
     return after;
   }
 
+  private uninterruptible = 0;
+
   private drive(steps: Generator<void, void, void>): void {
-    let step = steps.next();
-    while (!step.done) step = steps.next();
+    this.uninterruptible += 1;
+    try {
+      let step = steps.next();
+      while (!step.done) step = steps.next();
+    } finally {
+      this.uninterruptible -= 1;
+    }
   }
 
   private execBlock(block: Block, parent: Scope): void {
@@ -171,8 +238,9 @@ export class PlsqlInterpreter {
       const prevErr = this.sqlerrm;
       const unboundUser = ex.errorCode === 6510 || (ex.message === UNHANDLED_USER_EXCEPTION && ex.exceptionName !== 'USER_DEFINED');
       this.sqlcode = unboundUser ? USER_DEFINED_SQLCODE : this.computeSqlcode(ex);
-      const trace = ex.unwound(line => this.backtraceAt(line));
-      this.sqlerrm = unboundUser ? USER_DEFINED_SQLERRM : [ex.message, ...(ex.fromSql ? ex.cause.filter(entry => !isBacktraceLine(entry)) : [])].join('\n');
+      const keepsFrames = ex.fromSql && NESTED_UNIT_FRAME.test(ex.message);
+      const trace = [...(keepsFrames ? ex.message.split('\n').filter(isBacktraceLine) : []), ...ex.unwound(line => this.backtraceAt(line))];
+      this.sqlerrm = unboundUser ? USER_DEFINED_SQLERRM : [...firstCompilationError(ex.message).split('\n'), ...(ex.fromSql ? ex.cause : [])].filter(entry => keepsFrames || !isBacktraceLine(entry)).concat(ex.sqlFrames).join('\n');
       const prevHandled = this.handled;
       this.handled = { failure: ex, trace };
       try {
@@ -236,7 +304,8 @@ export class PlsqlInterpreter {
   private declare(d: Declaration, scope: Scope): void {
     switch (d.kind) {
       case 'var': {
-        const type = d.notNull ? { ...this.withoutSubtype(d.type, scope), notNull: true } : this.withoutSubtype(d.type, scope);
+        const declared = this.withoutSubtype(this.unanchored(d.type, scope) ?? d.type, scope);
+        const type = d.notNull ? { ...declared, notNull: true } : declared;
         const value = d.init ? this.coerceToType(this.evalExpr(d.init, scope), type, scope) : this.defaultForType(type, scope);
         scope.declareVar(d.name, { type, value, constant: d.constant });
         break;
@@ -276,8 +345,45 @@ export class PlsqlInterpreter {
     }
   }
 
+  private readonly pipedRows: PlsqlValue[] = [];
+
+  pipedCollection(typeName: string): PlsqlCollection {
+    const piped = new PlsqlCollection(typeName, 'table');
+    this.pipedRows.forEach((value, index) => piped.entries.set(index + 1, value));
+    return piped;
+  }
+
   private findCollectionType(scope: Scope, name: string): CollectionTypeDef | undefined {
     return scope.findCollectionType(name) ?? this.host.collectionType?.(name);
+  }
+
+  private collectionElement(collection: PlsqlCollection, value: PlsqlValue, scope: Scope): PlsqlValue {
+    const element = this.findCollectionType(scope, collection.typeName.toUpperCase())?.element;
+    return element === undefined ? value : this.coerceToType(value, this.unanchored(element, scope) ?? element, scope);
+  }
+
+  private objectFrom(typeName: string, values: readonly PlsqlValue[], scope: Scope): PlsqlRecord | undefined {
+    const definition = this.host.objectType?.(typeName);
+    if (definition === undefined) return undefined;
+    if (values.length !== definition.fields.length) throw new PlsqlException('USER_DEFINED', 6550, `PLS-00306: wrong number or types of arguments in call to '${typeName}'`);
+    const record = new PlsqlRecord(typeName);
+    definition.fields.forEach(({ name, type }, index) => record.fields.set(name, { type, value: this.coerceToType(values[index], type, scope), constant: false }));
+    return record;
+  }
+
+  private fromTypeInstance(instance: TypeInstance, scope: Scope): PlsqlValue {
+    const typeName = `${instance.owner}.${instance.typeName}`;
+    const values = instance.values.map(value => {
+      const nested = asTypeInstance(value);
+      return nested === null ? value as PlsqlValue : this.fromTypeInstance(nested, scope);
+    });
+    if (instance.kind === 'OBJECT') {
+      const fields = this.host.objectType?.(typeName)?.fields ?? [];
+      return this.objectFrom(typeName, values.map((value, index) => this.cellAs(value, fields[index]?.type.name)), scope) ?? null;
+    }
+    const collection = new PlsqlCollection(typeName, instance.kind === 'VARRAY' ? 'varray' : 'table', this.findCollectionType(scope, typeName)?.limit ?? null);
+    values.forEach((value, index) => collection.entries.set(index + 1, value));
+    return collection;
   }
 
   private withoutSubtype(type: TypeRef, scope: Scope): TypeRef {
@@ -320,7 +426,8 @@ export class PlsqlInterpreter {
   private coerceToType(value: PlsqlValue, declared: TypeRef, scope: Scope): PlsqlValue {
     const type = this.withoutSubtype(declared, scope);
     if (value === null && type.notNull === true) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error');
-    const converted = this.convertedToType(value, type);
+    const instance = asTypeInstance(value);
+    const converted = instance === null ? this.convertedToType(value, type) : this.fromTypeInstance(instance, scope);
     if (type.range !== undefined && typeof converted === 'number' && (converted < type.range.low || converted > type.range.high)) {
       throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error');
     }
@@ -365,7 +472,7 @@ export class PlsqlInterpreter {
     if (base.startsWith('VARCHAR') || base.startsWith('CHAR') || base.startsWith('NVARCHAR')
       || base.startsWith('NCHAR') || base === 'STRING' || base === 'CLOB' || base === 'LONG') {
       const text = value instanceof Date || typeof value === 'number' ? this.toText(value) : String(value);
-      const limit = base.startsWith('VARCHAR') || base.startsWith('NVARCHAR') ? type.args[0] : undefined;
+      const limit = SIZED_TEXT.test(base) ? type.args[0] : undefined;
       if (limit !== undefined && text.length > limit) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error: character string buffer too small');
       return text;
     }
@@ -396,14 +503,16 @@ export class PlsqlInterpreter {
     }
   }
 
+  private *sleepSteps(seconds: number): Generator<void, void, void> {
+    const awake = this.uninterruptible > 0 ? undefined : this.host.sleepFor?.(seconds);
+    while (awake !== undefined && !awake()) yield;
+  }
+
   private *execStmtSteps(s: Stmt, scope: Scope): Generator<void, void, void> {
     switch (s.kind) {
       case 'null': case 'labelMark': return;
       case 'block': yield* this.execBlockSteps(s, scope); return;
       case 'assign':
-        if (s.value.kind === 'null' && s.target.kind === 'ident' && scope.findSlot(s.target.name)?.type.notNull === true) {
-          throw new PlsqlException('USER_DEFINED', 6550, 'PLS-00382: expression is of wrong type');
-        }
         this.execAssign(s.target, this.evalExpr(s.value, scope), scope);
         return;
       case 'if': {
@@ -450,12 +559,16 @@ export class PlsqlInterpreter {
       case 'sql': this.execDml(s.sql, scope, true); return;
       case 'executeImmediate': this.execExecuteImmediate(s, scope); return;
       case 'call':
-        try { this.execCall(s.name, s.args, s.rawArgs, scope); } catch (failure) {
+        try {
+          const seconds = requestedSleep(s.name.toUpperCase(), s.args, this.packageCallSite(scope));
+          if (seconds === null) this.execCall(s.name, s.args, s.rawArgs, scope);
+          else yield* this.sleepSteps(seconds);
+        } catch (failure) {
           if (failure instanceof PlsqlException && failure.errorCode === 6550 && failure.offset === undefined) failure.offset = s.offset;
           throw failure;
         }
         return;
-      case 'pipeRow': return;
+      case 'pipeRow': this.pipedRows.push(this.evalExpr(s.value, scope)); return;
     }
   }
 
@@ -520,18 +633,51 @@ export class PlsqlInterpreter {
 
   private *runForCursorSteps(s: Extract<Stmt, { kind: 'forCursor' }>, scope: Scope): Generator<void, void, void> {
     let bound: BoundStaticSql;
+    let decl: CursorDecl | null = null;
     if (s.query) {
       bound = this.bindStaticSql(s.query, scope);
     } else {
-      const decl = scope.findCursorDecl(s.cursorName!);
+      decl = scope.findCursorDecl(s.cursorName!) ?? null;
       if (!decl) throw new PlsqlException('USER_DEFINED', 6550, `ORA-06550: cursor ${s.cursorName} not declared`);
+      this.refuseOpenCursor(s.cursorName!, decl, scope);
       const childScope = scope.child();
       this.bindCursorParams(decl, s.args, childScope, scope, 'for');
       bound = this.bindStaticSql(decl.query, childScope);
     }
-    const rs = this.runQuery(bound.sql, bound.cursorText);
+    const cursor: CursorRuntime = { decl, query: bound.sql, rows: null, columns: [], position: -1, isOpen: true, rowCount: 0, drivesLoop: true };
+    if (decl !== null) this.setCursor(s.cursorName!, scope, cursor);
+    let failedAtEnd: PlsqlException | null = null;
+    try {
+      yield* this.runCursorRowsSteps(s, scope, bound, cursor);
+      if (!cursor.isOpen) failedAtEnd = invalidCursor();
+    } catch (caught) {
+      if (caught instanceof ExitSignal || caught instanceof ContinueSignal || caught instanceof ReturnSignal || caught instanceof GotoSignal) throw caught;
+      const failure = this.toPlsqlException(caught);
+      failure.line ??= (s as { line?: number }).line;
+      failure.leaveCursorLoop(line => this.backtraceAt(line));
+      if (cursor.isOpen) throw failure;
+      const closing = invalidCursor();
+      closing.cause.push(failure.message, ...failure.unwound(line => this.backtraceAt(line)));
+      throw closing;
+    } finally {
+      closeCursor(cursor);
+    }
+    if (failedAtEnd === null) return;
+    failedAtEnd.line = s.endLine;
+    throw failedAtEnd;
+  }
+
+  private *runCursorRowsSteps(s: Extract<Stmt, { kind: 'forCursor' }>, scope: Scope, bound: BoundStaticSql, cursor: CursorRuntime): Generator<void, void, void> {
+    const rs = this.runQuery(bound.sql, bound.cursor);
+    cursor.rows = rs.rows;
     let idx = 0;
-    yield* this.runLoopIndexedSteps(s.label, () => idx < rs.rows.length, s.body, scope, () => {
+    const anotherRow = (): boolean => {
+      if (!cursor.isOpen) throw invalidCursor();
+      return idx < rs.rows.length;
+    };
+    yield* this.runLoopIndexedSteps(s.label, anotherRow, s.body, scope, () => {
+      cursor.position = idx;
+      cursor.rowCount = idx + 1;
       const sc = scope.child();
       const rec = new PlsqlRecord(s.varName);
       rs.columns.forEach((c, ci) => {
@@ -543,7 +689,7 @@ export class PlsqlInterpreter {
     });
   }
 
-  private bindCursorParams(decl: import('./PlsqlAst').CursorDecl, args: CallArg[], target: Scope, evalScope: Scope, site: 'open' | 'for'): void {
+  private bindCursorParams(decl: CursorDecl, args: CallArg[], target: Scope, evalScope: Scope, site: 'open' | 'for'): void {
     decl.params.forEach((p, i) => {
       const arg = args.find(a => a.name === p.name) ?? (args[i] && !args[i].name ? args[i] : undefined);
       if (arg === undefined && p.init === null) {
@@ -553,7 +699,8 @@ export class PlsqlInterpreter {
         throw wrongArguments;
       }
       const v = arg ? this.evalExpr(arg.value, evalScope) : this.evalExpr(p.init!, target);
-      target.declareVar(p.name, { type: p.type, value: v, constant: false });
+      const type = this.formalType(p.type, target);
+      target.declareVar(p.name, { type, value: this.coerceToType(v, type, target), constant: false });
     });
   }
 
@@ -587,6 +734,7 @@ export class PlsqlInterpreter {
     if (target.kind === 'ident') {
       const slot = scope.findSlot(target.name);
       if (!slot) throw new PlsqlException('USER_DEFINED', 6550, `PLS-00201: identifier '${target.name}' must be declared`);
+      if (slot.assignmentRefusal !== undefined) throw new PlsqlException('USER_DEFINED', oracleErrorCode(slot.assignmentRefusal), slot.assignmentRefusal);
       if (isCursorRuntime(value)) { this.setCursor(target.name, scope, value); return; }
       if (slot.constant) {
         const refusal = new PlsqlException('USER_DEFINED', 6550, `PLS-00363: expression '${target.name}' cannot be used as an assignment target`);
@@ -607,13 +755,14 @@ export class PlsqlInterpreter {
           return;
         }
       }
-      const obj = this.resolveTarget(target.object, scope);
+      const obj = this.resolveTarget(target.object, scope) ?? this.recordFilledAt(target.object, scope);
       if (obj instanceof PlsqlRecord) {
         const f = obj.fields.get(target.name) ?? { type: { name: 'ANY', args: [] }, value: null, constant: false };
         f.value = f.type.name === 'ANY' ? value : this.coerceToType(value, f.type, scope);
         obj.fields.set(target.name, f);
         return;
       }
+      if (obj === null && this.holdsObject(target.object, scope)) throw uninitializedComposite();
       throw new PlsqlException('USER_DEFINED', 6550, `PLS-00302: component '${target.name}' must be declared`);
     }
     const base = this.resolveTarget(target.base, scope);
@@ -622,10 +771,16 @@ export class PlsqlInterpreter {
       if (!base.initialized) throw new PlsqlException('COLLECTION_IS_NULL', 6531, 'ORA-06531: Reference to uninitialized collection');
       if (base.form === 'varray' && typeof key === 'number' && base.limit !== null && key > base.limit) throw new PlsqlException('SUBSCRIPT_OUTSIDE_LIMIT', 6532, 'ORA-06532: Subscript outside of limit');
       if (base.form !== 'assoc' && typeof key === 'number' && !base.entries.has(key) && key > Number(base.last() ?? 0)) throw new PlsqlException('SUBSCRIPT_BEYOND_COUNT', 6533, 'ORA-06533: Subscript beyond count');
-      base.entries.set(key, value as PlsqlValue);
+      base.entries.set(key, this.collectionElement(base, value, scope));
       return;
     }
     throw new PlsqlException('USER_DEFINED', 6550, 'PLS-00382: expression is of wrong type');
+  }
+
+  private holdsObject(target: AssignTarget, scope: Scope): boolean {
+    if (target.kind !== 'ident') return true;
+    const slot = scope.findSlot(target.name);
+    return slot !== undefined && this.host.objectType?.(slot.type.name) !== undefined;
   }
 
   /** Static dotted name of an assignment-target chain, or null. */
@@ -653,6 +808,16 @@ export class PlsqlInterpreter {
     slot.value = this.coerceToType(value, slot.type, scope);
   }
 
+  private recordFilledAt(target: AssignTarget, scope: Scope): PlsqlValue {
+    if (target.kind !== 'index') return null;
+    const collection = this.resolveTarget(target.base, scope);
+    if (!(collection instanceof PlsqlCollection) || collection.form !== 'assoc') return null;
+    const element = this.findCollectionType(scope, collection.typeName.toUpperCase())?.element;
+    const record = element === undefined ? null : this.defaultForType(element, scope);
+    if (record instanceof PlsqlRecord) collection.entries.set(collection.key(this.evalExpr(target.index, scope)), record);
+    return record;
+  }
+
   private resolveTarget(target: AssignTarget, scope: Scope): PlsqlValue {
     if (target.kind === 'ident') {
       const slot = scope.findSlot(target.name);
@@ -669,30 +834,42 @@ export class PlsqlInterpreter {
     return null;
   }
 
+  private refuseOpenCursor(name: string, decl: CursorDecl, scope: Scope): void {
+    if (scope.findCursor(name)?.isOpen !== true) return;
+    const failure = new PlsqlException('CURSOR_ALREADY_OPEN', 6511, ORACLE_ERRORS.ORA_06511);
+    if (decl.queryLine !== undefined) failure.origin.push(this.backtraceAt(decl.queryLine));
+    throw failure;
+  }
+
   private execOpen(name: string, args: CallArg[], scope: Scope): void {
     const decl = scope.findCursorDecl(name);
-    if (!decl) throw new PlsqlException('INVALID_CURSOR', 1001, 'ORA-01001: invalid cursor');
-    const existing = scope.findCursor(name);
-    if (existing && existing.isOpen) throw new PlsqlException('CURSOR_ALREADY_OPEN', 6511, 'ORA-06511: PL/SQL: cursor already open');
+    if (!decl) throw invalidCursor();
+    this.refuseOpenCursor(name, decl, scope);
     const childScope = scope.child();
     this.bindCursorParams(decl, args, childScope, scope, 'open');
     const bound = this.bindStaticSql(decl.query, childScope);
-    const rs = this.runQuery(bound.sql, bound.cursorText);
-    this.setCursor(name, scope, { decl, query: bound.sql, rows: rs.rows, columns: rs.columns, position: -1, isOpen: true, rowCount: 0 });
+    try {
+      const rs = this.runQuery(bound.sql, bound.cursor);
+      this.setCursor(name, scope, { decl, query: bound.sql, rows: rs.rows, columns: rs.columns, position: -1, isOpen: true, rowCount: 0 });
+    } catch (failure) {
+      if (!FETCH_TIME_ERRORS.has(this.toPlsqlException(failure).errorCode)) throw failure;
+      this.setCursor(name, scope, { decl, query: bound.sql, rows: null, columns: [], position: -1, isOpen: true, rowCount: 0, failure });
+    }
   }
 
   private execOpenFor(varName: string, query: string, scope: Scope, dynamic?: Expr, using: Expr[] = []): void {
     let sql: string;
-    let cursorText: string | undefined;
-    if (dynamic === undefined) ({ sql, cursorText } = this.bindStaticSql(query, scope));
+    let cursor: StaticCursor | undefined;
+    if (dynamic === undefined) ({ sql, cursor } = this.bindStaticSql(query, scope));
     else {
-      let next = 0;
-      cursorText = String(this.evalExpr(dynamic, scope) ?? '');
-      sql = replacePlaceholders(cursorText, () => (next < using.length ? this.toSqlLiteral(this.evalExpr(using[next++], scope)) : 'NULL'));
+      const values = using.map(argument => this.evalExpr(argument, scope));
+      const text = String(this.evalExpr(dynamic, scope) ?? '');
+      sql = replacePlaceholders(text, (_, index) => this.toSqlLiteral(values[index] ?? null));
+      cursor = { text, binds: values.map(value => this.auditedValue(value)) };
     }
     let rs: ReturnType<PlsqlInterpreter['runQuery']>;
     try {
-      rs = this.runQuery(sql, cursorText);
+      rs = this.runQuery(sql, cursor);
     } catch (failure) {
       this.setCursor(varName, scope, { decl: null, query: sql, rows: null, columns: [], position: -1, isOpen: true, rowCount: 0, failure });
       throw failure;
@@ -725,7 +902,7 @@ export class PlsqlInterpreter {
       }
     }
     const cur = scope.findCursor(s.cursorName);
-    if (!cur || !cur.isOpen) throw new PlsqlException('INVALID_CURSOR', 1001, 'ORA-01001: invalid cursor');
+    if (!cur || !cur.isOpen || cur.drivesLoop) throw invalidCursor();
     if (cur.failure !== undefined) throw cur.failure;
     const rows = cur.rows ?? [];
     if (s.bulk) {
@@ -768,15 +945,13 @@ export class PlsqlInterpreter {
 
   private execClose(name: string, scope: Scope): void {
     const cur = scope.findCursor(name);
-    if (!cur || !cur.isOpen) throw new PlsqlException('INVALID_CURSOR', 1001, 'ORA-01001: invalid cursor');
-    cur.isOpen = false;
-    cur.rows = null;
-    cur.position = -1;
+    if (!cur || !cur.isOpen) throw invalidCursor();
+    closeCursor(cur);
   }
 
   private execSelectInto(s: Extract<Stmt, { kind: 'selectInto' }>, scope: Scope): void {
     const bound = this.bindStaticSql(s.sql, scope);
-    const rs = this.runQuery(bound.sql, bound.cursorText);
+    const rs = this.runQuery(bound.sql, bound.cursor);
     if (s.bulk) {
       this.fillBulkTargets(s.intoTargets, rs.columns, rs.rows, scope);
       return;
@@ -799,35 +974,55 @@ export class PlsqlInterpreter {
       if (!(coll instanceof PlsqlCollection)) return;
       coll.entries.clear();
       coll.initialized = true;
+      if (coll.form === 'varray' && coll.limit !== null && rows.length > coll.limit) {
+        const refused = oracleError(ORACLE_ERRORS.ORA_22165, String(coll.limit + 1), '1', String(coll.limit));
+        throw new PlsqlException('USER_DEFINED', oracleErrorCode(refused), refused);
+      }
       const [names, projected] = targets.length > 1 ? [[columns[column]], rows.map(r => [r[column]])] : [columns, rows];
       projected.forEach((r, idx) => coll.entries.set(idx + 1, this.bulkElement(coll, names, r, scope)));
     });
   }
 
+  private emptyElement(collection: PlsqlCollection, scope: Scope): PlsqlValue {
+    const element = this.findCollectionType(scope, collection.typeName.toUpperCase())?.element;
+    return element !== undefined && scope.findRecordType(element.name) !== undefined ? this.defaultForType(element, scope) : null;
+  }
+
   private bulkElement(coll: PlsqlCollection, columns: readonly string[], row: Scalar[], scope: Scope): PlsqlValue {
     const element = this.findCollectionType(scope, coll.typeName.toUpperCase())?.element;
     const recordElement = columns.length > 1 || (element !== undefined && (element.anchored?.kind === 'ROWTYPE' || !!scope.findRecordType(element.name)));
-    if (!recordElement) return row[0] ?? null;
+    if (!recordElement) return this.bulkBoundElement(coll, row[0] ?? null, scope);
     const record = new PlsqlRecord('ROW');
     columns.forEach((name, position) => record.fields.set(name.toUpperCase(), { type: { name: 'ANY', args: [] }, value: row[position] ?? null, constant: false }));
     return record;
   }
 
+  private bulkBoundElement(collection: PlsqlCollection, value: PlsqlValue, scope: Scope): PlsqlValue {
+    try {
+      return this.collectionElement(collection, value, scope);
+    } catch (failure) {
+      const refused = failure instanceof PlsqlException ? BULK_BIND_REFUSALS.find(({ suffix }) => failure.message.endsWith(suffix)) : undefined;
+      throw refused === undefined ? failure : new PlsqlException('VALUE_ERROR', oracleErrorCode(refused.message), refused.message);
+    }
+  }
+
   private execExecuteImmediate(s: Extract<Stmt, { kind: 'executeImmediate' }>, scope: Scope): void {
     let sql = String(this.evalExpr(s.sqlExpr, scope) ?? '');
-    const written = sql;
-    if (/^\s*(?:BEGIN|DECLARE)\b/i.test(sql) && s.using.length > 0) { this.execDynamicBlock(sql, s.using, scope); return; }
+    let written: StaticCursor = { text: sql, binds: [] };
+    if (/^\s*(?:BEGIN|DECLARE)\b/i.test(sql)) {
+      if (s.using.length > 0) { this.execDynamicBlock(sql, s.using, scope); return; }
+      const unterminated = unterminatedBlock(sql);
+      if (unterminated !== null) throw new Error(blockCompilationMessage(unterminated)!);
+    }
     const refusal = terminatorRefusal(sql);
     if (refusal !== null) throw new PlsqlException('USER_DEFINED', oracleErrorCode(refusal), refusal);
     const placeholders = placeholdersOf(s.returnInto === undefined ? sql : sql.replace(/\bRETURN(?:ING)?\b[\s\S]*$/i, '')).length;
     if (s.using.length > placeholders) throw new PlsqlException('USER_DEFINED', 1006, 'ORA-01006: bind variable does not exist');
-    if (s.using.length < placeholders && s.using.length > 0) throw new PlsqlException('USER_DEFINED', 1008, 'ORA-01008: not all variables bound');
+    if (s.using.length < placeholders && (s.using.length > 0 || READS_OR_CHANGES_ROWS.test(sql))) throw new PlsqlException('USER_DEFINED', 1008, 'ORA-01008: not all variables bound');
     if (s.using.length > 0) {
-      let bi = 0;
-      sql = replacePlaceholders(sql, () => {
-        const u = s.using[bi++];
-        return u ? this.toSqlLiteral(this.evalExpr(u.expr, scope)) : 'NULL';
-      });
+      const values = s.using.map(argument => this.evalExpr(argument.expr, scope));
+      written = { text: sql, binds: values.map(value => this.auditedValue(value)) };
+      sql = replacePlaceholders(sql, (_, index) => this.toSqlLiteral(values[index] ?? null));
     }
     if (s.intoTargets.length > 0) {
       const rs = this.runQuery(sql, written);
@@ -844,42 +1039,43 @@ export class PlsqlInterpreter {
     else this.execDml(sql, scope, false, s.returnInto, written);
   }
 
-  private parseUnfetchedQuery(sql: string, scope: Scope, written: string): void {
-    try {
-      this.execDml(sql, scope, false, undefined, written);
-    } catch (failure) {
-      if (!(failure instanceof Error) || !FETCH_FAILURES.has(this.toPlsqlException(failure).errorCode)) throw failure;
-    }
+  private parseUnfetchedQuery(sql: string, scope: Scope, written: StaticCursor): void {
+    if (this.host.openUnfetched === undefined) this.execDml(sql, scope, false, undefined, written);
+    else this.host.openUnfetched(sql, written);
+    this.sqlStatementExecuted = true;
+    this.sqlRowCount = 0;
+    this.sqlFound = false;
   }
 
   private execDynamicBlock(source: string, using: { mode: string; expr: Expr }[], scope: Scope): void {
-    const names: string[] = [];
-    const text = source.replace(/('(?:[^']|'')*')|:(\w+)/g, (whole, literal: string | undefined, name: string | undefined) => {
-      if (literal !== undefined || name === undefined) return whole;
-      const key = name.toUpperCase();
-      if (!names.includes(key)) names.push(key);
-      return `PLSQL_BIND_${key}`;
-    });
+    const { source: text, variables } = blockWithVariables(source);
+    const names = [...variables.values()];
     const inner = new Scope(null);
     names.forEach((name, i) => {
       const supplied = using[i];
-      inner.declareVar(`PLSQL_BIND_${name}`, { type: { name: 'ANY', args: [] }, value: supplied === undefined ? null : this.evalExpr(supplied.expr, scope), constant: false });
+      inner.declareVar(name, { type: { name: 'ANY', args: [] }, value: supplied === undefined ? null : this.evalExpr(supplied.expr, scope), constant: false });
     });
-    this.execBlock(parsePlsql(text), inner);
+    this.execBlock(this.compiledDynamicBlock(text, names), inner);
     names.forEach((name, i) => {
       const supplied = using[i];
       if (supplied === undefined || supplied.mode === 'IN') return;
       const target = this.exprToTarget(supplied.expr);
-      if (target !== null) this.execAssign(target, inner.findSlot(`PLSQL_BIND_${name}`)?.value ?? null, scope);
+      if (target !== null) this.execAssign(target, inner.findSlot(name)?.value ?? null, scope);
     });
   }
 
+  private compiledDynamicBlock(text: string, variables: readonly string[]): Block {
+    const compiled = compileDynamicBlock(text, this.host, new Set(variables));
+    if ('block' in compiled) return compiled.block;
+    throw compiled.failure.error ?? new Error(blockCompilationMessage(compiled.failure) ?? ORACLE_ERRORS.ORA_00900);
+  }
+
   private expandRecordDml(sql: string, scope: Scope): string {
-    const insert = /^(\s*INSERT\s+INTO\s+((?:[A-Za-z][\w$#\uE000-\uEFFF]*\.)?[A-Za-z][\w$#\uE000-\uEFFF]*)\s+VALUES\s+)([A-Za-z][\w$#\uE000-\uEFFF]*)(\s*(?:RETURN(?:ING)?\b[\s\S]*)?;?\s*)$/i.exec(sql);
-    const update = /^(\s*UPDATE\s+((?:[A-Za-z][\w$#\uE000-\uEFFF]*\.)?[A-Za-z][\w$#\uE000-\uEFFF]*)(?:\s+[A-Za-z][\w$#\uE000-\uEFFF]*)?\s+SET\s+)ROW\s*=\s*([A-Za-z][\w$#\uE000-\uEFFF]*)(\s[\s\S]*|;?\s*)$/i.exec(sql);
+    const insert = /^(\s*INSERT\s+INTO\s+((?:[A-Za-z][\w$#\uE000-\uEFFF]*\.)?[A-Za-z][\w$#\uE000-\uEFFF]*)\s+VALUES\s+)([A-Za-z][\w$#\uE000-\uEFFF]*(?:\s*\([^()]*\))?)(\s*(?:RETURN(?:ING)?\b[\s\S]*)?;?\s*)$/i.exec(sql);
+    const update = /^(\s*UPDATE\s+((?:[A-Za-z][\w$#\uE000-\uEFFF]*\.)?[A-Za-z][\w$#\uE000-\uEFFF]*)(?:\s+[A-Za-z][\w$#\uE000-\uEFFF]*)?\s+SET\s+)ROW\s*=\s*([A-Za-z][\w$#\uE000-\uEFFF]*(?:\s*\([^()]*\))?)(\s[\s\S]*|;?\s*)$/i.exec(sql);
     const match = insert ?? update;
     if (match === null) return sql;
-    const record = scope.findSlot(match[3])?.value;
+    const record = this.recordNamed(match[3], scope);
     if (!(record instanceof PlsqlRecord)) return sql;
     const columns = [...(this.host.statementColumns?.(`update ${match[2]}`) ?? [])];
     if (columns.length === 0) return sql;
@@ -888,13 +1084,18 @@ export class PlsqlInterpreter {
     return `${match[1]}${columns.map(column => `${column} = ${literal(column)}`).join(', ')}${match[4]}`;
   }
 
-  private execDml(rawSql: string, scope: Scope, interpolate: boolean, explicit?: AssignTarget[], writtenText?: string): void {
+  private recordNamed(written: string, scope: Scope): PlsqlValue {
+    const value = scope.findSlot(written.split('(')[0].trim())?.value ?? null;
+    return written.includes('(') && value instanceof PlsqlCollection ? this.evalExpr(PlsqlParser.parseExpression(written), scope) : value;
+  }
+
+  private execDml(rawSql: string, scope: Scope, interpolate: boolean, explicit?: AssignTarget[], written?: StaticCursor): void {
     const sql = this.expandRecordDml(rawSql, scope);
     const tail = this.host.runSqlReturning === undefined || !/^\s*(?:INSERT|UPDATE|DELETE)\b/i.test(sql) ? null : /^([\s\S]*?)\b(RETURN(?:ING)?)\b([\s\S]+?)\bINTO\b([\s\S]*)$/i.exec(sql);
     if (tail === null) {
-      if (!interpolate) { this.execSql(sql, writtenText); return; }
+      if (!interpolate) { this.execSql(sql, written); return; }
       const bound = this.bindStaticSql(sql, scope);
-      this.execSql(bound.sql, bound.cursorText);
+      this.execSql(bound.sql, bound.cursor);
       return;
     }
     const bulk = /\bBULK\s+COLLECT\s*$/i.test(tail[3]);
@@ -904,8 +1105,8 @@ export class PlsqlInterpreter {
     if (targets.some(t => t === null)) throw new PlsqlException('USER_DEFINED', 6550, 'PLS-00382: expression is of wrong type');
     const placeholders = expressions.map((_, i) => `:${RETURNING_PLACEHOLDER_PREFIX}${i}`).join(',');
     const returningSql = `${tail[1]}${tail[2]}${returned}INTO ${placeholders}`;
-    const bound = interpolate ? this.bindStaticSql(returningSql, scope) : { sql: returningSql, cursorText: writtenText };
-    const outcome = this.host.runSqlReturning!(bound.sql, bound.cursorText);
+    const bound = interpolate ? this.bindStaticSql(returningSql, scope) : { sql: returningSql, cursor: written };
+    const outcome = this.host.runSqlReturning!(bound.sql, bound.cursor);
     this.sqlStatementExecuted = true;
     this.sqlRowCount = outcome.affectedRows;
     this.sqlFound = this.sqlRowCount > 0;
@@ -915,8 +1116,9 @@ export class PlsqlInterpreter {
     if (outcome.returned.length === 1) targets.forEach((t, i) => this.execAssign(t as AssignTarget, outcome.returned[0][i] ?? null, scope));
   }
 
-  private execSql(sql: string, cursorText?: string): void {
-    const r = this.host.runSql(sql, cursorText);
+  private execSql(sql: string, cursor?: StaticCursor): void {
+    const run = (): ReturnType<typeof this.host.runSql> => this.runOnServer(sql, cursor);
+    const r = this.bulkRowTotal === null || this.host.runBulkRow === undefined ? run() : this.host.runBulkRow(this.bulkRowCounts.length > 0, run);
     this.sqlStatementExecuted = true;
     this.sqlRowCount = r.affectedRows ?? (r.isQuery ? r.rows.length : 0);
     if (this.bulkRowTotal !== null) {
@@ -927,8 +1129,17 @@ export class PlsqlInterpreter {
     this.sqlFound = this.sqlRowCount > 0;
   }
 
-  private runQuery(sql: string, cursorText?: string) {
-    const r = this.host.runSql(sql, cursorText);
+  private runOnServer(sql: string, cursor?: StaticCursor): ReturnType<PlsqlHost['runSql']> {
+    try {
+      return this.host.runSql(sql, cursor);
+    } catch (failure) {
+      if (failure instanceof PlsqlException) failure.sqlFrames = [...failure.origin];
+      throw failure;
+    }
+  }
+
+  private runQuery(sql: string, cursor?: StaticCursor) {
+    const r = this.runOnServer(sql, cursor);
     this.sqlStatementExecuted = true;
     this.sqlRowCount = r.isQuery ? r.rows.length : (r.affectedRows ?? 0);
     this.sqlFound = this.sqlRowCount > 0;
@@ -987,7 +1198,9 @@ export class PlsqlInterpreter {
       return;
     }
 
-    if (this.callUtlFile(up, args, scope).handled || this.callDbmsSql(up, args, scope).handled) return;
+    if (this.callUtlFile(up, args, scope).handled || this.callUtlNetwork(up, args, scope).handled
+      || callSchedulerCalendar(this.host.schedulerCalendar, up, args, this.packageCallSite(scope)).handled || callDbmsJob(this.host.jobQueue, up, args, this.packageCallSite(scope)).handled
+      || this.callDbmsSql(up, args, scope).handled) return;
 
     if (up.startsWith('DBMS_LOB.') && this.execLobProc(up.slice('DBMS_LOB.'.length), args, scope)) return;
 
@@ -1084,6 +1297,10 @@ export class PlsqlInterpreter {
   }
 
   private missingBodyError(handle: PackageRuntimeHandle): PlsqlException {
+    if (handle.invalidBody) {
+      const refusal = oracleError(ORACLE_ERRORS.ORA_04063, 'package body', handle.qualifiedName);
+      return new PlsqlException('USER_DEFINED', oracleErrorCode(refusal), `${refusal}\n${oracleError(ORACLE_ERRORS.ORA_06508, handle.qualifiedName)}`, false);
+    }
     return new PlsqlException(
       'USER_DEFINED', 4067,
       `ORA-04067: not executed, package body "${handle.qualifiedName}" does not exist\n`
@@ -1142,8 +1359,8 @@ export class PlsqlInterpreter {
    * Bridge for SQL-level scalar calls on package functions
    * (SELECT pkg.fn(…) FROM dual) with pre-evaluated argument values.
    */
-  callPackageFunction(handle: PackageRuntimeHandle, member: string, argValues: Scalar[]): PlsqlValue {
-    const args: CallArg[] = argValues.map(v => ({ name: null, value: scalarToExpr(v) }));
+  callPackageFunction(handle: PackageRuntimeHandle, member: string, argValues: Scalar[], argNames: (string | null)[] = []): PlsqlValue {
+    const args: CallArg[] = argValues.map((v, i) => ({ name: argNames[i] ?? null, value: scalarToExpr(v) }));
     return this.callPackageSubprogram(handle, member, args, new Scope(null));
   }
 
@@ -1162,7 +1379,8 @@ export class PlsqlInterpreter {
         throw new PlsqlException('USER_DEFINED', 6550, `PLS-00363: expression '${arg.value.value}' cannot be used as an assignment target`);
       }
       let v: PlsqlValue;
-      if (arg) v = this.evalExpr(arg.value, callerScope);
+      if (p.mode === 'OUT') v = this.defaultForType(p.type, callScope);
+      else if (arg) v = this.evalExpr(arg.value, callerScope);
       else if (p.init) v = this.evalExpr(p.init, callScope);
       else v = null;
       const formal = this.formalType(p.type, callScope);
@@ -1292,7 +1510,8 @@ export class PlsqlInterpreter {
         const n = args.length ? Number(this.evalExpr(args[0].value, scope)) : 1;
         const start = Number(coll.last() ?? 0) + 1;
         if (coll.form === 'varray' && coll.limit !== null && start + n - 1 > coll.limit) throw new PlsqlException('SUBSCRIPT_OUTSIDE_LIMIT', 6532, 'ORA-06532: Subscript outside of limit');
-        for (let k = 0; k < n; k++) coll.entries.set(start + k, null);
+        const copied = args.length > 1 ? coll.entries.get(coll.key(this.evalExpr(args[1].value, scope))) ?? null : this.emptyElement(coll, scope);
+        for (let k = 0; k < n; k++) coll.entries.set(start + k, cloneValue(copied));
         return true;
       }
       case 'TRIM': {
@@ -1325,11 +1544,11 @@ export class PlsqlInterpreter {
       }
       case 'unary': {
         if (e.op === 'NOT') { const v = this.evalExpr(e.operand, scope); return v === null ? null : !this.truth(v); }
-        const n = Number(this.evalExpr(e.operand, scope));
-        return -n;
+        const operand = this.evalExpr(e.operand, scope);
+        return operand === null ? null : -Number(operand);
       }
       case 'binary': return this.evalBinary(e.op, e.left, e.right, scope);
-      case 'isnull': { const v = this.evalExpr(e.operand, scope); if (e.empty === true) return v instanceof PlsqlCollection && v.initialized ? (v.entries.size === 0) !== e.negated : null; const isn = v === null; return e.negated ? !isn : isn; }
+      case 'isnull': { const v = this.evalExpr(e.operand, scope); if (e.unique === true) return v instanceof PlsqlCollection && v.initialized ? (withoutRepeats(this.collectionValues(v), this.sameElement).length === v.count()) !== e.negated : null; if (e.empty === true) return v instanceof PlsqlCollection && v.initialized ? (v.entries.size === 0) !== e.negated : null; const isn = v === null; return e.negated ? !isn : isn; }
       case 'between': {
         const v = this.evalExpr(e.operand, scope);
         const lo = this.evalExpr(e.low, scope);
@@ -1376,7 +1595,7 @@ export class PlsqlInterpreter {
     if (this.handled === null) return `${this.inSessionLanguage(this.sqlerrm)}\n`;
     const { failure, trace } = this.handled;
     const entries = failure.cause.length > 0 ? trace : failure.origin;
-    return `${this.inSessionLanguage([failure.cause.length > 0 ? failure.message : this.sqlerrm, ...entries].join('\n'))}\n`;
+    return `${this.inSessionLanguage([this.sqlerrm === USER_DEFINED_SQLERRM && failure.cause.length === 0 ? this.sqlerrm : failure.message, ...entries].join('\n'))}\n`;
   }
 
   private errorBacktrace(): string | null {
@@ -1399,6 +1618,8 @@ export class PlsqlInterpreter {
     if (cur) return null;
     const local = scope.findSubprogram(up);
     if (local !== undefined && local.decl.isFunction && local.decl.block) return this.callLocalSubprogram(local.decl, local.scope, [], scope);
+    const unit = this.host.lookupUnit(up);
+    if (unit?.type === 'FUNCTION') return this.callStoredUnit(unit, [], scope);
     const r = this.host.runSql(`SELECT ${up} FROM DUAL`);
     if (r.isQuery && r.rows.length) return r.rows[0][0];
     throw new PlsqlException('USER_DEFINED', 6550, `PLS-00201: identifier '${up}' must be declared`);
@@ -1417,13 +1638,16 @@ export class PlsqlInterpreter {
     }
     const cur = scope.findCursor(up);
     if (cur) {
-      if (!cur.isOpen && attr !== 'ISOPEN') throw new PlsqlException('INVALID_CURSOR', 1001, 'ORA-01001: invalid cursor');
+      if (!cur.isOpen && attr !== 'ISOPEN') throw invalidCursor();
       switch (attr) {
         case 'ISOPEN': return cur.isOpen;
         case 'FOUND': return cur.position < 0 ? null : (cur.rows ? cur.position < cur.rows.length : false);
         case 'NOTFOUND': return cur.position < 0 ? null : (cur.rows ? cur.position >= cur.rows.length : true);
         case 'ROWCOUNT': return cur.rowCount;
       }
+    } else if (CURSOR_ATTRIBUTES.has(attr) && scope.findCursorDecl(up)) {
+      if (attr === 'ISOPEN') return false;
+      throw invalidCursor();
     }
     const slot = scope.findSlot(up);
     if (slot && slot.value instanceof PlsqlCollection) {
@@ -1451,8 +1675,12 @@ export class PlsqlInterpreter {
       if (prefix.toUpperCase().endsWith('DBMS_UTILITY') && name.toUpperCase() === 'FORMAT_ERROR_BACKTRACE') return this.errorBacktrace();
       const dynamicSql = this.callDbmsSql(`${prefix}.${name}`.toUpperCase(), [], scope);
       if (dynamicSql.handled) return dynamicSql.value;
+      const jobQueue = callDbmsJob(this.host.jobQueue, `${prefix}.${name}`.toUpperCase(), [], this.packageCallSite(scope));
+      if (jobQueue.handled) return jobQueue.value;
       const builtin = this.readBuiltinPackageMember(`${prefix}.${name}`);
       if (builtin.found) return builtin.value;
+      const unit = this.host.lookupUnit(`${prefix}.${name}`.toUpperCase());
+      if (unit?.type === 'FUNCTION') return this.callStoredUnit(unit, [], scope);
     }
     const obj = this.evalExpr(objExpr, scope);
     if (obj instanceof PlsqlRecord) return obj.fields.get(name.toUpperCase())?.value ?? null;
@@ -1479,6 +1707,18 @@ export class PlsqlInterpreter {
 
   private evalCall(name: string, args: CallArg[], scope: Scope): PlsqlValue {
     const up = name.toUpperCase();
+    if (!STORED_SCN_FUNCTIONS.has(up) || scope.findSubprogram(up) !== undefined) return this.valueOfCall(name, args, scope);
+    try {
+      return this.valueOfCall(name, args, scope);
+    } catch (caught) {
+      const failure = this.toPlsqlException(caught);
+      if (!isBacktraceLine(failure.message.split('\n').pop()!)) failure.origin.push(backtraceLine(`SYS.${up}`, 1));
+      throw failure;
+    }
+  }
+
+  private valueOfCall(name: string, args: CallArg[], scope: Scope): PlsqlValue {
+    const up = name.toUpperCase();
 
     const directSlot = scope.findSlot(up);
     if (directSlot && directSlot.value instanceof PlsqlCollection && args.length === 1) {
@@ -1492,10 +1732,14 @@ export class PlsqlInterpreter {
     const colMethod = this.tryCollectionMethodExpr(name, args, scope);
     if (colMethod.handled) return colMethod.value;
 
+    const xmlValue = this.xmlRoutineCall(up, args, scope);
+    if (xmlValue !== undefined) return xmlValue;
+
     const ct = this.findCollectionType(scope, up);
     if (ct) {
       const coll = new PlsqlCollection(up, ct.form === 'varray' ? 'varray' : 'table', ct.limit);
-      args.forEach((a, idx) => coll.entries.set(idx + 1, this.evalExpr(a.value, scope) as PlsqlValue));
+      if (coll.limit !== null && args.length > coll.limit) throw new PlsqlException('SUBSCRIPT_OUTSIDE_LIMIT', 6532, 'ORA-06532: Subscript outside of limit');
+      args.forEach((a, idx) => coll.entries.set(idx + 1, this.collectionElement(coll, this.evalExpr(a.value, scope), scope)));
       return coll;
     }
 
@@ -1503,6 +1747,8 @@ export class PlsqlInterpreter {
     if (local && local.decl.isFunction) {
       return this.callLocalSubprogram(local.decl, local.scope, args, scope);
     }
+
+    if (this.host.objectType?.(up) !== undefined) return this.objectFrom(up, args.map(a => this.evalExpr(a.value, scope)), scope)!;
 
     const evaluated = () => args.map(a => this.evalExpr(a.value, scope));
     const builtin = this.callBuiltinFunction(up, args, scope);
@@ -1520,26 +1766,59 @@ export class PlsqlInterpreter {
 
     const utlFile = this.callUtlFile(up, args, scope);
     if (utlFile.handled) return utlFile.value;
+    const answered = this.callUtlNetwork(up, args, scope);
+    if (answered.handled) return answered.value;
+    const jobQueue = callDbmsJob(this.host.jobQueue, up, args, this.packageCallSite(scope));
+    if (jobQueue.handled) return jobQueue.value;
     const dynamicSql = this.callDbmsSql(up, args, scope);
     if (dynamicSql.handled) return dynamicSql.value;
 
     const argLits = evaluated().map(v => this.toSqlLiteral(v)).join(', ');
-    const r = this.host.runSql(`SELECT ${up}(${argLits}) FROM DUAL`);
+    const r = this.withoutSqlCallFrame(() => this.host.runSql(`SELECT ${up}(${argLits}) FROM DUAL`));
     if (r.isQuery && r.rows.length) return r.rows[0][0];
     throw new PlsqlException('USER_DEFINED', 6550, `PLS-00201: identifier '${up}' must be declared`);
   }
 
-  private callUtlFile(name: string, args: CallArg[], scope: Scope): UtlFileOutcome {
+  private withoutSqlCallFrame<T>(run: () => T): T {
+    try {
+      return run();
+    } catch (failure) {
+      if (failure instanceof Error) failure.message = failure.message.replace(/(\nORA-06512: at "SYS\.\w+", line \d+)\nORA-06512: at line 1$/, '$1');
+      throw failure;
+    }
+  }
+
+  private xmlRoutineCall(up: string, args: CallArg[], scope: Scope): PlsqlValue | undefined {
+    const values = (): CellValue[] => args.map(argument => this.toCellArgument(this.evalExpr(argument.value, scope), true));
+    if (up === 'XMLTYPE' || up === 'XMLTYPE.CREATEXML') return args.length === 0 ? undefined : xmlRoutine('XMLTYPE', values()) as PlsqlValue;
+    const method = up.slice(up.lastIndexOf('.') + 1);
+    if (!XML_METHODS.has(method) || method === up) return undefined;
+    if (up === xmlMethod(method)) return xmlRoutine(up, values()) as PlsqlValue;
+    const [variable, ...fields] = up.slice(0, -method.length - 1).split('.');
+    if (!scope.findSlot(variable)) return undefined;
+    const receiver = this.evalExpr(fields.reduce<Expr>((object, field) => ({ kind: 'member', object, name: field }), { kind: 'ident', name: variable }), scope);
+    return xmlRoutine(xmlMethod(method), [this.toCellArgument(receiver, true), ...values()]) as PlsqlValue;
+  }
+
+  private callUtlFile(name: string, args: CallArg[], scope: Scope): PackageOutcome {
     const member = /^(?:SYS\.)?UTL_FILE\.(\w+)$/.exec(name)?.[1];
     if (this.host.utlFile === undefined || member === undefined) return { handled: false };
-    return new UtlFilePackage(this.host.utlFile).call(member, args, {
+    return new UtlFilePackage(this.host.utlFile).call(member, args, this.packageCallSite(scope));
+  }
+
+  private callUtlNetwork(name: string, args: CallArg[], scope: Scope): PackageOutcome {
+    return this.host.utlNetwork === undefined ? { handled: false } : callNetworkPackage(this.host.utlNetwork, name, args, this.packageCallSite(scope));
+  }
+
+  private packageCallSite(scope: Scope): PackageCallSite {
+    return {
       evaluate: argument => this.evalExpr(argument.value, scope),
       assign: (argument, value) => {
         const target = this.exprToTarget(argument.value);
         if (target) this.execAssign(target, value, scope);
       },
       text: value => this.toText(value),
-    });
+    };
   }
 
   callDynamicSqlFunction(member: string, args: readonly Scalar[]): PlsqlValue {
@@ -1551,7 +1830,7 @@ export class PlsqlInterpreter {
   private callDbmsSql(name: string, args: CallArg[], scope: Scope): DynamicSqlOutcome {
     const member = /^(?:SYS\.)?DBMS_SQL\.(\w+)$/.exec(name)?.[1];
     if (this.host.dynamicSql === undefined || member === undefined) return { handled: false };
-    const run = (sql: string, cursorText: string): ReturnType<PlsqlHost['runSql']> => this.host.runSql(sql, cursorText);
+    const run = (sql: string, cursorText: string): ReturnType<PlsqlHost['runSql']> => this.host.runSql(sql, { text: cursorText, binds: [] });
     return new DbmsSqlPackage(this.host.dynamicSql, {
       evaluate: argument => (argument.value.kind === 'ident' ? scope.findSlot(argument.value.name)?.value ?? this.evalExpr(argument.value, scope) : this.evalExpr(argument.value, scope)),
       assign: (argument, value) => {
@@ -1566,7 +1845,7 @@ export class PlsqlInterpreter {
       runner: {
         query: run,
         dml: (sql, cursorText) => ({ affectedRows: run(sql, cursorText).affectedRows ?? 0 }),
-        returning: (sql, cursorText) => this.host.runSqlReturning!(sql, cursorText),
+        returning: (sql, cursorText) => this.host.runSqlReturning!(sql, { text: cursorText, binds: [] }),
         literal: value => this.toSqlLiteral(value),
       },
     }).call(member, args);
@@ -1736,7 +2015,7 @@ export class PlsqlInterpreter {
     if (delegated) return delegated;
     switch (up) {
       case 'CARDINALITY': { const c = ev(0); return h(c instanceof PlsqlCollection && c.initialized ? c.count() : null); }
-      case 'SET': { const c = ev(0); return h(c instanceof PlsqlCollection && c.initialized ? this.collectionLike(c, this.distinctValues(this.collectionValues(c))) : null); }
+      case 'SET': { const c = ev(0); return h(c instanceof PlsqlCollection && c.initialized ? this.collectionLike(c, withoutRepeats(this.collectionValues(c), this.sameElement)) : null); }
       case 'ROUND': {
         if (ev(0) instanceof Date) return { handled: false, value: null };
         return h(roundNumber(num(0), args.length > 1 ? num(1) : 0));
@@ -1778,6 +2057,7 @@ export class PlsqlInterpreter {
     const impl = this.sqlFunctions.resolve(up);
     if (!impl) return null;
     const cellArgs = args.map(a => this.toCellArgument(this.evalExpr(a.value, scope), preserveValues));
+    if (up === 'REMAINDER' && cellArgs[0] !== null && Number(cellArgs[1] ?? 1) === 0) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error');
     return { handled: true, value: impl(cellArgs, this.sqlFunctionContext()) as PlsqlValue };
   }
 
@@ -1800,6 +2080,7 @@ export class PlsqlInterpreter {
       userId: () => (this.host.runSql('SELECT UID FROM DUAL').rows[0]?.[0] ?? null) as number | null,
       schemaExists: name => this.host.schemaExists?.(name) ?? false,
       objectVisible: (qualifier, name) => this.host.objectVisible?.(qualifier, name) ?? false,
+      callOut: () => this.host.utlNetwork,
       sysGuid: () => (this.host.runSql('SELECT SYS_GUID() FROM DUAL').rows[0]?.[0] ?? null) as CellValue,
     };
   }
@@ -1832,8 +2113,8 @@ export class PlsqlInterpreter {
     }
     if (op.startsWith('MULTISET ') || op === 'MEMBER OF' || op === 'SUBMULTISET OF') return this.collectionOperation(op, l, r);
     if (l instanceof PlsqlCollection && r instanceof PlsqlCollection && (op === '=' || op === '<>' || op === '!=')) {
-      const same = this.multisetDifference(l, r).length === 0 && this.multisetDifference(r, l).length === 0;
-      return op === '=' ? same : !same;
+      const same = l.initialized && r.initialized ? sameElements(this.collectionValues(l), this.collectionValues(r), this.sameElement) : null;
+      return same === null || op === '=' ? same : !same;
     }
     if (['=', '<>', '!=', '<', '>', '<=', '>='].includes(op)) {
       if (l === null || r === null) return null;
@@ -1856,7 +2137,7 @@ export class PlsqlInterpreter {
       case '-': return ln - rn;
       case '*': return ln * rn;
       case '/': if (rn === 0) throw new PlsqlException('ZERO_DIVIDE', 1476, 'ORA-01476: divisor is equal to zero'); return ln / rn;
-      case 'MOD': return rn === 0 ? ln : ln % rn;
+      case 'MOD': return moduloOf(ln, rn);
       case '**': return Math.pow(ln, rn);
     }
     return null;
@@ -1866,26 +2147,7 @@ export class PlsqlInterpreter {
     return c.sortedKeys().map(k => c.entries.get(k) ?? null);
   }
 
-  private sameElement(a: PlsqlValue, b: PlsqlValue): boolean {
-    return a === null || b === null ? a === b : this.cmp(a, b) === 0;
-  }
-
-  private multisetDifference(left: PlsqlCollection, right: PlsqlCollection): PlsqlValue[] {
-    const remaining = this.collectionValues(right);
-    const out: PlsqlValue[] = [];
-    for (const value of this.collectionValues(left)) {
-      const at = remaining.findIndex(other => this.sameElement(value, other));
-      if (at >= 0) remaining.splice(at, 1);
-      else out.push(value);
-    }
-    return out;
-  }
-
-  private distinctValues(values: PlsqlValue[]): PlsqlValue[] {
-    const out: PlsqlValue[] = [];
-    for (const value of values) if (!out.some(other => this.sameElement(value, other))) out.push(value);
-    return out;
-  }
+  private readonly sameElement = (a: PlsqlValue, b: PlsqlValue): boolean => (a === null || b === null ? a === b : this.cmp(a, b) === 0);
 
   private collectionLike(model: PlsqlCollection, values: PlsqlValue[]): PlsqlCollection {
     const out = new PlsqlCollection(model.typeName, model.form, model.limit, model.stringKeys);
@@ -1896,21 +2158,13 @@ export class PlsqlInterpreter {
   private collectionOperation(op: string, l: PlsqlValue, r: PlsqlValue): PlsqlValue {
     if (op === 'MEMBER OF') {
       if (l === null || !(r instanceof PlsqlCollection) || !r.initialized) return null;
-      return this.collectionValues(r).some(value => this.sameElement(l, value));
+      return containsElement(this.collectionValues(r), l, (left, right) => (left === null || right === null ? null : this.sameElement(left, right)));
     }
     if (!(l instanceof PlsqlCollection) || !(r instanceof PlsqlCollection) || !l.initialized || !r.initialized) return null;
-    if (op === 'SUBMULTISET OF') return this.multisetDifference(l, r).length === 0;
+    const [left, right] = [this.collectionValues(l), this.collectionValues(r)];
+    if (op === 'SUBMULTISET OF') return includesElements(right, left, this.sameElement);
     const [, kind, quantifier] = op.split(' ');
-    const left = this.collectionValues(l);
-    let result: PlsqlValue[];
-    if (kind === 'UNION') result = [...left, ...this.collectionValues(r)];
-    else if (kind === 'EXCEPT') result = this.multisetDifference(l, r);
-    else result = left.filter(value => !this.multisetDifference(this.collectionLike(l, [value]), r).length);
-    if (kind === 'INTERSECT' && quantifier !== 'DISTINCT') {
-      const available = this.collectionValues(r);
-      result = left.filter(value => { const at = available.findIndex(other => this.sameElement(value, other)); if (at < 0) return false; available.splice(at, 1); return true; });
-    }
-    return this.collectionLike(l, quantifier === 'DISTINCT' ? this.distinctValues(result) : result);
+    return this.collectionLike(l, combinedElements(kind as MultisetOperation, quantifier === 'DISTINCT', left, right, this.sameElement));
   }
 
   private cmp(a: PlsqlValue, b: PlsqlValue): number {
@@ -1972,14 +2226,29 @@ export class PlsqlInterpreter {
     return this.host.numberText?.(n) ?? String(n);
   }
 
+  private auditedValue(value: PlsqlValue): string | null {
+    if (value === null || value instanceof PlsqlRecord || value instanceof PlsqlCollection) return null;
+    if (value instanceof Date) return `${value.getUTCMonth() + 1}/${value.getUTCDate()}/${value.getUTCFullYear()} ${value.getUTCHours()}:${value.getUTCMinutes()}:${value.getUTCSeconds()}`;
+    return typeof value === 'number' ? this.numberToText(value) : String(value);
+  }
+
   private toSqlLiteral(v: PlsqlValue): string {
     if (v === null) return 'NULL';
     if (typeof v === 'number') return String(v);
     if (typeof v === 'boolean') return v ? '1' : '0';
     if (v instanceof DateTimeValue) return v.sqlLiteral();
     if (v instanceof Date) return `TO_DATE('${v.toISOString().slice(0, 19).replace('T', ' ')}','YYYY-MM-DD HH24:MI:SS')`;
-    if (v instanceof PlsqlRecord || v instanceof PlsqlCollection) return 'NULL';
+    if (v instanceof PlsqlRecord) return this.host.objectType?.(v.typeName) === undefined ? 'NULL' : `${v.typeName}(${[...v.fields.values()].map(field => this.toSqlLiteral(field.value)).join(', ')})`;
+    if (v instanceof PlsqlCollection) return v.initialized && this.host.collectionType?.(v.typeName) !== undefined ? `${v.typeName}(${this.collectionValues(v).map(value => this.toSqlLiteral(value)).join(', ')})` : 'NULL';
     return `'${String(v).replace(/'/g, "''")}'`;
+  }
+
+  private namesAnAlias(sql: string, at: number): boolean {
+    const before = sql.slice(0, at).trimEnd();
+    if (/[)'"]$/.test(before)) return true;
+    const word = /[\w$#]+$/.exec(before)?.[0].toUpperCase();
+    if (word === undefined) return false;
+    return /^\d/.test(word) || word === 'AS' || word === 'END' || !(this.isSqlKeyword(word) || WORDS_BEFORE_A_VALUE.has(word));
   }
 
   private bindStaticSql(sql: string, scope: Scope): BoundStaticSql {
@@ -1998,6 +2267,11 @@ export class PlsqlInterpreter {
     let out = '';
     let plain = '';
     const keep = (text: string): void => { out += text; plain += text; };
+    const binds: (string | null)[] = [];
+    const emitValue = (value: PlsqlValue, piece: StaticSqlPiece): void => {
+      binds.push(this.auditedValue(value));
+      emit(this.toSqlLiteral(value), piece);
+    };
     const emit = (executed: string, piece: StaticSqlPiece): void => {
       out += executed;
       if (plain) { pieces.push({ kind: 'text', text: plain }); plain = ''; }
@@ -2013,7 +2287,7 @@ export class PlsqlInterpreter {
         const variable = c === '"' && OPERAND_EXPECTED.test(sql.slice(0, i)) && !/^\s*(?:\.|\(|=>)/.test(sql.slice(end)) && !listed.has(i) && columns?.has(quotedName.toUpperCase()) !== true
           ? scope.findSlot(quotedName) : undefined;
         if (variable) {
-          emit(this.toSqlLiteral(variable.value), { kind: this.hostBindSlots.has(variable) ? 'hostBind' : 'variable', key: quotedName.toUpperCase() });
+          emitValue(variable.value, { kind: this.hostBindSlots.has(variable) ? 'hostBind' : 'variable', key: quotedName.toUpperCase() });
           i = end;
           continue;
         }
@@ -2036,13 +2310,13 @@ export class PlsqlInterpreter {
         i = end;
         continue;
       }
-      if (c === ':') {
+      if (c === ':' || isPlaceholderVariable(c)) {
         let j = i + 1;
         let name = '';
         while (j < n && /[A-Za-z0-9_]/.test(sql[j])) { name += sql[j]; j++; }
-        const slot = scope.findSlot(name);
+        const slot = scope.findSlot(c === ':' ? name : `${c}${name}`);
         const returned = RETURNING_PLACEHOLDER.exec(name);
-        if (slot) emit(this.toSqlLiteral(slot.value), { kind: 'hostBind', key: name.toUpperCase() });
+        if (slot) emitValue(slot.value, { kind: 'hostBind', key: name.toUpperCase() });
         else if (returned !== null) emit(sql.substring(i, j), { kind: 'outBind', index: Number(returned[1]) });
         else keep(sql.substring(i, j));
         i = j;
@@ -2058,16 +2332,17 @@ export class PlsqlInterpreter {
         const isCall = sql[k] === '(';
         const isArgumentName = sql.startsWith('=>', k);
         const slot = scope.findSlot(name);
-        if (slot && !isQualifier && !isCall && !isArgumentName && !listed.has(i) && !this.isSqlKeyword(name) && columns?.has(name.toUpperCase()) !== true) {
-          emit(this.toSqlLiteral(slot.value), { kind: this.hostBindSlots.has(slot) ? 'hostBind' : 'variable', key: name.toUpperCase() });
+        if (slot && !isQualifier && !isCall && !isArgumentName && !listed.has(i) && !this.isSqlKeyword(name) && columns?.has(name.toUpperCase()) !== true && !this.namesAnAlias(sql, i)) {
+          emitValue(slot.value, { kind: this.hostBindSlots.has(slot) ? 'hostBind' : 'variable', key: name.toUpperCase() });
           i = j;
           continue;
         }
-        if (slot && isQualifier && slot.value instanceof PlsqlRecord && !namedInSql.has(name.toUpperCase())) {
+        const unfilled = slot?.type.anchored?.kind === 'ROWTYPE';
+        if (slot && isQualifier && (slot.value instanceof PlsqlRecord || unfilled) && !namedInSql.has(name.toUpperCase())) {
           const field = /^\.\s*([A-Za-z][A-Za-z0-9_$#]*)/.exec(sql.slice(k));
-          const value = field === null ? undefined : slot.value.fields.get(field[1].toUpperCase());
-          if (field !== null && value !== undefined) {
-            emit(this.toSqlLiteral(value.value), { kind: 'variable', key: `${name}.${field[1]}`.toUpperCase() });
+          const value = field === null || !(slot.value instanceof PlsqlRecord) ? undefined : slot.value.fields.get(field[1].toUpperCase());
+          if (field !== null && (value !== undefined || unfilled)) {
+            emitValue(value?.value ?? null, { kind: 'variable', key: `${name}.${field[1]}`.toUpperCase() });
             i = k + field[0].length;
             continue;
           }
@@ -2089,7 +2364,7 @@ export class PlsqlInterpreter {
               if (!coll.entries.has(idx)) {
                 throw new PlsqlException('SUBSCRIPT_BEYOND_COUNT', 6533, 'ORA-06533: Subscript beyond count');
               }
-              emit(this.toSqlLiteral(coll.entries.get(idx) ?? null), { kind: 'variable', key: `${name}(${subscript.replace(/\s+/g, '')})`.toUpperCase() });
+              emitValue(coll.entries.get(idx) ?? null, { kind: 'variable', key: `${name}(${subscript.replace(/\s+/g, '')})`.toUpperCase() });
               i = m + 1;
               continue;
             } catch (e) {
@@ -2111,7 +2386,7 @@ export class PlsqlInterpreter {
       cursorText = staticCursorText(pieces);
       this.cursorTexts.set(shape, cursorText);
     }
-    return { sql: out, cursorText };
+    return { sql: out, cursor: { text: cursorText, binds } };
   }
 
   private isSqlKeyword(w: string): boolean {
@@ -2124,7 +2399,7 @@ function scalarToExpr(v: Scalar): Expr {
   if (v === null || v === undefined) return { kind: 'null' };
   if (typeof v === 'number') return { kind: 'num', value: v };
   if (typeof v === 'boolean') return { kind: 'bool', value: v };
-  if (v instanceof Date || isFullCellText(v)) return { kind: 'cell', value: v };
+  if (v instanceof Date || isFullCellText(v) || asTypeInstance(v) !== null) return { kind: 'cell', value: v };
   return { kind: 'str', value: String(v) };
 }
 

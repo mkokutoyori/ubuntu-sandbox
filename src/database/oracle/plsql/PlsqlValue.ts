@@ -1,3 +1,4 @@
+import type { StaticCursor } from './staticSqlText';
 import type { PlsqlCompilationError } from './unitSource';
 import type { TypeRef, Block, CursorDecl, SubprogramDecl } from './PlsqlAst';
 import { PlsqlException } from './PlsqlException';
@@ -82,6 +83,7 @@ export interface Slot {
   type: TypeRef;
   value: PlsqlValue;
   constant: boolean;
+  assignmentRefusal?: string;
 }
 
 export interface CursorRuntime {
@@ -93,6 +95,7 @@ export interface CursorRuntime {
   isOpen: boolean;
   rowCount: number;
   failure?: unknown;
+  drivesLoop?: boolean;
   columnMeta?: unknown[];
 }
 
@@ -123,7 +126,17 @@ const DBMS_SQL_COLLECTION_TYPES: Readonly<Record<string, CollectionTypeDef>> = {
 const ofPackage = <T>(name: string, members: Readonly<Record<string, T>>): Record<string, T> =>
   Object.fromEntries(Object.entries(members).flatMap(([member, definition]) => [[`${name}.${member}`, definition], [`SYS.${name}.${member}`, definition]]));
 
-const PREDEFINED_RECORD_TYPES: Readonly<Record<string, RecordTypeDef>> = ofPackage('DBMS_SQL', DESCRIPTION_RECORD_TYPES);
+const recordOf = (...fields: [string, string, ...number[]][]): RecordTypeDef => ({ fields: fields.map(([name, type, ...args]) => ({ name, type: { name: type, args }, init: null })) });
+
+const HTTP_RECORD_TYPES: Readonly<Record<string, RecordTypeDef>> = {
+  REQ: recordOf(['URL', 'VARCHAR2', 32767], ['METHOD', 'VARCHAR2', 64], ['HTTP_VERSION', 'VARCHAR2', 64], ['PRIVATE_HNDL', 'PLS_INTEGER']),
+  RESP: recordOf(['STATUS_CODE', 'PLS_INTEGER'], ['REASON_PHRASE', 'VARCHAR2', 256], ['HTTP_VERSION', 'VARCHAR2', 64], ['PRIVATE_HNDL', 'PLS_INTEGER']),
+};
+
+const PREDEFINED_RECORD_TYPES: Readonly<Record<string, RecordTypeDef>> = {
+  ...ofPackage('DBMS_SQL', DESCRIPTION_RECORD_TYPES),
+  ...ofPackage('UTL_HTTP', HTTP_RECORD_TYPES),
+};
 
 const PREDEFINED_COLLECTION_TYPES: Readonly<Record<string, CollectionTypeDef>> = {
   ...ofPackage('DBMS_SQL', DBMS_SQL_COLLECTION_TYPES),
@@ -230,7 +243,9 @@ export interface StoredUnitLike {
 export interface PlsqlHost {
   metadataText?(name: import('../metadata/MetadataApi').MetadataFunction, args: import('../../engine/storage/BaseStorage').CellValue[]): import('../../engine/storage/BaseStorage').CellValue;
   sliceSpent?(): boolean;
-  runSql(sql: string, cursorText?: string): {
+  sleepFor?(seconds: number): (() => boolean) | undefined;
+  openUnfetched?(sql: string, cursor?: StaticCursor): void;
+  runSql(sql: string, cursor?: StaticCursor): {
     rows: Scalar[][];
     columns: string[];
     isQuery: boolean;
@@ -238,7 +253,7 @@ export interface PlsqlHost {
     message?: string;
     columnMeta?: unknown[];
   };
-  runSqlReturning?(sql: string, cursorText?: string): { affectedRows: number; returned: Scalar[][] };
+  runSqlReturning?(sql: string, cursor?: StaticCursor): { affectedRows: number; returned: Scalar[][] };
   putLine(text: string): void;
   takeOutputLines?(count: number): string[];
   setOutputBuffer?(enabled: boolean, limit?: number): void;
@@ -251,6 +266,7 @@ export interface PlsqlHost {
   sessionUser(): string;
   messageInSessionLanguage?(message: string): string;
   collectionType?(name: string): CollectionTypeDef | undefined;
+  objectType?(name: string): RecordTypeDef | undefined;
   compilationErrors?(program: Block, source: string, hostBinds: ReadonlySet<string>): readonly PlsqlCompilationError[];
   statementColumns?(sql: string): ReadonlySet<string>;
   columnListOffsets?(sql: string): ReadonlySet<number>;
@@ -269,9 +285,13 @@ export interface PlsqlHost {
   callBuiltin(name: string, argumentsText: string, callingUnit: string | null): boolean;
   /** Server-side file I/O backing the UTL_FILE package, when available. */
   utlFile?: UtlFileApi;
+  utlNetwork?: import('../network/UtlNetworkEngine').UtlNetworkEngine;
+  jobQueue?: import('../packages/DbmsJobPackage').JobQueueApi;
+  schedulerCalendar?: import('../packages/SchedulerCalendarPackage').SchedulerCalendarApi;
   dynamicSql?: DynamicSqlCursors;
   returnResult?(cursor: CursorRuntime): void;
   columnType?(dottedName: string): TypeRef | null;
+  runBulkRow?<T>(repeats: boolean, run: () => T): T;
   beginAutonomousScope?(): void;
   endAutonomousScope?(): void;
 }

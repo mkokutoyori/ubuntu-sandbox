@@ -7,9 +7,9 @@ import { createLinuxPamModules } from './LinuxPamModules';
 import { formatPamLogLine, type PamAuditEvent, type PamLogEntry } from './PamHandle';
 import type { KeyringTable } from '../kernel/KeyringTable';
 import { localTimeIn } from './PamLocalTime';
-import { defaultCapabilities, defaultRlimits } from './PamRlimitDefaults';
-import type {
-  LinuxPamHost, PamCaller, PamFailedLogins, PamLastlogRecord, PamLoginEntry, PamRlimit, PamRlimitResource,
+import { defaultRlimits, copyRlimits, type ResourceLimits } from '../limits/ResourceLimits';
+import {
+  defaultCapabilities, type LinuxPamHost, type PamCaller, type PamFailedLogins, type PamLastlogRecord, type PamLoginEntry,
 } from './PamLinuxHost';
 import { UT, UTMPX_SIZE, Utmpx } from '../login/UtmpxRecord';
 import { fileTextToBytes } from '@/crypto/encoding';
@@ -34,7 +34,6 @@ export interface LinuxPamDeps {
     write(user: string, record: PamLastlogRecord): void;
   };
   readonly audit?: PamAuditTrail;
-  readonly processLimits?: (uid: number) => ReadonlyMap<PamRlimitResource, PamRlimit>;
 }
 
 export interface PamAuditOrigin {
@@ -57,6 +56,7 @@ export interface PamSyslogIdentity {
 
 export interface PamTransactionOptions {
   readonly caller: PamCaller;
+  readonly limits?: ResourceLimits;
   readonly identity?: PamSyslogIdentity;
   readonly daemon?: boolean;
 }
@@ -140,7 +140,7 @@ export class LinuxPam {
           if (uid !== null && uid !== loginUid) trail?.loginUidChanged(uid, origin());
           loginUid = uid;
         },
-        limits: defaultRlimits(this.deps.processLimits?.(options.caller.uid)),
+        limits: options.limits === undefined ? defaultRlimits() : copyRlimits(options.limits),
       },
     };
     return new PamTransaction(service, host, createLinuxPamModules(), host);

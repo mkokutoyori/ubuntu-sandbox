@@ -1,0 +1,162 @@
+
+Table created.
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+[CASE  WHEN "ID">1 THEN 1 END ]
+[CASE "T" WHEN 'a' THEN 1 END ]
+[TO_CHAR(CASE  WHEN "ID">1 THEN 1 END )||'z']
+[CASE "T" WHEN 'a' THEN 1 END +1]
+[CASE "ID" WHEN 1 THEN 2 END ]
+["T"||TO_CHAR("ID")]
+
+PL/SQL procedure successfully completed.
+
+
+1 row created.
+
+alter table system.zvm add (w number as (id * 2), w2 number as (2 * id))
+                                                  *
+ERROR at line 1:
+ORA-54015: Duplicate column expression was specified
+
+
+alter table system.zvm add (w number as (id * 2), w2 as (nope + 1))
+                                                         *
+ERROR at line 1:
+ORA-00904: "NOPE": invalid identifier
+
+
+
+Table altered.
+
+alter table system.zvm add (w3 as (sysdate - id))
+                                   *
+ERROR at line 1:
+ORA-54002: only pure functions can be specified in a virtual column expression
+
+
+alter table system.zvm add (w3 as ((select 1 from dual)))
+                                   *
+ERROR at line 1:
+ORA-54016: Invalid column expression was specified
+
+
+alter table system.zvm add (w3 as (w + 1))
+*
+ERROR at line 1:
+ORA-54012: virtual column is referenced in a column expression
+
+
+alter table system.zvm add (w3 as (count(*)))
+                                   *
+ERROR at line 1:
+ORA-00934: group function is not allowed here
+
+
+alter table system.zvm add (w3 as (rownum))
+                                   *
+ERROR at line 1:
+ORA-00976: Specified pseudocolumn or operator not allowed here.
+
+
+create index system.zm4 on system.zvm (id * 2)
+                                            *
+ERROR at line 1:
+ORA-54018: A virtual column exists for this expression
+
+
+
+Index created.
+
+
+Index created.
+
+insert into system.zvm (id, t) values (2, 'a')
+*
+ERROR at line 1:
+ORA-00001: unique constraint (SYSTEM.ZM6) violated
+
+
+insert into system.zvm (id, t) select 3, 'a' from dual
+*
+ERROR at line 1:
+ORA-00001: unique constraint (SYSTEM.ZM6) violated
+
+
+insert into system.zvm (id, t) select 3, 'b' from dual union all select 4, 'b' from dual
+*
+ERROR at line 1:
+ORA-00001: unique constraint (SYSTEM.ZM6) violated
+
+
+
+1 row created.
+
+merge into system.zvm z using (select 'a' t from dual) s on (z.id = 5) when matched then update set z.t = s.t
+*
+ERROR at line 1:
+ORA-00001: unique constraint (SYSTEM.ZM6) violated
+
+
+update system.zvm set t = 'q'
+*
+ERROR at line 1:
+ORA-00001: unique constraint (SYSTEM.ZM6) violated
+
+
+
+2 rows updated.
+
+
+Table altered.
+
+insert into system.zvm (id, tt) values (7, 'cq')
+*
+ERROR at line 1:
+ORA-00001: unique constraint (SYSTEM.ZM6) violated
+
+
+
+	ID TT				 C V									 W
+---------- -------------------- ---------- ------------------------------------------------------------ ----------
+	 1 aq				 2 aq1									 2
+	 5 cq				   cq5									10
+
+
+Index dropped.
+
+
+1 row created.
+
+
+Index altered.
+
+create unique index system.zm6 on system.zvm (tt || 'k')
+                                                    *
+ERROR at line 1:
+ORA-01452: cannot CREATE UNIQUE INDEX; duplicate keys found
+
+
+alter table system.zvm modify tt varchar2(30)
+                              *
+ERROR at line 1:
+ORA-30556: either functional or bitmap join index is defined on the column to be modified
+
+
+alter table system.zvm modify id number(10)
+                              *
+ERROR at line 1:
+ORA-30556: either functional or bitmap join index is defined on the column to be modified
+
+
+
+Table dropped.
+

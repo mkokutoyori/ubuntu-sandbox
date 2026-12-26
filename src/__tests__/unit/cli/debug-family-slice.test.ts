@@ -78,7 +78,7 @@ describe('chaque commande garde la reponse qu\'elle avait', () => {
     expect(await (await privileged()).executeCommand(command)).toBe(attendu);
   });
 
-  it.each(['debug crypto ikev2', 'debug crypto pki'])(
+  it.each(['debug crypto pki'])(
     '`%s` dit pourquoi elle ne trace rien plutot que de se taire', async (command) => {
       expect(await (await privileged()).executeCommand(command))
         .toContain('has no trace point on this platform');

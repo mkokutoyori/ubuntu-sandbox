@@ -225,7 +225,7 @@ describe('IPSec – IKEv2 Site-to-Site avec Pre-shared Keys', () => {
     // Statut : READY indique que l'IKE SA est opérationnelle
     expect(ikev2SA).toContain('READY');
     // Rôle initiateur ou répondeur doit être présent
-    expect(ikev2SA).toMatch(/Initiator|Responder/i);
+    expect(await r1.executeCommand('show crypto ikev2 sa detailed')).toContain('Initiator of SA : Yes');
 
     // ── Child SA (IPSec SA) sur R1 ────────────────────────────────────────
     const ipsecSA = await r1.executeCommand('show crypto ipsec sa');
@@ -295,8 +295,8 @@ describe('IPSec – IKEv2 Site-to-Site avec Pre-shared Keys', () => {
 
     const detail = await r1.executeCommand('show crypto ikev2 sa detail');
     // La SA IKEv2 doit afficher AES-256 comme algorithme de chiffrement
-    expect(detail).toContain('AES-CBC-256');
-    expect(detail).not.toContain('AES-CBC-128');
+    expect(detail).toContain('Encr: AES-CBC, keysize: 256');
+    expect(detail).not.toContain('keysize: 128');
   });
 
   // ─── 2.03 : Bidirectionnel – répondeur initie ────────────────────────────
@@ -311,12 +311,12 @@ describe('IPSec – IKEv2 Site-to-Site avec Pre-shared Keys', () => {
     const ikev2SA_R2 = await r2.executeCommand('show crypto ikev2 sa');
     expect(ikev2SA_R2).toContain('READY');
     // R2 doit être marqué comme Initiator dans cette SA
-    expect(ikev2SA_R2).toContain('Initiator');
+    expect(await r2.executeCommand('show crypto ikev2 sa detailed')).toContain('Initiator of SA : Yes');
 
     const ikev2SA_R1 = await r1.executeCommand('show crypto ikev2 sa');
     expect(ikev2SA_R1).toContain('READY');
     // R1 est le Responder
-    expect(ikev2SA_R1).toContain('Responder');
+    expect(await r1.executeCommand('show crypto ikev2 sa detailed')).toContain('Initiator of SA : No');
 
     // Les child SAs (IPSec) doivent être présentes des deux côtés
     const ipsec_R2 = await r2.executeCommand('show crypto ipsec sa');
@@ -334,26 +334,26 @@ describe('IPSec – IKEv2 Site-to-Site avec Pre-shared Keys', () => {
     const detail = await r1.executeCommand('show crypto ikev2 sa detail');
 
     // Informations sur la SA IKEv2
-    expect(detail).toContain('IKEv2 SA');
+    expect(detail).toContain('IPv4 Crypto IKEv2  SA');
     expect(detail).toContain('10.0.12.1');
     expect(detail).toContain('10.0.12.2');
     expect(detail).toContain('READY');
 
     // Algorithmes négociés
-    expect(detail).toContain('AES-CBC-256');
+    expect(detail).toContain('Encr: AES-CBC, keysize: 256');
     expect(detail).toContain('SHA256');
     // Groupe DH
-    expect(detail).toContain('DH group 14');
+    expect(detail).toContain('DH Grp:14');
 
     // Méthode d'authentification
-    expect(detail).toContain('pre-share');
+    expect(detail).toContain('Auth sign: PSK, Auth verify: PSK');
 
     // Présence des SPIs IKEv2 (initiator SPI et responder SPI, 8 octets chacun)
-    expect(detail).toMatch(/Local SPI\s*:.*[0-9A-Fa-f]{16}/);
-    expect(detail).toMatch(/Remote SPI\s*:.*[0-9A-Fa-f]{16}/);
+    expect(detail).toMatch(/Local spi: [0-9A-F]{16} /);
+    expect(detail).toMatch(/Remote spi: [0-9A-F]{16}$/m);
 
     // Nombre de child SAs associées
-    expect(detail).toMatch(/Child SA.*count.*1|1.*child/i);
+    expect(await r1.executeCommand('show crypto ikev2 session')).toContain('IKE count:1, CHILD count:1');
   });
 
   // ─── 2.05 : Compteurs trafic bidirectionnel ───────────────────────────────

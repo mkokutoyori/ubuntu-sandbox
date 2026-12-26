@@ -1,0 +1,145 @@
+
+Warning: Package created with compilation errors.
+
+Errors for PACKAGE ZK:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/17	 PL/SQL: Declaration ignored
+1/27	 PLS-00201: identifier 'ZORG' must be declared
+1/35	 PL/SQL: Declaration ignored
+1/45	 PLS-00201: identifier 'ZORG2' must be declared
+
+Warning: Package created with compilation errors.
+
+Errors for PACKAGE ZK:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/27	 PL/SQL: Declaration ignored
+1/27	 PLS-00201: identifier 'ZORGTYPE' must be declared
+
+Warning: Package created with compilation errors.
+
+Errors for PACKAGE ZK:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/15	 PL/SQL: Declaration ignored
+1/29	 PLS-00201: identifier 'ZORGTYPE' must be declared
+1/42	 PL/SQL: Declaration ignored
+1/52	 PLS-00201: identifier 'ZORG' must be declared
+
+Package created.
+
+No errors.
+
+Warning: Package Body created with compilation errors.
+
+Errors for PACKAGE BODY ZK:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+3/3	 PL/SQL: Item ignored
+3/74	 PLS-00201: identifier 'ZORG' must be declared
+5/19	 PL/SQL: Statement ignored
+5/21	 PLS-00302: component 'B' must be declared
+5/29	 PL/SQL: Statement ignored
+5/29	 PLS-00363: expression 'K' cannot be used as an assignment target
+5/37	 PL/SQL: Statement ignored
+5/37	 PLS-00363: expression 'N' cannot be used as an assignment target
+5/54	 PL/SQL: Statement ignored
+5/57	 PLS-00302: component 'NOPE' must be declared
+5/63	 PL/SQL: Statement ignored
+5/68	 PLS-00363: expression '2' cannot be used as an assignment target
+5/72	 PL/SQL: Statement ignored
+5/80	 PLS-00363: expression '2' cannot be used as an assignment target
+5/84	 PL/SQL: SQL Statement ignored
+5/96	 PL/SQL: ORA-00942: table or view does not exist
+7/37	 PL/SQL: Statement ignored
+7/44	 PLS-00201: identifier 'ZORG' must be declared
+9/3	 PL/SQL: Statement ignored
+9/8	 PLS-00201: identifier 'ZORG3' must be declared
+
+Warning: Package Body created with compilation errors.
+
+Errors for PACKAGE BODY ZK:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+2/3	 PL/SQL: Item ignored
+2/17	 PLS-00201: identifier 'ZORGTYPE' must be declared
+3/47	 PL/SQL: Item ignored
+3/47	 PLS-00201: identifier 'ZORGTYPE' must be declared
+3/63	 PL/SQL: Statement ignored
+3/63	 PLS-00313: 'Q' not declared in this scope
+4/37	 PL/SQL: Statement ignored
+4/37	 PLS-00201: identifier 'ZORG' must be declared
+
+Warning: Package Body created with compilation errors.
+
+Errors for PACKAGE BODY ZK:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+0/0	 PL/SQL: Compilation unit analysis terminated
+2/5	 PL/SQL: Item ignored
+2/5	 PLS-00201: identifier 'ZORGTYPE' must be declared
+3/51	 PL/SQL: Statement ignored
+3/51	 PLS-00320: the declaration of the type of this expression is
+	 incomplete or malformed
+
+3/59	 PL/SQL: Statement ignored
+3/64	 PLS-00201: identifier 'LATER' must be declared
+4/37	 PL/SQL: Statement ignored
+4/42	 PLS-00320: the declaration of the type of this expression is
+	 incomplete or malformed
+
+7/16	 PLS-00201: identifier 'ZORG' must be declared
+
+Warning: Package Body created with compilation errors.
+
+Errors for PACKAGE BODY ZK:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+3/51	 PL/SQL: Statement ignored
+3/56	 PLS-00201: identifier 'LATER' must be declared
+4/33	 PL/SQL: Item ignored
+4/43	 PLS-00201: identifier 'N' must be declared
+
+Warning: Package Body created with compilation errors.
+
+Errors for PACKAGE BODY ZK:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+2/56	 PLS-00049: bad bind variable 'X'
+3/44	 PLS-00049: bad bind variable 'Y'
+
+Warning: Package Body created with compilation errors.
+
+Errors for PACKAGE BODY ZK:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+4/3	 PLS-00103: Encountered the symbol "V" when expecting one of the
+	 following:
+	 begin end function pragma procedure
+
+
+Package dropped.
+
+
+Warning: Package Body created with compilation errors.
+
+Errors for PACKAGE BODY ZK:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+0/0	 PL/SQL: Compilation unit analysis terminated
+1/14	 PLS-00201: identifier 'ZK' must be declared
+1/14	 PLS-00304: cannot compile body of 'ZK' without its specification
+
+Package body dropped.
+

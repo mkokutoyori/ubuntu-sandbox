@@ -39,7 +39,7 @@ interface ActionWorkerBase {
 }
 
 export interface ImmediateActionWorker extends ActionWorkerBase {
-  doAction(args: ActionArguments, message: RsyslogMessage): ActionOutcome;
+  doAction(args: ActionArguments, message: RsyslogMessage): ActionProgress;
 }
 
 export interface TransactionalActionWorker extends ActionWorkerBase {
@@ -145,6 +145,7 @@ export interface InputInstance {
 
 export interface InputSubmitter {
   submit(info: InputSubmission): boolean;
+  submitParsed(message: RsyslogMessage): void;
 }
 
 export interface PreparsedFields {

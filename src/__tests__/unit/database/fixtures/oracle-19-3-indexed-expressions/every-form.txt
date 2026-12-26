@@ -1,0 +1,267 @@
+
+Table created.
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+create index system.zk4 on system.zvk (trim(leading from t), trim(leading '0' from t), trim(trailing 'x' from t), ltrim(t, '0'), rtrim(t))
+                                                                                                                                       *
+ERROR at line 1:
+ORA-54015: Duplicate column expression was specified
+
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+create index system.zkc on system.zvk (case when t like 'a%' then 1 end, case when t not like 'a%' then 1 end, case when not t like 'a%' then 1 end, case when t is not null then 1 end, case when not t is null then 1 end)
+                                                                                                                                                                                                                      *
+ERROR at line 1:
+ORA-54015: Duplicate column expression was specified
+
+
+create index system.zkd on system.zvk (case when id != 1 then 1 end, case when not id = 1 then 1 end, case when not id > 1 then 1 end, case when id ^= 1 then 1 end)
+                                                                                                                                                              *
+ERROR at line 1:
+ORA-54015: Duplicate column expression was specified
+
+
+
+Index created.
+
+
+Index created.
+
+create index system.zkg on system.zvk (nvl(d, to_date('2020-01-01', 'YYYY-MM-DD')), nvl(d, date '2020-01-01'))
+                                                                                           *
+ERROR at line 1:
+ORA-54015: Duplicate column expression was specified
+
+
+create index system.zkh on system.zvk (regexp_replace(t, 'a', 'b'), regexp_instr(t, 'a'), regexp_count(t, 'a'), replace(t, 'a', 'b'), translate(t, 'a', 'b'))
+                                       *
+ERROR at line 1:
+ORA-01743: only pure functions can be indexed
+
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+
+Index created.
+
+create index system.zks on system.zvk (current_date)
+                                       *
+ERROR at line 1:
+ORA-01743: only pure functions can be indexed
+
+
+create index system.zks on system.zvk (nope(t))
+                                       *
+ERROR at line 1:
+ORA-00904: "NOPE": invalid identifier
+
+
+create index system.zks on system.zvk (dbms_nope.f(t))
+                                       *
+ERROR at line 1:
+ORA-00904: "DBMS_NOPE"."F": invalid identifier
+
+
+create index system.zks on system.zvk (upper(t, 1))
+                                       *
+ERROR at line 1:
+ORA-00909: invalid number of arguments
+
+
+create index system.zks on system.zvk (upper())
+                                       *
+ERROR at line 1:
+ORA-00909: invalid number of arguments
+
+
+create index system.zks on system.zvk ("t")
+                                       *
+ERROR at line 1:
+ORA-00904: "t": invalid identifier
+
+
+create index system.zks on system.zvk (upper("t"))
+                                             *
+ERROR at line 1:
+ORA-00904: "t": invalid identifier
+
+
+create index system.zks on system.zvk (:x)
+                                  *
+ERROR at line 1:
+ORA-01027: bind variables not allowed for data definition operations
+
+
+
+Index created.
+
+create index system.zkt on system.zvk (mod(id, 2) = 0)
+                                                  *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+create index system.zkt on system.zvk (id id2)
+                                          *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+create index system.zkt on system.zvk ()
+                                       *
+ERROR at line 1:
+ORA-00936: missing expression
+
+
+create index system.zkt on system.zvk (id,)
+                                          *
+ERROR at line 1:
+ORA-00936: missing expression
+
+
+create index system.zkt on system.zvk (id * 9 n)
+                                              *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+
+Index created.
+
+
+INDEX COLUMN_POSITION COLUMN_EXPRESSION
+----- --------------- ----------------------------------------------------------------------------------------------------
+ZK1		    1 TO_CHAR("D",'DD MON YYYY')
+ZK2		    1 CAST("T" AS VARCHAR2(5))
+ZK2		    2 CAST("T" AS number)
+ZK2		    3 CAST("N" AS number(5,2))
+ZK2		    4 CAST("D" AS timestamp)
+ZK2		    5 CAST("T" AS char(3))
+ZK3		    1 SYS_CONTEXT('USERENV','SID')
+ZK5		    1 EXTRACT(MONTH FROM "D")
+ZK5		    2 EXTRACT(HOUR FROM "TS")
+ZK6		    1 ROUND("N",(-1))
+ZK6		    2 "N"*(-1)
+ZK6		    3 "N"-(-1)
+ZK6		    4 (-("N"+1))
+ZK6		    5 (-"N")+2
+ZK7		    1 "ID"+("N"+1)
+ZK7		    2 "ID"*("N"*2)
+ZK7		    3 "ID"+("N"-1)
+ZK7		    4 "ID"*("N"/2)
+ZK7		    5 "ID"+"N"+1
+ZK7		    6 "T"||("T"||'a')
+ZK8		    1 CASE  WHEN ("ID"=1 OR ("N"=2 AND "ID"=3)) THEN 1 END
+ZK9		    1 CASE  WHEN (("ID"=1 OR "N"=2) AND "ID"=3) THEN 1 END
+ZKA		    1 CASE  WHEN ("ID"=1 AND "N"=2 AND "T"='a') THEN 1 END
+ZKB		    1 CASE  WHEN ("ID"=1 OR "N"=2 OR "T"='a') THEN 1 END
+ZKE		    1 CASE "ID" WHEN 1 THEN 1 END
+ZKE		    2 CASE  WHEN "ID"<>1 THEN 1 END
+ZKE		    3 CASE "ID" WHEN "N" THEN 1 WHEN 2 THEN 1 END
+ZKF		    1 CASE "ID" WHEN 1 THEN CASE "N" WHEN 2 THEN 3 END	END
+ZKF		    2 CASE  WHEN "ID">1 THEN CASE  WHEN "N">2 THEN 3 END  ELSE 4 END
+ZKI		    1 CASE  WHEN  REGEXP_LIKE ("T",'a') THEN 1 END
+ZKJ		    1 INITCAP("T")
+ZKJ		    2 LOWER("T")
+ZKJ		    3 LPAD("T",5,'0')
+ZKJ		    4 LPAD(TO_CHAR("ID"),5,'0')
+ZKJ		    5 "T"||TO_CHAR("ID")
+ZKJ		    6 TO_CHAR("ID")
+ZKJ		    7 TO_CHAR("ID",'000')
+ZKJ		    8 TO_CHAR("ID")||"T"
+ZKK		    1 TRUNC("D",'fmmm')
+ZKK		    2 LAST_DAY("D")
+ZKK		    3 MONTHS_BETWEEN("D","D")
+ZKL		    1 STANDARD_HASH("T")
+ZKL		    2 CASE "T" WHEN 'a' THEN NULL ELSE "T" END
+ZKL		    3 CASE "ID" WHEN 0 THEN NULL ELSE "ID" END
+ZKL		    4 SIGN("N")
+ZKL		    5 SQRT("N")
+ZKL		    6 POWER("N",2)
+ZKL		    7 CEIL("N")
+ZKL		    8 FLOOR("N")
+ZKM		    1 COALESCE("ID","N")
+ZKM		    2 GREATEST("T",'a')
+ZKM		    3 LEAST("ID",5)
+ZKM		    4 DECODE("ID",1,'a',2,'b')
+ZKM		    5 DECODE("ID","N",1)
+ZKM		    6 NVL2("T","ID",2)
+ZKM		    7 NVL2("ID","T",'x')
+ZKN		    1 "SYS"."DBMS_LOB"."GETLENGTH"("C")
+ZKO		    1 "SYS"."DBMS_LOB"."SUBSTR"("C",10,1)
+ZKP		    1 RAWTOHEX("R")
+ZKP		    2 HEXTORAW("T")
+ZKP		    3 TO_NUMBER("T",'999')
+ZKP		    4 TO_NUMBER(TO_CHAR("ID"))
+ZKQ		    1 'it''s'||"T"
+ZKQ		    2 ''||"T"
+ZKR		    2 "ID_2"+1
+ZKS		    2 "N"*7
+ZKS		    3 "T"
+ZKU		    1 CASE  WHEN "ID">3 THEN 1 ELSE 0 END
+
+68 rows selected.
+
+
+INDEX INDEX_TYPE
+----- ---------------------------
+ZKR   FUNCTION-BASED NORMAL
+ZKS   FUNCTION-BASED NORMAL
+ZKU   FUNCTION-BASED BITMAP
+
+
+Table dropped.
+

@@ -36,13 +36,13 @@ describe('aaa authentication messages and prompts', () => {
   it('banner one-line form is stored and rendered', async () => {
     const r = await configured(['aaa authentication banner ^Authorised users only^']);
     expect(getSecurityConfig(r).loginMessages().banner).toBe('Authorised users only');
-    expect(await r.executeCommand('show running-config')).toContain('aaa authentication banner ^C\nAuthorised users only\n^C');
+    expect(await r.executeCommand('show running-config')).toContain('aaa authentication banner ^CAuthorised users only^C');
   });
 
   it('fail-message is stored and rendered', async () => {
     const r = await configured(['aaa authentication fail-message #Access denied#']);
     expect(getSecurityConfig(r).loginMessages().failMessage).toBe('Access denied');
-    expect(await r.executeCommand('show running-config')).toContain('aaa authentication fail-message ^C\nAccess denied\n^C');
+    expect(await r.executeCommand('show running-config')).toContain('aaa authentication fail-message ^CAccess denied^C');
   });
 
   it('the prompts take quoted text with spaces', async () => {

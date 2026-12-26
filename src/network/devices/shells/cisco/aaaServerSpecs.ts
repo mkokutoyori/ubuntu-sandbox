@@ -324,6 +324,17 @@ export function aaaServerSpecs(ctx: () => AaaServerHost): CommandSpec[] {
       undo: (_s, args) => { tacacs().delete(args.adresse); return ''; },
     },
     {
+      id: 'ip-radius-source-interface',
+      path: ['ip', 'radius', 'source-interface', {
+        name: 'interface', type: 'INTERFACE', description: 'Interface whose address RADIUS packets carry',
+      }],
+      description: 'Specify interface for source address in RADIUS packets',
+      modes: MODES, minPrivilege: 15,
+      undoOmitsArguments: true,
+      run: (_s, args) => { ctx().security().radiusDefaults.sourceInterface = args.interface; return ''; },
+      undo: () => { ctx().security().radiusDefaults.sourceInterface = undefined; return ''; },
+    },
+    {
       id: 'radius-server-key',
       path: ['radius-server', 'key', cleGlobale],
       description: 'Encryption key shared with the RADIUS servers',

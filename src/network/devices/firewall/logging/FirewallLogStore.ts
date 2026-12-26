@@ -58,6 +58,8 @@ export class FirewallLogStore {
   private announcing = false;
   private readonly sinks: Array<(record: FirewallLogRecord) => void> = [];
 
+  private silencedEvents: ReadonlySet<string> = new Set();
+
   constructor(private readonly vdom: string, capacity = DEFAULT_CAPACITY) {
     this.capacity = Math.max(1, capacity);
   }
@@ -124,6 +126,10 @@ export class FirewallLogStore {
     this.announcing = false;
   }
 
+  silenceEvents(subtypes: Iterable<string>): void {
+    this.silencedEvents = new Set(subtypes);
+  }
+
   append(draft: FirewallLogDraft): FirewallLogRecord {
     const fields = new Map<string, string>();
     for (const [name, value] of Object.entries(draft.fields)) {
@@ -141,6 +147,7 @@ export class FirewallLogStore {
       fields,
     });
 
+    if (record.type === 'event' && this.silencedEvents.has(record.subtype)) return record;
     this.records.push(record);
     this.trim();
     this.announceFullness(draft.at);

@@ -9,6 +9,7 @@
  * leaking state across devices that share a hostname and across tests.
  */
 
+import { cimNotFoundByProperty } from '@/network/devices/windows/cimQuery';
 import type { SharePermission, SmbShare, SmbShareView } from './SmbTypes';
 import { accountNameOf } from '../../PrincipalName';
 
@@ -97,7 +98,7 @@ export class SmbShareTable {
 
   setEncryptData(name: string, encryptData: boolean): { ok: boolean; message: string } {
     const share = this.shares.get(name.toLowerCase());
-    if (!share) return { ok: false, message: `No MSFT_SmbShare objects found with property 'Name' equal to '${name}'.  Verify the value of the property and retry.` };
+    if (!share) return { ok: false, message: cimNotFoundByProperty('MSFT_SmbShare', 'Name', name) };
     share.encryptData = encryptData;
     return { ok: true, message: '' };
   }

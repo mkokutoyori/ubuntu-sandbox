@@ -1,0 +1,208 @@
+
+Table created.
+
+
+COLUMN_NAME            DAT HID
+---------------------- --- ---
+A                      YES NO
+B                      YES NO
+C                      YES NO
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+create view zcu.v1 as select * from system.zt
+                                           *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+create view zcu.v2 as select * from dba_users
+                                    *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+View created.
+
+
+View created.
+
+
+Warning: View created with compilation errors.
+
+
+Grant succeeded.
+
+
+View created.
+
+
+no rows selected
+
+
+Grant succeeded.
+
+
+View created.
+
+
+Grant succeeded.
+
+create view zcu.v2 as select * from dba_users
+                                    *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+create view v2 as select * from dba_users
+                                *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+
+View created.
+
+
+  COUNT(*)
+----------
+         1
+
+grant select on v$instance to system
+                *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+drop view v$instance
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+drop table v$instance
+           *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+alter table v$instance add (a number)
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+alter table v$nothing add (a number)
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+truncate table v$instance
+               *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+lock table v$instance in share mode
+           *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+comment on table v$instance is 'x'
+                 *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+create index zi on v$instance(instance_name)
+                   *
+ERROR at line 1:
+ORA-01702: a view is not appropriate here
+
+
+
+Synonym created.
+
+
+  COUNT(*)
+----------
+         1
+
+
+Table created.
+
+
+1 row created.
+
+
+  COUNT(*)
+----------
+         1
+
+
+Table dropped.
+
+analyze table v$instance compute statistics
+              *
+ERROR at line 1:
+ORA-01702: a view is not appropriate here
+
+
+rename v$instance to zz
+*
+ERROR at line 1:
+ORA-04043: object V$INSTANCE does not exist
+
+
+drop synonym v$instance
+             *
+ERROR at line 1:
+ORA-01434: private synonym to be dropped does not exist
+
+
+create trigger zr before insert on v$instance begin null; end;
+               *
+ERROR at line 1:
+ORA-25001: cannot create this trigger type on this type of view
+
+
+
+User dropped.
+
+
+Table dropped.
+
+analyze table v$instance compute statistics
+              *
+ERROR at line 1:
+ORA-01702: a view is not appropriate here
+
+
+create trigger system.zr before insert on v$instance begin null; end;
+                                          *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+
+drop trigger system.zr
+*
+ERROR at line 1:
+ORA-04080: trigger 'ZR' does not exist
+
+
+noaudit select on v$instance
+                  *
+ERROR at line 1:
+ORA-02030: can only select from fixed tables/views
+
+

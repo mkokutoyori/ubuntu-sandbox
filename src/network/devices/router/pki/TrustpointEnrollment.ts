@@ -171,6 +171,7 @@ export async function requestCrl(host: TrustpointEnrollmentHost, name: string): 
   const crl = pemToCrl(reply.body);
   if (!crl || !crl.isValidSignature(trustpoint.caCert.publicKey)) return '% The CRL received is not signed by the Certificate Authority';
   trustpoint.crl = crl;
+  trustpoint.crlOrigin = undefined;
   host.install(trustpoint);
   const previous = crlTimers.get(trustpoint);
   if (previous !== undefined) host.cancel(previous);
@@ -181,6 +182,7 @@ export async function requestCrl(host: TrustpointEnrollmentHost, name: string): 
 export function clearCrls(host: TrustpointEnrollmentHost): void {
   for (const trustpoint of host.security().pkiTrustpoints.values()) {
     trustpoint.crl = undefined;
+    trustpoint.crlOrigin = undefined;
     const timer = crlTimers.get(trustpoint);
     if (timer !== undefined) host.cancel(timer);
     crlTimers.delete(trustpoint);
@@ -194,7 +196,7 @@ export function renderCrls(host: TrustpointEnrollmentHost): string {
     const crl = trustpoint.crl;
     if (!crl) continue;
     out.push('CRL Issuer Name:', `    ${crl.issuer}`, `LastUpdate: ${iosDate(crl.thisUpdate)}`, `NextUpdate: ${iosDate(crl.nextUpdate)}`,
-      'Retrieved from CRL Distribution Point:', '** CDP Not Published - Retrieved via SCEP');
+      'Retrieved from CRL Distribution Point:', trustpoint.crlOrigin === undefined ? '** CDP Not Published - Retrieved via SCEP' : `    ${trustpoint.crlOrigin}`);
   }
   return out.join('\n');
 }

@@ -5,7 +5,8 @@ import type {
 import { formatPamLogLine, type PamConversationRequest, type PamLogEntry, type PamReply } from '@/network/devices/linux/pam/PamHandle';
 import { KeyringTable } from '@/network/devices/linux/kernel/KeyringTable';
 import { localTimeIn } from '@/network/devices/linux/pam/PamLocalTime';
-import { defaultCapabilities, defaultRlimits } from '@/network/devices/linux/pam/PamRlimitDefaults';
+import { defaultRlimits } from '@/network/devices/linux/limits/ResourceLimits';
+import { defaultCapabilities } from '@/network/devices/linux/pam/PamLinuxHost';
 import { PamTransaction, runPamSync } from '@/network/devices/linux/pam/PamTransaction';
 
 export const DAY_MS = 86_400_000;
