@@ -8,7 +8,7 @@
  * Authority: learn.microsoft.com, AD Schema, pages Pwd-Last-Set, Bad-Password-Time, Lockout-Time and Account-Expires
  * (Interval syntax, 100-nanosecond intervals since January 1, 1601 UTC, 0 when the password must be changed); MS-ADTS.
  *
- * Discrimination (deduced from these measurements, not rerun on the base): 5 of the 6 cases fail before the change; the witness (accountExpires) passes either way.
+ * Discrimination (the production change taken out, probe rerun): 5 of the 6 cases fail before the change; the witness (accountExpires) passes either way.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { WindowsServer } from '@/network/devices/WindowsServer';
