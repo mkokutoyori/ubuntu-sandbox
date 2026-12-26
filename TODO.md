@@ -1211,11 +1211,12 @@ Brulerie (`linux-server`) :
   simulateur n'a pas l'unite native de ces paquets et que systemd-sysv-generator en ferait des unites `generated` qu'un vrai jammy n'a pas.
 - **Programmes sans moteur derriere une unite posee** : `lvm2-lvmpolld.service` et `apache-htcacheclean.service` lancent un processus qui ne fait rien
   (ni file de `pvmove`, ni cache disque d'Apache a nettoyer).
-- **`systemd-run` sans unites `.path` ni unites `.scope` chargees** : le gestionnaire ne modele que les types service, socket, timer et target.
-  `systemd-run --path-property=...` repond `Unit type path does not support transient units.` (un vrai 249 cree l'unite : il faut un moteur
-  de surveillance de chemins) ; `systemd-run --scope` tourne dans son groupe de controle et ecrit son fichier, mais `systemctl status X.scope`
-  ne connait pas l'unite, pas plus que les `session-N.scope` de logind. `systemd-run --shell` et `-t bash` n'ouvrent pas d'interpreteur
-  interactif au terminal : le service lance l'interpreteur sans entree, qui se termine aussitot.
+- **`systemd-run` sans unites `.scope` chargees** : `systemd-run --scope` tourne dans son groupe de controle et ecrit son fichier, mais
+  `systemctl status X.scope` ne connait pas l'unite, pas plus que les `session-N.scope` de logind. `systemd-run --shell` et `-t bash` n'ouvrent
+  pas d'interpreteur interactif au terminal : le service lance l'interpreteur sans entree, qui se termine aussitot.
+- **`systemd-ask-password-console.path` et `systemd-ask-password-wall.path`** : jammy les livre actives (`systemctl list-units --type=path`) ; ici
+  `paths.target` existe et les unites `.path` tournent, mais ces deux-la ne sont pas posees : leur service lance `systemd-tty-ask-password-agent`,
+  et le simulateur n'a pas de demande de mot de passe sous `/run/systemd/ask-password` a transmettre.
 - **`busctl` : ce que les services ne servent pas encore** : `systemd1`, `hostname1`, `timedate1`, `locale1`, `login1`, `network1` et
   `resolve1` ont les signatures et les drapeaux des vtables de la v249, mais `busctl introspect` ne montre que les membres que le simulateur
   sait servir. Manquent `PowerOff`/`Reboot`/`Inhibit`/`ScheduleShutdown` de login1, `ResolveHostname` et les liens de resolve1, `Renew` et

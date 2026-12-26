@@ -71,7 +71,7 @@ export class UnitRelations {
   }
 
   private addDefaultDependencies(related: RelatedUnit): void {
-    const { unit, settings } = related;
+    const { unit, settings, requiredMounts } = related;
     const id = fullUnitName(unit.name);
     const type = unitSuffix(unit.name);
     if (type === 'service' || type === 'socket') this.addExecutionDependencies(id, related);
@@ -81,6 +81,10 @@ export class UnitRelations {
     else this.requireAfter(id, 'sysinit.target');
     if (type === 'service') this.link(id, 'After', 'basic.target');
     if (type === 'socket') this.link(id, 'Before', 'sockets.target');
+    if (type === 'path') {
+      this.link(id, 'Before', 'paths.target');
+      if (requiredMounts.length > 0) this.requireAfter(id, ROOT_MOUNT);
+    }
     if (type === 'timer') {
       this.link(id, 'Before', 'timers.target');
       if (settings.has('OnCalendar')) for (const target of ['time-sync.target', 'time-set.target']) this.link(id, 'After', target);

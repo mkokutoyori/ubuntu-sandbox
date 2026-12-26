@@ -259,7 +259,7 @@ class TransientRun {
       unitSetting('Description', this.description),
       ...(this.request.flags.has('collect') ? [unitSetting('CollectMode', 'inactive-or-failed')] : []),
       ...properties.map((property) => this.written(transientSetting(type, property), kind)),
-      ...(this.request.flags.has('send-sighup') && type !== 'timer' && type !== 'socket' ? [privateSetting('SendSIGHUP', 'yes')] : []),
+      ...(this.request.flags.has('send-sighup') && type !== 'timer' && type !== 'path' && type !== 'socket' ? [privateSetting('SendSIGHUP', 'yes')] : []),
     ];
   }
 
@@ -382,14 +382,14 @@ class TransientRun {
 
   private startTrigger(type: 'path' | 'socket' | 'timer', properties: readonly string[]): Eventual<number> {
     const { trigger, service } = this.triggerNames(type);
-    const settings = type === 'path' ? [] : [
+    const settings = [
       ...this.unitSettings(type, properties, type),
       ...(type === 'timer' ? [privateSetting('RemainAfterElapse', 'no')] : []),
     ];
     const serviceText = this.command.length === 0 ? null : this.serviceText(type);
     if (!this.authorized(type)) return 0;
     const { serviceMgr } = this.executor;
-    this.create(trigger, type === 'path' ? '' : transientUnitText(type, settings), type);
+    this.create(trigger, transientUnitText(type, settings), type);
     if (serviceText !== null) this.create(service, serviceText, type);
     const release = (): void => {
       serviceMgr.releaseTransientUnit(trigger);

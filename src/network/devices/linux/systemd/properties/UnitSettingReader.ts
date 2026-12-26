@@ -12,7 +12,7 @@ export interface FilterList {
   readonly names: readonly string[];
 }
 
-const SETTING_SECTIONS: ReadonlySet<string> = new Set(['Unit', 'Service', 'Socket', 'Timer']);
+const SETTING_SECTIONS: ReadonlySet<string> = new Set(['Unit', 'Service', 'Socket', 'Timer', 'Path', 'Scope']);
 const USEC_PER_SEC = 1_000_000;
 const PERMYRIAD = 10_000;
 
