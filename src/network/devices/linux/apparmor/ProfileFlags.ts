@@ -28,10 +28,15 @@ export function profileHeaderOf(line: string): ProfileHeader | null {
 
 const quoted = (text: string): string => (/\s/.test(text) ? `"${text}"` : text);
 
-function writtenHeader(header: ProfileHeader, flags: readonly string[]): string {
-  const named = header.keyword || header.attachment !== null || !header.name.startsWith('/') ? `profile ${quoted(header.name)}` : quoted(header.name);
-  const parts = [named, header.attachment === null ? '' : quoted(header.attachment), header.attributes, flags.length === 0 ? '' : `flags=(${flags.join(', ')})`];
-  return `${header.indent}${parts.filter((part) => part !== '').join(' ')} {${header.comment === '' ? '' : ` ${header.comment}`}`;
+export type HeaderKind = 'profile' | 'child' | 'hat';
+
+type WrittenHeader = Pick<ProfileHeader, 'name' | 'attachment' | 'attributes' | 'flags'> & Partial<Pick<ProfileHeader, 'keyword' | 'comment'>>;
+
+export function withProfileHeader(header: WrittenHeader, kind: HeaderKind, indent: string): string {
+  const keyword = kind !== 'hat' && (header.keyword === true || header.attachment !== null || kind === 'child' || !header.name.startsWith('/'));
+  const named = `${keyword ? 'profile ' : kind === 'hat' ? '^' : ''}${quoted(header.name)}`;
+  const parts = [named, header.attachment === null ? '' : quoted(header.attachment), header.attributes, header.flags.length === 0 ? '' : `flags=(${header.flags.join(', ')})`];
+  return `${indent}${parts.filter((part) => part !== '').join(' ')} {${header.comment === undefined || header.comment === '' ? '' : ` ${header.comment}`}`;
 }
 
 function represents(header: ProfileHeader, program: string): boolean {
@@ -64,7 +69,7 @@ export function withProfileFlags(text: string, program: string | null, change: F
     found = true;
     if (program !== null && program !== header.name) shared.push(header.name);
     const kept = header.flags.filter((flag) => !change.removed.includes(flag) && flag !== change.added);
-    return writtenHeader(header, [...kept, ...(change.added === null ? [] : [change.added])].sort());
+    return withProfileHeader({ ...header, flags: [...kept, ...(change.added === null ? [] : [change.added])].sort() }, 'profile', header.indent);
   });
   return { text: lines.join('\n'), found, shared };
 }

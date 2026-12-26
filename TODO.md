@@ -1221,13 +1221,14 @@ Brulerie (`linux-server`) :
   de surveillance de chemins) ; `systemd-run --scope` tourne dans son groupe de controle et ecrit son fichier, mais `systemctl status X.scope`
   ne connait pas l'unite, pas plus que les `session-N.scope` de logind. `systemd-run --shell` et `-t bash` n'ouvrent pas d'interpreteur
   interactif au terminal : le service lance l'interpreteur sans entree, qui se termine aussitot.
-- **Deux instants d'amorcage** : `HostLifecycle` (lu par `/proc/uptime`, `uptime`, `w`) et `LinuxLogManager.bootTime` (lu par le monotone
-  du journal) different : apres un import, `/proc/uptime` vaut `0.00 0.00` quand `journalctl -o short-monotonic` date les lignes a 30 s.
+- **`busctl` : ce que les services ne servent pas encore** : `systemd1`, `hostname1`, `timedate1`, `locale1`, `login1`, `network1` et
+  `resolve1` ont les signatures et les drapeaux des vtables de la v249, mais `busctl introspect` ne montre que les membres que le simulateur
+  sait servir. Manquent `PowerOff`/`Reboot`/`Inhibit`/`ScheduleShutdown` de login1, `ResolveHostname` et les liens de resolve1, `Renew` et
+  `Reconfigure` de network1, `EnableUnitFiles` et les proprietes a structures (`Conditions`, `SystemCallFilter`...) de systemd1.
+  `busctl monitor` et `capture` sont refuses : le simulateur appelle les services sans file de messages a observer.
 **Pourquoi ce n'est pas ferme** : chaque unite manquante demande que son programme
 (`systemd-sysctl`, `rsync --daemon`, `lvmpolld`...) tourne vraiment, et le generateur que ces unites existent d'abord ;
-reecrire le format des fichiers du journal demande des enregistrements d'un vrai 249 (les oracles sont ceux d'un 255) ;
-les deux horloges d'amorcage sont un changement du chemin
-d'amorcage (voir « Amorcage d'une machine posee sur le canevas » plus haut).
+reecrire le format des fichiers du journal demande des enregistrements d'un vrai 249 (les oracles sont ceux d'un 255).
 
 ### [systemd] montages reseau a l'amorcage : seules les lignes de l'unite `.mount` sont ecrites
 Mesure (sonde `probe-a-reopened-machine-mounts-its-network-filesystems.test.ts`) : une machine rouverte monte les lignes reseau de

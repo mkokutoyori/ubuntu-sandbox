@@ -214,6 +214,7 @@ import {
 import { archiveAccessOf } from './coreutils/ArchiveAccess';
 import { systemdColorsEnabled, systemdPalette, type SystemdPalette } from './systemd/SystemdColors';
 import { cmdDiff } from './coreutils/DiffCommand';
+import { md5Hex } from '@/crypto/hash';
 import { awkReadsInput } from './awk';
 import { formatStatTime } from './time/FileTimes';
 import { runXargs } from './coreutils/Xargs';
@@ -362,12 +363,14 @@ import { manualBodyFromHelp } from './manual/HelpToManual';
 import { MANUAL_PATH, runManual, runManualSearch, runMandb, type ManualEnvironment } from './manual/ManualCommands';
 import { EXT_FILESYSTEMS, mountAtBoot } from './ext4/Ext4Volumes';
 import { inspectedProcess } from './service/InspectedProcesses';
-import { ProgramConfinement, type ConfinementHost, type EnteredProgram } from './apparmor/ProgramConfinement';
+import { C_LIBRARY, ProgramConfinement, type ConfinementHost, type EnteredProgram } from './apparmor/ProgramConfinement';
 import { runApparmorParser, type ApparmorParserHost } from './apparmor/ApparmorParserTool';
 import { POLICY_DIRECTORY, ignoredPolicyFile, type PolicyFilesystem } from './apparmor/PolicyStore';
 import type { AaStatusHost } from './apparmor/AaStatus';
 import { socketRefusal } from './apparmor/ProgramSockets';
 import { aaExecFailure, narrated, planAaExec } from './apparmor/AaExec';
+import { answeredFrom } from './apparmor/utils/PromptDialog';
+import { learningSession, type LearningTool, type LearningToolHost } from './apparmor/utils/LearningTools';
 import { runProfileModeTool, type ProfileModeHost, type ProfileModeVerb } from './apparmor/ProfileModeTool';
 import { serviceInvocation, serviceStatusAll, type ServiceWrapperHost } from './service/ServiceWrapper';
 import { RcLinks, defaultLevels, initScriptPath } from './service/RcLinks';
@@ -492,7 +495,8 @@ import { runRscryutil } from './syslog/RscryutilTool';
 import { journalctlHost } from './journal/LinuxJournalctlHost';
 import { runJournalctl, showJournalByUnit } from './journal/JournalctlTool';
 import type { OutputMode } from './journal/JournalOutput';
-import { runLoginctlOn, type LoginctlSessionAction } from './logind/LinuxLogindPlatform';
+import type { LoginctlHost } from './logind/LoginctlTool';
+import { loginctlHostOf, runLoginctlOn, type LoginctlSessionAction } from './logind/LinuxLogindPlatform';
 import { emit, outputOf, type ToolOutput } from './kerberos/Krb5ToolOutput';
 import { commandResultOf } from './commands/ToolOutputShape';
 import { cmdTty, cmdRunlevel, formatLocalTime } from './system/SystemInfo';
@@ -595,13 +599,14 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   // Lookup
   'which', 'whereis', 'command', 'locate', 'updatedb', 'man', 'whatis', 'apropos', 'mandb', 'manpath',
   // System / processes / time
-  'crontab', 'run-parts', 'at', 'atq', 'atrm', 'batch', 'anacron', 'systemd-analyze', 'systemd-cgls', 'systemd-detect-virt', 'systemd-escape', 'systemd-id128', 'systemd-path', 'systemd-run', 'clear', 'reset', 'date', 'uptime', 'umask', 'ulimit', 'true', 'false',
+  'crontab', 'run-parts', 'at', 'atq', 'atrm', 'batch', 'anacron', 'busctl', 'systemd-analyze', 'systemd-cgls', 'systemd-detect-virt', 'systemd-escape', 'systemd-id128', 'systemd-path', 'systemd-run', 'clear', 'reset', 'date', 'uptime', 'umask', 'ulimit', 'true', 'false',
   'runlevel', 'hostnamectl', 'timedatectl', 'localectl',
   'exit', 'help', 'ps', 'top', 'htop', 'free', 'vmstat', 'mpstat', 'pidstat', 'iostat', 'dstat', 'df', 'du', 'mount', 'umount', 'findmnt',
   'pkill', 'pgrep', 'pstree', 'pidof', 'killall',
   'systemctl', 'service', 'journalctl', 'rscryutil', 'dmesg', 'logrotate', 'lsof', 'fuser', 'nice', 'reboot', 'poweroff', 'halt', 'shutdown',
   'renice', 'chrt', 'ionice', 'taskset', 'choom', 'prlimit', 'setsid', 'flock', 'timeout', 'nohup', 'watch', 'env', 'printenv', 'lscpu', 'nproc',
   'apparmor_parser', 'apparmor_status', 'aa-status', 'aa-enabled', 'aa-exec', 'aa-teardown', 'aa-remove-unknown', 'aa-enforce', 'aa-complain', 'aa-disable', 'aa-audit',
+  'aa-logprof', 'aa-genprof', 'aa-autodep', 'aa-cleanprof', 'aa-unconfined',
   'getconf', 'hwclock', 'lsb_release', 'swapon', 'swapoff', 'mkswap', 'lsmod', 'modinfo', 'pmap', 'sensors',
   'conntrack',
   'arch', 'lspci', 'lsusb', 'dmidecode', 'lshw', 'hwinfo', 'lsblk', 'fdisk', 'parted', 'blkid', 'hdparm', 'lslocks',
@@ -1117,6 +1122,7 @@ const OWNER_ONLY_UMASK = 0o077;
 const WALLET_DIRECTORY_MODE = 0o700;
 
 const PROGRAMS_BOUND_TO_THEIR_LABEL: ReadonlySet<string> = new Set(['tcpdump']);
+const PRINTK_RATE_LIMIT = '/proc/sys/kernel/printk_ratelimit';
 const KIB_PER_THREAD = 128;
 const MIN_THREADS = 20;
 const FUTEX_TID_MASK = 0x3fffffff;
@@ -1691,6 +1697,7 @@ export class LinuxCommandExecutor {
   ) {
     this.hardware = hardware ?? HardwareProfile.defaultFor(isServer ? 'server' : 'workstation');
     this.lifecycle = lifecycle ?? new HostLifecycle();
+    this.lifecycle.startedEarlier(USERSPACE_READY_MS);
     this.identity = identity ?? SystemIdentity.ubuntu();
     this.vfs = new VirtualFileSystem();
     this.localDatagramSockets = new LocalDatagramSockets(this.vfs);
@@ -1729,7 +1736,7 @@ export class LinuxCommandExecutor {
     });
     this.firewall = new LinuxFirewallManager(this.vfs, this.iptables, this.ip6tables);
     if (hostname !== undefined) this.vfs.writeFile(STATIC_HOSTNAME_PATH, `${hostname}\n`, 0, 0, 0o022);
-    this.logMgr = new LinuxLogManager(this.vfs, this.bootFacts(), () => this.identity.machineId, () => this.identity.bootId);
+    this.logMgr = new LinuxLogManager(this.vfs, () => this.lifecycle.bootedAt()?.getTime() ?? this.wallNow(), this.bootFacts(), () => this.identity.machineId, () => this.identity.bootId);
     this.logMgr.setClock(this.wallNow);
     this.logMgr.setPidSource(() => this.processMgr.reservePid());
     this.logMgr.setProcessProbe((pid) => {
@@ -2129,7 +2136,7 @@ export class LinuxCommandExecutor {
     this.bootKernelHostname();
     this.kernelDomainNameValue = '(none)';
     this.utmpSync?.beginBoot(bootedAt);
-    this.logMgr.beginNextBoot(bootedAt);
+    this.logMgr.beginNextBoot();
     this.spawnConsoleShell();
     PathClock.wait(USERSPACE_READY_MS);
     this.checkFilesystemsAtBoot();
@@ -2161,11 +2168,11 @@ export class LinuxCommandExecutor {
   }
 
   private recordBootAfterSavedOnes(restoreLogs: () => void): void {
-    this.lifecycle.rebootEarlier(USERSPACE_READY_MS);
+    if (this.lifecycle.isPoweredOn()) this.lifecycle.rebootEarlier(USERSPACE_READY_MS);
     const bootedAt = this.lifecycle.bootedAt() ?? this.simulatedDate();
     this.sessionTable?.loseEverySession();
     this.identity.bootId = bootIdFor(`${this.identity.machineId}:${bootedAt.getTime()}`);
-    this.logMgr.recordNewBoot({ bootedAt, restoreLogs });
+    this.logMgr.recordNewBoot({ restoreLogs });
     this.utmpSync?.beginBoot(bootedAt);
   }
 
@@ -2175,7 +2182,10 @@ export class LinuxCommandExecutor {
     this.serviceJournal = null;
     applySysctlDirectoriesAtBoot(this.vfs);
     this.serviceMgr.bootUnitsThatWereRunning(keptRunning, () => {
-      if (restoreLogs === undefined) this.logMgr.recordNewBoot();
+      if (restoreLogs === undefined) {
+        this.lifecycle.startedEarlier(USERSPACE_READY_MS);
+        this.logMgr.recordNewBoot();
+      }
       else this.recordBootAfterSavedOnes(restoreLogs);
       this.portActivityLog?.announceLinksAtBoot(this.hardware.adapters.map((adapter) => adapter.name).filter((name) => this.linkState(name)?.carrier === true));
       this.openServiceJournal();
@@ -2759,8 +2769,8 @@ export class LinuxCommandExecutor {
     this.vfs.createSymlink('/proc/mounts', 'self/mounts', 0, 0);
     this.vfs.createSymlink('/etc/mtab', '../proc/self/mounts', 0, 0);
     this.vfs.registerGeneratedFile('/proc/uptime', () => {
-      const up = this.lifecycle.uptimeSeconds();
-      return `${up}.00 ${up}.00\n`;
+      const up = (Math.floor(this.lifecycle.uptimeMs() / 10) / 100).toFixed(2);
+      return `${up} ${up}\n`;
     });
     this.vfs.registerGeneratedFile('/proc/locks', () => this.renderProcLocks());
     this.vfs.registerGeneratedFile('/proc/loadavg',
@@ -4855,6 +4865,59 @@ export class LinuxCommandExecutor {
   }
 
   changeProfileMode(verb: ProfileModeVerb, args: readonly string[]): ToolOutput { return runProfileModeTool(this.profileModeHost(), verb, args); }
+
+  private learningToolHost(): LearningToolHost {
+    const { vfs } = this;
+    const lines = (command: string, args: string[]): string => this._registryCommandHook?.(command, args)?.output ?? '';
+    const { files, mayWritePolicy, workingDirectory, which, realPath, exists, write, unlink, parser } = this.profileModeHost();
+    return {
+      files, mayWritePolicy, workingDirectory, which, realPath, exists, write, unlink, parser,
+      isExecutable: (path) => ((vfs.resolveInode(path)?.permissions ?? 0) & 0o111) !== 0,
+      librariesOf: (program) => (shippedCommandAt(program, vfs.readFile(program, false)) === null ? [] : [C_LIBRARY]),
+      diff: (from, to) => cmdDiff({
+        readFile: (path) => [from, to].find(({ name }) => name === path)?.text ?? null, normalizePath: (path) => path, linkTarget: () => null, list: () => null,
+        stat: () => ({ type: 'file', mtimeMs: this.wallNow() }), lstat: () => ({ type: 'file', mtimeMs: this.wallNow() }), now: () => this.wallNow(),
+        formatTime: (ms) => formatStatTime(ms, this.localZone()),
+      }, '/', ['-u', '-p', from.name, to.name]).output,
+      dateText: () => formatLocalTime('%a %b %e %H:%M:%S %Y', this.wallNow(), this.identity.timezone),
+      appArmorMounted: this.vfs.exists('/sys/kernel/security/apparmor/profiles') && mayWritePolicy,
+      rateLimit: {
+        get: () => vfs.readFile(PRINTK_RATE_LIMIT) ?? '5',
+        set: (value) => { vfs.writeFile(PRINTK_RATE_LIMIT, value, 0, 0, 0o022); },
+      },
+      logWarning: (text) => { this._registryCommandHook?.('logger', ['-p', 'kern.warn', text]); },
+      newMark: () => md5Hex(`${this.wallNow()}`),
+      listeners: (program) => (program === 'ss'
+        ? ['inet', 'inet6', 'link'].map((family) => lines('ss', ['-nlp', '--family', family])).join('\n') : lines('netstat', ['-nlp', '--protocol', 'inet,inet6'])),
+      processes: () => this.processMgr.list().map(({ pid }) => pid),
+      executableOf: (pid) => exeLinkOf(this.processLinkSources(), pid),
+      labelOf: (pid) => this.appArmor.describeProcess(this.linuxProcess(pid)?.securityLabel ?? null, pid),
+      argumentsOf: (pid) => (vfs.readFile(`/proc/${pid}/cmdline`) ?? '').replace(/\0$/, '').split('\0'),
+    };
+  }
+
+  runLearningTool(tool: LearningTool, args: readonly string[], stdin: string | undefined): ToolOutput {
+    const session = learningSession(this.learningToolHost(), tool, args);
+    if (stdin !== undefined || !this.interactiveTerminal || this.childShellRunning) return answeredFrom(session, stdin ?? '');
+    const first = session.start();
+    if (first.question === null) return first.output;
+    const { currentUser } = this.userMgr;
+    const shown: string[] = [];
+    this.offerInteractive({
+      kind: 'keyed-dialog', first, answer: (typed) => this.runAsUserSync(currentUser, () => session.answer(typed)),
+      pagerFile: (text) => {
+        const path = `/tmp/tmp${md5Hex(`${this.wallNow()} ${shown.length}`).slice(0, 8)}`;
+        this.vfs.writeFile(path, text, 0, 0, 0o022);
+        shown.push(path);
+        return path;
+      },
+      leave: () => {
+        this.runAsUserSync(currentUser, () => session.abandon());
+        for (const path of shown) this.vfs.deleteFile(path);
+      },
+    });
+    return first.output;
+  }
 
   private runSystemdCat(args: string[], stdin: string | undefined, outputPiped: boolean): DispatchedCommand {
     try {
@@ -7251,7 +7314,11 @@ export class LinuxCommandExecutor {
     return 'argv' in invocation && command[1] !== '--status-all' ? invocation.argv : command;
   }
 
-  readonly systemBus = new SystemBus();
+  readonly systemBus = new SystemBus((unit) => (this.serviceMgr.isActive(unit) ? this.serviceMgr.status(unit)?.mainPid : undefined));
+
+  loginHost(): LoginctlHost | null {
+    return this.sessionTable === null ? null : loginctlHostOf(this, { table: this.sessionTable, utmp: this.utmpSync, action: this.loginctlAction });
+  }
 
   private readonly unitClients = new Map<string, ClientStreams>();
 

@@ -1,6 +1,7 @@
 import { emit, outputOf, type ToolOutput } from '../../kerberos/Krb5ToolOutput';
 import { runAaStatus } from '../../apparmor/AaStatus';
 import type { ProfileModeVerb } from '../../apparmor/ProfileModeTool';
+import type { LearningTool } from '../../apparmor/utils/LearningTools';
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { commandResultOf, completeLinesResultOf } from '../ToolOutputShape';
@@ -107,3 +108,14 @@ export const aaEnforceCommand = modeCommand('enforce', 'set an AppArmor security
 export const aaComplainCommand = modeCommand('complain', 'set an AppArmor security profile to complain mode.');
 export const aaDisableCommand = modeCommand('disable', 'disable an AppArmor security profile');
 export const aaAuditCommand = modeCommand('audit', 'set an AppArmor security profile to audit mode.');
+
+const learningCommand = (tool: LearningTool, summary: string, usage: string): LinuxCommand => appArmorCommand({
+  name: `aa-${tool}`, binaryPath: `/usr/sbin/aa-${tool}`, package: 'apparmor-utils', summary, usage: `aa-${tool} ${usage}`, manSection: 8, readsStdin: true,
+  execute: ({ executor }, args, stdin) => executor.runLearningTool(tool, args, stdin),
+});
+
+export const aaLogprofCommand = learningCommand('logprof', 'utility for updating AppArmor security profiles', '[-d /path/to/profiles] [-f /path/to/logfile] [-m <mark in logfile>]');
+export const aaGenprofCommand = learningCommand('genprof', 'profile generation utility for AppArmor', '<executable> [-d /path/to/profiles] [-f /path/to/logfile]');
+export const aaAutodepCommand = learningCommand('autodep', 'guess basic AppArmor profile requirements', '<executable> [<executable> ...] [-d /path/to/profiles] [-f]');
+export const aaCleanprofCommand = learningCommand('cleanprof', 'clean an existing AppArmor security profile.', '<executable> [<executable> ...] [-d /path/to/profiles] [-s]');
+export const aaUnconfinedCommand = learningCommand('unconfined', 'output a list of processes with tcp or udp ports that do not have AppArmor profiles loaded', '[--paranoid] [--with-ss | --with-netstat]');

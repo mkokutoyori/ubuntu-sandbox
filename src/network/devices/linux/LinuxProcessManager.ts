@@ -330,8 +330,11 @@ export class LinuxProcessManager {
     const process = this.processes.get(pid);
     if (!(process instanceof LinuxProcess) || process.titled !== null) return;
     process.command = command;
-    process.args = tokenizeCommand(command).slice(1);
-    if (comm !== undefined) process.comm = comm;
+    const [program, ...args] = tokenizeCommand(command);
+    process.args = args;
+    if (comm === undefined) return;
+    process.comm = comm;
+    process.exe = program;
   }
 
   setTitle(pid: number, title: string, original: readonly string[]): void {

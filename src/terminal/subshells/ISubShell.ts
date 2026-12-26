@@ -50,6 +50,8 @@ export interface SubShellResult {
 export interface SubShellKeyResult extends SubShellResult {
   /** The key consumed what was typed so far on the line, so the host empties its input buffer. */
   clearInput: boolean;
+  typed?: string;
+  pager?: string;
 }
 
 /**

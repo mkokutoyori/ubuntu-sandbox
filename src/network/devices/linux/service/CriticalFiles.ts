@@ -155,7 +155,7 @@ const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
   ],
   '/usr/bin': [
     '[', 'aide', 'apt', 'apt-cache', 'apt-config', 'apt-get', 'apt-mark', 'apropos', 'arch', 'arping', 'at', 'atq', 'atrm', 'aulast', 'aulastlog', 'ausyscall', 'b2sum', 'base32',
-    'base64', 'basename', 'basenc', 'batch', 'bc', 'cal', 'chage', 'chfn', 'choom', 'chrt', 'chsh', 'cksum', 'clear', 'cmp', 'column', 'comm', 'csplit',
+    'base64', 'basename', 'basenc', 'batch', 'bc', 'busctl', 'cal', 'chage', 'chfn', 'choom', 'chrt', 'chsh', 'cksum', 'clear', 'cmp', 'column', 'comm', 'csplit',
     'diff', 'dig', 'dircolors', 'dirname', 'dotlockfile', 'dpkg', 'dpkg-query', 'dstat', 'du', 'env', 'expand', 'expr', 'factor', 'fallocate', 'file', 'finger', 'flock',
     'fmt', 'fold', 'free', 'getconf', 'getent', 'google-authenticator', 'gpasswd', 'groups', 'host', 'hostid', 'hostnamectl', 'htop', 'id', 'install', 'ionice', 'iostat',
     'join', 'kdestroy', 'killall', 'kinit', 'klist', 'last', 'lastb', 'lastlog', 'less', 'link', 'locale', 'logname', 'lsb_release', 'lscpu', 'lshw',
@@ -191,6 +191,7 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   apparmor_parser: '/usr/sbin/apparmor_parser', 'aa-status': '/usr/sbin/aa-status', apparmor_status: '/usr/sbin/apparmor_status', 'aa-enabled': '/usr/bin/aa-enabled',
   'aa-exec': '/usr/bin/aa-exec', 'aa-teardown': '/usr/sbin/aa-teardown', 'aa-remove-unknown': '/usr/sbin/aa-remove-unknown',
   'aa-enforce': '/usr/sbin/aa-enforce', 'aa-complain': '/usr/sbin/aa-complain', 'aa-disable': '/usr/sbin/aa-disable', 'aa-audit': '/usr/sbin/aa-audit',
+  'aa-logprof': '/usr/sbin/aa-logprof', 'aa-genprof': '/usr/sbin/aa-genprof', 'aa-autodep': '/usr/sbin/aa-autodep', 'aa-cleanprof': '/usr/sbin/aa-cleanprof', 'aa-unconfined': '/usr/sbin/aa-unconfined',
   bash: '/bin/bash', sh: '/bin/sh', echo: '/bin/echo', cat: '/bin/cat',
   ls: '/bin/ls', cp: '/bin/cp', mv: '/bin/mv', rm: '/bin/rm', touch: '/bin/touch',
   mkdir: '/bin/mkdir', rmdir: '/bin/rmdir', ln: '/bin/ln', chmod: '/bin/chmod',

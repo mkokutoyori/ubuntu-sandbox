@@ -1,5 +1,6 @@
 import { parseBoolean, wordsOf } from './ConfigFiles';
 import { formatTimespan, parseSec, USEC_PER_MSEC } from './SystemdTime';
+import { cEscaped } from './UnitText';
 import { UNIT_PROPERTY_CHOICES } from './properties/UnitProperties';
 import { UnitSettingReader } from './properties/UnitSettingReader';
 import { ASSIGNABLE_NAMES, BOOLEAN_NAMES, TIMER_ELAPSE_NAMES, TIMESPAN_NAMES, UNIT_SECTION_NAMES } from './systemctl/AssignableNames';
@@ -17,9 +18,6 @@ export type TransientAssignment = { readonly refusal: string } | { readonly faul
 const HEADER = '# This is a transient unit file, created programmatically via the systemd API. Do not edit.\n';
 const PRIVATE_SECTIONS: Readonly<Record<TransientType, string>> = { service: 'Service', timer: 'Timer', socket: 'Socket', scope: 'Scope' };
 const ENVIRONMENT_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
-const C_ESCAPES: Readonly<Record<string, string>> = {
-  '\x07': '\\a', '\b': '\\b', '\f': '\\f', '\n': '\\n', '\r': '\\r', '\t': '\\t', '\v': '\\v', '\\': '\\\\', '"': '\\"', "'": "\\'",
-};
 const CHOICES: Readonly<Record<string, readonly string[]>> = {
   Type: ['simple', 'forking', 'oneshot', 'dbus', 'notify', 'idle', 'exec'],
   Restart: ['no', 'on-success', 'on-failure', 'on-abnormal', 'on-watchdog', 'on-abort', 'always'],
@@ -27,13 +25,6 @@ const CHOICES: Readonly<Record<string, readonly string[]>> = {
 };
 
 const specifiersEscaped = (text: string): string => text.replace(/%/g, '%%');
-
-function cEscaped(text: string): string {
-  return [...new TextEncoder().encode(text)].map((byte) => {
-    const character = String.fromCharCode(byte);
-    return C_ESCAPES[character] ?? (byte < 32 || byte >= 127 ? `\\${byte.toString(8).padStart(3, '0')}` : character);
-  }).join('');
-}
 
 const quotedWords = (words: readonly string[]): string => words.map((word) => `"${cEscaped(specifiersEscaped(word))}"`).join(' ');
 

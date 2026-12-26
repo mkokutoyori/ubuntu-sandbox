@@ -25,7 +25,7 @@ export interface ProgramRefusal {
 }
 
 const LOADER_CACHE = '/etc/ld.so.cache';
-const C_LIBRARY = '/usr/lib/x86_64-linux-gnu/libc.so.6';
+export const C_LIBRARY = '/usr/lib/x86_64-linux-gnu/libc.so.6';
 const MISSING_LIBRARY_STATUS = 127;
 const SEGMENTATION_FAULT = 139;
 

@@ -153,25 +153,27 @@ function mainExit({ unit }: UnitFacts): { code: number; status: number } {
   return exit.signal === undefined ? { code: CODE_EXITED, status: exit.code ?? 0 } : { code: CODE_KILLED, status: signalNumber(exit.signal.replace(/^SIG/, '')) };
 }
 
-function commandFlags(command: ExecCommand): string {
+export function commandFlags(command: ExecCommand): string {
   return [
     command.ignoreFailure ? 'ignore-failure' : '', command.keepsPrivileges ? 'privileged' : '', command.expandsEnvironment ? '' : 'no-env-expand',
   ].filter(Boolean).join(' ');
 }
 
-interface CommandRun {
+export interface CommandRun {
   readonly pid: number;
+  readonly code: number;
+  readonly status: number;
   readonly startUsec: number;
   readonly exitUsec: number;
   readonly end: string;
 }
 
-const NOT_RUN: CommandRun = { pid: 0, startUsec: 0, exitUsec: 0, end: 'code=(null) ; status=0/0' };
+const NOT_RUN: CommandRun = { pid: 0, code: 0, status: 0, startUsec: 0, exitUsec: 0, end: 'code=(null) ; status=0/0' };
 
 function finishedRun(finished: FinishedCommand): CommandRun {
   const name = finished.signal?.replace(/^SIG/, '');
   return {
-    pid: finished.pid, startUsec: finished.startUsec ?? 0, exitUsec: finished.exitUsec ?? 0,
+    pid: finished.pid, code: name === undefined ? CODE_EXITED : CODE_KILLED, status: name === undefined ? finished.code ?? 0 : signalNumber(name), startUsec: finished.startUsec ?? 0, exitUsec: finished.exitUsec ?? 0,
     end: name === undefined ? `code=exited ; status=${finished.code ?? 0}` : `code=killed ; status=${signalNumber(name)}/${name}`,
   };
 }
@@ -188,13 +190,16 @@ function runOf({ unit }: UnitFacts, key: string, index: number): CommandRun {
 const mainStartOf = (unit: LinuxService | null): number | undefined => unit?.mainStartUsec;
 const mainExitOf = (unit: LinuxService | null): number | undefined => (unit?.mainPid === undefined ? unit?.mainExitUsec : undefined);
 
+export function commandRunsOf(facts: UnitFacts, name: string): ReadonlyArray<{ readonly command: ExecCommand; readonly run: CommandRun }> {
+  const key = name.replace(/Ex$/, '');
+  const commands = facts.type === 'service' ? facts.unit?.settings?.commands[EXEC_PHASES[key]] ?? [] : [];
+  return commands.map((command, index) => ({ command, run: runOf(facts, key, index) }));
+}
+
 const execRows: Reading = (facts, name) => {
   const extended = name.endsWith('Ex');
-  const key = extended ? name.slice(0, -2) : name;
-  const commands = facts.type === 'service' ? facts.unit?.settings?.commands[EXEC_PHASES[key]] ?? [] : [];
   return {
-    rows: commands.map((command, index) => {
-      const run = runOf(facts, key, index);
+    rows: commandRunsOf(facts, name).map(({ command, run }) => {
       const manner = extended ? `flags=${commandFlags(command)}` : `ignore_errors=${yesNo(command.ignoreFailure)}`;
       return `{ path=${command.path} ; argv[]=${command.argv.join(' ')} ; ${manner} ; start_time=[${timestampOrNotAvailable(run.startUsec, facts)}] ; `
         + `stop_time=[${timestampOrNotAvailable(run.exitUsec, facts)}] ; pid=${run.pid} ; ${run.end} }`;

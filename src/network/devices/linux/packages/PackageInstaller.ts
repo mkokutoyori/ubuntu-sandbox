@@ -1,5 +1,6 @@
 import { PWQUALITY_PROFILE } from '../pam/PamAuthUpdateFiles';
 import { SECURITY_PWQUALITY_CONF } from '../pam/UbuntuPamFiles';
+import { APPARMOR_UTILS_PACKAGE_FILES } from '../apparmor/utils/UtilsPackageFiles';
 import { AIDE_CONFIGURATION_FILES, AIDE_DIRECTORIES, AIDE_PROGRAM_FILES } from '../aide/AidePackageFiles';
 import { kernelHostname } from '../KernelHostname';
 import { provisionPostfix } from '../mail/PostfixFiles';
@@ -153,6 +154,7 @@ const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
   'iptables-persistent': provisionIptablesPersistent,
   'ipset-persistent': (host) => unpackFiles(host, IPSET_PERSISTENT_FILES, [IPTABLES_RULES_DIRECTORY]),
   'aide-common': provisionAide,
+  'apparmor-utils': (host) => unpackFiles(host, APPARMOR_UTILS_PACKAGE_FILES),
   fail2ban: provisionFail2ban,
   strongswan: provisionStrongswan,
   bind9: provisionBind9,

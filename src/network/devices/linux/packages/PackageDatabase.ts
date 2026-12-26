@@ -25,6 +25,7 @@ import { FAIL2BAN_PACKAGE_FILES } from '../../../protocols/ssh/security/Fail2ban
 import { LIBSASL2_MODULES_GSSAPI_PLUGINS, pluginFilePaths } from '../../../ldap/openldap/sasl/saslFiles';
 import { SYSTEMD_GIT_VERSION } from '../systemd/SystemdVersion';
 import { OPENSSH_PACKAGE_VERSION } from '../../../protocols/ssh/serverIdentification';
+import { APPARMOR_UTILS_PACKAGE_FILES } from '../apparmor/utils/UtilsPackageFiles';
 import { AUDIT_PACKAGE_FILES } from '../audit/LinuxAuditRules';
 import { UNATTENDED_UPGRADES_MESSAGE_FILES, UPDATE_NOTIFIER_FILES } from '../system/DynamicMotdFiles';
 import { UNATTENDED_UPGRADES_PACKAGE_FILES } from './UnattendedUpgradesFiles';
@@ -66,7 +67,8 @@ const CATALOGUE: readonly PackageEntry[] = [
   { name: 'apparmor', version: '3.0.4-2ubuntu2', arch: 'amd64',
     summary: 'user-space parser utility for AppArmor', units: ['apparmor'], programFiles: ['/lib/apparmor/apparmor.systemd'] },
   { name: 'apparmor-utils', version: '3.0.4-2ubuntu2', arch: 'amd64',
-    summary: 'utilities for controlling AppArmor', absentFromImage: true, depends: ['python3-apparmor', 'python3-libapparmor'] },
+    summary: 'utilities for controlling AppArmor', absentFromImage: true, depends: ['python3-apparmor', 'python3-libapparmor'],
+    files: APPARMOR_UTILS_PACKAGE_FILES.map((file) => file.path) },
   { name: 'apt', version: '2.4.5', arch: 'amd64',
     summary: 'commandline package manager', },
   { name: 'at', version: '3.2.5-1ubuntu1', arch: 'amd64',
