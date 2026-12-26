@@ -12,7 +12,7 @@
  *   - SFTP-04     mkdir non-recursive
  *   - SFTP-05     rename protects destination
  *   - SFTP-06     ls returns rich attributes (consumed via `-l`)
- *   - SFTP-09     formatTransferProgress shape
+ *   - SFTP-09     scpProgressLine shape
  *   - SFTP-14/15  chmod / chown
  *   - SFTP-16     stat
  *   - SFTP-17     df
@@ -23,6 +23,7 @@
  * auth, open_channel, op) is exercised exactly as in production.
  */
 
+import { scpProgressLine } from '@/network/protocols/ssh/scp/ScpProgress';
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { TcpConnector } from '@/network/tcp/types';
 import { MockTcpConnection } from './MockTcpConnection';
@@ -44,7 +45,6 @@ import { parseScpEndpoint } from '@/network/protocols/ssh/Scp';
 import { SshConfig } from '@/network/protocols/ssh/SshConfig';
 import { OPENSSH_UBUNTU_22_04 } from '@/network/protocols/ssh/OpenSshRelease';
 import {
-  formatTransferProgress,
   expandTilde,
   parseKnownHostsLine,
 } from '@/network/protocols/ssh/SshPureUtils';
@@ -481,11 +481,9 @@ describe('SSH-08-R3 — scp -r (recursive directory copy)', () => {
 });
 
 describe('Pure utilities (BRD SFTP-09/18, SSH-06)', () => {
-  it('formatTransferProgress pads 40 chars and reports KB for small files', () => {
-    const line = formatTransferProgress('foo.txt', 2048);
-    expect(line.startsWith('foo.txt')).toBe(true);
-    expect(line).toContain('100%');
-    expect(line).toContain('2.0KB');
+  it('scpProgressLine is the last line of OpenSSH progressmeter.c on 80 columns', () => {
+    expect(scpProgressLine('foo.txt', 2048)).toBe(`${'foo.txt'.padEnd(44)} 100% 2048    2.0KB/s   00:00`);
+    expect(scpProgressLine('x'.repeat(60), 43429)).toBe(`${'x'.repeat(44)} 100%   42KB  42.4KB/s   00:00`);
   });
 
   it('expandTilde resolves ~ to the home directory', () => {

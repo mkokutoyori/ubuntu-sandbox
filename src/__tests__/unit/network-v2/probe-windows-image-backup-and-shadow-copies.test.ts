@@ -3,7 +3,9 @@
  * recognized, `Install-WindowsFeature Windows-Server-Backup` found no feature, `\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1` was dialled as a
  * network server, smbclient had neither -A nor recurse/prompt/mget/lcd (samba 4.15.13, source3/client/client.c and
  * auth/credentials/credentials.c), PowerShell cut `-backupTarget:D:` in two arguments,
- * and a topology export lost every file of D:. All ten cases fall there.
+ * and a topology export lost every file of D:. The first ten cases fall there.
+ * Measured on e2b497b63, where only the three later cases fall: the Groups of a match held no object, a destination typed after -LiteralPath was
+ * ignored, and the record numbers of an event log started again after a reopening (that last one is structural there: no recordNumbering).
  * Texts: windows-commands (official_docs) for the syntax, captured sessions for the output.
  */
 import { beforeEach, describe, expect, it } from 'vitest';

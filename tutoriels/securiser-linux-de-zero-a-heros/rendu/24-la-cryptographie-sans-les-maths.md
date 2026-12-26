@@ -192,7 +192,7 @@ Puis, depuis `SRV-TILLEULS`, allons la chercher avec `scp`, la copie de fichiers
 root@srv-tilleuls:~# cd /root
 root@srv-tilleuls:~# scp depot@192.168.20.20:clinique.pub .
 Warning: Permanently added '192.168.20.20' (ED25519) to the list of known hosts.
-clinique.pub                            100%   625     625B/s   00:00
+clinique.pub                                 100%  625     0.6KB/s   00:00
 root@srv-tilleuls:~# ls -l clinique.pub
 -rw-r--r-- 1 root root 625 Dec 23 16:00 clinique.pub
 ```
@@ -283,10 +283,10 @@ Comparez la clé publique à celle de tout à l'heure : deux lignes au lieu de n
 ```console
 root@srv-tilleuls:~# cd /root
 root@srv-tilleuls:~# scp dossiers.tgz.enc session.key.enc dossiers.sig tilleuls.pub depot@192.168.20.20:
-dossiers.tgz.enc                        100%   512     512B/s   00:00
-session.key.enc                         100%   384     384B/s   00:00
-dossiers.sig                            100%    71     71B/s   00:00
-tilleuls.pub                            100%   178     178B/s   00:00
+dossiers.tgz.enc                             100%  512     0.5KB/s   00:00
+session.key.enc                              100%  384     0.4KB/s   00:00
+dossiers.sig                                 100%   71     0.1KB/s   00:00
+tilleuls.pub                                 100%  178     0.2KB/s   00:00
 ```
 
 ### L'arrivée
