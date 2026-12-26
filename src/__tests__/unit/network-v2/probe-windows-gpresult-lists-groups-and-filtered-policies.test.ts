@@ -10,7 +10,7 @@
  * shows no output. The other reasons (security, WMI, disabled link) are not written: this directory has no security
  * nor WMI filter on a policy, and no text capture of the disabled link was found.
  *
- * Discrimination: 5 of the 6 cases fail before the change; the last one, the witness, passes either way.
+ * Discrimination (deduced from these measurements, not rerun on the base): 5 of the 6 cases fail before the change; the last one, the witness, passes either way.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { gpo, joinIn, lab, POSTES, resetGpoWorld, run, type Lab } from './gpoLab';

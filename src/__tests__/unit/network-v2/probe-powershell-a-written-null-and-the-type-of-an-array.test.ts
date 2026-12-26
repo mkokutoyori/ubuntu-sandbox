@@ -12,7 +12,7 @@
  * MshCommandRuntime.cs (a null is written, AutomationNull is not), New-Object.cs and ParserOps.cs (`-split`), named from
  * knowledge: the repository could not be read from this session.
  *
- * Discrimination: 9 of the 10 cases fail before the change; the witness (silent functions stay empty) passes either way.
+ * Discrimination (deduced from these measurements, not rerun on the base): 9 of the 10 cases fail before the change; the witness (silent functions stay empty) passes either way.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
