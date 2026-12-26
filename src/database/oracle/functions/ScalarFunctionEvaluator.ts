@@ -9,6 +9,7 @@
  */
 
 
+import { moduloOf, remainderOf } from './exactDivision';
 import { backtraceLine } from '../plsql/PlsqlException';
 import { isReservedSysPackage } from '../naming/SysPackages';
 import { MAX_FRACTIONAL_PRECISION, parseNamedTimeZone, withFractionalPrecision } from '../time/OracleTimeZone';
@@ -21,7 +22,7 @@ import type { TimeZone } from '@/network/core/time/TimeZone';
 import type { FunctionCallExpr, Expression } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
 import { PlsqlException } from '../plsql/PlsqlException';
-import { invalidNumber, oracleFailure } from '../OracleFailure';
+import { invalidNumber, oracleFailure, oracleFailureAt } from '../OracleFailure';
 import type { CellValue, StorageRow, ColumnMeta as StorageColMeta } from '../../engine/storage/BaseStorage';
 import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 // Date parsing/formatting lives in one place — dateSupport — so the SQL
@@ -62,7 +63,7 @@ export interface ScalarFunctionHost {
   clockText(): { sysdate: string; systimestamp: string; currentTimestamp: string; localTimestamp: string; sessionTimeZone: string };
   /** Optional SQL→PL/SQL bridge for stored functions (SELECT pkg.fn(…)). */
   callStoredFunction?(qualifiedName: string, args: CellValue[], argNames?: (string | null)[]): { handled: boolean; value: CellValue };
-  constructType?(qualifiedName: string, args: CellValue[]): CellValue | undefined;
+  constructType?(qualifiedName: string, args: CellValue[], call?: FunctionCallExpr): CellValue | undefined;
   /** Read a BFILE's host content (directory + filename); null when the file is absent. */
   readBfile?(directory: string, filename: string): string | null;
   currentScn(): number;
@@ -314,17 +315,14 @@ export class ScalarFunctionEvaluator {
         const base = this.wallDate(args[0]);
         return base ? formatDate(newTime(base, String(args[1]), String(args[2]))) : null;
       }
-      // Oracle: MOD(n, 0) returns n (not NaN); REMAINDER(n, 0) is NULL.
       case 'MOD': {
         if (args[0] == null || args[1] == null) return null;
-        const divisor = Number(args[1]);
-        return divisor === 0 ? Number(args[0]) : Number(args[0]) % divisor;
+        return moduloOf(Number(args[0]), Number(args[1]));
       }
       case 'REMAINDER': {
         if (args[0] == null || args[1] == null) return null;
-        const n = Number(args[0]);
-        const divisor = Number(args[1]);
-        return divisor === 0 ? null : n - Math.round(n / divisor) * divisor;
+        if (Number(args[1]) === 0 && expr.args.some(argument => binaryFloatingTypeOf(this.host.expressionType(argument, columns)) !== null)) return NaN;
+        return this.atFunction(expr, () => remainderOf(Number(args[0]), Number(args[1])));
       }
       case 'SIGN': return args[0] != null ? Math.sign(Number(args[0])) : null;
       // Oracle: GREATEST/LEAST return NULL when ANY argument is NULL.
@@ -492,12 +490,6 @@ export class ScalarFunctionEvaluator {
         return null;
       }
 
-      case 'GET_PREFS': {
-        const preference = expr.schema?.toUpperCase() === 'DBMS_STATS' ? this.registry.resolve('GET_PREFS', 'DBMS_STATS') : undefined;
-        if (preference === undefined) return null;
-        return preference(args, this.functionContext());
-      }
-
       case 'LOCAL_TRANSACTION_ID': {
         if (expr.schema?.toUpperCase() !== 'DBMS_TRANSACTION') return null;
         const txId = this.host.activeTransactionId?.() ?? null;
@@ -636,10 +628,12 @@ export class ScalarFunctionEvaluator {
   }
 
   private resolveNonBuiltin(fullName: string, args: CellValue[], call?: FunctionCallExpr, columns: StorageColMeta[] = []): CellValue {
-    const constructed = this.host.constructType?.(fullName, args);
-    if (constructed !== undefined) return constructed;
     const given = call === undefined ? args : args.map((value, index) => this.typedMoment(value, call.args[index], columns));
+    const constructed = this.host.constructType?.(fullName, given, call);
+    if (constructed !== undefined) return constructed;
     let bridged: ReturnType<NonNullable<typeof this.host.callStoredFunction>> | undefined;
+    const named = call?.argNames?.findIndex(name => name !== null) ?? -1;
+    if (named >= 0 && call!.argNames!.slice(named).includes(null)) throw oracleFailureAt(call!.position.offset, ORACLE_ERRORS.ORA_06553_POSITIONAL);
     try {
       bridged = this.host.callStoredFunction?.(fullName, given, call?.argNames);
     } catch (failure) {

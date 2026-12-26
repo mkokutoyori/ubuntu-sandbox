@@ -544,7 +544,7 @@ export function tracerouteHostOf(
     lookupFailure: (name) => ctx.net.lookupFailure(name),
     interfaceExists: (name) => ctx.net.getPorts().has(name),
     ownsAddress: (address) => address instanceof IPv6Address
-      ? ctx.net.isLocalAddress6(address) : ctx.net.isLocalAddress(address),
+      ? ctx.net.isLocalAddress6(address) : ctx.net.mayBindAddress(address),
     canReach: (target, socket) => target instanceof IPv6Address
       ? ctx.net.canTraceTo6(target, socket) : ctx.net.canTraceTo(target, socket),
     protocolNumber: (name) => {

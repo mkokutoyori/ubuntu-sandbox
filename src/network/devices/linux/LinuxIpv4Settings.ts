@@ -39,6 +39,7 @@ export const LINUX_IPV4_KNOBS: readonly KernelByteKnob[] = [
   { name: 'tcp_tw_reuse', initial: 2, minimum: 0, maximum: 2 },
   { name: 'tcp_fin_timeout', initial: 60, minimum: 0, maximum: Math.floor(2_147_483_647 / KERNEL_HZ) },
   { name: 'ip_default_ttl', initial: 64, minimum: 1, maximum: 255 },
+  { name: 'ip_nonlocal_bind', initial: 0, minimum: 0, maximum: 255 },
   { name: 'tcp_syn_retries', initial: 6, minimum: 1, maximum: 127 },
   { name: 'tcp_synack_retries', initial: 5, minimum: 0, maximum: 255 },
   { name: 'tcp_retries1', initial: 3, minimum: 0, maximum: 255 },
@@ -253,6 +254,10 @@ export class LinuxIpv4Settings extends KernelKnobStore {
 
   get restartsAfterIdle(): boolean {
     return this.get('tcp_slow_start_after_idle') !== 0;
+  }
+
+  get bindsNonlocal(): boolean {
+    return this.get('ip_nonlocal_bind') !== 0;
   }
 
   get defaultTtl(): number {

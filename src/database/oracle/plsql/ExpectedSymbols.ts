@@ -34,6 +34,16 @@ export const AFTER_END_OF_FILE: readonly string[] = ['; <an identifier> <a doubl
 
 export const AFTER_SUBPROGRAM_END: readonly string[] = [...AFTER_END_OF_FILE, 'current delete exists prior <a single-quoted SQL string>'];
 
+export const AFTER_OBJECT: readonly string[] = ['( not external java bound'];
+export const AFTER_ATTRIBUTE_COMMA: readonly string[] = [
+  'not pragma <an identifier>', '<a double-quoted delimited-identifier> final instantiable', 'persistable current delete exists order overriding prior', 'static member constructor map',
+];
+export const AFTER_TYPE_CHANGE: readonly string[] = ['not final instantiable persistable order overriding static', 'member constructor map attribute'];
+export const AFTER_ATTRIBUTE_WORD: readonly string[] = ['( <an identifier> <a double-quoted delimited-identifier>', 'current delete exists prior'];
+export const ATTRIBUTE_NAME: readonly string[] = ['<an identifier> <a double-quoted delimited-identifier>', 'current delete exists prior'];
+export const AFTER_TYPE_PROPERTY: readonly string[] = ['; not alter final instantiable persistable invalidate cascade'];
+export const AFTER_COLLECTION_TYPE: readonly string[] = ['. not persistable modify'];
+
 export const AFTER_BLOCK_END: readonly string[] = ['; <an identifier> <a double-quoted delimited-identifier>'];
 export const AFTER_PARAMETER_TYPE: readonly string[] = [':= . ) , @ % default character'];
 

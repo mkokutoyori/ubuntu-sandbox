@@ -908,7 +908,8 @@ export class LinuxTerminalSession extends TerminalSession {
     if (this.tryVipwEdit(trimmed)) return;
     if (this.tryUnitEdit(trimmed)) return;
     if (await this.tryInteractiveRead(trimmed)) return;
-    if (await this.tryOpenFullScreen(trimmed)) return;
+    const behindLinks = (segment: string): string => (this.device instanceof LinuxMachine ? this.device.screenLineBehindLinks(segment) : segment);
+    if (await this.tryOpenFullScreen(behindLinks(trimmed))) return;
 
     // Intercept editor commands — at top level OR embedded in a chain
     // (`mkdir foo && nano foo/x`). The chain is parsed up to the first
@@ -916,7 +917,7 @@ export class LinuxTerminalSession extends TerminalSession {
     // editor opens with its tail stashed in _pendingChainAfterEditor.
     // On editor exit we resume the tail using the exit code semantics
     // (`&&` only on success, `||` only on failure, `;` always).
-    const chain = parseShellChain(trimmed);
+    const chain = parseShellChain(trimmed).map((segment) => ({ ...segment, cmd: behindLinks(segment.cmd) }));
     const editorIdx = chain.findIndex((seg) => isEditorSegment(seg.cmd));
     if (editorIdx >= 0) {
       const prefix = chain.slice(0, editorIdx);
@@ -1416,7 +1417,8 @@ export class LinuxTerminalSession extends TerminalSession {
 
   /** L'éditeur que `sensible-editor` choisirait : `$VISUAL`, puis `$EDITOR`. */
   private preferredEditor(): 'nano' | 'vi' | 'vim' {
-    const v = (this.shell?.env.get('VISUAL') || this.shell?.env.get('EDITOR') || 'nano').toLowerCase();
+    const linked = this.device instanceof LinuxMachine ? this.device.screenLineBehindLinks('editor') : 'nano';
+    const v = (this.shell?.env.get('VISUAL') || this.shell?.env.get('EDITOR') || linked).toLowerCase();
     return v.includes('nano') ? 'nano' : v.includes('vim') ? 'vim' : v.includes('vi') ? 'vi' : 'nano';
   }
 

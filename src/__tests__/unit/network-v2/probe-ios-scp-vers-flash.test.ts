@@ -81,7 +81,7 @@ describe.each(['router-cisco', 'switch-cisco'])('scp vers et depuis flash: sur %
   it('un running-config qui porte un caractere non ASCII arrive en UTF-8', async () => {
     for (const line of ['configure terminal', 'banner motd #Bienvenue café#', 'end']) await cli(kindUnderTest).executeCommand(line);
     await scp(`${target()}:running-config /tmp/rc-utf8.txt`);
-    expect(await cli('linux-pc').executeCommand('grep Bienvenue /tmp/rc-utf8.txt | xxd')).toContain('6361 66c3 a90a');
+    expect(await cli('linux-pc').executeCommand('grep Bienvenue /tmp/rc-utf8.txt | xxd')).toContain('6361 66c3 a95e 43');
   });
 
   it('un fichier envoye en UTF-8 se lit en texte sur l\'equipement', async () => {

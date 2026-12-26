@@ -3,7 +3,7 @@ import { linux, linuxAs } from './builders';
 
 export const PART_FIVE_STEPS: readonly TutorialStep[] = [
   linux('ch20-en-marche', 'SRV-TILLEULS', 'systemctl list-units --type=service --state=running', [
-    /^ {2}vsftpd\.service +loaded active running vsftpd FTP server$/m, /^ {2}fail2ban\.service +loaded active running Fail2Ban Service$/m, /^13 loaded units listed\.$/m,
+    /^ {2}vsftpd\.service +loaded active running vsftpd FTP server$/m, /^ {2}fail2ban\.service +loaded active running Fail2Ban Service$/m, /^14 loaded units listed\.$/m,
   ], { forbids: [/Pass --all/] }),
   linux('ch20-a-l-ecoute', 'SRV-TILLEULS', 'ss -tlnp', [
     /^LISTEN +0 +32 +0\.0\.0\.0:21 +0\.0\.0\.0:\* +users:\(\("vsftpd",pid=\d+,fd=\d+\)\)/m,
@@ -39,7 +39,7 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^apt-daily\.service static +- *$/m, /^apt-daily\.timer +enabled enabled *$/m, /^2 unit files listed\.$/m,
     /^# \/lib\/systemd\/system\/apt-daily\.timer$/m, /^OnCalendar=\*-\*-\* 6,18:00$/m, /^RandomizedDelaySec=12h$/m, /^WantedBy=timers\.target$/m,
   ]),
-  linux('ch20-bilan', 'SRV-TILLEULS', 'systemctl list-units --type=service --state=running\nss -tlnp', [/^12 loaded units listed\.$/m, /0\.0\.0\.0:80 .*nginx/], {
+  linux('ch20-bilan', 'SRV-TILLEULS', 'systemctl list-units --type=service --state=running\nss -tlnp', [/^13 loaded units listed\.$/m, /0\.0\.0\.0:80 .*nginx/], {
     forbids: [/vsftpd/, /:21 /],
   }),
   linux('ch21-version', 'SRV-TILLEULS', 'ssh -V\nnc -w 2 127.0.0.1 22 </dev/null | head -n 1', [

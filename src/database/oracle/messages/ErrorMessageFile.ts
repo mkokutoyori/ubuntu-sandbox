@@ -19,7 +19,7 @@ export interface MessageFacility {
 
 export function messageFacility(typed: string): MessageFacility | null {
   const name = typed.toLowerCase();
-  if (!Object.hasOwn(FACILITIES, name)) return null;
+  if (!Object.prototype.hasOwnProperty.call(FACILITIES, name)) return null;
   const [component, status] = FACILITIES[name];
   return typeof status === 'string' ? messageFacility(status) : { name, component, hasMessageFile: status !== 0 };
 }

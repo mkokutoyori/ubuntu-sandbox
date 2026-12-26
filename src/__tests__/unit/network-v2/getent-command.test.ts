@@ -377,12 +377,22 @@ describe('getent -s service selection', () => {
   });
 
   it('-s dns consults only dns — /etc/hosts entries are skipped', async () => {
+    pc = new LinuxPC('linux-pc', 'pc1', 0, 0);
+    await pc.executeCommand('sudo systemctl stop systemd-resolved');
     const r = await getent(pc, '-s dns hosts localhost');
     expect(r.exitCode).toBe(2);
     expect(r.output).toBe('');
   });
 
+  it('-s dns asks the stub of systemd-resolved, which knows localhost, and prints one family', async () => {
+    const r = await getent(pc, '-s dns hosts localhost');
+    expect(r.exitCode).toBe(0);
+    expect(r.output).toBe('::1             localhost');
+  });
+
   it('-s db:service overrides only the named database (hosts:dns)', async () => {
+    pc = new LinuxPC('linux-pc', 'pc1', 0, 0);
+    await pc.executeCommand('sudo systemctl stop systemd-resolved');
     const r = await getent(pc, '-s hosts:dns hosts localhost');
     expect(r.exitCode).toBe(2);
   });
@@ -394,6 +404,8 @@ describe('getent -s service selection', () => {
   });
 
   it('--service=dns is parsed like -s dns', async () => {
+    pc = new LinuxPC('linux-pc', 'pc1', 0, 0);
+    await pc.executeCommand('sudo systemctl stop systemd-resolved');
     const r = await getent(pc, '--service=dns hosts localhost');
     expect(r.exitCode).toBe(2);
   });

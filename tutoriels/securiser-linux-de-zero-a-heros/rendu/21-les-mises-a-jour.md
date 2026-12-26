@@ -69,10 +69,10 @@ Hit:4 http://security.ubuntu.com/ubuntu jammy-security InRelease
 Reading package lists... Done
 Building dependency tree... Done
 Reading state information... Done
-76 packages can be upgraded. Run 'apt list --upgradable' to see them.
+79 packages can be upgraded. Run 'apt list --upgradable' to see them.
 ```
 
-Les quatre lignes `Hit` correspondent aux quatre suites de notre fichier : `apt` a interrogé chacune d'elles. Et la dernière ligne annonce la couleur : 76 paquets ont une version plus récente que celle installée. Demandons lesquels, en ne gardant que trois exemples parlants :
+Les quatre lignes `Hit` correspondent aux quatre suites de notre fichier : `apt` a interrogé chacune d'elles. Et la dernière ligne annonce la couleur : 79 paquets ont une version plus récente que celle installée. Demandons lesquels, en ne gardant que trois exemples parlants :
 
 ```console
 root@srv-tilleuls:~# apt list --upgradable 2>/dev/null | grep -E "^(openssh-server|sudo|chrony)/"
@@ -92,8 +92,8 @@ Ubuntu fait d'ailleurs ce compte à votre place. Après chaque `apt update`, il 
 root@srv-tilleuls:~# cat /var/lib/update-notifier/updates-available
 Expanded Security Maintenance for Applications is not enabled.
 
-78 updates can be applied immediately.
-62 of these updates are standard security updates.
+81 updates can be applied immediately.
+65 of these updates are standard security updates.
 To see these additional updates run: apt list --upgradable
 
 Enable ESM Apps to receive additional future security updates.
@@ -185,8 +185,8 @@ Qui lance tout cela ? Souvenez-vous des minuteurs du chapitre précédent :
 ```console
 root@srv-tilleuls:~# systemctl list-timers apt-daily.timer apt-daily-upgrade.timer
 NEXT                        LEFT     LAST                        PASSED      UNIT                    ACTIVATES
-Wed 2026-12-23 23:26:22 UTC 7h left  Wed 2026-12-23 14:00:00 UTC 2h 0min ago apt-daily.timer         apt-daily.service
-Thu 2026-12-24 06:26:22 UTC 14h left Wed 2026-12-23 14:00:00 UTC 2h 0min ago apt-daily-upgrade.timer apt-daily-upgrade.service
+Wed 2026-12-23 22:06:56 UTC 6h left  Wed 2026-12-23 14:00:00 UTC 2h 0min ago apt-daily.timer         apt-daily.service
+Thu 2026-12-24 06:16:15 UTC 14h left Wed 2026-12-23 14:00:00 UTC 2h 0min ago apt-daily-upgrade.timer apt-daily-upgrade.service
 
 2 timers listed.
 Pass --all to see loaded but inactive timers, too.
@@ -210,7 +210,7 @@ Allowed origins are: o=Ubuntu,a=jammy, o=Ubuntu,a=jammy-security, o=UbuntuESMApp
 Initial blacklist:
 Initial whitelist (not strict):
 Option --dry-run given, *not* performing real actions
-Packages that will be upgraded: apache2 apt bash bind9-dnsutils bind9-host bind9-utils binutils bsdextrautils ca-certificates coreutils diffutils dnsmasq dpkg fdisk file freeradius freeradius-utils freerdp2-x11 gawk gzip inetutils-telnet iputils-arping iputils-ping iputils-tracepath isc-dhcp-client kmod krb5-user libc-bin libpam-modules libpam-runtime login mount nano ncurses-bin netplan.io network-manager openssh-client openssh-server openssh-sftp-server openssl parted passwd postfix procps rsync sed smbclient snmp sudo sysstat systemd systemd-sysv tar unzip util-linux vim vim-tiny wget xxd zip
+Packages that will be upgraded: apache2 apparmor apt bash bind9-dnsutils bind9-host bind9-utils binutils bsdextrautils ca-certificates coreutils dbus diffutils dnsmasq dpkg fdisk file freeradius freeradius-utils freerdp2-x11 gawk gzip inetutils-telnet iputils-arping iputils-ping iputils-tracepath isc-dhcp-client kmod krb5-user libc-bin libpam-modules libpam-runtime login mount nano ncurses-bin netplan.io network-manager openssh-client openssh-server openssh-sftp-server openssl parted passwd postfix procps rsync samba sed smbclient snmp sudo sysstat systemd systemd-sysv tar unzip util-linux vim vim-tiny wget xxd zip
 Writing dpkg log to /var/log/unattended-upgrades/unattended-upgrades-dpkg.log
 All upgrades installed
 The list of kept packages can't be calculated in dry-run mode.
@@ -237,7 +237,7 @@ Unattended-Upgrade::Package-Blacklist {
 EOF
 root@srv-tilleuls:~# unattended-upgrade --dry-run -v | grep -E "blacklist|will be upgraded"
 Initial blacklist: systemd
-Packages that will be upgraded: apache2 apt bash bind9-dnsutils bind9-host bind9-utils binutils bsdextrautils ca-certificates coreutils diffutils dnsmasq dpkg fdisk file freeradius freeradius-utils freerdp2-x11 gawk gzip inetutils-telnet iputils-arping iputils-ping iputils-tracepath isc-dhcp-client kmod krb5-user libc-bin libpam-modules libpam-runtime login mount nano ncurses-bin netplan.io network-manager openssh-client openssh-server openssh-sftp-server openssl parted passwd postfix procps rsync sed smbclient snmp sudo sysstat tar unzip util-linux vim vim-tiny wget xxd zip
+Packages that will be upgraded: apache2 apparmor apt bash bind9-dnsutils bind9-host bind9-utils binutils bsdextrautils ca-certificates coreutils dbus diffutils dnsmasq dpkg fdisk file freeradius freeradius-utils freerdp2-x11 gawk gzip inetutils-telnet iputils-arping iputils-ping iputils-tracepath isc-dhcp-client kmod krb5-user libc-bin libpam-modules libpam-runtime login mount nano ncurses-bin netplan.io network-manager openssh-client openssh-server openssh-sftp-server openssl parted passwd postfix procps rsync samba sed smbclient snmp sudo sysstat tar unzip util-linux vim vim-tiny wget xxd zip
 ```
 
 `Initial blacklist: systemd`, et `systemd` a disparu de la liste. Mais regardez bien : `systemd-sysv` aussi ! Chaque élément de la liste noire est une **expression régulière** comparée au **début** du nom du paquet. `systemd` attrape donc tous les paquets dont le nom commence par `systemd`. Pour viser un seul paquet, il faudrait écrire `"systemd$"`, le `$` marquant la fin du nom.
@@ -268,9 +268,9 @@ root@srv-tilleuls:~# unattended-upgrade
 root@srv-tilleuls:~# echo $?
 0
 root@srv-tilleuls:~# tail -n 3 /var/log/unattended-upgrades/unattended-upgrades.log
-2026-12-23 16:00:43,524 INFO All upgrades installed
-2026-12-23 16:00:43,524 INFO Package systemd is blacklisted.
-2026-12-23 16:00:43,524 INFO Package systemd-sysv is blacklisted.
+2026-12-23 16:00:47,525 INFO All upgrades installed
+2026-12-23 16:00:47,525 INFO Package systemd is blacklisted.
+2026-12-23 16:00:47,525 INFO Package systemd-sysv is blacklisted.
 root@srv-tilleuls:~# ssh -V
 OpenSSH_8.9p1 Ubuntu-3ubuntu0.18, OpenSSL 3.0.2 15 Mar 2022
 ```
@@ -281,12 +281,12 @@ Le journal de `unattended-upgrade` n'est pas le seul témoin. Toute installation
 
 ```console
 root@srv-tilleuls:~# grep -c "^Commandline: /usr/bin/unattended-upgrade$" /var/log/apt/history.log
-58
+61
 root@srv-tilleuls:~# grep "^Upgrade: openssh-server" /var/log/apt/history.log
 Upgrade: openssh-server:amd64 (1:8.9p1-3ubuntu0.6, 1:8.9p1-3ubuntu0.18)
 ```
 
-58 mises à jour, faites une par une : `unattended-upgrade` procède par petites étapes, pour pouvoir s'interrompre proprement si on éteint la machine en pleine mise à jour. Le jour où un service se comporte bizarrement, ce fichier est le premier à consulter : « qu'est-ce qui a changé cette nuit ? »
+61 mises à jour, faites une par une : `unattended-upgrade` procède par petites étapes, pour pouvoir s'interrompre proprement si on éteint la machine en pleine mise à jour. Le jour où un service se comporte bizarrement, ce fichier est le premier à consulter : « qu'est-ce qui a changé cette nuit ? »
 
 ### Le reste, à la main
 
@@ -295,6 +295,7 @@ Que reste-t-il à mettre à jour ?
 ```console
 root@srv-tilleuls:~# apt list --upgradable 2>/dev/null
 Listing... Done
+apparmor/jammy-updates 3.0.4-2ubuntu2.5 amd64 [upgradable from: 3.0.4-2ubuntu2.4]
 base-files/jammy-updates 12ubuntu4.7 amd64 [upgradable from: 12ubuntu4]
 chrony/jammy-updates 4.2-2ubuntu2.1 amd64 [upgradable from: 4.2-2ubuntu2]
 dmidecode/jammy-updates 3.3-3ubuntu0.2 amd64 [upgradable from: 3.3-3]
@@ -329,11 +330,14 @@ Building dependency tree... Done
 Reading state information... Done
 Calculating upgrade... Done
 The following packages will be upgraded:
-  base-files chrony dmidecode dnsmasq e2fsprogs ethtool ifupdown iptables
-  isc-dhcp-client ldap-utils lshw lvm2 nano ncat netplan.io nfs-common
-  nfs-kernel-server nftables systemd systemd-sysv tcpdump unzip xfsprogs
-23 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.
+  apparmor base-files chrony dmidecode dnsmasq e2fsprogs ethtool ifupdown
+  iptables isc-dhcp-client ldap-utils lshw lvm2 nano ncat netplan.io
+  nfs-common nfs-kernel-server nftables systemd systemd-sysv tcpdump unzip
+  xfsprogs
+24 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.
 Do you want to continue? [Y/n] Y
+Preparing to unpack .../apparmor_3.0.4-2ubuntu2.5_amd64.deb ...
+Unpacking apparmor (3.0.4-2ubuntu2.5) over (3.0.4-2ubuntu2.4) ...
 Preparing to unpack .../base-files_12ubuntu4.7_amd64.deb ...
 Unpacking base-files (12ubuntu4.7) over (12ubuntu4) ...
 Preparing to unpack .../chrony_4.2-2ubuntu2.1_amd64.deb ...
@@ -380,6 +384,7 @@ Preparing to unpack .../unzip_6.0-26ubuntu3.2_amd64.deb ...
 Unpacking unzip (6.0-26ubuntu3.2) over (6.0-26ubuntu3.1) ...
 Preparing to unpack .../xfsprogs_5.13.0-1ubuntu2.2_amd64.deb ...
 Unpacking xfsprogs (5.13.0-1ubuntu2.2) over (5.13.0-1ubuntu2) ...
+Setting up apparmor (3.0.4-2ubuntu2.5) ...
 Setting up base-files (12ubuntu4.7) ...
 Setting up chrony (4.2-2ubuntu2.1) ...
 Setting up dmidecode (3.3-3ubuntu0.2) ...
@@ -405,7 +410,7 @@ Setting up unzip (6.0-26ubuntu3.2) ...
 Setting up xfsprogs (5.13.0-1ubuntu2.2) ...
 ```
 
-`23 upgraded` : 23 paquets mis à jour, chacun décompressé (`Unpacking`) puis configuré (`Setting up`). Les services concernés ont été redémarrés au passage pour utiliser leur nouvelle version.
+`24 upgraded` : 24 paquets mis à jour, chacun décompressé (`Unpacking`) puis configuré (`Setting up`). Les services concernés ont été redémarrés au passage pour utiliser leur nouvelle version.
 
 Et le redémarrage de la machine ? La plupart des mises à jour s'en passent. Mais un nouveau noyau, ou une bibliothèque que tous les programmes utilisent, ne sert à rien tant que l'ancien exemplaire reste chargé en mémoire. Dans ce cas, le paquet dépose un fichier `/var/run/reboot-required`, et le message d'accueil se termine par `*** System restart required ***`. Ne laissez pas traîner cette ligne pendant des mois. Les mises à jour automatiques savent aussi redémarrer seules, à l'heure que vous choisissez, si vous ajoutez à votre fichier `51clinique` :
 

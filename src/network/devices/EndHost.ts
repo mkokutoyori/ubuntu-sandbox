@@ -314,6 +314,13 @@ interface EchoSettlement {
   readonly minimumRttMs?: number;
 }
 
+export interface ArpSocketPacket { readonly packet: ARPPacket; readonly unicast: boolean }
+
+export interface RawArpSocket {
+  send(packet: ARPPacket, destination: MACAddress): void;
+  close(): void;
+}
+
 export interface EchoRoute {
   source: IPAddress | null;
   iface: string;
@@ -372,10 +379,12 @@ export interface EchoOptions {
   socket?: TraceSocketOptions;
   pauseAfterErrorReplyMs?: number;
   ipOptions?: readonly IPv4Option[];
+  pattern?: readonly number[];
 }
 
 export interface Echo6Options {
   dataSize?: number;
+  pattern?: readonly number[];
   neverFragment?: boolean;
   hopLimit?: number;
   trafficClass?: number;
@@ -2732,7 +2741,9 @@ export abstract class EndHost extends Equipment {
     const iface = logical ?? portName;
 
     if (frame.etherType === ETHERTYPE_ARP) {
-      this.handleARP(iface, frame.payload as ARPPacket);
+      const packet = frame.payload as ARPPacket;
+      for (const socket of [...this.arpSockets]) if (socket.iface === iface) socket.receive({ packet, unicast: !frame.dstMAC.isBroadcast() });
+      this.handleARP(iface, packet);
     } else if (frame.etherType === ETHERTYPE_IPV4) {
       this.handleIPv4(iface, frame.payload as IPv4Packet, frame.srcMAC.toString(), { source: frame.srcMAC, destination: frame.dstMAC });
     } else if (frame.etherType === ETHERTYPE_IPV6) {
@@ -5200,6 +5211,19 @@ export abstract class EndHost extends Equipment {
     return { attempts: 1, spacingMs: timeoutMs };
   }
 
+  private readonly arpSockets = new Set<{ readonly iface: string; readonly receive: (packet: ArpSocketPacket) => void }>();
+
+  openArpSocket(iface: string, receive: (packet: ArpSocketPacket) => void): RawArpSocket {
+    const socket = { iface, receive };
+    this.arpSockets.add(socket);
+    return {
+      send: (packet, destination) => {
+        this.sendFrame(iface, { srcMAC: packet.senderMAC, dstMAC: destination, etherType: ETHERTYPE_ARP, payload: packet });
+      },
+      close: () => { this.arpSockets.delete(socket); },
+    };
+  }
+
   async probeArp(portName: string, targetIP: IPAddress, timeoutMs: number): Promise<MACAddress | null> {
     const port = this.ports.get(portName);
     const myIP = port?.getIPAddress();
@@ -5357,7 +5381,7 @@ export abstract class EndHost extends Equipment {
     return { id, ...this.echoPacket(id, source, target, seq, ttl, opts) };
   }
 
-  protected echoPayload(_dataSize: number): readonly number[] | undefined {
+  protected echoPayload(_dataSize: number, _pattern?: readonly number[]): readonly number[] | undefined {
     return undefined;
   }
 
@@ -5372,7 +5396,7 @@ export abstract class EndHost extends Equipment {
     id: number, source: IPAddress, target: IPAddress, seq: number, ttl: number | undefined, opts?: EchoOptions,
   ): { packet: IPv4Packet; icmpSize: number } {
     const dataSize = opts?.dataSize ?? 56;
-    const data = this.echoPayload(dataSize);
+    const data = this.echoPayload(dataSize, opts?.pattern);
     const icmp: ICMPPacket = {
       type: 'icmp', icmpType: 'echo-request', code: 0,
       id, sequence: seq, dataSize,
@@ -7063,7 +7087,7 @@ export abstract class EndHost extends Equipment {
       request.sourceIP,
       IP_PROTO_ICMPV6,
       this.hopLimitTowards(request.sourceIP),
-      createICMPv6EchoReply(echo.id || 0, echo.sequence || 0, dataSize),
+      createICMPv6EchoReply(echo.id || 0, echo.sequence || 0, dataSize, echo.data),
       ICMP_ECHO_HEADER_BYTES + dataSize,
       { trafficClass: this.echoReplyTrafficClass(request) },
     );
@@ -7546,7 +7570,7 @@ export abstract class EndHost extends Equipment {
     const dataSize = opts?.dataSize ?? ECHO_DATA_BYTES;
     const packet = createIPv6Packet(
       source, target, IP_PROTO_ICMPV6, opts?.hopLimit ?? this.hopLimitTowards(target),
-      createICMPv6EchoRequest(id, seq, dataSize), ICMP_ECHO_HEADER_BYTES + dataSize,
+      createICMPv6EchoRequest(id, seq, dataSize, this.echoPayload(dataSize, opts?.pattern)), ICMP_ECHO_HEADER_BYTES + dataSize,
       { trafficClass: opts?.trafficClass, flowLabel: opts?.flowLabel },
     );
     return { id, packet };

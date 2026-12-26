@@ -3,6 +3,7 @@
  * column shape preserved so auditor scripts run unmodified.
  */
 
+import { cataloguedAction } from '../triggers/CallTrigger';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2 } from '../../engine/catalog/DataType';
 import { CorrelationNames } from '../triggers/CorrelationNames';
@@ -54,8 +55,8 @@ registerView({
           null, new CorrelationNames(t.referencing?.newName, t.referencing?.oldName).catalogued, t.whenCondition ?? null,
           t.enabled ? 'ENABLED' : 'DISABLED',
           t.description ?? `${t.timing} ${t.events.join(' OR ')} ON ${t.tableSchema}.${t.tableName}`,
-          'PL/SQL',
-          t.body,
+          t.callsRoutine === true ? 'CALL' : 'PL/SQL',
+          cataloguedAction(t),
           'NO',
           ...pointFlags(t.timingPoints),
           'YES', 'NO',

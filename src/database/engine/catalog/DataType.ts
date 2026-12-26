@@ -20,7 +20,7 @@ export type SQLBaseType =
   // Boolean (SQL standard, Oracle 21c+)
   | 'BOOLEAN'
   // Special
-  | 'ROWID' | 'NULL';
+  | 'ROWID' | 'NULL' | 'XMLTYPE';
 
 /** Oracle-specific type names that map to base types. */
 export type OracleTypeName =
@@ -44,6 +44,7 @@ export interface ColumnDataType {
   /** Scale (decimal digits for NUMBER) */
   scale?: number;
   charSemantics?: boolean;
+  displayWidth?: number;
   /** Whether this type allows NULL values */
   nullable: boolean;
 }
@@ -140,6 +141,8 @@ function parseOracleBaseType(typeName: string, precision?: number, scale?: numbe
     case 'BLOB':
     case 'BFILE':
       return oracleBlob();
+    case 'XMLTYPE':
+      return { name: 'XMLTYPE', baseType: 'XMLTYPE', nullable: true };
     case 'RAW':
       return { name: 'RAW', baseType: 'RAW', precision: precision ?? 2000, nullable: true };
     case 'BINARY_FLOAT':

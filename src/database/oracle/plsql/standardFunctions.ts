@@ -12,6 +12,8 @@ export const STANDARD_FUNCTIONS: ReadonlySet<string> = new Set([
   'TRIM', 'TRUNC', 'TZ_OFFSET', 'UNISTR', 'UPPER', 'USERENV', 'XMLTYPE',
 ]);
 
+export const PLSQL_ROUTINES_OF_STANDARD: ReadonlySet<string> = new Set(['SCN_TO_TIMESTAMP', 'TIMESTAMP_TO_SCN', 'XMLTYPE']);
+
 export const SQL_ONLY_FUNCTIONS: ReadonlySet<string> = new Set([
   'AVG', 'COUNT', 'DECODE', 'DUMP', 'GROUPING', 'MAX', 'MIN', 'STDDEV', 'SUM', 'VARIANCE', 'VSIZE',
 ]);

@@ -25,11 +25,11 @@ Et les traces de cette attaque sont bien là, dans le journal du serveur :
 
 ```console
 root@srv-tilleuls:~# grep julien /var/log/auth.log | grep -E 'Failed password|Accepted password'
-Dec 23 14:00:08 srv-tilleuls sshd[94]: Failed password for julien from 203.0.113.66 port 56388 ssh2
-Dec 23 14:00:08 srv-tilleuls sshd[95]: Failed password for julien from 203.0.113.66 port 56404 ssh2
-Dec 23 14:00:08 srv-tilleuls sshd[96]: Failed password for julien from 203.0.113.66 port 56420 ssh2
-Dec 23 14:00:08 srv-tilleuls sshd[97]: Failed password for julien from 203.0.113.66 port 56422 ssh2
-Dec 23 14:00:09 srv-tilleuls sshd[98]: Accepted password for julien from 203.0.113.66 port 56424 ssh2
+Dec 23 14:00:11 srv-tilleuls sshd[106]: Failed password for julien from 203.0.113.66 port 56430 ssh2
+Dec 23 14:00:11 srv-tilleuls sshd[107]: Failed password for julien from 203.0.113.66 port 56442 ssh2
+Dec 23 14:00:11 srv-tilleuls sshd[108]: Failed password for julien from 203.0.113.66 port 56444 ssh2
+Dec 23 14:00:11 srv-tilleuls sshd[109]: Failed password for julien from 203.0.113.66 port 56450 ssh2
+Dec 23 14:00:11 srv-tilleuls sshd[110]: Accepted password for julien from 203.0.113.66 port 56458 ssh2
 ```
 
 Quatre `Failed password for julien`, puis `Accepted password for julien`, depuis l'adresse de l'attaquant. Si quelqu'un avait regardé ce journal, il aurait compris. Nous apprendrons à le surveiller automatiquement dans la partie 3.
@@ -40,9 +40,9 @@ Au chapitre précédent, je vous ai dit que les mots de passe ne sont pas dans `
 
 ```console
 root@srv-tilleuls:~# grep -E '^(root|julien|daemon):' /etc/shadow
-root:$6$3/YGnXeFMeyzp29D$kxH/0XCuJ4ZsUNjwiKgsSEffu5qr6ZQj8fxn0NyjWzME/m/3.iT7q7Gsww1c2kCjbzOWL6BnkSFFuhWBT44xv1:20810:0:99999:7:::
+root:$6$Ij4XjZGjOOYF9fgr$V7fQPsyKs/dJN70oui3b.CrEiKsKfVc/b5HJ9WUUU0rotks1mJP0vWo.0mrTIbQIto/BmT/C9TzBzdb0ufeWS1:20810:0:99999:7:::
 daemon:*:20810:0:99999:7:::
-julien:$6$G8PK9aZ0.ix4H4nd$W6kQL9hYRVfGCqVBO8fvX0o4v0zTfiiH48Q83rJhtugQXGQdLAVOI3TBoS7rN7Tx6so0UGZRkBANxNODwF5ir0:20810:0:99999:7:::
+julien:$6$AF/l7TCPTdK72Lck$3fUG7ugcujBM11CTCsm6c29LvTae95iFPv6eIWV4yM.WJJbdiTl1RAviA8IUZxKGkz4vAc0LL7rILTG0x3rG0/:20810:0:99999:7:::
 ```
 
 Rassurez-vous : vous ne verrez jamais `chaton` écrit en toutes lettres. Ce qui est stocké, c'est une **empreinte** du mot de passe (on dit aussi un **hachage**, ou *hash*). Une empreinte, c'est le résultat d'un calcul mathématique à **sens unique** : à partir du mot de passe, on calcule facilement l'empreinte, mais à partir de l'empreinte, il est impossible de retrouver le mot de passe.
@@ -58,8 +58,8 @@ L'empreinte de Julien se découpe en trois morceaux séparés par des `$` :
 | Morceau | Exemple | Signification |
 |---------|---------|---------------|
 | algorithme | `6` | `SHA-512`, l'algorithme en usage quand ce compte a été créé |
-| sel | `G8PK9aZ0.ix4H4nd` | une valeur aléatoire, différente pour chaque compte |
-| empreinte | `W6kQL9hY…` | le résultat du calcul |
+| sel | `AF/l7TCPTdK72Lck` | une valeur aléatoire, différente pour chaque compte |
+| empreinte | `3fUG7ugc…` | le résultat du calcul |
 
 Le **sel** (*salt*) est une valeur aléatoire mélangée au mot de passe avant le calcul. Grâce à lui, deux comptes qui ont le même mot de passe ont des empreintes **différentes**, et un attaquant ne peut pas préparer à l'avance un grand catalogue « mot de passe → empreinte ». La commande `openssl passwd` permet de calculer une empreinte nous-mêmes ; calculons deux fois celle de `chaton`, avec deux sels différents :
 
@@ -68,8 +68,8 @@ root@srv-tilleuls:~# openssl passwd -6 -salt Ab3dEf9h chaton
 $6$Ab3dEf9h$Dkr3Hp2ofvQGJSgNYkJvb5BepWm64gsDVh1zxLo0JJcTlLprM6bif6SxFwLx2yhxspvgjRSTaSJRTLVcYVHh5.
 root@srv-tilleuls:~# openssl passwd -6 -salt Q7rTz2Lp chaton
 $6$Q7rTz2Lp$QFjZpbB/GB4LnTQryj7mdyxZESuXowPwdyuiS6gidnM5Avahl//otRwCfW2Twc1626Y8SHevHtpVyjK0RASJ91
-root@srv-tilleuls:~# openssl passwd -6 -salt G8PK9aZ0.ix4H4nd chaton
-$6$G8PK9aZ0.ix4H4nd$W6kQL9hYRVfGCqVBO8fvX0o4v0zTfiiH48Q83rJhtugQXGQdLAVOI3TBoS7rN7Tx6so0UGZRkBANxNODwF5ir0
+root@srv-tilleuls:~# openssl passwd -6 -salt AF/l7TCPTdK72Lck chaton
+$6$AF/l7TCPTdK72Lck$3fUG7ugcujBM11CTCsm6c29LvTae95iFPv6eIWV4yM.WJJbdiTl1RAviA8IUZxKGkz4vAc0LL7rILTG0x3rG0/
 ```
 
 Même mot de passe, deux empreintes qui n'ont rien à voir. Et si on refait le calcul avec le sel de Julien, on retombe exactement sur l'empreinte stockée dans `/etc/shadow` : c'est ainsi que le système vérifie le mot de passe.
@@ -163,7 +163,7 @@ Retournons voir son empreinte dans `/etc/shadow` :
 
 ```console
 root@srv-tilleuls:~# grep '^julien:' /etc/shadow
-julien:$y$j9T$weiPVp.jkQXRCFdAAWb5S.$OVSPndasu8t6mo7HU1oTTgLF6BTNr/B7rCvRk/I/AU0:20810:0:99999:7:::
+julien:$y$j9T$8xsbAZ12SoHHGzCSbCpsw/$ItjDsakLrLE00hDXsTxsqJqdPTY1Nk/LbXWd.8wP5h4:20810:0:99999:7:::
 ```
 
 Elle a changé, bien sûr, mais regardez son début : le `6` est devenu un `y`. Le compte de Julien date de l'ancien serveur, et son mot de passe était resté haché avec `SHA-512`. Le nouveau, lui, est passé par la ligne `yescrypt` de `common-password`. `yescrypt` est l'algorithme par défaut d'Ubuntu 22.04 : il réclame volontairement beaucoup de **mémoire** à chaque calcul, ce qui ne gêne personne à la connexion, mais ruine l'avantage des cartes graphiques. `j9T` décrit ce réglage de coût ; viennent ensuite, comme avant, le sel et l'empreinte.
@@ -279,11 +279,11 @@ Côté serveur, la commande `faillock` montre les échecs enregistrés pour Juli
 root@srv-tilleuls:~# faillock --user julien
 julien:
 When                Type  Source                                           Valid
-2026-12-23 14:00:09 RHOST 203.0.113.66                                         V
-2026-12-23 14:00:09 RHOST 203.0.113.66                                         V
-2026-12-23 14:00:09 RHOST 203.0.113.66                                         V
-2026-12-23 14:00:09 RHOST 203.0.113.66                                         V
-2026-12-23 14:00:09 RHOST 203.0.113.66                                         V
+2026-12-23 14:00:12 RHOST 203.0.113.66                                         V
+2026-12-23 14:00:12 RHOST 203.0.113.66                                         V
+2026-12-23 14:00:12 RHOST 203.0.113.66                                         V
+2026-12-23 14:00:12 RHOST 203.0.113.66                                         V
+2026-12-23 14:00:12 RHOST 203.0.113.66                                         V
 root@srv-tilleuls:~# faillock --user julien --reset
 root@srv-tilleuls:~# faillock --user julien
 julien:

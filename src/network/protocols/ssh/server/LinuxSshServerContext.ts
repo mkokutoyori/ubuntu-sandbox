@@ -811,7 +811,7 @@ export class LinuxSshServerContext implements ISshServerContext {
         },
         openEditor: (commandLine: string) => {
           installDefaultEditors();
-          return openFullScreenProgram(commandLine, {
+          return openFullScreenProgram(device.screenLineBehindLinks(commandLine), {
             fs: new LinuxEditorFsContext(device, session),
             owner: userCtx.username,
             windowSize: session.windowSize,

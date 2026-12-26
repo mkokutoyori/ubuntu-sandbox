@@ -74,6 +74,7 @@ import { TimeZone } from '../core/time/TimeZone';
 import { readSshdConfig } from '../protocols/ssh/server/SshdConfigText';
 import { tracerouteHostOf, type TracerouteHost } from './linux/commands/net/Traceroute';
 import { pingHostOf, type PingHost, type PingTiming } from './linux/commands/net/Ping';
+import { arpingHostOf, type ArpingHost } from './linux/commands/net/Arping';
 import { EndHost, ARP_MCAST_SOLICIT, ARP_RETRANS_TIME_MS, type PingResult, type ARPEntry, type HostRouteEntry, type HostPolicyRule, type TraceProbeMethod, type TraceSocketOptions, type EchoOptions, type Echo6Options, type EchoRoute, type TcpExchangeSocketOptions, type RouterAdvertisementAcceptance, type DnsExchange, type UdpDelivery, type SealedDatagram, type OpenedDatagram } from './EndHost';
 import { classifyIpv4Destination } from '@/network/layers/internet/InternetLayer';
 import { LacpAgent } from '@/network/lacp/LacpAgent';
@@ -91,7 +92,7 @@ import { getAddrInfo, lookupFailureText } from './linux/nss/HostLookup';
 import { GAI_CONF_PATH, parseGaiConf } from './linux/network/GaiConf';
 import { GLIBC_POLICY, type DestinationPolicy } from '../layers/internet/DestinationSelection';
 import { LinuxNginxService, type NginxHostFs } from './linux/http/nginx/LinuxNginxService';
-import { apacheProcesses, chronydProcesses, nginxProcesses, postfixProcesses, sshdProcesses } from './linux/service/DaemonProcesses';
+import { apacheProcesses, chronydProcesses, nginxProcesses, postfixProcesses, unattendedUpgradesProcesses, sshdProcesses } from './linux/service/DaemonProcesses';
 import { LinuxTftpdService } from './linux/tftp/LinuxTftpdService';
 import { LinuxVsftpdService } from './linux/ftp/LinuxVsftpdService';
 import { LinuxRadvdService, type RadvdPortView, RADVD_CONFIG_PATH } from './linux/radvd/LinuxRadvdService';
@@ -160,6 +161,7 @@ import type { TcpStream } from '../tcp/types';
 import type { TcpOpenAttempt, TcpSocket } from '../tcp/TcpStack';
 import { SshConnectionThrottler } from './linux/security/SshConnectionThrottler';
 import { HostsFile } from './HostsFile';
+import { resolvedHostsLookup } from './linux/net/ResolvedEtcHosts';
 import { readResolvedConfig } from './linux/net/ResolvedConfig';
 import { parseDnsServerWord } from './linux/net/DnsServerWord';
 import { RESOLVED_CONF_DEFAULT_TEXT } from './linux/net/ResolvedDefaults';
@@ -235,6 +237,7 @@ import { Bind9Service } from './linux/bind9/Bind9Service';
 import { attachOrderedCapture } from '../hardware/PortTap';
 import { settleOrderedDeliveries } from '../hardware/FrameLineage';
 import { LinuxDhcpdService } from './linux/dhcp/LinuxDhcpdService';
+import { DnsmasqDaemon } from './linux/dnsmasq/DnsmasqDaemon';
 import { dhclientPidFor } from './linux/dhcp/DhclientProcess';
 import type { DHCPClientLease } from '@/network/dhcp/types';
 import { deriveLinkStates, type LinkState } from './linux/net/LinkState';
@@ -433,8 +436,8 @@ const CRON_WAKES_AFTER_THE_MINUTE_MS = 1_000;
 
 export abstract class LinuxMachine extends EndHost
   implements UserAccountHost, ShellIdentityHost, FileEditorHost {
-  protected override echoPayload(dataSize: number): readonly number[] {
-    return iputilsEchoData(dataSize, this.observationMicros());
+  protected override echoPayload(dataSize: number, pattern?: readonly number[]): readonly number[] {
+    return iputilsEchoData(dataSize, this.observationMicros(), pattern);
   }
 
   private readonly ipv4Settings = new LinuxIpv4Settings();
@@ -637,6 +640,8 @@ export abstract class LinuxMachine extends EndHost
   protected override get ipv6FragmentHighThresholdBytes(): number {
     return this.ipv6Settings.fragmentHighThresholdBytes;
   }
+  mayBindAddress(address: IPAddress): boolean { return this.isLocalAddress(address) || this.ipv4Settings.bindsNonlocal; }
+
   getKernelIpFacts(): KernelIpFacts { return this.ipv4Settings.kernelIpFacts(this.ipForwardEnabled); }
   protected override dhcpIpEmission(): DhcpIpEmission { return ISC_DHCP_EMISSION; }
   protected override get defaultHopLimit(): number { return 64; }
@@ -776,6 +781,7 @@ export abstract class LinuxMachine extends EndHost
 
   public readonly bind9: Bind9Service;
   public readonly dhcpd: LinuxDhcpdService;
+  public readonly dnsmasq: DnsmasqDaemon;
   public readonly dhcpd6: LinuxDhcpd6Service;
 
   /** Configured DNS resolver IP (from /etc/resolv.conf). */
@@ -1101,6 +1107,7 @@ export abstract class LinuxMachine extends EndHost
     seedMacchangerLists(this.executor.vfs);
     seedWireGuardTools(this.executor.vfs);
     this.executor.serviceMgr.daemonReload();
+    this.executor.serviceMgr.retestDeclinedUnits();
     this.initApache();
     this.executor.netConfig.seedDefaults(this.getPortNames().filter(n => n !== 'lo'));
     this.wireNetworkConfigLifecycle();
@@ -1167,6 +1174,7 @@ export abstract class LinuxMachine extends EndHost
         'isc-dhcp-server', priority, facility),
     });
     this.dhcpd.getEngine().setEventBus(this.getBus());
+    this.dnsmasq = this.createDnsmasq();
     this.dhcpd6 = new LinuxDhcpd6Service(this, {
       read: (path) => this.executor.vfs.readFile(path),
       write: (path, content) => { this.executor.vfs.writeFile(path, content, 0, 0, 0o022); },
@@ -1682,6 +1690,10 @@ export abstract class LinuxMachine extends EndHost
     return linuxNetSnmpHost(this.buildCommandContext(false, 'snmpdelta'));
   }
 
+  arpingHostInSession(session: LinuxShellSession, timing: Pick<PingTiming, 'sleep'>): ArpingHost {
+    return this.sessionSwap.withinSync(session, () => arpingHostOf(this.buildCommandContext(), timing), { capture: false });
+  }
+
   pingHostInSession(session: LinuxShellSession, timing: PingTiming): PingHost {
     return this.sessionSwap.withinSync(session, () => this.pingHost(timing), { capture: false });
   }
@@ -1912,10 +1924,7 @@ export abstract class LinuxMachine extends EndHost
           this.holdPendingUpstream(serverIP, name, qtype, exchange);
           return null;
         },
-        hostsLookup: (name, qtype) => {
-          const matching = HostsFile.parse(this.executor.vfs.readFile('/etc/hosts')).entries.filter((entry) => entry.hasName(name));
-          return { known: matching.length > 0, addresses: matching.filter((entry) => entry.isIPv6 === (qtype === 'AAAA')).map((entry) => entry.ip) };
-        },
+        hostsLookup: (name, qtype) => resolvedHostsLookup(HostsFile.parse(this.executor.vfs.readFile('/etc/hosts')), name, qtype === 'AAAA'),
         validate: (records) => this.validateDnssec(records),
         hasTrustAnchors: () => this.dnssecAnchors.length > 0,
         resolveLlmnr: (name, qtype) => this.getLlmnrAgent().lookup(name, qtype),
@@ -2380,6 +2389,7 @@ export abstract class LinuxMachine extends EndHost
       this.nginxService?.workerCount(this.executor.hardware.cpu.logicalCpus) ?? 1,
     ));
     this.executor.serviceMgr.describeDaemon('postfix', postfixProcesses);
+    this.executor.serviceMgr.describeDaemon('unattended-upgrades', unattendedUpgradesProcesses);
     this.executor.serviceMgr.describeDaemon('chrony', chronydProcesses);
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'nginx') return;
@@ -3528,11 +3538,30 @@ export abstract class LinuxMachine extends EndHost
     this._sshdActivePorts.clear();
   }
 
+  private createDnsmasq(): DnsmasqDaemon {
+    const processes = this.executor.processMgr;
+    return new DnsmasqDaemon(this, this.dnsService, {
+      read: (path) => this.executor.vfs.readFile(path),
+      write: (path, content) => {
+        const directory = path.slice(0, path.lastIndexOf('/')) || '/';
+        if (!this.executor.vfs.exists(directory)) this.executor.vfs.mkdirp(directory, 0o755, 0, 0);
+        this.executor.vfs.writeFile(path, content, 0, 0, 0o022);
+      },
+      log: (tag, message, pid, priority) => this.executor.logMgr.logDaemon(tag, message, pid, 'dnsmasq', priority),
+      spawn: (command) => {
+        const account = this.executor.userMgr.getUser('dnsmasq');
+        return processes.spawn({ command, comm: 'dnsmasq', user: 'dnsmasq', uid: account?.uid ?? 0, gid: account?.gid ?? 0, ppid: 1 }).pid;
+      },
+      isAlive: (pid) => processes.get(pid) !== undefined,
+    });
+  }
+
   private attachProcessSocketReaper(): void {
     const bus = this.getBus();
     bus.subscribe('linux.process.exited', (e) => {
       const payload = e.payload as { pid: number; comm: string };
       const { pid, comm } = payload;
+      this.dnsmasq.exited(pid);
       const heldSession = this.sshSessionsByPid.get(pid);
       if (heldSession !== undefined) this.endSshSession(heldSession, 'killed');
       this.executor.releaseSshClient(pid);
@@ -4573,7 +4602,7 @@ export abstract class LinuxMachine extends EndHost
     if (missing) return { output: missing.message, exitCode: missing.exitCode };
     if (cmd.binaryPath && !this.executor.vfs.exists(canonicalBinPath(cmd.binaryPath))) {
       return {
-        output: STANDARD_BIN_PATHS[name] === undefined ? `bash: ${name}: command not found` : commandNotFoundMessage(name, cmd.binaryPath),
+        output: commandNotFoundMessage(name),
         exitCode: 127,
       };
     }
@@ -4681,6 +4710,7 @@ export abstract class LinuxMachine extends EndHost
       dnsService: this.dnsService,
       bind9: this.bind9,
       dhcpd: this.dhcpd,
+      dnsmasq: this.dnsmasq,
       dhcpd6: this.dhcpd6,
       xfrm: this.xfrmCtx,
       profile: this.profile,
@@ -5648,6 +5678,11 @@ export abstract class LinuxMachine extends EndHost
       // The third path a registry command can leave by — the
       // single-command one. All three ask the same question, otherwise
       // `rm /usr/bin/curl` would only affect some ways of typing it.
+      const vanished = this.executor.launchFromShell(isSudo ? 'sudo' : firstCmd);
+      if (vanished !== null) {
+        this.executor.lastExitCode = 127;
+        return vanished;
+      }
       const unavailable = this.registryDependencyFailure(cmd, firstCmd);
       if (unavailable) {
         this.executor.lastExitCode = unavailable.exitCode;
@@ -6013,12 +6048,7 @@ export abstract class LinuxMachine extends EndHost
       clearARPTable: (): void => {
         this.clearARPTable();
       },
-      sendGratuitousArp: (iface: string, ip: IPAddress, mode: 'request' | 'reply', target?: IPAddress): boolean => {
-        return this.sendGratuitousArp(iface, ip, mode, target);
-      },
-      probeArp: (iface: string, target: IPAddress, timeoutMs: number): Promise<MACAddress | null> => {
-        return this.probeArp(iface, target, timeoutMs);
-      },
+      openArpSocket: (iface, receive) => this.openArpSocket(iface, receive),
       hasRoute: (target: IPAddress): boolean => {
         return this.hasRouteOrLocal(target);
       },
@@ -6090,6 +6120,7 @@ export abstract class LinuxMachine extends EndHost
       canTraceTo: (target: IPAddress, socket: TraceSocketOptions): boolean => this.canTraceTo(target, socket),
       canTraceTo6: (target: IPv6Address, socket: TraceSocketOptions): boolean => this.canTraceTo6(target, socket),
       isLocalAddress: (ip: IPAddress): boolean => this.isLocalAddress(ip),
+      mayBindAddress: (ip: IPAddress): boolean => this.mayBindAddress(ip),
       isLocalAddress6: (ip: IPv6Address): boolean => this.isLocalAddress6(ip),
       sendUdpProbe: (
         target: IPAddress, destinationPort: number, sourcePort: number,
@@ -6781,11 +6812,14 @@ export abstract class LinuxMachine extends EndHost
   freeDiskBytes(path = '/'): number { return this.executor.vfs.freeBytes(path); }
 
   installSystemFile(
-    path: string, content: string, uid = 0, gid = 0, mode?: number, options: { declaredSizeBytes?: number; keepsOverwrittenRanges?: boolean } = {},
+    path: string, content: string, uid = 0, gid = 0, mode?: number,
+    options: { declaredSizeBytes?: number; keepsOverwrittenRanges?: boolean; placedByRoot?: boolean } = {},
   ): boolean {
     const absPath = this.executor.vfs.normalizePath(path, this.executor.getCwd());
     const overwritten = options.keepsOverwrittenRanges === true ? this.executor.vfs.overwrittenRanges(absPath) : [];
-    const written = this.executor.vfs.writeFile(absPath, content, uid, gid, 0o022, false, options.declaredSizeBytes);
+    const [writerUid, writerGid] = options.placedByRoot === true ? [0, 0] : [uid, gid];
+    const written = this.executor.vfs.writeFile(absPath, content, writerUid, writerGid, 0o022, false, options.declaredSizeBytes);
+    if (written && options.placedByRoot === true) this.executor.vfs.chown(absPath, uid, gid);
     if (written && overwritten.length > 0) this.executor.vfs.setOverwrittenRanges(absPath, overwritten);
     if (written && mode !== undefined) this.executor.vfs.chmod(absPath, mode);
     return written;
@@ -7246,6 +7280,18 @@ export abstract class LinuxMachine extends EndHost
   openVipw(...call: Parameters<LinuxCommandExecutor['openVipw']>): ReturnType<LinuxCommandExecutor['openVipw']> { return this.executor.openVipw(...call); }
   closeVipw(...call: Parameters<LinuxCommandExecutor['closeVipw']>): ReturnType<LinuxCommandExecutor['closeVipw']> { return this.executor.closeVipw(...call); }
 
+  updateAlternativesOnTerminal(...call: Parameters<LinuxCommandExecutor['updateAlternativesOnTerminal']>): ReturnType<LinuxCommandExecutor['updateAlternativesOnTerminal']> {
+    return this.executor.updateAlternativesOnTerminal(...call);
+  }
+
+  screenLineBehindLinks(line: string): string {
+    return this.executor.screenLineBehindLinks(line);
+  }
+
+  loginOnTerminal(...call: Parameters<LinuxCommandExecutor['loginOnTerminal']>): ReturnType<LinuxCommandExecutor['loginOnTerminal']> {
+    return this.executor.loginOnTerminal(...call);
+  }
+
   shadowToolOnTerminal(...call: Parameters<LinuxCommandExecutor['shadowToolOnTerminal']>): ReturnType<LinuxCommandExecutor['shadowToolOnTerminal']> {
     return this.executor.shadowToolOnTerminal(...call);
   }
@@ -7527,7 +7573,9 @@ export abstract class LinuxMachine extends EndHost
     };
   }
 
-  buildTcpdumpDeps(asUser?: string): TcpdumpDeps {
+  buildTcpdumpDeps(asUser?: string): TcpdumpDeps { return this.executor.asEnteredProgram('tcpdump', () => this.tcpdumpDeps(asUser)); }
+
+  private tcpdumpDeps(asUser?: string): TcpdumpDeps {
     const pid = this.executor.currentPid();
     const detached = this.executor.runsDetached();
     const cwd = this.executor.getCwd();
@@ -7574,7 +7622,7 @@ export abstract class LinuxMachine extends EndHost
         const abs = this.executor.vfs.normalizePath(path, cwd);
         return this.executor.vfs.writeFile(abs, content, writer.uid, writer.gid, umask);
       },
-      writeRefusal: (path: string, asUser?: string): string | null => {
+      writeRefusal: this.executor.appArmor.bound((path: string, asUser?: string): string | null => {
         const writer = asUser === undefined ? actor : this.executor.pathActorOf(asUser) ?? actor;
         const target = this.executor.vfs.path(path, cwd, writer);
         const parent = target.parent();
@@ -7583,7 +7631,7 @@ export abstract class LinuxMachine extends EndHost
         if (!parent.isDirectory()) return 'Not a directory';
         if (target.isDirectory()) return 'Is a directory';
         return (target.exists() ? target.canWrite() : target.acceptsCreation()) ? null : 'Permission denied';
-      },
+      }),
       interfaceNetwork: (name: string): { address: string; mask: string } | null => {
         const port = this.ports.get(name);
         const address = port?.getIPAddress();

@@ -86,7 +86,7 @@ function loadedLine(u: LinuxService, { id, loadState }: UnitFacts, color: boolea
   if (loadState === 'masked') return `     Loaded: masked (Reason: Unit ${id} is masked.)`;
   if (u.loadedFrom === '') return '     Loaded: loaded';
   const vendorPreset = vendorPresetOf(u.enabled);
-  return `     Loaded: loaded (${u.loadedFrom}; ${u.enabled}${vendorPreset === null ? '' : `; vendor preset: ${vendorPreset}`})`;
+  return `     Loaded: loaded (${u.sourcePath ?? u.loadedFrom}; ${u.enabled}${vendorPreset === null ? '' : `; vendor preset: ${vendorPreset}`})`;
 }
 
 function dropInLines(paths: readonly string[]): string[] {

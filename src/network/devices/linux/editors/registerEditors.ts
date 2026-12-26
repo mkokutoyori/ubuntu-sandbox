@@ -13,6 +13,7 @@ import { NanoEngine } from './NanoEngine';
 import { VimEngine } from './VimEngine';
 import { viVariantFor } from './editorLaunch';
 import { findPackage } from '../packages/PackageDatabase';
+import { shippedCommandAt } from '../service/CriticalFiles';
 import { registerFullScreenProgram } from './FullScreenPrograms';
 import { editorLaunchFailure, launchedFilePath, parseEditorLaunch, withRcfiles } from './editorLaunch';
 import { pagerWords, parseLessLaunch } from './lessLaunch';
@@ -125,15 +126,16 @@ function nanoSession(seed: EditorSessionSeed): EditorSession {
   };
 }
 
-function viVariant(): 'vi' | 'vim' {
-  return viVariantFor(findPackage('vim')?.installed === true);
+function viVariant(fs: EditorSessionSeed['fs']): 'vi' | 'vim' {
+  const chosen = shippedCommandAt('/usr/bin/vi', fs.readFile('/usr/bin/vi'));
+  return chosen === null ? viVariantFor(findPackage('vim')?.installed === true) : viVariantFor(chosen === 'vim');
 }
 
 export function installDefaultEditors(): void {
   if (installed) return;
   installed = true;
   registerEditorSession('vim', (seed) => vimSession('vim', seed));
-  registerEditorSession('vi', (seed) => vimSession(viVariant(), seed));
+  registerEditorSession('vi', (seed) => vimSession(viVariant(seed.fs), seed));
   registerEditorSession('nano', nanoSession);
 
   registerFullScreenProgram({

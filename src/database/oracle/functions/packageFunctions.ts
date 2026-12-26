@@ -10,13 +10,6 @@ import { PlsqlException } from '../plsql/PlsqlException';
 import { hostNowMs } from '../time/OracleHostClock';
 import { OracleError } from '../../engine/types/DatabaseError';
 
-const STATISTICS_PREFERENCES: Readonly<Record<string, string>> = {
-  CASCADE: 'DBMS_STATS.AUTO_CASCADE', DEGREE: 'NULL', ESTIMATE_PERCENT: 'DBMS_STATS.AUTO_SAMPLE_SIZE', GRANULARITY: 'AUTO', INCREMENTAL: 'FALSE',
-  METHOD_OPT: 'FOR ALL COLUMNS SIZE AUTO', NO_INVALIDATE: 'DBMS_STATS.AUTO_INVALIDATE', PUBLISH: 'TRUE', STALE_PERCENT: '10', AUTOSTATS_TARGET: 'AUTO',
-  APPROXIMATE_NDV_ALGORITHM: 'REPEAT OR HYPERLOGLOG', INCREMENTAL_STALENESS: 'ALLOW_MIXED_FORMAT', INCREMENTAL_LEVEL: 'PARTITION', TABLE_CACHED_BLOCKS: '1',
-  WAIT_TIME_TO_UPDATE_STATS: '0.0033',
-};
-
 function rowidPart(pick: (parts: RowidParts) => number): (args: CellValue[]) => CellValue {
   return ([value]) => {
     if (value == null) return null;
@@ -104,12 +97,6 @@ export const packageFunctions: SqlFunctionBundle = {
   'DBMS_METADATA.GET_DDL': (args, ctx) => ctx.metadataFunction('GET_DDL', args),
   'DBMS_METADATA.GET_DEPENDENT_DDL': (args, ctx) => ctx.metadataFunction('GET_DEPENDENT_DDL', args),
   'DBMS_METADATA.GET_GRANTED_DDL': (args, ctx) => ctx.metadataFunction('GET_GRANTED_DDL', args),
-
-  'DBMS_STATS.GET_PREFS': ([name]) => {
-    const preference = STATISTICS_PREFERENCES[String(name ?? '').toUpperCase()];
-    if (preference === undefined) throw new OracleError(20001, 'Invalid input values for pname');
-    return preference;
-  },
 
   'DBMS_STATS.GATHER_TABLE_STATS': () => null,
 

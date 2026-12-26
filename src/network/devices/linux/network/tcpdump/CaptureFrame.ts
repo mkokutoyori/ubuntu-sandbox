@@ -576,7 +576,7 @@ function synthIcmpv6Bytes(icmp: ICMPv6Packet, sourceIp: string, destinationIp: s
     rest = ndpBodyBytes(icmp.ndp);
   } else if (type === 128 || type === 129) {
     rest = [...u16((icmp.id ?? 0) & 0xffff), ...u16((icmp.sequence ?? 0) & 0xffff)];
-    for (let i = 0; i < (icmp.dataSize ?? 0); i++) rest.push(i & 0xff);
+    rest.push(...(icmp.data ?? Array.from({ length: icmp.dataSize ?? 0 }, (_, i) => i & 0xff)));
   } else if (type === 2) {
     rest = u32((icmp.mtu ?? 0) >>> 0);
   } else if (type === 4) {

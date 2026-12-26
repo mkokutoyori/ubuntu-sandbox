@@ -1,6 +1,6 @@
 import { declaredNoneditionable } from './views/dba_source';
-import { recycledConstraintNames } from './metadata/RecycledTable';
-import { FIRST_CREATED_USER_ID_19C, RESERVED_USER_IDS_FROM, ADMINISTRATIVE_ACCOUNT_GRANTS_19C, MAINTAINED_ACCOUNTS_19C, MAINTAINED_ACCOUNTS_CREATED_19C, MAINTAINED_USER_IDS_19C } from './security/maintainedAccounts19c';
+import { recycledTablesOf, type RecycledTable } from './metadata/RecycledTable';
+import { FIRST_CREATED_USER_ID_19C, RESERVED_USER_IDS_FROM, MAINTAINED_ACCOUNT_GRANTS_19C, MAINTAINED_ACCOUNTS_19C, MAINTAINED_ACCOUNTS_CREATED_19C, MAINTAINED_USER_IDS_19C } from './security/maintainedAccounts19c';
 import { captureFields } from './triggers/memento';
 import type { SystemTrigger } from './triggers/SystemTrigger';
 import type { OsAuditProcess } from './security/audit/OsAuditTrail';
@@ -12,7 +12,9 @@ import { PUBLIC_FIXED_VIEWS } from './security/publicFixedViews';
 import { DICTIONARY_ENTRIES } from './views/dictionaryEntries';
 import { proxyGrantOf, type ProxyGrant } from './security/ProxyAuthorization';
 import { USER_VIEWS_KEEPING_OWNER } from './views/userViewsKeepingOwner';
-import { withRealColumnTypes } from './views/realColumnTypes';
+import { rowConverter } from './views/constantRows';
+import { inContainer, withRealColumnTypes } from './views/realColumnTypes';
+import { completedViewNames, dictionaryObjectName, localViewOf, namesTheInstance, queriedViewName, suppliedObject, suppliedSynonyms, suppliedViewText, viewBehindSynonym, type SuppliedSynonym } from './views/suppliedDictionary';
 import { relationReferences } from './plsql/SqlRelationReferences';
 /**
  * OracleCatalog — Oracle data dictionary implementation.
@@ -46,7 +48,7 @@ import { PasswordFile, isLegacyPasswordFile, passwordEntry, passwordVerifier, ty
 import { oracleFailure } from './OracleFailure';
 import { queryView, findView, listCatalogViewEntries, registeredViewCount, type CatalogViewEntry } from './views/registry';
 import { VIEW_COLUMNS } from './views/_viewColumns';
-import { BUILTIN_VIEWS } from './views/builtinCatalog';
+import { BUILTIN_VIEWS, isFixedTable } from './views/builtinCatalog';
 import type { SecurityEngine } from './security/SecurityEngine';
 import { sysPackageAccess } from './naming/SysPackages';
 import { provisionClassicRoles, seedCatalogRoleObjectGrants } from './security/classicRoles';
@@ -386,6 +388,9 @@ export interface DependentsScope {
 
 const SYS_OWNED_DICTIONARY_VIEW = /^(?:(?:DBA|ALL|USER)_[A-Z0-9_#]+|G?V_\$[A-Z0-9_#]+)$/;
 const FIXED_VIEW = /^G?V\$/;
+const NO_ROLES: ReadonlySet<string> = new Set();
+const FIRST_DESCRIBED_VIEW_ID = 100;
+const FIRST_SUPPLIED_ID = 20_000;
 const SECURITY_SENSITIVE_SYS_TABLES: ReadonlySet<string> = new Set(['USER$', 'USER_HISTORY$']);
 
 export class OracleCatalog extends BaseCatalog {
@@ -667,9 +672,9 @@ export class OracleCatalog extends BaseCatalog {
       for (const [role, adminOption] of BUILTIN_ACCOUNT_ROLES[account]) this.grantRole(account, role, adminOption);
     }
 
-    for (const [account, grants] of Object.entries(ADMINISTRATIVE_ACCOUNT_GRANTS_19C)) {
+    for (const [account, grants] of Object.entries(MAINTAINED_ACCOUNT_GRANTS_19C)) {
       for (const [privilege, adminOption] of grants.privileges) this.grantSystemPrivilege(account, privilege, adminOption);
-      for (const role of grants.roles) this.grantRole(account, role, false);
+      for (const [role, adminOption] of grants.roles) this.grantRole(account, role, adminOption);
     }
 
     // HR, SCOTT, and FCUBSLIVE get basic privileges
@@ -1463,15 +1468,8 @@ export class OracleCatalog extends BaseCatalog {
     return this.sysPrivileges.some(grant => grant.grantee === grantee && grant.privilege === privilege);
   }
 
-  recycledTables(): Array<{ owner: string; name: string; meta: import('../engine/storage/BaseStorage').TableMeta; constraintNames: Map<import('../engine/storage/BaseStorage').ConstraintMeta, string> }> {
-    const tables: Array<{ owner: string; name: string; meta: import('../engine/storage/BaseStorage').TableMeta; constraintNames: Map<import('../engine/storage/BaseStorage').ConstraintMeta, string> }> = [];
-    for (const entry of this.recyclebin) {
-      const payload = entry.payload as { meta?: import('../engine/storage/BaseStorage').TableMeta } | null | undefined;
-      if (entry.type !== 'TABLE' || payload?.meta === undefined) continue;
-      const constraintNames = recycledConstraintNames(entry, payload.meta);
-      tables.push({ owner: entry.owner, name: entry.objectName, meta: payload.meta, constraintNames });
-    }
-    return tables;
+  recycledTables(): RecycledTable[] {
+    return recycledTablesOf(this.recyclebin);
   }
 
   // ── Supplemental log groups ──────────────────────────────────────
@@ -1896,6 +1894,9 @@ export class OracleCatalog extends BaseCatalog {
     const upper = viewName.toUpperCase();
     const inst = instanceOverride ?? this.instance;
 
+    const behind = viewBehindSynonym(upper);
+    if (behind !== null && findView(upper) === undefined) return this.queryCatalogView(behind, currentUser, enabledRoles, instanceOverride);
+
     // V$ views
     if (upper.startsWith('V$') || upper.startsWith('V_$')) {
       const canonical = upper.replace('V_$', 'V$');
@@ -1910,25 +1911,26 @@ export class OracleCatalog extends BaseCatalog {
       const vName = upper.replace(/^GV_?\$/, 'V$');
       const base = withRealColumnTypes(vName, this.queryVDollar(vName, currentUser, inst));
       if (!base || !base.isQuery) return base;
-      if (base.columns.some(column => column.name === 'INST_ID')) return base;
-      return queryResult(
+      if (!namesTheInstance(vName, base.columns)) return base;
+      return withRealColumnTypes(`G${vName}`, queryResult(
         [{ name: 'INST_ID', dataType: oracleNumber() }, ...base.columns],
         base.rows.map(r => [1, ...r])
-      );
+      ));
     }
 
     // DBA_ views
     if (upper.startsWith('DBA_')) return withRealColumnTypes(upper, this.queryDBA(upper, currentUser));
+    if (upper.startsWith('CDB_') && findView(upper) === undefined) {
+      return withRealColumnTypes(upper, inContainer(withRealColumnTypes(localViewOf(upper), this.queryDBA(localViewOf(upper), currentUser))));
+    }
     // ALL_ views
     if (upper.startsWith('ALL_')) return withRealColumnTypes(upper, this.queryALL(upper, currentUser));
     // USER_ views
     if (upper.startsWith('USER_')) return withRealColumnTypes(upper, this.queryUSER(upper, currentUser));
 
     // Special tables
-    if (upper === 'DICTIONARY' || upper === 'DICT') return this.queryDictionary(currentUser);
-    if (upper === 'RECYCLEBIN') return withRealColumnTypes('USER_RECYCLEBIN', this.queryUSER('USER_RECYCLEBIN', currentUser));
+    if (upper === 'DICTIONARY') return this.queryDictionary(currentUser);
     if (upper === 'DUAL' || upper === 'SYS.DUAL') return this.queryDual();
-    if (upper === 'TAB' || upper === 'CAT') return this.queryTabCat(currentUser, upper === 'CAT');
 
     // SYS internal tables (SYS.OBJ$, SYS.TAB$, etc.)
     if (upper.startsWith('SYS.')) {
@@ -1999,8 +2001,9 @@ export class OracleCatalog extends BaseCatalog {
     return this.dictionaryRows(viewName, currentUser);
   }
 
-  private dictionaryRows(viewName: string, currentUser: string): ResultSet | null {
+  private dictionaryRows(viewName: string, currentUser: string, onlyOwner?: string): ResultSet | null {
     const fromRegistry = queryView(viewName, {
+      onlyOwner,
       instance: this.instance,
       storage: this.storage,
       runtime: this.instance.getRuntimeState(),
@@ -2045,10 +2048,20 @@ export class OracleCatalog extends BaseCatalog {
 
   canQueryDictionaryView(user: string, name: string): boolean {
     const upper = name.toUpperCase();
-    if (/^DBA_/.test(upper)) return this.canAccessDictionaryViews(user.toUpperCase());
+    if (/^(?:DBA|CDB)_/.test(upper)) return this.canAccessDictionaryViews(user.toUpperCase());
     if (/^G?V\$/.test(upper)) return this.canAccessFixedView(user.toUpperCase(), upper);
     if (upper === UNIFIED_AUDIT_VIEW) return this.canReadUnifiedAuditTrail(user, null);
     return true;
+  }
+
+  readsDictionaryViewWithoutRoles(user: string, name: string): boolean {
+    const queried = queriedViewName(name.toUpperCase());
+    const holder = user.toUpperCase();
+    const privileges = this.getSecurityEngine()?.privileges;
+    const restricted = /^(?:DBA|CDB)_/.test(queried) || (/^G?V\$/.test(queried) && !PUBLIC_FIXED_VIEWS.has(queried.replace(/^GV\$/, 'V$')));
+    if (!restricted || holder === 'SYS' || privileges === undefined) return true;
+    return privileges.hasSystemPrivilege(holder, 'SELECT ANY DICTIONARY', NO_ROLES)
+      || [queried, dictionaryObjectName(queried)].some(object => ['READ', 'SELECT'].some(privilege => privileges.objectPrivilegeSource(holder, privilege, 'SYS', object, NO_ROLES) !== null));
   }
 
   canReadUnifiedAuditTrail(user: string, enabledRoles: ReadonlySet<string> | null): boolean {
@@ -2153,18 +2166,24 @@ export class OracleCatalog extends BaseCatalog {
     // Use the instance's runtime startedAt as the creation timestamp so
     // it matches V$INSTANCE.STARTUP_TIME on a real database.
     const builtinCreated = this.instance.createdAt;
-    let viewIdx = 0;
-    for (const v of this.mergedCatalogViews().values()) {
-      const created = builtinCreated;
+    const described = [...this.mergedCatalogViews().keys()];
+    let nextSuppliedId = FIRST_SUPPLIED_ID;
+    const firstIds = new Map(described.map((name, index) => [name, FIRST_DESCRIBED_VIEW_ID + index]));
+    const supply = (owner: string, name: string, type: string, objectId: number): void => {
       out.push({
-        owner: 'SYS', name: v.name, subobject: null,
-        objectId: allocId(100 + viewIdx++), dataObjectId: null,
-        type: 'VIEW', created, lastDdl: created,
-        timestamp: ts(created), status: 'VALID',
+        owner, name, subobject: null,
+        objectId: allocId(objectId), dataObjectId: null,
+        type, created: builtinCreated, lastDdl: builtinCreated,
+        timestamp: ts(builtinCreated), status: 'VALID',
         temporary: 'N', generated: 'N', secondary: 'N',
-        namespace: 1, oracleMaintained: 'Y',
+        namespace: 1, oracleMaintained: 'Y', editionable: false,
       });
+    };
+    for (const queried of this.suppliedViewNames()) {
+      const object = suppliedObject(queried);
+      if (object !== null) supply(object.owner, object.name, object.type, firstIds.get(queried) ?? nextSuppliedId++);
     }
+    for (const synonym of this.suppliedSynonyms()) supply('PUBLIC', synonym.name, 'SYNONYM', nextSuppliedId++);
 
     // Tables.
     for (const t of this.storage.getAllTables()) {
@@ -2248,6 +2267,19 @@ export class OracleCatalog extends BaseCatalog {
           namespace: 4, oracleMaintained: SYS_SCHEMAS.has(schema) ? 'Y' : 'N',
         });
       }
+    }
+
+    for (const cluster of this.storage.getAllClusters()) {
+      const { created, lastDdl } = this.objectTimesOf('CLUSTER', cluster.schema, cluster.name);
+      const id = allocId(nextId++);
+      out.push({
+        owner: cluster.schema, name: cluster.name, subobject: null,
+        objectId: id, dataObjectId: id,
+        type: 'CLUSTER', created, lastDdl,
+        timestamp: ts(created), status: 'VALID',
+        temporary: 'N', generated: 'N', secondary: 'N',
+        namespace: 5, oracleMaintained: 'N',
+      });
     }
 
     // Sequences.
@@ -2336,14 +2368,17 @@ export class OracleCatalog extends BaseCatalog {
     for (const type of this.instance.types.getObjectTypes()) {
       if (type.predefined || type.owner === 'SYS') continue;
       const { created, lastDdl } = this.objectTimesOf('TYPE', type.owner, type.typeName);
-      out.push({
-        owner: type.owner, name: type.typeName, subobject: null,
-        objectId: allocId(nextId++), dataObjectId: null,
-        type: 'TYPE', created, lastDdl,
-        timestamp: ts(created), status: 'VALID',
-        temporary: 'N', generated: 'N', secondary: 'N',
-        namespace: 1, oracleMaintained: SYS_SCHEMAS.has(type.owner) ? 'Y' : 'N',
-      });
+      const versions = this.instance.types.versionOf(type.owner, type.typeName);
+      for (let version = versions; version > 0; version--) {
+        out.push({
+          owner: type.owner, name: type.typeName, subobject: version === versions ? null : `$VSN_${version}`,
+          objectId: allocId(nextId++), dataObjectId: null,
+          type: 'TYPE', created, lastDdl,
+          timestamp: ts(created), status: type.incomplete && type.forward !== true ? 'INVALID' : 'VALID',
+          temporary: 'N', generated: 'N', secondary: 'N',
+          namespace: 1, oracleMaintained: SYS_SCHEMAS.has(type.owner) ? 'Y' : 'N',
+        });
+      }
     }
 
     // Triggers.
@@ -2412,12 +2447,41 @@ export class OracleCatalog extends BaseCatalog {
     return merged;
   }
 
+  private suppliedNamesCache: { described: Map<string, CatalogViewEntry>; views: readonly string[]; synonyms: readonly SuppliedSynonym[] } | null = null;
+
+  private suppliedNames(): { views: readonly string[]; synonyms: readonly SuppliedSynonym[] } {
+    const described = this.mergedCatalogViews();
+    if (this.suppliedNamesCache?.described !== described) {
+      const views = completedViewNames(described.keys());
+      this.suppliedNamesCache = { described, views, synonyms: suppliedSynonyms(views) };
+    }
+    return this.suppliedNamesCache!;
+  }
+
+  suppliedViewNames(): readonly string[] {
+    return this.suppliedNames().views;
+  }
+
+  suppliedSynonyms(): readonly SuppliedSynonym[] {
+    return this.suppliedNames().synonyms;
+  }
+
+  suppliesView(name: string): boolean {
+    return this.suppliedViewNames().includes(queriedViewName(name));
+  }
+
+  isFixedView(name: string): boolean {
+    return name.startsWith('X$') ? isFixedTable(name) : this.suppliedViewNames().includes(name);
+  }
+
   private collectViewRows(): (string | number | null)[][] {
     const rows: (string | number | null)[][] = [];
 
     // SYS-owned dictionary / dynamic views (registered + hardcoded).
-    for (const v of this.mergedCatalogViews().values()) {
-      rows.push(viewRow('SYS', v.name, v.text));
+    const described = this.mergedCatalogViews();
+    for (const queried of this.suppliedViewNames()) {
+      const object = suppliedObject(queried);
+      if (object?.type === 'VIEW') rows.push(viewRow(object.owner, object.name, suppliedViewText(queried) ?? described.get(queried)?.text ?? `select * from ${queried}`));
     }
 
     // User-defined views — text is the original CREATE VIEW query.
@@ -2478,8 +2542,12 @@ export class OracleCatalog extends BaseCatalog {
       return ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'READ', 'EXECUTE'].some(
         priv => engine.privileges.hasObjectPrivilege(upper, priv, owner, object));
     };
+    const typeIdx = result.columns.findIndex(c => c.name === 'OBJECT_TYPE');
+    const suppliedNameIdx = result.columns.findIndex(c => c.name === 'TABLE_NAME' || c.name === 'VIEW_NAME' || c.name === 'OBJECT_NAME');
     const kept = result.rows.filter(row => {
       const holder = String(row[ownerIdx < 0 ? tableOwnerIdx : ownerIdx]).toUpperCase();
+      const isRelation = typeIdx < 0 || row[typeIdx] === 'VIEW';
+      if (holder === 'SYS' && isRelation && suppliedNameIdx >= 0 && !this.canQueryDictionaryView(upper, queriedViewName(String(row[suppliedNameIdx])))) return granted(holder, String(row[suppliedNameIdx]));
       const owner = String((tableOwnerIdx < 0 ? null : row[tableOwnerIdx]) ?? holder).toUpperCase();
       if ([holder, owner].some(schema => schema === upper || schema === 'SYS' || schema === 'PUBLIC')) return true;
       return granted(owner, nameIdx < 0 ? '' : String(row[nameIdx]).toUpperCase());
@@ -2569,7 +2637,7 @@ export class OracleCatalog extends BaseCatalog {
 
     // USER_ views show objects owned by the current user
     const dbaName = viewName.replace('USER_', 'DBA_');
-    const derived = this.dictionaryRows(dbaName, currentUser);
+    const derived = this.dictionaryRows(dbaName, currentUser, upper);
     if (!derived || !derived.isQuery) return derived;
     const result = viewName === 'USER_DEPENDENCIES' ? this.withSchemaId(derived) : derived;
     // Filter to current user's schema
@@ -2584,7 +2652,7 @@ export class OracleCatalog extends BaseCatalog {
       result.rows = result.rows.filter(r => String(r[ownerIdx]).toUpperCase() === currentUser.toUpperCase());
       if (result.columns[ownerIdx].name === 'OWNER' && !USER_VIEWS_KEEPING_OWNER.has(viewName)) {
         result.columns = result.columns.filter((_, index) => index !== ownerIdx);
-        result.rows = result.rows.map(row => row.filter((_, index) => index !== ownerIdx));
+        result.rows = result.rows.map(rowConverter(`${viewName} without its owner`, row => row.filter((_, index) => index !== ownerIdx)));
       }
     } else if (viewName === 'USER_JOBS') {
       const holder = result.columns.findIndex(c => c.name === 'PRIV_USER');
@@ -2609,27 +2677,9 @@ export class OracleCatalog extends BaseCatalog {
     if (droppedColumns) {
       const keep = result.columns.map(c => !droppedColumns.includes(c.name));
       result.columns = result.columns.filter((_, index) => keep[index]);
-      result.rows = result.rows.map(row => row.filter((_, index) => keep[index]));
+      result.rows = result.rows.map(rowConverter(`${viewName} without its dropped columns`, row => row.filter((_, index) => keep[index])));
     }
     return result;
-  }
-
-  // ── TAB / CAT ──────────────────────────────────────────────────
-
-  private queryTabCat(currentUser: string, catalogForm: boolean): ResultSet {
-    const tables = this.storage.getAllTables();
-    const userTables = tables.filter(t => t.schema === currentUser.toUpperCase());
-    const names = [...userTables.map(t => t.name), ...this.recycledTables().filter(t => t.owner === currentUser.toUpperCase()).map(t => t.name)];
-    if (catalogForm) {
-      return queryResult(
-        [{ name: 'TABLE_NAME', dataType: { ...oracleVarchar2(128), nullable: false } }, { name: 'TABLE_TYPE', dataType: oracleVarchar2(11) }],
-        names.map(name => [name, 'TABLE'])
-      );
-    }
-    return queryResult(
-      [{ name: 'TNAME', dataType: { ...oracleVarchar2(128), nullable: false } }, { name: 'TABTYPE', dataType: oracleVarchar2(13) }, { name: 'CLUSTERID', dataType: oracleNumber() }],
-      names.map(name => [name, 'TABLE', null])
-    );
   }
 
   // ── SYS internal tables ───────────────────────────────────────

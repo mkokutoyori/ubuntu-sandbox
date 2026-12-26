@@ -1,0 +1,177 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Table created.
+
+
+Index created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+Type created.
+
+
+Table created.
+
+
+COLUMN_NAM DATA_DEFAULT
+---------- ----------------------------------------
+ID
+N          "ZCU"."NT"(7)
+V          "ZCU"."VA"('a','b')
+
+
+NAME       TYPE                REFERENCED REFERENCED_NAME      REFERENCED_TYPE     DEPE
+---------- ------------------- ---------- -------------------- ------------------- ----
+C          TABLE               ZCU        NT                   TYPE                HARD
+C          TABLE               ZCU        OB                   TYPE                HARD
+C          TABLE               ZCU        PHONES               TYPE                HARD
+C          TABLE               SYS        STANDARD             PACKAGE             HARD
+C_P        TABLE               ZCU        PHONE                TYPE                HARD
+C_P        TABLE               SYS        STANDARD             PACKAGE             HARD
+D          TABLE               ZCU        NT                   TYPE                HARD
+D          TABLE               SYS        STANDARD             PACKAGE             HARD
+D          TABLE               ZCU        VA                   TYPE                HARD
+NT         TYPE                SYS        STANDARD             PACKAGE             HARD
+OB         TYPE                ZCU        NT                   TYPE                HARD
+OB         TYPE                SYS        STANDARD             PACKAGE             HARD
+PHONE      TYPE                SYS        STANDARD             PACKAGE             HARD
+PHONES     TYPE                ZCU        PHONE                TYPE                HARD
+PHONES     TYPE                SYS        STANDARD             PACKAGE             HARD
+VA         TYPE                SYS        STANDARD             PACKAGE             HARD
+
+16 rows selected.
+
+
+TABLE_NAME                                                                                                                       NES TABLE_TYPE
+-------------------------------------------------------------------------------------------------------------------------------- --- ----------
+C_P                                                                                                                              YES PHONE
+
+
+TABLE_NAME                                                                                                                       NES TABLE_TYPE
+-------------------------------------------------------------------------------------------------------------------------------- --- ----------
+C                                                                                                                                NO
+C_N                                                                                                                              YES
+C_P                                                                                                                              YES PHONE
+C_T                                                                                                                              YES
+D                                                                                                                                NO
+D_N                                                                                                                              YES
+
+6 rows selected.
+
+drop type phone
+*
+ERROR at line 1:
+ORA-02303: cannot drop or replace a type with type or table dependents
+
+
+drop type phones
+*
+ERROR at line 1:
+ORA-02303: cannot drop or replace a type with type or table dependents
+
+
+drop type va
+*
+ERROR at line 1:
+ORA-02303: cannot drop or replace a type with type or table dependents
+
+
+
+Type dropped.
+
+
+Type dropped.
+
+
+COLUMN_NAM DATA_TYPE
+---------- --------------------------------------------------------------------------------------------------------------------------------
+DATA_TYPE_OWNER
+--------------------------------------------------------------------------------------------------------------------------------
+ID         NUMBER
+
+
+N
+
+
+V
+
+
+
+select id, n from d
+                  *
+ERROR at line 1:
+ORA-04063: table "ZCU.D" has errors
+
+
+select id from d
+               *
+ERROR at line 1:
+ORA-04063: table "ZCU.D" has errors
+
+
+ERROR:
+ORA-24372: invalid object for describe
+
+
+insert into d (id) values (1)
+            *
+ERROR at line 1:
+ORA-04063: table "ZCU.D" has errors
+
+
+
+DBMS_METADATA.GET_DDL('TABLE','D')
+--------------------------------------------------------------------------------
+
+  CREATE TABLE "ZCU"."D"
+   (	"ID" NUMBER,
+	"N"  DEFAULT "ZCU"."NT"(7),
+	"V"
+
+
+
+Type created.
+
+select id, n from d
+                  *
+ERROR at line 1:
+ORA-04063: table "ZCU.D" has errors
+
+
+create or replace type phone as object (kind varchar2(9), num varchar2(10));
+*
+ERROR at line 1:
+ORA-02303: cannot drop or replace a type with type or table dependents
+
+
+
+User dropped.
+

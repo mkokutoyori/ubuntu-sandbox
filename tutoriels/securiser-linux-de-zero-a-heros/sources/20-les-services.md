@@ -20,7 +20,7 @@ La commande `systemctl list-units` liste les unités que systemd a chargées. De
 
 {{step:ch20-en-marche}}
 
-Treize services. Passons-les en revue, car vous devez savoir à quoi sert chaque programme de votre serveur :
+Quatorze services. Passons-les en revue, car vous devez savoir à quoi sert chaque programme de votre serveur :
 
 - `atd` et `cron` exécutent des tâches planifiées : une fois pour `atd`, à intervalle régulier pour `cron` ;
 - `chrony` tient l'horloge à l'heure, ce qui est indispensable pour que les journaux soient lisibles ;
@@ -29,6 +29,7 @@ Treize services. Passons-les en revue, car vous devez savoir à quoi sert chaque
 - `nginx` sert le site de la clinique, et `ssh` nous permet d'administrer le serveur ;
 - `rsyslog` et `systemd-journald` recueillent les journaux ;
 - `systemd-logind` gère les sessions des utilisateurs, `systemd-networkd` le réseau et `systemd-resolved` les noms de domaine ;
+- `unattended-upgrades` attend l'extinction du serveur, pour qu'une mise à jour commencée ne soit jamais coupée au milieu ; nous le retrouverons au chapitre 21 ;
 - `vsftpd`, enfin, est un serveur **FTP**, installé au tout début de l'histoire de la clinique pour échanger des fichiers.
 
 Tous ces services ne sont pas joignables depuis le réseau. Pour savoir lesquels attendent des connexions, revenons à la commande `ss` du chapitre 15, cette fois avec l'option `-p` (*process*), qui affiche le programme qui écoute :
@@ -145,7 +146,7 @@ Refaisons l'inventaire du début :
 
 {{step:ch20-bilan}}
 
-Douze services au lieu de treize, et trois programmes qui écoutent en TCP au lieu de quatre : `sshd` et `nginx` pour le réseau, `systemd-resolve` pour la machine elle-même. Chaque programme restant a une raison d'être, que vous savez expliquer. C'est le but de cet exercice : pas un serveur vide, mais un serveur dont on connaît chaque recoin.
+Treize services au lieu de quatorze, et trois programmes qui écoutent en TCP au lieu de quatre : `sshd` et `nginx` pour le réseau, `systemd-resolve` pour la machine elle-même. Chaque programme restant a une raison d'être, que vous savez expliquer. C'est le but de cet exercice : pas un serveur vide, mais un serveur dont on connaît chaque recoin.
 
 ::: summary
 - **Ce qui ne tourne pas ne peut pas être attaqué** : on retire tout service inutile, même derrière un pare-feu.

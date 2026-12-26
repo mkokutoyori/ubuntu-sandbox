@@ -1,0 +1,68 @@
+
+Cluster created.
+
+
+Index created.
+
+
+Table created.
+
+
+Table created.
+
+
+2000 rows created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+Cluster analyzed.
+
+
+TABLE_NAME															   NUM_ROWS
+-------------------------------------------------------------------------------------------------------------------------------- ----------
+ZT																       2000
+ZU																	  1
+
+
+INDEX_NAME															 DISTINCT_KEYS	 NUM_ROWS
+-------------------------------------------------------------------------------------------------------------------------------- ------------- ----------
+ZHI																	    20	       20
+
+
+Cluster analyzed.
+
+
+TABLE_NAME															   NUM_ROWS
+-------------------------------------------------------------------------------------------------------------------------------- ----------
+ZT
+ZU
+
+
+Cluster analyzed.
+
+analyze cluster zh4 validate structure
+                *
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+analyze cluster system.zt compute statistics
+                       *
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+analyze cluster system.zh4
+                         *
+ERROR at line 1:
+ORA-01490: invalid ANALYZE command
+
+
+
+Cluster dropped.
+
