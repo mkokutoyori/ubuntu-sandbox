@@ -1,7 +1,7 @@
 {
   "version": 1,
   "projectName": "Syslog de zero a heros - Brulerie Mirabelle",
-  "exportedAt": "2026-12-26T07:28:34.440Z",
+  "exportedAt": "2026-12-26T19:42:37.906Z",
   "devices": [
     {
       "id": "1799049900000-1",
@@ -832,6 +832,7 @@
         }
       ],
       "removedPaths": [
+        "/u01",
         "/home/bob",
         "/etc/audit",
         "/home/carl",
@@ -979,7 +980,7 @@
         },
         {
           "path": "/etc/shadow",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20822:0:99999:7:::\ndaemon:*:20822:0:99999:7:::\nbin:*:20822:0:99999:7:::\nsys:*:20822:0:99999:7:::\nsync:*:20822:0:99999:7:::\ngames:*:20822:0:99999:7:::\nman:*:20822:0:99999:7:::\nlp:*:20822:0:99999:7:::\nmail:*:20822:0:99999:7:::\nnews:*:20822:0:99999:7:::\nuucp:*:20822:0:99999:7:::\nproxy:*:20822:0:99999:7:::\nwww-data:*:20822:0:99999:7:::\nbackup:*:20822:0:99999:7:::\nlist:*:20822:0:99999:7:::\nirc:*:20822:0:99999:7:::\ngnats:*:20822:0:99999:7:::\nnobody:*:20822:0:99999:7:::\nsystemd-network:*:20822:0:99999:7:::\nsystemd-resolve:*:20822:0:99999:7:::\nmessagebus:*:20822:0:99999:7:::\nsystemd-timesync:*:20822:0:99999:7:::\nsyslog:*:20822:0:99999:7:::\n_apt:*:20822:0:99999:7:::\ntss:*:20822:0:99999:7:::\nuuidd:*:20822:0:99999:7:::\ntcpdump:*:20822:0:99999:7:::\nsshd:*:20822:0:99999:7:::\npollinate:*:20822:0:99999:7:::\nlandscape:*:20822:0:99999:7:::\nfwupd-refresh:*:20822:0:99999:7:::\n_chrony:*:20822:0:99999:7:::\ndnsmasq:*:20822:0:99999:7:::\nfreerad:*:20822:0:99999:7:::\ndhcpd:*:20822:0:99999:7:::\n_lldpd:*:20822:0:99999:7:::\n_rpc:*:20822:0:99999:7:::\nstatd:*:20822:0:99999:7:::\npostfix:*:20822:0:99999:7:::\nDebian-snmp:*:20822:0:99999:7:::\nmargot:$y$j9T$j1EYMYY/R6kJv1U024vpC.$A5R/J/dCEPSIM7hCZGGhjfJoDky9MAaUPJDiTmse.aA:20822:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20822:0:99999:7:::\ndaemon:*:20822:0:99999:7:::\nbin:*:20822:0:99999:7:::\nsys:*:20822:0:99999:7:::\nsync:*:20822:0:99999:7:::\ngames:*:20822:0:99999:7:::\nman:*:20822:0:99999:7:::\nlp:*:20822:0:99999:7:::\nmail:*:20822:0:99999:7:::\nnews:*:20822:0:99999:7:::\nuucp:*:20822:0:99999:7:::\nproxy:*:20822:0:99999:7:::\nwww-data:*:20822:0:99999:7:::\nbackup:*:20822:0:99999:7:::\nlist:*:20822:0:99999:7:::\nirc:*:20822:0:99999:7:::\ngnats:*:20822:0:99999:7:::\nnobody:*:20822:0:99999:7:::\nsystemd-network:*:20822:0:99999:7:::\nsystemd-resolve:*:20822:0:99999:7:::\nmessagebus:*:20822:0:99999:7:::\nsystemd-timesync:*:20822:0:99999:7:::\nsyslog:*:20822:0:99999:7:::\n_apt:*:20822:0:99999:7:::\ntss:*:20822:0:99999:7:::\nuuidd:*:20822:0:99999:7:::\ntcpdump:*:20822:0:99999:7:::\nsshd:*:20822:0:99999:7:::\npollinate:*:20822:0:99999:7:::\nlandscape:*:20822:0:99999:7:::\nfwupd-refresh:*:20822:0:99999:7:::\n_chrony:*:20822:0:99999:7:::\ndnsmasq:*:20822:0:99999:7:::\nfreerad:*:20822:0:99999:7:::\ndhcpd:*:20822:0:99999:7:::\n_lldpd:*:20822:0:99999:7:::\n_rpc:*:20822:0:99999:7:::\nstatd:*:20822:0:99999:7:::\npostfix:*:20822:0:99999:7:::\nDebian-snmp:*:20822:0:99999:7:::\nmargot:$y$j9T$LfamquamXlqPHMg.Gjr6j0$88N1hkE0b6Sfuyf2H1UhVzzSuB1JEZoInnV9Jmqm228:20822:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -1117,6 +1118,13 @@
           "uid": 0,
           "gid": 0,
           "mode": 420
+        },
+        {
+          "path": "/u01/app/oracle/product/19c/dbhome_1/bin/lsnrctl",
+          "content": "#!/bin/sh\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
         }
       ],
       "directories": [
@@ -1128,6 +1136,42 @@
         },
         {
           "path": "/var/www/site",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/u01/app",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/u01/app/oracle",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/u01/app/oracle/product",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/u01/app/oracle/product/19c",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/u01/app/oracle/product/19c/dbhome_1",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/u01/app/oracle/product/19c/dbhome_1/bin",
           "uid": 0,
           "gid": 0,
           "mode": 493

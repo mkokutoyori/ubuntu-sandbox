@@ -1,7 +1,7 @@
 {
   "version": 1,
   "projectName": "Securiser un serveur Linux de zero a heros - Clinique des Tilleuls",
-  "exportedAt": "2026-12-26T08:00:10.966Z",
+  "exportedAt": "2026-12-26T19:37:13.642Z",
   "devices": [
     {
       "id": "1798034400000-1",
@@ -715,7 +715,7 @@
         },
         {
           "path": "/etc/shadow",
-          "content": "root:$6$Ij4XjZGjOOYF9fgr$V7fQPsyKs/dJN70oui3b.CrEiKsKfVc/b5HJ9WUUU0rotks1mJP0vWo.0mrTIbQIto/BmT/C9TzBzdb0ufeWS1:20810:0:99999:7:::\ndaemon:*:20810:0:99999:7:::\nbin:*:20810:0:99999:7:::\nsys:*:20810:0:99999:7:::\nsync:*:20810:0:99999:7:::\ngames:*:20810:0:99999:7:::\nman:*:20810:0:99999:7:::\nlp:*:20810:0:99999:7:::\nmail:*:20810:0:99999:7:::\nnews:*:20810:0:99999:7:::\nuucp:*:20810:0:99999:7:::\nproxy:*:20810:0:99999:7:::\nwww-data:*:20810:0:99999:7:::\nbackup:*:20810:0:99999:7:::\nlist:*:20810:0:99999:7:::\nirc:*:20810:0:99999:7:::\ngnats:*:20810:0:99999:7:::\nnobody:*:20810:0:99999:7:::\nsystemd-network:*:20810:0:99999:7:::\nsystemd-resolve:*:20810:0:99999:7:::\nmessagebus:*:20810:0:99999:7:::\nsystemd-timesync:*:20810:0:99999:7:::\nsyslog:*:20810:0:99999:7:::\n_apt:*:20810:0:99999:7:::\ntss:*:20810:0:99999:7:::\nuuidd:*:20810:0:99999:7:::\ntcpdump:*:20810:0:99999:7:::\nsshd:*:20810:0:99999:7:::\npollinate:*:20810:0:99999:7:::\nlandscape:*:20810:0:99999:7:::\nfwupd-refresh:*:20810:0:99999:7:::\n_chrony:*:20810:0:99999:7:::\ndnsmasq:*:20810:0:99999:7:::\nfreerad:*:20810:0:99999:7:::\ndhcpd:*:20810:0:99999:7:::\n_lldpd:*:20810:0:99999:7:::\n_rpc:*:20810:0:99999:7:::\nstatd:*:20810:0:99999:7:::\npostfix:*:20810:0:99999:7:::\nDebian-snmp:*:20810:0:99999:7:::\nftp:*:20810:0:99999:7:::\ncamille:$6$qKEcswMGO8URnIX6$SV53qIW0D1K/h4dHe5PIMJHyYLApkyQlYw5lWaV0MQ8XJyDoxrCcS5LTiILSSpZLzAhtC/1EEPkjCTFjwRLld0:20810:0:99999:7:::\njulien:$6$AF/l7TCPTdK72Lck$3fUG7ugcujBM11CTCsm6c29LvTae95iFPv6eIWV4yM.WJJbdiTl1RAviA8IUZxKGkz4vAc0LL7rILTG0x3rG0/:20810:0:99999:7:::\nstagiaire:$6$4OE.yI6XxBjAPMNI$4as5Ll6mXH8BhyRr5ybq4xLCRTRU6IZM2HVlPNoWwNjUpUtW37NUezw5VtjUQND6GR9XwyVKVTbOH6Mpp0ayY.:20810:0:99999:7:::\n",
+          "content": "root:$6$rKYlJZTxnZPIGyz6$QAnQyaG7QTnksUVAUZRSkOMIvImNTMwjdWXjsMegvihYeSTfnlz12PBjaqCnCDvuxutBSac/.XrQQX6ryaFdV1:20810:0:99999:7:::\ndaemon:*:20810:0:99999:7:::\nbin:*:20810:0:99999:7:::\nsys:*:20810:0:99999:7:::\nsync:*:20810:0:99999:7:::\ngames:*:20810:0:99999:7:::\nman:*:20810:0:99999:7:::\nlp:*:20810:0:99999:7:::\nmail:*:20810:0:99999:7:::\nnews:*:20810:0:99999:7:::\nuucp:*:20810:0:99999:7:::\nproxy:*:20810:0:99999:7:::\nwww-data:*:20810:0:99999:7:::\nbackup:*:20810:0:99999:7:::\nlist:*:20810:0:99999:7:::\nirc:*:20810:0:99999:7:::\ngnats:*:20810:0:99999:7:::\nnobody:*:20810:0:99999:7:::\nsystemd-network:*:20810:0:99999:7:::\nsystemd-resolve:*:20810:0:99999:7:::\nmessagebus:*:20810:0:99999:7:::\nsystemd-timesync:*:20810:0:99999:7:::\nsyslog:*:20810:0:99999:7:::\n_apt:*:20810:0:99999:7:::\ntss:*:20810:0:99999:7:::\nuuidd:*:20810:0:99999:7:::\ntcpdump:*:20810:0:99999:7:::\nsshd:*:20810:0:99999:7:::\npollinate:*:20810:0:99999:7:::\nlandscape:*:20810:0:99999:7:::\nfwupd-refresh:*:20810:0:99999:7:::\n_chrony:*:20810:0:99999:7:::\ndnsmasq:*:20810:0:99999:7:::\nfreerad:*:20810:0:99999:7:::\ndhcpd:*:20810:0:99999:7:::\n_lldpd:*:20810:0:99999:7:::\n_rpc:*:20810:0:99999:7:::\nstatd:*:20810:0:99999:7:::\npostfix:*:20810:0:99999:7:::\nDebian-snmp:*:20810:0:99999:7:::\nftp:*:20810:0:99999:7:::\ncamille:$6$1dxVu0l8MtnRjVkH$VDRDhG6pJlvHq0Nb9.hAEp8ffpf8qJQD3xENuJtB3zQlAXaP3wOdCwAhhdbz.QFguPU4DDncwHMZidDCvrRQg0:20810:0:99999:7:::\njulien:$6$ukzfTpoGI6Cd8AeS$m/vkX7FAVKJETlqSdxnopdGAXoSYfxWFlUXlMdIlbtJ56NyMEX.pUnFOmZ2L7vSY6ZVKwr5PTQCcL/65mWORh.:20810:0:99999:7:::\nstagiaire:$6$FE9RUGMYU17jEE42$u2UAWRNYnblaav8V9VwCRSFc9z1kKmmKxT.Byq4YxNQLgAgoit4xw/v3Nux8LWv6RHl0HukUkOzAgPYA6v4RQ/:20810:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -771,7 +771,7 @@
         },
         {
           "path": "/etc/shadow-",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20810:0:99999:7:::\ndaemon:*:20810:0:99999:7:::\nbin:*:20810:0:99999:7:::\nsys:*:20810:0:99999:7:::\nsync:*:20810:0:99999:7:::\ngames:*:20810:0:99999:7:::\nman:*:20810:0:99999:7:::\nlp:*:20810:0:99999:7:::\nmail:*:20810:0:99999:7:::\nnews:*:20810:0:99999:7:::\nuucp:*:20810:0:99999:7:::\nproxy:*:20810:0:99999:7:::\nwww-data:*:20810:0:99999:7:::\nbackup:*:20810:0:99999:7:::\nlist:*:20810:0:99999:7:::\nirc:*:20810:0:99999:7:::\ngnats:*:20810:0:99999:7:::\nnobody:*:20810:0:99999:7:::\nsystemd-network:*:20810:0:99999:7:::\nsystemd-resolve:*:20810:0:99999:7:::\nmessagebus:*:20810:0:99999:7:::\nsystemd-timesync:*:20810:0:99999:7:::\nsyslog:*:20810:0:99999:7:::\n_apt:*:20810:0:99999:7:::\ntss:*:20810:0:99999:7:::\nuuidd:*:20810:0:99999:7:::\ntcpdump:*:20810:0:99999:7:::\nsshd:*:20810:0:99999:7:::\npollinate:*:20810:0:99999:7:::\nlandscape:*:20810:0:99999:7:::\nfwupd-refresh:*:20810:0:99999:7:::\n_chrony:*:20810:0:99999:7:::\ndnsmasq:*:20810:0:99999:7:::\nfreerad:*:20810:0:99999:7:::\ndhcpd:*:20810:0:99999:7:::\n_lldpd:*:20810:0:99999:7:::\n_rpc:*:20810:0:99999:7:::\nstatd:*:20810:0:99999:7:::\npostfix:*:20810:0:99999:7:::\nDebian-snmp:*:20810:0:99999:7:::\nftp:*:20810:0:99999:7:::\ncamille:$6$qKEcswMGO8URnIX6$SV53qIW0D1K/h4dHe5PIMJHyYLApkyQlYw5lWaV0MQ8XJyDoxrCcS5LTiILSSpZLzAhtC/1EEPkjCTFjwRLld0:20810:0:99999:7:::\njulien:$6$AF/l7TCPTdK72Lck$3fUG7ugcujBM11CTCsm6c29LvTae95iFPv6eIWV4yM.WJJbdiTl1RAviA8IUZxKGkz4vAc0LL7rILTG0x3rG0/:20810:0:99999:7:::\nstagiaire:$6$4OE.yI6XxBjAPMNI$4as5Ll6mXH8BhyRr5ybq4xLCRTRU6IZM2HVlPNoWwNjUpUtW37NUezw5VtjUQND6GR9XwyVKVTbOH6Mpp0ayY.:20810:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20810:0:99999:7:::\ndaemon:*:20810:0:99999:7:::\nbin:*:20810:0:99999:7:::\nsys:*:20810:0:99999:7:::\nsync:*:20810:0:99999:7:::\ngames:*:20810:0:99999:7:::\nman:*:20810:0:99999:7:::\nlp:*:20810:0:99999:7:::\nmail:*:20810:0:99999:7:::\nnews:*:20810:0:99999:7:::\nuucp:*:20810:0:99999:7:::\nproxy:*:20810:0:99999:7:::\nwww-data:*:20810:0:99999:7:::\nbackup:*:20810:0:99999:7:::\nlist:*:20810:0:99999:7:::\nirc:*:20810:0:99999:7:::\ngnats:*:20810:0:99999:7:::\nnobody:*:20810:0:99999:7:::\nsystemd-network:*:20810:0:99999:7:::\nsystemd-resolve:*:20810:0:99999:7:::\nmessagebus:*:20810:0:99999:7:::\nsystemd-timesync:*:20810:0:99999:7:::\nsyslog:*:20810:0:99999:7:::\n_apt:*:20810:0:99999:7:::\ntss:*:20810:0:99999:7:::\nuuidd:*:20810:0:99999:7:::\ntcpdump:*:20810:0:99999:7:::\nsshd:*:20810:0:99999:7:::\npollinate:*:20810:0:99999:7:::\nlandscape:*:20810:0:99999:7:::\nfwupd-refresh:*:20810:0:99999:7:::\n_chrony:*:20810:0:99999:7:::\ndnsmasq:*:20810:0:99999:7:::\nfreerad:*:20810:0:99999:7:::\ndhcpd:*:20810:0:99999:7:::\n_lldpd:*:20810:0:99999:7:::\n_rpc:*:20810:0:99999:7:::\nstatd:*:20810:0:99999:7:::\npostfix:*:20810:0:99999:7:::\nDebian-snmp:*:20810:0:99999:7:::\nftp:*:20810:0:99999:7:::\ncamille:$6$1dxVu0l8MtnRjVkH$VDRDhG6pJlvHq0Nb9.hAEp8ffpf8qJQD3xENuJtB3zQlAXaP3wOdCwAhhdbz.QFguPU4DDncwHMZidDCvrRQg0:20810:0:99999:7:::\njulien:$6$ukzfTpoGI6Cd8AeS$m/vkX7FAVKJETlqSdxnopdGAXoSYfxWFlUXlMdIlbtJ56NyMEX.pUnFOmZ2L7vSY6ZVKwr5PTQCcL/65mWORh.:20810:0:99999:7:::\nstagiaire:$6$FE9RUGMYU17jEE42$u2UAWRNYnblaav8V9VwCRSFc9z1kKmmKxT.Byq4YxNQLgAgoit4xw/v3Nux8LWv6RHl0HukUkOzAgPYA6v4RQ/:20810:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -937,6 +937,13 @@
           "uid": 0,
           "gid": 0,
           "mode": 438
+        },
+        {
+          "path": "/u01/app/oracle/product/19c/dbhome_1/bin/lsnrctl",
+          "content": "#!/bin/sh\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
         }
       ],
       "directories": [
@@ -972,6 +979,42 @@
         },
         {
           "path": "/srv/dossiers",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/u01/app",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/u01/app/oracle",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/u01/app/oracle/product",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/u01/app/oracle/product/19c",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/u01/app/oracle/product/19c/dbhome_1",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/u01/app/oracle/product/19c/dbhome_1/bin",
           "uid": 0,
           "gid": 0,
           "mode": 493
@@ -1382,6 +1425,7 @@
         }
       ],
       "removedPaths": [
+        "/u01",
         "/home/bob",
         "/etc/audit",
         "/home/carl",
