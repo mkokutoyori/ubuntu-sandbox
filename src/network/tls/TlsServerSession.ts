@@ -51,9 +51,10 @@ import {
 import { modpGroup, type ModpGroup } from '@/crypto/dh/modp';
 import { allowsMissingCertificate, continuesAfterVerificationFailure, type ClientCertPolicy } from './clientAuthPolicy';
 import type { LegacyRecordProtection } from './legacy/legacyCrypto';
-import { LegacyServerHandshake, suiteMatchesCertificate, type LegacyRenegotiationContext, type ServedLegacySession } from './legacy/LegacyHandshake';
+import { LegacyServerHandshake, suiteMatchesCertificate, type LegacyPskServer, type LegacyRenegotiationContext, type ServedLegacySession } from './legacy/LegacyHandshake';
 import { PROTOCOL_VERSION_WIRE } from './legacy/legacyCipherSuites';
-import { legacySuiteByName } from './legacy/legacyCipherSuites';
+import { KEY_EXCHANGE_TRAITS, legacySuiteByName } from './legacy/legacyCipherSuites';
+import { keySecurityBits, minimumBits } from './legacy/securityPolicy';
 import { offeredVersions } from './legacy/versionNegotiation';
 import type { TrafficProtection } from './trafficProtection';
 import { suiteInfo } from './suite13';
@@ -63,13 +64,15 @@ import { isValidMaxFragmentLength, DEFAULT_MAX_FRAGMENT } from './maxFragment';
 import { LegacySessionStore, LegacyTicketCodec, DEFAULT_SESSION_TIMEOUT_SECONDS } from './legacy/legacySessions';
 
 export interface TlsServerConfig {
-  readonly serverCert: X509Certificate;
-  readonly serverPrivateKey: PkiPrivateKey;
+  readonly serverCert: X509Certificate | null;
+  readonly serverPrivateKey: PkiPrivateKey | null;
   /** RFC 8446 §4.4.2 — intermediates sent after the leaf, in issuing order. */
   readonly serverChain?: readonly X509Certificate[];
   /** RFC 6066 §3 — further credentials chosen by the client's server_name (first match wins, else `serverCert`). */
   readonly sniCredentials?: readonly TlsServerCredential[];
   readonly externalPsk?: (identity: string) => ExternalPsk | null;
+  readonly legacyPsk?: LegacyPskServer;
+  readonly automaticDhParameters?: boolean;
   readonly alternativeCredentials?: readonly TlsServerCredential[];
   readonly certificateAuthorities?: readonly string[];
   readonly keyLog?: (line: string) => void;
@@ -117,6 +120,7 @@ export interface TlsServerConfig {
   readonly tls13Ciphersuites?: string;
   /** RFC 7627 — negotiate `extended_master_secret` for TLS ≤ 1.2 (default true). */
   readonly extendedMasterSecret?: boolean;
+  readonly encryptThenMac?: boolean;
   /** RFC 5246 §7.3 — server session cache enabling session-ID resumption for TLS ≤ 1.2. */
   readonly legacySessionStore?: LegacySessionStore;
   /** RFC 5077 — 32-byte key sealing stateless session tickets for TLS ≤ 1.2. */
@@ -155,9 +159,11 @@ export interface TlsServerCredential {
   readonly protocols?: readonly TlsProtocolVersion[];
 }
 
+const AUTOMATIC_DH_GROUPS: readonly (readonly [number, number])[] = [[192, 18], [152, 16], [128, 15], [112, 14], [0, 2]];
+
 interface ActiveCredential {
-  readonly cert: X509Certificate;
-  readonly privateKey: PkiPrivateKey;
+  readonly cert: X509Certificate | null;
+  readonly privateKey: PkiPrivateKey | null;
   readonly chain: readonly X509Certificate[];
 }
 
@@ -313,10 +319,18 @@ export class TlsServerSession {
     this.cipherSuitePreference = ['TLS_AES_128_GCM_SHA256'];
   }
 
-  private dhGroup(): ModpGroup {
+  private dhGroup(suite: LegacySuiteDefinition): ModpGroup {
     const explicit = this.config.dhParameters;
     if (explicit) return { id: 0, bits: explicit.prime.toString(2).length, prime: explicit.prime, generator: explicit.generator };
+    if (this.config.automaticDhParameters === true) return modpGroup(this.automaticDhGroupId(suite))!;
     return modpGroup(this.config.dhGroupId ?? 14) ?? modpGroup(14)!;
+  }
+
+  private automaticDhGroupId(suite: LegacySuiteDefinition): number {
+    const { cert } = this.credentials;
+    const own = KEY_EXCHANGE_TRAITS[suite.keyExchange].certificate === null || cert === null ? (suite.strengthBits === 256 ? 128 : 80) : keySecurityBits(cert.publicKey);
+    const bits = Math.max(own, minimumBits(this.policy.versionSecurityLevel));
+    return AUTOMATIC_DH_GROUPS.find(([smallest]) => bits >= smallest)![1];
   }
 
   private pskOffered = false;
@@ -468,7 +482,7 @@ export class TlsServerSession {
     if (this.config.rejectHandshake === true) return false;
     return this.config.rejectUnknownServerName !== true || (this.config.sniCredentials ?? []).length === 0
       ? true
-      : certificateMatchesHostname(this.config.serverCert, serverName);
+      : this.config.serverCert !== null && certificateMatchesHostname(this.config.serverCert, serverName);
   }
 
   private get candidates(): readonly ActiveCredential[] {
@@ -477,12 +491,14 @@ export class TlsServerSession {
   }
 
   private credentialFor(suite: LegacySuiteDefinition | undefined, servable: (suite: LegacySuiteDefinition | undefined) => boolean): ActiveCredential | null {
-    return servable(suite) ? this.candidates.find(({ cert }) => suiteMatchesCertificate(cert, suite!)) ?? null : null;
+    if (suite === undefined || !servable(suite)) return null;
+    if (KEY_EXCHANGE_TRAITS[suite.keyExchange].certificate === null) return this.credentials;
+    return this.candidates.find(({ cert }) => cert !== null && suiteMatchesCertificate(cert, suite)) ?? null;
   }
 
   private chooseCredentialFor(schemes: readonly string[]): void {
     for (const scheme of schemes) {
-      const chosen = this.candidates.find(({ cert }) => schemeFitsKey(cert.publicKey, scheme, true));
+      const chosen = this.candidates.find(({ cert }) => cert !== null && schemeFitsKey(cert.publicKey, scheme, true));
       if (chosen !== undefined) { this.credentials = chosen; return; }
     }
   }
@@ -504,7 +520,7 @@ export class TlsServerSession {
     const sharedGroup = this.supportedGroups.some((group) => isEllipticGroup(group) && clientHello.extensions.supportedGroups.includes(group));
     const servable = (definition: LegacySuiteDefinition | undefined): boolean =>
       definition !== undefined && policy.suites.includes(definition) && offeredSuites.includes(definition.code) && suiteUsableAt(definition, version)
-      && (!definition.keyExchange.startsWith('ECDHE') || sharedGroup);
+      && (definition.cipherEntry.entry.mkey !== 'ECDHE' || sharedGroup);
     const serverOrder = policy.suites;
     const usable = (definition: LegacySuiteDefinition | undefined): boolean => this.credentialFor(definition, servable) !== null;
     const suite = this.config.preferServerCiphers === false
@@ -526,9 +542,9 @@ export class TlsServerSession {
       clientExtensions: extensions,
       clientSignatureAlgorithms: clientHello.extensions.signatureAlgorithms,
       signatureSchemes: this.config.signatureSchemes, certificateRequestSchemes: this.config.clientSignatureSchemes ?? this.config.signatureSchemes,
-      statusStaple: clientHello.extensions.statusRequest ? resolveStaple(this.config.ocspStaple, this.credentials.cert) ?? null : null,
+      statusStaple: clientHello.extensions.statusRequest && this.credentials.cert !== null ? resolveStaple(this.config.ocspStaple, this.credentials.cert) ?? null : null,
       maxFragmentLength: this.negotiatedMaxFragmentLength,
-      extendedMasterSecret: this.config.extendedMasterSecret !== false,
+      extendedMasterSecret: this.config.extendedMasterSecret !== false, encryptThenMac: this.config.encryptThenMac !== false,
       sessionStore: this.config.legacySessionStore,
       ...(this.config.sessionIdPrefix === undefined ? {} : { sessionIdPrefix: this.config.sessionIdPrefix }),
       ...(this.config.certificateAuthorities === undefined ? {} : { certificateAuthorities: this.config.certificateAuthorities }),
@@ -540,8 +556,8 @@ export class TlsServerSession {
       version, suite, clientHelloBytes, clientRandom: clientHello.random, clientVersionWire,
       offeredGroups: clientHello.extensions.supportedGroups, alpn: this.negotiatedAlpnProtocol,
       serverSupportsTls13: this.protocols.includes('1.3'),
-      serverCert: this.credentials.cert, serverChain: this.credentials.chain, serverPrivateKey: this.credentials.privateKey,
-      serverGroups: this.supportedGroups, securityLevel: this.policy.securityLevel, dhGroup: this.dhGroup(),
+      serverCert: this.credentials.cert, serverChain: this.credentials.chain, serverPrivateKey: this.credentials.privateKey, preShared: this.config.legacyPsk ?? null,
+      serverGroups: this.supportedGroups, securityLevel: this.policy.securityLevel, dhGroup: this.dhGroup(suite),
       requestClientCert: this.config.requestClientCert === true || (renegotiation !== undefined && this.renegotiationRequestsClientCertificate),
       verifier: this.config.verifier,
       clientCertPolicy: renegotiation !== undefined && this.renegotiationClientCertPolicy !== undefined
@@ -744,6 +760,10 @@ export class TlsServerSession {
   }
 
   private selectCipherSuite(clientHello: ClientHello): CipherSuite | null {
+    if (this.config.externalPsk !== undefined && this.credentials.cert === null) {
+      const shared = clientHello.cipherSuites.filter((suite) => this.cipherSuitePreference.includes(suite));
+      return shared.find((suite) => suiteInfo(suite).hash === 'sha256') ?? shared[0] ?? null;
+    }
     return this.config.preferServerCiphers === false
       ? clientHello.cipherSuites.find((suite) => this.cipherSuitePreference.includes(suite)) ?? null
       : selectCipherSuite(clientHello.cipherSuites, this.cipherSuitePreference);
@@ -753,7 +773,8 @@ export class TlsServerSession {
     clientHello: ClientHello, redeemed: RedeemedPsk | null, earlyRecords: readonly TlsRecord[],
   ): readonly TlsRecord[] | null {
     const negotiatedSuite = this.selectCipherSuite(clientHello);
-    if (!negotiatedSuite) return this.reject('handshake_failure');
+    const usesTicket = negotiatedSuite !== null && redeemed?.hash === suiteInfo(negotiatedSuite).hash;
+    if (!negotiatedSuite || (!usesTicket && this.candidates.every(({ cert }) => cert === null))) return this.reject('handshake_failure');
     this.negotiatedCipherSuite = negotiatedSuite;
     this.hash = suiteInfo(negotiatedSuite).hash;
     if (this.retried) collapseFirstClientHello(this.transcript, this.hash);
@@ -845,16 +866,18 @@ export class TlsServerSession {
 
     if (!this.sessionResumed) {
       this.chooseCredentialFor(sharedSchemes(clientHello.extensions.signatureAlgorithms, this.config.signatureSchemes));
-      const staple = clientHello.extensions.statusRequest ? resolveStaple(this.config.ocspStaple, this.credentials.cert) : undefined;
+      const { cert: ownCertificate, privateKey } = this.credentials;
+      if (ownCertificate === null || privateKey === null) return this.reject('handshake_failure');
+      const staple = clientHello.extensions.statusRequest ? resolveStaple(this.config.ocspStaple, ownCertificate) : undefined;
       const certificate: CertificateMessage = {
-        kind: 'certificate', certificateList: [this.credentials.cert, ...this.credentials.chain],
+        kind: 'certificate', certificateList: [ownCertificate, ...this.credentials.chain],
         ...(staple ? { ocspStaple: staple } : {}),
       };
       bundle.push(certificate);
       this.transcript.push(encodeHandshakeMessage(certificate));
 
       const serverSignature = signCertificateVerify(
-        this.credentials.privateKey, certificateVerifyContent('server', transcriptHash(this.transcript, this.hash)),
+        privateKey, certificateVerifyContent('server', transcriptHash(this.transcript, this.hash)),
         sharedSchemes(clientHello.extensions.signatureAlgorithms, this.config.signatureSchemes),
       );
       if (serverSignature === null) return this.reject('handshake_failure');

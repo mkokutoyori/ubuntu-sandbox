@@ -1,4 +1,4 @@
-import { fileTextToBytes } from '@/crypto/encoding';
+import { fileTextToBytes, utf8ToBytes } from '@/crypto/encoding';
 import { MAX_PORT, PortNumber } from '@/network/core/ports/PortNumber';
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import { connectErrno } from '@/network/tcp/types';
@@ -8,8 +8,9 @@ import { daneRecord, parsedDaneData, type DaneProblem, type DaneRecord } from '@
 import type { PathParameters } from '@/network/pki/validation/PathValidation';
 import { VERIFY_ERROR, type VerifyErrorCode } from '@/network/pki/validation/verificationErrors';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
+import type { LegacyPskClient } from '@/network/tls/legacy/LegacyHandshake';
 import type { SslConfState } from '@/network/tls/legacy/sslConf';
-import { OPENSSL_DEFAULT_GROUPS } from '@/network/tls/keyExchange';
+import { isEllipticGroup, OPENSSL_DEFAULT_GROUPS } from '@/network/tls/keyExchange';
 import type { TlsProtocolVersion } from '@/network/tls/legacy/legacyCipherSuites';
 import { sslSessionFromPem, sslSessionToPem } from '@/network/tls/sslSession';
 import { sslSessionToResumable } from '@/network/tls/sslSessionBridge';
@@ -35,7 +36,7 @@ import { parsedHostAndService, type HostAndService } from './OpenSslTarget';
 import type { TrustStore } from './OpenSslTrust';
 import { pathParametersFrom } from './OpenSslVerificationOptions';
 import { HandshakeNarration, keyExchangeName } from './HandshakeNarration';
-import { encodedFormat, protocolNames, TlsCommand, VERSION_OPTIONS } from './TlsCommand';
+import { computedSchemes, encodedFormat, protocolNames, TlsCommand, VERSION_OPTIONS } from './TlsCommand';
 import { ReportingVerifier } from './PeerVerification';
 import { SClientDialogue, type Spoken } from './SClientDialogue';
 import { builtChain, chainFromStore, configuredTls, type Credential } from './TlsContextOptions';
@@ -85,6 +86,7 @@ class ClientCommand extends TlsCommand {
   private tracer: HandshakeTracer | null = null;
   private arrivals: readonly TraceEvent[] = [];
   private followed: Spoken[] | null = null;
+  private pskLines: readonly string[] = [];
 
   constructor(host: OpenSslHost, line: CommandLine, private readonly interactive: boolean) { super(host, line, 's_client'); }
 
@@ -279,8 +281,20 @@ class ClientCommand extends TlsCommand {
 
   private sessionOffer(): TlsProbeOptions {
     const externalPsk = this.externalPsk();
-    if (externalPsk !== null) return { externalPsk, ...this.earlierSession() };
-    return this.earlierSession();
+    return { ...(externalPsk === null ? {} : { externalPsk }), ...(this.line.has('psk') ? { legacyPsk: this.legacyPsk() } : {}), ...this.earlierSession() };
+  }
+
+  private legacyPsk(): LegacyPskClient {
+    return {
+      answer: (hint) => {
+        const [identity, key] = [this.pskIdentity, this.pskKeyHex];
+        this.pskLines = [
+          'psk_client_cb', hint === null ? 'NULL received PSK identity hint, continuing anyway' : `Received PSK identity hint '${hint}'`,
+          `created identity '${identity}' len=${utf8ToBytes(identity).length}`, `created PSK len=${key.length / 2}`,
+        ];
+        return { identity, key };
+      },
+    };
   }
 
   private earlierSession(): TlsProbeOptions {
@@ -375,11 +389,12 @@ class ClientCommand extends TlsCommand {
       ...offered, versions: resumed ?? context.versions, ...(serverName === undefined ? {} : { servername: serverName }),
       ...(configuration.cipherString === null ? {} : { cipherList: configuration.cipherString }),
       ...(configuration.tls13Ciphersuites === null ? {} : { tls13Ciphersuites: configuration.tls13Ciphersuites }),
-      ...(configuration.signatureSchemes === null ? {} : { signatureSchemes: configuration.signatureSchemes }),
+      signatureSchemes: configuration.signatureSchemes ?? computedSchemes(configuration.cipherString),
       ...(configuration.clientSignatureSchemes === null ? {} : { clientSignatureSchemes: configuration.clientSignatureSchemes }),
       ...(configuration.recordPadding === 0 ? {} : { recordPadding: configuration.recordPadding }),
       ...(configuration.middleboxCompat ? { middleboxCompatibility: true } : {}),
-      supportedGroups: configuration.groups ?? OPENSSL_DEFAULT_GROUPS,
+      supportedGroups: (configuration.groups ?? OPENSSL_DEFAULT_GROUPS).filter((group) => (resumed ?? context.versions).includes('1.3') || isEllipticGroup(group)),
+      opensslHello: true, encryptThenMac: configuration.encryptThenMac,
       ...(configuration.sessionTicket === false ? { offersSessionTicket: false } : {}),
       ...(line.has('legacy_server_connect') || line.has('legacy_renegotiation') ? { allowsUnsafeLegacyRenegotiation: true } : {}),
       ...(line.has('status') || this.validatesTransparency ? { requestStatus: true } : {}), ...(credential === null ? {} : { clientCredential: credential }),
@@ -462,20 +477,25 @@ class ClientCommand extends TlsCommand {
     }
     this.print(`CONNECTED(0000000${FIRST_DESCRIPTOR + Number(this.line.has('keylogfile')) + Number(this.line.has('msgfile'))})`, ...(this.line.has('nbio') ? ['Turned on non blocking io'] : []));
     this.say(...(outcome.clearText?.notices ?? []));
-    const answered = outcome.protocolVersion !== null && outcome.protocolVersion !== undefined && (outcome.certificate !== null || outcome.completed === true);
+    const answered = outcome.protocolVersion !== null && outcome.protocolVersion !== undefined && (outcome.certificate !== null || outcome.completed === true || outcome.details?.legacyMaster != null);
     const namelessness = answered && serverName === undefined && !this.line.has('noservername') ? ["Can't use SSL_get_servername"] : [];
     const showStaple = (): void => { if (this.line.has('status') && answered) this.printStaple(outcome.staple ?? null); };
     if (outcome.tracer === undefined) {
       this.say(...namelessness, ...notices);
       showStaple();
     } else this.narrate(outcome, options, { [outcome.protocolVersion === '1.3' ? HANDSHAKE_MESSAGE.encryptedExtensions : HANDSHAKE_MESSAGE.serverHello]: () => this.say(...namelessness),
-      [HANDSHAKE_MESSAGE.certificate]: () => this.say(...notices), [outcome.protocolVersion === '1.3' ? HANDSHAKE_MESSAGE.finished : HANDSHAKE_MESSAGE.serverHelloDone]: showStaple });
+      [HANDSHAKE_MESSAGE.certificate]: () => this.say(...notices), [outcome.protocolVersion === '1.3' ? HANDSHAKE_MESSAGE.finished : HANDSHAKE_MESSAGE.serverHelloDone]: () => { showStaple(); this.printPskLines(); } });
     const resumed = outcome.details?.resumed === true;
     const known: VerifyErrorCode = resumed ? (previous?.verification ?? this.storedVerification(options)) : verifier.error;
     return {
       outcome, verification: known, peerName: resumed ? null : verifier.peerName, daneMatch: resumed ? null : verifier.daneMatch, latestVersion: options.versions?.[options.versions.length - 1] ?? '1.3',
       now: this.host.now(), ...(serverName === undefined ? {} : { serverName }),
     };
+  }
+
+  private printPskLines(): void {
+    if (this.line.has('debug')) this.print(...this.pskLines);
+    this.pskLines = [];
   }
 
   private narrate(outcome: TlsProbeOutcome, options: TlsProbeOptions, steps: Readonly<Record<number, () => void>>): void {
@@ -496,7 +516,11 @@ class ClientCommand extends TlsCommand {
   private follow(ended: boolean): readonly Spoken[] {
     const followed: Spoken[] = [];
     this.followed = followed;
-    this.narration!.continued(this.tracer!.drain());
+    const events = this.tracer!.drain();
+    const farewell = ended ? events.findIndex((event) => event.kind === 'message' && event.sent && event.content === 'alert') : -1;
+    const shown = farewell === -1 ? events.length : events.findIndex((event, index) => index > farewell && !event.sent);
+    this.narration!.continued(shown === -1 ? events : events.slice(0, shown));
+    if (shown !== -1) this.narration!.leave(events.slice(shown));
     if (ended) this.narration!.drained();
     this.followed = null;
     return followed;

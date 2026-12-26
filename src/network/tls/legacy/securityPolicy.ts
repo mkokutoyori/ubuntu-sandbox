@@ -3,7 +3,7 @@ import { DIGESTS, digestOfSignature, type PkiSignatureAlgorithm } from '@/networ
 import type { PkiPublicKey } from '@/network/pki/PkiKeyPair';
 import { materialToDsaPublic } from '@/crypto/dsa';
 import { bitLength, modulusHex } from '@/crypto/rsa';
-import type { TlsProtocolVersion, LegacySuiteDefinition } from './legacyCipherSuites';
+import { isForwardSecret, type TlsProtocolVersion, type LegacySuiteDefinition } from './legacyCipherSuites';
 
 export const DEFAULT_SECURITY_LEVEL = 1;
 export const DEFAULT_VERSION_SECURITY_LEVEL = 2;
@@ -58,6 +58,8 @@ export function keySecurityBits(publicKey: PkiPublicKey): number {
   return ffcSecurityBits(modulus.replace(/^0+/, '').length * 4);
 }
 
+export const minimumTlsVersion = (level: number): number => (versionPermitted(level, '1.0') ? 0x0301 : 0x0303);
+
 export function versionPermitted(level: number, version: TlsProtocolVersion): boolean {
   const lvl = clampLevel(level);
   return lvl < 2 || (version !== '1.0' && version !== '1.1');
@@ -68,9 +70,9 @@ export function cipherPermitted(level: number, suite: LegacySuiteDefinition): bo
   if (lvl === 0) return true;
   const minbits = minimumBits(lvl);
   if (suite.strengthBits < minbits) return false;
+  if (suite.keyExchange === 'DHE_ANON' || suite.keyExchange === 'ECDHE_ANON' || suite.mac === 'MD5') return false;
   if (minbits > 160 && suite.mac === 'SHA1') return false;
-  if (lvl >= 3 && suite.keyExchange === 'RSA') return false;
-  return true;
+  return lvl < 3 || isForwardSecret(suite);
 }
 
 export function tls13CipherPermitted(level: number, strengthBits: number): boolean {

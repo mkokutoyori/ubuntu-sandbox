@@ -136,7 +136,7 @@ describe('session strength against gnutls_cipher_get_key_size', () => {
     AES_128_CCM: 128, AES_256_CCM: 256, AES_128_CCM_8: 128, AES_256_CCM_8: 256, CHACHA20_POLY1305: 256,
     CAMELLIA_128_CBC: 128, CAMELLIA_256_CBC: 256,
   };
-  const ANNOUNCED_BY_NAME: Readonly<Record<string, number>> = { ARIA_128_GCM: 128, ARIA_256_GCM: 256 };
+  const ANNOUNCED_BY_NAME: Readonly<Record<string, number>> = { ARIA_128_GCM: 128, ARIA_256_GCM: 256, NULL: 0 };
 
   for (const definition of LEGACY_CIPHER_SUITES) {
     it(`${definition.name} reports ${MEASURED[definition.cipher] ?? ANNOUNCED_BY_NAME[definition.cipher]} bits`, () => {

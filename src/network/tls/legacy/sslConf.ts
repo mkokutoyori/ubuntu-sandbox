@@ -1,7 +1,7 @@
 import { createCipherList, openSslErrorText, DEFAULT_TLS13_CIPHERSUITES } from './cipherString';
 import { parseTls13Ciphersuites } from '../cipherSuites';
 import { parseSignatureSchemes } from '../signatureSchemes';
-import { isImplementedCipher, type TlsProtocolVersion } from './legacyCipherSuites';
+import type { TlsProtocolVersion } from './legacyCipherSuites';
 
 export type SslConfMode = 'file' | 'cmdline';
 
@@ -20,6 +20,7 @@ export interface SslConfState {
   clientSignatureSchemes: string[] | null;
   recordPadding: number;
   middleboxCompat: boolean;
+  encryptThenMac: boolean;
   verifyMode: { request: boolean; require: boolean } | null;
 }
 
@@ -27,7 +28,7 @@ export function createSslConfState(): SslConfState {
   return {
     minProtocol: null, maxProtocol: null, protocolSwitches: new Map(), cipherString: null,
     tls13Ciphersuites: null, groups: null, serverPreference: null, sessionTicket: null,
-    extendedMasterSecret: null, options: new Set(), signatureSchemes: null, clientSignatureSchemes: null, recordPadding: 0, middleboxCompat: true, verifyMode: null,
+    extendedMasterSecret: null, options: new Set(), signatureSchemes: null, clientSignatureSchemes: null, recordPadding: 0, middleboxCompat: true, encryptThenMac: true, verifyMode: null,
   };
 }
 
@@ -110,6 +111,7 @@ const SWITCH_EFFECTS: Readonly<Record<string, (state: SslConfState) => void>> = 
   no_tls1_2: (s) => { s.protocolSwitches.set('1.2', false); },
   no_tls1_3: (s) => { s.protocolSwitches.set('1.3', false); },
   no_ticket: (s) => { s.sessionTicket = false; },
+  no_etm: (s) => { s.encryptThenMac = false; },
   no_middlebox: (s) => { s.middleboxCompat = false; },
   serverpref: (s) => { s.serverPreference = true; },
 };
@@ -138,7 +140,7 @@ const OPTION_LIST: readonly { readonly name: string; readonly inverted: boolean;
   { name: 'UnsafeLegacyRenegotiation', inverted: false },
   { name: 'UnsafeLegacyServerConnect', inverted: false },
   { name: 'ClientRenegotiation', inverted: false },
-  { name: 'EncryptThenMac', inverted: false },
+  { name: 'EncryptThenMac', inverted: false, effect: (s, on) => { s.encryptThenMac = on; } },
   { name: 'NoRenegotiation', inverted: false },
   { name: 'AllowNoDHEKEX', inverted: false },
   { name: 'PrioritizeChaCha', inverted: false },
@@ -278,7 +280,7 @@ export function applySslConfCommand(
       state.tls13Ciphersuites = value;
       return { ok: true };
     case 'CipherString': {
-      const list = createCipherList(value, { isAvailable: isImplementedCipher, tls13Suites: state.tls13Ciphersuites ?? DEFAULT_TLS13_CIPHERSUITES });
+      const list = createCipherList(value, { tls13Suites: state.tls13Ciphersuites ?? DEFAULT_TLS13_CIPHERSUITES });
       if (list.ok === false) return bad(list.error);
       state.cipherString = value;
       return { ok: true };

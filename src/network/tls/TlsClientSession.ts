@@ -43,7 +43,7 @@ import {
   FALLBACK_SCSV, PROTOCOL_VERSION_WIRE, legacySuiteByName, permittedVersions, resolveLegacyPolicy,
   type LegacySuiteDefinition, type ResolvedLegacyPolicy, type LegacyVersion, type TlsProtocolVersion,
 } from './legacy/legacyCipherSuites';
-import { LegacyClientHandshake, newHelloRandom } from './legacy/LegacyHandshake';
+import { LegacyClientHandshake, newHelloRandom, type LegacyMaster, type LegacyPskClient } from './legacy/LegacyHandshake';
 import { cipherKeyBits, tlsUnique } from './channelBinding';
 import { hexToBytes } from '@/crypto/encoding';
 import type { LegacyRecordProtection } from './legacy/legacyCrypto';
@@ -89,6 +89,7 @@ export interface TlsClientConfig {
   /** A ticket from a prior session's NewSessionTicket — offers PSK resumption (§4.2.11). */
   readonly resumptionTicket?: SessionTicket;
   readonly externalPsk?: ExternalPsk;
+  readonly legacyPsk?: LegacyPskClient;
   /** Sent as 0-RTT data alongside ClientHello (§2.3) — only honored together with `resumptionTicket`. */
   readonly earlyData?: Uint8Array;
   /** RFC 8446 §2.1.12 observability — publishes `tls.*` events (`events.ts`) if set. */
@@ -105,6 +106,8 @@ export interface TlsClientConfig {
   readonly tls13Ciphersuites?: string;
   /** RFC 7627 — offer `extended_master_secret` for TLS ≤ 1.2 (default true). */
   readonly extendedMasterSecret?: boolean;
+  readonly encryptThenMac?: boolean;
+  readonly opensslHello?: boolean;
   /** A session exported by `exportLegacySession()` to resume (RFC 5246 §7.3, RFC 5077). */
   readonly legacySession?: ResumableLegacySession;
   /** `SSL_OP_LEGACY_SERVER_CONNECT` : talk to a server lacking RFC 5746 secure renegotiation. */
@@ -196,9 +199,9 @@ export class TlsClientSession {
     return this.certificateRequest?.authorities ?? null;
   }
 
-  get legacyMaster(): { readonly secret: string; readonly extended: boolean } | null {
+  get legacyMaster(): LegacyMaster | null {
     const secret = this.legacy?.masterSecret ?? null;
-    return secret === null ? null : { secret, extended: this.legacy!.usesExtendedMasterSecret };
+    return secret === null ? null : { secret, extended: this.legacy!.usesExtendedMasterSecret, ...this.legacy!.preSharedNames };
   }
 
   receivedStaple: OcspResponseMessage | null = null;
@@ -305,6 +308,10 @@ export class TlsClientSession {
     return this.config.middleboxCompatibility === true && this.offersTls13();
   }
 
+  private recordExtensions(): Pick<LegacyClientExtensions, 'encryptThenMac' | 'offersCompressedPoints'> {
+    return { encryptThenMac: this.config.encryptThenMac !== false, ...(this.config.opensslHello === true ? { offersCompressedPoints: true } : {}) };
+  }
+
   private legacyExtensions(): LegacyClientExtensions {
     if (this.legacyExt === null) {
       const session = this.config.legacySession ?? null;
@@ -312,7 +319,7 @@ export class TlsClientSession {
       this.legacyExt = {
         sessionId: resumable ? (session!.state.id !== '' ? session!.state.id : randomHex(32)) : this.middleboxCompatible ? randomHex(32) : '',
         extendedMasterSecret: this.config.extendedMasterSecret !== false,
-        renegotiationInfo: '',
+        renegotiationInfo: '', ...this.recordExtensions(), ...(this.config.opensslHello === true ? { signalsRenegotiationBySuite: true } : {}),
         sessionTicket: this.config.offersSessionTicket === false ? null : resumable ? (session!.ticket ?? '') : '',
       };
     }
@@ -553,7 +560,7 @@ export class TlsClientSession {
       clientRandom: this.clientRandom, clientVersionWire: PROTOCOL_VERSION_WIRE[ceiling],
       offersTls13: this.offersTls13(), verifier: this.config.verifier,
       allowUntrustedPeer: this.config.allowUntrustedPeer === true, serverName: this.hostnameToVerify,
-      clientCredential: (request) => this.clientCredential(request),
+      clientCredential: (request) => this.clientCredential(request), preShared: this.config.legacyPsk ?? null,
       securityLevel: this.policy.securityLevel, resolveSuite: legacySuiteByName,
       ...(this.config.minimumDhBits !== undefined ? { minimumDhBits: this.config.minimumDhBits } : {}),
       signatureSchemes: this.offeredSchemes, certificateSchemes: this.certificateSchemes,
@@ -586,7 +593,7 @@ export class TlsClientSession {
     this.clientRandom = newHelloRandom();
     const extensions: LegacyClientExtensions = {
       sessionId: '', extendedMasterSecret: this.config.extendedMasterSecret !== false,
-      renegotiationInfo: current.clientVerifyData, sessionTicket: '',
+      renegotiationInfo: current.clientVerifyData, sessionTicket: '', ...this.recordExtensions(),
     };
     const hello: ClientHello = {
       kind: 'client_hello', legacyVersion: version, random: this.clientRandom, cipherSuites: [],
@@ -608,7 +615,7 @@ export class TlsClientSession {
       clientRandom: this.clientRandom, clientVersionWire: PROTOCOL_VERSION_WIRE[version],
       offersTls13: false, verifier: this.config.verifier,
       allowUntrustedPeer: this.config.allowUntrustedPeer === true, serverName: this.hostnameToVerify,
-      clientCredential: (request) => this.clientCredential(request),
+      clientCredential: (request) => this.clientCredential(request), preShared: this.config.legacyPsk ?? null,
       securityLevel: this.policy.securityLevel, resolveSuite: legacySuiteByName,
       ...(this.config.minimumDhBits !== undefined ? { minimumDhBits: this.config.minimumDhBits } : {}),
       signatureSchemes: this.offeredSchemes, certificateSchemes: this.certificateSchemes,

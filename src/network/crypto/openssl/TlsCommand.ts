@@ -1,5 +1,6 @@
 import { bytesToHex, utf8ToBytes } from '@/crypto/encoding';
-import { TLS13_CIPHERS } from '@/network/tls/legacy/cipherString';
+import { isComputedScheme, opensslSignatureSchemes } from '@/network/tls/signatureSchemes';
+import { securityLevelOf, TLS13_CIPHERS } from '@/network/tls/legacy/cipherString';
 import type { ExternalPsk } from '@/network/tls/sessionTickets';
 import type { CipherSuite } from '@/network/tls/types';
 import { nameStyleFrom, type NamePrintingStyle } from '@/network/pki/der/NamePrinting';
@@ -29,6 +30,8 @@ const ALL_VERSIONS: readonly TlsProtocolVersion[] = ['1.0', '1.1', '1.2', '1.3']
 export const VERSION_OPTIONS: Readonly<Record<string, TlsProtocolVersion>> = { tls1: '1.0', tls1_1: '1.1', tls1_2: '1.2', tls1_3: '1.3' };
 
 export const encodedFormat = (value: string | undefined): EncodedFormat | undefined => (value === undefined ? undefined : /^[dD]/.test(value) ? 'DER' : /^p$|^pem$/i.test(value) ? 'PEM' : undefined);
+
+export const computedSchemes = (cipherString: string | null): readonly string[] => opensslSignatureSchemes(securityLevelOf(cipherString)).filter(isComputedScheme);
 
 export function protocolNames(text: string): readonly string[] | null {
   const names = text.split(',').filter((name) => name !== '');
@@ -138,7 +141,7 @@ export abstract class TlsCommand extends CommandSession {
   protected externalPsk(): ExternalPsk | null {
     const { line } = this;
     const session = this.sessionText('psk_session', "Can't open PSK session file", "Can't read PSK session file");
-    const identity = bytesToHex(utf8ToBytes(line.value('psk_identity') ?? DEFAULT_PSK_IDENTITY));
+    const identity = bytesToHex(utf8ToBytes(this.pskIdentity));
     if (session !== null) {
       const fields = sslSessionFromPem(session)!;
       const suite = TLS13_CIPHERS.find(({ id }) => (id & 0xffff) === fields.cipherId);
@@ -146,6 +149,13 @@ export abstract class TlsCommand extends CommandSession {
     }
     const key = line.value('psk');
     return key === undefined ? null : { identity, key: key.toLowerCase(), cipherSuite: 'TLS_AES_128_GCM_SHA256' };
+  }
+
+  protected get pskIdentity(): string { return this.line.value('psk_identity') ?? DEFAULT_PSK_IDENTITY; }
+
+  protected get pskKeyHex(): string {
+    const key = this.line.value('psk') ?? '';
+    return key.length % 2 === 0 ? key.toLowerCase() : '';
   }
 
   protected nameStyle(): NamePrintingStyle {

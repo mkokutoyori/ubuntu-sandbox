@@ -36,7 +36,7 @@ export interface ServingSettings {
   readonly cacheSize: number;
   readonly recordMessage: (text: string, otherwise: (text: string) => void) => void;
   readonly suitability: (schemes: readonly string[], tls13: boolean) => readonly string[];
-  readonly configuration: (say: (...lines: readonly string[]) => void) => { readonly config: TlsServerConfig; readonly verifier: ReportingVerifier | null };
+  readonly configuration: (say: (...lines: readonly string[]) => void, sayPsk: (...lines: readonly string[]) => void) => { readonly config: TlsServerConfig; readonly verifier: ReportingVerifier | null };
 }
 
 const CLEAR_TEXT = 'Lets print some clear text\n';
@@ -56,6 +56,7 @@ interface Active {
   readonly tracer: HandshakeTracer | null;
   readonly narration: ServerNarration | null;
   readonly verificationLines: string[];
+  readonly pskLines: string[];
   received: string;
   firstBytes: string;
   finished: boolean;
@@ -104,9 +105,13 @@ export class SServerConsole {
     const { settings } = this;
     if (settings.nonBlocking && !settings.silent) this.notice('Turned on non blocking io');
     const verificationLines: string[] = [];
+    const pskLines: string[] = [];
     const { config, verifier } = settings.configuration((...lines) => {
       if (settings.narration === null) this.notice(...lines);
       else verificationLines.push(...lines);
+    }, (...lines) => {
+      if (settings.narration === null) this.report(...lines);
+      else pskLines.push(...lines);
     });
     this.caches.add(config.legacySessionStore);
     const session = new TlsServerSession(config);
@@ -117,7 +122,7 @@ export class SServerConsole {
       onHandshakeComplete: () => this.established(active), onHandshakeRejected: () => this.rejected(active), onData: (bytes) => this.received(active, bytesToFileText(bytes)),
       onCloseNotify: () => this.closedByPeer(active), onForeignBytes: () => this.foreign(active),
     });
-    const active: Active = { socket, session, channel, verifier, tracer, narration, verificationLines, received: '', firstBytes: '', finished: false, announced: false };
+    const active: Active = { socket, session, channel, verifier, tracer, narration, verificationLines, pskLines, received: '', firstBytes: '', finished: false, announced: false };
     this.current = active;
     this.follow(active);
     socket.onClose(() => this.disconnected(active));
@@ -152,11 +157,11 @@ export class SServerConsole {
   }
 
   private follow(active: Active): void {
-    const { tracer, narration, session, verificationLines } = active;
+    const { tracer, narration, session, verificationLines, pskLines } = active;
     if (tracer === null || narration === null) return;
     const flush = (): void => this.notice(...verificationLines.splice(0));
     const negotiated = session.negotiatedVersion === null ? null : { version: PROTOCOL_VERSION_WIRE[session.negotiatedVersion], suite: session.negotiatedCipherSuite };
-    narration.arrived(tracer.drain(), negotiated, (message) => { if (message === HANDSHAKE_MESSAGE.certificate) flush(); });
+    narration.arrived(tracer.drain(), negotiated, (message) => { if (message === HANDSHAKE_MESSAGE.certificate) flush(); if (message === HANDSHAKE_MESSAGE.clientKeyExchange) this.report(...pskLines.splice(0)); });
     flush();
   }
 

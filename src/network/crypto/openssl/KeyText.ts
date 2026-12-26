@@ -123,6 +123,13 @@ const ALGORITHM_NAMES: Readonly<Record<PkiPublicKey['algorithm'], string>> = {
 
 export const publicKeyAlgorithmName = ({ algorithm, pss }: PkiPublicKey): string => (pss === undefined ? ALGORITHM_NAMES[algorithm] : 'rsassaPss');
 
+const SHORT_NAMES: Readonly<Record<string, string>> = { dsaEncryption: 'DSA', rsassaPss: 'RSASSA-PSS' };
+
+export function publicKeyAlgorithmShortName(key: PkiPublicKey): string {
+  const name = publicKeyAlgorithmName(key);
+  return SHORT_NAMES[name] ?? name;
+}
+
 export function publicKeyBits(key: PkiPublicKey): number {
   const modulus = materialToPublicKey(key.material)?.n ?? materialToDsaPublic(key.material)?.p ?? materialToDhPublic(key.material)?.prime;
   return modulus === undefined ? materialToEcPublic(key.material)?.curve.orderBits ?? 256 : bitLength(modulus);
