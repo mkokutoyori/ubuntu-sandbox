@@ -42,6 +42,7 @@ const TRAPPED_SIGNALS: readonly string[] = ['SIGHUP', 'SIGUSR1', 'SIGUSR2', 'SIG
 
 export interface AuditdDeps {
   auditLog: LinuxAuditLog;
+  asDaemon: (run: () => void) => void;
   rules: LinuxAuditRules;
   vfs: VirtualFileSystem;
   serviceMgr: LinuxServiceManager;
@@ -250,7 +251,7 @@ export class LinuxAuditDaemon {
     this.config = config;
     this.writer = writer;
     this.state = 'running';
-    this.deps.auditLog.setSink((line) => this.dispatch(line));
+    this.deps.auditLog.setSink((line) => this.deps.asDaemon(() => this.dispatch(line)));
     this.dispatcher = this.newDispatcher(config);
     this.dispatcher.init();
     this.registerWithKernel(options.startup);

@@ -304,6 +304,7 @@ cat > /etc/aide/aide.conf.d/40_clinique <<'FIN'
 /srv/radios/depot$ d VarDir
 !/srv/radios/depot/
 !/var/lib/rappels/
+/var/log/audit/audit\\.log$ f Log
 FIN
 aide --config=/etc/aide/aide.conf --path-check=f:/srv/dossiers/patients.csv`, [/^\[X\] f '\/srv\/dossiers\/patients\.csv'/m, /^\[ \] f '\/srv\/dossiers\/patients\.csv'/m]),
   linux('ch35-init', 'SRV-TILLEULS', 'aideinit -y -f | head -n 7\nls -l /var/lib/aide', [/^Running aide --init\.\.\.$/m, /aide\.db$/m, /aide\.db\.new$/m]),

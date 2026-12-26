@@ -2211,6 +2211,7 @@ export class LinuxCommandExecutor {
     this.auditDaemon?.dispose();
     this.auditDaemon = new LinuxAuditDaemon(bus, deviceId, {
       auditLog: this.auditLog,
+      asDaemon: (run) => this.asDaemonOfTheMachine(run),
       rules: this.auditRules,
       vfs: this.vfs,
       serviceMgr: this.serviceMgr,
@@ -6389,6 +6390,8 @@ export class LinuxCommandExecutor {
     const saved = { table: this.currentMountTable, confinement: this.confinement };
     const exists = (path: string): boolean => this.vfs.exists(path);
     const tmp = this.privateTmpOf(confinement);
+    const outside = this.mountsOutsideUnits;
+    this.mountsOutsideUnits ??= saved.table;
     this.currentMountTable = confinedMountTable(saved.table, confinement, exists, Object.keys(tmp));
     const uncover = this.vfs.cover(coversOf(confinement, exists, tmp));
     this.confinement = confinement;
@@ -6396,9 +6399,24 @@ export class LinuxCommandExecutor {
     return () => {
       leaveNetwork?.();
       uncover();
+      this.mountsOutsideUnits = outside;
       this.currentMountTable = saved.table;
       this.confinement = saved.confinement;
     };
+  }
+
+  private mountsOutsideUnits: MountTable | null = null;
+
+  private asDaemonOfTheMachine(run: () => void): void {
+    const unit = { table: this.currentMountTable, outside: this.mountsOutsideUnits };
+    this.currentMountTable = unit.outside ?? unit.table;
+    this.mountsOutsideUnits = null;
+    try {
+      this.appArmor.unmediated(run);
+    } finally {
+      this.currentMountTable = unit.table;
+      this.mountsOutsideUnits = unit.outside;
+    }
   }
 
   private unattendedOutput(result: { output: string; exitCode: number; stderr?: string; interleaved?: string }, waits: boolean): { output: string; exitCode: number } {

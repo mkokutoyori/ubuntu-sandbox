@@ -35,6 +35,7 @@ root@srv-tilleuls:~# cat > /etc/aide/aide.conf.d/40_clinique <<'FIN'
 /srv/radios/depot$ d VarDir
 !/srv/radios/depot/
 !/var/lib/rappels/
+/var/log/audit/audit\.log$ f Log
 FIN
 root@srv-tilleuls:~# aide --config=/etc/aide/aide.conf --path-check=f:/srv/dossiers/patients.csv
 [ ] f '/srv/dossiers/patients.csv': negative rule: '!/srv/dossiers/ (none)' (/etc/aide/aide.conf.d/40_clinique:2: '!/srv/dossiers/')
@@ -42,12 +43,15 @@ root@srv-tilleuls:~# aide --config=/etc/aide/aide.conf --path-check=f:/srv/dossi
 
 La première réponse, `[X]`, dit : ce fichier sera surveillé, par la règle générale `/ Full`, avec toutes les empreintes. Or les dossiers changent vingt fois par jour ! Chaque matin, AIDE crierait au loup, et au bout d'une semaine plus personne ne lirait ses messages. Une alarme qui sonne tout le temps ne protège de rien.
 
-D'où nos cinq lignes, dans un fichier à nous. Une règle commence par un chemin, écrit comme une expression régulière :
+D'où nos six lignes, dans un fichier à nous. Une règle commence par un chemin, écrit comme une expression régulière :
 
 | Règle | Se lit |
 |-------|--------|
 | `/srv/dossiers$ d VarDir` | le dossier lui-même (`$` : rien après, `d` : un dossier) doit garder son propriétaire et ses droits, mais son contenu peut bouger |
 | `!/srv/dossiers/` | tout ce qui se trouve dedans est ignoré |
+| `/var/log/audit/audit\.log$ f Log` | ce fichier (`f`) est un journal : il a le droit de **grossir**, jamais de rétrécir |
+
+La dernière ligne vaut son pesant d'or : un journal qui grossit, c'est un serveur qui vit ; un journal qui **rétrécit**, c'est quelqu'un qui efface ses traces, comme au chapitre 29.
 
 La même question donne maintenant `[ ]` : ignoré, par la règle de la ligne 2 de notre fichier. `--path-check` est un excellent réflexe pour tester ses règles **avant** d'attendre le lendemain.
 
@@ -62,17 +66,17 @@ Une exception est un angle mort. Un intrus qui lirait ce fichier saurait où se 
 ```console
 root@srv-tilleuls:~# aideinit -y -f | head -n 7
 Running aide --init...
-Start timestamp: 2026-12-23 17:28:43 +0000 (AIDE 0.17.4)
+Start timestamp: 2026-12-23 17:28:36 +0000 (AIDE 0.17.4)
 AIDE initialized database at /var/lib/aide/aide.db.new
 Ignored e2fs attributes: EIh
 
-Number of entries:	2337
+Number of entries:	3061
 
 ---------------------------------------------------
 root@srv-tilleuls:~# ls -l /var/lib/aide
-total 1144
--rw------- 1 root root 583618 Dec 23 17:28 aide.db
--rw------- 1 root root 583618 Dec 23 17:28 aide.db.new
+total 1456
+-rw------- 1 root root 745055 Dec 23 17:28 aide.db
+-rw------- 1 root root 745055 Dec 23 17:28 aide.db.new
 ```
 
 Plus de deux mille fichiers. `aide.db.new` est la base qu'il vient d'écrire, `aide.db` celle à laquelle on se comparera ; l'option `-y` a fait la copie.
@@ -87,12 +91,12 @@ Premier contrôle :
 
 ```console
 root@srv-tilleuls:~# aide --check --config=/etc/aide/aide.conf | sed -n '1,18p'
-Start timestamp: 2026-12-23 17:28:43 +0000 (AIDE 0.17.4)
+Start timestamp: 2026-12-23 17:28:36 +0000 (AIDE 0.17.4)
 AIDE found differences between database and filesystem!!
 Ignored e2fs attributes: EIh
 
 Summary:
-  Total number of entries:	2338
+  Total number of entries:	3062
   Added entries:		1
   Removed entries:		0
   Changed entries:		0
@@ -113,11 +117,11 @@ Une différence ! Avant de paniquer, lisons : le fichier ajouté est… `aide.db
 root@srv-tilleuls:~# aideinit -y -f > /dev/null
 Running aide --init...
 root@srv-tilleuls:~# aide --check --config=/etc/aide/aide.conf | sed -n '1,8p'
-Start timestamp: 2026-12-23 17:28:43 +0000 (AIDE 0.17.4)
+Start timestamp: 2026-12-23 17:28:37 +0000 (AIDE 0.17.4)
 AIDE found NO differences between database and filesystem. Looks okay!!
 Ignored e2fs attributes: EIh
 
-Number of entries:	2338
+Number of entries:	3062
 
 ---------------------------------------------------
 The attributes of the (uncompressed) database(s):
@@ -134,15 +138,15 @@ root@srv-tilleuls:~# cp /bin/bash /usr/local/bin/.maj
 root@srv-tilleuls:~# chmod 4755 /usr/local/bin/.maj
 root@srv-tilleuls:~# sed -i 's/^PasswordAuthentication no/PasswordAuthentication yes/' /etc/ssh/sshd_config.d/10-tilleuls.conf
 root@srv-tilleuls:~# aide --check --config=/etc/aide/aide.conf | sed -n '1,42p'
-Start timestamp: 2026-12-23 17:28:43 +0000 (AIDE 0.17.4)
+Start timestamp: 2026-12-23 17:28:37 +0000 (AIDE 0.17.4)
 AIDE found differences between database and filesystem!!
 Ignored e2fs attributes: EIh
 
 Summary:
-  Total number of entries:	2339
+  Total number of entries:	3063
   Added entries:		1
   Removed entries:		0
-  Changed entries:		2
+  Changed entries:		3
 
 ---------------------------------------------------
 Added entries:
@@ -156,26 +160,26 @@ Changed entries:
 
 d =.... mc.. .. . : /etc/ssh/sshd_config.d
 f >.... mci.H.. . : /etc/ssh/sshd_config.d/10-tilleuls.conf
+d =.... mc.. .. . : /usr/local/bin
 
 ---------------------------------------------------
 Detailed information about changes:
 ---------------------------------------------------
 
 Directory: /etc/ssh/sshd_config.d
- Mtime     : 2026-12-23 17:27:42 +0000        | 2026-12-23 17:28:43 +0000
- Ctime     : 2026-12-23 17:27:42 +0000        | 2026-12-23 17:28:43 +0000
+ Mtime     : 2026-12-23 17:27:35 +0000        | 2026-12-23 17:28:37 +0000
+ Ctime     : 2026-12-23 17:27:35 +0000        | 2026-12-23 17:28:37 +0000
 
 File: /etc/ssh/sshd_config.d/10-tilleuls.conf
  Size      : 285                              | 286
- Mtime     : 2026-12-23 17:27:42 +0000        | 2026-12-23 17:28:43 +0000
- Ctime     : 2026-12-23 17:27:42 +0000        | 2026-12-23 17:28:43 +0000
- Inode     : 16153                            | 20851
+ Mtime     : 2026-12-23 17:27:35 +0000        | 2026-12-23 17:28:37 +0000
+ Ctime     : 2026-12-23 17:27:35 +0000        | 2026-12-23 17:28:37 +0000
+ Inode     : 658804                           | 665862
  SHA256    : 7DcMT1rwJAIVgXEjCzcTwFlmYXORoGBd | xETKjKT5nzzoOaHwQzNCzC3Dd0HcVVJs
              TlN2y3t6pZo=                     | 779205HU6/Q=
  SHA512    : Fi1L/cvbbRBahLz9diFpeAjbISJnkaV+ | 12Z6e5TrIj45Pr4WUyDTDRwpIRxgIYq8
              qfMJ2C5XCUCmvbLY9xhYxXdn7NJl3Cbg | PpugXk09B+VA0XYlb5rqyX67ZVJP6gxJ
              cIJv+375WkdsHS3of8cNBQ==         | 7eSOdJYrcW1/eAoDJM992g==
- RMD160    : TSlirFDTHsqwt9s8pEhAg+sIonU=     | YyphMw1woc4G/EJ42jLfT1lzN/A=
 ```
 
 Tout y est. Dans `Added entries`, la ligne de signes `+` : un fichier nouveau, `/usr/local/bin/.maj`. Dans `Changed entries`, chaque lettre compte. La colonne de gauche donne la nature (`f` pour un fichier, `d` pour un dossier) et le sens de variation de la taille (`>` plus gros, `<` plus petit, `=` pareil). Ensuite : `m` et `c` sont les dates, `i` le numéro du fichier sur le disque, et `H`, le plus important, l'**empreinte** : le contenu a changé.
@@ -188,15 +192,15 @@ On nettoie :
 root@srv-tilleuls:~# rm /usr/local/bin/.maj
 root@srv-tilleuls:~# sed -i 's/^PasswordAuthentication yes/PasswordAuthentication no/' /etc/ssh/sshd_config.d/10-tilleuls.conf
 root@srv-tilleuls:~# aide --check --config=/etc/aide/aide.conf | sed -n '1,26p'
-Start timestamp: 2026-12-23 17:28:43 +0000 (AIDE 0.17.4)
+Start timestamp: 2026-12-23 17:28:37 +0000 (AIDE 0.17.4)
 AIDE found differences between database and filesystem!!
 Ignored e2fs attributes: EIh
 
 Summary:
-  Total number of entries:	2338
+  Total number of entries:	3062
   Added entries:		0
   Removed entries:		0
-  Changed entries:		2
+  Changed entries:		3
 
 ---------------------------------------------------
 Changed entries:
@@ -204,16 +208,15 @@ Changed entries:
 
 d =.... mc.. .. . : /etc/ssh/sshd_config.d
 f =.... mci.... . : /etc/ssh/sshd_config.d/10-tilleuls.conf
+d =.... mc.. .. . : /usr/local/bin
 
 ---------------------------------------------------
 Detailed information about changes:
 ---------------------------------------------------
 
 Directory: /etc/ssh/sshd_config.d
- Mtime     : 2026-12-23 17:27:42 +0000        | 2026-12-23 17:28:43 +0000
- Ctime     : 2026-12-23 17:27:42 +0000        | 2026-12-23 17:28:43 +0000
-
-File: /etc/ssh/sshd_config.d/10-tilleuls.conf
+ Mtime     : 2026-12-23 17:27:35 +0000        | 2026-12-23 17:28:37 +0000
+ Ctime     : 2026-12-23 17:27:35 +0000        | 2026-12-23 17:28:37 +0000
 ```
 
 Le `H` a disparu : le contenu est redevenu identique. Restent les dates et le numéro du fichier, car `sed -i` a fabriqué un nouveau fichier. AIDE a raison de le signaler : quelqu'un est passé par là.
@@ -243,6 +246,7 @@ Le paquet a déjà installé la tâche quotidienne. Regardons ses réglages, pro
 root@srv-tilleuls:~# run-parts --test /etc/cron.daily
 /etc/cron.daily/0anacron
 /etc/cron.daily/aide
+/etc/cron.daily/apport
 /etc/cron.daily/apt-compat
 /etc/cron.daily/dpkg
 /etc/cron.daily/logrotate
@@ -268,7 +272,7 @@ root@srv-tilleuls:~# sed -i '/mises-a-jour/d' /etc/hosts
 root@srv-tilleuls:~# aide --update --config=/etc/aide/aide.conf > /dev/null
 root@srv-tilleuls:~# cp /var/lib/aide/aide.db.new /var/lib/aide/aide.db
 root@srv-tilleuls:~# sha256sum /var/lib/aide/aide.db
-84407b43c3fe54b7024138629c0fe922970b8109f2ec47767dd00edbddc0db66  /var/lib/aide/aide.db
+5bfb61d8e07237bfc7a40fc4c5fb7f8a628b4c367d300650ade6ad8d855deba7  /var/lib/aide/aide.db
 ```
 
 ### Et si l'on trafique la base ?
@@ -278,17 +282,17 @@ C'est la première idée d'un intrus sérieux : devenir `root`, installer ses ou
 Pas besoin de déplacer toute la base : son empreinte suffit. Camille la note dans le coffre, en passant par le bastion :
 
 ```console
-root@pc-admin:~# oathtool --totp -b MDRS7TTEU3XSOG7SYHGEUTZ754
-514012
+root@pc-admin:~# oathtool --totp -b EQWXB4M26AUCUK4C7G6QKVQU6I
+426029
 ```
 
 ```console
-user@portable-camille:~$ ssh sauvegarde 'echo "84407b43c3fe54b7024138629c0fe922970b8109f2ec47767dd00edbddc0db66  /var/lib/aide/aide.db" > empreinte-aide.txt; cat empreinte-aide.txt'
+user@portable-camille:~$ ssh sauvegarde 'echo "5bfb61d8e07237bfc7a40fc4c5fb7f8a628b4c367d300650ade6ad8d855deba7  /var/lib/aide/aide.db" > empreinte-aide.txt; cat empreinte-aide.txt'
 Clinique veterinaire des Tilleuls : acces reserve au personnel.
 Toute connexion est journalisee. Un acces non autorise est un delit
 (article 323-1 du Code penal).
 (camille@10.8.0.1) Verification code:
-84407b43c3fe54b7024138629c0fe922970b8109f2ec47767dd00edbddc0db66  /var/lib/aide/aide.db
+5bfb61d8e07237bfc7a40fc4c5fb7f8a628b4c367d300650ade6ad8d855deba7  /var/lib/aide/aide.db
 ```
 
 Le code est demandé par le bastion, comme au chapitre 32. Le jour du doute, on recalcule `sha256sum` sur le serveur, et l'on compare avec la valeur du coffre. Si elles diffèrent sans que personne ait accepté de changement, ce n'est plus un rapport qu'il faut lire : c'est le chapitre 29.

@@ -24,12 +24,15 @@ Personne n'a écrit de règle pour la clinique. Demandons à AIDE ce qu'il ferai
 
 La première réponse, `[X]`, dit : ce fichier sera surveillé, par la règle générale `/ Full`, avec toutes les empreintes. Or les dossiers changent vingt fois par jour ! Chaque matin, AIDE crierait au loup, et au bout d'une semaine plus personne ne lirait ses messages. Une alarme qui sonne tout le temps ne protège de rien.
 
-D'où nos cinq lignes, dans un fichier à nous. Une règle commence par un chemin, écrit comme une expression régulière :
+D'où nos six lignes, dans un fichier à nous. Une règle commence par un chemin, écrit comme une expression régulière :
 
 | Règle | Se lit |
 |-------|--------|
 | `/srv/dossiers$ d VarDir` | le dossier lui-même (`$` : rien après, `d` : un dossier) doit garder son propriétaire et ses droits, mais son contenu peut bouger |
 | `!/srv/dossiers/` | tout ce qui se trouve dedans est ignoré |
+| `/var/log/audit/audit\.log$ f Log` | ce fichier (`f`) est un journal : il a le droit de **grossir**, jamais de rétrécir |
+
+La dernière ligne vaut son pesant d'or : un journal qui grossit, c'est un serveur qui vit ; un journal qui **rétrécit**, c'est quelqu'un qui efface ses traces, comme au chapitre 29.
 
 La même question donne maintenant `[ ]` : ignoré, par la règle de la ligne 2 de notre fichier. `--path-check` est un excellent réflexe pour tester ses règles **avant** d'attendre le lendemain.
 

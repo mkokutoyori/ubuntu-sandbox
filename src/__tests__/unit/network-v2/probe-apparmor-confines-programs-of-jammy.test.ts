@@ -117,3 +117,12 @@ describe('aa-exec and the unit', () => {
     expect(await run('systemctl reload apparmor; echo $?; aa-status --profiled')).toBe('0\n12');
   });
 });
+
+describe('auditd and the cage of a unit', () => {
+  it('writes the record of a service whose disk is read-only, and goes on afterwards', async () => {
+    await run("printf '[Service]\\nType=oneshot\\nExecStart=/bin/true\\nProtectSystem=strict\\n' > /etc/systemd/system/cage.service; systemctl daemon-reload; systemctl start cage");
+    expect(await run("grep -c 'SERVICE_START.*unit=cage ' /var/log/audit/audit.log")).toBe('1');
+    await run('tcpdump -i lo -c 1 -w /srv/capture');
+    expect(await run("grep -c 'apparmor=\"DENIED\".*tcpdump' /var/log/audit/audit.log")).toBe('1');
+  });
+});
