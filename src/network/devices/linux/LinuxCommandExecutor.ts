@@ -11930,7 +11930,7 @@ export class LinuxCommandExecutor {
     return `${this.vfs.readFile('/etc/nologin.txt')?.replace(/\n+$/, '') ?? 'This account is currently not available.'}\n`;
   }
 
-  private loginHost(): LoginHost {
+  private loginProgramHost(): LoginHost {
     const pid = this.logMgr.allocatePid();
     const terminal = this.terminalPath() ?? `/dev/${DEFAULT_TERMINAL}`;
     const line = terminal.slice('/dev/'.length);
@@ -11960,7 +11960,7 @@ export class LinuxCommandExecutor {
     let entered: string | null = null;
     return {
       program: async (terminal) => {
-        const verdict = await authenticateLogin(this.loginHost(), parsed.request, terminal);
+        const verdict = await authenticateLogin(this.loginProgramHost(), parsed.request, terminal);
         if ('user' in verdict) entered = loginWords(parsed.request, verdict.user).map(quoteShellWord).join(' ');
       },
       shellLine: () => entered,
@@ -11978,7 +11978,7 @@ export class LinuxCommandExecutor {
   private enterLoginShell(
     request: LoginRequest, failure: (stderr: string, output?: string) => { output: string; stderr: string; exitCode: number },
   ): { output: string; stderr: string; exitCode: number } {
-    const host = this.loginHost();
+    const host = this.loginProgramHost();
     const session = host.begin(request.user, request.remoteHost);
     const settled = session.account();
     const notices = session.takeLoginMessages().join('');
