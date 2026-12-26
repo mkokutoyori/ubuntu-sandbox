@@ -479,6 +479,9 @@ export abstract class BaseParser {
 
     if (this.checkKeyword('TABLE') && this.peekNext()?.type === TokenType.LPAREN) return this.parseTableFunction(pos);
 
+    const dialectReference = this.parseDialectTableReference(pos);
+    if (dialectReference !== null) return dialectReference;
+
     if (this.current().value.toUpperCase() === 'JSON_TABLE' && this.peekNext()?.type === TokenType.LPAREN) return this.parseJsonTable(pos);
 
     if (this.matchKeyword('TABLE')) this.expect(TokenType.LPAREN);
@@ -600,6 +603,8 @@ export abstract class BaseParser {
     this.expect(TokenType.RPAREN);
     return { type: 'TableFunctionRef', position: pos, name, args, argNames, alias: this.parseOptionalAlias() };
   }
+
+  protected parseDialectTableReference(_pos: import('../lexer/Token').SourcePosition): TableReference | null { return null; }
 
   private parseJsonTable(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').JsonTableRef {
     this.advance();
@@ -3347,6 +3352,8 @@ export abstract class BaseParser {
     }
     return left;
   }
+
+  protected expectsCondition(): boolean { return this.conditionExpected; }
 
   protected parseNot(): Expression {
     if (this.matchKeyword('NOT')) {

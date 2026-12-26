@@ -48,7 +48,7 @@ describe('what a view constraint leaves alone', () => {
 
   it('a generated name skips the ones a restored database already holds', () => {
     const storage = new OracleStorage();
-    storage.createTable({ schema: 'SYSTEM', name: 'RESTORED', columns: [], constraints: [{ name: 'SYS_C010000', type: 'PRIMARY_KEY', columns: [] }] });
+    storage.createTable({ schema: 'SYSTEM', name: 'RESTORED', columns: [], rowCount: 0, constraints: [{ name: 'SYS_C010000', type: 'PRIMARY_KEY', columns: [] }] });
     let next = 0;
     expect(generatedConstraintName(storage, () => next++)).toBe('SYS_C010001');
   });

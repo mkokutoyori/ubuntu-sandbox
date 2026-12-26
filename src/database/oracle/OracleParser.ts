@@ -11,7 +11,8 @@
 
 import { PLSQL_ROUTINES_OF_STANDARD, SQL_ONLY_FUNCTIONS, STANDARD_FUNCTIONS } from './plsql/standardFunctions';
 import { TokenType } from '../engine/lexer/Token';
-import { BaseParser, INVALID_TABLE_OPTION, MISSING_DIRECTORY_NAME, MISSING_OBJECT_NAME, MISSING_SYNONYM_NAME, MISSING_TABLE_NAME, MISSING_TABLESPACE_NAME, MISSING_TRIGGER_NAME } from '../engine/parser/BaseParser';
+import { INVALID_TABLE_OPTION, MISSING_DIRECTORY_NAME, MISSING_OBJECT_NAME, MISSING_SYNONYM_NAME, MISSING_TABLE_NAME, MISSING_TABLESPACE_NAME, MISSING_TRIGGER_NAME } from '../engine/parser/BaseParser';
+import { XmlCallParser } from './xml/XmlCallParser';
 import { ParserError } from '../engine/parser/ParserError';
 import { ORACLE_ERRORS } from './OracleConfig';
 import { isSystemPrivilege } from './security/systemPrivileges';
@@ -63,7 +64,7 @@ const TABLESPACE_CLAUSE_WORDS: ReadonlySet<string> = new Set([
 
 const DATAFILE_CLAUSES: ReadonlySet<string> = new Set(['ONLINE', 'OFFLINE', 'RESIZE', 'AUTOEXTEND', 'END', 'DROP', 'ENABLE', 'REMOVE', 'SUSPEND', 'ENCRYPT', 'DECRYPT']);
 
-export class OracleParser extends BaseParser {
+export class OracleParser extends XmlCallParser {
 
   private parseViewConstraintChange(): ViewConstraintChange | null {
     if (this.matchKeyword('ADD')) {

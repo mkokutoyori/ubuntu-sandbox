@@ -14,6 +14,10 @@ import type { OracleNetTraffic } from '@/network/oracle-net/wire/OracleNetCall';
 import { transactionXid, undoSegmentName } from './storage/UndoSegments';
 import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
 import { parametersOfRoutines, triggerColumnUsage } from './triggers/TriggerColumnUsage';
+import { displayedXml, KEPT_AS_WRITTEN, passedValues, queriedValues, serializedValues, stringValueOf, valuesWithin, valueText, xmlAggregate, xmlCall, XML_CALLS, xmlDocument, xmlScalarText, type XmlEntry } from './xml/XmlFunctions';
+import { backtraceLine } from './plsql/PlsqlException';
+import { convertedXml, rowSetXml } from './xml/XmlGeneration';
+import { xmlOperandViolation } from './xml/XmlOperands';
 import { checkFunctionArity } from './functions/functionArity';
 import { DictionaryText } from './expressions/DictionaryText';
 import { everyNode, impureOffset, IndexedKeys, lastOperandOffset, comparedOffset, sameWhateverTheOrder } from './indexes/IndexedExpression';
@@ -525,6 +529,10 @@ interface ViewRestriction {
 }
 
 const compoundRunKey = (trigger: TriggerMeta, event: string): string => `${trigger.schema}.${trigger.name}:${event}`;
+
+type ComputedTableRef = import('../engine/parser/ASTNode').JsonTableRef | import('../engine/parser/ASTNode').XmlTableRef;
+const isComputedTable = (ref: { type: string }): ref is ComputedTableRef => ref.type === 'JsonTableRef' || ref.type === 'XmlTableRef';
+const XML_GENERATORS: ReadonlySet<string> = new Set(['GETXML', 'GETXMLTYPE', 'CONVERT']);
 
 export class OracleExecutor extends BaseExecutor {
   declare protected catalog: OracleCatalog;
@@ -3516,6 +3524,9 @@ export class OracleExecutor extends BaseExecutor {
     const columns = fromResult.columns;
     this.rejectNonNumericOperands(stmt, [stmt.columns.map(item => item.expr), stmt.where, stmt.groupBy, stmt.having, stmt.orderBy], columns);
 
+    const violation = xmlOperandViolation(stmt, columns, expression => this.typeOfExpression(expression, columns));
+    if (violation !== null) throw this.positionedFailure(violation.offset, violation.message);
+
     let indexed = false;
     if (stmt.where && stmt.from!.length === 1 && (!stmt.joins || stmt.joins.length === 0)) {
       const narrowed = this.tryIndexAccessPath(stmt.from![0], stmt.where, rows);
@@ -3758,8 +3769,8 @@ export class OracleExecutor extends BaseExecutor {
         table: stmt.from![i],
       };
       const reference = stmt.from![i];
-      if (reference.type === 'JsonTableRef') {
-        const applied = this.applyJsonTable(rows, columns, reference, crossJoin as unknown as import('../engine/parser/ASTNode').JoinClause);
+      if (isComputedTable(reference)) {
+        const applied = this.applyComputedTable(rows, columns, reference, crossJoin as unknown as import('../engine/parser/ASTNode').JoinClause);
         rows = applied.rows;
         columns = applied.columns;
         continue;
@@ -3779,8 +3790,8 @@ export class OracleExecutor extends BaseExecutor {
     // Process JOINs
     if (stmt.joins) {
       for (const join of stmt.joins) {
-        if (join.table.type === 'JsonTableRef') {
-          const applied = this.applyJsonTable(rows, columns, join.table, join);
+        if (isComputedTable(join.table)) {
+          const applied = this.applyComputedTable(rows, columns, join.table, join);
           rows = applied.rows;
           columns = applied.columns;
           continue;
@@ -4157,7 +4168,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private loadTableReference(ref: import('../engine/parser/ASTNode').TableReference): { rows: StorageRow[]; columns: StorageColMeta[] } {
-    if (ref.type === 'JsonTableRef') return this.jsonTableFor(ref, [], []);
+    if (isComputedTable(ref)) return this.computedTableFor(ref, [], []);
     if (ref.type === 'TableFunctionRef') return this.tableFunctionFor(ref);
     if (ref.type === 'TableRef') {
       const loaded = this.loadTable(ref);
@@ -4320,19 +4331,49 @@ export class OracleExecutor extends BaseExecutor {
     return { rows: this.jsonTableRowsOf(ref.columns, jsonPathMatches(parsed, ref.path)) as StorageRow[], columns };
   }
 
-  private applyJsonTable(
-    leftRows: StorageRow[], leftColumns: StorageColMeta[], ref: import('../engine/parser/ASTNode').JsonTableRef,
+  private computedTableFor(ref: ComputedTableRef, outerRow: StorageRow, outerColumns: StorageColMeta[]): { rows: StorageRow[]; columns: StorageColMeta[] } {
+    return ref.type === 'JsonTableRef' ? this.jsonTableFor(ref, outerRow, outerColumns) : this.xmlTableFor(ref, outerRow, outerColumns);
+  }
+
+  private xmlTableColumns(ref: import('../engine/parser/ASTNode').XmlTableRef): StorageColMeta[] {
+    const alias = ref.alias?.toUpperCase();
+    const declared = ref.columns ?? [{ name: 'COLUMN_VALUE', type: null, path: undefined }];
+    return declared.map(({ name, type, path }, index) => ({
+      name, dataType: type !== null ? parseOracleType(type.name, type.precision, type.scale) : parseOracleType(path === null ? 'NUMBER' : 'XMLTYPE'), ordinalPosition: index,
+      _qualifiedNames: alias === undefined ? [name] : [name, `${alias}.${name}`],
+    } as unknown as StorageColMeta));
+  }
+
+  private xmlTableFor(ref: import('../engine/parser/ASTNode').XmlTableRef, outerRow: StorageRow, outerColumns: StorageColMeta[]): { rows: StorageRow[]; columns: StorageColMeta[] } {
+    const columns = this.xmlTableColumns(ref);
+    const values = ref.passed.map(({ expr }) => this.evaluateExpression(expr, outerRow, outerColumns));
+    const types = ref.passed.map(({ expr }) => this.typeOfExpression(expr, outerColumns));
+    if (values.length > 0 && values[0] === null) return { rows: [], columns };
+    const items = queriedValues(ref.query, passedValues(ref.passed.map(({ name }) => name), values, types, ref.namespaces));
+    const rows = items.map((item, index): StorageRow => (ref.columns === null ? [serializedValues([item])] : ref.columns.map((column): CellValue => {
+      if (column.path === null) return index + 1;
+      const found = valuesWithin(item, column.path, ref.namespaces ?? {});
+      if (found.length === 0) return column.defaultValue === null ? null : this.evaluateExpression(column.defaultValue, outerRow, outerColumns);
+      if (column.type!.name.toUpperCase() === 'XMLTYPE') return serializedValues(found);
+      if (found.length > 1) throw oracleFailureAt(ref.position.offset, ORACLE_ERRORS.ORA_19279);
+      return this.xmlScalar(valueText(found[0]), column.type!, outerColumns);
+    })));
+    return { rows, columns };
+  }
+
+  private applyComputedTable(
+    leftRows: StorageRow[], leftColumns: StorageColMeta[], ref: ComputedTableRef,
     join: import('../engine/parser/ASTNode').JoinClause,
   ): { rows: StorageRow[]; columns: StorageColMeta[] } {
     let columns = leftColumns;
     const rows: StorageRow[] = [];
     for (const row of leftRows) {
-      const right = this.jsonTableFor(ref, row, leftColumns);
+      const right = this.computedTableFor(ref, row, leftColumns);
       const joined = this.performJoin([row], leftColumns, right.rows, right.columns, join);
       columns = joined.columns;
       rows.push(...joined.rows);
     }
-    if (leftRows.length === 0) columns = [...leftColumns, ...this.jsonTableColumns(ref)];
+    if (leftRows.length === 0) columns = [...leftColumns, ...(ref.type === 'JsonTableRef' ? this.jsonTableColumns(ref) : this.xmlTableColumns(ref))];
     return { rows, columns };
   }
 
@@ -5369,7 +5410,8 @@ export class OracleExecutor extends BaseExecutor {
         if (candidate.type === 'FunctionCall' && candidate.over === undefined) {
           const name = candidate.name.toUpperCase();
           if (name === 'GROUPING' || name === 'GROUPING_ID' || isAggregateFunction(name) || isHypotheticalAggregate(candidate)) {
-            return settledLiteral(this.evaluateExpressionGrouped(candidate, groupRows, columns), candidate.position);
+            const settled = settledLiteral(this.evaluateExpressionGrouped(candidate, groupRows, columns), candidate.position);
+            return name === 'XMLAGG' || name === 'SYS_XMLAGG' ? { ...settled, aggregatedXml: true } : settled;
           }
         }
       }
@@ -5447,6 +5489,7 @@ export class OracleExecutor extends BaseExecutor {
 
     if (HYPOTHETICAL_AGGREGATES.has(name) && expr.withinGroup !== undefined) return this.hypotheticalRank(name, expr, groupRows, columns);
     if (STATISTICAL_AGGREGATES.has(name)) return this.evaluateStatisticalAggregate(name, expr, groupRows, columns);
+    if (name === 'XMLAGG' || name === 'SYS_XMLAGG') return xmlAggregate(name, this.orderedByWithinGroup(expr, groupRows, columns).map(row => this.evaluateExpression(expr.args[0], row, columns)), this.typeOfExpression(expr.args[0], columns));
     if (name === 'JSON_ARRAYAGG' || name === 'JSON_OBJECTAGG') return this.evaluateJsonAggregate(name, expr, groupRows, columns);
 
     // Collect non-null values
@@ -5803,6 +5846,7 @@ export class OracleExecutor extends BaseExecutor {
     });
 
     const op = stmt.setOp!.op;
+    if (op !== 'UNION_ALL' && leftResult.columns.some(column => column.dataType.baseType === 'XMLTYPE')) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_22950);
     const setColumns = leftResult.columns.map((column, index) => ({
       ...column,
       dataType: isNullLiteralItem(stmt, index) ? rightResult.columns[index].dataType
@@ -6073,7 +6117,7 @@ export class OracleExecutor extends BaseExecutor {
       sourceRows = loaded.rows;
       sourceCols = loaded.columns;
       if (sourceCols.some(column => (column as RedactableColumn)._redaction !== undefined)) this.refuse(ORACLE_ERRORS.ORA_28081);
-    } else if (stmt.source.type === 'JsonTableRef' || stmt.source.type === 'TableFunctionRef') {
+    } else if (isComputedTable(stmt.source) || stmt.source.type === 'TableFunctionRef') {
       const loaded = this.loadTableReference(stmt.source);
       sourceRows = loaded.rows;
       sourceCols = loaded.columns;
@@ -6309,7 +6353,7 @@ export class OracleExecutor extends BaseExecutor {
   private rejectLobKey(columns: readonly { name: string; dataType: { name?: string } }[], keyColumns: readonly string[], from: number): void {
     for (const name of keyColumns) {
       const column = columns.find(candidate => candidate.name.toUpperCase() === name.toUpperCase());
-      if (this.lobTypeName(column) !== null) throw this.positionedFailure(this.offsetOfWord(name, from) ?? 0, ORACLE_ERRORS.ORA_02329);
+      if (this.lobTypeName(column) !== null) throw this.positionedFailure(this.offsetOfWord(name, from) ?? 0, ORACLE_ERRORS.ORA_02329, 'LOB');
     }
   }
 
@@ -6585,7 +6629,7 @@ export class OracleExecutor extends BaseExecutor {
       if (node === null || typeof node !== 'object') return;
       if (Array.isArray(node)) { node.forEach(visit); return; }
       const candidate = node as { type?: string; alias?: string; name?: unknown; table?: unknown; schema?: string; joinType?: string; on?: unknown; using?: unknown; natural?: boolean; ctes?: unknown };
-      if (candidate.type === 'TableRef' || candidate.type === 'SubqueryTableRef' || candidate.type === 'JsonTableRef' || candidate.type === 'TableFunctionRef') {
+      if (candidate.type === 'TableRef' || candidate.type === 'SubqueryTableRef' || candidate.type === 'JsonTableRef' || candidate.type === 'XmlTableRef' || candidate.type === 'TableFunctionRef') {
         if (typeof candidate.alias === 'string') defined.add(candidate.alias.toUpperCase());
         if (typeof candidate.name === 'string') defined.add(candidate.name.toUpperCase());
         if (Array.isArray(candidate.name)) defined.add(String(candidate.name[candidate.name.length - 1]).toUpperCase());
@@ -6703,7 +6747,7 @@ export class OracleExecutor extends BaseExecutor {
               }
               this.fireRowTriggers(targetSchema, targetName, targetMeta, 'UPDATE', 'BEFORE', previousRow, newRow, updatedColumns);
               requireVisible(newRow);
-              this.constraints.validateDataTypes(targetSchema, targetName, targetMeta, newRow);
+              this.validateStoredRow(targetSchema, targetName, targetMeta, newRow);
               this.constraints.validateConstraints(targetSchema, targetName, targetMeta, newRow, previousRow, this.deferredConstraintPredicate, references);
               this.constraints.validateUniqueIndexes(targetSchema, targetName, targetMeta, newRow, previousRow);
               this.storage.updateRows(targetSchema, targetName,
@@ -6747,7 +6791,7 @@ export class OracleExecutor extends BaseExecutor {
           this.applyColumnDefaults(targetMeta, newRow, providedColumns);
           this.fireRowTriggers(targetSchema, targetName, targetMeta, 'INSERT', 'BEFORE', null, newRow, updatedColumns);
           requireVisible(newRow);
-          this.constraints.validateDataTypes(targetSchema, targetName, targetMeta, newRow);
+          this.validateStoredRow(targetSchema, targetName, targetMeta, newRow);
           this.constraints.validateConstraints(targetSchema, targetName, targetMeta, newRow, undefined, this.deferredConstraintPredicate, references);
           this.constraints.validateUniqueIndexes(targetSchema, targetName, targetMeta, newRow);
           this.insertRowChecked(targetSchema, targetName, targetMeta, newRow);
@@ -7507,7 +7551,7 @@ export class OracleExecutor extends BaseExecutor {
   private storeInsertedRow(schema: string, tableName: string, tableMeta: TableMeta, row: StorageRow, targetPartition: ((row: StorageRow) => boolean) | null, requireWritable: (row: StorageRow) => void, references?: PendingReferences): void {
     this.fireRowTriggers(schema, tableName, tableMeta, 'INSERT', 'BEFORE', null, row);
     requireWritable(row);
-    this.constraints.validateDataTypes(schema, tableName, tableMeta, row);
+    this.validateStoredRow(schema, tableName, tableMeta, row);
     const direct = this.loadsDirectly(schema, tableName);
     this.constraints.validateConstraints(schema, tableName, tableMeta, row, undefined, direct ? () => true : this.deferredConstraintPredicate, references);
     if (!direct) this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, row);
@@ -7585,7 +7629,68 @@ export class OracleExecutor extends BaseExecutor {
     });
   }
 
+  private validateStoredRow(schema: string, tableName: string, tableMeta: TableMeta, row: StorageRow): void {
+    tableMeta.columns.forEach((column, index) => {
+      if (column.dataType.baseType === 'XMLTYPE' && row[index] !== null) row[index] = xmlDocument(String(row[index]), 'TEXT');
+    });
+    this.constraints.validateDataTypes(schema, tableName, tableMeta, row);
+  }
+
+  private xmlEntry: XmlEntry = 'CONSTRUCTOR';
+
+  private assignedXml(expr: Expression, row: StorageRow, columns: StorageColMeta[]): CellValue {
+    this.xmlEntry = 'ASSIGNED_CONSTRUCTOR';
+    try {
+      const value = this.evaluateExpression(expr, row, columns);
+      if (typeof value === 'number') throw this.positionedFailure(expr.position.offset, ORACLE_ERRORS.ORA_00932_EXPRESSION, 'ANYDATA', 'NUMBER');
+      return value === null ? null : xmlDocument(String(value), 'TEXT');
+    } finally {
+      this.xmlEntry = 'CONSTRUCTOR';
+    }
+  }
+
+  private evaluateXmlCall(expr: FunctionCallExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {
+    const args = expr.args.map(argument => this.evaluateExpression(argument, row, columns));
+    const types = expr.args.map(argument => this.typeOfExpression(argument, columns));
+    if (expr.name !== 'XMLCAST') return xmlCall(expr, args, types, this.xmlEntry);
+    if (args[0] === null) return null;
+    const text = types[0].baseType === 'XMLTYPE' ? stringValueOf(String(args[0])) : xmlScalarText(args[0], types[0]);
+    return this.xmlScalar(text, expr.xml!.targetType!, columns);
+  }
+
+  private xmlScalar(text: string, type: import('../engine/parser/ASTNode').TypeSpec, columns: StorageColMeta[]): CellValue {
+    if (text === '') return null;
+    const name = type.name.toUpperCase();
+    if (/CHAR/.test(name)) return type.precision === undefined ? text : text.slice(0, type.precision);
+    if (name === 'DATE') return parseDateText(text.trim().slice(0, 10), tokenizeDateInputFormat('YYYY-MM-DD'));
+    const position = { offset: 0, line: 1, column: 1 };
+    try {
+      return this.castOperand(text.trim(), { type: 'Literal', position, dataType: 'string', value: text.trim() }, type, columns);
+    } catch (error) {
+      if (!(error instanceof OracleError)) throw error;
+      throw this.positionedFailure(0, error.message);
+    }
+  }
+
+  private generatedXml(name: string, args: readonly CellValue[]): CellValue {
+    if (name === 'CONVERT') return convertedXml(args[0], args[1]);
+    try {
+      const result = this.runRecursive(() => this.executeSelect(new OracleParser().parse(new OracleLexer().tokenize(String(args[0]))) as SelectStatement));
+      const rows = result.rows.map(row => row.map((value, index) => {
+        if (value === null) return null;
+        const type = result.columns[index].dataType;
+        return type.baseType === 'DATE' ? this.implicitDateText(value as Date | string) : xmlScalarText(value, type);
+      }));
+      return rowSetXml(result.columns.map(column => writtenName(column.name)), rows, name === 'GETXML' ? 'TEXT' : 'XMLTYPE');
+    } catch (error) {
+      if (!(error instanceof OracleError)) throw error;
+      const frames = [backtraceLine('SYS.DBMS_XMLGEN', 176), backtraceLine('SYS.DBMS_XMLGEN', 7), backtraceLine('SYS.DBMS_XMLGEN', 164), backtraceLine(null, 1)];
+      throw oracleFailure([ORACLE_ERRORS.ORA_19202, error.message, ...frames].join('\n'));
+    }
+  }
+
   private assignedValue(column: StorageColMeta, expr: Expression, row: StorageRow, columns: StorageColMeta[]): CellValue {
+    if (column.dataType.baseType === 'XMLTYPE') return this.assignedXml(expr, row, columns);
     const value = this.evaluateExpression(expr, row, columns);
     if (value !== null && isInterval(column.dataType)) return intervalForColumn(column.dataType, value, expr.position.offset);
     if (isCharacterType(column.dataType) && (value instanceof Date || isFullCellText(value))) {
@@ -7825,7 +7930,7 @@ export class OracleExecutor extends BaseExecutor {
       // Pass the pre-update row so uniqueness checks can exclude it
       // from the existing-row set (otherwise an UPDATE that leaves
       // the PK column unchanged would self-conflict).
-      this.constraints.validateDataTypes(schema, tableName, tableMeta, newRow);
+      this.validateStoredRow(schema, tableName, tableMeta, newRow);
       try {
         this.constraints.validateConstraints(schema, tableName, tableMeta, newRow, row, this.deferredConstraintPredicate, references);
       } catch (failure) {
@@ -8383,8 +8488,8 @@ export class OracleExecutor extends BaseExecutor {
       const typeName = col.dataType.name.toUpperCase();
       this.assertTypeSpecInRange(col.dataType);
       this.validateColumnDefinition(col, typeName);
-      if (/^(?:CLOB|NCLOB|BLOB)$/.test(typeName) && col.constraints.some(constraint => constraint.constraintType === 'PRIMARY_KEY' || constraint.constraintType === 'UNIQUE')) {
-        throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_02329);
+      if (/^(?:CLOB|NCLOB|BLOB|XMLTYPE)$/.test(typeName) && col.constraints.some(constraint => constraint.constraintType === 'PRIMARY_KEY' || constraint.constraintType === 'UNIQUE')) {
+        throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_02329, typeName === 'XMLTYPE' ? 'Opaque Type' : 'LOB');
       }
     }
     for (const col of stmt.columns) {
@@ -9790,8 +9895,10 @@ export class OracleExecutor extends BaseExecutor {
     }
     const listStart = Math.max(0, this._lastSqlText.search(/\bon\s+[\w$#".]+\s*\(/i));
     for (const c of stmt.columns) {
-      if (!c.expression && this.lobTypeName(meta.columns.find(column => column.name.toUpperCase() === c.name.toUpperCase())) !== null) {
-        throw this.positionedFailure(this.offsetOfWord(c.name, this._lastSqlText.indexOf('(', listStart)) ?? 0, ORACLE_ERRORS.ORA_02327);
+      const keyColumn = meta.columns.find(column => column.name.toUpperCase() === c.name.toUpperCase());
+      const isXmlKey = keyColumn?.dataType.baseType === 'XMLTYPE';
+      if (!c.expression && (isXmlKey || this.lobTypeName(keyColumn) !== null)) {
+        throw this.positionedFailure(this.offsetOfWord(c.name, this._lastSqlText.indexOf('(', listStart)) ?? 0, ORACLE_ERRORS.ORA_02327, isXmlKey ? 'ADT' : 'LOB');
       }
     }
     for (const c of stmt.columns) {
@@ -10514,7 +10621,7 @@ export class OracleExecutor extends BaseExecutor {
     const triggers = this.triggersFor(schema, tableName, event, timing, true, updatedColumns);
     if (timing === 'BEFORE' && newRow !== null && triggers.length > 0) {
       this.coerceTemporalColumns(tableMeta, newRow);
-      this.constraints.validateDataTypes(schema, tableName, tableMeta, newRow);
+      this.validateStoredRow(schema, tableName, tableMeta, newRow);
     }
     const settled = timing === 'INSTEAD OF' || (event === 'INSERT' && timing === 'BEFORE' && this.mutatingTables.changesOneRow);
     for (const trigger of triggers) {
@@ -11380,6 +11487,10 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private projectExpression(expr: Expression, row: StorageRow, columns: StorageColMeta[]): CellValue {
+    if (expr.type === 'FunctionCall' && KEPT_AS_WRITTEN.has(expr.name)) {
+      const text = this.evaluateExpression(expr, row, columns);
+      return text === null ? null : displayedXml(String(text));
+    }
     if (this.rejectableProjections?.has(expr) !== true) return this.isPredicateExpression(expr) ? this.evaluateCondition3VL(expr, row, columns) : this.evaluateExpression(expr, row, columns);
     try {
       return this.evaluateExpression(expr, row, columns);
@@ -11721,6 +11832,8 @@ export class OracleExecutor extends BaseExecutor {
 
   private evaluateFunction(expr: FunctionCallExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {
     const name = expr.name.toUpperCase();
+    if (XML_CALLS.has(name) && (expr.schema === undefined || expr.schema.toUpperCase() === 'SYS')) return this.evaluateXmlCall(expr, row, columns);
+    if (expr.schema?.toUpperCase() === 'DBMS_XMLGEN' && XML_GENERATORS.has(name)) return this.generatedXml(name, expr.args.map(argument => this.evaluateExpression(argument, row, columns)));
     if (name === 'COALESCE') this.assertCompatibleBranches(expr, expr.args, columns);
     if (name === 'TO_CHAR' && expr.args.length === 1 && this.typeOfExpression(expr.args[0], columns).baseType === 'RAW') {
       throw this.positionedFailure(expr.args[0].position.offset, ORACLE_ERRORS.ORA_00932_EXPRESSION, 'NUMBER', 'BINARY');

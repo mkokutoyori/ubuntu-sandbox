@@ -418,6 +418,9 @@ function sessionUserOf(asSysdba: boolean, administrativeRole: AdministrativeRole
 
 const STORED_CODE = /^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:NON)?EDITIONABLE\s+)?(?:PROCEDURE|FUNCTION|PACKAGE|TYPE|TRIGGER)\b/i;
 
+const FETCH_FAILURES: readonly number[] = [1436, 31600, 31603, 31608];
+const XML_FETCH_FAILURES: readonly number[] = [19032, 19041, 19042, 19202, 19207, 31011];
+
 export class SQLPlusSession {
   private db: OracleDatabase;
   private executor: OracleExecutor | null = null;
@@ -2343,7 +2346,7 @@ export class SQLPlusSession {
   }
 
   private renderSqlError(sql: string, err: unknown): string[] {
-    if (err instanceof Error && [1436, 31600, 31603, 31608].includes(oracleErrorCode(err.message))) return ['ERROR:', this.wrapErrorMessage(err.message.startsWith('ORA-') ? err.message : `ORA-01436: ${err.message}`), ...(this.settings.feedback ? ['', this.clientText('no rows selected')] : [])];
+    if (err instanceof Error && (FETCH_FAILURES.includes(oracleErrorCode(err.message)) || (/^\s*select\b/i.test(sql) && XML_FETCH_FAILURES.includes(oracleErrorCode(err.message))))) return ['ERROR:', this.wrapErrorMessage(err.message.startsWith('ORA-') ? err.message : `ORA-01436: ${err.message}`), ...(this.settings.feedback ? ['', this.clientText('no rows selected')] : [])];
     const written = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : null;
     const srcLines = (written ?? sql.replace(/;\s*$/, '')).split('\n');
     const statement = srcLines.join('\n');

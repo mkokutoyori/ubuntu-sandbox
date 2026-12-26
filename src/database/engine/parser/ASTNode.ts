@@ -8,6 +8,7 @@
  */
 
 import type { SourcePosition } from '../lexer/Token';
+import type { XPathExpression } from '../../oracle/xml/XPathSyntax';
 
 // ── Base ────────────────────────────────────────────────────────────
 
@@ -24,6 +25,7 @@ export interface LiteralExpr extends ASTNode {
   value: string | number | null | boolean | Date;
   binaryFloating?: 'BINARY_DOUBLE' | 'BINARY_FLOAT';
   emptyString?: boolean;
+  aggregatedXml?: boolean;
   written?: string;
   intervalPrecision?: { readonly leading: number; readonly fraction: number };
 }
@@ -127,6 +129,32 @@ export interface FunctionCallExpr extends ASTNode {
   fromLast?: boolean;
   conversionDefault?: Expression;
   listaggOverflow?: { truncate: boolean; indicator: string; withCount: boolean };
+  xml?: XmlCallDetail;
+}
+
+export interface XmlCallDetail {
+  form?: 'DOCUMENT' | 'CONTENT';
+  attributes?: readonly string[];
+  names?: ReadonlyArray<string | null>;
+  targetType?: TypeSpec;
+  indent?: number;
+  encoding?: string;
+  version?: string;
+  standalone?: string;
+  query?: XPathExpression;
+}
+
+export interface XmlPassedValue { expr: Expression; name: string | null }
+
+export interface XmlTableColumn { name: string; type: TypeSpec | null; path: XPathExpression | null; defaultValue: Expression | null }
+
+export interface XmlTableRef extends ASTNode {
+  type: 'XmlTableRef';
+  query: XPathExpression;
+  passed: XmlPassedValue[];
+  namespaces?: Readonly<Record<string, string>>;
+  columns: XmlTableColumn[] | null;
+  alias?: string;
 }
 
 export interface CaseExpr extends ASTNode {
@@ -296,7 +324,7 @@ export interface TableFunctionRef extends ASTNode {
   alias?: string;
 }
 
-export type TableReference = TableRef | SubqueryTableRef | JsonTableRef | TableFunctionRef;
+export type TableReference = TableRef | SubqueryTableRef | JsonTableRef | XmlTableRef | TableFunctionRef;
 
 // ── WITH clause (CTE) ──────────────────────────────────────────────
 

@@ -1,3 +1,4 @@
+import { XML_METHODS, xmlMethod } from '../xml/XmlFunctions';
 import { isPlaceholderVariable } from './placeholders';
 import { timingPointOf, type CompoundTriggerBody, type TimingPoint, type TimingSection } from '../triggers/CompoundTrigger';
 import { tokenizePlsql, PlsqlToken, PlsqlLexParseError } from './PlsqlLexer';
@@ -1134,8 +1135,10 @@ export class PlsqlParser {
           const args: CallArg[] = [];
           this.parseCallArgs(args);
           this.eatOp(')');
+          const receiver: Expr = e;
           const base = e.kind === 'ident' ? e.name : exprToName(e);
-          e = { kind: 'call', name: base + '.' + nm, args, at: startOf(e) };
+          if (receiver.kind === 'call' && XML_METHODS.has(nm)) e = { kind: 'call', name: xmlMethod(nm), args: [{ name: null, value: receiver }, ...args], at: startOf(receiver) };
+          else e = { kind: 'call', name: base + '.' + nm, args, at: startOf(e) };
         } else {
           e = { kind: 'member', object: e, name: nm, at: component.pos };
         }
