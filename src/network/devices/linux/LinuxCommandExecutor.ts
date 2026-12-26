@@ -10,7 +10,7 @@ import { sessionScopeOf } from './logind/SessionScope';
 import { SystemBus } from './systemd/SystemBus';
 import { UnitProcesses, type LoadedProgram, type ProcessAccount, type ProcessContext, type ProcessLaunch, type UnitProcessMachine } from './systemd/UnitProcesses';
 import type { UnitTimers } from './systemd/ServiceRuns';
-import { finishedProgram, loneCommand, type NetworkAnswer } from './process/SteppedProcess';
+import { finishedProgram, loneCommand, typedShell, type NetworkAnswer } from './process/SteppedProcess';
 import { ShellSignals } from '@/bash/runtime/ShellSignals';
 import type { NetUtilityRun } from '@/terminal/commands/ListenerControlUtility';
 import { aclAccountNames, type AclCommandHost } from './acl/AclHost';
@@ -1088,6 +1088,7 @@ const PRIORITY_INFO = 6;
 const MOST_STEPS_AWAITED = 10_000;
 const LOCAL_PROGRAMS = '/usr/local/bin';
 const UNIT_SEARCH_DIRECTORIES: readonly string[] = ['/usr/local/sbin', '/usr/local/bin', '/usr/sbin', '/usr/bin', '/sbin', '/bin'];
+const SHELL_OPENING_PROGRAMS: ReadonlySet<string> = new Set(['su', 'runuser', 'systemd-run']);
 const SHELL_INTERPRETERS: ReadonlySet<string> = new Set(['bash', 'sh', 'dash']);
 const PAGE_SIZE_BYTES = 4096;
 
@@ -5055,7 +5056,7 @@ export class LinuxCommandExecutor {
 
   private leavesTheSessionAtOnce({ forks, waits }: SetsidRequest): boolean {
     const adopted = this.processOfNextTool === this.currentBashPid() ? this.linuxProcess(this.currentBashPid()) : undefined;
-    const leadsItsGroup = adopted === undefined ? this.currentBashPid() === this.shellPid && this.monitorMode() : adopted.pgid === adopted.pid;
+    const leadsItsGroup = adopted === undefined ? this.currentBashPid() === this.typedShellPid() && this.monitorMode() : adopted.pgid === adopted.pid;
     return (forks || leadsItsGroup) && !waits;
   }
 
@@ -5395,7 +5396,7 @@ export class LinuxCommandExecutor {
       cwd: this.cwd,
       environ: { ...inheritedEnvironment, ...assigned },
     });
-    if (!nohup && this.monitorMode(inheritedEnvironment) && this.currentBashPid() === this.shellPid) proc.pgid = proc.pid;
+    if (!nohup && this.monitorMode(inheritedEnvironment) && this.currentBashPid() === this.typedShellPid()) proc.pgid = proc.pid;
     if (sessionTerminal !== null && proc instanceof LinuxProcess) enterNewSession(proc, sessionTerminal);
     this.holdDescriptorsOfBackgroundJob(proc.pid, cmdLine);
     this.descriptionsHeldBy.set(proc.pid, this.shellMemory.openDescriptions());
@@ -6040,7 +6041,7 @@ export class LinuxCommandExecutor {
     };
   }
 
-  private loadUnitProgram({ path, argv, input }: ProcessLaunch, pid: number, adopt: (memory: ShellMemory) => void): LoadedProgram {
+  private loadUnitProgram({ path, argv, input, typedAt }: ProcessLaunch, pid: number, adopt: (memory: ShellMemory) => void): LoadedProgram {
     const content = this.vfs.readFile(path) ?? '';
     const shipped = shippedCommandAt(path, content);
     const ppid = this.processMgr.get(pid)?.ppid ?? 1;
@@ -6055,6 +6056,7 @@ export class LinuxCommandExecutor {
         return { steps: finishedProgram({ output: '', stderr: `${name}: ${message.replace(/Lexer error|Parse error/, 'syntax error')}\n`, exitCode: 2 }), interpreter: null };
       }
     };
+    if (typedAt !== undefined) return { steps: typedShell(typedAt), interpreter: null };
     if (shipped !== null && SHELL_INTERPRETERS.has(shipped)) {
       const launch = this.shellLaunch(shipped, [...argv.slice(1)], undefined);
       if (launch.kind === 'exit') return { steps: finishedProgram(launch.result), interpreter: null };
@@ -6611,7 +6613,7 @@ export class LinuxCommandExecutor {
   }
 
   private promptFollows(): boolean {
-    return this.waitScopes.length === 0 && !this.childShellRunning && this.currentBashPid() === this.shellPid;
+    return this.waitScopes.length === 0 && !this.childShellRunning && this.currentBashPid() === this.typedShellPid();
   }
 
   private waitIsInterrupted(completesAt: number): boolean {
@@ -7337,6 +7339,27 @@ export class LinuxCommandExecutor {
     return () => { this.unitClients.delete(unit); };
   }
 
+  typesAtTerminal(command: readonly string[], input: string | undefined): boolean {
+    return input === undefined && this.interactiveTerminal && !this.childShellRunning && SHELL_INTERPRETERS.has(basenameOf(command[0] ?? '')) && command.slice(1).every((option) => /^-[il]+$|^--login$/.test(option));
+  }
+
+  enterUnitShell(id: string, left: (exitCode: number) => void, over: () => void): string {
+    const pid = this.serviceMgr.status(id)?.mainPid;
+    const process = pid === undefined ? undefined : this.processMgr.get(pid);
+    if (pid === undefined || process === undefined) return '';
+    const account = this.userMgr.getUserByUid(process.uid);
+    const startup = this.enterUserShell({ username: process.user, uid: process.uid, gid: process.gid, home: account?.home ?? '/' }, {
+      loginShell: false, shell: process.exe, interactive: true, shellPid: pid, environment: process.environ, pamEnvironment: [], umask: 0o022, limits: this.shellRlimits(),
+      close: (exitCode = 0) => {
+        left(exitCode);
+        this.unitProcesses?.interrupt(pid);
+        over();
+      },
+    });
+    this.cwd = process.cwd;
+    return startup.replace(/\n+$/, '');
+  }
+
   startUnitJob(id: string, patient: boolean): Eventual<OperationResult> {
     return patient ? this.serviceMgr.patiently('start', id) : this.awaitingUnitJobs(() => this.serviceMgr.start(id));
   }
@@ -7626,16 +7649,29 @@ export class LinuxCommandExecutor {
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
     };
+    const framesBefore = this.suStack.length;
     this.userMgr.currentUser = user.username;
     this.userMgr.currentUid = user.uid;
     this.userMgr.currentGid = user.gid;
     try {
       return await fn();
     } finally {
-      this.userMgr.currentUser = prev.user;
-      this.userMgr.currentUid = prev.uid;
-      this.userMgr.currentGid = prev.gid;
+      this.returnToCaller(prev, framesBefore);
     }
+  }
+
+  get openShells(): number { return this.suStack.length; }
+
+  returnToCaller(caller: { readonly user: string; readonly uid: number; readonly gid: number; readonly cwd?: string }, framesBefore: number, close: () => void = () => undefined): void {
+    const openedShell = this.suStack.length > framesBefore ? this.suStack.pop() : undefined;
+    if (openedShell !== undefined) {
+      this.suStack.push({ ...openedShell, ...caller, release: (exitCode) => { openedShell.release?.(exitCode); close(); } });
+      return;
+    }
+    close();
+    this.userMgr.currentUser = caller.user;
+    this.userMgr.currentUid = caller.uid;
+    this.userMgr.currentGid = caller.gid;
   }
 
   private readonly bashPids: number[] = [];
@@ -7746,11 +7782,15 @@ export class LinuxCommandExecutor {
   private readonly shellSignals = new ShellSignals(() => this.currentTime());
 
   private interpretsNow(pid: number): boolean {
-    return this.bashPids.includes(pid) || (pid === this.shellPid && this.executeDepth > 0);
+    return this.bashPids.includes(pid) || (pid === this.typedShellPid() && this.executeDepth > 0);
   }
 
   currentBashPid(): number {
-    return this.bashPids[this.bashPids.length - 1] ?? this.shellPid;
+    return this.bashPids[this.bashPids.length - 1] ?? this.typedShellPid();
+  }
+
+  private typedShellPid(): number {
+    return this.suStack.reduce((pid, frame) => frame.shellPid ?? pid, this.shellPid);
   }
 
   currentPid(): number {
@@ -8561,6 +8601,7 @@ export class LinuxCommandExecutor {
       stdin = '';
     }
 
+    const framesBefore = this.suStack.length;
     let result: { output: string; exitCode: number };
     try {
       result = this.dispatch(actualCmd, actualArgs, stdin, isSudo, outputPiped);
@@ -8568,29 +8609,11 @@ export class LinuxCommandExecutor {
       if (e instanceof DaemonParkSignal || e instanceof ExitSignal) { closeSudo(); throw e; }
       result = { output: `${actualCmd}: error`, exitCode: 1 };
     }
-    const suLeftSessionOpen = (actualCmd === 'su' || actualCmd === 'runuser') && this.suStack.length > 0;
-    if (isSudo && suLeftSessionOpen) {
-      const shell = this.suStack[this.suStack.length - 1];
-      this.suStack[this.suStack.length - 1] = {
-        ...shell, release: () => { shell.release(); closeSudo(); },
-      };
-    } else {
-      closeSudo();
-    }
-
-    if (savedUser && !suLeftSessionOpen) {
-      this.userMgr.currentUser = savedUser.user;
-      this.userMgr.currentUid = savedUser.uid;
-      this.userMgr.currentGid = savedUser.gid;
-      if (sudoParentUmask !== null) this.umask = sudoParentUmask;
-    }
-    // For sudo su: fix the suStack to return to the original (pre-sudo) user, not root
-    if (savedUser && suLeftSessionOpen) {
-      const top = this.suStack[this.suStack.length - 1];
-      this.suStack[this.suStack.length - 1] = {
-        ...top, user: savedUser.user, uid: savedUser.uid, gid: savedUser.gid, cwd: savedUser.cwd,
-      };
-    }
+    const suLeftSessionOpen = this.leavesShellOpen(actualCmd, framesBefore);
+    if (savedUser) {
+      this.returnToCaller(savedUser, framesBefore, closeSudo);
+      if (!suLeftSessionOpen && sudoParentUmask !== null) this.umask = sudoParentUmask;
+    } else closeSudo();
 
     return result;
   }
@@ -10062,6 +10085,10 @@ export class LinuxCommandExecutor {
     }
   }
 
+  private leavesShellOpen(program: string, framesBefore: number): boolean {
+    return SHELL_OPENING_PROGRAMS.has(program) && this.suStack.length > framesBefore;
+  }
+
   private dispatchUnmediated(cmd: string, args: string[], stdin?: string, isSudo = false, outputPiped = false): { output: string; exitCode: number; stderr?: string } {
     const parentUmask = this.umask;
     const suDepth = this.suStack.length;
@@ -10072,7 +10099,7 @@ export class LinuxCommandExecutor {
     try {
       result = this.dispatchCommand(cmd, args, stdin, isSudo, outputPiped);
     } finally {
-      const openedShell = (cmd === 'su' || cmd === 'runuser') && this.suStack.length > suDepth;
+      const openedShell = this.leavesShellOpen(cmd, suDepth);
       if (!RUNS_IN_CURRENT_SHELL.has(cmd) && !openedShell) this.umask = parentUmask;
       this.auditedArgv = outer.argv;
       this.openedForReading = outer.reads;
@@ -11888,8 +11915,8 @@ export class LinuxCommandExecutor {
   private enterUserShell(
     user: { readonly username: string; readonly uid: number; readonly gid: number; readonly home: string },
     entry: {
-      readonly loginShell: boolean; readonly shell: string; readonly interactive: boolean; readonly ownSession?: boolean;
-      readonly pamEnvironment: readonly string[]; readonly umask: number; readonly limits: ResourceLimits; readonly close: () => void;
+      readonly loginShell: boolean; readonly shell: string; readonly interactive: boolean; readonly ownSession?: boolean; readonly shellPid?: number;
+      readonly pamEnvironment: readonly string[]; readonly umask: number; readonly limits: ResourceLimits; readonly close: (exitCode?: number) => void;
       readonly environment?: Readonly<Record<string, string>>; readonly keeps?: 'all' | readonly string[]; readonly groups?: readonly number[];
     },
   ): string {
@@ -11905,12 +11932,13 @@ export class LinuxCommandExecutor {
     this.pushSuFrame({
       ...previous,
       ownSession: entry.ownSession,
+      shellPid: entry.shellPid,
       supplementaryGids: this.userMgr.supplementaryGids,
-      release: () => {
+      release: (exitCode) => {
         this.env.clear();
         for (const [name, value] of previousEnvironment) this.env.set(name, value);
         leaveLimits();
-        entry.close();
+        entry.close(exitCode);
       },
     }, entry.loginShell);
     this.userMgr.currentUser = user.username;
@@ -12016,14 +12044,14 @@ export class LinuxCommandExecutor {
     this.shellMemory = new ShellMemory(login);
     this.suStack.push({
       ...frame,
-      release: () => {
+      release: (exitCode) => {
         this.shellMemory = callerMemory;
-        frame.release?.();
+        frame.release?.(exitCode);
       },
     });
   }
 
-  private popSuFrame(): SuFrame | null {
+  private popSuFrame(exitCode = 0): SuFrame | null {
     const frame = this.suStack.pop();
     if (frame === undefined) return null;
     this.userMgr.currentUser = frame.user;
@@ -12032,7 +12060,7 @@ export class LinuxCommandExecutor {
     if (frame.supplementaryGids !== undefined) this.userMgr.supplementaryGids = frame.supplementaryGids;
     this.cwd = frame.cwd;
     this.umask = frame.umask;
-    frame.release?.();
+    frame.release?.(exitCode);
     return frame;
   }
 
@@ -12104,14 +12132,14 @@ export class LinuxCommandExecutor {
 
   private memoryOfTerminalShell(): ShellMemory | undefined {
     const terminalLine = this.shellReadsTerminal && !this.childShellRunning && this.nonInteractiveDepth === 0
-      && this.executeDepth === 1 && this.currentBashPid() === this.shellPid;
+      && this.executeDepth === 1 && this.currentBashPid() === this.typedShellPid();
     return terminalLine ? this.shellMemory : undefined;
   }
 
   private leaveTerminalShell(result: ScriptResult, framesBefore: number): void {
     if (result.exited !== true || this.suStack.length > framesBefore) return;
     this.saveHistory();
-    if (this.popSuFrame() === null) {
+    if (this.popSuFrame(result.exitCode) === null) {
       this.shellExitStatus = result.exitCode;
       this.shellMemory = ShellMemory.withoutTerminal();
     }
@@ -12128,6 +12156,8 @@ export class LinuxCommandExecutor {
     if (outputs.stderr === null) return stdout;
     return outputs.stderr === outputs.stdout ? `${stdout} 2>&1` : `${stdout} 2>> ${quoteShellWord(outputs.stderr)}`;
   }
+
+  tellTerminal(line: string): void { this.interactiveOutput?.(line); }
 
   private drawingPrompt = false;
 

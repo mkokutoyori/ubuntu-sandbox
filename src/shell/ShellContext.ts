@@ -41,13 +41,14 @@ export interface ShellCredentials {
  */
 export interface SuFrame {
   readonly ownSession?: boolean;
+  readonly shellPid?: number;
   readonly supplementaryGids?: readonly number[] | null;
   readonly user: string;
   readonly uid: number;
   readonly gid: number;
   readonly cwd: string;
   readonly umask: number;
-  readonly release?: () => void;
+  readonly release?: (exitCode?: number) => void;
 }
 
 export class ShellContext {

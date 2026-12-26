@@ -1212,8 +1212,10 @@ Brulerie (`linux-server`) :
   `systemd-modules-load.service`, `rsync.service`...) : `/etc/init.d/procps status` repond `could not be found` et `systemctl enable rsync`
   dit `is not a native service`. Pour la meme raison les scripts de `dnsmasq`, `sysstat`, `ntpsec`, `lm-sensors` et `nfs-common` ne sont pas
   poses. Il manque aussi `systemd-sysv-generator` : un script ecrit a la main ne devient pas une unite `generated`.
-- **`systemd-run --shell` et `-t bash`** n'ouvrent pas d'interpreteur interactif au terminal : le service lance l'interpreteur sans entree,
-  qui se termine aussitot.
+- **`systemd-run --shell` au terminal** : l'interpreteur tourne dans l'unite (cgroup, compte, environnement), mais il garde le terminal de
+  l'appelant (`tty` rend le sien, l'unite n'a pas de `TTYPath=`), `^]` trois fois ne detache pas, et `systemctl stop` lance d'un autre terminal
+  arrete l'unite sans fermer l'interpreteur ouvert ici : il faut un second pseudo-terminal relie au premier, comme `ptyfwd.c`. Meme commande pour un
+  programme interactif qui n'est pas un shell (`-t vim`, `-t python3`) : il recoit une entree vide.
 - **La session de la console (`tty1`) n'a pas de `.scope`** : celles d'ssh ont la leur (`session-N.scope`), mais la console est inscrite dans la
   table des sessions sans passer par pam_loginuid (`auditId` 0), et ses processus restent dans `/system.slice`. `loginctl session-status` nomme
   donc une unite que `systemctl status` ne connait pas. Lui donner un identifiant d'audit change celui de tous les enregistrements d'audit de la

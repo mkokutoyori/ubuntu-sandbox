@@ -1285,12 +1285,10 @@ export abstract class LinuxMachine extends EndHost
         userMgr.currentUid = runAs.uid;
         userMgr.currentGid = runAs.gid;
       }
+      const shellsBefore = this.executor.openShells;
       const restore = (): void => {
-        closeSudo();
-        if (!saved) return;
-        userMgr.currentUser = saved.user;
-        userMgr.currentUid = saved.uid;
-        userMgr.currentGid = saved.gid;
+        if (saved) this.executor.returnToCaller(saved, shellsBefore, closeSudo);
+        else closeSudo();
       };
 
       if (cmd.privilege) {
@@ -5569,6 +5567,7 @@ export abstract class LinuxMachine extends EndHost
       if (admission.refusal !== null) return admission.refusal.stderr.replace(/\n$/, '');
       closeSudo = admission.close;
     }
+    const shellsBefore = this.executor.openShells;
     const savedUser = isSudo
       ? { user: userMgr.currentUser, uid: userMgr.currentUid, gid: userMgr.currentGid }
       : null;
@@ -5589,12 +5588,8 @@ export abstract class LinuxMachine extends EndHost
       if (denial) return denial.output;
       return await run();
     } finally {
-      closeSudo();
-      if (savedUser) {
-        userMgr.currentUser = savedUser.user;
-        userMgr.currentUid = savedUser.uid;
-        userMgr.currentGid = savedUser.gid;
-      }
+      if (savedUser) this.executor.returnToCaller(savedUser, shellsBefore, closeSudo);
+      else closeSudo();
     }
   }
 
