@@ -276,7 +276,7 @@ function filterAdObjects<T extends Record<string, PSValue>>(items: T[], filterRa
 function userToPSObject(u: AdUserInfo): Record<string, PSValue> {
   return {
     SamAccountName: u.sam, UserPrincipalName: u.upn, DistinguishedName: u.dn, SID: u.sid,
-    Enabled: u.enabled, MemberOf: [...u.memberOfDns], Name: u.commonName || u.sam, ObjectGUID: u.guid,
+    Enabled: u.enabled, MemberOf: [...u.memberOfDns], PrimaryGroup: u.primaryGroupDn, Name: u.commonName || u.sam, ObjectGUID: u.guid,
     ObjectClass: 'user', Department: u.department, Title: u.title, EmailAddress: u.emailAddress,
     PasswordLastSet: (u.passwordLastSet ? new Date(u.passwordLastSet) : '') as unknown as PSValue,
     ServicePrincipalNames: [...u.servicePrincipalNames],

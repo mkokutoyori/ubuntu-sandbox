@@ -297,7 +297,7 @@ export interface ISmbProvider {
 // ── AD DS (Active Directory Domain Services) ────────────────────────────────
 
 export interface AdUserInfo {
-  guid: string; commonName: string; memberOfDns: string[];
+  guid: string; commonName: string; memberOfDns: string[]; primaryGroupDn: string;
   sam: string; upn: string; dn: string; sid: string; enabled: boolean; memberOf: string[]; fullName: string;
   department: string; title: string; emailAddress: string; passwordLastSet: string; passwordNeverExpires: boolean;
   servicePrincipalNames: string[];
