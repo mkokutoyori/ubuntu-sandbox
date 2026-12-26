@@ -896,6 +896,7 @@ const DOCUMENTED_LIST_VIEWS: readonly (readonly string[])[] = [
   ['enable', 'list'],
   ['localaddress', 'remoteaddress'],
   ['online', 'restartneeded'],
+  ['trusteetype', 'permission'],
 ];
 
 export const WINDOWS_CAPABILITY_TYPE = 'Microsoft.Dism.Commands.BasicCapabilityObject';

@@ -709,17 +709,20 @@ export class DirectoryStore {
   // ─── Group Policy Objects (PRD-Windows-Server.md §5 P10) ────────────
 
   newGpo(name: string, description = ''): DirOpResult {
-    const res = this.tree.addEntry(this.cnDn(name, this.policiesDn), {
+    if (this.findGpoEntry(name)) return { ok: false, message: `A GPO named "${name}" already exists.` };
+    const cn = `{${gpoIdOf(name, this.nextObjectGuid())}}`;
+    const res = this.tree.addEntry(this.cnDn(cn, this.policiesDn), {
       objectClass: ['top', 'container', 'groupPolicyContainer'],
-      cn: [name], displayName: [name],
+      cn: [cn], displayName: [name],
       ...(description ? { description: [description] } : {}),
       versionNumber: ['0'], whenCreated: [this.now().toISOString()], whenChanged: [this.now().toISOString()],
     });
-    return res.ok ? { ok: true, message: '' } : { ok: false, message: `A GPO named "${name}" already exists.` };
+    return res;
   }
 
   private findGpoEntry(name: string): DirectoryEntry | null {
-    return this.tree.getByDn(this.cnDn(name, this.policiesDn));
+    return this.tree.allDescendants(this.policiesDn).find(entry =>
+      hasObjectClass(entry, 'groupPolicyContainer') && firstOf(entry.attributes.get('displayname')).toLowerCase() === name.toLowerCase()) ?? null;
   }
 
   getGpo(name: string): Gpo | null {
@@ -741,7 +744,7 @@ export class DirectoryStore {
     const registryPolicyJson = firstOf(entry.attributes.get('gporegistrypolicy'));
     const gpoDn = formatDN(entry.dn);
     return {
-      id: gpoIdOf(firstOf(entry.attributes.get('displayname')), firstOf(entry.attributes.get('objectguid'))),
+      id: /^\{(.+)\}$/.exec(firstOf(entry.attributes.get('cn')))?.[1] ?? gpoIdOf(firstOf(entry.attributes.get('displayname')), firstOf(entry.attributes.get('objectguid'))),
       createdAt: firstOf(entry.attributes.get('whencreated')),
       modifiedAt: firstOf(entry.attributes.get('whenchanged')),
       versions: decodeGpoVersion(Number(firstOf(entry.attributes.get('versionnumber'))) || 0),
@@ -960,27 +963,9 @@ export class DirectoryStore {
 
   /** `Rename-GPO` — renames the container and rewrites every link that names it. */
   renameGpo(name: string, newName: string): DirOpResult {
-    const gpo = this.findGpoEntry(name);
-    if (!gpo) return { ok: false, message: `A GPO with the name "${name}" cannot be found.` };
+    if (!this.findGpoEntry(name)) return { ok: false, message: `A GPO with the name "${name}" cannot be found.` };
     if (this.findGpoEntry(newName)) return { ok: false, message: `A GPO with the name "${newName}" already exists.` };
-    const oldDn = formatDN(gpo.dn);
-    const holders = this.linkHolders(oldDn).map(h => ({ dn: h.dn, links: h.attributes.get('gplink') ?? [] }));
-    const res = this.tree.renameEntry(gpo.dn, `CN=${newName}`, true);
-    if (!res.ok) return { ok: false, message: res.message };
-    const renamed = this.findGpoEntry(newName);
-    if (!renamed) return { ok: false, message: `Cannot find the renamed GPO "${newName}".` };
-    this.tree.modifyEntry(renamed.dn, [{ op: 'replace', type: 'displayName', values: [newName] }]);
-    const newDn = formatDN(renamed.dn);
-    for (const holder of holders) {
-      const links = holder.links.map(v => {
-        const link = decodeGpLink(v);
-        return link.gpoDn.toLowerCase() === oldDn.toLowerCase()
-          ? encodeGpLink(newDn, { linkEnabled: link.linkEnabled, enforced: link.enforced, order: link.order })
-          : v;
-      });
-      this.tree.modifyEntry(holder.dn, [{ op: 'replace', type: 'gPLink', values: links }]);
-    }
-    return { ok: true, message: '' };
+    return this.changeGpo(name, 'displayName', newName);
   }
 
   /** `Remove-GPLink` — drops the link between a GPO and one container, leaving the GPO. */
@@ -1726,7 +1711,7 @@ export class DirectoryStore {
     if (hasObjectClass(entry, 'group')) return 'group';
     if (hasObjectClass(entry, 'organizationalUnit')) return 'organizationalUnit';
     if (hasObjectClass(entry, 'groupPolicyContainer')) return 'groupPolicyContainer';
-    return 'container';
+    return entry.attributes.get('objectclass')?.at(-1) ?? 'container';
   }
 
   private projectGenericObject(entry: DirectoryEntry): AdGenericObject {

@@ -56,7 +56,8 @@ function appliedObjects(names: readonly string[]): string[] {
 function filteringOf(gpo: FilteredGpo): string[] | null {
   if (gpo.reason === 'empty') return ['Not Applied (Empty)'];
   if (gpo.reason === 'security') return ['Denied (Security)'];
-  return gpo.reason === 'wmi' ? ['Denied (WMI Filter)', `WMI Filter: ${gpo.wmiFilter ?? ''}`] : null;
+  if (gpo.reason === 'unreadable') return ['Not Applied (Unknown Reason)'];
+  return gpo.reason === 'wmi' ? ['Denied (WMI Filter)', `WMI Filter:  ${gpo.wmiFilter ?? ''}`] : null;
 }
 
 function filteredObjects(filtered: readonly FilteredGpo[]): string[] {

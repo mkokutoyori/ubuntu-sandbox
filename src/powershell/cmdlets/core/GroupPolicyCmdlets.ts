@@ -11,7 +11,7 @@ import { GPO_PERMISSION_LEVELS, type GpoPermissionLevel } from '@/network/device
 import type { GpInheritanceInfo, GpoPermissionInfo } from '@/network/devices/windows/server/ad/DirectoryStore';
 import type { GpoLinkInfo } from '@/network/devices/windows/server/ad/AdTypes';
 import type { AdOpResult, IGpoProvider, GpoInfo, GpLinkOptions, GpRegistryValueInfo } from '@/powershell/providers/PSProviders';
-import { psValueToString } from '@/powershell/runtime/PSExpansion';
+import { declaredAs, psValueToString, registerPSDisplayFormatter } from '@/powershell/runtime/PSExpansion';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { jobInfoToPS } from './jobInfo';
 import { rangeViolation } from '@/powershell/runtime/semantics/rangeViolation';
@@ -33,8 +33,13 @@ const GPO_STATUS = enumOf('GpoStatus', GPO_STATUSES);
 const TRUSTEE_TYPES = enumOf('TrusteeType', ['Computer', 'User', 'Group']);
 const PERMISSION_TYPES = enumOf('GPPermissionType', GPO_PERMISSION_LEVELS);
 
-const named = (fields: Record<string, PSValue>, name: string): PSValue =>
-  Object.defineProperty(fields, 'toString', { value: () => name, enumerable: false }) as PSValue;
+const LINK_TYPE = 'Microsoft.GroupPolicy.GpoLink';
+const TRUSTEE_TYPE = 'Microsoft.GroupPolicy.GPTrustee';
+const WMI_FILTER_TYPE = 'Microsoft.GroupPolicy.WmiFilter';
+
+registerPSDisplayFormatter(LINK_TYPE, link => psValueToString(link.DisplayName));
+registerPSDisplayFormatter(TRUSTEE_TYPE, trustee => psValueToString(trustee.Name));
+registerPSDisplayFormatter(WMI_FILTER_TYPE, filter => psValueToString(filter.Name));
 
 function assigned(property: string, write: () => AdOpResult): void {
   let problem: string;
@@ -52,19 +57,19 @@ function assigned(property: string, write: () => AdOpResult): void {
 function filterNameOf(value: PSValue): string {
   if (value === null || value === undefined) return '';
   if (typeof value === 'object' && 'Name' in value) return psValueToString((value as Record<string, PSValue>).Name);
-  throw new PSConversionError('System.Management.Automation.PSInvalidCastException', `Cannot convert the "${psValueToString(value)}" value of type "${describeObjectType(value)?.fullName ?? ''}" to type "Microsoft.GroupPolicy.WmiFilter".`);
+  throw new PSConversionError('System.Management.Automation.PSInvalidCastException', `Cannot convert the "${psValueToString(value)}" value of type "${describeObjectType(value)?.name.toLowerCase() ?? ''}" to type "Microsoft.GroupPolicy.WmiFilter".`);
 }
 
 function gpoToPSObject(gpo: IGpoProvider, g: GpoInfo): Record<string, PSValue> {
   const version = (count: number): string => `AD Version: ${count}, SysVol Version: ${count}`;
   const date = (iso: string): PSValue => (iso === '' ? '' : new Date(iso)) as unknown as PSValue;
   const current = (): GpoInfo => gpo.getGpo(g.name) ?? g;
-  const record: Record<string, PSValue> = {
+  const record = declaredAs({
     DisplayName: g.name, DomainName: g.domainName, Owner: `${g.netbiosName}\\Domain Admins`, Id: g.id,
     GpoStatus: null, Description: g.description,
     CreationTime: date(g.createdAt), ModificationTime: date(g.modifiedAt),
     UserVersion: version(g.versions.user), ComputerVersion: version(g.versions.computer), WmiFilter: null,
-  };
+  }, 'Microsoft.GroupPolicy.Gpo');
   Object.defineProperty(record, 'GpoStatus', {
     enumerable: true,
     get: () => GPO_STATUS.fromNumber(current().flags),
@@ -72,15 +77,15 @@ function gpoToPSObject(gpo: IGpoProvider, g: GpoInfo): Record<string, PSValue> {
   });
   return Object.defineProperty(record, 'WmiFilter', {
     enumerable: true,
-    get: () => (current().wmiFilter === '' ? null : named({ Name: current().wmiFilter }, current().wmiFilter)),
+    get: () => (current().wmiFilter === '' ? null : declaredAs({ Name: current().wmiFilter }, WMI_FILTER_TYPE)),
     set: (value: PSValue) => assigned('WmiFilter', () => gpo.setGpoWmiFilter(g.name, filterNameOf(value))),
   });
 }
 
 function linkRecord(link: GpoLinkInfo): PSValue {
-  return named({
+  return declaredAs({
     GpoId: link.gpoId, DisplayName: link.displayName, Enabled: link.enabled, Enforced: link.enforced, Target: link.target, Order: link.order,
-  }, link.displayName);
+  }, LINK_TYPE);
 }
 
 function linkToPSObject(gpo: IGpoProvider, name: string, target: string): PSValue {
@@ -89,11 +94,11 @@ function linkToPSObject(gpo: IGpoProvider, name: string, target: string): PSValu
 }
 
 function inheritanceToPSObject(gpo: IGpoProvider, som: GpInheritanceInfo): PSValue {
-  return {
+  return declaredAs({
     Name: som.containerType === 'Domain' ? gpo.getDomainName() : som.dn.slice(som.dn.indexOf('=') + 1, som.dn.indexOf(',')),
     ContainerType: som.containerType, Path: som.dn, GpoInheritanceBlocked: som.gpoInheritanceBlocked ? 'Yes' : 'No',
     GpoLinks: som.gpoLinks.map(linkRecord), InheritedGpoLinks: som.inheritedGpoLinks.map(linkRecord),
-  };
+  }, 'Microsoft.GroupPolicy.Som');
 }
 
 function registryValueToPSObject(v: GpRegistryValueInfo): Record<string, PSValue> {
@@ -436,10 +441,10 @@ function permissionRequest(ctx: CmdletContext, gpo: IGpoProvider, cmdlet: string
 }
 
 function permissionRecord(info: GpoPermissionInfo): PSValue {
-  return {
-    Trustee: named({ Name: info.trustee, Sid: info.sid, SidType: info.trusteeType }, info.trustee),
+  return declaredAs({
+    Trustee: declaredAs({ Name: info.trustee, Sid: info.sid, SidType: info.trusteeType }, TRUSTEE_TYPE),
     TrusteeType: info.trusteeType, Permission: info.permission, Inherited: false,
-  };
+  }, 'Microsoft.GroupPolicy.GPPermission');
 }
 
 const PERMISSION_ALIASES = { Id: 'Guid', DisplayName: 'Name', DomainName: 'Domain', DC: 'Server' } as const;
