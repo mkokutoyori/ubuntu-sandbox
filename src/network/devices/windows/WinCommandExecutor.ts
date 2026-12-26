@@ -8,6 +8,7 @@
 import { Port } from '../../hardware/Port';
 import { IPAddress, MACAddress, SubnetMask, IPv6Address, type IPv4Option } from '../../core/types';
 import type { ARPEntry, PingResult } from '../EndHost';
+import type { HttpCertificateBinding } from './server/iis/HttpCertificateBinding';
 import type { NetFirewallRuleEntry } from './netFirewallRule';
 import type { WindowsAdapterIdentity } from './netAdapter';
 import type { ProtocolCounters } from '../../layers/internet/ProtocolCounters';
@@ -56,6 +57,7 @@ export interface RouteEntry {
  * Abstracts access to EndHost/WindowsPC internals.
  */
 export interface WinCommandContext {
+  readonly siteCertificates?: () => readonly HttpCertificateBinding[];
   /** Optional event-log provider — `wevtutil qe Security|System|...` reads here. */
   eventLog?: {
     getEntriesStructured: (logName: string, opts?: { newest?: number; entryType?: string; source?: string }) =>

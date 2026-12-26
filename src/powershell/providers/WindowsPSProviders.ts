@@ -3765,8 +3765,9 @@ class WindowsAdcsAdapter implements IAdcsProvider {
 const PKI_LOCATIONS: readonly string[] = ['LocalMachine', 'CurrentUser'];
 const PKI_STORES: readonly string[] = ['CA', 'My', 'Root'];
 
-function storedCertificateInfo(c: X509Certificate): StoredCertificateInfo {
+function storedCertificateInfo(c: X509Certificate, hasPrivateKey: boolean): StoredCertificateInfo {
   return {
+    hasPrivateKey,
     thumbprint: certificateThumbprint(c), serialNumber: c.serialNumber, subject: c.subject, issuer: c.issuer,
     notBefore: c.notBefore, notAfter: c.notAfter, enhancedKeyUsage: c.extensions?.extKeyUsage ?? [],
   };
@@ -3779,11 +3780,11 @@ class WindowsPkiAdapter implements IPkiProvider {
     const now = this.pc.simulatedDate().getTime();
     const { cert, privateKey } = generateSelfSignedCertificate(`CN=${dnsNames[0]}`, { now, extKeyUsage, subjectAltName: dnsNames.map(name => `DNS:${name}`) });
     const thumbprint = this.pc.getCertStore().add(cert, privateKey);
-    return { ...storedCertificateInfo(cert), thumbprint };
+    return { ...storedCertificateInfo(cert, true), thumbprint };
   }
 
   listCertificates(): StoredCertificateInfo[] {
-    return this.pc.getCertStore().list().map(storedCertificateInfo);
+    return this.pc.getCertStore().list().map(cert => storedCertificateInfo(cert, true));
   }
 
   certificateStores(location: string): readonly string[] | null {
@@ -3797,7 +3798,7 @@ class WindowsPkiAdapter implements IPkiProvider {
     if (location.toLowerCase() !== 'localmachine') return [];
     const certificates = name === 'My' ? this.pc.getCertStore().list()
       : name === 'Root' ? this.pc.getTrustedCertificateAuthorities() : [];
-    return certificates.map(storedCertificateInfo);
+    return certificates.map(cert => storedCertificateInfo(cert, name === 'My'));
   }
 
   removeCertificate(location: string, store: string, thumbprint: string): boolean {
@@ -3822,7 +3823,7 @@ class WindowsPkiAdapter implements IPkiProvider {
       (anchor) => anchor.serialNumber === cert.serialNumber && anchor.subject === cert.subject,
     );
     if (!known) this.pc.addTrustedCertificateAuthority(cert);
-    return storedCertificateInfo(cert);
+    return storedCertificateInfo(cert, false);
   }
 }
 

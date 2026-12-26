@@ -61,20 +61,20 @@ export class GetWindowsFeatureCmdlet implements ICmdlet {
   execute(ctx: CmdletContext): PSValue {
     const roles = requireRoles(ctx);
     const named = ctx.named['name'];
-    const nameArg = named !== undefined ? psValueToString(named)
-      : (ctx.positional.length > 0 ? psValueToString(ctx.positional[0]) : null);
-    if (nameArg === null) return featureObjects(roles.listFeatures());
+    const requested = named ?? ctx.positional[0];
+    if (requested === undefined || requested === null) return featureObjects(roles.listFeatures());
+    const found = (Array.isArray(requested) ? requested : [requested]).flatMap(name => this.matching(ctx, roles, psValueToString(name)));
+    return found.length === 0 ? null : featureObjects([...new Map(found.map(feature => [feature.name, feature])).values()]);
+  }
 
-    if (/[*?]/.test(nameArg)) {
-      const pat = wildcardToRegex(nameArg);
-      return featureObjects(roles.listFeatures().filter(f => pat.test(f.name) || pat.test(f.displayName)));
+  private matching(ctx: CmdletContext, roles: IRoleProvider, name: string): WindowsFeatureInfo[] {
+    if (/[*?]/.test(name)) {
+      const pattern = wildcardToRegex(name);
+      return roles.listFeatures().filter(feature => pattern.test(feature.name) || pattern.test(feature.displayName));
     }
-    const f = roles.getFeature(nameArg);
-    if (!f) {
-      ctx.emitError(`Get-WindowsFeature : The specified feature name '${nameArg}' is not recognized.`);
-      return null;
-    }
-    return featureObjects([f]);
+    const feature = roles.getFeature(name);
+    if (!feature) ctx.emitError(`Get-WindowsFeature : The specified feature name '${name}' is not recognized.`);
+    return feature ? [feature] : [];
   }
 }
 

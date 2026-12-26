@@ -12,6 +12,7 @@ import { base64ToBytes } from '@/crypto/encoding';
 import { JsonMessageAssembler } from '../JsonMessageAssembler';
 import type { WinRmShellHost } from './WinRmShell';
 import { ERROR_ACCESS_DENIED, POWERSHELL_RESOURCE_URI, type WinRmJournal } from './WinRmEvents';
+import { stripLocalQualifier } from '../../LocalAccountName';
 import { WINRM_ACCESS_DENIED, WINRM_BAD_CREDENTIALS } from './WinRmClient';
 import { WinRmHttpFront, opensHttpRequest } from './WinRmHttpFront';
 import { NTLM_NETWORK_LOGON } from '../../events';
@@ -38,6 +39,7 @@ function mechanismRefusal(offered: readonly WinRmMechanism[]): string {
 }
 
 export interface WinRmServerContext {
+  hostname: string;
   journal?: WinRmJournal;
   mechanisms?: () => readonly WinRmMechanism[];
   allowsRemoteShell?: () => boolean;
@@ -103,12 +105,13 @@ export class WinRmServerHandler {
       }
 
       if (op === 'auth') {
-        const username = String(parsed.username ?? '');
+        const typed = String(parsed.username ?? '');
+        const username = stripLocalQualifier(typed, this.ctx.hostname);
         const password = String(parsed.password ?? '');
         const claimed = parsed.workstation === undefined ? undefined : String(parsed.workstation);
-        const account = this.ctx.heldByDirectory?.(username) ? undefined : this.ctx.userMgr.getUser(username);
+        const account = this.ctx.heldByDirectory?.(typed) ? undefined : this.ctx.userMgr.getUser(username);
         const localOk = account?.enabled && this.ctx.userMgr.checkPassword(username, password, 3, false, false);
-        const domain = localOk ? null : this.ctx.domainAuth?.(username, password) ?? null;
+        const domain = localOk ? null : this.ctx.domainAuth?.(typed, password) ?? null;
         const domainOk = domain?.ok === true;
         const sam = username.includes('\\') ? username.slice(username.indexOf('\\') + 1) : username.split('@')[0];
         if (localOk || domainOk) this.ctx.userMgr.recordNetworkLogon?.(localOk ? username : sam, true, connection('NTLM', !localOk && domain?.authoritative !== true, claimed));

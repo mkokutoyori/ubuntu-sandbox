@@ -32,6 +32,7 @@ export interface IisOpResult { ok: boolean; message: string }
 export interface WebsiteInfo {
   id: number; name: string; physicalPath: string; port: number; state: 'Started' | 'Stopped';
   bindings: IisBindingInfo[]; applicationPool: string;
+  authentication?: Record<string, IisAuthSettings>;
 }
 
 export type SavedWebsite = Omit<WebsiteInfo, 'id' | 'bindings'> & {
@@ -215,6 +216,10 @@ export class WindowsIisRole {
     this.openEndpoints();
   }
 
+  certificateBindings(): IisBinding[] {
+    return [...this.sites.values()].flatMap(site => site.bindings.filter(binding => binding.certificateHash !== ''));
+  }
+
   tlsPolicy: () => Partial<HttpsServerConfig> = () => ({});
 
   startSite(name: string): IisOpResult {
@@ -285,7 +290,7 @@ export class WindowsIisRole {
 
   private refuseHandshakes(port: number): Endpoint {
     const stack = this.host.getTcpStack();
-    stack.listen(port, { onAccept: socket => socket.abort(), identity: this.identity });
+    stack.listen(port, { onAccept: socket => { socket.onData(() => socket.abort()); }, identity: this.identity });
     return { stop: () => stack.closeListener(port) };
   }
 
@@ -307,6 +312,7 @@ export class WindowsIisRole {
     return {
       id: s.id, name: s.name, physicalPath: s.physicalPath, port: s.bindings[0]?.port.value ?? 0, state: s.state,
       bindings: s.bindings.map(bindingInfo), applicationPool: s.applicationPool,
+      ...(s.authentication === undefined ? {} : { authentication: Object.fromEntries(s.authentication) }),
     };
   }
 
@@ -385,6 +391,7 @@ export class WindowsIisRole {
       this.sites.set(saved.name, {
         id: saved.id ?? this.sites.get(saved.name)?.id ?? this.nextId(), name: saved.name, physicalPath: saved.physicalPath,
         state: saved.state, applicationPool: saved.applicationPool, bindings: savedBindings(saved),
+        ...(saved.authentication === undefined ? {} : { authentication: new Map(Object.entries(saved.authentication)) }),
       });
     }
     this.openEndpoints();

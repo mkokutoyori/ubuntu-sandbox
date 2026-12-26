@@ -300,6 +300,7 @@ import { expandTokenIdentity, logonDomainUser, lookupDomainSession, lookupDomain
 import { pullGroupPolicy } from './windows/domain/GpoPullClient';
 import { processLapsPolicy } from './windows/laps/LapsClient';
 import { LapsDirectory } from './windows/laps/LapsDirectory';
+import { httpCertificateBindings } from './windows/server/iis/HttpCertificateBinding';
 import { BitLockerVolumes } from './windows/bitlocker/BitLockerVolumes';
 import { BITLOCKER_LOG, BITLOCKER_PROVIDER } from './windows/bitlocker/BitLockerLog';
 import { runManageBde } from './windows/bitlocker/ManageBde';
@@ -2466,6 +2467,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   /** Build a WinRmServerHandler ready to be hooked onto a TcpConnection (one per accept). */
   getWinRmServerHandler(): WinRmServerHandler {
     return new WinRmServerHandler({
+      hostname: this.hostname,
       userMgr: this.userMgr,
       heldByDirectory: (u) => this.heldByOwnDirectory(u),
       domainAuth: (u, p) => this.tryDomainAuth(u, p),
@@ -3037,10 +3039,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * `unlockWorkstation` so the two never drift apart.
    */
   resolveLocalOrDomainCredentials(user: string, password: string, logonType = 2, publishOnSuccess = true): { ok: boolean; sam: string } {
-    const domainResult = this.tryDomainAuth(user, password);
+    const sam = stripLocalQualifier(user, this.hostname);
+    const domainResult = sam === user ? this.tryDomainAuth(user, password) : null;
     if (domainResult !== null) return { ok: domainResult.ok, sam: domainResult.sam };
-    const ok = this.userMgr.checkPassword(user, password, logonType, publishOnSuccess);
-    return { ok, sam: user };
+    return { ok: this.userMgr.checkPassword(sam, password, logonType, publishOnSuccess), sam };
   }
 
   isLocked(): boolean { return this.locked; }
@@ -6005,6 +6007,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return {
       hostname: this.hostname,
       ports: this.ports,
+      siteCertificates: () => httpCertificateBindings(this.getIisRole()),
       adapterIdentityOf: (portName: string) => this.adapterIdentityOf(portName),
       protocolCounters: () => this.getProtocolCounters(),
       get defaultGateway() { return host.defaultGateway?.toString() || null; },
@@ -6456,6 +6459,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         label: (letter) => this.fs.getVolumeLabel(letter),
       },
       ports: this.ports,
+      siteCertificates: () => httpCertificateBindings(this.getIisRole()),
       isDHCPConfigured: (ifName) => this.isDHCPConfigured(ifName),
       getVolumeSerialNumber: (letter) => this.fs.getVolumeSerialNumber(letter),
       doskey: this.doskey,

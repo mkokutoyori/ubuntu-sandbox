@@ -976,6 +976,7 @@ export interface IssuedCertInfo {
 }
 export interface StoredCertificateInfo extends IssuedCertInfo {
   readonly thumbprint: string;
+  readonly hasPrivateKey: boolean;
   readonly enhancedKeyUsage?: readonly string[];
 }
 export interface CertificateRequestResultInfo extends AdcsOpResult {

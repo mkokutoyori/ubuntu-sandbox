@@ -16,6 +16,7 @@
  *   5. Helper utilities
  */
 
+import { ENCODING_STATICS, fromBase64, toBase64 } from './dotnetEncoding';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { PSLexer }  from '@/powershell/lexer/PSLexer';
@@ -358,8 +359,8 @@ const STATIC_TYPES: Record<string, Record<string, PSValue>> = {
     toint64:   (v: PSValue) => Number(BigInt(String(v))) as PSValue,
     todouble:  (v: PSValue) => Number.parseFloat(String(v)) as PSValue,
     toboolean: (v: PSValue) => (v !== null && v !== undefined && v !== false && v !== 0 && v !== '') as PSValue,
-    tobase64string: (v: PSValue) => Buffer.from(Array.isArray(v) ? Uint8Array.from(v as number[]) : String(v)).toString('base64') as PSValue,
-    frombase64string: (v: PSValue) => Buffer.from(String(v), 'base64').toString() as PSValue,
+    tobase64string: toBase64,
+    frombase64string: fromBase64,
   } as Record<string, PSValue>,
 
   environment: {
@@ -425,6 +426,8 @@ for (const [alias, kind] of INTEGER_STATIC_ALIASES) {
 }
 STATIC_TYPES['system.double'] = STATIC_TYPES['double'];
 STATIC_TYPES['system.convert'] = STATIC_TYPES['convert'];
+STATIC_TYPES['text.encoding'] = ENCODING_STATICS;
+STATIC_TYPES['system.text.encoding'] = ENCODING_STATICS;
 STATIC_TYPES['security.principal.windowsbuiltinrole'] = {
   administrator: 'Administrator', user: 'User', guest: 'Guest', poweruser: 'PowerUser',
   accountoperator: 'AccountOperator', systemoperator: 'SystemOperator', printoperator: 'PrintOperator',

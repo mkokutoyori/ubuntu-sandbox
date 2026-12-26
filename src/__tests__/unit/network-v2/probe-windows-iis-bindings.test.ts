@@ -73,12 +73,14 @@ describe('IIS bindings', () => {
     const { ps, curl } = await lab();
     await ps('New-WebBinding -Name "Default Web Site" -Protocol https -Port 443');
     expect(await ps('(Get-NetTCPConnection -LocalPort 443 -State Listen).LocalPort')).toMatch(/443/);
-    expect(await curl('-sk https://10.0.0.1/')).toBe('');
+    expect(await curl('-k https://10.0.0.1/')).toMatch(/^curl: \(35\) OpenSSL SSL_connect: Connection reset by peer in connection to 10\.0\.0\.1:443/m);
+    expect(await ps('netsh http show sslcert')).toMatch(/\(none\)/);
     expect(await ps(`${HTTPS}.AddSslCertificate("ABCD", "My")`)).toMatch(/0x80070520/);
     await ps('$cert = New-SelfSignedCertificate -DnsName 10.0.0.1 -CertStoreLocation Cert:\\LocalMachine\\My');
     await ps(`${HTTPS}.AddSslCertificate($cert.Thumbprint, "My")`);
     expect(await curl('-sk https://10.0.0.1/')).toMatch(/IIS Windows Server/);
     expect(await ps(`${HTTPS}.AddSslCertificate($cert.Thumbprint, "My")`)).toMatch(/0x800700B7/);
+    expect(await ps('netsh http show sslcert')).toMatch(/IP:port\s+: 0\.0\.0\.0:443\n\s+Certificate Hash\s+: [0-9a-f]{40}/);
   });
 
   it('withdrawing the http binding closes port 80 and leaves 443', async () => {
@@ -114,9 +116,11 @@ describe('IIS bindings', () => {
   it('a saved topology keeps the bindings and their certificates', async () => {
     const { server, ps } = await certified();
     await ps('Remove-WebBinding -Name "Default Web Site" -Protocol http');
+    await ps("Set-WebConfigurationProperty -Filter /system.webServer/security/authentication/anonymousAuthentication -Name enabled -Value False -PSPath 'IIS:\\Sites\\Default Web Site'");
     const saved = JSON.parse(JSON.stringify(exportTopology('t', new Map([[server.getId(), server]]), [])));
     const { deviceInstances } = await importTopology(saved);
     const again = consoleOf([...deviceInstances.values()][0] as WindowsServer);
+    expect(await again('curl.exe -sk -o NUL -w "%{http_code}" https://localhost/')).toBe('401');
     expect(await again('Get-WebBinding | ForEach-Object { "$($_.protocol) $($_.bindingInformation) $($_.certificateHash.Length)" }')).toBe('https *:443: 40');
   });
 });
