@@ -144,7 +144,7 @@ Et refaites l'essai tous les trois mois. Une restauration répétée est une for
 
 ### À vous de jouer
 
-**Le mémo de ce matin.** À 9 heures, Paul écrit `memo.txt` dans `Compta`. À 9 h 05, il l'efface par erreur. À 9 h 06, il vous appelle : « Mais puisqu'on a des sauvegardes ! » Peut-on lui rendre son mémo ? Et qu'aurait-il fallu pour que la réponse soit l'inverse ?
+**Le mémo de ce matin.** À 9 heures, Sophie écrit `memo.txt` dans `Compta`. À 9 h 05, elle l'efface par erreur. À 9 h 06, elle vous appelle : « Mais puisqu'on a des sauvegardes ! » Peut-on lui rendre son mémo ? Et qu'aurait-il fallu pour que la réponse soit l'inverse ?
 
 ### Correction
 
@@ -154,9 +154,9 @@ Et refaites l'essai tous les trois mois. Une restauration répétée est une for
 
 La sauvegarde ne connaît pas ce fichier. Elle a été faite avant sa naissance, et à la prochaine il sera déjà mort. Le cliché n'aide pas davantage : lui aussi a été pris plus tôt. Une sauvegarde ne rend que ce qu'elle a **vu**.
 
-Ce que l'on peut perdre entre deux copies porte un nom : la **perte maximale admissible**, ou RPO en anglais. Avec une copie par nuit, elle vaut une journée. Le patron doit le savoir **avant** l'accident, car c'est lui qui paie. S'il répond « une heure, pas plus », on ajoute des clichés dans la journée ; ils ne coûtent presque rien, et ils auraient sauvé le mémo… à condition d'en prendre un entre 9 h 00 et 9 h 05.
+Ce que l'on peut perdre entre deux copies, c'est le **RPO** du chapitre précédent ; en français, la *perte maximale admissible*. Avec une copie par nuit, elle vaut une journée. Le patron doit le savoir **avant** l'accident, car c'est lui qui paie. S'il répond « une heure, pas plus », on ajoute des clichés dans la journée ; ils ne coûtent presque rien, et ils auraient sauvé le mémo… à condition d'en prendre un entre 9 h 00 et 9 h 05.
 
-L'erreur serait de répondre à Paul « je vais regarder », et de le laisser espérer jusqu'à midi. Le mémo tenait en une ligne. Il l'a réécrit pendant que nous cherchions.
+L'erreur serait de répondre à Sophie « je vais regarder », et de la laisser espérer jusqu'à midi. Le mémo tenait en une ligne. Elle l'a réécrit pendant que nous cherchions.
 
 ::: summary
 - Une sauvegarde jamais restaurée n'est qu'une croyance.

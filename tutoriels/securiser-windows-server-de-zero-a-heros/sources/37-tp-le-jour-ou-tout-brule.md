@@ -145,7 +145,7 @@ Et la question rituelle, depuis Internet :
 
 Le rapport au patron tient en quatre lignes :
 
-> Ce matin, les fichiers de la comptabilité ont été détruits depuis une session d'administrateur restée ouverte. Le serveur a été isolé aussitôt. Les données ont été restaurées depuis la copie de la nuit : le travail de ce matin est à refaire, rien d'autre n'est perdu. Aucune rançon n'a été payée. À partir d'aujourd'hui, les sessions d'administrateur se ferment toutes seules.
+> Ce matin, les fichiers de la comptabilité ont été détruits depuis une session d'administrateur restée ouverte. Le serveur a été isolé aussitôt. Les données ont été restaurées depuis la copie de la nuit : le travail de ce matin est à refaire, rien d'autre n'est perdu. Aucune rançon n'a été payée. Dès cette semaine, l'écran du serveur se verrouillera tout seul.
 
 Si des données personnelles ont pu être lues ou emportées, il reste un devoir : prévenir la CNIL dans les soixante-douze heures, et porter plainte. Un cabinet comptable y est presque toujours obligé. Mieux vaut avoir écrit le numéro sur la feuille.
 

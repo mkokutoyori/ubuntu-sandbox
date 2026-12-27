@@ -31,9 +31,9 @@ Ne touchez à rien : un état des lieux **ne modifie jamais** ce qu'il observe. 
 - `Get-NetTCPConnection -State Listen` liste les ports en écoute ;
 - `Get-NetFirewallProfile` interroge le pare-feu ;
 - `Get-SmbServerConfiguration` donne les réglages du serveur de fichiers ;
-- `reg query` lit le registre (nous y reviendrons au chapitre 22) ;
-- `auditpol /get` affiche la stratégie d'audit ;
-- `Get-WinEvent` lit les journaux.
+- le réglage du Bureau à distance est rangé dans le **registre**, la grande armoire où Windows garde ses réglages (nous l'ouvrirons au chapitre 22). En attendant, recopiez : `reg query "HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server" /v fDenyTSConnections`. Le nom veut dire « refuser les connexions » ;
+- `auditpol /get '/category:Logon/Logoff,Object Access'` affiche deux chapitres de la stratégie d'audit : les ouvertures de session et l'accès aux objets ;
+- `Get-WinEvent -LogName Security -MaxEvents 3` lit les trois derniers événements du journal de sécurité.
 
 ### Correction
 

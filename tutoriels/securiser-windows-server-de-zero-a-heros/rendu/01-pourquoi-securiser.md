@@ -84,7 +84,7 @@ Nmap done: 1 IP address (1 host up) scanned in 6.00 seconds
 
 Ce serveur laisse ouvertes cinq portes bien connues : `135` (les appels de procédure distante de Windows), `139` et `445` (le partage de fichiers), `5985` (l'administration à distance par PowerShell, nous y viendrons au chapitre 14) et surtout `3389`, le **Bureau à distance** : c'est la porte par laquelle un administrateur se connecte « comme s'il était devant la machine », et c'est la favorite des robots.
 
-Deuxième étape : interroger le partage de fichiers. Il faut un compte. Dans la vraie vie, l'attaquant en trouve un par hameçonnage, par un mot de passe qui a fuité sur un autre site, ou en les essayant tous. Ici, supposons qu'il ait obtenu celui de Marie, la comptable : `marie`, mot de passe `Compta2020`. Que voit-il ?
+Deuxième étape : interroger le partage de fichiers. Il faut un compte. Dans la vraie vie, l'attaquant en trouve un par hameçonnage (un faux courriel qui pousse à le donner), par un mot de passe qui a fuité sur un autre site, ou en les essayant tous. Ici, supposons qu'il ait obtenu celui de Marie, la comptable : `marie`, mot de passe `Compta2020`. Que voit-il ?
 
 ```console
 root@pc-pirate:~# smbclient -L //192.168.20.10 -U marie%Compta2020

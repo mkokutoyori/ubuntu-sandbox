@@ -26,6 +26,8 @@
 
 **défense en profondeur** : plusieurs protections indépendantes, pour que la chute de l'une ne suffise pas.
 
+**DNS** (*Domain Name System*) : l'annuaire des noms du réseau. On lui donne un nom de machine, il rend une adresse.
+
 **domaine** : l'ensemble des machines et des comptes décrits par un même annuaire.
 
 **empreinte** (*hash*) : le résumé d'une donnée. On ne remonte pas de l'empreinte à la donnée, mais un rien la change toute.
@@ -41,6 +43,8 @@
 **forêt** : un ensemble de domaines qui se font confiance.
 
 **GPO** (*Group Policy Object*), ou stratégie de groupe : des réglages rangés dans l'annuaire et appliqués à un tiroir.
+
+**hameçonnage** (*phishing*) : un faux message qui pousse sa victime à donner elle-même son mot de passe.
 
 **héritage** : un dossier reçoit les droits de celui qui le contient, sauf si on l'en empêche.
 
@@ -80,6 +84,8 @@
 
 **privilège** : le droit de faire une action sur le système, comme éteindre. À ne pas confondre avec un droit sur un fichier.
 
+**processus** : un programme en train de tourner.
+
 **promotion** : l'opération qui fait d'un serveur un contrôleur de domaine.
 
 **protecteur** : ce qui ouvre la clé d'un disque BitLocker. Un mot de passe, la puce TPM ou les 48 chiffres de secours.
@@ -109,6 +115,8 @@
 **surface d'attaque** : tout ce par quoi quelqu'un pourrait entrer.
 
 **syslog** : le protocole des journaux sous Linux et sur les équipements réseau.
+
+**tâche planifiée** : un programme que Windows lance tout seul, à heure fixe ou à un signal donné.
 
 **TLS** : le tuyau chiffré de HTTPS. Il cache la conversation et prouve l'identité du serveur.
 

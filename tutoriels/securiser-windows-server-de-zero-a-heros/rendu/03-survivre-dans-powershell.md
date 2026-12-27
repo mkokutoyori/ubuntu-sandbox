@@ -143,7 +143,7 @@ paul              True
 stagiaire         True
 ```
 
-Combien de services tournent-ils en ce moment ?
+Un **service** est un programme que Windows fait travailler en coulisses, sans fenêtre ; nous leur consacrerons le chapitre 20. Combien tournent en ce moment ?
 
 ```powershell
 PS C:\> Get-Service | Where-Object Status -eq Running | Measure-Object
@@ -195,7 +195,7 @@ On comprend mieux pourquoi « objet » : le compte de Marie a un nom, un nom com
 
 ### Garder une trace : exporter
 
-Un administrateur doit souvent **fournir un rapport** : la liste des comptes à un auditeur, par exemple. PowerShell sait exporter n'importe quel résultat au format CSV, que lira Excel, avec `Export-Csv`, ou au format JSON avec `ConvertTo-Json` :
+Un administrateur doit souvent **fournir un rapport** : la liste des comptes à un auditeur, par exemple. PowerShell sait exporter n'importe quel résultat au format CSV (un tableau écrit en texte, que lira Excel) avec `Export-Csv`, ou au format JSON (un autre texte, fait pour être relu par des programmes) avec `ConvertTo-Json` :
 
 ```powershell
 PS C:\> Get-LocalUser | Select-Object Name,Enabled | Export-Csv C:\comptes.csv -NoTypeInformation
@@ -245,7 +245,7 @@ PS C:\> Stop-Process -Name inexistant
 Stop-Process: Cannot find a process with the name "inexistant". Verify the process name and call the cmdlet again.
 ```
 
-Ici, le nom du processus n'existe pas. Les messages de PowerShell sont longs mais précis : le nom de la cmdlet en tête, puis la cause.
+Un **processus** est un programme en train de tourner ; ici, aucun ne porte ce nom. Les messages de PowerShell sont longs mais précis : le nom de la cmdlet en tête, puis la cause.
 
 ::: info
 Quelques raccourcis qui sauvent la vie : la touche **Tab** complète les noms de commandes, de paramètres et de chemins ; les flèches **haut** et **bas** parcourent l'historique ; `cls` efface l'écran ; `Ctrl` + `C` interrompt la commande en cours.

@@ -6,7 +6,7 @@ Notre serveur a des comptes propres, des partages bien gardés, un pare-feu, des
 
 ## Le registre
 
-Depuis le début de ce cours, nous avons déjà touché au registre trois ou quatre fois, en recopiant de longs chemins qui commencent par `HKLM:`. Il est temps de s'arrêter devant cette porte et de regarder ce qu'il y a derrière.
+Depuis le début de ce cours, nous avons déjà touché au registre bien des fois, en recopiant de longs chemins qui commencent par `HKLM:`. Il est temps de s'arrêter devant cette porte et de regarder ce qu'il y a derrière.
 
 Beaucoup de gens ont peur du registre. Ils ont un peu raison : on peut y rendre un serveur muet en une ligne. Ils ont un peu tort aussi : c'est une armoire à tiroirs, avec des étiquettes. Rien de plus.
 
@@ -73,7 +73,7 @@ Voici la règle d'or du registre : **avant de modifier une clé, on l'exporte**.
 
 {{step:ch22-exporter}}
 
-Un fichier `.reg` est un simple texte. On peut le lire, le ranger, le comparer. Remarquez que le nombre 2 y est écrit `dword:00000002`, en hexadécimal.
+Un fichier `.reg` est un simple texte. On peut le lire, le ranger, le comparer. Remarquez que le nombre 2 y est écrit `dword:00000002`, en **hexadécimal** : une façon de compter avec seize chiffres, de `0` à `9` puis de `a` à `f`. Windows l'annonce souvent par un `0x`, comme dans les codes d'erreur que vous croisez depuis le chapitre 6.
 
 Faisons maintenant deux bêtises, et revenons en arrière :
 

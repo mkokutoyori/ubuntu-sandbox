@@ -94,7 +94,7 @@ Attendez la question suivante.
 
 Trois échecs sur `adm-tech`, puis une réussite avec `sophie`, le tout depuis **192.168.10.20** : `PC-COMPTA`, le poste que partagent Marie et Sophie. Regardez l'heure : le cabinet était fermé depuis longtemps.
 
-Rappelez-vous le chapitre 17 : un mot de passe de Sophie avait déjà circulé. Le nouveau est sans doute sur un papier, collé sous le clavier.
+Rappelez-vous le chapitre 17 : le mot de passe de Sophie avait déjà circulé, et nous avions écrit qu'il fallait le changer. L'avez-vous fait ? Nous non plus. Il est peut-être aussi sur un papier, collé sous le clavier.
 
 Remarquez les trois essais. **Trois**, pas cinq : il connaissait notre limite de verrouillage, et s'est arrêté avant.
 

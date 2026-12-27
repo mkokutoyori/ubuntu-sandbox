@@ -236,7 +236,7 @@ Mais le routeur et le serveur écrivent maintenant beaucoup de choses, et person
 
 ### À vous de jouer
 
-**1. La ligne qui ne sert à rien.** Paul vous demande si `PC-COMPTA` pourrait joindre le serveur de sauvegarde en SSH, juste pour un essai. Un collègue ajoute la ligne qu'il faut, à la fin de la liste :
+**1. La ligne qui ne sert à rien.** Sophie vous demande si `PC-COMPTA` pourrait joindre le serveur de sauvegarde en SSH, juste pour un essai. Un collègue ajoute la ligne qu'il faut, à la fin de la liste :
 
 {{step:ch23-exo-trop-tard}}
 

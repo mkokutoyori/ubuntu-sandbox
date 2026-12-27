@@ -57,6 +57,8 @@ export interface XLan {
   ipOf: Record<string, string>;
 }
 
+let lan: XLan;
+
 async function buildXLan(): Promise<XLan> {
   EquipmentRegistry.getInstance().clear();
   const linux1 = new LinuxPC('linux-pc', 'linux1', 0, 0);
@@ -263,7 +265,6 @@ function assertRow(out: string, row: Row): void {
 // platform CLI is repaired.
 
 describe('§1 — LAN bootstrap & L3 reachability', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -327,7 +328,6 @@ describe('§1 — LAN bootstrap & L3 reachability', () => {
 // client traffic must traverse core-sw to reach sshd on the peer.
 
 describe('§2 — Linux → Linux SSH happy path', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -384,7 +384,6 @@ describe('§2 — Linux → Linux SSH happy path', () => {
 // reachable through the SSH channel without leaking to bash.
 
 describe('§3 — Linux → Windows SSH', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -429,7 +428,6 @@ describe('§3 — Linux → Windows SSH', () => {
 // must be spoken from both sides.
 
 describe('§4 — Windows → Linux SSH', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -476,7 +474,6 @@ describe('§4 — Windows → Linux SSH', () => {
 // to user-exec, and `transport input none` rejects SSH at the VTY.
 
 describe('§5 — Linux → Cisco IOS SSH', () => {
-  let lan: XLan;
   beforeEach(async () => {
     lan = await buildXLan();
     await enableCiscoSsh(lan.ciscoR1);
@@ -534,7 +531,6 @@ describe('§5 — Linux → Cisco IOS SSH', () => {
 // enable` must refuse the connection.
 
 describe('§6 — Linux → Huawei VRP SSH', () => {
-  let lan: XLan;
   beforeEach(async () => {
     lan = await buildXLan();
     await enableHuaweiSsh(lan.hwR1);
@@ -594,7 +590,6 @@ describe('§6 — Linux → Huawei VRP SSH', () => {
 // never to cmd.exe or bash.
 
 describe('§7 — Windows → Cisco / Huawei SSH', () => {
-  let lan: XLan;
   beforeEach(async () => {
     lan = await buildXLan();
     await enableCiscoSsh(lan.ciscoR1);
@@ -636,7 +631,6 @@ describe('§7 — Windows → Cisco / Huawei SSH', () => {
 // view that traverses the LAN to reach Linux and Windows hosts.
 
 describe('§8 — Cisco / Huawei → Linux & Windows SSH', () => {
-  let lan: XLan;
   beforeEach(async () => {
     lan = await buildXLan();
     await enableCiscoSsh(lan.ciscoR1);
@@ -694,7 +688,6 @@ describe('§8 — Cisco / Huawei → Linux & Windows SSH', () => {
 // by string-matching the typed token.
 
 describe('§9 — Command flow respects aliases on every shell', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -775,7 +768,6 @@ describe('§9 — Command flow respects aliases on every shell', () => {
 // the negotiation explicitly.
 
 describe('§10 — SSH authentication methods', () => {
-  let lan: XLan;
   beforeEach(async () => {
     lan = await buildXLan();
     await enableCiscoSsh(lan.ciscoR1);
@@ -859,7 +851,6 @@ describe('§10 — SSH authentication methods', () => {
 // HAS CHANGED" banner — on every client platform.
 
 describe('§11 — known_hosts coherence across platforms', () => {
-  let lan: XLan;
   beforeEach(async () => {
     lan = await buildXLan();
     await enableCiscoSsh(lan.ciscoR1);
@@ -930,7 +921,6 @@ describe('§11 — known_hosts coherence across platforms', () => {
 // must be honoured by the client so operators stop typing flags.
 
 describe('§12 — ~/.ssh/config Host blocks', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const writeConfig = async (l: XLan, body: string) => {
@@ -991,7 +981,6 @@ describe('§12 — ~/.ssh/config Host blocks', () => {
 // SSH transport piggy-backs on that pipe. Works with mixed platforms.
 
 describe('§13 — ProxyJump across heterogeneous hops', () => {
-  let lan: XLan;
   beforeEach(async () => {
     lan = await buildXLan();
     await enableCiscoSsh(lan.ciscoR1);
@@ -1049,7 +1038,6 @@ describe('§13 — ProxyJump across heterogeneous hops', () => {
 // auxiliary daemons are required, only native binaries.
 
 describe('§14 — SSH port forwarding (-L / -R / -D)', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -1114,7 +1102,6 @@ describe('§14 — SSH port forwarding (-L / -R / -D)', () => {
 // Linux/Cisco-running-config).
 
 describe('§15 — SCP / SFTP cross-platform transfer', () => {
-  let lan: XLan;
   beforeEach(async () => {
     lan = await buildXLan();
     await enableCiscoSsh(lan.ciscoR1);
@@ -1188,7 +1175,6 @@ describe('§15 — SCP / SFTP cross-platform transfer', () => {
 // across Linux→Linux→Cisco/Huawei.
 
 describe('§16 — SSH agent & agent forwarding', () => {
-  let lan: XLan;
   beforeEach(async () => {
     lan = await buildXLan();
     await enableCiscoSsh(lan.ciscoR1);
@@ -1242,7 +1228,6 @@ describe('§16 — SSH agent & agent forwarding', () => {
 // prompt. /etc/motd and last-login show post-auth.
 
 describe('§17 — Banner, MOTD and last-login per platform', () => {
-  let lan: XLan;
   beforeEach(async () => {
     lan = await buildXLan();
     await enableCiscoSsh(lan.ciscoR1);
@@ -1319,7 +1304,6 @@ describe('§17 — Banner, MOTD and last-login per platform', () => {
 // same client IP.
 
 describe('§18 — Brute-force protection on every SSH server', () => {
-  let lan: XLan;
   beforeEach(async () => {
     lan = await buildXLan();
     await enableCiscoSsh(lan.ciscoR1);
@@ -1378,7 +1362,6 @@ describe('§18 — Brute-force protection on every SSH server', () => {
 // codes from the remote signal must be 128+N as POSIX prescribes.
 
 describe('§19 — PTY allocation, signals and window size', () => {
-  let lan: XLan;
   beforeEach(async () => {
     lan = await buildXLan();
     await enableCiscoSsh(lan.ciscoR1);
@@ -1427,7 +1410,6 @@ describe('§19 — PTY allocation, signals and window size', () => {
 // allows ~/.ssh/environment overrides.
 
 describe('§20 — Environment forwarding', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -1478,7 +1460,6 @@ describe('§20 — Environment forwarding', () => {
 // enforce its own ACL before reaching the shell.
 
 describe('§21 — sshd access control', () => {
-  let lan: XLan;
   beforeEach(async () => {
     lan = await buildXLan();
     await enableCiscoSsh(lan.ciscoR1);
@@ -1559,7 +1540,6 @@ describe('§21 — sshd access control', () => {
 // Windows. The subscriber must observe the event without polling.
 
 describe('§22 — Reactive event bus: SSH lifecycle subscribers', () => {
-  let lan: XLan;
   beforeEach(async () => {
     lan = await buildXLan();
     await enableCiscoSsh(lan.ciscoR1);
@@ -1626,7 +1606,6 @@ describe('§22 — Reactive event bus: SSH lifecycle subscribers', () => {
 // them all simultaneously.
 
 describe('§23 — Concurrent SSH sessions are isolated', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -1684,7 +1663,6 @@ describe('§23 — Concurrent SSH sessions are isolated', () => {
 // `protocol inbound` updates the listening sockets dynamically.
 
 describe('§24 — Telnet vs SSH coexistence on routers/switches', () => {
-  let lan: XLan;
   beforeEach(async () => {
     lan = await buildXLan();
     await enableCiscoSsh(lan.ciscoR1);
@@ -1750,7 +1728,6 @@ describe('§24 — Telnet vs SSH coexistence on routers/switches', () => {
 // ─── §25 — PermitRootLogin policy across platforms ──────────────────
 
 describe('§25 — Root/Administrator login policy', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -1806,7 +1783,6 @@ describe('§25 — Root/Administrator login policy', () => {
 // ─── §26 — SSH idle timeout / keepalive ─────────────────────────────
 
 describe('§26 — Idle timeout & keepalive across platforms', () => {
-  let lan: XLan;
   beforeEach(async () => {
     lan = await buildXLan();
     await enableCiscoSsh(lan.ciscoR1);
@@ -1866,7 +1842,6 @@ describe('§26 — Idle timeout & keepalive across platforms', () => {
 // stay coherent with the simulated user/group/mode model.
 
 describe('§27 — Strict-mode permission coherence', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -1923,7 +1898,6 @@ describe('§27 — Strict-mode permission coherence', () => {
 // ─── §28 — Key formats (rsa / ed25519 / ecdsa) ──────────────────────
 
 describe('§28 — Key formats across platforms', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -1984,7 +1958,6 @@ describe('§28 — Key formats across platforms', () => {
 // rely on numeric IPs to operate.
 
 describe('§29 — Hostname resolution under SSH', () => {
-  let lan: XLan;
   beforeEach(async () => {
     lan = await buildXLan();
     await enableCiscoSsh(lan.ciscoR1);
@@ -2050,7 +2023,6 @@ describe('§29 — Hostname resolution under SSH', () => {
 // through an SSH channel.
 
 describe('§30 — Command flow respects aliases through SSH', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -2115,7 +2087,6 @@ describe('§30 — Command flow respects aliases through SSH', () => {
 // remote — no shadow VFS, no staleness, no permission drift.
 
 describe('§31 — Filesystem coherence across SSH/local boundary', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -2170,7 +2141,6 @@ describe('§31 — Filesystem coherence across SSH/local boundary', () => {
 // ─── §32 — Negative paths: unreachable, refused, key mismatch ───────
 
 describe('§32 — Negative paths', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -2227,7 +2197,6 @@ describe('§32 — Negative paths', () => {
 // a new device type only requires adding it to the matrix.
 
 describe('§33 — Full SSH reachability matrix', () => {
-  let lan: XLan;
   beforeEach(async () => {
     lan = await buildXLan();
     await enableCiscoSsh(lan.ciscoR1);
@@ -2281,7 +2250,6 @@ describe('§33 — Full SSH reachability matrix', () => {
 // line and a non-zero exit code. The remote VFS stays untouched.
 
 describe('§34 — SCP error paths', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -2330,7 +2298,6 @@ describe('§34 — SCP error paths', () => {
 // remote target's directory already exists.
 
 describe('§35 — SCP recursive directory transfers', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -2384,7 +2351,6 @@ describe('§35 — SCP recursive directory transfers', () => {
 // and confirm the remote VFS reflects each verb exactly.
 
 describe('§36 — SFTP interactive REPL', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -2470,7 +2436,6 @@ describe('§36 — SFTP interactive REPL', () => {
 // WindowsSftpFileSystem handles it transparently.
 
 describe('§37 — SCP/SFTP cross-vendor Linux ↔ Windows', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -2522,7 +2487,6 @@ describe('§37 — SCP/SFTP cross-vendor Linux ↔ Windows', () => {
 // style provisioning loops.
 
 describe('§38 — SCP attribute preservation + idempotency', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -2583,7 +2547,6 @@ describe('§38 — SCP attribute preservation + idempotency', () => {
 // overwriting an existing target. Setup uses the standard here-doc form.
 
 describe('§39 — SFTP file movement', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -2655,7 +2618,6 @@ describe('§39 — SFTP file movement', () => {
 // model classes — these tests just confirm the trail surfaces.
 
 describe('§40 — Logs coherence for SSH activity', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -2707,7 +2669,6 @@ describe('§40 — Logs coherence for SSH activity', () => {
 // systemd state. Restarting brings the port back.
 
 describe('§41 — sshd service lifecycle coherence', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -2754,7 +2715,6 @@ describe('§41 — sshd service lifecycle coherence', () => {
 //   3. Make the default port 22 stop accepting (when only one Port is set)
 
 describe('§42 — Port coherence for sshd', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [
@@ -2808,7 +2768,6 @@ describe('§42 — Port coherence for sshd', () => {
 // from the user manager flipping a flag.
 
 describe('§43 — Access coherence', () => {
-  let lan: XLan;
   beforeEach(async () => { lan = await buildXLan(); });
 
   const rows: Row[] = [

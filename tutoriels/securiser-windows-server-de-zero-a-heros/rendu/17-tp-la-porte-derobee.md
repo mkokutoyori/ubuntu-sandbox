@@ -102,7 +102,7 @@ Sans option, `nmap` n'essaie que les mille ports les plus courants, et le 8445 n
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 1-10000 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:36 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:41 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 9999 filtered tcp ports (no-response)
@@ -116,7 +116,7 @@ Le 445 est toujours fermé pour lui, comme au chapitre 16. Mais il y a le 8445. 
 
 ```console
 user@pc-pirate:~$ smbclient -p 8445 //192.168.20.10/Compta -U 'sophie%Un-bureau-pres-de-la-fenetre!' -c 'get clients.csv /tmp/butin.csv'
-getting file \clients.csv of size 94 as /tmp/butin.csv (940000.0 KiloBytes/sec) (average inf KiloBytes/sec)
+getting file \clients.csv of size 94 as /tmp/butin.csv (91.8 KiloBytes/sec) (average 91.8 KiloBytes/sec)
 user@pc-pirate:~$ head -n 2 /tmp/butin.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40
@@ -141,7 +141,7 @@ Le pare-feu tient un journal de ses propres réglages :
 
 ```powershell
 PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName="Microsoft-Windows-Windows Firewall With Advanced Security/Firewall";Id=2004} | Where-Object Message -like "*MajPilotes*" | Format-List TimeCreated,Id,Message
-TimeCreated : 12/21/2026 11:36:54 AM
+TimeCreated : 12/21/2026 11:41:29 AM
 Id          : 2004
 Message     : A rule has been added to the Windows Defender Firewall exception list.
 
@@ -206,7 +206,7 @@ PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
 1 packets transmitted, 1 received, 0% packet loss, time 0ms
 rtt min/avg/max/mdev = 0.035/0.035/0.035/0.000 ms
 root@srv-sauvegarde:~# nmap -Pn -p 22,135,445,3389,5986 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:37 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:43 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000024s latency).
 PORT     STATE    SERVICE
@@ -255,7 +255,7 @@ PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
 --- 192.168.20.10 ping statistics ---
 1 packets transmitted, 0 received, 100% packet loss, time 0ms
 user@pc-pirate:~$ nmap -Pn -p 1-10000 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:37 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:43 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 10000 scanned ports on 192.168.20.10 are in ignored states.

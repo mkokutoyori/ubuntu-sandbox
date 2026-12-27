@@ -97,10 +97,10 @@ Revenons à `C$`. Julien peut-il contourner notre belle porte en passant par le 
 root@srv-sauvegarde:~# smbclient '//192.168.20.10/C$' -U 'julien%Des-velos-pour-tous-2024' -c 'ls'
 tree connect failed: NT_STATUS_ACCESS_DENIED
 root@srv-sauvegarde:~# smbclient '//192.168.20.10/C$' -U 'Administrator%Le-coffre-du-cabinet-est-ferme-2024' -c 'cd Compta; ls'
-  .                                   D        0  Mon Dec 21 08:26:16 2026
-  ..                                  D        0  Mon Dec 21 08:26:16 2026
+  .                                   D        0  Mon Dec 21 08:26:21 2026
+  ..                                  D        0  Mon Dec 21 08:26:21 2026
   clients.csv                         A       94  Mon Dec 21 08:10:00 2026
-  factures-2024.csv                   A       11  Mon Dec 21 08:26:16 2026
+  factures-2024.csv                   A       11  Mon Dec 21 08:26:21 2026
 
 		26214400 blocks of size 4096. 26164840 blocks available
 ```
@@ -330,7 +330,7 @@ tree connect failed: NT_STATUS_ACCESS_DENIED
 
 Pour chacune, dites **quelle porte** l'a arrêtée, et qui il faudrait aller voir pour l'aider. Attention, deux messages sont identiques et n'ont pas la même cause.
 
-**2. Prédire avant de taper.** Vous passez `Comptables` de `Change` à `Read` sur le **partage**, sans toucher à NTFS, où ils gardent `M`. Marie pourra-t-elle encore lire `clients.csv` ? Pourra-t-elle déposer un fichier ? Écrivez vos deux réponses, faites l'essai, puis remettez tout en place.
+**2. Prédire avant de taper.** Vous passez `Comptables` de `Change` à `Read` sur le **partage**, sans toucher à NTFS, où ils gardent `M`. Marie pourra-t-elle encore lire `clients.csv` ? Pourra-t-elle déposer un fichier ? Écrivez vos deux réponses, faites l'essai depuis `SRV-SAUVEGARDE` (dans `smbclient`, `put` dépose un fichier comme `get` en rapporte un), puis remettez tout en place.
 
 ### Correction
 

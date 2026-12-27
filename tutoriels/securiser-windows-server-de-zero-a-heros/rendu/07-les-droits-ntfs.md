@@ -94,7 +94,7 @@ Pourquoi `Authenticated Users` apparaît-il deux fois sur `C:\Compta` ?
 
 Parce que l'entrée de la racine était « héritable seulement » (`IO`). En la recevant, Windows la coupe en deux : une entrée `(I)(M)` qui s'applique au dossier lui-même, et une copie `(I)(OI)(CI)(IO)(M)` qui continuera de se transmettre à ce que le dossier contient. Le résultat est le même que s'il n'y avait qu'une ligne : tout utilisateur connecté peut **modifier** le dossier et tous ses fichiers.
 
-Et c'est là qu'est le problème. Julien n'est pas comptable, mais il est authentifié : il a donc le droit de modifier les comptes des clients. Vérifions-le depuis `SRV-SAUVEGARDE`, une machine du réseau des serveurs, en nous connectant au partage avec le compte de Julien :
+Et c'est là qu'est le problème. Julien n'est pas comptable, mais il est authentifié : il a donc le droit de modifier les comptes des clients. Vérifions-le depuis `SRV-SAUVEGARDE`, une machine du réseau des serveurs, en nous connectant au partage avec le compte de Julien. L'outil est `smbclient`, celui qu'employait le pirate au chapitre 1. Il se lit de gauche à droite : le serveur et le partage, `-U` suivi du compte et du mot de passe séparés par un `%`, puis `-c` et l'ordre à exécuter une fois entré. Ici `get`, qui rapporte un fichier :
 
 ```console
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'julien%Des-velos-pour-tous-2024' -c 'get clients.csv /tmp/clients.csv'
@@ -210,7 +210,7 @@ C'est tentant, mais c'est presque toujours une mauvaise idée. Les refus rendent
 
 ### À vous de jouer
 
-**1. Les modèles de lettres.** Le patron veut un dossier `C:\Modeles` où tout le personnel vient **lire** les modèles de lettres. Seuls les administrateurs doivent pouvoir les modifier. Votre collègue crée le dossier et vous dit : « C'est bon, par défaut `Users` ne peut que lire. » Créez le dossier, lisez son ACL, et dites-lui ce qu'il a oublié. Puis réglez le problème en une seule commande.
+**1. Les modèles de lettres.** Le patron veut un dossier `C:\Modeles` où tout le personnel vient **lire** les modèles de lettres. Seuls les administrateurs doivent pouvoir les modifier. Votre collègue crée le dossier et vous dit : « C'est bon, par défaut `Users` ne peut que lire. » Créez le dossier (`New-Item -ItemType Directory -Path C:\Modeles`), lisez son ACL, et dites-lui ce qu'il a oublié. Puis réglez le problème en une seule commande.
 
 **2. Le droit qui colle.** Le même collègue veut ajouter les `Comptables`. Il leur donne `M`, se ravise, et retape la commande avec `RX`, sûr de les avoir ramenés à la lecture seule. Refaites ses deux commandes. Que peuvent vraiment faire les comptables ? Trouvez ce qu'il fallait ajouter à la seconde. Supprimez enfin le dossier, il n'a servi qu'à cela.
 

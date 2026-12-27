@@ -207,7 +207,7 @@ Oui, et il trouve `srv-arpege.arpege.lan` : en entrant dans le domaine, notre se
 
 {{step:ch27-pirate}}
 
-Mille ports, mille silences. La clé de toutes les portes est bien gardée.
+Pas un port ne répond. La clé de toutes les portes est bien gardée.
 
 ### À vous de jouer
 

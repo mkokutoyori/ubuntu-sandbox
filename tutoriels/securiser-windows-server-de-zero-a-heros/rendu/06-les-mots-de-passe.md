@@ -158,9 +158,9 @@ PS C:\> Set-LocalUser -Name Administrator -Password (ConvertTo-SecureString "Le-
 PS C:\> Get-LocalUser -Name Administrator,marie,paul | Format-Table Name,PasswordLastSet
 Name          PasswordLastSet
 ----          ---------------
-Administrator 12/21/2026 8:10:15 AM
-marie         12/21/2026 8:10:15 AM
-paul          12/21/2026 8:10:15 AM
+Administrator 12/21/2026 8:10:20 AM
+marie         12/21/2026 8:10:20 AM
+paul          12/21/2026 8:10:20 AM
 ```
 
 ::: warning
@@ -230,7 +230,7 @@ Process Information:
 Network Information:
 	Workstation Name:	PC-PIRATE
 	Source Network Address:	203.0.113.66
-	Source Port:		36190
+	Source Port:		44832
 
 Detailed Authentication Information:
 	Logon Process:		NtLmSsp

@@ -37,7 +37,7 @@ Un numéro de processus ne dit pas grand-chose à un humain. PowerShell peut fai
 
 {{step:ch15-svchost}}
 
-`Dnscache` est le client DNS de Windows. Voilà notre premier suspect : pourquoi un **client** attendrait-il des visites ?
+Le **DNS** est l'annuaire du réseau : on lui donne un nom de machine, il rend une adresse. `Dnscache` est le client DNS de Windows, c'est-à-dire celui qui pose les questions. Voilà notre premier suspect : pourquoi un **client** attendrait-il des visites ?
 
 ### Vu de l'extérieur
 

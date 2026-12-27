@@ -194,7 +194,7 @@ Le réglage `RejectUnencryptedAccess` du serveur décide. Il vaut `True` par dé
 
 Pour chacune, dites **quelle porte** l'a arrêtée, et qui il faudrait aller voir pour l'aider. Attention, deux messages sont identiques et n'ont pas la même cause.
 
-**2. Prédire avant de taper.** Vous passez `Comptables` de `Change` à `Read` sur le **partage**, sans toucher à NTFS, où ils gardent `M`. Marie pourra-t-elle encore lire `clients.csv` ? Pourra-t-elle déposer un fichier ? Écrivez vos deux réponses, faites l'essai, puis remettez tout en place.
+**2. Prédire avant de taper.** Vous passez `Comptables` de `Change` à `Read` sur le **partage**, sans toucher à NTFS, où ils gardent `M`. Marie pourra-t-elle encore lire `clients.csv` ? Pourra-t-elle déposer un fichier ? Écrivez vos deux réponses, faites l'essai depuis `SRV-SAUVEGARDE` (dans `smbclient`, `put` dépose un fichier comme `get` en rapporte un), puis remettez tout en place.
 
 ### Correction
 
