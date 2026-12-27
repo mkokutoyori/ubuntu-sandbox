@@ -102,7 +102,7 @@ root@srv-sauvegarde:~# smbclient '//192.168.20.10/C$' -U 'Administrator%Le-coffr
   clients.csv                         A       94  Mon Dec 21 08:10:00 2026
   factures-2024.csv                   A       11  Mon Dec 21 08:26:12 2026
 
-		26214400 blocks of size 4096. 26164857 blocks available
+		26214400 blocks of size 4096. 26164841 blocks available
 ```
 
 Julien est refusé : seuls les membres d'`Administrators` ont le droit d'entrer dans `C$`. Mais l'administrateur, lui, se promène dans `C:\Compta` sans avoir jamais touché au partage `Compta`. Les droits que nous venons de régler ne le concernent pas : il est passé par une **autre porte**.
