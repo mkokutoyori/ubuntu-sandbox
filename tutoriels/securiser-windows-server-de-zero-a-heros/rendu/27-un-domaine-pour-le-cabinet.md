@@ -114,7 +114,7 @@ R-ARPEGE(config-ext-nacl)#exit
 R-ARPEGE(config)#ip access-list extended DEPUIS-SERVEURS
 R-ARPEGE(config-ext-nacl)#35 permit ip host 192.168.20.30 192.168.10.0 0.0.0.255
 R-ARPEGE(config-ext-nacl)#end
-*Jan 12 07:20:21.296: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 12 07:19:49.296: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#write memory
 Building configuration...
 [OK]
@@ -393,7 +393,7 @@ Oui, et il trouve `srv-arpege.arpege.lan` : en entrant dans le domaine, notre se
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.30
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-12 07:20 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-12 07:19 UTC
 Nmap scan report for 192.168.20.30
 Host is up.
 All 1000 scanned ports on 192.168.20.30 are in ignored states.
