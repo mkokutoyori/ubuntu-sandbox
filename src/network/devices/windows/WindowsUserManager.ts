@@ -119,6 +119,8 @@ const WELL_KNOWN_PRINCIPAL_NAMES: Readonly<Record<string, string>> = {
 
 const SYSTEM_ACCOUNT = 'SYSTEM';
 
+export const SYSTEM_TOKEN_SIDS: ReadonlySet<string> = new Set([SYSTEM_SID, EVERYONE_SID, AUTHENTICATED_USERS_SID]);
+
 export function isSystemAccount(name: string): boolean {
   return /^(?:nt authority\\)?system$/i.test(name) || name.toUpperCase() === SYSTEM_SID;
 }
@@ -350,7 +352,7 @@ export class WindowsUserManager {
     });
     this.addGroup({
       name: 'Users', description: 'Users are prevented from making accidental or intentional system-wide changes',
-      sid: WELL_KNOWN_GROUP_SIDS['Users'], members: ['User'], builtIn: true,
+      sid: WELL_KNOWN_GROUP_SIDS['Users'], members: ['NT AUTHORITY\\Authenticated Users', 'NT AUTHORITY\\INTERACTIVE', 'User'], builtIn: true,
     });
     this.addGroup({
       name: 'Guests', description: 'Guests have the same access as members of the Users group by default',
@@ -532,19 +534,6 @@ export class WindowsUserManager {
 
   isCurrentUserAdmin(): boolean {
     return this.isAdmin(this.currentUser) && !this.tokenFiltered();
-  }
-
-  accessTokenSids(username?: string): ReadonlySet<string> {
-    const name = username ?? this.currentUser;
-    if (isSystemAccount(name)) return new Set([SYSTEM_SID, EVERYONE_SID, AUTHENTICATED_USERS_SID]);
-    const sids = new Set([EVERYONE_SID, INTERACTIVE_SID, AUTHENTICATED_USERS_SID]);
-    const own = this.getUserSID(name);
-    if (own !== undefined) sids.add(own);
-    const filtered = name.toLowerCase() === this.currentUser.toLowerCase() && this.tokenFiltered();
-    for (const group of this.getGroupsForUser(name)) {
-      if (!filtered || group.sid !== ADMINISTRATORS_SID) sids.add(group.sid);
-    }
-    return sids;
   }
 
   attachUserRights(rights: UserRightsAssignment): void {

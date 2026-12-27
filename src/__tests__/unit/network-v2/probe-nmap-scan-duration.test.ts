@@ -15,9 +15,10 @@
  * the time a machine takes to answer has a sourced figure, so a scan
  * answered at once on a LAN reads 0.00.
  *
- * DISCRIMINATION: read off the former formula, not run: 0.05 s for one
- * target and 0.80 s for the sixteen of a /28 satisfy none of the 9 cases.
- * The witness of the lab is the port table read in the second and third.
+ * DISCRIMINATION: run on the code of 76c2e3a83, 9 of 9 cases fall: 0.05 s for
+ * one target and 0.80 s for the sixteen of a /28, and no phase line. Each
+ * case reads the port table or the host count too, which is the witness of
+ * the lab.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';

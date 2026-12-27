@@ -106,7 +106,7 @@ const USER_COLUMNS: Array<TableColumn<UserRow>> = [
 ];
 
 function userRows(ctx: WhoamiContext, username: string, domain: DomainSession | null): UserRow[] {
-  const sid = ctx.token()?.userSid ?? ctx.userManager.getUserSID(username) ?? 'S-1-5-21-0-0-0-0';
+  const sid = ctx.token()?.userSid ?? ctx.userManager.getUserSID(username) ?? '';
   return [{ account: accountName(ctx, username, domain), sid }];
 }
 

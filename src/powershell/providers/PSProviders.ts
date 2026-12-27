@@ -126,7 +126,7 @@ export interface UserInfo {
 export interface GroupMemberInfo {
   readonly objectClass: 'User' | 'Group';
   readonly name: string;
-  readonly principalSource: 'Local' | 'ActiveDirectory';
+  readonly principalSource: 'Local' | 'ActiveDirectory' | 'Unknown';
   readonly sid: string;
 }
 
@@ -1611,8 +1611,8 @@ export interface IServiceProvider {
   startService(name: string): number;
   stopService(name: string, force?: boolean): number;
   setService(name: string, opts: { startType?: string; description?: string; displayName?: string; status?: string }): string;
-  suspendService(name: string): string;
-  resumeService(name: string): string;
+  suspendService(name: string): number;
+  resumeService(name: string): number;
   newService(name: string, opts: { binaryPath: string; displayName?: string; startType?: string; description?: string; dependsOn?: string[] }): string;
   removeService(name: string): string;
   /**

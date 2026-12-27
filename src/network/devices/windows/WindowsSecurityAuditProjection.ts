@@ -245,14 +245,14 @@ export class WindowsSecurityAuditProjection {
     if (p.deviceId !== this.deviceId) return;
     if (!this.gated('Other Logon/Logoff Events', 'success')) return;
     const logonId = this.openLogon(p.account, p.logonType)?.logonId;
-    this.audit.sessionDisconnected(p.account, p.logonType, logonId);
+    this.audit.sessionDisconnected(p, logonId);
   }
 
   private onSessionReconnected(p: WindowsSessionLinkEventPayload): void {
     if (p.deviceId !== this.deviceId) return;
     if (!this.gated('Other Logon/Logoff Events', 'success')) return;
     const logonId = this.openLogon(p.account, p.logonType)?.logonId;
-    this.audit.sessionReconnected(p.account, p.logonType, logonId);
+    this.audit.sessionReconnected(p, logonId);
   }
 
   /** 4648 — `runas` (ou tout logon à identifiants explicites) ; jamais gaté par 'Other Logon/Logoff Events' comme 4778/4779, gouverné par 'Logon' comme 4624/4625. */

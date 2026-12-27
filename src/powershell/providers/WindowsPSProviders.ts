@@ -443,10 +443,10 @@ class WindowsServiceAdapter implements IServiceProvider {
     if (opts.status === 'Stopped') msgs.push(m.stopService(name, admin));
     return msgs.filter(Boolean).join('\n');
   }
-  suspendService(name: string): string {
+  suspendService(name: string): number {
     return this.mgr().pauseService(name, this.isAdmin());
   }
-  resumeService(name: string): string {
+  resumeService(name: string): number {
     return this.mgr().resumeService(name, this.isAdmin());
   }
   newService(name: string, opts: { binaryPath: string; displayName?: string; startType?: string; description?: string; dependsOn?: string[] }): string {
@@ -1819,6 +1819,8 @@ class WindowsUserAdapter implements IUserProvider {
     return g.members.map((member): GroupMemberInfo => {
       const local = this.mgr().getUser(member);
       if (local) return { objectClass: 'User', name: `${this.pc.getHostname().toUpperCase()}\\${local.name}`, principalSource: 'Local', sid: local.sid };
+      const wellKnown = member.startsWith('NT AUTHORITY\\') ? this.mgr().resolveAccountSid(member) : undefined;
+      if (wellKnown !== undefined) return { objectClass: 'Group', name: member, principalSource: 'Unknown', sid: wellKnown };
       const principal = this.mgr().domainPrincipal(member);
       return { objectClass: principal?.kind ?? 'User', name: member, principalSource: 'ActiveDirectory', sid: principal?.sid ?? '' };
     });

@@ -11,8 +11,9 @@
  *    the null SID too (Microsoft Learn, events 4624 and 4625).
  * 4. C:\Windows\security, where secedit keeps its database, exists.
  *
- * DISCRIMINATION: read against 615356303, not run on it. Witness, true on
- * both sides: "a hashtable is a hashtable".
+ * DISCRIMINATION: run on the code of 615356303, 6 of 8 cases fall. Two pass
+ * on both sides and are the witnesses: "a hashtable is a hashtable" and "a
+ * local logon keeps SYSTEM".
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WindowsServer } from '@/network/devices/WindowsServer';

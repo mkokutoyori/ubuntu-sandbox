@@ -107,10 +107,10 @@ Que se passe-t-il pour un client qui refuse NLA ? Sous Linux, le client du Burea
 
 ```console
 user@pc-pirate:~$ xfreerdp /v:192.168.20.10 /u:adm-tech /p:Arpege2020 /cert:ignore /sec:tls
-[08:26:42:303] [62:63] [WARN][com.freerdp.core.nego] - Error: HYBRID_REQUIRED_BY_SERVER
-[08:26:42:303] [62:63] [ERROR][com.freerdp.core.nego] - Protocol Security Negotiation Failure
-[08:26:42:303] [62:63] [ERROR][com.freerdp.core] - rdp_client_connect:freerdp_set_last_error_ex ERRCONNECT_SECURITY_NEGO_CONNECT_FAILED [0x0002000C]
-[08:26:42:303] [62:63] [ERROR][com.freerdp.core.connection] - Error: protocol security negotiation or connection failure
+[08:26:43:703] [62:63] [WARN][com.freerdp.core.nego] - Error: HYBRID_REQUIRED_BY_SERVER
+[08:26:43:703] [62:63] [ERROR][com.freerdp.core.nego] - Protocol Security Negotiation Failure
+[08:26:43:703] [62:63] [ERROR][com.freerdp.core] - rdp_client_connect:freerdp_set_last_error_ex ERRCONNECT_SECURITY_NEGO_CONNECT_FAILED [0x0002000C]
+[08:26:43:703] [62:63] [ERROR][com.freerdp.core.connection] - Error: protocol security negotiation or connection failure
 ```
 
 `HYBRID_REQUIRED_BY_SERVER` : le serveur exige NLA (son nom technique est « sécurité hybride »), et raccroche. Aucun mot de passe n'a été échangé, aucune session n'a été créée.
@@ -121,12 +121,12 @@ Le pirate accepte donc NLA. Il connaît un nom de compte, `adm-tech`, et essaie 
 
 ```console
 user@pc-pirate:~$ xfreerdp /v:192.168.20.10 /u:adm-tech /p:Arpege2020 /cert:ignore +auth-only
-[08:26:42:303] [62:63] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
-[08:26:42:303] [62:63] [WARN][com.freerdp.core.nla] - SPNEGO received NTSTATUS: STATUS_LOGON_FAILURE [0xC000006D] from server
-[08:26:42:303] [62:63] [ERROR][com.freerdp.core] - nla_recv_pdu:freerdp_set_last_error_ex ERRCONNECT_LOGON_FAILURE [0x00020014]
-[08:26:42:303] [62:63] [ERROR][com.freerdp.core.rdp] - rdp_recv_callback: CONNECTION_STATE_NLA - nla_recv_pdu() fail
-[08:26:42:303] [62:63] [ERROR][com.freerdp.core.transport] - transport_check_fds: transport->ReceiveCallback() - -1
-[08:26:42:303] [62:63] [ERROR][com.freerdp.core] - Authentication only, exit status 1
+[08:26:43:703] [62:63] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
+[08:26:43:703] [62:63] [WARN][com.freerdp.core.nla] - SPNEGO received NTSTATUS: STATUS_LOGON_FAILURE [0xC000006D] from server
+[08:26:43:703] [62:63] [ERROR][com.freerdp.core] - nla_recv_pdu:freerdp_set_last_error_ex ERRCONNECT_LOGON_FAILURE [0x00020014]
+[08:26:43:703] [62:63] [ERROR][com.freerdp.core.rdp] - rdp_recv_callback: CONNECTION_STATE_NLA - nla_recv_pdu() fail
+[08:26:43:703] [62:63] [ERROR][com.freerdp.core.transport] - transport_check_fds: transport->ReceiveCallback() - -1
+[08:26:43:703] [62:63] [ERROR][com.freerdp.core] - Authentication only, exit status 1
 ```
 
 Refusé : `STATUS_LOGON_FAILURE`. Le chapitre 6 a servi à quelque chose. Et comme toujours, le serveur a noté :
@@ -264,10 +264,10 @@ PORT     STATE    SERVICE
 
 Nmap done: 1 IP address (1 host up) scanned in 2.00 seconds
 user@pc-pirate:~$ xfreerdp /v:192.168.20.10 /u:adm-tech /p:peu-importe /cert:ignore +auth-only
-[08:26:44:707] [62:63] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
-[08:26:44:707] [62:63] [ERROR][com.freerdp.core] - freerdp_tcp_connect:freerdp_set_last_error_ex ERRCONNECT_CONNECT_FAILED [0x00020006]
-[08:26:44:707] [62:63] [ERROR][com.freerdp.core] - failed to connect to 192.168.20.10
-[08:26:44:707] [62:63] [ERROR][com.freerdp.core] - Authentication only, exit status 1
+[08:26:46:207] [62:63] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
+[08:26:46:207] [62:63] [ERROR][com.freerdp.core] - freerdp_tcp_connect:freerdp_set_last_error_ex ERRCONNECT_CONNECT_FAILED [0x00020006]
+[08:26:46:207] [62:63] [ERROR][com.freerdp.core] - failed to connect to 192.168.20.10
+[08:26:46:207] [62:63] [ERROR][com.freerdp.core] - Authentication only, exit status 1
 ```
 
 `filtered` : cette fois, le port 3389 se tait comme les autres. Le pirate n'atteint plus le service, donc il ne peut plus ni deviner un mot de passe, ni verrouiller un compte, ni exploiter une faille de RDP. Et le technicien, lui, entre toujours :

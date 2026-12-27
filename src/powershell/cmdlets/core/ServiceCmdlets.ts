@@ -152,6 +152,8 @@ const controllerMessages = {
   openService: (name: string) => `Cannot open '${name}' service on computer '${LOCAL_MACHINE}'.`,
   cannotStart: (name: string) => `Cannot start service '${name}' on computer '${LOCAL_MACHINE}'.`,
   stopService: (name: string) => `Cannot stop '${name}' service on computer '${LOCAL_MACHINE}'.`,
+  pauseService: (name: string) => `Cannot pause '${name}' service on computer '${LOCAL_MACHINE}'.`,
+  resumeService: (name: string) => `Cannot resume '${name}' service on computer '${LOCAL_MACHINE}'.`,
 };
 
 const ACCESS_DENIED = 'Access is denied.';
@@ -162,6 +164,12 @@ const serviceResources = {
   couldNotStartService: (s: ServiceInfo, error: string) => `Service '${s.displayName} (${s.name})' cannot be started due to the following error: ${error}`,
   couldNotNewService: (name: string, displayName: string, error: string) => `Service '${displayName} (${name})' cannot be created due to the following error: ${error}`,
   couldNotRemoveService: (s: ServiceInfo, error: string) => `Service '${s.displayName} (${s.name})' cannot be removed due to the following error: ${error}`,
+  couldNotSuspendService: (s: ServiceInfo, error: string) => `Service '${s.displayName} (${s.name})' cannot be suspended due to the following error: ${error}`,
+  couldNotSuspendServiceNotSupported: (s: ServiceInfo) => `Service '${s.displayName} (${s.name})' cannot be suspended because the service does not support being suspended or resumed.`,
+  couldNotSuspendServiceNotRunning: (s: ServiceInfo) => `Service '${s.displayName} (${s.name})' cannot be suspended because it is not currently running.`,
+  couldNotResumeService: (s: ServiceInfo, error: string) => `Service '${s.displayName} (${s.name})' cannot be resumed due to the following error: ${error}`,
+  couldNotResumeServiceNotSupported: (s: ServiceInfo) => `Service '${s.displayName} (${s.name})' cannot be resumed because the service does not support being suspended or resumed.`,
+  couldNotResumeServiceNotRunning: (s: ServiceInfo) => `Service '${s.displayName} (${s.name})' cannot be resumed because it is not currently running.`,
   serviceHasDependentServices: (s: ServiceInfo) => `Cannot stop service '${s.displayName} (${s.name})' because it has dependent services. It can only be stopped if the Force flag is set.`,
 };
 
@@ -173,6 +181,31 @@ function stopFailure(service: ServiceInfo, code: number): string | null {
     case ServiceControlError.InvalidServiceControl: return serviceResources.couldNotStopService(service, controllerMessages.stopService(service.name));
     default: return serviceResources.couldNotStopService(service, controllerMessages.openService(service.name));
   }
+}
+
+interface PauseControlTexts {
+  readonly notRunning: (service: ServiceInfo) => string;
+  readonly notSupported: (service: ServiceInfo) => string;
+  readonly failed: (service: ServiceInfo, error: string) => string;
+  readonly refusedByController: (name: string) => string;
+}
+
+const SUSPEND_TEXTS: PauseControlTexts = {
+  notRunning: serviceResources.couldNotSuspendServiceNotRunning, notSupported: serviceResources.couldNotSuspendServiceNotSupported,
+  failed: serviceResources.couldNotSuspendService, refusedByController: controllerMessages.pauseService,
+};
+
+const RESUME_TEXTS: PauseControlTexts = {
+  notRunning: serviceResources.couldNotResumeServiceNotRunning, notSupported: serviceResources.couldNotResumeServiceNotSupported,
+  failed: serviceResources.couldNotResumeService, refusedByController: controllerMessages.resumeService,
+};
+
+function pauseControlFailures(service: ServiceInfo, code: number, texts: PauseControlTexts): string[] {
+  if (code === ServiceControlError.None) return [];
+  const cause = code === ServiceControlError.AccessDenied ? controllerMessages.openService : texts.refusedByController;
+  const failed = texts.failed(service, cause(service.name));
+  if (code === ServiceControlError.ServiceNotActive) return [texts.notRunning(service), failed];
+  return service.canPauseAndContinue ? [failed] : [texts.notSupported(service), failed];
 }
 
 function startFailure(service: ServiceInfo, code: number): string | null {
@@ -297,8 +330,7 @@ export class SuspendServiceCmdlet extends ServiceActionCmdlet {
   readonly name = 'suspend-service';
   readonly aliases = [] as const;
   protected act(ctx: CmdletContext, svc: IServiceProvider, service: ServiceInfo) {
-    const unpaused = svc.suspendService(service.name);
-    if (unpaused) ctx.emit(unpaused);
+    pauseControlFailures(service, svc.suspendService(service.name), SUSPEND_TEXTS).forEach(text => ctx.emitError(text));
   }
 }
 
@@ -306,8 +338,7 @@ export class ResumeServiceCmdlet extends ServiceActionCmdlet {
   readonly name = 'resume-service';
   readonly aliases = [] as const;
   protected act(ctx: CmdletContext, svc: IServiceProvider, service: ServiceInfo) {
-    const unresumed = svc.resumeService(service.name);
-    if (unresumed) ctx.emit(unresumed);
+    pauseControlFailures(service, svc.resumeService(service.name), RESUME_TEXTS).forEach(text => ctx.emitError(text));
   }
 }
 

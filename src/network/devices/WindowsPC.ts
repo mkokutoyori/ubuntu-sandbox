@@ -189,7 +189,7 @@ import { moduleOfCommand, positionalParameterNames, pipelineParameterName, pipel
 import type { PipelineAuditPort } from './windows/PipelineAuditPort';
 import type { TranscriptPort } from './windows/TranscriptPort';
 import { WindowsShellSession } from './windows/shell/WindowsShellSession';
-import { WindowsUserManager, domainAccountNames, isSystemAccount, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
+import { WindowsUserManager, domainAccountNames, isSystemAccount, SYSTEM_TOKEN_SIDS, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
 import { WindowsSecurityAudit } from './windows/WindowsSecurityAudit';
 import { cmdNbtstat } from './windows/WinNbtstat';
 import type { NetbiosName } from '@/network/netbios/NetbiosNamePacket';
@@ -353,7 +353,7 @@ import { WindowsRdpConfig } from './windows/WindowsRdpConfig';
 import { cmdLogoff, cmdQuerySession, cmdQueryUser, cmdTsdiscon, type RdpCommandContext, type RdpCommandResult } from './windows/WinRdpCommands';
 import { PWSH_BANNER } from './windows/PSConstants';
 import type { RdpCredentials } from './windows/server/rdp/CredSsp';
-import { SERVICES_SESSION_ID, CONSOLE_SESSION_ID } from './windows/server/rdp/RdpSession';
+import { SERVICES_SESSION_ID, CONSOLE_SESSION_ID, type RdpSessionState } from './windows/server/rdp/RdpSession';
 import { NETWORK_LOGON, REMOTE_INTERACTIVE_LOGON, RdpServerHandler } from './windows/server/rdp/RdpServer';
 import { connectRdp, dialRdp, type RdpConnection, type RdpDialResult } from './windows/server/rdp/RdpClient';
 import type { RdpDesktop, RdpDesktopScreen } from './windows/server/rdp/RdpMessages';
@@ -878,7 +878,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     });
     this.eventLog.announceExistingSources();
     for (const registration of classicEventSources()) this.eventLog.newEventLog(registration.log, registration.source);
-    this.eventLog.attachCallerToken(() => this.userMgr.accessTokenSids());
+    this.eventLog.attachCallerToken(() => (isSystemAccount(this.userMgr.currentUser) ? SYSTEM_TOKEN_SIDS : this.currentAccessToken()?.enabledSids ?? new Set()));
     this.eventLog.attachClearedHook((logName, backupPath) => this.auditLogCleared(logName, backupPath));
     this.auditPolicy.attachChangeListener((subcategory, changes) => {
       if (!this.auditPolicy.isEnabled('Audit Policy Change', 'success')) return;
@@ -1968,8 +1968,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private serveRdp(socket: TcpSocket): void {
-    const session = (topic: 'windows.session.reconnected' | 'windows.session.disconnected') => (user: string): void => {
-      this.getBus().publish({ topic, payload: { deviceId: this.id, account: user, logonType: REMOTE_INTERACTIVE_LOGON } });
+    const session = (topic: 'windows.session.reconnected' | 'windows.session.disconnected') => ({ userName, sessionName, clientName, clientAddress }: RdpSessionState): void => {
+      this.getBus().publish({
+        topic, payload: { deviceId: this.id, account: userName ?? '', logonType: REMOTE_INTERACTIVE_LOGON, sessionName, clientName, clientAddress },
+      });
     };
     new RdpServerHandler({
       security: this.rdp.security,
@@ -3634,11 +3636,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const session = this.activeDomainSession();
     const identity = this.directoryTokenIdentity(current) ?? session?.token ?? null;
     if (session === null && identity === null) return this.userMgr.logonToken(current, logon, filtered);
+    const userSid = identity?.userSid ?? this.userMgr.domainPrincipal(current)?.sid;
+    if (userSid === undefined) return null;
     const groups = identity?.groups ?? [];
     const ownAliases = this.userMgr.tokenAliasesOf(current);
     const directoryAliases = this.getDirectoryStore() ? groups.filter(group => isBuiltinAlias(group.sid) && !ownAliases.some(alias => alias.sid === group.sid)) : [];
     return buildLogonToken({
-      userSid: identity?.userSid ?? 'S-1-5-21-0-0-0-0', domainGroups: groups.filter(group => !isBuiltinAlias(group.sid)), localAccount: false, logon, rights: this.userRights,
+      userSid, domainGroups: groups.filter(group => !isBuiltinAlias(group.sid)), localAccount: false, logon, rights: this.userRights,
       filtered, aliases: [...ownAliases, ...directoryAliases],
     });
   }
@@ -4281,22 +4285,23 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private keygenHost(): SshKeygenHost {
+    const files = this.currentFileSystem();
     return {
       store: {
         read: (path: string) => {
-          const r = this.fs.readFile(this.fs.normalizePath(path, this.cwd));
+          const r = files.readFile(files.normalizePath(path, this.cwd));
           return r.ok ? (r.content ?? '') : null;
         },
         write: (path: string, content: string) => {
-          const target = this.fs.normalizePath(path, this.cwd);
-          if (this.fs.createFile(target, content).ok) return null;
-          return this.fs.isDirectory(target.slice(0, target.lastIndexOf('\\')))
+          const target = files.normalizePath(path, this.cwd);
+          if (files.createFile(target, content).ok) return null;
+          return files.isDirectory(target.slice(0, target.lastIndexOf('\\')))
             ? 'Permission denied'
             : 'No such file or directory';
         },
-        isDirectory: (path: string) => this.fs.isDirectory(this.fs.normalizePath(path, this.cwd)),
-        makePrivateDirectory: (path: string) => { this.fs.mkdirp(this.fs.normalizePath(path, this.cwd)); },
-        remove: (path: string) => { this.fs.deleteFile(this.fs.normalizePath(path, this.cwd)); },
+        isDirectory: (path: string) => files.isDirectory(files.normalizePath(path, this.cwd)),
+        makePrivateDirectory: (path: string) => { files.mkdirp(files.normalizePath(path, this.cwd)); },
+        remove: (path: string) => { files.deleteFile(files.normalizePath(path, this.cwd)); },
       },
       sshDir: `${this.userProfileDir()}/.ssh`,
       hostKeyDir: 'C:\\ProgramData\\ssh',
@@ -4318,7 +4323,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         : 'Error connecting to agent: No such file or directory',
       reader: {
         readFile: (path: string) => {
-          const r = this.fs.readFile(this.fs.normalizePath(path, this.cwd));
+          const files = this.currentFileSystem();
+          const r = files.readFile(files.normalizePath(path, this.cwd));
           return r.ok ? (r.content ?? '') : null;
         },
       },

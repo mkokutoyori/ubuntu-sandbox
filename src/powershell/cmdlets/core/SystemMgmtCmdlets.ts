@@ -6,6 +6,7 @@
  * classes the simulator actually supports.
  */
 
+import { newErrorRecord } from '@/powershell/runtime/semantics/PSStreams';
 import { cimNotFound, cimNotFoundByProperty } from '@/network/devices/windows/cimQuery';
 import { TASK_HAS_NOT_RUN } from '@/network/devices/windows/TaskResult';
 import { cimRowToObject, machineDate } from '@/powershell/runtime/dotnetDateTime';
@@ -23,7 +24,7 @@ import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { SubnetMask } from '@/network/core/types';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { missingParameter } from '../cimCommon';
-import { selectWhere, WqlInvalidQuery, WMI_INVALID_QUERY } from '@/network/devices/windows/WqlWhere';
+import { selectWhere, WqlInvalidQuery, WMI_INVALID_CLASS, WMI_INVALID_QUERY } from '@/network/devices/windows/WqlWhere';
 import { wmiServiceState, wmiStartMode, type ServiceStartType, type ServiceState } from '@/network/devices/windows/WindowsServiceManager';
 
 function requireTasks(ctx: CmdletContext): IScheduledTaskProvider {
@@ -642,6 +643,20 @@ export function cimInstancesOf(ctx: CmdletContext, className: string): PSValue {
   return cimInstances.instancesOf(ctx, className);
 }
 
+class CimInvalidClass extends PSRuntimeError {
+  constructor(readonly className: string) { super(WMI_INVALID_CLASS); }
+}
+
+function invalidClassRecord(className: PSValue): PSValue {
+  return newErrorRecord({
+    message: WMI_INVALID_CLASS,
+    exceptionType: 'Microsoft.Management.Infrastructure.CimException',
+    fullyQualifiedErrorId: 'HRESULT 0x80041010,Microsoft.Management.Infrastructure.CimCmdlets.GetCimInstanceCommand',
+    category: 'MetadataError',
+    targetObject: className,
+  }) as unknown as PSValue;
+}
+
 export class GetCimInstanceCmdlet implements ICmdlet {
   readonly name = 'get-ciminstance';
   readonly displayName = 'Get-CimInstance';
@@ -656,7 +671,14 @@ export class GetCimInstanceCmdlet implements ICmdlet {
       ctx.named['classname'] ?? ctx.positional[0] ?? '',
     ).toLowerCase();
     if (!className) { ctx.emitError('Get-CimInstance requires -ClassName'); return null; }
-    const instances = this.instancesOf(ctx, className);
+    let instances: PSValue;
+    try {
+      instances = this.instancesOf(ctx, className);
+    } catch (error) {
+      if (!(error instanceof CimInvalidClass)) throw error;
+      ctx.emitErrorRecord(invalidClassRecord(ctx.named['classname'] ?? ctx.positional[0]));
+      return null;
+    }
     const filter = ctx.named['filter'];
     if (filter === undefined || filter === null) return instances;
     const single = !Array.isArray(instances);
@@ -844,7 +866,7 @@ export class GetCimInstanceCmdlet implements ICmdlet {
         SerialNumber:    String(values['ProductId'] ?? ''),
       } as Record<string, PSValue>;
     }
-    throw new PSRuntimeError(`Get-CimInstance : Invalid class "${className}"`);
+    throw new CimInvalidClass(className);
   }
 }
 

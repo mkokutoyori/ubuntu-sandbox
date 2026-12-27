@@ -113,9 +113,9 @@ describe('the default key', () => {
   it('Windows: without -t, the key is RSA too', async () => {
     const pc = new WindowsPC('windows-pc', 'WIN1', 0, 0);
     pc.powerOn();
-    await pc.executeCommand('ssh-keygen -q -N "" -f C:\\k');
+    await pc.executeCommand('ssh-keygen -q -N "" -f C:\\Users\\User\\k');
 
-    expect((await pc.executeCommand('type C:\\k.pub')).trim().startsWith('ssh-rsa ')).toBe(true);
+    expect((await pc.executeCommand('type C:\\Users\\User\\k.pub')).trim().startsWith('ssh-rsa ')).toBe(true);
   }, 60_000);
 });
 
