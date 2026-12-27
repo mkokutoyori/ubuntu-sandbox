@@ -102,7 +102,7 @@ Sans option, `nmap` n'essaie que les mille ports les plus courants, et le 8445 n
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 1-10000 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:40 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:39 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 9999 filtered tcp ports (no-response)
@@ -141,7 +141,7 @@ Le pare-feu tient un journal de ses propres réglages :
 
 ```powershell
 PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName="Microsoft-Windows-Windows Firewall With Advanced Security/Firewall";Id=2004} | Where-Object Message -like "*MajPilotes*" | Format-List TimeCreated,Id,Message
-TimeCreated : 12/21/2026 11:40:13 AM
+TimeCreated : 12/21/2026 11:39:57 AM
 Id          : 2004
 Message     : A rule has been added to the Windows Defender Firewall exception list.
 

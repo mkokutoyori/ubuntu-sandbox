@@ -253,7 +253,7 @@ PS C:\Users\Administrator> $cert
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-360179CC0CBC2DFAE10D0B6474D7741E32D9E3E7  CN=SRV-ARPEGE        Server Authentication
+3E5EC382A6A0196BF3D5FD88E50FDF20C7518CCC  CN=SRV-ARPEGE        Server Authentication
 PS C:\Users\Administrator> Export-Certificate -Cert $cert -FilePath C:\Users\adm-tech\winrm.cer
     Directory: C:\Users\adm-tech
 
@@ -314,7 +314,7 @@ PS C:\Windows\System32> Import-Certificate -FilePath C:\Users\User\winrm.cer -Ce
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-360179CC0CBC2DFAE10D0B6474D7741E32D9E3E7  CN=SRV-ARPEGE        Server Authentication
+3E5EC382A6A0196BF3D5FD88E50FDF20C7518CCC  CN=SRV-ARPEGE        Server Authentication
 PS C:\Windows\System32> Add-Content C:\Windows\System32\drivers\etc\hosts "192.168.20.10 SRV-ARPEGE"
 PS C:\Windows\System32> Set-Item WSMan:\localhost\Client\TrustedHosts -Value "" -Force
 PS C:\Windows\System32> exit
@@ -344,7 +344,7 @@ Listener
     Hostname
     Enabled = true
     URLPrefix = wsman
-    CertificateThumbprint = 360179CC0CBC2DFAE10D0B6474D7741E32D9E3E7
+    CertificateThumbprint = 3E5EC382A6A0196BF3D5FD88E50FDF20C7518CCC
     ListeningOn = 127.0.0.1, 192.168.20.10, ::1
 ```
 

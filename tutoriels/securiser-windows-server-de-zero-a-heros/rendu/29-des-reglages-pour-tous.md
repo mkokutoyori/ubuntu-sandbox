@@ -29,7 +29,7 @@ Cette règle s'appelle une **stratégie de groupe**, en anglais *Group Policy Ob
 PS C:\Users\Administrator> Get-GPO -All | Format-Table DisplayName,GpoStatus,ModificationTime
 DisplayName                       GpoStatus          ModificationTime
 -----------                       ---------          ----------------
-Default Domain Policy             AllSettingsEnabled 1/12/2027 7:19:54 AM
+Default Domain Policy             AllSettingsEnabled 1/12/2027 7:19:53 AM
 Default Domain Controllers Policy AllSettingsEnabled 1/12/2027 7:19:46 AM
 ```
 
@@ -49,8 +49,8 @@ Owner            : ARPEGE\Domain Admins
 Id               : 568ecd8f-bacc-4c2c-89b5-93312397a84e
 GpoStatus        : AllSettingsEnabled
 Description      : Reglages communs a tous les postes
-CreationTime     : 1/12/2027 7:19:54 AM
-ModificationTime : 1/12/2027 7:19:54 AM
+CreationTime     : 1/12/2027 7:19:53 AM
+ModificationTime : 1/12/2027 7:19:53 AM
 UserVersion      : AD Version: 0, SysVol Version: 0
 ComputerVersion  : AD Version: 0, SysVol Version: 0
 WmiFilter        :
@@ -111,7 +111,7 @@ Connected over a slow link?: No
 COMPUTER SETTINGS
 ------------------
     CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
-    Last time Group Policy was applied: 1/12/2027 at 7:19:54 AM
+    Last time Group Policy was applied: 1/12/2027 at 7:19:53 AM
     Group Policy was applied from:      SRV-DOMAINE.arpege.lan
     Group Policy slow link threshold:   500 kbps
     Domain Name:                        ARPEGE
@@ -181,7 +181,7 @@ Connected over a slow link?: No
 COMPUTER SETTINGS
 ------------------
     CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
-    Last time Group Policy was applied: 1/12/2027 at 7:19:54 AM
+    Last time Group Policy was applied: 1/12/2027 at 7:19:53 AM
     Group Policy was applied from:      SRV-DOMAINE.arpege.lan
     Group Policy slow link threshold:   500 kbps
     Domain Name:                        ARPEGE

@@ -100,7 +100,7 @@ Subject       : CN=srv-arpege.arpege.lan
 Issuer        : CN=srv-arpege.arpege.lan
 NotBefore     : 1/13/2027 8:40:14 AM
 NotAfter      : 1/13/2028 8:40:14 AM
-Thumbprint    : EE1F16657BA765F6EBAFA647CA872C0E2BD3BD52
+Thumbprint    : 9FDA280D0B4D1C5F900330822912B32F113A4A87
 HasPrivateKey : True
 ```
 
@@ -134,7 +134,7 @@ PS C:\Users\Administrator> netsh http show sslcert
 SSL Certificate bindings:
 -----------------------------------------
     IP:port                 : 0.0.0.0:443
-    Certificate Hash        : ee1f16657ba765f6ebafa647ca872c0e2bd3bd52
+    Certificate Hash        : 9fda280d0b4d1c5f900330822912b32f113a4a87
     Application ID          : {4dc3e181-e14b-4a21-b022-59fc669b0914}
 PS C:\Users\Administrator> curl.exe -k -s -o NUL -w "%{http_code}" https://localhost/
 401
@@ -171,14 +171,14 @@ PS C:\Users\Administrator> Get-Content C:\Users\adm-tech\agenda.cer
 MIICCDCCAXGgAwIBAgICUAMwDQYJKoZIhvcNAQELBQAwIDEeMBwGA1UEAwwVc3J2
 LWFycGVnZS5hcnBlZ2UubGFuMB4XDTI3MDExMzA4NDAxNFoXDTI4MDExMzA4NDAx
 NFowIDEeMBwGA1UEAwwVc3J2LWFycGVnZS5hcnBlZ2UubGFuMIGfMA0GCSqGSIb3
-DQEBAQUAA4GNADCBiQKBgQDxIeURKEq8jA7Mfi7L7kA4W4eqltbIrkXQGoTl7eDG
-sSp8dDnHHATFpIYqu4KWe1z/rqBv6biZ6awASlgGXWIRtOO/Lc8J1FowSRzgEpZR
-ndHrTj5weG/KhhXGdM1QNL+GgeAuf5x1+47BwjCwHHKit8froWRBBasm8Z8TZ256
-ZwIDAQABo1EwTzAJBgNVHRMEAjAAMAsGA1UdDwQEAwIFoDATBgNVHSUEDDAKBggr
+DQEBAQUAA4GNADCBiQKBgQCyTZCHCD9D9H8GydhJR3CCuWi8YbqK19Z9HKUc+7yN
+YJHRHkYHjOu9X6EpPY83B8YZ5kBYrV3ba52nhmOZYKTrYpQdD9M2CrZ6EvfVHvlv
+pPIeN+wkXjqhcVfHU9TpHh611DtKirkPRLoRHCl1ltJHUf7tiaT11Swo/XiVDF7H
+0wIDAQABo1EwTzAJBgNVHRMEAjAAMAsGA1UdDwQEAwIFoDATBgNVHSUEDDAKBggr
 BgEFBQcDATAgBgNVHREEGTAXghVzcnYtYXJwZWdlLmFycGVnZS5sYW4wDQYJKoZI
-hvcNAQELBQADgYEALk9HoNg/W39Jo02HYLuQZTKgmd6N9vl4wwEwzBoyi0LM8nbl
-uB2RB8RRBIdKPti2wLIhj7QdGRS+3X5/g97CSkqlMBnSMbZCNH6Yj0pJgppq8lF7
-YedSskj2oRyztx5LEk+8gO13J7KZS7Q3Ewolg/VDn9KUYd8cNK9D7vcpPIE=
+hvcNAQELBQADgYEAqDiJUZpI7xx8yMSeuB2BYUu89+TwOql0/bwlj5dp4Xa3xaYH
+ci2t/pkAy148aQ+Hm7Rddj8gZw9KREtitq7Oy44eI3ZEO1zsmg90Pzg1TAp1gJ08
+QirOIcXMj3mNE2gjuZ4r7e9oz7wkBR4yjIxiXsSElwnCpC+k7mCFUxFAsvY=
 -----END CERTIFICATE-----
 ```
 
@@ -196,7 +196,7 @@ PS C:\Users\Administrator> Import-Certificate -FilePath $HOME\agenda.cer -CertSt
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-EE1F16657BA765F6EBAFA647CA872C0E2BD3BD52  CN=srv-arpege.arpeg… Server Authentication
+9FDA280D0B4D1C5F900330822912B32F113A4A87  CN=srv-arpege.arpeg… Server Authentication
 PS C:\Users\Administrator> curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" https://srv-arpege.arpege.lan/
 401 0
 ```
@@ -260,7 +260,7 @@ Au chapitre 22, nous avions éteint dans le registre les vieilles versions de TL
 
 ```console
 root@srv-sauvegarde:~# openssl s_client -connect 192.168.20.10:443 -tls1_1 -cipher 'DEFAULT@SECLEVEL=0' </dev/null 2>&1 | grep -E 'alert|Protocol'
-40178CCE4D7F0000:error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:../ssl/record/rec_layer_s3.c:1584:SSL alert number 70
+40C7F8E48E7F0000:error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:../ssl/record/rec_layer_s3.c:1584:SSL alert number 70
     Protocol  : TLSv1.1
 root@srv-sauvegarde:~# openssl s_client -connect 192.168.20.10:443 -tls1_2 </dev/null 2>&1 | grep -E 'alert|New,'
 New, TLSv1.2, Cipher is ECDHE-RSA-AES256-GCM-SHA384
@@ -333,7 +333,7 @@ PS C:\Users\Administrator> Invoke-Command -Session $compta { Import-Certificate 
 
 Thumbprint                                Subject              EnhancedKeyUsageList  PSComputerName
 ----------                                -------              --------------------  --------------
-EE1F16657BA765F6EBAFA647CA872C0E2BD3BD52  CN=srv-arpege.arpeg… Server Authentication PC-COMPTA
+9FDA280D0B4D1C5F900330822912B32F113A4A87  CN=srv-arpege.arpeg… Server Authentication PC-COMPTA
 PS C:\Users\Administrator> Remove-PSSession $compta
 ```
 
