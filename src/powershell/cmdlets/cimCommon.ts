@@ -1,3 +1,4 @@
+import { truthiness } from '@/powershell/runtime/semantics/PSConvert';
 import type { CmdletContext } from './CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
@@ -32,17 +33,12 @@ export function asList(raw: PSValue | undefined): string[] | undefined {
   return (Array.isArray(raw) ? raw : [raw]).map(psValueToString);
 }
 
-export function asBoolean(raw: PSValue | undefined): boolean | undefined {
-  if (raw === undefined || raw === null) return undefined;
-  if (typeof raw === 'boolean') return raw;
-  const text = psValueToString(raw).trim().toLowerCase();
-  if (text === 'true' || text === '1') return true;
-  if (text === 'false' || text === '0') return false;
-  return undefined;
+export function boundBoolean(raw: PSValue | undefined): boolean | undefined {
+  return typeof raw === 'boolean' ? raw : undefined;
 }
 
 export function isSwitch(raw: PSValue | undefined): boolean {
-  return raw === true || (raw !== undefined && raw !== null && raw !== false && asBoolean(raw) === true);
+  return raw !== undefined && raw !== null && truthiness(raw);
 }
 
 export function choiceOf<T extends string>(

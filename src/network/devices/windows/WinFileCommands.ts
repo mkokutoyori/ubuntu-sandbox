@@ -37,6 +37,8 @@ export interface WinFileCommandContext {
   readonly inScript: boolean;
   readonly timezone: string;
   ask: CommandInput;
+  mayList?(path: string): boolean;
+  openForBackup?(): WindowsFileSystem | null;
 }
 
 // ─── cd / chdir ────────────────────────────────────────────────────

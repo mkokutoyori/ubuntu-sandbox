@@ -2,7 +2,7 @@
 
 **ACL** (*access control list*) : liste de permissions. Sur un dossier, elle dit qui peut lire ou écrire ; sur un routeur, quels paquets passent. Chaque ligne est une **ACE** (*access control entry*).
 
-**Active Directory** : l'annuaire de Microsoft. Une base de comptes, de groupes et de machines, commune à toute l'entreprise.
+**Active Directory** : l'annuaire de Microsoft. Une base de comptes, de groupes et de machines, communs à l'entreprise.
 
 **auto-signé** : se dit d'un certificat que son propriétaire a tamponné lui-même.
 
@@ -28,7 +28,7 @@
 
 **domaine** : l'ensemble des machines et des comptes décrits par un même annuaire.
 
-**empreinte** (*hash*) : le résumé d'une donnée. On ne remonte pas de l'empreinte à la donnée, et un caractère changé la change toute.
+**empreinte** (*hash*) : le résumé d'une donnée. On ne remonte pas de l'empreinte à la donnée, mais un rien la change toute.
 
 **état de référence** : la photographie d'une machine saine, à laquelle on compare la machine d'aujourd'hui.
 
@@ -40,7 +40,7 @@
 
 **forêt** : un ensemble de domaines qui se font confiance.
 
-**GPO** (*Group Policy Object*), ou stratégie de groupe : une liste de réglages rangée dans l'annuaire et appliquée aux machines d'un tiroir.
+**GPO** (*Group Policy Object*), ou stratégie de groupe : des réglages rangés dans l'annuaire et appliqués à un tiroir.
 
 **héritage** : un dossier reçoit les droits de celui qui le contient, sauf si on l'en empêche.
 
@@ -50,7 +50,7 @@
 
 **Kerberos** : le système de tickets d'un domaine. Le mot de passe ne sert qu'au premier guichet.
 
-**LAPS** (*Local Administrator Password Solution*) : il donne à chaque poste un mot de passe d'administrateur différent, et le range dans l'annuaire.
+**LAPS** (*Local Administrator Password Solution*) : un mot de passe d'administrateur par poste, rangé dans l'annuaire.
 
 **LDAP** (*Lightweight Directory Access Protocol*) : la langue dans laquelle on pose une question à l'annuaire.
 
@@ -68,7 +68,7 @@
 
 **NTFS** : le système de fichiers de Windows, qui porte les droits.
 
-**NTLM** : l'ancienne façon de prouver un mot de passe par le réseau, sans l'envoyer. La version 1 se casse, la version 2 se tolère, Kerberos les remplace.
+**NTLM** : l'ancienne façon de prouver un mot de passe par le réseau, sans l'envoyer. Kerberos le remplace.
 
 **OU** (*organizational unit*), ou unité d'organisation : un tiroir de l'annuaire.
 
@@ -78,7 +78,7 @@
 
 **port** : le numéro de porte d'un service sur une machine.
 
-**privilège** : le droit de faire une action sur le système, comme sauvegarder ou éteindre. À ne pas confondre avec un droit sur un fichier.
+**privilège** : le droit de faire une action sur le système, comme éteindre. À ne pas confondre avec un droit sur un fichier.
 
 **promotion** : l'opération qui fait d'un serveur un contrôleur de domaine.
 

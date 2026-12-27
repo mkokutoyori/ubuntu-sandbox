@@ -58,7 +58,7 @@ describe('Sonde — un critere annonce est un critere evalue', () => {
 
   it('Get-LocalUser -SID rend LE compte demande, pas tous', async () => {
     const { ps } = lab();
-    const sid = (await ps('(Get-LocalUser -Name Administrator).SID')).trim();
+    const sid = (await ps('(Get-LocalUser -Name Administrator).SID.Value')).trim();
     expect(sid).toMatch(/^S-1-/);
     const out = await ps(`Get-LocalUser -SID "${sid}" | Select-Object -ExpandProperty Name`);
     expect(out).toMatch(/Administrator/i);

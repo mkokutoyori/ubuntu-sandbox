@@ -196,11 +196,11 @@ HBDEV stats:
         port6: physical/1000auto, up, rx-bytes/packets/dropped/errors=6400/100/0/0, tx=6336/99/0/0
 MONDEV stats:
     FGVMEV0067247872(updated 0 seconds ago):
-        port1: physical/1000auto, up, rx-bytes/packets/dropped/errors=321/4/0/0, tx=192/3/0/0
-        port2: physical/1000auto, up, rx-bytes/packets/dropped/errors=324/4/0/0, tx=192/3/0/0
+        port1: physical/1000auto, up, rx-bytes/packets/dropped/errors=478/6/0/0, tx=192/3/0/0
+        port2: physical/1000auto, up, rx-bytes/packets/dropped/errors=478/6/0/0, tx=192/3/0/0
     FGVMEV0067247873(updated 0 seconds ago):
-        port1: physical/1000auto, up, rx-bytes/packets/dropped/errors=513/7/0/0, tx=0/0/0/0
-        port2: physical/1000auto, up, rx-bytes/packets/dropped/errors=516/7/0/0, tx=0/0/0/0
+        port1: physical/1000auto, up, rx-bytes/packets/dropped/errors=330/5/0/0, tx=0/0/0/0
+        port2: physical/1000auto, up, rx-bytes/packets/dropped/errors=330/5/0/0, tx=0/0/0/0
 Primary     : FGT-A           , FGVMEV0067247872, HA cluster index = 1
 Secondary   : FGT-B           , FGVMEV0067247873, HA cluster index = 0
 number of vcluster: 1
@@ -253,12 +253,12 @@ Et le trafic passe, bien sûr, par le primaire :
 ```console
 root@pc-ha:~# ping -c 2 192.168.20.10
 PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
-64 bytes from 192.168.20.10: icmp_seq=1 ttl=63 time=0.009 ms
+64 bytes from 192.168.20.10: icmp_seq=1 ttl=63 time=0.007 ms
 64 bytes from 192.168.20.10: icmp_seq=2 ttl=63 time=0.007 ms
 
 --- 192.168.20.10 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.007/0.008/0.009/0.001 ms
+rtt min/avg/max/mdev = 0.007/0.007/0.007/0.000 ms
 ```
 
 ### La bascule
@@ -296,12 +296,12 @@ Secondary: FGVMEV0067247872, HA operating index = 1
 ```console
 root@pc-ha:~# ping -c 2 192.168.20.10
 PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
-64 bytes from 192.168.20.10: icmp_seq=1 ttl=63 time=0.008 ms
+64 bytes from 192.168.20.10: icmp_seq=1 ttl=63 time=0.007 ms
 64 bytes from 192.168.20.10: icmp_seq=2 ttl=63 time=0.007 ms
 
 --- 192.168.20.10 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.007/0.007/0.008/0.000 ms
+rtt min/avg/max/mdev = 0.007/0.007/0.007/0.000 ms
 ```
 
 Attention, l'ordre que vous venez de donner **reste en vigueur**. `FGT-A` est désormais écarté du rôle de primaire, quoi qu'il arrive, jusqu'à ce que vous disiez le contraire. On le vérifie :

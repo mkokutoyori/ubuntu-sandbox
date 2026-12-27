@@ -8,6 +8,7 @@
  *   - $(subexpr)  — recursive sub-expression evaluation (via callback)
  */
 
+import { OffsetDate } from '@/network/core/time/OffsetDate';
 import { PSRuntimeError } from './PSRuntimeError';
 import type { PSEnvironment, PSValue } from './PSEnvironment';
 import { formatDotNetDate } from './dotnetDateFormat';
@@ -209,6 +210,7 @@ export function displayedDate(date: Date): string {
 }
 
 export function toCultureString(value: PSValue): string {
+  if (value instanceof OffsetDate) return `${formatDotNetDate(value, 'G')} ${value.offsetText()}`;
   return value instanceof Date ? formatDotNetDate(value, 'G') : psValueToString(value);
 }
 
@@ -220,6 +222,7 @@ export function psValueToString(value: PSValue): string {
   if (typeof value === 'string') return value;
   if (value instanceof PSNumber) return value.toString();
   if (value instanceof PSChar) return value.toString();
+  if (value instanceof OffsetDate) return `${formatDotNetDate(value, 'MM/dd/yyyy HH:mm:ss')} ${value.offsetText()}`;
   if (value instanceof Date) {
     return formatDotNetDate(value, 'MM/dd/yyyy HH:mm:ss');
   }

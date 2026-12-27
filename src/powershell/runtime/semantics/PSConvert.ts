@@ -2,6 +2,8 @@ import {
   PSChar, PSNumber, boxAs, boxInteger, decimalFromText, fitsKind, integerValueOf, isIntegerKind,
   kindName, numericKindOf, toDouble, type IntegerKind, type NumericKind,
 } from './PSNumber';
+import { SECURITY_IDENTIFIER_TYPE, parseSecurityIdentifier, securityIdentifierText } from '../dotnetSecurityIdentifier';
+import type { PSValue } from '../PSEnvironment';
 
 export class PSConversionError extends Error {
   constructor(readonly exceptionType: string, message: string) {
@@ -62,6 +64,13 @@ export function conversionFailure(value: unknown, fullName: string, detail: stri
     'System.Management.Automation.PSInvalidCastException',
     `Cannot convert value "${formatValueForError(value)}" to type "${fullName}". Error: "${detail}"`,
   );
+}
+
+export function castToSecurityIdentifier(value: PSValue): PSValue {
+  if (value === null || securityIdentifierText(value) !== null) return value;
+  const parsed = parseSecurityIdentifier(formatValueForError(value));
+  if (parsed === null) throw conversionFailure(value, SECURITY_IDENTIFIER_TYPE, "Value was invalid. (Parameter 'sddlForm')");
+  return parsed;
 }
 
 function badFormat(value: string, kind: NumericKind): PSConversionError {

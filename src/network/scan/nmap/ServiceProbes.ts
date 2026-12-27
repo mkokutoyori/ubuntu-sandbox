@@ -30,6 +30,9 @@ export const DEFAULT_VERSION_INTENSITY = 7;
 export const LIGHT_VERSION_INTENSITY = 2;
 export const ALL_VERSION_INTENSITY = 9;
 
+export const NULL_PROBE_WAIT_MS = 6000;
+export const SERVICE_PROBE_WAIT_MS = 5000;
+
 function ports(spec: string): ReadonlySet<number> {
   const out = new Set<number>();
   for (const part of spec.split(',')) {

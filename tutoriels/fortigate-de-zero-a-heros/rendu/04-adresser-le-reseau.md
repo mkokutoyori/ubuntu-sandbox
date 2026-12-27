@@ -85,12 +85,12 @@ Reprenons le test qui échouait au chapitre 2. `PC-ADMIN` essaie de joindre sa p
 ```console
 root@pc-admin:~# ping -c 2 192.168.10.1
 PING 192.168.10.1 (192.168.10.1) 56(84) bytes of data.
-64 bytes from 192.168.10.1: icmp_seq=1 ttl=64 time=0.006 ms
+64 bytes from 192.168.10.1: icmp_seq=1 ttl=64 time=0.007 ms
 64 bytes from 192.168.10.1: icmp_seq=2 ttl=64 time=0.004 ms
 
 --- 192.168.10.1 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.004/0.005/0.006/0.001 ms
+rtt min/avg/max/mdev = 0.004/0.005/0.007/0.001 ms
 ```
 
 Victoire : zéro perte. Le poste atteint le FortiGate, parce que `port1` a maintenant l'adresse `192.168.10.1` **et** autorise le ping. Les deux conditions étaient nécessaires : essayez de retirer `ping` de `allowaccess` pour voir la différence.
@@ -113,6 +113,8 @@ Au passage, le FortiGate a *appris* l'adresse matérielle (MAC) de son voisin. O
 FGT-01 # get system arp
 Address           Age(min)   Hardware Addr      Interface
 192.168.10.10     0          02:00:00:00:00:2a port1
+192.168.10.11     0          02:00:00:00:00:2e port1
+192.168.20.10     0          02:00:00:00:00:32 port2
 203.0.113.1       0          02:00:00:00:00:05 wan1
 ```
 

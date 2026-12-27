@@ -87,6 +87,8 @@ export interface TcpListenerChangedPayload extends TcpDeviceRef {
   localIp: string;
   localPort: number;
   added: boolean;
+  pid?: number;
+  processName?: string;
 }
 
 export type TcpDropReason =

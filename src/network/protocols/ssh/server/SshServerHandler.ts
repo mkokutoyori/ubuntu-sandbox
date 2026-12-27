@@ -59,6 +59,7 @@ import { SshShellSession } from './SshShellSession';
 import {
   type ISshServerEventBus,
   SshServerEventBus,
+  type SshAuthKeyEvidence,
 } from './SshServerEvent';
 
 interface SessionChannelInfo {
@@ -702,6 +703,7 @@ export class SshServerHandler {
     };
 
     let required = new RequiredAuthentication([], () => true);
+    const tally: AttemptTally = { failures: 0, cap: this.ctx.config.maxAuthTries };
     let authIdentity: { readonly user: string; readonly service: string; readonly valid: boolean } | null = null;
     const disconnect = this.ctx.maxAuthTriesDisconnect;
     const endAuthentication = (): void => {
@@ -754,6 +756,7 @@ export class SshServerHandler {
       pendingInfoResponse?.(null);
       pendingInfoResponse = null;
       const cap = this.ctx.maxAuthTriesFor?.(request.user, clientIp) ?? this.ctx.config.maxAuthTries;
+      tally.cap = cap;
       authRequests += 1;
       const penaltyFree = authRequests === 1 && request.method === 'none';
       if (authFailures >= cap) {
@@ -761,7 +764,7 @@ export class SshServerHandler {
         endAuthentication();
         return;
       }
-      void this.handleAuth(userauthPayload(request), clientIp, askKeyboardInteractive, authRequests === 1, sessionId, required)
+      void this.handleAuth(userauthPayload(request), clientIp, askKeyboardInteractive, authRequests === 1, sessionId, required, tally)
         .then((result) => {
           if (!transport.isOpen) return;
           if ('banner' in result && result.banner !== undefined) transport.send(encodeUserauthBanner(result.banner));
@@ -818,11 +821,6 @@ export class SshServerHandler {
       && this.ctx.accountLocked?.(user) !== true;
   }
 
-  private mayConverse(user: string, clientIp: string): boolean {
-    return this.passesGetpwnamallow(user, clientIp) && this.ctx.isClientBlocked?.(clientIp, user) !== true
-      && (user !== 'root' || (this.ctx.rootMayLogIn?.('password') ?? this.ctx.config.permitRootLogin));
-  }
-
   private announcePolicyRefusal(user: string, clientIp: string): void {
     const reason = this.ctx.userPolicyRefusal?.(user, clientIp) ?? null;
     if (reason === null) return;
@@ -838,6 +836,7 @@ export class SshServerHandler {
     firstRequest: boolean,
     sessionId: Uint8Array | null,
     required: RequiredAuthentication,
+    tally: AttemptTally,
   ): Promise<
     | { ok: false; banner?: string }
     | { ok: false; pkOk: true }
@@ -871,7 +870,7 @@ export class SshServerHandler {
       : null;
     if (payload.method === 'keyboard-interactive') {
       if (!challenge) return { ok: false };
-      if (challenge.converse !== undefined && this.mayConverse(user, clientIp)) {
+      if (challenge.converse !== undefined && this.ctx.isClientBlocked?.(clientIp, user) !== true) {
         let answered = '';
         conversed = await challenge.converse(user, async (round) => {
           const replies = await askKeyboardInteractive(round);
@@ -887,17 +886,17 @@ export class SshServerHandler {
     }
     const method = challenge ? `keyboard-interactive/${challenge.device}` : payload.method as string | undefined;
     const passwordBacked = payload.method === 'password' || challenge !== null;
+    const refuse = (reason: string, details: RefusalDetails = {}): void => {
+      this.eventBus.emit({
+        kind: 'auth_failure', port: peer.port, user, reason, ip: clientIp, method,
+        level: attemptLogLevel(payload.method, details.validUser !== false, tally), ...details,
+      });
+      if (reason !== 'publickey_query') tally.failures += 1;
+    };
 
     // Reactive throttler check: refuse before consulting auth.
     if (this.ctx.isClientBlocked?.(clientIp, user)) {
-      this.eventBus.emit({
-        kind: 'auth_failure',
-        port: this.ctx.clientPort?.(clientIp),
-        user,
-        reason: 'throttled',
-        ip: clientIp,
-        method,
-      });
+      refuse('throttled');
       return { ok: false };
     }
 
@@ -907,14 +906,7 @@ export class SshServerHandler {
       if (passwordBacked && !credentialless && !challenge) {
         await this.ctx.auth.authenticateDecoy?.(user, password, peer);
       }
-      this.eventBus.emit({
-        kind: 'auth_failure',
-        port: this.ctx.clientPort?.(clientIp),
-        user,
-        reason: 'root_login_disabled',
-        ip: clientIp,
-        method,
-      });
+      refuse('root_login_disabled');
       this.ctx.recordAuthFailure?.(user, clientIp, method === 'publickey' ? method : 'root login disabled');
       return { ok: false };
     }
@@ -924,15 +916,7 @@ export class SshServerHandler {
       if (passwordBacked && !credentialless && !challenge) {
         await this.ctx.auth.authenticateDecoy?.(user, password, peer);
       }
-      this.eventBus.emit({
-        kind: 'auth_failure',
-        port: this.ctx.clientPort?.(clientIp),
-        user,
-        reason: 'user_not_allowed',
-        ip: clientIp,
-        method,
-        validUser: false,
-      });
+      refuse('user_not_allowed', { validUser: false });
       this.ctx.recordAuthFailure?.(user, clientIp, method === 'publickey' ? method : policyRefusal);
       return { ok: false };
     }
@@ -950,15 +934,7 @@ export class SshServerHandler {
       if (passwordBacked && !credentialless && !challenge) {
         await this.ctx.auth.authenticateDecoy?.(user, password, peer);
       }
-      this.eventBus.emit({
-        kind: 'auth_failure',
-        port: this.ctx.clientPort?.(clientIp),
-        user,
-        reason: 'invalid_user',
-        ip: clientIp,
-        method,
-        validUser: false,
-      });
+      refuse('invalid_user', { validUser: false });
       if (!credentialless) this.ctx.recordAuthFailure?.(user, clientIp, 'invalid user');
       return { ok: false };
     }
@@ -969,14 +945,7 @@ export class SshServerHandler {
       password.length === 0 &&
       this.ctx.permitEmptyPasswords?.() === false
     ) {
-      this.eventBus.emit({
-        kind: 'auth_failure',
-        port: this.ctx.clientPort?.(clientIp),
-        user,
-        reason: 'empty_password_disabled',
-        ip: clientIp,
-        method,
-      });
+      refuse('empty_password_disabled');
       return { ok: false };
     }
 
@@ -984,6 +953,10 @@ export class SshServerHandler {
     let keyOptions: AuthorizedKeyOptions | null = null;
     let authenticatedKey: string | null = null;
     let rootRefusedAfterKey = false;
+    let rootVerdict: string | null = null;
+    const announceRootVerdict = (suffix: string): void => {
+      if (rootVerdict !== null) this.eventBus.emit({ kind: 'auth_log', level: 'info', peer, text: `${rootVerdict}${suffix}` });
+    };
     if (credentialless) {
       success = this.ctx.auth.acceptsWithoutCredential?.(user) ?? false;
     } else if (challenge && conversed !== null) {
@@ -1013,35 +986,25 @@ export class SshServerHandler {
       success = keyAdmitted && signature !== undefined
         && signatureProvesKey(sessionId, user, String(payload.algorithm ?? ''), offered, signature);
       authenticatedKey = offered;
-      if (success && rootRefusedAfterKey) {
-        this.eventBus.emit({ kind: 'auth_policy_refused', user, ip: clientIp, reason: 'PermitRootLogin', port: this.ctx.clientPort?.(clientIp) });
-        success = false;
-      }
+      if (success && user === 'root') rootVerdict = this.rootVerdict(rootRefusedAfterKey, peer);
+      announceRootVerdict('');
+      if (rootRefusedAfterKey) success = false;
     }
     if (!success) {
       if (method === 'publickey' && payload.signature === undefined) {
-        this.eventBus.emit({
-          kind: 'auth_failure', port: this.ctx.clientPort?.(clientIp), user, reason: 'publickey_query', ip: clientIp, method,
-        });
+        refuse('publickey_query');
         this.ctx.recordAuthFailure?.(user, clientIp, 'publickey');
         return { ok: false };
       }
-      this.eventBus.emit({
-        kind: 'auth_failure',
-        port: this.ctx.clientPort?.(clientIp),
-        user,
-        reason: passwordBacked ? 'wrong_password' : 'wrong_key',
-        ip: clientIp,
-        method,
-        ...(method === 'publickey' && authenticatedKey !== null ? keyEvidence(authenticatedKey) : {}),
-      });
+      refuse(passwordBacked ? 'wrong_password' : 'wrong_key', method === 'publickey' && authenticatedKey !== null ? keyEvidence(authenticatedKey) : {});
+      announceRootVerdict(' [preauth]');
       this.ctx.recordAuthFailure?.(user, clientIp, method ?? 'unknown');
       return { ok: false };
     }
 
     if (!credentialless && !required.complete(String(payload.method), challenge?.device)) {
       this.eventBus.emit({
-        kind: 'auth_log', level: payload.method === 'password' ? 'info' : 'verbose', peer,
+        kind: 'auth_log', level: attemptLogLevel(payload.method, true, tally), peer,
         text: `Partial ${method ?? 'unknown'} for ${user} from ${clientIp} port ${peer.port ?? 0} ssh2${authenticatedKey === null ? '' : partialKeySuffix(authenticatedKey)}`,
       });
       return { ok: false, partial: true };
@@ -1050,16 +1013,7 @@ export class SshServerHandler {
     const lifecycle: AccountLifecycleVerdict =
       this.ctx.auth.checkAccountLifecycle?.(user, peer) ?? { ok: true };
     if (!lifecycle.ok) {
-      this.eventBus.emit({
-        kind: 'auth_failure',
-        port: peer.port,
-        user,
-        reason: lifecycle.kind === 'account-expired' ? 'account_expired'
-          : lifecycle.kind === 'pam-denied' ? 'pam_account_denied' : 'password_expired',
-        ip: clientIp,
-        method,
-        ...('detail' in lifecycle && lifecycle.detail !== undefined ? { detail: lifecycle.detail } : {}),
-      });
+      refuse(LIFECYCLE_REFUSALS[lifecycle.kind], 'detail' in lifecycle && lifecycle.detail !== undefined ? { detail: lifecycle.detail } : {});
       this.ctx.recordAuthFailure?.(user, clientIp, lifecycle.kind);
       const banner = lifecycle.messages?.join('') ?? '';
       return banner === '' ? { ok: false } : { ok: false, banner };
@@ -1074,11 +1028,32 @@ export class SshServerHandler {
       timestamp: this.wallClockMs(),
       ...(authenticatedKey === null ? {} : keyEvidence(authenticatedKey)),
     });
+    announceRootVerdict(' [preauth]');
     const userCtx =
       this.ctx.buildUserContext(user) ??
       new SshUserContext(user, 1000, 1000, [], `/home/${user}`);
     return { ok: true, userCtx, keyOptions };
   }
+
+  private rootVerdict(refused: boolean, peer: SshPeer): string | null {
+    if (refused) return `ROOT LOGIN REFUSED FROM ${peer.ip} port ${peer.port ?? 0}`;
+    return this.ctx.rootMayLogIn?.('publickey', false) === false ? 'Root login accepted for forced command.' : null;
+  }
+}
+
+const LIFECYCLE_REFUSALS = {
+  'account-expired': 'account_expired', 'pam-denied': 'pam_account_denied', 'password-expired': 'password_expired',
+} as const;
+
+interface AttemptTally {
+  failures: number;
+  cap: number;
+}
+
+type RefusalDetails = SshAuthKeyEvidence & { readonly validUser?: boolean; readonly detail?: string };
+
+function attemptLogLevel(method: unknown, validUser: boolean, { failures, cap }: AttemptTally): 'info' | 'verbose' {
+  return !validUser || method === 'password' || failures >= Math.floor(cap / 2) ? 'info' : 'verbose';
 }
 
 function signatureProvesKey(

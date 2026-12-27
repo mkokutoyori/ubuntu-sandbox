@@ -1,12 +1,11 @@
+import { DEFAULT_TIMING, type TimingTemplate } from './TimingTemplate';
+
 export interface TimeoutInfo {
   readonly srtt: number;
   readonly rttvar: number;
   readonly timeout: number;
 }
 
-const MIN_RTT_TIMEOUT_US = 100_000;
-const MAX_RTT_TIMEOUT_US = 10_000_000;
-const INITIAL_RTT_TIMEOUT_US = 1_000_000;
 const RTTVAR_FLOOR_US = 5_000;
 const RTTVAR_CEILING_US = 2_000_000;
 const RTTVAR_RUNAWAY_US = 2_300_000;
@@ -15,7 +14,20 @@ const SKEWED_DELTA_US = 10_000;
 const IMPLAUSIBLE_RTT_US = 8_000_000;
 const BOGUS_RTTDELTA_US = 1_500_000;
 
-export const UNMEASURED: TimeoutInfo = { srtt: -1, rttvar: -1, timeout: INITIAL_RTT_TIMEOUT_US };
+export function unmeasured(timing: TimingTemplate): TimeoutInfo {
+  return { srtt: -1, rttvar: -1, timeout: timing.initialRttTimeoutUs };
+}
+
+export const UNMEASURED: TimeoutInfo = unmeasured(DEFAULT_TIMING);
+
+const INITIAL_ARP_RTT_TIMEOUT_US = 200_000;
+
+export function unmeasuredLink(timing: TimingTemplate): TimeoutInfo {
+  return {
+    srtt: -1, rttvar: -1,
+    timeout: Math.max(timing.minRttTimeoutUs, Math.min(timing.initialRttTimeoutUs, INITIAL_ARP_RTT_TIMEOUT_US)),
+  };
+}
 
 function box(low: number, high: number, value: number): number {
   return Math.min(high, Math.max(low, value));
@@ -25,7 +37,9 @@ export function isMeasured(to: TimeoutInfo): boolean {
   return to.srtt !== -1;
 }
 
-export function adjustTimeouts(to: TimeoutInfo, deltaMs: number): TimeoutInfo {
+export function adjustTimeouts(
+  to: TimeoutInfo, deltaMs: number, timing: TimingTemplate = DEFAULT_TIMING,
+): TimeoutInfo {
   let delta = Math.round(deltaMs * 1000);
   if (delta < 0 && delta > -PCAP_CLOCK_SKEW_US) delta = SKEWED_DELTA_US;
 
@@ -42,6 +56,7 @@ export function adjustTimeouts(to: TimeoutInfo, deltaMs: number): TimeoutInfo {
     rttvar = to.rttvar + ((Math.abs(rttdelta) - to.rttvar) >> 2);
   }
   if (rttvar > RTTVAR_RUNAWAY_US) rttvar = RTTVAR_CEILING_US;
-  const timeout = box(MIN_RTT_TIMEOUT_US, MAX_RTT_TIMEOUT_US, srtt + (rttvar << 2));
+  const timeout = Math.max(
+    timing.scanDelayUs, box(timing.minRttTimeoutUs, timing.maxRttTimeoutUs, srtt + (rttvar << 2)));
   return { srtt, rttvar, timeout };
 }

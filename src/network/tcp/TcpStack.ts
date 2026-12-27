@@ -1010,6 +1010,7 @@ export class TcpStack {
       payload: {
         deviceId: this.host.id, hostname: this.host.getHostname(),
         localIp: listener.localIp, localPort: listener.localPort, added,
+        pid: listener.identity.pid, processName: listener.identity.processName,
       },
     });
   }

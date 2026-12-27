@@ -443,8 +443,8 @@ compte rendu secondaire, pas d'une transcription ; les refus d'`eventcreate` (`I
 `Write-EventLog` dans un journal inconnu garde le libelle du fournisseur (`Cannot open log`), la vraie
 machine dit que le nom de source n'existe pas. `tzutil /s` n'accepte pas le suffixe `_dstoff`, `tzutil /?`
 et `eventcreate /?` ne sont pas ecrits (texte d'aide non source ; `eventcreate /?` repond meme par un refus d'argument), `eventcreate /s` (journal distant) est
-refuse, la table des fuseaux Windows ne porte que 17 entrees, et ni `tzutil /s` ni `eventcreate` ne
-verifient l'elevation (`Set-TimeZone` non plus).
+refuse, et ni `tzutil /s` ni `eventcreate` ne
+verifient l'elevation.
 
 ### [persistance] ce que la sauvegarde ne sait toujours pas ecrire, et une configuration modifiee ecrite en entier
 **Mesure** : (1) un `CiscoRouter` modifie ecrit tout son `running-config` (environ 600 octets) au lieu des
@@ -1075,24 +1075,14 @@ amorcage (local-fs.target), et `reboot` ne demonte ni ne remonte rien. Non ferme
 processus `mount` ni les dependances entre cibles ; le correctif s'en est tenu a remote-fs.target, que le lab Oracle de reference
 utilise.
 
-### [ssh] ce que sshd 8.9 ecrit encore et que le simulateur n'ecrit pas, ou ecrit autrement
-Les lignes de preauthentification (`Connection closed by authenticating|invalid user`), `ROOT LOGIN REFUSED FROM ... port N` et la cle de
-`Failed publickey` sont portees d'openssh-portable V_8_9_P1 (sonde `probe-sshd-preauth-lines-name-the-attempted-user.test.ts`) ; la
-relecture apres SIGHUP aussi (`probe-sshd-sighup-listens-again.test.ts`). Restent :
-- **keyboard-interactive pour root sous `PermitRootLogin no`** : le simulateur refuse avant la conversation PAM ; sshd la mene, puis
-  `auth_root_allowed()` (auth2.c) ecrit `ROOT LOGIN REFUSED FROM ... port N` apres un succes.
-- **`PermitRootLogin forced-commands-only`** : une cle a `command=` est admise, mais la ligne `Root login accepted for forced command.`
-  d'`auth_root_allowed()` (auth.c) n'est pas ecrite.
-- **`kill -HUP <pid de sshd>`** hors de `systemctl reload` : la ligne `Received SIGHUP; restarting.` est ecrite, mais sshd ne relit pas
-  `sshd_config` et ne rouvre pas ses ecoutes (seul l'evenement `linux.service.reloaded` y est abonne).
-- **`sshpass` devant une cle d'hote inconnue** : sshpass 1.09 (`handleoutput()`, main.c) rend 6 (`RETURN_HOST_KEY_UNKNOWN`) sans rien
+### [ssh] `sshpass` devant une cle d'hote inconnue
+**`sshpass` devant une cle d'hote inconnue** : sshpass 1.09 (`handleoutput()`, main.c) rend 6 (`RETURN_HOST_KEY_UNKNOWN`) sans rien
   afficher des que ssh demande `The authenticity of host ...` sur le terminal, puisque `StrictHostKeyChecking` vaut `ask` par defaut. Le
   chemin `executeCommand` de `ssh` garde `accept-new` faute de terminal (voir les limites connues de CLAUDE.md), si bien que
   `sshpass -p x ssh hote` sans `-o StrictHostKeyChecking=no` entre au lieu de sortir en 6. Le mauvais mot de passe, lui, est porte
   (sonde `probe-sshpass-wrong-password-gives-up-at-the-second-prompt.test.ts`).
-**Pourquoi ce n'est pas ferme** : le chemin PAM de root et le signal hors systemd demandent de deplacer le controle de root et la relecture
-de la configuration dans le gestionnaire de signaux de sshd ; la cle d'hote sous sshpass demande que le chemin d'exec sache s'il a un
-terminal (celui de sshpass) et lise `StrictHostKeyChecking` de `ssh_config` avant de choisir `accept-new`.
+**Pourquoi ce n'est pas ferme** : il faut que le chemin d'exec sache s'il a un terminal (celui de sshpass) et lise `StrictHostKeyChecking`
+de `ssh_config` avant de choisir `accept-new`.
 
 ### [labs] labs exportes avant le fichier netplan d'usine
 - **Labs exportes avec `01-lab.yaml`** : `configureLinuxAddressing` (`src/labs/hostAddressing.ts`) ecrivait `/etc/netplan/01-lab.yaml` a
@@ -5726,7 +5716,6 @@ en changeaient de comportement (iptables, ip6tables, ifconfig, lsblk, timedatect
 - `Get-WinEvent -ListProvider` rend des fournisseurs sans `Opcodes`, `Tasks`, `Keywords`, `Levels`, `Events` ni chemins de messages : le catalogue de manifestes n'existe pas ; seuls les fournisseurs qui ont ecrit dans un journal ou ete enregistres par `New-EventLog` sont listes.
 - Les cmdlets `*-EventLog` sont retirees de PowerShell 7 (« not recognized », comme le vrai 7.6) ; les tests qui les prenaient pour contrat ecrivent par `eventcreate` (identifiants 1 a 1000, source enregistree dans le registre) et lisent par `Get-WinEvent`, `wevtutil cl` efface. Aucun test ne peut plus forger un evenement du journal Security : seul le moteur d'audit y ecrit.
 - Les fichiers `C:\Windows\System32\winevt\Logs\*.evtx` sont du texte lisible (`Get-Content ...\System.evtx -TotalCount 2` rend `# Windows Event Log: System` puis `# Records: 7  MaxSize: 20480 KB  Retention: OverwriteOlder`), la ou un vrai `.evtx` est binaire (signature `ElfFile`, morceaux `ElfChnk`, XML binaire) ; `renderEvtx` et `readExportedEntries` (`PSEventLogProvider.ts`) en sont l'ecriture et la relecture, `wevtutil epl` et `Get-WinEvent -Path` les lisent. Non ferme : il faut un codec EVTX dans les deux sens et un contenu binaire dans le VFS Windows.
-- `Suspend-Service` et `Resume-Service` ecrivent encore les phrases du gestionnaire de services sur la sortie (« Access is denied. », « Service 'X' cannot be paused. », « The service is not running. ») au lieu des erreurs de `Service.cs` (`CouldNotSuspendService`, `CouldNotSuspendServiceNotRunning`, `CouldNotSuspendServiceNotSupported`, et leurs pendants `Resume`) : la reponse de Windows a un `Resume-Service` sur un service deja en marche n'est pas sourcee. `Start-Service`, `Stop-Service` et `Restart-Service` suivent la reference (sonde `probe-service-cmdlets-refuse-as-powershell`).
 - `powershell "<script>"` depuis cmd confie maintenant au moteur toute phrase dont la tete releve de PowerShell et qui porte une etape autre que `Select-String` (`Format-List`, `Select-Object`, `Measure-Object`...) ; le raccourci `Select-String` du shim et les tetes cmd gardent leur chemin, et une etape inconnue derriere une tete cmd est encore ignoree.
 - Une date s'ecrit maintenant avec ses secondes (`5/15/2026 11:10:12 AM`, DateTime.ToString() en-US) dans `Format-List` et dans un `Format-Table` ordinaire ; seule la liste du systeme de fichiers (`Get-ChildItem`) garde la forme courte. La vue source `FileSystem.format.ps1xml` n'est pas joignable : l'exception repose sur la sortie documentee de `Get-ChildItem`, et d'autres vues a dates courtes (processus, services) n'ont pas ete relevees.
 - `eventcreate` enregistre sa source sous `HKLM\SYSTEM\CurrentControlSet\Services\EventLog\<journal>\<source>` (par un crochet du magasin de journaux, une seule ecriture) avec `CustomSource` (REG_DWORD 1) et `EventMessageFile` (`%SystemRoot%\System32\EventCreate.exe`, REG_EXPAND_SZ), et refuse une source dont la cle existe sans `CustomSource` (« Source parameter is used to identify custom applications/scripts only (not installed applications). »). `CustomSource` et ce refus viennent d'un billet de Microsoft (Aaron Margosis, archive Microsoft Learn) ; `EventMessageFile` = EventCreate.exe vient de la reimplementation ReactOS (`eventcreate.c`), qui documente que l'EventCreate.exe de Windows est son propre fichier de messages, et d'un exemple `.reg` du depot golang/go (ticket 1108) qui associe `EventMessageFile` = `%SystemRoot%\System32\EventCreate.exe` et `CustomSource` = 1 : aucune des deux n'est une page Microsoft, et l'exemple Go decrit une pratique d'enregistrement, pas ce qu'ecrit `eventcreate`. `TypesSupported` n'est pas ecrit (« unused » selon la page Event Sources). Les sources des fournisseurs de la machine (MsiInstaller, Service Control Manager, SecurityCenter...) ont leur cle, sans `CustomSource`, des leur premiere ecriture ou des la creation de la machine : `eventcreate` les refuse comme applications installees. `EventMessageFile` des fournisseurs de la machine vient des tables de winevt-kb (libyal/winevt-kb, base de connaissances forensique construite sur de vraies installations Windows ; entree vue sur Windows 10 et 11) : Service Control Manager `services.exe`, MsiInstaller `msimsg.dll`, SecurityCenter `wscsvc.dll`, Tcpip et EventLog `netevent.dll`, Time-Service `w32time.dll`, Security-Auditing `adtschema.dll`, Kernel-General et Kernel-Boot `Microsoft-Windows-System-Events.dll` ; ce n'est pas une page Microsoft. Le fournisseur `Microsoft-Windows-Winlogon` du simulateur est enregistre comme dans la table : source `Winlogon` du journal Application (`winlogon.exe`), sans cle de son nom dans System. Limite : les fournisseurs du simulateur absents de la table de winevt-kb n'ont pas de valeur, et les canaux a nom compose (`Microsoft-Windows-.../Operational`) n'ont pas de cle classique, ce qui est le comportement d'un vrai poste.
@@ -5738,7 +5727,6 @@ en changeaient de comportement (iptables, ip6tables, ifconfig, lsblk, timedatect
 - `-Query "SELECT ... FROM ... WHERE ..."`, `-Property`, `-KeyOnly` et `-Namespace` ne sont pas lus (`-Query` sans `-ClassName` repond « Get-CimInstance requires -ClassName », texte invente) ; les proprietes cle des classes ne sont pas declarees, ce que `-Property` exige (« The object returned also contains the key properties »).
 - Une propriete tableau (`IPAddress` de Win32_NetworkAdapterConfiguration) ou une date (`LastBootUpTime`) dans une clause ne correspond jamais : le comportement de WMI sur un tableau n'est pas source, et les formats de date de WQL ne sont pas portes.
 - Une comparaison avec `NULL` par `=` ou `<>` est inconnue (comme en SQL) : la page WHERE Clause n'en dit rien ; `TRUE` vaut 1 sur une page et -1 sur une autre, d'ou le choix de ne comparer un booleen qu'a TRUE, FALSE ou un nombre non nul.
-- `Get-CimInstance Win32_Foo` repond `Get-CimInstance : Invalid class "win32_foo"` (forme Windows PowerShell 5.1, nom en minuscules) au lieu de la forme ConciseView de PowerShell 7.
 
 ### [hote] une sonde synchrone sans reponse ARP bloque la resolution suivante a la meme heure (scenario 9 rouge)
 **Mesure** : `scenario-panne-09-controleur-domaine` a deux cas rouges, deja rouges a 81828f479 (avant ce lot). Reproduction minimale : un poste qui n'a encore jamais parle au DC lance `Test-NetConnection -Port 389` pendant que le DC est eteint (echec attendu), puis le DC est rallume : le `Test-NetConnection` suivant echoue encore (TCP et ping), alors qu'un `ping` (asynchrone) passe et debloque ensuite `Test-NetConnection`. `Get-NetNeighbor` ne montre aucune entree pour le DC.
@@ -5749,11 +5737,8 @@ en changeaient de comportement (iptables, ip6tables, ifconfig, lsblk, timedatect
 **Mesure** : le descripteur `ChannelAccess` (SDDL) de chaque canal decide maintenant de la lecture et de l'effacement (`eventlog/ChannelAccess.ts`, lu dans l'ordre des ACE, une ACE de refus qui correspond l'emporte, un masque illisible ou un canal sans DACL lisible ferme l'acces) contre le jeton de l'appelant (`WindowsUserManager.accessTokenSids` : son SID, ses groupes, `Everyone`, `INTERACTIVE`, `Authenticated Users`). `Get-WinEvent` repond « Attempted to perform an unauthorized operation. » (exception .NET de `EventLogReader`) et `-ListLog` « Access denied for log: '<nom>'. » (`LogInfoNoAccess`, `GetEventResources.resx`) ; `wevtutil qe|epl|cl` refusent. Sonde `probe-windows-event-channel-access-is-evaluated`.
 **Restent** :
 - Le droit d'ecriture (0x2) n'est pas evalue : `eventcreate` ecrit dans Application et System quel que soit le descripteur, et les SDDL par defaut d'Application et de System du simulateur ne sont pas sources (celui de Security l'est).
-- Le jeton porte toujours `INTERACTIVE` ; une ouverture de session reseau (SSH, WinRM) devrait porter `NETWORK` (S-1-5-2) a la place, et `whoami /groups` ne liste ni `INTERACTIVE` ni `Authenticated Users`.
-- `Get-WinEvent -ComputerName` decide l'acces avec l'utilisateur courant de la machine distante, pas avec l'identite authentifiee par la session WinRM.
 - Les refus de `wevtutil` (« Failed to read events. », « Failed to export log X. », « Failed to clear log X. » suivis de « Access is denied. ») sont deduits de la famille de messages de wevtutil, sans transcription.
 - `Format-List *` d'un `EventLogRecord` ne suit pas l'ordre des proprietes de PowerShell 7 (`Message` en tete), et la colonne `Message` de la table par defaut n'est pas tronquee a la largeur de la console.
-- Les textes d'erreur Win32 existent deux fois (`win32ErrorText.ts` et `Win32Messages.ts`) : a fusionner.
 - `Tcpip` 4201/4202 (carte reliee / deliee) : le texte de TechNet est connu, l'insertion `%2` (nom de la carte ? GUID ?) n'est attestee nulle part de joignable, donc le branchement d'un cable n'ecrit plus rien ; NDIS et TCPIP ne declarent aucun evenement System de lien dans le manifeste de Windows 11 24H2.
 - 5156/5152 du journal Security ecrivent un message abrege par rapport au modele du manifeste.
 - Le texte de `Dhcp-Client` 50036 du decor n'est pas source.
@@ -5790,7 +5775,7 @@ en changeaient de comportement (iptables, ip6tables, ifconfig, lsblk, timedatect
 
 ### [windows] audit d'un controleur de domaine : ce que la journee d'administration AD ne dit pas encore
 **Mesure** (lab Entreprise Meridian, `DC1`) : les cmdlets `*-AD*` ecrivent maintenant par l'unique ecrivain d'audit de la machine (`WindowsPC.directoryAudit()`, port `DirectoryAuditPort`), sous la politique « User Account Management » / « Security Group Management », avec le domaine NetBIOS (`MERIDIAN`) et les SID de l'annuaire (domaine Administrator en RID 500, `Guest` 501, `krbtgt` 502, groupes avec un `objectSid`). Le sujet « compte machine » d'un poste membre ou d'un controleur porte aussi le domaine. `New-ADGroup` et `Remove-ADGroup` ecrivent 4727/4754/4731 et 4730/4758/4734 selon la portee.
-**Restent** : (1) les titres des quatre evenements de groupe global et universel (4727, 4730, 4754, 4758) ne sont pas lus sur leur page, injoignable depuis la session : ils suivent la formule « security-enabled <portee> group » de 4728/4729/4756 deja ecrits et la disposition de 4731/4734. (2) Une cmdlet AD visant un controleur distant (`-Server`) journalise sur la machine qui l'appelle et non sur le controleur qui l'execute. (3) `Set-ADGroup` ecrit maintenant 4735, 4737 ou 4755 selon la portee (page Microsoft « 4735(S) » lue : tache 13826, version 0, `SamAccountName`/`SidHistory` a « - » quand l'attribut n'a pas change ; un changement de `ManagedBy` seul n'ecrit rien, comme la page le dit ; un groupe de distribution n'ecrit rien) ; les pages 4737 et 4755 ne sont pas joignables, leurs titres et leur disposition suivent 4735 et la page francaise qui dit que 4737 est 4735 pour un groupe global. `Set-ADGroup -SamAccountName` renomme maintenant le groupe (le SID reste, un nom deja pris est refuse), ecrit 4735/4737/4755 avec le nouveau `SamAccountName`, et 4781 quand « User Account Management » est audite, comme le dit la page 4735 — alors que la page 4781 ne parle que des comptes utilisateur et ordinateur : les deux pages se contredisent, la page de l'evenement ecrit l'emporte ici, sans capture pour trancher. (la page 4781 de Microsoft, lue, ne vise que les comptes utilisateur et ordinateur ; le 4781 d'un compte local est ecrit par `Rename-LocalUser`, celui d'un compte d'annuaire l'est par `Set-ADUser -SamAccountName` (compte utilisateur ; un compte ordinateur l'est par `Set-ADComputer -SamAccountName`, sur le controleur de domaine, comme la page 4781 le dit ; `Get-ADComputer` expose maintenant `SamAccountName` et resout `-Identity` par lui) ; `Rename-ADObject`, qui change le nom commun et non `sAMAccountName`, n'existe pas ; un compte ordinateur n'a pas d'`objectSid` dans cet annuaire, donc la colonne « Security ID » de son 4781 ne vient pas de l'annuaire). Le deplacement et le renommage d'objets (4738 pour un utilisateur modifie hors reinitialisation de mot de passe) et les changements de service d'annuaire (5136, hors audit par defaut) n'ecrivent rien. (4) Les comptes d'un poste membre n'ont pas de SID de domaine : un poste membre ne voit pas l'annuaire (`accountSid` vide), donc un compte de domaine y recoit un SID synthetique de la machine. (5) Un SID de groupe cree avant ce changement (topologie exportee) n'a pas d'`objectSid` : il retombe sur un SID synthetique de la machine.
+**Restent** : (1) les titres des quatre evenements de groupe global et universel (4727, 4730, 4754, 4758) ne sont pas lus sur leur page, injoignable depuis la session : ils suivent la formule « security-enabled <portee> group » de 4728/4729/4756 deja ecrits et la disposition de 4731/4734. (2) Une cmdlet AD visant un controleur distant (`-Server`) journalise sur la machine qui l'appelle et non sur le controleur qui l'execute. (3) `Set-ADGroup` ecrit maintenant 4735, 4737 ou 4755 selon la portee (page Microsoft « 4735(S) » lue : tache 13826, version 0, `SamAccountName`/`SidHistory` a « - » quand l'attribut n'a pas change ; un changement de `ManagedBy` seul n'ecrit rien, comme la page le dit ; un groupe de distribution n'ecrit rien) ; les pages 4737 et 4755 ne sont pas joignables, leurs titres et leur disposition suivent 4735 et la page francaise qui dit que 4737 est 4735 pour un groupe global. `Set-ADGroup -SamAccountName` renomme maintenant le groupe (le SID reste, un nom deja pris est refuse), ecrit 4735/4737/4755 avec le nouveau `SamAccountName`, et 4781 quand « User Account Management » est audite, comme le dit la page 4735 — alors que la page 4781 ne parle que des comptes utilisateur et ordinateur : les deux pages se contredisent, la page de l'evenement ecrit l'emporte ici, sans capture pour trancher. (la page 4781 de Microsoft, lue, ne vise que les comptes utilisateur et ordinateur ; le 4781 d'un compte local est ecrit par `Rename-LocalUser`, celui d'un compte d'annuaire l'est par `Set-ADUser -SamAccountName` (compte utilisateur ; un compte ordinateur l'est par `Set-ADComputer -SamAccountName`, sur le controleur de domaine, comme la page 4781 le dit ; `Get-ADComputer` expose maintenant `SamAccountName` et resout `-Identity` par lui) ; `Rename-ADObject`, qui change le nom commun et non `sAMAccountName`, n'existe pas). Le deplacement et le renommage d'objets (4738 pour un utilisateur modifie hors reinitialisation de mot de passe) et les changements de service d'annuaire (5136, hors audit par defaut) n'ecrivent rien. (4) Les comptes d'un poste membre n'ont pas de SID de domaine : un poste membre ne voit pas l'annuaire (`accountSid` vide), donc un compte de domaine y recoit un SID synthetique de la machine. (5) Un SID de groupe cree avant ce changement (topologie exportee) n'a pas d'`objectSid` : il retombe sur un SID synthetique de la machine.
 
 ### [windows] MAIL-DMZ (Exchange) : ce que le journal d'un serveur de messagerie ne dit pas
 **Mesure** (lab Entreprise Meridian, `MAIL-DMZ`, membre de `meridian.local` avec le role Mailbox) : apres la construction du lab, le journal Application ne porte que le decor de demarrage (`MsiInstaller` 11707, `SecurityCenter` 1) ; aucun evenement `MSExchange*` n'est ecrit, ni a l'installation du role ni apres une session SMTP reelle venue d'Internet par la VIP. Le journal Security porte 4697 et le journal System 7045, 7035 et 7036 pour les trois services installes par le role. Aucun canal specifique Exchange n'existe (`Get-WinEvent -ListLog *` : System, Application, Security, Setup, PowerShellCore/Operational, TaskScheduler/Operational, ForwardedEvents, OpenSSH/Operational).
@@ -7011,52 +6996,21 @@ The sshd jail is now a port of 0.11.2 (probe `probe-fail2ban-as-ubuntu-0-11-2-sh
 
 ## Windows Server (mesures du livre « Administrer et sécuriser un serveur Windows »)
 
-### [windows] `PasswordLastSet` des comptes intégrés jamais initialisés
-Constat : `Get-LocalUser | Format-Table Name,PasswordLastSet` sur SRV-ARPEGE (lab
-`00-cabinet.json`) donne une date à `Guest` et à `DefaultAccount`, dont le mot de passe
-n'a jamais été posé ; Windows laisse la colonne vide. Raison du report : le champ
-`passwordLastSet` du `WindowsUserManager` est un `Date` non nullable lu par l'expiration,
-`net user` et les fournisseurs AD ; le rendre nullable touche tous ces lecteurs.
-
-### [windows] surfaces relevées en rédigeant la partie 1, pas encore fermées
-Constat, sur SRV-ARPEGE : `Get-Acl C:\Compta | Format-List` rend `Access` comme une liste de
-tables de hachage, où Windows imprime `AccessToString` (une règle par ligne) et ajoute `Sddl` ;
-`Get-NetFirewallRule -DisplayGroup …` est refusé et le magasin ne porte que six règles ;
-`Get-Member` annonce `System.Collections.Hashtable` pour un compte local ;
-`Get-HotFix`, `Get-MpComputerStatus`, `Get-WindowsOptionalFeature`
-n'existent pas ; la clé `WinStations\RDP-Tcp\UserAuthentication` (NLA) est absente.
-Raison du report : chacune est fermée dans
-le chapitre du livre qui en a besoin (NTFS, pare-feu, accès distant, mises à jour).
-
 ### [windows] droits utilisateur, jeton et UAC : ce qui n'est pas encore évalué
-Constat (livre, chapitre 9) : l'attribution des droits (`UserRightsAssignment`), le jeton que
-`whoami` imprime et le filtrage de l'UAC sont réels, mais seuls les droits d'ouverture de session
-RÉSEAU (types 3 et 8) décident : `SeNetworkLogonRight` / `SeDenyNetworkLogonRight` à l'ouverture
-d'une session SMB (`WindowsUserManager.checkCredentials`). Restent :
-(1) `SeRemoteInteractiveLogonRight` et son refus décident l'ouverture d'une session de Bureau à
-distance (type 10). `SeInteractiveLogonRight`, `SeBatchLogonRight`, `SeServiceLogonRight` et leurs
-refus sont stockés, exportés et configurés par `secedit`, mais rien ne les lit : ni la session
-console (`setCurrentUser`), ni `runas`, ni une tâche planifiée, ni un service. L'authentification SSH
-(`remoteCredentials.ts`) vérifie le mot de passe comme une session de type 2 alors que le 4624
-qu'elle écrit dit 8 ou 3 : le refus réseau ne s'y applique donc pas.
-(2) Les privilèges sont listés, pas exigés : `SeBackupPrivilege` ne contourne pas NTFS,
-`SeSystemtimePrivilege` et `SeTimeZonePrivilege` ne sont pas demandés par `Set-Date` et
-`Set-TimeZone`, `SeTakeOwnershipPrivilege` par `takeown`.
-(3) `Get-LocalGroupMember Users` ne liste ni `NT AUTHORITY\Authenticated Users` ni
-`NT AUTHORITY\INTERACTIVE`, membres de `Users` sur un Windows réel ; le jeton les rattache à
-`BUILTIN\Users` sans que le magasin des groupes le sache.
-(4) Le 4625 d'un refus de session SMB a pour sujet `S-1-5-18` / `SRV-ARPEGE$` / `0x3E7`, là où une
-ouverture réseau en échec porte le SID nul (`S-1-0-0`, `-`, `-`, `0x0`).
-(5) `New-ItemProperty` imprime une table de la seule valeur créée, où PowerShell imprime la liste
-de la propriété suivie de `PSPath`, `PSParentPath`, `PSChildName`, `PSDrive` et `PSProvider`.
-(6) Le jeton d'une session de domaine porte un SID d'utilisateur fictif (`S-1-5-21-0-0-0-0`) :
-la session de domaine ne garde pas le SID que le KDC a rendu.
-(7) `ssh-keygen` sous Windows écrit et lit le disque sans la garde NTFS (`WindowsPC.keygenHost`
-appelle `this.fs` directement) : l'utilisateur standard `User` d'un `windows-pc` crée `C:\cle` à la
-racine, où `Set-Content` et `copy` lui sont refusés, et relit la clé privée d'hôte de
-`C:\ProgramData\ssh`. Brancher la garde fait tomber 20 cas dans 12 fichiers de tests SSH qui
-génèrent leurs clés à la racine de `C:\` en tant que `User` ; ils sont à déplacer sous le profil
-avec la partie 3 du livre (SSH sous Windows), qui fermera l'écart.
+Les droits d'ouverture de session (types 2, 3, 4, 5, 8 et 10), `SeBackupPrivilege`/`SeRestorePrivilege`
+(`robocopy /B` et `/ZB`), `SeTakeOwnershipPrivilege` (`takeown`), `SeSystemtimePrivilege` et
+`SeTimeZonePrivilege` décident. Restent, faute de source ou de protocole :
+(1) le changement d'utilisateur de la console (`setCurrentUser`) ne passe par aucune ouverture de session ;
+(2) `tzutil /s` n'exige pas son privilège : le texte de son refus n'est pas sourcé ;
+(3) `robocopy /B` vers un partage n'emporte pas l'intention de sauvegarde (SMB simulé sans cette option) ;
+(4) l'avertissement de `schtasks /create` quand le compte n'a pas le droit de lot n'est pas écrit : le
+texte de `SCHED_S_BATCH_LOGON_PROBLEM` est connu, sa place dans la sortie ne l'est pas.
+
+### [windows] icacls : /save, /restore, /substitute, /findsid, /verify, /setintegritylevel
+`icacls` parcourt l'arborescence (`/t`, `/c`, jokers), change le propriétaire et remet l'héritage, mais refuse
+ces six options (`Invalid parameter`). La page `windows-commands/icacls` ne donne ni le format du fichier de
+`/save` ni les lignes que `/findsid` et `/verify` écrivent ; il faut une capture. Le niveau d'intégrité demande
+en plus que les objets NTFS en portent un.
 
 ### [windows] Bureau à distance : textes non sourcés et options non évaluées
 Constat (livre, chapitre 11) : l'écouteur `RDP-Tcp`, le droit `SeRemoteInteractiveLogonRight`, le
@@ -7079,14 +7033,7 @@ autre serveur demande l'interface RPC de MS-TSTS, absente.
 fichier non sourcées) : `where mstsc` ne les trouve pas. `cmdkey` n'existe pas : seule la ligne
 `CMDKEY: Credential added successfully.` est sourcée, ni la mise en page de `/list` ni la sortie de
 `/delete` ne le sont.
-(5) NLA : CredSSP vérifie le mot de passe et le droit de type 10, mais pas `SeNetworkLogonRight` ni
-`SeDenyNetworkLogonRight`, qu'une authentification réseau préalable exige sur un Windows réel ; les
-valeurs `UserAuthentication` et `SecurityLayer` de `RDP-Tcp` ne sont ni écrites ni lues. Prévu avec
-le client `xfreerdp` du chapitre 12.
-(6) Les messages de 4778 et 4779 ne portent que le compte et le type d'ouverture, sans les blocs
-`Session` (`Session Name`) et `Additional Information` (`Client Name`, `Client Address`) de la page
-Microsoft Learn de ces événements, dont la mise en page exacte n'a pas été relevée. Une reconnexion
-n'écrit pas de 4624 (une capture montre parfois un type 7 à la reconnexion, non confirmé).
+(5) Une reconnexion n'écrit pas de 4624 (une capture montre parfois un type 7 à la reconnexion, non confirmé).
 
 ### [windows] `whoami` : ce que les formats ne disent pas encore, et un `getmac /fo list` écrit à part
 Constat : `whoami /user|/groups|/priv|/all` accepte `/fo table|list|csv` et `/nh`, et plusieurs
@@ -7103,13 +7050,6 @@ deux-points collé au libellé, valeurs alignées deux colonnes après le plus l
 le sien en dur, à la même largeur sauf pour `/svc`, et `getmac /fo list` aligne les deux-points
 (`Transport Name  :`). Faute d'une capture de `getmac /fo list` et de `tasklist /svc /fo list`, ni
 l'un ni l'autre n'a été basculé sur le rendu partagé.
-
-### [windows] `Select-Object *` garde la vue par défaut d'un objet reconnu à sa forme
-Constat : `Get-SmbSession | Select-Object *` imprime la table à quatre colonnes de
-`Get-SmbSession` ; PowerShell rend un `Selected.MSFT_SmbSession`, sans donnée de format, donc une
-liste de toutes les propriétés (exemple 5 de la page Microsoft Learn). Même effet pour toutes les
-vues choisies par `pickDefaultColumns` (`PSPipeline.ts`), qui ne voit que les clés. Raison du
-report : `Select-Object` ne marque pas encore ses objets ; le livre utilise `Format-List *`.
 
 ### [windows] PowerShell writes to a dead mapped drive without the .NET IOException shape
 
@@ -7138,8 +7078,9 @@ Signing is negotiated (`RequireSecuritySignature` on the server, `-RequireIntegr
   session (`EnableSMB1Protocol $true`, dialect NT1) is not signed either way: SMB1 signing is not
   modelled.
 - Samba's own `server signing` (smb.conf) is not read: an `smbd` never demands signing.
-- The Windows client has no `Get-SmbClientConfiguration` / `Set-SmbClientConfiguration`, so a client
-  cannot demand signing for every connection, only per mapping.
+- `Set-SmbClientConfiguration` takes the settings whose default the Get-SmbClientConfiguration page
+  prints, and only `RequireSecuritySignature` decides; the four sampling parameters of SMB compression
+  have no sourced default and are refused.
 - A persistent mapping's `-RequireIntegrity` / `-RequirePrivacy` are not written under
   `HKCU\Network\<letter>`: they hold for the session's redials, not across a reboot.
 - Event 1003 of `Microsoft-Windows-SmbServer/Operational`, logged when an unencrypted access is
@@ -7161,19 +7102,6 @@ DICTIONARY, PUBLIC RECYCLEBIN → SYS USER_RECYCLEBIN, PUBLIC TAB → SYS TAB an
 `V$` view, `USER_`/`ALL_` view and PL/SQL package). Not closed: seeding them would change every count
 of DBA_OBJECTS / DBA_SYNONYMS the tests pin, and the special names would then have to resolve through
 the stored synonym instead of beside it.
-
-### [powershell] four more Boolean-parameter conversions beside `booleanArgument`
-
-Seen while sourcing the SMB Boolean parameters: `runtime/semantics/BooleanArgument.ts` now binds a
-Boolean parameter as PowerShell 7.6 does (`ArgumentTypeConverterAttribute.CheckBoolValue`: a Boolean or
-a number, anything else refused with the binder text), and SmbCmdlets uses it. Four other readings of
-the same rule remain, each more permissive, all taking the string `true`/`false` that the binder
-refuses: `cimCommon.asBoolean` (DnsClient, VPN), `ActiveDirectoryCmdlets.booleanArg`,
-`ExchangeCmdlets.parseBooleanValue` and the inline `bool` of `Set-DhcpServerv4DnsSetting`
-(`DhcpServerCmdlets`). They return `undefined` on a refusal, so the cmdlet silently ignores the
-parameter instead of failing. Not closed in the SMB change because each caller needs an error path
-and its subsystem's tests (some type `-Enabled true`); to close, let each delegate to
-`booleanArgument` and emit its message.
 
 ### [ssh] the interactive Windows `ssh` parses its command line apart from the client invocation
 
@@ -7201,16 +7129,12 @@ answers `The command syntax is invalid.` (NET HELPMSG 3500). The option exists o
 Not implemented for that reason (rule 8); the book does not use it. To close: a capture of
 `net user <name>` after `/logonpasswordchg:yes`, and of `smbclient` against such an account.
 
-### [windows] `secedit /db` is required and then ignored: no security database is written
+### [windows] `secedit /analyze` and `/validate` print the syntax
 
-Seen while writing chapter 10 of the Windows Server book: `secedit /configure /db X.sdb /cfg Y.inf`
-applies `Y.inf` but writes nothing at `X.sdb`; `Get-ChildItem C:\Windows\Temp` lists the templates
-and no database. The real `secedit` imports the template into a Jet/ESE security database at that
-path (and `/configure /db X.sdb` without `/cfg` re-applies the database's stored configuration,
-`/export /db` exports it). A criterion stored and not evaluated (rule 6). Not closed in the book
-change: the database is a binary ESE file whose size and content no capture here gives; the
-simulator could carry the stored configuration as state behind the path, with the file present,
-`/configure` without `/cfg` reading it, and `/analyze` comparing it, which is its own change.
+The database of `secedit` is real (`/import`, `/configure`, `/export /db`, `/generaterollback`,
+`/overwrite`), but `/analyze` only writes its result to a log, and `/validate` answers with a text: neither
+the lines of `scesrv.log` nor the sentences of `/validate` are in the windows-commands pages. A capture
+of both on a real machine closes it.
 
 ### [powershell] gaps measured while writing chapter 11 of the Syslog book, not closed in its batch
 
@@ -7219,13 +7143,11 @@ the scheduled `pwsh -File` action were implemented (probes `probe-windows-ps7-mo
 `probe-windows-execution-policy-command-line-and-enums`, `probe-windows-scheduled-pwsh-file-task`).
 The book does not rely on any of them.
 
-- **In-box module versions.** `Get-Command Get-Service` and `Get-Module -ListAvailable` print
-  `5.1.0` for the in-box modules of a 7.6 session (`Microsoft.PowerShell.Management` ships 7.0.0.0
-  with PowerShell 7). `Get-Module -ListAvailable` is a stub of three modules: it does not walk the
-  folders of `$env:PSModulePath` (`runtime/ModulePath.ts` knows them), so a gallery module installed
-  there (Posh-SYSLOG) is found by command discovery but not listed. To close: one module inventory
-  read by `Get-Command`, `Get-Module -ListAvailable` and the gate, each in-box module with the
-  version of its 7.6 manifest.
+- **Five modules of the 7.6 build are not in the inventory.** PSReadLine, PackageManagement, PowerShellGet,
+  Microsoft.PowerShell.PSResourceGet and ThreadJob ship under `$PSHOME\Modules` but none of their commands
+  exists here, so `Get-Module -ListAvailable` does not list them; the Windows modules (NetTCPIP, SmbShare,
+  Defender...) print an empty version, and `ssh.exe` 0.0.0.0. Blocked by: no public source gives the
+  versions a Windows Server 2022 build ships.
 - **PSWindowsUpdate is not gated.** `Get-WindowsUpdate` and `Set-WUSettings` answer on every
   machine although they belong to a gallery module (README of mgajda83/PSWindowsUpdate); Posh-SYSLOG
   is now gated by the module path, PSWindowsUpdate is not. Labs of other books call them without
@@ -7291,18 +7213,6 @@ The book does not rely on any of them.
   give `helpObject` the parameter sets and descriptions; for a cmdlet without help, render the
   partial help of HelpDisplayStrings.resx rather than an invented description. The book reads the
   help from the module file instead.
-- **Switches that are not declared swallow the next word.** The binder treats a parameter as a switch
-  only when the cmdlet lists it in `switchParameters`; otherwise `-Force C:\x` gives `C:\x` to
-  `-Force` and the path is lost without an error. The item and content cmdlets of `PathCmdlets.ts`
-  now declare theirs (probe `probe-switch-before-a-path-keeps-the-path`); 86 other cmdlets still
-  list `Force`, `Recurse`, `PassThru`, `NoNewline` or `Append` among their parameters without
-  declaring them (DnsServerCmdlets.ts 16, ActiveDirectoryCmdlets.ts 12, DhcpServerCmdlets.ts 7,
-  NetworkCmdlets.ts 7, SmbCmdlets.ts 7, CollectionCmdlets.ts 5, DnsServerSettingsCmdlets.ts 5,
-  VariableCmdlets.ts 4, and one to three in fifteen more files, among them `Write-Host -NoNewline`,
-  `Stop-Process -Force`, `Stop-Service -Force`, `Export-Csv -Append`, `Tee-Object -Append`,
-  `Start-Transcript -Append`). The list of parameters and the list of switches are two writings of
-  one declaration (rule 2). To close: declare each parameter once with its type, and let the binder
-  read the switch from the type.
 - **The FileSystem view prints no colour, and its blank lines are not sourced.** `Get-ChildItem` now
   prints the `children` view of FileSystem_format_ps1xml.cs (probe `probe-filesystem-children-view`),
   but `NameString` colours directories and executables through `$PSStyle.FileInfo` on a real 7.6
@@ -7310,48 +7220,6 @@ The book does not rely on any of them.
   after it are the simulator's (the group header comes from the formatter's group-by, whose line
   layout is not in the format file). A captured 7.6 console closes the second.
 
-
-### [powershell] a cmdlet's record carries no .NET type, and two places name the type of a value
-
-Seen while closing the single-output defect (`probe-single-pipeline-output-is-the-object`): now that
-`$p = Get-Process -Id 4` holds the process rather than a one-element array, `$p.GetType().FullName`
-answers `System.Collections.Hashtable`, as do a service, an event, a file and a local account
-(`System.Diagnostics.Process`, `System.ServiceProcess.ServiceController`,
-`System.Diagnostics.Eventing.Reader.EventLogRecord`, `System.IO.FileInfo` on a real PowerShell 7.6).
-The records the cmdlets return are plain objects without `__type__`, so `PSRuntime.describeType`
-falls back to Hashtable, and `-is [hashtable]` (`PSRuntime` type test, case `'hashtable'`) is true for
-every record. The type name is also computed twice: `PSRuntime.describeType` and the chain of
-`GetMemberCmdlet` (`CollectionCmdlets.ts`, the `typeName` conditional), which disagree on TimeSpan,
-ScriptBlock, PSCredential, SecureString, generic lists and `[ordered]` (rule 2). To close: let
-`Get-Member` ask the runtime's `describeType`, give each cmdlet's record its type name where it is
-built, and let `-is [hashtable]` read `isHashtable` (`runtime/PSHashtable.ts`). Not closed in the
-single-output change: each record family is built in its own cmdlet file and its tests pin the
-current `Get-Member` banner.
-
-### [powershell] a hashtable renders as a property table instead of the Name/Value view
-
-`@{A=1;B=2}` at the prompt prints a table whose columns are `A` and `B`; PowerShell 7.6 prints the
-`DictionaryEntry` view, one row per key under `Name` and `Value`. The renderer could not tell a
-hashtable from a cmdlet's record until `isHashtable` (`runtime/PSHashtable.ts`) existed; it now can.
-Not closed in the single-output change because the rendering of every hashtable shown at the prompt
-changes with it (`$PSVersionTable`, `$PSBoundParameters`, splatting tables in the scenario suites).
-
-### [powershell] `Write-Output -NoEnumerate` refuses with a message PowerShell does not have
-
-`Write-Output -NoEnumerate @(5)` answers `-NoEnumerate cannot be honoured here — every stage of this
-pipeline enumerates a collection…`, a text that is in no PowerShell resource. PowerShell writes the
-array as one object (`WriteObject(value, enumerateCollection: false)`, WriteOutputCommand.cs), so
-`$x = Write-Output -NoEnumerate @(5)` holds an `Object[]` of one element. The simulator's pipeline
-carries a collection between stages as its items, with no mark for "one object that is an array".
-To close: a wrapper the stages pass through unchanged and `PipelineResult` unwraps once.
-
-### [powershell] `switch -regex` builds `$Matches` with its own regular-expression engine
-
-`PSRuntime` evaluates `switch -regex` with `new RegExp(...)` and writes a local `matches`, while
-`-match` goes through `compileRegex` (the .NET pattern translator) and writes `$global:Matches`. Two
-writers of one automatic variable, and the `switch` one does not translate .NET syntax (named
-groups `(?<n>…)` happen to coincide; `(?i)`, `\A`, `\Z` do not). To close: let `switch -regex`
-call `psMatch`. Not closed in the single-output change, which only marks both tables as hashtables.
 
 ### [rman] a piece RMAN cannot create: the causes the VFS decides alone have no OS line yet
 **Measured** while writing chapter 7 of the RMAN book (probe `probe-rman-piece-create-errors-and-autobackup-sequence`). A piece is now refused with
@@ -7492,12 +7360,10 @@ descriptive des variables ; la commande repond `Unknown command` et l'aide ne le
 un dialogue (`RunningDialog`) ne sait rendre la main qu'a une question, pas a un autre programme plein ecran.
 
 
-### [powershell] trois ecarts mesures en ecrivant le chapitre 23 du livre Syslog
+### [powershell] deux requetes web identiques dans une meme instruction
 
-`Get-Command ssh` et `Get-Command scp` ne trouvent rien alors que les programmes s'executent ; entre deux requetes web
-identiques attendues dans une meme instruction, un effet de bord ne se voit pas dans la seconde reponse (`latestReply`) ;
-`ConvertFrom-Json -DateKind` n'existe pas. **Pourquoi ce n'est pas ferme** : les deux premiers viennent du rejeu des
-instructions et de l'absence de table des applications Windows, deux chantiers a part ; le troisieme est a prendre avec eux.
+Entre deux requetes web identiques attendues dans une meme instruction, un effet de bord ne se voit pas dans la seconde
+reponse (`latestReply`). **Pourquoi ce n'est pas ferme** : cela vient du rejeu des instructions, un chantier a part.
 
 ### [vrp] `ssh client first-time enable` est accepte et ignore
 
@@ -7598,5 +7464,5 @@ Measured on 19.3 (scripts lj, lk): `xmlparse(content '<a' wellformed)` fails wit
 Releve le 2026-12-26. 464 (changement de mot de passe Kerberos, RFC 3244) et 9389 (services web d'annuaire) ecoutent, appartiennent au bon processus et
 se ferment avec leur service, mais n'echangent rien ; 138 (datagrammes NetBIOS) recoit sans repondre, et le nom `<1B>`/`<1D>` d'un explorateur de reseau
 n'existe pas. Les regles SORTANTES du groupe `Active Directory Domain Services` et le groupe `DNS Service` ne sont pas crees : leurs noms internes
-n'ont pas ete trouves dans une source publique. `Get-Acl` ne rend pas `Sddl`. **Pourquoi ce n'est pas ferme** : trois protocoles entiers (kpasswd, MS-WSDS,
+n'ont pas ete trouves dans une source publique. **Pourquoi ce n'est pas ferme** : trois protocoles entiers (kpasswd, MS-WSDS,
 MS-MAIL/BROWSER) et des noms de regles sans source.

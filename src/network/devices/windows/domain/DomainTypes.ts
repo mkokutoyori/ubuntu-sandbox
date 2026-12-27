@@ -6,6 +6,7 @@
  * duration of that logon (consumed by `whoami`, and by SMB/WinRM domain
  * authentication).
  */
+import type { FilteredGpo } from '@/network/devices/windows/server/ad/GpoResolution';
 import type { TokenDomainGroup } from '@/network/devices/windows/security/AccessToken';
 
 export interface DomainMembership {
@@ -22,6 +23,9 @@ export interface GroupPolicySource {
   readonly userDn: string | null;
   readonly domainController: string;
   readonly site: string | null;
+  readonly filteredGpos?: readonly FilteredGpo[];
+  readonly filteredUserGpos?: readonly FilteredGpo[];
+  readonly computerIdentity?: DomainTokenIdentity | null;
 }
 
 export interface GroupPolicyClientState {

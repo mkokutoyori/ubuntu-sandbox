@@ -269,6 +269,7 @@ import { bindDnsUdpServer, DNS_PORT } from '../dns/transport/DnsUdpTransport';
 import type { WalletHost } from '../oracle-net/WalletTool';
 /** Le listener TNS d'Oracle — §P2c de docs/PRD-Sockets-Une-Seule-Verite.md. */
 const TNS_PORT = 1521;
+const SSHD_FATAL_STATUS = 255;
 const STUB_DEVICE = 'lo';
 const LEASE_HOLDING_STATES: ReadonlySet<string> = new Set(['BOUND', 'RENEWING', 'REBINDING']);
 import { DnsRcode } from '../dns/wire/DnsHeaderFlags';
@@ -3428,6 +3429,28 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.serviceMgr.status('ssh')?.mainPid ?? this.executor.processMgr.list({ comm: 'sshd' })[0]?.pid ?? LinuxMachine.SSHD_PID;
   }
 
+  private reexecSshd(): void {
+    this._sshContext = this._sshContext?.reloadConfig() ?? null;
+    this.detachSshTcpListeners();
+    this.attachSshTcpListeners();
+  }
+
+  private trapSshdHangup(): void {
+    const { serviceMgr, processMgr, logMgr, vfs } = this.executor;
+    const pid = serviceMgr.status('ssh')?.mainPid;
+    if (pid === undefined) return;
+    processMgr.trapSignal(pid, 'SIGHUP', () => {
+      const verdict = diagnoseSshdConfig(vfs, '/etc/ssh/sshd_config', '/etc/ssh');
+      if (!verdict.fatal) {
+        this.reexecSshd();
+        return;
+      }
+      for (const line of verdict.lines) logMgr.logDaemon('sshd', line, pid, 'ssh.service');
+      this.detachSshTcpListeners();
+      processMgr.exit(pid, SSHD_FATAL_STATUS);
+    });
+  }
+
   private sshDaemonPort(): SshDaemonPort {
     const wildcards = new Set(['0.0.0.0', '::']);
     const familyOf = (address: string): 'v4' | 'v6' => (address.includes(':') ? 'v6' : 'v4');
@@ -5400,7 +5423,7 @@ export abstract class LinuxMachine extends EndHost
     const offJailStart = bus.subscribeWhere('linux.service.started', isFail2ban, rereadJail);
     const offJailStop = bus.subscribeWhere('linux.service.stopped', isFail2ban, () => { this._sshContext?.stopFail2banJail(); });
     const offRestart = bus.subscribeWhere('linux.service.restarted', isSsh, reload);
-    const offReload = bus.subscribeWhere('linux.service.reloaded', isSsh, reload);
+    const offReload = bus.subscribeWhere('linux.service.reloaded', isSsh, () => { this.reexecSshd(); });
     const offStartRead = bus.subscribeWhere('linux.service.started', isSsh, reload);
     // Ouvrir et refermer les écoutes suffit : elles s'inscrivent et se
     // retirent elles-mêmes de la table que lit `ss` (§P2b). Les
@@ -5412,13 +5435,13 @@ export abstract class LinuxMachine extends EndHost
     const offStopped = bus.subscribeWhere('linux.service.stopped', isSsh, () => {
       this.detachSshTcpListeners();
     });
-    const offStarted = bus.subscribeWhere('linux.service.started', isSsh, rebindPorts);
-    const offReloadPorts = bus.subscribeWhere('linux.service.reloaded', isSsh, () => {
-      this.detachSshTcpListeners();
-      this.attachSshTcpListeners();
+    const offStarted = bus.subscribeWhere('linux.service.started', isSsh, () => {
+      rebindPorts();
+      this.trapSshdHangup();
     });
     const offRestartPorts = bus.subscribeWhere('linux.service.restarted', isSsh, rebindPorts);
-    this._sshLifecycleOff = () => { offJailRestart(); offJailStart(); offJailStop(); offRestart(); offReload(); offStartRead(); offStopped(); offStarted(); offReloadPorts(); offRestartPorts(); };
+    this.trapSshdHangup();
+    this._sshLifecycleOff = () => { offJailRestart(); offJailStart(); offJailStop(); offRestart(); offReload(); offStartRead(); offStopped(); offStarted(); offRestartPorts(); };
     this.executor.fail2banJail = () => this.getSshServerContext()?.fail2ban ?? null;
     return this._sshContext;
   }

@@ -74,7 +74,7 @@ async function labo(): Promise<{ win: WindowsPC; pc: LinuxPC; srv: LinuxServer }
   await srv.executeCommand('sudo systemctl start ssh');
   await srv.executeCommand('sudo useradd -m alice');
   await srv.executeCommand('echo "alice:secret123" | sudo chpasswd');
-  await win.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\etrangere');
+  await win.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\Users\\User\\etrangere');
   return { win, pc, srv };
 }
 
@@ -89,7 +89,7 @@ describe('Windows honore le retrait du repli par mot de passe', () => {
   it('une cle ETRANGERE ne suffit pas', async () => {
     const { win } = await labo();
     const out = await win.executeCommand(
-      `ssh ${SANS_REPLI} -i C:\\etrangere alice@10.0.0.2 hostname`);
+      `ssh ${SANS_REPLI} -i C:\\Users\\User\\etrangere alice@10.0.0.2 hostname`);
     expect(out).toContain('alice@10.0.0.2: Permission denied (publickey,password).');
   });
 
@@ -101,10 +101,10 @@ describe('Windows honore le retrait du repli par mot de passe', () => {
 
   it('une cle qui correspond ouvre la session', async () => {
     const { win, srv } = await labo();
-    await win.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\bonne');
-    await autoriseLaCleDe(srv, (await win.executeCommand('type C:\\bonne.pub')).trim());
+    await win.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\Users\\User\\bonne');
+    await autoriseLaCleDe(srv, (await win.executeCommand('type C:\\Users\\User\\bonne.pub')).trim());
     const out = await win.executeCommand(
-      `ssh ${SANS_REPLI} -i C:\\bonne alice@10.0.0.2 hostname`);
+      `ssh ${SANS_REPLI} -i C:\\Users\\User\\bonne alice@10.0.0.2 hostname`);
     expect(out.trim()).toBe(srv.getHostname());
   });
 
@@ -135,12 +135,12 @@ describe('Windows honore le retrait du repli par mot de passe', () => {
   it('`sftp` repond comme `ssh` : une machine, une politique', async () => {
     const { win, srv } = await labo();
     const refus = await win.executeCommand(
-      `sftp ${SANS_REPLI} -i C:\\etrangere alice@10.0.0.2`);
+      `sftp ${SANS_REPLI} -i C:\\Users\\User\\etrangere alice@10.0.0.2`);
     expect(refus).toContain('Permission denied (publickey,password).');
-    await win.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\bonne');
-    await autoriseLaCleDe(srv, (await win.executeCommand('type C:\\bonne.pub')).trim());
+    await win.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\Users\\User\\bonne');
+    await autoriseLaCleDe(srv, (await win.executeCommand('type C:\\Users\\User\\bonne.pub')).trim());
     const accepte = await win.executeCommand(
-      `sftp ${SANS_REPLI} -i C:\\bonne alice@10.0.0.2`);
+      `sftp ${SANS_REPLI} -i C:\\Users\\User\\bonne alice@10.0.0.2`);
     expect(accepte).not.toContain('Permission denied');
   });
 

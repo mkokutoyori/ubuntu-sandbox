@@ -16,11 +16,10 @@
  */
 
 import type { DirectoryAccountView } from '@/network/devices/windows/domain/DomainLogonClient';
-import { decodeGpoVersion, gpoIdOf, nextGpoVersion } from './adGpo';
+import { decodeGpoVersion, gpoIdOf, nextGpoVersion, withPoliciesNamedByGuid } from './adGpo';
 import { simulationDate } from '@/network/core/SystemClock';
 
 import { DirectoryTree, type SearchScope, type DirectoryEntry, type EntryReplMeta, type Modification } from './ldap/DirectoryTree';
-import { toFileTime } from '../../fileTime';
 import type { DirectoryRecord } from '../../domain/DomainAccountQueries';
 import type { LdapFilter } from './ldap/LdapFilter';
 import { dnEquals, parseDN, formatDN, leafValue, type DistinguishedName } from './ldap/LdapDN';
@@ -28,7 +27,9 @@ import type { LdapBindCheck } from './ldap/LdapServer';
 import type { AdUser, AdGroup, AdComputer, AdOrgUnit, Gpo, GpoSettings, GpoAccountPolicy, GpoRegistryValue, GpoLinkInfo, AdFineGrainedPasswordPolicy, AdAccessRule, AdGenericObject, AdServiceAccount } from './AdTypes';
 import { DEFAULT_CONTAINERS, DEFAULT_GROUPS } from './adDefaultObjects';
 import { DEFAULT_LOCKOUT_POLICY, DEFAULT_PASSWORD_AGE_DAYS, canonicalGpRegistryType, decodeGpLink, encodeGpLink, encodeGpLinksInOrder, orderedGpLinks, placeGpLink, gpRegistryValueProblem, normalisedPolicyKey } from './AdTypes';
-import { containerChain, resolveGroupPolicy, type GpoContainerReader, type GroupPolicyResult } from './GpoResolution';
+import { containerChain, effectiveGpLinks, resolveGroupPolicy, type GpoContainerReader, type GroupPolicyResult, type PolicyTarget } from './GpoResolution';
+import { accessRulesOf, defaultGpoSecurity, gpoTrustees, securityOfAccessRules, withGpoPermission, type GpoPermission, type GpoPermissionLevel } from './gpoSecurity';
+import { wmiFilterIdOf, wmiFilterReference, type GpoWmiFilter } from './gpoWmiFilter';
 import { generateId } from '@/network/core/types';
 import {
   type HighWatermarkVector, emptyHighWatermarkVector, recordUsn, cloneHighWatermarkVector,
@@ -40,7 +41,7 @@ import type { AttributeSchema, ObjectClassSchema, SchemaOpResult } from './schem
 import { TrustRegistry, type TrustDirection, type TrustOpResult, type TrustInfo, type TrustRecord } from './forest/TrustRelationship';
 import { AD_FUNCTIONAL_LEVELS, DEFAULT_AD_FUNCTIONAL_LEVEL } from './adFunctionalLevels';
 import { OU_PROPERTIES, PROTECTION_OBJECT_RIGHTS, PROTECTION_PARENT_RIGHT, isProtectionAce, protectionAce } from './adOrganizationalUnit';
-import { ACCOUNT_CONTROL_FLAGS, LOGON_TIME_SYNC_INTERVAL_DAYS, NEVER_EXPIRES, USER_ACCOUNT_CONTROL, USER_FLAGS, USER_PROPERTIES, CHANGE_PASSWORD_TRUSTEES, accountExpiresDate, accountExpiresValue, applyUserFlag, cannotChangePasswordAce, fileTimeInstant, isCannotChangePasswordAce, passwordExpiryInstant, readUserFlag } from './adUser';
+import { type AccountLockoutState, fileTimeValue, passwordHasExpired, withFileTimeInstants, ACCOUNT_CONTROL_FLAGS, LOGON_TIME_SYNC_INTERVAL_DAYS, NEVER_EXPIRES, USER_ACCOUNT_CONTROL, USER_FLAGS, USER_PROPERTIES, CHANGE_PASSWORD_TRUSTEES, accountExpiresDate, accountExpiresValue, applyUserFlag, cannotChangePasswordAce, fileTimeInstant, isCannotChangePasswordAce, passwordExpiryInstant, readUserFlag } from './adUser';
 import { GROUP_PROPERTIES, MEMBER_ALREADY_IN_GROUP, MEMBER_NOT_IN_GROUP, groupNestingProblem, groupTypeParts, groupTypeValue } from './adGroup';
 import { RECYCLE_BIN_FEATURE, findOptionalFeature, forestModeAdmits, requiredForestModeFor } from './adOptionalFeatures';
 import { getForestForDomain } from './forest/Forest';
@@ -145,6 +146,25 @@ export interface DirectoryDelta {
   highWatermark?: Array<[string, number]>;
 }
 
+export interface GpInheritanceInfo {
+  readonly dn: string;
+  readonly containerType: 'OU' | 'Domain';
+  readonly gpoInheritanceBlocked: boolean;
+  readonly gpoLinks: readonly GpoLinkInfo[];
+  readonly inheritedGpoLinks: readonly GpoLinkInfo[];
+}
+
+export interface GpoPermissionInfo {
+  readonly trustee: string;
+  readonly sid: string;
+  readonly trusteeType: string;
+  readonly permission: GpoPermission;
+}
+
+const DIRECTORY_WELL_KNOWN_TRUSTEES: ReadonlyArray<readonly [string, string]> = [
+  ['Authenticated Users', 'S-1-5-11'], ['Everyone', 'S-1-1-0'], ['SYSTEM', 'S-1-5-18'], ['ENTERPRISE DOMAIN CONTROLLERS', 'S-1-5-9'],
+];
+
 function settingsScope(next: GpoSettings, current: GpoSettings): { user: boolean; computer: boolean } {
   if (next.registryPolicy === undefined) return { user: false, computer: true };
   const signature = (values: readonly GpoRegistryValue[], user: boolean): string =>
@@ -230,7 +250,7 @@ export class DirectoryStore {
       objectClass: ['top', 'domain', 'domainDNS'],
       ...(opts.skipSeed ? {} : { [DirectoryStore.BEHAVIOR_VERSION]: [String(DEFAULT_AD_FUNCTIONAL_LEVEL.rank)] }),
     }, {
-      invocationId: this.invocationId, nextUsn: () => this.takeLocalUsn(), nextGuid: () => this.nextObjectGuid(),
+      invocationId: this.invocationId, nextUsn: () => this.takeLocalUsn(), nextGuid: () => this.nextObjectGuid(), nextSid: () => this.nextObjectSid(),
     }, this.schemaValidator, this.now);
     this.domainSidPrefix = `S-1-5-21-${hash32(this.dnsName, 1)}-${hash32(this.dnsName, 2)}-${hash32(this.dnsName, 3)}`;
     this.usersOuDn = [...parseDN('CN=Users'), ...rootDn];
@@ -281,8 +301,8 @@ export class DirectoryStore {
     for (const attribute of delta.schema.attributes) this.schema.newAttribute(attribute);
     for (const objectClass of delta.schema.classes) this.schema.newObjectClass(objectClass);
     const depth = (dn: string): number => parseDN(dn).length;
-    for (const entry of [...delta.entries].sort((a, b) => depth(a.dn) - depth(b.dn))) {
-      this.tree.restoreEntry(parseDN(entry.dn), entry.attributes, entry.replMeta);
+    for (const entry of withPoliciesNamedByGuid(delta.entries).sort((a, b) => depth(a.dn) - depth(b.dn))) {
+      this.tree.restoreEntry(parseDN(entry.dn), withFileTimeInstants(entry.attributes), entry.replMeta);
     }
     for (const dn of [...delta.removedDns].sort((a, b) => depth(b) - depth(a))) this.tree.deleteEntry(parseDN(dn));
     for (const { dn, rules } of delta.acls) this.acls.set(dn, rules.map((r) => ({ ...r })));
@@ -508,6 +528,9 @@ export class DirectoryStore {
     this.tree.addEntry(this.ouDn('Domain Controllers'), { objectClass: ['top', 'organizationalUnit'], ou: ['Domain Controllers'] });
     this.tree.addEntry([...parseDN('CN=System'), ...this.tree.getRootDn()], { objectClass: ['top', 'container'], cn: ['System'] });
     this.tree.addEntry(this.policiesDn, { objectClass: ['top', 'container'], cn: ['Policies'] });
+    const wmiPolicyDn = [...parseDN('CN=WMIPolicy,CN=System'), ...this.tree.getRootDn()];
+    this.tree.addEntry(wmiPolicyDn, { objectClass: ['top', 'container'], cn: ['WMIPolicy'] });
+    this.tree.addEntry(this.cnDn('SOM', wmiPolicyDn), { objectClass: ['top', 'container'], cn: ['SOM'] });
     this.tree.addEntry(this.pswdSettingsDn, { objectClass: ['top', 'container'], cn: ['Password Settings Container'] });
     this.tree.addEntry(this.configurationDn, { objectClass: ['top', 'container'], cn: ['Configuration'] });
     this.tree.addEntry([...parseDN('CN=Partitions'), ...this.configurationDn], { objectClass: ['top', 'container'], cn: ['Partitions'] });
@@ -686,17 +709,20 @@ export class DirectoryStore {
   // ─── Group Policy Objects (PRD-Windows-Server.md §5 P10) ────────────
 
   newGpo(name: string, description = ''): DirOpResult {
-    const res = this.tree.addEntry(this.cnDn(name, this.policiesDn), {
+    if (this.findGpoEntry(name)) return { ok: false, message: `A GPO named "${name}" already exists.` };
+    const cn = `{${gpoIdOf(name, this.nextObjectGuid())}}`;
+    const res = this.tree.addEntry(this.cnDn(cn, this.policiesDn), {
       objectClass: ['top', 'container', 'groupPolicyContainer'],
-      cn: [name], displayName: [name],
+      cn: [cn], displayName: [name],
       ...(description ? { description: [description] } : {}),
       versionNumber: ['0'], whenCreated: [this.now().toISOString()], whenChanged: [this.now().toISOString()],
     });
-    return res.ok ? { ok: true, message: '' } : { ok: false, message: `A GPO named "${name}" already exists.` };
+    return res;
   }
 
   private findGpoEntry(name: string): DirectoryEntry | null {
-    return this.tree.getByDn(this.cnDn(name, this.policiesDn));
+    return this.tree.allDescendants(this.policiesDn).find(entry =>
+      hasObjectClass(entry, 'groupPolicyContainer') && firstOf(entry.attributes.get('displayname')).toLowerCase() === name.toLowerCase()) ?? null;
   }
 
   getGpo(name: string): Gpo | null {
@@ -718,12 +744,14 @@ export class DirectoryStore {
     const registryPolicyJson = firstOf(entry.attributes.get('gporegistrypolicy'));
     const gpoDn = formatDN(entry.dn);
     return {
-      id: gpoIdOf(firstOf(entry.attributes.get('displayname')), firstOf(entry.attributes.get('objectguid'))),
+      id: /^\{(.+)\}$/.exec(firstOf(entry.attributes.get('cn')))?.[1] ?? gpoIdOf(firstOf(entry.attributes.get('displayname')), firstOf(entry.attributes.get('objectguid'))),
       createdAt: firstOf(entry.attributes.get('whencreated')),
       modifiedAt: firstOf(entry.attributes.get('whenchanged')),
       versions: decodeGpoVersion(Number(firstOf(entry.attributes.get('versionnumber'))) || 0),
       description: firstOf(entry.attributes.get('description')),
       name: firstOf(entry.attributes.get('displayname')),
+      flags: Number(firstOf(entry.attributes.get('flags'))) || 0,
+      wmiFilter: this.wmiFilterAt(wmiFilterIdOf(firstOf(entry.attributes.get('gpcwqlfilter'))) ?? '')?.name ?? '',
       links: this.tree.allDescendants(this.tree.getRootDn())
         .filter(e => (e.attributes.get('gplink') ?? []).some(v => decodeGpLink(v).gpoDn.toLowerCase() === gpoDn.toLowerCase()))
         .map(e => formatDN(e.dn)),
@@ -804,7 +832,7 @@ export class DirectoryStore {
     return { ok: true, message: '' };
   }
 
-  resultantSetOfPolicy(computerName?: string, userSam?: string): GroupPolicyResult {
+  resultantSetOfPolicy(computerName?: string, userSam?: string, target?: PolicyTarget): GroupPolicyResult {
     const rootDn = formatDN(this.tree.getRootDn());
     const computer = computerName ? this.findComputerEntry(computerName) : null;
     const user = userSam ? this.findUserEntry(userSam) : null;
@@ -812,6 +840,7 @@ export class DirectoryStore {
       this.gpoReader(),
       computer ? containerChain(formatDN(computer.dn), rootDn) : [rootDn],
       user ? containerChain(formatDN(user.dn), rootDn) : undefined,
+      target,
     );
   }
 
@@ -833,9 +862,84 @@ export class DirectoryStore {
         const entry = this.gpoEntryAt(dn);
         if (!entry) return null;
         const gpo = this.projectGpo(entry);
-        return { name: gpo.name, settings: gpo.settings };
+        return {
+          name: gpo.name, settings: gpo.settings, flags: gpo.flags, security: this.gpoSecurity(entry),
+          wmiFilter: firstOf(entry.attributes.get('gpcwqlfilter')),
+        };
       },
+      readWmiFilter: filterId => this.wmiFilterAt(filterId),
     };
+  }
+
+  private wmiFilterDn(filterId: string): string {
+    return `CN=${filterId},CN=SOM,CN=WMIPolicy,CN=System,${formatDN(this.tree.getRootDn())}`;
+  }
+
+  private wmiFilterAt(filterId: string): GpoWmiFilter | null {
+    const entry = filterId === '' ? null : this.gpoEntryAt(this.wmiFilterDn(filterId));
+    return entry === null ? null : { name: firstOf(entry.attributes.get('mswmi-name')), queries: firstOf(entry.attributes.get('mswmi-parm2')) };
+  }
+
+  private gpoSecurity(entry: DirectoryEntry): string {
+    return firstOf(entry.attributes.get('ntsecuritydescriptor')) || defaultGpoSecurity(this.domainSidPrefix);
+  }
+
+  private changeGpo(name: string, type: string, value: string): DirOpResult {
+    const entry = this.findGpoEntry(name);
+    if (!entry) return { ok: false, message: `A GPO with the name "${name}" cannot be found.` };
+    this.tree.modifyEntry(entry.dn, [
+      { op: 'replace', type, values: value === '' ? [] : [value] }, { op: 'replace', type: 'whenChanged', values: [this.now().toISOString()] },
+    ]);
+    return { ok: true, message: '' };
+  }
+
+  setGpoFlags(name: string, flags: number): DirOpResult { return this.changeGpo(name, 'flags', String(flags)); }
+
+  setGpoWmiFilter(name: string, filterName: string): DirOpResult {
+    if (filterName === '') return this.changeGpo(name, 'gPCWQLFilter', '');
+    const filter = this.tree.allDescendants(this.tree.getRootDn()).find(entry =>
+      hasObjectClass(entry, 'msWMI-Som') && firstOf(entry.attributes.get('mswmi-name')).toLowerCase() === filterName.toLowerCase());
+    if (!filter) return { ok: false, message: `Cannot find an object with identity: '${filterName}'.` };
+    return this.changeGpo(name, 'gPCWQLFilter', wmiFilterReference(this.dnsName, firstOf(filter.attributes.get('mswmi-id')) || firstOf(filter.attributes.get('cn'))));
+  }
+
+  gpoPermissions(name: string): GpoPermissionInfo[] | null {
+    const entry = this.findGpoEntry(name);
+    if (!entry) return null;
+    return gpoTrustees(this.gpoSecurity(entry)).map(({ sid, permission }) => ({ ...this.trusteeAt(sid), permission }))
+      .sort((a, b) => (a.trustee.toLowerCase() < b.trustee.toLowerCase() ? -1 : 1));
+  }
+
+  setGpoPermission(name: string, trustee: { name: string; type: string }, level: GpoPermissionLevel, replace: boolean): DirOpResult {
+    const entry = this.findGpoEntry(name);
+    if (!entry) return { ok: false, message: `A GPO with the name "${name}" cannot be found.` };
+    const sid = this.trusteeSid(trustee.name, trustee.type);
+    if (sid === null) return { ok: false, message: `Cannot find an object with identity: '${trustee.name}'.` };
+    const security = this.gpoSecurity(entry);
+    const next = withGpoPermission(security, sid, level, replace);
+    return next === security ? { ok: true, message: '' } : this.changeGpo(name, 'nTSecurityDescriptor', next);
+  }
+
+  private trusteeAt(sid: string): Omit<GpoPermissionInfo, 'permission'> {
+    const wellKnown = DIRECTORY_WELL_KNOWN_TRUSTEES.find(([, known]) => known === sid);
+    if (wellKnown !== undefined) return { trustee: wellKnown[0], sid, trusteeType: 'WellKnownGroup' };
+    const [entry] = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'objectSid', value: sid });
+    if (!entry) return { trustee: sid, sid, trusteeType: 'Unknown' };
+    const type = hasObjectClass(entry, 'group') ? 'Group' : hasObjectClass(entry, 'computer') ? 'Computer' : 'User';
+    return { trustee: firstOf(entry.attributes.get('samaccountname')), sid, trusteeType: type };
+  }
+
+  private trusteeSid(name: string, type: string): string | null {
+    const leaf = name.slice(name.lastIndexOf('\\') + 1).toLowerCase();
+    const wellKnown = DIRECTORY_WELL_KNOWN_TRUSTEES.find(([known]) => known.toLowerCase() === leaf);
+    if (wellKnown !== undefined && (type === '' || type.toLowerCase() === 'group')) return wellKnown[1];
+    const names = type === '' || type.toLowerCase() === 'computer' ? [leaf, `${leaf.replace(/\$$/, '')}$`] : [leaf];
+    for (const value of names) {
+      const [entry] = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value });
+      const sid = entry ? firstOf(entry.attributes.get('objectsid')) : '';
+      if (sid !== '' && (type === '' || this.trusteeAt(sid).trusteeType.toLowerCase() === type.toLowerCase())) return sid;
+    }
+    return null;
   }
 
   private linkHolders(gpoDn: string): DirectoryEntry[] {
@@ -859,27 +963,9 @@ export class DirectoryStore {
 
   /** `Rename-GPO` — renames the container and rewrites every link that names it. */
   renameGpo(name: string, newName: string): DirOpResult {
-    const gpo = this.findGpoEntry(name);
-    if (!gpo) return { ok: false, message: `A GPO with the name "${name}" cannot be found.` };
+    if (!this.findGpoEntry(name)) return { ok: false, message: `A GPO with the name "${name}" cannot be found.` };
     if (this.findGpoEntry(newName)) return { ok: false, message: `A GPO with the name "${newName}" already exists.` };
-    const oldDn = formatDN(gpo.dn);
-    const holders = this.linkHolders(oldDn).map(h => ({ dn: h.dn, links: h.attributes.get('gplink') ?? [] }));
-    const res = this.tree.renameEntry(gpo.dn, `CN=${newName}`, true);
-    if (!res.ok) return { ok: false, message: res.message };
-    const renamed = this.findGpoEntry(newName);
-    if (!renamed) return { ok: false, message: `Cannot find the renamed GPO "${newName}".` };
-    this.tree.modifyEntry(renamed.dn, [{ op: 'replace', type: 'displayName', values: [newName] }]);
-    const newDn = formatDN(renamed.dn);
-    for (const holder of holders) {
-      const links = holder.links.map(v => {
-        const link = decodeGpLink(v);
-        return link.gpoDn.toLowerCase() === oldDn.toLowerCase()
-          ? encodeGpLink(newDn, { linkEnabled: link.linkEnabled, enforced: link.enforced, order: link.order })
-          : v;
-      });
-      this.tree.modifyEntry(holder.dn, [{ op: 'replace', type: 'gPLink', values: links }]);
-    }
-    return { ok: true, message: '' };
+    return this.changeGpo(name, 'displayName', newName);
   }
 
   /** `Remove-GPLink` — drops the link between a GPO and one container, leaving the GPO. */
@@ -924,23 +1010,25 @@ export class DirectoryStore {
     return { ok: true, message: '' };
   }
 
-  getGpInheritance(targetDn: string): { dn: string; gpoInheritanceBlocked: boolean; gpoLinks: GpoLinkInfo[] } | null {
+  private linkInfo(link: ReturnType<typeof decodeGpLink>, target: string): GpoLinkInfo {
+    const gpoEntry = this.gpoEntryAt(link.gpoDn);
+    return {
+      gpoId: gpoEntry ? this.projectGpo(gpoEntry).id : '', displayName: gpoEntry ? firstOf(gpoEntry.attributes.get('displayname')) : link.gpoDn,
+      gpoDn: link.gpoDn, enabled: link.linkEnabled, enforced: link.enforced, order: link.order, target,
+    };
+  }
+
+  getGpInheritance(targetDn: string): GpInheritanceInfo | null {
     const entry = this.resolveTargetEntry(targetDn);
     if (!entry) return null;
     const links = entry.attributes.get('gplink') ?? [];
     return {
       dn: formatDN(entry.dn),
+      containerType: hasObjectClass(entry, 'organizationalUnit') ? 'OU' : 'Domain',
       gpoInheritanceBlocked: firstOf(entry.attributes.get('gpoptions')) === '1',
-      gpoLinks: orderedGpLinks(links.map(decodeGpLink)).map(decoded => {
-        const gpoEntry = this.tree.getByDn(parseDN(decoded.gpoDn));
-        return {
-          displayName: gpoEntry ? firstOf(gpoEntry.attributes.get('displayname')) : decoded.gpoDn,
-          gpoDn: decoded.gpoDn,
-          enabled: decoded.linkEnabled,
-          enforced: decoded.enforced,
-          order: decoded.order,
-        };
-      }),
+      gpoLinks: orderedGpLinks(links.map(decodeGpLink)).map(decoded => this.linkInfo(decoded, formatDN(entry.dn))),
+      inheritedGpoLinks: effectiveGpLinks(this.gpoReader(), containerChain(`CN=,${formatDN(entry.dn)}`, formatDN(this.tree.getRootDn())))
+        .map(({ link, container }, index) => ({ ...this.linkInfo(link, container), order: index + 1 })),
     };
   }
 
@@ -1097,7 +1185,7 @@ export class DirectoryStore {
       department: opts.department ? [opts.department] : [],
       title: opts.title ? [opts.title] : [],
       mail: opts.emailAddress ? [opts.emailAddress] : [],
-      pwdLastSet: [opts.changePasswordAtLogon ? '0' : this.now().toISOString()],
+      pwdLastSet: [opts.changePasswordAtLogon ? '0' : fileTimeValue(this.now())],
       whenCreated: [this.now().toISOString()],
       accountExpires: [opts.accountExpires ?? NEVER_EXPIRES],
       servicePrincipalName: opts.spns ?? [],
@@ -1143,7 +1231,7 @@ export class DirectoryStore {
 
   private projectUserProperties(entry: DirectoryEntry): Record<string, string> {
     const known = new Set(['objectclass', 'objectguid', 'cn', 'name', 'samaccountname', 'objectsid', 'useraccountcontrol',
-      'userpassword', 'pwdlastset', 'accountexpires', 'serviceprincipalname', 'memberof', 'ou']);
+      'userpassword', 'serviceprincipalname', 'memberof', 'ou']);
     const out: Record<string, string> = {};
     for (const spec of USER_PROPERTIES) {
       known.add(spec.ldap.toLowerCase());
@@ -1197,8 +1285,8 @@ export class DirectoryStore {
       enabled: isEnabledFromUac(entry.attributes.get('useraccountcontrol')),
       password: firstOf(entry.attributes.get('userpassword')),
       emailAddress: firstOf(entry.attributes.get('mail')),
-      passwordLastSet: firstOf(entry.attributes.get('pwdlastset')),
-      passwordNeverExpires: (Number(firstOf(entry.attributes.get('useraccountcontrol'))) & UAC.DONT_EXPIRE_PASSWORD) !== 0,
+      passwordLastSet: fileTimeInstant(firstOf(entry.attributes.get('pwdlastset'))),
+      passwordNeverExpires: this.passwordNeverExpires(entry),
       memberOf: (entry.attributes.get('memberof') ?? []).map(dnStr => this.samOfDn(dnStr)).filter((s): s is string => s !== null),
       fullName: firstOf(entry.attributes.get('displayname')),
       properties: this.projectUserProperties(entry),
@@ -1241,14 +1329,14 @@ export class DirectoryStore {
     }
     if (opts.accountExpires !== undefined) changes.push({ op: 'replace', type: 'accountExpires', values: [opts.accountExpires] });
     if (opts.changePasswordAtLogon !== undefined && opts.password === undefined) {
-      changes.push({ op: 'replace', type: 'pwdLastSet', values: [opts.changePasswordAtLogon ? '0' : this.now().toISOString()] });
+      changes.push({ op: 'replace', type: 'pwdLastSet', values: [opts.changePasswordAtLogon ? '0' : fileTimeValue(this.now())] });
     }
     if (opts.cannotChangePassword !== undefined) this.setCannotChangePassword(sam, opts.cannotChangePassword);
     for (const [type, value] of Object.entries(opts.attributes ?? {})) changes.push({ op: 'replace', type, values: value === '' ? [] : [value] });
     if (opts.fullName !== undefined) changes.push({ op: 'replace', type: 'displayName', values: opts.fullName ? [opts.fullName] : [] });
     if (opts.password !== undefined) {
       changes.push({ op: 'replace', type: 'userPassword', values: [opts.password] });
-      changes.push({ op: 'replace', type: 'pwdLastSet', values: [opts.changePasswordAtLogon ? '0' : this.now().toISOString()] });
+      changes.push({ op: 'replace', type: 'pwdLastSet', values: [opts.changePasswordAtLogon ? '0' : fileTimeValue(this.now())] });
     }
     if (opts.department !== undefined) changes.push({ op: 'replace', type: 'department', values: opts.department ? [opts.department] : [] });
     if (opts.title !== undefined) changes.push({ op: 'replace', type: 'title', values: opts.title ? [opts.title] : [] });
@@ -1278,7 +1366,7 @@ export class DirectoryStore {
   }
 
   private lockedAtMs(entry: DirectoryEntry): number {
-    return Number(firstOf(entry.attributes.get('lockouttime'))) || 0;
+    return fileTimeInstant(firstOf(entry.attributes.get('lockouttime')))?.getTime() ?? 0;
   }
 
   private lockoutActive(entry: DirectoryEntry): boolean {
@@ -1298,19 +1386,19 @@ export class DirectoryStore {
     const entry = this.findUserEntry(sam);
     if (!entry) return;
     const policy = this.lockoutPolicyFor(sam);
-    const nowMs = this.now().getTime();
+    const now = this.now();
     const lockRanOut = this.lockedAtMs(entry) !== 0 && !this.lockoutActive(entry);
-    const lastBadAt = Number(firstOf(entry.attributes.get('badpasswordtime'))) || 0;
-    const windowElapsed = lastBadAt !== 0 && nowMs - lastBadAt > policy.windowMinutes * 60_000;
+    const lastBadAt = fileTimeInstant(firstOf(entry.attributes.get('badpasswordtime')))?.getTime() ?? 0;
+    const windowElapsed = lastBadAt !== 0 && now.getTime() - lastBadAt > policy.windowMinutes * 60_000;
     const previous = lockRanOut || windowElapsed ? 0 : Number(firstOf(entry.attributes.get('badpwdcount'))) || 0;
     const next = previous + 1;
     const changes: { op: 'replace'; type: string; values: string[] }[] = [
       { op: 'replace', type: 'badPwdCount', values: [String(next)] },
-      { op: 'replace', type: 'badPasswordTime', values: [String(nowMs)] },
+      { op: 'replace', type: 'badPasswordTime', values: [fileTimeValue(now)] },
     ];
     if (lockRanOut) changes.push({ op: 'replace', type: 'lockoutTime', values: [] });
     if (policy.threshold > 0 && next >= policy.threshold) {
-      changes.push({ op: 'replace', type: 'lockoutTime', values: [String(nowMs)] });
+      changes.push({ op: 'replace', type: 'lockoutTime', values: [fileTimeValue(now)] });
     }
     this.tree.modifyEntry(entry.dn, changes);
   }
@@ -1330,10 +1418,10 @@ export class DirectoryStore {
     }
     const published = fileTimeInstant(firstOf(entry.attributes.get('lastlogontimestamp')));
     if (published === null || now.getTime() - published.getTime() >= LOGON_TIME_SYNC_INTERVAL_DAYS * 86_400_000) {
-      changes.push({ op: 'replace', type: 'lastLogonTimestamp', values: [String(toFileTime(now))] });
+      changes.push({ op: 'replace', type: 'lastLogonTimestamp', values: [fileTimeValue(now)] });
     }
     if (changes.length > 0) this.tree.modifyEntry(entry.dn, changes);
-    this.tree.recordLocally(entry.dn, 'lastLogon', String(toFileTime(now)));
+    this.tree.recordLocally(entry.dn, 'lastLogon', fileTimeValue(now));
   }
 
   searchRecords(baseDn: DistinguishedName, scope: SearchScope, filter: LdapFilter, wanted: readonly string[]): DirectoryRecord[] {
@@ -1347,6 +1435,9 @@ export class DirectoryStore {
   constructedAttributes(entry: DirectoryEntry, wanted: readonly string[]): Array<{ type: string; values: string[] }> {
     const asked = new Set(wanted.map(name => name.toLowerCase()));
     const constructors: Array<readonly [string, () => string | null]> = [
+      ...(hasObjectClass(entry, 'groupPolicyContainer') && !entry.attributes.has('ntsecuritydescriptor') ? [
+        ['nTSecurityDescriptor', () => this.gpoSecurity(entry)],
+      ] as const : []),
       ...(dnEquals(entry.dn, this.tree.getRootDn()) ? [
         ['minPwdAge', () => this.ageInterval(this.passwordAgesOf(null).minimum)],
         ['maxPwdAge', () => this.ageInterval(this.passwordAgesOf(null).maximum)],
@@ -1379,9 +1470,12 @@ export class DirectoryStore {
     };
   }
 
+  private passwordNeverExpires(entry: DirectoryEntry): boolean {
+    return (Number(firstOf(entry.attributes.get('useraccountcontrol'))) & UAC.DONT_EXPIRE_PASSWORD) !== 0;
+  }
+
   private passwordExpiry(entry: DirectoryEntry): Date | null {
-    const neverExpires = (Number(firstOf(entry.attributes.get('useraccountcontrol'))) & UAC.DONT_EXPIRE_PASSWORD) !== 0;
-    return passwordExpiryInstant(firstOf(entry.attributes.get('pwdlastset')), neverExpires, this.passwordAgesOf(this.resultantPsoEntry(entry)).maximum);
+    return passwordExpiryInstant(fileTimeInstant(firstOf(entry.attributes.get('pwdlastset'))), this.passwordNeverExpires(entry), this.passwordAgesOf(this.resultantPsoEntry(entry)).maximum);
   }
 
   private passwordExpiryValue(entry: DirectoryEntry): string {
@@ -1389,10 +1483,12 @@ export class DirectoryStore {
   }
 
   private computedAccountControl(entry: DirectoryEntry): number {
-    const expiry = this.passwordExpiry(entry);
+    const expired = passwordHasExpired({
+      changeAtLogon: firstOf(entry.attributes.get('pwdlastset')) === '0', neverExpires: this.passwordNeverExpires(entry), expiry: this.passwordExpiry(entry),
+    }, this.now());
     return (this.lockoutActive(entry) ? USER_ACCOUNT_CONTROL.LOCKOUT : 0)
       | (this.cannotChangePassword(formatDN(entry.dn)) ? USER_ACCOUNT_CONTROL.PASSWD_CANT_CHANGE : 0)
-      | (expiry !== null && this.now().getTime() > expiry.getTime() ? USER_ACCOUNT_CONTROL.PASSWORD_EXPIRED : 0);
+      | (expired ? USER_ACCOUNT_CONTROL.PASSWORD_EXPIRED : 0);
   }
 
   isLockedOut(sam: string): boolean {
@@ -1455,14 +1551,15 @@ export class DirectoryStore {
       }));
   }
 
-  lockoutState(sam: string): { lockedOut: boolean; badLogonCount: number; lockoutTime: Date | null } {
+  lockoutState(sam: string): AccountLockoutState {
     const entry = this.findUserEntry(sam);
-    if (!entry) return { lockedOut: false, badLogonCount: 0, lockoutTime: null };
+    if (!entry) return { lockedOut: false, badLogonCount: 0, lockoutTime: null, lastBadPasswordAt: null };
     const lockedAt = this.lockedAtMs(entry);
     return {
       lockedOut: this.lockoutActive(entry),
       badLogonCount: Number(firstOf(entry.attributes.get('badpwdcount'))) || 0,
       lockoutTime: lockedAt === 0 ? null : new Date(lockedAt),
+      lastBadPasswordAt: fileTimeInstant(firstOf(entry.attributes.get('badpasswordtime'))),
     };
   }
 
@@ -1614,7 +1711,7 @@ export class DirectoryStore {
     if (hasObjectClass(entry, 'group')) return 'group';
     if (hasObjectClass(entry, 'organizationalUnit')) return 'organizationalUnit';
     if (hasObjectClass(entry, 'groupPolicyContainer')) return 'groupPolicyContainer';
-    return 'container';
+    return entry.attributes.get('objectclass')?.at(-1) ?? 'container';
   }
 
   private projectGenericObject(entry: DirectoryEntry): AdGenericObject {
@@ -1648,6 +1745,16 @@ export class DirectoryStore {
     return this.tree.allDescendants(baseDn)
       .filter(e => opts.includeDeleted || !isSoftDeleted(e))
       .map(e => this.projectGenericObject(e));
+  }
+
+  newObject(name: string, objectClass: string, containerDn: string, attributes: Record<string, string>): DirOpResult {
+    const container = this.resolveTargetEntry(containerDn || formatDN(this.tree.getRootDn()));
+    if (!container) return { ok: false, message: `Cannot find an object with distinguished name: '${containerDn}'.` };
+    const now = this.now().toISOString();
+    return this.tree.addEntry(this.cnDn(name, container.dn), {
+      cn: [name], whenCreated: [now], whenChanged: [now], ...Object.fromEntries(Object.entries(attributes).map(([type, value]) => [type, [value]])),
+      objectClass: ['top', objectClass],
+    });
   }
 
   /** `Set-ADObject -Identity <dn> -Replace @{attr = value}`. */
@@ -1688,7 +1795,7 @@ export class DirectoryStore {
       description: opts.description ? [opts.description] : [],
       'msDS-ManagedPasswordInterval': [String(opts.managedPasswordIntervalDays ?? 30)],
       'msDS-GroupMSAMembership': opts.principalsAllowed ?? [],
-      pwdLastSet: [this.now().toISOString()],
+      pwdLastSet: [fileTimeValue(this.now())],
     }));
     return res.ok ? { ok: true, message: '' } : { ok: false, message: 'An object with that name already exists.' };
   }
@@ -1712,7 +1819,7 @@ export class DirectoryStore {
       managedPasswordIntervalDays: Number(firstOf(entry.attributes.get('msds-managedpasswordinterval'))) || 30,
       hostComputerDn,
       servicePrincipalNames: entry.attributes.get('serviceprincipalname') ?? [],
-      passwordLastSet: firstOf(entry.attributes.get('pwdlastset')),
+      passwordLastSet: fileTimeInstant(firstOf(entry.attributes.get('pwdlastset'))),
     };
   }
 
@@ -2284,12 +2391,17 @@ export class DirectoryStore {
   getAcl(dn: string): AdAccessRule[] | null {
     const entry = this.resolveTargetEntry(dn);
     if (!entry) return null;
+    if (hasObjectClass(entry, 'groupPolicyContainer')) return accessRulesOf(this.gpoSecurity(entry), sid => this.trusteeAt(sid).trustee);
     return this.acls.get(formatDN(entry.dn).toLowerCase()) ?? [];
   }
 
   setAcl(dn: string, rules: AdAccessRule[]): DirOpResult {
     const entry = this.resolveTargetEntry(dn);
     if (!entry) return { ok: false, message: `Cannot find path '${dn}' because it does not exist.` };
+    if (hasObjectClass(entry, 'groupPolicyContainer')) {
+      const security = securityOfAccessRules(rules, name => (name.startsWith('S-1-') ? name : this.trusteeSid(name, '') ?? name));
+      return this.changeGpo(firstOf(entry.attributes.get('displayname')), 'nTSecurityDescriptor', security);
+    }
     const resolved = rules.map(r => ({ ...r, identitySam: this.resolveSidToSam(r.identitySam) }));
     this.acls.set(formatDN(entry.dn).toLowerCase(), resolved);
     return { ok: true, message: '' };

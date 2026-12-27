@@ -23,7 +23,7 @@ export interface AdUser {
   department: string;
   title: string;
   emailAddress: string;
-  passwordLastSet: string;
+  passwordLastSet: Date | null;
   passwordNeverExpires: boolean;
   servicePrincipalNames: string[];
   /** Roaming profile / redirected home folder (real LDAP `profilePath`/`homeDirectory`/`homeDrive` attributes, PRD AD roaming-profiles gap). */
@@ -154,6 +154,8 @@ export interface GpoSettings {
 
 /** A single `gPLink` entry, decoded: which GPO, and its link-specific options (real AD encodes these as a trailing options bitmask on the link string; order is this simulator's own addition since it doesn't model true multi-value ordering). */
 export interface GpoLinkInfo {
+  gpoId: string;
+  target: string;
   displayName: string;
   gpoDn: string;
   enabled: boolean;
@@ -192,6 +194,8 @@ export interface Gpo {
   readonly createdAt: string;
   readonly modifiedAt: string;
   readonly versions: { user: number; computer: number };
+  readonly flags: number;
+  readonly wmiFilter: string;
   readonly name: string;
   readonly description: string;
   links: string[];
@@ -248,7 +252,7 @@ export interface AdServiceAccount {
   managedPasswordIntervalDays: number;
   hostComputerDn: string;
   servicePrincipalNames: string[];
-  passwordLastSet: string;
+  passwordLastSet: Date | null;
 }
 
 export type GpLink = ReturnType<typeof decodeGpLink>;

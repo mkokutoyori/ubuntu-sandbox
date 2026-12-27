@@ -116,12 +116,12 @@ Si vous venez d'importer un laboratoire, ses tunnels ne sont pas encore montés 
 ```console
 root@pc-admin:~# ping -c 2 -W 1 10.50.0.10
 PING 10.50.0.10 (10.50.0.10) 56(84) bytes of data.
-64 bytes from 10.50.0.10: icmp_seq=1 ttl=62 time=0.013 ms
-64 bytes from 10.50.0.10: icmp_seq=2 ttl=62 time=0.013 ms
+64 bytes from 10.50.0.10: icmp_seq=1 ttl=62 time=0.101 ms
+64 bytes from 10.50.0.10: icmp_seq=2 ttl=62 time=0.014 ms
 
 --- 10.50.0.10 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.013/0.013/0.013/0.000 ms
+rtt min/avg/max/mdev = 0.014/0.057/0.101/0.043 ms
 ```
 
 ```fortios

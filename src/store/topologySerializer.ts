@@ -272,6 +272,7 @@ interface TopologyFirewallExport {
 
 interface TopologyWindowsServiceExport {
   name: string;
+  logonSecret?: string;
   created?: {
     binaryPath: string;
     displayName?: string;
@@ -993,6 +994,9 @@ function captureWindowsServices(device: WindowsPC, twin: WindowsPC): TopologyWin
     if (svc.startType !== factoryStartType) entry.startType = svc.startType;
     if (svc.state !== factoryState) entry.state = svc.state;
 
+    const secret = device.getServiceManager().logonSecretOf(svc.name);
+    if (secret !== null) entry.logonSecret = secret;
+
     if (Object.keys(entry).length > 1) out.push(entry);
   }
   return out;
@@ -1027,15 +1031,16 @@ function restoreWindowsServices(
     if (entry.account !== undefined) {
       mgr.setAccount(entry.name, entry.account, ADMIN, 'NT AUTHORITY\\SYSTEM');
     }
+    if (entry.logonSecret !== undefined) mgr.setLogonSecret(entry.name, entry.logonSecret);
     if (entry.dependencies !== undefined) mgr.setDependencies(entry.name, entry.dependencies, ADMIN);
 
     // State BEFORE start type, because the SCM refuses to start a
     // disabled service — and a service disabled while it was running is
     // a real, and deliberately reproducible, machine state.
     const target = entry.state ?? (entry.created ? 'Stopped' : svc.state);
-    if (target === 'Running' && svc.state !== 'Running') mgr.startService(entry.name, ADMIN);
+    if (target === 'Running' && svc.state !== 'Running') mgr.resumeRestored(entry.name);
     if (target === 'Paused') {
-      if (svc.state !== 'Running' && svc.state !== 'Paused') mgr.startService(entry.name, ADMIN);
+      if (svc.state !== 'Running' && svc.state !== 'Paused') mgr.resumeRestored(entry.name);
       mgr.pauseService(entry.name, ADMIN);
     }
     if (target === 'Stopped' && svc.state !== 'Stopped') {
@@ -1194,7 +1199,7 @@ function restoreIptables(device: LinuxMachine, v4?: string, v6?: string): void {
 function reviveWindowsUsers(users: readonly WindowsUser[]): WindowsUser[] {
   return users.map((u) => ({
     ...u,
-    passwordLastSet: new Date(u.passwordLastSet),
+    passwordLastSet: u.passwordLastSet === null ? null : new Date(u.passwordLastSet),
     lastLogon: u.lastLogon === null ? null : new Date(u.lastLogon),
     lockedUntil: u.lockedUntil === null ? null : new Date(u.lockedUntil),
     accountExpires: u.accountExpires == null ? null : new Date(u.accountExpires),

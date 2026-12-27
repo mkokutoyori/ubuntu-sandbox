@@ -301,7 +301,7 @@ PS C:\Users\julien> $e = Get-WinEvent -FilterHashtable @{LogName='Security';Id=4
 PS C:\Users\julien> $e.Id
 4624
 PS C:\Users\julien> $e.Message -split "\n" | Select-String "Account Name|Source Network|Package Name"
-	Account Name:		SRV-ARPEGE$
+	Account Name:		-
 	Account Name:		sophie
 	Network Account Name:	-
 	Source Network Address:	192.168.20.20
@@ -484,7 +484,7 @@ PS C:\Users\julien> Remove-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\Current
 PS C:\Users\julien> Remove-Item C:\Users\Public\assistant.exe,C:\Users\Public\qui.txt
 PS C:\Users\julien> Add-Content C:\Administration\controle.ps1 '"Demarrage auto        : $((Get-Item HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run,HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce).Property -join '', '')"'
 PS C:\Users\julien> pwsh -File C:\Administration\controle.ps1
-Controle du 01/11/2027 12:01:22
+Controle du 01/11/2027 12:01:24
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)

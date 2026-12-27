@@ -25,11 +25,11 @@ Et les traces de cette attaque sont bien là, dans le journal du serveur :
 
 ```console
 root@srv-tilleuls:~# grep julien /var/log/auth.log | grep -E 'Failed password|Accepted password'
-Dec 23 14:00:11 srv-tilleuls sshd[107]: Failed password for julien from 203.0.113.66 port 59380 ssh2
-Dec 23 14:00:11 srv-tilleuls sshd[108]: Failed password for julien from 203.0.113.66 port 59382 ssh2
-Dec 23 14:00:11 srv-tilleuls sshd[109]: Failed password for julien from 203.0.113.66 port 59384 ssh2
-Dec 23 14:00:11 srv-tilleuls sshd[110]: Failed password for julien from 203.0.113.66 port 59386 ssh2
-Dec 23 14:00:12 srv-tilleuls sshd[111]: Accepted password for julien from 203.0.113.66 port 59402 ssh2
+Dec 23 14:00:15 srv-tilleuls sshd[107]: Failed password for julien from 203.0.113.66 port 46376 ssh2
+Dec 23 14:00:15 srv-tilleuls sshd[108]: Failed password for julien from 203.0.113.66 port 46390 ssh2
+Dec 23 14:00:16 srv-tilleuls sshd[109]: Failed password for julien from 203.0.113.66 port 46396 ssh2
+Dec 23 14:00:16 srv-tilleuls sshd[110]: Failed password for julien from 203.0.113.66 port 46400 ssh2
+Dec 23 14:00:16 srv-tilleuls sshd[111]: Accepted password for julien from 203.0.113.66 port 46414 ssh2
 ```
 
 Quatre `Failed password for julien`, puis `Accepted password for julien`, depuis l'adresse de l'attaquant. Si quelqu'un avait regardé ce journal, il aurait compris. Nous apprendrons à le surveiller automatiquement dans la partie 3.
@@ -163,7 +163,7 @@ Retournons voir son empreinte dans `/etc/shadow` :
 
 ```console
 root@srv-tilleuls:~# grep '^julien:' /etc/shadow
-julien:$y$j9T$eGrBR0c14dU5wcZEsj7n70$vbaKp1BNR07fzP80BrKu6IJ5ViKrif2e/PL4YeobWxB:20810:0:99999:7:::
+julien:$y$j9T$aWEINaul6OQDAz3p98P2u/$YbQvERMlPcCu7grBcnrySp20gwXUJvfbIr72BKzJ.xC:20810:0:99999:7:::
 ```
 
 Elle a changé, bien sûr, mais regardez son début : le `6` est devenu un `y`. Le compte de Julien date de l'ancien serveur, et son mot de passe était resté haché avec `SHA-512`. Le nouveau, lui, est passé par la ligne `yescrypt` de `common-password`. `yescrypt` est l'algorithme par défaut d'Ubuntu 22.04 : il réclame volontairement beaucoup de **mémoire** à chaque calcul, ce qui ne gêne personne à la connexion, mais ruine l'avantage des cartes graphiques. `j9T` décrit ce réglage de coût ; viennent ensuite, comme avant, le sel et l'empreinte.
@@ -279,11 +279,11 @@ Côté serveur, la commande `faillock` montre les échecs enregistrés pour Juli
 root@srv-tilleuls:~# faillock --user julien
 julien:
 When                Type  Source                                           Valid
-2026-12-23 14:00:12 RHOST 203.0.113.66                                         V
-2026-12-23 14:00:12 RHOST 203.0.113.66                                         V
-2026-12-23 14:00:12 RHOST 203.0.113.66                                         V
-2026-12-23 14:00:12 RHOST 203.0.113.66                                         V
-2026-12-23 14:00:12 RHOST 203.0.113.66                                         V
+2026-12-23 14:00:16 RHOST 203.0.113.66                                         V
+2026-12-23 14:00:16 RHOST 203.0.113.66                                         V
+2026-12-23 14:00:16 RHOST 203.0.113.66                                         V
+2026-12-23 14:00:16 RHOST 203.0.113.66                                         V
+2026-12-23 14:00:16 RHOST 203.0.113.66                                         V
 root@srv-tilleuls:~# faillock --user julien --reset
 root@srv-tilleuls:~# faillock --user julien
 julien:

@@ -60,6 +60,8 @@ export const ASA_PROFILE: FirewallProfile = Object.freeze({
     other: 120,
   }),
   tcpSynCheckDefault: true,
+  recordsDeniedSessions: false,
+  deniedSessionSec: 5,
 
   deploymentScope: 'device',
   configurationModel: 'immediate',

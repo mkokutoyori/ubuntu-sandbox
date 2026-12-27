@@ -22,7 +22,10 @@ import {
   traceConnectLine, traceFrameLine, type TraceDirection,
 } from './PacketTrace';
 import type { EthernetFrame } from '@/network/core/types';
-import { adjustTimeouts, isMeasured, UNMEASURED, type TimeoutInfo } from './TimeoutInfo';
+import {
+  adjustTimeouts, isMeasured, unmeasured, unmeasuredLink, UNMEASURED, type TimeoutInfo,
+} from './TimeoutInfo';
+import { newHostTimeline, scanDurationMs, type HostTimeline } from './ScanTimeline';
 import { UltraScanBasePorts, scanProbeSourcePort } from './UltraScanBasePorts';
 
 const STATELESS_KINDS: Readonly<Partial<Record<ScanType, StatelessScanKind>>> = {
@@ -222,6 +225,7 @@ export interface HostReport {
 
 export interface NmapReport {
   startedAt: string;
+  elapsedMs: number;
   targetsScanned: number;
   hostsUp: number;
   hosts: HostReport[];
@@ -274,6 +278,25 @@ function withDecoys<T>(
 interface ProbedPort {
   result: PortResult;
   rttMs?: number;
+  serviceUs?: number;
+}
+
+const DISCOVERY_ATTEMPTS = 2;
+
+function spentSinceUs(sinceMs: number): number {
+  return Math.round((PathClock.now() - sinceMs) * 1000);
+}
+
+function probeCount(plan: readonly DiscoveryProbe[] | undefined): number {
+  return (plan ?? []).reduce(
+    (count, probe) => count + Math.max(1, probe.ports?.length ?? probe.protocols?.length ?? 1), 0) || 1;
+}
+
+function discoveryReplies(count: number, rttMs: number | undefined): Array<Array<number | undefined>> {
+  const silent = new Array<number | undefined>(DISCOVERY_ATTEMPTS).fill(undefined);
+  const replies = Array.from({ length: count }, () => [...silent]);
+  if (rttMs !== undefined) replies[0] = [Math.round(rttMs * 1000)];
+  return replies;
 }
 
 function tcpResult(
@@ -311,8 +334,11 @@ function tcpResult(
   let service = serviceName(port, 'tcp');
   let version: string | undefined;
   let serviceInfo: PortResult['serviceInfo'];
+  let serviceUs: number | undefined;
   if (options.versionScan && state === 'open' && versionScanAllowed(options, port)) {
+    const asked = PathClock.now();
     const detected = probes.banner(ip, port, options.versionIntensity);
+    serviceUs = spentSinceUs(asked);
     if (detected) {
       service = detected.service;
       version = detected.version;
@@ -321,7 +347,7 @@ function tcpResult(
   }
   return {
     result: { port, protocol: 'tcp', state, service, version, ...(serviceInfo === undefined ? {} : { serviceInfo }), reason, replyTtl, reasonFrom },
-    rttMs,
+    rttMs, serviceUs,
   };
 }
 
@@ -343,15 +369,18 @@ function udpResult(
   let service = serviceName(port, 'udp');
   let version: string | undefined;
   let serviceInfo: PortResult['serviceInfo'];
+  let serviceUs: number | undefined;
   if (options.versionScan && state === 'open' && versionScanAllowed(options, port)) {
+    const asked = PathClock.now();
     const detected = probes.banner(ip, port, options.versionIntensity);
+    serviceUs = spentSinceUs(asked);
     if (detected) {
       service = detected.service;
       version = detected.version;
       serviceInfo = serviceInfoOf(detected);
     }
   }
-  return { result: { port, protocol: 'udp', state, service, version, ...(serviceInfo === undefined ? {} : { serviceInfo }), reason, replyTtl, reasonFrom }, rttMs };
+  return { result: { port, protocol: 'udp', state, service, version, ...(serviceInfo === undefined ? {} : { serviceInfo }), reason, replyTtl, reasonFrom }, rttMs, serviceUs };
 }
 
 function isSilentRawProbe(options: NmapOptions, probes: HostProbes, probed: ProbedPort): boolean {
@@ -403,13 +432,13 @@ function partition(options: NmapOptions, all: PortResult[]): Pick<HostReport, 'p
  * `-Pn`, ou aucune decouverte n'a lieu.
  */
 function discoveryPhase(
-  ip: string, onLink: { mac: string | null } | null | undefined, skipped: boolean,
+  ip: string, onLink: { mac: string | null } | null | undefined, skipped: boolean, elapsedMs: number,
 ): ScanPhase | null {
   if (onLink) {
-    return { name: ip.includes(':') ? ND_PING_PHASE : ARP_PING_PHASE, total: 1, unit: 'host' };
+    return { name: ip.includes(':') ? ND_PING_PHASE : ARP_PING_PHASE, total: 1, unit: 'host', elapsedMs };
   }
   if (skipped) return null;
-  return { name: IP_PING_PHASE, total: 1, unit: 'host' };
+  return { name: IP_PING_PHASE, total: 1, unit: 'host', elapsedMs };
 }
 
 /**
@@ -476,7 +505,7 @@ async function buildTrace(
 
 async function scanHost(
   options: NmapOptions, probes: HostProbes, target: string, phases: ScanPhase[],
-  hopCache: Map<string, string>, basePorts: UltraScanBasePorts, trace?: TraceContext,
+  hopCache: Map<string, string>, basePorts: UltraScanBasePorts, timeline: HostTimeline, trace?: TraceContext,
 ): Promise<HostReport | null> {
   const resolved = await probes.resolveTarget(target);
   if (!resolved) return null;
@@ -506,13 +535,30 @@ async function scanHost(
         ? { ...identified, up: true, reason: 'localhost-response' }
         : await probes.hostState(resolved, options.discovery, rawProbeSourcePort(options, discoveryBase!, 0));
 
-  const discovery = discoveryPhase(resolved.ip, onLink, options.skipDiscovery || viaLoopback);
+  const { timing } = options;
+  if (onLink) {
+    timeline.link = {
+      times: unmeasuredLink(timing), probes: discoveryReplies(1, info.up ? info.latencyMs ?? 0 : undefined),
+      doneAtFirstReply: true, answersTimingPings: false,
+    };
+  } else if (!options.skipDiscovery && !viaLoopback) {
+    timeline.ping = {
+      times: unmeasured(timing),
+      probes: discoveryReplies(probeCount(options.discovery), info.up ? info.latencyMs ?? 0 : undefined),
+      doneAtFirstReply: true, answersTimingPings: false,
+    };
+  }
+  const discovery = discoveryPhase(resolved.ip, onLink, options.skipDiscovery || viaLoopback,
+    scanDurationMs([{ ...newHostTimeline(), link: timeline.link, ping: timeline.ping }], timing, false));
   if (discovery) phases.push(discovery);
 
-  let times = info.latencyMs === undefined ? UNMEASURED : adjustTimeouts(UNMEASURED, info.latencyMs);
+  const untimed = unmeasured(timing);
+  let times = info.latencyMs === undefined ? untimed : adjustTimeouts(untimed, info.latencyMs, timing);
+  const fingerprintAsked = PathClock.now();
   const osGuess = options.osScan
     ? info.osHint ?? await probes.fingerprint?.(info.ip)
     : undefined;
+  timeline.afterPortsUs = spentSinceUs(fingerprintAsked);
   const osClass = osGuess === undefined ? undefined : OS_CLASS_BY_NAME[osGuess];
   const distanceHops = !options.osScan
     ? undefined
@@ -521,9 +567,11 @@ async function scanHost(
   // docs/nmap.1 : la resolution inverse est faite par defaut sur les hotes
   // trouves EN LIGNE, `-n` l'interdit et `-R` l'etend a ceux qui ne
   // repondent pas.
+  const nameAsked = PathClock.now();
   const rdnsName = options.noDns || !(info.up || options.alwaysResolve)
     ? undefined
     : await probes.reverseName?.(info.ip) ?? undefined;
+  timeline.nameUs = spentSinceUs(nameAsked);
 
   if (!info.up) {
     return {
@@ -536,24 +584,29 @@ async function scanHost(
     mac: info.mac, discoveryReason: info.reason, rdnsName, replyTtl: info.replyTtl,
   };
 
-  const traced = options.traceroute && !viaLoopback;
+  const tracedAfter = async (ports: readonly PortResult[]): Promise<HostTrace | undefined> => {
+    if (!options.traceroute || viaLoopback) return undefined;
+    const asked = PathClock.now();
+    const walked = await buildTrace(options, probes, info, times, rdnsName, ports, hopCache);
+    timeline.afterPortsUs += spentSinceUs(asked);
+    return walked;
+  };
   if (options.pingOnly) {
     return {
       ip: info.ip, hostname: info.hostname, up: true, times, osGuess,
       osClass, distanceHops,
       ...identity, ports: [],
-      trace: traced
-        ? await buildTrace(options, probes, info, times, rdnsName, [], hopCache)
-        : undefined,
+      trace: await tracedAfter([]),
     };
   }
 
   const scanned = effectivePorts(options);
-  phases.push({
+  const portPhase: ScanPhase = {
     name: SCAN_PHASE_NAME[options.scanType],
     total: scanned.length, unit: 'port',
-    scanning: { target: info.ip, probes: scanned.length },
-  });
+    scanning: { target: info.ip, probes: scanned.length }, elapsedMs: 0,
+  };
+  phases.push(portPhase);
 
   const all: PortResult[] = [];
   const scanBase = basePorts.forPortScan();
@@ -564,30 +617,41 @@ async function scanHost(
       : tcpResult(options, probes, info.ip, port, sourcePort, trace);
   };
   const silent: number[] = [];
+  const timesBeforePorts = times;
+  const replies: Array<Array<number | undefined>> = [];
+  const settle = (index: number, probed: ProbedPort): void => {
+    all[index] = probed.result;
+    (replies[index] ??= []).push(probed.rttMs === undefined ? undefined : Math.round(probed.rttMs * 1000));
+    if (probed.serviceUs !== undefined) timeline.serviceUs.push(probed.serviceUs);
+    if (probed.rttMs !== undefined) times = adjustTimeouts(times, probed.rttMs, timing);
+  };
   for (const [index, port] of scanned.entries()) {
     const probed = probe(port, 0);
-    all.push(probed.result);
-    if (probed.rttMs !== undefined) times = adjustTimeouts(times, probed.rttMs);
+    settle(index, probed);
     if (isSilentRawProbe(options, probes, probed)) silent.push(index);
     await yieldWhenSliceIsSpent();
   }
   if (silent.length > 0) {
-    await probes.pause?.(times.timeout / 1_000_000);
+    const waitedMs = Math.min(times.timeout, UNMEASURED.timeout) / 1000;
+    await probes.pause?.(waitedMs / 1000);
+    PathClock.wait(waitedMs);
     for (const index of silent) {
-      const again = probe(scanned[index], 1);
-      all[index] = again.result;
-      if (again.rttMs !== undefined) times = adjustTimeouts(times, again.rttMs);
+      settle(index, probe(scanned[index], 1));
       await yieldWhenSliceIsSpent();
     }
   }
+  timeline.ports = {
+    times: timesBeforePorts, probes: replies, doneAtFirstReply: false,
+    answersTimingPings: info.reasonPort !== undefined,
+  };
+  portPhase.elapsedMs = scanDurationMs(
+    [{ ...newHostTimeline(), ports: timeline.ports }], timing, options.scanType === 'udp');
   const { ports, notShown } = partition(options, all);
   return {
     ip: info.ip, hostname: info.hostname, up: true, times, osGuess,
     osClass, distanceHops,
     ...identity, ports, notShown,
-    trace: traced
-      ? await buildTrace(options, probes, info, times, rdnsName, all, hopCache)
-      : undefined,
+    trace: await tracedAfter(all),
   };
 
 }
@@ -635,11 +699,13 @@ export async function scan(
   const basePorts = new UltraScanBasePorts();
   let targetsScanned = 0;
 
-  const startedAtMs = performance.now();
+  const startedAtMs = (probes.nowMs ?? simulationNowMs)();
+  const pathStartedMs = PathClock.now();
+  const timelines: HostTimeline[] = [];
   const trace: TraceContext | undefined = options.packetTrace ? {
     targets: new Set<string>(),
     lines: [],
-    elapsed: () => (performance.now() - startedAtMs) / 1000,
+    elapsed: () => (PathClock.now() - pathStartedMs) / 1000,
     connectScan: options.scanType === 'tcp',
   } : undefined;
   const stopWire = trace && probes.observeWire
@@ -663,7 +729,9 @@ export async function scan(
         hosts.push(listed);
         continue;
       }
-      const report = await scanHost(options, probes, address, phases, hopCache, basePorts, trace)
+      const timeline = newHostTimeline();
+      timelines.push(timeline);
+      const report = await scanHost(options, probes, address, phases, hopCache, basePorts, timeline, trace)
         ?? (target === address && isIpLiteral(address)
           ? { ip: address, up: false, times: UNMEASURED, downReason: 'no-response', ports: [] }
           : null);
@@ -683,7 +751,8 @@ export async function scan(
   stopWire?.();
 
   return {
-    startedAt: new Date((probes.nowMs ?? simulationNowMs)()).toISOString(),
+    startedAt: new Date(startedAtMs).toISOString(),
+    elapsedMs: scanDurationMs(timelines, options.timing, options.scanType === 'udp'),
     targetsScanned,
     hostsUp: options.listScan ? 0 : hosts.filter((h) => h.up).length,
     hosts,
