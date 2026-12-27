@@ -13,7 +13,7 @@ const SID_ALIASES: Readonly<Record<string, string>> = {
   BA: WELL_KNOWN_GROUP_SIDS['Administrators'],
   BU: WELL_KNOWN_GROUP_SIDS['Users'],
   SO: 'S-1-5-32-549',
-  BO: 'S-1-5-32-551',
+  BO: WELL_KNOWN_GROUP_SIDS['Backup Operators'],
   ER: WELL_KNOWN_GROUP_SIDS['Event Log Readers'],
 };
 

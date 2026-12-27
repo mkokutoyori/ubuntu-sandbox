@@ -44,6 +44,7 @@ export function mayChangePermissions(fs: WindowsFileSystem, path: string, who: F
 export function permits(fs: WindowsFileSystem, path: string, who: FsPrincipal, right: FsRight): boolean {
   if (who.backupIntent === true || fs.isRemote(path)) return true;
   const target = fs.exists(path) ? path : nearestExisting(fs, parentOf(path));
+  if (!fs.exists(target)) return true;
   return fs.accessAllowed(target, accessIdentities(who), fs.exists(path) ? right : 'read', new Set(who.denyOnlyGroups ?? []));
 }
 
@@ -112,7 +113,8 @@ export function guardedFileSystem(fs: WindowsFileSystem, who: FsPrincipal, actor
         const refusal = guard?.(target, who, args) ?? null;
         const run = (): unknown => (original as (...a: unknown[]) => unknown).apply(target, args);
         const perform = (): unknown => {
-          const created = createdAt === undefined ? null : args[createdAt] as string;
+          const keepsOwner = (args[2] as { security?: boolean } | undefined)?.security === true;
+          const created = createdAt === undefined || keepsOwner ? null : args[createdAt] as string;
           const missing = created === null || target.isRemote(created) ? null : firstMissing(target, created);
           const outcome = run();
           if (created !== null && missing !== null) ownCreated(target, missing, created, who.owner!);
