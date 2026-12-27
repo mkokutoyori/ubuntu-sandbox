@@ -252,7 +252,7 @@ describe('ip -6 route get', () => {
 
   it('refuses something that is not an IPv6 address', async () => {
     const { root } = await lab();
-    expect(await root('ip -6 route get zz')).toBe('Error: inet6 address is expected rather than "zz".');
+    expect(await root('ip -6 route get zz')).toBe('Error: inet6 prefix is expected rather than "zz".');
   });
 
   it('show and get agree: the default route learned from an advertisement is proto ra, without the zone', async () => {

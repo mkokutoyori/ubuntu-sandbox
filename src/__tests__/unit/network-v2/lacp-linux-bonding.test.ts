@@ -43,7 +43,10 @@ async function laboBond(mode = '802.3ad', nbNics = 2) {
   await sw.executeCommand('end');
   await taper(srv, ['sudo ip link add bond0 type bond',
     `sudo ip link set bond0 type bond mode ${mode} miimon 100`]);
-  for (const n of nics) await srv.executeCommand(`sudo ip link set ${n} master bond0`);
+  for (const n of nics) {
+    await srv.executeCommand(`sudo ip link set ${n} down`);
+    await srv.executeCommand(`sudo ip link set ${n} master bond0`);
+  }
   await vi.advanceTimersByTimeAsync(LACP_PERIODIC_MS);
   return { srv, sw, nics, cables };
 }
@@ -271,7 +274,10 @@ describe('un bond Linux negocie VRAIMENT avec un switch Cisco', () => {
     });
     await taper(srv, ['sudo ip link add bond0 type bond',
       'sudo ip link set bond0 type bond mode active-backup miimon 100']);
-    for (const n of nics) await srv.executeCommand(`sudo ip link set ${n} master bond0`);
+    for (const n of nics) {
+    await srv.executeCommand(`sudo ip link set ${n} down`);
+    await srv.executeCommand(`sudo ip link set ${n} master bond0`);
+  }
     await vi.advanceTimersByTimeAsync(LACP_PERIODIC_MS);
     expect(emises).toBe(0);
   }, 30_000);
@@ -315,16 +321,16 @@ describe('le bond vit : esclaves, porteuse, journal', () => {
       .not.toContain(`Slave Interface: ${nics[0]}`);
   }, 30_000);
 
-  it('asservir deux fois la meme carte est refuse', async () => {
+  it('asservir deux fois la meme carte au meme bond ne change rien', async () => {
     const { srv, nics } = await laboBond();
-    expect(await srv.executeCommand(`sudo ip link set ${nics[0]} master bond0`))
-      .toContain('Device already enslaved');
+    expect(await srv.executeCommand(`sudo ip link set ${nics[0]} master bond0`)).toBe('');
+    expect(await srv.executeCommand('cat /proc/net/bonding/bond0')).toContain(`Slave Interface: ${nics[0]}`);
   }, 30_000);
 
   it('asservir a un bond qui n\'existe pas est refuse', async () => {
     const srv = new LinuxServer('linux-server', 'srv', 0, 0);
     expect(await srv.executeCommand('sudo ip link set eth0 master bond9'))
-      .toContain('Not a valid bond');
+      .toContain('Error: argument "bond9" is wrong: Device does not exist');
   });
 
   it('couper un cable laisse le bond porteur par l\'autre lien', async () => {

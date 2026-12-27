@@ -262,13 +262,13 @@ export class LinuxBond {
         return true;
       }
       case 'miimon': case 'updelay': case 'downdelay':
-      case 'peer_notif_delay': case 'min_links': {
+      case 'peer_notif_delay': case 'peer_notify_delay': case 'min_links': {
         const n = Number(value);
         if (!Number.isInteger(n) || n < 0) return false;
         if (key === 'miimon') this.options.miimon = n;
         else if (key === 'updelay') this.options.updelay = n;
         else if (key === 'downdelay') this.options.downdelay = n;
-        else if (key === 'peer_notif_delay') this.options.peerNotifDelay = n;
+        else if (key === 'peer_notif_delay' || key === 'peer_notify_delay') this.options.peerNotifDelay = n;
         else this.options.minLinks = n;
         return true;
       }

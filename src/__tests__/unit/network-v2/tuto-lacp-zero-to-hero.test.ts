@@ -618,7 +618,10 @@ describe('Partie 5 — LACP sur Linux : le bonding', () => {
       await joindreGroupe(sw, CISCO_PORTS.slice(0, 2), 'active');
       await taper(srv, ['sudo ip link add bond0 type bond',
         'sudo ip link set bond0 type bond mode 802.3ad miimon 100']);
-      for (const n of nics) await srv.executeCommand(`sudo ip link set ${n} master bond0`);
+      for (const n of nics) {
+    await srv.executeCommand(`sudo ip link set ${n} down`);
+    await srv.executeCommand(`sudo ip link set ${n} master bond0`);
+  }
       await vi.advanceTimersByTimeAsync(LACP_PERIODIC_MS);
       expect(await srv.executeCommand('cat /proc/net/bonding/bond0'))
         .toContain('Active Aggregator Info:');

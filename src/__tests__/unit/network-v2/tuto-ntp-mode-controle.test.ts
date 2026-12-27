@@ -308,6 +308,6 @@ describe('la machine dit ce qu\'elle porte', () => {
     const pc = new LinuxPC(`D${++serie}`);
     await pc.executeCommand('sudo rm /usr/bin/ntpq');
     expect(await pc.executeCommand('ntpq -p 10.0.0.1'))
-      .toContain('No such file or directory');
+      .toContain('ntpq: command not found');
   });
 });

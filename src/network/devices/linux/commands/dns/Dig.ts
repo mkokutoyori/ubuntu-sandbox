@@ -9,8 +9,8 @@
 
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
-import { executeDig } from './DigRunner';
-import { readResolverIP } from './resolverIP';
+import { executeDig, type DigHost } from './DigRunner';
+import { addressFamilies } from './host/LinuxHostPort';
 import { makeArgCompleter } from '../completionHelpers';
 
 const DNS_RECORD_TYPES = ['A', 'AAAA', 'ANY', 'CNAME', 'MX', 'NS', 'PTR', 'SOA', 'SRV', 'TXT'];
@@ -38,17 +38,22 @@ export const digCommand: LinuxCommand = {
     '  name          The domain name to look up.\n' +
     '  type          The query type (A, AAAA, MX, NS, etc.).',
 
-  // Typed at a prompt: the tty shows stdout and stderr together, so the
-  // merged form is the faithful one here.
-  run(ctx: LinuxCommandContext, args: string[]): Promise<string> {
-    return executeDig(
-      args,
-      (s, n, t, ms, opts) => ctx.net.queryDns(s, n, t, ms, opts),
-      readResolverIP(ctx.executor),
-      (path) => ctx.executor.readFile(path),
-      () => ctx.tlsTrustAnchors,
-      async (name) => (await ctx.net.resolveHostname(name))?.toString() ?? null,
-    );
+  async run(ctx: LinuxCommandContext, args: string[]): Promise<string> {
+    const { output, stderr } = await executeDig(args, digHost(ctx));
+    return [stderr, output].filter(Boolean).join('\n');
   },
-
+  runWithStatus: async (ctx: LinuxCommandContext, args: string[]) => {
+    const result = await executeDig(args, digHost(ctx));
+    return result.output === '' ? result : { ...result, output: `${result.output}\n` };
+  },
 };
+
+function digHost(ctx: LinuxCommandContext): DigHost {
+  return {
+    query: (server, name, type, timeoutMs, options) => ctx.net.queryDns(server, name, type, timeoutMs, options),
+    families: addressFamilies(ctx.net),
+    readFile: (path) => ctx.executor.readFile(path),
+    systemAnchors: () => ctx.tlsTrustAnchors,
+    resolveServer: async (name) => (await ctx.net.resolveHostname(name))?.toString() ?? null,
+  };
+}

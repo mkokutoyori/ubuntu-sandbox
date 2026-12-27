@@ -59,13 +59,12 @@ describe('F7.9 — /etc/resolv.conf deleted', () => {
     expect(await run(pc, 'getent hosts serveur.domaine.local')).not.toContain('10.0.1.88');
   });
 
-  it('`nslookup` says the query was refused, naming the real cause', async () => {
+  it('`nslookup` falls back to the machine itself, where nobody answers', async () => {
     const { pc } = await lab();
     await run(pc, 'rm /etc/resolv.conf');
 
-    // Not "host not found": there is no server to ask, which is a
-    // different repair from a missing record.
-    expect(await run(pc, 'nslookup serveur.domaine.local')).toMatch(/REFUSED|can't find/i);
+    expect(await run(pc, 'nslookup serveur.domaine.local'))
+      .toMatch(/communications error to ::1#53: connection refused[\s\S]*communications error to 127\.0\.0\.1#53: connection refused[\s\S]*no servers could be reached/);
   });
 
   it('the NETWORK is untouched — a literal IP still answers', async () => {

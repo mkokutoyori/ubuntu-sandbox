@@ -63,7 +63,7 @@ async function labo(modeSwitch = 'active', modeBond = '802.3ad') {
   await sw.executeCommand('end');
   await taper(srv, ['ip link add bond0 type bond',
     `ip link set bond0 type bond mode ${modeBond}`,
-    'ip link set eth0 master bond0', 'ip link set eth1 master bond0']);
+    'ip link set eth0 down', 'ip link set eth0 master bond0', 'ip link set eth1 down', 'ip link set eth1 master bond0']);
   return { srv, sw, cables };
 }
 

@@ -148,12 +148,12 @@ describe('Scénario 2 — Capture et décodage du trafic DNS', () => {
       expect(tcpResponseLine).not.toContain('truncated');
     });
 
-    it('une requête ANY sur le même nom déclenche aussi la troncation et la bascule TCP', async () => {
+    it('une requête ANY part directement en TCP, sans réponse tronquée', async () => {
       const { pc } = await buildDnsLab();
       const dump = await captureDns(pc, `port 53`, () => pc.executeCommand(`dig @${NS1_IP} +noedns many.example.com ANY`));
 
       expect(dump).toMatch(/ANY\? many\.example\.com/);
-      expect(dump).toMatch(/\d+\*-\| /);
+      expect(dump).not.toMatch(/\d+\*-\| /);
       expect(dump).toMatch(/Flags \[S\]/);
     });
   });

@@ -1,3 +1,4 @@
+import type { AddressFamilies } from '../../../nss/ResolvConf';
 import { ETC_RESOLV_CONF } from '@/network/devices/linux/net/ResolvConfPaths';
 import { PathClock } from '@/network/core/time/PathClock';
 import { PortNumber } from '@/network/core/ports/PortNumber';
@@ -42,6 +43,10 @@ function dialerFor(stack: TcpStack): Dialer {
 
 const failed = (phase: ExchangeFailure['phase'], reason: FailureReason): ExchangeFailure => ({ outcome: 'failed', phase, reason });
 
+export const addressFamilies = (net: Pick<LinuxCommandContext['net'], 'getPorts'>): AddressFamilies => ({
+  ipv4: true, ipv6: [...net.getPorts().values()].some((port) => port.isIPv6Enabled()),
+});
+
 export function linuxHostPort(ctx: LinuxCommandContext): HostPort {
   const { executor, net } = ctx;
 
@@ -62,7 +67,7 @@ export function linuxHostPort(ctx: LinuxCommandContext): HostPort {
   return {
     resolvConf: () => net.readFile(ETC_RESOLV_CONF),
 
-    ipv6Available: () => [...net.getPorts().values()].some((port) => port.isIPv6Enabled()),
+    ipv6Available: () => addressFamilies(net).ipv6,
 
     addressesOf: async (name) => {
       const found = await getAddrInfo(executor.nss, name, { port: net.destinationSelectionPort(), policy: net.destinationPolicy() });

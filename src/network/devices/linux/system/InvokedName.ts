@@ -12,6 +12,7 @@ interface PrintedStreams {
   readonly exitCode: number;
   readonly stderr?: string;
   readonly interleaved?: string;
+  readonly chunks?: ReadonlyArray<{ readonly fd: 1 | 2; readonly text: string }>;
 }
 
 const escaped = (word: string): string => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -50,5 +51,6 @@ export function underTypedName<T extends PrintedStreams>(result: T, command: str
     ...result, output,
     ...(result.stderr === undefined ? {} : { stderr: inDiagnostics(result.stderr) }),
     ...(result.interleaved === undefined ? {} : { interleaved: resigned(result.interleaved, result.stderr ?? '', inDiagnostics(result.stderr ?? '')) }),
+    ...(result.chunks === undefined ? {} : { chunks: result.chunks.map((chunk) => (chunk.fd === 2 ? { ...chunk, text: inDiagnostics(chunk.text) } : chunk)) }),
   };
 }
