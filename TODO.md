@@ -10,6 +10,28 @@ Format : `[famille] intitulé` puis constat / mesure / raison du report.
 
 ---
 
+## Journal de VRP : les messages sont ceux d'IOS
+
+Vu le 2026-12-27 avec `e2e/huawei-async-streaming.spec.ts` (« terminal monitor
+streams a syslog line »), rouge et laisse rouge expres : un routeur Huawei sous
+`terminal monitor` ecrit `%OSPF-5-ADJCHG: Process 1, Nbr 2.2.2.2 on
+GigabitEthernet0/0/0 from LOADING to FULL, Loading Done`, la phrase de Cisco, et
+l'essai attend une autre phrase de Cisco. `LoggingConfig.ts` porte 61 messages
+rediges pour IOS, et `renderHuawei` ne change que l'en-tete de la ligne
+(`%01OSPF/5/NOTIFICATIONS: ...`).
+
+Un vrai AR ecrit `%%01OSPF/4/NBR_CHANGE_E(l)[n]:Neighbor changes event: neighbor
+status changed. (ProcessId=256, NeighborAddress=2.1.16.172,
+NeighborEvent=LoadingDone, NeighborPreviousState=Loading,
+NeighborCurrentState=Full)` : capture d'une console, blog.csdn.net, article
+128084809. Les champs entre parentheses ont ete lus dans un resume de recherche,
+a relire sur la page avant de coder.
+
+Pas ferme : c'est un journal entier (module, severite, mnemonique et phrase de
+chaque evenement, plus `display logbuffer`, `trapbuffer` et ce qui part vers
+`info-center loghost`), la reference des journaux de VRP est sur
+support.huawei.com, qui rend 403, et chaque message demande donc une capture.
+
 ## Routeur Huawei AR (VRP), IPsec
 
 ### [ipsec] `tunnel local` d'une `ipsec policy` est range et rendu, jamais evalue
