@@ -8155,6 +8155,37 @@ index 2e62b431c..7a101d8e9 100644
    });
  
    it('une destination routée et silencieuse expire', async () => {
+diff --git a/src/__tests__/unit/network-v2/tracert-ping.test.ts b/src/__tests__/unit/network-v2/tracert-ping.test.ts
+index d100907f3..1b3b7d767 100644
+--- a/src/__tests__/unit/network-v2/tracert-ping.test.ts
++++ b/src/__tests__/unit/network-v2/tracert-ping.test.ts
+@@ -508,10 +508,8 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
+       const topo = setupWANTopology();
+       await configureWANIPs(topo);
+       const output = await topo.clock.advanceUntilSettled(topo.pc2.executeCommand('ping -n 1 -w 1000 10.0.99.99'));
+-      // An unreachable host yields 100% loss; the per-request line is either
+-      // "Request timed out." or "PING: transmit failed." depending on whether
+-      // a route/ARP exists — both are valid Windows failure indications.
+-      expect(output).toMatch(/Request timed out|transmit failed|100% loss/);
++      expect(output).toMatch(/Request timed out|transmit failed|Reply from \S+: Destination (?:host|net) unreachable/);
++      expect(output).not.toContain('TTL=');
+     });
+ 
+     it('56. should bind source IP explicitly during pings via -S', async () => {
+diff --git a/src/__tests__/unit/network-v2/tuto-acl-cisco.test.ts b/src/__tests__/unit/network-v2/tuto-acl-cisco.test.ts
+index a348e4dcd..da82cc33a 100644
+--- a/src/__tests__/unit/network-v2/tuto-acl-cisco.test.ts
++++ b/src/__tests__/unit/network-v2/tuto-acl-cisco.test.ts
+@@ -138,8 +138,7 @@ async function laboratoire() {
+  * travail. On compte donc ce qui est REVENU.
+  */
+ function passe(sortie: string): boolean {
+-  const windows = /Received = (\d+)/.exec(sortie);
+-  if (windows) return Number(windows[1]) > 0;
++  if (/Received = \d+/.test(sortie)) return /TTL=\d+/.test(sortie);
+   return /, 0% packet loss/.test(sortie);
+ }
+ 
 diff --git a/src/__tests__/unit/powershell/probe-powershell-format-cmdlets-hand-over-formatting-records.test.ts b/src/__tests__/unit/powershell/probe-powershell-format-cmdlets-hand-over-formatting-records.test.ts
 new file mode 100644
 index 000000000..214f2b00a
@@ -9392,6 +9423,22 @@ index b389eede8..62f60368a 100644
      new RegExp(`^paul\\s+False\\s+${MACHINE_SID}-1007\\s*$`, 'm'), new RegExp(`^sophie\\s+True\\s+${MACHINE_SID}-(\\d+)\\s*$`, 'm'),
      /^Local Group Memberships\s+\*Users\s+\*Comptables\s*$/m,
    ]),
+diff --git a/src/network/core/types.ts b/src/network/core/types.ts
+index dbc0fb49e..c034fef86 100644
+--- a/src/network/core/types.ts
++++ b/src/network/core/types.ts
+@@ -688,7 +688,10 @@ export class IPv6Address {
+    */
+   toString(): string {
+     const mapped = this.ipv4Mapped();
+-    if (mapped !== null) return `::ffff:${mapped}`;
++    return mapped !== null ? `::ffff:${mapped}` : this.toHextetString();
++  }
++
++  toHextetString(): string {
+     // Find the longest run of zeros
+     let bestStart = -1, bestLen = 0;
+     let runStart = -1, runLen = 0;
 diff --git a/src/network/devices/Router.ts b/src/network/devices/Router.ts
 index d7591e5e2..04d521245 100644
 --- a/src/network/devices/Router.ts
@@ -9484,6 +9531,19 @@ index 15aa2bba0..3783dea9e 100644
      'Set-NetFirewallAddressFilter', 'Set-NetFirewallPortFilter', 'Set-NetFirewallProfile', 'Set-NetFirewallRule', 'Set-NetIPAddress', 'Set-NetLbfoTeam', 'Set-NetLbfoTeamMember',
      'Set-NetLbfoTeamNic', 'Set-NetNeighbor', 'Set-NetRoute', 'Set-PSDebug', 'Set-PSSessionConfiguration',
      'Set-ScheduledTask', 'Set-Service', 'Set-StrictMode', 'Set-TimeZone', 'Set-Variable', 'Set-VpnConnection',
+diff --git a/src/network/devices/windows/PrefixPolicyStore.ts b/src/network/devices/windows/PrefixPolicyStore.ts
+index fee302fc1..439735070 100644
+--- a/src/network/devices/windows/PrefixPolicyStore.ts
++++ b/src/network/devices/windows/PrefixPolicyStore.ts
+@@ -19,7 +19,7 @@ const factoryRows = (): PolicyEntry[] => [
+ const sameKey = (row: PolicyEntry, other: PolicyEntry): boolean =>
+   row.length === other.length && row.prefix.equals(other.prefix);
+ 
+-export const policyPrefixText = (row: PolicyEntry): string => `${row.prefix}/${row.length}`;
++export const policyPrefixText = (row: PolicyEntry): string => `${row.prefix.toHextetString()}/${row.length}`;
+ 
+ export class PrefixPolicyStore {
+   private active: readonly PolicyEntry[] = factoryRows();
 diff --git a/src/network/devices/windows/WinCommandExecutor.ts b/src/network/devices/windows/WinCommandExecutor.ts
 index c797de91f..b58a17062 100644
 --- a/src/network/devices/windows/WinCommandExecutor.ts
