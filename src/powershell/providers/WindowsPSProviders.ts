@@ -155,6 +155,7 @@ import type { CredentialRequest } from '@/powershell/credential/CredentialReques
 import { newGuid } from '@/powershell/runtime/newGuid';
 import { WIN32_MESSAGES } from '@/network/devices/windows/Win32Messages';
 import { shippedImagePath } from '@/network/devices/windows/WinPrograms';
+import { ldapFailureText } from '@/network/devices/windows/server/ad/ldap/ldapDiagnostic';
 import { directoryNotFoundMessage, fileNotFoundMessage, sharingViolationMessage, UnauthorizedAccessError, VirusInfectedError } from '@/powershell/runtime/semantics/DotNetIoMessages';
 import { powerShellModulePath } from '@/powershell/runtime/ModulePath';
 
@@ -657,7 +658,7 @@ class WindowsAdAdapter implements IAdProvider {
       const changes = changesOf(client, dn);
       if (changes.length === 0) return { ok: true, message: '' };
       const res = client.modify(dn, changes);
-      return res.ok ? { ok: true, message: '' } : { ok: false, message: res.result.diagnosticMessage || `Cannot find an object with identity: '${identity}'.` };
+      return res.ok ? { ok: true, message: '' } : { ok: false, message: ldapFailureText(res.result, `Cannot find an object with identity: '${identity}'.`) };
     });
   }
 
@@ -993,7 +994,7 @@ class WindowsAdAdapter implements IAdProvider {
           ...Object.entries(opts.attributes ?? {}).filter(([, v]) => v !== '')
             .map(([type, value]) => ({ type, values: [value] })),
         ]);
-        return res.ok ? { ok: true, message: '' } : { ok: false, message: res.result.diagnosticMessage || 'An object with that name already exists.' };
+        return res.ok ? { ok: true, message: '' } : { ok: false, message: ldapFailureText(res.result, 'An object with that name already exists.') };
       });
     }
     const store = this.requireStore('New-ADGroup');
@@ -1069,7 +1070,7 @@ class WindowsAdAdapter implements IAdProvider {
       const res = client.modify(groupDn, [{ operation, modification: { type, values: memberDns } }]);
       if (res.ok) return { ok: true, message: '' };
       const fallback = operation === 'add' ? MEMBER_ALREADY_IN_GROUP : MEMBER_NOT_IN_GROUP;
-      return { ok: false, message: res.result.diagnosticMessage || fallback };
+      return { ok: false, message: ldapFailureText(res.result, fallback) };
     });
   }
 
@@ -1130,7 +1131,7 @@ class WindowsAdAdapter implements IAdProvider {
           { type: 'objectClass', values: ['top', objectClass] }, { type: 'cn', values: [name] },
           ...Object.entries(attributes).map(([type, value]) => ({ type, values: [value] })),
         ]);
-        return res.ok ? { ok: true, message: '' } : { ok: false, message: res.result.diagnosticMessage || 'An object with that name already exists.' };
+        return res.ok ? { ok: true, message: '' } : { ok: false, message: ldapFailureText(res.result, 'An object with that name already exists.') };
       });
     }
     const store = this.requireStore('New-ADObject');
@@ -1182,7 +1183,7 @@ class WindowsAdAdapter implements IAdProvider {
         }
         const rdn = identity.split(',')[0];
         const res = client.modifyDN(identity, rdn, false, targetPath);
-        return res.ok ? { ok: true, message: '' } : { ok: false, message: res.result.diagnosticMessage || `Cannot find an object with identity: '${identity}'.` };
+        return res.ok ? { ok: true, message: '' } : { ok: false, message: ldapFailureText(res.result, `Cannot find an object with identity: '${identity}'.`) };
       });
     }
     const store = this.requireStore('Move-ADObject');
@@ -1209,7 +1210,7 @@ class WindowsAdAdapter implements IAdProvider {
             .map(([type, value]) => ({ type, values: [value] })),
         ];
         const res = client.add(dn, attributes);
-        return res.ok ? { ok: true, message: '' } : { ok: false, message: res.result.diagnosticMessage || 'An object with that name already exists.' };
+        return res.ok ? { ok: true, message: '' } : { ok: false, message: ldapFailureText(res.result, 'An object with that name already exists.') };
       });
     }
     const store = this.requireStore('New-ADOrganizationalUnit');
@@ -1232,7 +1233,7 @@ class WindowsAdAdapter implements IAdProvider {
     if (target) {
       return this.remoteDirectory('Remove-ADOrganizationalUnit', target, client => {
         const res = client.delete(identity);
-        return res.ok ? { ok: true, message: '' } : { ok: false, message: res.result.diagnosticMessage || `Cannot find an object with identity: '${identity}'.` };
+        return res.ok ? { ok: true, message: '' } : { ok: false, message: ldapFailureText(res.result, `Cannot find an object with identity: '${identity}'.`) };
       });
     }
     const store = this.requireStore('Remove-ADOrganizationalUnit');

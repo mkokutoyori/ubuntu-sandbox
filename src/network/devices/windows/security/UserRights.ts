@@ -100,6 +100,7 @@ const ALL_SERVICES = 'S-1-5-80-0';
 const VIRTUAL_MACHINES = 'S-1-5-83-0';
 const RESTRICTED_SERVICES = 'S-1-5-99-0';
 const WDI_SERVICE_HOST = 'S-1-5-80-3139157870-2983391045-3678747466-658725712-1809340420';
+const AUTHENTICATED_USERS = 'S-1-5-11';
 const RESTRICTED_SERVICE_IMPERSONATION = 'S-1-5-99-216390572-1995538116-3857911515-2404958512-2623887229';
 
 function serverDefaults(): Array<[string, string[]]> {
@@ -180,6 +181,11 @@ export class UserRightsAssignment {
 
   constructor(edition: WindowsEdition, guestSid: string) {
     for (const [right, holders] of edition === 'server' ? serverDefaults() : clientDefaults(guestSid)) this.rights.set(right, holders);
+  }
+
+  grantDomainControllerRights(): void {
+    this.assign('SeMachineAccountPrivilege', [AUTHENTICATED_USERS]);
+    this.assign('SeEnableDelegationPrivilege', [ADMINISTRATORS]);
   }
 
   holders(right: string): readonly string[] {

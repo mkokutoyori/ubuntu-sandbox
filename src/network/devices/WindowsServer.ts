@@ -45,6 +45,7 @@ import { ClusterService, type ClusterPeerConfig } from './windows/server/cluster
 import { WindowsWsusRole } from './windows/server/wsus/WsusRole';
 import { WindowsPrintServerRole } from './windows/server/print/PrintServerRole';
 import { randomSecret } from '@/network/kerberos/crypto';
+import { ldapFailureText } from './windows/server/ad/ldap/ldapDiagnostic';
 import { dialLdap } from './windows/server/ad/ldap/LdapClient';
 import { pullReplication, notifySyncNow } from './windows/server/ad/replication/ReplicationSession';
 import { ChangeNotificationReplicator, type ReplicationPeer } from './windows/server/ad/replication/ChangeNotificationReplicator';
@@ -602,6 +603,7 @@ export class WindowsServer extends WindowsPC {
     this.provisionDefaultDomainPolicy();
     this.logDirectoryServiceStartup();
     this.auditPolicy.seedDefaults('domain-controller');
+    this.userRights.grantDomainControllerRights();
     return { ok: true, message: '' };
   }
 
@@ -1602,7 +1604,7 @@ export class WindowsServer extends WindowsPC {
     ]);
     conn.client.unbind();
     if (!push.ok) {
-      return { ok: false, message: `New-ADTrust : ${push.result.diagnosticMessage || 'failed to establish the remote side of the trust'}` };
+      return { ok: false, message: `New-ADTrust : ${ldapFailureText(push.result, 'failed to establish the remote side of the trust')}` };
     }
     return { ok: true, message: '' };
   }
@@ -1781,6 +1783,7 @@ export class WindowsServer extends WindowsPC {
     this.provisionDomainDnsZone(domainName);
     this.logDirectoryServiceStartup();
     this.auditPolicy.seedDefaults('domain-controller');
+    this.userRights.grantDomainControllerRights();
     return { ok: true, message: '' };
   }
 

@@ -19,6 +19,7 @@ import {
   encodeLdapMessage, decodeLdapMessages, ldapResult, LdapResultCode,
   START_TLS_OID, PAGED_RESULTS_CONTROL_OID, encodePagedResultsValue, decodePagedResultsValue,
 } from './LdapMessage';
+import type { DirectoryWriteAccess } from './DirectoryWriteAccess';
 import type { DirectoryWriteAudit } from './DirectoryWriteAudit';
 import { attributeToWire } from './LdapWireSyntax';
 import {
@@ -76,9 +77,10 @@ export interface LdapServerContext {
   serverIdentity?: () => { hostname: string; dnsName: string; site: string | null };
   clientSite?: () => string | null;
   constructedAttributes?: (entry: DirectoryEntry, wanted: readonly string[]) => PartialAttribute[];
+  writeAccess?: DirectoryWriteAccess;
   audit?: DirectoryWriteAudit;
   subjectName?: (bindName: string) => string;
-  attributeAccess?: (subject: string, dn: DistinguishedName, attribute: string, access: 'read' | 'write') => number;
+  readAccess?: (subject: string, dn: DistinguishedName, attribute: string) => number;
 }
 
 const MEMBER_ATTRIBUTE = 'member';
@@ -258,13 +260,13 @@ export class LdapServerHandler {
     return this.ctx.audit?.recording(subject, dn, write) ?? write();
   }
 
-  private accessResult(dn: DistinguishedName, attribute: string, access: 'read' | 'write'): number {
-    return this.ctx.attributeAccess?.(this.subject, dn, attribute, access) ?? LdapResultCode.success;
+  private readResult(dn: DistinguishedName, attribute: string): number {
+    return this.ctx.readAccess?.(this.subject, dn, attribute) ?? LdapResultCode.success;
   }
 
   private readableAttributes(entry: DirectoryEntry, wanted: readonly string[] = []): PartialAttribute[] {
     return [...entryToAttributes(this.ctx.tree, entry), ...(this.ctx.constructedAttributes?.(entry, wanted) ?? [])]
-      .filter(attribute => this.accessResult(entry.dn, attribute.type, 'read') === LdapResultCode.success);
+      .filter(attribute => this.readResult(entry.dn, attribute.type) === LdapResultCode.success);
   }
 
   private handle(socket: TcpSocket, msg: LdapMessage): void {
@@ -419,7 +421,10 @@ export class LdapServerHandler {
         if (!dn) { this.reply(socket, msg.messageID, { kind: 'addResponse', result: ldapResult(LdapResultCode.invalidDNSyntax) }); return; }
         const attrs: Record<string, string[]> = {};
         for (const a of op.attributes) attrs[a.type] = a.values;
-        const res = this.audited(dn, () => this.ctx.tree.addEntry(dn, attrs));
+        const decision = this.ctx.writeAccess?.admitAdd(this.subject, dn, attrs) ?? { admitted: attrs, written: undefined };
+        if ('refusal' in decision) { this.reply(socket, msg.messageID, { kind: 'addResponse', result: decision.refusal }); return; }
+        const res = this.audited(dn, () => this.ctx.tree.addEntry(dn, decision.admitted));
+        if (res.ok) decision.written?.();
         this.reply(socket, msg.messageID, {
           kind: 'addResponse',
           result: res.ok ? ldapResult(LdapResultCode.success) : ldapResult(treeMessageToResultCode(res.message), '', res.message),
@@ -430,14 +435,15 @@ export class LdapServerHandler {
         if (!this.authenticated) { this.reply(socket, msg.messageID, { kind: 'modifyResponse', result: NOT_BOUND }); return; }
         const dn = this.tryParseDn(op.object);
         if (!dn) { this.reply(socket, msg.messageID, { kind: 'modifyResponse', result: ldapResult(LdapResultCode.invalidDNSyntax) }); return; }
-        const refusal = op.changes.map(c => this.accessResult(dn, c.modification.type, 'write')).find(code => code !== LdapResultCode.success);
-        if (refusal !== undefined) { this.reply(socket, msg.messageID, { kind: 'modifyResponse', result: ldapResult(refusal) }); return; }
+        const requested = op.changes.map(c => ({ op: c.operation, type: c.modification.type, values: c.modification.values }));
+        const decision = this.ctx.writeAccess?.admitModify(this.subject, dn, requested) ?? { admitted: requested };
+        if ('refusal' in decision) { this.reply(socket, msg.messageID, { kind: 'modifyResponse', result: decision.refusal }); return; }
         const ttls: Array<{ member: string; seconds: number }> = [];
-        const res = this.audited(dn, () => this.ctx.tree.modifyEntry(dn, op.changes.map(c => {
-          const expiring = expiringLinkTtl(c.modification.type);
-          if (expiring === null) return { op: c.operation, type: c.modification.type, values: c.modification.values };
-          if (c.operation === 'add') for (const v of c.modification.values) ttls.push({ member: v, seconds: expiring });
-          return { op: c.operation, type: MEMBER_ATTRIBUTE, values: c.modification.values };
+        const res = this.audited(dn, () => this.ctx.tree.modifyEntry(dn, decision.admitted.map(change => {
+          const expiring = expiringLinkTtl(change.type);
+          if (expiring === null) return change;
+          if (change.op === 'add') for (const v of change.values) ttls.push({ member: v, seconds: expiring });
+          return { ...change, type: MEMBER_ATTRIBUTE };
         })));
         if (res.ok) for (const { member, seconds } of ttls) this.ctx.tree.setLinkTtl(dn, member, seconds);
         this.reply(socket, msg.messageID, {
@@ -450,6 +456,8 @@ export class LdapServerHandler {
         if (!this.authenticated) { this.reply(socket, msg.messageID, { kind: 'delResponse', result: NOT_BOUND }); return; }
         const dn = this.tryParseDn(op.entry);
         if (!dn) { this.reply(socket, msg.messageID, { kind: 'delResponse', result: ldapResult(LdapResultCode.invalidDNSyntax) }); return; }
+        const refusal = this.ctx.writeAccess?.admitDelete(this.subject, dn) ?? null;
+        if (refusal !== null) { this.reply(socket, msg.messageID, { kind: 'delResponse', result: refusal }); return; }
         const res = this.audited(dn, () => this.ctx.tree.deleteEntry(dn));
         this.reply(socket, msg.messageID, {
           kind: 'delResponse',
@@ -461,7 +469,7 @@ export class LdapServerHandler {
         if (!this.authenticated) { this.reply(socket, msg.messageID, { kind: 'compareResponse', result: NOT_BOUND }); return; }
         const dn = this.tryParseDn(op.entry);
         if (!dn) { this.reply(socket, msg.messageID, { kind: 'compareResponse', result: ldapResult(LdapResultCode.invalidDNSyntax) }); return; }
-        const refusal = this.accessResult(dn, op.attributeDesc, 'read');
+        const refusal = this.readResult(dn, op.attributeDesc);
         if (refusal !== LdapResultCode.success) { this.reply(socket, msg.messageID, { kind: 'compareResponse', result: ldapResult(refusal) }); return; }
         const outcome = this.ctx.tree.compare(dn, op.attributeDesc, op.assertionValue);
         const result = outcome === 'noSuchObject' ? ldapResult(LdapResultCode.noSuchObject)
@@ -479,6 +487,8 @@ export class LdapServerHandler {
           if (!parsed) { this.reply(socket, msg.messageID, { kind: 'modifyDNResponse', result: ldapResult(LdapResultCode.invalidDNSyntax) }); return; }
           newSuperior = parsed;
         }
+        const refusal = this.ctx.writeAccess?.admitRename(this.subject, dn, newSuperior) ?? null;
+        if (refusal !== null) { this.reply(socket, msg.messageID, { kind: 'modifyDNResponse', result: refusal }); return; }
         const res = this.ctx.tree.renameEntry(dn, op.newRdn, op.deleteOldRdn, newSuperior);
         this.reply(socket, msg.messageID, {
           kind: 'modifyDNResponse',

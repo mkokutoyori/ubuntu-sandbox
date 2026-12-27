@@ -134,6 +134,7 @@ export class DirectoryTree {
   private readonly root: DirectoryEntry;
   private readonly byDn = new Map<string, DirectoryEntry>();
 
+  onEntryMoved: ((from: DistinguishedName, to: DistinguishedName | null) => void) | null = null;
   private readonly removedPrincipals = new Map<string, { dn: string; sid: string }>();
   private readonly linkDeadlines = new Map<string, number>();
   private readonly canonicalAttributeNames = new Map<string, string>();
@@ -252,6 +253,7 @@ export class DirectoryTree {
     const parent = parentDn ? this.getByDn(parentDn) : null;
     parent?.children.delete(rdnKey(dn));
     this.byDn.delete(this.dnIndexKey(dn));
+    this.onEntryMoved?.(dn, null);
     const sam = entry.attributes.get('samaccountname')?.[0];
     const sid = entry.attributes.get('objectsid')?.[0];
     if (sam !== undefined && sid !== undefined) this.removedPrincipals.set(sam.toLowerCase(), { dn: formatDN(dn), sid });
@@ -435,11 +437,13 @@ export class DirectoryTree {
   /** Rewrites `entry`'s own DN plus every descendant's — each keeps whatever RDN chain it had *above* `oldBase`, now rooted at `newBase` instead — and reindexes `byDn` to match. */
   private reindexSubtree(entry: DirectoryEntry, oldBase: DistinguishedName, newBase: DistinguishedName): void {
     const rewrite = (e: DirectoryEntry): void => {
+      const from = e.dn;
       this.byDn.delete(this.dnIndexKey(e.dn));
       const suffix = e.dn.slice(0, e.dn.length - oldBase.length);
       const newEntryDn = [...suffix, ...newBase];
       (e as unknown as { dn: DistinguishedName }).dn = newEntryDn;
       this.byDn.set(this.dnIndexKey(newEntryDn), e);
+      this.onEntryMoved?.(from, newEntryDn);
       for (const child of e.children.values()) rewrite(child);
     };
     rewrite(entry);

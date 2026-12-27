@@ -97,8 +97,10 @@ export function withGpoPermission(sddl: string, sid: string, level: GpoPermissio
 const RIGHTS_BY_NAME: Readonly<Record<string, string>> = {
   GenericAll: FULL_RIGHTS, GenericRead: READ_RIGHTS, ExtendedRight: 'CR', ReadProperty: 'RP', WriteProperty: 'WP', CreateChild: 'CC',
   DeleteChild: 'DC', ListChildren: 'LC', ListObject: 'LO', ReadControl: 'RC', WriteDacl: 'WD', WriteOwner: 'WO', Delete: 'SD',
-  DeleteTree: 'DT', Self: 'SW',
+  DeleteTree: 'DT', Self: 'SW', GenericWrite: 'RCWPSW', GenericExecute: 'RCLC',
 };
+
+const CONTROL_ACCESS = 'CR';
 
 const sortedPairs = (rights: string): string => (rights.match(/../g) ?? []).sort().join('');
 
@@ -107,6 +109,15 @@ function rightsNames(rights: string): string {
   if (whole !== undefined) return whole;
   return (rights.match(/../g) ?? []).map((pair) => Object.entries(RIGHTS_BY_NAME).find(([, text]) => text === pair)?.[0] ?? pair).join(', ');
 }
+
+export const directoryRightPairs = {
+  namesOf: rightsNames,
+  pairsOf(names: string): ReadonlySet<string> {
+    const wanted = names.split(/,\s*/);
+    const pairs = wanted.flatMap((name) => (RIGHTS_BY_NAME[name] ?? '').match(/../g) ?? []);
+    return new Set(wanted.includes('GenericAll') ? [...pairs, CONTROL_ACCESS] : pairs);
+  },
+};
 
 const EMPTY_GUID = '00000000-0000-0000-0000-000000000000';
 
