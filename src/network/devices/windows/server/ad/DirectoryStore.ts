@@ -19,8 +19,9 @@ import type { DirectoryAccountView } from '@/network/devices/windows/domain/Doma
 import { decodeGpoVersion, gpoIdOf, nextGpoVersion, withPoliciesNamedByGuid } from './adGpo';
 import { simulationDate } from '@/network/core/SystemClock';
 
-import { DirectoryTree, isDeletedEntry, isVisibleEntry, NEVER_RETURNED, NON_REPLICATED_ATTRIBUTES, type SearchScope, type DirectoryEntry, type EntryReplMeta, type Modification, type TreeOpResult } from './ldap/DirectoryTree';
+import { DirectoryTree, isDeletedEntry, isVisibleEntry, NEVER_RETURNED, type SearchScope, type DirectoryEntry, type EntryReplMeta, type Modification, type TreeOpResult } from './ldap/DirectoryTree';
 import { RID_NOT_ALLOCATED } from './ldap/ldapDiagnostic';
+import { NON_REPLICATED_ATTRIBUTES } from './ldap/nonReplicatedAttributes';
 import { RidAllocator, ridManagerDn, ridSetDn, type RidMasterLink, type RidPool, type RidPoolRequest } from './RidAllocator';
 import type { DirectoryRecord } from '../../domain/DomainAccountQueries';
 import { deletionRefusalText, DirectoryDeletion, nameBeforeDeletion, type DeletionRefusal } from './ldap/DirectoryDeletion';

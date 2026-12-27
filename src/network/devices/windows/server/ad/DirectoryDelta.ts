@@ -1,4 +1,4 @@
-import { NON_REPLICATED_ATTRIBUTES } from './ldap/DirectoryTree';
+import { NON_REPLICATED_ATTRIBUTES } from './ldap/nonReplicatedAttributes';
 import { parseDN } from './ldap/LdapDN';
 import type { ObjectSecurity } from './objectSecurity';
 import type { DirectoryDelta, DirectorySnapshot } from './DirectoryStore';

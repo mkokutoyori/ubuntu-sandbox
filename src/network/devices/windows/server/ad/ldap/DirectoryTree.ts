@@ -15,6 +15,7 @@ import { type LdapFilter, type AttributeSource, evaluateFilter } from './LdapFil
 import type { HighWatermarkVector } from '../replication/HighWatermarkVector';
 import type { SchemaValidator } from '../schema/SchemaValidator';
 import { RID_NOT_ALLOCATED } from './ldapDiagnostic';
+import { NON_REPLICATED_ATTRIBUTES } from './nonReplicatedAttributes';
 
 /**
  * Multi-DC replication stamp (PRD-Windows-Server-Advanced.md §5 P4,
@@ -154,8 +155,6 @@ export const NEVER_RETURNED: ReadonlySet<string> = new Set([
   'currentvalue', 'dbcspwd', 'initialauthincoming', 'initialauthoutgoing', 'lmpwdhistory', 'ntpwdhistory', 'priorvalue',
   'supplementalcredentials', 'trustauthincoming', 'trustauthoutgoing', 'unicodepwd', 'userpassword',
 ]);
-
-export const NON_REPLICATED_ATTRIBUTES: ReadonlySet<string> = new Set(['lastlogon', 'ridnextrid', 'ridpreviousallocationpool']);
 
 export class DirectoryTree {
   private readonly root: DirectoryEntry;

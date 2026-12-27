@@ -72,6 +72,7 @@ import { buildDsnForFailedDelivery } from '@/network/smtp/dsn';
 import { Http1ServerSession } from '@/network/http/http1/Http1ServerSession';
 import { createResponse, type HttpMessage } from '@/network/http/semantics/types';
 import { IPAddress } from '@/network/core/types';
+import { registerStandInForest } from './windows/server/ad/forest/StandInForest';
 import { mirroredDirection, type TrustDirection, type TrustInfo, type TrustRecord } from './windows/server/ad/forest/TrustRelationship';
 import { type AddsForestOptions, DEFAULT_AD_FUNCTIONAL_LEVEL, netbiosNameProblem, parseAdFunctionalLevel } from './windows/server/ad/adFunctionalLevels';
 import { firstAdministratorPassword } from './windows/server/ad/adPromotionPolicy';
@@ -615,6 +616,8 @@ export class WindowsServer extends WindowsPC {
     this.userRights.grantDomainControllerRights();
     return { ok: true, message: '' };
   }
+
+  joinStandInForest(source: Forest, excludedDomain: string): void { registerStandInForest(source, excludedDomain); }
 
   replayDirectoryPromotion(promotion: DirectoryPromotion, baseline?: DirectorySnapshot): AdDsOpResult {
     this.promotionClockMs = promotion.promotedAt ?? null;

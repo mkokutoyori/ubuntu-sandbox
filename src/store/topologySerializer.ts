@@ -94,7 +94,6 @@ import {
 import type { WindowsDomainState } from '@/network/devices/windows/domain/DomainTypes';
 import type { NtdsOption } from '@/network/devices/windows/WinRepadmin';
 import type { ReplicationSignalState } from '@/network/devices/windows/server/ad/replication/observables';
-import { registerStandInForest } from '@/network/devices/windows/server/ad/forest/StandInForest';
 import {
   captureWindowsServerRoles, restoreWindowsServerRoles, type WindowsServerRolesState,
 } from './windowsServerRoles';
@@ -1371,7 +1370,7 @@ function captureActiveDirectory(device: WindowsServer, twin: WindowsServer, peer
   const factory = withMirroredAddresses(device, twin, () => withIsolatedForestRegistry(() => {
     if (sourceForest) {
       resetForestRegistry();
-      registerStandInForest(sourceForest, store.dnsName);
+      twin.joinStandInForest(sourceForest, store.dnsName);
     }
     twin.replayDirectoryPromotion(promotion, baseline?.snapshot);
     return twin.getDirectoryStore()?.exportSnapshot() ?? null;
