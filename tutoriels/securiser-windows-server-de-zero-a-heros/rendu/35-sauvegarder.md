@@ -119,7 +119,7 @@ The backup operation successfully completed.
 The backup of the system state successfully completed [1/13/2027 10:11 AM].
 The backup of volume (C:) completed successfully.
 Log of files successfully backed up:
-C:\Windows\Logs\WindowsServerBackup\Backup-13-01-2027_10-11-58.log
+C:\Windows\Logs\WindowsServerBackup\Backup-13-01-2027_10-11-17.log
 ```
 
 Lisons la commande :
@@ -144,7 +144,7 @@ Backup time: 1/13/2027 10:11 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/13/2027-10:11
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {3379a86f-c186-47bc-ae64-1a39f1e25401}
+Snapshot ID: {15372491-d66c-4079-8d8a-634595d7c726}
 ```
 
 Trois lignes à savoir lire. `Version identifier` est le nom de cette copie : il faudra le donner pour restaurer. `Can recover` dit ce qu'elle contient. `Backup target` dit où elle est.
@@ -154,9 +154,9 @@ PS C:\Users\Administrator> Get-ChildItem D:\WindowsImageBackup -Recurse | Format
 Name                                      Length
 ----                                      ------
 SRV-ARPEGE
-Backup 2027-01-13 101158
+Backup 2027-01-13 101117
 Catalog
-2f5e9d8a-c07c-4dc4-a903-da28a7644266.vhdx 44681
+f89ccf48-f0a7-4904-a5d9-6f088751a7bf.vhdx 44681
 SystemState.xml                           74488
 GlobalCatalog                             349
 ```
@@ -277,8 +277,8 @@ chmod -R a-w "$jour"
 FIN
 root@srv-sauvegarde:~# chmod 700 /usr/local/bin/copier-arpege
 root@srv-sauvegarde:~# copier-arpege
-getting file \SRV-ARPEGE\Backup 2027-01-13 101158\2f5e9d8a-c07c-4dc4-a903-da28a7644266.vhdx of size 44681 as SRV-ARPEGE/Backup 2027-01-13 101158/2f5e9d8a-c07c-4dc4-a903-da28a7644266.vhdx (446810000.0 KiloBytes/sec) (average inf KiloBytes/sec)
-getting file \SRV-ARPEGE\Backup 2027-01-13 101158\SystemState.xml of size 74488 as SRV-ARPEGE/Backup 2027-01-13 101158/SystemState.xml (72735.1 KiloBytes/sec) (average 116376.0 KiloBytes/sec)
+getting file \SRV-ARPEGE\Backup 2027-01-13 101117\f89ccf48-f0a7-4904-a5d9-6f088751a7bf.vhdx of size 44681 as SRV-ARPEGE/Backup 2027-01-13 101117/f89ccf48-f0a7-4904-a5d9-6f088751a7bf.vhdx (446810000.0 KiloBytes/sec) (average inf KiloBytes/sec)
+getting file \SRV-ARPEGE\Backup 2027-01-13 101117\SystemState.xml of size 74488 as SRV-ARPEGE/Backup 2027-01-13 101117/SystemState.xml (72735.1 KiloBytes/sec) (average 116376.0 KiloBytes/sec)
 getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 349 as SRV-ARPEGE/Catalog/GlobalCatalog (3490000.0 KiloBytes/sec) (average 116716.8 KiloBytes/sec)
 root@srv-sauvegarde:~# du -sh /srv/copies/*
 144K	/srv/copies/2027-01-13
@@ -290,8 +290,8 @@ L'empreinte sert à cela :
 
 ```console
 root@srv-sauvegarde:~# cd /srv/copies/* && sha256sum -c empreintes.txt
-SRV-ARPEGE/Backup 2027-01-13 101158/2f5e9d8a-c07c-4dc4-a903-da28a7644266.vhdx: OK
-SRV-ARPEGE/Backup 2027-01-13 101158/SystemState.xml: OK
+SRV-ARPEGE/Backup 2027-01-13 101117/f89ccf48-f0a7-4904-a5d9-6f088751a7bf.vhdx: OK
+SRV-ARPEGE/Backup 2027-01-13 101117/SystemState.xml: OK
 SRV-ARPEGE/Catalog/GlobalCatalog: OK
 ```
 

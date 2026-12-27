@@ -27,7 +27,7 @@ PS C:\Users\Administrator> wbadmin get items "-version:$version"
 wbadmin 1.0 - Backup command-line tool
 (C) Copyright Microsoft Corporation. All rights reserved.
 
-Volume ID = {cbc055c7-5c5e-4992-a735-567c92995040}
+Volume ID = {d400e171-70e5-49e6-b1ee-f07eb01b1046}
 Volume '', mounted at C: (Selected Files)
 ```
 
@@ -60,7 +60,7 @@ Total files recovered: 1
 Total files failed: 0
 
 Log of files successfully recovered:
-C:\Windows\Logs\WindowsServerBackup\FileRestore-14-01-2027_10-12-01.log
+C:\Windows\Logs\WindowsServerBackup\FileRestore-14-01-2027_10-11-20.log
 PS C:\Users\Administrator> Get-Content C:\Retour\clients.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40
@@ -126,15 +126,15 @@ vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
 Successfully created shadow copy for 'C:\'
-    Shadow Copy ID: {3a83d726-9e7b-425c-948f-a78aaac9d1d8}
+    Shadow Copy ID: {caef4433-136c-4eb9-acb3-d260654f89bd}
     Shadow Copy Volume Name: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3
 PS C:\Users\Administrator> vssadmin list shadows
 vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
-Contents of shadow copy set ID: {56d58152-a303-4b6f-9141-bf384416d7df}
-   Contained 1 shadow copies at creation time: 1/14/2027 10:12:01 AM
-      Shadow Copy ID: {3a83d726-9e7b-425c-948f-a78aaac9d1d8}
+Contents of shadow copy set ID: {812f1f19-6076-4ed9-9ac5-e93208715afa}
+   Contained 1 shadow copies at creation time: 1/14/2027 10:11:20 AM
+      Shadow Copy ID: {caef4433-136c-4eb9-acb3-d260654f89bd}
          Original Volume: (C:)\\?\Volume{84cc7d6e-68c6-41cb-ba4c-7779a35d1ad4}\
          Shadow Copy Volume: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3
          Originating Machine: SRV-ARPEGE
@@ -274,7 +274,7 @@ root@srv-sauvegarde:/srv/copies/2027-01-14# cp -r "$(ls -d /srv/copies/* | tail 
 root@srv-sauvegarde:/srv/copies/2027-01-14# chown -R retour: /home/retour/SRV-ARPEGE
 root@srv-sauvegarde:/srv/copies/2027-01-14# ls -l /home/retour
 total 4
-dr-xr-xr-x 5 retour retour 4096 Jan 14 10:12 SRV-ARPEGE
+dr-xr-xr-x 5 retour retour 4096 Jan 14 10:11 SRV-ARPEGE
 ```
 
 Puis on va la chercher depuis le serveur, en tapant le mot de passe du compte :
@@ -282,9 +282,9 @@ Puis on va la chercher depuis le serveur, en tapant le mot de passe du compte :
 ```powershell
 PS C:\Users\Administrator> scp -r retour@192.168.20.20:SRV-ARPEGE D:\WindowsImageBackup\
 Warning: Permanently added '192.168.20.20' (ED25519) to the list of known hosts.
-2f5e9d8a-c07c-4dc4-a903-da28a7644266.vhdx    100%   44KB  43.6KB/s   00:00
+f89ccf48-f0a7-4904-a5d9-6f088751a7bf.vhdx    100%   44KB  43.6KB/s   00:00
 SystemState.xml                              100%   73KB  72.7KB/s   00:00
-cbc055c7-5c5e-4992-a735-567c92995040.vhdx    100%   44KB  43.7KB/s   00:00
+d400e171-70e5-49e6-b1ee-f07eb01b1046.vhdx    100%   44KB  43.7KB/s   00:00
 SystemState.xml                              100%   73KB  73.2KB/s   00:00
 GlobalCatalog                                100%  697     0.7KB/s   00:00
 PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
@@ -295,13 +295,13 @@ Backup time: 1/13/2027 10:11 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/13/2027-10:11
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {3379a86f-c186-47bc-ae64-1a39f1e25401}
+Snapshot ID: {15372491-d66c-4079-8d8a-634595d7c726}
 
 Backup time: 1/14/2027 1:00 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/14/2027-01:00
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {fde28c00-5a20-4a69-8f05-b349978ec7f7}
+Snapshot ID: {14456334-0ecf-4879-868d-95c7964104d7}
 ```
 
 `wbadmin` reconnaît la copie revenue comme si elle n'était jamais partie. On essaie, sinon rien n'est prouvé :
