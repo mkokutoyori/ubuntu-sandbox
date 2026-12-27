@@ -44,6 +44,7 @@ const downloadedAhead = (): Plugin => ({
 
 const LOADED_UP_FRONT_IN_TESTS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\/src\/(?:network\/devices\/linux\/oracleClientHooks|shell\/registerDefaults)\.ts$/, "import '@/adapters/oracle/oracleEngine';"],
+  [/\/src\/network\/devices\/linux\/network\/tcpdump\/TcpdumpProgram\.ts$/, "import * as everyPrinter from './TcpdumpRunner';\nregisterTcpdumpRunner(everyPrinter);"],
   [/\/src\/store\/topologySerializer\.ts$/, "import '@/network/devices/platforms/allPlatforms';"],
   [/\/src\/terminal\/sessions\/sessionFactory\.ts$/, "import * as everySession from './allSessions';\nprovideSessions(everySession);"],
 ];

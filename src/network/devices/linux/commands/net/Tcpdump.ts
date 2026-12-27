@@ -1,6 +1,6 @@
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
-import { interleaveTcpdumpStreams, runTcpdump } from '../../network/tcpdump/TcpdumpRunner';
+import { interleaveTcpdumpStreams, runTcpdump } from '../../network/tcpdump/TcpdumpProgram';
 import { makeArgCompleter } from '../completionHelpers';
 
 export const tcpdumpCommand: LinuxCommand = {

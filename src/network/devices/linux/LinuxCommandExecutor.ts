@@ -411,6 +411,7 @@ import {
 import { resolveSshTarget } from '@/terminal/ssh/wireSshLogin';
 import { OPENSSH_SSH } from '@/terminal/ssh/sshDialect';
 import { ORACLE_CONFIG, ORACLE_OS_GID, ORACLE_OS_UID, ORACLE_OS_USER } from '@/database/oracle/OracleConfig';
+import { tcpdumpWantedBy } from './network/tcpdump/TcpdumpProgram';
 import { loadedOraclePlatform, oraclePlatform, oracleWantedBy } from '@/adapters/oracle/OraclePlatform';
 import type { DbVerifyFiles } from '@/terminal/commands/dbVerify';
 import { isOracleHomeProgram, missingHomeReport, oracleProgramPath, ORACLE_HOME_BIN, ORACLE_PROFILE_SCRIPT } from '@/database/oracle/client/LocalInstance';
@@ -7673,11 +7674,13 @@ export class LinuxCommandExecutor {
     }
   }
 
-  oracleWantedByLine(line: string): Promise<unknown> | null {
-    return oracleWantedBy(line, (word) => {
+  programsWantedByLine(line: string): Promise<unknown> | null {
+    const oracle = oracleWantedBy(line, (word) => {
       const stored = this.vfs.storedText(this.vfs.normalizePath(word, this.cwd));
       return stored !== null || word.includes('/') ? stored : this.vfs.storedText(`${LOCAL_PROGRAMS}/${word}`);
     });
+    const tcpdump = tcpdumpWantedBy(line);
+    return oracle === null || tcpdump === null ? oracle ?? tcpdump : Promise.all([oracle, tcpdump]);
   }
 
   private environmentBehind(sudo: SudoInvocation | null, env: Record<string, string> | undefined): Record<string, string> | undefined {

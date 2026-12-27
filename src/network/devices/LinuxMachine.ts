@@ -361,7 +361,7 @@ import { TcpSocketStateProjection } from '@/network/tcp/TcpSocketStateProjection
 import { TcpdumpCaptureProjection } from './linux/network/TcpdumpCaptureProjection';
 import { MasqueradeFlowProjection } from './linux/MasqueradeFlowProjection';
 import { LogindStateSync } from './linux/network/LogindStateSync';
-import { runTcpdump, type TcpdumpDeps } from './linux/network/tcpdump/TcpdumpRunner';
+import { runTcpdump, type TcpdumpDeps } from './linux/network/tcpdump/TcpdumpProgram';
 import type { TcpreplayDeps } from './linux/network/tcpreplay/TcpreplayRunner';
 import { formatLocalTime } from './linux/system/SystemInfo';
 import { shownOnTerminal, withTrailingNewline, type WrittenChunk } from '@/bash/runtime/OutputLog';
@@ -5522,8 +5522,8 @@ export abstract class LinuxMachine extends EndHost
   async executeCommand(command: string, stdin?: string): Promise<string> {
     if (this.foregroundSession === null && !this.daemonProgramHoldsTheQueue && this.daemonProgramsAtWork !== null) await this.daemonProgramsAtWork;
     if (!this.isPoweredOn) return 'Device is powered off';
-    const oracle = this.executor.oracleWantedByLine(stdin === undefined ? command : `${command}\n${stdin}`);
-    if (oracle !== null) await oracle;
+    const programs = this.executor.programsWantedByLine(stdin === undefined ? command : `${command}\n${stdin}`);
+    if (programs !== null) await programs;
     const names = [...LinuxMachine.hostOperandsInLine(command), ...this.executor.revocationHostsIn(command)];
     try {
       if (names.length === 0) return await this.executeCommandLine(command, stdin);
@@ -6875,7 +6875,7 @@ export abstract class LinuxMachine extends EndHost
   }
 
   private prepareProgramsNamedIn(content: string): void {
-    this.executor.oracleWantedByLine(content)?.catch(() => undefined);
+    this.executor.programsWantedByLine(content)?.catch(() => undefined);
   }
 
   writeFileFromEditor(path: string, content: string, declaredSizeBytes?: number): boolean {

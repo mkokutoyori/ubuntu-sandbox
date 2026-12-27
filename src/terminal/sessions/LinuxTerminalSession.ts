@@ -62,7 +62,6 @@ import {
   parseDstatArgs, formatDstatHeader, formatDstatRow, newDstatRateState,
   DSTAT_USAGE, DSTAT_VERSION, DSTAT_LISTING,
 } from '@/network/devices/linux/system/Dstat';
-import { interleaveTcpdumpStreams, runTcpdump } from '@/network/devices/linux/network/tcpdump/TcpdumpRunner';
 import { planLinuxStream, planCaptureTool, captureToolInvocation, type StreamPlan, type StreamScreen } from '@/terminal/streams/LinuxStreamPlans';
 import { primaryShellKindFor } from '@/shell/shellKind';
 import {

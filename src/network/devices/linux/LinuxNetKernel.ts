@@ -28,7 +28,7 @@ import type { Errno } from '../../core/Errno';
 import type { DHCPClient } from '../../dhcp/DHCPClient';
 import type { DnsQueryFn } from '../../dns/compat/DnsWireCompat';
 import type { TcpStack } from '../../tcp/TcpStack';
-import type { TcpdumpDeps } from './network/tcpdump/TcpdumpRunner';
+import type { TcpdumpDeps } from './network/tcpdump/TcpdumpProgram';
 import type { TcpreplayDeps } from './network/tcpreplay/TcpreplayRunner';
 import type { IScheduler } from '@/events/Scheduler';
 import type { SnmpClientSession } from '@/network/snmp/SnmpClientSession';
