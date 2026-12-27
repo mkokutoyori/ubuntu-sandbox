@@ -152,7 +152,7 @@ import { runRev } from './coreutils/RevCommand';
 import { runUpdateRcd } from './service/UpdateRcd';
 import { underTypedName } from './system/InvokedName';
 import { SCREEN_PROGRAMS, nameOnNftBackend, optionsImpliedByName } from './alternatives/ProgramNames';
-import { installImageAlternatives } from './alternatives/ImageAlternatives';
+import { installImageAlternatives, manualsBehindLinks } from './alternatives/ImageAlternatives';
 import { runUpdateAlternatives, updateAlternativesOnTerminal } from './alternatives/UpdateAlternativesCommand';
 import { runGetopt } from './coreutils/GetoptCommand';
 import { runStartStopDaemon } from './process/startStopDaemon/StartStopDaemon';
@@ -13676,6 +13676,7 @@ export class LinuxCommandExecutor {
       return { name, section: '1', synopsis: name, summary: name, body: manualBodyFromHelp(documented.help) };
     },
     commandNames: () => this.registeredCommandNames(),
+    linkedManuals: () => manualsBehindLinks(this.vfs),
   });
 
   hasManualPage(page: string): boolean {

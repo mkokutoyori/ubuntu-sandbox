@@ -2,6 +2,11 @@ import type { ManualPage } from './ManualPages';
 
 const MARGIN = 2;
 const INDENT = 7;
+const MANUAL_OF_SECTION: Readonly<Record<string, string>> = {
+  1: 'General Commands Manual', 2: 'System Calls Manual', 3: 'Library Functions Manual', '3p': 'Perl Programmers Reference Guide',
+  4: 'Kernel Interfaces Manual', 5: 'File Formats Manual', 6: 'Games Manual', 7: 'Miscellaneous Information Manual', 8: 'System Manager\'s Manual',
+  9: 'Kernel Developer\'s Manual',
+};
 
 function spread(left: string, center: string, right: string, width: number): string {
   const start = Math.max(left.length + 1, Math.ceil((width - center.length) / 2));
@@ -26,7 +31,7 @@ function filled(text: string, width: number, indent: number, hanging = indent): 
 export function renderManual(page: ManualPage, body: string | null, columns: number): string {
   const width = Math.max(40, columns - MARGIN);
   const title = `${page.name.toUpperCase()}(${page.section})`;
-  const lines = [spread(title, page.manual, title, width), '', 'NAME', ...filled(`${page.name} - ${page.description}`, width, INDENT), ''];
+  const lines = [spread(title, page.manual || (MANUAL_OF_SECTION[page.section] ?? ''), title, width), '', 'NAME', ...filled(`${page.name} - ${page.description}`, width, INDENT), ''];
   if (page.synopsis.length > 0) {
     lines.push('SYNOPSIS');
     for (const synopsis of page.synopsis) lines.push(...filled(synopsis, width, INDENT, INDENT + synopsis.split(' ')[0].length + 1));

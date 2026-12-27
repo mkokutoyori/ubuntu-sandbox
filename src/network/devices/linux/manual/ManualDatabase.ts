@@ -1,3 +1,4 @@
+import type { LinkedManual } from '../alternatives/ImageAlternatives';
 import { MANUAL_PAGES, type ManualPage } from './ManualPages';
 
 const SECTION_ORDER = ['1', 'n', 'l', '8', '3', '2', '5', '4', '9', '6', '7'];
@@ -14,6 +15,7 @@ export interface CommandManual {
 export interface ManualHost {
   commandManual(name: string): CommandManual | null;
   commandNames(): readonly string[];
+  linkedManuals(): ReadonlyMap<string, LinkedManual>;
 }
 
 const sectionRank = (section: string): number => {
@@ -32,12 +34,25 @@ export class ManualDatabase {
   constructor(private readonly host: ManualHost) {}
 
   pagesNamed(name: string, section: string | null = null): ManualPage[] {
+    const linked = this.host.linkedManuals().get(name);
+    const behind = linked === undefined ? [] : this.pagesOf(linked.page, section);
+    return behind.length > 0 ? behind : this.pagesOf(name, section);
+  }
+
+  fileOf(name: string, page: ManualPage): string {
+    const linked = this.host.linkedManuals().get(name);
+    return linked?.page === page.name ? linked.file : `/usr/share/man/man${page.section[0]}/${page.name}.${page.section}.gz`;
+  }
+
+  private pagesOf(name: string, section: string | null): ManualPage[] {
     return this.all((candidate) => candidate === name).filter((page) => page.name === name && (section === null || page.section.startsWith(section)))
       .sort((a, b) => sectionRank(a.section) - sectionRank(b.section));
   }
 
   search(matches: (page: ManualPage) => boolean): ManualPage[] {
-    return this.all().filter(matches).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) || (a.section < b.section ? -1 : 1));
+    const linked = this.host.linkedManuals();
+    const links = [...linked].flatMap(([name, { page }]) => (name === page ? [] : this.pagesOf(page, null).slice(0, 1).map((behind) => ({ ...behind, name }))));
+    return [...this.all().filter(({ name }) => linked.get(name)?.page === name || !linked.has(name)), ...links].filter(matches).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) || (a.section < b.section ? -1 : 1));
   }
 
   bodyOf(page: ManualPage): string | null {
