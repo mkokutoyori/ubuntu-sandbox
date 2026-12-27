@@ -1193,7 +1193,7 @@ function restoreIptables(device: LinuxMachine, v4?: string, v6?: string): void {
 function reviveWindowsUsers(users: readonly WindowsUser[]): WindowsUser[] {
   return users.map((u) => ({
     ...u,
-    passwordLastSet: new Date(u.passwordLastSet),
+    passwordLastSet: u.passwordLastSet === null ? null : new Date(u.passwordLastSet),
     lastLogon: u.lastLogon === null ? null : new Date(u.lastLogon),
     lockedUntil: u.lockedUntil === null ? null : new Date(u.lockedUntil),
     accountExpires: u.accountExpires == null ? null : new Date(u.accountExpires),

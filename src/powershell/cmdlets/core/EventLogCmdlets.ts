@@ -16,7 +16,7 @@ import type { CmdletContext } from '../CmdletContext';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { IEventLogProvider, EventLogEntryInfo } from '@/powershell/providers/PSProviders';
-import { psValueToString, registerPSDisplayFormatter } from '@/powershell/runtime/PSExpansion';
+import { declaredAs, psValueToString, registerPSDisplayFormatter } from '@/powershell/runtime/PSExpansion';
 import { wildcardMatches } from '@/powershell/runtime/PSWildcard';
 import { channelType, isolationOf } from '@/network/devices/windows/eventlog/ChannelFacts';
 import { parseEventHashtable } from '@/network/devices/windows/eventlog/WinEventHashFilter';
@@ -36,7 +36,7 @@ function requireEventLog(ctx: CmdletContext): IEventLogProvider {
 function winEventObject(e: EventLogEntryInfo, logName: string, machine: string): Record<string, PSValue> {
   const descriptor = describeEvent(e);
   const xml = renderEventXml(e, { channel: logName, computer: machine });
-  return {
+  return declaredAs({
     LogName: logName,
     Id: e.eventId,
     Version: descriptor.version,
@@ -57,7 +57,7 @@ function winEventObject(e: EventLogEntryInfo, logName: string, machine: string):
     MachineName: e.data?.MachineName ?? machine,
     Properties: Object.values(e.data ?? {}).map(value => ({ Value: value })) as unknown as PSValue,
     ToXml: () => xml,
-  } as Record<string, PSValue>;
+  } as Record<string, PSValue>, 'System.Diagnostics.Eventing.Reader.EventLogRecord');
 }
 
 // ── Get-WinEvent (modern API — same data behind it for the simulator) ─────

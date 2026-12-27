@@ -34,6 +34,7 @@ import type {
 } from '@/network/devices/windows/server/dhcp/WindowsDhcpv6';
 import type { GroupWriteOptions, OrgUnitWriteOptions, UserStateChanges, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
 
+import type { AccountLockoutState } from '@/network/devices/windows/server/ad/adUser';
 import type { AddsForestOptions } from '@/network/devices/windows/server/ad/adFunctionalLevels';
 import type { RemoteDirectoryTarget } from './adRemoteDirectory';
 import type { NetRouteIdentity, NetRouteUpdate } from '@/network/devices/windows/netRoute';
@@ -292,6 +293,8 @@ export interface ISmbProvider {
   unmapDrive?(target: string): boolean;
   serverConfiguration?(): Array<[string, boolean | number | string]>;
   setServerConfiguration?(name: string, value: boolean | number | string): { ok: boolean; message: string };
+  clientConfiguration?(): Array<[string, boolean | number | string]>;
+  setClientConfiguration?(name: string, value: boolean | number | string): { ok: boolean; message: string };
 }
 
 // ── AD DS (Active Directory Domain Services) ────────────────────────────────
@@ -299,7 +302,7 @@ export interface ISmbProvider {
 export interface AdUserInfo {
   guid: string; commonName: string; memberOfDns: string[];
   sam: string; upn: string; dn: string; sid: string; enabled: boolean; memberOf: string[]; fullName: string;
-  department: string; title: string; emailAddress: string; passwordLastSet: string; passwordNeverExpires: boolean;
+  department: string; title: string; emailAddress: string; passwordLastSet: Date | null; passwordNeverExpires: boolean;
   servicePrincipalNames: string[];
   properties: Record<string, string>;
   flags: Record<string, boolean>;
@@ -393,7 +396,7 @@ export interface IAdProvider {
   listObjectsWithSpns(): Array<{ name: string; servicePrincipalNames: string[] }>;
   /** `Search-ADAccount -LockedOut`. */
   listLockedOutUsers(): Array<{ sam: string; name: string; badPwdCount: number }>;
-  lockoutState(identity: string): { lockedOut: boolean; badLogonCount: number; lockoutTime: Date | null };
+  lockoutState(identity: string): AccountLockoutState;
 
   newGroup(sam: string, scope: AdGroupInfo['scope'], path?: string, category?: AdGroupInfo['category'], opts?: GroupWriteOptions): AdOpResult;
   setGroup(identity: string, attributes: Record<string, string>, target?: RemoteDirectoryTarget): AdOpResult;
@@ -543,7 +546,7 @@ export interface AdKdsRootKeyInfo { keyId: string; effectiveTime: string }
 export interface AdServiceAccountInfo {
   sam: string; dn: string; dnsHostName: string; description: string; isGroupManaged: boolean;
   principalsAllowed: string[]; managedPasswordIntervalDays: number; hostComputerDn: string;
-  servicePrincipalNames: string[]; passwordLastSet: string;
+  servicePrincipalNames: string[]; passwordLastSet: Date | null;
 }
 
 export interface AdPasswordPolicyInfo {
@@ -1505,6 +1508,22 @@ export interface AuditRule {
   inherited?: boolean;
 }
 
+export interface FileAccessRule {
+  readonly principal: string;
+  readonly type: 'allow' | 'deny';
+  readonly permissions: string[];
+  readonly inherit: AceInheritFlag[];
+  readonly inherited: boolean;
+}
+
+export interface FileSecurityDescription {
+  readonly owner: string;
+  readonly group: string;
+  readonly isProtected: boolean;
+  readonly access: readonly FileAccessRule[];
+  readonly audit: readonly AuditRule[];
+}
+
 export interface IFileSystemProvider {
   /** Check if a path exists (file or directory). */
   exists(path: string): boolean;
@@ -1560,6 +1579,7 @@ export interface IFileSystemProvider {
   /** SACL — la liste d'audit, distincte de la DACL (`Get-Acl -Audit`). */
   getAudit?(path: string): AuditRule[];
   setAudit?(path: string, rules: AuditRule[]): boolean;
+  sddlOf?(security: FileSecurityDescription): string;
 }
 
 export interface IRegistryProvider {
@@ -1568,6 +1588,7 @@ export interface IRegistryProvider {
   childKeyInfos(path: string): RegistryKeyInfo[] | null;
   readRefusal(path: string): string | null;
   securityOf(path: string): RegistrySecurity | null;
+  sddlOf?(security: RegistrySecurity, group: string): string;
   secure(path: string, security: { readonly isProtected: boolean; readonly rules: readonly RegistryAce[] }): string;
   newItem(path: string, force: boolean): string;
   removeItem(path: string, recurse: boolean): string;
@@ -2059,6 +2080,7 @@ export interface IEventLogProvider {
 export interface ITimezoneProvider {
   readonly timezone: string;
   setTimezone(nom: string): void;
+  mayChangeTimezone?(): boolean;
 }
 
 export interface DnsClientInterfaceRow {

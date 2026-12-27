@@ -47,8 +47,8 @@ import { attachSftpServer } from '@/network/protocols/ssh/sftp/server/LocalSftpS
 import { sftpProgramOf } from '@/network/protocols/ssh/server/SftpServicePlan';
 import { SshUserContext } from '@/network/protocols/ssh/SshUserContext';
 import { accessDenied, accessIdentities, guardedFileSystem, principalOf, type FsPrincipal, type FsRight } from './windows/WindowsFsAccess';
-import type { RegistryRight } from './windows/RegistryAccess';
-import { fileSddl } from './windows/FileSddl';
+import type { RegistryRight, RegistrySecurity } from './windows/RegistryAccess';
+import { fileSddl, ownedFileSddl, registryKeySddl, type SidLookup } from './windows/FileSddl';
 import { posixClientFlags, seedWindowsOpenSshFiles } from './windows/WindowsOpenSshFiles';
 import { keygenAgentOf } from '@/network/protocols/ssh/keygen/KeygenAgentPort';
 import { verboseConnectionOf, verboseTranscript, windowsClient } from '@/network/protocols/ssh/client/ConnectionTranscript';
@@ -149,7 +149,7 @@ import { BatchInterpreter } from '@/cmd/interpreter/BatchInterpreter';
 import { createWindowsBatchHost } from './windows/WindowsBatchHost';
 import { WindowsAccountsPolicy } from './windows/security/WindowsAccountsPolicy';
 import { UserRightsAssignment } from './windows/security/UserRights';
-import { buildLogonToken, isBuiltinAlias, type AccessToken, type TokenLogon } from './windows/security/AccessToken';
+import { ADMINISTRATORS_SID, buildLogonToken, isBuiltinAlias, type AccessToken, type TokenLogon } from './windows/security/AccessToken';
 import { UAC_POLICY_KEY, tokenIsFiltered, uacSettingsFrom, type UacSettings } from './windows/security/UacPolicy';
 import { askForElevation, elevationDemandOf, type ElevationAnswer, type ElevationPrompt } from './windows/security/ElevationConsent';
 import { DoskeyTable } from './windows/cli/DoskeyTable';
@@ -196,6 +196,7 @@ import type { NetbiosName } from '@/network/netbios/NetbiosNamePacket';
 import {
   NETBIOS_NAME_PORT, NetbiosNameService, SUFFIX_DOMAIN_CONTROLLERS, SUFFIX_FILE_SERVER, SUFFIX_WORKSTATION, type NetbiosInterface,
 } from '@/network/netbios/NetbiosNameService';
+import type { DirectoryStore } from './windows/server/ad/DirectoryStore';
 import { AD_WEB_SERVICES_PORT, closeOnUnreadableRequest, greetWithRpcOverHttp, KPASSWD_PORT, RPC_OVER_HTTP_ENDPOINT_MAPPER_PORT } from './windows/server/ad/domainControllerPorts';
 import { accountNameOf, principalKeyAmong, type PrincipalKey } from './windows/PrincipalName';
 import { createAuditIdentity, SYSTEM_SID, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
@@ -311,7 +312,7 @@ import { EquipmentRegistry } from '../equipment/EquipmentRegistry';
 import type { EventLogEntry } from './windows/PSEventLogProvider';
 import { type DomainMembership, type DomainPrincipal, type DomainPrincipals, type DomainSession, DomainTokenIdentity, type GroupPolicyClientState, type GroupPolicySource, type WindowsDomainState, parseDomainQualifiedUser } from './windows/domain/DomainTypes';
 import { joinDomain, type DomainJoinResult } from './windows/domain/DomainJoinClient';
-import { expandTokenIdentity, logonDomainUser, lookupDomainSession, lookupDomainPrincipal } from './windows/domain/DomainLogonClient';
+import { DOMAIN_CONTROLLERS, expandTokenIdentity, logonDomainUser, lookupDomainSession, lookupDomainPrincipal } from './windows/domain/DomainLogonClient';
 import { pullGroupPolicy } from './windows/domain/GpoPullClient';
 import { renderGroupPolicyResult } from './windows/domain/GroupPolicyResultReport';
 import { domainRoleOf, osConfigurationName, type WindowsDomainRole } from './windows/domain/DomainRole';
@@ -433,6 +434,8 @@ import { oracleWantedBy } from '@/adapters/oracle/OraclePlatform';
 import { installOracleClientHooks } from './linux/oracleClientHooks';
 import { runOrapki } from '../oracle-net/orapki';
 import { SmbServerConfiguration } from './windows/SmbServerConfiguration';
+import { SmbClientConfiguration } from './windows/SmbClientConfiguration';
+import type { SmbParameterStore } from './windows/SmbConfiguration';
 import { windowsDialectRevision } from './windows/server/smb/SmbDialect';
 import type { HostCapableDevice } from '@/network';
 import { ERROR_BAD_NETPATH, ERROR_PATH_NOT_FOUND } from './windows/win32ErrorText';
@@ -451,6 +454,7 @@ import { padToWidth } from '@/network/devices/shells/cli/TextTable';
  */
 /** Le pas du planificateur de tâches — la minute, comme sous Windows. */
 const LANMAN_SERVER_PARAMETERS = 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\LanmanServer\\Parameters';
+const LANMAN_WORKSTATION_PARAMETERS = 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters';
 const TASK_TICK_MS = 60_000;
 const S4U_LOGON: WindowsLogonDetails = {
   processName: SSHD_EXECUTABLE, logonProcess: 'sshd', authenticationPackage: 'MICROSOFT_AUTHENTICATION_PACKAGE_V1_0',
@@ -787,13 +791,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   );
   /** SMB share table (`net share` / `New-SmbShare`) — instance-owned (PRD-Windows-Server.md §7 risk 6). */
   readonly smbShares: SmbShareTable = new SmbShareTable((principal) => this.principalKey(principal));
-  readonly smbServerConfiguration = new SmbServerConfiguration({
-    read: (name) => {
-      const value = readRegistryValue(this.registry, LANMAN_SERVER_PARAMETERS, name);
-      return value === undefined ? undefined : Number(value);
-    },
-    write: (name, value) => { this.registry.setValue(parseRegistryAddress(LANMAN_SERVER_PARAMETERS)!, name, 'DWord', value); },
-  });
+  readonly smbServerConfiguration = new SmbServerConfiguration(this.smbParametersUnder(LANMAN_SERVER_PARAMETERS));
+  readonly smbClientConfiguration = new SmbClientConfiguration(this.smbParametersUnder(LANMAN_WORKSTATION_PARAMETERS));
   /** `net use` drive-letter mappings — instance-owned. */
   netUseTable: Map<string, NetUseEntry> = new Map();
   private readonly networkDrives = new WeakMap<NetUseEntry, NetworkDrive>();
@@ -1100,7 +1099,19 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   fileSddlOf(descriptor: WinSecurityDescriptor): string {
-    return fileSddl(descriptor, { sidOf: (principal) => (this.principalKey(principal).includes('\\') ? undefined : this.userMgr.getGroup(accountNameOf(principal))?.sid) ?? this.principalSid(principal) });
+    return fileSddl(descriptor, this.sidLookup());
+  }
+
+  ownedFileSddlOf(descriptor: WinSecurityDescriptor, group: string): string {
+    return ownedFileSddl(descriptor, group, this.sidLookup());
+  }
+
+  registryKeySddlOf(security: RegistrySecurity, group: string): string {
+    return registryKeySddl(security, group, this.sidLookup());
+  }
+
+  private sidLookup(): SidLookup {
+    return { sidOf: (principal) => (this.principalKey(principal).includes('\\') ? undefined : this.userMgr.getGroup(accountNameOf(principal))?.sid) ?? this.principalSid(principal) };
   }
 
   /**
@@ -2558,7 +2569,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const apReq = this.smbServiceTicket(username, serverName);
     return dialSmbShare({
       tcpStack: this.getTcpStack(), targetIp, shareName, username, password, workstation: this.hostname, ...(apReq === null ? { ntlmV1: sendsNtlmV1(this.registry) } : { apReq }), ...requirements,
+      sign: requirements.sign === true || this.smbClientConfiguration.get('RequireSecuritySignature') === true,
     });
+  }
+
+  private smbParametersUnder(key: string): SmbParameterStore {
+    return {
+      read: (name) => {
+        const value = readRegistryValue(this.registry, key, name);
+        return value === undefined ? undefined : Number(value);
+      },
+      write: (name, value) => { this.registry.setValue(parseRegistryAddress(key)!, name, 'DWord', value); },
+    };
   }
 
   private smbServiceTicket(username: string, serverName: string): Uint8Array | null {
@@ -3644,7 +3666,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     // HKCU registry policy, …) against THIS object's own OU, independently
     // of where the computer object sits (PRD AD roaming-profiles gap).
     const currentUser = this.userMgr.currentUser;
-    const userSam = currentUser.includes('\\') ? currentUser.split('\\').pop() : currentUser;
+    const userSam = localStore === null && this.activeDomainSession() === null ? undefined
+      : currentUser.slice(currentUser.lastIndexOf('\\') + 1);
     let appliedGpoNames: string[];
     let appliedUserGpoNames: string[];
     let settings: GpoSettings;
@@ -3656,6 +3679,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       this.gpoSource = {
         ...localStore.policySubjects(this.getHostname(), userSam),
         domainController: `${this.getHostname()}.${localStore.dnsName}`, site: localStore.siteForDc(this.getHostname()),
+        emptyGpoNames: rsop.emptyGpoNames, emptyUserGpoNames: rsop.emptyUserGpoNames, computerIdentity: this.controllerIdentity(localStore),
       };
     } else {
       const result = pullGroupPolicy(this.getTcpStack(), this.domainMembership, this.getHostname(), userSam);
@@ -3782,6 +3806,22 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.gpoRefreshDueAt = now + this.groupPolicyRefreshDelay();
   }
 
+  private controllerIdentity(store: DirectoryStore): DomainTokenIdentity | null {
+    const { computerDn } = store.policySubjects(this.getHostname());
+    return computerDn === null ? null
+      : expandTokenIdentity(store.netbiosName, store.accountViewAt(computerDn), dn => store.accountViewAt(dn), DOMAIN_CONTROLLERS);
+  }
+
+  private computerAccessToken(): AccessToken | null {
+    const identity = this.gpoSource?.computerIdentity ?? null;
+    if (identity === null) return null;
+    return buildLogonToken({
+      userSid: identity.userSid, domainGroups: identity.groups.filter(group => !isBuiltinAlias(group.sid)), localAccount: false,
+      logon: 'network', rights: this.userRights, filtered: false,
+      aliases: [{ sid: ADMINISTRATORS_SID, name: 'BUILTIN\\Administrators' }, ...identity.groups.filter(group => isBuiltinAlias(group.sid))],
+    });
+  }
+
   private domainControllerIdentity(): { netbiosName: string; dcAddress: string } | null {
     const store = this.getDirectoryStore();
     if (!store) return null;
@@ -3808,6 +3848,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       lastApplied: applied ? `${applied.toLocaleDateString('en-US', { timeZone: 'UTC' })} at ${applied.toLocaleTimeString('en-US', { timeZone: 'UTC' })}` : 'N/A',
       linkKbps: Math.max(0, ...this.getInterfaces().filter((port) => port.getIPAddress() !== null).map((port) => port.getNegotiatedSpeed() * 1000)),
       policyValues: this.groupPolicySystemValues(), computerPolicies: this.gpoAppliedNames, userPolicies: this.gpoAppliedUserNames,
+      computerToken: this.computerAccessToken(), userToken: this.currentAccessToken(),
       logonBanner: this.gpoLogonBanner, startupScript: this.gpoStartupScript,
     });
   }
@@ -4038,8 +4079,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * the {@link Equipment} stub so SSH (and any future caller) can authenticate
    * a Windows account without reaching into the private user manager.
    */
-  checkPassword(username: string, password: string): boolean {
-    return this.userMgr.checkPassword(username, password);
+  checkPassword(username: string, password: string, logonType = 2): boolean {
+    return this.userMgr.checkPassword(username, password, logonType);
   }
 
   /** Look up a local account without reaching into the private user manager — used by `runas`'s interactive validation (WindowsTerminalSession.tryStartRunasInteractive). */
@@ -6852,6 +6893,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const host = this.procMgr.getProcessesByName(image)[0]
       ?? (image === 'pwsh.exe' ? this.procMgr.getProcessesByName('powershell.exe')[0] : undefined);
     return host?.pid ?? 0;
+  }
+
+  mayChangeTimezone(processName = POWERSHELL_HOST_APPLICATION): boolean {
+    return this.exercisePrivilege({ privilege: 'SeTimeZonePrivilege', server: 'Security', processName });
   }
 
   changeSystemTime(epochMs: number, processName = POWERSHELL_HOST_APPLICATION): boolean {

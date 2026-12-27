@@ -8,8 +8,8 @@
  * optional and gives none for these two calls, so it is rendered « - ». Task 13057 follows the order of the subcategories
  * (Sensitive Privilege Use is 13056 in the example of the page).
  *
- * Measured before the change: no code path wrote 4673 any more, whatever the audit policy. Discrimination (this probe on
- * 884eacfa9): 5 of 6 cases fall; the WITNESS passes either way (nothing is written while the subcategory is off). `Set-Date -Adjust` took only a TimeSpan object, where
+ * Measured before the change: no code path wrote 4673 any more, whatever the audit policy. Discrimination (the production
+ * change taken out, probe rerun): 5 of 6 cases fall; the WITNESS passes either way (nothing is written while the subcategory is off). `Set-Date -Adjust` took only a TimeSpan object, where
  * the Set-Date page writes `Set-Date -Adjust -0:10:0`.
  */
 import { describe, it, expect, beforeEach } from 'vitest';

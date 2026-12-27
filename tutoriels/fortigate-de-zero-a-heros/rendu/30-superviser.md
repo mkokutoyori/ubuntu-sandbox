@@ -227,14 +227,14 @@ To: securite@brumevent.example
 Reply-To: DoNotReply@fortinet-notifications.com
 Subject: Connexion refusee sur FGT-SRG
 
-date=2026-12-22 time=08:54:27 eventtime=1797926067043123200 logid="0100032002" type="event" subtype="system" level="alert" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="Admin login failed" user="admin" ui="ssh(10.70.10.10)" method="ssh" srcip=10.70.10.10 dstip=10.70.10.1 action="login" status="failed" reason="passwd_invalid" msg="Administrator admin login failed from ssh(10.70.10.10) because of invalid password"
+date=2026-12-22 time=08:54:27 eventtime=1797926067042920400 logid="0100032002" type="event" subtype="system" level="alert" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="Admin login failed" user="admin" ui="ssh(10.70.10.10)" method="ssh" srcip=10.70.10.10 dstip=10.70.10.1 action="login" status="failed" reason="passwd_invalid" msg="Administrator admin login failed from ssh(10.70.10.10) because of invalid password"
 ```
 
 Tout y est : quel compte (`user="admin"`), d'où (`srcip`), par quel moyen (`method="ssh"`), et pourquoi (`passwd_invalid`). La même ligne attend sur le collecteur :
 
 ```console
 root@srv-sup:~# grep "Admin login failed" /var/log/fortigate.log
-Dec 22 07:54:27 _gateway date=2026-12-22 time=08:54:27 eventtime=1797926067043123200 logid="0100032002" type="event" subtype="system" level="alert" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="Admin login failed" user="admin" ui="ssh(10.70.10.10)" method="ssh" srcip=10.70.10.10 dstip=10.70.10.1 action="login" status="failed" reason="passwd_invalid" msg="Administrator admin login failed from ssh(10.70.10.10) because of invalid password"
+Dec 22 07:54:27 _gateway date=2026-12-22 time=08:54:27 eventtime=1797926067042920400 logid="0100032002" type="event" subtype="system" level="alert" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="Admin login failed" user="admin" ui="ssh(10.70.10.10)" method="ssh" srcip=10.70.10.10 dstip=10.70.10.1 action="login" status="failed" reason="passwd_invalid" msg="Administrator admin login failed from ssh(10.70.10.10) because of invalid password"
 ```
 
 Enfin, le pare-feu tient le compte de ses automatismes :

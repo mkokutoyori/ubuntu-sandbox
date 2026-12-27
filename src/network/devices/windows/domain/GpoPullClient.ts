@@ -18,6 +18,7 @@
 import type { TcpStack } from '@/network/tcp/TcpStack';
 import { dialLdap } from '../server/ad/ldap/LdapClient';
 import { readDcIdentity, rootDnOf } from './DcHostnameDiscovery';
+import { DOMAIN_COMPUTERS, readTokenIdentity } from './DomainLogonClient';
 import type { DomainMembership, GroupPolicySource } from './DomainTypes';
 import type { GpoSettings } from '../server/ad/AdTypes';
 import { containerChain, resolveGroupPolicy, type GpoContainerReader } from '../server/ad/GpoResolution';
@@ -28,6 +29,8 @@ export interface GpoPullResult {
   failure?: 'no-domain-controller' | 'access-denied';
   appliedGpoNames: string[];
   appliedUserGpoNames: string[];
+  emptyGpoNames: string[];
+  emptyUserGpoNames: string[];
   settings: GpoSettings;
   source?: GroupPolicySource;
 }
@@ -58,14 +61,14 @@ function valuesOf(attrs: LdapAttributes, name: string): string[] {
 export function pullGroupPolicy(tcpStack: TcpStack, membership: DomainMembership, hostname: string, userSam?: string): GpoPullResult {
   const conn = dialLdap(tcpStack, membership.dcAddress);
   if (!conn.ok || !conn.client) {
-    return { ok: false, failure: 'no-domain-controller', message: 'The processing of Group Policy failed because of lack of network connectivity to a domain controller.', appliedGpoNames: [], appliedUserGpoNames: [], settings: {} };
+    return { ok: false, failure: 'no-domain-controller', message: 'The processing of Group Policy failed because of lack of network connectivity to a domain controller.', appliedGpoNames: [], appliedUserGpoNames: [], emptyGpoNames: [], emptyUserGpoNames: [], settings: {} };
   }
   const ldap = conn.client;
   const computerSam = `${hostname}$`;
   const bind = ldap.bind(computerSam, membership.machineSecret);
   if (!bind.ok) {
     ldap.unbind();
-    return { ok: false, failure: 'access-denied', message: 'Access is denied.', appliedGpoNames: [], appliedUserGpoNames: [], settings: {} };
+    return { ok: false, failure: 'access-denied', message: 'Access is denied.', appliedGpoNames: [], appliedUserGpoNames: [], emptyGpoNames: [], emptyUserGpoNames: [], settings: {} };
   }
 
   const rootDn = rootDnOf(membership.dnsName);
@@ -90,11 +93,13 @@ export function pullGroupPolicy(tcpStack: TcpStack, membership: DomainMembership
     computerDn ? containerChain(computerDn, rootDn) : [rootDn],
     userDn ? containerChain(userDn, rootDn) : undefined,
   );
+  const computerIdentity = readTokenIdentity(ldap, membership, computerSam, DOMAIN_COMPUTERS);
   const dc = readDcIdentity(ldap, membership.dnsName);
   ldap.unbind();
   const source: GroupPolicySource = {
     computerDn: computerDn ?? null, userDn: userDn ?? null, site: dc?.site ?? null,
     domainController: dc === null ? membership.dcAddress : `${dc.hostname}.${membership.dnsName}`,
+    emptyGpoNames: result.emptyGpoNames, emptyUserGpoNames: result.emptyUserGpoNames, computerIdentity,
   };
   return { ok: true, message: '', ...result, source };
 }

@@ -21,13 +21,16 @@ import { SECURE_STRING_TYPE_NAME, isSecureStringValue } from '@/powershell/crede
 import { isMatchInfo, matchInfoText, searchedFromOf } from '@/powershell/runtime/matchInfo';
 import { renderTable, type TableColumn, padToWidth } from '../shells/cli/TextTable';
 import { testConnectionView } from './TestConnectionViews';
+import { aclListView, aclTableView } from './AclView';
 import { commandInfoView } from './CommandInfoView';
+import { moduleInfoView } from './ModuleInfoView';
 import { fileSystemChildrenTable } from './FileSystemView';
 import { appendComputerName, remotingView, showsComputerName, typeOf } from './RemotingViews';
 import { processView } from './ProcessView';
 import { registryKeyView } from './RegistryView';
 import { websiteView } from './server/iis/WebsiteView';
 import { bitLockerVolumeView } from './bitlocker/BitLockerView';
+import { isSelectedObject } from '@/powershell/runtime/PSSelectedObject';
 import { isHashtable } from '@/powershell/runtime/PSHashtable';
 import { JOB_TYPE } from '@/powershell/providers/JobTable';
 import { psValueToString, registeredDisplay, toCultureString } from '@/powershell/runtime/PSExpansion';
@@ -677,7 +680,7 @@ export function formatTable(objects: PSObject[], args: string, isAlignedRight: (
   }
 
   if (properties === null && !hideHeaders) {
-    const view = fileSystemChildrenView(objects) ?? processView(objects);
+    const view = fileSystemChildrenView(objects) ?? processView(objects) ?? aclTableView(objects);
     if (view !== null) return view;
   }
 
@@ -738,6 +741,9 @@ export function formatList(objects: PSObject[], args: string): string {
     }
   }
 
+  const accessControl = properties === null ? aclListView(objects) : null;
+  if (accessControl !== null) return accessControl;
+
   const blocks: string[] = [];
   for (const obj of objects) {
     const keys = properties || Object.keys(obj).filter(k => typeof obj[k] !== 'function');
@@ -763,6 +769,7 @@ export function formatList(objects: PSObject[], args: string): string {
  */
 export function formatDefault(objects: PSObject[]): string {
   if (objects.length === 0) return '';
+  if (objects.every(isSelectedObject)) return genericView(objects);
   const shown = showsComputerName(objects[0]);
   if (shown === null) return predefinedView(objects) ?? genericView(objects);
   const view = predefinedView(objects.map(entry => withoutKeys(entry, ['PSComputerName', 'RunspaceId'])));
@@ -872,8 +879,12 @@ function predefinedView(objects: PSObject[]): string | null {
   if (partitions !== null) return partitions;
   const members = memberDefinitionView(objects);
   if (members !== null) return members;
+  const accessControl = aclTableView(objects);
+  if (accessControl !== null) return accessControl;
   const commands = commandInfoView(objects);
   if (commands !== null) return commands;
+  const modules = moduleInfoView(objects);
+  if (modules !== null) return modules;
   const processes = processView(objects);
   if (processes !== null) return processes;
   const keys = Object.keys(objects[0]);

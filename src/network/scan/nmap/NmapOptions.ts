@@ -1,3 +1,4 @@
+import { DEFAULT_TIMING, timingTemplateNamed, type TimingTemplate } from './TimingTemplate';
 import { parsePortSpec } from './PortSpec';
 import { NMAP_LONG_OPTIONS, NMAP_SHORT_OPTIONS } from './NmapOptionTables';
 import { NMAP_DEFAULT_STYLESHEET, NMAP_WEB_STYLESHEET } from './NmapXml';
@@ -227,6 +228,7 @@ export interface NmapOptions {
   excluded?: AddrSet;
   discovery?: readonly DiscoveryProbe[];
   listScan: boolean;
+  timing: TimingTemplate;
 }
 
 /**
@@ -273,15 +275,17 @@ export const NMAP_BANNER = `Starting Nmap ${NMAP_VERSION} ( https://nmap.org )`;
 const UNKNOWN_TAIL = 'See the output of nmap -h for a summary of options.';
 
 /**
- * `-T` ne regle qu'une vitesse et `-r` qu'un ordre de tirage des ports.
- * Ce simulateur livre ses trames de facon synchrone et ne tire aucun
- * ordre : leur effet observable est DEJA atteint, donc les accepter sans
- * rien changer est exact, la ou les refuser annoncerait un manque qui
+ * `-r` ne regle qu'un ordre de tirage des ports. Ce simulateur n'en tire
+ * aucun : son effet observable est DEJA atteint, donc l'accepter sans
+ * rien changer est exact, la ou le refuser annoncerait un manque qui
  * n'existe pas.
  */
 function acceptedWithoutEffect(arg: string): boolean {
-  return arg === '-r' || /^-T[0-5]?$/.test(arg);
+  return arg === '-r';
 }
+
+const UNKNOWN_TIMING_MODE = 'Unknown timing mode (-T argument).  Use either "Paranoid", "Sneaky", "Polite",'
+  + ' "Normal", "Aggressive", "Insane" or a number from 0 (Paranoid) to 5 (Insane)';
 
 const PING_TYPE_NAMES: Readonly<Record<string, DiscoveryProbeKind>> = {
   E: 'icmp-echo', I: 'icmp-echo', S: 'tcp-syn', A: 'tcp-ack', T: 'tcp-ack',
@@ -505,6 +509,7 @@ export function parseNmapArgs(args: string[], privileged: boolean): NmapOptions 
   const warnings: string[] = [];
   const discovery: DiscoveryProbe[] = [];
   let listScan = false;
+  let timing = DEFAULT_TIMING;
   let advanced = false;
   let privilegeOverride: boolean | undefined;
 
@@ -515,6 +520,20 @@ export function parseNmapArgs(args: string[], privileged: boolean): NmapOptions 
     if (a === '-p-') { ports = parsePortSpec('-'); continue; }
     if (a.startsWith('-p')) { ports = parsePortSpec(a.slice(2)); continue; }
 
+    if (a.startsWith('-T') || a === '--timing' || a.startsWith('--timing=')) {
+      const attached = a.startsWith('-T') ? a.slice(2) : a.slice('--timing='.length);
+      const spec = attached !== '' ? attached : args[++i];
+      if (spec === undefined) {
+        throw new NmapOptionError([
+          a === '--timing' ? "nmap: option '--timing' requires an argument" : "nmap: option requires an argument -- 'T'",
+          UNKNOWN_TAIL,
+        ]);
+      }
+      const template = timingTemplateNamed(spec);
+      if (template === null) quitting(warnings, UNKNOWN_TIMING_MODE);
+      timing = template;
+      continue;
+    }
     if (a === '-F') { ports = fastPorts(); continue; }
     if (a === '--top-ports' && args[i + 1] !== undefined) {
       ports = topPorts(Number(args[++i]) || 0);
@@ -800,7 +819,7 @@ export function parseNmapArgs(args: string[], privileged: boolean): NmapOptions 
     lateWarnings, privileged: isRoot,
     ...(fatalAfterBanner === undefined ? {} : { fatalAfterBanner }),
     outputNormal, outputGreppable, outputXml,
-    inputFile, excludeFile, excludeSpecs, randomTargets, listScan,
+    inputFile, excludeFile, excludeSpecs, randomTargets, listScan, timing,
     ...(plan.length > 0 ? { discovery: plan } : {}),
   };
 }

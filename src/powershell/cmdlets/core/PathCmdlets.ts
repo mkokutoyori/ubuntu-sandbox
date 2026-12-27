@@ -14,14 +14,14 @@ import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import { isScriptBlockValue } from '@/powershell/parser/PSASTNode';
 import { AD_NULL_GUID } from '@/network/devices/windows/server/ad/AdTypes';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
-import { psValueToString } from '@/powershell/runtime/PSExpansion';
+import { declaredAs, psValueToString } from '@/powershell/runtime/PSExpansion';
 import { fileDigestHex, fileDigestName } from '@/crypto/hash';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { wildcardToRegex, wildcardMatches, hasWildcard } from '@/powershell/runtime/PSWildcard';
 import { parseAttributeNames, isDefaultVisible } from '@/network/devices/windows/fileAttributes';
 import { joinPath } from '@/network/devices/windows/WinPathSpec';
 import { parentPathOf } from '@/network/devices/windows/windowsPath';
-import { namedRecord } from '@/powershell/runtime/PSPathInfo';
+import { FILESYSTEM_QUALIFIER, namedRecord } from '@/powershell/runtime/PSPathInfo';
 import { copyOntoItself, directoryExists, driveNotFound, pathNotFound, unauthorizedAccess, type ProviderFailure } from './ProviderFailures';
 import {
   CLEAR_CONTENT_REFUSAL, COPY_ACROSS_PROVIDERS, copyNamespaceItem, listNamespace, namespaceExists, namespaceTarget, newNamespaceItem,
@@ -30,12 +30,13 @@ import {
 import { fileSystemDriveExists, itemNotFound, pathInfoOf, providerPathOf } from './ProviderPaths';
 import { registryProviderPath, type RegistryKeyInfo, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
 import { parameterNotFound } from '@/powershell/runtime/semantics/PSParameterBinder';
+import { DIRECTORY_SECURITY_TYPE, FILE_SECURITY_TYPE, REGISTRY_SECURITY_TYPE } from '@/network/devices/windows/AclView';
 import { registryKeyObject, registryNotes, registryRulesFrom, shownRegistryRules, shownRegistryValues, storedRegistryValue } from './RegistryKeyObject';
 import {
   certificateProviderPath, isCertificatePath, listCertificatePath, parseCertificatePath, type CertificateListing,
 } from '@/network/devices/windows/PSCertificatePaths';
 import { certificateObject } from './CertificateObject';
-import type { DirEntry } from '@/powershell/providers/PSProviders';
+import type { AuditRule, DirEntry, FileAccessRule } from '@/powershell/providers/PSProviders';
 import { directoryNotFoundMessage, UnauthorizedAccessError, VirusInfectedError, unauthorizedAccessMessage } from '@/powershell/runtime/semantics/DotNetIoMessages';
 
 function isRegistryPath(path: string): boolean {
@@ -497,8 +498,6 @@ export class GetChildItemCmdlet implements ICmdlet {
   }
 }
 
-const FILE_SYSTEM_PREFIX = 'Microsoft.PowerShell.Core\\FileSystem::';
-
 function relativeName(item: Record<string, PSValue>, container: string): PSValue {
   const full = psValueToString(item['FullName'] ?? '');
   const prefix = `${container.replace(/[\\/]+$/, '')}\\`;
@@ -520,10 +519,14 @@ function renderedAs<T extends object>(record: T, text: () => string): T {
   return record;
 }
 
+const DIRECTORY_TYPE = 'System.IO.DirectoryInfo';
+const FILE_TYPE = 'System.IO.FileInfo';
+
 function directoryInfo(path: string, shown: 'name' | 'full'): Record<string, PSValue> {
   const isRoot = parentPathOf(path) === '';
   const name = isRoot ? path : baseNameOf(path);
   const record: Record<string, PSValue> = { Name: name, FullName: path, Exists: true, PSIsContainer: true };
+  declaredAs(record, DIRECTORY_TYPE);
   renderedAs(record, () => (shown === 'name' ? name : path));
   Object.defineProperty(record, 'Parent', { get: () => (isRoot ? null : directoryInfo(parentPathOf(path), 'name')), enumerable: false });
   return record;
@@ -553,8 +556,8 @@ function entryObject(dir: string, e: DirEntry, shown: 'name' | 'full' = 'name'):
     Attributes: attributesText(e.isDirectory, attributes),
     IsReadOnly: attributes.has('readonly'),
     Exists: true,
-    PSPath: `${FILE_SYSTEM_PREFIX}${fullName}`,
-    PSParentPath: `${FILE_SYSTEM_PREFIX}${dir}`,
+    PSPath: `${FILESYSTEM_QUALIFIER}${fullName}`,
+    PSParentPath: `${FILESYSTEM_QUALIFIER}${dir}`,
     PSChildName: e.name,
     PSDrive: namedRecord(driveName, driveName),
     PSProvider: namedRecord('FileSystem', 'Microsoft.PowerShell.Core\\FileSystem'),
@@ -566,6 +569,7 @@ function entryObject(dir: string, e: DirEntry, shown: 'name' | 'full' = 'name'):
     record['Directory'] = directoryInfo(dir, 'full');
     record['DirectoryName'] = dir;
   }
+  declaredAs(record, e.isDirectory ? DIRECTORY_TYPE : FILE_TYPE);
   renderedAs(record, () => (shown === 'name' ? e.name : fullName));
   return record;
 }
@@ -1398,7 +1402,7 @@ export function itemObject(
     Extension: isDir ? '' : (name.includes('.') ? name.slice(name.lastIndexOf('.')) : ''),
     Mode: modeOf(isDir, new Set(isDir ? [] : ['archive'])),
   };
-  return renderedAs(record, () => absolute);
+  return renderedAs(declaredAs(record, isDir ? DIRECTORY_TYPE : FILE_TYPE), () => absolute);
 }
 
 // ─── Move-Item ────────────────────────────────────────────────────────────
@@ -1971,7 +1975,10 @@ export class GetAclCmdlet implements ICmdlet {
     const security = info === null ? null : ctx.providers.registry?.securityOf(path) ?? null;
     if (info === null || security === null) return null;
     const header = { path: psValueToString(registryNotes(info).PSPath), owner: security.owner, group: security.owner, isProtected: security.isProtected };
-    return accessControlObject(header, shownRegistryRules(security) as PSValue[], []);
+    return accessControlObject(header, shownRegistryRules(security) as PSValue[], [], {
+      type: REGISTRY_SECURITY_TYPE, rights: 'RegistryRights',
+      sddl: ({ access, isProtected }) => ctx.providers.registry?.sddlOf?.({ owner: header.owner, isProtected, rules: registryRulesFrom(access) }, header.group) ?? '',
+    });
   }
 
   private aclOf(ctx: CmdletContext, path: string): PSValue {
@@ -2027,13 +2034,53 @@ export class GetAclCmdlet implements ICmdlet {
       InheritanceFlags:  inheritanceFlagsText(a.inherit ?? []),
       PropagationFlags:  propagationFlagsText(a.inherit ?? []),
     } as unknown as PSValue));
-    return accessControlObject({ path, owner: acl.owner, group: 'BUILTIN\\Administrators', isProtected: acl.protected === true }, accessArr, auditArr);
+    const header = {
+      path: `${FILESYSTEM_QUALIFIER}${fs.normalizePath(path, fs.getCwd())}`, owner: acl.owner, group: 'BUILTIN\\Administrators', isProtected: acl.protected === true,
+    };
+    return accessControlObject(header, accessArr, auditArr, {
+      type: fs.isDirectory(path) ? DIRECTORY_SECURITY_TYPE : FILE_SECURITY_TYPE, rights: 'FileSystemRights',
+      sddl: ({ access, audit, isProtected }) => fs.sddlOf?.({
+        owner: header.owner, group: header.group, isProtected, access: access.map(fileAccessRule), audit: audit.map(fileAuditRule),
+      }) ?? '',
+    });
   }
+}
+
+interface AccessControlKind {
+  readonly type: string;
+  readonly rights: 'FileSystemRights' | 'RegistryRights';
+  readonly sddl: (shown: { access: Record<string, PSValue>[]; audit: Record<string, PSValue>[]; isProtected: boolean }) => string;
+}
+
+function fileAccessRule(rule: Record<string, PSValue>): FileAccessRule {
+  return {
+    principal: psValueToString(rule['IdentityReference'] ?? ''),
+    type: psValueToString(rule['AccessControlType'] ?? 'Allow') === 'Deny' ? 'deny' : 'allow',
+    permissions: fileSystemRightsOf(psValueToString(rule['FileSystemRights'] ?? '')),
+    inherit: inheritFlagsOf(psValueToString(rule['InheritanceFlags'] ?? 'None'), psValueToString(rule['PropagationFlags'] ?? 'None')),
+    inherited: rule['IsInherited'] === true,
+  };
+}
+
+function fileAuditRule(rule: Record<string, PSValue>): AuditRule {
+  const flags = psValueToString(rule['AuditFlags'] ?? '');
+  const { principal, permissions, inherit, inherited } = fileAccessRule(rule);
+  return {
+    principal, permissions, inherit, inherited,
+    flags: [...(/success/i.test(flags) ? ['success' as const] : []), ...(/failure/i.test(flags) ? ['failure' as const] : [])],
+  };
+}
+
+function rulesText(rules: readonly PSValue[], decision: 'AccessControlType' | 'AuditFlags', rights: AccessControlKind['rights']): string {
+  return rules.map((rule) => {
+    const record = rule as Record<string, PSValue>;
+    return `${psValueToString(record.IdentityReference)} ${psValueToString(record[decision])}  ${psValueToString(record[rights])}`;
+  }).join('\n');
 }
 
 interface AccessControlHeader { readonly path: string; readonly owner: string; readonly group: string; readonly isProtected: boolean }
 
-function accessControlObject(header: AccessControlHeader, accessArr: PSValue[], auditArr: PSValue[]): PSValue {
+function accessControlObject(header: AccessControlHeader, accessArr: PSValue[], auditArr: PSValue[], kind: AccessControlKind): PSValue {
     const result: Record<string, PSValue> = {
       Path:  header.path,
       Owner: header.owner,
@@ -2088,7 +2135,16 @@ function accessControlObject(header: AccessControlHeader, accessArr: PSValue[], 
         return null;
       }) as unknown as PSValue,
     };
-    return result;
+    const computed = (get: () => PSValue): PropertyDescriptor => ({ get, enumerable: true, configurable: true });
+    Object.defineProperties(result, {
+      AccessToString: computed(() => rulesText(accessArr, 'AccessControlType', kind.rights)),
+      AuditToString: computed(() => rulesText(auditArr, 'AuditFlags', kind.rights)),
+      Sddl: computed(() => kind.sddl({
+        access: accessArr as Record<string, PSValue>[], audit: auditArr as Record<string, PSValue>[],
+        isProtected: isTruthyPSValue(result['AreAccessRulesProtected']),
+      })),
+    });
+    return declaredAs(result, kind.type);
 }
 
 export class SetAclCmdlet implements ICmdlet {
@@ -2159,12 +2215,7 @@ export class SetAclCmdlet implements ICmdlet {
     if (Array.isArray(access)) {
       const explicit = access.map(a => a as unknown as Record<string, PSValue>)
         .filter(rule => rule['IsInherited'] !== true && psValueToString(rule['IdentityReference'] ?? '') !== '')
-        .map(rule => ({
-          principal: psValueToString(rule['IdentityReference'] ?? ''),
-          type: psValueToString(rule['AccessControlType'] ?? 'Allow') === 'Deny' ? 'deny' as const : 'allow' as const,
-          permissions: fileSystemRightsOf(psValueToString(rule['FileSystemRights'] ?? '')),
-          inherit: inheritFlagsOf(psValueToString(rule['InheritanceFlags'] ?? 'None'), psValueToString(rule['PropagationFlags'] ?? 'None')),
-        }));
+        .map(fileAccessRule);
       if (fs.replaceAcl) fs.replaceAcl(path, explicit);
       else for (const ace of explicit) fs.addAce(path, ace);
     }

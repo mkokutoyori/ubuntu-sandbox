@@ -35,7 +35,7 @@ import type { DirectoryStore } from '@/network/devices/windows/server/ad/Directo
 import { MAIL_FOLDER_NAMES, type Mailbox as MailboxRecord } from '@/network/devices/windows/server/exchange/MailboxStore';
 import { domainOf } from '@/network/smtp/relay';
 import { PSRegistryProvider, WINDOWS_CLIENT_PRODUCT_IDENTITY, WINDOWS_SERVER_PRODUCT_IDENTITY, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
-import type { RegistryAce, RegistryRight } from '@/network/devices/windows/RegistryAccess';
+import type { RegistryAce, RegistryRight, RegistrySecurity } from '@/network/devices/windows/RegistryAccess';
 import { PSEventLogProvider } from '@/network/devices/windows/PSEventLogProvider';
 import {
   LOOPBACK_IFINDEX, toDisplayName, toPortName, formatLinkSpeedMbps, withWindowsZone,
@@ -111,13 +111,14 @@ import type {
   IDhcpServerProvider, DhcpOpResult, DhcpScopeInfo, DhcpLeaseInfo,
   INpsProvider, NpsOpResult, NasClientInfo, NetworkPolicyInfo,
   ConnectionRequestPolicyConditionsInfo, ConnectionRequestPolicyInfo,
-  DirEntry, ServiceInfo, ProcessInfo, UserInfo, GroupInfo, GroupMemberInfo, LocalUserChanges,
+  DirEntry, FileSecurityDescription, ServiceInfo, ProcessInfo, UserInfo, GroupInfo, GroupMemberInfo, LocalUserChanges,
   NetAdapterEntry, AdapterStatisticsInfo, IPAddressInfo, RouteInfo, EventLogEntryInfo,
   NicTeamInfo, NicTeamMemberInfo, NicTeamNicInfo, NewNicTeamRequest, SetNicTeamRequest,
   ScheduledTaskInfo, DiskInfo, VolumeInfo, PartitionInfo, IWmiProvider,
   NeighborInfo,
 } from '@/powershell/providers/PSProviders';
 import { POWERSHELL_HOME, POWERSHELL_HOST_APPLICATION, type PSValue } from '@/powershell/runtime/PSEnvironment';
+import type { AccountLockoutState } from '@/network/devices/windows/server/ad/adUser';
 import type { AddsForestOptions } from '@/network/devices/windows/server/ad/adFunctionalLevels';
 import type { GroupWriteOptions, OrgUnitWriteOptions, UserStateChanges, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
 import type { AdComputer, AdGroup, AdUser, Gpo } from '@/network/devices/windows/server/ad/AdTypes';
@@ -346,6 +347,10 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
       })),
     };
   }
+  sddlOf({ owner, group, isProtected, access, audit }: FileSecurityDescription): string {
+    return this.pc.ownedFileSddlOf({ owner, aclProtected: isProtected, acl: access, sacl: audit.map(rule => ({ ...rule, inherit: [...(rule.inherit ?? [])] })) }, group);
+  }
+
   replaceAcl(path: string, aces: Array<{ principal: string; type: 'allow' | 'deny'; permissions: string[]; inherit?: readonly string[] }>): boolean {
     const abs = this.abs(path);
     const e = this.fs().resolve(abs);
@@ -502,6 +507,13 @@ class WindowsSmbAdapter implements ISmbProvider {
   }
   setServerConfiguration(name: string, value: boolean | number | string): { ok: boolean; message: string } {
     const result = this.pc.smbServerConfiguration.set(name, value);
+    return 'message' in result ? { ok: false, message: result.message } : { ok: true, message: '' };
+  }
+  clientConfiguration(): Array<[string, boolean | number | string]> {
+    return this.pc.smbClientConfiguration.snapshot();
+  }
+  setClientConfiguration(name: string, value: boolean | number | string): { ok: boolean; message: string } {
+    const result = this.pc.smbClientConfiguration.set(name, value);
     return 'message' in result ? { ok: false, message: result.message } : { ok: true, message: '' };
   }
 
@@ -891,7 +903,7 @@ class WindowsAdAdapter implements IAdProvider {
   listLockedOutUsers(): Array<{ sam: string; name: string; badPwdCount: number }> {
     return this.requireStore('Search-ADAccount').listLockedOutUsers();
   }
-  lockoutState(identity: string): { lockedOut: boolean; badLogonCount: number; lockoutTime: Date | null } {
+  lockoutState(identity: string): AccountLockoutState {
     return this.requireStore('Get-ADUser').lockoutState(identity);
   }
   removeUser(identity: string): AdOpResult {
@@ -1837,7 +1849,8 @@ function toUserInfo(
     accountExpires: u.accountExpires,
     userMayChangePassword: u.userMayChangePassword,
     passwordExpires: expiresAt === null ? null : new Date(expiresAt),
-    passwordChangeableDate: new Date(u.passwordLastSet.getTime() + manager.passwordMinimumAgeDays() * 86_400_000),
+    passwordChangeableDate: u.passwordLastSet === null
+      ? null : new Date(u.passwordLastSet.getTime() + manager.passwordMinimumAgeDays() * 86_400_000),
   };
 }
 function toGroupInfo(g: import('@/network/devices/windows/WindowsUserManager').WindowsGroup): GroupInfo {
@@ -1857,6 +1870,7 @@ class WindowsRegistryAdapter implements IRegistryProvider {
   constructor(
     private readonly reg: PSRegistryProvider,
     private readonly mayAccess: (path: string, right: RegistryRight) => boolean,
+    private readonly describe: (security: RegistrySecurity, group: string) => string,
   ) {}
 
   private refused(cmdlet: string, path: string, right: RegistryRight): string | null {
@@ -1872,6 +1886,7 @@ class WindowsRegistryAdapter implements IRegistryProvider {
   childKeyInfos(path: string) { return this.reg.childKeyInfos(path); }
   readRefusal(path: string): string | null { return this.mayAccess(path, 'ReadKey') ? null : 'Requested registry access is not allowed.'; }
   securityOf(path: string) { return this.reg.securityOf(path); }
+  sddlOf(security: RegistrySecurity, group: string): string { return this.describe(security, group); }
   secure(path: string, security: { readonly isProtected: boolean; readonly rules: readonly RegistryAce[] }): string {
     const refusal = this.refusedOnKey('Set-Acl', path, 'ChangePermissions');
     if (refusal !== null) return refusal;
@@ -4207,7 +4222,7 @@ export function createWindowsPSProviders(
       advance: (ms) => (pc as unknown as { advanceTime: (ms: number) => void }).advanceTime(ms),
     }),
     users:          new WindowsUserAdapter(pc),
-    registry:       new WindowsRegistryAdapter(reg, (path, right) => pc.mayAccessRegistry(path, right)),
+    registry:       new WindowsRegistryAdapter(reg, (path, right) => pc.mayAccessRegistry(path, right), (security, group) => pc.registryKeySddlOf(security, group)),
     eventLog:       new WindowsEventLogAdapter(log),
     directoryAudit: pc.directoryAudit(),
     pipelineAudit:  pc.pipelineAudit(),
@@ -4216,7 +4231,11 @@ export function createWindowsPSProviders(
     vpn:            new WindowsVpnAdapter(pc),
     // Le fuseau vit sur l'identite de la machine, la meme que
     // `timedatectl` lit cote Linux (`PRD-NTP-Tutoriel.md` §5).
-    identity: (pc as unknown as { getTimezoneStore?: () => { timezone: string; setTimezone(n: string): void } }).getTimezoneStore?.() ?? null,
+    identity: {
+      get timezone(): string { return pc.getTimezoneStore().timezone; },
+      setTimezone: (name: string) => { pc.getTimezoneStore().setTimezone(name); },
+      mayChangeTimezone: () => pc.mayChangeTimezone(),
+    },
     scheduledTasks: new WindowsScheduledTaskAdapter(pc),
     disks:          new WindowsDiskAdapter(pc),
     wmi:            new WindowsWmiAdapter(pc),

@@ -76,6 +76,7 @@ export interface ReplicationIdentity {
   readonly invocationId: string;
   nextUsn(): number;
   nextGuid?(): string;
+  nextSid?(): string;
 }
 
 export interface DirectoryEntry {
@@ -119,6 +120,12 @@ export function entryAttributeSource(entry: DirectoryEntry): AttributeSource {
     get: (attr: string) => entry.attributes.get(attrKey(attr)),
     dnComponents: () => entry.dn.flatMap(rdn => rdn.map(ava => ({ type: ava.type, value: ava.value }))),
   };
+}
+
+const SECURITY_PRINCIPAL_CLASSES: ReadonlySet<string> = new Set(['user', 'computer', 'group']);
+
+function isSecurityPrincipal(entry: DirectoryEntry): boolean {
+  return (entry.attributes.get('objectclass') ?? []).some(name => SECURITY_PRINCIPAL_CLASSES.has(name.toLowerCase()));
 }
 
 export const NON_REPLICATED_ATTRIBUTES: ReadonlySet<string> = new Set(['lastlogon']);
@@ -191,6 +198,10 @@ export class DirectoryTree {
     if (!entry.attributes.has('objectguid')) {
       entry.attributes.set('objectguid', [this.replication?.nextGuid?.() ?? globalThis.crypto.randomUUID()]);
       this.rememberAttributeNames(['objectGUID']);
+    }
+    if (isSecurityPrincipal(entry) && !entry.attributes.has('objectsid') && this.replication?.nextSid !== undefined) {
+      entry.attributes.set('objectsid', [this.replication.nextSid()]);
+      this.rememberAttributeNames(['objectSid']);
     }
     parent.children.set(rdnKey(dn), entry);
     this.byDn.set(this.dnIndexKey(dn), entry);

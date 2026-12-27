@@ -22,6 +22,9 @@ export interface GroupPolicySource {
   readonly userDn: string | null;
   readonly domainController: string;
   readonly site: string | null;
+  readonly emptyGpoNames?: readonly string[];
+  readonly emptyUserGpoNames?: readonly string[];
+  readonly computerIdentity?: DomainTokenIdentity | null;
 }
 
 export interface GroupPolicyClientState {

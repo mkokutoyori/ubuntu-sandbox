@@ -114,7 +114,7 @@ R-ARPEGE(config-ext-nacl)#exit
 R-ARPEGE(config)#ip access-list extended DEPUIS-SERVEURS
 R-ARPEGE(config-ext-nacl)#35 permit ip host 192.168.20.30 192.168.10.0 0.0.0.255
 R-ARPEGE(config-ext-nacl)#end
-*Jan 12 07:19:56.446: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 12 07:20:01.096: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#write memory
 Building configuration...
 [OK]
@@ -399,7 +399,7 @@ Host is up.
 All 1000 scanned ports on 192.168.20.30 are in ignored states.
 Not shown: 1000 filtered tcp ports (no-response)
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 201.00 seconds
 ```
 
 Mille ports, mille silences. La clé de toutes les portes est bien gardée.

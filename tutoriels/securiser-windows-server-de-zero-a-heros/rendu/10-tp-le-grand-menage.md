@@ -26,7 +26,7 @@ Comme au chapitre 7, les essais d'accès se font depuis `SRV-SAUVEGARDE` avec `s
 - `New-Item -ItemType Directory` crée un dossier, `Move-Item` déplace un fichier ;
 - `icacls … /inheritance:r /grant` pose une liste protégée ; le droit `RX` permet de lire et d'exécuter, rien de plus ;
 - dans `smbclient`, `cd` change de dossier et `put` dépose un fichier ;
-- `Remove-Item` accepte les jokers (`*.inf`) ;
+- `Remove-Item` accepte les jokers (`*.inf`, `*.sdb`) ;
 - les commandes du chapitre 4 sont toujours là : `Get-LocalUser`, `Get-LocalGroupMember`, `net accounts`, `Get-SmbShareAccess`, `Get-SmbServerConfiguration`.
 
 ### Correction
@@ -76,7 +76,7 @@ Le serveur ne se contente pas de refuser : il dit **pourquoi**, `NT_STATUS_ACCOU
 
 ```powershell
 PS C:\Users\adm-tech> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1).Message -split "`n" | Select-String 'Account Name|Failure Reason|Status:'
-	Account Name:		SRV-ARPEGE$
+	Account Name:		-
 	Account Name:		paul
 	Failure Reason:		Account currently disabled.
 	Status:			0xC0000072
@@ -173,11 +173,14 @@ Name             Length
 apres.inf           510
 avant.inf           461
 complexite.inf      104
+complexite.sdb      119
 droits.inf         1794
 refus-reseau.inf    130
+refus-reseau.sdb    145
+simple.sdb          119
 ```
 
-Cinq modèles de sécurité traînent là, laissés par les chapitres 6 et 9. Ils ne servent plus : la politique qu'ils décrivent est déjà appliquée. Mais ils ne sont pas inoffensifs. Le premier, `avant.inf`, est l'export de la politique **d'origine** :
+Cinq modèles de sécurité traînent là, laissés par les chapitres 6 et 9, à côté de trois bases `.sdb` que `secedit` a créées pour les appliquer. Ils ne servent plus : la politique qu'ils décrivent est déjà appliquée. Mais ils ne sont pas inoffensifs. Le premier, `avant.inf`, est l'export de la politique **d'origine** :
 
 ```powershell
 PS C:\Users\adm-tech> Select-String -Path C:\Windows\Temp\avant.inf -Pattern "MinimumPasswordLength|LockoutBadCount"
@@ -188,7 +191,7 @@ C:\Windows\Temp\avant.inf:9:LockoutBadCount = 0
 C'est une machine à remonter le temps. Un collègue pressé qui le passe à `secedit /configure`, et le serveur retrouve en une seconde ses mots de passe vides et son verrouillage absent. Quant à `refus-reseau.inf` et `droits.inf`, ils décrivent à qui veut les lire qui a le droit d'entrer et comment. Un modèle de sécurité se range avec la documentation de l'administrateur, pas dans un dossier temporaire du serveur :
 
 ```powershell
-PS C:\Users\adm-tech> Remove-Item C:\Windows\Temp\*.inf
+PS C:\Users\adm-tech> Remove-Item C:\Windows\Temp\*.inf,C:\Windows\Temp\*.sdb
 PS C:\Users\adm-tech> (Get-ChildItem C:\Windows\Temp | Measure-Object).Count
 0
 ```

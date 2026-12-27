@@ -185,7 +185,7 @@ Refusé pour l'une, et réduit à son propre domaine pour l'autre. Quant à la t
 root@srv-sup:~# grep -c "admin.filiale" /var/log/fortigate.log
 4
 root@srv-sup:~# grep "admin.filiale" /var/log/fortigate.log | tail -n 1
-Dec 22 07:57:03 _gateway date=2026-12-22 time=08:57:03 eventtime=1797926223048196900 logid="0100032003" type="event" subtype="system" level="information" vd="FILIALE" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="Admin logout successful" user="admin.filiale" ui="ssh(10.80.10.10)" method="ssh" srcip=10.80.10.10 dstip=10.80.10.1 action="logout" status="success" reason="none" msg="Administrator admin.filiale logged out from ssh(10.80.10.10)"
+Dec 22 07:57:03 _gateway date=2026-12-22 time=08:57:03 eventtime=1797926223047993900 logid="0100032003" type="event" subtype="system" level="information" vd="FILIALE" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="Admin logout successful" user="admin.filiale" ui="ssh(10.80.10.10)" method="ssh" srcip=10.80.10.10 dstip=10.80.10.1 action="logout" status="success" reason="none" msg="Administrator admin.filiale logged out from ssh(10.80.10.10)"
 ```
 
 On sait quand il s'est connecté, d'où, et quand il est parti. Réponse à l'auditrice, en une phrase : « Non, et oui. Voici les deux captures. »

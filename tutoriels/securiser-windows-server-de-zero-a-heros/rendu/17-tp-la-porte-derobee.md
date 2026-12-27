@@ -102,14 +102,14 @@ Sans option, `nmap` n'essaie que les mille ports les plus courants, et le 8445 n
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 1-10000 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:42 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:38 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 9999 filtered tcp ports (no-response)
 PORT     STATE SERVICE
 8445/tcp open  unknown
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 1693.40 seconds
 ```
 
 Le 445 est toujours fermé pour lui, comme au chapitre 16. Mais il y a le 8445. Admettons que Sophie se soit fait voler son mot de passe :
@@ -126,7 +126,7 @@ Le fichier des clients est parti sur Internet. Notre règle `Arpege-SMB`, limit�
 
 ```powershell
 PS C:\Users\Administrator> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624} -MaxEvents 1).Message -split "`n" | Select-String 'Account Name|Logon Type|Source Network Address'
-	Account Name:		SRV-ARPEGE$
+	Account Name:		-
 	Logon Type:		3
 	Account Name:		sophie
 	Network Account Name:	-
@@ -141,7 +141,7 @@ Le pare-feu tient un journal de ses propres réglages :
 
 ```powershell
 PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName="Microsoft-Windows-Windows Firewall With Advanced Security/Firewall";Id=2004} | Where-Object Message -like "*MajPilotes*" | Format-List TimeCreated,Id,Message
-TimeCreated : 12/21/2026 11:40:45 AM
+TimeCreated : 12/21/2026 11:38:51 AM
 Id          : 2004
 Message     : A rule has been added to the Windows Defender Firewall exception list.
 
@@ -206,7 +206,7 @@ PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
 1 packets transmitted, 1 received, 0% packet loss, time 0ms
 rtt min/avg/max/mdev = 0.035/0.035/0.035/0.000 ms
 root@srv-sauvegarde:~# nmap -Pn -p 22,135,445,3389,5986 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:42 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:40 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000024s latency).
 PORT     STATE    SERVICE
@@ -217,7 +217,7 @@ PORT     STATE    SERVICE
 5986/tcp filtered wsmans
 MAC Address: 02:00:00:00:00:40 (Unknown)
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 1.20 seconds
 ```
 
 Le ping et les fichiers, rien d'autre. Le poste d'administration :
@@ -255,13 +255,13 @@ PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
 --- 192.168.20.10 ping statistics ---
 1 packets transmitted, 0 received, 100% packet loss, time 0ms
 user@pc-pirate:~$ nmap -Pn -p 1-10000 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:43 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:40 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 10000 scanned ports on 192.168.20.10 are in ignored states.
 Not shown: 10000 filtered tcp ports (no-response)
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 2001.00 seconds
 ```
 
 Résumons dans un tableau, qui vaut toutes les explications du monde le jour où l'on vous demande « qui peut entrer sur ce serveur ? » :

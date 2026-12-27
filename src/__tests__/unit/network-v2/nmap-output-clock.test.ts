@@ -94,7 +94,7 @@ describe('what printfinaloutput adds', () => {
     const srv = await lab();
     expect((await srv.executeCommand('nmap 10.0.0.99')).split('\n').slice(1)).toEqual([
       'Note: Host seems down. If it is really up, but blocking our ping probes, try -Pn',
-      'Nmap done: 1 IP address (0 hosts up) scanned in 0.05 seconds',
+      'Nmap done: 1 IP address (0 hosts up) scanned in 1.40 seconds',
     ]);
     expect(await srv.executeCommand('nmap -v 10.0.0.99')).toContain('Nmap scan report for 10.0.0.99 [host down]');
   });
