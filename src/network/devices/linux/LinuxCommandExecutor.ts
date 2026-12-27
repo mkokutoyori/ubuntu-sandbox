@@ -6,11 +6,11 @@ import { POLKIT_ADMIN_GROUPS, POLKIT_AGENT_TAG, POLKIT_PAM_SERVICE, type PolkitD
 import type { PolkitChallenge } from './interaction/PolkitInteraction';
 import { EXIT_EXEC } from './systemd/ExitStatus';
 import { UnitPrograms, type ClientStreams } from './systemd/UnitPrograms';
-import { TRANSIENT_DIR } from './systemd/UnitLookupPaths';
+import { sessionScopeOf } from './logind/SessionScope';
 import { SystemBus } from './systemd/SystemBus';
 import { UnitProcesses, type LoadedProgram, type ProcessAccount, type ProcessContext, type ProcessLaunch, type UnitProcessMachine } from './systemd/UnitProcesses';
 import type { UnitTimers } from './systemd/ServiceRuns';
-import { finishedProgram, loneCommand, type NetworkAnswer } from './process/SteppedProcess';
+import { finishedProgram, loneCommand, typedShell, type NetworkAnswer } from './process/SteppedProcess';
 import { ShellSignals } from '@/bash/runtime/ShellSignals';
 import type { NetUtilityRun } from '@/terminal/commands/ListenerControlUtility';
 import { aclAccountNames, type AclCommandHost } from './acl/AclHost';
@@ -29,6 +29,7 @@ import { captureShippedFiles } from './packages/ShippedFiles';
 import type { ShippedFile } from './packages/PackageInfo';
 import type { PromptFacts } from '@/bash/runtime/PromptString';
 import { internalGetopt } from '@/bash/runtime/InternalGetopt';
+import { imageOfExec } from '@/bash/interpreter/ExecInPlace';
 import { CommandHistory } from '@/bash/history/CommandHistory';
 import { runFixCommand, type HistoryBuiltinHost } from '@/bash/history/HistoryBuiltins';
 import { expandTypedCommand, historyEntryOf, type TypedLine } from '@/bash/history/TypedCommand';
@@ -50,7 +51,7 @@ import { runMkstore } from '../../oracle-net/mkstore';
 import type { WalletHost } from '../../oracle-net/WalletTool';
 import { simulationNowMs } from '../../core/SystemClock';
 import { superuserAdmittedAsOsdba } from './OracleOsAuthentication';
-import { nssAddress, resolveHostnameFor } from '../NameResolution';
+import { lookupFailureFor, nssAddress, resolveHostnameFor } from '../NameResolution';
 import { mountUsageRefusal, umountBadUsage } from './commands/system/MountOptions';
 import { runFindmnt, type FindmntHost, type MountRow } from './commands/system/Findmnt';
 import { runUfw } from './commands/system/Ufw';
@@ -129,12 +130,12 @@ import { runFaillock } from './pam/FaillockTool';
 import { confinedMountTable, coversOf, type UnitConfinement } from './systemd/UnitConfinement';
 import { SUDO_LOGIN_SERVICE, SudoPamSessions, type SudoEntry } from './pam/SudoPamSessions';
 import type { SuFrame } from '@/shell/ShellContext';
-import { ShellMemory } from '@/bash/runtime/ShellMemory';
+import { ShellMemory, spokenShellName } from '@/bash/runtime/ShellMemory';
 import { PamReturn, pamStrError } from './pam/PamReturnCode';
 import { KeyringTable } from './kernel/KeyringTable';
 import { LinuxNetworkConfigManager } from './LinuxNetworkConfigManager';
 import { type ShellContext, cmdTouch, cmdLs, cmdEcho, cmdInstall, installOperands, cmdPwd, expandGlob } from './LinuxFileCommands';
-import { cmdGrep, cmdAwk, awkOptionError, cmdSed } from './LinuxTextCommands';
+import { cmdGrep, cmdSed } from './LinuxTextCommands';
 import { headIsServed, runHead } from './coreutils/HeadCommand';
 import { runWc } from './coreutils/WcCommand';
 import { runCut } from './coreutils/CutCommand';
@@ -148,7 +149,8 @@ import { runCat } from './coreutils/CatCommand';
 import { runOd } from './coreutils/OdCommand';
 import { runRev } from './coreutils/RevCommand';
 import { runUpdateRcd } from './service/UpdateRcd';
-import { SCREEN_PROGRAMS, optionsImpliedByName } from './alternatives/ProgramNames';
+import { underTypedName } from './system/InvokedName';
+import { SCREEN_PROGRAMS, nameOnNftBackend, optionsImpliedByName } from './alternatives/ProgramNames';
 import { installImageAlternatives } from './alternatives/ImageAlternatives';
 import { runUpdateAlternatives, updateAlternativesOnTerminal } from './alternatives/UpdateAlternativesCommand';
 import { runGetopt } from './coreutils/GetoptCommand';
@@ -219,7 +221,9 @@ import { archiveAccessOf } from './coreutils/ArchiveAccess';
 import { systemdColorsEnabled, systemdPalette, type SystemdPalette } from './systemd/SystemdColors';
 import { cmdDiff } from './coreutils/DiffCommand';
 import { md5Hex } from '@/crypto/hash';
-import { awkReadsInput } from './awk';
+import { gawkReadsStandardInput, runGawk } from './awk/gawk/GawkCommand';
+import { gawkHost } from './awk/GawkHostAdapter';
+import type { GawkHost } from './awk/gawk/GawkStreams';
 import { formatStatTime } from './time/FileTimes';
 import { runXargs } from './coreutils/Xargs';
 import { cmdWhoami, cmdGroups, cmdWho, cmdW } from './LinuxUserCommands';
@@ -335,7 +339,7 @@ import { vfsAuditdConfigFs } from './audit/daemon/VfsAuditdConfigFs';
 import { Interpreter } from './audit/tools/AuditInterpret';
 import { hostClock } from './audit/tools/AuditHostClock';
 import {
-  binaryStubContent, STANDARD_BIN_PATHS, resolveExePath, checkCommandDependencies, canonicalBinPath, shippedCommandAt, SHIPPED_STUB_CONTENT,
+  binaryStubContent, STANDARD_BIN_PATHS, resolveExePath, checkCommandDependencies, canonicalBinPath, shippedCommandAt,
 } from './service/CriticalFiles';
 import { PortsFilesystem } from './ports/PortsFilesystem';
 import { STANDALONE_KERNEL_IP_FACTS, type KernelIpFacts, type KernelIpFactsSource } from './LinuxIpv4Settings';
@@ -356,7 +360,7 @@ import { AtDaemon, signalAtDaemon } from './at/AtDaemon';
 import { atPermission } from './at/AtPermissions';
 import { AtSpool } from './at/AtSpool';
 import { PortActivityLogProjection, type LinuxLinkState } from './ports/PortActivityLogProjection';
-import { LinuxProcessManager, kernelComm, type ProcessInfo, type Signal, SIGNAL_NUMBERS } from './LinuxProcessManager';
+import { LinuxProcessManager, kernelComm, type ProcessInfo, type Signal, SIGNAL_NUMBERS, INIT_PID } from './LinuxProcessManager';
 import { isVendorDaemon, LinuxServiceManager, type OperationResult } from './LinuxServiceManager';
 import { jobFailedMessage } from './systemd/DependencyGraph';
 import { managerConditionHost } from './systemd/conditions/LinuxConditionHost';
@@ -445,6 +449,11 @@ import { splitSshCommandLine } from '../../protocols/ssh/client/SshClientInvocat
 import { parseScpEndpoint, parseSshAuthority, type SshAuthority } from '../../protocols/ssh/Scp';
 import type { TerminalProgram } from './interaction/TerminalDialogueInteraction';
 import { openJumpChain, PROXY_CLOSED, type JumpChain } from './network/SshProxyJump';
+import { hostSpecificationOf, runRsync, type RsyncClientHost } from '../../protocols/rsync/RsyncClient';
+import { parseRsyncDaemonArguments } from '../../protocols/rsync/RsyncDaemonArguments';
+import { exitLine } from '../../protocols/rsync/RsyncErrors';
+import { accountsOf, dialRsyncDaemon } from './rsync/LinuxRsyncClient';
+import { RSYNCD_CONF, RSYNC_PORT, type LinuxRsyncDaemon } from './rsync/LinuxRsyncDaemon';
 import { runScpClient, type ScpClientHost } from '../../protocols/ssh/scp/ScpClientCommand';
 import { SftpLocalPort } from '../../protocols/ssh/sftp/client/SftpLocalPort';
 import { runSftpCommand, SftpClientSession, type SftpCommandHost, type SftpConnection } from '../../protocols/ssh/sftp/client/SftpClientCommand';
@@ -526,7 +535,7 @@ import { setOomScoreAdjust, oomScoreOf } from './process/tools/SchedulingCalls';
 import type { ProcessToolHost, ToolOutcome } from './process/tools/ProcessTool';
 import { runStty, type SttyErrno, type SttyHost } from './tty/Stty';
 import { runTput } from './tty/Tput';
-import { TtyDevice } from './tty/TtyDevice';
+import { CONSOLE_TERMINAL, FIRST_PSEUDO_TERMINAL, TtyDevice } from './tty/TtyDevice';
 import { DEFAULT_WINDOW_SIZE, type LinuxShellSession, type WindowSize } from './shell/LinuxShellSession';
 import { NameServiceSwitch } from './nss/NameServiceSwitch';
 import type { INssSource } from './nss/INssSource';
@@ -540,7 +549,7 @@ import type { GetentResult } from './nss/GetentCommand';
 import type { NssHostEntry, NssServiceEntry } from './nss/types';
 import { pemToCertChain } from '@/network/pki/pem';
 import { revocationHosts } from '@/network/crypto/openssl/OpenSslCrlDownload';
-import { IPAddress } from '../../core/types';
+import { IPAddress, IPv6Address } from '../../core/types';
 import { openDescriptors, descriptorLinkMode, descriptorCount, socketName, type DescriptorSources } from './process/FileDescriptorTable';
 import { cwdLinkOf, exeLinkOf, rootLinkOf, type ProcessLinkSources } from './process/ProcessLinks';
 import { parseNanoCommandLine } from './editors/nano/NanoCommandLine';
@@ -584,9 +593,9 @@ const STDIN_COMMANDS = new Set([
  */
 const KNOWN_LINUX_COMMANDS: readonly string[] = [
   // File/dir basics
-  'ls', 'cd', 'cat', 'cp', 'mv', 'rm', 'mkdir', 'rmdir', 'touch', 'chmod',
+  'ls', 'cat', 'cp', 'mv', 'rm', 'mkdir', 'rmdir', 'touch', 'chmod',
   'chown', 'chgrp', 'ln', 'find', 'grep', 'egrep', 'fgrep', 'head', 'tail',
-  'wc', 'sort', 'cut', 'uniq', 'tr', 'awk', 'sed', 'stat', 'test', 'mkfifo', 'mknod',
+  'wc', 'sort', 'cut', 'uniq', 'tr', 'awk', 'gawk', 'nawk', 'sed', 'stat', 'test', 'mkfifo', 'mknod',
   'tee', 'basename', 'dirname', 'readlink', 'realpath', 'file', 'xargs', 'truncate',
   'dd', 'fallocate', 'sync', 'install',
   'expr', 'seq', 'od', '[',
@@ -637,10 +646,16 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   'openssl',
 ];
 
-const DEFAULT_TERMINAL = 'pts/0';
 const SUDO_NEEDS_TERMINAL = 'sudo: a terminal is required to read the password; either use the -S option to read from standard input or configure an askpass helper';
 const SUDO_NEEDS_PASSWORD = 'sudo: a password is required';
 const SUDO_PASSWORD_TRIES = 3;
+const CD_UNDER_SUDO = [
+  'sudo: "cd" is a shell built-in command, it cannot be run directly.',
+  'sudo: the -s option may be used to run a privileged shell.',
+  'sudo: the -D option may be used to run a command in a specific directory.',
+];
+const sudoCommandNotFound = (name: string): string =>
+  [`sudo: ${name}: command not found`, ...(/^cd(?:[ \t]|$)/.test(name) ? CD_UNDER_SUDO : [])].map((line) => `${line}\n`).join('');
 const SUDO_PROMPT = '[sudo] password for %p: ';
 const SUDO_NO_NEW_PRIVILEGES = [
   'sudo: The "no new privileges" flag is set, which prevents sudo from running as root.',
@@ -816,8 +831,9 @@ const OPTIONS_GIVING_THE_PROGRAM: Readonly<Record<string, ReadonlySet<string>>> 
   egrep: new Set(['-e', '-f', '--regexp', '--file']),
   fgrep: new Set(['-e', '-f', '--regexp', '--file']),
   sed: new Set(['-e', '-f', '--expression', '--file']),
-  awk: new Set(['-f', '--file']),
 };
+
+const AWK_NAMES: ReadonlySet<string> = new Set(['awk', 'gawk', 'nawk']);
 
 function withoutTrailingStdin(argv: readonly string[], stdin: string | undefined): readonly string[] {
   return stdin !== undefined && stdin !== '' && argv.length > 1 && argv[argv.length - 1] === stdin ? argv.slice(0, -1) : argv;
@@ -825,6 +841,7 @@ function withoutTrailingStdin(argv: readonly string[], stdin: string | undefined
 
 function readsStandardInput(command: string, args: readonly string[]): boolean {
   if (ALWAYS_READ_STDIN.has(command)) return true;
+  if (AWK_NAMES.has(command)) return gawkReadsStandardInput(args);
   if (command === 'dd') return !args.some(arg => arg.startsWith('if='));
   if (command === 'rman') {
     const invocation = parseRmanInvocation(args);
@@ -834,7 +851,6 @@ function readsStandardInput(command: string, args: readonly string[]): boolean {
   const program = OPTIONS_GIVING_THE_PROGRAM[command] ?? new Set<string>();
   let operands = 0;
   let programGiven = false;
-  let firstOperand = '';
   for (let index = 0; index < args.length; index++) {
     const word = args[index];
     if (word === '--') {
@@ -850,11 +866,9 @@ function readsStandardInput(command: string, args: readonly string[]): boolean {
       continue;
     }
     if (command === 'od' && word.startsWith('+') && operands === 0 && args.includes('--traditional')) continue;
-    if (operands === 0) firstOperand = word;
     operands++;
   }
   if (READ_STDIN_WITHOUT_OPERAND.has(command)) return operands === 0;
-  if (command === 'awk' && !programGiven && operands > 0 && !awkReadsInput(firstOperand)) return false;
   const allowed = programGiven ? 0 : command === 'tr' ? 2 : 1;
   return READ_STDIN_WITH_ONE_OPERAND.has(command) && operands <= allowed;
 }
@@ -1001,19 +1015,6 @@ function stateLabel(s: string): string {
 
 const SSH_COPY_ID_VALUE_FLAGS: ReadonlySet<string> = new Set(['-p', '-o', '-F', '-t']);
 
-function transferAuthority(
-  cmd: 'scp' | 'sftp' | 'rsync', positional: readonly string[], dest: string,
-): SshAuthority | null {
-  if (cmd === 'sftp') return parseSshAuthority(dest);
-  for (const token of positional) {
-    const endpoint = parseScpEndpoint(token);
-    if (endpoint.remote && endpoint.host !== undefined) {
-      return { user: endpoint.user, host: endpoint.host };
-    }
-  }
-  return null;
-}
-
 interface TransferWireOptions {
   readonly port: number;
   readonly identities: string[];
@@ -1094,6 +1095,7 @@ const PRIORITY_INFO = 6;
 const MOST_STEPS_AWAITED = 10_000;
 const LOCAL_PROGRAMS = '/usr/local/bin';
 const UNIT_SEARCH_DIRECTORIES: readonly string[] = ['/usr/local/sbin', '/usr/local/bin', '/usr/sbin', '/usr/bin', '/sbin', '/bin'];
+const SHELL_OPENING_PROGRAMS: ReadonlySet<string> = new Set(['su', 'runuser', 'systemd-run']);
 const SHELL_INTERPRETERS: ReadonlySet<string> = new Set(['bash', 'sh', 'dash']);
 const PAGE_SIZE_BYTES = 4096;
 
@@ -1451,7 +1453,7 @@ export class LinuxCommandExecutor {
   }
   private cwd = '/root';
   private umask = 0o022;
-  private isServer: boolean;
+  readonly isServer: boolean;
   /**
    * Shared hardware inventory — source of truth for lscpu / free / /proc.
    * Replaced coherently via {@link setHardware} (never reassigned directly,
@@ -1507,6 +1509,10 @@ export class LinuxCommandExecutor {
     if (line.trim() !== '') this.shellMemory.commandNumber++;
   }
 
+  shellName(): string {
+    return spokenShellName(this.shellMemory.argumentZero);
+  }
+
   readTypedLine(typed: string): TypedLine {
     this.countTypedLine(typed);
     if (!this.shellMemory.keepsHistory) return { kind: 'run', line: typed, echo: '' };
@@ -1515,7 +1521,7 @@ export class LinuxCommandExecutor {
     const shopt = new Set((this.env.get('BASHOPTS') ?? '').split(':'));
     const outcome = this.liveShellOptions(this.buildEnvVars()).includes('histexpand')
       ? expandTypedCommand(typed, (text) => history.expand(text, { extendedGlob: shopt.has('extglob') })) : { kind: 'unchanged' as const, line: typed };
-    if (outcome.kind === 'error') return { kind: 'stop', output: `bash: ${outcome.message}\n` };
+    if (outcome.kind === 'error') return { kind: 'stop', output: `${this.shellName()}: ${outcome.message}\n` };
     if (outcome.kind === 'print') {
       history.remember(outcome.line, host);
       return { kind: 'stop', output: `${outcome.line}\n` };
@@ -1666,7 +1672,7 @@ export class LinuxCommandExecutor {
       osGroup: users.gidToName(account?.gid ?? users.currentGid),
       isDbaGroup: (uid === 0 && superuserAdmittedAsOsdba()) || users.getUserGroups(user).some((group) => group.name === 'dba'),
       hostname: host,
-      terminal: 'pts/0',
+      terminal: this.controllingTerminal(),
       program: `${program}@${host} (TNS V1-V3)`,
     };
   }
@@ -1681,7 +1687,7 @@ export class LinuxCommandExecutor {
    * bash script, not just from the top-level per-command dispatch. Returns
    * null when the command isn't a registered (synchronous) registry entry.
    */
-  _registryCommandHook: ((cmd: string, args: string[], stdin?: string, outputPiped?: boolean) => { output: string; exitCode: number } | null) | null = null;
+  _registryCommandHook: ((cmd: string, args: string[], stdin?: string, outputPiped?: boolean, typedAs?: string) => { output: string; exitCode: number } | null) | null = null;
   /**
    * Optional bridge to a registered `LinuxCommand`'s own declarative
    * `privilege` field, set by `LinuxMachine` alongside `_registryCommandHook`.
@@ -1834,6 +1840,8 @@ export class LinuxCommandExecutor {
     this.auditRules.bindActorContextProvider(() => this.snapshotActor());
     this.vfs.onRead((path, granted) => this.auditOpenForReading(path, granted));
     this.isServer = isServer;
+    this.defaultTty = new TtyDevice(isServer ? CONSOLE_TERMINAL : FIRST_PSEUDO_TERMINAL);
+    this.ttyDevice = this.defaultTty;
 
     // ── NSS provisioning ────────────────────────────────────────────
     // Seed the canonical NSS-backed system files (a fresh Ubuntu
@@ -2019,21 +2027,64 @@ export class LinuxCommandExecutor {
   private spawnConsoleShell(): void {
     const user = this.isServer ? 'root' : 'user';
     const uid = this.isServer ? 0 : 1000;
+    const parentPid = this.isServer ? this.logInAtTheConsole(uid) : INIT_PID;
     const shell = this.processMgr.spawn({
-      command: '-bash',
+      command: this.isServer ? '-bash' : 'bash',
       comm: 'bash',
       user,
       uid,
       gid: uid,
-      ppid: 1,
-      tty: 'pts/0',
+      ppid: parentPid,
+      tty: this.defaultTty.name,
       cwd: this.cwd,
       environ: this.buildEnvVars(false),
     });
-    shell.sid = shell.pid;
+    shell.sid = this.isServer ? parentPid : shell.pid;
     shell.pgid = shell.pid;
+    this.consoleShellPid = this.isServer ? shell.pid : 0;
+    this.shellMemory.login = this.isServer;
     this.shellPid = shell.pid;
     this.shellPpid = shell.ppid;
+  }
+
+  readonly defaultTty: TtyDevice;
+  private consoleLoginPid = 0;
+  private consoleShellPid = 0;
+  private endedConsoleShellPid = 0;
+
+  get consoleShell(): LinuxProcess | undefined {
+    const process = this.processMgr.get(this.consoleShellPid);
+    return process instanceof LinuxProcess ? process : undefined;
+  }
+
+  logInAtTheConsoleAgain(): void {
+    this.processMgr.exit(this.consoleLoginPid, 0);
+    this.processMgr.reap(this.consoleLoginPid);
+    const shellPid = this.shellPid;
+    const shellPpid = this.shellPpid;
+    this.endedConsoleShellPid = this.consoleShellPid;
+    this.spawnConsoleShell();
+    if (shellPid === this.endedConsoleShellPid) return;
+    this.shellPid = shellPid;
+    this.shellPpid = shellPpid;
+  }
+
+  private logInAtTheConsole(uid: number): number {
+    const login = this.processMgr.spawn({
+      command: '/bin/login -p --', comm: 'login', user: 'root', uid: 0, gid: 0, ppid: INIT_PID, tty: CONSOLE_TERMINAL,
+    });
+    login.sid = login.pid;
+    login.pgid = login.pid;
+    this.consoleLoginPid = login.pid;
+    this.giveConsoleTo(uid);
+    return login.pid;
+  }
+
+  private giveConsoleTo(uid: number): void {
+    const definitions = this.vfs.readFile('/etc/login.defs');
+    const group = this.userMgr.resolveGid(loginDefsValue(definitions, 'TTYGROUP') ?? 'tty');
+    this.vfs.chown(`/dev/${CONSOLE_TERMINAL}`, uid, group);
+    this.vfs.chmod(`/dev/${CONSOLE_TERMINAL}`, Number.parseInt(loginDefsValue(definitions, 'TTYPERM') ?? '0600', 8));
   }
 
   private powerSupply: PowerSupply | null = null;
@@ -2110,7 +2161,7 @@ export class LinuxCommandExecutor {
     this.logMgr.whileSilent(() => {
       this.serviceMgr.stopForShutdown();
       for (const process of this.processMgr.list()) {
-        if (process.pid !== this.shellPid && process.pid > KTHREADD_PID && process.ppid !== KTHREADD_PID) this.processMgr.kill(process.pid, 'SIGKILL');
+        if (process.pid !== this.shellPid && process.pid !== this.consoleLoginPid && process.pid > KTHREADD_PID && process.ppid !== KTHREADD_PID) this.processMgr.kill(process.pid, 'SIGKILL');
       }
     });
     this.auditRules.rebootReset();
@@ -2268,7 +2319,7 @@ export class LinuxCommandExecutor {
     this.serviceJournal = null;
     if (this.bus === null || this.attachedDeviceId === null) return;
     this.serviceJournal = new LinuxServiceJournalProjection(this.bus, this.logMgr, this.attachedDeviceId, (name) => this.serviceMgr.status(name)?.description || `${name}.service`);
-    this.auditTrail = new AuditTrailProjection(this.bus, this.auditLog, this.attachedDeviceId, () => this.auditSender());
+    this.auditTrail = new AuditTrailProjection(this.bus, this.auditLog, this.attachedDeviceId, () => this.auditSender(), () => this.controllingTerminal());
     for (const event of this.serviceMgr.takeFirstBootEvents()) {
       if (event.topic === 'linux.service.started' && event.payload.name === 'systemd-journald') this.openAuditSocketOfJournald();
       this.serviceJournal.observe(event);
@@ -2660,7 +2711,7 @@ export class LinuxCommandExecutor {
     const c = this.ctx();
     const proc = this.processMgr.spawn({
       command: label, comm: 'bash', user: this.userMgr.currentUser, uid: c.uid, gid: c.gid,
-      ppid: this.currentBashPid(), tty: 'pts/0', cwd: this.cwd,
+      ppid: this.currentBashPid(), tty: this.controllingTerminal(), cwd: this.cwd,
     });
     this.jobTable.add(proc.pid, `${label} &`);
     this.directoriesBehindBackgroundSubshells.push(this.cwd);
@@ -2703,10 +2754,24 @@ export class LinuxCommandExecutor {
     if (name === '' || name.includes('/')) return null;
     const searchPath = this.commandEnvironment().PATH ?? '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
     if (!searchPath.split(':').some((directory) => this.vfs.getType(this.vfs.normalizePath(`${directory === '' ? '.' : directory}/${name}`, this.cwd)) === 'file')) return null;
-    if (STANDARD_BIN_PATHS[name] !== undefined || this.knownCommandSet().has(name)) return null;
-    const resolved = this.resolveExecutablePath(name, searchPath);
+    const resolved = this.isKnownCommand(name) ? this.fileInPlaceOf(name) : this.resolveExecutablePath(name, searchPath);
     if (resolved === null) return null;
     return this.holdsScript(resolved, this.vfs.readFile(resolved) ?? '') ? resolved : null;
+  }
+
+  private isKnownCommand(name: string): boolean {
+    return STANDARD_BIN_PATHS[name] !== undefined || this.knownCommandSet().has(name);
+  }
+
+  private fileInPlaceOf(command: string): string | null {
+    if (SHELL_CATALOG.builtin(command) !== undefined) return null;
+    const directories = (this.commandEnvironment().PATH ?? CONFSTR_CS_PATH).split(':');
+    const path = directories.map((directory) => this.vfs.normalizePath(`${directory === '' ? '.' : directory}/${command}`, this.cwd))
+      .find((candidate) => this.vfs.getType(candidate) === 'file' && this.mayExecute(candidate));
+    if (path === undefined) return null;
+    const content = this.vfs.readFile(path) ?? '';
+    const shipped = shippedCommandAt(path, content);
+    return shipped === command || (shipped === null && !this.holdsScript(path, content)) ? null : path;
   }
 
   launchFromShell(name: string): string | null {
@@ -2831,7 +2896,7 @@ export class LinuxCommandExecutor {
     if (scope !== null) return scope;
     const a = this.auditAttrs(pid);
     if (a.loginuid !== 4294967295 && a.sessionid !== 4294967295) {
-      return `/user.slice/user-${a.loginuid}.slice/session-${a.sessionid}.scope`;
+      return `/user.slice/user-${a.loginuid}.slice/${sessionScopeOf(String(a.sessionid))}`;
     }
     const p = this.processMgr.get(pid);
     if (!p) return '/';
@@ -2979,31 +3044,82 @@ export class LinuxCommandExecutor {
     this.registerSysfsFiles();
   }
 
-  /**
-   * scp / sftp / rsync share the SSH transport: same lookup + sshd gating
-   * as runSshClient, but with command-specific output for the success case.
-   * Mirrors real OpenSSH where these tools fail with the same
-   * "Connection refused" / "Could not resolve hostname" as the parent.
-   */
-  async runRsyncAsync(
-    args: string[], offeredPassword?: string,
-  ): Promise<{ output: string; exitCode: number }> {
-    const positional = args.filter(a => !a.startsWith('-'));
-    const dest = positional.find(p => /[@:]/.test(p)) ?? positional[0];
-    if (!dest) return { output: 'rsync: no destination specified', exitCode: 1 };
-    const authority = transferAuthority('rsync', positional, dest);
-    if (!authority) return { output: `rsync: ${dest}: no route to host`, exitCode: 1 };
-    const remoteUser = authority.user ?? this.userMgr.currentUser;
-    const options = this.transferWireOptions(args);
-    const failure = await this.openTransferSession(authority.host, remoteUser, offeredPassword, options);
-    if (failure.session === null) {
-      return { output: `rsync: connection unexpectedly closed ${failure.output}\n`, exitCode: failure.exitCode };
-    }
-    failure.session.disconnect();
+  private rsyncHost(offeredPassword: string | undefined, stdin: string | undefined, terminal: SshKeygenTerminal | null): RsyncClientHost {
+    const environment = this.commandEnvironment();
+    const uid = this.userMgr.currentUid;
+    const { currentUser, currentGid } = this.userMgr;
+    const user = new SshUserContext(currentUser, uid, currentGid, this.userMgr.processGroups().map((group) => group.gid), this.sshHomeDir());
+    const io: ITerminalIO | null = terminal === null ? null : { writeLine: (text) => terminal.print(text), readInput: (prompt, secret) => terminal.ask(prompt, secret) };
     return {
-      output: 'sent 128 bytes  received 32 bytes  160.00 bytes/sec\ntotal size is 1024  speedup is 6.40',
-      exitCode: 0,
+      station: {
+        fs: new PermissionCheckingFSDecorator(new LinuxSftpFSAdapter(this.vfs, uid, currentGid, (path) => this.unixFileDevice(path)), user), cwd: this.cwd, isRoot: uid === 0, uid, umask: this.umask,
+        accounts: accountsOf(this.userMgr), module: null, home: environment.HOME ?? null, nowSeconds: () => Math.floor(this.simulatedDate().getTime() / 1000),
+      },
+      pid: this.currentPid(), environment, standardInput: stdin,
+      timestamp: (seconds) => this.rsyncTimestamp(seconds),
+      remoteShell: async ([program, ...shellArguments], login, host, remoteCommand) => {
+        if (program !== 'ssh' && program !== '/usr/bin/ssh') {
+          return { kind: 'refused', lines: [`rsync: [sender] Failed to exec ${program}: No such file or directory (2)`], exitCode: 127 };
+        }
+        const connection = await this.connectTransferSession(
+          { sshArguments: [...shellArguments, login === null ? host : `${login}@${host}`], password: offeredPassword, verbose: false, remoteCommand, io }, '', false);
+        return connection;
+      },
+      dial: (host, port) => dialRsyncDaemon((this.localDevice as { getTcpStack(): TcpStack }).getTcpStack(), (name) => this.resolvedHost(name), (name) => this.lookupFailure(name), host, port),
+      askPassword: async () => (terminal === null ? offeredPassword ?? '' : terminal.ask('Password: ', true)),
     };
+  }
+
+  localCtime(epochMs: number): string {
+    return formatCtime(new Date(epochMs), this.localZone());
+  }
+
+  rsyncTimestamp(seconds: number): string {
+    const at = ZonedDate.in(seconds * 1000, this.localZone());
+    const two = (value: number): string => String(value).padStart(2, '0');
+    return `${at.getFullYear()}/${two(at.getMonth() + 1)}/${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())}`;
+  }
+
+  rsyncDaemon: LinuxRsyncDaemon | null = null;
+
+  async runRsyncAsync(
+    args: string[], offeredPassword?: string, stdin?: string, terminal: SshKeygenTerminal | null = null,
+  ): Promise<{ output: string; exitCode: number; stderr?: string }> {
+    if (args.some((word) => /^--(daemon|config(=.*)?|dparam(=.*)?|no-detach|detach)$/.test(word))) return this.startRsyncDaemon(args);
+    const { chunks, exitCode } = await runRsync(args.map((word) => this.expandTilde(word)), this.rsyncHost(offeredPassword, stdin, terminal));
+    if (terminal !== null) {
+      const shown = chunks.map(({ text }) => text).join('').replace(/\n$/, '');
+      if (shown !== '') terminal.print(shown);
+      return { output: '', exitCode };
+    }
+    const textOf = (fd: 1 | 2): string => chunks.filter((chunk) => chunk.fd === fd).map(({ text }) => text).join('').replace(/\n$/, '');
+    const stderr = textOf(2);
+    return { output: textOf(1), exitCode, ...(stderr === '' ? {} : { stderr }) };
+  }
+
+  rsyncOnTerminal(args: readonly string[]): TerminalProgram | null {
+    if (!args.some((word) => hostSpecificationOf(word) !== null)) return null;
+    return async (terminal) => {
+      this.lastExitCode = (await this.runRsyncAsync([...args], undefined, undefined, terminal)).exitCode;
+    };
+  }
+
+  private startRsyncDaemon(args: readonly string[]): { output: string; exitCode: number; stderr?: string } {
+    const request = parseRsyncDaemonArguments(args);
+    if ('output' in request) return request;
+    const refused = (stderr: string, exitCode: number): { output: string; exitCode: number; stderr: string } => ({ output: '', stderr, exitCode });
+    const port = request.port ?? RSYNC_PORT;
+    if (this.userMgr.currentUid !== 0 && port < 1024) return refused(`rsync: [Receiver] bind() failed: Permission denied (13) (address-family 2)\n${exitLine(10, 'socket.c(597)', 'Receiver')}`, 10);
+    const configuration = this.vfs.normalizePath(request.config ?? RSYNCD_CONF, this.cwd);
+    if (this.rsyncDaemon === null || this.vfs.readFile(configuration) === null) return refused(`Failed to parse config file: ${configuration}\n${exitLine(1, 'clientserver.c(1295)', 'Receiver')}`, 1);
+    const { pid } = this.processMgr.spawn({ command: `rsync ${args.join(' ')}`, exe: '/usr/bin/rsync', user: this.userMgr.currentUser, uid: this.userMgr.currentUid, gid: this.userMgr.currentGid, ppid: 1 });
+    const failure = this.rsyncDaemon.listen(port, configuration, request.port, { pid, processName: 'rsync' }, () => pid);
+    if (failure !== null) {
+      this.processMgr.reap(pid);
+      return failure === 'bind' ? { output: '', exitCode: 0 } : refused(failure, 1);
+    }
+    this.processMgr.whenGone(pid, () => this.rsyncDaemon?.stop(port));
+    return { output: '', exitCode: 0 };
   }
 
   private transferWireOptions(args: string[]): TransferWireOptions {
@@ -3040,26 +3156,6 @@ export class LinuxCommandExecutor {
 
   private unreachableWithoutAddress(host: string, port: number): string {
     return `ssh: connect to host ${host} port ${port}: Network is unreachable`;
-  }
-
-  private async openTransferSession(
-    host: string, user: string, password: string | undefined,
-    options: TransferWireOptions,
-  ): Promise<
-    { session: SshSession; output: ''; exitCode: 0 } | { session: null; output: string; exitCode: number }
-  > {
-    if (this.firstConfiguredIp() === null) {
-      return { session: null, output: this.unreachableWithoutAddress(host, options.port), exitCode: 255 };
-    }
-    const resolution = await resolveSshTarget(this.localDevice as never, host, options.port, OPENSSH_SSH);
-    if (resolution.kind === 'failed') return { session: null, output: resolution.line, exitCode: 255 };
-    const wire = await this.connectWireSsh(
-      host, user, password || undefined, options.port, options.identities, options.strict, options.authentication,
-      options.algorithms, resolution.address, undefined, { certificateFiles: options.certificateFiles, ...(options.revokedHostKeys === undefined ? {} : { revokedHostKeys: options.revokedHostKeys }) });
-    if (wire.session) return { session: wire.session, output: '', exitCode: 0 };
-    const reason = wire.keyExchangeFailure ?? wire.hostKeyRefusal ?? wire.connectionFailure ?? wire.denial
-      ?? `${user}@${host}: Permission denied (publickey,password).`;
-    return { session: null, output: reason, exitCode: 255 };
   }
 
   /**
@@ -3268,9 +3364,6 @@ export class LinuxCommandExecutor {
       request.io ? 'ask' : 'accept-new');
     if (target === null) return { kind: 'refused', lines: [usage], exitCode: 1 };
     const executing = request.verbose && announceProgram ? [this.scpExecutingLine(target, request.remoteCommand)] : [];
-    if (this.firstConfiguredIp() === null) {
-      return { kind: 'refused', lines: [this.unreachableWithoutAddress(target.host, target.port)], exitCode: 255 };
-    }
     const chain = await this.jumpChainTo(target, () => request.password ?? '', request.io ?? undefined);
     if (chain.kind === 'failed') return { kind: 'refused', lines: [chain.output], exitCode: 255 };
     const opts = this.buildSshClientOpts(args, this._cmdEnv, request.password);
@@ -3698,7 +3791,7 @@ export class LinuxCommandExecutor {
     return {
       ppid: detached ? 1 : this.currentBashPid(),
       forkedBy: this.currentBashPid(),
-      tty: detached ? '?' : 'pts/0',
+      tty: detached ? '?' : this.controllingTerminal(),
       user: this.userMgr.currentUser,
       uid: c.uid,
       gid: c.gid,
@@ -3891,6 +3984,7 @@ export class LinuxCommandExecutor {
    * interactively.
    */
   private telnetRouteFailure(address: string): string | null {
+    if (IPAddress.tryParse(address)?.isLoopback() === true || IPv6Address.tryParse(address)?.isLoopback() === true) return null;
     const sourceIp = this.firstConfiguredIp();
     if (!sourceIp || sourceIp === '127.0.0.1') return 'Network is unreachable';
     const found = findHostByAddress(address, { readFile: (p) => this.vfs.readFile(p) }, this.localDevice as never);
@@ -3929,7 +4023,7 @@ export class LinuxCommandExecutor {
     const found = findHostByAddress(host, { readFile: (p) => this.vfs.readFile(p) }, this.localDevice as never);
     const failure = this.telnetRouteFailure(host);
     if (!found && failure === null) {
-      return { output: `telnet: could not resolve ${host}/${port}: Name or service not known`, exitCode: 1 };
+      return { output: `telnet: could not resolve ${host}/${port}: ${this.lookupFailure(host)}`, exitCode: 1 };
     }
     if (failure !== null || !found) {
       const shown = found?.ip ?? host;
@@ -4041,8 +4135,8 @@ export class LinuxCommandExecutor {
 
   private runSshKeyscan(args: string[], stdin?: string): { output: string; exitCode: number; stderr?: string; interleaved?: string } {
     const { output, stderr, exitCode, lines } = runSshKeyscanCommand(args, {
-      resolve: (target: string) =>
-        findHostByAddress(target, undefined, this.localDevice as never)?.ip ?? null,
+      resolve: (target: string) => this.resolvedHost(target),
+      lookupFailure: (name) => this.lookupFailure(name),
       probe: (ip, port, hostKeyAlgorithms) => this.sshHostKeyProbe?.(ip, port, hostKeyAlgorithms) ?? null,
       readFile: (path) => {
         const absolute = this.vfs.normalizePath(path, this.cwd);
@@ -4678,7 +4772,7 @@ export class LinuxCommandExecutor {
     return kind === 'routes' ? renderNetstatRoutes(this.ipNetworkCtx) : renderNetstatInterfaces(this.ipNetworkCtx);
   }
 
-  private ttyDevice: TtyDevice = new TtyDevice();
+  private ttyDevice: TtyDevice;
   private ttyLookup: (name: string) => TtyDevice | undefined = () => undefined;
 
   private get windowSize(): WindowSize { return this.ttyDevice.windowSize; }
@@ -4714,16 +4808,19 @@ export class LinuxCommandExecutor {
   private runClosed(argv: readonly string[], isSudo: boolean): { stdout: string; stderr: string; exitCode: number } {
     const aliasColor = this.displayColor;
     this.displayColor = false;
+    const program = this.shippedBinaryInvocation([...argv]);
     let result: ReturnType<LinuxCommandExecutor['dispatch']>;
     try {
-      result = this.dispatch(argv[0], argv.slice(1), undefined, isSudo);
+      this.startedFrom = this.noteProgramTyped(program[0], argv[0]);
+      const ran = this.dispatch(program[0], program.slice(1), undefined, isSudo);
+      result = program[0] === argv[0] ? ran : underTypedName(ran, program[0], argv[0]);
     } finally {
       this.displayColor = aliasColor;
     }
     const closed = endedLine;
-    const printsNothing = argv[0] === 'echo' && argv.slice(1).some((word) => /^-[neE]*n[neE]*$/.test(word));
-    const echoLine = argv[0] === 'echo' && !printsNothing && result.exitCode === 0;
-    return { stdout: echoLine ? `${result.output}\n` : writesLines(argv) ? closed(result.output) : result.output, stderr: closed(result.stderr ?? ''), exitCode: result.exitCode };
+    const printsNothing = program[0] === 'echo' && argv.slice(1).some((word) => /^-[neE]*n[neE]*$/.test(word));
+    const echoLine = program[0] === 'echo' && !printsNothing && result.exitCode === 0;
+    return { stdout: echoLine ? `${result.output}\n` : writesLines(program) ? closed(result.output) : result.output, stderr: closed(result.stderr ?? ''), exitCode: result.exitCode };
   }
 
   private sttyHost(standardInputIsTerminal: boolean, outputPiped: boolean): SttyHost {
@@ -4740,7 +4837,7 @@ export class LinuxCommandExecutor {
   private openTtyDevice(path: string): TtyDevice | { readonly errno: SttyErrno } {
     const absolute = this.vfs.normalizePath(path, this.cwd);
     if (absolute === '/dev/tty') return this.hasControllingTty() ? this.ttyDevice : { errno: 'ENXIO' };
-    const slave = /^\/dev\/(pts\/\d+)$/.exec(absolute);
+    const slave = /^\/dev\/(pts\/\d+|tty\d+)$/.exec(absolute);
     const live = slave !== null ? this.ttyLookup(slave[1]) : undefined;
     const inode = this.vfs.resolveInode(absolute);
     if (inode === null && live === undefined) return { errno: 'ENOENT' };
@@ -4749,7 +4846,7 @@ export class LinuxCommandExecutor {
   }
 
   ptyExists(name: string): boolean {
-    return name === 'pts/0' || this.ttyLookup(name) !== undefined;
+    return name === this.defaultTty.name || this.ttyLookup(name) !== undefined || (this.sessionTable?.list().some((session) => session.onTerminal && session.tty === name) ?? false);
   }
 
   terminalColumns(): number {
@@ -4835,7 +4932,7 @@ export class LinuxCommandExecutor {
       groupGid: (name: string) => this.userMgr.resolveGid(name),
       currentUser: this.userMgr.currentUser,
       currentUid: this.userMgr.currentUid,
-      tty: 'pts/0',
+      tty: this.controllingTerminal(),
       shellPid: this.shellPid,
       zone: this.localZone(),
       currentPid: this.currentBashPid(),
@@ -5001,7 +5098,7 @@ export class LinuxCommandExecutor {
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
       ppid: this.currentBashPid(),
-      tty: 'pts/0',
+      tty: this.controllingTerminal(),
       cwd: this.cwd,
     });
     return { process: child as LinuxProcess, forked: true };
@@ -5093,7 +5190,7 @@ export class LinuxCommandExecutor {
 
   private leavesTheSessionAtOnce({ forks, waits }: SetsidRequest): boolean {
     const adopted = this.processOfNextTool === this.currentBashPid() ? this.linuxProcess(this.currentBashPid()) : undefined;
-    const leadsItsGroup = adopted === undefined ? this.currentBashPid() === this.shellPid && this.monitorMode() : adopted.pgid === adopted.pid;
+    const leadsItsGroup = adopted === undefined ? this.currentBashPid() === this.typedShellPid() && this.monitorMode() : adopted.pgid === adopted.pid;
     return (forks || leadsItsGroup) && !waits;
   }
 
@@ -5107,7 +5204,7 @@ export class LinuxCommandExecutor {
     const refused = this.execvpErrno(command[0], environment);
     if (refused !== null) return { ...this.wrapperExecFailure('setsid', command[0], refused, 'failed-to-execute'), exitCode: 0 };
     const lastBackground = this.env.get('!');
-    const spawned = this.spawnBackgroundJob(command.map(shellQuote).join(' '), false, undefined, environment, false, keepsTerminal ? 'pts/0' : '?');
+    const spawned = this.spawnBackgroundJob(command.map(shellQuote).join(' '), false, undefined, environment, false, keepsTerminal ? this.controllingTerminal() : '?');
     if (lastBackground === undefined) this.env.delete('!');
     else this.env.set('!', lastBackground);
     if (spawned === null) return { output: '', exitCode: 0 };
@@ -5416,9 +5513,10 @@ export class LinuxCommandExecutor {
     if (argv.length === 0) return null;
     const c = this.ctx();
     const privileged = argv[0] === 'sudo' ? sudoRunCommand(argv.slice(1)) : argv;
-    const executed = programAfterExecs(privileged);
-    const spawnCommand = splitRedirections([...executed]).argv.join(' ');
-    const spawnComm = basenameOf(executed[0] ?? 'sudo');
+    const program = programAfterExecs(privileged);
+    const replaced = program[0] === 'exec' ? imageOfExec(program.slice(1)) : null;
+    const spawnCommand = splitRedirections([...(replaced?.argv ?? program)]).argv.join(' ');
+    const spawnComm = basenameOf(replaced?.file ?? program[0] ?? 'sudo');
     const sudoLead = argv[0] === 'sudo' ? sudoRunInvocation(argv.slice(1)) : null;
     const runAs = argv[0] === 'sudo' ? this.userMgr.getUser(sudoLead?.settings.runasUser ?? 'root') : undefined;
     const proc = this.processMgr.spawn({
@@ -5429,11 +5527,11 @@ export class LinuxCommandExecutor {
       gid: runAs?.gid ?? c.gid,
       ppid: nohup || sessionTerminal !== null ? 1 : this.currentBashPid(),
       forkedBy: this.currentBashPid(),
-      tty: nohup ? '?' : 'pts/0',
+      tty: nohup ? '?' : this.controllingTerminal(),
       cwd: this.cwd,
       environ: { ...inheritedEnvironment, ...assigned },
     });
-    if (!nohup && this.monitorMode(inheritedEnvironment) && this.currentBashPid() === this.shellPid) proc.pgid = proc.pid;
+    if (!nohup && this.monitorMode(inheritedEnvironment) && this.currentBashPid() === this.typedShellPid()) proc.pgid = proc.pid;
     if (sessionTerminal !== null && proc instanceof LinuxProcess) enterNewSession(proc, sessionTerminal);
     this.holdDescriptorsOfBackgroundJob(proc.pid, cmdLine);
     this.descriptionsHeldBy.set(proc.pid, this.shellMemory.openDescriptions());
@@ -5466,8 +5564,8 @@ export class LinuxCommandExecutor {
     let spentSeconds = 0;
     let exitCode = 0;
     let parked = false;
-    const program = basenameOf(programBehindWrappers(privileged)[0] ?? '');
-    const runsOnTheNetwork = this.networkRunner !== null && this.isNetworkCommandName(program) && !typed.some((word) => COMMAND_LIST_OPERATORS.has(word));
+    const networkProgram = this.commandNamed(programBehindWrappers(privileged)[0] ?? '');
+    const runsOnTheNetwork = this.networkRunner !== null && this.isNetworkCommandName(networkProgram) && !typed.some((word) => COMMAND_LIST_OPERATORS.has(word));
     const runHere = (): void => {
       const parentUmask = this.umask;
       const parentDirectory = this.cwd;
@@ -6081,7 +6179,7 @@ export class LinuxCommandExecutor {
     };
   }
 
-  private loadUnitProgram({ path, argv, input }: ProcessLaunch, pid: number, adopt: (memory: ShellMemory) => void): LoadedProgram {
+  private loadUnitProgram({ path, argv, input, typedAt }: ProcessLaunch, pid: number, adopt: (memory: ShellMemory) => void): LoadedProgram {
     const content = this.vfs.readFile(path) ?? '';
     const shipped = shippedCommandAt(path, content);
     const ppid = this.processMgr.get(pid)?.ppid ?? 1;
@@ -6096,6 +6194,7 @@ export class LinuxCommandExecutor {
         return { steps: finishedProgram({ output: '', stderr: `${name}: ${message.replace(/Lexer error|Parse error/, 'syntax error')}\n`, exitCode: 2 }), interpreter: null };
       }
     };
+    if (typedAt !== undefined) return { steps: typedShell(typedAt), interpreter: null };
     if (shipped !== null && SHELL_INTERPRETERS.has(shipped)) {
       const launch = this.shellLaunch(shipped, [...argv.slice(1)], undefined);
       if (launch.kind === 'exit') return { steps: finishedProgram(launch.result), interpreter: null };
@@ -6119,7 +6218,7 @@ export class LinuxCommandExecutor {
 
   private dispatchForUnit(request: ExternalRequest, context: ProcessContext): ExternalCommandResult | Promise<NetworkAnswer> {
     const { argv, env, background, outputPiped, stdin } = request;
-    if (background === true || this.networkRunner === null || argv.length === 0 || !this.waitsForReplies(basenameOf(argv[0]))) {
+    if (background === true || this.networkRunner === null || argv.length === 0 || !this.waitsForReplies(this.commandNamed(argv[0]))) {
       return this.dispatchFromInterpreter(argv, env ?? this._cmdEnv, background, outputPiped, stdin);
     }
     const onTheNetwork = (): Promise<NetworkAnswer> => this.networkCommandOf(context, request);
@@ -6675,7 +6774,7 @@ export class LinuxCommandExecutor {
   }
 
   private promptFollows(): boolean {
-    return this.waitScopes.length === 0 && !this.childShellRunning && this.currentBashPid() === this.shellPid;
+    return this.waitScopes.length === 0 && !this.childShellRunning && this.currentBashPid() === this.typedShellPid();
   }
 
   private waitIsInterrupted(completesAt: number): boolean {
@@ -7022,8 +7121,9 @@ export class LinuxCommandExecutor {
     this.shellExitStatus = b.shellExitStatus;
     this.userMgr.realIdentity = b.realIdentity;
     this.lineAlreadyRead = b.lineAlreadyRead;
-    this.shellPid = b.shellPid;
-    this.shellPpid = b.shellPpid;
+    const consoleEnded = b.shellPid === this.endedConsoleShellPid;
+    this.shellPid = consoleEnded ? this.consoleShellPid : b.shellPid;
+    this.shellPpid = consoleEnded ? this.consoleLoginPid : b.shellPpid;
     this.jobTable = b.jobTable;
     this.lastExitCode = b.lastExitCode;
     this.ttyDevice = b.ttyDevice;
@@ -7151,7 +7251,7 @@ export class LinuxCommandExecutor {
     try {
       result = runScriptContent(
         trimmed,
-        'bash',
+        this.shellMemory.argumentZero,
         [],
         (argv, env, background, outputPiped, stdin) => this.dispatchFromInterpreter(argv, env, background, outputPiped, stdin),
         initialVars,
@@ -7233,9 +7333,15 @@ export class LinuxCommandExecutor {
     | null = null;
 
   setNetworkCommandRunner(
-    runner: (argv: string[], env?: Record<string, string>, viaSudo?: SudoLead | null, stdin?: string, outputPiped?: boolean) => Promise<ForegroundResult> | null,
+    runner: (argv: string[], env?: Record<string, string>, viaSudo?: SudoLead | null, stdin?: string, outputPiped?: boolean, typedAs?: string) => Promise<ForegroundResult> | null,
   ): void {
-    this.networkRunner = runner;
+    this.networkRunner = (argv, env, viaSudo, stdin, outputPiped) => {
+      const typed = argv[0] ?? '';
+      if (typed === '' || this.commandBehind(typed) === typed) return runner(argv, env, viaSudo, stdin, outputPiped);
+      const behind = this.shippedBinaryInvocation(argv);
+      if (behind[0].startsWith('/') || this.unexecutableShippedBinary(typed) !== null) return null;
+      return runner(behind, env, viaSudo, stdin, outputPiped, typed)?.then((result) => underTypedName(result, behind[0], typed)) ?? null;
+    };
   }
 
   private isForegroundClient: (name: string) => boolean = () => false;
@@ -7249,11 +7355,14 @@ export class LinuxCommandExecutor {
   private waitsForReplies: (name: string) => boolean = () => false;
 
   setReplyWaitingPredicate(pred: (name: string) => boolean): void {
-    this.waitsForReplies = pred;
+    this.waitsForReplies = (name) => pred(this.commandBehind(name));
   }
 
   setNetworkCommandNamePredicate(pred: (name: string) => boolean): void {
-    this.isNetworkCommandName = pred;
+    this.isNetworkCommandName = (name) => {
+      const behind = this.commandBehind(name);
+      return (behind !== name && behind.startsWith('/')) || pred(behind);
+    };
   }
 
   private scheduler: () => IScheduler = getDefaultScheduler;
@@ -7326,7 +7435,7 @@ export class LinuxCommandExecutor {
     this.interpreterInterrupt = interrupt;
     const result = await runScriptContentAsync(
       trimmed,
-      'bash',
+      this.shellMemory.argumentZero,
       [],
       (argv, env, background, outputPiped, stdin) => this.dispatchMaybeNetwork(argv, env, background, stdin, outputPiped),
       initialVars,
@@ -7401,6 +7510,27 @@ export class LinuxCommandExecutor {
     return () => { this.unitClients.delete(unit); };
   }
 
+  typesAtTerminal(command: readonly string[], input: string | undefined): boolean {
+    return input === undefined && this.interactiveTerminal && !this.childShellRunning && SHELL_INTERPRETERS.has(basenameOf(command[0] ?? '')) && command.slice(1).every((option) => /^-[il]+$|^--login$/.test(option));
+  }
+
+  enterUnitShell(id: string, left: (exitCode: number) => void, over: () => void): string {
+    const pid = this.serviceMgr.status(id)?.mainPid;
+    const process = pid === undefined ? undefined : this.processMgr.get(pid);
+    if (pid === undefined || process === undefined) return '';
+    const account = this.userMgr.getUserByUid(process.uid);
+    const startup = this.enterUserShell({ username: process.user, uid: process.uid, gid: process.gid, home: account?.home ?? '/' }, {
+      loginShell: false, shell: process.exe, interactive: true, shellPid: pid, environment: process.environ, pamEnvironment: [], umask: 0o022, limits: this.shellRlimits(),
+      close: (exitCode = 0) => {
+        left(exitCode);
+        this.unitProcesses?.interrupt(pid);
+        over();
+      },
+    });
+    this.cwd = process.cwd;
+    return startup.replace(/\n+$/, '');
+  }
+
   startUnitJob(id: string, patient: boolean): Eventual<OperationResult> {
     return patient ? this.serviceMgr.patiently('start', id) : this.awaitingUnitJobs(() => this.serviceMgr.start(id));
   }
@@ -7428,22 +7558,14 @@ export class LinuxCommandExecutor {
     return null;
   }
 
-  enterScope(id: string, text: string, description: string): (() => void) | string {
-    const path = `${TRANSIENT_DIR}/${id}`;
-    if (this.vfs.exists(path)) return `Unit ${id} already exists.`;
-    this.vfs.mkdirp(TRANSIENT_DIR, 0o755, 0, 0);
-    this.vfs.writeFile(path, text, 0, 0, 0o022);
-    this.logMgr.logSystemd(id, `Started ${description}.`);
-    return () => {
-      this.vfs.deleteFile(path);
-      this.logMgr.logSystemd(id, `${id}: Deactivated successfully.`);
-    };
+  enterScope(id: string, text: string): (() => void) | string {
+    return this.serviceMgr.startScope(id, text) ?? (() => this.serviceMgr.endScope(id));
   }
 
   runInScope(launch: ScopeLaunch, stdin: string | undefined, outputPiped: boolean): Eventual<DispatchedCommand> {
     const { command, account, nice, environment, controlGroup } = launch;
     const pid = this.processMgr.spawn({
-      command: command.join(' '), user: account.name, uid: account.uid, gid: account.gid, ppid: this.currentBashPid(), tty: 'pts/0', nice, environ: { ...environment },
+      command: command.join(' '), user: account.name, uid: account.uid, gid: account.gid, ppid: this.currentBashPid(), tty: this.controllingTerminal(), nice, environ: { ...environment },
     }).pid;
     this.scopes.set(pid, controlGroup);
     this.processOfNextTool = takesOverItsProcess(command) ? pid : null;
@@ -7494,6 +7616,10 @@ export class LinuxCommandExecutor {
     if (!line.includes('-crl_download')) return [];
     const texts = line.split(/\s+/).map((word) => this.vfs.storedText(this.vfs.normalizePath(word.replace(/^['"]|['"]$/g, ''), this.cwd)) ?? '');
     return texts.flatMap(pemToCertChain).flatMap(revocationHosts).filter((name) => IPAddress.tryParse(name) === null);
+  }
+
+  lookupFailure(name: string): string {
+    return lookupFailureFor(this.localDevice, name);
   }
 
   async withResolvedNames<T>(names: readonly string[], run: () => Promise<T>): Promise<T> {
@@ -7582,7 +7708,9 @@ export class LinuxCommandExecutor {
     if (!background && argv.length > 0) {
       const sudoLead = this.sudoRun(argv);
       const effective = argv[0] !== 'sudo' ? argv : [...(sudoLead?.command ?? [])];
-      const cmd0 = effective[0] ?? '';
+      const typed0 = effective[0] ?? '';
+      const behind0 = this.commandBehind(typed0);
+      const cmd0 = SHELL_INTERPRETERS.has(behind0) && this.unexecutableShippedBinary(typed0) === null && this.setuidOwnerOf(typed0) === null ? behind0 : typed0;
       const rest = withoutTrailingStdin(effective, stdin).slice(1);
       if (env?.PWD) this.syncCwdFromScript(env.PWD);
       const childEnv = this.environmentBehind(sudoLead, env);
@@ -7600,7 +7728,10 @@ export class LinuxCommandExecutor {
         return started === null ? started : started.finally(restore) as T;
       };
       const scriptForm = (input: string | undefined): Promise<{ output: string; exitCode: number; stderr?: string }> | null => {
-        if (cmd0 === 'bash' || cmd0 === 'sh' || cmd0 === 'dash') return this.whileEntered(cmd0, sudoLead !== null, () => this.runBashOrShAsync(cmd0, rest, input));
+        if (cmd0 === 'bash' || cmd0 === 'sh' || cmd0 === 'dash') {
+          this.shellTypedAs = this.nameOfNextImage() ?? (cmd0 === typed0 ? undefined : typed0);
+          return this.whileEntered(cmd0, sudoLead !== null, () => this.runBashOrShAsync(cmd0, rest, input));
+        }
         if (cmd0 === 'run-parts') return this.handleRunPartsAsync(rest);
         if (this.systemctlWaitsFor(cmd0, rest)) return this.systemctlPatiently(rest, outputPiped === true);
         if (cmd0.startsWith('./') || cmd0.startsWith('/')) {
@@ -7617,7 +7748,7 @@ export class LinuxCommandExecutor {
         return null;
       };
       if (sudoLead !== null) {
-        const isScriptForm = ['bash', 'sh', 'dash', 'run-parts', ...(this.systemctlWaitsFor(cmd0, rest) ? ['systemctl'] : [])].includes(cmd0) || cmd0.startsWith('./') || cmd0.startsWith('/')
+        const isScriptForm = ['bash', 'sh', 'dash', 'run-parts', ...(this.systemctlWaitsFor(cmd0, rest) ? ['systemctl'] : [])].includes(cmd0) || (/^\.?\//.test(cmd0) && !this.sudoCommandMissing(cmd0))
           || this.pathScript(cmd0) !== null;
         if (isScriptForm) return underCommandEnv(() => this.runScriptElevated(effective, scriptForm, sudoLeadOf(sudoLead), stdin));
       } else {
@@ -7704,16 +7835,29 @@ export class LinuxCommandExecutor {
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
     };
+    const framesBefore = this.suStack.length;
     this.userMgr.currentUser = user.username;
     this.userMgr.currentUid = user.uid;
     this.userMgr.currentGid = user.gid;
     try {
       return await fn();
     } finally {
-      this.userMgr.currentUser = prev.user;
-      this.userMgr.currentUid = prev.uid;
-      this.userMgr.currentGid = prev.gid;
+      this.returnToCaller(prev, framesBefore);
     }
+  }
+
+  get openShells(): number { return this.suStack.length; }
+
+  returnToCaller(caller: { readonly user: string; readonly uid: number; readonly gid: number; readonly cwd?: string }, framesBefore: number, close: () => void = () => undefined): void {
+    const openedShell = this.suStack.length > framesBefore ? this.suStack.pop() : undefined;
+    if (openedShell !== undefined) {
+      this.suStack.push({ ...openedShell, ...caller, release: (exitCode) => { openedShell.release?.(exitCode); close(); } });
+      return;
+    }
+    close();
+    this.userMgr.currentUser = caller.user;
+    this.userMgr.currentUid = caller.uid;
+    this.userMgr.currentGid = caller.gid;
   }
 
   private readonly bashPids: number[] = [];
@@ -7801,7 +7945,7 @@ export class LinuxCommandExecutor {
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
       ppid: this.currentBashPid(),
-      tty: 'pts/0',
+      tty: this.controllingTerminal(),
       cwd: this.cwd,
       environ: this.environmentOfCommand(),
     });
@@ -7827,11 +7971,15 @@ export class LinuxCommandExecutor {
   private readonly shellSignals = new ShellSignals(() => this.currentTime());
 
   private interpretsNow(pid: number): boolean {
-    return this.bashPids.includes(pid) || (pid === this.shellPid && this.executeDepth > 0);
+    return this.bashPids.includes(pid) || (pid === this.typedShellPid() && this.executeDepth > 0);
   }
 
   currentBashPid(): number {
-    return this.bashPids[this.bashPids.length - 1] ?? this.shellPid;
+    return this.bashPids[this.bashPids.length - 1] ?? this.typedShellPid();
+  }
+
+  private typedShellPid(): number {
+    return this.suStack.reduce((pid, frame) => frame.shellPid ?? pid, this.shellPid);
   }
 
   currentPid(): number {
@@ -7878,7 +8026,7 @@ export class LinuxCommandExecutor {
     const { pid } = this.processMgr.spawn({
       command, comm: command.split(' ')[0], user,
       uid: account?.uid ?? this.userMgr.currentUid, gid: account?.gid ?? this.userMgr.currentGid,
-      ppid: this.currentBashPid(), tty: 'pts/0', cwd: this.cwd, environ: this.environmentOfCommand(),
+      ppid: this.currentBashPid(), tty: this.controllingTerminal(), cwd: this.cwd, environ: this.environmentOfCommand(),
     });
     return {
       pid,
@@ -7982,7 +8130,7 @@ export class LinuxCommandExecutor {
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
       ppid,
-      tty: 'pts/0',
+      tty: this.controllingTerminal(),
       cwd: this.cwd,
       environ: this.environmentOfCommand(),
     });
@@ -8065,7 +8213,7 @@ export class LinuxCommandExecutor {
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
       ppid,
-      tty: 'pts/0',
+      tty: this.controllingTerminal(),
       cwd: this.cwd,
       environ: this.environmentOfCommand(),
     });
@@ -8121,6 +8269,13 @@ export class LinuxCommandExecutor {
   }
 
   private shellTypedAs: string | undefined;
+  private imageName: string | undefined;
+
+  private nameOfNextImage(): string | undefined {
+    const name = this.imageName;
+    this.imageName = undefined;
+    return name;
+  }
 
   private planShellLaunch(cmd: string, args: string[], stdin: string | undefined): PlannedLaunch {
     const program: ShellProgram = cmd === 'bash' ? 'bash' : 'dash';
@@ -8399,26 +8554,84 @@ export class LinuxCommandExecutor {
   }
 
   private unexecutableShippedBinary(command: string): { output: string; exitCode: number } | null {
-    if (!command.startsWith('/')) return null;
-    const path = this.vfs.normalizePath(command, this.cwd);
-    if (shippedCommandAt(path, this.vfs.readFile(path)) === null || this.mayExecute(path)) return null;
-    return { output: `${command}: Permission denied`, exitCode: 126 };
+    const searched = !command.includes('/');
+    if (command === '' || (searched && this.isKnownCommand(command))) return null;
+    const path = searched ? this.resolveExecutablePath(command, this.commandEnvironment().PATH) : this.vfs.normalizePath(command, this.cwd);
+    if (path === null || shippedCommandAt(path, this.vfs.readFile(path)) === null || this.mayExecute(path)) return null;
+    return { output: `${searched ? path : command}: Permission denied`, exitCode: 126 };
+  }
+
+  private startedFrom: string | null = null;
+  private typedProgram: { readonly name: string; readonly word: string } | null = null;
+
+  private noteProgramTyped(name: string, word: string): string | null {
+    this.typedProgram = name === word ? null : { name, word };
+    return name === word ? null : this.programFileTyped(word);
+  }
+
+  private takeWordTyped(command: string): string {
+    const typed = this.typedProgram;
+    this.typedProgram = null;
+    return typed?.name === command ? typed.word : command;
+  }
+
+
+  private programFileTyped(word: string): string {
+    return word.includes('/') ? this.vfs.normalizePath(word, this.cwd) : this.resolveExecutablePath(word, this.commandEnvironment().PATH) ?? resolveExePath(word);
+  }
+
+  private takeStartedFrom(command: string): string | null {
+    const file = this.startedFrom;
+    this.startedFrom = null;
+    return file === null || canonicalBinPath(file) === canonicalBinPath(resolveExePath(command)) ? null : file;
   }
 
   private shippedBinaryInvocation(argv: string[]): string[] {
     if (!argv[0].includes('/')) return [...this.linkedProgram(argv[0]) ?? [argv[0]], ...argv.slice(1)];
     const path = this.vfs.normalizePath(argv[0], this.cwd);
     const command = shippedCommandAt(path, this.vfs.readFile(path));
-    return command === null ? [...this.linkedProgram(argv[0]) ?? [argv[0]], ...argv.slice(1)] : [command, ...argv.slice(1)];
+    const interpreter = command === null ? this.programInterpreting(path) : null;
+    if (interpreter !== null) return [...interpreter.words, argv[0], ...argv.slice(1)];
+    return command === null ? [...this.linkedProgram(argv[0]) ?? [argv[0]], ...argv.slice(1)] : [command, ...optionsImpliedByName(command, basenameOf(path)), ...argv.slice(1)];
+  }
+
+  private programInterpreting(path: string): { readonly name: string; readonly words: readonly string[] } | null {
+    if (this.vfs.getType(path) !== 'file' || !this.mayExecute(path)) return null;
+    const line = parseShebangLine(this.vfs.readFile(path) ?? '');
+    if (line === null || !line.interpreter.startsWith('/')) return null;
+    const program = shippedCommandAt(line.interpreter, this.vfs.readFile(line.interpreter));
+    if (program === null || SHELL_INTERPRETERS.has(program)) return null;
+    if (program === 'env' && (line.argument === null || SHELL_INTERPRETERS.has(line.argument) || shippedCommandAt(resolveExePath(line.argument), this.vfs.readFile(resolveExePath(line.argument))) === null)) return null;
+    return { name: line.interpreter, words: [program, ...(line.argument === null ? [] : [line.argument])] };
   }
 
   private linkedProgram(word: string): readonly string[] | null {
-    if (word === '' || (!word.includes('/') && (STANDARD_BIN_PATHS[word] !== undefined || this.knownCommandSet().has(word)))) return null;
-    const path = word.includes('/') ? this.vfs.normalizePath(word, this.cwd) : this.resolveExecutablePath(word, this.commandEnvironment().PATH);
+    if (word === '') return null;
+    const path = word.includes('/') ? this.vfs.normalizePath(word, this.cwd)
+      : this.isKnownCommand(word) ? this.fileInPlaceOf(word) : this.resolveExecutablePath(word, this.commandEnvironment().PATH);
     const program = path === null ? null : this.vfs.realpath(path);
-    if (path === null || program === null || program === path) return null;
-    const command = shippedCommandAt(program, this.vfs.readFile(program));
+    if (path === null || program === null) return null;
+    const command = shippedCommandAt(basenameOf(program) === basenameOf(path) || nameOnNftBackend(basenameOf(path)) !== null ? path : program, this.vfs.readFile(program));
+    const interpreter = command === null && !word.includes('/') ? this.programInterpreting(program) : null;
+    if (interpreter !== null) return [...interpreter.words, path];
+    if (command === null && !word.includes('/') && this.isKnownCommand(word) && this.holdsScript(path, this.vfs.readFile(path) ?? '')) return [path];
     return command === null ? null : [command, ...optionsImpliedByName(command, basenameOf(path))];
+  }
+
+  commandBehind(word: string): string {
+    return word === '' ? word : this.shippedBinaryInvocation([word])[0];
+  }
+
+  private commandNamed(word: string): string {
+    return basenameOf(this.commandBehind(word));
+  }
+
+  private interpreterTyped(word: string): string | null {
+    return word === '' || (!word.includes('/') && this.isKnownCommand(word)) ? null : this.programInterpreting(this.programFileTyped(word))?.name ?? null;
+  }
+
+  startsRenamedProgram(word: string): boolean {
+    return word !== 'sudo' && this.linkedProgram(word) !== null;
   }
 
   screenLineBehindLinks(line: string): string {
@@ -8485,19 +8698,23 @@ export class LinuxCommandExecutor {
     this.sudoPrompts = '';
     const outerCapture = this.stdoutCaptured;
     this.stdoutCaptured = outerCapture || outputPiped === true;
+    const typedAs = this.imageName ?? argv[0] ?? '';
+    const command = this.commandBehind(argv[0] ?? '');
+    const named = command === argv[0] ? argv : [command, ...argv.slice(1)];
     let ran: ReturnType<LinuxCommandExecutor['dispatchResolved']>;
     try {
       const dispatch = () => this.readingStandardInputByName(argv, interpreterStdin, () => this.dispatchResolved(argv, env, background, outputPiped, interpreterStdin));
-      ran = writesOnlyItsOwnFiles(basenameOf(argv[0] ?? '')) ? this.vfs.underFileSizeCeiling(this.fileSizeCeiling(), dispatch) : dispatch();
+      ran = writesOnlyItsOwnFiles(basenameOf(command)) ? this.vfs.underFileSizeCeiling(this.fileSizeCeiling(), dispatch) : dispatch();
     } finally {
       this.stdoutCaptured = outerCapture;
+      this.imageName = undefined;
     }
-    const result = afterPrompts(this.sudoPrompts, ran);
+    const result = afterPrompts(this.sudoPrompts, command === typedAs ? ran : underTypedName(ran, command, this.interpreterTyped(typedAs) ?? typedAs));
     this.sudoPrompts = outerPrompts;
     this.noticeChildrenAfter(argv);
     useLocaleQuotes(callerLocale);
     const innerLineOriented = (result as { lineOriented?: boolean }).lineOriented === true;
-    return { ...result, lineOriented: innerLineOriented || writesLines(argv) || reportsOwnFailure(argv, result.exitCode) };
+    return { ...result, lineOriented: innerLineOriented || writesLines(named) || reportsOwnFailure(named, result.exitCode) };
   }
 
   private readingStandardInputByName<T>(argv: readonly string[], stdin: string | undefined, run: () => T): T {
@@ -8516,6 +8733,7 @@ export class LinuxCommandExecutor {
     background?: boolean,
     outputPiped?: boolean,
     interpreterStdin?: string,
+    startedFrom: string | null = null,
   ): { output: string; exitCode: number; backgroundPid?: number; stderr?: string } {
     this._cmdEnv = env;
     if (env && env['PWD'] && env['PWD'] !== this.cwd && this.vfs.resolveInode(env['PWD'])) {
@@ -8533,9 +8751,11 @@ export class LinuxCommandExecutor {
     const unexecutable = this.unexecutableShippedBinary(argv[0]);
     if (unexecutable !== null) return unexecutable;
     const setuidOwner = this.setuidOwnerOf(argv[0]);
-    const typedAs = argv[0];
+    const typed = argv;
     argv = this.shippedBinaryInvocation(argv);
-    this.shellTypedAs = argv[0] === typedAs ? undefined : typedAs;
+    this.shellTypedAs = this.nameOfNextImage() ?? (argv[0] === typed[0] ? undefined : typed[0]);
+    if (argv[0] !== typed[0]) startedFrom = this.noteProgramTyped(argv[0], typed[0]);
+    this.startedFrom = startedFrom;
     if (setuidOwner !== null && !background) {
       const shell = SETUID_DROPPING_SHELLS.has(argv[0]);
       const options = argv.slice(1).filter((word, index, words) => words.slice(0, index + 1).every((w) => /^-[A-Za-z]+$/.test(w)));
@@ -8547,13 +8767,13 @@ export class LinuxCommandExecutor {
           return { output: '', exitCode: 0 };
         }
         const resolved = argv;
-        return this.runSetuid(setuidOwner, () => this.dispatchResolved(resolved, env, background, outputPiped, interpreterStdin));
+        return this.runSetuid(setuidOwner, () => this.dispatchResolved(resolved, env, background, outputPiped, interpreterStdin, startedFrom));
       }
     }
     if (background) {
-      const fed = interpreterStdin !== undefined && interpreterStdin !== '' && argv[argv.length - 1] === interpreterStdin;
+      const fed = interpreterStdin !== undefined && interpreterStdin !== '' && typed[typed.length - 1] === interpreterStdin;
       const redirections = this.takeBackgroundRedirections();
-      const spawned = this.spawnBackgroundJob(`${(fed ? argv.slice(0, -1) : argv).map(quoteShellWord).join(' ')}${redirections}`, false, fed ? interpreterStdin : undefined, env ?? this.environmentOfCommand());
+      const spawned = this.spawnBackgroundJob(`${(fed ? typed.slice(0, -1) : typed).map(quoteShellWord).join(' ')}${redirections}`, false, fed ? interpreterStdin : undefined, env ?? this.environmentOfCommand());
       if (!spawned) return { output: '', exitCode: 0 };
       return { output: '', exitCode: 0, backgroundPid: spawned.pid };
     }
@@ -8566,7 +8786,7 @@ export class LinuxCommandExecutor {
     // is gone refuses to work (1) — both with the real tool's own wording
     // (docs/PRD-Pannes.md §F7.7). Only binaries the image really ships are
     // judged, so this can never fire for a name that was never on disk.
-    const missing = checkCommandDependencies(this.vfs, cmd);
+    const missing = startedFrom === null ? checkCommandDependencies(this.vfs, cmd, 'bash') : null;
     if (missing) return { output: missing.message, exitCode: missing.exitCode };
 
     const jobBuiltin = this.runJobBuiltin(cmd, args);
@@ -8635,11 +8855,11 @@ export class LinuxCommandExecutor {
       return { output: '', exitCode: 0 };
     }
 
-    if (isSudo && this._oracleProvision !== null && isOracleHomeProgram(cmdArgs[0]) && this.sudoCommandMissing(cmdArgs[0])) {
+    if (isSudo && this.sudoCommandMissing(cmdArgs[0])) {
       if (savedUser) { this.userMgr.currentUser = savedUser.user; this.userMgr.currentUid = savedUser.uid; this.userMgr.currentGid = savedUser.gid; }
       if (sudoParentUmask !== null) this.umask = sudoParentUmask;
       closeSudo();
-      return { output: '', stderr: `sudo: ${cmdArgs[0]}: command not found\n`, exitCode: 1 };
+      return { output: '', stderr: sudoCommandNotFound(cmdArgs[0]), exitCode: 1 };
     }
 
     const actualCmd = isSudo ? cmdArgs[0] : cmd;
@@ -8660,6 +8880,7 @@ export class LinuxCommandExecutor {
       stdin = '';
     }
 
+    const framesBefore = this.suStack.length;
     let result: { output: string; exitCode: number };
     try {
       result = this.dispatch(actualCmd, actualArgs, stdin, isSudo, outputPiped);
@@ -8667,29 +8888,11 @@ export class LinuxCommandExecutor {
       if (e instanceof DaemonParkSignal || e instanceof ExitSignal) { closeSudo(); throw e; }
       result = { output: `${actualCmd}: error`, exitCode: 1 };
     }
-    const suLeftSessionOpen = (actualCmd === 'su' || actualCmd === 'runuser') && this.suStack.length > 0;
-    if (isSudo && suLeftSessionOpen) {
-      const shell = this.suStack[this.suStack.length - 1];
-      this.suStack[this.suStack.length - 1] = {
-        ...shell, release: () => { shell.release(); closeSudo(); },
-      };
-    } else {
-      closeSudo();
-    }
-
-    if (savedUser && !suLeftSessionOpen) {
-      this.userMgr.currentUser = savedUser.user;
-      this.userMgr.currentUid = savedUser.uid;
-      this.userMgr.currentGid = savedUser.gid;
-      if (sudoParentUmask !== null) this.umask = sudoParentUmask;
-    }
-    // For sudo su: fix the suStack to return to the original (pre-sudo) user, not root
-    if (savedUser && suLeftSessionOpen) {
-      const top = this.suStack[this.suStack.length - 1];
-      this.suStack[this.suStack.length - 1] = {
-        ...top, user: savedUser.user, uid: savedUser.uid, gid: savedUser.gid, cwd: savedUser.cwd,
-      };
-    }
+    const suLeftSessionOpen = this.leavesShellOpen(actualCmd, framesBefore);
+    if (savedUser) {
+      this.returnToCaller(savedUser, framesBefore, closeSudo);
+      if (!suLeftSessionOpen && sudoParentUmask !== null) this.umask = sudoParentUmask;
+    } else closeSudo();
 
     return result;
   }
@@ -8805,8 +9008,7 @@ export class LinuxCommandExecutor {
   }
 
   private sudoCommandMissing(name: string): boolean {
-    const resolver = new CommandResolver(this.shellIntrospection(this.sudoDefaults().securePath ?? SUDO_SECURE_PATH));
-    return !resolver.resolveAll(name, { forcePath: true }).some((candidate) => candidate.kind === 'file');
+    return typeof this.executableNamed(name, { ...this.commandEnvironment(), PATH: this.sudoDefaults().securePath ?? SUDO_SECURE_PATH }) === 'string';
   }
 
   private validateSudo(invocation: SudoInvocation, standardInput: string | null): { output: string; exitCode: number; stderr?: string } {
@@ -8832,11 +9034,11 @@ export class LinuxCommandExecutor {
     const commandStdin = passwordInput === null ? piped : admission.input || undefined;
     if (!this.vfs.exists(shell)) {
       admission.close();
-      return { output: '', stderr: `sudo: ${shell}: command not found\n`, exitCode: 1 };
+      return { output: '', stderr: sudoCommandNotFound(shell), exitCode: 1 };
     }
     const target = this.userMgr.getUser(runAs)!;
     const startup = this.enterUserShell(target, {
-      ...(loginShell ? {} : { environment }), loginShell, shell, interactive: words.length === 0, pamEnvironment: admission.environment(),
+      ...(loginShell ? {} : { environment, argumentZero: shell }), loginShell, shell, interactive: words.length === 0, pamEnvironment: admission.environment(),
       umask: admission.sessionUmask, limits: admission.sessionLimits, close: admission.close,
     });
     if (words.length === 0) return { output: startup.replace(/\n+$/, ''), exitCode: 0 };
@@ -9037,7 +9239,7 @@ export class LinuxCommandExecutor {
     const exportPath = source.slice(split + 1);
     const resolved = this.resolveMountServer(host);
     if (!resolved) {
-      return `mount.nfs: Failed to resolve server ${host}: Name or service not known`;
+      return `mount.nfs: Failed to resolve server ${host}: ${this.lookupFailure(host)}`;
     }
     const client = this.nfsClient();
     if (!client) return `mount.nfs: ${source} is not a supported filesystem on this host`;
@@ -9069,14 +9271,7 @@ export class LinuxCommandExecutor {
 
   private resolveMountServer(host: string): IPAddress | null {
     if (IPAddress.isValid(host)) return new IPAddress(host);
-    const found = this.nss.lookup<NssHostEntry[]>('hosts', (src) => src.gethostbyname?.(host, 2));
-    if (found.status !== 'SUCCESS' || !found.entry) return null;
-    for (const entry of found.entry) {
-      if (entry.addressFamily === 2 && IPAddress.isValid(entry.address)) {
-        return new IPAddress(entry.address);
-      }
-    }
-    return null;
+    return IPAddress.tryParse(this.resolvedHost(host) ?? '');
   }
 
   handleExportfs(args: string[]): { output: string; exitCode: number } {
@@ -9210,6 +9405,25 @@ export class LinuxCommandExecutor {
         fstype: entry.fstype,
         options: entry.optionString(),
         bind: entry.isBind,
+      },
+    });
+  }
+
+  private gawkHost(name: string, stdin: string | undefined): GawkHost {
+    const { currentUid: uid, currentGid: gid } = this.userMgr;
+    const ppid = this.currentBashPid();
+    return gawkHost({
+      name, standardInput: stdin ?? '', environment: this.commandEnvironment(), vfs: this.vfs, cwd: this.cwd, zone: this.localZone(), umask: this.umask,
+      process: {
+        pid: this.processMgr.latestPid + 1, ppid, pgrp: ppid, uid: this.userMgr.realIdentity?.uid ?? uid, euid: uid, gid: this.userMgr.realIdentity?.gid ?? gid, egid: gid,
+        groups: this.userMgr.processGroups().map((group) => group.gid),
+      },
+      nowMs: () => this.wallNow(),
+      readRefusal: (path) => this.readRefusal(path, uid, gid),
+      writeRefusal: (path, append) => this.openRefusal(path, append),
+      run: (argv, input) => {
+        const ran = this.runInnerCommandSync(argv, input ?? undefined);
+        return { stdout: ran.output, stderr: ran.stderr ?? '', status: ran.exitCode };
       },
     });
   }
@@ -9446,6 +9660,7 @@ export class LinuxCommandExecutor {
       promptFacts: () => this.promptFacts(),
       historyHost: (variable) => this.historyHost(variable),
       redirectNextBackgroundJob: (outputs: BackgroundOutputs) => { this.nextBackgroundOutputs = outputs; },
+      nameNextImage: (argumentZero: string) => { this.imageName = argumentZero; },
       executablePath: (name: string, searchPath: string) => this.resolveExecutablePath(name, searchPath),
       beginBackgroundSubshell: (label: string) => this.beginBackgroundSubshell(label),
       endBackgroundSubshell: (pid, outcome) => this.endBackgroundSubshell(pid, outcome),
@@ -9640,13 +9855,13 @@ export class LinuxCommandExecutor {
     for (const [name, declared] of Object.entries(STANDARD_BIN_PATHS)) {
       if (absent.has(name)) continue;
       const path = canonicalBinPath(declared);
-      if (!this.vfs.exists(path)) this.vfs.shipProgram(path, SHIPPED_STUB_CONTENT);
+      if (!this.vfs.exists(path)) this.vfs.shipProgram(path);
     }
     for (const name of SETUID_ROOT_PROGRAMS) {
       if (absent.has(name)) continue;
       const path = resolveExePath(name);
       if (!this.vfs.exists(path)) {
-        this.vfs.writeFile(path, `#!/bin/sh\n# ${name}\n`, 0, 0, 0o022);
+        this.vfs.shipProgram(path);
       }
       this.vfs.chown(path, 0, 0);
       this.vfs.chmod(path, 0o4755);
@@ -9655,7 +9870,7 @@ export class LinuxCommandExecutor {
       const path = resolveExePath(name);
       const gid = baseGroupGid(group);
       if (gid === null) continue;
-      if (!this.vfs.exists(path)) this.vfs.writeFile(path, `#!/bin/sh\n# ${name}\n`, 0, 0, 0o022);
+      if (!this.vfs.exists(path)) this.vfs.shipProgram(path);
       this.vfs.chown(path, 0, gid);
       this.vfs.chmod(path, 0o2755);
     }
@@ -9663,7 +9878,7 @@ export class LinuxCommandExecutor {
       const state = capabilitiesFromText(text);
       const encoded = state === null ? 'EINVAL' : stateToFileCapabilities(state);
       if (encoded === 'EINVAL') continue;
-      if (!this.vfs.exists(path)) this.vfs.writeFile(path, SHIPPED_STUB_CONTENT, 0, 0, 0o022);
+      if (!this.vfs.exists(path)) this.vfs.shipProgram(path);
       this.vfs.chmod(path, 0o755);
       this.vfs.setFileCapabilities(path, encoded);
     }
@@ -9739,11 +9954,15 @@ export class LinuxCommandExecutor {
     return { auid: this.suStack.length > 0 ? this.suStack[0].uid : this.userMgr.currentUid, ses: 1 };
   }
 
+  controllingTerminal(): string {
+    return this.processMgr.get(this.currentBashPid())?.tty ?? this.defaultTty.name;
+  }
+
   terminalName(attached = this.hasControllingTty()): string | null {
     if (!attached) return null;
     const pid = this.currentBashPid();
     const session = this.sessionOwning(pid);
-    return session !== undefined && session.transport === 'ssh' ? session.tty : DEFAULT_TERMINAL;
+    return session !== undefined && session.transport === 'ssh' ? session.tty : this.controllingTerminal();
   }
 
   private terminalPath(): string | undefined {
@@ -9939,7 +10158,7 @@ export class LinuxCommandExecutor {
         uid: this.userMgr.currentUid,
         gid: this.userMgr.currentGid,
         ppid: this.currentBashPid(),
-        tty: 'pts/0',
+        tty: this.controllingTerminal(),
         cwd: this.cwd,
       }).pid,
       runChild: (pid, argv) => {
@@ -10172,6 +10391,10 @@ export class LinuxCommandExecutor {
     }
   }
 
+  private leavesShellOpen(program: string, framesBefore: number): boolean {
+    return SHELL_OPENING_PROGRAMS.has(program) && this.suStack.length > framesBefore;
+  }
+
   private dispatchUnmediated(cmd: string, args: string[], stdin?: string, isSudo = false, outputPiped = false): { output: string; exitCode: number; stderr?: string } {
     const parentUmask = this.umask;
     const suDepth = this.suStack.length;
@@ -10182,7 +10405,7 @@ export class LinuxCommandExecutor {
     try {
       result = this.dispatchCommand(cmd, args, stdin, isSudo, outputPiped);
     } finally {
-      const openedShell = (cmd === 'su' || cmd === 'runuser') && this.suStack.length > suDepth;
+      const openedShell = this.leavesShellOpen(cmd, suDepth);
       if (!RUNS_IN_CURRENT_SHELL.has(cmd) && !openedShell) this.umask = parentUmask;
       this.auditedArgv = outer.argv;
       this.openedForReading = outer.reads;
@@ -10232,6 +10455,7 @@ export class LinuxCommandExecutor {
       const refused = /unrecognized option|invalid option/.test(listed.stderr ?? '');
       return { ...listed, exitCode: refused ? 2 : listed.exitCode, output: renamed(listed.output) ?? '', stderr: renamed(listed.stderr), interleaved: renamed(listed.interleaved) };
     }
+    const copy = this.takeStartedFrom(cmd);
     const c = this.ctx(outputPiped);
     useLocaleQuotes(localeCategory(this.commandEnvironment(), 'LC_CTYPE'));
     if (!cmd.startsWith('/') && !cmd.startsWith('.')) this.currentCommandHead = cmd;
@@ -10254,6 +10478,9 @@ export class LinuxCommandExecutor {
       if (!canExec && this.vfs.exists(abs)) {
         return { output: `${cmd}: Permission denied`, exitCode: 126 };
       }
+    } else if (copy !== null) {
+      this.publishFsAccess(copy, 'x');
+      this.publishSyscall('execve', copy);
     } else if (isSudo || SHELL_CATALOG.builtin(cmd) === undefined) {
       this.publishFsAccess(`/usr/bin/${cmd}`, 'x');
       this.publishFsAccess(`/bin/${cmd}`, 'x');
@@ -10359,35 +10586,6 @@ export class LinuxCommandExecutor {
         return asDispatch(runTee(c, args, stdin ?? ''));
       }
 
-      // cd changes state
-      case 'cd': {
-        let target = args[0];
-        if (!target || target === '~') {
-          // Default to current user's home dir
-          const user = this.userMgr.getUser(this.userMgr.currentUser);
-          target = user?.home || '/root';
-        } else if (target.startsWith('~/')) {
-          const user = this.userMgr.getUser(this.userMgr.currentUser);
-          target = (user?.home || '/root') + target.slice(1);
-        } else if (target === '-') {
-          const user = this.userMgr.getUser(this.userMgr.currentUser);
-          target = user?.home || '/root';
-        }
-        const newCwd = this.vfs.normalizePath(target, this.cwd);
-        const inode = this.vfs.resolveInode(newCwd);
-        if (!inode) {
-          return { output: `bash: cd: ${args[0] || target}: No such file or directory`, exitCode: 1 };
-        }
-        if (inode.type !== 'directory') {
-          return { output: `bash: cd: ${args[0] || target}: Not a directory`, exitCode: 1 };
-        }
-        if (!this.vfs.path(newCwd, '/', this.currentPathActor()).canExecute()) {
-          return { output: `bash: cd: ${args[0] || target}: Permission denied`, exitCode: 1 };
-        }
-        this.cwd = newCwd;
-        return { output: '', exitCode: 0 };
-      }
-
       // Text commands
       case 'grep': return cmdGrep(c, args, stdin);
       case 'egrep': return cmdGrep(c, args, stdin, 'egrep');
@@ -10415,10 +10613,9 @@ export class LinuxCommandExecutor {
       case 'cut': return asDispatch(runCut(args, coreutilsIO(c, stdin)));
       case 'uniq': return asDispatch(runUniq(args, coreutilsIO(c, stdin)));
       case 'tr': return asDispatch(runTr(args, coreutilsIO(c, stdin)));
-      case 'awk': {
-        const awkError = awkOptionError(args);
-        if (awkError !== null) return { output: '', stderr: `${awkError}\n`, exitCode: 2 };
-        return cmdAwk(c, args, stdin);
+      case 'awk': case 'gawk': case 'nawk': {
+        const ran = runGawk(args, this.gawkHost(cmd, stdin));
+        return { output: ran.stdout, exitCode: ran.exitCode, ...(ran.stderr === '' ? {} : { stderr: ran.stderr, interleaved: ran.transcript }) };
       }
       case 'sed': return cmdSed(c, args, stdin);
 
@@ -10553,7 +10750,7 @@ export class LinuxCommandExecutor {
             table: this.sessionTable,
             utmp: this.utmpSync,
             currentUser: this.userMgr.currentUser,
-            currentTty: 'tty1',
+            currentTty: this.terminalName() ?? '',
             bootDate: this.lifecycle.bootedAt(),
             now: this.simulatedDate(),
             zone: this.localZone(),
@@ -11014,7 +11211,7 @@ export class LinuxCommandExecutor {
             const refused = this.execvpErrno(argv[0]);
             if (refused !== null) return { output: '', exitCode: refused === 'ENOENT' ? 127 : 126, execErrno: refused };
             const closed = this.runClosed(argv, isSudo);
-            return { output: closed.stdout, exitCode: closed.exitCode };
+            return { output: closed.stdout, stderr: closed.stderr, exitCode: closed.exitCode };
           },
           readFile: (path) => this.readForUser(path),
           readRefusal: (path) => this.fileAccess().readRefusal(this.vfs.normalizePath(path, this.cwd)),
@@ -11196,7 +11393,7 @@ export class LinuxCommandExecutor {
         // what to do with it: a command that says `readsStdin` gets it as a
         // parameter, one that doesn't gets it re-appended as the trailing
         // word it used to arrive as.
-        const registryResult = this._registryCommandHook?.(cmd, args, stdin, c.isPiped);
+        const registryResult = this._registryCommandHook?.(cmd, args, stdin, c.isPiped, this.takeWordTyped(cmd));
         if (registryResult) return registryResult;
 
         return { output: `${cmd}: command not found`, exitCode: 127 };
@@ -12023,7 +12220,7 @@ export class LinuxCommandExecutor {
 
   private loginProgramHost(): LoginHost {
     const pid = this.logMgr.allocatePid();
-    const terminal = this.terminalPath() ?? `/dev/${DEFAULT_TERMINAL}`;
+    const terminal = this.terminalPath() ?? `/dev/${this.defaultTty.name}`;
     const line = terminal.slice('/dev/'.length);
     const loginDefs = this.vfs.readFile('/etc/login.defs');
     return {
@@ -12113,9 +12310,10 @@ export class LinuxCommandExecutor {
   private enterUserShell(
     user: { readonly username: string; readonly uid: number; readonly gid: number; readonly home: string },
     entry: {
-      readonly loginShell: boolean; readonly shell: string; readonly interactive: boolean; readonly ownSession?: boolean;
-      readonly pamEnvironment: readonly string[]; readonly umask: number; readonly limits: ResourceLimits; readonly close: () => void;
+      readonly loginShell: boolean; readonly shell: string; readonly interactive: boolean; readonly ownSession?: boolean; readonly shellPid?: number;
+      readonly pamEnvironment: readonly string[]; readonly umask: number; readonly limits: ResourceLimits; readonly close: (exitCode?: number) => void;
       readonly environment?: Readonly<Record<string, string>>; readonly keeps?: 'all' | readonly string[]; readonly groups?: readonly number[];
+      readonly argumentZero?: string;
     },
   ): string {
     const previous = { user: this.userMgr.currentUser, uid: this.userMgr.currentUid, gid: this.userMgr.currentGid, cwd: this.cwd, umask: this.umask };
@@ -12130,14 +12328,15 @@ export class LinuxCommandExecutor {
     this.pushSuFrame({
       ...previous,
       ownSession: entry.ownSession,
+      shellPid: entry.shellPid,
       supplementaryGids: this.userMgr.supplementaryGids,
-      release: () => {
+      release: (exitCode) => {
         this.env.clear();
         for (const [name, value] of previousEnvironment) this.env.set(name, value);
         leaveLimits();
-        entry.close();
+        entry.close(exitCode);
       },
-    }, entry.loginShell);
+    }, entry.loginShell, entry.argumentZero);
     this.userMgr.currentUser = user.username;
     this.userMgr.currentUid = user.uid;
     this.userMgr.currentGid = entry.groups?.[0] ?? user.gid;
@@ -12236,19 +12435,20 @@ export class LinuxCommandExecutor {
     }
   }
 
-  private pushSuFrame(frame: SuFrame, login: boolean): void {
+  private pushSuFrame(frame: SuFrame, login: boolean, argumentZero?: string): void {
     const callerMemory = this.shellMemory;
     this.shellMemory = new ShellMemory(login);
+    if (argumentZero !== undefined) this.shellMemory.argumentZero = argumentZero;
     this.suStack.push({
       ...frame,
-      release: () => {
+      release: (exitCode) => {
         this.shellMemory = callerMemory;
-        frame.release?.();
+        frame.release?.(exitCode);
       },
     });
   }
 
-  private popSuFrame(): SuFrame | null {
+  private popSuFrame(exitCode = 0): SuFrame | null {
     const frame = this.suStack.pop();
     if (frame === undefined) return null;
     this.userMgr.currentUser = frame.user;
@@ -12257,7 +12457,7 @@ export class LinuxCommandExecutor {
     if (frame.supplementaryGids !== undefined) this.userMgr.supplementaryGids = frame.supplementaryGids;
     this.cwd = frame.cwd;
     this.umask = frame.umask;
-    frame.release?.();
+    frame.release?.(exitCode);
     return frame;
   }
 
@@ -12329,14 +12529,14 @@ export class LinuxCommandExecutor {
 
   private memoryOfTerminalShell(): ShellMemory | undefined {
     const terminalLine = this.shellReadsTerminal && !this.childShellRunning && this.nonInteractiveDepth === 0
-      && this.executeDepth === 1 && this.currentBashPid() === this.shellPid;
+      && this.executeDepth === 1 && this.currentBashPid() === this.typedShellPid();
     return terminalLine ? this.shellMemory : undefined;
   }
 
   private leaveTerminalShell(result: ScriptResult, framesBefore: number): void {
     if (result.exited !== true || this.suStack.length > framesBefore) return;
     this.saveHistory();
-    if (this.popSuFrame() === null) {
+    if (this.popSuFrame(result.exitCode) === null) {
       this.shellExitStatus = result.exitCode;
       this.shellMemory = ShellMemory.withoutTerminal();
     }
@@ -12353,6 +12553,8 @@ export class LinuxCommandExecutor {
     if (outputs.stderr === null) return stdout;
     return outputs.stderr === outputs.stdout ? `${stdout} 2>&1` : `${stdout} 2>> ${quoteShellWord(outputs.stderr)}`;
   }
+
+  tellTerminal(line: string): void { this.interactiveOutput?.(line); }
 
   private drawingPrompt = false;
 
@@ -12623,7 +12825,7 @@ export class LinuxCommandExecutor {
   }
 
   private accountToolCaller(uid: number): ShadowToolCaller {
-    return { uid, gid: uid === this.userMgr.currentUid ? this.userMgr.currentGid : 0, name: uid === 0 ? 'root' : this.userMgr.currentUser, tty: '/dev/pts/0' };
+    return { uid, gid: uid === this.userMgr.currentUid ? this.userMgr.currentGid : 0, name: uid === 0 ? 'root' : this.userMgr.currentUser, tty: `/dev/${this.controllingTerminal()}` };
   }
 
   private shadowToolEnvironment(): ShadowToolEnvironment {
@@ -13544,7 +13746,7 @@ export class LinuxCommandExecutor {
         ? this.networkRunner?.(inner, innerEnv, viaSudo, stdin, piped) ?? null
         : this.networkCommandBehindWrapper(inner, innerEnv, viaSudo, stdin, piped);
     };
-    const program = basenameOf(programBehindWrappers(argv)[0] ?? '');
+    const program = this.commandNamed(programBehindWrappers(argv)[0] ?? '');
     if (!this.isNetworkCommandName(program) && !(SHELL_INTERPRETERS.has(program) && argv.some(mentionsNetworkPath))) return null;
     const args = argv.slice(1);
     switch (argv[0]) {
@@ -13682,7 +13884,7 @@ export class LinuxCommandExecutor {
       uid: this.userMgr.currentUid,
       gid: this.userMgr.currentGid,
       ppid: this.currentBashPid(),
-      tty: 'pts/0',
+      tty: this.controllingTerminal(),
       cwd: this.cwd,
     });
     this.supervisedPids.add(proc.pid);

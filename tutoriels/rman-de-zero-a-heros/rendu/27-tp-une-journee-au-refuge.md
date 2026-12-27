@@ -93,11 +93,11 @@ oracle@srv-ora:~$ rman target /
 [... 5 lignes omises ...]
 RMAN> RESTORE DATABASE VALIDATE;
 [... 11 lignes omises ...]
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_7f5csed9_1_1.bkp tag=NOTAIRE
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_7f5csed4_1_1.bkp tag=NOTAIRE
 [... 3 lignes omises ...]
-channel ORA_DISK_2: piece handle=/sauvegardes/ORCL_20270119_9d5cuj9s_1_1.bkp tag=TAG20270119T144828
+channel ORA_DISK_2: piece handle=/sauvegardes/ORCL_20270119_9d5cuj9j_1_1.bkp tag=TAG20270119T144819
 [... 3 lignes omises ...]
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270119_9c5cuj9s_1_1.bkp tag=TAG20270119T144828
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270119_9c5cuj9j_1_1.bkp tag=TAG20270119T144819
 [... 2 lignes omises ...]
 Finished restore at 19-JAN-27
 [... 1 ligne omise ...]

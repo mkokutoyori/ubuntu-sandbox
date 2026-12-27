@@ -17,28 +17,28 @@ const pastThePid = async (server: LinuxServer, pid: number): Promise<void> => {
 
 describe('the listener of Oracle and the sockets it owns', () => {
   it('gives port 1521 the listener ps shows at boot, before the database has been touched', async () => {
-    const server = new LinuxServer('SRV', 0, 0);
+    const server = new LinuxServer('linux-server', 'SRV', 0, 0);
     const owners = listenerSockets(server).map((entry) => [entry.processName, entry.pid]);
     const pid = await listenerProcess(server);
     expect(owners).toEqual([['tnslsnr', pid], ['tnslsnr', pid]]);
   });
 
   it('keeps the port under the pid of the running listener once the database has answered', async () => {
-    const server = new LinuxServer('SRV', 0, 0);
+    const server = new LinuxServer('linux-server', 'SRV', 0, 0);
     await server.executeCommand('lsnrctl status');
     const pid = await listenerProcess(server);
     expect(listenerSockets(server).map((entry) => entry.pid)).toEqual([pid, pid]);
   });
 
   it('keeps the port open when an ordinary command receives pid 2001 and ends', async () => {
-    const server = new LinuxServer('SRV', 0, 0);
+    const server = new LinuxServer('linux-server', 'SRV', 0, 0);
     await pastThePid(server, 2001);
     expect(await newestPid(server)).toBeGreaterThan(2001);
     expect(listenerSockets(server)).toHaveLength(2);
   }, 60_000);
 
   it('still loses the port when the listener itself is killed', async () => {
-    const server = new LinuxServer('SRV', 0, 0);
+    const server = new LinuxServer('linux-server', 'SRV', 0, 0);
     await server.executeCommand('lsnrctl status');
     await server.executeCommand(`sudo kill -9 ${await listenerProcess(server)}`);
     expect(listenerSockets(server)).toHaveLength(0);

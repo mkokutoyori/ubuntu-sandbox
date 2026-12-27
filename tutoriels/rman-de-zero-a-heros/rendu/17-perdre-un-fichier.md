@@ -58,9 +58,12 @@ Avant de réparer, on mesure les dégâts. Y a-t-il **un** fichier perdu, ou plu
 ```sqlplus
 SQL> SELECT file#, online_status, error FROM v$recover_file;
 
-     FILE# ONLINE_ ERROR
----------- ------- ------------------
-         5 ONLINE  FILE NOT FOUND
+     FILE# ONLINE_
+---------- -------
+ERROR
+-----------------------------------------------------------------
+         5 ONLINE
+FILE NOT FOUND
 ```
 
 La colonne `ERROR` dit cette fois `FILE NOT FOUND`. Au chapitre précédent, elle était vide : le fichier était là, simplement en retard. Une seule ligne, donc un seul fichier à réparer. Tout le reste va bien.
@@ -93,16 +96,16 @@ channel ORA_DISK_2: SID=500 device type=DISK
 channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: specifying datafile(s) to restore from backup set
 channel ORA_DISK_1: restoring datafile 00005 to /u01/app/oracle/oradata/ORCL/refuge01.dbf
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4u5cr8am_1_1.bkp
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4u5cr8ai_1_1.bkp
 
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of restore command at 01/18/2027 08:22:56
-ORA-19870: error while restoring backup piece /sauvegardes/ORCL_20270118_4u5cr8am_1_1.bkp
+RMAN-03002: failure of restore command at 01/18/2027 08:22:51
+ORA-19870: error while restoring backup piece /sauvegardes/ORCL_20270118_4u5cr8ai_1_1.bkp
 ORA-19573: cannot obtain exclusive enqueue for datafile 5
 ORA-19890: data file already in use
-ORA-45909: Restore, recover or block media recovery may be in progress.
+ORA-45909: restore, recover or block media recovery may be in progress
 ```
 
 ::: error
@@ -118,7 +121,7 @@ Database altered.
 
 SQL> SELECT COUNT(*) FROM refuge.animaux;
 SELECT COUNT(*) FROM refuge.animaux
-*
+                            *
 ERROR at line 1:
 ORA-00376: file 5 cannot be read at this time
 ORA-01110: data file 5: '/u01/app/oracle/oradata/ORCL/refuge01.dbf'
@@ -150,8 +153,8 @@ channel ORA_DISK_2: SID=505 device type=DISK
 channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: specifying datafile(s) to restore from backup set
 channel ORA_DISK_1: restoring datafile 00005 to /u01/app/oracle/oradata/ORCL/refuge01.dbf
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4u5cr8am_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_4u5cr8am_1_1.bkp tag=TAG20270118T082233
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4u5cr8ai_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_4u5cr8ai_1_1.bkp tag=TAG20270118T082229
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:01
 Finished restore at 18-JAN-27
@@ -240,8 +243,8 @@ channel ORA_DISK_2: SID=510 device type=DISK
 channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: specifying datafile(s) to restore from backup set
 channel ORA_DISK_1: restoring datafile 00005 to /u01/app/oracle/oradata/ORCL/refuge01.dbf
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4u5cr8am_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_4u5cr8am_1_1.bkp tag=TAG20270118T082233
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4u5cr8ai_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_4u5cr8ai_1_1.bkp tag=TAG20270118T082229
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:01
 Finished restore at 18-JAN-27
@@ -342,24 +345,24 @@ channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: specifying datafile(s) to restore from backup set
 channel ORA_DISK_1: restoring datafile 00001 to /u01/app/oracle/oradata/ORCL/system01.dbf
 channel ORA_DISK_1: restoring section 1 of 3
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4r5cr8a9_1_1.bkp
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4r5cr8a5_1_1.bkp
 channel ORA_DISK_2: starting datafile backup set restore
 channel ORA_DISK_2: specifying datafile(s) to restore from backup set
 channel ORA_DISK_2: restoring datafile 00001 to /u01/app/oracle/oradata/ORCL/system01.dbf
 channel ORA_DISK_2: restoring section 2 of 3
-channel ORA_DISK_2: reading from backup piece /sauvegardes/ORCL_20270118_4r5cr8a9_2_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_4r5cr8a9_1_1.bkp tag=TAG20270118T082233
+channel ORA_DISK_2: reading from backup piece /sauvegardes/ORCL_20270118_4r5cr8a5_2_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_4r5cr8a5_1_1.bkp tag=TAG20270118T082229
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:06
 channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: specifying datafile(s) to restore from backup set
 channel ORA_DISK_1: restoring datafile 00001 to /u01/app/oracle/oradata/ORCL/system01.dbf
 channel ORA_DISK_1: restoring section 3 of 3
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4r5cr8a9_3_1.bkp
-channel ORA_DISK_2: piece handle=/sauvegardes/ORCL_20270118_4r5cr8a9_2_1.bkp tag=TAG20270118T082233
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4r5cr8a5_3_1.bkp
+channel ORA_DISK_2: piece handle=/sauvegardes/ORCL_20270118_4r5cr8a5_2_1.bkp tag=TAG20270118T082229
 channel ORA_DISK_2: restored backup piece 2
 channel ORA_DISK_2: restore complete, elapsed time: 00:00:06
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_4r5cr8a9_3_1.bkp tag=TAG20270118T082233
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_4r5cr8a5_3_1.bkp tag=TAG20270118T082229
 channel ORA_DISK_1: restored backup piece 3
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:04
 Finished restore at 18-JAN-27
@@ -447,14 +450,14 @@ channel ORA_DISK_2: SID=522 device type=DISK
 channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: specifying datafile(s) to restore from backup set
 channel ORA_DISK_1: restoring datafile 00007 to /u02/oradata/ORCL/photos01.dbf
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4u5cr8am_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_4u5cr8am_1_1.bkp tag=TAG20270118T082233
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4u5cr8ai_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_4u5cr8ai_1_1.bkp tag=TAG20270118T082229
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:01
 Finished restore at 18-JAN-27
 
 datafile 7 switched to datafile copy
-input datafile copy RECID=171 STAMP=1254990192 file name=/u02/oradata/ORCL/photos01.dbf
+input datafile copy RECID=171 STAMP=1254990187 file name=/u02/oradata/ORCL/photos01.dbf
 
 Starting recover at 18-JAN-27
 using channel ORA_DISK_1
@@ -527,7 +530,7 @@ allocated channel: ORA_DISK_2
 channel ORA_DISK_2: SID=527 device type=DISK
 channel ORA_DISK_1: starting datafile copy
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
-output file name=/u02/oradata/ORCL/refuge01.dbf tag=TAG20270118T082313 RECID=172 STAMP=1254990194
+output file name=/u02/oradata/ORCL/refuge01.dbf tag=TAG20270118T082308 RECID=172 STAMP=1254990189
 channel ORA_DISK_1: datafile copy complete, elapsed time: 00:00:01
 Finished backup at 18-JAN-27
 
@@ -616,7 +619,7 @@ allocated channel: ORA_DISK_2
 channel ORA_DISK_2: SID=537 device type=DISK
 channel ORA_DISK_1: starting datafile copy
 input datafile file number=00005 name=/u02/oradata/ORCL/refuge01.dbf
-output file name=/u01/app/oracle/oradata/ORCL/refuge01.dbf tag=TAG20270118T082316 RECID=174 STAMP=1254990197
+output file name=/u01/app/oracle/oradata/ORCL/refuge01.dbf tag=TAG20270118T082311 RECID=174 STAMP=1254990192
 channel ORA_DISK_1: datafile copy complete, elapsed time: 00:00:01
 Finished backup at 18-JAN-27
 
@@ -649,9 +652,9 @@ List of Datafile Copies
 
 Key     File S Completion Time Ckp SCN    Ckp Time        Sparse
 ------- ---- - --------------- ---------- --------------- ------
-166     5    A 18-JAN-27       1000940    18-JAN-27       NO
+166     5    A 18-JAN-27       1000941    18-JAN-27       NO
         Name: /u02/oradata/ORCL/refuge01.dbf
-        Tag: TAG20270118T082313
+        Tag: TAG20270118T082308
 ```
 
 Regardez la fin de la sortie : l'ancien fichier, dans `/u02`, est maintenant enregistré comme une copie. Les deux fichiers ont simplement échangé leurs rôles, et vous avez de nouveau une roue de secours dans le coffre.
@@ -840,10 +843,15 @@ Puis, base ouverte du début à la fin :
 ```sqlplus
 SQL> SELECT file#, online_status, error FROM v$recover_file;
 
-     FILE# ONLINE_ ERROR
----------- ------- ------------------
-         4 ONLINE  FILE NOT FOUND
-         8 ONLINE  FILE NOT FOUND
+     FILE# ONLINE_
+---------- -------
+ERROR
+-----------------------------------------------------------------
+         4 ONLINE
+FILE NOT FOUND
+
+         8 ONLINE
+FILE NOT FOUND
 ```
 
 ```rman
@@ -870,8 +878,8 @@ creating datafile file number=8 name=/u01/app/oracle/oradata/ORCL/soins01.dbf
 channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: specifying datafile(s) to restore from backup set
 channel ORA_DISK_1: restoring datafile 00004 to /u01/app/oracle/oradata/ORCL/users01.dbf
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4u5cr8am_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_4u5cr8am_1_1.bkp tag=TAG20270118T082233
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4u5cr8ai_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_4u5cr8ai_1_1.bkp tag=TAG20270118T082229
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:02
 Finished restore at 18-JAN-27
@@ -927,14 +935,14 @@ allocated channel: ORA_DISK_2
 channel ORA_DISK_2: SID=557 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
-input archived log thread=1 sequence=33 RECID=32 STAMP=1254990172
-input archived log thread=1 sequence=34 RECID=33 STAMP=1254990172
-input archived log thread=1 sequence=35 RECID=34 STAMP=1254990172
+input archived log thread=1 sequence=33 RECID=32 STAMP=1254990167
+input archived log thread=1 sequence=34 RECID=33 STAMP=1254990167
+input archived log thread=1 sequence=35 RECID=34 STAMP=1254990167
 channel ORA_DISK_1: starting piece 1 at 18-JAN-27
 channel ORA_DISK_2: starting archived log backup set
 [... 55 lignes omises ...]
 channel ORA_DISK_1: deleting archived log(s)
-archived log file name=/u01/app/oracle/archivelog/1_38_1252283503.dbf RECID=37 STAMP=1254990220
+archived log file name=/u01/app/oracle/archivelog/1_38_1252283503.dbf RECID=37 STAMP=1254990215
 Finished backup at 18-JAN-27
 
 Starting Control File and SPFILE Autobackup at 18-JAN-27

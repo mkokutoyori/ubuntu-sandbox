@@ -85,7 +85,7 @@ describe('netfilter as Ubuntu 22.04 ships it', () => {
 
   it('a fresh server has no netfilter-persistent and no /etc/iptables', async () => {
     const server = new LinuxServer('linux-server', 'SRV');
-    expect(await server.executeCommand('netfilter-persistent save')).toBe('bash: netfilter-persistent: command not found');
+    expect(await server.executeCommand('netfilter-persistent save')).toBe('-bash: netfilter-persistent: command not found');
     expect(await server.executeCommand('ls -d /etc/iptables')).toBe("ls: cannot access '/etc/iptables': No such file or directory");
     expect(await server.executeCommand('systemctl status netfilter-persistent')).toBe('Unit netfilter-persistent.service could not be found.');
   });

@@ -54,7 +54,8 @@ function addressOfHex(hexText: string): { text: string; unspecified: boolean; ip
     for (let word = 0; word < 4; word++) bytes.push(...bytesOfWord(parseInt(hexText.slice(word * 8, word * 8 + 8), 16)));
     const hextets: number[] = [];
     for (let index = 0; index < 16; index += 2) hextets.push((bytes[index] << 8) | bytes[index + 1]);
-    return { text: new IPv6Address(hextets).toString(), unspecified: bytes.every((byte) => byte === 0), ipv6: true };
+    const address = new IPv6Address(hextets);
+    return { text: (address.ipv4Mapped() ?? address).toString(), unspecified: bytes.every((byte) => byte === 0), ipv6: true };
   }
   const word = parseInt(hexText, 16);
   return { text: bytesOfWord(word).join('.'), unspecified: word === 0, ipv6: false };

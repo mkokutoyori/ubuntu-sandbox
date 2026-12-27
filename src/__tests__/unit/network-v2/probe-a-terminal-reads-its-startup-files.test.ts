@@ -62,7 +62,7 @@ describe('the terminal of an account', () => {
   it('prefers ~/.bash_profile to ~/.profile', async () => {
     const machine = server();
     await machine.executeCommand("echo 'only=bash_profile' > /root/.bash_profile");
-    expect(await inTerminal(machine, 'root', 'echo $only; alias ll')).toBe('bash_profile\nbash: alias: ll: not found');
+    expect(await inTerminal(machine, 'root', 'echo $only; alias ll')).toBe('bash_profile\n-bash: alias: ll: not found');
   });
 
   it('greets a member of sudo with the hint of /etc/bash.bashrc', () => {
@@ -106,7 +106,7 @@ describe('an alias is replaced by its text before the line is read', () => {
     ['in the background', ["alias sl='sleep 100'", 'sl &', 'jobs'], '[1]+  Running                 sleep 100 &'],
     ['an unfinished text', ["alias bad='echo ('", 'bad', 'echo $?'], '2'],
     ['witness: itself, once', ["alias echo='echo again'", 'echo x'], 'again x'],
-    ['witness: two that name each other', ['alias a=b b=a', 'a'], 'bash: a: command not found'],
+    ['witness: two that name each other', ['alias a=b b=a', 'a'], '-bash: a: command not found'],
   ])('%s', async (_what, lines, expected) => {
     expect(await inTerminal(server(), 'root', ...lines)).toBe(expected);
   });

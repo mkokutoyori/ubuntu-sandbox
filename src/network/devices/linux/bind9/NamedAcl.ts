@@ -59,6 +59,10 @@ export class AddressMatchList {
     return new AddressMatchList([{ kind: 'none', negated: false }]);
   }
 
+  static localhost(): AddressMatchList {
+    return new AddressMatchList([{ kind: 'localhost', negated: false }]);
+  }
+
   static localTrust(): AddressMatchList {
     return new AddressMatchList([
       { kind: 'localnets', negated: false },

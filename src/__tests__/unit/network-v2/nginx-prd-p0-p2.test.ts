@@ -84,7 +84,7 @@ describe('§P0 — `ss` et une connexion réelle ne peuvent plus se contredire',
     // l'illustre maintenant : un service qui démarre, a un PID et est
     // `active` sans qu'aucun serveur n'écoute pour lui ne doit afficher
     // aucun port.
-    await server.executeCommand('systemctl start mysql');
+    await server.executeCommand('apt install -y mysql-server');
 
     expect((await server.executeCommand('systemctl is-active mysql')).trim()).toBe('active');
     expect(await server.executeCommand('ss -ltn')).not.toContain(':3306');

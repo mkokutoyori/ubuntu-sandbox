@@ -95,7 +95,7 @@ describe('the OS identity an Oracle client sends, as 19c records it', () => {
       'rman@srv-backup (TNS V1-V3)|rman@srv-backup (TNS V1-V3)|root|srv-backup',
     ]);
     const records = String(await server.executeCommand(`grep -h -A3 "DATABASE USER:\\[3\\] 'SYS'" ${ADUMP}/*.aud`));
-    expect(records).toContain("PRIVILEGE :[6] 'SYSDBA'\nCLIENT USER:[4] 'root'\nCLIENT TERMINAL:[5] 'pts/0'");
+    expect(records).toContain("PRIVILEGE :[6] 'SYSDBA'\nCLIENT USER:[4] 'root'\nCLIENT TERMINAL:[4] 'tty1'");
     expect(lines(await server.executeCommand(`grep -h "USERHOST:" ${ADUMP}/*.aud | sort -u`))).toContain("USERHOST:[10] 'srv-backup'");
   });
 

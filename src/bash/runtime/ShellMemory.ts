@@ -22,6 +22,8 @@ export type Sink =
   | { readonly kind: 'connection'; readonly connection: ShellConnection }
   | { readonly kind: 'file'; readonly path: string; readonly cursor?: StdinSource };
 
+export const spokenShellName = (argumentZero: string): string => argumentZero.slice(argumentZero.lastIndexOf('/') + 1);
+
 export class ShellMemory {
   readonly traps = new Map<string, string>();
   readonly aliases = new AliasTable();
@@ -48,10 +50,19 @@ export class ShellMemory {
   startedAt: number | null = null;
   lastBuiltin: string | null = null;
   announcesExit = true;
+  private givenArgumentZero: string | null = null;
 
   constructor(public login: boolean, readonly shellOnlyVariables: Set<string> = new Set(), private readonly parent: ShellMemory | null = null) {
     for (const [descriptor, sink] of parent?.descriptorOutputs ?? []) if (sink.kind === 'file') this.descriptorOutputs.set(descriptor, sink);
     for (const [descriptor, source] of parent?.descriptorInputs ?? []) this.descriptorInputs.set(descriptor, source);
+  }
+
+  get argumentZero(): string {
+    return this.givenArgumentZero ?? (this.login ? '-bash' : 'bash');
+  }
+
+  set argumentZero(name: string) {
+    this.givenArgumentZero = name;
   }
 
   bindArguments(positional: readonly string[]): void {

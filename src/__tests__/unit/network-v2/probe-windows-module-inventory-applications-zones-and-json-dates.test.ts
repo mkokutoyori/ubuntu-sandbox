@@ -26,7 +26,7 @@ import { resetCounters } from '@/network/core/types';
 beforeEach(() => { resetCounters(); });
 
 function session(): { type: (line: string) => Promise<string>; server: WindowsServer } {
-  const server = new WindowsServer('windows-server', 'SRV');
+  const server = new WindowsServer('SRV');
   server.setCurrentUser('Administrator');
   const { subShell } = PowerShellSubShell.create(server);
   return { server, type: async (line) => (await subShell.processLine(line)).output.join('\n').trim() };

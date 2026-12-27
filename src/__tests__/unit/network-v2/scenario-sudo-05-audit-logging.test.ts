@@ -40,7 +40,7 @@ describe('Scénario 5 — audit sudo : succès, refus, NOPASSWD', () => {
   it('un sudo réussi produit une ligne complète : user, TTY, PWD, USER=, COMMAND=', async () => {
     await run('su - netadmin --session-command "sudo cat /etc/hostname"');
     const log = await authLog();
-    expect(log).toMatch(/sudo:\s+netadmin : TTY=pts\/0 ; PWD=\/home\/netadmin ; USER=root ; COMMAND=\/usr\/bin\/cat \/etc\/hostname/);
+    expect(log).toMatch(/sudo:\s+netadmin : TTY=tty1 ; PWD=\/home\/netadmin ; USER=root ; COMMAND=\/usr\/bin\/cat \/etc\/hostname/);
   });
 
   it('un sudo NOPASSWD réussi est tracé comme un succès normal (pas de mention de mot de passe)', async () => {
@@ -54,7 +54,7 @@ describe('Scénario 5 — audit sudo : succès, refus, NOPASSWD', () => {
   it('un refus "not in sudoers" est distinguable par le mot-clé exact', async () => {
     await run('su - guest1 --session-command "sudo whoami"');
     const log = await authLog();
-    expect(log).toMatch(/sudo:\s+guest1 : user NOT in sudoers ; TTY=pts\/0 ; PWD=\/home\/guest1 ; USER=root ; COMMAND=\/usr\/bin\/whoami/);
+    expect(log).toMatch(/sudo:\s+guest1 : user NOT in sudoers ; TTY=tty1 ; PWD=\/home\/guest1 ; USER=root ; COMMAND=\/usr\/bin\/whoami/);
   });
 
   it('un refus "commande non autorisée" est distinguable par un mot-clé différent ("not allowed")', async () => {
@@ -63,7 +63,7 @@ guest1 ALL=(root) /bin/cat /etc/hostname
 EOF`);
     await run('su - guest1 --session-command "sudo whoami"');
     const log = await authLog();
-    expect(log).toMatch(/sudo:\s+guest1 : command not allowed ; TTY=pts\/0 ; PWD=\/home\/guest1 ; USER=root ; COMMAND=\/usr\/bin\/whoami/);
+    expect(log).toMatch(/sudo:\s+guest1 : command not allowed ; TTY=tty1 ; PWD=\/home\/guest1 ; USER=root ; COMMAND=\/usr\/bin\/whoami/);
     // Le message utilisateur (pas la ligne de log) porte "not allowed".
     const out = await run('su - guest1 --session-command "sudo whoami"');
     expect(out).toMatch(/Sorry, user guest1 is not allowed to execute/);
@@ -85,7 +85,7 @@ netadmin ALL=(svcaccount) NOPASSWD: ALL
 EOF`);
     await run('su - netadmin --session-command "sudo -u svcaccount whoami"');
     const log = await authLog();
-    expect(log).toMatch(/sudo:\s+netadmin : TTY=pts\/0 ; PWD=\/home\/netadmin ; USER=svcaccount ; COMMAND=\/usr\/bin\/whoami/);
+    expect(log).toMatch(/sudo:\s+netadmin : TTY=tty1 ; PWD=\/home\/netadmin ; USER=svcaccount ; COMMAND=\/usr\/bin\/whoami/);
   });
 
   it('COMMAND= inclut les arguments complets, pas seulement le nom de la commande', async () => {

@@ -43,6 +43,11 @@ export function* loneCommand(argv: readonly string[], input?: string): Effects<P
   return outcomeOf(yield { argv: input ? [...argv, input] : [...argv], stdin: input });
 }
 
+export function* typedShell(shell: { exitCode(): number }): Effects<ProgramOutcome> {
+  yield { argv: [], until: () => new Promise(() => undefined) };
+  return outcomeOf({ output: '', exitCode: shell.exitCode() });
+}
+
 export function* finishedProgram(result: ExternalCommandResult): Effects<ProgramOutcome> {
   return outcomeOf(result);
 }

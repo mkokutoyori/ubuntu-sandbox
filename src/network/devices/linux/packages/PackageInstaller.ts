@@ -1,3 +1,4 @@
+import { BIND_PACKAGE_FILES, DNS_ROOT_DATA_FILES } from './BindPackageFiles';
 import { programMode } from './SetuidPrograms';
 import { PWQUALITY_PROFILE } from '../pam/PamAuthUpdateFiles';
 import { SECURITY_PWQUALITY_CONF } from '../pam/UbuntuPamFiles';
@@ -8,7 +9,7 @@ import { provisionPostfix } from '../mail/PostfixFiles';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import type { UseraddOptions } from '../LinuxUserManager';
 import { ACCOUNTS_OF_PACKAGE, adduserArgumentsOf } from '../iam/fs/SystemAccounts';
-import { VSFTPD_CONF_PATH, VSFTPD_PACKAGE_CONF } from '../ftp/LinuxVsftpdService';
+import { VSFTPD_CONF_PATH, VSFTPD_PACKAGE_CONF, VSFTPD_LOGROTATE } from '../ftp/LinuxVsftpdService';
 import { TFTPD_DEFAULTS_CONTENT, TFTPD_DEFAULTS_PATH, TFTPD_USER } from '../tftp/TftpdFiles';
 import { RADVD_PACKAGE_FILES } from '../radvd/RadvdPackageFiles';
 import { STRONGSWAN_PACKAGE_FILES, STRONGSWAN_PRIVATE_FILES, STRONGSWAN_DIRECTORIES } from '../ipsec/StrongswanPackageFiles';
@@ -26,7 +27,8 @@ import { initScriptsOf, isInitScriptPath, linkPackagedInitScripts, unlinkPackage
 import { initScriptPath } from '../service/RcLinks';
 import { PACKAGED_ALTERNATIVES, isManagedLink } from '../alternatives/PackagedAlternatives';
 import { commandsOfPackage } from '../commands/LinuxCommandPackages';
-import { canonicalBinPath, SHIPPED_STUB_CONTENT, STANDARD_BIN_PATHS } from '../service/CriticalFiles';
+import { MYSQL_SERVER_FILES, POSTGRESQL_COMMON_FILES } from './DatabaseServerFiles';
+import { canonicalBinPath, STANDARD_BIN_PATHS } from '../service/CriticalFiles';
 
 export interface PackageHost extends PackageStateHost {
   readonly vfs: VirtualFileSystem;
@@ -45,33 +47,23 @@ export interface PackageHost extends PackageStateHost {
   };
   readonly userMgr: {
     getUser(name: string): { gid: number; uid?: number } | undefined;
+    getGroup(name: string): { gid: number } | undefined;
     useradd(name: string, options: UseraddOptions): unknown;
   };
   adduser(args: readonly string[]): unknown;
   runMaintainerScript(script: string): { readonly output: string; readonly status: number };
 }
 
-const BIND9_DEFAULT_FILES: ReadonlyArray<readonly [string, string]> = [
-  ['/etc/bind/named.conf',
-    'include "/etc/bind/named.conf.options";\n' +
-    'include "/etc/bind/named.conf.local";\n'],
-  ['/etc/bind/named.conf.options',
-    'options {\n' +
-    '\tdirectory "/var/cache/bind";\n' +
-    '\n' +
-    '\tdnssec-validation auto;\n' +
-    '\n' +
-    '\tlisten-on-v6 { any; };\n' +
-    '};\n'],
-  ['/etc/bind/named.conf.local', ''],
-];
+const BIND9_POSTINST = [
+  'chown root:bind /var/lib/bind', 'chmod 775 /var/lib/bind', 'rndc-confgen -a',
+  'chown bind:bind /etc/bind/rndc.key', 'chgrp bind /etc/bind /etc/bind/named.conf* /var/cache/bind', 'chmod g+s /etc/bind',
+  'chmod g+r /etc/bind/rndc.key /etc/bind/named.conf*', 'chmod g+rwx /var/cache/bind',
+].join('; ');
 
 function provisionBind9(host: PackageHost): void {
-  if (!host.vfs.exists('/etc/bind')) host.vfs.mkdirp('/etc/bind', 0o755, 0, 0);
-  if (!host.vfs.exists('/var/cache/bind')) host.vfs.mkdirp('/var/cache/bind', 0o775, 0, 0);
-  for (const [path, content] of BIND9_DEFAULT_FILES) {
-    if (host.vfs.readFile(path) == null) host.vfs.writeFile(path, content, 0, 0, 0o022);
-  }
+  const isFirstInstall = !host.vfs.exists('/var/lib/bind');
+  unpackFiles(host, BIND_PACKAGE_FILES, ['/var/cache/bind', '/var/lib/bind']);
+  if (isFirstInstall) host.runMaintainerScript(BIND9_POSTINST);
 }
 
 function provisionVsftpd(host: PackageHost): void {
@@ -83,6 +75,7 @@ function provisionVsftpd(host: PackageHost): void {
   if (host.vfs.readFile(VSFTPD_CONF_PATH) == null) {
     host.vfs.writeFile(VSFTPD_CONF_PATH, VSFTPD_PACKAGE_CONF, 0, 0, 0o022);
   }
+  unpackFiles(host, [VSFTPD_LOGROTATE]);
 }
 
 function provisionTftpd(host: PackageHost): void {
@@ -151,9 +144,31 @@ function provisionAide(host: PackageHost): void {
   host.vfs.chmod('/run/aide', 0o700);
 }
 
+function ownDirectories(host: PackageHost, account: string, directories: ReadonlyArray<readonly [path: string, mode: number, group?: string]>): void {
+  const user = host.userMgr.getUser(account);
+  for (const [path, mode, group] of directories) {
+    if (!host.vfs.exists(path)) host.vfs.mkdirp(path, 0o755, 0, 0);
+    host.vfs.chown(path, user?.uid ?? 0, (group === undefined ? user?.gid : host.userMgr.getGroup(group)?.gid) ?? 0);
+    host.vfs.chmod(path, mode);
+  }
+}
+
+function provisionMysqlServer(host: PackageHost): void {
+  unpackFiles(host, MYSQL_SERVER_FILES, ['/etc/mysql/conf.d']);
+  ownDirectories(host, 'mysql', [['/var/lib/mysql', 0o700], ['/var/lib/mysql-files', 0o700], ['/var/lib/mysql-keyring', 0o700], ['/var/log/mysql', 0o750, 'adm']]);
+}
+
+function provisionPostgresqlCommon(host: PackageHost): void {
+  unpackFiles(host, POSTGRESQL_COMMON_FILES, ['/etc/postgresql']);
+  ownDirectories(host, 'postgres', [['/var/lib/postgresql', 0o755], ['/etc/postgresql', 0o755], ['/run/postgresql', 0o2775]]);
+  ownDirectories(host, 'root', [['/var/log/postgresql', 0o1775, 'postgres']]);
+}
+
 const PWQUALITY_CONF = '/etc/security/pwquality.conf';
 
 const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
+  'mysql-server-8.0': provisionMysqlServer,
+  'postgresql-common': provisionPostgresqlCommon,
   'netfilter-persistent': (host) => unpackFiles(host, NETFILTER_PERSISTENT_FILES, NETFILTER_PERSISTENT_DIRECTORIES),
   'iptables-persistent': provisionIptablesPersistent,
   'ipset-persistent': (host) => unpackFiles(host, IPSET_PERSISTENT_FILES, [IPTABLES_RULES_DIRECTORY]),
@@ -162,6 +177,7 @@ const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
   fail2ban: provisionFail2ban,
   strongswan: provisionStrongswan,
   bind9: provisionBind9,
+  'dns-root-data': (host) => unpackFiles(host, DNS_ROOT_DATA_FILES),
   vsftpd: provisionVsftpd,
   radvd: provisionRadvd,
   postfix: (host) => provisionPostfix(host, kernelHostname(host.vfs)),
@@ -230,7 +246,7 @@ export function installPackage(host: PackageHost, entry: PackageEntry, version: 
     if (!host.vfs.exists(file)) host.vfs.createFileAt(file, PROGRAM_FILE_CONTENT, 0o644, 0, 0);
   }
   for (const binary of shippedCommandBinaries(entry)) {
-    if (!host.vfs.exists(binary)) host.vfs.createFileAt(binary, SHIPPED_STUB_CONTENT, programMode(binary), 0, 0);
+    if (!host.vfs.exists(binary)) host.vfs.shipProgram(binary, programMode(binary));
   }
   registerAlternatives(host, entry, 'install');
   unpackFiles(host, initScriptsOf(entry.name).map(({ name, content }) => ({ path: initScriptPath(name), content, mode: 0o755 })));

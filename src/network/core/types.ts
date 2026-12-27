@@ -687,6 +687,8 @@ export class IPv6Address {
    * - If there are multiple equal-length runs, the first is compressed
    */
   toString(): string {
+    const mapped = this.ipv4Mapped();
+    if (mapped !== null) return `::ffff:${mapped}`;
     // Find the longest run of zeros
     let bestStart = -1, bestLen = 0;
     let runStart = -1, runLen = 0;

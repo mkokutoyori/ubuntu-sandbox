@@ -6,3 +6,5 @@ const VIM_OPTIONS_BY_NAME: Readonly<Record<string, readonly string[]>> = { view:
 export function optionsImpliedByName(command: string, name: string): readonly string[] {
   return command === 'vi' || command === 'vim' ? VIM_OPTIONS_BY_NAME[name] ?? [] : [];
 }
+
+export const nameOnNftBackend = (name: string): string | null => (/^ip6?tables-nft(?:-save|-restore)?$/.test(name) ? name.replace('-nft', '') : null);

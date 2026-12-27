@@ -247,7 +247,7 @@ class ServerCommand extends TlsCommand {
     if (port === null || port > MAX_PORT) return 'Servname not supported for ai_socktype';
     const name = parsed.host === '*' ? null : parsed.host;
     const address = name === null ? null : IPAddress.tryParse(name) !== null || IPv6Address.tryParse(name) !== null ? name : host.resolveHost(name);
-    return name !== null && address === null ? 'Name or service not known' : { address, port };
+    return name !== null && address === null ? host.lookupFailure?.(name) ?? 'Name or service not known' : { address, port };
   }
 
   private lookupRefused(reason: string): OpenSslResult {

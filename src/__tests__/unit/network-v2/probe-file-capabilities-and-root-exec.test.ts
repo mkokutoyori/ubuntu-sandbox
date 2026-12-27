@@ -83,12 +83,12 @@ describe('root executes only a file that carries an x bit', () => {
   it('a 0644 script is refused to root with Permission denied', async () => {
     const s = server();
     await run(s, 'printf "#!/bin/sh\\necho ok\\n" > /root/s.sh; chmod 644 /root/s.sh');
-    expect(await run(s, '/root/s.sh; echo $?')).toBe('bash: /root/s.sh: Permission denied\n126');
+    expect(await run(s, '/root/s.sh; echo $?')).toBe('-bash: /root/s.sh: Permission denied\n126');
   });
 
   it('a shipped binary copied without its x bits is refused to root too', async () => {
     const s = server();
-    expect(await run(s, 'cp /bin/ls /root/l; chmod 644 /root/l; /root/l /; echo $?')).toBe('bash: /root/l: Permission denied\n126');
+    expect(await run(s, 'cp /bin/ls /root/l; chmod 644 /root/l; /root/l /; echo $?')).toBe('-bash: /root/l: Permission denied\n126');
   });
 
   it('the wrappers report the failed execvp in their own words', async () => {

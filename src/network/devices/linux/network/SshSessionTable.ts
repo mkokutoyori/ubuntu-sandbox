@@ -10,6 +10,7 @@
  */
 
 import { simulationDate } from '@/network/core/SystemClock';
+import { CONSOLE_TERMINAL } from '../tty/TtyDevice';
 
 import { SshSession, type SshSessionInit } from './SshSession';
 import type { UtmpSync } from './UtmpSync';
@@ -34,6 +35,12 @@ export class SshSessionTable {
       shellPid: s.shellPid, uid: s.uid,
     };
   }
+
+  private openedElsewhere: (tty: string) => boolean = () => false;
+
+  shareTerminalsWith(openedElsewhere: (tty: string) => boolean): void { this.openedElsewhere = openedElsewhere; }
+
+  holds(tty: string): boolean { return this.list().some((session) => session.tty === tty); }
 
   private nextAuditId = 2;
 
@@ -100,9 +107,9 @@ export class SshSessionTable {
    * the interactively logged-in user even before any SSH login happens.
    */
   ensureConsoleSession(user: string, uid: number): void {
-    if (this.list().some(s => s.tty === 'tty1')) return;
+    if (this.list().some(s => s.tty === CONSOLE_TERMINAL)) return;
     this.open({
-      user, uid, sshdPid: 0, tty: 'tty1', auditId: 1,
+      user, uid, sshdPid: 0, tty: CONSOLE_TERMINAL, auditId: 1,
       fromIp: '', fromHost: '', transport: 'console',
     });
   }
@@ -110,7 +117,7 @@ export class SshSessionTable {
   nextTty(): string {
     const held = new Set(Array.from(this.active.values(), (session) => session.tty));
     let index = 0;
-    while (held.has(`pts/${index}`)) index++;
+    while (held.has(`pts/${index}`) || this.openedElsewhere(`pts/${index}`)) index++;
     return `pts/${index}`;
   }
 

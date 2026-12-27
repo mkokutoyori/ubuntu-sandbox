@@ -137,7 +137,7 @@ describe('netfilter-persistent', () => {
 
     it('a fresh server has neither the command nor the unit', async () => {
       const fresh = new LinuxServer('linux-server', 'SRV2');
-      expect(await fresh.executeCommand('netfilter-persistent save')).toBe('bash: netfilter-persistent: command not found');
+      expect(await fresh.executeCommand('netfilter-persistent save')).toBe('-bash: netfilter-persistent: command not found');
       expect(await fresh.executeCommand('systemctl status netfilter-persistent')).toBe('Unit netfilter-persistent.service could not be found.');
     });
 

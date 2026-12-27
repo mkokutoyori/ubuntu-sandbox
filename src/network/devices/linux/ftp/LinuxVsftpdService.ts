@@ -13,10 +13,21 @@ import { PermissionCheckingFSDecorator } from '@/network/protocols/ssh/sftp/Perm
 import { ChrootedSftpFileSystem } from '@/network/protocols/ssh/sftp/ChrootedSftpFileSystem';
 import { SshUserContext } from '@/network/protocols/ssh/SshUserContext';
 import { VSFTPD_LISTEN_BACKLOG } from '../ports/ListenBacklogs';
+import type { FtpActivity } from '@/network/ftp/FtpActivity';
+import { IPAddress, IPv6Address } from '@/network/core/types';
+import { isProtocolLine, isTransfer, vsftpdFormat, xferlogFormat, type VsftpdLogEntry } from './VsftpdLog';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export const VSFTPD_CONF_PATH = '/etc/vsftpd.conf';
 export const VSFTPD_VERSION = '3.0.5';
+export const VSFTPD_DIED = 2;
+const OOPS = '500 OOPS: ';
+export const isVsftpdOops = (error: string): boolean => error.startsWith(OOPS);
+
+export const VSFTPD_LOGROTATE = {
+  path: '/etc/logrotate.d/vsftpd', mode: 0o644,
+  content: "/var/log/vsftpd.log\n{\n\tcreate 640 root adm\n\n\t# ftpd doesn't handle SIGHUP properly\n\tmissingok\n\tnotifempty\n\trotate 4\n\tweekly\n}\n",
+};
 
 export const VSFTPD_PACKAGE_CONF = [
   '# Example config file /etc/vsftpd.conf',
@@ -193,12 +204,20 @@ const BOOLEAN_DEFAULTS: Readonly<Record<string, boolean>> = {
   download_enable: true,
   dirlist_enable: true,
   ssl_enable: false,
+  listen: true,
+  listen_ipv6: false,
+  xferlog_enable: false,
+  xferlog_std_format: false,
+  dual_log_enable: false,
+  syslog_enable: false,
+  log_ftp_protocol: false,
 };
 
 const NUMBER_DEFAULTS: Readonly<Record<string, number>> = {
   pasv_min_port: 5001,
   pasv_max_port: 0,
   ftp_data_port: 20,
+  listen_port: 21,
 };
 
 const STRING_DEFAULTS: Readonly<Record<string, string | null>> = {
@@ -209,12 +228,21 @@ const STRING_DEFAULTS: Readonly<Record<string, string | null>> = {
   pasv_address: null,
   rsa_cert_file: '/usr/share/ssl/certs/vsftpd.pem',
   rsa_private_key_file: null,
+  listen_address: null,
+  listen_address6: null,
+  vsftpd_log_file: '/var/log/vsftpd.log',
+  xferlog_file: '/var/log/xferlog',
 };
 
 const HARMLESS_DIRECTIVES: ReadonlySet<string> = new Set([
-  'dirmessage_enable', 'xferlog_enable', 'xferlog_std_format',
-  'listen', 'listen_ipv6', 'use_localtime', 'secure_chroot_dir',
+  'dirmessage_enable', 'use_localtime', 'secure_chroot_dir', 'no_log_lock',
 ]);
+
+interface VsftpdLogs {
+  readonly transfers: string | null;
+  readonly actions: string | null;
+  readonly syslog: boolean;
+}
 
 export interface VsftpdSettings {
   readonly flags: Readonly<Record<string, boolean>>;
@@ -234,13 +262,13 @@ export function parseVsftpdConf(text: string): VsftpdConfResult {
     const line = raw.trim();
     if (line === '' || line.startsWith('#')) continue;
     const eq = line.indexOf('=');
-    if (eq <= 0) return { ok: false, error: `500 OOPS: missing value in config file for: ${line}` };
+    if (eq <= 0) return { ok: false, error: `${OOPS}missing value in config file for: ${line}` };
     const key = line.slice(0, eq);
     const value = line.slice(eq + 1);
     if (key in BOOLEAN_DEFAULTS) {
       const upper = value.toUpperCase();
       if (upper !== 'YES' && upper !== 'NO' && upper !== 'TRUE' && upper !== 'FALSE' && value !== '1' && value !== '0') {
-        return { ok: false, error: `500 OOPS: bad bool value in config file for: ${key}` };
+        return { ok: false, error: `${OOPS}bad bool value in config file for: ${key}` };
       }
       flags[key] = upper === 'YES' || upper === 'TRUE' || value === '1';
     } else if (key in NUMBER_DEFAULTS) {
@@ -255,7 +283,20 @@ export function parseVsftpdConf(text: string): VsftpdConfResult {
     }
   }
   if (flags.ssl_enable) return { ok: false, error: 'vsftpd: ssl_enable is not supported by this simulator' };
-  return { ok: true, settings: { flags, strings, numbers } };
+  const refusal = refusalToListen(flags, strings);
+  return refusal === null ? { ok: true, settings: { flags, strings, numbers } } : { ok: false, error: `${OOPS}${refusal}` };
+}
+
+function refusalToListen(flags: Readonly<Record<string, boolean>>, strings: Readonly<Record<string, string | null>>): string | null {
+  if (flags.listen && flags.listen_ipv6) return 'run two copies of vsftpd for IPv4 and IPv6';
+  if (!flags.listen && !flags.listen_ipv6) return 'vsftpd: not configured for standalone, must be started from inetd';
+  if (flags.listen && strings.listen_address !== null && IPAddress.tryParse(strings.listen_address) === null) return `bad listen_address: ${strings.listen_address}`;
+  if (flags.listen_ipv6 && strings.listen_address6 !== null && IPv6Address.tryParse(strings.listen_address6) === null) return `bad listen_address6: ${strings.listen_address6}`;
+  return null;
+}
+
+export function vsftpdSocket({ flags, strings, numbers }: VsftpdSettings): PortSpec & { readonly address: string } {
+  return { port: numbers.listen_port, protocol: 'tcp', address: flags.listen ? strings.listen_address ?? '0.0.0.0' : strings.listen_address6 ?? '::' };
 }
 
 export interface VsftpdAccount {
@@ -272,6 +313,8 @@ export interface VsftpdHost {
   account(username: string): VsftpdAccount | null;
   groupsOf(username: string): readonly number[];
   authenticate(service: string, username: string, password: string): boolean;
+  localDate(epochMs: number): string;
+  syslog(line: string, severe: boolean): void;
 }
 
 function isAnonymous(username: string): boolean {
@@ -284,9 +327,38 @@ export class LinuxVsftpdService implements ServiceSocketServer {
 
   constructor(private readonly host: VsftpdHost) {}
 
+  private openLogs({ flags, strings }: VsftpdSettings): VsftpdLogs {
+    const keeps = flags.xferlog_enable || flags.dual_log_enable;
+    return {
+      transfers: keeps && (flags.dual_log_enable || flags.xferlog_std_format) ? strings.xferlog_file : null,
+      actions: keeps && (flags.dual_log_enable || !flags.xferlog_std_format) && !flags.syslog_enable ? strings.vsftpd_log_file : null,
+      syslog: flags.syslog_enable,
+    };
+  }
+
+  private log(settings: VsftpdSettings, activity: FtpActivity): void {
+    const { flags, strings } = settings;
+    if (isProtocolLine(activity.kind) && !flags.log_ftp_protocol) return;
+    const logs = this.openLogs(settings);
+    const anonymous = activity.username !== null && isAnonymous(activity.username);
+    const entry: VsftpdLogEntry = {
+      ...activity, anonymous, shownUser: anonymous && activity.authenticated && activity.kind !== 'login' ? strings.ftp_username : activity.username,
+    };
+    const date = this.host.localDate(this.host.nowMs());
+    if (logs.transfers !== null && isTransfer(activity.kind)) this.append(logs.transfers, xferlogFormat(entry, date));
+    if (logs.actions !== null) this.append(logs.actions, vsftpdFormat(entry, date));
+    if (logs.syslog) this.host.syslog(vsftpdFormat(entry, null), activity.kind === 'login' && !activity.succeeded);
+  }
+
+  private append(path: string, line: string): void {
+    const { vfs } = this.host;
+    if (vfs.readFile(path) === null) vfs.writeFile(path, '', 0, 0, 0o177);
+    vfs.writeFile(path, `${line}\n`, 0, 0, 0o177, true);
+  }
+
   loadSettings(): VsftpdConfResult {
     const text = this.host.vfs.readFile(VSFTPD_CONF_PATH);
-    if (text === null) return { ok: false, error: `500 OOPS: cannot open config file:${VSFTPD_CONF_PATH}` };
+    if (text === null) return { ok: false, error: `${OOPS}cannot open config file:${VSFTPD_CONF_PATH}` };
     return parseVsftpdConf(text);
   }
 
@@ -294,7 +366,8 @@ export class LinuxVsftpdService implements ServiceSocketServer {
     const loaded = this.loadSettings();
     if (!loaded.ok) return false;
     this.server?.stop();
-    this.server = new FtpServer(this.host.tcpStack(), '0.0.0.0', this.configFrom(loaded.settings), spec.port);
+    const { address } = vsftpdSocket(loaded.settings);
+    this.server = new FtpServer(this.host.tcpStack(), address, this.configFrom(loaded.settings), spec.port, { address, dualStack: address === '::' });
     this.server.start(identity, VSFTPD_LISTEN_BACKLOG);
     return true;
   }
@@ -309,6 +382,7 @@ export class LinuxVsftpdService implements ServiceSocketServer {
     return {
       users: new Map(),
       fs: this.fileSystemAs(0, 0, 'root', '/'),
+      activity: (activity) => this.log(settings, activity),
       rejectUser: (username) => (!flags.local_enable && !isAnonymous(username)
         ? 'This FTP server is anonymous only.' : null),
       authenticate: (username, password) => {
