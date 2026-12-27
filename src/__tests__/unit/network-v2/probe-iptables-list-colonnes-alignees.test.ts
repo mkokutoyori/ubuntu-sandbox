@@ -124,8 +124,8 @@ describe('la cible MARK (libxt_MARK.c, mark_tg_print : toujours en hexadecimal)'
 
 describe('les correspondances qui se listent avec leur propre libelle (extensions/*.c, fonctions *_print)', () => {
   const extras = async (rule: string): Promise<string> => {
-    await srv.executeCommand(`iptables -A INPUT ${rule} -j ACCEPT`);
-    return (await srv.executeCommand('iptables -L INPUT -n')).split('\n')[2].slice(60).trim();
+    await srv.executeCommand(`iptables -A OUTPUT ${rule} -j ACCEPT`);
+    return (await srv.executeCommand('iptables -L OUTPUT -n')).split('\n')[2].slice(60).trim();
   };
 
   it.each([
@@ -159,14 +159,14 @@ describe('les correspondances qui se listent avec leur propre libelle (extension
   });
 
   it('owner : l\'UID et le GID se resolvent en nom hors -n, restent numeriques avec -n et en intervalle', async () => {
-    await srv.executeCommand('iptables -A INPUT -m owner --uid-owner 0 -j ACCEPT');
-    await srv.executeCommand('iptables -A INPUT -m owner --gid-owner 0 -j ACCEPT');
-    await srv.executeCommand('iptables -A INPUT -m owner --uid-owner 0-5 -j ACCEPT');
-    const named = (await srv.executeCommand('iptables -L INPUT')).split('\n');
+    await srv.executeCommand('iptables -A OUTPUT -m owner --uid-owner 0 -j ACCEPT');
+    await srv.executeCommand('iptables -A OUTPUT -m owner --gid-owner 0 -j ACCEPT');
+    await srv.executeCommand('iptables -A OUTPUT -m owner --uid-owner 0-5 -j ACCEPT');
+    const named = (await srv.executeCommand('iptables -L OUTPUT')).split('\n');
     expect(named[2]).toContain('owner UID match root');
     expect(named[3]).toContain('owner GID match root');
     expect(named[4]).toContain('owner UID match 0-5');
-    expect((await srv.executeCommand('iptables -L INPUT -n')).split('\n')[2]).toContain('owner UID match 0');
+    expect((await srv.executeCommand('iptables -L OUTPUT -n')).split('\n')[2]).toContain('owner UID match 0');
   });
 
   it('TEMOIN : conntrack et state gardent leur libelle', async () => {

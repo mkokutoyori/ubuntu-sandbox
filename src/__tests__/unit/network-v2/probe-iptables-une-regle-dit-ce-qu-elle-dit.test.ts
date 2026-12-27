@@ -381,7 +381,7 @@ describe('what the parser cannot say is refused, with the words of xtables, and 
 
 describe('a module that the engine cannot decide matches nothing, and is still listed', () => {
   it.each([
-    '-m addrtype --src-type LOCAL', '-m mark --mark 1', '-m connmark --mark 1', '-m owner --uid-owner 1000',
+    '-m addrtype --src-type LOCAL', '-m mark --mark 1', '-m connmark --mark 1',
     '-m pkttype --pkt-type broadcast', '-m length --length 1000:1500', '-m ttl --ttl-eq 1', '-m string --string GET --algo bm',
   ])('%s -j DROP drops nothing', async (module) => {
     const { answer, verdicts: seen } = await verdicts(4, `${module} -j DROP`, { tcp: tcp(22, SYN), ping: icmp(8) });

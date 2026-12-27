@@ -117,6 +117,8 @@ import { forwardAddressOf, reverseNameOf } from './linux/network/ReverseName';
 import { createDnsLookupAdapter } from '../smtp/DnsLookupAdapter';
 import { maildropDirectory } from './linux/mail/MaildropDirectory';
 import { PostfixMailSystem } from './linux/mail/PostfixMailSystem';
+import { ownerPidOf } from './linux/network/KernelSocketRows';
+import type { PacketOwner } from './linux/netfilter/XtOwner';
 import { offsetSecondsIn } from './linux/time/TimezoneDatabase';
 import { zoneNamedInEnvironment } from './linux/time/ZoneInfoTree';
 import { renameInstalledPostfix } from './linux/mail/PostfixFiles';
@@ -6388,6 +6390,7 @@ export abstract class LinuxMachine extends EndHost
   ): 'accept' | 'drop' | 'reject' {
     return this.runFilterTable(this.executor.iptables, {
       direction, iface: portName, outIface: outPortName, ...this.packetFacts(ipPkt), mark: this.egressMark,
+      ...(direction === 'out' ? this.socketOwnerFacts(ipPkt.payload) : {}),
       ...this.policyPathFacts(ipPkt, direction === 'in' ? null : outPortName ?? portName, arrival),
       ...(arrival === undefined ? {} : { macAddress: arrival.source.toString(), destinationMac: arrival.destination.toString() }),
     }, ipPkt);
@@ -6402,8 +6405,25 @@ export abstract class LinuxMachine extends EndHost
   ): 'accept' | 'drop' | 'reject' {
     return this.runFilterTable(this.executor.ip6tables, {
       direction, iface: portName, outIface: outPortName, ...this.packetFacts6(ipv6Pkt),
+      ...(direction === 'out' ? this.socketOwnerFacts(ipv6Pkt.payload) : {}),
       ...(arrival === undefined ? {} : { macAddress: arrival.source.toString(), destinationMac: arrival.destination.toString() }),
     }, ipv6Pkt);
+  }
+
+  private socketOwnerFacts(payload: unknown): Pick<PacketFacts, 'socketOwner'> {
+    return { socketOwner: () => this.senderOf(payload) };
+  }
+
+  private senderOf(payload: unknown): PacketOwner | null {
+    const sent = payload as { type?: string; icmpType?: string; sourcePort?: number; flags?: { rst?: boolean } } | undefined;
+    if (sent?.type === 'icmp' || sent?.type === 'icmpv6') return sent.icmpType === 'echo-request' ? this.executor.commandCredentials() : null;
+    if (sent?.type === 'tcp' && sent.flags?.rst === true) return null;
+    const protocol = sent?.type === 'tcp' ? 'tcp' : 'udp';
+    const entry = sent?.sourcePort === undefined ? undefined : this.socketTable.findByLocalPort(sent.sourcePort, protocol);
+    const pid = entry === undefined ? undefined : ownerPidOf(entry, this.executor.processMgr);
+    const process = pid === undefined ? undefined : this.executor.processMgr.get(pid);
+    if (process === undefined) return this.executor.commandCredentials();
+    return { uid: entry?.uid ?? process.uid, gid: process.gid, supplementaryGids: this.executor.userMgr.getUserGroups(process.user).map((group) => group.gid) };
   }
 
   private packetFacts(ipPkt: IPv4Packet): PacketFacts {
@@ -6561,6 +6581,7 @@ export abstract class LinuxMachine extends EndHost
         outIface: pkt.direction === 'out' ? pkt.iface : pkt.outIface,
         ...(inbound ? this.logMacHeader(pkt) : {}),
         mark,
+        socketOwner: inbound ? undefined : pkt.socketOwner?.() ?? undefined,
       };
       const line = datagram.type === 'ipv4' ? nfLogIpv4Line(info, hook, datagram as IPv4Packet) : nfLogIpv6Line(info, hook, datagram as unknown as IPv6Packet);
       this.executor.logMgr.logKernel('netfilter', line, priority);
@@ -6605,7 +6626,7 @@ export abstract class LinuxMachine extends EndHost
   private postRoutingFacts(inPort: string | undefined, outPort: string, ipPkt: IPv4Packet): PacketInfo {
     const facts = { ...this.packetFacts(ipPkt), ...this.policyPathFacts(ipPkt, outPort) };
     return inPort === undefined
-      ? { direction: 'out', iface: outPort, ...facts }
+      ? { direction: 'out', iface: outPort, ...facts, ...this.socketOwnerFacts(ipPkt.payload) }
       : { direction: 'forward', iface: inPort, outIface: outPort, ...facts };
   }
 

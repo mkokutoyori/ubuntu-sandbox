@@ -32,6 +32,7 @@ import { LOG_FLAG_OPTIONS, LOG_TARGET_OPTIONS, logTargetProblem, xtLogInfo, xtLo
 import type { IpsetManager } from './ipset/IpsetManager';
 import { policyMatchProblem, policyMatches, policyMatchText, type PolicyPath } from './netfilter/XtPolicy';
 import { HashlimitTables, hashlimitListing, parseHashlimit } from './IptablesHashlimit';
+import { isEmptyOwnerRange, ownerMatches, ownerMatchProblem, ownerRangeText, type OwnerIds, type PacketOwner } from './netfilter/XtOwner';
 import {
   dscpListing, lengthListing, mssListing, parseDscp, parseLengthRange, parseMssRange, parseTos, tosListing, tosMatches, parseTimeWindow, timeWindowHolds, timeWindowListing,
 } from './IptablesTimeLength';
@@ -79,6 +80,7 @@ export interface PacketInfo {
   related?: ConnectionTuple;
   mark?: number;
   policyPath?: PolicyPath;
+  socketOwner?: () => PacketOwner | null;
 }
 
 export type PacketFacts = Omit<PacketInfo, 'direction' | 'iface' | 'outIface'>;
@@ -117,7 +119,7 @@ const MODULE_OPTIONS: Readonly<Record<string, Readonly<Record<string, ModuleOpti
   mark: { '--mark': 'IM' },
   connmark: { '--mark': 'IM' },
   owner: {
-    '--uid-owner': 'I', '--gid-owner': 'I', '--pid-owner': 'I', '--sid-owner': 'I', '--cmd-owner': 'I',
+    '--uid-owner': 'I', '--gid-owner': 'I',
     '--socket-exists': 'IF', '--suppl-groups': 'F',
   },
   pkttype: { '--pkt-type': 'IM' },
@@ -156,6 +158,9 @@ const MODULE_OPTION_ALIASES: Readonly<Record<string, Readonly<Record<string, str
   hashlimit: { '--hashlimit': '--hashlimit-upto' },
 };
 
+const BUILT_IN_HOOKS: ReadonlySet<string> = new Set(['PREROUTING', 'INPUT', 'FORWARD', 'OUTPUT', 'POSTROUTING']);
+const OWNER_HOOKS: ReadonlySet<string> = new Set(['OUTPUT', 'POSTROUTING']);
+
 const DECIDED_MODULE_OPTIONS: Readonly<Record<string, readonly string[]>> = {
   state: ['--state'],
   conntrack: ['--ctstate'],
@@ -167,6 +172,7 @@ const DECIDED_MODULE_OPTIONS: Readonly<Record<string, readonly string[]>> = {
   addrtype: ['--src-type', '--dst-type'],
   mark: ['--mark'],
   connmark: ['--mark'],
+  owner: ['--uid-owner', '--gid-owner', '--socket-exists', '--suppl-groups'],
   pkttype: ['--pkt-type'],
   set: ['--match-set'],
   policy: ['--dir', '--pol', '--strict', '--reqid', '--spi', '--proto', '--mode', '--tunnel-src', '--tunnel-dst'],
@@ -443,7 +449,7 @@ interface ListedRule {
   readonly index: number;
 }
 
-export interface IptablesOwnerNames {
+export interface IptablesOwnerNames extends OwnerIds {
   readonly user: (uid: number) => string | null;
   readonly group: (gid: number) => string | null;
 }
@@ -1104,6 +1110,7 @@ export class LinuxIptablesManager {
           : m.options.has(greater) ? pkt.ttl > wanted : pkt.ttl < wanted;
         if (holds === inverted(equal)) return false;
       }
+      if (m.module === 'owner' && !ownerMatches(pkt.direction === 'in' ? null : pkt.socketOwner?.() ?? null, m.options, m.negated ?? new Set())) return false;
       if (m.module === 'rt') return false;
       if (m.module === 'policy' && !policyMatches(pkt.policyPath, m.options, m.negated ?? new Set())) return false;
       if (m.module === 'length') {
@@ -1594,6 +1601,7 @@ export class LinuxIptablesManager {
     const { target } = rule;
     if (target !== '' && !VALID_TARGETS.has(target) && !table.chains.has(target)) return 'No such file or directory';
     const misplaced = this.natTargetMisplaced(table, chainName, target) || this.tcpResetMisplaced(rule)
+      || rule.matches.some((m) => m.module === 'owner' && (isEmptyOwnerRange(m.options) || (BUILT_IN_HOOKS.has(chainName) && !OWNER_HOOKS.has(chainName))))
       || this.tcpmssMisplaced(rule, chainName) || this.protocolMatchMisplaced(rule);
     return misplaced ? 'Invalid argument' : null;
   }
@@ -2291,6 +2299,7 @@ export class LinuxIptablesManager {
       if (typeof window === 'string') return window;
     }
     if (module === 'policy') return policyMatchProblem(options, negated);
+    if (module === 'owner') return ownerMatchProblem(options);
     if (module === 'length') {
       const range = parseLengthRange(options.get('--length') ?? '');
       if (typeof range === 'string') return range;
@@ -2512,6 +2521,11 @@ export class LinuxIptablesManager {
               const parsed = parseStateList(module, value);
               if ('problem' in parsed) return parsed.problem;
               value = parsed.states;
+            }
+            if (module === 'owner' && !flags.includes('F')) {
+              const range = ownerRangeText(name, value, this.ownerNames);
+              if (range === null) return `owner: Bad value for "${name}" option: "${value}"`;
+              value = range;
             }
             options.set(name, value);
             if (inverted) negated.add(name);

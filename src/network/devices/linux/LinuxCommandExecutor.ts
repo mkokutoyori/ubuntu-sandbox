@@ -1,3 +1,4 @@
+import type { PacketOwner } from './netfilter/XtOwner';
 import { runProcpsKill } from './ProcpsKill';
 import { runXtablesRestore, runXtablesSave, type XtablesFilePort } from './iptables/XtablesSaveRestore';
 import { endedLine } from '@/network/core/EndedLine';
@@ -1746,6 +1747,8 @@ export class LinuxCommandExecutor {
     const ownerNames = {
       user: (uid: number) => this.userMgr.getUserByUid(uid)?.username ?? null,
       group: (gid: number) => this.userMgr.getGroupByGid(gid)?.name ?? null,
+      uidOf: (name: string) => this.userMgr.getUser(name)?.uid ?? null,
+      gidOf: (name: string) => this.userMgr.getGroup(name)?.gid ?? null,
     };
     const ipsets = { lookup: () => this.ipset };
     const servicePort = (name: string, proto: string): number | null => this.resolveServicePort(name, proto);
@@ -7294,6 +7297,13 @@ export class LinuxCommandExecutor {
   }
 
   private executeDepth = 0;
+
+  commandCredentials(): PacketOwner | null {
+    if (this.executeDepth === 0) return null;
+    const { currentUid: uid, currentGid: gid } = this.userMgr;
+    return { uid, gid, supplementaryGids: this.userMgr.processGroups().map((group) => group.gid) };
+  }
+
 
   private executeCore(input: string): string {
     return this.executeCoreWithResult(input, false).text;
