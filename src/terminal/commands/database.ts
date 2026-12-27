@@ -779,6 +779,8 @@ const ORACLE_HOME_SCRIPTS: Readonly<Record<string, number>> = {
   dbshut: 0o750,
 };
 
+const ORACLE_BASE_PARENT = ORACLE_CONFIG.BASE.slice(0, ORACLE_CONFIG.BASE.lastIndexOf('/'));
+
 export function initOracleFilesystem(device: import('@/network').HostCapableDevice): void {
   const deviceId = device.id || 'default';
   if (oracleFilesystemInitialized.has(deviceId)) return;
@@ -992,6 +994,7 @@ Completed: ALTER DATABASE OPEN
     '/etc/oraInst.loc': INVENTORY_POINTER_TEXT,
   };
 
+  handOracleBaseToItsOwner(device);
   const install = (device as unknown as {
     installSystemFile?(path: string, content: string, uid?: number, gid?: number, mode?: number, options?: { declaredSizeBytes?: number }): boolean;
   }).installSystemFile?.bind(device);
@@ -1024,6 +1027,12 @@ Completed: ALTER DATABASE OPEN
 
   provisionOracleOsIdentity(device);
 
+}
+
+function handOracleBaseToItsOwner(device: import('@/network').HostCapableDevice): void {
+  const run = (device as unknown as { executeShellCommandSync?(command: string): string }).executeShellCommandSync?.bind(device);
+  const ownedByRoot = run?.(`stat -c %u ${ORACLE_BASE_PARENT} 2>/dev/null`).trim() === '0';
+  if (ownedByRoot) run?.(`chown -R ${ORACLE_OS_UID}:${ORACLE_OS_GID} ${ORACLE_BASE_PARENT}`);
 }
 
 /**

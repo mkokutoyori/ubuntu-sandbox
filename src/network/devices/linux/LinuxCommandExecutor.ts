@@ -411,7 +411,7 @@ import {
 } from './network/LinuxSshClient';
 import { resolveSshTarget } from '@/terminal/ssh/wireSshLogin';
 import { OPENSSH_SSH } from '@/terminal/ssh/sshDialect';
-import { ORACLE_CONFIG, ORACLE_OS_GID, ORACLE_OS_UID, ORACLE_OS_USER } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_OS_USER } from '@/database/oracle/OracleConfig';
 import { tcpdumpWantedBy } from './network/tcpdump/TcpdumpProgram';
 import { loadedOraclePlatform, oraclePlatform, oracleWantedBy } from '@/adapters/oracle/OraclePlatform';
 import type { DbVerifyFiles } from '@/terminal/commands/dbVerify';
@@ -1838,9 +1838,9 @@ export class LinuxCommandExecutor {
       return 'handled';
     });
     if (isServer) {
-      this.vfs.mkdirp(ORACLE_HOME_BIN, 0o755, ORACLE_OS_UID, ORACLE_OS_GID);
+      this.vfs.mkdirp(ORACLE_HOME_BIN, 0o755, 0, 0);
       for (const program of ['lsnrctl', 'tnslsnr']) {
-        this.vfs.createFileAt(`${ORACLE_HOME_BIN}/${program}`, binaryStubContent(program), ORACLE_HOME_PROGRAMS[program], ORACLE_OS_UID, ORACLE_OS_GID);
+        this.vfs.createFileAt(`${ORACLE_HOME_BIN}/${program}`, binaryStubContent(program), ORACLE_HOME_PROGRAMS[program], 0, 0);
       }
     }
     this.serviceMgr = new LinuxServiceManager(this.vfs, this.processMgr, { isServer }, this.dynamicUsers);
