@@ -1,5 +1,5 @@
 diff --git a/TODO.md b/TODO.md
-index cc822bbff..f8babf80b 100644
+index a320303fa..666e00f16 100644
 --- a/TODO.md
 +++ b/TODO.md
 @@ -221,17 +221,29 @@ En `mode udp`, quitter l'objet avec un port autre que 514 pose la question captu
@@ -36,7 +36,7 @@ index cc822bbff..f8babf80b 100644
  
  ## Pile TCP/IP
  
-@@ -7038,6 +7050,16 @@ The sshd jail is now a port of 0.11.2 (probe `probe-fail2ban-as-ubuntu-0-11-2-sh
+@@ -7039,6 +7051,16 @@ The sshd jail is now a port of 0.11.2 (probe `probe-fail2ban-as-ubuntu-0-11-2-sh
  
  ## Windows Server (mesures du livre « Administrer et sécuriser un serveur Windows »)
  
@@ -100,6 +100,42 @@ index b548f5b9a..c9a44029c 100644
 +  __setImageShipsOpenSshServer(false);
    __setOpenNoarchivelogBackupAllowed(false);
  }
+diff --git a/src/__tests__/unit/network-v2/coherence-vues-interfaces.test.ts b/src/__tests__/unit/network-v2/coherence-vues-interfaces.test.ts
+index 6a0468ab8..831b48f6a 100644
+--- a/src/__tests__/unit/network-v2/coherence-vues-interfaces.test.ts
++++ b/src/__tests__/unit/network-v2/coherence-vues-interfaces.test.ts
+@@ -103,10 +103,10 @@ function windowsConfigure(): WindowsPC {
+   return pc;
+ }
+ 
+-function windowsCable(pc: WindowsPC): void {
+-  const pair = new LinuxPC('linux-pc', 'W1-PAIR', 0, 0);
++function cableToPeer(pc: WindowsPC | LinuxPC): void {
++  const pair = new LinuxPC('linux-pc', `${pc.getName()}-PAIR`, 0, 0);
+   pair.powerOn();
+-  new Cable('coherence-w1').connect(pc.getPorts()[0], pair.getPorts()[0]);
++  new Cable(`coherence-${pc.getName()}`).connect(pc.getPorts()[0], pair.getPorts()[0]);
+ }
+ 
+ // ───────────────────────── Cisco routeur ─────────────────────────
+@@ -650,7 +650,7 @@ describe('Linux — le tableau des interfaces ne compte chaque interface qu\'une
+ describe('Windows — l\'adresse est la même dans les cinq vues', () => {
+   it('`ipconfig`, `ipconfig /all`, `netsh`, `Get-NetIPAddress` et `Get-NetIPConfiguration`', async () => {
+     const pc = windowsConfigure();
+-    windowsCable(pc);
++    cableToPeer(pc);
+     const ip = await vue(pc as unknown as Cli, 'ipconfig');
+     const all = await vue(pc as unknown as Cli, 'ipconfig /all');
+     const netsh = await vue(pc as unknown as Cli, 'netsh interface ip show config');
+@@ -1277,6 +1277,8 @@ describe('Cisco — les vues IPv6 s\'accordent avec les vues IPv4 sur l\'état',
+ describe('Linux — les adresses IPv6 sont les mêmes dans les vues qui les portent', () => {
+   it('`ip -6 addr` et `ip addr` décrivent la même interface', async () => {
+     const pc = linuxConfigure();
++    expect(await vue(pc as unknown as Cli, 'ip -6 addr show eth0')).toBe('');
++    cableToPeer(pc);
+     const v6 = await vue(pc as unknown as Cli, 'ip -6 addr show eth0');
+     const v4 = await vue(pc as unknown as Cli, 'ip addr show eth0');
+     expect(v6).toContain('eth0');
 diff --git a/src/__tests__/unit/network-v2/firewall/fortigate-dcerpc-session-helper.test.ts b/src/__tests__/unit/network-v2/firewall/fortigate-dcerpc-session-helper.test.ts
 new file mode 100644
 index 000000000..5130acf06
@@ -420,7 +456,153 @@ index baf911f7b..db87c241b 100644
    it('Get-NetTCPConnection lists them too, with the owner of the IPv4 twin', async () => {
 diff --git a/src/__tests__/unit/network-v2/probe-windows-is-delivered-without-openssh-server.test.ts b/src/__tests__/unit/network-v2/probe-windows-is-delivered-without-openssh-server.test.ts
 new file mode 100644
-index 000000000..e69de29bb
+index 000000000..f7acb04c8
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-windows-is-delivered-without-openssh-server.test.ts
+@@ -0,0 +1,143 @@
++/**
++ * A Windows machine is delivered without OpenSSH Server, client or server edition; an administrator installs it.
++ *
++ * Measured before the change: every machine answered on port 22, with sshd running, the inbound rule and
++ * sshd.exe on the disk, whatever its edition.
++ *
++ * Authority: learn.microsoft.com, windows-server/administration/openssh/openssh_install_firstuse (the server is
++ * an optional feature, added with Add-WindowsCapability, installed with its OpenSSH-Server-In-TCP rule;
++ * "Beginning with Windows Server 2025, OpenSSH is now installed by default"). The simulated server is a
++ * Windows Server 2022.
++ *
++ * A saved topology describes the difference with a machine that has the server, as every file written so far
++ * does: a file that says nothing means installed, a new file names the absent capability.
++ *
++ * Discrimination: with a server in every image, 5 of 10 fail (both deliveries, both new files, the export of an
++ * installed server left stopped); with a server in the server edition only, as before this case was added, 2 of 10
++ * (delivery and new file of the server edition). Pass either way: the two WITNESSES, the old file (compatibility
++ * kept) and the two installations by hand (the server was already there).
++ */
++import { beforeEach, describe, expect, it } from 'vitest';
++import { WindowsPC } from '@/network/devices/WindowsPC';
++import { WindowsServer } from '@/network/devices/WindowsServer';
++import { LinuxPC } from '@/network/devices/LinuxPC';
++import { Cable } from '@/network/hardware/Cable';
++import { IPAddress, SubnetMask } from '@/network/core/types';
++import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
++import { exportTopology, importTopology, type TopologyExport } from '@/store/topologySerializer';
++import { restoreProductionDefaults } from '../../support/productionDefaults';
++
++const CAPABILITY = 'OpenSSH.Server~~~~0.0.1.0';
++const ADDRESS = new IPAddress('10.0.0.1');
++const MASK = new SubnetMask('255.255.255.0');
++
++const SAVED_BEFORE_THE_CHANGE = `{"version":1,"projectName":"ancien","exportedAt":"2026-12-01T08:00:00.000Z","devices":[
++  {"id":"pc-1","type":"windows-pc","name":"PC-ANCIEN","hostname":"PC-ANCIEN","x":0,"y":0,"isPoweredOn":true,"interfaces":[]},
++  {"id":"srv-1","type":"windows-server","name":"SRV-ANCIEN","hostname":"SRV-ANCIEN","x":0,"y":0,"isPoweredOn":true,"interfaces":[]},
++  {"id":"pc-2","type":"windows-pc","name":"PC-SANS","hostname":"PC-SANS","x":0,"y":0,"isPoweredOn":true,"interfaces":[],
++   "windowsCapabilities":{"added":[],"removed":["OpenSSH.Server~~~~0.0.1.0"]}}],"connections":[]}`;
++
++const console_ = (machine: WindowsPC) => {
++  const { subShell } = PowerShellSubShell.create(machine);
++  return async (line: string): Promise<string> => (await subShell.processLine(line)).output.join('\n').trim();
++};
++
++const reopen = async (saved: TopologyExport): Promise<Map<string, WindowsPC>> => {
++  const { deviceInstances } = await importTopology(JSON.parse(JSON.stringify(saved)));
++  return new Map([...deviceInstances.values()].map((device) => [device.getName(), device as WindowsPC]));
++};
++
++const facts = (machine: WindowsPC) => ({
++  service: machine.getServiceManager().getService('sshd')?.state ?? 'absent',
++  startType: machine.getServiceManager().getService('sshd')?.startType ?? 'absent',
++  rule: machine.firewallRules.has('openssh-server-in-tcp'),
++  program: machine.getFileSystem().exists('C:\\Windows\\System32\\OpenSSH\\sshd.exe'),
++  configuration: machine.getFileSystem().exists('C:\\ProgramData\\ssh\\sshd_config'),
++});
++
++const journalOf = (machine: WindowsPC): string[] => ['System', 'Security', 'OpenSSH/Operational']
++  .flatMap((log) => machine.eventLog.getEntriesStructured(log) ?? []).map((entry) => entry.message).filter((message) => /sshd|OpenSSH/i.test(message));
++
++const ABSENT = { service: 'absent', startType: 'absent', rule: false, program: false, configuration: false };
++const DELIVERED = { service: 'Running', startType: 'Automatic', rule: true, program: true, configuration: true };
++
++function cabled(machine: WindowsPC): { machine: WindowsPC; peer: LinuxPC } {
++  const peer = new LinuxPC('linux-pc', 'PEER', 0, 0);
++  for (const device of [machine, peer]) device.powerOn();
++  new Cable('link').connect(machine.getPorts()[0], peer.getPort('eth0')!);
++  machine.configureInterface(machine.getPorts()[0].getName(), ADDRESS, MASK);
++  peer.configureInterface('eth0', new IPAddress('10.0.0.2'), MASK);
++  machine.setCurrentUser('Administrator');
++  return { machine, peer };
++}
++
++const EDITIONS = [
++  { edition: 'client', build: (name: string): WindowsPC => new WindowsPC('windows-pc', name, 0, 0) },
++  { edition: 'server', build: (name: string): WindowsPC => new WindowsServer(name, 0, 0) },
++];
++
++describe('OpenSSH Server on a Windows machine', () => {
++  beforeEach(restoreProductionDefaults);
++
++  it.each(EDITIONS)('is not on the $edition edition as delivered', async ({ build }) => {
++    const { machine, peer } = cabled(build('HOST'));
++    expect(facts(machine)).toEqual(ABSENT);
++    expect(peer.tcpConnectOutcome(ADDRESS, 22)).not.toBe('open');
++    const ps = console_(machine);
++    expect(await ps(`(Get-WindowsCapability -Online -Name ${CAPABILITY}).State`)).toBe('NotPresent');
++    expect(await ps('Get-Process sshd')).toContain("Cannot find a process with the name \"sshd\"");
++    expect(journalOf(machine)).toEqual([]);
++    expect(await ps('Test-Path HKLM:\\SYSTEM\\CurrentControlSet\\Services\\sshd')).toBe('False');
++  });
++
++  it.each(EDITIONS)('WITNESS: the client programs are on the $edition edition, whose other ports answer', ({ build }) => {
++    const { machine, peer } = cabled(build('HOST'));
++    expect(machine.getFileSystem().exists('C:\\Windows\\System32\\OpenSSH\\ssh.exe')).toBe(true);
++    expect(peer.tcpConnectOutcome(ADDRESS, 445)).toBe('open');
++  });
++
++  it.each(EDITIONS)('is installed by an administrator on the $edition edition, then lets a session in over the wire', async ({ build }) => {
++    const { machine, peer } = cabled(build('HOST'));
++    const ps = console_(machine);
++    await ps(`Add-WindowsCapability -Online -Name ${CAPABILITY}`);
++    await ps('Set-Service sshd -StartupType Automatic');
++    await ps('Start-Service sshd');
++    expect(facts(machine)).toEqual(DELIVERED);
++    expect(peer.tcpConnectOutcome(ADDRESS, 22)).toBe('open');
++    expect(await peer.executeCommand('sshpass -p user ssh -o StrictHostKeyChecking=no User@10.0.0.1 hostname')).toMatch(/^HOST$/im);
++  });
++
++  it('is still there in a file saved before the change, and absent when that file says so', async () => {
++    const reopened = await reopen(JSON.parse(SAVED_BEFORE_THE_CHANGE));
++    for (const name of ['PC-ANCIEN', 'SRV-ANCIEN']) {
++      expect(facts(reopened.get(name)!)).toEqual(DELIVERED);
++      expect(cabled(reopened.get(name)!).peer.tcpConnectOutcome(ADDRESS, 22)).toBe('open');
++    }
++    expect(reopened.get('PC-SANS')!.getServiceManager().getService('sshd')).toBeUndefined();
++  });
++
++  it.each(EDITIONS)('is named by a new file when absent from the $edition edition, and the absence survives', async ({ build }) => {
++    const host = build('HOST');
++    const saved = exportTopology('lab', new Map([[host.getId(), host]]), []);
++    expect(saved.devices[0].windowsCapabilities).toEqual({ added: [], removed: [CAPABILITY] });
++    const reopened = (await reopen(saved)).get('HOST')!;
++    expect(facts(reopened)).toEqual(ABSENT);
++    expect(exportTopology('lab', new Map([[reopened.getId(), reopened]]), []).devices[0].windowsServices).toEqual(saved.devices[0].windowsServices);
++  });
++
++  it('survives an export once installed, running and automatic, or stopped and manual', async () => {
++    const running = new WindowsPC('windows-pc', 'RUN', 0, 0);
++    const idle = new WindowsPC('windows-pc', 'IDLE', 0, 0);
++    for (const machine of [running, idle]) {
++      machine.powerOn();
++      machine.setCurrentUser('Administrator');
++      await console_(machine)(`Add-WindowsCapability -Online -Name ${CAPABILITY}`);
++    }
++    const ps = console_(running);
++    await ps('Set-Service sshd -StartupType Automatic');
++    await ps('Start-Service sshd');
++    const reopened = await reopen(exportTopology('lab', new Map([[running.getId(), running], [idle.getId(), idle]]), []));
++    expect(facts(reopened.get('RUN')!)).toEqual(DELIVERED);
++    expect(facts(reopened.get('IDLE')!)).toMatchObject({ service: 'Stopped', startType: 'Manual', rule: true, program: true });
++  });
++});
 diff --git a/src/__tests__/unit/network-v2/probe-windows-rpc-endpoint-mapper.test.ts b/src/__tests__/unit/network-v2/probe-windows-rpc-endpoint-mapper.test.ts
 new file mode 100644
 index 000000000..4fc99e7fa
@@ -797,6 +979,30 @@ index cc8260b21..09f0aaa2f 100644
      expect(dc2).toBeDefined();
    });
  
+diff --git a/src/__tests__/unit/powershell/script-invocation.test.ts b/src/__tests__/unit/powershell/script-invocation.test.ts
+index 6b6d87e39..ed49c78ce 100644
+--- a/src/__tests__/unit/powershell/script-invocation.test.ts
++++ b/src/__tests__/unit/powershell/script-invocation.test.ts
+@@ -53,6 +53,19 @@ describe('& <script.ps1> — call operator', () => {
+     expect(out).toContain('Hello, Alice');
+   });
+ 
++  it.each([
++    ['(C:\\Sc\\two.ps1) -join "+"', 'one+two'],
++    ['(C:\\Sc\\two.ps1).Count', '2'],
++    ['Compare-Object one (C:\\Sc\\two.ps1) | Select-Object -ExpandProperty InputObject', 'two'],
++    ['$got = C:\\Sc\\two.ps1; $got[1]', 'two'],
++    ['"$(C:\\Sc\\two.ps1)"', 'one two'],
++  ])('runs a script named by its path inside an expression: %s', async (line, expected) => {
++    const sh = createShell();
++    await run(sh, 'New-Item -Path C:\\Sc -ItemType Directory -Force');
++    await run(sh, "Set-Content -Path C:\\Sc\\two.ps1 -Value '\"one\"; \"two\"'");
++    expect((await run(sh, line)).trim()).toBe(expected);
++  });
++
+   it('reports a useful error for a non-existent script', async () => {
+     const out = await run(createShell(), '& C:\\NoSuchDir\\absent.ps1');
+     expect(out).toContain('not recognized');
 diff --git a/src/labs/borealAd/tutorial/steps.ts b/src/labs/borealAd/tutorial/steps.ts
 index d8b77ced8..905717408 100644
 --- a/src/labs/borealAd/tutorial/steps.ts
@@ -935,8 +1141,31 @@ index c2deba8aa..b58b9f89c 100644
    server('controle', 'pwsh -File C:\\Administration\\controle.ps1', [
      /^Dernier correctif\s+: KB5073457$/m, /^Protection active\s+: True$/m, /^Age des signatures\s+: [01] jour/m, /^Exclusions\s+:\s*$/m,
      /^Services modifies\s+:\s*$/m, /^Ports modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m,
+diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/baseline.ts b/src/labs/windowsServerSecurityZeroToHero/steps/baseline.ts
+index e2b59ce59..8e4ee1117 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/steps/baseline.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/steps/baseline.ts
+@@ -1,3 +1,4 @@
+ export const INVENTORY = 'C:\\Administration';
+-export const LISTENING_PORTS = 'Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique';
++export const LISTENING_PORTS = `${INVENTORY}\\ports.ps1`;
++export const LISTENING_PORTS_SCRIPT = 'Get-NetTCPConnection -State Listen | ForEach-Object { if ($_.LocalPort -lt 49152) { $_.LocalPort } else { (Get-Process -Id $_.OwningProcess).ProcessName } } | Sort-Object -Unique';
+ export const ENABLED_RULES = 'Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object';
+diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partFour.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partFour.ts
+index 0eff6c864..15d351a41 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/steps/partFour.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/steps/partFour.ts
+@@ -45,7 +45,7 @@ export const PART_FOUR_CHAPTER_EIGHTEEN: readonly TutorialStep[] = [
+   server('ch18-apres', 'cmd /c ver\nGet-HotFix\n(New-Object -ComObject Microsoft.Update.SystemInfo).RebootRequired', [/20348\.4405/, /KB5068787/, /^False$/m]),
+   server('ch18-plus-rien', `${SEARCH}\n$trouve.Updates.Count`, [/^0$/m], { forbids: [FAILURE] }),
+   server('ch18-evenements', "Get-WinEvent -FilterHashtable @{LogName='System';Id=1074,6006,6005,19,43,44} -MaxEvents 6 | Sort-Object TimeCreated,RecordId | Format-List Id,Message", [/^Id\s+: 1074$/m, /Security fix \(Planned\)/, /Installation Successful/]),
+-  server('ch18-tout-marche', `(${LISTENING_PORTS}) -join ' '\nCompare-Object (Get-Content ${INVENTORY}\\ports.txt) (${LISTENING_PORTS})\nCompare-Object (Get-Content ${INVENTORY}\\regles.txt) (${ENABLED_RULES})`, [/^\s+8530 =>\s*$/m], { forbids: [/<=/] }),
++  server('ch18-tout-marche', `(${LISTENING_PORTS}) -join ' '\nCompare-Object (Get-Content ${INVENTORY}\\ports.txt) (${LISTENING_PORTS})\nCompare-Object (Get-Content ${INVENTORY}\\regles.txt) (${ENABLED_RULES})`, [/^\s*8530\s+=>\s*$/m, /^22 135 445 3389 5986 8530 lsass services spoolsv svchost wininit$/m], { forbids: [/<=/] }),
+   administrator('ch18-poste-bloque', 'PC-COMPTA', `${pointAt(s.windows, 'Postes')}\n${SEARCH}`, [/0x80072EE2/]),
+   server('ch18-ouvrir', `New-NetFirewallRule -Name Arpege-WSUS -DisplayName "Mises a jour pour les bureaux" -Direction Inbound -Protocol TCP -LocalPort 8530 -RemoteAddress ${OFFICES} -Action Allow | Out-Null\n${LISTENING_PORTS} | Set-Content ${INVENTORY}\\ports.txt\n${ENABLED_RULES} | Set-Content ${INVENTORY}\\regles.txt\nGet-Content ${INVENTORY}\\ports.txt`, [/^8530$/m], { forbids: [FAILURE] }),
+   administrator('ch18-poste', 'PC-COMPTA', `${SEARCH}\n$trouve.Updates.Count`, [/^0$/m], { forbids: [FAILURE] }),
 diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partFourServices.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partFourServices.ts
-index e06e6ae3f..a7862a2cd 100644
+index e06e6ae3f..d94eb9a21 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/steps/partFourServices.ts
 +++ b/src/labs/windowsServerSecurityZeroToHero/steps/partFourServices.ts
 @@ -21,7 +21,7 @@ export const PART_FOUR_CHAPTER_TWENTY: readonly TutorialStep[] = [
@@ -944,7 +1173,7 @@ index e06e6ae3f..a7862a2cd 100644
    server('ch20-candidats', "$inutiles = 'AudioSrv','AudioEndpointBuilder','bthserv','lfsvc','MapsBroker','PcaSvc','PrintNotify','SharedAccess','ShellHWDetection','wisvc','wlidsvc','WpnService'\nGet-Service $inutiles | Format-Table Name,DisplayName,Status,StartType", [/^bthserv\s+Bluetooth Support Service\s+Stopped\s+Manual/m, /^MapsBroker\s.*Running\s+Automatic/m], { forbids: [FAILURE] }),
    server('ch20-desactiver', 'Get-Service $inutiles | Where-Object Status -eq Running | Stop-Service\nGet-Service $inutiles | Set-Service -StartupType Disabled\nGet-Service $inutiles | Group-Object Status,StartType | Format-Table Name,Count', [/^Stopped, Disabled\s+12$/m], { forbids: [FAILURE] }),
 -  server('ch20-ports', `Compare-Object (Get-Content ${INVENTORY}\\ports.txt) (${LISTENING_PORTS})`, [SILENT]),
-+  server('ch20-ports', `Compare-Object (Get-Content ${INVENTORY}\\ports.txt) (${LISTENING_PORTS})`, [/^\s+49668 <=\s*$/m], { forbids: [/=>/] }),
++  server('ch20-ports', `Compare-Object (Get-Content ${INVENTORY}\\ports.txt) (${LISTENING_PORTS})`, [/^spoolsv\s+<=\s*$/m], { forbids: [/=>/] }),
    linux('ch20-partage', 'SRV-SAUVEGARDE', `smbclient //${ARPEGE.servers.windows}/Compta -U 'marie%${HARDENED_PASSWORDS.marie}' -c 'ls'`, [/clients\.csv/]),
    server('ch20-retour', `Import-Csv ${INVENTORY}\\services-avant.csv | Where-Object Name -eq ShellHWDetection | ForEach-Object {\n  Set-Service $_.Name -StartupType $_.StartType -Status $_.Status\n}\nGet-Service ShellHWDetection | Format-Table Name,Status,StartType`, [/^ShellHWDetection\s+Running\s+Automatic/m], { forbids: [FAILURE] }),
    server('ch20-installer', `mkdir "${TOOLS}\\copie nuit" | Out-Null\nCopy-Item ${STAND_IN} "${PROGRAM}"\nicacls "${TOOLS}\\copie nuit" /inheritance:r /grant "Administrators:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Users:(OI)(CI)RX"\nNew-Service -Name CopieNuit -DisplayName "Copie de nuit" -BinaryPathName "${PROGRAM}" -StartupType Automatic\nStart-Service CopieNuit\nGet-Process copie -IncludeUserName | Format-List Name,Path,UserName`, [new RegExp(`^Path\\s+: ${literally(PROGRAM)}$`, 'm'), /^UserName : NT AUTHORITY\\SYSTEM$/m], { forbids: [FAILURE] }),
@@ -991,9 +1220,18 @@ index 65275f2ab..931ab87f9 100644
      'Get-NetFirewallProfile | Format-Table Name,DefaultInboundAction,LogBlocked',
    ].join('\n'), [/^Domain\s+Block\s+True/m]),
 diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partThreeFirewall.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partThreeFirewall.ts
-index 616155cfc..bea01c329 100644
+index 616155cfc..ad1c4cec5 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/steps/partThreeFirewall.ts
 +++ b/src/labs/windowsServerSecurityZeroToHero/steps/partThreeFirewall.ts
+@@ -3,7 +3,7 @@ import { REPLIES } from '@/labs/tutorial/pingResults';
+ import { ARPEGE, HARDENED_PASSWORDS } from '../plan';
+ import { attackerAs, dotted, linux, powershell, server } from './builders';
+ import { fetchCompta } from './partTwo';
+-import { ENABLED_RULES, INVENTORY, LISTENING_PORTS } from './baseline';
++import { ENABLED_RULES, INVENTORY, LISTENING_PORTS, LISTENING_PORTS_SCRIPT } from './baseline';
+ 
+ const { servers: s, offices: o, internet: i } = ARPEGE;
+ const OFFICES = '192.168.10.0/24';
 @@ -26,10 +26,11 @@ export const PART_THREE_CHAPTER_FIFTEEN: readonly TutorialStep[] = [
    ]),
    server('ch15-programmes', "Get-NetTCPConnection -State Listen | Sort-Object LocalPort,LocalAddress | Format-Table LocalPort,LocalAddress,@{n='Programme';e={(Get-Process -Id $_.OwningProcess).ProcessName}}", [
@@ -1016,12 +1254,25 @@ index 616155cfc..bea01c329 100644
  ];
  
  export const PART_THREE_CHAPTER_SIXTEEN: readonly TutorialStep[] = [
+@@ -81,9 +82,9 @@ export const PART_THREE_CHAPTER_SIXTEEN: readonly TutorialStep[] = [
+   server('ch16-journal-compter', `Select-String -Path ${FIREWALL_LOG} -Pattern "DROP" | ForEach-Object { $champs = -split $_.Line; [pscustomobject]@{ Source = $champs[4]; Port = $champs[7] } } | Group-Object Source,Port -NoElement`, [
+     new RegExp(`${dotted(i.attacker)}, 3389`),
+   ], { forbids: [FAILURE] }),
+-  server('ch16-inventaire', `New-Item -ItemType Directory ${INVENTORY} | Out-Null\nicacls ${INVENTORY} /inheritance:r /grant "Administrators:(OI)(CI)F" /grant "SYSTEM:(OI)(CI)F"\n${LISTENING_PORTS} | Set-Content ${INVENTORY}\\ports.txt\n${ENABLED_RULES} | Set-Content ${INVENTORY}\\regles.txt\nGet-Content ${INVENTORY}\\ports.txt\n(Get-Content ${INVENTORY}\\regles.txt).Count`, [
+-    /^22$/m, /^445$/m, /^5986$/m, /^22$/m,
+-  ], { forbids: [/^139$/m, FAILURE] }),
++  server('ch16-inventaire', `New-Item -ItemType Directory ${INVENTORY} | Out-Null\nicacls ${INVENTORY} /inheritance:r /grant "Administrators:(OI)(CI)F" /grant "SYSTEM:(OI)(CI)F"\nSet-Content ${LISTENING_PORTS} '${LISTENING_PORTS_SCRIPT}'\n${LISTENING_PORTS} | Set-Content ${INVENTORY}\\ports.txt\n${ENABLED_RULES} | Set-Content ${INVENTORY}\\regles.txt\nGet-Content ${INVENTORY}\\ports.txt\n(Get-Content ${INVENTORY}\\regles.txt).Count`, [
++    /^22$/m, /^445$/m, /^5986$/m, /^lsass$/m, /^spoolsv$/m, /^wininit$/m,
++  ], { forbids: [/^139$/m, /^49\d{3}$/m, FAILURE] }),
+   server('ch16-exo-depannage', 'New-NetFirewallRule -Name Depannage -DisplayName "Depannage du soir" -Direction Inbound -Protocol TCP -LocalPort 3389 -Action Allow | Format-List DisplayName,Enabled', [/^Enabled\s+: True$/m]),
+   attackerAs('ch16-exo-pirate', 'user', `nmap -Pn -p 22,445,3389 ${s.windows}`, [/^3389\/tcp\s+open/m]),
+   server('ch16-exo-trouver', 'Get-NetFirewallPortFilter | Where-Object LocalPort -eq 3389 | Get-NetFirewallRule | Format-Table Name,Enabled,Action\nGet-NetFirewallRule -Name Depannage | Get-NetFirewallAddressFilter | Format-List RemoteAddress\nRemove-NetFirewallRule -Name Depannage', [/^Depannage\s+True\s+Allow\s*$/m, /^RemoteAddress : Any$/m], { forbids: [FAILURE] }),
 @@ -104,7 +105,7 @@ export const PART_THREE_CHAPTER_SEVENTEEN: readonly TutorialStep[] = [
    attackerAs('ch17-pirate-vole', 'user', `smbclient -p 8445 //${s.windows}/Compta -U 'sophie%${HARDENED_PASSWORDS.sophie}' -c 'get clients.csv /tmp/butin.csv'\nhead -n 2 /tmp/butin.csv`, [/^getting file \\clients\.csv/m]),
    server('ch17-trace', "(Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624} -MaxEvents 1).Message -split \"`n\" | Select-String 'Account Name|Logon Type|Source Network Address'", [/Account Name:\s+sophie$/m, /Source Network Address:\s+127\.0\.0\.1/]),
    server('ch17-evenement', `Get-WinEvent -FilterHashtable @{LogName=${FIREWALL_EVENTS};Id=2004} | Where-Object Message -like "*MajPilotes*" | Format-List TimeCreated,Id,Message`, [/^\s*Rule ID:\s+MajPilotes$/m, /Modifying User:\s+S-1-5-21-[\d-]+-500/]),
 -  server('ch17-retirer', `netsh interface portproxy delete v4tov4 listenport=8445 listenaddress=0.0.0.0\nRemove-NetFirewallRule -Name MajPilotes\nCompare-Object (Get-Content ${INVENTORY}\\ports.txt) (${LISTENING_PORTS})\nCompare-Object (Get-Content ${INVENTORY}\\regles.txt) (${ENABLED_RULES})\n(${LISTENING_PORTS}) -join ' '`, [/^22 135 445 3389 5986$/m], { forbids: [/=>/, /<=/, FAILURE] }),
-+  server('ch17-retirer', `netsh interface portproxy delete v4tov4 listenport=8445 listenaddress=0.0.0.0\nRemove-NetFirewallRule -Name MajPilotes\nCompare-Object (Get-Content ${INVENTORY}\\ports.txt) (${LISTENING_PORTS})\nCompare-Object (Get-Content ${INVENTORY}\\regles.txt) (${ENABLED_RULES})\n(${LISTENING_PORTS}) -join ' '`, [/^22 135 445 3389 5986 49664 49665 49666 49667 49668 49669$/m], { forbids: [/=>/, /<=/, FAILURE] }),
++  server('ch17-retirer', `netsh interface portproxy delete v4tov4 listenport=8445 listenaddress=0.0.0.0\nRemove-NetFirewallRule -Name MajPilotes\nCompare-Object (Get-Content ${INVENTORY}\\ports.txt) (${LISTENING_PORTS})\nCompare-Object (Get-Content ${INVENTORY}\\regles.txt) (${ENABLED_RULES})\n(${LISTENING_PORTS}) -join ' '`, [/^22 135 445 3389 5986 lsass services spoolsv svchost wininit$/m], { forbids: [/=>/, /<=/, FAILURE] }),
    server('ch17-ping-sauvegarde', `Set-NetFirewallRule -Name FPS-ICMP4-ERQ-In -RemoteAddress ${OFFICES},${s.backup}\nGet-NetFirewallRule -Name FPS-ICMP4-ERQ-In | Get-NetFirewallAddressFilter | Format-List RemoteAddress`, [/192\.168\.20\.20/], { forbids: [FAILURE] }),
    linux('ch17-sauvegarde', 'SRV-SAUVEGARDE', `ping -c 1 ${s.windows}\nnmap -Pn -p 22,135,445,3389,5986 ${s.windows}`, [/ 0% packet loss/, /^445\/tcp\s+open/m, /^22\/tcp\s+filtered/m, /^3389\/tcp\s+filtered/m]),
    powershell('ch17-admin', 'PC-ADMIN', reach('22,135,445,3389,5986'), [reached(22, true), reached(135, false), reached(445, true), reached(3389, true), reached(5986, true)]),
@@ -2602,6 +2853,104 @@ index f697fb90a..a62f3ef01 100644
    siteRelation: 'intra-site' | 'inter-site';
  }
  
+diff --git a/src/powershell/runtime/PSRuntime.ts b/src/powershell/runtime/PSRuntime.ts
+index 7d4645de4..46435d573 100644
+--- a/src/powershell/runtime/PSRuntime.ts
++++ b/src/powershell/runtime/PSRuntime.ts
+@@ -1920,6 +1920,21 @@ export class PSRuntime {
+     return this.scriptPaths[this.scriptPaths.length - 1] ?? null;
+   }
+ 
++  private scriptFileBlock(typedPath: string): PSScriptBlock | null {
++    if (!/\.ps1$/i.test(typedPath) || this.providers.filesystem === null) return null;
++    let content: string;
++    try { content = this.providers.filesystem.readFile(typedPath); }
++    catch { return null; }
++    if (content === '') return null;
++    const refusal = this.scriptPolicyRefusal(typedPath, content);
++    if (refusal) throw new PSRuntimeError(refusal);
++    const ast = this.parseCached(content);
++    return {
++      type: 'ScriptBlock', paramBlock: ast.paramBlock ?? null, beginBlock: null, processBlock: null, endBlock: null,
++      body: ast.body, position: ast.position,
++    } as PSScriptBlock;
++  }
++
+   private runScriptFile(
+     block: PSScriptBlock,
+     namedArgs: Record<string, PSValue>,
+@@ -2761,6 +2776,8 @@ export class PSRuntime {
+     const lname = node.name.toLowerCase();
+     const fn = this.functions.get(lname);
+     if (fn) return this.pipelineResult(this.invokeScriptBlock(fn.block, {}, [], env, undefined));
++    const script = this.scriptFileBlock(node.name);
++    if (script !== null) return this.pipelineResult(this.runScriptFile(script, {}, [], env, undefined, node.name));
+     return this.pipelineResult(this.dispatchCmdlet(lname, [], {}, undefined, env));
+   }
+ 
+@@ -3624,28 +3641,8 @@ export class PSRuntime {
+       if (tfn) {
+         return this.callUserFunction(tfn, this.applyDefaultParams(tname, named, env), positional, env, pipeInput);
+       }
+-      // `& C:\path\to\script.ps1 args...` — invoke a script file as if it
+-      // were a function. Param block / pipeline behave like a normal call.
+-      if (/\.ps1$/i.test(tname) && this.providers.filesystem) {
+-        let scriptContent: string | undefined;
+-        try { scriptContent = this.providers.filesystem.readFile(psValueToString(target ?? '')); }
+-        catch { scriptContent = undefined; }
+-        if (scriptContent) {
+-          const refusal = this.scriptPolicyRefusal(rawName, scriptContent);
+-          if (refusal) throw new PSRuntimeError(refusal);
+-          const ast = this.parseCached(scriptContent);
+-          const block: PSScriptBlock = {
+-            type: 'ScriptBlock',
+-            paramBlock: ast.paramBlock ?? null,
+-            beginBlock: null,
+-            processBlock: null,
+-            endBlock: null,
+-            body: ast.body,
+-            position: ast.position,
+-          } as PSScriptBlock;
+-          return this.runScriptFile(block, named, positional, env, pipeInput, psValueToString(target ?? ''));
+-        }
+-      }
++      const called = this.scriptFileBlock(psValueToString(target ?? ''));
++      if (called !== null) return this.runScriptFile(called, named, positional, env, pipeInput, psValueToString(target ?? ''));
+       return this.dispatchCmdlet(tname, positional, named, pipeInput, env, this.rawArguments(node, parameterValues, positional, argumentSpans, true), undefined, this.parameterSlots(node, argumentSpans, true));
+     }
+ 
+@@ -3660,29 +3657,8 @@ export class PSRuntime {
+     const fn = this.functions.get(lname);
+     if (fn) return this.callUserFunction(fn, this.applyDefaultParams(lname, named, env), positional, env, pipeInput);
+ 
+-    // Script-file invocation: `C:\foo\bar.ps1 -X y` (with or without a leading
+-    // `&`, since parseCommandName silently consumes the ampersand). Loads the
+-    // file from the device filesystem and invokes it like a function.
+-    if (/\.ps1$/i.test(lname) && this.providers.filesystem) {
+-      let scriptContent: string | undefined;
+-      try { scriptContent = this.providers.filesystem.readFile(rawName); }
+-      catch { scriptContent = undefined; }
+-      if (scriptContent) {
+-        const refusal = this.scriptPolicyRefusal(rawName, scriptContent);
+-        if (refusal) throw new PSRuntimeError(refusal);
+-        const ast = this.parseCached(scriptContent);
+-        const block: PSScriptBlock = {
+-          type: 'ScriptBlock',
+-          paramBlock: ast.paramBlock ?? null,
+-          beginBlock: null,
+-          processBlock: null,
+-          endBlock: null,
+-          body: ast.body,
+-          position: ast.position,
+-        } as PSScriptBlock;
+-        return this.runScriptFile(block, named, positional, env, pipeInput, rawName);
+-      }
+-    }
++    const typed = this.scriptFileBlock(rawName);
++    if (typed !== null) return this.runScriptFile(typed, named, positional, env, pipeInput, rawName);
+ 
+     // Registry dispatch
+     return this.dispatchCmdlet(lname, positional, named, pipeInput, env, this.rawArguments(node, parameterValues, positional, argumentSpans), invocationName, this.parameterSlots(node, argumentSpans));
 diff --git a/src/store/factoryTwin.ts b/src/store/factoryTwin.ts
 index bc38b8af4..21e474d64 100644
 --- a/src/store/factoryTwin.ts
@@ -2703,7 +3052,7 @@ index b6f4cc28f..c90699b46 100644
  | 7 | Échanges SMB non signés | moyenne | **fermé** (chapitre 8) |
  | 8 | Bureau à distance ouvert à tous | élevée | ouvert : chapitres 11 et 12 |
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md
-index 4fcd7661f..1a94aac3c 100644
+index 4fcd7661f..c0630c9cf 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md
 @@ -45,7 +45,7 @@ L'intérieur ne raconte que la moitié de l'histoire. Entre un port qui écoute
@@ -2715,11 +3064,13 @@ index 4fcd7661f..1a94aac3c 100644
  
  ::: question
  Faut-il regarder de l'intérieur ou de l'extérieur ?
-@@ -61,6 +61,7 @@ C'est maintenant que le métier commence. Pour chaque port, une seule question c
+@@ -60,7 +60,8 @@ C'est maintenant que le métier commence. Pour chaque port, une seule question c
+ | Port | Service | Qui en a besoin | Décision |
  |------|---------|-----------------|----------|
  | 22 TCP | SSH | les bureaux | garder, limiter |
- | 135 TCP | RPC, l'aiguilleur des services de Windows | Windows lui-même, en local | garder, fermer au pare-feu |
-+| 49664 à 49669 TCP | RPC : six services internes de Windows, derrière l'aiguilleur | Windows lui-même, en local | garder, fermer au pare-feu |
+-| 135 TCP | RPC, l'aiguilleur des services de Windows | Windows lui-même, en local | garder, fermer au pare-feu |
++| 135 TCP | RPC, le standard des services de Windows | Windows lui-même, en local | garder, fermer au pare-feu |
++| 49664 à 49669 TCP | RPC : six services internes de Windows, les postes intérieurs du standard | Windows lui-même, en local | garder, fermer au pare-feu |
  | 139 TCP, 137 et 138 UDP | partage de fichiers par NetBIOS, et l'annonce des noms qui va avec | **personne** | **fermer** |
  | 445 TCP | partage de fichiers SMB | les bureaux, la sauvegarde | garder, limiter |
  | 3389 TCP | Bureau à distance | les bureaux | garder, limiter |
@@ -2733,7 +3084,7 @@ index 4fcd7661f..1a94aac3c 100644
 -Sur un vrai serveur, vous verriez aussi quelques numéros à partir de 49664. Ce sont encore des services RPC, qui prennent un port libre au démarrage et le confient au 135. Notre laboratoire ne les montre pas ; chez vous, traitez-les comme le 135.
 +Des dizaines de services de Windows répondent ainsi. Plutôt que de réserver un numéro célèbre à chacun, Windows leur donne au démarrage un port libre, pris entre 49152 et 65535. Mais comment les appeler, si l'on ne connaît pas leur numéro ? On passe par le **standard**, comme dans une grande entreprise. Le port **135** est la standardiste : on lui demande un service, elle répond « poste 49667 », et l'on rappelle ce numéro.
 +
-+Voilà pourquoi votre liste contient ces ports : `lsass` (qui vérifie les mots de passe), `wininit` (le démarrage de Windows), les journaux, le planificateur de tâches, le spouleur d'impression (qui fait patienter les documents devant l'imprimante) et `services` (le chef des services eux-mêmes). Sur un autre serveur, les numéros peuvent être distribués autrement : c'est le programme qui compte, pas le numéro.
++Voilà pourquoi votre liste contient ces ports : `lsass` (qui vérifie les mots de passe), `wininit` (le démarrage de Windows), les journaux, le planificateur de tâches, le spouleur d'impression (qui fait patienter les documents devant l'imprimante) et `services` (le chef des services eux-mêmes). Sur un autre serveur, ou après un redémarrage, les numéros peuvent être distribués autrement : c'est le programme qui compte, pas le numéro.
 +
 +On ne ferme pas ces programmes : Windows ne vivrait pas sans eux. On empêche les visiteurs d'y arriver, et ce sera le travail du pare-feu, au chapitre 16. Un seul fait exception, le spouleur : nous le retrouverons au chapitre 20. Les trois lignes « personne », en revanche, sont pour nous.
  
@@ -2764,6 +3115,23 @@ index 4fcd7661f..1a94aac3c 100644
  - **NetBIOS** (137 à 139) se coupe carte par carte avec `SetTcpipNetbios`, valeur 2 ; le partage continue par le 445.
  - **LLMNR** (5355) et **mDNS** (5353) laissent n'importe qui se faire passer pour un serveur ; `EnableMulticast` et `EnableMDNS` à 0 les font taire.
  - Après chaque fermeture, on vérifie que ce qui doit marcher marche encore.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/16-fermer-par-defaut.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/16-fermer-par-defaut.md
+index 934d3ebc0..a9875c1e4 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/16-fermer-par-defaut.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/16-fermer-par-defaut.md
+@@ -157,6 +157,12 @@ Nous connaissons aujourd'hui l'état exact du serveur, et nous savons qu'il est
+ 
+ {{step:ch16-inventaire}}
+ 
++La liste des ports sort d'un petit script d'une ligne, `ports.ps1`, que nous relancerons à chaque contrôle. Il écrit le **numéro** de chaque port ordinaire, celui qui est au-dessous de 49152. Pour les autres, les postes RPC du chapitre 15, il écrit le **nom du programme** : `lsass`, `spoolsv`, `wininit`…
++
++::: warning
++Pourquoi pas les numéros partout ? Parce que Windows peut redistribuer les postes RPC à chaque redémarrage. Dans notre laboratoire, `lsass` garde toujours le 49664. Sur votre serveur, il pourrait recevoir le 49670 demain : une liste de numéros crierait au loup, alors que rien n'a changé. Le programme, lui, garde son nom.
++:::
++
+ Cela s'appelle un **état de référence** (*baseline*). Le jour où quelque chose vous semblera louche, il suffira de comparer. Gardez ce jour en tête : il arrive au prochain chapitre.
+ 
+ ### À vous de jouer
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/17-tp-la-porte-derobee.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/17-tp-la-porte-derobee.md
 index 16be116ac..063aa9c4a 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/17-tp-la-porte-derobee.md
@@ -2787,7 +3155,7 @@ index 16be116ac..063aa9c4a 100644
  | 7 | Échanges SMB non signés | moyenne | **fermé** (chapitre 8) |
  | 8 | Bureau à distance ouvert à tous | élevée | **fermé** (chapitres 11 et 12) |
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/20-les-services-inutiles.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/20-les-services-inutiles.md
-index 20526342f..07f3d457e 100644
+index 20526342f..d15700135 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/20-les-services-inutiles.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/20-les-services-inutiles.md
 @@ -124,7 +124,7 @@ Troisième temps : le serveur fait-il toujours son travail ? Nous avons un inven
@@ -2795,7 +3163,7 @@ index 20526342f..07f3d457e 100644
  {{step:ch20-ports}}
  
 -Silence : les mêmes portes sont ouvertes qu'avant. Et le partage de Marie ?
-+Une seule ligne, et la flèche pointe vers la photo : `49668` y était, et n'y est plus. C'était le port RPC du spouleur, l'un des six numéros étranges du chapitre 15. Un service arrêté, une porte de moins, sans toucher au pare-feu : voilà la surface d'attaque qui rétrécit. Toutes les autres portes sont à leur place. Et le partage de Marie ?
++Une seule ligne, et la flèche pointe vers la photo : `spoolsv` y était, et n'y est plus. C'est le programme du spouleur, celui qui tenait le 49668, l'un des six numéros étranges du chapitre 15. Un service arrêté, une porte de moins, sans toucher au pare-feu : voilà la surface d'attaque qui rétrécit. Toutes les autres portes sont à leur place. Et le partage de Marie ?
  
  {{step:ch20-partage}}
  
@@ -2804,7 +3172,7 @@ index 20526342f..07f3d457e 100644
  {{step:ch20-desinstaller}}
  
 -Et l'inventaire, pour finir. Comparons la photo d'avant et celle d'après :
-+Et l'inventaire, pour finir. Comparons la photo d'avant et celle d'après. Une porte a disparu : nous refaisons aussi la liste des ports, sinon elle nous réclamerait le 49668 à chaque contrôle :
++Et l'inventaire, pour finir. Comparons la photo d'avant et celle d'après. Une porte a disparu : nous refaisons aussi la liste des ports, sinon elle nous réclamerait `spoolsv` à chaque contrôle :
  
  {{step:ch20-inventaire}}
  
@@ -2812,6 +3180,19 @@ index 20526342f..07f3d457e 100644
 +Douze services de moins, tous choisis, et `services.csv` rejoint `regles.txt` et un `ports.txt` remis à jour dans `C:\Administration`. Le jour où un service apparaîtra, vous le saurez en une commande.
  
  ### À vous de jouer
+ 
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/21-tp-le-cousin-qui-s-y-connait.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/21-tp-le-cousin-qui-s-y-connait.md
+index 6fff5df4e..8b8683bdb 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/21-tp-le-cousin-qui-s-y-connait.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/21-tp-le-cousin-qui-s-y-connait.md
+@@ -98,7 +98,7 @@ Vous avez mis cinq jours à découvrir les dégâts, et seulement parce que vous
+ 
+ {{step:ch21-controle}}
+ 
+-Ce qui se trouve entre `@'` et `'@` est un texte sur plusieurs lignes, que `Set-Content` écrit dans un fichier. Chaque ligne du script affiche une étiquette et une réponse, et chaque réponse est une commande que vous connaissez déjà. `$( )` glisse le résultat d'une commande au milieu d'une phrase.
++Ce qui se trouve entre `@'` et `'@` est un texte sur plusieurs lignes, que `Set-Content` écrit dans un fichier. Chaque ligne du script affiche une étiquette et une réponse, et chaque réponse est une commande que vous connaissez déjà. `$( )` glisse le résultat d'une commande au milieu d'une phrase. Pour les ports, il appelle notre `ports.ps1` du chapitre 16 : si Windows redistribue ses postes RPC au prochain redémarrage, la ligne restera vide, et c'est ce que nous voulons.
+ 
+ Lisez le résultat comme un tableau de bord : en haut, trois valeurs à surveiller ; en bas, quatre lignes qui doivent rester **vides**. Il ne reste plus qu'à le faire travailler tous les matins, comme nous l'avons fait pour les signatures au chapitre 19 :
  
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/26-tp-la-nuit-du-placard.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/26-tp-la-nuit-du-placard.md
 index eecb1760d..036b09b91 100644
