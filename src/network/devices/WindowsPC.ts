@@ -165,6 +165,7 @@ import type { CommandInput, WinFileCommandContext } from './windows/WinFileComma
 import { cmdCopy, cmdMove } from './windows/WinCopy';
 import { cmdXcopy } from './windows/WinXcopy';
 import { cmdRobocopy } from './windows/WinRobocopy';
+import { cmdTakeown, remoteTakeown, type TakeownContext } from './windows/WinTakeown';
 import { WindowsFileSystem, type AuditedRight, type FileAccessAuditor, type FileActor, type WinSecurityDescriptor } from './windows/WindowsFileSystem';
 import { firstReleaseMs } from './windows/updates/WindowsReleases';
 import { HostsFile } from './HostsFile';
@@ -3526,7 +3527,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const principal = principalOf(this.userMgr, name);
     const filtered = name === this.userMgr.currentUser && principal.administrator && !this.userMgr.isCurrentUserAdmin();
     return filtered
-      ? { ...principal, administrator: false, groups: principal.groups.filter((group) => group.toLowerCase() !== 'administrators') }
+      ? {
+          ...principal, administrator: false, groups: principal.groups.filter((group) => group.toLowerCase() !== 'administrators'),
+          denyOnlyGroups: ['administrators'], owner: this.userMgr.qualifiedAccountName(principal.name) ?? principal.name,
+        }
       : principal;
   }
 
@@ -5611,10 +5615,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       this.commandExitStatus = 1;
       return invalidSyntax(cmd);
     }
-    if (REMOTE_CAPABLE_COMMANDS.has(cmd)) {
-      const remote = extractRemoteTarget(args);
+    const takesOwnership = cmd === 'takeown' || cmd === 'takeown.exe';
+    if (REMOTE_CAPABLE_COMMANDS.has(cmd) || takesOwnership) {
+      const remote = takesOwnership ? remoteTakeown(args) : extractRemoteTarget(args);
       if (remote !== null) {
-        const local = remote.host.toLowerCase() === 'localhost' || remote.host.toLowerCase() === this.hostname.toLowerCase() || remote.host === '127.0.0.1';
+        const local = ['localhost', '127.0.0.1', this.hostname.toLowerCase(), ...this.ownIPv4Addresses()].includes(remote.host.toLowerCase());
         if (!local) return this.runRemoteTool(cmd, remote);
         args = [...remote.rest];
       }
@@ -5682,9 +5687,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'systeminfo': return this.cmdSysteminfoChecked(args);
       case 'whoami':  return cmdWhoami({ hostname: this.hostname, logonDomain: this.getEnvVars().get('USERDOMAIN'), userManager: this.userMgr, domainSession: this.domainSession, token: () => this.currentAccessToken() }, args);
       case 'icacls':  return cmdIcacls({
-        fs: this.fs, cwd: this.cwd, userManager: this.userMgr,
+        fs: this.fs, cwd: this.cwd, userManager: this.userMgr, principal: this.currentPrincipal(),
         descriptorChanged: (path, previous) => this.announceDescriptorChange(path, previous),
       }, args);
+      case 'takeown':
+      case 'takeown.exe': return cmdTakeown(this.takeownContext(fileCtx), args);
       case 'vssadmin':
       case 'vssadmin.exe': return cmdVssadmin(fileCtx, this.shadowCopyMachine(), args);
       case 'wbadmin':
@@ -6024,6 +6031,23 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private static readonly CMD_DIRECTORY_COMMANDS: ReadonlySet<string> = new Set(['cd', 'chdir', 'pushd', 'rd', 'rmdir']);
 
   // ─── Build Contexts ──────────────────────────────────────────────
+
+  private holdsPrivilege(privilege: string): boolean {
+    return this.currentAccessToken()?.privileges.some((held) => held.definition.name === privilege) ?? false;
+  }
+
+  private takeownContext(files: WinFileCommandContext): TakeownContext {
+    const principal = this.currentPrincipal();
+    return {
+      fs: this.fs, cwd: this.cwd, ask: files.ask, setExitCode: files.setExitCode, administrator: principal.administrator,
+      account: this.userMgr.qualifiedAccountName(principal.name) ?? principal.name,
+      sharedDirectory: (share) => this.smbShares.get(share)?.path ?? null,
+      mayTakeOwnership: (path) => this.exercisePrivilege({ privilege: 'SeTakeOwnershipPrivilege', server: 'Security', processName: 'C:\\Windows\\System32\\takeown.exe' })
+        || !accessDenied(this.fs, path, principal, 'take-ownership'),
+      mayList: (path) => !accessDenied(this.fs, path, principal, 'read'),
+      descriptorChanged: (path, previous) => this.announceDescriptorChange(path, previous),
+    };
+  }
 
   private buildFileContext(): WinFileCommandContext {
     return {
@@ -6893,7 +6917,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private exercisePrivilege({ privilege, server, processName }: PrivilegeExercise): boolean {
-    const granted = this.currentAccessToken()?.privileges.some((held) => held.definition.name === privilege) ?? false;
+    const granted = this.holdsPrivilege(privilege);
     this.getBus().publish({
       topic: 'windows.privilege.used',
       payload: { deviceId: this.id, privilege, server, actor: this.userMgr.currentUser, processId: this.runningPidOf(processName), processName, granted },

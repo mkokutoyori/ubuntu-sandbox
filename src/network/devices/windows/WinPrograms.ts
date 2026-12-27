@@ -24,7 +24,7 @@ export const WINDOWS_PROGRAMS: readonly WinProgram[] = [
     ['qwinsta.exe', 28160], ['query.exe', 15360], ['reg.exe', 88576], ['robocopy.exe', 190464],
     ['route.exe', 25600], ['runas.exe', 55808], ['rwinsta.exe', 15360], ['sc.exe', 73728],
     ['schtasks.exe', 244736], ['sfc.exe', 19456], ['shutdown.exe', 28672], ['sort.exe', 28672],
-    ['systeminfo.exe', 105472], ['taskkill.exe', 80384], ['tasklist.exe', 79872], ['telnet.exe', 76800],
+    ['systeminfo.exe', 105472], ['takeown.exe', 64512], ['taskkill.exe', 80384], ['tasklist.exe', 79872], ['telnet.exe', 76800],
     ['tracert.exe', 13312], ['tzutil.exe', 19456], ['eventcreate.exe', 43008], ['vssadmin.exe', 144896], ['w32tm.exe', 205312], ['wevtutil.exe', 156160], ['where.exe', 22016], ['whoami.exe', 71168],
     ['xcopy.exe', 51712],
   ]),
