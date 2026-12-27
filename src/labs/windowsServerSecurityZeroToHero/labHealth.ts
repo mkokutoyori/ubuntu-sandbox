@@ -1,7 +1,10 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
-import { ARPEGE, HARDENED_PASSWORDS } from './plan';
-import { dotted, ios, linux, powershell, server } from './steps/builders';
+import { REPLIES } from '@/labs/tutorial/pingResults';
+import { ARPEGE, DOMAIN_PASSWORDS, HARDENED_PASSWORDS } from './plan';
+import { DOMAIN_SERVER } from './domainServer';
+import { administrator, dotted, ios, linux, powershell, server } from './steps/builders';
 import { MARIE_CREDENTIALS, MSTSC, TECHNICIAN_CREDENTIALS } from './steps/partThree';
+import { SOPHIE_AFTER_THE_NIGHT } from './steps/partSix';
 import { reach, reached } from './steps/partThreeFirewall';
 
 const { router: r, servers: s } = ARPEGE;
@@ -15,8 +18,8 @@ const departure = (lab: string): readonly TutorialStep[] => health(lab, [
     new RegExp(`GigabitEthernet0/1\\s+${dotted(r.servers)}\\s+YES manual up\\s+up`),
     new RegExp(`GigabitEthernet0/2\\s+${dotted(r.internet)}\\s+YES manual up\\s+up`),
   ]),
-  powershell('postes-vers-serveur', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [/\(0% loss\)/]),
-  powershell('compta-vers-serveur', 'PC-COMPTA', `ping -n 2 ${s.windows}`, [/\(0% loss\)/]),
+  powershell('postes-vers-serveur', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [REPLIES(2)]),
+  powershell('compta-vers-serveur', 'PC-COMPTA', `ping -n 2 ${s.windows}`, [REPLIES(2)]),
   linux('internet-vers-serveur', 'PC-PIRATE', `ping -c 2 ${s.windows}`, [/2 packets transmitted, 2 received, 0% packet loss/]),
   linux('sauvegarde-vers-serveur', 'SRV-SAUVEGARDE', `ping -c 2 ${s.windows}`, [/2 packets transmitted, 2 received, 0% packet loss/]),
   server('comptes', 'Get-LocalUser | Format-Table Name,Enabled', [/^marie\s+True\s*$/m, /^stagiaire\s+True\s*$/m]),
@@ -27,8 +30,8 @@ const departure = (lab: string): readonly TutorialStep[] => health(lab, [
 ]);
 
 const network = (lab: string): readonly TutorialStep[] => health(lab, [
-  powershell('postes-vers-serveur', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [/\(0% loss\)/]),
-  powershell('compta-vers-serveur', 'PC-COMPTA', `ping -n 2 ${s.windows}`, [/\(0% loss\)/]),
+  powershell('postes-vers-serveur', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [REPLIES(2)]),
+  powershell('compta-vers-serveur', 'PC-COMPTA', `ping -n 2 ${s.windows}`, [REPLIES(2)]),
   linux('sauvegarde-vers-serveur', 'SRV-SAUVEGARDE', `ping -c 2 ${s.windows}`, [/2 packets transmitted, 2 received, 0% packet loss/]),
 ]);
 
@@ -58,21 +61,21 @@ const endOfPartTwo = (lab: string): readonly TutorialStep[] => [...network(lab),
   ]),
 ])];
 
-const closedServer = (lab: string, ports: string, ruleCount: number): readonly TutorialStep[] => [...network(lab), ...health(lab, [
+const closedServer = (lab: string, ports: string, ruleCount: number, sophie: string = HARDENED_PASSWORDS.sophie): readonly TutorialStep[] => [...network(lab), ...health(lab, [
   server('ports', "(Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique) -join ' '", [new RegExp(`^${ports}$`, 'm')]),
   server('pare-feu', 'Get-NetFirewallProfile | Format-Table Name,DefaultInboundAction,LogBlocked', [/^Domain\s+Block\s+True\s*$/m, /^Private\s+Block\s+True\s*$/m, /^Public\s+Block\s+True\s*$/m]),
   server('regles', 'Compare-Object (Get-Content C:\\Administration\\regles.txt) (Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object)\n(Get-Content C:\\Administration\\regles.txt).Count', [new RegExp(`^${ruleCount}$`, 'm')], { forbids: [/=>/, /<=/] }),
   server('relais', 'netsh interface portproxy show all\nGet-ItemProperty "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient" | Format-List Enable*', [/^EnableMulticast : 0$/m], { forbids: [/8445/] }),
   powershell('poste-admin', 'PC-ADMIN', reach('22,135,445,3389,5986'), [reached(22, true), reached(135, false), reached(445, true), reached(3389, true), reached(5986, true)]),
   powershell('poste-compta', 'PC-COMPTA', reach('445,3389,5986'), [reached(445, true), reached(3389, true), reached(5986, false)]),
-  linux('sophie-lit', 'SRV-SAUVEGARDE', comptaAs('sophie', HARDENED_PASSWORDS.sophie), [/^getting file \\clients\.csv/m]),
+  linux('sophie-lit', 'SRV-SAUVEGARDE', comptaAs('sophie', sophie), [/^getting file \\clients\.csv/m]),
   linux('pirate-dehors', 'PC-PIRATE', `ping -c 1 -W 1 ${s.windows}\nnmap -Pn ${s.windows}`, [/100% packet loss/, /1000 filtered/], { forbids: [/\/tcp\s+open/] }),
   powershell('bureau-a-distance-technicien', 'PC-ADMIN', `${MSTSC}\nhostname\nlogoff`, [/^SRV-ARPEGE$/m], { typed: TECHNICIAN_CREDENTIALS }),
 ])];
 
 const endOfPartThree = (lab: string): readonly TutorialStep[] => closedServer(lab, '22 135 445 3389 5986', 22);
 
-const endOfPartFour = (lab: string): readonly TutorialStep[] => [...closedServer(lab, '22 135 445 3389 5986 8530', 23), ...health(lab, [
+const endOfPartFour = (lab: string, sophie?: string): readonly TutorialStep[] => [...closedServer(lab, '22 135 445 3389 5986 8530', 23, sophie), ...health(lab, [
   server('controle', 'pwsh -File C:\\Administration\\controle.ps1', [
     /^Dernier correctif\s+: KB5073457$/m, /^Protection active\s+: True$/m, /^Age des signatures\s+: [01] jour/m, /^Exclusions\s+:\s*$/m,
     /^Services modifies\s+:\s*$/m, /^Ports modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m,
@@ -83,9 +86,43 @@ const endOfPartFour = (lab: string): readonly TutorialStep[] => [...closedServer
   server('controle-du-lendemain', 'Get-Content C:\\Administration\\controle.txt', [/^Services modifies\s+:\s*$/m], { advanceMs: 86_400_000 }),
 ])];
 
+const endOfPartSix = (lab: string): readonly TutorialStep[] => [...endOfPartFour(lab, SOPHIE_AFTER_THE_NIGHT), ...health(lab, [
+  server('audit', 'auditpol /get "/category:Detailed Tracking,Object Access"', [/^\s+File System\s+Success and Failure$/m, /^\s+Process Creation\s+Success$/m]),
+  server('journaux', 'Get-Content C:\\Administration\\controle.txt', [/^Audit modifie\s+:\s*$/m, /^Dernier envoi\s+: il y a \d+ minute/m]),
+  server('administrateurs', 'net localgroup Administrators', [/^adm-tech$/m], { forbids: [/support/] }),
+  server('trace', 'net user passage Un-bref-detour-1 /add\nnet user passage /delete', [/The command completed successfully/]),
+  linux('copie', 'SRV-SAUVEGARDE', `grep ' 4720 ' /var/log/distants/${ARPEGE.servers.windows}.log | grep -c 'passage'`, [/^1$/m], { advanceMs: 120_000 }),
+])];
+
+const runas = (login: string, command: string): string => `runas /user:ARPEGE\\${login} powershell\n${command}\nexit`;
+
+const endOfPartSeven = (lab: string): readonly TutorialStep[] => [...network(lab), ...health(lab, [
+  administrator('domaine', DOMAIN_SERVER, 'Get-ADDomain | Format-List DNSRoot\nGet-Service NTDS,Kdc,DNS', [/^DNSRoot : arpege\.lan$/m, /^Running\s+NTDS/m, /^Running\s+Kdc/m, /^Running\s+DNS/m]),
+  administrator('controle-du-domaine', DOMAIN_SERVER, 'pwsh -File C:\\Administration\\domaine.ps1', [/^Chefs en plus ou en moins :\s*$/m, /^Mots de passe eternels\s+:\s*$/m, /^Strategies debranchees\s+:\s*$/m]),
+  administrator('membres', 'PC-COMPTA', 'Test-ComputerSecureChannel\ngpresult /r /scope computer', [/^True$/m, /^\s+Postes - protections$/m, /^\s+Postes - LAPS$/m]),
+  administrator('crieurs-muets', 'PC-COMPTA', 'gpupdate /force\nGet-NetUDPEndpoint | Where-Object LocalPort -in 5353,5355', [/completed successfully/], { forbids: [/^\s+535[35]\s*$/m] }),
+  administrator('marie-lit', 'PC-COMPTA', runas('marie', 'Get-Content \\\\SRV-ARPEGE\\Compta\\clients.csv'), [/Boulangerie Dupain/], { typed: HARDENED_PASSWORDS.marie }),
+  administrator('paul-refuse', 'PC-COMPTA', runas('paul', 'net use \\\\SRV-ARPEGE\\Compta'), [/System error 5 has occurred/], { typed: HARDENED_PASSWORDS.paul }),
+  administrator('vieux-mot-de-passe', 'PC-COMPTA', 'net use \\\\PC-ADMIN\\C$ /user:PC-ADMIN\\Administrator Arpege2020', [/System error 1326 has occurred/]),
+  administrator('laps', 'PC-ADMIN', runas('depannage', 'Get-LapsADPassword PC-COMPTA -AsPlainText'), [/^ComputerName\s+: PC-COMPTA$/m, /^Password\s+: \S{20}$/m], { typed: DOMAIN_PASSWORDS.support }),
+  linux('pirate-dehors', 'PC-PIRATE', `nmap -Pn ${s.controller}\nnmap -Pn ${s.windows}`, [/1000 filtered/], { forbids: [/\/tcp\s+open/] }),
+])];
+
+const endOfPartEight = (lab: string): readonly TutorialStep[] => [...endOfPartSeven(lab), ...health(lab, [
+  server('disques', 'Get-BitLockerVolume | Format-Table MountPoint,VolumeStatus,ProtectionStatus\nTest-Path D:\\Archives\\clients-2015.csv', [/^C:\s+FullyEncrypted\s+On/m, /^D:\s+FullyEncrypted\s+On/m, /^True$/m]),
+  administrator('disque-du-poste', 'PC-COMPTA', 'Get-BitLockerVolume | Format-Table MountPoint,ProtectionStatus', [/^C:\s+On/m]),
+  server('controle-du-coffre', 'pwsh -File C:\\Administration\\coffre.ps1\npwsh -File C:\\Administration\\controle.ps1', [
+    /^Disques non proteges\s+:\s*$/m, /^Sites en clair\s+:\s*$/m, /^Certificats a renouveler :\s*$/m, /^Ports modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m,
+  ]),
+  powershell('agenda', 'PC-COMPTA', 'curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" https://srv-arpege.arpege.lan/', [/^401 0$/m]),
+])];
+
 export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '00-cabinet.json': departure('00-cabinet'),
   '10-fin-de-la-partie-2.json': endOfPartTwo('10-fin-de-la-partie-2'),
   '17-fin-de-la-partie-3.json': endOfPartThree('17-fin-de-la-partie-3'),
   '21-fin-de-la-partie-4.json': endOfPartFour('21-fin-de-la-partie-4'),
+  '26-fin-de-la-partie-6.json': endOfPartSix('26-fin-de-la-partie-6'),
+  '31-fin-de-la-partie-7.json': endOfPartSeven('31-fin-de-la-partie-7'),
+  '34-fin-de-la-partie-8.json': endOfPartEight('34-fin-de-la-partie-8'),
 };

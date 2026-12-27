@@ -145,7 +145,7 @@ describe('Group 1 — MTU / Fragmentation', () => {
   it('1.2 — sendDDWithSummary respects MTU: fewer headers per DD with smaller MTU', () => {
     // MTU=100 → maxHeaders = floor((100-32)/20) = 3
     const { engine: eA, iface: ifA } = createEngine('2.2.2.2', '10.0.0.1', { mtu: 100 });
-    const { engine: eB } = createEngine('1.1.1.1', '10.0.0.2');
+    const { engine: eB } = createEngine('1.1.1.1', '10.0.0.2', { mtu: 100 });
 
     // Install 6 LSAs in master (eA)
     for (let i = 1; i <= 6; i++) {
@@ -175,7 +175,7 @@ describe('Group 1 — MTU / Fragmentation', () => {
 
   it('1.3 — sendLSRequest respects MTU: fewer requests per LSR with smaller MTU', () => {
     // MTU=96 → maxRequests = floor((96-24)/12) = 6
-    const { engine: eA } = createEngine('2.2.2.2', '10.0.0.1');
+    const { engine: eA } = createEngine('2.2.2.2', '10.0.0.1', { mtu: 96 });
     const { engine: eB } = createEngine('1.1.1.1', '10.0.0.2', { mtu: 96 });
 
     // Install 9 LSAs only in master (eA) so slave (eB) will need to request them
@@ -241,9 +241,9 @@ describe('Group 1 — MTU / Fragmentation', () => {
   });
 
   it('1.5 — all LSAs received despite MTU-fragmented LSR/LSU exchange', () => {
-    // eA has 9 LSAs, eB has none. MTU=96 on eB → maxRequests=6 per LSR.
+    // eA has 9 LSAs, eB has none. MTU=96 on both → maxRequests=6 per LSR.
     // After re-triggering, eB should end up with all 9 LSAs in its LSDB.
-    const { engine: eA } = createEngine('2.2.2.2', '10.0.0.1');
+    const { engine: eA } = createEngine('2.2.2.2', '10.0.0.1', { mtu: 96 });
     const { engine: eB } = createEngine('1.1.1.1', '10.0.0.2', { mtu: 96 });
 
     for (let i = 1; i <= 9; i++) {

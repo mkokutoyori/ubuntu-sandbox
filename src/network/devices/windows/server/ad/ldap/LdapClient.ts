@@ -246,16 +246,17 @@ export class LdapClient {
   /** `paging` (RFC 2696) requests one page of up to `size` entries; pass the previous call's `nextCookie` to fetch the following page. Omit for an ordinary unpaginated search (unchanged from before §5 P11). */
   search(
     baseObject: string, scope: SearchScope, filter: LdapFilter, attributes: string[] = [],
-    paging?: { size: number; cookie?: Uint8Array },
+    paging?: { size: number; cookie?: Uint8Array }, extraControls: readonly LdapControl[] = [],
   ): LdapSearchOutcome {
-    const controls: LdapControl[] | undefined = paging ? [{
+    const pagingControls: LdapControl[] = paging ? [{
       controlType: PAGED_RESULTS_CONTROL_OID, criticality: false,
       controlValue: encodePagedResultsValue({ size: paging.size, cookie: paging.cookie ?? new Uint8Array(0) }),
-    }] : undefined;
+    }] : [];
+    const controls = [...pagingControls, ...extraControls];
     const replies = this.roundTrip({
       kind: 'searchRequest', baseObject, scope, derefAliases: 0,
       sizeLimit: 0, timeLimit: 0, typesOnly: false, filter, attributes,
-    }, controls);
+    }, controls.length > 0 ? controls : undefined);
     const entries: LdapSearchResultItem[] = [];
     const references: string[] = [];
     let done: LdapResult = NO_RESPONSE('searchResultDone');
@@ -281,14 +282,14 @@ export class LdapClient {
     return { ok: reply.protocolOp.result.resultCode === LdapResultCode.success, result: reply.protocolOp.result };
   }
 
-  modify(object: string, changes: { operation: ModOperation; modification: PartialAttribute }[]): LdapOpResult {
-    const [reply] = this.roundTrip({ kind: 'modifyRequest', object, changes });
+  modify(object: string, changes: { operation: ModOperation; modification: PartialAttribute }[], controls?: LdapControl[]): LdapOpResult {
+    const [reply] = this.roundTrip({ kind: 'modifyRequest', object, changes }, controls);
     if (!reply || reply.protocolOp.kind !== 'modifyResponse') return { ok: false, result: NO_RESPONSE('modifyResponse') };
     return { ok: reply.protocolOp.result.resultCode === LdapResultCode.success, result: reply.protocolOp.result };
   }
 
-  delete(entry: string): LdapOpResult {
-    const [reply] = this.roundTrip({ kind: 'delRequest', entry });
+  delete(entry: string, controls?: LdapControl[]): LdapOpResult {
+    const [reply] = this.roundTrip({ kind: 'delRequest', entry }, controls);
     if (!reply || reply.protocolOp.kind !== 'delResponse') return { ok: false, result: NO_RESPONSE('delResponse') };
     return { ok: reply.protocolOp.result.resultCode === LdapResultCode.success, result: reply.protocolOp.result };
   }
@@ -326,6 +327,7 @@ export function dialLdap(tcpStack: TcpStack, targetIp: string, port = 389): Ldap
   const socket = tcpStack.connect(targetIp, port);
   if (!socket || socket.state !== 'established') {
     const reason = !socket ? 'unroutable' : socket.closeReason === 'rst' ? 'refused' : 'unanswered';
+    socket?.close();
     return { ok: false, error: "A local error occurred (Can't contact LDAP server)", reason };
   }
   return { ok: true, client: new LdapClient(socket) };

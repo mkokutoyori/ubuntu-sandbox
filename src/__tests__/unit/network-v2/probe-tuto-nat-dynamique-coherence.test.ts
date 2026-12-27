@@ -40,7 +40,7 @@ describe('dynamic NAT coherence', () => {
     const { win, lin } = await tutoNatLab(POOL_ONE);
     expect(await lin.executeCommand('ping -c 1 203.0.113.9')).toContain('1 received');
     const out = await win.executeCommand('ping -n 1 203.0.113.9');
-    expect(received(out)).toBe(0);
+    expect(out).not.toContain('TTL=');
     expect(out).toContain('Destination host unreachable');
   });
 
@@ -57,7 +57,7 @@ describe('dynamic NAT coherence', () => {
     expect(rows(shown, '---')[0]).toMatch(/^---\s+203\.0\.113\.4\s+192\.168\.10\.22\s+---\s+---$/);
     r._getNATEngine().purgeStale(0);
     expect(rows(await r.executeCommand('show ip nat translations'), '---')).toHaveLength(1);
-    expect(received(await win.executeCommand('ping -n 1 203.0.113.9'))).toBe(0);
+    expect(await win.executeCommand('ping -n 1 203.0.113.9')).not.toContain('TTL=');
   });
 
   it('counts the bound address in the pool and frees it with clear ip nat translation *', async () => {

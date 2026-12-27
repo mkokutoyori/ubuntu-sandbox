@@ -1,0 +1,327 @@
+
+Table created.
+
+
+Table created.
+
+
+100 rows created.
+
+
+50 rows created.
+
+
+Commit complete.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+SQL_ID  grtqf05vua38f, child number 0
+
+BEGIN dbms_stats.gather_table_stats(user,'VU'); END;
+
+NOTE: cannot fetch plan for SQL_ID: grtqf05vua38f, CHILD_NUMBER: 0
+      Please verify value of SQL_ID and CHILD_NUMBER;
+      It could also be that the plan is no longer in cursor cache (check v$sql_plan)
+
+
+8 rows selected.
+
+a
+
+SQL_ID  auvd0qj1wt47b, child number 0
+-------------------------------------
+select /* swz3 */ y from vt where x=5
+
+Plan hash value: 1310880537
+
+------------------------------------------------------------------------------------
+| Id  | Operation                   | Name | Rows  | Bytes | Cost (%CPU)| Time     |
+------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT            |      |       |       |     1 (100)|          |
+|   1 |  TABLE ACCESS BY INDEX ROWID| VT   |     1 |     5 |     1   (0)| 00:00:01 |
+|*  2 |   INDEX UNIQUE SCAN         | VTPK |     1 |       |     0   (0)|          |
+------------------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   2 - access("X"=5)
+
+
+19 rows selected.
+
+EXPLAINED SQL STATEMENT:
+------------------------
+select * from table(dbms_xplan.display_cursor)
+
+Plan hash value: 3713220770
+
+------------------------------------------------------------
+| Id  | Operation                         | Name           |
+------------------------------------------------------------
+|   0 | SELECT STATEMENT                  |                |
+|   1 |  COLLECTION ITERATOR PICKLER FETCH| DISPLAY_CURSOR |
+------------------------------------------------------------
+
+
+13 rows selected.
+
+a
+
+EXPLAINED SQL STATEMENT:
+------------------------
+select /* swz3 */ y from vt where x=7
+
+Plan hash value: 1310880537
+
+--------------------------------------------
+| Id  | Operation                   | Name |
+--------------------------------------------
+|   0 | SELECT STATEMENT            |      |
+|   1 |  TABLE ACCESS BY INDEX ROWID| VT   |
+|   2 |   INDEX UNIQUE SCAN         | VTPK |
+--------------------------------------------
+
+
+14 rows selected.
+
+auvd0qj1wt47b
+
+SQL_ID  auvd0qj1wt47b, child number 0
+-------------------------------------
+select /* swz3 */ y from vt where x=5
+
+Plan hash value: 1310880537
+
+------------------------------------------------------------------------------------
+| Id  | Operation                   | Name | Rows  | Bytes | Cost (%CPU)| Time     |
+------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT            |      |       |       |     1 (100)|          |
+|   1 |  TABLE ACCESS BY INDEX ROWID| VT   |     1 |     5 |     1   (0)| 00:00:01 |
+|*  2 |   INDEX UNIQUE SCAN         | VTPK |     1 |       |     0   (0)|          |
+------------------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   2 - access("X"=5)
+
+
+19 rows selected.
+
+SQL_ID  auvd0qj1wt47b, child number 0
+-------------------------------------
+select /* swz3 */ y from vt where x=5
+
+Plan hash value: 1310880537
+
+------------------------------------------------------------------------------------
+| Id  | Operation                   | Name | Rows  | Bytes | Cost (%CPU)| Time     |
+------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT            |      |       |       |     1 (100)|          |
+|   1 |  TABLE ACCESS BY INDEX ROWID| VT   |     1 |     5 |     1   (0)| 00:00:01 |
+|*  2 |   INDEX UNIQUE SCAN         | VTPK |     1 |       |     0   (0)|          |
+------------------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   2 - access("X"=5)
+
+
+19 rows selected.
+
+SQL_ID: auvd0qj1wt47b, child number: 7 cannot be found
+
+
+SQL_ID: zzzzzzzzzzzzz, child number: 0 cannot be found
+
+
+SQL_ID: zzzzzzzzzzzzz, child number: 0 cannot be found
+
+
+Error: format 'ZORG' not valid for DBMS_XPLAN.DISPLAY_CURSOR()
+
+SQL_ID  auvd0qj1wt47b, child number 0
+-------------------------------------
+select /* swz3 */ y from vt where x=5
+
+Plan hash value: 1310880537
+
+------------------------------------------------------------------------------------
+| Id  | Operation                   | Name | Rows  | Bytes | Cost (%CPU)| Time     |
+------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT            |      |       |       |     1 (100)|          |
+|   1 |  TABLE ACCESS BY INDEX ROWID| VT   |     1 |     5 |     1   (0)| 00:00:01 |
+|*  2 |   INDEX UNIQUE SCAN         | VTPK |     1 |       |     0   (0)|          |
+------------------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   2 - access("X"=5)
+
+
+19 rows selected.
+
+
+1 row created.
+
+SQL_ID  bzbqfgw0jyrjw, child number 0
+-------------------------------------
+insert /* swz3 */ into vu values(1000,'c')
+
+
+-------------------------------------------------
+| Id  | Operation                | Name | Cost  |
+-------------------------------------------------
+|   0 | INSERT STATEMENT         |      |     1 |
+|   1 |  LOAD TABLE CONVENTIONAL | VU   |       |
+-------------------------------------------------
+
+Note
+-----
+   - cpu costing is off (consider enabling it)
+
+
+16 rows selected.
+
+
+1 row updated.
+
+SQL_ID  4c0fkqyp401sm, child number 0
+-------------------------------------
+update /* swz3 */ vu set z='d' where x=1000
+
+Plan hash value: 738162081
+
+---------------------------------------------------------------------------
+| Id  | Operation          | Name | Rows  | Bytes | Cost (%CPU)| Time     |
+---------------------------------------------------------------------------
+|   0 | UPDATE STATEMENT   |      |       |       |     2 (100)|          |
+|   1 |  UPDATE            | VU   |       |       |            |          |
+|*  2 |   TABLE ACCESS FULL| VU   |     1 |     5 |     2   (0)| 00:00:01 |
+---------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   2 - filter("X"=1000)
+
+
+19 rows selected.
+
+
+PL/SQL procedure successfully completed.
+
+SQL_ID  7wm4bk66d7zbj, child number 0
+
+begin null; end;
+
+NOTE: cannot fetch plan for SQL_ID: 7wm4bk66d7zbj, CHILD_NUMBER: 0
+      Please verify value of SQL_ID and CHILD_NUMBER;
+      It could also be that the plan is no longer in cursor cache (check v$sql_plan)
+
+
+8 rows selected.
+
+        46
+
+SQL_ID  bt8mc1x932pzg, child number 0
+-------------------------------------
+select /* swz3 et un texte bien plus long que la ligne pour voir la
+coupure du texte de la requete dans la sortie du paquet */ count(*)
+from vu where x>5
+
+Plan hash value: 2503924541
+
+---------------------------------------------------------------------------
+| Id  | Operation          | Name | Rows  | Bytes | Cost (%CPU)| Time     |
+---------------------------------------------------------------------------
+|   0 | SELECT STATEMENT   |      |       |       |     2 (100)|          |
+|   1 |  SORT AGGREGATE    |      |     1 |     3 |            |          |
+|*  2 |   TABLE ACCESS FULL| VU   |    46 |   138 |     2   (0)| 00:00:01 |
+---------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   2 - filter("X">5)
+
+
+21 rows selected.
+
+        39
+
+SQL_ID  g84w3p4ssppnw, child number 0
+-------------------------------------
+select /* swz3 */ count(*) from vu where x<45 and x>5
+
+Plan hash value: 2503924541
+
+---------------------------------------------------------------------------
+| Id  | Operation          | Name | Rows  | Bytes | Cost (%CPU)| Time     |
+---------------------------------------------------------------------------
+|   0 | SELECT STATEMENT   |      |       |       |     2 (100)|          |
+|   1 |  SORT AGGREGATE    |      |     1 |     3 |            |          |
+|*  2 |   TABLE ACCESS FULL| VU   |    41 |   123 |     2   (0)| 00:00:01 |
+---------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   2 - filter(("X"<45 AND "X">5))
+
+
+19 rows selected.
+
+        95
+
+SQL_ID  c3fzxhqnfwca2, child number 0
+-------------------------------------
+select /* swz3 lignes */ count(*) from vt where x > 5
+
+Plan hash value: 1235646144
+
+--------------------------------------------------------------------------
+| Id  | Operation         | Name | Rows  | Bytes | Cost (%CPU)| Time     |
+--------------------------------------------------------------------------
+|   0 | SELECT STATEMENT  |      |       |       |     1 (100)|          |
+|   1 |  SORT AGGREGATE   |      |     1 |     3 |            |          |
+|*  2 |   INDEX RANGE SCAN| VTPK |    96 |   288 |     1   (0)| 00:00:01 |
+--------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   2 - access("X">5)
+
+
+19 rows selected.
+
+a
+
+SQL_ID  9babjv8yq8ru3, child number 0
+
+BEGIN DBMS_OUTPUT.GET_LINES(:LINES, :NUMLINES); END;
+
+NOTE: cannot fetch plan for SQL_ID: 9babjv8yq8ru3, CHILD_NUMBER: 0
+      Please verify value of SQL_ID and CHILD_NUMBER;
+      It could also be that the plan is no longer in cursor cache (check v$sql_plan)
+
+
+8 rows selected.
+
+
+Rollback complete.
+
+
+Table dropped.
+
+
+Table dropped.
+

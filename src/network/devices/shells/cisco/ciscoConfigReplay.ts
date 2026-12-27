@@ -1,4 +1,6 @@
 const HEADER = /^(Building configuration|Current configuration)/;
+const BANNER_OPENING = /^banner\s+\S+\s+\^C(?!.*\^C)/;
+const BANNER_CLOSING = '^C';
 
 export function ciscoConfigReplayLines(text: string): string[] {
   const out: string[] = ['configure terminal'];
@@ -6,6 +8,7 @@ export function ciscoConfigReplayLines(text: string): string[] {
   let interfaceOpen = false;
   let interfaceShut = false;
   let wasIndented = false;
+  let insideBanner = false;
 
   const closeInterface = (): void => {
     if (interfaceOpen && !interfaceShut) out.push('no shutdown');
@@ -18,6 +21,11 @@ export function ciscoConfigReplayLines(text: string): string[] {
   };
 
   for (const raw of text.split('\n')) {
+    if (insideBanner) {
+      out.push(raw);
+      insideBanner = !raw.includes(BANNER_CLOSING);
+      continue;
+    }
     const line = raw.trim();
     if (!line || HEADER.test(line)) continue;
     if (line === '!') {
@@ -32,6 +40,7 @@ export function ciscoConfigReplayLines(text: string): string[] {
       if (wasIndented) toBase();
     }
     out.push(line);
+    insideBanner = BANNER_OPENING.test(line);
     if (!indented) {
       atBase = false;
       interfaceOpen = /^interface\s/.test(line);

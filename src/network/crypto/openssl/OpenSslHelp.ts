@@ -1,5 +1,5 @@
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
-const STANDARD_COMMANDS: readonly string[] = [
+export const STANDARD_COMMANDS: readonly string[] = [
   'asn1parse', 'ca', 'ciphers', 'cmp', 'cms', 'crl',
   'crl2pkcs7', 'dgst', 'dhparam', 'dsa', 'dsaparam', 'ec',
   'ecparam', 'enc', 'engine', 'errstr', 'fipsinstall', 'gendsa',
@@ -11,14 +11,14 @@ const STANDARD_COMMANDS: readonly string[] = [
   'storeutl', 'ts', 'verify', 'version', 'x509',
 ];
 
-const DIGEST_COMMANDS: readonly string[] = [
+export const DIGEST_COMMANDS: readonly string[] = [
   'blake2b512', 'blake2s256', 'md4', 'md5', 'rmd160', 'sha1',
   'sha224', 'sha256', 'sha3-224', 'sha3-256', 'sha3-384', 'sha3-512',
   'sha384', 'sha512', 'sha512-224', 'sha512-256', 'shake128', 'shake256',
   'sm3',
 ];
 
-const CIPHER_COMMANDS: readonly string[] = [
+export const CIPHER_COMMANDS: readonly string[] = [
   'aes-128-cbc', 'aes-128-ecb', 'aes-192-cbc', 'aes-192-ecb', 'aes-256-cbc', 'aes-256-ecb',
   'aria-128-cbc', 'aria-128-cfb', 'aria-128-cfb1', 'aria-128-cfb8', 'aria-128-ctr', 'aria-128-ecb',
   'aria-128-ofb', 'aria-192-cbc', 'aria-192-cfb', 'aria-192-cfb1', 'aria-192-cfb8', 'aria-192-ctr',
@@ -37,6 +37,14 @@ const CIPHER_COMMANDS: readonly string[] = [
 
 const COLUMNS = 4;
 const COLUMN_WIDTH = 18;
+
+const LEGACY_DIGEST_COMMANDS: ReadonlySet<string> = new Set(['md4', 'rmd160']);
+const LEGACY_CIPHER_COMMAND = /^(bf|cast|des$|des-(cbc|cfb|ecb|ofb)$|desx|rc2|rc4|seed|base64$)/;
+
+export const isAvailableDigestCommand = (name: string): boolean => !LEGACY_DIGEST_COMMANDS.has(name);
+export const isAvailableCipherCommand = (name: string): boolean => !LEGACY_CIPHER_COMMAND.test(name);
+
+export const commandColumns = (names: readonly string[]): string => columns(names).join('\n');
 
 function columns(names: readonly string[]): string[] {
   const rows: string[] = [];

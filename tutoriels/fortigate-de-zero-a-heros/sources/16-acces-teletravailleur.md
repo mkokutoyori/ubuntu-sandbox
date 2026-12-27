@@ -312,7 +312,7 @@ Côté FortiGate, l'adresse de Paul est rendue à la plage, et la liste des conn
 
 {{step:ch16w-liberee}}
 
-À ce stade, le laboratoire est dans l'état du point de contrôle `04-vpn-ipsec.json`.
+À ce stade, le laboratoire est dans l'état du point de contrôle `04-vpn-ipsec.json`. Gardez-le : les chapitres 17 et 18 en repartent tous les deux.
 
 ### Exercices
 

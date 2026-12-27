@@ -1,5 +1,7 @@
 import { ALL_PROFILE_PARAMETERS } from './types';
 import { OracleError } from '../../engine/types/DatabaseError';
+import { ORACLE_ERRORS } from '../OracleConfig';
+import { oracleFailure } from '../OracleFailure';
 
 export const PROFILE_RESOURCE_NAMES: ReadonlySet<string> = new Set(ALL_PROFILE_PARAMETERS);
 
@@ -26,9 +28,9 @@ export function validateProfileLimits(limits: ReadonlyMap<string, string>): void
     if (value === 'DEFAULT' || value === 'UNLIMITED') continue;
     if (name === 'PASSWORD_VERIFY_FUNCTION') continue;
     const number = profileLimitNumber(value);
-    if (!Number.isFinite(number)) throw new OracleError(2377, `invalid profile limit ${name}`);
+    if (!Number.isFinite(number)) throw oracleFailure(ORACLE_ERRORS.ORA_02377, name);
     if (!DAY_RESOURCES.has(name) && !Number.isInteger(number)) throw new OracleError(2017, 'integer value required');
     const minimum = name === 'INACTIVE_ACCOUNT_TIME' ? INACTIVE_ACCOUNT_MINIMUM_DAYS : ZERO_ALLOWED.has(name) ? 0 : Number.MIN_VALUE;
-    if (number < minimum) throw new OracleError(2377, `invalid profile limit ${name}`);
+    if (number < minimum) throw oracleFailure(ORACLE_ERRORS.ORA_02377, name);
   }
 }

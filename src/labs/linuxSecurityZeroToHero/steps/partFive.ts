@@ -3,10 +3,10 @@ import { linux, linuxAs } from './builders';
 
 export const PART_FIVE_STEPS: readonly TutorialStep[] = [
   linux('ch20-en-marche', 'SRV-TILLEULS', 'systemctl list-units --type=service --state=running', [
-    /^ {2}vsftpd\.service +loaded active running vsftpd FTP server$/m, /^ {2}fail2ban\.service +loaded active running Fail2Ban Service$/m, /^13 loaded units listed\.$/m,
+    /^ {2}vsftpd\.service +loaded active running vsftpd FTP server$/m, /^ {2}fail2ban\.service +loaded active running Fail2Ban Service$/m, /^14 loaded units listed\.$/m,
   ], { forbids: [/Pass --all/] }),
   linux('ch20-a-l-ecoute', 'SRV-TILLEULS', 'ss -tlnp', [
-    /^LISTEN +0 +32 +0\.0\.0\.0:21 +0\.0\.0\.0:\* +users:\(\("vsftpd",pid=\d+,fd=\d+\)\)/m,
+    /^LISTEN +0 +32 +\*:21 +\*:\* +users:\(\("vsftpd",pid=\d+,fd=\d+\)\)/m,
     /^LISTEN +0 +511 +0\.0\.0\.0:80 +0\.0\.0\.0:\* +users:\(\("nginx",/m, /127\.0\.0\.53%lo:53 .*systemd-resolve/,
   ]),
   linux('ch20-capture', 'SRV-TILLEULS', 'tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21 &\ncurl -s ftp://camille:Camille2024@127.0.0.1/\ntcpdump -r /tmp/ftp.pcap -A | grep -E "USER|PASS|230 "', [
@@ -16,12 +16,13 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^ +Loaded: loaded \(\/lib\/systemd\/system\/vsftpd\.service; enabled; vendor preset: enabled\)$/m, /^ +Active: active \(running\)/m,
   ]),
   linux('ch20-ftp-arret', 'SRV-TILLEULS', 'nc -zv 127.0.0.1 21\nsystemctl disable --now vsftpd\nsystemctl is-active vsftpd\nsystemctl is-enabled vsftpd\nnc -zv 127.0.0.1 21', [
-    /^Connection to 127\.0\.0\.1 21 port \[tcp\/ftp\] succeeded!$/m, /^Removed \/etc\/systemd\/system\/multi-user\.target\.wants\/vsftpd\.service\.$/m,
+    /^Connection to 127\.0\.0\.1 21 port \[tcp\/ftp\] succeeded!$/m, /^Executing: \/lib\/systemd\/systemd-sysv-install disable vsftpd$/m, /^Removed \/etc\/systemd\/system\/multi-user\.target\.wants\/vsftpd\.service\.$/m,
     /^inactive\ndisabled$/m, /^nc: connect to 127\.0\.0\.1 port 21 \(tcp\) failed: Connection refused$/m,
   ]),
   linuxAs('julien', 'ch20-julien', 'SRV-TILLEULS', 'systemctl is-active fail2ban\nsystemctl stop fail2ban\nsystemctl disable ufw\nsystemctl is-active fail2ban', [
     /^Failed to stop fail2ban\.service: Interactive authentication required\.\nSee system logs and 'systemctl status fail2ban\.service' for details\.$/m,
-    /^Failed to disable unit: Interactive authentication required\.$/m, /^active$/m,
+    /^Synchronizing state of ufw\.service with SysV service script with \/lib\/systemd\/systemd-sysv-install\.$/m,
+    /^Failed to reload daemon: Interactive authentication required\.\nupdate-rc\.d: error: Permission denied$/m, /^active$/m,
   ]),
   linux('ch20-ftp-masque', 'SRV-TILLEULS', 'systemctl mask vsftpd\nsystemctl start vsftpd\nsystemctl status vsftpd', [
     /^Created symlink \/etc\/systemd\/system\/vsftpd\.service → \/dev\/null\.$/m, /^Failed to start vsftpd\.service: Unit vsftpd\.service is masked\.$/m,
@@ -38,7 +39,7 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^apt-daily\.service static +- *$/m, /^apt-daily\.timer +enabled enabled *$/m, /^2 unit files listed\.$/m,
     /^# \/lib\/systemd\/system\/apt-daily\.timer$/m, /^OnCalendar=\*-\*-\* 6,18:00$/m, /^RandomizedDelaySec=12h$/m, /^WantedBy=timers\.target$/m,
   ]),
-  linux('ch20-bilan', 'SRV-TILLEULS', 'systemctl list-units --type=service --state=running\nss -tlnp', [/^12 loaded units listed\.$/m, /0\.0\.0\.0:80 .*nginx/], {
+  linux('ch20-bilan', 'SRV-TILLEULS', 'systemctl list-units --type=service --state=running\nss -tlnp', [/^13 loaded units listed\.$/m, /0\.0\.0\.0:80 .*nginx/], {
     forbids: [/vsftpd/, /:21 /],
   }),
   linux('ch21-version', 'SRV-TILLEULS', 'ssh -V\nnc -w 2 127.0.0.1 22 </dev/null | head -n 1', [
@@ -100,7 +101,7 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^tcpdump\/jammy-updates 4\.99\.1-3ubuntu0\.2 amd64 \[upgradable from: 4\.99\.1-3build2\]$/m,
   ], { forbids: [/openssh/] }),
   linux('ch21-a-la-main', 'SRV-TILLEULS', 'apt upgrade', [
-    /^ {2}base-files chrony dmidecode dnsmasq e2fsprogs ethtool ifupdown iptables$/m, /^\d+ upgraded, 0 newly installed, 0 to remove and 0 not upgraded\.$/m,
+    /^ {2}apparmor base-files chrony dmidecode dnsmasq e2fsprogs ethtool ifupdown$/m, /^\d+ upgraded, 0 newly installed, 0 to remove and 0 not upgraded\.$/m,
     /^Do you want to continue\? \[Y\/n\] Y$/m, /^Unpacking systemd \(249\.11-0ubuntu3\.23\) over \(249\.11-0ubuntu3\) \.\.\.$/m, /^Setting up tcpdump \(4\.99\.1-3ubuntu0\.2\) \.\.\.$/m,
   ], { typed: 'Y', capture: { A_LA_MAIN: /^(\d+) upgraded/m } }),
   linux('ch21-bilan', 'SRV-TILLEULS', 'apt list --upgradable\nsystemctl --version | head -n 1\nsystemctl is-active chrony nginx ssh', [
@@ -141,10 +142,10 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^ln: failed to create hard link '\/tmp\/ombre' => '\/etc\/shadow': Operation not permitted$/m, /^fs\.protected_hardlinks = 1$/m,
   ]),
   linux('ch22-lien-symbolique', 'SRV-TILLEULS', 'su camille -c "ln -s /etc/shadow /tmp/journal"\nls -l /tmp/journal\necho test > /tmp/journal\nsysctl fs.protected_symlinks', [
-    /^lrwxrwxrwx 1 camille camille 11 .+journal\S* -> \/etc\/shadow$/m, /^bash: \/tmp\/journal: Permission denied\nfs\.protected_symlinks = 1$/m,
+    /^lrwxrwxrwx 1 camille camille 11 .+journal\S* -> \/etc\/shadow$/m, /^-bash: \/tmp\/journal: Permission denied\nfs\.protected_symlinks = 1$/m,
   ]),
   linux('ch22-piege', 'SRV-TILLEULS', 'su camille -c "echo bonjour > /tmp/rapport"\nls -l /tmp/rapport\necho secret > /tmp/rapport\ncat /tmp/rapport\nsysctl fs.protected_regular', [
-    /^-rw-rw---- 1 camille camille \d+ .* \/tmp\/rapport$/m, /^bash: \/tmp\/rapport: Permission denied\nbonjour$/m, /^fs\.protected_regular = 2$/m,
+    /^-rw-rw---- 1 camille camille \d+ .* \/tmp\/rapport$/m, /^-bash: \/tmp\/rapport: Permission denied\nbonjour$/m, /^fs\.protected_regular = 2$/m,
   ]),
   linux('ch22-aleatoire', 'SRV-TILLEULS', 'sysctl kernel.randomize_va_space\nbash -c "grep stack /proc/self/maps"\nbash -c "grep stack /proc/self/maps"\nsysctl -w kernel.randomize_va_space=0\nbash -c "grep stack /proc/self/maps"\nbash -c "grep stack /proc/self/maps"\nsysctl -w kernel.randomize_va_space=2', [
     /^kernel\.randomize_va_space = 2\n7ff[0-9a-f]{9}-7ff[0-9a-f]{9} rw-p 00000000 00:00 0 +\[stack\]\n7ff[0-9a-f]{9}-7ff[0-9a-f]{9} rw-p 00000000 00:00 0 +\[stack\]\nkernel\.randomize_va_space = 0\n(7ff[0-9a-f]{9}-7ffffffff000 rw-p 00000000 00:00 0 +\[stack\])\n\1\nkernel\.randomize_va_space = 2$/m,
@@ -166,7 +167,7 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
   linux('ch23-fstab', 'SRV-TILLEULS', "grep -v '^#' /etc/fstab", [/^UUID=\S+ \/ ext4 relatime,errors=remount-ro 0 1$/m]),
   linux('ch23-tmp-avant', 'SRV-TILLEULS', "printf '#!/bin/sh\\necho Le programme tourne en tant que $(whoami)\\n' > /tmp/outil.sh\nchmod +x /tmp/outil.sh\nls -l /tmp/outil.sh\n/tmp/outil.sh", [/^Le programme tourne en tant que root$/m]),
   linux('ch23-tmp-fstab', 'SRV-TILLEULS', "echo 'tmpfs /tmp tmpfs defaults,noexec,nosuid,nodev,size=512M 0 0' >> /etc/fstab\nmount /tmp\nfindmnt /tmp\nls -A /tmp", [/^\/tmp +tmpfs +tmpfs +rw,nosuid,nodev,noexec,relatime,size=524288k,inode64$/m], { forbids: [/^outil\.sh$/m] }),
-  linux('ch23-tmp-apres', 'SRV-TILLEULS', "printf '#!/bin/sh\\necho Le programme tourne en tant que $(whoami)\\n' > /tmp/outil.sh\nchmod +x /tmp/outil.sh\n/tmp/outil.sh\necho \"code de retour : $?\"\nsh /tmp/outil.sh", [/^bash: \/tmp\/outil\.sh: Permission denied\ncode de retour : 126\nLe programme tourne en tant que root$/m]),
+  linux('ch23-tmp-apres', 'SRV-TILLEULS', "printf '#!/bin/sh\\necho Le programme tourne en tant que $(whoami)\\n' > /tmp/outil.sh\nchmod +x /tmp/outil.sh\n/tmp/outil.sh\necho \"code de retour : $?\"\nsh /tmp/outil.sh", [/^-bash: \/tmp\/outil\.sh: Permission denied\ncode de retour : 126\nLe programme tourne en tant que root$/m]),
   linux('ch23-remount', 'SRV-TILLEULS', "df -h /tmp\nmount -o remount,noexec /var/tmp; echo \"code de retour : $?\"", [/^tmpfs +512M +4\.0K +512M +1% \/tmp$/m, /^mount: \/var\/tmp: mount point not mounted or bad option\.\ncode de retour : 32$/m]),
   linux('ch23-suid', 'SRV-TILLEULS', "find / -xdev -perm -4000 -type f 2>/dev/null\nls -l /usr/bin/passwd", [/^\/usr\/bin\/sudo\n\/usr\/bin\/mount\n\/usr\/bin\/umount\n\/usr\/bin\/chfn\n\/usr\/bin\/chsh\n\/usr\/bin\/gpasswd\n\/usr\/bin\/newgrp\n\/usr\/bin\/su\n\/usr\/bin\/passwd$/m, /^-rwsr-xr-x 1 root root +\d+ .+passwd/m]),
   linux('ch23-sgid', 'SRV-TILLEULS', "find / -xdev -perm -2000 -type f 2>/dev/null -exec ls -l {} \\;", [/^-rwxr-sr-x 1 root shadow +\d+ .+chage/m, /^-rwxr-sr-x 1 root crontab +\d+ .+\/usr\/bin\/crontab$/m]),
@@ -176,8 +177,8 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
   linux('ch23-proprietaire', 'SRV-TILLEULS', "dpkg -S /usr/bin/passwd\ndpkg -S /usr/local/bin/sauvegarde.sh", [/^passwd: \/usr\/bin\/passwd\ndpkg-query: no path found matching pattern \/usr\/local\/bin\/sauvegarde\.sh$/m]),
   linux('ch23-verifier', 'SRV-TILLEULS', "echo '# une porte derobee' >> /usr/bin/id\ndpkg -V", [/^\?\?5\?{6} {3}\/usr\/bin\/id$/m, /^\?\?5\?{6} c \/etc\/\S+$/m]),
   linux('ch23-remettre', 'SRV-TILLEULS', "apt install --reinstall coreutils\ndpkg -V coreutils\necho \"code de retour : $?\"", [/1 reinstalled/, /^code de retour : 0$/m], { forbids: [/^\?\?5/m] }),
-  linux('ch23-immuable', 'SRV-TILLEULS', "chattr +i /etc/passwd\nlsattr /etc/passwd\nuseradd intrus\necho 'intrus:x:0:0::/root:/bin/bash' >> /etc/passwd\nrm -f /etc/passwd\nchattr -i /etc/passwd\nlsattr /etc/passwd", [/^----i---------e------- \/etc\/passwd\nuseradd: cannot open \/etc\/passwd\nbash: \/etc\/passwd: Operation not permitted\nrm: cannot remove '\/etc\/passwd': Operation not permitted\n--------------e------- \/etc\/passwd$/m]),
-  linux('ch23-ajout', 'SRV-TILLEULS', "touch /srv/dossiers/acces.log\nchattr +a /srv/dossiers/acces.log\necho \"$(date +%F) camille a ouvert le dossier 42\" >> /srv/dossiers/acces.log\necho efface > /srv/dossiers/acces.log\nrm -f /srv/dossiers/acces.log\ncat /srv/dossiers/acces.log\nlsattr /srv/dossiers/acces.log", [/^bash: \/srv\/dossiers\/acces\.log: Operation not permitted\nrm: cannot remove '\/srv\/dossiers\/acces\.log': Operation not permitted\n\d{4}-\d\d-\d\d camille a ouvert le dossier 42\n-----a--------e------- \/srv\/dossiers\/acces\.log$/m]),
+  linux('ch23-immuable', 'SRV-TILLEULS', "chattr +i /etc/passwd\nlsattr /etc/passwd\nuseradd intrus\necho 'intrus:x:0:0::/root:/bin/bash' >> /etc/passwd\nrm -f /etc/passwd\nchattr -i /etc/passwd\nlsattr /etc/passwd", [/^----i---------e------- \/etc\/passwd\nuseradd: cannot open \/etc\/passwd\n-bash: \/etc\/passwd: Operation not permitted\nrm: cannot remove '\/etc\/passwd': Operation not permitted\n--------------e------- \/etc\/passwd$/m]),
+  linux('ch23-ajout', 'SRV-TILLEULS', "touch /srv/dossiers/acces.log\nchattr +a /srv/dossiers/acces.log\necho \"$(date +%F) camille a ouvert le dossier 42\" >> /srv/dossiers/acces.log\necho efface > /srv/dossiers/acces.log\nrm -f /srv/dossiers/acces.log\ncat /srv/dossiers/acces.log\nlsattr /srv/dossiers/acces.log", [/^-bash: \/srv\/dossiers\/acces\.log: Operation not permitted\nrm: cannot remove '\/srv\/dossiers\/acces\.log': Operation not permitted\n\d{4}-\d\d-\d\d camille a ouvert le dossier 42\n-----a--------e------- \/srv\/dossiers\/acces\.log$/m]),
   linux('ch23-bilan', 'SRV-TILLEULS', "findmnt -n -o OPTIONS /tmp\nfind / -xdev -type f -perm -0002 2>/dev/null | wc -l\nlsattr /srv/dossiers/acces.log\ngrep tmpfs /etc/fstab", [
     /^rw,nosuid,nodev,noexec,relatime,size=524288k,inode64\n0\n-----a--------e------- \/srv\/dossiers\/acces\.log\ntmpfs \/tmp tmpfs defaults,noexec,nosuid,nodev,size=512M 0 0$/m,
   ]),

@@ -1,0 +1,117 @@
+
+
+Directory created.
+
+
+Table created.
+
+
+
+Table altered.
+
+
+        ID LENGTH(NOM)
+---------- -----------
+DUMP(NOM,16)
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+         3           3
+Typ=1 Len=5: c3,a9,74,c3,a9
+
+
+$
+$
+ LOG file opened at 12/26/26 T$
+$
+Total Number of Files=1$
+$
+Data File: l1.csv$
+$
+Log File: c.log$
+$
+$
+$
+ LOG file opened at 12/26/26 T$
+$
+Bad File: ZX_41707.bad$
+$
+Field Definitions for table ZX$
+  Record format DELIMITED BY NEWLINE$
+  Data in file has same endianness as the platform$
+  Rows with all null fields are accepted$
+$
+  Fields in Data Source: $
+$
+    ID                              CHAR (255)$
+      Terminated by ","$
+      Trim whitespace same as SQL Loader$
+    NOM                             CHAR (255)$
+      Terminated by ","$
+      Trim whitespace same as SQL Loader$
+
+
+Table altered.
+
+select id, length(nom), dump(nom, 16) from zx
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-03006: error initializing handle for character set zorg
+
+
+
+Table altered.
+
+
+        ID
+----------
+DUMP(NOM,16)
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+         3
+Typ=1 Len=5: c3,a9,74,c3,a9
+
+
+
+Table created.
+
+select * from zh
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+KUP-04080: directory object ORACLE_BIGDATA_CONFIG not found
+
+
+
+Table created.
+
+
+        ID
+----------
+         1
+         2
+
+
+Table created.
+
+select * from zf
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+KUP-04080: directory object ORACLE_BIGDATA_CONFIG not found
+
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+Directory dropped.
+

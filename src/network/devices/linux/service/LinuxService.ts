@@ -9,6 +9,7 @@
  * root + event publisher).
  */
 
+import type { PathUnitState } from '../systemd/PathUnits';
 import type { ConfigDiagnostic } from '../systemd/ConfigFiles';
 import type { UnitConditions } from '../systemd/conditions/UnitCondition';
 import { OSService } from '../../os/OSService';
@@ -24,6 +25,8 @@ const ACTIVE_SUBSTATE_OF_NON_SERVICE: Record<Exclude<ReturnType<typeof unitSuffi
   target: 'active',
   socket: 'listening',
   timer: 'waiting',
+  path: 'waiting',
+  scope: 'running',
 };
 
 const AUTO_RESTART: ReadonlySet<RestartPolicy> = new Set<RestartPolicy>([
@@ -68,6 +71,8 @@ export class LinuxService extends OSService implements ServiceUnit {
   logRateLimitBurst?: number;
   listenStream?: number;
   timerState?: 'running' | 'waiting' | 'elapsed';
+  pathState?: PathUnitState;
+  startRateLimited?: boolean;
   activates?: string;
   lastExit?: { code?: number; signal?: string; pid?: number };
   failedReason?: string;
@@ -81,8 +86,10 @@ export class LinuxService extends OSService implements ServiceUnit {
   portOverride?: { port: number; source: 'cli' | 'env' | 'config-reload'; cliArg?: string };
   timestamps: UnitTimestamps;
   documentation: string[];
+  sourcePath?: string;
   mainStartUsec?: number;
   mainExitUsec?: number;
+  consumedCpuMs?: number;
   readonly fragments: readonly UnitFileFragment[];
   readonly slice?: string;
   readonly loadSettings?: () => ServiceSettings;
@@ -123,6 +130,7 @@ export class LinuxService extends OSService implements ServiceUnit {
     this.runState = init.runState;
     this.ownsAccount = init.ownsAccount;
     this.documentation = [...(init.documentation ?? [])];
+    this.sourcePath = init.sourcePath;
     this.install = init.install ?? {};
     this.dynamicUser = init.dynamicUser ?? false;
     this.remainAfterExit = init.remainAfterExit ?? false;
@@ -166,6 +174,7 @@ export class LinuxService extends OSService implements ServiceUnit {
     if (this.runState !== undefined && this.state !== 'inactive') return this.runState;
     if (this.state !== 'active' || suffix === 'service') return super.subState();
     if (suffix === 'socket' && triggeredUnitRuns.get(this)?.() === true) return 'running';
+    if (suffix === 'path' && this.pathState !== undefined) return this.pathState;
     return suffix === 'timer' && this.timerState !== undefined ? this.timerState : ACTIVE_SUBSTATE_OF_NON_SERVICE[suffix];
   }
 

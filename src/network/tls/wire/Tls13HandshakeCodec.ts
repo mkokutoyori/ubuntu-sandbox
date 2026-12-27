@@ -1,10 +1,10 @@
-import { bytesToHex, bytesToUtf8, concatBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
+import { bytesToHex, bytesToUtf8, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
 import { encodeName, decodeName } from '@/network/pki/der/DistinguishedName';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { OcspResponseMessage } from '@/network/pki/OcspWire';
 import { encodeOcspResponse, decodeOcspResponse } from '@/network/pki/der/OcspDer';
-import { encodeCertificate, decodeCertificate } from '@/network/pki/der/X509Der';
-import { der, children, parseDer, integerMagnitude, unsignedIntegerBytes } from '@/network/pki/der/Asn1';
+import { decodeCertificate, encodeCertificate, signatureFromDer, signatureToDer } from '@/network/pki/der/X509Der';
+import { der, parseDer } from '@/network/pki/der/Asn1';
 import { HELLO_RETRY_REQUEST_RANDOM } from '../types';
 import type {
   ClientHello, ServerHello, HelloRetryRequest, EncryptedExtensionsMessage, CertificateRequest,
@@ -21,6 +21,7 @@ import {
 const LEGACY_VERSION_TLS12 = 0x0303;
 const PSK_BINDER_LENGTH = 32;
 const EMPTY_RENEGOTIATION_INFO_SCSV = 0x00ff;
+const FALLBACK_SCSV = 0x5600;
 const EARLY_DATA_TICKET_LIMIT = 0x4000;
 
 function extension(writer: TlsWriter, type: number, fill: (body: TlsWriter) => void): void {
@@ -59,6 +60,19 @@ function protocolName(bytes: Uint8Array): string {
   return bytesToUtf8(bytes);
 }
 
+function writeCertificateAuthorities(inner: TlsWriter, authorities: readonly string[]): void {
+  extension(inner, EXTENSION.certificateAuthorities, (e) => e.vector(2, (list) => {
+    for (const name of authorities) list.vector(2, (entry) => entry.bytes(encodeName(name)));
+  }));
+}
+
+function readCertificateAuthorities(body: TlsReader): string[] {
+  const list = body.vector(2);
+  const names: string[] = [];
+  while (!list.done) names.push(decodeName(parseDer(list.vector(2).rest())));
+  return names;
+}
+
 function eachExtension(reader: TlsReader, visit: (type: number, body: TlsReader) => void): void {
   while (!reader.done) {
     const type = reader.u16();
@@ -72,7 +86,9 @@ export function encodeClientHello(hello: ClientHello): Uint8Array {
     body.u16(versionCode(hello.legacyVersion)).hex(hello.random);
     body.vector(1, (inner) => inner.hex(legacy?.sessionId ?? ''));
     const suites: number[] = hello.cipherSuites.map(cipherSuiteCode);
-    for (const code of hello.legacyCipherSuites ?? []) if (!(code === 0x0a0a && suites.includes(0x0a0a))) suites.push(code);
+    for (const code of hello.legacyCipherSuites ?? []) if (!(code === 0x0a0a && suites.includes(0x0a0a)) && code !== FALLBACK_SCSV) suites.push(code);
+    if (legacy?.signalsRenegotiationBySuite === true) suites.push(EMPTY_RENEGOTIATION_INFO_SCSV);
+    if (hello.legacyCipherSuites?.includes(FALLBACK_SCSV)) suites.push(FALLBACK_SCSV);
     body.vector(2, (inner) => { for (const code of suites) inner.u16(code); });
     body.vector(1, (inner) => inner.u8(0));
     body.vector(2, (inner) => {
@@ -85,13 +101,14 @@ export function encodeClientHello(hello: ClientHello): Uint8Array {
       }
       if (ext.statusRequest) extension(inner, EXTENSION.statusRequest, (e) => e.u8(1).vector(2, () => undefined).vector(2, () => undefined));
       extension(inner, EXTENSION.supportedGroups, (e) => e.vector(2, (list) => { for (const name of ext.supportedGroups) list.u16(groupCode(name)); }));
-      if (legacy !== undefined) extension(inner, EXTENSION.ecPointFormats, (e) => e.vector(1, (list) => list.u8(0)));
+      if (legacy !== undefined) extension(inner, EXTENSION.ecPointFormats, (e) => e.vector(1, (list) => { for (const format of legacy.offersCompressedPoints === true ? [0, 1, 2] : [0]) list.u8(format); }));
       extension(inner, EXTENSION.signatureAlgorithms, (e) => e.vector(2, (list) => { for (const name of ext.signatureAlgorithms) list.u16(signatureSchemeCode(name)); }));
       if (ext.alpn !== undefined) {
         extension(inner, EXTENSION.alpn, (e) => e.vector(2, (list) => { for (const name of ext.alpn!) list.vector(1, (entry) => entry.bytes(protocolBytes(name))); }));
       }
+      if (legacy?.encryptThenMac) extension(inner, EXTENSION.encryptThenMac, () => undefined);
       if (legacy?.extendedMasterSecret) extension(inner, EXTENSION.extendedMasterSecret, () => undefined);
-      if (legacy?.renegotiationInfo !== null && legacy?.renegotiationInfo !== undefined) {
+      if (legacy?.renegotiationInfo !== null && legacy?.renegotiationInfo !== undefined && legacy.signalsRenegotiationBySuite !== true) {
         extension(inner, EXTENSION.renegotiationInfo, (e) => e.vector(1, (data) => data.hex(legacy.renegotiationInfo!)));
       }
       if (legacy?.sessionTicket !== null && legacy?.sessionTicket !== undefined) {
@@ -107,6 +124,8 @@ export function encodeClientHello(hello: ClientHello): Uint8Array {
         extension(inner, EXTENSION.keyShare, (e) => e.vector(2, (list) => { if (ext.keyShare !== '') writeKeyShareEntry(list, ext.keyShare); }));
       }
       if (ext.earlyData) extension(inner, EXTENSION.earlyData, () => undefined);
+      if (ext.certificateAuthorities !== undefined) writeCertificateAuthorities(inner, ext.certificateAuthorities);
+      for (const type of ext.additional ?? []) extension(inner, type, () => undefined);
       const offers = ext.pskOffers ?? (ext.preSharedKey !== undefined
         ? [{ identity: ext.preSharedKey, obfuscatedAge: 0, binder: '00'.repeat(PSK_BINDER_LENGTH) }] : []);
       if (offers.length > 0) {
@@ -132,10 +151,10 @@ export function decodeClientHello(reader: TlsReader): ClientHello {
     if (!isTls13CipherSuiteCode(code)) legacyCipherSuites.push(code);
   }
   reader.vector(1);
-  let supportedVersions: string[] = [];
+  const supportedVersions: string[] = [];
   let keyShare = '';
-  let supportedGroups: string[] = [];
-  let signatureAlgorithms: string[] = [];
+  const supportedGroups: string[] = [];
+  const signatureAlgorithms: string[] = [];
   let serverName: string | undefined;
   let statusRequest: boolean | undefined;
   let maxFragmentLength: number | undefined;
@@ -144,10 +163,12 @@ export function decodeClientHello(reader: TlsReader): ClientHello {
   let preSharedKey: string | undefined;
   let pskOffers: PskOffer[] | undefined;
   let earlyData: boolean | undefined;
+  let certificateAuthorities: string[] | undefined;
   let extendedMasterSecret = false;
   let renegotiationInfo: string | null = null;
   let sessionTicket: string | null = null;
   let pointFormats = false;
+  let encryptThenMac = false;
   if (!reader.done) {
     eachExtension(reader.vector(2), (type, body) => {
       switch (type) {
@@ -180,6 +201,7 @@ export function decodeClientHello(reader: TlsReader): ClientHello {
         }
         case EXTENSION.extendedMasterSecret: extendedMasterSecret = true; break;
         case EXTENSION.ecPointFormats: pointFormats = true; break;
+        case EXTENSION.encryptThenMac: encryptThenMac = true; break;
         case EXTENSION.renegotiationInfo: renegotiationInfo = bytesToHex(body.vector(1).rest()); break;
         case EXTENSION.sessionTicket: sessionTicket = bytesToHex(body.rest()); break;
         case EXTENSION.supportedVersions: {
@@ -199,6 +221,7 @@ export function decodeClientHello(reader: TlsReader): ClientHello {
           break;
         }
         case EXTENSION.earlyData: earlyData = true; break;
+        case EXTENSION.certificateAuthorities: certificateAuthorities = readCertificateAuthorities(body); break;
         case EXTENSION.preSharedKey: {
           const identities = body.vector(2);
           const parsed: { identity: string; obfuscatedAge: number }[] = [];
@@ -216,8 +239,8 @@ export function decodeClientHello(reader: TlsReader): ClientHello {
   }
   if (renegotiationInfo === null && legacyCipherSuites.includes(EMPTY_RENEGOTIATION_INFO_SCSV)) renegotiationInfo = '';
   const legacyExtensions: LegacyClientExtensions | undefined =
-    sessionId.length > 0 || extendedMasterSecret || renegotiationInfo !== null || sessionTicket !== null
-      ? { sessionId: bytesToHex(sessionId), extendedMasterSecret, renegotiationInfo, sessionTicket, ...(pointFormats ? { pointFormats } : {}) }
+    sessionId.length > 0 || extendedMasterSecret || encryptThenMac || renegotiationInfo !== null || sessionTicket !== null
+      ? { sessionId: bytesToHex(sessionId), extendedMasterSecret, renegotiationInfo, sessionTicket, ...(pointFormats ? { pointFormats } : {}), ...(encryptThenMac ? { encryptThenMac } : {}) }
       : undefined;
   const hello: ClientHello = {
     kind: 'client_hello', legacyVersion, random, cipherSuites: cipherSuites as ClientHello['cipherSuites'],
@@ -233,6 +256,7 @@ export function decodeClientHello(reader: TlsReader): ClientHello {
       ...(preSharedKey !== undefined ? { preSharedKey } : {}),
       ...(pskOffers !== undefined ? { pskOffers } : {}),
       ...(earlyData !== undefined ? { earlyData } : {}),
+      ...(certificateAuthorities !== undefined ? { certificateAuthorities } : {}),
     },
   };
   return hello;
@@ -329,9 +353,7 @@ export function encodeCertificateRequest(message: CertificateRequest): Uint8Arra
         for (const name of message.signatureAlgorithms) list.u16(signatureSchemeCode(name));
       }));
       if (message.certificateAuthorities !== undefined && message.certificateAuthorities.length > 0) {
-        extension(inner, EXTENSION.certificateAuthorities, (e) => e.vector(2, (list) => {
-          for (const name of message.certificateAuthorities!) list.vector(2, (entry) => entry.bytes(encodeName(name)));
-        }));
+        writeCertificateAuthorities(inner, message.certificateAuthorities);
       }
     });
   });
@@ -343,8 +365,7 @@ export function decodeCertificateRequest(reader: TlsReader): CertificateRequest 
   const certificateAuthorities: string[] = [];
   eachExtension(reader.vector(2), (type, body) => {
     if (type === EXTENSION.certificateAuthorities) {
-      const names = body.vector(2);
-      while (!names.done) certificateAuthorities.push(decodeName(parseDer(names.vector(2).rest())));
+      certificateAuthorities.push(...readCertificateAuthorities(body));
       return;
     }
     if (type !== EXTENSION.signatureAlgorithms) return;
@@ -389,22 +410,13 @@ export function decodeCertificateMessage(reader: TlsReader): CertificateMessage 
   return { kind: 'certificate', certificateList, ...(ocspStaple !== undefined ? { ocspStaple } : {}) };
 }
 
-function ecdsaSignatureToDer(signature: string): Uint8Array {
-  const raw = hexToBytes(signature.slice('ecdsa:'.length));
-  return der.sequence(unsignedIntegerBytes(raw.slice(0, 32)), unsignedIntegerBytes(raw.slice(32)));
-}
-
-function ecdsaSignatureFromDer(bytes: Uint8Array): string {
-  const [r, s] = children(parseDer(bytes));
-  const pad = (value: Uint8Array): Uint8Array => concatBytes([new Uint8Array(32 - value.length), value]);
-  return `ecdsa:${bytesToHex(pad(integerMagnitude(r)))}${bytesToHex(pad(integerMagnitude(s)))}`;
-}
+const ECDSA_ENCODING = 'ecdsa-with-SHA256';
 
 export function encodeCertificateVerify(message: CertificateVerify): Uint8Array {
   const scheme = message.signatureAlgorithm ?? 'rsa_pss_rsae_sha256';
   return handshake(HANDSHAKE_TYPE.certificateVerify, (body) => {
     body.u16(signatureSchemeCode(scheme));
-    body.vector(2, (inner) => inner.bytes(message.signature.startsWith('ecdsa:') ? ecdsaSignatureToDer(message.signature) : hexToBytes(message.signature)));
+    body.vector(2, (inner) => inner.bytes(message.signature.startsWith('ecdsa:') ? signatureToDer(ECDSA_ENCODING, message.signature) : hexToBytes(message.signature)));
   });
 }
 
@@ -413,7 +425,7 @@ export function decodeCertificateVerify(reader: TlsReader): CertificateVerify {
   const signature = reader.vector(2).rest();
   return {
     kind: 'certificate_verify', signatureAlgorithm,
-    signature: signatureAlgorithm.startsWith('ecdsa_') ? ecdsaSignatureFromDer(signature) : bytesToHex(signature),
+    signature: signatureAlgorithm.startsWith('ecdsa_') ? signatureFromDer(ECDSA_ENCODING, signature) : bytesToHex(signature),
   };
 }
 

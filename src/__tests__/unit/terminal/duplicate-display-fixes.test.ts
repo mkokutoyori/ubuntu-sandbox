@@ -8,6 +8,8 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
+import { LinuxServer } from '@/network/devices/LinuxServer';
+import { Cable } from '@/network/hardware/Cable';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
@@ -79,18 +81,16 @@ describe('terminal_gap.md §9 — double-display fixes', () => {
   });
 
   describe('§9.2 — "Welcome to Ubuntu" appears at most once on SSH login', () => {
-    it('composeLoginBanner prefers /etc/motd over a synthesised line', async () => {
-      // We exercise composeLoginBanner indirectly by checking that a
-      // freshly provisioned LinuxPC has exactly one Welcome line in its
-      // /etc/motd, and that no second one is appended at login time
-      // (composeLoginBanner now uses motd-as-authoritative).
+    it('prints the welcome of the server once, and never keeps it in /etc/motd', async () => {
+      const server = new LinuxServer('linux-server', 'SRV', 0, 0);
       const pc = new LinuxPC('pc3', 0, 0);
-      pc.setEventBus(bus);
-      const motd = (pc as unknown as {
-        executor: { vfs: { readFile: (p: string) => string | null } };
-      }).executor.vfs.readFile('/etc/motd') ?? '';
-      const occurrences = (motd.match(/Welcome to Ubuntu/g) ?? []).length;
-      expect(occurrences).toBe(1);
+      new Cable('motd').connect(server.getPort('eth0')!, pc.getPort('eth0')!);
+      await server.executeCommand('ip addr add 10.0.0.2/24 dev eth0');
+      await pc.executeCommand('sudo ip addr add 10.0.0.10/24 dev eth0');
+      await server.executeCommand('useradd -m -s /bin/bash lea; echo lea:pw | chpasswd');
+      const shown = await pc.executeCommand('sshpass -p pw ssh -o StrictHostKeyChecking=accept-new lea@10.0.0.2 < /dev/null');
+      expect(shown.match(/Welcome to Ubuntu/g)).toHaveLength(1);
+      expect(await server.executeCommand('cat /etc/motd')).toContain('No such file or directory');
     });
   });
 

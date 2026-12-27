@@ -1,0 +1,38 @@
+set lines 160 serveroutput on
+create table zc (a number);
+alter table zc add constraint zcc select primary key;
+alter table zc add constraint zcc foo;
+alter table zc add constraint zcc check;
+alter table zc add constraint primary key (a);
+drop table zc purge;
+create table zc (a number);
+alter table zc add constraint zcc;
+alter table zc add constraint zcc unique;
+alter table zc add constraint zcc number;
+alter table zc add constraint zcc (a);
+alter table zc add constraint zcc not null;
+alter table zc add constraint zcc primary (a);
+alter table zc add constraint zcc foreign (a);
+create table zd (a number, constraint zcc foo);
+create table zd (a number, constraint zcc);
+create table zd (a number, constraint zcc select);
+create table zd (a number constraint zcc foo);
+create table zd (a number constraint zcc);
+drop table zc purge;
+create table zd (a number, constraint zcc unique);
+create table zd (a number, constraint zcc number);
+create table zd (a number, constraint zcc foo number);
+create table zd (a number, constraint zcc primary (a));
+create table zd (a number constraint zcc not null constraint foo);
+create table zd (a number constraint zcc select);
+create table zc (a number);
+alter table zc add (constraint zcc foo);
+alter table zc add b number constraint zcc foo;
+alter table zc add constraint zcc foo number;
+alter table zc add constraint "zcc" foo;
+alter table zc add (b number, constraint zcc);
+alter table zc modify a constraint zcc foo;
+alter table zc modify a constraint zcc;
+desc zc
+drop table zc purge;
+drop table zd purge;

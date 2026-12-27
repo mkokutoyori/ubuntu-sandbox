@@ -231,6 +231,17 @@ describe('Remove-NetRoute — chaque parametre est un filtre, et elle DEMANDE co
     expect(vue).not.toContain('10.1.1.253');
   });
 
+  it('route delete names one gateway or empties the whole destination', async () => {
+    const sh = await lab();
+    await run(sh, 'route delete 192.168.5.0 mask 255.255.255.0 10.1.1.253');
+    const kept = await table(sh, '-DestinationPrefix 192.168.5.0/24');
+    expect(kept).toContain('10.1.1.254');
+    expect(kept).not.toContain('10.1.1.253');
+    await run(sh, 'New-NetRoute -DestinationPrefix 192.168.5.0/24 -InterfaceAlias "Ethernet 0" -NextHop 10.1.1.253');
+    await run(sh, 'route delete 192.168.5.0');
+    expect(await run(sh, 'route print')).not.toContain('192.168.5.0');
+  });
+
   it('-WhatIf ne retire rien', async () => {
     const sh = await lab();
     expect(await run(sh, 'Remove-NetRoute -DestinationPrefix 192.168.5.0/24 -WhatIf')).toContain('What if:');

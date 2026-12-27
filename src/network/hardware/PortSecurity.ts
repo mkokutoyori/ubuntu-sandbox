@@ -62,6 +62,7 @@ export class PortSecurity {
   private agingStatic = false;
 
   private entries: SecureMacEntry[] = [];
+  private lastSource: { mac: MACAddress; vlan: number } | null = null;
 
   constructor(
     private readonly portName: string,
@@ -116,6 +117,8 @@ export class PortSecurity {
   setAgingType(t: AgingType): void { this.agingType = t; }
   getAgingStatic(): boolean { return this.agingStatic; }
   setAgingStatic(v: boolean): void { this.agingStatic = v; }
+
+  getLastSource(): { mac: MACAddress; vlan: number } | null { return this.lastSource; }
 
   // ─── Entry management ─────────────────────────────────────────────
 
@@ -175,6 +178,8 @@ export class PortSecurity {
     if (!this.enabled) {
       return { allowed: true, shouldShutdown: false, violation: false };
     }
+
+    this.lastSource = { mac: srcMAC, vlan };
 
     // Known entry — refresh lastSeen for inactivity aging.
     const existing = this.entries.find(e => e.mac.equals(srcMAC));

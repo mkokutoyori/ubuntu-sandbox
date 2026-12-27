@@ -32,6 +32,7 @@ import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getDefaultScheduler, type TimerHandle } from '@/events/Scheduler';
 import type { OracleInstance } from '@/database/oracle/OracleInstance';
 import { alertXmlMessage, databaseAlertXmlPath, type AlertLogEntry } from '@/database/oracle/alert/AlertLog';
+import { ddlLogLines, ddlLogPath, ddlXmlMessage, ddlXmlPath } from '@/database/oracle/alert/DdlLog';
 import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, oracleError } from '@/database/oracle/OracleConfig';
 import { hostNowMs, hostOffsetLabel, hostWallDate } from '@/database/oracle/time/OracleHostClock';
 import { osAuditFileName } from '@/database/oracle/security/audit/OsAuditFile';
@@ -54,6 +55,12 @@ export interface OracleFilesystemSyncCtx {
   resolveDatabase(deviceId: string): OracleDatabase | null;
 }
 
+interface PlacedFileOptions {
+  readonly declaredSizeBytes?: number;
+  readonly keepsOverwrittenRanges?: boolean;
+  readonly placedByRoot?: boolean;
+}
+
 /**
  * Equipment shape we touch — keeps the adapter independent of any
  * concrete subclass (LinuxServer, etc.).
@@ -61,7 +68,7 @@ export interface OracleFilesystemSyncCtx {
 interface FsEquipment {
   writeFileFromEditor(path: string, content: string): void;
   installSystemFile?: (
-    path: string, content: string, uid?: number, gid?: number, mode?: number, options?: { declaredSizeBytes?: number; keepsOverwrittenRanges?: boolean },
+    path: string, content: string, uid?: number, gid?: number, mode?: number, options?: PlacedFileOptions,
   ) => boolean;
   overwrittenFileRanges?: (path: string) => readonly ByteRange[];
   setOverwrittenFileRanges?: (path: string, ranges: readonly ByteRange[]) => void;
@@ -69,6 +76,7 @@ interface FsEquipment {
   deleteFileFromEditor?: (path: string) => boolean;
   createFileAsOracle?: (path: string, content: string, options: { declaredSizeBytes?: number; mode?: number; exclusive?: boolean }) => 'written' | 'refused' | Errno;
   makeDirectoryAsOracle?: (path: string) => boolean;
+  directoryIsSearchableAsOracle?: (path: string) => boolean;
 }
 
 export function databaseFilesOf(db: OracleDatabase): string[] {
@@ -105,6 +113,7 @@ function appendAsOracle(dev: FsEquipment, path: string, content: string): boolea
 
 const HEALTH_CHECK_INTERVAL_MS = 60000;
 const AUDIT_FILE_MODE = 0o640;
+const ASM_DEVICE_MODE = 0o660;
 
 function changeTrackingFileContent(sizeBytes: number): string {
   return `[ORACLE CHANGE TRACKING FILE - ${sizeBytes} bytes]`;
@@ -112,16 +121,14 @@ function changeTrackingFileContent(sizeBytes: number): string {
 
 
 function writeAsOracle(
-  dev: FsEquipment, path: string, content: string, mode?: number, options: { declaredSizeBytes?: number; keepsOverwrittenRanges?: boolean } = {},
+  dev: FsEquipment, path: string, content: string, mode?: number, options: PlacedFileOptions = {},
 ): boolean {
   const placed = { declaredSizeBytes: declaredBytesOfImage(content), ...options };
   if (!dev.installSystemFile) {
     dev.writeFileFromEditor(path, content);
     return true;
   }
-  return path.startsWith('/u01')
-    ? dev.installSystemFile(path, content, ORACLE_OS_UID, ORACLE_OS_GID, mode, placed)
-    : dev.installSystemFile(path, content, 0, 0, mode, placed);
+  return dev.installSystemFile(path, content, ORACLE_OS_UID, ORACLE_OS_GID, mode, placed);
 }
 
 const BROKER_CONFIGURATION_FILE_BYTES = 8192;
@@ -170,6 +177,17 @@ export class OracleFilesystemSync {
           return;
         }
         this.mirrorAlertLog(dev, deviceId, sid, instance, line);
+      }),
+
+      this.bus.subscribe('oracle.instance.ddl-logged', (e) => {
+        const { deviceId, sid, entry } = e.payload;
+        const dev = this.dev(deviceId);
+        const instance = this.ctx.resolveDatabase(deviceId)?.instance;
+        if (!dev || !instance) return;
+        const host = { name: instance.hostName(), address: instance.hostAddress() };
+        for (const [path, added] of [[ddlLogPath(sid), ddlLogLines(entry)], [ddlXmlPath(), ddlXmlMessage(entry, host, !this.fileExists(dev, ddlXmlPath()))]]) {
+          if (!appendAsOracle(dev, path, added)) writeAsOracle(dev, path, added);
+        }
       }),
 
       this.bus.subscribe('oracle.listener.connection-logged', (e) => {
@@ -246,6 +264,11 @@ export class OracleFilesystemSync {
         this.markDatafileMaterialized(e.payload.deviceId, e.payload.path);
         const df = { path: e.payload.path, size: e.payload.size };
         writeAsOracle(dev, e.payload.path, ts ? datafileContent(ts, df) : `[ORACLE ${e.payload.type === 'TEMPORARY' ? 'TEMPFILE' : 'DATAFILE'} - ${e.payload.tablespace} tablespace - ${e.payload.size}]`, ORACLE_CREATED_FILE_MODE);
+        this.refreshControlFiles(e.payload.deviceId);
+      }),
+
+      this.bus.subscribe('oracle.storage.datafile-dropped', (e) => {
+        this.dev(e.payload.deviceId)?.deleteFileFromEditor?.(e.payload.path);
         this.refreshControlFiles(e.payload.deviceId);
       }),
 
@@ -326,6 +349,8 @@ export class OracleFilesystemSync {
         writeAsOracle(dev,
           e.payload.path,
           `[ASM DISK ${e.payload.diskName} - diskgroup ${e.payload.diskgroup} - ${e.payload.sizeMb}M]`,
+          ASM_DEVICE_MODE,
+          { placedByRoot: true },
         );
       }),
 
@@ -394,10 +419,9 @@ export class OracleFilesystemSync {
       }),
 
       this.bus.subscribe('oracle.storage.tablespace-dropped', (e) => {
-        if (!e.payload.removeDatafiles) return;
         const dev = this.dev(e.payload.deviceId);
         if (!dev?.deleteFileFromEditor) return;
-        for (const path of e.payload.datafiles) {
+        for (const path of e.payload.removeDatafiles ? e.payload.datafiles : e.payload.managedFiles ?? []) {
           dev.deleteFileFromEditor(path);
         }
       }),
@@ -416,15 +440,23 @@ export class OracleFilesystemSync {
         this.refreshControlFiles(e.payload.deviceId);
       }),
 
+      this.bus.subscribe('oracle.storage.datafile-copy-requested', (e) => {
+        const { deviceId, fromPath, toPath, sizeBytes, reuse, managed, refuse } = e.payload;
+        const dev = this.dev(deviceId);
+        if (!dev?.createFileAsOracle) return;
+        const body = this.readAsOracle(dev, fromPath);
+        if (body === null) { refuse('EACCES', true); return; }
+        if (managed) dev.makeDirectoryAsOracle?.(toPath.slice(0, toPath.lastIndexOf('/')));
+        const outcome = dev.createFileAsOracle(toPath, body, { declaredSizeBytes: datafileBytesOnDisk(String(sizeBytes)), mode: ORACLE_CREATED_FILE_MODE, exclusive: !reuse });
+        if (outcome === 'written') dev.setOverwrittenFileRanges?.(toPath, dev.overwrittenFileRanges?.(fromPath) ?? []);
+        else refuse(outcome === 'refused' ? 'EACCES' : outcome, dev.directoryIsSearchableAsOracle?.(toPath) ?? true);
+      }),
+
       this.bus.subscribe('oracle.storage.datafile-renamed', (e) => {
         const dev = this.dev(e.payload.deviceId);
         if (!dev) return;
         const { deviceId, oldPath, newPath, onDisk } = e.payload;
         this.markDatafileMaterialized(deviceId, newPath);
-        const body = onDisk === 'CONTROL_FILE_ONLY' ? null : this.readAsOracle(dev, oldPath);
-        if (body !== null && writeAsOracle(dev, newPath, body, ORACLE_CREATED_FILE_MODE)) {
-          dev.setOverwrittenFileRanges?.(newPath, dev.overwrittenFileRanges?.(oldPath) ?? []);
-        }
         if (onDisk === 'MOVE') dev.deleteFileFromEditor?.(oldPath);
         this.refreshControlFiles(deviceId);
       }),

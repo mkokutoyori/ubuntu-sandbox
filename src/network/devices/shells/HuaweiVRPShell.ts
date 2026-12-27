@@ -83,7 +83,7 @@ import {
 } from './huawei/HuaweiDhcpCommands';
 import {
   registerOSPFSystemCommands, buildOSPFViewCommands, buildOSPFAreaViewCommands,
-  buildOSPFv3ViewCommands, registerOSPFInterfaceCommands,
+  buildOSPFv3ViewCommands, buildOSPFv3AreaCommands, registerOSPFInterfaceCommands,
   registerOSPFDisplayCommands,
 } from './huawei/HuaweiOspfCommands';
 import {
@@ -2483,9 +2483,10 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
     const getState = () => this as HuaweiDisplayState;
     registerDisplayCommands(this.ospfv3Trie, getRouter, getState);
     registerOSPFDisplayCommands(this.ospfv3Trie, getRouter);
-    buildOSPFv3ViewCommands(this.ospfv3Trie, this);
+    buildOSPFv3ViewCommands(this.ospfv3Trie, this, (area) => { this.ospfArea = area; });
     registerDisplayCommands(this.ospfv3AreaTrie, getRouter, getState);
     registerOSPFDisplayCommands(this.ospfv3AreaTrie, getRouter);
+    buildOSPFv3AreaCommands(this.ospfv3AreaTrie, this, () => this.ospfArea);
   }
 
   // ─── IPSec Sub-Views ─────────────────────────────────────────
@@ -2940,8 +2941,16 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
         else if (a === 'group' && args[i + 1]) { peer.groupName = args[i + 1]; i++; }
         else if (a === 'connect-interface' && args[i + 1]) {
           peer.connectInterface = args[i + 1];
+          bn.updateSource = resolveHuaweiInterfaceName(this.r(), args[i + 1]) ?? undefined;
+          bgpEng().neighborTransportChanged(args[0]);
           gardeLigneNonRendue(peer, args[0], [a, args[i + 1]]);
           i++;
+        }
+        else if (a === 'ebgp-max-hop') {
+          bn.mayBeOffLink = true;
+          bgpEng().neighborTransportChanged(args[0]);
+          gardeLigneNonRendue(peer, args[0], args.slice(i));
+          i = args.length;
         }
         else if (a === 'password' && args[i + 1]) {
           peer.passwordHash = args[i + 1];

@@ -49,27 +49,29 @@ export class ServerLiveness {
     record.deadUntilMs = null;
   }
 
-  recordValidReply(server: string, nowMs: number): void {
+  recordValidReply(server: string, nowMs: number): boolean {
     const record = this.recordOf(server);
+    const comesBack = record.deadUntilMs !== null;
     record.consecutiveTransmissions = 0;
     record.lastValidReplyAtMs = nowMs;
     this.leaveDead(record, nowMs);
+    return comesBack;
   }
 
   recordTimeout(
     server: string, transmissions: number, nowMs: number, criteria: DeadCriteria, deadtimeMinutes: number,
-  ): void {
+  ): boolean {
     const record = this.recordOf(server);
     record.consecutiveTransmissions += transmissions;
-    if (deadtimeMinutes <= 0) return;
+    if (deadtimeMinutes <= 0) return false;
     const silentLongEnough = record.lastValidReplyAtMs === null
       || nowMs - record.lastValidReplyAtMs >= criteria.timeSec * 1000;
-    if (silentLongEnough && record.consecutiveTransmissions >= criteria.tries && record.deadUntilMs === null) {
-      record.previousDurationMs = Math.max(0, nowMs - (record.stateSinceMs ?? nowMs));
-      record.stateSinceMs = nowMs;
-      record.deadUntilMs = nowMs + deadtimeMinutes * 60_000;
-      record.deadCount += 1;
-    }
+    if (!silentLongEnough || record.consecutiveTransmissions < criteria.tries || record.deadUntilMs !== null) return false;
+    record.previousDurationMs = Math.max(0, nowMs - (record.stateSinceMs ?? nowMs));
+    record.stateSinceMs = nowMs;
+    record.deadUntilMs = nowMs + deadtimeMinutes * 60_000;
+    record.deadCount += 1;
+    return true;
   }
 
   isDead(server: string, nowMs: number): boolean {

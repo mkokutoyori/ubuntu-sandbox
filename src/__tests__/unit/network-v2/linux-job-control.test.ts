@@ -126,7 +126,7 @@ describe('bg / fg / disown / wait', () => {
   });
 
   it('bg refuses a running job', () => {
-    expect(exec.execute('bg %1')).toBe('bash: bg: job 1 already in background');
+    expect(exec.execute('bg %1')).toBe('-bash: bg: job 1 already in background');
   });
 
   it('bg %1 reports the stopped job as backgrounded', () => {

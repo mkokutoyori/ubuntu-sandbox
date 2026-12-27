@@ -1,0 +1,86 @@
+begin execute immediate 'begin zorg(:a); end;' using 1; end;
+*
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+ORA-06512: at line 1
+
+
+begin execute immediate 'begin :a := 1 end;' using out :x; end;
+*
+ERROR at line 1:
+ORA-06550: line 1, column 15:
+PLS-00103: Encountered the symbol "END" when expecting one of the following:
+* & = - + ; < / > at in is mod remainder not rem
+<an exponent (**)> <> or != or ~= >= <= <> and or like like2
+like4 likec between || multiset member submultiset
+The symbol ";" was substituted for "END" to continue.
+ORA-06512: at line 1
+
+
+begin execute immediate 'begin insert into nowhere values(:a); end;' using 1; end;
+*
+ERROR at line 1:
+ORA-06550: line 1, column 19:
+PL/SQL: ORA-00942: table or view does not exist
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+ORA-06512: at line 1
+
+
+begin execute immediate 'begin insert into nowhere values(1); end;'; end;
+*
+ERROR at line 1:
+ORA-06550: line 1, column 19:
+PL/SQL: ORA-00942: table or view does not exist
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+ORA-06512: at line 1
+
+
+begin execute immediate 'begin zorg; end;'; end;
+*
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+ORA-06512: at line 1
+
+
+-6550 ORA-06550: line 1, column 7:
+PLS-00201: identifier 'ZORG' must be declared
+        42
+
+42
+
+ok
+
+call bind_q(zorg, :s)
+            *
+ERROR at line 1:
+ORA-06576: not a valid function or procedure name
+
+
+call bind_q(1, zorg)
+               *
+ERROR at line 1:
+ORA-06576: not a valid function or procedure name
+
+
+call zorg(1)
+     *
+ERROR at line 1:
+ORA-06576: not a valid function or procedure name
+
+
+42
+
+call bind_q(1+zorg, :s)
+              *
+ERROR at line 1:
+ORA-06576: not a valid function or procedure name
+
+

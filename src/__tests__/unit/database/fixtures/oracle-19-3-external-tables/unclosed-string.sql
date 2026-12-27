@@ -1,0 +1,17 @@
+select 'abc from dual;
+insert into dual values ('x);
+update dual set dummy = 'x;
+delete from dual where dummy = 'x;
+merge into dual using dual on (1=1) when matched then update set dummy='x;
+create table zq (a number default 'x);
+alter session set nls_date_format = 'x;
+grant select on dual to 'x;
+drop table 'x;
+explain plan for select 'x from dual;
+with a as (select 'x from dual) select * from a;
+comment on table dual is 'x;
+truncate table 'x;
+alter user system identified by 'x;
+alter system set open_cursors = 'x;
+  select   'x from dual;
+call dbms_output.put_line('x);

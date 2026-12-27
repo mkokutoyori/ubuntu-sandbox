@@ -35,7 +35,7 @@ const SIMPLE = 'interface eth0 {\n  AdvSendAdvert on;\n  prefix 2001:db8:77::/64
 describe('the package gates the command', () => {
   it('WITNESS — without the package there is no radvd', async () => {
     const { onRouter } = await lab(null, { install: false });
-    expect(await onRouter('radvd -v; echo rc=$?')).toBe('bash: radvd: command not found\nrc=127');
+    expect(await onRouter('radvd -v; echo rc=$?')).toBe('-bash: radvd: command not found\nrc=127');
     expect(await onRouter('which radvd; echo rc=$?')).toBe('rc=1');
   });
 

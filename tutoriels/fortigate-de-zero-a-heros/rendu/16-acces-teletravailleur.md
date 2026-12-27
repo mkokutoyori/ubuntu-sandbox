@@ -29,12 +29,12 @@ default via 203.0.113.9 dev eth0 proto static
 203.0.113.8/30 dev eth0 proto kernel scope link src 203.0.113.10
 root@portable:~# ping -c 2 203.0.113.2
 PING 203.0.113.2 (203.0.113.2) 56(84) bytes of data.
-64 bytes from 203.0.113.2: icmp_seq=1 ttl=63 time=0.008 ms
+64 bytes from 203.0.113.2: icmp_seq=1 ttl=63 time=0.005 ms
 64 bytes from 203.0.113.2: icmp_seq=2 ttl=63 time=0.005 ms
 
 --- 203.0.113.2 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.005/0.006/0.008/0.001 ms
+rtt min/avg/max/mdev = 0.005/0.005/0.005/0.000 ms
 ```
 
 Pour monter le tunnel, il lui faut un **client VPN IPsec**. En entreprise, ce serait souvent FortiClient ; ici nous utilisons **strongSwan**, le client IPsec libre que l'on installe sur n'importe quel Linux. Les deux parlent le même protocole : ce que nous configurons côté FortiGate est exactement ce qu'attendrait FortiClient.
@@ -180,7 +180,7 @@ Building dependency tree... Done
 Reading state information... Done
 The following NEW packages will be installed:
   strongswan
-0 upgraded, 1 newly installed, 0 to remove and 76 not upgraded.
+0 upgraded, 1 newly installed, 0 to remove and 78 not upgraded.
 Selecting previously unselected package strongswan.
 Preparing to unpack .../strongswan_5.9.5-2ubuntu2.8_amd64.deb ...
 Unpacking strongswan (5.9.5-2ubuntu2.8) ...
@@ -255,12 +255,12 @@ initiating Aggressive Mode IKE_SA siege[1] to 203.0.113.2
 selected proposal: IKE:AES_CBC_256/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048
 XAuth authentication of 'marie.durand' (myself) successful
 IKE_SA siege[1] established between 203.0.113.10[203.0.113.10]...203.0.113.2[203.0.113.2]
-scheduling reauthentication in 10026s
-maximum IKE_SA lifetime 10566s
+scheduling reauthentication in 9992s
+maximum IKE_SA lifetime 10532s
 installing DNS server 192.168.10.1 to /etc/resolv.conf
 installing new virtual IP 192.168.200.10
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/MODP_2048/NO_EXT_SEQ
-CHILD_SA siege{1} established with SPIs 9c4d8bdf_i 92e6f035_o and TS 192.168.200.10/32 === 192.168.10.0/24
+CHILD_SA siege{1} established with SPIs 60d9227a_i d9f924be_o and TS 192.168.200.10/32 === 192.168.10.0/24
 connection 'siege' established successfully
 ```
 
@@ -307,13 +307,13 @@ IPsec SA: created 1/1
 ```console
 root@portable:~# ping -c 3 192.168.10.10
 PING 192.168.10.10 (192.168.10.10) 56(84) bytes of data.
-64 bytes from 192.168.10.10: icmp_seq=1 ttl=63 time=0.011 ms
-64 bytes from 192.168.10.10: icmp_seq=2 ttl=63 time=0.011 ms
-64 bytes from 192.168.10.10: icmp_seq=3 ttl=63 time=0.011 ms
+64 bytes from 192.168.10.10: icmp_seq=1 ttl=63 time=0.012 ms
+64 bytes from 192.168.10.10: icmp_seq=2 ttl=63 time=0.012 ms
+64 bytes from 192.168.10.10: icmp_seq=3 ttl=63 time=0.012 ms
 
 --- 192.168.10.10 ping statistics ---
 3 packets transmitted, 3 received, 0% packet loss, time 2000ms
-rtt min/avg/max/mdev = 0.011/0.011/0.011/0.000 ms
+rtt min/avg/max/mdev = 0.012/0.012/0.012/0.000 ms
 ```
 
 ### Split tunneling : tout le trafic ou seulement le nôtre ?
@@ -350,8 +350,8 @@ Quand Marie a fini sa journée, elle ferme le tunnel. L'adresse virtuelle, la ro
 
 ```console
 root@portable:~# ipsec down siege
-closing CHILD_SA siege{1} with SPIs 9c4d8bdf_i (252 bytes) 92e6f035_o (252 bytes) and TS 192.168.200.10/32 === 192.168.10.0/24
-sending DELETE for ESP CHILD_SA with SPI 9c4d8bdf
+closing CHILD_SA siege{1} with SPIs 60d9227a_i (252 bytes) d9f924be_o (252 bytes) and TS 192.168.200.10/32 === 192.168.10.0/24
+sending DELETE for ESP CHILD_SA with SPI 60d9227a
 deleting IKE_SA siege[1] between 203.0.113.10[203.0.113.10]...203.0.113.2[203.0.113.2]
 sending DELETE for IKE_SA siege[1]
 IKE_SA [1] closed successfully
@@ -441,7 +441,7 @@ Building dependency tree... Done
 Reading state information... Done
 The following NEW packages will be installed:
   tftpd-hpa
-0 upgraded, 1 newly installed, 0 to remove and 76 not upgraded.
+0 upgraded, 1 newly installed, 0 to remove and 78 not upgraded.
 Selecting previously unselected package tftpd-hpa.
 Preparing to unpack .../tftpd-hpa_5.2+20150808-1.2build2_amd64.deb ...
 Unpacking tftpd-hpa (5.2+20150808-1.2build2) ...
@@ -505,10 +505,10 @@ Sur le poste d'administration, l'autorité vérifie la demande, puis la **signe*
 
 ```console
 root@pc-admin:~/pki# openssl req -in /srv/tftp/FGT-VPN.csr -noout -subject
-subject=C = FR, ST = Brumevent, L = Brumevent, O = "Caisse locale de Brumevent", OU = Informatique, CN = 203.0.113.2
+subject=C = FR, ST = Brumevent, L = Brumevent, O = Caisse locale de Brumevent, OU = Informatique, CN = 203.0.113.2
 root@pc-admin:~/pki# openssl x509 -req -in /srv/tftp/FGT-VPN.csr -CA brumevent-ca.crt -CAkey brumevent-ca.key -CAcreateserial -days 825 -sha256 -out /srv/tftp/FGT-VPN.crt
 Certificate request self-signature ok
-subject=C = FR, ST = Brumevent, L = Brumevent, O = "Caisse locale de Brumevent", OU = Informatique, CN = 203.0.113.2
+subject=C = FR, ST = Brumevent, L = Brumevent, O = Caisse locale de Brumevent, OU = Informatique, CN = 203.0.113.2
 root@pc-admin:~/pki# cp brumevent-ca.crt /srv/tftp/
 root@pc-admin:~/pki# openssl verify -CAfile brumevent-ca.crt /srv/tftp/FGT-VPN.crt
 /srv/tftp/FGT-VPN.crt: OK
@@ -693,6 +693,10 @@ PS C:\Users\Administrator> rasdial Siege paul.martin Clientele2026!
 Connecting to Siege...
 Verifying username and password...
 Remote Access error 13801 - IKE authentication credentials are unacceptable.
+
+For more help on this error:
+        Type 'hh netcfg.chm'
+        In help, click Troubleshooting, then Error Messages, then 13801
 ```
 
 ::: error
@@ -743,7 +747,7 @@ Puis on publie le certificat de l'autorité avec `scp` (la copie de fichiers par
 ```console
 root@pc-admin:~/pki# scp /root/pki/brumevent-ca.crt webmaster@192.168.20.10:/var/www/site/
 Warning: Permanently added '192.168.20.10' (ED25519) to the list of known hosts.
-brumevent-ca.crt                        100%  1269     1.2KB/s   00:00
+brumevent-ca.crt                             100% 1269     1.2KB/s   00:00
 ```
 
 À la première connexion, `scp` montre l'empreinte de la clé du serveur et demande confirmation (répondez `yes`), puis il demande le mot de passe de `webmaster` (rien ne s'affiche quand on le tape). Le fichier est maintenant servi par le site :
@@ -751,7 +755,7 @@ brumevent-ca.crt                        100%  1269     1.2KB/s   00:00
 ```console
 root@pc-admin:~/pki# curl -s http://192.168.20.10/brumevent-ca.crt | head -n 2
 -----BEGIN CERTIFICATE-----
-MIIDfTCCAmWgAwIBAgIUTyEJGEYGv+bICpIiaX76s5MG5WIwDQYJKoZIhvcNAQEL
+MIIDfTCCAmWgAwIBAgIUVksL5ycvqjrB1eSanKzJ2QcibLwwDQYJKoZIhvcNAQEL
 ```
 
 ::: info
@@ -767,7 +771,7 @@ PS C:\Users\Administrator> Import-Certificate -FilePath C:\Users\Administrator\b
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-344057286F80D3BDD1C6656CB61C8A7311E43535  CN=Brumevent Root C…
+B595E48F8CDC05B60BCA86260BE92B363FA9D112  CN=Brumevent Root C…
 ```
 
 `Import-Certificate` affiche l'empreinte (*thumbprint*) et le début du sujet du certificat installé. Avant d'installer un certificat racine, on compare toujours son empreinte avec celle que donne l'administrateur par un autre canal (téléphone, courrier) : installer une fausse autorité, c'est accepter tous les faux serveurs qu'elle signera.
@@ -880,7 +884,7 @@ Côté FortiGate, l'adresse de Paul est rendue à la plage, et la liste des conn
 FGT-01 # diagnose vpn ike gateway list name VPN-Nomades
 ```
 
-À ce stade, le laboratoire est dans l'état du point de contrôle `04-vpn-ipsec.json`.
+À ce stade, le laboratoire est dans l'état du point de contrôle `04-vpn-ipsec.json`. Gardez-le : les chapitres 17 et 18 en repartent tous les deux.
 
 ### Exercices
 

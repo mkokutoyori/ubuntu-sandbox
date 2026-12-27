@@ -6,7 +6,12 @@ import { commandsOfPackage } from '../commands/LinuxCommandPackages';
 import { STANDARD_BIN_PATHS } from '../service/CriticalFiles';
 import type { PackageEntry } from './PackageDatabase';
 import { JAMMY_CONTROL } from './PackageControl';
-import { PACKAGED_FILES } from './PackagedFiles';
+import { CONFIGURATION_FILES_BY_PACKAGE } from '../system/PackagedConfigurationFiles';
+import { FILES_OUTSIDE_THE_ARCHIVE } from './PackagedFiles';
+import { packageContents } from './PackageContents';
+import { initScriptsOf } from '../service/InitScripts';
+import { policyFilesOf } from '../apparmor/PolicyImage';
+import { initScriptPath } from '../service/RcLinks';
 import { DPKG_ADMINDIR } from './StatOverrideDatabase';
 
 export const DPKG_INFO_DIRECTORY = `${DPKG_ADMINDIR}/info`;
@@ -50,6 +55,8 @@ function md5OfImageFile(content: string): string {
   return hash;
 }
 
+const mergedTwin = (path: string): string => (path.startsWith('/usr/') ? path.slice('/usr'.length) : `/usr${path}`);
+
 const pathsByPackage = new WeakMap<PackageEntry, readonly string[]>();
 
 export function packagePaths(entry: PackageEntry): readonly string[] {
@@ -64,7 +71,12 @@ function computePackagePaths(entry: PackageEntry): string[] {
   const programs = commandsOfPackage(entry.name)
     .map((command) => STANDARD_BIN_PATHS[command])
     .filter((path): path is string => path !== undefined);
-  return [...new Set([...programs, ...(entry.programFiles ?? []), ...(entry.files ?? []), ...(PACKAGED_FILES[entry.name] ?? [])])];
+  const declared = [...programs, ...(entry.programFiles ?? []), ...(entry.files ?? []), ...(FILES_OUTSIDE_THE_ARCHIVE[entry.name] ?? []),
+    ...(CONFIGURATION_FILES_BY_PACKAGE[entry.name] ?? []).map(({ path }) => path),
+    ...initScriptsOf(entry.name).map((script) => initScriptPath(script.name)), ...policyFilesOf(entry.name)];
+  const contents = packageContents(entry.name) ?? [];
+  const archived = new Set(contents);
+  return [...new Set([...contents, ...declared.filter((path) => !archived.has(mergedTwin(path)))])];
 }
 
 function isConffile(path: string): boolean {
@@ -84,6 +96,20 @@ function withDirectories(paths: readonly string[]): string[] {
     }
   }
   return listed;
+}
+
+const ALTERNATIVES_DIRECTORY = '/etc/alternatives/';
+
+function listOf(vfs: VirtualFileSystem, entry: PackageEntry, present: readonly string[]): string[] {
+  const contents = packageContents(entry.name);
+  if (contents === null) return withDirectories(present);
+  const archived = new Set(contents);
+  const added = present.filter((path) => {
+    if (archived.has(path) || isConffile(path)) return false;
+    const inode = vfs.lstat(path);
+    return inode?.type !== 'symlink' || !inode.target.startsWith(ALTERNATIVES_DIRECTORY);
+  });
+  return ['/.', ...contents, ...added];
 }
 
 function infoLines(vfs: VirtualFileSystem, path: string): string[] {
@@ -122,7 +148,7 @@ export function writePackageInfo(host: PackageInfoHost, entry: PackageEntry): Fi
     if (content === null) continue;
     (isConffile(path) ? conffiles : programs).push({ path, md5: shipped === undefined ? md5OfText(content) : md5OfImageFile(content) });
   }
-  writeInfo(vfs, infoFilePath(entry, 'list'), withDirectories(paths));
+  writeInfo(vfs, infoFilePath(entry, 'list'), listOf(vfs, entry, paths));
   writeInfo(vfs, infoFilePath(entry, 'md5sums'), programs.map((file) => `${file.md5}  ${file.path.slice(1)}`));
   if (conffiles.length > 0) writeInfo(vfs, infoFilePath(entry, 'conffiles'), conffiles.map((file) => file.path));
   return conffiles;

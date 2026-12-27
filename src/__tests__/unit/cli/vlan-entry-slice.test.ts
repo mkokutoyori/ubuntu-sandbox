@@ -8,8 +8,8 @@
  * qu'elle repond LA MEME CHOSE des deux origines.
  *
  * `vlan 10,20` et `vlan 10-12` en creent plusieurs d'un coup : c'est la
- * forme qu'un cours utilise pour monter un laboratoire en une ligne, et
- * elle ne fait PAS entrer dans le sous-mode sur une vraie machine —
+ * forme qu'un cours utilise pour monter un laboratoire en une ligne.
+ * Elle entre dans le sous-mode `config-vlan`, ou `name` est refuse :
  * on ne nomme pas trois VLAN a la fois.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -135,15 +135,12 @@ describe('la forme en LISTE cree plusieurs VLAN', () => {
     for (const id of attendus) expect(vue, `${ligne} / ${id}`).toMatch(new RegExp(`^${id}\\s`, 'm'));
   });
 
-  /*
-   * On ne nomme pas trois VLAN a la fois : la forme en liste ne fait
-   * donc pas entrer dans le sous-mode.
-   */
-  it('et elle ne fait PAS entrer dans le sous-mode', async () => {
+  it('elle entre dans le sous-mode, ou `name` est refuse', async () => {
     const sw = await commutateur();
     await sw.executeCommand('vlan 10,20,30');
 
-    expect(sw.getPrompt?.() ?? '').not.toMatch(/config-vlan/);
+    expect(sw.getPrompt?.() ?? '').toMatch(/config-vlan/);
+    expect(refuse(await sw.executeCommand('name VENTES'))).toBe(true);
   });
 });
 

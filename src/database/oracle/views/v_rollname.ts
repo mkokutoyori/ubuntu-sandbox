@@ -1,22 +1,12 @@
-/**
- * V$ROLLNAME — names of currently online rollback segments. Empty in
- * the simulator (UNDO management replaces classic rollback segments).
- */
-
+import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
-import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
+import { undoSegmentsOf } from '../storage/UndoSegments';
 
 registerView({
   name: 'V$ROLLNAME',
   comment: 'Names of online rollback segments',
-  query() {
-    return queryResult(
-      [
-        { name: 'USN', dataType: oracleNumber(10) },
-        { name: 'NAME', dataType: oracleVarchar2(30) },
-      ],
-      []
-    );
+  query({ instance, runtime }) {
+    return queryResult([col.num('USN'), col.str('NAME', 30)], [[0, 'SYSTEM'], ...undoSegmentsOf(instance, runtime).map(segment => [segment.usn, segment.name])]);
   },
 });

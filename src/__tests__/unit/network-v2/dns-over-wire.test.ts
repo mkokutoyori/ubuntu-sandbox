@@ -97,7 +97,7 @@ describe('DNS over UDP/53 — failure realism', () => {
 
     const out = await pc.executeCommand('ping -c 1 webserver');
 
-    expect(out).toContain('Name or service not known');
+    expect(out).toContain('Temporary failure in name resolution');
   }, 15000);
 
   it('fails to resolve when the server firewall drops UDP 53', async () => {
@@ -107,7 +107,7 @@ describe('DNS over UDP/53 — failure realism', () => {
 
     const out = await pc.executeCommand('ping -c 1 webserver');
 
-    expect(out).toContain('Name or service not known');
+    expect(out).toContain('Temporary failure in name resolution');
   }, 15000);
 
   it('fails to resolve once the DNS service is stopped', async () => {
@@ -117,7 +117,7 @@ describe('DNS over UDP/53 — failure realism', () => {
 
     const out = await pc.executeCommand('ping -c 1 webserver');
 
-    expect(out).toContain('Name or service not known');
+    expect(out).toContain('Temporary failure in name resolution');
   }, 15000);
 
   it('fails to resolve when /etc/resolv.conf points to a non-existent server', async () => {
@@ -126,7 +126,7 @@ describe('DNS over UDP/53 — failure realism', () => {
 
     const out = await pc.executeCommand('ping -c 1 webserver');
 
-    expect(out).toContain('Name or service not known');
+    expect(out).toContain('Temporary failure in name resolution');
   }, 15000);
 });
 
@@ -165,13 +165,13 @@ describe('dig / nslookup / host over UDP/53', () => {
     expect(out).toContain('Server:\t\t10.0.1.10');
   }, 15000);
 
-  it('nslookup reports a timeout when the DNS service is stopped', async () => {
+  it('nslookup reports the refused port when the DNS service is stopped', async () => {
     const { pc, srv } = buildDnsTopology();
     srv.dnsService.stop();
 
     const out = await pc.executeCommand('nslookup app.lan 10.0.1.10');
 
-    expect(out).toContain('connection timed out');
+    expect(out).toMatch(/communications error to 10\.0\.1\.10#53: connection refused[\s\S]*no servers could be reached/);
   }, 15000);
 
   it('host resolves through the wire and reports NXDOMAIN', async () => {

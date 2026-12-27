@@ -25,7 +25,7 @@ export function databaseAlertXmlPath(): string {
 
 const second = (entry: Pick<AlertLogEntry, 'wallIso'>): string => entry.wallIso.slice(0, 19);
 
-const escapeXml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, '&apos;').replace(/"/g, '&quot;');
+export const escapeXml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, '&apos;').replace(/"/g, '&quot;');
 
 export function alertXmlMessage(entry: Pick<AlertLogEntry, 'wallIso' | 'offset' | 'text'>, component: string, host: DiagnosticHost): string {
   return [

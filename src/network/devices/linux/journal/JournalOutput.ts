@@ -5,11 +5,11 @@ import { logColors, systemdPalette, type LogColors, type SystemdPalette } from '
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { concatBytes } from '@/crypto/encoding';
 
-export type OutputMode = 'short' | 'short-full' | 'short-iso' | 'short-iso-precise' | 'short-precise' | 'short-monotonic' | 'short-delta'
+export type OutputMode = 'short' | 'short-full' | 'short-iso' | 'short-iso-precise' | 'short-precise' | 'short-monotonic'
 | 'short-unix' | 'verbose' | 'export' | 'json' | 'json-pretty' | 'json-sse' | 'json-seq' | 'cat' | 'with-unit';
 
 export const OUTPUT_MODES: readonly OutputMode[] = ['short', 'short-full', 'short-iso', 'short-iso-precise', 'short-precise', 'short-monotonic',
-  'short-delta', 'short-unix', 'verbose', 'export', 'json', 'json-pretty', 'json-sse', 'json-seq', 'cat', 'with-unit'];
+  'short-unix', 'verbose', 'export', 'json', 'json-pretty', 'json-sse', 'json-seq', 'cat', 'with-unit'];
 
 export const isJsonMode = (mode: OutputMode): boolean => mode === 'json' || mode === 'json-pretty' || mode === 'json-sse' || mode === 'json-seq';
 
@@ -17,7 +17,6 @@ export interface OutputFlags {
   showAll: boolean;
   fullWidth: boolean;
   utc: boolean;
-  truncateNewline: boolean;
   noHostname: boolean;
   catalog: boolean;
   palette: SystemdPalette;
@@ -26,12 +25,6 @@ export interface OutputFlags {
 export interface HighlightedSpan {
   readonly from: number;
   readonly to: number;
-}
-
-export interface DisplayState {
-  previousRealtime: number | null;
-  previousMonotonic: number | null;
-  previousBootId: string | null;
 }
 
 export interface OutputContext {
@@ -60,7 +53,6 @@ function parseUnsigned(bytes: Uint8Array): number | null {
 interface Display {
   realtime: number | null;
   monotonic: number | null;
-  bootId: string;
 }
 
 function displayTimestamp(record: JournalRecord): Display {
@@ -76,7 +68,6 @@ function displayTimestamp(record: JournalRecord): Display {
   return {
     realtime: realtimeGood ? realtime : record.realtimeUsec,
     monotonic: monotonicGood ? monotonic : record.monotonicUsec,
-    bootId: record.bootId,
   };
 }
 
@@ -99,7 +90,7 @@ function timestampText(mode: OutputMode, flags: OutputFlags, realtime: number, c
       const hours = Math.trunc(gmtoff / 3600);
       const minutes = Math.abs(Math.trunc(gmtoff / 60) % 60);
       const sign = hours < 0 || (hours === 0 && gmtoff < 0) ? '-' : '+';
-      return `${buf}${sign}${pad2(Math.abs(hours))}:${pad2(minutes)}`;
+      return `${buf}${sign}${pad2(Math.abs(hours))}${pad2(minutes)}`;
     }
     default: {
       let buf = `${MONTHS[tm.mon]} ${pad2(tm.mday)} ${pad2(tm.hour)}:${pad2(tm.min)}:${pad2(tm.sec)}`;
@@ -109,20 +100,8 @@ function timestampText(mode: OutputMode, flags: OutputFlags, realtime: number, c
   }
 }
 
-function monotonicText(mode: OutputMode, display: Display, state: DisplayState): string {
-  const monotonic = display.monotonic as number;
-  let buf = `[${padToWidth(String(Math.floor(monotonic / 1_000_000)), 5, 'right')}.${String(monotonic % 1_000_000).padStart(6, '0')}`;
-  if (mode === 'short-delta') {
-    let delta: number;
-    let reliable = true;
-    if (state.previousMonotonic !== null && display.bootId === state.previousBootId) delta = Math.max(0, monotonic - state.previousMonotonic);
-    else if (display.realtime !== null && state.previousRealtime !== null) {
-      delta = Math.max(0, display.realtime - state.previousRealtime);
-      reliable = false;
-    } else return `${buf}${' '.repeat(16)}]`;
-    buf += ` <${padToWidth(String(Math.floor(delta / 1_000_000)), 5, 'right')}.${String(delta % 1_000_000).padStart(6, '0')}${reliable ? ' ' : '*'}>`;
-  }
-  return `${buf}]`;
+function monotonicText(monotonic: number): string {
+  return `[${padToWidth(String(Math.floor(monotonic / 1_000_000)), 5, 'right')}.${String(monotonic % 1_000_000).padStart(6, '0')}]`;
 }
 
 function highlightedBytes(bytes: Uint8Array, { from, to }: HighlightedSpan, colors: LogColors): Uint8Array {
@@ -185,7 +164,7 @@ function shallPrint(bytes: Uint8Array, flags: OutputFlags): boolean {
   return isPrintableUtf8(bytes);
 }
 
-function outputShort(out: ByteSink, record: JournalRecord, mode: OutputMode, flags: OutputFlags, display: Display, state: DisplayState, ctx: OutputContext, highlight: HighlightedSpan | null): number {
+function outputShort(out: ByteSink, record: JournalRecord, mode: OutputMode, flags: OutputFlags, display: Display, ctx: OutputContext, highlight: HighlightedSpan | null): number {
   const wanted = ['_PID', '_COMM', 'MESSAGE', 'PRIORITY', '_TRANSPORT', '_HOSTNAME', 'SYSLOG_PID', 'SYSLOG_IDENTIFIER', 'CONFIG_FILE', '_SYSTEMD_UNIT', '_SYSTEMD_USER_UNIT', 'DOCUMENTATION'];
   const found = new Map<string, Uint8Array>();
   for (const [name, raw] of record.fields) {
@@ -195,15 +174,11 @@ function outputShort(out: ByteSink, record: JournalRecord, mode: OutputMode, fla
   let message = found.get('MESSAGE');
   if (message === undefined) return 0;
   if (!flags.showAll) message = stripTabAnsi(message);
-  if (flags.truncateNewline) {
-    const newline = message.indexOf(0x0a);
-    if (newline >= 0) message = message.slice(0, newline);
-  }
   let header = '';
   const parts: Uint8Array[] = [];
   let n = 0;
-  if (mode === 'short-monotonic' || mode === 'short-delta') {
-    header = monotonicText(mode, display, state);
+  if (mode === 'short-monotonic') {
+    header = monotonicText(display.monotonic as number);
   } else header = timestampText(mode, flags, display.realtime as number, ctx.clock);
   parts.push(utf8(header));
   n += utf8(header).length;
@@ -278,7 +253,7 @@ function outputVerbose(out: ByteSink, record: JournalRecord, flags: OutputFlags,
 }
 
 function outputExport(out: ByteSink, record: JournalRecord, outputFields: ReadonlySet<string> | null): number {
-  out.write(utf8(`__CURSOR=${cursorOf(record)}\n__REALTIME_TIMESTAMP=${record.realtimeUsec}\n__MONOTONIC_TIMESTAMP=${record.monotonicUsec}\n__SEQNUM=${record.seqnum}\n__SEQNUM_ID=${record.seqnumId}\n_BOOT_ID=${record.bootId}\n`));
+  out.write(utf8(`__CURSOR=${cursorOf(record)}\n__REALTIME_TIMESTAMP=${record.realtimeUsec}\n__MONOTONIC_TIMESTAMP=${record.monotonicUsec}\n_BOOT_ID=${record.bootId}\n`));
   for (const [name, value] of record.fields) {
     if (name === '_BOOT_ID') continue;
     if (!fieldNameIsValid(name, true)) return -1;
@@ -353,8 +328,6 @@ function outputJson(out: ByteSink, record: JournalRecord, mode: OutputMode, flag
   add('__REALTIME_TIMESTAMP', utf8(String(record.realtimeUsec)));
   add('__MONOTONIC_TIMESTAMP', utf8(String(record.monotonicUsec)));
   add('_BOOT_ID', utf8(record.bootId));
-  add('__SEQNUM', utf8(String(record.seqnum)));
-  add('__SEQNUM_ID', utf8(record.seqnumId));
   for (const [name, value] of record.fields) {
     if (name === '_BOOT_ID') continue;
     if (!fieldNameIsValid(name, true)) return -1;
@@ -385,24 +358,21 @@ function outputCat(out: ByteSink, record: JournalRecord, flags: OutputFlags, out
 }
 
 export function showJournalEntry(
-  out: ByteSink, record: JournalRecord, mode: OutputMode, flags: OutputFlags, outputFields: ReadonlySet<string> | null, state: DisplayState, ctx: OutputContext,
+  out: ByteSink, record: JournalRecord, mode: OutputMode, flags: OutputFlags, outputFields: ReadonlySet<string> | null, ctx: OutputContext,
   highlight: HighlightedSpan | null = null,
 ): { status: number; ellipsized: boolean; error?: string } {
   const display = displayTimestamp(record);
   let status = 0;
   const shortMode = mode.startsWith('short') || mode === 'with-unit';
   if (shortMode) {
-    if (mode === 'short-monotonic' || mode === 'short-delta') {
+    if (mode === 'short-monotonic') {
       if (display.monotonic === null) return { status: -1, ellipsized: false, error: 'No valid monotonic timestamp available' };
     } else if (display.realtime === null) return { status: -1, ellipsized: false, error: 'No valid realtime timestamp available' };
-    status = outputShort(out, record, mode, flags, display, state, ctx, highlight);
+    status = outputShort(out, record, mode, flags, display, ctx, highlight);
   } else if (mode === 'verbose') status = outputVerbose(out, record, flags, display, outputFields, ctx);
   else if (mode === 'export') status = outputExport(out, record, outputFields);
   else if (isJsonMode(mode)) status = outputJson(out, record, mode, flags, outputFields);
   else status = outputCat(out, record, flags, outputFields, highlight);
-  state.previousRealtime = display.realtime;
-  state.previousMonotonic = display.monotonic;
-  state.previousBootId = display.bootId;
   if (status < 0) return { status, ellipsized: false, error: 'Invalid field.' };
   return { status: 0, ellipsized: status > 0 };
 }

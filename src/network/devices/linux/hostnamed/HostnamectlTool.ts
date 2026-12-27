@@ -1,6 +1,6 @@
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { emit, outputOf, type ToolOutput } from '../kerberos/Krb5ToolOutput';
-import { JOURNALCTL_VERSION, SYSTEMD_FEATURES } from '../journal/JournalctlTool';
+import { systemdVersionText } from '../systemd/SystemdVersion';
 import type { BusError } from '../systemd/BusError';
 import type { Hostnamed, MachineInfoProperty } from './Hostnamed';
 import { FILE_IS_PROTECTED, READ_ONLY_FILESYSTEM } from './Hostnamed';
@@ -65,10 +65,6 @@ interface Verb extends SystemdVerb {
   readonly run: (words: readonly string[]) => number;
 }
 
-const CHASSIS_GLYPHS: Readonly<Record<string, string>> = {
-  laptop: '\u{1F4BB}', desktop: '\u{1F5A5}️', server: '\u{1F5B3}', tablet: '具', watch: '⌚', handset: '\u{1F5FB}', vm: '\u{1F5B4}', container: '☐',
-};
-
 function jsonText(value: JsonValue): string {
   return value === null ? 'null' : JSON.stringify(value);
 }
@@ -101,7 +97,7 @@ export function runHostnamectl(argv0: string, args: readonly string[], host: Hos
           say(HELP);
           return finish(out, 0);
         case 'Ā':
-          say(`${JOURNALCTL_VERSION}\n${SYSTEMD_FEATURES}\n`);
+          say(`${systemdVersionText()}\n`);
           return finish(out, 0);
         case 'H':
         case 'M':
@@ -150,8 +146,7 @@ export function runHostnamectl(argv0: string, args: readonly string[], host: Hos
       ['Chassis', daemon.chassis()], ['Deployment', info.DEPLOYMENT], ['Location', info.LOCATION],
       ['KernelName', host.kernel.name], ['KernelRelease', host.kernel.release], ['KernelVersion', host.kernel.version],
       ['OperatingSystemPrettyName', os.prettyName], ['OperatingSystemCPEName', os.cpeName], ['OperatingSystemHomeURL', os.homeUrl],
-      ['HardwareVendor', daemon.hardware().vendor], ['HardwareModel', daemon.hardware().model], ['HardwareSerial', null], ['FirmwareVersion', null], ['FirmwareVendor', null],
-      ['MachineID', host.machineId], ['BootID', host.bootId], ['ProductUUID', null],
+      ['HardwareVendor', daemon.hardware().vendor], ['HardwareModel', daemon.hardware().model], ['ProductUUID', null],
     ];
   };
 
@@ -161,11 +156,11 @@ export function runHostnamectl(argv0: string, args: readonly string[], host: Hos
     const staticName = daemon.staticHostname();
     const kernelName = daemon.kernelHostname();
     const chassis = daemon.chassis();
-    const rows: Array<readonly [string, string]> = [['Static hostname', staticName ?? '(unset)']];
+    const rows: Array<readonly [string, string]> = [['Static hostname', staticName ?? 'n/a']];
     if (info.PRETTY_HOSTNAME !== null && info.PRETTY_HOSTNAME !== staticName) rows.push(['Pretty hostname', info.PRETTY_HOSTNAME]);
     if (kernelName !== staticName) rows.push(['Transient hostname', kernelName]);
     rows.push(['Icon name', daemon.iconName()]);
-    if (chassis !== null) rows.push(['Chassis', CHASSIS_GLYPHS[chassis] === undefined ? chassis : `${chassis} ${CHASSIS_GLYPHS[chassis]}`]);
+    if (chassis !== null) rows.push(['Chassis', chassis]);
     if (info.DEPLOYMENT !== null) rows.push(['Deployment', info.DEPLOYMENT]);
     if (info.LOCATION !== null) rows.push(['Location', info.LOCATION]);
     if (host.machineId !== null) rows.push(['Machine ID', host.machineId]);

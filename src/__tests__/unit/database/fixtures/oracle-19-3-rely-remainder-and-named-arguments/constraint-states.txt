@@ -1,0 +1,186 @@
+
+Table created.
+
+alter table system.zr add constraint z1 check (id > 0) disable rely
+                                                               *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+
+Table altered.
+
+
+Table altered.
+
+alter table system.zr add constraint z4 check (id > 0) disable novalidate rely
+                                                                          *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+alter table system.zr add constraint z5 check (id > 0) enable rely
+                                                              *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+alter table system.zr add constraint z6 check (id > 0) enable validate rely
+                                                                       *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+alter table system.zr add constraint z7 check (id > 0) disable validate rely
+                                                                        *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+
+Table altered.
+
+
+Table altered.
+
+alter table system.zr modify constraint z4 disable rely
+                                                   *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+alter table system.zr modify constraint z4 rely disable
+*
+ERROR at line 1:
+ORA-02431: cannot disable constraint (Z4) - no such constraint
+
+
+alter table system.zr modify constraint z4 enable rely
+                                                  *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+alter table system.zr add constraint za unique (v) disable novalidate rely
+                                                                      *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+alter table system.zr modify v not null disable rely
+                                                *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+create table system.zs (id number constraint zk primary key disable rely)
+                                                                    *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+create table system.zs (id number, constraint zk primary key (id) enable rely)
+                                                                         *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+
+Table created.
+
+create table system.zs (id number, constraint zk primary key (id) rely disable novalidate)
+                    *
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+
+CONSTRAINT_N STATUS   VALIDATED     RELY
+------------ -------- ------------- ----
+Z2	     DISABLED NOT VALIDATED RELY
+Z3	     DISABLED NOT VALIDATED RELY
+Z8	     ENABLED  VALIDATED
+Z9	     ENABLED  VALIDATED     RELY
+ZK	     ENABLED  VALIDATED     RELY
+
+alter table system.zs enable constraint zk rely
+                                           *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+
+Table altered.
+
+alter table system.zs disable constraint zk rely
+                                            *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+
+Table dropped.
+
+
+Table dropped.
+
+select nvl(1, b => 2) from dual
+                *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select nvl(nvl(a => 1, b => 2), 3) from dual
+           *
+ERROR at line 1:
+ORA-00909: invalid number of arguments
+
+
+select nvl2(a => 1, b => 2, c => 3) from dual
+       *
+ERROR at line 1:
+ORA-00909: invalid number of arguments
+
+
+select decode(a => 1, b => 2, c => 3) from dual
+                *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select coalesce(a => 1, b => 2) from dual
+                  *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select greatest(a => 1, b => 2) from dual
+                  *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select concat(a => 'x', b => 'y') from dual
+       *
+ERROR at line 1:
+ORA-00909: invalid number of arguments
+
+
+select mod(a => 1, b => 2) from dual
+       *
+ERROR at line 1:
+ORA-00909: invalid number of arguments
+
+
+select count(a => 1) from dual
+               *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select to_char(a => 1) from dual
+                 *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+

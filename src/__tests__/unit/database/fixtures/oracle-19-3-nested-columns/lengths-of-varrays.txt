@@ -1,0 +1,118 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Table created.
+
+
+COLUMN_NAME  DATA_TYPE  DATA_LENGTH
+------------ ---------- -----------
+C1           V1                  23
+C2           V2                  77
+C3           V3                  50
+C4           V4                  86
+C5           V5                  86
+C6           V6                  41
+C7           V7                3752
+C8           V8                3752
+C9           V9                 347
+CA           VA                  50
+CB           VB                  53
+CC           VC                  32
+CD           VD                3752
+CE           VE                 155
+CF           VF                  86
+CG           VG                 173
+CH           VH                3752
+CI           VI                3117
+CJ           VJ                1517
+CK           VK                1577
+O            OB                   1
+O1           OB1                  1
+O2           OB2                  1
+
+23 rows selected.
+
+
+COLUMN_NAME  SEGMENT_NAME
+------------ --------------------------------------------------------------------------------------------------------------------------------
+C7           SYS_LOB0000079964C00007$$
+C8           SYS_LOB0000079964C00008$$
+CD           SYS_LOB0000079964C00013$$
+CH           SYS_LOB0000079964C00017$$
+
+
+User dropped.
+

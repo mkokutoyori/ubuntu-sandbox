@@ -77,15 +77,15 @@ describe('la chaine ssh-keygen -> ssh-add -> ssh tient sous Windows', () => {
 
   it('la cle installee sur le serveur ouvre la session SANS mot de passe', async () => {
     const { win, srv } = await labo();
-    await win.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\cle');
-    const publique = (await win.executeCommand('type C:\\cle.pub')).trim();
+    await win.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\Users\\User\\cle');
+    const publique = (await win.executeCommand('type C:\\Users\\User\\cle.pub')).trim();
     await srv.executeCommand('sudo mkdir -p /home/alice/.ssh');
     await srv.executeCommand(`echo "${publique}" | sudo tee -a /home/alice/.ssh/authorized_keys`);
     await srv.executeCommand('sudo chown -R alice:alice /home/alice/.ssh');
     await srv.executeCommand('sudo chmod 700 /home/alice/.ssh');
     await srv.executeCommand('sudo chmod 600 /home/alice/.ssh/authorized_keys');
     const out = await win.executeCommand(
-      'ssh -o StrictHostKeyChecking=no -o PasswordAuthentication=no -i C:\\cle alice@10.0.0.2 hostname');
+      'ssh -o StrictHostKeyChecking=no -o PasswordAuthentication=no -i C:\\Users\\User\\cle alice@10.0.0.2 hostname');
     expect(out.trim()).toBe(srv.getHostname());
     expect(out).not.toMatch(/Permission denied/);
   });

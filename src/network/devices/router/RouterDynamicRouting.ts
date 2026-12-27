@@ -54,6 +54,7 @@ export interface DynamicRoutingCtx {
   getOspfIntegration(): RouterOSPFIntegration;
   /** The router's TCP stack — BGP peers over real TCP/179 sessions. */
   getTcpStack(): TcpStack;
+  egressInterfaceTowards?(ip: string): string | null;
   /**
    * Le bus de l'équipement. `BGPEngine.setBus()` existait et n'était
    * appelé nulle part : `publishNeighborState()` était donc du code
@@ -103,6 +104,7 @@ export class RouterDynamicRouting {
     this.bgpTcp = new BgpTcpAttachment(this.bgp, {
       ports: () => this.ctx.getPorts().entries(),
       tcpStack: () => this.ctx.getTcpStack(),
+      egressInterfaceTowards: (ip) => this.ctx.egressInterfaceTowards?.(ip) ?? null,
     });
     // An UPDATE that lands on a peer's converge must still reach our RIB.
     this.bgp.setOnRibChange(() => this.reflectRib());
@@ -179,7 +181,7 @@ export class RouterDynamicRouting {
     for (const [name, port] of this.ctx.getPorts()) {
       const ip = port.getIPAddress();
       const mask = port.getSubnetMask();
-      if (!ip || !mask || !port.getIsUp()) continue;
+      if (!ip || !mask || !port.getIsUp() || !port.lineProtocolHolds()) continue;
       out.push({
         network: networkOf(ip, mask), mask, iface: name, localIp: ip,
         bandwidthKbps: port.getEffectiveBandwidthKbps(),

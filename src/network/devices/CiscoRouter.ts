@@ -7,6 +7,7 @@
  *   - Boot sequence: Cisco IOS bootstrap
  */
 
+import { registerDeviceFamily } from './deviceFamilies';
 import { ciscoSshIdentification } from '@/network/protocols/ssh/serverIdentification';
 import { C2900_SOFTWARE, ciscoSoftwareBanner, type CiscoSoftwareIdentity } from './shells/cisco/CiscoPlatform';
 import { effectiveIosSshAlgorithms, iosSshClientProfile, iosSshTransportPolicy } from './router/security/CiscoSshAlgorithms';
@@ -67,6 +68,9 @@ import { TcpStack } from '../tcp/TcpStack';
 import { IPv6Address, type EthernetFrame, type IPv4Packet, type IPv6Packet, type UDPPacket } from '../core/types';
 import type { IPAddress } from '../core/types';
 import { IP_PROTO_TCP } from '../core/types';
+import type { Port } from '../hardware/Port';
+import type { TunnelEncapsulation } from './router/tunnel/TunnelInterfaces';
+import { DEFAULT_ETHERNET_MTU } from '../tcp/TcpSegmentSize';
 import { dispatchControlPlaneIpv4 } from './router/controlPlaneIpv4';
 import type { NeighborDTO } from './inspection/DeviceStateView';
 import type { IEventBus } from '@/events/EventBus';
@@ -93,6 +97,9 @@ const CISCO_UDP_OWNERS: ReadonlyMap<number, string> = new Map([
   [UDP_PORT_SNMP, 'snmp'],
   [UDP_PORT_VXLAN, 'vxlan'],
 ]);
+
+const TUNNEL_BW_KBPS = 100;
+const TUNNEL_DELAY_US = 50_000;
 
 export class CiscoRouter extends Router {
   protected override unreachableRateLimitDefaultMs(): number | null {
@@ -143,6 +150,8 @@ export class CiscoRouter extends Router {
     localKey: import('../pki/PkiKeyPair').PkiPrivateKey;
     trustAnchors: readonly import('../pki/X509Certificate').X509Certificate[];
     crls?: readonly import('../pki/CertificateRevocationList').CertificateRevocationList[];
+    crlSource?: (cert: import('../pki/X509Certificate').X509Certificate) => import('../pki/CertificateRevocationList').CertificateRevocationList | null;
+    trustpoint?: string;
     revocationCheck?: 'none' | 'crl' | 'crl-strict' | 'ocsp';
     clock?: () => number;
     ocspResponder?: import('../pki/OcspResponder').IOcspResponder;
@@ -150,6 +159,7 @@ export class CiscoRouter extends Router {
     const verifier = new CertificateVerifierImpl({
       trustAnchors: config.trustAnchors,
       crls: config.crls,
+      crlSource: config.crlSource,
       revocationCheck: config.revocationCheck ?? 'none',
       clock: config.clock ?? (() => this.getSystemClockMs()),
       ocspResponder: config.ocspResponder,
@@ -162,7 +172,7 @@ export class CiscoRouter extends Router {
       revocationCheck: config.revocationCheck,
       clock: config.clock ?? (() => this.getSystemClockMs()),
       verifier,
-    });
+    }, config.trustpoint);
   }
 
   clearIkeCertAuth(): void {
@@ -248,6 +258,10 @@ export class CiscoRouter extends Router {
         this.getTcpStack().connect(ip, port, opts),
       evaluateAclPermit: (aclName: string, sourceIp: string) =>
         this.evaluateAclPermit(aclName, sourceIp),
+      trackedObjectIsUp: (objectId: number) => {
+        const tracking = this.getTrackService();
+        return tracking.get(objectId) === undefined ? null : tracking.isUp(objectId);
+      },
     };
     this.cdpAgent = new CdpAgent(hostBase, () => this.getBus(), () => this.getScheduler());
     this.lldpAgent = new LldpAgent(hostBase, () => this.getBus(), () => this.getScheduler());
@@ -261,7 +275,10 @@ export class CiscoRouter extends Router {
     // un verdict different pour la meme liste, sur la meme machine.
     this.ntpAgent.setAclMatchFn((acl, srcIp) => this.evaluateAclPermit(acl, srcIp));
     this.glbpAgent = new GlbpAgent(hostBase, () => this.getBus(), () => this.getScheduler());
-    this.bfdAgent = new BfdAgent(hostBase, () => this.getBus(), () => this.getScheduler());
+    this.bfdAgent = new BfdAgent({
+      ...hostBase,
+      sendIpv6FrameNdpAware: (iface, packet, nextHop) => { this.ipv6Engine.sendFrameNdpAware(iface, packet, nextHop); },
+    }, () => this.getBus(), () => this.getScheduler());
     this.getBus().subscribe('bfd.session.changed', (e) => {
       if (e.payload.deviceId !== this.id) return;
       if (e.payload.newState !== 'down' && e.payload.newState !== 'admin-down') return;
@@ -272,16 +289,23 @@ export class CiscoRouter extends Router {
     this.bindIgmpToPim();
     this.syslogAgent = new SyslogAgent(hostBase, () => this.getBus(),
       () => this.getRouterScheduler());
-    this.radiusClient = new RadiusClientAgent(hostBase, () => this.getBus());
+    const radiusHost = {
+      ...hostBase,
+      sourceAddressFor: (destination: IPAddress) => this.radiusSourceAddress() ?? this.sourceAddressFor(destination),
+    };
+    this.radiusClient = new RadiusClientAgent(radiusHost, () => this.getBus());
     this.radiusServer = new RadiusServerAgent(hostBase, () => this.getBus());
-    this.radiusAccountingClient = new RadiusAccountingClient(hostBase, () => this.getBus());
+    this.radiusAccountingClient = new RadiusAccountingClient(radiusHost, () => this.getBus());
     this.radiusAccountingClient.useCounters(this.radiusClient.counters);
     this.coaListener = new CoaListener(hostBase, () => this.getBus());
     this.coaListener.setSessionHandler(this.defaultCoaSessionHandler());
     this.coaClient = new CoaClient(hostBase, () => this.getBus());
     this.radiusTcpClient = new RadiusTcpClient(hostBase, () => this.getBus(), () => this.tcpv2);
     this.radiusTcpServer = new RadiusTcpServer(hostBase, () => this.getBus(), () => this.tcpv2, this.radiusServer);
-    this.greAgent = new GreAgent(hostBase, () => this.getBus());
+    this.greAgent = new GreAgent({
+      ...hostBase,
+      sendEncapsulated: (tunnelId, request) => this.tunnels.sendEncapsulated(tunnelId, request),
+    }, () => this.getBus());
     this.snmpAgent = new SnmpAgent({
       ...hostBase,
       getSysDescr: () => `Cisco IOS Software, ${this.name}`,
@@ -480,8 +504,16 @@ export class CiscoRouter extends Router {
   protected override restartNtp(): void { this.ntpAgent.restart(); }
   getGlbpAgent(): GlbpAgent { return this.glbpAgent; }
   getBfdAgent(): BfdAgent { return this.bfdAgent; }
+
+  protected override checksOspfMtu(): boolean { return true; }
   getIgmpAgent(): IgmpAgent { return this.igmpAgent; }
   getPimAgent(): PimAgent { return this.pimAgent; }
+  private radiusSourceAddress(): IPAddress | null {
+    const name = getSecurityConfig(this).radiusDefaults.sourceInterface;
+    const port = name === undefined ? undefined : this.getPort(name);
+    return port?.getIsUp() ? port.getIPAddress() : null;
+  }
+
   getSyslogAgent(): SyslogAgent { return this.syslogAgent; }
   getRadiusClient(): RadiusClientAgent { return this.radiusClient; }
   getRadiusServer(): RadiusServerAgent { return this.radiusServer; }
@@ -504,6 +536,20 @@ export class CiscoRouter extends Router {
   getRadiusTcpClient(): RadiusTcpClient { return this.radiusTcpClient; }
   getRadiusTcpServer(): RadiusTcpServer { return this.radiusTcpServer; }
   getGreAgent(): GreAgent { return this.greAgent; }
+
+  protected override unconfiguredTunnelEncapsulation(): TunnelEncapsulation { return 'gre'; }
+
+  protected override initializeTunnelPort(port: Port): void {
+    this.tunnelEncapsulationChanged(port.getName(), port);
+  }
+
+  protected override tunnelEncapsulationChanged(iface: string, port: Port): void {
+    port.inheritLinkCharacteristics({
+      mtu: DEFAULT_ETHERNET_MTU - this.tunnels.overheadBytes(iface),
+      bandwidthKbps: TUNNEL_BW_KBPS, delayUs: TUNNEL_DELAY_US,
+    });
+  }
+
   getSnmpAgent(): SnmpAgent { return this.snmpAgent; }
   override getNetFlowAgent(): NetFlowAgent { return this.netflowAgent; }
 
@@ -719,3 +765,5 @@ export class CiscoRouter extends Router {
     ].join('\n');
   }
 }
+
+registerDeviceFamily('CiscoRouter', CiscoRouter);

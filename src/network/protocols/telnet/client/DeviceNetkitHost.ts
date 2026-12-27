@@ -14,6 +14,7 @@ export interface DeviceNetkitDeps {
   readonly readFile: (path: string) => string | null;
   readonly tty: boolean;
   readonly lookupHost: (name: string) => string | null | Promise<string | null>;
+  readonly lookupFailure: (name: string) => string;
   readonly servicePort: (name: string) => number | null;
   readonly reach: (ip: string, port: number) => Promise<TcpWireOutcome>;
   readonly routeFailure?: (ip: string) => string | null;
@@ -54,7 +55,7 @@ export class DeviceNetkitHost implements NetkitTelnetHost {
     }
     if (numericOnly) return unresolved('Name or service not known', true);
     const ip = family === 6 ? null : await this.deps.lookupHost(host);
-    if (ip === null) return unresolved('Name or service not known', true);
+    if (ip === null) return unresolved(this.deps.lookupFailure(host), true);
     return resolved([{ text: ip, family: 4 }], port, host);
   }
 

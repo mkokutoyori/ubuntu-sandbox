@@ -1,0 +1,70 @@
+
+User created.
+
+
+Table created.
+
+
+Table created.
+
+alter table zerr.zp add constraint a1 primary key (n) using index local
+*
+ERROR at line 1:
+ORA-14039: partitioning columns must form a subset of key columns of a UNIQUE index
+
+
+
+Table altered.
+
+
+INDEX_NAME   PAR UNIQUENES STATUS
+------------ --- --------- --------
+A1	     YES UNIQUE    N/A
+
+
+PARTITION_NAME															 STATUS
+-------------------------------------------------------------------------------------------------------------------------------- --------
+P1																 USABLE
+P2																 USABLE
+
+
+Table altered.
+
+alter table zerr.zt add constraint b1 primary key (n) using index local
+*
+ERROR at line 1:
+ORA-14016: underlying table of a LOCAL partitioned index must be partitioned
+
+
+
+Table created.
+
+create table zerr.zr (id number, n number, constraint r1 unique (n) using index local) partition by range (id) (partition p1 values less than (10))
+*
+ERROR at line 1:
+ORA-14039: partitioning columns must form a subset of key columns of a UNIQUE index
+
+
+
+INDEX_NAME   PAR UNIQUENES STATUS
+------------ --- --------- --------
+A1	     YES UNIQUE    N/A
+A2	     YES UNIQUE    N/A
+Q1	     YES UNIQUE    N/A
+
+
+Table altered.
+
+
+Table altered.
+
+
+INDEX_NAME   PAR UNIQUENES STATUS
+------------ --- --------- --------
+A1	     NO  UNIQUE    VALID
+A2	     YES UNIQUE    N/A
+Q1	     YES UNIQUE    N/A
+
+
+User dropped.
+

@@ -48,6 +48,12 @@ export type PortalOutcome =
   | { readonly ok: true; readonly user: string; readonly groups: readonly string[] }
   | { readonly ok: false; readonly reason: 'no-such-user' | 'bad-password' | 'no-server' | 'token-required' | 'bad-token' | 'no-second-factor-channel' };
 
+export interface VerifiedUser {
+  readonly source: IdentitySource;
+  readonly groups: readonly string[];
+  readonly remote?: RemoteIdentity;
+}
+
 export class AuthPortal {
   private session: Http1ServerSession | null = null;
   private timeoutSec = DEFAULT_AUTH_TIMEOUT_SEC;
@@ -82,49 +88,57 @@ export class AuthPortal {
   async authenticate(
     address: string, credentials: PortalCredentials, policyId?: string,
   ): Promise<PortalOutcome> {
+    const verified = await this.verify(address, credentials);
+    if ('refusal' in verified) return verified.refusal;
+    return this.admit(address, credentials.username, verified.source, verified.remote, policyId);
+  }
+
+  async verify(address: string, credentials: PortalCredentials): Promise<VerifiedUser | { readonly refusal: PortalOutcome }> {
     const vdom = this.deps.vdomOfAddress(address);
     const directory = this.deps.directory(vdom);
     const route = directory.authenticationRouteOf(credentials.username);
-    if (!route) return this.authenticateUndeclared(address, vdom, directory, credentials, policyId);
+    if (!route) return this.verifyUndeclared(address, vdom, directory, credentials);
 
     if (route.source === 'local') {
       if (directory.requiresSecondFactor(credentials.username)) {
         const second = await this.secondFactor(vdom, address, directory, credentials);
-        if (second !== null) return second;
+        if (second !== null) return { refusal: second };
       } else if (!directory.authenticateLocal(credentials.username, credentials.password)) {
         this.reportFailure(vdom, address, credentials.username);
-        return { ok: false, reason: 'bad-password' };
+        return { refusal: { ok: false, reason: 'bad-password' } };
       }
-      return this.admit(address, credentials.username, 'local', undefined, policyId);
+      return { source: 'local', groups: directory.groupsOf(credentials.username) };
     }
 
-    if (route.server === undefined) return { ok: false, reason: 'no-server' };
+    if (route.server === undefined) return { refusal: { ok: false, reason: 'no-server' } };
 
     const outcome = await this.deps.remoteAuthenticate(
       vdom, route.server, credentials.username, credentials.password);
     if (!outcome.accepted) {
       this.reportFailure(vdom, address, credentials.username);
-      return { ok: false, reason: 'bad-password' };
+      return { refusal: { ok: false, reason: 'bad-password' } };
     }
 
-    return this.admit(
-      address, credentials.username, route.source, { server: route.server, groups: outcome.groups ?? [] }, policyId);
+    return this.verifiedRemotely(directory, credentials.username, route.source, { server: route.server, groups: outcome.groups ?? [] });
   }
 
-  private async authenticateUndeclared(
-    address: string, vdom: string, directory: UserDirectory, credentials: PortalCredentials, policyId?: string,
-  ): Promise<PortalOutcome> {
-    if (directory.getUser(credentials.username) !== undefined) return { ok: false, reason: 'no-such-user' };
+  private verifiedRemotely(directory: UserDirectory, user: string, source: IdentitySource, remote: RemoteIdentity): VerifiedUser {
+    return { source, remote, groups: directory.groupsOf(user, remote) };
+  }
+
+  private async verifyUndeclared(
+    address: string, vdom: string, directory: UserDirectory, credentials: PortalCredentials,
+  ): Promise<VerifiedUser | { readonly refusal: PortalOutcome }> {
+    if (directory.getUser(credentials.username) !== undefined) return { refusal: { ok: false, reason: 'no-such-user' } };
     const servers = directory.groupServers();
-    if (servers.length === 0) return { ok: false, reason: 'no-such-user' };
+    if (servers.length === 0) return { refusal: { ok: false, reason: 'no-such-user' } };
     for (const server of servers) {
       const outcome = await this.deps.remoteAuthenticate(vdom, server, credentials.username, credentials.password);
       if (!outcome.accepted || outcome.source === undefined) continue;
-      return this.admit(
-        address, credentials.username, outcome.source, { server, groups: outcome.groups ?? [] }, policyId);
+      return this.verifiedRemotely(directory, credentials.username, outcome.source, { server, groups: outcome.groups ?? [] });
     }
     this.reportFailure(vdom, address, credentials.username);
-    return { ok: false, reason: 'bad-password' };
+    return { refusal: { ok: false, reason: 'bad-password' } };
   }
 
   private async secondFactor(

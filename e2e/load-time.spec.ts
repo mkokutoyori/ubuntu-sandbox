@@ -269,18 +269,17 @@ test.describe('lazy mode', () => {
   });
 });
 
-test.describe('lazy mode with idle preload', () => {
-  test('once the first screen is up, only the Linux platform is fetched in the background', async ({ page }) => {
+test.describe('the page as a visitor opens it', () => {
+  test('with nothing saved, an idle page runs no platform: the Linux one is only downloaded ahead by the built page', async ({ page }) => {
     test.setTimeout(90_000);
     await enterLazyMode(page, 'idle');
     const log = recordScriptRequests(page);
     await page.goto('/');
     await expect(addButton(page, 'Linux PC')).toBeVisible({ timeout: MAX_FIRST_SCREEN_MS });
     await waitForStore(page);
-
-    await expect.poll(() => log.matching('/platforms/linuxPlatform').length, { timeout: 30_000 }).toBeGreaterThan(0);
-    for (const other of ['windows', 'cisco', 'huawei', 'generic', 'asa', 'fortigate']) {
-      expect(log.matching(`/platforms/${other}Platform`)).toEqual([]);
+    await page.waitForTimeout(6_000);
+    for (const platform of ['linux', 'windows', 'cisco', 'huawei', 'generic', 'asa', 'fortigate']) {
+      expect(log.matching(`/platforms/${platform}Platform`)).toEqual([]);
     }
     expect(log.matching('/components/network/TerminalModal')).toEqual([]);
 

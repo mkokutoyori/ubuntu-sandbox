@@ -1,3 +1,5 @@
+import { identityFromString } from './StrongswanCredentials';
+
 export interface IpsecConn {
   readonly name: string;
   readonly settings: ReadonlyMap<string, string>;
@@ -74,7 +76,7 @@ export function parseIpsecSecrets(text: string): IpsecSecret[] {
     if (line.length === 0) continue;
     const colon = line.indexOf(':');
     if (colon === -1) continue;
-    const selectors = line.slice(0, colon).trim().split(/\s+/).filter(w => w.length > 0);
+    const selectors = line.slice(0, colon).trim().split(/\s+/).filter(w => w.length > 0).map(identityFromString);
     const rest = line.slice(colon + 1).trim().split(/\s+/);
     const kind = (rest[0] ?? '').toUpperCase();
     const secret = rest.slice(1).join(' ').replace(/^"|"$/g, '');
@@ -158,7 +160,11 @@ export function authRoundsOf(conn: IpsecConn, side: 'left' | 'right'): AuthRound
   const first = conn.settings.get(`${side}auth`) ?? legacyFirst ?? 'pubkey';
   const second = conn.settings.get(`${side}auth2`) ?? legacySecond;
   const address = hostOf(conn, side);
-  const declaredId = conn.settings.get(`${side}id`) ?? null;
+  const idOf = (setting: string): string | null => {
+    const typed = conn.settings.get(setting);
+    return typed === undefined ? null : identityFromString(typed);
+  };
+  const declaredId = idOf(`${side}id`);
   const firstIdentity = declaredId ?? (address.startsWith('%') ? null : address);
   const local = side === 'left';
   const round = (method: string, identity: string | null): AuthRound => {
@@ -172,7 +178,7 @@ export function authRoundsOf(conn: IpsecConn, side: 'left' | 'right'): AuthRound
   };
   const rounds = [round(first, firstIdentity)];
   if (second !== undefined) {
-    rounds.push(round(second, conn.settings.get(`${side}id2`) ?? (local ? declaredId : null)));
+    rounds.push(round(second, idOf(`${side}id2`) ?? (local ? declaredId : null)));
   }
   return rounds;
 }

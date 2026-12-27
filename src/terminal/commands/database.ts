@@ -6,15 +6,19 @@
  */
 
 
+import { withSplitLogon } from './sqlPlusInvocation';
+import type { CsvMarkup } from '@/database/oracle/commands/SqlPlusMarkup';
 import { PASSWORD_MANAGEMENT_SCRIPT } from '@/database/oracle/security/passwordManagementScript';
-import { localInstanceNamedBy, ORACLE_HOME_PROGRAMS, ORACLE_PROFILE_SCRIPT, type LocalInstance } from '@/database/oracle/client/LocalInstance';
+import { INVENTORY_POINTER, INVENTORY_POINTER_TEXT, OPATCH_VERSION } from '@/database/oracle/patching/HomeInventory';
+import { localInstanceNamedBy, OPATCH_DIRECTORY, ORACLE_PROFILE_SCRIPT, type LocalInstance } from '@/database/oracle/client/LocalInstance';
+import { ORACLE_HOME_PROGRAMS, ORACLE_PATCHING_PROGRAMS } from '@/database/oracle/client/homePrograms';
 import { spelledName } from '@/database/oracle/naming/QuotedNames';
 import type { Errno } from '@/network/core/Errno';
 import { damagedBlocksIn } from '@/database/oracle/storage/DamagedBlocks';
 import { declaredBytesOfImage } from '@/database/oracle/storage/OracleFileSize';
 import type { ByteRange } from '@/network/devices/linux/VirtualFileSystem';
 import { superuserAdmittedAsOsdba } from '@/network/devices/linux/OracleOsAuthentication';
-import { binaryStubContent, SHIPPED_STUB_CONTENT } from '@/network/devices/linux/service/CriticalFiles';
+import { binaryStubContent } from '@/network/devices/linux/service/CriticalFiles';
 import { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { SQLPlusSession } from '@/database/oracle/commands/SQLPlusSession';
 import type { SqlPlusRestrictLevel } from '@/database/oracle/commands/SqlPlusRestriction';
@@ -29,14 +33,16 @@ import { databaseCreationParameterFile } from '@/database/oracle/ServerParameter
 import { defaultOracleConfig } from '@/database/engine/types/DatabaseConfig';
 import { controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf } from '@/database/oracle/storage/ControlFileImage';
 import { databaseFilesOf, OracleFilesystemSync, type SavedDatabaseDamage } from '@/adapters/OracleFilesystemSync';
+import { PLAN_TABLE_SCRIPT } from '@/database/oracle/plan/PlanTable';
 import { ORACLE_CREATED_FILE_MODE } from '@/database/oracle/storage/OracleFileModes';
 import { OracleRedoTransport } from '@/adapters/OracleRedoTransport';
 import { OracleManagedRecovery } from '@/adapters/OracleManagedRecovery';
 import type { UtlFileStatus } from '@/database/oracle/UtlFileEngine';
+import { oracleServerNetwork, type NetworkedDevice } from '@/network/oracle-net/OracleServerNetwork';
 import { answerBrokerCommand } from '@/adapters/OracleBrokerDmon';
 import { OracleControlFileAutobackup } from '@/adapters/OracleControlFileAutobackup';
 import { OracleRoleTransition } from '@/adapters/OracleRoleTransition';
-import { OracleSystemdSync } from '@/adapters/OracleSystemdSync';
+import { OracleSystemdSync, listenerStoppedOn } from '@/adapters/OracleSystemdSync';
 import { OracleAuditSyslogSync } from '@/adapters/OracleAuditSyslogSync';
 import { OracleListenerTcpSync } from '@/adapters/OracleListenerTcpSync';
 import { adoptMountedDatabase, describeMountedDatabase, revivedDatabaseIdentity, savedDatabaseIdentity, type SavedDatabaseIdentity } from '@/adapters/OracleDatabaseDuplication';
@@ -45,7 +51,7 @@ import { EventBus, type IEventBus } from '@/events/EventBus';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { DeviceCatalogRegistry } from '@/terminal/subshells/rman/catalog/DeviceCatalogRegistry';
 import { reclaimableBytesInRecoveryArea } from '@/terminal/subshells/rman/policy/ReclaimableBackups';
-import { resolveOracleConnectTarget, primaryIpv4 } from './oracleNet';
+import { resolveOracleConnectTarget, storedLogonFor, primaryIpv4 } from './oracleNet';
 import { DeviceConfigRegistry } from '@/terminal/subshells/rman/session/DeviceConfigRegistry';
 import { databaseFindings } from '@/terminal/subshells/rman/core/dataRecoveryAdvisor';
 import { LinuxRmanContext } from '@/terminal/subshells/rman/integration/LinuxRmanContext';
@@ -55,7 +61,7 @@ import { attachRacCssAgent, _resetRacCssAgentAttachments } from '@/database/orac
 import { attachRacCacheFusionAgent, _resetRacCacheFusionAgentAttachments } from '@/database/oracle/rac/RacCacheFusionAgent';
 import { DEFAULT_HOST_CLOCK, type OracleHostClock } from '@/database/oracle/time/OracleHostClock';
 import type { AlertLogEntry } from '@/database/oracle/alert/AlertLog';
-import type { DatabaseIdentity, OracleHostIdentity } from '@/database/oracle/OracleInstance';
+import type { DatabaseIdentity, OracleHostIdentity, ServerProgramRunner } from '@/database/oracle/OracleInstance';
 import { IPAddress } from '@/network/core/types';
 import type { ClientProgram } from '@/network/equipment/HostCapabilities';
 
@@ -224,6 +230,10 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
       const dev = EquipmentRegistry.getInstance().getById(deviceId) as unknown as { fileStatusAsOracle?: (p: string) => UtlFileStatus } | null;
       return typeof dev?.fileStatusAsOracle === 'function' ? dev.fileStatusAsOracle(path) : null;
     });
+    db.instance.setServerProgramRunner((argv, directory, environment) => {
+      const dev = EquipmentRegistry.getInstance().getById(deviceId) as unknown as { runProgramAsOracle?: ServerProgramRunner } | null;
+      return typeof dev?.runProgramAsOracle === 'function' ? dev.runProgramAsOracle(argv, directory, environment) : { errno: 'ENOENT' };
+    });
     db.instance.setOsCommandRunner((cmd) => {
       const dev = EquipmentRegistry.getInstance().getById(deviceId);
       const run = (dev as unknown as { runSshCommandSync?: (u: string, c: string) => { output: string; exitCode: number } | null } | null)?.runSshCommandSync;
@@ -231,9 +241,9 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     });
     const duplicated = db;
     db.setDuplicationPort({
-      describe: () => describeMountedDatabase(duplicated, factoryOracleDatabase(), savedRmanRepository(deviceId)),
+      describe: () => withFactoryOracleDatabase((factory) => describeMountedDatabase(duplicated, factory, savedRmanRepository(deviceId))),
       adopt: (source) => {
-        adoptMountedDatabase(duplicated, source, factoryOracleDatabase());
+        withFactoryOracleDatabase((factory) => adoptMountedDatabase(duplicated, source, factory));
         forgetRmanRepository(deviceId);
         if (source.repository !== null) restoreRmanRepository(deviceId, source.repository);
         oracleFsSyncs.get(deviceId)?.primeDatafiles(deviceId);
@@ -256,6 +266,9 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     // Database links resolve their USING clause through the same Oracle
     // Net client as sqlplus@/tnsping — alias in this device's
     // tnsnames.ora or EZConnect, possibly to a remote topology host.
+    const machine = EquipmentRegistry.getInstance().getById(deviceId);
+    if (machine !== undefined) db.setServerNetwork(oracleServerNetwork(machine as unknown as NetworkedDevice));
+
     db.setDbLinkResolver((connectString, client) => {
       const local = EquipmentRegistry.getInstance().getById(deviceId);
       if (!local) {
@@ -339,20 +352,26 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     // (dbstart/systemd would have started it); `lsnrctl stop` still
     // takes it down realistically (ORA-12541 on @connects).
     const bootedHost = dev as unknown as { systemdUnitIsStopped?: (unit: string) => boolean } | undefined;
-    if (bootedHost?.systemdUnitIsStopped?.(ORACLE_STACK_UNIT) !== true) db.instance.startListener();
+    const listenerRuns = bootedHost?.systemdUnitIsStopped?.(ORACLE_STACK_UNIT) !== true
+      && !listenerStoppedOn(EquipmentRegistry.getInstance().getById(deviceId) ?? null, db.instance.config.sid);
+    if (listenerRuns) db.instance.startListener();
     // A RAC joiner shares the founding node's storage/catalog — installing
     // the demo schemas again would try to re-CREATE the same USERS/tables
     // against data that already has them.
     if (!racPrimaryDb) installAllDemoSchemas(db);
     oracleInstances.set(deviceId, db);
+    const opened = db;
+    dev?.onRetire(() => { if (oracleInstances.get(deviceId) === opened) removeOracleDatabase(deviceId); });
     announceOracleInstances();
     // The boot provisioning (initOracleFilesystem) wrote the seed
     // datafiles before the database existed — tell the FS sync they are
     // materialised so it never recreates a file the user later deletes.
     sync.primeDatafiles(deviceId);
     sync.primeSgaMemory(deviceId);
-    listenerTcp.primeListener(deviceId);
-    db.instance.listener.announceStart();
+    if (listenerRuns) {
+      listenerTcp.primeListener(deviceId);
+      db.instance.listener.announceStart();
+    }
 
     if (racInfo) {
       // instance_name defaults to the SID (initParameters()); a RAC
@@ -377,58 +396,6 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
   return db;
 }
 
-const SQL_ARGUMENT = /\b(select|insert|update|delete|merge|begin|exec|create|drop|alter|commit|rollback|truncate|grant|revoke)\b/i;
-
-export interface SqlPlusInvocation {
-  readonly connArgs: string[] | null;
-  readonly startScript: string | null;
-}
-
-const QUOTED_LOGON = /\sas\s+\w+$/i;
-
-export function withSplitLogon(args: readonly string[]): string[] {
-  return args.flatMap((arg) => (QUOTED_LOGON.test(arg.trim()) && !SQL_ARGUMENT.test(arg) ? arg.trim().split(/\s+/) : [arg]));
-}
-
-export function readsStandardInput(line: string): boolean {
-  return /<</.test(line) || /(^|\s)<\s*\S/.test(line);
-}
-
-export function isSilentSqlPlus(args: readonly string[]): boolean {
-  return args.some(arg => /^-s(ilent)?$/i.test(arg));
-}
-
-function invocationWords(args: readonly string[]): { readonly options: readonly string[]; readonly startScript: string | null; readonly connectArg: string | undefined } {
-  const scriptIndex = args.findIndex(a => a.startsWith('@') && a.length > 1);
-  const startScript = scriptIndex === -1 ? null : [args[scriptIndex].slice(1), ...args.slice(scriptIndex + 1)].join(' ');
-  const options = scriptIndex === -1 ? args : args.slice(0, scriptIndex);
-  return { options, startScript, connectArg: options.find(a => !a.startsWith('-') && (a.includes('/') || a.includes('@'))) };
-}
-
-export function parseSqlPlusInvocation(args: readonly string[]): SqlPlusInvocation {
-  const { options, startScript, connectArg } = invocationWords(args);
-  const isSysdba = /^\s*\/\s+as\s+sysdba\s*$/i.test(options.filter(a => !a.startsWith('-')).join(' '));
-  const bareUser = connectArg === undefined && !isSysdba
-    ? options.find(a => !a.startsWith('-') && !SQL_ARGUMENT.test(a) && !/^(as|sysdba|sysoper)$/i.test(a))
-    : undefined;
-  const connArgs = isSysdba ? ['/', 'as', 'sysdba'] : connectArg ? [connectArg] : bareUser ? [bareUser] : null;
-  return { connArgs, startScript };
-}
-
-export function sqlPlusBatchInput(args: readonly string[], stdin?: string): string[] {
-  const { options, connectArg } = invocationWords(args);
-  const statements = options
-    .filter(a => a !== connectArg && !a.startsWith('-') && SQL_ARGUMENT.test(a))
-    .flatMap(a => a.split(';').map(statement => statement.trim()).filter(Boolean).map(statement => `${statement};`));
-  const lines = stdin === undefined || stdin === '' ? [] : stdin.replace(/\r?\n$/, '').split(/\r?\n/);
-  return [...statements, ...lines];
-}
-
-export interface SqlPlusRun {
-  readonly output: string;
-  readonly exitCode: number;
-}
-
 /**
  * Create a SQL*Plus session for a device.
  * Parses the sqlplus command arguments to extract credentials.
@@ -436,6 +403,7 @@ export interface SqlPlusRun {
 export interface SqlPlusSessionOptions {
   readonly clientOnly?: boolean;
   readonly silent?: boolean;
+  readonly markup?: CsvMarkup;
   readonly restrictLevel?: SqlPlusRestrictLevel;
   readonly environment?: (name: string) => string | undefined;
 }
@@ -498,7 +466,10 @@ export function createSQLPlusSession(
   let failoverEnabled = false;
   let connectService: string | null = null;
   if (connectIdentifier === null && connArg && localInstance.kind === 'refused') netError = localInstance.error;
-  if (connectIdentifier && localDevice) {
+  const asksStoredLogon = connectIdentifier !== null && connArg.startsWith('/@');
+  const storedLogon = asksStoredLogon && localDevice ? storedLogonFor(localDevice, connectIdentifier!) : null;
+  if (storedLogon !== null && 'error' in storedLogon) netError = storedLogon.error;
+  else if (connectIdentifier && localDevice) {
     const res = resolveOracleConnectTarget(localDevice, connectIdentifier, getOracleDatabase);
     if (res.ok === false) { netError = res.error; }
     else {
@@ -533,9 +504,11 @@ export function createSQLPlusSession(
   if (localDevice) {
     session.setTnsResolver((id) =>
       resolveOracleConnectTarget(localDevice, id, getOracleDatabase));
+    session.setStoredLogons((id) => storedLogonFor(localDevice, id));
   }
 
   session.setSilent(options.silent === true);
+  if (options.markup !== undefined) session.setMarkup(options.markup);
   session.setRestrictLevel(options.restrictLevel ?? 0);
   if (options.environment !== undefined) session.setEnvironment(options.environment);
   const banner = session.getBanner(hostClockOf(localDevice) ?? DEFAULT_HOST_CLOCK);
@@ -551,6 +524,8 @@ export function createSQLPlusSession(
   if (connArg) {
     if (connArg === '/' && (asSysdba || administrativeRole !== undefined || requestedPrivilege === 'SYSASM')) {
       // sqlplus / as sysdba
+    } else if (asksStoredLogon) {
+      if (storedLogon !== null && 'username' in storedLogon) ({ username, password } = storedLogon);
     } else if (connArg.includes('/')) {
       // First slash only — EZConnect identifiers carry slashes
       // (user/pass@//host:port/service); the @-part was already
@@ -579,7 +554,7 @@ export function createSQLPlusSession(
     loginOutput = session.logOn(username || 'SYS', password, true);
   } else if (connArg === '/') {
     loginOutput = session.logOnAsOsUser();
-  } else if (username) {
+  } else if (username || asksStoredLogon) {
     loginOutput = session.logOn(username, password);
   }
 
@@ -622,12 +597,16 @@ export function getRegisteredOracleDatabase(deviceId: string): OracleDatabase | 
  */
 export type OracleTopologyState = OracleDelta;
 
-function factoryOracleDatabase(): OracleDatabase {
+function withFactoryOracleDatabase<T>(use: (factory: OracleDatabase) => T): T {
   const factory = new OracleDatabase();
   factory.instance.setEventBus(new EventBus());
   factory.instance.startup();
   installAllDemoSchemas(factory);
-  return factory;
+  try {
+    return use(factory);
+  } finally {
+    factory.instance.terminate();
+  }
 }
 
 /**
@@ -639,7 +618,7 @@ function factoryOracleDatabase(): OracleDatabase {
  */
 export function captureOracleState(deviceId: string): OracleTopologyState | null {
   const db = getRegisteredOracleDatabase(deviceId);
-  return db ? captureOracleDelta(db, factoryOracleDatabase()) : null;
+  return db ? withFactoryOracleDatabase((factory) => captureOracleDelta(db, factory)) : null;
 }
 
 export type OracleIdentityState = SavedDatabaseIdentity;
@@ -662,7 +641,7 @@ export interface OracleControlFileState {
 
 function savedAlertLog(db: OracleDatabase): readonly AlertLogEntry[] {
   const entries = db.instance.alertLog().entries();
-  const factory = factoryOracleDatabase().instance.alertLog().entries();
+  const factory = withFactoryOracleDatabase((factory) => [...factory.instance.alertLog().entries()]);
   const untouched = entries.length === factory.length && entries.every((entry, index) => entry.text === factory[index].text);
   return untouched ? [] : entries.map((entry) => ({ ...entry }));
 }
@@ -704,7 +683,7 @@ export function restoreOracleState(deviceId: string, state: OracleTopologyState)
 let filesOfAFactoryDatabase: readonly string[] | null = null;
 
 function factoryDatabaseFiles(): readonly string[] {
-  filesOfAFactoryDatabase ??= Object.freeze(databaseFilesOf(factoryOracleDatabase()));
+  filesOfAFactoryDatabase ??= Object.freeze(withFactoryOracleDatabase(databaseFilesOf));
   return filesOfAFactoryDatabase;
 }
 
@@ -723,6 +702,8 @@ export function removeOracleDatabase(deviceId: string): void {
   oracleSystemdSyncs.delete(deviceId);
   oracleAuditSyslogSyncs.get(deviceId)?.stop();
   oracleAuditSyslogSyncs.delete(deviceId);
+  oracleListenerTcpSyncs.get(deviceId)?.stop();
+  oracleListenerTcpSyncs.delete(deviceId);
   const db = oracleInstances.get(deviceId);
   if (db) {
     try { db.instance.terminate(); } catch { /* ignore */ }
@@ -948,6 +929,8 @@ REM   Recompiles all invalid PL/SQL objects.
 SELECT 'All objects recompiled successfully.' FROM DUAL;
 `,
 
+    [`${oracleHome}/rdbms/admin/utlxplan.sql`]: PLAN_TABLE_SCRIPT,
+
     [`${oracleHome}/rdbms/admin/utlpwdmg.sql`]: PASSWORD_MANAGEMENT_SCRIPT,
 
     // ── Datafiles ($ORACLE_BASE/oradata/ORCL/) ────────────────
@@ -1006,6 +989,7 @@ Completed: ALTER DATABASE OPEN
 
     // ── Fast Recovery Area ────────────────────────────────────
     [`${ORACLE_CONFIG.FRA}/.keep`]: '',
+    '/etc/oraInst.loc': INVENTORY_POINTER_TEXT,
   };
 
   const install = (device as unknown as {
@@ -1025,10 +1009,15 @@ Completed: ALTER DATABASE OPEN
   }
   const homeFiles: Array<[string, string, number]> = [
     ...Object.entries(ORACLE_HOME_PROGRAMS).map(([program, mode]): [string, string, number] => [program, binaryStubContent(program), mode]),
-    ...Object.entries(ORACLE_HOME_SCRIPTS).map(([script, mode]): [string, string, number] => [script, SHIPPED_STUB_CONTENT, mode]),
+    ...Object.entries(ORACLE_HOME_SCRIPTS).map(([script, mode]): [string, string, number] => [script, '#!/bin/sh\n', mode]),
   ];
-  for (const [name, content, mode] of homeFiles) {
-    const path = `${ORACLE_CONFIG.BIN_DIR}/${name}`;
+  const placed: Array<[string, string, number]> = [
+    ...homeFiles.map(([name, content, mode]): [string, string, number] => [`${ORACLE_CONFIG.BIN_DIR}/${name}`, content, mode]),
+    ...Object.entries(ORACLE_PATCHING_PROGRAMS).map(([program, mode]): [string, string, number] => [`${OPATCH_DIRECTORY}/${program}`, binaryStubContent(program), mode]),
+    [`${OPATCH_DIRECTORY}/version.txt`, `OPATCH_VERSION:${OPATCH_VERSION}\n`, 0o640],
+    [INVENTORY_POINTER, INVENTORY_POINTER_TEXT, 0o640],
+  ];
+  for (const [path, content, mode] of placed) {
     if (install) install(path, content, ORACLE_OS_UID, ORACLE_OS_GID, mode);
     else device.writeFileFromEditor?.(path, content);
   }

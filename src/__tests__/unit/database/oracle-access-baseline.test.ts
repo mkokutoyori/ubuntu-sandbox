@@ -97,11 +97,15 @@ describe('le refus d’administration à un non-DBA', () => {
     sh.dispose();
   });
 
-  it('un GRANT sur une table qui ne lui appartient pas rend ORA-01031', () => {
+  it('un GRANT sur une table qu’il ne voit pas rend ORA-00942, ORA-01031 des qu’il la lit', () => {
     const sh = sysdba('b7');
     run(sh, 'CREATE TABLE secret (x NUMBER);');
     run(sh, 'CREATE USER dave IDENTIFIED BY "Aa1234";');
     asBob(sh);
+    expect(run(sh, 'GRANT SELECT ON SYS.secret TO dave;')).toMatch(/ORA-00942/);
+    run(sh, 'CONNECT / AS SYSDBA');
+    run(sh, 'GRANT SELECT ON secret TO bob;');
+    run(sh, 'CONNECT bob/Aa1234');
     expect(run(sh, 'GRANT SELECT ON SYS.secret TO dave;')).toMatch(/ORA-01031/);
     sh.dispose();
   });

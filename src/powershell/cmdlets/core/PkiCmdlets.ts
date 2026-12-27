@@ -12,7 +12,7 @@ import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { IPkiProvider } from '@/powershell/providers/PSProviders';
 import { certificateProviderPath, parseCertificatePath } from '@/network/devices/windows/PSCertificatePaths';
-import { itemObject } from './PathCmdlets';
+import { expandPathSpec, itemObject, pathItemOf } from './PathCmdlets';
 import { certificateObject } from './CertificateObject';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
@@ -99,6 +99,40 @@ export class ExportCertificateCmdlet implements ICmdlet {
     if (!ctx.shouldProcess(`Item: ${thumbprint} Destination: ${path}`, 'Export certificate')) return null;
     fs.writeFile(path, text);
     return itemObject(fs, path);
+  }
+}
+
+const NO_SUCH_CERTIFICATE_OBJECT = 'Cannot find the requested object.';
+
+export class GetPfxCertificateCmdlet implements ICmdlet {
+  readonly name = 'get-pfxcertificate';
+  readonly displayName = 'Get-PfxCertificate';
+  readonly aliases = [] as const;
+  readonly parameters = ['FilePath', 'LiteralPath', 'Password', 'NoPromptForPassword'] as const;
+  readonly switchParameters = ['NoPromptForPassword'] as const;
+  readonly parameterValues = { FilePath: 'path', LiteralPath: 'path' } as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const pki = requirePki(ctx, 'Get-PfxCertificate');
+    const fs = ctx.providers.filesystem;
+    const literal = ctx.named['literalpath'];
+    const asked = literal ?? ctx.named['filepath'] ?? ctx.positional[0] ?? ctx.pipeInput ?? null;
+    if (asked === null) throw new PSRuntimeError('Cannot process command because of one or more missing mandatory parameters: FilePath.');
+    const typed = (Array.isArray(asked) ? asked : [asked]).map(pathItemOf);
+    const located = typed.map((path) => {
+      const absolute = fs.normalizePath(ctx.runtime.locations.resolve(path) ?? path, fs.getCwd());
+      const found = literal === undefined ? expandPathSpec(fs, absolute) : [absolute];
+      return { path, files: found.filter(file => fs.exists(file) && !fs.isDirectory(file)) };
+    });
+    const missing = located.filter(({ files }) => files.length === 0);
+    if (missing.length === located.length) throw new PSRuntimeError('Command cannot find any of the specified files.');
+    const read = located.flatMap(({ files }) => files).flatMap((file) => {
+      const certificate = pki.readCertificate(fs.readFile(file));
+      if (certificate === null) ctx.emitError(NO_SUCH_CERTIFICATE_OBJECT);
+      return certificate === null ? [] : [certificateObject(certificate)];
+    });
+    for (const { path } of missing) ctx.emitError(`The following file could not be found: ${path}.`);
+    return read.length === 1 ? read[0] : (read as unknown as PSValue);
   }
 }
 

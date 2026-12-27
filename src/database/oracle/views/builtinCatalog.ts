@@ -119,7 +119,7 @@ export const BUILTIN_VIEWS: readonly BuiltinViewEntry[] = Object.freeze([
   { name: 'DBA_TAB_STATISTICS',     text: fixed('DBA_TAB_STATISTICS', 'SYS.TAB_STATS$'), comment: 'Table statistics' },
   { name: 'DBA_DIRECTORIES',        text: fixed('DBA_DIRECTORIES', 'SYS.DIR$'),    comment: 'Directory objects' },
   { name: 'DBA_DB_LINKS',           text: fixed('DBA_DB_LINKS', 'SYS.LINK$'),      comment: 'Database links' },
-  { name: 'DBA_JOBS',               text: fixed('DBA_JOBS', 'SYS.JOB$'),           comment: 'DBMS_JOB scheduled jobs' },
+  { name: 'DBA_JOBS',               text: fixed('DBA_JOBS', 'SYS.SCHEDULER$_DBMSJOB_MAP'), comment: 'DBMS_JOB scheduled jobs' },
   { name: 'DBA_SCHEDULER_JOBS',     text: fixed('DBA_SCHEDULER_JOBS', 'SYS.SCHEDULER$_JOB'), comment: 'DBMS_SCHEDULER jobs' },
   { name: 'DBA_SYNONYMS',           text: fixed('DBA_SYNONYMS', 'SYS.SYN$'),       comment: 'Synonyms' },
 
@@ -148,3 +148,7 @@ export const BUILTIN_VIEW_BY_NAME: ReadonlyMap<string, BuiltinViewEntry> =
 
 /** Names of every built-in view, uppercased. */
 export const BUILTIN_VIEW_NAMES: readonly string[] = BUILTIN_VIEWS.map(v => v.name);
+
+export function isFixedTable(name: string): boolean {
+  return BUILTIN_VIEWS.some(view => view.name === name || view.text.includes(` ${name} `));
+}

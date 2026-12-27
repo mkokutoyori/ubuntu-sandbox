@@ -1,5 +1,5 @@
 {
- "reference": "Oracle Database Free 23.26.4, PDB FREEPDB1",
+ "reference": "Oracle Database Free 23.26.4, PDB FREEPDB1 ; rows of #1 and #2 measured again on 19.3 (DEFAULT_CONSUMER_GROUP is granted with GRANT_OPTION, EM_EXPRESS_ALL exists)",
  "corpus": [
   {
    "id": 1,
@@ -52,11 +52,6 @@
    "sql": "SELECT COUNT(*) AS n FROM DBA_XDS_ACL_REFSTAT"
   },
   {
-   "id": 11,
-   "kind": "query",
-   "sql": "SELECT COUNT(*) AS n FROM DBA_END_USER_SECURITY_CONTEXTS"
-  },
-  {
    "id": 12,
    "kind": "query",
    "sql": "SELECT COUNT(*) AS n FROM DBA_GOLDENGATE_PRIVILEGES"
@@ -76,7 +71,7 @@
     [
      "PUBLIC",
      "DEFAULT_CONSUMER_GROUP",
-     "NO",
+     "YES",
      "YES"
     ],
     [
@@ -109,6 +104,11 @@
     ],
     [
      "DBA",
+     "ADMINISTER RESOURCE MANAGER",
+     "NO"
+    ],
+    [
+     "EM_EXPRESS_ALL",
      "ADMINISTER RESOURCE MANAGER",
      "NO"
     ],
@@ -214,18 +214,6 @@
    ]
   },
   "10": {
-   "error": null,
-   "message": null,
-   "header": [
-    "N"
-   ],
-   "rows": [
-    [
-     "0"
-    ]
-   ]
-  },
-  "11": {
    "error": null,
    "message": null,
    "header": [

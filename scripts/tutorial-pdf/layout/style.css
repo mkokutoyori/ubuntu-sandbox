@@ -22,6 +22,7 @@
     border-bottom: 0.6pt solid #222;
     vertical-align: bottom;
     padding-bottom: 1.5mm;
+    margin-bottom: 3mm;
   }
   @top-right {
     content: counter(page) "/" counter(pages);
@@ -31,6 +32,7 @@
     border-bottom: 0.6pt solid #222;
     vertical-align: bottom;
     padding-bottom: 1.5mm;
+    margin-bottom: 3mm;
   }
 }
 
@@ -119,7 +121,7 @@ nav.toc h2.toc-title {
 
 h1 { string-set: part content(text); }
 
-nav.toc ul { list-style: none; margin: 0; padding: 0; }
+nav.toc ul { list-style: none; margin: 0; padding: 0; line-height: 1.33; }
 
 nav.toc li a {
   display: flex;
@@ -209,6 +211,8 @@ code {
 }
 
 .code { margin: 2.5mm 0 3.5mm 0; break-inside: avoid; }
+
+.summary, ul.short, ol.short { break-inside: avoid; }
 
 .code-label {
   font-family: "Liberation Serif", serif;
@@ -322,6 +326,10 @@ td {
   background: #f7f9fb;
 }
 
+th code { background: none; color: inherit; padding: 0; }
+
+table.crowded code { overflow-wrap: anywhere; }
+
 td p, th p { margin: 0; text-align: left; }
 
 figure { margin: 4mm 0; text-align: center; break-inside: avoid; }
@@ -349,3 +357,6 @@ hr { border: none; border-top: 0.6pt solid #c9ced4; margin: 5mm 0; }
 }
 
 .part-intro { font-size: 10.8pt; }
+
+ul.task-list { list-style: none; padding-left: 0.4em; }
+ul.task-list input { margin-right: 0.5em; }

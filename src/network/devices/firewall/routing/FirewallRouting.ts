@@ -28,9 +28,10 @@ import type { IEventBus } from '../../../../events/EventBus';
 import type { TcpSocket, TcpStack } from '../../../tcp/TcpStack';
 import {
   OSPF_DEFAULTS, RIP_DEFAULTS,
-  type BgpConfiguration, type OspfConfiguration, type RipConfiguration, type RouteMapPatch, type AsPathListPatch, type CommunityListPatch, type KeyChainPatch,
+  type BgpConfiguration, type OspfConfiguration, type Ospf6Configuration, type RipConfiguration, type RouteMapPatch, type AsPathListPatch, type CommunityListPatch, type KeyChainPatch,
 } from './DynamicRoutingTypes';
 import { FirewallBgp } from './FirewallBgp';
+import { FirewallOspf6, type FirewallOspf6Deps } from './FirewallOspf6';
 import type { FirewallRoute } from '../l3/RouteTable';
 
 export interface RoutingPortFacts {
@@ -62,6 +63,7 @@ export interface FirewallRoutingDeps {
   readonly egressToward?: (ip: string) => { localIp: string; localIface: string } | null;
   readonly listenBgp: (accept: (socket: TcpSocket) => void) => void;
   readonly ensureBfdSession: (iface: string, neighborIp: string) => void;
+  readonly ipv6: Pick<FirewallOspf6Deps, 'dataPlane' | 'ports' | 'interfaceIndex'>;
 }
 
 const RIP_INVALID_SECONDS = RIP_TIMERS.ROUTE_TIMEOUT_MS / 1000;
@@ -107,6 +109,7 @@ function authTypeOf(mode: string | undefined): number {
 
 export class FirewallRouting {
   private readonly bgpService: FirewallBgp;
+  private readonly ospf6Service: FirewallOspf6;
   private rip: RIPEngine | null = null;
   private readonly accessLists = new AccessListStore();
   private readonly prefixLists = new IpPrefixListStore();
@@ -138,7 +141,20 @@ export class FirewallRouting {
       asPathLists: () => this.asPathLists,
       communityLists: () => this.communityLists,
     });
+    this.ospf6Service = new FirewallOspf6({
+      deviceId: deps.deviceId,
+      bus: deps.bus,
+      ...deps.ipv6,
+      sendFrame: deps.sendFrame,
+      fallbackRouterId: () => this.derivedRouterId(),
+      permitsRoute: (routeMap, network, prefixLength) => this.routePolicyPermits(routeMap, network, prefixLength),
+      ensureBfdSession: deps.ensureBfdSession,
+    });
   }
+
+  applyOspf6(config: Ospf6Configuration): void { this.ospf6Service.apply(config); }
+
+  getOspf6(): FirewallOspf6 { return this.ospf6Service; }
 
   applyBgp(config: BgpConfiguration): string | undefined {
     return this.bgpService.apply(config);
@@ -200,6 +216,8 @@ export class FirewallRouting {
     });
     engine.routingTableSync?.onRoutes(() => { this.installOspfRoutes(); });
 
+    engine.setReferenceBandwidth(config.referenceBandwidthMbit);
+    engine.setAbrRequiresBackbone(config.abrType === 'cisco' || config.abrType === 'ibm');
     for (const area of config.areas) {
       engine.setAreaType(area.id, engineAreaType(area.type));
     }
@@ -255,8 +273,12 @@ export class FirewallRouting {
   getRoutePolicies(): RoutePolicyStore { return this.routePolicies; }
 
   routeMapPermits(name: string, network: string, mask: string): boolean {
+    return this.routePolicyPermits(name, network, maskPrefixLength(mask));
+  }
+
+  private routePolicyPermits(name: string, network: string, prefixLength: number): boolean {
     const verdict = this.routePolicies.get(name)?.evaluate(
-      { network, prefixLength: maskPrefixLength(mask), asPath: [], communities: [] },
+      { network, prefixLength, asPath: [], communities: [] },
       this.prefixLists, this.asPathLists, this.communityLists);
     return verdict !== undefined && verdict.action !== 'deny';
   }
@@ -267,6 +289,7 @@ export class FirewallRouting {
     for (const rule of patch.rules) {
       const node = policy.upsertNode(rule.id, rule.action);
       if (rule.matchPrefixList !== undefined) node.ifMatch({ ipPrefix: rule.matchPrefixList });
+      if (rule.matchPrefixList6 !== undefined) node.ifMatch({ ipv6Prefix: rule.matchPrefixList6 });
       if (rule.matchAsPath !== undefined) node.ifMatch({ asPath: rule.matchAsPath });
       if (rule.matchCommunity !== undefined) node.ifMatch({ community: rule.matchCommunity });
       node.applySet({
@@ -314,6 +337,17 @@ export class FirewallRouting {
 
   removeAccessList(name: string): void {
     if (this.accessLists.remove(name)) this.installOspfRoutes();
+  }
+
+  applyPrefixList6(list: PrefixList): void {
+    const stored = this.prefixLists.upsert(list.name, 'ipv6');
+    stored.clear();
+    for (const rule of list.rules) stored.upsert(rule);
+    this.ospf6Service.refreshRedistribution();
+  }
+
+  removePrefixList6(name: string): void {
+    if (this.prefixLists.remove(name, 'ipv6')) this.ospf6Service.refreshRedistribution();
   }
 
   applyPrefixList(list: PrefixList): void {
@@ -461,6 +495,14 @@ export class FirewallRouting {
     return out;
   }
 
+  linkChanged(iface: string, up: boolean): void {
+    this.ospf6Service.refreshInterfaces();
+    const known = this.ospf?.getInterface(iface);
+    if (!known) return;
+    if (!up) this.ospf!.deactivateInterface(iface);
+    else if (known.state === 'Down') this.ospf!.interfaceUp(iface);
+  }
+
   refreshInterfaces(): void {
     this.activateOspfInterfaces();
     this.refreshOspfRedistribution();
@@ -484,7 +526,7 @@ export class FirewallRouting {
       this.ospf.activateInterface(
         matched.name, matched.ip, matched.mask, matched.areaId,
         settings === undefined ? authentication : {
-          cost: settings.cost,
+          cost: settings.cost || undefined,
           priority: settings.priority,
           networkType: engineNetworkType(settings.networkType),
           helloInterval: settings.helloIntervalSec,
@@ -514,6 +556,7 @@ export class FirewallRouting {
   }
 
   onBfdSessionDown(iface: string, neighborIp: string): void {
+    this.ospf6Service.onBfdSessionDown(iface, neighborIp);
     if (!this.ospf || !this.ospfBfdWanted(iface)) return;
     const ospfIface = this.ospf.getInterface(iface);
     const neighbor = [...(ospfIface?.neighbors.values() ?? [])].find(entry => entry.ipAddress === neighborIp);

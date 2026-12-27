@@ -1,0 +1,102 @@
+begin if zorg then zorg2; end if; end;
+         *
+ERROR at line 1:
+ORA-06550: line 1, column 10:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+declare v number := zorg; begin if v > 1 then zorg2; else zorg3; end if; end;
+                    *
+ERROR at line 1:
+ORA-06550: line 1, column 21:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 11:
+PL/SQL: Item ignored
+ORA-06550: line 1, column 36:
+PLS-00320: the declaration of the type of this expression is incomplete or malformed
+ORA-06550: line 1, column 33:
+PL/SQL: Statement ignored
+
+
+begin if 1=1 then zorg2; elsif zorg then zorg3; else zorg4; end if; end;
+                  *
+ERROR at line 1:
+ORA-06550: line 1, column 19:
+PLS-00201: identifier 'ZORG2' must be declared
+ORA-06550: line 1, column 19:
+PL/SQL: Statement ignored
+ORA-06550: line 1, column 32:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin while zorg loop zorg2; end loop; end;
+            *
+ERROR at line 1:
+ORA-06550: line 1, column 13:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin for i in 1..zorg loop zorg2; end loop; end;
+                  *
+ERROR at line 1:
+ORA-06550: line 1, column 19:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin for r in zorg loop zorg2; end loop; end;
+               *
+ERROR at line 1:
+ORA-06550: line 1, column 16:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin for r in (select a from nope) loop zorg2; end loop; end;
+                              *
+ERROR at line 1:
+ORA-06550: line 1, column 31:
+PL/SQL: ORA-00942: table or view does not exist
+ORA-06550: line 1, column 17:
+PL/SQL: SQL Statement ignored
+ORA-06550: line 1, column 42:
+PLS-00201: identifier 'ZORG2' must be declared
+ORA-06550: line 1, column 42:
+PL/SQL: Statement ignored
+
+
+begin case zorg when 1 then zorg2; end case; end;
+           *
+ERROR at line 1:
+ORA-06550: line 1, column 12:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin case when zorg then zorg2; when 1=1 then zorg3; end case; end;
+                *
+ERROR at line 1:
+ORA-06550: line 1, column 17:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+declare w hr.nope; begin null; end;
+          *
+ERROR at line 1:
+ORA-06550: line 1, column 11:
+PLS-00201: identifier 'HR.NOPE' must be declared
+ORA-06550: line 1, column 11:
+PL/SQL: Item ignored
+
+

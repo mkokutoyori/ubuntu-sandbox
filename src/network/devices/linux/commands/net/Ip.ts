@@ -5,6 +5,7 @@
  * This file only bridges the `LinuxCommand` interface to `IpNetworkContext`.
  */
 
+import { RoutingTableNames } from '../../network/RoutingTableNames';
 import type { IpXfrmContext } from '../../xfrm/IpXfrmCommand';
 import { selectIpv6SourceAddress } from '../../../../layers/internet/Ipv6Egress';
 import { DEFAULT_QDISC_FALLBACK } from '../../LinuxIpv4Settings';
@@ -12,7 +13,9 @@ import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import type { LinuxNetKernel } from '../../LinuxNetKernel';
 import {
-  executeIpCommand,
+  commandLineOf,
+  runIpCommand,
+  type IpCommandResult,
   type IpNetworkContext,
   type IpInterfaceInfo,
   type IpRouteEntry,
@@ -28,9 +31,10 @@ import {
   type NetnsExecResult,
 } from '../../LinuxIpCommand';
 import { IPAddress, SubnetMask, MACAddress, IPv6Address } from '../../../../core/types';
-import { getNUDState, type HostPolicyRuleSpec } from '../../../EndHost';
+import { getNUDState, type HostPolicyRuleSpec, type RouteRemovalFilter } from '../../../EndHost';
 import type { GreAgent } from '../../../../gre/GreAgent';
-import { refusedIpChange } from './IpPrivileges';
+import { asUnprivilegedUser } from './IpPrivileges';
+import { strerror } from '@/network/core/Errno';
 import { makeArgCompleter } from '../completionHelpers';
 
 function buildTunnelCtx(greAgent: GreAgent): IpTunnelContext {
@@ -44,7 +48,6 @@ function buildTunnelCtx(greAgent: GreAgent): IpTunnelContext {
       }
     },
     removeTunnel(name: string): string {
-      if (!greAgent.getTunnel(name)) return `RTNETLINK answers: No such device`;
       greAgent.removeTunnel(name);
       return '';
     },
@@ -89,13 +92,13 @@ function buildRuleCtx(net: LinuxNetKernel): IpRuleContext {
       };
       if (rule.from) {
         const parsed = cidrToNetworkMask(rule.from);
-        if (!parsed) return `Error: ${rule.from} is not a valid prefix.`;
+        if (!parsed) return `Error: any valid prefix is expected rather than "${rule.from.replace(/\/32$/, '')}".`;
         hostRule.fromNetwork = parsed.network;
         hostRule.fromMask = parsed.mask;
       }
       if (rule.to) {
         const parsed = cidrToNetworkMask(rule.to);
-        if (!parsed) return `Error: ${rule.to} is not a valid prefix.`;
+        if (!parsed) return `Error: any valid prefix is expected rather than "${rule.to.replace(/\/32$/, '')}".`;
         hostRule.toNetwork = parsed.network;
         hostRule.toMask = parsed.mask;
       }
@@ -182,6 +185,8 @@ export function buildIpCtx(
         leaseRemainingSec: net.dhcpLeaseRemainingSec(name),
         carrierless: port.isCarrierless(),
         pointToPoint: port.isPointToPoint(),
+        ppp: port.isPpp(),
+        peer: port.getPeerAddress()?.toString() ?? null,
         txQueueLen: port.getTxQueueLen(),
         qdisc: defaultQdisc(),
         promiscuous: port.isPromiscuous(),
@@ -339,8 +344,8 @@ export function buildIpCtx(
         protocol: r.protocol,
       }));
     },
+    gatewayReachable: (gateway: IPAddress, iface?: string): boolean => net.gatewayReachable(gateway, iface),
     addDefaultRoute(gateway: IPAddress, metric?: number, mode: 'add' | 'append' | 'replace' = 'add'): string {
-      if (!net.gatewayReachable(gateway)) return 'Error: Nexthop has invalid gateway.';
       return net.addDefaultRouteEntry(gateway, metric ?? 0, mode) ? '' : 'RTNETLINK answers: File exists';
     },
     addStaticRoute(
@@ -352,9 +357,6 @@ export function buildIpCtx(
     ): string {
       try {
         const mask = SubnetMask.fromCIDR(cidr);
-        if (!network.networkAddress(mask).equals(network)) {
-          return `Error: an inet prefix is expected rather than "${network.toString()}/${cidr}".`;
-        }
         const wantedMetric = metric ?? 0;
         const tableId = routeOpts?.table ?? 254;
         if (!routeOpts?.allowDuplicate) {
@@ -366,20 +368,17 @@ export function buildIpCtx(
           if (duplicate) return 'RTNETLINK answers: File exists';
         }
         if (!net.addStaticRouteToTable(tableId, network, mask, gateway, wantedMetric)) {
-          return 'RTNETLINK answers: Network is unreachable';
+          return 'Error: Nexthop has invalid gateway.';
         }
         return '';
       } catch (e) {
         return `Error: ${e instanceof Error ? e.message : String(e)}`;
       }
     },
-    addDeviceRoute(network: IPAddress, cidr: number, iface: string, table?: number): string {
+    addDeviceRoute(network: IPAddress, cidr: number, iface: string, table?: number, metric = 0): string {
       try {
         const mask = SubnetMask.fromCIDR(cidr);
-        if (!network.networkAddress(mask).equals(network)) {
-          return `Error: an inet prefix is expected rather than "${network.toString()}/${cidr}".`;
-        }
-        if (!net.addDeviceRouteToTable(table ?? 254, network, mask, iface, 0)) {
+        if (!net.addDeviceRouteToTable(table ?? 254, network, mask, iface, metric)) {
           return `Cannot find device "${iface}"`;
         }
         return '';
@@ -387,16 +386,16 @@ export function buildIpCtx(
         return `Error: ${e instanceof Error ? e.message : String(e)}`;
       }
     },
-    stampRouteProtocol(network, cidr, table, protocol): void {
-      net.stampRouteProtocol(table, network, SubnetMask.fromCIDR(cidr), protocol);
+    stampRoute(network, cidr, table, attributes): void {
+      net.stampRoute(table, network, SubnetMask.fromCIDR(cidr), attributes);
     },
-    deleteDefaultRoute(filter: { nextHop?: IPAddress; metric?: number } = {}): string {
+    deleteDefaultRoute(filter: RouteRemovalFilter = {}): string {
       return net.removeDefaultRouteEntry(filter) ? '' : 'RTNETLINK answers: No such process';
     },
     deleteRoute(
       network: IPAddress,
       cidr: number,
-      filter?: { nextHop?: IPAddress | null; metric?: number; table?: number },
+      filter?: RouteRemovalFilter & { table?: number },
     ): string {
       try {
         const mask = SubnetMask.fromCIDR(cidr);
@@ -410,7 +409,7 @@ export function buildIpCtx(
     },
     resolveRouteWithRules(dest: IPAddress, from: IPAddress | null) {
       const r = net.resolveRouteFromTable(dest, from);
-      return r ? { iface: r.iface, nextHopIP: r.nextHopIP.toString(), table: r.table } : null;
+      return r ? { iface: r.iface, nextHopIP: r.nextHopIP.toString(), table: r.table, source: r.source?.toString() } : null;
     },
     getNeighborTable(): IpNeighborEntry[] {
       const entries: IpNeighborEntry[] = [];
@@ -495,8 +494,8 @@ export function buildIpCtx(
       try {
         port.setMTU(mtu);
         return '';
-      } catch (e) {
-        return `Error: ${e instanceof Error ? e.message : String(e)}`;
+      } catch {
+        return `Error: mtu ${mtu < port.getMTU() ? 'less than device minimum' : 'greater than device maximum'}.`;
       }
     },
     xfrm,
@@ -509,8 +508,11 @@ export function buildIpCtx(
 }
 
 export function ipCommandContext(ctx: LinuxCommandContext): ReturnType<typeof buildIpCtx> {
-  return buildIpCtx(ctx.net, ctx.xfrm, ctx.greAgent, ctx.linkOps, ctx.netns, ctx.maddr,
-    () => ctx.executor.userMgr.currentUid, () => defaultQdiscOf(ctx.executor.vfs));
+  return {
+    ...buildIpCtx(ctx.net, ctx.xfrm, ctx.greAgent, ctx.linkOps, ctx.netns, ctx.maddr,
+      () => ctx.executor.userMgr.currentUid, () => defaultQdiscOf(ctx.executor.vfs)),
+    routingTableNames: () => RoutingTableNames.readFrom(ctx.executor.vfs),
+  };
 }
 
 export const ipCommand: LinuxCommand = {
@@ -535,80 +537,60 @@ export const ipCommand: LinuxCommand = {
   }),
   readsStdin: true,
   run(ctx: LinuxCommandContext, args: string[], stdin?: string): Promise<string> | string {
-    const refusal = refusalFor(ctx, args);
-    if (refusal !== null) return refusal;
     const request = netnsExecRequest(args);
-    if (request && ctx.netns) {
-      return ctx.netns.exec(request.name, request.command, stdin).then((result) => [result.output, result.stderr].filter((text) => text).join('\n'));
+    if (request && ctx.netns && entersNamespace(ctx)) {
+      return ctx.netns.exec(request.name, request.command, stdin).then(({ output, stderr }) => [stderr, output].filter(Boolean).join('\n'));
     }
-    return runIp(ctx, args);
+    const { output, stderr } = runIp(ctx, args, stdin);
+    return [stderr, output].filter(Boolean).join('\n');
   },
   runWithStatusSync(ctx: LinuxCommandContext, args: string[], stdin?: string): NetnsExecResult {
-    const refusal = refusalFor(ctx, args);
-    if (refusal !== null) return { output: refusal, exitCode: ipExitStatus(refusal) };
     const request = netnsExecRequest(args);
-    if (request && ctx.netns) return ctx.netns.execSync(request.name, request.command, stdin);
-    const output = runIp(ctx, args);
-    return { output, exitCode: ipExitStatus(output) };
+    if (request && ctx.netns && entersNamespace(ctx)) return ctx.netns.execSync(request.name, request.command, stdin);
+    return runIp(ctx, args, stdin);
   },
   async runWithStatus(ctx: LinuxCommandContext, args: string[], stdin?: string): Promise<NetnsExecResult> {
-    const refusal = refusalFor(ctx, args);
-    if (refusal !== null) return { output: refusal, exitCode: ipExitStatus(refusal) };
     const request = netnsExecRequest(args);
-    if (request && ctx.netns) return ctx.netns.exec(request.name, request.command, stdin);
-    const output = runIp(ctx, args);
-    return { output, exitCode: ipExitStatus(output) };
+    if (request && ctx.netns && entersNamespace(ctx)) return ctx.netns.exec(request.name, request.command, stdin);
+    return runIp(ctx, args, stdin);
   },
 };
 
-function refusalFor(ctx: LinuxCommandContext, args: readonly string[]): string | null {
-  if (ctx.executor.holdsCapability('CAP_NET_ADMIN')) return null;
-  return refusedIpChange(args, {
-    hasDevice: (name) => ctx.net.getPorts().has(name),
-    hasNamespace: (name) => ctx.netns?.list().includes(name) === true,
-  });
+const entersNamespace = (ctx: LinuxCommandContext): boolean => ctx.executor.holdsCapability('CAP_NET_ADMIN');
+
+function runIp(ctx: LinuxCommandContext, args: readonly string[], stdin?: string): IpCommandResult {
+  const batch = commandLineOf(args)?.options.batch ?? null;
+  return batch === null ? runOnce(ctx, args) : runBatch(ctx, args, batch, stdin);
 }
 
-function runIp(ctx: LinuxCommandContext, args: string[]): string {
-  const ipCtx = buildIpCtx(ctx.net, ctx.xfrm, ctx.greAgent, ctx.linkOps, ctx.netns, ctx.maddr,
-    () => ctx.executor.userMgr.currentUid, () => defaultQdiscOf(ctx.executor.vfs));
+function runOnce(ctx: LinuxCommandContext, args: readonly string[]): IpCommandResult {
+  const ipCtx = ipCommandContext(ctx);
   // Seul `-c=auto` consulte ce drapeau ; les autres formes de `-c`
   // tranchent d'elles-mêmes.
-  return executeIpCommand(ipCtx, args, ctx.outputPiped === true);
+  const run = (context: IpNetworkContext): IpCommandResult => runIpCommand(context, args, ctx.outputPiped === true);
+  if (entersNamespace(ctx)) return run(ipCtx);
+  return asUnprivilegedUser(args, ipCtx, (name) => ctx.netns?.list().includes(name) === true, run);
 }
 
-const IP_FAILURES: ReadonlyArray<readonly [RegExp, number]> = [
-  [/^Object ".*" is unknown/, 1],
-  [/^Command ".*" is unknown/, 255],
-  [/^Option ".*" is unknown/, 255],
-  [/^Error: any valid prefix is expected/, 1],
-  [/^Error: either ".*" is duplicate/, 255],
-  [/^Error: argument ".*" is wrong: /, 255],
-  [/^Cannot find device /, 1],
-  [/^Device ".*" does not exist\./, 1],
-  [/^Not enough information: "dev" argument is required\./, 1],
-  [/^Cannot open network namespace /, 255],
-  [/^Cannot create namespace file /, 255],
-  [/^mkdir \/var\/run\/netns failed: /, 255],
-  [/^setting the network namespace /, 255],
-  [/^Cannot remove namespace file /, 255],
-  [/^No netns name specified$/, 255],
-  [/^Usage: ip xfrm /, 255],
-  [/^Command line is not complete\. Try option "help"$/, 255],
-  [/^Error: argument ".*" is required$/, 255],
-  [/^Error: duplicate ".*": /, 255],
-  [/^Error: (esn flag set|replay-window \()/, 255],
-  [/^Not enough information: (ID|DIR|either SELECTOR or INDEX) is required/, 1],
-  [/^ALGO(-TYPE values?)? .* with XFRM-PROTO value /, 1],
-  [/^SPI value is too large with XFRM-PROTO value /, 1],
-  [/^"(sport|type)" and "(dport|code)" are invalid with PROTO value /, 1],
-  [/^No command specified$/, 255],
-  [/^Invalid netns name /, 255],
-  [/^Usage:\tip netns list$/, 255],
-  [/^RTNETLINK answers: /, 2],
-];
-
-function ipExitStatus(output: string): number {
-  const first = output.split('\n')[0];
-  return IP_FAILURES.find(([pattern]) => pattern.test(first))?.[1] ?? 0;
+function runBatch(ctx: LinuxCommandContext, args: readonly string[], file: string, stdin = ''): IpCommandResult {
+  const line = commandLineOf(args)!;
+  const text = file === '-' ? stdin : ctx.executor.vfs.readFile(ctx.executor.vfs.normalizePath(file, ctx.executor.getCwd()));
+  if (text === null) return { output: '', stderr: `Cannot open file "${file}" for reading: ${strerror('ENOENT')}`, exitCode: 1 };
+  const at = args.findIndex((word) => /^--?b/.test(word) && '-batch'.startsWith(word.replace(/^--/, '-')));
+  const shared = [...args.slice(0, at), ...args.slice(at + 2, args.length - line.words.length)];
+  const output: string[] = [];
+  const complaints: string[] = [];
+  let exitCode = 0;
+  for (const [index, raw] of text.split('\n').entries()) {
+    const words = raw.replace(/#.*$/, '').trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) continue;
+    const result = runOnce(ctx, [...shared, ...words]);
+    if (result.output !== '') output.push(result.output);
+    if (result.stderr !== '') complaints.push(result.stderr);
+    if (result.exitCode === 0) continue;
+    complaints.push(`Command failed ${file}:${index + 1}`);
+    exitCode = 1;
+    if (!line.options.force) break;
+  }
+  return { output: output.join('\n'), stderr: complaints.join('\n'), exitCode };
 }

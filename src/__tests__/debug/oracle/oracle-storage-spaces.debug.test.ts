@@ -155,7 +155,6 @@ describe('debug — Oracle storage spaces', () => {
       // ── 8. fragmentation ────────────────────────────────────────
       { section: 'fragmentation', cmd:
         "SELECT tablespace_name, COUNT(*) AS chunks, MAX(bytes)/1024/1024 max_chunk_mb FROM dba_free_space GROUP BY tablespace_name ORDER BY chunks DESC;" },
-      "SELECT * FROM v$tablespace_thread;",
       "SELECT * FROM dba_segments ORDER BY extents DESC FETCH FIRST 10 ROWS ONLY;",
 
       // ── 9. ASM ───────────────────────────────────────────────────

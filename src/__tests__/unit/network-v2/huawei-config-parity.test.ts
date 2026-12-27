@@ -940,15 +940,15 @@ describe('Batch 36: OSPFv3 advanced commands', () => {
 // ═══════════════════════════════════════════════════════════════════
 
 describe('Batch 37: OSPF interface advanced', () => {
-  it('refuses ospfv3 cost, naming the state this engine does not carry', async () => {
+  it('accepts ospfv3 cost', async () => {
     const r = new HuaweiRouter('R1');
     await r.executeCommand('system-view');
     await r.executeCommand('interface GE0/0/0');
     const result = await r.executeCommand('ospfv3 cost 100');
-    expect(result).toMatch(/^Error: /);
+    expect(result).toBe('');
   });
 
-  it('refuses ospfv3 priority, naming the state this engine does not carry', async () => {
+  it('refuses ospfv3 priority: the VRP keyword is dr-priority', async () => {
     const r = new HuaweiRouter('R1');
     await r.executeCommand('system-view');
     await r.executeCommand('interface GE0/0/0');
@@ -956,12 +956,12 @@ describe('Batch 37: OSPF interface advanced', () => {
     expect(result).toMatch(/^Error: /);
   });
 
-  it('refuses ospfv3 network-type, naming the state this engine does not carry', async () => {
+  it('accepts ospfv3 network-type', async () => {
     const r = new HuaweiRouter('R1');
     await r.executeCommand('system-view');
     await r.executeCommand('interface GE0/0/0');
     const result = await r.executeCommand('ospfv3 network-type broadcast');
-    expect(result).toMatch(/^Error: /);
+    expect(result).toBe('');
   });
 });
 

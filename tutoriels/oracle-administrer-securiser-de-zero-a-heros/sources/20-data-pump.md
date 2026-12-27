@@ -89,7 +89,7 @@ Respirez. On déballe **une seule** table :
 Les cinq factures sont revenues, avec leur clé primaire, le lien vers leurs réservations et leurs statistiques.
 
 ::: error
-Data Pump **n'est pas une sauvegarde**. Le carton contient les factures telles qu'elles étaient au moment de l'export. Tout ce qui a été saisi depuis est perdu, et rien ne permet d'avancer jusqu'à la seconde qui précède l'accident. Pour cela, il faut RMAN et les journaux archivés, que nous verrons dans la partie 6. Un export est un excellent complément, jamais un remplaçant.
+Data Pump **n'est pas une sauvegarde**. Le carton contient les factures telles qu'elles étaient au moment de l'export. Tout ce qui a été saisi depuis est perdu, et rien ne permet d'avancer jusqu'à la seconde qui précède l'accident. Pour cela, il faut l'outil de sauvegarde d'Oracle, RMAN, et les journaux archivés. C'est un métier à part entière, auquel un autre livre de cette collection est consacré : « RMAN de zéro à héros ». Un export est un excellent complément, jamais un remplaçant.
 :::
 
 ### Quand la table existe déjà

@@ -24,7 +24,9 @@ import type { VirtualFileSystem } from './VirtualFileSystem';
 import { tokenizeCommand, type LinuxProcessManager } from './LinuxProcessManager';
 import { inspectedProcess } from './service/InspectedProcesses';
 import type { DaemonDescription, WorkerProcess } from './service/DaemonProcesses';
-import { APACHE2_UNIT_FILE, DAEMON_DEFAULTS_FILES, DISTRIBUTION_UNIT_FILES, DISTRIBUTION_WANTS, NGINX_UNIT_FILE } from './service/PackagedUnitFiles';
+import { installImageInitScripts } from './service/InitScripts';
+import { APACHE2_UNIT_FILE, DAEMON_DEFAULTS_FILES, DISTRIBUTION_UNIT_FILES, DISTRIBUTION_UNIT_LINKS, DISTRIBUTION_WANTS, NGINX_UNIT_FILE } from './service/PackagedUnitFiles';
+import { POSTGRESQL_UNIT_FILE } from './service/PostgresqlUnitFile';
 import type { IEventBus } from '@/events/EventBus';
 import type { DomainEvent } from '@/events/types';
 import { LinuxService, type UnitCheck } from './service/LinuxService';
@@ -34,7 +36,8 @@ import { conditionsOf, type UnitCondition } from './systemd/conditions/UnitCondi
 import { orderUnits } from './systemd/UnitOrdering';
 import { DependencyGraph, fullUnitName, unitName, explainedFailure, jobFailedMessage, unitSuffix, type UnitNode } from './systemd/DependencyGraph';
 import { SystemdJobEngine } from './systemd/SystemdJobEngine';
-import { timerShapeRefusal, triggerRefusal } from './systemd/TriggeringUnits';
+import { PathUnits, pathSettingsOf, type PathSettings, type PathUnitResult, type PathUnitState } from './systemd/PathUnits';
+import { pathShapeRefusal, timerShapeRefusal, triggerRefusal } from './systemd/TriggeringUnits';
 import { TimerUnits, timerSettingsOf, type TimerSettings, type TimerView } from './systemd/TimerUnits';
 import { EXIT_EXEC } from './systemd/ExitStatus';
 import { parseSec } from './systemd/SystemdTime';
@@ -47,11 +50,11 @@ import { ServiceRuns, type UnitTimers } from './systemd/ServiceRuns';
 import { expandSpecifiers, type SpecifierHost } from './systemd/UnitSpecifiers';
 import { templateOf, unitNameIsValid } from './systemd/UnitName';
 import { controlGroupOfUnit } from './systemd/ControlGroups';
-import { PERSISTENT_CONTROL_DIR, RUNTIME_CONTROL_DIR } from './systemd/UnitLookupPaths';
+import { isTransientFile, TRANSIENT_DIR, UNIT_LOOKUP_PATHS } from './systemd/UnitLookupPaths';
 import { inFileOrder, unitFileProblems } from './systemd/UnitFileKeys';
 import type { UnitLoadState } from './systemd/properties/UnitProperties';
 import { UnitInspector, type InspectedMachine } from './systemd/properties/UnitInspector';
-import { canonicalBinPath, SHIPPED_STUB_CONTENT } from './service/CriticalFiles';
+import { canonicalBinPath } from './service/CriticalFiles';
 import {
   runtimeArtifactsFor, runtimeDirectoryFor, UNIT_PIDFILE_DIRECTIVE, UNIT_RUNTIME_DIRECTORY,
 } from './service/RuntimeArtifacts';
@@ -63,13 +66,18 @@ import { documentationUrlIsValid } from './systemd/WebUtil';
 import { whenReady, type Eventual } from '@/events/Eventual';
 import { rememberingText } from '@/network/core/Remembered';
 
-import type { ServiceState } from '../os/OSService';
+import type { EnabledState, ServiceState } from '../os/OSService';
+import { DEFAULT_LISTENER } from '@/database/oracle/listener/ListenerConfiguration';
+import { listenerUnit } from '@/database/oracle/listener/ListenerUnit';
+import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
+import { renderInstalledUnit } from './service/InstalledUnit';
 import { ManagerEnvironment } from './systemd/ManagerEnvironment';
+import { GENERATOR_LATE_DIR, SYSV_GENERATOR, SysvGenerator, isGeneratedFile } from './systemd/SysvGenerator';
 import { DEFAULT_TARGET_LINK } from './systemd/UnitFileInstaller';
 export type { ServiceState };
 
 /** Whether the unit is enabled at boot via Wants symlinks. */
-export type EnabledState = 'enabled' | 'disabled' | 'static' | 'masked' | 'indirect' | 'alias';
+export type { EnabledState };
 
 /** systemd Type= directive: how the supervisor tracks the main process. */
 export type ServiceType = 'simple' | 'forking' | 'oneshot' | 'notify' | 'idle' | 'dbus';
@@ -128,6 +136,7 @@ export interface ServiceUnit {
   readonly activeSince?: Date;
   timestamps?: UnitTimestamps;
   documentation?: readonly string[];
+  sourcePath?: string;
   lastExit?: { code?: number; signal?: string; pid?: number };
   failedReason?: string;
   startLimitHit?: boolean;
@@ -158,6 +167,7 @@ export interface OperationResult {
    * alone. Without this flag the caller's prefix produced both at once.
    */
   verbatim?: boolean;
+  mainExit?: number;
   controlExit?: { readonly tag: string; readonly exitCode: number; readonly output: readonly string[] };
   changes?: readonly UnitFileChange[];
   carriesInstallInfo?: boolean;
@@ -180,10 +190,11 @@ const ETC_UNIT_DIR = '/etc/systemd/system';
 const SERVICE_TYPES_ACTIVE_ONCE_FORKED: ReadonlySet<string> = new Set(['simple', 'idle']);
 const MASKING_DIRS: readonly string[] = [ETC_UNIT_DIR, '/run/systemd/system'];
 const BOOT_TARGETS: ReadonlySet<string> = new Set(['multi-user.target', 'graphical.target']);
-const UNIT_FILE_NAME = /\.(service|target|socket|timer)$/;
-const UNIT_SEARCH_PATH: readonly string[] = [
-  PERSISTENT_CONTROL_DIR, RUNTIME_CONTROL_DIR, ETC_UNIT_DIR, '/run/systemd/system', '/usr/local/lib/systemd/system', '/lib/systemd/system', SYSTEM_UNIT_DIR,
-];
+const UNIT_FILE_NAME = /\.(service|target|socket|timer|path)$/;
+const TRANSIENT_UNIT_NAME = /\.(service|target|socket|timer|path|scope)$/;
+const INIT_SCOPE = 'init.scope';
+const INIT_SCOPE_TEXT = '[Unit]\nDescription=System and Service Manager\nDocumentation=man:systemd(1)\nDefaultDependencies=no\n[Scope]\nSlice=-.slice\n';
+const UNIT_SEARCH_PATH = UNIT_LOOKUP_PATHS;
 /** multi-user.target.wants — Wants symlinks for the default boot target. */
 const WANTS_DIR = '/etc/systemd/system/multi-user.target.wants';
 const INSTALL_RULE_KEYS: ReadonlySet<string> = new Set(['WantedBy', 'RequiredBy', 'Alias', 'Also']);
@@ -213,13 +224,14 @@ const DEFAULT_TARGETS: readonly DefaultTarget[] = [
   { name: 'poweroff.target', description: 'System Power Off', unitLines: ['DefaultDependencies=no', 'AllowIsolate=yes'] },
   { name: 'reboot.target', description: 'System Reboot', unitLines: ['DefaultDependencies=no', 'AllowIsolate=yes'] },
   { name: 'halt.target', description: 'System Halt', unitLines: ['DefaultDependencies=no', 'AllowIsolate=yes'] },
-  { name: 'basic.target', description: 'Basic System', unitLines: ['Requires=sysinit.target', 'Wants=sockets.target timers.target', 'After=sysinit.target sockets.target'] },
+  { name: 'basic.target', description: 'Basic System', unitLines: ['Requires=sysinit.target', 'Wants=sockets.target timers.target paths.target', 'After=sysinit.target sockets.target paths.target'] },
   { name: 'sockets.target', description: 'Socket Units' },
   { name: 'sysinit.target', description: 'System Initialization', unitLines: ['Requires=local-fs.target', 'After=local-fs.target'] },
   { name: 'local-fs.target', description: 'Local File Systems' },
   { name: 'remote-fs.target', description: 'Remote File Systems' },
   { name: 'network-pre.target', description: 'Preparation for Network' },
   { name: 'network.target', description: 'Network', unitLines: ['After=network-pre.target'] },
+  { name: 'paths.target', description: 'Path Units' },
   { name: 'timers.target', description: 'Timer Units', unitLines: ['DefaultDependencies=no'] },
 ];
 
@@ -236,11 +248,33 @@ interface DefaultUnit {
   user?: string;
   after?: string[];
   enabledByDefault: boolean;
+  installedLocally?: boolean;
   verbatim?: string;
 }
 
 /** Vendor unit set installed in /lib/systemd/system on every machine. */
 const BASE_UNITS: DefaultUnit[] = [
+  {
+    name: 'rsync',
+    description: 'fast remote file copy program daemon',
+    type: 'simple',
+    execStart: '/usr/bin/rsync --daemon --no-detach',
+    enabledByDefault: false,
+  },
+  {
+    name: 'unattended-upgrades',
+    description: 'Unattended Upgrades Shutdown',
+    type: 'simple',
+    execStart: '/usr/share/unattended-upgrades/unattended-upgrade-shutdown --wait-for-signal',
+    enabledByDefault: true,
+  },
+  {
+    name: 'lvm2-lvmpolld',
+    description: 'LVM2 poll daemon',
+    type: 'simple',
+    execStart: '/sbin/lvmpolld -t 60 -f',
+    enabledByDefault: false,
+  },
   {
     name: 'ssh',
     description: 'OpenBSD Secure Shell server',
@@ -257,6 +291,7 @@ const BASE_UNITS: DefaultUnit[] = [
     execStart: '/usr/sbin/in.telnetd',
     after: ['network.target'],
     enabledByDefault: false,
+    installedLocally: true,
   },
   {
     // chrony (`docs/PRD-NTP-Tutoriel.md` §4). L'unite s'appelle `chrony`
@@ -435,6 +470,24 @@ const BASE_UNITS: DefaultUnit[] = [
 
 const PACKAGED_UNITS: DefaultUnit[] = [
   {
+    name: 'postgresql',
+    description: 'PostgreSQL RDBMS',
+    type: 'oneshot',
+    remainAfterExit: true,
+    execStart: '/bin/true',
+    enabledByDefault: true,
+    verbatim: POSTGRESQL_UNIT_FILE,
+  },
+  {
+    name: 'mysql',
+    description: 'MySQL Community Server',
+    type: 'notify',
+    execStart: '/usr/sbin/mysqld',
+    user: 'mysql',
+    after: ['network.target'],
+    enabledByDefault: true,
+  },
+  {
     name: 'netfilter-persistent',
     description: 'netfilter persistent configuration',
     type: 'oneshot',
@@ -523,6 +576,8 @@ const PACKAGED_UNITS: DefaultUnit[] = [
 ];
 
 /** Extra units only installed on machines flagged as servers. */
+const BOOT_LISTENER = listenerUnit(ORACLE_CONFIG.SID, DEFAULT_LISTENER, 1521);
+
 const SERVER_UNITS: DefaultUnit[] = [
   {
     name: 'smbd',
@@ -531,6 +586,13 @@ const SERVER_UNITS: DefaultUnit[] = [
     execStart: '/usr/sbin/smbd --foreground --no-process-group $SMBDOPTIONS',
     execReload: '/bin/kill -HUP $MAINPID',
     after: ['network.target'],
+    enabledByDefault: false,
+  },
+  {
+    name: 'apache-htcacheclean',
+    description: 'Disk Cache Cleaning Daemon for Apache HTTP Server',
+    type: 'forking',
+    execStart: '/usr/bin/htcacheclean -d $HTCACHECLEAN_DAEMON_INTERVAL -p $HTCACHECLEAN_PATH -l $HTCACHECLEAN_SIZE $HTCACHECLEAN_OPTIONS',
     enabledByDefault: false,
   },
   {
@@ -597,6 +659,7 @@ const SERVER_UNITS: DefaultUnit[] = [
     user: 'root',
     after: ['network.target'],
     enabledByDefault: false,
+    installedLocally: true,
   },
   {
     name: 'otelcol',
@@ -606,6 +669,7 @@ const SERVER_UNITS: DefaultUnit[] = [
     user: 'root',
     after: ['network.target'],
     enabledByDefault: false,
+    installedLocally: true,
   },
   {
     name: 'envoy',
@@ -615,6 +679,7 @@ const SERVER_UNITS: DefaultUnit[] = [
     user: 'root',
     after: ['network.target'],
     enabledByDefault: false,
+    installedLocally: true,
   },
   {
     name: 'prometheus',
@@ -624,6 +689,7 @@ const SERVER_UNITS: DefaultUnit[] = [
     user: 'root',
     after: ['network.target'],
     enabledByDefault: false,
+    installedLocally: true,
   },
   {
     name: 'alertmanager',
@@ -633,6 +699,7 @@ const SERVER_UNITS: DefaultUnit[] = [
     user: 'root',
     after: ['network.target'],
     enabledByDefault: false,
+    installedLocally: true,
   },
   {
     name: 'nginx',
@@ -643,30 +710,21 @@ const SERVER_UNITS: DefaultUnit[] = [
     verbatim: NGINX_UNIT_FILE,
   },
   {
-    name: 'mysql',
-    description: 'MySQL Community Server',
-    type: 'notify',
-    execStart: '/usr/sbin/mysqld',
-    user: 'mysql',
-    after: ['network.target'],
-    enabledByDefault: false,
-  },
-  {
-    name: 'postgresql',
-    description: 'PostgreSQL RDBMS',
-    type: 'oneshot',
-    remainAfterExit: true,
-    execStart: '/bin/true',
-    user: 'postgres',
-    after: ['network.target'],
-    enabledByDefault: false,
-  },
-  {
     name: 'oracle-ohasd',
     description: 'Oracle High Availability Services',
     type: 'simple',
     execStart: '/etc/init.d/init.ohasd run',
     enabledByDefault: true,
+    installedLocally: true,
+  },
+  {
+    name: BOOT_LISTENER.name,
+    description: BOOT_LISTENER.description,
+    type: 'simple',
+    execStart: BOOT_LISTENER.execStart,
+    user: BOOT_LISTENER.user,
+    enabledByDefault: true,
+    verbatim: renderInstalledUnit(BOOT_LISTENER),
   },
   {
     name: 'freeradius',
@@ -722,7 +780,6 @@ export const SERVICE_LISTENERS: Readonly<Record<string, ServiceListenerSpec>> = 
     processName: 'apache2',
     sockets: [{ port: 80, protocol: 'tcp' }, { port: 443, protocol: 'tcp' }],
   },
-  chrony: { processName: 'chronyd', sockets: [{ port: 123, protocol: 'udp' }] },
   lldpd: { processName: 'lldpd', sockets: [] },
   radvd: { processName: 'radvd', sockets: [] },
   'strongswan-starter': { processName: 'starter', sockets: [] },
@@ -750,6 +807,7 @@ export const SERVICE_LISTENERS: Readonly<Record<string, ServiceListenerSpec>> = 
     processName: 'dhcpd',
     sockets: [{ port: 547, protocol: 'udp' }],
   },
+  rsync: { processName: 'rsync', sockets: [{ port: 873, protocol: 'tcp' }] },
   mysql: { processName: 'mysqld', sockets: [{ port: 3306, protocol: 'tcp' }] },
   postgresql: { processName: 'postgres', sockets: [{ port: 5432, protocol: 'tcp' }] },
   rpcbind: { processName: 'rpcbind', sockets: [{ port: 111, protocol: 'tcp' }] },
@@ -757,7 +815,8 @@ export const SERVICE_LISTENERS: Readonly<Record<string, ServiceListenerSpec>> = 
     processName: 'nfsd',
     sockets: [{ port: 2049, protocol: 'tcp' }, { port: 20048, protocol: 'tcp' }],
   },
-  'oracle-ohasd': { processName: 'tnslsnr', sockets: [{ port: 1521, protocol: 'tcp' }] },
+  'oracle-ohasd': { processName: 'init.ohasd', sockets: [] },
+  ...(BOOT_LISTENER.listener === undefined ? {} : { [BOOT_LISTENER.name]: BOOT_LISTENER.listener }),
   vsftpd: { processName: 'vsftpd', sockets: [{ port: 21, protocol: 'tcp' }] },
   smbd: { processName: 'smbd', sockets: [{ port: 445, protocol: 'tcp' }, { port: 139, protocol: 'tcp' }] },
 };
@@ -846,6 +905,10 @@ export class LinuxServiceManager {
     this.timers.start(unit.name, this.activatedUnit(unit), this.timerSettings(unit));
   }
 
+  private pathSettings(unit: LinuxService): PathSettings {
+    return pathSettingsOf(this.inspector().settingsOf(unit));
+  }
+
   private timerSettings(unit: LinuxService): TimerSettings {
     return timerSettingsOf(this.inspector().settingsOf(unit));
   }
@@ -879,6 +942,7 @@ export class LinuxServiceManager {
         u.state = 'inactive';
         if (this.start(u.name).ok) this.emitLifecycle('restart', u.name);
       },
+      gone: (u) => this.collectTransient(u.name),
     });
     for (const unit of this.units.values()) this.refreshMainCommand(unit);
   }
@@ -971,7 +1035,7 @@ export class LinuxServiceManager {
 
   triggeredUnit(u: LinuxService): string | null {
     const suffix = unitSuffix(u.name);
-    return suffix === 'timer' || suffix === 'socket' ? fullUnitName(this.canonicalName(this.activatedUnit(u))) : null;
+    return ['socket', 'timer', 'path'].includes(suffix) ? fullUnitName(this.canonicalName(this.activatedUnit(u))) : null;
   }
 
   linkedUnits(u: LinuxService): { readonly wants: readonly string[]; readonly requires: readonly string[] } {
@@ -1005,7 +1069,10 @@ export class LinuxServiceManager {
       this.emitLifecycle('stop', u.name, true);
       return;
     }
-    if (u.state !== 'failed') return;
+    if (u.state !== 'failed') {
+      this.announce({ topic: 'linux.service.finished', payload: { deviceId: this.deviceId, name: u.name } });
+      return;
+    }
     const alreadyReported = u.failedReason === result;
     u.failedReason = result;
     if (!alreadyReported) this.announce({ topic: 'linux.service.failed', payload: { deviceId: this.deviceId, name: u.name, reason: result, resultJournaled: true } });
@@ -1084,7 +1151,7 @@ export class LinuxServiceManager {
   }
 
   takeFirstBootEvents(): readonly DomainEvent[] {
-    const events = this.announcedBeforeTheBus.map((event) => ({ ...event, payload: { ...event.payload, deviceId: this.deviceId } }) as DomainEvent);
+    const events = this.announcedBeforeTheBus.map((event) => ({ ...event, payload: { ...event.payload, deviceId: this.deviceId } }) as unknown as DomainEvent);
     this.announcedBeforeTheBus = [];
     return events;
   }
@@ -1183,6 +1250,7 @@ export class LinuxServiceManager {
       payload: { deviceId: this.deviceId, name, from, to },
     });
     this.timers.unitChanged(name);
+    this.paths.unitChanged(name);
   }
 
   // ─── Public API ───────────────────────────────────────────────────
@@ -1232,8 +1300,12 @@ export class LinuxServiceManager {
       graph: () => this.dependencyGraph(),
       isActive: (n) => this.isActive(n),
       exists: (n) => this.units.has(n),
+      isMasked: (n) => this.units.get(n)?.enabled === 'masked',
       activate: (n) => this.startOne(n, patient),
-      deactivate: (n) => this.stopOne(n, patient),
+      deactivate: (n) => whenReady(this.stopOne(n, patient), (outcome) => {
+        if (unitSuffix(n) !== 'service') this.collectTransient(n);
+        return outcome;
+      }),
     });
   }
 
@@ -1242,8 +1314,9 @@ export class LinuxServiceManager {
   }
 
   private graphNode(u: LinuxService): UnitNode {
-    if (!u.name.endsWith('.target')) return u;
-    const entries = [ETC_UNIT_DIR, SYSTEM_UNIT_DIR].flatMap((directory) => this.vfs.listDirectory(`${directory}/${u.name}.wants`) ?? []);
+    const entries = [ETC_UNIT_DIR, SYSTEM_UNIT_DIR].flatMap((directory) => this.vfs.listDirectory(`${directory}/${fullUnitName(u.name)}.wants`) ?? []);
+    const ordersItsWants = u.name.endsWith('.target');
+    if (entries.length === 0 && !ordersItsWants) return u;
     const linked = entries.map((e) => e.name.replace(/\.service$/, '')).filter((name) => this.units.has(name));
     const wants = [...new Set([...u.wants, ...linked])];
     return {
@@ -1253,7 +1326,7 @@ export class LinuxServiceManager {
       bindsTo: u.bindsTo,
       partOf: u.partOf,
       conflicts: u.conflicts,
-      after: [...new Set([...u.after, ...u.requires, ...wants, ...u.bindsTo])],
+      after: ordersItsWants ? [...new Set([...u.after, ...u.requires, ...wants, ...u.bindsTo])] : u.after,
       before: u.before,
     };
   }
@@ -1311,6 +1384,42 @@ export class LinuxServiceManager {
     wakeIn: (usec, wake) => this.unitTimers?.wakeIn(usec / 1000, wake) ?? (() => undefined),
   });
 
+  private readonly paths = new PathUnits({
+    exists: (path) => this.vfs.exists(path),
+    globExists: (pattern) => this.vfs.globExpand(pattern, '/').some((path) => this.vfs.exists(path)),
+    isEmptyDirectory: (path) => this.vfs.getType(path) === 'directory' && (this.vfs.listDirectory(path) ?? []).every(({ name }) => name.startsWith('.')),
+    inodeOf: (path) => this.vfs.resolveInode(path)?.id ?? null,
+    makeDirectory: (path, mode) => (this.vfs.mkdirp(path, mode, 0, 0) ? null : 'No space left on device'),
+    warn: (name, message) => this.journalUnitMessage(name, message, 'warning'),
+    triggered: (name) => {
+      const unit = this.unitNamed(name);
+      return unit === undefined ? null : { inactive: unit.state === 'inactive' || unit.state === 'failed', startLimitHit: unit.startLimitHit === true || unit.startRateLimited === true };
+    },
+    start: (name) => this.startFromPath(name),
+    entered: (name, state) => this.pathEntered(name, state),
+    died: (name, result) => this.pathDied(name, result),
+    observe: (listener) => this.vfs.onChange(listener),
+    wakeIn: (usec, wake) => this.unitTimers?.wakeIn(usec / 1000, wake) ?? (() => undefined),
+  });
+
+  private startFromPath(name: string): void {
+    const unit = this.unitNamed(name);
+    if (unit !== undefined && !this.runsForReal(unit) && startLimitReached(unit, this.nowMs())) this.hitStartLimit(name, startLimitResult(unit));
+    else this.start(name);
+  }
+
+  private pathEntered(name: string, state: PathUnitState): void {
+    const unit = this.unitNamed(name);
+    if (unit !== undefined) unit.pathState = state;
+  }
+
+  private pathDied(name: string, result: PathUnitResult): void {
+    const unit = this.unitNamed(name);
+    if (unit === undefined) return;
+    unit.pathState = undefined;
+    this.markFailed(name, result);
+  }
+
   private timerEntered(name: string, state: 'running' | 'waiting' | 'elapsed' | 'dead'): void {
     const unit = this.unitNamed(name);
     if (unit === undefined) return;
@@ -1319,6 +1428,7 @@ export class LinuxServiceManager {
     const from = unit.state;
     unit.state = 'inactive';
     this.emitStateChanged(name, from, 'inactive');
+    this.collectTransient(name);
   }
 
   hasArmedTimers(): boolean {
@@ -1353,7 +1463,7 @@ export class LinuxServiceManager {
   }
 
   private activatedUnit(u: LinuxService): string {
-    const raw = u.activates ?? u.name.replace(/\.(socket|timer)$/, '');
+    const raw = u.activates ?? u.name.replace(/\.(socket|timer|path)$/, '');
     return raw.replace(/\.service$/, '');
   }
 
@@ -1393,6 +1503,25 @@ export class LinuxServiceManager {
     return this.conditionHost === null || conditionsHold(list, this.conditionHost(), (level, message) => { if (level === 'warning') this.journalUnitMessage(u.name, message, 'warning'); });
   }
 
+  retestDeclinedUnits(): void {
+    for (const u of this.units.values()) if (u.conditionCheck?.holds === false) this.testConditions(u, u.conditions.conditions);
+  }
+
+  private withdrawUnitsTheConditionsDecline(): void {
+    for (const u of this.units.values()) {
+      const { conditions } = u.conditions;
+      if (u.state !== 'active' || conditions.length === 0 || this.testConditions(u, conditions)) continue;
+      this.deactivate(u);
+      for (const stamp of Object.keys(u.timestamps) as (keyof UnitTimestamps)[]) delete u.timestamps[stamp];
+      u.conditionCheck = { holds: false, usec: this.nowUsec() };
+      const concerns = ({ payload }: DomainEvent): boolean => (payload as { readonly name?: string }).name === u.name;
+      const place = this.announcedBeforeTheBus.findIndex(concerns);
+      const later = place < 0 ? [] : this.announcedBeforeTheBus.splice(place).filter((event) => !concerns(event));
+      this.decline(u, 'condition', { ok: true });
+      this.announcedBeforeTheBus.push(...later);
+    }
+  }
+
   private decline(u: LinuxService, unmet: 'condition' | 'assert', outcome: OperationResult): OperationResult {
     this.announce({ topic: 'linux.service.start-declined', payload: { deviceId: this.deviceId, name: u.name, unmet } });
     return outcome;
@@ -1401,7 +1530,9 @@ export class LinuxServiceManager {
   private conditionHost: (() => ConditionHost) | null = null;
 
   setConditionHost(host: () => ConditionHost): void {
+    const firstBootIsSettled = this.conditionHost !== null;
     this.conditionHost = host;
+    if (!firstBootIsSettled) this.withdrawUnitsTheConditionsDecline();
   }
 
   hasBadSetting(u: LinuxService): boolean {
@@ -1411,6 +1542,7 @@ export class LinuxServiceManager {
   private shapeRefusal(u: LinuxService): string | null {
     const suffix = unitSuffix(u.name);
     if (suffix === 'timer') return timerShapeRefusal(this.timerSettings(u));
+    if (suffix === 'path') return pathShapeRefusal(this.pathSettings(u));
     if (suffix !== 'service' || this.runs === null || this.isModelled(u.name)) return null;
     return u.settings?.refusal ?? null;
   }
@@ -1471,6 +1603,7 @@ export class LinuxServiceManager {
     const check = this.configChecks.get(u.name);
     if (check) {
       const verdict = this.controlCommandVerdict(u.name, 'start', check('start'));
+      if (!verdict.ok && verdict.mainExit !== undefined) return this.exitRightAfterFork(u, verdict.mainExit);
       if (!verdict.ok) {
         this.markFailed(u.name, verdict.verbatim ? 'exit-code' : (verdict.error ?? 'configuration check failed'));
         return verdict;
@@ -1491,6 +1624,15 @@ export class LinuxServiceManager {
     }
     const r = this.activate(u);
     return r.ok ? this.announceStarted(u) : r;
+  }
+
+  private exitRightAfterFork(u: LinuxService, code: number): OperationResult {
+    const started = this.activate(u);
+    if (!started.ok) return started;
+    this.emitLifecycle('start', u.name);
+    this.noteMainExited(u.name, { code });
+    this.markFailed(u.name, 'exit-code');
+    return { ok: true };
   }
 
   private announceStarted(u: LinuxService): OperationResult {
@@ -1714,6 +1856,7 @@ export class LinuxServiceManager {
   stop(name: string): OperationResult {
     const unit = this.requireUnit(name);
     if (!unit.ok) return unit;
+    if (unit.unit.name === INIT_SCOPE) return { ok: false, error: `Job type stop is not applicable for unit ${INIT_SCOPE}.` };
     return settled(this.jobEngine().stop(unit.unit.name));
   }
 
@@ -1767,7 +1910,7 @@ export class LinuxServiceManager {
     if (!u.execReload) {
       return { ok: false, error: `Job type reload is not applicable for unit ${fullUnitName(u.name)}.` };
     }
-    if (u.state !== 'active' || u.mainPid === undefined) {
+    if (u.state !== 'active') {
       return { ok: false, verbatim: true, error: `${fullUnitName(u.name)} is not active, cannot reload.` };
     }
     const check = this.startOnlyChecks.has(u.name) ? undefined : this.configChecks.get(u.name);
@@ -1782,7 +1925,7 @@ export class LinuxServiceManager {
         return { ok: true };
       });
     }
-    this.processMgr.deliverSignal(u.mainPid, 'SIGHUP');
+    if (u.mainPid !== undefined) this.processMgr.deliverSignal(u.mainPid, 'SIGHUP');
     this.emitLifecycle('reload', u.name);
     this.replaceWorkers(u.name);
     return { ok: true };
@@ -1921,6 +2064,7 @@ export class LinuxServiceManager {
         const from = u.state;
         u.state = 'inactive';
         this.emitStateChanged(u.name, from, 'inactive');
+        this.collectTransient(u.name);
       }
     }
   }
@@ -2030,6 +2174,10 @@ export class LinuxServiceManager {
     const kept = new Set([...keptRunning].flatMap((name) => [name, ...this.socketsTriggering(name)]));
     for (const u of [...this.units.values()]) {
       if (kept.has(u.name)) continue;
+      if (unitSuffix(u.name) === 'scope') {
+        this.loseScope(u);
+        continue;
+      }
       u.autoRestartPending = false;
       u.startLimitHit = false;
       u.restartEpochs = [];
@@ -2045,9 +2193,18 @@ export class LinuxServiceManager {
     return running;
   }
 
+  private loseScope(u: LinuxService): void {
+    if (u.name !== INIT_SCOPE) {
+      this.units.delete(u.name);
+      this.vfs.deleteFile(u.loadedFrom);
+    }
+    u.state = 'inactive';
+    u.timestamps = {};
+  }
+
   /** Return the unit, or null if not loaded. */
   status(name: string): LinuxService | null {
-    return this.unitNamed(name) ?? null;
+    return this.unitNamed(name) ?? (this.isMasked(unitName(name)) ? this.readUnit(unitName(name), { path: MASK_TARGET, content: '', mtime: 0 }, undefined) : null);
   }
 
   /** Find the unit whose main process is `pid` (used by the supervisor). */
@@ -2101,8 +2258,7 @@ export class LinuxServiceManager {
    * /lib/systemd/system. Preserves runtime state of already-loaded units.
    */
   hasUnitFile(name: string): boolean {
-    return this.vfs.exists(`${SYSTEM_UNIT_DIR}/${name}.service`)
-      || this.vfs.exists(`${ETC_UNIT_DIR}/${name}.service`);
+    return [SYSTEM_UNIT_DIR, ETC_UNIT_DIR].map((dir) => `${dir}/${name}.service`).some((path) => this.vfs.exists(path) && !this.masksUnit(path));
   }
 
   installPackagedUnit(name: string): boolean {
@@ -2117,7 +2273,16 @@ export class LinuxServiceManager {
     if (this.vfs.exists(path)) this.vfs.deleteFile(path);
   }
 
+  journalGenerator: (program: string, messages: readonly string[]) => void = () => undefined;
+
+  private runGenerators(): void {
+    const warnings: string[] = [];
+    new SysvGenerator(this.vfs, UNIT_SEARCH_PATH, (message) => warnings.push(message)).run();
+    if (warnings.length > 0) this.journalGenerator(SYSV_GENERATOR, warnings);
+  }
+
   daemonReload(): void {
+    this.runGenerators();
     const merged = new Map<string, UnitFileFragment>();
     for (const dir of UNIT_SEARCH_PATH) {
       for (const { name, ...file } of this.scanDir(dir)) if (!isTemplateName(name) && !merged.has(name)) merged.set(name, file);
@@ -2134,16 +2299,22 @@ export class LinuxServiceManager {
       this.reloadView = null;
     }
 
+    this.loadInitScope();
     // Drop units that no longer have a backing file (and stop them).
     for (const name of Array.from(this.units.keys())) {
-      if (!merged.has(name)) {
+      if (!merged.has(name) && name !== INIT_SCOPE && !this.isRunningScope(name)) {
         const u = this.unitNamed(name)!;
         this.runs?.forget(name);
         if (u.mainPid !== undefined) this.processMgr.kill(u.mainPid, 'SIGKILL');
         this.timers.disarm(name);
+        this.paths.disarm(name);
         this.units.delete(name);
       }
     }
+  }
+
+  private isRunningScope(name: string): boolean {
+    return unitSuffix(name) === 'scope' && this.units.get(name)?.state === 'active';
   }
 
   private reloadView: { readonly installDirectories: readonly string[]; readonly dropInDirectories: ReadonlySet<string> } | null = null;
@@ -2171,6 +2342,80 @@ export class LinuxServiceManager {
     this.units.delete(name);
     const source = this.unitFileOnDisk(name) ?? this.unitFileOnDisk(templateOf(name) ?? '');
     if (source !== null) this.loadUnit(name, source, u);
+  }
+
+  private readonly heldTransients = new Set<string>();
+
+  createTransientUnit(id: string, text: string): string | null {
+    if (!TRANSIENT_UNIT_NAME.test(id)) return `Unit type ${id.slice(id.lastIndexOf('.') + 1)} does not support transient units.`;
+    const name = unitName(id);
+    if (this.unitNamed(name) !== undefined) return `Unit ${id} already exists.`;
+    const path = `${TRANSIENT_DIR}/${id}`;
+    this.vfs.mkdirp(TRANSIENT_DIR, 0o755, 0, 0);
+    this.vfs.writeFile(path, text, 0, 0, 0o022);
+    this.heldTransients.add(name);
+    this.loadUnit(name, this.readUnitFile(path)!);
+    return null;
+  }
+
+  startScope(id: string, text: string): string | null {
+    const refusal = this.createTransientUnit(id, text);
+    if (refusal !== null) return refusal;
+    this.enterScopeState(this.units.get(id)!, 'active');
+    this.emitLifecycle('start', id);
+    return null;
+  }
+
+  endScope(id: string): void {
+    const unit = this.units.get(id);
+    this.heldTransients.delete(id);
+    if (unit?.state !== 'active') return;
+    this.enterScopeState(unit, 'inactive');
+    this.journalUnitMessage(id, 'Deactivated successfully.', 'info');
+    this.collectTransient(id);
+  }
+
+  private enterScopeState(unit: LinuxService, state: 'active' | 'inactive'): void {
+    const from = unit.state;
+    unit.state = state;
+    this.emitStateChanged(unit.name, from, state);
+  }
+
+  onScopeStop: (id: string) => boolean = () => false;
+
+  private killScope(unit: LinuxService): void {
+    if (this.onScopeStop(unit.name)) return;
+    const group = this.controlGroupOf(unit.name);
+    for (const { pid } of this.machine.processes().filter((process) => process.group === group)) this.processMgr.kill(pid, 'SIGTERM');
+  }
+
+  private loadInitScope(): void {
+    const loaded = this.units.get(INIT_SCOPE) ?? this.loadUnit(INIT_SCOPE, { path: '', content: INIT_SCOPE_TEXT, mtime: 0 });
+    if (loaded.state !== 'active') this.enterScopeState(loaded, 'active');
+  }
+
+  releaseTransientUnit(id: string): void {
+    this.heldTransients.delete(unitName(id));
+    this.collectTransient(unitName(id));
+  }
+
+  untilOver(id: string, patient: boolean): Eventual<void> {
+    return this.runs?.untilOver(unitName(id), patient);
+  }
+
+  private collectTransient(name: string): void {
+    const unit = this.units.get(name);
+    if (unit === undefined || !isTransientFile(unit.loadedFrom) || this.heldTransients.has(name)) return;
+    const collectsFailures = unit.state === 'failed' && this.inspector().settingsOf(unit).text('CollectMode') === 'inactive-or-failed';
+    if ((unit.state !== 'inactive' && !collectsFailures) || this.hasActiveTrigger(name)) return;
+    const triggered = this.triggeredUnit(unit);
+    this.units.delete(name);
+    this.vfs.deleteFile(unit.loadedFrom);
+    if (triggered !== null) this.collectTransient(unitName(triggered));
+  }
+
+  private hasActiveTrigger(name: string): boolean {
+    return [...this.units.values()].some((each) => each.name !== name && each.state === 'active' && this.triggeredUnit(each) === fullUnitName(name));
   }
 
   private unitFileOnDisk(name: string): UnitFileFragment | null {
@@ -2225,6 +2470,7 @@ export class LinuxServiceManager {
     this.units.set(name, unit);
     if (unitSuffix(name) === 'socket') unit.observeTriggeredUnit(() => this.unitNamed(this.activatedUnit(unit))?.state === 'active');
     this.reportSettings(unit);
+    if (unitSuffix(name) === 'path') this.paths.reload(name, this.activatedUnit(unit), this.pathSettings(unit));
     if (unitSuffix(name) === 'timer') this.timers.reload(name, this.activatedUnit(unit), this.timerSettings(unit));
     if (this.runs === null || this.isModelled(name) || this.listenerSpecFor(name) !== undefined) this.seedUnitBinaries([unit]);
     return unit;
@@ -2242,6 +2488,7 @@ export class LinuxServiceManager {
       name,
       description: expanded(parsed.description) ?? fullUnitName(name),
       documentation: parsed.documentation,
+      sourcePath: expanded(parsed.sourcePath),
       type: parsed.type ?? 'simple',
       remainAfterExit: parsed.remainAfterExit ?? false,
       execStart: parsed.execStart ?? '/bin/true',
@@ -2298,6 +2545,7 @@ export class LinuxServiceManager {
     unit.finishedCommands = previous?.finishedCommands;
     unit.mainStartUsec = previous?.mainStartUsec;
     unit.mainExitUsec = previous?.mainExitUsec;
+    unit.consumedCpuMs = previous?.consumedCpuMs;
     unit.startLimitHit = previous?.startLimitHit;
     return unit;
   }
@@ -2331,7 +2579,7 @@ export class LinuxServiceManager {
   }
 
   private unitFragments(name: string, loadedFrom: string, searched = UNIT_SEARCH_PATH): UnitFileFragment[] {
-    const fragment = this.readUnitFile(loadedFrom);
+    const fragment = name === INIT_SCOPE ? { path: '', content: INIT_SCOPE_TEXT, mtime: 0 } : this.readUnitFile(loadedFrom);
     const directories = [name, templateOf(name)].flatMap((unit) => (unit === null ? [] : searched.map((dir) => `${dir}/${fullUnitName(unit)}.d`)))
       .filter((dir) => this.reloadView === null || this.reloadView.dropInDirectories.has(dir));
     return [
@@ -2402,6 +2650,7 @@ export class LinuxServiceManager {
         this.armTimer(u);
       }
       this.emitStateChanged(u.name, prev, 'active');
+      if (unitSuffix(u.name) === 'path') this.paths.start(u.name, this.activatedUnit(u), this.pathSettings(u));
       return { ok: true };
     }
     u.state = 'activating';
@@ -2502,6 +2751,8 @@ export class LinuxServiceManager {
     const prev = u.state;
     u.state = 'deactivating';
     if (unitSuffix(u.name) === 'timer') this.timers.disarm(u.name);
+    if (unitSuffix(u.name) === 'path') this.paths.disarm(u.name);
+    if (unitSuffix(u.name) === 'scope') this.killScope(u);
     if (u.mainPid !== undefined) {
       // SIGTERM: the daemon gets to run its handler, and that is what
       // removes the pid file. A SIGKILL never reaches this path.
@@ -2523,12 +2774,15 @@ export class LinuxServiceManager {
   private computeEnabledState(name: string, unitFile: string | null): EnabledState {
     if (this.isMasked(name)) return 'masked';
     if (name.endsWith('.target')) return 'static';
+    if (this.vfs.exists(`${TRANSIENT_DIR}/${fullUnitName(name)}`)) return 'transient';
     if ((this.reloadView?.installDirectories ?? this.installDirectories()).some((dir) => this.vfs.existsNoFollow(`${dir}/${fullUnitName(name)}`))) return 'enabled';
+    if (isGeneratedFile(this.unitPath(name) ?? '')) return 'generated';
     return unitFile !== null && parseUnitFile(unitFile).installRules !== true ? 'static' : 'disabled';
   }
 
   private isMasked(name: string): boolean {
-    return MASKING_DIRS.some((dir) => this.masksUnit(`${dir}/${fullUnitName(name)}`));
+    const first = UNIT_SEARCH_PATH.map((dir) => `${dir}/${fullUnitName(name)}`).find((path) => this.vfs.existsNoFollow(path));
+    return first !== undefined && this.masksUnit(first);
   }
 
   private linksToTemplate(id: string): boolean {
@@ -2604,10 +2858,7 @@ export class LinuxServiceManager {
       // would leave the path the unit actually execs still missing.
       const exe = canonicalBinPath(declared);
       if (this.vfs.exists(exe)) continue;
-      const dir = exe.slice(0, exe.lastIndexOf('/'));
-      if (dir) this.vfs.mkdirp(dir, 0o755, 0, 0);
-      this.vfs.writeFile(exe, SHIPPED_STUB_CONTENT, 0, 0, 0o022);
-      this.vfs.chmod(exe, 0o755);
+      this.vfs.shipProgram(exe);
     }
   }
 
@@ -2625,7 +2876,7 @@ export class LinuxServiceManager {
 
     const units = [...BASE_UNITS, ...(this.opts.isServer ? SERVER_UNITS : [])];
     for (const u of units) {
-      const path = `${SYSTEM_UNIT_DIR}/${u.name}.service`;
+      const path = `${u.installedLocally === true ? ETC_UNIT_DIR : SYSTEM_UNIT_DIR}/${u.name}.service`;
       if (!this.vfs.exists(path)) {
         this.vfs.writeFile(path, renderUnitFile(u), 0, 0, 0o022);
       }
@@ -2636,12 +2887,15 @@ export class LinuxServiceManager {
       for (const link of links) this.linkUnit(link, path.replace(/^\/usr\/lib\//, '/lib/'));
     }
 
+    const enabled = new Map(units.map((unit) => [unit.name, unit.enabledByDefault]));
+    installImageInitScripts(this.vfs, (unit) => enabled.has(unit), (unit) => enabled.get(unit) === true);
     for (const [path, content] of Object.entries(DAEMON_DEFAULTS_FILES)) {
       if (!this.vfs.exists(path)) this.vfs.writeFile(path, content, 0, 0, 0o022, true);
     }
     for (const [target, names] of Object.entries(DISTRIBUTION_WANTS)) {
       for (const name of names) this.linkUnit(`${SYSTEM_UNIT_DIR}/${target}.wants/${name}`, `../${name}`);
     }
+    for (const [name, target] of Object.entries(DISTRIBUTION_UNIT_LINKS)) this.linkUnit(`${SYSTEM_UNIT_DIR}/${name}`, target);
     for (const [name, content] of Object.entries(DISTRIBUTION_UNIT_FILES)) {
       if (!name.endsWith('.socket') || this.vfs.exists(`${SYSTEM_UNIT_DIR}/${name}`)) continue;
       this.vfs.writeFile(`${SYSTEM_UNIT_DIR}/${name}`, content, 0, 0, 0o022);
@@ -2658,6 +2912,7 @@ export class LinuxServiceManager {
       const path = `${SYSTEM_UNIT_DIR}/${name}`;
       if (!this.vfs.exists(path)) this.vfs.writeFile(path, content, 0, 0, 0o022);
     }
+    this.linkUnit(`${ETC_UNIT_DIR}/sysinit.target.wants/lvm2-lvmpolld.socket`, '/lib/systemd/system/lvm2-lvmpolld.socket');
     for (const name of INSTALLED_TIMERS) this.linkUnit(`${ETC_UNIT_DIR}/timers.target.wants/${name}`, `/lib/systemd/system/${name}`);
   }
 
@@ -2665,16 +2920,18 @@ export class LinuxServiceManager {
   private isWantedAtBoot(unit: LinuxService, reached: ReadonlySet<string>): boolean {
     const wantedBy = this.installDirectories().filter((dir) => this.vfs.existsNoFollow(`${dir}/${fullUnitName(unit.name)}`))
       .map((dir) => dir.slice(dir.lastIndexOf('/') + 1).replace(/\.(wants|requires)$/, ''));
-    return wantedBy.length === 0 || wantedBy.some((target) => !BOOT_TARGETS.has(target) || reached.has(target));
+    return wantedBy.length === 0 || wantedBy.some((target) =>
+      (unitSuffix(target) === 'service' ? reached.has(unitName(target)) : !BOOT_TARGETS.has(target) || reached.has(target)));
   }
 
   private isWantedByDistribution(unit: LinuxService, reached: ReadonlySet<string>): boolean {
-    return [...reached].some((target) => this.vfs.existsNoFollow(`${SYSTEM_UNIT_DIR}/${target}.wants/${fullUnitName(unit.name)}`));
+    return [...reached].some((target) => [SYSTEM_UNIT_DIR, GENERATOR_LATE_DIR].some((dir) => this.vfs.existsNoFollow(`${dir}/${target}.wants/${fullUnitName(unit.name)}`)));
   }
 
   private startSocketsOf(u: LinuxService): void {
     for (const name of [...u.requires, ...u.wants]) {
-      if (unitSuffix(name) === 'socket' && this.units.get(name)?.state === 'inactive') this.startOne(name);
+      const socket = unitSuffix(name) === 'socket' ? this.units.get(name) : undefined;
+      if (socket?.state === 'inactive' && socket.enabled !== 'masked') this.startOne(name);
     }
   }
 
@@ -2686,12 +2943,13 @@ export class LinuxServiceManager {
     const reached = this.dependencyGraph().activationClosure(this.defaultTarget());
     this.startInOrder([...this.units.values()].filter((u) => this.isTargetReached(u, reached)
       || (u.enabled === 'enabled' && this.isWantedAtBoot(u, reached))
-      || (u.enabled === 'static' && this.isWantedByDistribution(u, reached))));
+      || ((u.enabled === 'static' || u.enabled === 'generated') && this.isWantedByDistribution(u, reached))));
   }
 
   private startInOrder(units: readonly LinuxService[]): void {
     const early = this.dependencyGraph().activationClosure('sysinit.target');
-    const byName = units.map((u) => unitName(u.name)).sort();
+    const last = unitName(this.defaultTarget());
+    const byName = units.map((u) => unitName(u.name)).sort((a, b) => Number(a === last) - Number(b === last) || (a < b ? -1 : 1));
     const names = socketsFirst([...byName.filter((name) => early.has(name)), ...byName.filter((name) => !early.has(name))], (name) => name);
     const { order } = orderUnits(names, this.inspector().bootOrder());
     for (const name of new Set([...order, ...names])) {
@@ -2762,6 +3020,7 @@ function renderUnitFile(u: DefaultUnit): string {
 interface ParsedUnit {
   description?: string;
   documentation?: string[];
+  sourcePath?: string;
   type?: ServiceType;
   remainAfterExit?: boolean;
   execStart?: string;
@@ -2818,6 +3077,7 @@ function parseUnitAssignments(assignments: readonly Assignment[]): ParsedUnit {
     if (section === 'Unit') {
       if (key === 'Description') out.description = val;
       else if (key === 'Documentation') out.documentation = val === '' ? [] : [...(out.documentation ?? []), ...val.split(/\s+/).filter(documentationUrlIsValid)];
+      else if (key === 'SourcePath') out.sourcePath = val === '' ? undefined : val;
       else if (key === 'After') out.after = unitNamesAfter(out.after, val);
       else if (key === 'Before') out.before = unitNamesAfter(out.before, val);
       else if (key === 'Requires') out.requires = unitNamesAfter(out.requires, val);
@@ -2854,7 +3114,7 @@ function parseUnitAssignments(assignments: readonly Assignment[]): ParsedUnit {
     } else if (section === 'Socket') {
       if (key === 'ListenStream' && /^\d+$/.test(val)) out.listenStream = parseInt(val, 10);
       else if (key === 'Service') out.activates = val;
-    } else if (section === 'Timer') {
+    } else if (section === 'Timer' || section === 'Path') {
       if (key === 'Unit') out.activates = val;
     } else if (section === 'Install') {
       if (key === 'RequiredBy') out.requiredBy = installNames(out.requiredBy, val);

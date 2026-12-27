@@ -21,6 +21,7 @@ export type SqlCounters = Record<(typeof SQL_COUNTERS)[number], number>;
 
 export interface SqlStatSnapshot {
   sqlId: string;
+  planHashValue: number;
   text: string;
   commandType: number;
   parsingSchema: string;

@@ -8,6 +8,7 @@ export interface AllocatableSegment {
   readonly partition?: string;
   readonly tablespace: string;
   readonly extentBlocks: readonly number[];
+  readonly extentFiles?: readonly (string | undefined)[];
 }
 
 export interface PlacedExtent {
@@ -22,6 +23,7 @@ interface Placement {
 }
 
 interface CandidateFile {
+  readonly path: string | null;
   readonly fileId: number | null;
   readonly lastBlock: number;
 }
@@ -45,7 +47,7 @@ function filesOf(storage: OracleStorage): Map<string, CandidateFile[]> {
   const files = new Map<string, CandidateFile[]>();
   for (const file of storage.listDatafiles()) {
     const name = file.tablespace.toUpperCase();
-    files.set(name, [...(files.get(name) ?? []), { fileId: file.fileNo, lastBlock: Math.floor(file.sizeBytes / DEFAULT_BLOCK_SIZE) }]);
+    files.set(name, [...(files.get(name) ?? []), { path: file.path, fileId: file.fileNo, lastBlock: Math.floor(file.sizeBytes / DEFAULT_BLOCK_SIZE) }]);
   }
   return files;
 }
@@ -73,9 +75,11 @@ export function placeSegments(storage: OracleStorage, segments: readonly Allocat
     const tablespace = segment.tablespace.toUpperCase();
     const placement = known.get(keyOf(segment)) ?? { tablespace, extents: [] };
     known.set(keyOf(segment), placement);
-    const candidates = files.get(tablespace) ?? [{ fileId: null, lastBlock: Number.MAX_SAFE_INTEGER }];
+    const candidates = files.get(tablespace) ?? [{ path: null, fileId: null, lastBlock: Number.MAX_SAFE_INTEGER }];
     for (const blocks of segment.extentBlocks.slice(placement.extents.length)) {
-      const home = candidates.find((file) => firstGap(takenIn(file.fileId), blocks) + blocks - 1 <= file.lastBlock) ?? candidates[0];
+      const requested = segment.extentFiles?.[placement.extents.length];
+      const home = (requested === undefined ? undefined : candidates.find(file => file.path === requested))
+        ?? candidates.find((file) => firstGap(takenIn(file.fileId), blocks) + blocks - 1 <= file.lastBlock) ?? candidates[0];
       const extent = { fileId: home.fileId, blockId: firstGap(takenIn(home.fileId), blocks), blocks };
       takenIn(home.fileId).push(extent);
       placement.extents.push(extent);

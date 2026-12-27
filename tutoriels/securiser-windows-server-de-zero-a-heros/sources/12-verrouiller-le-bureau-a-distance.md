@@ -132,7 +132,7 @@ Dans le pare-feu Windows, une règle qui bloque l'emporte sur une règle qui aut
 
 {{step:ch12-pirate-dehors}}
 
-`filtered` : cette fois, le port 3389 se tait comme les autres. Il n'atteint plus le service, donc il ne peut plus ni deviner un mot de passe, ni verrouiller un compte, ni exploiter une faille de RDP. Et le technicien, lui, entre toujours :
+`filtered` : cette fois, le port 3389 se tait comme les autres. Le pirate n'atteint plus le service, donc il ne peut plus ni deviner un mot de passe, ni verrouiller un compte, ni exploiter une faille de RDP. Et le technicien, lui, entre toujours :
 
 {{step:ch12-technicien-dedans}}
 
@@ -170,6 +170,32 @@ Plus de session, plus de jeton vivant. Quand Marie revient à son poste, son pre
 ::: info
 Sur un vrai Windows, un message prévient l'utilisateur deux minutes avant la déconnexion. Le simulateur, qui n'a pas de fenêtre graphique, ne l'affiche pas. Et attention : fermer une session **ferme ses programmes**, donc perd ce qui n'était pas enregistré. Choisissez des durées que vos utilisateurs peuvent accepter, et prévenez-les.
 :::
+
+### À vous de jouer
+
+**Qui a le dernier mot ?** Notre règle autorise tout le réseau des bureaux à ouvrir le Bureau à distance. Ajoutons-en une seconde, qui bloque le 3389 pour `PC-COMPTA` seulement. Marie est donc concernée par **deux** règles qui se contredisent. Entre-t-elle ? Et le technicien, sur `PC-ADMIN` ? Écrivez vos deux réponses, puis essayez.
+
+### Correction
+
+**Qui a le dernier mot ?** La règle à ajouter :
+
+{{step:ch12-exo-regle}}
+
+Marie essaie :
+
+{{step:ch12-exo-compta}}
+
+Refusée. Quand deux règles se contredisent, `Block` l'emporte sur `Allow`, toujours. Peu importe laquelle a été écrite la première, ou laquelle est la plus précise. Le technicien, lui, n'est visé que par l'autorisation :
+
+{{step:ch12-exo-admin}}
+
+Si vous aviez parié sur « la première règle gagne », vous venez sans doute du monde des routeurs, où c'est vrai. Patience : nous les retrouverons au chapitre 23, et il faudra raisonner dans l'autre sens.
+
+Marie a besoin de son Bureau à distance. Retirons donc la règle :
+
+{{step:ch12-exo-retirer}}
+
+`Remove-NetFirewallRule`, et non `Disable` : une règle d'essai désactivée finit toujours par être réactivée, un soir, par quelqu'un qui ne sait pas ce qu'elle faisait là.
 
 ::: summary
 - `nmap -sV` reconnaît un service à sa réponse : **changer de port** réduit le bruit, pas le risque.

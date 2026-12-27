@@ -1,0 +1,108 @@
+begin dbms_flashback.nope; end;
+                     *
+ERROR at line 1:
+ORA-06550: line 1, column 22:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_transaction.nope(1); dbms_alert.nope; dbms_pipe.nope; end;
+                       *
+ERROR at line 1:
+ORA-06550: line 1, column 24:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+ORA-06550: line 1, column 44:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 33:
+PL/SQL: Statement ignored
+ORA-06550: line 1, column 60:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 50:
+PL/SQL: Statement ignored
+
+
+declare n number; begin n := dbms_flashback.nope; n := dbms_flashback.disable; dbms_pipe.maxwait; end;
+                                            *
+ERROR at line 1:
+ORA-06550: line 1, column 45:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 25:
+PL/SQL: Statement ignored
+ORA-06550: line 1, column 71:
+PLS-00222: no function with name 'DISABLE' exists in this scope
+ORA-06550: line 1, column 51:
+PL/SQL: Statement ignored
+ORA-06550: line 1, column 80:
+PLS-00221: 'MAXWAIT' is not a procedure or is undefined
+ORA-06550: line 1, column 80:
+PL/SQL: Statement ignored
+
+
+select dbms_flashback.nope from dual
+       *
+ERROR at line 1:
+ORA-00904: "DBMS_FLASHBACK"."NOPE": invalid identifier
+
+
+select dbms_pipe.maxwait from dual
+       *
+ERROR at line 1:
+ORA-06553: PLS-221: 'MAXWAIT' is not a procedure or is undefined
+
+
+BEGIN dbms_redefinition.nope; END;
+
+                        *
+ERROR at line 1:
+ORA-06550: line 1, column 25:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_repcat_auth.nope; dbms_lob.nope; end;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'DBMS_REPCAT_AUTH.NOPE' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+ORA-06550: line 1, column 39:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 30:
+PL/SQL: Statement ignored
+
+
+
+Package created.
+
+No errors.
+
+Package body created.
+
+No errors.
+1.24
+5abc1.5552
+BEGIN zp2.run; END;
+
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error
+ORA-06512: at "SYS.ZP2", line 3
+ORA-06512: at line 1
+
+
+12.35
+declare x zp2.money; y zp2.pct; begin x := 12.345; dbms_output.put_line(x); y := 200; end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error
+ORA-06512: at line 1
+
+
+
+Package dropped.
+

@@ -50,9 +50,74 @@ Une dernière curiosité, avec `-vv` :
 
 Le **cookie** est un numéro de dossier de huit octets. Dans le premier message, la moitié droite est à zéro : Ancelin n'a pas encore ouvert le sien. Dans la réponse, elle est remplie. Voilà comment deux passerelles qui mènent cinquante négociations de front ne les mélangent pas.
 
+### L'enveloppe, octet par octet
+
+`tcpdump` nous mâche le travail, et c'est très bien. Mais il faut l'avoir fait une fois soi-même, comme on a fait un jour une division à la main. L'option `-X` affiche les octets bruts. Prenons le premier message, et lui seul :
+
+{{step:ch07-octets}}
+
+Pas de panique. Chaque ligne porte seize octets, groupés par deux, et le nombre de gauche (`0x0010`, `0x0020`…) dit où elle commence. Les vingt premiers octets, `4500 0098…`, sont l'en-tête IP que vous connaissez : `45` pour IPv4, et `0098`, soit 152, la longueur totale. `cb00 710a` vaut `203.0.113.10` : `cb` = 203, `00` = 0, `71` = 113, `0a` = 10. Suivent huit octets d'UDP, `01f4 01f4 0084 0000`, où `01f4` est le port 500, deux fois.
+
+Et à partir de l'octet `0x001c`, sur les quatre derniers de la deuxième ligne, c'est IKE qui parle. Son en-tête fait toujours **28 octets**, quoi qu'il arrive :
+
+| Octets | Ce que vous lisez | Ce que cela veut dire |
+|---|---|---|
+| 8 | un nombre au hasard | le cookie de Kermaric |
+| 8 | `0000 0000 0000 0000` | celui d'Ancelin, encore inconnu |
+| 1 | `01` | la première charge utile sera de type 1 : une SA |
+| 1 | `10` | version **1**.**0** |
+| 1 | `02` | type d'échange 2 : mode principal |
+| 1 | `00` | drapeaux ; le premier bit dirait « chiffré » |
+| 4 | `0000 0000` | numéro de message : zéro pendant toute la phase 1 |
+| 4 | `0000 007c` | longueur : 124 octets |
+
+Vérification : 20 d'IP, 8 d'UDP, 124 d'IKE, cela fait 152. Le compte est bon.
+
+Juste derrière viennent les **charges utiles** (*payloads*), accrochées l'une à l'autre comme des wagons. Chacune commence par quatre octets : le type du wagon *suivant*, un octet réservé, et sa propre longueur. Ici `0d00 0038` : je mesure 0x38, soit 56 octets, et derrière moi arrive un wagon de type `0d` (13), un identifiant de fabricant.
+
+Dans ce wagon se cache toute la feuille du chapitre 6. Cherchez les groupes qui commencent par `80` : le premier nombre désigne la question, le second la réponse.
+
+| Attribut | Question | Réponse |
+|---|---|---|
+| `8001 0007` | 1 : chiffrement | 7 : AES |
+| `8002 0004` | 2 : hachage | 4 : SHA-256 |
+| `8004 000e` | 4 : groupe | 0x0e : 14 |
+| `8003 0001` | 3 : authentification | 1 : clé pré-partagée |
+| `800b 0001` | 11 : unité de durée | 1 : des secondes |
+| `800c 7080` | 12 : durée | 0x7080 : 28 800 |
+| `800e 0100` | 14 : longueur de clé | 0x0100 : 256 bits |
+
+Vingt-huit octets pour dire « AES-256, SHA-256, groupe 14, huit heures ». Vos équipements ne s'échangent rien de magique : ils remplissent un formulaire, avec des cases numérotées.
+
+::: question
+Et les deux derniers wagons, les fameux `vid` ?
+:::
+
+Seize octets chacun, et toujours les mêmes. Ce sont des **identifiants** (*Vendor ID*) qui annoncent une capacité, une sorte de poignée de main maçonnique. Celui qui commence par `4a13 1c81` signifie « je sais traverser un NAT » (RFC 3947), celui qui commence par `afca d713`, « je sais faire du DPD » (RFC 3706), une politesse que nous rencontrerons au chapitre 10. Un outil d'audit qui reconnaît la marque d'un équipement à distance ne fait souvent rien d'autre que lire ces wagons-là.
+
 ### Ce que pense le routeur
 
-L'autre oreille, maintenant. On éteint le débogage et on relit le journal, en ne gardant que les changements d'**état** :
+L'autre oreille, maintenant. On éteint le débogage, et on relit le journal. Il est long ; il fait peur la première fois ; il devient votre meilleur ami la troisième.
+
+{{step:ch07-journal-complet}}
+
+Lisons-le comme une pièce de théâtre. `(I)` signifie *Initiator* : le journal est celui du premier qui a parlé. Sur l'autre routeur, vous liriez `(R)`, pour *Responder*.
+
+**La mise en place.** `Created a peer struct for 203.0.113.14` : le routeur ouvre un dossier au nom d'Ancelin. `beginning Main Mode exchange` : il choisit la voie polie, en six messages. `sending packet … MM_NO_STATE` : la proposition est partie, et rien n'est acquis.
+
+**L'examen de la proposition.** La réponse arrive (`received packet`). `Checking ISAKMP transform 1 against priority 10 policy` : le routeur compare ce qu'on lui offre à sa politique numéro 10, celle que vous avez écrite. Il égrène les critères l'un après l'autre, `encryption`, `keylength`, `hash`, `auth`, `default group`, puis rend son verdict : `atts are acceptable`. Les *atts* sont les **attributs**, les cases du formulaire que nous venons de déchiffrer.
+
+**Diffie-Hellman.** `processing KE payload`, `processing NONCE payload` : les farines sont mélangées. `SKEYID state generated` est la ligne la plus discrète et la plus importante : c'est l'instant précis où les deux routeurs possèdent le même secret. Tout ce qui suit sera chiffré.
+
+**L'identité.** `SA has been authenticated with 203.0.113.14`. La preuve d'Ancelin est bonne ; sa clé est la même que la nôtre.
+
+**La phase 2.** `beginning Quick Mode exchange, M-ID of …` : un nouveau numéro de message, un nouvel échange, et l'état ne quittera plus `QM_IDLE`.
+
+::: info
+Deux nombres entre parenthèses, `(0)` puis `(1001)`. Le premier signifie « je n'ai pas encore de numéro pour ce dossier », le second est le `conn-id` de l'association, celui que vous retrouverez dans la colonne du même nom. Quand dix négociations s'entremêlent dans un journal, c'est ce nombre que l'on suit du doigt.
+:::
+
+Une fois l'ensemble compris, on n'a plus besoin de tout relire. Un filtre ne garde que les changements d'**état** :
 
 {{step:ch07-journal}}
 
@@ -71,11 +136,11 @@ Trois lignes, et tout le mode principal est là :
 L'état affiché est celui de la **dernière étape réussie**. Un tunnel bloqué vous dit donc, en un mot, ce qui a marché, et par soustraction ce qui ne marche pas.
 :::
 
-Le journal contient aussi l'examen de la proposition, critère par critère :
+Quand tout est calme, une commande résume ce qui a été convenu, sans passer par le journal :
 
-{{step:ch07-journal-propositions}}
+{{step:ch07-sa-detail}}
 
-`atts are acceptable` : les attributs me conviennent. Et, quatre messages plus loin, `SA has been authenticated`.
+Une ligne, et votre feuille est dedans : `aes`, `sha256`, `psk`, groupe `14`, et le temps qu'il reste à vivre à cette phase 1. Notez cette commande : c'est elle que l'on demande au téléphone, parce qu'elle se dicte.
 
 ### Casser pour apprendre : la mauvaise clé
 
@@ -83,17 +148,31 @@ La théorie est belle, mais rien ne vaut une panne que l'on a soi-même provoqu�
 
 {{step:ch07-mauvaise-cle}}
 
+{{step:ch07-mauvaise-cle-ecoute}}
+
 {{step:ch07-mauvaise-cle-ping}}
 
 {{step:ch07-mauvaise-cle-etat}}
 
 `MM_KEY_EXCH`. Lisez le tableau : les algorithmes sont bons, Diffie-Hellman est passé, mais personne n'a reconnu personne. C'est **la signature de la mauvaise clé pré-partagée**. Vous la reverrez.
 
+Et l'espion, qu'a-t-il vu ?
+
+{{step:ch07-mauvaise-cle-lecture}}
+
+Comptez : cinq messages comme d'habitude, et le sixième n'est pas le bon. À la place d'une identité chiffrée, Ancelin envoie un `inf` (*informational*), sans `[E]`. Pour lui, le cinquième message est du bruit : il l'a déchiffré avec une clé tirée d'un mauvais secret, et il en est sorti n'importe quoi. Il ne peut même pas dire « ta clé est fausse » ; tout ce qu'il sait, c'est qu'il ne comprend plus rien.
+
+::: info
+Voilà pourquoi tant de routeurs journalisent une mauvaise clé sous le nom de *malformed message*, message mal formé. Ce n'est pas un problème de réseau, ni un paquet abîmé en chemin. C'est une clé.
+:::
+
 ### Casser pour apprendre : le mauvais algorithme
 
 On remet la bonne clé, et on change le hachage d'un seul côté :
 
 {{step:ch07-mauvais-hachage}}
+
+{{step:ch07-mauvais-hachage-ecoute}}
 
 {{step:ch07-mauvais-hachage-ping}}
 
@@ -105,11 +184,54 @@ On remet la bonne clé, et on change le hachage d'un seul côté :
 Comment distinguer les deux ? Un correspondant éteint, et un correspondant qui refuse ?
 :::
 
-En sortant l'oreille, justement. Un correspondant éteint ne renvoie aucun paquet ; un correspondant qui refuse en renvoie un. Et avant même la capture, un simple `ping` de son adresse publique vous met sur la voie.
+En sortant l'oreille, justement :
+
+{{step:ch07-mauvais-hachage-lecture}}
+
+Une question, une réponse, et la réponse est `NO-PROPOSAL-CHOSEN` : « je n'ai retenu aucune de tes propositions ». Ancelin est bien vivant. Il a lu notre `sha2-384`, il ne l'aime pas, il le dit. Remarquez ce qu'il ne dit **pas** : lequel des cinq critères l'a fâché. Il vous le laisse deviner, et c'est délibéré ; on ne détaille pas sa serrure à un inconnu.
 
 On répare :
 
 {{step:ch07-reparer}}
+
+### Casser pour apprendre : le silence
+
+Troisième panne, la plus bête de toutes. Éteignez `R-ANCELIN` avec le bouton de l'équipement :
+
+{{step:ch07-silence-coupure}}
+
+{{step:ch07-silence-ecoute}}
+
+{{step:ch07-silence-ping}}
+
+{{step:ch07-silence-etat}}
+
+Le même `MM_NO_STATE` que tout à l'heure ! Vu du routeur, un refus et un silence se ressemblent comme deux gouttes d'eau. Mais sur le fil :
+
+{{step:ch07-silence-lecture}}
+
+Une question, et rien. Personne n'est là, ou quelque chose, en chemin, a mangé la question ou la réponse : un pare-feu qui bloque l'UDP 500, une adresse mal recopiée, un câble.
+
+::: info
+Un vrai routeur ne se décourage pas si vite. Il répète sa question cinq fois, à dix secondes d'intervalle, avant de renoncer, et vous verriez donc plusieurs lignes identiques. Notre simulateur, lui, comprend du premier coup.
+:::
+
+Rallumez Ancelin, il a mérité sa soupe :
+
+{{step:ch07-silence-retour}}
+
+### Le tableau à afficher au mur
+
+Vous avez maintenant provoqué trois pannes, et chacune a laissé sa marque. Il en existe une quatrième, que l'exercice vous réserve. Gardez ce tableau sous la main :
+
+| Ce que dit `show crypto isakmp sa` | Ce que montre la capture | Où chercher |
+|---|---|---|
+| `MM_NO_STATE` | `I`, `I`, `I`… et jamais de `R` | le chemin : adresse, câble, pare-feu sur UDP 500 |
+| `MM_NO_STATE` | `I ident`, puis `R inf` | la politique de phase 1 : cinq critères à comparer |
+| `MM_KEY_EXCH` | quatre `ident`, un `ident[E]`, puis `R inf` | la clé pré-partagée, ou l'identité |
+| `QM_IDLE`, mais aucun trafic | tout le mode principal, puis `oakley-quick[E]` et `R inf[E]` | la phase 2 : transform-set, sélecteurs, PFS |
+
+Trois secondes de lecture, et vous avez éliminé les trois quarts des hypothèses. C'est cela, dépanner : non pas trouver ce qui ne va pas, mais écarter, très vite, tout ce qui va.
 
 ### Le mode agressif, ou la politesse sacrifiée
 
@@ -133,8 +255,22 @@ Si votre clé est `moulin2024`, elle ne tiendra pas la soirée. Si elle est long
 
 En mode principal, la même empreinte existe, mais elle voyage dans les messages 5 et 6, sous enveloppe. Les trois messages économisés coûtent décidément très cher.
 
+Il ne suffit pas de ne pas s'en servir : encore faut-il ne pas **répondre** à ceux qui le demandent. Kermaric, jusqu'ici, a joué le jeu sans protester. Une ligne lui apprend à dire non :
+
+{{step:ch07-agressif-interdit}}
+
+Ancelin, lui, n'a pas changé d'avis, et réessaie en mode agressif :
+
+{{step:ch07-agressif-refus-ecoute}}
+
+{{step:ch07-agressif-refuse}}
+
+{{step:ch07-agressif-refus-lecture}}
+
+Ancelin parle, et parle seul. Kermaric n'a pas renvoyé de message `agg` : l'empreinte n'est pas sortie du moulin. Nous garderons cette ligne jusqu'à la fin du livre. Elle ne coûte rien, et elle ferme une porte que beaucoup de routeurs laissent entrouverte sans le savoir.
+
 ::: warning
-N'utilisez pas le mode agressif avec une clé pré-partagée. Sur un routeur Cisco, `crypto isakmp aggressive-mode disable` existe pour refuser ces demandes. Si un partenaire vous l'impose, proposez-lui IKEv2, qui rend toute la question caduque.
+Pas de mode agressif avec une clé pré-partagée, ni pour appeler, ni pour répondre. Si un partenaire vous l'impose, proposez-lui IKEv2, qui rend toute la question caduque.
 :::
 
 Revenons à la civilité, et vérifions :
@@ -145,7 +281,7 @@ Revenons à la civilité, et vérifions :
 
 ### Exercez-vous
 
-Pendant que vous lisiez, Gaspard a voulu « renforcer un peu la sécurité » à Ancelin. Tapez ceci sans chercher à comprendre :
+Pendant que vous lisiez, Gaspard a voulu « renforcer un peu la sécurité » à Ancelin. Il a touché à plusieurs choses, il ne sait plus très bien lesquelles. Tapez ceci sans chercher à comprendre :
 
 {{step:ch07-exo-coulisses}}
 
@@ -157,10 +293,13 @@ Et voilà le tunnel par terre :
 
 ### Exercice : l'autopsie
 
+Travaillez comme avec un vrai client : une hypothèse à la fois, et une preuve pour chacune.
+
 1. À Kermaric, quel est l'état de la phase 1 ? Que pouvez-vous en déduire, et que pouvez-vous **écarter** ?
-2. Trouvez ce que Gaspard a changé, sans lui demander.
-3. Réparez, et prouvez-le.
-4. La modification de Gaspard était-elle une mauvaise idée ?
+2. Trouvez la première chose que Gaspard a changée, sans lui demander, et réparez-la.
+3. Le tunnel ne remonte toujours pas. Refaites le diagnostic **depuis le début**. L'état a-t-il changé ?
+4. Trouvez la seconde modification, réparez, prouvez.
+5. Ces deux changements étaient-ils de mauvaises idées ?
 
 #### Correction
 
@@ -176,21 +315,51 @@ Et voilà le tunnel par terre :
 
 `DH group : ECP-256`. C'est le groupe 19, une courbe elliptique. À Kermaric, on attend le groupe 14.
 
-**3.** La réparation, puis la preuve :
-
 {{step:ch07-exo-reparer}}
 
 {{step:ch07-exo-repartir}}
 
+**3.** On branche l'oreille avant d'essayer, cette fois :
+
+{{step:ch07-exo-ecoute}}
+
+{{step:ch07-exo-encore}}
+
+Toujours rien. La tentation est grande d'annuler sa réparation, puisqu'elle « n'a rien changé ». Surtout pas ! Regardez l'état :
+
+{{step:ch07-exo-etat-2}}
+
+Il **a** changé. `QM_IDLE` : la phase 1 est montée, la première réparation était donc la bonne. Mais la seconde commande ne trouve aucun SPI : il n'y a pas de phase 2. La capture le confirme :
+
+{{step:ch07-exo-lecture}}
+
+Six messages d'identité au complet, une proposition de mode rapide, et un `inf[E]` pour toute réponse. C'est la quatrième ligne du tableau. Le refus est chiffré, cette fois : l'espion ne saura pas qu'il s'agit d'un refus, mais nous, si, à la place qu'il occupe.
+
+::: warning
+`QM_IDLE` ne veut **pas** dire « le tunnel marche ». Il veut dire « le bureau est ouvert ». Beaucoup de gens s'arrêtent à cette ligne, annoncent que « côté VPN tout est vert », et raccrochent. Après `show crypto isakmp sa`, il y a **toujours** `show crypto ipsec sa`.
+:::
+
+**4.** La phase 2, à Ancelin, c'est l'`ipsec proposal` :
+
+{{step:ch07-exo-relire-2}}
+
+`SHA2-HMAC-384`, là où la feuille dit SHA-256.
+
+{{step:ch07-exo-reparer-2}}
+
+{{step:ch07-exo-repartir-2}}
+
 {{step:ch07-exo-verifier}}
 
-**4.** L'idée était excellente : le groupe 19 est plus rapide que le 14, et au moins aussi solide. C'est la **méthode** qui était mauvaise. Un tunnel a deux bouts ; on ne modifie pas l'un sans l'autre, et on ne le fait pas un matin de livraison.
+**5.** Les deux idées étaient excellentes ! Le groupe 19 est plus rapide que le 14 et au moins aussi solide, et SHA-384 vaut bien SHA-256. C'est la **méthode** qui était mauvaise. Un tunnel a deux bouts ; on ne modifie pas l'un sans l'autre. On ne change pas deux choses à la fois. Et on ne fait rien de tout cela un matin de livraison.
 
 ::: summary
 - IKEv1 en mode principal : **six** messages pour la phase 1, **trois** pour la phase 2.
 - 1-2 : les algorithmes. 3-4 : Diffie-Hellman. 5-6 : les identités, chiffrées. 7-8-9 : le tunnel.
-- `tcpdump -v` déplie les messages ; `[E]` marque ceux qui sont chiffrés.
-- `MM_NO_STATE` : pas d'accord sur la phase 1, ou personne au bout. `MM_KEY_EXCH` : **mauvaise clé**. `QM_IDLE` : phase 1 réussie.
+- `tcpdump -v` déplie les messages, `-X` montre les octets ; `[E]` marque ceux qui sont chiffrés.
+- L'en-tête IKE fait 28 octets : deux cookies, un type d'échange, un numéro de message, une longueur. Les charges utiles s'accrochent derrière.
+- `MM_NO_STATE` : pas d'accord sur la phase 1, ou personne au bout. `MM_KEY_EXCH` : **mauvaise clé**. `QM_IDLE` : phase 1 réussie, et rien de plus.
+- Un refus et un silence donnent le même état ; seule la **capture** les distingue.
 - `debug crypto isakmp`, puis `undebug all` ; `show logging | include State` donne l'essentiel.
 - Le **mode agressif** expose une empreinte de la clé pré-partagée : on ne l'utilise pas.
 :::

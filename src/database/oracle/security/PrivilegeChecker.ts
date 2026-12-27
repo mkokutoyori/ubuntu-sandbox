@@ -29,6 +29,10 @@ interface RoleSnapshot {
   effectiveRoles: Map<string, readonly string[]>;
 }
 
+const DICTIONARY_PRIVILEGE_OF: ReadonlyMap<string, string> = new Map([
+  ['SELECT ANY TABLE', 'SELECT ANY DICTIONARY'], ['ANALYZE ANY', 'ANALYZE ANY DICTIONARY'],
+]);
+
 export class PrivilegeChecker {
   private snapshot: RoleSnapshot | null = null;
 
@@ -177,7 +181,8 @@ export class PrivilegeChecker {
 
   anyPrivilegeCovers(username: string, anyPrivilege: string, objectSchema: string, enabled: EnabledRoles = null): boolean {
     if (objectSchema.toUpperCase() !== 'SYS') return this.hasSystemPrivilege(username, anyPrivilege, enabled);
-    return anyPrivilege.toUpperCase() === 'SELECT ANY TABLE' && this.hasSystemPrivilege(username, 'SELECT ANY DICTIONARY', enabled);
+    const dictionaryPrivilege = DICTIONARY_PRIVILEGE_OF.get(anyPrivilege.toUpperCase());
+    return dictionaryPrivilege !== undefined && this.hasSystemPrivilege(username, dictionaryPrivilege, enabled);
   }
 
   // ── Object privilege checks ───────────────────────────────────────
@@ -203,10 +208,6 @@ export class PrivilegeChecker {
     // ANY privilege
     const anyPriv = `${priv} ANY TABLE`;
     if (this.anyPrivilegeCovers(upper, anyPriv, schema, enabled)) return true;
-
-    const schemaPriv = priv === 'EXECUTE' ? 'EXECUTE ANY PROCEDURE' : anyPriv;
-    const holders = new Set<string>([upper, ...this.getEffectiveRoles(upper, enabled), 'PUBLIC']);
-    if (this.catalog.getSchemaPrivileges().some(p => holders.has(p.grantee) && p.schema === schema && p.privilege === schemaPriv)) return true;
 
     // Direct grant OR object privilege inherited through any granted
     // role. DBA scripts routinely `GRANT SELECT ON x TO role` and rely

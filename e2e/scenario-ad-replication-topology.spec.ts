@@ -83,7 +83,8 @@ test.describe('Scénario 7 (e2e) — réplication AD entre DC01 et DC02', () => 
     await openTerminal(page, dc1Id);
     await typeCmdIn(page, dc1Id, 'powershell');
     await typeCmdIn(page, dc1Id, 'Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools -IncludeAllSubFeature -Restart:$false');
-    await typeCmdIn(page, dc1Id, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -Force:$true');
+    await typeCmdIn(page, dc1Id, 'net user Administrator "DSRM@Mandeng2025!"');
+    await typeCmdIn(page, dc1Id, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -NoRebootOnCompletion -Force:$true');
     await page.waitForTimeout(500);
 
     await openTerminal(page, dc2Id);
@@ -104,7 +105,8 @@ test.describe('Scénario 7 (e2e) — réplication AD entre DC01 et DC02', () => 
     await openTerminal(page, dc1Id);
     await typeCmdIn(page, dc1Id, 'powershell');
     await typeCmdIn(page, dc1Id, 'Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools -IncludeAllSubFeature -Restart:$false');
-    await typeCmdIn(page, dc1Id, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -Force:$true');
+    await typeCmdIn(page, dc1Id, 'net user Administrator "DSRM@Mandeng2025!"');
+    await typeCmdIn(page, dc1Id, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -NoRebootOnCompletion -Force:$true');
     await page.waitForTimeout(500);
 
     await openTerminal(page, dc2Id);
@@ -126,7 +128,8 @@ test.describe('Scénario 7 (e2e) — réplication AD entre DC01 et DC02', () => 
     await openTerminal(page, dc1Id);
     await typeCmdIn(page, dc1Id, 'powershell');
     await typeCmdIn(page, dc1Id, 'Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools -IncludeAllSubFeature -Restart:$false');
-    await typeCmdIn(page, dc1Id, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -Force:$true');
+    await typeCmdIn(page, dc1Id, 'net user Administrator "DSRM@Mandeng2025!"');
+    await typeCmdIn(page, dc1Id, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -NoRebootOnCompletion -Force:$true');
     await typeCmdIn(page, dc1Id, 'New-ADOrganizationalUnit -Name "Mandeng" -Path "DC=mandeng,DC=lan"');
     await typeCmdIn(page, dc1Id, 'New-ADOrganizationalUnit -Name "Utilisateurs" -Path "OU=Mandeng,DC=mandeng,DC=lan"');
     await page.waitForTimeout(500);

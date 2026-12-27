@@ -107,7 +107,7 @@ Oracle fabrique la clé tout seul, au hasard : vous ne la verrez jamais. Le mot 
 ```console
 oracle@srv-ora:~$ ls -l /u01/app/oracle/admin/ORCL/wallet
 total 8
--rw------- 1 oracle oinstall 2555 Dec 28 08:05 ewallet_2026122808051000_avant_premiere.p12
+-rw------- 1 oracle oinstall 2555 Dec 28 08:05 ewallet_2026122808051100_avant_premiere.p12
 -rw------- 1 oracle oinstall 3995 Dec 28 08:05 ewallet.p12
 ```
 
@@ -407,12 +407,12 @@ channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/hotel01.dbf
 channel ORA_DISK_1: starting piece 1 at 28-DEC-26
 channel ORA_DISK_1: finished piece 1 at 28-DEC-26
-piece handle=/tmp/hotel_data.bkp tag=TAG20261228T080510 comment=NONE
+piece handle=/tmp/hotel_data.bkp tag=TAG20261228T080511 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 28-DEC-26
 
 Starting Control File and SPFILE Autobackup at 28-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_28/o1_mf_s_1253174711_qtyk2fa3_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_28/o1_mf_s_1253174712_u0co3dhu_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 28-DEC-26
 
 RMAN>
@@ -428,7 +428,7 @@ Data Pump, lui, ne copie pas des blocs. Il lit les **lignes**, comme un utilisat
 
 ```console
 oracle@srv-ora:~$ expdp \"/ as sysdba\" tables=hotel.clients dumpfile=clients.dmp nologfile=y
-Export: Release 19.0.0.0.0 - Production on Mon Dec 28 08:05:12 2026
+Export: Release 19.0.0.0.0 - Production on Mon Dec 28 08:05:13 2026
 Version 19.3.0.0.0
 
 Connected to: Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
@@ -446,7 +446,7 @@ Master table "SYS"."SYS_EXPORT_TABLE_01" successfully loaded/unloaded
 ******************************************************************************
 Dump file set for SYS.SYS_EXPORT_TABLE_01 is:
   /u01/app/oracle/admin/ORCL/dpdump/clients.dmp
-Job "SYS"."SYS_EXPORT_TABLE_01" successfully completed at Mon Dec 28 08:05:12 2026 elapsed 0 00:00:00
+Job "SYS"."SYS_EXPORT_TABLE_01" successfully completed at Mon Dec 28 08:05:13 2026 elapsed 0 00:00:00
 oracle@srv-ora:~$ strings /u01/app/oracle/admin/ORCL/dpdump/clients.dmp | grep -o '4970-[0-9-]*' | head -2
 4970-1012-3456-7890
 4970-2023-4567-8901
@@ -456,7 +456,7 @@ Lisez bien l'avertissement `ORA-39173` : les données étaient chiffrées, elles
 
 ```console
 oracle@srv-ora:~$ expdp \"/ as sysdba\" tables=hotel.clients dumpfile=clients2.dmp nologfile=y encryption_password=Edelweiss-26
-Export: Release 19.0.0.0.0 - Production on Mon Dec 28 08:05:12 2026
+Export: Release 19.0.0.0.0 - Production on Mon Dec 28 08:05:13 2026
 Version 19.3.0.0.0
 
 Connected to: Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
@@ -473,7 +473,7 @@ Master table "SYS"."SYS_EXPORT_TABLE_01" successfully loaded/unloaded
 ******************************************************************************
 Dump file set for SYS.SYS_EXPORT_TABLE_01 is:
   /u01/app/oracle/admin/ORCL/dpdump/clients2.dmp
-Job "SYS"."SYS_EXPORT_TABLE_01" successfully completed at Mon Dec 28 08:05:12 2026 elapsed 0 00:00:00
+Job "SYS"."SYS_EXPORT_TABLE_01" successfully completed at Mon Dec 28 08:05:13 2026 elapsed 0 00:00:00
 oracle@srv-ora:~$ strings /u01/app/oracle/admin/ORCL/dpdump/clients2.dmp | grep -c 4970
 0
 oracle@srv-ora:~$ rm /u01/app/oracle/admin/ORCL/dpdump/clients.dmp

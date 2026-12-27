@@ -38,6 +38,14 @@ export interface IkeSaView {
   readonly failureReason?: string;
 }
 
+export interface NegotiationFailure {
+  readonly remoteAddress: string;
+  readonly port: number;
+  readonly version: IkeVersion;
+  readonly reason: string;
+  readonly atMs: number;
+}
+
 export interface IpsecSaView {
   readonly sa: Readonly<IPSec_SA>;
   readonly ikeVersion: IkeVersion;

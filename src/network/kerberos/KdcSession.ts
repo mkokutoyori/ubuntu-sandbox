@@ -202,7 +202,7 @@ export class KdcSessionHandler {
         this.failAs(socket, req, cnameStr, KrbErrorCode.KDC_ERR_PREAUTH_FAILED, 'Pre-authentication information was invalid');
         return;
       }
-      if (isUser) this.ctx.store.resetBadPasswordCount(sam);
+      this.ctx.store.recordSuccessfulLogon(sam);
     }
 
     const requestedService = req.reqBody.sname;
@@ -382,7 +382,8 @@ export class KdcSessionHandler {
     const endtime = Math.min(req.reqBody.till, ticketPart.endtime);
     const renewable = (req.reqBody.kdcOptions & KDC_OPT_RENEWABLE) !== 0
       && ticketPart.flags.renewable && ticketPart.renewTill !== undefined;
-    const flags = { ...NO_TICKET_FLAGS, renewable };
+    const forwardable = (req.reqBody.kdcOptions & KDC_OPT_FORWARDABLE) !== 0 && ticketPart.flags.forwardable;
+    const flags = { ...NO_TICKET_FLAGS, renewable, forwardable, preAuthent: ticketPart.flags.preAuthent };
     const renewTill = renewable ? ticketPart.renewTill : undefined;
 
     /**

@@ -16,6 +16,7 @@ import { DEFAULT_HOST_CLOCK, hostOffsetLabel, hostWallDate, type OracleHostClock
 
 import { listenerDiagnosticHome, LISTENER_BANNERS, ORACLE_CONFIG, ORACLE_ERRORS, TNS_ERRORS } from '../OracleConfig';
 import type { InstanceState } from '../OracleInstance';
+import { readNativeServicesOffer, type OfferReading } from '@/network/oracle-net/native/NativeServiceOffer';
 import { readKeyword } from '@/network/oracle-net/wire/ConnectDescriptor';
 import { renderDateFormat } from '../functions/dateFormatModel';
 import {
@@ -318,9 +319,17 @@ export class ListenerControl {
     return reading;
   }
 
-  private readNodeChecking(file: ListenerParameterFile): NodeCheckingReading {
+  nativeServices(): OfferReading {
+    return readNativeServicesOffer(this.sqlnetBeside(this._parameterFile), 'SERVER');
+  }
+
+  private sqlnetBeside(file: ListenerParameterFile): string | null {
     const directory = file.path.slice(0, file.path.lastIndexOf('/'));
-    return ValidNodeChecking.read(this.env.readFile?.(`${directory}/sqlnet.ora`) ?? null, (name) => this.env.resolveHost?.(name) ?? null);
+    return this.env.readFile?.(`${directory}/sqlnet.ora`) ?? null;
+  }
+
+  private readNodeChecking(file: ListenerParameterFile): NodeCheckingReading {
+    return ValidNodeChecking.read(this.sqlnetBeside(file), (name) => this.env.resolveHost?.(name) ?? null);
   }
 
   private adoptNodeChecking(reading: NodeCheckingReading): void {

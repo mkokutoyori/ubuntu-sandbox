@@ -1,3 +1,4 @@
+import { withoutByteOrderMark } from '@/network/core/ByteOrderMark';
 import type { WindowsAccountsPolicyState } from './WindowsAccountsPolicy';
 
 export interface BuiltinAccountState {
@@ -78,6 +79,27 @@ export function privilegeRightsChanges(template: SecurityTemplate, naming: Princ
   return changes;
 }
 
+const sectionLines = (template: SecurityTemplate): string[][] => [...template]
+  .filter(([name]) => name !== 'unicode' && name !== 'version')
+  .map(([name, entries]) => [`[${name}]`, ...[...entries].map(([key, value]) => `${key} = ${value}`)]);
+
+export function renderStoredTemplate(template: SecurityTemplate): string {
+  return renderTemplate(sectionLines(template));
+}
+
+export function appendTemplate(stored: SecurityTemplate, added: SecurityTemplate): SecurityTemplate {
+  const merged = new Map([...stored].map(([name, entries]) => [name, new Map(entries)]));
+  for (const [name, entries] of added) merged.set(name, new Map([...(merged.get(name) ?? []), ...entries]));
+  return merged;
+}
+
+export function valuesNamedBy(named: SecurityTemplate, current: SecurityTemplate): SecurityTemplate {
+  return new Map([...named].map(([name, entries]) => {
+    const present = current.get(name) ?? new Map<string, string>();
+    return [name, new Map([...entries.keys()].filter((key) => name === 'privilege rights' || present.has(key)).map((key) => [key, present.get(key) ?? '']))];
+  }));
+}
+
 export function renderTemplate(sections: readonly string[][]): string {
   return [
     '[Unicode]',
@@ -94,7 +116,7 @@ export function parseTemplate(text: string): SecurityTemplate {
   const sections = new Map<string, Map<string, string>>();
   let current: Map<string, string> | null = null;
   for (const raw of text.split(/\r?\n/)) {
-    const line = raw.replace(/^\uFEFF/, '').trim();
+    const line = withoutByteOrderMark(raw).trim();
     if (line === '' || line.startsWith(';')) continue;
     const header = /^\[(.+)\]$/.exec(line);
     if (header) {

@@ -242,6 +242,6 @@ describe('awk — output redirection and concat', () => {
 
   it('reports a syntax error for malformed programs', async () => {
     const out = await sh("echo x | awk '{ print '");
-    expect(out).toMatch(/awk:.*syntax error/i);
+    expect(out).toMatch(/^awk: cmd\. line:1: +\^ unexpected newline or end of string$/m);
   });
 });

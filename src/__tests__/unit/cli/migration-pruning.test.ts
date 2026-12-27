@@ -275,7 +275,11 @@ describe('the OSPFv3 interface family answers from the socle', () => {
 
   it('`no ipv6 ospf <id> area <n>` really removes the interface', async () => {
     const router = await onInterface();
+    await router.executeCommand('ipv6 address 2001:db8::1/64');
     await router.executeCommand('ipv6 ospf 1 area 0');
+    await router.executeCommand('ipv6 router ospf 1');
+    await router.executeCommand('router-id 1.1.1.1');
+    await router.executeCommand('interface GigabitEthernet0/0');
 
     expect(await router.executeCommand('do show ipv6 ospf interface'))
       .toContain('GigabitEthernet0/0');

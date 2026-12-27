@@ -83,27 +83,6 @@ export abstract class BaseCatalog {
     this.sysPrivileges = this.sysPrivileges.filter(p => p.grantee !== upper);
     this.tabPrivileges = this.tabPrivileges.filter(p => p.grantee !== upper && p.objectSchema?.toUpperCase() !== upper && !(p.privilege === 'INHERIT PRIVILEGES' && p.objectName?.toUpperCase() === upper));
     this.roleGrants = this.roleGrants.filter(rg => rg.grantee !== upper);
-    this.schemaPrivileges = this.schemaPrivileges.filter(p => p.grantee !== upper && p.schema !== upper);
-  }
-
-  protected schemaPrivileges: { grantee: string; privilege: string; schema: string; adminOption: boolean }[] = [];
-
-  getSchemaPrivileges(): ReadonlyArray<{ grantee: string; privilege: string; schema: string; adminOption: boolean }> {
-    return this.schemaPrivileges;
-  }
-
-  grantSchemaPrivilege(grantee: string, privilege: string, schema: string, adminOption: boolean): void {
-    const g = grantee.toUpperCase(), p = privilege.toUpperCase(), s = schema.toUpperCase();
-    const existing = this.schemaPrivileges.find(x => x.grantee === g && x.privilege === p && x.schema === s);
-    if (existing) existing.adminOption = adminOption || existing.adminOption;
-    else this.schemaPrivileges.push({ grantee: g, privilege: p, schema: s, adminOption });
-  }
-
-  revokeSchemaPrivilege(grantee: string, privilege: string, schema: string): boolean {
-    const before = this.schemaPrivileges.length;
-    const g = grantee.toUpperCase(), p = privilege.toUpperCase(), s = schema.toUpperCase();
-    this.schemaPrivileges = this.schemaPrivileges.filter(x => !(x.grantee === g && x.privilege === p && x.schema === s));
-    return this.schemaPrivileges.length < before;
   }
 
   getUser(username: string): CatalogUser | undefined {
@@ -177,6 +156,10 @@ export abstract class BaseCatalog {
     this.sysPrivileges = this.sysPrivileges.filter(
       p => !(p.grantee === grantee.toUpperCase() && p.privilege === privilege.toUpperCase())
     );
+  }
+
+  seedObjectPrivileges(grants: readonly CatalogPrivilege[]): void {
+    for (const grant of grants) this.tabPrivileges.push({ ...grant });
   }
 
   grantTablePrivilege(grantee: string, privilege: string, objectSchema: string, objectName: string, grantable: boolean = false, grantor: string = 'SYS'): void {

@@ -170,11 +170,7 @@ function renderHost(host: HostReport, options: NmapOptions): string[] {
 }
 
 export function totalSeconds(report: NmapReport): number {
-  return Math.max(0.02, report.targetsScanned * 0.05);
-}
-
-function phaseSeconds(report: NmapReport): number {
-  return report.phases.length === 0 ? 0 : totalSeconds(report) / report.phases.length;
+  return report.elapsedMs / 1000;
 }
 
 function doneCounts(report: NmapReport): string {
@@ -235,13 +231,12 @@ export function renderNormal(
     ...unresolvedLines(report),
   ];
   if (options.verbose) {
-    const hhmm = clock('%H:%M', startMs(report));
-    // Une phase ne mesure rien ici — les trames sont livrees de facon
-    // synchrone — donc sa duree est celle que le rapport annonce deja,
-    // repartie sur les phases : deux estimations differentes pour une
-    // meme sortie se contrediraient.
-    const each = phaseSeconds(report);
-    for (const phase of report.phases) lines.push(...renderPhase(phase, hhmm, each));
+    let atMs = startMs(report);
+    for (const phase of report.phases) {
+      const completedMs = atMs + phase.elapsedMs;
+      lines.push(...renderPhase(phase, clock('%H:%M', atMs), clock('%H:%M', completedMs)));
+      atMs = completedMs;
+    }
   }
   lines.push(...reportBody(report, options));
   const seemsDown = report.targetsScanned === 1 && report.hostsUp === 0

@@ -611,6 +611,8 @@ export function buildHuaweiIKEPeerCommands(
     return '';
   }));
 
+  trie.register('undo ike-proposal', 'Restore the default IKE proposal', onPeer((peer) => { peer.proposal = undefined; return ''; }));
+
   trie.registerGreedy('exchange-mode', 'Set IKE exchange mode (main/aggressive)', withWord((peer, word) => {
     const mode = word.toLowerCase();
     if (mode !== 'main' && mode !== 'aggressive') return WRONG_PARAMETER;
@@ -623,6 +625,8 @@ export function buildHuaweiIKEPeerCommands(
     peer.localAddress = word;
     return '';
   }));
+
+  trie.register('undo local-address', 'Use the address of the outgoing interface', onPeer((peer) => { peer.localAddress = undefined; return ''; }));
 
   trie.registerGreedy('local-id-type', 'Set the local identity type', withWord((peer, word) => {
     const type = identityTypeOf(word);
@@ -1197,7 +1201,7 @@ export function registerHuaweiIPSecDisplayCommands(
     return renderVrpIpsecStatistics((engine()?.ipsecSecurityAssociations() ?? [])
       .filter(({ sa }) => protocol === undefined || (protocol === 'esp' ? sa.hasESP : sa.hasAH)));
   }, ['esp', 'ah']);
-  trie.register('display ike error-info', 'Display IKE error info', () => renderVrpIkeErrors(ikeSas(), clock));
+  trie.register('display ike error-info', 'Display IKE error info', () => renderVrpIkeErrors(ikeSas(), engine()?.phaseTwoFailures() ?? [], clock));
 
   trie.register('display ikev2 proposal', 'Display IKEv2 proposals', () => {
     const e = engOrNull(getRouter());

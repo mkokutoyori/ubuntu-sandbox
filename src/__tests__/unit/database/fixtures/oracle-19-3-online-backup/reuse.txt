@@ -1,0 +1,62 @@
+
+Tablespace created.
+
+
+Tablespace dropped.
+
+create tablespace zt datafile '/opt/oracle/oradata/ORCL/zt1.dbf' size 5m
+*
+ERROR at line 1:
+ORA-01119: error in creating database file '/opt/oracle/oradata/ORCL/zt1.dbf'
+ORA-27038: created file already exists
+Additional information: 1
+
+
+
+Tablespace created.
+
+alter tablespace zt add datafile '/opt/oracle/oradata/ORCL/zt1.dbf' size 5m
+*
+ERROR at line 1:
+ORA-01537: cannot add file '/opt/oracle/oradata/ORCL/zt1.dbf' - file already part of database
+
+
+alter tablespace zt add datafile '/opt/oracle/oradata/ORCL/zt1.dbf' size 5m reuse
+*
+ERROR at line 1:
+ORA-01537: cannot add file '/opt/oracle/oradata/ORCL/zt1.dbf' - file already part of database
+
+
+
+Tablespace dropped.
+
+
+Tablespace created.
+
+
+Tablespace created.
+
+create tablespace zv datafile '/opt/oracle/oradata/ORCL/zv1.dbf' size 5m autoextend on reuse
+                                                                                       *
+ERROR at line 1:
+ORA-02180: invalid option for CREATE TABLESPACE
+
+
+alter tablespace zu add datafile '/opt/oracle/oradata/ORCL/users01.dbf' size 5m reuse
+*
+ERROR at line 1:
+ORA-01537: cannot add file '/opt/oracle/oradata/ORCL/users01.dbf' - file already part of database
+
+
+
+Tablespace dropped.
+
+
+Tablespace dropped.
+
+drop tablespace zv including contents and datafiles
+*
+ERROR at line 1:
+ORA-00959: tablespace 'ZV' does not exist
+
+

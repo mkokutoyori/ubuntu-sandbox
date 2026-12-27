@@ -16,7 +16,7 @@ LogMode   MaximumSizeInBytes RecordCount LogName
 -------   ------------------ ----------- -------
 Circular            20971520           2 Application
 Circular            20971520           7 System
-Circular           134217728           5 Security
+Circular           134217728           3 Security
 ```
 
 | Journal | Ce qu'il contient |
@@ -250,7 +250,7 @@ Subject:
 Logon Type:			8
 
 Account For Which Logon Failed:
-	Security ID:		S-1-5-21-3623811015-3361044348-30300820-500
+	Security ID:		S-1-0-0
 	Account Name:		Administrator
 	Account Domain:		SRV-FICHIERS
 
@@ -303,8 +303,8 @@ PS C:\Users\Administrator> Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 
 
 TimeCreated                      Id LevelDisplayName Message
 -----------                      -- ---------------- -------
-1/4/2027 8:11:12 AM               4 Information      sshd: Connection closed by authenticating user Administrator 192.168.10.20 port 48480 [preauth]
-1/4/2027 8:11:12 AM               4 Information      sshd: Failed password for Administrator from 192.168.10.20 port 48480 ssh2
+1/4/2027 8:11:12 AM               4 Information      sshd: Connection closed by authenticating user Administrator 192.168.10.20 port 37676 [preauth]
+1/4/2027 8:11:12 AM               4 Information      sshd: Failed password for Administrator from 192.168.10.20 port 37676 ssh2
 ```
 
 Surprise : ces lignes, vous les connaissez ! `Failed password for Administrator from 192.168.10.20 port … ssh2` : c'est mot pour mot le message que `sshd` écrivait dans `/var/log/auth.log` sur `SRV-WEB`. Le serveur SSH de Windows est le même programme, OpenSSH, et il écrit ses messages façon syslog, simplement rangés dans un journal Windows, `OpenSSH/Operational`. On y trouve l'adresse de `PC-ADMIN`, `192.168.10.20`.

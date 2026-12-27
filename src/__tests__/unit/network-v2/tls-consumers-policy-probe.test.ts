@@ -61,12 +61,9 @@ describe('openssl ciphers et la grammaire des listes', () => {
     expect(order.indexOf('ECDHE-RSA-AES256-SHA384')).toBeLessThan(order.indexOf('ECDHE-RSA-AES256-SHA'));
   });
 
-  it('3DES est NOT_DEFAULT : ALL le contient, DEFAULT et HIGH non (ssl/s3_lib.c)', () => {
-    expect(names('ALL')).toContain('DES-CBC3-SHA');
-    expect(names('DEFAULT')).not.toContain('DES-CBC3-SHA');
-    expect(names('HIGH')).not.toContain('DES-CBC3-SHA');
-    expect(names('MEDIUM')).toContain('DES-CBC3-SHA');
-    expect(names('COMPLEMENTOFDEFAULT')).toContain('DES-CBC3-SHA');
+  it('3DES n est pas compilé dans la bibliothèque Ubuntu (no-weak-ssl-ciphers) : aucune règle ne le rend', () => {
+    for (const rule of ['ALL', 'DEFAULT', 'COMPLEMENTOFDEFAULT', 'ALL:COMPLEMENTOFALL']) expect(names(rule)).not.toContain('DES-CBC3-SHA');
+    expect(names('ALL')).toContain('AES128-SHA');
   });
 
   it('! retire pour de bon, - retire mais laisse revenir, + déplace en fin de liste', () => {

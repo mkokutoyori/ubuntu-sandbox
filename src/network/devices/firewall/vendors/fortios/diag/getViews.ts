@@ -561,6 +561,7 @@ export interface SslVpnListRow {
   readonly timeout: number;
   readonly duration: number;
   readonly tunnelIp: string;
+  readonly traffic: string;
 }
 
 export function sslVpnRowsOf(fw: Firewall, mode?: SslVpnSessionMode): readonly SslVpnListRow[] {
@@ -574,33 +575,44 @@ export function sslVpnRowsOf(fw: Firewall, mode?: SslVpnSessionMode): readonly S
     timeout: table.remaining(session),
     duration: table.durationOf(session),
     tunnelIp: session.tunnelIp,
+    traffic: `${session.bytesReceived}/${session.bytesSent}`,
   }));
 }
+
+export function renderSslVpnMonitor(fw: Firewall): string {
+  const web = sslVpnRowsOf(fw, 'web');
+  const tunnel = sslVpnRowsOf(fw, 'tunnel');
+  return web.length + tunnel.length === 0 ? '' : [renderSslVpnLoginUsers(web), '', renderSslVpnSessions(tunnel)].join('\n');
+}
+
+const SSL_VPN_TABLE = { ...FIXED_TABLE, gap: 1 };
 
 export function renderSslVpnLoginUsers(rows: readonly SslVpnListRow[]): string {
   const lines = ['SSL VPN Login Users:'];
   lines.push(...renderTable(rows, [
-    { header: 'Index', width: 8, value: row => String(row.index) },
-    { header: 'User', width: 16, value: row => row.user },
-    { header: 'Auth Type', width: 16, value: row => row.authType },
-    { header: 'Timeout', width: 16, value: row => String(row.timeout) },
-    { header: 'From', width: 16, value: row => row.sourceIp },
-    { header: 'HTTP in/out', width: 16, value: () => '0/0' },
+    { header: 'Index', width: 7, value: row => String(row.index) },
+    { header: 'User', width: 15, value: row => row.user },
+    { header: 'Group', width: 15, value: row => row.group },
+    { header: 'Auth Type', width: 15, value: row => row.authType },
+    { header: 'Timeout', width: 15, value: row => String(row.timeout) },
+    { header: 'From', width: 15, value: row => row.sourceIp },
+    { header: 'HTTP in/out', width: 15, value: () => '0/0' },
     { header: 'HTTPS in/out', width: 0, value: () => '0/0' },
-  ], FIXED_TABLE).map(line => ` ${line}`));
+  ], SSL_VPN_TABLE).map(line => ` ${line}`));
   return lines.join('\n');
 }
 
 export function renderSslVpnSessions(rows: readonly SslVpnListRow[]): string {
   const lines = ['SSL VPN sessions:'];
   lines.push(...renderTable(rows, [
-    { header: 'Index', width: 8, value: row => String(row.index) },
-    { header: 'User', width: 16, value: row => row.user },
-    { header: 'Source IP', width: 16, value: row => row.sourceIp },
-    { header: 'Duration', width: 16, value: row => String(row.duration) },
-    { header: 'I/O Bytes', width: 16, value: () => '0/0' },
+    { header: 'Index', width: 7, value: row => String(row.index) },
+    { header: 'User', width: 15, value: row => row.user },
+    { header: 'Group', width: 15, value: row => row.group },
+    { header: 'Source IP', width: 15, value: row => row.sourceIp },
+    { header: 'Duration', width: 15, value: row => String(row.duration) },
+    { header: 'I/O Bytes', width: 15, value: row => row.traffic },
     { header: 'Tunnel/Dest IP', width: 0, value: row => row.tunnelIp },
-  ], FIXED_TABLE).map(line => ` ${line}`));
+  ], SSL_VPN_TABLE).map(line => ` ${line}`));
   return lines.join('\n');
 }
 

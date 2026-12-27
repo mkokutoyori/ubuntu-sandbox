@@ -14,17 +14,21 @@
  */
 
 
+import { taskLogonRefusal, type TaskLogon } from '@/network/devices/windows/ScheduledTaskLogon';
+import type { IisBinding } from '@/network/devices/windows/server/iis/IisBindings';
+import { WindowsLapsAdapter } from './WindowsLapsAdapter';
 import { WSUS_PORT } from '@/network/devices/windows/server/wsus/WsusRole';
 import { configureIntranetServer } from '@/network/devices/windows/updates/WindowsUpdatePolicy';
 import { certToPem, pemToCert } from '@/network/pki/pem';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { certificateThumbprint } from '@/network/pki/thumbprint';
+import type { RouteRemovalFilter } from '@/network/devices/EndHost';
 import type { DnsLookupFailure } from '@/network/devices/windows/dnsLookupFailure';
 import type { DhcpFailoverChanges, DhcpFailoverRequest } from '@/network/devices/windows/server/dhcp/WindowsDhcpServerRole';
 import { findWmiClass } from '@/network/devices/windows/WmiClasses';
-import { isAceInheritFlag } from '@/network/devices/windows/WindowsFileSystem';
+import { isAceInheritFlag, type WindowsFileSystem } from '@/network/devices/windows/WindowsFileSystem';
 import { CmdletRegistry } from '@/powershell/runtime/PSCmdletRegistry';
-import { RSAT_CAPABILITIES } from '@/powershell/cmdlets/core/rsatCapabilities';
+import { ACTIVE_DIRECTORY_CAPABILITY, RSAT_CAPABILITIES } from '@/powershell/cmdlets/core/rsatCapabilities';
 import { OPENSSH_CAPABILITIES, installOpenSsh, openSshCapabilityNamed, openSshInstalled, removeOpenSsh } from '@/network/devices/windows/openSshCapabilities';
 import type { WindowsPC } from '@/network/devices/WindowsPC';
 import { ServiceControlError, type ServiceStartType } from '@/network/devices/windows/WindowsServiceManager';
@@ -32,7 +36,8 @@ import type { WindowsServer } from '@/network/devices/WindowsServer';
 import type { DirectoryStore } from '@/network/devices/windows/server/ad/DirectoryStore';
 import { MAIL_FOLDER_NAMES, type Mailbox as MailboxRecord } from '@/network/devices/windows/server/exchange/MailboxStore';
 import { domainOf } from '@/network/smtp/relay';
-import { PSRegistryProvider, WINDOWS_CLIENT_PRODUCT_IDENTITY, WINDOWS_SERVER_PRODUCT_IDENTITY } from '@/network/devices/windows/PSRegistryProvider';
+import { PSRegistryProvider, WINDOWS_CLIENT_PRODUCT_IDENTITY, WINDOWS_SERVER_PRODUCT_IDENTITY, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
+import type { RegistryAce, RegistryRight, RegistrySecurity } from '@/network/devices/windows/RegistryAccess';
 import { PSEventLogProvider } from '@/network/devices/windows/PSEventLogProvider';
 import {
   LOOPBACK_IFINDEX, toDisplayName, toPortName, formatLinkSpeedMbps, withWindowsZone,
@@ -49,6 +54,7 @@ import { IPAddress, IPv6Address, MACAddress, SubnetMask } from '@/network/core/t
 import type { NetNeighborPlan, NetNeighborState } from '@/network/devices/windows/netNeighbor';
 import { isValidIPv4 } from '@/network/core/ip';
 import { findHostByAddress } from '@/network/devices/linux/network/HostLookup';
+import { INBOX_PRINTERS } from '@/network/devices/windows/installedPrinters';
 import { discoverDc, rootDnOf } from '@/network/devices/windows/domain/DcHostnameDiscovery';
 import { dialLdap } from '@/network/devices/windows/server/ad/ldap/LdapClient';
 import type { PSScriptBlock } from '@/powershell/parser/PSASTNode';
@@ -73,20 +79,20 @@ import { generateSelfSignedCertificate } from '@/network/pki/SelfSignedCertifica
 import { WINDOWS_LOOPBACK_ROUTES, WINDOWS_LOOPBACK_ROUTES_V6, LOOPBACK_IFALIAS } from '@/network/devices/windows/WindowsLoopbackRoutes';
 import type {
   PSProviders,
-  IFileSystemProvider, IRegistryProvider, IServiceProvider,
+  IFileSystemProvider, IRegistryProvider, IServiceProvider, ServiceCredential,
   INetworkProvider, PingProbeOptions, IProcessProvider, IUserProvider, IEventLogProvider,
   IVpnProvider, IScheduledTaskProvider, IDiskProvider, IEnvironmentProvider,
   IRemotingProvider, RemoteConnectionRequest, RemoteRunspace, PSSessionEntry, ICapabilityProvider, CapabilityInfo,
-  IRoleProvider, WindowsFeatureInfo,
+  IRoleProvider, IBitLockerProvider, WindowsFeatureInfo,
   ISmbProvider, SmbShareInfo, SmbSessionInfo,
   IAdProvider, AdUserInfo, AdGroupInfo, AdComputerInfo, AdOrgUnitInfo, AdOpResult, AdSiteInfo,
   AdSubnetInfo, AdSiteLinkInfo, AdUpToDatenessVectorRowInfo,
   AdKdsRootKeyInfo, AdServiceAccountInfo,
   AdGenericObjectInfo, AdOptionalFeatureInfo, AddGroupMemberOptions, AdMemberLink, NetIPAddressOptions, NetIPAddressUpdate, NetRouteAttributes,
   AdAttributeSchemaInfo, AdObjectClassSchemaInfo, AdForestInfo, AdDomainInfo, AdTrustInfo,
-  AdReplicationConnectionInfo, AdReplicationFailureInfo, AdPasswordPolicyInfo, AdFineGrainedPasswordPolicyInfo, AdAccessRuleInfo,
+  AdReplicationConnectionInfo, AdReplicationFailureInfo, AdPasswordPolicyInfo, AdFineGrainedPasswordPolicyInfo, AdAccessRuleInfo, AdSecurityHeader,
   IComputerProvider, DomainMembershipInfo,
-  IGpoProvider, GpoInfo, GpLinkOptions, GpoLinkResultInfo, GpRegistryValueInfo,
+  IGpoProvider, GpoInfo, GpLinkOptions, GpRegistryValueInfo,
   IIisProvider, IisOpResult, WebsiteInfo, AppPoolInfo, NewAppPoolOptions, WebModuleInfo,
   IExchangeProvider, ExchangeOpResult, ExchangeServerInfo,
   MailboxOpResult, MailboxInfo, MailboxStatisticsInfo, MailFolderName,
@@ -100,30 +106,33 @@ import type {
   IClusterProvider, ClusterOpResult, ClusterNodeInfo, ClusterPeerInfo, ClusterGroupInfo,
   IWsusProvider,
   IWindowsUpdateProvider,
-  IPrintProvider, PrintOpResult, PrintJobInfo,
+  IPrintProvider, PrinterInfo, PrintOpResult, PrintJobInfo,
   ILicensingProvider, LicenseStateInfo,
   IDnsServerProvider, DnsOpResult, DnsZoneInfo, DnsRecordInfo, DnsDynamicUpdateMode, DnsRecordSpec, DnsForwarderInfo,
   DnsPrimaryZoneOptions, DnsPrimaryZoneChanges, DnsTransferPolicy, DnsCacheEntryInfo, DnsCacheSettings, DnsEdnsSettings, DnsGlobalNames, DnsServerSettingEntry, DnsServerSettingValue, DnsDiagnosticsChanges, DnsDiagnosticsEntry, ServerStatisticsSnapshot, DnsZoneStatisticsResult, ClientSubnetAction, ClientSubnetView, ResponseRateLimitingChanges, ResponseRateLimitingSettings, NewPolicy, PolicyChanges, PolicyView, DnsPolicyListResult, DnsZoneScopeListResult, RecursionScopeChanges, RecursionScopeView, GlobalQueryBlock, DnsRootHintInfo, DnsNotifyPolicy, DnsRecordOptions, DnsZoneAgingInfo, DnsScavengingInfo,
   IDhcpServerProvider, DhcpOpResult, DhcpScopeInfo, DhcpLeaseInfo,
   INpsProvider, NpsOpResult, NasClientInfo, NetworkPolicyInfo,
   ConnectionRequestPolicyConditionsInfo, ConnectionRequestPolicyInfo,
-  DirEntry, ServiceInfo, ProcessInfo, UserInfo, GroupInfo, GroupMemberInfo, LocalUserChanges,
+  DirEntry, FileSecurityDescription, ServiceInfo, ProcessInfo, UserInfo, GroupInfo, GroupMemberInfo, LocalUserChanges,
   NetAdapterEntry, AdapterStatisticsInfo, IPAddressInfo, RouteInfo, EventLogEntryInfo,
   NicTeamInfo, NicTeamMemberInfo, NicTeamNicInfo, NewNicTeamRequest, SetNicTeamRequest,
   ScheduledTaskInfo, DiskInfo, VolumeInfo, PartitionInfo, IWmiProvider,
   NeighborInfo,
 } from '@/powershell/providers/PSProviders';
 import { POWERSHELL_HOME, POWERSHELL_HOST_APPLICATION, type PSValue } from '@/powershell/runtime/PSEnvironment';
+import type { AccountLockoutState } from '@/network/devices/windows/server/ad/adUser';
 import type { AddsForestOptions } from '@/network/devices/windows/server/ad/adFunctionalLevels';
-import type { GroupWriteOptions, OrgUnitWriteOptions, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
-import type { AdGroup, AdUser } from '@/network/devices/windows/server/ad/AdTypes';
-import { DEFAULT_LOCKOUT_POLICY } from '@/network/devices/windows/server/ad/AdTypes';
-import { withRemoteDirectory } from './adRemoteDirectory';
-import { MEMBER_ALREADY_IN_GROUP, MEMBER_NOT_IN_GROUP, groupTypeValue } from '@/network/devices/windows/server/ad/adGroup';
+import type { GpoPermissionLevel } from '@/network/devices/windows/server/ad/gpoSecurity';
+import type { GpInheritanceInfo, GpoPermissionInfo, GroupWriteOptions, OrgUnitWriteOptions, UserStateChanges, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
+import type { AdComputer, AdGroup, AdUser, Gpo } from '@/network/devices/windows/server/ad/AdTypes';
+import { DEFAULT_LOCKOUT_POLICY, DEFAULT_PASSWORD_AGE_DAYS } from '@/network/devices/windows/server/ad/AdTypes';
+import { UNREACHABLE, withRemoteDirectory, type DirectoryIdentity, type DirectoryServer, type DirectoryTarget } from './adRemoteDirectory';
+import { reportingRefusals, type RemoteDirectoryStore } from '@/network/devices/windows/server/ad/RemoteDirectoryStore';
+import { DirectoryRefusal } from '@/network/devices/windows/server/ad/ldap/RemoteDirectoryTree';
+import { getForestForDomain } from '@/network/devices/windows/server/ad/forest/Forest';
+import { LDAP_PORT } from '@/network/ldap/openldap/ldapUrl';
+import { fsmoRoleNamed } from '@/network/devices/windows/server/ad/ldap/directoryOperations';
 import { PRIVILEGED_ACCESS_MANAGEMENT_FEATURE, TTL_WITHOUT_PAM_FEATURE } from '@/network/devices/windows/server/ad/adOptionalFeatures';
-import type { RemoteDirectoryHost, RemoteDirectoryTarget } from './adRemoteDirectory';
-import type { LdapClient } from '@/network/devices/windows/server/ad/ldap/LdapClient';
-import type { TcpStack } from '@/network/tcp/TcpStack';
 import type { NetIPAddressEntry } from '@/network/devices/windows/netIpAddress';
 import {
   type NetRouteEntry, type NetRouteIdentity, type NetRouteUpdate,
@@ -151,12 +160,6 @@ import { shippedImagePath } from '@/network/devices/windows/WinPrograms';
 import { directoryNotFoundMessage, fileNotFoundMessage, sharingViolationMessage, UnauthorizedAccessError, VirusInfectedError } from '@/powershell/runtime/semantics/DotNetIoMessages';
 import { powerShellModulePath } from '@/powershell/runtime/ModulePath';
 
-function defaultNamingContextOf(client: LdapClient): string | null {
-  const dse = client.search('', 'base', { kind: 'present', attr: 'objectClass' }, ['defaultNamingContext']);
-  const value = dse.entries[0]?.attributes.find(a => a.type.toLowerCase() === 'defaultnamingcontext')?.values[0];
-  return value ?? null;
-}
-
 function groupInfoOf(g: AdGroup): AdGroupInfo {
   return {
     sam: g.sam, dn: g.dn, name: g.name, sid: g.sid, scope: g.scope, category: g.category,
@@ -164,8 +167,24 @@ function groupInfoOf(g: AdGroup): AdGroupInfo {
   };
 }
 
+function gpoInfoOf(gpo: Gpo, store: DirectoryStore): GpoInfo {
+  return {
+    id: gpo.id, name: gpo.name, description: gpo.description, links: gpo.links,
+    createdAt: gpo.createdAt, modifiedAt: gpo.modifiedAt, versions: gpo.versions,
+    domainName: store.dnsName, netbiosName: store.netbiosName, flags: gpo.flags, wmiFilter: gpo.wmiFilter,
+  };
+}
+
+function computerInfoOf(c: AdComputer): AdComputerInfo {
+  return {
+    name: c.name, dn: c.dn, enabled: c.enabled, servicePrincipalNames: c.servicePrincipalNames,
+    sam: c.sam, sid: c.sid, guid: c.guid, creatorSid: c.creatorSid, lastLogonDate: c.lastLogonDate,
+  };
+}
+
 function userInfoOf(u: AdUser): AdUserInfo {
   return {
+    guid: u.guid, commonName: u.commonName, memberOfDns: [...u.memberOfDns],
     sam: u.sam, upn: u.upn, dn: u.dn, sid: u.sid, enabled: u.enabled, memberOf: u.memberOf, fullName: u.fullName,
     department: u.department, title: u.title, emailAddress: u.emailAddress, passwordLastSet: u.passwordLastSet,
     passwordNeverExpires: u.passwordNeverExpires, servicePrincipalNames: u.servicePrincipalNames,
@@ -173,6 +192,7 @@ function userInfoOf(u: AdUser): AdUserInfo {
     properties: { ...u.properties }, flags: { ...u.flags },
     accountExpirationDate: u.accountExpirationDate,
     cannotChangePassword: u.cannotChangePassword, changePasswordAtLogon: u.changePasswordAtLogon,
+    lastLogonDate: u.lastLogonDate,
   };
 }
 
@@ -207,7 +227,6 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
     const abs = this.abs(path);
     const r = this.fs().readFile(abs);
     if (!r.ok) throw dotNetIoError(abs, r.error);
-    this.pc.auditObjectAccess?.(abs, 'ReadData', '%%4416');
     return r.content ?? '';
   }
   tailFile(path: string, lines: number): string[] {
@@ -228,8 +247,9 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
     const r = this.fs().appendFile(abs, content);
     if (!r.ok) throw dotNetIoError(abs, r.error);
   }
-  listDir(path: string): DirEntry[] {
-    const entries = this.fs().listDirectory(this.abs(path));
+  listDir(path: string): DirEntry[] { return this.directoryEntries(this.fs().listDirectory(this.abs(path))); }
+  enumerateDir(path: string): DirEntry[] { return this.directoryEntries(this.fs().enumerateDirectory(this.abs(path))); }
+  private directoryEntries(entries: ReturnType<WindowsFileSystem['listDirectory']>): DirEntry[] {
     return entries.map(e => ({
       name: e.name,
       isDirectory: e.entry.type === 'directory',
@@ -256,9 +276,6 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
         : this.fs().rmdir(abs);
       if (!r.ok) throw r.error === undefined ? new Error(`Cannot remove ${path}`) : dotNetIoError(abs, r.error);
     } else {
-      // L'audit précède la suppression : après, il n'y a plus d'objet
-      // dont lire la SACL.
-      this.pc.auditObjectAccess?.(abs, 'Delete', '%%1537');
       const r = this.fs().deleteFile(abs);
       if (!r.ok) throw r.error === undefined ? new Error(`Cannot remove ${path}`) : dotNetIoError(abs, r.error);
     }
@@ -328,58 +345,48 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
       })),
     };
   }
+  sddlOf({ owner, group, isProtected, access, audit }: FileSecurityDescription): string {
+    return this.pc.ownedFileSddlOf({ owner, aclProtected: isProtected, acl: access, sacl: audit.map(rule => ({ ...rule, inherit: [...(rule.inherit ?? [])] })) }, group);
+  }
+
   replaceAcl(path: string, aces: Array<{ principal: string; type: 'allow' | 'deny'; permissions: string[]; inherit?: readonly string[] }>): boolean {
     const abs = this.abs(path);
     const e = this.fs().resolve(abs);
     if (!e || this.fs().isRemote(abs)) return false;
     const users = this.pc.getUserManager();
-    const previous = new Set(e.acl.map((ace) => JSON.stringify(ace)));
+    const previous = this.fs().effectiveDescriptorOf(abs);
     e.acl = aces.map((ace) => ({
-      principal: users.qualifiedAccountName(ace.principal) ?? ace.principal, type: ace.type, permissions: [...ace.permissions],
+      principal: users.accessEntryName(ace.principal) ?? ace.principal, type: ace.type, permissions: [...ace.permissions],
       ...(ace.inherit && ace.inherit.length > 0 ? { inherit: ace.inherit.filter(isAceInheritFlag) } : {}),
     }));
-    for (const ace of e.acl) {
-      if (!previous.has(JSON.stringify(ace))) this.announceAclChange(abs, ace, true);
-    }
+    delete e.keepsAclOrder;
+    if (previous !== null) this.pc.announceDescriptorChange(abs, previous);
     return true;
+  }
+  mayReadPermissions(path: string): boolean {
+    return this.pc.currentMayReadPermissions(this.abs(path));
+  }
+  mayChangePermissions(path: string): boolean {
+    return this.pc.currentMayChangePermissions(this.abs(path));
   }
   setOwner(path: string, owner: string): boolean {
     return this.fs().setOwner(this.abs(path), owner);
   }
   addAce(path: string, ace: { principal: string; type: 'allow' | 'deny'; permissions: string[] }): boolean {
     const abs = this.abs(path);
-    const before = JSON.stringify(this.fs().getACL(abs));
+    const previous = this.fs().effectiveDescriptorOf(abs);
     const ok = this.fs().addACE(abs, { ...ace });
-    if (ok) this.announceAclChange(abs, ace, JSON.stringify(this.fs().getACL(abs)) !== before);
+    if (ok && previous !== null) this.pc.announceDescriptorChange(abs, previous);
     return ok;
   }
-  private announceAclChange(abs: string, ace: { principal: string; permissions: readonly string[] }, changed: boolean): void {
-    if (changed) this.pc.auditPermissionChange?.(abs, ace.principal, ace.permissions.join(', '));
-    this.pc.getBus().publish({
-      topic: 'windows.filesystem.acl-changed',
-      payload: {
-        deviceId: this.pc.id,
-        path: abs,
-        identity: ace.principal,
-        permissions: ace.permissions.join(', '),
-        changedBy: this.pc.getUserManager().currentUser,
-      },
-    });
-  }
   getAudit(path: string) {
-    return this.fs().getSacl(this.abs(path));
+    return this.fs().saclOf(this.abs(path));
   }
-  setAudit(path: string, rules: Array<{ principal: string; flags: Array<'success' | 'failure'>; permissions: string[] }>): boolean {
+  setAudit(path: string, rules: Parameters<WindowsFileSystem['setSacl']>[1]): boolean {
     const abs = this.abs(path);
-    const before = JSON.stringify(this.fs().getSacl(abs));
+    const previous = this.fs().effectiveDescriptorOf(abs);
     const ok = this.fs().setSacl(abs, rules);
-    // 4670 ne se déclenche que si le descripteur a *changé* : appliquer
-    // deux fois la même SACL ne modifie rien, et l'annoncer serait
-    // exactement le genre d'affirmation sans fondement qu'on traque.
-    if (ok && JSON.stringify(this.fs().getSacl(abs)) !== before) {
-      this.pc.auditPermissionChange?.(abs, rules.map((r) => r.principal).join(', '),
-        `SACL: ${rules.map((r) => r.permissions.join('/')).join(', ')}`);
-    }
+    if (ok && previous !== null) this.pc.announceDescriptorChange(abs, previous);
     return ok;
   }
   setAclProtected(path: string, isProtected: boolean, preserveInherited = false): boolean {
@@ -415,8 +422,9 @@ class WindowsServiceAdapter implements IServiceProvider {
   startService(name: string): number {
     const admin = this.isAdmin();
     const refusal = this.mgr().startRefusal(name, admin);
-    if (refusal === ServiceControlError.None || refusal === ServiceControlError.FileNotFound) this.mgr().startService(name, admin);
-    return refusal;
+    if (refusal !== ServiceControlError.None && refusal !== ServiceControlError.FileNotFound) return refusal;
+    const failure = this.mgr().startService(name, admin);
+    return refusal === ServiceControlError.None && failure !== '' ? ServiceControlError.ServiceLogonFailed : refusal;
   }
   stopService(name: string, force?: boolean): number {
     const admin = this.isAdmin();
@@ -427,10 +435,15 @@ class WindowsServiceAdapter implements IServiceProvider {
     const unstopped = cascades ? mgr.stopServiceCascade(name, admin) : mgr.stopService(name, admin);
     return unstopped === '' ? ServiceControlError.None : mgr.stopRefusal(name, admin);
   }
-  setService(name: string, opts: { startType?: string; description?: string; displayName?: string; status?: string }): string {
+  setService(name: string, opts: { credential?: ServiceCredential; startType?: string; description?: string; displayName?: string; status?: string }): string {
     const admin = this.isAdmin();
     const m = this.mgr();
     const msgs: string[] = [];
+    if (opts.credential && admin) {
+      const invalid = this.invalidAccount(opts.credential);
+      if (invalid !== null) return invalid;
+      msgs.push(m.setAccount(name, opts.credential.username, admin, this.pc.getUserManager().currentUser, opts.credential.password));
+    }
     // normalizeStartupType (ServiceCmdlets.ts) maps known -StartupType values
     // onto ServiceStartType and passes unrecognized input through verbatim -
     // setStartType itself does no runtime validation either (pre-existing).
@@ -441,14 +454,20 @@ class WindowsServiceAdapter implements IServiceProvider {
     if (opts.status === 'Stopped') msgs.push(m.stopService(name, admin));
     return msgs.filter(Boolean).join('\n');
   }
-  suspendService(name: string): string {
+  private invalidAccount({ username }: ServiceCredential): string | null {
+    return WIN32_MESSAGES.get(this.mgr().accountRefusal(username) || -1) ?? null;
+  }
+  suspendService(name: string): number {
     return this.mgr().pauseService(name, this.isAdmin());
   }
-  resumeService(name: string): string {
+  resumeService(name: string): number {
     return this.mgr().resumeService(name, this.isAdmin());
   }
-  newService(name: string, opts: { binaryPath: string; displayName?: string; startType?: string; description?: string; dependsOn?: string[] }): string {
+  newService(name: string, opts: { credential?: ServiceCredential; binaryPath: string; displayName?: string; startType?: string; description?: string; dependsOn?: string[] }): string {
+    const invalid = this.isAdmin() && opts.credential ? this.invalidAccount(opts.credential) : null;
+    if (invalid !== null) return invalid;
     return this.mgr().createService(name, {
+      ...(opts.credential ? { account: opts.credential.username, logonSecret: opts.credential.password } : {}),
       binaryPath: opts.binaryPath,
       displayName: opts.displayName ?? name,
       startType: (opts.startType as ServiceStartType) ?? 'Manual',
@@ -468,6 +487,15 @@ class WindowsServiceAdapter implements IServiceProvider {
 }
 
 // ── Role adapter (Server Manager — WindowsServer only) ─────────────────────
+
+function bitLockerProviderOf(pc: WindowsPC): IBitLockerProvider {
+  return {
+    get computerName() { return pc.getHostname().toUpperCase(); },
+    available: () => pc.hasBitLocker(),
+    elevated: () => pc.getUserManager().isCurrentUserAdmin(),
+    volumes: () => pc.bitLocker,
+  };
+}
 
 class WindowsRoleAdapter implements IRoleProvider {
   constructor(private readonly pc: WindowsPC) {}
@@ -498,6 +526,13 @@ class WindowsSmbAdapter implements ISmbProvider {
     const result = this.pc.smbServerConfiguration.set(name, value);
     return 'message' in result ? { ok: false, message: result.message } : { ok: true, message: '' };
   }
+  clientConfiguration(): Array<[string, boolean | number | string]> {
+    return this.pc.smbClientConfiguration.snapshot();
+  }
+  setClientConfiguration(name: string, value: boolean | number | string): { ok: boolean; message: string } {
+    const result = this.pc.smbClientConfiguration.set(name, value);
+    return 'message' in result ? { ok: false, message: result.message } : { ok: true, message: '' };
+  }
 
   private toShareInfo(view: { name: string; path: string; description: string; special: boolean; encryptData: boolean }): SmbShareInfo {
     return { name: view.name, path: view.path, description: view.description, special: view.special, encryptData: view.encryptData };
@@ -512,9 +547,9 @@ class WindowsSmbAdapter implements ISmbProvider {
   }
   newShare(name: string, path: string, opts?: { description?: string; fullAccess?: string[]; changeAccess?: string[]; readAccess?: string[]; encryptData?: boolean }) {
     const permissions = new Map<string, 'Full' | 'Change' | 'Read'>();
-    for (const p of opts?.fullAccess ?? []) permissions.set(p, 'Full');
-    for (const p of opts?.changeAccess ?? []) permissions.set(p, 'Change');
-    for (const p of opts?.readAccess ?? []) permissions.set(p, 'Read');
+    for (const p of opts?.fullAccess ?? []) permissions.set(this.shareAccount(p), 'Full');
+    for (const p of opts?.changeAccess ?? []) permissions.set(this.shareAccount(p), 'Change');
+    for (const p of opts?.readAccess ?? []) permissions.set(this.shareAccount(p), 'Read');
     if (permissions.size === 0) permissions.set('Everyone', 'Read');
     const res = this.pc.smbShares.add(name, path, { description: opts?.description, permissions, encryptData: opts?.encryptData });
     // 5142 — « un objet de partage réseau a été ajouté ». C'est
@@ -526,6 +561,10 @@ class WindowsSmbAdapter implements ISmbProvider {
     }
     return res;
   }
+  private shareAccount(account: string): string {
+    const users = this.pc.getUserManager();
+    return users.qualifiedAccountName(account) === null ? users.accessEntryName(account) ?? account : account;
+  }
   removeShare(name: string) {
     return this.pc.smbShares.remove(name);
   }
@@ -534,10 +573,10 @@ class WindowsSmbAdapter implements ISmbProvider {
     return share ? [...share.permissions.entries()].map(([account, access]) => ({ account, access })) : null;
   }
   grantShareAccess(name: string, account: string, access: 'Full' | 'Change' | 'Read') {
-    return this.pc.smbShares.grant(name, account, access);
+    return this.pc.smbShares.grant(name, this.shareAccount(account), access);
   }
   revokeShareAccess(name: string, account: string) {
-    return this.pc.smbShares.revoke(name, account);
+    return this.pc.smbShares.revoke(name, this.shareAccount(account));
   }
   listSessions(): SmbSessionInfo[] {
     const now = this.pc.simulatedDate().getTime();
@@ -562,28 +601,85 @@ class WindowsSmbAdapter implements ISmbProvider {
   unmapDrive(target: string) { return this.pc.unmapNetworkDrive(target); }
 }
 
+const THIS_CONTROLLER: DirectoryServer = { address: '127.0.0.1', port: LDAP_PORT };
+const NO_DEFAULT_SERVER = 'Unable to find a default server with Active Directory Web Services running.';
+
 // ── AD DS adapter (Server Manager — WindowsServer only, gated on AD-Domain-Services) ──
 
 class WindowsAdAdapter implements IAdProvider {
   constructor(private readonly pc: WindowsPC) {}
 
-  private remoteHost(): RemoteDirectoryHost {
-    const pc = this.pc as unknown as {
-      getTcpStack(): TcpStack;
-      resolveHostnameSync(name: string): IPAddress | null;
-    };
-    return {
-      tcpStack: () => pc.getTcpStack(),
-      resolveAddress: (name: string) => IPAddress.tryParse(name) ?? pc.resolveHostnameSync(name),
-    };
+  private session: { readonly store: DirectoryStore; readonly remote: RemoteDirectoryStore | null } | null = null;
+
+  get servedRemotely(): boolean {
+    return (this.session?.remote ?? null) !== null;
   }
 
-  private remoteDirectory(
-    cmdletName: string, target: RemoteDirectoryTarget,
-    work: (client: LdapClient) => AdOpResult,
-  ): AdOpResult {
-    const res = withRemoteDirectory(this.remoteHost(), target, cmdletName, work);
-    return res.value ?? { ok: false, message: res.failure ?? `${cmdletName} : Unable to contact the server.` };
+  withDirectory<T>(cmdletName: string, target: DirectoryTarget, work: () => T): T {
+    this.requireTools(cmdletName);
+    const local = this.pc.getDirectoryStore();
+    const here = local !== null && this.namesThisController(target.server, local);
+    if (here && target.credential === undefined) return this.during({ store: local, remote: null }, work);
+    const server = here ? THIS_CONTROLLER : this.directoryServer(target.server);
+    if (server === null) throw new DirectoryRefusal(target.server === undefined ? NO_DEFAULT_SERVER : UNREACHABLE);
+    return this.connected(server, target, (remote) => this.during({ store: reportingRefusals(remote), remote }, work));
+  }
+
+  private connected<T>(server: DirectoryServer, target: DirectoryTarget, work: (store: RemoteDirectoryStore) => T): T {
+    return withRemoteDirectory(
+      { tcpStack: this.pc.getTcpStack(), now: () => this.pc.simulatedDate() },
+      server, target.credential ?? this.sessionIdentity(), target.authType, work,
+    );
+  }
+
+  private sessionIdentity(): DirectoryIdentity {
+    const domain = this.pc.getDomainMembership()?.dnsName;
+    const ticket = this.pc.getDomainSession() === null ? null : this.pc.getKerberosTicketCache().getTgt();
+    const { account, secret } = this.pc.networkIdentity();
+    return { username: account, password: secret, ...(domain === undefined || ticket === null ? {} : { ticketGranting: { domain, ticket: ticket.ticket, sessionKey: ticket.sessionKey } }) };
+  }
+
+  private during<T>(session: NonNullable<WindowsAdAdapter['session']>, work: () => T): T {
+    const outer = this.session;
+    this.session = session;
+    try {
+      return work();
+    } finally {
+      this.session = outer;
+    }
+  }
+
+  private namesThisController(server: string | undefined, store: DirectoryStore): boolean {
+    if (server === undefined) return true;
+    const host = this.pc.getHostname().toLowerCase();
+    const domain = store.dnsName.toLowerCase();
+    const named = server.toLowerCase().replace(/:389$/, '');
+    if (['localhost', '127.0.0.1', host, `${host}.${domain}`, domain, store.netbiosName.toLowerCase()].includes(named)) return true;
+    return this.pc.getInterfaces().some((port) => port.getIPAddress()?.toString() === named);
+  }
+
+  private directoryServer(named: string | undefined): DirectoryServer | null {
+    if (named === undefined) {
+      const membership = this.pc.getDomainMembership();
+      return membership === null ? null : this.controllerOf(membership.dnsName) ?? { address: membership.dcAddress, port: LDAP_PORT };
+    }
+    const [, name, port] = /^(.*?)(?::(\d+))?$/.exec(named)!;
+    const address = IPAddress.tryParse(name) ?? this.pc.resolveHostnameSync(name);
+    if (address !== null) return { address: address.toString(), port: port === undefined ? LDAP_PORT : Number(port) };
+    return this.controllerOf(name);
+  }
+
+  private controllerOf(domain: string): DirectoryServer | null {
+    const { located } = this.pc.locateDomainControllerFor(domain);
+    return located === null ? null : { address: located.address.toString(), port: LDAP_PORT };
+  }
+
+  private requireTools(cmdletName: string): void {
+    const roles = this.pc.getRoleManager();
+    const installed = roles === null
+      ? this.pc.rsatCapabilities.has(ACTIVE_DIRECTORY_CAPABILITY)
+      : roles.isInstalled('AD-Domain-Services') || roles.isInstalled('RSAT-AD-PowerShell');
+    if (!installed) throw new Error(commandNotFoundMessage(cmdletName));
   }
 
   /** `Get/New/Set/Remove-AD*` only exist once the AD-Domain-Services role is installed — checked live, matching `WindowsSmbAdapter`'s FS-FileServer gate. */
@@ -594,16 +690,17 @@ class WindowsAdAdapter implements IAdProvider {
   }
 
   /** Most AD cmdlets additionally need this server to actually be a promoted DC (`Install-ADDSForest` succeeded) — the real error a real DC-less member gets is a domain-controller-locator failure. */
-  private requireStore(cmdletName: string) {
-    this.requireRole(cmdletName);
+  private requireStore(cmdletName: string): DirectoryStore {
+    if (this.session !== null) return this.session.store;
+    this.requireTools(cmdletName);
     const store = this.pc.getDirectoryStore();
-    if (!store) throw new Error(`${cmdletName} : Unable to find a default server with Active Directory Web Services running.`);
+    if (!store) throw new Error(`${cmdletName} : ${NO_DEFAULT_SERVER}`);
     return store;
   }
 
   private isAdmin(): boolean { return this.pc.getUserManager().isCurrentUserAdmin(); }
   private requireAdmin(cmdletName: string): AdOpResult | null {
-    return this.isAdmin() ? null : { ok: false, message: `${cmdletName} : Access is denied.` };
+    return this.servedRemotely || this.isAdmin() ? null : { ok: false, message: `${cmdletName} : Access is denied.` };
   }
 
   installForest(domainName: string, netbiosName: string | undefined, safeModeAdminPassword: string, opts?: AddsForestOptions): AdOpResult {
@@ -625,7 +722,7 @@ class WindowsAdAdapter implements IAdProvider {
   installDomainController(
     domainName: string, netbiosName: string | undefined, sourceDcAddress: string,
     credentialUser: string, credentialPassword: string, safeModeAdminPassword: string,
-    opts?: { installDns?: boolean },
+    opts?: { installDns?: boolean; siteName?: string },
   ): AdOpResult {
     this.requireRole('Install-ADDSDomainController');
     const denied = this.requireAdmin('Install-ADDSDomainController');
@@ -639,7 +736,7 @@ class WindowsAdAdapter implements IAdProvider {
 
   listDomainControllers(): AdComputerInfo[] {
     const store = this.requireStore('Get-ADDomainController');
-    const selfName = this.pc.getHostname().toLowerCase();
+    const selfName = this.servedRemotely ? '' : this.pc.getHostname().toLowerCase();
     const selfIface = this.pc.getInterfaces().find(p => p.getIPAddress() !== null);
     const selfIp = selfIface?.getIPAddress()?.toString() ?? null;
     return store.listDomainControllers().map(c => {
@@ -673,8 +770,7 @@ class WindowsAdAdapter implements IAdProvider {
 
   listReplicationConnections(): AdReplicationConnectionInfo[] {
     const store = this.requireStore('Get-ADReplicationConnection');
-    const server = this.pc as WindowsServer;
-    const selfName = server.getHostname().toLowerCase();
+    const selfName = (this.session?.remote?.answeringServer ?? this.pc.getHostname()).toLowerCase();
     return store.listDomainControllers()
       .filter(c => c.name.toLowerCase() !== selfName)
       .map(c => ({
@@ -689,8 +785,8 @@ class WindowsAdAdapter implements IAdProvider {
     return {
       minPasswordLength: p.minPasswordLength ?? 7,
       passwordHistoryCount: p.passwordHistoryLength ?? 24,
-      maxPasswordAgeDays: p.maxPasswordAge ?? 42,
-      minPasswordAgeDays: p.minPasswordAge ?? 1,
+      maxPasswordAgeDays: p.maxPasswordAge ?? DEFAULT_PASSWORD_AGE_DAYS.maximum,
+      minPasswordAgeDays: p.minPasswordAge ?? DEFAULT_PASSWORD_AGE_DAYS.minimum,
       lockoutThreshold: p.lockoutThreshold ?? DEFAULT_LOCKOUT_POLICY.threshold,
       lockoutDurationMinutes: p.lockoutDurationMinutes ?? DEFAULT_LOCKOUT_POLICY.durationMinutes,
       lockoutObservationWindowMinutes: p.lockoutWindowMinutes ?? DEFAULT_LOCKOUT_POLICY.windowMinutes,
@@ -726,9 +822,13 @@ class WindowsAdAdapter implements IAdProvider {
     return store.getAcl(dn);
   }
 
-  setAcl(dn: string, rules: AdAccessRuleInfo[]): AdOpResult {
+  describeSecurity(dn: string): AdSecurityHeader | null {
+    return this.requireStore('Get-ACL').describeSecurity(dn);
+  }
+
+  setAcl(dn: string, rules: AdAccessRuleInfo[], owner?: string): AdOpResult {
     const store = this.requireStore('Set-ACL');
-    return store.setAcl(dn, rules);
+    return store.setAcl(dn, rules, owner);
   }
 
   getDefaultDomainPasswordPolicy(): AdPasswordPolicyInfo {
@@ -835,7 +935,7 @@ class WindowsAdAdapter implements IAdProvider {
     return store.removeComputer(name);
   }
 
-  newUser(sam: string, opts: { password: string; fullName?: string; path?: string; enabled?: boolean; department?: string; title?: string; emailAddress?: string; passwordNeverExpires?: boolean; actingSam?: string } & UserWriteOptions): AdOpResult {
+  newUser(sam: string, opts: { password: string; fullName?: string; path?: string; enabled?: boolean; department?: string; title?: string; emailAddress?: string; passwordNeverExpires?: boolean } & UserWriteOptions): AdOpResult {
     const store = this.requireStore('New-ADUser');
     const denied = this.requireAdmin('New-ADUser');
     if (denied) return denied;
@@ -843,7 +943,7 @@ class WindowsAdAdapter implements IAdProvider {
       password: opts.password, fullName: opts.fullName, enabled: opts.enabled,
       ou: opts.path,
       department: opts.department, title: opts.title, emailAddress: opts.emailAddress,
-      passwordNeverExpires: opts.passwordNeverExpires, actingSam: opts.actingSam,
+      passwordNeverExpires: opts.passwordNeverExpires,
       commonName: opts.commonName, attributes: opts.attributes, flags: opts.flags, spns: opts.spns,
       accountExpires: opts.accountExpires, changePasswordAtLogon: opts.changePasswordAtLogon,
       cannotChangePassword: opts.cannotChangePassword,
@@ -854,7 +954,7 @@ class WindowsAdAdapter implements IAdProvider {
     const u = store.getUser(store.resolveIdentity(identity));
     return u ? userInfoOf(u) : null;
   }
-  setUser(identity: string, opts: { enabled?: boolean; fullName?: string; password?: string; department?: string; title?: string; addSpns?: string[]; removeSpns?: string[]; actingSam?: string; profilePath?: string; homeDirectory?: string; homeDrive?: string; samAccountName?: string }): AdOpResult {
+  setUser(identity: string, opts: { enabled?: boolean; fullName?: string; password?: string; department?: string; title?: string; addSpns?: string[]; removeSpns?: string[]; profilePath?: string; homeDirectory?: string; homeDrive?: string; samAccountName?: string } & UserStateChanges): AdOpResult {
     const store = this.requireStore('Set-ADUser');
     const denied = this.requireAdmin('Set-ADUser');
     if (denied) return denied;
@@ -865,6 +965,9 @@ class WindowsAdAdapter implements IAdProvider {
     const denied = this.requireAdmin('Unlock-ADAccount');
     if (denied) return denied;
     return store.unlockUser(identity);
+  }
+  setAccountExpiration(cmdletName: string, identity: string, accountExpires: string): AdOpResult {
+    return this.setUser(identity, { accountExpires });
   }
   setAccountControl(identity: string, change: { flags: Record<string, boolean>; cannotChangePassword?: boolean }): AdOpResult {
     const store = this.requireStore('Set-ADAccountControl');
@@ -881,7 +984,7 @@ class WindowsAdAdapter implements IAdProvider {
   listLockedOutUsers(): Array<{ sam: string; name: string; badPwdCount: number }> {
     return this.requireStore('Search-ADAccount').listLockedOutUsers();
   }
-  lockoutState(identity: string): { lockedOut: boolean; badLogonCount: number; lockoutTime: Date | null } {
+  lockoutState(identity: string): AccountLockoutState {
     return this.requireStore('Get-ADUser').lockoutState(identity);
   }
   removeUser(identity: string): AdOpResult {
@@ -892,39 +995,12 @@ class WindowsAdAdapter implements IAdProvider {
   }
 
   newGroup(sam: string, scope: AdGroupInfo['scope'], path?: string, category?: AdGroupInfo['category'], opts?: GroupWriteOptions): AdOpResult {
-    if (opts?.target) {
-      const cn = opts.commonName || sam;
-      const base = path ?? `CN=Users,DC=${opts.target.server.split('.').slice(1).join(',DC=')}`;
-      return this.remoteDirectory('New-ADGroup', opts.target, client => {
-        const res = client.add(`CN=${cn},${base}`, [
-          { type: 'objectClass', values: ['top', 'group'] },
-          { type: 'cn', values: [cn] },
-          { type: 'name', values: [cn] },
-          { type: 'sAMAccountName', values: [sam] },
-          { type: 'groupType', values: [String(groupTypeValue(scope, category ?? 'Security'))] },
-          ...Object.entries(opts.attributes ?? {}).filter(([, v]) => v !== '')
-            .map(([type, value]) => ({ type, values: [value] })),
-        ]);
-        return res.ok ? { ok: true, message: '' } : { ok: false, message: res.result.diagnosticMessage || 'An object with that name already exists.' };
-      });
-    }
     const store = this.requireStore('New-ADGroup');
     const denied = this.requireAdmin('New-ADGroup');
     if (denied) return denied;
     return store.newGroup(sam, scope, path, category, opts);
   }
-  setGroup(identity: string, attributes: Record<string, string>, target?: RemoteDirectoryTarget): AdOpResult {
-    if (target) {
-      return this.remoteDirectory('Set-ADGroup', target, client => {
-        const changes = Object.entries(attributes).map(([type, value]) => ({
-          operation: (value === '' ? 'delete' : 'replace') as 'delete' | 'replace',
-          modification: { type, values: value === '' ? [] : [value] },
-        }));
-        if (changes.length === 0) return { ok: true, message: '' };
-        const res = client.modify(identity, changes);
-        return res.ok ? { ok: true, message: '' } : { ok: false, message: res.result.diagnosticMessage || `Cannot find an object with identity: '${identity}'.` };
-      });
-    }
+  setGroup(identity: string, attributes: Record<string, string>): AdOpResult {
     const store = this.requireStore('Set-ADGroup');
     const denied = this.requireAdmin('Set-ADGroup');
     if (denied) return denied;
@@ -938,9 +1014,15 @@ class WindowsAdAdapter implements IAdProvider {
   listGroups(): AdGroupInfo[] {
     return this.requireStore('Get-ADGroup').listGroups().map(groupInfoOf);
   }
+  private outsidePartition(store: DirectoryStore, identity: string, partition: string | undefined): AdOpResult | null {
+    const root = rootDnOf(store.dnsName);
+    if (partition === undefined || partition.toLowerCase() === root.toLowerCase()) return null;
+    return { ok: false, message: `Cannot find an object with identity: '${identity}' under: '${partition}'.` };
+  }
   addGroupMember(groupIdentity: string, members: string[], opts: AddGroupMemberOptions = {}): AdOpResult {
-    if (opts.target) return this.groupMemberModifyRemotely('Add-ADGroupMember', 'add', groupIdentity, members, opts);
     const store = this.requireStore('Add-ADGroupMember');
+    const misplaced = this.outsidePartition(store, groupIdentity, opts.partition);
+    if (misplaced) return misplaced;
     const denied = this.requireAdmin('Add-ADGroupMember');
     if (denied) return denied;
     if (opts.ttlSeconds !== undefined && !store.isOptionalFeatureEnabled(PRIVILEGED_ACCESS_MANAGEMENT_FEATURE)) {
@@ -971,35 +1053,6 @@ class WindowsAdAdapter implements IAdProvider {
     });
   }
 
-  private groupMemberModifyRemotely(
-    cmdletName: string, operation: 'add' | 'delete',
-    groupIdentity: string, members: string[], opts: AddGroupMemberOptions,
-  ): AdOpResult {
-    const target = opts.target!;
-    return this.remoteDirectory(cmdletName, target, client => {
-      const base = opts.partition ?? defaultNamingContextOf(client) ?? rootDnOf(target.domainName ?? target.server);
-      const dnOf = (identity: string): string | null => {
-        if (identity.includes('=')) return identity;
-        const found = client.search(base, 'sub',
-          { kind: 'equalityMatch', attr: 'sAMAccountName', value: identity }, ['distinguishedName']);
-        return found.entries[0]?.dn ?? null;
-      };
-      const groupDn = dnOf(groupIdentity);
-      if (!groupDn) return { ok: false, message: `Cannot find an object with identity: '${groupIdentity}' under: '${base}'.` };
-      const memberDns: string[] = [];
-      for (const m of members) {
-        const dn = dnOf(m);
-        if (!dn) return { ok: false, message: `Cannot find an object with identity: '${m}' under: '${base}'.` };
-        memberDns.push(dn);
-      }
-      const type = opts.ttlSeconds === undefined ? 'member' : `member;TTL=${opts.ttlSeconds}`;
-      const res = client.modify(groupDn, [{ operation, modification: { type, values: memberDns } }]);
-      if (res.ok) return { ok: true, message: '' };
-      const fallback = operation === 'add' ? MEMBER_ALREADY_IN_GROUP : MEMBER_NOT_IN_GROUP;
-      return { ok: false, message: res.result.diagnosticMessage || fallback };
-    });
-  }
-
   groupMemberLinks(groupIdentity: string): AdMemberLink[] {
     const store = this.requireStore('Get-ADGroup');
     const group = store.resolveIdentity(groupIdentity);
@@ -1010,8 +1063,9 @@ class WindowsAdAdapter implements IAdProvider {
     });
   }
   removeGroupMember(groupIdentity: string, members: string[], opts: AddGroupMemberOptions = {}): AdOpResult {
-    if (opts.target) return this.groupMemberModifyRemotely('Remove-ADGroupMember', 'delete', groupIdentity, members, opts);
     const store = this.requireStore('Remove-ADGroupMember');
+    const misplaced = this.outsidePartition(store, groupIdentity, opts.partition);
+    if (misplaced) return misplaced;
     const denied = this.requireAdmin('Remove-ADGroupMember');
     if (denied) return denied;
     return store.removeGroupMembers(
@@ -1020,7 +1074,7 @@ class WindowsAdAdapter implements IAdProvider {
       { permissiveModify: opts.permissiveModify },
     );
   }
-  getGroupMembers(groupIdentity: string): Array<{ sam: string; dn: string; objectClass: 'user' | 'computer' | 'group' | 'foreignSecurityPrincipal' }> {
+  getGroupMembers(groupIdentity: string): Array<{ sam: string; dn: string; guid: string; sid: string; objectClass: 'user' | 'computer' | 'group' | 'foreignSecurityPrincipal' }> {
     const store = this.requireStore('Get-ADGroupMember');
     return store.getGroupMembersDetailed(store.resolveIdentity(groupIdentity));
   }
@@ -1050,27 +1104,36 @@ class WindowsAdAdapter implements IAdProvider {
   listGenericObjects(opts: { includeDeleted: boolean; searchBaseDn?: string }): AdGenericObjectInfo[] {
     return this.requireStore('Get-ADObject').listObjects(opts);
   }
+  newGenericObject(name: string, objectClass: string, containerDn: string, attributes: Record<string, string>): AdOpResult {
+    const store = this.requireStore('New-ADObject');
+    return this.requireAdmin('New-ADObject') ?? store.newObject(name, objectClass, containerDn, attributes);
+  }
   setGenericObject(dn: string, replace: Record<string, string>): AdOpResult {
     const store = this.requireStore('Set-ADObject');
     const denied = this.requireAdmin('Set-ADObject');
     if (denied) return denied;
     return store.setObjectAttributes(dn, replace);
   }
-  restoreObject(dn: string, targetPathDn?: string): AdOpResult {
+  restoreObject(identity: string, targetPathDn?: string, newName?: string): AdOpResult {
     const store = this.requireStore('Restore-ADObject');
     const denied = this.requireAdmin('Restore-ADObject');
     if (denied) return denied;
-    return store.restoreObject(dn, targetPathDn);
+    return store.restoreObject(identity, targetPathDn, newName);
+  }
+
+  removeObject(identity: string, opts: { recursive: boolean; includeDeleted: boolean }): AdOpResult {
+    const store = this.requireStore('Remove-ADObject');
+    return this.requireAdmin('Remove-ADObject') ?? store.removeObject(identity, opts);
   }
 
   getComputer(identity: string): AdComputerInfo | null {
     const store = this.requireStore('Get-ADComputer');
     const name = store.resolveIdentity(identity).replace(/\$$/, '');
     const c = store.getComputer(name);
-    return c ? { name: c.name, dn: c.dn, enabled: c.enabled, servicePrincipalNames: c.servicePrincipalNames, sam: c.sam } : null;
+    return c ? computerInfoOf(c) : null;
   }
   listComputers(): AdComputerInfo[] {
-    return this.requireStore('Get-ADComputer').listComputers().map(c => ({ name: c.name, dn: c.dn, enabled: c.enabled, servicePrincipalNames: c.servicePrincipalNames, sam: c.sam }));
+    return this.requireStore('Get-ADComputer').listComputers().map(computerInfoOf);
   }
 
   setComputerAllowedToDelegateTo(identity: string, targetServiceNames: string[]): AdOpResult {
@@ -1088,17 +1151,7 @@ class WindowsAdAdapter implements IAdProvider {
     return store.renameComputerSam(store.resolveIdentity(identity).replace(/\$$/, ''), newSam);
   }
 
-  moveObject(identity: string, targetPath: string, target?: RemoteDirectoryTarget): AdOpResult {
-    if (target) {
-      return this.remoteDirectory('Move-ADObject', target, client => {
-        if (!identity.includes('=')) {
-          return { ok: false, message: 'Move-ADObject over -Server needs the DistinguishedName as -Identity.' };
-        }
-        const rdn = identity.split(',')[0];
-        const res = client.modifyDN(identity, rdn, false, targetPath);
-        return res.ok ? { ok: true, message: '' } : { ok: false, message: res.result.diagnosticMessage || `Cannot find an object with identity: '${identity}'.` };
-      });
-    }
+  moveObject(identity: string, targetPath: string): AdOpResult {
     const store = this.requireStore('Move-ADObject');
     const denied = this.requireAdmin('Move-ADObject');
     if (denied) return denied;
@@ -1112,37 +1165,12 @@ class WindowsAdAdapter implements IAdProvider {
   }
 
   newOrganizationalUnit(name: string, path?: string, opts?: OrgUnitWriteOptions): AdOpResult {
-    if (opts?.target) {
-      const base = path ?? `DC=${opts.target.server.split('.').slice(1).join(',DC=')}`;
-      const dn = `OU=${name},${base}`;
-      return this.remoteDirectory('New-ADOrganizationalUnit', opts.target, client => {
-        const attributes = [
-          { type: 'objectClass', values: ['top', 'organizationalUnit'] },
-          { type: 'ou', values: [name] },
-          ...Object.entries(opts.attributes ?? {}).filter(([, v]) => v !== '')
-            .map(([type, value]) => ({ type, values: [value] })),
-        ];
-        const res = client.add(dn, attributes);
-        return res.ok ? { ok: true, message: '' } : { ok: false, message: res.result.diagnosticMessage || 'An object with that name already exists.' };
-      });
-    }
     const store = this.requireStore('New-ADOrganizationalUnit');
     const denied = this.requireAdmin('New-ADOrganizationalUnit');
     if (denied) return denied;
     return store.newOrgUnit(name, path, opts);
   }
-  setOrganizationalUnit(identity: string, attributes: Record<string, string>, protectedFlag?: boolean, target?: RemoteDirectoryTarget): AdOpResult {
-    if (target) {
-      return this.remoteDirectory('Set-ADOrganizationalUnit', target, client => {
-        const changes = Object.entries(attributes).map(([type, value]) => ({
-          operation: (value === '' ? 'delete' : 'replace') as 'delete' | 'replace',
-          modification: { type, values: value === '' ? [] : [value] },
-        }));
-        if (changes.length === 0) return { ok: true, message: '' };
-        const res = client.modify(identity, changes);
-        return res.ok ? { ok: true, message: '' } : { ok: false, message: res.result.diagnosticMessage || `Cannot find an object with identity: '${identity}'.` };
-      });
-    }
+  setOrganizationalUnit(identity: string, attributes: Record<string, string>, protectedFlag?: boolean): AdOpResult {
     const store = this.requireStore('Set-ADOrganizationalUnit');
     const denied = this.requireAdmin('Set-ADOrganizationalUnit');
     if (denied) return denied;
@@ -1152,13 +1180,7 @@ class WindowsAdAdapter implements IAdProvider {
     }
     return store.setOrgUnitAttributes(identity, attributes);
   }
-  removeOrganizationalUnit(identity: string, recursive?: boolean, target?: RemoteDirectoryTarget): AdOpResult {
-    if (target) {
-      return this.remoteDirectory('Remove-ADOrganizationalUnit', target, client => {
-        const res = client.delete(identity);
-        return res.ok ? { ok: true, message: '' } : { ok: false, message: res.result.diagnosticMessage || `Cannot find an object with identity: '${identity}'.` };
-      });
-    }
+  removeOrganizationalUnit(identity: string, recursive?: boolean): AdOpResult {
     const store = this.requireStore('Remove-ADOrganizationalUnit');
     const denied = this.requireAdmin('Remove-ADOrganizationalUnit');
     if (denied) return denied;
@@ -1229,14 +1251,8 @@ class WindowsAdAdapter implements IAdProvider {
   }
 
   moveDirectoryServer(identity: string, siteName: string): AdOpResult {
-    this.requireStore('Move-ADDirectoryServer');
-    const denied = this.requireAdmin('Move-ADDirectoryServer');
-    if (denied) return denied;
-    const server = this.pc as WindowsServer;
-    if (typeof server.moveDirectoryServer !== 'function') {
-      return { ok: false, message: 'Move-ADDirectoryServer : This computer cannot manage directory server sites.' };
-    }
-    return server.moveDirectoryServer(identity, siteName);
+    const store = this.requireStore('Move-ADDirectoryServer');
+    return this.requireAdmin('Move-ADDirectoryServer') ?? store.moveDirectoryServer(identity, siteName);
   }
 
   newAttribute(schema: AdAttributeSchemaInfo): AdOpResult {
@@ -1267,45 +1283,47 @@ class WindowsAdAdapter implements IAdProvider {
     return server.newADDomain(newDomainDnsName, netbiosName, parentDomainName, parentDcAddress, credentialUser, credentialPassword, safeModeAdminPassword, opts);
   }
 
-  private fqdn(shortHostname: string): string {
-    const dnsName = this.pc.getDirectoryStore()?.dnsName;
-    if (!shortHostname) return '';
-    return dnsName ? `${shortHostname}.${dnsName}` : shortHostname;
+  private fqdn(shortHostname: string, dnsName: string): string {
+    return shortHostname === '' ? '' : `${shortHostname}.${dnsName}`;
   }
 
-  getForest(): AdForestInfo | null {
-    this.requireRole('Get-ADForest');
-    const server = this.pc as WindowsServer;
-    const forest = typeof server.getForest === 'function' ? server.getForest() : null;
-    if (!forest) return null;
-    const fsmo = forest.getFsmoRoles();
+  getForest(): AdForestInfo {
+    const store = this.requireStore('Get-ADForest');
+    const remote = this.session?.remote ?? null;
+    const forest = remote === null ? getForestForDomain(store.dnsName) : null;
+    const roles = remote === null ? forest?.getFsmoRoles() : {
+      schemaMaster: remote.forestRoleHolder('SchemaMaster'), domainNamingMaster: remote.forestRoleHolder('DomainNamingMaster'),
+    };
     return {
-      functionalLevel: forest.functionalLevel, domains: forest.listDomains().map(d => ({ ...d })),
-      schemaMaster: this.fqdn(fsmo.schemaMaster), domainNamingMaster: this.fqdn(fsmo.domainNamingMaster),
+      functionalLevel: store.forestMode(), domains: (forest?.listDomains() ?? store.forestDomains()).map(d => ({ ...d })),
+      schemaMaster: this.fqdn(roles?.schemaMaster ?? '', store.dnsName), domainNamingMaster: this.fqdn(roles?.domainNamingMaster ?? '', store.dnsName),
     };
   }
 
-  getDomain(): AdDomainInfo | null {
-    this.requireRole('Get-ADDomain');
-    const store = this.pc.getDirectoryStore();
-    if (!store) return null;
+  getDomain(): AdDomainInfo {
+    const store = this.requireStore('Get-ADDomain');
     return {
-      dnsRoot: store.dnsName, netBiosName: store.netbiosName, domainMode: store.domainMode,
-      infrastructureMaster: this.fqdn(store.getDomainFsmoRoleOwner('InfrastructureMaster')),
-      pdcEmulator: this.fqdn(store.getDomainFsmoRoleOwner('PDCEmulator')),
-      ridMaster: this.fqdn(store.getDomainFsmoRoleOwner('RIDMaster')),
+      dnsRoot: store.dnsName, netBiosName: store.netbiosName, domainMode: this.session?.remote?.domainModeServed() ?? store.domainMode,
+      infrastructureMaster: this.fqdn(store.getDomainFsmoRoleOwner('InfrastructureMaster'), store.dnsName),
+      pdcEmulator: this.fqdn(store.getDomainFsmoRoleOwner('PDCEmulator'), store.dnsName),
+      ridMaster: this.fqdn(store.getDomainFsmoRoleOwner('RIDMaster'), store.dnsName),
     };
   }
 
-  moveOperationMasterRole(targetHostname: string, roles: string[], force: boolean): AdOpResult {
-    this.requireRole('Move-ADDirectoryServerOperationMasterRole');
+  moveOperationMasterRole(targetHostname: string, roles: string[], force: boolean, target: DirectoryTarget): AdOpResult {
+    const store = this.requireStore('Move-ADDirectoryServerOperationMasterRole');
     const denied = this.requireAdmin('Move-ADDirectoryServerOperationMasterRole');
     if (denied) return denied;
-    const server = this.pc as WindowsServer;
-    if (typeof server.moveOperationMasterRole !== 'function') {
-      return { ok: false, message: 'Move-ADDirectoryServerOperationMasterRole : This computer is not a domain controller.' };
-    }
-    return server.moveOperationMasterRole(targetHostname, roles, force);
+    if (!this.servedRemotely) return (this.pc as WindowsServer).moveOperationMasterRole(targetHostname, roles, force);
+    const wanted = roles.map((role) => ({ role, named: fsmoRoleNamed(role) }));
+    const unknown = wanted.find(({ named }) => named === null);
+    if (unknown !== undefined) return { ok: false, message: `"${unknown.role}" is not a valid operation master role.` };
+    const holder = this.directoryServer(this.fqdn(targetHostname.split('.')[0], store.dnsName));
+    if (holder === null) return { ok: false, message: UNREACHABLE };
+    return this.connected(holder, target, (remote) => {
+      for (const { named } of wanted) if (named !== null) remote.takeRole(named, force);
+      return { ok: true, message: '' };
+    });
   }
 
   newTrust(
@@ -1323,18 +1341,12 @@ class WindowsAdAdapter implements IAdProvider {
   }
 
   getTrust(remoteRealm: string): AdTrustInfo | null {
-    this.requireRole('Get-ADTrust');
-    const server = this.pc as WindowsServer;
-    const trust = typeof server.getTrust === 'function' ? server.getTrust(remoteRealm) : null;
-    if (!trust) return null;
-    return { remoteRealm: trust.remoteRealm, direction: trust.direction, transitive: trust.transitive };
+    return this.listTrusts().find((trust) => trust.remoteRealm.toLowerCase() === remoteRealm.toLowerCase()) ?? null;
   }
 
   listTrusts(): AdTrustInfo[] {
-    this.requireRole('Get-ADTrust');
-    const server = this.pc as WindowsServer;
-    const trusts = typeof server.listTrusts === 'function' ? server.listTrusts() : [];
-    return trusts.map(t => ({ ...t }));
+    return this.requireStore('Get-ADTrust').listTrusts()
+      .map(({ remoteRealm, direction, transitive }) => ({ remoteRealm, direction, transitive }));
   }
 }
 
@@ -1729,10 +1741,11 @@ class WindowsUserAdapter implements IUserProvider {
     const u = this.mgr().getUser(name);
     return u ? toUserInfo(u, this.mgr()) : null;
   }
-  createUser(name: string, opts: { password?: string; fullName?: string; description?: string }): string {
+  createUser(name: string, opts: { password?: string; fullName?: string; description?: string; noPassword?: boolean }): string {
     return this.mgr().createUser(name, opts.password ?? '', {
       fullName: opts.fullName,
       description: opts.description,
+      noPassword: opts.noPassword,
     });
   }
   removeUser(name: string): string {
@@ -1781,6 +1794,9 @@ class WindowsUserAdapter implements IUserProvider {
   createGroup(name: string, opts?: { description?: string }): string {
     return this.mgr().createGroup(name, opts?.description ?? '');
   }
+  describeGroup(name: string, description: string): string {
+    return this.mgr().describeGroup(name, description);
+  }
   removeGroup(name: string): string {
     return this.mgr().deleteGroup(name);
   }
@@ -1797,6 +1813,8 @@ class WindowsUserAdapter implements IUserProvider {
     return g.members.map((member): GroupMemberInfo => {
       const local = this.mgr().getUser(member);
       if (local) return { objectClass: 'User', name: `${this.pc.getHostname().toUpperCase()}\\${local.name}`, principalSource: 'Local', sid: local.sid };
+      const wellKnown = member.startsWith('NT AUTHORITY\\') ? this.mgr().resolveAccountSid(member) : undefined;
+      if (wellKnown !== undefined) return { objectClass: 'Group', name: member, principalSource: 'Unknown', sid: wellKnown };
       const principal = this.mgr().domainPrincipal(member);
       return { objectClass: principal?.kind ?? 'User', name: member, principalSource: 'ActiveDirectory', sid: principal?.sid ?? '' };
     });
@@ -1827,7 +1845,8 @@ function toUserInfo(
     accountExpires: u.accountExpires,
     userMayChangePassword: u.userMayChangePassword,
     passwordExpires: expiresAt === null ? null : new Date(expiresAt),
-    passwordChangeableDate: new Date(u.passwordLastSet.getTime() + manager.passwordMinimumAgeDays() * 86_400_000),
+    passwordChangeableDate: u.passwordLastSet === null
+      ? null : new Date(u.passwordLastSet.getTime() + manager.passwordMinimumAgeDays() * 86_400_000),
   };
 }
 function toGroupInfo(g: import('@/network/devices/windows/WindowsUserManager').WindowsGroup): GroupInfo {
@@ -1846,33 +1865,45 @@ class WindowsRegistryAdapter implements IRegistryProvider {
   // executor can share the same in-memory hive (see WindowsPSProviders ctor).
   constructor(
     private readonly reg: PSRegistryProvider,
-    private readonly mayWriteMachineHive: () => boolean,
+    private readonly mayAccess: (path: string, right: RegistryRight) => boolean,
+    private readonly describe: (security: RegistrySecurity, group: string) => string,
   ) {}
 
-  private refused(cmdlet: string, path: string, mustExist: boolean): string | null {
-    if (!this.reg.targetsMachineHive(path) || this.mayWriteMachineHive()) return null;
-    if (mustExist && !this.reg.testPath(path)) return null;
-    return `${cmdlet}: Requested registry access is not allowed.`;
+  private refused(cmdlet: string, path: string, right: RegistryRight): string | null {
+    return this.mayAccess(path, right) ? null : `${cmdlet}: Requested registry access is not allowed.`;
   }
 
-  testPath(path: string): boolean              { return this.reg.testPath(path); }
-  getItem(path: string): string                 { return this.reg.getItem(path); }
-  getChildItem(path: string): string            { return this.reg.getChildItem(path); }
+  private refusedOnKey(cmdlet: string, path: string, right: RegistryRight): string | null {
+    return this.reg.testPath(path) ? this.refused(cmdlet, path, right) : null;
+  }
+
+  testPath(path: string): boolean { return this.reg.testPath(path); }
+  keyInfo(path: string) { return this.reg.keyInfo(path); }
+  childKeyInfos(path: string) { return this.reg.childKeyInfos(path); }
+  readRefusal(path: string): string | null { return this.mayAccess(path, 'ReadKey') ? null : 'Requested registry access is not allowed.'; }
+  securityOf(path: string) { return this.reg.securityOf(path); }
+  sddlOf(security: RegistrySecurity, group: string): string { return this.describe(security, group); }
+  secure(path: string, security: { readonly isProtected: boolean; readonly rules: readonly RegistryAce[] }): string {
+    const refusal = this.refusedOnKey('Set-Acl', path, 'ChangePermissions');
+    if (refusal !== null) return refusal;
+    this.reg.secure(path, security);
+    return '';
+  }
   newItem(path: string, force: boolean): string {
-    return this.refused('New-Item', path, false) ?? this.reg.newItem(path, force);
+    return this.refused('New-Item', path, 'CreateSubKey') ?? this.reg.newItem(path, force);
   }
   removeItem(path: string, recurse: boolean): string {
-    return this.refused('Remove-Item', path, true) ?? this.reg.removeItem(path, recurse);
+    return this.refusedOnKey('Remove-Item', path, 'Delete') ?? this.reg.removeItem(path, recurse);
   }
   getItemProperty(path: string, name?: string): string { return this.reg.getItemProperty(path, name); }
   getItemPropertyValues(path: string) { return this.reg.getItemPropertyValues(path); }
-  setItemProperty(path: string, name: string, value: string | number): string {
-    return this.refused('Set-ItemProperty', path, true) ?? this.reg.setItemProperty(path, name, value);
+  setItemProperty(path: string, name: string, value: string | number, type?: RegistryValueType): string {
+    return this.refusedOnKey('Set-ItemProperty', path, 'SetValue') ?? this.reg.setItemProperty(path, name, value, type);
   }
   removeItemProperty(path: string, name: string): string {
-    return this.refused('Remove-ItemProperty', path, true) ?? this.reg.removeItemProperty(path, name);
+    return this.refusedOnKey('Remove-ItemProperty', path, 'SetValue') ?? this.reg.removeItemProperty(path, name);
   }
-  getPSDrive(): string                           { return this.reg.getPSDrive(); }
+  getPSDrive(): string { return this.reg.getPSDrive(); }
 }
 
 // ── Event-log adapter (minimal — returns parsed shape where possible) ──────
@@ -2169,7 +2200,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
         out.push({
           ipAddress: ip,
           prefixLength: typeof cidr === 'number' ? cidr : 24,
-          ifAlias: toDisplayName(p.name),
+          ifAlias: this.pc.adapterAlias(p.name),
           ifIndex: this.pc.adapterIfIndexOf(p.name),
           prefixOrigin,
           suffixOrigin,
@@ -2185,7 +2216,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
         out.push({
           ipAddress: rendered,
           prefixLength: entry.prefixLength,
-          ifAlias: toDisplayName(p.name),
+          ifAlias: this.pc.adapterAlias(p.name),
           ifIndex,
           prefixOrigin: wellKnown ? 'WellKnown' : 'Manual',
           suffixOrigin: wellKnown ? 'Link' : 'Manual',
@@ -2205,7 +2236,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
       out.push({
         ipAddress: ip,
         prefixLength: meta.prefixLength,
-        ifAlias: toDisplayName(metaPortName),
+        ifAlias: this.pc.adapterAlias(metaPortName),
         ifIndex,
         prefixOrigin: meta.prefixOrigin,
         suffixOrigin: meta.suffixOrigin,
@@ -2329,7 +2360,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
     for (const r of real) {
       const row: RouteInfo = {
         destinationPrefix: `${r.network.toString()}/${r.mask.toCIDR()}`,
-        ifAlias: toDisplayName(r.iface),
+        ifAlias: this.pc.adapterAlias(r.iface),
         nextHop: r.nextHop ? r.nextHop.toString() : UNSPECIFIED_NEXT_HOP.IPv4,
         routeMetric: r.metric,
       };
@@ -2365,7 +2396,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
     for (const r of v6) {
       const row: RouteInfo = {
         destinationPrefix: `${r.prefix.toString()}/${r.prefixLength}`,
-        ifAlias: toDisplayName(r.iface),
+        ifAlias: this.pc.adapterAlias(r.iface),
         nextHop: r.nextHop ? r.nextHop.toString() : UNSPECIFIED_NEXT_HOP.IPv6,
         routeMetric: r.metric,
       };
@@ -2374,7 +2405,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
       out.push(row);
     }
     for (const meta of this.state.extraRoutes.values()) {
-      if (seen.has(netRouteKey(meta))) continue;
+      if (meta.heldByStack || seen.has(netRouteKey(meta))) continue;
       out.push({
         destinationPrefix: meta.destinationPrefix,
         ifAlias: meta.ifAlias,
@@ -2408,6 +2439,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
     };
     const applied = this.tryApplyRealRoute(dest, nextHop, metric);
     if (applied && opts === undefined) return;
+    entry.heldByStack = applied && !this.isDefaultPrefix(dest);
     this.state.extraRoutes.set(netRouteKey(entry), entry);
   }
   removeRoute(route: NetRouteIdentity): void {
@@ -2446,7 +2478,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
     const parsed = this.parsePrefix(dest);
     if (!parsed) return false;
     const device = this.pc as unknown as {
-      removeRoute: (n: IPAddress, m: SubnetMask) => boolean;
+      removeRoute: (n: IPAddress, m: SubnetMask, filter?: RouteRemovalFilter) => boolean;
       clearDefaultGateway: () => void;
       getDefaultGateway?: () => IPAddress | null;
     };
@@ -2457,7 +2489,8 @@ class WindowsNetworkAdapter implements INetworkProvider {
       device.clearDefaultGateway();
       return true;
     }
-    return device.removeRoute(parsed.network, parsed.mask);
+    const via = nextHop === undefined ? null : IPAddress.tryParse(nextHop);
+    return device.removeRoute(parsed.network, parsed.mask, via === null || via.toString() === UNSPECIFIED_NEXT_HOP.IPv4 ? {} : { nextHop: via });
   }
   setRoute(route: NetRouteIdentity, update: NetRouteUpdate): string {
     const key = netRouteKey(route);
@@ -2566,7 +2599,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
   clearDnsClientCache(): void { this.pc.dnsCache.flush(); }
   invokeWebRequest(url: string, options?: import('@/network/devices/windows/webRequest').WebRequestOptions) { return this.pc.invokeWebRequest(url, options); }
   sendMailMessage(opts: Parameters<WindowsPC['sendMailMessage']>[0]) { return this.pc.sendMailMessage(opts); }
-  openSyslogConnection(server: string, port: number, transport: 'udp' | 'tcp') { return this.pc.openSyslogConnection(server, port, transport); }
+  openSocketConnection(server: string, port: number, transport: 'udp' | 'tcp') { return this.pc.openSocketConnection(server, port, transport); }
   ipGlobalProperties() { return this.pc.ipGlobalProperties(); }
   testPingProbe(target: string, count = 1, options: PingProbeOptions = {}) {
     const ip = this.resolveTargetSync(target);
@@ -2914,6 +2947,9 @@ class WindowsScheduledTaskAdapter implements IScheduledTaskProvider {
     this.pc.announceTaskRegistered(task);
     return task;
   }
+  taskLogonRefusal(account: string | undefined, logon: TaskLogon): string | null {
+    return taskLogonRefusal(this.pc.taskAccounts, account ?? this.pc.getCurrentUser(), logon);
+  }
   unregisterTask(name: string): string {
     const task = this.store().get(name.toLowerCase());
     if (!task) return `Cannot find scheduled task '${name}'.`;
@@ -2947,9 +2983,7 @@ class WindowsScheduledTaskAdapter implements IScheduledTaskProvider {
     return this.pc.simulatedDate();
   }
   setNow(epochMs: number): boolean {
-    if (!this.pc.getUserManager().isCurrentUserAdmin()) return false;
-    this.pc.setSystemTime(epochMs);
-    return true;
+    return this.pc.changeSystemTime(epochMs);
   }
 }
 
@@ -3078,8 +3112,13 @@ class WindowsDiskAdapter implements IDiskProvider {
 
   listVolumes(): VolumeInfo[] {
     const fs = this.pc.getFileSystem();
-    return fs.listDrives().map(drive => {
-      const letter = drive.charAt(0).toUpperCase();
+    return fs.localDriveLetters().map(letter => {
+      if (this.pc.bitLocker.isLocked(letter)) {
+        return {
+          driveLetter: letter, fileSystemLabel: '', fileSystem: 'Unknown', sizeRemaining: 0, size: 0,
+          driveType: 'Fixed', healthStatus: 'Healthy', operationalStatus: 'Unknown',
+        };
+      }
       return {
         driveLetter: letter,
         fileSystemLabel: fs.getVolumeLabel(letter) || 'Local Disk',
@@ -3124,6 +3163,10 @@ class WindowsComputerAdapter implements IComputerProvider {
     }
     return this.device().joinDomainNow(domainName, dcAddress, credential.username, credential.password, opts);
   }
+
+  domainRole(): number { return this.pc.domainRole(); }
+
+  domainDnsName(): string | null { return this.getDomainInfo()?.dnsName ?? this.pc.getDirectoryStore()?.dnsName ?? null; }
 
   getDomainInfo(): DomainMembershipInfo | null {
     return this.device().getDomainMembership();
@@ -3213,6 +3256,22 @@ class WindowsGpoAdapter implements IGpoProvider {
     return this.requireDc('New-GPO').newGpo(name, description);
   }
 
+  setGpoFlags(name: string, flags: number): AdOpResult {
+    return this.requireDc('Get-GPO').setGpoFlags(name, flags);
+  }
+
+  setGpoWmiFilter(name: string, filterName: string): AdOpResult {
+    return this.requireDc('Get-GPO').setGpoWmiFilter(name, filterName);
+  }
+
+  gpoPermissions(name: string): GpoPermissionInfo[] | null {
+    return this.requireDc('Get-GPPermission').gpoPermissions(name);
+  }
+
+  setGpoPermission(name: string, trustee: { name: string; type: string }, level: GpoPermissionLevel, replace: boolean): AdOpResult {
+    return this.requireDc('Set-GPPermission').setGpoPermission(name, trustee, level, replace);
+  }
+
   removeGpo(name: string, keepLinks?: boolean): AdOpResult {
     return this.requireDc('Remove-GPO').removeGpo(name, keepLinks);
   }
@@ -3234,12 +3293,14 @@ class WindowsGpoAdapter implements IGpoProvider {
   }
 
   getGpo(name: string): GpoInfo | null {
-    const gpo = this.requireDc('Get-GPO').getGpo(name);
-    return gpo ? { id: gpo.id, name: gpo.name, description: gpo.description, links: gpo.links } : null;
+    const store = this.requireDc('Get-GPO');
+    const gpo = store.getGpo(name);
+    return gpo ? gpoInfoOf(gpo, store) : null;
   }
 
   listGpos(): GpoInfo[] {
-    return this.requireDc('Get-GPO').listGpos().map(g => ({ id: g.id, name: g.name, description: g.description, links: g.links }));
+    const store = this.requireDc('Get-GPO');
+    return store.listGpos().map(gpo => gpoInfoOf(gpo, store));
   }
 
   newGPLink(gpoName: string, targetDn: string, opts?: GpLinkOptions): AdOpResult {
@@ -3266,7 +3327,7 @@ class WindowsGpoAdapter implements IGpoProvider {
     return this.requireDc('Set-GPInheritance').setGpInheritance(targetDn, blocked);
   }
 
-  getGpInheritance(targetDn: string): { dn: string; gpoInheritanceBlocked: boolean; gpoLinks: GpoLinkResultInfo[] } | null {
+  getGpInheritance(targetDn: string): GpInheritanceInfo | null {
     return this.requireDc('Get-GPInheritance').getGpInheritance(targetDn);
   }
 }
@@ -3285,16 +3346,18 @@ class WindowsIisAdapter implements IIisProvider {
     return role;
   }
 
-  newWebsite(name: string, physicalPath: string, port: number, applicationPool?: string): IisOpResult {
-    return this.requireRole('New-Website').newWebsite(name, physicalPath, port, applicationPool);
+  newWebsite(name: string, physicalPath: string, port: number, applicationPool?: string, binding?: IisBinding): IisOpResult {
+    return this.requireRole('New-Website').newWebsite(name, physicalPath, port, applicationPool, binding);
   }
   removeWebsite(name: string): IisOpResult { return this.requireRole('Remove-Website').removeWebsite(name); }
   getWebsite(name: string): WebsiteInfo | null { return this.requireRole('Get-Website').getWebsite(name); }
   listWebsites(): WebsiteInfo[] { return this.requireRole('Get-Website').listWebsites(); }
   startWebsite(name: string): IisOpResult { return this.requireRole('Start-Website').startSite(name); }
   stopWebsite(name: string): IisOpResult { return this.requireRole('Stop-Website').stopSite(name); }
-  newBinding(name: string, protocol: 'http' | 'https', port: number, certificateThumbprint?: string): IisOpResult {
-    return this.requireRole('New-WebBinding').newBinding(name, protocol, port, certificateThumbprint);
+  newBinding(siteName: string, binding: IisBinding): IisOpResult { return this.requireRole('New-WebBinding').newBinding(siteName, binding); }
+  removeBinding(siteName: string, binding: IisBinding): void { this.requireRole('Remove-WebBinding').removeBinding(siteName, binding); }
+  assignCertificate(siteName: string, binding: IisBinding, thumbprint: string): IisOpResult {
+    return this.requireRole('Get-WebBinding').assignCertificate(siteName, binding, thumbprint);
   }
 
   newAppPool(name: string, opts?: NewAppPoolOptions): IisOpResult { return this.requireRole('New-WebAppPool').newAppPool(name, opts); }
@@ -3749,8 +3812,9 @@ class WindowsAdcsAdapter implements IAdcsProvider {
 const PKI_LOCATIONS: readonly string[] = ['LocalMachine', 'CurrentUser'];
 const PKI_STORES: readonly string[] = ['CA', 'My', 'Root'];
 
-function storedCertificateInfo(c: X509Certificate): StoredCertificateInfo {
+function storedCertificateInfo(c: X509Certificate, hasPrivateKey: boolean): StoredCertificateInfo {
   return {
+    hasPrivateKey,
     thumbprint: certificateThumbprint(c), serialNumber: c.serialNumber, subject: c.subject, issuer: c.issuer,
     notBefore: c.notBefore, notAfter: c.notAfter, enhancedKeyUsage: c.extensions?.extKeyUsage ?? [],
   };
@@ -3763,11 +3827,11 @@ class WindowsPkiAdapter implements IPkiProvider {
     const now = this.pc.simulatedDate().getTime();
     const { cert, privateKey } = generateSelfSignedCertificate(`CN=${dnsNames[0]}`, { now, extKeyUsage, subjectAltName: dnsNames.map(name => `DNS:${name}`) });
     const thumbprint = this.pc.getCertStore().add(cert, privateKey);
-    return { ...storedCertificateInfo(cert), thumbprint };
+    return { ...storedCertificateInfo(cert, true), thumbprint };
   }
 
   listCertificates(): StoredCertificateInfo[] {
-    return this.pc.getCertStore().list().map(storedCertificateInfo);
+    return this.pc.getCertStore().list().map(cert => storedCertificateInfo(cert, true));
   }
 
   certificateStores(location: string): readonly string[] | null {
@@ -3781,7 +3845,7 @@ class WindowsPkiAdapter implements IPkiProvider {
     if (location.toLowerCase() !== 'localmachine') return [];
     const certificates = name === 'My' ? this.pc.getCertStore().list()
       : name === 'Root' ? this.pc.getTrustedCertificateAuthorities() : [];
-    return certificates.map(storedCertificateInfo);
+    return certificates.map(cert => storedCertificateInfo(cert, name === 'My'));
   }
 
   removeCertificate(location: string, store: string, thumbprint: string): boolean {
@@ -3799,6 +3863,11 @@ class WindowsPkiAdapter implements IPkiProvider {
     return found === undefined ? null : certToPem(found);
   }
 
+  readCertificate(text: string): StoredCertificateInfo | null {
+    const cert = pemToCert(text);
+    return cert === null ? null : storedCertificateInfo(cert, false);
+  }
+
   trustRootCertificate(pem: string): StoredCertificateInfo | null {
     const cert = pemToCert(pem);
     if (cert === null) return null;
@@ -3806,7 +3875,7 @@ class WindowsPkiAdapter implements IPkiProvider {
       (anchor) => anchor.serialNumber === cert.serialNumber && anchor.subject === cert.subject,
     );
     if (!known) this.pc.addTrustedCertificateAuthority(cert);
-    return storedCertificateInfo(cert);
+    return storedCertificateInfo(cert, false);
   }
 }
 
@@ -3924,6 +3993,15 @@ class WindowsPrintAdapter implements IPrintProvider {
     const role = this.pc.getPrintServerRole();
     if (!role) throw new Error(`${cmdletName} : Print and Document Services is not available on this computer.`);
     return role;
+  }
+
+  listPrinters(): PrinterInfo[] | 'spooler-stopped' {
+    if (this.pc.getServiceManager().getService('Spooler')?.state !== 'Running') return 'spooler-stopped';
+    const role = this.pc.getPrintServerRole();
+    const shared = (role?.sharedPrinters() ?? []).map((shareName) => ({
+      name: shareName, driverName: '', portName: '', shareName, jobCount: role?.listJobs(shareName).length ?? 0,
+    }));
+    return [...shared, ...INBOX_PRINTERS.map((printer) => ({ ...printer, jobCount: 0 }))];
   }
 
   addPrinter(shareName: string): PrintOpResult { return this.requireRole('Add-Printer').addPrinter(shareName); }
@@ -4166,7 +4244,7 @@ export function createWindowsPSProviders(
       advance: (ms) => (pc as unknown as { advanceTime: (ms: number) => void }).advanceTime(ms),
     }),
     users:          new WindowsUserAdapter(pc),
-    registry:       new WindowsRegistryAdapter(reg, () => pc.getUserManager().isCurrentUserAdmin()),
+    registry:       new WindowsRegistryAdapter(reg, (path, right) => pc.mayAccessRegistry(path, right), (security, group) => pc.registryKeySddlOf(security, group)),
     eventLog:       new WindowsEventLogAdapter(log),
     directoryAudit: pc.directoryAudit(),
     pipelineAudit:  pc.pipelineAudit(),
@@ -4175,7 +4253,11 @@ export function createWindowsPSProviders(
     vpn:            new WindowsVpnAdapter(pc),
     // Le fuseau vit sur l'identite de la machine, la meme que
     // `timedatectl` lit cote Linux (`PRD-NTP-Tutoriel.md` §5).
-    identity: (pc as unknown as { getTimezoneStore?: () => { timezone: string; setTimezone(n: string): void } }).getTimezoneStore?.() ?? null,
+    identity: {
+      get timezone(): string { return pc.getTimezoneStore().timezone; },
+      setTimezone: (name: string) => { pc.getTimezoneStore().setTimezone(name); },
+      mayChangeTimezone: () => pc.mayChangeTimezone(),
+    },
     scheduledTasks: new WindowsScheduledTaskAdapter(pc),
     disks:          new WindowsDiskAdapter(pc),
     wmi:            new WindowsWmiAdapter(pc),
@@ -4186,13 +4268,15 @@ export function createWindowsPSProviders(
     // the File Server role, and the adapter checks that itself on the two
     // operations that require it.
     smb:            new WindowsSmbAdapter(pc),
-    ad:             pc.getRoleManager() ? new WindowsAdAdapter(pc) : null,
+    ad:             new WindowsAdAdapter(pc),
     computer:       new WindowsComputerAdapter(pc),
     dns:            pc.getRoleManager() ? new WindowsDnsServerAdapter(pc) : null,
     dnsClient:      new WindowsDnsClientAdapter(pc),
     dhcp:           pc.getRoleManager() ? new WindowsDhcpServerAdapter(pc) : null,
     nps:            pc.getRoleManager() ? new WindowsNpsAdapter(pc) : null,
     gpo:            new WindowsGpoAdapter(pc),
+    laps:           new WindowsLapsAdapter(pc),
+    bitlocker:      bitLockerProviderOf(pc),
     iis:            pc.getRoleManager() ? new WindowsIisAdapter(pc) : null,
     exchange:       pc.getRoleManager() ? new WindowsExchangeAdapter(pc) : null,
     adcs:           pc.getRoleManager() ? new WindowsAdcsAdapter(pc) : null,
@@ -4204,7 +4288,7 @@ export function createWindowsPSProviders(
     defender:       { engine: pc.defender, isAdmin: () => pc.getUserManager().isCurrentUserAdmin(), machineId: () => pc.machineUuid() },
     windowsUpdate:  new WindowsUpdateClientAdapter(pc),
     power:          { request: (kind) => pc.power.requestFromCim(kind) },
-    print:          pc.getRoleManager() ? new WindowsPrintAdapter(pc) : null,
+    print:          new WindowsPrintAdapter(pc),
     licensing:      new WindowsLicensingAdapter(pc),
     capabilities:   new WindowsCapabilityAdapter(pc),
   };

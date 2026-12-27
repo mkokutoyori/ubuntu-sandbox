@@ -82,7 +82,7 @@ describe('une agregation survit a un enregistrement', () => {
     srv.powerOn();
     await taper(srv, ['ip link add bond0 type bond',
       'ip link set bond0 type bond mode 802.3ad',
-      'ip link set eth0 master bond0', 'ip link set eth1 master bond0']);
+      'ip link set eth0 down', 'ip link set eth0 master bond0', 'ip link set eth1 down', 'ip link set eth1 master bond0']);
 
     const back = parNom(await allerRetour([srv]), 'SRV') as unknown as Cmd;
 
@@ -98,7 +98,7 @@ describe('une agregation survit a un enregistrement', () => {
     await taper(srv, ['ip link add bond0 type bond',
       'ip link set bond0 type bond mode 802.3ad lacp_rate fast',
       'ip link set bond0 type bond ad_select bandwidth min_links 2',
-      'ip link set eth0 master bond0']);
+      'ip link set eth0 down', 'ip link set eth0 master bond0']);
 
     const back = parNom(await allerRetour([srv]), 'SRV') as unknown as Cmd;
 

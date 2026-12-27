@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { CA_COMMAND } from '../src/__tests__/unit/network-v2/_caConfiguration';
 
 /**
  * Révoquer, publier, refuser — dans le vrai terminal du navigateur.
@@ -57,7 +58,7 @@ async function buildCa(page: Page): Promise<void> {
   await typeCmd(page, 'openssl genrsa -out /tmp/w.key 2048');
   await typeCmd(page, 'openssl req -new -key /tmp/w.key -out /tmp/w.csr -subj "/CN=www.lab"');
   await typeCmd(page,
-    'openssl ca -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key '
+    `${CA_COMMAND} -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key `
     + '-in /tmp/w.csr -out /tmp/w.crt -days 90');
 }
 
@@ -71,15 +72,15 @@ test.describe('la CRL d\'un labo est opposable', () => {
     await buildCa(page);
 
     await typeCmd(page,
-      'openssl ca -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key -gencrl -out /tmp/lab.crl');
+      `${CA_COMMAND} -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key -gencrl -out /tmp/lab.crl`);
     await typeCmd(page,
       'openssl verify -crl_check -CAfile /etc/ssl/CA/ca.crt -CRLfile /tmp/lab.crl /tmp/w.crt');
     expect(await lastLines(page, 4)).toContain('/tmp/w.crt: OK');
 
     await typeCmd(page,
-      'openssl ca -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key -revoke /tmp/w.crt');
+      `${CA_COMMAND} -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key -revoke /tmp/w.crt`);
     await typeCmd(page,
-      'openssl ca -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key -gencrl -out /tmp/lab.crl');
+      `${CA_COMMAND} -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key -gencrl -out /tmp/lab.crl`);
 
     await typeCmd(page,
       'openssl verify -crl_check -CAfile /etc/ssl/CA/ca.crt -CRLfile /tmp/lab.crl /tmp/w.crt');
@@ -96,9 +97,9 @@ test.describe('la CRL d\'un labo est opposable', () => {
 
     await buildCa(page);
     await typeCmd(page,
-      'openssl ca -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key -revoke /tmp/w.crt');
+      `${CA_COMMAND} -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key -revoke /tmp/w.crt`);
     await typeCmd(page,
-      'openssl ca -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key -gencrl -out /tmp/lab.crl');
+      `${CA_COMMAND} -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key -gencrl -out /tmp/lab.crl`);
 
     await typeCmd(page, 'openssl crl -in /tmp/lab.crl -noout -text | grep -A3 "Revoked Certificates"');
     const texte = await lastLines(page, 8);

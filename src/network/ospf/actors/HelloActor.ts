@@ -15,21 +15,20 @@
  */
 
 import type { IEventBus, Unsubscribe as BusUnsubscribe } from '@/events/EventBus';
-import type { OSPFEngine } from '../OSPFEngine';
+import type { OspfRouterRef } from '../events';
+import type { LinkStateEngine } from '../LinkStateEngine';
 
 export class HelloActor {
   private readonly subscriptions: BusUnsubscribe[] = [];
 
   constructor(
     private readonly bus: IEventBus,
-    private readonly engine: OSPFEngine,
+    private readonly engine: LinkStateEngine,
   ) {}
 
   start(): void {
     if (this.subscriptions.length > 0) return;
-    const isOurs = (e: { routerId: string; processId: number }) =>
-      e.routerId === this.engine.getRouterId() &&
-      e.processId === this.engine.getProcessId();
+    const isOurs = (e: OspfRouterRef) => this.engine.owns(e);
 
     this.subscriptions.push(
       this.bus.subscribeWhere('ospf.hello.send-requested', isOurs, (e) => {

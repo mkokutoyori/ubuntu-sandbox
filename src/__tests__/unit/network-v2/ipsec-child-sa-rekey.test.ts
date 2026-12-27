@@ -125,6 +125,18 @@ function expectPaired(r1: CiscoRouter, r2: CiscoRouter): void {
   expect(left.cryptoKeys.espEncKey).not.toBe(left.inboundKeys.espEncKey);
 }
 
+it('the smaller traffic volume of the two crypto maps ends the child', async () => {
+  const { r1, r2 } = await buildIkev2Tunnel();
+  await run(r2, ['enable', 'configure terminal', 'crypto map CMAP 10 ipsec-isakmp', 'set security-association lifetime kilobytes 2560', 'end', 'clear crypto session']);
+  await r1.executeCommand('ping 10.0.12.2');
+  const before = childSa(r1, '10.0.12.2');
+  expect([before.lifetimeKB, childSa(r2, '10.0.12.1').lifetimeKB]).toEqual([2560, 2560]);
+  before.bytesEncaps = 2560 * 1024;
+  engineOf(r1).rekeyExpiredChildren();
+  expect(childSa(r1, '10.0.12.2').spiIn).not.toBe(before.spiIn);
+  expectPaired(r1, r2);
+});
+
 describe('renewing the IKE SA', () => {
   it('IKEv1: a new Main Mode replaces the IKE SA on both ends and leaves the child alone', async () => {
     const { r1, r2 } = await buildTunnel();

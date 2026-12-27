@@ -38,5 +38,9 @@ export function bindsOfCursor(text: string, binds: NamedBinds | null): readonly 
 export function auditedBinds(binds: readonly CursorBind[]): string | null {
   const distinct = binds.filter(bind => bind.duplicateOf === null);
   if (distinct.length === 0) return null;
-  return distinct.map((bind, index) => ` #${index + 1}(${bind.value?.length ?? 0}):${bind.value ?? ' '}`).join('');
+  return auditedValues(distinct.map(bind => bind.value));
+}
+
+export function auditedValues(values: readonly (string | null)[]): string | null {
+  return values.length === 0 ? null : values.map((value, index) => ` #${index + 1}(${value?.length ?? 0}):${value ?? ' '}`).join('');
 }

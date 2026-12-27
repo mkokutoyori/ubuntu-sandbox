@@ -2,7 +2,7 @@ import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
-import { selectWhere, WqlInvalidQuery, WMI_INVALID_QUERY } from '@/network/devices/windows/WqlWhere';
+import { parseWqlSelect, selectWhere, WqlInvalidQuery, WMI_INVALID_QUERY } from '@/network/devices/windows/WqlWhere';
 import { fail, missingParameter } from '../cimCommon';
 import { cimClassOf, cimInstancesOf } from './SystemMgmtCmdlets';
 
@@ -21,8 +21,6 @@ const METHODS: Readonly<Record<string, Readonly<Record<string, CimMethod>>>> = {
     },
   },
 };
-
-const QUERY = /^\s*select\s+\*\s+from\s+(\w+)(?:\s+where\s+(.+))?\s*$/i;
 
 export class InvokeCimMethodCmdlet implements ICmdlet {
   readonly name = 'invoke-cimmethod';
@@ -66,15 +64,15 @@ export class InvokeCimMethodCmdlet implements ICmdlet {
       return (Array.isArray(input) ? input : [input]).map((instance) => ({ className: cimClassOf(instance), instance: instance as CimRow }));
     }
     const query = ctx.named['query'];
-    const parsed = query === undefined ? null : QUERY.exec(psValueToString(query));
-    if (query !== undefined && parsed === null) return fail(ctx, this.displayName, WMI_INVALID_QUERY);
-    const className = (parsed?.[1] ?? psValueToString(ctx.named['classname'] ?? ctx.positional[0] ?? '')).toLowerCase();
+    const parsed = query === undefined ? null : parseWqlSelect(psValueToString(query));
+    if (query !== undefined && parsed?.everyProperty !== true) return fail(ctx, this.displayName, WMI_INVALID_QUERY);
+    const className = (parsed?.className ?? psValueToString(ctx.named['classname'] ?? ctx.positional[0] ?? '')).toLowerCase();
     if (className === '') return missingParameter(ctx, this.displayName, 'ClassName');
     const found = cimInstancesOf(ctx, className);
     const rows = (found === null ? [] : Array.isArray(found) ? found : [found]) as CimRow[];
-    if (parsed?.[2] === undefined) return rows.map((instance) => ({ className, instance }));
+    if (parsed?.where === undefined) return rows.map((instance) => ({ className, instance }));
     try {
-      return selectWhere(rows, parsed[2], [...new Set(rows.flatMap((row) => Object.keys(row)))]).map((instance) => ({ className, instance }));
+      return selectWhere(rows, parsed.where, [...new Set(rows.flatMap((row) => Object.keys(row)))]).map((instance) => ({ className, instance }));
     } catch (error) {
       if (!(error instanceof WqlInvalidQuery)) throw error;
       return fail(ctx, this.displayName, WMI_INVALID_QUERY);

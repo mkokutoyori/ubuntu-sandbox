@@ -85,9 +85,10 @@ function routeVector(route: EigrpRouteTlv): number[] {
 }
 
 function routeTlv(route: EigrpRouteTlv, asn: number): number[] {
-  if (!route.external) return tlv(TLV_IP_INTERNAL, [...ipv4ToBytes('0.0.0.0'), ...routeVector(route)]);
+  const nextHop = ipv4ToBytes(route.nextHop ?? '0.0.0.0');
+  if (!route.external) return tlv(TLV_IP_INTERNAL, [...nextHop, ...routeVector(route)]);
   return tlv(TLV_IP_EXTERNAL, [
-    ...ipv4ToBytes('0.0.0.0'), ...ipv4ToBytes(route.originRouter ?? '0.0.0.0'), ...u32(asn), ...u32(0), ...u32(0), 0, 0,
+    ...nextHop, ...ipv4ToBytes(route.originRouter ?? '0.0.0.0'), ...u32(asn), ...u32(0), ...u32(0), 0, 0,
     route.externalProtocol === undefined ? 0 : EXTERNAL_PROTOCOL_IDS[route.externalProtocol], 0,
     ...routeVector(route),
   ]);

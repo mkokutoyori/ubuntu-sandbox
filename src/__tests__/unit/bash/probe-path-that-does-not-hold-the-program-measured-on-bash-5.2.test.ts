@@ -26,26 +26,26 @@ describe('a PATH that does not hold the program, as bash 5.2 answers it', () => 
 
   it('refuses a program outside the PATH of the command', async () => {
     expect(await sh('PATH=/nope ls; echo rc=$?; PATH=/nope eval ls; echo rc=$?; PATH=/nope command ls; echo rc=$?; PATH=/nope sudo ls; echo rc=$?')).toEqual([
-      'bash: ls: command not found', 'rc=127', 'bash: ls: command not found', 'rc=127', 'bash: ls: command not found', 'rc=127', 'bash: sudo: command not found', 'rc=127',
+      '-bash: ls: command not found', 'rc=127', '-bash: ls: command not found', 'rc=127', '-bash: ls: command not found', 'rc=127', '-bash: sudo: command not found', 'rc=127',
     ]);
   });
 
   it('refuses it after the shell lost its PATH, a hashed command included', async () => {
     expect(await sh('ls /etc/hostname; PATH=/nope; ls; echo rc=$?; which ls')).toEqual([
-      '/etc/hostname', 'bash: ls: command not found', 'rc=127', 'bash: which: command not found',
+      '/etc/hostname', '-bash: ls: command not found', 'rc=127', '-bash: which: command not found',
     ]);
   });
 
   it('words an empty or unset PATH as a missing file', async () => {
     expect(await sh('PATH= ls; echo rc=$?; PATH= nosuch; echo rc=$?; unset PATH; ls | cat; echo ${PIPESTATUS[@]}')).toEqual([
-      'bash: ls: No such file or directory', 'rc=127', 'bash: nosuch: No such file or directory', 'rc=127',
-      'bash: ls: No such file or directory', 'bash: cat: No such file or directory', '127 127',
+      '-bash: ls: No such file or directory', 'rc=127', '-bash: nosuch: No such file or directory', 'rc=127',
+      '-bash: ls: No such file or directory', '-bash: cat: No such file or directory', '127 127',
     ]);
   });
 
   it('follows the redirections and the conditions', async () => {
     expect(await sh('PATH=/nope ls > /tmp/x 2>&1; echo rc=$?; cat /tmp/x; if PATH=/nope ls; then echo y; else echo n; fi')).toEqual([
-      'rc=127', 'bash: ls: command not found', 'bash: ls: command not found', 'n',
+      'rc=127', '-bash: ls: command not found', '-bash: ls: command not found', 'n',
     ]);
   });
 
@@ -65,7 +65,7 @@ describe('a PATH that does not hold the program, as bash 5.2 answers it', () => 
 
   it('answers command -v from the same PATH', async () => {
     expect(await sh('PATH=/nope command -v ls; echo rc=$?; PATH=/nope type ls; echo rc=$?; command -v ls')).toEqual([
-      'rc=1', 'bash: type: ls: not found', 'rc=1', '/usr/bin/ls',
+      'rc=1', '-bash: type: ls: not found', 'rc=1', '/usr/bin/ls',
     ]);
   });
 

@@ -89,6 +89,10 @@ export class IkeSaCarrier implements XfrmCarrier {
     return this.engine.processInboundESP(outer);
   }
 
+  innerMtu(): number {
+    return this.sa.ipMTU;
+  }
+
   counters() {
     return countersOfSa(this.sa, this.direction);
   }

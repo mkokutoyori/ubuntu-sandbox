@@ -1,6 +1,8 @@
+import { ETC_RESOLV_CONF } from '@/network/devices/linux/net/ResolvConfPaths';
 import { IPAddress, SubnetMask, IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP, UDP_PORT_IKE, UDP_PORT_IKE_NAT_T, icmpTypeNumber } from '../../../core/types';
 import type { ICMPPacket, IPv4Packet, UDPPacket } from '../../../core/types';
 import type { IEventBus } from '@/events/EventBus';
+import type { IScheduler } from '@/events/Scheduler';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { IPSecEngine, peerAddress } from '../../../ipsec/IPSecEngine';
 import { ipsecEngineHostFor } from '../../../ipsec/IpsecEngineHost';
@@ -42,7 +44,6 @@ import {
 
 export const IPSEC_CONF_PATH = '/etc/ipsec.conf';
 export const IPSEC_SECRETS_PATH = '/etc/ipsec.secrets';
-const RESOLV_CONF_PATH = '/etc/resolv.conf';
 const RESOLVCONF_EXEC = '/sbin/resolvconf';
 const ROUTING_TABLE = 220;
 const RETRANSMIT_TRIES = 5;
@@ -63,6 +64,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const PSK_METHOD = 'pre-shared key';
 const CERTIFICATE_AUTHENTICATED = '';
 const CHARON_CONF_PATH = '/etc/strongswan.d/charon.conf';
+const STRONGSWAN_CONF_PATH = '/etc/strongswan.conf';
+const DEFAULT_NAT_KEEPALIVE = 20;
 const AUTHENTICATION_REASONS = /PSK mismatch|AUTHENTICATION_FAILED|Certificate|Peer ID|TS_UNACCEPTABLE|No matching transform/;
 const EAP_CLIENT_METHODS: ReadonlySet<string> = new Set(['eap', 'eap-mschapv2']);
 const MSCHAPV2_ERROR_NAMES: Readonly<Record<number, string>> = Object.freeze({
@@ -88,6 +91,7 @@ export interface CharonHost {
   readonly vfs: VirtualFileSystem;
   hostname(): string;
   bus(): IEventBus;
+  scheduler(): IScheduler;
   syslog(priority: number, message: string): void;
   wallClock(): Date;
   kernel(): { readonly sysname: string; readonly release: string; readonly machine: string };
@@ -218,6 +222,18 @@ function parseDuration(text: string | undefined, fallback: number): number {
   return Number.parseInt(match[1], 10) * scale;
 }
 
+function unacceptableIdentity(conn: IpsecConn, required: string | null): CharonLine[] {
+  return [
+    dbg1('CFG', `constraint check failed: identity '${required === null ? '%any' : strongswanDn(required)}' required `),
+    dbg1('CFG', `selected peer config '${conn.name}' unacceptable: constraint checking failed`),
+    dbg1('CFG', 'no alternative config found'),
+  ];
+}
+
+function addressRefusal(reason: string): CharonLine[] {
+  return /^IPv4 (address )?pool/.test(reason) ? [dbg1('IKE', 'received INTERNAL_ADDRESS_FAILURE notify, no CHILD_SA built')] : [];
+}
+
 function randomBelow(bound: number): number {
   return bound <= 0 ? 0 : Math.floor(Math.random() * bound);
 }
@@ -340,7 +356,9 @@ export class Charon {
     if (this.engine !== null) return;
     const engine = new IPSecEngine(this.engineHost());
     engine.setEventBus(this.host.bus());
+    engine.setScheduler(this.host.scheduler());
     engine.setReplayWindowSize(REPLAY_WINDOW);
+    engine.setIdleNatKeepalive(this.natKeepaliveSeconds());
     engine.setConfigMethod((peerIp, request, entry) => this.assignConfiguration(peerIp, request, entry ?? null));
     engine.start();
     this.engine = engine;
@@ -641,9 +659,9 @@ export class Charon {
     const opening = dbg0('IKE', resolved.version === 1
       ? `initiating ${isAggressive(conn) ? 'Aggressive' : 'Main'} Mode IKE_SA ${ikeName}[${uniqueId}] to ${peer}`
       : `initiating IKE_SA ${ikeName}[${uniqueId}] to ${peer}`);
-    const retransmitLine = (sent: number) => dbg1('IKE', resolved.version === 1
+    const retransmitLine = (sent: number, messageId = 0) => dbg1('IKE', resolved.version === 1
       ? `sending retransmit ${sent} of request message ID 0, seq 1`
-      : `retransmit ${sent} of request with message ID 0`);
+      : `retransmit ${sent} of request with message ID ${messageId}`);
 
     const localRounds = authRoundsOf(conn, 'left');
     const remoteRounds = authRoundsOf(conn, 'right');
@@ -720,8 +738,19 @@ export class Charon {
       ...(credential === null && psk === null ? [] : [dbg0('IKE', `establishing CHILD_SA ${name}{${this.nextChildId}}${this.traps.has(name)
         ? ` reqid ${this.traps.get(name)?.policies.endpoints.reqid}` : ''}`)]),
     ]);
+    if (showsAuth) {
+      const beforeSilence = lines.length;
+      let sent = 0;
+      while (sent < RETRANSMIT_TRIES && engine.repeatUnansweredRequest(peer.toString())) lines.push(retransmitLine(++sent, 1));
+      if (sent > 0 && !engine.hasIkeSA(peer.toString())) {
+        lines.splice(beforeSilence, 0, dbg1('CFG', `selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`), ...ownAuth());
+        lines.push(dbg1('IKE', `giving up after ${RETRANSMIT_TRIES} retransmits`), dbg1('IKE', 'establishing IKE_SA failed, peer not responding'));
+        return fail();
+      }
+    }
     if (!engine.hasIkeSA(peer.toString()) && authLines.length > 0) {
-      lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`), ...ownAuth(), ...authLines);
+      lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`), ...ownAuth(), ...authLines,
+        ...addressRefusal(engine.ikeFailureReason(peer.toString()) ?? ''));
       return fail();
     }
     if (!engine.hasIkeSA(peer.toString())) {
@@ -1188,9 +1217,20 @@ export class Charon {
     return exchange;
   }
 
+  private daemonOption(name: string): string | undefined {
+    for (const path of [CHARON_CONF_PATH, STRONGSWAN_CONF_PATH]) {
+      const set = new RegExp(`^\\s*${name}\\s*=\\s*(\\S+)`, 'm').exec(this.host.vfs.readFile(path) ?? '');
+      if (set !== null) return set[1];
+    }
+    return undefined;
+  }
+
   private aggressivePskAllowed(): boolean {
-    const text = this.host.vfs.readFile(CHARON_CONF_PATH) ?? '';
-    return /^\s*i_dont_care_about_security_and_use_aggressive_mode_psk\s*=\s*(yes|true|1|enabled)\b/m.test(text);
+    return /^(yes|true|1|enabled)$/.test(this.daemonOption('i_dont_care_about_security_and_use_aggressive_mode_psk') ?? '');
+  }
+
+  private natKeepaliveSeconds(): number {
+    return parseDuration(this.daemonOption('keep_alive'), DEFAULT_NAT_KEEPALIVE);
   }
 
   private serves(resolved: ResolvedConn, delivery: CharonDelivery, version: 1 | 2): boolean {
@@ -1455,7 +1495,7 @@ export class Charon {
     const name = conn.settings.get('leftcert');
     const certificate = name === undefined || round.authClass !== 'public key' ? null : loadEndEntityCertificate(this.host.vfs, name);
     if (certificate === null) return round.identity ?? localHost?.toString() ?? '%any';
-    const declared = conn.settings.get('leftid') ?? null;
+    const declared = conn.settings.has('leftid') ? round.identity : null;
     return (declared === null ? null : confirmedIdentity(certificate, declared)) ?? strongswanDn(certificate.subject);
   }
 
@@ -1537,7 +1577,7 @@ export class Charon {
     entry.requireXauth = rightRounds.some(round => round.authClass === 'XAuth');
     entry.eapClient = undefined;
     const credential = leftRound.authClass === 'public key' ? this.localCredential(conn) : null;
-    entry.localIdentity = leftRound.authClass === 'public key' ? undefined : conn.settings.get('leftid') ?? leftRound.identity ?? undefined;
+    entry.localIdentity = leftRound.authClass === 'public key' ? undefined : leftRound.identity ?? undefined;
     entry.ikeAuthentication = leftRound.authClass === 'public key' ? 'signature' : 'pre-share';
     entry.ikeCertAuth = credential === null ? undefined
       : this.certificateAuthentication(conn, credential, exchange?.authLines ?? [], exchange?.learnServer ?? (() => {}));
@@ -1638,9 +1678,7 @@ export class Charon {
     lines.push(dbg1('CFG', '  reached self-signed root ca with a path length of 0'),
       dbg1('IKE', `authentication of '${confirmedIdentity(cert, required) ?? subject}' with ${names.authMethod} successful`));
     if (confirmedIdentity(cert, required) === null) {
-      lines.push(dbg1('CFG', `constraint check failed: identity '${required === null ? '%any' : strongswanDn(required)}' required `),
-        dbg1('CFG', `selected peer config '${conn.name}' unacceptable: constraint checking failed`),
-        dbg1('CFG', 'no alternative config found'));
+      lines.push(...unacceptableIdentity(conn, required));
       return 'Peer ID mismatch';
     }
     return null;
@@ -1702,6 +1740,13 @@ export class Charon {
         : [dbg1('IKE', `XAuth authentication of '${xauthIdentity}' (myself) failed`)];
     }
     if (reason === 'AUTHENTICATION_FAILED' || /^(Certificate|CRL)/.test(reason)) return [notified('AUTHENTICATION_FAILED')];
+    const presented = /^Peer ID mismatch: received (.*)$/.exec(reason)?.[1];
+    if (presented !== undefined) {
+      const required = authRoundsOf(conn, 'right')[0].identity ?? peer.toString();
+      return version === 1 ? [dbg1('IKE', `IDir '${presented}' does not match to '${required}'`)] : [
+        dbg1('IKE', `authentication of '${presented}' with ${PSK_METHOD} successful`), ...unacceptableIdentity(conn, required),
+      ];
+    }
     if (reason === 'Peer ID mismatch') return [notified(version === 1 ? 'INVALID_ID_INFORMATION' : 'AUTHENTICATION_FAILED')];
     return [];
   }
@@ -1725,19 +1770,19 @@ export class Charon {
 
   private installDns(server: IPAddress): string {
     if (this.host.vfs.exists(RESOLVCONF_EXEC)) return `installing DNS server ${server} via resolvconf`;
-    const previous = this.host.vfs.readFile(RESOLV_CONF_PATH) ?? '';
-    if (this.host.vfs.exists(RESOLV_CONF_PATH)) this.host.vfs.deleteFile(RESOLV_CONF_PATH);
-    this.host.vfs.writeFile(RESOLV_CONF_PATH, `nameserver ${server}   # by strongSwan\n${previous}`, 0, 0, 0o022);
-    return `installing DNS server ${server} to ${RESOLV_CONF_PATH}`;
+    const previous = this.host.vfs.readFile(ETC_RESOLV_CONF) ?? '';
+    if (this.host.vfs.exists(ETC_RESOLV_CONF)) this.host.vfs.deleteFile(ETC_RESOLV_CONF);
+    this.host.vfs.writeFile(ETC_RESOLV_CONF, `nameserver ${server}   # by strongSwan\n${previous}`, 0, 0, 0o022);
+    return `installing DNS server ${server} to ${ETC_RESOLV_CONF}`;
   }
 
   private removeDns(server: IPAddress): void {
-    const current = this.host.vfs.readFile(RESOLV_CONF_PATH);
+    const current = this.host.vfs.readFile(ETC_RESOLV_CONF);
     if (current == null) return;
     const marker = `nameserver ${server}   # by strongSwan`;
     const kept = current.split('\n').filter(line => !line.startsWith(marker)).join('\n');
-    this.host.vfs.deleteFile(RESOLV_CONF_PATH);
-    this.host.vfs.writeFile(RESOLV_CONF_PATH, kept, 0, 0, 0o022);
+    this.host.vfs.deleteFile(ETC_RESOLV_CONF);
+    this.host.vfs.writeFile(ETC_RESOLV_CONF, kept, 0, 0, 0o022);
   }
 
   private release(sa: IkeSa): void {
@@ -1858,6 +1903,7 @@ export class Charon {
       egressInterfaceFor: (destination) => host.egressFor(destination)?.interfaceName,
       sendUdp: (destination, port, payload, destinationPort) => {
         if (isIkeExchange(payload)) this.answering(destination, payload);
+        else if (port === UDP_PORT_IKE_NAT_T) this.publish(this.nextWorkerThread(), [dbg1('IKE', `sending keep alive to ${destination}[${destinationPort ?? port}]`)]);
         return host.sendUdp(destination, port, payload, destinationPort);
       },
     });

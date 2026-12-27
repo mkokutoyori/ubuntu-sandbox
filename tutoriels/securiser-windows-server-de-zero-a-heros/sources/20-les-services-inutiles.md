@@ -1,6 +1,6 @@
 ## Les services inutiles
 
-Le serveur est à jour, son antivirus est réveillé. Il reste un défaut plus discret : il en fait trop. Il cherche des manettes Bluetooth dans une salle sans fenêtre, il télécharge des cartes routières pour un ordinateur qui ne bouge jamais, et il attend depuis trois ans qu'on lui demande d'imprimer.
+Le serveur est à jour, son antivirus est réveillé. Il reste un défaut plus discret : il en fait trop. Il cherche des manettes Bluetooth dans une salle sans fenêtre, il télécharge des cartes routières pour un ordinateur qui ne bouge jamais, et il attend depuis des années qu'on lui demande d'imprimer.
 
 Un programme qui tourne occupe de la mémoire, ce qui n'est pas bien grave. Mais il a aussi des failles, comme tous les programmes, et cela l'est davantage. La mise à jour bouche le trou une fois qu'il est connu. **Arrêter ce qui ne sert pas** bouche aussi ceux que personne n'a encore trouvés.
 
@@ -65,7 +65,7 @@ Surtout pas. Essayons d'arrêter un service dont le nom ne dit rien :
 
 {{step:ch20-dependances}}
 
-Dix-sept services s'appuient sur celui-là. Windows nous retient, et il précise comment lui forcer la main. Le jour où vous lirez « use the Force flag », pensez à la branche sur laquelle vous êtes assis.
+Dix-sept services s'appuient sur celui-là. Windows nous retient, et il précise comment lui forcer la main. Le jour où vous lirez « use the Force flag », demandez-vous d'abord ce que ces dix-sept-là font pour vous.
 
 Le spouleur, lui, ne porte personne : zéro dépendant.
 
@@ -120,7 +120,7 @@ Une liste trouvée dans un livre, celui-ci compris, n'est pas faite pour **votre
 
 ### Vérifier, et savoir revenir
 
-Troisième temps : le serveur fait-il toujours son travail ? Nous avons un inventaire des ports depuis le chapitre 15, profitons-en :
+Troisième temps : le serveur fait-il toujours son travail ? Nous avons un inventaire des ports depuis le chapitre 16, profitons-en :
 
 {{step:ch20-ports}}
 
@@ -128,7 +128,7 @@ Silence : les mêmes portes sont ouvertes qu'avant. Et le partage de Marie ?
 
 {{step:ch20-partage}}
 
-Tout va bien. Au bout d'une semaine, pourtant, le technicien se plaint : quand il branche une clé USB sur le serveur, Windows ne lui propose plus rien. C'était le travail de `ShellHWDetection`. Vous pourriez lui répondre qu'on ne branche pas de clé USB sur un serveur. Vous pouvez aussi montrer que vous avez pris une photo :
+Tout va bien. Un peu plus tard, pourtant, le technicien se plaint : quand il branche une clé USB sur le serveur, Windows ne lui propose plus rien. C'était le travail de `ShellHWDetection`. Vous pourriez lui répondre qu'on ne branche pas de clé USB sur un serveur. Vous pouvez aussi montrer que vous avez pris une photo :
 
 {{step:ch20-retour}}
 
@@ -160,7 +160,7 @@ Le service `CopieNuit` a démarré le programme **de Julien**, avec les droits d
 Mais le chemin du service est toujours le bon ! Comment Windows a-t-il pu se tromper de fichier ?
 :::
 
-Le chemin contient des espaces, et rien ne dit où il s'arrête. `copie nuit\copie.exe` pourrait être le nom du programme, ou bien l'argument d'un programme nommé `C:\Outils`. Windows essaie donc, dans l'ordre :
+Le chemin contient des espaces, et rien ne dit où il s'arrête. `Cabinet\copie nuit\copie.exe` pourrait être la suite du nom, ou bien l'argument d'un programme nommé `C:\Outils`. Windows essaie donc, dans l'ordre :
 
 1. `C:\Outils.exe`
 2. `C:\Outils Cabinet\copie.exe`
@@ -210,7 +210,7 @@ L'événement **7045** est écrit chaque fois qu'un service est créé, avec son
 
 ### Désinstaller plutôt que désactiver
 
-Après réflexion, le cabinet garde sa sauvegarde actuelle. Que faire de `CopieNuit` ? Le mettre en `Disabled` serait dommage : un programme qui reste sur le disque vieillit sans mises à jour, et quelqu'un le rallumera. La désactivation convient aux services **de Windows**, qu'on ne peut pas retirer. Les autres, on les enlève :
+Après réflexion, le cabinet ne gardera pas ce logiciel : nous fabriquerons nous-mêmes les copies, au chapitre 35. Que faire de `CopieNuit` ? Le mettre en `Disabled` serait dommage : un programme qui reste sur le disque vieillit sans mises à jour, et quelqu'un le rallumera. La désactivation convient aux services **de Windows**, qu'on ne peut pas retirer. Les autres, on les enlève :
 
 {{step:ch20-desinstaller}}
 
@@ -219,6 +219,40 @@ Et l'inventaire, pour finir. Comparons la photo d'avant et celle d'après :
 {{step:ch20-inventaire}}
 
 Douze services de moins, tous choisis, et `services.csv` rejoint `ports.txt` et `regles.txt` dans `C:\Administration`. Le jour où un service apparaîtra, vous le saurez en une commande.
+
+### À vous de jouer
+
+**1. Le service au nom bizarre.** Dans la liste, un collègue remarque `LanmanServer`. « LAN Man, ça date des années 1980, ça doit être un vieux truc. Je l'arrête ? » Trouvez à quoi il sert, puis prédisez : qui va vous téléphoner en premier ? Le soir, quand le cabinet est vide, faites l'essai, et remettez tout en marche.
+
+**2. Le chemin du fax.** Un logiciel de télécopie s'est installé dans `C:\Program Files\Outil Fax`, un dossier où les utilisateurs ne peuvent pas écrire. Pour jouer l'installateur :
+
+{{step:ch20-exo-installateur}}
+
+Ce service a pourtant le même défaut que celui de la copie de nuit. Faites comme si vous ne connaissiez pas son nom : retrouvez-le, corrigez-le, puis supprimez-le, puisque plus personne n'envoie de fax. Est-ce aussi grave que tout à l'heure ?
+
+### Correction
+
+**1. Le service au nom bizarre.** Son nom est vieux, mais sa description est claire :
+
+{{step:ch20-exo-serveur}}
+
+C'est le partage de fichiers. Marie serait la première à vous appeler :
+
+{{step:ch20-exo-marie}}
+
+Remettons-le en marche tout de suite, et vérifions :
+
+{{step:ch20-exo-relancer}}
+
+Le service tourne, il démarre toujours avec Windows, la liste des ports est la même qu'avant, et les partages sont revenus tout seuls. L'erreur était de juger un service sur son nom. Chez Microsoft, les vieux noms cachent souvent les services les plus utiles, justement parce que personne n'ose plus y toucher.
+
+**2. Le chemin du fax.** Notre recherche le trouve, et la même correction s'applique. Comme personne n'envoie plus de fax, nous l'avons ensuite supprimé :
+
+{{step:ch20-exo-telecopie}}
+
+Était-ce aussi grave ? Pas aujourd'hui. Windows essaierait `C:\Program.exe`, puis `C:\Program Files\Outil.exe`, et Julien ne peut écrire ni à la racine du disque, ni dans `Program Files`. Il faut **deux** défauts pour faire une brèche : un chemin ambigu et un dossier ouvert.
+
+On corrige quand même. Un droit de trop, ajouté dans deux ans pour « dépanner » un logiciel, et le premier défaut attendait déjà le second.
 
 ::: summary
 - Un **service** tourne sans session ouverte. `Status` dit ce qu'il fait maintenant, `StartType` ce qu'il fera au démarrage.

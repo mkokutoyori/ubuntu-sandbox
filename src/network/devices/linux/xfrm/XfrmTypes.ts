@@ -77,6 +77,7 @@ export interface XfrmSealed {
 export interface XfrmCarrier {
   seal(packet: IPv4Packet): XfrmSealed;
   open(outer: IPv4Packet): IPv4Packet | null;
+  innerMtu(): number;
   counters(): XfrmCounters;
   release?(): void;
 }

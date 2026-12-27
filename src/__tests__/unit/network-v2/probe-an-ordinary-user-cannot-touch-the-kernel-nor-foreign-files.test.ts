@@ -45,7 +45,7 @@ describe('an ordinary user', () => {
 
   it('does not read nor write the packet filter', async () => {
     expect(await run('iptables -L; echo $?')).toMatch(/^iptables v1\.8\.7 \(nf_tables\): Could not fetch rule set generation id: Permission denied \(you must be root\)\n+4$/);
-    expect(await run('nft list ruleset; echo $?')).toBe('Operation not permitted (you must be root)\n1');
+    expect(await run('nft list ruleset; echo $?')).toBe('Operation not permitted (you must be root)\nnetlink: Error: cache initialization failed: Operation not permitted\n1');
   });
 
   it('needs an administrator to halt, but may switch the machine off when sitting at it', async () => {

@@ -1,0 +1,198 @@
+
+Table created.
+
+
+Index created.
+
+
+Index created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+Table altered.
+
+
+PARTITION_ PARTITION_POSITION STATUS   HIGH_VALUE
+---------- ------------------ -------- ------------
+P1			    1 USABLE   10
+P2A			    2 UNUSABLE 15
+P2B			    3 UNUSABLE 20
+PM			    4 USABLE   MAXVALUE
+
+
+INDEX_NAME STATUS
+---------- --------
+ZTG	   UNUSABLE
+ZTI	   N/A
+
+
+Index altered.
+
+
+Index altered.
+
+
+Index altered.
+
+
+Table altered.
+
+
+PARTITION_POSITION STATUS   HIGH_VALUE
+------------------ -------- ------------
+		 1 USABLE   10
+		 2 USABLE   15
+		 3 USABLE   20
+		 4 USABLE   25
+		 5 USABLE   MAXVALUE
+
+
+INDEX_NAME STATUS
+---------- --------
+ZTG	   VALID
+ZTI	   N/A
+
+
+Index altered.
+
+
+Table altered.
+
+
+PARTITION_POSITION STATUS   HIGH_VALUE
+------------------ -------- ------------
+		 1 USABLE   10
+		 2 UNUSABLE 20
+		 3 USABLE   25
+		 4 USABLE   MAXVALUE
+
+
+INDEX_NAME STATUS
+---------- --------
+ZTG	   UNUSABLE
+ZTI	   N/A
+
+
+Table altered.
+
+
+PARTITION_POSITION STATUS
+------------------ --------
+		 1 USABLE
+		 2 USABLE
+		 3 UNUSABLE
+		 4 USABLE
+		 5 USABLE
+
+
+INDEX_NAME STATUS
+---------- --------
+ZTG	   UNUSABLE
+ZTI	   N/A
+
+
+Table altered.
+
+
+PARTITION_POSITION STATUS
+------------------ --------
+		 1 UNUSABLE
+		 2 UNUSABLE
+		 3 USABLE
+		 4 USABLE
+
+
+INDEX_NAME STATUS
+---------- --------
+ZTG	   UNUSABLE
+ZTI	   N/A
+
+
+Table truncated.
+
+
+PARTITION_POSITION STATUS
+------------------ --------
+		 1 USABLE
+		 2 UNUSABLE
+		 3 USABLE
+		 4 USABLE
+
+
+INDEX_NAME STATUS
+---------- --------
+ZTG	   UNUSABLE
+ZTI	   N/A
+
+
+Index altered.
+
+
+Table altered.
+
+
+PARTITION_POSITION STATUS
+------------------ --------
+		 1 USABLE
+		 2 USABLE
+		 3 USABLE
+
+
+INDEX_NAME STATUS
+---------- --------
+ZTG	   UNUSABLE
+ZTI	   N/A
+
+
+Table dropped.
+
+
+Table created.
+
+
+Index created.
+
+
+1 row created.
+
+
+Table altered.
+
+
+PARTITION_ STATUS
+---------- --------
+P1A	   USABLE
+P1B	   USABLE
+PD	   USABLE
+
+
+Table altered.
+
+
+PARTITION_ STATUS
+---------- --------
+P1A	   USABLE
+P1B	   USABLE
+P3	   USABLE
+PD	   USABLE
+
+
+1 row created.
+
+
+Table dropped.
+

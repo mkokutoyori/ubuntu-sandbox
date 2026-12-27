@@ -9,6 +9,9 @@
  * word was stored (the group list silently dropped it, the others rendered
  * it in the running-config). The other three are witnesses: a list of
  * several valid items, and the first-item refusal that already held.
+ *
+ * The `no` forms (command reference: `no encryption`, `no integrity`, `no group`, `no prf` in
+ * config-ikev2-proposal) were refused with a caret: the 4 cases fall before the change.
  */
 import { describe, it, expect } from 'vitest';
 import { CiscoRouter } from '@/network/devices/CiscoRouter';
@@ -52,5 +55,14 @@ describe('IKEv2 proposal algorithm lists', () => {
     await r.executeCommand('exit');
     await r.executeCommand('crypto ikev2 policy POL');
     expect(await r.executeCommand('proposal P1 P2')).toBe('');
+  });
+
+  it.each([['encryption', 'aes-cbc-256'], ['integrity', 'sha384'], ['group', '19'], ['prf', 'sha384']])('`no %s` withdraws the line and leaves the others', async (word, value) => {
+    const r = await proposal();
+    for (const line of ['encryption aes-cbc-256', 'integrity sha384', 'group 19', 'prf sha384']) await r.executeCommand(line);
+    expect(await r.executeCommand(`no ${word}`)).toBe('');
+    const lines = (await r.executeCommand('do show running-config | section ikev2 proposal')).split('\n').map((line) => line.trim());
+    expect(lines).not.toContain(`${word} ${value}`);
+    expect(lines.filter((line) => /^(encryption|integrity|group|prf) /.test(line))).toHaveLength(3);
   });
 });

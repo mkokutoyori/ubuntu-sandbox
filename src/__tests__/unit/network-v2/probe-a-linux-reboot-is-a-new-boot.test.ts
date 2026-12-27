@@ -41,7 +41,7 @@ describe('a reboot', () => {
     const run = await rebooted('cat /proc/sys/kernel/random/boot_id > /root/before');
     const id = (await run('cat /proc/sys/kernel/random/boot_id')).replace(/-/g, '');
     expect(id).not.toBe((await run('cat /root/before')).replace(/-/g, ''));
-    expect((await run('journalctl --list-boots --no-pager')).split('\n').map((line) => line.trim().split(/\s+/).slice(0, 2)).slice(1)).toEqual([['-1', expect.any(String)], ['0', id]]);
+    expect((await run('journalctl --list-boots --no-pager')).split('\n').map((line) => line.trim().split(/\s+/).slice(0, 2))).toEqual([['-1', expect.any(String)], ['0', id]]);
     expect(await run('journalctl -b --no-pager -o cat | head -1')).toMatch(/^Linux version 5\.15/);
     expect(await run('journalctl -b -1 --no-pager -o cat | tail -1')).toBe('Journal stopped');
   });

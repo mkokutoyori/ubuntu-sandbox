@@ -1,7 +1,7 @@
+import { BYTE_ORDER_MARK } from '@/network/core/ByteOrderMark';
 import { YamlFailure } from './YamlTypes';
 
 const RAW_BUFFER_SIZE = 16384;
-const BYTE_ORDER_MARK = 0xfeff;
 
 function utf8Width(codePoint: number): number {
   if (codePoint <= 0x7f) return 1;

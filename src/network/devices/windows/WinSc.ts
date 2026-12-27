@@ -19,6 +19,7 @@
  */
 
 import { WIN32_MESSAGES } from './Win32Messages';
+import { ServiceControlError } from './WindowsServiceManager';
 import type { WindowsServiceManager, RecoveryAction, RecoveryActionType } from './WindowsServiceManager';
 import type { WindowsProcessManager } from './WindowsProcessManager';
 
@@ -147,15 +148,16 @@ function scStop(ctx: ScContext, args: string[]): string {
   return '';
 }
 
+function controlFailure(code: ServiceControlError): string {
+  const call = code === ServiceControlError.ServiceDoesNotExist || code === ServiceControlError.AccessDenied ? 'OpenService' : 'ControlService';
+  return `[SC] ${call} FAILED ${code}:\n\n${WIN32_MESSAGES.get(code) ?? ''}`;
+}
+
 function scPause(ctx: ScContext, args: string[]): string {
   if (args.length === 0) return '[SC] ControlService: service name required.';
   const name = args[0];
   const err = ctx.serviceManager.pauseService(name, ctx.isAdmin);
-  if (err) {
-    if (err.includes('cannot be paused')) return `[SC] ControlService FAILED 1052:\n\n${err}`;
-    if (err.includes('not running')) return `[SC] ControlService FAILED 1062:\n\n${err}`;
-    return `[SC] ControlService FAILED${errorNumberOf(err)}:\n\n${err}`;
-  }
+  if (err !== ServiceControlError.None) return controlFailure(err);
   // Show PAUSE_PENDING in output (real sc.exe shows pending state), then finalize to Paused
   const svc = ctx.serviceManager.getService(name)!;
   const saved = svc.state;
@@ -169,10 +171,7 @@ function scContinue(ctx: ScContext, args: string[]): string {
   if (args.length === 0) return '[SC] ControlService: service name required.';
   const name = args[0];
   const err = ctx.serviceManager.resumeService(name, ctx.isAdmin);
-  if (err) {
-    if (err.includes('not paused')) return `[SC] ControlService FAILED 1053:\n\n${err}`;
-    return `[SC] ControlService FAILED${errorNumberOf(err)}:\n\n${err}`;
-  }
+  if (err !== ServiceControlError.None) return controlFailure(err);
   // Show CONTINUE_PENDING in output (real sc.exe shows pending state), then finalize to Running
   const svc = ctx.serviceManager.getService(name)!;
   const saved = svc.state;
@@ -223,11 +222,19 @@ function scConfig(ctx: ScContext, args: string[]): string {
   }
 
   if (opts.obj !== undefined) {
-    const err = ctx.serviceManager.setAccount(name, opts.obj, ctx.isAdmin, ctx.currentUser);
+    const err = invalidAccount(ctx, opts.obj) || ctx.serviceManager.setAccount(name, opts.obj, ctx.isAdmin, ctx.currentUser, opts.password ?? null);
     if (err) return `[SC] ChangeServiceConfig FAILED${errorNumberOf(err)}:\n\n${err}`;
   }
 
+  if (opts.obj === undefined && opts.password !== undefined) ctx.serviceManager.setLogonSecret(name, opts.password);
+
   return '[SC] ChangeServiceConfig SUCCESS';
+}
+
+function invalidAccount(ctx: ScContext, account: string | undefined): string {
+  if (!ctx.isAdmin || account === undefined) return '';
+  const refusal = ctx.serviceManager.accountRefusal(account);
+  return refusal === ServiceControlError.None ? '' : WIN32_MESSAGES.get(refusal)!;
 }
 
 function scCreate(ctx: ScContext, args: string[]): string {
@@ -242,7 +249,8 @@ function scCreate(ctx: ScContext, args: string[]): string {
     auto: 'Automatic', demand: 'Manual', disabled: 'Disabled',
   };
 
-  const err = ctx.serviceManager.createService(name, {
+  const err = invalidAccount(ctx, opts.obj) || ctx.serviceManager.createService(name, {
+    logonSecret: opts.password,
     binaryPath: opts.binpath,
     displayName: opts.displayname || name,
     startType: opts.start ? startTypeMap[opts.start.toLowerCase()] : undefined,
@@ -383,7 +391,7 @@ function parseScOptions(args: string[]): Record<string, string> {
   return result;
 }
 
-const REPORTED_ERRORS = [2, 5, 1072, 1073];
+const REPORTED_ERRORS = [2, 5, 1057, 1069, 1072, 1073];
 
 function errorNumberOf(message: string): string {
   const code = REPORTED_ERRORS.find(candidate => WIN32_MESSAGES.get(candidate) === message);

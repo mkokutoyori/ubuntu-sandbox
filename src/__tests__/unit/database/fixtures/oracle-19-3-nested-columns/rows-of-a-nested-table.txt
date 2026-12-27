@@ -1,0 +1,513 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+create table c0 (id number, n nt)
+                            *
+ERROR at line 1:
+ORA-22913: must specify table name for nested table column or attribute
+
+
+
+Type created.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+update table(select n from c where id = 2) set column_value = 1
+*
+ERROR at line 1:
+ORA-22908: reference to NULL table value
+
+
+delete from table(select n from c where id = 2)
+*
+ERROR at line 1:
+ORA-22908: reference to NULL table value
+
+
+insert into table(select n from c where id = 9) values (1)
+*
+ERROR at line 1:
+ORA-22908: reference to NULL table value
+
+
+update table(select n from c where id = 9) set column_value = 1
+*
+ERROR at line 1:
+ORA-22908: reference to NULL table value
+
+
+delete from table(select n from c where id = 9)
+*
+ERROR at line 1:
+ORA-22908: reference to NULL table value
+
+
+insert into table(select id from c where id = 1) values (1)
+            *
+ERROR at line 1:
+ORA-22905: cannot access rows from a non-nested table item
+
+
+insert into table(select n from c where id = 1) values (1, 2)
+*
+ERROR at line 1:
+ORA-00913: too many values
+
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+insert into table(select n from c where id = 1) (zz) values (7)
+                                                 *
+ERROR at line 1:
+ORA-00904: "ZZ": invalid identifier
+
+
+insert into table(select zz from c where id = 1) values (7)
+                         *
+ERROR at line 1:
+ORA-00904: "ZZ": invalid identifier
+
+
+insert into table(select n from zz where id = 1) values (7)
+                                *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+insert into table(select n, v from c where id = 1) values (7)
+                  *
+ERROR at line 1:
+ORA-02324: more than one column in the SELECT list of THE subquery
+
+
+update table(select n from c where id = 1) set zz = 1
+                                               *
+ERROR at line 1:
+ORA-00904: "ZZ": invalid identifier
+
+
+update table(select n from c where id = 1) t set t.column_value = 5000 where t.column_value = 7
+                                                                  *
+ERROR at line 1:
+ORA-01438: value larger than specified precision allowed for this column
+
+
+
+5 rows updated.
+
+
+1 row created.
+
+
+2 rows created.
+
+
+        ID V                              N
+---------- ------------------------------ ------------------------------
+         1 VA('a')                        NT(2, 3, NULL, NULL, 8, 77, 8,
+                                           9)
+
+         2
+
+
+Rollback complete.
+
+
+        ID V                              N
+---------- ------------------------------ ------------------------------
+         1 VA('a')                        NT(1, 2)
+         2
+
+create trigger tr before update on c for each row begin raise_application_error(-20001, 'non'); end;
+                                   *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row updated.
+
+drop trigger tr
+*
+ERROR at line 1:
+ORA-04080: trigger 'TR' does not exist
+
+
+
+1 row updated.
+
+update c set n = va('x') where id = 1
+                 *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected - got ZCU.VA
+
+
+update c set n = 1 where id = 1
+                 *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected - got NUMBER
+
+
+insert into c values (4, nt(1), nt(1))
+                         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected ZCU.VA got ZCU.NT
+
+
+insert into c values (4, 'a', nt(1))
+                         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected ZCU.VA got CHAR
+
+
+insert into c values (4, va('123456'), nt(1))
+                            *
+ERROR at line 1:
+ORA-22814: attribute or element value is larger than specified in type
+
+
+insert into c values (4, va('1', '2', '3', '4'), nt(1))
+                         *
+ERROR at line 1:
+ORA-22909: exceeded maximum VARRAY limit
+
+
+
+1 row updated.
+
+
+        ID COLUMN_VALUE
+---------- ------------
+         1            9
+
+
+        ID          K
+---------- ----------
+         1          1
+         2          0
+         3          0
+
+
+        ID          K
+---------- ----------
+         1          9
+         2
+         3
+
+
+        ID
+----------
+         1
+
+ Name                                                                                            Null?    Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ COLUMN_VALUE                                                                                             NUMBER(3)
+
+insert into c_n values (1)
+            *
+ERROR at line 1:
+ORA-22812: cannot reference nested table column's storage table
+
+
+delete from c_n
+            *
+ERROR at line 1:
+ORA-22812: cannot reference nested table column's storage table
+
+
+update c_n set column_value = 1
+       *
+ERROR at line 1:
+ORA-22812: cannot reference nested table column's storage table
+
+
+lock table c_n in share mode
+           *
+ERROR at line 1:
+ORA-22812: cannot reference nested table column's storage table
+
+
+alter table c_n add (z number)
+*
+ERROR at line 1:
+ORA-22915: cannot ALTER a nested table's storage table to ADD/MODIFY columns
+
+
+alter table c_n modify (column_value not null)
+                        *
+ERROR at line 1:
+ORA-22915: cannot ALTER a nested table's storage table to ADD/MODIFY columns
+
+
+
+1 row created.
+
+
+Index created.
+
+insert into table(select n from c where id = 1) values (9)
+*
+ERROR at line 1:
+ORA-00001: unique constraint (ZCU.C_NU) violated
+
+
+update c set n = nt(1, 1) where id = 1
+*
+ERROR at line 1:
+ORA-00001: unique constraint (ZCU.C_NU) violated
+
+
+create index c_x on c_n (zz)
+                         *
+ERROR at line 1:
+ORA-00904: "ZZ": invalid identifier
+
+
+alter table c add (m nt)
+                   *
+ERROR at line 1:
+ORA-22913: must specify table name for nested table column or attribute
+
+
+
+Table altered.
+
+
+Table altered.
+
+
+TABLE_NAME     PARENT_TABLE_C
+-------------- --------------
+C_N            N
+
+
+Table altered.
+
+
+TABLE_NAME     PARENT_TABLE_C
+-------------- --------------
+C_N            NN
+
+
+Table altered.
+
+
+TABLE_NAME     PARENT_TABLE_C
+-------------- --------------
+C_NR           NN
+
+
+Table altered.
+
+
+TABLE_NAME     PARENT_TABLE_N
+-------------- --------------
+C_NR           CC
+
+
+PARENT_TABLE_N
+--------------
+CC
+
+
+SEGMENT_NAME                                                                                                                     SEGMENT_TYPE
+-------------------------------------------------------------------------------------------------------------------------------- ------------------
+CC                                                                                                                               TABLE
+C_NR                                                                                                                             NESTED TABLE
+C_NU                                                                                                                             INDEX
+
+
+Table created.
+
+create table k2 as select id, nn from cc
+                              *
+ERROR at line 1:
+ORA-22913: must specify table name for nested table column or attribute
+
+
+
+Table created.
+
+
+        ID V
+---------- ------------------------------
+         1 VA('x', 'y')
+         2
+         3
+
+
+        ID
+----------
+NN
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+         1
+NT(9, NULL)
+
+         2
+
+
+         3
+
+
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+Table created.
+
+
+1 row created.
+
+
+        ID
+----------
+X(ID, TAGS)
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+         1
+OB(5, NT(1, 2))
+
+
+select o.id, o.x.id, o.x.tags from o
+                     *
+ERROR at line 1:
+ORA-00904: "O"."X"."TAGS": invalid identifier
+
+
+
+        ID COLUMN_VALUE
+---------- ------------
+         1            1
+         1            2
+
+
+1 row updated.
+
+
+1 row created.
+
+
+X(ID, TAGS)
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+OB(6, NT(1, 2, 3))
+
+
+TABLE_NAME     TABLE_TYPE_NAME                                                                                                                  PARENT_TABLE_N
+-------------- -------------------------------------------------------------------------------------------------------------------------------- --------------
+PARENT_TABLE_C
+--------------
+O_T            NT                                                                                                                               O
+"X"."TAGS"
+
+
+
+Table dropped.
+
+
+Table created.
+
+
+1 row created.
+
+insert into p values (2, nt(1, 1))
+*
+ERROR at line 1:
+ORA-00001: unique constraint (ZCU.SYS_IOT_TOP_80008) violated
+
+
+create table q (id number, n nt) nested table n store as q_n nested table n store as q_n2
+                                              *
+ERROR at line 1:
+ORA-22911: duplicate storage specification for the nested table item
+
+
+create table q (id number, n nt) nested table n store as q
+                                                         *
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+create table q (id number) nested table id store as q_n
+                                        *
+ERROR at line 1:
+ORA-22912: specified column or attribute is not a nested table type
+
+
+
+Table created.
+
+create global temporary table g (id number, n nt) nested table n store as g_n
+*
+ERROR at line 1:
+ORA-14457: disallowed Nested Table column in a Temporary table
+
+
+insert into g values (1, nt(1))
+            *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+select * from g
+              *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+OWNER                                                                                                                            TABLE_NAME     PARENT_TABLE_N
+-------------------------------------------------------------------------------------------------------------------------------- -------------- --------------
+ZCU                                                                                                                              C_NR           CC
+ZCU                                                                                                                              P_N            P
+ZCU                                                                                                                              Q_N            Q
+
+
+NES   COUNT(*)
+--- ----------
+NO           3
+YES          3
+
+
+User dropped.
+

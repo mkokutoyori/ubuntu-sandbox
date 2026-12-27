@@ -74,6 +74,10 @@ export class RoutePolicyNode {
       const list = prefixLists.get(m.ipPrefix, 'ipv4');
       if (!list || list.evaluate(route.network, route.prefixLength) !== 'permit') return false;
     }
+    if (m.ipv6Prefix !== undefined) {
+      const list = prefixLists.get(m.ipv6Prefix, 'ipv6');
+      if (!list || !route.network.includes(':') || list.evaluate(route.network, route.prefixLength) !== 'permit') return false;
+    }
     if (m.asPath !== undefined) {
       const list = asPathLists?.get(m.asPath);
       if (!list || route.asPath === undefined || list.evaluate(route.asPath) !== 'permit') return false;
@@ -86,7 +90,7 @@ export class RoutePolicyNode {
     if (m.routeType !== undefined && route.routeType !== m.routeType) return false;
     if (m.acl !== undefined
       || m.interface !== undefined || m.extCommunity !== undefined
-      || m.ipv6Prefix !== undefined || m.cost !== undefined) {
+      || m.cost !== undefined) {
       return false;
     }
     return true;

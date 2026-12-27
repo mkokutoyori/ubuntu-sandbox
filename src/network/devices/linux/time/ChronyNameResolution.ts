@@ -52,7 +52,9 @@ export class ChronyNameResolution {
       this.cancelRetry = null;
       this.interval--;
     }
-    void this.round(this.generation);
+    this.running = true;
+    const { generation } = this;
+    queueMicrotask(() => { if (generation === this.generation) void this.round(generation); });
   }
 
   private async round(generation: number): Promise<void> {

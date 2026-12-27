@@ -1,4 +1,4 @@
-export const IPUTILS_VERSION_LINE = 'from iputils 20221126';
+export const IPUTILS_VERSION_LINE = 'from iputils 20211215';
 export const INT_MAX = 2147483647;
 export const LONG_MAX = '9223372036854775807';
 

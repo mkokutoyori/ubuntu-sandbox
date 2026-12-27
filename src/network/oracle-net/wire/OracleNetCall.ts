@@ -25,6 +25,7 @@ export enum OracleNetCallId {
   DirectPath = 9,
   DatabaseFile = 10,
   StandbyStatus = 11,
+  SessionKey = 12,
 }
 
 export enum OracleNetCallStatus {
@@ -54,6 +55,10 @@ export function oracleNetClientIdentity(context: OsSecurityContext): OracleNetCl
   };
 }
 
+export interface OracleNetSessionKeyRequest {
+  readonly AUTH_SESSKEY: string;
+}
+
 export interface OracleNetLogonRequest {
   readonly username: string;
   readonly password: string;
@@ -69,10 +74,15 @@ export interface OracleNetBind {
   readonly value: unknown;
 }
 
+export interface OracleNetServerOutput {
+  readonly limit?: number;
+}
+
 export interface OracleNetExecuteRequest {
   readonly sql: string;
   readonly cursorText?: string;
   readonly binds?: readonly OracleNetBind[];
+  readonly serverOutput?: OracleNetServerOutput;
 }
 
 export interface OracleNetDescribeRequest {
@@ -120,16 +130,20 @@ export interface OracleNetResult {
   readonly nlsLanguage?: string;
   readonly binds?: readonly OracleNetBind[];
   readonly logon?: OracleNetLogonGreeting;
+  readonly sessionKey?: string;
   readonly described?: DescribedObject;
   readonly directPath?: DirectPathReply;
   readonly fileText?: string;
   readonly mountedDatabase?: MountedDatabaseDescription;
   readonly standby?: StandbyContact;
   readonly implicitResults?: readonly OracleNetResult[];
+  readonly serverOutputLines?: readonly string[];
+  readonly printedBefore?: readonly string[];
 }
 
 export type OracleNetRequest =
   | { readonly call: OracleNetCallId.Logon; readonly body: OracleNetLogonRequest }
+  | { readonly call: OracleNetCallId.SessionKey; readonly body: OracleNetSessionKeyRequest }
   | { readonly call: OracleNetCallId.Execute; readonly body: OracleNetExecuteRequest }
   | { readonly call: OracleNetCallId.ExecuteStatement; readonly body: OracleNetStatementRequest }
   | { readonly call: OracleNetCallId.ShipRedo; readonly body: OracleNetShipRedoRequest }
@@ -143,7 +157,7 @@ export type OracleNetRequest =
 
 export type OracleNetResponse =
   | { readonly status: OracleNetCallStatus.Ok; readonly result: OracleNetResult | null }
-  | { readonly status: OracleNetCallStatus.Error; readonly error: string; readonly position?: number; readonly parse?: boolean };
+  | { readonly status: OracleNetCallStatus.Error; readonly error: string; readonly position?: number; readonly parse?: boolean; readonly printedBefore?: readonly string[]; readonly fetchedBefore?: OracleNetResult };
 
 export function encodeRequest(request: OracleNetRequest): Uint8Array {
   const body = CORPS.encode.encode(encodeWireValue(request.body));
@@ -164,6 +178,9 @@ export function decodeRequest(payload: Uint8Array): OracleNetRequest | null {
   }
   if (call === OracleNetCallId.Logon) {
     return { call, body: body as OracleNetLogonRequest };
+  }
+  if (call === OracleNetCallId.SessionKey) {
+    return { call, body: body as OracleNetSessionKeyRequest };
   }
   if (call === OracleNetCallId.Execute) {
     return { call, body: body as OracleNetExecuteRequest };
@@ -201,7 +218,7 @@ export function decodeRequest(payload: Uint8Array): OracleNetRequest | null {
 export function encodeResponse(response: OracleNetResponse): Uint8Array {
   const payload = response.status === OracleNetCallStatus.Ok
     ? encodeWireValue(response.result)
-    : JSON.stringify({ error: response.error, position: response.position, parse: response.parse });
+    : JSON.stringify({ error: response.error, position: response.position, parse: response.parse, printedBefore: response.printedBefore, fetchedBefore: response.fetchedBefore });
   const body = CORPS.encode.encode(payload);
   const out = new Uint8Array(1 + body.length);
   out[0] = response.status;
@@ -235,12 +252,14 @@ export function decodeResponse(payload: Uint8Array): OracleNetResponse | null {
     return { status, result: parsed as OracleNetResult | null };
   }
   if (status === OracleNetCallStatus.Error) {
-    const failure = parsed as { error?: string; position?: unknown; parse?: unknown } | null;
+    const failure = parsed as { error?: string; position?: unknown; parse?: unknown; printedBefore?: unknown; fetchedBefore?: OracleNetResult } | null;
     return {
       status,
       error: failure?.error ?? 'ORA-03113: end-of-file on communication channel',
       ...(typeof failure?.position === 'number' ? { position: failure.position } : {}),
       ...(failure?.parse === true ? { parse: true } : {}),
+      ...(Array.isArray(failure?.printedBefore) ? { printedBefore: failure.printedBefore.map(String) } : {}),
+      ...(failure?.fetchedBefore === undefined ? {} : { fetchedBefore: failure.fetchedBefore }),
     };
   }
   return null;

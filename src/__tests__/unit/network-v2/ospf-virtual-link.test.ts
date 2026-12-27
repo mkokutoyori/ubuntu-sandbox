@@ -210,7 +210,7 @@ describe('Group 2: VL Hello exchange', () => {
     // Step 4: Peer sends DD(!I, !M, !MS) → ExchangeDone → Full (no LSAs to request)
     const peerDD2: OSPFDDPacket = {
       ...peerDD1,
-      flags: 0,
+      flags: DD_FLAG_MASTER,
       ddSequenceNumber: 12346,
       lsaHeaders: [],
     };
@@ -250,7 +250,7 @@ describe('Group 3: Router-LSA type 4 link + V-bit when VL Full', () => {
       lsaHeaders: [],
     };
     engine.processDD('Gi0/1', '10.0.12.2', peerDD1);
-    const peerDD2: OSPFDDPacket = { ...peerDD1, flags: 0, ddSequenceNumber: 100000 };
+    const peerDD2: OSPFDDPacket = { ...peerDD1, flags: DD_FLAG_MASTER, ddSequenceNumber: 100000 };
     engine.processDD('Gi0/1', '10.0.12.2', peerDD2);
     vi.advanceTimersByTime(5_000);
   }
@@ -270,13 +270,11 @@ describe('Group 3: Router-LSA type 4 link + V-bit when VL Full', () => {
     expect(type4Link!.linkId).toBe('2.2.2.2');
   });
 
-  it('3.2: backbone Router-LSA has V-bit set when VL is Full', () => {
+  it('3.2: the V-bit is set in the Router-LSA of the transit area (RFC 2328 §A.4.2)', () => {
     driveVLToFull();
-    const lsdb = engine.getAreaLSDB(OSPF_BACKBONE_AREA);
-    const key = makeLSDBKey(1, '1.1.1.1', '1.1.1.1');
-    const lsa = lsdb?.get(key) as RouterLSA | undefined;
-    expect(lsa).toBeDefined();
-    expect(lsa!.flags & 0x04).toBeTruthy(); // V-bit (bit 2)
+    const routerLsa = (areaId: string) => engine.getAreaLSDB(areaId)?.get(makeLSDBKey(1, '1.1.1.1', '1.1.1.1')) as RouterLSA;
+    expect(routerLsa('0.0.0.1').flags & 0x04).toBe(0x04);
+    expect(routerLsa(OSPF_BACKBONE_AREA).flags & 0x04).toBe(0);
   });
 
   it('3.3: backbone Router-LSA has no type 4 link before VL Full', () => {
@@ -326,7 +324,7 @@ describe('Group 4: SPF processes type 4 links', () => {
       lsaHeaders: [],
     };
     engine.processDD('Gi0/1', '10.0.12.2', dd1);
-    engine.processDD('Gi0/1', '10.0.12.2', { ...dd1, flags: 0, ddSequenceNumber: 112 });
+    engine.processDD('Gi0/1', '10.0.12.2', { ...dd1, flags: DD_FLAG_MASTER, ddSequenceNumber: 112 });
 
     // Inject backbone LSAs:
     // Peer's backbone Router-LSA: type 4 back-link to us + stub 192.168.2.0/24

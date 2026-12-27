@@ -1,0 +1,796 @@
+
+
+Directory created.
+
+
+Table created.
+
+## zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "badfile, column, discardfile, fields, file_format, logfile, nodiscardfile, nobadfile, nologfile, records"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 1
+
+
+## records
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "exit": expecting one of: "badfile, byteordermark, characterset, compression, credential, data, delimited, discardfile, dnfs_enable, dnfs_disable, disable_directory_link_check, escape, field, fixed, io_options, ignore_blank_lines, ignore_header, load, logfile, language, nodiscardfile, nobadfile, nologfile, date_cache, dnfs_readbuffers, preprocessor, readsize, string, skip, territory, variable, validate_table_data, xmltag"
+KUP-01007: at line 0 column 0
+
+
+## records delimited zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "by"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 19
+
+
+## records delimited by zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "double-quoted-string, hexprefix, newline, single-quoted-string"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 22
+
+
+## records delimited by newline zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "badfile, byteordermark, characterset, column, compression, credential, data, delimited, discardfile, dnfs_enable, dnfs_disable, disable_directory_link_check, escape, field, fields, fixed, io_options, ignore_blank_lines, ignore_header, load, logfile, language, nodiscardfile, nobadfile, nologfile, date_cache, dnfs_readbuffers, preprocessor, readsize, string, skip, territory, variable, validate_table_data, xmltag"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 30
+
+
+## records delimited by newline skip zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "equal, number"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 35
+
+
+## records delimited by newline logfile zorg
+
+Table altered.
+
+
+        ID NAME
+---------- ----------
+         1 alpha
+         2 beta
+
+## records delimited by newline badfile zd:zorg
+
+Table altered.
+
+
+        ID NAME
+---------- ----------
+         1 alpha
+         2 beta
+
+## records delimited by newline badfile zd 'x'
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "single-quoted-string": expecting one of: "badfile, byteordermark, characterset, colon, column, compression, credential, data, delimited, discardfile, dnfs_enable, dnfs_disable, disable_directory_link_check, escape, field, fields, fixed, io_options, ignore_blank_lines, ignore_header, load, logfile, language, nodiscardfile, nobadfile, nologfile, date_cache, dnfs_readbuffers, preprocessor, readsize, string, skip, territory, variable, validate_table_data, xmltag"
+KUP-01007: at line 1 column 41
+
+
+## records delimited by newline load zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "when"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 35
+
+
+## records delimited by newline load when zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "exit": expecting one of: "equal, notequal"
+KUP-01007: at line 0 column 0
+
+
+## records delimited by newline load when (zorg)
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found ")": expecting one of: "equal, notequal"
+KUP-01007: at line 1 column 45
+
+
+## records delimited by newline load when (id zorg
+alter table zxt access parameters (records delimited by newline load when (id zorg)
+                                                                                  *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select * from zxt
+              *
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found ")": expecting one of: "equal, notequal"
+KUP-01007: at line 1 column 45
+
+
+## records delimited by newline load when (id = zorg)
+
+Table altered.
+
+
+no rows selected
+
+## records fixed zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "equal, number"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 15
+
+
+## records variable zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "equal, number"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 18
+
+
+## records characterset 1
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "number": expecting one of: "double-quoted-string, equal, identifier, single-quoted-string"
+KUP-01007: at line 1 column 22
+
+
+## fields zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "all, column, convert_error, csv, date_format, enclosed, ignore_chars_after_eor, (, ltrim, lrtrim, ldrtrim, missing, notrim, nullif, number_format, optionally, rtrim, remove_quotes, reject, terminated, truncate_columns"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 8
+
+
+## fields terminated by zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "double-quoted-string, eof, hexprefix, single-quoted-string, whitespace"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 22
+
+
+## fields enclosed zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "by"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 17
+
+
+## fields enclosed by zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "double-quoted-string, hexprefix, single-quoted-string"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 20
+
+
+## fields optionally zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "enclosed"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 19
+
+
+## fields missing zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "field"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 16
+
+
+## fields missing field zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "values"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 22
+
+
+## fields missing field values zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "are"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 29
+
+
+## fields missing field values are zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "null"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 33
+
+
+## fields reject zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "rows"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 15
+
+
+## fields reject rows with zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "all"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 25
+
+
+## fields terminated by ',' zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "all, column, convert_error, csv, date_format, enclosed, ignore_chars_after_eor, (, ltrim, lrtrim, ldrtrim, missing, notrim, nullif, number_format, optionally, rtrim, remove_quotes, reject, terminated, truncate_columns"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 26
+
+
+## fields terminated by ',' enclosed by '"' zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "and, all, column, convert_error, csv, date_format, enclosed, ignore_chars_after_eor, (, ltrim, lrtrim, ldrtrim, missing, notrim, nullif, number_format, optionally, rtrim, remove_quotes, reject, terminated, truncate_columns"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 42
+
+
+## fields (zorg
+alter table zxt access parameters (fields (zorg)
+                                               *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select * from zxt
+              *
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "and, all, column, convert_error, csv, date_format, enclosed, ignore_chars_after_eor, (, ltrim, lrtrim, ldrtrim, missing, notrim, nullif, number_format, optionally, rtrim, remove_quotes, reject, terminated, truncate_columns"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 42
+
+
+## fields (id zorg)
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "binary_double, binary_float, comma, char, convert_error, date, defaultif, decimal, double, float, integer, (, lls, lls_compat, no, nullif, oracle_date, oracle_number, position, raw, recnum, ), unsigned, varrawc, varchar, varraw, varcharc, zoned"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 12
+
+
+## fields (id, name
+alter table zxt access parameters (fields (id, name)
+                                                   *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select * from zxt
+              *
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "binary_double, binary_float, comma, char, convert_error, date, defaultif, decimal, double, float, integer, (, lls, lls_compat, no, nullif, oracle_date, oracle_number, position, raw, recnum, ), unsigned, varrawc, varchar, varraw, varcharc, zoned"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 12
+
+
+## fields (id char zorg)
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "comma, convert_error, date_format, defaultif, enclosed, (, ltrim, lrtrim, ldrtrim, lls, lls_compat, no, notrim, nullif, number_format, optionally, ), rtrim, terminated"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 17
+
+
+## fields (id char(zorg))
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "number"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 17
+
+
+## fields (id char(10) zorg)
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "comma, convert_error, date_format, defaultif, enclosed, ltrim, lrtrim, ldrtrim, lls, lls_compat, no, notrim, nullif, number_format, optionally, ), rtrim, terminated"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 21
+
+
+## fields (id position zorg)
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "("
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 21
+
+
+## fields (id position(zorg))
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "asterisk, number"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 21
+
+
+## fields (id position(1 zorg))
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "colon, minussign, )"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 23
+
+
+## fields (id char date_format zorg)
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "date, interval, time, timestamp"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 29
+
+
+## fields (id char date_format date zorg)
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-03018: invalid date mask "zorg" specified for column ID
+
+
+## fields (id char date_format date mask zorg)
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-03018: invalid date mask "zorg" specified for column ID
+
+
+## fields (id char terminated by ',' zorg)
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "comma, convert_error, date_format, defaultif, enclosed, ltrim, lrtrim, ldrtrim, lls, lls_compat, no, notrim, nullif, number_format, optionally, ), rtrim"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 35
+
+
+## fields (id) zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "column"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 13
+
+
+## fields (id integer zorg)
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "comma, convert_error, defaultif, enclosed, (, lls, lls_compat, no, nullif, optionally, ), terminated"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 20
+
+
+## fields (id char nullif zorg)
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found ")": expecting one of: "equal, notequal"
+KUP-01007: at line 1 column 28
+
+
+## fields csv zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "with, without"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 12
+
+
+## fields ltrim zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "all, column, convert_error, csv, date_format, enclosed, ignore_chars_after_eor, (, ltrim, lrtrim, ldrtrim, missing, notrim, nullif, number_format, optionally, rtrim, remove_quotes, reject, terminated, truncate_columns"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 14
+
+
+## fields date_format zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "date, interval, time, timestamp"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 20
+
+
+## records delimited by newline fields terminated by ',' (id) column transforms zorg
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "("
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 78
+
+
+## records delimited by newline nologfile logfile zorg
+
+Table altered.
+
+
+        ID NAME
+---------- ----------
+         1 alpha
+         2 beta
+
+## records delimited by newline fields (id) column
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "exit": expecting one of: "transforms"
+KUP-01007: at line 0 column 0
+
+
+## records delimited by 'x
+alter table zxt access parameters (records delimited by 'x)
+                                                        *
+ERROR at line 1:
+ORA-01756: quoted string not properly terminated
+
+
+select * from zxt
+              *
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "exit": expecting one of: "transforms"
+KUP-01007: at line 0 column 0
+
+
+## records delimited by newline fields terminated by ',' records delimited by newline
+
+Table altered.
+
+select * from zxt
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "records": expecting one of: "all, column, convert_error, csv, date_format, enclosed, ignore_chars_after_eor, (, ltrim, lrtrim, ldrtrim, missing, notrim, nullif, number_format, optionally, rtrim, remove_quotes, reject, terminated, truncate_columns"
+KUP-01007: at line 1 column 55
+
+
+
+Table dropped.
+
+
+Directory dropped.
+

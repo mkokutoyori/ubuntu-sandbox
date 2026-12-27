@@ -10,7 +10,7 @@ function text(value: unknown): string {
 function isCommandInfo(row: PSObject): boolean {
   const keys = Object.keys(row).map(key => key.toLowerCase());
   return COMMAND_INFO_COLUMNS.every(column => keys.includes(column))
-    && keys.every(key => COMMAND_INFO_COLUMNS.includes(key) || key === 'definition' || key === 'scriptblock');
+    && keys.every(key => COMMAND_INFO_COLUMNS.includes(key) || key === 'definition' || key === 'path' || key === 'scriptblock');
 }
 
 function displayName(row: PSObject): string {

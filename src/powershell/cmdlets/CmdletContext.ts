@@ -29,6 +29,7 @@ export interface IRuntimeRef {
   takeNativeResult(): NativeResult | null;
   /** Execute code and return the last PSValue (no stringification). Used by IEX. */
   executeForValue(code: string): PSValue;
+  newTypedArray(elementType: string, length: PSValue): PSValue[];
   invokeScriptText(code: string, env?: PSEnvironment): PSValue[];
   getVariable(name: string): PSValue;
   setVariable(name: string, value: PSValue): void;
@@ -44,6 +45,8 @@ export interface IRuntimeRef {
    * Run a script block's body directly in `scopeEnv` (no fresh child) with
    * `$_` bound. Used by ForEach-Object so -Begin/-Process/-End share state.
    */
+  collectBlockInScope(block: PSScriptBlock, scopeEnv: PSEnvironment, dollarUnderscore: PSValue): PSValue[];
+  returnedFromBlock(captured: PSValue[]): PSValue;
   invokeBlockInScope(
     block: PSScriptBlock,
     scopeEnv: PSEnvironment,
@@ -96,6 +99,7 @@ export interface IRuntimeRef {
   getCommandParameters(name: string): string[];
   psCast(val: PSValue, typeName: string): PSValue;
   scriptBlockFromText(code: string): PSValue;
+  displayBlocks(value: PSValue): string[];
 }
 
 export interface CmdletContext {
@@ -137,6 +141,7 @@ export interface CmdletContext {
 
   /** Write to the information stream (`Write-Information`). */
   emitInformation(data: PSValue, tags: readonly string[]): void;
+  emitHostMessage(text: string): void;
 
   /** Write an error message (non-terminating). */
   emitError(msg: string): void;

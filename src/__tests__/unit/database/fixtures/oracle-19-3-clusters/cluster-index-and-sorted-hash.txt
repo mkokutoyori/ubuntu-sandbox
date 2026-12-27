@@ -1,0 +1,202 @@
+
+Cluster created.
+
+create table system.zi (a number(5) primary key) organization index cluster system.zcl (a)
+                                                                    *
+ERROR at line 1:
+ORA-25192: invalid option for an index-organized table
+
+
+create table system.zi (a number(5) primary key) cluster system.zcl (a) organization index
+                                                                        *
+ERROR at line 1:
+ORA-64303: Incorrect organization clause
+
+
+
+Index created.
+
+create index system.zcli on cluster system.zcl
+                                           *
+ERROR at line 1:
+ORA-02033: a cluster index for this cluster already exists
+
+
+create index system.zcli on system.zcl (a)
+                                   *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+Index altered.
+
+alter index system.zcli rebuild online
+*
+ERROR at line 1:
+ORA-08108: may not build or rebuild this type of index online
+
+
+
+Index altered.
+
+
+Table created.
+
+
+1 row created.
+
+
+	 A	    B
+---------- ----------
+	 1	    1
+
+
+Index altered.
+
+
+INDEX_NAME||''||STATUS||''||TABLESPACE_NAME
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ZCLI VALID USERS
+
+
+Index altered.
+
+alter index system.zclj invisible
+*
+ERROR at line 1:
+ORA-14142: ALTER INDEX VISIBLE|INVISIBLE may not be used with certain types of index
+
+
+alter index system.zclj pctfree 7
+                        *
+ERROR at line 1:
+ORA-02243: invalid ALTER INDEX or ALTER MATERIALIZED VIEW option
+
+
+
+Index altered.
+
+
+Index altered.
+
+
+Index analyzed.
+
+
+Index created.
+
+
+	 A	    B
+---------- ----------
+	 1	    1
+
+
+1 row updated.
+
+
+1 row deleted.
+
+
+Rollback complete.
+
+
+1 row merged.
+
+
+Rollback complete.
+
+
+Index dropped.
+
+update system.zt set b = 2
+              *
+ERROR at line 1:
+ORA-02032: clustered tables cannot be used before the cluster index is built
+
+
+delete from system.zt
+                   *
+ERROR at line 1:
+ORA-02032: clustered tables cannot be used before the cluster index is built
+
+
+merge into system.zt t using dual on (t.a = 1) when matched then update set b = 9
+                  *
+ERROR at line 1:
+ORA-02032: clustered tables cannot be used before the cluster index is built
+
+
+select count(*) from system.zt
+                            *
+ERROR at line 1:
+ORA-02032: clustered tables cannot be used before the cluster index is built
+
+
+
+View created.
+
+select * from system.zv
+                     *
+ERROR at line 1:
+ORA-02032: clustered tables cannot be used before the cluster index is built
+
+
+
+Table created.
+
+
+Cluster truncated.
+
+
+Cluster truncated.
+
+
+Cluster truncated.
+
+
+Index created.
+
+
+Cluster dropped.
+
+create table system.zp (a varchar2)
+                                  *
+ERROR at line 1:
+ORA-00906: missing left parenthesis
+
+
+
+Cluster created.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+	 A	    B	       C
+---------- ---------- ----------
+	 1	    1	       2
+	 1	    2	       3
+	 1	    3	       1
+
+
+Cluster dropped.
+
+
+View dropped.
+
+
+Table dropped.
+

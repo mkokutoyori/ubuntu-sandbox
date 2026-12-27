@@ -1,24 +1,30 @@
+import { indexPartitionOf } from '../partitioning/IndexPartitions';
 import { indexOwnerOf } from '../../engine/storage/BaseStorage';
 import type { OracleStorage } from '../OracleStorage';
 import { allocateExtents, allocatePartitionExtents, indexSegmentBlocks, storedValueLength, tableHighWaterBlocks } from './BlockModel';
-import type { StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
+import { hashBlocksOf } from '../clusters/ClusterRules';
+import { parseSize } from '../views/_fileSize';
+import type { ClusterMeta, HeldExtent, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
 import { locatePartition, locateSubpartition } from '../partitioning/PartitionRouter';
 import type { QuotaRecord } from '../security/types';
+import { blocksOf, extentsHolding } from './HeldExtents';
 import { placeSegments } from './SegmentAllocation';
 
 export interface SegmentDescription {
   readonly owner: string;
   readonly name: string;
-  readonly type: 'TABLE' | 'INDEX' | 'TABLE PARTITION' | 'TABLE SUBPARTITION' | 'INDEX PARTITION';
+  readonly type: 'TABLE' | 'NESTED TABLE' | 'INDEX' | 'CLUSTER' | 'TABLE PARTITION' | 'TABLE SUBPARTITION' | 'INDEX PARTITION';
   readonly partition?: string;
   readonly tablespace: string;
   readonly usedBlocks: number;
   readonly extentBlocks: readonly number[];
+  readonly extentFiles?: readonly (string | undefined)[];
 }
 
 const SAMPLE_ROWS = 500;
 const DEFAULT_KEY_LENGTH = 5;
 const DEFAULT_ROW_LENGTH = 100;
+const BITMAP_BLOCKS = 2;
 
 function averageStoredLength(rows: readonly (readonly unknown[])[], indices: readonly number[], dateColumns: readonly boolean[]): number {
   const sample = rows.slice(0, SAMPLE_ROWS);
@@ -28,10 +34,22 @@ function averageStoredLength(rows: readonly (readonly unknown[])[], indices: rea
   return Math.round(total / sample.length);
 }
 
-function uniformBlocksOf(storage: OracleStorage, tablespace: string): number | undefined {
+function extentsOf(used: number, natural: readonly number[], held: readonly HeldExtent[] | undefined, uniformBlocks?: number): Pick<SegmentDescription, 'extentBlocks' | 'extentFiles'> {
+  if (held === undefined) return { extentBlocks: natural };
+  const extents = extentsHolding(used, natural, held, uniformBlocks);
+  return { extentBlocks: extents.map(({ blocks }) => blocks), extentFiles: extents.map(({ file }) => file) };
+}
+
+export function currentExtents({ extentBlocks, extentFiles }: SegmentDescription): HeldExtent[] {
+  return extentBlocks.map((blocks, index) => (extentFiles?.[index] === undefined ? { blocks } : { blocks, file: extentFiles[index] }));
+}
+
+export function uniformBlocksOf(storage: OracleStorage, tablespace: string): number | undefined {
   const meta = storage.getTablespace(tablespace);
   return meta === undefined || meta.allocationType !== 'UNIFORM' || meta.type === 'TEMPORARY' ? undefined : Math.max(1, Math.round(meta.initialExtent / meta.blockSize));
 }
+
+const hasSegment = (meta: TableMeta): boolean => meta.segmentCreated === true || meta.rowCount > 0 || meta.partitioning?.partitions.some(partition => partition.segmentCreated === true) === true;
 
 export function averageRowLengthOf(meta: { readonly rowLengthSamples?: number; readonly rowLengthTotal?: number }): number {
   return meta.rowLengthSamples ? Math.round((meta.rowLengthTotal ?? 0) / meta.rowLengthSamples) : DEFAULT_ROW_LENGTH;
@@ -46,20 +64,24 @@ export function estimateTablespaceUsedBytes(storage: OracleStorage, tablespace: 
   const target = tablespace.toUpperCase();
   let blocks = 0;
   for (const meta of storage.getAllTables()) {
-    if (meta.segmentCreated !== true && meta.rowCount === 0) continue;
+    if (!hasSegment(meta)) continue;
     const home = storage.tablespaceOf(meta);
     const peak = Math.max(meta.peakRowCount ?? 0, meta.rowCount);
     const rowLength = averageRowLengthOf(meta);
     if (home === target && meta.partitioning) {
       const populated = meta.partitioning.partitions.filter(p => p.segmentCreated === true).length;
       blocks += populated * allocatePartitionExtents(tableHighWaterBlocks(peak, rowLength)).reduce((sum, b) => sum + b, 0);
-    } else if (home === target) {
-      blocks += allocateExtents(tableHighWaterBlocks(peak, rowLength), uniformBlocksOf(storage, target)).reduce((sum, b) => sum + b, 0);
+      for (const partition of meta.partitioning.partitions) if (partition.heldExtents !== undefined) blocks += Math.max(0, blocksOf(partition.heldExtents) - allocatePartitionExtents(0)[0]);
+    } else if (home === target && meta.cluster === undefined) {
+      blocks += Math.max(blocksOf(meta.heldExtents ?? []), allocateExtents(tableHighWaterBlocks(peak, rowLength), uniformBlocksOf(storage, target)).reduce((sum, b) => sum + b, 0));
     }
     for (const index of storage.getIndexes(meta.schema, meta.name)) {
       if ((index.tablespace?.toUpperCase() ?? home) !== target) continue;
-      blocks += allocateExtents(indexSegmentBlocks(peak, DEFAULT_KEY_LENGTH), uniformBlocksOf(storage, target)).reduce((sum, b) => sum + b, 0);
+      blocks += Math.max(blocksOf(index.heldExtents ?? []), allocateExtents(indexSegmentBlocks(peak, DEFAULT_KEY_LENGTH), uniformBlocksOf(storage, target)).reduce((sum, b) => sum + b, 0));
     }
+  }
+  for (const cluster of storage.getAllClusters()) {
+    for (const segment of clusterSegments(storage, cluster)) if (segment.tablespace === target) blocks += segment.extentBlocks.reduce((sum, b) => sum + b, 0);
   }
   return blocks * 8192;
 }
@@ -74,12 +96,39 @@ export function segmentBytes(segment: SegmentDescription): number {
 }
 
 export function describeSegments(storage: OracleStorage): SegmentDescription[] {
-  return storage.getAllTables().flatMap(meta => tableSegments(storage, meta));
+  return [...storage.getAllTables().flatMap(meta => tableSegments(storage, meta)), ...storage.getAllClusters().flatMap(cluster => clusterSegments(storage, cluster))];
+}
+
+export function clusterSegments(storage: OracleStorage, cluster: ClusterMeta): SegmentDescription[] {
+  const tables = storage.tablesOfCluster(cluster.schema, cluster.name);
+  const peaks = tables.map(table => Math.max(table.peakRowCount ?? 0, table.rowCount));
+  const peak = peaks.reduce((total, rows) => total + rows, 0);
+  const rowLength = peak === 0 ? DEFAULT_ROW_LENGTH : Math.max(1, Math.round(tables.reduce((total, table, position) => total + averageRowLengthOf(table) * peaks[position], 0) / peak));
+  const rowBlocks = tableHighWaterBlocks(peak, rowLength);
+  const hashBlocks = hashBlocksOf(cluster);
+  const overhead = storage.getTablespace(cluster.tablespace)?.segmentSpaceManagement === 'AUTO' ? BITMAP_BLOCKS + 1 : 1;
+  const used = Math.max(rowBlocks, hashBlocks === 0 ? 0 : hashBlocks + overhead);
+  const initial = Math.ceil(parseSize(cluster.physical?.initial) / 8192);
+  const uniform = uniformBlocksOf(storage, cluster.tablespace);
+  const segments: SegmentDescription[] = [{
+    owner: cluster.schema, name: cluster.name, type: 'CLUSTER', tablespace: cluster.tablespace, usedBlocks: used,
+    ...extentsOf(used, allocateExtents(Math.max(used, initial), uniform), cluster.heldExtents, uniform),
+  }];
+  const built = storage.clusterIndexOf(cluster.schema, cluster.name);
+  if (built !== undefined) {
+    const home = built.index.tablespace ?? cluster.tablespace;
+    const keys = indexSegmentBlocks(tables.reduce((total, table) => total + table.rowCount, 0), DEFAULT_KEY_LENGTH);
+    segments.push({
+      owner: built.owner, name: built.index.name, type: 'INDEX', tablespace: home, usedBlocks: keys,
+      ...extentsOf(keys, allocateExtents(keys, uniformBlocksOf(storage, home)), built.index.heldExtents, uniformBlocksOf(storage, home)),
+    });
+  }
+  return segments;
 }
 
 export function tableSegments(storage: OracleStorage, meta: TableMeta, peak = Math.max(meta.peakRowCount ?? 0, meta.rowCount)): SegmentDescription[] {
   const segments: SegmentDescription[] = [];
-  if (meta.temporary === true || (meta.segmentCreated !== true && meta.rowCount === 0)) return segments;
+  if (meta.temporary === true || !hasSegment(meta)) return segments;
   const rows = storage.getRows(meta.schema, meta.name);
   const dateColumns = meta.columns.map(c => c.dataType.baseType === 'DATE');
   const rowLength = meta.rowLengthSamples ? Math.round((meta.rowLengthTotal ?? 0) / meta.rowLengthSamples) : averageStoredLength(rows, meta.columns.map((_, i) => i), dateColumns);
@@ -106,7 +155,7 @@ export function tableSegments(storage: OracleStorage, meta: TableMeta, peak = Ma
         const used = tableHighWaterBlocks(count, rowLength);
         segments.push({
           owner: meta.schema, name: meta.name, partition: subpartition.name, type: 'TABLE SUBPARTITION',
-          tablespace: subpartition.tablespace ?? partition.tablespace ?? tablespace, usedBlocks: used, extentBlocks: allocatePartitionExtents(used),
+          tablespace: subpartition.tablespace ?? partition.tablespace ?? tablespace, usedBlocks: used, ...extentsOf(used, allocatePartitionExtents(used), subpartition.heldExtents),
         });
       });
     });
@@ -117,12 +166,12 @@ export function tableSegments(storage: OracleStorage, meta: TableMeta, peak = Ma
       const used = tableHighWaterBlocks(count, rowLength);
       segments.push({
         owner: meta.schema, name: meta.name, partition: partition.name, type: 'TABLE PARTITION',
-        tablespace: partition.tablespace ?? tablespace, usedBlocks: used, extentBlocks: allocatePartitionExtents(used),
+        tablespace: partition.tablespace ?? tablespace, usedBlocks: used, ...extentsOf(used, allocatePartitionExtents(used), partition.heldExtents),
       });
     });
-  } else {
+  } else if (meta.cluster === undefined) {
     const tableBlocks = tableHighWaterBlocks(peak, rowLength);
-    segments.push({ owner: meta.schema, name: meta.name, type: 'TABLE', tablespace, usedBlocks: tableBlocks, extentBlocks: allocateExtents(tableBlocks, uniformBlocksOf(storage, tablespace)) });
+    segments.push({ owner: meta.schema, name: meta.name, type: meta.nestedIn === undefined ? 'TABLE' : 'NESTED TABLE', tablespace, usedBlocks: tableBlocks, ...extentsOf(tableBlocks, allocateExtents(tableBlocks, uniformBlocksOf(storage, tablespace)), meta.heldExtents, uniformBlocksOf(storage, tablespace)) });
   }
   for (const index of storage.getIndexes(meta.schema, meta.name)) {
     const owner = indexOwnerOf(index, meta.schema);
@@ -132,16 +181,17 @@ export function tableSegments(storage: OracleStorage, meta: TableMeta, peak = Ma
         const count = perPartition.get(position) ?? 0;
         if (count === 0 && partition.segmentCreated !== true) return;
         const used = indexSegmentBlocks(count, keyLength);
+        const place = indexPartitionOf(index, partition);
         segments.push({
-          owner, name: index.name, partition: partition.name, type: 'INDEX PARTITION',
-          tablespace: partition.tablespace ?? tablespace, usedBlocks: used, extentBlocks: allocateExtents(used),
+          owner, name: index.name, partition: place.name, type: 'INDEX PARTITION',
+          tablespace: place.tablespace ?? tablespace, usedBlocks: used, ...extentsOf(used, allocateExtents(used), index.partitionStates?.[partition.name]?.heldExtents),
         });
       });
       continue;
     }
     const used = indexSegmentBlocks(peak, keyLength);
     const home = index.tablespace?.toUpperCase() ?? tablespace;
-    segments.push({ owner, name: index.name, type: 'INDEX', tablespace: home, usedBlocks: used, extentBlocks: allocateExtents(used, uniformBlocksOf(storage, home)) });
+    segments.push({ owner, name: index.name, type: 'INDEX', tablespace: home, usedBlocks: used, ...extentsOf(used, allocateExtents(used, uniformBlocksOf(storage, home)), index.heldExtents, uniformBlocksOf(storage, home)) });
   }
   return segments;
 }

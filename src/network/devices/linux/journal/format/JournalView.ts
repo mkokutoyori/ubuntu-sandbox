@@ -5,9 +5,9 @@ import { xzDecompress } from '@/network/compression/xz/XzDecoder';
 import { zstdDecompress } from '@/network/compression/zstd/ZstdDecoder';
 import { jenkinsHash64 } from './JenkinsHash';
 import {
-  COMPATIBLE_SEALED, COMPATIBLE_SEALED_CONTINUOUS, COMPATIBLE_TAIL_ENTRY_BOOT_ID, DATA, ENTRY, ENTRY_ARRAY, HEADER, HEADER_SIZE, INCOMPATIBLE_COMPACT,
+  COMPATIBLE_SEALED, COMPATIBLE_SEALED_CONTINUOUS, COMPATIBLE_TAIL_ENTRY_BOOT_ID, DATA, ENTRY, ENTRY_ARRAY, HEADER, INCOMPATIBLE_COMPACT,
   INCOMPATIBLE_COMPRESSED_LZ4, INCOMPATIBLE_COMPRESSED_XZ, INCOMPATIBLE_COMPRESSED_ZSTD, INCOMPATIBLE_KEYED_HASH, OBJECT_DATA, OBJECT_DATA_HASH_TABLE, OBJECT_ENTRY,
-  OBJECT_ENTRY_ARRAY, OBJECT_FIELD, OBJECT_FIELD_HASH_TABLE, OBJECT_TAG, OBJECT_UNUSED, SIGNATURE,
+  OBJECT_ENTRY_ARRAY, OBJECT_FIELD, OBJECT_FIELD_HASH_TABLE, OBJECT_TAG, OBJECT_UNUSED, SIGNATURE, formatOf, type JournalFormat,
 } from './JournalLayout';
 
 export const U64_MAX = (1n << 64n) - 1n;
@@ -101,17 +101,13 @@ export class JournalView {
     return this.header(HEADER.headerSize) >= BigInt(field + width);
   }
 
-  get entryItemSize(): number {
-    return this.compact ? 4 : 16;
-  }
+  get format(): JournalFormat { return formatOf(this.incompatibleFlags); }
 
-  get entryArrayItemSize(): number {
-    return this.compact ? 4 : 8;
-  }
+  get entryItemSize(): number { return this.format.entryItemSize; }
 
-  get dataPayloadOffset(): number {
-    return this.compact ? DATA.payload : 64;
-  }
+  get entryArrayItemSize(): number { return this.format.entryArrayItemSize; }
+
+  get dataPayloadOffset(): number { return this.format.dataPayload; }
 
   objectType(offset: number): number {
     return this.u8(offset);
@@ -136,6 +132,8 @@ export class JournalView {
     const at = entry + ENTRY.items + index * this.entryItemSize;
     return this.compact ? BigInt(this.u32(at)) : this.u64(at);
   }
+
+  entryItemHash(entry: number, index: number): bigint { return this.u64(entry + ENTRY.items + index * this.entryItemSize + 8); }
 
   entryArrayItemCount(offset: number): bigint {
     if (this.objectType(offset) !== OBJECT_ENTRY_ARRAY) return 0n;
@@ -359,5 +357,3 @@ export function openJournal(bytes: Uint8Array): OpenResult {
   if (journal.headerContains(HEADER.tailEntryArrayNEntries, 4) && BigInt(journal.u32(HEADER.tailEntryArrayNEntries)) > journal.header(HEADER.nEntries)) return fail('ENODATA');
   return { ok: true, journal };
 }
-
-export { HEADER_SIZE };

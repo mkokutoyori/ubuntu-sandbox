@@ -495,9 +495,8 @@ describe('Group 4 — Loading phase: LSR/LSU/LSAck exchange', () => {
     e1.processHello('eth0', '10.0.0.2', makeHello('1.1.1.1', { neighbors: ['2.2.2.2'] }));
 
     expect(lsuPackets.length).toBeGreaterThan(0);
-    const lsu = lsuPackets[0];
-    expect(lsu.lsas.length).toBeGreaterThan(0);
-    expect(lsu.lsas[0].advertisingRouter).toBe('2.2.2.2');
+    const answered = lsuPackets.flatMap((lsu) => lsu.lsas);
+    expect(answered.some((lsa) => lsa.lsType === 1 && lsa.advertisingRouter === '2.2.2.2')).toBe(true);
   });
 
   it('4.4 — LSAck is sent after receiving LSU', () => {

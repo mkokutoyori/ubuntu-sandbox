@@ -3,6 +3,7 @@ import { PART_ONE_STEPS } from './partOne';
 import { PART_TWO_STEPS } from './partTwo';
 import { PART_THREE_STEPS } from './partThree';
 import { PART_FOUR_STEPS, TELEWORK_STEPS } from './partFour';
+import { SSL_VPN_STEPS } from './partSslVpn';
 import { OSPF_STEPS } from './partFive';
 import { SDWAN_STEPS } from './partSdwan';
 import { HA_STEPS } from './partHa';
@@ -56,6 +57,7 @@ export const BOOK_PARTS: readonly BookPart[] = [
   { name: 'partie-8c', steps: HARDENING_STEPS, snapshot: '10-durcissement.json' },
   { name: 'partie-8d', steps: AUDIT_STEPS, snapshot: '11-audit.json' },
   { name: 'partie-8e', steps: AUDIT_FILE_STEPS, snapshot: '26-dossier-audit.json' },
+  { name: 'partie-4b', resume: '04-vpn-ipsec.json', steps: SSL_VPN_STEPS, snapshot: '27-ssl-vpn.json' },
 ];
 
 export const BOOK_STEPS: readonly TutorialStep[] = BOOK_PARTS.flatMap((part) => part.steps);

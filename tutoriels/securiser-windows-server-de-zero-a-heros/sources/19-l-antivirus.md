@@ -1,6 +1,6 @@
 ## L'antivirus
 
-Paul reçoit un mail : « Facture en retard, voir pièce jointe ». Il clique. Le pare-feu n'y peut rien, puisque c'est Paul qui est allé chercher le fichier. Les mots de passe non plus : Paul est bien Paul. Il reste une dernière barrière, celle qui regarde **ce qu'il y a dans** le fichier : l'antivirus.
+Sophie reçoit un mail : « Facture en retard, voir pièce jointe ». Elle clique. Le pare-feu n'y peut rien, puisque c'est Sophie qui est allée chercher le fichier. Les mots de passe non plus : Sophie est bien Sophie. Il reste une dernière barrière, celle qui regarde **ce qu'il y a dans** le fichier : l'antivirus.
 
 Bonne nouvelle, il est déjà installé. Depuis Windows Server 2016, **Microsoft Defender Antivirus** est livré avec le système. Encore faut-il savoir s'il travaille.
 
@@ -163,7 +163,7 @@ La tâche, à présent :
 
 {{step:ch19-script}}
 
-Le `@'…'@` permet d'écrire un texte de plusieurs lignes, sans que PowerShell y remplace quoi que ce soit. `SignatureUpdateInterval` à 4 demande à Defender de se servir toutes les quatre heures.
+Le `@'…'@` permet d'écrire un texte de plusieurs lignes, sans que PowerShell y remplace quoi que ce soit. Les `>>` ne se tapent pas : c'est l'invite qui dit « continuez, je n'ai pas encore tout ». `SignatureUpdateInterval` à 4 demande à Defender de se servir toutes les quatre heures.
 
 Ajoutons une analyse complète le dimanche à 1 heure du matin, deux heures avant les mises à jour de Windows :
 
@@ -179,13 +179,31 @@ Puis nous laissons passer une semaine.
 
 {{step:ch19-semaine}}
 
-Les signatures ont été rafraîchies sans nous, et l'analyse complète a eu lieu le dimanche 3 janvier à 1 heure. `LastFullScanSource` à 2 veut dire « lancée par l'horaire », et non par quelqu'un.
+Les signatures ont été rafraîchies sans nous, et l'analyse complète a eu lieu le dimanche 3 janvier à 1 heure. `LastFullScanSource` à 2 veut dire « lancée par l'horaire », et non par quelqu'un. Quant aux huit définitions du guichet, ce sont celle que nous avons approuvée à la main et les sept que notre tâche a rapportées depuis, une par matin.
 
 ### Ce qu'un antivirus ne fera pas
 
 Souvenez-vous du chapitre 17 : la porte dérobée n'utilisait que des outils de Windows. Defender n'avait rien à dire, car il n'y avait aucun fichier à reconnaître. Un antivirus arrête ce qui ressemble à ce qu'il a déjà vu. C'est beaucoup, et ce n'est pas tout.
 
-Il reste une barrière parmi d'autres. Celles des chapitres précédents gardent leur rôle : si Paul n'est pas administrateur, un programme malveillant qui passe entre les mailles n'aura que les droits de Paul.
+Il reste une barrière parmi d'autres. Celles des chapitres précédents gardent leur rôle : comme Sophie n'est pas administratrice, un programme malveillant qui passe entre les mailles n'aura que les droits de Sophie.
+
+### À vous de jouer
+
+**L'exclusion étroite.** L'éditeur du logiciel de comptabilité rappelle. Son `calcul.exe` est, dit-il, « injustement soupçonné ». Cette fois, vous n'excluez pas le dossier, mais **ce fichier-là**. Un virus déposé juste à côté, dans le même dossier, passera-t-il ? Faites votre pronostic, demandez son avis à `MpCmdRun`, puis essayez avec notre faux virus. N'oubliez pas de retirer l'exclusion.
+
+### Correction
+
+**L'exclusion étroite.** Demandons d'abord à Defender ce qu'il a compris :
+
+{{step:ch19-exo-exclusion}}
+
+L'exclusion vaut pour `calcul.exe` et pour lui seul. Déposons maintenant EICAR à côté :
+
+{{step:ch19-exo-essai}}
+
+`facture.com` n'a pas survécu une seconde, et `clients.csv` va bien. Comparez avec l'exclusion de dossier de tout à l'heure : la même demande de l'éditeur, le même dossier, et une différence énorme.
+
+Est-ce parfait ? Non. Un pirate qui connaît l'exclusion nommera son programme `calcul.exe`. C'est pourquoi on l'a retirée, et pourquoi la bonne réponse à un éditeur reste : « envoyez le fichier à Microsoft pour analyse ». L'exclusion étroite est un pansement ; l'exclusion large est une porte.
 
 ::: summary
 - `Get-MpComputerStatus` dit si Defender travaille, et surtout **de quand datent ses signatures**.

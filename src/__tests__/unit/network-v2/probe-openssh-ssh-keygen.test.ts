@@ -71,7 +71,7 @@ describe('ssh-keygen : la generation imprime les cinq lignes d OpenSSH', () => {
 
   it('Windows : les memes cinq lignes', async () => {
     const pc = windows();
-    const out = await pc.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\essai');
+    const out = await pc.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\Users\\User\\essai');
     expect(out).toContain('Generating public/private ed25519 key pair.');
     expect(out).toContain('Your identification has been saved in');
     expect(out).toContain('Your public key has been saved in');

@@ -47,6 +47,7 @@ export interface TcpStateChangedPayload extends TcpDeviceRef {
   remotePort: number;
   oldState: TcpState;
   newState: TcpState;
+  viaIpv6?: boolean;
 }
 
 export interface TcpConnectionOpenedPayload extends TcpDeviceRef {

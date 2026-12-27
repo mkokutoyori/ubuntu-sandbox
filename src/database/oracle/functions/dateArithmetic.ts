@@ -1,18 +1,13 @@
 import { OracleError } from '../../engine/types/DatabaseError';
-import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
+import { ORACLE_ERRORS } from '../OracleConfig';
 import { oracleFailure } from '../OracleFailure';
 import { utcMsForLocal } from '@/network/core/time/TimeZoneRegistry';
 import {
-  formatOracleOffset, oracleOffsetMinutes, parseOracleTimeZone, type OracleTimeZoneSpec,
+  formatOracleOffset, oracleOffsetMinutes, parseOracleTimeZone, timeZoneRefusal, type OracleTimeZoneSpec,
 } from '../time/OracleTimeZone';
+import { dayNumberNamed } from './dateFormatModel';
 
 const MS_PER_DAY = 86_400_000;
-
-const DAY_NUMBERS: Readonly<Record<string, number>> = {
-  SUNDAY: 0, SUN: 0, MONDAY: 1, MON: 1, TUESDAY: 2, TUE: 2,
-  WEDNESDAY: 3, WED: 3, THURSDAY: 4, THU: 4, FRIDAY: 5, FRI: 5,
-  SATURDAY: 6, SAT: 6,
-};
 
 const NEW_TIME_OFFSETS_MINUTES: Readonly<Record<string, number>> = {
   AST: -240, ADT: -180, BST: -660, BDT: -600, CST: -360, CDT: -300,
@@ -42,7 +37,7 @@ const DATE_UNITS: ReadonlySet<string> = new Set([
 ]);
 
 function requireDateUnit(unitArg: string): string {
-  const unit = unitArg.toUpperCase();
+  const unit = unitArg.toUpperCase().replace(/^FM/, '');
   if (!DATE_UNITS.has(unit)) throw oracleFailure(ORACLE_ERRORS.ORA_01821);
   return unit;
 }
@@ -128,9 +123,9 @@ export function monthsBetween(a: Date, b: Date): number {
   return months + (days + (secondsOfDay(a) - secondsOfDay(b)) / 86_400) / 31;
 }
 
-export function nextDay(d: Date, dayName: string): Date | null {
-  const target = DAY_NUMBERS[dayName.toUpperCase().trim()];
-  if (target === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_01846);
+export function nextDay(d: Date, day: string | number, language?: string): Date | null {
+  const target = typeof day === 'number' ? Math.trunc(day) - 1 : dayNumberNamed(day, language);
+  if (target < 0 || target > 6) throw oracleFailure(ORACLE_ERRORS.ORA_01846);
   const delta = ((target - d.getUTCDay() + 7) % 7) || 7;
   return new Date(d.getTime() + delta * MS_PER_DAY);
 }
@@ -170,7 +165,7 @@ function offsetAtWall(spec: OracleTimeZoneSpec, wallMs: number): number {
 
 export function attachTimeZone(wallText: string, zoneText: string): string {
   const spec = parseOracleTimeZone(zoneText);
-  if (spec === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01882), ORACLE_ERRORS.ORA_01882);
+  if (spec === null) throw oracleFailure(timeZoneRefusal(zoneText));
   const match = TIMESTAMP_TEXT.exec(wallText.trim().replace('T', ' '));
   if (match === null) throw new OracleError(1830, 'date format picture ends before converting entire input string');
   const wallMs = Date.parse(`${match[1].replace(' ', 'T')}Z`);

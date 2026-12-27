@@ -209,7 +209,7 @@ describe('options DNS et liste de recherche', () => {
     const { c1, shell } = await withScope();
     await run(shell, 'Set-DhcpServerv6OptionValue -Prefix 2001:db8:1:: -DnsServer 2001:db8:53::1 -DomainSearchList corp.local');
     await c1.executeCommand('sudo dhclient -6 eth0');
-    expect(await c1.executeCommand('cat /etc/resolv.conf')).toContain('2001:db8:53::1');
+    expect(await c1.executeCommand('cat /run/systemd/resolve/resolv.conf')).toContain('2001:db8:53::1');
     expect(await run(shell, 'Get-DhcpServerv6OptionValue -Prefix 2001:db8:1::')).toContain('2001:db8:53::1');
   });
 
@@ -217,7 +217,7 @@ describe('options DNS et liste de recherche', () => {
     const { c1, shell } = await withScope();
     await run(shell, 'Set-DhcpServerv6OptionValue -DnsServer 2001:db8:53::2');
     await c1.executeCommand('sudo dhclient -6 eth0');
-    expect(await c1.executeCommand('cat /etc/resolv.conf')).toContain('2001:db8:53::2');
+    expect(await c1.executeCommand('cat /run/systemd/resolve/resolv.conf')).toContain('2001:db8:53::2');
   });
 
   it('adresse DNS invalide refusee, option non geree refusee', async () => {

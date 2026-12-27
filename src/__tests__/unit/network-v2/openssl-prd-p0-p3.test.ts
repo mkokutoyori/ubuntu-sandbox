@@ -18,6 +18,7 @@ import { GenericSwitch } from '@/network/devices/GenericSwitch';
 import { Cable } from '@/network/hardware/Cable';
 import { IPAddress, SubnetMask } from '@/network/core/types';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
+import { CA_COMMAND } from './_caConfiguration';
 
 beforeEach(() => {
   EquipmentRegistry.getInstance().clear();
@@ -153,7 +154,7 @@ describe('§P2 — base64 et mots de passe', () => {
     expect(code).toBe('Qm9uam91cg==');
 
     const decode = (await srv.executeCommand(
-      `sh -c 'printf "Qm9uam91cg==" | openssl base64 -d'`)).trim();
+      `sh -c 'printf "Qm9uam91cg==\\n" | openssl base64 -d'`)).trim();
     expect(decode).toBe('Bonjour');
   });
 
@@ -377,7 +378,7 @@ describe('§P5 — la PKI de labo : ca, révocation, CRL', () => {
     const srv = await autorite('CA1');
 
     await srv.executeCommand(
-      'openssl ca -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key '
+      `${CA_COMMAND} -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key `
       + '-in /tmp/w.csr -out /tmp/w.crt -days 90');
 
     const sujet = await srv.executeCommand('openssl x509 -in /tmp/w.crt -noout -subject -issuer');
@@ -394,7 +395,7 @@ describe('§P5 — la PKI de labo : ca, révocation, CRL', () => {
   it('le certificat signé par la CA se vérifie contre elle', async () => {
     const srv = await autorite('CA2');
     await srv.executeCommand(
-      'openssl ca -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key '
+      `${CA_COMMAND} -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key `
       + '-in /tmp/w.csr -out /tmp/w.crt -days 90');
 
     const out = await srv.executeCommand('openssl verify -CAfile /etc/ssl/CA/ca.crt /tmp/w.crt');
@@ -404,18 +405,18 @@ describe('§P5 — la PKI de labo : ca, révocation, CRL', () => {
   it('`-revoke` change l\'état dans l\'index, et `-gencrl` le publie', async () => {
     const srv = await autorite('CA3');
     await srv.executeCommand(
-      'openssl ca -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key '
+      `${CA_COMMAND} -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key `
       + '-in /tmp/w.csr -out /tmp/w.crt -days 90');
     const serie = (await srv.executeCommand('openssl x509 -in /tmp/w.crt -noout -serial'))
       .trim().replace('serial=', '');
 
     await srv.executeCommand(
-      'openssl ca -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key -revoke /tmp/w.crt');
+      `${CA_COMMAND} -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key -revoke /tmp/w.crt`);
 
     expect(await srv.executeCommand('cat /etc/ssl/CA/index.txt')).toMatch(/^R\t/);
 
     await srv.executeCommand(
-      'openssl ca -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key '
+      `${CA_COMMAND} -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key `
       + '-gencrl -out /tmp/lab.crl');
 
     // La CRL et l'index ne peuvent pas se contredire : `-gencrl` LIT
@@ -428,36 +429,37 @@ describe('§P5 — la PKI de labo : ca, révocation, CRL', () => {
   it('une CRL sans révocation le dit, au lieu d\'une liste vide muette', async () => {
     const srv = await autorite('CA4');
     await srv.executeCommand(
-      'openssl ca -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key '
+      `${CA_COMMAND} -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key `
       + '-in /tmp/w.csr -out /tmp/w.crt -days 90');
 
     await srv.executeCommand(
-      'openssl ca -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key '
+      `${CA_COMMAND} -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key `
       + '-gencrl -out /tmp/vide.crl');
 
     expect(await srv.executeCommand('openssl crl -in /tmp/vide.crl -noout -text'))
       .toContain('No Revoked Certificates.');
   });
 
-  it('révoquer un certificat étranger à l\'index est refusé', async () => {
+  it('révoquer un certificat étranger à l\'index l\'y ajoute puis le révoque (do_revoke, apps/ca.c)', async () => {
     const srv = await autorite('CA5');
     await srv.executeCommand(
       'openssl req -x509 -newkey rsa:2048 -keyout /tmp/e.key -out /tmp/etranger.crt '
       + '-days 30 -nodes -subj "/CN=etranger"');
 
     const out = await srv.executeCommand(
-      'openssl ca -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key -revoke /tmp/etranger.crt');
+      `${CA_COMMAND} -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key -revoke /tmp/etranger.crt`);
 
-    expect(out).toContain('is not in the index');
+    expect(out).toMatch(/Adding Entry with serial number [0-9A-F]+ to DB for \/CN=etranger\nRevoking Certificate [0-9A-F]+\.\nDatabase updated/);
+    expect(await srv.executeCommand('cat /etc/ssl/CA/index.txt')).toMatch(/^R\t.*\/CN=etranger$/m);
   });
 
   it('la CRL nomme son émetteur', async () => {
     const srv = await autorite('CA6');
     await srv.executeCommand(
-      'openssl ca -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key '
+      `${CA_COMMAND} -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key `
       + '-in /tmp/w.csr -out /tmp/w.crt -days 90');
     await srv.executeCommand(
-      'openssl ca -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key '
+      `${CA_COMMAND} -batch -cert /etc/ssl/CA/ca.crt -keyfile /etc/ssl/CA/ca.key `
       + '-gencrl -out /tmp/i.crl');
 
     expect((await srv.executeCommand('openssl crl -in /tmp/i.crl -noout -issuer')).trim())
@@ -639,18 +641,18 @@ describe('§P7 — s_client ouvre une vraie connexion', () => {
 
     const out = await client.executeCommand('openssl s_client -connect nulle-part.lab:443');
 
-    expect(out).toContain('Name or service not known\nconnect:errno=0');
+    expect(out).toContain('Temporary failure in name resolution\nconnect:errno=0');
   });
 
   it('un -connect malformé est refusé', async () => {
     const { client } = reseau();
     expect(await client.executeCommand('openssl s_client -connect nimportequoi'))
-      .toContain('Name or service not known\nconnect:errno=0');
+      .toContain('Temporary failure in name resolution\nconnect:errno=0');
   });
 
   it('`s_server` sans certificat échoue comme openssl, par le fichier par défaut absent', async () => {
     const { client } = reseau();
     const out = await client.executeCommand('openssl s_server -accept 4433');
-    expect(out).toContain('Can\'t open "server.pem" for reading');
+    expect(out).toContain('Could not open file or uri for loading server certificate private key from server.pem');
   });
 });

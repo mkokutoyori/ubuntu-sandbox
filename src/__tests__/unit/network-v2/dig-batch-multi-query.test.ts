@@ -81,8 +81,8 @@ describe('dig multi-query (PRD-Nslookup-Dig-Rndc-Runas.md P5)', () => {
     expect(out).toContain('10.0.1.80');
     expect(out).toContain('mail.example.com.');
     expect(out).toContain('10 mail.example.com.');
-    // Two separate dig-style header blocks, one per query.
-    expect(out.match(/<<>> DiG \S+ <<>>/g)?.length).toBe(2);
+    expect(out.match(/<<>> DiG \S+ <<>>/g)?.length).toBe(1);
+    expect(out.match(/;; Got answer:/g)?.length).toBe(2);
   });
 
   it('+short concatenates each query answer on its own line, not blank-line separated', async () => {
@@ -123,6 +123,6 @@ describe('dig -f <file> batch mode (PRD-Nslookup-Dig-Rndc-Runas.md P5)', () => {
 
     const out = await pc.executeCommand(`dig @${NS1_IP} -f /tmp/does-not-exist.txt`);
 
-    expect(out).toContain("couldn't open /tmp/does-not-exist.txt");
+    expect(out).toContain("/tmp/does-not-exist.txt: No such file or directory");
   });
 });

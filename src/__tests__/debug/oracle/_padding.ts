@@ -23,7 +23,7 @@ export function monitoringSweep(label: string): OracleDebugLine[] {
     sel('v$sysstat'), sel('v$sysmetric'), sel('v$sysmetric_history'),
     sel('v$system_event'), sel('v$system_wait_class'), sel('v$active_session_history'),
     sel('v$session_event'), sel('v$session_wait'), sel('v$session_wait_class'),
-    sel('v$session_metric'), sel('v$session_longops'), sel('v$session_blockers'),
+    sel('v$session_longops'), sel('v$session_blockers'),
     sel('v$lock'), sel('v$locked_object'), sel('v$transaction'),
     sel('v$tablespace'), sel('v$datafile'), sel('v$tempfile'), sel('v$logfile'),
     sel('v$log'), sel('v$log_history'), sel('v$filestat'), sel('v$tempstat'),

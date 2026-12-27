@@ -17,33 +17,62 @@ export class VtyLineConfigStore {
   private readonly byKey = new Map<string, VtyLineConfig>();
 
   upsert(patch: VtyLineConfigInit): VtyLineConfig {
-    const key = `${patch.first} ${patch.last}`;
-    const existing = this.byKey.get(key);
-    const next = existing ? existing.withFields(patch) : new VtyLineConfig(patch);
-    this.byKey.set(key, next);
-    return next;
+    this.splitAt(patch.first, patch.last);
+    for (const [first, last] of this.uncovered(patch.first, patch.last)) {
+      this.byKey.set(`${first} ${last}`, new VtyLineConfig({ ...patch, first, last }));
+    }
+    return this.rewriteRange(patch.first, patch.last, (block) => block.withFields(patch))!;
   }
 
   unset(first: number, last: number, names: readonly (keyof VtyLineConfigInit)[]): VtyLineConfig | undefined {
-    const existing = this.byKey.get(`${first} ${last}`);
-    if (!existing) return undefined;
-    const next = existing.withoutFields(names);
-    this.byKey.set(`${first} ${last}`, next);
-    return next;
+    if (this.within(first, last).length > 0) this.splitAt(first, last);
+    return this.rewriteRange(first, last, (block) => block.withoutFields(names));
   }
 
   removeMethodList(
     first: number, last: number, kind: 'accounting' | 'authorization', service: string,
   ): VtyLineConfig | undefined {
-    const existing = this.byKey.get(`${first} ${last}`);
-    if (!existing) return undefined;
-    const next = existing.withoutMethodList(kind, service);
-    this.byKey.set(`${first} ${last}`, next);
-    return next;
+    if (this.within(first, last).length > 0) this.splitAt(first, last);
+    return this.rewriteRange(first, last, (block) => block.withoutMethodList(kind, service));
   }
 
   get(first: number, last: number): VtyLineConfig | undefined {
-    return this.byKey.get(`${first} ${last}`);
+    return this.byKey.get(`${first} ${last}`) ?? this.within(first, last)[0];
+  }
+
+  private within(first: number, last: number): VtyLineConfig[] {
+    return this.all().filter((block) => block.last >= first && block.first <= last);
+  }
+
+  private rewriteRange(first: number, last: number, rewrite: (block: VtyLineConfig) => VtyLineConfig): VtyLineConfig | undefined {
+    const blocks = this.within(first, last);
+    for (const block of blocks) this.byKey.set(`${block.first} ${block.last}`, rewrite(block));
+    return blocks.length === 0 ? undefined : this.byKey.get(`${blocks[0].first} ${blocks[0].last}`);
+  }
+
+  private uncovered(first: number, last: number): Array<[number, number]> {
+    const gaps: Array<[number, number]> = [];
+    let next = first;
+    for (const block of this.within(first, last).sort((a, b) => a.first - b.first)) {
+      if (block.first > next) gaps.push([next, block.first - 1]);
+      next = block.last + 1;
+    }
+    if (next <= last) gaps.push([next, last]);
+    return gaps;
+  }
+
+  private splitAt(first: number, last: number): void {
+    const split: VtyLineConfig[] = [];
+    for (const block of this.byKey.values()) {
+      if (block.last < first || block.first > last) { split.push(block); continue; }
+      if (block.first < first) split.push(block.coveringOnly(block.first, first - 1));
+      const start = Math.max(block.first, first);
+      const end = Math.min(block.last, last);
+      split.push(start === block.first && end === block.last ? block : block.coveringOnly(start, end));
+      if (block.last > last) split.push(block.coveringOnly(last + 1, block.last));
+    }
+    this.byKey.clear();
+    for (const block of split) this.byKey.set(`${block.first} ${block.last}`, block);
   }
 
   all(): readonly VtyLineConfig[] {
@@ -58,7 +87,11 @@ export class VtyLineConfigStore {
    * que l'appelant puisse le dire plutot que de feindre une suppression.
    */
   remove(first: number, last: number): boolean {
-    return this.byKey.delete(`${first} ${last}`);
+    const removed = this.within(first, last);
+    if (removed.length === 0) return false;
+    this.splitAt(first, last);
+    for (const block of this.within(first, last)) this.byKey.delete(`${block.first} ${block.last}`);
+    return true;
   }
 
   clear(): void {

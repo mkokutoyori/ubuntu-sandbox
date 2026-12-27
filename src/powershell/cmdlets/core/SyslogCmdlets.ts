@@ -1,8 +1,9 @@
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
-import type { SyslogConnection } from '@/powershell/providers/PSProviders';
+import type { SocketConnection } from '@/powershell/providers/PSProviders';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntimeError';
+import { calling } from '@/powershell/runtime/SocketObjects';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { EnumType } from '@/powershell/runtime/semantics/PSEnum';
 import { castToNumeric } from '@/powershell/runtime/semantics/PSConvert';
@@ -50,15 +51,8 @@ const RFC5424_ONLY = ['ProcessID', 'MessageID', 'StructuredData'] as const;
 const PORT_ALIASES = ['port', 'udpport', 'tcpport'] as const;
 
 const PARAMETER_BINDING = 'System.Management.Automation.ParameterBindingException';
-const METHOD_INVOCATION = 'System.Management.Automation.MethodInvocationException';
 
 class BindingFailure extends Error {}
-
-function rethrownByModule(method: string, argumentCount: number, reason: string): PSRuntimeError {
-  const failure = new PSRuntimeError(`Exception calling "${method}" with "${argumentCount}" argument(s): "${reason}"`, METHOD_INVOCATION);
-  failure.thrownFromThrowStatement = true;
-  return failure;
-}
 
 type Arguments = Map<string, PSValue>;
 
@@ -294,12 +288,12 @@ export class SendSyslogMessageCmdlet implements ICmdlet {
     }
     const records = items.map(item => this.record(ctx, item));
     const network = ctx.providers.network;
-    if (network?.openSyslogConnection === undefined) throw new BindingFailure('The syslog client is not available on this device.');
+    if (network?.openSocketConnection === undefined) throw new BindingFailure('The syslog client is not available on this device.');
     const udp = transport === 0;
     ctx.emitVerbose(udp ? 'Selected Transport is UDP' : 'Selected Transport is TCP');
-    const opened = network.openSyslogConnection(server, port, udp ? 'udp' : 'tcp');
-    if (!opened.ok) throw rethrownByModule('Connect', 2, (opened as { error: string }).error);
-    const connection = opened as SyslogConnection;
+    const opened = network.openSocketConnection(server, port, udp ? 'udp' : 'tcp');
+    if (!opened.ok) throw calling('Connect', 2, (opened as { error: string }).error);
+    const connection = opened as SocketConnection;
     let hostname = explicitHostname;
     if (hostname === undefined) {
       ctx.emitVerbose('No Hostname value provided, Detecting correct HOSTNAME value...');
@@ -320,7 +314,7 @@ export class SendSyslogMessageCmdlet implements ICmdlet {
   }
 
   private sendRecord(
-    ctx: CmdletContext, connection: SyslogConnection, record: SyslogRecord, hostname: string, caller: string,
+    ctx: CmdletContext, connection: SocketConnection, record: SyslogRecord, hostname: string, caller: string,
     framing: FramingMethod | null, server: string,
   ): void {
     ctx.emitVerbose(`Syslog Facility value is ${record.facility}, Severity value is ${record.severity}`);
@@ -345,7 +339,7 @@ export class SendSyslogMessageCmdlet implements ICmdlet {
     }
     ctx.emitVerbose(payload);
     if (!connection.send(Uint8Array.from(payload, character => character.charCodeAt(0)))) {
-      throw rethrownByModule(framing === null ? 'Send' : 'Write', framing === null ? 2 : 3, `The network path to '${server}' is not reachable.`);
+      throw calling(framing === null ? 'Send' : 'Write', framing === null ? 2 : 3, `The network path to '${server}' is not reachable.`);
     }
   }
 

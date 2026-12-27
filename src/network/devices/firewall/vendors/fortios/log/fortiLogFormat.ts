@@ -106,7 +106,7 @@ const UNQUOTED_LOG_FIELDS: readonly string[] = Object.freeze([
 ]);
 
 const QUOTED_LOG_FIELDS: readonly string[] = Object.freeze([
-  'logid', 'trandisp',
+  'logid', 'trandisp', 'in_spi', 'out_spi',
 ]);
 
 const NEVER_QUOTED: ReadonlySet<string> = new Set(UNQUOTED_LOG_FIELDS);

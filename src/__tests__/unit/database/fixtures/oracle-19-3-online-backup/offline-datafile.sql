@@ -1,0 +1,26 @@
+set lines 80
+create tablespace zt datafile '/opt/oracle/oradata/ORCL/zt1.dbf' size 5m;
+select * from dba_temp_files where tablespace_name='ZTT';
+select * from dba_data_files where tablespace_name='ZT';
+alter database datafile '/opt/oracle/oradata/ORCL/zt1.dbf' offline;
+select * from dba_data_files where tablespace_name='ZT';
+select count(*) from dba_free_space where tablespace_name='ZT';
+select bytes,blocks,status,enabled from v$datafile where name like '%zt1%';
+recover datafile '/opt/oracle/oradata/ORCL/zt1.dbf';
+alter database datafile '/opt/oracle/oradata/ORCL/zt1.dbf' online;
+recover datafile '/opt/oracle/oradata/ORCL/zt1.dbf';
+recover datafile '/opt/oracle/oradata/ORCL/zt9.dbf';
+recover datafile 99;
+recover tablespace zt;
+recover tablespace nope;
+alter tablespace zt offline;
+select * from dba_data_files where tablespace_name='ZT';
+recover tablespace zt;
+alter tablespace zt online;
+alter database datafile '/opt/oracle/oradata/ORCL/zt1.dbf' offline;
+recover tablespace zt;
+alter tablespace zt online;
+alter database datafile '/opt/oracle/oradata/ORCL/zt1.dbf' offline;
+alter database recover datafile '/opt/oracle/oradata/ORCL/zt1.dbf';
+alter tablespace zt online;
+drop tablespace zt including contents and datafiles;

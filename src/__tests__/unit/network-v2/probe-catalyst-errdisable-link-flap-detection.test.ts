@@ -65,7 +65,7 @@ describe('errdisable detect cause link-flap', () => {
   it('the cause is logged as an ERR_DISABLE', async () => {
     const { sw, peer } = await lab();
     await flap(peer, 5);
-    expect(await sw.executeCommand('show logging')).toMatch(/PM-4-ERR_DISABLE.*link-flap error detected on FastEthernet0\/3/);
+    expect(await sw.executeCommand('show logging')).toMatch(/PM-4-ERR_DISABLE.*link-flap error detected on Fa0\/3/);
   });
 
   it('flaps spread over more than 10 seconds do not count', async () => {

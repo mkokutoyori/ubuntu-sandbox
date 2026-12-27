@@ -267,6 +267,7 @@ export class OracleRuntimeState {
 
   planProvider: ((sqlText: string, parsingSchema: string) => RuntimePlanLine[] | null) | null = null;
   readonly transactions = new Map<number, RuntimeTransactionRecord>();
+  readonly undoReleasedAt = new Map<number, number>();
   readonly locks: RuntimeLockRecord[] = [];
   readonly archivedLogs: RuntimeArchivedLogRecord[] = [];
   readonly shippedLogs: RuntimeShippedLogRecord[] = [];

@@ -28,7 +28,10 @@ import type { HostCapableDevice } from '@/network';
 import type { ClientProgram } from '@/network/equipment/HostCapabilities';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import { readNativeServicesOffer } from '@/network/oracle-net/native/NativeServiceOffer';
 import { secureOracleNetTransport } from '@/network/oracle-net/OracleNetTls';
+import type { ClientFiles } from '@/database/oracle/commands/ClientFiles';
+import { credentialFor } from '@/network/oracle-net/mkstore';
 import { AUTO_LOGIN_FILE, parseWallet } from '@/network/oracle-net/OracleWallet';
 import { findEquipmentByIp } from '@/shell/hostResolution';
 import { isPathReachable } from '@/network/devices/linux/network/HostLookup';
@@ -322,12 +325,6 @@ function resolveOneAddress(
     return { ok: false, error: ORACLE_ERRORS.ORA_12541 };
   }
 
-  // The SYN to the listener crosses the target host's INPUT firewall
-  // before any TNS negotiation. A blocked TCP 1521 must therefore look
-  // exactly as it does on a real host: a DROP silently swallows the SYN
-  // (client times out → ORA-12170), a REJECT actively refuses it
-  // (indistinguishable from no listener → ORA-12541). Local bequest
-  // connections never traverse the network, so they are exempt.
   if (remote) {
     const dstIP = /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ? host : (primaryIpv4(target) ?? host);
     const srcIP = primaryIpv4(localDevice) ?? '0.0.0.0';
@@ -338,19 +335,6 @@ function resolveOneAddress(
     // disappearing instead of the connect identifier resolving forever.
     if (!isPathReachable(srcIP, dstIP, localDevice)) {
       return { ok: false, error: 'ORA-12170: TNS:Connect timeout occurred' };
-    }
-
-    const fwHost = target as unknown as {
-      firewallAcceptsInboundTcp?: (srcIP: string, dstIP: string, dstPort: number) => 'accept' | 'drop' | 'reject';
-    };
-    if (typeof fwHost.firewallAcceptsInboundTcp === 'function') {
-      const verdict = fwHost.firewallAcceptsInboundTcp(srcIP, dstIP, port);
-      if (verdict === 'drop') {
-        return { ok: false, error: 'ORA-12170: TNS:Connect timeout occurred' };
-      }
-      if (verdict === 'reject') {
-        return { ok: false, error: ORACLE_ERRORS.ORA_12541 };
-      }
     }
   }
 
@@ -364,6 +348,21 @@ function resolveOneAddress(
     return { ok: false, error: handshake.error };
   }
   return { ok: true, db, remote, session: handshake.session };
+}
+
+export type StoredLogon = { readonly username: string; readonly password: string } | { readonly error: string };
+
+export function storedLogonFor(localDevice: HostCapableDevice, connectString: string): StoredLogon | null {
+  const sqlnet = clientConfigFile(localDevice, 'sqlnet.ora') ?? '';
+  const location = netParameter(sqlnet, 'WALLET_LOCATION')?.value;
+  if (location === undefined || netParameter(sqlnet, 'SQLNET.WALLET_OVERRIDE')?.value.toUpperCase() !== 'TRUE') return null;
+  const directory = /DIRECTORY\s*=\s*([^)\s]+)/i.exec(location)?.[1] ?? '';
+  const callersFiles = (localDevice as unknown as { oracleClientFiles?: () => ClientFiles }).oracleClientFiles?.();
+  const read = callersFiles?.read ?? ((path: string): string | null => localDevice.readFileForEditor?.(path) ?? null);
+  const wallet = parseWallet(read(`${directory}/${AUTO_LOGIN_FILE}`));
+  if (wallet === null) return { error: ORACLE_ERRORS.ORA_12578 };
+  const credential = credentialFor(wallet, connectString);
+  return credential === undefined ? null : { username: credential.username, password: credential.password };
 }
 
 function secureTransportOf(localDevice: HostCapableDevice, host: string): OracleNetTransport | null {
@@ -418,7 +417,8 @@ function oracleNetClientFor(localDevice: HostCapableDevice, dstIp: string, port:
     const verdict = error === ORACLE_ERRORS.ORA_12541 ? tnsWireVerdict(localDevice, dstIp, port) : null;
     return verdict ?? (handshakeFailed ? ORACLE_ERRORS.ORA_29024 : error);
   };
-  return { client: new OracleNetClient(observed), port: portNumber, explained };
+  const services = readNativeServicesOffer(clientConfigFile(localDevice, 'sqlnet.ora'), 'CLIENT');
+  return { client: new OracleNetClient(observed, services, protocol === 'tcps'), port: portNumber, explained };
 }
 
 function openOracleNetSession(

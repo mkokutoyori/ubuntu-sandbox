@@ -245,7 +245,7 @@ export function buildIPSecGlobalCommands(trie: CommandTrie, ctx: CiscoShellConte
     if (args.length < 1) return '% Incomplete command.';
     const priority = parseInt(args[0], 10);
     if (isNaN(priority)) return '% Invalid priority.';
-    eng(ctx).getOrCreateISAKMPPolicy(priority);
+    eng(ctx).getOrCreateISAKMPPolicy(priority, 'rsa-sig');
     ctx.setSelectedISAKMPPriority(priority);
     ctx.setMode('config-isakmp');
     return '';
@@ -661,7 +661,7 @@ export function buildCryptoMapEntryCommands(trie: CommandTrie, ctx: CiscoShellCo
     return '';
   });
 
-  const selectedEntry = (): { transformSets: string[]; aclName?: string; pfsGroup?: string; saLifetimeSeconds?: number; peers: string[]; peerHostname?: string } | null => {
+  const selectedEntry = (): { transformSets: string[]; aclName?: string; pfsGroup?: string; saLifetimeSeconds?: number; saLifetimeKilobytes?: number; peers: string[]; peerHostname?: string } | null => {
     const mapName = ctx.getSelectedCryptoMap();
     const seq     = ctx.getSelectedCryptoMapSeq();
     if (!mapName || seq === null) return null;
@@ -679,6 +679,18 @@ export function buildCryptoMapEntryCommands(trie: CommandTrie, ctx: CiscoShellCo
   trie.registerGreedy('no match address', 'Remove the crypto ACL', () => {
     const entry = selectedEntry(); if (!entry) return '% No crypto map selected';
     entry.aclName = '';
+    return '';
+  });
+
+  trie.registerGreedy('set security-association lifetime kilobytes', 'Set the traffic volume an SA may protect', (args) => {
+    const entry = selectedEntry(); if (!entry) return '% No crypto map selected';
+    entry.saLifetimeKilobytes = Number(args[0]);
+    return '';
+  });
+
+  trie.registerGreedy('no set security-association lifetime kilobytes', 'Restore the default SA volume', () => {
+    const entry = selectedEntry(); if (!entry) return '% No crypto map selected';
+    entry.saLifetimeKilobytes = undefined;
     return '';
   });
 
@@ -757,8 +769,8 @@ export function buildIPSecProfileCommands(trie: CommandTrie, ctx: CiscoShellCont
   trie.registerGreedy('set security-association lifetime kilobytes', 'Set SA lifetime KB', (args) => {
     const name = ctx.getSelectedIPSecProfile();
     if (!name) return '% No IPSec profile selected';
-    const profile = eng(ctx).getOrCreateIPSecProfile(name) as any;
-    profile.saLifetimeKb = parseInt(args[0] ?? '', 10);
+    const profile = eng(ctx).getOrCreateIPSecProfile(name);
+    profile.saLifetimeKilobytes = Number(args[0]);
     return '';
   });
 }
@@ -810,13 +822,10 @@ export function buildIPSecPrivilegedCommands(trie: CommandTrie, ctx: CiscoShellC
   const debugSvc = () => ctx.r().getDebugService();
   const engineFor = () => (ctx.r() as any)._getOrCreateIPSecEngine();
 
-  const IKEV2_REFUS = '% IKEv2 has no trace point on this platform:'
-    + ' the IPSec engine emits its exchange on the ISAKMP channel';
-  trie.registerGreedy('debug crypto ikev2', 'Enable IKEv2 debug output', () => IKEV2_REFUS);
-  trie.registerGreedy('no debug crypto ikev2', 'Disable IKEv2 debug output', () => IKEV2_REFUS);
   for (const [verb, kind, category] of [
     ['isakmp', 'isakmp', 'crypto.isakmp'],
     ['ipsec', 'ipsec', 'crypto.ipsec'],
+    ['ikev2', 'ikev2', 'crypto.ikev2'],
   ] as const) {
     trie.registerGreedy(`debug crypto ${verb}`, `Enable ${verb.toUpperCase()} debug output`, (args) => {
       const detail = /^detail$/i.test(args.join(' ').trim());
@@ -925,6 +934,10 @@ const DUREE_SA: ArgumentSpec = {
   description: 'Security association duration in seconds',
 };
 
+const VOLUME_SA: ArgumentSpec = {
+  name: 'kilooctets', type: 'INT', description: 'Security association duration in kilobytes of traffic',
+};
+
 const TFSET_ARGUMENTS:
 Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
   mode: CRYPTO_ENUM('encapsulation', 'IPSec encapsulation mode', [
@@ -939,10 +952,7 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
     { name: 'transformations', type: 'REST', description: 'Transforms to apply' },
   ],
   'crypto ipsec security-association lifetime seconds': DUREE_SA,
-  'crypto ipsec security-association lifetime kilobytes': {
-    name: 'kilooctets', type: 'INT',
-    description: 'Security association duration in kilobytes of traffic',
-  },
+  'crypto ipsec security-association lifetime kilobytes': VOLUME_SA,
 };
 
 const IPSEC_PROFILE_ARGUMENTS:
@@ -950,10 +960,7 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
   'set transform-set': NOM_JEU,
   'set pfs': GROUPE_PFS,
   'set security-association lifetime seconds': DUREE_SA,
-  'set security-association lifetime kilobytes': {
-    name: 'kilooctets', type: 'INT',
-    description: 'Security association duration in kilobytes of traffic',
-  },
+  'set security-association lifetime kilobytes': VOLUME_SA,
   'set ikev2-profile': {
     name: 'nom', type: 'WORD', description: 'Name of the IKEv2 profile',
   },
@@ -1017,6 +1024,7 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
     { name: 'autres', type: 'REST', optional: true, values: [], description: '' }],
   'set pfs': GROUPE_PFS,
   'set security-association lifetime seconds': DUREE_SA,
+  'set security-association lifetime kilobytes': VOLUME_SA,
   'set ikev2-profile': {
     name: 'nom', type: 'WORD', description: 'Name of the IKEv2 profile',
   },

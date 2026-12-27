@@ -1,4 +1,5 @@
 import type { AccessProxyVip, AccessProxyDefinition, AccessProxyVirtualHost } from '../../../ztna/AccessProxyRegistry';
+import type { CrlSource, CrlVerification } from '../../../vpn/CrlPolicy';
 import type { OcspServerEntry, CertificateSettings } from '../../../vpn/OcspPolicy';
 import type { VdomResource, VdomResourceLimits } from '../../../vdom/VdomLimits';
 import type { ConsoleSettingsPatch } from '../../../mgmt/ConsoleSettings';
@@ -380,6 +381,7 @@ export interface FortiSessionTimers {
   readonly tcpTimeWaitSec: number;
   readonly tcpResetSec: number;
   readonly udpIdleSec: number;
+  readonly blockedSec: number;
 }
 
 export interface FortiGlobalSettings {
@@ -470,6 +472,7 @@ export interface AsymmetricRouting {
 export interface FortiVdomSettings {
   readonly centralNat: boolean;
   readonly tcpSessionWithoutSyn: boolean;
+  readonly recordsDeniedSessions: boolean;
   readonly strictSourceCheck: boolean;
   readonly asymmetricRouting: AsymmetricRouting;
   readonly opmode: 'nat' | 'transparent';
@@ -634,6 +637,9 @@ export interface FortiCommitDevice {
   setBanPersistency(persistency: string): void;
   applyOcspServer(entry: OcspServerEntry): void;
   removeOcspServer(name: string): void;
+  applyCrlSource(source: CrlSource): void;
+  removeCrlSource(name: string): void;
+  applyCrlVerification(verification: CrlVerification): void;
   applyCertificateSettings(settings: CertificateSettings): void;
   removePkiPeer(name: string): void;
   applyPkiPeerGroup(name: string, members: readonly string[]): void;
@@ -645,6 +651,8 @@ export interface FortiCommitDevice {
   applyCommunityList(patch: import('../../../routing/DynamicRoutingTypes').CommunityListPatch): void;
   removeCommunityList(name: string): void;
   removePrefixList(name: string): void;
+  applyPrefixList6(list: PrefixList): void;
+  removePrefixList6(name: string): void;
   maxVirtualDomains(): number;
   applyVdomProperty(vdom: string, limits: VdomResourceLimits): string | void;
   vdomCeiling(resource: VdomResource): number | undefined;
@@ -682,10 +690,13 @@ export interface FortiCommitDevice {
   applyLdapServer(server: FortiLdapServerPatch): void;
   applyPhase1(tunnel: FortiPhase1Patch): void;
   applySslVpnSettings(settings: FortiSslVpnPatch): string | void;
+  applySslVpnPortal(portal: FortiSslVpnPortalPatch): void;
+  removeSslVpnPortal(name: string): void;
   applySdwan(settings: SdwanConfiguration): string | void;
   applyHa(settings: HaConfiguration): string | void;
   applyRip(settings: RipConfiguration): string | void;
   applyOspf(settings: OspfConfiguration): string | void;
+  applyOspf6(settings: import('../../../routing/DynamicRoutingTypes').Ospf6Configuration): void;
   applyBgp(settings: BgpConfiguration): string | void;
   applyVrfLeaks(leaks: ReadonlyArray<{ origin: number; target: number; iface: string; routeMap?: string }>): void;
   applyDhcpScope(scope: DhcpScope): string | void;
@@ -812,7 +823,37 @@ export interface FortiSslVpnPatch {
   readonly serverCertificate: string;
   readonly sourceInterfaces: readonly string[];
   readonly idleTimeout?: number;
+  readonly authTimeout?: number;
+  readonly sourceAddresses?: readonly string[];
+  readonly sourceAddressNegated?: boolean;
+  readonly defaultPortal?: string;
+  readonly tunnelIpPools?: readonly string[];
+  readonly dnsServers?: readonly string[];
+  readonly dnsSuffix?: string;
+  readonly addressAssignment?: 'first-available' | 'round-robin';
+  readonly checksSourceIp?: boolean;
+  readonly loginAttemptLimit?: number;
+  readonly loginBlockTime?: number;
+  readonly httpOnlyCookie?: boolean;
+  readonly createsClientRoutes?: boolean;
+  readonly precedesAdministration?: boolean;
   readonly rules: readonly FortiSslVpnRulePatch[];
+}
+
+export interface FortiSslVpnPortalPatch {
+  readonly name: string;
+  readonly tunnelMode: boolean;
+  readonly limitUserLogins: boolean;
+  readonly ipMode: string;
+  readonly ipPools: readonly string[];
+  readonly splitTunneling: boolean;
+  readonly splitNegate: boolean;
+  readonly splitAddresses: readonly string[];
+  readonly dnsServers: readonly string[];
+  readonly dnsSuffix: string;
+  readonly keepAlive: boolean;
+  readonly autoConnect: boolean;
+  readonly savePassword: boolean;
 }
 
 export interface FortiLocalCertificatePatch {

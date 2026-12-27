@@ -4,11 +4,14 @@ import type { SshKeyAlgorithm } from '../../../protocols/ssh/SshHostKey';
 import type { SshAlgorithmPreferences } from '../../../protocols/ssh/transport/SshTransport';
 import type { UdpSendRequest } from '../../../layers/transport/UdpEgress';
 import type { IEventBus } from '../../../../events/EventBus';
+import type { IScheduler } from '../../../../events/Scheduler';
 import type { TcpStack } from '../../../tcp/TcpStack';
 import type { Port } from '../../../hardware/Port';
 import type { VdomSessions } from '../ha/HaTypes';
 import type { VdomContext } from '../vdom/VdomRegistry';
 import type { CertificateStore } from '../vpn/CertificateStore';
+import type { SslVpnTunnelHost } from '../vpn/SslVpnTunnels';
+import type { SslVpnPortNeighbour } from '../vpn/SslVpnPortal';
 import type { RemoteAuthOutcome } from '../auth/AuthPortal';
 import { buildFirewallPortals, type FirewallPortals } from '../auth/FirewallPortals';
 import { buildFirewallHa, type FirewallHa } from '../ha/FirewallHa';
@@ -38,6 +41,8 @@ export interface ManagementHost {
   vdom(name?: string): VdomContext;
   certificates(): CertificateStore;
   vdomOfClient(address: string): string;
+  readonly sslVpnNeighbour: SslVpnPortNeighbour;
+  sslVpnTunnelHost(vdom: string): Omit<SslVpnTunnelHost, 'random'>;
   remoteAuthenticate(
     vdom: string, server: string, user: string, password: string,
   ): Promise<RemoteAuthOutcome>;
@@ -50,6 +55,7 @@ export interface ManagementHost {
   sendFrame(iface: string, frame: EthernetFrame): void;
   sendUdpDatagram(request: UdpSendRequest): boolean;
   systemClock(): SystemClock;
+  scheduler(): IScheduler;
   sessions(): readonly VdomSessions[];
   connectedRoutes(): ReadonlyArray<{ network: string; mask: string; iface: string }>;
   addressOf(iface: string): string | undefined;
@@ -120,6 +126,9 @@ export function buildManagementServices(host: ManagementHost): ManagementService
     vdom: (name?: string) => host.vdom(name),
     certificates: () => host.certificates(),
     vdomOfClient: (address) => host.vdomOfClient(address),
+    scheduler: () => host.scheduler(),
+    sslVpnNeighbour: host.sslVpnNeighbour,
+    sslVpnTunnelHost: (vdom) => host.sslVpnTunnelHost(vdom),
     remoteAuthenticate: (vdom, server, user, password) =>
       host.remoteAuthenticate(vdom, server, user, password),
     deliverSecondFactorCode: (vdom, recipient, code) => host.deliverSecondFactorCode(vdom, recipient, code),
@@ -152,6 +161,7 @@ export function buildManagementServices(host: ManagementHost): ManagementService
     sendFrame: (name, frame) => { host.sendFrame(name, frame); },
     sendUdpDatagram: (request) => host.sendUdpDatagram(request),
     systemClock: () => host.systemClock(),
+    scheduler: () => host.scheduler(),
     vrfs: () => host.routingVrfs?.() ?? [0],
     resolveName: (name) => host.resolveName(name),
     bus: () => host.bus(),

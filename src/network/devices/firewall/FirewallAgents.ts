@@ -3,6 +3,7 @@ import type { UdpSendRequest } from '../../layers/transport/UdpEgress';
 import { ikePortFor } from '../../ipsec/exchange/IkeWire';
 import type { Port } from '../../hardware/Port';
 import type { IEventBus } from '../../../events/EventBus';
+import type { IScheduler } from '../../../events/Scheduler';
 import { TcpStack } from '../../tcp/TcpStack';
 import { IPSecEngine } from '../../ipsec/IPSecEngine';
 import { RadiusClientAgent } from '../../radius/RadiusClientAgent';
@@ -17,6 +18,7 @@ export interface FirewallAgentDeps {
   readonly bus: () => IEventBus;
   readonly port: (name: string) => Port | undefined;
   readonly ports: () => Port[];
+  readonly scheduler: () => IScheduler;
   readonly send: (port: string, frame: EthernetFrame) => void;
   readonly sendArpAware: (
     port: string, packet: IPv4Packet, nextHop: IPAddress) => void;
@@ -71,17 +73,18 @@ export function buildFirewallAgents(deps: FirewallAgentDeps): FirewallAgents {
     isLocalAddress: deps.isLocalAddress,
   };
 
-  const tcp = new TcpStack(host, deps.bus);
+  const tcp = new TcpStack(host, deps.bus, deps.scheduler);
   tcp.start();
 
   const ipsec = new IPSecEngine(host);
   ipsec.setEventBus(deps.bus());
+  ipsec.setScheduler(deps.scheduler());
   ipsec.start();
 
-  const radius = new RadiusClientAgent(host, deps.bus);
+  const radius = new RadiusClientAgent(host, deps.bus, deps.scheduler);
   radius.start();
 
-  const tacacs = new TacacsClientAgent(host, deps.bus, () => tcp);
+  const tacacs = new TacacsClientAgent(host, deps.bus, () => tcp, deps.scheduler);
   tacacs.start();
 
   return { tcp, ipsec, radius, tacacs };

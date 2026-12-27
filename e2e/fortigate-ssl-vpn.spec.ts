@@ -73,15 +73,16 @@ test.describe('FortiGate — SSL-VPN dans le terminal', () => {
     await waitForText(page, 'set port 8443');
   });
 
-  test('`tunnel-mode` est refuse en nommant la brique absente', async ({ page }) => {
+  test('tunnel mode is part of the shipped portal and split tunnelling can be switched off', async ({ page }) => {
     test.setTimeout(120_000);
     const id = await poserFortiGate(page);
     await openTerminal(page, id);
 
     for (const c of [
-      'config vpn ssl web portal', 'edit "full-access"', 'set tunnel-mode enable',
+      'config vpn ssl web portal', 'edit "full-access"', 'set split-tunneling disable', 'show',
     ]) await typeCmd(page, c);
 
-    await waitForText(page, 'FortiClient');
+    await waitForText(page, 'set tunnel-mode enable');
+    await expect.poll(() => modalText(page)).toMatch(/^\s+set split-tunneling disable$/m);
   });
 });

@@ -1,0 +1,289 @@
+create cluster system.zca (a number, a number)
+                                     *
+ERROR at line 1:
+ORA-00957: duplicate column name
+
+
+create cluster system.zca (a clob)
+                           *
+ERROR at line 1:
+ORA-02335: invalid datatype for cluster column
+
+
+create cluster system.zca ()
+                           *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+create cluster system.zca
+                        *
+ERROR at line 1:
+ORA-00906: missing left parenthesis
+
+
+
+Cluster created.
+
+create cluster system.zcb (a number) hashkeys 50 hash is a size 200
+*
+ERROR at line 1:
+ORA-02456: The HASH IS column specification must be NUMBER(*,0)
+
+
+
+Cluster created.
+
+
+Cluster created.
+
+
+Cluster created.
+
+create cluster system.zcd (a number(5)) hashkeys abc
+                                                 *
+ERROR at line 1:
+ORA-02452: invalid HASHKEYS option value
+
+
+create cluster system.zcd (a number(5)) pctfree 5 pctused 60 initrans 3 tablespace users
+                      *
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+create cluster system.zce (a number(5) sort) hashkeys 5
+*
+ERROR at line 1:
+ORA-39601: Hash key is required.
+
+
+
+Cluster created.
+
+create cluster system.zcg (a number) size 999999
+                                          *
+ERROR at line 1:
+ORA-02229: invalid SIZE option value
+
+
+create cluster system.zcg (a number) tablespace nada
+                                                *
+ERROR at line 1:
+ORA-00959: tablespace 'NADA' does not exist
+
+
+
+Table created.
+
+create cluster nada.zcx (a number)
+*
+ERROR at line 1:
+ORA-01918: user 'NADA' does not exist
+
+
+
+CLUSTER_ TABLESPACE_NAME		  PCT_FREE   PCT_USED	KEY_SIZE  INI_TRANS CLUST FUNCTION	    HASHKEYS SINGLE_TABLE
+-------- ------------------------------ ---------- ---------- ---------- ---------- ----- --------------- ---------- ------------
+ZCA	 SYSTEM 				10	   40	    1024	  2 INDEX			   0	 N
+ZCB	 SYSTEM 				10	   40	     200	  2 HASH  COLUMN		  53	 N
+ZCC	 USERS					10		     100	  2 HASH  DEFAULT2		1009	 Y
+ZCD	 SYSTEM 				10	   40			  2 HASH  DEFAULT2		   3	 N
+ZCF	 SYSTEM 				10	   40			  2 HASH  DEFAULT2		   5	 N
+
+
+no rows selected
+
+
+Table created.
+
+create table system.zs2 (a number(5), v number) cluster system.zcc (a)
+                                                               *
+ERROR at line 1:
+ORA-25136: this cluster can contain only one table
+
+
+
+1 row created.
+
+
+Rollback complete.
+
+
+DBMS_METADATA.GET_DDL('CLUSTER','ZCC','SYSTEM')
+--------------------------------------------------------------------------------
+
+   CREATE CLUSTER "SYSTEM"."ZCC"  (
+ 	"A" NUMBER(5,0) )
+     SIZE 100
+  PCTF
+
+
+rename zca to zcz
+*
+ERROR at line 1:
+ORA-04043: object ZCA does not exist
+
+
+
+Comment created.
+
+
+no rows selected
+
+ Name												 Null?	  Type
+ ----------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------
+ X													  NUMBER
+
+
+Table dropped.
+
+drop index system.zca
+                  *
+ERROR at line 1:
+ORA-01418: specified index does not exist
+
+
+
+Cluster dropped.
+
+
+Cluster dropped.
+
+
+Cluster dropped.
+
+
+Cluster dropped.
+
+
+Cluster dropped.
+
+drop cluster system.zce
+*
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+drop cluster system.zcg
+*
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+drop cluster
+           *
+ERROR at line 1:
+ORA-02227: invalid cluster name
+
+
+create cluster
+             *
+ERROR at line 1:
+ORA-00941: missing cluster name
+
+
+create cluster system.
+                     *
+ERROR at line 1:
+ORA-00941: missing cluster name
+
+
+truncate cluster system.zzz
+                        *
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+alter cluster system.zzz size 5
+*
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+create index system.zi on cluster system.zzz
+                                         *
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+
+User created.
+
+
+Grant succeeded.
+
+create cluster zcx (a number)
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+
+Grant succeeded.
+
+
+Cluster created.
+
+
+CLUSTER_
+--------
+ZCX
+
+create cluster system.zcx (a number)
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+drop cluster system.zzz
+*
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+
+Cluster created.
+
+drop cluster system.zcy
+*
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+create table zct (a number) cluster system.zcy (a)
+                                           *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+create index zci on cluster system.zcy
+                                   *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+alter cluster system.zcy size 100
+*
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+truncate cluster system.zcy
+                        *
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+
+Cluster dropped.
+
+drop user zcu
+*
+ERROR at line 1:
+ORA-01922: CASCADE must be specified to drop 'ZCU'
+
+
+
+User dropped.
+

@@ -7,7 +7,7 @@ import type { ConnectedRoute, InterfaceTable } from '../l3/InterfaceTable';
 import type { Port } from '../../../hardware/Port';
 import type { RouteTable } from '../l3/RouteTable';
 import type { TcpSocket, TcpStack } from '../../../tcp/TcpStack';
-import { FirewallRouting, ripPacketOf, type RoutingPortFacts } from './FirewallRouting';
+import { FirewallRouting, ripPacketOf, type FirewallRoutingDeps, type RoutingPortFacts } from './FirewallRouting';
 
 export type { FirewallRouting };
 
@@ -26,6 +26,7 @@ export interface RoutingWiringHost {
   egressToward?(ip: string): { localIp: string; localIface: string } | null;
   listenBgp(accept: (socket: TcpSocket) => void): void;
   ensureBfdSession(iface: string, neighborIp: string): void;
+  ipv6: FirewallRoutingDeps['ipv6'];
 }
 
 export function createFirewallRouting(host: RoutingWiringHost): FirewallRouting {
@@ -67,6 +68,7 @@ export function createFirewallRouting(host: RoutingWiringHost): FirewallRouting 
     egressToward: host.egressToward === undefined ? undefined : (ip) => host.egressToward!(ip),
     listenBgp: (accept) => { host.listenBgp(accept); },
     ensureBfdSession: (iface, neighborIp) => { host.ensureBfdSession(iface, neighborIp); },
+    ipv6: host.ipv6,
   });
 }
 

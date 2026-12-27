@@ -1,7 +1,9 @@
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { makeArgCompleter } from '../completionHelpers';
-import { reverseNameOf } from '../../network/ReverseName';
+import { reverseNameOf, ReverseNames } from '../../network/ReverseName';
+import { kernelRouteTable, numericNames, symbolicNames } from '../../network/KernelRouteTable';
+import { kernelRoutes } from './Route';
 import type { NssPasswdEntry } from '../../nss/types';
 import { runNetstat, type NetstatHost } from './netstat/NetstatRun';
 
@@ -48,13 +50,13 @@ function loadPrograms(ctx: LinuxCommandContext): ProgramTable {
   return { byInode, notice };
 }
 
-function hostOf(ctx: LinuxCommandContext): NetstatHost {
+function hostOf(ctx: LinuxCommandContext, hostName: NetstatHost['hostName']): NetstatHost {
   const { executor } = ctx;
   let programs: ProgramTable | null = null;
   const table = (): ProgramTable => (programs ??= loadPrograms(ctx));
   return {
     procFile: (path) => executor.vfs.readFile(path),
-    hostName: (address) => reverseNameOf(executor.nss, address),
+    hostName,
     serviceName: (port, protocol) => executor.resolveServiceName(port, protocol),
     userName: (uid) => {
       const result = executor.nss.lookup<NssPasswdEntry>('passwd', (source) => source.getpwuid?.(uid));
@@ -62,8 +64,11 @@ function hostOf(ctx: LinuxCommandContext): NetstatHost {
     },
     programOf: (inode) => table().byInode.get(inode) ?? null,
     programNotice: () => table().notice,
-    routes: () => executor.netstatTable('routes'),
-    interfaces: () => executor.netstatTable('interfaces'),
+    routes: ({ numericHosts, extended }) => kernelRouteTable(
+      kernelRoutes(ctx), extended === 2 ? 'metric' : extended === 1 ? 'socket' : 'everything',
+      numericHosts ? numericNames : symbolicNames(executor.nss, hostName),
+    ),
+    interfaces: () => executor.netstatInterfaces(),
   };
 }
 
@@ -71,14 +76,19 @@ function withoutFinalNewline(text: string): string {
   return text.endsWith('\n') ? text.slice(0, -1) : text;
 }
 
-function execute(ctx: LinuxCommandContext, args: string[]) {
-  const result = runNetstat(args, hostOf(ctx));
+function execute(ctx: LinuxCommandContext, args: string[], hostName: NetstatHost['hostName'] = (address) => reverseNameOf(ctx.executor.nss, address)) {
+  const result = runNetstat(args, hostOf(ctx, hostName));
   return {
     output: withoutFinalNewline(result.stdout),
     exitCode: result.exitCode,
     stderr: withoutFinalNewline(result.stderr),
     stderrFirst: result.stderrFirst === true,
   };
+}
+
+function interleaved({ output, exitCode, stderr, stderrFirst }: ReturnType<typeof execute>) {
+  if (!stderrFirst || stderr === '') return { output, exitCode, stderr };
+  return { output, exitCode, stderr, interleaved: [stderr, output].filter(Boolean).join('\n') };
 }
 
 export const netstatCommand: LinuxCommand = {
@@ -119,9 +129,11 @@ export const netstatCommand: LinuxCommand = {
       .filter(Boolean).join('\n');
   },
 
+  async runWithStatus(ctx: LinuxCommandContext, args: string[]) {
+    return interleaved(await new ReverseNames(ctx.executor.nss).namedIn((hostName) => execute(ctx, args, hostName)));
+  },
+
   runWithStatusSync(ctx: LinuxCommandContext, args: string[]) {
-    const { output, exitCode, stderr, stderrFirst } = execute(ctx, args);
-    if (!stderrFirst || stderr === '') return { output, exitCode, stderr };
-    return { output, exitCode, stderr, interleaved: [stderr, output].filter(Boolean).join('\n') };
+    return interleaved(execute(ctx, args));
   },
 };

@@ -424,6 +424,19 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
     this.keyResolver = fn;
   }
 
+  private readonly splitHorizonOff = new Set<string>();
+  private readonly nextHopSelfOff = new Set<string>();
+
+  setInterfaceSplitHorizon(iface: string, on: boolean): void {
+    if (on) this.splitHorizonOff.delete(iface);
+    else this.splitHorizonOff.add(iface);
+  }
+
+  setInterfaceNextHopSelf(iface: string, on: boolean): void {
+    if (on) this.nextHopSelfOff.delete(iface);
+    else this.nextHopSelfOff.add(iface);
+  }
+
   setInterfaceAuth(iface: string, auth: Partial<EigrpInterfaceAuth> | null): void {
     if (auth === null) { this.ifaceAuth.delete(iface); return; }
     const cur = this.ifaceAuth.get(iface) ?? { mode: 'none' as const };
@@ -928,11 +941,13 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
       advertised.add(`${tlv.network}/${tlv.prefixLength}`);
     }
     for (const best of this.bestPathsByPrefix().values()) {
-      if (best.neighbor.iface === egressIface) continue;  // split horizon
+      const cameFromThere = best.neighbor.iface === egressIface;
+      if (cameFromThere && !this.splitHorizonOff.has(egressIface)) continue;
       const key = `${best.accumulated.network}/${best.accumulated.prefixLength}`;
       if (advertised.has(key)) continue;                  // local wins
       advertised.add(key);
-      routes.push(best.accumulated);
+      routes.push(cameFromThere && this.nextHopSelfOff.has(egressIface)
+        ? { ...best.accumulated, nextHop: best.nextHop } : best.accumulated);
     }
     return {
       type: 'eigrp', opcode: 'update', asn: this.config.asn, routes,
@@ -959,12 +974,12 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
    * the wire state — usable mid-round for split-horizon decisions.
    */
   private bestPathsByPrefix(): Map<string, {
-    neighbor: WireNeighbor; accumulated: EigrpRouteTlv; fd: number;
+    neighbor: WireNeighbor; accumulated: EigrpRouteTlv; fd: number; nextHop: string;
   }> {
     const k = this.config.kValues;
     const links = this.linkAttrs();
     const best = new Map<string, {
-      neighbor: WireNeighbor; accumulated: EigrpRouteTlv; fd: number;
+      neighbor: WireNeighbor; accumulated: EigrpRouteTlv; fd: number; nextHop: string;
     }>();
     for (const n of this.wireNeighbors.values()) {
       const link = links.get(n.iface) ?? {
@@ -981,7 +996,7 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
         const cur = best.get(key);
         if (!cur || fd < cur.fd) {
           best.set(key, {
-            neighbor: n, fd,
+            neighbor: n, fd, nextHop: tlv.nextHop ?? n.ip,
             accumulated: {
               network: tlv.network, prefixLength: tlv.prefixLength,
               bandwidthKbps: accBw, delayUsec: accDelay,
@@ -1073,7 +1088,7 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
           route: {
             network: new IPAddress(tlv.network),
             mask: SubnetMask.fromCIDR(tlv.prefixLength),
-            nextHop: new IPAddress(n.ip), iface: n.iface,
+            nextHop: new IPAddress(tlv.nextHop ?? n.ip), iface: n.iface,
             protocol: 'eigrp',
             adminDistance: tlv.external ? EIGRP_EXTERNAL_AD : EIGRP_INTERNAL_AD,
             metric: fd,

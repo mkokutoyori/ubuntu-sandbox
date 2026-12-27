@@ -1,4 +1,5 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
+import { REPLIES } from '@/labs/tutorial/pingResults';
 import { dotted, fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
 import { PRE_SHARED_KEYS } from '../keys';
 import { MILLS, RECIPE_FILE, SALES_ACCOUNT } from '../plan';
@@ -46,7 +47,7 @@ const LABORATORY: readonly TutorialStep[] = [
   linux('ch02-linux-adresses', 'GW-BREZAC', `hostnamectl set-hostname gw-brezac\ncat > /etc/netplan/01-netcfg.yaml <<'EOF'\nnetwork:\n  version: 2\n  ethernets:\n    eth0:\n      addresses: [${brezac.public}/30]\n      routes:\n        - to: default\n          via: ${brezac.gateway}\n    eth1:\n      addresses: [${brezac.lanGateway}/24]\nEOF\nnetplan apply\nip -br address\nip route`, [new RegExp(`^eth0 +UP +${dotted(brezac.public)}/30 `, 'm'), new RegExp(`^eth1 +UP +${dotted(brezac.lanGateway)}/24 `, 'm'), new RegExp(`^default via ${dotted(brezac.gateway)} dev eth0`, 'm')]),
   linux('ch02-linux-relais', 'GW-BREZAC', "sysctl net.ipv4.ip_forward\necho 'net.ipv4.ip_forward = 1' > /etc/sysctl.d/90-passerelle.conf\nsysctl -p /etc/sysctl.d/90-passerelle.conf", [/^net\.ipv4\.ip_forward = 0$/m, /^net\.ipv4\.ip_forward = 1$/m]),
   powershell('ch02-windows', 'PC-DIRECTION', 'ipconfig', [new RegExp(`IPv4 Address[ .]*: ${dotted(treval.desk)}$`, 'm'), new RegExp(`Default Gateway[ .]*: ${dotted(treval.lanGateway)}$`, 'm')], { head: 9, tail: 0 }),
-  powershell('ch02-windows-ping', 'PC-DIRECTION', `ping -n 2 ${treval.lanGateway}`, [/Received = 2, Lost = 0 \(0% loss\)/]),
+  powershell('ch02-windows-ping', 'PC-DIRECTION', `ping -n 2 ${treval.lanGateway}`, [REPLIES(2)]),
   linux('ch02-tour', 'GW-BREZAC', `for ip in ${treval.public} ${kermaric.public} ${ancelin.public} ${extranet.public}; do echo "$ip : $(ping -c 2 -q $ip | grep packets)"; done`, [/(?:^203\.0\.113\.\d+ : 2 packets transmitted, 2 received, 0% packet loss, time \d+ms\n?){4}/m]),
   linux('ch02-prive-refuse', 'PC-ANCELIN', `ping -c 2 ${ancelin.lanGateway}\nping -c 2 ${brezac.server}`, [NO_LOSS, ALL_LOST]),
   ios('ch02-pas-de-route', 'R-EST', `show ip route ${brezac.server}`, [/^% (?:Network|Subnet) not in table$/m]),
@@ -145,7 +146,6 @@ const UNDER_THE_HOOD: readonly TutorialStep[] = [
 ];
 
 const LINK_LAN = '0.0.0.255';
-const REPLIES = (count: number): RegExp => new RegExp(`Received = ${count}, Lost = 0 \\(0% loss\\)`);
 const ESP = /IP 203\.0\.113\.10 > 203\.0\.113\.14: ESP\(spi=0x[0-9a-f]{8},seq=0x1\), length 104$/m;
 const PING_ANCELIN = `ping -n 4 ${ancelin.desk}`;
 

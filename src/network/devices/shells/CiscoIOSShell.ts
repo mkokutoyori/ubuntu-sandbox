@@ -17,6 +17,7 @@
  *   config-crypto-map, config-ipsec-profile, config-ikev2-*
  */
 
+import type { Ospfv3InterfaceSettings } from '../router/RouterOSPFIntegration';
 import type { ExecScope } from './cisco/CiscoExecScope';
 import type { CommandSpec } from '@/cli/CommandTable';
 import type { SocleLegend } from './CiscoShellBase';
@@ -76,7 +77,7 @@ import { resolveCiscoInterfaceName } from './cli-utils';
 import type { EzvpnClient } from '../../ipsec/ezvpn/EzvpnClient';
 import { authenticateTrustpoint, authenticateFromTerminal, importRouterCertificate, requestFromTerminal, enrollTrustpoint, requestCrl, clearCrls, renderCrls, type TrustpointEnrollmentHost } from '../router/pki/TrustpointEnrollment';
 import { PkiEnrollmentClient, parseDocumentUrl } from '../router/pki/PkiEnrollmentClient';
-import { mapRevocationCheck } from './cisco/CiscoSecurityCommands';
+import { installTrustpointIdentities, installTrustpointIdentity } from '../router/pki/TrustpointIdentity';
 import { parseBundle, mergeIntoTrustpool } from '../router/pki/TrustpoolBundle';
 import { renderCertificates, renderCertificatesPem, renderTrustpool } from '../router/pki/CertificateDisplay';
 import type { PkiTrustpoint } from '../router/security/CiscoSecurityConfig';
@@ -184,7 +185,7 @@ import {
   ospfInterfaceSpecs,
   ospfIpv6ShowSpecs, routerOspfSpecs, routerOspfv3Specs,
   setOspfv3InterfaceParams, enableOspfv3OnInterface, disableOspfv3OnInterface,
-  setOspfv3InterfaceAuthentication,
+  ospfv3Association,
 } from './cisco/CiscoOspfCommands';
 import {
   buildIPSecGlobalCommands, buildISAKMPPolicyCommands, buildISAKMPProfileCommands, buildISAKMPKeyringCommands,
@@ -608,6 +609,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
           this.setMode('config-router-ospfv3' as CiscoShellMode);
           return '';
         },
+        fermerOspf: () => { this.r()._disableOSPFv3(); return ''; },
         poserRoute: (mots) => this.poserRouteIpv6([...mots]),
       })),
       ...securityGlobalSpecs(this),
@@ -1064,6 +1066,14 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         ],
       }, 'networkType'),
       {
+        id: 'ipv6-ospf-mtu-ignore',
+        path: ['ipv6', 'ospf', 'mtu-ignore'],
+        description: 'Ignores the MTU in DBD packets',
+        modes: ['config-if', 'config-subif'], minPrivilege: 15,
+        run: () => this.appliquerOspfv3({ mtuIgnore: true }),
+        undo: () => this.appliquerOspfv3({ mtuIgnore: false }),
+      },
+      {
         id: 'ipv6-ospf-authentication-ipsec',
         path: ['ipv6', 'ospf', 'authentication', 'ipsec', 'spi',
           {
@@ -1089,14 +1099,16 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         description: 'Enable authentication',
         undoDescription: 'Disable authentication',
         modes: ['config-if', 'config-subif'], minPrivilege: 15,
-        run: () => {
+        run: (_session, args) => {
           const iface = this.selectedInterfaceName();
-          if (iface) setOspfv3InterfaceAuthentication(this.d(), iface, true);
+          if (iface) {
+            setOspfv3InterfaceParams(this.d(), iface, { authentication: ospfv3Association(args.spi, args.algorithme, args.cle) });
+          }
           return '';
         },
         undo: () => {
           const iface = this.selectedInterfaceName();
-          if (iface) setOspfv3InterfaceAuthentication(this.d(), iface, false);
+          if (iface) setOspfv3InterfaceParams(this.d(), iface, { authentication: undefined });
           return '';
         },
       },
@@ -1107,7 +1119,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         modes: ['config-if', 'config-subif'], minPrivilege: 15,
         run: () => {
           const iface = this.selectedInterfaceName();
-          if (iface) setOspfv3InterfaceAuthentication(this.d(), iface, false);
+          if (iface) setOspfv3InterfaceParams(this.d(), iface, { authentication: undefined });
           return '';
         },
       },
@@ -1143,7 +1155,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     ];
   }
 
-  private appliquerOspfv3(patch: Record<string, unknown>): string {
+  private appliquerOspfv3(patch: Ospfv3InterfaceSettings): string {
     const iface = this.selectedInterfaceName();
     if (iface) setOspfv3InterfaceParams(this.d(), iface, patch);
     return '';
@@ -1294,6 +1306,16 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
 
   clearSecurityAssociationsForPeer(peer: string): void {
     this.d()._getIPSecEngineInternal()?.clearSAsForPeer(peer);
+  }
+
+  tunnelSettingsChanged(iface: string): void {
+    this.d().tunnelSettingsChanged(iface);
+  }
+
+  canonicalInterfaceName(typed: string): string | null {
+    const [, family, number] = /^([a-z-]+?)([\d/.]+)$/i.exec(typed) ?? [];
+    const virtual = TYPES_VIRTUELS[family?.toLowerCase() ?? ''];
+    return this.resolveInterfaceName(typed) ?? (virtual === undefined ? null : `${virtual}${number}`);
   }
 
   setTunnelProtection(iface: string, profile: string, shared: boolean): void {
@@ -1680,18 +1702,15 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         resolve: (name) => router().hostsTable.resolve(name),
       }),
       hostname: () => router()._getHostnameInternal(),
-      install: (tp) => {
-        if (!tp.caCert || !tp.localCert || !tp.localKey) return;
-        router().installIkeCertAuth({
-          localCert: tp.localCert, localKey: tp.localKey, trustAnchors: getSecurityConfig(router()).trustAnchorsFor(tp),
-          crls: tp.crl ? [tp.crl] : [],
-          revocationCheck: mapRevocationCheck(tp.revocationCheck),
-        });
-      },
+      install: (tp) => installTrustpointIdentity(router(), tp),
       now: () => router().getSystemClockMs(),
       after: (ms, fn) => router().scheduleAfter(ms, fn),
       cancel: (handle) => router().cancelScheduled(handle),
     };
+  }
+
+  trustpointChanged(trustpoint: PkiTrustpoint): void {
+    installTrustpointIdentity(this.d() as CiscoRouter, trustpoint);
   }
 
   private pkiHost(): PkiHost {
@@ -1765,7 +1784,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         const target = router();
         if (source === null) {
           getSecurityConfig(target).trustpool.certificates = [];
-          this.reinstallIdentities(target);
+          installTrustpointIdentities(target);
           return '';
         }
         this._pendingAsync = this.readUrl(source).then((read) =>
@@ -1782,13 +1801,13 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       },
       setChainValidation: (enabled) => {
         getSecurityConfig(router()).trustpool.chainValidation = enabled;
-        this.reinstallIdentities(router());
+        installTrustpointIdentities(router());
       },
       resetTrustpoolPolicy: () => {
         const pool = getSecurityConfig(router()).trustpool;
         pool.cabundleUrl = undefined;
         pool.chainValidation = false;
-        this.reinstallIdentities(router());
+        installTrustpointIdentities(router());
       },
       renderTrustpool: (policy) => renderTrustpool(getSecurityConfig(router()).trustpool, policy),
       selectServer: (name) => { this.selectedPkiServer = name; },
@@ -1874,15 +1893,8 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     const parsed = parseBundle(text);
     if ('error' in parsed) return parsed.error;
     mergeIntoTrustpool(getSecurityConfig(device).trustpool, parsed.certificates, clean);
-    this.reinstallIdentities(device);
+    installTrustpointIdentities(device);
     return '% PKI Trustpool import succeeded.';
-  }
-
-  private reinstallIdentities(device: CiscoRouter): void {
-    const enrollment = this.enrollmentHostFor(device);
-    for (const trustpoint of getSecurityConfig(device).pkiTrustpoints.values()) {
-      if (trustpoint.localCert && trustpoint.localKey && trustpoint.caCert) enrollment.install(trustpoint);
-    }
   }
 
   private trustpointsNamed(device: CiscoRouter, name: string | null): PkiTrustpoint[] | string {
@@ -1902,11 +1914,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     if (imported.error) return imported.error;
     installTrustpointPem(trustpoint, imported, exportable);
     if (trustpoint.caCert && trustpoint.localCert && trustpoint.localKey) {
-      device.installIkeCertAuth({
-        localCert: trustpoint.localCert, localKey: trustpoint.localKey, trustAnchors: getSecurityConfig(device).trustAnchorsFor(trustpoint),
-        crls: trustpoint.crl ? [trustpoint.crl] : [],
-        revocationCheck: mapRevocationCheck(trustpoint.revocationCheck),
-      });
+      this.enrollmentHostFor(device).install(trustpoint);
       return success;
     }
     return '% CA certificate imported.';
@@ -2736,7 +2744,8 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
           sourceIP ?? undefined, { sizeBytes: parsed.sizeBytes },
         )
         .then(results => formatCiscoPing(
-          parsed.target, parsed.count, parsed.timeoutMs, results, parsed.sizeBytes));
+          parsed.target, parsed.count, parsed.timeoutMs, results, parsed.sizeBytes,
+          { source: sourceIP ?? undefined }));
       return '';
     }
 
@@ -2748,9 +2757,10 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       return router
         .executePingSequence(
           new IPAddress(adresse), parsed.count, parsed.timeoutMs, sourceIP ?? undefined,
-          parsed.vrf === undefined ? undefined : { vrf: parsed.vrf })
+          { sizeBytes: parsed.sizeBytes, df: parsed.df, ...(parsed.vrf === undefined ? {} : { vrf: parsed.vrf }) })
         .then(results => formatCiscoPing(
-          adresse, parsed.count, parsed.timeoutMs, results, parsed.sizeBytes));
+          adresse, parsed.count, parsed.timeoutMs, results, parsed.sizeBytes,
+          { source: sourceIP ?? undefined, df: parsed.df }));
     });
 
     return '';

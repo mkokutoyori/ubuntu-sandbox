@@ -57,13 +57,14 @@ const hexSpi = (spi: number): string => (spi >>> 0).toString(16).padStart(8, '0'
 
 function negotiationErrorOf(reason: string): string {
   if (/PSK mismatch|AUTHENTICATION_FAILED/.test(reason)) return 'probable preshared key mismatch';
-  if (/No matching transform|NO_PROPOSAL|No matching (ISAKMP|IKE)/i.test(reason)) return 'peer SA proposal not match local policy';
+  if (/No matching transform|NO_PROPOSAL|No matching (ISAKMP|IKE)|PFS mismatch|TS_UNACCEPTABLE/i.test(reason)) return 'peer SA proposal not match local policy';
   return reason;
 }
 
 export class VpnEventLog {
   private readonly facts = new Map<string, PhaseOneFacts>();
   private readonly upSince = new Map<string, number>();
+  private readonly assignments = new Map<string, ModeCfgAssignment>();
 
   constructor(private readonly ports: VpnEventLogPorts) {}
 
@@ -71,7 +72,7 @@ export class VpnEventLog {
     switch (event.topic) {
       case 'ipsec.ike.sa-installed': return this.phaseOneUp(event.payload);
       case 'ipsec.ike.sa-deleted':
-        this.write(event.payload.peerIp, MESSAGES.phaseOneDeleted);
+        if (this.facts.has(event.payload.peerIp)) this.write(event.payload.peerIp, MESSAGES.phaseOneDeleted);
         return;
       case 'ipsec.sa.installed':
         return this.phaseTwoUp(event.payload.peerIp, event.payload.spiInbound, event.payload.spiOutbound);
@@ -79,10 +80,13 @@ export class VpnEventLog {
       case 'ipsec.dpd.peer-down':
         this.write(event.payload.peerIp, MESSAGES.deadPeer, { status: 'dpd_failure' });
         return;
-      case 'ipsec.negotiation.failed':
-        this.write(event.payload.peerIp, event.payload.phase === 1 ? MESSAGES.phaseOneError : MESSAGES.phaseTwoError, {
-          status: 'negotiate_error', reason: negotiationErrorOf(event.payload.reason),
+      case 'ipsec.negotiation.failed': {
+        const { peerIp, phase, reason, spiInitiator, spiResponder, eapUser } = event.payload;
+        this.write(peerIp, phase === 1 ? MESSAGES.phaseOneError : MESSAGES.phaseTwoError, {
+          status: 'negotiate_error', reason: negotiationErrorOf(reason), eapuser: eapUser,
+          ...(spiInitiator === undefined ? {} : { cookies: `${cookieText(spiInitiator)}/${cookieText(spiResponder)}` }),
         });
+      }
     }
   }
 
@@ -118,6 +122,7 @@ export class VpnEventLog {
     this.write(peer, MESSAGES.connection, {
       ...this.connectionFields(since), sentbyte: bytesSent ?? 0, rcvdbyte: bytesReceived ?? 0, nextstat: 0,
     }, 'tunnel-down');
+    this.assignments.delete(peer);
   }
 
   private connectionFields(since: number): Fields {
@@ -142,7 +147,9 @@ export class VpnEventLog {
   private write(peer: string, message: VpnMessage, fields: Fields = {}, action = message.action): void {
     const owner = this.ports.ownerOf(peer);
     if (owner === undefined) return;
-    const { tunnel, vdom, assignment } = owner;
+    const { tunnel, vdom } = owner;
+    if (owner.assignment !== undefined) this.assignments.set(peer, owner.assignment);
+    const assignment = owner.assignment ?? this.assignments.get(peer);
     const facts = this.facts.get(peer);
     const port = facts?.natTraversal ? 4500 : 500;
     this.ports.append(vdom, {

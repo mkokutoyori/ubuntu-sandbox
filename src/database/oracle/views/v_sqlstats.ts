@@ -14,7 +14,7 @@ import { firstThousandSqlText } from './sqlId';
 registerView({
   name: 'V$SQLSTATS',
   comment: 'Aggregated SQL statistics by SQL_ID',
-  query({ runtime }) {
+  query({ runtime, instance }) {
     return queryResult(
       [
         col.str('SQL_TEXT', 1000),
@@ -33,7 +33,7 @@ registerView({
         col.date('LAST_ACTIVE_TIME'),
       ],
       [...runtime.sqlCache.values()].map(s => [
-        firstThousandSqlText(s.text), s.text, s.sqlId, 0, s.parseCalls, s.executions, s.executions,
+        firstThousandSqlText(s.text), s.text, s.sqlId, instance.planCache.hashOf(s.sqlId), s.parseCalls, s.executions, s.executions,
         s.elapsedMicros, s.cpuMicros, s.bufferGets, s.diskReads, s.rowsProcessed,
         s.parsingSchema, new Date(s.lastLoadTime).toISOString(),
       ])

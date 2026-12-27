@@ -6,7 +6,7 @@ import { tlsServerStream } from '../tls/TlsServerStream';
 import { CertificateVerifier } from '../pki/CertificateVerifier';
 import type { X509Certificate } from '../pki/X509Certificate';
 import type { PkiPrivateKey } from '../pki/PkiKeyPair';
-import { bytesToFileText } from '@/crypto/encoding';
+import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import type { IPAddress } from '../core/types';
 import type { OracleNetSocket } from './OracleNetService';
 import type { OracleNetTransport, OracleNetTransportSocket } from './OracleNetClient';
@@ -27,16 +27,17 @@ export function secureOracleNetSocket(
     serverCert: wallet.certificate, serverPrivateKey: wallet.privateKey,
     ...(clientAuthentication === undefined ? {} : {
       requestClientCert: true, clientCertPolicy: 'strict' as const,
-      verifier: new CertificateVerifier({ trustAnchors: clientAuthentication.trustAnchors }),
+      verifier: new CertificateVerifier({ trustAnchors: clientAuthentication.trustAnchors, unconstrainedAnchors: true }),
     }),
   });
   const stream = tlsServerStream(socket, session);
   return {
     remoteIp: stream.remoteIp,
     remotePort: stream.remotePort,
+    encrypted: true,
     send: (data) => stream.write(typeof data === 'string' ? data : bytesToFileText(data as Uint8Array)),
     close: () => stream.close(),
-    onData: (handler) => stream.onData(handler),
+    onData: (handler) => stream.onData((text) => handler(fileTextToBytes(text))),
     onClose: (handler) => stream.onClose((reason) => handler(reason)),
   };
 }
@@ -49,7 +50,7 @@ export function secureOracleNetTransport(
       const socket = stack.connect(ip.toString(), port);
       if (!socket || socket.state !== 'established') { socket?.close(); return null; }
       const tls = new TlsClientSession({
-        verifier: new CertificateVerifier({ trustAnchors }), serverName, verifyHostname: false,
+        verifier: new CertificateVerifier({ trustAnchors, unconstrainedAnchors: true }), serverName, verifyHostname: false,
         ...(identity === undefined ? {} : { clientCert: identity.certificate, clientPrivateKey: identity.privateKey }),
       });
       const stream = tlsClientStream(socket, tls);

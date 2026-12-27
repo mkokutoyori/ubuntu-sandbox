@@ -30,6 +30,7 @@ function mHash(hash: HashAlgorithm, digest: Uint8Array, salt: Uint8Array): Uint8
 
 export function emsaPssEncode(
   digest: Uint8Array, emBits: number, hash: HashAlgorithm, saltLength: number, random: RandomBytes,
+  maskHash: HashAlgorithm = hash,
 ): Uint8Array {
   const emLen = Math.ceil(emBits / 8);
   if (emLen < hash.digestSize + saltLength + 2) throw new RangeError('RSA-PSS: encoding error, modulus too small');
@@ -38,7 +39,7 @@ export function emsaPssEncode(
   const db = new Uint8Array(emLen - hash.digestSize - 1);
   db[db.length - saltLength - 1] = 0x01;
   db.set(salt, db.length - saltLength);
-  const mask = mgf1(hash, h, db.length);
+  const mask = mgf1(maskHash, h, db.length);
   const maskedDb = db.map((byte, index) => byte ^ mask[index]);
   maskedDb[0] &= 0xff >> (8 * emLen - emBits);
   const em = new Uint8Array(emLen);
@@ -48,24 +49,29 @@ export function emsaPssEncode(
   return em;
 }
 
-export function rsaPssRecoverSaltLength(key: RsaPublicKey, signature: Uint8Array, hash: HashAlgorithm): number | null {
+export type PssRecoveryFailure = 'first-octet' | 'last-octet' | 'salt-length' | 'size';
+
+export function rsaPssRecoverSaltLength(key: RsaPublicKey, signature: Uint8Array, hash: HashAlgorithm, maskHash: HashAlgorithm = hash): number | PssRecoveryFailure {
   const k = byteLength(key.n);
   const s = beToBig(signature);
-  if (signature.length !== k || s >= key.n) return null;
+  if (signature.length !== k || s >= key.n) return 'size';
   const emBits = bitLength(key.n) - 1;
   const emLen = Math.ceil(emBits / 8);
   const em = bigToBe(modPow(s, key.e, key.n), k).subarray(k - emLen);
   const dbLength = emLen - hash.digestSize - 1;
-  if (dbLength < 1) return null;
-  const mask = mgf1(hash, em.subarray(dbLength, emLen - 1), dbLength);
+  if ((em[0] & (0xff << (emBits & 7 || 8)) & 0xff) !== 0) return 'first-octet';
+  if (dbLength < 1) return 'size';
+  if (em[emLen - 1] !== 0xbc) return 'last-octet';
+  const mask = mgf1(maskHash, em.subarray(dbLength, emLen - 1), dbLength);
   const db = em.subarray(0, dbLength).map((byte, index) => byte ^ mask[index]);
   db[0] &= 0xff >> (8 * emLen - emBits);
   const separator = db.findIndex((byte) => byte !== 0);
-  return separator < 0 || db[separator] !== 0x01 ? null : dbLength - separator - 1;
+  return separator < 0 || db[separator] !== 0x01 ? 'salt-length' : dbLength - separator - 1;
 }
 
 export function emsaPssVerify(
   digest: Uint8Array, em: Uint8Array, emBits: number, hash: HashAlgorithm, saltLength: number,
+  maskHash: HashAlgorithm = hash,
 ): boolean {
   const emLen = Math.ceil(emBits / 8);
   if (em.length !== emLen || emLen < hash.digestSize + saltLength + 2) return false;
@@ -74,7 +80,7 @@ export function emsaPssVerify(
   const h = em.subarray(emLen - hash.digestSize - 1, emLen - 1);
   const topMask = (0xff << (8 - (8 * emLen - emBits))) & 0xff;
   if ((maskedDb[0] & topMask) !== 0) return false;
-  const mask = mgf1(hash, h, maskedDb.length);
+  const mask = mgf1(maskHash, h, maskedDb.length);
   const db = maskedDb.map((byte, index) => byte ^ mask[index]);
   db[0] &= 0xff >> (8 * emLen - emBits);
   const padding = db.length - saltLength - 1;
@@ -88,28 +94,30 @@ export function emsaPssVerify(
 
 export function rsaPssSign(
   key: RsaPrivateKey, message: Uint8Array, hash: HashAlgorithm, saltLength: number = hash.digestSize,
-  random: RandomBytes = defaultRandom,
+  random: RandomBytes = defaultRandom, maskHash: HashAlgorithm = hash,
 ): Uint8Array {
-  return rsaPssSignDigest(key, hash.digest(message), hash, saltLength, random);
+  return rsaPssSignDigest(key, hash.digest(message), hash, saltLength, random, maskHash);
 }
 
 export function rsaPssSignDigest(
   key: RsaPrivateKey, digest: Uint8Array, hash: HashAlgorithm, saltLength: number, random: RandomBytes = defaultRandom,
+  maskHash: HashAlgorithm = hash,
 ): Uint8Array {
   const modBits = bitLength(key.n);
-  const em = emsaPssEncode(digest, modBits - 1, hash, saltLength, random);
+  const em = emsaPssEncode(digest, modBits - 1, hash, saltLength, random, maskHash);
   return bigToBe(modPow(beToBig(em), key.d, key.n), byteLength(key.n));
 }
 
 export function rsaPssVerify(
   key: RsaPublicKey, message: Uint8Array, signature: Uint8Array, hash: HashAlgorithm,
-  saltLength: number = hash.digestSize,
+  saltLength: number = hash.digestSize, maskHash: HashAlgorithm = hash,
 ): boolean {
-  return rsaPssVerifyDigest(key, hash.digest(message), signature, hash, saltLength);
+  return rsaPssVerifyDigest(key, hash.digest(message), signature, hash, saltLength, maskHash);
 }
 
 export function rsaPssVerifyDigest(
   key: RsaPublicKey, digest: Uint8Array, signature: Uint8Array, hash: HashAlgorithm, saltLength: number,
+  maskHash: HashAlgorithm = hash,
 ): boolean {
   const k = byteLength(key.n);
   if (signature.length !== k) return false;
@@ -118,5 +126,5 @@ export function rsaPssVerifyDigest(
   const modBits = bitLength(key.n);
   const emLen = Math.ceil((modBits - 1) / 8);
   const m = bigToBe(modPow(s, key.e, key.n), k);
-  return emsaPssVerify(digest, m.subarray(k - emLen), modBits - 1, hash, saltLength);
+  return emsaPssVerify(digest, m.subarray(k - emLen), modBits - 1, hash, saltLength, maskHash);
 }

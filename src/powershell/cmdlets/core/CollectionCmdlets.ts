@@ -8,6 +8,9 @@
  * None require system providers.
  */
 
+import { describeObjectType } from '@/powershell/runtime/semantics/ObjectType';
+import { asSelectedObject } from '@/powershell/runtime/PSSelectedObject';
+import { matchObject } from '@/powershell/runtime/semantics/PSMatch';
 import { INPUT_STREAM, isMatchInfo, matchInfoRecord, searchedFromOf } from '@/powershell/runtime/matchInfo';
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
@@ -182,6 +185,7 @@ export class ForEachObjectCmdlet implements ICmdlet {
   readonly name = 'foreach-object';
   readonly parameters = ['Process', 'InputObject', 'Begin', 'End', 'MemberName', 'ArgumentList', 'Parallel', 'ThrottleLimit'] as const;
   readonly aliases = ['foreach', '%'] as const;
+  readonly relaysBlockOutput = true;
 
   execute(ctx: CmdletContext): PSValue {
     const input = toArray(ctx.pipeInput);
@@ -216,22 +220,20 @@ export class ForEachObjectCmdlet implements ICmdlet {
           else collect(this.callStringMember(item, memberNameValue, memberArgs));
         }
       }
-      if (out.length === 0) return null;
-      return out.length === 1 ? out[0] : out;
+      return ctx.runtime.returnedFromBlock(out);
     }
 
     const script = (ctx.named['parallel'] ?? namedProcess ?? firstPos) as PSScriptBlock;
     const begin  = ctx.named['begin']  as PSScriptBlock | undefined;
     const end    = ctx.named['end']    as PSScriptBlock | undefined;
     const scope  = ctx.runtime.makeChildScope(ctx.env);
-    if (begin)  collect(ctx.runtime.invokeBlockInScope(begin,  scope, null));
+    if (begin)  out.push(...ctx.runtime.collectBlockInScope(begin,  scope, null));
     if (script) {
-      for (const item of input) collect(ctx.runtime.invokeBlockInScope(script, scope, item));
+      for (const item of input) out.push(...ctx.runtime.collectBlockInScope(script, scope, item));
     }
-    if (end)    collect(ctx.runtime.invokeBlockInScope(end,    scope, null));
+    if (end)    out.push(...ctx.runtime.collectBlockInScope(end,    scope, null));
 
-    if (out.length === 0) return null;
-    return out.length === 1 ? out[0] : out;
+    return ctx.runtime.returnedFromBlock(out);
   }
 
   private callStringMember(s: string, name: string, args: PSValue[]): PSValue {
@@ -365,7 +367,7 @@ export class SelectObjectCmdlet implements ICmdlet {
           out[col.name] = ctx.invokeBlock(col.expr, item);
         }
       }
-      return out;
+      return asSelectedObject(out);
     });
   }
 }
@@ -831,14 +833,14 @@ export class SelectStringCmdlet implements ICmdlet {
       let sourceMatched = false;
       source.lines.forEach((line, index) => {
         if (firstOnly && sourceMatched) return;
-        const found: Array<{ Value: string; Index: number; Length: number }> = [];
+        const found: PSValue[] = [];
         let hit = false;
         for (const expression of expressions) {
           expression.lastIndex = 0;
           let match: RegExpExecArray | null;
           while ((match = expression.exec(line)) !== null) {
             hit = true;
-            found.push({ Value: match[0], Index: match.index, Length: match[0].length });
+            found.push(matchObject(match));
             if (!allMatches || match[0] === '') break;
           }
           if (hit && !allMatches) break;
@@ -1037,14 +1039,7 @@ export class GetMemberCmdlet implements ICmdlet {
     const out: PSValue[] = [];
     for (const sample of input) {
       const described = sample === null || sample === undefined ? null : describeScalarType(sample);
-      const typeName = described !== null ? described.fullName
-        : sample instanceof Date ? 'System.DateTime'
-        : Array.isArray(sample) ? 'System.Object[]'
-        : sample !== null && typeof sample === 'object' && (sample as Record<string, unknown>).__pscustomobject__ === true
-          ? 'System.Management.Automation.PSCustomObject'
-          : sample !== null && typeof sample === 'object' && typeof (sample as Record<string, unknown>).__type__ === 'string'
-            ? String((sample as Record<string, unknown>).__type__)
-            : 'System.Collections.Hashtable';
+      const typeName = describeObjectType(sample)?.fullName ?? 'System.Object';
       if (shown.has(typeName)) continue;
       shown.add(typeName);
 

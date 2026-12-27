@@ -110,6 +110,21 @@ describe('Oracle TCPS', () => {
     expect(out).toMatch(/^\s*1\s*$/m);
   });
 
+  it('TCPS and native encryption exclude each other, a checksum does not (measured on 19.3)', async () => {
+    const { server, client } = await lab();
+    const home = '/u01/app/oracle/product/19c/dbhome_1/network/admin/sqlnet.ora';
+    const ask = (): Promise<string> => client.executeCommand('echo "SELECT sys_context(\'userenv\', \'network_protocol\') p FROM DUAL;" | sqlplus -L -S system/oracle@tcps://10.10.10.10:2484/ORCL');
+    expect(await ask()).toMatch(/^tcps\s*$/m);
+    for (const [line, answer] of [
+      ['SQLNET.CRYPTO_CHECKSUM_SERVER = REQUIRED', /^tcps\s*$/m],
+      ['SQLNET.ENCRYPTION_SERVER = REQUESTED', /ORA-12696: Double Encryption Turned On, login disallowed/],
+      ['SQLNET.ENCRYPTION_SERVER = REQUIRED', /ORA-28865: SSL connection closed/],
+    ] as const) {
+      await server.executeCommand(`printf '${line}\\n' > ${home}`);
+      expect(await ask(), line).toMatch(answer);
+    }
+  });
+
   it('the plain TCP form against the TCPS port is refused', async () => {
     const { client } = await lab();
     const out = await client.executeCommand('tnsping 10.10.10.10:2484/ORCL');

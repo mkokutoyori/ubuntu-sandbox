@@ -1,4 +1,5 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
+import { REPLIES } from '@/labs/tutorial/pingResults';
 import { fortios, host, ios, powershell } from './steps/builders';
 
 const SETTLE_MS = 60_000;
@@ -13,7 +14,7 @@ const campusBase = (lab: string): readonly TutorialStep[] => health(lab, [
   ios('fai', 'show ip interface brief', [/203\.0\.113\.1/, /198\.51\.100\.1/]),
   host('admin-adresse', 'PC-ADMIN', 'ip -4 addr show eth0', [/192\.168\.10\.10\/24/]),
   host('web-local', 'SRV-WEB', 'curl -s http://127.0.0.1/', [/prise de rendez-vous/]),
-  powershell('nomade-adresse', 'PORTABLE-WIN', 'ipconfig\nping -n 1 203.0.113.13', [/203\.0\.113\.14/, /Received = 1/]),
+  powershell('nomade-adresse', 'PORTABLE-WIN', 'ipconfig\nping -n 1 203.0.113.13', [/203\.0\.113\.14/, REPLIES(1)]),
   host('internet-local', 'INTERNET', 'curl -s http://127.0.0.1/', [/Bienvenue sur Internet/]),
 ]);
 
@@ -38,8 +39,14 @@ const vpnWork = (lab: string): readonly TutorialStep[] => health(lab, [
   host('vers-valmont', 'PC-ADMIN', 'ping -c 3 -W 1 10.50.0.10', [/received/], { forbids: [LOST] }),
   fortios('tunnel-valmont', 'get vpn ipsec tunnel summary', [/'VPN-Valmont' 203\.0\.113\.6:0\s+selectors\(total,up\): 1\/1/]),
   host('teletravail', 'PORTABLE', 'ipsec up siege\nping -c 3 192.168.10.10', [/^connection 'siege' established successfully$/m, /3 received, 0% packet loss/]),
-  powershell('nomade-windows', 'PORTABLE-WIN', 'rasdial Siege paul.martin Clientele2026!\nping -n 3 192.168.10.10', [/Successfully connected to Siege\./, /Received = 3/]),
+  powershell('nomade-windows', 'PORTABLE-WIN', 'rasdial Siege paul.martin Clientele2026!\nping -n 3 192.168.10.10', [/Successfully connected to Siege\./, REPLIES(3)]),
   fortios('nomade-identifie', 'diagnose vpn ike gateway list name VPN-Nomades', [/paul\.martin/, /192\.168\.201\.1\d/]),
+]);
+
+const sslVpnWorks = (lab: string): readonly TutorialStep[] => health(lab, [
+  host('ipsec-bloque', 'PORTABLE', 'ipsec up siege', [/establishing connection 'siege' failed/]),
+  host('ssl-vpn', 'PORTABLE', 'systemctl start openfortivpn@agence\nping -c 3 192.168.10.10', [/3 received, 0% packet loss/]),
+  fortios('session', 'get vpn ssl monitor', [/marie\.durand +GRP-Teletravailleurs/, /192\.168\.202\.10/]),
 ]);
 
 const ospfWork = (lab: string): readonly TutorialStep[] => health(lab, [
@@ -175,6 +182,7 @@ export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '02-politiques-et-nat.json': [...campusBase('02'), ...lanReachesGateway('02'), ...policiesWork('02')],
   '03-services-et-inspection.json': [...campusBase('03'), ...lanReachesGateway('03'), ...policiesWork('03'), ...servicesWork('03')],
   '04-vpn-ipsec.json': [...campusBase('04'), ...policiesWork('04'), ...vpnWork('04')],
+  '27-ssl-vpn.json': [...campusBase('27'), ...policiesWork('27'), ...sslVpnWorks('27')],
   '05-routage-dynamique.json': [...campusBase('05'), ...ospfWork('05'), ...vpnWork('05')],
   '06-sdwan-depart.json': [...SDWAN_BASE('06d'), ...health('06d', [fortios('usine', 'get system status', [/^Hostname: FGT-SD$/m], {}, 'FGT-SD')])],
   '06-sdwan.json': [...SDWAN_BASE('06'), ...sdwanWorks('06')],

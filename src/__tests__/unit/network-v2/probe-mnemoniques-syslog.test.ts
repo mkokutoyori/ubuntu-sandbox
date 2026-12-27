@@ -99,8 +99,8 @@ describe('Sonde — le mnémonique n\'est plus fabriqué depuis la sévérité',
     emettre(bus, 'lacp.port.bundled', { deviceId: r.id, port: 'GigabitEthernet0/0', groupId: 1 });
     emettre(bus, 'lacp.port.unbundled', { deviceId: r.id, port: 'GigabitEthernet0/0', groupId: 1, cause: 'link down' });
     const out = await Promise.resolve(r.executeCommand('show logging'));
-    expect(out).toContain('-BUNDLE:');
-    expect(out).toContain('-UNBUNDLE:');
+    expect(out).toContain('%EC-5-BUNDLE: Interface GigabitEthernet0/0 joined port-channel Port-channel1');
+    expect(out).toContain('%EC-5-UNBUNDLE: Interface GigabitEthernet0/0 left the port-channel Port-channel1');
   });
 
   it('NTP distingue la synchronisation de sa perte', async () => {

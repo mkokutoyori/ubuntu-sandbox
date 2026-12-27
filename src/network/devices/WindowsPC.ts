@@ -14,8 +14,14 @@
  * session level, not at the device level. This device only handles cmd.exe.
  */
 
+import { GAI_NO_NAME } from './NameResolution';
+import { registerDeviceFamily } from './deviceFamilies';
 import { ikePayloadLength } from '../ipsec/exchange/IkeWire';
 import { launchedImage } from './windows/serviceImage';
+import { logonPrograms, startupCommands } from './windows/StartupPrograms';
+import { acceptsNtlmV1, lsaRunsProtected, sendsNtlmV1 } from './windows/NtlmPolicy';
+import { schannelServerPolicy } from './windows/SchannelProtocols';
+import { readRegistryValue } from './windows/registryValue';
 import type { NetUtilityRun } from '@/terminal/commands/ListenerControlUtility';
 import { DEFENDER_SERVICE, DefenderEngine } from './windows/defender/DefenderEngine';
 import { DEFENDER_LOG, DEFENDER_SOURCE } from './windows/defender/DefenderEvents';
@@ -25,7 +31,7 @@ import { currentBuild, installedUpdates, updateBuildRevision } from './windows/u
 import { stealthModeHidesClosedPorts } from './windows/firewallStealthMode';
 import { OPENSSH_REGISTRY_KEY, type OpenSshHost } from './windows/openSshCapabilities';
 import { stripLocalQualifier } from './windows/LocalAccountName';
-import type { SqlPlusRun } from '@/terminal/commands/database';
+import type { SqlPlusRun } from '@/terminal/commands/sqlPlusInvocation';
 import { windowsEchoData } from '../icmp/EchoPayload';
 import { synProbeSegment, type TcpSegment } from '../tcp/types';
 import { INTERNATIONAL_KEY, regionalFormatsFrom } from './windows/WindowsRegionalSettings';
@@ -40,7 +46,9 @@ import { SftpWireSession } from '@/network/protocols/ssh/sftp/SftpWireSession';
 import { attachSftpServer } from '@/network/protocols/ssh/sftp/server/LocalSftpServer';
 import { sftpProgramOf } from '@/network/protocols/ssh/server/SftpServicePlan';
 import { SshUserContext } from '@/network/protocols/ssh/SshUserContext';
-import { accessDenied, guardedFileSystem, principalOf, type FsPrincipal, type FsRight } from './windows/WindowsFsAccess';
+import { ADMINISTRATORS_OWNER, accessDenied, accessIdentities, guardedFileSystem, mayChangePermissions, mayReadPermissions, principalOf, type FsPrincipal, type FsRight } from './windows/WindowsFsAccess';
+import type { RegistryRight, RegistrySecurity } from './windows/RegistryAccess';
+import { fileSddl, ownedFileSddl, registryKeySddl, type SidLookup } from './windows/FileSddl';
 import { posixClientFlags, seedWindowsOpenSshFiles } from './windows/WindowsOpenSshFiles';
 import { keygenAgentOf } from '@/network/protocols/ssh/keygen/KeygenAgentPort';
 import { verboseConnectionOf, verboseTranscript, windowsClient } from '@/network/protocols/ssh/client/ConnectionTranscript';
@@ -48,12 +56,12 @@ import { missingIdentityWarnings, resolveClientInvocation, splitSshCommandLine, 
 import { sshClientAlgorithms, sshClientAuthentication } from '@/network/protocols/ssh/SshConnectOptions';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { parseDialAddress } from '@/network/tcp/dial';
-import type { SyslogConnection } from '@/powershell/providers/PSProviders';
+import type { SocketConnection } from '@/powershell/providers/PSProviders';
 import { likeDate } from '@/powershell/runtime/dotnetDateTime';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 
 import { WINDOWS_DHCP_CLIENT_PERSONALITY } from '../dhcp/DhcpClientPersonality';
-import { EndHost } from './EndHost';
+import { EndHost, type RouteRemovalFilter } from './EndHost';
 import type { TraceHopHooks } from './host/traceHops';
 import { LacpAgent } from '@/network/lacp/LacpAgent';
 import type { NicTeam, TeamMember, TeamNic } from './windows/WindowsNicTeam';
@@ -116,6 +124,7 @@ import { OPENSSH_WINDOWS_8_6 } from '@/network/protocols/ssh/OpenSshRelease';
 import { WINDOWS_TELNET, telnetWireFailure } from '@/terminal/subshells/telnetDialect';
 import { isOk } from '@/network/protocols/ssh/Result';
 import { installDefaultShells } from '@/shell/registerDefaults';
+import '@/shell/windowsShells';
 import { SshAgent } from '@/network/protocols/ssh/SshAgent';
 import { LocalAgentPort, type AgentPort } from '@/network/protocols/ssh/agent/AgentService';
 import {
@@ -139,25 +148,29 @@ import { splitCmdArgs, separateCommandWord } from './windows/cmdline';
 import { BatchInterpreter } from '@/cmd/interpreter/BatchInterpreter';
 import { createWindowsBatchHost } from './windows/WindowsBatchHost';
 import { WindowsAccountsPolicy } from './windows/security/WindowsAccountsPolicy';
-import { UserRightsAssignment } from './windows/security/UserRights';
-import { buildLogonToken, type AccessToken, type TokenLogon } from './windows/security/AccessToken';
+import { SPECIAL_LOGON_PRIVILEGES, UserRightsAssignment } from './windows/security/UserRights';
+import { SYSTEM_LOGON_PRIVILEGES } from './windows/eventlog/BootEvents';
+import { ADMINISTRATORS_SID, buildLogonToken, isBuiltinAdministrator, isBuiltinAlias, type AccessToken, type TokenLogon } from './windows/security/AccessToken';
 import { UAC_POLICY_KEY, tokenIsFiltered, uacSettingsFrom, type UacSettings } from './windows/security/UacPolicy';
 import { askForElevation, elevationDemandOf, type ElevationAnswer, type ElevationPrompt } from './windows/security/ElevationConsent';
 import { DoskeyTable } from './windows/cli/DoskeyTable';
 import { runPowerShellShim, createShimState, powerShellProcessPolicy, powerShellProcessScript, POWERSHELL_BAD_COMMAND_LINE, type PsShimState } from './windows/PowerShellCmdShim';
 import { PSInterpreter, PSRuntimeError, createClientCmdletOverlay } from '@/powershell/interpreter/PSInterpreter';
-import { answeredOrStopped, NativeCommandNeedsAsync, translateNativeAnswer, nativeNotRecognized, type ReplayAwait, type StartedWork } from '@/powershell/nativeAsync';
+import { answeredOrStopped, NativeCommandNeedsAsync, PendingHostStep, translateNativeAnswer, nativeNotRecognized, quoteNativeArgument, type ReplayAwait, type StartedWork } from '@/powershell/nativeAsync';
 import { createWindowsPSProviders } from '@/powershell/providers/WindowsPSProviders';
 import { PROCESS_POLICY_VARIABLE, type ExecutionPolicy } from '@/powershell/executionPolicy';
 import { VpnPhonebook, type PhonebookScope } from './windows/vpnPhonebook';
 import { RasDialer, type RasHost } from './windows/ras/RasDialer';
 import { runRasdial } from './windows/ras/rasdialCommand';
 import type { WinCommandContext, RouteEntry, TracerouteHop } from './windows/WinCommandExecutor';
-import type { WinFileCommandContext } from './windows/WinFileCommands';
+import type { CommandInput, WinFileCommandContext } from './windows/WinFileCommands';
 import { cmdCopy, cmdMove } from './windows/WinCopy';
 import { cmdXcopy } from './windows/WinXcopy';
 import { cmdRobocopy } from './windows/WinRobocopy';
-import { WindowsFileSystem, type FileActor } from './windows/WindowsFileSystem';
+import { logonFailureCode } from './windows/LogonFailureCode';
+import type { TaskAccounts } from './windows/ScheduledTaskLogon';
+import { cmdTakeown, remoteTakeown, type TakeownContext } from './windows/WinTakeown';
+import { WindowsFileSystem, type AuditedRight, type FileAccessAuditor, type FileActor, type WinSecurityDescriptor } from './windows/WindowsFileSystem';
 import { firstReleaseMs } from './windows/updates/WindowsReleases';
 import { HostsFile } from './HostsFile';
 import { LlmnrAgent } from '../llmnr/LlmnrAgent';
@@ -180,11 +193,18 @@ import { moduleOfCommand, positionalParameterNames, pipelineParameterName, pipel
 import type { PipelineAuditPort } from './windows/PipelineAuditPort';
 import type { TranscriptPort } from './windows/TranscriptPort';
 import { WindowsShellSession } from './windows/shell/WindowsShellSession';
-import { WindowsUserManager, domainAccountNames, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
+import { RIGHT_CHECKED_LOGONS, WindowsUserManager, domainAccountNames, isSystemAccount, SYSTEM_TOKEN_SIDS, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
 import { WindowsSecurityAudit } from './windows/WindowsSecurityAudit';
-import { accountNameOf } from './windows/PrincipalName';
+import { cmdNbtstat } from './windows/WinNbtstat';
+import type { NetbiosName } from '@/network/netbios/NetbiosNamePacket';
+import {
+  NETBIOS_NAME_PORT, NetbiosNameService, SUFFIX_DOMAIN_CONTROLLERS, SUFFIX_FILE_SERVER, SUFFIX_WORKSTATION, type NetbiosInterface,
+} from '@/network/netbios/NetbiosNameService';
+import type { DirectoryStore, DomainFsmoRole } from './windows/server/ad/DirectoryStore';
+import { AD_WEB_SERVICES_PORT, closeOnUnreadableRequest, greetWithRpcOverHttp, KPASSWD_PORT, RPC_OVER_HTTP_ENDPOINT_MAPPER_PORT } from './windows/server/ad/domainControllerPorts';
+import { accountNameOf, principalKeyAmong, type PrincipalKey } from './windows/PrincipalName';
 import { createAuditIdentity, SYSTEM_SID, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
-import { NTLM_NETWORK_LOGON, type WindowsLogonDetails } from './windows/events';
+import { NTLM_NETWORK_LOGON, type WindowsLogonDetails, type WindowsLogonEventPayload, type WindowsLogonFailureCause } from './windows/events';
 import { WindowsSecurityAuditProjection, type FirewallStartState } from './windows/WindowsSecurityAuditProjection';
 import { WindowsEventLogProjection } from './windows/WindowsEventLogProjection';
 import { WindowsServicePortProjection, type WindowsEndpointDeclaration } from './windows/WindowsServicePortProjection';
@@ -193,27 +213,32 @@ import { PortProxyTable } from './windows/PortProxyTable';
 import { PrefixPolicyStore } from './windows/PrefixPolicyStore';
 import type { DestinationPolicy } from '../layers/internet/DestinationSelection';
 import { PortProxyEndpoint } from './windows/PortProxyEndpoint';
-import { ServiceControlError, WindowsServiceManager } from './windows/WindowsServiceManager';
+import { isBuiltinServiceAccount, ServiceControlError, WindowsServiceManager } from './windows/WindowsServiceManager';
 import { WindowsAuditPolicy, cmdAuditpol } from './windows/WindowsAuditPolicy';
 import { cmdSecedit } from './windows/security/WinSecedit';
 import { WindowsWinRmConfig, WINRM_FIREWALL_RULES, WINRM_HTTP_PORT, WINRM_HTTPS_PORT, type WinRmTransport } from './windows/WindowsWinRmConfig';
 import { cmdWinrm } from './windows/WinRmCommand';
-import { WindowsProcessManager } from './windows/WindowsProcessManager';
+import { SYSTEM_PID, WindowsProcessManager } from './windows/WindowsProcessManager';
 import { defaultHostClockPort, type HostClockPort } from '../core/time/HostClockPort';
 import { PathClock } from '../core/time/PathClock';
-import { PSRegistryProvider, classicEventSources, parseRegistryAddress, WINDOWS_CLIENT_PRODUCT_IDENTITY, WINDOWS_SERVER_PRODUCT_IDENTITY, type RegistryValue, type RegistryValueChange } from './windows/PSRegistryProvider';
+import { PSRegistryProvider, classicEventSources, parseRegistryAddress, WINDOWS_CLIENT_PRODUCT_IDENTITY, WINDOWS_SERVER_PRODUCT_IDENTITY, type RegistryAddress, type RegistryValue, type RegistryValueChange } from './windows/PSRegistryProvider';
 import { PSEventLogProvider } from './windows/PSEventLogProvider';
 import { cmdHelp } from './windows/WinHelp';
 import { cmdIpconfig } from './windows/WinIpconfig';
 import { cmdNetsh } from './windows/WinNetsh';
-import { cmdPing, pingExitCode } from './windows/WinPing';
+import { cmdPing, pingExitCode, planWinPingStream } from './windows/WinPing';
 import { cmdArp } from './windows/WinArp';
 import { cmdGetmac } from './windows/WinGetmac';
 import { REMOTE_CAPABLE_COMMANDS, extractRemoteTarget, credentialWithoutComputer, invalidSyntax, type RemoteTarget } from './windows/WinRemoteTarget';
-import { findInvalidWindowsArgument, invalidArgumentError, SYSTEMINFO_SWITCHES } from './windows/WinSwitchGuard';
+import { findInvalidWindowsArgument, GPRESULT_SWITCHES, invalidArgumentError, SYSTEMINFO_SWITCHES } from './windows/WinSwitchGuard';
 import { cmdTracert, tracertHostOf, type TracertHost } from './windows/WinTracert';
 import { cmdRoute } from './windows/WinRoute';
 import { cmdWevtutil } from './windows/WinWevtutil';
+import { cmdVssadmin, type VssadminMachine } from './windows/backup/WinVssadmin';
+import { cmdWbadmin, type WbadminMachine } from './windows/backup/WinWbadmin';
+import { ShadowCopyStore } from './windows/backup/ShadowCopyStore';
+import { WindowsImageBackup } from './windows/backup/WindowsImageBackup';
+import { WindowsSystemState } from './windows/backup/SystemState';
 import { cmdWhoami } from './windows/WinWhoami';
 import { cmdNetHelpmsg, systemError } from './windows/WinNetMessages';
 import { cmdNetUser, cmdNetLocalgroup, cmdNetGroup, type NetUserContext } from './windows/WinNetUser';
@@ -229,7 +254,7 @@ import {
   cmdNetUse, establishMapping, nextFreeDrive, observedMappingStatus, plainNetworkError, releaseMapping, restorePersistentMappings, type NetUseEntry,
 } from './windows/WinNetUse';
 import { NetworkDrive } from './windows/NetworkDrive';
-import { RemoteVolumeError } from './windows/RemoteVolume';
+import { RemoteVolumeError, type RemoteVolume } from './windows/RemoteVolume';
 import { cmdNetView } from './windows/WinNetView';
 import { requestDfsReferral, requestShareEnum } from './windows/server/smb/SmbClient';
 import { hostRegistrationRequest } from './windows/domain/DnsHostRegistration';
@@ -243,16 +268,20 @@ import { dialSmbShare, type SmbDialResult, type SmbMappingRequirements } from '.
 import { WinRmServerHandler } from './windows/server/winrm/WinRmServer';
 import { parseSubscriptionXml, type WecSubscription } from './windows/server/wec/WecSubscription';
 import { LdapServerHandler } from './windows/server/ad/ldap/LdapServer';
+import { DirectoryWriteAccess } from './windows/server/ad/ldap/DirectoryWriteAccess';
+import { DirectoryWriteAudit } from './windows/server/ad/ldap/DirectoryWriteAudit';
 import { selfSignedLdapCert } from './windows/server/ad/ldap/ldapStartTls';
 import { dialLdap } from './windows/server/ad/ldap/LdapClient';
 import { parseFilter as parseLdapFilter } from './windows/server/ad/ldap/LdapFilterString';
 import { getForestForDomain } from './windows/server/ad/forest/Forest';
+import { rankOfDomainMode, rankOfForestMode } from './windows/server/ad/adFunctionalLevels';
+import { performDirectoryOperation } from './windows/server/ad/ldap/directoryOperations';
 import { verifyApReq } from '@/network/kerberos/ApReqVerifier';
 import { KdcSessionHandler } from '@/network/kerberos/KdcSession';
 import { dialKdc, buildApReq } from '@/network/kerberos/KerberosClient';
 import { KU_AP_REQ_AUTHENTICATOR } from '@/network/kerberos/crypto';
-import { principalName, PrincipalNameType } from '@/network/kerberos/types';
-import { KerberosTicketCache } from '@/network/kerberos/KerberosTicketCache';
+import { KDC_OPT_FORWARDABLE, KDC_OPT_RENEWABLE, principalName, PrincipalNameType, type PrincipalName } from '@/network/kerberos/types';
+import { KerberosTicketCache, type CachedTicket } from '@/network/kerberos/KerberosTicketCache';
 import { KerberosSignalStore } from '@/network/kerberos/observables';
 import { KerberosSignalRefreshActor } from '@/network/kerberos/actors/KerberosSignalRefreshActor';
 import {
@@ -289,10 +318,22 @@ import { peerLiveness } from '@/network/protocols/ssh/sessionLiveness';
 // eslint-disable-next-line no-restricted-imports
 import { EquipmentRegistry } from '../equipment/EquipmentRegistry';
 import type { EventLogEntry } from './windows/PSEventLogProvider';
-import { type DomainMembership, type DomainPrincipal, type DomainPrincipals, type DomainSession, type GroupPolicyClientState, type WindowsDomainState, parseDomainQualifiedUser } from './windows/domain/DomainTypes';
+import { type DomainMembership, type DomainPrincipal, type DomainPrincipals, type DomainSession, DomainTokenIdentity, type GroupPolicyClientState, type GroupPolicySource, type WindowsDomainState, parseDomainQualifiedUser } from './windows/domain/DomainTypes';
 import { joinDomain, type DomainJoinResult } from './windows/domain/DomainJoinClient';
-import { logonDomainUser, lookupDomainGroups, lookupDomainPrincipal } from './windows/domain/DomainLogonClient';
+import { DOMAIN_CONTROLLERS, expandTokenIdentity, logonDomainUser, tokenIdentitySids, lookupDomainSession, lookupDomainPrincipal } from './windows/domain/DomainLogonClient';
+import { policyAudience, type PolicyAudience } from './windows/server/ad/gpoSecurity';
 import { pullGroupPolicy } from './windows/domain/GpoPullClient';
+import { renderGroupPolicyResult } from './windows/domain/GroupPolicyResultReport';
+import { domainRoleOf, osConfigurationName, type WindowsDomainRole } from './windows/domain/DomainRole';
+import { processLapsPolicy } from './windows/laps/LapsClient';
+import { isLapsAttribute } from './windows/laps/LapsAttributes';
+import { LapsDirectory } from './windows/laps/LapsDirectory';
+import { httpCertificateBindings } from './windows/server/iis/HttpCertificateBinding';
+import { BitLockerVolumes } from './windows/bitlocker/BitLockerVolumes';
+import { BITLOCKER_LOG, BITLOCKER_PROVIDER } from './windows/bitlocker/BitLockerLog';
+import { runManageBde } from './windows/bitlocker/ManageBde';
+import { LAPS_POLICY_KEY } from './windows/laps/LapsPolicy';
+import { LAPS_OPERATIONAL_LOG, LAPS_PROVIDER } from './windows/laps/LapsEvents';
 import { GROUP_POLICY_SYSTEM_KEY, backgroundRefreshDisabled, refreshDelayMs } from './windows/domain/GroupPolicyRefresh';
 import { resetComputerSecretOverWire, removeComputerAccountOverWire, renameComputerAccountOverWire } from './windows/domain/ComputerSecureChannelClient';
 import { randomSecret } from '@/network/kerberos/crypto';
@@ -306,7 +347,8 @@ import type { GpoSettings } from './windows/server/ad/AdTypes';
 import { normalisedPolicyKey } from './windows/server/ad/AdTypes';
 import { cmdNltest, cmdDcdiag, cmdKlist } from './windows/WinDomainDiag';
 import { discoverDc, readClientSiteName } from './windows/domain/DcHostnameDiscovery';
-import { listDomainControllers, readDomainAccount } from './windows/domain/MemberDirectoryQueries';
+import { directoryOfController, type DomainDirectory } from './windows/domain/DomainAccountQueries';
+import { listDomainControllers, openMemberDirectory, readDomainAccount } from './windows/domain/MemberDirectoryQueries';
 import { locateDomainController, type DnsRecordLookup } from './windows/domain/DcLocator';
 import { cmdRepadmin, type RepadminContext } from './windows/WinRepadmin';
 import { cmdDnscmd } from './windows/WinDnscmd';
@@ -320,12 +362,13 @@ import { DFSR_PORT, DfsrServerHandler } from './windows/server/dfs/DfsReplicatio
 import { WindowsRdpConfig } from './windows/WindowsRdpConfig';
 import { cmdLogoff, cmdQuerySession, cmdQueryUser, cmdTsdiscon, type RdpCommandContext, type RdpCommandResult } from './windows/WinRdpCommands';
 import { PWSH_BANNER } from './windows/PSConstants';
-import { SERVICES_SESSION_ID, CONSOLE_SESSION_ID } from './windows/server/rdp/RdpSession';
+import type { RdpCredentials } from './windows/server/rdp/CredSsp';
+import { SERVICES_SESSION_ID, CONSOLE_SESSION_ID, type RdpSessionState } from './windows/server/rdp/RdpSession';
 import { NETWORK_LOGON, REMOTE_INTERACTIVE_LOGON, RdpServerHandler } from './windows/server/rdp/RdpServer';
 import { connectRdp, dialRdp, type RdpConnection, type RdpDialResult } from './windows/server/rdp/RdpClient';
 import type { RdpDesktop, RdpDesktopScreen } from './windows/server/rdp/RdpMessages';
 import { generateRsaKeyPair, type RsaKeyPair } from '@/crypto/rsa';
-import { WindowsPowerControl } from './windows/power/WindowsPowerControl';
+import { WindowsPowerControl, type PrivilegeExercise } from './windows/power/WindowsPowerControl';
 import { WindowsUpdateAgent } from './windows/updates/WindowsUpdateAgent';
 import { WSUS_PORT, WsusServerHandler } from './windows/server/wsus/WsusRole';
 import { LPD_PORT, LpdServerHandler } from './windows/server/print/LpdTransport';
@@ -363,7 +406,7 @@ import { cmdTzutil } from './windows/WinTzutil';
 import { cmdEventcreate } from './windows/WinEventcreate';
 import { cmdDir } from './windows/WinDir';
 import { cmdWhere } from './windows/WinWhere';
-import { programStem } from './windows/WinPrograms';
+import { programStem, shippedImagePath } from './windows/WinPrograms';
 import { commandExitCode } from './windows/cmdExitCode';
 import { cmdComp } from './windows/WinComp';
 import { PATHPING_HELP, parseWinPathpingArgs, runPathping } from './windows/WinPathping';
@@ -397,9 +440,12 @@ import {
   cmdSort, enterDirectory,
 } from './windows/WinFileCommands';
 import { directoryOfDrive, driveLetterOf, uncRootOf } from './windows/windowsPath';
+import { oracleWantedBy } from '@/adapters/oracle/OraclePlatform';
 import { installOracleClientHooks } from './linux/oracleClientHooks';
 import { runOrapki } from '../oracle-net/orapki';
 import { SmbServerConfiguration } from './windows/SmbServerConfiguration';
+import { SmbClientConfiguration } from './windows/SmbClientConfiguration';
+import type { SmbParameterStore } from './windows/SmbConfiguration';
 import { windowsDialectRevision } from './windows/server/smb/SmbDialect';
 import type { HostCapableDevice } from '@/network';
 import { ERROR_BAD_NETPATH, ERROR_PATH_NOT_FOUND } from './windows/win32ErrorText';
@@ -417,6 +463,8 @@ import { padToWidth } from '@/network/devices/shells/cli/TextTable';
  * `findstr` behaviour (use `/C:"..."` to force a single literal substring).
  */
 /** Le pas du planificateur de tâches — la minute, comme sous Windows. */
+const LANMAN_SERVER_PARAMETERS = 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\LanmanServer\\Parameters';
+const LANMAN_WORKSTATION_PARAMETERS = 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters';
 const TASK_TICK_MS = 60_000;
 const S4U_LOGON: WindowsLogonDetails = {
   processName: SSHD_EXECUTABLE, logonProcess: 'sshd', authenticationPackage: 'MICROSOFT_AUTHENTICATION_PACKAGE_V1_0',
@@ -506,6 +554,34 @@ function refusalSeenBy(offered: { username: string; password: string } | undefin
   return offered === undefined && error === WINRM_BAD_CREDENTIALS ? WINRM_ACCESS_DENIED : error;
 }
 
+const SELF_ANNOUNCED_PROGRAMS = new Set(['powershell', 'pwsh']);
+const LAPS_CYCLE_MS = 3_600_000;
+
+interface DomainLogon {
+  readonly tickets: KerberosTicketCache;
+  readonly drives: Map<string, NetUseEntry>;
+  readonly shares: Map<string, NetUseEntry>;
+  readonly secret: string | null;
+}
+
+const leafName = (qualified: string): string => qualified.slice(qualified.indexOf('\\') + 1);
+
+const auditedProcess = (actor: FileActor): { pid: number; name: string } => ({ pid: actor.pid ?? 0, name: actor.pid === SYSTEM_PID ? '' : actor.process });
+
+type UnattendedLogon = 'batch' | 'service';
+
+interface UnattendedSession {
+  readonly account: string;
+  readonly session: DomainSession | null;
+  readonly failure: WindowsLogonFailureCause | null;
+}
+
+const TASK_SETTLE_TURNS = 1000;
+const UNATTENDED_LOGON_TYPES: Readonly<Record<UnattendedLogon, number>> = { batch: 4, service: 5 };
+const UNATTENDED_LOGON_PROCESS: Readonly<Record<UnattendedLogon, string>> = {
+  batch: 'C:\\Windows\\System32\\svchost.exe', service: 'C:\\Windows\\System32\\services.exe',
+};
+
 export class WindowsPC extends EndHost implements UserAccountHost {
   protected override echoPayload(dataSize: number): readonly number[] {
     return windowsEchoData(dataSize);
@@ -563,7 +639,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   /** The active domain logon (`LAB\alice`/`alice@lab.local`), if any — distinct from `userMgr.currentUser`, which domain logon also updates for prompt/env-var purposes. */
   private domainSession: DomainSession | null = null;
   /** Real Kerberos ticket cache (PRD-Windows-Server-Advanced.md §5 P2) — populated by an actual AS exchange as a side effect of domain logon, backing `klist`. */
-  private readonly kerberosTicketCache: KerberosTicketCache = new KerberosTicketCache();
+  private kerberosTicketCache: KerberosTicketCache = new KerberosTicketCache();
   /** One entry per `replicateFrom` cycle, annotated intra-/inter-site (PRD-Windows-Server-Advanced.md §5 P6) — this simulator's minimal stand-in for a real replication event log (full observability arrives at §5 P12). */
   /** `repadmin /options` (PRD-Repadmin.md P8) — this DC's NTDS Settings flags. `DISABLE_OUTBOUND_REPL`/`DISABLE_INBOUND_REPL` have a real causal effect on `ReplicationServerHandler`/`replicateFrom`; `IS_GC`/`DISABLE_SPN_REGISTRATION` are declarative storage only (§2.1 P8). */
   private readonly ntdsOptions = new Set<NtdsOption>();
@@ -637,19 +713,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   getWindowsEdition(): 'client' | 'server' { return 'client'; }
 
-  private async runPowerShellCode(code: string): Promise<string> {
-    const interpreter = this.getPowerShellInterpreter();
+  private async runPowerShellCode(code: string, interpreter: PSInterpreter = this.getPowerShellInterpreter()): Promise<string> {
     interpreter.beginInteractive(code);
     for (;;) {
       try {
         return interpreter.resumeInteractive();
       } catch (e) {
-        if (await interpreter.settleAwaited(e)) continue;
-        if (!(e instanceof NativeCommandNeedsAsync)) {
-          if (e instanceof PSRuntimeError) return e.message;
-          throw e;
-        }
-        await this.answerNativeCommand(interpreter, e);
+        if (e instanceof PendingHostStep) await this.answerHostStep(interpreter, e);
+        else if (e instanceof PSRuntimeError) return e.message;
+        else throw e;
       }
     }
   }
@@ -742,12 +814,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.certStore,
   );
   /** SMB share table (`net share` / `New-SmbShare`) — instance-owned (PRD-Windows-Server.md §7 risk 6). */
-  readonly smbShares: SmbShareTable = new SmbShareTable();
-  readonly smbServerConfiguration = new SmbServerConfiguration();
+  readonly smbShares: SmbShareTable = new SmbShareTable((principal) => this.principalKey(principal));
+  readonly smbServerConfiguration = new SmbServerConfiguration(this.smbParametersUnder(LANMAN_SERVER_PARAMETERS));
+  readonly smbClientConfiguration = new SmbClientConfiguration(this.smbParametersUnder(LANMAN_WORKSTATION_PARAMETERS));
   /** `net use` drive-letter mappings — instance-owned. */
-  readonly netUseTable: Map<string, NetUseEntry> = new Map();
+  netUseTable: Map<string, NetUseEntry> = new Map();
   private readonly networkDrives = new WeakMap<NetUseEntry, NetworkDrive>();
-  private readonly implicitShares = new Map<string, NetUseEntry>();
+  private implicitShares = new Map<string, NetUseEntry>();
+  private domainLogonSecret: string | null = null;
   private readonly deviceTemporaryDrives: Array<{ letter: string; depth: number }> = [];
   /** Live inbound SMB sessions (`Get-SmbSession` / `net session`). */
   readonly smbSessions: SmbSessionTable = new SmbSessionTable();
@@ -776,6 +850,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.createPorts();
     this.fs = new WindowsFileSystem(name);
     this.fs.setClock(() => this.getSystemClockMs());
+    this.fs.attachPrincipalNaming(this.principalKey);
+    this.registry.attachPrincipalNaming(this.principalKey);
     this.fs.attachProcesses({
       driveDirectory: letter => this.driveDirectory(letter),
       directoriesInUse: () => this.directoriesInUse(),
@@ -786,6 +862,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       shareAt: (server, share) => this.networkShareAt(server, share),
       letters: () => [...this.netUseTable.values()].map(entry => entry.local).filter(local => local !== ''),
     });
+    this.fs.attachVolumeLocks(this.bitLocker);
     this.seedVolumesFromHardware();
     seedWindowsOpenSshFiles(this.fs);
     // Materialise the event logs as .evtx files under winevt\Logs.
@@ -796,6 +873,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.userMgr.attachUserRights(this.userRights);
     this.userMgr.attachTokenFilter(() => this.uacFiltersToken(this.userMgr.currentUser, this.currentLogon()));
     this.userMgr.attachDomain(() => this.domainPrincipals(), () => this.activeDomainSession());
+    this.userMgr.attachDirectoryMembership((account) => this.directoryNamesOf(account));
     this.userMgr.attachMachine({
       nowMs: () => this.simulatedDate().getTime(),
       hostname: () => this.hostname,
@@ -812,6 +890,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     // under `HKLM:\SYSTEM\CurrentControlSet\Services`, so `sc qc` and
     // `reg query` cannot end up describing the same service differently.
     this.svcMgr.attachRegistrySink(this.registry);
+    this.svcMgr.attachLogonHost({
+      knows: (account) => this.knowsAccount(account),
+      logOn: (account, secret) => this.logOnUnattended(account, secret ?? '', 'service').failure,
+      logOff: (account) => this.logOffUnattended(account, 'service'),
+    });
     this.svcMgr.attachImageLocator({ locate: (commandLine) => launchedImage(commandLine, (path) => this.fs.isFile(path)) });
     this.procMgr = new WindowsProcessManager();
     this.procMgr.attachServiceManager(this.svcMgr, () => this.simulatedDate().getTime());
@@ -825,7 +908,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     });
     this.eventLog.announceExistingSources();
     for (const registration of classicEventSources()) this.eventLog.newEventLog(registration.log, registration.source);
-    this.eventLog.attachCallerToken(() => this.userMgr.accessTokenSids());
+    this.eventLog.attachCallerToken(() => (isSystemAccount(this.userMgr.currentUser) ? SYSTEM_TOKEN_SIDS : this.currentAccessToken()?.enabledSids ?? new Set()));
     this.eventLog.attachClearedHook((logName, backupPath) => this.auditLogCleared(logName, backupPath));
     this.auditPolicy.attachChangeListener((subcategory, changes) => {
       if (!this.auditPolicy.isEnabled('Audit Policy Change', 'success')) return;
@@ -834,6 +917,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.initDefaultSockets();
     this.wireReactiveProjections();
     this.auditPolicy.seedDefaults(type === 'windows-server' ? 'server' : 'client');
+    this.registry.currentUserSid = () => this.registryUserSid();
+    this.registry.accountOfSid = (sid) => this.accountOfSid(sid);
+    this.registry.signedInUserSids = () => this.signedInUserSids();
     this.registry.onValueChanged = (change) => {
       this.reconcileListeners();
       if (change) this.auditRegistryChange(change);
@@ -841,6 +927,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.startScheduledTaskTicker();
     this.installOracleInstantClient();
     this.fs.attachContentInspector(this.defender);
+    this.fs.attachAccessAuditor(this.fileAccessAuditor());
   }
 
   // ─── LLMNR / mDNS (client DNS Windows) ──────────────────────────
@@ -904,6 +991,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const groups = (write: () => void): void => {
       if (this.auditPolicy.isEnabled('Security Group Management', 'success')) write();
     };
+    const computers = (write: () => void): void => {
+      if (this.auditPolicy.isEnabled('Computer Account Management', 'success')) write();
+    };
     const audit = (): WindowsSecurityAudit => this.securityAudit();
     return {
       actor: () => this.userMgr.currentUser || 'Administrator',
@@ -912,9 +1002,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       accountDisabled: (account, actor) => accounts(() => audit().accountDisabled(account, actor)),
       accountChanged: (account, actor) => accounts(() => audit().accountChanged(account, actor)),
       accountDeleted: (account, actor) => accounts(() => audit().accountDeleted(account, actor)),
-      accountRenamed: (account, newName, actor) => accounts(() => audit().accountRenamed(account, newName, actor)),
+      accountRenamed: (account, newName, actor) => {
+        accounts(() => audit().accountRenamed(account, newName, actor));
+        this.userMgr.followRename(account, newName);
+      },
       accountUnlocked: (account, actor) => accounts(() => audit().accountUnlocked(account, actor)),
       passwordReset: (account, actor) => accounts(() => audit().passwordReset(account, actor)),
+      computerCreated: (computer, actor, attributes) => computers(() => audit().computerCreated(computer, actor, attributes)),
+      computerChanged: (computer, actor, attributes) => computers(() => audit().computerChanged(computer, actor, attributes)),
+      computerDeleted: (computer, actor) => computers(() => audit().computerDeleted(computer, actor)),
       groupCreated: (group, scope, actor) => groups(() => audit().groupCreated(group, actor, scope)),
       groupDeleted: (group, scope, actor) => groups(() => audit().groupDeleted(group, actor, scope)),
       groupChanged: (group, scope, actor, samAccountName) => groups(() => audit().groupChanged(group, actor, scope, samAccountName)),
@@ -925,6 +1021,24 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private readonly knownDomainSids = new Map<string, string>();
 
+  private readonly principalKey: PrincipalKey = (principal) => principalKeyAmong(principal, {
+    machine: this.hostname, domain: this.domainPrincipals(), holdsDirectory: this.isDomainController(),
+  });
+
+  private actorPrincipal(actor: FileActor): FsPrincipal {
+    const session = this.activeDomainSession();
+    const signedIn = session !== null && this.principalKey(actor.user) === this.principalKey(`${session.netbiosName}\\${session.sam}`);
+    const local = !this.principalKey(actor.user).includes('\\');
+    const known = local || signedIn ? principalOf(this.userMgr, accountNameOf(actor.user)) : { name: actor.user, groups: [], administrator: false };
+    return { ...known, groups: [...known.groups, ...actor.groups ?? []] };
+  }
+
+  private removeEveryRoute(network: IPAddress, mask: SubnetMask, filter?: RouteRemovalFilter): boolean {
+    let removed = 0;
+    while (this.removeRoute(network, mask, filter)) removed += 1;
+    return removed > 0;
+  }
+
   private domainPrincipals(): DomainPrincipals | null {
     const store = this.getDirectoryStore();
     if (store) return { netbios: store.netbiosName, dnsName: store.getRealm(), find: (sam) => this.principalOfOwnDirectory(sam) };
@@ -933,8 +1047,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return { netbios: membership.netbiosName, dnsName: membership.dnsName, find: (sam) => this.principalOfJoinedDomain(membership, sam) };
   }
 
-  private principalOfOwnDirectory(sam: string): DomainPrincipal | null {
+  private principalOfOwnDirectory(identity: string): DomainPrincipal | null {
     const store = this.getDirectoryStore()!;
+    const sam = store.resolveSidToSam(identity);
     const user = store.getUser(sam);
     if (user) return { account: `${store.netbiosName}\\${user.sam}`, kind: 'User', sid: user.sid };
     const sid = store.getGroupSid(sam);
@@ -943,17 +1058,17 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private principalOfJoinedDomain(membership: DomainMembership, sam: string): DomainPrincipal | null {
     const found = lookupDomainPrincipal(this.getTcpStack(), membership, { user: `${this.getHostname()}$`, password: membership.machineSecret }, sam);
-    if (found !== null && found.sid !== '') this.knownDomainSids.set(sam.toLowerCase(), found.sid);
+    if (found !== null && found.sid !== '') this.knownDomainSids.set(accountNameOf(found.account), found.sid);
     return found;
   }
 
   private auditDomainView(): AuditDomainView | null {
     const store = this.getDirectoryStore();
     if (store) {
-      return { netbios: store.netbiosName, accountSid: (sam) => store.getUser(sam)?.sid || undefined, groupSid: (name) => store.getGroupSid(name) ?? undefined };
+      return { netbios: store.netbiosName, accountSid: (sam) => store.principalNamed(sam)?.sid, accountDn: (sam) => store.principalNamed(sam)?.dn };
     }
     const membership = this.domainMembership;
-    return membership === null ? null : { netbios: membership.netbiosName, accountSid: (sam) => this.knownDomainSids.get(sam.toLowerCase()), groupSid: () => undefined };
+    return membership === null ? null : { netbios: membership.netbiosName, accountSid: (sam) => this.knownDomainSids.get(sam.toLowerCase()) };
   }
 
   private runSecedit(args: string[], fs: WindowsFileSystem, cwd: string): string {
@@ -975,7 +1090,12 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   );
 
   private principalSid(principal: string): string {
-    return /^BUILTIN\\/i.test(principal) ? this.auditIdentity.groupSidOf(accountNameOf(principal)).sid : this.auditIdentity.sidOf(principal);
+    const account = accountNameOf(principal);
+    if (/^BUILTIN\\/i.test(principal)) return this.auditIdentity.groupSidOf(account).sid;
+    if (!this.principalKey(principal).includes('\\')) {
+      return this.auditIdentity.sidOf(this.isDomainController() ? account : `${this.hostname}\\${account}`);
+    }
+    return this.knownDomainSids.get(account) ?? this.userMgr.domainPrincipal(principal)?.sid ?? this.auditIdentity.sidOf(principal);
   }
 
   securityAudit(): WindowsSecurityAudit {
@@ -1000,21 +1120,44 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       logName, this.userMgr.currentUser || 'Administrator', backupPath);
   }
 
-  /**
-   * 4663 — un objet audité vient d'être touché.
-   *
-   * Deux conditions, et les deux comptent : la sous-catégorie « File
-   * System » doit être activée *et* l'objet doit porter une SACL qui
-   * couvre cet accès. C'est ce couple qui fait de l'audit d'objets
-   * quelque chose d'utilisable : activer la stratégie sans poser de
-   * SACL noierait le journal sous chaque lecture de fichier du système.
-   */
-  auditObjectAccess(absPath: string, access: string, accessMask: string): void {
-    if (!this.auditPolicy.isEnabled('File System', 'success')) return;
-    const who = this.userMgr.currentUser || 'Administrator';
-    if (!this.fs.isAudited(absPath, who, access)) return;
-    this.securityAudit().objectAccessed(
-      absPath, access, accessMask, who);
+  private recordingFileAccess = false;
+
+  private recordFileAccess(path: string, right: AuditedRight, outcome: 'success' | 'failure', given: FileActor | undefined, removed: boolean): void {
+    if (this.recordingFileAccess || !this.auditPolicy.isEnabled('File System', outcome)) return;
+    const actor = given ?? this.localFileActor();
+    if (!this.fs.isAudited(path, accessIdentities(this.actorPrincipal(actor)), right, outcome)) return;
+    const access = { path: this.fs.canonicalPath(path), right, user: actor.user, process: auditedProcess(actor) };
+    this.recordingFileAccess = true;
+    try {
+      if (outcome === 'failure') this.securityAudit().objectRefused(access);
+      else this.securityAudit().objectAccessed(access, removed);
+    } finally {
+      this.recordingFileAccess = false;
+    }
+  }
+
+  private fileAccessAuditor(): FileAccessAuditor {
+    return {
+      used: (path, _entry, right, actor) => this.recordFileAccess(path, right, 'success', actor, right === 'delete'),
+      renamed: (path, _entry, actor) => this.recordFileAccess(path, 'delete', 'success', actor, false),
+      refused: (path, right, actor) => this.recordFileAccess(path, right, 'failure', actor, false),
+    };
+  }
+
+  fileSddlOf(descriptor: WinSecurityDescriptor): string {
+    return fileSddl(descriptor, this.sidLookup());
+  }
+
+  ownedFileSddlOf(descriptor: WinSecurityDescriptor, group: string): string {
+    return ownedFileSddl(descriptor, group, this.sidLookup());
+  }
+
+  registryKeySddlOf(security: RegistrySecurity, group: string): string {
+    return registryKeySddl(security, group, this.sidLookup());
+  }
+
+  private sidLookup(): SidLookup {
+    return { sidOf: (principal) => (this.principalKey(principal).includes('\\') ? undefined : this.userMgr.getGroup(accountNameOf(principal))?.sid) ?? this.principalSid(principal) };
   }
 
   /**
@@ -1032,17 +1175,26 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   /** 5140 — un client a atteint un partage. */
-  auditShareAccessed(shareName: string, path: string, user: string, sourceAddress: string): void {
+  auditShareAccessed(shareName: string, path: string, user: string, sourceAddress: string, sourcePort?: number): void {
     if (!this.auditPolicy.isEnabled('File Share', 'success')) return;
     this.securityAudit().shareAccessed(
-      shareName, path, user, sourceAddress);
+      shareName, path, user, sourceAddress, sourcePort);
   }
 
-  /** 4670 — les permissions d'un objet du système de fichiers ont changé. */
-  auditPermissionChange(absPath: string, identity: string, permissions: string): void {
-    if (!this.auditPolicy.isEnabled('File System', 'success')) return;
-    this.securityAudit().permissionChanged(
-      absPath, identity, permissions, this.userMgr.currentUser || 'Administrator');
+  announceDescriptorChange(path: string, previous: WinSecurityDescriptor): void {
+    const current = this.fs.effectiveDescriptorOf(path);
+    if (current === null) return;
+    const previousSddl = this.fileSddlOf(previous);
+    const currentSddl = this.fileSddlOf(current);
+    if (currentSddl === previousSddl) return;
+    const actor = this.localFileActor();
+    this.getBus().publish({
+      topic: 'windows.filesystem.acl-changed',
+      payload: {
+        deviceId: this.id, path, previousSddl, currentSddl,
+        changedBy: this.userMgr.currentUser || 'Administrator', process: auditedProcess(actor),
+      },
+    });
   }
 
   /** Quand la transcription de cette machine a commencé, et où. */
@@ -1186,11 +1338,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private powerShellHostPids: number[] = [];
 
-  private spawnConsolePowerShell(): number {
+  private spawnConsolePowerShell(commandLine?: string): number {
     const console = this.procMgr.getProcessesByName('cmd.exe')[0] ?? this.procMgr.getProcessesByName('explorer.exe')[0];
     const user = this.userMgr.currentUser;
     return this.procMgr.spawnProcess('pwsh.exe', console?.pid ?? 4, this.userMgr.qualifiedAccountName(user) ?? user, {
-      session: 'Console', sessionId: 1, elevation: this.resolveElevationForCurrentUser(),
+      session: 'Console', sessionId: 1, elevation: this.resolveElevationForCurrentUser(), commandLine,
     }).pid;
   }
 
@@ -1314,14 +1466,21 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   override powerOn(): void {
-    if (!this.getIsPoweredOn()) {
+    const starting = !this.getIsPoweredOn();
+    if (starting) {
       this.eventLog.writeEventLog('System', 'EventLog', 6005, 'Information', 'The Event log service was started.');
+      if (lsaRunsProtected(this.registry)) {
+        this.eventLog.writeEventLog('System', 'Microsoft-Windows-Wininit', 12, 'Information', 'LSASS.exe was started as a protected process with level: 4');
+      }
       this.updateAgent.completeAtBoot();
+      this.getRoleManager()?.completeAtBoot();
+      this.bitLocker.completeAtBoot();
     }
     super.powerOn();
     this.prefixPolicies.boot();
     this.reconcileListeners();
     this.startScheduledTaskTicker();
+    if (starting) void this.runLogonPrograms(CONSOLE_SESSION_ID);
   }
 
   override powerOff(): void {
@@ -1444,7 +1603,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.securityAuditProjection = new WindowsSecurityAuditProjection(
       bus, this.securityAudit(), this.id, this.auditPolicy,
       () => this.isCommandLineAuditEnabled(),
-      (account) => this.userMgr.isAdmin(account),
+      { tokenOf: (logon) => this.auditedLogonToken(logon), isElevated: (account) => this.userMgr.isAdmin(this.localAccountOf(account) ?? account) },
       () => this.firewallStartState(),
     );
     this.eventLogProjection?.dispose();
@@ -1471,6 +1630,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       active: () => this.svcMgr.isStarted('LanmanServer') && this.netbiosAddresses().length > 0,
       addresses: () => this.netbiosAddresses(),
       accept: () => (socket) => this.serveSmb(socket),
+    });
+    this.servicePortProjection.declareEndpoint({
+      owner: { image: 'System' },
+      active: () => this.netbiosAddresses().length > 0,
+      endpoint: this.netbiosNames,
     });
     this.servicePortProjection.declare({
       ports: () => this.winRmPorts('HTTP'),
@@ -1499,6 +1663,27 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       owner: { image: 'lsass.exe' },
       active: () => this.isDomainController(),
       accept: () => (socket) => this.serveKdc(socket),
+    });
+    this.servicePortProjection.declare({
+      ports: [KPASSWD_PORT],
+      owner: { image: 'lsass.exe' },
+      active: () => this.isDomainController(),
+      accept: () => closeOnUnreadableRequest,
+      families: DUAL_STACK,
+    });
+    this.servicePortProjection.declare({
+      ports: [RPC_OVER_HTTP_ENDPOINT_MAPPER_PORT],
+      owner: { service: 'RpcSs' },
+      active: () => this.isDomainController() && this.svcMgr.isStarted('RpcSs'),
+      accept: () => greetWithRpcOverHttp,
+      families: DUAL_STACK,
+    });
+    this.servicePortProjection.declare({
+      ports: [AD_WEB_SERVICES_PORT],
+      owner: { service: 'ADWS' },
+      active: () => this.isDomainController() && this.svcMgr.isStarted('ADWS'),
+      accept: () => closeOnUnreadableRequest,
+      families: DUAL_STACK,
     });
     this.servicePortProjection.declare({
       ports: [AD_REPLICATION_PORT],
@@ -1706,11 +1891,39 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private _netbiosAddressesOff: (() => void) | null = null;
 
+  private readonly netbiosNames = new NetbiosNameService({
+    names: () => this.netbiosNameTable(),
+    interfaces: () => this.netbiosInterfaces(),
+    bind: (address, port, listener, { pid, processName }) => { this.udpBindAddress(address.toString(), port, listener, processName, undefined, { pid }); },
+    unbind: (address, port) => this.udpCloseAddress(address.toString(), port),
+    send: (from, to, port, payload) => { this.sendUdpDatagram(to, port, NETBIOS_NAME_PORT, payload, payload.length, { sourceIp: from }); },
+  });
+
+  private netbiosInterfaces(): NetbiosInterface[] {
+    return this.getPorts().flatMap((port): NetbiosInterface[] => {
+      const address = port.getIPAddress();
+      const mask = port.getSubnetMask();
+      const usable = !port.isCarrierless() && this.netbiosOptionOf(this.interfaceGuidOf(port.getName())) !== NETBIOS_DISABLED;
+      return usable && address !== null && mask !== null ? [{ address, broadcast: address.broadcastAddress(mask), mac: port.getMAC() }] : [];
+    });
+  }
+
   private netbiosAddresses(): string[] {
-    return this.getPorts()
-      .filter((port) => !port.isCarrierless() && this.netbiosOptionOf(this.interfaceGuidOf(port.getName())) !== NETBIOS_DISABLED)
-      .map((port) => port.getIPAddress()?.toString() ?? '')
-      .filter((address) => address !== '');
+    return this.netbiosInterfaces().map(({ address }) => address.toString());
+  }
+
+  private netbiosNameTable(): NetbiosName[] {
+    const domain = this.domainPrincipals()?.netbios ?? 'WORKGROUP';
+    return [
+      { name: this.hostname, suffix: SUFFIX_WORKSTATION, group: false },
+      { name: domain, suffix: SUFFIX_WORKSTATION, group: true },
+      ...(this.isDomainController() ? [{ name: domain, suffix: SUFFIX_DOMAIN_CONTROLLERS, group: true }] : []),
+      ...(this.svcMgr.isStarted('LanmanServer') ? [{ name: this.hostname, suffix: SUFFIX_FILE_SERVER, group: false }] : []),
+    ];
+  }
+
+  protected override boundAddressHearsBroadcasts(): boolean {
+    return true;
   }
 
   netbiosOptionOf(interfaceGuid: string): number {
@@ -1758,7 +1971,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const thumbprint = this.winrm.httpsListener()?.certificateThumbprint;
     const entry = thumbprint === undefined ? null : this.certStore.get(thumbprint);
     if (entry === null) { socket.close(); return; }
-    const stream = tlsServerStream(socket, new TlsServerSession({ serverCert: entry.cert, serverPrivateKey: entry.privateKey, alpnProtocols: [] }));
+    const stream = tlsServerStream(socket, new TlsServerSession({ serverCert: entry.cert, serverPrivateKey: entry.privateKey, alpnProtocols: [], ...schannelServerPolicy(this.registry) }));
     this.getWinRmServerHandler().register(stream, socket.remoteIp, this.reverseLookupClient(socket.remoteIp), socket.remotePort);
   }
 
@@ -1801,12 +2014,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private serveRdp(socket: TcpSocket): void {
-    const session = (topic: 'windows.session.reconnected' | 'windows.session.disconnected') => (user: string): void => {
-      this.getBus().publish({ topic, payload: { deviceId: this.id, account: user, logonType: REMOTE_INTERACTIVE_LOGON } });
+    const session = (topic: 'windows.session.reconnected' | 'windows.session.disconnected') => ({ userName, sessionName, clientName, clientAddress }: RdpSessionState): void => {
+      this.getBus().publish({
+        topic, payload: { deviceId: this.id, account: userName ?? '', logonType: REMOTE_INTERACTIVE_LOGON, sessionName, clientName, clientAddress },
+      });
     };
     new RdpServerHandler({
       security: this.rdp.security,
-      tlsConfig: { serverCert: this.getRdpTlsCertificate()!, serverPrivateKey: this.rdpTlsIdentity!.privateKey },
+      tlsConfig: { serverCert: this.getRdpTlsCertificate()!, serverPrivateKey: this.rdpTlsIdentity!.privateKey, ...schannelServerPolicy(this.registry) },
       standardSecurityKeys: () => (this.rdpStandardSecurityKeys ??= generateRsaKeyPair()),
       sessions: this.rdp.sessions,
       auth: {
@@ -1815,7 +2030,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
           u, p, logonType, false, false, workstation === undefined ? undefined : { workstation }),
         checkDomain: (u, p) => Boolean(this.tryDomainAuth(u, p)?.ok),
       },
-      desktopOf: (sessionId, userName) => this.rdpDesktopOf(sessionId, userName),
+      desktopOf: (sessionId, userName, credentials) => this.rdpDesktopOf(sessionId, userName, credentials),
       reportLogon: (user, logonType, clientAddress, failure, workstation) => {
         this.getBus().publish({
           topic: 'windows.account.logon',
@@ -1843,38 +2058,108 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private readonly rdpDesktops = new Map<number, { readonly desktop: RdpDesktop; close(): void }>();
 
-  private rdpDesktopOf(sessionId: number, userName: string): RdpDesktop | null {
+  private rdpDesktopOf(sessionId: number, userName: string, credentials: RdpCredentials | null): RdpDesktop | null {
     const existing = this.rdpDesktops.get(sessionId);
     if (existing !== undefined) return existing.desktop;
-    const account = this.resolveAccountName(userName) ?? userName;
+    const opened = this.openDesktop(userName, credentials?.password ?? null, { logon: 'remote-interactive', sessionId }, () => {
+      const ended = this.rdp.sessions.get(sessionId) === null;
+      if (ended) this.closeRdpDesktop(sessionId);
+      return ended;
+    }, () => this.closeRdpDesktop(sessionId));
+    if (opened === null) return null;
+    this.rdpDesktops.set(sessionId, opened);
+    return opened.desktop;
+  }
+
+  private interactiveDomainLogon(userName: string, password: string | null): { readonly session: DomainSession | null; readonly logon: DomainLogon } {
+    const logon: DomainLogon = { tickets: new KerberosTicketCache(), drives: new Map(), shares: new Map(), secret: password };
+    const parsed = this.domainMembership === null ? null : parseDomainQualifiedUser(userName, this.domainMembership);
+    if (parsed === null) return { session: null, logon };
+    if (password !== null) this.requestKerberosTgt(logon.tickets, parsed.sam, password);
+    return { session: this.lookedUpDomainSession(parsed.sam), logon };
+  }
+
+  private openDesktop(
+    userName: string, password: string | null, logonSession: { readonly logon: TokenLogon; readonly sessionId: number },
+    endedElsewhere: () => boolean = () => false, onClosed: () => void = () => undefined,
+  ): { readonly desktop: RdpDesktop; close(): void } | null {
+    const { session, logon } = this.interactiveDomainLogon(userName, password);
+    const account = session?.sam ?? this.resolveAccountName(userName) ?? userName;
     const directory = `C:\\Users\\${account}`;
     this.fs.mkdirp(directory);
-    const vty = this.createVtyShell(account, {
-      primaryKind: 'powershell', directory, logonSession: { logon: 'remote-interactive', sessionId },
-    });
+    const vty = this.createVtyShell(account, { primaryKind: 'powershell', directory, logonSession, domainSession: session, ...(session === null ? {} : { logon }) });
     if (vty === null) return null;
     const screen = (output: string): RdpDesktopScreen => {
-      const closed = vty.lastEndedSession() || this.rdp.sessions.get(sessionId) === null;
-      if (closed) this.closeRdpDesktop(sessionId);
+      const endedHere = vty.lastEndedSession();
+      const closed = endedElsewhere() || endedHere;
+      if (endedHere) onClosed();
       return { output, prompt: vty.getPrompt(), cleared: vty.lastClearedScreen(), pending: vty.lastPendingInput(), closed };
     };
+    const started = logonSession.logon === 'remote-interactive'
+      ? vty.within(() => this.runLogonPrograms(logonSession.sessionId))
+      : Promise.resolve();
     let shown = false;
     const desktop: RdpDesktop = {
       open: async () => {
         const banner = shown ? '' : PWSH_BANNER;
         shown = true;
+        await started;
         return screen(banner);
       },
       type: async (line) => screen(await vty.execute(line)),
       answer: async (value) => screen(await vty.handleInput(value)),
     };
-    this.rdpDesktops.set(sessionId, { desktop, close: () => vty.close() });
-    return desktop;
+    return { desktop, close: () => vty.close() };
+  }
+
+  openRunasWindow(userName: string, password: string): { readonly desktop: RdpDesktop; close(): void } | { readonly failure: WindowsLogonFailureCause } {
+    const domain = this.tryDomainAuth(userName, password);
+    const account = stripLocalQualifier(userName, this.hostname);
+    const failure = domain === null ? this.userMgr.checkCredentials(account, password, 2, false) : domain.ok ? null : domain.cause ?? 'bad-password';
+    if (failure !== null) return { failure };
+    this.runasHost().onLogon?.(account, this.userMgr.currentUser);
+    return this.openDesktop(account, password, { logon: 'interactive', sessionId: CONSOLE_SESSION_ID }) ?? { failure: 'unknown-user' };
+  }
+
+  private readonly logonProgramPids = new Map<number, number[]>();
+
+  private async runLogonPrograms(sessionId: number): Promise<void> {
+    this.endLogonPrograms(sessionId);
+    const running: Promise<unknown>[] = [];
+    const pids = logonPrograms(this.registry).flatMap(({ name, command, path, list }) => {
+      if (list === 'RunOnce' && path.startsWith('HKLM') && !this.userMgr.isAdmin(this.userMgr.currentUser)) return [];
+      if (list === 'RunOnce') this.registry.removeItemProperty(path, name);
+      return this.launchLogonProgram(command, sessionId, running) ?? [];
+    });
+    this.logonProgramPids.set(sessionId, pids);
+    await Promise.all(running);
+  }
+
+  private endLogonPrograms(sessionId: number): void {
+    for (const pid of this.logonProgramPids.get(sessionId) ?? []) this.procMgr.killProcess(pid, true, true);
+    this.logonProgramPids.delete(sessionId);
+  }
+
+  private launchLogonProgram(typed: string, sessionId: number, running: Promise<unknown>[]): number | null {
+    const command = typed.replace(/%([^%]+)%/g, (whole, name: string) => this.getEnvVar(name) ?? whole);
+    const folders = ['', ...(this.getEnvVar('PATH') ?? '').split(';').filter((folder) => folder !== '').map((folder) => `${folder.replace(/\\+$/, '')}\\`)];
+    const image = folders.flatMap((folder) => launchedImage(folder + command, (path) => this.fs.isFile(path)) ?? [])[0];
+    if (image === undefined) return null;
+    const explorer = this.procMgr.getProcessesByName('explorer.exe')[0];
+    const { pid } = this.procMgr.spawnProcess(image.slice(image.lastIndexOf('\\') + 1), explorer?.pid ?? 0, this.userMgr.currentUser, {
+      session: 'Console', sessionId, commandLine: command, imagePath: image,
+    });
+    const program = this.runTaskProgram(command, pid);
+    if (program === null) return pid;
+    running.push(Promise.resolve(program));
+    this.procMgr.killProcess(pid, true, true);
+    return null;
   }
 
   private closeRdpDesktop(sessionId: number): void {
     const open = this.rdpDesktops.get(sessionId);
     this.rdpDesktops.delete(sessionId);
+    this.endLogonPrograms(sessionId);
     open?.close();
   }
 
@@ -1900,7 +2185,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const result = run({
       sessions: this.rdp.sessions,
       console: {
-        userName: this.logonSession?.consoleUser ?? this.userMgr.currentUser,
+        userName: this.consoleUser(),
         logonTimeMs: this.getLifecycle().bootedAt()?.getTime() ?? this.simulatedDate().getTime(),
       },
       currentSessionId: this.currentSessionId(),
@@ -1999,6 +2284,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.recordReplicationCycle(partnerIp, result, store, this.siteRelationTo(store, partnerIp));
     if (result.ok && result.applied > 0) this.onDirectoryReplicated(partnerIp);
     return result;
+  }
+
+  protected addressOfController(store: DirectoryStore, name: string): string | null {
+    return store.ipForDc(name) ?? this.resolveHostnameSync(`${name}.${store.dnsName}`)?.toString() ?? null;
+  }
+
+  protected pullFromRoleHolder(role: DomainFsmoRole): boolean {
+    const store = this.getDirectoryStore();
+    const holder = store?.getDomainFsmoRoleOwner(role) ?? '';
+    if (store === null || holder === '' || holder.toLowerCase() === this.getHostname().toLowerCase()) return true;
+    const address = this.addressOfController(store, holder);
+    return address !== null && this.replicateFrom(address).ok;
   }
 
   protected onDirectoryReplicated(_fromPartner: string): void {}
@@ -2228,7 +2525,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       getCwd: () => this.getCwd(),
       createVtyShell: (user: string) => this.createVtyShell(user, { elevated: true, primaryKind: this.sshDefaultShell().kind }),
       runExecAs: (user: string, line: string, stdin?: string) => this.runExecAs(user, line, stdin),
-      createInteractiveShell: () => new SshInteractiveShell(this),
+      createInteractiveShell: () => new SshInteractiveShell((line, hooks) => (hooks.nested === true ? null : planWinPingStream(this, line))),
       bindForwardedAgent: (user: string, agent: AgentPort) => this.bindForwardedAgent(user, agent),
       shellBanner: () => this.getSshMotd(),
       clientPort: (fromIp: string) => this.sshPeerPorts.get(fromIp),
@@ -2313,8 +2610,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       hostname: this.hostname,
       heldByDirectory: (u) => this.heldByOwnDirectory(u),
       domainAuth: (u, p) => this.tryDomainAuth(u, p),
+      kerberosAuth: (apReq) => this.acceptKerberosClient(apReq),
       dfsNamespaces: () => this.getDfsNamespaceRole(),
+      accountLabel: (sam, viaDomain) => this.remoteAccountLabel(sam, viaDomain),
       networkTokenFiltered: (u) => this.uacFiltersToken(u, 'network'),
+      acceptsNtlmV1: () => acceptsNtlmV1(this.registry),
+      holdsPrivilege: (privilege, identities) =>
+        this.userRights.heldBy(privilege, new Set(identities.map(name => this.userMgr.getGroup(name)?.sid ?? this.principalSid(name)))),
+      shareConnected: (share, path, user, address, port) => this.auditShareAccessed(share, path, user, address, port),
     });
   }
 
@@ -2324,13 +2627,39 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * cables and a stopped `LanmanServer` on the far end all behave exactly
    * as they do for any other TCP client on this device.
    */
-  dialSmbShare(targetIp: string, shareName: string, username: string, password: string, requirements: SmbMappingRequirements = {}): SmbDialResult {
-    return dialSmbShare({ tcpStack: this.getTcpStack(), targetIp, shareName, username, password, workstation: this.hostname, ...requirements });
+  dialSmbShare(targetIp: string, shareName: string, username: string, password: string, requirements: SmbMappingRequirements = {}, serverName = ''): SmbDialResult {
+    const apReq = this.smbServiceTicket(username, serverName);
+    return dialSmbShare({
+      tcpStack: this.getTcpStack(), targetIp, shareName, username, password, workstation: this.hostname, ...(apReq === null ? { ntlmV1: sendsNtlmV1(this.registry) } : { apReq }), ...requirements,
+      sign: requirements.sign === true || this.smbClientConfiguration.get('RequireSecuritySignature') === true,
+    });
+  }
+
+  private smbParametersUnder(key: string): SmbParameterStore {
+    return {
+      read: (name) => {
+        const value = readRegistryValue(this.registry, key, name);
+        return value === undefined ? undefined : Number(value);
+      },
+      write: (name, value) => { this.registry.setValue(parseRegistryAddress(key)!, name, 'DWord', value); },
+    };
+  }
+
+  private smbServiceTicket(username: string, serverName: string): Uint8Array | null {
+    if (serverName === '' || IPAddress.tryParse(serverName) !== null || this.activeDomainSession() === null) return null;
+    return username.toLowerCase() === this.networkIdentity().account.toLowerCase() ? this.kerberosApReqFor(serverName.split('.')[0], 'cifs') : null;
+  }
+
+  private acceptKerberosClient(apReq: Uint8Array): { sam: string; groups: string[] } | null {
+    const identity = this.kerberosServiceIdentity();
+    const sam = identity === undefined ? null : verifyApReq(apReq, identity);
+    return sam === null ? null : { sam, groups: this.domainGroupsOf(sam) };
   }
 
   /** Build a WinRmServerHandler ready to be hooked onto a TcpConnection (one per accept). */
   getWinRmServerHandler(): WinRmServerHandler {
     return new WinRmServerHandler({
+      hostname: this.hostname,
       userMgr: this.userMgr,
       heldByDirectory: (u) => this.heldByOwnDirectory(u),
       domainAuth: (u, p) => this.tryDomainAuth(u, p),
@@ -2415,6 +2744,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
   }
 
+  private authenticatedSession: DomainSession | null = null;
+
   private activeDomainSession(): DomainSession | null {
     const current = this.userMgr.currentUser;
     return this.domainSession?.sam.toLowerCase() === current.slice(current.indexOf('\\') + 1).toLowerCase() ? this.domainSession : null;
@@ -2422,19 +2753,24 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private domainSessionOf(identity: WinRmIdentity): DomainSession | null {
     const domain = this.domainPrincipals();
-    return identity.viaDomain && domain !== null
-      ? { netbiosName: domain.netbios, sam: identity.sam, groups: this.domainGroupsOf(identity.sam) }
-      : null;
+    if (!identity.viaDomain || domain === null) return null;
+    return this.lookedUpDomainSession(identity.sam)
+      ?? { netbiosName: domain.netbios, sam: identity.sam, groups: this.domainGroupsOf(identity.sam) };
+  }
+
+  private lookedUpDomainSession(sam: string): DomainSession | null {
+    if (this.domainMembership === null || this.getDirectoryStore() !== null) return null;
+    this.authenticatedSession = lookupDomainSession(
+      this.getTcpStack(), this.domainMembership,
+      { user: `${this.getHostname()}$`, password: this.domainMembership.machineSecret }, sam);
+    return this.authenticatedSession;
   }
 
   private domainGroupsOf(sam: string): string[] {
     const store = this.getDirectoryStore();
-    return store
-      ? store.groupsForUser(sam).map(g => g.name)
-      : this.domainMembership
-        ? lookupDomainGroups(this.getTcpStack(), this.domainMembership,
-          { user: `${this.getHostname()}$`, password: this.domainMembership.machineSecret }, sam) ?? []
-        : [];
+    if (store) return store.groupsForUser(sam).map(g => g.name);
+    const session = this.lookedUpDomainSession(sam);
+    return [...new Set([...session?.groups ?? [], ...session?.token?.groups.map(group => leafName(group.name)) ?? []])];
   }
 
   private isRemoteAdministrator(identity: WinRmIdentity): boolean {
@@ -2514,7 +2850,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     computerName: string, credential?: { username: string; password: string },
   ): { credential: { username: string; password: string } } | { apReq: Uint8Array } | null {
     if (credential) return { credential };
-    const apReq = IPAddress.tryParse(computerName) === null ? this.kerberosApReqFor(computerName.split('.')[0]) : null;
+    const apReq = IPAddress.tryParse(computerName) === null ? this.kerberosApReqFor(computerName.split('.')[0], 'HTTP') : null;
     return apReq === null ? null : { apReq };
   }
 
@@ -2579,7 +2915,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   adminApReqFor(serviceName: string): Uint8Array | null {
-    return this.kerberosApReqFor(serviceName);
+    return this.kerberosApReqFor(serviceName, 'host');
   }
 
   authenticateAdministrator(apReq: Uint8Array): boolean {
@@ -2588,17 +2924,28 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return sam !== null && this.isRemoteAdministrator({ sam, viaDomain: true });
   }
 
-  private kerberosApReqFor(serviceName: string): Uint8Array | null {
-    const membership = this.domainMembership;
-    const tgt = this.kerberosTicketCache.getTgt();
-    if (!membership || !tgt || !this.domainSession) return null;
-    const conn = dialKdc(this.getTcpStack(), membership.dcAddress);
-    if (!conn.ok || !conn.client) return null;
-    const realm = membership.dnsName.toUpperCase();
+  private kerberosApReqFor(serviceName: string, serviceClass: 'cifs' | 'HTTP' | 'host'): Uint8Array | null {
+    if (!this.domainMembership || !this.domainSession) return null;
+    const realm = this.domainMembership.dnsName.toUpperCase();
     const cname = principalName(PrincipalNameType.NT_PRINCIPAL, this.domainSession.sam);
-    const tgs = conn.client.tgsExchange(tgt.ticket, tgt.sessionKey, cname, realm, serviceName);
-    if (!tgs.ok || !tgs.ticket || !tgs.sessionKey) return null;
-    return buildApReq(tgs.ticket, tgs.sessionKey, cname, realm, KU_AP_REQ_AUTHENTICATOR, this.getSystemClockMs());
+    const service = this.kerberosServiceTicket(serviceName, `${serviceClass}/${serviceName} @ ${realm}`, cname, realm);
+    return service === null ? null : buildApReq(service.ticket, service.sessionKey, cname, realm, KU_AP_REQ_AUTHENTICATOR, this.getSystemClockMs());
+  }
+
+  private kerberosServiceTicket(serviceName: string, serverPrincipal: string, cname: PrincipalName, realm: string): CachedTicket | null {
+    const cached = this.kerberosTicketCache.current(serverPrincipal, this.getSystemClockMs());
+    if (cached !== undefined) return cached;
+    const tgt = this.kerberosTicketCache.getTgt();
+    if (!tgt || !this.domainMembership) return null;
+    const conn = dialKdc(this.getTcpStack(), this.domainMembership.dcAddress);
+    if (!conn.ok || !conn.client) return null;
+    const tgs = conn.client.tgsExchange(tgt.ticket, tgt.sessionKey, cname, realm, serviceName, realm, KDC_OPT_FORWARDABLE | KDC_OPT_RENEWABLE);
+    if (!tgs.ok || !tgs.ticket || !tgs.sessionKey || !tgs.encKdcRepPart) return null;
+    const granted: CachedTicket = {
+      clientPrincipal: tgt.clientPrincipal, serverPrincipal, ticket: tgs.ticket, sessionKey: tgs.sessionKey, encKdcRepPart: tgs.encKdcRepPart,
+    };
+    this.kerberosTicketCache.add(granted);
+    return granted;
   }
 
   // ─── Domain join / logon (PRD-Windows-Server.md §5 P6) ──────────────
@@ -2678,6 +3025,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       lastAppliedAt: this.gpoLastAppliedAt ? this.gpoLastAppliedAt.toISOString() : null,
       logonBanner: this.gpoLogonBanner ? { ...this.gpoLogonBanner } : null,
       startupScript: this.gpoStartupScript,
+      ...(this.gpoSource === null ? {} : { source: this.gpoSource }),
       signature: this.gpoLastSignature,
       refreshCycle: this.gpoRefreshCycle,
     };
@@ -2708,6 +3056,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.gpoLastAppliedAt = gp.lastAppliedAt ? new Date(gp.lastAppliedAt) : null;
     this.gpoLogonBanner = gp.logonBanner ? { ...gp.logonBanner } : null;
     this.gpoStartupScript = gp.startupScript;
+    this.gpoSource = gp.source ?? null;
     this.gpoLastSignature = gp.signature;
     this.gpoRefreshCycle = gp.refreshCycle;
   }
@@ -2827,14 +3176,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * `klist` showing no cached tickets.
    */
   private acquireKerberosTgt(sam: string, password: string): void {
-    if (!this.domainMembership) return;
     this.kerberosTicketCache.clear();
+    this.requestKerberosTgt(this.kerberosTicketCache, sam, password);
+  }
+
+  private requestKerberosTgt(cache: KerberosTicketCache, sam: string, password: string): void {
+    if (!this.domainMembership) return;
     const conn = dialKdc(this.getTcpStack(), this.domainMembership.dcAddress);
     if (!conn.ok || !conn.client) return;
     const realm = this.domainMembership.dnsName.toUpperCase();
     const result = conn.client.asExchange(sam, password, realm);
     if (!result.ok || !result.ticket || !result.encKdcRepPart || !result.sessionKey) return;
-    this.kerberosTicketCache.add({
+    cache.add({
       clientPrincipal: `${sam} @ ${realm}`,
       serverPrincipal: `krbtgt/${realm} @ ${realm}`,
       ticket: result.ticket, sessionKey: result.sessionKey, encKdcRepPart: result.encKdcRepPart,
@@ -2864,7 +3217,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         if (cause === 'bad-password') ownDirectory.recordBadPasswordAttempt(sam);
         return { ok: false, sam, groups: [], authoritative: true, cause };
       }
-      ownDirectory.resetBadPasswordCount(sam);
+      ownDirectory.recordSuccessfulLogon(sam);
       return { ok: true, sam, groups: ownDirectory.groupsForUser(sam).map(g => g.name), authoritative: true };
     }
     if (!this.domainMembership) return null;
@@ -2872,6 +3225,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (!parsed) return null;
     const result = logonDomainUser(this.getTcpStack(), this.domainMembership, parsed.sam, password);
     if (!result.ok) return { ok: false, sam: parsed.sam, groups: [], ...(result.cause ? { cause: result.cause } : {}) };
+    this.authenticatedSession = result.session ?? null;
     return { ok: true, sam: parsed.sam, groups: result.session?.groups ?? [] };
   }
 
@@ -2884,10 +3238,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * `unlockWorkstation` so the two never drift apart.
    */
   resolveLocalOrDomainCredentials(user: string, password: string, logonType = 2, publishOnSuccess = true): { ok: boolean; sam: string } {
-    const domainResult = this.tryDomainAuth(user, password);
+    const sam = stripLocalQualifier(user, this.hostname);
+    const domainResult = sam === user ? this.tryDomainAuth(user, password) : null;
     if (domainResult !== null) return { ok: domainResult.ok, sam: domainResult.sam };
-    const ok = this.userMgr.checkPassword(user, password, logonType, publishOnSuccess);
-    return { ok, sam: user };
+    return { ok: this.userMgr.checkPassword(sam, password, logonType, publishOnSuccess), sam };
   }
 
   isLocked(): boolean { return this.locked; }
@@ -3157,7 +3511,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return { hostName: this.getHostname(), domainName: this.primaryDnsSuffix() };
   }
 
-  openSyslogConnection(server: string, port: number, transport: 'udp' | 'tcp'): SyslogConnection | { ok: false; error: string } {
+  openSocketConnection(server: string, port: number, transport: 'udp' | 'tcp'): SocketConnection | { ok: false; error: string } {
     const literal = parseDialAddress(server);
     const target = literal?.toString() ?? this.resolveDnsSync(server)[0];
     if (target === undefined) return { ok: false, error: `Unable to resolve the syslog server '${server}'.` };
@@ -3179,7 +3533,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
     return {
       ok: true, localAddress: socket.localIp,
-      send: (bytes) => { socket.write(String.fromCharCode(...bytes)); return true; },
+      send: (bytes) => { if (socket.closed) return false; socket.write(Array.from(bytes, (byte) => String.fromCharCode(byte)).join('')); return true; },
       close: () => socket.close(),
     };
   }
@@ -3190,6 +3544,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private gpoAppliedUserNames: string[] = [];
   private readonly gpoPolicyValues = new Map<string, { key: string; valueName: string }>();
   private gpoRefreshDueAt: number | null = null;
+  private lapsDueAt = 0;
   private gpoRefreshCycle = 0;
   private gpoLastSignature: string | null = null;
   private gpoLastAppliedAt: Date | null = null;
@@ -3200,6 +3555,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private lockedBy: string | null = null;
   private lockOrigin: 'user' | 'screensaver' | null = null;
   private gpoStartupScript: string | null = null;
+  private gpoSource: GroupPolicySource | null = null;
 
   private logonElevation: 'full' | 'filtered' | null = null;
   private elevationPrompt: ElevationPrompt | null = null;
@@ -3235,9 +3591,39 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const principal = principalOf(this.userMgr, name);
     const filtered = name === this.userMgr.currentUser && principal.administrator && !this.userMgr.isCurrentUserAdmin();
     return filtered
-      ? { ...principal, administrator: false, groups: principal.groups.filter((group) => group.toLowerCase() !== 'administrators') }
+      ? {
+          ...principal, administrator: false, groups: principal.groups.filter((group) => group.toLowerCase() !== 'administrators'),
+          denyOnlyGroups: ['administrators'], owner: this.userMgr.qualifiedAccountName(principal.name) ?? principal.name,
+        }
       : principal;
   }
+
+  private registryUserSid(): string {
+    const { currentUser } = this.userMgr;
+    return this.userMgr.getUserSID(currentUser) ?? this.auditIdentity.sidOf(currentUser);
+  }
+
+  private accountOfSid(sid: string): string {
+    const name = this.userMgr.localAccountNameOf(sid);
+    return name === undefined ? sid : `${this.hostname.toUpperCase()}\\${name}`;
+  }
+
+  private signedInUserSids(): readonly string[] {
+    const remote = this.rdp.sessions.list().flatMap(({ userName }) => (userName === null ? [] : [userName]));
+    const names = [this.consoleUser(), ...remote];
+    return [...new Set([this.registryUserSid(), ...names.flatMap((name) => this.userMgr.getUserSID(accountNameOf(name)) ?? [])])];
+  }
+
+  private consoleUser(): string {
+    return this.logonSession?.consoleUser ?? this.userMgr.currentUser;
+  }
+
+  mayAccessRegistry(path: string, right: RegistryRight): boolean {
+    return this.userMgr.isCurrentUserAdmin() || this.registry.permitsPath(path, accessIdentities(this.currentPrincipal()), right);
+  }
+
+  private readonly mayAccessRegistryKey = (address: RegistryAddress, right: RegistryRight): boolean =>
+    this.userMgr.isCurrentUserAdmin() || this.registry.permits(address, accessIdentities(this.currentPrincipal()), right);
 
   private currentPrincipal(): FsPrincipal {
     return this.principalNamed(this.userMgr.currentUser);
@@ -3295,24 +3681,64 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (session !== null) {
       return logon !== 'network' && this.uacSettings().enableLua && this.userMgr.isAdmin(account) && !this.fullTokenRequested();
     }
-    const user = this.userMgr.getUser(account);
-    if (user === undefined) return false;
+    const sid = this.directoryTokenIdentity(account)?.userSid ?? this.userMgr.getUser(account)?.sid;
+    if (sid === undefined) return false;
     return tokenIsFiltered(
       this.uacSettings(),
-      { administratorsMember: this.userMgr.isAdmin(user.name), builtinAdministrator: user.sid === WELL_KNOWN_ACCOUNT_SIDS.administrator },
+      { administratorsMember: this.userMgr.isAdmin(account), builtinAdministrator: isBuiltinAdministrator(sid) },
       logon, logon !== 'network' && this.fullTokenRequested(),
     );
+  }
+
+  private directoryTokenIdentity(account: string): DomainTokenIdentity | null {
+    const store = this.getDirectoryStore();
+    if (!store) return null;
+    const sam = account.slice(account.lastIndexOf('\\') + 1);
+    return expandTokenIdentity(store.netbiosName, store.accountView(sam), dn => store.accountViewAt(dn));
+  }
+
+  private directoryNamesOf(account: string): string[] | null {
+    const identity = this.directoryTokenIdentity(account);
+    if (identity === null) return null;
+    return [`${this.getDirectoryStore()!.netbiosName}\\${accountNameOf(account)}`, ...identity.groups.map(({ name }) => name)];
   }
 
   currentAccessToken(): AccessToken | null {
     const current = this.userMgr.currentUser;
     const logon = this.currentLogon();
     const filtered = this.uacFiltersToken(current, logon);
-    if (this.activeDomainSession() === null) return this.userMgr.logonToken(current, logon, filtered);
+    return this.accessTokenOf(current, this.activeDomainSession(), logon, filtered);
+  }
+
+  private accessTokenOf(account: string, session: DomainSession | null, logon: TokenLogon, filtered: boolean): AccessToken | null {
+    const identity = this.directoryTokenIdentity(account) ?? session?.token ?? null;
+    if (session === null && identity === null) return this.userMgr.logonToken(account, logon, filtered);
+    const userSid = identity?.userSid ?? this.userMgr.domainPrincipal(account)?.sid;
+    if (userSid === undefined) return null;
+    const groups = identity?.groups ?? [];
+    const ownAliases = this.userMgr.tokenAliasesOf(account, session === null ? undefined : domainAccountNames(session));
+    const directoryAliases = this.getDirectoryStore() ? groups.filter(group => isBuiltinAlias(group.sid) && !ownAliases.some(alias => alias.sid === group.sid)) : [];
     return buildLogonToken({
-      userSid: 'S-1-5-21-0-0-0-0', localAccount: false, logon, rights: this.userRights,
-      filtered, aliases: this.userMgr.tokenAliasesOf(current),
+      userSid, domainGroups: groups.filter(group => !isBuiltinAlias(group.sid)), localAccount: false, logon, rights: this.userRights,
+      filtered, aliases: [...ownAliases, ...directoryAliases],
     });
+  }
+
+  private auditedLogonToken(
+    { account, logonType, details }: Pick<WindowsLogonEventPayload, 'account' | 'logonType' | 'details'>,
+  ): { elevated: boolean; specialPrivileges: readonly string[] } {
+    if (isSystemAccount(account)) return { elevated: true, specialPrivileges: SYSTEM_LOGON_PRIVILEGES };
+    const local = this.localAccountOf(account);
+    const filtered = local !== null && logonType === NETWORK_LOGON && details?.authenticationPackage === 'NTLM' && this.uacFiltersToken(local, 'network');
+    const token = this.accessTokenOf(local ?? accountNameOf(account), local === null ? this.authenticatedSessionOf(account) : null, RIGHT_CHECKED_LOGONS.get(logonType)?.token ?? 'interactive', filtered);
+    const held = new Set(token?.privileges.map(({ definition }) => definition.name));
+    return { elevated: token?.elevated === true, specialPrivileges: SPECIAL_LOGON_PRIVILEGES.filter((name) => held.has(name)) };
+  }
+
+  private authenticatedSessionOf(account: string): DomainSession | null {
+    const sam = accountNameOf(this.domainAccountOf(account)).toLowerCase();
+    const known = [this.authenticatedSession, this.domainSession].find((session) => session?.sam.toLowerCase() === sam);
+    return known ?? this.lookedUpDomainSession(sam);
   }
 
   /**
@@ -3338,17 +3764,28 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     // HKCU registry policy, …) against THIS object's own OU, independently
     // of where the computer object sits (PRD AD roaming-profiles gap).
     const currentUser = this.userMgr.currentUser;
-    const userSam = currentUser.includes('\\') ? currentUser.split('\\').pop() : currentUser;
+    const userSam = localStore === null && this.activeDomainSession() === null ? undefined
+      : currentUser.slice(currentUser.lastIndexOf('\\') + 1);
     let appliedGpoNames: string[];
     let appliedUserGpoNames: string[];
     let settings: GpoSettings;
     if (localStore) {
-      const rsop = localStore.resultantSetOfPolicy(this.getHostname(), userSam);
+      const computerIdentity = this.controllerIdentity(localStore);
+      const rsop = localStore.resultantSetOfPolicy(this.getHostname(), userSam, {
+        computer: policyAudience(tokenIdentitySids(computerIdentity)), user: this.userPolicyAudience(), wmi: this.wmiHost(),
+      });
       appliedGpoNames = rsop.appliedGpoNames;
       appliedUserGpoNames = rsop.appliedUserGpoNames;
       settings = rsop.settings;
+      this.gpoSource = {
+        ...localStore.policySubjects(this.getHostname(), userSam),
+        domainController: `${this.getHostname()}.${localStore.dnsName}`, site: localStore.siteForDc(this.getHostname()),
+        filteredGpos: rsop.filteredGpos, filteredUserGpos: rsop.filteredUserGpos, computerIdentity,
+      };
     } else {
-      const result = pullGroupPolicy(this.getTcpStack(), this.domainMembership, this.getHostname(), userSam);
+      const result = pullGroupPolicy(this.getTcpStack(), this.domainMembership, this.getHostname(), {
+        userSam, user: this.userPolicyAudience(), wmi: this.wmiHost(),
+      });
       if (!result.ok) {
         if (result.failure === 'no-domain-controller') this.logGroupPolicyConnectivityFailure();
         this.gpoRefreshDueAt = null;
@@ -3357,6 +3794,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       appliedGpoNames = result.appliedGpoNames;
       appliedUserGpoNames = result.appliedUserGpoNames;
       settings = result.settings;
+      this.gpoSource = result.source ?? null;
     }
     if (wantsComputer && settings.accountPolicy) this.accountsPolicy.applyGpoOverrides(settings.accountPolicy);
     if (wantsComputer && settings.logonBanner !== undefined) this.gpoLogonBanner = settings.logonBanner;
@@ -3388,7 +3826,26 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       this.logGroupPolicyProcessed(appliedGpoNames.length + appliedUserGpoNames.length, JSON.stringify({ appliedGpoNames, appliedUserGpoNames, settings }));
     }
     this.gpoRefreshDueAt = null;
+    if (wantsComputer) this.processLapsPolicy(false);
     return { ok: true, message: '' };
+  }
+
+  processLapsPolicy(forceRotation: boolean): boolean {
+    this.lapsDueAt = this.simulatedDate().getTime() + LAPS_CYCLE_MS;
+    return processLapsPolicy({
+      computerName: this.getHostname(),
+      tcpStack: () => this.getTcpStack(),
+      membership: () => this.domainMembership,
+      policyValues: () => this.registry.getItemPropertyValues(LAPS_POLICY_KEY),
+      managedAccount: configured => this.userMgr.managedAdministrator(configured),
+      storeManagedPassword: (account, password) => this.userMgr.setManagedPassword(account, password),
+      now: () => this.simulatedDate(),
+      log: event => this.eventLog.writeEventLog(LAPS_OPERATIONAL_LOG, LAPS_PROVIDER, event.id, event.type, event.message),
+    }, { forceRotation });
+  }
+
+  private runBackgroundLapsPolicy(): void {
+    if (this.domainMembership && this.simulatedDate().getTime() >= this.lapsDueAt) this.processLapsPolicy(false);
   }
 
   private cmdGpupdate(args: readonly string[]): string {
@@ -3452,6 +3909,27 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.gpoRefreshDueAt = now + this.groupPolicyRefreshDelay();
   }
 
+  private userPolicyAudience(): PolicyAudience {
+    const token = this.currentAccessToken();
+    return policyAudience(token?.enabledSids ?? [], token?.denyOnlySids);
+  }
+
+  private controllerIdentity(store: DirectoryStore): DomainTokenIdentity | null {
+    const { computerDn } = store.policySubjects(this.getHostname());
+    return computerDn === null ? null
+      : expandTokenIdentity(store.netbiosName, store.accountViewAt(computerDn), dn => store.accountViewAt(dn), DOMAIN_CONTROLLERS);
+  }
+
+  private computerAccessToken(): AccessToken | null {
+    const identity = this.gpoSource?.computerIdentity ?? null;
+    if (identity === null) return null;
+    return buildLogonToken({
+      userSid: identity.userSid, domainGroups: identity.groups.filter(group => !isBuiltinAlias(group.sid)), localAccount: false,
+      logon: 'network', rights: this.userRights, filtered: false,
+      aliases: [{ sid: ADMINISTRATORS_SID, name: 'BUILTIN\\Administrators' }, ...identity.groups.filter(group => isBuiltinAlias(group.sid))],
+    });
+  }
+
   private domainControllerIdentity(): { netbiosName: string; dcAddress: string } | null {
     const store = this.getDirectoryStore();
     if (!store) return null;
@@ -3459,41 +3937,37 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return { netbiosName: store.netbiosName, dcAddress: own };
   }
 
-  /** `gpresult /r` — RSoP summary text, matching the real tool's section layout. */
-  cmdGpresult(): string {
+  cmdGpresult(args: readonly string[] = []): string {
+    const invalid = findInvalidWindowsArgument(args, GPRESULT_SWITCHES);
+    if (invalid !== null) return invalidArgumentError('gpresult', invalid);
+    const asked = args[args.findIndex((arg) => arg.toLowerCase() === '/scope') + 1]?.toLowerCase();
+    const scope = asked === 'computer' || asked === 'user' ? asked : 'both';
     const domain = this.domainMembership ?? this.domainControllerIdentity();
     if (!domain) {
       return 'gpresult : The processing of Group Policy failed. This computer is not a member of a domain.';
     }
-    const lines: string[] = [
-      'Microsoft (R) Windows (R) Operating System Group Policy Result tool v2.0',
-      'Copyright (C) Microsoft Corp. 1981-2001',
-      '',
-      `RSOP data for ${this.domainSession?.sam === this.userMgr.currentUser ? domain.netbiosName : this.getHostname()}\\${this.userMgr.currentUser} on ${this.getHostname()} : Logging Mode`,
-      '-------------------------------------------------------------',
-      '',
-      'COMPUTER SETTINGS',
-      '------------------',
-      `    Last time Group Policy was applied: ${this.gpoLastAppliedAt ? this.gpoLastAppliedAt.toString() : 'N/A'}`,
-      `    Group Policy was applied from:      ${domain.dcAddress}`,
-      `    Domain Name:                        ${domain.netbiosName}`,
-      `    Domain Type:                        Windows Active Directory`,
-      '',
-      '    Applied Group Policy Objects',
-      '    -----------------------------',
-    ];
-    if (this.gpoAppliedNames.length === 0) lines.push('        N/A');
-    else for (const name of this.gpoAppliedNames) lines.push(`        ${name}`);
-    if (this.gpoLogonBanner) {
-      lines.push('', '    Legal Notice', '    ------------', `        Caption: ${this.gpoLogonBanner.title}`, `        Text:    ${this.gpoLogonBanner.text}`);
-    }
-    if (this.gpoStartupScript) {
-      lines.push('', '    Startup Scripts', '    ---------------', `        ${this.gpoStartupScript}`);
-    }
-    lines.push('', 'USER SETTINGS', '------------------', '', '    Applied Group Policy Objects', '    -----------------------------');
-    if (this.gpoAppliedUserNames.length === 0) lines.push('        N/A');
-    else for (const name of this.gpoAppliedUserNames) lines.push(`        ${name}`);
-    return lines.join('\n');
+    const user = this.userMgr.currentUser;
+    const applied = this.gpoLastAppliedAt;
+    return renderGroupPolicyResult({
+      scope, user, hostname: this.getHostname(),
+      domainUser: this.domainSession?.sam === user || (this.getDirectoryStore()?.policySubjects(this.getHostname(), user).userDn ?? null) !== null,
+      osConfiguration: osConfigurationName(this.domainRole()), osVersion: this.getIdentity().os.version,
+      profilePath: `C:\\Users\\${user}`, domainName: domain.netbiosName, fallbackController: domain.dcAddress, source: this.gpoSource,
+      lastApplied: applied ? `${applied.toLocaleDateString('en-US', { timeZone: 'UTC' })} at ${applied.toLocaleTimeString('en-US', { timeZone: 'UTC' })}` : 'N/A',
+      linkKbps: Math.max(0, ...this.getInterfaces().filter((port) => port.getIPAddress() !== null).map((port) => port.getNegotiatedSpeed() * 1000)),
+      policyValues: this.groupPolicySystemValues(), computerPolicies: this.gpoAppliedNames, userPolicies: this.gpoAppliedUserNames,
+      computerToken: this.computerAccessToken(), userToken: this.currentAccessToken(),
+      logonBanner: this.gpoLogonBanner, startupScript: this.gpoStartupScript,
+    });
+  }
+
+  domainRole(): WindowsDomainRole {
+    const store = this.getDirectoryStore();
+    const primary = store?.getDomainFsmoRoleOwner('PDCEmulator').toLowerCase() === this.getHostname().toLowerCase();
+    return domainRoleOf({
+      server: this.getIdentity().os.prettyName.includes('Server'), member: this.domainMembership !== null,
+      controller: store === null ? null : primary ? 'primary' : 'backup',
+    });
   }
 
   /** `net session` — inbound SMB sessions from other computers connected to shares on THIS device. */
@@ -3541,12 +4015,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return held === undefined ? this.networkIdentity() : { account: held.user, secret: held.secret ?? '' };
   }
 
-  private networkIdentity(account?: string): { account: string; secret: string } {
+  networkIdentity(account?: string): { account: string; secret: string } {
     const named = account
       ?? (this.domainSession ? `${this.domainSession.netbiosName}\\${this.domainSession.sam}` : this.userMgr.currentUser || 'Administrator');
     const bare = named.includes('\\') ? named.slice(named.indexOf('\\') + 1) : named;
     const secret = this.userMgr.getSavedCredential(named)
       ?? this.userMgr.getSavedCredential(bare)
+      ?? (this.activeDomainSession()?.sam.toLowerCase() === bare.toLowerCase() ? this.domainLogonSecret : null)
       ?? this.userMgr.getLogonSecret(bare)
       ?? '';
     return { account: named, secret };
@@ -3591,7 +4066,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return entry === undefined || entry.local === '' ? null : this.networkDriveFor(entry);
   }
 
-  private networkShareAt(server: string, share: string): NetworkDrive {
+  private networkShareAt(server: string, share: string): RemoteVolume {
+    if (server === '?' && share.toUpperCase() === 'GLOBALROOT') return this.shadowCopies;
     const remote = `\\\\${server}\\${share}`;
     const key = remote.toLowerCase();
     let entry = [...this.netUseTable.values()].find(held => held.remote.toLowerCase() === key) ?? this.implicitShares.get(key);
@@ -3614,7 +4090,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const identity = mapped.secret !== undefined && mapped.user !== ''
       ? { account: mapped.user, secret: mapped.secret }
       : this.networkIdentity(mapped.user || undefined);
-    const dial = this.dialSmbShare(targetIp.toString(), parsed[2], identity.account, identity.secret, mapped.requirements);
+    const dial = this.dialSmbShare(targetIp.toString(), parsed[2], identity.account, identity.secret, mapped.requirements, parsed[1]);
     if (!dial.ok || !dial.connection) return plainNetworkError(dial.error);
     mapped.connection = dial.connection;
     mapped.status = 'OK';
@@ -3711,8 +4187,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * the {@link Equipment} stub so SSH (and any future caller) can authenticate
    * a Windows account without reaching into the private user manager.
    */
-  checkPassword(username: string, password: string): boolean {
-    return this.userMgr.checkPassword(username, password);
+  checkPassword(username: string, password: string, logonType = 2): boolean {
+    return this.userMgr.checkPassword(username, password, logonType);
   }
 
   /** Look up a local account without reaching into the private user manager — used by `runas`'s interactive validation (WindowsTerminalSession.tryStartRunasInteractive). */
@@ -3913,22 +4389,23 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private keygenHost(): SshKeygenHost {
+    const files = this.currentFileSystem();
     return {
       store: {
         read: (path: string) => {
-          const r = this.fs.readFile(this.fs.normalizePath(path, this.cwd));
+          const r = files.readFile(files.normalizePath(path, this.cwd));
           return r.ok ? (r.content ?? '') : null;
         },
         write: (path: string, content: string) => {
-          const target = this.fs.normalizePath(path, this.cwd);
-          if (this.fs.createFile(target, content).ok) return null;
-          return this.fs.isDirectory(target.slice(0, target.lastIndexOf('\\')))
+          const target = files.normalizePath(path, this.cwd);
+          if (files.createFile(target, content).ok) return null;
+          return files.isDirectory(target.slice(0, target.lastIndexOf('\\')))
             ? 'Permission denied'
             : 'No such file or directory';
         },
-        isDirectory: (path: string) => this.fs.isDirectory(this.fs.normalizePath(path, this.cwd)),
-        makePrivateDirectory: (path: string) => { this.fs.mkdirp(this.fs.normalizePath(path, this.cwd)); },
-        remove: (path: string) => { this.fs.deleteFile(this.fs.normalizePath(path, this.cwd)); },
+        isDirectory: (path: string) => files.isDirectory(files.normalizePath(path, this.cwd)),
+        makePrivateDirectory: (path: string) => { files.mkdirp(files.normalizePath(path, this.cwd)); },
+        remove: (path: string) => { files.deleteFile(files.normalizePath(path, this.cwd)); },
       },
       sshDir: `${this.userProfileDir()}/.ssh`,
       hostKeyDir: 'C:\\ProgramData\\ssh',
@@ -3950,7 +4427,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         : 'Error connecting to agent: No such file or directory',
       reader: {
         readFile: (path: string) => {
-          const r = this.fs.readFile(this.fs.normalizePath(path, this.cwd));
+          const files = this.currentFileSystem();
+          const r = files.readFile(files.normalizePath(path, this.cwd));
           return r.ok ? (r.content ?? '') : null;
         },
       },
@@ -4401,6 +4879,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       name: this.name,
       hostname: () => this.getHostname(),
       bus: () => this.getBus(),
+      scheduler: () => this.getScheduler(),
       localAddresses: () => this.getPorts().filter(port => port.getIsUp() && !port.isLoopback())
         .flatMap(port => {
           const primary = port.getIPAddress();
@@ -4997,12 +5476,21 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   async executeCommand(command: string, stdin?: string): Promise<string> {
+    await this.settleTaskRuns();
     if (stdin !== undefined) this._scenarioStdin = stdin;
     try {
-      return await this.executeCmdCommand(command);
+      const output = await this.executeCmdCommand(command);
+      await this.settleTaskRuns();
+      return output;
     } finally {
       if (stdin !== undefined) this._scenarioStdin = undefined;
     }
+  }
+
+  private readonly taskRuns = new Set<Promise<unknown>>();
+
+  async settleTaskRuns(): Promise<void> {
+    for (let turn = 0; turn < TASK_SETTLE_TURNS && this.taskRuns.size > 0; turn++) await Promise.resolve();
   }
 
   private _scenarioStdin: string | undefined;
@@ -5011,9 +5499,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this._scenarioStdin = text;
   }
 
-  private async readCommandInput(prompt: string, preceding?: string): Promise<string | null> {
+  private readonly askCommandInput: CommandInput = async (prompt, preceding, secret) => ({
+    answer: await this.readCommandInput(prompt, preceding, secret),
+    flushed: this._activeShellSession?.inputReader != null,
+  });
+
+  private async readCommandInput(prompt: string, preceding?: string, secret = false): Promise<string | null> {
     const reader = this._activeShellSession?.inputReader;
-    if (reader) return reader(prompt, preceding);
+    if (reader) return reader(prompt, preceding, secret);
     return this.takeScenarioInputLine();
   }
 
@@ -5037,6 +5530,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   async executeCmdCommand(trimmed: string, stdin?: string): Promise<string> {
     if (!this.isPoweredOn) return 'Device is powered off';
+    const oracle = oracleWantedBy(trimmed);
+    if (oracle !== null) await oracle;
 
     trimmed = trimmed.trim();
     if (!trimmed) return '';
@@ -5163,7 +5658,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const result = runOrapki(args, {
       read: (path) => this.readOracleClientPath(path),
       write: (path, content) => this.fs.createFile(windowsPath(path), content).ok,
-      makeDirectory: (path) => { this.fs.mkdirp(windowsPath(path)); },
+      makeDirectory: (path) => { this.fs.mkdirp(windowsPath(path)); return true; },
+      remove: (path) => { this.fs.deleteFile(windowsPath(path)); },
       nowMs: () => simulationNowMs(),
     });
     return result.output;
@@ -5197,6 +5693,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
     const stem = this.programStemOf(parts[0]);
     const cmd = stem ?? parts[0].toLowerCase();
+    return this.asObservedProgram(cmd, parts.slice(1), expanded, () => this.executeResolvedCommand(expanded, parts, stem, cmd, stdin));
+  }
+
+  private async executeResolvedCommand(expanded: string, parts: string[], stem: string | null, cmd: string, stdin?: string): Promise<string> {
     let args = parts.slice(1);
 
     if (stem === 'mpcmdrun') return this.runMpCmdRun(args);
@@ -5216,10 +5716,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       this.commandExitStatus = 1;
       return invalidSyntax(cmd);
     }
-    if (REMOTE_CAPABLE_COMMANDS.has(cmd)) {
-      const remote = extractRemoteTarget(args);
+    const takesOwnership = cmd === 'takeown' || cmd === 'takeown.exe';
+    if (REMOTE_CAPABLE_COMMANDS.has(cmd) || takesOwnership) {
+      const remote = takesOwnership ? remoteTakeown(args) : extractRemoteTarget(args);
       if (remote !== null) {
-        const local = remote.host.toLowerCase() === 'localhost' || remote.host.toLowerCase() === this.hostname.toLowerCase() || remote.host === '127.0.0.1';
+        const local = ['localhost', '127.0.0.1', this.hostname.toLowerCase(), ...[...this.ports.values()].map((port) => port.getIPAddress()?.toString())].includes(remote.host.toLowerCase());
         if (!local) return this.runRemoteTool(cmd, remote);
         args = [...remote.rest];
       }
@@ -5250,6 +5751,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         { serviceManager: this.svcMgr, processManager: this.procMgr, isAdmin: this.userMgr.isCurrentUserAdmin(), currentUser: this.userMgr.currentUser }, args);
       case 'secedit':
       case 'secedit.exe': return this.runSecedit(args, fileCtx.fs, fileCtx.cwd);
+      case 'manage-bde':
+      case 'manage-bde.exe': return this.runManageBde(args);
       case 'auditpol':
       case 'auditpol.exe': return cmdAuditpol(this.auditPolicy, args, this.userMgr.isCurrentUserAdmin(), {
         resolvePath: (p) => fileCtx.fs.normalizePath(p, fileCtx.cwd),
@@ -5278,13 +5781,26 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         const processPolicy = powerShellProcessPolicy(args);
         if ('error' in processPolicy) return processPolicy.error;
         return this.inChildProcess(() => this.withProcessExecutionPolicy(processPolicy.policy,
-          () => this.launchPowerShell(args, splitCmdArgs(expanded, true).slice(1))));
+          () => this.launchPowerShell(args, splitCmdArgs(expanded, true).slice(1))), expanded);
       }
       case 'ver':     return `\n${this.windowsVersionLine()}`;
       case 'hostname': return this.hostname;
       case 'systeminfo': return this.cmdSysteminfoChecked(args);
       case 'whoami':  return cmdWhoami({ hostname: this.hostname, logonDomain: this.getEnvVars().get('USERDOMAIN'), userManager: this.userMgr, domainSession: this.domainSession, token: () => this.currentAccessToken() }, args);
-      case 'icacls':  return cmdIcacls({ fs: this.fs, cwd: this.cwd, userManager: this.userMgr }, args);
+      case 'icacls':  return cmdIcacls({
+        fs: this.fs, cwd: this.cwd, userManager: this.userMgr, principal: this.currentPrincipal(),
+        sids: this.sidLookup(), mayRelabelAbove: this.holdsPrivilege('SeRelabelPrivilege'),
+        mayAssignOwner: (path, owner) => this.mayAssignOwner(path, owner),
+        descriptorChanged: (path, previous) => this.announceDescriptorChange(path, previous),
+      }, args);
+      case 'takeown':
+      case 'takeown.exe': return cmdTakeown(this.takeownContext(fileCtx), args);
+      case 'vssadmin':
+      case 'vssadmin.exe': return cmdVssadmin(fileCtx, this.shadowCopyMachine(), args);
+      case 'wbadmin':
+      case 'wbadmin.exe':
+        if (this.hasImageBackup()) return cmdWbadmin(fileCtx, this.imageBackupMachine(), args);
+        break;
       case 'runas':   return this.cmdRunas(args);
       case 'vol':     return this.cmdVol(args);
       case 'chcp':    return this.cmdChcp(args);
@@ -5293,7 +5809,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'start':   return this.cmdStart(args);
       case 'prompt':  return this.cmdPrompt(expanded);
       case 'setx':    return this.cmdSetx(args);
-      case 'schtasks': return this.cmdSchtasks(args);
+      case 'schtasks': return this.cmdSchtasksPrompting(args);
       case 'shutdown':
       case 'shutdown.exe': return this.runShutdown(args);
       case 'print':    return cmdPrint(this.buildNetContext(), args);
@@ -5321,7 +5837,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'reg':     return this.cmdReg(args);
       case 'assoc':
       case 'ftype': {
-        const host = { registry: this.registry, isAdmin: this.userMgr.isCurrentUserAdmin() };
+        const host = { registry: this.registry, mayAccess: this.mayAccessRegistryKey };
         const text = splitCmdArgs(expanded, true).slice(1).join(' ');
         const result = cmd === 'assoc' ? cmdAssoc(host, text) : cmdFtype(host, text);
         this.commandExitStatus = result.exitCode;
@@ -5442,7 +5958,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'rwinsta': return this.rdpCommand(ctx => cmdLogoff(ctx, args));
       case 'tsdiscon': return this.rdpCommand(ctx => cmdTsdiscon(ctx, args));
       case 'gpupdate': return this.cmdGpupdate(args);
-      case 'gpresult': return this.cmdGpresult();
+      case 'gpresult': return this.cmdGpresult(args);
       case 'dsregcmd': {
         const whfb = this.registry.getItemPropertyValues('HKLM\\SOFTWARE\\Policies\\Microsoft\\PassportForWork');
         const helloEnabledByPolicy = Number(whfb?.['Enabled'] ?? 0) === 1;
@@ -5619,6 +6135,40 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   // ─── Build Contexts ──────────────────────────────────────────────
 
+  private holdsPrivilege(privilege: string): boolean {
+    return this.currentAccessToken()?.privileges.some((held) => held.definition.name === privilege) ?? false;
+  }
+
+  private backupFileSystem(): WindowsFileSystem | null {
+    if (!this.holdsPrivilege('SeBackupPrivilege') || !this.holdsPrivilege('SeRestorePrivilege')) return null;
+    return guardedFileSystem(this.fs, { ...this.currentPrincipal(), backupIntent: true });
+  }
+
+  private mayTakeOwnership(path: string, processName: string): boolean {
+    return this.exercisePrivilege({ privilege: 'SeTakeOwnershipPrivilege', server: 'Security', processName })
+      || !accessDenied(this.fs, path, this.currentPrincipal(), 'take-ownership');
+  }
+
+  private mayAssignOwner(path: string, owner: string): 'yes' | 'access-denied' | 'not-assignable' {
+    if (this.holdsPrivilege('SeRestorePrivilege')) return 'yes';
+    if (!this.mayTakeOwnership(path, 'C:\\Windows\\System32\\icacls.exe')) return 'access-denied';
+    const who = this.currentPrincipal();
+    const assignable = [who.name, ...(who.administrator ? [ADMINISTRATORS_OWNER] : [])];
+    return assignable.some((name) => this.fs.sameAccount(name, owner)) ? 'yes' : 'not-assignable';
+  }
+
+  private takeownContext(files: WinFileCommandContext): TakeownContext {
+    const principal = this.currentPrincipal();
+    return {
+      fs: this.fs, cwd: this.cwd, ask: files.ask, setExitCode: files.setExitCode, administrator: principal.administrator,
+      account: this.userMgr.qualifiedAccountName(principal.name) ?? principal.name,
+      sharedDirectory: (share) => this.smbShares.get(share)?.path ?? null,
+      mayTakeOwnership: (path) => this.mayTakeOwnership(path, 'C:\\Windows\\System32\\takeown.exe'),
+      mayList: (path) => !accessDenied(this.fs, path, principal, 'read'),
+      descriptorChanged: (path, previous) => this.announceDescriptorChange(path, previous),
+    };
+  }
+
   private buildFileContext(): WinFileCommandContext {
     return {
       fs: this.currentFileSystem(),
@@ -5628,10 +6178,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       setExitCode: (code: number) => { this.commandExitStatus = code; },
       inScript: this.runningInScript,
       timezone: this.identity.timezone,
-      ask: async (prompt: string, preceding?: string) => ({
-        answer: await this.readCommandInput(prompt, preceding),
-        flushed: this._activeShellSession?.inputReader != null,
-      }),
+      ask: this.askCommandInput,
+      mayList: (path) => !this.currentAccessDenied(path, 'read'),
+      openForBackup: () => this.backupFileSystem(),
       setEnv: (name: string, value: string) => this.setEnvVar(name, value),
       setCwd: (path: string) => this.changeCurrentDirectory(path),
       driveDirectory: (letter: string) => this.driveDirectory(letter),
@@ -5695,11 +6244,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
   }
 
-  private async inChildProcess<T>(run: () => T | Promise<T>): Promise<T> {
+  private async inChildProcess<T>(run: () => T | Promise<T>, commandLine?: string): Promise<T> {
     const restoreLocation = this.captureLocation();
     const interpreter = this.getPowerShellInterpreter();
     const inheritedPid = interpreter.getVariable('PID');
-    const child = this.spawnConsolePowerShell();
+    const child = this.spawnConsolePowerShell(commandLine);
     interpreter.setVariable('PID', child);
     try {
       return await run();
@@ -5795,6 +6344,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return {
       hostname: this.hostname,
       ports: this.ports,
+      siteCertificates: () => httpCertificateBindings(this.getIisRole()),
       adapterIdentityOf: (portName: string) => this.adapterIdentityOf(portName),
       protocolCounters: () => this.getProtocolCounters(),
       get defaultGateway() { return host.defaultGateway?.toString() || null; },
@@ -5808,7 +6358,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       clearDefaultGateway: () => this.clearDefaultGateway(),
       addStaticRoute: (network: IPAddress, mask: SubnetMask, nextHop: IPAddress, metric: number) =>
         this.addStaticRoute(network, mask, nextHop, metric),
-      removeRoute: (dest: IPAddress, mask: SubnetMask) => this.removeRoute(dest, mask),
+      removeRoute: (dest: IPAddress, mask: SubnetMask, filter?: RouteRemovalFilter) => this.removeEveryRoute(dest, mask, filter),
       getRoutingTable: () => this.getRoutingTable() as RouteEntry[],
       getIPv6RoutingTable: () => this.getIPv6RoutingTable(),
       configureIPv6Interface: (ifName, address, prefixLength) =>
@@ -5910,7 +6460,12 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         // the interface to DHCP, so a stale static network route doesn't
         // linger until the lease reconfigures it.
         this.unconfigureInterface(ifName);
+        this.clearDefaultGateway();
         this.dhcpInterfaces.add(ifName);
+        const port = this.getPort(ifName);
+        if (!port?.isOperationallyUp()) return;
+        this.autoDiscoverDHCPServers();
+        this.dhcpClient.requestLease(ifName, { verbose: false });
       },
 
       // DHCP tracing
@@ -5982,16 +6537,17 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       smbShares: this.smbShares,
       netUseTable: this.netUseTable,
       smbSessions: this.smbSessions,
-      dialSmbShare: (targetIp: string, shareName: string, username: string, password: string, requirements?: SmbMappingRequirements) =>
-        this.dialSmbShare(targetIp, shareName, username, password, requirements),
+      dialSmbShare: (targetIp: string, shareName: string, username: string, password: string, requirements?: SmbMappingRequirements, serverName?: string) =>
+        this.dialSmbShare(targetIp, shareName, username, password, requirements, serverName),
       registry: this.registry,
       localDrives: () => this.fs.listDrives(),
       requestDfsReferral: (targetIp: string, path: string, username: string, password: string) =>
         requestDfsReferral({ tcpStack: this.getTcpStack(), targetIp, path, username, password, workstation: this.hostname }),
       resolveHostnameSync: (name: string) => this.resolveHostnameSync(name),
       requestShareEnum: (targetIp: string, username: string, password: string) =>
-        requestShareEnum({ tcpStack: this.getTcpStack(), targetIp, username, password, workstation: this.hostname }),
+        requestShareEnum({ tcpStack: this.getTcpStack(), targetIp, username, password, workstation: this.hostname, ntlmV1: sendsNtlmV1(this.registry) }),
       registerHostInDomainDns: () => this.registerHostInDomainDns(),
+      ask: this.askCommandInput,
       signedInIdentity: () => (this.domainSession
         ? `${this.domainSession.netbiosName}\\${this.domainSession.sam}`
         : this.userMgr.currentUser || 'Administrator'),
@@ -6079,6 +6635,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       default:
         return runSshKeyscanCommand(args, {
           resolve: (target: string) => this.resolveHostnameSync(target)?.toString() ?? null,
+          lookupFailure: () => GAI_NO_NAME,
           probe: (ip, port, hostKeyAlgorithms) =>
             probeSshHostKey(this.getTcpStack().connect(ip, port) as unknown as TcpStream | null, hostKeyAlgorithms),
         }).lines.map((line) => line.text).join('\n');
@@ -6116,7 +6673,47 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return result.output;
   }
 
+  private awaitedProgram: { name: string; end: () => void; finished: boolean } | null = null;
+
+  private beginProgram(name: string, args: readonly string[], typedLine?: string): () => void {
+    const audited = this.auditPolicy.isEnabled('Process Creation', 'success') || this.auditPolicy.isEnabled('Process Termination', 'success');
+    const stem = name.toLowerCase().replace(/\.(?:exe|com)$/, '');
+    const imagePath = shippedImagePath(`${stem}.exe`) ?? shippedImagePath(`${stem}.com`);
+    if (!audited || imagePath === undefined || SELF_ANNOUNCED_PROGRAMS.has(stem)) return () => {};
+    const host = this.localFileActor();
+    return this.procMgr.announceTransient({
+      name: imagePath.slice(imagePath.lastIndexOf('\\') + 1), imagePath,
+      ppid: host.pid ?? 0, parentName: host.process, owner: host.user, elevation: this.resolveElevationForCurrentUser(),
+      commandLine: this.powerShellHostPids.length > 0 || typedLine === undefined
+        ? [`"${imagePath}"`, ...args.map(quoteNativeArgument)].join(' ') : typedLine,
+    });
+  }
+
   runSyncNativeCommand(cmd: string, args: string[]): string | null {
+    const name = cmd.toLowerCase();
+    if (this.awaitedProgram?.name === name && this.awaitedProgram.finished) {
+      this.awaitedProgram = null;
+      return this.runSyncProgram(cmd, args);
+    }
+    const end = this.beginProgram(name, args);
+    const output = this.runSyncProgram(cmd, args);
+    if (output === null) this.awaitedProgram = { name, end, finished: false };
+    else end();
+    return output;
+  }
+
+  private async asObservedProgram<T>(name: string, args: readonly string[], typedLine: string, work: () => Promise<T>): Promise<T> {
+    const awaited = this.awaitedProgram?.name === name.toLowerCase() && !this.awaitedProgram.finished ? this.awaitedProgram : null;
+    const end = awaited?.end ?? this.beginProgram(name, args, typedLine);
+    try {
+      return await work();
+    } finally {
+      end();
+      if (awaited !== null) awaited.finished = true;
+    }
+  }
+
+  private runSyncProgram(cmd: string, args: string[]): string | null {
     const lower = cmd.toLowerCase();
     this.commandExitStatus = null;
     if (lower === 'ssh-keyscan') {
@@ -6142,6 +6739,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         args,
       );
     }
+    if (lower === 'manage-bde' || lower === 'manage-bde.exe') return this.runManageBde(args);
     if (lower === 'auditpol' || lower === 'auditpol.exe') {
       return cmdAuditpol(this.auditPolicy, args, this.userMgr.isCurrentUserAdmin(), {
         resolvePath: (p) => this.fs.normalizePath(p, this.cwd),
@@ -6193,8 +6791,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       hostname: this.hostname,
       isAdmin: this.userMgr.isCurrentUserAdmin(),
       os: this.getIdentity().os,
+      domainRole: this.domainRole(),
       bootedAt: () => this.getLifecycle().bootedAt() ?? null,
       installedUpdates: () => installedUpdates(this.registry),
+      startupCommands: () => startupCommands(this.registry),
       accountNameOf: (sid: string) => (sid === SYSTEM_SID ? 'NT AUTHORITY\\SYSTEM' : sid),
       nowMs: () => this.simulatedDate().getTime(),
       timezone: this.identity.timezone,
@@ -6217,6 +6817,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       scheduledTasks: this.scheduledTasks,
       now: () => this.simulatedDate(),
       elevationContext: () => this.resolveElevationForCurrentUser(),
+      taskAccounts: this.taskAccounts,
       onTaskRegistered: (t) => this.announceTaskRegistered(t),
       onTaskDeleted: (task) => this.announceTaskDeleted(task),
       onTaskStateChanged: (task, enabled) => this.announceTaskStateChange(task, enabled),
@@ -6235,10 +6836,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * faute de Windows sur la machine de mesure, ils n'ont pas pu être
    * relevés sur un vrai journal.
    */
-  private taskEvent(eventId: number, message: string, data: Record<string, string>): void {
+  private taskEvent(eventId: number, message: string, data: Record<string, string>, level: 'Information' | 'Warning' | 'Error' = 'Information'): void {
     this.eventLog.writeEventLog(
       'Microsoft-Windows-TaskScheduler/Operational', 'Microsoft-Windows-TaskScheduler',
-      eventId, 'Information', message, data);
+      eventId, level, message, data);
   }
 
   announceTaskRegistered(task: WinSys.WinScheduledTask): void {
@@ -6301,12 +6902,172 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private launchScheduledTask(task: WinSys.WinScheduledTask, trigger: 'user' | 'time', now: Date): void {
+    const principal = this.logOnTaskPrincipal(task, now);
+    if (principal === null) return;
     const pid = WinSys.runScheduledProgram(task, this.procMgr, now);
-    if (!task.command) return;
+    if (!task.command) { principal.end(); return; }
     const instanceId = this.logTaskLaunched(task, pid, trigger);
+    const restore = this.enterTaskPrincipal(task, principal);
+    const leave = (): void => { restore(); principal.end(); };
     const outcome = this.runTaskProgram(task.command, pid);
-    if (outcome === null) return this.logTaskCompleted(task, instanceId, 0);
-    void whenReady(outcome, (exitCode) => this.finishTaskInstance(task, instanceId, pid, exitCode));
+    if (outcome instanceof Promise) {
+      const run = outcome.finally(leave).then((exitCode) => this.finishTaskInstance(task, instanceId, pid, exitCode));
+      this.taskRuns.add(run);
+      void run.finally(() => this.taskRuns.delete(run));
+      return;
+    }
+    leave();
+    if (outcome === null) this.logTaskCompleted(task, instanceId, 0);
+    else this.finishTaskInstance(task, instanceId, pid, outcome);
+  }
+
+  readonly taskAccounts: TaskAccounts = {
+    knows: (account) => this.knowsAccount(account),
+    verify: (account, password) => this.logOnUnattended(account, password, 'batch', false).failure,
+  };
+
+  private localAccountOf(principal: string): string | null {
+    if (this.getDirectoryStore() !== null) return null;
+    const bare = stripLocalQualifier(principal.replace(/^\.\\/, ''), this.hostname);
+    return /[\\@]/.test(bare) ? null : this.userMgr.getUser(bare)?.name ?? null;
+  }
+
+  private domainAccountOf(principal: string): string {
+    const domain = this.domainPrincipals();
+    return /[\\@]/.test(principal) || domain === null ? principal : `${domain.netbios}\\${principal}`;
+  }
+
+  private directoryAccountOf(principal: string): { readonly sam: string; readonly session: DomainSession | null } | null {
+    const qualified = this.domainAccountOf(principal);
+    const store = this.getDirectoryStore();
+    if (store !== null) {
+      const known = store.accountView(accountNameOf(qualified));
+      return known === null || known.sid === '' ? null : { sam: known.name, session: null };
+    }
+    const parsed = this.domainMembership === null ? null : parseDomainQualifiedUser(qualified, this.domainMembership);
+    const session = parsed === null ? null : this.lookedUpDomainSession(parsed.sam);
+    return session?.token === undefined ? null : { sam: session.sam, session };
+  }
+
+  private knowsAccount(principal: string): boolean {
+    return this.localAccountOf(principal) !== null || this.directoryAccountOf(principal) !== null;
+  }
+
+  private logOnUnattended(principal: string, password: string | null, kind: UnattendedLogon, announced = true): UnattendedSession {
+    const logonType = UNATTENDED_LOGON_TYPES[kind];
+    const local = this.localAccountOf(principal);
+    if (local !== null) {
+      const failure = password === null ? this.userMgr.checkTrustedLogon(local, logonType)
+        : this.userMgr.checkCredentials(local, password, logonType, false, false);
+      return this.announceUnattended({ account: local, session: null, failure }, kind, announced);
+    }
+    const managed = principal.endsWith('$') && this.hasServiceAccountInstalled(accountNameOf(principal).slice(0, -1));
+    const authenticated = password === null || managed ? null : this.tryDomainAuth(this.domainAccountOf(principal), password);
+    if (authenticated?.ok === false) {
+      const failure = authenticated.cause ?? (authenticated.authoritative === true ? 'bad-password' : 'no-logon-servers');
+      return this.announceUnattended({ account: principal, session: null, failure }, kind, announced);
+    }
+    const found = authenticated === null && password !== null && !managed ? null : this.directoryAccountOf(principal);
+    if (found === null) return this.announceUnattended({ account: principal, session: null, failure: 'unknown-user' }, kind, announced);
+    const failure = this.directoryAccountMay(found.sam, found.session, kind) ? null : 'logon-type';
+    return this.announceUnattended({ account: found.sam, session: found.session, failure }, kind, announced);
+  }
+
+  private directoryAccountMay(sam: string, session: DomainSession | null, kind: UnattendedLogon): boolean {
+    const leave = this.enterUnattendedSession({ account: sam, session }, kind, 'full');
+    try {
+      const token = this.currentAccessToken();
+      return token !== null && this.userRights.permitsLogon(kind, new Set([...token.enabledSids, ...token.denyOnlySids]));
+    } finally {
+      leave();
+    }
+  }
+
+  private announceUnattended(result: UnattendedSession, kind: UnattendedLogon, announced: boolean): UnattendedSession {
+    if (!announced) return result;
+    this.getBus().publish({
+      topic: 'windows.account.logon',
+      payload: {
+        deviceId: this.id, account: result.account, success: result.failure === null, logonType: UNATTENDED_LOGON_TYPES[kind],
+        details: { logonProcess: 'Advapi', processName: UNATTENDED_LOGON_PROCESS[kind] },
+        ...(result.failure === null ? {} : { failure: result.failure }),
+      },
+    });
+    return result;
+  }
+
+  private logOffUnattended(principal: string, kind: UnattendedLogon): void {
+    this.getBus().publish({
+      topic: 'windows.account.logoff',
+      payload: { deviceId: this.id, account: this.localAccountOf(principal) ?? accountNameOf(principal), logonType: UNATTENDED_LOGON_TYPES[kind] },
+    });
+  }
+
+  private enterUnattendedSession(
+    { account, session }: Pick<UnattendedSession, 'account' | 'session'>, logon: UnattendedLogon, elevation: 'full' | 'filtered',
+  ): () => void {
+    const { currentUser } = this.userMgr;
+    const { logonElevation, domainSession, logonSession } = this;
+    this.userMgr.setCurrentUser(account);
+    this.domainSession = session;
+    this.logonElevation = elevation;
+    this.logonSession = { logon, sessionId: SERVICES_SESSION_ID, consoleUser: logonSession?.consoleUser ?? currentUser };
+    return () => {
+      this.userMgr.currentUser = currentUser;
+      this.domainSession = domainSession;
+      this.logonElevation = logonElevation;
+      this.logonSession = logonSession;
+    };
+  }
+
+  private signedIn(account: string): boolean {
+    const wanted = accountNameOf(account).toLowerCase();
+    const remote = this.rdp.sessions.list().flatMap(({ userName }) => (userName === null ? [] : [userName]));
+    return [this.consoleUser(), this.userMgr.currentUser, ...remote].some((name) => accountNameOf(name).toLowerCase() === wanted);
+  }
+
+  private logOnTaskPrincipal(task: WinSys.WinScheduledTask, now: Date): { readonly session: UnattendedSession | null; end(): void } | null {
+    const account = task.runAsUser ?? '';
+    const name = `\\${task.taskName}`;
+    const attended = { session: null, end: () => undefined };
+    if (isBuiltinServiceAccount(account)) return attended;
+    const user = this.taskPrincipalContext(task);
+    if ((task.logon?.method ?? 'interactive') === 'interactive') {
+      if (this.signedIn(account)) return attended;
+      this.taskEvent(332, `Task Scheduler did not launch the "${name}" task because user "${user}" was not logged on when the launching conditions were met. `
+        + 'Ensure the user is logged on or change the task definition to allow the task to launch when the user is logged off.',
+      { TaskName: name, UserName: user }, 'Warning');
+      return null;
+    }
+    const session = this.logOnUnattended(account, task.logon?.method === 's4u' ? null : task.logon?.password ?? '', 'batch');
+    if (session.failure === null) return { session, end: () => this.logOffUnattended(account, 'batch') };
+    const result = hresultFromWin32(logonFailureCode(session.failure));
+    task.lastRunTime = now;
+    task.lastResult = result;
+    this.taskEvent(104, `Task Scheduler failed to log on "${user}". The failure occurred in "LogonUserExEx". Ensure the credentials for the task are correctly specified. The error value is: ${result}.`,
+      { UserContext: user, FailureLocation: 'LogonUserExEx', ErrorCode: String(result) }, 'Error');
+    this.taskEvent(101, `Task Scheduler failed to start "${name}" task for user "${user}". Additional Data: Error Value: ${result}.`,
+      { TaskName: name, UserContext: user, ResultCode: String(result) }, 'Error');
+    return null;
+  }
+
+  private enterTaskPrincipal(task: WinSys.WinScheduledTask, { session }: { readonly session: UnattendedSession | null }): () => void {
+    if (session !== null) return this.enterUnattendedSession(session, 'batch', task.principal?.runLevel === 'Highest' ? 'full' : 'filtered');
+    const principal = task.runAsUser ?? '';
+    const account = isSystemAccount(principal) ? principal : this.userMgr.getUser(principal.slice(principal.lastIndexOf('\\') + 1))?.name;
+    if (account === undefined) return () => undefined;
+    const { currentUser } = this.userMgr;
+    const { logonElevation, domainSession } = this;
+    if (account.toLowerCase() !== currentUser.toLowerCase()) {
+      this.userMgr.setCurrentUser(account);
+      this.domainSession = null;
+    }
+    this.logonElevation = isSystemAccount(account) || task.principal?.runLevel === 'Highest' ? 'full' : 'filtered';
+    return () => {
+      this.userMgr.currentUser = currentUser;
+      this.domainSession = domainSession;
+      this.logonElevation = logonElevation;
+    };
   }
 
   private finishTaskInstance(task: WinSys.WinScheduledTask, instanceId: string, pid: number | null, exitCode: number): void {
@@ -6383,29 +7144,72 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return this.clockPort.monotonic() - this.bootMonotonicMs;
   }
 
+  private netUserPassword: string | null = null;
+
+  offerNetUserPassword(password: string): void { this.netUserPassword = password; }
+
+  private takeNetUserPassword(): string | null {
+    const typed = this.netUserPassword;
+    this.netUserPassword = null;
+    return typed;
+  }
+
   private netUserContext(): NetUserContext {
     return {
       hostname: this.hostname, userManager: this.userMgr, directoryStore: this.getDirectoryStore(), timezone: this.identity.timezone,
+      now: () => this.simulatedDate(),
+      domainName: () => this.domainMembership?.dnsName ?? 'WORKGROUP',
+      openDomainDirectory: () => this.openDomainDirectory(),
+      promptedPassword: () => this.takeNetUserPassword(),
       enumerated: (kind, target) => this.announceGroupEnumeration(kind, target, 'C:\\Windows\\System32\\net1.exe'),
     };
   }
 
+  private openDomainDirectory(): DomainDirectory | null {
+    const store = this.getDirectoryStore();
+    if (store !== null) return directoryOfController(store, this.getHostname());
+    if (this.domainMembership === null) return null;
+    return openMemberDirectory(this.getTcpStack(), { computerName: this.getHostname(), membership: this.domainMembership });
+  }
+
   announceGroupEnumeration(kind: 'user-groups' | 'group-members', target: string, processName: string): void {
+    this.userMgr.recordGroupEnumeration(kind, target, this.runningPidOf(processName), processName);
+  }
+
+  private exercisePrivilege({ privilege, server, processName }: PrivilegeExercise): boolean {
+    const granted = this.holdsPrivilege(privilege);
+    this.getBus().publish({
+      topic: 'windows.privilege.used',
+      payload: { deviceId: this.id, privilege, server, actor: this.userMgr.currentUser, processId: this.runningPidOf(processName), processName, granted },
+    });
+    return granted;
+  }
+
+  private runningPidOf(processName: string): number {
     const image = processName.slice(processName.lastIndexOf('\\') + 1);
-    this.userMgr.recordGroupEnumeration(kind, target, this.procMgr.getProcessesByName(image)[0]?.pid ?? 0, processName);
+    const host = this.procMgr.getProcessesByName(image)[0]
+      ?? (image === 'pwsh.exe' ? this.procMgr.getProcessesByName('powershell.exe')[0] : undefined);
+    return host?.pid ?? 0;
+  }
+
+  mayChangeTimezone(processName = POWERSHELL_HOST_APPLICATION): boolean {
+    return this.exercisePrivilege({ privilege: 'SeTimeZonePrivilege', server: 'Security', processName });
+  }
+
+  changeSystemTime(epochMs: number, processName = POWERSHELL_HOST_APPLICATION): boolean {
+    if (!this.exercisePrivilege({ privilege: 'SeSystemtimePrivilege', server: 'Security', processName })) return false;
+    this.setSystemTime(epochMs, processName);
+    return true;
   }
 
   setSystemTime(epochMs: number, processName = POWERSHELL_HOST_APPLICATION): void {
     const previousMs = this.clockPort.wall();
     this.clockPort.set(epochMs);
-    const image = processName.slice(processName.lastIndexOf('\\') + 1);
-    const host = this.procMgr.getProcessesByName(image)[0]
-      ?? (image === 'pwsh.exe' ? this.procMgr.getProcessesByName('powershell.exe')[0] : undefined);
     this.getBus().publish({
       topic: 'windows.system.time-changed',
       payload: {
         deviceId: this.id, previousMs, newMs: this.clockPort.wall(), actor: this.userMgr.currentUser,
-        processId: host?.pid ?? 0, processName,
+        processId: this.runningPidOf(processName), processName,
       },
     });
   }
@@ -6427,11 +7231,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.runDueWork(remaining);
   }
 
+  protected runDirectoryMaintenance(_elapsedMs: number): void {}
+
   private runDueWork(ms: number): void {
     this.procMgr.advanceTime(ms);
     this.fireDueScheduledTasks();
     this.armScheduledTaskTrigger();
     this.runBackgroundGroupPolicyRefresh(ms);
+    this.runBackgroundLapsPolicy();
+    this.runDirectoryMaintenance(ms);
     this.getDnsServerRole()?.tick();
     this.getDhcpServerRole()?.tick();
     this.svcMgr.advanceRecoveryTimers(this.simulatedDate().getTime());
@@ -6488,6 +7296,12 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
   }
 
+  private async answerHostStep(interpreter: PSInterpreter, step: PendingHostStep): Promise<void> {
+    if (await interpreter.settleAwaited(step)) return;
+    if (!(step instanceof NativeCommandNeedsAsync)) throw step;
+    await this.answerNativeCommand(interpreter, step);
+  }
+
   private runTaskProgram(command: string, processId: number | null): Eventual<number> | null {
     const [program = '', ...args] = splitCmdArgs(command.trim());
     if (/^(?:.*\\)?(?:powershell|pwsh)(?:\.exe)?$/i.test(program)) return this.runPowerShellProcess(args, processId);
@@ -6515,8 +7329,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     try {
       runspace.resumeInteractive();
     } catch (e) {
-      if (!(e instanceof NativeCommandNeedsAsync)) return runspace.processExitCode(e);
-      return this.answerNativeCommand(runspace, e).then(() => this.finishPowerShellProcess(runspace));
+      if (!(e instanceof PendingHostStep)) return runspace.processExitCode(e);
+      return this.answerHostStep(runspace, e).then(() => this.finishPowerShellProcess(runspace));
     }
     return runspace.processExitCode(null);
   }
@@ -6544,6 +7358,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   currentFileSystem(): WindowsFileSystem {
     return guardedFileSystem(this.fs, this.currentPrincipal());
+  }
+
+  currentMayReadPermissions(path: string): boolean {
+    return mayReadPermissions(this.fs, path, this.currentPrincipal());
+  }
+
+  currentMayChangePermissions(path: string): boolean {
+    return mayChangePermissions(this.fs, path, this.currentPrincipal());
   }
 
   currentAccessDenied(path: string, right: FsRight): boolean {
@@ -6591,7 +7413,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.buildFileContext().setCwd(`C:\\Users\\${sessionUser}`);
     try {
       const output = this.sshDefaultShell().kind === 'powershell'
-        ? await this.inChildProcess(() => this.launchPowerShell(['-c', line], ['-c', line]))
+        ? await this.inChildProcess(() => this.launchPowerShell(['-c', line], ['-c', line]), `pwsh.exe -c ${line}`)
         : await this.executeCmdCommand(line, stdin);
       const level = batch.getErrorLevel();
       return { output, exitCode: level !== 0 ? level : this.lastNativeExitCode(output) };
@@ -6605,7 +7427,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   createVtyShell(user: string, options: {
     primaryKind?: 'cmd' | 'powershell'; directory?: string; logonSession?: { readonly logon: TokenLogon; readonly sessionId: number };
-    elevated?: boolean; domainSession?: DomainSession | null;
+    elevated?: boolean; domainSession?: DomainSession | null; logon?: DomainLogon;
   } = {}): {
     execute(rawInput: string): Promise<string>;
     getPrompt(): string;
@@ -6619,6 +7441,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     handleInput(value: string): Promise<string>;
     invokeScript(request: RemoteScript): RemoteStreamItem[] | Promise<RemoteStreamItem[]>;
     setScriptVariable(name: string, value: PSValue): void;
+    within<T>(action: () => Promise<T> | T): Promise<T>;
     close(): void;
   } | null {
     let stack: CrossVendorRemoteShell;
@@ -6643,6 +7466,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     // `cls` is a screen wipe, and the screen belongs to the client — so
     // the intent is remembered here and reported over the wire rather
     // than silently dropped (docs/PRD-SSH-Unification.md §4bis B4).
+    const { logon } = options;
+    const tickets = logon?.tickets ?? new KerberosTicketCache();
     let cleared = false;
     let pending: { kind: 'password' | 'text'; promptText: string } | null = null;
     // `exit` at the bottom cmd logs the channel out. The exit word is the
@@ -6668,11 +7493,25 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       if (options.logonSession !== undefined) {
         this.logonSession = { ...options.logonSession, consoleUser: previousSession?.consoleUser ?? previous };
       }
-      if (previous !== sessionUser) this.setCurrentUser(sessionUser);
+      const previousTickets = this.kerberosTicketCache;
+      const switchTo = (account: string, cache: KerberosTicketCache): void => {
+        this.kerberosTicketCache = new KerberosTicketCache();
+        if (account !== this.userMgr.currentUser) this.setCurrentUser(account);
+        this.kerberosTicketCache = cache;
+      };
+      switchTo(sessionUser, tickets);
       this.domainSession = options.domainSession ?? null;
+      const held = { drives: this.netUseTable, shares: this.implicitShares, secret: this.domainLogonSecret };
+      const connectAs = ({ drives, shares, secret }: typeof held): void => {
+        this.netUseTable = drives;
+        this.implicitShares = shares;
+        this.domainLogonSecret = secret;
+      };
+      if (logon !== undefined) connectAs(logon);
       return () => {
-        if (previous !== sessionUser) this.setCurrentUser(previous);
+        switchTo(previous, previousTickets);
         this.domainSession = previousDomain;
+        connectAs(held);
         this.logonSession = previousSession;
         this.logonElevation = previousElevation;
       };
@@ -6696,6 +7535,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return {
       execute: (rawInput: string) => asSessionUser(async () => absorb(await stack.processLine(rawInput))),
       handleInput: (value: string) => asSessionUser(async () => absorb(await stack.handleInput(value))),
+      within: asSessionUser,
       getPrompt: () => stack.getPrompt(),
       getCompletions: (line: string) => [...stack.getCompletions(line)],
       completionStart: (line: string) => stack.completionStart(line),
@@ -6784,7 +7624,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private cmdClock(): WinSys.SystemClockControl {
-    return { isAdmin: this.userMgr.isCurrentUserAdmin(), set: (epochMs) => this.setSystemTime(epochMs, 'C:\\Windows\\System32\\cmd.exe') };
+    return { set: (epochMs) => this.changeSystemTime(epochMs, 'C:\\Windows\\System32\\cmd.exe') };
   }
 
   private cmdDate(args: string[]): string {
@@ -6811,15 +7651,24 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return cmdTaskkill({ processManager: this.procMgr, isAdmin: this.userMgr.isCurrentUserAdmin() }, args);
   }
 
+  private cmdSchtasksPrompting(args: string[]): Promise<string> {
+    return WinSys.cmdSchtasksPrompting(this.buildSystemContext(), args, this.askCommandInput);
+  }
+
   private cmdSchtasks(args: string[]): string {
     return WinSys.cmdSchtasks(this.buildSystemContext(), args);
   }
 
   private cmdNbtstat(args: string[]): string {
-    return WinSys.cmdNbtstat(this.buildSystemContext(), args, this.getPorts().filter((port) => !port.isCarrierless()).map((port) => {
-      const address = port.getIPAddress()?.toString() ?? '0.0.0.0';
-      return { name: this.adapterAlias(port.getName()), address, enabled: this.netbiosAddresses().includes(address) };
-    }), this.domainMembership?.netbiosName ?? 'WORKGROUP');
+    const interfaces = this.netbiosInterfaces();
+    return cmdNbtstat(args, {
+      adapters: this.getPorts().filter((port) => !port.isCarrierless()).map((port) => {
+        const address = port.getIPAddress()?.toString() ?? '0.0.0.0';
+        return { name: this.adapterAlias(port.getName()), address, netbios: interfaces.find((one) => one.address.toString() === address) ?? null };
+      }),
+      names: this.netbiosNameTable(),
+      service: this.netbiosNames,
+    });
   }
 
   private cmdWmic(args: string[]): string {
@@ -6856,7 +7705,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private async cmdReg(args: string[]): Promise<string> {
     const result = await winCmdReg({
       registry: this.registry,
-      isAdmin: this.userMgr.isCurrentUserAdmin(),
+      mayAccess: this.mayAccessRegistryKey,
       computerName: this.hostname,
       files: {
         read: path => { const file = this.fs.readFile(path); return file.ok ? file.content ?? '' : null; },
@@ -7333,6 +8182,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       this.ldapStartTlsIdentity = selfSignedLdapCert(dnsHostName, [dnsHostName]);
     }
     const forest = getForestForDomain(store.dnsName);
+    if (forest !== null && forest.listDomains().length > 1) store.publishForestPartitions(forest.listDomains());
     const otherDomainRoots = forest
       ? forest.listDomains()
         .filter(d => d.dnsName.toLowerCase() !== store.dnsName.toLowerCase())
@@ -7343,7 +8193,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       kerberos: serviceSecret !== null
         ? { realm: store.getRealm(), serviceSecret, hostName: this.getHostname(), clockMs: () => this.getSystemClockMs() }
         : undefined,
-      startTls: { serverCert: this.ldapStartTlsIdentity.cert, serverPrivateKey: this.ldapStartTlsIdentity.keyPair.privateKey },
+      startTls: { serverCert: this.ldapStartTlsIdentity.cert, serverPrivateKey: this.ldapStartTlsIdentity.keyPair.privateKey, ...schannelServerPolicy(this.registry) },
       implicitTls,
       otherForestDomainRoots: () => otherDomainRoots,
       serverIdentity: () => ({
@@ -7351,6 +8201,22 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         site: store.siteForDc(this.getHostname()),
       }),
       clientSite: () => store.siteForIp(socket.remoteIp),
+      audit: new DirectoryWriteAudit(store.getTree(), this.directoryAudit()),
+      subjectName: (name) => store.resolveIdentity(name.slice(name.lastIndexOf('\\') + 1)),
+      constructedAttributes: (entry, wanted) => store.constructedAttributes(entry, wanted),
+      deletion: store.deletion,
+      operate: (subject, changes) => performDirectoryOperation(store, { hostName: this.getHostname(), pullFromHolder: (role) => this.pullFromRoleHolder(role) }, subject, changes),
+      functionalLevels: () => ({ domain: rankOfDomainMode(store.domainMode), forest: rankOfForestMode(store.forestMode()) }),
+      readAccess: (subject, dn, attribute) => new LapsDirectory(store).accessResult(subject, dn, attribute, 'read'),
+      writeAccess: new DirectoryWriteAccess({
+        tree: store.getTree(), access: store.accessControl(), now: () => new Date(this.getSystemClockMs()),
+        holdsPrivilege: (privilege, sids) => this.userRights.heldBy(privilege, sids),
+        delegatedAttribute: (subject, dn, attribute) =>
+          (isLapsAttribute(attribute) ? new LapsDirectory(store).accessResult(subject, dn, attribute, 'write') : null),
+        completeCreation: (dn, creation) => store.completeCreation(dn, creation),
+        securityDescriptor: (dn) => { const entry = store.getTree().getByDn(dn); return entry === null ? '' : store.securityDescriptorOf(entry); },
+        writeSecurityDescriptor: (dn, descriptor) => store.writeSecurityDescriptor(dn, descriptor),
+      }),
     }).register(socket);
   }
 
@@ -7564,16 +8430,40 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    */
   getPrintServerRole(): import('./windows/server/print/PrintServerRole').WindowsPrintServerRole | null { return null; }
 
+  readonly bitLocker: BitLockerVolumes = new BitLockerVolumes({
+    letters: () => this.fs.localDriveLetters(),
+    label: (letter) => this.fs.getVolumeLabel(letter),
+    capacityBytes: (letter) => this.fs.getDriveCapacity(letter),
+    usedBytes: (letter) => this.fs.withoutInspection(() => this.fs.getUsedSpace(letter)),
+    inUse: (letter) => this.fs.isDirectoryInUse(`${letter}:\\`),
+    nowMs: () => this.getSystemClockMs(),
+    log: (eventId, message) => { this.eventLog.writeEventLog(BITLOCKER_LOG, BITLOCKER_PROVIDER, eventId, 'Information', message); },
+  });
+
+  hasBitLocker(): boolean {
+    const features = this.getRoleManager();
+    return features === null || features.isInstalled('BitLocker');
+  }
+
+  private runManageBde(args: string[]): string {
+    if (!this.hasBitLocker()) return `'manage-bde' is not recognized as an internal or external command,\noperable program or batch file.`;
+    const run = runManageBde(this.bitLocker, args, {
+      build: this.identity.kernel.release, elevated: this.userMgr.isCurrentUserAdmin(),
+    });
+    this.commandExitStatus = run.exitCode;
+    return run.output;
+  }
+
   readonly power: WindowsPowerControl = new WindowsPowerControl({
     computer: () => this.hostname.toUpperCase(),
     user: () => `${this.getEnvVars().get('USERDOMAIN') ?? this.hostname.toUpperCase()}\\${this.userMgr.currentUser}`,
-    holdsPrivilege: (name) => this.currentAccessToken()?.privileges.some((privilege) => privilege.definition.name === name) ?? false,
+    exercisePrivilege: (use) => this.exercisePrivilege(use),
     record: (eventId, message) => { this.eventLog.writeEventLog('System', 'User32', eventId, 'Information', message); },
     runRemote: (computer, line) => {
       const outcome = this.runRemoteCommand(computer, line);
       return { ok: outcome.ok, output: outcome.ok ? outcome.output : outcome.error };
     },
-    requestedRemotely: () => this.logonSession !== null,
+    requestedRemotely: () => ['network', 'remote-interactive'].includes(this.currentLogon()),
     signOut: () => this.rdpCommand((ctx) => cmdLogoff(ctx, [])),
     apply: (kind) => {
       for (const session of this.rdp.sessions.list()) if (session.sessionId > CONSOLE_SESSION_ID) this.logoffRdpSession(session.sessionId);
@@ -7616,10 +8506,49 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     restart: () => { this.power.restartForUpdates(); },
   });
 
-  private defenderActor(): FileActor {
-    const user = this.userMgr.currentUser;
-    const process = this.powerShellHostPids.length > 0 ? 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' : 'C:\\Windows\\System32\\cmd.exe';
-    return { user: this.userMgr.qualifiedAccountName(user) ?? user, process };
+  private shadowCopyStore: ShadowCopyStore | null = null;
+
+  get shadowCopies(): ShadowCopyStore {
+    this.shadowCopyStore ??= new ShadowCopyStore(this.fs, () => this.simulatedDate().getTime());
+    return this.shadowCopyStore;
+  }
+
+  protected hasImageBackup(): boolean { return false; }
+
+  private shadowCopyMachine(): VssadminMachine {
+    return {
+      shadows: this.shadowCopies,
+      isAdmin: this.userMgr.isCurrentUserAdmin(),
+      isServer: this.getWindowsEdition() === 'server',
+      volumes: this.fs.listDrives(),
+      localTime: (ms) => ZonedDate.in(ms, this.identity.timezone),
+    };
+  }
+
+  private imageBackupMachine(): WbadminMachine {
+    return {
+      backup: new WindowsImageBackup({
+        fs: this.fs,
+        shadows: this.shadowCopies,
+        systemState: new WindowsSystemState(this.registry, () => this.userMgr),
+        hostname: () => this.hostname.toUpperCase(),
+        nowMs: () => this.simulatedDate().getTime(),
+      }),
+      mayBackUp: this.userMgr.isCurrentUserAdmin(),
+      localTime: (ms) => ZonedDate.in(ms, this.identity.timezone),
+      nowMs: () => this.simulatedDate().getTime(),
+      requestRestart: () => { this.power.restartForUpdates(); },
+    };
+  }
+
+  private localFileActor(): FileActor {
+    const user = this.userMgr.currentUser || 'Administrator';
+    const host = this.powerShellHostPids.at(-1);
+    return {
+      user: this.userMgr.qualifiedAccountName(user) ?? user,
+      process: `${host === undefined ? 'C:\\Windows\\System32\\cmd.exe' : 'C:\\Program Files\\PowerShell\\7\\pwsh.exe'}`,
+      pid: host ?? this.procMgr.getProcessesByName('cmd.exe')[0]?.pid ?? 0,
+    };
   }
 
   readonly defender: DefenderEngine = new DefenderEngine({
@@ -7633,7 +8562,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       const local = ZonedDate.in(atMs, this.identity.timezone);
       return { weekday: local.getDay(), minute: local.getHours() * 60 + local.getMinutes() };
     },
-    actor: () => this.defenderActor(),
+    actor: () => this.localFileActor(),
     record: ({ id, level, message }) => { this.eventLog.writeEventLog(DEFENDER_LOG, DEFENDER_SOURCE, id, level, message); },
     definitionSources: {
       InternalDefinitionUpdateServer: (current) => this.updateAgent.intranetDefinitions(current),
@@ -7783,8 +8712,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   /** Real TCP connect+close reachability probe, used by `nltest /dsgetdc:` — not a topology shortcut. */
   private probeTcpReachable(address: string, port: number): boolean {
-    const socket = this.getTcpStack().connect(address, port);
-    if (!socket || socket.state !== 'established') return false;
+    const socket = this.getTcpStack().connectNow(address, port);
+    if (!socket) return false;
     socket.close();
     return true;
   }
@@ -8988,3 +9917,5 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     };
   }
 }
+
+registerDeviceFamily('WindowsPC', WindowsPC);

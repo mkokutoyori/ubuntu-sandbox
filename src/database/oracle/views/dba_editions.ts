@@ -6,6 +6,7 @@
 
 
 
+import { DEFAULT_EDITION } from '../OracleConfig';
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
@@ -22,7 +23,7 @@ registerView({
         col.str('PARENT_EDITION_NAME', 128),
         col.str('USABLE', 3),
       ],
-      [['ORA$BASE', '', 'YES']],
+      [[DEFAULT_EDITION, '', 'YES']],
     );
     // `created` would feed a future DBA_HIST_EDITIONS — kept here for
     // when we add it.

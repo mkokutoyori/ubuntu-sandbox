@@ -1,3 +1,4 @@
+import { GAI_WRONG_FAMILY } from '../../../NameResolution';
 import {
   formatPingHeader, formatPing6Header, formatPingRedirectLine, formatPingReplyLine, formatPingStats,
   pingErrorCount, PING_TIMING_MIN_SIZE, type PingAddressRenderer,
@@ -33,12 +34,11 @@ const TIMESTAMP_ONLY_SLOTS = 9;
 const TIMESTAMP_WITH_ADDRESS_SLOTS = 4;
 const IP_OPTION_AREA_BYTES = 40;
 
-const OPTSTRING = 'h?4bRT:6F:N:aABc:CdDe:fi:I:l:Lm:M:nOp:qQ:rs:S:t:UvVw:W:';
+const OPTSTRING = 'h?4bRT:6F:N:aABc:dDfi:I:l:Lm:M:nOp:qQ:rs:S:t:UvVw:W:';
 
 const UNBUILDABLE: Readonly<Record<string, string>> = {
   a: 'an audible bell',
   A: 'an adaptive interval',
-  e: 'a chosen ICMP identifier',
   l: 'a preload of unanswered probes',
   m: 'SO_MARK',
   r: 'SO_DONTROUTE',
@@ -57,12 +57,8 @@ export const PING_USAGE = [
   '  -A                 use adaptive ping',
   '  -B                 sticky source address',
   '  -c <count>         stop after <count> replies',
-  '  -C                 call connect() syscall on socket creation',
   '  -D                 print timestamps',
   '  -d                 use SO_DEBUG socket option',
-  '  -e <identifier>    define identifier for ping session, default is random for',
-  '                     SOCK_RAW and kernel defined for SOCK_DGRAM',
-  '                     Imply using SOCK_RAW (for IPv4 only for identifier 0)',
   '  -f                 flood ping',
   '  -h                 print help and exit',
   '  -I <interface>     either interface name or address',
@@ -178,7 +174,7 @@ export function parsePingArgs(args: readonly string[], cmd: 'ping' | 'ping6' = '
         if (parsed.recordRoute) return fail(`${cmd}: only one of -T or -R may be used`);
         if (arg === 'tsonly' || arg === 'tsandaddr' || arg === 'tsprespec') { parsed.ipTimestamp = arg; return null; }
         return fail(`${cmd}: invalid timestamp type: ${arg}`);
-      case 'B': case 'C': case 'd': case 'L': case 'v': return null;
+      case 'B': case 'd': case 'L': case 'v': return null;
       case 'c': {
         const r = strtolOrErr(cmd, arg!, 'invalid argument', 1n, BigInt(LONG_MAX));
         if ('error' in r) return fail(r.error);
@@ -243,7 +239,7 @@ export function parsePingArgs(args: readonly string[], cmd: 'ping' | 'ping6' = '
         const r = pingStrtod(cmd, arg!, 'bad linger time', warnings);
         if ('error' in r) return fail(r.error);
         if (r.value < 0 || r.value > INT_MAX / 1000) return fail(`${cmd}: bad linger time: ${arg}`);
-        parsed.timeoutMs = Math.trunc(r.value * 1000); parsed.timeoutGiven = true; return null;
+        parsed.timeoutMs = Math.trunc(r.value * 1000) || DEFAULT_TIMEOUT_MS; parsed.timeoutGiven = true; return null;
       }
       case 'h': case '?':
         return usageExit(warnings);
@@ -270,6 +266,7 @@ export interface EchoProbe {
   df: boolean;
   socket: TraceSocketOptions;
   ipOptions?: readonly IPv4Option[];
+  pattern?: readonly number[];
 }
 
 export interface Echo6Probe {
@@ -280,17 +277,19 @@ export interface Echo6Probe {
   trafficClass?: number;
   flowLabel?: number;
   dataSize: number;
+  pattern?: readonly number[];
 }
 
 export interface PingHost {
   readonly uid: number;
   interfaceExists(name: string): boolean;
-  isLocalAddress(ip: IPAddress): boolean;
+  mayBindAddress(ip: IPAddress): boolean;
   isBroadcast(ip: IPAddress): boolean;
   route(target: IPAddress, socket: TraceSocketOptions): EchoRoute | null;
   canReach6(target: IPv6Address): boolean;
   resolveHostname(name: string): Promise<IPAddress | null>;
   resolveHostname6(name: string): Promise<IPv6Address | null>;
+  lookupFailure(name: string): string;
   reverseNames(): ReverseNames;
   allocateIdent(): number;
   echo(target: IPAddress, seq: number, probe: EchoProbe): Promise<PingResult>;
@@ -316,6 +315,10 @@ function patternBytes(pattern: string): number[] {
     rest = rest.slice(m[0].length);
   }
   return bytes;
+}
+
+function fillOf(args: ParsedPingArgs): { pattern?: readonly number[] } {
+  return args.pattern === undefined ? {} : { pattern: patternBytes(args.pattern) };
 }
 
 function timestampPrefix(enabled: boolean, nowMs: number): string {
@@ -381,10 +384,11 @@ function renderReplyOptions(
 }
 
 export function createPing(
-  argv: readonly string[], host: PingHost, emit: (line: string) => void,
+  argv: readonly string[], host: PingHost, emit: (line: string, stream?: 'stderr') => void,
   options: { cmd?: 'ping' | 'ping6'; detached?: boolean } = {},
 ): PingRun {
   const cmd = options.cmd ?? 'ping';
+  const complain = (line: string): void => emit(line, 'stderr');
   const results: PingResult[] = [];
   const sendTimes: number[] = [];
   let parsed: ParsedPingArgs | null = null;
@@ -413,18 +417,18 @@ export function createPing(
   const prepare = async (): Promise<number | null> => {
     const outcome = parsePingArgs(argv, cmd);
     if (outcome.kind === 'exit') {
-      for (const line of outcome.lines) emit(line);
+      for (const line of outcome.lines) (outcome.code === 0 ? emit : complain)(line);
       return outcome.code;
     }
-    for (const line of outcome.warnings) emit(line);
+    for (const line of outcome.warnings) complain(line);
     const args = outcome.args;
     parsed = args;
-    if (args.targets.length === 0) { emit(`${cmd}: usage error: Destination address required`); return 1; }
+    if (args.targets.length === 0) { complain(`${cmd}: usage error: Destination address required`); return 1; }
     if (args.targets.length > 1) {
       const prespecified = args.ipTimestamp === 'tsprespec' && args.targets.length <= MAX_PRESPECIFIED_TARGETS;
-      if (args.recordRoute || (args.ipTimestamp !== undefined && !prespecified)) { emit(PING_USAGE); return 2; }
+      if (args.recordRoute || (args.ipTimestamp !== undefined && !prespecified)) { complain(PING_USAGE); return 2; }
       if (!prespecified) {
-        emit(`${cmd}: ${args.targets.length} destinations: this simulator cannot build IP source routing`);
+        complain(`${cmd}: ${args.targets.length} destinations: this simulator cannot build IP source routing`);
         return 2;
       }
     }
@@ -436,7 +440,7 @@ export function createPing(
     if (args.pattern !== undefined) {
       const bad = /[^0-9a-fA-F]/.exec(args.pattern);
       if (bad !== null) {
-        emit(`${cmd}: patterns must be specified as hex digits: ${args.pattern.slice(bad.index)}`);
+        complain(`${cmd}: patterns must be specified as hex digits: ${args.pattern.slice(bad.index)}`);
         return 2;
       }
       if (!args.quiet) {
@@ -452,7 +456,7 @@ export function createPing(
     const interval = args.flood && !args.intervalGiven ? 0 : args.intervalMs;
     args.intervalMs = interval;
     if (host.uid !== 0 && interval < MIN_USER_INTERVAL_MS) {
-      emit(`${cmd}: cannot flood; minimal interval allowed for user is ${MIN_USER_INTERVAL_MS}ms`);
+      complain(`${cmd}: cannot flood; minimal interval allowed for user is ${MIN_USER_INTERVAL_MS}ms`);
       return 2;
     }
     return null;
@@ -467,7 +471,7 @@ export function createPing(
     for (const word of args.targets.slice(0, -1)) {
       const literal = inetAton(word);
       const address = literal ?? await host.resolveHostname(word);
-      if (address === null) { emit(`${cmd}: ${word}: Name or service not known`); return null; }
+      if (address === null) { complain(`${cmd}: ${word}: ${host.lookupFailure(word)}`); return null; }
       named.push(address);
     }
     return [buildTimestampOption(TIMESTAMP_FLAG_PRESPECIFIED, 0, named)];
@@ -475,39 +479,44 @@ export function createPing(
 
   const prepareV4 = async (args: ParsedPingArgs, target: string): Promise<PingPlan | number> => {
     const literal = inetAton(target);
+    if (literal === null && IPv6Address.tryParse(target) !== null) { complain(`${cmd}: ${target}: ${GAI_WRONG_FAMILY}`); return 2; }
     const address = literal ?? await host.resolveHostname(target);
-    if (address === null) { emit(`${cmd}: ${target}: Name or service not known`); return 2; }
+    if (address === null) { complain(`${cmd}: ${target}: ${host.lookupFailure(target)}`); return 2; }
     const numeric = args.numeric || literal !== null;
     const socket: TraceSocketOptions = { iface: args.device, sourceIp: args.source };
     if (args.device !== undefined && !host.interfaceExists(args.device)) {
-      emit(`${cmd}: SO_BINDTODEVICE ${args.device}: No such device`);
+      complain(`${cmd}: SO_BINDTODEVICE ${args.device}: No such device`);
       return 2;
     }
     const broadcast = host.isBroadcast(address);
     if (args.source === undefined && broadcast) {
       if (!args.broadcast) {
-        emit(`${cmd}: Do you want to ping broadcast? Then -b. If not, check your local firewall rules`);
+        complain(`${cmd}: Do you want to ping broadcast? Then -b. If not, check your local firewall rules`);
         return 2;
       }
-      emit('WARNING: pinging broadcast address');
+      complain('WARNING: pinging broadcast address');
     }
     const route = host.route(address, socket);
     if (args.source === undefined && (route === null || route.source === null)) {
-      emit(`${cmd}: connect: Network is unreachable`);
+      complain(`${cmd}: connect: Network is unreachable`);
       return 2;
     }
     if (broadcast && host.uid !== 0) {
       if (args.intervalMs < MIN_USER_BROADCAST_INTERVAL_MS) {
-        emit(`${cmd}: broadcast ping with too short interval: ${args.intervalMs}`);
+        complain(`${cmd}: broadcast ping with too short interval: ${args.intervalMs}`);
         return 2;
       }
       if (args.mtuDisc !== undefined && args.mtuDisc !== 'do') {
-        emit(`${cmd}: broadcast ping does not fragment`);
+        complain(`${cmd}: broadcast ping does not fragment`);
         return 2;
       }
     }
-    if (args.source !== undefined && !host.isLocalAddress(args.source)) {
-      emit(`${cmd}: bind: Cannot assign requested address`);
+    if (args.source !== undefined && !host.mayBindAddress(args.source)) {
+      complain(`${cmd}: bind: Cannot assign requested address`);
+      return 2;
+    }
+    if (args.ttl === 0) {
+      complain(`${cmd}: cannot set unicast time-to-live: ${strerror('EINVAL')}`);
       return 2;
     }
     const ipOptions = await buildProbeOptions(args);
@@ -536,6 +545,7 @@ export function createPing(
           ident, timeoutMs: args.timeoutMs, ttl: args.ttl, tos: args.tos, dataSize: args.size,
           df: mtuDisc === 'do' || (mtuDisc === 'want' && fits), socket,
           ...(ipOptions.length === 0 ? {} : { ipOptions }),
+          ...fillOf(args),
         });
       },
       localErrorText: (error) => renderLocalError(error, '='),
@@ -544,13 +554,14 @@ export function createPing(
 
   const prepareV6 = async (args: ParsedPingArgs, target: string): Promise<PingPlan | number> => {
     if (args.device !== undefined || args.source !== undefined) {
-      emit(`${cmd}: option -I: this simulator cannot build an IPv6 source or interface binding`);
+      complain(`${cmd}: option -I: this simulator cannot build an IPv6 source or interface binding`);
       return 2;
     }
+    if (inetAton(target) !== null) { complain(`${cmd}: ${target}: ${GAI_WRONG_FAMILY}`); return 2; }
     let address: IPv6Address | null = null;
     try { address = new IPv6Address(target); } catch { address = await host.resolveHostname6(target); }
-    if (address === null) { emit(`${cmd}: ${target}: Name or service not known`); return 2; }
-    if (!host.canReach6(address)) { emit(`${cmd}: connect: Network is unreachable`); return 2; }
+    if (address === null) { complain(`${cmd}: ${target}: ${host.lookupFailure(target)}`); return 2; }
+    if (!host.canReach6(address)) { complain(`${cmd}: connect: Network is unreachable`); return 2; }
     const resolved = address;
     const ident = host.allocateIdent();
     return {
@@ -560,7 +571,7 @@ export function createPing(
       learn: () => Promise.resolve(),
       echo: (seq) => host.echo6(resolved, seq, {
         ident, timeoutMs: args.timeoutMs, neverFragment: args.mtuDisc === 'do', hopLimit: args.ttl, trafficClass: args.tos,
-        flowLabel: args.flowLabel, dataSize: args.size,
+        flowLabel: args.flowLabel, dataSize: args.size, ...fillOf(args),
       }),
       localErrorText: (error) => renderLocalError(error, ': '),
     };
@@ -589,13 +600,13 @@ export function createPing(
     for (const notice of r.redirects ?? []) {
       emit(`${stamp}${formatPingRedirectLine(r.seq, notice, current.renderAddress)}`);
     }
-    if (r.localError !== undefined) { emit(`${cmd}: ${current.localErrorText(r.localError)}`); return; }
+    if (r.localError !== undefined) { complain(`${cmd}: ${current.localErrorText(r.localError)}`); return; }
     const line = formatPingReplyLine(r, args.size, current.renderAddress);
     if (line === null) return;
     const shown = renderReplyOptions(r.replyOptions, current.renderAddress, previousRoute);
     emit(`${stamp}${line}${shown.suffix}`);
     for (const optionLine of shown.lines) emit(optionLine);
-    if (r.sendError !== undefined) emit(`${cmd}: sendmsg: ${strerror(r.sendError)}`);
+    if (r.sendError !== undefined) complain(`${cmd}: sendmsg: ${strerror(r.sendError)}`);
   };
 
   const run = async (shouldStop: () => boolean): Promise<number> => {
@@ -670,25 +681,26 @@ export function pingHostOf(
   return {
     uid,
     interfaceExists: (name) => ctx.net.getPorts().has(name),
-    isLocalAddress: (ip) => ctx.net.isLocalAddress(ip),
+    mayBindAddress: (ip) => ctx.net.mayBindAddress(ip),
     isBroadcast: (ip) => ctx.net.isBroadcastDestination(ip),
     route: (target, socket) => ctx.net.echoRouteFor(target, socket),
     canReach6: (target) => ctx.net.canReach6(target),
     resolveHostname: (name) => ctx.net.resolveHostname(name),
     resolveHostname6: (name) => ctx.net.resolveHostname6(name),
+    lookupFailure: (name) => ctx.net.lookupFailure(name),
     reverseNames: () => new ReverseNames(ctx.executor.nss),
     allocateIdent: () => ctx.net.allocateEchoIdent(),
     echo: async (target, seq, probe) => {
       const [result] = await ctx.net.pingSequence(target, 1, probe.timeoutMs, probe.ttl, {
         dataSize: probe.dataSize, tos: probe.tos, df: probe.df, firstSeq: seq, ident: probe.ident, socket: probe.socket,
-        ...(probe.ipOptions === undefined ? {} : { ipOptions: probe.ipOptions }),
+        ...(probe.ipOptions === undefined ? {} : { ipOptions: probe.ipOptions }), pattern: probe.pattern,
       });
       return result ?? { success: false, rttMs: 0, ttl: 0, seq, bytes: 0, fromIP: '' };
     },
     echo6: async (target, seq, probe) => {
       const [result] = await ctx.net.ping6Sequence(target, 1, probe.timeoutMs, {
         dataSize: probe.dataSize, neverFragment: probe.neverFragment, hopLimit: probe.hopLimit,
-        trafficClass: probe.trafficClass, flowLabel: probe.flowLabel, firstSeq: seq, ident: probe.ident,
+        trafficClass: probe.trafficClass, flowLabel: probe.flowLabel, firstSeq: seq, ident: probe.ident, pattern: probe.pattern,
       });
       return { ...(result ?? { success: false, rttMs: 0, ttl: 0, bytes: 0, fromIP: '' }), seq };
     },
@@ -700,11 +712,20 @@ export function pingHostOf(
 
 const PING_FINISHING_SIGNALS: ReadonlySet<Signal> = new Set<Signal>(['SIGINT', 'SIGALRM']);
 
+interface PingOutcome {
+  readonly output: string;
+  readonly stderr: string;
+  readonly exitCode: number;
+  readonly interleaved: string;
+  readonly chunks: ReadonlyArray<{ readonly fd: 1 | 2; readonly text: string }>;
+}
+
 async function runDetached(
   ctx: LinuxCommandContext, args: string[], cmd: 'ping' | 'ping6',
-): Promise<{ output: string; exitCode: number }> {
-  const lines: string[] = [];
-  const ping = createPing(args, pingHostOf(ctx), (line) => lines.push(line), { cmd, detached: !ctx.supervised });
+): Promise<PingOutcome> {
+  const chunks: { fd: 1 | 2; text: string }[] = [];
+  const written = (fd: 1 | 2): string => chunks.filter((chunk) => chunk.fd === fd).map(({ text }) => text).join('').replace(/\n$/, '');
+  const ping = createPing(args, pingHostOf(ctx), (line, stream) => { chunks.push({ fd: stream === 'stderr' ? 2 : 1, text: `${line}\n` }); }, { cmd, detached: !ctx.supervised });
   const received = { finishing: false, killedBy: null as Signal | null };
   const stopWatching = ctx.whenKilled?.((signal) => {
     if (PING_FINISHING_SIGNALS.has(signal)) {
@@ -717,7 +738,8 @@ async function runDetached(
   try {
     const exitCode = await ping.run(() => received.finishing);
     const killedBy = received.killedBy;
-    return { output: lines.join('\n'), exitCode: killedBy === null ? exitCode : 128 + SIGNAL_NUMBERS[killedBy] };
+    const interleaved = chunks.map(({ text }) => text).join('').replace(/\n$/, '');
+    return { output: written(1), stderr: written(2), interleaved, exitCode: killedBy === null ? exitCode : 128 + SIGNAL_NUMBERS[killedBy], chunks };
   } finally {
     stopWatching();
   }
@@ -768,10 +790,10 @@ export const pingCommand: LinuxCommand = {
   complete: completePingFlags,
 
   async run(ctx: LinuxCommandContext, args: string[]): Promise<string> {
-    return (await pingCommand.runWithStatus!(ctx, args)).output;
+    return (await runDetached(ctx, args, 'ping')).interleaved;
   },
 
-  async runWithStatus(ctx: LinuxCommandContext, args: string[]): Promise<{ output: string; exitCode: number }> {
+  async runWithStatus(ctx: LinuxCommandContext, args: string[]): Promise<PingOutcome> {
     for (const sc of ['socket', 'connect', 'bind', 'sendto', 'recvfrom', 'close']) {
       ctx.executor.publishAuditSyscall(sc);
     }
@@ -792,10 +814,10 @@ export const ping6Command: LinuxCommand = {
   complete: completePingFlags,
 
   async run(ctx: LinuxCommandContext, args: string[]): Promise<string> {
-    return (await ping6Command.runWithStatus!(ctx, args)).output;
+    return (await runDetached(ctx, args, 'ping6')).interleaved;
   },
 
-  async runWithStatus(ctx: LinuxCommandContext, args: string[]): Promise<{ output: string; exitCode: number }> {
+  async runWithStatus(ctx: LinuxCommandContext, args: string[]): Promise<PingOutcome> {
     return runDetached(ctx, args, 'ping6');
   },
 };

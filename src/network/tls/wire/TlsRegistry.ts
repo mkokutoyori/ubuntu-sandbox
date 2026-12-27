@@ -25,6 +25,13 @@ const NAMED_GROUP_CODES: Readonly<Record<string, number>> = {
 
 const SIGNATURE_SCHEME_CODES: Readonly<Record<string, number>> = {
   rsa_pkcs1_sha1: 0x0201,
+  dsa_sha1: 0x0202,
+  rsa_pkcs1_sha224: 0x0301,
+  dsa_sha224: 0x0302,
+  ecdsa_sha224: 0x0303,
+  dsa_sha256: 0x0402,
+  dsa_sha384: 0x0502,
+  dsa_sha512: 0x0602,
   ecdsa_sha1: 0x0203,
   rsa_pkcs1_sha256: 0x0401,
   ecdsa_secp256r1_sha256: 0x0403,
@@ -57,6 +64,7 @@ export const EXTENSION = {
   ecPointFormats: 11,
   signatureAlgorithms: 13,
   alpn: 16,
+  encryptThenMac: 22,
   extendedMasterSecret: 23,
   sessionTicket: 35,
   preSharedKey: 41,

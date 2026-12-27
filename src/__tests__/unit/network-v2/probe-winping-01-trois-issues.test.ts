@@ -117,7 +117,8 @@ describe('Scénario 2 — le paquet part, et ce qui revient (ou pas)', () => {
     // locale renonce, aucun équipement distant n'a parlé.
     expect(out).toContain('Reply from 192.168.1.10: Destination host unreachable.');
     expect(out).not.toContain(TRANSMIT);
-    expectTotalLoss(out, '192.168.1.99');
+    expect(out).toContain('Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),');
+    expect(out).not.toContain('Approximate round trip times');
   });
 
   it('une destination routée et silencieuse expire', async () => {

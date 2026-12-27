@@ -1,0 +1,288 @@
+begin if 'a' then null; end if; end;
+         *
+ERROR at line 1:
+ORA-06550: line 1, column 10:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin if 1 = 1 then null; elsif 2 then null; end if; end;
+                                *
+ERROR at line 1:
+ORA-06550: line 1, column 33:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin while 1 loop null; end loop; end;
+            *
+ERROR at line 1:
+ORA-06550: line 1, column 13:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+declare n number; begin if n then null; end if; end;
+                           *
+ERROR at line 1:
+ORA-06550: line 1, column 28:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 25:
+PL/SQL: Statement ignored
+
+
+ok
+
+PL/SQL procedure successfully completed.
+
+declare b boolean; begin dbms_output.put_line('x' || b); end;
+                                              *
+ERROR at line 1:
+ORA-06550: line 1, column 47:
+PLS-00306: wrong number or types of arguments in call to '||'
+ORA-06550: line 1, column 26:
+PL/SQL: Statement ignored
+
+
+declare s varchar2(10); begin s := 'a' || true; end;
+                                   *
+ERROR at line 1:
+ORA-06550: line 1, column 36:
+PLS-00306: wrong number or types of arguments in call to '||'
+ORA-06550: line 1, column 31:
+PL/SQL: Statement ignored
+
+
+begin dbms_output.put_line((1=1) || 'x'); end;
+                           *
+ERROR at line 1:
+ORA-06550: line 1, column 28:
+PLS-00306: wrong number or types of arguments in call to '||'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+declare n number; begin n := 1 = 1; end;
+                               *
+ERROR at line 1:
+ORA-06550: line 1, column 32:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 25:
+PL/SQL: Statement ignored
+
+
+declare b boolean; begin b := 1; end;
+                              *
+ERROR at line 1:
+ORA-06550: line 1, column 31:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 26:
+PL/SQL: Statement ignored
+
+
+declare b boolean; begin b := 'x'; end;
+                              *
+ERROR at line 1:
+ORA-06550: line 1, column 31:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 26:
+PL/SQL: Statement ignored
+
+
+declare b boolean := 5; begin null; end;
+                     *
+ERROR at line 1:
+ORA-06550: line 1, column 22:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 11:
+PL/SQL: Item ignored
+
+
+begin loop exit when 1; end loop; end;
+                     *
+ERROR at line 1:
+ORA-06550: line 1, column 22:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 12:
+PL/SQL: Statement ignored
+
+
+null ok
+
+PL/SQL procedure successfully completed.
+
+begin for r in (select dummy d, 1 from dual) loop dbms_output.put_line(r.d); dbms_output.put_line(r.dummy); end loop; end;
+                                                                                                    *
+ERROR at line 1:
+ORA-06550: line 1, column 101:
+PLS-00302: component 'DUMMY' must be declared
+ORA-06550: line 1, column 78:
+PL/SQL: Statement ignored
+
+
+begin for r in (select * from dual) loop dbms_output.put_line(r.zz); end loop; end;
+                                                                *
+ERROR at line 1:
+ORA-06550: line 1, column 65:
+PLS-00302: component 'ZZ' must be declared
+ORA-06550: line 1, column 42:
+PL/SQL: Statement ignored
+
+
+begin for r in (select count(*) from dual) loop dbms_output.put_line(r.zz); end loop; end;
+                                                                       *
+ERROR at line 1:
+ORA-06550: line 1, column 72:
+PLS-00302: component 'ZZ' must be declared
+ORA-06550: line 1, column 49:
+PL/SQL: Statement ignored
+
+
+declare cursor c is select dummy x from dual; begin for r in c loop dbms_output.put_line(r.dummy); end loop; end;
+                                                                                           *
+ERROR at line 1:
+ORA-06550: line 1, column 92:
+PLS-00302: component 'DUMMY' must be declared
+ORA-06550: line 1, column 69:
+PL/SQL: Statement ignored
+
+
+declare cursor c is select dummy x from dual; r c%rowtype; begin r.nope := 1; end;
+                                                                   *
+ERROR at line 1:
+ORA-06550: line 1, column 68:
+PLS-00302: component 'NOPE' must be declared
+ORA-06550: line 1, column 66:
+PL/SQL: Statement ignored
+
+
+
+PL/SQL procedure successfully completed.
+
+begin for r in (select username, d.* from all_users u, dual d where rownum=1) loop dbms_output.put_line(r.dummy); dbms_output.put_line(r.user_id); end loop; end;
+                                                                                                                                         *
+ERROR at line 1:
+ORA-06550: line 1, column 138:
+PLS-00302: component 'USER_ID' must be declared
+ORA-06550: line 1, column 115:
+PL/SQL: Statement ignored
+
+
+begin select into from dual; end;
+             *
+ERROR at line 1:
+ORA-06550: line 1, column 14:
+PL/SQL: ORA-00936: missing expression
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+begin select 1, into from dual; end;
+                *
+ERROR at line 1:
+ORA-06550: line 1, column 17:
+PL/SQL: ORA-00936: missing expression
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+begin select 1 into where dummy='x'; end;
+                    *
+ERROR at line 1:
+ORA-06550: line 1, column 21:
+PL/SQL: ORA-00936: missing expression
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+declare n number; begin select 1 into n, from dual; end;
+                                         *
+ERROR at line 1:
+ORA-06550: line 1, column 42:
+PL/SQL: ORA-00936: missing expression
+ORA-06550: line 1, column 25:
+PL/SQL: SQL Statement ignored
+
+
+declare n number; begin select 1 into n; end;
+                                       *
+ERROR at line 1:
+ORA-06550: line 1, column 40:
+PL/SQL: ORA-00923: FROM keyword not found where expected
+ORA-06550: line 1, column 25:
+PL/SQL: SQL Statement ignored
+
+
+begin execute immediate 'begin null'; end;
+*
+ERROR at line 1:
+ORA-06550: line 1, column 10:
+PLS-00103: Encountered the symbol "end-of-file" when expecting one of the following:
+;
+ORA-06512: at line 1
+
+
+begin execute immediate 'declare n number; begin null; end'; end;
+*
+ERROR at line 1:
+ORA-06550: line 1, column 33:
+PLS-00103: Encountered the symbol "end-of-file" when expecting one of the following:
+; <an identifier> <a double-quoted delimited-identifier>
+The symbol ";" was substituted for "end-of-file" to continue.
+ORA-06512: at line 1
+
+
+ok
+
+PL/SQL procedure successfully completed.
+
+ERROR:
+ORA-24344: success with compilation error
+ORA-06512: at line 1
+
+
+
+Warning: PL/SQL compilation errors.
+
+
+STATUS
+-------
+INVALID
+
+
+      LINE   POSITION
+---------- ----------
+TEXT
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+	 1	   32
+PLS-00103: Encountered the symbol "end-of-file" when expecting one of the following:
+
+   ; <an identifier> <a double-quoted delimited-identifier>
+   current delete exists prior <a single-quoted SQL string>
+The symbol ";" was substituted for "end-of-file" to continue.
+
+
+
+Procedure dropped.
+
+begin dbms_output.put_line(case when 1 then 'a' end); end;
+                                     *
+ERROR at line 1:
+ORA-06550: line 1, column 38:
+PLS-00382: expression is of wrong type
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin dbms_output.put_line(nvl(true,'x')); end;
+                           *
+ERROR at line 1:
+ORA-06550: line 1, column 28:
+PLS-00306: wrong number or types of arguments in call to 'NVL'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+

@@ -121,10 +121,11 @@ describe('an LSA crosses the wire by copy', () => {
 
   it('a partition leaves the copy of R2 as R2 last received it', async () => {
     const { r2, link } = await pair();
-    const before = sequenceLine(await r2.executeCommand('show ip ospf database network'), '10.0.12.1');
+    const row = async () => sequenceLine(await r2.executeCommand('show ip ospf database network'), '10.0.12.1')!.split(/\s+/);
+    const [id, origin, age, ...instance] = await row();
     link.setPacketLossRate(1);
     clock.advance(50_000);
-    expect(sequenceLine(await r2.executeCommand('show ip ospf database network'), '10.0.12.1')).toBe(before);
+    expect(await row()).toEqual([id, origin, String(Number(age) + 50), ...instance]);
   });
 });
 

@@ -10,7 +10,7 @@ import type { TcpStack, TcpSocket } from '@/network/tcp/TcpStack';
 import type { TcpStream } from '@/network/tcp/types';
 import { TlsClientSession } from '@/network/tls/TlsClientSession';
 import { tlsClientStream } from '@/network/tls/TlsClientStream';
-import { CertificateVerifier, certificateMatchesHostname } from '@/network/pki/CertificateVerifier';
+import { CertificateVerifier, certificateMatchesHostname, validityProblem, type VerificationReason } from '@/network/pki/CertificateVerifier';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { StartedWork } from '@/powershell/nativeAsync';
 import { bytesToBase64 } from '@/crypto/encoding';
@@ -88,16 +88,20 @@ type WinRmChannel = { ok: true; socket: TcpStream; alive: () => boolean } | { ok
 
 type SecuredStream = { readonly stream: TcpStream } | { readonly error: string };
 
+const OUTSIDE_VALIDITY: readonly (VerificationReason | null)[] = ['expired', 'not-yet-valid'];
+
 function secured(socket: TcpSocket, target: string, port: number, tls: WinRmTls): SecuredStream {
   const verifier = new CertificateVerifier({ trustAnchors: tls.trustAnchors, clock: tls.clockMs });
   const session = new TlsClientSession({ verifier, serverName: tls.serverName, allowUntrustedPeer: true, verifyHostname: false });
   const stream = tlsClientStream(socket, session);
   const certificate = session.peerCertificate;
   if (stream === null || certificate === null) return { error: WINRM_UNREACHABLE };
+  const wrongDate = OUTSIDE_VALIDITY.includes(session.peerVerificationReason);
   const refusals = [
-    ...(tls.skipCaCheck || session.peerVerified ? [] : ['The SSL certificate is signed by an unknown certificate authority.']),
+    ...(tls.skipCaCheck || session.peerVerified || wrongDate ? [] : ['The SSL certificate is signed by an unknown certificate authority.']),
     ...(tls.skipCnCheck || certificateMatchesHostname(certificate, tls.serverName) ? []
       : ['The SSL certificate contains a common name (CN) that does not match the hostname.']),
+    ...(wrongDate || validityProblem(certificate, tls.clockMs()) !== null ? ['The SSL certificate is expired.'] : []),
   ];
   if (refusals.length === 0) return { stream };
   stream.close();

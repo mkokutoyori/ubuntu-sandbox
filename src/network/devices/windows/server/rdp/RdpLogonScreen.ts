@@ -1,18 +1,8 @@
+import { logonFailureCode } from '../../LogonFailureCode';
 import { WIN32_MESSAGES } from '../../Win32Messages';
 import type { WindowsLogonFailureCause } from '../../events';
 import type { RdpCredentials } from './CredSsp';
 import type { RdpDesktop, RdpDesktopScreen } from './RdpMessages';
-
-const ERROR_LOGON_FAILURE = 1326;
-const FAILURE_CODES: Partial<Record<WindowsLogonFailureCause, number>> = {
-  'logon-hours': 1328,
-  workstation: 1329,
-  'password-expired': 1330,
-  disabled: 1331,
-  'logon-type': 1385,
-  expired: 1793,
-  locked: 1909,
-};
 
 export class RdpLogonScreen implements RdpDesktop {
   private userName: string | null;
@@ -42,7 +32,7 @@ export class RdpLogonScreen implements RdpDesktop {
     const outcome = this.signIn({ username: this.userName!, password });
     if (typeof outcome !== 'string') return outcome.open();
     this.userName = null;
-    return this.ask(WIN32_MESSAGES.get(FAILURE_CODES[outcome] ?? ERROR_LOGON_FAILURE));
+    return this.ask(WIN32_MESSAGES.get(logonFailureCode(outcome)));
   }
 
   private ask(message = ''): RdpDesktopScreen {

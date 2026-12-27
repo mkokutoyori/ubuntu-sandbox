@@ -17,6 +17,7 @@ import { LinuxServer } from '@/network/devices/LinuxServer';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { Cable } from '@/network/hardware/Cable';
 import { IPAddress, SubnetMask } from '@/network/core/types';
+import { CA_COMMAND } from './_caConfiguration';
 
 beforeEach(() => { EquipmentRegistry.getInstance().clear(); });
 
@@ -27,13 +28,13 @@ async function pki(srv: LinuxServer): Promise<void> {
   await srv.executeCommand(`openssl req -x509 -newkey rsa:1024 -keyout ${CA}/ca.key -out ${CA}/ca.crt -days 365 -nodes -subj "/CN=Lab CA"`);
   for (const name of ['good', 'bad']) {
     await srv.executeCommand(`openssl req -new -newkey rsa:1024 -nodes -keyout /tmp/${name}.key -out /tmp/${name}.csr -subj "/CN=${name}.lab"`);
-    await srv.executeCommand(`openssl ca -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /tmp/${name}.csr -out /tmp/${name}.crt -days 30`);
+    await srv.executeCommand(`${CA_COMMAND} -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /tmp/${name}.csr -out /tmp/${name}.crt -days 30`);
   }
-  await srv.executeCommand(`openssl ca -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -revoke /tmp/bad.crt`);
+  await srv.executeCommand(`${CA_COMMAND} -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -revoke /tmp/bad.crt`);
 }
 
 const ISSUER = `-issuer ${CA}/ca.crt`;
-const RESPONDER = `-index ${CA}/index.txt -CA ${CA}/ca.crt -rkey ${CA}/ca.key`;
+const RESPONDER = `-index ${CA}/index.txt -CA ${CA}/ca.crt -rsigner ${CA}/ca.crt -rkey ${CA}/ca.key`;
 
 describe('répondeur local (-reqin / -index / -respout) et vérification (-respin)', () => {
   it('témoin : le certificat émis par `openssl ca` est dans l\'index', async () => {
@@ -43,9 +44,9 @@ describe('répondeur local (-reqin / -index / -respout) et vérification (-respi
 
   it('good : requête, réponse signée, « Response verify OK », « good », This Update / Next Update', async () => {
     const srv = new LinuxServer('linux-server', 'O2'); srv.powerOn(); await pki(srv);
-    await srv.executeCommand(`openssl ocsp ${ISSUER} -cert /tmp/good.crt -reqout /tmp/q.req`);
+    await srv.executeCommand(`openssl ocsp ${ISSUER} -no_nonce -cert /tmp/good.crt -reqout /tmp/q.req`);
     await srv.executeCommand(`openssl ocsp -reqin /tmp/q.req ${RESPONDER} -ndays 4 -respout /tmp/r.resp`);
-    const out = await srv.executeCommand(`openssl ocsp ${ISSUER} -cert /tmp/good.crt -respin /tmp/r.resp -CAfile ${CA}/ca.crt 2>&1`);
+    const out = await srv.executeCommand(`openssl ocsp ${ISSUER} -no_nonce -cert /tmp/good.crt -respin /tmp/r.resp -CAfile ${CA}/ca.crt 2>&1`);
     expect(out).toContain('Response verify OK');
     expect(out).toContain('/tmp/good.crt: good');
     expect(out).toMatch(/\tThis Update: \w{3} [ \d]\d \d\d:\d\d:\d\d \d{4} GMT/);
@@ -54,34 +55,34 @@ describe('répondeur local (-reqin / -index / -respout) et vérification (-respi
 
   it('revoked : « revoked » avec Revocation Time', async () => {
     const srv = new LinuxServer('linux-server', 'O3'); srv.powerOn(); await pki(srv);
-    await srv.executeCommand(`openssl ocsp ${ISSUER} -cert /tmp/bad.crt -reqout /tmp/q.req`);
+    await srv.executeCommand(`openssl ocsp ${ISSUER} -no_nonce -cert /tmp/bad.crt -reqout /tmp/q.req`);
     await srv.executeCommand(`openssl ocsp -reqin /tmp/q.req ${RESPONDER} -respout /tmp/r.resp`);
-    const out = await srv.executeCommand(`openssl ocsp ${ISSUER} -cert /tmp/bad.crt -respin /tmp/r.resp -CAfile ${CA}/ca.crt 2>&1`);
+    const out = await srv.executeCommand(`openssl ocsp ${ISSUER} -no_nonce -cert /tmp/bad.crt -respin /tmp/r.resp -CAfile ${CA}/ca.crt 2>&1`);
     expect(out).toContain('/tmp/bad.crt: revoked');
     expect(out).toContain('\tRevocation Time: ');
   });
 
   it('unknown : un numéro de série absent de l\'index', async () => {
     const srv = new LinuxServer('linux-server', 'O4'); srv.powerOn(); await pki(srv);
-    await srv.executeCommand(`openssl ocsp ${ISSUER} -serial 0xDEADBEEF -reqout /tmp/q.req`);
+    await srv.executeCommand(`openssl ocsp ${ISSUER} -no_nonce -serial 0xDEADBEEF -reqout /tmp/q.req`);
     await srv.executeCommand(`openssl ocsp -reqin /tmp/q.req ${RESPONDER} -respout /tmp/r.resp`);
-    expect(await srv.executeCommand(`openssl ocsp ${ISSUER} -serial 0xDEADBEEF -respin /tmp/r.resp -CAfile ${CA}/ca.crt 2>&1`)).toContain('0xDEADBEEF: unknown');
+    expect(await srv.executeCommand(`openssl ocsp ${ISSUER} -no_nonce -serial 0xDEADBEEF -respin /tmp/r.resp -CAfile ${CA}/ca.crt 2>&1`)).toContain('0xDEADBEEF: unknown');
   });
 
   it('une réponse signée par une autre clé : Response Verify Failure', async () => {
     const srv = new LinuxServer('linux-server', 'O5'); srv.powerOn(); await pki(srv);
     await srv.executeCommand('openssl req -x509 -newkey rsa:1024 -keyout /tmp/other.key -out /tmp/other.crt -days 30 -nodes -subj "/CN=Other"');
-    await srv.executeCommand(`openssl ocsp ${ISSUER} -cert /tmp/good.crt -reqout /tmp/q.req`);
+    await srv.executeCommand(`openssl ocsp ${ISSUER} -no_nonce -cert /tmp/good.crt -reqout /tmp/q.req`);
     await srv.executeCommand(`openssl ocsp -reqin /tmp/q.req -index ${CA}/index.txt -CA ${CA}/ca.crt -rsigner /tmp/other.crt -rkey /tmp/other.key -respout /tmp/r.resp`);
-    const out = await srv.executeCommand(`openssl ocsp ${ISSUER} -cert /tmp/good.crt -respin /tmp/r.resp -CAfile ${CA}/ca.crt 2>&1`);
+    const out = await srv.executeCommand(`openssl ocsp ${ISSUER} -no_nonce -cert /tmp/good.crt -respin /tmp/r.resp -CAfile ${CA}/ca.crt 2>&1`);
     expect(out).toContain('Response Verify Failure');
   });
 
   it('-noverify saute la vérification ; -text imprime la réponse', async () => {
     const srv = new LinuxServer('linux-server', 'O6'); srv.powerOn(); await pki(srv);
-    await srv.executeCommand(`openssl ocsp ${ISSUER} -cert /tmp/good.crt -reqout /tmp/q.req`);
+    await srv.executeCommand(`openssl ocsp ${ISSUER} -no_nonce -cert /tmp/good.crt -reqout /tmp/q.req`);
     await srv.executeCommand(`openssl ocsp -reqin /tmp/q.req ${RESPONDER} -respout /tmp/r.resp`);
-    const out = await srv.executeCommand(`openssl ocsp ${ISSUER} -cert /tmp/good.crt -respin /tmp/r.resp -noverify -text 2>&1`);
+    const out = await srv.executeCommand(`openssl ocsp ${ISSUER} -no_nonce -cert /tmp/good.crt -respin /tmp/r.resp -noverify -text 2>&1`);
     expect(out).not.toContain('Response verify OK');
     expect(out).toContain('OCSP Response Status: successful (0x0)');
     expect(out).toContain('Cert Status: good');
@@ -154,7 +155,7 @@ import { runTlsHandshakeOverSocket } from '@/network/http/https/TlsRecordWire';
 describe('réponse agrafée par nginx (ssl_stapling_file) produite par openssl ocsp', () => {
   async function stapledHandshake(name: 'good' | 'bad'): Promise<TlsClientSession> {
     const srv = new LinuxServer('linux-server', 'OS'); srv.powerOn(); await pki(srv);
-    await srv.executeCommand(`openssl ocsp ${ISSUER} -cert /tmp/${name}.crt -reqout /tmp/q.req`);
+    await srv.executeCommand(`openssl ocsp ${ISSUER} -no_nonce -cert /tmp/${name}.crt -reqout /tmp/q.req`);
     await srv.executeCommand(`openssl ocsp -reqin /tmp/q.req ${RESPONDER} -respout /tmp/r.resp`);
     await srv.executeCommand(`sh -c 'printf "server {\\n listen 443 ssl;\\n root /var/www/html;\\n ssl_certificate /tmp/${name}.crt;\\n ssl_certificate_key /tmp/${name}.key;\\n ssl_stapling on;\\n ssl_stapling_file /tmp/r.resp;\\n}\\n" > /etc/nginx/sites-available/default'`);
     await srv.executeCommand('systemctl start nginx');

@@ -159,9 +159,9 @@ test('30-teletravail.json (Linux security book, start of part 8) opens through t
   expect(opened.pageErrors).toEqual([]);
 });
 
-const LINUX_SECURITY_STOLEN_LAPTOP_LAB = join(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros/labs/35-portable-vole.json');
+const LINUX_SECURITY_STOLEN_LAPTOP_LAB = join(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros/labs/36-portable-vole.json');
 
-test('35-portable-vole.json (Linux security book, the last practical) opens through the Import button, every device and cable, with the tunnel up and AIDE finding its files as it left them', async ({ page }) => {
+test('36-portable-vole.json (Linux security book, the last practical) opens through the Import button, every device and cable, with the tunnel up and AIDE finding its files as it left them', async ({ page }) => {
   const opened = await openLabThroughImportButton(page, LINUX_SECURITY_STOLEN_LAPTOP_LAB);
   expect(opened.missingCables).toEqual([]);
   expect(opened.cables).toBe(opened.expectedCables);
@@ -217,6 +217,49 @@ test('21-fin-de-la-partie-4.json (Windows Server security book, end of part 4) o
   const checkup = await runOnLabDevice(page, 'SRV-ARPEGE', 'pwsh -File C:\\Administration\\controle.ps1');
   expect(checkup).toMatch(/^Dernier correctif +: KB5073457$/m);
   expect(checkup).toMatch(/^Services modifies +: *$/m);
+  expect(await runOnLabDevice(page, 'PC-PIRATE', 'nmap -Pn 192.168.20.10')).toMatch(/1000 filtered/);
+  expect(opened.pageErrors).toEqual([]);
+});
+
+const WINDOWS_SECURITY_PART_SIX_LAB = join(process.cwd(), 'tutoriels/securiser-windows-server-de-zero-a-heros/labs/26-fin-de-la-partie-6.json');
+
+test('26-fin-de-la-partie-6.json (Windows Server security book, end of part 6) opens through the Import button, every device and cable, with an audit that writes and a copy of the log on the other server', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, WINDOWS_SECURITY_PART_SIX_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'PC-COMPTA', 'ping -n 2 192.168.20.10')).toMatch(/\(0% loss\)/);
+  expect(await runOnLabDevice(page, 'SRV-ARPEGE', 'auditpol /get "/subcategory:File System"')).toMatch(/File System +Success and Failure/);
+  expect(await runOnLabDevice(page, 'SRV-ARPEGE', 'net user passage Un-bref-detour-1 /add')).toMatch(/The command completed successfully/);
+  await runOnLabDevice(page, 'SRV-ARPEGE', 'schtasks /run /tn Arpege-Journaux');
+  await expect.poll(() => runOnLabDevice(page, 'SRV-SAUVEGARDE', "grep -c 'passage' /var/log/distants/192.168.20.10.log"), { timeout: 60_000 }).toMatch(/^[1-9]\d*$/m);
+  expect(opened.pageErrors).toEqual([]);
+});
+
+const WINDOWS_SECURITY_PART_SEVEN_LAB = join(process.cwd(), 'tutoriels/securiser-windows-server-de-zero-a-heros/labs/31-fin-de-la-partie-7.json');
+
+test('31-fin-de-la-partie-7.json (Windows Server security book, end of part 7) opens through the Import button, every device and cable, with a domain whose members, policies and controller hold', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, WINDOWS_SECURITY_PART_SEVEN_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'PC-COMPTA', 'ping -n 2 192.168.20.10')).toMatch(/\(0% loss\)/);
+  expect(await runOnLabDevice(page, 'PC-COMPTA', 'pwsh -Command Test-ComputerSecureChannel')).toMatch(/^True$/m);
+  expect(await runOnLabDevice(page, 'PC-COMPTA', 'gpresult /r /scope computer')).toMatch(/^\s+Postes - protections$/m);
+  expect(await runOnLabDevice(page, 'SRV-DOMAINE', 'pwsh -File C:\\Administration\\domaine.ps1')).toMatch(/^Chefs en plus ou en moins : *$/m);
+  expect(await runOnLabDevice(page, 'PC-PIRATE', 'nmap -Pn 192.168.20.30')).toMatch(/1000 filtered/);
+  expect(opened.pageErrors).toEqual([]);
+});
+
+const WINDOWS_SECURITY_PART_EIGHT_LAB = join(process.cwd(), 'tutoriels/securiser-windows-server-de-zero-a-heros/labs/34-fin-de-la-partie-8.json');
+
+test('34-fin-de-la-partie-8.json (Windows Server security book, end of part 8) opens through the Import button, every device and cable, with encrypted disks and an agenda served over HTTPS only', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, WINDOWS_SECURITY_PART_EIGHT_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'PC-COMPTA', 'ping -n 2 192.168.20.10')).toMatch(/\(0% loss\)/);
+  const vault = await runOnLabDevice(page, 'SRV-ARPEGE', 'pwsh -File C:\\Administration\\coffre.ps1');
+  expect(vault).toMatch(/^Disques non proteges +: *$/m);
+  expect(vault).toMatch(/^Sites en clair +: *$/m);
+  expect(await runOnLabDevice(page, 'PC-COMPTA', 'curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" https://srv-arpege.arpege.lan/')).toMatch(/^401 0$/m);
   expect(await runOnLabDevice(page, 'PC-PIRATE', 'nmap -Pn 192.168.20.10')).toMatch(/1000 filtered/);
   expect(opened.pageErrors).toEqual([]);
 });

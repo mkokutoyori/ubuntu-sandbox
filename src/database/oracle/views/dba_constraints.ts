@@ -7,8 +7,10 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
 import { hostNowDate } from '../time/OracleHostClock';
-import type { ConstraintMeta, TableMeta } from '../../engine/storage/BaseStorage';
+import { isValidated, type ConstraintMeta } from '../../engine/storage/BaseStorage';
+import { constraintHolder, viewAsHolder, type ConstraintHolder } from '../storage/ConstraintHolders';
 
+const VIEW_CONSTRAINT = 'DEPEND ON VIEW';
 const GENERATED_NAME = /^SYS_C\d+$/;
 
 function typeCodeOf(c: ConstraintMeta): string {
@@ -28,7 +30,7 @@ function deleteRuleOf(c: ConstraintMeta): string | null {
   return c.onDelete === 'CASCADE' ? 'CASCADE' : c.onDelete === 'SET_NULL' ? 'SET NULL' : 'NO ACTION';
 }
 
-function referencedKeyOf(c: ConstraintMeta, parent: TableMeta | undefined): ConstraintMeta | undefined {
+function referencedKeyOf(c: ConstraintMeta, parent: ConstraintHolder | undefined): ConstraintMeta | undefined {
   if (c.type !== 'FOREIGN_KEY' || !parent) return undefined;
   const wanted = c.refColumns && c.refColumns.length > 0 ? c.refColumns : parent.constraints.find(k => k.type === 'PRIMARY_KEY')?.columns;
   return parent.constraints.find(k => (k.type === 'PRIMARY_KEY' || k.type === 'UNIQUE') && wanted !== undefined && k.columns.join(',') === wanted.join(','));
@@ -39,10 +41,11 @@ registerView({
   comment: 'Constraints',
   query({ storage, catalog }) {
     const rows: (string | number | Date | null)[][] = [];
-    for (const t of storage.getAllTables()) {
+    const holders = [...storage.getAllTables().map(t => constraintHolder(storage, t.schema, t.name)!), ...storage.getAllViews().filter(v => v.constraints !== undefined).map(viewAsHolder)];
+    for (const t of holders) {
       for (const c of t.constraints) {
         const searchCondition = searchConditionOf(c);
-        const parent = c.type === 'FOREIGN_KEY' && c.refTable ? storage.getTableMeta(t.schema, c.refTable) : undefined;
+        const parent = c.type === 'FOREIGN_KEY' && c.refTable ? constraintHolder(storage, t.schema, c.refTable) : undefined;
         const referenced = referencedKeyOf(c, parent);
         const enabled = c.enabled !== false;
         const indexName = c.indexName ?? c.name;
@@ -53,25 +56,34 @@ registerView({
           null, null, null,
           deleteRuleOf(c), enabled ? 'ENABLED' : 'DISABLED',
           c.deferrable ? 'DEFERRABLE' : 'NOT DEFERRABLE', c.initiallyDeferred ? 'DEFERRED' : 'IMMEDIATE',
-          enabled && c.validated !== false ? 'VALIDATED' : 'NOT VALIDATED',
+          isValidated(c) ? 'VALIDATED' : 'NOT VALIDATED',
           (c.generated ?? GENERATED_NAME.test(c.name)) ? 'GENERATED NAME' : 'USER NAME',
           null, c.rely ? 'RELY' : null, null, c.lastChange ?? hostNowDate(),
-          backedByIndex ? c.indexOwner ?? t.schema : null, backedByIndex ? indexName : null, null, null, null,
+          backedByIndex ? c.indexOwner ?? t.schema : null, backedByIndex ? indexName : null, null, t.kind === 'VIEW' || parent?.kind === 'VIEW' ? VIEW_CONSTRAINT : null, null,
         ]);
       }
     }
-    for (const dropped of (catalog as unknown as { recycledTables(): Array<{ owner: string; name: string; meta: TableMeta; constraintNames: Map<ConstraintMeta, string> }> }).recycledTables()) {
-      for (const c of dropped.constraintNames.keys()) {
+    for (const table of storage.getAllTables()) {
+      for (const { keyName } of table.nestedColumns ?? []) {
+        rows.push([
+          table.schema, keyName, 'U', table.name, null, null, null, null, null, null, null, null, 'ENABLED', 'NOT DEFERRABLE', 'IMMEDIATE', 'VALIDATED', 'GENERATED NAME',
+          null, null, null, hostNowDate(), table.schema, keyName, null, null, null,
+        ]);
+      }
+    }
+    for (const dropped of catalog.recycledTables()) {
+      for (const [c, name] of dropped.constraintNames) {
+        const backing = dropped.backingIndexNames.get(c);
         const searchCondition = searchConditionOf(c);
         const enabled = c.enabled !== false;
         rows.push([
-          dropped.owner, dropped.constraintNames.get(c)!, typeCodeOf(c), dropped.name, searchCondition, searchCondition,
+          dropped.owner, name, typeCodeOf(c), dropped.name, searchCondition, searchCondition,
           null, null, null, null, null,
           deleteRuleOf(c), enabled ? 'ENABLED' : 'DISABLED',
           c.deferrable ? 'DEFERRABLE' : 'NOT DEFERRABLE', c.initiallyDeferred ? 'DEFERRED' : 'IMMEDIATE',
-          enabled && c.validated !== false ? 'VALIDATED' : 'NOT VALIDATED',
+          isValidated(c) ? 'VALIDATED' : 'NOT VALIDATED',
           (c.generated ?? GENERATED_NAME.test(c.name)) ? 'GENERATED NAME' : 'USER NAME',
-          null, c.rely ? 'RELY' : null, null, c.lastChange ?? hostNowDate(), null, null, null, null, null,
+          null, c.rely ? 'RELY' : null, null, c.lastChange ?? hostNowDate(), backing === undefined ? null : c.indexOwner ?? dropped.owner, backing ?? null, null, null, null,
         ]);
       }
     }

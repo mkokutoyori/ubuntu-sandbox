@@ -39,8 +39,8 @@ root@srv-sauvegarde:~# ufw status
 Status: inactive
 root@srv-sauvegarde:~# ss -tln
 State    Recv-Q   Send-Q     Local Address:Port     Peer Address:Port  Process
-LISTEN   0        128              0.0.0.0:22            0.0.0.0:*
 LISTEN   0        4096       127.0.0.53%lo:53            0.0.0.0:*
+LISTEN   0        128              0.0.0.0:22            0.0.0.0:*
 LISTEN   0        128                 [::]:22               [::]:*
 ```
 
@@ -99,7 +99,7 @@ Connection to srv-sauvegarde (192.168.20.20) 22 port [tcp/ssh] succeeded!
 Passons à ceux qui ne doivent pas passer. Sur `PC-ACCUEIL`, dans PowerShell, `Test-NetConnection` essaie d'ouvrir une connexion TCP vers le port demandé, et dit si elle a abouti. Essayons la sauvegarde, puis le site de la clinique :
 
 ```powershell
-PS C:\Users\User> Test-NetConnection 192.168.20.20 -Port 22
+PS C:\Users\Administrator> Test-NetConnection 192.168.20.20 -Port 22
 WARNING: TCP connect to (192.168.20.20 : 22) failed
 
 ComputerName           : 192.168.20.20
@@ -110,7 +110,7 @@ SourceAddress          : 192.168.10.20
 PingSucceeded          : True
 PingReplyDetails (RTT) : 0 ms
 TcpTestSucceeded       : False
-PS C:\Users\User> Test-NetConnection srv-tilleuls -Port 80
+PS C:\Users\Administrator> Test-NetConnection srv-tilleuls -Port 80
 ComputerName     : srv-tilleuls
 RemoteAddress    : 192.168.20.10
 RemotePort       : 80
@@ -136,7 +136,7 @@ Le refus a-t-il été noté ? Le journal d'UFW est `/var/log/ufw.log` ; cherchon
 
 ```console
 root@srv-sauvegarde:~# grep 'SRC=192.168.10.20' /var/log/ufw.log | tail -n 1
-Dec 23 16:00:34 srv-sauvegarde kernel: [ 7264.024920] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:44:02:00:00:00:00:02:08:00 SRC=192.168.10.20 DST=192.168.20.20 LEN=60 TOS=0x00 PREC=0x00 TTL=127 ID=19239 DF PROTO=TCP SPT=49153 DPT=22 WINDOW=65535 RES=0x00 SYN URGP=0
+Dec 23 16:00:46 srv-sauvegarde kernel: [ 7249.324649] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:44:02:00:00:00:00:02:08:00 SRC=192.168.10.20 DST=192.168.20.20 LEN=60 TOS=0x00 PREC=0x00 TTL=127 ID=19239 DF PROTO=TCP SPT=49153 DPT=22 WINDOW=65535 RES=0x00 SYN URGP=0
 ```
 
 Vous savez lire cette ligne depuis le chapitre 17 : `[UFW BLOCK]`, un paquet jeté, venu de `192.168.10.20` (`SRC`), vers notre serveur (`DST`), en TCP, vers le port 22 (`DPT`), avec le drapeau `SYN` : une tentative d'ouverture de connexion. Remarquez le champ `TTL=127`. Windows envoie ses paquets avec une durée de vie de 128, et chaque routeur traversé la diminue de 1 : le paquet est passé par `R-TILLEULS`. La consigne 4 est remplie.
@@ -212,7 +212,7 @@ PORT     STATE    SERVICE
 80/tcp   filtered http
 3389/tcp filtered ms-wbt-server
 
-Nmap done: 4 IP addresses (4 hosts up) scanned in 0.20 seconds
+Nmap done: 4 IP addresses (4 hosts up) scanned in 1.40 seconds
 ```
 
 Un seul port ouvert dans toute la clinique : le site Web de `SRV-TILLEULS`, celui que nous avons choisi de publier. Tout le reste est `filtered`. Comparez avec le premier scan du chapitre 15, où le pirate voyait le FTP, le SSH et le Web du serveur, sans compter les autres machines : la surface d'attaque a fondu.

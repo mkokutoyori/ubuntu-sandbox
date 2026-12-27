@@ -96,10 +96,9 @@ describe('ROLE_ROLE_PRIVS', () => {
 });
 
 describe('SESSION_ROLES', () => {
-  test('lists roles enabled for the current session (SYS has DBA)', () => {
+  test('a SYSDBA session starts with no enabled role', () => {
     const r = exec("SELECT ROLE FROM SESSION_ROLES");
-    const roles = r.rows.map(x => x[0]);
-    expect(roles).toContain('DBA');
+    expect(r.rows).toEqual([]);
   });
 
   /**

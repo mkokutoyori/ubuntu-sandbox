@@ -5,7 +5,7 @@
  * parametres, valeurs admises (TunnelType Pptp|L2tp|Sstp|Ikev2|Automatic, AuthenticationMethod Pap|Chap|MSChapv2|Eap|MachineCertificate,
  * EncryptionLevel NoEncryption|Optional|Required|Maximum|Custom), objet VpnConnection des exemples de Get-VpnConnection (16 proprietes,
  * dans cet ordre), avertissement de l'exemple 2 de Set-VpnConnection, objet route des exemples d'Add-VpnConnectionRoute. Les textes
- * d'erreur viennent du catalogue Microsoft des erreurs RAS (623 « Cannot find the specified phone book entry. ») et des erreurs
+ * d'erreur viennent du catalogue Microsoft des erreurs RAS (623 « The system could not find the phone book entry for this connection. ») et des erreurs
  * systeme (183 « Cannot create a file when that file already exists. ») : le libelle propre du fournisseur CIM n'est pas atteignable.
  *
  * Mesure avant correction : l'objet n'avait que 7 proprietes et -PassThru ne rendait rien ; une valeur hors liste etait stockee ;
@@ -87,7 +87,7 @@ describe('VpnClient suit la documentation', () => {
   });
 
   it('un profil absent est signale par l erreur RAS 623', async () => {
-    expect(await run(machine(), 'Get-VpnConnection -Name Nope')).toContain('Get-VpnConnection: Cannot find the specified phone book entry.');
+    expect(await run(machine(), 'Get-VpnConnection -Name Nope')).toContain('Get-VpnConnection: The system could not find the phone book entry for this connection.');
   });
 
   it('un second Add du meme nom est refuse et ne remplace pas le premier', async () => {

@@ -1,10 +1,11 @@
 import { IPAddress, IPv6Address } from '../../../core/types';
+import { GAI_AGAIN, GAI_NO_NAME } from '../../NameResolution';
 import {
   orderDestinations, type DestinationPolicy, type DestinationSelectionPort, type SelectableAddress,
 } from '../../../layers/internet/DestinationSelection';
 import type { NameServiceSwitch } from './NameServiceSwitch';
 import type { INssSource } from './INssSource';
-import type { NssHostEntry, NssHostent, NssResult } from './types';
+import type { NssHostEntry, NssHostent, NssResult, NssStatus } from './types';
 
 export interface HostLookupFailure {
   readonly failure: string;
@@ -20,10 +21,10 @@ export interface HostEntry {
   readonly aliases: readonly string[];
 }
 
-const GAI_NO_NAME = 'Name or service not known';
-const GAI_AGAIN = 'Temporary failure in name resolution';
 const HOST_NOT_FOUND = 'Unknown host';
 const HOST_TRY_AGAIN = 'Host name lookup failure';
+
+export const lookupFailureText = (status: NssStatus): string => (status === 'TRYAGAIN' ? GAI_AGAIN : GAI_NO_NAME);
 
 const addressOf = (entry: NssHostEntry): SelectableAddress =>
   entry.addressFamily === 10 ? new IPv6Address(entry.address) : new IPAddress(entry.address);
@@ -41,7 +42,7 @@ export async function getAddrInfo(
 ): Promise<AddressInfo | HostLookupFailure> {
   const found = await nss.lookupAsync<NssHostEntry[]>('hosts', byName(name));
   if (found.status !== 'SUCCESS' || found.entry === undefined || found.entry.length === 0) {
-    return { failure: found.status === 'TRYAGAIN' ? GAI_AGAIN : GAI_NO_NAME };
+    return { failure: lookupFailureText(found.status) };
   }
   const ordered = orderDestinations(found.entry, addressOf, ordering.port, ordering.policy);
   return {

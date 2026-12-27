@@ -492,7 +492,7 @@ le monde.
 
 ### 4.4 Trace d'audit unifiée (objectif 6)
 
-**Livré en P7.** `CREATE AUDIT POLICY … ACTIONS UPDATE, DELETE ON SYS.emp`
+**Livré en P7.** `CREATE AUDIT POLICY … ACTIONS UPDATE ON SYS.emp, DELETE ON SYS.emp`
 puis `AUDIT POLICY … BY alice` étaient acceptés et stockés,
 `AUDIT_UNIFIED_POLICIES` les affichait, et l'`UPDATE` d'alice ne produisait
 aucune ligne : aucun chemin d'écriture n'existait, alors que l'audit

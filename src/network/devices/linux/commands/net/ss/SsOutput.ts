@@ -109,7 +109,7 @@ export class SsRowPrinter {
 
   printRow(view: SsSocketView): void {
     const full = isFullSocket(view);
-    const v6only = view.family === 6 && (view.state === SS.LISTEN || view.state === SS.CLOSE);
+    const v6only = view.family === 6 && ((view.state === SS.LISTEN && view.row.entry.dualStack !== true) || view.state === SS.CLOSE);
     this.printState(view);
     this.printAddress(view.localAddress, view.localPort, view, v6only, view.row.entry.boundDevice ?? null);
     this.printAddress(view.remoteAddress, view.remotePort, view, v6only, null);

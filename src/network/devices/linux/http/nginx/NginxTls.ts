@@ -1,3 +1,4 @@
+import { OPENSSL_DEFAULT_GROUPS } from '@/network/tls/keyExchange';
 import type { CertificateVerifier } from '@/network/pki/CertificateVerifier';
 import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
 import type { OcspStapleSource } from '@/network/tls/ocspStapling';
@@ -45,6 +46,7 @@ export interface ServerTls {
   readonly preferServerCiphers: boolean;
   readonly sessionTickets: boolean;
   readonly extendedMasterSecret: boolean | undefined;
+  readonly encryptThenMac: boolean;
   readonly ticketKey: Uint8Array | undefined;
   readonly staple: OcspStapleSource | undefined;
   readonly warnings: readonly string[];
@@ -53,8 +55,6 @@ export interface ServerTls {
 }
 
 export type { ServerIdentity };
-
-export const DEFAULT_ECDH_GROUPS: readonly string[] = ['x25519', 'secp256r1'];
 
 const PROTOCOL_BY_NGINX_NAME: Readonly<Record<string, TlsProtocolVersion>> = {
   TLSv1: '1.0', 'TLSv1.1': '1.1', 'TLSv1.2': '1.2', 'TLSv1.3': '1.3',
@@ -181,7 +181,7 @@ export function loadServerTls(
     dhParameters = parsed;
   }
 
-  let groups: readonly string[] = DEFAULT_ECDH_GROUPS;
+  let groups: readonly string[] = OPENSSL_DEFAULT_GROUPS;
   if (settings.ecdhCurve !== 'auto') {
     const parsed = parseGroupList(settings.ecdhCurve);
     if (parsed.ok === false) {
@@ -276,12 +276,12 @@ export function loadServerTls(
     settings.sessionCache.builtin, settings.sessionCache.shared?.name ?? '', settings.earlyData,
     settings.bufferSize, settings.ocsp, settings.ocspResponder, settings.staplingResponder, settings.staplingVerify, settings.verifyClient, settings.verifyDepth, settings.rejectHandshake,
     ticketKey ? bytesToHexText(ticketKey) : '', typeof staple === 'object' ? staple.signature : staple ? 'dynamic' : '', tls13Ciphersuites ?? '',
-    dhParameters ? dhParameters.prime.toString(16).slice(0, 16) : '', extendedMasterSecret ?? '',
+    dhParameters ? dhParameters.prime.toString(16).slice(0, 16) : '', extendedMasterSecret ?? '', state.encryptThenMac,
   ].join('|');
 
   return {
     settings, identity: key ? { cert: leafChain[0], key, chain: leafChain.slice(1) } : null, verifier, protocols,
     cipherList: finalCipherList, tls13Ciphersuites, groups: finalGroups, preferServerCiphers,
-    sessionTickets, extendedMasterSecret, ticketKey, staple, dhParameters, fingerprint, warnings,
+    sessionTickets, extendedMasterSecret, encryptThenMac: state.encryptThenMac, ticketKey, staple, dhParameters, fingerprint, warnings,
   };
 }

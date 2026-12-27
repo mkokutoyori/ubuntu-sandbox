@@ -138,8 +138,7 @@ async function laboratoire() {
  * travail. On compte donc ce qui est REVENU.
  */
 function passe(sortie: string): boolean {
-  const windows = /Received = (\d+)/.exec(sortie);
-  if (windows) return Number(windows[1]) > 0;
+  if (/Received = \d+/.test(sortie)) return /TTL=\d+/.test(sortie);
   return /, 0% packet loss/.test(sortie);
 }
 

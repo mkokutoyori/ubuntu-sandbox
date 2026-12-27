@@ -57,10 +57,10 @@ describe('root scanning its own address goes through lo', () => {
   it('-sn: up by localhost-response, no probe on the wire, no latency', async () => {
     const { srv } = await lab();
     expect(body(await srv.executeCommand('nmap -sn --reason --packet-trace 10.0.0.2'))).toEqual([
-      'Nmap scan report for 10.0.0.2',
+      'Nmap scan report for SRV (10.0.0.2)',
       'Host is up, received localhost-response.',
       '',
-      'Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds',
+      'Nmap done: 1 IP address (1 host up) scanned in 0.00 seconds',
     ]);
   });
 

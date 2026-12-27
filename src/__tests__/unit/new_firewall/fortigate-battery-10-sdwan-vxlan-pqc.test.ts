@@ -366,7 +366,7 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
       await nginxTlsDatacenter(srvLinux);
       const res = await pc.executeCommand('openssl s_client -connect 10.50.0.10:443 -curves x25519_kyber768 </dev/null 2>&1');
       expect(res).toMatch(/x25519_kyber768/);
-      expect(res).toContain("group 'x25519_kyber768' cannot be set");
+      expect(res).toContain('Call to SSL_CONF_cmd(-curves, x25519_kyber768) failed');
     });
 
     it('476. Acheminement d\'un paquet Client Hello de grande dimension (Key Share PQC volumineux) sans troncature', async () => {

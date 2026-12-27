@@ -600,10 +600,12 @@ describe('Section 8: IPSec SA & IKE SA status (pre-traffic)', () => {
     expect(out.trim()).toBe('ipsec sa information:');
   });
 
-  it('8.08 — HQ crypto session should be empty before traffic', async () => {
+  it('8.08 — before traffic every HQ crypto session is DOWN, without an active SA', async () => {
     const t = await buildWanVpnTopology();
     const out = await t.rHQ.executeCommand('show crypto session');
-    expect(out.trim()).toBe('');
+    expect(out).toContain('Session status: DOWN');
+    expect(out).not.toMatch(/Session status: (?!DOWN$)/m);
+    expect(out).not.toMatch(/Active SAs: [1-9]/);
   });
 
   it('8.09 — HQ show crypto ipsec sa detail should also be empty', async () => {

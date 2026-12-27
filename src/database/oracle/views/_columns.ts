@@ -7,6 +7,7 @@ import { oracleVarchar2, oracleNumber, oracleClob, oracleDate, parseOracleType }
 
 export const col = {
   str: (name: string, len = 30): ColumnMeta => ({ name, dataType: oracleVarchar2(len) }),
+  char: (name: string, len: number): ColumnMeta => ({ name, dataType: parseOracleType('CHAR', len) }),
   num: (name: string, precision = 10): ColumnMeta => ({ name, dataType: oracleNumber(precision) }),
   tstz: (name: string): ColumnMeta => ({ name, dataType: parseOracleType('TIMESTAMP WITH TIME ZONE', 9) }),
   date: (name: string): ColumnMeta => ({ name, dataType: oracleDate() }),

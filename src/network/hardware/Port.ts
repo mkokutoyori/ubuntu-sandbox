@@ -95,6 +95,17 @@ export interface IPv6AddressEntry {
  */
 export type IPv4AddressOrigin = 'manual' | 'dhcp' | 'link-local';
 
+export interface InherentLinkCharacteristics {
+  readonly mtu: number;
+  readonly bandwidthKbps: number;
+  readonly delayUs: number | null;
+}
+
+export interface PortMedium {
+  transmit(frame: EthernetFrame): boolean;
+  carriesTraffic(): boolean;
+}
+
 export class Port {
   private name: string;
   private readonly mac: MACAddress;
@@ -184,6 +195,19 @@ export class Port {
   private proxyArpEnabled: boolean = true;
   private proxyArpExplicit: boolean = false;
 
+  private inherent: InherentLinkCharacteristics = { mtu: 1500, bandwidthKbps: 0, delayUs: null };
+
+  inheritLinkCharacteristics(own: InherentLinkCharacteristics): void {
+    if (!this.hasExplicitMtu()) this.setMTU(own.mtu);
+    if (!this.hasExplicitBandwidth()) this.bandwidthKbps = own.bandwidthKbps;
+    if (!this.hasExplicitDelayUs()) this.delayUs = own.delayUs;
+    this.inherent = own;
+  }
+  hasExplicitMtu(): boolean { return this.mtu !== this.inherent.mtu; }
+  hasExplicitBandwidth(): boolean {
+    return this.bandwidthKbps > 0 && this.bandwidthKbps !== this.inherent.bandwidthKbps;
+  }
+
   getBandwidthKbps(): number { return this.bandwidthKbps; }
   setBandwidthKbps(v: number): void { this.bandwidthKbps = v; }
   getDelayUs(): number {
@@ -195,7 +219,7 @@ export class Port {
    * the two apart — and a saved topology must record what the operator
    * configured, not a value that follows from the speed it already saved.
    */
-  hasExplicitDelayUs(): boolean { return this.delayUs !== null; }
+  hasExplicitDelayUs(): boolean { return this.delayUs !== null && this.delayUs !== this.inherent.delayUs; }
   setDelayUs(v: number): void { this.delayUs = v; }
   /** Effective bandwidth (kbps): explicit `bandwidth` or the link speed. */
   getEffectiveBandwidthKbps(): number {
@@ -247,6 +271,9 @@ export class Port {
   }
   getEigrpExtras(): readonly string[] { return this.eigrpExtras; }
   addEigrpExtra(line: string): void { this.eigrpExtras.push(line); }
+  removeEigrpExtras(predicate: (line: string) => boolean): void {
+    this.eigrpExtras = this.eigrpExtras.filter((line) => !predicate(line));
+  }
   getMaxReservedBandwidth(): number | null { return this.maxReservedBandwidth; }
   setMaxReservedBandwidth(percent: number | null): void { this.maxReservedBandwidth = percent; }
   getPriorityGroup(): number | null { return this.priorityGroup; }
@@ -283,6 +310,7 @@ export class Port {
 
   // ─── Port Security (delegated to PortSecurity class) ──────────────
   private _security: PortSecurity | null = null;
+  private securityVlanOf: (frame: EthernetFrame) => number = () => 1;
   private get security(): PortSecurity {
     if (!this._security) {
       this._security = new PortSecurity(this.name, this.equipmentId);
@@ -361,9 +389,21 @@ export class Port {
 
   private pointToPoint = false;
 
+  private ppp = false;
+
+  private peerAddress: IPAddress | null = null;
+
+  private medium: PortMedium | null = null;
+
+  attachMedium(medium: PortMedium | null): void { this.medium = medium; }
+  lineProtocolHolds(): boolean { return this.medium === null || this.medium.carriesTraffic(); }
+
   isLoopback(): boolean { return this.loopback; }
   isCarrierless(): boolean { return this.carrierless; }
   isPointToPoint(): boolean { return this.pointToPoint; }
+  isPpp(): boolean { return this.ppp; }
+  getPeerAddress(): IPAddress | null { return this.peerAddress; }
+  setPeerAddress(peer: IPAddress | null): void { this.peerAddress = peer; }
   hasSocket(): boolean { return !this.socketless; }
 
   constructor(
@@ -376,6 +416,7 @@ export class Port {
       carrierless?: boolean;
       socketless?: boolean;
       pointToPoint?: boolean;
+      ppp?: boolean;
     },
   ) {
     this.name = name;
@@ -384,7 +425,8 @@ export class Port {
     // bouclage AVEC porteuse.
     if (options?.loopback) { this.loopback = true; this.carrierless = true; }
     if (options?.carrierless) this.carrierless = true;
-    this.pointToPoint = options?.pointToPoint === true;
+    this.ppp = options?.ppp === true;
+    this.pointToPoint = options?.pointToPoint === true || this.ppp;
     if (this.carrierless || options?.socketless) this.socketless = true;
     this.mac = mac || MACAddress.generate();
     this.permanentMac = this.mac;
@@ -944,8 +986,12 @@ export class Port {
    * Check if a source MAC passes port security.
    * Delegates to PortSecurity.evaluate() which returns explicit verdicts.
    */
-  private checkPortSecurity(srcMAC: MACAddress): boolean {
-    const verdict = this.security.evaluate(srcMAC);
+  setSecurityVlanResolver(resolver: (frame: EthernetFrame) => number): void { this.securityVlanOf = resolver; }
+
+  private checkPortSecurity(frame: EthernetFrame): boolean {
+    if (!this.security.isEnabled()) return true;
+    const srcMAC = frame.srcMAC;
+    const verdict = this.security.evaluate(srcMAC, this.securityVlanOf(frame));
     if (verdict.learned && verdict.learned.type === 'sticky') {
       this.getBus().publish({
         topic: 'port.security.sticky-saved',
@@ -1036,6 +1082,7 @@ export class Port {
     // opérationnelles dès qu'elles sont administrativement UP. Sans
     // cela, la boucle apparaissait DOWN faute de câble.
     if (this.carrierless) return true;
+    if (this.medium !== null) return this.medium.carriesTraffic();
     if (this.cable === null || !this.cable.getIsUp()) return false;
     const peer = this.getPeerPort();
     return peer === null || peer.isTransmitting();
@@ -1123,7 +1170,7 @@ export class Port {
     this.linkChangeHandlers.push(handler);
   }
 
-  private notifyLinkChange(state: 'up' | 'down'): void {
+  private notifyLinkChange(state: 'up' | 'down', protocolOnly = false): void {
     for (const handler of this.linkChangeHandlers) {
       handler(state);
     }
@@ -1131,8 +1178,8 @@ export class Port {
     this.reportedLinkState = state === 'up' ? 'up' : this.adminDown ? 'admin-down' : 'down';
     this.getBus().publish(
       state === 'up'
-        ? { topic: 'port.link.up', payload: { ...this.portRef(), previousState } }
-        : { topic: 'port.link.down', payload: { ...this.portRef(), adminDown: this.adminDown, previousState } },
+        ? { topic: 'port.link.up', payload: { ...this.portRef(), previousState, ...(protocolOnly ? { protocolOnly } : {}) } }
+        : { topic: 'port.link.down', payload: { ...this.portRef(), adminDown: this.adminDown, previousState, ...(protocolOnly ? { protocolOnly } : {}) } },
     );
     this.propagateCarrierToPeer();
   }
@@ -1156,7 +1203,7 @@ export class Port {
   getCable(): Cable | null { return this.cable; }
 
   isConnected(): boolean {
-    return this.cable !== null;
+    return this.cable !== null || this.medium !== null;
   }
 
   acceptsCable(): boolean {
@@ -1191,6 +1238,10 @@ export class Port {
   /** Fire link handlers after the cable's own up/down state changed. */
   _notifyCarrierChange(state: 'up' | 'down'): void {
     this.notifyLinkChange(state);
+  }
+
+  _notifyLineProtocolChange(state: 'up' | 'down'): void {
+    this.notifyLinkChange(state, true);
   }
 
   disconnectCable(): void {
@@ -1235,6 +1286,15 @@ export class Port {
         payload: { ...this.portRef(), reason: 'link-down' },
       });
       return false;
+    }
+
+    if (this.medium !== null) {
+      if (!this.medium.carriesTraffic()) {
+        this.counters.dropsOut++;
+        return false;
+      }
+      this.recordOutboundFrame(frame);
+      return this.medium.transmit(frame);
     }
 
     if (!this.cable) {
@@ -1286,7 +1346,7 @@ export class Port {
     }
 
     // Port security check
-    if (!this.checkPortSecurity(frame.srcMAC)) {
+    if (!this.checkPortSecurity(frame)) {
       this.counters.dropsIn++;
       this.getBus().publish({
         topic: 'port.frame.dropped',

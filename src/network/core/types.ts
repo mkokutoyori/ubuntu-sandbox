@@ -687,6 +687,11 @@ export class IPv6Address {
    * - If there are multiple equal-length runs, the first is compressed
    */
   toString(): string {
+    const mapped = this.ipv4Mapped();
+    return mapped !== null ? `::ffff:${mapped}` : this.toHextetString();
+  }
+
+  toHextetString(): string {
     // Find the longest run of zeros
     let bestStart = -1, bestLen = 0;
     let runStart = -1, runLen = 0;
@@ -1335,13 +1340,7 @@ export interface IPv6Packet extends NetworkPdu {
   destinationIP: IPv6Address;
   /** Upper-layer payload (ICMPv6, UDP, TCP, etc.) */
   payload: ICMPv6Packet | UDPPacket | unknown;
-  /**
-   * An AH/ESP header protects this packet (RFC 4302/4303). No bytes are
-   * serialized here, so the header cannot travel any other way; what
-   * matters is that a receiver without a matching security association
-   * sees it and drops. Used by OSPFv3 (RFC 4552 §3).
-   */
-  ipsecProtected?: boolean;
+  authenticationHeader?: { readonly spi: number; readonly integrityCheck: string };
 }
 
 /**
@@ -1453,6 +1452,7 @@ export interface ICMPv6Packet extends NetworkPdu {
   sequence?: number;
   /** For echo request/reply: data size */
   dataSize?: number;
+  data?: readonly number[];
   /** For Packet Too Big: MTU that should be used */
   mtu?: number;
   pointer?: number;
@@ -1587,7 +1587,7 @@ export type NDPMessage =
 /**
  * Create an ICMPv6 Echo Request packet.
  */
-export function createICMPv6EchoRequest(id: number, sequence: number, dataSize: number = 56): ICMPv6Packet {
+export function createICMPv6EchoRequest(id: number, sequence: number, dataSize: number = 56, data?: readonly number[]): ICMPv6Packet {
   return {
     type: 'icmpv6',
     icmpType: 'echo-request',
@@ -1595,13 +1595,14 @@ export function createICMPv6EchoRequest(id: number, sequence: number, dataSize: 
     id,
     sequence,
     dataSize,
+    ...(data === undefined ? {} : { data }),
   };
 }
 
 /**
  * Create an ICMPv6 Echo Reply packet.
  */
-export function createICMPv6EchoReply(id: number, sequence: number, dataSize: number = 56): ICMPv6Packet {
+export function createICMPv6EchoReply(id: number, sequence: number, dataSize: number = 56, data?: readonly number[]): ICMPv6Packet {
   return {
     type: 'icmpv6',
     icmpType: 'echo-reply',
@@ -1609,6 +1610,7 @@ export function createICMPv6EchoReply(id: number, sequence: number, dataSize: nu
     id,
     sequence,
     dataSize,
+    ...(data === undefined ? {} : { data }),
   };
 }
 

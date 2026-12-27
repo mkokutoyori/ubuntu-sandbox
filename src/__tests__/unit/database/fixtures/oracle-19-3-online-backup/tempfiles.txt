@@ -1,0 +1,111 @@
+
+Tablespace created.
+
+
+     FILE# STATUS  ENABLED	   BYTES     BLOCKS
+---------- ------- ---------- ---------- ----------
+	 2 ONLINE  READ WRITE	 5242880	640
+
+
+Database altered.
+
+
+     FILE# STATUS  ENABLED	   BYTES     BLOCKS
+---------- ------- ---------- ---------- ----------
+	 2 OFFLINE READ WRITE	       0	  0
+
+
+   FILE_ID	BYTES	  BLOCKS STATUS  RELATIVE_FNO AUT   MAXBYTES USER_BYTES
+---------- ---------- ---------- ------- ------------ --- ---------- ----------
+	 2			 OFFLINE
+
+
+Database altered.
+
+
+Database altered.
+
+
+Database altered.
+
+alter database tempfile 77 offline
+*
+ERROR at line 1:
+ORA-01516: nonexistent log file, data file, or temporary file "77" in the current container
+
+
+alter database tempfile '/zorg' offline
+*
+ERROR at line 1:
+ORA-01516: nonexistent log file, data file, or temporary file "/zorg" in the current container
+
+
+alter database tempfile 2 zorg
+                          *
+ERROR at line 1:
+ORA-01916: keyword ONLINE, OFFLINE, RESIZE, AUTOEXTEND, END, DROP, ENABLE, REMOVE, SUSPEND, ENCRYPT, or DECRYPT expected
+
+
+alter database tempfile '/opt/oracle/oradata/ORCL/ztt1.dbf','/zorg' offline
+*
+ERROR at line 1:
+ORA-01516: nonexistent log file, data file, or temporary file "/zorg" in the current container
+
+
+
+Database altered.
+
+
+Database altered.
+
+
+Database altered.
+
+alter database tempfile 2 end backup
+                          *
+ERROR at line 1:
+ORA-01916: keyword ONLINE, OFFLINE, RESIZE, AUTOEXTEND, END, DROP, ENABLE, REMOVE, SUSPEND, ENCRYPT, or DECRYPT expected
+
+
+
+Tablespace altered.
+
+
+     FILE# STATUS
+---------- -------
+	 2 OFFLINE
+
+
+Tablespace altered.
+
+
+     FILE# STATUS
+---------- -------
+	 2 ONLINE
+
+
+Database altered.
+
+
+Table created.
+
+
+User created.
+
+
+Database altered.
+
+
+  COUNT(*)
+----------
+	 0
+
+
+Table dropped.
+
+
+User dropped.
+
+
+Tablespace dropped.
+

@@ -14,7 +14,7 @@
  *   manager.closeTerminal(sessionId);
  */
 
-import { Equipment } from '@/network';
+import type { Equipment } from '@/network';
 import { TerminalSession } from './TerminalSession';
 import { createSessionForDevice } from './sessionFactory';
 import { consolePortUnique } from '@/network/equipment/HostCapabilities';

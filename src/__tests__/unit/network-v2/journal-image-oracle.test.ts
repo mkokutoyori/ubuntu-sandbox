@@ -8,13 +8,13 @@
  * template identity are tracked changes); basic and variety pass either way (STRUCTURAL: the writer is an untracked-new module that stays in place).
  */
 import { describe, expect, it } from 'vitest';
-import { HEADER, HEADER_SIZE } from '@/network/devices/linux/journal/format/JournalLayout';
+import { COMPACT_FORMAT, HEADER } from '@/network/devices/linux/journal/format/JournalLayout';
 import { fileBytes, recordedScenarios, replayScenario } from './_helpers/journalFixture';
 
 const NAMES = Object.entries(HEADER).sort((left, right) => left[1] - right[1]);
 
 function fieldAt(offset: number): string {
-  if (offset >= HEADER_SIZE) return `object area @${offset}`;
+  if (offset >= COMPACT_FORMAT.headerSize) return `object area @${offset}`;
   const field = [...NAMES].reverse().find(([, start]) => start <= offset);
   return field === undefined ? `header @${offset}` : `${field[0]}+${offset - field[1]}`;
 }

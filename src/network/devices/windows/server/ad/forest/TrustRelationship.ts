@@ -51,7 +51,7 @@ export function mirroredDirection(direction: TrustDirection): TrustDirection {
 export class TrustRegistry {
   private readonly systemDn: DistinguishedName;
 
-  constructor(private readonly tree: DirectoryTree) {
+  constructor(private readonly tree: DirectoryTree, private readonly remove: (dn: DistinguishedName) => boolean) {
     this.systemDn = [...parseDN('CN=System'), ...tree.getRootDn()];
   }
 
@@ -89,8 +89,7 @@ export class TrustRegistry {
   /** `netdom trust /Remove` (docs/PRD-Netdom.md §2.1 P9) — the symmetric inverse of `addTrust`. */
   removeTrust(remoteRealm: string): TrustOpResult {
     this.ensureContainer();
-    const res = this.tree.deleteEntry(this.trustDn(remoteRealm));
-    return res.ok ? { ok: true, message: '' } : { ok: false, message: `Cannot find a trust with identity: '${remoteRealm}'.` };
+    return this.remove(this.trustDn(remoteRealm)) ? { ok: true, message: '' } : { ok: false, message: `Cannot find a trust with identity: '${remoteRealm}'.` };
   }
 
   /** `netdom trust /Reset` (docs/PRD-Netdom.md §2.1 P9) — regenerates an existing trust's interrealm key in place (same object, `trustAuthIncoming` replaced), rather than dropping and recreating the relationship. */

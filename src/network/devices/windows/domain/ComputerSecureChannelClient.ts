@@ -9,6 +9,7 @@
  */
 
 import type { TcpStack } from '@/network/tcp/TcpStack';
+import { ldapFailureText } from '../server/ad/ldap/ldapDiagnostic';
 import { dialLdap, type LdapClient } from '../server/ad/ldap/LdapClient';
 import { rootDnOf } from './DcHostnameDiscovery';
 
@@ -33,7 +34,7 @@ export function resetComputerSecretOverWire(
   if (!dn) { conn.client.unbind(); return { ok: false, message: `Cannot find an object with identity: '${computerName}'.` }; }
   const mod = conn.client.modify(dn, [{ operation: 'replace', modification: { type: 'userPassword', values: [newSecret] } }]);
   conn.client.unbind();
-  if (!mod.ok) return { ok: false, message: mod.result.diagnosticMessage || 'The secure channel could not be reset.' };
+  if (!mod.ok) return { ok: false, message: ldapFailureText(mod.result, 'The secure channel could not be reset.') };
   return { ok: true, message: '' };
 }
 
@@ -50,7 +51,7 @@ export function removeComputerAccountOverWire(
   if (!dn) { conn.client.unbind(); return { ok: false, message: `Cannot find an object with identity: '${computerName}'.` }; }
   const del = conn.client.delete(dn);
   conn.client.unbind();
-  if (!del.ok) return { ok: false, message: del.result.diagnosticMessage || 'The computer account could not be removed.' };
+  if (!del.ok) return { ok: false, message: ldapFailureText(del.result, 'The computer account could not be removed.') };
   return { ok: true, message: '' };
 }
 
@@ -79,7 +80,7 @@ export function renameComputerAccountOverWire(
   const parentDn = dn.split(',').slice(1).join(',');
   const newRdn = `CN=${newComputerName}`;
   const rename = conn.client.modifyDN(dn, newRdn, true);
-  if (!rename.ok) { conn.client.unbind(); return { ok: false, message: rename.result.diagnosticMessage || 'The computer could not be renamed.' }; }
+  if (!rename.ok) { conn.client.unbind(); return { ok: false, message: ldapFailureText(rename.result, 'The computer could not be renamed.') }; }
   const newDn = `${newRdn},${parentDn}`;
   const mod = conn.client.modify(newDn, [
     { operation: 'replace', modification: { type: 'sAMAccountName', values: [`${newComputerName}$`] } },
@@ -87,6 +88,6 @@ export function renameComputerAccountOverWire(
     { operation: 'replace', modification: { type: 'dNSHostName', values: [`${newComputerName}.${dnsName}`] } },
   ]);
   conn.client.unbind();
-  if (!mod.ok) return { ok: false, message: mod.result.diagnosticMessage || 'The computer could not be renamed.' };
+  if (!mod.ok) return { ok: false, message: ldapFailureText(mod.result, 'The computer could not be renamed.') };
   return { ok: true, message: '' };
 }

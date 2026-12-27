@@ -255,6 +255,11 @@ export class XfrmDatabase {
     return this.lookup('out', packet, device);
   }
 
+  pathMtu(packet: IPv4Packet, device: string): number {
+    const templates = this.outputPolicy(packet, device)?.templates ?? [];
+    return Math.min(...templates.map((template) => this.stateFor(template, packet, device)?.carrier.innerMtu() ?? Infinity));
+  }
+
   output(packet: IPv4Packet, device: string): XfrmSealed | null {
     const policy = this.outputPolicy(packet, device);
     if (policy === null || (policy.action === 'allow' && policy.templates.length === 0)) return null;

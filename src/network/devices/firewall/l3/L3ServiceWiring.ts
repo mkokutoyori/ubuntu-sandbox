@@ -5,6 +5,7 @@ import { BGP_PORT } from '../../../bgp/messages';
 import type { InterfaceTable } from './InterfaceTable';
 import type { RouteTable } from './RouteTable';
 import type { Port } from '../../../hardware/Port';
+import type { IPv6DataPlane } from '../../router/IPv6DataPlane';
 import {
   createFirewallRouting, routingPortFacts, type FirewallRouting,
 } from '../routing/RoutingWiring';
@@ -35,6 +36,9 @@ export interface L3ServiceHost {
   emitFrame(iface: string, frame: EthernetFrame): void;
   emitArpAware(iface: string, packet: IPv4Packet, nextHop: IPAddress): void;
   ensureBfdSession(iface: string, neighborIp: string): void;
+  ipv6DataPlane(): IPv6DataPlane;
+  ports(): readonly Port[];
+  interfaceIndex(iface: string): number;
   probeAddress(iface: string, address: string): boolean;
   assignAddress(iface: string, ip: string, mask: string): void;
   forward(iface: string, packet: IPv4Packet, gateway?: string): void;
@@ -95,6 +99,11 @@ export function buildL3Services(host: L3ServiceHost): L3Services {
       emitFrame: (iface, frame) => { host.emitFrame(iface, frame); },
       emitArpAware: (iface, packet, nextHop) => { host.emitArpAware(iface, packet, nextHop); },
       ensureBfdSession: (iface, neighborIp) => { host.ensureBfdSession(iface, neighborIp); },
+      ipv6: {
+        dataPlane: () => host.ipv6DataPlane(),
+        ports: () => host.ports().filter((port) => inVdom(port.getName())),
+        interfaceIndex: (iface) => host.interfaceIndex(iface),
+      },
     });
     instances.set(vdom, created);
     return created;

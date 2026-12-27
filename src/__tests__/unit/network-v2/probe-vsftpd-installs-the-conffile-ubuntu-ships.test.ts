@@ -55,7 +55,7 @@ describe('vsftpd installs the conffile Ubuntu ships', () => {
     const server = await ftpServer();
     await server.executeCommand('systemctl restart vsftpd');
     const pid = (await server.executeCommand('systemctl show -p MainPID --value vsftpd')).trim();
-    expect(await server.executeCommand('ss -ltnp')).toMatch(new RegExp(`0\\.0\\.0\\.0:21 .*users:\\(\\("vsftpd",pid=${pid},fd=\\d+\\)\\)`));
+    expect(await server.executeCommand('ss -ltnp')).toMatch(new RegExp(`\\*:21 .*users:\\(\\("vsftpd",pid=${pid},fd=\\d+\\)\\)`));
   });
 
   it('a directory is listed with its link count and size, as ls shows it', async () => {

@@ -13,6 +13,7 @@
  * les atteint.
  */
 
+import type { OspfRouterRef } from '@/network/ospf/events';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { IEventBus } from '@/events/EventBus';
@@ -107,35 +108,36 @@ export class HuaweiDebugService implements TerminalDebugSource {
   attachToBus(bus: IEventBus, deviceId: string, frames: FrameSource): void {
     if (!this.broadcast.beginAttach(bus, deviceId)) return;
     const mine = (p: { deviceId?: string }) => p.deviceId === undefined || p.deviceId === deviceId;
+    const mineOspfv2 = (p: OspfRouterRef) => p.version !== 3 && mine(p);
     const nom = (i: string | undefined) => huaweiDisplayInterfaceName(i ?? '?');
 
     this.broadcast.track(bus.subscribe('ospf.neighbor.state-changed', (e) => {
-      if (!mine(e.payload)) return;
+      if (!mineOspfv2(e.payload)) return;
       const p = e.payload;
       this.emit('ospf-event',
         `OSPF: Neighbor (${p.neighborId}) state change: ${p.oldState} -> ${p.newState} (${p.event}) on ${nom(p.iface)}`);
     }));
     this.broadcast.track(bus.subscribe('ospf.interface.state-changed', (e) => {
-      if (!mine(e.payload)) return;
+      if (!mineOspfv2(e.payload)) return;
       const p = e.payload;
       this.emit('ospf-event', `OSPF: Interface ${nom(p.iface)} state change: ${p.oldState} -> ${p.newState}`);
     }));
     this.broadcast.track(bus.subscribe('ospf.spf.run', (e) => {
-      if (!mine(e.payload)) return;
+      if (!mineOspfv2(e.payload)) return;
       const p = e.payload;
       this.emit('ospf-spf', `OSPF: Running ${p.kind} SPF, ${p.routesCount} routes, runtime ${p.runtimeMs}ms`);
     }));
     this.broadcast.track(bus.subscribe('ospf.hello.send-requested', (e) => {
-      if (!mine(e.payload)) return;
+      if (!mineOspfv2(e.payload)) return;
       this.emit('ospf-hello', `OSPF: Send Hello packet on ${nom(e.payload.iface)}.`);
     }));
     this.broadcast.track(bus.subscribe('ospf.packet.received', (e) => {
-      if (!mine(e.payload)) return;
+      if (!mineOspfv2(e.payload)) return;
       const p = e.payload;
       this.emit('ospf-packet', `OSPF: Receive packet from ${p.srcIp} on ${nom(p.iface)}.`);
     }));
     this.broadcast.track(bus.subscribe('ospf.packet.outgoing', (e) => {
-      if (!mine(e.payload)) return;
+      if (!mineOspfv2(e.payload)) return;
       const p = e.payload;
       this.emit('ospf-packet', `OSPF: Send packet to ${p.destIp} on ${nom(p.iface)}.`);
     }));

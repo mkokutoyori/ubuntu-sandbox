@@ -26,6 +26,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
+import { LinuxServer } from '@/network/devices/LinuxServer';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { MACAddress, resetCounters } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
@@ -86,9 +87,9 @@ describe('Probe — ps as procps-ng 4.0.4', () => {
   });
 
   it('gives the kernel name of the login shell in comm and the dashed name in args', async () => {
-    const pc = machine();
-    expect(await pc.executeCommand('ps -o comm= -p $$')).toBe('bash');
-    expect(await pc.executeCommand('ps -o args= -p $$')).toBe('-bash');
+    const server = new LinuxServer('linux-server', 'SRV1');
+    expect(await server.executeCommand('ps -o comm= -p $$')).toBe('bash');
+    expect(await server.executeCommand('ps -o args= -p $$')).toBe('-bash');
   });
 
   it('truncates ps aux to the terminal width, but not ps auxww nor a pipe', async () => {

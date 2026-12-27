@@ -133,6 +133,10 @@ function assertRow(out: string, row: Row): void {
   }
 }
 
+let lan: Lan;
+
+beforeEach(async () => { lan = await buildLan(); });
+
 const WINDOWS_HOSTS = new Set(['10.0.0.20', '10.0.0.21']);
 
 /**
@@ -167,9 +171,6 @@ function sftp(
 // ─── Section 1 — SFTP happy path (PC↔PC, PC↔Server, Server↔Server, Linux→Windows) ──
 
 describe('§1 — SFTP happy path across the LAN', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'PC→PC: sftp alice@pc2 connects and greets',
@@ -229,9 +230,6 @@ describe('§1 — SFTP happy path across the LAN', () => {
 // ─── Section 2 — pwd / lpwd: remote and local working directory ──────
 
 describe('§2 — pwd / lpwd report the right working directories', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'pwd on a fresh session reports the initial remote cwd',
@@ -279,9 +277,6 @@ describe('§2 — pwd / lpwd report the right working directories', () => {
 // ─── Section 3 — ls: listing remote files and directories ───────────
 
 describe('§3 — ls lists remote directory contents', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'ls of an explicit /tmp path lists seeded files',
@@ -335,9 +330,6 @@ describe('§3 — ls lists remote directory contents', () => {
 // ─── Section 4 — cd: absolute, relative, parent ──────────────────────
 
 describe('§4 — cd navigates the remote tree', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'cd /tmp (absolute) moves the remote cwd',
@@ -394,9 +386,6 @@ describe('§4 — cd navigates the remote tree', () => {
 // ─── Section 5 — lcd / lls / lpwd: local navigation ──────────────────
 
 describe('§5 — lcd / lls / lpwd inspect the local side', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'lcd /tmp changes the local cwd',
@@ -450,9 +439,6 @@ describe('§5 — lcd / lls / lpwd inspect the local side', () => {
 // ─── Section 6 — mkdir creates remote directories ────────────────────
 
 describe('§6 — mkdir creates remote directories', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'mkdir /tmp/newdir is visible on the server filesystem',
@@ -497,9 +483,6 @@ describe('§6 — mkdir creates remote directories', () => {
 // ─── Section 7 — rmdir removes empty remote directories ──────────────
 
 describe('§7 — rmdir removes empty directories', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'rmdir on an empty dir removes it; subsequent cd fails',
@@ -547,9 +530,6 @@ describe('§7 — rmdir removes empty directories', () => {
 // ─── Section 8 — rm / delete remove remote files ─────────────────────
 
 describe('§8 — rm / delete remove remote files', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'rm of a regular file removes it',
@@ -600,9 +580,6 @@ describe('§8 — rm / delete remove remote files', () => {
 // ─── Section 9 — put uploads local→remote ────────────────────────────
 
 describe('§9 — put uploads files from the client to the server', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'put /tmp/x /tmp/x: server-side cat reads the same bytes',
@@ -661,9 +638,6 @@ describe('§9 — put uploads files from the client to the server', () => {
 // ─── Section 10 — get downloads remote→local ─────────────────────────
 
 describe('§10 — get downloads files from the server to the client', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'get /tmp/report /tmp/report: client-side cat matches',
@@ -712,9 +686,6 @@ describe('§10 — get downloads files from the server to the client', () => {
 // ─── Section 11 — rename / mv: move remote files ─────────────────────
 
 describe('§11 — rename / mv move remote files atomically', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'rename old new moves the file',
@@ -778,9 +749,6 @@ describe('§11 — rename / mv move remote files atomically', () => {
 // ─── Section 12 — chmod changes remote file permissions ──────────────
 
 describe('§12 — chmod changes remote file permissions', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'chmod 600 /tmp/secret sets mode 0600',
@@ -831,9 +799,6 @@ describe('§12 — chmod changes remote file permissions', () => {
 // ─── Section 13 — bye / quit / exit terminate the session ────────────
 
 describe('§13 — bye / quit / exit terminate the session', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'bye is the canonical exit verb',
@@ -879,9 +844,6 @@ describe('§13 — bye / quit / exit terminate the session', () => {
 // ─── Section 14 — invalid verbs surface "Invalid command" ───────────
 
 describe('§14 — invalid verbs surface "Invalid command"', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'unknown verb produces Invalid command',
@@ -932,9 +894,6 @@ describe('§14 — invalid verbs surface "Invalid command"', () => {
 // ─── Section 15 — missing path arguments produce parse errors ────────
 
 describe('§15 — missing path arguments produce parse errors', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'put with no args: "You must specify at least one path"',
@@ -983,9 +942,6 @@ describe('§15 — missing path arguments produce parse errors', () => {
 // ─── Section 16 — sftp to an unreachable / unknown host ──────────────
 
 describe('§16 — sftp against an unreachable target', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'IP hors du reseau : ENETUNREACH, donc "Network is unreachable"',
@@ -1033,9 +989,6 @@ describe('§16 — sftp against an unreachable target', () => {
 // ─── Section 17 — sftp refused when sshd is stopped ─────────────────
 
 describe('§17 — sftp refused when sshd is stopped', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'sshd stopped → Connection refused',
@@ -1093,9 +1046,6 @@ describe('§17 — sftp refused when sshd is stopped', () => {
 // ─── Section 18 — sftp refused when remote is powered off ────────────
 
 describe('§18 — sftp refused when remote machine is powered off', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'powering off pc2 → sftp from pc1 fails',
@@ -1137,9 +1087,6 @@ describe('§18 — sftp refused when remote machine is powered off', () => {
 // ─── Section 19 — sftp gated by PermitRootLogin / DenyUsers ──────────
 
 describe('§19 — sftp access denied for root / blocked users', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'root over sftp is refused by default PermitRootLogin no',
@@ -1195,9 +1142,6 @@ describe('§19 — sftp access denied for root / blocked users', () => {
 // ─── Section 20 — sftp -P uses an alternate port ─────────────────────
 
 describe('§20 — sftp -P uses an alternate port', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'After Port 2222 + reload, default sftp (port 22) is refused',
@@ -1246,9 +1190,6 @@ describe('§20 — sftp -P uses an alternate port', () => {
 // ─── Section 21 — sftp logs an Accepted line in /var/log/auth.log ────
 
 describe('§21 — auth.log records sftp sessions', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'successful sftp appends Accepted password on the remote',
@@ -1303,9 +1244,6 @@ describe('§21 — auth.log records sftp sessions', () => {
 // ─── Section 22 — rsyslog stopped: no sftp lines emitted ─────────────
 
 describe('§22 — rsyslog stopped: no new auth.log lines for sftp', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'rsyslog stopped → auth.log does not grow on sftp',
@@ -1350,9 +1288,6 @@ describe('§22 — rsyslog stopped: no new auth.log lines for sftp', () => {
 // ─── Section 23 — Linux → Windows: put with NTFS path translation ────
 
 describe('§23 — Linux → Windows put with NTFS path translation', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'put a Linux file under /C:/Users/User/ lands on win1',
@@ -1394,9 +1329,6 @@ describe('§23 — Linux → Windows put with NTFS path translation', () => {
 // ─── Section 24 — Linux → Windows: get from a Windows host ───────────
 
 describe('§24 — Linux → Windows get downloads from C:\\', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'get a Windows file into /tmp on the Linux client',
@@ -1432,9 +1364,6 @@ describe('§24 — Linux → Windows get downloads from C:\\', () => {
 // ─── Section 25 — sftp -b: batchfile mode ────────────────────────────
 
 describe('§25 — sftp -b runs a batch file non-interactively', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'sftp -b /tmp/batch.txt runs the file as a script',
@@ -1477,9 +1406,6 @@ describe('§25 — sftp -b runs a batch file non-interactively', () => {
 // of how the simulator should mirror that reality.
 
 describe('§26 — Windows ships the OpenSSH sftp client', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'bare `sftp` on win1 prints the OpenSSH usage line',
@@ -1559,9 +1485,6 @@ describe('§26 — Windows ships the OpenSSH sftp client', () => {
 // ─── Section 27 — chained verb batches keep going after errors ───────
 
 describe('§27 — multi-verb batches keep going on errors', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'invalid verb in the middle does not stop subsequent verbs',
@@ -1613,9 +1536,6 @@ describe('§27 — multi-verb batches keep going on errors', () => {
 // ─── Section 28 — idempotency: put twice overwrites cleanly ──────────
 
 describe('§28 — repeated sftp operations are idempotent', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'put twice overwrites: final content is the latest version',
@@ -1660,9 +1580,6 @@ describe('§28 — repeated sftp operations are idempotent', () => {
 // ─── Section 29 — firewall blocking port 22 also blocks sftp ─────────
 
 describe('§29 — firewall rules blocking port 22 also block sftp', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'iptables DROP on dport 22 → sftp fails',
@@ -1711,9 +1628,6 @@ describe('§29 — firewall rules blocking port 22 also block sftp', () => {
 // ─── Section 30 — full cross-pair reachability matrix over sftp ──────
 
 describe('§30 — full SFTP reachability matrix', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   interface MatrixRow { name: string; client: keyof Lan; cmd: string; contains: (string | RegExp)[]; }
 
   const targets: { ip: string; user: string }[] = [
@@ -1751,9 +1665,6 @@ describe('§30 — full SFTP reachability matrix', () => {
 // ─── Section 31 — journalctl mirrors auth.log for sftp sessions ──────
 
 describe('§31 — journalctl mirrors auth.log for sftp sessions', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'journalctl -u ssh shows Accepted password after a successful sftp',
@@ -1810,9 +1721,6 @@ describe('§31 — journalctl mirrors auth.log for sftp sessions', () => {
 // ─── Section 32 — Match / ChrootDirectory restrict sftp scope ────────
 
 describe('§32 — Match / ChrootDirectory restrict sftp scope', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'ForceCommand internal-sftp restricts the channel to sftp only',
@@ -1905,9 +1813,6 @@ describe('§32 — Match / ChrootDirectory restrict sftp scope', () => {
 // ─── Section 33 — POSIX permissions and ACLs gate sftp put/get ───────
 
 describe('§33 — POSIX permissions and ACLs gate sftp put / get', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'put into a directory the user cannot write fails',
@@ -1988,9 +1893,6 @@ describe('§33 — POSIX permissions and ACLs gate sftp put / get', () => {
 // ─── Section 34 — mid-session faults: link flap, switch down, MTU ────
 
 describe('§34 — mid-session faults: link flap, switch down, MTU', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'client eth0 down before the session: sftp fails locally',
@@ -2063,9 +1965,6 @@ describe('§34 — mid-session faults: link flap, switch down, MTU', () => {
 // ─── Section 35 — fail2ban / auth throttling on repeated sftp failures ─
 
 describe('§35 — auth throttling under repeated sftp failures', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: Row[] = [
     {
       name: 'three failed sftp logins produce three Failed password entries',
@@ -2235,9 +2134,6 @@ function assertShellRow(out: string, res: SubShellResult, row: ShellRow): void {
 // ─── Section 36 — Prompt, help, version, unknown verbs ───────────────
 
 describe('§36 — interactive sftp shell: prompt, help, version, unknown verbs', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: ShellRow[] = [
     {
       name: 'fresh shell prompt is exactly "sftp> "',
@@ -2294,9 +2190,6 @@ describe('§36 — interactive sftp shell: prompt, help, version, unknown verbs'
 // ─── Section 37 — Interactive navigation (cd, lcd, pwd, lpwd, ls) ────
 
 describe('§37 — interactive navigation through the sftp shell', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: ShellRow[] = [
     {
       name: 'pwd after connect reports the remote home',
@@ -2363,9 +2256,6 @@ describe('§37 — interactive navigation through the sftp shell', () => {
 // ─── Section 38 — Interactive file ops (mkdir, put, get, rm, chmod) ──
 
 describe('§38 — interactive sftp shell: file ops round-trip', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: ShellRow[] = [
     {
       name: 'mkdir creates the directory and ls confirms it',
@@ -2441,9 +2331,6 @@ describe('§38 — interactive sftp shell: file ops round-trip', () => {
 // ─── Section 39 — Exit semantics, usage messages, prompt invariants ──
 
 describe('§39 — exit semantics, usage messages and prompt invariants', () => {
-  let lan: Lan;
-  beforeEach(async () => { lan = await buildLan(); });
-
   const rows: ShellRow[] = [
     {
       name: 'bye exits the shell and clears the prompt',

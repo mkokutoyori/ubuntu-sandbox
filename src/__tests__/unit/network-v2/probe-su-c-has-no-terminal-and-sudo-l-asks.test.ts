@@ -39,7 +39,7 @@ beforeEach(async () => {
 describe('su -c', () => {
   it('leaves the command without a controlling terminal, its input still is one', async () => {
     expect(await as('camille', 'sudo id')).toBe(NO_TERMINAL);
-    expect(await as('camille', 'tty')).toBe('/dev/pts/0');
+    expect(await as('camille', 'tty')).toBe('/dev/tty1');
   });
   it('WITNESS: --session-command and root keep it', async () => {
     expect(await run('su camille --session-command "sudo id -un"')).toBe('root');

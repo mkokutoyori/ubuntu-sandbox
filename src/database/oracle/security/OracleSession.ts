@@ -18,6 +18,9 @@
 
 
 
+import { DEFAULT_EDITION } from '../OracleConfig';
+import type { SqlTraceSettings } from '../session/SqlTrace';
+import type { NativeServicesInUse } from '@/network/oracle-net/native/NativeChannel';
 import { DEFAULT_DDL_TRANSFORM } from '../metadata/DdlTransform';
 import { NlsSettings } from '../nls/NlsSettings';
 import { CLIENT_CHARACTER_SET_WITHOUT_NLS_LANG } from '../nls/ClientNls';
@@ -134,7 +137,6 @@ const USERENV_PARAMETERS_WITHOUT_VALUE: ReadonlySet<string> = new Set([
 ]);
 
 export class OracleSession {
-  readonly explainedPlans: { statementId: string | null; plan: import('../plan/ExecutionPlan').ExecutionPlan }[] = [];
   // ── Identity ────────────────────────────────────────────────────
   readonly sid: number;
   readonly serial: number;
@@ -174,6 +176,12 @@ export class OracleSession {
   }
 
   /** `null` when every granted role counts; a set otherwise. */
+  private rolePermitted: (role: string) => boolean = () => true;
+
+  confineRoles(permitted: (role: string) => boolean): void { this.rolePermitted = permitted; }
+
+  mayEnableRole(role: string): boolean { return this.rolePermitted(role); }
+
   getEnabledRoles(): ReadonlySet<string> | null { return this.enabledRoles; }
 
   // ── Authentication ──────────────────────────────────────────────
@@ -191,6 +199,7 @@ export class OracleSession {
   readonly terminal: string;
   readonly program: string;
   readonly clientCharacterSet: string;
+  readonly networkServices: NativeServicesInUse | null;
   readonly ipAddress: string | null;
   readonly networkProtocol: string | null;
   /** Source-side hostname (V$SESSION.MACHINE). */
@@ -279,9 +288,10 @@ export class OracleSession {
     this.machine = init.osContext.hostname;
     this.terminal = init.osContext.terminal;
     this.program = init.osContext.program;
+    this.networkServices = init.osContext.networkServices ?? null;
     this.clientCharacterSet = init.osContext.nls?.characterSet ?? CLIENT_CHARACTER_SET_WITHOUT_NLS_LANG;
     this.ipAddress = this.transport === 'tcp' ? init.osContext.clientIp ?? null : null;
-    this.networkProtocol = this.transport === 'tcp' ? 'tcp' : null;
+    this.networkProtocol = this.transport !== 'tcp' ? null : init.osContext.overTls === true ? 'tcps' : 'tcp';
 
     this.instanceId = init.instance.instanceId;
     this.instanceName = init.instance.instanceName;
@@ -350,7 +360,7 @@ export class OracleSession {
       case 'DATABASE_ROLE':                  return 'PRIMARY';
       case 'IS_DG_ROLLING_UPGRADE':          return 'FALSE';
       case 'CURRENT_EDITION_NAME':
-      case 'SESSION_EDITION_NAME':           return 'ORA$BASE';
+      case 'SESSION_EDITION_NAME':           return DEFAULT_EDITION;
       case 'CURRENT_EDITION_ID':
       case 'SESSION_EDITION_ID':             return 134;
       case 'SERVER_HOST':                    return this.serverHost;
@@ -453,13 +463,20 @@ export class OracleSession {
     this.currentSchema = schema.toUpperCase();
   }
 
+  private definerCalls = 0;
+  sqlTrace: SqlTraceSettings | null = null;
+
+  get underDefinerRights(): boolean { return this.definerCalls > 0; }
+
   actingAs<T>(owner: string, run: () => T): T {
     const invoker = { user: this.currentUser, schema: this.currentSchema };
     this.currentUser = owner.toUpperCase();
     this.currentSchema = owner.toUpperCase();
+    this.definerCalls += 1;
     try {
       return run();
     } finally {
+      this.definerCalls -= 1;
       this.currentUser = invoker.user;
       this.currentSchema = invoker.schema;
     }

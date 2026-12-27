@@ -1,9 +1,9 @@
 import type { IPAddress } from '../../../core/types';
 import { resolveAlgorithms, type RequestedAlgorithms } from './XfrmAlgorithms';
 import {
-  duplicateArgument, invalidArgument, kernelRefusal, keyMaterial, missingArgument,
-  XfrmArguments, XfrmCommandError, type XfrmId, type XfrmProtocolNames,
-} from './XfrmArguments';
+  duplicateArgument, invalidArgument, IprouteError, kernelRefusal, missingArgument,
+} from '../iproute/IprouteFailure';
+import { keyMaterial, XfrmArguments, type XfrmId, type XfrmProtocolNames } from './XfrmArguments';
 import type { XfrmDatabase, XfrmFault } from './XfrmDatabase';
 import { parseXfrmMonitor } from './XfrmMonitor';
 import { sadCountText, spdCountText, xfrmPolicyText, xfrmStateText, type XfrmPrintOptions } from './XfrmFormat';
@@ -135,11 +135,11 @@ class IpXfrmSession {
 
   run(words: readonly string[]): string {
     const object = words[0];
-    if (object === undefined) throw new XfrmCommandError(XFRM_USAGE);
+    if (object === undefined) throw new IprouteError(XFRM_USAGE);
     if ('state'.startsWith(object) || 'sa'.startsWith(object)) return this.state(words.slice(1));
     if ('policy'.startsWith(object)) return this.policy(words.slice(1));
     if ('monitor'.startsWith(object)) { parseXfrmMonitor(words.slice(1)); return ''; }
-    throw new XfrmCommandError(XFRM_USAGE);
+    throw new IprouteError(XFRM_USAGE);
   }
 
   private printing(nokeys = false): XfrmPrintOptions {
@@ -181,8 +181,8 @@ class IpXfrmSession {
         return this.listStates(args);
       case 'flush': return this.flushStates(args);
       case 'count': return sadCountText(this.database.states(), this.options);
-      case 'help': throw new XfrmCommandError(STATE_USAGE);
-      default: throw new XfrmCommandError(`Command "${words[0]}" is unknown, try "ip xfrm state help".`);
+      case 'help': throw new IprouteError(STATE_USAGE);
+      default: throw new IprouteError(`Command "${words[0]}" is unknown, try "ip xfrm state help".`);
     }
   }
 
@@ -312,11 +312,11 @@ class IpXfrmSession {
           id = args.id(false);
       }
     }
-    if (flags.has('esn') && replayWindow === 0) throw new XfrmCommandError('Error: esn flag set without replay-window.');
+    if (flags.has('esn') && replayWindow === 0) throw new IprouteError('Error: esn flag set without replay-window.');
     if (replayWindow > REPLAY_WINDOW_MAX) {
-      throw new XfrmCommandError(`Error: replay-window (${replayWindow}) > XFRMA_REPLAY_ESN_MAX (${REPLAY_WINDOW_MAX}).`);
+      throw new IprouteError(`Error: replay-window (${replayWindow}) > XFRMA_REPLAY_ESN_MAX (${REPLAY_WINDOW_MAX}).`);
     }
-    if (id === null) throw new XfrmCommandError('Not enough information: ID is required', 1);
+    if (id === null) throw new IprouteError('Not enough information: ID is required', 1);
     this.requireAlgorithms(id, requested, compression);
     if (unsupported) throw kernelRefusal('Operation not supported');
     if (id.protocol !== 'esp') throw kernelRefusal('Protocol not supported');
@@ -353,7 +353,7 @@ class IpXfrmSession {
             ? `ALGO is invalid with XFRM-PROTO value "${id.protocol}"` : null;
       }
     })();
-    if (problem !== null) throw new XfrmCommandError(problem, 1);
+    if (problem !== null) throw new IprouteError(problem, 1);
   }
 
   private encapsulation(args: XfrmArguments): XfrmEncapsulation {
@@ -391,8 +391,8 @@ class IpXfrmSession {
         return '';
       case 'count': return spdCountText(this.database.policies(), this.options);
       case 'set': throw kernelRefusal('Operation not supported');
-      case 'help': throw new XfrmCommandError(POLICY_USAGE);
-      default: throw new XfrmCommandError(`Command "${words[0]}" is unknown, try "ip xfrm policy help".`);
+      case 'help': throw new IprouteError(POLICY_USAGE);
+      default: throw new IprouteError(`Command "${words[0]}" is unknown, try "ip xfrm policy help".`);
     }
   }
 
@@ -489,12 +489,12 @@ class IpXfrmSession {
           selector = args.selector(this.context.names, name => this.context.hasDevice(name));
       }
     }
-    if (direction === null) throw new XfrmCommandError('Not enough information: DIR is required.', 1);
+    if (direction === null) throw new IprouteError('Not enough information: DIR is required.', 1);
     if (selector === null && index === null) {
-      throw new XfrmCommandError('Not enough information: either SELECTOR or INDEX is required.', 1);
+      throw new IprouteError('Not enough information: either SELECTOR or INDEX is required.', 1);
     }
     if (selector !== null && index !== null) {
-      throw new XfrmCommandError('Error: either "SELECTOR" is duplicate, or "INDEX" is a garbage.');
+      throw new IprouteError('Error: either "SELECTOR" is duplicate, or "INDEX" is a garbage.');
     }
     const found = this.database.policies().find(policy => !policy.socket && policy.direction === direction
       && (selector === null ? policy.index === index : sameSelector(policy.selector, selector)));
@@ -532,7 +532,7 @@ class IpXfrmSession {
           selector = args.selector(this.context.names, name => this.context.hasDevice(name));
       }
     }
-    if (direction === null) throw new XfrmCommandError('Not enough information: DIR is required.', 1);
+    if (direction === null) throw new IprouteError('Not enough information: DIR is required.', 1);
     const added = this.database.addPolicy({
       direction, socket: false, selector: selector ?? ANY_SELECTOR, selectorFamily: 'inet', action, priority, flags, limits, templates, index,
     }, update);
@@ -580,7 +580,7 @@ export function executeIpXfrm(context: IpXfrmContext, options: IpXfrmOptions, wo
   try {
     return { output: new IpXfrmSession(context, options).run(words), exitCode: 0 };
   } catch (error) {
-    if (error instanceof XfrmCommandError) return { output: error.message, exitCode: error.exitCode };
+    if (error instanceof IprouteError) return { output: error.message, exitCode: error.exitCode };
     throw error;
   }
 }

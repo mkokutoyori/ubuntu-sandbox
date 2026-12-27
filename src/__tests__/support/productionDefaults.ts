@@ -4,10 +4,13 @@ import {
   __assumeCarrierOnUncabledPorts, __setInterfacesBootShutdown, __setLegacyRouterPortCount,
 } from '@/network/devices/inspection/InterfaceStatusView';
 
+import { __setPromotionLeniencies } from '@/network/devices/windows/server/ad/adPromotionPolicy';
+
 export function restoreProductionDefaults(): void {
   __assumeCarrierOnUncabledPorts(false);
   __setInterfacesBootShutdown(true);
   __setLegacyRouterPortCount(null);
   __setSuperuserIsOsdba(false);
+  __setPromotionLeniencies(false);
   __setOpenNoarchivelogBackupAllowed(false);
 }

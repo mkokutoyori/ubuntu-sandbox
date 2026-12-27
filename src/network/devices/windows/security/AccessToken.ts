@@ -1,6 +1,7 @@
+import { labelIdentity } from './MandatoryLabel';
 import { PRIVILEGES, UAC_FILTERED_TOKEN_PRIVILEGES, type PrivilegeDefinition, type UserRightsAssignment } from './UserRights';
 
-export type TokenLogon = 'interactive' | 'remote-interactive' | 'network';
+export type TokenLogon = 'interactive' | 'remote-interactive' | 'network' | 'batch' | 'service';
 
 export type TokenGroupType = 'Well-known group' | 'Alias' | 'Group' | 'Label' | 'User';
 
@@ -32,6 +33,18 @@ export interface TokenAlias {
   readonly name: string;
 }
 
+export interface TokenDomainGroup extends TokenAlias {
+  readonly domainLocal: boolean;
+}
+
+export function isBuiltinAlias(sid: string): boolean {
+  return sid.startsWith(BUILTIN_DOMAIN_PREFIX);
+}
+
+export function isBuiltinAdministrator(sid: string): boolean {
+  return sid.startsWith('S-1-5-21-') && ridOf(sid) === BUILTIN_ADMINISTRATOR_RID;
+}
+
 export interface LocalLogonTokenInput {
   readonly userSid: string;
   readonly aliases: readonly TokenAlias[];
@@ -39,28 +52,29 @@ export interface LocalLogonTokenInput {
   readonly filtered: boolean;
   readonly rights: UserRightsAssignment;
   readonly localAccount?: boolean;
+  readonly domainGroups?: readonly TokenDomainGroup[];
 }
 
 export const EVERYONE_SID = 'S-1-1-0';
 export const NETWORK_SID = 'S-1-5-2';
 export const INTERACTIVE_SID = 'S-1-5-4';
+export const BATCH_SID = 'S-1-5-3';
+export const SERVICE_SID = 'S-1-5-6';
 export const REMOTE_INTERACTIVE_LOGON_SID = 'S-1-5-14';
 export const AUTHENTICATED_USERS_SID = 'S-1-5-11';
 export const LOCAL_ACCOUNT_SID = 'S-1-5-113';
 export const LOCAL_ADMINISTRATOR_ACCOUNT_SID = 'S-1-5-114';
 export const ADMINISTRATORS_SID = 'S-1-5-32-544';
 export const USERS_SID = 'S-1-5-32-545';
+const BUILTIN_ADMINISTRATOR_RID = 500;
 const BUILTIN_DOMAIN_PREFIX = 'S-1-5-32-';
 
 const ENABLED = 'Mandatory group, Enabled by default, Enabled group';
 const DENY_ONLY = 'Group used for deny only';
 
-const HIGH_LABEL = { sid: 'S-1-16-12288', name: 'Mandatory Label\\High Mandatory Level' };
-const MEDIUM_LABEL = { sid: 'S-1-16-8192', name: 'Mandatory Label\\Medium Mandatory Level' };
-
 const wellKnown = (sid: string, name: string): TokenGroup => ({ sid, name, type: 'Well-known group', attributes: ENABLED, denyOnly: false });
 
-function ridOf(sid: string): number {
+export function ridOf(sid: string): number {
   return Number.parseInt(sid.slice(sid.lastIndexOf('-') + 1), 10);
 }
 
@@ -93,6 +107,10 @@ export function buildLogonToken(input: LocalLogonTokenInput): AccessToken {
     groups.push(wellKnown(INTERACTIVE_SID, 'NT AUTHORITY\\INTERACTIVE'), wellKnown('S-1-2-1', 'CONSOLE LOGON'));
   } else if (input.logon === 'remote-interactive') {
     groups.push(wellKnown(REMOTE_INTERACTIVE_LOGON_SID, 'NT AUTHORITY\\REMOTE INTERACTIVE LOGON'), wellKnown(INTERACTIVE_SID, 'NT AUTHORITY\\INTERACTIVE'));
+  } else if (input.logon === 'batch') {
+    groups.push(wellKnown(BATCH_SID, 'NT AUTHORITY\\BATCH'), wellKnown('S-1-2-1', 'CONSOLE LOGON'));
+  } else if (input.logon === 'service') {
+    groups.push(wellKnown(SERVICE_SID, 'NT AUTHORITY\\SERVICE'), wellKnown('S-1-2-1', 'CONSOLE LOGON'));
   } else {
     groups.push(wellKnown(NETWORK_SID, 'NT AUTHORITY\\NETWORK'));
   }
@@ -102,12 +120,15 @@ export function buildLogonToken(input: LocalLogonTokenInput): AccessToken {
   );
   if (local) groups.push(wellKnown(LOCAL_ACCOUNT_SID, 'NT AUTHORITY\\Local account'));
   if (input.logon !== 'network') groups.push(wellKnown('S-1-2-0', 'LOCAL'));
+  groups.push(...(input.domainGroups ?? []).map((group): TokenGroup => (group.domainLocal
+    ? { sid: group.sid, name: group.name, type: 'Alias', attributes: `${ENABLED}, Local Group`, denyOnly: false }
+    : { sid: group.sid, name: group.name, type: 'Group', attributes: ENABLED, denyOnly: false })));
   if (local) groups.push(wellKnown('S-1-5-64-10', 'NT AUTHORITY\\NTLM Authentication'));
 
   const allSids = new Set([input.userSid, ...groups.map((group) => group.sid)]);
   const held = input.rights.privilegesOf(allSids).filter((p) => !filtered || UAC_FILTERED_TOKEN_PRIVILEGES.has(p.name));
   const elevated = administrator && !filtered;
-  const label = elevated ? HIGH_LABEL : MEDIUM_LABEL;
+  const label = labelIdentity(elevated ? 'high' : 'medium');
   return {
     userSid: input.userSid,
     label: { ...label, type: 'Label', attributes: '', denyOnly: false },

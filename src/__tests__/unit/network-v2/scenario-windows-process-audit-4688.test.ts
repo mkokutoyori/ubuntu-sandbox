@@ -100,7 +100,7 @@ describe('Scénario 3 (Windows) — audit des processus : EventID 4688 et journa
         '  Write-Output "$field=$val"',
         '}',
       ].join('\n'));
-      expect(out).toContain('NewProcessName=cmd.exe');
+      expect(out).toContain('NewProcessName=C:\\Windows\\System32\\cmd.exe');
       expect(out).toContain('ParentProcessName=');
       // Windows sépare le domaine du compte dans l'EventData : la forme
       // `DOMAINE\utilisateur` n'apparaît que dans le message rendu.

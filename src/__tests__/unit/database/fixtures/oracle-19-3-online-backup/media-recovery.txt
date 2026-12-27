@@ -1,0 +1,102 @@
+
+Tablespace created.
+
+
+Tablespace created.
+
+ORA-00283: recovery session canceled due to errors
+ORA-01124: cannot recover data file 1 - file is in use or recovery
+ORA-01110: data file 1: '/opt/oracle/oradata/ORCL/system01.dbf'
+
+
+ORA-00283: recovery session canceled due to errors
+ORA-01124: cannot recover data file 12 - file is in use or recovery
+ORA-01110: data file 12: '/opt/oracle/oradata/ORCL/zt1.dbf'
+
+
+
+Database altered.
+
+ORA-00283: recovery session canceled due to errors
+ORA-01124: cannot recover data file 13 - file is in use or recovery
+ORA-01110: data file 13: '/opt/oracle/oradata/ORCL/zt2.dbf'
+
+
+alter database datafile '/opt/oracle/oradata/ORCL/zt1.dbf' online
+*
+ERROR at line 1:
+ORA-01113: file 12 needs media recovery
+ORA-01110: data file 12: '/opt/oracle/oradata/ORCL/zt1.dbf'
+
+
+Media recovery complete.
+
+Database altered.
+
+Media recovery complete.
+ORA-00283: recovery session canceled due to errors
+ORA-00264: no recovery required
+
+
+
+Database altered.
+
+
+Database altered.
+
+ORA-00283: recovery session canceled due to errors
+ORA-01124: cannot recover data file 13 - file is in use or recovery
+ORA-01110: data file 13: '/opt/oracle/oradata/ORCL/zt2.dbf'
+
+
+Media recovery complete.
+
+Database altered.
+
+ORA-00283: recovery session canceled due to errors
+ORA-01124: cannot recover data file 1 - file is in use or recovery
+ORA-01110: data file 1: '/opt/oracle/oradata/ORCL/system01.dbf'
+
+
+ORA-02236: invalid file name
+
+
+ORA-00931: missing identifier
+
+
+ORA-00905: missing keyword
+
+
+ORA-02236: invalid file name
+
+
+ORA-00283: recovery session canceled due to errors
+ORA-01124: cannot recover data file 1 - file is in use or recovery
+ORA-01110: data file 1: '/opt/oracle/oradata/ORCL/system01.dbf'
+
+
+ORA-01665: control file is not a standby control file
+
+
+alter database recover datafile '/opt/oracle/oradata/ORCL/zt1.dbf'
+*
+ERROR at line 1:
+ORA-00283: recovery session canceled due to errors
+ORA-01124: cannot recover data file 12 - file is in use or recovery
+ORA-01110: data file 12: '/opt/oracle/oradata/ORCL/zt1.dbf'
+
+
+alter database recover database
+*
+ERROR at line 1:
+ORA-00283: recovery session canceled due to errors
+ORA-01124: cannot recover data file 1 - file is in use or recovery
+ORA-01110: data file 1: '/opt/oracle/oradata/ORCL/system01.dbf'
+
+
+
+Tablespace dropped.
+
+
+Tablespace dropped.
+

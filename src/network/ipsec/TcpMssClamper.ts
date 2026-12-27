@@ -1,11 +1,12 @@
 import { computeTcpChecksum, type TcpSegment } from '../tcp/types';
-import { IP_PROTO_TCP, type IPv4Packet } from '../core/types';
+import { IP_PROTO_TCP, type IPv4Packet, type IPv6Packet } from '../core/types';
 
 const OUTER_IP_HEADER_BYTES = 20;
 const ESP_OVERHEAD_BYTES = 50;
 const AH_OVERHEAD_BYTES = 24;
 const MIN_IPV4_MTU = 576;
-const TCP_IP_HEADER_BYTES = 40;
+export const TCP_IP_HEADER_BYTES = 40;
+export const TCP_IPV6_HEADER_BYTES = 60;
 
 export interface IpsecOverheadInput {
   readonly hasESP: boolean;
@@ -56,9 +57,10 @@ export interface TcpMssCarrier {
   options?: TcpOptionLike[];
 }
 
-export function clampSynMss(packet: IPv4Packet, ceiling: number): IPv4Packet {
+export function clampSynMss<P extends IPv4Packet | IPv6Packet>(packet: P, ceiling: number): P {
   const segment = packet.payload as TcpSegment | undefined;
-  if (packet.protocol !== IP_PROTO_TCP || segment?.type !== 'tcp' || !segment.flags.syn) return packet;
+  const protocol = packet.type === 'ipv6' ? packet.nextHeader : packet.protocol;
+  if (protocol !== IP_PROTO_TCP || segment?.type !== 'tcp' || !segment.flags.syn) return packet;
   const options = segment.options.map((option) => (option.kind === 'mss' && option.value > ceiling ? { ...option, value: ceiling } : option));
   if (options.every((option, index) => option === segment.options[index])) return packet;
   const rewritten: TcpSegment = { ...segment, options, checksum: 0 };

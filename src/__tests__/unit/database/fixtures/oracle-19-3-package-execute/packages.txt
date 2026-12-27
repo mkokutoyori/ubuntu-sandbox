@@ -1,0 +1,214 @@
+User created.
+User created.
+User created.
+Grant succeeded.
+Grant succeeded.
+Grant succeeded.
+Grant succeeded.
+Grant succeeded.
+BEGIN dbms_lock.sleep(0); END;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'DBMS_LOCK' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+PL/SQL procedure successfully completed.
+BEGIN dbms_monitor.session_trace_disable; END;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'DBMS_MONITOR' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+BEGIN dbms_rls.drop_policy('ZOWN','T','P'); END;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'DBMS_RLS' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+BEGIN dbms_fga.drop_policy('ZOWN','T','P'); END;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'DBMS_FGA' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+BEGIN dbms_redact.drop_policy('ZOWN','T','P'); END;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'DBMS_REDACT' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+BEGIN dbms_workload_repository.create_snapshot; END;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'DBMS_WORKLOAD_REPOSITORY' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+BEGIN dbms_network_acl_admin.drop_acl('x'); END;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'DBMS_NETWORK_ACL_ADMIN' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+BEGIN dbms_service.start_service('x'); END;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'DBMS_SERVICE' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+BEGIN dbms_system.ksdwrt(2,'x'); END;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'DBMS_SYSTEM.KSDWRT' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+BEGIN dbms_backup_restore.resetcfilesection(1); END;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'DBMS_BACKUP_RESTORE.RESETCFILESECTION' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+BEGIN sys.dbms_lock.sleep(0); END;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'SYS.DBMS_LOCK' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+BEGIN sys.dbms_rls.drop_policy('ZOWN','T','P'); END;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'SYS.DBMS_RLS' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+BEGIN dbms_resource_manager.create_pending_area; END;
+*
+ERROR at line 1:
+ORA-56713: insufficient Resource Manager privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 6
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 642
+ORA-06512: at line 1
+BEGIN dbms_logmnr.end_logmnr; END;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'DBMS_LOGMNR' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+declare n number; begin n := dbms_flashback.get_system_change_number; end;
+                             *
+ERROR at line 1:
+ORA-06550: line 1, column 30:
+PLS-00201: identifier 'DBMS_FLASHBACK' must be declared
+ORA-06550: line 1, column 25:
+PL/SQL: Statement ignored
+declare n number; begin n := dbms_flashback.get_system_change_number(); end;
+                             *
+ERROR at line 1:
+ORA-06550: line 1, column 30:
+PLS-00201: identifier 'DBMS_FLASHBACK' must be declared
+ORA-06550: line 1, column 25:
+PL/SQL: Statement ignored
+select dbms_flashback.get_system_change_number from dual
+       *
+ERROR at line 1:
+ORA-00904: "DBMS_FLASHBACK"."GET_SYSTEM_CHANGE_NUMBER": invalid identifier
+select dbms_lock.request(1) from dual
+       *
+ERROR at line 1:
+ORA-00904: "DBMS_LOCK"."REQUEST": invalid identifier
+select dbms_crypto.hash(utl_raw.cast_to_raw('a'),2) from dual
+       *
+ERROR at line 1:
+ORA-00904: "DBMS_CRYPTO"."HASH": invalid identifier
+DBMS_RANDOM.STRING('A',0)
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+Warning: Procedure created with compilation errors.
+Errors for PROCEDURE ZP:
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/23  PL/SQL: Statement ignored
+1/23  PLS-00201: identifier 'DBMS_LOCK' must be declared
+ERROR:
+ORA-04043: object "SYS"."DBMS_LOCK" does not exist
+PL/SQL procedure successfully completed.
+BEGIN dbms_rls.drop_policy('ZOWN','T','P'); END;
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+ORA-06512: at "SYS.DBMS_RLS_INT", line 133
+ORA-06512: at "SYS.DBMS_RLS", line 151
+ORA-06512: at line 1
+BEGIN dbms_system.ksdwrt(2,'x'); END;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'DBMS_SYSTEM.KSDWRT' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+DBMS_RANDOM.STRING('A',0)
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+Warning: Procedure created with compilation errors.
+Errors for PROCEDURE ZDP:
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/24  PL/SQL: Statement ignored
+1/24  PLS-00201: identifier 'DBMS_LOCK' must be declared
+Warning: Procedure created with compilation errors.
+Errors for PROCEDURE ZDQ:
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/24  PL/SQL: Statement ignored
+1/24  PLS-00201: identifier 'DBMS_WORKLOAD_REPOSITORY' must be declared
+PL/SQL procedure successfully completed.
+Procedure created.
+PL/SQL procedure successfully completed.
+Revoke succeeded.
+BEGIN zop; END;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00905: object ZOWN.ZOP is invalid
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+BEGIN dbms_lock.sleep(0); END;
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'DBMS_LOCK' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+GRANTEE
+--------------------------------------------------------------------------------------------------------------------------------
+PRIVILEGE
+----------------------------------------
+EXECUTE_CATALOG_ROLE
+EXECUTE
+GRANTEE
+--------------------------------------------------------------------------------------------------------------------------------
+PRIVILEGE
+----------------------------------------
+EXECUTE_CATALOG_ROLE
+EXECUTE
+GRANTEE
+--------------------------------------------------------------------------------------------------------------------------------
+PRIVILEGE
+----------------------------------------
+PUBLIC
+EXECUTE
+Grant succeeded.
+PL/SQL procedure successfully completed.
+Revoke succeeded.
+User dropped.
+User dropped.
+User dropped.

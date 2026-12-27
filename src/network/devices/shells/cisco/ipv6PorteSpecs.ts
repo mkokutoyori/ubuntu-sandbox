@@ -5,6 +5,7 @@ export interface Ipv6PorteHost {
   ouvrirListe(nom: string): string;
   ouvrirEigrp(asn: string): string;
   ouvrirOspf(processus: string): string;
+  fermerOspf(): string;
   poserRoute(mots: readonly string[]): string;
 }
 
@@ -80,6 +81,8 @@ export function ipv6PorteSpecs(ctx: () => Ipv6PorteHost): CommandSpec[] {
       description: 'Configure OSPFv3',
       modes: CONFIG, minPrivilege: 15,
       run: (_s, args) => ctx().ouvrirOspf(args.processus),
+      undoDescription: 'Disable OSPFv3',
+      undo: () => ctx().fermerOspf(),
     },
     {
       id: 'ipv6-route',

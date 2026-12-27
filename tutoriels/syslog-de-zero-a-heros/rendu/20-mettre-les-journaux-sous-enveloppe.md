@@ -10,7 +10,7 @@ Depuis le début de ce livre, nos journaux voyagent sur des cartes postales. REL
 
 ```console
 root@srv-logs:~# tcpdump -n -A -i eth0 tcp port 2514 > /tmp/ecoute.txt 2>/dev/null &
-[1] 113
+[1] 398
 ```
 
 Sur `PC-ADMIN`, quelqu'un se connecte à la boutique. Il est pressé, il pense déjà à la suite, et il tape son **mot de passe** à la place de son nom :
@@ -25,7 +25,7 @@ Cela vous est déjà arrivé ? À moi aussi. Or, que fait sshd d'un nom qu'il ne
 ```console
 root@srv-logs:~# kill %1
 root@srv-logs:~# grep -a -o 'Failed password.*' /tmp/ecoute.txt
-Failed password for invalid user Arabica-Moka-1904 from 192.168.10.20 port 49224 ssh2
+Failed password for invalid user Arabica-Moka-1904 from 192.168.10.20 port 36832 ssh2
 [1]+  Done                    tcpdump -n -A -i eth0 tcp port 2514 > /tmp/ecoute.txt 2>/dev/null
 ```
 
@@ -72,7 +72,7 @@ root@pc-admin:~/autorite# cp autorite.crt /home/user/
 root@pc-admin:~/autorite# ls -l
 total 8
 -rw-r--r-- 1 root root 1151 Jan  4 09:22 autorite.crt
--rw------- 1 root root 1708 Jan  4 09:22 autorite.key
+-rw------- 1 root root 1704 Jan  4 09:22 autorite.key
 ```
 
 La commande est longue, mais chaque mot se comprend :
@@ -101,7 +101,7 @@ root@srv-logs:/etc/rsyslog.tls# chmod 640 srv-logs.key
 root@srv-logs:/etc/rsyslog.tls# ls -l
 total 8
 -rw-r--r-- 1 root root    891 Jan  4 09:22 srv-logs.csr
--rw-r----- 1 root syslog 1704 Jan  4 09:22 srv-logs.key
+-rw-r----- 1 root syslog 1708 Jan  4 09:22 srv-logs.key
 ```
 
 Pourquoi `chgrp syslog` ? Souvenez-vous : rsyslog démarre en `root`, puis devient l'utilisateur `syslog`. Il doit pouvoir relire sa clé, et personne d'autre.
@@ -111,7 +111,7 @@ Le formulaire part à la préfecture. Notez bien ce qui voyage, et ce qui ne voy
 ```console
 root@srv-logs:/etc/rsyslog.tls# sshpass -p admin scp -o StrictHostKeyChecking=no srv-logs.csr user@pc-admin:
 Warning: Permanently added 'pc-admin' (ED25519) to the list of known hosts.
-srv-logs.csr                            100%   891     891B/s   00:00
+srv-logs.csr                                 100%  891     0.9KB/s   00:00
 ```
 
 La préfecture tamponne :
@@ -126,8 +126,8 @@ Et `SRV-LOGS` vient chercher sa carte, avec le certificat de l'autorité, qui lu
 
 ```console
 root@srv-logs:/etc/rsyslog.tls# sshpass -p admin scp user@pc-admin:srv-logs.crt user@pc-admin:autorite.crt .
-srv-logs.crt                            100%  1009     1009B/s   00:00
-autorite.crt                            100%  1151     1.1KB/s   00:00
+srv-logs.crt                                 100% 1009     1.0KB/s   00:00
+autorite.crt                                 100% 1151     1.1KB/s   00:00
 root@srv-logs:/etc/rsyslog.tls# openssl x509 -in srv-logs.crt -noout -subject -issuer -dates
 subject=CN = srv-logs
 issuer=CN = Autorite de la Brulerie
@@ -147,7 +147,7 @@ root@srv-web:/etc/rsyslog.tls# chgrp syslog srv-web.key
 root@srv-web:/etc/rsyslog.tls# chmod 640 srv-web.key
 root@srv-web:/etc/rsyslog.tls# sshpass -p admin scp -o StrictHostKeyChecking=no srv-web.csr user@pc-admin:
 Warning: Permanently added 'pc-admin' (ED25519) to the list of known hosts.
-srv-web.csr                             100%   887     887B/s   00:00
+srv-web.csr                                  100%  887     0.9KB/s   00:00
 ```
 
 ```console
@@ -158,8 +158,8 @@ subject=CN = srv-web
 
 ```console
 root@srv-web:/etc/rsyslog.tls# sshpass -p admin scp user@pc-admin:srv-web.crt user@pc-admin:autorite.crt .
-srv-web.crt                             100%  1009     1009B/s   00:00
-autorite.crt                            100%  1151     1.1KB/s   00:00
+srv-web.crt                                  100% 1009     1.0KB/s   00:00
+autorite.crt                                 100% 1151     1.1KB/s   00:00
 root@srv-web:/etc/rsyslog.tls# openssl verify -CAfile autorite.crt srv-web.crt
 srv-web.crt: OK
 ```
@@ -224,14 +224,14 @@ Le contrôle se fait dans les **deux** sens. Le collecteur vérifie que c'est bi
 
 ```console
 root@srv-logs:/etc/rsyslog.tls# grep 'carte postale' /var/log/machines/srv-web/messages.log
-2027-01-04T09:22:24.531000+00:00 srv-web notice brulerie: Encore une carte postale
+2027-01-04T09:22:24.526000+00:00 srv-web notice brulerie: Encore une carte postale
 ```
 
 La carte postale est arrivée, dans une enveloppe. Le curieux y voit-il encore quelque chose ?
 
 ```console
 root@srv-logs:/etc/rsyslog.tls# tcpdump -n -A -i eth0 tcp port 2514 > /tmp/ecoute.txt 2>/dev/null &
-[1] 115
+[1] 413
 ```
 
 ```console
@@ -246,7 +246,7 @@ root@srv-logs:/etc/rsyslog.tls# grep -c ' IP ' /tmp/ecoute.txt
 root@srv-logs:/etc/rsyslog.tls# grep -a -c recette /tmp/ecoute.txt
 0
 root@srv-logs:/etc/rsyslog.tls# grep recette /var/log/machines/srv-web/messages.log
-2027-01-04T09:22:32.533000+00:00 srv-web notice brulerie: La recette du melange maison
+2027-01-04T09:22:32.528000+00:00 srv-web notice brulerie: La recette du melange maison
 ```
 
 Des paquets sont bien passés, le mot « recette » n'apparaît dans **aucun** d'eux, et pourtant la ligne est dans le tiroir. L'enveloppe est fermée.
@@ -313,7 +313,7 @@ root@pc-admin:~/autorite# systemctl restart rsyslog
 
 ```console
 root@srv-logs:/etc/rsyslog.tls# grep promis /var/log/machines/pc-admin/messages.log
-2027-01-04T09:22:34.539000+00:00 pc-admin notice brulerie: Je suis srv-web, promis
+2027-01-04T09:22:34.533000+00:00 pc-admin notice brulerie: Je suis srv-web, promis
 ```
 
 Le message est arrivé, mais dans le tiroir `pc-admin`. Il avait beau prétendre être la boutique, le voilà rangé à sa place.

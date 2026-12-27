@@ -8,10 +8,20 @@
  *
  * Discriminated on the previous commit: 6 of 6 cases fall (each log case first requires a record the previous
  * commit never wrote; the last one counted every selector as up as soon as the tunnel was, and printed a DH group with PFS disabled).
+ * The case about the dial-up tunnel was measured later: a peer declared by `remote-gw` had its refused phase 2 accepted by the dial-up one.
+ *
+ * "a phase 2 refused for its PFS group or its selectors" (2 cases) falls on the commit before it was added: the
+ * simulator printed its own words, `reason="PFS mismatch"` and `reason="TS_UNACCEPTABLE"`. Authority: Fortinet Community, "Technical
+ * Tip: IPsec Not Match Local Policy": one text covers proposals, PFS group and phase 2 selectors.
+ *
+ * "an SPI made of digits only" falls on the same commit: in_spi and out_spi are strings in the message reference, and one SPI in
+ * forty or so lost its quotes, which made the first case fail at random.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
 import { FortiShell } from '@/network/devices/firewall/vendors/fortios/FortiShell';
+import { formatLogRecord } from '@/network/devices/firewall/vendors/fortios/log/fortiLogFormat';
+import type { FirewallLogRecord } from '@/network/devices/firewall/logging/FirewallLogStore';
 import { Cable } from '@/network/hardware/Cable';
 import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
@@ -95,6 +105,30 @@ describe('FortiGate VPN event log', () => {
   });
 });
 
+it('an SPI made of digits only keeps its quotes', () => {
+  const line = formatLogRecord({
+    id: '0101037133', at: 0, type: 'event', subtype: 'vpn', level: 'notice', vdom: 'root',
+    fields: [['in_spi', '73254523'], ['out_spi', '0016c557'], ['remport', '500']],
+  } as unknown as FirewallLogRecord, 'default', { hostname: 'OUEST', serial: 'FGVM', version: '7.6.4', facility: 23 });
+  expect(line).toContain('in_spi="73254523" out_spi="0016c557" remport=500');
+});
+
+describe('a phase 2 refused for its PFS group or its selectors', () => {
+  it.each([
+    ['PFS group', 'set dhgrp 5'],
+    ['selectors', 'set src-subnet 10.8.0.0 255.255.255.0'],
+  ])('%s: the log blames the local policy, in one and the same sentence', (_what, change) => {
+    const west = gateway('OUEST', '203.0.113.1', '203.0.113.2', '10.1.0', '10.2.0');
+    const east = gateway('EST', '203.0.113.2', '203.0.113.1', '10.2.0', '10.1.0');
+    new Cable('wan').connect(west.fw.getPort('port2')!, east.fw.getPort('port2')!);
+    for (const gate of [west, east]) gate.type('config vpn ipsec phase1-interface', 'edit "VPN"', 'set ike-version 1', 'next', 'end');
+    west.type('config vpn ipsec phase2-interface', 'edit "VPN-P2"', 'set dhgrp 14', 'next', 'end');
+    east.type('config vpn ipsec phase2-interface', 'edit "VPN-P2"', 'set dhgrp 14', change, 'next', 'end');
+    west.type('diagnose vpn tunnel up VPN');
+    expect(vpnLog(east)).toMatch(/logid="0101037125" .* status="negotiate_error" reason="peer SA proposal not match local policy"/);
+  });
+});
+
 describe('FortiGate selectors are counted one by one', () => {
   it('a phase 2 the peer refuses is not up because its neighbour is', () => {
     const west = pair();
@@ -105,5 +139,18 @@ describe('FortiGate selectors are counted one by one', () => {
     expect(list).toMatch(/proxyid=VPN-P2 proto=0 sa=1/);
     expect(list).toMatch(/proxyid=VPN-SILO proto=0 sa=0/);
     expect(list).toMatch(/pfs=disabled dh=0 /);
+  });
+});
+
+describe('a declared peer is not served by the dial-up tunnel', () => {
+  it('its refused selectors stay refused when a dial-up phase 2 would take any of them', () => {
+    const west = gateway('OUEST', '203.0.113.1', '203.0.113.2', '10.1.0', '10.2.0');
+    const east = gateway('EST', '203.0.113.2', '203.0.113.1', '10.2.0', '10.9.0');
+    new Cable('wan').connect(west.fw.getPort('port2')!, east.fw.getPort('port2')!);
+    east.type('config vpn ipsec phase1-interface', 'edit "NOMADES"', 'set type dynamic', 'set interface "port2"', 'set ike-version 2',
+      'set peertype any', 'set psksecret "Biscotte-Molle"', 'set proposal aes256-sha256', 'set dhgrp 14', 'next', 'end',
+      'config vpn ipsec phase2-interface', 'edit "NOMADES-P2"', 'set phase1name "NOMADES"', 'set proposal aes256-sha256', 'next', 'end');
+    expect(west.type('diagnose vpn tunnel up VPN')).toContain('no matching selector');
+    expect(west.type('get vpn ipsec tunnel summary')).toContain('selectors(total,up): 1/0');
   });
 });

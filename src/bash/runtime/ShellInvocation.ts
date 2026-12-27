@@ -173,7 +173,7 @@ export function parseShellInvocation(program: ShellProgram, shellName: string, a
   if (long.has('verbose')) setOptions.push(['verbose', true]);
   if (long.has('posix')) setOptions.push(['posix', true]);
   let commandWanted = false;
-  let login = long.has('login');
+  let login = long.has('login') || shellName.startsWith('-');
   let interactive = false;
   let restricted = long.has('restricted');
   let readFromStdin = false;

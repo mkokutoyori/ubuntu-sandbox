@@ -72,7 +72,6 @@ Processing object type SCHEMA_EXPORT/STATISTICS/MARKER
 Processing object type SCHEMA_EXPORT/PRE_SCHEMA/PROCACT_SCHEMA
 Processing object type SCHEMA_EXPORT/TABLE/TABLE
 Processing object type SCHEMA_EXPORT/TABLE/GRANT/OWNER_GRANT/OBJECT_GRANT
-Processing object type SCHEMA_EXPORT/TABLE/COMMENT
 Processing object type SCHEMA_EXPORT/TABLE/INDEX/INDEX
 Processing object type SCHEMA_EXPORT/TABLE/CONSTRAINT/CONSTRAINT
 Processing object type SCHEMA_EXPORT/TABLE/CONSTRAINT/REF_CONSTRAINT
@@ -105,7 +104,7 @@ J'écris le mot de passe dans la commande pour garder des exemples courts. Sur u
 ```console
 oracle@srv-ora:~$ ls -lh /u01/app/oracle/exports
 total 12M
--rw-rw-rw- 1 oracle oinstall 2.0K Dec 28 08:05 hotel_exp.log
+-rw-rw-rw- 1 oracle oinstall 1.9K Dec 28 08:05 hotel_exp.log
 -rw-rw---- 1 oracle oinstall  12M Dec 28 08:05 hotel.dmp
 ```
 
@@ -193,7 +192,7 @@ SQL> SELECT COUNT(*) FROM hotel.factures;
 Les cinq factures sont revenues, avec leur clé primaire, le lien vers leurs réservations et leurs statistiques.
 
 ::: error
-Data Pump **n'est pas une sauvegarde**. Le carton contient les factures telles qu'elles étaient au moment de l'export. Tout ce qui a été saisi depuis est perdu, et rien ne permet d'avancer jusqu'à la seconde qui précède l'accident. Pour cela, il faut RMAN et les journaux archivés, que nous verrons dans la partie 6. Un export est un excellent complément, jamais un remplaçant.
+Data Pump **n'est pas une sauvegarde**. Le carton contient les factures telles qu'elles étaient au moment de l'export. Tout ce qui a été saisi depuis est perdu, et rien ne permet d'avancer jusqu'à la seconde qui précède l'accident. Pour cela, il faut l'outil de sauvegarde d'Oracle, RMAN, et les journaux archivés. C'est un métier à part entière, auquel un autre livre de cette collection est consacré : « RMAN de zéro à héros ». Un export est un excellent complément, jamais un remplaçant.
 :::
 
 ### Quand la table existe déjà

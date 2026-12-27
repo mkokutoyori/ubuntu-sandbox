@@ -94,6 +94,22 @@ const figures = {
       { from: 'vault', to: 'outside', vertical: true },
     ],
   }),
+  cloture: boxes({
+    width: 690, height: 200,
+    items: [
+      { id: 'program', x: 20, y: 20, w: 150, h: 44, text: 'fiche\nlancé par root', fill: '#f2f5f9', stroke: '#5b6770' },
+      { id: 'rights', x: 195, y: 20, w: 150, h: 44, text: 'les droits rwx\nqui demande ?', fill: '#fff1e0', stroke: '#d9822b' },
+      { id: 'profile', x: 370, y: 20, w: 150, h: 44, text: 'le profil\nquel programme ?', fill: '#e8f1fb', stroke: '#2f6fb0' },
+      { id: 'file', x: 545, y: 20, w: 125, h: 44, text: 'patients.csv\noui, oui', fill: '#eef7e8', stroke: '#3f7d20' },
+      { id: 'denied', x: 370, y: 136, w: 150, h: 44, text: '/etc/shadow\noui, non : refusé', fill: '#fbe9e7', stroke: '#b3261e' },
+    ],
+    arrows: [
+      { from: 'program', to: 'rights' },
+      { from: 'rights', to: 'profile' },
+      { from: 'profile', to: 'file' },
+      { from: 'profile', to: 'denied', vertical: true },
+    ],
+  }),
 };
 
 for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), svg);

@@ -54,6 +54,10 @@ const TIMER = names(`
   OnStartupSec OnUnitActiveSec OnUnitInactiveSec OnCalendar
 `);
 
+const PATH = names(`
+  MakeDirectory DirectoryMode PathExists PathExistsGlob PathChanged PathModified DirectoryNotEmpty
+`);
+
 const UNIT = names(`
   Description SourcePath OnFailureJobMode JobTimeoutAction JobTimeoutRebootArgument StartLimitAction FailureAction SuccessAction RebootArgument
   CollectMode StopWhenUnneeded RefuseManualStart RefuseManualStop AllowIsolate IgnoreOnIsolate DefaultDependencies JobTimeoutSec JobRunningTimeoutSec
@@ -63,8 +67,31 @@ const UNIT = names(`
   ReferencedBy InSlice SliceOf
 `);
 
-export const ASSIGNABLE_NAMES: Readonly<Record<'service' | 'socket' | 'timer', ReadonlySet<string>>> = {
+export const UNIT_SECTION_NAMES: ReadonlySet<string> = new Set(UNIT);
+
+export const BOOLEAN_NAMES: ReadonlySet<string> = new Set(names(`
+  CPUAccounting MemoryAccounting IOAccounting BlockIOAccounting TasksAccounting IPAccounting IgnoreSIGPIPE TTYVHangup TTYReset TTYVTDisallocate
+  PrivateTmp PrivateDevices PrivateNetwork PrivateUsers PrivateMounts PrivateIPC NoNewPrivileges SyslogLevelPrefix MemoryDenyWriteExecute
+  RestrictRealtime DynamicUser RemoveIPC ProtectKernelTunables ProtectKernelModules ProtectKernelLogs ProtectClock ProtectControlGroups MountAPIVFS
+  CPUSchedulingResetOnFork LockPersonality ProtectHostname RestrictSUIDSGID SendSIGHUP SendSIGKILL SloppyOptions LazyUnmount ForceUnmount
+  ReadwriteOnly MakeDirectory PermissionsStartOnly RootDirectoryStartOnly RemainAfterExit GuessMainPID Accept FlushPending Writable KeepAlive NoDelay
+  FreeBind Transparent Broadcast PassCredentials PassSecurity PassPacketInfo ReusePort RemoveOnStop SELinuxContextFromNet WakeSystem RemainAfterElapse
+  Persistent OnTimezoneChange OnClockChange FixedRandomDelay StopWhenUnneeded RefuseManualStart RefuseManualStop AllowIsolate IgnoreOnIsolate
+  DefaultDependencies
+`));
+
+export const TIMESPAN_NAMES: ReadonlySet<string> = new Set(names(`
+  TimeoutIdleSec LogRateLimitIntervalSec TimeoutSec RuntimeMaxSec TimeoutStopSec RestartSec TimeoutStartSec TimeoutAbortSec WatchdogSec
+  KeepAliveTimeSec KeepAliveIntervalSec DeferAcceptSec TriggerLimitIntervalSec AccuracySec RandomizedDelaySec JobTimeoutSec JobRunningTimeoutSec
+  StartLimitIntervalSec
+`));
+
+export const TIMER_ELAPSE_NAMES: ReadonlySet<string> = new Set(['OnActiveSec', 'OnBootSec', 'OnStartupSec', 'OnUnitActiveSec', 'OnUnitInactiveSec']);
+
+export const ASSIGNABLE_NAMES: Readonly<Record<'service' | 'socket' | 'timer' | 'path' | 'scope', ReadonlySet<string>>> = {
   service: new Set([...CONTROL_GROUP, ...EXECUTION, ...KILLING, ...SERVICE, ...UNIT]),
   socket: new Set([...CONTROL_GROUP, ...EXECUTION, ...KILLING, ...SOCKET, ...UNIT]),
   timer: new Set([...TIMER, ...UNIT]),
+  path: new Set([...PATH, ...UNIT]),
+  scope: new Set([...CONTROL_GROUP, ...KILLING, 'RuntimeMaxSec', 'TimeoutStopSec', ...UNIT]),
 };

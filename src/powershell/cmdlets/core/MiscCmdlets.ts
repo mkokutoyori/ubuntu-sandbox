@@ -12,7 +12,8 @@ import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { VolumeInfo } from '@/powershell/providers/PSProviders';
 import { isRegistryPath } from '@/network/devices/windows/PSRegistryProvider';
-import { psValueToString } from '@/powershell/runtime/PSExpansion';
+import { registryAccessRule } from './RegistryKeyObject';
+import { declaredAs, psValueToString } from '@/powershell/runtime/PSExpansion';
 import { asHashtable } from '@/powershell/runtime/PSHashtable';
 import { builtinEnumValue } from '@/powershell/runtime/semantics/PSEnum';
 import {
@@ -24,11 +25,16 @@ import { namedCredential } from './RemotingCmdlets';
 import { jobInfoToPS } from './jobInfo';
 import { makePSCredentialFromSecret } from '@/powershell/credential/PSCredential';
 import { wildcardMatches, wildcardToRegex, hasWildcard } from '@/powershell/runtime/PSWildcard';
+import { applicationAnswers, applicationsOnPath } from '@/powershell/runtime/ApplicationSearch';
+import { findInstalledModule, installedModules } from '@/powershell/runtime/ModulePath';
+import { MODULE_INFO_TYPE } from '@/network/devices/windows/ModuleInfoView';
+import { moduleVersionOutsideModulePath } from '@/network/devices/windows/PowerShellHomeModules';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { renderCmdletHelp, helpTopicNotFound, HELP_SYSTEM_TOPIC } from '@/powershell/help/renderHelp';
 import { parseCommentHelp, scriptHeadHelp } from '@/powershell/help/CommentHelp';
 import type { PSScriptBlock } from '@/powershell/parser/PSASTNode';
 import { helpObject, matchesFilter, resolveHelp } from '@/powershell/help/FunctionHelp';
+import { newSocketObject } from '@/powershell/runtime/SocketObjects';
 import { newErrorRecord } from '@/powershell/runtime/semantics/PSStreams';
 import { functionRow } from './CommandRows';
 import { moduleOfCommand } from '@/network/devices/windows/PowerShellModuleExports';
@@ -60,6 +66,10 @@ export class NewObjectCmdlet implements ICmdlet {
       const initial = ctx.named['argumentlist'] ?? ctx.positional[1];
       return ctx.runtime.executeForValue(`[${tname}]::new(${Array.isArray(initial) ? '@(' + initial.map(psValueToString).join(',') + ')' : ''})`);
     }
+    const arrayOf = /^([\w.]+)\[\]$/.exec(tname);
+    if (arrayOf !== null) return ctx.runtime.newTypedArray(arrayOf[1], newObjectCtorArgs(ctx)[0] ?? 0);
+    const socketObject = newSocketObject(tname, ctx.providers.network, newObjectCtorArgs(ctx));
+    if (socketObject !== undefined) return socketObject;
     if (tname.includes('hashtable') || tname.includes('dictionary'))
       return asHashtable({} as Record<string, PSValue>);
     if (tname.includes('arraylist') || tname.includes('list`1') || tname.includes('list<')) {
@@ -80,6 +90,9 @@ export class NewObjectCmdlet implements ICmdlet {
       const s: Record<string, PSValue> = { __type__: 'Stack', __items__: items as PSValue[] };
       Object.defineProperty(s, 'Count', { get: () => items.length, enumerable: false, configurable: true });
       return s as unknown as PSValue;
+    }
+    if (/(^|\.)securityidentifier$/.test(tname)) {
+      return ctx.runtime.psCast(newObjectCtorArgs(ctx)[0] ?? null, 'security.principal.securityidentifier');
     }
     if (tname.includes('windowsprincipal')) {
       return ctx.runtime.psCast(newObjectCtorArgs(ctx)[0] ?? null, 'security.principal.windowsprincipal');
@@ -116,14 +129,15 @@ export class NewObjectCmdlet implements ICmdlet {
     if (tname.includes('filesystemauditrule')) {
       const args = newObjectCtorArgs(ctx);
       const flags = args.length <= 3 ? args[2] : args[4];
-      return {
+      return declaredAs({
         IdentityReference: psValueToString(args[0] ?? ''),
         FileSystemRights: psValueToString(args[1] ?? ''),
         InheritanceFlags: args.length <= 3 ? 'None' : psValueToString(args[2] ?? 'None'),
         PropagationFlags: args.length <= 3 ? 'None' : psValueToString(args[3] ?? 'None'),
         AuditFlags: psValueToString(flags ?? 'Success'),
-      } as Record<string, PSValue>;
+      }, 'System.Security.AccessControl.FileSystemAuditRule');
     }
+    if (tname.includes('registryaccessrule')) return declaredAs(registryAccessRule(newObjectCtorArgs(ctx)), 'System.Security.AccessControl.RegistryAccessRule');
     // Real .NET FileSystemAccessRule has two commonly-used overloads: the
     // short (identity, fileSystemRights, accessControlType) and the long
     // (identity, fileSystemRights, inheritanceFlags, propagationFlags,
@@ -132,21 +146,21 @@ export class NewObjectCmdlet implements ICmdlet {
     if (tname.includes('filesystemaccessrule')) {
       const args = newObjectCtorArgs(ctx);
       if (args.length <= 3) {
-        return {
+        return declaredAs({
           IdentityReference: psValueToString(args[0] ?? ''),
           FileSystemRights: psValueToString(args[1] ?? ''),
           InheritanceFlags: 'None',
           PropagationFlags: 'None',
           AccessControlType: psValueToString(args[2] ?? 'Allow'),
-        } as Record<string, PSValue>;
+        }, 'System.Security.AccessControl.FileSystemAccessRule');
       }
-      return {
+      return declaredAs({
         IdentityReference: psValueToString(args[0] ?? ''),
         FileSystemRights: psValueToString(args[1] ?? ''),
         InheritanceFlags: psValueToString(args[2] ?? 'None'),
         PropagationFlags: psValueToString(args[3] ?? 'None'),
         AccessControlType: psValueToString(args[4] ?? 'Allow'),
-      } as Record<string, PSValue>;
+      }, 'System.Security.AccessControl.FileSystemAccessRule');
     }
     // psobject / pscustomobject (and the generic fallback) honour -Property,
     // which seeds the new object's NoteProperties from a hashtable.
@@ -383,21 +397,23 @@ export class GetCommandCmdlet implements ICmdlet {
     const all = ctx.runtime.listCmdlets();
 
     type Row = {
-      CommandType: 'Cmdlet' | 'Alias' | 'Function';
+      CommandType: 'Cmdlet' | 'Alias' | 'Function' | 'Application';
       Name: string;
       Version: string;
       Source: string;
       Definition?: string;
       ScriptBlock?: PSValue;
+      Path?: string;
     };
     const rows: Row[] = [];
+    const versionOf = moduleVersions(ctx);
     for (const c of all) {
       const display = c.displayName ?? titleCaseCmdletName(c.name);
       const source  = c.module ?? moduleOfCommand(c.name) ?? 'Microsoft.PowerShell.Core';
       rows.push({
         CommandType: c.commandType ?? 'Cmdlet',
         Name: display,
-        Version: c.version ?? '5.1.0',
+        Version: c.version ?? versionOf(source),
         Source: source,
       });
       for (const a of c.aliases) {
@@ -439,9 +455,14 @@ export class GetCommandCmdlet implements ICmdlet {
     // -CommandType filter
     const typeRaw = ctx.named['commandtype'];
     const typeFilter = typeRaw ? psValueToString(typeRaw).toLowerCase() : null;
-    const byType = typeFilter
-      ? filtered.filter(r => r.CommandType.toLowerCase() === typeFilter)
-      : filtered;
+    const listAll = ctx.named['all'] === true;
+    const wantsApplications = typeFilter !== null ? /\b(application|all)\b/.test(typeFilter) : nameFilters.length > 0;
+    const applications: Row[] = wantsApplications && !verbFilter && !nounFilter
+      ? applicationRows(ctx, nameFilters, (asked) => typeFilter === null && !listAll && filtered.some(r => r.Name.toLowerCase() === asked.toLowerCase()), listAll)
+      : [];
+    const byType = typeFilter && typeFilter !== 'all'
+      ? [...filtered.filter(r => r.CommandType.toLowerCase() === typeFilter), ...applications]
+      : [...filtered, ...applications];
 
     const moduleRaw = ctx.named['module'];
     const moduleFilters = moduleRaw === undefined || moduleRaw === null
@@ -455,7 +476,7 @@ export class GetCommandCmdlet implements ICmdlet {
     // De-duplicate by (CommandType, Name).
     const seen = new Set<string>();
     const unique = byModule.filter(r => {
-      const key = `${r.CommandType}::${r.Name.toLowerCase()}`;
+      const key = `${r.CommandType}::${(r.Path ?? r.Name).toLowerCase()}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -463,7 +484,7 @@ export class GetCommandCmdlet implements ICmdlet {
 
     for (const asked of nameFilters) {
       if (hasWildcard(asked)) continue;
-      if (!unique.some(r => r.Name.toLowerCase() === asked.toLowerCase())) {
+      if (!unique.some(r => r.Name.toLowerCase() === asked.toLowerCase() || (r.CommandType === 'Application' && applicationAnswers({ name: r.Name, path: '', version: '' }, asked)))) {
         ctx.emitError(`Get-Command : ${commandNotFoundMessage(asked)}`);
       }
     }
@@ -483,18 +504,59 @@ function titleCaseCmdletName(raw: string): string {
 /** PowerShell-style match: literal substring OR `*?` wildcard (Like operator). */
 // ─── Get-Module ───────────────────────────────────────────────────────────
 
+const editionsShown = (editions: readonly string[]): string =>
+  (editions.length === 0 ? ['Desktop'] : [...editions]).map(edition => edition.slice(0, 4)).sort().join(',');
+
+function moduleVersions(ctx: CmdletContext): (module: string) => string {
+  const { filesystem, environment } = ctx.providers;
+  const known = new Map<string, string>();
+  return (module) => {
+    const remembered = known.get(module);
+    if (remembered !== undefined) return remembered;
+    const installed = filesystem === null ? null : findInstalledModule(filesystem, environment?.get('PSModulePath') ?? '', module);
+    const version = installed?.version ?? moduleVersionOutsideModulePath(module);
+    known.set(module, version);
+    return version;
+  };
+}
+
+function applicationRows(
+  ctx: CmdletContext, names: readonly string[], answeredFirst: (asked: string) => boolean, all: boolean,
+): Array<{ CommandType: 'Application'; Name: string; Version: string; Source: string; Definition: string; Path: string }> {
+  const { filesystem, environment } = ctx.providers;
+  if (filesystem === null || environment === null) return [];
+  const available = applicationsOnPath(filesystem, environment);
+  const asked = names.length === 0 ? ['*'] : names;
+  const found = asked.flatMap((name) => {
+    if (answeredFirst(name)) return [];
+    const matches = available.filter(application => applicationAnswers(application, name));
+    return hasWildcard(name) || all ? matches : matches.slice(0, 1);
+  });
+  return found.map(({ name, path, version }) => ({ CommandType: 'Application', Name: name, Version: version, Source: path, Definition: path, Path: path }));
+}
+
 export class GetModuleCmdlet implements ICmdlet {
   readonly name = 'get-module';
   readonly aliases = [] as const;
-  readonly parameters = ['ListAvailable'] as const;
+  readonly parameters = ['Name', 'ListAvailable'] as const;
   execute(ctx: CmdletContext): PSValue {
     const listAvail = ctx.named['listavailable'] === true || ctx.named['listavailable'] === 'true';
     if (listAvail) {
-      return [
-        { Name: 'Microsoft.PowerShell.Core',    Version: '5.1.0', ModuleType: 'Manifest' },
-        { Name: 'Microsoft.PowerShell.Utility',  Version: '5.1.0', ModuleType: 'Manifest' },
-        { Name: 'Microsoft.PowerShell.Management',Version: '5.1.0', ModuleType: 'Manifest' },
-      ] as Record<string, PSValue>[];
+      const { filesystem, environment } = ctx.providers;
+      if (filesystem === null) return [] as PSValue[];
+      const asked = ctx.named['name'] ?? ctx.positional[0];
+      const names = asked === undefined || asked === null ? ['*'] : (Array.isArray(asked) ? asked : [asked]).map(psValueToString);
+      return installedModules(filesystem, environment?.get('PSModulePath') ?? '')
+        .filter(module => names.some(name => wildcardMatches(name, module.name)))
+        .map(module => declaredAs({
+          Name: module.name,
+          Path: module.manifestPath,
+          ModuleType: module.moduleType,
+          Version: module.version,
+          CompatiblePSEditions: [...module.compatibleEditions],
+          PSEdition: editionsShown(module.compatibleEditions),
+          ExportedCommands: [...module.exportedCmdlets, ...module.exportedFunctions],
+        }, MODULE_INFO_TYPE)) as unknown as PSValue;
     }
     return [] as PSValue[];
   }
@@ -686,11 +748,16 @@ export class GetPSDriveCmdlet implements ICmdlet {
     const declared = (ctx.runtime.getVariable('__drives__') as Record<string, PSValue> | null) ?? {};
     const rows: Record<string, PSValue>[] = [];
     const fs = ctx.providers.filesystem;
+    const unreachable = new Set<string>();
 
     // The file-system drives are the volumes the machine actually mounts,
     // with their real occupancy — not a frozen list beside the file system.
     for (const volume of ctx.providers.disks?.listVolumes() ?? []) {
       const letter = volume.driveLetter;
+      if (fs?.exists(`${letter}:\\`) === false) {
+        unreachable.add(letter.toLowerCase());
+        continue;
+      }
       const here = fs?.driveLocation?.(letter) ?? `${letter}:\\`;
       rows.push({
         Name:     letter,
@@ -702,7 +769,7 @@ export class GetPSDriveCmdlet implements ICmdlet {
     }
     const mounted = new Set(rows.map(r => psValueToString(r['Name']).toLowerCase()));
     for (const [key, value] of Object.entries(declared)) {
-      if (mounted.has(key)) continue;
+      if (mounted.has(key) || unreachable.has(key)) continue;
       const rec = value as Record<string, PSValue>;
       rows.push({
         Name:     rec['Name'],

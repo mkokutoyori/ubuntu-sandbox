@@ -14,11 +14,11 @@ registerView({
   query({ instance }) {
     return queryResult(
       [
-        col.num('SNAP_ID'), col.num('DBID'), col.num('INSTANCE_NUMBER'), col.str('SQL_ID', 13), col.str('MODULE', 64), col.str('ACTION', 64), col.str('PARSING_SCHEMA_NAME', 128),
+        col.num('SNAP_ID'), col.num('DBID'), col.num('INSTANCE_NUMBER'), col.str('SQL_ID', 13), col.num('PLAN_HASH_VALUE'), col.str('MODULE', 64), col.str('ACTION', 64), col.str('PARSING_SCHEMA_NAME', 128),
         ...SQL_COUNTERS.flatMap(name => [col.num(`${COUNTER_COLUMN[name]}_TOTAL`), col.num(`${COUNTER_COLUMN[name]}_DELTA`)]),
       ],
       instance.awrManager.getSnapshots().flatMap(snapshot => snapshot.sqlStats.map(sql => [
-        snapshot.snapId, instance.getDbId(), snapshot.instanceNumber, sql.sqlId, sql.module, sql.action, sql.parsingSchema,
+        snapshot.snapId, instance.getDbId(), snapshot.instanceNumber, sql.sqlId, sql.planHashValue, sql.module, sql.action, sql.parsingSchema,
         ...SQL_COUNTERS.flatMap(name => [sql.total[name], sql.delta[name]]),
       ])),
     );

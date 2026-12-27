@@ -101,7 +101,7 @@ Pour chaque pièce, RMAN efface le fichier **et** sa ligne dans le fichier de co
 
 {{step:ch12-disque-apres}}
 
-De 13 Go à 1,4 Go, de 83 fichiers à 5. Et voici ce que RMAN a gardé :
+De 13 Go à 1,5 Go, de 83 fichiers à 5. Et voici ce que RMAN a gardé :
 
 {{step:ch12-reste}}
 

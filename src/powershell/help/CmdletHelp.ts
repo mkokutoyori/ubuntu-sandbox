@@ -5,6 +5,8 @@ export interface CmdletHelpEntry {
   examples?: string;
 }
 
+const syntaxSets = (...sets: readonly string[]): string => sets.join('\n\n    ');
+
 export const CMDLET_HELP: Record<string, CmdletHelpEntry> = {
   'clear-host': {
     synopsis: 'Clears the display in the host program.',
@@ -204,11 +206,136 @@ export const CMDLET_HELP: Record<string, CmdletHelpEntry> = {
     syntax: 'Get-Volume [[-DriveLetter] <Char[]>] [-FileSystemLabel <String[]>] [-FileSystem <String[]>] [<CommonParameters>]',
     examples: 'EXAMPLE 1\n    PS> Get-Volume\n    (Lists all volumes)',
   },
+  'add-localgroupmember': {
+    synopsis: 'Adds members to a local group.',
+    description: 'The Add-LocalGroupMember cmdlet adds users or groups to a local security group.',
+    syntax: syntaxSets(
+      'Add-LocalGroupMember [-Group] <LocalGroup> [-Member] <LocalPrincipal[]> [-WhatIf] [-Confirm] [<CommonParameters>]',
+      'Add-LocalGroupMember [-Member] <LocalPrincipal[]> [-Name] <String> [-WhatIf] [-Confirm] [<CommonParameters>]',
+      'Add-LocalGroupMember [-Member] <LocalPrincipal[]> [-SID] <SecurityIdentifier> [-WhatIf] [-Confirm] [<CommonParameters>]',
+    ),
+  },
+  'disable-localuser': {
+    synopsis: 'Disables a local user account.',
+    description: 'The Disable-LocalUser cmdlet disables local user accounts.',
+    syntax: syntaxSets(
+      'Disable-LocalUser [-InputObject] <LocalUser[]> [-WhatIf] [-Confirm] [<CommonParameters>]',
+      'Disable-LocalUser [-Name] <String[]> [-WhatIf] [-Confirm] [<CommonParameters>]',
+      'Disable-LocalUser [-SID] <SecurityIdentifier[]> [-WhatIf] [-Confirm] [<CommonParameters>]',
+    ),
+  },
+  'enable-localuser': {
+    synopsis: 'Enables a local user account.',
+    description: 'The Enable-LocalUser cmdlet enables local user accounts.',
+    syntax: syntaxSets(
+      'Enable-LocalUser [-InputObject] <LocalUser[]> [-WhatIf] [-Confirm] [<CommonParameters>]',
+      'Enable-LocalUser [-Name] <String[]> [-WhatIf] [-Confirm] [<CommonParameters>]',
+      'Enable-LocalUser [-SID] <SecurityIdentifier[]> [-WhatIf] [-Confirm] [<CommonParameters>]',
+    ),
+  },
+  'get-localgroup': {
+    synopsis: 'Gets the local security groups.',
+    description: 'The Get-LocalGroup cmdlet gets local security groups in Security Account Manager.',
+    syntax: syntaxSets(
+      'Get-LocalGroup [[-Name] <String[]>] [<CommonParameters>]',
+      'Get-LocalGroup [[-SID] <SecurityIdentifier[]>] [<CommonParameters>]',
+    ),
+  },
+  'get-localgroupmember': {
+    synopsis: 'Gets members from a local group.',
+    description: 'The Get-LocalGroupMember cmdlet gets members from a local group.',
+    syntax: syntaxSets(
+      'Get-LocalGroupMember [[-Member] <String>] [-Name] <String> [<CommonParameters>]',
+      'Get-LocalGroupMember [-Group] <LocalGroup> [[-Member] <String>] [<CommonParameters>]',
+      'Get-LocalGroupMember [[-Member] <String>] [-SID] <SecurityIdentifier> [<CommonParameters>]',
+    ),
+  },
   'get-localuser': {
     synopsis: 'Gets local user accounts.',
     description: 'The Get-LocalUser cmdlet gets local user accounts.',
-    syntax: 'Get-LocalUser [[-Name] <String[]>] [-SID <SecurityIdentifier[]>] [<CommonParameters>]',
+    syntax: syntaxSets(
+      'Get-LocalUser [[-Name] <String[]>] [<CommonParameters>]',
+      'Get-LocalUser [[-SID] <SecurityIdentifier[]>] [<CommonParameters>]',
+    ),
     examples: 'EXAMPLE 1\n    PS> Get-LocalUser\n    (Lists all local users)',
+  },
+  'new-localgroup': {
+    synopsis: 'Creates a local security group.',
+    description: 'The New-LocalGroup cmdlet creates a local security group in the Security Account Manager.',
+    syntax: syntaxSets(
+      'New-LocalGroup [-Description <String>] [-Name] <String> [-WhatIf] [-Confirm] [<CommonParameters>]',
+    ),
+  },
+  'new-localuser': {
+    synopsis: 'Creates a local user account.',
+    description: 'The New-LocalUser cmdlet creates a local user account.',
+    syntax: syntaxSets(
+      'New-LocalUser [-AccountExpires <DateTime>] [-AccountNeverExpires] [-Description <String>] [-Disabled] [-FullName <String>] [-Name] <String> -Password <SecureString> [-PasswordNeverExpires] [-UserMayNotChangePassword] [-WhatIf] [-Confirm] [<CommonParameters>]',
+      'New-LocalUser [-AccountExpires <DateTime>] [-AccountNeverExpires] [-Description <String>] [-Disabled] [-FullName <String>] [-Name] <String> [-NoPassword] [-UserMayNotChangePassword] [-WhatIf] [-Confirm] [<CommonParameters>]',
+    ),
+  },
+  'remove-localgroup': {
+    synopsis: 'Deletes local security groups.',
+    description: 'The Remove-LocalGroup cmdlet deletes local security groups.',
+    syntax: syntaxSets(
+      'Remove-LocalGroup [-InputObject] <LocalGroup[]> [-WhatIf] [-Confirm] [<CommonParameters>]',
+      'Remove-LocalGroup [-Name] <String[]> [-WhatIf] [-Confirm] [<CommonParameters>]',
+      'Remove-LocalGroup [-SID] <SecurityIdentifier[]> [-WhatIf] [-Confirm] [<CommonParameters>]',
+    ),
+  },
+  'remove-localgroupmember': {
+    synopsis: 'Removes members from a local group.',
+    description: 'The Remove-LocalGroupMember cmdlet removes users or groups from a local group.',
+    syntax: syntaxSets(
+      'Remove-LocalGroupMember [-Group] <LocalGroup> [-Member] <LocalPrincipal[]> [-WhatIf] [-Confirm] [<CommonParameters>]',
+      'Remove-LocalGroupMember [-Member] <LocalPrincipal[]> [-Name] <String> [-WhatIf] [-Confirm] [<CommonParameters>]',
+      'Remove-LocalGroupMember [-Member] <LocalPrincipal[]> [-SID] <SecurityIdentifier> [-WhatIf] [-Confirm] [<CommonParameters>]',
+    ),
+  },
+  'remove-localuser': {
+    synopsis: 'Deletes local user accounts.',
+    description: 'The Remove-LocalUser cmdlet deletes local user accounts.',
+    syntax: syntaxSets(
+      'Remove-LocalUser [-InputObject] <LocalUser[]> [-WhatIf] [-Confirm] [<CommonParameters>]',
+      'Remove-LocalUser [-Name] <String[]> [-WhatIf] [-Confirm] [<CommonParameters>]',
+      'Remove-LocalUser [-SID] <SecurityIdentifier[]> [-WhatIf] [-Confirm] [<CommonParameters>]',
+    ),
+  },
+  'rename-localgroup': {
+    synopsis: 'Renames a local security group.',
+    description: 'The Rename-LocalGroup cmdlet renames a local security group.',
+    syntax: syntaxSets(
+      'Rename-LocalGroup [-InputObject] <LocalGroup> [-NewName] <String> [-WhatIf] [-Confirm] [<CommonParameters>]',
+      'Rename-LocalGroup [-Name] <String> [-NewName] <String> [-WhatIf] [-Confirm] [<CommonParameters>]',
+      'Rename-LocalGroup [-NewName] <String> [-SID] <SecurityIdentifier> [-WhatIf] [-Confirm] [<CommonParameters>]',
+    ),
+  },
+  'rename-localuser': {
+    synopsis: 'Renames a local user account.',
+    description: 'The Rename-LocalUser cmdlet renames a local user account.',
+    syntax: syntaxSets(
+      'Rename-LocalUser [-InputObject] <LocalUser> [-NewName] <String> [-WhatIf] [-Confirm] [<CommonParameters>]',
+      'Rename-LocalUser [-Name] <String> [-NewName] <String> [-WhatIf] [-Confirm] [<CommonParameters>]',
+      'Rename-LocalUser [-NewName] <String> [-SID] <SecurityIdentifier> [-WhatIf] [-Confirm] [<CommonParameters>]',
+    ),
+  },
+  'set-localgroup': {
+    synopsis: 'Changes a local security group.',
+    description: 'The Set-LocalGroup cmdlet changes a local security group.',
+    syntax: syntaxSets(
+      'Set-LocalGroup -Description <String> [-InputObject] <LocalGroup> [-WhatIf] [-Confirm] [<CommonParameters>]',
+      'Set-LocalGroup -Description <String> [-Name] <String> [-WhatIf] [-Confirm] [<CommonParameters>]',
+      'Set-LocalGroup -Description <String> [-SID] <SecurityIdentifier> [-WhatIf] [-Confirm] [<CommonParameters>]',
+    ),
+  },
+  'set-localuser': {
+    synopsis: 'Modifies a local user account.',
+    description: 'The Set-LocalUser cmdlet modifies a local user account.',
+    syntax: syntaxSets(
+      'Set-LocalUser [-AccountExpires <DateTime>] [-AccountNeverExpires] [-Description <String>] [-FullName <String>] [-Name] <String> [-Password <SecureString>] [-PasswordNeverExpires <Boolean>] [-UserMayChangePassword <Boolean>] [-WhatIf] [-Confirm] [<CommonParameters>]',
+      'Set-LocalUser [-AccountExpires <DateTime>] [-AccountNeverExpires] [-Description <String>] [-FullName <String>] [-InputObject] <LocalUser> [-Password <SecureString>] [-PasswordNeverExpires <Boolean>] [-UserMayChangePassword <Boolean>] [-WhatIf] [-Confirm] [<CommonParameters>]',
+      'Set-LocalUser [-AccountExpires <DateTime>] [-AccountNeverExpires] [-Description <String>] [-FullName <String>] [-Password <SecureString>] [-PasswordNeverExpires <Boolean>] [-SID] <SecurityIdentifier> [-UserMayChangePassword <Boolean>] [-WhatIf] [-Confirm] [<CommonParameters>]',
+    ),
   },
 };
 

@@ -7,6 +7,7 @@
  *   - Boot sequence: Huawei VRP bootstrap
  */
 
+import { vrpVtyBanners, type VtyBanners } from './router/vty/vtyBanners';
 import type { SshClientProfile } from '../protocols/ssh/SshClientProfile';
 import { SSH_HUAWEI_VRP_IDENTIFICATION } from '@/network/protocols/ssh/serverIdentification';
 import { Router } from './Router';
@@ -158,7 +159,10 @@ export class HuaweiRouter extends Router {
     this.ntpAgent = new NtpAgent(hostBase, () => this.getBus(), () => this.getScheduler());
     // Un routeur repond a `ntpq` ; un poste sous chronyd non.
     this.ntpAgent.setModeControlResponder(true);
-    this.bfdAgent = new BfdAgent(hostBase, () => this.getBus(), () => this.getScheduler());
+    this.bfdAgent = new BfdAgent({
+      ...hostBase,
+      sendIpv6FrameNdpAware: (iface, packet, nextHop) => { this.ipv6Engine.sendFrameNdpAware(iface, packet, nextHop); },
+    }, () => this.getBus(), () => this.getScheduler());
     this.getBus().subscribe('bfd.session.changed', (e) => {
       if (e.payload.deviceId !== this.id) return;
       if (e.payload.newState !== 'down' && e.payload.newState !== 'admin-down') return;
@@ -178,7 +182,10 @@ export class HuaweiRouter extends Router {
     this.coaClient = new CoaClient(hostBase, () => this.getBus());
     this.radiusTcpClient = new RadiusTcpClient(hostBase, () => this.getBus(), () => this.tcpv2);
     this.radiusTcpServer = new RadiusTcpServer(hostBase, () => this.getBus(), () => this.tcpv2, this.radiusServer);
-    this.greAgent = new GreAgent(hostBase, () => this.getBus());
+    this.greAgent = new GreAgent({
+      ...hostBase,
+      sendEncapsulated: (tunnelId, request) => this.tunnels.sendEncapsulated(tunnelId, request),
+    }, () => this.getBus());
     this.snmpAgent = new SnmpAgent({
       ...hostBase,
       getSysDescr: () => `Huawei VRP, ${this.name}`,
@@ -324,6 +331,8 @@ export class HuaweiRouter extends Router {
   }
 
   /** VRP announces the incoming telnet login differently from IOS. */
+  protected override vtyBanners(): VtyBanners { return vrpVtyBanners((kind) => this.getBanner(kind)); }
+
   protected override getVtyAuthHeader(): string { return 'Login authentication'; }
 
   override defaultArpTimeoutSec(): number { return VRP_ARP_EXPIRE_TIME_DEFAULT_SEC; }

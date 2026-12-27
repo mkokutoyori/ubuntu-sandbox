@@ -13,6 +13,8 @@ import type { TicketFlags } from '@/network/kerberos/types';
 
 // ─── nltest ───────────────────────────────────────────────────────────────
 
+const NO_SUCH_DOMAIN = 'Status = 1355 0x54b ERROR_NO_SUCH_DOMAIN';
+
 export interface NltestContext {
   domainMembership: DomainMembership | null;
   /** Real TCP/389 reachability probe against the DC address. */
@@ -27,7 +29,7 @@ export interface NltestContext {
 
 function dcList(ctx: NltestContext, domain: string): string {
   const listing = ctx.listDomainControllers();
-  if (!listing || listing.dnsName.toLowerCase() !== domain.toLowerCase()) return `Getting DC list failed: Status = 1355 0x54b ERROR_NO_SUCH_DOMAIN`;
+  if (!listing || listing.dnsName.toLowerCase() !== domain.toLowerCase()) return `Getting DC list failed: ${NO_SUCH_DOMAIN}`;
   const width = Math.max(...listing.controllers.map((dc) => `${dc.hostname}.${listing.dnsName}`.length));
   return [
     `Get list of DCs in domain '${listing.dnsName}' from '\\\\${listing.source}'.`,
@@ -38,7 +40,7 @@ function dcList(ctx: NltestContext, domain: string): string {
 
 function secureChannel(ctx: NltestContext, domain: string): string {
   const membership = ctx.domainMembership;
-  if (!membership || membership.dnsName.toLowerCase() !== domain.toLowerCase()) return 'I_NetLogonControl failed: Status = 1355 0x54b ERROR_NO_SUCH_DOMAIN';
+  if (!membership || membership.dnsName.toLowerCase() !== domain.toLowerCase()) return `I_NetLogonControl failed: ${NO_SUCH_DOMAIN}`;
   if (!ctx.probeDc(membership.dcAddress)) return 'Flags: 0\nTrusted DC Name \nTrusted DC Connection Status Status = 1722 0x6ba RPC_S_SERVER_UNAVAILABLE\nThe command completed successfully';
   const discovered = ctx.discoverDc(membership.dcAddress, membership.dnsName);
   return [
@@ -56,16 +58,18 @@ export function cmdNltest(ctx: NltestContext, args: string[]): string {
   if (dclist) return dcList(ctx, dclist.slice('/dclist:'.length));
   const dsgetdc = args.find(a => a.toLowerCase().startsWith('/dsgetdc:'));
   if (!dsgetdc) {
-    return 'NLTEST usage: NLTEST [/DSGETDC:domain] [/DCLIST:domain] [/SC_QUERY:domain]';
+    return 'NLTEST usage: NLTEST [/DSGETDC:domain [/FORCE]] [/DCLIST:domain] [/SC_QUERY:domain]';
   }
   const domain = dsgetdc.slice('/dsgetdc:'.length);
   if (!ctx.domainMembership || ctx.domainMembership.dnsName.toLowerCase() !== domain.toLowerCase()) {
-    return `Getting DC name failed: Status = 1355 0x54b ERROR_NO_SUCH_DOMAIN`;
+    return `Getting DC name failed: ${NO_SUCH_DOMAIN}`;
   }
-  if (!ctx.probeDc(ctx.domainMembership.dcAddress)) {
+  const rediscover = args.some(a => a.toLowerCase() === '/force');
+  if (!rediscover && !ctx.probeDc(ctx.domainMembership.dcAddress)) {
     return `Getting DC name failed: Status = 1722 0x6ba RPC_S_SERVER_UNAVAILABLE`;
   }
   const located = ctx.locateDc();
+  if (rediscover && located === null) return `Getting DC name failed: ${NO_SUCH_DOMAIN}`;
   const discovered = located ?? ctx.discoverDc(ctx.domainMembership.dcAddress, ctx.domainMembership.dnsName);
   const dcName = discovered ? `${discovered.hostname}.${ctx.domainMembership.dnsName}` : ctx.domainMembership.dcAddress;
   return [

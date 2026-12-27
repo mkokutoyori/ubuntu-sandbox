@@ -1,5 +1,5 @@
 import type { TcpStack } from '@/network/tcp/TcpStack';
-import type { KernelSocketRow } from './KernelSocketRows';
+import { wireAddressOf, type KernelSocketRow } from './KernelSocketRows';
 
 export type SocketDestroyOutcome = 'destroyed' | 'unsupported' | 'gone' | 'denied';
 
@@ -17,9 +17,9 @@ export function destroyKernelSocket(
     return 'destroyed';
   }
   if (row.state === 'TIME_WAIT') return 'unsupported';
-  const socket = stack.listSockets().find((candidate) => candidate.localIp === entry.localAddress
+  const socket = stack.listSockets().find((candidate) => candidate.localIp === wireAddressOf(entry.localAddress)
     && candidate.localPort === entry.localPort
-    && candidate.remoteIp === entry.remoteAddress
+    && candidate.remoteIp === wireAddressOf(entry.remoteAddress)
     && candidate.remotePort === entry.remotePort);
   if (socket === undefined) return 'gone';
   if (!stack.dropRequest(socket)) socket.abort();

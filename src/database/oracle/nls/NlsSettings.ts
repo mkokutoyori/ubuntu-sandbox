@@ -1,6 +1,6 @@
 import { OracleError } from '../../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
-import { tokenizeDateFormat } from '../functions/dateFormatModel';
+import { tokenizeDateFormat, type DateTextLocale } from '../functions/dateFormatModel';
 import { ISO_CURRENCY_CODES, LANGUAGES, SORTS, TERRITORIES } from './NlsData';
 import type { ClientNls } from './ClientNls';
 
@@ -85,6 +85,10 @@ export function validatedNlsValue(name: NlsParameterName, raw: string): string {
 
 const SENT_ONLY_WHEN_OVERRIDDEN: ReadonlySet<NlsParameterName> = new Set(['NLS_LENGTH_SEMANTICS', 'NLS_NCHAR_CONV_EXCP']);
 
+export function nlsEnvironmentText(environment: Readonly<Record<string, string>> = new NlsSettings().snapshot()): string {
+  return NLS_SESSION_PARAMETER_ORDER.map(name => `${name}='${environment[name]}'`).join(' ');
+}
+
 export function isNlsParameter(name: string): name is NlsParameterName {
   return (NLS_SESSION_PARAMETER_ORDER as readonly string[]).includes(name);
 }
@@ -114,6 +118,14 @@ export class NlsSettings {
 
   snapshot(): Readonly<Record<string, string>> {
     return Object.fromEntries(NLS_SESSION_PARAMETER_ORDER.map(name => [name, this.get(name)]));
+  }
+
+  adopt(environment: Readonly<Record<string, string>>): void {
+    for (const name of NLS_SESSION_PARAMETER_ORDER) this.effective.set(name, environment[name]);
+  }
+
+  dateTextLocale(): DateTextLocale {
+    return { language: this.get('NLS_DATE_LANGUAGE'), decimal: this.numberLocale().decimal };
   }
 
   numberLocale(): NumberLocale {

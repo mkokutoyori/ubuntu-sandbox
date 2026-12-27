@@ -1,0 +1,343 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+  COUNT(*)
+----------
+         1
+
+
+  COUNT(*)
+----------
+         1
+
+
+Commit complete.
+
+
+  COUNT(*)
+----------
+         1
+
+
+  COUNT(*)
+----------
+         0
+
+
+PL/SQL procedure successfully completed.
+
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         1
+
+
+  COUNT(*)
+----------
+         0
+
+
+1 row created.
+
+insert into g values (1, 'z')
+*
+ERROR at line 1:
+ORA-00001: unique constraint (ZCU.G_PK) violated
+
+
+
+Table truncated.
+
+
+  COUNT(*)
+----------
+         0
+
+
+1 row created.
+
+
+Table truncated.
+
+
+  COUNT(*)
+----------
+         0
+
+
+Table dropped.
+
+
+1 row created.
+
+
+Table dropped.
+
+
+Table created.
+
+
+1 row created.
+
+drop table k
+           *
+ERROR at line 1:
+ORA-14452: attempt to create, alter or drop an index on temporary table already in use
+
+
+
+Commit complete.
+
+drop table k
+           *
+ERROR at line 1:
+ORA-14452: attempt to create, alter or drop an index on temporary table already in use
+
+
+
+Table truncated.
+
+
+Table dropped.
+
+
+Table created.
+
+
+1 row created.
+
+
+Savepoint created.
+
+
+1 row created.
+
+
+Rollback complete.
+
+
+        ID N
+---------- -----
+         1 a
+
+
+1 row updated.
+
+
+0 rows deleted.
+
+
+1 row merged.
+
+
+        ID N
+---------- -----
+         1 zz
+         9 m
+
+
+Table created.
+
+
+        ID N
+---------- -----
+         1 zz
+         9 m
+
+insert into ora$ptt_a values ('x', 'a')
+                              *
+ERROR at line 1:
+ORA-01722: invalid number
+
+
+
+PL/SQL procedure successfully completed.
+
+
+         X
+----------
+         7
+
+
+PL/SQL procedure successfully completed.
+
+
+OBJECT_TYPE               COUNT(*)
+----------------------- ----------
+TABLE                            1
+
+
+  COUNT(*)
+----------
+         0
+
+
+TABLE_NAME               NUM_ROWS     BLOCKS AVG_ROW_LEN
+---------------------- ---------- ---------- -----------
+ORA$PTT_A                       0          0           0
+ORA$PTT_P                       0          0           0
+
+flashback table ora$ptt_p to before drop
+*
+ERROR at line 1:
+ORA-38305: object not in RECYCLE BIN
+
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+  COUNT(*)
+----------
+         0
+
+create private temporary table "ora$ptt_q" (x number)
+*
+ERROR at line 1:
+ORA-00903: invalid table name
+
+
+create private temporary table ora$ptt_ (x number)
+*
+ERROR at line 1:
+ORA-00903: invalid table name
+
+
+create private temporary table ora$ptt_r (x number, x number)
+                                                    *
+ERROR at line 1:
+ORA-00957: duplicate column name
+
+
+create private temporary table ora$ptt_s (x zorglub)
+                                                   *
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+create private temporary table ora$ptt_t (x number generated always as identity)
+                                                                               *
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+create private temporary table ora$ptt_u (x number, y number as (x*2))
+                                                                     *
+ERROR at line 1:
+ORA-54010: expression column is not supported for a temporary table
+
+
+create private temporary table ora$ptt_v (x number, constraint c primary key (x))
+                                                                                *
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+create private temporary table ora$ptt_w (x number) on commit drop definition on commit drop definition
+                                                                              *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+create private temporary table ora$ptt_x (x number) partition by hash (x) partitions 2
+                                                    *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+create private temporary table ora$ptt_y (x number) organization index
+                                                                 *
+ERROR at line 1:
+ORA-14458: attempt was made to create a temporary table with INDEX organization
+
+
+create private temporary table ora$ptt_z (x clob, y varchar2(20 char)) on commit preserve definition
+                                                *
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+create private table ora$ptt_z (x number)
+       *
+ERROR at line 1:
+ORA-00901: invalid CREATE command
+
+
+create private temporary ora$ptt_z (x number)
+                         *
+ERROR at line 1:
+ORA-00966: missing TABLE keyword
+
+
+create private temporary table (x number)
+                               *
+ERROR at line 1:
+ORA-00903: invalid table name
+
+
+create private temporary table zcv.ora$ptt_z (x number)
+*
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+BEGIN dbms_stats.gather_table_stats(user, 'ORA$PTT_Z'); END;
+
+*
+ERROR at line 1:
+ORA-20000: Unable to analyze TABLE "ZCU"."ORA$PTT_Z", insufficient privileges or does not exist
+ORA-06512: at "SYS.DBMS_STATS", line 40751
+ORA-06512: at "SYS.DBMS_STATS", line 40024
+ORA-06512: at "SYS.DBMS_STATS", line 40183
+ORA-06512: at "SYS.DBMS_STATS", line 40732
+ORA-06512: at line 1
+
+
+
+  COUNT(*)
+----------
+         0
+
+alter session set private_temp_table_prefix = 'ORA$XX_'
+                  *
+ERROR at line 1:
+ORA-02096: specified initialization parameter is not modifiable with this option
+
+
+alter system set private_temp_table_prefix = 'ORA$XX_'
+                                                     *
+ERROR at line 1:
+ORA-02096: specified initialization parameter is not modifiable with this option
+
+
+
+System altered.
+
+
+System altered.
+
+
+User dropped.
+

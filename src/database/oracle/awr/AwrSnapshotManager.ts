@@ -116,7 +116,7 @@ export class AwrSnapshotManager {
     const active = cursors.map(sql => {
       const total = countersOf(sql);
       return {
-        sqlId: sql.sqlId, text: sql.text, commandType: sql.commandType, parsingSchema: sql.parsingSchema, module: sql.module, action: sql.action,
+        sqlId: sql.sqlId, planHashValue: this.instance.planCache.hashOf(sql.sqlId), text: sql.text, commandType: sql.commandType, parsingSchema: sql.parsingSchema, module: sql.module, action: sql.action,
         total, delta: since(total, this.lastSqlSnapshot.get(loadOf(sql))),
       };
     }).filter(({ delta }) => delta.executions > 0);

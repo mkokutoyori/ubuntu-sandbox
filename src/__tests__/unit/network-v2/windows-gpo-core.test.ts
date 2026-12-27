@@ -12,6 +12,7 @@ import { Cable } from '@/network/hardware/Cable';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
+import { policyAudience } from '@/network/devices/windows/server/ad/gpoSecurity';
 import { pullGroupPolicy } from '@/network/devices/windows/domain/GpoPullClient';
 
 beforeEach(() => {
@@ -61,12 +62,12 @@ describe('DirectoryStore — GPO CRUD/link (New-GPO/Get-GPO/New-GPLink engine)',
     expect(res.ok).toBe(false);
   });
 
-  it('resultantSetOfPolicy merges domain-linked GPOs, later links overriding earlier keys', async () => {
+  it('resultantSetOfPolicy merges domain-linked GPOs, link order 1 overriding the higher orders', async () => {
     const dc = await buildDc();
     const store = dc.getDirectoryStore()!;
     store.newGpo('Extra Policy');
     store.setGpoSettings('Extra Policy', { accountPolicy: { minPasswordLength: 10 } });
-    store.newGPLink('Extra Policy', store.getDomainDn());
+    store.newGPLink('Extra Policy', store.getDomainDn(), { order: 1 });
 
     const rsop = store.resultantSetOfPolicy();
     expect(rsop.appliedGpoNames).toContain('Default Domain Policy');
@@ -99,7 +100,7 @@ describe('GpoPullClient — real LDAP wire dialogue against the DC', () => {
     const membership = client.getDomainMembership()!;
     expect(membership).not.toBeNull();
 
-    const result = pullGroupPolicy(client.getTcpStack(), membership, client.getHostname());
+    const result = pullGroupPolicy(client.getTcpStack(), membership, client.getHostname(), { user: policyAudience([]), wmi: client.wmiHost() });
     expect(result.ok).toBe(true);
     expect(result.appliedGpoNames).toContain('Default Domain Policy');
     expect(result.settings.accountPolicy?.minPasswordLength).toBe(7);
@@ -111,7 +112,7 @@ describe('GpoPullClient — real LDAP wire dialogue against the DC', () => {
     const membership = client.getDomainMembership()!;
 
     const badMembership = { ...membership, dcAddress: '192.168.90.99' };
-    const result = pullGroupPolicy(client.getTcpStack(), badMembership, client.getHostname());
+    const result = pullGroupPolicy(client.getTcpStack(), badMembership, client.getHostname(), { user: policyAudience([]), wmi: client.wmiHost() });
     expect(result.ok).toBe(false);
   });
 });

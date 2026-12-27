@@ -47,6 +47,7 @@ export interface EigrpRouteTlv {
   /** External TLV (§6.6.3, redistributed) — AD 170 at the receiver. */
   readonly external: boolean;
   readonly hopCount?: number;
+  readonly nextHop?: string;
   readonly originRouter?: string;
   readonly externalProtocol?: EigrpExternalProtocol;
 }

@@ -111,8 +111,10 @@ function configure(ctx: LinuxCommandContext, name: string, words: readonly strin
       if (call !== undefined) {
         errors.push(`${call}: Operation not permitted`);
         if (VALUED_WORDS.has(word) || word === 'broadcast') at += word === 'hw' ? 2 : 1;
-      } else if (readAddress(word.split('/')[0]) === null) return done();
-      else errors.push('SIOCSIFADDR: Operation not permitted', 'SIOCSIFFLAGS: Operation not permitted');
+      } else if (readAddress(word.split('/')[0]) === null) {
+        errors.push(HELP_HINT);
+        return done();
+      } else errors.push('SIOCSIFADDR: Operation not permitted', 'SIOCSIFFLAGS: Operation not permitted');
       continue;
     }
     if (word === 'mtu' || word === 'txqueuelen') {

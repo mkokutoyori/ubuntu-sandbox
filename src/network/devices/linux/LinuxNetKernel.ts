@@ -23,7 +23,7 @@ import type { TcpWireOutcome } from '../../tcp/types';
 import type { TcpOpenAttempt, TcpSocket } from '../../tcp/TcpStack';
 import type { PortNumber } from '../../core/ports/PortNumber';
 import type { IPAddress, IPv6Address, SubnetMask, MACAddress, IPv4Packet } from '../../core/types';
-import type { ARPEntry, HostRouteEntry, HostIPv6RouteEntry, HostPolicyRule, HostPolicyRuleSpec, PingResult, TraceProbeMethod, TraceSocketOptions, EchoOptions, Echo6Options, EchoRoute, ConnectedUdpSocket, RouteException, UdpErrorReport, TcpExchangeSocketOptions, UdpConnectOptions } from '../EndHost';
+import type { ARPEntry, HostRouteEntry, RouteAttributes, RouteRemovalFilter, HostIPv6RouteEntry, HostPolicyRule, HostPolicyRuleSpec, PingResult, TraceProbeMethod, TraceSocketOptions, EchoOptions, Echo6Options, EchoRoute, ArpSocketPacket, RawArpSocket, ConnectedUdpSocket, RouteException, UdpErrorReport, TcpExchangeSocketOptions, UdpConnectOptions } from '../EndHost';
 import type { Errno } from '../../core/Errno';
 import type { DHCPClient } from '../../dhcp/DHCPClient';
 import type { DnsQueryFn } from '../../dns/compat/DnsWireCompat';
@@ -123,25 +123,25 @@ export interface LinuxNetKernel {
   removeRoute(
     network: IPAddress,
     mask: SubnetMask,
-    filter?: { nextHop?: IPAddress | null; metric?: number },
+    filter?: RouteRemovalFilter,
   ): boolean;
   setDefaultGateway(gw: IPAddress): void;
-  gatewayReachable(gw: IPAddress): boolean;
+  gatewayReachable(gw: IPAddress, iface?: string): boolean;
   getDefaultGateway(): IPAddress | null;
   clearDefaultGateway(): void;
   addDefaultRouteEntry(gw: IPAddress, metric: number, mode: 'add' | 'append' | 'replace'): boolean;
-  removeDefaultRouteEntry(filter: { nextHop?: IPAddress; metric?: number }): boolean;
+  removeDefaultRouteEntry(filter: RouteRemovalFilter): boolean;
 
   // ─── Policy routing (`ip rule` + `ip route ... table <ID>`) ──────
   getRoutingTableFor(tableId: number): HostRouteEntry[];
   addStaticRouteToTable(tableId: number, network: IPAddress, mask: SubnetMask, gw: IPAddress, metric?: number): boolean;
   addDeviceRouteToTable(tableId: number, network: IPAddress, mask: SubnetMask, iface: string, metric?: number): boolean;
-  stampRouteProtocol(tableId: number, network: IPAddress, mask: SubnetMask, protocol: string): void;
+  stampRoute(tableId: number, network: IPAddress, mask: SubnetMask, attributes: RouteAttributes): void;
   removeRouteFromTable(
     tableId: number,
     network: IPAddress,
     mask: SubnetMask,
-    filter?: { nextHop?: IPAddress | null; metric?: number },
+    filter?: RouteRemovalFilter,
   ): boolean;
   addPolicyRule(rule: HostPolicyRuleSpec): void;
   removePolicyRule(priority: number): boolean;
@@ -149,7 +149,7 @@ export interface LinuxNetKernel {
   resolveRouteFromTable(
     targetIP: IPAddress,
     fromIP: IPAddress | null,
-  ): { iface: string; nextHopIP: IPAddress; table: number } | null;
+  ): { iface: string; nextHopIP: IPAddress; table: number; source?: IPAddress } | null;
 
   // ─── ARP ─────────────────────────────────────────────────────────
   getArpTable(): ReadonlyMap<string, ARPEntry>;
@@ -157,9 +157,7 @@ export interface LinuxNetKernel {
   addStaticARP(ip: IPAddress, mac: MACAddress, iface: string): void;
   deleteARP(ip: IPAddress): boolean;
   clearARPTable(): void;
-  /** RFC 5227 gratuitous ARP broadcast (`arping -A`/`-U`). False if the interface has no cable. */
-  sendGratuitousArp(iface: string, ip: IPAddress, mode: 'request' | 'reply'): boolean;
-  probeArp(iface: string, target: IPAddress, timeoutMs: number): Promise<MACAddress | null>;
+  openArpSocket(iface: string, receive: (packet: ArpSocketPacket) => void): RawArpSocket;
 
   // ─── L3 probes ───────────────────────────────────────────────────
   /** True if the kernel has a route (default or specific) to reach `target`. */
@@ -212,6 +210,7 @@ export interface LinuxNetKernel {
   canTraceTo6(target: IPv6Address, socket: TraceSocketOptions): boolean;
 
   isLocalAddress(ip: IPAddress): boolean;
+  mayBindAddress(ip: IPAddress): boolean;
 
   isLocalAddress6(ip: IPv6Address): boolean;
 
@@ -311,6 +310,11 @@ export interface LinuxNetKernel {
   /** L'agent mDNS de l'hôte — parcours et résolution DNS-SD. */
   getMdnsAgent(): import('@/network/mdns/MdnsAgent').MdnsAgent;
 
+  networkdLinks(): import('./net/LinkState').LinkState[];
+  publishNetworkdState(): void;
+  netdevOf(name: string): import('./net/Netdev').Netdev | null;
+  masterOf(name: string): string | null;
+
   /** Voisins LLDP découverts sur le câble, tous ports ou un seul. */
   getLldpNeighbors(iface?: string): import('../../lldp/LldpAgent').LldpNeighbor[];
 
@@ -349,6 +353,8 @@ export interface LinuxNetKernel {
   /** IPv6 counterpart of `resolveHostname` — same NSS `hosts` lookup,
    *  filtered to AF_INET6 records, for `ping6`/`ping -6`. */
   resolveHostname6(name: string): Promise<IPv6Address | null>;
+
+  lookupFailure(name: string): string;
 
   /**
    * Synchronous variant of the same NSS `hosts: files dns` lookup —

@@ -5,7 +5,7 @@ import { field } from './FileSystemView';
 
 const cell = (name: string) => (row: PSObject): string => String(field(row, name.toLowerCase()) ?? '');
 const hidden = (row: PSObject, name: string): string => String((row as Record<string, unknown>)[name] ?? '');
-const typeOf = (row: PSObject): string => hidden(row, '__type__').replace(/^Deserialized\./, '');
+export const typeOf = (row: PSObject): string => hidden(row, '__type__').replace(/^Deserialized\./, '');
 
 const SESSION_COLUMNS: ReadonlyArray<TableColumn<PSObject>> = [
   { header: 'Id', width: 3, align: 'right', value: cell('Id') },

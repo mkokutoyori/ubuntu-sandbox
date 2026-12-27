@@ -151,6 +151,7 @@ describe('PortActivityLogProjection', () => {
     const lines: string[] = [];
     const log = {
       logDaemon: (tag: string, message: string) => lines.push(`${tag}: ${message}`),
+      logLink: (tag: string, _iface: string, message: string) => lines.push(`${tag}: ${message}`),
       logKernel: (_tag: string, message: string) => lines.push(`kernel: ${message}`),
     };
     return { lines, log: log as never };
@@ -219,7 +220,7 @@ describe('Linux end-to-end port coherence', () => {
     // ce cas protège est intacte, et c'est mysql qui l'illustre : un
     // service `active`, avec un vrai PID, et aucun serveur derrière lui
     // ne doit afficher aucun port — un port affiché doit être joignable.
-    await srv.executeCommand('systemctl start mysql');
+    await srv.executeCommand('apt install -y mysql-server');
 
     expect((await srv.executeCommand('systemctl is-active mysql')).trim()).toBe('active');
     expect(await srv.executeCommand('netstat -tln')).not.toContain(':3306');

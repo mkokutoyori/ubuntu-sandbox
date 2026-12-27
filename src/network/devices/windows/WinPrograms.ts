@@ -18,14 +18,14 @@ export const WINDOWS_PROGRAMS: readonly WinProgram[] = [
     ['fc.exe', 30208], ['find.exe', 17920], ['findstr.exe', 32256], ['fsutil.exe', 124416],
     ['getmac.exe', 43520], ['gpresult.exe', 80384], ['gpupdate.exe', 64000], ['hostname.exe', 11264],
     ['icacls.exe', 88064], ['ipconfig.exe', 26624], ['klist.exe', 58880], ['logoff.exe', 15360],
-    ['lpr.exe', 30208], ['more.com', 49152], ['nbtstat.exe', 33280], ['net.exe', 62464],
+    ['lpr.exe', 30208], ['manage-bde.exe', 223744], ['more.com', 49152], ['nbtstat.exe', 33280], ['net.exe', 62464],
     ['net1.exe', 196608], ['netsh.exe', 96768], ['netstat.exe', 40448], ['nltest.exe', 99840],
     ['nslookup.exe', 80896], ['pathping.exe', 41472], ['ping.exe', 22528], ['print.exe', 18432],
     ['qwinsta.exe', 28160], ['query.exe', 15360], ['reg.exe', 88576], ['robocopy.exe', 190464],
     ['route.exe', 25600], ['runas.exe', 55808], ['rwinsta.exe', 15360], ['sc.exe', 73728],
     ['schtasks.exe', 244736], ['sfc.exe', 19456], ['shutdown.exe', 28672], ['sort.exe', 28672],
-    ['systeminfo.exe', 105472], ['taskkill.exe', 80384], ['tasklist.exe', 79872], ['telnet.exe', 76800],
-    ['tracert.exe', 13312], ['tzutil.exe', 19456], ['eventcreate.exe', 43008], ['w32tm.exe', 205312], ['wevtutil.exe', 156160], ['where.exe', 22016], ['whoami.exe', 71168],
+    ['systeminfo.exe', 105472], ['takeown.exe', 64512], ['taskkill.exe', 80384], ['tasklist.exe', 79872], ['telnet.exe', 76800],
+    ['tracert.exe', 13312], ['tzutil.exe', 19456], ['eventcreate.exe', 43008], ['vssadmin.exe', 144896], ['w32tm.exe', 205312], ['wevtutil.exe', 156160], ['where.exe', 22016], ['whoami.exe', 71168],
     ['xcopy.exe', 51712],
   ]),
   ...programsIn('C:\\Windows\\System32', [['msdtc.exe', 171008], ['SensorDataService.exe', 1296384], ['snmptrap.exe', 16896], ['sppsvc.exe', 4628480]]),
@@ -49,7 +49,7 @@ const STEM_BY_PATH = new Map(WINDOWS_PROGRAMS.map(program => {
 }));
 
 const FULL_PATH_BY_FILE = new Map([
-  ...['svchost.exe', 'lsass.exe', 'services.exe', 'spoolsv.exe', 'winlogon.exe', 'csrss.exe', 'smss.exe', 'dwm.exe', 'wininit.exe']
+  ...['svchost.exe', 'lsass.exe', 'services.exe', 'spoolsv.exe', 'winlogon.exe', 'csrss.exe', 'smss.exe', 'dwm.exe', 'wininit.exe', 'wbadmin.exe']
     .map((file): [string, string] => [file, `C:\\Windows\\System32\\${file}`]),
   ['explorer.exe', 'C:\\Windows\\explorer.exe'] as [string, string],
   ...WINDOWS_PROGRAMS.map((program): [string, string] => [program.file.toLowerCase(), `${program.directory}\\${program.file}`]),
@@ -61,6 +61,17 @@ export function shippedImagePath(file: string): string | undefined {
 
 const PROGRAM_EXTENSION = /\.(exe|com)$/i;
 const IMPLICIT_EXTENSIONS = ['.exe', '.com'];
+
+const RELEASE_FILE_VERSIONS: Readonly<Record<string, string>> = { 'pwsh.exe': '7.6.0.500' };
+const OPERATING_SYSTEM_DIRECTORY = 'c:\\windows\\system32';
+
+export function programFileVersion(path: string, osVersion: string): string {
+  const cut = path.lastIndexOf('\\');
+  const known = RELEASE_FILE_VERSIONS[path.slice(cut + 1).toLowerCase()];
+  if (known !== undefined) return known;
+  if (path.slice(0, cut).toLowerCase() !== OPERATING_SYSTEM_DIRECTORY || !STEM_BY_PATH.has(path.toLowerCase())) return '0.0.0.0';
+  return `${osVersion.split('.').slice(0, 3).join('.')}.1`;
+}
 
 export interface ProgramLookup {
   exists(path: string): boolean;

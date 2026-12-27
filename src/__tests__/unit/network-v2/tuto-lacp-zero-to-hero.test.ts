@@ -233,13 +233,13 @@ describe('Partie 3 — LACP sur Cisco', () => {
     }
   });
 
-  it('§3.2 la configuration heritee est rejouee sur chaque membre', async () => {
+  it('§3.2 la configuration heritee est rejouee sur le Port-channel et sur chaque membre', async () => {
     const { a } = await laboCisco('active', 'active', 4);
     await taper(a, ['enable', 'configure terminal',
       'interface port-channel 1', 'switchport mode trunk', 'end']);
     const cfg = await a.executeCommand('show running-config');
     expect(cfg.split('\n').filter((l) => l.trim() === 'switchport mode trunk'))
-      .toHaveLength(CISCO_PORTS.length);
+      .toHaveLength(CISCO_PORTS.length + 1);
   });
 
   it('§3.2 etape 2 — `channel-group 1 mode active` est acceptee sans un mot', async () => {
@@ -618,7 +618,10 @@ describe('Partie 5 — LACP sur Linux : le bonding', () => {
       await joindreGroupe(sw, CISCO_PORTS.slice(0, 2), 'active');
       await taper(srv, ['sudo ip link add bond0 type bond',
         'sudo ip link set bond0 type bond mode 802.3ad miimon 100']);
-      for (const n of nics) await srv.executeCommand(`sudo ip link set ${n} master bond0`);
+      for (const n of nics) {
+    await srv.executeCommand(`sudo ip link set ${n} down`);
+    await srv.executeCommand(`sudo ip link set ${n} master bond0`);
+  }
       await vi.advanceTimersByTimeAsync(LACP_PERIODIC_MS);
       expect(await srv.executeCommand('cat /proc/net/bonding/bond0'))
         .toContain('Active Aggregator Info:');

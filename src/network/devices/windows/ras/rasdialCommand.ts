@@ -20,6 +20,8 @@ interface RasdialRequest {
 }
 
 const COMPLETED = 'Command completed successfully.';
+const NO_CONNECTIONS = 'No connections';
+const CONNECTED_TO = 'Connected to';
 const EAP_MSCHAPV2_TYPE = /<Type(?:\s[^>]*)?>26<\/Type>/;
 const UNIMPLEMENTED_SWITCHES = ['/callback:', '/phonebook:', '/prefixsuffix'];
 
@@ -28,7 +30,17 @@ function unimplemented(what: string): string {
 }
 
 function rasError(code: number): string {
-  return `Remote Access error ${code} - ${rasErrorText(code)}`;
+  return [
+    `Remote Access error ${code} - ${rasErrorText(code)}`,
+    '',
+    'For more help on this error:',
+    "        Type 'hh netcfg.chm'",
+    `        In help, click Troubleshooting, then Error Messages, then ${code}`,
+  ].join('\n');
+}
+
+function statusLines(connected: readonly string[]): string {
+  return [...(connected.length === 0 ? [NO_CONNECTIONS] : [CONNECTED_TO, ...connected]), COMPLETED].join('\n');
 }
 
 function parse(args: readonly string[]): RasdialRequest | string {
@@ -46,7 +58,6 @@ function parse(args: readonly string[]): RasdialRequest | string {
     if (arg.startsWith('/')) return unimplemented(arg);
     positional.push(arg);
   }
-  if (positional.length === 0 && !disconnect) return unimplemented('the status display of rasdial without parameters');
   if (positional[2] === '*') return unimplemented('the password prompt of *');
   return {
     entryName: positional[0] ?? null,
@@ -77,11 +88,9 @@ function dialableRefusal(entry: VpnPhonebookEntry): string | null {
 
 function hangUp(port: RasdialPort, entryName: string | null): string {
   const dialer = port.dialer();
-  const names = entryName === null
-    ? port.phonebookScopes().flatMap(scope => port.phonebook.entries(scope).map(entry => entry.name))
-    : [find(port, entryName)?.entry.name ?? entryName];
-  const connected = names.filter(name => dialer.isConnected(name));
-  if (connected.length === 0) return unimplemented('/disconnect of a connection that is not established');
+  const connected = dialer.connectedNames()
+    .filter(name => entryName === null || name.toLowerCase() === entryName.toLowerCase());
+  if (connected.length === 0) return statusLines(connected);
   for (const name of connected) dialer.hangUp(name);
   return COMPLETED;
 }
@@ -97,7 +106,8 @@ export async function runRasdial(port: RasdialPort, args: readonly string[]): Pr
   const request = parse(args);
   if (typeof request === 'string') return request;
   if (request.disconnect) return hangUp(port, request.entryName);
-  const found = find(port, request.entryName ?? '');
+  if (request.entryName === null) return statusLines(port.dialer().connectedNames());
+  const found = find(port, request.entryName);
   if (found === null) return rasError(ERROR_CANNOT_FIND_PHONEBOOK_ENTRY);
   const { scope, entry } = found;
   const refusal = dialableRefusal(entry);
