@@ -229,7 +229,7 @@ PS C:\Users\Administrator> Add-LocalGroupMember -Group "Remote Desktop Users" -M
 PS C:\Users\Administrator> Get-LocalGroupMember "Remote Desktop Users"
 ObjectClass Name             PrincipalSource SID
 ----------- ----             --------------- ---
-User        SRV-ARPEGE\marie Local           S-1-5-21-3623811015-3361044348-30300820-1006
+User        SRV-ARPEGE\marie Local           BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-1006
 ```
 
 Et Marie réessaie :

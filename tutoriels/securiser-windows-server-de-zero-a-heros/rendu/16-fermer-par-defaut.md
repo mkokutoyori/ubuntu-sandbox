@@ -122,7 +122,7 @@ Public  True    Block                Allow
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:11 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:09 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 999 filtered tcp ports (no-response)
@@ -167,7 +167,7 @@ Le pirate revient :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:11 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:09 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 1000 scanned ports on 192.168.20.10 are in ignored states.
@@ -226,7 +226,7 @@ Quatre lignes. Voilà, en entier, qui peut entrer sur `SRV-ARPEGE`. Vous pourrie
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 22,135,445,3389,5985,5986 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:11 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:09 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -305,7 +305,7 @@ Le pirate, qui s'obstine, frappe à quelques portes :
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 21,22,23,80,445,3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:11 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:10 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -330,9 +330,9 @@ PS C:\Users\Administrator> Get-Content C:\Windows\System32\LogFiles\Firewall\pfi
 #Time Format: Local
 #Fields: date time action protocol src-ip dst-ip src-port dst-port size tcpflags tcpsyn tcpack tcpwin icmptype icmpcode info path
 
-2026-12-21 10:11:36 DROP TCP 203.0.113.66 192.168.20.10 36392 21 60 S 1149813858 0 65535 - - - RECEIVE
-2026-12-21 10:11:36 DROP TCP 203.0.113.66 192.168.20.10 60514 22 60 S 1622893897 0 65535 - - - RECEIVE
-2026-12-21 10:11:36 DROP TCP 203.0.113.66 192.168.20.10 51818 23 60 S 1149997081 0 65535 - - - RECEIVE
+2026-12-21 10:10:09 DROP TCP 203.0.113.66 192.168.20.10 34718 21 60 S 1245778492 0 65535 - - - RECEIVE
+2026-12-21 10:10:09 DROP TCP 203.0.113.66 192.168.20.10 56372 22 60 S 3762218839 0 65535 - - - RECEIVE
+2026-12-21 10:10:09 DROP TCP 203.0.113.66 192.168.20.10 58552 23 60 S 2757913011 0 65535 - - - RECEIVE
 ```
 
 La ligne `#Fields` donne le sens des colonnes : la date, l'heure, l'action (`DROP`, « jeté »), le protocole, l'adresse source, l'adresse de destination, puis les ports source et destination. Tout à droite, `RECEIVE` dit que le paquet arrivait. Un fichier de plusieurs milliers de lignes ne se lit pas à l'œil : on le résume. On découpe chaque ligne en mots, on garde l'adresse source et le port visé, et on compte :

@@ -54,7 +54,7 @@ paul False   Collaborateur
 PS C:\Users\adm-tech> Get-LocalGroupMember Comptables
 ObjectClass Name             PrincipalSource SID
 ----------- ----             --------------- ---
-User        SRV-ARPEGE\marie Local           S-1-5-21-3623811015-3361044348-30300820-1006
+User        SRV-ARPEGE\marie Local           BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-1006
 ```
 
 `Enabled False` : le compte existe toujours, mais il ne peut plus ouvrir aucune session. Et `Comptables` ne contient plus que Marie.
@@ -102,8 +102,8 @@ PS C:\Users\adm-tech> Add-LocalGroupMember -Group Comptables -Member sophie
 PS C:\Users\adm-tech> Get-LocalUser -Name paul,sophie | Format-Table Name,Enabled,SID
 Name   Enabled SID
 ----   ------- ---
-paul     False S-1-5-21-3623811015-3361044348-30300820-1007
-sophie    True S-1-5-21-3623811015-3361044348-30300820-1012
+paul     False BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-1007
+sophie    True BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-1012
 PS C:\Users\adm-tech> net user sophie | Select-String "Local Group"
 Local Group Memberships      *Users                *Comptables
 ```
@@ -190,9 +190,9 @@ C:\Windows\Temp\avant.inf:9:LockoutBadCount = 0
 C'est une machine à remonter le temps. Un collègue pressé qui le passe à `secedit /configure`, et le serveur retrouve en une seconde ses mots de passe vides et son verrouillage absent. Quant à `refus-reseau.inf` et `droits.inf`, ils décrivent à qui veut les lire qui a le droit d'entrer et comment. Un modèle de sécurité se range avec la documentation de l'administrateur, pas dans un dossier temporaire du serveur :
 
 ```powershell
-PS C:\Users\adm-tech> Remove-Item C:\Windows\Temp\*.inf
+PS C:\Users\adm-tech> Remove-Item C:\Windows\Temp\*.inf,C:\Windows\Temp\*.sdb
 PS C:\Users\adm-tech> (Get-ChildItem C:\Windows\Temp | Measure-Object).Count
-2
+0
 ```
 
 #### 5. La contre-visite

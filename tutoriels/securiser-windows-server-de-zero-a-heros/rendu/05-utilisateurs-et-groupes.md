@@ -29,12 +29,12 @@ Commençons par lister les comptes, avec leur **SID** :
 PS C:\> Get-LocalUser | Format-Table Name,Enabled,SID
 Name           Enabled SID
 ----           ------- ---
-Administrator     True S-1-5-21-3623811015-3361044348-30300820-500
-Guest            False S-1-5-21-3623811015-3361044348-30300820-501
-DefaultAccount   False S-1-5-21-3623811015-3361044348-30300820-503
-marie             True S-1-5-21-3623811015-3361044348-30300820-1006
-paul              True S-1-5-21-3623811015-3361044348-30300820-1007
-stagiaire         True S-1-5-21-3623811015-3361044348-30300820-1008
+Administrator     True BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-500
+Guest            False BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-501
+DefaultAccount   False BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-503
+marie             True BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-1006
+paul              True BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-1007
+stagiaire         True BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-1008
 ```
 
 Un SID ressemble à `S-1-5-21-3623811015-3361044348-30300820-1006`. C'est long, mais ça se lit très bien :
@@ -101,14 +101,14 @@ Un **groupe** rassemble plusieurs comptes pour leur donner des droits en commun.
 PS C:\> Get-LocalGroup | Format-Table Name,SID
 Name                            SID
 ----                            ---
-Administrators                  S-1-5-32-544
-Users                           S-1-5-32-545
-Guests                          S-1-5-32-546
-Power Users                     S-1-5-32-547
-Remote Desktop Users            S-1-5-32-555
-Remote Management Users         S-1-5-32-580
-Network Configuration Operators S-1-5-32-556
-Event Log Readers               S-1-5-32-573
+Administrators                  BinaryLength=16; AccountDomainSid=; Value=S-1-5-32-544
+Users                           BinaryLength=16; AccountDomainSid=; Value=S-1-5-32-545
+Guests                          BinaryLength=16; AccountDomainSid=; Value=S-1-5-32-546
+Power Users                     BinaryLength=16; AccountDomainSid=; Value=S-1-5-32-547
+Remote Desktop Users            BinaryLength=16; AccountDomainSid=; Value=S-1-5-32-555
+Remote Management Users         BinaryLength=16; AccountDomainSid=; Value=S-1-5-32-580
+Network Configuration Operators BinaryLength=16; AccountDomainSid=; Value=S-1-5-32-556
+Event Log Readers               BinaryLength=16; AccountDomainSid=; Value=S-1-5-32-573
 ```
 
 Les groupes intégrés ont des SID **identiques sur toutes les machines Windows du monde** : `S-1-5-32-544`, c'est `Administrators` partout. Le `32` désigne le domaine fictif `BUILTIN`, « intégré ». Les plus importants :
@@ -127,9 +127,9 @@ Revoyons qui a les pleins pouvoirs sur notre serveur :
 PS C:\> Get-LocalGroupMember Administrators
 ObjectClass Name                     PrincipalSource SID
 ----------- ----                     --------------- ---
-User        SRV-ARPEGE\Administrator Local           S-1-5-21-3623811015-3361044348-30300820-500
-User        SRV-ARPEGE\marie         Local           S-1-5-21-3623811015-3361044348-30300820-1006
-User        SRV-ARPEGE\stagiaire     Local           S-1-5-21-3623811015-3361044348-30300820-1008
+User        SRV-ARPEGE\Administrator Local           BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-500
+User        SRV-ARPEGE\marie         Local           BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-1006
+User        SRV-ARPEGE\stagiaire     Local           BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-1008
 ```
 
 C'est le défaut n°2 de notre état des lieux. Corrigeons-le.
@@ -171,7 +171,7 @@ PS C:\> Remove-LocalGroupMember -Group Administrators -Member marie
 PS C:\> Get-LocalGroupMember Administrators
 ObjectClass Name                     PrincipalSource SID
 ----------- ----                     --------------- ---
-User        SRV-ARPEGE\Administrator Local           S-1-5-21-3623811015-3361044348-30300820-500
+User        SRV-ARPEGE\Administrator Local           BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-500
 ```
 
 Il ne reste plus que le compte `Administrator`. Mais Marie doit continuer à travailler sur les fichiers de la compta ! Créons pour cela un groupe dédié, et rangeons-y le personnel concerné :
@@ -185,8 +185,8 @@ PS C:\> Add-LocalGroupMember -Group Comptables -Member marie,paul
 PS C:\> Get-LocalGroupMember Comptables
 ObjectClass Name             PrincipalSource SID
 ----------- ----             --------------- ---
-User        SRV-ARPEGE\marie Local           S-1-5-21-3623811015-3361044348-30300820-1006
-User        SRV-ARPEGE\paul  Local           S-1-5-21-3623811015-3361044348-30300820-1007
+User        SRV-ARPEGE\marie Local           BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-1006
+User        SRV-ARPEGE\paul  Local           BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-1007
 ```
 
 Au chapitre 7, nous donnerons à ce groupe, et à lui seul, l'accès au dossier `C:\Compta`. C'est le principe du moindre privilège appliqué à la lettre : Marie et Paul auront accès aux fichiers de la compta, et à rien d'autre.
