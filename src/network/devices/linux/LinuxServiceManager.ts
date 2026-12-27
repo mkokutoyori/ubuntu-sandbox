@@ -809,8 +809,12 @@ export class LinuxServiceManager {
     return VENDOR_UNITS.has(name) || this.mirroredUnits.has(name);
   }
 
+  private isOwnProgram(u: LinuxService): boolean {
+    return unitSuffix(u.name) === 'service' && !this.isModelled(u.name) && this.listenerSpecFor(u.name) === undefined;
+  }
+
   runsForReal(u: LinuxService): boolean {
-    if (this.runs === null || unitSuffix(u.name) !== 'service' || this.isModelled(u.name) || this.listenerSpecFor(u.name) !== undefined) return false;
+    if (this.runs === null || !this.isOwnProgram(u)) return false;
     if (this.runs.has(u.name)) return true;
     const commands = Object.values(u.settings?.commands ?? {}).flat();
     return commands.length > 0 && u.settings?.refusal === null && commands.every(({ path }) => this.runsProgram(path));
@@ -2858,7 +2862,7 @@ export class LinuxServiceManager {
   private bootStamps: BootTimestamps | null = null;
 
   private startCostMs(u: LinuxService): number {
-    if (unitSuffix(u.name) !== 'service' || SERVICE_TYPES_ACTIVE_ONCE_FORKED.has(u.type) || (this.runs !== null && this.runsForReal(u))) return 0;
+    if (unitSuffix(u.name) !== 'service' || SERVICE_TYPES_ACTIVE_ONCE_FORKED.has(u.type) || this.isOwnProgram(u)) return 0;
     const { startPre = [], start = [] } = u.settings?.commands ?? {};
     const bytes = [...startPre, ...start].reduce((total, { path }) => total + (this.vfs.resolveInode(canonicalBinPath(path))?.size ?? 0), 0);
     return Math.max(1, Math.round(bufferedReadMs(bytes)));
