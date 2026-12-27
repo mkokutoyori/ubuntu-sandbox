@@ -574,22 +574,22 @@ describe('Huawei VRP — OSPF CLI', () => {
     expect(output).toContain('OSPF Process 1');
     expect(output).toContain('Router ID 1.1.1.1');
     expect(output).toContain('Area');
-    expect(output).toContain('Type');
-    expect(output).toContain('Intf');
+    expect(output).toContain('OSPF Protocol Information');
+    expect(output).toContain('Area Count: 1   Nssa Area Count: 0');
   });
 
   // ─── 43. display ospf peer ─────────────────────────────────────
 
-  it('43. "display ospf peer" should show neighbor table header', async () => {
+  it('43. "display ospf peer brief" should show neighbor table header', async () => {
     await huaweiOspfView(r1);
     await exec(r1, 'router-id 1.1.1.1');
     await exec(r1, 'return');
 
-    const output = await exec(r1, 'display ospf peer');
-    expect(output).toContain('Neighbor Brief Information');
-    expect(output).toContain('Area ID');
+    const output = await exec(r1, 'display ospf peer brief');
+    expect(output).toContain('Peer Statistic Information');
+    expect(output).toContain('Area Id');
     expect(output).toContain('Interface');
-    expect(output).toContain('Neighbor ID');
+    expect(output).toContain('Neighbor id');
   });
 
   // ─── 44. display ospf lsdb ─────────────────────────────────────
@@ -617,10 +617,10 @@ describe('Huawei VRP — OSPF CLI', () => {
     r1._getOSPFEngineInternal()!.activateInterface('GE0/0/0', '10.0.0.1', '255.255.255.0', '0');
     await exec(r1, 'return');
 
-    const output = await exec(r1, 'display ospf interface');
-    expect(output).toContain('GE0/0/0');
+    const output = await exec(r1, 'display ospf interface all');
+    expect(output).toContain('GigabitEthernet0/0/0');
     expect(output).toContain('10.0.0.1');
-    expect(output).toContain('Area: 0');
+    expect(output).toContain('Area: 0.0.0.0');
     expect(output).toContain('Cost');
     expect(output).toContain('Hello');
   });

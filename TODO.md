@@ -2801,8 +2801,17 @@ ici). Les ecrire avec des zeros annoncerait une mesure qui n'a pas lieu.
 - `% Route not found` de `show ipv6 route <prefixe>` et de `no ipv6 route` : texte non atteste par une capture (cisco.com refuse la lecture).
 - Une route `Null0` jette en silence en IPv4 comme en IPv6 ; un vrai IOS renvoie un ICMP « unreachable » (`ip unreachables` de `Null0`), que
   le simulateur ne modelise pas : il n'a pas d'interface `Null0` a configurer.
-- VRP : `display ospf interface`, `display ospf lsdb` gardent une mise en page propre au simulateur, et la vue annonce un cout 1 pour une
-  loopback que son LSA porte a 0 (pages Huawei illisibles d'ici, aucune capture libre trouvee).
+- VRP, vues restantes : `display ip routing-table` (et `protocol`) n'a pas la mise en page des captures (prefixe aligne a droite, ligne
+  vide apres les colonnes, drapeau `D` pour OSPF, routes /32 locales, `.255/32`, `127.0.0.0/8`, `InLoopBack0`) ; c'est un chantier a
+  part, 23 fichiers de test lisent cette vue. `display ospf statistics|cumulative|error|nexthop|sham-link` gardent un texte non atteste.
+- VRP, reglages d'OSPF encore acceptes puis ranges sans effet : `asbr-summary`, `stub-router`, `graceful-restart`, `lsa-originate-count`,
+  `lsa-arrival-interval`, `lsa-originate-interval`, `sham-link`, `opaque-capability`, `peer`, et la cle de `authentication-mode` d'une
+  zone (seul le mode est garde). Ils ne sont pas relus par `display current-configuration`. Cote IOS, `summary-address` et `max-metric`
+  sont dans le meme cas : stockes et affiches, jamais evalues par le moteur.
+- `redistribute ospf|isis` et `import-route ospf|isis|unr` sont ranges et relus mais n'importent rien : il n'y a qu'un processus OSPF
+  par routeur et pas d'IS-IS.
+- Un routeur VRP garde les distances de Cisco pour RIP (120 au lieu de 100) et eBGP (20 au lieu de 255) dans le choix de la route,
+  alors que sa table affiche 100 et 255 ; OSPF (10 et 150) et les statiques (60) sont justes.
 
 ### [ospfv3] ce qui reste a sourcer ou a construire
 L'echange OSPFv3 est reel (moteur commun `ospf/LinkStateEngine.ts`). Restent :

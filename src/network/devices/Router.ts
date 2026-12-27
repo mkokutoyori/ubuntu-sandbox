@@ -688,6 +688,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       getArpEntry: (ip) => this.arpTable.get(ip),
       checksOspfMtu: () => this.checksOspfMtu(),
       ospfLoopbacksAreFree: () => this.ospfLoopbacksAreFree(),
+      defaultOspfPreference: (external) => this.defaultPreference(external ? 'ospf-external' : 'ospf'),
+      evaluateRoutePolicy: (name, route) => this.routePolicyStore.get(name)?.evaluate(route, this.ipPrefixListStore) ?? null,
       tunnelEndpoints: () => this.tunnels.farEndpoints(),
       originateIpv4: (packet, destination) => this.sendSelfOriginatedIPv4(packet, destination),
       getACLEngine: () => this.aclEngine,
@@ -1988,6 +1990,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
 
   protected ospfLoopbacksAreFree(): boolean { return false; }
 
+  protected defaultPreference(source: 'static' | 'ospf' | 'ospf-external'): number { return source === 'static' ? 1 : 110; }
+
   /** Create the vendor-specific CLI shell */
   protected abstract createShell(): IRouterShell;
 
@@ -2245,7 +2249,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       network, mask, nextHop,
       iface: ifaceName,
       type: 'static',
-      ad: opts?.preference ?? 1,
+      ad: opts?.preference ?? this.defaultPreference('static'),
       metric,
       installedAt: this.getMonotonicClockMs(),
       preference: opts?.preference,
@@ -2347,7 +2351,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       nextHop,
       iface: ifaceName,
       type: 'default',
-      ad: opts?.preference ?? 1,
+      ad: opts?.preference ?? this.defaultPreference('static'),
       metric,
       installedAt: this.getMonotonicClockMs(),
       preference: opts?.preference,

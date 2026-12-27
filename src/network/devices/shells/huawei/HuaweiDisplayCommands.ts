@@ -7,7 +7,7 @@
  * Also provides registerDisplayCommands() to wire them onto a CommandTrie.
  */
 
-import { ospfv3InterfaceConfigLinesVrp, ospfv3ProcessConfigLinesVrp } from './HuaweiOspfCommands';
+import { ospfv3InterfaceConfigLinesVrp, VRP_NETWORK_TYPE_WORDS, ospfProcessConfigLinesVrp, ospfv3ProcessConfigLinesVrp } from './HuaweiOspfCommands';
 import { huaweiIpsecConfigLines } from './HuaweiIpsecConfigLines';
 import { huaweiHeaderHost, headerConfigLines } from './HuaweiHeaders';
 import type { Router } from '../../Router';
@@ -209,7 +209,7 @@ function renderHuaweiRouteRows(router: Router, table: any[]): string[] {
   for (const r of table) {
     const dest = padToWidth(`${r.network}/${r.mask.toCIDR()}`, 19);
     const proto = padToWidth(huaweiProtoName(r), 8);
-    const pref = r.preference ?? huaweiDefaultPreference(r.type);
+    const pref = r.type === 'ospf' ? r.ad : r.preference ?? huaweiDefaultPreference(r.type);
     const pre = padToWidth(String(pref), 5);
     const cost = padToWidth(String(r.metric ?? 0), 6);
     const flags = padToWidth(r.type === 'connected' ? 'D' : 'RD', 6);
@@ -668,30 +668,7 @@ export function displayCurrentConfig(
       lines.push(` network ${net.network}`);
     }
   }
-  // OSPF config
-  const ospf = router._getOSPFEngineInternal();
-  if (ospf) {
-    const config = ospf.getConfig();
-    lines.push('#');
-    lines.push(`ospf ${config.processId}`);
-    if (config.routerId && config.routerId !== '0.0.0.0') {
-      lines.push(` router-id ${config.routerId}`);
-    }
-    const ospfMax = (router._getOSPFExtraConfig() as { maximumPaths?: number }).maximumPaths;
-    if (ospfMax !== undefined) lines.push(` maximum load-balancing ${ospfMax}`);
-    // Group network statements by area
-    const areaNetworks = new Map<string, Array<{ network: string; wildcard: string }>>();
-    for (const net of config.networks) {
-      if (!areaNetworks.has(net.areaId)) areaNetworks.set(net.areaId, []);
-      areaNetworks.get(net.areaId)!.push({ network: net.network, wildcard: net.wildcard });
-    }
-    for (const [areaId, nets] of areaNetworks) {
-      lines.push(` area ${areaId}`);
-      for (const net of nets) {
-        lines.push(`  network ${net.network} ${net.wildcard}`);
-      }
-    }
-  }
+  lines.push(...ospfProcessConfigLinesVrp(router));
 
   lines.push(...ospfv3ProcessConfigLinesVrp(router));
 
@@ -1246,7 +1223,7 @@ export function vrpOspfInterfaceLines(pending: Record<string, unknown> | undefin
   if (ecart('priority')) lines.push(` ospf dr-priority ${pending.priority}`);
   if (ecart('helloInterval')) lines.push(` ospf timer hello ${pending.helloInterval}`);
   if (ecart('deadInterval')) lines.push(` ospf timer dead ${pending.deadInterval}`);
-  if (ecart('networkType')) lines.push(` ospf network-type ${pending.networkType}`);
+  if (ecart('networkType')) lines.push(` ospf network-type ${VRP_NETWORK_TYPE_WORDS[String(pending.networkType)]}`);
   if (pending.authType === 1) {
     lines.push(` ospf authentication-mode simple${pending.authKey ? ` cipher ${pending.authKey}` : ''}`);
   }

@@ -1,3 +1,4 @@
+import type { Ospfv3Redistribution } from '../../router/RouterOSPFIntegration';
 import type { Router } from '../../Router';
 import type { OSPFv3Engine } from '@/network/ospf/OSPFv3Engine';
 import type {
@@ -329,9 +330,10 @@ export function ospfv3ProcessConfigLines(router: Router): string[] {
   const { v3 } = router._getOSPFExtraConfig();
   const configured = router._getOSPFIntegration().configuredV3RouterId();
   const config = engine.getConfig();
-  const source = (protocol: string, settings: { metric?: number; metricType?: number } | undefined) => (settings
+  const source = (protocol: string, settings: Ospfv3Redistribution | undefined) => (settings
     ? [[` redistribute ${protocol}`, ...(settings.metric !== undefined ? [`metric ${settings.metric}`] : []),
-      ...(settings.metricType === 1 ? ['metric-type 1'] : [])].join(' ')]
+      ...(settings.metricType === 1 ? ['metric-type 1'] : []),
+      ...(settings.tag !== undefined ? [`tag ${settings.tag}`] : [])].join(' ')]
     : []);
   const passive = config.passiveInterfaceDefault
     ? [' passive-interface default', ...engine.activeDespiteDefault().map((name) => ` no passive-interface ${name}`)]

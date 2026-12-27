@@ -11,6 +11,7 @@
  */
 
 import { isTunnelInterface } from './tunnel/TunnelInterfaces';
+import type { RoutePolicyResult, RoutePolicyRouteInput } from './policy/RoutePolicy';
 import type { Port } from '../../hardware/Port';
 import {
   EthernetFrame, IPv4Packet, MACAddress, IPAddress, SubnetMask,
@@ -82,6 +83,12 @@ export interface Ospfv3InterfaceSettings {
 export interface Ospfv3Redistribution {
   metric?: number;
   metricType?: number;
+  tag?: number;
+}
+
+export interface Ospfv2Redistribution extends Ospfv3Redistribution {
+  subnets: boolean;
+  routePolicy?: string;
 }
 
 export interface Ospfv3Settings {
@@ -102,13 +109,12 @@ export interface OSPFExtraConfig {
   maxLsa?: number;
   gracefulRestart?: { enabled: boolean; gracePeriod: number };
   bfdAllInterfaces?: boolean;
-  redistributeStatic?: { subnets: boolean; metricType: number; metric?: number };
-  redistributeConnected?: { subnets: boolean; metric?: number; metricType?: number };
-  redistributeRip?: { subnets: boolean; metric?: number; metricType: number };
+  redistributeStatic?: Ospfv2Redistribution;
+  redistributeConnected?: Ospfv2Redistribution;
+  redistributeRip?: Ospfv2Redistribution;
   redistributeOther?: Array<{
-    protocol: 'bgp' | 'eigrp' | 'ospf' | 'isis'; id?: string;
-    subnets: boolean; metric?: number; metricType?: number;
-  }>;
+    protocol: 'bgp' | 'eigrp' | 'ospf' | 'isis' | 'unr'; id?: string;
+  } & Ospfv2Redistribution>;
   virtualLinks: Map<string, string>;
   areaDefaultCost: Map<string, number>;
   areaAuthentication: Map<string, 'simple' | 'message-digest' | 'null'>;
@@ -151,6 +157,8 @@ export interface OSPFRouterContext {
   maximumPathsFor?(proto: string): number;
   checksOspfMtu?(): boolean;
   ospfLoopbacksAreFree?(): boolean;
+  defaultOspfPreference?(external: boolean): number;
+  evaluateRoutePolicy?(name: string, route: RoutePolicyRouteInput): RoutePolicyResult | null;
   tunnelEndpoints?(): readonly string[];
   originateIpv4?(packet: IPv4Packet, destination: IPAddress): boolean;
 }
@@ -933,7 +941,7 @@ export class RouterOSPFIntegration {
         if (this.isFilteredV3(network, route.prefixLength, 'out')) continue;
         routes.push({
           network, mask: String(route.prefixLength),
-          metric: settings.metric ?? REDISTRIBUTED_METRIC, metricType: settings.metricType === 1 ? 1 : 2,
+          metric: settings.metric ?? REDISTRIBUTED_METRIC, metricType: settings.metricType === 1 ? 1 : 2, tag: settings.tag,
         });
       }
     };
@@ -986,29 +994,19 @@ export class RouterOSPFIntegration {
       return list.evaluate(network, new SubnetMask(mask).toCIDR()) !== 'permit';
     }
 
-    if (distList.aclId) {
-      const acl = this.ctx.getACLEngine().getAccessListsInternal().find(
-        (a: any) => a.id === parseInt(distList.aclId ?? '', 10) || a.name === distList.aclId
-      );
-      if (!acl) return false;
-      let matched = false;
-      let action: 'permit' | 'deny' = 'deny';
-      for (const entry of acl.entries) {
-        const srcIP = entry.srcIP?.toString() || '0.0.0.0';
-        const srcWild = entry.srcWildcard?.toString() || '255.255.255.255';
-        if (srcIP === 'any' || (srcIP === '0.0.0.0' && srcWild === '255.255.255.255')) {
-          action = entry.action; matched = true; break;
-        }
-        const netNum = this.ipToNum(network);
-        const aclNum = this.ipToNum(srcIP);
-        const wildNum = this.ipToNum(srcWild);
-        if ((netNum & ~wildNum) === (aclNum & ~wildNum)) {
-          action = entry.action; matched = true; break;
-        }
-      }
-      return !matched || action === 'deny';
-    }
+    if (distList.aclId) return this.aclPermitsNetwork(distList.aclId, network) === false;
+    return false;
+  }
 
+  private aclPermitsNetwork(reference: string, network: string): boolean | null {
+    const acl = this.ctx.getACLEngine().getAccessListsInternal()
+      .find((candidate) => candidate.id === Number(reference) || candidate.name === reference);
+    if (!acl) return null;
+    for (const entry of acl.entries) {
+      const wildcard = this.ipToNum(entry.srcWildcard?.toString() ?? '255.255.255.255');
+      const source = this.ipToNum(entry.srcIP?.toString() ?? '0.0.0.0');
+      if ((this.ipToNum(network) & ~wildcard) === (source & ~wildcard)) return entry.action === 'permit';
+    }
     return false;
   }
 
@@ -1042,49 +1040,47 @@ export class RouterOSPFIntegration {
       });
     }
 
-    if (extra.redistributeStatic) {
-      const metricType = (extra.redistributeStatic.metricType ?? 2) as 1 | 2;
-      for (const rt of this.ctx.getRoutingTable()) {
-        if (rt.type !== 'static') continue;
-        if (rt.network.toString() === '0.0.0.0') continue;
-        if (this.isFilteredByDistributeList(rt.network.toString(), rt.mask.toString(), 'out')) continue;
-        routes.push({
-          network: rt.network.toString(), mask: rt.mask.toString(),
-          metric: extra.redistributeStatic.metric ?? 20, metricType,
-        });
+    const redistribute = (settings: Ospfv2Redistribution | undefined, comesFrom: (route: RouteEntry) => boolean) => {
+      if (!settings) return;
+      for (const route of this.ctx.getRoutingTable()) {
+        if (!comesFrom(route)) continue;
+        const redistributed = this.redistributed(route, settings);
+        if (redistributed) routes.push(redistributed);
       }
-    }
-
-    if (extra.redistributeRip) {
-      const metricType = (extra.redistributeRip.metricType ?? 2) as 1 | 2;
-      const metric = extra.redistributeRip.metric ?? 20;
-      for (const rt of this.ctx.getRoutingTable()) {
-        if (rt.type !== 'rip') continue;
-        if (this.isFilteredByDistributeList(rt.network.toString(), rt.mask.toString(), 'out')) continue;
-        routes.push({ network: rt.network.toString(), mask: rt.mask.toString(), metric, metricType });
-      }
-    }
-
-    if (extra.redistributeConnected) {
-      for (const rt of this.ctx.getRoutingTable()) {
-        if (rt.type !== 'connected') continue;
-        if (this.ospfEngine.getInterface(rt.iface)) continue; // already an OSPF interface
-        if (this.isFilteredByDistributeList(rt.network.toString(), rt.mask.toString(), 'out')) continue;
-        routes.push({
-          network: rt.network.toString(), mask: rt.mask.toString(),
-          metric: extra.redistributeConnected.metric ?? 20,
-          metricType: (extra.redistributeConnected.metricType ?? 2) as 1 | 2,
-        });
-      }
+    };
+    const engine = this.ospfEngine;
+    redistribute(extra.redistributeStatic, (route) => route.type === 'static' && route.network.toString() !== '0.0.0.0');
+    redistribute(extra.redistributeRip, (route) => route.type === 'rip');
+    redistribute(extra.redistributeConnected, (route) => route.type === 'connected' && !engine.getInterface(route.iface));
+    for (const other of extra.redistributeOther ?? []) {
+      if (other.protocol === 'bgp' || other.protocol === 'eigrp') redistribute(other, (route) => route.type === other.protocol);
     }
 
     this.ospfEngine.replaceRedistributedRoutes(routes);
   }
 
+  private redistributed(route: RouteEntry, settings: Ospfv2Redistribution): RedistributedRoute | null {
+    const network = route.network.toString();
+    const mask = route.mask.toString();
+    if (this.isFilteredByDistributeList(network, mask, 'out')) return null;
+    const verdict = settings.routePolicy === undefined ? null : this.ctx.evaluateRoutePolicy?.(settings.routePolicy, {
+      network, prefixLength: route.mask.toCIDR(), tag: route.tag,
+      permittedByAcl: (acl) => this.aclPermitsNetwork(String(acl), network) === true,
+    }) ?? null;
+    if (verdict?.action === 'deny') return null;
+    const metricType = verdict?.apply?.metricType === undefined ? settings.metricType : verdict.apply.metricType === 'type-1' ? 1 : 2;
+    return {
+      network, mask,
+      metric: verdict?.apply?.cost ?? settings.metric ?? REDISTRIBUTED_METRIC,
+      metricType: metricType === 1 ? 1 : 2,
+      tag: verdict?.apply?.tag ?? settings.tag,
+    };
+  }
+
   private syncAutonomousSystemBoundaryFlags(engine: OSPFEngine): void {
     const extra = this.extraConfig;
     engine.setDefaultInformationOriginate(extra.defaultInformation !== undefined);
-    engine.setRedistributeStatic(extra.redistributeStatic !== undefined);
+    engine.setRedistributeStatic(extra.redistributeStatic !== undefined || (extra.redistributeOther ?? []).length > 0);
     engine.setRedistributeConnected(extra.redistributeConnected !== undefined);
     engine.setRedistributeRip(extra.redistributeRip !== undefined);
   }
@@ -1158,7 +1154,7 @@ export class RouterOSPFIntegration {
   private distanceFor(routeType: string | undefined): number {
     const distance = this.extraConfig.distance;
     const kind = routeType?.includes('external') ? 'external' : routeType === 'inter-area' ? 'interArea' : 'intraArea';
-    return distance?.[kind] ?? distance?.all ?? 110;
+    return distance?.[kind] ?? distance?.all ?? this.ctx.defaultOspfPreference?.(kind === 'external') ?? 110;
   }
 
   private holdProcessDown(): void {

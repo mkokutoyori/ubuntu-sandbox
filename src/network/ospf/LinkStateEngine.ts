@@ -82,6 +82,27 @@ export interface OspfPath {
   readonly cost: number;
 }
 
+export interface OspfNeighborLoss {
+  readonly routerId: string;
+  readonly address: string;
+  readonly areaId: string;
+  readonly iface: string;
+  readonly event: OSPFNeighborEvent;
+  readonly passive: boolean;
+  readonly at: number;
+}
+
+export interface OspfBorderRouter {
+  readonly routerId: string;
+  readonly areaId: string;
+  readonly cost: number;
+  readonly nextHop: string;
+  readonly iface: string;
+  readonly intraArea: boolean;
+  readonly abr: boolean;
+  readonly asbr: boolean;
+}
+
 export interface OspfVirtualLink {
   transitAreaId: string;
   peerRouterId: string;
@@ -1017,6 +1038,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
   setInterfaceNetworkType(name: string, type: OSPFNetworkType): void {
     const iface = this.interfaces.get(name);
     if (!iface || iface.networkType === type) return;
+    if (iface.state === 'DR') this.flushNetworkLSA(iface);
     this.timers.clear(iface.helloTimer);
     iface.helloTimer = null;
     this.timers.clear(iface.waitTimer);
@@ -1664,6 +1686,11 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     neighbor.state = next;
     neighbor.stateChanges = (neighbor.stateChanges ?? 0) + 1;
     neighbor.fullSince = next === 'Full' ? this.now() : undefined;
+    if (next === 'Down' || from === 'Full') {
+      this.lastLoss = {
+        routerId: neighbor.routerId, address: neighbor.ipAddress, areaId: iface.areaId, iface: iface.name, event, passive: iface.passive, at: this.now(),
+      };
+    }
 
     this.eventLog.push(`${this.protocolName}: Neighbor ${neighbor.routerId} (${iface.name}): ${from} -> ${next} (${event})`);
     this.neighborChangeCount++;
@@ -1687,6 +1714,10 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       },
     });
   }
+
+  private lastLoss: OspfNeighborLoss | null = null;
+
+  lastNeighborLoss(): OspfNeighborLoss | null { return this.lastLoss; }
 
   setAdjacencyLogging(enabled: boolean, detail: boolean): void {
     this.config.logAdjacencyChanges = enabled;
@@ -2680,7 +2711,6 @@ export abstract class LinkStateEngine implements IProtocolEngine {
   }
 
   replaceRedistributedRoutes(routes: readonly RedistributedRoute[]): void {
-    const wasAsbr = this.isASBR();
     const wanted = new Set<string>();
     for (const route of routes) {
       wanted.add(redistributedPrefixKey(route.network, route.mask));
@@ -2689,8 +2719,14 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     for (const [key, prefix] of [...this.redistributedPrefixes]) {
       if (!wanted.has(key)) this.withdrawExternalRoute(prefix.network, prefix.mask);
     }
-    if (this.isASBR() === wasAsbr) return;
-    for (const areaId of this.config.areas.keys()) if (this.hasInterfaceInArea(areaId)) this.originateRouterLSA(areaId);
+    for (const areaId of this.config.areas.keys()) {
+      if (this.hasInterfaceInArea(areaId) && this.advertisesAnotherRole(areaId)) this.originateRouterLSA(areaId);
+    }
+  }
+
+  protected advertisesAnotherRole(areaId: string): boolean {
+    const own = this.lookupLSA(areaId, this.lsaTypes.router, this.routerLsaId(), this.config.routerId) as RouterLSA | undefined;
+    return own !== undefined && (own.flags & ROUTER_LSA_ASBR_FLAG) !== (this.routerLsaFlags(areaId) & ROUTER_LSA_ASBR_FLAG);
   }
 
   withdrawExternalRoute(network: string, mask: string): void {
@@ -2994,6 +3030,14 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       }
     }
 
+    for (const asbr of this.borderRouters()) {
+      if (asbr.intraArea || !isBackboneAreaId(asbr.areaId)) continue;
+      for (const targetAreaId of myAreas) {
+        if (isBackboneAreaId(targetAreaId) || this.isStubbed(targetAreaId)) continue;
+        summarize(targetAreaId, this.originateASBRSummaryLSA(targetAreaId, asbr.routerId, asbr.cost));
+      }
+    }
+
     const { network, mask } = this.defaultDestination;
     for (const [areaId, area] of this.config.areas) {
       if (area.type === 'stub' || area.type === 'totally-stubby') {
@@ -3187,6 +3231,31 @@ export abstract class LinkStateEngine implements IProtocolEngine {
         iface: vertex.parent === null ? null : vertex.outInterface,
       };
     });
+  }
+
+  borderRouters(): readonly OspfBorderRouter[] {
+    const known: OspfBorderRouter[] = [];
+    for (const [areaId, tree] of this.spfTreeCache) {
+      for (const vertex of tree.values()) {
+        if (vertex.type !== 'router' || vertex.id === this.config.routerId) continue;
+        const { flags } = vertex.lsa as RouterLSA;
+        const path = this.pathToVertex(vertex);
+        if (path === null || (flags & (ROUTER_LSA_ABR_FLAG | ROUTER_LSA_ASBR_FLAG)) === 0) continue;
+        known.push({
+          routerId: vertex.id, areaId, cost: path.cost, nextHop: path.nextHop, iface: path.iface, intraArea: true,
+          abr: (flags & ROUTER_LSA_ABR_FLAG) !== 0, asbr: (flags & ROUTER_LSA_ASBR_FLAG) !== 0,
+        });
+      }
+    }
+    for (const [areaId, database] of this.lsdb.areas) {
+      for (const lsa of database.values()) {
+        if (lsa.lsType !== this.lsaTypes.interAreaRouter || lsa.advertisingRouter === this.config.routerId) continue;
+        const routerId = this.asbrDescribedBy(lsa);
+        const path = known.some((router) => router.routerId === routerId) ? null : this.pathToAsbr(routerId, this.spfTreeCache);
+        if (path) known.push({ routerId, areaId, cost: path.cost, nextHop: path.nextHop, iface: path.iface, intraArea: false, abr: false, asbr: true });
+      }
+    }
+    return known;
   }
 
   protected pathToAsbr(asbrId: string, trees: Map<string, Map<string, SPFVertex>>): OspfPath | null {

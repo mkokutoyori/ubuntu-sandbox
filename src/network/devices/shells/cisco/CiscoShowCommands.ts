@@ -1087,11 +1087,11 @@ function lignesDAire(
       spfThrottle?: { initial: number; hold: number; max: number };
       defaultInformation?: DefaultInformationOriginate;
       defaultMetric?: number;
-      redistributeStatic?: { subnets: boolean; metricType: number; metric?: number };
-      redistributeConnected?: { subnets: boolean; metric?: number; metricType?: number };
-      redistributeRip?: { subnets: boolean; metric?: number; metricType: number };
+      redistributeStatic?: { subnets: boolean; metricType: number; metric?: number; tag?: number };
+      redistributeConnected?: { subnets: boolean; metric?: number; metricType?: number; tag?: number };
+      redistributeRip?: { subnets: boolean; metric?: number; metricType: number; tag?: number };
       redistributeOther?: Array<{
-        protocol: string; id?: string; subnets: boolean; metric?: number; metricType?: number;
+        protocol: string; id?: string; subnets: boolean; metric?: number; metricType?: number; tag?: number;
       }>;
       distributeList?: { aclId?: string; prefixListName?: string; direction: 'in' | 'out' };
       maxLsa?: number;
@@ -1135,10 +1135,11 @@ function lignesDAire(
   }
   const redistribute = (
     source: string,
-    config: { subnets: boolean; metric?: number; metricType?: number },
+    config: { subnets: boolean; metric?: number; metricType?: number; tag?: number },
   ): string => ['redistribute', source,
     ...(config.metric !== undefined ? ['metric', String(config.metric)] : []),
     ...(config.metricType === 1 ? ['metric-type 1'] : []),
+    ...(config.tag !== undefined ? ['tag', String(config.tag)] : []),
     ...(config.subnets ? ['subnets'] : []),
   ].join(' ');
   if (extra?.redistributeStatic) lignes.push(redistribute('static', extra.redistributeStatic));
