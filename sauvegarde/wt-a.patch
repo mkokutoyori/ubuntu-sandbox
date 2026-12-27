@@ -8176,10 +8176,10 @@ index 000000000..d85e81a14
 +});
 diff --git a/src/__tests__/unit/network-v2/probe-rid-pool-comes-from-the-rid-master.test.ts b/src/__tests__/unit/network-v2/probe-rid-pool-comes-from-the-rid-master.test.ts
 new file mode 100644
-index 000000000..b3e4b0608
+index 000000000..73845b58a
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-rid-pool-comes-from-the-rid-master.test.ts
-@@ -0,0 +1,204 @@
+@@ -0,0 +1,206 @@
 +/**
 + * Measured: a domain controller computed its next block of relative identifiers alone, from the objects it knew. With the RID
 + * master cut off it went on creating accounts for ever, and no RID Manager$ or RID Set object existed in the directory.
@@ -8187,7 +8187,9 @@ index 000000000..b3e4b0608
 + * [MS-ADA3] rIDAllocationPool / rIDPreviousAllocationPool / rIDNextRID / rIDAvailablePool, Microsoft Learn "RID Pool Request"
 + * (events 16645, 16647, 16648) and "Account-identifier allocator fails to initialize" (dcdiag values, RID Set location).
 + *
-+ * Discrimination (production files of b075c2cad put back): @@
++ * Discrimination (production files of b075c2cad put back): 7 of the 10 cases fall. Three pass either way: "goes on with a pool
++ * requested in advance" and "leaves the numbering of a single controller unchanged" are non-regressions of the numbering, "gives a
++ * topology saved before the pools existed the block it was using" is a non-regression of older files.
 + */
 +import { describe, it, expect } from 'vitest';
 +import { IPAddress, SubnetMask } from '@/network/core/types';
