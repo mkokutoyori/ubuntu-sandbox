@@ -54,7 +54,7 @@ function requireAd(ctx: CmdletContext, cmdletName: string): IAdProvider {
 }
 
 function auditSinkFor(ctx: CmdletContext): DirectoryAuditPort | null {
-  return ctx.providers.directoryAudit ?? null;
+  return remoteTargetOf(ctx) !== undefined ? null : ctx.providers.directoryAudit ?? null;
 }
 
 function subjectUserOf(ctx: CmdletContext): string {
