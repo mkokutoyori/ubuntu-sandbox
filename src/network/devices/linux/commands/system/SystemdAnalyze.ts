@@ -1,6 +1,6 @@
 import { strerror } from '@/network/core/Errno';
 import { renderVerticalTable } from '../../systemd/SystemdTable';
-import { nextCalendarElapse, normalizeCalendar, parseCalendar } from '../../systemd/CalendarSpec';
+import { nextCalendarElapseUsec, normalizeCalendar, parseCalendar } from '../../systemd/CalendarSpec';
 import { safeAtoi } from '../../systemd/SafeNumbers';
 import { fullUnitName, unitSuffix } from '../../systemd/DependencyGraph';
 import { securityDetails, securityOverview } from '../../systemd/SecurityAnalysis';
@@ -20,7 +20,6 @@ import { unitNameMangle } from '../../systemd/UnitName';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import {
   formatTimespan, formatTimestamp, formatTimestampRelative, parseSec, parseTimestamp, systemdClock, USEC_PER_SEC, type SystemdClock,
-  USEC_PER_MSEC,
 } from '../../systemd/SystemdTime';
 import { systemdVersionText } from '../../systemd/SystemdVersion';
 import type { LinuxCommand } from '../LinuxCommand';
@@ -48,7 +47,7 @@ const USEC_INFINITY_TEXT = '18446744073709551615';
 const NOT_AVAILABLE = 'n/a';
 const INVALID = strerror('EINVAL');
 const EXPRESSION_KINDS: Readonly<Record<'calendar' | 'timestamp' | 'timespan', { label: string; valid: (text: string, options: AnalyzeOptions) => boolean }>> = {
-  calendar: { label: 'calendar specification', valid: (text) => parseCalendar(text) !== null },
+  calendar: { label: 'calendar specification', valid: (text, { clock }) => parseCalendar(text, clock) !== null },
   timestamp: { label: 'timestamp', valid: (text, { nowUsec, clock }) => parseTimestamp(text, nowUsec, clock) !== null },
   timespan: { label: 'timespan', valid: (text) => parseSec(text).ok },
 };
@@ -72,18 +71,18 @@ const fromNow = (usec: number, { nowUsec }: AnalyzeOptions): Field => ['From now
 
 const ANALYSES: Readonly<Record<ExpressionKind, (text: string, options: AnalyzeOptions) => Analysis>> = {
   calendar: (text, options) => {
-    const spec = parseCalendar(text);
-    const normalized = normalizeCalendar(text);
+    const spec = parseCalendar(text, options.clock);
+    const normalized = normalizeCalendar(text, options.clock);
     if (spec === null || normalized === null) return refused('calendar', `Failed to parse calendar specification '${text}': ${INVALID}`, text, options);
     const fields: Field[] = [...(normalized === text ? [] : [['Original form', text] as const]), ['Normalized form', normalized]];
     let from = options.baseUsec;
     for (let iteration = 1; iteration <= options.iterations; iteration++) {
-      const next = nextCalendarElapse(spec, new Date(from / USEC_PER_MSEC), options.clock.local.name);
+      const next = nextCalendarElapseUsec(spec, from, options.clock);
       if (next === null) {
         if (iteration === 1) fields.push(['Next elapse', 'never']);
         break;
       }
-      from = next.getTime() * USEC_PER_MSEC;
+      from = next;
       fields.push(...momentFields(iteration === 1 ? 'Next elapse' : `Iter. #${iteration}`, from, options), fromNow(from, options));
     }
     return { fields };

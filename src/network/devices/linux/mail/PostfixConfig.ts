@@ -28,6 +28,16 @@ export function debianMainCf(hostname: string, domain: string): string {
     '',
     '',
     '',
+    '# TLS parameters',
+    'smtpd_tls_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem',
+    'smtpd_tls_key_file=/etc/ssl/private/ssl-cert-snakeoil.key',
+    'smtpd_tls_security_level=may',
+    '',
+    'smtp_tls_CApath=/etc/ssl/certs',
+    'smtp_tls_security_level=may',
+    'smtp_tls_session_cache_database = btree:${data_directory}/smtp_scache',
+    '',
+    '',
     'smtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated defer_unauth_destination',
     `myhostname = ${hostname}`,
     'alias_maps = hash:/etc/aliases',
@@ -45,10 +55,13 @@ export function debianMainCf(hostname: string, domain: string): string {
 
 const BUILT_IN: Readonly<Record<string, string>> = Object.freeze({
   alias_maps: 'hash:/etc/aliases',
+  data_directory: '/var/lib/postfix',
+  disable_vrfy_command: 'no',
   inet_interfaces: 'all',
   inet_protocols: 'all',
   mail_name: 'Postfix',
   mail_version: POSTFIX_VERSION,
+  message_size_limit: '10240000',
   mydestination: '$myhostname, localhost.$mydomain, localhost',
   mydomain: 'localdomain',
   mynetworks: '127.0.0.0/8 [::1]/128',
@@ -56,7 +69,12 @@ const BUILT_IN: Readonly<Record<string, string>> = Object.freeze({
   recipient_delimiter: '',
   relayhost: '',
   smtpd_banner: '$myhostname ESMTP $mail_name',
+  smtpd_helo_required: 'no',
+  smtpd_sasl_auth_enable: 'no',
   smtpd_relay_restrictions: 'permit_mynetworks, permit_sasl_authenticated, defer_unauth_destination',
+  smtpd_tls_security_level: '',
+  smtpd_tls_wrappermode: 'no',
+  syslog_name: 'postfix',
 });
 
 const PARAMETER_LINE = /^([^\s=#][^\s=]*)\s*=\s*(.*)$/;
@@ -102,8 +120,8 @@ export function editMainCf(text: string, changes: ReadonlyMap<string, string>): 
 export class PostfixParameters {
   private readonly configured: ReadonlyMap<string, string>;
 
-  constructor(mainCf: string, private readonly kernelHostname: string) {
-    this.configured = parseMainCf(mainCf);
+  constructor(mainCf: string, private readonly kernelHostname: string, overrides: ReadonlyMap<string, string> = new Map()) {
+    this.configured = new Map([...parseMainCf(mainCf), ...overrides]);
   }
 
   names(): readonly string[] { return [...this.configured.keys()].sort(); }

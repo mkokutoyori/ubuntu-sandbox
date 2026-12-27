@@ -85,6 +85,7 @@ describe('space_left_action', () => {
 
   it('EMAIL mails action_mail_acct and logs the alert once', async () => {
     const pc = await rootHost();
+    await pc.executeCommand('apt install -y postfix');
     await install(pc, { space_left: '2', admin_space_left: '1', space_left_action: 'EMAIL' });
     await leaveFreeBytes(pc, Math.floor(1.5 * MEGABYTE));
     await pc.executeCommand('auditctl -m again');
@@ -96,6 +97,7 @@ describe('space_left_action', () => {
 
   it('admin_space_left_action = EMAIL sends the louder message', async () => {
     const pc = await rootHost();
+    await pc.executeCommand('apt install -y postfix');
     await install(pc, { space_left: '2', admin_space_left: '1', space_left_action: 'IGNORE', admin_space_left_action: 'EMAIL' });
     await leaveFreeBytes(pc, Math.floor(0.5 * MEGABYTE));
     expect(await pc.executeCommand('cat /var/mail/root')).toContain('Subject: Audit Admin Space Alert');

@@ -64,7 +64,8 @@ describe('ufw app profiles read from /etc/ufw/applications.d/', () => {
 
     await server.executeCommand('ufw enable');
     const status = await server.executeCommand('ufw status');
-    expect(status).toContain('9090/tcp');
+    expect(status).toMatch(/^MyApp +ALLOW +Anywhere *$/m);
+    expect(await server.executeCommand('ufw status verbose')).toContain('9090/tcp (MyApp)');
   });
 
   it('supports multiple profiles defined in a single applications.d file', async () => {

@@ -25,6 +25,7 @@ import { UninterruptibleSleepTable } from './process/UninterruptibleSleep';
 import { titledArguments } from './service/DaemonProcesses';
 import { footprintOf } from './process/ProcessFootprint';
 import { chooseAddressLayout, type AddressLayout } from './process/AddressSpace';
+import { NO_IMAGE, NO_IMAGES, type ImageLoader, type ProgramImage } from './process/ProgramImages';
 import { descriptorCount, type DescriptorSources } from './process/FileDescriptorTable';
 
 /** Linux process states as reported by ps. */
@@ -219,7 +220,7 @@ export class LinuxProcessManager {
 
   /** Reset to initial state (only PID 1 running). Used by tests / reboot. */
   reset(): void {
-    this.processes.clear();
+    for (const pid of [...this.processes.keys()]) this.forgetProcess(pid);
     this.nextPid = 2;
     this.bootstrapInit();
   }
@@ -228,6 +229,42 @@ export class LinuxProcessManager {
 
   setAddressLayoutChooser(chooser: () => AddressLayout): void {
     this.addressLayoutChooser = chooser;
+  }
+
+  private images: ImageLoader = NO_IMAGES;
+
+  setImageLoader(loader: ImageLoader): void {
+    this.images = loader;
+    this.mapMissingImages();
+  }
+
+  imageOf(pid: number): ProgramImage {
+    const process = this.processes.get(pid);
+    return process instanceof LinuxProcess ? process.image ?? NO_IMAGE : NO_IMAGE;
+  }
+
+  execute(process: LinuxProcess, program: string): void {
+    process.exe = program;
+    const replaced = process.image;
+    process.image = this.images.load(program);
+    if (replaced !== null) this.images.unload(replaced);
+  }
+
+  reexecuteInit(): void {
+    const init = this.processes.get(INIT_PID);
+    if (init instanceof LinuxProcess) this.execute(init, init.exe);
+  }
+
+  mapMissingImages(): void {
+    for (const process of this.processes.values()) {
+      if (process instanceof LinuxProcess && (process.image?.exe ?? null) === null) process.image = this.images.load(process.exe);
+    }
+  }
+
+  private forgetProcess(pid: number): void {
+    const process = this.processes.get(pid);
+    if (process instanceof LinuxProcess && process.image !== null) this.images.unload(process.image);
+    this.processes.delete(pid);
   }
 
   private labelAfterExec: (parent: string | null, program: string) => string | null = (parent) => parent;
@@ -282,6 +319,7 @@ export class LinuxProcessManager {
     else if (opts.serviceName !== undefined) proc.rlimits = serviceRlimits();
     proc.environ = { ...(opts.environ ?? parent?.environ ?? {}) };
     proc.addressLayout = this.addressLayoutChooser();
+    proc.image = this.images.load(exe);
     this.processes.set(pid, proc);
     this.tableVersion++;
     this.publish({
@@ -316,7 +354,7 @@ export class LinuxProcessManager {
     process.cwd = cwd;
     if (image === null || image.length === 0) return;
     process.comm = basename(image[0]);
-    process.exe = image[0];
+    this.execute(process, image[0]);
     process.command = image.join(' ');
     process.args = image.slice(1);
   }
@@ -334,7 +372,7 @@ export class LinuxProcessManager {
     process.args = args;
     if (comm === undefined) return;
     process.comm = comm;
-    process.exe = program;
+    this.execute(process, program);
   }
 
   setTitle(pid: number, title: string, original: readonly string[]): void {
@@ -742,7 +780,7 @@ export class LinuxProcessManager {
   reap(pid: number): boolean {
     const p = this.processes.get(pid);
     if (!p || p.state !== 'Z') return false;
-    this.processes.delete(pid);
+    this.forgetProcess(pid);
     this.tableVersion++;
     this.publish({
       topic: 'linux.process.reaped',
@@ -913,7 +951,7 @@ export class LinuxProcessManager {
         reparented++;
       }
     }
-    this.processes.delete(pid);
+    this.forgetProcess(pid);
     this.tableVersion++;
     return reparented;
   }

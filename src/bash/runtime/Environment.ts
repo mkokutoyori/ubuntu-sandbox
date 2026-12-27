@@ -208,7 +208,7 @@ export class Environment implements ArithmeticScope {
     if (options.variables) {
       const shellOnly = options.variables[SHELL_ONLY_VARIABLES];
       for (const [name, value] of Object.entries(options.variables)) {
-        this.store(name, value, !SHELL_LOCAL_VARIABLES.has(name) && shellOnly?.has(name) !== true);
+        this.store(name, value, !belongsToOneLine(name) && !(name in DEFAULT_SHELL_VARIABLES) && shellOnly?.has(name) !== true);
       }
       this.backgroundPid = options.variables['!'] ?? '';
     }

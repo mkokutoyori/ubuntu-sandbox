@@ -2,6 +2,7 @@ export const ORACLE_HOME_PROGRAMS: Readonly<Record<string, number>> = {
   sqlplus: 0o755,
   rman: 0o751,
   lsnrctl: 0o751,
+  tnslsnr: 0o751,
   tnsping: 0o751,
   expdp: 0o751,
   impdp: 0o751,

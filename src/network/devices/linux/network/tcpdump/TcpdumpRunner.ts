@@ -1,4 +1,3 @@
-import type { TimeZone } from '@/network/core/time/TimeZone';
 import type { CaptureFrame } from './CaptureFrame';
 import { compileFilter, type FilterLink } from './TcpdumpFilter';
 import { isBsdLink } from './TcpdumpBsdLink';
@@ -16,48 +15,11 @@ import {
   ASSIGNED_LINK_TYPES_FIRST, ASSIGNED_LINK_TYPES_LAST, deserializeCaptureFile, nestedLinkFrame, type CaptureFileHeader, type CapturedInterface,
 } from './CaptureFileFormat';
 import { CaptureFileWriter } from './CaptureFileWriter';
-import { CaptureNamer, filterNamesFor, type CaptureNames } from './TcpdumpNames';
-
-export interface TcpdumpDeps {
-  capturePermitted: boolean;
-  interfaceNames(): string[];
-  interfaceExists(name: string): boolean;
-  interfaceUp(name: string): boolean;
-  interfaceCarrier?(name: string): boolean;
-  interfaceMac?(name: string): string | null;
-  interfaceNetwork?(name: string): { address: string; mask: string } | null;
-  openCapture(iface: string, sink: (frame: CaptureFrame) => void): () => void;
-  now(): Date;
-  zone(): TimeZone;
-  delay(ms: number): Promise<void>;
-  onCancelRequested(cb: () => void): () => void;
-  runsSupervised?(): boolean;
-  interruptEchoed?(): boolean;
-  runsDetached?(): boolean;
-  onListening?(): void;
-  readFile(path: string): string | null;
-  writeFile(path: string, content: string, asUser?: string): boolean;
-  writeRefusal(path: string, asUser?: string): string | null;
-  userExists?(name: string): boolean;
-  names?: CaptureNames;
-  stream?: { line(text: string, fd: 1 | 2): void };
-}
+import { CaptureNamer, filterNamesFor } from './TcpdumpNames';
+import { withFinalTerminator, type TcpdumpDeps, type TcpdumpResult, type TranscriptEntry } from './TcpdumpProgram';
 
 const CAPTURE_WINDOW_MS = 200;
 const CAPTURE_DEADLINE_WITH_TARGET_MS = 3000;
-
-export interface TranscriptEntry {
-  fd: 1 | 2;
-  text: string;
-  blank?: true;
-}
-
-export interface TcpdumpResult {
-  stdout: string;
-  stderr: string;
-  exitCode: number;
-  transcript: TranscriptEntry[];
-}
 
 class Transcript {
   readonly entries: TranscriptEntry[] = [];
@@ -92,14 +54,6 @@ class Transcript {
     const joined = (fd: 1 | 2) => withFinalTerminator(this.entries.filter((e) => e.fd === fd).map((e) => e.text).join('\n'));
     return { stdout: joined(1), stderr: joined(2), exitCode, transcript: this.entries };
   }
-}
-
-function withFinalTerminator(text: string): string {
-  return text.endsWith('\n') ? `${text}\n` : text;
-}
-
-export function interleaveTcpdumpStreams(result: TcpdumpResult): string {
-  return withFinalTerminator(result.transcript.filter((e) => e.text.length > 0 || e.blank).map((e) => e.text).join('\n'));
 }
 
 export async function runTcpdump(tokens: string[], deps: TcpdumpDeps): Promise<TcpdumpResult> {

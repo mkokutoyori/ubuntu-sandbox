@@ -105,10 +105,12 @@ describe('the job file', () => {
 
 describe('atd', () => {
   it('runs the job with what the shell had, under its owner, and mails the output', async () => {
+    await run('systemctl start postfix');
     await run('cd /home/zed; umask 007; export FOO="a b"', zed);
     await run('echo \'pwd; umask; echo "$FOO"; id -un; echo err >&2; atq\' | at now', zed);
-    expect((await run('cat /var/mail/zed')).trimEnd().split('\n').slice(1).join('\n')).toBe(
-      'Return-Path: <zed@S>\nSubject: Output from your job        1\nTo: zed\n\n/home/zed\n0007\na b\nzed\nerr\n1\tTue Dec 22 12:34:00 2026 = zed');
+    const letter = (await run('cat /var/mail/zed')).trimEnd();
+    expect(letter).toMatch(/^Received: by S \(Postfix, from userid \d+\)\n\tid .*\nSubject: Output from your job {8}1\nTo: zed\n/m);
+    expect(letter.slice(letter.indexOf('\n\n') + 2)).toBe('/home/zed\n0007\na b\nzed\nerr\n1\tTue Dec 22 12:34:00 2026 = zed');
     expect(await run('atq')).toBe('');
   });
 
@@ -119,12 +121,12 @@ describe('atd', () => {
   });
 
   it('mails a silent job with -m, never with -M', async () => {
-    await run('echo true | at -m now; echo echo x | at -M now');
+    await run('systemctl start postfix; echo true | at -m now; echo echo x | at -M now');
     expect((await run('grep Subject /var/mail/root | cat'))).toBe('Subject: Output from your job        1');
   });
 
   it('lowers the priority with the letter of the queue', async () => {
-    await run('echo "ps -o ni= -p \\$\\$" | at -q c now');
+    await run('systemctl start postfix; echo "ps -o ni= -p \\$\\$" | at -q c now');
     expect((await run('tail -3 /var/mail/root')).trim()).toBe('4');
   });
 

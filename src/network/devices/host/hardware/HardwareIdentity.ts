@@ -9,6 +9,14 @@ export function randomUuidBits(hex: string): string {
   return `${hex.slice(0, 12)}4${hex.slice(13, 16)}${variant}${hex.slice(17, 32)}`;
 }
 
+const HUNDRED_NS_TO_UNIX_EPOCH = 0x01b21dd213814000n;
+
+export function timeUuidOf(ms: number, mac: string, clockSequence: number): string {
+  const ticks = (BigInt(Math.floor(ms * 1000)) * 10n + HUNDRED_NS_TO_UNIX_EPOCH).toString(16).padStart(15, '0');
+  const sequence = (0x8000 | (clockSequence & 0x3fff)).toString(16);
+  return [ticks.slice(7), ticks.slice(3, 7), `1${ticks.slice(0, 3)}`, sequence, mac.replace(/[^0-9a-f]/gi, '').toLowerCase()].join('-');
+}
+
 export function uuidFromSeed(seed: string): string {
   return dashedUuid(simulatedDigest(seed));
 }

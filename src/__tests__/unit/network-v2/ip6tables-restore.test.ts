@@ -52,8 +52,7 @@ describe('ip6tables-save / ip6tables-restore', () => {
     expect(out).toContain('-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT');
   });
 
-  it('ip6tables-restore without stdin fails with a real error, not "command not found"', async () => {
-    const out = await server.executeCommand('ip6tables-restore');
-    expect(out).toMatch(/unable to read from stdin/i);
+  it('ip6tables-restore with an empty input has nothing to do and succeeds, as fgets meets the end of file', async () => {
+    expect(await server.executeCommand('ip6tables-restore < /dev/null; echo $?')).toBe('0');
   });
 });

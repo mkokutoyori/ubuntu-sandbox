@@ -1,3 +1,5 @@
+import { runProcpsKill } from './ProcpsKill';
+import { runXtablesRestore, runXtablesSave, type XtablesFilePort } from './iptables/XtablesSaveRestore';
 import { endedLine } from '@/network/core/EndedLine';
 import { runPrintf } from './coreutils/PrintfCommand';
 import { grantedToAnyone, policyQuestion, retainedAuthorization } from './polkit/PolkitPolicies';
@@ -26,6 +28,7 @@ import { isShellBuiltinName } from '@/bash/runtime/Builtins';
 import { binariesAbsentFromImage } from './packages/PackageDatabase';
 import { SETUID_ROOT_PROGRAMS } from './packages/SetuidPrograms';
 import { captureShippedFiles } from './packages/ShippedFiles';
+import { dateImageFiles } from './packages/PackagedTimes';
 import type { ShippedFile } from './packages/PackageInfo';
 import type { PromptFacts } from '@/bash/runtime/PromptString';
 import { internalGetopt } from '@/bash/runtime/InternalGetopt';
@@ -40,6 +43,7 @@ import { userFileView, withOverrides } from './UserFileView';
 import { parseSuCommandLine, type SuProgram, type SuRequest } from './iam/SuCommandLine';
 import { SudoTickets } from './iam/SudoTickets';
 import { addressRegions, renderMaps, LIBC_PATH } from './process/AddressSpace';
+import { ProgramImages } from './process/ProgramImages';
 import type { Fail2banAgent } from '@/network/protocols/ssh/security/Fail2banAgent';
 import { RMAN_RELEASE_LINE } from '@/database/oracle/commands/OracleRelease';
 import { asksForVersion, SQLPLUS_VERSION_BANNER } from '@/database/oracle/commands/SqlPlusUsage';
@@ -53,10 +57,10 @@ import { simulationNowMs } from '../../core/SystemClock';
 import { superuserAdmittedAsOsdba } from './OracleOsAuthentication';
 import { lookupFailureFor, nssAddress, resolveHostnameFor } from '../NameResolution';
 import { mountUsageRefusal, umountBadUsage } from './commands/system/MountOptions';
+import { partitionTags } from './commands/hw/Blkid';
 import { runFindmnt, type FindmntHost, type MountRow } from './commands/system/Findmnt';
-import { runUfw } from './commands/system/Ufw';
 import { CONFSTR_CS_PATH } from './commands/system/Getconf';
-import { bootIdFor, dashedUuid, randomUuidBits } from '../host/hardware/HardwareIdentity';
+import { bootIdFor, dashedUuid, randomUuidBits, timeUuidOf } from '../host/hardware/HardwareIdentity';
 import { simulatedDigest } from '@/network/dns/dnssec/Digest';
 import { asStderrResult, gnuOptionSet, refuseUnknownGnuOption } from './GnuOptionGuard';
 import { TimeZone } from '@/network/core/time/TimeZone';
@@ -115,12 +119,10 @@ import { CronEngine, type CronRunContext, type CronSession } from './cron/CronEn
 import { environmentEntries } from './pam/PamEnvironmentList';
 import { createTemporaryFile, fillTemplate } from './TemporaryFile';
 import { SystemCron } from './cron/SystemCron';
-import { deliverLocalMessage } from '@/network/smtp/localDelivery';
-import { runSendmail, type MailSubmissionService } from './mail/Sendmail';
-import { parseMailArgs, sendMail, parseMailbox, formatMailboxSummary, type MailCommandDeps } from './commands/net/mail/MailCommand';
+import { runSendmail, type MailSubmissionService, type MailSubmitter } from './mail/Sendmail';
+import { SENDMAIL_PATH } from './mail/PostfixFiles';
 import { LinuxIptablesManager } from './LinuxIptablesManager';
 import { IpsetManager } from './ipset/IpsetManager';
-import { LinuxFirewallManager } from './LinuxFirewallManager';
 import { LinuxLogManager, fmtSyslogTimestamp } from './LinuxLogManager';
 import { LinuxPam } from './pam/LinuxPam';
 import { PamServiceSession } from './pam/PamServiceSession';
@@ -261,6 +263,7 @@ import { IamPolicyFilesProjection } from './iam/fs/IamPolicyFilesProjection';
 import { HardwareProfile } from '../host/hardware';
 import { HostLifecycle } from '../host/lifecycle';
 import { defaultHostClockPort, type HostClockPort } from '../../core/time/HostClockPort';
+import type { Port } from '../../hardware/Port';
 import { KernelModuleTable } from './kernel/KernelModuleTable';
 import { SystemIdentity } from '../host/identity';
 import { ForegroundInterrupt } from './ForegroundInterrupt';
@@ -283,7 +286,7 @@ import { closeUnitEdit, isFullScreenEditor, openUnitEdit, parseUnitEditArguments
 import { ExitSignal, InterruptSignal, DaemonParkSignal } from '@/bash/errors/BashError';
 import type { AliasTable } from '@/bash/runtime/AliasTable';
 import { type IpNetworkContext, netnsExecRequest } from './LinuxIpCommand';
-import { cmdDf, runDu, cmdFree, tmpfsCapacityKb } from './LinuxSystemCommands';
+import { cmdDf, runDu, cmdFree, spaceOfMount, tmpfsCapacityKb } from './LinuxSystemCommands';
 import { cmdVmstat } from './system/Vmstat';
 import { cmdMpstat } from './system/Mpstat';
 import { MACHINE_ID_PATH, parsePlainId128File } from './system/Id128';
@@ -312,7 +315,7 @@ import { systemdVersionText } from './systemd/SystemdVersion';
 import { planSystemdCat, streamPreamble, systemdCatHelp, SYSTEMD_CAT_VALUED_OPTIONS, type JournalStreamRequest, type SystemdCatPlan } from './commands/system/SystemdCat';
 import { ToolFailure } from './commands/system/SystemdTool';
 import { SysfsTree } from './Sysfs';
-import { renderNetstatInterfaces, renderNetstatRoutes } from './LinuxNetCommands';
+import { renderNetstatInterfaces } from './LinuxNetCommands';
 import { PacketCaptureLog } from './network/PacketCaptureLog';
 import type { SocketTable } from '../../core/SocketTable';
 import { LinuxAuditLog } from './audit/LinuxAuditLog';
@@ -334,7 +337,7 @@ import { runAutrace, type AutraceHost } from './audit/tools/AutraceTool';
 import { runAugenrules } from './audit/tools/AugenrulesTool';
 import { auditctlHost, augenrulesHost } from './audit/tools/LinuxAuditctlHost';
 import { LinuxAuditRules } from './audit/LinuxAuditRules';
-import { AUDITD_CONF_PATH, loadAuditdConfig, type AuditPriority } from './audit/daemon/AuditdConfig';
+import { AUDITD_CONF_PATH, EMAIL_COMMAND, loadAuditdConfig, type AuditPriority } from './audit/daemon/AuditdConfig';
 import { vfsAuditdConfigFs } from './audit/daemon/VfsAuditdConfigFs';
 import { Interpreter } from './audit/tools/AuditInterpret';
 import { hostClock } from './audit/tools/AuditHostClock';
@@ -371,15 +374,16 @@ import { renderManual } from './manual/ManualRenderer';
 import { findPackage } from './packages/PackageDatabase';
 import { manualBodyFromHelp } from './manual/HelpToManual';
 import { MANUAL_PATH, runManual, runManualSearch, runMandb, type ManualEnvironment } from './manual/ManualCommands';
-import { EXT_FILESYSTEMS, mountAtBoot } from './ext4/Ext4Volumes';
+import { createBlockDevices, nameDisksByContent, procPartitions } from './fs/BlockDeviceNodes';
+import { countMount, EXT_FILESYSTEMS, mountAtBoot } from './ext4/Ext4Volumes';
 import { inspectedProcess } from './service/InspectedProcesses';
-import { C_LIBRARY, ProgramConfinement, type ConfinementHost, type EnteredProgram } from './apparmor/ProgramConfinement';
+import { ProgramConfinement, type ConfinementHost, type EnteredProgram } from './apparmor/ProgramConfinement';
 import { runApparmorParser, type ApparmorParserHost } from './apparmor/ApparmorParserTool';
 import { POLICY_DIRECTORY, ignoredPolicyFile, type PolicyFilesystem } from './apparmor/PolicyStore';
 import type { AaStatusHost } from './apparmor/AaStatus';
 import { socketRefusal } from './apparmor/ProgramSockets';
 import { aaExecFailure, narrated, planAaExec } from './apparmor/AaExec';
-import { answeredFrom } from './apparmor/utils/PromptDialog';
+import { answeredFrom, type RunningDialog } from './apparmor/utils/PromptDialog';
 import { learningSession, type LearningTool, type LearningToolHost } from './apparmor/utils/LearningTools';
 import { runProfileModeTool, type ProfileModeHost, type ProfileModeVerb } from './apparmor/ProfileModeTool';
 import { serviceInvocation, serviceStatusAll, type ServiceWrapperHost } from './service/ServiceWrapper';
@@ -408,6 +412,7 @@ import {
 import { resolveSshTarget } from '@/terminal/ssh/wireSshLogin';
 import { OPENSSH_SSH } from '@/terminal/ssh/sshDialect';
 import { ORACLE_CONFIG, ORACLE_OS_GID, ORACLE_OS_UID, ORACLE_OS_USER } from '@/database/oracle/OracleConfig';
+import { tcpdumpWantedBy } from './network/tcpdump/TcpdumpProgram';
 import { loadedOraclePlatform, oraclePlatform, oracleWantedBy } from '@/adapters/oracle/OraclePlatform';
 import type { DbVerifyFiles } from '@/terminal/commands/dbVerify';
 import { isOracleHomeProgram, missingHomeReport, oracleProgramPath, ORACLE_HOME_BIN, ORACLE_PROFILE_SCRIPT } from '@/database/oracle/client/LocalInstance';
@@ -551,7 +556,7 @@ import { pemToCertChain } from '@/network/pki/pem';
 import { revocationHosts } from '@/network/crypto/openssl/OpenSslCrlDownload';
 import { IPAddress, IPv6Address } from '../../core/types';
 import { openDescriptors, descriptorLinkMode, descriptorCount, socketName, type DescriptorSources } from './process/FileDescriptorTable';
-import { cwdLinkOf, exeLinkOf, rootLinkOf, type ProcessLinkSources } from './process/ProcessLinks';
+import { cwdLinkOf, exeLinkOf, exeLinkTextOf, rootLinkOf, type ProcessLinkSources } from './process/ProcessLinks';
 import { parseNanoCommandLine } from './editors/nano/NanoCommandLine';
 import { applyRcfiles, type RcHost } from './editors/nano/NanoRc';
 import { invalidOperatingDirectoryMessage, operatingDirectoryRoot, type OperatingDirectoryHost } from './editors/nano/NanoOperatingDirectory';
@@ -641,7 +646,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   // Archives / packages
   'tar', 'gzip', 'gunzip', 'zcat', 'zgrep', 'zegrep', 'zfgrep', 'zip', 'unzip', 
   'apt', 'apt-get', 'apt-cache', 'dpkg', 
-  'mail', 'mailx', 'sendmail', 'mailq', 'newaliases',
+  'sendmail', 'mailq', 'newaliases',
   // Cryptographie
   'openssl',
 ];
@@ -762,7 +767,7 @@ function sudoNotInSudoers(user: string): string {
 const ALWAYS_READ_STDIN: ReadonlySet<string> = new Set([
   'passwd', 'chpasswd',
   'tee', 'rm', 'cp', 'mv', 'sh', 'bash', 'dash', 'xargs', 'sqlplus', 'dgmgrl', 'iptables-restore', 'ip6tables-restore',
-  'mail', 'mailx', 'sendmail', 'mailq', 'newaliases',
+  'sendmail', 'mailq', 'newaliases',
 ]);
 
 const READ_STDIN_WITHOUT_OPERAND: ReadonlySet<string> = new Set([
@@ -1361,7 +1366,6 @@ export class LinuxCommandExecutor {
   readonly iptables: LinuxIptablesManager;
   readonly ipset: IpsetManager;
   readonly ip6tables: LinuxIptablesManager;
-  readonly firewall: LinuxFirewallManager;
   readonly logMgr: LinuxLogManager;
   readonly pam: LinuxPam;
   private readonly sudoPam: SudoPamSessions;
@@ -1708,6 +1712,7 @@ export class LinuxCommandExecutor {
     identity?: SystemIdentity,
     hostname?: string,
   ) {
+    this.isServer = isServer;
     this.hardware = hardware ?? HardwareProfile.defaultFor(isServer ? 'server' : 'workstation');
     this.lifecycle = lifecycle ?? new HostLifecycle();
     this.lifecycle.startedEarlier(USERSPACE_READY_MS);
@@ -1727,6 +1732,7 @@ export class LinuxCommandExecutor {
     for (const partition of this.hardware.storage.flatMap((disk) => disk.partitions)) {
       if (partition.mountPoint?.startsWith('/') && partition.mountPoint !== '/') this.vfs.attachPartition(partition.mountPoint, partition.sizeBytes);
     }
+    createBlockDevices(this.vfs, this.hardware.storage);
     this.vfs.setReadOnlyResolver((p) => this.mountTable.isReadOnly(p), () => this.mountTable.hasReadOnly());
     this.seedSetuidBinaries();
     installImageAlternatives(this.vfs, (name) => findPackage(name)?.installed === true, (page) => this.manualFile(page));
@@ -1748,9 +1754,8 @@ export class LinuxCommandExecutor {
       servicePort: (name, proto) => this.resolveServicePort(name, proto),
       references: (name) => this.iptables.setReferences(name) + this.ip6tables.setReferences(name),
     });
-    this.firewall = new LinuxFirewallManager(this.vfs, this.iptables, this.ip6tables);
     if (hostname !== undefined) this.vfs.writeFile(STATIC_HOSTNAME_PATH, `${hostname}\n`, 0, 0, 0o022);
-    this.logMgr = new LinuxLogManager(this.vfs, () => this.lifecycle.bootedAt()?.getTime() ?? this.wallNow(), this.bootFacts(), () => this.identity.machineId, () => this.identity.bootId);
+    this.logMgr = new LinuxLogManager(this.vfs, () => this.lifecycle.bootedAt()?.getTime() ?? this.wallNow(), () => this.bootFacts(), () => this.identity.machineId, () => this.identity.bootId);
     this.logMgr.setClock(this.wallNow);
     this.logMgr.setPidSource(() => this.processMgr.reservePid());
     this.logMgr.setProcessProbe((pid) => {
@@ -1803,6 +1808,8 @@ export class LinuxCommandExecutor {
     this.auditRules.bindReadLog((type, name, message) => this.logMgr.journald.deliverAudit(type, name, message));
     this.auditRules.bindKernelLog((level, text) => this.logMgr.logKernel('kernel', text, level));
     this.processMgr = new LinuxProcessManager();
+    this.processMgr.setImageLoader(new ProgramImages(this.vfs, (program) => (
+      program.startsWith('/') ? program : this.resolveExecutablePath(program.replace(/^-/, '')))));
     this.appArmor = new ProgramConfinement(this.confinementHost());
     this.vfs.setMediator(() => this.appArmor.active());
     this.processMgr.setLabelTransition((parent, program) => this.appArmor.labelOfSpawned(parent, program));
@@ -1832,7 +1839,9 @@ export class LinuxCommandExecutor {
     });
     if (isServer) {
       this.vfs.mkdirp(ORACLE_HOME_BIN, 0o755, ORACLE_OS_UID, ORACLE_OS_GID);
-      this.vfs.createFileAt(`${ORACLE_HOME_BIN}/lsnrctl`, binaryStubContent('lsnrctl'), ORACLE_HOME_PROGRAMS.lsnrctl, ORACLE_OS_UID, ORACLE_OS_GID);
+      for (const program of ['lsnrctl', 'tnslsnr']) {
+        this.vfs.createFileAt(`${ORACLE_HOME_BIN}/${program}`, binaryStubContent(program), ORACLE_HOME_PROGRAMS[program], ORACLE_OS_UID, ORACLE_OS_GID);
+      }
     }
     this.serviceMgr = new LinuxServiceManager(this.vfs, this.processMgr, { isServer }, this.dynamicUsers);
     this.serviceMgr.setClock(this.wallNow, (byMs) => { this.bootReplayMs = byMs; });
@@ -1840,7 +1849,6 @@ export class LinuxCommandExecutor {
     this.serviceMgr.setZone(() => this.identity.timezone);
     this.auditRules.bindActorContextProvider(() => this.snapshotActor());
     this.vfs.onRead((path, granted) => this.auditOpenForReading(path, granted));
-    this.isServer = isServer;
     this.defaultTty = new TtyDevice(isServer ? CONSOLE_TERMINAL : FIRST_PSEUDO_TERMINAL);
     this.ttyDevice = this.defaultTty;
 
@@ -2177,7 +2185,10 @@ export class LinuxCommandExecutor {
     this._kernelModules = null;
   }
 
+  blockDeviceWritten(): void { nameDisksByContent(this.vfs, this.hardware.storage); }
+
   private checkFilesystemsAtBoot(): void {
+    this.blockDeviceWritten();
     const nowMs = this.wallNow();
     const createdMs = this.vfs.resolveInode('/usr')?.mtime ?? nowMs;
     for (const partition of this.hardware.storage.flatMap((disk) => disk.partitions)) {
@@ -2284,7 +2295,7 @@ export class LinuxCommandExecutor {
       configFs: vfsAuditdConfigFs(this.vfs, this.userMgr, (host) => this.resolveHostAddresses(host).length > 0),
       logEnv: {
         execute: (path) => { void this.runNonInteractive(() => this.executeAsync(path)); },
-        sendMail: (subject, body, account) => this.deliverLocalMail(account, subject, body),
+        sendMail: (subject, body, account) => this.mailAuditAlert(account, subject, body),
         changeRunlevel: (level) => {
           this.changeAuditRunlevel(level);
         },
@@ -2350,6 +2361,11 @@ export class LinuxCommandExecutor {
   randomUuid(): string {
     const entropy = `random-uuid:${this.identity.bootId}:${this.wallNow()}:${this.randomUuidCounter++}`;
     return dashedUuid(randomUuidBits(simulatedDigest(entropy)));
+  }
+
+  timeUuid(): string {
+    const [first] = (this.localDevice as { getPorts?: () => Port[] } | null)?.getPorts?.() ?? [];
+    return timeUuidOf(this.wallNow(), first?.getMAC().toString() ?? '00:00:00:00:00:00', this.randomUuidCounter++);
   }
 
 
@@ -2460,6 +2476,30 @@ export class LinuxCommandExecutor {
     this.vfs.mkdirp('/proc/net', 0o755, 0, 0);
     this.vfs.registerGeneratedFile('/proc/net/arp', () => this.renderProcNetArp());
     this.vfs.registerGeneratedFile('/proc/net/dev', () => this.renderProcNetDev());
+    this.vfs.registerGeneratedFile('/proc/net/if_inet6', () => this.renderProcNetIfInet6());
+  }
+
+  interfaceNames(): readonly string[] {
+    const names = this.ipNetworkCtx?.getInterfaceNames() ?? [];
+    return names.includes('lo') ? names : [...names, 'lo'];
+  }
+
+  interfaceAddresses(name: string, v6: boolean): readonly string[] {
+    const info = this.ipNetworkCtx?.getInterfaceInfo(name);
+    if (!v6) return info?.ip ? [info.ip] : [];
+    return (info?.ipv6 ?? []).map(({ address, prefixLength }) => (prefixLength === 128 ? address : `${address}/${prefixLength}`));
+  }
+
+  private renderProcNetIfInet6(): string {
+    const hex = (value: number, width = 2): string => value.toString(16).padStart(width, '0');
+    return this.interfaceNames().flatMap((name) => (this.ipNetworkCtx?.getInterfaceInfo(name)?.ipv6 ?? []).map((held) => {
+      const address = new IPv6Address(held.address).getHextets().map((group) => hex(group, 4)).join('');
+      const scope = { host: 0x10, link: 0x20, global: 0 }[held.scope];
+      const flags = [['temporary', 0x01], ['dadfailed', 0x08], ['deprecated', 0x20], ['tentative', 0x40]] as const;
+      const raised = flags.reduce((bits, [flag, bit]) => (held.flags?.includes(flag) ? bits | bit : bits), held.validLft == null ? 0x80 : 0);
+      const index = hex(this.ipNetworkCtx?.getIfIndex(name) ?? 0);
+      return `${address} ${index} ${hex(held.prefixLength)} ${hex(scope)} ${hex(raised)} ${name.padStart(8)}\n`;
+    })).join('');
   }
 
   private renderProcNetDev(): string {
@@ -2467,8 +2507,7 @@ export class LinuxCommandExecutor {
       'Inter-|   Receive                                                |  Transmit',
       ' face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed',
     ];
-    const noms = this.ipNetworkCtx?.getInterfaceNames() ?? [];
-    for (const nom of noms.includes('lo') ? noms : [...noms, 'lo']) {
+    for (const nom of this.interfaceNames()) {
       const info = this.ipNetworkCtx?.getInterfaceInfo(nom);
       if (!info) continue;
       const c = info.counters;
@@ -2487,14 +2526,14 @@ export class LinuxCommandExecutor {
   private renderProcNetArp(): string {
     const header = 'IP address       HW type     Flags       HW address            Mask     Device\n';
     if (!this.ipNetworkCtx) return header;
-    const entries = this.ipNetworkCtx.getNeighborTable().filter((n) => n.state !== 'FAILED');
-    const rows = entries.map((n) => {
-      const flag = n.state === 'PERMANENT' ? '0x6' : '0x2';
+    const rows = this.ipNetworkCtx.getNeighborTable().map((n) => {
+      const unresolved = n.state === 'FAILED' || n.state === 'INCOMPLETE';
+      const flag = unresolved ? '0x0' : n.state === 'PERMANENT' ? '0x6' : '0x2';
       return [
         padToWidth(n.ip, 16),
         padToWidth('0x1', 11),
         padToWidth(flag, 11),
-        padToWidth(n.mac, 21),
+        padToWidth(unresolved ? '00:00:00:00:00:00' : n.mac, 21),
         padToWidth('*', 8),
         n.iface,
       ].join(' ');
@@ -2685,28 +2724,25 @@ export class LinuxCommandExecutor {
   private procPidMaps(pid: number): string {
     const p = this.processMgr.get(pid);
     if (p === undefined || p.addressLayout === undefined) return '';
-    const exe = exeLinkOf(this.processLinkSources(), pid) ?? '';
+    const exe = this.procExeLinkText(pid) ?? '';
+    const image = this.processMgr.imageOf(pid);
     return renderMaps(addressRegions(p.vsize ?? 0, p.addressLayout), {
-      exe, exeInode: this.vfs.resolveInode(exe)?.id ?? 0,
-      lib: LIBC_PATH, libInode: this.vfs.resolveInode(LIBC_PATH)?.id ?? 0,
+      exe, exeInode: image.exe?.inode.id ?? this.vfs.resolveInode(exe)?.id ?? 0,
+      lib: image.lib?.currentName() ?? LIBC_PATH, libInode: image.lib?.inode.id ?? this.vfs.resolveInode(LIBC_PATH)?.id ?? 0,
     });
   }
 
   private materializeProcExe(pid: number): void {
     const p = this.processMgr.get(pid);
-    const sources = this.processLinkSources();
-    const initial = exeLinkOf(sources, pid);
+    const initial = this.procExeLinkText(pid);
     if (!p || initial === null) return;
-    this.vfs.registerGeneratedSymlink(`/proc/${pid}/exe`, () => this.exeLinkText(exeLinkOf(sources, pid) ?? initial), p.uid, p.gid);
+    this.vfs.registerGeneratedSymlink(
+      `/proc/${pid}/exe`, () => this.procExeLinkText(pid) ?? initial, p.uid, p.gid, () => this.processMgr.imageOf(pid).exe?.inode ?? null,
+    );
   }
 
   procExeLinkText(pid: number): string | null {
-    const exe = exeLinkOf(this.processLinkSources(), pid);
-    return exe === null ? null : this.exeLinkText(exe);
-  }
-
-  private exeLinkText(exe: string): string {
-    return this.vfs.exists(exe) ? exe : `${exe} (deleted)`;
+    return exeLinkTextOf(this.processLinkSources(), pid);
   }
 
   private materializeProcLinks(pid: number): void {
@@ -2810,6 +2846,8 @@ export class LinuxCommandExecutor {
         if (process === undefined) return undefined;
         return { pid, uid: process.uid, exe: process.exe, cwd: pid === this.currentBashPid() ? this.cwd : process.cwd };
       },
+      mappedExecutable: (pid) => this.processMgr.imageOf(pid).exe?.currentName() ?? null,
+      exists: (path) => this.vfs.exists(path),
       descriptorSources: (pid) => this.descriptorSourcesFor(pid),
       resolveExecutable: (name) => this.resolveExecutablePath(name),
       canonicalPath: (path) => this.vfs.realpath(path, '/', false) ?? path,
@@ -2932,6 +2970,7 @@ export class LinuxCommandExecutor {
   private registerHardwareProcFiles(): void {
     this.vfs.registerGeneratedFile('/proc/cpuinfo', () => this.hardware.cpu.toProcCpuinfo());
     this.vfs.registerGeneratedFile('/proc/meminfo', () => this.hardware.memory.toProcMeminfo());
+    this.vfs.registerGeneratedFile('/proc/partitions', () => procPartitions(this.hardware.storage));
     this.vfs.registerGeneratedFile('/proc/swaps', () => renderProcSwaps(this.hardware.memory));
     this.vfs.createSymlink('/proc/mounts', 'self/mounts', 0, 0);
     this.vfs.createSymlink('/etc/mtab', '../proc/self/mounts', 0, 0);
@@ -4710,6 +4749,7 @@ export class LinuxCommandExecutor {
   private bootFacts(): KernelBootFacts {
     const hw = this.hardware;
     const racine = hw.storage.flatMap((d) => d.partitions).find((p) => p.mountPoint === '/');
+    const ports = (this.localDevice as { getPorts?: () => Port[] } | null)?.getPorts?.() ?? [];
     return {
       procVersion: this.identity.kernel.toProcVersion().trim(),
       kernelRelease: this.identity.kernel.release,
@@ -4725,7 +4765,7 @@ export class LinuxCommandExecutor {
       biosDate: hw.firmware.releaseDate,
       rootPartition: racine?.name ?? 'sda1',
       rootFsType: racine?.fsType ?? 'ext4',
-      adapters: hw.adapters.map((a) => ({ name: a.name, driver: a.driver, busInfo: a.busInfo })),
+      adapters: hw.adapters.map((a) => ({ name: a.name, driver: a.driver, busInfo: a.busInfo, macAddress: (ports.find((port) => port.getName() === a.name)?.getMAC().toString() ?? a.macAddress).toLowerCase() })),
     };
   }
 
@@ -4781,8 +4821,8 @@ export class LinuxCommandExecutor {
     return destroyKernelSocket(row, this.tcpStackOfHost(), this.userMgr.currentUid === 0);
   }
 
-  netstatTable(kind: 'routes' | 'interfaces'): string {
-    return kind === 'routes' ? renderNetstatRoutes(this.ipNetworkCtx) : renderNetstatInterfaces(this.ipNetworkCtx);
+  netstatInterfaces(): string {
+    return renderNetstatInterfaces(this.ipNetworkCtx);
   }
 
   private ttyDevice: TtyDevice;
@@ -4825,6 +4865,7 @@ export class LinuxCommandExecutor {
     let result: ReturnType<LinuxCommandExecutor['dispatch']>;
     try {
       this.startedFrom = this.noteProgramTyped(program[0], argv[0]);
+      this.runsProgramFile = true;
       const ran = this.dispatch(program[0], program.slice(1), undefined, isSudo);
       result = program[0] === argv[0] ? ran : underTypedName(ran, program[0], argv[0]);
     } finally {
@@ -4960,7 +5001,8 @@ export class LinuxCommandExecutor {
   private runWrapped(
     command: readonly string[], env: Record<string, string> | undefined, stdin: string | undefined, outputPiped: boolean | undefined,
   ): { output: string; exitCode: number; stderr?: string } {
-    return this.dispatchFromInterpreter(stdin ? [...command, stdin] : [...command], env, undefined, outputPiped, stdin);
+    const program = command[0] === 'kill' ? this.resolveExecutablePath('kill') ?? 'kill' : command[0];
+    return this.dispatchFromInterpreter([program, ...command.slice(1), ...(stdin ? [stdin] : [])], env, undefined, outputPiped, stdin);
   }
 
   private journaling(streams: SystemdCatPlan, pid: number, name: string): (result: DispatchedCommand) => DispatchedCommand {
@@ -5031,7 +5073,7 @@ export class LinuxCommandExecutor {
     return {
       files, mayWritePolicy, workingDirectory, which, realPath, exists, write, unlink, parser,
       isExecutable: (path) => ((vfs.resolveInode(path)?.permissions ?? 0) & 0o111) !== 0,
-      librariesOf: (program) => (shippedCommandAt(program, vfs.readFile(program, false)) === null ? [] : [C_LIBRARY]),
+      librariesOf: (program) => (shippedCommandAt(program, vfs.readFile(program, false)) === null ? [] : [LIBC_PATH]),
       diff: (from, to) => cmdDiff({
         readFile: (path) => [from, to].find(({ name }) => name === path)?.text ?? null, normalizePath: (path) => path, linkTarget: () => null, list: () => null,
         stat: () => ({ type: 'file', mtimeMs: this.wallNow() }), lstat: () => ({ type: 'file', mtimeMs: this.wallNow() }), now: () => this.wallNow(),
@@ -5055,8 +5097,11 @@ export class LinuxCommandExecutor {
   }
 
   runLearningTool(tool: LearningTool, args: readonly string[], stdin: string | undefined): ToolOutput {
-    const session = learningSession(this.learningToolHost(), tool, args);
-    if (stdin !== undefined || !this.interactiveTerminal || this.childShellRunning) {
+    return this.converse(learningSession(this.learningToolHost(), tool, args), this.childShellRunning ? stdin ?? '' : stdin);
+  }
+
+  converse(session: RunningDialog, stdin: string | undefined): ToolOutput {
+    if (stdin !== undefined || !this.interactiveTerminal) {
       return answeredFrom(session, stdin ?? '', (text) => {
         const path = `/tmp/apparmor-bugreport-${md5Hex(`${this.wallNow()}`).slice(0, 8)}.txt`;
         this.vfs.writeFile(path, text, this.userMgr.currentUid, this.userMgr.currentGid, 0o077);
@@ -5189,7 +5234,7 @@ export class LinuxCommandExecutor {
     process.command = command.join(' ');
     process.comm = basenameOf(command[0]);
     process.args = command.slice(1);
-    process.exe = this.resolveExecutablePath(command[0]) ?? command[0];
+    this.processMgr.execute(process, this.resolveExecutablePath(command[0]) ?? command[0]);
   }
 
   private runSetsid(args: string[], stdin: string | undefined, outputPiped: boolean | undefined): DispatchedCommand {
@@ -6043,7 +6088,7 @@ export class LinuxCommandExecutor {
   private systemctl(args: string[], onTerminal: boolean, palette: SystemdPalette): SysCtlResult {
     const restartsAuditd = args[0] === 'restart' && (args[1] ?? '').replace(/\.service$/, '') === 'auditd';
     if (restartsAuditd) this.auditRules.deleteAll();
-    const out = this.runSystemctl(args, () => cmdSystemctl(args, this.serviceMgr, palette.normal !== '', (unitId, notBefore) => this.unitJournal(unitId, notBefore, 10, 'short', onTerminal, palette)));
+    const out = this.runSystemctl(args, () => cmdSystemctl(args, this.serviceMgr, palette.normal !== '', (unitId, notBefore, lines) => this.unitJournal(unitId, notBefore, lines, 'short', onTerminal, palette)));
     const warning = restartsAuditd && out.exitCode === 0 ? this.auditdRulesetWarning() : '';
     return warning ? { output: warning, exitCode: 0 } : out;
   }
@@ -6345,7 +6390,7 @@ export class LinuxCommandExecutor {
       runner: (command, ctx) => this.runCronJob(command, ctx),
       openSession: (user) => this.openDaemonSession({ service: 'cron', tag: 'CRON', user, tty: 'cron' }),
       syslog: (tag, message) => this.logMgr.logDaemon(tag, message, undefined, undefined, 'info', 'cron'),
-      deliverMail: (recipient, body) => this.mailFromDaemon(recipient, body, 'cron'),
+      sendmail: (user, args, message) => this.sendThroughMta(user, args, message),
       homeFor: (user) => this.userMgr.getUser(user)?.home ?? `/home/${user}`,
       hostname: () => kernelHostname(this.vfs),
       now: () => this.simulatedDate(),
@@ -6388,17 +6433,14 @@ export class LinuxCommandExecutor {
     };
   }
 
-  private mailFromDaemon(recipient: string, message: string, sender: string): void {
-    if (this.mailSubmission?.isRunning() === true) {
-      this.mailSubmission.submit(0, { sender, fullName: '', recipients: [recipient], lines: message.replace(/\n$/, '').split('\n') });
-      return;
-    }
-    const entry = this.userMgr.getUser(recipient);
-    deliverLocalMessage(
-      this.vfs, recipient,
-      { envelopeFrom: `${sender}@${kernelHostname(this.vfs)}`, receivedAt: this.wallNow(), rawMessage: message, zone: this.identity.timezone },
-      { uid: entry?.uid ?? 0, gid: entry?.gid ?? 0 },
-    );
+  private sendThroughMta(user: string, args: readonly string[], message: string): number | null {
+    if (this.mailSubmission === null || !this.vfs.exists(SENDMAIL_PATH)) return null;
+    return runSendmail('sendmail', args, message, this.mailSubmitter(user), this.mailSubmission).exitCode;
+  }
+
+  mailSubmitter(user: string): MailSubmitter {
+    const entry = this.userMgr.getUser(user);
+    return { name: user, uid: entry?.uid ?? 0, fullName: (entry?.gecos ?? '').split(',')[0] };
   }
 
   private inProgramQueue: <T>(task: () => Promise<T>) => Promise<T> = (task) => task();
@@ -6622,7 +6664,7 @@ export class LinuxCommandExecutor {
     account: (uid) => this.accountOf(uid),
     openSession: (account) => this.openDaemonSession({ service: 'atd', tag: 'atd', user: account.name }),
     runScript: (script, account, gid, niceness, sessionPid) => this.runAtScript(script, account, gid, niceness, sessionPid),
-    mail: (recipient, message, sender) => this.mailFromDaemon(recipient, message, sender.name),
+    sendmail: (sender, args, message) => this.sendThroughMta(sender.name, args, message),
     log: (message) => this.logMgr.logDaemon('atd', message, this.serviceMgr.status('atd')?.mainPid, undefined, 'err', 'cron'),
   });
 
@@ -6925,6 +6967,7 @@ export class LinuxCommandExecutor {
   private shippedFiles: ReadonlyMap<string, ShippedFile> = new Map();
 
   recordShippedFiles(): void {
+    dateImageFiles(this.vfs);
     this.shippedFiles = captureShippedFiles(this.vfs);
   }
 
@@ -7653,11 +7696,13 @@ export class LinuxCommandExecutor {
     }
   }
 
-  oracleWantedByLine(line: string): Promise<unknown> | null {
-    return oracleWantedBy(line, (word) => {
+  programsWantedByLine(line: string): Promise<unknown> | null {
+    const oracle = oracleWantedBy(line, (word) => {
       const stored = this.vfs.storedText(this.vfs.normalizePath(word, this.cwd));
       return stored !== null || word.includes('/') ? stored : this.vfs.storedText(`${LOCAL_PROGRAMS}/${word}`);
     });
+    const tcpdump = tcpdumpWantedBy(line);
+    return oracle === null || tcpdump === null ? oracle ?? tcpdump : Promise.all([oracle, tcpdump]);
   }
 
   private environmentBehind(sudo: SudoInvocation | null, env: Record<string, string> | undefined): Record<string, string> | undefined {
@@ -8580,6 +8625,7 @@ export class LinuxCommandExecutor {
   }
 
   private startedFrom: string | null = null;
+  private runsProgramFile = false;
   private typedProgram: { readonly name: string; readonly word: string } | null = null;
 
   private noteProgramTyped(name: string, word: string): string | null {
@@ -8607,7 +8653,7 @@ export class LinuxCommandExecutor {
   private shippedBinaryInvocation(argv: string[]): string[] {
     if (!argv[0].includes('/')) return [...this.linkedProgram(argv[0]) ?? [argv[0]], ...argv.slice(1)];
     const path = this.vfs.normalizePath(argv[0], this.cwd);
-    const command = shippedCommandAt(path, this.vfs.readFile(path));
+    const command = shippedCommandAt(path, this.vfs.readFile(path, false));
     const interpreter = command === null ? this.programInterpreting(path) : null;
     if (interpreter !== null) return [...interpreter.words, argv[0], ...argv.slice(1)];
     return command === null ? [...this.linkedProgram(argv[0]) ?? [argv[0]], ...argv.slice(1)] : [command, ...optionsImpliedByName(command, basenameOf(path)), ...argv.slice(1)];
@@ -8615,11 +8661,11 @@ export class LinuxCommandExecutor {
 
   private programInterpreting(path: string): { readonly name: string; readonly words: readonly string[] } | null {
     if (this.vfs.getType(path) !== 'file' || !this.mayExecute(path)) return null;
-    const line = parseShebangLine(this.vfs.readFile(path) ?? '');
+    const line = parseShebangLine(this.vfs.readFile(path, false) ?? '');
     if (line === null || !line.interpreter.startsWith('/')) return null;
-    const program = shippedCommandAt(line.interpreter, this.vfs.readFile(line.interpreter));
+    const program = shippedCommandAt(line.interpreter, this.vfs.readFile(line.interpreter, false));
     if (program === null || SHELL_INTERPRETERS.has(program)) return null;
-    if (program === 'env' && (line.argument === null || SHELL_INTERPRETERS.has(line.argument) || shippedCommandAt(resolveExePath(line.argument), this.vfs.readFile(resolveExePath(line.argument))) === null)) return null;
+    if (program === 'env' && (line.argument === null || SHELL_INTERPRETERS.has(line.argument) || shippedCommandAt(resolveExePath(line.argument), this.vfs.readFile(resolveExePath(line.argument), false)) === null)) return null;
     return { name: line.interpreter, words: [program, ...(line.argument === null ? [] : [line.argument])] };
   }
 
@@ -8629,10 +8675,10 @@ export class LinuxCommandExecutor {
       : this.isKnownCommand(word) ? this.fileInPlaceOf(word) : this.resolveExecutablePath(word, this.commandEnvironment().PATH);
     const program = path === null ? null : this.vfs.realpath(path);
     if (path === null || program === null) return null;
-    const command = shippedCommandAt(basenameOf(program) === basenameOf(path) || nameOnNftBackend(basenameOf(path)) !== null ? path : program, this.vfs.readFile(program));
+    const command = shippedCommandAt(basenameOf(program) === basenameOf(path) || nameOnNftBackend(basenameOf(path)) !== null ? path : program, this.vfs.readFile(program, false));
     const interpreter = command === null && !word.includes('/') ? this.programInterpreting(program) : null;
     if (interpreter !== null) return [...interpreter.words, path];
-    if (command === null && !word.includes('/') && this.isKnownCommand(word) && this.holdsScript(path, this.vfs.readFile(path) ?? '')) return [path];
+    if (command === null && !word.includes('/') && this.isKnownCommand(word) && this.holdsScript(path, this.vfs.readFile(path, false) ?? '')) return [path];
     return command === null ? null : [command, ...optionsImpliedByName(command, basenameOf(path))];
   }
 
@@ -8774,6 +8820,7 @@ export class LinuxCommandExecutor {
     this.shellTypedAs = this.nameOfNextImage() ?? (argv[0] === typed[0] ? undefined : typed[0]);
     if (argv[0] !== typed[0]) startedFrom = this.noteProgramTyped(argv[0], typed[0]);
     this.startedFrom = startedFrom;
+    this.runsProgramFile = startedFrom !== null;
     if (setuidOwner !== null && !background) {
       const shell = SETUID_DROPPING_SHELLS.has(argv[0]);
       const options = argv.slice(1).filter((word, index, words) => words.slice(0, index + 1).every((w) => /^-[A-Za-z]+$/.test(w)));
@@ -9194,6 +9241,8 @@ export class LinuxCommandExecutor {
       fstype: fstype ?? 'ext4',
       options: withKernelAtimeDefault(options),
     }));
+    const partition = this.hardware.storage.flatMap((disk) => disk.partitions).find(({ name }) => `/dev/${name}` === source);
+    if (partition !== undefined && EXT_FILESYSTEMS.has(partition.fsType)) countMount(partition, target, this.vfs.resolveInode('/usr')?.mtime ?? this.wallNow(), this.wallNow());
     if (entry.fstype === 'tmpfs') this.vfs.mountFilesystem(target, tmpfsRootOf(entry.options), tmpfsCapacityKb(entry, this.vfs) * 1024);
     this.publishMountEvent('linux.mount.mounted', entry);
     return { output: '', exitCode: 0 };
@@ -9389,7 +9438,16 @@ export class LinuxCommandExecutor {
   }
 
   private handleFindmnt(args: string[]): { output: string; exitCode: number } {
-    const toRow = (e: MountEntry): MountRow => ({ target: e.target, source: e.source, fstype: e.fstype, options: e.optionString() });
+    const partitions = this.hardware.storage.flatMap((disk) => disk.partitions);
+    const toRow = (e: MountEntry): MountRow => {
+      const partition = partitions.find(({ name }) => `/dev/${name}` === e.source);
+      const { sizeKb, usedKb, availKb } = spaceOfMount({ vfs: this.vfs, storage: this.hardware.storage, mounts: this.mountTable.list() }, e);
+      return {
+        target: e.target, source: e.source, fstype: e.fstype, options: e.optionString(), device: this.mountTable.deviceShownFor(e), id: this.mountTable.idOf(e), parentId: this.mountTable.parentIdOf(e),
+        space: { size: sizeKb * 1024, used: usedKb * 1024, available: availKb * 1024 },
+        ...(partition === undefined ? {} : { tags: new Map(partitionTags(partition).filter((tag): tag is ['LABEL' | 'UUID' | 'PARTUUID', string] => tag[0] !== 'TYPE')) }),
+      };
+    };
     const host: FindmntHost = {
       mounts: () => this.mountTable.list().map(toRow),
       fstab: () => (this.vfs.readFile('/etc/fstab') ?? '').split('\n')
@@ -9397,7 +9455,7 @@ export class LinuxCommandExecutor {
         .filter((line) => line !== '' && !line.startsWith('#'))
         .map((line) => line.split(/\s+/))
         .filter((parts) => parts.length >= 3)
-        .map(([source, target, fstype, options]) => ({ source, target, fstype, options: options ?? 'defaults' })),
+        .map(([source, target, fstype, options, frequency = '0', pass = '0']) => ({ source, target, fstype, options: options ?? 'defaults', frequency, pass })),
       normalize: (path) => this.vfs.normalizePath(path, this.cwd),
       resolve: (path) => {
         const target = this.vfs.normalizePath(path, this.cwd);
@@ -9869,7 +9927,7 @@ export class LinuxCommandExecutor {
     // can only mean the user deleted it — that is what makes `rm /bin/ls`
     // answerable at all (docs/PRD-Pannes.md §F7.7). Without this step a
     // presence check would fire for paths the image never provisioned.
-    const absent = new Set(binariesAbsentFromImage());
+    const absent = new Set(binariesAbsentFromImage(this.isServer));
     for (const [name, declared] of Object.entries(STANDARD_BIN_PATHS)) {
       if (absent.has(name)) continue;
       const path = canonicalBinPath(declared);
@@ -10241,9 +10299,12 @@ export class LinuxCommandExecutor {
     this.logMgr.logService('auditd.service', 'auditd', text, this.serviceMgr.status('auditd')?.mainPid ?? 0, AUDIT_SYSLOG_PRIORITY[priority]);
   }
 
-  private deliverLocalMail(account: string, subject: string, body: string): void {
-    const stamp = new Date(this.wallNow()).toUTCString();
-    this.vfs.writeFile(`/var/mail/${account}`, `From auditd ${stamp}\nSubject: ${subject}\n\n${body}\n\n`, 0, 0, 0o117, true);
+  private mailAuditAlert(account: string, subject: string, body: string): void {
+    if (!vfsAuditdConfigFs(this.vfs, this.userMgr, () => false).isExecutable(EMAIL_COMMAND)) {
+      this.auditdSyslog('ERR', `Error - ${EMAIL_COMMAND} isn't executable`);
+      return;
+    }
+    this.sendThroughMta('root', ['-t', `-f${account}`], `To: ${account}\nFrom: root\nSubject: ${subject}\n\n${body}\n.\n\n`);
   }
 
   private primaryIpv4Address(): string | null {
@@ -10920,8 +10981,6 @@ export class LinuxCommandExecutor {
 
       // Crontab
       case 'crontab': return this.handleCrontab(args, stdin);
-      case 'mail':
-      case 'mailx': return this.handleMail(args, stdin);
       case 'sendmail':
       case 'mailq':
       case 'newaliases': return this.handleSendmail(cmd, args, stdin);
@@ -10953,28 +11012,11 @@ export class LinuxCommandExecutor {
           )), launch.memory);
       }
 
-      case 'ufw': return runUfw(this, args, stdin);
 
-      case 'iptables-save': return this.runIptablesSave(this.iptables, args);
-
-      // iptables-restore — load rules from stdin
-      case 'iptables-restore': {
-        const input = stdin ?? '';
-        if (!input) return { output: 'iptables-restore: unable to read from stdin', exitCode: 1 };
-        const result = this.iptables.executeRestore(input, args.includes('-n') || args.includes('--noflush'));
-        return { output: result.output, exitCode: result.exitCode };
-      }
-
-      // ip6tables-save — dump all v6 rules in iptables-save format
-      case 'ip6tables-save': return this.runIptablesSave(this.ip6tables, args);
-
-      // ip6tables-restore — load v6 rules from stdin
-      case 'ip6tables-restore': {
-        const input = stdin ?? '';
-        if (!input) return { output: 'ip6tables-restore: unable to read from stdin', exitCode: 1 };
-        const result = this.ip6tables.executeRestore(input, args.includes('-n') || args.includes('--noflush'));
-        return { output: result.output, exitCode: result.exitCode };
-      }
+      case 'iptables-save': return runXtablesSave(this.iptables, args, this.xtablesFiles(stdin));
+      case 'iptables-restore': return runXtablesRestore(this.iptables, args, this.xtablesFiles(stdin));
+      case 'ip6tables-save': return runXtablesSave(this.ip6tables, args, this.xtablesFiles(stdin));
+      case 'ip6tables-restore': return runXtablesRestore(this.ip6tables, args, this.xtablesFiles(stdin));
 
       // Logging commands
       case 'logger': {
@@ -11032,8 +11074,8 @@ export class LinuxCommandExecutor {
       // kill — send signal via process manager
       case 'kill': {
         this.publishSyscall('kill');
-        const r = cmdKill(args, this.processCmdContext());
-        return r;
+        const run = isSudo || this.runsProgramFile ? runProcpsKill : cmdKill;
+        return run(args, this.processCmdContext());
       }
       case 'pkill': {
         const r = cmdPkill(args, this.processCmdContext());
@@ -11535,51 +11577,9 @@ export class LinuxCommandExecutor {
   }
 
   private handleSendmail(program: string, args: string[], stdin?: string): { output: string; stderr?: string; exitCode: number } {
-    if (this.mailSubmission === null) return this.handleMail(args, stdin);
-    const { currentUser: name, currentUid: uid } = this.userMgr;
-    return runSendmail(program, args, stdin ?? '', { name, uid, fullName: this.fullNameOf(uid) }, this.mailSubmission);
+    if (this.mailSubmission === null) return { output: '', stderr: `${program}: fatal: open /etc/postfix/main.cf: No such file or directory`, exitCode: 1 };
+    return runSendmail(program, args, stdin ?? '', this.mailSubmitter(this.userMgr.currentUser), this.mailSubmission);
   }
-
-  private fullNameOf(uid: number): string {
-    return (this.userMgr.getUserByUid(uid)?.gecos ?? '').split(',')[0];
-  }
-
-  handleMail(args: string[], stdin?: string): { output: string; exitCode: number } {
-    const parsed = parseMailArgs(args);
-    const hostname = kernelHostname(this.vfs);
-    if (parsed.readMode) {
-      const mailbox = this.vfs.readFile(`/var/mail/${this.userMgr.currentUser}`) ?? '';
-      return { output: formatMailboxSummary(parseMailbox(mailbox)), exitCode: 0 };
-    }
-    const deps: MailCommandDeps = {
-      vfs: this.vfs,
-      hostname,
-      senderUser: this.userMgr.currentUser,
-      senderUid: this.userMgr.currentUid,
-      senderGid: this.userMgr.currentGid,
-      isLocalRecipient: (address) => {
-        const at = address.indexOf('@');
-        if (at === -1) return true;
-        return address.slice(at + 1).toLowerCase() === hostname.toLowerCase();
-      },
-      resolveRecipientOwner: (localPart) => {
-        const entry = this.userMgr.getUser(localPart);
-        return entry ? { uid: entry.uid, gid: entry.gid } : undefined;
-      },
-    };
-    const body = stdin !== undefined ? stdin.replace(/\r?\n$/, '') : '';
-    if (this.mailSubmission?.isRunning() === true) {
-      const { currentUser: sender, currentUid: uid } = this.userMgr;
-      this.mailSubmission.submit(uid, {
-        sender, fullName: this.fullNameOf(uid), recipients: parsed.recipients,
-        lines: [`To: ${parsed.recipients.join(', ')}`, ...(parsed.subject === undefined ? [] : [`Subject: ${parsed.subject}`]), '', ...body.split('\n')],
-      });
-      return { output: '', exitCode: 0 };
-    }
-    sendMail(deps, parsed.recipients, parsed.subject, body);
-    return { output: '', exitCode: 0 };
-  }
-
 
   private static readonly RUN_PARTS_USAGE =
     "Usage: run-parts [OPTION...] DIRECTORY\n" +
@@ -11831,14 +11831,22 @@ export class LinuxCommandExecutor {
     return { output: stdout, exitCode, stderr } as { output: string; exitCode: number };
   }
 
-  private runIptablesSave(engine: LinuxIptablesManager, args: string[]): { output: string; exitCode: number } {
-    const saved = engine.executeSaveCommand(args, { nowMs: simulationNowMs(), zone: this.localZone() });
-    if (saved.file === undefined || saved.exitCode !== 0) return saved;
-    const path = this.vfs.normalizePath(saved.file, this.cwd);
-    if (!this.vfs.writeFile(path, `${saved.output}\n`, this.userMgr.currentUid, this.userMgr.currentGid, this.umask, false, undefined, false)) {
-      return { output: 'Failed to open file, error: No such file or directory', exitCode: 1 };
-    }
-    return { output: '', exitCode: 0 };
+  private xtablesFiles(stdin: string | undefined): XtablesFilePort {
+    return {
+      privileged: this.holdsCapability('CAP_NET_ADMIN'),
+      stamp: { nowMs: simulationNowMs(), zone: this.localZone() },
+      stdin: stdin ?? '',
+      readFile: (name) => {
+        const path = this.vfs.normalizePath(name, this.cwd);
+        const refusal = this.openForReadingRefusal(path);
+        return refusal === null ? { text: this.vfs.readFile(path) ?? '' } : { error: refusal };
+      },
+      writeFile: (name, text) => {
+        const path = this.vfs.normalizePath(name, this.cwd);
+        return this.vfs.writeFile(path, text, this.userMgr.currentUid, this.userMgr.currentGid, this.umask, false, undefined, false)
+          ? null : 'No such file or directory';
+      },
+    };
   }
 
   private handleRunParts(args: string[]): { output: string; exitCode: number } {

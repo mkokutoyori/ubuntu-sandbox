@@ -275,27 +275,6 @@ en-tete MAC, `LEN TOS PREC TTL ID`, `DF/MF/CE`, `FRAG`, champs TCP, UDP, ICMP
   attacher l'identite du processus emetteur au datagramme sortant.
 
 
-### [ufw] ce que ufw 0.36.1 fait encore et que le simulateur ne fait pas
-
-Mesure en portant ufw pour le chapitre 17 du livre de securite Linux. Les
-chaines de `ufw-init` (IPv4 `ufw-`, IPv6 `ufw6-`), `before.rules` et
-`before6.rules` verbatim, la journalisation de `_get_logging_rules` routee par
-`20-ufw.conf`, les questions de `delete`, `reset` et `enable` sous ssh et la
-remise en place de `reset` suivent l'amont. Restent :
-
-- `/etc/ufw/user.rules` et `user6.rules` sont ecrits dans un format propre au
-  simulateur, pas celui de `backend_iptables._write_rules` (lignes
-  `### tuple ###`, chaines `-logging-`, sections `### RULES ###`,
-  `### END RULES ###`, `### LOGGING ###`, `### END LOGGING ###`,
-  `### RATE LIMITING ###`) ; le simulateur relit son propre format.
-- les profils d'application de `/etc/ufw/applications.d` sont poses a
-  l'installation de ufw, alors que chaque paquet depose le sien (OpenSSH par
-  `openssh-server`, Nginx par `nginx-common`).
-- `ufw --dry-run` n'est pas reconnu.
-- `iptables-restore` applique le lot ligne par ligne : une ligne en echec
-  laisse en place celles qui la precedent, la ou `xtables-restore` (1.8.7)
-  n'engage rien avant `COMMIT`.
-
 ### [ios] le texte de `%SEC-6-IPACCESSLOG*` pour une entree `ip` n'est pas source
 
 Mesure en ecrivant le chapitre 18 du livre de securite Linux. Une entree
@@ -1008,10 +987,6 @@ ces comptes par les tests qui en ont besoin.
 ### [journal] ce qu'un vrai Ubuntu 22.04 ecrit encore et que le journal du simulateur n'ecrit pas, ou ecrit autrement
 Les lignes inventees de `PortActivityLogProjection` et de `LinuxNetworkConfigManager` sont retirees ; restent des ecarts mesures sur deux
 `linux-server` cables (sonde `probe-linux-journal-writes-ubuntu-lines.test.ts`) et non fermes :
-- **Amorcage du noyau** : `KernelBootLog` ecrit `e1000 0000:00:03.0 eth0: (PCI:33MHz:32-bit) link up`, ligne qu'aucun e1000 n'ecrit. Le pilote
-  de la v5.15 (`e1000_main.c`) ecrit `e1000: Intel(R) PRO/1000 Network Driver`, `e1000: Copyright (c) 1999-2006 Intel Corporation.`, puis
-  par carte `e1000 0000:00:03.0 eth0: (PCI:33MHz:32-bit) <MAC>` et `e1000 0000:00:03.0 eth0: Intel(R) PRO/1000 Network Connection`. La MAC
-  doit etre celle du port, et l'accord entre les adaptateurs de `hardware` et les ports n'est pas verifie.
 - **Amorcage d'une machine posee sur le canevas** : une machine importee demarre une fois depuis son disque restaure
   (`LinuxMachine.bootFromRestoredDisk`, sonde `probe-linux-import-boots-once-from-the-restored-disk.test.ts`) ; une machine construite dans
   le canevas, elle, ecrit encore ses lignes d'amorcage du noyau et de systemd sous `localhost` (le journal est seme dans le constructeur de
@@ -1024,8 +999,9 @@ Les lignes inventees de `PortActivityLogProjection` et de `LinuxNetworkConfigMan
 - **systemd-networkd 249** : `Gained IPv6LL` (networkd-link.c) n'est pas ecrit ; un redemarrage du service n'ecrit ni `Link UP` /
   `Gained carrier` des liens enumeres ni `Enumeration completed` ; `netplan apply` n'ecrit pas la sequence d'arret/demarrage de networkd ;
   les lignes de networkd portent `_TRANSPORT=syslog` la ou le vrai ecrit par le protocole natif (`journal`).
-- **ifup** (`ifupdown`) ecrit encore une ligne `... applied from configuration file` qu'aucun ifup n'ecrit ; il faut porter les messages
-  d'`ifupdown` 0.8 ou ne rien ecrire.
+- **ifup** (`ifupdown`) ecrit encore une ligne `... applied from configuration file` qu'aucun ifup n'ecrit, et ne fait rien d'une interface `inet dhcp`. La source d'ifupdown 0.8.36 se lit dans
+  `archive.ubuntu.com/ubuntu/pool/universe/i/ifupdown/` : il faut porter `config.c`, `execute.c`, `main.c` et les commandes d'`inet.defn`, ce qui demande d'abord que `ip addr add` accepte
+  `broadcast`, `peer`, `scope` et `label` (aujourd'hui `Error: garbage instead of arguments`, avec un code 0) et les mots de `ipaddr_modify()` (iproute2 `ip/ipaddress.c`).
 - **charon** (strongSwan 5.9.5) : ses lignes d'etat passent par les journaliseurs `sys_logger.c` par defaut (sonde
   `probe-charon-logs-through-sys-logger-like-strongswan-5-9-5.test.ts`). Restent non ecrits : les lignes de demarrage et d'arret du
   demon (`Starting IKE charon daemon`, `loaded plugins:`, `received stroke: add connection`, `added configuration`, la sequence de
@@ -1108,10 +1084,7 @@ utilise.
 **Pourquoi ce n'est pas ferme** : il faut que le chemin d'exec sache s'il a un terminal (celui de sshpass) et lise `StrictHostKeyChecking`
 de `ssh_config` avant de choisir `accept-new`.
 
-### [nginx] proprietaire des journaux et labs exportes avant le fichier netplan d'usine
-- **Proprietaire** : nginx ouvre `/var/log/nginx/access.log` et `error.log` a son demarrage (sonde
-  `probe-linux-boot-journals-units-like-systemd-249.test.ts`), crees `root:adm 0640`. Sur jammy ils sont `www-data:adm` (paquet
-  nginx-common et `create 0640 www-data adm` de `/etc/logrotate.d/nginx`) ; le postinst n'a pas pu etre lu (salsa.debian.org refuse).
+### [labs] labs exportes avant le fichier netplan d'usine
 - **Labs exportes avec `01-lab.yaml`** : `configureLinuxAddressing` (`src/labs/hostAddressing.ts`) ecrivait `/etc/netplan/01-lab.yaml` a
   cote du fichier d'usine `01-netcfg.yaml` (`dhcp4: true`) ; netplan fusionne les deux dans l'ordre lexical, si bien que l'interface etait
   en DHCP en plus de son adresse fixe (`networkctl status` : `Network File: /etc/netplan/01-netcfg.yaml`, `routable (configuring)`, et
@@ -1214,12 +1187,6 @@ enregistrees chez l'outil reel (`tcpreplay-oracle`), plus 3718 vecteurs de l'ari
 pair est enregistre le premier) ; le simulateur repond `veth0` (6) puis `veth1` (7), sans le suffixe `@pair`. Vu par `tcpreplay --listnics`
 (l'ordre de `pcap_findalldevs` suit l'indice) et par les alias `%N` ; `tcpreplay-oracle` ne compare donc que l'ensemble des noms `veth*`.
 **Pourquoi ce n'est pas ferme** : plusieurs suites epinglent les indices et les lignes de `ip link` d'une paire.
-
-### [xxd] les options autres que `-l`, `-s` et `-r` sont acceptees et ignorees
-**Mesure** : `xxd -p -l 2 /tmp/t.tgz` repond `00000000: 1f8b  ..`, la mise en page par defaut, au lieu de `1f8b` ; `-p`, `-c`, `-g`,
-`-u`, `-i`, `-b`, `-e` et `-o` passent de meme sans effet ni refus (`Xxd.ts` saute tout argument qui commence par `-`).
-**Pourquoi ce n'est pas ferme** : chaque option change la mise en page, et le source de reference (`src/xxd/xxd.c` de vim, a la version
-que le simulateur annonce) n'a pas ete lu ; la sonde `probe-vfs-files-hold-bytes-stat-wc-xxd-agree` lit donc la mise en page par defaut.
 
 ### [zip] `zip` ecrit une enveloppe maison que `file` presente comme une archive Zip
 **Mesure** : `zip /tmp/z.zip /tmp/a` ecrit `!<simzip>\n{"v":1,"members":[...]}` (129 octets, JSON en clair) et `file /tmp/z.zip` repond
@@ -1357,9 +1324,8 @@ paquet puis les demarre. Restent :
   wireguard-tools, macchanger, tftpd-hpa : `apt list --installed` les montre
   `[installed,local]`. Les aligner demande de reporter chaque outil sur sa
   version jammy ;
-- `/var/log/apt/history.log` n'a pas de ligne `Requested-By:` (apt l'ecrit
-  d'apres SUDO_UID, que le `sudo` simule ne pose pas), et
-  `/var/log/apt/term.log` et `/var/log/dpkg.log` ne sont pas ecrits ;
+- `/var/log/dpkg.log` ne porte ni les declencheurs (`trigproc man-db`,
+  `triggers-pending`) ni les lignes `conffile` : apt ne les simule pas ;
 - une mise a jour ne change que la version : le comportement de l'outil mis
   a jour reste celui de la version portee (seuls `systemctl --version`,
   `networkctl`, `resolvectl`, `ssh -V` et la banniere de sshd suivent le
@@ -1424,11 +1390,11 @@ et `rss` un modele de la memoire demandee par chaque programme ; `core` des imag
 signaux temps reel en file.
 `cat` sous `ulimit -n 3` n'echoue pas non plus au chargement de sa libc (`error while loading shared libraries`).
 
-### [linux] des disques sans noeud dans `/dev`, et deux outils absents
-**Mesure** : `ls -l /dev/sda` repond `No such file or directory` quand `lsblk` liste `sda` en 8:0 ; `/proc/partitions` n'existe pas ;
-`findmnt -o TARGET,MAJ:MIN` repond `unknown column: MAJ:MIN` ; `mountpoint` n'existe pas.
-**Pourquoi ce n'est pas ferme** : le systeme de fichiers virtuel ne sait creer que des peripheriques caractere, et `dd`, `mkfs`, `fdisk` et `mount`
-devraient alors lire et ecrire le contenu d'un vrai peripherique bloc.
+### [linux] le contenu brut d'un disque
+`/dev/sda`, `/dev/sda1`... sont de vrais noeuds bloc (`stat`, `find -type b`, `mountpoint -x`, `tune2fs`, `e2fsck`), mais ils n'ont pas d'octets : `dd if=/dev/sda bs=512 count=1` et
+`cat /dev/sda1` repondent `No such file or directory`, et ecrire dessus `No space left on device`. `mkfs*` et `fdisk` en ecriture restent des reponses sans effet pour la meme raison.
+**Pourquoi ce n'est pas ferme** : il faut un ecrivain de table de partitions et d'image ext4 (super-bloc, descripteurs, tables d'inodes, extents) derive du systeme de fichiers virtuel, et un
+lecteur qui en refasse un systeme de fichiers : un sous-systeme entier.
 
 ### [linux] reglages du noyau encore absents ou partiels
 Les reglages que le chapitre 22 du livre de securite Linux avait trouves absents
@@ -6660,14 +6626,14 @@ Measured by running 20 BACKUP forms on one tablespace in the container `ora` and
 - [rman] `list recoverable` followed by `until`, `to restore point` and `high` continuations after `recoverable` are not parsed (core/listBackupGrammar); the stray words after `list recoverable backup[set] [of ...]` are done (probe `probe-rman-list-report-show-synonyms-measured-on-rman-23`).
 - [rman] LIST/SHOW forms measured valid on 23.26.4 and still `unknown command` here (the `device type` clause, `list recoverable archivelog|backup`, `list foreign archivelog all`, `list datafilecopy all`, `list expired datafilecopy all`, RMAN-06142 for `list device type x archivelog|copy` and the `show auxiliary channel|compression using|encryption for tablespace|using` forms are done, probe `probe-rman-list-report-show-synonyms-measured-on-rman-23`): `list copy recoverable` with datafile copies present is done (probe `probe-rman-list-copy-recoverable-with-copies-measured-on-rman-23`; left: `of controlfile` with a control file copy present, and `list expired copy recoverable`, where the real tool lists an AVAILABLE copy, cause unknown), `show raftlog deletion policy` and `show incremental for availability machine` are 23ai/26ai forms (`CONFIGURE RAFTLOG DELETION POLICY TO NONE; # default` is in the 26ai SHOW ALL): the simulator announces 19c, whose grammar does not carry them, so it refuses them as 19c does (a 19c capture of the wording is the only open point, not a missing feature). `show rman output` is NOT one of them: RMAN 19.3 accepts it (see `[rman-tutorial]` (11)). Done since: the datafilecopy name/like/tag/key forms, `list raftlog all`, the LIST option conflicts (probe `probe-rman-list-option-conflicts-and-copy-tails-measured-on-rman-23`).
 
-- `linux network corpus` (probe-linux-coreutils-differential, `network`, 172 lines of ip, ss, ping, traceroute, dig, host, openssl, ifconfig, netstat, route, arp, iptables, nft on ubuntu:24.04): 125 lines still differ. `ip` now answers the measured exit status of its failures (1 unknown object or device, 255 unknown command or option, 2 RTNETLINK) but 39 `ip` lines still carry other wording or statuses (`ip addr add` without arguments, `ip route add` forms, `ip link set mtu`, `ip -f`, `ip -n`, `ip neigh add`, `ip rule add/del`, `ip netns add`, `ip tunnel add`, `ip route show table`), and the whole usage and error text of `openssl` (21), `iptables`/`ip6tables`/`iptables-save` (18, a normal user gets `Permission denied (you must be root)` in the reference), `dig` (14), `ping` (9, iputils wording and the privileged probes), `arp`, `ifconfig`, `route`, `nslookup`, `netstat`, `nft` and `ss` are not reproduced.
+- `nft` (nftables 1.0.2): only `list ruleset|tables|table`, `flush ruleset`, the options and the refusal of a lone unknown word are read; the rule language (`add table|chain|rule|set`, `-f file`, `-j`, `-a`) answers `not supported by this simulator`. The kernel store is the one of iptables (LinuxIptablesManager), which knows neither nft tables and hooks of its own nor nft expressions: a subsystem of its own.
 
 - [rman] VALIDATE forms still open after `validate archivelog|recovery area|recovery files|copy of database|controlfilecopy all|database root` (probe `probe-rman-validate-recovery-files-measured-on-rman-23`): `validate archivelog all` and `validate recovery files` with archived logs are done (probe `probe-rman-validate-archived-logs-measured-on-rman-23`); the recovery-area forms with a log INSIDE the recovery area, a log missing from disk, datafile copies or backup sets present answer `unknown command` (output not measured); `validate database|tablespace ... section size` and the forms after a valid size (`section size 1m foo`) (`validate datafile n section size m` is done, probe `probe-rman-validate-section-size-measured-on-rman-23`: 128 blocks per section for `1m` on files of 896 and 4480 blocks, the 545 once recorded here was not reproduced), `validate controlfilecopy 'name'` of a copy that EXISTS (an absent name is done, probe `probe-rman-validate-controlfilecopy-list-copy-recoverable-measured-on-rman-23`). Done since: `validate database skip inaccessible|readonly` (evaluated; the container has no file to skip, so the skipped-file output is not a transcript, and a combination of both clauses is not measured) and `validate pluggable database <name>` of a name that does not exist (RMAN-06813; a lab with real pluggable databases would need their datafiles tagged by container).
 
 - [rman] BACKUP of copies and of the recovery area (probe `probe-rman-backup-of-copies-measured-on-rman-23`): `backup recovery files` (RMAN-06603 `TO DESTINATION option must be specified` on disk), `backup recovery area|db_recovery_file_dest` and `... to destination '...'` (the simulator answers `unknown command`). Measured on a throwaway container (RMAN 23.26.4, ARCHIVELOG, recovery area on, autobackup ON, a CDB): without TO DESTINATION the command prints `specification does not match any datafile copy in the repository` and `... any backup set in the repository` and fails with RMAN-06603; with it, it backs up in this order the archived logs not yet backed up (`annnn` set), each datafile copy (`including datafile copy of datafile 00004 in backup set`, one `nnndf` set per container under `<dest>/<DB>/<container guid>/backupset/...`), then each backup set as backup pieces (`input backup set: count=N, stamp=S, piece=1` / `backup piece <path>` / `piece handle=<dest>/<DB>/backupset/<date>/o1_mf_nnnnf__<id>_.bkp`, which add a copy to the original set in LIST BACKUP SUMMARY); a second run prints `skipping archived logs of thread 1 from sequence 1 to 2; already backed up`, `skipping datafile copy <path>; already backed up 1 time(s)` and `skipping backup set key N; already backed up 1 time(s)`. `BACKUP ... TO DESTINATION` itself is done (probe `probe-rman-backup-to-destination-measured-on-rman-23`); `BACKUP BACKUPSET` (all, keys, from tag, completed, not backed up, delete input, format, to destination) is done (probe `probe-rman-backup-backupset-measured-on-rman-23`; its `count=` is the set key, the real one is the control file RECID); the empty classes are announced in the order archived log, datafile copy, backup set before the work, and 06603 comes after those notices; `BACKUP RECOVERY AREA|FILES|DB_RECOVERY_FILE_DEST [TO DESTINATION]` is built from those three selections (probe `probe-rman-backup-recovery-area-to-destination-measured-on-rman-23`). What is left: one set per container (CDB), the archived-log class (the simulator archives outside the recovery area, so it is always empty there and its skip lines are written by symmetry with the measured range text), the set skip count (copies minus one in the recovery-area form, copies in `backup backupset ... not backed up`, both measured, the reason of the difference unknown), and `backup copy of ... plus archivelog`.
 
 - [rman] RESTORE ARCHIVELOG PREVIEW (probes `probe-rman-restore-archivelog-preview-measured-on-rman-23` and `...-backup-sets-measured-on-rman-23`): a selected log backed up but missing from disk (the set listing narrowed to the needed logs, then the copies on disk), `preview summary` and `preview recall` are built; `preview validate` and `validate` with logs missing from disk are built from the same transcript, and the container's old incarnation copies of the same sequences (kept on disk next to the current ones) are not reproduced.
-- `linux release coherence`: the simulator announces Ubuntu 22.04 (`/etc/os-release`, `openssl version` 3.0.2, sed 4.8 usage text in some places) yet its bash builtins carry the 5.2.21 help topics and its coreutils/find probes pin coreutils 9.4 and find 4.9 (Ubuntu 24.04). The differential corpora use ubuntu:24.04 as reference because most of the code follows it; the `openssl` lines of the network corpus (21) cannot be closed before one release is chosen, as the 3.0.2 and 3.0.13 option-error texts and error-queue lines differ (the queue lines also carry a random thread id prefix).
+- `linux release coherence`: the simulator announces Ubuntu 22.04 (`/etc/os-release`, `openssl version` 3.0.2, sed 4.8 usage text in some places) yet its bash builtins carry the 5.2.21 help topics and its coreutils/find probes pin coreutils 9.4 and find 4.9 (Ubuntu 24.04). The differential corpora use ubuntu:24.04 as reference because most of the code follows it; the network corpus masks the version strings of BIND (9.18.12) and iptables (1.8.7), which stay those of 22.04, while iproute2 6.1.0 and net-tools 2.10 are those of 24.04, as `dpkg -l` says.
 
 - `application list` and `ips sensor` entries (corpus app): the box accepts, and the simulator now stores and renders, attributes it cannot honour yet: `risk`, `log-packet`, `rate-count`/`rate-duration`/`rate-mode`/`rate-track`, `session-ttl`, `quarantine`/`quarantine-expiry`/`quarantine-log` on an application entry and on an IPS entry; `log-packet`/`log-attack-context`, `extended-log`, `block-malicious-url`, `scan-botnet-connections` on an IPS sensor. Missing bricks: a per-key rate tracker over matched signatures, the banned-user list the policies consult, a packet capture store behind log records, and a FortiGuard feed. The application ids of the box (2414 entries, `set application ?`) are not shipped: only HTTP.BROWSER 15893, SSL 15895, SSH 16060, FTP 15896 and SMTP 16074 are known and evaluated; any other id never matches (fails closed). The popularity, vendor, technology, behavior and protocols filters of an application entry are stored; an entry using only them never matches. Still open in the corpus: `set protocol 6` answers a parse error before `protocols` (the socle abbreviates attribute names, the box does not), `ips custom` `rule-id` is shown by `show full` and the real attribute is `id`, `set signature bogus` is refused by the simulator at once where the box reports at the end of the edit, `set severity bogus` of a custom signature is not validated.
 - [rman] CONFIGURE forms measured on 23.26.4 and still unbuilt (probe `probe-rman-configure-validation-and-tape-measured-on-rman-23` covers the rest): `configure device type sbt [backup type to ...] [parallelism n]` is stored as `'SBT_TAPE'` beside the disk line (the simulator stores it on the disk line); (`configure device type disk backup type to compressed backupset|copy` is done, probe `probe-rman-configured-backup-type-measured-on-rman-23`: the type applies to BACKUP DATABASE|TABLESPACE|DATAFILE, its effect on ARCHIVELOG, INCREMENTAL and RESTORE was not measured); `configure auxname ... all clear` (the numeric form and the quoted file name, whose lookup error is measured, are done, probe `probe-rman-configure-auxname-measured-on-rman-23`; the clone's other consumers of AUXNAME, TSPITR and RECOVER, are not built); `configure exclude clear` is a syntax error expecting "for"; `configure default device type to tape` stores 'TAPE'; `configure raftlog deletion policy` is 23ai-only; `configure rman output to keep for n days` is accepted by 19.3 and needs the V$RMAN_OUTPUT retention first (see `[rman-tutorial]` (11)). The syntax errors of malformed CONFIGURE statements are `found "x": expecting one of: ...` on the real tool, never `unrecognized CONFIGURE clause`.
@@ -7515,13 +7481,11 @@ Le paquet iptables de jammy enregistre `/usr/sbin/iptables-legacy` (priorite 10)
 `probe-update-alternatives-of-dpkg-1-21.test.ts`). **Pourquoi ce n'est pas ferme** : legacy et nft tiennent deux jeux de tables distincts dans le
 noyau, tous deux traverses par les paquets ; `LinuxIptablesManager` n'en tient qu'un, et poser les programmes sans le second jeu mentirait.
 
-### [linux] cron, at et `mail` deposent un courriel meme quand Postfix est arrete
+### [linux] `mail` : trois commandes de mailutils 3.14 ne sont pas portees
 
-`sendmail` (rsyslog `ommail`, ligne de commande) passe par le `maildrop` de Postfix 3.6.4 et attend le demarrage du service,
-visible par `mailq`. cron, at et `mail` ecrivent encore directement dans la boite (`linux/mail/MailContent.ts` face a
-`linux/mail/Sendmail.ts`), donc le message arrive sans Postfix. De plus les ports 587 et 465 sont ouverts, alors que le
-`master.cf` livre les laisse en commentaire. **Pourquoi ce n'est pas ferme** : une vingtaine de sondes de cron et d'at lisent
-la boite sans demarrer Postfix ; les faire passer par la file demande de les revoir une a une.
+`edit`, `visual` (et les echappements `~e`, `~v`) ouvrent un editeur au milieu du dialogue, et `variable` imprime la table
+descriptive des variables ; la commande repond `Unknown command` et l'aide ne les annonce pas. **Pourquoi ce n'est pas ferme** :
+un dialogue (`RunningDialog`) ne sait rendre la main qu'a une question, pas a un autre programme plein ecran.
 
 
 ### [powershell] trois ecarts mesures en ecrivant le chapitre 23 du livre Syslog

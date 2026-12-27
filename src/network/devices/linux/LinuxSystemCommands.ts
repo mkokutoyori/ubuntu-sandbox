@@ -1,3 +1,4 @@
+import { PSEUDO_FSTYPES } from './fs/PseudoFilesystems';
 import { physicalMemoryBytes } from './system/PhysicalMemory';
 import type { ShellContext } from './LinuxFileCommands';
 import type { MemoryProfile, StorageDevice } from '../host/hardware';
@@ -168,9 +169,9 @@ function dfTable(ctx: DfContext): DfEntry[] {
     .map((e) => dfRow(ctx, e, sizes.get(e.source)));
 }
 
-export const PSEUDO_FSTYPES = new Set([
-  'proc', 'sysfs', 'devtmpfs', 'devpts', 'cgroup', 'cgroup2', 'securityfs',
-]);
+export function spaceOfMount(ctx: Pick<DfContext, 'vfs' | 'storage' | 'mounts'>, mount: MountEntry): DfEntry {
+  return dfRow(ctx as DfContext, mount, partitionSizesKb(ctx.storage).get(mount.source));
+}
 
 export function filesystemRowFor(ctx: DfContext, absolutePath: string): DfEntry {
   const sizes = partitionSizesKb(ctx.storage);

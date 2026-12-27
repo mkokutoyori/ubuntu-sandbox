@@ -1,6 +1,8 @@
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
-import { DPKG_WANTS, packageRecords, setSelection, type DpkgRecord, type DpkgWant } from '../../packages/PackageState';
+import type { PackageRemoval } from '../../packages/DpkgLog';
+import { dpkgLogOf } from '../../packages/AptUpgrade';
+import { DPKG_WANTS, leavesConfiguration, packageRecords, setSelection, type DpkgRecord, type DpkgWant } from '../../packages/PackageState';
 import { packageHostOf } from './Apt';
 import { fnmatch } from '../../fs/Glob';
 import { Streams, type CoreutilsRun } from '../../coreutils/CoreutilsKit';
@@ -178,6 +180,7 @@ function removePackages(run: DpkgRun, action: 'remove' | 'purge', operands: read
     : operands.map((name) => parsePackageSpecifier(action, name).name);
   const queue = [...new Set(names)];
   const failed: string[] = [];
+  const removals: PackageRemoval[] = [];
   let reading = false;
   let deferred = 0;
   const gone = new Set<string>();
@@ -228,8 +231,12 @@ function removePackages(run: DpkgRun, action: 'remove' | 'purge', operands: read
     if (run.simulated) { gone.add(name); streams.stdout(`Would remove or purge ${display} (${record.version}) ...\n`); continue; }
     if (record.state === 'installed') streams.stdout(`Removing ${display} (${record.version}) ...\n`);
     if (purging) streams.stdout(`Purging configuration files for ${display} (${record.version}) ...\n`);
+    removals.push({
+      entry: record.entry, version: record.version, wasInstalled: record.state === 'installed', leavesConfiguration: leavesConfiguration(record.entry, record.conffiles),
+    });
     removePackage(host, record.entry, purging);
   }
+  dpkgLogOf(ctx.executor).removed(action, removals);
   reportFailures(streams, failed);
 }
 

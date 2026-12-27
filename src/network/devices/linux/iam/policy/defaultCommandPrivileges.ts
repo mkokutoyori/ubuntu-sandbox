@@ -18,18 +18,6 @@ const ACCOUNT_MANAGEMENT = ['faillock'] as const;
 
 const AUDIT_TOOLS = ['ausearch', 'aureport', 'auditctl', 'augenrules', 'logrotate'] as const;
 
-// `chage`/`iptables`/`ip6tables` are dispatched purely through the
-// LinuxCommand registry (see `commands/iam/Chage.ts`, `commands/net/`);
-// a bare executor without a wrapping LinuxMachine cannot run them at all,
-// so there is nothing to declare here for them. The `-save`/`-restore`
-// variants below stay by-name because they need stdin (restore) or to see
-// a `>` redirect (save), neither of which the registry dispatch threads
-// through today.
-const FIREWALL_SAVE_RESTORE_TOOLS = [
-  'iptables-save', 'iptables-restore',
-  'ip6tables-save', 'ip6tables-restore',
-] as const;
-
 const FS_MKFS_TOOLS = ['mkfs', 'mkfs.ext4', 'mkfs.xfs', 'mkfs.btrfs'] as const;
 
 const LVM_TOOLS = ['lvdisplay', 'vgdisplay', 'pvdisplay'] as const;
@@ -37,8 +25,7 @@ const LVM_TOOLS = ['lvdisplay', 'vgdisplay', 'pvdisplay'] as const;
 export function createDefaultCommandPrivileges(): CommandPrivilegePolicy {
   return new CommandPrivilegePolicy()
     .declare([
-      ...ACCOUNT_MANAGEMENT, ...AUDIT_TOOLS, ...FIREWALL_SAVE_RESTORE_TOOLS,
-      ...FS_MKFS_TOOLS, ...LVM_TOOLS,
+      ...ACCOUNT_MANAGEMENT, ...AUDIT_TOOLS, ...FS_MKFS_TOOLS, ...LVM_TOOLS,
     ])
     .declare(['adduser', 'addgroup'], { deny: Deny.asRootOnlyAccountChange })
     .declare('chpasswd', { deny: Deny.accountsLocked('/etc/passwd') })
@@ -55,6 +42,5 @@ export function createDefaultCommandPrivileges(): CommandPrivilegePolicy {
       appliesWhen: (args) => !(args.length === 0 || (args.length === 1 && args[0] === '-l')),
       deny: Deny.mountRefused,
     })
-    .declare('umount', { deny: Deny.unmountRefused })
-    .declare('ufw', { deny: Deny.withMessage('ERROR: You need to be root to run this script') });
+    .declare('umount', { deny: Deny.unmountRefused });
 }

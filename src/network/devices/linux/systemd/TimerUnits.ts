@@ -1,6 +1,6 @@
 import { sipHash24 } from '@/crypto/mac';
-import { nextElapseOf, normalizeCalendar } from './CalendarSpec';
-import { parseSec, USEC_PER_MSEC, USEC_PER_SEC } from './SystemdTime';
+import { nextCalendarElapseUsec, normalizeCalendar, parseCalendar } from './CalendarSpec';
+import { parseSec, systemdClock, USEC_PER_MSEC, USEC_PER_SEC } from './SystemdTime';
 import type { UnitSettingReader } from './properties/UnitSettingReader';
 
 const MONOTONIC_BASES = ['OnActiveSec', 'OnBootSec', 'OnStartupSec', 'OnUnitActiveSec', 'OnUnitInactiveSec'] as const;
@@ -224,9 +224,11 @@ export class TimerUnits {
       if (value.disabled) continue;
       if (value.base === 'OnCalendar') {
         const after = timer.last.realtime > 0 ? timer.last.realtime : timer.activated.realtime;
-        const next = nextElapseOf(value.calendar, new Date(after / USEC_PER_MSEC), this.host.zone());
+        const clock = systemdClock(this.host.zone() ?? 'UTC');
+        const spec = parseCalendar(value.calendar, clock);
+        const next = spec === null ? null : nextCalendarElapseUsec(spec, after, clock);
         if (next === null) continue;
-        value.nextElapse = Math.max(next.getTime() * USEC_PER_MSEC, this.host.bootUsec());
+        value.nextElapse = Math.max(next, this.host.bootUsec());
         realtimes.push(value.nextElapse);
         continue;
       }

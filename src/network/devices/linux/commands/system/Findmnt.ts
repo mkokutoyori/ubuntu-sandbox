@@ -1,3 +1,6 @@
+import type { DeviceNumber } from '../../fs/DeviceNumbers';
+import { PSEUDO_FSTYPES } from '../../fs/PseudoFilesystems';
+import { sizeToHumanString } from '../UtilLinuxSize';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../Getopt';
 
 export interface MountRow {
@@ -5,6 +8,13 @@ export interface MountRow {
   readonly source: string;
   readonly fstype: string;
   readonly options: string;
+  readonly device?: DeviceNumber;
+  readonly tags?: ReadonlyMap<'LABEL' | 'UUID' | 'PARTUUID', string>;
+  readonly id?: number;
+  readonly parentId?: number;
+  readonly space?: { readonly size: number; readonly used: number; readonly available: number };
+  readonly frequency?: string;
+  readonly pass?: string;
 }
 
 export interface FindmntHost {
@@ -65,7 +75,46 @@ const splitOptions = (options: string): { vfs: string; fs: string } => {
   };
 };
 
-const COLUMN_VALUE: Record<string, (row: MountRow) => string> = {
+interface CellStyle {
+  readonly forPeople: boolean;
+  readonly bytes: boolean;
+}
+
+const deviceText = ({ device }: MountRow, { forPeople }: CellStyle): string => {
+  if (device === undefined) return '';
+  return forPeople ? `${String(device.major).padStart(3)}:${String(device.minor).padEnd(3)}` : `${device.major}:${device.minor}`;
+};
+
+const sizeText = (value: number | undefined, { bytes }: CellStyle): string => {
+  if (value === undefined) return '';
+  return value === 0 ? '0' : bytes ? String(value) : sizeToHumanString(value);
+};
+
+const shareText = ({ space }: MountRow): string => (space === undefined ? '' : space.size === 0 ? '-' : `${Math.round((space.used / space.size) * 100)}%`);
+
+const RIGHT_ALIGNED: ReadonlySet<string> = new Set(['AVAIL', 'FREQ', 'ID', 'PARENT', 'PASSNO', 'SIZE', 'TID', 'USED', 'USE%']);
+const DF_COLUMNS = ['SOURCE', 'FSTYPE', 'SIZE', 'USED', 'AVAIL', 'USE%', 'TARGET'];
+
+const COLUMN_VALUE: Record<string, (row: MountRow, style: CellStyle) => string> = {
+  ACTION: () => '',
+  'OLD-TARGET': () => '',
+  'OLD-OPTIONS': () => '',
+  TID: () => '',
+  PARTLABEL: () => '',
+  'MAJ:MIN': deviceText,
+  LABEL: (row) => row.tags?.get('LABEL') ?? '',
+  UUID: (row) => row.tags?.get('UUID') ?? '',
+  PARTUUID: (row) => row.tags?.get('PARTUUID') ?? '',
+  ID: (row) => String(row.id ?? ''),
+  PARENT: (row) => String(row.parentId ?? ''),
+  'OPT-FIELDS': (row) => (row.id === undefined ? '' : 'shared:1'),
+  PROPAGATION: (row) => (row.id === undefined ? '' : 'shared'),
+  SIZE: (row, style) => sizeText(row.space?.size, style),
+  USED: (row, style) => sizeText(row.space?.used, style),
+  AVAIL: (row, style) => sizeText(row.space?.available, style),
+  'USE%': shareText,
+  FREQ: (row) => row.frequency ?? '',
+  PASSNO: (row) => row.pass ?? '',
   TARGET: (row) => row.target,
   SOURCE: (row) => row.source,
   FSTYPE: (row) => row.fstype,
@@ -120,11 +169,11 @@ const flatten = (forest: readonly TreeNode[]): Array<{ row: MountRow; prefix: st
   return out;
 };
 
-const jsonNode = (node: TreeNode, columns: readonly string[], indent: string): string => {
+const jsonNode = (node: TreeNode, columns: readonly string[], indent: string, style: CellStyle): string => {
   const inner = `${indent}   `;
-  const fields = columns.map((c) => `${inner}"${c.toLowerCase()}": ${JSON.stringify(COLUMN_VALUE[c](node.row))}`);
+  const fields = columns.map((c) => `${inner}"${c.toLowerCase()}": ${JSON.stringify(COLUMN_VALUE[c](node.row, style))}`);
   if (node.children.length > 0) {
-    const kids = node.children.map((child) => jsonNode(child, columns, `${inner}   `)).join(',\n');
+    const kids = node.children.map((child) => jsonNode(child, columns, `${inner}   `, style)).join(',\n');
     fields.push(`${inner}"children": [\n${kids}\n${inner}]`);
   }
   return `${indent}{\n${fields.join(',\n')}\n${indent}}`;
@@ -146,7 +195,9 @@ export function runFindmnt(args: readonly string[], host: FindmntHost): FindmntO
   let targetFilter: string | undefined;
   let mountpointFilter: string | undefined;
   let resolveTarget: string | undefined;
-  let columns = [...DEFAULT_COLUMNS];
+  let bytes = false;
+  let likeDf = false;
+  let chosenColumns: string[] | null = null;
   const operands: string[] = [];
 
   for (const item of shortOptions(args, SHORT, LONG)) {
@@ -156,6 +207,8 @@ export function runFindmnt(args: readonly string[], host: FindmntHost): FindmntO
     }
     switch (item.letter) {
       case 'V': return { output: host.versionBanner, exitCode: 0 };
+      case 'b': bytes = true; break;
+      case 'D': likeDf = true; break;
       case 'n': noHeadings = true; break;
       case 'l': list = true; break;
       case 'r': raw = true; list = true; break;
@@ -173,18 +226,20 @@ export function runFindmnt(args: readonly string[], host: FindmntHost): FindmntO
       case 'o': {
         const spec = item.argument ?? '';
         const names = spec.replace(/^\+/, '').split(',').filter((n) => n !== '');
-        columns = spec.startsWith('+') ? [...columns, ...names] : names;
+        chosenColumns = spec.startsWith('+') ? [...(chosenColumns ?? DEFAULT_COLUMNS), ...names] : names;
         break;
       }
       default: break;
     }
   }
 
+  const columns = (chosenColumns ?? (likeDf ? DF_COLUMNS : DEFAULT_COLUMNS)).map((name) => name.toUpperCase());
   const unknown = columns.find((c) => COLUMN_VALUE[c] === undefined);
-  if (unknown !== undefined) return fail(`findmnt: unknown column: ${unknown}`);
+  if (unknown !== undefined) return fail(`findmnt: unknown column: ${(chosenColumns ?? columns)[columns.indexOf(unknown)]}`);
   if (verify) return { output: 'Success, no errors or warnings detected', exitCode: 0 };
 
   let rows = fstabMode ? host.fstab() : host.mounts();
+  if (likeDf) rows = rows.filter((row) => row.fstype.includes('tmpfs') || !PSEUDO_FSTYPES.has(row.fstype));
   if (typeList !== undefined) {
     const { types, inverted } = splitTypes(typeList);
     rows = rows.filter((r) => types.has(r.fstype) !== (inverted !== invert));
@@ -205,12 +260,12 @@ export function runFindmnt(args: readonly string[], host: FindmntHost): FindmntO
   if (firstOnly) rows = rows.slice(0, 1);
   if (rows.length === 0) return { output: '', exitCode: 1 };
 
-  const lookup = (row: MountRow): string[] => columns.map((c) => COLUMN_VALUE[c](row));
-  const treeMode = !list && !fstabMode && searched === undefined && resolveTarget === undefined;
+  const lookup = (row: MountRow): string[] => columns.map((c) => COLUMN_VALUE[c](row, { forPeople: !raw && !pairs && !json, bytes }));
+  const treeMode = !list && !likeDf && !fstabMode && searched === undefined && resolveTarget === undefined;
 
   if (json) {
     const forest = treeMode ? buildForest(rows) : rows.map((row): TreeNode => ({ row, children: [] }));
-    const body = forest.map((n) => jsonNode(n, columns, '      ')).join(',\n');
+    const body = forest.map((n) => jsonNode(n, columns, '      ', { forPeople: false, bytes })).join(',\n');
     return { output: `{\n   "filesystems": [\n${body}\n   ]\n}`, exitCode: 0 };
   }
   if (pairs) {
@@ -228,6 +283,10 @@ export function runFindmnt(args: readonly string[], host: FindmntHost): FindmntO
   const table = flat.map(({ cells, prefix }) => cells.map((cell, i) => (i === 0 ? `${prefix}${cell}` : cell)));
   const all = noHeadings ? table : [columns, ...table];
   const widths = columns.map((column, i) => Math.max(column.length, ...all.map((line) => line[i].length)));
-  const lines = all.map((line) => line.map((cell, i) => (i === line.length - 1 ? cell : cell.padEnd(widths[i] + 1))).join('').trimEnd());
+  const shown = (cell: string, i: number): string => {
+    if (RIGHT_ALIGNED.has(columns[i])) return cell.padStart(widths[i]);
+    return i === columns.length - 1 ? cell : cell.padEnd(widths[i]);
+  };
+  const lines = all.map((line) => line.map(shown).join(' ').trimEnd());
   return { output: lines.join('\n'), exitCode: 0 };
 }

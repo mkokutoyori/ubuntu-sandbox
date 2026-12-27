@@ -3,6 +3,7 @@ import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { Satisfy, Deny } from '../../iam/policy/CommandPrivilegePolicy';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../Getopt';
+import { NULL_UUID } from '../../ext4/Superblock';
 import { readSwapSignature } from '../system/SwapSignature';
 import {
   partitionPartUuid, partitionUuid,
@@ -42,10 +43,11 @@ interface Probed {
 
 type Outcome = { output: string; exitCode: number };
 
-function partitionTags(part: DiskPartition): Array<readonly [string, string]> {
+export function partitionTags(part: DiskPartition): Array<readonly [string, string]> {
   const tags: Array<readonly [string, string]> = [];
   if (part.label) tags.push(['LABEL', part.label]);
-  tags.push(['UUID', partitionUuid(part)], ['TYPE', part.fsType], ['PARTUUID', partitionPartUuid(part)]);
+  if (partitionUuid(part) !== NULL_UUID) tags.push(['UUID', partitionUuid(part)]);
+  tags.push(['TYPE', part.fsType], ['PARTUUID', partitionPartUuid(part)]);
   return tags;
 }
 

@@ -31,13 +31,14 @@ export interface CronEngineDeps {
   runner(command: string, ctx: CronRunContext): Eventual<CronRunResult>;
   openSession?(user: string): CronSession | null;
   syslog(tag: string, message: string): void;
-  deliverMail(recipient: string, body: string): void;
+  sendmail(user: string, args: readonly string[], message: string): number | null;
   homeFor(user: string): string;
   hostname(): string;
   now(): Date;
 }
 
 export const MINUTE_MS = 60_000;
+const MAILER_OPTIONS = ['-FCronDaemon', '-i', '-B8BITMIME', '-oem'] as const;
 
 export class CronEngine {
   private running = false;
@@ -105,22 +106,36 @@ export class CronEngine {
   }
 
   private maybeMail(job: CronJob, command: string, env: Readonly<Record<string, string>>, result: CronRunResult): void {
-    if (env.MAILTO === '' || result.output === '') return;
+    if (result.output === '') return;
     const recipient = env.MAILTO ?? job.user;
-    this.deps.deliverMail(recipient, this.formatMail(job, command, recipient, env, result));
+    if (env.MAILTO !== undefined && (recipient === '' || !this.isSafeAddress(job.user, recipient))) return;
+    const sender = env.MAILFROM === undefined || env.MAILFROM === '' || !this.isSafeAddress(job.user, env.MAILFROM) ? 'root (Cron Daemon)' : env.MAILFROM;
+    const status = this.deps.sendmail(job.user, [...MAILER_OPTIONS, recipient], this.formatMail(job, command, sender, recipient, env, result));
+    if (status === null) this.deps.syslog('CRON', '(CRON) info (No MTA installed, discarding output)');
+    else if (status !== 0) {
+      const bytes = new TextEncoder().encode(result.output).length;
+      const waitStatus = (status << 8).toString(16).padStart(4, '0');
+      this.deps.syslog('CRON', `(${job.user}) MAIL (mailed ${bytes} byte${bytes === 1 ? '' : 's'} of output but got status 0x${waitStatus} from MTA#012)`);
+    }
+  }
+
+  private isSafeAddress(user: string, address: string): boolean {
+    if (/^[A-Za-z0-9][A-Za-z0-9@!:%\-.,_+]*$/.test(address)) return true;
+    this.deps.syslog('CRON', `(${user}) UNSAFE MAIL (${address})`);
+    return false;
   }
 
   private formatMail(
-    job: CronJob, command: string, recipient: string, env: Readonly<Record<string, string>>, result: CronRunResult,
+    job: CronJob, command: string, sender: string, recipient: string, env: Readonly<Record<string, string>>, result: CronRunResult,
   ): string {
     const [shortHostname] = this.deps.hostname().split('.');
     const headers = [
-      'From: root (Cron Daemon)',
+      `From: ${sender}`,
       `To: ${recipient}`,
       `Subject: Cron <${job.user}@${shortHostname}> ${command}${result.exitCode === 0 ? '' : ' (failed)'}`,
       'MIME-Version: 1.0',
-      'Content-Type: text/plain; charset=UTF-8',
-      'Content-Transfer-Encoding: 8bit',
+      `Content-Type: ${env.CONTENT_TYPE ?? 'text/plain; charset=UTF-8'}`,
+      `Content-Transfer-Encoding: ${env.CONTENT_TRANSFER_ENCODING ?? '8bit'}`,
       ...Object.entries(env).map(([name, value]) => `X-Cron-Env: <${name}=${value}>`),
       '',
     ];

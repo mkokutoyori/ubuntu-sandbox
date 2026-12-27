@@ -32,6 +32,13 @@ import { LinuxPC } from '@/network/devices/LinuxPC';
 import { Cable } from '@/network/hardware/Cable';
 import { MACAddress, resetCounters } from '@/network/core/types';
 import { Logger } from '@/network/core/Logger';
+import type { LinuxIptablesManager } from '@/network/devices/linux/LinuxIptablesManager';
+
+async function firewalledServer(): Promise<{ server: LinuxServer; ipt: LinuxIptablesManager; ip6t: LinuxIptablesManager }> {
+  const server = new LinuxServer('linux-server', 'SRV1');
+  const { iptables, ip6tables } = (server as unknown as { executor: { iptables: LinuxIptablesManager; ip6tables: LinuxIptablesManager } }).executor;
+  return { server, ipt: iptables, ip6t: ip6tables };
+}
 
 // ═══════════════════════════════════════════════════════════════════
 // GROUP 8: UFW — Uncomplicated Firewall
@@ -125,16 +132,16 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       expect(status).toContain('on (high)');
     });
 
-    it('should re-apply ENABLED state from ufw.conf on reload', async () => {
+    it('skips the reload once ufw.conf says ENABLED=no, and leaves the running rules alone', async () => {
       const server = new LinuxServer('linux-server', 'SRV1');
       await server.executeCommand('ufw enable');
 
       // Manually set ENABLED=no in config
       await server.executeCommand('echo "ENABLED=no\nLOGLEVEL=off" > /etc/ufw/ufw.conf');
-      await server.executeCommand('ufw reload');
+      expect(await server.executeCommand('ufw reload')).toBe('Firewall not enabled (skipping reload)');
 
       const status = await server.executeCommand('ufw status');
-      expect(status).toContain('Status: inactive');
+      expect(status).toContain('Status: active');
     });
   });
 
@@ -165,7 +172,7 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
     it('should reject invalid default policy', async () => {
       const server = new LinuxServer('linux-server', 'SRV1');
       const out = await server.executeCommand('ufw default badpolicy incoming; echo $?');
-      expect(out).toMatch(/^\nUsage: ufw COMMAND\n[\s\S]*\n1$/);
+      expect(out).toMatch(/^ERROR: Invalid syntax\n\nUsage: ufw COMMAND\n[\s\S]*\n1$/);
     });
 
     it('should show default policies in verbose status', async () => {
@@ -286,12 +293,13 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
       await server.executeCommand('ufw enable');
       const status = await server.executeCommand('ufw status');
-      expect(status).toContain('443/tcp');
+      expect(status).toMatch(/^443 +ALLOW +Anywhere *$/m);
     });
 
     it('should deny dns service', async () => {
       const server = new LinuxServer('linux-server', 'SRV1');
-      await server.executeCommand('ufw deny dns');
+      expect(await server.executeCommand('ufw deny dns')).toBe("ERROR: Could not find a profile matching 'dns'");
+      await server.executeCommand('ufw deny domain');
 
       await server.executeCommand('ufw enable');
       const status = await server.executeCommand('ufw status');
@@ -570,7 +578,7 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
     it('should show usage on invalid subcommand', async () => {
       const server = new LinuxServer('linux-server', 'SRV1');
       const out = await server.executeCommand('ufw badcommand; echo $?');
-      expect(out).toMatch(/^\nUsage: ufw COMMAND\n[\s\S]*\n1$/);
+      expect(out).toMatch(/^ERROR: Invalid syntax\n\nUsage: ufw COMMAND\n[\s\S]*\n1$/);
     });
 
     it('says not enough args when typed alone, as frontend.parse_command does', async () => {
@@ -628,21 +636,19 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
     it('should show correct position in insert error', async () => {
       const server = new LinuxServer('linux-server', 'SRV1');
       const out = await server.executeCommand('ufw insert -1 allow 80/tcp');
-      expect(out).toContain("Invalid position '-1'");
+      expect(out).toBe("ERROR: Cannot insert rule at position '-1'");
     });
 
     it('should reject invalid port number (99999)', async () => {
       const server = new LinuxServer('linux-server', 'SRV1');
       const out = await server.executeCommand('ufw allow 99999/tcp');
-      expect(out).toContain('ERROR');
-      expect(out).toContain('Invalid port');
+      expect(out).toBe('ERROR: Bad port');
     });
 
     it('should reject invalid port range (8000:6000)', async () => {
       const server = new LinuxServer('linux-server', 'SRV1');
       const out = await server.executeCommand('ufw allow 8000:6000/tcp');
-      expect(out).toContain('ERROR');
-      expect(out).toContain('Invalid port range');
+      expect(out).toBe('ERROR: Bad port');
     });
 
     it('should reject port 0', async () => {
@@ -700,7 +706,7 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       expect(out).toContain('allow (outgoing)');
       expect(out).toContain('22/tcp');
       expect(out).toContain('80/tcp');
-      expect(out).toContain('443/tcp');
+      expect(out).toMatch(/^443 +ALLOW IN/m);
     });
 
     it('should handle database server setup with IP restrictions', async () => {
@@ -775,7 +781,8 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
     it('should allow rule with interface "on eth0"', async () => {
       const server = new LinuxServer('linux-server', 'SRV1');
       const out = await server.executeCommand('ufw allow in on eth0 80/tcp');
-      expect(out).toContain('Rules updated');
+      expect(out).toBe('ERROR: Wrong number of arguments');
+      expect(await server.executeCommand('ufw allow in on eth0 to any port 80 proto tcp')).toContain('Rules updated');
 
       await server.executeCommand('ufw enable');
       const status = await server.executeCommand('ufw status');
@@ -785,7 +792,7 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
     it('should deny outgoing on specific interface', async () => {
       const server = new LinuxServer('linux-server', 'SRV1');
-      const out = await server.executeCommand('ufw deny out on ens33 25/tcp');
+      const out = await server.executeCommand('ufw deny out on ens33 to any port 25 proto tcp');
       expect(out).toContain('Rules updated');
 
       await server.executeCommand('ufw enable');
@@ -820,17 +827,18 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
       await server.executeCommand('ufw enable');
       const status = await server.executeCommand('ufw status');
-      expect(status).toContain('22/tcp');
+      expect(status).toMatch(/^OpenSSH +ALLOW +Anywhere *$/m);
     });
 
     it('should allow multi-word app profile (Nginx Full)', async () => {
       const server = new LinuxServer('linux-server', 'SRV1');
       const out = await server.executeCommand('ufw allow Nginx Full');
-      expect(out).toContain('Rules updated');
+      expect(out).toBe("ERROR: Need 'to' or 'from' clause");
+      expect(await server.executeCommand("ufw allow 'Nginx Full'")).toContain('Rules updated');
 
       await server.executeCommand('ufw enable');
       const status = await server.executeCommand('ufw status');
-      expect(status).toContain('80,443/tcp');
+      expect(status).toMatch(/^Nginx Full +ALLOW +Anywhere *$/m);
     });
 
     it('should support comment on from-rule', async () => {
@@ -989,12 +997,12 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       expect(out).toContain('/usr/sbin/ufw');
     });
 
-    it('should show default policies in user.rules', async () => {
+    it('keeps the default policies in /etc/default/ufw', async () => {
       const server = new LinuxServer('linux-server', 'SRV1');
       await server.executeCommand('ufw default reject incoming');
       await server.executeCommand('ufw allow 22/tcp');
-      const rules = await server.executeCommand('cat /etc/ufw/user.rules');
-      expect(rules).toContain('default incoming: reject');
+      const defaults = await server.executeCommand('cat /etc/default/ufw');
+      expect(defaults).toContain('DEFAULT_INPUT_POLICY="REJECT"');
     });
 
     it('should read before.rules content', async () => {
@@ -1312,36 +1320,28 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
   describe('G8-18: Rate limiting', () => {
     it('should accept packets under the rate limit', async () => {
-      const { LinuxIptablesManager } = await import('@/network/devices/linux/LinuxIptablesManager');
-      const { LinuxFirewallManager } = await import('@/network/devices/linux/LinuxFirewallManager');
-      const ipt = new LinuxIptablesManager();
-      const ip6t = new LinuxIptablesManager(undefined, undefined, { family: 6 });
-      const fw = new LinuxFirewallManager(undefined, ipt, ip6t);
-      fw.execute(['limit', '22/tcp']);
-      fw.execute(['enable']);
+      const { server, ipt, ip6t } = await firewalledServer();
+      await server.executeCommand('ufw limit 22/tcp');
+      await server.executeCommand('ufw enable');
 
       // First few packets should be accepted (under 6 in 30s)
       const result = ipt.filterPacket({
         direction: 'in', protocol: 6,
         srcIP: '10.0.0.1', dstIP: '10.0.0.2',
-        srcPort: 12345, dstPort: 22, iface: 'eth0',
+        srcPort: 12345, dstPort: 22, iface: 'eth0', dstAddrType: 'LOCAL',
       });
       expect(result).toBe('accept');
     });
 
     it('should drop packets over the rate limit', async () => {
-      const { LinuxIptablesManager } = await import('@/network/devices/linux/LinuxIptablesManager');
-      const { LinuxFirewallManager } = await import('@/network/devices/linux/LinuxFirewallManager');
-      const ipt = new LinuxIptablesManager();
-      const ip6t = new LinuxIptablesManager(undefined, undefined, { family: 6 });
-      const fw = new LinuxFirewallManager(undefined, ipt, ip6t);
-      fw.execute(['limit', '22/tcp']);
-      fw.execute(['enable']);
+      const { server, ipt, ip6t } = await firewalledServer();
+      await server.executeCommand('ufw limit 22/tcp');
+      await server.executeCommand('ufw enable');
 
       const knock = (srcPort: number) => ipt.filterPacket({
         direction: 'in' as const, protocol: 6,
         srcIP: '10.0.0.1', dstIP: '10.0.0.2',
-        srcPort, dstPort: 22, iface: 'eth0',
+        srcPort, dstPort: 22, iface: 'eth0', dstAddrType: 'LOCAL',
       });
 
       for (let i = 0; i < 5; i++) {
@@ -1351,18 +1351,14 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
     });
 
     it('should track rate limit per source IP', async () => {
-      const { LinuxIptablesManager } = await import('@/network/devices/linux/LinuxIptablesManager');
-      const { LinuxFirewallManager } = await import('@/network/devices/linux/LinuxFirewallManager');
-      const ipt = new LinuxIptablesManager();
-      const ip6t = new LinuxIptablesManager(undefined, undefined, { family: 6 });
-      const fw = new LinuxFirewallManager(undefined, ipt, ip6t);
-      fw.execute(['limit', '22/tcp']);
-      fw.execute(['enable']);
+      const { server, ipt, ip6t } = await firewalledServer();
+      await server.executeCommand('ufw limit 22/tcp');
+      await server.executeCommand('ufw enable');
 
       const knock = (srcIP: string, srcPort: number) => ipt.filterPacket({
         direction: 'in' as const, protocol: 6,
         srcIP, dstIP: '10.0.0.2',
-        srcPort, dstPort: 22, iface: 'eth0',
+        srcPort, dstPort: 22, iface: 'eth0', dstAddrType: 'LOCAL',
       });
 
       for (let i = 0; i < 6; i++) knock('10.0.0.1', 40000 + i);
@@ -1389,37 +1385,29 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
     });
 
     it('should apply default deny policy on real IPv6 packets, not just v4 (PRD-Iptables-UFW.md Phase 4)', async () => {
-      const { LinuxIptablesManager } = await import('@/network/devices/linux/LinuxIptablesManager');
-      const { LinuxFirewallManager } = await import('@/network/devices/linux/LinuxFirewallManager');
-      const ipt = new LinuxIptablesManager();
-      const ip6t = new LinuxIptablesManager(undefined, undefined, { family: 6 });
-      const fw = new LinuxFirewallManager(undefined, ipt, ip6t);
-      fw.execute(['enable']);
+      const { server, ipt, ip6t } = await firewalledServer();
+      await server.executeCommand('ufw enable');
 
       // Default deny incoming — an IPv6 TCP packet should be dropped via
       // ip6tables INPUT policy DROP, exactly like the v4 one.
       const v4Result = ipt.filterPacket({
         direction: 'in', protocol: 6,
         srcIP: '10.0.0.1', dstIP: '10.0.0.2',
-        srcPort: 12345, dstPort: 80, iface: 'eth0',
+        srcPort: 12345, dstPort: 80, iface: 'eth0', dstAddrType: 'LOCAL',
       });
       const v6Result = ip6t.filterPacket({
         direction: 'in', protocol: 6,
         srcIP: 'fd00::2', dstIP: 'fd00::1',
-        srcPort: 12345, dstPort: 80, iface: 'eth0',
+        srcPort: 12345, dstPort: 80, iface: 'eth0', dstAddrType: 'LOCAL',
       });
       expect(v4Result).toBe('drop');
       expect(v6Result).toBe('drop');
     });
 
     it('a "ufw allow" rule is really injected into ip6tables, not just displayed with a (v6) tag', async () => {
-      const { LinuxIptablesManager } = await import('@/network/devices/linux/LinuxIptablesManager');
-      const { LinuxFirewallManager } = await import('@/network/devices/linux/LinuxFirewallManager');
-      const ipt = new LinuxIptablesManager();
-      const ip6t = new LinuxIptablesManager(undefined, undefined, { family: 6 });
-      const fw = new LinuxFirewallManager(undefined, ipt, ip6t);
-      fw.execute(['allow', '80/tcp']); // adds a v4 rule + a real v6 rule
-      fw.execute(['enable']);
+      const { server, ipt, ip6t } = await firewalledServer();
+      await server.executeCommand('ufw allow 80/tcp'); // adds a v4 rule + a real v6 rule
+      await server.executeCommand('ufw enable');
 
       // The v6 rule must actually be present in the live ip6tables engine.
       const rendered = ip6t.execute(['-S', 'ufw6-user-input']).output;
@@ -1428,33 +1416,29 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       const v4Result = ipt.filterPacket({
         direction: 'in', protocol: 6,
         srcIP: '10.0.0.1', dstIP: '10.0.0.2',
-        srcPort: 12345, dstPort: 80, iface: 'eth0',
+        srcPort: 12345, dstPort: 80, iface: 'eth0', dstAddrType: 'LOCAL',
       });
       const v6Result = ip6t.filterPacket({
         direction: 'in', protocol: 6,
         srcIP: 'fd00::2', dstIP: 'fd00::1',
-        srcPort: 12345, dstPort: 80, iface: 'eth0',
+        srcPort: 12345, dstPort: 80, iface: 'eth0', dstAddrType: 'LOCAL',
       });
       expect(v4Result).toBe('accept');
       expect(v6Result).toBe('accept');
     });
 
     it('a rule scoped to a literal IPv4 source has no v6 counterpart at all', async () => {
-      const { LinuxIptablesManager } = await import('@/network/devices/linux/LinuxIptablesManager');
-      const { LinuxFirewallManager } = await import('@/network/devices/linux/LinuxFirewallManager');
-      const ipt = new LinuxIptablesManager();
-      const ip6t = new LinuxIptablesManager(undefined, undefined, { family: 6 });
-      const fw = new LinuxFirewallManager(undefined, ipt, ip6t);
+      const { server, ipt, ip6t } = await firewalledServer();
       // Add rule from specific IPv4 → allows TCP port 80 from 10.0.0.1 only;
       // no v6 duplicate is created since the source is IPv4-specific.
-      fw.execute(['allow', 'from', '10.0.0.1', 'to', 'any', 'port', '80']);
-      fw.execute(['enable']);
+      await server.executeCommand('ufw allow from 10.0.0.1 to any port 80');
+      await server.executeCommand('ufw enable');
 
       // UDP packet to port 80 from a different v4 source → dropped by default policy
       const v4Result = ipt.filterPacket({
         direction: 'in', protocol: 17,
         srcIP: '192.168.1.1', dstIP: '10.0.0.2',
-        srcPort: 12345, dstPort: 80, iface: 'eth0',
+        srcPort: 12345, dstPort: 80, iface: 'eth0', dstAddrType: 'LOCAL',
       });
       expect(v4Result).toBe('drop');
 
@@ -1463,30 +1447,26 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       const v6Result = ip6t.filterPacket({
         direction: 'in', protocol: 6,
         srcIP: 'fd00::2', dstIP: 'fd00::1',
-        srcPort: 12345, dstPort: 80, iface: 'eth0',
+        srcPort: 12345, dstPort: 80, iface: 'eth0', dstAddrType: 'LOCAL',
       });
       expect(v6Result).toBe('drop');
     });
 
     it('should drop after rule deleted via iptables, on both v4 and v6', async () => {
-      const { LinuxIptablesManager } = await import('@/network/devices/linux/LinuxIptablesManager');
-      const { LinuxFirewallManager } = await import('@/network/devices/linux/LinuxFirewallManager');
-      const ipt = new LinuxIptablesManager();
-      const ip6t = new LinuxIptablesManager(undefined, undefined, { family: 6 });
-      const fw = new LinuxFirewallManager(undefined, ipt, ip6t);
+      const { server, ipt, ip6t } = await firewalledServer();
       // allow 80/tcp → creates v4 rule + v6 rule
-      fw.execute(['allow', '80/tcp']);
-      fw.execute(['enable']);
+      await server.executeCommand('ufw allow 80/tcp');
+      await server.executeCommand('ufw enable');
 
       const v4Packet = {
         direction: 'in' as const, protocol: 6,
         srcIP: '10.0.0.1', dstIP: '10.0.0.2',
-        srcPort: 12345, dstPort: 80, iface: 'eth0',
+        srcPort: 12345, dstPort: 80, iface: 'eth0', dstAddrType: 'LOCAL',
       };
       const v6Packet = {
         direction: 'in' as const, protocol: 6,
         srcIP: 'fd00::2', dstIP: 'fd00::1',
-        srcPort: 12345, dstPort: 80, iface: 'eth0',
+        srcPort: 12345, dstPort: 80, iface: 'eth0', dstAddrType: 'LOCAL',
       };
 
       // Verify both are allowed first
@@ -1494,7 +1474,7 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       expect(ip6t.filterPacket(v6Packet)).toBe('accept');
 
       // Delete the rule via UFW — removes the v4 rule and its v6 counterpart
-      fw.execute(['delete', 'allow', '80/tcp']);
+      await server.executeCommand('ufw delete allow 80/tcp');
 
       // Now both should be dropped (both engines' rules rebuilt)
       expect(ipt.filterPacket(v4Packet)).toBe('drop');
@@ -1572,7 +1552,7 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       const v1 = ipt.filterPacket({
         direction: 'forward', protocol: 6,
         srcIP: '10.0.0.1', dstIP: '192.168.1.1',
-        srcPort: 1234, dstPort: 80, iface: 'eth0', outIface: 'eth1',
+        srcPort: 1234, dstPort: 80, iface: 'eth0', dstAddrType: 'LOCAL', outIface: 'eth1',
       });
       expect(v1).toBe('accept');
 
@@ -1580,7 +1560,7 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       const v2 = ipt.filterPacket({
         direction: 'forward', protocol: 6,
         srcIP: '172.16.0.1', dstIP: '192.168.1.1',
-        srcPort: 1234, dstPort: 80, iface: 'eth0', outIface: 'eth1',
+        srcPort: 1234, dstPort: 80, iface: 'eth0', dstAddrType: 'LOCAL', outIface: 'eth1',
       });
       expect(v2).toBe('drop');
     });

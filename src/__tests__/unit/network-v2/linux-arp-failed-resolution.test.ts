@@ -27,16 +27,16 @@ describe('Unreachable ARP target leaves a FAILED neigh entry', () => {
     expect(neigh).toMatch(/^10\.0\.0\.99 .* FAILED$/m);
   });
 
-  it('arp -n omits FAILED entries (real net-tools)', async () => {
+  it('arp -n prints a FAILED entry as incomplete', async () => {
     await pc.executeCommand('ping -c 1 -W 1 10.0.0.99');
     const arp = await pc.executeCommand('arp -n');
-    expect(arp).not.toMatch(/^10\.0\.0\.99\b/m);
+    expect(arp).toMatch(/^10\.0\.0\.99 +\(incomplete\) +eth0$/m);
   });
 
-  it('/proc/net/arp omits FAILED entries (real kernel)', async () => {
+  it('/proc/net/arp keeps a FAILED entry, without hardware address', async () => {
     await pc.executeCommand('ping -c 1 -W 1 10.0.0.99');
     const proc = await pc.executeCommand('cat /proc/net/arp');
-    expect(proc).not.toMatch(/^10\.0\.0\.99\b/m);
+    expect(proc).toMatch(/^10\.0\.0\.99 +0x1 +0x0 +00:00:00:00:00:00 +\* +eth0$/m);
   });
 
   it('a later successful ping clears the FAILED entry', async () => {

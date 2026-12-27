@@ -33,7 +33,8 @@ export class DiskPartition {
   readonly fsType: string;
   /** Mount point, or empty when not mounted. */
   readonly mountPoint: string;
-  readonly uuid: string;
+  readonly uuidAtFormat: string;
+  uuid: string;
   label: string;
 
   constructor(init: DiskPartitionInit) {
@@ -41,7 +42,8 @@ export class DiskPartition {
     this.sizeBytes = init.sizeBytes;
     this.fsType = init.fsType ?? '';
     this.mountPoint = init.mountPoint ?? '';
-    this.uuid = init.uuid ?? '';
+    this.uuidAtFormat = init.uuid ?? '';
+    this.uuid = this.uuidAtFormat;
     this.label = init.label ?? '';
   }
 

@@ -194,7 +194,7 @@ describe('the Debian packaging', () => {
   });
 
   it('the daily script reports by mail and rotates its log', async () => {
-    await run('aideinit > /dev/null; echo "10.0.0.9 leurre" >> /etc/hosts');
+    await run('systemctl start postfix; aideinit > /dev/null; echo "10.0.0.9 leurre" >> /etc/hosts');
     expect(await run('/etc/cron.daily/aide; echo "rc=$?"')).toBe('rc=0');
     expect(await run('ls /var/log/aide')).toBe('aide.log  aide.log.0');
     expect(await run('sed -n 2p /var/log/aide/aide.log')).toBe('AIDE returned with exit code 5. Added and changed entries detected!');

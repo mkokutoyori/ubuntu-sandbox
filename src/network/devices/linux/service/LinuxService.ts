@@ -27,6 +27,7 @@ const ACTIVE_SUBSTATE_OF_NON_SERVICE: Record<Exclude<ReturnType<typeof unitSuffi
   timer: 'waiting',
   path: 'waiting',
   scope: 'running',
+  slice: 'active',
 };
 
 const AUTO_RESTART: ReadonlySet<RestartPolicy> = new Set<RestartPolicy>([

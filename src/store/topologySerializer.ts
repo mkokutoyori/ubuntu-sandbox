@@ -28,6 +28,7 @@
  *                    across the round-trip, not just the narrow fields above.
  */
 
+import { rewriteFormerUfwRules } from '@/network/devices/linux/ufw/FormerRulesFile';
 import { ETC_RESOLV_CONF } from '@/network/devices/linux/net/ResolvConfPaths';
 import { belongsTo } from '@/network/devices/deviceFamilies';
 import { ciscoConfigReplayLines } from '@/network/devices/shells/cisco/ciscoConfigReplay';
@@ -1177,12 +1178,12 @@ function restoreLinuxServices(
 function restoreIptables(device: LinuxMachine, v4?: string, v6?: string): void {
   const exec = (device as unknown as {
     executor: {
-      iptables: { executeRestore(t: string): unknown };
-      ip6tables: { executeRestore(t: string): unknown };
+      iptables: { executeRestore(t: string, options: { counters: boolean }): unknown };
+      ip6tables: { executeRestore(t: string, options: { counters: boolean }): unknown };
     };
   }).executor;
-  if (v4) exec.iptables.executeRestore(v4);
-  if (v6) exec.ip6tables.executeRestore(v6);
+  if (v4) exec.iptables.executeRestore(v4, { counters: true });
+  if (v6) exec.ip6tables.executeRestore(v6, { counters: true });
 }
 
 /**
@@ -1728,6 +1729,7 @@ function restoreLinuxFiles(
     vfs.createSymlink(link.path, link.target, link.uid, link.gid);
   }
   restoreFileContents(vfs, files.filter((file) => !holdsFormerResolverState(file)));
+  rewriteFormerUfwRules(vfs);
   for (const d of directories) if (d.attributes !== undefined) vfs.setInodeFlags(d.path, d.attributes);
 }
 
@@ -1868,7 +1870,7 @@ function carriesOracle(saved: TopologyDeviceExport): boolean {
 }
 
 function installationInstant(devices: Iterable<Equipment>): string | undefined {
-  const births = [...devices].flatMap((device) => (belongsTo('LinuxMachine', device) ? [linuxVfs(device).resolveInode(INSTALLED_WITNESS)?.mtime ?? Infinity] : []));
+  const births = [...devices].flatMap((device) => (belongsTo('LinuxMachine', device) ? [linuxVfs(device).resolveInode(INSTALLED_WITNESS)?.ctime ?? Infinity] : []));
   const first = Math.min(...births);
   return Number.isFinite(first) ? new Date(first).toISOString() : undefined;
 }

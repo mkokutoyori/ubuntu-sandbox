@@ -74,8 +74,8 @@ function originator(mail: AcceptedMail, parameters: PostfixParameters): string {
 
 const byteLength = (text: string): number => new TextEncoder().encode(text.replace(/\r\n/g, '\n')).length;
 
-export class PostfixService implements SmtpServerPolicy, MailSubmissionService {
-  private readonly smtpdPids = new Map<string, number>();
+export class PostfixService implements MailSubmissionService {
+  private readonly smtpdSessions = new Map<string, { readonly pid: number; readonly program: string }>();
   private readonly openQueueFiles = new Map<string, string>();
   private readonly daemonPids = new Map<string, number>();
   private readonly queuedMessages = new Map<string, string>();
@@ -145,7 +145,7 @@ export class PostfixService implements SmtpServerPolicy, MailSubmissionService {
     this.watching = true;
     const { bus } = this.host;
     bus.subscribe('smtp.session.opened', ({ payload }) => {
-      this.smtpdPids.set(payload.connectionId, this.host.nextPid());
+      this.smtpdSessions.set(payload.connectionId, { pid: this.host.nextPid(), program: `${payload.syslogName ?? 'postfix'}/smtpd` });
       this.smtpd(payload.connectionId, `connect from ${this.peer(payload.remoteIp)}`);
     });
     bus.subscribe('smtp.mail.accepted', ({ payload }) => { this.openQueueFiles.delete(payload.connectionId); });
@@ -156,15 +156,23 @@ export class PostfixService implements SmtpServerPolicy, MailSubmissionService {
         this.smtpd(connectionId, `${this.openQueueFiles.get(connectionId) ?? 'NOQUEUE'}: ${abort.reason} after ${abort.where} from ${peer}`);
       }
       this.smtpd(connectionId, `disconnect from ${peer}${payload.commandStats}`);
-      this.smtpdPids.delete(connectionId);
+      this.smtpdSessions.delete(connectionId);
       this.openQueueFiles.delete(connectionId);
     });
   }
 
-  banner(): string { return this.parameters().value('smtpd_banner'); }
+  policyOf(overrides: ReadonlyMap<string, string>): SmtpServerPolicy {
+    return {
+      banner: () => this.parameters(overrides).value('smtpd_banner'),
+      recipientRefusal: (request) => this.recipientRefusal(request, this.parameters(overrides)),
+      verification: (request) => this.verification(request, this.parameters(overrides)),
+      etrn: (domain) => reply(459, `<${domain}>: service unavailable`),
+      receivedHeader: (connectionId, facts) => this.receivedHeader(connectionId, facts),
+      accept: (connectionId, message) => this.accept(connectionId, message),
+    };
+  }
 
-  recipientRefusal(request: SmtpRecipientRequest): SmtpReply | null {
-    const parameters = this.parameters();
+  private recipientRefusal(request: SmtpRecipientRequest, parameters: PostfixParameters): SmtpReply | null {
     const verdict = this.relayVerdict(parameters, request) ?? this.unknownLocalRecipient(parameters, request.recipient);
     if (verdict === undefined) {
       if (!this.openQueueFiles.has(request.connectionId)) {
@@ -174,13 +182,22 @@ export class PostfixService implements SmtpServerPolicy, MailSubmissionService {
       }
       return null;
     }
+    return this.rejected('RCPT', request, verdict);
+  }
+
+  private verification(request: SmtpRecipientRequest, parameters: PostfixParameters): SmtpReply | null {
+    const verdict = this.relayVerdict(parameters, request) ?? this.unknownLocalRecipient(parameters, request.recipient);
+    return verdict === undefined ? null : this.rejected('VRFY', request, verdict);
+  }
+
+  private rejected(command: 'RCPT' | 'VRFY', request: SmtpRecipientRequest, verdict: Exclude<PermitOrDeny, string>): SmtpReply {
     const id = this.openQueueFiles.get(request.connectionId) ?? 'NOQUEUE';
-    this.smtpd(request.connectionId, `${id}: reject: RCPT from ${this.peer(request.clientIp)}: ${verdict.code} ${verdict.dsn} ${verdict.text};`
+    this.smtpd(request.connectionId, `${id}: reject: ${command} from ${this.peer(request.clientIp)}: ${verdict.code} ${verdict.dsn} ${verdict.text};`
       + ` from=<${request.sender}> to=<${request.recipient}> proto=${request.protocol} helo=<${request.helo}>`);
     return replyEnhanced(verdict.code, verdict.dsn, verdict.text);
   }
 
-  receivedHeader(connectionId: string, facts: ReceivedHeader): string {
+  private receivedHeader(connectionId: string, facts: ReceivedHeader): string {
     const parameters = this.parameters();
     const date = this.mailDate(facts.timestamp);
     const by = `\tby ${parameters.value('myhostname')} (${parameters.value('mail_name')}) with ${facts.withProtocol} id ${this.openQueueFiles.get(connectionId)}`;
@@ -190,7 +207,7 @@ export class PostfixService implements SmtpServerPolicy, MailSubmissionService {
     ].join('\r\n');
   }
 
-  accept(connectionId: string, message: SmtpDeliveredMessage): SmtpReply {
+  private accept(connectionId: string, message: SmtpDeliveredMessage): SmtpReply {
     const id = this.openQueueFiles.get(connectionId) ?? this.newQueueId();
     this.openQueueFiles.delete(connectionId);
     const { envelope } = message;
@@ -337,8 +354,8 @@ export class PostfixService implements SmtpServerPolicy, MailSubmissionService {
     });
   }
 
-  private parameters(): PostfixParameters {
-    return new PostfixParameters(this.host.files.readFile(POSTFIX_MAIN_CF) ?? '', this.host.hostname());
+  parameters(overrides?: ReadonlyMap<string, string>): PostfixParameters {
+    return new PostfixParameters(this.host.files.readFile(POSTFIX_MAIN_CF) ?? '', this.host.hostname(), overrides);
   }
 
   private newQueueId(): string {
@@ -351,7 +368,8 @@ export class PostfixService implements SmtpServerPolicy, MailSubmissionService {
   }
 
   private smtpd(connectionId: string, message: string): void {
-    this.host.log('postfix/smtpd', message, this.smtpdPids.get(connectionId) ?? this.host.nextPid());
+    const { program, pid } = this.smtpdSessions.get(connectionId) ?? { program: 'postfix/smtpd', pid: this.host.nextPid() };
+    this.host.log(program, message, pid);
   }
 
   private daemon(name: string, message: string): void {

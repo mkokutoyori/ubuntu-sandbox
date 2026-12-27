@@ -72,7 +72,10 @@ async function labo(versA: number, versB: number, adSelect?: string) {
   }
   await taper(srv, ['ip link add bond0 type bond',
     `ip link set bond0 type bond mode 802.3ad${adSelect ? ` ad_select ${adSelect}` : ''}`]);
-  for (const nic of nics) await srv.executeCommand(`ip link set ${nic} master bond0`);
+  for (const nic of nics) {
+    await srv.executeCommand(`ip link set ${nic} down`);
+    await srv.executeCommand(`ip link set ${nic} master bond0`);
+  }
   await vi.advanceTimersByTimeAsync(LACP_PERIODIC_MS);
   return { srv, swA, swB, nics };
 }

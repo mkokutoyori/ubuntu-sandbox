@@ -122,7 +122,7 @@ describe('Linux : l\'interface lo est un vrai port', () => {
   /** Le noyau la crée et personne ne la supprime. */
   it('`ip link del lo` est refusé', async () => {
     const pc = new LinuxPC('linux-pc', 'srv1');
-    expect(await sh(pc, 'sudo ip link del lo')).toContain('Operation not permitted');
+    expect(await sh(pc, 'sudo ip link del lo')).toContain('Operation not supported');
     expect(await sh(pc, 'ip link show lo')).toContain('1: lo:');
   });
 

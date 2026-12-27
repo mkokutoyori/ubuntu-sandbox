@@ -180,7 +180,7 @@ export class LinuxLogManager {
    */
   private kernelRelease = '5.15.0-130-generic';
 
-  private readonly bootFacts: KernelBootFacts;
+  private get bootFacts(): KernelBootFacts { return this.readBootFacts(); }
 
   private nowMs: () => number = simulationNowMs;
 
@@ -334,8 +334,7 @@ export class LinuxLogManager {
 
   setProcessProbe(probe: (pid: number) => ProcessFacts | null): void { this.processProbe = probe; }
 
-  constructor(private vfs: VirtualFileSystem, private readonly bootedAtMs: () => number, facts?: KernelBootFacts, private readonly machineId: () => string = () => '0'.repeat(32), private readonly bootId: () => string = () => '0'.repeat(32)) {
-    this.bootFacts = facts ?? defaultKernelBootFacts();
+  constructor(private vfs: VirtualFileSystem, private readonly bootedAtMs: () => number, private readonly readBootFacts: () => KernelBootFacts = defaultKernelBootFacts, private readonly machineId: () => string = () => '0'.repeat(32), private readonly bootId: () => string = () => '0'.repeat(32)) {
     this.kernelRelease = this.bootFacts.kernelRelease;
     this.provisionJournalDirectory('/var/log/journal');
     this.currentJournald = this.openJournald();

@@ -50,7 +50,8 @@ async function expectStrict(
   normalise: (s: string) => string = stripTrailing,
 ): Promise<void> {
   const local = normalise(await lan.pc2.executeCommand(cmd));
-  const ssh = normalise((await sshExec(lan.pc1, PC2_IP, cmd)).stdout);
+  const remote = await sshExec(lan.pc1, PC2_IP, cmd);
+  const ssh = normalise(`${remote.stdout}${remote.stderr}`);
   expect(local.toLowerCase()).not.toContain('command not found');
   expect(ssh.toLowerCase()).not.toContain('command not found');
   expect(ssh).toStrictEqual(local);
@@ -227,12 +228,12 @@ describe('SSH LAN — security, firewalls, editors, Oracle CLIs', () => {
 
   // SE19
   it('SE19 — `ufw status` matches local byte-exact', async () => {
-    await expectStrict(lan, 'ufw status');
+    await expectStrict(lan, 'ufw status 2>&1');
   });
 
   // SE20
   it('SE20 — `ufw status verbose` matches local byte-exact', async () => {
-    await expectStrict(lan, 'ufw status verbose');
+    await expectStrict(lan, 'ufw status verbose 2>&1');
   });
 
   // SE21
@@ -244,12 +245,12 @@ describe('SSH LAN — security, firewalls, editors, Oracle CLIs', () => {
   it('SE22 — `ufw default deny` returns the same wording local vs SSH', async () => {
     // Without root the command surfaces "permission denied" identically
     // through both shells; the goal here is to assert byte-coherence.
-    await expectStrict(lan, 'ufw default deny');
+    await expectStrict(lan, 'ufw default deny 2>&1');
   });
 
   // SE23
   it('SE23 — `ufw allow 22/tcp` returns the same wording local vs SSH', async () => {
-    await expectStrict(lan, 'ufw allow 22/tcp');
+    await expectStrict(lan, 'ufw allow 22/tcp 2>&1');
   });
 
   // ─── Process management ────────────────────────────────────────
@@ -285,7 +286,7 @@ describe('SSH LAN — security, firewalls, editors, Oracle CLIs', () => {
     expect(ssh.toLowerCase()).not.toContain('command not found');
     const nonSshd = (s: string) =>
       s.split('\n')
-        .filter(l => !/\bsshd\[|audit\[|systemd-logind\[|Started Session/.test(l))
+        .filter(l => !/\bsshd\[|\baudit\[|systemd-logind\[|Started Session/.test(l))
         .filter(l => !/Logs begin at /.test(l))
         .filter(l => l.trim().length > 0);
     const localLines = new Set(nonSshd(local));

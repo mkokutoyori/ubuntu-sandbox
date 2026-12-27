@@ -180,7 +180,7 @@ describe('Scénario 6 — xxd pour l\'inspection binaire des fichiers édités',
   it('produit un dump hexadécimal fidèle, utilisable pour comparer deux fichiers octet par octet', async () => {
     await pc.executeCommand('echo "Hello, World!" > /tmp/xxd-test.txt');
     const out = await pc.executeCommand('xxd /tmp/xxd-test.txt');
-    expect(out).toBe('00000000: 4865 6c6c 6f2c 2057 6f72 6c64 210a       Hello, World!.');
+    expect(out.trimEnd()).toBe('00000000: 4865 6c6c 6f2c 2057 6f72 6c64 210a       Hello, World!.');
   });
 
   it('detects a trailing-newline difference between two otherwise-identical files', async () => {
@@ -189,7 +189,7 @@ describe('Scénario 6 — xxd pour l\'inspection binaire des fichiers édités',
     const xxdA = await pc.executeCommand('xxd /tmp/a.txt');
     const xxdB = await pc.executeCommand('xxd /tmp/b.txt');
     expect(xxdA).not.toBe(xxdB);
-    expect(xxdB.split('\n').at(-1)).toMatch(/0a/); // trailing newline byte visible
+    expect(xxdB.trimEnd().split('\n').at(-1)).toMatch(/0a/); // trailing newline byte visible
   });
 
   it('reports a clean error for a missing file rather than throwing', async () => {

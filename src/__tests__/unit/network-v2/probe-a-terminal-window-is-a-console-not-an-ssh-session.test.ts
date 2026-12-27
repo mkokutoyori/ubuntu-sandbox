@@ -1,5 +1,5 @@
 /*
- * A terminal window opened on a Linux machine is a console login: its `-bash` is a child of init. `openShellSession`
+ * A terminal window opened on a Linux machine is a console login: its `-bash` is a child of the `login` agetty started on tty1. `openShellSession`
  * parented EVERY window's shell to the sshd master, whatever opened it, so a second window on a server looked like an
  * ssh login: ufw 0.36.1 (`ufw.util.under_ssh`, which walks the parent chain looking for sshd) asked "Command may disrupt
  * existing ssh connections" on a plain console and, with nobody to answer, said "Aborted". A shell opened by the ssh

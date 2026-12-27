@@ -6,7 +6,10 @@ import { SmtpServerSession, type SmtpServerConfig } from './SmtpServerSession';
 import { decodeCommand, encodeReply, reply, replyEnhanced, ENHANCED } from './replies';
 import { DEFAULT_PROTOCOL_LIMITS, exceedsCommandLineLimit, type SmtpProtocolLimits } from './limits';
 import { type TlsServerConfig, TlsServerSession, stepHandshake, encryptText, decryptText } from './starttls';
+import type { SmtpSessionAbort } from './events';
 import type { SmtpReply } from './types';
+
+const ANY_IPV4 = '0.0.0.0';
 
 export const SMTP_PORT = 25;
 export const SMTP_SUBMISSION_PORT = 587;
@@ -31,14 +34,15 @@ export interface SmtpServerOptions {
 }
 
 const END_OF_DATA = /(?:^|\r\n)\.\r\n/;
+const END_OF_DATA_WITH_BARE_LINE_FEEDS = /(?:^|\r?\n)\.\r?\n/;
 
-function endOfData(received: string): number | null {
-  const found = END_OF_DATA.exec(received);
+function endOfData(received: string, bareLineFeeds: boolean): number | null {
+  const found = (bareLineFeeds ? END_OF_DATA_WITH_BARE_LINE_FEEDS : END_OF_DATA).exec(received);
   return found === null ? null : found.index + found[0].length;
 }
 
 export class SmtpServer {
-  private listener: TcpListener | null = null;
+  private listeners: readonly TcpListener[] = [];
   private readonly limits: SmtpProtocolLimits;
   private readonly scheduler: IScheduler;
   private readonly tlsSource?: TlsServerConfig | (() => TlsServerConfig);
@@ -70,15 +74,14 @@ export class SmtpServer {
     this.beforeMessageAccepted = opts.beforeMessageAccepted;
   }
 
-  start(identity?: ListenerIdentity, backlog?: number): void {
-    if (this.listener) return;
-    this.listener = this.tcpStack.listen(this.port, { onAccept: (socket) => this.handleConnection(socket), identity, backlog });
+  start(identity?: ListenerIdentity, backlog?: number, addresses: readonly string[] = [ANY_IPV4]): void {
+    if (this.listeners.length > 0) return;
+    this.listeners = addresses.map((address) => this.tcpStack.listen(this.port, { onAccept: (socket) => this.handleConnection(socket), identity, backlog }, address));
   }
 
   stop(): void {
-    if (!this.listener) return;
-    this.tcpStack.closeListener(this.port);
-    this.listener = null;
+    for (const { localIp } of this.listeners) this.tcpStack.closeListener(this.port, localIp);
+    this.listeners = [];
   }
 
   private handleConnection(socket: TcpSocket): void {
@@ -88,15 +91,15 @@ export class SmtpServer {
     }
     const sessionConfig: SmtpServerConfig = {
       ...this.config,
-      tlsSupported: this.tlsSource !== undefined,
-      submissionMode: this.port === SMTP_SUBMISSION_PORT,
+      tlsSupported: this.config.tlsSupported ?? this.tlsSource !== undefined,
+      submissionMode: this.config.submissionMode ?? this.port === SMTP_SUBMISSION_PORT,
     };
     const session = new SmtpServerSession(sessionConfig, socket.remoteIp);
-    this.config.eventBus?.publish({ topic: 'smtp.session.opened', payload: { connectionId: session.connectionId, remoteIp: session.getRemoteIp() } });
+    this.config.eventBus?.publish({ topic: 'smtp.session.opened', payload: { connectionId: session.connectionId, remoteIp: session.getRemoteIp(), syslogName: this.config.syslogName } });
     let awaitingDataBody = false;
-    let dataReceived = '';
+    let input = '';
     let finished = false;
-    const finish = (reason?: 'timeout' | 'lost connection'): void => {
+    const finish = (reason?: SmtpSessionAbort['reason']): void => {
       if (finished) return;
       finished = true;
       this.config.eventBus?.publish({
@@ -193,80 +196,75 @@ export class SmtpServer {
       receive(text);
     });
 
+    const close = (reason?: SmtpSessionAbort['reason']): void => {
+      clearIdle();
+      finish(reason);
+      unsubscribe();
+      socket.close();
+    };
+
+    const receiveMessage = (): boolean => {
+      const end = endOfData(input, session.acceptsBareLineFeed);
+      if (end === null) return false;
+      const blob = input.slice(0, end);
+      input = input.slice(end);
+      awaitingDataBody = false;
+      answerMessage(session.handleDataBody(fileTextOfWireString(session.acceptsBareLineFeed ? blob.replace(/\r?\n/g, '\r\n') : blob)));
+      return true;
+    };
+
+    const answerMessage = (dataReply: SmtpReply): void => {
+      const delivered = dataReply.code < 400 ? session.lastDelivered : null;
+      const verdict = delivered === null ? undefined : this.beforeMessageAccepted?.(delivered);
+      if (verdict?.reject) {
+        writeReply(reply(550, verdict.reject));
+        return;
+      }
+      writeReply(dataReply);
+      if (delivered !== null) this.onMessageAccepted?.(delivered);
+    };
+
+    const receiveChunk = (size: number): boolean => {
+      if (input.length < size) return false;
+      const chunk = input.slice(0, size);
+      input = input.slice(size);
+      writeReply(session.handleChunk(fileTextOfWireString(chunk)));
+      return true;
+    };
+
+    const receiveLine = (isFirst: boolean): boolean => {
+      const end = session.acceptsBareLineFeed ? input.indexOf('\n') : input.indexOf('\r\n');
+      if (end < 0) return false;
+      const line = input.slice(0, end).replace(/\r$/, '');
+      input = input.slice(end + (session.acceptsBareLineFeed ? 1 : 2));
+      if (session.isAwaitingAuthContinuation()) writeReply(session.handleAuthContinuation(line));
+      else if (!isFirst && !session.pipeliningNegotiated()) writeReply(session.pipeliningRefused());
+      else if (exceedsCommandLineLimit(line, this.limits)) writeReply(session.lineTooLong());
+      else {
+        const command = decodeCommand(line);
+        for (const answer of command === null ? session.badSyntax() : session.handle(command)) {
+          writeReply(answer);
+          if (answer.code === 354) awaitingDataBody = true;
+        }
+      }
+      return true;
+    };
+
     const receive = (text: string): void => {
-      if (awaitingDataBody) {
-        dataReceived += text;
-        const end = endOfData(dataReceived);
-        if (end === null) {
-          armIdle();
-          return;
-        }
-        const blob = dataReceived.slice(0, end);
-        dataReceived = '';
-        awaitingDataBody = false;
-        const dataReply = session.handleDataBody(fileTextOfWireString(blob));
-        if (session.lastDelivered && this.beforeMessageAccepted) {
-          const verdict = this.beforeMessageAccepted(session.lastDelivered);
-          if (verdict?.reject) {
-            writeReply(reply(550, verdict.reject));
-            if (session.result !== 'closed') armIdle();
-            return;
-          }
-        }
-        writeReply(dataReply);
-        if (session.lastDelivered) this.onMessageAccepted?.(session.lastDelivered);
-        if (session.result !== 'closed') armIdle();
-        return;
-      }
-
-      if (session.isAwaitingAuthContinuation()) {
-        writeReply(session.handleAuthContinuation(text));
-        armIdle();
-        return;
-      }
-
-      const lines = text.split('\r\n').filter((l) => l.length > 0);
-      if (lines.length === 0) {
-        writeReply(reply(500, 'Syntax error, command unrecognized.'));
-        armIdle();
-        return;
-      }
-
-      for (let i = 0; i < lines.length; i++) {
-        if (i > 0 && !session.pipeliningNegotiated()) {
-          writeReply(reply(503, 'Pipelining not negotiated; send one command at a time.'));
-          continue;
-        }
-        if (exceedsCommandLineLimit(lines[i], this.limits)) {
-          writeReply(replyEnhanced(500, ENHANCED.SYNTAX_ERROR_COMMAND, 'Line too long.'));
-          continue;
-        }
-        const cmd = decodeCommand(lines[i]);
-        if (!cmd) {
-          writeReply(reply(500, 'Syntax error, command unrecognized.'));
-          continue;
-        }
-        for (const r of session.handle(cmd)) {
-          writeReply(r);
-          if (r.code === 354) awaitingDataBody = true;
-        }
-
-        if (session.consumeTlsUpgradeSignal() && this.tlsSource !== undefined) {
+      input += text;
+      for (let isFirst = true; session.result !== 'closed'; isFirst = false) {
+        const chunkSize = session.awaitedChunk;
+        const progressed = awaitingDataBody ? receiveMessage() : chunkSize !== null ? receiveChunk(chunkSize) : receiveLine(isFirst);
+        if (!progressed) break;
+        if (this.tlsSource !== undefined && session.consumeTlsUpgradeSignal()) {
           tls = new TlsServerSession(this.serverTlsConfig());
           wireState = 'tls-handshake';
+          input = '';
           break;
         }
-
-        if (session.result === 'closed') {
-          clearIdle();
-          finish();
-          unsubscribe();
-          socket.close();
-          return;
-        }
-        if (awaitingDataBody || session.isAwaitingAuthContinuation()) break;
       }
-      armIdle();
+      if (session.result === 'closed') close(session.limitReached ? 'too many errors' : undefined);
+      else armIdle();
     };
   }
 }

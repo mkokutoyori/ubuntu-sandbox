@@ -198,7 +198,7 @@ describe('ip neigh add', () => {
     const { pc1 } = await buildTwoRouterTopology();
 
     const out = await pc1.executeCommand('sudo ip neigh add 10.0.0.1 lladdr notamac dev eth0');
-    expect(out).toContain('Invalid argument');
+    expect(out).toBe('"notamac" is invalid lladdr.');
   });
 });
 
@@ -242,7 +242,7 @@ describe('ip neigh flush', () => {
     expect(neigh).toContain('192.168.1.1');
 
     // Flush all
-    await pc1.executeCommand('sudo ip neigh flush');
+    await pc1.executeCommand('sudo ip neigh flush all');
     neigh = await pc1.executeCommand('ip neigh show');
     expect(neigh).not.toContain('192.168.1.1');
   });

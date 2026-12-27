@@ -4,10 +4,11 @@ export interface SmtpConnectionRef {
 
 export interface SmtpPeerRef extends SmtpConnectionRef {
   readonly remoteIp: string;
+  readonly syslogName?: string;
 }
 
 export interface SmtpSessionAbort {
-  readonly reason: 'timeout' | 'lost connection';
+  readonly reason: 'timeout' | 'lost connection' | 'too many errors';
   readonly where: string;
   readonly transactionOpen: boolean;
 }

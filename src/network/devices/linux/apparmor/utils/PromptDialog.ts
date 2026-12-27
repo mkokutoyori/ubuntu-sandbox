@@ -3,8 +3,11 @@ import { ProfileToolError, type Heading } from './ToolRules';
 
 export type Question =
   | { readonly kind: 'key' }
-  | { readonly kind: 'line'; readonly prompt: string; readonly initial: string }
+  | { readonly kind: 'line'; readonly prompt: string; readonly initial: string; readonly printed?: boolean; readonly endsAtEof?: boolean; readonly catchesInterrupt?: boolean }
   | { readonly kind: 'pager'; readonly text: string };
+
+export const END_OF_INPUT = '\u0004';
+export const INTERRUPT = '\u0003';
 
 export type Dialogue<T> = Generator<Question, T, string>;
 
@@ -167,7 +170,7 @@ export class RunningDialog {
   private readonly steps: Dialogue<void>;
   private said = 0;
 
-  constructor(private readonly dialog: PromptDialog, body: Dialogue<void>) { this.steps = body; }
+  constructor(private readonly dialog: { readonly out: ToolOutput }, body: Dialogue<void>) { this.steps = body; }
 
   start(): DialogStep { return this.advance(() => this.steps.next()); }
 
@@ -208,7 +211,8 @@ export function answeredFrom(running: RunningDialog, stdin: string, keepReport: 
     all.exitCode = step.output.exitCode;
     if (step.question === null) return all;
     if (step.question.kind === 'line') {
-      step = running.answer(lines.shift() ?? '');
+      if (step.question.printed === true) emit(all, 'stdout', step.question.prompt);
+      step = running.answer(lines.shift() ?? (step.question.endsAtEof === true ? END_OF_INPUT : ''));
       continue;
     }
     running.abandon();

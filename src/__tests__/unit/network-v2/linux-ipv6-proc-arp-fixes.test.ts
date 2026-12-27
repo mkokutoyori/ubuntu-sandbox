@@ -83,29 +83,14 @@ describe('/proc/sys/net/ipv4/neigh/<iface>/ — per-interface ARP tunables', () 
   });
 });
 
-describe('arp -n / arp -e on an empty table — the header still prints', () => {
-  it('arp -n shows the tabular header even with zero entries', async () => {
+describe('arp on an empty table prints no heading, as arp_disp_2 only writes it before a first entry', () => {
+  it.each(['arp', 'arp -n', 'arp -e', 'arp -a'])('%s prints nothing', async (command) => {
     const pc = new LinuxPC('linux-pc', 'PC1', 0, 0);
-    const out = await pc.executeCommand('arp -n');
-    expect(out).toMatch(/Address\s+HWtype\s+HWaddress\s+Flags Mask\s+Iface/);
+    expect((await pc.executeCommand(command)).trim()).toBe('');
   });
 
-  it('arp -e shows the tabular header even with zero entries', async () => {
+  it('arp -v counts zero entries', async () => {
     const pc = new LinuxPC('linux-pc', 'PC1', 0, 0);
-    const out = await pc.executeCommand('arp -e');
-    expect(out).toMatch(/Address\s+HWtype\s+HWaddress\s+Flags Mask\s+Iface/);
-  });
-
-  it('bare arp -a on an empty table still prints nothing (BSD style, unaffected)', async () => {
-    const pc = new LinuxPC('linux-pc', 'PC1', 0, 0);
-    const out = await pc.executeCommand('arp -a');
-    expect(out.trim()).toBe('');
-  });
-
-  it('arp -v shows the tabular header plus an entry-count summary line', async () => {
-    const pc = new LinuxPC('linux-pc', 'PC1', 0, 0);
-    const out = await pc.executeCommand('arp -v');
-    expect(out).toMatch(/Address\s+HWtype\s+HWaddress\s+Flags Mask\s+Iface/);
-    expect(out).toContain('arp: in 0 entries');
+    expect(await pc.executeCommand('arp -v')).toBe('Entries: 0\tSkipped: 0\tFound: 0');
   });
 });

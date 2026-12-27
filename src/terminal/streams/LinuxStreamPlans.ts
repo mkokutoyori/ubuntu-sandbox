@@ -21,7 +21,7 @@ import { parseIostatArgs, renderIostatReport } from '@/network/devices/linux/sys
 import {
   parseDstatArgs, formatDstatHeader, formatDstatRow, newDstatRateState, DSTAT_USAGE, DSTAT_VERSION, DSTAT_LISTING,
 } from '@/network/devices/linux/system/Dstat';
-import { interleaveTcpdumpStreams, runTcpdump } from '@/network/devices/linux/network/tcpdump/TcpdumpRunner';
+import { interleaveTcpdumpStreams, runTcpdump } from '@/network/devices/linux/network/tcpdump/TcpdumpProgram';
 import { startSnmpdelta } from '@/network/snmp/netsnmp/Snmpdelta';
 import { followArguments, snapshotCommand } from '@/network/devices/linux/journal/JournalFollow';
 import { ncUnixClientPath } from '@/network/devices/linux/commands/net/Nc';

@@ -1,293 +1,412 @@
-import { TimeZone } from '../../../core/time/TimeZone';
-import { offsetMinutesAt, utcMsForLocal } from '../../../core/time/TimeZoneRegistry';
+import type { Tm } from '../time/Strptime';
+import { systemdClock, USEC_PER_MSEC, USEC_PER_SEC, type SystemdClock, type Zone } from './SystemdTime';
 
-/**
- * `OnCalendar=` — les événements calendaires de `systemd.time(7)`.
- *
- * `TimerScheduler` ne connaissait que trois mots : `minutely`, `hourly`,
- * `daily`. Tout le reste rendait `null`, donc pas de prochaine échéance,
- * donc un timer armé, affiché, et qui ne partait jamais. Or la forme
- * normale d'un timer systemd est justement une expression calendaire —
- * les unités livrées par Ubuntu écrivent `*-*-* 6,18:00`, `weekly`,
- * `Sun *-*-* 03:10:00`.
- *
- * Grammaire, telle que `systemd-analyze calendar` la normalise :
- *
- *     [jour-de-semaine] [année-mois-jour] heure:minute[:seconde]
- *
- * Chaque champ accepte `*`, une valeur, une liste `1,2`, un intervalle
- * `8..14`, et un pas `début/incrément`. Une expression sans `-` ni `:`
- * n'est pas une date : `15,45` seul est refusé, comme par le vrai.
- *
- * Les formes attendues et les échéances calculées ici ont été relevées
- * sur `systemd-analyze calendar` (systemd de la machine de mesure), pas
- * déduites de la page de manuel.
- */
+interface Component {
+  start: number;
+  stop: number;
+  repeat: number;
+}
 
-/** Un champ : `null` vaut « n'importe quelle valeur ». */
-type Field = ReadonlySet<number> | null;
+type Chain = Component[] | null;
 
 export interface CalendarSpec {
-  weekdays: Field;
-  years: Field;
-  months: Field;
-  days: Field;
-  hours: Field;
-  minutes: Field;
-  seconds: Field;
+  readonly weekdays: number;
+  readonly endOfMonth: boolean;
+  readonly year: Chain;
+  readonly month: Chain;
+  readonly day: Chain;
+  readonly hour: Chain;
+  readonly minute: Chain;
+  readonly microsecond: Chain;
+  readonly utc: boolean;
+  readonly timezone: string | null;
+  readonly dst: -1 | 0 | 1;
 }
 
-const DOW: Record<string, number> = {
-  sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6,
-  sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6,
+const MIN_YEAR = 1970;
+const MAX_YEAR = 2199;
+const MAX_COMPONENTS = 240;
+const MAX_ITERATIONS = 1000;
+const INT_MAX = 2 ** 31 - 1;
+const EVERY_WEEKDAY = 0b111_1111;
+const LAST_FORMATTABLE_USEC = 253_402_214_400 * USEC_PER_SEC;
+const UTC_SUFFIX = ' utc';
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const DAY_WORD = /^(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)(?=[-., ]|$)/i;
+
+class InvalidCalendar extends Error {}
+
+const refuse = (): never => { throw new InvalidCalendar(); };
+const only = (...values: readonly number[]): Component[] => values.map((start) => ({ start, stop: -1, repeat: 0 }));
+
+type Moments = Pick<CalendarSpec, 'weekdays' | 'month' | 'day' | 'hour' | 'minute' | 'microsecond'>;
+const at = (moments: Partial<Moments>): Moments => ({ weekdays: 0, month: null, day: null, hour: only(0), minute: only(0), microsecond: only(0), ...moments });
+const YEARLY = at({ month: only(1), day: only(1) });
+const TWICE_A_YEAR = at({ month: only(1, 7), day: only(1) });
+
+const SHORTHANDS: Readonly<Record<string, Moments>> = {
+  minutely: at({ hour: null, minute: null }), hourly: at({ hour: null }), daily: at({}), weekly: at({ weekdays: 1 }), monthly: at({ day: only(1) }),
+  annually: YEARLY, yearly: YEARLY, anually: YEARLY, quarterly: at({ month: only(1, 4, 7, 10), day: only(1) }),
+  biannually: TWICE_A_YEAR, 'bi-annually': TWICE_A_YEAR, semiannually: TWICE_A_YEAR, 'semi-annually': TWICE_A_YEAR,
 };
 
-/**
- * Les raccourcis, avec la forme vers laquelle le vrai les développe.
- * `weekly` n'est pas « tous les sept jours » mais « le lundi à minuit ».
- */
-const SHORTHANDS: Record<string, string> = {
-  minutely: '*-*-* *:*:00',
-  hourly: '*-*-* *:00:00',
-  daily: '*-*-* 00:00:00',
-  weekly: 'Mon *-*-* 00:00:00',
-  monthly: '*-*-01 00:00:00',
-  yearly: '*-01-01 00:00:00',
-  annually: '*-01-01 00:00:00',
-  quarterly: '*-01,04,07,10-01 00:00:00',
-  semiannually: '*-01,07-01 00:00:00',
-};
+class Reader {
+  at = 0;
 
-/** Développe `*`, `a,b`, `a..b` et `début/pas` sur les bornes du champ. */
-function parseField(raw: string, min: number, max: number): Field | undefined {
-  const text = raw.trim();
-  if (text === '' ) return undefined;
-  if (text === '*') return null;
-  const out = new Set<number>();
-  for (const part of text.split(',')) {
-    const [rangePart, stepRaw] = part.split('/');
-    const step = stepRaw === undefined ? 1 : Number.parseInt(stepRaw, 10);
-    if (!Number.isInteger(step) || step < 1) return undefined;
-    let lo: number;
-    let hi: number;
-    if (rangePart === '*') {
-      lo = min; hi = max;
-    } else if (rangePart.includes('..')) {
-      const [a, b] = rangePart.split('..');
-      lo = Number.parseInt(a, 10);
-      hi = Number.parseInt(b, 10);
-    } else {
-      lo = Number.parseInt(rangePart, 10);
-      // `0/15` veut dire « à partir de 0, tous les quarts d'heure » —
-      // le pas court jusqu'au bout du champ, pas jusqu'à la valeur seule.
-      hi = stepRaw === undefined ? lo : max;
-    }
-    if (!Number.isInteger(lo) || !Number.isInteger(hi) || lo < min || hi > max || lo > hi) {
-      return undefined;
-    }
-    for (let v = lo; v <= hi; v += step) out.add(v);
+  constructor(readonly text: string) {}
+
+  peek(ahead = 0): string { return this.text[this.at + ahead] ?? ''; }
+  startsWith(word: string): boolean { return this.text.startsWith(word, this.at); }
+  ended(): boolean { return this.at >= this.text.length; }
+  skipSpaces(): void { while (this.peek() === ' ') this.at++; }
+
+  match(pattern: RegExp): string | null {
+    const found = pattern.exec(this.text.slice(this.at))?.[0];
+    if (found === undefined) return null;
+    this.at += found.length;
+    return found;
   }
-  return out.size > 0 ? out : undefined;
-}
 
-function parseWeekdays(raw: string): Field | undefined {
-  const out = new Set<number>();
-  for (const part of raw.split(',')) {
-    const token = part.trim().toLowerCase();
-    if (token === '') return undefined;
-    if (token.includes('..')) {
-      const [a, b] = token.split('..');
-      const lo = DOW[a];
-      const hi = DOW[b];
-      if (lo === undefined || hi === undefined) return undefined;
-      // `Sat..Sun` enjambe la fin de semaine : on tourne.
-      for (let d = lo; ; d = (d + 1) % 7) {
-        out.add(d);
-        if (d === hi) break;
+  decimal(inMicroseconds: boolean): number {
+    const digits = this.match(/^\d+/) ?? refuse();
+    let value = Number(digits);
+    if (inMicroseconds) {
+      value *= USEC_PER_SEC;
+      if (this.peek() === '.' && this.peek(1) !== '.') {
+        this.at++;
+        const fraction = this.match(/^\d+/) ?? refuse();
+        value += Number(fraction.slice(0, 6).padEnd(6, '0')) + (Number(fraction[6] ?? '0') >= 5 ? 1 : 0);
       }
-      continue;
     }
-    const d = DOW[token];
-    if (d === undefined) return undefined;
-    out.add(d);
+    return value > INT_MAX ? refuse() : value;
   }
-  return out.size > 0 ? out : undefined;
+
+  chain(inMicroseconds: boolean): Chain {
+    if (this.peek() === '*') {
+      this.at++;
+      return inMicroseconds ? [{ start: 0, stop: -1, repeat: USEC_PER_SEC }] : null;
+    }
+    const chain: Component[] = [];
+    for (;;) {
+      if (chain.length > MAX_COMPONENTS) refuse();
+      const start = this.decimal(inMicroseconds);
+      let stop = -1;
+      let repeat = 0;
+      if (this.startsWith('..')) {
+        this.at += 2;
+        stop = this.decimal(inMicroseconds);
+        repeat = inMicroseconds ? USEC_PER_SEC : 1;
+      }
+      if (this.peek() === '/') {
+        this.at++;
+        repeat = this.decimal(inMicroseconds);
+        if (repeat === 0) refuse();
+      } else if (start > INT_MAX - repeat || (inMicroseconds && stop >= 0 && start + repeat > stop)) refuse();
+      if (!['', ' ', ',', '-', '~', ':'].includes(this.peek())) refuse();
+      chain.push({ start, stop, repeat });
+      if (this.peek() !== ',') return chain;
+      this.at++;
+    }
+  }
 }
 
-/** Analyse une expression `OnCalendar=`. Rend `null` si elle est invalide. */
-export function parseCalendar(expression: string): CalendarSpec | null {
-  const trimmed = expression.trim();
-  if (trimmed === '') return null;
-  const expanded = SHORTHANDS[trimmed.toLowerCase()] ?? trimmed;
-
-  let rest = expanded;
-  let weekdays: Field = null;
-
-  // Un premier mot qui n'est ni une date ni une heure est un jour de
-  // semaine — c'est ainsi que `Mon..Fri 09:00` se distingue de `09:00`.
-  const firstSpace = rest.indexOf(' ');
-  if (firstSpace > 0) {
-    const head = rest.slice(0, firstSpace);
-    if (!head.includes(':') && /[a-z]/i.test(head)) {
-      const parsed = parseWeekdays(head);
-      if (parsed === undefined) return null;
-      weekdays = parsed;
-      rest = rest.slice(firstSpace + 1).trim();
+function readWeekdays(reader: Reader): number {
+  let days = 0;
+  let from = -1;
+  for (let first = true; ; first = false) {
+    const word = reader.match(DAY_WORD);
+    if (word === null) return first ? 0 : refuse();
+    const day = DAYS.findIndex((name) => word.toLowerCase().startsWith(name.toLowerCase()));
+    days |= 1 << day;
+    if (from > day) refuse();
+    if (from >= 0) for (let between = from + 1; between < day; between++) days |= 1 << between;
+    if (reader.ended()) return days;
+    if (reader.peek() === ' ') {
+      reader.skipSpaces();
+      return days;
+    }
+    if (reader.peek() === ',') {
+      from = -1;
+      reader.at++;
+    } else {
+      if (from >= 0) refuse();
+      const separator = reader.match(/^(?:\.\.|-)/) ?? refuse();
+      from = separator === '' ? -1 : day;
+    }
+    if (reader.ended() || reader.peek() === ' ') {
+      reader.skipSpaces();
+      return from < 0 ? days : refuse();
     }
   }
+}
 
-  const parts = rest.split(/\s+/).filter((p) => p !== '');
-  let datePart: string | null = null;
-  let timePart: string | null = null;
-  if (parts.length === 2) {
-    [datePart, timePart] = parts;
-  } else if (parts.length === 1) {
-    // `03:00` est une heure ; `2026-01-01` est une date ; `15,45` n'est
-    // ni l'un ni l'autre et le vrai le refuse.
-    if (parts[0].includes(':')) timePart = parts[0];
-    else if (parts[0].includes('-')) datePart = parts[0];
-    else return null;
-  } else {
+type DateParts = Pick<CalendarSpec, 'year' | 'month' | 'day' | 'endOfMonth'>;
+const ANY_DATE: DateParts = { year: null, month: null, day: null, endOfMonth: false };
+
+function readDate(reader: Reader): DateParts {
+  if (reader.ended()) return ANY_DATE;
+  const from = reader.at;
+  const isBreak = (): boolean => reader.ended() || reader.peek() === ' ';
+  const separator = (): boolean => (reader.match(/^[-~]/) ?? refuse()) === '~';
+  const first = reader.chain(false);
+  if (reader.ended() || reader.peek() === ':') {
+    reader.at = from;
+    return ANY_DATE;
+  }
+  const afterFirst = separator();
+  const second = reader.chain(false);
+  if (isBreak()) {
+    reader.skipSpaces();
+    return { year: null, month: first, day: second, endOfMonth: afterFirst };
+  }
+  if (afterFirst) refuse();
+  const endOfMonth = separator();
+  const third = reader.chain(false);
+  if (!isBreak()) refuse();
+  reader.skipSpaces();
+  return { year: first, month: second, day: third, endOfMonth };
+}
+
+function readTime(reader: Reader): Pick<CalendarSpec, 'hour' | 'minute' | 'microsecond'> {
+  if (reader.ended()) return { hour: only(0), minute: only(0), microsecond: only(0) };
+  const hour = reader.chain(false);
+  if (reader.match(/^:/) === null) refuse();
+  const minute = reader.chain(false);
+  if (reader.ended()) return { hour, minute, microsecond: only(0) };
+  if (reader.match(/^:/) === null) refuse();
+  const microsecond = reader.chain(true);
+  return reader.ended() ? { hour, minute, microsecond } : refuse();
+}
+
+const compareComponents = (a: Component, b: Component): number => a.start - b.start || a.stop - b.stop || a.repeat - b.repeat;
+
+function normalized(chain: Chain): Chain {
+  if (chain === null) return null;
+  const tidied = chain.map(({ start, stop: given, repeat }) => {
+    const stop = given > start && repeat > 0 ? given - ((given - start) % repeat) : given;
+    return (stop > start && repeat > 0 && start + repeat > stop) || start === stop ? { start, stop: -1, repeat: 0 } : { start, stop, repeat };
+  }).sort(compareComponents);
+  return tidied.filter((component, index) => index === 0 || compareComponents(component, tidied[index - 1]) !== 0);
+}
+
+const fullYear = (year: number): number => (year < 0 ? year : year < 70 ? year + 2000 : year < 100 ? year + 1900 : year);
+
+function isValid(chain: Chain, from: number, highest: number, endOfMonth = false): boolean {
+  const to = endOfMonth ? highest - 3 : highest;
+  return (chain ?? []).every(({ start, stop, repeat }) => {
+    if (start < from || start > to || repeat > to - from) return false;
+    if (stop >= 0) return stop >= from && stop <= to && start + repeat <= stop;
+    return endOfMonth ? start - repeat >= from : start + repeat <= to;
+  });
+}
+
+function epochSpec(reader: Reader, zone: Pick<CalendarSpec, 'timezone' | 'dst'>): CalendarSpec {
+  const seconds = Number(reader.match(/^\d+/) ?? refuse());
+  if (!reader.ended() || seconds * USEC_PER_SEC >= LAST_FORMATTABLE_USEC) refuse();
+  const moment = new Date(seconds * 1000);
+  return {
+    ...zone, weekdays: 0, endOfMonth: false, utc: true, year: only(moment.getUTCFullYear()), month: only(moment.getUTCMonth() + 1), day: only(moment.getUTCDate()),
+    hour: only(moment.getUTCHours()), minute: only(moment.getUTCMinutes()), microsecond: only(moment.getUTCSeconds() * USEC_PER_SEC),
+  };
+}
+
+function splitZone(text: string, clock: SystemdClock): { readonly body: string } & Pick<CalendarSpec, 'utc' | 'timezone' | 'dst'> {
+  const lower = text.toLowerCase();
+  if (lower.endsWith(UTC_SUFFIX)) return { body: text.slice(0, -UTC_SUFFIX.length), utc: true, timezone: null, dst: -1 };
+  const names = clock.local.standardAndDaylightNames();
+  const local = names.findIndex((name) => name !== '' && lower.endsWith(` ${name.toLowerCase()}`));
+  if (local >= 0) return { body: text.slice(0, -names[local].length - 1), utc: false, timezone: null, dst: local as 0 | 1 };
+  const space = text.lastIndexOf(' ');
+  const named = text.slice(space + 1);
+  if (space < 0 || clock.zoneByName(named) === null) return { body: text, utc: false, timezone: null, dst: -1 };
+  return { body: text.slice(0, space), utc: named === 'UTC', timezone: named === 'UTC' ? null : named, dst: -1 };
+}
+
+function read(expression: string, clock: SystemdClock): CalendarSpec {
+  const { body, ...zone } = splitZone(expression, clock);
+  if (body === '') refuse();
+  const shorthand = Object.entries(SHORTHANDS).find(([name]) => name === body.toLowerCase())?.[1];
+  if (shorthand !== undefined) return { ...zone, ...shorthand, year: null, endOfMonth: false };
+  const reader = new Reader(body);
+  const weekdays = readWeekdays(reader);
+  if (reader.peek() === '@') {
+    reader.at++;
+    return { ...epochSpec(reader, zone), weekdays };
+  }
+  const date = readDate(reader);
+  return { ...zone, weekdays, ...date, ...readTime(reader) };
+}
+
+const defaultClock = systemdClock('UTC');
+
+export function parseCalendar(expression: string, clock: SystemdClock = defaultClock): CalendarSpec | null {
+  let spec: CalendarSpec;
+  try {
+    spec = read(expression, clock);
+  } catch (error) {
+    if (error instanceof InvalidCalendar) return null;
+    throw error;
+  }
+  const years = spec.year?.map((component) => ({ ...component, start: fullYear(component.start), stop: fullYear(component.stop) })) ?? null;
+  const tidy: CalendarSpec = {
+    ...spec, weekdays: spec.weekdays >= EVERY_WEEKDAY ? 0 : spec.weekdays, endOfMonth: spec.endOfMonth && spec.day !== null,
+    year: normalized(years), month: normalized(spec.month), day: normalized(spec.day), hour: normalized(spec.hour), minute: normalized(spec.minute), microsecond: normalized(spec.microsecond),
+  };
+  const valid = isValid(tidy.year, MIN_YEAR, MAX_YEAR) && isValid(tidy.month, 1, 12) && isValid(tidy.day, 1, 31, tidy.endOfMonth)
+    && isValid(tidy.hour, 0, 23) && isValid(tidy.minute, 0, 59) && isValid(tidy.microsecond, 0, 60 * USEC_PER_SEC - 1);
+  return valid ? tidy : null;
+}
+
+function weekdaysText(days: number): string {
+  const runs: string[] = [];
+  for (let day = 0; day < DAYS.length; day++) {
+    if ((days & (1 << day)) === 0) continue;
+    const from = day;
+    while (day + 1 < DAYS.length && (days & (1 << (day + 1))) !== 0) day++;
+    runs.push(day === from ? DAYS[day] : `${DAYS[from]}${day > from + 1 ? '..' : ','}${DAYS[day]}`);
+  }
+  return runs.join(',');
+}
+
+function chainText(chain: Chain, width: number, unit = 1): string {
+  if (chain === null || (unit > 1 && chain.length === 1 && chain[0].start === 0 && chain[0].repeat === unit && chain[0].stop < 0)) return '*';
+  const fraction = (value: number): string => (value % unit > 0 ? `.${String(value % unit).padStart(6, '0')}` : '');
+  const padded = (value: number): string => `${String(Math.floor(value / unit)).padStart(width, '0')}${fraction(value)}`;
+  return chain.map(({ start, stop, repeat }) => (
+    `${padded(start)}${stop > 0 ? `..${padded(stop)}` : ''}${repeat > 0 && !(stop > 0 && repeat === unit) ? `/${Math.floor(repeat / unit)}${fraction(repeat)}` : ''}`)).join(',');
+}
+
+function calendarText(spec: CalendarSpec, clock: SystemdClock): string {
+  const zone = spec.utc ? ' UTC' : spec.timezone !== null ? ` ${spec.timezone}` : spec.dst >= 0 ? ` ${clock.local.standardAndDaylightNames()[spec.dst === 0 ? 0 : 1]}` : '';
+  return `${spec.weekdays === 0 ? '' : `${weekdaysText(spec.weekdays)} `}${chainText(spec.year, 4)}-${chainText(spec.month, 2)}${spec.endOfMonth ? '~' : '-'}${chainText(spec.day, 2)}`
+    + ` ${chainText(spec.hour, 2)}:${chainText(spec.minute, 2)}:${chainText(spec.microsecond, 2, USEC_PER_SEC)}${zone}`;
+}
+
+export function normalizeCalendar(expression: string, clock: SystemdClock = defaultClock): string | null {
+  const spec = parseCalendar(expression, clock);
+  return spec === null ? null : calendarText(spec, clock);
+}
+
+const FIELDS = ['year', 'mon', 'mday', 'hour', 'min', 'sec'] as const;
+type Wall = Record<typeof FIELDS[number], number>;
+type Bounds = 'kept' | 'moved' | 'refused';
+
+class Search {
+  constructor(private readonly spec: CalendarSpec, private readonly zone: Zone) {}
+
+  secondsOf(wall: Wall): number {
+    const asked = Date.UTC(wall.year, wall.mon, wall.mday, wall.hour, wall.min, wall.sec) / 1000;
+    if (this.spec.dst < 0) return this.zone.mktime(wall as Tm);
+    const offsets = [0, 6].map((month) => this.zone.utcOffsetSecondsAt(Date.UTC(wall.year, month, 1) / 1000)).sort((a, b) => a - b);
+    return asked - offsets[this.spec.dst];
+  }
+
+  wallOf(seconds: number): Wall {
+    const wall = new Date((seconds + this.zone.utcOffsetSecondsAt(seconds)) * 1000);
+    return { year: wall.getUTCFullYear(), mon: wall.getUTCMonth(), mday: wall.getUTCDate(), hour: wall.getUTCHours(), min: wall.getUTCMinutes(), sec: wall.getUTCSeconds() };
+  }
+
+  normalize(wall: Wall): Wall { return this.wallOf(this.secondsOf(wall)); }
+
+  within(wall: Wall): Bounds {
+    if (wall.year > MAX_YEAR) return 'refused';
+    const settled = this.normalize(wall);
+    const changed = FIELDS.find((field) => settled[field] !== wall[field]);
+    if (changed === undefined) return 'kept';
+    if (settled[changed] < wall[changed]) return 'refused';
+    Object.assign(wall, settled);
+    return 'moved';
+  }
+
+  private dayFromTheEnd(wall: Wall, back: number): number {
+    const last = new Date(Date.UTC(wall.year, wall.mon + 1, 1 - back));
+    return last.getUTCMonth() === ((wall.mon % 12) + 12) % 12 ? last.getUTCDate() : -1;
+  }
+
+  earliest(chain: Chain, value: number, wall: Wall, isDay = false): number | null {
+    if (chain === null) return value;
+    let best: number | null = null;
+    for (const component of chain) {
+      let { start, stop } = component;
+      if (isDay && this.spec.endOfMonth) {
+        start = this.dayFromTheEnd(wall, component.start);
+        stop = component.stop < 0 ? -1 : this.dayFromTheEnd(wall, component.stop);
+        if (stop > 0) [start, stop] = [stop, start];
+      }
+      if (start >= value) best = best === null ? start : Math.min(best, start);
+      else if (component.repeat > 0) {
+        const next = start + component.repeat * Math.ceil((value - start) / component.repeat);
+        if ((best === null || next < best) && (stop < 0 || next <= stop)) best = next;
+      }
+    }
+    return best;
+  }
+
+  isOnWeekday(wall: Wall): boolean {
+    if (this.spec.weekdays === 0) return true;
+    const day = new Date(Date.UTC(wall.year, wall.mon, wall.mday)).getUTCDay();
+    return (this.spec.weekdays & (1 << (day + 6) % 7)) !== 0;
+  }
+
+  next(afterUsec: number): number | null {
+    const from = afterUsec + 1;
+    let wall = this.wallOf(Math.floor(from / USEC_PER_SEC));
+    let micros = from % USEC_PER_SEC;
+    const { spec } = this;
+    const restart = (field: typeof FIELDS[number]): void => {
+      const first: Wall = { year: 0, mon: 0, mday: 1, hour: 0, min: 0, sec: 0 };
+      for (const lower of FIELDS.slice(FIELDS.indexOf(field) + 1)) wall[lower] = first[lower];
+      micros = 0;
+    };
+    const advance = (field: typeof FIELDS[number]): void => { wall[field]++; restart(field); };
+    const settle = (field: typeof FIELDS[number], chain: Chain, above: typeof FIELDS[number] | null, shift = 0): 'kept' | 'again' | 'never' => {
+      const found = this.earliest(chain, wall[field] + shift, wall, field === 'mday');
+      if (found !== null && found - shift !== wall[field]) {
+        wall[field] = found - shift;
+        restart(field);
+      }
+      const bounds = found === null ? 'refused' : this.within(wall);
+      if (bounds === 'kept') return 'kept';
+      if (above === null) return 'never';
+      if (bounds === 'refused') advance(above);
+      return 'again';
+    };
+    for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
+      wall = this.normalize(wall);
+      if (settle('year', spec.year, null) !== 'kept') return null;
+      if (settle('mon', spec.month, 'year', 1) !== 'kept') continue;
+      if (settle('mday', spec.day, 'mon') !== 'kept') continue;
+      if (!this.isOnWeekday(wall)) {
+        advance('mday');
+        continue;
+      }
+      if (settle('hour', spec.hour, 'mday') !== 'kept') continue;
+      if (settle('min', spec.minute, 'hour') !== 'kept') continue;
+      const within = this.earliest(spec.microsecond, wall.sec * USEC_PER_SEC + micros, wall);
+      if (within !== null) {
+        wall.sec = Math.floor(within / USEC_PER_SEC);
+        micros = within % USEC_PER_SEC;
+      }
+      const bounds = within === null ? 'refused' : this.within(wall);
+      if (bounds === 'refused') advance('min');
+      if (bounds === 'kept') return this.secondsOf(wall) * USEC_PER_SEC + micros;
+    }
     return null;
   }
-
-  let years: Field = null;
-  let months: Field = null;
-  let days: Field = null;
-  if (datePart !== null) {
-    const d = datePart.split('-');
-    if (d.length !== 3) return null;
-    const y = parseField(d[0], 1970, 2200);
-    const m = parseField(d[1], 1, 12);
-    const dd = parseField(d[2], 1, 31);
-    if (y === undefined || m === undefined || dd === undefined) return null;
-    years = y; months = m; days = dd;
-  }
-
-  let hours: Field = new Set([0]);
-  let minutes: Field = new Set([0]);
-  let seconds: Field = new Set([0]);
-  if (timePart !== null) {
-    const t = timePart.split(':');
-    if (t.length < 2 || t.length > 3) return null;
-    const h = parseField(t[0], 0, 23);
-    const mi = parseField(t[1], 0, 59);
-    // Une heure écrite sans seconde tombe sur la seconde zéro.
-    const s = t.length === 3 ? parseField(t[2], 0, 60) : new Set([0]);
-    if (h === undefined || mi === undefined || s === undefined) return null;
-    hours = h; minutes = mi; seconds = s;
-  }
-
-  return { weekdays, years, months, days, hours, minutes, seconds };
 }
 
-function matches(field: Field, value: number): boolean {
-  return field === null || field.has(value);
+export function nextCalendarElapseUsec(spec: CalendarSpec, afterUsec: number, clock: SystemdClock = defaultClock): number | null {
+  if (afterUsec > LAST_FORMATTABLE_USEC) return null;
+  const zone = spec.utc ? clock.utc : spec.timezone !== null ? clock.zoneByName(spec.timezone) ?? clock.local : clock.local;
+  return new Search(spec, zone).next(afterUsec);
 }
 
-function smallest(field: Field, min: number, max: number, above: number): number | null {
-  for (let v = Math.max(min, above); v <= max; v++) {
-    if (matches(field, v)) return v;
-  }
-  return null;
+export function nextCalendarElapse(spec: CalendarSpec, after: Date, zone = 'UTC'): Date | null {
+  const next = nextCalendarElapseUsec(spec, after.getTime() * USEC_PER_MSEC, systemdClock(zone));
+  return next === null ? null : new Date(next / USEC_PER_MSEC);
 }
 
-/**
- * La prochaine échéance strictement après `after`, ou `null` si elle
- * n'arrive jamais — une date fixe déjà passée, par exemple, ce que le
- * vrai affiche « never ».
- *
- * Le parcours va de jour en jour : les champs de temps sont trop fins
- * pour être balayés seconde par seconde, et une année de dates candidates
- * se compte en centaines d'essais. La borne de cinq ans est arbitraire
- * mais couvre tout ce qu'un timer réel exprime.
- */
-export function nextCalendarElapse(spec: CalendarSpec, after: Date, zone?: string): Date | null {
-  const HORIZON_DAYS = 366 * 5;
-  const fuseau = zone === undefined ? null : TimeZone.parse(zone);
-  const wallStart = after.getTime() + (fuseau === null ? 0 : offsetMinutesAt(fuseau, after.getTime()) * 60_000);
-  const cursor = new Date(wallStart);
-  cursor.setUTCMilliseconds(0);
-
-  for (let day = 0; day <= HORIZON_DAYS; day++) {
-    const probe = new Date(cursor.getTime());
-    probe.setUTCDate(probe.getUTCDate() + day);
-    if (day > 0) probe.setUTCHours(0, 0, 0, 0);
-
-    if (!matches(spec.years, probe.getUTCFullYear())) continue;
-    if (!matches(spec.months, probe.getUTCMonth() + 1)) continue;
-    if (!matches(spec.days, probe.getUTCDate())) continue;
-    if (!matches(spec.weekdays, probe.getUTCDay())) continue;
-
-    const floorH = day === 0 ? probe.getUTCHours() : 0;
-    for (let h = smallest(spec.hours, 0, 23, floorH); h !== null; h = smallest(spec.hours, 0, 23, h + 1)) {
-      const floorM = day === 0 && h === probe.getUTCHours() ? probe.getUTCMinutes() : 0;
-      for (let m = smallest(spec.minutes, 0, 59, floorM); m !== null; m = smallest(spec.minutes, 0, 59, m + 1)) {
-        const sameMinute = day === 0 && h === probe.getUTCHours() && m === probe.getUTCMinutes();
-        const floorS = sameMinute ? probe.getUTCSeconds() + 1 : 0;
-        const s = smallest(spec.seconds, 0, 59, floorS);
-        if (s === null) continue;
-        const wall = new Date(probe.getTime());
-        wall.setUTCHours(h, m, s, 0);
-        const found = fuseau === null ? wall.getTime() : utcMsForLocal(fuseau, wall.getTime());
-        if (found > after.getTime()) return new Date(found);
-      }
-    }
-  }
-  return null;
-}
-
-/** Raccourci : analyse puis calcule, pour les appelants qui ont la chaîne. */
-export function nextElapseOf(expression: string | undefined, after: Date, zone?: string): Date | null {
-  if (!expression) return null;
-  const spec = parseCalendar(expression);
+export function nextElapseOf(expression: string | undefined, after: Date, zone = 'UTC'): Date | null {
+  const spec = expression === undefined ? null : parseCalendar(expression, systemdClock(zone));
   return spec === null ? null : nextCalendarElapse(spec, after, zone);
-}
-
-/**
- * La forme normalisée que `systemd-analyze calendar` imprime — c'est-à-dire
- * l'expression complète `[jour ]Y-M-D H:M:S` que le vrai déduit de ce qu'on
- * lui a donné. Rend `null` si l'expression ne s'analyse pas.
- *
- * La normalisation reprend exactement les deux libertés que `parseCalendar`
- * accepte, et rien de plus : un raccourci (`daily`) se développe, et une
- * partie absente se complète (`03:00` devient `*-*-* 03:00:00`). Les champs
- * eux-mêmes sont rendus **tels qu'écrits** : reproduire la canonisation que
- * systemd fait des intervalles et des pas demanderait de deviner sa forme
- * de sortie, et une forme inventée serait pire qu'une forme conservée.
- * Mesuré : `Mon *-*-* 06:00:00` et `2020-01-01 00:00:00` ressortent
- * inchangés, `daily` devient `*-*-* 00:00:00`, `03:00` devient
- * `*-*-* 03:00:00`.
- */
-export function normalizeCalendar(expression: string): string | null {
-  if (parseCalendar(expression) === null) return null;
-  const trimmed = expression.trim();
-  const expanded = SHORTHANDS[trimmed.toLowerCase()] ?? trimmed;
-
-  let rest = expanded;
-  let jour = '';
-  const firstSpace = rest.indexOf(' ');
-  if (firstSpace > 0) {
-    const head = rest.slice(0, firstSpace);
-    if (!head.includes(':') && /[a-z]/i.test(head)) {
-      jour = head + ' ';
-      rest = rest.slice(firstSpace + 1).trim();
-    }
-  }
-
-  const parts = rest.split(/\s+/).filter((p) => p !== '');
-  let date = '*-*-*';
-  let heure = '00:00:00';
-  if (parts.length === 2) {
-    date = parts[0];
-    heure = parts[1];
-  } else if (parts[0].includes(':')) {
-    heure = parts[0];
-  } else {
-    date = parts[0];
-  }
-  // Une heure écrite sans seconde tombe sur la seconde zéro : la forme
-  // normalisée la fait apparaître.
-  if (heure.split(':').length === 2) heure += ':00';
-  return `${jour}${date} ${heure}`;
 }

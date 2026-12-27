@@ -40,6 +40,14 @@ La même question donne maintenant `[ ]` : ignoré, par la règle de la ligne 2 
 Une exception est un angle mort. Un intrus qui lirait ce fichier saurait où se cacher. Faites-les petites, et surveillez ces dossiers autrement : ici, c'est `auditd` qui garde `/srv/dossiers`, depuis le chapitre 27.
 :::
 
+### Un facteur qui ne parle qu'à nous
+
+Chaque matin, AIDE voudra envoyer son rapport à `root`. Il lui faut un facteur : un programme qui prend une lettre et la dépose dans la bonne boîte. Sur Ubuntu, c'est **Postfix**. Il est installé, mais il dort. Réveillons-le, en lui interdisant d'abord de parler au réseau :
+
+{{step:ch35-facteur}}
+
+`inet_interfaces = loopback-only` veut dire : n'écoute que sur la boucle locale. La dernière commande le confirme, le port 25 est ouvert sur `127.0.0.1` et `::1`, et nulle part ailleurs. `myhostname` lui donne le nom actuel de la machine : sans lui, le facteur chercherait encore l'ancien nom sur la boîte aux lettres, et garderait le rapport dans sa sacoche. Un serveur de messagerie ouvert à tous est un cadeau pour les expéditeurs de courrier indésirable ; un facteur qui ne sert que la maison ne gêne personne. C'est la leçon du chapitre 20, appliquée au moment même où l'on allume un service.
+
 ### La photo de référence
 
 `aideinit` lance la photographie et range le résultat :

@@ -42,19 +42,20 @@ describe('ufw ↔ VFS reload', () => {
       ':ufw-user-output - [0:0]\n' +
       ':ufw-user-forward - [0:0]\n' +
       ':ufw-user-limit-accept - [0:0]\n' +
+      '### tuple ### allow tcp 8443 0.0.0.0/0 any 0.0.0.0/0 in\n' +
       '-A ufw-user-input -p tcp --dport 8443 -j ACCEPT\n' +
       'COMMIT\n' +
       'EOF'
     );
 
-    const beforeReload = await server.executeCommand('ufw status');
-    expect(beforeReload).not.toContain('8443');
+    expect(await server.executeCommand('iptables -S ufw-user-input')).not.toContain('8443');
 
     const out = await server.executeCommand('ufw reload');
     expect(out).toContain('Firewall reloaded');
 
     const status = await server.executeCommand('ufw status');
     expect(status).toContain('8443/tcp');
+    expect(await server.executeCommand('iptables -S ufw-user-input')).toContain('8443');
   });
 
   it('actually filters traffic against reloaded rules, not just displaying them', async () => {
@@ -131,6 +132,7 @@ describe('ufw ↔ VFS reload', () => {
       ':ufw6-user-output - [0:0]\n' +
       ':ufw6-user-forward - [0:0]\n' +
       ':ufw6-user-limit-accept - [0:0]\n' +
+      '### tuple ### allow tcp 7777 ::/0 any ::/0 in\n' +
       '-A ufw6-user-input -p tcp --dport 7777 -j ACCEPT\n' +
       'COMMIT\n' +
       'EOF'

@@ -37,13 +37,13 @@ describe('postfix unit', () => {
     expect(await server.executeCommand('sudo apt install -y postfix')).not.toMatch(/Unable to locate/);
   });
 
-  it('systemctl start opens 25, 587 and 465 and nc connects', async () => {
+  it('systemctl start opens 25 alone, as the shipped master.cf says, and nc connects', async () => {
     const { server, client } = await lab();
     await server.executeCommand('sudo apt install -y postfix');
     await server.executeCommand('sudo systemctl start postfix');
     expect(await server.executeCommand('systemctl is-active postfix')).toContain('active');
     expect(await client.executeCommand('nc -zv -w 2 10.9.0.25 25')).toMatch(/succeeded|open/i);
-    expect(await client.executeCommand('nc -zv -w 2 10.9.0.25 587')).toMatch(/succeeded|open/i);
+    expect(await client.executeCommand('nc -zv -w 2 10.9.0.25 587')).toMatch(/refused/i);
   });
 
   it('systemctl stop closes the listeners', async () => {

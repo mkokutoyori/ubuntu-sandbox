@@ -12,10 +12,11 @@ function vfsOf(pc: LinuxPC): Vfs {
 }
 
 let pc: LinuxPC;
-beforeEach(() => {
+beforeEach(async () => {
   EquipmentRegistry.resetInstance();
   pc = new LinuxPC('linux-pc', 'PC1', 0, 0);
   pc.powerOn();
+  await pc.executeCommand('sudo apt install -y postfix');
 });
 
 describe('cron deliverMail is real, via LinuxCommandExecutor.advanceTime()/ensureCronEngine() (§2.1.12, P18)', () => {
@@ -25,7 +26,7 @@ describe('cron deliverMail is real, via LinuxCommandExecutor.advanceTime()/ensur
 
     const mail = vfsOf(pc).readFile('/var/mail/user');
     expect(mail).toContain('executor-cron-output');
-    expect(mail).toMatch(/^From cron@/m);
+    expect(mail).toMatch(/^From user@/m);
   });
 
   it('the mbox entry uses the real mbox From-line / trailing blank-line format', async () => {

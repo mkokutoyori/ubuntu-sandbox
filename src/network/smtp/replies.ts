@@ -22,6 +22,7 @@ export const ENHANCED = {
   MESSAGE_TOO_LARGE: '5.3.4',
   CONTENT_7BIT_VIOLATION: '5.6.3',
   AUTH_REQUIRED: '5.7.1',
+  SECURITY_POLICY: '5.7.0',
   AUTH_CREDENTIALS_INVALID: '5.7.8',
   AUTH_SUCCEEDED: '2.7.0',
 } as const;
@@ -38,11 +39,7 @@ export function encodeReply(r: SmtpReply): string {
   const code = String(r.code).padStart(3, '0');
   const prefix = r.enhancedCode ? `${r.enhancedCode} ` : '';
   const lines = r.lines.map((line, i) => (i === 0 ? `${prefix}${line}` : line));
-  if (lines.length === 1) return `${code} ${lines[0]}${CRLF}`;
-  const [first, ...rest] = lines;
-  const last = rest.pop()!;
-  const middle = rest.map((line) => `${line}${CRLF}`).join('');
-  return `${code}-${first}${CRLF}${middle}${code} ${last}${CRLF}`;
+  return lines.map((line, i) => `${code}${i === lines.length - 1 ? ' ' : '-'}${line}${CRLF}`).join('');
 }
 
 export function decodeReplies(raw: string): { replies: SmtpReply[]; consumed: number } {
@@ -85,7 +82,7 @@ export function decodeReply(raw: string): SmtpReply | null {
       collected.push(finalMatch[1]);
       return finalizeReply(code, collected);
     }
-    collected.push(lines[i]);
+    collected.push(lines[i].startsWith(`${m[1]}-`) ? lines[i].slice(4) : lines[i]);
   }
   return null;
 }

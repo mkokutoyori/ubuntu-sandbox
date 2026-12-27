@@ -1,14 +1,16 @@
 import { uuidFromSeed } from '@/network/devices/host/hardware/HardwareIdentity';
+import { featuresInOrder, JAMMY_FEATURES } from './Ext4Features';
 import { crc32c } from '@/network/rsyslog/engine/segdisk/Crc32c';
 
-const BLOCK = 4096;
+export const LONGEST_LABEL = 16;
+export const BLOCK = 4096;
 const BLOCKS_PER_GROUP = 32768;
-const INODE_SIZE = 256;
+export const INODE_SIZE = 256;
 const INODE_RATIO = 16384;
 const DESCRIPTOR_SIZE = 64;
 const GROUPS_PER_FLEX = 16;
 const ADDRESSES_PER_BLOCK = 1024;
-const RESERVED_INODES = 11;
+export const RESERVED_INODES = 11;
 const LARGEST_32_BIT = 0xffffffff;
 
 export type ErrorsBehavior = 1 | 2 | 3;
@@ -22,7 +24,33 @@ export interface TunableSettings {
   reservedUid: number;
   reservedGid: number;
   lastCheckedMs: number;
+  features: readonly string[];
+  mountOptions: readonly string[];
+  extendedMountOptions: string;
+  lastMountedOn: string | null;
+  hashAlgorithm: string;
+  stride: number;
+  stripeWidth: number;
+  isTestFilesystem: boolean;
+  needsCheck: boolean;
+  hasErrors: boolean;
+  journalBlocks: number | null;
+  mountedMs: number | null;
+  staleResizeInode: boolean;
+  mmpInterval: number;
+  quotaTypes: readonly QuotaType[];
+  checksumSeed: string | null;
 }
+
+export const NULL_UUID = '00000000-0000-0000-0000-000000000000';
+
+export type QuotaType = 'usr' | 'grp' | 'prj';
+
+const QUOTA_INODES: Readonly<Record<QuotaType, readonly [label: string, inode: number]>> = {
+  usr: ['User quota inode', 3], grp: ['Group quota inode', 4], prj: ['Project quota inode', 12],
+};
+
+export const DEFAULT_MMP_INTERVAL = 5;
 
 export interface SuperblockFacts {
   readonly sizeBytes: number;
@@ -31,6 +59,7 @@ export interface SuperblockFacts {
   readonly uuid: string;
   readonly label: string;
   readonly lastMountedOn: string;
+  readonly isMounted: boolean;
   readonly createdMs: number;
   readonly mountedMs: number;
   readonly writtenMs: number;
@@ -70,7 +99,11 @@ export function geometryOf(sizeBytes: number): Geometry {
 }
 
 export function defaultSettings(createdMs: number): TunableSettings {
-  return { maximumMountCount: -1, mountCount: 1, intervalSeconds: 0, errors: 1, reservedBlocks: null, reservedUid: 0, reservedGid: 0, lastCheckedMs: createdMs };
+  return {
+    maximumMountCount: -1, mountCount: 1, intervalSeconds: 0, errors: 1, reservedBlocks: null, reservedUid: 0, reservedGid: 0, lastCheckedMs: createdMs,
+    features: JAMMY_FEATURES, mountOptions: ['user_xattr', 'acl'], extendedMountOptions: '', lastMountedOn: null, hashAlgorithm: 'half_md4', stride: 0, stripeWidth: 0,
+    isTestFilesystem: false, needsCheck: false, hasErrors: false, journalBlocks: null, mountedMs: null, staleResizeInode: false, mmpInterval: 0, quotaTypes: [], checksumSeed: null,
+  };
 }
 
 export function reservedBlocksOf(blocks: number, settings: TunableSettings): number {
@@ -92,7 +125,6 @@ export function intervalText(seconds: number): string {
 }
 
 const ERRORS_TEXT: Readonly<Record<ErrorsBehavior, string>> = { 1: 'Continue', 2: 'Remount read-only', 3: 'Panic' };
-const FEATURES = 'has_journal ext_attr resize_inode dir_index filetype needs_recovery extent 64bit flex_bg sparse_super large_file huge_file dir_nlink extra_isize metadata_csum';
 
 export interface SuperblockNames {
   user(uid: number): string | null;
@@ -106,17 +138,20 @@ const field = (name: string, value: string | number): string => `${`${name}:`.pa
 export function superblockLines(facts: SuperblockFacts, names: SuperblockNames): string[] {
   const { settings } = facts;
   const shape = geometryOf(facts.sizeBytes);
+  const features = new Set([...settings.features, ...(facts.isMounted && settings.features.includes('has_journal') ? ['needs_recovery'] : [])]);
+  const state = `${settings.needsCheck ? 'not clean' : 'clean'}${settings.hasErrors ? ' with errors' : ''}`;
   const owner = (id: number, kind: 'user' | 'group', name: string | null): string => `${id} (${kind} ${name ?? 'unknown'})`;
   return [
     field('Filesystem volume name', facts.label === '' ? '<none>' : facts.label),
     field('Last mounted on', facts.lastMountedOn === '' ? '<not available>' : facts.lastMountedOn),
-    field('Filesystem UUID', facts.uuid),
+    field('Filesystem UUID', facts.uuid === NULL_UUID ? '<none>' : facts.uuid),
     field('Filesystem magic number', '0xEF53'),
     field('Filesystem revision #', '1 (dynamic)'),
-    field('Filesystem features', FEATURES),
-    field('Filesystem flags', 'signed_directory_hash '),
-    field('Default mount options', 'user_xattr acl'),
-    field('Filesystem state', 'clean'),
+    field('Filesystem features', featuresInOrder(features).join(' ') || '(none)'),
+    field('Filesystem flags', `signed_directory_hash ${settings.isTestFilesystem ? 'test_filesystem ' : ''}`),
+    field('Default mount options', settings.mountOptions.join(' ') || '(none)'),
+    ...(settings.extendedMountOptions === '' ? [] : [field('Mount options', settings.extendedMountOptions)]),
+    field('Filesystem state', state),
     field('Errors behavior', ERRORS_TEXT[settings.errors]),
     field('Filesystem OS type', 'Linux'),
     field('Inode count', shape.inodes),
@@ -127,12 +162,14 @@ export function superblockLines(facts: SuperblockFacts, names: SuperblockNames):
     field('First block', 0),
     field('Block size', BLOCK),
     field('Fragment size', BLOCK),
-    field('Group descriptor size', DESCRIPTOR_SIZE),
-    ...(shape.reservedDescriptorBlocks === 0 ? [] : [field('Reserved GDT blocks', shape.reservedDescriptorBlocks)]),
+    ...(features.has('64bit') ? [field('Group descriptor size', DESCRIPTOR_SIZE)] : []),
+    ...(shape.reservedDescriptorBlocks === 0 || !features.has('resize_inode') ? [] : [field('Reserved GDT blocks', shape.reservedDescriptorBlocks)]),
     field('Blocks per group', BLOCKS_PER_GROUP),
     field('Fragments per group', BLOCKS_PER_GROUP),
     field('Inodes per group', shape.inodesPerGroup),
     field('Inode blocks per group', shape.inodeBlocksPerGroup),
+    ...(settings.stride === 0 ? [] : [field('RAID stride', settings.stride)]),
+    ...(settings.stripeWidth === 0 ? [] : [field('RAID stripe width', settings.stripeWidth)]),
     field('Flex block group size', GROUPS_PER_FLEX),
     field('Filesystem created', names.ctime(facts.createdMs)),
     field('Last mount time', facts.lastMountedOn === '' ? 'n/a' : names.ctime(facts.mountedMs)),
@@ -148,17 +185,21 @@ export function superblockLines(facts: SuperblockFacts, names: SuperblockNames):
     `Inode size:\t          ${INODE_SIZE}`,
     field('Required extra isize', 32),
     field('Desired extra isize', 32),
-    field('Journal inode', 8),
-    field('Default directory hash', 'half_md4'),
+    ...(features.has('has_journal') ? [field('Journal inode', 8)] : []),
+    field('Default directory hash', settings.hashAlgorithm),
     field('Directory Hash Seed', uuidFromSeed(`hash-seed:${facts.uuid}`)),
-    field('Journal backup', 'inode blocks'),
-    field('Checksum type', 'crc32c'),
-    field('Checksum', hex(crc32c(`superblock:${facts.uuid}:${JSON.stringify(settings)}`))),
+    ...(features.has('has_journal') ? [field('Journal backup', 'inode blocks')] : []),
+    ...(features.has('mmp') ? [field('MMP block number', shape.blocks - 1), field('MMP update interval', settings.mmpInterval)] : []),
+    ...settings.quotaTypes.map((type) => field(...QUOTA_INODES[type])),
+    ...(features.has('metadata_csum') ? [field('Checksum type', 'crc32c'), field('Checksum', hex(crc32c(`superblock:${facts.uuid}:${JSON.stringify(settings)}`)))] : []),
+    ...(settings.checksumSeed === null ? [] : [field('Checksum seed', hex(crc32c(settings.checksumSeed)))]),
+    ...(features.has('casefold') ? [field('Character encoding', 'utf8-12.1')] : []),
   ];
 }
 
 export function journalLines(facts: SuperblockFacts): string[] {
-  const { journalBlocks } = geometryOf(facts.sizeBytes);
+  if (!facts.settings.features.includes('has_journal')) return [];
+  const journalBlocks = facts.settings.journalBlocks ?? geometryOf(facts.sizeBytes).journalBlocks;
   const kilobytes = (journalBlocks * BLOCK) / 1024;
   return [
     field('Journal features', 'journal_incompat_revoke journal_64bit journal_checksum_v3'),
@@ -180,6 +221,10 @@ const isPowerOf = (value: number, base: number): boolean => {
 };
 
 const holdsSuperblock = (group: number): boolean => group <= 1 || [3, 5, 7].some((base) => isPowerOf(group, base));
+
+export function backupSuperblocks({ sizeBytes }: SuperblockFacts): number[] {
+  return Array.from({ length: geometryOf(sizeBytes).groups }, (_, group) => group).filter(holdsSuperblock).map((group) => group * BLOCKS_PER_GROUP);
+}
 
 interface GroupLayout {
   readonly group: number;
@@ -213,8 +258,8 @@ const range = (from: number, to: number): string => (from === to ? `${from}` : `
 
 const metadataBlocksOf = (layouts: readonly GroupLayout[]): number => layouts.reduce((sum, layout) => sum + layout.metadataBlocks, 0);
 
-function freeBlocksOf(facts: SuperblockFacts, shape: Geometry): number {
-  return Math.max(0, Math.min(Math.floor(facts.freeBytes / BLOCK), shape.blocks - metadataBlocksOf(groupLayouts(shape)) - shape.journalBlocks));
+export function freeBlocksOf(facts: SuperblockFacts, shape: Geometry): number {
+  return Math.max(0, Math.min(Math.floor(facts.freeBytes / BLOCK), shape.blocks - metadataBlocksOf(groupLayouts(shape)) - (facts.settings.features.includes('has_journal') ? facts.settings.journalBlocks ?? shape.journalBlocks : 0)));
 }
 
 export function groupTableLines(facts: SuperblockFacts): string[] {

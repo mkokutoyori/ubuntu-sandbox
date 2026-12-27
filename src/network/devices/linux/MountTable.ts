@@ -312,17 +312,31 @@ export class MountTable {
       .join('\n') + '\n';
   }
 
+  idOf(entry: MountEntry): number { return FIRST_MOUNT_ID + this.entries.indexOf(entry); }
+
+  parentIdOf(entry: MountEntry): number {
+    const below = this.entries.slice(0, this.entries.indexOf(entry)).filter(({ target }) => isUnder(entry.target, target));
+    const parent = below.reduce<MountEntry | null>((nearest, candidate) => (nearest === null || candidate.target.length >= nearest.target.length ? candidate : nearest), null);
+    return parent === null ? ROOT_PARENT_ID : this.idOf(parent);
+  }
+
+  deviceShownFor(entry: MountEntry): DeviceNumber {
+    return this.deviceNumberOf(entry.bindOrigin === undefined ? entry : this.resolve(entry.bindOrigin) ?? entry);
+  }
+
   toMountInfo(): string {
-    let id = 20;
     return this.entries
       .map((e) => {
         const roRw = e.readOnly ? 'ro' : 'rw';
-        const { major, minor } = this.deviceNumberOf(e.bindOrigin === undefined ? e : this.resolve(e.bindOrigin) ?? e);
-        return `${id++} 1 ${major}:${minor} / ${e.target} ${roRw},relatime shared:1 - ${e.fstype} ${e.source} ${e.optionString()}`;
+        const { major, minor } = this.deviceShownFor(e);
+        return `${this.idOf(e)} ${this.parentIdOf(e)} ${major}:${minor} / ${e.target} ${roRw},relatime shared:1 - ${e.fstype} ${e.source} ${e.optionString()}`;
       })
       .join('\n') + '\n';
   }
 }
+
+const ROOT_PARENT_ID = 1;
+const FIRST_MOUNT_ID = 20;
 
 function normalizeTarget(path: string): string {
   if (!path) return '/';

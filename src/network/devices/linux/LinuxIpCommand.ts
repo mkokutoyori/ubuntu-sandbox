@@ -9,16 +9,31 @@
 
 import { RoutingTableNames } from './network/RoutingTableNames';
 import { executeIpXfrm, type IpXfrmContext } from './xfrm/IpXfrmCommand';
+import { abbreviates, chosen, IprouteArguments } from './iproute/IprouteArguments';
+import {
+  accepted, duplicateArgument, failure, IprouteError, kernelExplanation, kernelRefusal, invalidArgument, unknownDevice,
+} from './iproute/IprouteFailure';
+import {
+  ADDRESS_USAGE, IP_USAGE, LINK_USAGE, MULTICAST_ADDRESS_USAGE, NEIGHBOUR_USAGE, ROUTE_USAGE, RULE_USAGE, TUNNEL_USAGE,
+} from './iproute/IprouteUsage';
+import { hasHostBits, prefixCovers, type AddressFamily, type InetPrefix } from './iproute/InetPrefix';
+import { IPROUTE_VERSION, ipObject, parseCommandLine, withoutNamespace, type GlobalOptions, type IpCommandLine } from './iproute/GlobalOptions';
+import { parseAddressChange, parseAddressFilter, selectsAddresses, type AddressFilter } from './iproute/AddressArguments';
+import {
+  expectHardwareAddress, expectNoTypeWords, parseBondOptions, parseLinkChange, parseVethPeer, parseVlanOptions,
+  type LinkChange,
+} from './iproute/LinkArguments';
+import { parseNeighbourChange, parseNeighbourFilter, parseNeighbourLookup } from './iproute/NeighbourArguments';
+import { parseRoute, parseRouteFilter, parseRouteLookup, type RouteFilter, type RouteWords } from './iproute/RouteArguments';
+import { parseRuleChange, parseRuleFilter, type RuleWords } from './iproute/RuleArguments';
+import { parseTunnel } from './iproute/TunnelArguments';
 import { DEFAULT_QDISC_FALLBACK } from './LinuxIpv4Settings';
 import { findHostByAddress } from './network/HostLookup';
-import {
-  ipColorizer, parseIpColorOption, ipUnknownOptionError,
-  type IpColorizer, type IpColorMode,
-} from './LinuxIpColor';
+import { ipColorizer, type IpColorizer } from './LinuxIpColor';
 import { IPAddress, IPv6Address, MACAddress, SubnetMask } from '../../core/types';
-import type { RouteException } from '../EndHost';
+import type { RouteAttributes, RouteException, RouteRemovalFilter } from '../EndHost';
 import { broadcastAddress, inSameSubnet } from '../../core/ip';
-import { ipv6ToBigInt, parseIpv6Prefix } from '../../core/Ipv6Arithmetic';
+import { ipv6ToBigInt } from '../../core/Ipv6Arithmetic';
 import {
   buildAddrJsonEntry,
   buildLinkJsonEntry,
@@ -57,7 +72,7 @@ export interface IpInterfaceInfo {
     errorsOut?: number;
   };
   ipv6?: IpInterfaceV6Address[];
-  secondaryIPs?: Array<{ ip: string; cidr: number }>;
+  secondaryIPs?: Array<{ ip: string; cidr: number; secondary?: boolean }>;
   /**
    * Interface sans notion de porteuse (`lo`, `dummy`). Linux la
    * distingue partout : son état opérationnel est `UNKNOWN` — ni `UP`
@@ -145,6 +160,7 @@ export interface IpLinkOpsContext {
   addVlan(name: string, parent: string, vid: number, mvrp?: boolean): string;
   addWireguard(name: string): string;
   deleteLink(name: string): string;
+  kindOf?(name: string): string | null;
 }
 
 export interface IpNetworkContext {
@@ -181,13 +197,14 @@ export interface IpNetworkContext {
     metric?: number,
     routeOpts?: { allowDuplicate?: boolean; table?: number },
   ): string;
-  addDeviceRoute?(network: IPAddress, cidr: number, iface: string, table?: number): string;
-  stampRouteProtocol?(network: IPAddress, cidr: number, table: number, protocol: string): void;
-  deleteDefaultRoute(filter?: { nextHop?: IPAddress; metric?: number }): string;
+  addDeviceRoute?(network: IPAddress, cidr: number, iface: string, table?: number, metric?: number): string;
+  gatewayReachable?(gateway: IPAddress, iface?: string): boolean;
+  stampRoute?(network: IPAddress, cidr: number, table: number, attributes: RouteAttributes): void;
+  deleteDefaultRoute(filter?: RouteRemovalFilter): string;
   deleteRoute(
     network: IPAddress,
     cidr: number,
-    filter?: { nextHop?: IPAddress | null; metric?: number; table?: number },
+    filter?: RouteRemovalFilter & { table?: number },
   ): string;
   getNeighborTable(): IpNeighborEntry[];
   getNeighborTable6?(): IpNeighborEntry[];
@@ -247,128 +264,7 @@ export interface IpRuleContext {
   listRules(): IpRuleInfo[];
 }
 
-// ─── Help Text ──────────────────────────────────────────────────────
-
-const IP_HELP = `Usage: ip [ OPTIONS ] OBJECT { COMMAND | help }
-       ip [ -force ] -batch filename
-where  OBJECT := { address | addrlabel | l2tp | link | maddress |
-                   monitor | mroute | mrule | neigh | netns |
-                   ntable | route | rule | sr | tap | tcpmetrics |
-                   token | tunnel | tuntap | vrf | xfrm }
-       OPTIONS := { -V[ersion] | -s[tatistics] | -d[etails] | -r[esolve] |
-                    -h[uman-readable] | -iec | -j[son] | -p[retty] |
-                    -f[amily] { inet | inet6 | mpls | bridge | link } |
-                    -4 | -6 | -M | -B | -0 |
-                    -l[oops] { maximum-addr-flush-attempts } | -br[ief] |
-                    -o[neline] | -t[imestamp] | -ts[hort] | -b[atch] [filename] |
-                    -rc[vbuf] [size] | -n[etns] name | -N[umeric] | -a[ll] |
-                    -c[olor][={always|auto|never}] }`;
-
-const IP_ADDR_HELP = `Usage: ip addr {add|change|replace} IFADDR dev STRING [ LIFETIME ]
-                                                      [ CONFFLAG-LIST ]
-       ip addr del IFADDR dev STRING [mngtmpaddr]
-       ip addr {show|save|flush} [ dev STRING ] [ scope SCOPE-ID ]
-                            [ to PREFIX ] [ FLAG-LIST ] [ label LABEL ] [up]
-       ip addr {showdump|restore}
-IFADDR := PREFIX | ADDR peer PREFIX
-          [ broadcast ADDR ] [ anycast ADDR ]
-          [ label IFLABEL ] [ scope SCOPE-ID ] [ metric METRIC ]
-SCOPE-ID := [ host | link | global | NUMBER ]
-FLAG-LIST := [ FLAG-LIST ] FLAG
-FLAG  := [ permanent | dynamic | secondary | primary |
-           [-]tentative | [-]deprecated | [-]dadfailed | temporary |
-           CONFFLAG-LIST ]
-CONFFLAG-LIST := [ CONFFLAG-LIST ] CONFFLAG
-CONFFLAG  := [ home | nodad | mngtmpaddr | noprefixroute | autojoin ]
-LIFETIME := [ valid_lft LFT ] [ preferred_lft LFT ]
-LFT := forever | SECONDS`;
-
-const IP_ROUTE_HELP = `Usage: ip route { list | flush } SELECTOR
-       ip route save SELECTOR
-       ip route restore
-       ip route showdump
-       ip route get [ ROUTE_GET_FLAGS ] ADDRESS
-                            [ from ADDRESS iif STRING ]
-                            [ oif STRING ] [ tos TOS ]
-                            [ mark NUMBER ] [ vrf NAME ]
-                            [ uid NUMBER ] [ ipproto PROTOCOL ]
-                            [ sport NUMBER ] [ dport NUMBER ]
-       ip route { add | del | change | append | replace } ROUTE
-SELECTOR := [ root PREFIX ] [ match PREFIX ] [ exact PREFIX ]
-            [ table TABLE_ID ] [ vrf NAME ] [ proto RTPROTO ]
-            [ type TYPE ] [ scope SCOPE ]
-ROUTE := NODE_SPEC [ INFO_SPEC ]
-NODE_SPEC := [ TYPE ] PREFIX [ tos TOS ]
-             [ table TABLE_ID ] [ proto RTPROTO ]
-             [ scope SCOPE ] [ metric METRIC ]
-             [ ttl-propagate { enabled | disabled } ]
-INFO_SPEC := { NH | nhid ID } OPTIONS FLAGS [ nexthop NH ]...
-NH := [ encap ENCAPTYPE ENCAPHDR ] [ via [ FAMILY ] ADDRESS ]
-      [ dev STRING ] [ weight NUMBER ] NHFLAGS`;
-
-const IP_LINK_HELP = `Usage: ip link add [link DEV | parentdev NAME] [ name ] NAME
-                   [ txqueuelen PACKETS ]
-                   [ address LLADDR ]
-                   [ broadcast LLADDR ]
-                   [ mtu MTU ] [index IDX ]
-                   [ numtxqueues QUEUE_COUNT ]
-                   [ numrxqueues QUEUE_COUNT ]
-                   type TYPE [ ARGS ]
-
-       ip link delete { DEVICE | dev DEVICE | group DEVGROUP } type TYPE [ ARGS ]
-
-       ip link set { DEVICE | dev DEVICE | group DEVGROUP }
-                  [ { up | down } ]
-                  [ type TYPE ARGS ]
-                  [ arp { on | off } ]
-                  [ dynamic { on | off } ]
-                  [ multicast { on | off } ]
-                  [ allmulticast { on | off } ]
-                  [ promisc { on | off } ]
-                  [ trailers { on | off } ]
-                  [ carrier { on | off } ]
-                  [ txqueuelen PACKETS ]
-                  [ name NEWNAME ]
-                  [ address LLADDR ]
-                  [ broadcast LLADDR ]
-                  [ mtu MTU ]
-                  [ netns { PID | NAME } ]
-                  [ link-netns NAME | link-netnsid ID ]
-                  [ alias NAME ]
-                  [ vf NUM [ mac LLADDR ]
-                           [ vlan VLANID [ qos VLAN-QOS ] [ proto VLAN-PROTO ] ]
-                           [ rate TXRATE ]
-                           [ max_tx_rate TXRATE ]
-                           [ min_tx_rate TXRATE ]
-                           [ spoofchk { on | off} ]
-                           [ query_rss { on | off} ]
-                           [ state { auto | enable | disable} ]
-                           [ trust { on | off} ]
-                           [ node_guid EUI64 ]
-                           [ port_guid EUI64 ] ]
-                  [ master DEVICE ][ vrf NAME ]
-                  [ nomaster ]
-
-       ip link show [ DEVICE | group GROUP ] [up] [master DEV] [vrf NAME] [type TYPE]
-
-       ip link xstats type TYPE [ ARGS ]
-
-       ip link afstats [ dev DEVICE ]
-       ip link property add dev DEVICE [ altname NAME .. ]
-       ip link property del dev DEVICE [ altname NAME .. ]
-
-TYPE := { bareudp | bond | bond_slave | bridge | bridge_slave |
-          dummy | erspan | geneve | gre | gretap | ifb |
-          ip6erspan | ip6gre | ip6gretap | ip6tnl |
-          ipip | ipoib | ipvlan | ipvtap |
-          macsec | macvlan | macvtap |
-          netdevsim | nlmon | rmnet | sit | team | team_slave |
-          vcan | veth | vlan | vrf | vti | vxcan | vxlan | wwan |
-          xfrm }`;
-
-// ─── Main Entry Point ───────────────────────────────────────────────
-
-export type IpFamily = 'any' | 'inet' | 'inet6';
+export type IpFamily = AddressFamily;
 
 export interface IpOutputOptions {
   family: IpFamily;
@@ -378,6 +274,26 @@ export interface IpOutputOptions {
   oneline: boolean;
   /** Ce qui colorie la sortie, ou l'identité quand `-c` est absent. */
   color: IpColorizer;
+  brief: boolean;
+  warn(line: string): void;
+}
+
+export interface IpCommandResult {
+  readonly output: string;
+  readonly stderr: string;
+  readonly exitCode: number;
+}
+
+export function runIpCommand(ctx: IpNetworkContext, args: readonly string[], outputPiped = false): IpCommandResult {
+  const warnings: string[] = [];
+  const settled = (output: string, exitCode: number, complaint?: string): IpCommandResult => (
+    { output, stderr: [...warnings, ...(complaint === undefined ? [] : [complaint])].join('\n'), exitCode });
+  try {
+    return settled(dispatchIp(ctx, parseCommandLine(args), outputPiped, (line) => { warnings.push(line); }), 0);
+  } catch (error) {
+    if (error instanceof IprouteError) return settled('', error.exitCode, error.message);
+    throw error;
+  }
 }
 
 /**
@@ -385,115 +301,52 @@ export interface IpOutputOptions {
  * si sa sortie standard est un terminal. Les trois autres formes (`-c`
  * nu, `=always`, `=never`) tranchent sans rien demander à personne.
  */
-export function executeIpCommand(
-  ctx: IpNetworkContext,
-  args: string[],
-  outputPiped = false,
-): string {
-  // Parse global options
-  let brief = false;
-  let stats = false;
-  let json = false;
-  let pretty = false;
-  let oneline = false;
-  let colorMode: IpColorMode = 'never';
-  let family: IpFamily = 'any';
-  const filteredArgs: string[] = [];
+export function executeIpCommand(ctx: IpNetworkContext, args: string[], outputPiped = false): string {
+  const { output, stderr } = runIpCommand(ctx, args, outputPiped);
+  return [stderr, output].filter((text) => text !== '').join('\n');
+}
 
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    const couleur = parseIpColorOption(arg);
-    if (couleur === 'invalid') return ipUnknownOptionError(arg);
-    if (couleur !== null) {
-      colorMode = couleur;
-      continue;
+function outputOptions(options: GlobalOptions, outputPiped: boolean, warn: (line: string) => void): IpOutputOptions {
+  const { family, stats, json, pretty, oneline, brief } = options;
+  const color = ipColorizer(options.color === 'always' || (options.color === 'auto' && !outputPiped));
+  return { family, stats, json, pretty, oneline, brief, color, warn };
+}
+
+function dispatchIp(ctx: IpNetworkContext, line: IpCommandLine, outputPiped: boolean, warn: (line: string) => void): string {
+  if (line.options.version) return `ip utility, ${IPROUTE_VERSION}`;
+  const [word, ...rest] = line.words;
+  if (word === undefined) throw new IprouteError(IP_USAGE);
+  const opts = outputOptions(line.options, outputPiped, warn);
+  switch (ipObject(word)) {
+    case 'help': throw new IprouteError(IP_USAGE);
+    case 'address': return ipAddr(ctx, rest, opts);
+    case 'link': return ipLink(ctx, rest, opts);
+    case 'route': return ipRoute(ctx, rest, opts);
+    case 'neighbor': case 'neighbour': return ipNeigh(ctx, rest, opts);
+    case 'xfrm': {
+      if (ctx.xfrm === undefined) throw kernelRefusal('Operation not supported');
+      const { output, exitCode } = executeIpXfrm(ctx.xfrm, { stats: opts.stats, oneline: opts.oneline }, rest);
+      if (exitCode !== 0) throw new IprouteError(output, exitCode);
+      return output;
     }
-    if (arg === '-br' || arg === '-brief') {
-      brief = true;
-    } else if (arg === '-s' || arg === '-statistics') {
-      stats = true;
-    } else if (arg === '-j' || arg === '-json') {
-      json = true;
-    } else if (arg === '-p' || arg === '-pretty') {
-      pretty = true;
-    } else if (arg === '-o' || arg === '-oneline') {
-      oneline = true;
-    } else if (arg === '-4') {
-      family = 'inet';
-    } else if (arg === '-6') {
-      family = 'inet6';
-    } else if (arg === '-f' || arg === '-family') {
-      const fam = args[++i];
-      if (fam === 'inet') family = 'inet';
-      else if (fam === 'inet6') family = 'inet6';
-    } else if (arg === '-h' || arg === '--help') {
-      return IP_HELP;
-    } else if (!arg.startsWith('-')) {
-      filteredArgs.push(arg);
-    }
-    // Ignore other options silently
+    case 'tunnel': case 'tunl': return ipTunnel(ctx, rest);
+    case 'rule': return ipRule(ctx, rest, opts);
+    case 'netns': return ipNetns(ctx, rest, line.options.everything);
+    case 'maddress': return ipMaddr(ctx, rest);
+    case 'monitor': return '';
+    case null: throw failure(`Object "${word}" is unknown, try "ip help".`);
+    default: throw kernelRefusal('Operation not supported');
   }
+}
 
-  if (filteredArgs.length === 0) return IP_HELP;
+const LISTING_VERBS = ['list', 'show', 'lst'] as const;
+const isListing = (word: string): boolean => chosen(word, LISTING_VERBS) !== undefined;
+const unknownCommand = (word: string, object: string): IprouteError =>
+  new IprouteError(`Command "${word}" is unknown, try "ip ${object} help".`);
+const knownDevice = (ctx: IpNetworkContext) => (name: string): boolean => ctx.getInterfaceInfo(name) !== null;
 
-  const object = filteredArgs[0];
-  const subArgs = filteredArgs.slice(1);
-  const color = ipColorizer(colorMode === 'always' || (colorMode === 'auto' && !outputPiped));
-  const outputOpts: IpOutputOptions = { family, stats, json, pretty, oneline, color };
-
-  switch (object) {
-    case 'help':
-      return IP_HELP;
-
-    case 'addr':
-    case 'address':
-    case 'a':
-      return brief ? ipAddrBrief(ctx, subArgs, color) : ipAddr(ctx, subArgs, outputOpts);
-
-    case 'link':
-    case 'l':
-      return brief ? ipLinkBrief(ctx, subArgs, color) : ipLink(ctx, subArgs, outputOpts);
-
-    case 'route':
-    case 'r':
-      if (family !== 'inet6' && family !== 'inet'
-        && subArgs.length > 1 && routeSpecIsIpv6(subArgs.slice(1))) {
-        return ipRoute6(ctx, subArgs, outputOpts);
-      }
-      return family === 'inet6' ? ipRoute6(ctx, subArgs, outputOpts) : ipRoute(ctx, subArgs, outputOpts);
-
-    case 'neigh':
-    case 'neighbor':
-    case 'neighbour':
-    case 'n':
-      return ipNeigh(ctx, subArgs, outputOpts);
-
-    case 'xfrm':
-    case 'x':
-      return ctx.xfrm === undefined ? 'RTNETLINK answers: Operation not supported'
-        : executeIpXfrm(ctx.xfrm, { stats, oneline }, subArgs).output;
-
-    case 'tunnel':
-    case 'tunl':
-      return ipTunnel(ctx, subArgs);
-
-    case 'rule':
-      return ipRule(ctx, subArgs);
-
-    case 'netns':
-      return ipNetns(ctx, subArgs);
-
-    case 'maddr':
-    case 'maddress':
-    case 'm':
-      return ipMaddr(ctx, subArgs);
-
-    case 'monitor':
-      return '';
-
-    default:
-      return `Object "${object}" is unknown, try "ip help".`;
-  }
+function refuseUnmodelled(words: readonly string[]): void {
+  if (words.length > 0) throw kernelRefusal('Operation not supported');
 }
 
 // ─── ip maddr ───────────────────────────────────────────────────────
@@ -503,24 +356,32 @@ export function executeIpCommand(
  * membership. iproute2 accepts an IPv4 group here and the kernel joins it,
  * which is what makes an IGMP Membership Report go out.
  */
-function ipMaddr(ctx: IpNetworkContext, args: string[]): string {
+function ipMaddr(ctx: IpNetworkContext, args: readonly string[]): string {
   const m = ctx.maddr;
-  if (!m) return 'RTNETLINK answers: Operation not supported';
+  if (!m) throw kernelRefusal('Operation not supported');
+  const verb = args[0] ?? 'show';
+  const change = chosen(verb, ['add', 'delete'] as const);
+  if (change === undefined && !isListing(verb)) {
+    throw abbreviates(verb, 'help') ? new IprouteError(MULTICAST_ADDRESS_USAGE) : unknownCommand(verb, 'maddr');
+  }
+  const words = new IprouteArguments(args.slice(1));
+  let dev: string | null = null;
+  let group: string | null = null;
+  while (words.remaining) {
+    const word = words.take();
+    if (word === 'dev') dev = words.take();
+    else {
+      const value = change !== undefined && abbreviates(word, 'address') ? words.take() : word;
+      if (abbreviates(value, 'help')) throw new IprouteError(MULTICAST_ADDRESS_USAGE);
+      if (change === undefined) dev = value;
+      else if (group !== null) throw duplicateArgument('address', value);
+      else group = value;
+    }
+  }
 
-  const cmd = args[0] === undefined || args[0] === 'show' || args[0] === 'list' || args[0] === 'sh'
-    ? 'show'
-    : args[0];
-  const rest = cmd === 'show' && args[0] !== undefined ? args.slice(1) : args.slice(1);
-
-  const devIdx = rest.findIndex(a => a === 'dev');
-  const dev = devIdx >= 0 ? rest[devIdx + 1] : undefined;
-  const positional = devIdx >= 0
-    ? rest.filter((_, i) => i !== devIdx && i !== devIdx + 1)
-    : rest;
-
-  if (cmd === 'show') {
+  if (change === undefined) {
     const byIface = new Map<string, string[]>();
-    for (const entry of m.list(dev)) {
+    for (const entry of m.list(dev ?? undefined)) {
       const list = byIface.get(entry.iface) ?? [];
       list.push(entry.group);
       byIface.set(entry.iface, list);
@@ -537,99 +398,146 @@ function ipMaddr(ctx: IpNetworkContext, args: string[]): string {
     return lines.join('\n');
   }
 
-  if (cmd !== 'add' && cmd !== 'del' && cmd !== 'delete') {
-    return `Command "${cmd}" is unknown, try "ip maddr help".`;
-  }
-  const group = positional[0];
-  if (!group) return 'Not enough information: address is required.';
-  if (!dev) return 'Not enough information: "dev" argument is required.';
-  if (!ctx.getInterfaceInfo(dev)) return `Cannot find device "${dev}"`;
-  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(group)) {
-    return `Error: an inet address is expected rather than "${group}".`;
-  }
-
-  const ok = cmd === 'add' ? m.join(dev, group) : m.leave(dev, group);
-  if (!ok) {
-    return cmd === 'add'
-      ? 'RTNETLINK answers: Invalid argument'
-      : 'RTNETLINK answers: No such file or directory';
-  }
+  if (dev === null) throw new IprouteError('Not enough information: "dev" is required.');
+  if (!ctx.getInterfaceInfo(dev)) throw failure(`ioctl: ${strerror('ENODEV')}`);
+  if (group === null || IPAddress.tryParse(group) === null) throw failure(`"${group ?? ''}" is invalid lladdr.`);
+  const ok = change === 'add' ? m.join(dev, group) : m.leave(dev, group);
+  if (!ok) throw failure(`ioctl: ${strerror(change === 'add' ? 'EINVAL' : 'ENOENT')}`);
   return '';
 }
 
 // ─── ip addr ────────────────────────────────────────────────────────
 
-function ipAddr(ctx: IpNetworkContext, args: string[], opts: IpOutputOptions): string {
-  if (args.length === 0 || args[0] === 'show' || args[0] === 'list') {
-    return ipAddrShow(ctx, args.slice(args[0] === 'show' || args[0] === 'list' ? 1 : 0), opts);
+const ADDRESS_VERBS = ['add', 'change', 'replace', 'delete', 'list', 'show', 'lst', 'flush', 'save', 'showdump', 'restore', 'help'] as const;
+
+function ipAddr(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): string {
+  if (args.length === 0) return ipAddrShow(ctx, [], opts);
+  const rest = args.slice(1);
+  switch (args[0] === 'chg' ? 'change' : chosen(args[0], ADDRESS_VERBS)) {
+    case 'add': return ipAddrAdd(ctx, rest, opts);
+    case 'change': return ipAddrChangeOrReplace(ctx, rest, 'change', opts);
+    case 'replace': return ipAddrChangeOrReplace(ctx, rest, 'replace', opts);
+    case 'delete': return ipAddrDel(ctx, rest, opts);
+    case 'list': case 'show': case 'lst': return ipAddrShow(ctx, rest, opts);
+    case 'flush': return ipAddrFlush(ctx, rest, opts);
+    case 'help': throw new IprouteError(ADDRESS_USAGE);
+    case undefined: throw unknownCommand(args[0], 'address');
+    default: throw kernelRefusal('Operation not supported');
   }
-  if (args[0] === 'add') return ipAddrAdd(ctx, args.slice(1));
-  if (args[0] === 'change') return ipAddrChangeOrReplace(ctx, args.slice(1), 'change');
-  if (args[0] === 'replace') return ipAddrChangeOrReplace(ctx, args.slice(1), 'replace');
-  if (args[0] === 'del' || args[0] === 'delete') return ipAddrDel(ctx, args.slice(1));
-  if (args[0] === 'flush') return ipAddrFlush(ctx, args.slice(1));
-  if (args[0] === 'help') return IP_ADDR_HELP;
-  return `Command "${args[0]}" is unknown, try "ip address help".`;
 }
 
-function ipAddrFlush(ctx: IpNetworkContext, args: string[]): string {
-  // ip addr flush dev <name> — drop every address configured on the device.
-  let devName: string | null = null;
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === 'dev' && args[i + 1]) {
-      devName = args[i + 1];
-      i++;
-    }
-  }
-  if (!devName) return 'Not enough information: "dev" argument is required.';
-  return ctx.removeInterfaceIP(devName);
+interface ListedAddress {
+  readonly text: string;
+  readonly scope: string;
+  readonly label: string | null;
+  readonly flags: ReadonlySet<string>;
 }
 
-function ipAddrShow(ctx: IpNetworkContext, args: string[], opts: IpOutputOptions): string {
-  // Filter by "dev <name>" or a bare interface name (iproute2 accepts both).
-  const SCOPE_KW = new Set(['scope', 'to', 'label', 'up', 'down', 'permanent', 'dynamic', 'primary', 'secondary']);
-  let filterDev: string | null = null;
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === 'dev' && args[i + 1]) { filterDev = args[i + 1]; break; }
-    if (!filterDev && !args[i].startsWith('-') && args[i] !== 'show' && args[i] !== 'list'
-      && !SCOPE_KW.has(args[i]) && !/^(scope|to|label)$/.test(args[i - 1] ?? '')) {
-      filterDev = args[i];
+function keepsAddress(filter: AddressFilter, address: ListedAddress): boolean {
+  if (filter.covering !== null && !prefixCovers(filter.covering, address.text)) return false;
+  if (filter.scope !== null && address.scope !== filter.scope) return false;
+  if (filter.label !== null && address.label !== null && address.label !== filter.label) return false;
+  return [...filter.flags].every(([flag, wanted]) => address.flags.has(flag) === wanted);
+}
+
+interface RoleAddress { readonly ip: string; readonly cidr: number; readonly secondary: boolean }
+
+function withRoles(info: IpInterfaceInfo): RoleAddress[] {
+  const primaries = info.ip !== null && info.cidr !== null ? [{ ip: info.ip, cidr: info.cidr }] : [];
+  const placed = (info.secondaryIPs ?? []).map(({ ip, cidr, secondary: known }) => {
+    const secondary = known ?? primaries.some((primary) => primary.cidr === cidr
+      && inSameSubnet(primary.ip, ip, SubnetMask.fromCIDR(cidr).toString()));
+    if (!secondary) primaries.push({ ip, cidr });
+    return { ip, cidr, secondary };
+  });
+  return [...placed.filter(({ secondary }) => !secondary), ...placed.filter(({ secondary }) => secondary)];
+}
+
+function onlyListed(info: IpInterfaceInfo, filter: AddressFilter, family: IpFamily): IpInterfaceInfo | null {
+  const held = info.ip !== null || (info.secondaryIPs ?? []).length > 0 || (info.ipv6 ?? []).length > 0;
+  if (family === 'link') return info;
+  if (family === 'any' && (!held || !selectsAddresses(filter))) return info;
+  const permanent = new Set(info.isDHCP ? [] : ['permanent']);
+  const primaryKept = family !== 'inet6' && info.ip !== null && info.cidr !== null
+    && keepsAddress(filter, { text: info.ip, scope: scopeIpv4(info.ip), label: info.name, flags: permanent });
+  const secondaries = family === 'inet6' ? [] : withRoles(info).filter(({ ip, secondary }) => keepsAddress(filter, {
+    text: ip, scope: scopeIpv4(ip), label: info.name, flags: new Set(['permanent', ...(secondary ? ['secondary'] : [])]),
+  }));
+  const sixes = family === 'inet' ? [] : (info.ipv6 ?? []).filter((v6) => keepsAddress(filter, {
+    text: v6.address, scope: v6.scope, label: null,
+    flags: new Set([...(v6.flags ?? []).map((flag) => (flag === 'temporary' ? 'secondary' : flag)), ...(v6.flags?.includes('dynamic') ? [] : ['permanent'])]),
+  }));
+  if (!primaryKept && secondaries.length === 0 && sixes.length === 0) return null;
+  return { ...info, ...(primaryKept ? {} : { ip: null, mask: null, cidr: null }), secondaryIPs: secondaries, ipv6: sixes };
+}
+
+function selectedInterfaces(ctx: IpNetworkContext, filter: AddressFilter, family: IpFamily): IpInterfaceInfo[] {
+  const names = filter.device !== null ? [filter.device] : ['lo', ...ctx.getInterfaceNames().filter((name) => name !== 'lo')];
+  const selected: IpInterfaceInfo[] = [];
+  for (const name of names) {
+    const info = ctx.getInterfaceInfo(name);
+    if (info === null) continue;
+    if (filter.up && !computeIfaceFlags(info).includes('UP')) continue;
+    if (filter.master === false && info.master) continue;
+    if (typeof filter.master === 'string' && info.master !== filter.master) continue;
+    if (filter.kind !== null && ctx.linkOps?.kindOf?.(name) !== filter.kind) continue;
+    const listed = onlyListed(info, filter, family);
+    if (listed !== null) selected.push(listed);
+  }
+  return selected;
+}
+
+const FLUSH_ROUND_REPORT = (count: number): string => `\n*** Round 1, deleting ${count} addresses ***\n*** Flush is complete after 1 round ***`;
+
+function ipAddrFlush(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): string {
+  if (args.length === 0) throw failure('Flush requires arguments.');
+  if (opts.family === 'link') throw failure('Cannot flush link addresses.');
+  const filter = parseAddressFilter(args, opts.family, knownDevice(ctx));
+  let removed = 0;
+  for (const info of selectedInterfaces(ctx, filter, opts.family)) {
+    if (opts.family !== 'inet6') {
+      for (const { ip } of info.secondaryIPs ?? []) {
+        accepted(ctx.removeInterfaceAddress?.(info.name, new IPAddress(ip)) ?? '');
+        removed++;
+      }
+      if (info.ip !== null) {
+        accepted(ctx.removeInterfaceIP(info.name));
+        removed++;
+      }
+    }
+    if (opts.family === 'inet') continue;
+    for (const { address } of info.ipv6 ?? []) {
+      accepted(ctx.removeInterfaceIPv6?.(info.name, address) ?? '');
+      removed++;
     }
   }
+  if (!opts.stats) return '';
+  return removed === 0 ? 'Nothing to flush.' : FLUSH_ROUND_REPORT(removed);
+}
 
-  const allNames = shownWhenUp(ctx, args, ['lo', ...ctx.getInterfaceNames().filter(n => n !== 'lo')]);
-
-  if (filterDev) {
-    const info = ctx.getInterfaceInfo(filterDev);
-    if (!info) return `Device "${filterDev}" does not exist.`;
-    if (shownWhenUp(ctx, args, [filterDev]).length === 0) return opts.json ? toJsonText([], opts.pretty) : '';
-    const idx = ctx.getIfIndex(filterDev);
-    if (opts.json) return toJsonText([buildAddrJsonEntry(info, idx, computeIfaceFlags(info), opts.family, opts.stats)], opts.pretty);
-    const block = formatAddrInterface(info, idx, opts);
-    return opts.oneline ? collapseOneline(block) : block;
-  }
-
+function ipAddrShow(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): string {
+  const filter = parseAddressFilter(args, opts.family, knownDevice(ctx));
+  const infos = selectedInterfaces(ctx, filter, opts.family);
+  if (opts.brief) return ipAddrBrief(infos, opts);
   if (opts.json) {
-    const entries = [];
-    for (let i = 0; i < allNames.length; i++) {
-      const info = ctx.getInterfaceInfo(allNames[i]);
-      if (!info) continue;
-      entries.push(buildAddrJsonEntry(info, ctx.getIfIndex(allNames[i]), computeIfaceFlags(info), opts.family, opts.stats));
-    }
-    return toJsonText(entries, opts.pretty);
+    return toJsonText(infos.map((info) => buildAddrJsonEntry(info, ctx.getIfIndex(info.name), computeIfaceFlags(info), opts.family, opts.stats)), opts.pretty);
   }
-
-  const blocks: string[] = [];
-  for (let i = 0; i < allNames.length; i++) {
-    const info = ctx.getInterfaceInfo(allNames[i]);
-    if (!info) continue;
-    blocks.push(formatAddrInterface(info, ctx.getIfIndex(allNames[i]), opts));
-  }
-  return opts.oneline ? blocks.map(collapseOneline).join('\n') : blocks.join('\n\n');
+  if (opts.oneline) return infos.flatMap((info) => onelineAddresses(info, ctx.getIfIndex(info.name), opts)).join('\n');
+  return infos.map((info) => formatAddrInterface(info, ctx.getIfIndex(info.name), opts)).join('\n');
 }
+
+const ONE_LINE_SEPARATOR = '\\';
 
 function collapseOneline(block: string): string {
-  return block.split('\n').map(l => l.trim()).join(' ');
+  return block.split('\n').join(ONE_LINE_SEPARATOR);
+}
+
+function onelineAddresses(info: IpInterfaceInfo, idx: number, opts: IpOutputOptions): string[] {
+  const lines = formatAddrInterface(info, idx, { ...opts, stats: false }).split('\n');
+  const first = lines.findIndex((line) => line.startsWith('    inet'));
+  if (first === -1) return [];
+  const addresses = lines.slice(first);
+  return addresses.flatMap((line, at) => (at % 2 === 0 ? [`${idx}: ${info.name}${line}${ONE_LINE_SEPARATOR}${addresses[at + 1]}`] : []));
 }
 
 /**
@@ -742,44 +650,24 @@ function formatAddrInterface(info: IpInterfaceInfo, idx: number, opts: IpOutputO
     lines.push(`    inet ${c.inet(String(info.ip))}/${info.cidr}${brdStr}scope ${scope} ${dynFlag}${info.name}`);
     const lifetime = lifetimeText(info.isDHCP ? info.leaseRemainingSec : null);
     lines.push(`       valid_lft ${lifetime} preferred_lft ${lifetime}`);
-    const primaries = [{ ip: String(info.ip), cidr: info.cidr }];
-    const flagged = (info.secondaryIPs ?? []).map((sec) => {
-      const secondary = primaries.some((primary) => primary.cidr === sec.cidr
-        && inSameSubnet(primary.ip, String(sec.ip), SubnetMask.fromCIDR(sec.cidr).toString()));
-      if (!secondary) primaries.push({ ip: String(sec.ip), cidr: sec.cidr });
-      return { sec, secondary };
-    });
-    for (const { sec, secondary } of [...flagged.filter(f => !f.secondary), ...flagged.filter(f => f.secondary)]) {
-      const secBrd = isLoopback || info.pointToPoint ? null : broadcastAddress(sec.ip, sec.cidr);
-      lines.push(`    inet ${c.inet(String(sec.ip))}/${sec.cidr}${secBrd ? ` brd ${c.inet(`${secBrd} `)}` : ' '}scope ${scopeIpv4(sec.ip)} ${secondary ? 'secondary ' : ''}${info.name}`);
+  }
+  if (family !== 'inet6') {
+    for (const { ip, cidr, secondary } of withRoles(info)) {
+      const secBrd = isLoopback || info.pointToPoint ? null : broadcastAddress(ip, cidr);
+      lines.push(`    inet ${c.inet(ip)}/${cidr}${secBrd ? ` brd ${c.inet(`${secBrd} `)}` : ' '}scope ${scopeIpv4(ip)} ${secondary ? 'secondary ' : ''}${info.name}`);
       lines.push('       valid_lft forever preferred_lft forever');
     }
   }
 
   if (family !== 'inet') {
     for (const v6 of info.ipv6 ?? []) {
-      const flags = (v6.flags ?? []).map((flag) => ` ${flag}`).join('');
-      lines.push(`    inet6 ${c.inet6(String(v6.address))}/${v6.prefixLength} scope ${v6.scope}${flags}`);
+      const flags = (v6.flags ?? []).map((flag) => `${flag} `).join('');
+      lines.push(`    inet6 ${c.inet6(String(v6.address))}/${v6.prefixLength} scope ${v6.scope} ${flags}`);
       lines.push(`       valid_lft ${lifetimeText(v6.validLft)} preferred_lft ${lifetimeText(v6.preferredLft)}`);
     }
   }
 
   return lines.join('\n');
-}
-
-function briefSelection(ctx: IpNetworkContext, args: string[]): string[] {
-  const demande = args.find((a) => a !== 'show' && a !== 'list' && a !== 'dev' && a !== 'up');
-  return shownWhenUp(ctx, args, demande
-    ? [demande]
-    : ['lo', ...ctx.getInterfaceNames().filter((n) => n !== 'lo')]);
-}
-
-function shownWhenUp(ctx: IpNetworkContext, args: readonly string[], names: readonly string[]): string[] {
-  if (!args.includes('up')) return [...names];
-  return names.filter((name) => {
-    const info = ctx.getInterfaceInfo(name);
-    return info === null || computeIfaceFlags(info).includes('UP');
-  });
 }
 
 function briefColumns(info: IpInterfaceInfo, c: IpColorizer): string {
@@ -799,56 +687,20 @@ function briefAddresses(info: IpInterfaceInfo, c: IpColorizer): string[] {
   return out;
 }
 
-function ipAddrBrief(ctx: IpNetworkContext, args: string[], c: IpColorizer): string {
-  const lines: string[] = [];
-  for (const name of briefSelection(ctx, args)) {
-    const info = ctx.getInterfaceInfo(name);
-    if (!info) continue;
-    const adresses = briefAddresses(info, c);
-    lines.push(`${briefColumns(info, c)}${adresses.join(' ')}${adresses.length > 0 ? ' ' : ''}`);
-  }
-  return lines.join('\n');
+function ipAddrBrief(infos: readonly IpInterfaceInfo[], opts: IpOutputOptions): string {
+  return infos.map((info) => {
+    const shown = {
+      ...info,
+      ...(opts.family === 'inet6' ? { ip: null, secondaryIPs: [] } : {}),
+      ...(opts.family === 'inet' ? { ipv6: [] } : {}),
+    };
+    const addresses = briefAddresses(shown, opts.color);
+    return `${briefColumns(info, opts.color)}${addresses.join(' ')}${addresses.length > 0 ? ' ' : ''}`;
+  }).join('\n');
 }
 
-function ipLinkBrief(ctx: IpNetworkContext, args: string[], c: IpColorizer): string {
-  const lines: string[] = [];
-  for (const name of briefSelection(ctx, args)) {
-    const info = ctx.getInterfaceInfo(name);
-    if (!info) continue;
-    const drapeaux = `<${computeIfaceFlags(info).join(',')}>`;
-    lines.push(`${briefColumns(info, c)}${padToWidth(info.mac ?? '', 17)} ${drapeaux} `);
-  }
-  return lines.join('\n');
-}
-
-interface ParsedAddrArgs {
-  addrStr: string;
-  devName: string;
-}
-
-function parseAddrArgs(args: string[]): ParsedAddrArgs | string {
-  let addrStr: string | null = null;
-  let devName: string | null = null;
-  const unknown: string[] = [];
-
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === 'dev' && args[i + 1]) {
-      devName = args[i + 1];
-      i++;
-    } else if (!addrStr && !args[i].startsWith('-')) {
-      addrStr = args[i];
-    } else {
-      unknown.push(args[i]);
-    }
-  }
-
-  if (!addrStr) return 'Not enough information: "dev" argument is required.';
-  if (unknown.length > 0) {
-    return `Error: garbage instead of arguments "${unknown.join(' ')}", try "ip addr help".`;
-  }
-  if (!devName) return 'Not enough information: "dev" argument is required.';
-
-  return { addrStr, devName };
+function ipLinkBrief(infos: readonly IpInterfaceInfo[], c: IpColorizer): string {
+  return infos.map((info) => `${briefColumns(info, c)}${padToWidth(info.mac ?? '', 17)} <${computeIfaceFlags(info).join(',')}> `).join('\n');
 }
 
 function addrExistsOnDevice(info: IpInterfaceInfo, ipStr: string): boolean {
@@ -858,212 +710,204 @@ function addrExistsOnDevice(info: IpInterfaceInfo, ipStr: string): boolean {
   return false;
 }
 
-function prefixWithinFamily(prefix: number, max: number): boolean {
-  return Number.isInteger(prefix) && prefix >= 0 && prefix <= max;
+interface AddressTarget {
+  readonly info: IpInterfaceInfo;
+  readonly local: InetPrefix | null;
+  readonly text: string;
 }
 
-function badPrefix(arg: string): string {
-  return `Error: any valid prefix is expected rather than "${arg}".`;
+function addressTarget(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): AddressTarget {
+  const { local, localWord, device, broadcast, scope, label, unsupported } = parseAddressChange(args, opts.family, opts.warn);
+  const info = ctx.getInterfaceInfo(device);
+  if (local !== null && !local.lengthGiven && local.family === 'inet' && local.address === null) throw kernelRefusal('Invalid argument');
+  if (info === null) throw unknownDevice(device);
+  refuseUnmodelled(unsupported);
+  if (label !== null && label !== device) refuseUnmodelled(['label']);
+  if (broadcast !== null && broadcast !== '+' && local?.address instanceof IPAddress
+    && broadcast !== '-' && broadcast.address?.toString() !== broadcastAddress(local.address.toString(), local.bits)) refuseUnmodelled(['broadcast']);
+  if (broadcast === '-') refuseUnmodelled(['broadcast']);
+  if (scope !== null && local?.address instanceof IPAddress && scope !== scopeIpv4(local.address.toString())) refuseUnmodelled(['scope']);
+  return { info, local, text: local?.address?.toString().split('%')[0] ?? localWord };
 }
 
-function ipAddrAdd(ctx: IpNetworkContext, args: string[]): string {
-  // ip addr add <ip>/<cidr> dev <name>
-  const parsed = parseAddrArgs(args);
-  if (typeof parsed === 'string') return parsed;
-  const { addrStr, devName } = parsed;
-
-  const slashIdx = addrStr.indexOf('/');
-  const ipStr = slashIdx === -1 ? addrStr : addrStr.slice(0, slashIdx);
-  const family = ipStr.includes(':') ? 128 : 32;
-  const prefix = slashIdx === -1 ? family : parseInt(addrStr.slice(slashIdx + 1), 10);
-  const info = ctx.getInterfaceInfo(devName);
-
-  if (ipStr.includes(':')) {
-    if (!prefixWithinFamily(prefix, 128)) return badPrefix(addrStr);
-    if (!ctx.addInterfaceIPv6) return `Error: IPv6 address configuration is not supported on this interface.`;
-    if (info && addrExistsOnDevice(info, ipStr)) return 'RTNETLINK answers: File exists';
-    return ctx.addInterfaceIPv6(devName, ipStr, prefix);
+function ipAddrAdd(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): string {
+  const { info, local, text } = addressTarget(ctx, args, opts);
+  if (local === null || local.address === null) throw kernelRefusal('Invalid argument');
+  if (addrExistsOnDevice(info, text)) throw kernelRefusal('File exists');
+  if (local.address instanceof IPv6Address) {
+    if (!ctx.addInterfaceIPv6) throw kernelRefusal('Operation not supported');
+    return accepted(ctx.addInterfaceIPv6(info.name, text, local.bits));
   }
-
-  if (!prefixWithinFamily(prefix, 32)) return badPrefix(addrStr);
-  let ip: IPAddress;
-  try { ip = new IPAddress(ipStr); }
-  catch { return badPrefix(addrStr); }
-
-  if (info && addrExistsOnDevice(info, ipStr)) return 'RTNETLINK answers: File exists';
-
-  return ctx.addInterfaceIP ? ctx.addInterfaceIP(devName, ip, prefix) : ctx.configureInterface(devName, ip, prefix);
+  return accepted((ctx.addInterfaceIP ?? ctx.configureInterface).call(ctx, info.name, local.address, local.bits));
 }
 
-function ipAddrChangeOrReplace(ctx: IpNetworkContext, args: string[], mode: 'change' | 'replace'): string {
-  const parsed = parseAddrArgs(args);
-  if (typeof parsed === 'string') return parsed;
-  const { addrStr, devName } = parsed;
-
-  const slashIdx = addrStr.indexOf('/');
-  if (slashIdx === -1) return 'Error: either "local" or "peer" address is required.';
-  const ipStr = addrStr.slice(0, slashIdx);
-  const prefix = parseInt(addrStr.slice(slashIdx + 1), 10);
-  if (ipStr.includes(':') || isNaN(prefix) || prefix < 1 || prefix > 32) {
-    return `Error: "ip addr ${mode}" is only supported for IPv4 addresses.`;
+function ipAddrChangeOrReplace(ctx: IpNetworkContext, args: readonly string[], mode: 'change' | 'replace', opts: IpOutputOptions): string {
+  const { info, local, text } = addressTarget(ctx, args, opts);
+  if (local === null || local.address === null) throw kernelRefusal('Invalid argument');
+  const known = addrExistsOnDevice(info, text);
+  if (mode === 'change' && !known) throw kernelRefusal('Cannot assign requested address');
+  if (local.address instanceof IPv6Address) {
+    if (known) return '';
+    return accepted(ctx.addInterfaceIPv6?.(info.name, text, local.bits) ?? 'RTNETLINK answers: Operation not supported');
   }
-  let ip: IPAddress;
-  try { ip = new IPAddress(ipStr); }
-  catch { return `Error: ${ipStr} is not a valid IPv4 address.`; }
-
-  const info = ctx.getInterfaceInfo(devName);
-  if (!info) return `Cannot find device "${devName}"`;
-
-  const isPrimary = info.ip === ipStr;
-  const isSecondary = (info.secondaryIPs ?? []).some(s => s.ip === ipStr);
-
-  if (mode === 'change' && !isPrimary && !isSecondary) {
-    return 'RTNETLINK answers: Cannot assign requested address';
-  }
-
-  if (isPrimary) return ctx.configureInterface(devName, ip, prefix);
-  if (isSecondary && ctx.removeInterfaceAddress) ctx.removeInterfaceAddress(devName, ip);
-
-  return ctx.addInterfaceIP ? ctx.addInterfaceIP(devName, ip, prefix) : ctx.configureInterface(devName, ip, prefix);
+  if (info.ip === text) return accepted(ctx.configureInterface(info.name, local.address, local.bits));
+  if (known) accepted(ctx.removeInterfaceAddress?.(info.name, local.address) ?? '');
+  return accepted((ctx.addInterfaceIP ?? ctx.configureInterface).call(ctx, info.name, local.address, local.bits));
 }
 
-function ipAddrDel(ctx: IpNetworkContext, args: string[]): string {
-  // ip addr del <ip>/<cidr> dev <name>
-  let addrStr: string | null = null;
-  let devName: string | null = null;
+const WILDCARD_DELETION = (word: string): string => [
+  'Warning: Executing wildcard deletion to stay compatible with old scripts.',
+  `         Explicitly specify the prefix length (${word}/32) to avoid this warning.`,
+  '         This special behaviour is likely to disappear in further releases,',
+  '         fix your scripts!',
+].join('\n');
 
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === 'dev' && args[i + 1]) {
-      devName = args[i + 1];
-      i++;
-    } else if (!addrStr && !args[i].startsWith('-')) {
-      addrStr = args[i];
-    }
+function ipAddrDel(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): string {
+  const { info, local, text } = addressTarget(ctx, args, opts);
+  if (local === null) return accepted(ctx.removeInterfaceIP(info.name));
+  const absent = kernelRefusal('Cannot assign requested address');
+  if (local.address instanceof IPv6Address) {
+    if (!(info.ipv6 ?? []).some((entry) => entry.address === text && entry.prefixLength === local.bits)) throw absent;
+    return accepted(ctx.removeInterfaceIPv6?.(info.name, text) ?? 'RTNETLINK answers: Operation not supported');
   }
-
-  if (!devName) return 'Not enough information: "dev" argument is required.';
-
-  if (addrStr) {
-    const ipStr = addrStr.split('/')[0];
-    if (ipStr.includes(':') && ctx.removeInterfaceIPv6) return ctx.removeInterfaceIPv6(devName, ipStr);
-    let ip: IPAddress;
-    try { ip = new IPAddress(ipStr); }
-    catch { return 'RTNETLINK answers: Cannot assign requested address'; }
-    if (ctx.removeInterfaceAddress) return ctx.removeInterfaceAddress(devName, ip);
-    const info = ctx.getInterfaceInfo(devName);
-    if (info && info.ip !== ipStr) {
-      return 'RTNETLINK answers: Cannot assign requested address';
-    }
-  }
-
-  return ctx.removeInterfaceIP(devName);
+  if (local.address === null) throw absent;
+  if (!local.lengthGiven) opts.warn(WILDCARD_DELETION(text));
+  const held = [...(info.ip !== null ? [{ ip: info.ip, cidr: info.cidr }] : []), ...(info.secondaryIPs ?? [])].find(({ ip }) => ip === text);
+  if (held === undefined || (local.lengthGiven && held.cidr !== local.bits)) throw absent;
+  return accepted(ctx.removeInterfaceAddress ? ctx.removeInterfaceAddress(info.name, local.address) : ctx.removeInterfaceIP(info.name));
 }
 
 // ─── ip link ────────────────────────────────────────────────────────
 
-function ipLink(ctx: IpNetworkContext, args: string[], opts: IpOutputOptions): string {
-  if (args.length === 0 || args[0] === 'show' || args[0] === 'list') {
-    return ipLinkShow(ctx, args.slice(args[0] === 'show' || args[0] === 'list' ? 1 : 0), opts);
+const LINK_VERBS = ['add', 'set', 'change', 'replace', 'delete', 'show', 'lst', 'list', 'xstats', 'afstats', 'property', 'help'] as const;
+
+function ipLink(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): string {
+  if (args.length === 0) return ipLinkShow(ctx, [], opts);
+  const rest = args.slice(1);
+  switch (chosen(args[0], LINK_VERBS)) {
+    case 'add': return ipLinkAdd(ctx, rest);
+    case 'set': case 'change': return ipLinkSet(ctx, parseLinkChange(rest, false, knownDevice(ctx)));
+    case 'delete': return ipLinkDel(ctx, rest);
+    case 'show': case 'lst': case 'list': return ipLinkShow(ctx, rest, opts);
+    case 'help': throw new IprouteError(LINK_USAGE);
+    case undefined: throw unknownCommand(args[0], 'link');
+    default: throw kernelRefusal('Operation not supported');
   }
-  if (args[0] === 'set') return ipLinkSet(ctx, args.slice(1));
-  if (args[0] === 'add') return ipLinkAdd(ctx, args.slice(1));
-  if (args[0] === 'del' || args[0] === 'delete') return ipLinkDel(ctx, args.slice(1));
-  if (args[0] === 'help') return IP_LINK_HELP;
-  return `Command "${args[0]}" is unknown, try "ip link help".`;
 }
 
-function ipLinkAdd(ctx: IpNetworkContext, args: string[]): string {
-  const linkOps = ctx.linkOps;
-  if (!linkOps) return 'RTNETLINK answers: Operation not supported';
-
-  let name: string | null = null;
-  let linkDev: string | null = null;
-  let type: string | null = null;
-  let peerName: string | null = null;
-  let vlanId: number | undefined;
-  let mvrp = false;
-
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === 'mvrp' && args[i + 1]) { mvrp = args[++i] === 'on'; }
-    else if ((args[i] === 'name' || args[i] === 'dev') && args[i + 1]) { name = args[++i]; }
-    else if (args[i] === 'link' && args[i + 1]) { linkDev = args[++i]; }
-    else if (args[i] === 'type' && args[i + 1]) { type = args[++i]; }
-    else if (args[i] === 'peer' && args[i + 1] === 'name' && args[i + 2]) { peerName = args[i + 2]; i += 2; }
-    else if (args[i] === 'id' && args[i + 1]) { vlanId = parseInt(args[++i], 10); }
-    else if (!name && !args[i].startsWith('-')) { name = args[i]; }
+function firstFreeName(ctx: IpNetworkContext, stem: string, taken: readonly string[] = []): string {
+  for (let index = 0; ; index++) {
+    const name = `${stem}${index}`;
+    if (ctx.getInterfaceInfo(name) === null && !taken.includes(name)) return name;
   }
-
-  if (!name) return 'Error: not enough information to identify the device.';
-  if (!type) return 'Error: "type" is a required argument, try "ip link help".';
-
-  if (type === 'dummy') return linkOps.addDummy(name);
-
-  if (type === 'bond') return linkOps.addBond(name);
-
-  if (type === 'wireguard') return linkOps.addWireguard(name);
-
-  if (type === 'veth') {
-    if (!peerName) return 'Error: veth requires "peer name NAME2".';
-    return linkOps.addVeth(name, peerName);
-  }
-
-  if (type === 'vlan') {
-    if (!linkDev) return 'Error: vlan requires "link DEV".';
-    if (vlanId === undefined || isNaN(vlanId)) return 'Error: vlan requires "id VLANID".';
-    return linkOps.addVlan(name, linkDev, vlanId, mvrp);
-  }
-
-  return `Error: unknown link type "${type}", try "ip link help".`;
 }
 
-function ipLinkDel(ctx: IpNetworkContext, args: string[]): string {
-  const linkOps = ctx.linkOps;
-  if (!linkOps) return 'RTNETLINK answers: Operation not supported';
-  const name = args.filter((word) => word !== 'dev')[0];
-  if (!name) return 'Usage: ip link delete DEVICE';
-  return linkOps.deleteLink(name);
-}
-
-function ipLinkShow(ctx: IpNetworkContext, args: string[], opts: IpOutputOptions): string {
-  const SHOW_KW = new Set(['up', 'master', 'vrf', 'type', 'group']);
-  let filterDev: string | null = null;
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === 'dev' && args[i + 1]) { filterDev = args[i + 1]; break; }
-    if (!filterDev && !args[i].startsWith('-') && !SHOW_KW.has(args[i])
-      && !/^(master|vrf|type|group)$/.test(args[i - 1] ?? '')) {
-      filterDev = args[i];
+function createLink(ctx: IpNetworkContext, linkOps: IpLinkOpsContext, change: LinkChange): string {
+  const { type, typeWords, parent } = change;
+  switch (type) {
+    case 'dummy': case 'wireguard': {
+      expectNoTypeWords(typeWords);
+      const name = change.device ?? firstFreeName(ctx, type === 'dummy' ? 'dummy' : 'wg');
+      accepted(type === 'dummy' ? linkOps.addDummy(name) : linkOps.addWireguard(name));
+      return name;
     }
+    case 'bond': {
+      const options = parseBondOptions(typeWords);
+      const name = change.device ?? firstFreeName(ctx, 'bond');
+      accepted(linkOps.addBond(name));
+      applyBondOptions(linkOps, name, options);
+      return name;
+    }
+    case 'veth': {
+      const peer = parseVethPeer(typeWords, knownDevice(ctx));
+      refuseUnmodelled(peer?.unsupported ?? []);
+      const name = change.device ?? firstFreeName(ctx, 'veth');
+      const peerName = peer?.device ?? firstFreeName(ctx, 'veth', [name]);
+      accepted(linkOps.addVeth(name, peerName));
+      if (peer !== null) applyLinkAttributes(ctx, peerName, peer);
+      return name;
+    }
+    case 'vlan': {
+      const { id, mvrp, unsupported } = parseVlanOptions(typeWords);
+      if (typeWords.length === 0) throw kernelExplanation('8021q: VLAN properties not specified');
+      if (id !== null && id >= 4095) throw kernelExplanation('8021q: Invalid VLAN id');
+      if (id === null) throw kernelExplanation('8021q: VLAN id not specified');
+      if (parent === null) throw kernelExplanation('8021q: link not specified');
+      refuseUnmodelled(unsupported);
+      const name = change.device ?? firstFreeName(ctx, 'vlan');
+      accepted(linkOps.addVlan(name, parent, id, mvrp));
+      return name;
+    }
+    default:
+      throw kernelExplanation('Unknown device type');
   }
+}
 
-  const names = shownWhenUp(ctx, args, ['lo', ...ctx.getInterfaceNames().filter(n => n !== 'lo')]);
+function ipLinkAdd(ctx: IpNetworkContext, args: readonly string[]): string {
+  const linkOps = ctx.linkOps;
+  if (!linkOps) throw kernelRefusal('Operation not supported');
+  const change = parseLinkChange(args, true, knownDevice(ctx));
+  if (change.type === null) throw failure('Not enough information: "type" argument is required');
+  refuseUnmodelled(change.unsupported);
+  return applyLinkAttributes(ctx, createLink(ctx, linkOps, change), change);
+}
 
-  if (filterDev) {
-    const info = ctx.getInterfaceInfo(filterDev);
-    if (!info) return `Device "${filterDev}" does not exist.`;
-    if (shownWhenUp(ctx, args, [filterDev]).length === 0) return opts.json ? toJsonText([], opts.pretty) : '';
-    const idx = ctx.getIfIndex(filterDev);
-    if (opts.json) return toJsonText([buildLinkJsonEntry(info, idx, computeIfaceFlags(info), opts.stats)], opts.pretty);
-    const block = formatLinkInterface(info, idx, opts.stats, opts.color);
-    return opts.oneline ? collapseOneline(block) : block;
+function ipLinkDel(ctx: IpNetworkContext, args: readonly string[]): string {
+  const { device } = parseLinkChange(args, false, knownDevice(ctx));
+  if (!ctx.linkOps) throw kernelRefusal('Operation not supported');
+  return accepted(ctx.linkOps.deleteLink(device!));
+}
+
+const NAMED_BOND_OPTIONS: ReadonlySet<string> = new Set(['mode', 'lacp_rate', 'lacp_active', 'xmit_hash_policy', 'ad_select']);
+const MODELLED_BOND_OPTIONS: ReadonlySet<string> = new Set([
+  ...NAMED_BOND_OPTIONS, 'miimon', 'updelay', 'downdelay', 'peer_notify_delay', 'min_links', 'ad_actor_sys_prio', 'ad_user_port_key', 'ad_actor_system',
+]);
+
+function applyBondOptions(ops: IpLinkOpsContext, device: string, options: readonly { readonly name: string; readonly value: string }[]): void {
+  for (const { name, value } of options) {
+    if (ops.bondOption(device, name, value)) continue;
+    if (!MODELLED_BOND_OPTIONS.has(name)) throw kernelRefusal('Operation not supported');
+    if (name === 'ad_actor_system') expectHardwareAddress(value);
+    else if (NAMED_BOND_OPTIONS.has(name) || !/^(0x[0-9a-f]+|\d+)$/i.test(value)) throw invalidArgument(`invalid ${name}`, value);
+    throw kernelRefusal('Invalid argument');
   }
+}
 
+function applyLinkAttributes(ctx: IpNetworkContext, device: string, change: LinkChange): string {
+  if (change.mtu !== null) accepted(ctx.setInterfaceMTU(device, change.mtu));
+  if (change.hardwareAddress !== null) accepted(ctx.setInterfaceMac(device, change.hardwareAddress.toString()));
+  if (change.queueLength !== null) {
+    if (change.queueLength < 0) throw kernelRefusal('Numerical result out of range');
+    accepted(ctx.setInterfaceTxQueueLen(device, change.queueLength));
+  }
+  if (change.promiscuous !== null) accepted(ctx.setInterfacePromiscuous(device, change.promiscuous));
+  if (change.master !== null) {
+    if (!ctx.linkOps) throw kernelRefusal('Operation not supported');
+    accepted(change.master === false ? ctx.linkOps.release(device) : ctx.linkOps.enslave(change.master, device));
+  }
+  if (change.up !== null) accepted(change.up ? ctx.setInterfaceUp(device) : ctx.setInterfaceDown(device));
+  return '';
+}
+
+function ipLinkSet(ctx: IpNetworkContext, change: LinkChange): string {
+  refuseUnmodelled(change.unsupported);
+  if (change.newName !== null) refuseUnmodelled(['name']);
+  if (change.type === 'bond') {
+    if (!ctx.linkOps) throw kernelRefusal('Operation not supported');
+    applyBondOptions(ctx.linkOps, change.device!, parseBondOptions(change.typeWords));
+  } else if (change.type !== null) refuseUnmodelled(['type']);
+  return applyLinkAttributes(ctx, change.device!, change);
+}
+
+function ipLinkShow(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): string {
+  const filter = parseAddressFilter(args, opts.family, knownDevice(ctx), LINK_USAGE);
+  const infos = selectedInterfaces(ctx, { ...filter, covering: null, scope: null, label: null, flags: new Map() }, 'any');
+  if (opts.brief) return ipLinkBrief(infos, opts.color);
   if (opts.json) {
-    const entries = [];
-    for (let i = 0; i < names.length; i++) {
-      const info = ctx.getInterfaceInfo(names[i]);
-      if (!info) continue;
-      entries.push(buildLinkJsonEntry(info, ctx.getIfIndex(names[i]), computeIfaceFlags(info), opts.stats));
-    }
-    return toJsonText(entries, opts.pretty);
+    return toJsonText(infos.map((info) => buildLinkJsonEntry(info, ctx.getIfIndex(info.name), computeIfaceFlags(info), opts.stats)), opts.pretty);
   }
-
-  const blocks: string[] = [];
-  for (let i = 0; i < names.length; i++) {
-    const info = ctx.getInterfaceInfo(names[i]);
-    if (!info) continue;
-    blocks.push(formatLinkInterface(info, ctx.getIfIndex(names[i]), opts.stats, opts.color));
-  }
-  return opts.oneline ? blocks.map(collapseOneline).join('\n') : blocks.join('\n\n');
+  return infos.map((info) => formatLinkInterface(info, ctx.getIfIndex(info.name), opts.stats, opts.color))
+    .map((block) => (opts.oneline ? collapseOneline(block) : block)).join('\n');
 }
 
 function formatLinkInterface(
@@ -1190,218 +1034,35 @@ export function formatIpMonitorNeigh(change: IpMonitorNeighChange, labelled: boo
   return `${prefix}${line}`;
 }
 
-function ipLinkSet(ctx: IpNetworkContext, args: string[]): string {
-  if (args.length === 0) return 'Not enough information: arguments are required.';
-
-  // ip link set <dev> { up | down | mtu MTU }
-  // ip link set dev <dev> { up | down | mtu MTU }
-  let devName: string | null = null;
-  let action: string | null = null;
-  let mtu: number | null = null;
-  let lladdr: string | null = null;
-  let txqueuelen: number | null = null;
-  let promisc: boolean | null = null;
-  let master: string | null = null;
-  let detacher = false;
-  const optionsBond: Array<[string, string]> = [];
-
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === 'dev' && args[i + 1]) {
-      devName = args[i + 1];
-      i++;
-    } else if (args[i] === 'up' || args[i] === 'down') {
-      action = args[i];
-    } else if (args[i] === 'mtu' && args[i + 1]) {
-      mtu = parseInt(args[i + 1], 10);
-      i++;
-    } else if ((args[i] === 'address' || args[i] === 'addr') && args[i + 1]) {
-      lladdr = args[i + 1];
-      i++;
-    } else if ((args[i] === 'txqueuelen' || args[i] === 'txqlen') && args[i + 1]) {
-      txqueuelen = parseInt(args[i + 1], 10);
-      i++;
-    } else if (args[i] === 'promisc' && args[i + 1]) {
-      promisc = args[i + 1] === 'on';
-      i++;
-    } else if (args[i] === 'type' && args[i + 1] === 'bond') {
-      i++;
-      while (i + 2 < args.length) {
-        optionsBond.push([args[i + 1], args[i + 2]]);
-        i += 2;
-      }
-    } else if (args[i] === 'master' && args[i + 1]) {
-      master = args[i + 1];
-      i++;
-    } else if (args[i] === 'nomaster') {
-      master = null;
-      detacher = true;
-    } else if (!devName && !args[i].startsWith('-')) {
-      devName = args[i];
-    } else {
-      // Everything unrecognised used to fall through this loop and the
-      // command returned success. `ip link set eth0 address <mac>` was
-      // therefore accepted and did nothing at all — silence on a
-      // command that changes the machine's L2 identity.
-      return `Error: either "dev" is duplicate, or "${args[i]}" is a garbage.`;
-    }
-  }
-
-  if (!devName) return 'Not enough information: arguments are required.';
-  if (!ctx.getInterfaceInfo(devName)) return `Cannot find device "${devName}"`;
-
-  if (mtu !== null) {
-    if (isNaN(mtu)) return `Error: argument "${args[args.indexOf('mtu') + 1]}" is wrong: Invalid "mtu" value`;
-    const mtuResult = ctx.setInterfaceMTU(devName, mtu);
-    if (mtuResult) return mtuResult;
-  }
-
-  if (lladdr !== null) {
-    const macResult = ctx.setInterfaceMac(devName, lladdr);
-    if (macResult) return macResult;
-  }
-
-  if (txqueuelen !== null) {
-    if (isNaN(txqueuelen) || txqueuelen < 0) {
-      return 'Error: argument "txqueuelen" is wrong: invalid numeric value';
-    }
-    const r = ctx.setInterfaceTxQueueLen(devName, txqueuelen);
-    if (r) return r;
-  }
-
-  if (promisc !== null) {
-    const r = ctx.setInterfacePromiscuous(devName, promisc);
-    if (r) return r;
-  }
-
-  if (optionsBond.length > 0) {
-    const ops = ctx.linkOps;
-    if (!ops) return 'RTNETLINK answers: Operation not supported';
-    for (const [cle, valeur] of optionsBond) {
-      if (!ops.bondOption(devName, cle, valeur)) {
-        return `Error: argument "${cle}" is wrong: invalid value`;
-      }
-    }
-  }
-
-  if (master !== null || detacher) {
-    const ops = ctx.linkOps;
-    if (!ops) return 'RTNETLINK answers: Operation not supported';
-    const r = master !== null ? ops.enslave(master, devName) : ops.release(devName);
-    if (r) return r;
-  }
-
-  if (action === 'up') return ctx.setInterfaceUp(devName);
-  if (action === 'down') return ctx.setInterfaceDown(devName);
-
-  return '';
-}
-
 // ─── ip route ───────────────────────────────────────────────────────
 
-function parseTableArg(args: string[]): number | undefined {
-  const idx = args.indexOf('table');
-  if (idx === -1 || !args[idx + 1]) return undefined;
-  const id = parseInt(args[idx + 1], 10);
-  return isNaN(id) ? undefined : id;
-}
-
 const tableNamesOf = (ctx: IpNetworkContext): RoutingTableNames => ctx.routingTableNames?.() ?? RoutingTableNames.builtIn;
+const tableLookup = (ctx: IpNetworkContext) => (word: string): number | null => tableNamesOf(ctx).idOf(word);
 
-function withNumericTable(ctx: IpNetworkContext, args: readonly string[]): string[] | string {
-  const at = args.indexOf('table') + 1;
-  const listing = args[0] === 'show' || args[0] === 'list' || args[0] === 'flush';
-  if (at === 0 || args[at] === undefined || (listing && ['all', 'cache'].includes(args[at]))) return [...args];
-  const id = tableNamesOf(ctx).idOf(args[at]);
-  if (id === null) return `Error: argument "${args[at]}" is wrong: ${listing ? 'table id value is invalid' : '"table" value is invalid'}`;
-  return [...args.slice(0, at), String(id), ...args.slice(at + 1)];
-}
+const ROUTE_VERBS = ['add', 'change', 'replace', 'prepend', 'append', 'test', 'delete', 'list', 'show', 'lst', 'get', 'flush', 'save', 'restore', 'showdump', 'help'] as const;
+const MAIN_TABLE = 254;
 
-function ipRoute(ctx: IpNetworkContext, typed: string[], opts: IpOutputOptions): string {
-  const args = withNumericTable(ctx, typed);
-  if (typeof args === 'string') return args;
-  if (args.length === 0 || args[0] === 'show' || args[0] === 'list') {
-    return ipRouteShow(ctx, args.slice(args[0] === 'show' || args[0] === 'list' ? 1 : 0), opts);
+function ipRoute(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): string {
+  if (args.length === 0) return ipRouteShow(ctx, [], opts);
+  const rest = args.slice(1);
+  const verb = args[0] === 'chg' ? 'change' : args[0] === 'rpl' ? 'replace' : chosen(args[0], ROUTE_VERBS);
+  switch (verb) {
+    case 'list': case 'show': case 'lst': return ipRouteShow(ctx, rest, opts);
+    case 'get': return ipRouteGet(ctx, rest, opts);
+    case 'add': case 'change': case 'replace': case 'append': return installRoute(ctx, readRoute(ctx, rest, opts), verb);
+    case 'delete': return removeRoute(ctx, readRoute(ctx, rest, opts));
+    case 'flush': return ipRouteFlush(ctx, rest, opts);
+    case 'help': throw new IprouteError(ROUTE_USAGE);
+    case undefined: throw unknownCommand(args[0], 'route');
+    default: throw kernelRefusal('Operation not supported');
   }
-  if (args[0] === 'add') return ipRouteAdd(ctx, args.slice(1));
-  if (args[0] === 'append') return ipRouteAppend(ctx, args.slice(1));
-  if (args[0] === 'replace') return ipRouteReplace(ctx, args.slice(1));
-  if (args[0] === 'change') return ipRouteChange(ctx, args.slice(1));
-  if (args[0] === 'del' || args[0] === 'delete') return ipRouteDel(ctx, args.slice(1));
-  if (args[0] === 'get') return looksIpv6(args[1]) ? ipRoute6Get(ctx, args.slice(1)) : ipRouteGet(ctx, args.slice(1));
-  if (args[0] === 'flush') {
-    if (args[1] === 'cache' && args.length === 2 && ctx.flushRouteCache) return ctx.flushRouteCache();
-    return `ip route flush ${args.slice(1).join(' ')}: this simulator cannot flush routes by selector`.trimEnd();
-  }
-  if (args[0] === 'help') return IP_ROUTE_HELP;
-  return `Command "${args[0]}" is unknown, try "ip route help".`;
 }
 
-interface RouteSelector {
-  prefix?: { network: number; cidr: number; mode: 'exact' | 'root' | 'match' };
-  dev?: string;
-  via?: string;
-  src?: string;
-  proto?: string;
-  scope?: string;
-  metric?: number;
-  type?: string;
-}
+const readRoute = (ctx: IpNetworkContext, words: readonly string[], opts: IpOutputOptions): RouteWords =>
+  parseRoute(words, opts.family, tableLookup(ctx), knownDevice(ctx));
 
 function ipv4Number(text: string): number | null {
-  const parts = text.split('.').map(Number);
-  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return null;
-  return ((parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3]) >>> 0;
-}
-
-function prefixMask(cidr: number): number {
-  return cidr === 0 ? 0 : (0xffffffff << (32 - cidr)) >>> 0;
-}
-
-function parseRouteSelector(args: string[]): RouteSelector | string {
-  const selector: RouteSelector = {};
-  const garbage = (word: string): string => `Error: either "to" is duplicate, or "${word}" is a garbage.`;
-  const prefixOf = (text: string, mode: 'exact' | 'root' | 'match'): string | null => {
-    const slash = text.indexOf('/');
-    const address = text === 'default' ? '0.0.0.0' : text.slice(0, slash === -1 ? undefined : slash);
-    const network = ipv4Number(address);
-    const cidr = text === 'default' ? 0 : slash === -1 ? 32 : Number(text.slice(slash + 1));
-    if (network === null || !Number.isInteger(cidr) || cidr < 0 || cidr > 32) return text;
-    selector.prefix = { network: (network & prefixMask(cidr)) >>> 0, cidr, mode };
-    return null;
-  };
-  for (let i = 0; i < args.length; i++) {
-    const word = args[i];
-    const value = args[i + 1];
-    switch (word) {
-      case 'table': i++; break;
-      case 'dev': case 'oif': if (value === undefined) return garbage(word); selector.dev = value; i++; break;
-      case 'via': if (value === undefined) return garbage(word); selector.via = value; i++; break;
-      case 'src': if (value === undefined) return garbage(word); selector.src = value; i++; break;
-      case 'proto': case 'protocol': if (value === undefined) return garbage(word); selector.proto = value; i++; break;
-      case 'scope': if (value === undefined) return garbage(word); selector.scope = value; i++; break;
-      case 'type': if (value === undefined) return garbage(word); selector.type = value; i++; break;
-      case 'metric': case 'priority': case 'preference': {
-        const metric = Number(value);
-        if (!Number.isInteger(metric)) return `Error: argument "${value ?? ''}" is wrong: invalid metric`;
-        selector.metric = metric;
-        i++;
-        break;
-      }
-      case 'root': case 'match': case 'exact': case 'to': {
-        if (value === undefined) return garbage(word);
-        const mode = word === 'to' ? 'exact' : word;
-        const bad = prefixOf(value, mode);
-        if (bad !== null) return `Error: any valid prefix is expected rather than "${bad}".`;
-        i++;
-        break;
-      }
-      default: {
-        const bad = prefixOf(word, 'exact');
-        if (bad !== null) return garbage(word);
-      }
-    }
-  }
-  return selector;
+  return IPAddress.tryParse(text)?.toUint32() ?? null;
 }
 
 export function routeProto(route: IpRouteEntry): string {
@@ -1415,32 +1076,55 @@ function routeScope(route: IpRouteEntry): string {
   return route.nextHop ? 'global' : 'link';
 }
 
-function routeMatches(route: IpRouteEntry, selector: RouteSelector): boolean {
-  const prefix = selector.prefix;
-  if (prefix !== undefined) {
-    const network = ipv4Number(route.network);
-    if (network === null) return false;
-    if (prefix.mode === 'exact' && !(route.cidr === prefix.cidr && network === prefix.network)) return false;
-    if (prefix.mode === 'root'
-      && !(route.cidr >= prefix.cidr && ((network & prefixMask(prefix.cidr)) >>> 0) === prefix.network)) return false;
-    if (prefix.mode === 'match'
-      && !(route.cidr <= prefix.cidr && ((prefix.network & prefixMask(route.cidr)) >>> 0) === network)) return false;
+function routeMatches(route: IpRouteEntry, filter: RouteFilter): boolean {
+  if (filter.unmatched) return false;
+  if (filter.within !== null && !(route.cidr >= filter.within.bits && prefixCovers(filter.within, route.network))) return false;
+  if (filter.covering !== null) {
+    const wanted = filter.covering;
+    const own: InetPrefix = { family: 'inet', address: new IPAddress(route.network), bits: route.cidr, lengthGiven: true };
+    if (route.cidr > wanted.bits || !prefixCovers(own, wanted.address?.toString() ?? '0.0.0.0')) return false;
   }
-  if (selector.dev !== undefined && route.iface !== selector.dev) return false;
-  if (selector.via !== undefined && route.nextHop !== selector.via) return false;
-  if (selector.src !== undefined && route.srcIp !== selector.src) return false;
-  if (selector.proto !== undefined && routeProto(route) !== selector.proto) return false;
-  if (selector.scope !== undefined && routeScope(route) !== selector.scope) return false;
-  if (selector.metric !== undefined && route.metric !== selector.metric) return false;
-  if (selector.type !== undefined && selector.type !== 'unicast') return false;
-  return true;
+  if (filter.device !== null && route.iface !== filter.device) return false;
+  if (filter.via !== null && (route.nextHop === null || !prefixCovers(filter.via, route.nextHop))) return false;
+  if (filter.source !== null && (route.srcIp === undefined || !prefixCovers(filter.source, route.srcIp))) return false;
+  if (filter.protocol !== null && routeProto(route) !== filter.protocol) return false;
+  if (filter.scope !== null && routeScope(route) !== filter.scope) return false;
+  if (filter.metric !== null && route.metric !== filter.metric) return false;
+  return filter.type === null || filter.type === 'unicast';
 }
 
-function ipRouteShow(ctx: IpNetworkContext, args: string[], opts: IpOutputOptions): string {
-  const tableId = parseTableArg(args);
-  const selector = parseRouteSelector(args);
-  if (typeof selector === 'string') return selector;
-  const table = ctx.getRoutingTable(tableId).filter((route) => routeMatches(route, selector));
+const routeTableOf = (filter: RouteFilter): number | undefined => (typeof filter.table === 'number' ? filter.table : undefined);
+
+function ipRouteFlush(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): string {
+  if (args.length === 0) throw failure('"ip route flush" requires arguments.');
+  const filter = parseRouteFilter(args, opts.family, tableLookup(ctx));
+  if (filter.table === 'cache') return accepted(ctx.flushRouteCache?.() ?? '');
+  if (opts.family === 'inet6') {
+    for (const route of ctx.getIPv6RoutingTable?.() ?? []) {
+      if (route6Matches(route, filter) && route.type !== 'connected') accepted(ctx.deleteIPv6Route?.(route.prefix, route.prefixLength, route.nextHop) ?? '');
+    }
+    return '';
+  }
+  const table = routeTableOf(filter);
+  const doomed = ctx.getRoutingTable(table).filter((route) => routeMatches(route, filter));
+  if (doomed.some((route) => route.type === 'connected')) refuseUnmodelled(['kernel route']);
+  for (const route of doomed) {
+    const removal = { nextHop: route.nextHop === null ? null : new IPAddress(route.nextHop), metric: route.metric, iface: route.iface };
+    accepted(route.type === 'default' && (table ?? MAIN_TABLE) === MAIN_TABLE
+      ? ctx.deleteDefaultRoute({ metric: route.metric, iface: route.iface })
+      : ctx.deleteRoute(new IPAddress(route.network), route.cidr, { ...removal, table: table ?? MAIN_TABLE }));
+  }
+  return '';
+}
+
+function ipRouteShow(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): string {
+  const filter = parseRouteFilter(args, opts.family, tableLookup(ctx));
+  const ipv6 = [filter.within, filter.covering, filter.via, filter.source].some((prefix) => prefix?.family === 'inet6');
+  if (filter.device !== null && ctx.getInterfaceInfo(filter.device) === null) throw unknownDevice(filter.device);
+  if (filter.table === 'cache') return opts.json ? toJsonText([], opts.pretty) : '';
+  if (opts.family === 'inet6' || ipv6) return ipRoute6Show(ctx, filter, opts);
+  if (opts.family !== 'any' && opts.family !== 'inet') return '';
+  const table = ctx.getRoutingTable(routeTableOf(filter)).filter((route) => routeMatches(route, filter));
   if (table.length === 0) return opts.json ? toJsonText([], opts.pretty) : '';
 
   const sorted = [...table].sort((a, b) => (ipv4Number(a.network) ?? 0) - (ipv4Number(b.network) ?? 0) || a.cidr - b.cidr || a.metric - b.metric);
@@ -1462,52 +1146,36 @@ function ipRouteShow(ctx: IpNetworkContext, args: string[], opts: IpOutputOption
     // exists but nothing can leave through it.
     const dead = route.linkdown ? ' linkdown' : '';
     const metricStr = route.metric > 0 ? ` metric ${route.metric}` : '';
+    const srcStr = route.srcIp ? ` src ${c.inet(String(route.srcIp))}` : '';
     if (route.type === 'default') {
-      lines.push(`default via ${c.inet(`${route.nextHop} `)}dev ${dev(route)}${proto(route)}${metricStr}${dead}`);
+      lines.push(`default via ${c.inet(`${route.nextHop} `)}dev ${dev(route)}${proto(route)}${srcStr}${metricStr}${dead}`);
     } else if (route.type === 'connected') {
-      const srcStr = route.srcIp ? ` src ${c.inet(String(route.srcIp))}` : '';
       lines.push(`${reseau(route)}dev ${dev(route)}proto kernel scope link${srcStr}${metricStr}${dead}`);
     } else if (route.nextHop) {
-      // static via a gateway
-      const srcStr = route.srcIp ? ` src ${c.inet(String(route.srcIp))}` : '';
       lines.push(`${reseau(route)}via ${c.inet(`${route.nextHop} `)}dev ${dev(route)}${proto(route)}${srcStr}${metricStr}${dead}`);
     } else {
-      // static on-link (dev route, no gateway)
-      lines.push(`${reseau(route)}dev ${dev(route)}${proto(route)}scope link${metricStr}${dead}`);
+      lines.push(`${reseau(route)}dev ${dev(route)}${proto(route)}scope link${srcStr}${metricStr}${dead}`);
     }
   }
 
   return lines.map((line) => line.replace(/ {2,}/g, ' ').trimEnd()).join('\n');
 }
 
-function ipRoute6Add(ctx: IpNetworkContext, args: string[]): string {
-  const spec = parseRouteSpec6(args);
-  if (typeof spec === 'string') return spec;
-  if (!ctx.addIPv6Route) return 'RTNETLINK answers: Operation not supported';
-  return ctx.addIPv6Route(
-    spec.prefix, spec.prefixLength, spec.gateway, spec.dev, spec.metric);
-}
-
-function ipRoute6Del(ctx: IpNetworkContext, args: string[]): string {
-  const spec = parseRouteSpec6(args, false);
-  if (typeof spec === 'string') return spec;
-  if (!ctx.deleteIPv6Route) return 'RTNETLINK answers: Operation not supported';
-  return ctx.deleteIPv6Route(spec.prefix, spec.prefixLength, spec.gateway);
-}
-
-function ipRoute6(ctx: IpNetworkContext, args: string[], opts: IpOutputOptions): string {
-  if (args.length > 0 && args[0] !== 'show' && args[0] !== 'list') {
-    if (args[0] === 'help') return IP_ROUTE_HELP;
-    if (args[0] === 'add' || args[0] === 'append') return ipRoute6Add(ctx, args.slice(1));
-    if (args[0] === 'replace' || args[0] === 'change') {
-      ctx.deleteIPv6Route?.(...routeKeyOf(args.slice(1)));
-      return ipRoute6Add(ctx, args.slice(1));
-    }
-    if (args[0] === 'del' || args[0] === 'delete') return ipRoute6Del(ctx, args.slice(1));
-    if (args[0] === 'get') return ipRoute6Get(ctx, args.slice(1));
-    return `Command "${args[0]}" is unknown, try "ip route help".`;
+function route6Matches(route: IpV6RouteEntry, filter: RouteFilter): boolean {
+  if (filter.unmatched) return false;
+  if (filter.within !== null && !(route.prefixLength >= filter.within.bits && prefixCovers(filter.within, route.prefix))) return false;
+  if (filter.covering !== null) {
+    const own: InetPrefix = { family: 'inet6', address: new IPv6Address(route.prefix), bits: route.prefixLength, lengthGiven: true };
+    if (route.prefixLength > filter.covering.bits || !prefixCovers(own, filter.covering.address?.toString() ?? '::')) return false;
   }
-  const table = ctx.getIPv6RoutingTable?.() ?? [];
+  if (filter.device !== null && route.iface !== filter.device) return false;
+  if (filter.via !== null && (route.nextHop === null || !prefixCovers(filter.via, route.nextHop))) return false;
+  if (filter.protocol !== null && routeProtocol6(route) !== filter.protocol) return false;
+  return (filter.metric === null || route.metric === filter.metric) && (filter.type === null || filter.type === 'unicast');
+}
+
+function ipRoute6Show(ctx: IpNetworkContext, filter: RouteFilter, opts: IpOutputOptions): string {
+  const table = (ctx.getIPv6RoutingTable?.() ?? []).filter((route) => route6Matches(route, filter));
 
   if (opts.json) {
     const entries = table.map(route => ({
@@ -1534,229 +1202,96 @@ function ipRoute6(ctx: IpNetworkContext, args: string[], opts: IpOutputOptions):
   return lines.join('\n');
 }
 
-interface ParsedRouteSpec {
-  isDefault: boolean;
-  network: IPAddress;
-  cidr: number;
-  gateway: IPAddress | null;
-  dev: string | null;
-  metric?: number;
-  table?: number;
-  protocol: string;
-}
-
-interface ParsedRouteSpec6 {
-  isDefault: boolean;
-  prefix: string;
-  prefixLength: number;
-  gateway: string | null;
-  dev: string | null;
-  metric?: number;
-}
-
-function looksIpv6(token: string | undefined): boolean {
-  return token !== undefined && token.split('/')[0].includes(':');
-}
-
-function routeSpecIsIpv6(args: string[]): boolean {
-  const viaIdx = args.indexOf('via');
-  return looksIpv6(args[0]) || (viaIdx !== -1 && looksIpv6(args[viaIdx + 1]));
-}
-
-function routeKeyOf(args: string[]): [string, number, string | null] {
-  const spec = parseRouteSpec6(args);
-  return typeof spec === 'string' ? ['::', 0, null] : [spec.prefix, spec.prefixLength, null];
-}
-
-function parseRouteSpec6(args: string[], gatewayRequired = true): ParsedRouteSpec6 | string {
-  if (args.length === 0) return 'Error: need a valid prefix or "default".';
-
-  const isDefault = args[0] === 'default' || args[0] === '::/0';
-  let prefix = '::';
-  let prefixLength = 0;
-
-  if (!isDefault) {
-    const parsed = parseIpv6Prefix(args[0]);
-    if (!parsed) return `Error: ${args[0]} is not a valid IPv6 prefix.`;
-    prefix = parsed.address;
-    prefixLength = parsed.prefixLength;
-  }
-
-  const viaIdx = args.indexOf('via');
-  const devIdx = args.indexOf('dev');
-  const metricIdx = args.indexOf('metric');
-
-  let gateway: string | null = null;
-  if (viaIdx !== -1 && args[viaIdx + 1]) {
-    if (!parseIpv6Prefix(`${args[viaIdx + 1]}/128`)) {
-      return `Error: ${args[viaIdx + 1]} is not a valid IPv6 address.`;
-    }
-    gateway = args[viaIdx + 1];
-  }
-  const dev = devIdx !== -1 && args[devIdx + 1] ? args[devIdx + 1] : null;
-  if (gatewayRequired && isDefault && !gateway && !dev) {
-    return 'Error: "via" is required for default route.';
-  }
-
-  let metric: number | undefined;
-  if (metricIdx !== -1 && args[metricIdx + 1]) metric = parseInt(args[metricIdx + 1], 10);
-
-  return { isDefault, prefix, prefixLength, gateway, dev, metric };
-}
-
-function parseRouteSpec(args: string[]): ParsedRouteSpec | string {
-  // <default | net/cidr> [via <gw>] [dev <iface>] [metric <n>]
-  if (args.length === 0) return 'Error: need a valid prefix or "default".';
-
-  const isDefault = args[0] === 'default';
-  let network: IPAddress;
-  let cidr: number;
-
-  if (isDefault) {
-    network = new IPAddress('0.0.0.0');
-    cidr = 0;
-  } else {
-    const prefix = args[0];
-    const slashIdx = prefix.indexOf('/');
-    if (slashIdx === -1) return 'Error: invalid prefix (expected <network>/<cidr>).';
-    const networkStr = prefix.slice(0, slashIdx);
-    cidr = parseInt(prefix.slice(slashIdx + 1), 10);
-    if (isNaN(cidr) || cidr < 0 || cidr > 32) return 'Error: invalid prefix length.';
-    try { network = new IPAddress(networkStr); }
-    catch { return `Error: ${networkStr} is not a valid IPv4 address.`; }
-  }
-
-  const devIdx = args.indexOf('dev');
-  const viaIdx = args.indexOf('via');
-  const metricIdx = args.indexOf('metric');
-
-  let gateway: IPAddress | null = null;
-  if (viaIdx !== -1 && args[viaIdx + 1]) {
-    try { gateway = new IPAddress(args[viaIdx + 1]); }
-    catch { return `Error: ${args[viaIdx + 1]} is not a valid IPv4 address.`; }
-  }
-  if (isDefault && !gateway) return 'Error: "via" is required for default route.';
-
-  const dev = devIdx !== -1 && args[devIdx + 1] ? args[devIdx + 1] : null;
-  let metric: number | undefined;
-  if (metricIdx !== -1 && args[metricIdx + 1]) metric = parseInt(args[metricIdx + 1], 10);
-  const table = parseTableArg(args);
-
-  const protoIdx = args.findIndex((word) => word === 'proto' || word === 'protocol');
-  const protocol = protoIdx !== -1 && args[protoIdx + 1] ? args[protoIdx + 1] : 'boot';
-
-  return { isDefault, network, cidr, gateway, dev, metric, table, protocol };
-}
-
 type RouteMode = 'add' | 'append' | 'replace' | 'change';
 
-function applyRouteSpec(ctx: IpNetworkContext, spec: ParsedRouteSpec, mode: RouteMode): string {
-  const refusal = installRouteSpec(ctx, spec, mode);
-  if (refusal === '') ctx.stampRouteProtocol?.(spec.network, spec.cidr, spec.table ?? 254, spec.protocol);
-  return refusal;
+const ANY_IPV4 = new IPAddress('0.0.0.0');
+const ipv4Of = (prefix: InetPrefix | null): IPAddress | null => (prefix?.address instanceof IPAddress ? prefix.address : null);
+const ipv6Text = (prefix: InetPrefix | null): string | null => (prefix?.address instanceof IPv6Address ? prefix.address.toString().split('%')[0] : null);
+
+function installRoute(ctx: IpNetworkContext, route: RouteWords, mode: RouteMode): string {
+  refuseUnmodelled(route.unsupported);
+  if (route.type !== 'unicast') refuseUnmodelled([route.type]);
+  if (route.gateway !== null && route.gateway.family !== route.family) refuseUnmodelled(['via family']);
+  if (hasHostBits(route.destination)) throw route.family === 'inet6' ? kernelRefusal('Invalid argument') : kernelExplanation('Invalid prefix for given prefix length');
+  if (route.family === 'inet6') return installRoute6(ctx, route, mode);
+  const network = ipv4Of(route.destination) ?? ANY_IPV4;
+  const cidr = route.destination.bits;
+  const gateway = ipv4Of(route.gateway);
+  if (route.source !== null && !ownsAddress(ctx, ipv4Of(route.source))) throw kernelExplanation('Invalid prefsrc address');
+  if (gateway === null && route.device === null) throw kernelRefusal('No such device');
+  if (gateway !== null && ctx.gatewayReachable?.(gateway, route.device ?? undefined) === false) throw kernelExplanation('Nexthop has invalid gateway');
+  accepted(placeRoute(ctx, route, network, cidr, gateway, mode));
+  ctx.stampRoute?.(network, cidr, route.table ?? MAIN_TABLE, {
+    protocol: route.protocol ?? 'boot',
+    ...(route.source === null ? {} : { preferredSource: ipv4Of(route.source)! }),
+  });
+  return '';
 }
 
-function installRouteSpec(ctx: IpNetworkContext, spec: ParsedRouteSpec, mode: RouteMode): string {
-  const { isDefault, network, cidr, gateway, dev, metric, table } = spec;
-  const tableId = table ?? 254;
+function ownsAddress(ctx: IpNetworkContext, address: IPAddress | null): boolean {
+  return address === null || ctx.getInterfaceNames().some((name) => {
+    const info = ctx.getInterfaceInfo(name);
+    return info !== null && addrExistsOnDevice(info, address.toString());
+  });
+}
 
-  if (isDefault) {
-    if (tableId === 254) {
-      if (mode === 'change' && !ctx.getRoutingTable().some(r => r.type === 'default')) {
-        return 'RTNETLINK answers: No such process';
-      }
-      return ctx.addDefaultRoute(gateway!, metric, mode === 'change' ? 'replace' : mode);
-    }
-    if (mode === 'change' && !ctx.getRoutingTable(tableId).some(r => r.type === 'default')) {
-      return 'RTNETLINK answers: No such process';
-    }
-    return ctx.addStaticRoute(network, cidr, gateway!, metric, { allowDuplicate: mode !== 'add', table: tableId });
+function placeRoute(ctx: IpNetworkContext, route: RouteWords, network: IPAddress, cidr: number, gateway: IPAddress | null, mode: RouteMode): string {
+  const table = route.table ?? MAIN_TABLE;
+  const metric = route.metric ?? 0;
+  const samePlace = (entry: IpRouteEntry): boolean => entry.type !== 'connected' && entry.network === network.toString() && entry.cidr === cidr;
+  const existing = ctx.getRoutingTable(table).filter((entry) => samePlace(entry) && entry.metric === metric);
+  if (mode === 'change' && existing.length === 0) return 'RTNETLINK answers: No such file or directory';
+  if (gateway !== null && cidr === 0 && table === MAIN_TABLE) {
+    return ctx.addDefaultRoute(gateway, metric, mode === 'change' ? 'replace' : mode);
   }
+  if (mode === 'add' && existing.length > 0) return 'RTNETLINK answers: File exists';
+  if ((mode === 'replace' || mode === 'change') && existing.length > 0) ctx.deleteRoute(network, cidr, { table, metric });
+  if (gateway === null) {
+    return ctx.addDeviceRoute?.(network, cidr, route.device!, table, metric) ?? 'RTNETLINK answers: Operation not supported';
+  }
+  return ctx.addStaticRoute(network, cidr, gateway, metric, { allowDuplicate: true, table });
+}
 
+function installRoute6(ctx: IpNetworkContext, route: RouteWords, mode: RouteMode): string {
+  if (route.table !== null && route.table !== MAIN_TABLE) refuseUnmodelled(['table']);
+  if (route.source !== null) refuseUnmodelled(['src']);
+  const prefix = ipv6Text(route.destination) ?? '::';
+  const cidr = route.destination.bits;
+  const gateway = ipv6Text(route.gateway);
+  if (gateway === null && route.device === null) throw kernelRefusal('No such device');
   if (mode === 'replace' || mode === 'change') {
-    const existing = ctx.getRoutingTable(tableId).some(
-      r => r.type !== 'connected' && r.network === network.toString() && r.cidr === cidr,
-    );
-    if (mode === 'change' && !existing) return 'RTNETLINK answers: No such process';
-    if (existing) ctx.deleteRoute(network, cidr, { table: tableId });
+    const gone = ctx.deleteIPv6Route?.(prefix, cidr, null) ?? '';
+    if (mode === 'change' && gone !== '') throw kernelRefusal('No such file or directory');
   }
-
-  if (!gateway) {
-    if (!dev) return 'Error: "via" is required.';
-    if (!ctx.addDeviceRoute) return `Cannot find device "${dev}"`;
-    return ctx.addDeviceRoute(network, cidr, dev, tableId);
-  }
-
-  const allowDuplicate = mode !== 'add';
-  return ctx.addStaticRoute(network, cidr, gateway, metric, { allowDuplicate, table: tableId });
+  return accepted(ctx.addIPv6Route?.(prefix, cidr, gateway, route.device, route.metric ?? undefined) ?? 'RTNETLINK answers: Operation not supported');
 }
 
-function ipRouteAdd(ctx: IpNetworkContext, args: string[]): string {
-  const spec = parseRouteSpec(args);
-  if (typeof spec === 'string') return spec;
-  return applyRouteSpec(ctx, spec, 'add');
-}
-
-function ipRouteAppend(ctx: IpNetworkContext, args: string[]): string {
-  const spec = parseRouteSpec(args);
-  if (typeof spec === 'string') return spec;
-  return applyRouteSpec(ctx, spec, 'append');
-}
-
-function ipRouteReplace(ctx: IpNetworkContext, args: string[]): string {
-  const spec = parseRouteSpec(args);
-  if (typeof spec === 'string') return spec;
-  return applyRouteSpec(ctx, spec, 'replace');
-}
-
-function ipRouteChange(ctx: IpNetworkContext, args: string[]): string {
-  const spec = parseRouteSpec(args);
-  if (typeof spec === 'string') return spec;
-  return applyRouteSpec(ctx, spec, 'change');
-}
-
-function ipRouteDel(ctx: IpNetworkContext, args: string[]): string {
-  if (args.length === 0) return 'Error: need a valid prefix or "default".';
-
-  if (args[0] === 'default') {
-    const filter: { nextHop?: IPAddress; metric?: number } = {};
-    const viaIdx = args.indexOf('via');
-    if (viaIdx !== -1 && args[viaIdx + 1]) {
-      try { filter.nextHop = new IPAddress(args[viaIdx + 1]); }
-      catch { return `Error: inet address is expected rather than "${args[viaIdx + 1]}".`; }
-    }
-    const metricIdx = args.indexOf('metric');
-    if (metricIdx !== -1 && args[metricIdx + 1]) filter.metric = parseInt(args[metricIdx + 1], 10);
-    return ctx.deleteDefaultRoute(filter);
+function removeRoute(ctx: IpNetworkContext, route: RouteWords): string {
+  const absent = kernelRefusal('No such process');
+  if (route.family === 'inet6') {
+    return accepted(ctx.deleteIPv6Route?.(ipv6Text(route.destination) ?? '::', route.destination.bits, ipv6Text(route.gateway)) ?? 'RTNETLINK answers: Operation not supported');
   }
-
-  // Delete static: <net>/<cidr> [via <gw>] [metric <n>]
-  const prefix = args[0];
-  const slashIdx = prefix.indexOf('/');
-  if (slashIdx === -1) return 'Error: invalid prefix.';
-
-  const networkStr = prefix.slice(0, slashIdx);
-  const cidr = parseInt(prefix.slice(slashIdx + 1), 10);
-  if (isNaN(cidr)) return 'Error: invalid prefix.';
-  let network: IPAddress;
-  try { network = new IPAddress(networkStr); }
-  catch { return `Error: ${networkStr} is not a valid IPv4 address.`; }
-
-  const filter: { nextHop?: IPAddress | null; metric?: number; table?: number } = {};
-  const viaIdx = args.indexOf('via');
-  if (viaIdx !== -1 && args[viaIdx + 1]) {
-    try { filter.nextHop = new IPAddress(args[viaIdx + 1]); }
-    catch { return `Error: ${args[viaIdx + 1]} is not a valid IPv4 address.`; }
-  }
-  const metricIdx = args.indexOf('metric');
-  if (metricIdx !== -1 && args[metricIdx + 1]) {
-    const m = parseInt(args[metricIdx + 1], 10);
-    if (!isNaN(m)) filter.metric = m;
-  }
-  const tableId = parseTableArg(args);
-  if (tableId !== undefined) filter.table = tableId;
-
-  return ctx.deleteRoute(network, cidr, filter);
+  if (route.type !== 'unicast') throw absent;
+  const network = ipv4Of(route.destination) ?? ANY_IPV4;
+  const cidr = route.destination.bits;
+  if (hasHostBits(route.destination)) throw kernelExplanation('Invalid prefix for given prefix length');
+  const table = route.table ?? MAIN_TABLE;
+  const gateway = ipv4Of(route.gateway);
+  const wanted = ctx.getRoutingTable(table).find((entry) => entry.network === network.toString() && entry.cidr === cidr
+    && (gateway === null || entry.nextHop === gateway.toString())
+    && (route.device === null || entry.iface === route.device)
+    && (route.metric === null || entry.metric === route.metric)
+    && (route.protocol === null || routeProto(entry) === route.protocol)
+    && (route.scope === null || routeScope(entry) === route.scope)
+    && (route.source === null || entry.srcIp === ipv4Of(route.source)?.toString()));
+  if (wanted === undefined) throw absent;
+  const removal = {
+    iface: wanted.iface, metric: wanted.metric,
+    ...(wanted.nextHop === null ? {} : { nextHop: new IPAddress(wanted.nextHop) }),
+  };
+  return accepted(wanted.type === 'default' && table === MAIN_TABLE
+    ? ctx.deleteDefaultRoute(removal)
+    : ctx.deleteRoute(network, cidr, { ...removal, table }));
 }
 
 function routeProtocol6(route: IpV6RouteEntry): string {
@@ -1769,20 +1304,11 @@ function ipv6PrefixCovers(route: IpV6RouteEntry, destination: IPv6Address): bool
   return (ipv6ToBigInt(destination) >> shift) === (ipv6ToBigInt(new IPv6Address(route.prefix)) >> shift);
 }
 
-function ipRoute6Get(ctx: IpNetworkContext, args: string[]): string {
-  if (args.length === 0) return 'Error: need a valid destination address.';
-  const text = args[0];
-  let destination: IPv6Address;
-  try {
-    destination = new IPv6Address(text);
-  } catch {
-    return `Error: inet6 address is expected rather than "${text}".`;
-  }
+function ipRoute6Get(ctx: IpNetworkContext, destination: IPv6Address, forced: string | null): string {
   const normalized = destination.toString().split('%')[0];
   if (ctx.ownsIPv6Address?.(normalized) === true) {
     return `local ${normalized} from :: dev lo table local proto kernel src ${normalized} metric 0 pref medium`;
   }
-  const forced = args.indexOf('dev') !== -1 ? args[args.indexOf('dev') + 1] : null;
   let best: IpV6RouteEntry | null = null;
   for (const route of ctx.getIPv6RoutingTable?.() ?? []) {
     if (forced !== null && route.iface !== forced) continue;
@@ -1790,7 +1316,7 @@ function ipRoute6Get(ctx: IpNetworkContext, args: string[]): string {
     if (best === null || route.prefixLength > best.prefixLength
       || (route.prefixLength === best.prefixLength && route.metric < best.metric)) best = route;
   }
-  if (best === null) return 'RTNETLINK answers: Network is unreachable';
+  if (best === null) throw kernelRefusal('Network is unreachable');
   const proto = routeProtocol6(best);
   const via = best.nextHop !== null ? `via ${best.nextHop} ` : '';
   const source = ctx.selectIPv6Source?.(best.iface, normalized);
@@ -1798,34 +1324,39 @@ function ipRoute6Get(ctx: IpNetworkContext, args: string[]): string {
   return `${normalized} from :: ${via}dev ${best.iface} proto ${proto} ${src}metric ${best.metric} ${routeTail6(best)}`;
 }
 
-function ipRouteGet(ctx: IpNetworkContext, args: string[]): string {
-  if (args.length === 0) return 'Error: need a valid destination address.';
+function outgoingThrough(ctx: IpNetworkContext, dest: IPAddress, device: string): { iface: string; nextHopIP: string; table: number; source?: string } {
+  const route = ctx.getRoutingTable()
+    .filter((entry) => entry.iface === device && prefixCovers({ family: 'inet', address: new IPAddress(entry.network), bits: entry.cidr, lengthGiven: true }, dest.toString()))
+    .sort((a, b) => b.cidr - a.cidr || a.metric - b.metric)[0];
+  return { iface: device, nextHopIP: route?.nextHop ?? dest.toString(), table: MAIN_TABLE, ...(route?.srcIp === undefined ? {} : { source: route.srcIp }) };
+}
 
-  const dest = args[0];
-  const destAddr = IPAddress.tryParse(dest);
-  if (!destAddr) return `Error: ${dest} is not a valid IPv4 address.`;
-
-  const fromIdx = args.indexOf('from');
-  let fromAddr: IPAddress | null = null;
-  if (fromIdx !== -1 && args[fromIdx + 1]) {
-    fromAddr = IPAddress.tryParse(args[fromIdx + 1]);
-    if (!fromAddr) return `Error: ${args[fromIdx + 1]} is not a valid IPv4 address.`;
-  }
+function ipRouteGet(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): string {
+  const lookup = parseRouteLookup(args, opts.family, knownDevice(ctx), opts.warn);
+  refuseUnmodelled(lookup.unsupported);
+  if (lookup.destination.address instanceof IPv6Address) return ipRoute6Get(ctx, lookup.destination.address, lookup.outgoing);
+  const destAddr = ipv4Of(lookup.destination) ?? ANY_IPV4;
+  const fromAddr = ipv4Of(lookup.from);
+  if (lookup.incoming !== null) refuseUnmodelled(['iif']);
+  if (fromAddr !== null && !ownsAddress(ctx, fromAddr)) throw kernelRefusal('Network is unreachable');
+  const dest = destAddr.toString();
 
   const facts = ctx.routeLookupFacts?.(destAddr) ?? { local: false, uid: 0, exception: null };
+  const uid = lookup.uid ?? facts.uid;
   const from = fromAddr ? `from ${fromAddr} ` : '';
   if (facts.local) {
     const src = fromAddr ? '' : `src ${dest} `;
-    return `local ${dest} ${from}dev lo table local ${src}uid ${facts.uid} \n    cache <local> `;
+    return `local ${dest} ${from}dev lo table local ${src}uid ${uid} \n    cache <local> `;
   }
 
-  const resolved = ctx.resolveRouteWithRules(destAddr, fromAddr);
-  if (!resolved) return 'RTNETLINK answers: Network is unreachable';
+  const free = ctx.resolveRouteWithRules(destAddr, fromAddr);
+  const resolved = lookup.outgoing === null || free?.iface === lookup.outgoing ? free : outgoingThrough(ctx, destAddr, lookup.outgoing);
+  if (!resolved) throw kernelRefusal('Network is unreachable');
   const via = resolved.nextHopIP === dest ? '' : `via ${resolved.nextHopIP} `;
-  const table = resolved.table !== 254 ? `table ${tableNamesOf(ctx).nameOf(resolved.table)} ` : '';
+  const table = resolved.table !== MAIN_TABLE ? `table ${tableNamesOf(ctx).nameOf(resolved.table)} ` : '';
   const prefSrc = resolved.source ?? ctx.getInterfaceInfo(resolved.iface)?.ip;
   const src = !fromAddr && prefSrc ? `src ${prefSrc} ` : '';
-  return `${dest} ${from}${via}dev ${resolved.iface} ${table}${src}uid ${facts.uid} \n    cache ${routeCacheLine(facts.exception)}`;
+  return `${dest} ${from}${via}dev ${resolved.iface} ${table}${src}uid ${uid} \n    cache ${routeCacheLine(facts.exception)}`;
 }
 
 function routeCacheLine(exception: RouteException | null): string {
@@ -1836,72 +1367,55 @@ function routeCacheLine(exception: RouteException | null): string {
   return `${flags}${expires}${mtu}`;
 }
 
-function isInSubnet(ip: string, network: string, cidr: number): boolean {
-  const a = IPAddress.tryParse(ip);
-  const n = IPAddress.tryParse(network);
-  if (!a || !n) return false;
-  const m = SubnetMask.fromCIDR(cidr);
-  return a.networkAddress(m).equals(n.networkAddress(m));
-}
-
 // ─── ip neigh ───────────────────────────────────────────────────────
 
-function ipNeigh(ctx: IpNetworkContext, args: string[], opts: IpOutputOptions): string {
-  const sub = args[0] ?? 'show';
+const NEIGHBOUR_VERBS = ['add', 'change', 'replace', 'delete', 'get', 'show', 'lst', 'list', 'flush', 'help'] as const;
 
-  if (sub === 'show' || sub === 'list') {
-    return ipNeighShow(ctx, args.slice(1), opts);
+function ipNeigh(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): string {
+  if (args.length === 0) return ipNeighShow(ctx, [], opts);
+  const rest = args.slice(1);
+  const verb = args[0] === 'chg' ? 'change' : chosen(args[0], NEIGHBOUR_VERBS);
+  switch (verb) {
+    case 'add': case 'change': case 'replace': return ipNeighInstall(ctx, rest, verb, opts);
+    case 'delete': return ipNeighDel(ctx, rest, opts);
+    case 'get': return ipNeighGet(ctx, rest, opts);
+    case 'show': case 'lst': case 'list': return ipNeighShow(ctx, rest, opts);
+    case 'flush': return ipNeighFlush(ctx, rest, opts);
+    case 'help': throw new IprouteError(NEIGHBOUR_USAGE);
+    default: throw unknownCommand(args[0], 'neigh');
   }
-  if (sub === 'add' || sub === 'replace') {
-    return ipNeighAdd(ctx, args.slice(1));
-  }
-  if (sub === 'del' || sub === 'delete') {
-    return ipNeighDel(ctx, args.slice(1));
-  }
-  if (sub === 'flush') {
-    return ipNeighFlush(ctx, args.slice(1));
-  }
-  if (sub === 'help') {
-    return 'Usage: ip neigh { add | del | flush | show } [ dev DEV ] [ lladdr LLADDR ] [ nud STATE ] ADDRESS';
-  }
-  return `Command "${sub}" is unknown, try "ip neigh help".`;
 }
 
-function ipNeighShow(ctx: IpNetworkContext, args: string[], opts: IpOutputOptions): string {
-  // Optional filters: a target address and/or `dev <iface>`.
-  let addr: string | null = null;
-  let devFilter: string | null = null;
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === 'dev' && args[i + 1]) { devFilter = args[++i]; }
-    else if (/^\d{1,3}(\.\d{1,3}){3}$/.test(args[i]) || args[i].includes(':')) addr = args[i];
-    else return `Error: any valid prefix is expected rather than "${args[i]}".`;
-  }
-  if (devFilter && !ctx.getInterfaceInfo(devFilter)) return `Cannot find device "${devFilter}"`;
+const knownNeighbours = (ctx: IpNetworkContext, family: IpFamily): IpNeighborEntry[] => [
+  ...(family === 'inet6' ? [] : ctx.getNeighborTable()),
+  ...(family === 'inet' ? [] : ctx.getNeighborTable6?.() ?? []),
+];
 
-  let neighbors = [
-    ...(opts.family === 'inet6' ? [] : ctx.getNeighborTable()),
-    ...(opts.family === 'inet' ? [] : ctx.getNeighborTable6?.() ?? []),
-  ];
-  if (devFilter) neighbors = neighbors.filter(n => n.iface === devFilter);
-  if (addr) neighbors = neighbors.filter(n => n.ip === addr);
+function neighbourLine(neighbour: IpNeighborEntry, c: IpColorizer): string {
+  const head = `${c.inet(`${neighbour.ip} `)}dev ${c.ifname(`${neighbour.iface} `)}`;
+  if (neighbour.state === 'FAILED') return `${head} FAILED`;
+  return `${head}lladdr ${c.mac(`${neighbour.mac} `)}${neighbour.router === true ? 'router ' : ''}${neighbour.state}`;
+}
+
+function ipNeighShow(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): string {
+  const filter = parseNeighbourFilter(args, opts.family, false, knownDevice(ctx));
+  const { device, to, states } = filter;
+  const neighbors = knownNeighbours(ctx, opts.family).filter((n) => (device === null || n.iface === device)
+    && (to === null || prefixCovers(to, n.ip))
+    && (states === 'all' || (states === null ? n.state !== 'NOARP' : states.has(n.state))));
   if (neighbors.length > 0) {
     if (opts.json) return toJsonText(neighbors.map(buildNeighJsonEntry), opts.pretty);
-    const c = opts.color;
-    return neighbors
-      .map(n => n.state === 'FAILED'
-        ? `${c.inet(`${n.ip} `)}dev ${c.ifname(`${n.iface} `)} FAILED`
-        : `${c.inet(`${n.ip} `)}dev ${c.ifname(`${n.iface} `)}lladdr ${c.mac(`${n.mac} `)}${n.router === true ? 'router ' : ''}${n.state}`)
-      .join('\n');
+    return neighbors.map((neighbour) => neighbourLine(neighbour, opts.color)).join('\n');
   }
 
   // A specific on-link address with no cache entry: when the peer is
   // unreachable (powered off, NIC down, off-topology) the kernel keeps a
   // FAILED entry. A reachable-but-unprobed peer simply has no entry.
-  if (addr) {
-    const route = ctx.getRoutingTable().find(
-      r => r.type === 'connected' && isInSubnet(addr!, r.network, r.cidr),
-    );
-    if (route) {
+  if (to !== null && to.address instanceof IPAddress && to.bits === 32 && states === null) {
+    const addr = to.address.toString();
+    const route = ctx.getRoutingTable().find((r) => r.type === 'connected'
+      && prefixCovers({ family: 'inet', address: new IPAddress(r.network), bits: r.cidr, lengthGiven: true }, addr));
+    if (route && (device === null || route.iface === device)) {
       const found = findHostByAddress(addr, undefined, ctx.getLocalDevice?.() as never);
       if (!found || found.poweredOff || found.interfaceDown) {
         if (opts.json) return toJsonText([{ dst: addr, dev: route.iface, state: ['FAILED'] }], opts.pretty);
@@ -1912,194 +1426,157 @@ function ipNeighShow(ctx: IpNetworkContext, args: string[], opts: IpOutputOption
   return opts.json ? toJsonText([], opts.pretty) : '';
 }
 
-// ip neigh add <IP> lladdr <MAC> dev <DEV> [nud permanent|static]
-function ipNeighAdd(ctx: IpNetworkContext, args: string[]): string {
-  const ipStr = args[0];
-  if (!ipStr) return 'Usage: ip neigh add ADDRESS lladdr LLADDR dev DEV';
-  let ip: IPAddress;
-  try { ip = new IPAddress(ipStr); }
-  catch { return 'RTNETLINK answers: Invalid argument'; }
-
-  let macStr: string | null = null;
-  let dev: string | null = null;
-
-  for (let i = 1; i < args.length; i++) {
-    if (args[i] === 'lladdr' && args[i + 1]) { macStr = args[++i]; }
-    else if (args[i] === 'dev' && args[i + 1]) { dev = args[++i]; }
-    else if (args[i] === 'nud') { i++; } // accept but ignore (always static)
-  }
-
-  if (!dev) return 'Device and destination are required arguments.';
-  if (!macStr) return 'Error: No link layer address given.';
-  let mac: MACAddress;
-  try { mac = new MACAddress(macStr); }
-  catch { return 'RTNETLINK answers: Invalid argument'; }
-
-  return ctx.addNeighbor(ip, mac, dev);
+function ipNeighInstall(ctx: IpNetworkContext, args: readonly string[], verb: 'add' | 'change' | 'replace', opts: IpOutputOptions): string {
+  const { destination, device, hardwareWord, state, unsupported } = parseNeighbourChange(args, opts.family, knownDevice(ctx));
+  const mac = hardwareWord === null ? null : expectHardwareAddress(hardwareWord);
+  refuseUnmodelled(unsupported);
+  if (!(destination.address instanceof IPAddress)) refuseUnmodelled(['inet6']);
+  const ip = destination.address as IPAddress;
+  const held = ctx.getNeighborTable().find((entry) => entry.ip === ip.toString() && entry.iface === device);
+  if (verb === 'add' && held !== undefined) throw kernelRefusal('File exists');
+  if (verb === 'change' && held === undefined) throw kernelRefusal('No such file or directory');
+  if (state !== 'PERMANENT') refuseUnmodelled(['nud']);
+  const address = mac ?? (held === undefined ? null : new MACAddress(held.mac));
+  if (address === null) throw kernelExplanation('No link layer address given');
+  return accepted(ctx.addNeighbor(ip, address, device));
 }
 
-// ip neigh del <IP> dev <DEV>
-function ipNeighDel(ctx: IpNetworkContext, args: string[]): string {
-  const ipStr = args[0];
-  if (!ipStr) return 'Usage: ip neigh del ADDRESS dev DEV';
-  let ip: IPAddress;
-  try { ip = new IPAddress(ipStr); }
-  catch { return 'RTNETLINK answers: Invalid argument'; }
-
-  let dev: string | null = null;
-  for (let i = 1; i < args.length; i++) {
-    if (args[i] === 'dev' && args[i + 1]) { dev = args[++i]; }
-  }
-  if (!dev) return 'Device and destination are required arguments.';
-
-  return ctx.deleteNeighbor(ip, dev);
+function ipNeighDel(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): string {
+  const { destination, device } = parseNeighbourChange(args, opts.family, knownDevice(ctx));
+  if (!(destination.address instanceof IPAddress)) refuseUnmodelled(['inet6']);
+  return accepted(ctx.deleteNeighbor(destination.address as IPAddress, device));
 }
 
-// ip neigh flush [dev DEV]
-function ipNeighFlush(ctx: IpNetworkContext, args: string[]): string {
-  let dev: string | undefined;
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === 'dev' && args[i + 1]) { dev = args[++i]; }
+function ipNeighGet(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): string {
+  const { destination, device } = parseNeighbourLookup(args, opts.family, knownDevice(ctx));
+  const held = knownNeighbours(ctx, destination.family).find((entry) => entry.iface === device && prefixCovers(destination, entry.ip));
+  if (held === undefined) throw kernelRefusal('No such file or directory');
+  return neighbourLine(held, opts.color);
+}
+
+function ipNeighFlush(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): string {
+  const { device, to, states } = parseNeighbourFilter(args, opts.family, true, knownDevice(ctx));
+  if (states === null && (to === null || to.address === null)) return accepted(ctx.flushNeighbors(device ?? undefined));
+  for (const entry of ctx.getNeighborTable()) {
+    if (device !== null && entry.iface !== device) continue;
+    if (to !== null && !prefixCovers(to, entry.ip)) continue;
+    if (states === null ? entry.state === 'PERMANENT' || entry.state === 'NOARP' : states !== 'all' && !states.has(entry.state)) continue;
+    accepted(ctx.deleteNeighbor(new IPAddress(entry.ip), entry.iface));
   }
-  return ctx.flushNeighbors(dev);
+  return '';
 }
 
 // ─── ip tunnel ──────────────────────────────────────────────────────
 
-const IP_TUNNEL_HELP = `Usage: ip tunnel { add | change | del | show } [ NAME ]
-          [ mode gre ]
-          [ remote ADDR ] local ADDR
-          [ key KEY ] [ ttl TTL ]`;
+const TUNNEL_VERBS = ['add', 'change', 'delete', 'show', 'lst', 'list', 'prl', '6rd', 'help'] as const;
 
-function ipTunnel(ctx: IpNetworkContext, args: string[]): string {
-  if (args.length === 0 || args[0] === 'show' || args[0] === 'list') {
-    return ipTunnelShow(ctx, args.slice(args[0] === 'show' || args[0] === 'list' ? 1 : 0));
+function ipTunnel(ctx: IpNetworkContext, args: readonly string[]): string {
+  if (args.length === 0) return ipTunnelShow(ctx, []);
+  const rest = args.slice(1);
+  switch (chosen(args[0], TUNNEL_VERBS)) {
+    case 'add': case 'change': return ipTunnelAdd(ctx, rest);
+    case 'delete': return ipTunnelDel(ctx, rest);
+    case 'show': case 'lst': case 'list': return ipTunnelShow(ctx, rest);
+    case 'help': throw new IprouteError(TUNNEL_USAGE);
+    case undefined: throw new IprouteError(`Command "${args[0]}" is unknown, try "ip tunnel help"`);
+    default: throw kernelRefusal('Operation not supported');
   }
-  if (args[0] === 'add' || args[0] === 'change') return ipTunnelAdd(ctx, args.slice(1));
-  if (args[0] === 'del' || args[0] === 'delete') return ipTunnelDel(ctx, args.slice(1));
-  if (args[0] === 'help') return IP_TUNNEL_HELP;
-  return `Command "${args[0]}" is unknown, try "ip tunnel help".`;
 }
 
-function ipTunnelAdd(ctx: IpNetworkContext, args: string[]): string {
-  const tunnel = ctx.tunnel;
-  if (!tunnel) return 'RTNETLINK answers: Operation not supported';
+const TUNNEL_BASE_DEVICES = { gre: 'gre0', ipip: 'tunl0', sit: 'sit0', isatap: 'sit0', vti: 'ip_vti0' } as const;
+const DEFAULT_TUNNEL_NAME = 'gre1';
 
-  let name: string | null = null;
-  let mode: string | null = null;
-  let local: string | null = null;
-  let remote: string | null = null;
-  let key: number | undefined;
-  let ttl: number | undefined;
+function ipTunnelAdd(ctx: IpNetworkContext, args: readonly string[]): string {
+  const { name, mode, local, remote, key, ttl, unsupported } = parseTunnel(args, knownDevice(ctx));
+  if (mode === null) throw failure('cannot determine tunnel mode (ipip, gre, vti or sit)');
+  const refused = (reason: string): IprouteError => failure(`add tunnel "${TUNNEL_BASE_DEVICES[mode]}" failed: ${reason}`);
+  if (mode !== 'gre' || unsupported.length > 0) throw refused(strerror('EOPNOTSUPP'));
+  if (!ctx.tunnel) throw refused(strerror('EOPNOTSUPP'));
+  if (local === null || remote === null) throw refused(strerror('EOPNOTSUPP'));
+  const wanted = name === '' ? DEFAULT_TUNNEL_NAME : name;
+  if (ctx.tunnel.listTunnels().some((tunnel) => tunnel.name === wanted)) throw refused(strerror('EEXIST'));
+  return accepted(ctx.tunnel.addTunnel(wanted, local.toString(), remote.toString(), { key: key ?? undefined, ttl: ttl ?? undefined }));
+}
 
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === 'mode') mode = args[++i];
-    else if (args[i] === 'local') local = args[++i];
-    else if (args[i] === 'remote') remote = args[++i];
-    else if (args[i] === 'key') key = parseInt(args[++i], 10);
-    else if (args[i] === 'ttl') ttl = parseInt(args[++i], 10);
-    else if (!name && !args[i].startsWith('-')) name = args[i];
+function ipTunnelDel(ctx: IpNetworkContext, args: readonly string[]): string {
+  const { name, mode } = parseTunnel(args, knownDevice(ctx));
+  const wanted = name !== '' ? name : mode === null ? '' : TUNNEL_BASE_DEVICES[mode];
+  if (!ctx.tunnel || !ctx.tunnel.listTunnels().some((tunnel) => tunnel.name === wanted)) {
+    throw failure(`delete tunnel "${wanted}" failed: ${strerror('ENODEV')}`);
   }
-
-  if (!name) return 'Usage: ip tunnel add NAME mode gre remote ADDR local ADDR';
-  if (mode !== 'gre') return 'Error: cannot determine tunnel mode (only "gre" is supported)';
-  if (!remote) return 'Error: "remote" address is required.';
-  if (!local) return 'Error: "local" address is required.';
-
-  try { new IPAddress(local); } catch { return `Error: ${local} is not a valid IPv4 address.`; }
-  try { new IPAddress(remote); } catch { return `Error: ${remote} is not a valid IPv4 address.`; }
-
-  return tunnel.addTunnel(name, local, remote, { key, ttl });
+  return accepted(ctx.tunnel.removeTunnel(wanted));
 }
 
-function ipTunnelDel(ctx: IpNetworkContext, args: string[]): string {
-  const tunnel = ctx.tunnel;
-  if (!tunnel) return 'RTNETLINK answers: Operation not supported';
-  const name = args[0];
-  if (!name) return 'Usage: ip tunnel del NAME';
-  return tunnel.removeTunnel(name);
-}
-
-function ipTunnelShow(ctx: IpNetworkContext, args: string[]): string {
-  const tunnel = ctx.tunnel;
-  if (!tunnel) return '';
-  const filterName = args[0];
-  const tunnels = tunnel.listTunnels().filter(t => !filterName || t.name === filterName);
-  return tunnels.map(t => {
-    const keyStr = t.key !== undefined ? ` key ${t.key}` : '';
-    const ttlStr = t.ttl !== undefined && t.ttl !== 255 ? ` ttl ${t.ttl}` : ' ttl inherit';
-    return `${t.name}: gre/ip  remote ${t.remote}  local ${t.local}${keyStr}${ttlStr}`;
+function ipTunnelShow(ctx: IpNetworkContext, args: readonly string[]): string {
+  const { name, mode, local, remote, key } = parseTunnel(args, knownDevice(ctx));
+  const tunnels = (ctx.tunnel?.listTunnels() ?? []).filter((tunnel) => (name === '' || tunnel.name === name)
+    && (local === null || tunnel.local === local.toString()) && (remote === null || tunnel.remote === remote.toString())
+    && (key === null || tunnel.key === key));
+  if (tunnels.length === 0 && mode !== null && name !== '') throw failure(`get tunnel "${name}" failed: ${strerror('ENODEV')}`);
+  return tunnels.map((tunnel) => {
+    const keyText = tunnel.key !== undefined ? ` key ${tunnel.key}` : '';
+    const ttlText = tunnel.ttl !== undefined && tunnel.ttl !== 255 ? ` ttl ${tunnel.ttl}` : ' ttl inherit';
+    return `${tunnel.name}: gre/ip remote ${tunnel.remote} local ${tunnel.local}${ttlText}${keyText}`;
   }).join('\n');
 }
 
 // ─── ip rule ────────────────────────────────────────────────────────
 
-const IP_RULE_HELP = `Usage: ip rule { add | del } SELECTOR ACTION
-       ip rule { show | list }
-SELECTOR := [ from PREFIX ] [ to PREFIX ] [ priority PRIORITY ]
-ACTION := table TABLE_ID`;
+const RULE_VERBS = ['list', 'lst', 'show', 'save', 'restore', 'add', 'delete', 'flush', 'help'] as const;
 
-function ipRule(ctx: IpNetworkContext, args: string[]): string {
-  if (args.length === 0 || args[0] === 'show' || args[0] === 'list') return ipRuleShow(ctx);
-  if (args[0] === 'add') return ipRuleAdd(ctx, args.slice(1));
-  if (args[0] === 'del' || args[0] === 'delete') return ipRuleDel(ctx, args.slice(1));
-  if (args[0] === 'help') return IP_RULE_HELP;
-  return `Command "${args[0]}" is unknown, try "ip rule help".`;
-}
-
-type IpRuleSpec = Partial<IpRuleInfo>;
-
-function parseRuleSpec(ctx: IpNetworkContext, args: string[]): IpRuleSpec | string {
-  const spec: IpRuleSpec = {};
-  for (let i = 0; i < args.length; i++) {
-    const word = args[i];
-    if (word === 'not') { spec.inverted = true; continue; }
-    const value = args[++i];
-    if (value === undefined) return 'Command line is not complete. Try option "help"';
-    if (word === 'from' || word === 'to') { if (value !== 'all' && value !== 'any') spec[word] = value.includes('/') ? value : `${value}/32`; }
-    else if (word === 'priority' || word === 'preference' || word === 'pref' || word === 'order') {
-      if (!/^\d+$/.test(value)) return `Error: argument "${value}" is wrong: preference value is invalid`;
-      spec.priority = Number(value);
-    } else if (word === 'fwmark') {
-      const mark = Number(value);
-      if (!Number.isInteger(mark) || mark < 0) return `Error: argument "${value}" is wrong: fwmark value is invalid`;
-      spec.fwmark = mark;
-    } else if (word === 'table' || word === 'lookup') {
-      const table = tableNamesOf(ctx).idOf(value);
-      if (table === null) return `Error: argument "${value}" is wrong: invalid table ID`;
-      spec.table = table;
-    } else if (word === 'suppress_prefixlength' || word === 'sup_pl') {
-      if (!/^\d+$/.test(value)) return `Error: argument "${value}" is wrong: suppress_prefixlength value is invalid`;
-      spec.suppressPrefixLength = Number(value);
-    } else return `Error: argument "${word}" is wrong: Failed to parse rule type`;
+function ipRule(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): string {
+  if (args.length === 0) return ipRuleShow(ctx, [], opts);
+  const rest = args.slice(1);
+  switch (chosen(args[0], RULE_VERBS)) {
+    case 'list': case 'lst': case 'show': return ipRuleShow(ctx, rest, opts);
+    case 'add': return ipRuleAdd(ctx, rest, opts);
+    case 'delete': return ipRuleDel(ctx, rest, opts);
+    case 'flush': return ipRuleFlush(ctx, rest, opts);
+    case 'help': throw new IprouteError(RULE_USAGE);
+    case undefined: throw unknownCommand(args[0], 'rule');
+    default: throw kernelRefusal('Operation not supported');
   }
-  return spec;
 }
 
-function ipRuleAdd(ctx: IpNetworkContext, args: string[]): string {
-  const rule = ctx.rule;
-  if (!rule) return 'RTNETLINK answers: Operation not supported';
-  const spec = parseRuleSpec(ctx, args);
-  if (typeof spec === 'string') return spec;
-  return rule.addRule({ ...spec, table: spec.table ?? 254 });
+function ruleAgrees(entry: IpRuleInfo, wanted: RuleWords): boolean {
+  return (Object.entries(wanted) as [keyof IpRuleInfo, unknown][]).every(([key, value]) => entry[key] === value);
 }
 
-function ipRuleDel(ctx: IpNetworkContext, args: string[]): string {
-  const rule = ctx.rule;
-  if (!rule) return 'RTNETLINK answers: Operation not supported';
-  const spec = parseRuleSpec(ctx, args);
-  if (typeof spec === 'string') return spec;
-  const wanted = Object.entries(spec) as [keyof IpRuleInfo, unknown][];
-  const found = rule.listRules().find((entry) => entry.priority !== 0 && wanted.every(([key, value]) => entry[key] === value));
-  return found === undefined ? 'RTNETLINK answers: No such file or directory' : rule.removeRule(found.priority);
+function ipRuleAdd(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): string {
+  const { rule: words, unsupported } = parseRuleChange('add', args, opts.family, tableLookup(ctx));
+  refuseUnmodelled(opts.family === 'inet6' ? ['inet6'] : unsupported);
+  if (!ctx.rule) throw kernelRefusal('Operation not supported');
+  const wanted = { ...words, table: words.table ?? MAIN_TABLE };
+  const twin = ctx.rule.listRules().some((entry) => ruleAgrees(entry, wanted)
+    && (['from', 'to', 'fwmark', 'inverted', 'suppressPrefixLength'] as const).every((key) => entry[key] === wanted[key]));
+  if (twin) throw kernelRefusal('File exists');
+  return accepted(ctx.rule.addRule(wanted));
+}
+
+function ipRuleDel(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): string {
+  const { rule: wanted, unsupported } = parseRuleChange('del', args, opts.family, tableLookup(ctx));
+  if (!ctx.rule) throw kernelRefusal('Operation not supported');
+  const found = unsupported.length > 0 ? undefined : ctx.rule.listRules().find((entry) => entry.priority !== 0 && ruleAgrees(entry, wanted));
+  if (found === undefined) throw kernelRefusal('No such file or directory');
+  return accepted(ctx.rule.removeRule(found.priority));
+}
+
+function selectedRules(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): IpRuleInfo[] {
+  const { rule: wanted, unsupported } = parseRuleFilter(args, opts.family, tableLookup(ctx));
+  if (unsupported.length > 0 || opts.family === 'inet6') return [];
+  return (ctx.rule?.listRules() ?? []).filter((entry) => ruleAgrees(entry, wanted));
+}
+
+function ipRuleFlush(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): string {
+  parseRuleFilter(args, opts.family, tableLookup(ctx));
+  for (const entry of selectedRules(ctx, [], opts)) if (entry.priority !== 0) accepted(ctx.rule?.removeRule(entry.priority) ?? '');
+  return '';
 }
 
 const withoutHostLength = (prefix: string): string => prefix.replace(/\/32$/, '');
 
-function ipRuleShow(ctx: IpNetworkContext): string {
-  const rule = ctx.rule;
-  if (!rule) return '';
-  return rule.listRules().map(r => {
+function ipRuleShow(ctx: IpNetworkContext, args: readonly string[], opts: IpOutputOptions): string {
+  return selectedRules(ctx, args, opts).map(r => {
     const from = r.from ? `from ${withoutHostLength(r.from)}` : 'from all';
     const to = r.to ? ` to ${withoutHostLength(r.to)}` : '';
     const mark = r.fwmark === undefined ? '' : ` fwmark 0x${r.fwmark.toString(16)}`;
@@ -2130,12 +1607,8 @@ const IP_EXIT_FAILURE = 255;
 const EXEC_FAILURE_STATUS = 1;
 const NO_NETNS_NAME = 'No netns name specified';
 
-function iprouteMatches(word: string, full: string): boolean {
-  return word !== '' && full.startsWith(word);
-}
-
 function netnsVerb(word: string): NetnsVerb | null {
-  return NETNS_VERBS.find((verb) => iprouteMatches(word, verb)) ?? null;
+  return chosen(word, NETNS_VERBS) ?? null;
 }
 
 function invalidNetnsName(name: string): boolean {
@@ -2154,13 +1627,23 @@ export interface NetnsExecResult {
 }
 
 export function netnsExecRequest(args: readonly string[]): NetnsExecRequest | null {
-  let at = 0;
-  while (at < args.length && args[at].startsWith('-')) at += args[at] === '-f' || args[at] === '-family' ? 2 : 1;
-  if (args[at] !== 'netns') return null;
-  const [verb, name, ...command] = args.slice(at + 1);
+  const line = commandLineOf(args);
+  if (line === null) return null;
+  if (line.options.namespace !== null) return { name: line.options.namespace, command: ['ip', ...withoutNamespace(args)] };
+  if (line.words[0] === undefined || ipObject(line.words[0]) !== 'netns') return null;
+  const [verb, name, ...command] = line.words.slice(1);
   if (verb === undefined || netnsVerb(verb) !== 'exec') return null;
   if (name === undefined || invalidNetnsName(name) || command.length === 0) return null;
   return { name, command };
+}
+
+export function commandLineOf(args: readonly string[]): IpCommandLine | null {
+  try {
+    return parseCommandLine(args);
+  } catch (error) {
+    if (error instanceof IprouteError) return null;
+    throw error;
+  }
 }
 
 export function netnsOpenFailure(name: string): NetnsExecResult {
@@ -2171,25 +1654,34 @@ export function netnsExecFailure(program: string, errno: 'ENOENT' | 'EACCES'): N
   return { output: '', stderr: `exec of "${program}" failed: ${strerror(errno)}`, exitCode: EXEC_FAILURE_STATUS };
 }
 
-function ipNetns(ctx: IpNetworkContext, args: string[]): string {
+function ipNetns(ctx: IpNetworkContext, args: readonly string[], everything: boolean): string {
   const netns = ctx.netns;
-  if (!netns) return 'RTNETLINK answers: Operation not supported';
+  if (!netns) throw kernelRefusal('Operation not supported');
   if (args.length === 0) return netns.list().join('\n');
-  if (args.length > 1 && invalidNetnsName(args[1])) return `Invalid netns name "${args[1]}"`;
-  switch (netnsVerb(args[0])) {
+  const [verb, name] = args;
+  if (!everything && name !== undefined && invalidNetnsName(name)) throw new IprouteError(`Invalid netns name "${name}"`);
+  switch (netnsVerb(verb)) {
     case 'list':
     case 'show':
     case 'lst':
       return netns.list().join('\n');
     case 'help':
-      return IP_NETNS_HELP;
+      throw new IprouteError(IP_NETNS_HELP);
     case 'add':
-      return args[1] === undefined ? NO_NETNS_NAME : netns.add(args[1]);
+      if (name === undefined) throw failure(NO_NETNS_NAME);
+      return accepted(netns.add(name));
     case 'delete':
-      return args[1] === undefined ? NO_NETNS_NAME : netns.remove(args[1]);
+      if (everything) {
+        for (const known of netns.list()) accepted(netns.remove(known));
+        return '';
+      }
+      if (name === undefined) throw failure(NO_NETNS_NAME);
+      return accepted(netns.remove(name));
     case 'exec':
-      return args[1] === undefined ? NO_NETNS_NAME : 'No command specified';
+      throw failure(name === undefined && !everything ? NO_NETNS_NAME : 'No command specified');
+    case null:
+      throw unknownCommand(verb, 'netns');
     default:
-      return `Command "${args[0]}" is unknown, try "ip netns help".`;
+      throw kernelRefusal('Operation not supported');
   }
 }

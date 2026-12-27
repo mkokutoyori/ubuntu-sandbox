@@ -113,10 +113,8 @@ export class BashLexer {
           tokens.push(this.queued.shift()!);
           continue;
         }
-        const posBeforeSkip = this.pos;
-        this.skipSpacesAndTabs();
+        const noWhitespaceBefore = !this.skipSpacesAndTabs();
         if (this.isAtEnd()) break;
-        const noWhitespaceBefore = this.pos === posBeforeSkip;
 
         const tok = this.scanToken();
         if (tok) {
@@ -886,13 +884,15 @@ export class BashLexer {
    *  vanish, unlike a bare `\n` which is a significant statement
    *  separator — this is what lets `cmd1 && \` + newline + `cmd2` read
    *  as one logical line, a common real-world script formatting idiom. */
-  private skipSpacesAndTabs(): void {
+  private skipSpacesAndTabs(): boolean {
+    let blank = false;
     while (!this.isAtEnd()) {
       const ch = this.peek();
-      if (ch === ' ' || ch === '\t') { this.advance(); continue; }
+      if (ch === ' ' || ch === '\t') { this.advance(); blank = true; continue; }
       if (ch === '\\' && this.peekAt(1) === '\n') { this.advance(); this.advance(); continue; }
       break;
     }
+    return blank;
   }
 
   private isWhitespace(ch: string): boolean { return ch === ' ' || ch === '\t' || ch === '\n'; }

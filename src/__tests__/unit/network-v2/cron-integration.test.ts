@@ -74,6 +74,7 @@ describe('cron integration — daemon execution', () => {
   });
 
   it('CI-10 a due job mails its output to the owner', async () => {
+    await pc.executeCommand('sudo apt install -y postfix');
     await pc.executeCommand('echo "* * * * * echo cron-output-line" | crontab -');
     pc.cronTick(future);
     const mail = vfsOf(pc).readFile('/var/mail/user');
@@ -82,6 +83,7 @@ describe('cron integration — daemon execution', () => {
   });
 
   it('CI-11 MAILTO="" suppresses cron mail delivery', async () => {
+    await pc.executeCommand('sudo apt install -y postfix');
     vfsOf(pc).writeFile('/tmp/cf', 'MAILTO=""\n* * * * * echo noise\n', 1000, 1000, 0o022);
     await pc.executeCommand('crontab /tmp/cf');
     const before = vfsOf(pc).readFile('/var/mail/user') ?? '';

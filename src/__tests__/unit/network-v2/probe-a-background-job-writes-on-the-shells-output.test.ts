@@ -117,7 +117,7 @@ describe('at a terminal', () => {
     expect(await type('sleep 2')).toBe('hi\n[1]+  Done                    ( sleep 1; echo hi )');
     expect(await type('{ echo a; sleep 2; echo b; } & sleep 1; echo z; wait')).toBe('[1] PID\na\nz\nb\n[1]+  Done                    { echo a; sleep 2; echo b; }');
     expect(await type('sleep 3 & wait %1')).toBe('[1] PID\n[1]+  Done                    sleep 3');
-    expect(await type('nosuch &')).toBe('[1] PID\nbash: nosuch: command not found');
+    expect(await type('nosuch &')).toBe('[1] PID\n-bash: nosuch: command not found');
     expect(await type('sleep 1 | cat & jobs')).toBe('[2] PID\n[1]-  Exit 127                nosuch\n[2]+  Running                 sleep 1 | cat &');
   });
 
@@ -168,7 +168,7 @@ describe('at a terminal', () => {
 
   it('mails what a cron job left in the background wrote, and no job notice from at', async () => {
     const machine = new LinuxServer('linux-server', 'M', 0, 0);
-    await machine.executeCommand('echo "* * * * * (sleep 2; echo late) &" | crontab -');
+    await machine.executeCommand('systemctl start postfix; echo "* * * * * (sleep 2; echo late) &" | crontab -');
     machine.advanceTime(61_000);
     expect(await machine.executeCommand('cat /var/mail/root')).toContain('\n\nlate\n');
     await machine.executeCommand('crontab -r; rm /var/mail/root; echo "(sleep 2; echo lost) & echo kept" | at now');
