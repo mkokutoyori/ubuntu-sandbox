@@ -707,6 +707,7 @@ export class Firewall extends Equipment {
       applicationShift: profile.applicationShift,
       maxGroupNesting: profile.maxGroupNesting,
       tcpSessionWithoutSyn: !profile.tcpSynCheckDefault,
+      recordsDeniedSessions: profile.recordsDeniedSessions,
       resolveFqdn: (fqdn) => this.dnsClient.resolve(fqdn),
       countryOf: (candidate) => this.geoIp.countryOf(candidate),
       observedNames: (candidate) => this.dnsObservations.namesOf(candidate, this.services.now()),
@@ -784,6 +785,7 @@ export class Firewall extends Equipment {
       ha: () => ({ forwardsTransit: () => this.forwardsTransit() }),
       policyKeyedBy: profile.policyKeyedBy,
       sessionTimeouts: this.sessionTimers,
+      discardTimeoutSec: profile.deniedSessionSec,
       sessionHelperFor: (protocol, port) => this.sessionHelpers.helperFor(protocol, port),
       refusesNewSessions: () => this.load.refusesNewSessions(),
       proxyInspectionPosture: () => this.observePosture('proxy', this.load.proxyInspectionPosture()),
@@ -2939,6 +2941,14 @@ export class Firewall extends Equipment {
     this.getVdom(vdom).settings.tcpSessionWithoutSyn = allowed;
   }
 
+  setRecordsDeniedSessions(recorded: boolean, vdom?: string): void {
+    this.getVdom(vdom).settings.recordsDeniedSessions = recorded;
+  }
+
+  setDeniedSessionTimeout(seconds: number): void {
+    this.services.discardTimeoutSec = seconds;
+  }
+
   setStrictSourceCheck(strict: boolean, vdom?: string): void {
     this.getVdom(vdom).settings.strictSourceCheck = strict;
   }
@@ -4776,6 +4786,7 @@ function vdomServices(context: VdomContext): VdomServices {
     centralNat: context.settings.centralNat,
     opmode: context.settings.opmode,
     tcpSessionWithoutSyn: context.settings.tcpSessionWithoutSyn,
+    recordsDeniedSessions: context.settings.recordsDeniedSessions,
     strictSourceCheck: context.settings.strictSourceCheck,
     asymmetricRouting: context.settings.asymmetricRouting,
   };

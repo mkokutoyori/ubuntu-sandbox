@@ -204,10 +204,10 @@ statistic(bytes/packets/allow_err): org=392/6/1 reply=581/5/1 tuples=2
 tx speed(Bps/kbps): 0/0 rx speed(Bps/kbps): 0/0
 orgin->sink: org pre->post, reply pre->post dev=13->4/4->13
 gwy=172.16.60.1/10.60.10.10
-hook=pre dir=org act=dnat 10.60.10.10:52716->192.0.2.9:80(172.16.60.10:80)
-hook=post dir=reply act=dnat 172.16.60.10:80->10.60.10.10:52716(10.60.10.10:52716)
+hook=pre dir=org act=dnat 10.60.10.10:52976->192.0.2.9:80(172.16.60.10:80)
+hook=post dir=reply act=dnat 172.16.60.10:80->10.60.10.10:52976(10.60.10.10:52976)
 misc=0 policy_id=11 auth_info=0 chk_client_info=0 vd=0
-serial=0000000a tos=ff/ff app_list=0 app=0 url_cat=0
+serial=00000007 tos=ff/ff app_list=0 app=0 url_cat=0
 total session 1
 ```
 

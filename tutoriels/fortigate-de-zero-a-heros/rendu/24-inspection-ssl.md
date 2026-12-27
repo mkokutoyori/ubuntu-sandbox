@@ -209,7 +209,7 @@ Nouvel essai :
 ```console
 root@pc-guichet:~# curl -sSv -m 5 https://actualites.example.com/ 2>&1 | grep -E "subject:|issuer:|problem|<h1>"
 *  subject: CN=actualites.example.com
-*  issuer: C=US,ST=California,L=Sunnyvale,O=Fortinet,OU=Certificate Authority,CN=FortiGate CA
+*  issuer: C=US; ST=California; L=Sunnyvale; O=Fortinet; OU=Certificate Authority; CN=FortiGate CA
 <html><body><h1>Le Journal du Port</h1></body></html>
 ```
 
@@ -232,8 +232,8 @@ FGT-CLV # execute log display
 2 logs returned.
 100.0% of logs has been searched.
 
-1: date=2026-12-22 time=08:42:22 eventtime=1797925342619781400 logid="0211008192" type="utm" subtype="virus" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="infected" policyid=1 sessionid=1 srcip=10.60.10.10 srcport=54736 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=80 dstintf="wan1" proto=6 service="HTTP" profile="AV-Clairval" action="blocked" direction="incoming" virus="EICAR_TEST_FILE" viruscat="Virus" dtype="av-engine" msg="File is infected."
-2: date=2026-12-22 time=08:42:22 eventtime=1797925342622439700 logid="0211008192" type="utm" subtype="virus" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="infected" policyid=1 sessionid=6 srcip=10.60.10.10 srcport=51780 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=443 dstintf="wan1" proto=6 service="HTTPS" profile="AV-Clairval" action="blocked" direction="incoming" virus="EICAR_TEST_FILE" viruscat="Virus" dtype="av-engine" msg="File is infected."
+1: date=2026-12-22 time=08:42:22 eventtime=1797925342521720800 logid="0211008192" type="utm" subtype="virus" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="infected" policyid=1 sessionid=1 srcip=10.60.10.10 srcport=56330 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=80 dstintf="wan1" proto=6 service="HTTP" profile="AV-Clairval" action="blocked" direction="incoming" virus="EICAR_TEST_FILE" viruscat="Virus" dtype="av-engine" msg="File is infected."
+2: date=2026-12-22 time=08:42:22 eventtime=1797925342524401200 logid="0211008192" type="utm" subtype="virus" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="infected" policyid=1 sessionid=6 srcip=10.60.10.10 srcport=49644 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=443 dstintf="wan1" proto=6 service="HTTPS" profile="AV-Clairval" action="blocked" direction="incoming" virus="EICAR_TEST_FILE" viruscat="Virus" dtype="av-engine" msg="File is infected."
 ```
 
 Deux lignes pour le même virus : la première fois en `service="HTTP"`, la seconde en `service="HTTPS"`, avec le poste, le site, le profil et le verdict.
@@ -245,7 +245,7 @@ Nous avons maintenant un pouvoir considérable. Regardez ce que voit le FortiGat
 ```console
 root@pc-guichet:~# curl -sSv -m 5 https://banque.example.net/ 2>&1 | grep -E "subject:|issuer:|problem|<h1>"
 *  subject: CN=banque.example.net
-*  issuer: C=US,ST=California,L=Sunnyvale,O=Fortinet,OU=Certificate Authority,CN=FortiGate CA
+*  issuer: C=US; ST=California; L=Sunnyvale; O=Fortinet; OU=Certificate Authority; CN=FortiGate CA
 <html><body><h1>Banque en ligne - espace client</h1></body></html>
 ```
 
@@ -300,7 +300,7 @@ L'émetteur est redevenu l'autorité d'origine : la conversation avec la banque 
 ```console
 root@pc-guichet:~# curl -sSv -m 5 https://actualites.example.com/ 2>&1 | grep -E "subject:|issuer:|problem|<h1>"
 *  subject: CN=actualites.example.com
-*  issuer: C=US,ST=California,L=Sunnyvale,O=Fortinet,OU=Certificate Authority,CN=FortiGate CA
+*  issuer: C=US; ST=California; L=Sunnyvale; O=Fortinet; OU=Certificate Authority; CN=FortiGate CA
 <html><body><h1>Le Journal du Port</h1></body></html>
 ```
 

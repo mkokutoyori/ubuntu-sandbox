@@ -68,6 +68,7 @@ export interface VdomServices {
   policyRoutes?: PolicyRouteTable;
   sessionTtl?: SessionTtlTable;
   tcpSessionWithoutSyn?: boolean;
+  recordsDeniedSessions?: boolean;
   strictSourceCheck?: boolean;
   asymmetricRouting?: { tcp: boolean; icmp: boolean };
   utm?: UtmProfileStore;
@@ -1372,7 +1373,7 @@ function sessionInstallStage(services: FirewallServices): PipelineStage {
 function installDiscard(
   services: FirewallServices, context: PacketContext, packet: IPv4Packet,
 ): void {
-  if (context.simulated) return;
+  if (context.simulated || vdom(services, context).recordsDeniedSessions === false) return;
   if (!context.isFirstPacket || !vdom(services, context).sessions.hasRoom()) return;
 
   vdom(services, context).sessions.installDiscard(flowKeyFromPacket(packet), {

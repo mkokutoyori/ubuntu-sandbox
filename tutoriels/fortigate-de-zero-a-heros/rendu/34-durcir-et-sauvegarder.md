@@ -142,7 +142,7 @@ FGT-01 # show full-configuration system global
     set admin-sport 8443
 [... 1 ligne omise ...]
     set admin-ssh-port 2222
-[... 44 lignes omises ...]
+[... 45 lignes omises ...]
 ```
 
 ### 5. Une bannière légale
@@ -185,8 +185,8 @@ total 108
 -rw-r--r-- 1 tftp tftp  1050 Dec 22 07:59 FGT-VPN.csr
 root@pc-admin:~# head -c 120 /srv/tftp/brumevent-durci.conf; echo
 #FGTCONFIG-ENCRYPTED-AES256-GCM
-gka4XaKw+CjdmKzwUaF9eamUq+bRTu1f7von9cI2FoIBS6+YkrpHa+WMsxRwjiBa
-pIoEpCg0YvjcWR/hIdb/Rkz
+DZ+0WPsgGD32RcsZYR6Fd96EyslSEPT+cnKgfIh4/nGvQT4rzxbrkFtT9G4lOeSD
+CfHZvlwAqwlRBaYmHGZgasz
 ```
 
 Le fichier appartient à l'utilisateur `tftp` (c'est le serveur qui l'a écrit) et commence par l'en-tête `#FGTCONFIG-ENCRYPTED-AES256-GCM`, suivi de données chiffrées : quelqu'un qui volerait ce fichier n'y lirait ni les adresses, ni les politiques, ni les secrets. La restauration se fait par la commande symétrique, `execute restore config tftp <fichier> <serveur> <mot de passe>`, qui remplace la configuration courante par celle du fichier (un vrai boîtier redémarre pour l'appliquer).

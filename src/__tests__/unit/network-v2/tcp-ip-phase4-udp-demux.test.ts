@@ -10,6 +10,7 @@ import { IPAddress, SubnetMask, resetCounters, MACAddress } from '@/network/core
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
+import { watchUnreachables } from '../../support/unreachables';
 
 beforeEach(() => {
   resetCounters(); resetDeviceCounters(); MACAddress.resetCounter();
@@ -47,16 +48,6 @@ function labHosts() {
   return { a, b };
 }
 
-function watchIcmp(sender: LinuxPC): string[] {
-  const seen: string[] = [];
-  (sender as unknown as { getBus(): { subscribe(t: string, f: (e: unknown) => void): void } })
-    .getBus().subscribe('host.icmp.echo-failed', (e: unknown) => {
-      const reason = (e as { payload?: { reason?: string } }).payload?.reason;
-      if (reason) seen.push(reason);
-    });
-  return seen;
-}
-
 async function labSwitch() {
   const sw = new CiscoSwitch('switch-cisco', 'SW1', 8, 0, 0);
   const pc = new LinuxPC('linux-pc', 'PC', -150, 0);
@@ -73,7 +64,7 @@ async function labSwitch() {
 describe('a UDP port nobody listens on is announced, on every family', () => {
   it('WITNESS host: an unbound UDP port answers ICMP port unreachable', async () => {
     const { a } = labHosts();
-    const seen = watchIcmp(a);
+    const seen = watchUnreachables(a);
 
     a.sendUdpDatagram(new IPAddress('10.0.0.1'), 9999, 40000, 'nobody-home');
     await wait();
@@ -84,7 +75,7 @@ describe('a UDP port nobody listens on is announced, on every family', () => {
 
   it('ROUTER: an unbound UDP port answers ICMP port unreachable', async () => {
     const { pc } = await readyRouter();
-    const seen = watchIcmp(pc);
+    const seen = watchUnreachables(pc);
 
     expect(await pc.executeCommand('ping -c 1 10.0.0.1')).toMatch(/, 0% packet loss/);
 
@@ -97,7 +88,7 @@ describe('a UDP port nobody listens on is announced, on every family', () => {
 
   it('SWITCH SVI: an unbound UDP port answers ICMP port unreachable', async () => {
     const { pc } = await labSwitch();
-    const seen = watchIcmp(pc);
+    const seen = watchUnreachables(pc);
 
     expect(await pc.executeCommand('ping -c 1 10.0.0.1')).toMatch(/, 0% packet loss/);
     pc.sendUdpDatagram(new IPAddress('10.0.0.1'), 9999, 40000, 'nobody-home');
@@ -167,7 +158,7 @@ describe('a UDP port nobody listens on is announced, on every family', () => {
 
   it('never answers an unclaimed BROADCAST datagram (RFC 1122 §3.2.2)', async () => {
     const { pc } = await readyRouter();
-    const seen = watchIcmp(pc);
+    const seen = watchUnreachables(pc);
 
     pc.sendUdpDatagram(new IPAddress('255.255.255.255'), 9999, 40000, 'broadcast');
     await wait();
@@ -177,7 +168,7 @@ describe('a UDP port nobody listens on is announced, on every family', () => {
 
   it('never answers an unclaimed MULTICAST datagram', async () => {
     const { pc } = await readyRouter();
-    const seen = watchIcmp(pc);
+    const seen = watchUnreachables(pc);
 
     pc.sendUdpDatagram(new IPAddress('224.0.0.9'), 9999, 40000, 'multicast');
     await wait();
@@ -191,7 +182,7 @@ describe('a UDP port nobody listens on is announced, on every family', () => {
       'configure terminal', 'ip dhcp pool LAB', 'network 10.0.0.0 255.255.255.0',
       'default-router 10.0.0.1', 'end',
     ]) await (r as unknown as { executeCommand(c: string): Promise<string> }).executeCommand(line);
-    const seen = watchIcmp(pc);
+    const seen = watchUnreachables(pc);
 
     pc.sendUdpDatagram(new IPAddress('255.255.255.255'), 67, 68, 'discover');
     await wait();
