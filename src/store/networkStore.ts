@@ -140,11 +140,20 @@ export interface ArrivingDevice {
   readonly y: number;
 }
 
+export type DrawnDevice = Pick<NetworkDeviceUI, 'id' | 'type' | 'name' | 'x' | 'y'>;
+export type DrawnCable = Omit<Connection, 'cable'>;
+
+export interface DrawnTopology {
+  readonly devices: readonly DrawnDevice[];
+  readonly connections: readonly DrawnCable[];
+}
+
 let arrivals = 0;
 
 interface NetworkState {
   deviceInstances: Map<string, Equipment>;
   arrivingDevices: readonly ArrivingDevice[];
+  openingTopology: DrawnTopology | null;
   connections: Connection[];
   /** Monotonic change signal for in-place instance mutations (drag). */
   revision: number;
@@ -201,6 +210,8 @@ interface NetworkState {
   clearSelection: () => void;
   clearAll: () => void;
   replaceTopology: (deviceInstances: Map<string, Equipment>, connections: Connection[]) => void;
+  drawOpeningTopology: (topology: { devices: readonly DrawnDevice[]; connections: readonly Omit<DrawnCable, 'id'>[] }) => Promise<void>;
+  endOpening: () => void;
 }
 
 /**
@@ -490,6 +501,7 @@ function ensureAutonomousEventBridge(): void {
 export const useNetworkStore = create<NetworkState>((set, get) => ({
   deviceInstances: new Map(),
   arrivingDevices: [],
+  openingTopology: null,
   connections: [],
   revision: 0,
   selectedDeviceId: null,
@@ -732,6 +744,7 @@ export const useNetworkStore = create<NetworkState>((set, get) => ({
     set({
       deviceInstances,
       arrivingDevices: [],
+      openingTopology: null,
       connections,
       selectedDeviceId: null,
       selectedConnectionId: null,
@@ -740,6 +753,15 @@ export const useNetworkStore = create<NetworkState>((set, get) => ({
       historyPast: [],
       historyFuture: [],
     });
+  },
+
+  drawOpeningTopology: ({ devices, connections }) => {
+    set({ openingTopology: { devices, connections: connections.map((cable, index) => ({ ...cable, id: `opening-${index}` })) } });
+    return new Promise(afterNextPaint);
+  },
+
+  endOpening: () => {
+    if (get().openingTopology !== null) set({ openingTopology: null });
   },
 }));
 

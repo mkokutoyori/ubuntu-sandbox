@@ -21,7 +21,7 @@ import { kernelBootMessages, kernelCommandLine, defaultKernelBootFacts, type Ker
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { SYSLOG_FACILITY, type SyslogFacilityName } from '@/network/syslog/types';
 import { SyslogForwardSocket } from './syslog/SyslogForwardSocket';
-import type { AppendCreation, AppendDescriptor, AppendFailure } from './VirtualFileSystem';
+import type { AppendCreation, AppendDescriptor, AppendFailure, ContentInBytes } from './VirtualFileSystem';
 import { decodeSealingKey, encodeSealingKey } from './journal/seal/SealingKeyFile';
 import type { SealKey } from './journal/seal/SealChain';
 import type { JournalFile } from './journal/JournalFileSet';
@@ -258,7 +258,7 @@ export class LinuxLogManager {
     }
   }
 
-  private journalBacking(file: JournalFile): { read(): string; write(text: string): void } {
+  private journalBacking(file: JournalFile): { read(): string; write(text: string): void; readonly bytes: ContentInBytes } {
     return {
       read: () => {
         const cached = this.journalContent.get(file)?.deref();
@@ -269,6 +269,15 @@ export class LinuxLogManager {
         return text;
       },
       write: (text) => file.loadBytes(fileTextToBytes(text)),
+      bytes: {
+        read: () => {
+          const used = file.usedBytes();
+          const whole = new Uint8Array(Math.max(used.length, file.fileSize));
+          whole.set(used);
+          return whole;
+        },
+        write: (bytes) => file.loadBytes(bytes),
+      },
     };
   }
 
@@ -371,7 +380,7 @@ export class LinuxLogManager {
     const directory = this.journald.directory;
     return (this.vfs.listDirectory(directory) ?? []).filter(({ inode }) => inode.type === 'file').map(({ name }) => {
       const path = `${directory}/${name}`;
-      return { path, bytes: fileTextToBytes(this.vfs.readFile(path) ?? '') };
+      return { path, bytes: this.vfs.readBytesAt(path, 0, Infinity) ?? new Uint8Array(0) };
     });
   }
 

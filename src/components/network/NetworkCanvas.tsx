@@ -6,14 +6,10 @@ import { useLocale } from '@/i18n/useLocale';
 import { useRef, useCallback, useState, useEffect } from 'react';
 import { ZoomIn, ZoomOut, Maximize2, X } from 'lucide-react';
 import { useNetworkStore } from '@/store/networkStore';
-import { NetworkDevice } from './NetworkDevice';
-import { ArrivingDeviceCard } from './ArrivingDeviceCard';
-import { ConnectionLine, ConnectionLabel } from './ConnectionLine';
-import { shouldShowPortLabels } from './connection-line-logic';
-import { useCableRoutes } from './useCableRoutes';
+import { CanvasAnnouncements } from './CanvasAnnouncements';
+import { TopologyLayers } from './TopologyLayers';
 import { NETWORK_CANVAS_ID, screenToWorld } from './canvas-geometry';
-import { PacketAnimation, PacketLegend } from './PacketAnimation';
-import { useActivePackets } from '@/react/hooks/useActivePackets';
+import { PacketLegend } from './PacketAnimation';
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { DeviceType } from '@/network/core/types';
 type BaseDevice = Equipment;
@@ -33,62 +29,18 @@ export function NetworkCanvas({ onOpenTerminal, onOpenTerminalAsAdministrator }:
   const [isDraggingOver, setIsDraggingOver] = useState(false);
 
   const {
-    getDevices,
-    connections,
     zoom,
     panX,
     panY,
     setZoom,
     setPan,
     requestDevice,
-    arrivingDevices,
     clearSelection,
-    clearAll,
     isConnecting,
     cancelConnecting,
-    connectionSource,
-    selectedDeviceId,
-    selectedConnectionId,
   } = useNetworkStore();
-
-  const devices = getDevices();
-
-  const activePackets = useActivePackets();
-
-  // Screen-reader status line: the canvas had no non-visual feedback for
-  // add/remove/select/connect — a keyboard/AT user got no confirmation an
-  // action actually happened (rapport 09 audit). Diffing against the
-  // previous render's counts/selection keeps this to real state changes,
-  // not a message on every re-render.
-  const [announcement, setAnnouncement] = useState('');
-  const prevDeviceCount = useRef(devices.length);
-  const cableRoutes = useCableRoutes(connections, devices, zoom);
-
-  const prevConnectionCount = useRef(connections.length);
-  const prevSelectedDeviceId = useRef(selectedDeviceId);
-  const prevSelectedConnectionId = useRef(selectedConnectionId);
-
-  useEffect(() => {
-    if (devices.length > prevDeviceCount.current) {
-      const added = devices[devices.length - 1];
-      setAnnouncement(added ? t('canvas.deviceAdded', { name: added.name }) : t('canvas.anyDeviceAdded'));
-    } else if (devices.length < prevDeviceCount.current) {
-      setAnnouncement(t('canvas.deviceRemoved'));
-    } else if (connections.length > prevConnectionCount.current) {
-      setAnnouncement(t('canvas.connected'));
-    } else if (connections.length < prevConnectionCount.current) {
-      setAnnouncement(t('canvas.connectionRemoved'));
-    } else if (selectedDeviceId && selectedDeviceId !== prevSelectedDeviceId.current) {
-      const selected = devices.find(d => d.id === selectedDeviceId);
-      if (selected) setAnnouncement(t('canvas.deviceSelected', { name: selected.name }));
-    } else if (selectedConnectionId && selectedConnectionId !== prevSelectedConnectionId.current) {
-      setAnnouncement(t('canvas.connectionSelected'));
-    }
-    prevDeviceCount.current = devices.length;
-    prevConnectionCount.current = connections.length;
-    prevSelectedDeviceId.current = selectedDeviceId;
-    prevSelectedConnectionId.current = selectedConnectionId;
-  }, [devices, connections.length, selectedDeviceId, selectedConnectionId, t]);
+  const hasCables = useNetworkStore(s => s.connections.length > 0);
+  const isEmpty = useNetworkStore(s => s.deviceInstances.size === 0 && s.arrivingDevices.length === 0 && s.openingTopology === null);
 
   const [isPanning, setIsPanning] = useState(false);
   const [startPan, setStartPan] = useState({ x: 0, y: 0 });
@@ -220,21 +172,13 @@ export function NetworkCanvas({ onOpenTerminal, onOpenTerminalAsAdministrator }:
     if (dragDepthRef.current === 0) setIsDraggingOver(false);
   }, []);
 
-  // Get connection source device for drawing line
-  const sourceDevice = connectionSource
-    ? devices.find(d => d.id === connectionSource.deviceId)
-    : null;
-
   return (
     <div
       role="application"
       aria-label={t('canvas.label')}
       className="relative flex-1 overflow-hidden bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900"
     >
-      {/* Screen-reader-only status announcements for add/remove/select/connect. */}
-      <div role="status" aria-live="polite" className="sr-only">
-        {announcement}
-      </div>
+      <CanvasAnnouncements />
 
       {/* Grid background */}
       <div
@@ -296,90 +240,17 @@ export function NetworkCanvas({ onOpenTerminal, onOpenTerminalAsAdministrator }:
           }}
           className="absolute inset-0"
         >
-          {/* Connections SVG layer */}
-          <svg ref={cableLayerRef} className="absolute inset-0 w-full h-full pointer-events-auto" style={{ overflow: 'visible' }}>
-            {connections.map(connection => {
-              const route = cableRoutes.get(connection.id);
-              if (!route) return null;
-              return (
-                <ConnectionLine
-                  key={connection.id}
-                  connection={connection}
-                  devices={devices}
-                  route={route}
-                />
-              );
-            })}
-
-            {/* Drawing connection line */}
-            {isConnecting && sourceDevice && (
-              <line
-                x1={sourceDevice.x}
-                y1={sourceDevice.y}
-                x2={mousePos.x}
-                y2={mousePos.y}
-                stroke="#22c55e"
-                strokeWidth={2}
-                strokeDasharray="5,5"
-                className="pointer-events-none animate-pulse"
-              />
-            )}
-
-            {/* Packet animations */}
-            {activePackets.map(packet => {
-              const connection = connections.find(c => c.id === packet.connectionId);
-              if (!connection) return null;
-              const route = cableRoutes.get(connection.id);
-              if (!route) return null;
-              return (
-                <PacketAnimation
-                  key={packet.id}
-                  packet={packet}
-                  connection={connection}
-                  devices={devices}
-                  route={route}
-                />
-              );
-            })}
-          </svg>
-
-          {/* Devices layer */}
-          {arrivingDevices.map(arriving => <ArrivingDeviceCard key={arriving.key} device={arriving} />)}
-          {devices.map(device => (
-            <NetworkDevice
-              key={device.id}
-              device={device}
-              onOpenTerminal={onOpenTerminal}
-              onOpenTerminalAsAdministrator={onOpenTerminalAsAdministrator}
-            />
-          ))}
-
-          {shouldShowPortLabels(zoom) && (
-            <svg
-              className="absolute inset-0 w-full h-full pointer-events-none z-10"
-              style={{ overflow: 'visible' }}
-            >
-              {connections.map(connection => {
-                const route = cableRoutes.get(connection.id);
-                if (!route) return null;
-                return (
-                  <g key={connection.id} className="pointer-events-auto">
-                    <ConnectionLabel
-                      connection={connection}
-                      devices={devices}
-                      route={route}
-                      zoom={zoom}
-                    />
-                  </g>
-                );
-              })}
-            </svg>
-          )}
+          <TopologyLayers
+            cableLayerRef={cableLayerRef}
+            pointer={mousePos}
+            onOpenTerminal={onOpenTerminal}
+            onOpenTerminalAsAdministrator={onOpenTerminalAsAdministrator}
+          />
         </div>
       </div>
 
       {/* Packet legend */}
-      {connections.length > 0 && (
+      {hasCables && (
         <div className="absolute bottom-4 left-4 p-2 bg-black/40 backdrop-blur-md rounded-lg border border-white/10">
           <PacketLegend />
         </div>
@@ -417,7 +288,7 @@ export function NetworkCanvas({ onOpenTerminal, onOpenTerminalAsAdministrator }:
       </div>
 
       {/* Empty state */}
-      {devices.length === 0 && arrivingDevices.length === 0 && (
+      {isEmpty && (
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
           <div className="text-center space-y-3">
             <div className="w-20 h-20 mx-auto rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center">

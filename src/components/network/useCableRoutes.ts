@@ -1,10 +1,10 @@
 import { useRef } from 'react';
-import type { Connection, NetworkDeviceUI } from '@/store/networkStore';
+import type { DrawnCable, DrawnDevice } from '@/store/networkStore';
 import { computeCableRoutes, type CableRoute, type RoutedLink } from './connection-line-logic';
 
 export function routedLinksOf(
-  connections: ReadonlyArray<Connection>,
-  devices: ReadonlyArray<NetworkDeviceUI>,
+  connections: ReadonlyArray<DrawnCable>,
+  devices: ReadonlyArray<DrawnDevice>,
 ): RoutedLink[] {
   const byId = new Map(devices.map(device => [device.id, device]));
   return connections.flatMap(connection => {
@@ -24,8 +24,8 @@ export function routedLinksOf(
 }
 
 export function useCableRoutes(
-  connections: ReadonlyArray<Connection>,
-  devices: ReadonlyArray<NetworkDeviceUI>,
+  connections: ReadonlyArray<DrawnCable>,
+  devices: ReadonlyArray<DrawnDevice>,
   zoom: number,
 ): Map<string, CableRoute> {
   const standing = useRef<{ key: string; routes: Map<string, CableRoute> } | null>(null);
