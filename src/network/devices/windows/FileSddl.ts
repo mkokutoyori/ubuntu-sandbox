@@ -1,5 +1,6 @@
 import { fileRightsMask } from './FileRights';
 import { accountNameOf } from './PrincipalName';
+import type { RegistrySecurity } from './RegistryAccess';
 import type { WinACE, WinAuditACE, WinSecurityDescriptor } from './WindowsFileSystem';
 
 export interface SidLookup {
@@ -11,12 +12,16 @@ const TRUSTEE_ALIASES: Readonly<Record<string, string>> = {
   'creator owner': 'CO', 'local service': 'LS', 'network service': 'NS', interactive: 'IU', network: 'NU',
 };
 
-const RIGHTS_ALIASES = new Map([[0x1f01ff, 'FA'], [0x120089, 'FR'], [0x100116, 'FW'], [0x120116, 'FW']]);
+type RightsAliases = ReadonlyMap<number, string>;
 
-function rightsText(permissions: readonly string[]): string {
-  const mask = fileRightsMask(permissions);
-  return RIGHTS_ALIASES.get(mask) ?? `0x${mask.toString(16)}`;
+const FILE_RIGHTS: RightsAliases = new Map([[0x1f01ff, 'FA'], [0x120089, 'FR'], [0x100116, 'FW'], [0x120116, 'FW']]);
+const KEY_RIGHTS: RightsAliases = new Map([[0xf003f, 'KA'], [0x20019, 'KR'], [0x20006, 'KW']]);
+
+function maskText(mask: number, aliases: RightsAliases): string {
+  return aliases.get(mask) ?? `0x${mask.toString(16)}`;
 }
+
+const rightsText = (permissions: readonly string[]): string => maskText(fileRightsMask(permissions), FILE_RIGHTS);
 
 function trusteeText(principal: string, lookup: SidLookup): string {
   const alias = TRUSTEE_ALIASES[accountNameOf(principal)];
@@ -38,4 +43,16 @@ export function fileSddl(descriptor: WinSecurityDescriptor, lookup: SidLookup): 
   const audit = descriptor.sacl.map((ace) =>
     `(AU;${inheritText(ace)}${auditFlagText(ace)};${rightsText(ace.permissions)};;;${trusteeText(ace.principal, lookup)})`);
   return `D:${descriptor.aclProtected ? 'P' : ''}AI${access.join('')}${audit.length > 0 ? `S:AI${audit.join('')}` : ''}`;
+}
+
+export function ownedFileSddl(descriptor: WinSecurityDescriptor, group: string, lookup: SidLookup): string {
+  return `O:${trusteeText(descriptor.owner, lookup)}G:${trusteeText(group, lookup)}${fileSddl(descriptor, lookup)}`;
+}
+
+export function registryKeySddl(security: RegistrySecurity, group: string, lookup: SidLookup): string {
+  const access = security.rules.map((ace) => {
+    const flags = `${ace.containerInherit ? 'CI' : ''}${ace.inheritOnly === true ? 'IO' : ''}${ace.inherited === true ? 'ID' : ''}`;
+    return `(${ace.type === 'allow' ? 'A' : 'D'};${flags};${maskText(ace.rights, KEY_RIGHTS)};;;${trusteeText(ace.principal, lookup)})`;
+  });
+  return `O:${trusteeText(security.owner, lookup)}G:${trusteeText(group, lookup)}D:${security.isProtected ? 'P' : ''}AI${access.join('')}`;
 }

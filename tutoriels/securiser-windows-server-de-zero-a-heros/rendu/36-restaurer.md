@@ -27,7 +27,7 @@ PS C:\Users\Administrator> wbadmin get items "-version:$version"
 wbadmin 1.0 - Backup command-line tool
 (C) Copyright Microsoft Corporation. All rights reserved.
 
-Volume ID = {53c579cc-c46a-4942-a266-fc49c8fda90f}
+Volume ID = {67cd69ad-b681-4ad1-80d7-251ce241dedc}
 Volume '', mounted at C: (Selected Files)
 ```
 
@@ -60,7 +60,7 @@ Total files recovered: 1
 Total files failed: 0
 
 Log of files successfully recovered:
-C:\Windows\Logs\WindowsServerBackup\FileRestore-14-01-2027_10-11-26.log
+C:\Windows\Logs\WindowsServerBackup\FileRestore-14-01-2027_10-11-22.log
 PS C:\Users\Administrator> Get-Content C:\Retour\clients.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40
@@ -87,7 +87,7 @@ Successfully processed 1 files; Failed processing 0 files
 PS C:\Users\Administrator> Remove-Item C:\Retour -Recurse
 ```
 
-Regardez la réponse d'`icacls` : les droits du chapitre 7 sont revenus avec le fichier. Un simple `Copy-Item` depuis une clé USB ne les aurait pas ramenés.
+Regardez la réponse d'`icacls` : les droits du chapitre 7 sont là, hérités du dossier (`(I)`). `wbadmin` rend aussi les droits posés sur un fichier ou un dossier lui-même ; un simple `Copy-Item` depuis une clé USB, non.
 
 `-overwrite` décide de ce qui arrive quand un fichier du même nom existe déjà : `Overwrite` l'écrase, `Skip` le garde, et `CreateCopy`, la valeur par défaut, garde les deux.
 
@@ -126,15 +126,15 @@ vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
 Successfully created shadow copy for 'C:\'
-    Shadow Copy ID: {22af171d-ba0e-4104-aff9-3628adb2ac8c}
+    Shadow Copy ID: {1d7d1532-0927-491f-ba21-d91cb4c7dd02}
     Shadow Copy Volume Name: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3
 PS C:\Users\Administrator> vssadmin list shadows
 vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
-Contents of shadow copy set ID: {8ce23c66-7086-4c3d-b690-0bc1489be146}
-   Contained 1 shadow copies at creation time: 1/14/2027 10:11:26 AM
-      Shadow Copy ID: {22af171d-ba0e-4104-aff9-3628adb2ac8c}
+Contents of shadow copy set ID: {e5348a28-639f-42f0-94c6-2f3ce75a9bfe}
+   Contained 1 shadow copies at creation time: 1/14/2027 10:11:22 AM
+      Shadow Copy ID: {1d7d1532-0927-491f-ba21-d91cb4c7dd02}
          Original Volume: (C:)\\?\Volume{84cc7d6e-68c6-41cb-ba4c-7779a35d1ad4}\
          Shadow Copy Volume: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3
          Originating Machine: SRV-ARPEGE
@@ -180,7 +180,7 @@ Arpege-Coffre      Ready
 Arpege-Sauvegarde  Ready
 ```
 
-L'espace est limité : quand il est plein, les plus anciennes photos disparaissent.
+L'espace est limité : quand il est plein, les plus anciennes photos disparaissent. Et dans la liste de nos tâches, seule celle de la sauvegarde prend un cliché, la nuit. Pour en avoir un chaque midi, il suffirait d'en ajouter une qui lance `vssadmin create shadow /for=C:`.
 
 ::: warning
 Un cliché n'est **pas** une sauvegarde. Il vit sur le disque qu'il photographie : si `C:` meurt, il meurt avec. Et une seule commande d'administrateur les supprime tous. Gardez-les pour les petites bêtises.
@@ -282,10 +282,10 @@ Puis on va la chercher depuis le serveur, en tapant le mot de passe du compte :
 ```powershell
 PS C:\Users\Administrator> scp -r retour@192.168.20.20:SRV-ARPEGE D:\WindowsImageBackup\
 Warning: Permanently added '192.168.20.20' (ED25519) to the list of known hosts.
-4e7c7697-2b1e-4a28-b921-f4291d108c5f.vhdx    100%   44KB  43.6KB/s   00:00
-SystemState.xml                              100%   72KB  72.3KB/s   00:00
-53c579cc-c46a-4942-a266-fc49c8fda90f.vhdx    100%   44KB  43.7KB/s   00:00
-SystemState.xml                              100%   73KB  72.7KB/s   00:00
+0e44adcd-2f8c-4760-918b-8c79e1307a0d.vhdx    100%   44KB  43.6KB/s   00:00
+SystemState.xml                              100%   72KB  72.2KB/s   00:00
+67cd69ad-b681-4ad1-80d7-251ce241dedc.vhdx    100%   44KB  43.7KB/s   00:00
+SystemState.xml                              100%   73KB  72.6KB/s   00:00
 GlobalCatalog                                100%  697     0.7KB/s   00:00
 PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
 wbadmin 1.0 - Backup command-line tool
@@ -295,13 +295,13 @@ Backup time: 1/13/2027 10:11 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/13/2027-10:11
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {2d80d5ab-77eb-41eb-967d-bb72dbbe1f10}
+Snapshot ID: {0ec07eef-0fdd-44e8-8b6e-b0d80ce76d0a}
 
 Backup time: 1/14/2027 1:00 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/14/2027-01:00
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {f11304dd-c71d-4ea5-b724-84a722097ab7}
+Snapshot ID: {32a05d0d-b969-4b78-82a0-e8b96be167e1}
 ```
 
 `wbadmin` reconnaît la copie revenue comme si elle n'était jamais partie. On essaie, sinon rien n'est prouvé :

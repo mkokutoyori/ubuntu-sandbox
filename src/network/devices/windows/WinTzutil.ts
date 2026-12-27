@@ -1,5 +1,5 @@
 import {
-  WINDOWS_TIME_ZONES, windowsZoneById, windowsZoneDisplayName, windowsZoneOf,
+  windowsZoneById, windowsZoneDisplayName, windowsZoneOf, windowsZonesInOrder,
 } from '@/network/core/time/WindowsTimeZones';
 
 export interface TzutilHost {
@@ -17,7 +17,7 @@ const USAGE_HINT = 'Use TZUTIL /? for a list of valid options.';
 
 function listZones(host: TzutilHost): string {
   const now = host.nowMs();
-  return WINDOWS_TIME_ZONES
+  return windowsZonesInOrder(now)
     .map((zone) => `${windowsZoneDisplayName(zone, now)}\n${zone.id}\n`)
     .join('\n');
 }

@@ -46,8 +46,8 @@ import { attachSftpServer } from '@/network/protocols/ssh/sftp/server/LocalSftpS
 import { sftpProgramOf } from '@/network/protocols/ssh/server/SftpServicePlan';
 import { SshUserContext } from '@/network/protocols/ssh/SshUserContext';
 import { accessDenied, accessIdentities, guardedFileSystem, principalOf, type FsPrincipal, type FsRight } from './windows/WindowsFsAccess';
-import type { RegistryRight } from './windows/RegistryAccess';
-import { fileSddl } from './windows/FileSddl';
+import type { RegistryRight, RegistrySecurity } from './windows/RegistryAccess';
+import { fileSddl, ownedFileSddl, registryKeySddl, type SidLookup } from './windows/FileSddl';
 import { posixClientFlags, seedWindowsOpenSshFiles } from './windows/WindowsOpenSshFiles';
 import { keygenAgentOf } from '@/network/protocols/ssh/keygen/KeygenAgentPort';
 import { verboseConnectionOf, verboseTranscript, windowsClient } from '@/network/protocols/ssh/client/ConnectionTranscript';
@@ -353,7 +353,7 @@ import { WindowsRdpConfig } from './windows/WindowsRdpConfig';
 import { cmdLogoff, cmdQuerySession, cmdQueryUser, cmdTsdiscon, type RdpCommandContext, type RdpCommandResult } from './windows/WinRdpCommands';
 import { PWSH_BANNER } from './windows/PSConstants';
 import type { RdpCredentials } from './windows/server/rdp/CredSsp';
-import { SERVICES_SESSION_ID, CONSOLE_SESSION_ID } from './windows/server/rdp/RdpSession';
+import { SERVICES_SESSION_ID, CONSOLE_SESSION_ID, type RdpSessionState } from './windows/server/rdp/RdpSession';
 import { NETWORK_LOGON, REMOTE_INTERACTIVE_LOGON, RdpServerHandler } from './windows/server/rdp/RdpServer';
 import { connectRdp, dialRdp, type RdpConnection, type RdpDialResult } from './windows/server/rdp/RdpClient';
 import type { RdpDesktop, RdpDesktopScreen } from './windows/server/rdp/RdpMessages';
@@ -1099,7 +1099,19 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   fileSddlOf(descriptor: WinSecurityDescriptor): string {
-    return fileSddl(descriptor, { sidOf: (principal) => (this.principalKey(principal).includes('\\') ? undefined : this.userMgr.getGroup(accountNameOf(principal))?.sid) ?? this.principalSid(principal) });
+    return fileSddl(descriptor, this.sidLookup());
+  }
+
+  ownedFileSddlOf(descriptor: WinSecurityDescriptor, group: string): string {
+    return ownedFileSddl(descriptor, group, this.sidLookup());
+  }
+
+  registryKeySddlOf(security: RegistrySecurity, group: string): string {
+    return registryKeySddl(security, group, this.sidLookup());
+  }
+
+  private sidLookup(): SidLookup {
+    return { sidOf: (principal) => (this.principalKey(principal).includes('\\') ? undefined : this.userMgr.getGroup(accountNameOf(principal))?.sid) ?? this.principalSid(principal) };
   }
 
   /**
@@ -1956,8 +1968,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private serveRdp(socket: TcpSocket): void {
-    const session = (topic: 'windows.session.reconnected' | 'windows.session.disconnected') => (user: string): void => {
-      this.getBus().publish({ topic, payload: { deviceId: this.id, account: user, logonType: REMOTE_INTERACTIVE_LOGON } });
+    const session = (topic: 'windows.session.reconnected' | 'windows.session.disconnected') => ({ userName, sessionName, clientName, clientAddress }: RdpSessionState): void => {
+      this.getBus().publish({
+        topic, payload: { deviceId: this.id, account: userName ?? '', logonType: REMOTE_INTERACTIVE_LOGON, sessionName, clientName, clientAddress },
+      });
     };
     new RdpServerHandler({
       security: this.rdp.security,
@@ -3622,11 +3636,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const session = this.activeDomainSession();
     const identity = this.directoryTokenIdentity(current) ?? session?.token ?? null;
     if (session === null && identity === null) return this.userMgr.logonToken(current, logon, filtered);
+    const userSid = identity?.userSid ?? this.userMgr.domainPrincipal(current)?.sid;
+    if (userSid === undefined) return null;
     const groups = identity?.groups ?? [];
     const ownAliases = this.userMgr.tokenAliasesOf(current);
     const directoryAliases = this.getDirectoryStore() ? groups.filter(group => isBuiltinAlias(group.sid) && !ownAliases.some(alias => alias.sid === group.sid)) : [];
     return buildLogonToken({
-      userSid: identity?.userSid ?? 'S-1-5-21-0-0-0-0', domainGroups: groups.filter(group => !isBuiltinAlias(group.sid)), localAccount: false, logon, rights: this.userRights,
+      userSid, domainGroups: groups.filter(group => !isBuiltinAlias(group.sid)), localAccount: false, logon, rights: this.userRights,
       filtered, aliases: [...ownAliases, ...directoryAliases],
     });
   }

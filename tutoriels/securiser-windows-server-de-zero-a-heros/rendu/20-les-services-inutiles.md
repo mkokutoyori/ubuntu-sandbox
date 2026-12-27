@@ -214,10 +214,10 @@ Silence : les mêmes portes sont ouvertes qu'avant. Et le partage de Marie ?
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sans-sucre!' -c 'ls'
   .                                   D        0  Tue Jan  5 12:00:00 2027
   ..                                  D        0  Tue Jan  5 12:00:00 2027
-  Archives                            D        0  Mon Dec 21 11:43:54 2026
+  Archives                            D        0  Mon Dec 21 11:44:21 2026
   clients.csv                         A       94  Mon Dec 21 08:10:00 2026
 
-		26214400 blocks of size 4096. 26163412 blocks available
+		26214400 blocks of size 4096. 26163410 blocks available
 ```
 
 Tout va bien. Un peu plus tard, pourtant, le technicien se plaint : quand il branche une clé USB sur le serveur, Windows ne lui propose plus rien. C'était le travail de `ShellHWDetection`. Vous pourriez lui répondre qu'on ne branche pas de clé USB sur un serveur. Vous pouvez aussi montrer que vous avez pris une photo :
@@ -414,7 +414,7 @@ L'événement **7045** est écrit chaque fois qu'un service est créé, avec son
 
 ### Désinstaller plutôt que désactiver
 
-Après réflexion, le cabinet garde sa sauvegarde actuelle. Que faire de `CopieNuit` ? Le mettre en `Disabled` serait dommage : un programme qui reste sur le disque vieillit sans mises à jour, et quelqu'un le rallumera. La désactivation convient aux services **de Windows**, qu'on ne peut pas retirer. Les autres, on les enlève :
+Après réflexion, le cabinet ne gardera pas ce logiciel : nous fabriquerons nous-mêmes les copies, au chapitre 35. Que faire de `CopieNuit` ? Le mettre en `Disabled` serait dommage : un programme qui reste sur le disque vieillit sans mises à jour, et quelqu'un le rallumera. La désactivation convient aux services **de Windows**, qu'on ne peut pas retirer. Les autres, on les enlève :
 
 ```powershell
 PS C:\Users\julien> Stop-Service CopieNuit

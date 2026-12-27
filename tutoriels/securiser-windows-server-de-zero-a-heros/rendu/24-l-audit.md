@@ -110,10 +110,10 @@ PS C:\Users\julien> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624}
 An account was successfully logged on.
 
 Subject:
-	Security ID:		S-1-5-18
-	Account Name:		SRV-ARPEGE$
-	Account Domain:		WORKGROUP
-	Logon ID:		0x3E7
+	Security ID:		S-1-0-0
+	Account Name:		-
+	Account Domain:		-
+	Logon ID:		0x0
 
 Logon Information:
 	Logon Type:		3
@@ -140,7 +140,7 @@ Process Information:
 Network Information:
 	Workstation Name:	SRV-SAUVEGARDE
 	Source Network Address:	192.168.20.20
-	Source Port:		53698
+	Source Port:		33818
 
 Detailed Authentication Information:
 	Logon Process:		NtLmSsp
@@ -150,7 +150,7 @@ Detailed Authentication Information:
 	Key Length:		128
 ```
 
-Deux parties se ressemblent. *Subject* est celui qui a **demandé** l'ouverture, presque toujours le système. *New Logon* est celui qui est **entré**. On confond les deux une fois, puis plus jamais.
+Deux parties se ressemblent. *Subject* est le programme qui a **demandé** l'ouverture sur cette machine : le système, quand quelqu'un s'assoit devant l'écran, et personne ici (`S-1-0-0`, un tiret), puisque la demande arrive du réseau. *New Logon* est celui qui est **entré**. On confond les deux une fois, puis plus jamais.
 
 Retenez aussi le **Logon ID**. C'est le ticket de vestiaire de la session : on le retrouve dans tout ce que fait l'utilisateur, jusqu'à sa sortie, l'événement **4634**. L'échec, vous le connaissez depuis longtemps : c'est le **4625**.
 
@@ -190,9 +190,9 @@ PS C:\Users\julien> Remove-LocalUser essai
 PS C:\Users\julien> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4720,4732,4726} -MaxEvents 3 | Format-Table TimeCreated,Id,Message
 TimeCreated             Id Message
 -----------             -- -------
-1/11/2027 12:01:43 PM 4726 A user account was deleted.
-1/11/2027 12:01:43 PM 4732 A member was added to a security-enabled local group.
-1/11/2027 12:01:43 PM 4720 A user account was created.
+1/11/2027 12:01:36 PM 4726 A user account was deleted.
+1/11/2027 12:01:36 PM 4732 A member was added to a security-enabled local group.
+1/11/2027 12:01:36 PM 4720 A user account was created.
 ```
 
 Tout y est, dans l'ordre : créé (**4720**), ajouté à des groupes (**4732**), supprimé (**4726**). Remarquez qu'effacer le compte n'efface pas son histoire.
@@ -261,7 +261,7 @@ The command completed successfully.
 PS C:\Users\julien> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4767} -MaxEvents 1 | Format-Table TimeCreated,Id,Message
 TimeCreated             Id Message
 -----------             -- -------
-1/11/2027 12:01:43 PM 4767 A user account was unlocked.
+1/11/2027 12:01:36 PM 4767 A user account was unlocked.
 ```
 
 Le **4740** contient le champ le plus utile de tout ce chapitre, *Caller Computer Name* : la machine **d'où viennent** les essais. Neuf fois sur dix, c'est un téléphone ou un lecteur réseau resté sur l'ancien mot de passe. La dixième fois, vous savez où aller.
@@ -379,9 +379,9 @@ Le serveur a-t-il vu quelque chose ?
 ```powershell
 PS C:\Users\julien> $sens = @{'0x1'='lit'; '0x6'='ecrit'; '0x10000'='efface'}
 PS C:\Users\julien> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4663} -MaxEvents 3 | Sort-Object RecordId | ForEach-Object { "$($_.TimeCreated) $($_.Properties[1].Value) $($sens[$_.Properties[9].Value]) $($_.Properties[6].Value)" }
-01/11/2027 12:01:43 marie lit C:\Compta\clients.csv
-01/11/2027 12:01:43 marie ecrit C:\Compta\devis.csv
-01/11/2027 12:01:43 sophie efface C:\Compta\devis.csv
+01/11/2027 12:01:36 marie lit C:\Compta\clients.csv
+01/11/2027 12:01:36 marie ecrit C:\Compta\devis.csv
+01/11/2027 12:01:36 sophie efface C:\Compta\devis.csv
 ```
 
 Voilà la réponse que le patron attendait : une heure, un nom, un verbe, un fichier. Le petit dictionnaire `$sens` traduit le **masque d'accès**, un code qui résume ce qui a été fait. Trois valeurs suffisent au quotidien :
@@ -478,7 +478,7 @@ Subject:
 	Logon ID:	0x1004b
 ```
 
-Une commande, et des semaines d'histoire ont disparu : les connexions, les comptes, le devis de Sophie. Windows proteste à sa façon, en écrivant un **1102** en tête du journal vide, avec le nom du coupable. Vous savez **qu'on** a effacé, et avec quel compte. Mais vous ne saurez jamais **quoi**.
+Une commande, et des semaines d'histoire ont disparu : les connexions, les comptes, le devis effacé par Sophie. Windows proteste à sa façon, en écrivant un **1102** en tête du journal vide, avec le nom du coupable. Vous savez **qu'on** a effacé, et avec quel compte. Mais vous ne saurez jamais **quoi**.
 
 C'est une alarme, pas une preuve. Le défaut n° 9 est fermé, et le n° 10 vient de vous montrer pourquoi il figurait dans la liste. Au prochain chapitre, les journaux déménagent.
 

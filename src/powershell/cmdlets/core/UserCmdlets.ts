@@ -6,6 +6,7 @@
  * All routing goes through `ctx.providers.users`.
  */
 
+import { securityIdentifierOrNull } from '@/powershell/runtime/dotnetSecurityIdentifier';
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
@@ -35,7 +36,7 @@ function userToPSObject(u: UserInfo): Record<string, PSValue> {
     Name:             u.name,
     FullName:         u.fullName,
     Description:      u.description,
-    SID:              u.sid,
+    SID:              securityIdentifierOrNull(u.sid),
     Enabled:          u.enabled,
     PasswordRequired: u.passwordRequired,
     LastLogon:        u.lastLogon,
@@ -53,7 +54,7 @@ function groupToPSObject(g: GroupInfo): Record<string, PSValue> {
   return declaredAs({
     Name:        g.name,
     Description: g.description,
-    SID:         g.sid,
+    SID:         securityIdentifierOrNull(g.sid),
     Members:     [...g.members] as PSValue,
   }, 'Microsoft.PowerShell.Commands.LocalGroup');
 }
@@ -358,7 +359,7 @@ export class GetLocalGroupMemberCmdlet implements ICmdlet {
       ObjectClass:     u.objectClass,
       Name:            u.name,
       PrincipalSource: u.principalSource,
-      SID:             u.sid,
+      SID:             securityIdentifierOrNull(u.sid),
     })) as PSValue;
   }
 }

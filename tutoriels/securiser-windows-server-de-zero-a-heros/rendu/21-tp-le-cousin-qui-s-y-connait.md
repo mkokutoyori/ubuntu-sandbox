@@ -267,10 +267,10 @@ Le partage de Marie, depuis le serveur de sauvegarde :
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sans-sucre!' -c 'ls'
   .                                   D        0  Mon Jan 11 12:00:10 2027
   ..                                  D        0  Mon Jan 11 12:00:10 2027
-  Archives                            D        0  Mon Dec 21 11:43:54 2026
+  Archives                            D        0  Mon Dec 21 11:44:21 2026
   clients.csv                         A       94  Mon Dec 21 08:10:00 2026
 
-		26214400 blocks of size 4096. 26163402 blocks available
+		26214400 blocks of size 4096. 26163401 blocks available
 ```
 
 Le poste de la comptabilité a-t-il lui aussi son antivirus à jour ?
@@ -286,13 +286,13 @@ Et le pirate, toujours devant ses dix mille ports :
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 1-10000 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-11 12:01 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-11 12:00 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 10000 scanned ports on 192.168.20.10 are in ignored states.
 Not shown: 10000 filtered tcp ports (no-response)
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 2001.00 seconds
 ```
 
 Le pare-feu a tenu bon pendant toute l'histoire. Il ne pouvait pourtant rien contre une clé USB et un compte `Administrator`.

@@ -29,6 +29,7 @@ export interface RdpSessionState {
   readonly userName: string | null;
   readonly state: 'Connected' | 'Active' | 'Disconnected';
   readonly clientAddress: string;
+  readonly clientName: string | null;
   readonly logonTimeMs: number;
   readonly lastInputMs: number;
   readonly stateSinceMs: number;
@@ -69,11 +70,11 @@ export class RdpSessionTable {
     });
   }
 
-  accept(clientAddress: string): number {
+  accept(clientAddress: string, clientName: string | null = null): number {
     let sessionId = FIRST_REMOTE_SESSION_ID;
     while (this.sessions.has(sessionId)) sessionId++;
     this.sessions.set(sessionId, {
-      sessionId, sessionName: `rdp-tcp#${this.connections++}`, userName: null, state: 'Connected', clientAddress,
+      sessionId, sessionName: `rdp-tcp#${this.connections++}`, userName: null, state: 'Connected', clientAddress, clientName,
       logonTimeMs: this.now(), lastInputMs: this.now(), stateSinceMs: this.now(), limits: NO_SESSION_LIMITS,
     });
     return sessionId;
@@ -87,10 +88,10 @@ export class RdpSessionTable {
     ));
     const session = dormant ?? accepted;
     if (dormant !== undefined) this.sessions.delete(acceptedSessionId);
-    const { sessionName, clientAddress } = accepted;
+    const { sessionName, clientAddress, clientName } = accepted;
     const now = this.now();
     Object.assign(session, {
-      userName: dormant?.userName ?? userName, state: 'Active', sessionName, clientAddress, lastInputMs: now, stateSinceMs: now,
+      userName: dormant?.userName ?? userName, state: 'Active', sessionName, clientAddress, clientName, lastInputMs: now, stateSinceMs: now,
       limits: this.limitsInForce(),
       logonTimeMs: dormant?.logonTimeMs ?? now,
     });

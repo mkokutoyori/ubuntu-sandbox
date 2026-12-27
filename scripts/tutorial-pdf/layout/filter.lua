@@ -62,6 +62,13 @@ function Div(div)
   return nil
 end
 
+function Table(element)
+  local columns = {}
+  for _, column in ipairs(element.colspecs) do table.insert(columns, { column[1], nil }) end
+  element.colspecs = columns
+  return element
+end
+
 local NO_BREAK_SPACE = "\u{00A0}"
 
 local function opensWithHighPunctuation(element)

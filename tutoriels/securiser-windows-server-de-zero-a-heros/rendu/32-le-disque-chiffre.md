@@ -53,7 +53,7 @@ Display Name                                            Name                    
 [ ] BitLocker Drive Encryption                          BitLocker                  InstallPending
 ```
 
-`Restart Needed` vaut `Yes`, et `Exit Code` commence par `SuccessRest…` : installé, mais il faut redémarrer. `Install State` le confirme avec `InstallPending`, « installation en attente ». Rappelez-vous le chapitre 18 : un redémarrage se prévoit, et l'on prévient les collègues. Ici, il est midi, la comptabilité déjeune.
+`Restart Needed` vaut `Yes`, et `Exit Code` commence par `SuccessRest…` : installé, mais il faut redémarrer. `Install State` le confirme avec `InstallPending`, « installation en attente ». Rappelez-vous le chapitre 18 : un redémarrage se prévoit, et l'on prévient les collègues. Ici, il est à peine plus de sept heures du matin, la comptabilité n'est pas arrivée.
 
 ```powershell
 PS C:\Users\Administrator> Restart-Computer
@@ -140,7 +140,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    356730-576829-285296-507969-094787-187605-677743-251053
+    412346-257851-624657-666523-585607-438768-253352-434269
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -153,7 +153,7 @@ Data            D:         50.00 EncryptionInProgress   40         {Password, Re
 
 Quarante-huit chiffres, en huit groupes. Windows nous dit lui-même quoi en faire : l'enregistrer **ailleurs que sur cette machine**. Une clé de secours enregistrée sur `C:\` part avec le voleur ; enregistrée sur `D:`, elle est enfermée dans le coffre qu'elle doit ouvrir. Le second cas est arrivé à plus de gens que vous ne le croyez.
 
-Chez Arpège, elle ira sur une feuille, dans le coffre-fort du patron, avec le nom du serveur, la lettre du disque et l'**identifiant** du protecteur. Cet identifiant n'est pas secret : c'est l'étiquette qui dira, le jour venu, quelle feuille essayer.
+Chez Arpège, elle ira sur une feuille, dans le coffre-fort du patron, avec le nom du serveur, la lettre du disque et l'**identifiant** du protecteur, que `(Get-BitLockerVolume D:).KeyProtector` affiche. Cet identifiant n'est pas secret : c'est l'étiquette qui dira, le jour venu, quelle feuille essayer.
 
 ### Dans la peau du voleur
 
@@ -281,7 +281,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    037202-034914-610126-144111-072468-103477-457721-500412
+    332046-265397-473077-015389-407693-312972-392766-606848
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -378,11 +378,11 @@ Chaque protecteur ajouté ou retiré laisse une trace :
 PS C:\Users\Administrator> Get-WinEvent -LogName 'Microsoft-Windows-BitLocker/BitLocker Management' | Format-Table Id,TimeCreated
  Id TimeCreated
  -- -----------
-775 1/13/2027 8:40:14 AM
-775 1/13/2027 7:45:14 AM
-775 1/13/2027 7:45:14 AM
-775 1/13/2027 7:30:14 AM
-775 1/13/2027 7:20:14 AM
+775 1/13/2027 8:40:09 AM
+775 1/13/2027 7:45:09 AM
+775 1/13/2027 7:45:09 AM
+775 1/13/2027 7:30:09 AM
+775 1/13/2027 7:20:09 AM
 ```
 
 L'événement **775** signale un protecteur créé, le **776** un protecteur retiré. Si un 776 apparaît un jour où personne n'a touché à BitLocker, posez des questions : c'est ce que fait un rançongiciel qui veut être seul à posséder la clé.

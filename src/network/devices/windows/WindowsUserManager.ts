@@ -350,7 +350,7 @@ export class WindowsUserManager {
     });
     this.addGroup({
       name: 'Users', description: 'Users are prevented from making accidental or intentional system-wide changes',
-      sid: WELL_KNOWN_GROUP_SIDS['Users'], members: ['User'], builtIn: true,
+      sid: WELL_KNOWN_GROUP_SIDS['Users'], members: ['NT AUTHORITY\\Authenticated Users', 'NT AUTHORITY\\INTERACTIVE', 'User'], builtIn: true,
     });
     this.addGroup({
       name: 'Guests', description: 'Guests have the same access as members of the Users group by default',

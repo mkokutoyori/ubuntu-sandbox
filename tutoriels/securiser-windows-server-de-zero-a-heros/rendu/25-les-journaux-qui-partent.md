@@ -208,11 +208,11 @@ Et de l'autre côté :
 ```console
 root@srv-sauvegarde:~# ls -l /var/log/distants
 total 12
--rw-r----- 1 syslog syslog 9058 Jan 11 12:01 192.168.20.10.log
+-rw-r----- 1 syslog syslog 8842 Jan 11 12:01 192.168.20.10.log
 root@srv-sauvegarde:~# head -n 3 /var/log/distants/192.168.20.10.log | cut -c 1-110
-2027-01-11T12:01:43+00:00 SRV-ARPEGE 1253 1102 The audit log was cleared. Subject: Security ID: S-1-5-21-36238
-2027-01-11T12:01:43+00:00 SRV-ARPEGE 1254 4688 A new process has been created. Creator Subject: Security ID: S
-2027-01-11T12:01:43+00:00 SRV-ARPEGE 1255 4688 A new process has been created. Creator Subject: Security ID: S
+2027-01-11T12:01:36+00:00 SRV-ARPEGE 1253 1102 The audit log was cleared. Subject: Security ID: S-1-5-21-36238
+2027-01-11T12:01:36+00:00 SRV-ARPEGE 1254 4688 A new process has been created. Creator Subject: Security ID: S
+2027-01-11T12:01:36+00:00 SRV-ARPEGE 1255 4688 A new process has been created. Creator Subject: Security ID: S
 root@srv-sauvegarde:~# grep -c ' 4625 ' /var/log/distants/192.168.20.10.log
 5
 ```
@@ -278,8 +278,8 @@ active
 
 ```console
 root@srv-sauvegarde:~# grep -E ' (4720|4726) ' /var/log/distants/192.168.20.10.log | cut -c 1-95
-2027-01-11T12:03:44+00:00 SRV-ARPEGE 1267 4720 A user account was created. Subject: Security ID
-2027-01-11T12:03:44+00:00 SRV-ARPEGE 1268 4726 A user account was deleted. Subject: Security ID
+2027-01-11T12:03:36+00:00 SRV-ARPEGE 1267 4720 A user account was created. Subject: Security ID
+2027-01-11T12:03:36+00:00 SRV-ARPEGE 1268 4726 A user account was deleted. Subject: Security ID
 ```
 
 Le compte `essai`, créé **pendant** la panne, est bien arrivé. Le script a rattrapé son retard tout seul.
@@ -307,11 +307,11 @@ Localement, plus une ligne ne parle de `fantome`. L'intrus est tranquille. Sur `
 
 ```console
 root@srv-sauvegarde:~# grep -E ' (4720|4732|4726|1102) ' /var/log/distants/192.168.20.10.log | tail -n 5 | cut -c 1-95
-2027-01-11T12:03:44+00:00 SRV-ARPEGE 1267 4720 A user account was created. Subject: Security ID
-2027-01-11T12:03:44+00:00 SRV-ARPEGE 1268 4726 A user account was deleted. Subject: Security ID
-2027-01-11T12:08:44+00:00 SRV-ARPEGE 1274 4720 A user account was created. Subject: Security ID
-2027-01-11T12:08:44+00:00 SRV-ARPEGE 1275 4732 A member was added to a security-enabled local g
-2027-01-11T12:10:44+00:00 SRV-ARPEGE 1280 1102 The audit log was cleared. Subject: Security ID:
+2027-01-11T12:03:36+00:00 SRV-ARPEGE 1267 4720 A user account was created. Subject: Security ID
+2027-01-11T12:03:36+00:00 SRV-ARPEGE 1268 4726 A user account was deleted. Subject: Security ID
+2027-01-11T12:08:36+00:00 SRV-ARPEGE 1274 4720 A user account was created. Subject: Security ID
+2027-01-11T12:08:36+00:00 SRV-ARPEGE 1275 4732 A member was added to a security-enabled local g
+2027-01-11T12:10:36+00:00 SRV-ARPEGE 1280 1102 The audit log was cleared. Subject: Security ID:
 root@srv-sauvegarde:~# grep -c fantome /var/log/distants/192.168.20.10.log
 1
 ```
@@ -362,7 +362,7 @@ PS C:\Users\julien> @'
 >> "Dernier envoi         : il y a $([int]((Get-Date) - $envoi).TotalMinutes) minute(s)"
 >> '@ | Add-Content C:\Administration\controle.ps1
 PS C:\Users\julien> pwsh -File C:\Administration\controle.ps1
-Controle du 01/11/2027 12:12:44
+Controle du 01/11/2027 12:12:36
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -377,7 +377,7 @@ Journal efface        : 1 fois
 Dernier envoi         : il y a 0 minute(s)
 ```
 
-Quatre lignes de plus : l'audit est-il toujours celui de `audit.csv` ? Combien d'échecs depuis hier ? Le journal a-t-il été effacé ? L'envoi est-il à jour ? Ce matin, la troisième dit la vérité : `1`. C'est notre intrus.
+Quatre lignes de plus : l'audit est-il toujours celui de `audit.csv` ? Combien d'échecs depuis hier ? Le journal a-t-il été effacé ? L'envoi est-il à jour ? Ce matin, la troisième dit la vérité : `1`. C'est notre intrus. La deuxième dit `0`, et c'est sa faute aussi : les cinq essais de tout à l'heure ont disparu avec le journal. Le Linux, lui, les a gardés.
 
 Et pour l'œil humain, voici la ronde que nous ferons désormais :
 

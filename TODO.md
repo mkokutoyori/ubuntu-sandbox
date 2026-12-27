@@ -536,7 +536,7 @@ compte rendu secondaire, pas d'une transcription ; les refus d'`eventcreate` (`I
 `Write-EventLog` dans un journal inconnu garde le libelle du fournisseur (`Cannot open log`), la vraie
 machine dit que le nom de source n'existe pas. `tzutil /s` n'accepte pas le suffixe `_dstoff`, `tzutil /?`
 et `eventcreate /?` ne sont pas ecrits (texte d'aide non source ; `eventcreate /?` repond meme par un refus d'argument), `eventcreate /s` (journal distant) est
-refuse, la table des fuseaux Windows ne porte que 17 entrees, et ni `tzutil /s` ni `eventcreate` ne
+refuse, et ni `tzutil /s` ni `eventcreate` ne
 verifient l'elevation.
 
 ### [persistance] ce que la sauvegarde ne sait toujours pas ecrire, et une configuration modifiee ecrite en entier
@@ -5955,7 +5955,6 @@ en changeaient de comportement (iptables, ip6tables, ifconfig, lsblk, timedatect
 - `-Query "SELECT ... FROM ... WHERE ..."`, `-Property`, `-KeyOnly` et `-Namespace` ne sont pas lus (`-Query` sans `-ClassName` repond « Get-CimInstance requires -ClassName », texte invente) ; les proprietes cle des classes ne sont pas declarees, ce que `-Property` exige (« The object returned also contains the key properties »).
 - Une propriete tableau (`IPAddress` de Win32_NetworkAdapterConfiguration) ou une date (`LastBootUpTime`) dans une clause ne correspond jamais : le comportement de WMI sur un tableau n'est pas source, et les formats de date de WQL ne sont pas portes.
 - Une comparaison avec `NULL` par `=` ou `<>` est inconnue (comme en SQL) : la page WHERE Clause n'en dit rien ; `TRUE` vaut 1 sur une page et -1 sur une autre, d'ou le choix de ne comparer un booleen qu'a TRUE, FALSE ou un nombre non nul.
-- `Get-CimInstance Win32_Foo` repond `Get-CimInstance : Invalid class "win32_foo"` (forme Windows PowerShell 5.1, nom en minuscules) au lieu de la forme ConciseView de PowerShell 7.
 
 ### [hote] une sonde synchrone sans reponse ARP bloque la resolution suivante a la meme heure (scenario 9 rouge)
 **Mesure** : `scenario-panne-09-controleur-domaine` a deux cas rouges, deja rouges a 81828f479 (avant ce lot). Reproduction minimale : un poste qui n'a encore jamais parle au DC lance `Test-NetConnection -Port 389` pendant que le DC est eteint (echec attendu), puis le DC est rallume : le `Test-NetConnection` suivant echoue encore (TCP et ping), alors qu'un `ping` (asynchrone) passe et debloque ensuite `Test-NetConnection`. `Get-NetNeighbor` ne montre aucune entree pour le DC.
@@ -7238,14 +7237,6 @@ The sshd jail is now a port of 0.11.2 (probe `probe-fail2ban-as-ubuntu-0-11-2-sh
 
 ## Windows Server (mesures du livre « Administrer et sécuriser un serveur Windows »)
 
-### [windows] surfaces relevées en rédigeant la partie 1, pas encore fermées
-Constat, sur SRV-ARPEGE : `Get-Acl C:\Compta | Format-List` rend `Access` comme une liste de
-tables de hachage, où Windows imprime `AccessToString` (une règle par ligne) et ajoute `Sddl` ;
-`Get-NetFirewallRule -DisplayGroup …` est refusé et le magasin ne porte que six règles ;
-`Get-WindowsOptionalFeature` n'existe pas ; la clé `WinStations\RDP-Tcp\UserAuthentication` (NLA) est absente.
-Raison du report : chacune est fermée dans
-le chapitre du livre qui en a besoin (NTFS, pare-feu, accès distant, mises à jour).
-
 ### [windows] droits utilisateur, jeton et UAC : ce qui n'est pas encore évalué
 Constat (livre, chapitre 9) : l'attribution des droits (`UserRightsAssignment`), le jeton que
 `whoami` imprime et le filtrage de l'UAC sont réels, mais seuls les droits d'ouverture de session
@@ -7259,9 +7250,6 @@ ne passe par aucune ouverture de session.
 (2) `SeSystemtimePrivilege` (`Set-Date`, `date`, `time`) et `SeTimeZonePrivilege` (`Set-TimeZone`) sont
 exigés, et l'usage du premier s'audite (4673) ; `tzutil /s` ne l'est pas, faute du texte de son refus. `SeBackupPrivilege` ne contourne pas
 NTFS et `takeown` n'existe pas.
-(3) `Get-LocalGroupMember Users` ne liste ni `NT AUTHORITY\Authenticated Users` ni
-`NT AUTHORITY\INTERACTIVE`, membres de `Users` sur un Windows réel ; le jeton les rattache à
-`BUILTIN\Users` sans que le magasin des groupes le sache.
 (6) Le jeton d'une session de domaine porte un SID d'utilisateur fictif (`S-1-5-21-0-0-0-0`) :
 la session de domaine ne garde pas le SID que le KDC a rendu.
 (7) `ssh-keygen` sous Windows écrit et lit le disque sans la garde NTFS (`WindowsPC.keygenHost`
@@ -7296,10 +7284,7 @@ fichier non sourcées) : `where mstsc` ne les trouve pas. `cmdkey` n'existe pas 
 `SeDenyNetworkLogonRight`, qu'une authentification réseau préalable exige sur un Windows réel ; les
 valeurs `UserAuthentication` et `SecurityLayer` de `RDP-Tcp` ne sont ni écrites ni lues. Prévu avec
 le client `xfreerdp` du chapitre 12.
-(6) Les messages de 4778 et 4779 ne portent que le compte et le type d'ouverture, sans les blocs
-`Session` (`Session Name`) et `Additional Information` (`Client Name`, `Client Address`) de la page
-Microsoft Learn de ces événements, dont la mise en page exacte n'a pas été relevée. Une reconnexion
-n'écrit pas de 4624 (une capture montre parfois un type 7 à la reconnexion, non confirmé).
+(6) Une reconnexion n'écrit pas de 4624 (une capture montre parfois un type 7 à la reconnexion, non confirmé).
 
 ### [windows] `whoami` : ce que les formats ne disent pas encore, et un `getmac /fo list` écrit à part
 Constat : `whoami /user|/groups|/priv|/all` accepte `/fo table|list|csv` et `/nh`, et plusieurs
@@ -7409,13 +7394,11 @@ the scheduled `pwsh -File` action were implemented (probes `probe-windows-ps7-mo
 `probe-windows-execution-policy-command-line-and-enums`, `probe-windows-scheduled-pwsh-file-task`).
 The book does not rely on any of them.
 
-- **In-box module versions.** `Get-Command Get-Service` and `Get-Module -ListAvailable` print
-  `5.1.0` for the in-box modules of a 7.6 session (`Microsoft.PowerShell.Management` ships 7.0.0.0
-  with PowerShell 7). `Get-Module -ListAvailable` is a stub of three modules: it does not walk the
-  folders of `$env:PSModulePath` (`runtime/ModulePath.ts` knows them), so a gallery module installed
-  there (Posh-SYSLOG) is found by command discovery but not listed. To close: one module inventory
-  read by `Get-Command`, `Get-Module -ListAvailable` and the gate, each in-box module with the
-  version of its 7.6 manifest.
+- **Five modules of the 7.6 build are not in the inventory.** PSReadLine, PackageManagement, PowerShellGet,
+  Microsoft.PowerShell.PSResourceGet and ThreadJob ship under `$PSHOME\Modules` but none of their commands
+  exists here, so `Get-Module -ListAvailable` does not list them; the Windows modules (NetTCPIP, SmbShare,
+  Defender...) print an empty version, and `ssh.exe` 0.0.0.0. Blocked by: no public source gives the
+  versions a Windows Server 2022 build ships.
 - **PSWindowsUpdate is not gated.** `Get-WindowsUpdate` and `Set-WUSettings` answer on every
   machine although they belong to a gallery module (README of mgajda83/PSWindowsUpdate); Posh-SYSLOG
   is now gated by the module path, PSWindowsUpdate is not. Labs of other books call them without
@@ -7648,12 +7631,10 @@ visible par `mailq`. cron, at et `mail` ecrivent encore directement dans la boit
 la boite sans demarrer Postfix ; les faire passer par la file demande de les revoir une a une.
 
 
-### [powershell] trois ecarts mesures en ecrivant le chapitre 23 du livre Syslog
+### [powershell] deux requetes web identiques dans une meme instruction
 
-`Get-Command ssh` et `Get-Command scp` ne trouvent rien alors que les programmes s'executent ; entre deux requetes web
-identiques attendues dans une meme instruction, un effet de bord ne se voit pas dans la seconde reponse (`latestReply`) ;
-`ConvertFrom-Json -DateKind` n'existe pas. **Pourquoi ce n'est pas ferme** : les deux premiers viennent du rejeu des
-instructions et de l'absence de table des applications Windows, deux chantiers a part ; le troisieme est a prendre avec eux.
+Entre deux requetes web identiques attendues dans une meme instruction, un effet de bord ne se voit pas dans la seconde
+reponse (`latestReply`). **Pourquoi ce n'est pas ferme** : cela vient du rejeu des instructions, un chantier a part.
 
 ### [vrp] `ssh client first-time enable` est accepte et ignore
 
@@ -7754,5 +7735,5 @@ Measured on 19.3 (scripts lj, lk): `xmlparse(content '<a' wellformed)` fails wit
 Releve le 2026-12-26. 464 (changement de mot de passe Kerberos, RFC 3244) et 9389 (services web d'annuaire) ecoutent, appartiennent au bon processus et
 se ferment avec leur service, mais n'echangent rien ; 138 (datagrammes NetBIOS) recoit sans repondre, et le nom `<1B>`/`<1D>` d'un explorateur de reseau
 n'existe pas. Les regles SORTANTES du groupe `Active Directory Domain Services` et le groupe `DNS Service` ne sont pas crees : leurs noms internes
-n'ont pas ete trouves dans une source publique. `Get-Acl` ne rend pas `Sddl`. **Pourquoi ce n'est pas ferme** : trois protocoles entiers (kpasswd, MS-WSDS,
+n'ont pas ete trouves dans une source publique. **Pourquoi ce n'est pas ferme** : trois protocoles entiers (kpasswd, MS-WSDS,
 MS-MAIL/BROWSER) et des noms de regles sans source.

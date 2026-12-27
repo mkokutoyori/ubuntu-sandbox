@@ -29,8 +29,8 @@ Cette règle s'appelle une **stratégie de groupe**, en anglais *Group Policy Ob
 PS C:\Users\Administrator> Get-GPO -All | Format-Table DisplayName,GpoStatus,ModificationTime
 DisplayName                       GpoStatus          ModificationTime
 -----------                       ---------          ----------------
-Default Domain Policy             AllSettingsEnabled 1/12/2027 7:20:05 AM
-Default Domain Controllers Policy AllSettingsEnabled 1/12/2027 7:19:56 AM
+Default Domain Policy             AllSettingsEnabled 1/12/2027 7:20:00 AM
+Default Domain Controllers Policy AllSettingsEnabled 1/12/2027 7:19:46 AM
 ```
 
 `Default Domain Policy` porte notamment les règles de mot de passe que nous avons durcies au chapitre précédent. Vous aviez donc déjà modifié une GPO sans le savoir.
@@ -46,11 +46,11 @@ PS C:\Users\Administrator> New-GPO 'Postes - protections' -Comment 'Reglages com
 DisplayName      : Postes - protections
 DomainName       : arpege.lan
 Owner            : ARPEGE\Domain Admins
-Id               : f40524af-c116-46c4-85e5-0b714ea23fc6
+Id               : 568ecd8f-bacc-4c2c-89b5-93312397a84e
 GpoStatus        : AllSettingsEnabled
 Description      : Reglages communs a tous les postes
-CreationTime     : 1/12/2027 7:20:05 AM
-ModificationTime : 1/12/2027 7:20:05 AM
+CreationTime     : 1/12/2027 7:20:00 AM
+ModificationTime : 1/12/2027 7:20:00 AM
 UserVersion      : AD Version: 0, SysVol Version: 0
 ComputerVersion  : AD Version: 0, SysVol Version: 0
 WmiFilter        :
@@ -111,7 +111,7 @@ Connected over a slow link?: No
 COMPUTER SETTINGS
 ------------------
     CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
-    Last time Group Policy was applied: 1/12/2027 at 7:20:05 AM
+    Last time Group Policy was applied: 1/12/2027 at 7:20:00 AM
     Group Policy was applied from:      SRV-DOMAINE.arpege.lan
     Group Policy slow link threshold:   500 kbps
     Domain Name:                        ARPEGE
@@ -120,6 +120,22 @@ COMPUTER SETTINGS
     Applied Group Policy Objects
     -----------------------------
         Default Domain Policy
+
+    The following GPOs were not applied because they were filtered out
+    -------------------------------------------------------------------
+        Local Group Policy
+            Filtering:  Not Applied (Empty)
+
+    The computer is a part of the following security groups
+    -------------------------------------------------------
+        Domain Computers
+        Everyone
+        BUILTIN\Administrators
+        BUILTIN\Users
+        NT AUTHORITY\NETWORK
+        NT AUTHORITY\Authenticated Users
+        This Organization
+        System Mandatory Level
 ```
 
 Le rapport dit d'abord de qui il parle : la fiche du poste dans l'annuaire (`CN=PC-COMPTA`…), le contrôleur qui a répondu, et si la liaison est trop lente (`slow link`) pour tout télécharger. Puis vient la liste qui nous intéresse. Seulement `Default Domain Policy` : la nôtre a été ignorée. Avons-nous raté quelque chose ?
@@ -128,7 +144,7 @@ Oui : nous avons écrit une loi, mais nous n'avons pas dit **à qui** elle s'app
 
 ```powershell
 PS C:\Users\Administrator> New-GPLink 'Postes - protections' -Target 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan'
-GpoId       : f40524af-c116-46c4-85e5-0b714ea23fc6
+GpoId       : 568ecd8f-bacc-4c2c-89b5-93312397a84e
 DisplayName : Postes - protections
 Enabled     : True
 Enforced    : False
@@ -165,7 +181,7 @@ Connected over a slow link?: No
 COMPUTER SETTINGS
 ------------------
     CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
-    Last time Group Policy was applied: 1/12/2027 at 7:20:05 AM
+    Last time Group Policy was applied: 1/12/2027 at 7:20:00 AM
     Group Policy was applied from:      SRV-DOMAINE.arpege.lan
     Group Policy slow link threshold:   500 kbps
     Domain Name:                        ARPEGE
@@ -175,6 +191,22 @@ COMPUTER SETTINGS
     -----------------------------
         Postes - protections
         Default Domain Policy
+
+    The following GPOs were not applied because they were filtered out
+    -------------------------------------------------------------------
+        Local Group Policy
+            Filtering:  Not Applied (Empty)
+
+    The computer is a part of the following security groups
+    -------------------------------------------------------
+        Domain Computers
+        Everyone
+        BUILTIN\Administrators
+        BUILTIN\Users
+        NT AUTHORITY\NETWORK
+        NT AUTHORITY\Authenticated Users
+        This Organization
+        System Mandatory Level
 PS C:\Users\Administrator> Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient' | Format-List Enable*
 EnableMulticast : 0
 EnableMDNS      : 0

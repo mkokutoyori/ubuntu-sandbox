@@ -77,7 +77,7 @@ Compta *         ARPEGE\GG-Comptabilite Allow             Change
 ```
 
 ::: info
-Dans une grande entreprise, on intercale un étage : le groupe **global** contient les gens (« la comptabilité »), un groupe **local** porte les droits (« modifier Compta »), et l'on met le premier dans le second. Cela s'appelle **AGDLP**. L'intérêt : quand la direction voudra lire les comptes, on ajoutera un groupe à un groupe, sans toucher aux dossiers. À trois employés, un étage suffit.
+Dans une grande entreprise, on intercale un étage : le groupe **global** contient les gens (« la comptabilité »), un groupe **local** porte les droits (« modifier Compta »), et l'on met le premier dans le second. Cela s'appelle **AGDLP**. L'intérêt : quand la direction voudra lire les comptes, on ajoutera un groupe à un groupe, sans toucher aux dossiers. À six personnes, un étage suffit.
 :::
 
 ### Kerberos, ou le ticket de cinéma
@@ -105,18 +105,18 @@ Cached Tickets: (2)
         Server: krbtgt/ARPEGE.LAN @ ARPEGE.LAN
         KerbTicket Encryption Type: AES-256-CTS-HMAC-SHA1-96
         Ticket Flags 0x40e00000 -> forwardable renewable initial pre_authent
-        Start Time: Tue, 12 Jan 2027 07:20:05 GMT
-        End Time:   Tue, 12 Jan 2027 17:20:05 GMT
-        Renew Time: Tue, 19 Jan 2027 07:20:05 GMT
+        Start Time: Tue, 12 Jan 2027 07:20:00 GMT
+        End Time:   Tue, 12 Jan 2027 17:20:00 GMT
+        Renew Time: Tue, 19 Jan 2027 07:20:00 GMT
         Session Key Type: AES-256-CTS-HMAC-SHA1-96
 
 #1>     Client: marie @ ARPEGE.LAN
         Server: cifs/SRV-ARPEGE @ ARPEGE.LAN
         KerbTicket Encryption Type: AES-256-CTS-HMAC-SHA1-96
         Ticket Flags 0x40a00000 -> forwardable renewable pre_authent
-        Start Time: Tue, 12 Jan 2027 07:20:05 GMT
-        End Time:   Tue, 12 Jan 2027 17:20:05 GMT
-        Renew Time: Tue, 19 Jan 2027 07:20:05 GMT
+        Start Time: Tue, 12 Jan 2027 07:20:00 GMT
+        End Time:   Tue, 12 Jan 2027 17:20:00 GMT
+        Renew Time: Tue, 19 Jan 2027 07:20:00 GMT
         Session Key Type: AES-256-CTS-HMAC-SHA1-96
 PS C:\Users\marie> exit
 ```

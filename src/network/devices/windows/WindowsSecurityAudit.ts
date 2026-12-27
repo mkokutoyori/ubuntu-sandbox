@@ -13,7 +13,7 @@
  */
 
 import { nanosecondStamp } from './eventlog/NanosecondStamp';
-import type { WindowsLogonDetails, WindowsLogonFailureCause, WindowsPrivilegeUsedPayload } from './events';
+import type { WindowsLogonDetails, WindowsLogonFailureCause, WindowsPrivilegeUsedPayload, WindowsSessionLinkEventPayload } from './events';
 import type { AuditedRight } from './WindowsFileSystem';
 import { shippedImagePath } from './WinPrograms';
 import { START_TYPE_CODES, type ServiceStartType } from './WindowsServiceManager';
@@ -478,8 +478,8 @@ export class WindowsSecurityAudit {
    * 4778 — une session Terminal Services existante (`Disconnected`) a été
    * reconnectée par le même utilisateur (PRD-Winlogon.md §2.1 P4).
    */
-  sessionReconnected(name: string, logonType = 10, logonId?: string): void {
-    this.windowStationEvent(SECURITY_EVENT.SESSION_RECONNECTED, name, logonId);
+  sessionReconnected(link: WindowsSessionLinkEventPayload, logonId?: string): void {
+    this.windowStationEvent(SECURITY_EVENT.SESSION_RECONNECTED, link, logonId);
   }
 
   /**
@@ -488,14 +488,15 @@ export class WindowsSecurityAudit {
    * côté serveur (contrairement à 4634), d'où `logonId` réutilisant celui
    * du 4624 d'origine plutôt que d'en émettre un nouveau.
    */
-  sessionDisconnected(name: string, logonType = 10, logonId?: string): void {
-    this.windowStationEvent(SECURITY_EVENT.SESSION_DISCONNECTED, name, logonId);
+  sessionDisconnected(link: WindowsSessionLinkEventPayload, logonId?: string): void {
+    this.windowStationEvent(SECURITY_EVENT.SESSION_DISCONNECTED, link, logonId);
   }
 
-  private windowStationEvent(eventId: number, name: string, logonId: string | undefined): void {
-    const session = this.identity.subjectOf(name);
+  private windowStationEvent(eventId: number, link: WindowsSessionLinkEventPayload, logonId: string | undefined): void {
+    const session = this.identity.subjectOf(link.account);
     this.record(eventId, 'SuccessAudit', {
-      AccountName: session.name, AccountDomain: session.domain, LogonID: logonId ?? session.logonId, SessionName: 'RDP-Tcp#0',
+      AccountName: session.name, AccountDomain: session.domain, LogonID: logonId ?? session.logonId,
+      SessionName: (link.sessionName ?? '').replace(/^rdp-tcp/, 'RDP-Tcp'), ClientName: link.clientName ?? 'Unknown', ClientAddress: link.clientAddress,
     });
   }
 

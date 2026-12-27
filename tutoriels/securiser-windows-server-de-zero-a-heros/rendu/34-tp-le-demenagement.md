@@ -150,9 +150,9 @@ C:\Compta\cles-disque.txt BUILTIN\Administrators:(I)(F)
 Successfully processed 1 files; Failed processing 0 files
 ```
 
-Elle est là. Dans `C:\Compta`, un dossier **partagé**, que toute la comptabilité peut ouvrir, et que la sauvegarde recopie chaque nuit sur une autre machine. Le déménageur l'a posée là « pour la retrouver ».
+Elle est là. Dans `C:\Compta`, un dossier **partagé**, que toute la comptabilité peut ouvrir et recopier. Le déménageur l'a posée là « pour la retrouver ».
 
-Supprimer le fichier ne suffit pas. Qui l'a lu ? Qui l'a copié ? La sauvegarde, au moins. Nous ne pouvons pas le savoir, donc nous n'essayons pas : cette clé est **brûlée**, on la remplace.
+Supprimer le fichier ne suffit pas. Qui l'a lu ? Qui l'a copié ? Nous ne pouvons pas le savoir, donc nous n'essayons pas : cette clé est **brûlée**, on la remplace.
 
 ```powershell
 PS C:\Users\Administrator> $ancienne = (Get-BitLockerVolume D:).KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword'
@@ -162,7 +162,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    297924-270886-293920-347754-282656-100628-584397-308726
+    376838-147598-708983-199650-263406-126401-671209-002728
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -170,8 +170,8 @@ PS C:\Users\Administrator> Remove-BitLockerKeyProtector D: -KeyProtectorId $anci
 PS C:\Users\Administrator> Remove-Item C:\Compta\cles-disque.txt
 PS C:\Users\Administrator> $nouvelle = (Get-BitLockerVolume D:).KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword'
 PS C:\Users\Administrator> $nouvelle | Format-List KeyProtectorId,RecoveryPassword
-KeyProtectorId   : {BAC2A0B9-102E-4C1D-AE59-B4D9C06F37CA}
-RecoveryPassword : 297924-270886-293920-347754-282656-100628-584397-308726
+KeyProtectorId   : {9CCE948E-BC77-4F0A-A1B3-39797F3373A8}
+RecoveryPassword : 376838-147598-708983-199650-263406-126401-671209-002728
 ```
 
 On ajoute la nouvelle **avant** de retirer l'ancienne : le disque n'est jamais sans secours. Le disque n'a pas besoin d'être chiffré à nouveau, d'ailleurs. On a changé la clé du coffre-fort où dort la vraie clé, pas la vraie clé.
@@ -203,13 +203,13 @@ PS C:\Users\Administrator> (Get-NetFirewallRule -Name Arpege-Web | Get-NetFirewa
 80
 443
 PS C:\Users\Administrator> (Get-WebBinding -Name Agenda -Protocol https).certificateHash
-6A16E30108C8AD489D8C57214DEF3604CD5E7071
+A0D34A6A5FADCAA641B1D26EA46E5729B5DBCBC3
 PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Subject,NotAfter,Thumbprint
 Subject                  NotAfter              Thumbprint
 -------                  --------              ----------
-CN=SRV-ARPEGE            12/21/2027 9:59:44 AM C759F847B67582053A54549420EEC74157951BEE
-CN=srv-arpege.arpege.lan 1/13/2028 8:40:14 AM  F6ED532A087260A5FDB323A25F990EC2F53FBE4A
-CN=agenda                1/13/2028 8:40:15 AM  6A16E30108C8AD489D8C57214DEF3604CD5E7071
+CN=SRV-ARPEGE            12/21/2027 9:59:29 AM 8B557B188D6CD4F7B3EB6DE742B00D4CFA33EDA8
+CN=srv-arpege.arpege.lan 1/13/2028 8:40:09 AM  B1B7D176C962CCD838D67B6605F9E6CD22C24626
+CN=agenda                1/13/2028 8:40:11 AM  A0D34A6A5FADCAA641B1D26EA46E5729B5DBCBC3
 ```
 
 Tout y est. Une liaison `http` revenue sur le port 80, et le pare-feu rouvert pour elle. Une liaison `https` qui sert l'empreinte du certificat `CN=agenda`, fabriqué pendant le week-end. Et notre bon certificat, `CN=srv-arpege.arpege.lan`, toujours dans le magasin, que plus personne n'utilise.
@@ -231,8 +231,8 @@ Agenda 1  Started C:\Agenda                     https *:443:
 PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Subject,NotAfter,Thumbprint
 Subject                  NotAfter              Thumbprint
 -------                  --------              ----------
-CN=SRV-ARPEGE            12/21/2027 9:59:44 AM C759F847B67582053A54549420EEC74157951BEE
-CN=srv-arpege.arpege.lan 1/13/2028 8:40:14 AM  F6ED532A087260A5FDB323A25F990EC2F53FBE4A
+CN=SRV-ARPEGE            12/21/2027 9:59:29 AM 8B557B188D6CD4F7B3EB6DE742B00D4CFA33EDA8
+CN=srv-arpege.arpege.lan 1/13/2028 8:40:09 AM  B1B7D176C962CCD838D67B6605F9E6CD22C24626
 ```
 
 Une liaison, un certificat pour le site, un autre pour l'administration à distance du chapitre 14. Un magasin de certificats bien tenu se lit d'un coup d'œil.
@@ -252,7 +252,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    194843-690316-103532-189739-719092-606166-142868-187891
+    181401-718707-249249-427658-478049-563882-155419-613415
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -318,7 +318,7 @@ Disques non proteges     :
 Sites en clair           :
 Certificats a renouveler :
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 01/13/2027 10:11:15
+Controle du 01/13/2027 10:11:11
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -356,7 +356,7 @@ Host is up.
 All 1000 scanned ports on 192.168.20.10 are in ignored states.
 Not shown: 1000 filtered tcp ports (no-response)
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 201.00 seconds
 user@pc-pirate:~$ curl -k --connect-timeout 2 https://192.168.20.10/
 curl: (28) Failed to connect to 192.168.20.10 port 443 after 2000 ms: Timeout was reached
 ```

@@ -35,7 +35,7 @@ import type { DirectoryStore } from '@/network/devices/windows/server/ad/Directo
 import { MAIL_FOLDER_NAMES, type Mailbox as MailboxRecord } from '@/network/devices/windows/server/exchange/MailboxStore';
 import { domainOf } from '@/network/smtp/relay';
 import { PSRegistryProvider, WINDOWS_CLIENT_PRODUCT_IDENTITY, WINDOWS_SERVER_PRODUCT_IDENTITY, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
-import type { RegistryAce, RegistryRight } from '@/network/devices/windows/RegistryAccess';
+import type { RegistryAce, RegistryRight, RegistrySecurity } from '@/network/devices/windows/RegistryAccess';
 import { PSEventLogProvider } from '@/network/devices/windows/PSEventLogProvider';
 import {
   LOOPBACK_IFINDEX, toDisplayName, toPortName, formatLinkSpeedMbps, withWindowsZone,
@@ -111,7 +111,7 @@ import type {
   IDhcpServerProvider, DhcpOpResult, DhcpScopeInfo, DhcpLeaseInfo,
   INpsProvider, NpsOpResult, NasClientInfo, NetworkPolicyInfo,
   ConnectionRequestPolicyConditionsInfo, ConnectionRequestPolicyInfo,
-  DirEntry, ServiceInfo, ProcessInfo, UserInfo, GroupInfo, GroupMemberInfo, LocalUserChanges,
+  DirEntry, FileSecurityDescription, ServiceInfo, ProcessInfo, UserInfo, GroupInfo, GroupMemberInfo, LocalUserChanges,
   NetAdapterEntry, AdapterStatisticsInfo, IPAddressInfo, RouteInfo, EventLogEntryInfo,
   NicTeamInfo, NicTeamMemberInfo, NicTeamNicInfo, NewNicTeamRequest, SetNicTeamRequest,
   ScheduledTaskInfo, DiskInfo, VolumeInfo, PartitionInfo, IWmiProvider,
@@ -348,6 +348,10 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
       })),
     };
   }
+  sddlOf({ owner, group, isProtected, access, audit }: FileSecurityDescription): string {
+    return this.pc.ownedFileSddlOf({ owner, aclProtected: isProtected, acl: access, sacl: audit.map(rule => ({ ...rule, inherit: [...(rule.inherit ?? [])] })) }, group);
+  }
+
   replaceAcl(path: string, aces: Array<{ principal: string; type: 'allow' | 'deny'; permissions: string[]; inherit?: readonly string[] }>): boolean {
     const abs = this.abs(path);
     const e = this.fs().resolve(abs);
@@ -1820,6 +1824,8 @@ class WindowsUserAdapter implements IUserProvider {
     return g.members.map((member): GroupMemberInfo => {
       const local = this.mgr().getUser(member);
       if (local) return { objectClass: 'User', name: `${this.pc.getHostname().toUpperCase()}\\${local.name}`, principalSource: 'Local', sid: local.sid };
+      const wellKnown = member.startsWith('NT AUTHORITY\\') ? this.mgr().resolveAccountSid(member) : undefined;
+      if (wellKnown !== undefined) return { objectClass: 'Group', name: member, principalSource: 'Unknown', sid: wellKnown };
       const principal = this.mgr().domainPrincipal(member);
       return { objectClass: principal?.kind ?? 'User', name: member, principalSource: 'ActiveDirectory', sid: principal?.sid ?? '' };
     });
@@ -1871,6 +1877,7 @@ class WindowsRegistryAdapter implements IRegistryProvider {
   constructor(
     private readonly reg: PSRegistryProvider,
     private readonly mayAccess: (path: string, right: RegistryRight) => boolean,
+    private readonly describe: (security: RegistrySecurity, group: string) => string,
   ) {}
 
   private refused(cmdlet: string, path: string, right: RegistryRight): string | null {
@@ -1886,6 +1893,7 @@ class WindowsRegistryAdapter implements IRegistryProvider {
   childKeyInfos(path: string) { return this.reg.childKeyInfos(path); }
   readRefusal(path: string): string | null { return this.mayAccess(path, 'ReadKey') ? null : 'Requested registry access is not allowed.'; }
   securityOf(path: string) { return this.reg.securityOf(path); }
+  sddlOf(security: RegistrySecurity, group: string): string { return this.describe(security, group); }
   secure(path: string, security: { readonly isProtected: boolean; readonly rules: readonly RegistryAce[] }): string {
     const refusal = this.refusedOnKey('Set-Acl', path, 'ChangePermissions');
     if (refusal !== null) return refusal;
@@ -4237,7 +4245,7 @@ export function createWindowsPSProviders(
       advance: (ms) => (pc as unknown as { advanceTime: (ms: number) => void }).advanceTime(ms),
     }),
     users:          new WindowsUserAdapter(pc),
-    registry:       new WindowsRegistryAdapter(reg, (path, right) => pc.mayAccessRegistry(path, right)),
+    registry:       new WindowsRegistryAdapter(reg, (path, right) => pc.mayAccessRegistry(path, right), (security, group) => pc.registryKeySddlOf(security, group)),
     eventLog:       new WindowsEventLogAdapter(log),
     directoryAudit: pc.directoryAudit(),
     pipelineAudit:  pc.pipelineAudit(),

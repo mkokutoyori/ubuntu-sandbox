@@ -1,6 +1,6 @@
 ## TP : la nuit du placard
 
-Ce matin, le fichier des clients n'est plus dans le partage de la comptabilité. Sophie est en larmes, le patron aussi, Marie cherche un coupable et tout le monde regarde le stagiaire.
+Ce matin, le fichier des clients n'est plus dans le partage de la comptabilité. Sophie est en larmes, le patron aussi, Marie cherche un coupable et tout le monde regarde Julien.
 
 Cette fois, nous n'allons pas deviner. Nous allons **lire**. Ce TP est une enquête : quatre scènes à jouer, que vous taperez sans trop réfléchir, puis dix questions auxquelles seuls les journaux répondront.
 
@@ -154,7 +154,7 @@ Une page, comme promis :
 
 > Cette nuit, une personne utilisant le poste de la comptabilité a essayé trois mots de passe sur le compte du technicien, sans succès, puis s'est connectée avec celui de Sophie. Elle a copié le fichier des clients et l'a effacé. Quatre minutes plus tard, elle a utilisé la session du technicien, restée ouverte sur l'écran du serveur. Elle a créé un administrateur nommé `support`, préparé son retour quotidien, puis effacé le journal du serveur. La copie des journaux est intacte et protégée. Le compte, la tâche et le mot de passe ont été traités ce matin. **Les données des clients sont à considérer comme divulguées.**
 
-Relisez-le bien : il ne contient aucun **nom de personne**. Il dit « quelqu'un avec le mot de passe de Sophie », parce que c'est tout ce que les journaux savent. Le patron accuse Julien ? Les journaux, eux, n'ont pas vu Julien. Pour mettre un visage, il faudrait la porte d'entrée, une caméra, ou une seconde preuve d'identité au moment de la connexion. Accuser au-delà des preuves est la faute la plus grave d'un enquêteur.
+Relisez-le bien : il n'accuse **personne**. Il parle d'« une personne » connectée avec le compte de Sophie, parce que c'est tout ce que les journaux savent. Le patron accuse Julien ? Les journaux, eux, n'ont pas vu Julien. Pour mettre un visage, il faudrait la porte d'entrée, une caméra, ou une seconde preuve d'identité au moment de la connexion. Accuser au-delà des preuves est la faute la plus grave d'un enquêteur.
 
 Et le fichier des clients ? Nous n'en avons aucune sauvegarde. Par chance, l'intrus a oublié sa copie sur le poste de la comptabilité. Marie la remet à sa place :
 
