@@ -482,7 +482,7 @@ describe('SSH-08-R3 — scp -r (recursive directory copy)', () => {
 
 describe('Pure utilities (BRD SFTP-09/18, SSH-06)', () => {
   it('scpProgressLine is the last line of OpenSSH progressmeter.c on 80 columns', () => {
-    expect(scpProgressLine('foo.txt', 2048)).toBe(`${'foo.txt'.padEnd(44)} 100% 2048    2.0KB/s   00:00`);
+    expect(scpProgressLine('foo.txt', 2048)).toBe(`${'foo.txt'.padEnd(44)} 100% 2048     2.0KB/s   00:00`);
     expect(scpProgressLine('x'.repeat(60), 43429)).toBe(`${'x'.repeat(44)} 100%   42KB  42.4KB/s   00:00`);
   });
 
