@@ -1868,7 +1868,7 @@ function carriesOracle(saved: TopologyDeviceExport): boolean {
 }
 
 function installationInstant(devices: Iterable<Equipment>): string | undefined {
-  const births = [...devices].flatMap((device) => (belongsTo('LinuxMachine', device) ? [linuxVfs(device).resolveInode(INSTALLED_WITNESS)?.mtime ?? Infinity] : []));
+  const births = [...devices].flatMap((device) => (belongsTo('LinuxMachine', device) ? [linuxVfs(device).resolveInode(INSTALLED_WITNESS)?.ctime ?? Infinity] : []));
   const first = Math.min(...births);
   return Number.isFinite(first) ? new Date(first).toISOString() : undefined;
 }

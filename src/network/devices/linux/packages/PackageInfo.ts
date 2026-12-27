@@ -67,11 +67,15 @@ export function packagePaths(entry: PackageEntry): readonly string[] {
   return paths;
 }
 
-function computePackagePaths(entry: PackageEntry): string[] {
+export function programPathsOf(entry: PackageEntry): string[] {
   const programs = commandsOfPackage(entry.name)
     .map((command) => STANDARD_BIN_PATHS[command])
     .filter((path): path is string => path !== undefined);
-  const declared = [...programs, ...(entry.programFiles ?? []), ...(entry.files ?? []), ...(FILES_OUTSIDE_THE_ARCHIVE[entry.name] ?? []),
+  return [...programs, ...(entry.programFiles ?? [])];
+}
+
+function computePackagePaths(entry: PackageEntry): string[] {
+  const declared = [...programPathsOf(entry), ...(entry.files ?? []), ...(FILES_OUTSIDE_THE_ARCHIVE[entry.name] ?? []),
     ...(CONFIGURATION_FILES_BY_PACKAGE[entry.name] ?? []).map(({ path }) => path),
     ...initScriptsOf(entry.name).map((script) => initScriptPath(script.name)), ...policyFilesOf(entry.name)];
   const contents = packageContents(entry.name) ?? [];

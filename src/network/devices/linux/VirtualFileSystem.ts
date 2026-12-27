@@ -1440,6 +1440,21 @@ export class VirtualFileSystem {
     if (inode === undefined || inode.type === 'directory' || inode.type === 'symlink') this.reachedDirectories.clear();
   }
 
+  private readonly archiveTimes = new Map<string, number>();
+
+  dateFromArchive(times: ReadonlyMap<string, number>): void {
+    for (const [path, mtime] of times) {
+      const inode = this.resolveInode(path, false);
+      if (inode === null || inode.type === 'directory') continue;
+      inode.mtime = mtime;
+      this.archiveTimes.set(path, mtime);
+    }
+  }
+
+  archiveTimeOf(path: string): number | undefined {
+    return this.archiveTimes.get(path);
+  }
+
   /**
    * Resolve path WITHOUT following the final symlink component.
    */

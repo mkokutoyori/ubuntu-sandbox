@@ -1,5 +1,6 @@
 import { BIND_PACKAGE_FILES, DNS_ROOT_DATA_FILES } from './BindPackageFiles';
 import { programMode } from './SetuidPrograms';
+import { dateUnpackedFiles } from './PackagedTimes';
 import { programSize } from './ProgramSizes';
 import { readStatOverrides } from './StatOverrideDatabase';
 import { NEEDRESTART_CONFFILES, NEEDRESTART_PROGRAMS } from '../needrestart/NeedrestartPackageFiles';
@@ -246,11 +247,12 @@ function reportStatus(host: PackageHost, entry: PackageEntry, status: string): v
   for (const logger of statusLoggers(host)) host.runMaintainerScript(`echo 'status: ${entry.name}: ${status}' | { ${logger}; }`);
 }
 
-export function unpackAgain(host: PackageHost, entry: PackageEntry): void {
+export function unpackAgain(host: PackageHost, entry: PackageEntry, version: string): void {
   const { vfs } = host;
   host.mapPrograms();
   const overridden = overriddenPaths(host);
   const binaries = new Set(shippedCommandBinaries(entry));
+  const unpackedPaths = new Set<string>();
   for (const path of programFilesOf(host, entry)) {
     const inode = vfs.lstat(path);
     if (inode !== null && inode.type !== 'file') continue;
@@ -263,8 +265,10 @@ export function unpackAgain(host: PackageHost, entry: PackageEntry): void {
     const [uid, gid] = [inode?.uid ?? 0, inode?.gid ?? 0];
     if (inode !== null && !vfs.deleteFile(path)) continue;
     const unpacked = vfs.createFileAt(path, content, mode, uid, gid, [], bytes);
+    unpackedPaths.add(canonicalBinPath(path));
     if (unpacked !== null && inode?.fileCapabilities !== undefined) unpacked.fileCapabilities = inode.fileCapabilities;
   }
+  dateUnpackedFiles(vfs, entry, version, (path) => !unpackedPaths.has(path));
   reportStatus(host, entry, 'unpacked');
 }
 
@@ -282,6 +286,7 @@ function writeShippedFiles(host: PackageHost, paths: readonly string[]): void {
 const initScriptPathsOf = (entry: PackageEntry): string[] => packagePaths(entry).filter(isInitScriptPath);
 
 export function installPackage(host: PackageHost, entry: PackageEntry, version: string = entry.version): void {
+  const kept = new Set(packagePaths(entry).filter((path) => host.vfs.lstat(path) !== null).map(canonicalBinPath));
   unpackShippedFiles(host, entry);
   const accounts = ACCOUNTS_OF_PACKAGE[entry.name];
   if (accounts !== undefined && !host.userMgr.getUser(accounts.account.name)) host.adduser(adduserArgumentsOf(accounts));
@@ -302,6 +307,7 @@ export function installPackage(host: PackageHost, entry: PackageEntry, version: 
     host.serviceMgr.unmask(unit);
     host.serviceMgr.installPackagedUnit(unit);
   }
+  dateUnpackedFiles(host.vfs, entry, version, (path) => kept.has(path));
   host.serviceMgr.daemonReload();
   for (const unit of units) {
     host.serviceMgr.enable(unit);
@@ -355,7 +361,7 @@ const RUNS_ON_AFTER_ITS_UPGRADE: ReadonlySet<string> = new Set([
 ]);
 
 export function upgradePackage(host: PackageHost, entry: PackageEntry, version: string): string {
-  unpackAgain(host, entry);
+  unpackAgain(host, entry, version);
   return configureUpgrade(host, entry, version);
 }
 

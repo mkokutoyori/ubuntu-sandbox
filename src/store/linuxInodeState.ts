@@ -74,7 +74,7 @@ export function captureInodeTable(vfs: VirtualFileSystem, installedAt: number, k
     if (path === '/' || !kept(path)) continue;
     const inode = vfs.resolveInode(path, false);
     if (inode === null) continue;
-    const asInstalled = inode.mtime === installedAt && inode.ctime === installedAt;
+    const asInstalled = inode.mtime === (vfs.archiveTimeOf(path) ?? installedAt) && inode.ctime === installedAt;
     table.push(asInstalled ? [path, inode.id] : [path, inode.id, inode.mtime, inode.ctime]);
   }
   return table;
@@ -92,7 +92,7 @@ export function factoryTimesOf(vfs: VirtualFileSystem): FactoryTimes {
 export function restoreInodeTable(vfs: VirtualFileSystem, factory: FactoryTimes, table: readonly SavedInode[], installedAt: number): void {
   for (const [inode, { mtime, ctime }] of factory) Object.assign(inode, { mtime, ctime });
   const numbers = new Map<INode, number>();
-  for (const [path, number, mtime = installedAt, ctime = installedAt] of table) {
+  for (const [path, number, mtime = vfs.archiveTimeOf(path) ?? installedAt, ctime = installedAt] of table) {
     const inode = vfs.resolveInode(path, false);
     if (inode === null) continue;
     Object.assign(inode, { mtime, ctime });

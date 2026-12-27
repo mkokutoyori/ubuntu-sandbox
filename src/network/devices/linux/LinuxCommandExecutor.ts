@@ -28,6 +28,7 @@ import { isShellBuiltinName } from '@/bash/runtime/Builtins';
 import { binariesAbsentFromImage } from './packages/PackageDatabase';
 import { SETUID_ROOT_PROGRAMS } from './packages/SetuidPrograms';
 import { captureShippedFiles } from './packages/ShippedFiles';
+import { dateImageFiles } from './packages/PackagedTimes';
 import type { ShippedFile } from './packages/PackageInfo';
 import type { PromptFacts } from '@/bash/runtime/PromptString';
 import { internalGetopt } from '@/bash/runtime/InternalGetopt';
@@ -6950,6 +6951,7 @@ export class LinuxCommandExecutor {
   private shippedFiles: ReadonlyMap<string, ShippedFile> = new Map();
 
   recordShippedFiles(): void {
+    dateImageFiles(this.vfs);
     this.shippedFiles = captureShippedFiles(this.vfs);
   }
 

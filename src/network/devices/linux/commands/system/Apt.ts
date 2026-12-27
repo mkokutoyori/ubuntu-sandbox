@@ -71,7 +71,7 @@ function unpackUpgrades(host: PackageHost, upgrades: readonly Upgrade[], lines: 
       `Preparing to unpack .../${debFileName(record.entry, candidate.version)} ...`,
       `Unpacking ${record.entry.name} (${candidate.version}) over (${record.version}) ...`,
     );
-    unpackAgain(host, record.entry);
+    unpackAgain(host, record.entry, candidate.version);
   }
 }
 
@@ -263,7 +263,7 @@ function reinstall(host: PackageHost, names: readonly string[], history: History
     const log = dpkgLogOf(history.executor);
     log.unpacked(changes);
     for (const { entry, version } of chosen) {
-      unpackAgain(host, entry);
+      unpackAgain(host, entry, version);
       lines.push(
         `Preparing to unpack .../${debFileName(entry, version)} ...`,
         `Unpacking ${entry.name} (${version}) over (${version}) ...`,
