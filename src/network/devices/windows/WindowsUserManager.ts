@@ -156,6 +156,8 @@ export function describeCountryCode(code: number): string {
 const RIGHT_CHECKED_LOGONS: ReadonlyMap<number, { readonly token: TokenLogon; readonly right: LogonKind }> = new Map([
   [2, { token: 'interactive', right: 'interactive' }],
   [3, { token: 'network', right: 'network' }],
+  [4, { token: 'batch', right: 'batch' }],
+  [5, { token: 'service', right: 'service' }],
   [8, { token: 'network', right: 'network' }],
   [10, { token: 'remote-interactive', right: 'remote-interactive' }],
 ]);
@@ -978,6 +980,11 @@ export class WindowsUserManager {
     details?: WindowsLogonDetails,
   ): boolean {
     return this.checkCredentials(name, password, logonType, publishOnSuccess, publishOnFailure, details) === null;
+  }
+
+  checkTrustedLogon(name: string, logonType: number): WindowsLogonFailureCause | null {
+    if (!this.users.has(name.toLowerCase())) return 'unknown-user';
+    return this.logonRefusal(name) ?? (this.logonRightRefused(name, logonType) ? 'logon-type' : null);
   }
 
   checkCredentials(

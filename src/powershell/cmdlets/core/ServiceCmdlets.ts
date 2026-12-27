@@ -11,6 +11,9 @@
  * for any other PSObject pipeline.
  */
 
+import { namedCredential } from './RemotingCmdlets';
+import type { ServiceCredential } from '@/powershell/providers/PSProviders';
+import { WIN32_MESSAGES } from '@/network/devices/windows/Win32Messages';
 import { SERVICE_CONTROLLER } from './serviceControllerType';
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
@@ -214,6 +217,7 @@ function startFailure(service: ServiceInfo, code: number): string | null {
     case ServiceControlError.ServiceAlreadyRunning: return null;
     case ServiceControlError.FileNotFound:
     case ServiceControlError.ServiceMarkedForDelete:
+    case ServiceControlError.ServiceLogonFailed:
     case ServiceControlError.ServiceDisabled: return serviceResources.couldNotStartService(service, controllerMessages.cannotStart(service.name));
     default: return serviceResources.couldNotStartService(service, controllerMessages.openService(service.name));
   }
@@ -268,6 +272,8 @@ export class GetServiceCmdlet implements ICmdlet {
 }
 
 // ── Start / Stop / Restart / Suspend / Resume ──────────────────────────────
+
+const INVALID_ACCOUNT = WIN32_MESSAGES.get(ServiceControlError.InvalidServiceAccount);
 
 abstract class ServiceActionCmdlet implements ICmdlet {
   abstract readonly name: string;
@@ -359,7 +365,7 @@ export class SetServiceCmdlet implements ICmdlet {
       ctx.emitError('Cannot bind Set-Service: missing -Name');
       return null;
     }
-    const opts: { startType?: string; description?: string; displayName?: string; status?: string } = {};
+    const opts: { credential?: ServiceCredential; startType?: string; description?: string; displayName?: string; status?: string } = {};
     // Set-Service exposes the parameter as `-StartupType`; lower-case key in
     // ctx.named is therefore `startuptype` (matches the real PowerShell name).
     // Accept the historical alias `starttype` too.
@@ -369,11 +375,13 @@ export class SetServiceCmdlet implements ICmdlet {
     if (ctx.named['displayname'] !== undefined) opts.displayName = psValueToString(ctx.named['displayname']);
     if (ctx.named['status']      !== undefined) opts.status      = psValueToString(ctx.named['status']);
 
+    opts.credential = namedCredential(ctx, 'credential');
+
     const names = Array.isArray(name) ? name : [name];
     for (const n of names) {
       const msg = svc.setService(n, opts);
       const known = svc.getService(n);
-      if (msg === ACCESS_DENIED && known !== null) ctx.emitError(`${this.displayName}: ${serviceResources.couldNotSetService(known, msg)}`);
+      if ((msg === ACCESS_DENIED || msg === INVALID_ACCOUNT) && known !== null) ctx.emitError(`${this.displayName}: ${serviceResources.couldNotSetService(known, msg)}`);
       else if (msg) ctx.emit(msg);
     }
     return null;
@@ -399,6 +407,7 @@ export class NewServiceCmdlet implements ICmdlet {
     const startupRaw = ctx.named['startuptype'] ?? ctx.named['starttype'];
     const dependsOnRaw = ctx.named['dependson'];
     const msg = svc.newService(name, {
+      credential: namedCredential(ctx, 'credential'),
       binaryPath,
       displayName: ctx.named['displayname'] ? psValueToString(ctx.named['displayname']) : undefined,
       startType:   startupRaw !== undefined ? normalizeStartupType(psValueToString(startupRaw)) : undefined,

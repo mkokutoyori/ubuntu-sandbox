@@ -222,11 +222,19 @@ function scConfig(ctx: ScContext, args: string[]): string {
   }
 
   if (opts.obj !== undefined) {
-    const err = ctx.serviceManager.setAccount(name, opts.obj, ctx.isAdmin, ctx.currentUser);
+    const err = invalidAccount(ctx, opts.obj) || ctx.serviceManager.setAccount(name, opts.obj, ctx.isAdmin, ctx.currentUser, opts.password ?? null);
     if (err) return `[SC] ChangeServiceConfig FAILED${errorNumberOf(err)}:\n\n${err}`;
   }
 
+  if (opts.obj === undefined && opts.password !== undefined) ctx.serviceManager.setLogonSecret(name, opts.password);
+
   return '[SC] ChangeServiceConfig SUCCESS';
+}
+
+function invalidAccount(ctx: ScContext, account: string | undefined): string {
+  if (!ctx.isAdmin || account === undefined) return '';
+  const refusal = ctx.serviceManager.accountRefusal(account);
+  return refusal === ServiceControlError.None ? '' : WIN32_MESSAGES.get(refusal)!;
 }
 
 function scCreate(ctx: ScContext, args: string[]): string {
@@ -241,7 +249,8 @@ function scCreate(ctx: ScContext, args: string[]): string {
     auto: 'Automatic', demand: 'Manual', disabled: 'Disabled',
   };
 
-  const err = ctx.serviceManager.createService(name, {
+  const err = invalidAccount(ctx, opts.obj) || ctx.serviceManager.createService(name, {
+    logonSecret: opts.password,
     binaryPath: opts.binpath,
     displayName: opts.displayname || name,
     startType: opts.start ? startTypeMap[opts.start.toLowerCase()] : undefined,
@@ -382,7 +391,7 @@ function parseScOptions(args: string[]): Record<string, string> {
   return result;
 }
 
-const REPORTED_ERRORS = [2, 5, 1072, 1073];
+const REPORTED_ERRORS = [2, 5, 1057, 1069, 1072, 1073];
 
 function errorNumberOf(message: string): string {
   const code = REPORTED_ERRORS.find(candidate => WIN32_MESSAGES.get(candidate) === message);

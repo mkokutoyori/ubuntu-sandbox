@@ -14,6 +14,7 @@
  */
 
 
+import { taskLogonRefusal, type TaskLogon } from '@/network/devices/windows/ScheduledTaskLogon';
 import type { IisBinding } from '@/network/devices/windows/server/iis/IisBindings';
 import { WindowsLapsAdapter } from './WindowsLapsAdapter';
 import { WSUS_PORT } from '@/network/devices/windows/server/wsus/WsusRole';
@@ -77,7 +78,7 @@ import { generateSelfSignedCertificate } from '@/network/pki/SelfSignedCertifica
 import { WINDOWS_LOOPBACK_ROUTES, WINDOWS_LOOPBACK_ROUTES_V6, LOOPBACK_IFALIAS } from '@/network/devices/windows/WindowsLoopbackRoutes';
 import type {
   PSProviders,
-  IFileSystemProvider, IRegistryProvider, IServiceProvider,
+  IFileSystemProvider, IRegistryProvider, IServiceProvider, ServiceCredential,
   INetworkProvider, PingProbeOptions, IProcessProvider, IUserProvider, IEventLogProvider,
   IVpnProvider, IScheduledTaskProvider, IDiskProvider, IEnvironmentProvider,
   IRemotingProvider, RemoteConnectionRequest, RemoteRunspace, PSSessionEntry, ICapabilityProvider, CapabilityInfo,
@@ -424,8 +425,9 @@ class WindowsServiceAdapter implements IServiceProvider {
   startService(name: string): number {
     const admin = this.isAdmin();
     const refusal = this.mgr().startRefusal(name, admin);
-    if (refusal === ServiceControlError.None || refusal === ServiceControlError.FileNotFound) this.mgr().startService(name, admin);
-    return refusal;
+    if (refusal !== ServiceControlError.None && refusal !== ServiceControlError.FileNotFound) return refusal;
+    const failure = this.mgr().startService(name, admin);
+    return refusal === ServiceControlError.None && failure !== '' ? ServiceControlError.ServiceLogonFailed : refusal;
   }
   stopService(name: string, force?: boolean): number {
     const admin = this.isAdmin();
@@ -436,10 +438,15 @@ class WindowsServiceAdapter implements IServiceProvider {
     const unstopped = cascades ? mgr.stopServiceCascade(name, admin) : mgr.stopService(name, admin);
     return unstopped === '' ? ServiceControlError.None : mgr.stopRefusal(name, admin);
   }
-  setService(name: string, opts: { startType?: string; description?: string; displayName?: string; status?: string }): string {
+  setService(name: string, opts: { credential?: ServiceCredential; startType?: string; description?: string; displayName?: string; status?: string }): string {
     const admin = this.isAdmin();
     const m = this.mgr();
     const msgs: string[] = [];
+    if (opts.credential && admin) {
+      const invalid = this.invalidAccount(opts.credential);
+      if (invalid !== null) return invalid;
+      msgs.push(m.setAccount(name, opts.credential.username, admin, this.pc.getUserManager().currentUser, opts.credential.password));
+    }
     // normalizeStartupType (ServiceCmdlets.ts) maps known -StartupType values
     // onto ServiceStartType and passes unrecognized input through verbatim -
     // setStartType itself does no runtime validation either (pre-existing).
@@ -450,14 +457,20 @@ class WindowsServiceAdapter implements IServiceProvider {
     if (opts.status === 'Stopped') msgs.push(m.stopService(name, admin));
     return msgs.filter(Boolean).join('\n');
   }
+  private invalidAccount({ username }: ServiceCredential): string | null {
+    return WIN32_MESSAGES.get(this.mgr().accountRefusal(username) || -1) ?? null;
+  }
   suspendService(name: string): number {
     return this.mgr().pauseService(name, this.isAdmin());
   }
   resumeService(name: string): number {
     return this.mgr().resumeService(name, this.isAdmin());
   }
-  newService(name: string, opts: { binaryPath: string; displayName?: string; startType?: string; description?: string; dependsOn?: string[] }): string {
+  newService(name: string, opts: { credential?: ServiceCredential; binaryPath: string; displayName?: string; startType?: string; description?: string; dependsOn?: string[] }): string {
+    const invalid = this.isAdmin() && opts.credential ? this.invalidAccount(opts.credential) : null;
+    if (invalid !== null) return invalid;
     return this.mgr().createService(name, {
+      ...(opts.credential ? { account: opts.credential.username, logonSecret: opts.credential.password } : {}),
       binaryPath: opts.binaryPath,
       displayName: opts.displayName ?? name,
       startType: (opts.startType as ServiceStartType) ?? 'Manual',
@@ -2961,6 +2974,9 @@ class WindowsScheduledTaskAdapter implements IScheduledTaskProvider {
     this.store().set(task.taskName.toLowerCase(), task);
     this.pc.announceTaskRegistered(task);
     return task;
+  }
+  taskLogonRefusal(account: string | undefined, logon: TaskLogon): string | null {
+    return taskLogonRefusal(this.pc.taskAccounts, account ?? this.pc.getCurrentUser(), logon);
   }
   unregisterTask(name: string): string {
     const task = this.store().get(name.toLowerCase());

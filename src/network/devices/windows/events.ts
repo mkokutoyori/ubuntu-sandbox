@@ -48,6 +48,7 @@ export interface WindowsServiceStartFailedPayload extends WindowsDeviceRef {
   serviceName: string;
   displayName: string;
   reason: string;
+  logon?: { readonly account: string; readonly cause: WindowsLogonFailureCause };
 }
 
 export interface WindowsServiceCrashedPayload extends WindowsDeviceRef {
@@ -127,7 +128,7 @@ export const KERBEROS_NETWORK_LOGON: WindowsLogonDetails = { logonProcess: 'Kerb
 
 export type WindowsLogonFailureCause =
   | 'unknown-user' | 'bad-password' | 'disabled' | 'expired' | 'locked'
-  | 'logon-hours' | 'workstation' | 'password-expired' | 'logon-type';
+  | 'logon-hours' | 'workstation' | 'password-expired' | 'logon-type' | 'no-logon-servers';
 
 export interface WindowsLogonEventPayload extends WindowsDeviceRef {
   account: string;
