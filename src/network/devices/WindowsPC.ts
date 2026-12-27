@@ -46,7 +46,7 @@ import { SftpWireSession } from '@/network/protocols/ssh/sftp/SftpWireSession';
 import { attachSftpServer } from '@/network/protocols/ssh/sftp/server/LocalSftpServer';
 import { sftpProgramOf } from '@/network/protocols/ssh/server/SftpServicePlan';
 import { SshUserContext } from '@/network/protocols/ssh/SshUserContext';
-import { accessDenied, accessIdentities, guardedFileSystem, mayChangePermissions, mayReadPermissions, principalOf, type FsPrincipal, type FsRight } from './windows/WindowsFsAccess';
+import { ADMINISTRATORS_OWNER, accessDenied, accessIdentities, guardedFileSystem, mayChangePermissions, mayReadPermissions, principalOf, type FsPrincipal, type FsRight } from './windows/WindowsFsAccess';
 import type { RegistryRight, RegistrySecurity } from './windows/RegistryAccess';
 import { fileSddl, ownedFileSddl, registryKeySddl, type SidLookup } from './windows/FileSddl';
 import { posixClientFlags, seedWindowsOpenSshFiles } from './windows/WindowsOpenSshFiles';
@@ -5721,6 +5721,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'whoami':  return cmdWhoami({ hostname: this.hostname, logonDomain: this.getEnvVars().get('USERDOMAIN'), userManager: this.userMgr, domainSession: this.domainSession, token: () => this.currentAccessToken() }, args);
       case 'icacls':  return cmdIcacls({
         fs: this.fs, cwd: this.cwd, userManager: this.userMgr, principal: this.currentPrincipal(),
+        mayAssignOwner: (path, owner) => this.mayAssignOwner(path, owner),
         descriptorChanged: (path, previous) => this.announceDescriptorChange(path, previous),
       }, args);
       case 'takeown':
@@ -6074,14 +6075,26 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return guardedFileSystem(this.fs, { ...this.currentPrincipal(), backupIntent: true });
   }
 
+  private mayTakeOwnership(path: string, processName: string): boolean {
+    return this.exercisePrivilege({ privilege: 'SeTakeOwnershipPrivilege', server: 'Security', processName })
+      || !accessDenied(this.fs, path, this.currentPrincipal(), 'take-ownership');
+  }
+
+  private mayAssignOwner(path: string, owner: string): 'yes' | 'access-denied' | 'not-assignable' {
+    if (this.holdsPrivilege('SeRestorePrivilege')) return 'yes';
+    if (!this.mayTakeOwnership(path, 'C:\\Windows\\System32\\icacls.exe')) return 'access-denied';
+    const who = this.currentPrincipal();
+    const assignable = [who.name, ...(who.administrator ? [ADMINISTRATORS_OWNER] : [])];
+    return assignable.some((name) => this.fs.sameAccount(name, owner)) ? 'yes' : 'not-assignable';
+  }
+
   private takeownContext(files: WinFileCommandContext): TakeownContext {
     const principal = this.currentPrincipal();
     return {
       fs: this.fs, cwd: this.cwd, ask: files.ask, setExitCode: files.setExitCode, administrator: principal.administrator,
       account: this.userMgr.qualifiedAccountName(principal.name) ?? principal.name,
       sharedDirectory: (share) => this.smbShares.get(share)?.path ?? null,
-      mayTakeOwnership: (path) => this.exercisePrivilege({ privilege: 'SeTakeOwnershipPrivilege', server: 'Security', processName: 'C:\\Windows\\System32\\takeown.exe' })
-        || !accessDenied(this.fs, path, principal, 'take-ownership'),
+      mayTakeOwnership: (path) => this.mayTakeOwnership(path, 'C:\\Windows\\System32\\takeown.exe'),
       mayList: (path) => !accessDenied(this.fs, path, principal, 'read'),
       descriptorChanged: (path, previous) => this.announceDescriptorChange(path, previous),
     };

@@ -34,7 +34,7 @@ export function ownsObject(fs: WindowsFileSystem, path: string, who: FsPrincipal
 }
 
 export function mayReadPermissions(fs: WindowsFileSystem, path: string, who: FsPrincipal): boolean {
-  return ownsObject(fs, path, who) || permits(fs, path, who, 'read');
+  return ownsObject(fs, path, who) || permits(fs, path, who, 'read-permissions');
 }
 
 export function mayChangePermissions(fs: WindowsFileSystem, path: string, who: FsPrincipal): boolean {
