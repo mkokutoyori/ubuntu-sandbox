@@ -133,7 +133,7 @@ Avant de descendre, il a ouvert un port sur son portable. La commande `nc` écou
 
 ```console
 user@pc-visiteur:~$ nc -l -p 8080 > butin.txt &
-[1] 57
+[1] 64
 ```
 
 Puis, au comptoir, sous le compte de Karim, il tape **une seule requête** :
@@ -377,6 +377,8 @@ SQL> SELECT grantee, privilege FROM dba_sys_privs
 GRANTEE                  PRIVILEGE
 ------------------------ ------------------------------
 DBA                      CREATE DATABASE LINK
+GGSYS                    CREATE DATABASE LINK
+GSMADMIN_INTERNAL        CREATE DATABASE LINK
 IMP_FULL_DATABASE        CREATE DATABASE LINK
 RECOVERY_CATALOG_OWNER   CREATE DATABASE LINK
 SYS                      CREATE DATABASE LINK
@@ -384,7 +386,7 @@ DBA                      CREATE PUBLIC DATABASE LINK
 IMP_FULL_DATABASE        CREATE PUBLIC DATABASE LINK
 SYS                      CREATE PUBLIC DATABASE LINK
 
-7 rows selected.
+9 rows selected.
 ```
 
 ### À vous de jouer

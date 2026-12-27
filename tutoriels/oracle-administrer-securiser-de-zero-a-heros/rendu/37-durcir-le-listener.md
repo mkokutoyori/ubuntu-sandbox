@@ -10,7 +10,7 @@ Vous souvenez-vous du portable branché sur le réseau de l'hôtel, celui que no
 
 ```console
 user@pc-visiteur:~$ tnsping 192.168.60.10/ORCL
-TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:12
+TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:23
 
 Used parameter files:
 /u01/app/oracle/product/19c/dbhome_1/network/admin/sqlnet.ora
@@ -56,7 +56,7 @@ TCP.VALIDNODE_CHECKING = ON
 TCP.INVITED_NODES = (srv-appli, pc-admin)
 EOF
 oracle@srv-ora:~$ lsnrctl reload
-LSNRCTL for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:12
+LSNRCTL for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:23
 
 Connecting to (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=0.0.0.0)(PORT=1521)))
 The command completed successfully
@@ -66,7 +66,7 @@ The command completed successfully
 
 ```console
 user@pc-visiteur:~$ tnsping 192.168.60.10/ORCL
-TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:12
+TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:23
 
 Used parameter files:
 /u01/app/oracle/product/19c/dbhome_1/network/admin/sqlnet.ora
@@ -96,7 +96,7 @@ The command completed successfully
 
 ```console
 user@pc-visiteur:~$ tnsping 192.168.60.10/ORCL
-TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:12
+TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:23
 
 Used parameter files:
 /u01/app/oracle/product/19c/dbhome_1/network/admin/sqlnet.ora
@@ -141,7 +141,7 @@ Ouf ! Et depuis le poste de l'administrateur ?
 
 ```console
 user@pc-admin:~$ tnsping srv-ora/ORCL
-TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:12
+TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:23
 
 Used parameter files:
 /u01/app/oracle/product/19c/dbhome_1/network/admin/sqlnet.ora
@@ -212,7 +212,7 @@ Un mois passe. Bruno installe un serveur de paie, et ajoute son nom à la liste.
 oracle@srv-ora:/u01/app/oracle/product/19c/dbhome_1/network/admin$ cd $ORACLE_HOME/network/admin
 oracle@srv-ora:/u01/app/oracle/product/19c/dbhome_1/network/admin$ sed -i 's/pc-admin)/pc-admin, srv-paye)/' sqlnet.ora
 oracle@srv-ora:/u01/app/oracle/product/19c/dbhome_1/network/admin$ lsnrctl reload
-LSNRCTL for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:12
+LSNRCTL for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:23
 
 Connecting to (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=0.0.0.0)(PORT=1521)))
 TNS-00584: Valid node checking configuration error
@@ -317,7 +317,7 @@ Le listener tient un journal. Il se trouve dans le même dossier qu'au chapitre 
 ```console
 oracle@srv-ora:/u01/app/oracle/product/19c/dbhome_1/network/admin$ grep -A 4 'connection from 192.168.60.66 rejected' /u01/app/oracle/diag/tnslsnr/srv-ora/listener/trace/listener.log | tail -n 5
 Incoming connection from 192.168.60.66 rejected
-28-DEC-2026 08:05:12 * 12546
+28-DEC-2026 08:05:23 * 12546
 TNS-12546: TNS:permission denied
  TNS-12560: TNS:protocol adapter error
   TNS-00516: Permission denied
@@ -342,7 +342,7 @@ oracle@srv-ora:/u01/app/oracle/product/19c/dbhome_1/network/admin$ grep rejected
 
 ```console
 root@srv-appli:~# lsnrctl stop srv-ora
-LSNRCTL for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:12
+LSNRCTL for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:23
 
 Connecting to (DESCRIPTION=(CONNECT_DATA=(SERVICE_NAME=))(ADDRESS=(PROTOCOL=tcp)(HOST=192.168.60.10)(PORT=1521)))
 TNS-01189: The listener could not authenticate the user
@@ -358,7 +358,7 @@ Il reste un défaut, plus discret. Un intrus qui serait devenu `oracle` pendant 
 
 ```console
 oracle@srv-ora:/u01/app/oracle/product/19c/dbhome_1/network/admin$ lsnrctl set log_status off
-LSNRCTL for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:12
+LSNRCTL for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:23
 
 Connecting to (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=0.0.0.0)(PORT=1521)))
 LISTENER parameter "log_status" set to OFF
@@ -394,7 +394,7 @@ Depuis la 12c, Oracle s'en protège sans que nous ayons rien à faire. Le régla
 
 ```console
 oracle@srv-ora:/u01/app/oracle/product/19c/dbhome_1/network/admin$ lsnrctl show valid_node_checking_registration
-LSNRCTL for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:12
+LSNRCTL for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:23
 
 Connecting to (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=0.0.0.0)(PORT=1521)))
 LISTENER parameter "valid_node_checking_registration" set to
@@ -438,7 +438,7 @@ Host is up (0.0000030s latency).
 PORT     STATE SERVICE
 1521/tcp open  oracle-tns
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 0.00 seconds
 ```
 
 Le port est toujours ouvert ! C'est normal : pour lire le numéro de l'appelant, le standardiste doit décrocher. La liste vit *dans* le listener. Pour que le téléphone ne sonne même plus, il faudra un gardien **devant** lui : le pare-feu de Linux, au chapitre 40. Les deux se complètent, car le jour où l'un est mal réglé, l'autre tient encore.
@@ -464,7 +464,7 @@ The command completed successfully
 
 ```console
 root@srv-coffre:~# tnsping srv-ora/ORCL
-TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:12
+TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:23
 
 Used parameter files:
 /u01/app/oracle/product/19c/dbhome_1/network/admin/sqlnet.ora
@@ -480,7 +480,7 @@ OK (0 msec)
 
 ```console
 user@pc-visiteur:~$ tnsping 192.168.60.10/ORCL
-TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:12
+TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:23
 
 Used parameter files:
 /u01/app/oracle/product/19c/dbhome_1/network/admin/sqlnet.ora
@@ -494,7 +494,7 @@ TNS-12547: TNS:lost contact
 
 ```console
 oracle@srv-ora:/u01/app/oracle/product/19c/dbhome_1/network/admin$ lsnrctl set trc_level admin
-LSNRCTL for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:12
+LSNRCTL for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:23
 
 Connecting to (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=0.0.0.0)(PORT=1521)))
 TNS-12508: TNS:listener could not resolve the COMMAND given

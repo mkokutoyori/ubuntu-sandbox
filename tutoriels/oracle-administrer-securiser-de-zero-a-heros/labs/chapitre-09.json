@@ -1,7 +1,7 @@
 {
   "version": 1,
   "projectName": "Oracle de zero a heros - Hotel des Trois Sapins",
-  "exportedAt": "2026-12-24T14:25:09.289Z",
+  "exportedAt": "2026-12-27T03:30:35.583Z",
   "devices": [
     {
       "id": "1798445100000-1",
@@ -565,7 +565,7 @@
               ],
               "constraints": [
                 {
-                  "name": "SYS_C010018",
+                  "name": "SYS_C0010018",
                   "type": "PRIMARY_KEY",
                   "columns": [
                     "EMPNO"
@@ -573,13 +573,13 @@
                   "enabled": true,
                   "validated": true,
                   "generated": true,
-                  "indexName": "SYS_C010018"
+                  "indexName": "SYS_C0010018"
                 }
               ],
               "tablespace": "USERS",
               "indexes": [
                 {
-                  "name": "SYS_C010018",
+                  "name": "SYS_C0010018",
                   "tableName": "EMP",
                   "columns": [
                     "EMPNO"
@@ -1892,6 +1892,262 @@
               ]
             }
           }
+        },
+        "auditTrails": {
+          "unifiedAuditTrail": [
+            {
+              "scn": 1000802,
+              "osProcess": "126",
+              "applicationContexts": null,
+              "sessionId": 2598806530,
+              "username": "SYS",
+              "actionName": "ALTER SYSTEM",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER SYSTEM",
+              "sqlText": "ALTER SYSTEM SET open_cursors = 500 COMMENT = 'logiciel de caisse' SCOPE = BOTH",
+              "sqlBind": null,
+              "statementType": "ALTER SYSTEM",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1000802,
+              "osProcess": "128",
+              "applicationContexts": null,
+              "sessionId": 1173788243,
+              "username": "SYS",
+              "actionName": "ALTER SYSTEM",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER SYSTEM",
+              "sqlText": "ALTER SYSTEM SET job_queue_processes = 20 SCOPE = MEMORY",
+              "sqlBind": null,
+              "statementType": "ALTER SYSTEM",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1000802,
+              "osProcess": "132",
+              "applicationContexts": null,
+              "sessionId": 223557816,
+              "username": "SYS",
+              "actionName": "ALTER SYSTEM",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 2095,
+              "privUsed": "SYSDBA, ALTER SYSTEM",
+              "sqlText": "ALTER SYSTEM SET processes = 400",
+              "sqlBind": null,
+              "statementType": "ALTER SYSTEM",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1000802,
+              "osProcess": "134",
+              "applicationContexts": null,
+              "sessionId": 2081993100,
+              "username": "SYS",
+              "actionName": "ALTER SYSTEM",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER SYSTEM",
+              "sqlText": "ALTER SYSTEM SET processes = 400 SCOPE = SPFILE",
+              "sqlBind": null,
+              "statementType": "ALTER SYSTEM",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1000804,
+              "osProcess": "158",
+              "applicationContexts": null,
+              "sessionId": 2595081136,
+              "username": "SYS",
+              "actionName": "ALTER SYSTEM",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 96,
+              "privUsed": "SYSDBA, ALTER SYSTEM",
+              "sqlText": "ALTER SYSTEM SET cursor_sharing = peutetre",
+              "sqlBind": null,
+              "statementType": "ALTER SYSTEM",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1000804,
+              "osProcess": "162",
+              "applicationContexts": null,
+              "sessionId": 177550712,
+              "username": "SYS",
+              "actionName": "ALTER SYSTEM",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER SYSTEM",
+              "sqlText": "ALTER SYSTEM RESET open_cursors SCOPE = SPFILE",
+              "sqlBind": null,
+              "statementType": "ALTER SYSTEM",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1000804,
+              "osProcess": "164",
+              "applicationContexts": null,
+              "sessionId": 3380721199,
+              "username": "SYS",
+              "actionName": "ALTER SYSTEM",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER SYSTEM",
+              "sqlText": "ALTER SYSTEM SET sga_max_size = 1G SCOPE = SPFILE",
+              "sqlBind": null,
+              "statementType": "ALTER SYSTEM",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1000804,
+              "osProcess": "164",
+              "applicationContexts": null,
+              "sessionId": 3380721199,
+              "username": "SYS",
+              "actionName": "ALTER SYSTEM",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER SYSTEM",
+              "sqlText": "ALTER SYSTEM SET sga_target = 8G SCOPE = SPFILE",
+              "sqlBind": null,
+              "statementType": "ALTER SYSTEM",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "statementId": 6,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 2
+            },
+            {
+              "scn": 1000806,
+              "osProcess": "188",
+              "applicationContexts": null,
+              "sessionId": 1694239746,
+              "username": "SYS",
+              "actionName": "ALTER SYSTEM",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER SYSTEM",
+              "sqlText": "ALTER SYSTEM SET undo_retention = 3600 COMMENT = 'corrections de la reception' SCOPE = BOTH",
+              "sqlBind": null,
+              "statementType": "ALTER SYSTEM",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            }
+          ]
         }
       },
       "oracleIdentity": {
@@ -2663,7 +2919,7 @@
         },
         {
           "path": "/etc/hosts",
-          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tpc-visiteur\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n",
+          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tpc-visiteur\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tip6-localhost ip6-loopback\nfe00::0\tip6-localnet\nff00::0\tip6-mcastprefix\nff02::1\tip6-allnodes\nff02::2\tip6-allrouters\nff02::3\tip6-allhosts\n",
           "uid": 0,
           "gid": 0,
           "mode": 420

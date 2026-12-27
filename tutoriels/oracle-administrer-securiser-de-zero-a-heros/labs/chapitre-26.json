@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "Oracle de zero a heros - Hotel des Trois Sapins",
-  "exportedAt": "2026-12-24T12:45:00.897Z",
+  "exportedAt": "2026-12-27T03:33:38.647Z",
   "devices": [
     {
-      "id": "1798445105000-1",
+      "id": "1798445104000-1",
       "type": "switch-generic",
       "name": "SW-HOTEL",
       "x": 420,
@@ -110,7 +110,7 @@
       ]
     },
     {
-      "id": "1798445105000-2",
+      "id": "1798445104000-2",
       "type": "linux-server",
       "name": "SRV-ORA",
       "x": 120,
@@ -336,33 +336,6 @@
       "removedPaths": [
         "/var/log/journal/b17544de305ea2d5ad6d64497f4e0c83"
       ],
-      "linuxServices": [
-        {
-          "name": "apparmor",
-          "enabled": "enabled",
-          "active": false
-        },
-        {
-          "name": "systemd-journald",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-audit.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-dev-log.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald.socket",
-          "enabled": "static",
-          "active": false
-        }
-      ],
       "oracle": {
         "profiles": [
           {
@@ -529,7 +502,7 @@
               "defaultTablespace": "USERS",
               "temporaryTablespace": "TEMP",
               "accountStatus": "LOCKED",
-              "lockDate": "2026-12-28T08:05:05.000Z",
+              "lockDate": "2026-12-28T08:05:04.000Z",
               "expiryDate": null,
               "created": "2026-12-28T08:05:00.000Z",
               "profile": "DEFAULT",
@@ -546,7 +519,7 @@
               "accountStatus": "OPEN",
               "lockDate": null,
               "expiryDate": null,
-              "created": "2026-12-28T08:05:05.000Z",
+              "created": "2026-12-28T08:05:04.000Z",
               "profile": "PERSONNEL",
               "authenticationType": "PASSWORD"
             },
@@ -561,7 +534,7 @@
               "accountStatus": "OPEN",
               "lockDate": null,
               "expiryDate": null,
-              "created": "2026-12-28T08:05:05.000Z",
+              "created": "2026-12-28T08:05:04.000Z",
               "profile": "DEFAULT",
               "authenticationType": "NONE"
             }
@@ -625,7 +598,7 @@
           "format": "ORACLE-SIM-DATAPUMP",
           "version": 1,
           "mode": "FULL",
-          "exportedAt": "2026-12-28T08:05:05.000Z",
+          "exportedAt": "2026-12-28T08:05:04.000Z",
           "tables": [
             {
               "schema": "HOTEL",
@@ -1871,7 +1844,7 @@
                   {
                     "failedCount": 1,
                     "lastFailedAt": {
-                      "$date": "2026-12-28T08:05:01.000Z"
+                      "$date": "2026-12-28T08:05:00.000Z"
                     },
                     "lockedAt": null,
                     "lockReason": null,
@@ -1886,7 +1859,7 @@
                     "lockedAt": null,
                     "lockReason": null,
                     "lastSuccessAt": {
-                      "$date": "2026-12-28T08:05:05.000Z"
+                      "$date": "2026-12-28T08:05:04.000Z"
                     }
                   }
                 ],
@@ -1898,7 +1871,7 @@
                     "lockedAt": null,
                     "lockReason": null,
                     "lastSuccessAt": {
-                      "$date": "2026-12-28T08:05:05.000Z"
+                      "$date": "2026-12-28T08:05:04.000Z"
                     }
                   }
                 ],
@@ -1908,11 +1881,11 @@
                     "failedCount": 0,
                     "lastFailedAt": null,
                     "lockedAt": {
-                      "$date": "2026-12-28T08:05:05.000Z"
+                      "$date": "2026-12-28T08:05:04.000Z"
                     },
                     "lockReason": "DBA",
                     "lastSuccessAt": {
-                      "$date": "2026-12-28T08:05:05.000Z"
+                      "$date": "2026-12-28T08:05:04.000Z"
                     }
                   }
                 ],
@@ -1924,7 +1897,7 @@
                     "lockedAt": null,
                     "lockReason": null,
                     "lastSuccessAt": {
-                      "$date": "2026-12-28T08:05:05.000Z"
+                      "$date": "2026-12-28T08:05:04.000Z"
                     }
                   }
                 ],
@@ -1950,7 +1923,7 @@
                     {
                       "password": "Provisoire-26",
                       "changedAt": {
-                        "$date": "2026-12-28T08:05:05.000Z"
+                        "$date": "2026-12-28T08:05:04.000Z"
                       }
                     }
                   ]
@@ -1961,13 +1934,13 @@
                     {
                       "password": "un chamois sur la crete",
                       "changedAt": {
-                        "$date": "2026-12-28T08:05:05.000Z"
+                        "$date": "2026-12-28T08:05:04.000Z"
                       }
                     },
                     {
                       "password": "une marmotte sous la neige",
                       "changedAt": {
-                        "$date": "2026-12-28T08:05:05.000Z"
+                        "$date": "2026-12-28T08:05:04.000Z"
                       }
                     }
                   ]
@@ -1997,13 +1970,13 @@
                 [
                   "KARIM",
                   {
-                    "$date": "2026-12-28T08:05:05.000Z"
+                    "$date": "2026-12-28T08:05:04.000Z"
                   }
                 ],
                 [
                   "LUCIE",
                   {
-                    "$date": "2026-12-28T08:05:05.000Z"
+                    "$date": "2026-12-28T08:05:04.000Z"
                   }
                 ],
                 [
@@ -2015,7 +1988,7 @@
                 [
                   "NADIA",
                   {
-                    "$date": "2026-12-28T08:05:05.000Z"
+                    "$date": "2026-12-28T08:05:04.000Z"
                   }
                 ]
               ]
@@ -2030,12 +2003,1278 @@
                 [
                   "LUCIE",
                   {
-                    "$date": "2026-12-28T08:05:05.000Z"
+                    "$date": "2026-12-28T08:05:04.000Z"
                   }
                 ]
               ]
             }
+          },
+          "optimizerStatistics": {
+            "modifications": {
+              "$map": [
+                [
+                  "HR.REGIONS",
+                  {
+                    "inserts": 4,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HR.COUNTRIES",
+                  {
+                    "inserts": 10,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HR.LOCATIONS",
+                  {
+                    "inserts": 8,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HR.DEPARTMENTS",
+                  {
+                    "inserts": 11,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HR.JOBS",
+                  {
+                    "inserts": 19,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HR.EMPLOYEES",
+                  {
+                    "inserts": 20,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HR.JOB_HISTORY",
+                  {
+                    "inserts": 5,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "SCOTT.DEPT",
+                  {
+                    "inserts": 4,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "SCOTT.EMP",
+                  {
+                    "inserts": 14,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "SCOTT.SALGRADE",
+                  {
+                    "inserts": 5,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.STTM_CUSTOMER",
+                  {
+                    "inserts": 12,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.STTM_KYC_MASTER",
+                  {
+                    "inserts": 12,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.STTM_KYC_RETAIL",
+                  {
+                    "inserts": 8,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.SMTB_USER",
+                  {
+                    "inserts": 6,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.STTM_CUST_ACCOUNT",
+                  {
+                    "inserts": 20,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.STTB_ACCOUNT",
+                  {
+                    "inserts": 20,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.CYTB_RATES_HISTORY",
+                  {
+                    "inserts": 14,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.ACTB_HISTORY",
+                  {
+                    "inserts": 24,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.ACTB_ACCBAL_HISTORY",
+                  {
+                    "inserts": 25,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.CLTB_ACCOUNT_APPS_MASTER",
+                  {
+                    "inserts": 3,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.CLTB_ACCOUNT_SCHEDULES",
+                  {
+                    "inserts": 29,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.DETB_RTL_TELLER",
+                  {
+                    "inserts": 5,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.FBTB_TILL_TXN_DETAIL_HIST",
+                  {
+                    "inserts": 7,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:00.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HOTEL.EMPLOYES",
+                  {
+                    "inserts": 0,
+                    "updates": 1,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:04.000Z"
+                    }
+                  }
+                ],
+                [
+                  "NADIA.NOTES",
+                  {
+                    "inserts": 1,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:04.000Z"
+                    }
+                  }
+                ]
+              ]
+            },
+            "columnsUsed": {
+              "$set": [
+                "HOTEL.EMPLOYES.COMPTE"
+              ]
+            }
           }
+        },
+        "auditTrails": {
+          "unifiedAuditTrail": [
+            {
+              "scn": 1000802,
+              "osProcess": "111",
+              "sessionId": 83862730,
+              "username": "SYSTEM",
+              "actionName": "LOGON",
+              "returncode": 1017,
+              "osUsername": "user",
+              "userhost": "pc-visiteur",
+              "terminal": "pts/0",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "objName": null,
+              "objOwner": null,
+              "sqlText": null,
+              "privUsed": null,
+              "statementType": "LOGON",
+              "policies": "ORA_LOGON_FAILURES",
+              "currentUser": "SYSTEM",
+              "authenticationType": "(TYPE=(DATABASE));(CLIENT ADDRESS=((ADDRESS=(PROTOCOL=tcp)(HOST=192.168.60.66)(PORT=32972))));",
+              "programName": "sqlplus@pc-visiteur (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001178,
+              "osProcess": "97",
+              "applicationContexts": null,
+              "sessionId": 1957842911,
+              "username": "SYS",
+              "actionName": "CREATE USER",
+              "objName": "NADIA",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, CREATE USER",
+              "sqlText": "CREATE USER nadia IDENTIFIED BY * DEFAULT TABLESPACE users",
+              "sqlBind": null,
+              "statementType": "CREATE USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001179,
+              "osProcess": "98",
+              "sessionId": 1750982050,
+              "username": "NADIA",
+              "actionName": "LOGON",
+              "returncode": 1045,
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "objName": null,
+              "objOwner": null,
+              "sqlText": null,
+              "privUsed": null,
+              "statementType": "LOGON",
+              "policies": "ORA_LOGON_FAILURES",
+              "currentUser": "NADIA",
+              "authenticationType": "(TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001184,
+              "osProcess": "106",
+              "applicationContexts": null,
+              "sessionId": 930788590,
+              "username": "SYS",
+              "actionName": "ALTER USER",
+              "objName": "NADIA",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER USER",
+              "sqlText": "ALTER USER nadia QUOTA 1M ON users",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001188,
+              "osProcess": "112",
+              "applicationContexts": null,
+              "sessionId": 3481014151,
+              "username": "SYS",
+              "actionName": "ALTER USER",
+              "objName": "TOM",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER USER",
+              "sqlText": "ALTER USER tom ACCOUNT LOCK",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001189,
+              "osProcess": "113",
+              "sessionId": 3791978520,
+              "username": "TOM",
+              "actionName": "LOGON",
+              "returncode": 28000,
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "objName": null,
+              "objOwner": null,
+              "sqlText": null,
+              "privUsed": null,
+              "statementType": "LOGON",
+              "policies": "ORA_LOGON_FAILURES",
+              "currentUser": "TOM",
+              "authenticationType": "(TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001189,
+              "osProcess": "116",
+              "applicationContexts": null,
+              "sessionId": 3853368692,
+              "username": "SYS",
+              "actionName": "DROP USER",
+              "objName": "SCOTT",
+              "objOwner": null,
+              "returncode": 1922,
+              "privUsed": "SYSDBA, DROP USER",
+              "sqlText": "DROP USER scott",
+              "sqlBind": null,
+              "statementType": "DROP USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001189,
+              "osProcess": "116",
+              "applicationContexts": null,
+              "sessionId": 3853368692,
+              "username": "SYS",
+              "actionName": "DROP USER",
+              "objName": "SCOTT",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, DROP USER",
+              "sqlText": "DROP USER scott CASCADE",
+              "sqlBind": null,
+              "statementType": "DROP USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 6,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 2
+            },
+            {
+              "scn": 1001191,
+              "osProcess": "117",
+              "sessionId": 3636887203,
+              "username": "SCOTT",
+              "actionName": "LOGON",
+              "returncode": 1017,
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "objName": null,
+              "objOwner": null,
+              "sqlText": null,
+              "privUsed": null,
+              "statementType": "LOGON",
+              "policies": "ORA_LOGON_FAILURES",
+              "currentUser": "SCOTT",
+              "authenticationType": "(TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001192,
+              "osProcess": "119",
+              "applicationContexts": null,
+              "sessionId": 3873960658,
+              "username": "SYS",
+              "actionName": "CREATE USER",
+              "objName": "ARCHIVES",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, CREATE USER",
+              "sqlText": "CREATE USER archives NO AUTHENTICATION DEFAULT TABLESPACE users QUOTA 10M ON users",
+              "sqlBind": null,
+              "statementType": "CREATE USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001194,
+              "osProcess": "121",
+              "applicationContexts": null,
+              "sessionId": 932437976,
+              "username": "SYS",
+              "actionName": "ALTER USER",
+              "objName": "HOTEL",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER USER",
+              "sqlText": "ALTER USER hotel GRANT CONNECT THROUGH odile",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001196,
+              "osProcess": "123",
+              "applicationContexts": null,
+              "sessionId": 1344013775,
+              "username": "SYS",
+              "actionName": "ALTER USER",
+              "objName": "HOTEL",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER USER",
+              "sqlText": "ALTER USER hotel REVOKE CONNECT THROUGH odile",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 6,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001572,
+              "osProcess": "99",
+              "applicationContexts": null,
+              "sessionId": 1227363942,
+              "username": "SYS",
+              "actionName": "ALTER PROFILE",
+              "objName": "DEFAULT",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER PROFILE",
+              "sqlText": "ALTER PROFILE DEFAULT LIMIT\nPASSWORD_LIFE_TIME 180\nPASSWORD_GRACE_TIME 7\nPASSWORD_REUSE_TIME UNLIMITED\nPASSWORD_REUSE_MAX  UNLIMITED\nFAILED_LOGIN_ATTEMPTS 10\nPASSWORD_LOCK_TIME 1\nINACTIVE_ACCOUNT_TIME UNLIMITED\nPASSWORD_VERIFY_FUNCTION ora12c_verify_function",
+              "sqlBind": null,
+              "statementType": "ALTER PROFILE",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001573,
+              "osProcess": "101",
+              "applicationContexts": null,
+              "sessionId": 2581591315,
+              "username": "SYS",
+              "actionName": "ALTER USER",
+              "objName": "KARIM",
+              "objOwner": null,
+              "returncode": 28003,
+              "privUsed": "SYSDBA, ALTER USER",
+              "sqlText": "ALTER USER karim IDENTIFIED BY *",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001573,
+              "osProcess": "101",
+              "applicationContexts": null,
+              "sessionId": 2581591315,
+              "username": "SYS",
+              "actionName": "ALTER USER",
+              "objName": "KARIM",
+              "objOwner": null,
+              "returncode": 28003,
+              "privUsed": "SYSDBA, ALTER USER",
+              "sqlText": "ALTER USER karim IDENTIFIED BY *",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 6,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 2
+            },
+            {
+              "scn": 1001573,
+              "osProcess": "101",
+              "applicationContexts": null,
+              "sessionId": 2581591315,
+              "username": "SYS",
+              "actionName": "ALTER USER",
+              "objName": "KARIM",
+              "objOwner": null,
+              "returncode": 28003,
+              "privUsed": "SYSDBA, ALTER USER",
+              "sqlText": "ALTER USER karim IDENTIFIED BY *",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 7,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 3
+            },
+            {
+              "scn": 1001574,
+              "osProcess": "101",
+              "applicationContexts": null,
+              "sessionId": 2581591315,
+              "username": "SYS",
+              "actionName": "ALTER USER",
+              "objName": "KARIM",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER USER",
+              "sqlText": "ALTER USER karim IDENTIFIED BY *",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 8,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 4
+            },
+            {
+              "scn": 1001576,
+              "osProcess": "103",
+              "applicationContexts": null,
+              "sessionId": 2661476006,
+              "username": "SYS",
+              "actionName": "CREATE PROFILE",
+              "objName": "PERSONNEL",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, CREATE PROFILE",
+              "sqlText": "CREATE PROFILE personnel LIMIT\n  FAILED_LOGIN_ATTEMPTS 3\n  PASSWORD_LOCK_TIME 1/24\n  PASSWORD_LIFE_TIME 180\n  PASSWORD_GRACE_TIME 7\n  PASSWORD_REUSE_MAX 5\n  PASSWORD_REUSE_TIME 365\n  PASSWORD_VERIFY_FUNCTION ora12c_verify_function\n  SESSIONS_PER_USER 3\n  IDLE_TIME 30",
+              "sqlBind": null,
+              "statementType": "CREATE PROFILE",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001578,
+              "osProcess": "103",
+              "applicationContexts": null,
+              "sessionId": 2661476006,
+              "username": "SYS",
+              "actionName": "ALTER USER",
+              "objName": "ODILE",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER USER",
+              "sqlText": "ALTER USER odile PROFILE personnel",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 6,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 2
+            },
+            {
+              "scn": 1001580,
+              "osProcess": "103",
+              "applicationContexts": null,
+              "sessionId": 2661476006,
+              "username": "SYS",
+              "actionName": "ALTER USER",
+              "objName": "KARIM",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER USER",
+              "sqlText": "ALTER USER karim PROFILE personnel",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 7,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 3
+            },
+            {
+              "scn": 1001582,
+              "osProcess": "103",
+              "applicationContexts": null,
+              "sessionId": 2661476006,
+              "username": "SYS",
+              "actionName": "ALTER USER",
+              "objName": "LUCIE",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER USER",
+              "sqlText": "ALTER USER lucie PROFILE personnel",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 8,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 4
+            },
+            {
+              "scn": 1001584,
+              "osProcess": "103",
+              "applicationContexts": null,
+              "sessionId": 2661476006,
+              "username": "SYS",
+              "actionName": "ALTER USER",
+              "objName": "NADIA",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER USER",
+              "sqlText": "ALTER USER nadia PROFILE personnel",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 9,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 5
+            },
+            {
+              "scn": 1001585,
+              "osProcess": "106",
+              "sessionId": 3973012456,
+              "username": "KARIM",
+              "actionName": "LOGON",
+              "returncode": 1017,
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "objName": null,
+              "objOwner": null,
+              "sqlText": null,
+              "privUsed": null,
+              "statementType": "LOGON",
+              "policies": "ORA_LOGON_FAILURES",
+              "currentUser": "KARIM",
+              "authenticationType": "(TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001585,
+              "osProcess": "107",
+              "sessionId": 1427486808,
+              "username": "KARIM",
+              "actionName": "LOGON",
+              "returncode": 1017,
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "objName": null,
+              "objOwner": null,
+              "sqlText": null,
+              "privUsed": null,
+              "statementType": "LOGON",
+              "policies": "ORA_LOGON_FAILURES",
+              "currentUser": "KARIM",
+              "authenticationType": "(TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001585,
+              "osProcess": "108",
+              "sessionId": 76046481,
+              "username": "KARIM",
+              "actionName": "LOGON",
+              "returncode": 1017,
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "objName": null,
+              "objOwner": null,
+              "sqlText": null,
+              "privUsed": null,
+              "statementType": "LOGON",
+              "policies": "ORA_LOGON_FAILURES",
+              "currentUser": "KARIM",
+              "authenticationType": "(TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001585,
+              "osProcess": "109",
+              "sessionId": 2133713609,
+              "username": "KARIM",
+              "actionName": "LOGON",
+              "returncode": 28000,
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "objName": null,
+              "objOwner": null,
+              "sqlText": null,
+              "privUsed": null,
+              "statementType": "LOGON",
+              "policies": "ORA_LOGON_FAILURES",
+              "currentUser": "KARIM",
+              "authenticationType": "(TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001586,
+              "osProcess": "112",
+              "applicationContexts": null,
+              "sessionId": 2158013106,
+              "username": "SYS",
+              "actionName": "ALTER USER",
+              "objName": "KARIM",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER USER",
+              "sqlText": "ALTER USER karim ACCOUNT UNLOCK",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001588,
+              "osProcess": "115",
+              "applicationContexts": null,
+              "sessionId": 4031458354,
+              "username": "SYS",
+              "actionName": "ALTER USER",
+              "objName": "LUCIE",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER USER",
+              "sqlText": "ALTER USER lucie IDENTIFIED BY * PASSWORD EXPIRE",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001590,
+              "osProcess": "117",
+              "applicationContexts": null,
+              "sessionId": 3508501583,
+              "username": "SYS",
+              "actionName": "ALTER PROFILE",
+              "objName": "PERSONNEL",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER PROFILE",
+              "sqlText": "ALTER PROFILE personnel LIMIT PASSWORD_VERIFY_FUNCTION verif_hotel",
+              "sqlBind": null,
+              "statementType": "ALTER PROFILE",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 6,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001591,
+              "osProcess": "117",
+              "applicationContexts": null,
+              "sessionId": 3508501583,
+              "username": "SYS",
+              "actionName": "ALTER USER",
+              "objName": "NADIA",
+              "objOwner": null,
+              "returncode": 28003,
+              "privUsed": "SYSDBA, ALTER USER",
+              "sqlText": "ALTER USER nadia IDENTIFIED BY *",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 7,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 2
+            },
+            {
+              "scn": 1001591,
+              "osProcess": "117",
+              "applicationContexts": null,
+              "sessionId": 3508501583,
+              "username": "SYS",
+              "actionName": "ALTER USER",
+              "objName": "NADIA",
+              "objOwner": null,
+              "returncode": 28003,
+              "privUsed": "SYSDBA, ALTER USER",
+              "sqlText": "ALTER USER nadia IDENTIFIED BY *",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 8,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 3
+            },
+            {
+              "scn": 1001592,
+              "osProcess": "117",
+              "applicationContexts": null,
+              "sessionId": 3508501583,
+              "username": "SYS",
+              "actionName": "ALTER USER",
+              "objName": "NADIA",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER USER",
+              "sqlText": "ALTER USER nadia IDENTIFIED BY *",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 9,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 4
+            },
+            {
+              "scn": 1001593,
+              "osProcess": "120",
+              "applicationContexts": null,
+              "sessionId": 3211702295,
+              "username": "NADIA",
+              "actionName": "ALTER USER",
+              "objName": "NADIA",
+              "objOwner": null,
+              "returncode": 28221,
+              "privUsed": null,
+              "sqlText": "ALTER USER nadia IDENTIFIED BY *",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 7,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "NADIA",
+              "authenticationType": "(TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001594,
+              "osProcess": "120",
+              "applicationContexts": null,
+              "sessionId": 3211702295,
+              "username": "NADIA",
+              "actionName": "ALTER USER",
+              "objName": "NADIA",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": null,
+              "sqlText": "ALTER USER nadia IDENTIFIED BY * REPLACE *",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 8,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "NADIA",
+              "authenticationType": "(TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 2
+            },
+            {
+              "scn": 1001596,
+              "osProcess": "122",
+              "applicationContexts": null,
+              "sessionId": 765735653,
+              "username": "SYS",
+              "actionName": "CREATE PROFILE",
+              "objName": "APPLICATION",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, CREATE PROFILE",
+              "sqlText": "CREATE PROFILE application LIMIT\n  FAILED_LOGIN_ATTEMPTS 10\n  PASSWORD_LIFE_TIME UNLIMITED\n  PASSWORD_VERIFY_FUNCTION ora12c_verify_function",
+              "sqlBind": null,
+              "statementType": "CREATE PROFILE",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001598,
+              "osProcess": "122",
+              "applicationContexts": null,
+              "sessionId": 765735653,
+              "username": "SYS",
+              "actionName": "ALTER USER",
+              "objName": "HOTEL",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER USER",
+              "sqlText": "ALTER USER hotel PROFILE application",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:04.000Z"
+              },
+              "statementId": 6,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 2
+            }
+          ]
         }
       },
       "oracleIdentity": {
@@ -2101,7 +3340,7 @@
       }
     },
     {
-      "id": "1798445105000-3",
+      "id": "1798445104000-3",
       "type": "linux-server",
       "name": "SRV-APPLI",
       "x": 270,
@@ -2299,37 +3538,10 @@
       ],
       "removedPaths": [
         "/var/log/journal/2e3673de1e0bced1f0f63e1c86c8f7cf"
-      ],
-      "linuxServices": [
-        {
-          "name": "apparmor",
-          "enabled": "enabled",
-          "active": false
-        },
-        {
-          "name": "systemd-journald",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-audit.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-dev-log.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald.socket",
-          "enabled": "static",
-          "active": false
-        }
       ]
     },
     {
-      "id": "1798445105000-4",
+      "id": "1798445104000-4",
       "type": "linux-server",
       "name": "SRV-COFFRE",
       "x": 420,
@@ -2514,37 +3726,10 @@
       ],
       "removedPaths": [
         "/var/log/journal/65ae255d8c49b4b5858bdaeb53d17dd8"
-      ],
-      "linuxServices": [
-        {
-          "name": "apparmor",
-          "enabled": "enabled",
-          "active": false
-        },
-        {
-          "name": "systemd-journald",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-audit.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-dev-log.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald.socket",
-          "enabled": "static",
-          "active": false
-        }
       ]
     },
     {
-      "id": "1798445105000-5",
+      "id": "1798445104000-5",
       "type": "linux-pc",
       "name": "PC-VISITEUR",
       "x": 570,
@@ -2616,7 +3801,7 @@
         },
         {
           "path": "/etc/hosts",
-          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tpc-visiteur\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n",
+          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tpc-visiteur\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tip6-localhost ip6-loopback\nfe00::0\tip6-localnet\nff00::0\tip6-mcastprefix\nff02::1\tip6-allnodes\nff02::2\tip6-allrouters\nff02::3\tip6-allhosts\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -2730,33 +3915,6 @@
       "removedPaths": [
         "/var/log/journal/f84977272ed9507d6267a66a3f6c117e"
       ],
-      "linuxServices": [
-        {
-          "name": "apparmor",
-          "enabled": "enabled",
-          "active": false
-        },
-        {
-          "name": "systemd-journald",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-audit.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-dev-log.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald.socket",
-          "enabled": "static",
-          "active": false
-        }
-      ],
       "oracleInstalled": true,
       "oracleIdentity": {
         "dbid": 3050446664,
@@ -2765,7 +3923,7 @@
           {
             "key": 1,
             "resetScn": 1,
-            "resetTime": "2026-12-28T08:05:01.000Z",
+            "resetTime": "2026-12-28T08:05:00.000Z",
             "status": "CURRENT",
             "priorKey": 0
           }
@@ -2777,43 +3935,43 @@
         "alertLog": [
           {
             "recordId": 1,
-            "atMs": 1798445105000,
-            "wallIso": "2026-12-28T08:05:05.000",
+            "atMs": 1798445104000,
+            "wallIso": "2026-12-28T08:05:04.000",
             "offset": "+00:00",
             "text": "Starting ORACLE instance (normal)"
           },
           {
             "recordId": 2,
-            "atMs": 1798445105000,
-            "wallIso": "2026-12-28T08:05:05.000",
+            "atMs": 1798445104000,
+            "wallIso": "2026-12-28T08:05:04.000",
             "offset": "+00:00",
             "text": "ALTER DATABASE   MOUNT"
           },
           {
             "recordId": 3,
-            "atMs": 1798445105000,
-            "wallIso": "2026-12-28T08:05:05.000",
+            "atMs": 1798445104000,
+            "wallIso": "2026-12-28T08:05:04.000",
             "offset": "+00:00",
             "text": "Completed: ALTER DATABASE   MOUNT"
           },
           {
             "recordId": 4,
-            "atMs": 1798445105000,
-            "wallIso": "2026-12-28T08:05:05.000",
+            "atMs": 1798445104000,
+            "wallIso": "2026-12-28T08:05:04.000",
             "offset": "+00:00",
             "text": "ALTER DATABASE OPEN"
           },
           {
             "recordId": 5,
-            "atMs": 1798445105000,
-            "wallIso": "2026-12-28T08:05:05.000",
+            "atMs": 1798445104000,
+            "wallIso": "2026-12-28T08:05:04.000",
             "offset": "+00:00",
             "text": "Completed checkpoint up to RBA, SCN: 1000368"
           },
           {
             "recordId": 6,
-            "atMs": 1798445105000,
-            "wallIso": "2026-12-28T08:05:05.000",
+            "atMs": 1798445104000,
+            "wallIso": "2026-12-28T08:05:04.000",
             "offset": "+00:00",
             "text": "Completed: ALTER DATABASE OPEN"
           }
@@ -2821,7 +3979,7 @@
       }
     },
     {
-      "id": "1798445105000-6",
+      "id": "1798445104000-6",
       "type": "linux-pc",
       "name": "PC-ADMIN",
       "x": 720,
@@ -2999,69 +4157,42 @@
       ],
       "removedPaths": [
         "/var/log/journal/fca78d953324a74525a2293f3b7db51a"
-      ],
-      "linuxServices": [
-        {
-          "name": "apparmor",
-          "enabled": "enabled",
-          "active": false
-        },
-        {
-          "name": "systemd-journald",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-audit.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-dev-log.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald.socket",
-          "enabled": "static",
-          "active": false
-        }
       ]
     }
   ],
   "connections": [
     {
-      "sourceDeviceId": "1798445105000-2",
+      "sourceDeviceId": "1798445104000-2",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798445105000-1",
+      "targetDeviceId": "1798445104000-1",
       "targetInterfaceId": "eth1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798445105000-3",
+      "sourceDeviceId": "1798445104000-3",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798445105000-1",
+      "targetDeviceId": "1798445104000-1",
       "targetInterfaceId": "eth2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798445105000-4",
+      "sourceDeviceId": "1798445104000-4",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798445105000-1",
+      "targetDeviceId": "1798445104000-1",
       "targetInterfaceId": "eth3",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798445105000-5",
+      "sourceDeviceId": "1798445104000-5",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798445105000-1",
+      "targetDeviceId": "1798445104000-1",
       "targetInterfaceId": "eth4",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798445105000-6",
+      "sourceDeviceId": "1798445104000-6",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798445105000-1",
+      "targetDeviceId": "1798445104000-1",
       "targetInterfaceId": "eth5",
       "type": "ethernet"
     }

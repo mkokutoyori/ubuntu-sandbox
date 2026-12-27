@@ -58,7 +58,7 @@ Explained.
 SQL> SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY);
 
 PLAN_TABLE_OUTPUT
------------------------------------------------------------------------------------------------------
+--------------------------------------------------------------------------------------------------------------
 Plan hash value: 917187630
 
 -----------------------------------------------------------------------------------------------------
@@ -127,14 +127,14 @@ Explained.
 SQL> SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY);
 
 PLAN_TABLE_OUTPUT
-------------------------------------------------------------------------------
+--------------------------------------------------------------------------------------------------------------
 Plan hash value: 14221250
 
 ------------------------------------------------------------------------------
 | Id  | Operation         | Name     | Rows  | Bytes | Cost (%CPU)| Time     |
 ------------------------------------------------------------------------------
-|   0 | SELECT STATEMENT  |          | 30000 | 2197K |   179   (0)| 00:00:01 |
-|*  1 |  TABLE ACCESS FULL| DOSSIERS | 30000 | 2197K |   179   (0)| 00:00:01 |
+|   0 | SELECT STATEMENT  |          | 30000 |  2197K|   179   (0)| 00:00:01 |
+|*  1 |  TABLE ACCESS FULL| DOSSIERS | 30000 |  2197K|   179   (0)| 00:00:01 |
 ------------------------------------------------------------------------------
 
 Predicate Information (identified by operation id):
@@ -187,7 +187,7 @@ Explained.
 SQL> SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY);
 
 PLAN_TABLE_OUTPUT
------------------------------------------------------------------------------------------------------
+--------------------------------------------------------------------------------------------------------------
 Plan hash value: 917187630
 
 -----------------------------------------------------------------------------------------------------
@@ -302,13 +302,13 @@ BEGIN DBMS_STATS.GATHER_TABLE_STATS('HOTEL', 'DOSSIERS'); END;
 *
 ERROR at line 1:
 ORA-20005: object statistics are locked (stattype = ALL)
-ORA-06512: at "SYS.DBMS_STATS", line 40753
-ORA-06512: at "SYS.DBMS_STATS", line 40037
+ORA-06512: at "SYS.DBMS_STATS", line 40751
+ORA-06512: at "SYS.DBMS_STATS", line 40035
 ORA-06512: at "SYS.DBMS_STATS", line 9393
 ORA-06512: at "SYS.DBMS_STATS", line 10317
-ORA-06512: at "SYS.DBMS_STATS", line 39326
-ORA-06512: at "SYS.DBMS_STATS", line 40185
-ORA-06512: at "SYS.DBMS_STATS", line 40734
+ORA-06512: at "SYS.DBMS_STATS", line 39324
+ORA-06512: at "SYS.DBMS_STATS", line 40183
+ORA-06512: at "SYS.DBMS_STATS", line 40732
 ORA-06512: at line 1
 
 SQL> EXEC DBMS_STATS.UNLOCK_TABLE_STATS('HOTEL', 'DOSSIERS')
