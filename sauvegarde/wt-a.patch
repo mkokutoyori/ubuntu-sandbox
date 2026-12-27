@@ -3052,7 +3052,7 @@ index b6f4cc28f..c90699b46 100644
  | 7 | Échanges SMB non signés | moyenne | **fermé** (chapitre 8) |
  | 8 | Bureau à distance ouvert à tous | élevée | ouvert : chapitres 11 et 12 |
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md
-index 4fcd7661f..c0630c9cf 100644
+index 4fcd7661f..caece569f 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md
 @@ -45,7 +45,7 @@ L'intérieur ne raconte que la moitié de l'histoire. Entre un port qui écoute
@@ -3084,7 +3084,7 @@ index 4fcd7661f..c0630c9cf 100644
 -Sur un vrai serveur, vous verriez aussi quelques numéros à partir de 49664. Ce sont encore des services RPC, qui prennent un port libre au démarrage et le confient au 135. Notre laboratoire ne les montre pas ; chez vous, traitez-les comme le 135.
 +Des dizaines de services de Windows répondent ainsi. Plutôt que de réserver un numéro célèbre à chacun, Windows leur donne au démarrage un port libre, pris entre 49152 et 65535. Mais comment les appeler, si l'on ne connaît pas leur numéro ? On passe par le **standard**, comme dans une grande entreprise. Le port **135** est la standardiste : on lui demande un service, elle répond « poste 49667 », et l'on rappelle ce numéro.
 +
-+Voilà pourquoi votre liste contient ces ports : `lsass` (qui vérifie les mots de passe), `wininit` (le démarrage de Windows), les journaux, le planificateur de tâches, le spouleur d'impression (qui fait patienter les documents devant l'imprimante) et `services` (le chef des services eux-mêmes). Sur un autre serveur, ou après un redémarrage, les numéros peuvent être distribués autrement : c'est le programme qui compte, pas le numéro.
++Voilà pourquoi votre liste contient ces ports : `lsass` (qui vérifie les mots de passe), `wininit` (le démarrage de Windows), les journaux et le planificateur de tâches (chacun dans son `svchost`), `spoolsv`, le spouleur d'impression (qui fait patienter les documents devant l'imprimante) et `services` (le chef des services eux-mêmes). Sur un autre serveur, ou après un redémarrage, les numéros peuvent être distribués autrement : c'est le programme qui compte, pas le numéro.
 +
 +On ne ferme pas ces programmes : Windows ne vivrait pas sans eux. On empêche les visiteurs d'y arriver, et ce sera le travail du pare-feu, au chapitre 16. Un seul fait exception, le spouleur : nous le retrouverons au chapitre 20. Les trois lignes « personne », en revanche, sont pour nous.
  
