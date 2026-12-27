@@ -93,5 +93,5 @@ export interface DomainPrincipal {
 export interface DomainPrincipals {
   readonly netbios: string;
   readonly dnsName: string;
-  find(sam: string): DomainPrincipal | null;
+  find(identity: string): DomainPrincipal | null;
 }

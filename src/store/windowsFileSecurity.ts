@@ -17,7 +17,8 @@ function sameDescriptor(left: WinSecurityDescriptor, right: WinSecurityDescripto
 }
 
 function isCreationDefault(descriptor: WinSecurityDescriptor): boolean {
-  return descriptor.owner === CREATION_OWNER && descriptor.acl.length === 0 && !descriptor.aclProtected && descriptor.sacl.length === 0;
+  return descriptor.owner === CREATION_OWNER && descriptor.acl.length === 0 && !descriptor.aclProtected && descriptor.sacl.length === 0
+    && descriptor.label === undefined && !descriptor.keepsAclOrder;
 }
 
 function containsAny(directory: string, paths: readonly string[]): boolean {

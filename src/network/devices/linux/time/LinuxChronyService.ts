@@ -317,6 +317,10 @@ export class LinuxChronyService {
     this.commandKey = '';
   }
 
+  abandonNameLookups(): void {
+    this.resolution?.reset();
+  }
+
   stop(): void {
     if (!this.actif) return;
     this.closeCommandChannel();

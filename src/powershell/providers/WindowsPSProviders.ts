@@ -90,7 +90,7 @@ import type {
   AdKdsRootKeyInfo, AdServiceAccountInfo,
   AdGenericObjectInfo, AdOptionalFeatureInfo, AddGroupMemberOptions, AdMemberLink, NetIPAddressOptions, NetIPAddressUpdate, NetRouteAttributes,
   AdAttributeSchemaInfo, AdObjectClassSchemaInfo, AdForestInfo, AdDomainInfo, AdTrustInfo,
-  AdReplicationConnectionInfo, AdReplicationFailureInfo, AdPasswordPolicyInfo, AdFineGrainedPasswordPolicyInfo, AdAccessRuleInfo,
+  AdReplicationConnectionInfo, AdReplicationFailureInfo, AdPasswordPolicyInfo, AdFineGrainedPasswordPolicyInfo, AdAccessRuleInfo, AdSecurityHeader,
   IComputerProvider, DomainMembershipInfo,
   IGpoProvider, GpoInfo, GpLinkOptions, GpRegistryValueInfo,
   IIisProvider, IisOpResult, WebsiteInfo, AppPoolInfo, NewAppPoolOptions, WebModuleInfo,
@@ -359,6 +359,7 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
       principal: users.accessEntryName(ace.principal) ?? ace.principal, type: ace.type, permissions: [...ace.permissions],
       ...(ace.inherit && ace.inherit.length > 0 ? { inherit: ace.inherit.filter(isAceInheritFlag) } : {}),
     }));
+    delete e.keepsAclOrder;
     if (previous !== null) this.pc.announceDescriptorChange(abs, previous);
     return true;
   }
@@ -821,9 +822,13 @@ class WindowsAdAdapter implements IAdProvider {
     return store.getAcl(dn);
   }
 
-  setAcl(dn: string, rules: AdAccessRuleInfo[]): AdOpResult {
+  describeSecurity(dn: string): AdSecurityHeader | null {
+    return this.requireStore('Get-ACL').describeSecurity(dn);
+  }
+
+  setAcl(dn: string, rules: AdAccessRuleInfo[], owner?: string): AdOpResult {
     const store = this.requireStore('Set-ACL');
-    return store.setAcl(dn, rules);
+    return store.setAcl(dn, rules, owner);
   }
 
   getDefaultDomainPasswordPolicy(): AdPasswordPolicyInfo {
@@ -1109,11 +1114,16 @@ class WindowsAdAdapter implements IAdProvider {
     if (denied) return denied;
     return store.setObjectAttributes(dn, replace);
   }
-  restoreObject(dn: string, targetPathDn?: string): AdOpResult {
+  restoreObject(identity: string, targetPathDn?: string, newName?: string): AdOpResult {
     const store = this.requireStore('Restore-ADObject');
     const denied = this.requireAdmin('Restore-ADObject');
     if (denied) return denied;
-    return store.restoreObject(dn, targetPathDn);
+    return store.restoreObject(identity, targetPathDn, newName);
+  }
+
+  removeObject(identity: string, opts: { recursive: boolean; includeDeleted: boolean }): AdOpResult {
+    const store = this.requireStore('Remove-ADObject');
+    return this.requireAdmin('Remove-ADObject') ?? store.removeObject(identity, opts);
   }
 
   getComputer(identity: string): AdComputerInfo | null {
@@ -1311,7 +1321,7 @@ class WindowsAdAdapter implements IAdProvider {
     const holder = this.directoryServer(this.fqdn(targetHostname.split('.')[0], store.dnsName));
     if (holder === null) return { ok: false, message: UNREACHABLE };
     return this.connected(holder, target, (remote) => {
-      for (const { named } of wanted) if (named !== null) remote.takeRole(named);
+      for (const { named } of wanted) if (named !== null) remote.takeRole(named, force);
       return { ok: true, message: '' };
     });
   }

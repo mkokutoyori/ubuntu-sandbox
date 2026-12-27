@@ -7226,6 +7226,10 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     return this.socle.get().table;
   }
 
+  releaseCommandTable(): void {
+    this.socle.release();
+  }
+
   /**
    * Un chemin migre emmene sa NEGATION avec lui.
    *

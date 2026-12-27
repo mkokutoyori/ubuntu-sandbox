@@ -22,7 +22,7 @@ Source        Description      HotFixID      InstalledBy          InstalledOn
 ------        -----------      --------      -----------          -----------
 SRV-ARPEGE    Security Update  KB5011497     NT AUTHORITY\SYSTEM  3/8/2022 12:00:00 AM
 PS C:\Users\Administrator> Get-Date
-Monday, December 21, 2026 11:38:45 AM
+Monday, December 21, 2026 11:44:50 AM
 ```
 
 La première ligne donne la version complète de Windows. Découpons-la :
@@ -379,8 +379,8 @@ Ne laissez jamais le port 8530 visible d'Internet. En octobre 2025, une faille d
 PS C:\Users\Administrator> Get-WsusComputer
 Computer   IP Address    Operating System                       Last Status Report
 --------   ----------    ----------------                       ------------------
-SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/21/2026 11:38:47 AM
-PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/21/2026 11:38:47 AM
+SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/21/2026 11:44:52 AM
+PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/21/2026 11:44:52 AM
 PS C:\Users\Administrator> Get-WsusUpdate -Status Needed | Format-Table Title,Approved -Wrap
 Title                                                                                                          Approved
 -----                                                                                                          --------
@@ -423,7 +423,7 @@ Une semaine passe.
 
 ```powershell
 PS C:\Users\Administrator> Get-Date
-Tuesday, December 29, 2026 11:39:00 AM
+Tuesday, December 29, 2026 11:45:06 AM
 PS C:\Users\Administrator> cmd /c ver
 Microsoft Windows [Version 10.0.20348.4648]
 PS C:\Users\Administrator> Get-HotFix
@@ -431,7 +431,7 @@ Source        Description      HotFixID      InstalledBy          InstalledOn
 ------        -----------      --------      -----------          -----------
 SRV-ARPEGE    Security Update  KB5073457     NT AUTHORITY\SYSTEM  12/27/2026 12:00:00 AM
 PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='System';Id=1074} -MaxEvents 1 | Format-List TimeCreated,Message
-TimeCreated : 12/27/2026 3:15:56 AM
+TimeCreated : 12/27/2026 3:15:02 AM
 Message     : The process C:\Windows\system32\svchost.exe (SRV-ARPEGE) has initiated the restart of computer SRV-ARPEGE on behalf of user NT AUTHORITY\SYSTEM for the following reason: Operating System: Service pack (Planned)
  Reason Code: 0x80020010
  Shutdown Type: restart
@@ -448,8 +448,8 @@ Count
 PS C:\Users\Administrator> Get-WsusComputer
 Computer   IP Address    Operating System                       Last Status Report
 --------   ----------    ----------------                       ------------------
-SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/28/2026 7:39:59 PM
-PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/21/2026 11:38:47 AM
+SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/28/2026 7:46:04 PM
+PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/21/2026 11:44:52 AM
 ```
 
 Plus rien ne manque. Vous gardez la seule décision qui compte, **approuver**, et la machine fait le reste.

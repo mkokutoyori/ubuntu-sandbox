@@ -200,7 +200,7 @@ import type { NetbiosName } from '@/network/netbios/NetbiosNamePacket';
 import {
   NETBIOS_NAME_PORT, NetbiosNameService, SUFFIX_DOMAIN_CONTROLLERS, SUFFIX_FILE_SERVER, SUFFIX_WORKSTATION, type NetbiosInterface,
 } from '@/network/netbios/NetbiosNameService';
-import type { DirectoryStore } from './windows/server/ad/DirectoryStore';
+import type { DirectoryStore, DomainFsmoRole } from './windows/server/ad/DirectoryStore';
 import { AD_WEB_SERVICES_PORT, closeOnUnreadableRequest, greetWithRpcOverHttp, KPASSWD_PORT, RPC_OVER_HTTP_ENDPOINT_MAPPER_PORT } from './windows/server/ad/domainControllerPorts';
 import { accountNameOf, principalKeyAmong, type PrincipalKey } from './windows/PrincipalName';
 import { createAuditIdentity, SYSTEM_SID, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
@@ -1047,8 +1047,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return { netbios: membership.netbiosName, dnsName: membership.dnsName, find: (sam) => this.principalOfJoinedDomain(membership, sam) };
   }
 
-  private principalOfOwnDirectory(sam: string): DomainPrincipal | null {
+  private principalOfOwnDirectory(identity: string): DomainPrincipal | null {
     const store = this.getDirectoryStore()!;
+    const sam = store.resolveSidToSam(identity);
     const user = store.getUser(sam);
     if (user) return { account: `${store.netbiosName}\\${user.sam}`, kind: 'User', sid: user.sid };
     const sid = store.getGroupSid(sam);
@@ -1057,7 +1058,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private principalOfJoinedDomain(membership: DomainMembership, sam: string): DomainPrincipal | null {
     const found = lookupDomainPrincipal(this.getTcpStack(), membership, { user: `${this.getHostname()}$`, password: membership.machineSecret }, sam);
-    if (found !== null && found.sid !== '') this.knownDomainSids.set(sam.toLowerCase(), found.sid);
+    if (found !== null && found.sid !== '') this.knownDomainSids.set(accountNameOf(found.account), found.sid);
     return found;
   }
 
@@ -2283,6 +2284,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.recordReplicationCycle(partnerIp, result, store, this.siteRelationTo(store, partnerIp));
     if (result.ok && result.applied > 0) this.onDirectoryReplicated(partnerIp);
     return result;
+  }
+
+  protected addressOfController(store: DirectoryStore, name: string): string | null {
+    return store.ipForDc(name) ?? this.resolveHostnameSync(`${name}.${store.dnsName}`)?.toString() ?? null;
+  }
+
+  protected pullFromRoleHolder(role: DomainFsmoRole): boolean {
+    const store = this.getDirectoryStore();
+    const holder = store?.getDomainFsmoRoleOwner(role) ?? '';
+    if (store === null || holder === '' || holder.toLowerCase() === this.getHostname().toLowerCase()) return true;
+    const address = this.addressOfController(store, holder);
+    return address !== null && this.replicateFrom(address).ok;
   }
 
   protected onDirectoryReplicated(_fromPartner: string): void {}
@@ -5776,6 +5789,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'whoami':  return cmdWhoami({ hostname: this.hostname, logonDomain: this.getEnvVars().get('USERDOMAIN'), userManager: this.userMgr, domainSession: this.domainSession, token: () => this.currentAccessToken() }, args);
       case 'icacls':  return cmdIcacls({
         fs: this.fs, cwd: this.cwd, userManager: this.userMgr, principal: this.currentPrincipal(),
+        sids: this.sidLookup(), mayRelabelAbove: this.holdsPrivilege('SeRelabelPrivilege'),
         mayAssignOwner: (path, owner) => this.mayAssignOwner(path, owner),
         descriptorChanged: (path, previous) => this.announceDescriptorChange(path, previous),
       }, args);
@@ -7217,12 +7231,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.runDueWork(remaining);
   }
 
+  protected runDirectoryMaintenance(_elapsedMs: number): void {}
+
   private runDueWork(ms: number): void {
     this.procMgr.advanceTime(ms);
     this.fireDueScheduledTasks();
     this.armScheduledTaskTrigger();
     this.runBackgroundGroupPolicyRefresh(ms);
     this.runBackgroundLapsPolicy();
+    this.runDirectoryMaintenance(ms);
     this.getDnsServerRole()?.tick();
     this.getDhcpServerRole()?.tick();
     this.svcMgr.advanceRecoveryTimers(this.simulatedDate().getTime());
@@ -8187,7 +8204,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       audit: new DirectoryWriteAudit(store.getTree(), this.directoryAudit()),
       subjectName: (name) => store.resolveIdentity(name.slice(name.lastIndexOf('\\') + 1)),
       constructedAttributes: (entry, wanted) => store.constructedAttributes(entry, wanted),
-      operate: (subject, changes) => performDirectoryOperation(store, this.getHostname(), subject, changes),
+      deletion: store.deletion,
+      operate: (subject, changes) => performDirectoryOperation(store, { hostName: this.getHostname(), pullFromHolder: (role) => this.pullFromRoleHolder(role) }, subject, changes),
       functionalLevels: () => ({ domain: rankOfDomainMode(store.domainMode), forest: rankOfForestMode(store.forestMode()) }),
       readAccess: (subject, dn, attribute) => new LapsDirectory(store).accessResult(subject, dn, attribute, 'read'),
       writeAccess: new DirectoryWriteAccess({
@@ -8195,7 +8213,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         holdsPrivilege: (privilege, sids) => this.userRights.heldBy(privilege, sids),
         delegatedAttribute: (subject, dn, attribute) =>
           (isLapsAttribute(attribute) ? new LapsDirectory(store).accessResult(subject, dn, attribute, 'write') : null),
-        completeCreation: (dn, creator) => store.completeCreation(dn, creator),
+        completeCreation: (dn, creation) => store.completeCreation(dn, creation),
+        securityDescriptor: (dn) => { const entry = store.getTree().getByDn(dn); return entry === null ? '' : store.securityDescriptorOf(entry); },
         writeSecurityDescriptor: (dn, descriptor) => store.writeSecurityDescriptor(dn, descriptor),
       }),
     }).register(socket);

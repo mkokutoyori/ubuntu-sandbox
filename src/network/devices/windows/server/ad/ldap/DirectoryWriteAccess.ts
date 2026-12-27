@@ -1,16 +1,21 @@
 import { USER_ACCOUNT_CONTROL, fileTimeValue } from '../adUser';
 import { mostSpecificClass, type DirectoryAccessControl } from '../DirectoryAccessControl';
-import { sddlDacl } from '../../../security/Sddl';
+import { sddlDacl, sddlOwner } from '../../../security/Sddl';
 import type { DirectoryRequester } from '../directoryIdentities';
-import type { DirectoryTree, Modification } from './DirectoryTree';
+import { isDeletedEntry, type DirectoryTree, type Modification } from './DirectoryTree';
 import { dnEquals, parentOf, parseDN, type DistinguishedName } from './LdapDN';
 import {
-  ERROR_DS_ATTRIBUTE_OWNED_BY_SAM, ERROR_DS_INSUFF_ACCESS_RIGHTS, ERROR_DS_MACHINE_ACCOUNT_QUOTA_EXCEEDED,
-  ERROR_INVALID_PARAMETER_CODE, ERROR_INVALID_PASSWORD, ERROR_INVALID_SECURITY_DESCR, win32LdapResult,
+  ERROR_DS_ATTRIBUTE_OWNED_BY_SAM, ERROR_DS_ILLEGAL_MOD_OPERATION, ERROR_DS_INSUFF_ACCESS_RIGHTS, ERROR_DS_MACHINE_ACCOUNT_QUOTA_EXCEEDED,
+  ERROR_INVALID_OWNER, ERROR_INVALID_PARAMETER_CODE, ERROR_INVALID_PASSWORD, ERROR_INVALID_SECURITY_DESCR, win32LdapResult,
 } from './ldapDiagnostic';
 import { LdapResultCode, type LdapResult } from './LdapMessage';
 
 export type WriteDecision<T> = { readonly refusal: LdapResult } | { readonly admitted: T; readonly written?: () => void };
+
+export interface ObjectCreation {
+  readonly owner?: string;
+  readonly creator?: string;
+}
 
 export interface DirectoryWriteHost {
   readonly tree: DirectoryTree;
@@ -18,7 +23,8 @@ export interface DirectoryWriteHost {
   now(): Date;
   holdsPrivilege(privilege: string, sids: ReadonlySet<string>): boolean;
   delegatedAttribute(subject: string, dn: DistinguishedName, attribute: string): number | null;
-  completeCreation(dn: DistinguishedName, creator: string | null): void;
+  completeCreation(dn: DistinguishedName, creation: ObjectCreation): void;
+  securityDescriptor(dn: DistinguishedName): string;
   writeSecurityDescriptor(dn: DistinguishedName, descriptor: string): void;
 }
 
@@ -32,10 +38,13 @@ const SAM_CLASSES: ReadonlySet<string> = new Set(['user', 'group']);
 const SECURITY_DESCRIPTOR = 'ntsecuritydescriptor';
 const DEFAULT_MACHINE_ACCOUNT_QUOTA = 10;
 const CREATOR_SID_ATTRIBUTE = 'mS-DS-CreatorSID';
-const ADMINISTRATIVE_CREATORS: readonly string[] = ['domain admins', 'enterprise admins', 'administrators'];
+const ADMINISTRATIVE_OWNERS: readonly string[] = ['domain admins', 'enterprise admins', 'administrators'];
+const CONFIGURATION_OWNERS: readonly string[] = ['enterprise admins', 'domain admins', 'administrators'];
+const CONFIGURATION_PARTITION = 'configuration';
 
 const insufficientRights = (): LdapResult => win32LdapResult(LdapResultCode.insufficientAccessRights, ERROR_DS_INSUFF_ACCESS_RIGHTS);
 const ownedBySam = (): LdapResult => win32LdapResult(LdapResultCode.unwillingToPerform, ERROR_DS_ATTRIBUTE_OWNED_BY_SAM);
+const daclText = (descriptor: string): string => descriptor.slice(Math.max(0, descriptor.indexOf('D:')));
 const attributeName = (description: string): string => description.split(';')[0].toLowerCase();
 
 export class DirectoryWriteAccess {
@@ -49,8 +58,7 @@ export class DirectoryWriteAccess {
     const objectClass = mostSpecificClass(classes);
     if (this.isSamObject(classes) && Object.keys(attributes).some((name) => OWNED_BY_SAM.has(name.toLowerCase()))) return { refusal: ownedBySam() };
     if (this.host.access.mayCreateChild(requester, parent, objectClass)) {
-      const administers = ADMINISTRATIVE_CREATORS.some((name) => requester.names.has(name));
-      return { admitted: attributes, written: () => this.host.completeCreation(dn, administers ? null : requester.sam) };
+      return { admitted: attributes, written: () => this.host.completeCreation(dn, this.creationBy(requester, dn)) };
     }
     const joins = objectClass.toLowerCase() === 'computer' && !this.host.access.isDeniedCreation(requester, parent, objectClass)
       && this.host.holdsPrivilege('SeMachineAccountPrivilege', requester.sids);
@@ -59,7 +67,7 @@ export class DirectoryWriteAccess {
     if (this.machinesCreatedBy(creatorSid) >= this.machineAccountQuota()) {
       return { refusal: win32LdapResult(LdapResultCode.unwillingToPerform, ERROR_DS_MACHINE_ACCOUNT_QUOTA_EXCEEDED) };
     }
-    return { admitted: { ...attributes, [CREATOR_SID_ATTRIBUTE]: [creatorSid] }, written: () => this.host.completeCreation(dn, null) };
+    return { admitted: { ...attributes, [CREATOR_SID_ATTRIBUTE]: [creatorSid] }, written: () => this.host.completeCreation(dn, {}) };
   }
 
   admitModify(subject: string, dn: DistinguishedName, changes: readonly Modification[]): WriteDecision<Modification[]> {
@@ -72,6 +80,11 @@ export class DirectoryWriteAccess {
       if (samObject && OWNED_BY_SAM.has(attribute)) return { refusal: ownedBySam() };
       const delegated = this.host.delegatedAttribute(subject, dn, change.type);
       if (delegated !== null && delegated !== LdapResultCode.success) return { refusal: win32LdapResult(delegated, ERROR_DS_INSUFF_ACCESS_RIGHTS) };
+      if (attribute === SECURITY_DESCRIPTOR) {
+        const refusal = this.securityRefusal(requester, dn, change.values[0] ?? '');
+        if (refusal !== null) return { refusal };
+        continue;
+      }
       const allowed = delegated === LdapResultCode.success || (PASSWORD_ATTRIBUTES.has(attribute)
         ? this.mayChangePassword(requester, dn, attribute, changes)
         : this.mayWriteValue(requester, dn, attribute, change));
@@ -80,6 +93,19 @@ export class DirectoryWriteAccess {
     const mistake = this.passwordMistake(entry.attributes, changes) ?? this.pwdLastSetMistake(changes);
     if (mistake !== null) return { refusal: mistake };
     return this.withSecurity(dn, changes);
+  }
+
+  private securityRefusal(requester: DirectoryRequester, dn: DistinguishedName, descriptor: string): LdapResult | null {
+    const current = this.host.securityDescriptor(dn);
+    const owner = sddlOwner(descriptor);
+    const changesOwner = owner !== null && owner !== sddlOwner(current);
+    const changesRules = daclText(descriptor) !== daclText(current);
+    if (changesRules && !this.host.access.mayWrite(requester, dn, SECURITY_DESCRIPTOR)) return insufficientRights();
+    if (!changesOwner) return null;
+    const mayTake = this.host.access.mayTakeOwnership(requester, dn) || this.host.holdsPrivilege('SeTakeOwnershipPrivilege', requester.sids);
+    if (!mayTake) return insufficientRights();
+    const assignable = requester.sids.has(owner) || this.host.holdsPrivilege('SeRestorePrivilege', requester.sids);
+    return assignable ? null : win32LdapResult(LdapResultCode.constraintViolation, ERROR_INVALID_OWNER);
   }
 
   private withSecurity(dn: DistinguishedName, changes: readonly Modification[]): WriteDecision<Modification[]> {
@@ -95,8 +121,29 @@ export class DirectoryWriteAccess {
   }
 
   admitDelete(subject: string, dn: DistinguishedName): LdapResult | null {
-    if (this.host.tree.getByDn(dn) === null) return null;
-    return this.host.access.mayDelete(this.host.access.requester(subject), dn) ? null : insufficientRights();
+    const entry = this.host.tree.getByDn(dn);
+    if (entry === null) return null;
+    const requester = this.host.access.requester(subject);
+    const allowed = this.host.access.mayDelete(requester, dn) && (!isDeletedEntry(entry) || this.mayReanimate(requester));
+    return allowed ? null : insufficientRights();
+  }
+
+  admitUndelete(subject: string, dn: DistinguishedName, target: DistinguishedName): LdapResult | null {
+    const entry = this.host.tree.getByDn(dn);
+    const parent = parentOf(target);
+    if (entry === null || parent === null || this.host.tree.getByDn(parent) === null) return null;
+    const requester = this.host.access.requester(subject);
+    if ((entry.attributes.get('objectsid') ?? []).some((sid) => requester.sids.has(sid))) {
+      return win32LdapResult(LdapResultCode.unwillingToPerform, ERROR_DS_ILLEGAL_MOD_OPERATION);
+    }
+    const objectClass = mostSpecificClass(entry.attributes.get('objectclass') ?? []);
+    const allowed = this.mayReanimate(requester) && this.host.access.mayWrite(requester, dn, 'name')
+      && this.host.access.mayCreateChild(requester, parent, objectClass);
+    return allowed ? null : insufficientRights();
+  }
+
+  private mayReanimate(requester: DirectoryRequester): boolean {
+    return this.host.access.holdsControlRight(requester, this.host.tree.getRootDn(), 'reanimate-tombstones');
   }
 
   admitRename(subject: string, dn: DistinguishedName, newSuperior: DistinguishedName | undefined): LdapResult | null {
@@ -185,8 +232,18 @@ export class DirectoryWriteAccess {
     return classes.some((name) => SAM_CLASSES.has(name.toLowerCase()));
   }
 
+  private creationBy(requester: DirectoryRequester, dn: DistinguishedName): ObjectCreation {
+    const inConfiguration = dn.some((rdn) => rdn[0].value.toLowerCase() === CONFIGURATION_PARTITION);
+    const group = (inConfiguration ? CONFIGURATION_OWNERS : ADMINISTRATIVE_OWNERS).find((name) => requester.names.has(name));
+    return group === undefined ? { owner: this.sidOf(requester), creator: requester.sam } : { owner: this.sidNamed(group) };
+  }
+
   private sidOf(requester: DirectoryRequester): string | undefined {
-    const [entry] = this.host.tree.search(this.host.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: requester.sam });
+    return this.sidNamed(requester.sam);
+  }
+
+  private sidNamed(sam: string): string | undefined {
+    const [entry] = this.host.tree.search(this.host.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam });
     return entry?.attributes.get('objectsid')?.[0];
   }
 

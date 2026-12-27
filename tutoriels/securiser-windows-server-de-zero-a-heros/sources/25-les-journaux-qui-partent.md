@@ -38,7 +38,7 @@ Comment les retrouver ? La méthode du débutant prend tout le journal et trie e
 
 {{step:ch25-lent}}
 
-Ça marche, mais PowerShell a dû lire **chaque** événement pour en garder une poignée. Sur un vrai serveur, on a le temps d'aller chercher un café. La bonne méthode demande au journal de trier lui-même :
+Ça marche, mais PowerShell a dû lire **chaque** événement pour en garder une poignée. Sur un vrai serveur, l'attente se compte en minutes. La bonne méthode demande au journal de trier lui-même :
 
 {{step:ch25-filtre}}
 
@@ -52,7 +52,7 @@ Voilà deux portraits du même événement. `Properties[19]` est l'adresse d'où
 
 | Ce qu'on voit | Ce que c'est, le plus souvent |
 |---------------|-------------------------------|
-| une adresse, un compte, beaucoup d'échecs | un appareil resté sur l'ancien mot de passe |
+| une adresse, un compte, beaucoup d'échecs | un appareil mal réglé, souvent resté sur l'ancien mot de passe |
 | une adresse, **beaucoup de comptes** | quelqu'un essaie un mot de passe sur tout le monde |
 | beaucoup d'adresses, un compte | une attaque répartie sur ce compte |
 
@@ -64,7 +64,7 @@ Le journal est maintenant grand, et nous savons le lire. Mais il est toujours su
 
 Une copie sur un autre disque ? Il a aussi accès à ce disque. Un zip dans `C:\Administration` ? Même chose. Il faut une **autre machine**, avec d'autres comptes, à laquelle le serveur puisse **ajouter** des lignes sans pouvoir en **retirer**.
 
-Nous en avons une : `SRV-SAUVEGARDE`. C'est un Linux, son mot de passe `root` n'a rien de commun avec ceux de Windows, et il contient déjà un programme dont c'est le métier : **rsyslog**.
+Nous en avons une : `SRV-SAUVEGARDE`. C'est un Linux, le mot de passe de `root` (l'administrateur, chez les Linux) n'a rien de commun avec ceux de Windows, et il contient déjà un programme dont c'est le métier : **rsyslog**.
 
 ::: question
 Windows sait-il parler à rsyslog ?
@@ -182,7 +182,7 @@ Reste une dernière ruse : arrêter la tâche avant d'agir. Le journal distant n
 
 {{step:ch25-silence}}
 
-`find` affiche ici les fichiers qui n'ont pas bougé depuis plus d'une heure. Une réponse vide est une bonne nouvelle. Une tâche `cron` peut poser la question toutes les heures.
+`find` affiche ici les fichiers qui n'ont pas bougé depuis plus d'une heure. Une réponse vide est une bonne nouvelle. Une tâche `cron`, la tâche planifiée de Linux, peut poser la question toutes les heures.
 
 ### Le contrôle du matin, complété
 
@@ -219,7 +219,9 @@ En **une** commande, faites apparaître sur la même ligne l'adresse, le compte 
 
 {{step:ch25-exo-silence}}
 
-Notre serveur ne dit plus rien. Est-il éteint, attaqué, ou simplement en panne de facteur ? Trouvez la cause, et surtout **qui** en est responsable. Puis réparez : a-t-on perdu des lignes ?
+Notre serveur ne dit plus rien. Est-il éteint, attaqué, ou simplement en panne de facteur ? Trouvez la cause, et surtout **qui** en est responsable. Puis réparez : a-t-on perdu des lignes ? Un indice : la vie des tâches planifiées s'écrit à partir du numéro **4698**, et la suite n'est pas loin.
+
+(Pour rejouer la panne, tapez d'abord la deuxième commande de la correction, `Disable-ScheduledTask`, puis laissez passer un quart d'heure.)
 
 ### Correction
 
@@ -227,7 +229,7 @@ Notre serveur ne dit plus rien. Est-il éteint, attaqué, ou simplement en panne
 
 {{step:ch25-exo-portrait}}
 
-Une adresse, un compte, plusieurs échecs : un appareil resté sur l'ancien mot de passe. Rien à voir avec les cinq comptes de tout à l'heure, essayés une fois chacun. On corrige la tablette avant le cinquième essai, sinon c'est le compte de Sophie qui se verrouille, et elle rappellera.
+Une adresse, un compte, plusieurs échecs : un appareil mal réglé, ici la tablette à qui l'on a donné un mauvais mot de passe. Rien à voir avec les cinq comptes de tout à l'heure, essayés une fois chacun. On corrige la tablette avant le cinquième essai, sinon c'est le compte de Sophie qui se verrouille, et elle rappellera.
 
 **2. Un silence suspect.** Le serveur tourne, la réception aussi. Reste le facteur :
 

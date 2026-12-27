@@ -29,8 +29,8 @@ Cette règle s'appelle une **stratégie de groupe**, en anglais *Group Policy Ob
 PS C:\Users\Administrator> Get-GPO -All | Format-Table DisplayName,GpoStatus,ModificationTime
 DisplayName                                GpoStatus ModificationTime
 -----------                                --------- ----------------
-Default Domain Policy             AllSettingsEnabled 1/12/2027 7:36:24 AM
-Default Domain Controllers Policy AllSettingsEnabled 1/12/2027 7:36:18 AM
+Default Domain Policy             AllSettingsEnabled 1/12/2027 7:37:45 AM
+Default Domain Controllers Policy AllSettingsEnabled 1/12/2027 7:37:33 AM
 ```
 
 `Default Domain Policy` porte notamment les règles de mot de passe que nous avons durcies au chapitre précédent. Vous aviez donc déjà modifié une GPO sans le savoir.
@@ -46,11 +46,11 @@ PS C:\Users\Administrator> New-GPO 'Postes - protections' -Comment 'Reglages com
 DisplayName      : Postes - protections
 DomainName       : arpege.lan
 Owner            : ARPEGE\Domain Admins
-Id               : e49b1df5-2f4f-410a-a5fc-03e31bc4fb48
+Id               : 03c1a2b6-1958-4b35-9850-d78c2aa3668b
 GpoStatus        : AllSettingsEnabled
 Description      : Reglages communs a tous les postes
-CreationTime     : 1/12/2027 7:36:24 AM
-ModificationTime : 1/12/2027 7:36:24 AM
+CreationTime     : 1/12/2027 7:37:45 AM
+ModificationTime : 1/12/2027 7:37:45 AM
 UserVersion      : AD Version: 0, SysVol Version: 0
 ComputerVersion  : AD Version: 0, SysVol Version: 0
 WmiFilter        :
@@ -111,7 +111,7 @@ Connected over a slow link?: No
 COMPUTER SETTINGS
 ------------------
     CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
-    Last time Group Policy was applied: 1/12/2027 at 7:36:24 AM
+    Last time Group Policy was applied: 1/12/2027 at 7:37:45 AM
     Group Policy was applied from:      SRV-DOMAINE.arpege.lan
     Group Policy slow link threshold:   500 kbps
     Domain Name:                        ARPEGE
@@ -144,7 +144,7 @@ Oui : nous avons écrit une loi, mais nous n'avons pas dit **à qui** elle s'app
 
 ```powershell
 PS C:\Users\Administrator> New-GPLink 'Postes - protections' -Target 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan'
-GpoId       : e49b1df5-2f4f-410a-a5fc-03e31bc4fb48
+GpoId       : 03c1a2b6-1958-4b35-9850-d78c2aa3668b
 DisplayName : Postes - protections
 Enabled     : True
 Enforced    : False
@@ -184,7 +184,7 @@ Connected over a slow link?: No
 COMPUTER SETTINGS
 ------------------
     CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
-    Last time Group Policy was applied: 1/12/2027 at 7:36:24 AM
+    Last time Group Policy was applied: 1/12/2027 at 7:37:45 AM
     Group Policy was applied from:      SRV-DOMAINE.arpege.lan
     Group Policy slow link threshold:   500 kbps
     Domain Name:                        ARPEGE
@@ -368,7 +368,7 @@ Connected over a slow link?: No
 COMPUTER SETTINGS
 ------------------
     CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
-    Last time Group Policy was applied: 1/12/2027 at 7:36:24 AM
+    Last time Group Policy was applied: 1/12/2027 at 7:37:45 AM
     Group Policy was applied from:      SRV-DOMAINE.arpege.lan
     Group Policy slow link threshold:   500 kbps
     Domain Name:                        ARPEGE
@@ -435,7 +435,7 @@ Connected over a slow link?: No
 COMPUTER SETTINGS
 ------------------
     CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
-    Last time Group Policy was applied: 1/12/2027 at 7:36:24 AM
+    Last time Group Policy was applied: 1/12/2027 at 7:37:45 AM
     Group Policy was applied from:      SRV-DOMAINE.arpege.lan
     Group Policy slow link threshold:   500 kbps
     Domain Name:                        ARPEGE

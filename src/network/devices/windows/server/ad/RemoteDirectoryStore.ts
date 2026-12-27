@@ -1,16 +1,16 @@
 import type { AdAccessRule } from './AdTypes';
-import { DirectoryStore, type DirOpResult } from './DirectoryStore';
+import { DirectoryStore, UNRESOLVED_TRUSTEE, type DirOpResult } from './DirectoryStore';
 import { findOptionalFeature } from './adOptionalFeatures';
 import { DEFAULT_AD_FUNCTIONAL_LEVEL, functionalLevelOfRank } from './adFunctionalLevels';
-import { accessRulesOf, describesInSddl, securityOfAccessRules } from './gpoSecurity';
+import { describesInSddl } from './gpoSecurity';
+import { descriptorOf, objectSecurityOf, type ObjectSecurity } from './objectSecurity';
 import type { DirectoryEntry } from './ldap/DirectoryTree';
-import { ENABLE_OPTIONAL_FEATURE, ROLE_OPERATIONS, type FsmoRole } from './ldap/directoryOperations';
+import { ROLE_HOLDER_UNREACHABLE } from './ldap/ldapDiagnostic';
+import { ENABLE_OPTIONAL_FEATURE, ROLE_OPERATIONS, isDomainRole, type FsmoRole } from './ldap/directoryOperations';
 import type { LdapClient } from './ldap/LdapClient';
 import { DirectoryWriteRefusal, RemoteDirectoryTree } from './ldap/RemoteDirectoryTree';
-import { formatDN, parseDN } from './ldap/LdapDN';
+import { formatDN, parseDN, type DistinguishedName } from './ldap/LdapDN';
 import type { AttributeSchema, ObjectClassSchema, SchemaOpResult } from './schema/SchemaValidator';
-
-const UNRESOLVED_TRUSTEE = 'Some or all identity references could not be translated.';
 
 export interface RemoteDomain {
   readonly dnsName: string;
@@ -34,8 +34,14 @@ export class RemoteDirectoryStore extends DirectoryStore {
     return this.remote.rootDse('dnsHostName').split('.')[0];
   }
 
-  takeRole(role: FsmoRole): void {
-    this.remote.operate(ROLE_OPERATIONS[role], '1');
+  takeRole(role: FsmoRole, force: boolean): void {
+    try {
+      this.remote.operate(ROLE_OPERATIONS[role], '1');
+    } catch (refusal) {
+      const holderLost = refusal instanceof DirectoryWriteRefusal && refusal.message === ROLE_HOLDER_UNREACHABLE;
+      if (!force || !holderLost || !isDomainRole(role)) throw refusal;
+      this.transferDomainFsmoRole(role, this.answeringServer);
+    }
   }
 
   forestRoleHolder(role: 'SchemaMaster' | 'DomainNamingMaster'): string {
@@ -69,19 +75,18 @@ export class RemoteDirectoryStore extends DirectoryStore {
     return super.newObjectClass(definition);
   }
 
-  override getAcl(dn: string): AdAccessRule[] | null {
-    const entry = this.resolveTargetEntry(dn);
-    return entry === null ? null : accessRulesOf(this.securityDescriptorOf(entry), (sid) => this.trusteeAt(sid).trustee);
+  override securityAt(entry: DirectoryEntry): ObjectSecurity {
+    return objectSecurityOf(this.securityDescriptorOf(entry), (sid) => this.trusteeAt(sid).trustee);
   }
 
-  override setAcl(dn: string, rules: AdAccessRule[]): DirOpResult {
+  override setAcl(dn: string, rules: AdAccessRule[], owner?: string): DirOpResult {
     const entry = this.resolveTargetEntry(dn);
     if (entry === null) return super.setAcl(dn, rules);
     const sidOf = (name: string): string | null => this.sidOfTrustee(name);
-    if (!rules.every((rule) => describesInSddl(rule, sidOf))) return { ok: false, message: UNRESOLVED_TRUSTEE };
-    const current = this.securityDescriptorOf(entry);
-    const wanted = securityOfAccessRules(rules, (name) => sidOf(name) ?? name, /D:([A-Z]*)/.exec(current)?.[1] ?? '');
-    if (wanted !== current) this.remote.writeSecurity(formatDN(entry.dn), wanted);
+    const ownerSid = owner === undefined ? this.ownerOf(entry) : sidOf(owner);
+    if (ownerSid === null || !rules.every((rule) => describesInSddl(rule, sidOf))) return { ok: false, message: UNRESOLVED_TRUSTEE };
+    const wanted = descriptorOf({ ...this.securityAt(entry), rules, owner: ownerSid }, ownerSid, (name) => sidOf(name) ?? name);
+    if (wanted !== this.securityDescriptorOf(entry)) this.remote.writeSecurity(formatDN(entry.dn), wanted);
     return { ok: true, message: '' };
   }
 
@@ -95,12 +100,13 @@ export class RemoteDirectoryStore extends DirectoryStore {
 
   protected override joinDefaultGroup(): void {}
 
-  protected override deletePrincipal(entry: DirectoryEntry): DirOpResult {
-    return this.softOrHardDelete(entry);
+  protected override deleteEntry(entry: DirectoryEntry): DirOpResult {
+    return this.remote.deleteEntry(entry.dn);
   }
 
-  protected override softOrHardDelete(entry: DirectoryEntry): DirOpResult {
-    return this.remote.deleteEntry(entry.dn);
+  protected override undeleteEntry(entry: DirectoryEntry, target: DistinguishedName): DirOpResult {
+    this.remote.undelete(entry.dn, target);
+    return { ok: true, message: '' };
   }
 }
 

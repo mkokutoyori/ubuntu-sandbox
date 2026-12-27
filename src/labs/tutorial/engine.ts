@@ -277,6 +277,7 @@ export async function runTutorial(given: ReadonlyMap<string, Equipment>, steps: 
   const sessions = new Map<string, unknown>();
   const powershells = new Map<string, PowerShellRunner>();
   const loggedOn = new Map<string, string>();
+  const directoriesLeft = new Map<string, string>();
   const variables: Record<string, string> = {};
   const records: TutorialRecord[] = [];
   const sqlWindows = new Map<string, SqlWindow>();
@@ -345,7 +346,12 @@ export async function runTutorial(given: ReadonlyMap<string, Equipment>, steps: 
       parts.push(...promptedParts(RMAN_LAUNCH.join(' '), launchPromptOf(devices.get(step.device) as Equipment, user), transcript, RMAN_PROMPT));
     } else if (step.kind === 'powershell') {
       if (loggedOn.get(step.device) !== user) {
+        const machine = devices.get(step.device);
+        const previous = loggedOn.get(step.device);
+        if (machine instanceof WindowsPC && previous !== undefined) directoriesLeft.set(`${step.device}/${previous}`, machine.getCwd());
         (device as unknown as { setCurrentUser?(name: string): void }).setCurrentUser?.(user);
+        const returned = directoriesLeft.get(key);
+        if (machine instanceof WindowsPC && returned !== undefined) machine.setCwd(returned);
         loggedOn.set(step.device, user);
       }
       const runner = powershellOf(powershells, key, devices.get(step.device) as Equipment);

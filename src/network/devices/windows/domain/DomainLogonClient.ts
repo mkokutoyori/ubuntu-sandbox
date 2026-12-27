@@ -121,21 +121,22 @@ function readGroups(ldap: LdapClient, membership: DomainMembership, sam: string)
 }
 
 export function lookupDomainPrincipal(
-  tcpStack: TcpStack, membership: DomainMembership, bind: { user: string; password: string }, sam: string,
+  tcpStack: TcpStack, membership: DomainMembership, bind: { user: string; password: string }, identity: string,
 ): DomainPrincipal | null {
   const session = bindLdapWithKerberos({
     tcpStack, dcAddress: membership.dcAddress, domainName: membership.dnsName, user: bind.user, password: bind.password,
   });
   if (session.failure !== undefined || !session.client) return null;
   const found = session.client.search(
-    rootDnOf(membership.dnsName), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam }, ['sAMAccountName', 'objectSid', 'objectClass'],
+    rootDnOf(membership.dnsName), 'sub', { kind: 'equalityMatch', attr: /^S-1-/i.test(identity) ? 'objectSid' : 'sAMAccountName', value: identity },
+    ['sAMAccountName', 'objectSid', 'objectClass'],
   );
   session.client.unbind();
   const entry = found.entries[0];
   if (entry === undefined) return null;
   const valuesOf = (type: string): readonly string[] => entry.attributes.find((attribute) => attribute.type.toLowerCase() === type)?.values ?? [];
   return {
-    account: `${membership.netbiosName}\\${valuesOf('samaccountname')[0] ?? sam}`,
+    account: `${membership.netbiosName}\\${valuesOf('samaccountname')[0] ?? identity}`,
     kind: valuesOf('objectclass').some((value) => value.toLowerCase() === 'group') ? 'Group' : 'User',
     sid: valuesOf('objectsid')[0] ?? '',
   };

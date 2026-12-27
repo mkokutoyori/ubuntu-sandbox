@@ -82,7 +82,7 @@ Image Name                     PID Services
 svchost.exe                    836 Dnscache, NetBT, LanmanWorkstation
 ```
 
-`Dnscache` est le client DNS de Windows. Voilà notre premier suspect : pourquoi un **client** attendrait-il des visites ?
+Le **DNS** est l'annuaire du réseau : on lui donne un nom de machine, il rend une adresse. `Dnscache` est le client DNS de Windows, c'est-à-dire celui qui pose les questions. Voilà notre premier suspect : pourquoi un **client** attendrait-il des visites ?
 
 ### Vu de l'extérieur
 
@@ -214,7 +214,7 @@ Et du point de vue du pirate :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:06 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:10 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 998 filtered tcp ports (no-response)

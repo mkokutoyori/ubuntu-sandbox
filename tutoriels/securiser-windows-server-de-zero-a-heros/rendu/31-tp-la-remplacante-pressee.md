@@ -83,7 +83,7 @@ PS C:\Users\Administrator> Get-ADUser assistance -Properties whenCreated | Forma
 Name              : assistance
 Enabled           : True
 DistinguishedName : CN=assistance,OU=Personnel,OU=Cabinet,DC=arpege,DC=lan
-whenCreated       : 1/12/2027 7:37:24 AM
+whenCreated       : 1/12/2027 7:38:45 AM
 ```
 
 Paul cumule : tout-puissant, et avec un mot de passe qui n'expirera jamais. Quant à `assistance`, elle est rangée parmi le personnel, elle est active, et sa date de création tombe pendant votre absence. Un compte au nom vague, créé pour un prestataire dont personne n'a noté le nom : `stagiaire` a fait des petits.
@@ -108,7 +108,7 @@ Connected over a slow link?: No
 COMPUTER SETTINGS
 ------------------
     CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
-    Last time Group Policy was applied: 1/12/2027 at 7:37:24 AM
+    Last time Group Policy was applied: 1/12/2027 at 7:38:45 AM
     Group Policy was applied from:      SRV-DOMAINE.arpege.lan
     Group Policy slow link threshold:   500 kbps
     Domain Name:                        ARPEGE
@@ -224,7 +224,7 @@ Connected over a slow link?: No
 COMPUTER SETTINGS
 ------------------
     CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
-    Last time Group Policy was applied: 1/12/2027 at 7:37:24 AM
+    Last time Group Policy was applied: 1/12/2027 at 7:38:45 AM
     Group Policy was applied from:      SRV-DOMAINE.arpege.lan
     Group Policy slow link threshold:   500 kbps
     Domain Name:                        ARPEGE
@@ -346,7 +346,7 @@ Et l'adversaire, devant le contrôleur :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.30
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-13 07:37 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-13 07:38 UTC
 Nmap scan report for 192.168.20.30
 Host is up.
 All 1000 scanned ports on 192.168.20.30 are in ignored states.

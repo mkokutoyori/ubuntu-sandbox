@@ -122,7 +122,7 @@ Public  True    Block                Allow
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:06 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:10 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 999 filtered tcp ports (no-response)
@@ -167,7 +167,7 @@ Le pirate revient :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:06 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:11 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 1000 scanned ports on 192.168.20.10 are in ignored states.
@@ -226,7 +226,7 @@ Quatre lignes. Voilà, en entier, qui peut entrer sur `SRV-ARPEGE`. Vous pourrie
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 22,135,445,3389,5985,5986 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:06 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:11 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -305,7 +305,7 @@ Le pirate, qui s'obstine, frappe à quelques portes :
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 21,22,23,80,445,3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:06 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:11 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -330,9 +330,9 @@ PS C:\Users\Administrator> Get-Content C:\Windows\System32\LogFiles\Firewall\pfi
 #Time Format: Local
 #Fields: date time action protocol src-ip dst-ip src-port dst-port size tcpflags tcpsyn tcpack tcpwin icmptype icmpcode info path
 
-2026-12-21 10:06:49 DROP TCP 203.0.113.66 192.168.20.10 55296 21 60 S 289228016 0 65535 - - - RECEIVE
-2026-12-21 10:06:49 DROP TCP 203.0.113.66 192.168.20.10 54620 22 60 S 3455684260 0 65535 - - - RECEIVE
-2026-12-21 10:06:49 DROP TCP 203.0.113.66 192.168.20.10 49588 23 60 S 2315792594 0 65535 - - - RECEIVE
+2026-12-21 10:11:24 DROP TCP 203.0.113.66 192.168.20.10 38114 21 60 S 4106911077 0 65535 - - - RECEIVE
+2026-12-21 10:11:24 DROP TCP 203.0.113.66 192.168.20.10 34186 22 60 S 3560992416 0 65535 - - - RECEIVE
+2026-12-21 10:11:24 DROP TCP 203.0.113.66 192.168.20.10 55874 23 60 S 3518583717 0 65535 - - - RECEIVE
 ```
 
 La ligne `#Fields` donne le sens des colonnes : la date, l'heure, l'action (`DROP`, « jeté »), le protocole, l'adresse source, l'adresse de destination, puis les ports source et destination. Tout à droite, `RECEIVE` dit que le paquet arrivait. Un fichier de plusieurs milliers de lignes ne se lit pas à l'œil : on le résume. On découpe chaque ligne en mots, on garde l'adresse source et le port visé, et on compte :
@@ -392,7 +392,7 @@ Ce matin, le pirate est tout content :
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 22,445,3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:06 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:11 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 PORT     STATE    SERVICE
@@ -405,7 +405,7 @@ Nmap done: 1 IP address (1 host up) scanned in 1.20 seconds
 
 Faites comme si vous ne connaissiez pas le nom de cette règle, car dans la vraie vie, vous ne le connaîtrez pas. En partant du **port**, retrouvez-la, dites ce qui cloche, et réglez le problème.
 
-**2. Le balayage qui n'en est pas un.** Dans `pfirewall.log`, vous remarquez une autre adresse que celle du pirate, et elle insiste. Est-ce un second pirate ? Résumez le journal pour les adresses du cabinet, et donnez votre diagnostic.
+**2. Le balayage qui n'en est pas un.** Dans `pfirewall.log`, vous remarquez une autre adresse que celle du pirate, et elle insiste. Est-ce un second pirate ? Résumez le journal pour les adresses du cabinet, et donnez votre diagnostic. (Ces lignes, c'est la première commande de la correction qui les fabrique, tapée sur le bon poste. Lancez-la, puis revenez lire le journal comme si vous n'aviez rien vu.)
 
 ### Correction
 
@@ -429,7 +429,7 @@ L'erreur classique est de lire la bonne règle, de la trouver correcte, et de ch
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 22,445,3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:06 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:11 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE

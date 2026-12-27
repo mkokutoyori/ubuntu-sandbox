@@ -80,7 +80,7 @@ C'est le défaut n°2 de notre état des lieux. Corrigeons-le.
 
 ### Se débarrasser d'un compte oublié
 
-Commençons par le stagiaire. Le bon réflexe n'est **pas** de supprimer le compte tout de suite, mais de le **désactiver** : il ne peut plus servir, mais il existe encore. Si l'on découvre la semaine suivante qu'un fichier important lui appartenait, ou qu'une tâche planifiée tournait sous son nom, on pourra le réactiver le temps de régler le problème.
+Commençons par le stagiaire. Le bon réflexe n'est **pas** de supprimer le compte tout de suite, mais de le **désactiver** : il ne peut plus servir, mais il existe encore. Si l'on découvre la semaine suivante qu'un fichier important lui appartenait, ou qu'une tâche planifiée (un programme que Windows lance tout seul, à heure fixe) tournait sous son nom, on pourra le réactiver le temps de régler le problème.
 
 {{step:ch05-desactiver}}
 

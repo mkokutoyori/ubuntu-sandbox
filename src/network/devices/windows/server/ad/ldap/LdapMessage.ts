@@ -36,6 +36,7 @@ export const LdapResultCode = {
   referral: 10,
   saslBindInProgress: 14,
   unavailableCriticalExtension: 12,
+  unavailable: 52,
   unwillingToPerform: 53,
   other: 80,
 } as const;

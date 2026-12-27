@@ -70,6 +70,7 @@ Toutes les commandes du livre, rangées par sujet, avec le chapitre où elles so
 | chiffrer un partage | `Set-SmbShare -EncryptData $true` | 8 |
 | exiger la signature | `Set-SmbServerConfiguration -RequireSecuritySignature $true` | 8 |
 | voir qui est connecté, le mettre dehors | `Get-SmbSession`, `Close-SmbSession` | 8 |
+| entrer dans un partage depuis Linux | `smbclient //serveur/partage -U 'compte%motdepasse' -c 'ls'` | 7 |
 | me connecter à un partage, me déconnecter | `net use \\serveur\partage /user:nom`, `net use … /delete` | 2, 8 |
 
 ### Travailler à distance
@@ -214,7 +215,8 @@ Toutes les commandes du livre, rangées par sujet, avec le chapitre où elles so
 | 4688 | un programme démarré | 24 |
 | 4663 | un fichier ouvert, modifié, effacé | 24 |
 | 4697, 7045 | un service installé | 20, 24 |
-| 4698 | une tâche planifiée créée | 24 |
+| 4698, 4701 | une tâche planifiée créée, une tâche désactivée | 24, 25 |
+| 4719 | la stratégie d'audit changée | 24 |
 | 4720, 4726 | un compte créé, un compte supprimé | 24 |
 | 4732 | un membre ajouté à un groupe | 24 |
 | 4740 | un compte verrouillé | 6 |

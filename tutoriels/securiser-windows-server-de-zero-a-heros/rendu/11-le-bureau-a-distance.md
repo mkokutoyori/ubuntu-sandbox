@@ -400,7 +400,9 @@ Remote Desktop can't connect to the remote computer for one of these reasons:
 Make sure the remote computer is turned on and connected to the network, and that remote access is enabled.
 ```
 
-Au début du chapitre, nous avons vu qu'il faut trois choses pour que le Bureau à distance réponde : un service, un réglage du registre, une règle de pare-feu. Laquelle manque ? Vérifiez les trois **avant** de toucher à quoi que ce soit, puis réparez.
+Au début du chapitre, nous avons vu qu'il faut trois choses pour que le Bureau à distance réponde : un service, un réglage du registre, une règle de pare-feu. Laquelle manque ? Vérifiez les trois **avant** de toucher à quoi que ce soit, puis réparez. Vous savez lire une valeur du registre avec `Get-ItemProperty` ; pour l'écrire, c'est `Set-ItemProperty`, avec `-Name` et `-Value`.
+
+(Pour avoir la même panne chez vous, tapez d'abord la toute première commande de la correction, en plissant les yeux.)
 
 ### Correction
 

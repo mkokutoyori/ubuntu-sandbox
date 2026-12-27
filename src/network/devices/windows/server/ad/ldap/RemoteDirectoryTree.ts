@@ -1,10 +1,10 @@
 import type { LdapClient, LdapOpResult } from './LdapClient';
-import { DirectoryTree, type DirectoryEntry, type Modification, type SearchScope, type TreeOpResult } from './DirectoryTree';
+import { DirectoryTree, type DirectoryEntry, type Modification, type SearchScope, type SearchVisibility, type TreeOpResult } from './DirectoryTree';
 import { formatDN, parseDN, type DistinguishedName } from './LdapDN';
 import type { LdapFilter } from './LdapFilter';
 import { ldapFailureText } from './ldapDiagnostic';
-import { LdapResultCode, type PartialAttribute } from './LdapMessage';
-import { expiringMemberAttribute, LINK_TTL_OID, parseExpiringLink } from './directoryControls';
+import { LdapResultCode, type LdapControl, type PartialAttribute } from './LdapMessage';
+import { expiringMemberAttribute, LINK_TTL_OID, parseExpiringLink, SHOW_DEACTIVATED_LINK_OID, SHOW_DELETED_OID } from './directoryControls';
 
 export class DirectoryRefusal extends Error {}
 export class DirectoryWriteRefusal extends DirectoryRefusal {}
@@ -17,6 +17,13 @@ const PASSWORD = 'userpassword';
 const PASSWORD_LAST_SET = 'pwdlastset';
 const MUST_CHANGE = '0';
 const CHANGED_NOW = '-1';
+
+const WITH_DELETED: LdapControl[] = [SHOW_DELETED_OID, SHOW_DEACTIVATED_LINK_OID].map((controlType) => ({ controlType, criticality: true }));
+const DELETED_OBJECTS = 'deleted objects';
+
+function liesAmongDeleted(dn: DistinguishedName): boolean {
+  return dn.some((rdn) => rdn[0].value.toLowerCase() === DELETED_OBJECTS);
+}
 
 class RemoteEntry implements DirectoryEntry {
   readonly replMeta = null;
@@ -71,12 +78,13 @@ export class RemoteDirectoryTree extends DirectoryTree {
     return this.read(formatDN(dn));
   }
 
-  override search(baseDn: DistinguishedName, scope: SearchScope, filter: LdapFilter): DirectoryEntry[] {
+  override search(baseDn: DistinguishedName, scope: SearchScope, filter: LdapFilter, visibility: SearchVisibility = {}): DirectoryEntry[] {
     const base = formatDN(baseDn);
-    const key = JSON.stringify([base.toLowerCase(), scope, filter]);
+    const showsDeleted = visibility.deleted === true;
+    const key = JSON.stringify([base.toLowerCase(), scope, filter, showsDeleted]);
     const known = this.searches.get(key);
     if (known !== undefined) return known;
-    const outcome = this.client.search(base, scope, filter, REQUESTED);
+    const outcome = this.client.search(base, scope, filter, REQUESTED, undefined, showsDeleted ? WITH_DELETED : []);
     const code = outcome.result.resultCode;
     if (!outcome.ok && code !== LdapResultCode.noSuchObject && code !== LdapResultCode.referral) {
       throw new DirectoryRefusal(ldapFailureText(outcome.result, 'Unable to contact the server.'));
@@ -86,8 +94,15 @@ export class RemoteDirectoryTree extends DirectoryTree {
     return found;
   }
 
-  override allDescendants(dn: DistinguishedName): DirectoryEntry[] {
-    return this.search(dn, 'sub', EVERY_OBJECT);
+  override allDescendants(dn: DistinguishedName, visibility: SearchVisibility = {}): DirectoryEntry[] {
+    return this.search(dn, 'sub', EVERY_OBJECT, visibility);
+  }
+
+  undelete(dn: DistinguishedName, target: DistinguishedName): void {
+    this.settled(this.client.modify(formatDN(dn), [
+      { operation: 'delete', modification: { type: 'isDeleted', values: [] } },
+      { operation: 'replace', modification: { type: 'distinguishedName', values: [formatDN(target)] } },
+    ], WITH_DELETED));
   }
 
   override addEntry(dn: DistinguishedName, attributes: Record<string, string[]>): TreeOpResult {
@@ -104,7 +119,7 @@ export class RemoteDirectoryTree extends DirectoryTree {
   }
 
   override deleteEntry(dn: DistinguishedName): TreeOpResult {
-    return this.settled(this.client.delete(formatDN(dn)));
+    return this.settled(this.client.delete(formatDN(dn), liesAmongDeleted(dn) ? WITH_DELETED : undefined));
   }
 
   override renameEntry(dn: DistinguishedName, newRdn: string, deleteOldRdn: boolean, newSuperior?: DistinguishedName): TreeOpResult {
@@ -130,7 +145,8 @@ export class RemoteDirectoryTree extends DirectoryTree {
     const key = dn.toLowerCase();
     if (!this.entries.has(key)) {
       this.entries.set(key, null);
-      this.search(parseDN(dn), 'base', EVERY_OBJECT);
+      const wanted = parseDN(dn);
+      this.search(wanted, 'base', EVERY_OBJECT, { deleted: liesAmongDeleted(wanted) });
     }
     return this.entries.get(key) ?? null;
   }

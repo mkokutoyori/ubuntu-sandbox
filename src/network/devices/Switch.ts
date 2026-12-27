@@ -3886,6 +3886,7 @@ export abstract class Switch extends Equipment {
 
   override dispose(): void {
     this.getLoggingConfig()?.detachFromBus();
+    (this.shell as unknown as VtyStreamShell).releaseCommandTable?.();
     super.dispose();
   }
 
@@ -4279,6 +4280,7 @@ export abstract class Switch extends Equipment {
     const retired = this.shell as unknown as VtyStreamShell & { getLoggingConfig?: () => { detachFromBus(): void } };
     retired.getLoggingConfig?.().detachFromBus();
     retired.releaseDebugSource?.();
+    retired.releaseCommandTable?.();
   }
 
   /**

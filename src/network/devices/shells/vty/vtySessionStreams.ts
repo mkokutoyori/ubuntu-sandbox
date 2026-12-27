@@ -2,7 +2,7 @@ import type { IRouterShell } from '../IRouterShell';
 
 type LineSink = (line: string) => void;
 
-export type VtyStreamShell = Pick<IRouterShell, 'receivesAsyncOutput' | 'setAsyncOutputLive' | 'releaseDebugSource'>;
+export type VtyStreamShell = Pick<IRouterShell, 'receivesAsyncOutput' | 'setAsyncOutputLive' | 'releaseDebugSource' | 'releaseCommandTable'>;
 
 export interface VtyDebugSource {
   subscribe(listener: LineSink): () => void;
@@ -37,6 +37,9 @@ export function vtySessionStreams(shell: VtyStreamShell, sources: VtyStreamSourc
         for (const off of offs) off?.();
       };
     },
-    dispose: () => shell.releaseDebugSource?.(),
+    dispose: () => {
+      shell.releaseDebugSource?.();
+      shell.releaseCommandTable?.();
+    },
   };
 }

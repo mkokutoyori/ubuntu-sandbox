@@ -7,6 +7,7 @@
  * Provider: ctx.providers.ad (IAdProvider) — see `WindowsAdAdapter`.
  */
 
+import { wildcardMatches } from '@/powershell/runtime/PSWildcard';
 import { securityIdentifierOrNull } from '@/powershell/runtime/dotnetSecurityIdentifier';
 import { boundBoolean } from '@/powershell/cmdlets/cimCommon';
 import { AMBIGUOUS_PARAMETER_SET } from '../cimCommon';
@@ -34,7 +35,7 @@ import type { DirectoryAuditPort } from '@/network/devices/windows/DirectoryAudi
 import { type AdFunctionalLevel, adFunctionalLevelKeywords, parseAdFunctionalLevel } from '@/network/devices/windows/server/ad/adFunctionalLevels';
 import { OU_PROPERTIES, OU_PROPERTY_PARAMETERS } from '@/network/devices/windows/server/ad/adOrganizationalUnit';
 import { ACCOUNT_CONTROL_FLAGS, USER_FLAGS, USER_FLAG_PARAMETERS, USER_PROPERTIES, USER_PROPERTY_PARAMETERS, accountExpiresValue, passwordExpiryInstant, passwordHasExpired } from '@/network/devices/windows/server/ad/adUser';
-import { OU_DEFAULT_PROPERTIES, USER_DEFAULT_PROPERTIES, GROUP_DEFAULT_PROPERTIES, COMPUTER_DEFAULT_PROPERTIES, adView } from './adPropertySets';
+import { OU_DEFAULT_PROPERTIES, USER_DEFAULT_PROPERTIES, GROUP_DEFAULT_PROPERTIES, COMPUTER_DEFAULT_PROPERTIES, adView, requestedProperties } from './adPropertySets';
 import { rootDnOf } from '@/network/devices/windows/domain/DcHostnameDiscovery';
 import { promotionRestartsComputer } from '@/network/devices/windows/server/ad/adPromotionPolicy';
 import { directoryTargetOf } from './onDirectory';
@@ -159,11 +160,6 @@ function parseAdFilterChain(raw: PSValue): AdFilterChain | null {
   return first ? { first, rest } : null;
 }
 
-function likePattern(expected: string): RegExp {
-  const pattern = expected.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
-  return new RegExp(`^${pattern}$`);
-}
-
 function compareAdValues(actual: string, expected: string): number {
   const a = Number(actual);
   const b = Number(expected);
@@ -209,8 +205,8 @@ function evalAdFilterClause(record: Record<string, PSValue>, clause: AdFilterCla
   switch (clause.op) {
     case 'eq': return actual === expected;
     case 'ne': return actual !== expected;
-    case 'like': return likePattern(expected).test(actual);
-    case 'notlike': return !likePattern(expected).test(actual);
+    case 'like': return wildcardMatches(expected, actual);
+    case 'notlike': return !wildcardMatches(expected, actual);
     case 'gt': return compareAdValues(actual, expected) > 0;
     case 'ge': return compareAdValues(actual, expected) >= 0;
     case 'lt': return compareAdValues(actual, expected) < 0;
@@ -779,6 +775,11 @@ export class EnableADAccountCmdlet implements ICmdlet {
   }
 }
 
+function previewed(ctx: CmdletContext, operation: string, identity: string): boolean {
+  if (ctx.named['whatif'] === true) ctx.emit(`What if: Performing the operation "${operation}" on target "${identity}".`);
+  return ctx.named['whatif'] === true;
+}
+
 function passedThrough(ctx: CmdletContext, read: () => Record<string, PSValue> | null): PSValue {
   return ctx.named['passthru'] === true ? read() : null;
 }
@@ -1248,10 +1249,7 @@ export class MoveADObjectCmdlet implements ICmdlet {
       ctx.emitError('Move-ADObject : Cannot process command because of one or more missing mandatory parameters: Identity TargetPath.');
       return null;
     }
-    if (ctx.named['whatif'] === true) {
-      ctx.emit(`What if: Performing the operation "Move" on target "${identity}".`);
-      return null;
-    }
+    if (previewed(ctx, 'Move', identity)) return null;
     const res = ad.moveObject(identity, targetPath);
     if (!res.ok) { ctx.emitError(`Move-ADObject : ${res.message}`); return null; }
     return passedThrough(ctx, () => {
@@ -1300,6 +1298,7 @@ function genericObjectToPSObject(o: AdGenericObjectInfo): Record<string, PSValue
     Name: o.name,
     DistinguishedName: o.dn,
     ObjectClass: o.objectClass,
+    ObjectGUID: get('objectguid'),
     isDeleted: o.isDeleted,
     LastKnownParent: o.lastKnownParent ?? '',
     // Real `[DateTime]` typed property — stored as an ISO string at the
@@ -1314,6 +1313,16 @@ function genericObjectToPSObject(o: AdGenericObjectInfo): Record<string, PSValue
     EmailAddress: get('mail'),
     'msDS-DeletedObjectLifetime': get('msds-deletedobjectlifetime'),
   };
+}
+function genericObjectView(ctx: CmdletContext, o: AdGenericObjectInfo): Record<string, PSValue> {
+  const view = genericObjectToPSObject(o);
+  const requested = requestedProperties(ctx);
+  const shown = new Set(Object.keys(view).map((name) => name.toLowerCase()));
+  for (const name of Array.isArray(requested) ? requested as readonly string[] : []) {
+    const values = o.attributes[name.toLowerCase()];
+    if (values !== undefined && !shown.has(name.toLowerCase())) view[name] = values.length === 1 ? values[0] : [...values];
+  }
+  return view;
 }
 function firstOfAttr(attributes: Record<string, string[]>, key: string): string {
   return attributes[key.toLowerCase()]?.[0] ?? '';
@@ -1341,7 +1350,7 @@ export class GetADObjectCmdlet implements ICmdlet {
     if (identity) {
       const o = ad.getGenericObject(identity, includeDeleted);
       if (!o) { ctx.emitError(`Get-ADObject : Cannot find an object with identity: '${identity}'.`); return null; }
-      return genericObjectToPSObject(o);
+      return genericObjectView(ctx, o);
     }
     if (ctx.named['filter'] !== undefined) {
       const searchBase = ctx.named['searchbase'] !== undefined ? psValueToString(ctx.named['searchbase']) : undefined;
@@ -1355,7 +1364,7 @@ export class GetADObjectCmdlet implements ICmdlet {
         return objects.filter(o => (o.attributes['serviceprincipalname'] ?? []).length > 0)
           .map(o => ({ Name: o.name, ServicePrincipalName: [...(o.attributes['serviceprincipalname'] ?? [])] } as Record<string, PSValue>)) as PSValue;
       }
-      return filterAdObjects(objects.map(genericObjectToPSObject), ctx.named['filter']) as PSValue;
+      return filterAdObjects(objects.map((o) => genericObjectView(ctx, o)), ctx.named['filter']) as PSValue;
     }
     return [];
   }
@@ -1431,20 +1440,43 @@ function identityOrDnOf(ctx: CmdletContext): string {
   return psValueToString(raw ?? '');
 }
 
-/** `Restore-ADObject -Identity $deletedObj [-TargetPath <ou>]` (PRD AD Recycle Bin). */
 export class RestoreADObjectCmdlet implements ICmdlet {
   readonly name = 'restore-adobject';
   readonly displayName = 'Restore-ADObject';
   readonly aliases = [] as const;
-  readonly parameters = ['Identity', 'TargetPath'] as const;
+  readonly pipelineByValue = 'Identity';
+  readonly parameters = ['Identity', 'NewName', 'TargetPath', 'Server', 'Credential', 'AuthType', 'Partition', 'PassThru', 'WhatIf', 'Confirm'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const ad = requireAd(ctx, 'Restore-ADObject');
     const identity = identityOrDnOf(ctx);
-    if (!identity) { ctx.emitError("Restore-ADObject : Cannot process command because of one or more missing mandatory parameters: Identity."); return null; }
-    const targetPath = ctx.named['targetpath'] !== undefined ? psValueToString(ctx.named['targetpath']) : undefined;
-    const res = ad.restoreObject(identity, targetPath);
+    if (!identity) { ctx.emitError(`Restore-ADObject : ${missingMandatoryMessage(['Identity'])}`); return null; }
+    if (previewed(ctx, 'Restore', identity)) return null;
+    const text = (name: string): string | undefined => (ctx.named[name] === undefined ? undefined : psValueToString(ctx.named[name]));
+    const guid = firstOfAttr(ad.getGenericObject(identity, true)?.attributes ?? {}, 'objectguid');
+    const res = ad.restoreObject(identity, text('targetpath'), text('newname'));
     if (!res.ok) { ctx.emitError(`Restore-ADObject : ${res.message}`); return null; }
+    return passedThrough(ctx, () => {
+      const restored = ad.getGenericObject(guid, false);
+      return restored ? genericObjectToPSObject(restored) : null;
+    });
+  }
+}
+
+export class RemoveADObjectCmdlet implements ICmdlet {
+  readonly name = 'remove-adobject';
+  readonly displayName = 'Remove-ADObject';
+  readonly aliases = [] as const;
+  readonly pipelineByValue = 'Identity';
+  readonly parameters = ['Identity', 'IncludeDeletedObjects', 'Recursive', 'Server', 'Credential', 'AuthType', 'Partition', 'WhatIf', 'Confirm'] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const ad = requireAd(ctx, 'Remove-ADObject');
+    const identity = identityOrDnOf(ctx);
+    if (!identity) { ctx.emitError(`Remove-ADObject : ${missingMandatoryMessage(['Identity'])}`); return null; }
+    if (previewed(ctx, 'Remove', identity)) return null;
+    const res = ad.removeObject(identity, { recursive: ctx.named['recursive'] === true, includeDeleted: ctx.named['includedeletedobjects'] === true });
+    if (!res.ok) ctx.emitError(`Remove-ADObject : ${res.message}`);
     return null;
   }
 }

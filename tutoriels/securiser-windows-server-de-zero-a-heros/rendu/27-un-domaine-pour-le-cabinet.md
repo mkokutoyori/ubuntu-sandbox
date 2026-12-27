@@ -106,7 +106,6 @@ Les postes parleront sans cesse à leur contrôleur, dans les deux sens et sur b
 
 ```ios
 R-ARPEGE>enable
-*Jan 12 07:36:18.038: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied udp 192.168.20.10(5353) -> 224.0.0.251(5353), 1 packet
 R-ARPEGE#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-ARPEGE(config)#ip access-list extended DEPUIS-BUREAUX
@@ -115,11 +114,10 @@ R-ARPEGE(config-ext-nacl)#exit
 R-ARPEGE(config)#ip access-list extended DEPUIS-SERVEURS
 R-ARPEGE(config-ext-nacl)#35 permit ip host 192.168.20.30 192.168.10.0 0.0.0.255
 R-ARPEGE(config-ext-nacl)#end
-*Jan 12 07:36:18.038: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 12 07:37:33.091: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#write memory
 Building configuration...
 [OK]
-*Jan 12 07:36:18.038: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied udp 192.168.20.30(50967) -> 224.0.0.251(5353), 1 packet
 R-ARPEGE#show access-lists | include 192.168.20.30
     80 permit ip 192.168.10.0 0.0.0.255 host 192.168.20.30
     35 permit ip host 192.168.20.30 192.168.10.0 0.0.0.255
@@ -397,7 +395,7 @@ Oui, et il trouve `srv-arpege.arpege.lan` : en entrant dans le domaine, notre se
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.30
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-12 07:36 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-12 07:37 UTC
 Nmap scan report for 192.168.20.30
 Host is up.
 All 1000 scanned ports on 192.168.20.30 are in ignored states.
@@ -406,7 +404,7 @@ Not shown: 1000 filtered tcp ports (no-response)
 Nmap done: 1 IP address (1 host up) scanned in 201.00 seconds
 ```
 
-Mille ports, mille silences. La clé de toutes les portes est bien gardée.
+Pas un port ne répond. La clé de toutes les portes est bien gardée.
 
 ### À vous de jouer
 

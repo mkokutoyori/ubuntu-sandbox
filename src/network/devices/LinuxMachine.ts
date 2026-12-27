@@ -3045,6 +3045,7 @@ export abstract class LinuxMachine extends EndHost
       log: (message, severity) => this.logChronyd(message, severity),
     });
     this.executor.chronyService = this.chronyService;
+    this.onDispose(() => this.chronyService?.abandonNameLookups());
     this.getNtpAgent().setControlSockets({
       open: (server, port) => this.openNtpClientSocket('ntpq', server, port, null),
       close: (localPort) => this.closeNtpClientSocket(localPort),

@@ -64,7 +64,7 @@ Le **4672** liste les privilèges reçus. `SeDebugPrivilege` permet de fouiller 
 
 ### Qui a touché aux comptes
 
-Le pirate du chapitre 17 s'était fabriqué un compte. Faisons la même chose, pour voir ce qui s'écrit :
+Un intrus qui veut revenir se fabrique volontiers un compte bien à lui. Faisons la même chose, pour voir ce qui s'écrit :
 
 {{step:ch24-compte}}
 
@@ -78,7 +78,7 @@ Le message complet dit **qui** l'a promu administrateur :
 Le membre ajouté n'apparaît que par son **SID**, le long numéro qui commence par `S-1-5-21`. C'est normal : Windows note l'identité, pas le nom, puisqu'un nom peut changer. Le 4720 qui précède porte le même SID, et le nom qui va avec.
 :::
 
-Reste le verrouillage. Quelqu'un essaie six fois l'ancien mot de passe de Sophie, depuis le serveur de sauvegarde :
+Reste le verrouillage. Quelqu'un essaie six fois un mauvais mot de passe sur le compte de Sophie, depuis le serveur de sauvegarde :
 
 {{step:ch24-verrou}}
 
@@ -201,7 +201,7 @@ C'est une alarme, pas une preuve. Le défaut n° 9 est fermé, et le n° 10 vien
 
 {{step:ch24-exo-muet}}
 
-Oubliez que vous venez de lire la commande. Vous savez seulement que `C:\Administration\audit.csv` contient la bonne recette. Trouvez ce qui a changé, qui l'a changé, et remettez tout en place d'un seul geste.
+Oubliez que vous venez de lire la commande. Vous savez seulement que `C:\Administration\audit.csv` contient la bonne recette. Trouvez ce qui a changé, qui l'a changé, et remettez tout en place d'un seul geste. Un indice : Windows note tout changement de la stratégie d'audit sous le numéro **4719**.
 
 **2. Deux lectures, deux traces.** Sophie copie `clients.csv` depuis le réseau. Au même moment, vous l'ouvrez dans la console du serveur. Deux événements 4663 s'écrivent. Quel champ sera différent, en dehors du nom de compte ? Répondez avant de regarder.
 

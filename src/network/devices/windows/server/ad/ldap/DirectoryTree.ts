@@ -14,6 +14,7 @@ import {
 import { type LdapFilter, type AttributeSource, evaluateFilter } from './LdapFilter';
 import type { HighWatermarkVector } from '../replication/HighWatermarkVector';
 import type { SchemaValidator } from '../schema/SchemaValidator';
+import { RID_NOT_ALLOCATED } from './ldapDiagnostic';
 
 /**
  * Multi-DC replication stamp (PRD-Windows-Server-Advanced.md §5 P4,
@@ -76,7 +77,7 @@ export interface ReplicationIdentity {
   readonly invocationId: string;
   nextUsn(): number;
   nextGuid?(): string;
-  nextSid?(): string;
+  nextSid?(): string | null;
 }
 
 export interface DirectoryEntry {
@@ -89,6 +90,11 @@ export interface DirectoryEntry {
 }
 
 export type SearchScope = 'base' | 'one' | 'sub' | 'children';
+
+export interface SearchVisibility {
+  readonly disclosed?: AttributeDisclosure;
+  readonly deleted?: boolean;
+}
 
 export interface TreeOpResult { ok: boolean; message: string; }
 
@@ -124,20 +130,38 @@ export function entryAttributeSource(entry: DirectoryEntry, disclosed?: Attribut
   };
 }
 
+const isMarked = (entry: DirectoryEntry, attribute: string): boolean => entry.attributes.get(attribute)?.[0]?.toUpperCase() === 'TRUE';
+
+export function isDeletedEntry(entry: DirectoryEntry): boolean {
+  return isMarked(entry, 'isdeleted');
+}
+
+export function isRecycledEntry(entry: DirectoryEntry): boolean {
+  return isMarked(entry, 'isrecycled');
+}
+
+export function isVisibleEntry(entry: DirectoryEntry, visibility: SearchVisibility): boolean {
+  return visibility.deleted === true ? !isRecycledEntry(entry) : !isDeletedEntry(entry);
+}
+
 const SECURITY_PRINCIPAL_CLASSES: ReadonlySet<string> = new Set(['user', 'computer', 'group']);
 
 function isSecurityPrincipal(entry: DirectoryEntry): boolean {
   return (entry.attributes.get('objectclass') ?? []).some(name => SECURITY_PRINCIPAL_CLASSES.has(name.toLowerCase()));
 }
 
-export const NON_REPLICATED_ATTRIBUTES: ReadonlySet<string> = new Set(['lastlogon']);
+export const NEVER_RETURNED: ReadonlySet<string> = new Set([
+  'currentvalue', 'dbcspwd', 'initialauthincoming', 'initialauthoutgoing', 'lmpwdhistory', 'ntpwdhistory', 'priorvalue',
+  'supplementalcredentials', 'trustauthincoming', 'trustauthoutgoing', 'unicodepwd', 'userpassword',
+]);
+
+export const NON_REPLICATED_ATTRIBUTES: ReadonlySet<string> = new Set(['lastlogon', 'ridnextrid', 'ridpreviousallocationpool']);
 
 export class DirectoryTree {
   private readonly root: DirectoryEntry;
   private readonly byDn = new Map<string, DirectoryEntry>();
 
   onEntryMoved: ((from: DistinguishedName, to: DistinguishedName | null) => void) | null = null;
-  private readonly removedPrincipals = new Map<string, { dn: string; sid: string }>();
   private readonly linkDeadlines = new Map<string, number>();
   private readonly canonicalAttributeNames = new Map<string, string>();
 
@@ -204,16 +228,14 @@ export class DirectoryTree {
       this.rememberAttributeNames(['objectGUID']);
     }
     if (isSecurityPrincipal(entry) && !entry.attributes.has('objectsid') && this.replication?.nextSid !== undefined) {
-      entry.attributes.set('objectsid', [this.replication.nextSid()]);
+      const sid = this.replication.nextSid();
+      if (sid === null) return { ok: false, message: RID_NOT_ALLOCATED };
+      entry.attributes.set('objectsid', [sid]);
       this.rememberAttributeNames(['objectSid']);
     }
     parent.children.set(rdnKey(dn), entry);
     this.byDn.set(this.dnIndexKey(dn), entry);
     return { ok: true, message: '' };
-  }
-
-  removedPrincipal(sam: string): { dn: string; sid: string } | undefined {
-    return this.removedPrincipals.get(sam.toLowerCase());
   }
 
   addMember(groupDn: DistinguishedName, memberDn: string, ttlSeconds?: number): TreeOpResult {
@@ -262,9 +284,6 @@ export class DirectoryTree {
     parent?.children.delete(rdnKey(dn));
     this.byDn.delete(this.dnIndexKey(dn));
     this.onEntryMoved?.(dn, null);
-    const sam = entry.attributes.get('samaccountname')?.[0];
-    const sid = entry.attributes.get('objectsid')?.[0];
-    if (sam !== undefined && sid !== undefined) this.removedPrincipals.set(sam.toLowerCase(), { dn: formatDN(dn), sid });
     return { ok: true, message: '' };
   }
 
@@ -337,12 +356,46 @@ export class DirectoryTree {
     if (op === 'delete') this.linkDeadlines.delete(linkIndexKey(groupDn, memberDn));
   }
 
+  deactivateLinks(entry: DirectoryEntry): void {
+    const own = formatDN(entry.dn);
+    for (const member of entry.attributes.get(MEMBER_ATTRIBUTE) ?? []) this.writeBackLink(member, own, 'delete');
+    for (const group of this.groupsNamedBy(entry)) this.keepMembers(group, (value) => value.toLowerCase() !== own.toLowerCase());
+  }
+
+  reactivateLinks(entry: DirectoryEntry): void {
+    const own = formatDN(entry.dn);
+    this.keepMembers(entry, (member) => !this.isWithinTree(parseDN(member)) || this.getByDn(parseDN(member)) !== null);
+    for (const member of entry.attributes.get(MEMBER_ATTRIBUTE) ?? []) this.writeBackLink(member, own, 'add');
+    for (const holder of this.everyEntry()) {
+      const isMember = !isDeletedEntry(holder) && (holder.attributes.get(MEMBER_OF_ATTRIBUTE) ?? []).some((dn) => dn.toLowerCase() === own.toLowerCase());
+      if (isMember) this.link(entry, formatDN(holder.dn));
+    }
+    for (const group of this.groupsNamedBy(entry)) this.link(group, own);
+  }
+
+  private link(group: DirectoryEntry, member: string): void {
+    this.keepMembers(group, (value) => value.toLowerCase() !== member.toLowerCase());
+    group.attributes.set(MEMBER_ATTRIBUTE, [...(group.attributes.get(MEMBER_ATTRIBUTE) ?? []), member]);
+  }
+
+  private groupsNamedBy(entry: DirectoryEntry): DirectoryEntry[] {
+    return (entry.attributes.get(MEMBER_OF_ATTRIBUTE) ?? []).map((dn) => this.getByDn(parseDN(dn))).filter((group) => group !== null);
+  }
+
+  private keepMembers(group: DirectoryEntry, kept: (dn: string) => boolean): void {
+    const members = (group.attributes.get(MEMBER_ATTRIBUTE) ?? []).filter(kept);
+    if (members.length === 0) group.attributes.delete(MEMBER_ATTRIBUTE);
+    else group.attributes.set(MEMBER_ATTRIBUTE, members);
+  }
+
   /** Every entry whose replication stamp is newer than what `vector` already reflects for its originating DC — what a replication partner pulling from this tree hasn't seen yet (PRD-Windows-Server-Advanced.md §5 P4). No-op (`[]`) on a non-replicating tree. */
   changedSince(vector: HighWatermarkVector): DirectoryEntry[] {
-    return this.allDescendants(this.root.dn).filter((e) => {
+    const changed = this.everyEntry().filter((e) => {
       if (!e.replMeta) return false;
       return e.replMeta.originatingUsn > (vector.usnByInvocationId.get(e.replMeta.originatingInvocationId) ?? 0);
     });
+    const leaving = changed.filter(isDeletedEntry);
+    return [...leaving, ...changed.filter((e) => !isDeletedEntry(e))];
   }
 
   /**
@@ -351,26 +404,48 @@ export class DirectoryTree {
    * wins by timestamp if the entry already exists locally. Creates the
    * entry if absent (silently skipped if its parent hasn't replicated
    * yet — picked up on a later cycle, same as MS-DRSR's linked-attribute
-   * convergence-over-multiple-cycles behavior). Deletions are not
-   * replicated (no tombstones modeled, per PRD §2.2 scope).
+   * convergence-over-multiple-cycles behavior).
    */
-  applyReplicatedEntry(dn: DistinguishedName, attributes: Record<string, string[]>, stamp: EntryReplMeta): void {
-    const existing = this.getByDn(dn);
+  applyReplicatedEntry(dn: DistinguishedName, attributes: Record<string, string[]>, stamp: EntryReplMeta): boolean {
+    const existing = this.getByDn(dn) ?? this.entryWithGuid(attributes.objectguid?.[0]);
     if (existing) {
-      if (existing.replMeta && localWins(existing.replMeta, stamp)) return;
+      if (existing.replMeta && localWins(existing.replMeta, stamp)) return false;
+      const wasDeleted = isDeletedEntry(existing);
+      if (!wasDeleted && attributes.isdeleted?.[0] === 'TRUE' && existing.dn.length > this.root.dn.length) this.deactivateLinks(existing);
+      if (!dnEquals(existing.dn, dn) && !this.relocate(existing, dn)) return false;
       const ownValues = [...existing.attributes].filter(([name]) => NON_REPLICATED_ATTRIBUTES.has(name));
       existing.attributes.clear();
       for (const [k, v] of toAttrMap(attributes)) existing.attributes.set(k, v);
       for (const [name, values] of ownValues) existing.attributes.set(name, values);
       existing.replMeta = stamp;
-      return;
+      if (wasDeleted && !isDeletedEntry(existing)) this.reactivateLinks(existing);
+      return true;
     }
     const parentDn = parentOf(dn);
     const parent = parentDn ? this.getByDn(parentDn) : null;
-    if (!parent) return;
+    if (!parent) return false;
     const entry: DirectoryEntry = { dn, attributes: toAttrMap(attributes), children: new Map(), replMeta: stamp };
     parent.children.set(rdnKey(dn), entry);
     this.byDn.set(this.dnIndexKey(dn), entry);
+    return true;
+  }
+
+  private entryWithGuid(guid: string | undefined): DirectoryEntry | null {
+    if (guid === undefined) return null;
+    for (const entry of this.byDn.values()) if (entry.attributes.get('objectguid')?.[0] === guid) return entry;
+    return null;
+  }
+
+  private relocate(entry: DirectoryEntry, newDn: DistinguishedName): boolean {
+    const oldDn = entry.dn;
+    const from = parentOf(oldDn);
+    const to = parentOf(newDn);
+    const target = to === null ? null : this.getByDn(to);
+    if (from === null || target === null) return false;
+    this.getByDn(from)?.children.delete(rdnKey(oldDn));
+    this.reindexSubtree(entry, oldDn, newDn);
+    target.children.set(rdnKey(newDn), entry);
+    return true;
   }
 
   restoreEntry(dn: DistinguishedName, attributes: Record<string, string[]>, stamp: EntryReplMeta | null): TreeOpResult {
@@ -435,9 +510,7 @@ export class DirectoryTree {
       if (!existing.some(v => v.toLowerCase() === ava.value.toLowerCase())) entry.attributes.set(key, [...existing, ava.value]);
     }
 
-    oldParent.children.delete(rdnKey(dn));
-    this.reindexSubtree(entry, dn, newDn);
-    targetParent.children.set(rdnKey(newDn), entry);
+    this.relocate(entry, newDn);
     if (this.replication) entry.replMeta = this.stampFor(entry.replMeta);
     return { ok: true, message: '' };
   }
@@ -458,7 +531,7 @@ export class DirectoryTree {
   }
 
   /** RFC 4511 §4.5 SearchRequest — real scope + filter evaluation over the tree. */
-  search(baseDn: DistinguishedName, scope: SearchScope, filter: LdapFilter, disclosed?: AttributeDisclosure): DirectoryEntry[] {
+  search(baseDn: DistinguishedName, scope: SearchScope, filter: LdapFilter, visibility: SearchVisibility = {}): DirectoryEntry[] {
     const base = this.getByDn(baseDn);
     if (!base) return [];
     const candidates: DirectoryEntry[] = [];
@@ -481,7 +554,7 @@ export class DirectoryTree {
       };
       walk(base);
     }
-    return candidates.filter(e => evaluateFilter(filter, entryAttributeSource(e, disclosed)));
+    return candidates.filter(e => isVisibleEntry(e, visibility) && evaluateFilter(filter, entryAttributeSource(e, visibility.disclosed)));
   }
 
   /** RFC 4511 §4.10 CompareRequest. */
@@ -493,7 +566,15 @@ export class DirectoryTree {
   }
 
   /** All entries anywhere under (and including) `dn`, depth-first — a convenience for callers outside SearchRequest semantics. */
-  allDescendants(dn: DistinguishedName): DirectoryEntry[] {
+  allDescendants(dn: DistinguishedName, visibility: SearchVisibility = {}): DirectoryEntry[] {
+    return this.descendantsOf(dn).filter((entry) => isVisibleEntry(entry, visibility));
+  }
+
+  everyEntry(): DirectoryEntry[] {
+    return this.descendantsOf(this.root.dn);
+  }
+
+  private descendantsOf(dn: DistinguishedName): DirectoryEntry[] {
     const base = this.getByDn(dn);
     if (!base) return [];
     const out: DirectoryEntry[] = [];

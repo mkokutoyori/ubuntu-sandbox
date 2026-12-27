@@ -34,17 +34,18 @@ const PROTECTED_DESCRIPTOR = 'D:PAI(OA;;RPWP;bf967a7f-0de6-11d0-a285-00aa003049e
   + '(OA;CI;RPWPCR;91e647de-d96f-4b70-9557-d63ff4f3ccd8;;PS)(A;;CCDCLCSWRPWPLOCRRCWDWO;;;DA)(A;;CCDCLCSWRPWPLOCRRCWDWO;;;EA)'
   + '(A;;CCDCLCSWRPWPLOCRSDRCWDWO;;;BA)(A;;LCRPLORC;;;AU)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;SY)';
 
-const PROTECTED_PRINCIPALS: ReadonlySet<string> = new Set([
-  'administrators', 'account operators', 'server operators', 'print operators', 'backup operators', 'replicator',
-  'domain admins', 'schema admins', 'enterprise admins', 'administrator', 'krbtgt', 'domain controllers', 'read-only domain controllers',
-]);
+const PROTECTED_BUILT_IN_GROUPS: ReadonlySet<string> = new Set(['S-1-5-32-544', 'S-1-5-32-548', 'S-1-5-32-549', 'S-1-5-32-550', 'S-1-5-32-551', 'S-1-5-32-552']);
+const PROTECTED_DOMAIN_GROUPS: readonly number[] = [512, 518, 519, 526, 527];
+const PROTECTED_BY_NATURE: readonly number[] = [500, 502, 516, 521];
 
-export function isProtectedPrincipal(namesAndGroups: ReadonlySet<string>): boolean {
-  return [...namesAndGroups].some((name) => PROTECTED_PRINCIPALS.has(name));
+export function isProtectedPrincipal(ownSid: string, sids: ReadonlySet<string>, domainSid: string): boolean {
+  const inDomain = (rids: readonly number[], held: (sid: string) => boolean): boolean => rids.some((rid) => held(`${domainSid}-${rid}`));
+  return [...sids].some((sid) => PROTECTED_BUILT_IN_GROUPS.has(sid)) || inDomain(PROTECTED_DOMAIN_GROUPS, (sid) => sids.has(sid))
+    || inDomain(PROTECTED_BY_NATURE, (sid) => sid === ownSid);
 }
 
-export function protectedObjectDacl(): readonly SddlAce[] {
-  return sddlDacl(PROTECTED_DESCRIPTOR) ?? [];
+export function protectedObjectDescriptor(): string {
+  return PROTECTED_DESCRIPTOR;
 }
 
 export const CREATOR_OWNER = 'CO';
@@ -52,7 +53,7 @@ export const PRINCIPAL_SELF = 'PS';
 
 const DIRECTORY_ALIASES: Readonly<Record<string, string>> = {
   DA: 'domain admins', EA: 'enterprise admins', AO: 'account operators', PO: 'print operators', CA: 'cert publishers',
-  RO: 'enterprise read-only domain controllers',
+  RO: 'enterprise read-only domain controllers', PS: 'self',
 };
 
 export function directoryTrustee(sid: string): string {

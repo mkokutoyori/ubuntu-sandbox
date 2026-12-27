@@ -192,7 +192,7 @@ Que se passerait-il si vous redémarriez maintenant ? Pourquoi `sshd` tourne-t-i
 
 ### Correction
 
-**Une lettre et tout s'arrête.** `sshd` lit son fichier **au démarrage**, et une seule fois. Celui qui tourne a lu l'ancienne version ; il ignore tout de la nouvelle. Un redémarrage l'aurait arrêté pour de bon, puisqu'il refuse un mot qu'il ne connaît pas. Sur un serveur que vous n'administrez que par SSH, vous auriez scié la branche, assis dessus.
+**Une lettre et tout s'arrête.** `sshd` lit son fichier **au démarrage**, et une seule fois. Celui qui tourne a lu l'ancienne version ; il ignore tout de la nouvelle. Un redémarrage l'aurait arrêté pour de bon, puisqu'il refuse un mot qu'il ne connaît pas. Sur un serveur que vous n'administrez que par SSH, la porte se serait refermée derrière vous, et elle n'a pas de poignée à l'extérieur.
 
 Le mot juste prend un **s** : `PermitEmptyPasswords`.
 

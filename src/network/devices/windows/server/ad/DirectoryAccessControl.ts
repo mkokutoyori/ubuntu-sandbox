@@ -1,19 +1,23 @@
 import type { SddlAce } from '../../security/Sddl';
 import type { AdAccessRule } from './AdTypes';
-import { classDacl, CREATOR_OWNER, directoryTrustee, isProtectedPrincipal, PRINCIPAL_SELF, protectedObjectDacl } from './classSecurity';
+import { classDacl, CREATOR_OWNER, directoryTrustee, PRINCIPAL_SELF } from './classSecurity';
 import { directoryRequester, type DirectoryRequester } from './directoryIdentities';
 import { directoryRightPairs } from './gpoSecurity';
 import type { DirectoryEntry, DirectoryTree } from './ldap/DirectoryTree';
-import { formatDN, parentOf, parseDN, type DistinguishedName } from './ldap/LdapDN';
+import { parentOf, type DistinguishedName } from './ldap/LdapDN';
+import type { ObjectSecurity } from './objectSecurity';
 import { attributeGuids, classGuid, CONTROL_ACCESS_RIGHTS, isKnownObjectType, NO_OBJECT_TYPE, objectTypeGuid } from './schema/directoryGuids';
 
 export interface DirectorySecurityView {
   getTree(): DirectoryTree;
-  getAcl(dn: string): AdAccessRule[] | null;
+  securityAt(entry: DirectoryEntry): ObjectSecurity;
+  ownerOf(entry: DirectoryEntry): string;
   resolveIdentity(name: string): string;
 }
 
-type Right = 'CC' | 'DC' | 'WP' | 'SD' | 'CR' | 'SW' | 'WD';
+type Right = 'CC' | 'DC' | 'WP' | 'SD' | 'CR' | 'SW' | 'WD' | 'WO';
+
+const RIGHTS_OF_THE_OWNER: ReadonlySet<Right> = new Set(['WD']);
 
 interface EffectiveAce {
   readonly allow: boolean;
@@ -25,8 +29,6 @@ interface EffectiveAce {
 const SELF_TRUSTEES: ReadonlySet<string> = new Set([PRINCIPAL_SELF.toLowerCase(), 'self', 's-1-5-10']);
 const APPLIES_TO_OBJECT: ReadonlySet<string> = new Set(['none', 'all', 'selfandchildren', '']);
 
-const ADMIN_SD_HOLDER = 'CN=AdminSDHolder,CN=System';
-const ACCOUNT_CLASSES: ReadonlySet<string> = new Set(['user', 'group']);
 const ACCOUNT_CONTAINERS: ReadonlySet<string> = new Set(['users', 'computers']);
 
 const leafName = (name: string): string => name.slice(name.lastIndexOf('\\') + 1).toLowerCase();
@@ -65,6 +67,10 @@ export class DirectoryAccessControl {
     return this.grants(requester, target, 'WP', guids.length === 0 ? [undefined] : guids);
   }
 
+  mayTakeOwnership(requester: DirectoryRequester, target: DistinguishedName): boolean {
+    return this.grants(requester, target, 'WO', []);
+  }
+
   mayPerformValidatedWrite(requester: DirectoryRequester, target: DistinguishedName, attribute: string): boolean {
     return this.grants(requester, target, 'SW', attributeGuids(attribute).slice(0, 1));
   }
@@ -95,6 +101,7 @@ export class DirectoryAccessControl {
   ): 'granted' | 'denied' | 'silent' {
     const entry = this.view.getTree().getByDn(target);
     if (entry === null) return 'silent';
+    if (RIGHTS_OF_THE_OWNER.has(right) && requester.sids.has(this.view.ownerOf(entry))) return 'granted';
     const isSelf = (entry.attributes.get('samaccountname')?.[0] ?? '').toLowerCase() === requester.sam.toLowerCase();
     const undecidable = objectTypes.includes(undefined);
     for (const ace of this.dacl(entry)) {
@@ -117,11 +124,7 @@ export class DirectoryAccessControl {
     const guid = classGuid(objectClass);
     const own = this.rulesAt(entry.dn);
     if (objectClass.toLowerCase() === 'grouppolicycontainer') return denyFirst(own.map((rule) => this.ruleAce(rule)));
-    if (this.isProtected(entry, objectClass)) {
-      const refusals = own.filter((rule) => rule.accessControlType === 'Deny');
-      const holder = this.rulesAt([...parseDN(ADMIN_SD_HOLDER), ...this.view.getTree().getRootDn()]);
-      return denyFirst([...[...refusals, ...holder].map((rule) => this.ruleAce(rule)), ...protectedObjectDacl().map((ace) => this.classAce(ace))]);
-    }
+    if (this.view.securityAt(entry).isProtected) return denyFirst(own.map((rule) => this.ruleAce(rule)));
     const explicit = own.filter((rule) => APPLIES_TO_OBJECT.has(rule.inheritanceType.toLowerCase()) && this.appliesToClass(rule, guid));
     const layers = [denyFirst([...explicit.map((rule) => this.ruleAce(rule)), ...classDacl(this.descriptorClass(entry.dn, objectClass)).map((ace) => this.classAce(ace))])];
     for (let level = parentOf(entry.dn), distance = 1; level !== null && level.length >= this.rootLength(); level = parentOf(level), distance++) {
@@ -129,11 +132,6 @@ export class DirectoryAccessControl {
       layers.push(denyFirst([...inherited.map((rule) => this.ruleAce(rule)), ...this.inheritableClassAces(level)]));
     }
     return layers.flat();
-  }
-
-  private isProtected(entry: DirectoryEntry, objectClass: string): boolean {
-    const sam = entry.attributes.get('samaccountname')?.[0];
-    return sam !== undefined && ACCOUNT_CLASSES.has(objectClass.toLowerCase()) && isProtectedPrincipal(directoryRequester(this.view.getTree(), sam).names);
   }
 
   private descriptorClass(dn: DistinguishedName, objectClass: string): string {
@@ -166,8 +164,8 @@ export class DirectoryAccessControl {
   }
 
   private rulesAt(dn: DistinguishedName): readonly AdAccessRule[] {
-    if (this.view.getTree().getByDn(dn) === null) return [];
-    return this.view.getAcl(formatDN(dn)) ?? [];
+    const entry = this.view.getTree().getByDn(dn);
+    return entry === null ? [] : this.view.securityAt(entry).rules;
   }
 
   private classGuidAt(dn: DistinguishedName): string | undefined {

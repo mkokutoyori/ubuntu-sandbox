@@ -7047,11 +7047,10 @@ Les droits d'ouverture de session (types 2, 3, 4, 5, 8 et 10), `SeBackupPrivileg
 (3) l'avertissement de `schtasks /create` quand le compte n'a pas le droit de lot n'est pas écrit : le
 texte de `SCHED_S_BATCH_LOGON_PROBLEM` est connu, sa place dans la sortie ne l'est pas.
 
-### [windows] icacls : /save, /restore, /substitute, /findsid, /verify, /setintegritylevel
-`icacls` parcourt l'arborescence (`/t`, `/c`, jokers), change le propriétaire et remet l'héritage, mais refuse
-ces six options (`Invalid parameter`). La page `windows-commands/icacls` ne donne ni le format du fichier de
-`/save` ni les lignes que `/findsid` et `/verify` écrivent ; il faut une capture. Le niveau d'intégrité demande
-en plus que les objets NTFS en portent un.
+### [windows] icacls : aucun processus au niveau d'intégrité faible
+Un objet marqué `Low` se comporte comme un objet moyen, car aucun processus du simulateur ne tourne au niveau faible : la règle
+`TOKEN_MANDATORY_POLICY_NEW_PROCESS_MIN` (le processus prend le plus bas des niveaux de l'utilisateur et du fichier
+lancé) demande un jeton par processus, que les programmes du simulateur n'ont pas.
 
 ### [windows] Bureau à distance : textes non sourcés et options non évaluées
 Constat (livre, chapitre 11) : l'écouteur `RDP-Tcp`, le droit `SeRemoteInteractiveLogonRight`, le

@@ -38,7 +38,7 @@ export function mayReadPermissions(fs: WindowsFileSystem, path: string, who: FsP
 }
 
 export function mayChangePermissions(fs: WindowsFileSystem, path: string, who: FsPrincipal): boolean {
-  return !fs.isRemote(path) && (ownsObject(fs, path, who) || permits(fs, path, who, 'change-permissions'));
+  return !fs.isRemote(path) && !fs.isLabelledAbove(path, accessIdentities(who)) && (ownsObject(fs, path, who) || permits(fs, path, who, 'change-permissions'));
 }
 
 export function permits(fs: WindowsFileSystem, path: string, who: FsPrincipal, right: FsRight): boolean {
@@ -59,7 +59,7 @@ function mayCreateAt(fs: WindowsFileSystem, path: string, who: FsPrincipal, righ
 }
 
 function mayRemove(fs: WindowsFileSystem, path: string, who: FsPrincipal): boolean {
-  return permits(fs, path, who, 'write') || permits(fs, parentOf(path), who, 'write');
+  return !fs.isLabelledAbove(path, accessIdentities(who)) && (permits(fs, path, who, 'write') || permits(fs, parentOf(path), who, 'write'));
 }
 
 type Guard = (fs: WindowsFileSystem, who: FsPrincipal, args: readonly unknown[]) => unknown | null;

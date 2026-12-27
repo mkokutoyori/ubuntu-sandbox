@@ -171,7 +171,7 @@ Ce matin, le pirate est tout content :
 
 Faites comme si vous ne connaissiez pas le nom de cette règle, car dans la vraie vie, vous ne le connaîtrez pas. En partant du **port**, retrouvez-la, dites ce qui cloche, et réglez le problème.
 
-**2. Le balayage qui n'en est pas un.** Dans `pfirewall.log`, vous remarquez une autre adresse que celle du pirate, et elle insiste. Est-ce un second pirate ? Résumez le journal pour les adresses du cabinet, et donnez votre diagnostic.
+**2. Le balayage qui n'en est pas un.** Dans `pfirewall.log`, vous remarquez une autre adresse que celle du pirate, et elle insiste. Est-ce un second pirate ? Résumez le journal pour les adresses du cabinet, et donnez votre diagnostic. (Ces lignes, c'est la première commande de la correction qui les fabrique, tapée sur le bon poste. Lancez-la, puis revenez lire le journal comme si vous n'aviez rien vu.)
 
 ### Correction
 

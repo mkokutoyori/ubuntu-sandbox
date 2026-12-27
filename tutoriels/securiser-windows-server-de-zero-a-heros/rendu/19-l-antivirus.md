@@ -19,8 +19,8 @@ AntivirusSignatureAge         : 1757
 AntivirusSignatureLastUpdated : 3/8/2022 12:00:00 AM
 AntivirusSignatureVersion     : 1.360.723.0
 QuickScanAge                  : 0
-QuickScanEndTime              : 12/29/2026 2:00:59 AM
-QuickScanStartTime            : 12/29/2026 2:00:59 AM
+QuickScanEndTime              : 12/29/2026 2:00:05 AM
+QuickScanStartTime            : 12/29/2026 2:00:05 AM
 FullScanAge                   : 4294967295
 ```
 
@@ -109,9 +109,9 @@ La plupart des fichiers n'arrivent pas sur un serveur par son clavier, mais par 
 root@srv-sauvegarde:~# echo 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR''-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' > facture.com
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sans-sucre!' -c 'put facture.com' >/dev/null 2>&1
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sans-sucre!' -c 'ls'
-  .                                   D        0  Tue Dec 29 11:39:00 2026
-  ..                                  D        0  Tue Dec 29 11:39:00 2026
-  Archives                            D        0  Mon Dec 21 11:38:45 2026
+  .                                   D        0  Tue Dec 29 11:45:06 2026
+  ..                                  D        0  Tue Dec 29 11:45:06 2026
+  Archives                            D        0  Mon Dec 21 11:44:50 2026
   clients.csv                         A       94  Mon Dec 21 08:10:00 2026
 
 		26214400 blocks of size 4096. 26163400 blocks available
@@ -265,10 +265,10 @@ PS C:\Users\Administrator> & "C:\Program Files\Windows Defender\MpCmdRun.exe" -R
 The following items are quarantined:
 
 ThreatName = Virus:DOS/EICAR_Test_File
-      file:C:\Essais\eicar.com quarantined at 12/29/2026 11:39:00 AM (UTC)
-      file:C:\Compta\facture.com quarantined at 12/29/2026 11:39:00 AM (UTC)
-      file:C:\Compta\essai.com quarantined at 12/29/2026 11:39:00 AM (UTC)
-      file:C:\Essais\cache.com quarantined at 12/29/2026 11:39:00 AM (UTC)
+      file:C:\Essais\eicar.com quarantined at 12/29/2026 11:45:06 AM (UTC)
+      file:C:\Compta\facture.com quarantined at 12/29/2026 11:45:06 AM (UTC)
+      file:C:\Compta\essai.com quarantined at 12/29/2026 11:45:06 AM (UTC)
+      file:C:\Essais\cache.com quarantined at 12/29/2026 11:45:06 AM (UTC)
 ```
 
 Nos quatre essais y sont. Defender vide lui-même la quarantaine, au bout de 90 jours si l'on ne change rien. S'il a pris un fichier innocent, on le récupère avec `-Restore -Name`, suivi du nom de la menace. On y réfléchit à deux fois : un antivirus se trompe rarement, un utilisateur pressé souvent.
@@ -381,7 +381,7 @@ AntivirusSignatureVersion   : 1.465.1230.0
 AntivirusSignatureAge       : 0
 DefenderSignaturesOutOfDate : False
 PS C:\Users\Administrator> Get-MpComputerStatus | Format-List FullScanEndTime,LastFullScanSource
-FullScanEndTime    : 1/3/2027 1:00:08 AM
+FullScanEndTime    : 1/3/2027 1:00:13 AM
 LastFullScanSource : 2
 PS C:\Users\Administrator> (Get-WsusUpdate | Where-Object Classification -eq 'Definition Updates' | Measure-Object).Count
 8

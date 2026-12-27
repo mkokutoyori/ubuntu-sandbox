@@ -1,3 +1,4 @@
+import { labelIdentity } from './MandatoryLabel';
 import { PRIVILEGES, UAC_FILTERED_TOKEN_PRIVILEGES, type PrivilegeDefinition, type UserRightsAssignment } from './UserRights';
 
 export type TokenLogon = 'interactive' | 'remote-interactive' | 'network' | 'batch' | 'service';
@@ -71,9 +72,6 @@ const BUILTIN_DOMAIN_PREFIX = 'S-1-5-32-';
 const ENABLED = 'Mandatory group, Enabled by default, Enabled group';
 const DENY_ONLY = 'Group used for deny only';
 
-const HIGH_LABEL = { sid: 'S-1-16-12288', name: 'Mandatory Label\\High Mandatory Level' };
-const MEDIUM_LABEL = { sid: 'S-1-16-8192', name: 'Mandatory Label\\Medium Mandatory Level' };
-
 const wellKnown = (sid: string, name: string): TokenGroup => ({ sid, name, type: 'Well-known group', attributes: ENABLED, denyOnly: false });
 
 export function ridOf(sid: string): number {
@@ -130,7 +128,7 @@ export function buildLogonToken(input: LocalLogonTokenInput): AccessToken {
   const allSids = new Set([input.userSid, ...groups.map((group) => group.sid)]);
   const held = input.rights.privilegesOf(allSids).filter((p) => !filtered || UAC_FILTERED_TOKEN_PRIVILEGES.has(p.name));
   const elevated = administrator && !filtered;
-  const label = elevated ? HIGH_LABEL : MEDIUM_LABEL;
+  const label = labelIdentity(elevated ? 'high' : 'medium');
   return {
     userSid: input.userSid,
     label: { ...label, type: 'Label', attributes: '', denyOnly: false },

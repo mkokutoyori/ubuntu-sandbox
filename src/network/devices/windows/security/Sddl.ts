@@ -26,6 +26,15 @@ export interface SddlAce {
   readonly sid: string;
 }
 
+export function sddlOwner(sddl: string): string | null {
+  const [, owner] = /O:(S-[\d-]+|[A-Z]{2})(?=[GDS]:|$)/.exec(sddl) ?? [];
+  return owner === undefined ? null : SID_ALIASES[owner] ?? owner;
+}
+
+export function sddlDaclControl(sddl: string): string {
+  return /D:([A-Z]*)(?=\(|$|S:)/.exec(sddl)?.[1] ?? '';
+}
+
 export function sddlDacl(sddl: string): readonly SddlAce[] | null {
   const start = sddl.indexOf('D:');
   if (start < 0) return null;

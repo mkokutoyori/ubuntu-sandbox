@@ -65,7 +65,7 @@ Surtout pas. Essayons d'arrêter un service dont le nom ne dit rien :
 
 {{step:ch20-dependances}}
 
-Dix-sept services s'appuient sur celui-là. Windows nous retient, et il précise comment lui forcer la main. Le jour où vous lirez « use the Force flag », pensez à la branche sur laquelle vous êtes assis.
+Dix-sept services s'appuient sur celui-là. Windows nous retient, et il précise comment lui forcer la main. Le jour où vous lirez « use the Force flag », demandez-vous d'abord ce que ces dix-sept-là font pour vous.
 
 Le spouleur, lui, ne porte personne : zéro dépendant.
 
@@ -224,7 +224,11 @@ Douze services de moins, tous choisis, et `services.csv` rejoint `ports.txt` et 
 
 **1. Le service au nom bizarre.** Dans la liste, un collègue remarque `LanmanServer`. « LAN Man, ça date des années 1980, ça doit être un vieux truc. Je l'arrête ? » Trouvez à quoi il sert, puis prédisez : qui va vous téléphoner en premier ? Le soir, quand le cabinet est vide, faites l'essai, et remettez tout en marche.
 
-**2. Le chemin du fax.** Un logiciel de télécopie s'est installé dans `C:\Program Files\Outil Fax`, un dossier où les utilisateurs ne peuvent pas écrire. Son service a pourtant le même défaut que celui de la copie de nuit. Retrouvez-le et corrigez-le. Est-ce aussi grave que tout à l'heure ?
+**2. Le chemin du fax.** Un logiciel de télécopie s'est installé dans `C:\Program Files\Outil Fax`, un dossier où les utilisateurs ne peuvent pas écrire. Pour jouer l'installateur :
+
+{{step:ch20-exo-installateur}}
+
+Ce service a pourtant le même défaut que celui de la copie de nuit. Faites comme si vous ne connaissiez pas son nom : retrouvez-le, corrigez-le, puis supprimez-le, puisque plus personne n'envoie de fax. Est-ce aussi grave que tout à l'heure ?
 
 ### Correction
 

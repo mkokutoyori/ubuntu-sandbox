@@ -1666,6 +1666,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
 
   override dispose(): void {
     this.shell.getLoggingConfig?.().detachFromBus();
+    this.shell.releaseCommandTable?.();
     this.ospfIntegration?.dispose();
     this.routerTimers.clearAll();
     this.cbacSweep = null;

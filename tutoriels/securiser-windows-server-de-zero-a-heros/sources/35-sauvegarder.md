@@ -1,9 +1,9 @@
 # Partie 9 : Le jour où tout brûle {.part}
 
 ::: part-intro
-Les défauts du premier état des lieux corrigés, un domaine en ordre, des journaux lus chaque matin. Reste une question que le patron n'a jamais posée, parce qu'il croit connaître la réponse : « Et si on perdait tout ? » Cette partie y répond en trois temps. On fabrique une copie, on prouve qu'elle sert à quelque chose, puis on la joue pour de vrai, un matin où plus un fichier ne s'ouvre. 
+Les défauts du premier état des lieux corrigés, un domaine en ordre, des journaux lus chaque matin. Reste une question que le patron n'a jamais posée, parce qu'il croit connaître la réponse : « Et si on perdait tout ? » Cette partie y répond en trois temps. On fabrique une copie, on prouve qu'elle sert à quelque chose, puis on la joue pour de vrai, un matin où plus un fichier ne s'ouvre.
 
-Laboratoire de départ : le vôtre, dans l’état où la partie précédente l’a laissé, ou `labs/34-fin-de-la-partie-8.json`.
+Laboratoire de départ : le vôtre, dans l'état où la partie précédente l'a laissé, ou `labs/34-fin-de-la-partie-8.json`.
 :::
 
 ## Sauvegarder

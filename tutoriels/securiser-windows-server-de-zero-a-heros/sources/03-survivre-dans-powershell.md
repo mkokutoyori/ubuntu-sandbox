@@ -67,7 +67,7 @@ Prenons le cas qui nous intéresse : quels sont les comptes **actifs** de ce ser
 
 {{step:ch03-trier}}
 
-Combien de services tournent-ils en ce moment ?
+Un **service** est un programme que Windows fait travailler en coulisses, sans fenêtre ; nous leur consacrerons le chapitre 20. Combien tournent en ce moment ?
 
 {{step:ch03-compter}}
 
@@ -93,7 +93,7 @@ On comprend mieux pourquoi « objet » : le compte de Marie a un nom, un nom com
 
 ### Garder une trace : exporter
 
-Un administrateur doit souvent **fournir un rapport** : la liste des comptes à un auditeur, par exemple. PowerShell sait exporter n'importe quel résultat au format CSV, que lira Excel, avec `Export-Csv`, ou au format JSON avec `ConvertTo-Json` :
+Un administrateur doit souvent **fournir un rapport** : la liste des comptes à un auditeur, par exemple. PowerShell sait exporter n'importe quel résultat au format CSV (un tableau écrit en texte, que lira Excel) avec `Export-Csv`, ou au format JSON (un autre texte, fait pour être relu par des programmes) avec `ConvertTo-Json` :
 
 {{step:ch03-export}}
 
@@ -115,7 +115,7 @@ Une commande échoue ? Lisez le message : il dit presque toujours ce qui ne va p
 
 {{step:ch03-erreur}}
 
-Ici, le nom du processus n'existe pas. Les messages de PowerShell sont longs mais précis : le nom de la cmdlet en tête, puis la cause.
+Un **processus** est un programme en train de tourner ; ici, aucun ne porte ce nom. Les messages de PowerShell sont longs mais précis : le nom de la cmdlet en tête, puis la cause.
 
 ::: info
 Quelques raccourcis qui sauvent la vie : la touche **Tab** complète les noms de commandes, de paramètres et de chemins ; les flèches **haut** et **bas** parcourent l'historique ; `cls` efface l'écran ; `Ctrl` + `C` interrompt la commande en cours.
