@@ -18,6 +18,822 @@ index 0fbac1eae..c38a3ef7d 100644
  
  ### [windows] Bureau à distance : textes non sourcés et options non évaluées
  Constat (livre, chapitre 11) : l'écouteur `RDP-Tcp`, le droit `SeRemoteInteractiveLogonRight`, le
+diff --git a/src/__tests__/unit/labs/probe-tutorial-engine-records-the-machine-prompt.test.ts b/src/__tests__/unit/labs/probe-tutorial-engine-records-the-machine-prompt.test.ts
+index 66e899d22..95e4d1863 100644
+--- a/src/__tests__/unit/labs/probe-tutorial-engine-records-the-machine-prompt.test.ts
++++ b/src/__tests__/unit/labs/probe-tutorial-engine-records-the-machine-prompt.test.ts
+@@ -24,6 +24,11 @@
+  * l'utilisateur, comme le fait une session ouverte dans le navigateur. Le
+  * cas lit maintenant les deux utilisateurs et tombe sans le correctif (la
+  * moitie Administrator) ; les 5 autres cas passent des deux cotes.
++ *
++ * Ajoute ensuite : une etape d'un autre utilisateur sur la meme machine
++ * laissait son repertoire a l'Administrator, dont l'invite devenait
++ * `PS C:\Users\User>`. Un cas de plus, qui tombe sans le correctif du
++ * moteur ; les 6 autres passent des deux cotes.
+  */
+ import { describe, it, expect, beforeAll } from 'vitest';
+ import { LinuxServer } from '@/network/devices/LinuxServer';
+@@ -39,17 +44,22 @@ beforeAll(async () => {
+   const server = new LinuxServer('linux-server', 'SRV-A', 0, 0);
+   const router = new CiscoRouter('R1', 0, 0);
+   const pc = new WindowsPC('windows-pc', 'PC-B', 0, 0);
++  const sharedPc = new WindowsPC('windows-pc', 'PC-D', 0, 0);
+   const secondPc = new WindowsPC('windows-pc', 'PC-C', 0, 0);
+   await server.executeCommand('useradd -m alice');
+-  const devices = new Map<string, Equipment>([['SRV-A', server], ['R1', router], ['PC-B', pc], ['PC-C', secondPc]]);
++  const devices = new Map<string, Equipment>([['SRV-A', server], ['R1', router], ['PC-B', pc], ['PC-C', secondPc], ['PC-D', sharedPc]]);
+   const run = await runTutorial(devices, [
+     { id: 'root-shell', device: 'SRV-A', kind: 'shell', input: 'cd /var/log\npwd', expects: [] },
+     { id: 'user-shell', device: 'SRV-A', kind: 'shell', user: 'alice', input: 'whoami', expects: [] },
+     { id: 'ios', device: 'R1', kind: 'ios', input: 'enable\nconfigure terminal\ninterface GigabitEthernet0/0.10\nencapsulation dot1Q 10\nend', expects: [] },
+     { id: 'powershell', device: 'PC-B', kind: 'powershell', input: 'Get-Location', expects: [] },
+     { id: 'powershell-user', device: 'PC-C', kind: 'powershell', user: 'User', input: 'Get-Location', expects: [] },
++    { id: 'shared-first', device: 'PC-D', kind: 'powershell', input: 'Set-Location C:\\Windows', expects: [] },
++    { id: 'shared-visitor', device: 'PC-D', kind: 'powershell', user: 'User', input: 'whoami', expects: [] },
++    { id: 'shared-back', device: 'PC-D', kind: 'powershell', input: 'hostname', expects: [] },
++    { id: 'shared-visitor-again', device: 'PC-D', kind: 'powershell', user: 'User', input: 'Get-Date', expects: [] },
+   ]);
+-  rendered = renderTutorial('{{step:root-shell}}\n{{step:user-shell}}\n{{step:ios}}\n{{step:powershell}}\n{{step:powershell-user}}', run).split('\n');
++  rendered = renderTutorial('{{step:root-shell}}\n{{step:user-shell}}\n{{step:ios}}\n{{step:powershell}}\n{{step:powershell-user}}\n{{step:shared-first}}\n{{step:shared-visitor}}\n{{step:shared-back}}\n{{step:shared-visitor-again}}', run).split('\n');
+ }, 120_000);
+ 
+ describe('le livre imprime l\'invite de la machine', () => {
+@@ -76,6 +86,12 @@ describe('le livre imprime l\'invite de la machine', () => {
+     expect(rendered).toContain('PS C:\\Users\\User> Get-Location');
+   });
+ 
++  it('PowerShell : chaque utilisateur retrouve le repertoire ou il etait', () => {
++    expect(rendered).toContain('PS C:\\Users\\User> whoami');
++    expect(rendered).toContain('PS C:\\Windows> hostname');
++    expect(rendered).toContain('PS C:\\Users\\User> Get-Date');
++  });
++
+   it('TEMOIN : les sorties des commandes sont celles de la machine', () => {
+     expect(rendered).toContain('/var/log');
+     expect(rendered).toContain('alice');
+diff --git a/src/__tests__/unit/network-v2/cross-equipment-ssh-suite.test.ts b/src/__tests__/unit/network-v2/cross-equipment-ssh-suite.test.ts
+index e073a0751..8a94b242f 100644
+--- a/src/__tests__/unit/network-v2/cross-equipment-ssh-suite.test.ts
++++ b/src/__tests__/unit/network-v2/cross-equipment-ssh-suite.test.ts
+@@ -57,6 +57,8 @@ export interface XLan {
+   ipOf: Record<string, string>;
+ }
+ 
++let lan: XLan;
++
+ async function buildXLan(): Promise<XLan> {
+   EquipmentRegistry.getInstance().clear();
+   const linux1 = new LinuxPC('linux-pc', 'linux1', 0, 0);
+@@ -263,7 +265,6 @@ function assertRow(out: string, row: Row): void {
+ // platform CLI is repaired.
+ 
+ describe('§1 — LAN bootstrap & L3 reachability', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -327,7 +328,6 @@ describe('§1 — LAN bootstrap & L3 reachability', () => {
+ // client traffic must traverse core-sw to reach sshd on the peer.
+ 
+ describe('§2 — Linux → Linux SSH happy path', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -384,7 +384,6 @@ describe('§2 — Linux → Linux SSH happy path', () => {
+ // reachable through the SSH channel without leaking to bash.
+ 
+ describe('§3 — Linux → Windows SSH', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -429,7 +428,6 @@ describe('§3 — Linux → Windows SSH', () => {
+ // must be spoken from both sides.
+ 
+ describe('§4 — Windows → Linux SSH', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -476,7 +474,6 @@ describe('§4 — Windows → Linux SSH', () => {
+ // to user-exec, and `transport input none` rejects SSH at the VTY.
+ 
+ describe('§5 — Linux → Cisco IOS SSH', () => {
+-  let lan: XLan;
+   beforeEach(async () => {
+     lan = await buildXLan();
+     await enableCiscoSsh(lan.ciscoR1);
+@@ -534,7 +531,6 @@ describe('§5 — Linux → Cisco IOS SSH', () => {
+ // enable` must refuse the connection.
+ 
+ describe('§6 — Linux → Huawei VRP SSH', () => {
+-  let lan: XLan;
+   beforeEach(async () => {
+     lan = await buildXLan();
+     await enableHuaweiSsh(lan.hwR1);
+@@ -594,7 +590,6 @@ describe('§6 — Linux → Huawei VRP SSH', () => {
+ // never to cmd.exe or bash.
+ 
+ describe('§7 — Windows → Cisco / Huawei SSH', () => {
+-  let lan: XLan;
+   beforeEach(async () => {
+     lan = await buildXLan();
+     await enableCiscoSsh(lan.ciscoR1);
+@@ -636,7 +631,6 @@ describe('§7 — Windows → Cisco / Huawei SSH', () => {
+ // view that traverses the LAN to reach Linux and Windows hosts.
+ 
+ describe('§8 — Cisco / Huawei → Linux & Windows SSH', () => {
+-  let lan: XLan;
+   beforeEach(async () => {
+     lan = await buildXLan();
+     await enableCiscoSsh(lan.ciscoR1);
+@@ -694,7 +688,6 @@ describe('§8 — Cisco / Huawei → Linux & Windows SSH', () => {
+ // by string-matching the typed token.
+ 
+ describe('§9 — Command flow respects aliases on every shell', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -775,7 +768,6 @@ describe('§9 — Command flow respects aliases on every shell', () => {
+ // the negotiation explicitly.
+ 
+ describe('§10 — SSH authentication methods', () => {
+-  let lan: XLan;
+   beforeEach(async () => {
+     lan = await buildXLan();
+     await enableCiscoSsh(lan.ciscoR1);
+@@ -859,7 +851,6 @@ describe('§10 — SSH authentication methods', () => {
+ // HAS CHANGED" banner — on every client platform.
+ 
+ describe('§11 — known_hosts coherence across platforms', () => {
+-  let lan: XLan;
+   beforeEach(async () => {
+     lan = await buildXLan();
+     await enableCiscoSsh(lan.ciscoR1);
+@@ -930,7 +921,6 @@ describe('§11 — known_hosts coherence across platforms', () => {
+ // must be honoured by the client so operators stop typing flags.
+ 
+ describe('§12 — ~/.ssh/config Host blocks', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const writeConfig = async (l: XLan, body: string) => {
+@@ -991,7 +981,6 @@ describe('§12 — ~/.ssh/config Host blocks', () => {
+ // SSH transport piggy-backs on that pipe. Works with mixed platforms.
+ 
+ describe('§13 — ProxyJump across heterogeneous hops', () => {
+-  let lan: XLan;
+   beforeEach(async () => {
+     lan = await buildXLan();
+     await enableCiscoSsh(lan.ciscoR1);
+@@ -1049,7 +1038,6 @@ describe('§13 — ProxyJump across heterogeneous hops', () => {
+ // auxiliary daemons are required, only native binaries.
+ 
+ describe('§14 — SSH port forwarding (-L / -R / -D)', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -1114,7 +1102,6 @@ describe('§14 — SSH port forwarding (-L / -R / -D)', () => {
+ // Linux/Cisco-running-config).
+ 
+ describe('§15 — SCP / SFTP cross-platform transfer', () => {
+-  let lan: XLan;
+   beforeEach(async () => {
+     lan = await buildXLan();
+     await enableCiscoSsh(lan.ciscoR1);
+@@ -1188,7 +1175,6 @@ describe('§15 — SCP / SFTP cross-platform transfer', () => {
+ // across Linux→Linux→Cisco/Huawei.
+ 
+ describe('§16 — SSH agent & agent forwarding', () => {
+-  let lan: XLan;
+   beforeEach(async () => {
+     lan = await buildXLan();
+     await enableCiscoSsh(lan.ciscoR1);
+@@ -1242,7 +1228,6 @@ describe('§16 — SSH agent & agent forwarding', () => {
+ // prompt. /etc/motd and last-login show post-auth.
+ 
+ describe('§17 — Banner, MOTD and last-login per platform', () => {
+-  let lan: XLan;
+   beforeEach(async () => {
+     lan = await buildXLan();
+     await enableCiscoSsh(lan.ciscoR1);
+@@ -1319,7 +1304,6 @@ describe('§17 — Banner, MOTD and last-login per platform', () => {
+ // same client IP.
+ 
+ describe('§18 — Brute-force protection on every SSH server', () => {
+-  let lan: XLan;
+   beforeEach(async () => {
+     lan = await buildXLan();
+     await enableCiscoSsh(lan.ciscoR1);
+@@ -1378,7 +1362,6 @@ describe('§18 — Brute-force protection on every SSH server', () => {
+ // codes from the remote signal must be 128+N as POSIX prescribes.
+ 
+ describe('§19 — PTY allocation, signals and window size', () => {
+-  let lan: XLan;
+   beforeEach(async () => {
+     lan = await buildXLan();
+     await enableCiscoSsh(lan.ciscoR1);
+@@ -1427,7 +1410,6 @@ describe('§19 — PTY allocation, signals and window size', () => {
+ // allows ~/.ssh/environment overrides.
+ 
+ describe('§20 — Environment forwarding', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -1478,7 +1460,6 @@ describe('§20 — Environment forwarding', () => {
+ // enforce its own ACL before reaching the shell.
+ 
+ describe('§21 — sshd access control', () => {
+-  let lan: XLan;
+   beforeEach(async () => {
+     lan = await buildXLan();
+     await enableCiscoSsh(lan.ciscoR1);
+@@ -1559,7 +1540,6 @@ describe('§21 — sshd access control', () => {
+ // Windows. The subscriber must observe the event without polling.
+ 
+ describe('§22 — Reactive event bus: SSH lifecycle subscribers', () => {
+-  let lan: XLan;
+   beforeEach(async () => {
+     lan = await buildXLan();
+     await enableCiscoSsh(lan.ciscoR1);
+@@ -1626,7 +1606,6 @@ describe('§22 — Reactive event bus: SSH lifecycle subscribers', () => {
+ // them all simultaneously.
+ 
+ describe('§23 — Concurrent SSH sessions are isolated', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -1684,7 +1663,6 @@ describe('§23 — Concurrent SSH sessions are isolated', () => {
+ // `protocol inbound` updates the listening sockets dynamically.
+ 
+ describe('§24 — Telnet vs SSH coexistence on routers/switches', () => {
+-  let lan: XLan;
+   beforeEach(async () => {
+     lan = await buildXLan();
+     await enableCiscoSsh(lan.ciscoR1);
+@@ -1750,7 +1728,6 @@ describe('§24 — Telnet vs SSH coexistence on routers/switches', () => {
+ // ─── §25 — PermitRootLogin policy across platforms ──────────────────
+ 
+ describe('§25 — Root/Administrator login policy', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -1806,7 +1783,6 @@ describe('§25 — Root/Administrator login policy', () => {
+ // ─── §26 — SSH idle timeout / keepalive ─────────────────────────────
+ 
+ describe('§26 — Idle timeout & keepalive across platforms', () => {
+-  let lan: XLan;
+   beforeEach(async () => {
+     lan = await buildXLan();
+     await enableCiscoSsh(lan.ciscoR1);
+@@ -1866,7 +1842,6 @@ describe('§26 — Idle timeout & keepalive across platforms', () => {
+ // stay coherent with the simulated user/group/mode model.
+ 
+ describe('§27 — Strict-mode permission coherence', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -1923,7 +1898,6 @@ describe('§27 — Strict-mode permission coherence', () => {
+ // ─── §28 — Key formats (rsa / ed25519 / ecdsa) ──────────────────────
+ 
+ describe('§28 — Key formats across platforms', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -1984,7 +1958,6 @@ describe('§28 — Key formats across platforms', () => {
+ // rely on numeric IPs to operate.
+ 
+ describe('§29 — Hostname resolution under SSH', () => {
+-  let lan: XLan;
+   beforeEach(async () => {
+     lan = await buildXLan();
+     await enableCiscoSsh(lan.ciscoR1);
+@@ -2050,7 +2023,6 @@ describe('§29 — Hostname resolution under SSH', () => {
+ // through an SSH channel.
+ 
+ describe('§30 — Command flow respects aliases through SSH', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -2115,7 +2087,6 @@ describe('§30 — Command flow respects aliases through SSH', () => {
+ // remote — no shadow VFS, no staleness, no permission drift.
+ 
+ describe('§31 — Filesystem coherence across SSH/local boundary', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -2170,7 +2141,6 @@ describe('§31 — Filesystem coherence across SSH/local boundary', () => {
+ // ─── §32 — Negative paths: unreachable, refused, key mismatch ───────
+ 
+ describe('§32 — Negative paths', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -2227,7 +2197,6 @@ describe('§32 — Negative paths', () => {
+ // a new device type only requires adding it to the matrix.
+ 
+ describe('§33 — Full SSH reachability matrix', () => {
+-  let lan: XLan;
+   beforeEach(async () => {
+     lan = await buildXLan();
+     await enableCiscoSsh(lan.ciscoR1);
+@@ -2281,7 +2250,6 @@ describe('§33 — Full SSH reachability matrix', () => {
+ // line and a non-zero exit code. The remote VFS stays untouched.
+ 
+ describe('§34 — SCP error paths', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -2330,7 +2298,6 @@ describe('§34 — SCP error paths', () => {
+ // remote target's directory already exists.
+ 
+ describe('§35 — SCP recursive directory transfers', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -2384,7 +2351,6 @@ describe('§35 — SCP recursive directory transfers', () => {
+ // and confirm the remote VFS reflects each verb exactly.
+ 
+ describe('§36 — SFTP interactive REPL', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -2470,7 +2436,6 @@ describe('§36 — SFTP interactive REPL', () => {
+ // WindowsSftpFileSystem handles it transparently.
+ 
+ describe('§37 — SCP/SFTP cross-vendor Linux ↔ Windows', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -2522,7 +2487,6 @@ describe('§37 — SCP/SFTP cross-vendor Linux ↔ Windows', () => {
+ // style provisioning loops.
+ 
+ describe('§38 — SCP attribute preservation + idempotency', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -2583,7 +2547,6 @@ describe('§38 — SCP attribute preservation + idempotency', () => {
+ // overwriting an existing target. Setup uses the standard here-doc form.
+ 
+ describe('§39 — SFTP file movement', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -2655,7 +2618,6 @@ describe('§39 — SFTP file movement', () => {
+ // model classes — these tests just confirm the trail surfaces.
+ 
+ describe('§40 — Logs coherence for SSH activity', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -2707,7 +2669,6 @@ describe('§40 — Logs coherence for SSH activity', () => {
+ // systemd state. Restarting brings the port back.
+ 
+ describe('§41 — sshd service lifecycle coherence', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -2754,7 +2715,6 @@ describe('§41 — sshd service lifecycle coherence', () => {
+ //   3. Make the default port 22 stop accepting (when only one Port is set)
+ 
+ describe('§42 — Port coherence for sshd', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+@@ -2808,7 +2768,6 @@ describe('§42 — Port coherence for sshd', () => {
+ // from the user manager flipping a flag.
+ 
+ describe('§43 — Access coherence', () => {
+-  let lan: XLan;
+   beforeEach(async () => { lan = await buildXLan(); });
+ 
+   const rows: Row[] = [
+diff --git a/src/__tests__/unit/network-v2/linux-lan-sftp-suite.test.ts b/src/__tests__/unit/network-v2/linux-lan-sftp-suite.test.ts
+index 915667b3a..9a8a060af 100644
+--- a/src/__tests__/unit/network-v2/linux-lan-sftp-suite.test.ts
++++ b/src/__tests__/unit/network-v2/linux-lan-sftp-suite.test.ts
+@@ -133,6 +133,10 @@ function assertRow(out: string, row: Row): void {
+   }
+ }
+ 
++let lan: Lan;
++
++beforeEach(async () => { lan = await buildLan(); });
++
+ const WINDOWS_HOSTS = new Set(['10.0.0.20', '10.0.0.21']);
+ 
+ /**
+@@ -167,9 +171,6 @@ function sftp(
+ // ─── Section 1 — SFTP happy path (PC↔PC, PC↔Server, Server↔Server, Linux→Windows) ──
+ 
+ describe('§1 — SFTP happy path across the LAN', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'PC→PC: sftp alice@pc2 connects and greets',
+@@ -229,9 +230,6 @@ describe('§1 — SFTP happy path across the LAN', () => {
+ // ─── Section 2 — pwd / lpwd: remote and local working directory ──────
+ 
+ describe('§2 — pwd / lpwd report the right working directories', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'pwd on a fresh session reports the initial remote cwd',
+@@ -279,9 +277,6 @@ describe('§2 — pwd / lpwd report the right working directories', () => {
+ // ─── Section 3 — ls: listing remote files and directories ───────────
+ 
+ describe('§3 — ls lists remote directory contents', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'ls of an explicit /tmp path lists seeded files',
+@@ -335,9 +330,6 @@ describe('§3 — ls lists remote directory contents', () => {
+ // ─── Section 4 — cd: absolute, relative, parent ──────────────────────
+ 
+ describe('§4 — cd navigates the remote tree', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'cd /tmp (absolute) moves the remote cwd',
+@@ -394,9 +386,6 @@ describe('§4 — cd navigates the remote tree', () => {
+ // ─── Section 5 — lcd / lls / lpwd: local navigation ──────────────────
+ 
+ describe('§5 — lcd / lls / lpwd inspect the local side', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'lcd /tmp changes the local cwd',
+@@ -450,9 +439,6 @@ describe('§5 — lcd / lls / lpwd inspect the local side', () => {
+ // ─── Section 6 — mkdir creates remote directories ────────────────────
+ 
+ describe('§6 — mkdir creates remote directories', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'mkdir /tmp/newdir is visible on the server filesystem',
+@@ -497,9 +483,6 @@ describe('§6 — mkdir creates remote directories', () => {
+ // ─── Section 7 — rmdir removes empty remote directories ──────────────
+ 
+ describe('§7 — rmdir removes empty directories', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'rmdir on an empty dir removes it; subsequent cd fails',
+@@ -547,9 +530,6 @@ describe('§7 — rmdir removes empty directories', () => {
+ // ─── Section 8 — rm / delete remove remote files ─────────────────────
+ 
+ describe('§8 — rm / delete remove remote files', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'rm of a regular file removes it',
+@@ -600,9 +580,6 @@ describe('§8 — rm / delete remove remote files', () => {
+ // ─── Section 9 — put uploads local→remote ────────────────────────────
+ 
+ describe('§9 — put uploads files from the client to the server', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'put /tmp/x /tmp/x: server-side cat reads the same bytes',
+@@ -661,9 +638,6 @@ describe('§9 — put uploads files from the client to the server', () => {
+ // ─── Section 10 — get downloads remote→local ─────────────────────────
+ 
+ describe('§10 — get downloads files from the server to the client', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'get /tmp/report /tmp/report: client-side cat matches',
+@@ -712,9 +686,6 @@ describe('§10 — get downloads files from the server to the client', () => {
+ // ─── Section 11 — rename / mv: move remote files ─────────────────────
+ 
+ describe('§11 — rename / mv move remote files atomically', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'rename old new moves the file',
+@@ -778,9 +749,6 @@ describe('§11 — rename / mv move remote files atomically', () => {
+ // ─── Section 12 — chmod changes remote file permissions ──────────────
+ 
+ describe('§12 — chmod changes remote file permissions', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'chmod 600 /tmp/secret sets mode 0600',
+@@ -831,9 +799,6 @@ describe('§12 — chmod changes remote file permissions', () => {
+ // ─── Section 13 — bye / quit / exit terminate the session ────────────
+ 
+ describe('§13 — bye / quit / exit terminate the session', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'bye is the canonical exit verb',
+@@ -879,9 +844,6 @@ describe('§13 — bye / quit / exit terminate the session', () => {
+ // ─── Section 14 — invalid verbs surface "Invalid command" ───────────
+ 
+ describe('§14 — invalid verbs surface "Invalid command"', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'unknown verb produces Invalid command',
+@@ -932,9 +894,6 @@ describe('§14 — invalid verbs surface "Invalid command"', () => {
+ // ─── Section 15 — missing path arguments produce parse errors ────────
+ 
+ describe('§15 — missing path arguments produce parse errors', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'put with no args: "You must specify at least one path"',
+@@ -983,9 +942,6 @@ describe('§15 — missing path arguments produce parse errors', () => {
+ // ─── Section 16 — sftp to an unreachable / unknown host ──────────────
+ 
+ describe('§16 — sftp against an unreachable target', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'IP hors du reseau : ENETUNREACH, donc "Network is unreachable"',
+@@ -1033,9 +989,6 @@ describe('§16 — sftp against an unreachable target', () => {
+ // ─── Section 17 — sftp refused when sshd is stopped ─────────────────
+ 
+ describe('§17 — sftp refused when sshd is stopped', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'sshd stopped → Connection refused',
+@@ -1093,9 +1046,6 @@ describe('§17 — sftp refused when sshd is stopped', () => {
+ // ─── Section 18 — sftp refused when remote is powered off ────────────
+ 
+ describe('§18 — sftp refused when remote machine is powered off', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'powering off pc2 → sftp from pc1 fails',
+@@ -1137,9 +1087,6 @@ describe('§18 — sftp refused when remote machine is powered off', () => {
+ // ─── Section 19 — sftp gated by PermitRootLogin / DenyUsers ──────────
+ 
+ describe('§19 — sftp access denied for root / blocked users', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'root over sftp is refused by default PermitRootLogin no',
+@@ -1195,9 +1142,6 @@ describe('§19 — sftp access denied for root / blocked users', () => {
+ // ─── Section 20 — sftp -P uses an alternate port ─────────────────────
+ 
+ describe('§20 — sftp -P uses an alternate port', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'After Port 2222 + reload, default sftp (port 22) is refused',
+@@ -1246,9 +1190,6 @@ describe('§20 — sftp -P uses an alternate port', () => {
+ // ─── Section 21 — sftp logs an Accepted line in /var/log/auth.log ────
+ 
+ describe('§21 — auth.log records sftp sessions', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'successful sftp appends Accepted password on the remote',
+@@ -1303,9 +1244,6 @@ describe('§21 — auth.log records sftp sessions', () => {
+ // ─── Section 22 — rsyslog stopped: no sftp lines emitted ─────────────
+ 
+ describe('§22 — rsyslog stopped: no new auth.log lines for sftp', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'rsyslog stopped → auth.log does not grow on sftp',
+@@ -1350,9 +1288,6 @@ describe('§22 — rsyslog stopped: no new auth.log lines for sftp', () => {
+ // ─── Section 23 — Linux → Windows: put with NTFS path translation ────
+ 
+ describe('§23 — Linux → Windows put with NTFS path translation', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'put a Linux file under /C:/Users/User/ lands on win1',
+@@ -1394,9 +1329,6 @@ describe('§23 — Linux → Windows put with NTFS path translation', () => {
+ // ─── Section 24 — Linux → Windows: get from a Windows host ───────────
+ 
+ describe('§24 — Linux → Windows get downloads from C:\\', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'get a Windows file into /tmp on the Linux client',
+@@ -1432,9 +1364,6 @@ describe('§24 — Linux → Windows get downloads from C:\\', () => {
+ // ─── Section 25 — sftp -b: batchfile mode ────────────────────────────
+ 
+ describe('§25 — sftp -b runs a batch file non-interactively', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'sftp -b /tmp/batch.txt runs the file as a script',
+@@ -1477,9 +1406,6 @@ describe('§25 — sftp -b runs a batch file non-interactively', () => {
+ // of how the simulator should mirror that reality.
+ 
+ describe('§26 — Windows ships the OpenSSH sftp client', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'bare `sftp` on win1 prints the OpenSSH usage line',
+@@ -1559,9 +1485,6 @@ describe('§26 — Windows ships the OpenSSH sftp client', () => {
+ // ─── Section 27 — chained verb batches keep going after errors ───────
+ 
+ describe('§27 — multi-verb batches keep going on errors', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'invalid verb in the middle does not stop subsequent verbs',
+@@ -1613,9 +1536,6 @@ describe('§27 — multi-verb batches keep going on errors', () => {
+ // ─── Section 28 — idempotency: put twice overwrites cleanly ──────────
+ 
+ describe('§28 — repeated sftp operations are idempotent', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'put twice overwrites: final content is the latest version',
+@@ -1660,9 +1580,6 @@ describe('§28 — repeated sftp operations are idempotent', () => {
+ // ─── Section 29 — firewall blocking port 22 also blocks sftp ─────────
+ 
+ describe('§29 — firewall rules blocking port 22 also block sftp', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'iptables DROP on dport 22 → sftp fails',
+@@ -1711,9 +1628,6 @@ describe('§29 — firewall rules blocking port 22 also block sftp', () => {
+ // ─── Section 30 — full cross-pair reachability matrix over sftp ──────
+ 
+ describe('§30 — full SFTP reachability matrix', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   interface MatrixRow { name: string; client: keyof Lan; cmd: string; contains: (string | RegExp)[]; }
+ 
+   const targets: { ip: string; user: string }[] = [
+@@ -1751,9 +1665,6 @@ describe('§30 — full SFTP reachability matrix', () => {
+ // ─── Section 31 — journalctl mirrors auth.log for sftp sessions ──────
+ 
+ describe('§31 — journalctl mirrors auth.log for sftp sessions', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'journalctl -u ssh shows Accepted password after a successful sftp',
+@@ -1810,9 +1721,6 @@ describe('§31 — journalctl mirrors auth.log for sftp sessions', () => {
+ // ─── Section 32 — Match / ChrootDirectory restrict sftp scope ────────
+ 
+ describe('§32 — Match / ChrootDirectory restrict sftp scope', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'ForceCommand internal-sftp restricts the channel to sftp only',
+@@ -1905,9 +1813,6 @@ describe('§32 — Match / ChrootDirectory restrict sftp scope', () => {
+ // ─── Section 33 — POSIX permissions and ACLs gate sftp put/get ───────
+ 
+ describe('§33 — POSIX permissions and ACLs gate sftp put / get', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'put into a directory the user cannot write fails',
+@@ -1988,9 +1893,6 @@ describe('§33 — POSIX permissions and ACLs gate sftp put / get', () => {
+ // ─── Section 34 — mid-session faults: link flap, switch down, MTU ────
+ 
+ describe('§34 — mid-session faults: link flap, switch down, MTU', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'client eth0 down before the session: sftp fails locally',
+@@ -2063,9 +1965,6 @@ describe('§34 — mid-session faults: link flap, switch down, MTU', () => {
+ // ─── Section 35 — fail2ban / auth throttling on repeated sftp failures ─
+ 
+ describe('§35 — auth throttling under repeated sftp failures', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: Row[] = [
+     {
+       name: 'three failed sftp logins produce three Failed password entries',
+@@ -2235,9 +2134,6 @@ function assertShellRow(out: string, res: SubShellResult, row: ShellRow): void {
+ // ─── Section 36 — Prompt, help, version, unknown verbs ───────────────
+ 
+ describe('§36 — interactive sftp shell: prompt, help, version, unknown verbs', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: ShellRow[] = [
+     {
+       name: 'fresh shell prompt is exactly "sftp> "',
+@@ -2294,9 +2190,6 @@ describe('§36 — interactive sftp shell: prompt, help, version, unknown verbs'
+ // ─── Section 37 — Interactive navigation (cd, lcd, pwd, lpwd, ls) ────
+ 
+ describe('§37 — interactive navigation through the sftp shell', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: ShellRow[] = [
+     {
+       name: 'pwd after connect reports the remote home',
+@@ -2363,9 +2256,6 @@ describe('§37 — interactive navigation through the sftp shell', () => {
+ // ─── Section 38 — Interactive file ops (mkdir, put, get, rm, chmod) ──
+ 
+ describe('§38 — interactive sftp shell: file ops round-trip', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: ShellRow[] = [
+     {
+       name: 'mkdir creates the directory and ls confirms it',
+@@ -2441,9 +2331,6 @@ describe('§38 — interactive sftp shell: file ops round-trip', () => {
+ // ─── Section 39 — Exit semantics, usage messages, prompt invariants ──
+ 
+ describe('§39 — exit semantics, usage messages and prompt invariants', () => {
+-  let lan: Lan;
+-  beforeEach(async () => { lan = await buildLan(); });
+-
+   const rows: ShellRow[] = [
+     {
+       name: 'bye exits the shell and clears the prompt',
 diff --git a/src/__tests__/unit/network-v2/probe-a-disposed-cisco-machine-is-freed-within-the-same-job.test.ts b/src/__tests__/unit/network-v2/probe-a-disposed-cisco-machine-is-freed-within-the-same-job.test.ts
 new file mode 100644
 index 000000000..41a235dfb
@@ -108,6 +924,73 @@ index 000000000..41a235dfb
 +    expect(tableOf(router)).not.toBe(first);
 +    expect(await router.executeCommand('enable')).toBe('');
 +    expect(await router.executeCommand('show running-config')).toContain('hostname');
++  });
++});
+diff --git a/src/__tests__/unit/network-v2/probe-a-disposed-linux-machine-arms-no-timer.test.ts b/src/__tests__/unit/network-v2/probe-a-disposed-linux-machine-arms-no-timer.test.ts
+new file mode 100644
+index 000000000..68ee7f1b1
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-a-disposed-linux-machine-arms-no-timer.test.ts
+@@ -0,0 +1,61 @@
++/*
++ * linux-lan-sftp-suite.test.ts filled a 2.3 GB heap at the end of its 255 cases: 4 MB more a case, with or without a macrotask between them.
++ * chronyd resolves the pools of its configuration in a microtask after the boot. A machine disposed before that microtask still started the
++ * lookup, which armed two DNS timers, then a retry of 28 s that doubles and comes back for ever: the scheduler held the machine, and through
++ * its cables every machine of its topology.
++ *
++ * Discriminated on 69e6879c9: 4 of 6 cases fall. The two that pass either way are the witnesses: a machine in service keeps its timers, and
++ * its chronyd still looks its pools up.
++ */
++import { beforeEach, describe, expect, it } from 'vitest';
++import { setFlagsFromString } from 'v8';
++import { runInNewContext } from 'vm';
++import { LinuxPC } from '@/network/devices/LinuxPC';
++import { LinuxServer } from '@/network/devices/LinuxServer';
++import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
++import { RealTimeScheduler, VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
++
++setFlagsFromString('--expose_gc');
++const collect = runInNewContext('gc') as () => void;
++
++const MACHINES = {
++  'a Linux PC': () => new LinuxPC('linux-pc', 'PC1', 0, 0),
++  'a Linux server': () => new LinuxServer('linux-server', 'SRV1', 0, 0),
++} as const;
++
++const turn = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 5); });
++
++let clock: VirtualTimeScheduler;
++
++beforeEach(() => {
++  clock = new VirtualTimeScheduler();
++  __setDefaultScheduler(clock);
++});
++
++describe.each(Object.entries(MACHINES))('%s', (_name, build) => {
++  it('witness: in service, it has timers and its chronyd looks its pools up', async () => {
++    build();
++    const before = clock.pendingCount();
++    await turn();
++    expect(before).toBeGreaterThan(0);
++    expect(clock.pendingCount()).toBeGreaterThan(before);
++  });
++
++  it('disposed right after its boot, it arms no timer', async () => {
++    build();
++    EquipmentRegistry.getInstance().clear();
++    await turn();
++    expect(clock.pendingCount()).toBe(0);
++  });
++
++  it('disposed right after its boot, it is given back', async () => {
++    __setDefaultScheduler(new RealTimeScheduler());
++    const reference = (() => new WeakRef(build()))();
++    EquipmentRegistry.getInstance().clear();
++    for (let round = 0; round < 3; round++) {
++      await turn();
++      collect();
++    }
++    expect(reference.deref()).toBeUndefined();
 +  });
 +});
 diff --git a/src/__tests__/unit/network-v2/probe-rid-pool-comes-from-the-rid-master.test.ts b/src/__tests__/unit/network-v2/probe-rid-pool-comes-from-the-rid-master.test.ts
@@ -884,6 +1767,58 @@ index 323dce4f5..d7f8da3d6 100644
          'Restore-ADObject -Identity $DeletedGroup -TargetPath "OU=Groupes,OU=Mandeng,DC=mandeng,DC=lan"',
        ].join('\n'));
  
+diff --git a/src/__tests__/unit/network-v2/windows-ntp-server.test.ts b/src/__tests__/unit/network-v2/windows-ntp-server.test.ts
+index 7942b428e..ac13ac8f4 100644
+--- a/src/__tests__/unit/network-v2/windows-ntp-server.test.ts
++++ b/src/__tests__/unit/network-v2/windows-ntp-server.test.ts
+@@ -61,6 +61,7 @@ async function lab(enableProvider: boolean) {
+   if (enableProvider) {
+     await win.executeCommand(`reg add ${SERVER_KEY} /v Enabled /t REG_DWORD /d 1 /f`);
+     await win.executeCommand('w32tm /config /update');
++    converge(clock, 600_000);
+   }
+   await linux.executeCommand("printf 'server 10.0.0.2 iburst\\nmakestep 1000 3\\n' | sudo tee /etc/chrony/chrony.conf");
+   await linux.executeCommand('sudo systemctl restart chrony');
+diff --git a/src/labs/tutorial/engine.ts b/src/labs/tutorial/engine.ts
+index 8bcd1cc0d..4c398c8ad 100644
+--- a/src/labs/tutorial/engine.ts
++++ b/src/labs/tutorial/engine.ts
+@@ -277,6 +277,7 @@ export async function runTutorial(given: ReadonlyMap<string, Equipment>, steps:
+   const sessions = new Map<string, unknown>();
+   const powershells = new Map<string, PowerShellRunner>();
+   const loggedOn = new Map<string, string>();
++  const directoriesLeft = new Map<string, string>();
+   const variables: Record<string, string> = {};
+   const records: TutorialRecord[] = [];
+   const sqlWindows = new Map<string, SqlWindow>();
+@@ -345,7 +346,12 @@ export async function runTutorial(given: ReadonlyMap<string, Equipment>, steps:
+       parts.push(...promptedParts(RMAN_LAUNCH.join(' '), launchPromptOf(devices.get(step.device) as Equipment, user), transcript, RMAN_PROMPT));
+     } else if (step.kind === 'powershell') {
+       if (loggedOn.get(step.device) !== user) {
++        const machine = devices.get(step.device);
++        const previous = loggedOn.get(step.device);
++        if (machine instanceof WindowsPC && previous !== undefined) directoriesLeft.set(`${step.device}/${previous}`, machine.getCwd());
+         (device as unknown as { setCurrentUser?(name: string): void }).setCurrentUser?.(user);
++        const returned = directoriesLeft.get(key);
++        if (machine instanceof WindowsPC && returned !== undefined) machine.setCwd(returned);
+         loggedOn.set(step.device, user);
+       }
+       const runner = powershellOf(powershells, key, devices.get(step.device) as Equipment);
+diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partFourServices.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partFourServices.ts
+index cd22aa2fb..e06e6ae3f 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/steps/partFourServices.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/steps/partFourServices.ts
+@@ -36,8 +36,9 @@ export const PART_FOUR_CHAPTER_TWENTY: readonly TutorialStep[] = [
+   server('ch20-installes', "Get-WinEvent -FilterHashtable @{LogName='System';Id=7045} | Format-List Id,Message", [/^Service Name:\s+CopieNuit$/m, /^Service Account:\s+LocalSystem$/m]),
+   server('ch20-desinstaller', `Stop-Service CopieNuit\nRemove-Service CopieNuit\nRemove-Item "${TOOLS}" -Recurse\nGet-Service CopieNuit`, [/Cannot find any service with service name 'CopieNuit'/]),
+   server('ch20-inventaire', `Get-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv ${INVENTORY}\\services.csv\nCompare-Object (Import-Csv ${INVENTORY}\\services-avant.csv) (Import-Csv ${INVENTORY}\\services.csv) -Property Name,StartType | Where-Object SideIndicator -eq '=>' | Sort-Object Name`, [/^Spooler\s+Disabled\s+=>/m], { forbids: [/ShellHWDetection/, /CopieNuit/] }),
++  server('ch20-exo-installateur', `New-Service -Name Telecopie -BinaryPathName 'C:\\Program Files\\Outil Fax\\fax.exe' -StartupType Manual | Out-Null`, [SILENT]),
+   server('ch20-exo-serveur', 'Get-Service LanmanServer | Format-List Name,DisplayName,Description,Status\nStop-Service LanmanServer -Force\nGet-Service LanmanServer | Format-Table Name,Status,StartType', [/^LanmanServer\s+Stopped/m], { forbids: [FAILURE] }),
+   linux('ch20-exo-marie', 'SRV-SAUVEGARDE', `smbclient //${ARPEGE.servers.windows}/Compta -U 'marie%${HARDENED_PASSWORDS.marie}' -c 'ls'`, [/NT_STATUS|failed/]),
+   server('ch20-exo-relancer', `Start-Service LanmanServer\nGet-Service LanmanServer | Format-Table Name,Status,StartType\nCompare-Object (Get-Content ${INVENTORY}\\ports.txt) (${LISTENING_PORTS})\nGet-SmbShare | Format-Table Name,Path`, [/^LanmanServer\s+Running\s+Automatic/m, /^Compta\s+C:\\Compta\s*$/m], { forbids: [FAILURE, /=>|<=/] }),
+-  server('ch20-exo-telecopie', `New-Service -Name Telecopie -BinaryPathName 'C:\\Program Files\\Outil Fax\\fax.exe' -StartupType Manual | Out-Null\nGet-CimInstance Win32_Service | Where-Object PathName -match '^[^"]* [^"]*\\.exe' | Format-List Name,PathName\nsc.exe config Telecopie binPath= '"C:\\Program Files\\Outil Fax\\fax.exe"'\nGet-CimInstance Win32_Service | Where-Object PathName -match '^[^"]* [^"]*\\.exe' | Measure-Object | Select-Object Count\nRemove-Service Telecopie`, [/^Name\s+: Telecopie$/m, /^\s+0\s*$/m], { forbids: [FAILURE] }),
++  server('ch20-exo-telecopie', `Get-CimInstance Win32_Service | Where-Object PathName -match '^[^"]* [^"]*\\.exe' | Format-List Name,PathName\nsc.exe config Telecopie binPath= '"C:\\Program Files\\Outil Fax\\fax.exe"'\nGet-CimInstance Win32_Service | Where-Object PathName -match '^[^"]* [^"]*\\.exe' | Measure-Object | Select-Object Count\nRemove-Service Telecopie`, [/^Name\s+: Telecopie$/m, /^\s+0\s*$/m], { forbids: [FAILURE] }),
+ ];
 diff --git a/src/lib/Reclaimable.ts b/src/lib/Reclaimable.ts
 index b6bea3551..3e4a8e182 100644
 --- a/src/lib/Reclaimable.ts
@@ -947,6 +1882,18 @@ index b6bea3551..3e4a8e182 100644
 +    discard(current);
    }
  }
+diff --git a/src/network/devices/LinuxMachine.ts b/src/network/devices/LinuxMachine.ts
+index 5be39ef74..ed1c633d3 100644
+--- a/src/network/devices/LinuxMachine.ts
++++ b/src/network/devices/LinuxMachine.ts
+@@ -3043,6 +3043,7 @@ export abstract class LinuxMachine extends EndHost
+       log: (message, severity) => this.logChronyd(message, severity),
+     });
+     this.executor.chronyService = this.chronyService;
++    this.onDispose(() => this.chronyService?.abandonNameLookups());
+     this.getNtpAgent().setControlSockets({
+       open: (server, port) => this.openNtpClientSocket('ntpq', server, port, null),
+       close: (localPort) => this.closeNtpClientSocket(localPort),
 diff --git a/src/network/devices/Router.ts b/src/network/devices/Router.ts
 index f4555635a..12ad5d10f 100644
 --- a/src/network/devices/Router.ts
@@ -1220,6 +2167,21 @@ index e4394cfd0..1b863037f 100644
      if (webServices?.state === 'Running') this.getProcessManager().onServiceStarted(webServices);
      for (const rule of addDomainControllerFirewallRules(this.firewallRules)) this.announceFirewallRuleChange('added', rule);
      this.startDomainTimeServer();
+diff --git a/src/network/devices/linux/time/LinuxChronyService.ts b/src/network/devices/linux/time/LinuxChronyService.ts
+index cc6b18edd..a5f55c3a0 100644
+--- a/src/network/devices/linux/time/LinuxChronyService.ts
++++ b/src/network/devices/linux/time/LinuxChronyService.ts
+@@ -317,6 +317,10 @@ export class LinuxChronyService {
+     this.commandKey = '';
+   }
+ 
++  abandonNameLookups(): void {
++    this.resolution?.reset();
++  }
++
+   stop(): void {
+     if (!this.actif) return;
+     this.closeCommandChannel();
 diff --git a/src/network/devices/shells/CiscoShellBase.ts b/src/network/devices/shells/CiscoShellBase.ts
 index c87124102..55d73c972 100644
 --- a/src/network/devices/shells/CiscoShellBase.ts
@@ -5225,3 +6187,460 @@ index aee5638c3..1fc1db849 100644
  }
  
  function containsAny(directory: string, paths: readonly string[]): boolean {
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/01-pourquoi-securiser.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/01-pourquoi-securiser.md
+index d05016132..fc70507a4 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/01-pourquoi-securiser.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/01-pourquoi-securiser.md
+@@ -70,7 +70,7 @@ Nous sommes sur `PC-PIRATE`, une machine branchée « sur Internet », de l'autr
+ 
+ Ce serveur laisse ouvertes cinq portes bien connues : `135` (les appels de procédure distante de Windows), `139` et `445` (le partage de fichiers), `5985` (l'administration à distance par PowerShell, nous y viendrons au chapitre 14) et surtout `3389`, le **Bureau à distance** : c'est la porte par laquelle un administrateur se connecte « comme s'il était devant la machine », et c'est la favorite des robots.
+ 
+-Deuxième étape : interroger le partage de fichiers. Il faut un compte. Dans la vraie vie, l'attaquant en trouve un par hameçonnage, par un mot de passe qui a fuité sur un autre site, ou en les essayant tous. Ici, supposons qu'il ait obtenu celui de Marie, la comptable : `marie`, mot de passe `Compta2020`. Que voit-il ?
++Deuxième étape : interroger le partage de fichiers. Il faut un compte. Dans la vraie vie, l'attaquant en trouve un par hameçonnage (un faux courriel qui pousse à le donner), par un mot de passe qui a fuité sur un autre site, ou en les essayant tous. Ici, supposons qu'il ait obtenu celui de Marie, la comptable : `marie`, mot de passe `Compta2020`. Que voit-il ?
+ 
+ {{step:ch01-liste-partages}}
+ 
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/03-survivre-dans-powershell.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/03-survivre-dans-powershell.md
+index 4fa9fd813..f9c8a2bf8 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/03-survivre-dans-powershell.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/03-survivre-dans-powershell.md
+@@ -67,7 +67,7 @@ Prenons le cas qui nous intéresse : quels sont les comptes **actifs** de ce ser
+ 
+ {{step:ch03-trier}}
+ 
+-Combien de services tournent-ils en ce moment ?
++Un **service** est un programme que Windows fait travailler en coulisses, sans fenêtre ; nous leur consacrerons le chapitre 20. Combien tournent en ce moment ?
+ 
+ {{step:ch03-compter}}
+ 
+@@ -93,7 +93,7 @@ On comprend mieux pourquoi « objet » : le compte de Marie a un nom, un nom com
+ 
+ ### Garder une trace : exporter
+ 
+-Un administrateur doit souvent **fournir un rapport** : la liste des comptes à un auditeur, par exemple. PowerShell sait exporter n'importe quel résultat au format CSV, que lira Excel, avec `Export-Csv`, ou au format JSON avec `ConvertTo-Json` :
++Un administrateur doit souvent **fournir un rapport** : la liste des comptes à un auditeur, par exemple. PowerShell sait exporter n'importe quel résultat au format CSV (un tableau écrit en texte, que lira Excel) avec `Export-Csv`, ou au format JSON (un autre texte, fait pour être relu par des programmes) avec `ConvertTo-Json` :
+ 
+ {{step:ch03-export}}
+ 
+@@ -115,7 +115,7 @@ Une commande échoue ? Lisez le message : il dit presque toujours ce qui ne va p
+ 
+ {{step:ch03-erreur}}
+ 
+-Ici, le nom du processus n'existe pas. Les messages de PowerShell sont longs mais précis : le nom de la cmdlet en tête, puis la cause.
++Un **processus** est un programme en train de tourner ; ici, aucun ne porte ce nom. Les messages de PowerShell sont longs mais précis : le nom de la cmdlet en tête, puis la cause.
+ 
+ ::: info
+ Quelques raccourcis qui sauvent la vie : la touche **Tab** complète les noms de commandes, de paramètres et de chemins ; les flèches **haut** et **bas** parcourent l'historique ; `cls` efface l'écran ; `Ctrl` + `C` interrompt la commande en cours.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/04-tp-le-premier-etat-des-lieux.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/04-tp-le-premier-etat-des-lieux.md
+index ebdea5c16..fede9263f 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/04-tp-le-premier-etat-des-lieux.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/04-tp-le-premier-etat-des-lieux.md
+@@ -31,9 +31,9 @@ Ne touchez à rien : un état des lieux **ne modifie jamais** ce qu'il observe.
+ - `Get-NetTCPConnection -State Listen` liste les ports en écoute ;
+ - `Get-NetFirewallProfile` interroge le pare-feu ;
+ - `Get-SmbServerConfiguration` donne les réglages du serveur de fichiers ;
+-- `reg query` lit le registre (nous y reviendrons au chapitre 22) ;
+-- `auditpol /get` affiche la stratégie d'audit ;
+-- `Get-WinEvent` lit les journaux.
++- le réglage du Bureau à distance est rangé dans le **registre**, la grande armoire où Windows garde ses réglages (nous l'ouvrirons au chapitre 22). En attendant, recopiez : `reg query "HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server" /v fDenyTSConnections`. Le nom veut dire « refuser les connexions » ;
++- `auditpol /get '/category:Logon/Logoff,Object Access'` affiche deux chapitres de la stratégie d'audit : les ouvertures de session et l'accès aux objets ;
++- `Get-WinEvent -LogName Security -MaxEvents 3` lit les trois derniers événements du journal de sécurité.
+ 
+ ### Correction
+ 
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/05-utilisateurs-et-groupes.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/05-utilisateurs-et-groupes.md
+index ac1791705..379fb6182 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/05-utilisateurs-et-groupes.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/05-utilisateurs-et-groupes.md
+@@ -80,7 +80,7 @@ C'est le défaut n°2 de notre état des lieux. Corrigeons-le.
+ 
+ ### Se débarrasser d'un compte oublié
+ 
+-Commençons par le stagiaire. Le bon réflexe n'est **pas** de supprimer le compte tout de suite, mais de le **désactiver** : il ne peut plus servir, mais il existe encore. Si l'on découvre la semaine suivante qu'un fichier important lui appartenait, ou qu'une tâche planifiée tournait sous son nom, on pourra le réactiver le temps de régler le problème.
++Commençons par le stagiaire. Le bon réflexe n'est **pas** de supprimer le compte tout de suite, mais de le **désactiver** : il ne peut plus servir, mais il existe encore. Si l'on découvre la semaine suivante qu'un fichier important lui appartenait, ou qu'une tâche planifiée (un programme que Windows lance tout seul, à heure fixe) tournait sous son nom, on pourra le réactiver le temps de régler le problème.
+ 
+ {{step:ch05-desactiver}}
+ 
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/07-les-droits-ntfs.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/07-les-droits-ntfs.md
+index ff1cc2126..9895130b0 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/07-les-droits-ntfs.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/07-les-droits-ntfs.md
+@@ -60,7 +60,7 @@ Pourquoi `Authenticated Users` apparaît-il deux fois sur `C:\Compta` ?
+ 
+ Parce que l'entrée de la racine était « héritable seulement » (`IO`). En la recevant, Windows la coupe en deux : une entrée `(I)(M)` qui s'applique au dossier lui-même, et une copie `(I)(OI)(CI)(IO)(M)` qui continuera de se transmettre à ce que le dossier contient. Le résultat est le même que s'il n'y avait qu'une ligne : tout utilisateur connecté peut **modifier** le dossier et tous ses fichiers.
+ 
+-Et c'est là qu'est le problème. Julien n'est pas comptable, mais il est authentifié : il a donc le droit de modifier les comptes des clients. Vérifions-le depuis `SRV-SAUVEGARDE`, une machine du réseau des serveurs, en nous connectant au partage avec le compte de Julien :
++Et c'est là qu'est le problème. Julien n'est pas comptable, mais il est authentifié : il a donc le droit de modifier les comptes des clients. Vérifions-le depuis `SRV-SAUVEGARDE`, une machine du réseau des serveurs, en nous connectant au partage avec le compte de Julien. L'outil est `smbclient`, celui qu'employait le pirate au chapitre 1. Il se lit de gauche à droite : le serveur et le partage, `-U` suivi du compte et du mot de passe séparés par un `%`, puis `-c` et l'ordre à exécuter une fois entré. Ici `get`, qui rapporte un fichier :
+ 
+ {{step:ch07-julien-lit}}
+ 
+@@ -127,7 +127,7 @@ C'est tentant, mais c'est presque toujours une mauvaise idée. Les refus rendent
+ 
+ ### À vous de jouer
+ 
+-**1. Les modèles de lettres.** Le patron veut un dossier `C:\Modeles` où tout le personnel vient **lire** les modèles de lettres. Seuls les administrateurs doivent pouvoir les modifier. Votre collègue crée le dossier et vous dit : « C'est bon, par défaut `Users` ne peut que lire. » Créez le dossier, lisez son ACL, et dites-lui ce qu'il a oublié. Puis réglez le problème en une seule commande.
++**1. Les modèles de lettres.** Le patron veut un dossier `C:\Modeles` où tout le personnel vient **lire** les modèles de lettres. Seuls les administrateurs doivent pouvoir les modifier. Votre collègue crée le dossier et vous dit : « C'est bon, par défaut `Users` ne peut que lire. » Créez le dossier (`New-Item -ItemType Directory -Path C:\Modeles`), lisez son ACL, et dites-lui ce qu'il a oublié. Puis réglez le problème en une seule commande.
+ 
+ **2. Le droit qui colle.** Le même collègue veut ajouter les `Comptables`. Il leur donne `M`, se ravise, et retape la commande avec `RX`, sûr de les avoir ramenés à la lecture seule. Refaites ses deux commandes. Que peuvent vraiment faire les comptables ? Trouvez ce qu'il fallait ajouter à la seconde. Supprimez enfin le dossier, il n'a servi qu'à cela.
+ 
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/08-les-partages-smb.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/08-les-partages-smb.md
+index 9f15118ca..e82b51515 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/08-les-partages-smb.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/08-les-partages-smb.md
+@@ -194,7 +194,7 @@ Le réglage `RejectUnencryptedAccess` du serveur décide. Il vaut `True` par dé
+ 
+ Pour chacune, dites **quelle porte** l'a arrêtée, et qui il faudrait aller voir pour l'aider. Attention, deux messages sont identiques et n'ont pas la même cause.
+ 
+-**2. Prédire avant de taper.** Vous passez `Comptables` de `Change` à `Read` sur le **partage**, sans toucher à NTFS, où ils gardent `M`. Marie pourra-t-elle encore lire `clients.csv` ? Pourra-t-elle déposer un fichier ? Écrivez vos deux réponses, faites l'essai, puis remettez tout en place.
++**2. Prédire avant de taper.** Vous passez `Comptables` de `Change` à `Read` sur le **partage**, sans toucher à NTFS, où ils gardent `M`. Marie pourra-t-elle encore lire `clients.csv` ? Pourra-t-elle déposer un fichier ? Écrivez vos deux réponses, faites l'essai depuis `SRV-SAUVEGARDE` (dans `smbclient`, `put` dépose un fichier comme `get` en rapporte un), puis remettez tout en place.
+ 
+ ### Correction
+ 
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/11-le-bureau-a-distance.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/11-le-bureau-a-distance.md
+index 7b6866bfe..a4a57e2d2 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/11-le-bureau-a-distance.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/11-le-bureau-a-distance.md
+@@ -166,7 +166,9 @@ Trois ouvertures : celle du technicien, la première de Marie, et sa reconnexion
+ 
+ {{step:ch11-exo-refus}}
+ 
+-Au début du chapitre, nous avons vu qu'il faut trois choses pour que le Bureau à distance réponde : un service, un réglage du registre, une règle de pare-feu. Laquelle manque ? Vérifiez les trois **avant** de toucher à quoi que ce soit, puis réparez.
++Au début du chapitre, nous avons vu qu'il faut trois choses pour que le Bureau à distance réponde : un service, un réglage du registre, une règle de pare-feu. Laquelle manque ? Vérifiez les trois **avant** de toucher à quoi que ce soit, puis réparez. Vous savez lire une valeur du registre avec `Get-ItemProperty` ; pour l'écrire, c'est `Set-ItemProperty`, avec `-Name` et `-Value`.
++
++(Pour avoir la même panne chez vous, tapez d'abord la toute première commande de la correction, en plissant les yeux.)
+ 
+ ### Correction
+ 
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/13-ssh-sous-windows.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/13-ssh-sous-windows.md
+index 6d23fce8f..b5aa98bc1 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/13-ssh-sous-windows.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/13-ssh-sous-windows.md
+@@ -192,7 +192,7 @@ Que se passerait-il si vous redémarriez maintenant ? Pourquoi `sshd` tourne-t-i
+ 
+ ### Correction
+ 
+-**Une lettre et tout s'arrête.** `sshd` lit son fichier **au démarrage**, et une seule fois. Celui qui tourne a lu l'ancienne version ; il ignore tout de la nouvelle. Un redémarrage l'aurait arrêté pour de bon, puisqu'il refuse un mot qu'il ne connaît pas. Sur un serveur que vous n'administrez que par SSH, vous auriez scié la branche, assis dessus.
++**Une lettre et tout s'arrête.** `sshd` lit son fichier **au démarrage**, et une seule fois. Celui qui tourne a lu l'ancienne version ; il ignore tout de la nouvelle. Un redémarrage l'aurait arrêté pour de bon, puisqu'il refuse un mot qu'il ne connaît pas. Sur un serveur que vous n'administrez que par SSH, la porte se serait refermée derrière vous, et elle n'a pas de poignée à l'extérieur.
+ 
+ Le mot juste prend un **s** : `PermitEmptyPasswords`.
+ 
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md
+index e534530b3..4fcd7661f 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md
+@@ -37,7 +37,7 @@ Un numéro de processus ne dit pas grand-chose à un humain. PowerShell peut fai
+ 
+ {{step:ch15-svchost}}
+ 
+-`Dnscache` est le client DNS de Windows. Voilà notre premier suspect : pourquoi un **client** attendrait-il des visites ?
++Le **DNS** est l'annuaire du réseau : on lui donne un nom de machine, il rend une adresse. `Dnscache` est le client DNS de Windows, c'est-à-dire celui qui pose les questions. Voilà notre premier suspect : pourquoi un **client** attendrait-il des visites ?
+ 
+ ### Vu de l'extérieur
+ 
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/16-fermer-par-defaut.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/16-fermer-par-defaut.md
+index 97175df75..934d3ebc0 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/16-fermer-par-defaut.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/16-fermer-par-defaut.md
+@@ -171,7 +171,7 @@ Ce matin, le pirate est tout content :
+ 
+ Faites comme si vous ne connaissiez pas le nom de cette règle, car dans la vraie vie, vous ne le connaîtrez pas. En partant du **port**, retrouvez-la, dites ce qui cloche, et réglez le problème.
+ 
+-**2. Le balayage qui n'en est pas un.** Dans `pfirewall.log`, vous remarquez une autre adresse que celle du pirate, et elle insiste. Est-ce un second pirate ? Résumez le journal pour les adresses du cabinet, et donnez votre diagnostic.
++**2. Le balayage qui n'en est pas un.** Dans `pfirewall.log`, vous remarquez une autre adresse que celle du pirate, et elle insiste. Est-ce un second pirate ? Résumez le journal pour les adresses du cabinet, et donnez votre diagnostic. (Ces lignes, c'est la première commande de la correction qui les fabrique, tapée sur le bon poste. Lancez-la, puis revenez lire le journal comme si vous n'aviez rien vu.)
+ 
+ ### Correction
+ 
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/20-les-services-inutiles.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/20-les-services-inutiles.md
+index 6a3a2b89e..20526342f 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/20-les-services-inutiles.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/20-les-services-inutiles.md
+@@ -65,7 +65,7 @@ Surtout pas. Essayons d'arrêter un service dont le nom ne dit rien :
+ 
+ {{step:ch20-dependances}}
+ 
+-Dix-sept services s'appuient sur celui-là. Windows nous retient, et il précise comment lui forcer la main. Le jour où vous lirez « use the Force flag », pensez à la branche sur laquelle vous êtes assis.
++Dix-sept services s'appuient sur celui-là. Windows nous retient, et il précise comment lui forcer la main. Le jour où vous lirez « use the Force flag », demandez-vous d'abord ce que ces dix-sept-là font pour vous.
+ 
+ Le spouleur, lui, ne porte personne : zéro dépendant.
+ 
+@@ -224,7 +224,11 @@ Douze services de moins, tous choisis, et `services.csv` rejoint `ports.txt` et
+ 
+ **1. Le service au nom bizarre.** Dans la liste, un collègue remarque `LanmanServer`. « LAN Man, ça date des années 1980, ça doit être un vieux truc. Je l'arrête ? » Trouvez à quoi il sert, puis prédisez : qui va vous téléphoner en premier ? Le soir, quand le cabinet est vide, faites l'essai, et remettez tout en marche.
+ 
+-**2. Le chemin du fax.** Un logiciel de télécopie s'est installé dans `C:\Program Files\Outil Fax`, un dossier où les utilisateurs ne peuvent pas écrire. Son service a pourtant le même défaut que celui de la copie de nuit. Retrouvez-le et corrigez-le. Est-ce aussi grave que tout à l'heure ?
++**2. Le chemin du fax.** Un logiciel de télécopie s'est installé dans `C:\Program Files\Outil Fax`, un dossier où les utilisateurs ne peuvent pas écrire. Pour jouer l'installateur :
++
++{{step:ch20-exo-installateur}}
++
++Ce service a pourtant le même défaut que celui de la copie de nuit. Faites comme si vous ne connaissiez pas son nom : retrouvez-le, corrigez-le, puis supprimez-le, puisque plus personne n'envoie de fax. Est-ce aussi grave que tout à l'heure ?
+ 
+ ### Correction
+ 
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/22-le-registre.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/22-le-registre.md
+index 163a48bdd..8a10cbf86 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/22-le-registre.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/22-le-registre.md
+@@ -6,7 +6,7 @@ Notre serveur a des comptes propres, des partages bien gardés, un pare-feu, des
+ 
+ ## Le registre
+ 
+-Depuis le début de ce cours, nous avons déjà touché au registre trois ou quatre fois, en recopiant de longs chemins qui commencent par `HKLM:`. Il est temps de s'arrêter devant cette porte et de regarder ce qu'il y a derrière.
++Depuis le début de ce cours, nous avons déjà touché au registre bien des fois, en recopiant de longs chemins qui commencent par `HKLM:`. Il est temps de s'arrêter devant cette porte et de regarder ce qu'il y a derrière.
+ 
+ Beaucoup de gens ont peur du registre. Ils ont un peu raison : on peut y rendre un serveur muet en une ligne. Ils ont un peu tort aussi : c'est une armoire à tiroirs, avec des étiquettes. Rien de plus.
+ 
+@@ -73,7 +73,7 @@ Voici la règle d'or du registre : **avant de modifier une clé, on l'exporte**.
+ 
+ {{step:ch22-exporter}}
+ 
+-Un fichier `.reg` est un simple texte. On peut le lire, le ranger, le comparer. Remarquez que le nombre 2 y est écrit `dword:00000002`, en hexadécimal.
++Un fichier `.reg` est un simple texte. On peut le lire, le ranger, le comparer. Remarquez que le nombre 2 y est écrit `dword:00000002`, en **hexadécimal** : une façon de compter avec seize chiffres, de `0` à `9` puis de `a` à `f`. Windows l'annonce souvent par un `0x`, comme dans les codes d'erreur que vous croisez depuis le chapitre 6.
+ 
+ Faisons maintenant deux bêtises, et revenons en arrière :
+ 
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/23-le-routeur-en-premiere-ligne.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/23-le-routeur-en-premiere-ligne.md
+index 27af20ab2..d054eb764 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/23-le-routeur-en-premiere-ligne.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/23-le-routeur-en-premiere-ligne.md
+@@ -236,7 +236,7 @@ Mais le routeur et le serveur écrivent maintenant beaucoup de choses, et person
+ 
+ ### À vous de jouer
+ 
+-**1. La ligne qui ne sert à rien.** Paul vous demande si `PC-COMPTA` pourrait joindre le serveur de sauvegarde en SSH, juste pour un essai. Un collègue ajoute la ligne qu'il faut, à la fin de la liste :
++**1. La ligne qui ne sert à rien.** Sophie vous demande si `PC-COMPTA` pourrait joindre le serveur de sauvegarde en SSH, juste pour un essai. Un collègue ajoute la ligne qu'il faut, à la fin de la liste :
+ 
+ {{step:ch23-exo-trop-tard}}
+ 
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/24-l-audit.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/24-l-audit.md
+index 7a4596c8a..60db7f68d 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/24-l-audit.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/24-l-audit.md
+@@ -64,7 +64,7 @@ Le **4672** liste les privilèges reçus. `SeDebugPrivilege` permet de fouiller
+ 
+ ### Qui a touché aux comptes
+ 
+-Le pirate du chapitre 17 s'était fabriqué un compte. Faisons la même chose, pour voir ce qui s'écrit :
++Un intrus qui veut revenir se fabrique volontiers un compte bien à lui. Faisons la même chose, pour voir ce qui s'écrit :
+ 
+ {{step:ch24-compte}}
+ 
+@@ -78,7 +78,7 @@ Le message complet dit **qui** l'a promu administrateur :
+ Le membre ajouté n'apparaît que par son **SID**, le long numéro qui commence par `S-1-5-21`. C'est normal : Windows note l'identité, pas le nom, puisqu'un nom peut changer. Le 4720 qui précède porte le même SID, et le nom qui va avec.
+ :::
+ 
+-Reste le verrouillage. Quelqu'un essaie six fois l'ancien mot de passe de Sophie, depuis le serveur de sauvegarde :
++Reste le verrouillage. Quelqu'un essaie six fois un mauvais mot de passe sur le compte de Sophie, depuis le serveur de sauvegarde :
+ 
+ {{step:ch24-verrou}}
+ 
+@@ -201,7 +201,7 @@ C'est une alarme, pas une preuve. Le défaut n° 9 est fermé, et le n° 10 vien
+ 
+ {{step:ch24-exo-muet}}
+ 
+-Oubliez que vous venez de lire la commande. Vous savez seulement que `C:\Administration\audit.csv` contient la bonne recette. Trouvez ce qui a changé, qui l'a changé, et remettez tout en place d'un seul geste.
++Oubliez que vous venez de lire la commande. Vous savez seulement que `C:\Administration\audit.csv` contient la bonne recette. Trouvez ce qui a changé, qui l'a changé, et remettez tout en place d'un seul geste. Un indice : Windows note tout changement de la stratégie d'audit sous le numéro **4719**.
+ 
+ **2. Deux lectures, deux traces.** Sophie copie `clients.csv` depuis le réseau. Au même moment, vous l'ouvrez dans la console du serveur. Deux événements 4663 s'écrivent. Quel champ sera différent, en dehors du nom de compte ? Répondez avant de regarder.
+ 
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/25-les-journaux-qui-partent.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/25-les-journaux-qui-partent.md
+index 407550b9c..a25e4d0e4 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/25-les-journaux-qui-partent.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/25-les-journaux-qui-partent.md
+@@ -38,7 +38,7 @@ Comment les retrouver ? La méthode du débutant prend tout le journal et trie e
+ 
+ {{step:ch25-lent}}
+ 
+-Ça marche, mais PowerShell a dû lire **chaque** événement pour en garder une poignée. Sur un vrai serveur, on a le temps d'aller chercher un café. La bonne méthode demande au journal de trier lui-même :
++Ça marche, mais PowerShell a dû lire **chaque** événement pour en garder une poignée. Sur un vrai serveur, l'attente se compte en minutes. La bonne méthode demande au journal de trier lui-même :
+ 
+ {{step:ch25-filtre}}
+ 
+@@ -52,7 +52,7 @@ Voilà deux portraits du même événement. `Properties[19]` est l'adresse d'où
+ 
+ | Ce qu'on voit | Ce que c'est, le plus souvent |
+ |---------------|-------------------------------|
+-| une adresse, un compte, beaucoup d'échecs | un appareil resté sur l'ancien mot de passe |
++| une adresse, un compte, beaucoup d'échecs | un appareil mal réglé, souvent resté sur l'ancien mot de passe |
+ | une adresse, **beaucoup de comptes** | quelqu'un essaie un mot de passe sur tout le monde |
+ | beaucoup d'adresses, un compte | une attaque répartie sur ce compte |
+ 
+@@ -64,7 +64,7 @@ Le journal est maintenant grand, et nous savons le lire. Mais il est toujours su
+ 
+ Une copie sur un autre disque ? Il a aussi accès à ce disque. Un zip dans `C:\Administration` ? Même chose. Il faut une **autre machine**, avec d'autres comptes, à laquelle le serveur puisse **ajouter** des lignes sans pouvoir en **retirer**.
+ 
+-Nous en avons une : `SRV-SAUVEGARDE`. C'est un Linux, son mot de passe `root` n'a rien de commun avec ceux de Windows, et il contient déjà un programme dont c'est le métier : **rsyslog**.
++Nous en avons une : `SRV-SAUVEGARDE`. C'est un Linux, le mot de passe de `root` (l'administrateur, chez les Linux) n'a rien de commun avec ceux de Windows, et il contient déjà un programme dont c'est le métier : **rsyslog**.
+ 
+ ::: question
+ Windows sait-il parler à rsyslog ?
+@@ -182,7 +182,7 @@ Reste une dernière ruse : arrêter la tâche avant d'agir. Le journal distant n
+ 
+ {{step:ch25-silence}}
+ 
+-`find` affiche ici les fichiers qui n'ont pas bougé depuis plus d'une heure. Une réponse vide est une bonne nouvelle. Une tâche `cron` peut poser la question toutes les heures.
++`find` affiche ici les fichiers qui n'ont pas bougé depuis plus d'une heure. Une réponse vide est une bonne nouvelle. Une tâche `cron`, la tâche planifiée de Linux, peut poser la question toutes les heures.
+ 
+ ### Le contrôle du matin, complété
+ 
+@@ -219,7 +219,9 @@ En **une** commande, faites apparaître sur la même ligne l'adresse, le compte
+ 
+ {{step:ch25-exo-silence}}
+ 
+-Notre serveur ne dit plus rien. Est-il éteint, attaqué, ou simplement en panne de facteur ? Trouvez la cause, et surtout **qui** en est responsable. Puis réparez : a-t-on perdu des lignes ?
++Notre serveur ne dit plus rien. Est-il éteint, attaqué, ou simplement en panne de facteur ? Trouvez la cause, et surtout **qui** en est responsable. Puis réparez : a-t-on perdu des lignes ? Un indice : la vie des tâches planifiées s'écrit à partir du numéro **4698**, et la suite n'est pas loin.
++
++(Pour rejouer la panne, tapez d'abord la deuxième commande de la correction, `Disable-ScheduledTask`, puis laissez passer un quart d'heure.)
+ 
+ ### Correction
+ 
+@@ -227,7 +229,7 @@ Notre serveur ne dit plus rien. Est-il éteint, attaqué, ou simplement en panne
+ 
+ {{step:ch25-exo-portrait}}
+ 
+-Une adresse, un compte, plusieurs échecs : un appareil resté sur l'ancien mot de passe. Rien à voir avec les cinq comptes de tout à l'heure, essayés une fois chacun. On corrige la tablette avant le cinquième essai, sinon c'est le compte de Sophie qui se verrouille, et elle rappellera.
++Une adresse, un compte, plusieurs échecs : un appareil mal réglé, ici la tablette à qui l'on a donné un mauvais mot de passe. Rien à voir avec les cinq comptes de tout à l'heure, essayés une fois chacun. On corrige la tablette avant le cinquième essai, sinon c'est le compte de Sophie qui se verrouille, et elle rappellera.
+ 
+ **2. Un silence suspect.** Le serveur tourne, la réception aussi. Reste le facteur :
+ 
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/26-tp-la-nuit-du-placard.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/26-tp-la-nuit-du-placard.md
+index c52181948..eecb1760d 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/26-tp-la-nuit-du-placard.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/26-tp-la-nuit-du-placard.md
+@@ -94,7 +94,7 @@ Attendez la question suivante.
+ 
+ Trois échecs sur `adm-tech`, puis une réussite avec `sophie`, le tout depuis **192.168.10.20** : `PC-COMPTA`, le poste que partagent Marie et Sophie. Regardez l'heure : le cabinet était fermé depuis longtemps.
+ 
+-Rappelez-vous le chapitre 17 : un mot de passe de Sophie avait déjà circulé. Le nouveau est sans doute sur un papier, collé sous le clavier.
++Rappelez-vous le chapitre 17 : le mot de passe de Sophie avait déjà circulé, et nous avions écrit qu'il fallait le changer. L'avez-vous fait ? Nous non plus. Il est peut-être aussi sur un papier, collé sous le clavier.
+ 
+ Remarquez les trois essais. **Trois**, pas cinq : il connaissait notre limite de verrouillage, et s'est arrêté avant.
+ 
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/27-un-domaine-pour-le-cabinet.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/27-un-domaine-pour-le-cabinet.md
+index ae40cfebd..256f501ae 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/27-un-domaine-pour-le-cabinet.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/27-un-domaine-pour-le-cabinet.md
+@@ -207,7 +207,7 @@ Oui, et il trouve `srv-arpege.arpege.lan` : en entrant dans le domaine, notre se
+ 
+ {{step:ch27-pirate}}
+ 
+-Mille ports, mille silences. La clé de toutes les portes est bien gardée.
++Pas un port ne répond. La clé de toutes les portes est bien gardée.
+ 
+ ### À vous de jouer
+ 
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/35-sauvegarder.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/35-sauvegarder.md
+index 86e0130f0..fe95788c1 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/35-sauvegarder.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/35-sauvegarder.md
+@@ -1,9 +1,9 @@
+ # Partie 9 : Le jour où tout brûle {.part}
+ 
+ ::: part-intro
+-Les défauts du premier état des lieux corrigés, un domaine en ordre, des journaux lus chaque matin. Reste une question que le patron n'a jamais posée, parce qu'il croit connaître la réponse : « Et si on perdait tout ? » Cette partie y répond en trois temps. On fabrique une copie, on prouve qu'elle sert à quelque chose, puis on la joue pour de vrai, un matin où plus un fichier ne s'ouvre. 
++Les défauts du premier état des lieux corrigés, un domaine en ordre, des journaux lus chaque matin. Reste une question que le patron n'a jamais posée, parce qu'il croit connaître la réponse : « Et si on perdait tout ? » Cette partie y répond en trois temps. On fabrique une copie, on prouve qu'elle sert à quelque chose, puis on la joue pour de vrai, un matin où plus un fichier ne s'ouvre.
+ 
+-Laboratoire de départ : le vôtre, dans l’état où la partie précédente l’a laissé, ou `labs/34-fin-de-la-partie-8.json`.
++Laboratoire de départ : le vôtre, dans l'état où la partie précédente l'a laissé, ou `labs/34-fin-de-la-partie-8.json`.
+ :::
+ 
+ ## Sauvegarder
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/36-restaurer.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/36-restaurer.md
+index 014410e1e..29f282ffd 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/36-restaurer.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/36-restaurer.md
+@@ -144,7 +144,7 @@ Et refaites l'essai tous les trois mois. Une restauration répétée est une for
+ 
+ ### À vous de jouer
+ 
+-**Le mémo de ce matin.** À 9 heures, Paul écrit `memo.txt` dans `Compta`. À 9 h 05, il l'efface par erreur. À 9 h 06, il vous appelle : « Mais puisqu'on a des sauvegardes ! » Peut-on lui rendre son mémo ? Et qu'aurait-il fallu pour que la réponse soit l'inverse ?
++**Le mémo de ce matin.** À 9 heures, Sophie écrit `memo.txt` dans `Compta`. À 9 h 05, elle l'efface par erreur. À 9 h 06, elle vous appelle : « Mais puisqu'on a des sauvegardes ! » Peut-on lui rendre son mémo ? Et qu'aurait-il fallu pour que la réponse soit l'inverse ?
+ 
+ ### Correction
+ 
+@@ -154,9 +154,9 @@ Et refaites l'essai tous les trois mois. Une restauration répétée est une for
+ 
+ La sauvegarde ne connaît pas ce fichier. Elle a été faite avant sa naissance, et à la prochaine il sera déjà mort. Le cliché n'aide pas davantage : lui aussi a été pris plus tôt. Une sauvegarde ne rend que ce qu'elle a **vu**.
+ 
+-Ce que l'on peut perdre entre deux copies porte un nom : la **perte maximale admissible**, ou RPO en anglais. Avec une copie par nuit, elle vaut une journée. Le patron doit le savoir **avant** l'accident, car c'est lui qui paie. S'il répond « une heure, pas plus », on ajoute des clichés dans la journée ; ils ne coûtent presque rien, et ils auraient sauvé le mémo… à condition d'en prendre un entre 9 h 00 et 9 h 05.
++Ce que l'on peut perdre entre deux copies, c'est le **RPO** du chapitre précédent ; en français, la *perte maximale admissible*. Avec une copie par nuit, elle vaut une journée. Le patron doit le savoir **avant** l'accident, car c'est lui qui paie. S'il répond « une heure, pas plus », on ajoute des clichés dans la journée ; ils ne coûtent presque rien, et ils auraient sauvé le mémo… à condition d'en prendre un entre 9 h 00 et 9 h 05.
+ 
+-L'erreur serait de répondre à Paul « je vais regarder », et de le laisser espérer jusqu'à midi. Le mémo tenait en une ligne. Il l'a réécrit pendant que nous cherchions.
++L'erreur serait de répondre à Sophie « je vais regarder », et de la laisser espérer jusqu'à midi. Le mémo tenait en une ligne. Elle l'a réécrit pendant que nous cherchions.
+ 
+ ::: summary
+ - Une sauvegarde jamais restaurée n'est qu'une croyance.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/37-tp-le-jour-ou-tout-brule.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/37-tp-le-jour-ou-tout-brule.md
+index 30f797f10..9f2f9e654 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/37-tp-le-jour-ou-tout-brule.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/37-tp-le-jour-ou-tout-brule.md
+@@ -145,7 +145,7 @@ Et la question rituelle, depuis Internet :
+ 
+ Le rapport au patron tient en quatre lignes :
+ 
+-> Ce matin, les fichiers de la comptabilité ont été détruits depuis une session d'administrateur restée ouverte. Le serveur a été isolé aussitôt. Les données ont été restaurées depuis la copie de la nuit : le travail de ce matin est à refaire, rien d'autre n'est perdu. Aucune rançon n'a été payée. À partir d'aujourd'hui, les sessions d'administrateur se ferment toutes seules.
++> Ce matin, les fichiers de la comptabilité ont été détruits depuis une session d'administrateur restée ouverte. Le serveur a été isolé aussitôt. Les données ont été restaurées depuis la copie de la nuit : le travail de ce matin est à refaire, rien d'autre n'est perdu. Aucune rançon n'a été payée. Dès cette semaine, l'écran du serveur se verrouillera tout seul.
+ 
+ Si des données personnelles ont pu être lues ou emportées, il reste un devoir : prévenir la CNIL dans les soixante-douze heures, et porter plainte. Un cabinet comptable y est presque toujours obligé. Mieux vaut avoir écrit le numéro sur la feuille.
+ 
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/90-annexe-les-commandes.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/90-annexe-les-commandes.md
+index 731ec4dae..d66f871f9 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/90-annexe-les-commandes.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/90-annexe-les-commandes.md
+@@ -70,6 +70,7 @@ Toutes les commandes du livre, rangées par sujet, avec le chapitre où elles so
+ | chiffrer un partage | `Set-SmbShare -EncryptData $true` | 8 |
+ | exiger la signature | `Set-SmbServerConfiguration -RequireSecuritySignature $true` | 8 |
+ | voir qui est connecté, le mettre dehors | `Get-SmbSession`, `Close-SmbSession` | 8 |
++| entrer dans un partage depuis Linux | `smbclient //serveur/partage -U 'compte%motdepasse' -c 'ls'` | 7 |
+ | me connecter à un partage, me déconnecter | `net use \\serveur\partage /user:nom`, `net use … /delete` | 2, 8 |
+ 
+ ### Travailler à distance
+@@ -214,7 +215,8 @@ Toutes les commandes du livre, rangées par sujet, avec le chapitre où elles so
+ | 4688 | un programme démarré | 24 |
+ | 4663 | un fichier ouvert, modifié, effacé | 24 |
+ | 4697, 7045 | un service installé | 20, 24 |
+-| 4698 | une tâche planifiée créée | 24 |
++| 4698, 4701 | une tâche planifiée créée, une tâche désactivée | 24, 25 |
++| 4719 | la stratégie d'audit changée | 24 |
+ | 4720, 4726 | un compte créé, un compte supprimé | 24 |
+ | 4732 | un membre ajouté à un groupe | 24 |
+ | 4740 | un compte verrouillé | 6 |
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/92-annexe-glossaire.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/92-annexe-glossaire.md
+index b978cbb37..45c145f56 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/92-annexe-glossaire.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/92-annexe-glossaire.md
+@@ -26,6 +26,8 @@
+ 
+ **défense en profondeur** : plusieurs protections indépendantes, pour que la chute de l'une ne suffise pas.
+ 
++**DNS** (*Domain Name System*) : l'annuaire des noms du réseau. On lui donne un nom de machine, il rend une adresse.
++
+ **domaine** : l'ensemble des machines et des comptes décrits par un même annuaire.
+ 
+ **empreinte** (*hash*) : le résumé d'une donnée. On ne remonte pas de l'empreinte à la donnée, mais un rien la change toute.
+@@ -42,6 +44,8 @@
+ 
+ **GPO** (*Group Policy Object*), ou stratégie de groupe : des réglages rangés dans l'annuaire et appliqués à un tiroir.
+ 
++**hameçonnage** (*phishing*) : un faux message qui pousse sa victime à donner elle-même son mot de passe.
++
+ **héritage** : un dossier reçoit les droits de celui qui le contient, sauf si on l'en empêche.
+ 
+ **IIS** (*Internet Information Services*) : le serveur web de Windows.
+@@ -80,6 +84,8 @@
+ 
+ **privilège** : le droit de faire une action sur le système, comme éteindre. À ne pas confondre avec un droit sur un fichier.
+ 
++**processus** : un programme en train de tourner.
++
+ **promotion** : l'opération qui fait d'un serveur un contrôleur de domaine.
+ 
+ **protecteur** : ce qui ouvre la clé d'un disque BitLocker. Un mot de passe, la puce TPM ou les 48 chiffres de secours.
+@@ -110,6 +116,8 @@
+ 
+ **syslog** : le protocole des journaux sous Linux et sur les équipements réseau.
+ 
++**tâche planifiée** : un programme que Windows lance tout seul, à heure fixe ou à un signal donné.
++
+ **TLS** : le tuyau chiffré de HTTPS. Il cache la conversation et prouve l'identité du serveur.
+ 
+ **TPM** (*Trusted Platform Module*) : la puce qui garde la clé du disque et ne la donne qu'à sa machine.
