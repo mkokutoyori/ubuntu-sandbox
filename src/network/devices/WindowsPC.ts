@@ -267,6 +267,7 @@ import { dialSmbShare, type SmbDialResult, type SmbMappingRequirements } from '.
 import { WinRmServerHandler } from './windows/server/winrm/WinRmServer';
 import { parseSubscriptionXml, type WecSubscription } from './windows/server/wec/WecSubscription';
 import { LdapServerHandler } from './windows/server/ad/ldap/LdapServer';
+import { DirectoryWriteAudit } from './windows/server/ad/ldap/DirectoryWriteAudit';
 import { selfSignedLdapCert } from './windows/server/ad/ldap/ldapStartTls';
 import { dialLdap } from './windows/server/ad/ldap/LdapClient';
 import { parseFilter as parseLdapFilter } from './windows/server/ad/ldap/LdapFilterString';
@@ -984,6 +985,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const groups = (write: () => void): void => {
       if (this.auditPolicy.isEnabled('Security Group Management', 'success')) write();
     };
+    const computers = (write: () => void): void => {
+      if (this.auditPolicy.isEnabled('Computer Account Management', 'success')) write();
+    };
     const audit = (): WindowsSecurityAudit => this.securityAudit();
     return {
       actor: () => this.userMgr.currentUser || 'Administrator',
@@ -995,6 +999,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       accountRenamed: (account, newName, actor) => accounts(() => audit().accountRenamed(account, newName, actor)),
       accountUnlocked: (account, actor) => accounts(() => audit().accountUnlocked(account, actor)),
       passwordReset: (account, actor) => accounts(() => audit().passwordReset(account, actor)),
+      computerCreated: (computer, actor, attributes) => computers(() => audit().computerCreated(computer, actor, attributes)),
+      computerChanged: (computer, actor, attributes) => computers(() => audit().computerChanged(computer, actor, attributes)),
+      computerDeleted: (computer, actor) => computers(() => audit().computerDeleted(computer, actor)),
       groupCreated: (group, scope, actor) => groups(() => audit().groupCreated(group, actor, scope)),
       groupDeleted: (group, scope, actor) => groups(() => audit().groupDeleted(group, actor, scope)),
       groupChanged: (group, scope, actor, samAccountName) => groups(() => audit().groupChanged(group, actor, scope, samAccountName)),
@@ -8128,6 +8135,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         site: store.siteForDc(this.getHostname()),
       }),
       clientSite: () => store.siteForIp(socket.remoteIp),
+      audit: new DirectoryWriteAudit(store.getTree(), this.directoryAudit()),
+      subjectName: (name) => store.resolveIdentity(name.slice(name.lastIndexOf('\\') + 1)),
       constructedAttributes: (entry, wanted) => store.constructedAttributes(entry, wanted),
       attributeAccess: (subject, dn, attribute, access) => new LapsDirectory(store).accessResult(subject, dn, attribute, access),
     }).register(socket);

@@ -55,6 +55,9 @@ export const SECURITY_EVENT = {
   ACCOUNT_CHANGED: 4738,
   ACCOUNT_RENAMED: 4781,
   ACCOUNT_LOCKED_OUT: 4740,
+  COMPUTER_CREATED: 4741,
+  COMPUTER_CHANGED: 4742,
+  COMPUTER_DELETED: 4743,
   ACCOUNT_UNLOCKED: 4767,
   GROUP_MEMBER_ADDED: 4732,
   GROUP_MEMBER_REMOVED: 4733,
@@ -195,6 +198,11 @@ export interface FileAccess {
   readonly process: AuditedProcess;
 }
 
+const UNCHANGED_COMPUTER: Readonly<Record<string, string>> = Object.fromEntries([
+  'PrivilegeList', 'SamAccountName', 'DisplayName', 'UserPrincipalName', 'HomeDirectory', 'HomePath', 'ScriptPath', 'ProfilePath',
+  'UserWorkstations', 'PasswordLastSet', 'AccountExpires', 'PrimaryGroupId', 'AllowedToDelegateTo', 'OldUacValue', 'NewUacValue',
+  'UserAccountControl', 'UserParameters', 'SidHistory', 'LogonHours', 'DnsHostName', 'ServicePrincipalNames',
+].map((name) => [name, '-']));
 const NO_TRANSACTION = '{00000000-0000-0000-0000-000000000000}';
 const NULL_SUBJECT = { TargetUserSid: 'S-1-0-0', TargetUserName: '-', TargetDomainName: '-', TargetLogonId: '0x0' } as const;
 const NULL_CALLER: Record<string, string> = { SubjectUserSid: 'S-1-0-0', SubjectUserName: '-', SubjectDomainName: '-', SubjectLogonId: '0x0' };
@@ -268,6 +276,21 @@ export class WindowsSecurityAudit {
 
   accountChanged(name: string, subjectUserName = 'Administrator', changed: Record<string, string> = {}): void {
     this.accountEvent(SECURITY_EVENT.ACCOUNT_CHANGED, name, subjectUserName, { PrivilegeList: '-', ...changed });
+  }
+
+  computerCreated(name: string, subjectUserName: string, attributes: Record<string, string>): void {
+    this.accountEvent(SECURITY_EVENT.COMPUTER_CREATED, name, subjectUserName, {
+      ...UNCHANGED_COMPUTER, PasswordLastSet: '%%1794', AccountExpires: '%%1794', PrimaryGroupId: '515',
+      OldUacValue: '0x0', NewUacValue: '0x80', UserAccountControl: '%%2087', LogonHours: '%%1793', ...attributes,
+    });
+  }
+
+  computerChanged(name: string, subjectUserName: string, attributes: Record<string, string>): void {
+    this.accountEvent(SECURITY_EVENT.COMPUTER_CHANGED, name, subjectUserName, { ComputerAccountChange: '-', ...UNCHANGED_COMPUTER, ...attributes });
+  }
+
+  computerDeleted(name: string, subjectUserName: string): void {
+    this.accountEvent(SECURITY_EVENT.COMPUTER_DELETED, name, subjectUserName, { PrivilegeList: '-' });
   }
 
   accountRenamed(oldName: string, newName: string, subjectUserName = 'Administrator'): void {

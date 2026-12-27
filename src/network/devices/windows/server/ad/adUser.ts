@@ -62,6 +62,11 @@ export const USER_ACCOUNT_CONTROL = {
   PASSWORD_EXPIRED: 0x800000,
 } as const;
 
+export function isEnabledFromUac(values: readonly string[] | undefined): boolean {
+  const uac = Number(values?.[0] ?? '');
+  return Number.isFinite(uac) && (uac & USER_ACCOUNT_CONTROL.ACCOUNTDISABLE) === 0;
+}
+
 export interface UserFlagSpec {
   readonly parameter: string;
   readonly bit: number;
