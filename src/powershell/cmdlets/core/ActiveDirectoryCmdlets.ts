@@ -11,6 +11,7 @@
  * already be a promoted domain controller.
  */
 
+import { securityIdentifierOrNull } from '@/powershell/runtime/dotnetSecurityIdentifier';
 import { boundBoolean } from '@/powershell/cmdlets/cimCommon';
 import { AMBIGUOUS_PARAMETER_SET } from '../cimCommon';
 import { machineDate, parseDateTime } from '@/powershell/runtime/dotnetDateTime';
@@ -28,6 +29,7 @@ import type {
   AdPasswordPolicyInfo, AdFineGrainedPasswordPolicyInfo, AdGenericObjectInfo,
   AdServiceAccountInfo,
 } from '@/powershell/providers/PSProviders';
+import { missingMandatoryMessage } from '@/powershell/runtime/semantics/ParameterBindingMessages';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { isTimeSpan, makeTimeSpan, parseTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
 import { namedCredential } from './RemotingCmdlets';
@@ -276,7 +278,7 @@ function filterAdObjects<T extends Record<string, PSValue>>(items: T[], filterRa
 
 function userToPSObject(u: AdUserInfo): Record<string, PSValue> {
   return {
-    SamAccountName: u.sam, UserPrincipalName: u.upn, DistinguishedName: u.dn, SID: u.sid,
+    SamAccountName: u.sam, UserPrincipalName: u.upn, DistinguishedName: u.dn, SID: securityIdentifierOrNull(u.sid),
     Enabled: u.enabled, MemberOf: [...u.memberOfDns], Name: u.commonName || u.sam, ObjectGUID: u.guid,
     ObjectClass: 'user', Department: u.department, Title: u.title, EmailAddress: u.emailAddress,
     PasswordLastSet: (u.passwordLastSet ?? '') as unknown as PSValue,
@@ -296,7 +298,7 @@ function groupToPSObject(g: AdGroupInfo, links?: AdMemberLink[]): Record<string,
     : links.map(l => l.ttlSeconds === undefined ? l.dn : formatMemberTimeToLive(l.ttlSeconds, l.dn));
   const obj: Record<string, PSValue> = {
     Name: g.name || g.sam, SamAccountName: g.sam, DistinguishedName: g.dn,
-    SID: g.sid, GroupScope: g.scope, GroupCategory: g.category,
+    SID: securityIdentifierOrNull(g.sid), GroupScope: g.scope, GroupCategory: g.category,
     Members: members.join(', '), ObjectClass: 'group',
   };
   for (const spec of GROUP_PROPERTIES) obj[spec.parameter] = g.properties[spec.parameter] ?? '';
@@ -344,7 +346,7 @@ function computerToPSObject(c: AdComputerInfo): Record<string, PSValue> {
   return {
     Name: c.name, SamAccountName: c.sam ?? `${c.name}$`, DistinguishedName: c.dn, Enabled: c.enabled, ObjectClass: 'computer',
     DNSHostName: suffix ? `${c.name}.${suffix}` : c.name,
-    ServicePrincipalNames: [...c.servicePrincipalNames], SID: c.sid ?? '', ObjectGUID: c.guid ?? '',
+    ServicePrincipalNames: [...c.servicePrincipalNames], SID: securityIdentifierOrNull(c.sid), ObjectGUID: c.guid ?? '',
     LastLogonDate: (c.lastLogonDate ?? '') as unknown as PSValue,
   };
 }
@@ -1188,7 +1190,7 @@ export class GetADGroupMemberCmdlet implements ICmdlet {
     const members = ctx.named['recursive'] === true ? leafMembersOf(ad, identity) : ad.getGroupMembers(identity);
     return members.map(m => ({
       distinguishedName: m.dn, name: /^CN=((?:\\,|[^,])+)/i.exec(m.dn)?.[1].replace(/\\,/g, ',') ?? m.sam, objectClass: m.objectClass,
-      objectGUID: m.guid, SamAccountName: m.sam, SID: m.sid,
+      objectGUID: m.guid, SamAccountName: m.sam, SID: securityIdentifierOrNull(m.sid),
     } as Record<string, PSValue>)) as PSValue;
   }
 }
@@ -1343,6 +1345,35 @@ export class GetADObjectCmdlet implements ICmdlet {
   }
 }
 
+function attributeTable(raw: PSValue | undefined): Record<string, string> {
+  return typeof raw === 'object' && raw !== null && !Array.isArray(raw)
+    ? Object.fromEntries(Object.entries(raw as Record<string, PSValue>).map(([name, value]) => [name, psValueToString(value)])) : {};
+}
+
+export class NewADObjectCmdlet implements ICmdlet {
+  readonly name = 'new-adobject';
+  readonly displayName = 'New-ADObject';
+  readonly aliases = [] as const;
+  readonly parameters = ['Name', 'Type', 'Path', 'Description', 'DisplayName', 'OtherAttributes', 'PassThru', 'Server'] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const ad = requireAd(ctx, 'New-ADObject');
+    const name = psValueToString(ctx.named['name'] ?? ctx.positional[0] ?? '');
+    const type = psValueToString(ctx.named['type'] ?? ctx.positional[1] ?? '');
+    const missing = [['Name', name], ['Type', type]].filter(([, value]) => value === '').map(([parameter]) => parameter);
+    if (missing.length > 0) { ctx.emitError(`New-ADObject : ${missingMandatoryMessage(missing)}`); return null; }
+    const attributes = attributeTable(ctx.named['otherattributes']);
+    if (ctx.named['description'] !== undefined) attributes.description = psValueToString(ctx.named['description']);
+    if (ctx.named['displayname'] !== undefined) attributes.displayName = psValueToString(ctx.named['displayname']);
+    const path = psValueToString(ctx.named['path'] ?? '');
+    const res = ad.newGenericObject(name, type, path, attributes);
+    if (!res.ok) { ctx.emitError(`New-ADObject : ${res.message}`); return null; }
+    if (ctx.named['passthru'] !== true) return null;
+    const created = ad.listGenericObjects({ includeDeleted: false, searchBaseDn: path || undefined }).find(o => o.name === name);
+    return created ? genericObjectToPSObject(created) : null;
+  }
+}
+
 /** `Set-ADObject -Identity <dn> -Replace @{attr = value}` — writes arbitrary attributes directly, e.g. `msDS-DeletedObjectLifetime` on the Configuration NC's Directory Service object. */
 export class SetADObjectCmdlet implements ICmdlet {
   readonly name = 'set-adobject';
@@ -1359,9 +1390,7 @@ export class SetADObjectCmdlet implements ICmdlet {
       ctx.emitError('Set-ADObject : Cannot process command because of one or more missing mandatory parameters: Replace.');
       return null;
     }
-    const replace: Record<string, string> = {};
-    for (const [k, v] of Object.entries(raw as Record<string, PSValue>)) replace[k] = psValueToString(v);
-    const res = ad.setGenericObject(identity, replace);
+    const res = ad.setGenericObject(identity, attributeTable(raw));
     if (!res.ok) { ctx.emitError(`Set-ADObject : ${res.message}`); return null; }
     return null;
   }
@@ -1684,7 +1713,7 @@ export class SearchADAccountCmdlet implements ICmdlet {
     const computers = ctx.named['usersonly'] === true ? [] : ad.listComputers().map((c): Record<string, PSValue> => ({
       AccountExpirationDate: '', DistinguishedName: c.dn, Enabled: c.enabled, LockedOut: false, Name: c.name, ObjectClass: 'computer',
       LastLogonDate: (c.lastLogonDate ?? '') as unknown as PSValue,
-      ObjectGUID: c.guid ?? '', PasswordExpired: false, PasswordNeverExpires: false, SamAccountName: c.sam ?? `${c.name}$`, SID: c.sid ?? '', UserPrincipalName: '',
+      ObjectGUID: c.guid ?? '', PasswordExpired: false, PasswordNeverExpires: false, SamAccountName: c.sam ?? `${c.name}$`, SID: securityIdentifierOrNull(c.sid), UserPrincipalName: '',
     }));
     return [...users, ...computers]
       .filter(account => inSearchBase(ctx, psValueToString(account.DistinguishedName)) && ACCOUNT_SEARCHES[search](account, now, period))

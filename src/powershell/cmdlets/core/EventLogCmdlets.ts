@@ -63,7 +63,7 @@ function winEventObject(e: EventLogEntryInfo, logName: string, machine: string):
 // ── Get-WinEvent (modern API — same data behind it for the simulator) ─────
 
 const LOCAL_COMPUTER = 'localhost';
-const UNAUTHORIZED_OPERATION = 'Attempted to perform an unauthorized operation.';
+export const UNAUTHORIZED_OPERATION = 'Attempted to perform an unauthorized operation.';
 const EVENT_LOG_LINK_TYPE = 'System.Diagnostics.Eventing.Reader.EventLogLink';
 const CLASSIC_EXCLUDED = new Set(['setup', 'forwardedevents']);
 

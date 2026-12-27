@@ -8,7 +8,8 @@
  */
 
 import { systemError } from './WinNetMessages';
-import type { WindowsServiceManager } from './WindowsServiceManager';
+import { ServiceControlError, type WindowsServiceManager } from './WindowsServiceManager';
+import { WIN32_MESSAGES } from './Win32Messages';
 
 export interface NetStartContext {
   serviceManager: WindowsServiceManager;
@@ -35,6 +36,7 @@ export function cmdNetStart(ctx: NetStartContext, args: string[]): string {
     if (err.includes('disabled')) {
       return `The service cannot be started, either because it is disabled or because\nit has no enabled devices associated with it.\n\nMore help is available by typing NET HELPMSG 3521.`;
     }
+    if (err === WIN32_MESSAGES.get(ServiceControlError.ServiceLogonFailed)) return systemError(ServiceControlError.ServiceLogonFailed);
     return `System error.\n\n${err}`;
   }
 

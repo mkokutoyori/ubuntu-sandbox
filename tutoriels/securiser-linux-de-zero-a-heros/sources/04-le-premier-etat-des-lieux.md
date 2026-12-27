@@ -140,7 +140,7 @@ Passons sur `PC-PIRATE`. Au chapitre 1, `nmap` nous avait montré les portes ouv
 
 {{step:ch04-nmap-version}}
 
-En quelques millisecondes, l'attaquant connaît le nom et la version exacte de chacun de nos trois logiciels, et même le système d'exploitation (`Ubuntu`, `Linux`). Il n'a plus qu'à chercher, dans les bases publiques de vulnérabilités, si l'une de ces versions a une faille connue. C'est pourquoi les mises à jour (chapitre 21) sont si importantes : la version d'un logiciel, tout le monde peut la lire.
+En quelques secondes, l'attaquant connaît le nom et la version exacte de chacun de nos trois logiciels, et même le système d'exploitation (`Ubuntu`, `Linux`). Il n'a plus qu'à chercher, dans les bases publiques de vulnérabilités, si l'une de ces versions a une faille connue. C'est pourquoi les mises à jour (chapitre 21) sont si importantes : la version d'un logiciel, tout le monde peut la lire.
 
 ### Le bilan
 

@@ -4,6 +4,7 @@
  * Test-Path delegates to the filesystem provider (or testPathHook via runtime).
  */
 
+import { UNAUTHORIZED_OPERATION } from './EventLogCmdlets';
 import type { AceInheritFlag } from '@/network/devices/windows/WindowsFileSystem';
 import { rightsToken } from '@/network/devices/windows/WinIcacls';
 import { getWsmanItem, isWsmanPath, listWsmanItems, newWsmanItem, removeWsmanItem, setWsmanItem, wsmanItemExists } from './WsmanPaths';
@@ -1588,7 +1589,7 @@ export class OutFileCmdlet implements ICmdlet {
     const filePath = psValueToString(ctx.named['filepath'] ?? ctx.named['literalpath'] ?? ctx.named['path'] ?? ctx.positional[0] ?? '');
     const append   = ctx.named['append'] === true;
     const input    = ctx.pipeInput ?? ctx.positional[0] ?? '';
-    const lines    = Array.isArray(input) ? (input as PSValue[]).map(v => psValueToString(v)) : [psValueToString(input)];
+    const lines    = ctx.runtime.displayBlocks(input);
     const content  = ctx.named['nonewline'] === true ? lines.join('') : lines.map(line => `${line}\n`).join('');
     const fs = ctx.providers.filesystem;
     if (!fs || !filePath) return null;
@@ -2009,6 +2010,7 @@ export class GetAclCmdlet implements ICmdlet {
     const fs = ctx.providers.filesystem;
     if (!fs || !path) { ctx.emitError("Get-Acl : Cannot bind argument to parameter 'Path' because it is an empty string."); return null; }
     if (!fs.exists(path)) { missingPath(ctx, fs, path); return null; }
+    if (fs.mayReadPermissions?.(path) === false) { ctx.emitError(`Get-Acl: ${UNAUTHORIZED_OPERATION}`); return null; }
     const acl = fs.getAcl(path);
     if (!acl) {
       ctx.emitError(`Get-Acl : Cannot retrieve ACL for '${path}'.`);
@@ -2144,8 +2146,13 @@ function accessControlObject(header: AccessControlHeader, accessArr: PSValue[], 
         isProtected: isTruthyPSValue(result['AreAccessRulesProtected']),
       })),
     });
+    for (const rule of accessArr) declaredAs(rule as Record<string, PSValue>, ACCESS_RULE_TYPES[kind.rights]);
     return declaredAs(result, kind.type);
 }
+
+const ACCESS_RULE_TYPES: Readonly<Record<AccessControlKind['rights'], string>> = {
+  FileSystemRights: 'System.Security.AccessControl.FileSystemAccessRule', RegistryRights: 'System.Security.AccessControl.RegistryAccessRule',
+};
 
 export class SetAclCmdlet implements ICmdlet {
   private applyToRegistry(ctx: CmdletContext, path: string): null {
@@ -2207,6 +2214,7 @@ export class SetAclCmdlet implements ICmdlet {
       ctx.emitError("Set-Acl : Cannot process argument because the value of argument 'AclObject' is not valid.");
       return null;
     }
+    if (fs.mayChangePermissions?.(path) === false) { ctx.emitError(`Set-Acl: ${UNAUTHORIZED_OPERATION}`); return null; }
     const rec = aclObj as Record<string, PSValue>;
     if (rec['AreAccessRulesProtected'] !== undefined) {
       fs.setAclProtected(path, isTruthyPSValue(rec['AreAccessRulesProtected']));

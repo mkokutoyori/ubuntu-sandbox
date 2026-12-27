@@ -95,6 +95,7 @@ describe('la privee d un hote est privee, et `ssh-keygen -y` la relit', () => {
 
   it('Windows : `ssh-keygen -y` rend la publique du disque', async () => {
     const { win } = await labo();
+    win.setCurrentUser('Administrator');
     const surDisque = blobDe(await win.executeCommand(`type ${CLE_WINDOWS}.pub`));
     const rededuite = blobDe(await win.executeCommand(`ssh-keygen -y -f ${CLE_WINDOWS}`));
     expect(rededuite).toBe(surDisque);

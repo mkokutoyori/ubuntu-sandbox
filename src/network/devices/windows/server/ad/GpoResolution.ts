@@ -1,17 +1,42 @@
 import type { GpoSettings } from './AdTypes';
 import { decodeGpLink, normalisedPolicyKey } from './AdTypes';
+import { COMPUTER_SETTINGS_DISABLED, USER_SETTINGS_DISABLED } from './adGpo';
+import { mayApplyGpo, mayReadGpo, policyAudience, type PolicyAudience } from './gpoSecurity';
+import { wmiFilterIdOf, wmiFilterPasses, type GpoWmiFilter } from './gpoWmiFilter';
+import type { WmiHost } from '../../WmiClasses';
 
 export interface GpoContainerReader {
   gpLinks(containerDn: string): readonly string[];
   inheritanceBlocked(containerDn: string): boolean;
-  readGpo(gpoDn: string): { name: string; settings: GpoSettings } | null;
+  readGpo(gpoDn: string): LinkedGpo | null;
+  readWmiFilter(filterId: string): GpoWmiFilter | null;
+}
+
+export interface LinkedGpo {
+  readonly name: string;
+  readonly settings: GpoSettings;
+  readonly flags: number;
+  readonly security: string;
+  readonly wmiFilter: string;
+}
+
+export interface PolicyTarget {
+  readonly computer: PolicyAudience;
+  readonly user: PolicyAudience;
+  readonly wmi: WmiHost | null;
+}
+
+export interface FilteredGpo {
+  readonly name: string;
+  readonly reason: 'empty' | 'security' | 'disabled' | 'unreadable' | 'wmi';
+  readonly wmiFilter?: string;
 }
 
 export interface GroupPolicyResult {
   appliedGpoNames: string[];
   appliedUserGpoNames: string[];
-  emptyGpoNames: string[];
-  emptyUserGpoNames: string[];
+  filteredGpos: FilteredGpo[];
+  filteredUserGpos: FilteredGpo[];
   settings: GpoSettings;
 }
 
@@ -39,9 +64,8 @@ export function mergeGpoSettings(target: GpoSettings, source: GpoSettings): void
 }
 
 interface Candidate {
-  gpoDn: string;
-  name: string;
-  settings: GpoSettings;
+  gpo: LinkedGpo;
+  link: ReturnType<typeof decodeGpLink>;
   enforced: boolean;
   order: number;
   level: number;
@@ -60,6 +84,12 @@ function scopedSettings(settings: GpoSettings, scope: 'computer' | 'user'): GpoS
   return machine.length > 0 ? { ...rest, registryPolicy: machine } : rest;
 }
 
+export function effectiveGpLinks(
+  reader: GpoContainerReader, chain: readonly string[],
+): Array<{ link: ReturnType<typeof decodeGpLink>; container: string }> {
+  return applicationOrder(candidatesOf(reader, chain)).reverse().map(({ link, level }) => ({ link, container: chain[level] }));
+}
+
 function candidatesOf(reader: GpoContainerReader, chain: readonly string[]): Candidate[] {
   const blocksFrom = chain.map(container => reader.inheritanceBlocked(container));
   const found: Candidate[] = [];
@@ -71,10 +101,25 @@ function candidatesOf(reader: GpoContainerReader, chain: readonly string[]): Can
       if (blockedBelow && !link.enforced) return;
       const gpo = reader.readGpo(link.gpoDn);
       if (!gpo) return;
-      found.push({ gpoDn: link.gpoDn, name: gpo.name, settings: gpo.settings, enforced: link.enforced, order: link.order, level, sequence: index });
+      found.push({ gpo, link, enforced: link.enforced, order: link.order, level, sequence: index });
     });
   });
   return found;
+}
+
+const ANY_AUTHENTICATED: PolicyTarget = { computer: policyAudience([]), user: policyAudience([]), wmi: null };
+
+function withholding(
+  reader: GpoContainerReader, gpo: LinkedGpo, own: GpoSettings, scope: 'computer' | 'user', target: PolicyTarget,
+): Omit<FilteredGpo, 'name'> | null {
+  if ((gpo.flags & (scope === 'user' ? USER_SETTINGS_DISABLED : COMPUTER_SETTINGS_DISABLED)) !== 0) return { reason: 'disabled' };
+  if (scope === 'user' && !mayReadGpo(gpo.security, target.computer)) return { reason: 'unreadable' };
+  if (!mayApplyGpo(gpo.security, target[scope])) return { reason: 'security' };
+  if (Object.values(own).every(value => value === undefined)) return { reason: 'empty' };
+  const filterId = wmiFilterIdOf(gpo.wmiFilter);
+  const filter = filterId === null ? null : reader.readWmiFilter(filterId);
+  if (filter === null || target.wmi === null) return null;
+  return wmiFilterPasses(filter, target.wmi) ? null : { reason: 'wmi', wmiFilter: filter.name };
 }
 
 function applicationOrder(candidates: readonly Candidate[]): Candidate[] {
@@ -100,27 +145,31 @@ function applicationOrder(candidates: readonly Candidate[]): Candidate[] {
  * through the user's chain.
  */
 export function resolveGroupPolicy(
-  reader: GpoContainerReader, computerChain: readonly string[], userChain?: readonly string[],
+  reader: GpoContainerReader, computerChain: readonly string[], userChain?: readonly string[], target: PolicyTarget = ANY_AUTHENTICATED,
 ): GroupPolicyResult {
   const settings: GpoSettings = {};
-  const applyScope = (scope: 'computer' | 'user', chain: readonly string[]): { applied: string[]; empty: string[] } => {
+  const applyScope = (scope: 'computer' | 'user', chain: readonly string[]): { applied: string[]; filtered: FilteredGpo[] } => {
     const applied: string[] = [];
-    const empty: string[] = [];
+    const filtered: FilteredGpo[] = [];
     for (const candidate of applicationOrder(candidatesOf(reader, chain))) {
-      const own = scopedSettings(candidate.settings, scope);
-      const configured = Object.values(own).some(value => value !== undefined);
-      if (configured) mergeGpoSettings(settings, own);
-      (configured ? applied : empty).unshift(candidate.name);
+      const own = scopedSettings(candidate.gpo.settings, scope);
+      const withheld = withholding(reader, candidate.gpo, own, scope, target);
+      if (withheld !== null) {
+        filtered.unshift({ name: candidate.gpo.name, ...withheld });
+        continue;
+      }
+      mergeGpoSettings(settings, own);
+      applied.unshift(candidate.gpo.name);
     }
-    return { applied, empty };
+    return { applied, filtered };
   };
   const computer = applyScope('computer', computerChain);
   const user = applyScope('user', userChain ?? []);
   return {
     appliedGpoNames: computer.applied,
     appliedUserGpoNames: user.applied,
-    emptyGpoNames: computer.empty,
-    emptyUserGpoNames: user.empty,
+    filteredGpos: computer.filtered,
+    filteredUserGpos: user.filtered,
     settings,
   };
 }

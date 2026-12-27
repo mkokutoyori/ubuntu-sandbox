@@ -91,8 +91,8 @@ export class RdpClientConnection {
     return answer?.kind === 'credssp-response' ? answer : null;
   }
 
-  logon(offered: Partial<RdpCredentials>): RdpLogonAnswer | null {
-    const info: RdpClientInfo = { kind: 'client-info', ...offered };
+  logon(offered: Partial<RdpCredentials>, clientName?: string): RdpLogonAnswer | null {
+    const info: RdpClientInfo = { kind: 'client-info', ...offered, ...(clientName === undefined ? {} : { clientName }) };
     const answer = this.ask(info) as RdpLogonAnswer | undefined;
     return answer?.kind === 'session' || answer?.kind === 'error-info' ? answer : null;
   }
@@ -215,7 +215,7 @@ export function connectRdp(
     const verdict = connection.authenticate({ username, password }, workstation);
     if (verdict?.ok !== true) return refuse('credssp', verdict?.failure);
   }
-  return entered(connection, connection.logon({ username, password }));
+  return entered(connection, connection.logon({ username, password }, workstation));
 }
 
 export function dialRdp(

@@ -199,7 +199,10 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
   private _broker: import('@/shell/input').InputBroker | null = null;
 
   async processLine(line: string): Promise<SubShellResult> {
+    const machine = this.device instanceof WindowsPC ? this.device : null;
+    await machine?.settleTaskRuns();
     const result = await this.runLine(line);
+    await machine?.settleTaskRuns();
     if (result.exit || this.pendingLines.length > 0) return result;
     this.userPromptText = this.interp.hasUserPrompt() ? this.promptFunctionText() : null;
     return result.prompt === '' ? result : { ...result, prompt: this.getPrompt() };

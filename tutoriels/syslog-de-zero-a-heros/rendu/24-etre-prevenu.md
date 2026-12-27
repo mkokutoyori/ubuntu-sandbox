@@ -33,10 +33,10 @@ Return-Path: <root@srv-logs.mirabelle.lan>
 X-Original-To: patron
 Delivered-To: patron@srv-logs.mirabelle.lan
 Received: by srv-logs.mirabelle.lan (Postfix, from userid 0)
-	id BBBE840002; Sat,  9 Jan 2027 08:45:56 +0000 (UTC)
+	id 75AD040002; Sat,  9 Jan 2027 08:45:56 +0000 (UTC)
 To: patron
 Subject: Premier essai
-Message-Id: <20270109084556.BBBE840002@srv-logs.mirabelle.lan>
+Message-Id: <20270109084556.75AD040002@srv-logs.mirabelle.lan>
 Date: Sat,  9 Jan 2027 08:45:56 +0000 (UTC)
 From: root <root@srv-logs.mirabelle.lan>
 
@@ -102,9 +102,9 @@ From: <rsyslog>
 To: <patron>
 Subject: [crit] srv-web brulerie
 X-Mailer: rsyslog-ommail
-Message-Id: <20270109084602.BBFD040004@srv-logs.mirabelle.lan>
+Message-Id: <20270109084602.762A040004@srv-logs.mirabelle.lan>
 
-2027-01-09T08:46:01.770000+00:00
+2027-01-09T08:46:01.483000+00:00
  Fumee dans l'atelier
 ```
 
@@ -169,7 +169,7 @@ root@srv-logs:/var/log/machines# grep ^Subject: /var/mail/patron | uniq -c
       1 Subject: [crit] srv-web brulerie
      21 Subject: [crit] pc-admin four
 root@srv-logs:/var/log/machines# grep Fuite /var/log/alertes.log
-ecrit 2027-01-09T08:49:12.085000+00:00 recu 2027-01-09T08:49:13.086468+00:00 srv-web CRIT brulerie: Fuite d'eau dans la reserve
+ecrit 2027-01-09T08:49:11.699000+00:00 recu 2027-01-09T08:49:12.699879+00:00 srv-web CRIT brulerie: Fuite d'eau dans la reserve
 ```
 
 Un seul courriel de plus pour le four, au lieu de vingt. Bravo ! Et la fuite d'eau ?
@@ -244,7 +244,7 @@ Le message est-il perdu ? `mailq` (*mail queue*) montre les lettres en attente :
 ```console
 root@srv-logs:/var/log/machines# mailq
 -Queue ID-  --Size-- ----Arrival Time---- -Sender/Recipient-------
-4C2C040033      192 Sat Jan  9 09:02:22  rsyslog
+C9A9040033      192 Sat Jan  9 09:02:21  rsyslog
                                          patron
 
 -- 0 Kbytes in 1 Request.
@@ -258,9 +258,9 @@ root@srv-logs:/var/log/machines# systemctl start postfix
 root@srv-logs:/var/log/machines# mailq
 Mail queue is empty
 root@srv-logs:/var/log/machines# tail -n 5 /var/mail/patron
-Message-Id: <20270109090227.4C2C040034@srv-logs.mirabelle.lan>
+Message-Id: <20270109090226.C9A9040034@srv-logs.mirabelle.lan>
 
-2027-01-09T09:02:22.312000+00:00
+2027-01-09T09:02:21.826000+00:00
  Plus de courant dans la boutique
 ```
 
@@ -268,11 +268,11 @@ Et si vous cherchez un jour où est passé un courriel, vous savez déjà où re
 
 ```console
 root@srv-logs:/var/log/machines# tail -n 5 /var/log/mail.log
-Jan  9 09:02:27 srv-logs postfix/pickup[3100]: 4C2C040034: uid=104 from=<rsyslog>
-Jan  9 09:02:27 srv-logs postfix/cleanup[3101]: 4C2C040034: message-id=<20270109090227.4C2C040034@srv-logs.mirabelle.lan>
-Jan  9 09:02:27 srv-logs postfix/qmgr[3102]: 4C2C040034: from=<rsyslog@srv-logs.mirabelle.lan>, size=372, nrcpt=1 (queue active)
-Jan  9 09:02:27 srv-logs postfix/local[3103]: 4C2C040034: to=<patron@srv-logs.mirabelle.lan>, orig_to=<patron>, relay=local, delay=0, delays=0/0/0/0, dsn=2.0.0, status=sent (delivered to mailbox)
-Jan  9 09:02:27 srv-logs postfix/qmgr[3102]: 4C2C040034: removed
+Jan  9 09:02:26 srv-logs postfix/pickup[3100]: C9A9040034: uid=104 from=<rsyslog>
+Jan  9 09:02:26 srv-logs postfix/cleanup[3101]: C9A9040034: message-id=<20270109090226.C9A9040034@srv-logs.mirabelle.lan>
+Jan  9 09:02:26 srv-logs postfix/qmgr[3102]: C9A9040034: from=<rsyslog@srv-logs.mirabelle.lan>, size=372, nrcpt=1 (queue active)
+Jan  9 09:02:26 srv-logs postfix/local[3103]: C9A9040034: to=<patron@srv-logs.mirabelle.lan>, orig_to=<patron>, relay=local, delay=0, delays=0/0/0/0, dsn=2.0.0, status=sent (delivered to mailbox)
+Jan  9 09:02:26 srv-logs postfix/qmgr[3102]: C9A9040034: removed
 ```
 
 `status=sent` : la lettre est dans la boîte.
@@ -305,7 +305,7 @@ root@srv-logs:/var/log/machines# df -h /var/log
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/sda1        48G   41G  8.0G  84% /
 root@srv-logs:/var/log/machines# bilan
-<11>Jan  9 09:02:29 bilan: disque plein a 84 %
+<11>Jan  9 09:02:28 bilan: disque plein a 84 %
 ```
 
 Attendons sept heures du matin…

@@ -12,6 +12,7 @@ import { Cable } from '@/network/hardware/Cable';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
+import { policyAudience } from '@/network/devices/windows/server/ad/gpoSecurity';
 import { pullGroupPolicy } from '@/network/devices/windows/domain/GpoPullClient';
 
 beforeEach(() => {
@@ -99,7 +100,7 @@ describe('GpoPullClient — real LDAP wire dialogue against the DC', () => {
     const membership = client.getDomainMembership()!;
     expect(membership).not.toBeNull();
 
-    const result = pullGroupPolicy(client.getTcpStack(), membership, client.getHostname());
+    const result = pullGroupPolicy(client.getTcpStack(), membership, client.getHostname(), { user: policyAudience([]), wmi: client.wmiHost() });
     expect(result.ok).toBe(true);
     expect(result.appliedGpoNames).toContain('Default Domain Policy');
     expect(result.settings.accountPolicy?.minPasswordLength).toBe(7);
@@ -111,7 +112,7 @@ describe('GpoPullClient — real LDAP wire dialogue against the DC', () => {
     const membership = client.getDomainMembership()!;
 
     const badMembership = { ...membership, dcAddress: '192.168.90.99' };
-    const result = pullGroupPolicy(client.getTcpStack(), badMembership, client.getHostname());
+    const result = pullGroupPolicy(client.getTcpStack(), badMembership, client.getHostname(), { user: policyAudience([]), wmi: client.wmiHost() });
     expect(result.ok).toBe(false);
   });
 });

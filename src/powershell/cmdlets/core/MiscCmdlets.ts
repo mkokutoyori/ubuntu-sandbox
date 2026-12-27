@@ -91,6 +91,9 @@ export class NewObjectCmdlet implements ICmdlet {
       Object.defineProperty(s, 'Count', { get: () => items.length, enumerable: false, configurable: true });
       return s as unknown as PSValue;
     }
+    if (/(^|\.)securityidentifier$/.test(tname)) {
+      return ctx.runtime.psCast(newObjectCtorArgs(ctx)[0] ?? null, 'security.principal.securityidentifier');
+    }
     if (tname.includes('windowsprincipal')) {
       return ctx.runtime.psCast(newObjectCtorArgs(ctx)[0] ?? null, 'security.principal.windowsprincipal');
     }
@@ -126,15 +129,15 @@ export class NewObjectCmdlet implements ICmdlet {
     if (tname.includes('filesystemauditrule')) {
       const args = newObjectCtorArgs(ctx);
       const flags = args.length <= 3 ? args[2] : args[4];
-      return {
+      return declaredAs({
         IdentityReference: psValueToString(args[0] ?? ''),
         FileSystemRights: psValueToString(args[1] ?? ''),
         InheritanceFlags: args.length <= 3 ? 'None' : psValueToString(args[2] ?? 'None'),
         PropagationFlags: args.length <= 3 ? 'None' : psValueToString(args[3] ?? 'None'),
         AuditFlags: psValueToString(flags ?? 'Success'),
-      } as Record<string, PSValue>;
+      }, 'System.Security.AccessControl.FileSystemAuditRule');
     }
-    if (tname.includes('registryaccessrule')) return registryAccessRule(newObjectCtorArgs(ctx));
+    if (tname.includes('registryaccessrule')) return declaredAs(registryAccessRule(newObjectCtorArgs(ctx)), 'System.Security.AccessControl.RegistryAccessRule');
     // Real .NET FileSystemAccessRule has two commonly-used overloads: the
     // short (identity, fileSystemRights, accessControlType) and the long
     // (identity, fileSystemRights, inheritanceFlags, propagationFlags,
@@ -143,21 +146,21 @@ export class NewObjectCmdlet implements ICmdlet {
     if (tname.includes('filesystemaccessrule')) {
       const args = newObjectCtorArgs(ctx);
       if (args.length <= 3) {
-        return {
+        return declaredAs({
           IdentityReference: psValueToString(args[0] ?? ''),
           FileSystemRights: psValueToString(args[1] ?? ''),
           InheritanceFlags: 'None',
           PropagationFlags: 'None',
           AccessControlType: psValueToString(args[2] ?? 'Allow'),
-        } as Record<string, PSValue>;
+        }, 'System.Security.AccessControl.FileSystemAccessRule');
       }
-      return {
+      return declaredAs({
         IdentityReference: psValueToString(args[0] ?? ''),
         FileSystemRights: psValueToString(args[1] ?? ''),
         InheritanceFlags: psValueToString(args[2] ?? 'None'),
         PropagationFlags: psValueToString(args[3] ?? 'None'),
         AccessControlType: psValueToString(args[4] ?? 'Allow'),
-      } as Record<string, PSValue>;
+      }, 'System.Security.AccessControl.FileSystemAccessRule');
     }
     // psobject / pscustomobject (and the generic fallback) honour -Property,
     // which seeds the new object's NoteProperties from a hashtable.

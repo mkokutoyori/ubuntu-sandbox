@@ -20,7 +20,7 @@ Vous prenez une chaise pliante et vous vous installez dans la galerie, sous l'é
 root@pc-intrus:~# ip -br addr show eth0
 eth0             UP             fe80::ff:fe00:7c/64
 root@pc-intrus:~# dhclient -v eth0 2>&1 | tail -2
-DHCPACK of 10.1.40.11 from 10.1.40.1 (xid=0x64ee7bcf)
+DHCPACK of 10.1.40.11 from 10.1.40.1 (xid=0x37c2474b)
 bound to 10.1.40.11 -- renewal in 3600 seconds.
 root@pc-intrus:~# ip -br addr show eth0
 eth0             UP             10.1.40.11/24 fe80::ff:fe00:7c/64
@@ -40,7 +40,7 @@ MAC Address: 02:00:00:00:00:26 (Unknown)
 Nmap scan report for pc-intrus (10.1.40.11)
 Host is up.
 
-Nmap done: 256 IP addresses (2 hosts up) scanned in 12.80 seconds
+Nmap done: 256 IP addresses (2 hosts up) scanned in 5.50 seconds
 ```
 
 `nmap -sn` frappe aux 254 portes de la rue. Ici, une seule répond : la passerelle. (`_gateway`, « passerelle » en anglais, est le surnom qu'Ubuntu donne à l'adresse par laquelle il sort de son réseau ; personne ne l'a configuré.) Essayons plutôt ce qu'il y a **derrière** elle :
@@ -55,7 +55,7 @@ PORT   STATE SERVICE
 22/tcp open  ssh
 MAC Address: 02:00:00:00:00:26 (Unknown)
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 0.00 seconds
 root@pc-intrus:~# nmap -p 22,80,1812 10.1.50.20
 Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-04 09:02 UTC
 Nmap scan report for 10.1.50.20
@@ -65,7 +65,7 @@ PORT     STATE  SERVICE
 80/tcp   open   http
 1812/tcp closed unknown
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 0.00 seconds
 ```
 
 Trois informations, en quelques secondes :
@@ -103,8 +103,8 @@ root@pc-intrus:~# kill %1; sleep 1
 [1]+  Done                    tcpdump -i eth0 -w ecoute.pcap
 root@pc-intrus:~# tcpdump -n -e -r ecoute.pcap "ether dst 01:80:c2:00:00:00" | head -2
 reading from file ecoute.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-09:03:00.011117 02:00:00:00:00:42 > 01:80:c2:00:00:00, 802.3, length 39: LLC, dsap STP (0x42) Individual, ssap STP (0x42) Command, ctrl 0x03: STP 802.1w, Rapid STP, Flags [Learn, Forward], bridge-id 8028.02:00:00:00:00:ec.8002, length 36
-09:03:02.011257 02:00:00:00:00:42 > 01:80:c2:00:00:00, 802.3, length 39: LLC, dsap STP (0x42) Individual, ssap STP (0x42) Command, ctrl 0x03: STP 802.1w, Rapid STP, Flags [Learn, Forward], bridge-id 8028.02:00:00:00:00:ec.8002, length 36
+09:03:00.010989 02:00:00:00:00:42 > 01:80:c2:00:00:00, 802.3, length 39: LLC, dsap STP (0x42) Individual, ssap STP (0x42) Command, ctrl 0x03: STP 802.1w, Rapid STP, Flags [Learn, Forward], bridge-id 8028.02:00:00:00:00:ec.8002, length 36
+09:03:02.011130 02:00:00:00:00:42 > 01:80:c2:00:00:00, 802.3, length 39: LLC, dsap STP (0x42) Individual, ssap STP (0x42) Command, ctrl 0x03: STP 802.1w, Rapid STP, Flags [Learn, Forward], bridge-id 8028.02:00:00:00:00:ec.8002, length 36
 ```
 
 ```console

@@ -30,6 +30,11 @@ export function domainRoleOf(facts: DomainRoleFacts): WindowsDomainRole {
   return facts.member ? WindowsDomainRole.MemberWorkstation : WindowsDomainRole.StandaloneWorkstation;
 }
 
+export function productTypeOf(role: WindowsDomainRole): number {
+  if (role <= WindowsDomainRole.MemberWorkstation) return 1;
+  return role >= WindowsDomainRole.BackupDomainController ? 2 : 3;
+}
+
 export function osConfigurationName(role: WindowsDomainRole): string {
   return OS_CONFIGURATIONS[role];
 }

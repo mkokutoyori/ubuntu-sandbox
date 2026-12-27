@@ -5,9 +5,10 @@
  * is Path/Owner/Access grouped by folder (FileSystem_format_ps1xml.cs) and its
  * list is Path/Owner/Group/Access/Audit/Sddl (DotNetTypes_format_ps1xml.cs).
  *
- * DISCRIMINATION: read against f7d7118d9, not run on it: the object had no
- * type, no Sddl, no AccessToString and Path was the bare folder. Witness, true
- * on both sides: "Set-Acl still applies what the object holds".
+ * DISCRIMINATION: run on the code of f7d7118d9, 5 of 6 cases fall: the object
+ * had no type, no Sddl, no AccessToString and Path was the bare folder. The
+ * one that passes on both sides is the witness, "Set-Acl still applies what
+ * the object holds".
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WindowsServer } from '@/network/devices/WindowsServer';

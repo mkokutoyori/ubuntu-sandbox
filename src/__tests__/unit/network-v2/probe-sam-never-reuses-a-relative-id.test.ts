@@ -47,10 +47,10 @@ describe('a reopened machine never hands out a RID twice', () => {
   it('a group created after the reopening does not get the SID of a restored user', async () => {
     const { server, ps } = buildServer();
     await ps(`New-LocalUser -Name marie -Password ${PASSWORD}`);
-    const marie = await sidOf(ps, 'Get-LocalUser -Name marie | Select-Object -ExpandProperty SID');
+    const marie = await sidOf(ps, 'Get-LocalUser -Name marie | ForEach-Object { $_.SID.Value }');
     const reopened = await reopen(server);
     await reopened('New-LocalGroup -Name Comptables');
-    const group = await sidOf(reopened, 'Get-LocalGroup -Name Comptables | Select-Object -ExpandProperty SID');
+    const group = await sidOf(reopened, 'Get-LocalGroup -Name Comptables | ForEach-Object { $_.SID.Value }');
     expect(group).toMatch(/^S-1-5-21-\d+-\d+-\d+-\d+$/);
     expect(group).not.toBe(marie);
   });
@@ -59,26 +59,26 @@ describe('a reopened machine never hands out a RID twice', () => {
     const { server, ps } = buildServer();
     await ps(`New-LocalUser -Name marie -Password ${PASSWORD}`);
     await ps(`New-LocalUser -Name paul -Password ${PASSWORD}`);
-    const restored = [await sidOf(ps, 'Get-LocalUser -Name marie | Select-Object -ExpandProperty SID'), await sidOf(ps, 'Get-LocalUser -Name paul | Select-Object -ExpandProperty SID')];
+    const restored = [await sidOf(ps, 'Get-LocalUser -Name marie | ForEach-Object { $_.SID.Value }'), await sidOf(ps, 'Get-LocalUser -Name paul | ForEach-Object { $_.SID.Value }')];
     const reopened = await reopen(server);
     await reopened(`New-LocalUser -Name julien -Password ${PASSWORD}`);
-    expect(restored).not.toContain(await sidOf(reopened, 'Get-LocalUser -Name julien | Select-Object -ExpandProperty SID'));
+    expect(restored).not.toContain(await sidOf(reopened, 'Get-LocalUser -Name julien | ForEach-Object { $_.SID.Value }'));
   });
 
   it('the RID of an account deleted before the save is not handed out after it', async () => {
     const { server, ps } = buildServer();
     await ps(`New-LocalUser -Name stagiaire -Password ${PASSWORD}`);
-    const deleted = await sidOf(ps, 'Get-LocalUser -Name stagiaire | Select-Object -ExpandProperty SID');
+    const deleted = await sidOf(ps, 'Get-LocalUser -Name stagiaire | ForEach-Object { $_.SID.Value }');
     await ps('Remove-LocalUser -Name stagiaire');
     const reopened = await reopen(server);
     await reopened(`New-LocalUser -Name julien -Password ${PASSWORD}`);
-    expect(await sidOf(reopened, 'Get-LocalUser -Name julien | Select-Object -ExpandProperty SID')).not.toBe(deleted);
+    expect(await sidOf(reopened, 'Get-LocalUser -Name julien | ForEach-Object { $_.SID.Value }')).not.toBe(deleted);
   });
 
   it('passes either way: on a machine never saved, a user and a group get distinct RIDs', async () => {
     const { ps } = buildServer();
     await ps(`New-LocalUser -Name marie -Password ${PASSWORD}`);
     await ps('New-LocalGroup -Name Comptables');
-    expect(await sidOf(ps, 'Get-LocalGroup -Name Comptables | Select-Object -ExpandProperty SID')).not.toBe(await sidOf(ps, 'Get-LocalUser -Name marie | Select-Object -ExpandProperty SID'));
+    expect(await sidOf(ps, 'Get-LocalGroup -Name Comptables | ForEach-Object { $_.SID.Value }')).not.toBe(await sidOf(ps, 'Get-LocalUser -Name marie | ForEach-Object { $_.SID.Value }'));
   });
 });

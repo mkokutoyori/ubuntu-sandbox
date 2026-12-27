@@ -63,10 +63,10 @@ Prenez votre temps. Le café est chaud.
 ```console
 root@srv-logs:~/enquete# nuit=$(date -d yesterday +%F)
 root@srv-logs:~/enquete# zgrep -h "^$nuit" /var/log/cables.log*
-2027-01-17T03:02:11.985+00:00 SW-SERVEURS Interface FastEthernet0/1, changed state to down
+2027-01-17T03:02:12.002+00:00 SW-SERVEURS Interface FastEthernet0/1, changed state to down
 2027-01-17T03:10:00.010+00:00 SW-BUREAU Interface FastEthernet0/1, changed state to up
 2027-01-17T03:10:00.010+00:00 SW-SERVEURS Interface FastEthernet0/1, changed state to up
-2027-01-17T03:10:00.010+00:00 R-MIRABELLE Interface GigabitEthernet0/0, changed state to up
+2027-01-17T03:10:00.011+00:00 R-MIRABELLE Interface GigabitEthernet0/0, changed state to up
 2027-01-17T03:10:00.011+00:00 R-MIRABELLE Interface GigabitEthernet0/1, changed state to up
 ```
 
@@ -87,8 +87,8 @@ SW-BUREAU#enable
 SW-BUREAU#show logging | include 0/1,
 *Jan  4 08:05:00.000: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
 *Jan  4 08:05:00.000: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
-Jan 17 03:02:11.985: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to down
-Jan 17 03:02:11.985: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
+Jan 17 03:02:12.002: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to down
+Jan 17 03:02:12.002: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
 Jan 17 03:10:00.010: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
 Jan 17 03:10:00.010: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
 ```
@@ -108,7 +108,7 @@ root@srv-logs:~/enquete# zgrep -h "^${nuit}T03" /var/log/machines/R-MIRABELLE/me
 03:10:00.010+00:00 R-MIRABELLE notice %SYS-5-CONFIG_I: Configured from memory by console
 03:10:00.010+00:00 R-MIRABELLE notice %SYS-5-RESTART: System restarted --#012Cisco IOS Software, C2900 Software (C2900-UNIVERSALK
 03:10:00.010+00:00 R-MIRABELLE notice %LINK-5-CHANGED: Interface GigabitEthernet0/2, changed state to administratively down
-03:10:00.010+00:00 R-MIRABELLE err %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
+03:10:00.011+00:00 R-MIRABELLE err %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
 03:10:00.011+00:00 R-MIRABELLE notice %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
 03:10:00.011+00:00 R-MIRABELLE err %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
 03:10:00.011+00:00 R-MIRABELLE notice %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
@@ -133,7 +133,7 @@ SW-SERVEURS#enable
 SW-SERVEURS#show version | include uptime|System
 SW-SERVEURS uptime is 2 weeks
 System returned to ROM by power-on
-System restarted at 08:04:59 UTC Mon Jan 4 2027
+System restarted at 08:05:00 UTC Mon Jan 4 2027
 System image file is "flash:c3560-ipservicesk9-mz.122-55.SE12.bin"
 System serial number            : FOC1235X78Z
 ```
@@ -151,10 +151,10 @@ root@srv-logs:~/enquete# cd /var/log/machines
 root@srv-logs:/var/log/machines# zgrep -h "^${nuit}T03" srv-web/messages.log* | grep 'Failed password' | wc -l
 40
 root@srv-logs:/var/log/machines# zgrep -h "^${nuit}T03" srv-web/messages.log* | grep 'Failed password' | cut -c12-19,33- | sed -n '1,3p;$p'
-03:14:01 srv-web info sshd[2554]: Failed password for invalid user admin from 192.168.10.20 port 44844 ssh2
-03:15:01 srv-web info sshd[2555]: Failed password for invalid user admin from 192.168.10.20 port 47394 ssh2
-03:16:01 srv-web info sshd[2556]: Failed password for invalid user admin from 192.168.10.20 port 34104 ssh2
-03:53:01 srv-web info sshd[2599]: Failed password for invalid user admin from 192.168.10.20 port 57746 ssh2
+03:14:01 srv-web info sshd[2554]: Failed password for invalid user admin from 192.168.10.20 port 36448 ssh2
+03:15:01 srv-web info sshd[2555]: Failed password for invalid user admin from 192.168.10.20 port 37178 ssh2
+03:16:01 srv-web info sshd[2556]: Failed password for invalid user admin from 192.168.10.20 port 58516 ssh2
+03:53:01 srv-web info sshd[2599]: Failed password for invalid user admin from 192.168.10.20 port 52330 ssh2
 root@srv-logs:/var/log/machines# zgrep -h "^${nuit}T03" srv-web/messages.log* | grep -c Accepted
 0
 ```

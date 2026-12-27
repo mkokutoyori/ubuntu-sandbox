@@ -105,18 +105,18 @@ Cached Tickets: (2)
         Server: krbtgt/ARPEGE.LAN @ ARPEGE.LAN
         KerbTicket Encryption Type: AES-256-CTS-HMAC-SHA1-96
         Ticket Flags 0x40e00000 -> forwardable renewable initial pre_authent
-        Start Time: Tue, 12 Jan 2027 07:20:12 GMT
-        End Time:   Tue, 12 Jan 2027 17:20:12 GMT
-        Renew Time: Tue, 19 Jan 2027 07:20:12 GMT
+        Start Time: Tue, 12 Jan 2027 07:19:59 GMT
+        End Time:   Tue, 12 Jan 2027 17:19:59 GMT
+        Renew Time: Tue, 19 Jan 2027 07:19:59 GMT
         Session Key Type: AES-256-CTS-HMAC-SHA1-96
 
 #1>     Client: marie @ ARPEGE.LAN
         Server: cifs/SRV-ARPEGE @ ARPEGE.LAN
         KerbTicket Encryption Type: AES-256-CTS-HMAC-SHA1-96
         Ticket Flags 0x40a00000 -> forwardable renewable pre_authent
-        Start Time: Tue, 12 Jan 2027 07:20:12 GMT
-        End Time:   Tue, 12 Jan 2027 17:20:12 GMT
-        Renew Time: Tue, 19 Jan 2027 07:20:12 GMT
+        Start Time: Tue, 12 Jan 2027 07:19:59 GMT
+        End Time:   Tue, 12 Jan 2027 17:19:59 GMT
+        Renew Time: Tue, 19 Jan 2027 07:19:59 GMT
         Session Key Type: AES-256-CTS-HMAC-SHA1-96
 PS C:\Users\marie> exit
 ```

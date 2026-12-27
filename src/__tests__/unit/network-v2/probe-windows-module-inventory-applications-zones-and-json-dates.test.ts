@@ -11,10 +11,11 @@
  *    name or an identifier (TimeZoneCommands.cs v7.6.0).
  * 4. ConvertFrom-Json -DateKind (JsonObject.cs v7.6.0).
  *
- * DISCRIMINATION: read against f7d7118d9, not run on it: modules answered
- * 5.1.0, programs were not found, the table held 17 zones, -DateKind was
- * ignored. Witnesses, true on both sides: "a cmdlet wins over a program" and
- * "a zulu date without a kind".
+ * DISCRIMINATION: run on the code of f7d7118d9, 10 of 12 cases fall: modules
+ * answered 5.1.0, programs were not found, the table held 17 zones, -DateKind
+ * was ignored. Two pass on both sides: "leaves the programs out of a command
+ * list without a name" (non-regression) and "a zulu date without a kind stays
+ * universal" (witness).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WindowsServer } from '@/network/devices/WindowsServer';

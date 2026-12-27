@@ -28,7 +28,7 @@ On en profite pour changer sa clé. `Meule-Bise-1187` est jolie, elle se dicte a
 
 ```console
 root@gw-brezac:~# openssl rand -base64 24
-tAVI35KUtz4iF1Mq09l3olf77DFRhj7Y
+jEFsuUsK6PlvaqC5AP0bH702zus9isYP
 ```
 
 Vingt-quatre octets de hasard, écrits en trente-deux caractères. Elle n'est dans aucun dictionnaire, et elle ne ressemble à rien. Votre tirage sera évidemment différent du mien.
@@ -53,7 +53,7 @@ R-KERMARIC(config-ikev2-policy)#exit
 R-KERMARIC(config)#crypto ikev2 keyring CLES
 R-KERMARIC(config-ikev2-keyring)#peer ANCELIN
 R-KERMARIC(config-ikev2-keyring-peer)#address 203.0.113.14
-R-KERMARIC(config-ikev2-keyring-peer)#pre-shared-key tAVI35KUtz4iF1Mq09l3olf77DFRhj7Y
+R-KERMARIC(config-ikev2-keyring-peer)#pre-shared-key jEFsuUsK6PlvaqC5AP0bH702zus9isYP
 R-KERMARIC(config-ikev2-keyring-peer)#exit
 R-KERMARIC(config-ikev2-keyring)#exit
 R-KERMARIC(config)#crypto ikev2 profile PROFIL-ANCELIN
@@ -68,7 +68,7 @@ R-KERMARIC(config)#crypto map MOULINS 10 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#set ikev2-profile PROFIL-ANCELIN
 R-KERMARIC(config-crypto-map)#set pfs group19
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 15:21:35.919: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:21:35.819: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Trois lignes méritent un arrêt. `group 19` et `set pfs group19` : tant qu'à changer, on prend une courbe elliptique partout. `lifetime 28800` : huit heures, au lieu des vingt-quatre par défaut. Et `dpd 10 3 periodic`, cette fois **dans** le profil : la détection du correspondant mort, promise au chapitre 10.
@@ -84,7 +84,7 @@ Enter system view, return user view with return command.
 [R-ANCELIN-ike-peer-KERMARIC]version 2
 [R-ANCELIN-ike-peer-KERMARIC]undo version 1
 [R-ANCELIN-ike-peer-KERMARIC]ike-proposal 20
-[R-ANCELIN-ike-peer-KERMARIC]pre-shared-key cipher tAVI35KUtz4iF1Mq09l3olf77DFRhj7Y
+[R-ANCELIN-ike-peer-KERMARIC]pre-shared-key cipher jEFsuUsK6PlvaqC5AP0bH702zus9isYP
 [R-ANCELIN-ike-peer-KERMARIC]quit
 [R-ANCELIN]ipsec policy MOULINS 10 isakmp
 [R-ANCELIN-ipsec-policy-MOULINS-10]pfs dh-group19
@@ -104,7 +104,7 @@ L'ordre compte : `version 2` d'abord, `undo version 1` ensuite. Un correspondant
 
 ```ios
 R-KERMARIC#clear crypto session
-*Dec 28 15:22:15.919: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
+*Dec 28 15:22:15.819: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
 ```
 
 ```powershell
@@ -167,7 +167,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#no crypto isakmp key Meule-Bise-1187 address 203.0.113.14
 R-KERMARIC(config)#no crypto isakmp policy 10
 R-KERMARIC(config)#end
-*Dec 28 15:23:38.020: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:23:37.820: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Plus de clé, plus de politique. Vérifions que le placard est vide :
@@ -203,7 +203,7 @@ R-KERMARIC#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#no crypto isakmp default policy
 R-KERMARIC(config)#end
-*Dec 28 15:24:18.020: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:24:17.820: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#show crypto isakmp policy
 Global IKE policy
 R-KERMARIC#write memory
@@ -272,9 +272,9 @@ R-KERMARIC(config-if)#ip access-group PORTE-INTERNET in
 R-KERMARIC(config-if)#exit
 R-KERMARIC(config)#no ip access-list extended FILTRE-INTERNET
 R-KERMARIC(config)#end
-*Dec 28 15:24:58.020: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:24:57.820: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 15:24:58.020: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.14:500       Id: 203.0.113.14
+*Dec 28 15:24:57.820: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.14:500       Id: 203.0.113.14
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -321,7 +321,7 @@ Host is up (0.0000090s latency).
 PORT    STATE         SERVICE
 500/udp open|filtered isakmp
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 0.20 seconds
 root@ecoute:~# nmap -p 22,23 203.0.113.10
 Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-28 15:25 UTC
 Nmap scan report for 203.0.113.10
@@ -330,7 +330,7 @@ PORT   STATE    SERVICE
 22/tcp filtered ssh
 23/tcp filtered telnet
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 1.20 seconds
 ```
 
 `filtered` : ni « ouvert », ni « fermé », pas même une réponse. Pour le port 500, `nmap` avoue son ignorance (`open|filtered`) : en UDP, un silence peut tout vouloir dire. Le routeur, lui, sait ce qu'il a fait :
@@ -340,7 +340,7 @@ R-KERMARIC#show ip access-lists PORTE-INTERNET
 Extended IP access list PORTE-INTERNET
     remark Les passerelles des moulins, et elles seules
     10 permit udp host 203.0.113.2 host 203.0.113.10 eq isakmp (2 matches)
-    20 permit udp host 203.0.113.14 host 203.0.113.10 eq isakmp (8 matches)
+    20 permit udp host 203.0.113.14 host 203.0.113.10 eq isakmp (9 matches)
     30 permit udp host 203.0.113.2 host 203.0.113.10 eq non500-isakmp
     40 permit udp host 203.0.113.14 host 203.0.113.10 eq non500-isakmp
     50 permit esp host 203.0.113.2 host 203.0.113.10 (1 match)
@@ -425,7 +425,7 @@ Host is up (0.0000070s latency).
 PORT   STATE    SERVICE
 22/tcp filtered ssh
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 0.20 seconds
 ```
 
 ::: question
@@ -464,7 +464,7 @@ R-KERMARIC(config-line)#transport input ssh
 R-KERMARIC(config-line)#access-class GESTION in
 R-KERMARIC(config-line)#exec-timeout 5 0
 R-KERMARIC(config-line)#end
-*Dec 28 15:27:44.321: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 15:27:44.421: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -598,7 +598,7 @@ Une clé vieillit. Des gens l'ont vue, certains sont partis. Il faut donc la **r
 
 ```console
 root@gw-brezac:~# openssl rand -base64 24
-y643DgzYOFSkR87VZC434TuGg4iv3S//
+ZO1wmO2YwRbdYljf/HqAlsDOdoYeFyyX
 ```
 
 D'abord à Ancelin, et à Ancelin seulement :
@@ -607,7 +607,7 @@ D'abord à Ancelin, et à Ancelin seulement :
 <R-ANCELIN>system-view
 Enter system view, return user view with return command.
 [R-ANCELIN]ike peer TREVAL
-[R-ANCELIN-ike-peer-TREVAL]pre-shared-key cipher y643DgzYOFSkR87VZC434TuGg4iv3S//
+[R-ANCELIN-ike-peer-TREVAL]pre-shared-key cipher ZO1wmO2YwRbdYljf/HqAlsDOdoYeFyyX
 [R-ANCELIN-ike-peer-TREVAL]quit
 [R-ANCELIN]quit
 <R-ANCELIN>save
@@ -635,7 +635,7 @@ Pas du tout. La clé pré-partagée ne chiffre **rien**. Elle ne sert qu'à se r
 ```fortios
 FGT-TREVAL # config vpn ipsec phase1-interface
 FGT-TREVAL (phase1-interface) # edit "VPN-ANCELIN"
-FGT-TREVAL (VPN-ANCELIN) # set psksecret "y643DgzYOFSkR87VZC434TuGg4iv3S//"
+FGT-TREVAL (VPN-ANCELIN) # set psksecret "ZO1wmO2YwRbdYljf/HqAlsDOdoYeFyyX"
 FGT-TREVAL (VPN-ANCELIN) # next
 FGT-TREVAL (phase1-interface) # end
 FGT-TREVAL # diagnose vpn ike gateway clear name VPN-ANCELIN

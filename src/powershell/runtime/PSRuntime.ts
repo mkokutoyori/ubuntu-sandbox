@@ -16,6 +16,8 @@
  *   5. Helper utilities
  */
 
+import { declareOutputType } from './semantics/CmdletOutputTypes';
+import { securityIdentifierOrNull } from './dotnetSecurityIdentifier';
 import { ENCODING_STATICS, fromBase64, toBase64 } from './dotnetEncoding';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
@@ -50,7 +52,7 @@ import { StreamHub, actionPreferenceOf, displayLine, informationRecord, messageR
 import { parseVariableTarget, preferenceAssignments, takeCommonParameters, type VariableTarget } from './semantics/PSCommonParameters';
 import { exceptionMatches, exceptionShortName, resolveExceptionType, makeExceptionObject, defaultExceptionMessage } from './semantics/PSExceptions';
 import { PSChar, PSNumber, ArithmeticFault, boxInteger, compareNumbers, integerRange, kindName, numericKindOf, type IntegerKind, type NumericKind } from './semantics/PSNumber';
-import { PSConversionError, castToChar, castToNumeric, truthiness } from './semantics/PSConvert';
+import { PSConversionError, castToChar, castToNumeric, castToSecurityIdentifier, truthiness } from './semantics/PSConvert';
 import { bitwise, multiply, negateValue, numericArithmetic } from './semantics/PSOperators';
 import { PASS_THROUGH_CMDLETS, unboxDeep } from './semantics/PSUnbox';
 import { mathStatics } from './semantics/MathStatics';
@@ -614,19 +616,18 @@ export class PSRuntime {
   }
 
   private renderValue(result: PSValue): void {
-    if (result instanceof PSNumber || result instanceof PSChar) {
-      this.outputLines.push(psValueToString(result));
-      return;
-    }
-    if (result instanceof Date) {
-      this.outputLines.push('', displayedDate(result), '');
-      return;
-    }
+    this.outputLines.push(...this.displayBlocks(result));
+  }
+
+  private displayBlocks(result: PSValue): string[] {
+    if (result instanceof PSNumber || result instanceof PSChar) return [psValueToString(result)];
+    if (result instanceof Date) return ['', displayedDate(result), ''];
+    const blocks: string[] = [];
     const items = Array.isArray(result) ? result as PSValue[] : [result];
     let records: PSObject[] = [];
     const flushRecords = (): void => {
       const formatted = records.length === 0 ? '' : formatDefault(records);
-      if (formatted) this.outputLines.push(formatted);
+      if (formatted) blocks.push(formatted);
       records = [];
     };
     for (const item of items) {
@@ -636,9 +637,10 @@ export class PSRuntime {
         continue;
       }
       flushRecords();
-      this.outputLines.push(psValueToString(item));
+      blocks.push(psValueToString(item));
     }
     flushRecords();
+    return blocks;
   }
 
   private isFormattableRecord(value: PSValue): boolean {
@@ -1593,7 +1595,8 @@ export class PSRuntime {
         const cls = this.userClasses.get(typeName.toLowerCase());
         if (cls) this.validateClassProperty(cls, memberName, value);
       }
-      rec[memberName] = value;
+      const declared = memberName in rec ? memberName : Object.keys(rec).find(key => key.toLowerCase() === memberName.toLowerCase()) ?? memberName;
+      rec[declared] = value;
       return;
     }
     throw new PSRuntimeError(`Cannot assign to property '${memberName}' of non-object value`);
@@ -1626,9 +1629,7 @@ export class PSRuntime {
     const emitted = this.outputLines.slice(before);
     const lines = emitted.length > 0
       ? emitted
-      : (Array.isArray(result)
-          ? (result as PSValue[]).map(v => psValueToString(v))
-          : result === null || result === undefined ? [] : [psValueToString(result)]);
+      : this.displayBlocks(result ?? null);
     redirect.success.write(lines.length ? lines.join('\n') + '\n' : '');
     this.outputLines.length = before;
     redirect.finish();
@@ -1797,8 +1798,8 @@ export class PSRuntime {
       IsSystem: false,
       AuthenticationType: 'NTLM',
       ImpersonationLevel: 'None',
-      User: { Value: account?.sid ?? '' },
-      Groups: [{ Value: 'S-1-1-0' }, ...groups.map(group => ({ Value: group.sid }))],
+      User: securityIdentifierOrNull(account?.sid),
+      Groups: ['S-1-1-0', ...groups.map(group => group.sid)].map(securityIdentifierOrNull),
     } as unknown as Record<string, PSValue>;
   }
 
@@ -4435,6 +4436,8 @@ export class PSRuntime {
       if (this.interactive !== null && !replaySafe(cmdlet)) this.interactive.dirty = true;
       if (cmdlet.reportsExitCode !== true) this.setStatus(this.errorsWritten === errorsBefore);
       result = adoptMachineDates(result, this.providers);
+      declareOutputType(cmdlet.name, result);
+      declareOutputType(cmdlet.name, emittedValues);
       for (let i = 0; i < emittedValues.length; i++) emittedValues[i] = adoptMachineDates(emittedValues[i], this.providers);
     } catch (err) {
       if (err instanceof AwaitedWork) throw err;
@@ -4744,6 +4747,7 @@ export class PSRuntime {
     if (!PASS_THROUGH_CMDLETS.has(cmdletDisplayName.toLowerCase())) pipeInput = unboxDeep(pipeInput);
 
     const runtimeRef: IRuntimeRef = {
+      displayBlocks: (value) => this.displayBlocks(value),
       locations:          self.locations,
       execute:            (code) => self.execute(code),
       executeInteractive: (code) => self.executeInteractive(code),
@@ -4926,6 +4930,8 @@ export class PSRuntime {
         return { __pattern__: String(val), IsMatch: (s: PSValue) => new RegExp(String(val)).test(String(s)) } as unknown as PSValue;
       case 'security.principal.windowsprincipal': case 'system.security.principal.windowsprincipal':
         return this.windowsPrincipalOf(val) as unknown as PSValue;
+      case 'security.principal.securityidentifier': case 'system.security.principal.securityidentifier':
+        return this.guarded(() => castToSecurityIdentifier(val));
       case 'adsi': case 'system.directoryservices.directoryentry':
         return this.winNtEntry(psValueToString(val));
       case 'guid': case 'system.guid':

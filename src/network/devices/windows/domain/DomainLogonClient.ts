@@ -96,6 +96,10 @@ export function expandTokenIdentity(
   return { userSid: subject.sid, groups: [...found.values()] };
 }
 
+export function tokenIdentitySids(identity: DomainTokenIdentity | null): string[] {
+  return identity === null ? [] : [identity.userSid, ...identity.groups.map(group => group.sid)];
+}
+
 export function readTokenIdentity(
   ldap: LdapClient, membership: DomainMembership, sam: string, primaryGroup: PrimaryGroup = DOMAIN_USERS,
 ): DomainTokenIdentity | null {

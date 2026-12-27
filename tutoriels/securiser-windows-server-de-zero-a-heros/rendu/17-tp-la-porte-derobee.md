@@ -116,7 +116,7 @@ Le 445 est toujours fermé pour lui, comme au chapitre 16. Mais il y a le 8445. 
 
 ```console
 user@pc-pirate:~$ smbclient -p 8445 //192.168.20.10/Compta -U 'sophie%Un-bureau-pres-de-la-fenetre!' -c 'get clients.csv /tmp/butin.csv'
-getting file \clients.csv of size 94 as /tmp/butin.csv (91.8 KiloBytes/sec) (average 91.8 KiloBytes/sec)
+getting file \clients.csv of size 94 as /tmp/butin.csv (940000.0 KiloBytes/sec) (average inf KiloBytes/sec)
 user@pc-pirate:~$ head -n 2 /tmp/butin.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40
@@ -141,7 +141,7 @@ Le pare-feu tient un journal de ses propres réglages :
 
 ```powershell
 PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName="Microsoft-Windows-Windows Firewall With Advanced Security/Firewall";Id=2004} | Where-Object Message -like "*MajPilotes*" | Format-List TimeCreated,Id,Message
-TimeCreated : 12/21/2026 11:38:51 AM
+TimeCreated : 12/21/2026 11:38:56 AM
 Id          : 2004
 Message     : A rule has been added to the Windows Defender Firewall exception list.
 
