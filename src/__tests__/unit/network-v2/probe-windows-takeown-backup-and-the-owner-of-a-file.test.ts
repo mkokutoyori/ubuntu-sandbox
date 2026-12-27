@@ -13,7 +13,8 @@
  * Stack Overflow question 27397930, its « Accessing Source Directory » line on
  * hahndorf.eu. The path that ends the ownership refusal is not attested.
  *
- * Discrimination: @@
+ * Discrimination (production files checked out before the fix): 7 cases of 8 fall,
+ * the witness passes either way.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetCounters } from '@/network/core/types';
