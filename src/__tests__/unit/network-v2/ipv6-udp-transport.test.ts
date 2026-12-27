@@ -6,6 +6,7 @@ import { GenericSwitch } from '@/network/devices/GenericSwitch';
 import { Cable } from '@/network/hardware/Cable';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
+import { watchUnreachables } from '../../support/unreachables';
 
 function buildLan() {
   const pc1 = new LinuxPC('linux-pc', 'PC1');
@@ -100,11 +101,7 @@ describe('UDP over IPv6 — ICMPv6 port unreachable (RFC 4443 §3.1)', () => {
   it('emits ICMPv6 destination-unreachable when no listener owns the port', async () => {
     const { pc1, pc2 } = buildLan();
     void pc2;
-    const errors: string[] = [];
-    (pc1 as any).getBus().subscribe('host.icmp.echo-failed', (e: any) => {
-      const p = e.payload as { reason?: string };
-      if (p.reason) errors.push(p.reason);
-    });
+    const errors = watchUnreachables(pc1);
 
     pc1.sendUdpDatagram6(new IPv6Address('2001:db8::2'), 65001, 40000, 'nobody-home', 11);
     await waitUntil(() => errors.length > 0, 2000);

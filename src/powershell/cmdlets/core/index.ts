@@ -147,7 +147,7 @@ import {
   GetWindowsFeatureCmdlet, InstallWindowsFeatureCmdlet, UninstallWindowsFeatureCmdlet,
 } from './ServerManagerCmdlets';
 import {
-  GetSmbServerConfigurationCmdlet, SetSmbServerConfigurationCmdlet, GetSmbShareCmdlet, NewSmbShareCmdlet, RemoveSmbShareCmdlet, GetSmbSessionCmdlet,
+  GetSmbServerConfigurationCmdlet, SetSmbServerConfigurationCmdlet, GetSmbClientConfigurationCmdlet, SetSmbClientConfigurationCmdlet, GetSmbShareCmdlet, NewSmbShareCmdlet, RemoveSmbShareCmdlet, GetSmbSessionCmdlet,
   GetSmbShareAccessCmdlet, GrantSmbShareAccessCmdlet, RevokeSmbShareAccessCmdlet,
   GetSmbMappingCmdlet, NewSmbMappingCmdlet, RemoveSmbMappingCmdlet,
   SetSmbShareCmdlet, CloseSmbSessionCmdlet, GetSmbConnectionCmdlet,
@@ -157,7 +157,7 @@ import {
   NewADUserCmdlet, GetADUserCmdlet, SetADUserCmdlet, RemoveADUserCmdlet, SetADAccountPasswordCmdlet,
   DisableADAccountCmdlet, EnableADAccountCmdlet,
   NewADGroupCmdlet, SetADGroupCmdlet, GetADGroupCmdlet, RemoveADGroupCmdlet, AddADGroupMemberCmdlet, RemoveADGroupMemberCmdlet, GetADGroupMemberCmdlet,
-  GetADComputerCmdlet, SetADComputerCmdlet, GetADObjectCmdlet, SetADObjectCmdlet, RestoreADObjectCmdlet,
+  GetADComputerCmdlet, SetADComputerCmdlet, GetADObjectCmdlet, NewADObjectCmdlet, SetADObjectCmdlet, RestoreADObjectCmdlet,
   GetADPrincipalGroupMembershipCmdlet, MoveADObjectCmdlet, UnlockADAccountCmdlet, SetADAccountExpirationCmdlet, ClearADAccountExpirationCmdlet, SetADAccountControlCmdlet,
   GetADOptionalFeatureCmdlet, EnableADOptionalFeatureCmdlet, GetADRootDSECmdlet, SearchADAccountCmdlet,
   AddKdsRootKeyCmdlet, GetKdsRootKeyCmdlet, NewADServiceAccountCmdlet, GetADServiceAccountCmdlet,
@@ -282,7 +282,7 @@ import {
 import { bitLockerCmdlets } from './BitLockerCmdlets';
 import {
   NewGPOCmdlet, GetGPOCmdlet, RemoveGPOCmdlet, RenameGPOCmdlet, NewGPLinkCmdlet, SetGPLinkCmdlet, RemoveGPLinkCmdlet,
-  SetGPRegistryValueCmdlet, GetGPRegistryValueCmdlet, RemoveGPRegistryValueCmdlet, SetGPInheritanceCmdlet, GetGPInheritanceCmdlet, InvokeGPUpdateCmdlet,
+  SetGPRegistryValueCmdlet, GetGPRegistryValueCmdlet, RemoveGPRegistryValueCmdlet, SetGPInheritanceCmdlet, GetGPInheritanceCmdlet, GetGPPermissionCmdlet, SetGPPermissionCmdlet, InvokeGPUpdateCmdlet,
 } from './GroupPolicyCmdlets';
 import {
   NewWebsiteCmdlet, GetWebsiteCmdlet, StartWebsiteCmdlet, StopWebsiteCmdlet, RemoveWebsiteCmdlet,
@@ -634,6 +634,8 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new GetSmbShareCmdlet());
   registry.register(new GetSmbServerConfigurationCmdlet());
   registry.register(new SetSmbServerConfigurationCmdlet());
+  registry.register(new GetSmbClientConfigurationCmdlet());
+  registry.register(new SetSmbClientConfigurationCmdlet());
   registry.register(new NewSmbShareCmdlet());
   registry.register(new GetSmbMappingCmdlet());
   registry.register(new NewSmbMappingCmdlet());
@@ -783,6 +785,7 @@ export function registerServerCmdlets(registry: CmdletRegistry): void {
   registry.register(new GetADComputerCmdlet());
   registry.register(new SetADComputerCmdlet());
   registry.register(new GetADObjectCmdlet());
+  registry.register(new NewADObjectCmdlet());
   registry.register(new SetADObjectCmdlet());
   registry.register(new RestoreADObjectCmdlet());
   registry.register(new GetADOptionalFeatureCmdlet());
@@ -1092,5 +1095,7 @@ export function registerGroupPolicyCmdlets(registry: CmdletRegistry): void {
   registry.register(new SetGPRegistryValueCmdlet());
   registry.register(new SetGPInheritanceCmdlet());
   registry.register(new GetGPInheritanceCmdlet());
+  registry.register(new GetGPPermissionCmdlet());
+  registry.register(new SetGPPermissionCmdlet());
   registry.register(new InvokeGPUpdateCmdlet());
 }

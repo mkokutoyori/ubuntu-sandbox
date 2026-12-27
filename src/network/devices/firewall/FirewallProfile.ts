@@ -79,6 +79,8 @@ export interface FirewallProfile {
   readonly timeouts: SessionTimeoutProfile;
   readonly sessionHelpers?: readonly SessionHelperEntry[];
   readonly tcpSynCheckDefault: boolean;
+  readonly recordsDeniedSessions: boolean;
+  readonly deniedSessionSec: number;
 
   readonly deploymentScope: DeploymentScope;
   readonly configurationModel: ConfigurationModel;
@@ -174,6 +176,8 @@ export const GENERIC_PROFILE: FirewallProfile = Object.freeze({
     udp: 180, icmp: 30, other: 60,
   }),
   tcpSynCheckDefault: true,
+  recordsDeniedSessions: true,
+  deniedSessionSec: 5,
 
   deploymentScope: 'device',
   configurationModel: 'immediate',

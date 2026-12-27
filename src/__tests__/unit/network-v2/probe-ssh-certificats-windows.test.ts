@@ -51,16 +51,16 @@ describe('client Windows vers serveur Linux', () => {
     win.powerOn();
     server.powerOn();
     await server.executeCommand('useradd -m -s /bin/bash bob');
-    await win.executeCommand('ssh-keygen -q -t ed25519 -N "" -C bob@win -f C:\\id');
-    await win.executeCommand('ssh-keygen -q -t ed25519 -N "" -C ca@win -f C:\\ca');
-    const authority = (await win.executeCommand('type C:\\ca.pub')).trim().split(' ').slice(0, 2).join(' ');
+    await win.executeCommand('ssh-keygen -q -t ed25519 -N "" -C bob@win -f C:\\Users\\User\\id');
+    await win.executeCommand('ssh-keygen -q -t ed25519 -N "" -C ca@win -f C:\\Users\\User\\ca');
+    const authority = (await win.executeCommand('type C:\\Users\\User\\ca.pub')).trim().split(' ').slice(0, 2).join(' ');
     await server.executeCommand(`sh -c 'echo "${authority}" > /etc/ssh/ca.pub'`);
     await server.executeCommand(`sh -c 'echo "TrustedUserCAKeys /etc/ssh/ca.pub" >> /etc/ssh/sshd_config'`);
     await server.executeCommand('systemctl restart ssh');
     return { win, server };
   }
 
-  const SSH = 'ssh -o StrictHostKeyChecking=no -o PasswordAuthentication=no -i C:\\id bob@10.93.0.20';
+  const SSH = 'ssh -o StrictHostKeyChecking=no -o PasswordAuthentication=no -i C:\\Users\\User\\id bob@10.93.0.20';
 
   it('TEMOIN: sans certificat, la cle seule est refusee (aucun authorized_keys)', async () => {
     const { win } = await lab();
@@ -69,7 +69,7 @@ describe('client Windows vers serveur Linux', () => {
 
   it('id-cert.pub signe par l\'AC de confiance ouvre la session', async () => {
     const { win, server } = await lab();
-    await win.executeCommand('ssh-keygen -q -s C:\\ca -I bob-key -n bob -z 3 C:\\id.pub');
+    await win.executeCommand('ssh-keygen -q -s C:\\Users\\User\\ca -I bob-key -n bob -z 3 C:\\Users\\User\\id.pub');
     expect((await win.executeCommand(`${SSH} whoami`)).trim()).toBe('bob');
     expect(await server.executeCommand('cat /var/log/auth.log'))
       .toMatch(/Accepted publickey for bob from 10\.93\.0\.10 port \d+ ssh2: ED25519-CERT SHA256:\S+ ID bob-key \(serial 3\) CA ED25519 SHA256:/);
@@ -77,7 +77,7 @@ describe('client Windows vers serveur Linux', () => {
 
   it('un autre principal est refuse', async () => {
     const { win, server } = await lab();
-    await win.executeCommand('ssh-keygen -q -s C:\\ca -I bob-key -n alice C:\\id.pub');
+    await win.executeCommand('ssh-keygen -q -s C:\\Users\\User\\ca -I bob-key -n alice C:\\Users\\User\\id.pub');
     expect(await win.executeCommand(`${SSH} whoami`)).toContain('Permission denied');
     expect(await server.executeCommand('cat /var/log/auth.log')).toContain('error: Certificate invalid: name is not a listed principal');
   }, 120_000);

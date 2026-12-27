@@ -11,6 +11,8 @@
  * already be a promoted domain controller.
  */
 
+import { securityIdentifierOrNull } from '@/powershell/runtime/dotnetSecurityIdentifier';
+import { boundBoolean } from '@/powershell/cmdlets/cimCommon';
 import { AMBIGUOUS_PARAMETER_SET } from '../cimCommon';
 import { machineDate, parseDateTime } from '@/powershell/runtime/dotnetDateTime';
 
@@ -27,6 +29,7 @@ import type {
   AdPasswordPolicyInfo, AdFineGrainedPasswordPolicyInfo, AdGenericObjectInfo,
   AdServiceAccountInfo,
 } from '@/powershell/providers/PSProviders';
+import { missingMandatoryMessage } from '@/powershell/runtime/semantics/ParameterBindingMessages';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { isTimeSpan, makeTimeSpan, parseTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
 import { namedCredential } from './RemotingCmdlets';
@@ -34,7 +37,7 @@ import { securePasswordOf } from './SecurePassword';
 import type { DirectoryAuditPort } from '@/network/devices/windows/DirectoryAuditPort';
 import { type AdFunctionalLevel, adFunctionalLevelKeywords, parseAdFunctionalLevel } from '@/network/devices/windows/server/ad/adFunctionalLevels';
 import { OU_PROPERTIES, OU_PROPERTY_PARAMETERS } from '@/network/devices/windows/server/ad/adOrganizationalUnit';
-import { ACCOUNT_CONTROL_FLAGS, USER_FLAGS, USER_FLAG_PARAMETERS, USER_PROPERTIES, USER_PROPERTY_PARAMETERS, accountExpiresValue, passwordExpiryInstant } from '@/network/devices/windows/server/ad/adUser';
+import { ACCOUNT_CONTROL_FLAGS, USER_FLAGS, USER_FLAG_PARAMETERS, USER_PROPERTIES, USER_PROPERTY_PARAMETERS, accountExpiresValue, passwordExpiryInstant, passwordHasExpired } from '@/network/devices/windows/server/ad/adUser';
 import { OU_DEFAULT_PROPERTIES, USER_DEFAULT_PROPERTIES, GROUP_DEFAULT_PROPERTIES, COMPUTER_DEFAULT_PROPERTIES, adView } from './adPropertySets';
 import { rootDnOf } from '@/network/devices/windows/domain/DcHostnameDiscovery';
 import { promotionRestartsComputer } from '@/network/devices/windows/server/ad/adPromotionPolicy';
@@ -275,10 +278,10 @@ function filterAdObjects<T extends Record<string, PSValue>>(items: T[], filterRa
 
 function userToPSObject(u: AdUserInfo): Record<string, PSValue> {
   return {
-    SamAccountName: u.sam, UserPrincipalName: u.upn, DistinguishedName: u.dn, SID: u.sid,
+    SamAccountName: u.sam, UserPrincipalName: u.upn, DistinguishedName: u.dn, SID: securityIdentifierOrNull(u.sid),
     Enabled: u.enabled, MemberOf: [...u.memberOfDns], Name: u.commonName || u.sam, ObjectGUID: u.guid,
     ObjectClass: 'user', Department: u.department, Title: u.title, EmailAddress: u.emailAddress,
-    PasswordLastSet: (u.passwordLastSet ? new Date(u.passwordLastSet) : '') as unknown as PSValue,
+    PasswordLastSet: (u.passwordLastSet ?? '') as unknown as PSValue,
     ServicePrincipalNames: [...u.servicePrincipalNames],
     ProfilePath: u.profilePath, HomeDirectory: u.homeDirectory, HomeDrive: u.homeDrive,
     AccountExpirationDate: (u.accountExpirationDate ?? '') as unknown as PSValue,
@@ -295,7 +298,7 @@ function groupToPSObject(g: AdGroupInfo, links?: AdMemberLink[]): Record<string,
     : links.map(l => l.ttlSeconds === undefined ? l.dn : formatMemberTimeToLive(l.ttlSeconds, l.dn));
   const obj: Record<string, PSValue> = {
     Name: g.name || g.sam, SamAccountName: g.sam, DistinguishedName: g.dn,
-    SID: g.sid, GroupScope: g.scope, GroupCategory: g.category,
+    SID: securityIdentifierOrNull(g.sid), GroupScope: g.scope, GroupCategory: g.category,
     Members: members.join(', '), ObjectClass: 'group',
   };
   for (const spec of GROUP_PROPERTIES) obj[spec.parameter] = g.properties[spec.parameter] ?? '';
@@ -343,7 +346,7 @@ function computerToPSObject(c: AdComputerInfo): Record<string, PSValue> {
   return {
     Name: c.name, SamAccountName: c.sam ?? `${c.name}$`, DistinguishedName: c.dn, Enabled: c.enabled, ObjectClass: 'computer',
     DNSHostName: suffix ? `${c.name}.${suffix}` : c.name,
-    ServicePrincipalNames: [...c.servicePrincipalNames], SID: c.sid ?? '', ObjectGUID: c.guid ?? '',
+    ServicePrincipalNames: [...c.servicePrincipalNames], SID: securityIdentifierOrNull(c.sid), ObjectGUID: c.guid ?? '',
     LastLogonDate: (c.lastLogonDate ?? '') as unknown as PSValue,
   };
 }
@@ -385,15 +388,8 @@ function ouAttributesFrom(ctx: CmdletContext): Record<string, string> {
   return attributes;
 }
 
-function booleanArg(ctx: CmdletContext, key: string): boolean | undefined {
-  const raw = ctx.named[key];
-  if (raw === undefined) return undefined;
-  if (typeof raw === 'boolean') return raw;
-  const text = psValueToString(raw).trim().toLowerCase();
-  if (text === '1' || text === 'true' || text === '$true') return true;
-  if (text === '0' || text === 'false' || text === '$false') return false;
-  return undefined;
-}
+const USER_BOOLEAN_PARAMETERS = [...USER_FLAG_PARAMETERS, 'ChangePasswordAtLogon', 'CannotChangePassword'];
+const OU_BOOLEAN_PARAMETERS = ['ProtectedFromAccidentalDeletion'];
 
 function restartAfterPromotion(ctx: CmdletContext): void {
   if (promotionRestartsComputer(ctx.named['norebootoncompletion'] === true)) ctx.providers.power?.request('restart');
@@ -573,7 +569,7 @@ function userAttributesFrom(ctx: CmdletContext): Record<string, string> {
 function userFlagsFrom(ctx: CmdletContext): Record<string, boolean> {
   const flags: Record<string, boolean> = {};
   for (const spec of USER_FLAGS) {
-    const given = booleanArg(ctx, spec.parameter.toLowerCase());
+    const given = boundBoolean(ctx.named[spec.parameter.toLowerCase()]);
     if (given !== undefined) flags[spec.parameter] = given;
   }
   return flags;
@@ -588,6 +584,7 @@ export class NewADUserCmdlet implements ICmdlet {
     'AccountExpirationDate', 'ChangePasswordAtLogon', 'CannotChangePassword', 'ServicePrincipalNames',
     'PassThru', 'Credential', 'WhatIf', 'Confirm',
     ...USER_PROPERTY_PARAMETERS, ...USER_FLAG_PARAMETERS] as const;
+  readonly booleanParameters = USER_BOOLEAN_PARAMETERS;
   readonly parameterValues = { Path: 'path' } as const;
 
   execute(ctx: CmdletContext): PSValue {
@@ -612,12 +609,12 @@ export class NewADUserCmdlet implements ICmdlet {
       fullName: attributes['displayName'] ?? (name || undefined),
       commonName: name || undefined,
       path: ctx.named['path'] !== undefined ? psValueToString(ctx.named['path']) : undefined,
-      enabled: booleanArg(ctx, 'enabled') ?? false,
+      enabled: boundBoolean(ctx.named['enabled']) ?? false,
       attributes, flags,
       spns: stringListArg(ctx, 'serviceprincipalnames'),
       accountExpires: expiry,
-      changePasswordAtLogon: booleanArg(ctx, 'changepasswordatlogon') ?? false,
-      cannotChangePassword: booleanArg(ctx, 'cannotchangepassword') ?? false,
+      changePasswordAtLogon: boundBoolean(ctx.named['changepasswordatlogon']) ?? false,
+      cannotChangePassword: boundBoolean(ctx.named['cannotchangepassword']) ?? false,
       actingSam: ctx.named['credential'] !== undefined ? subjectUserOf(ctx) : undefined,
     });
     if (!res.ok) { ctx.emitError(`New-ADUser : ${res.message}`); return null; }
@@ -635,10 +632,11 @@ function userWithAccountState(ad: ReturnType<typeof requireAd>, now: Date, u: Ad
   const lockout = ad.lockoutState(u.sam);
   obj.LockedOut = lockout.lockedOut;
   obj.BadLogonCount = lockout.badLogonCount;
-  obj.lockoutTime = (lockout.lockoutTime ?? '') as unknown as PSValue;
+  obj.AccountLockoutTime = (lockout.lockoutTime ?? '') as unknown as PSValue;
+  obj.LastBadPasswordAttempt = (lockout.lastBadPasswordAt ?? '') as unknown as PSValue;
   obj.PasswordNeverExpires = neverExpires;
   const expiry = passwordExpiryInstant(u.passwordLastSet, neverExpires, effective.maxPasswordAgeDays);
-  obj.PasswordExpired = expiry !== null && now.getTime() > expiry.getTime();
+  obj.PasswordExpired = passwordHasExpired({ changeAtLogon: u.changePasswordAtLogon, neverExpires, expiry }, now);
   return obj;
 }
 
@@ -684,6 +682,7 @@ export class SetADUserCmdlet implements ICmdlet {
   readonly parameters = ['Identity', 'Enabled', 'DisplayName', 'AccountPassword', 'Department', 'Title', 'Add', 'Remove', 'Credential', 'ProfilePath', 'HomeDirectory', 'HomeDrive', 'SamAccountName',
     'AccountExpirationDate', 'ChangePasswordAtLogon', 'CannotChangePassword',
     ...USER_PROPERTY_PARAMETERS.filter(parameter => !SET_USER_DEDICATED.has(parameter)), ...USER_FLAG_PARAMETERS.filter(parameter => parameter !== 'Enabled')] as const;
+  readonly booleanParameters = USER_BOOLEAN_PARAMETERS;
 
   execute(ctx: CmdletContext): PSValue {
     const ad = requireAd(ctx, 'Set-ADUser');
@@ -695,8 +694,8 @@ export class SetADUserCmdlet implements ICmdlet {
     const { Enabled: _enabled, ...flags } = userFlagsFrom(ctx);
     if (Object.keys(flags).length > 0) opts.flags = flags;
     if (ctx.named['accountexpirationdate'] !== undefined) opts.accountExpires = accountExpiresValue(dateTimeIn(ctx, 'accountexpirationdate'));
-    if (ctx.named['changepasswordatlogon'] !== undefined) opts.changePasswordAtLogon = booleanArg(ctx, 'changepasswordatlogon');
-    if (ctx.named['cannotchangepassword'] !== undefined) opts.cannotChangePassword = booleanArg(ctx, 'cannotchangepassword');
+    if (ctx.named['changepasswordatlogon'] !== undefined) opts.changePasswordAtLogon = boundBoolean(ctx.named['changepasswordatlogon']);
+    if (ctx.named['cannotchangepassword'] !== undefined) opts.cannotChangePassword = boundBoolean(ctx.named['cannotchangepassword']);
     if (ctx.named['enabled'] !== undefined) opts.enabled = ctx.named['enabled'] === true;
     if (ctx.named['displayname'] !== undefined) opts.fullName = psValueToString(ctx.named['displayname']);
     if (ctx.named['department'] !== undefined) opts.department = psValueToString(ctx.named['department']);
@@ -889,6 +888,7 @@ export class SetADAccountControlCmdlet implements ICmdlet {
     ...ACCOUNT_CONTROL_FLAGS.map(flag => flag.parameter), 'CannotChangePassword',
     'HomedirRequired', 'MNSLogonAccount', 'TrustedToAuthForDelegation', 'UseDESKeyOnly',
     'Credential', 'Server', 'AuthType', 'PassThru', 'WhatIf', 'Confirm'] as const;
+  readonly booleanParameters = [...ACCOUNT_CONTROL_FLAGS.map(flag => flag.parameter), 'CannotChangePassword'];
 
   execute(ctx: CmdletContext): PSValue {
     const ad = requireAd(ctx, 'Set-ADAccountControl');
@@ -905,10 +905,10 @@ export class SetADAccountControlCmdlet implements ICmdlet {
     }
     const flags: Record<string, boolean> = {};
     for (const spec of ACCOUNT_CONTROL_FLAGS) {
-      const given = booleanArg(ctx, spec.parameter.toLowerCase());
+      const given = boundBoolean(ctx.named[spec.parameter.toLowerCase()]);
       if (given !== undefined) flags[spec.parameter] = given;
     }
-    const cannotChangePassword = booleanArg(ctx, 'cannotchangepassword');
+    const cannotChangePassword = boundBoolean(ctx.named['cannotchangepassword']);
     const results: PSValue[] = [];
     for (const identity of identities) {
       if (ctx.named['whatif'] === true) {
@@ -1190,7 +1190,7 @@ export class GetADGroupMemberCmdlet implements ICmdlet {
     const members = ctx.named['recursive'] === true ? leafMembersOf(ad, identity) : ad.getGroupMembers(identity);
     return members.map(m => ({
       distinguishedName: m.dn, name: /^CN=((?:\\,|[^,])+)/i.exec(m.dn)?.[1].replace(/\\,/g, ',') ?? m.sam, objectClass: m.objectClass,
-      objectGUID: m.guid, SamAccountName: m.sam, SID: m.sid,
+      objectGUID: m.guid, SamAccountName: m.sam, SID: securityIdentifierOrNull(m.sid),
     } as Record<string, PSValue>)) as PSValue;
   }
 }
@@ -1345,6 +1345,35 @@ export class GetADObjectCmdlet implements ICmdlet {
   }
 }
 
+function attributeTable(raw: PSValue | undefined): Record<string, string> {
+  return typeof raw === 'object' && raw !== null && !Array.isArray(raw)
+    ? Object.fromEntries(Object.entries(raw as Record<string, PSValue>).map(([name, value]) => [name, psValueToString(value)])) : {};
+}
+
+export class NewADObjectCmdlet implements ICmdlet {
+  readonly name = 'new-adobject';
+  readonly displayName = 'New-ADObject';
+  readonly aliases = [] as const;
+  readonly parameters = ['Name', 'Type', 'Path', 'Description', 'DisplayName', 'OtherAttributes', 'PassThru', 'Server'] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const ad = requireAd(ctx, 'New-ADObject');
+    const name = psValueToString(ctx.named['name'] ?? ctx.positional[0] ?? '');
+    const type = psValueToString(ctx.named['type'] ?? ctx.positional[1] ?? '');
+    const missing = [['Name', name], ['Type', type]].filter(([, value]) => value === '').map(([parameter]) => parameter);
+    if (missing.length > 0) { ctx.emitError(`New-ADObject : ${missingMandatoryMessage(missing)}`); return null; }
+    const attributes = attributeTable(ctx.named['otherattributes']);
+    if (ctx.named['description'] !== undefined) attributes.description = psValueToString(ctx.named['description']);
+    if (ctx.named['displayname'] !== undefined) attributes.displayName = psValueToString(ctx.named['displayname']);
+    const path = psValueToString(ctx.named['path'] ?? '');
+    const res = ad.newGenericObject(name, type, path, attributes);
+    if (!res.ok) { ctx.emitError(`New-ADObject : ${res.message}`); return null; }
+    if (ctx.named['passthru'] !== true) return null;
+    const created = ad.listGenericObjects({ includeDeleted: false, searchBaseDn: path || undefined }).find(o => o.name === name);
+    return created ? genericObjectToPSObject(created) : null;
+  }
+}
+
 /** `Set-ADObject -Identity <dn> -Replace @{attr = value}` — writes arbitrary attributes directly, e.g. `msDS-DeletedObjectLifetime` on the Configuration NC's Directory Service object. */
 export class SetADObjectCmdlet implements ICmdlet {
   readonly name = 'set-adobject';
@@ -1361,9 +1390,7 @@ export class SetADObjectCmdlet implements ICmdlet {
       ctx.emitError('Set-ADObject : Cannot process command because of one or more missing mandatory parameters: Replace.');
       return null;
     }
-    const replace: Record<string, string> = {};
-    for (const [k, v] of Object.entries(raw as Record<string, PSValue>)) replace[k] = psValueToString(v);
-    const res = ad.setGenericObject(identity, replace);
+    const res = ad.setGenericObject(identity, attributeTable(raw));
     if (!res.ok) { ctx.emitError(`Set-ADObject : ${res.message}`); return null; }
     return null;
   }
@@ -1498,7 +1525,7 @@ function serviceAccountToPSObject(a: AdServiceAccountInfo): Record<string, PSVal
     ServicePrincipalNames: [...a.servicePrincipalNames],
     ManagedPasswordInterval: a.managedPasswordIntervalDays,
     PrincipalsAllowedToRetrieveManagedPassword: [...a.principalsAllowed],
-    PasswordLastSet: (a.passwordLastSet ? new Date(a.passwordLastSet) : '') as unknown as PSValue,
+    PasswordLastSet: (a.passwordLastSet ?? '') as unknown as PSValue,
     HostComputer: a.hostComputerDn,
   };
 }
@@ -1686,7 +1713,7 @@ export class SearchADAccountCmdlet implements ICmdlet {
     const computers = ctx.named['usersonly'] === true ? [] : ad.listComputers().map((c): Record<string, PSValue> => ({
       AccountExpirationDate: '', DistinguishedName: c.dn, Enabled: c.enabled, LockedOut: false, Name: c.name, ObjectClass: 'computer',
       LastLogonDate: (c.lastLogonDate ?? '') as unknown as PSValue,
-      ObjectGUID: c.guid ?? '', PasswordExpired: false, PasswordNeverExpires: false, SamAccountName: c.sam ?? `${c.name}$`, SID: c.sid ?? '', UserPrincipalName: '',
+      ObjectGUID: c.guid ?? '', PasswordExpired: false, PasswordNeverExpires: false, SamAccountName: c.sam ?? `${c.name}$`, SID: securityIdentifierOrNull(c.sid), UserPrincipalName: '',
     }));
     return [...users, ...computers]
       .filter(account => inSearchBase(ctx, psValueToString(account.DistinguishedName)) && ACCOUNT_SEARCHES[search](account, now, period))
@@ -1770,6 +1797,7 @@ export class NewADOrganizationalUnitCmdlet implements ICmdlet {
   readonly aliases = [] as const;
   readonly parameters = ['Name', 'Path', 'Instance', 'OtherAttributes', 'ProtectedFromAccidentalDeletion',
     'PassThru', 'Credential', 'Server', 'AuthType', 'WhatIf', 'Confirm', ...OU_PROPERTY_PARAMETERS] as const;
+  readonly booleanParameters = OU_BOOLEAN_PARAMETERS;
   readonly parameterValues = { Path: 'path' } as const;
 
   execute(ctx: CmdletContext): PSValue {
@@ -1777,7 +1805,7 @@ export class NewADOrganizationalUnitCmdlet implements ICmdlet {
     const name = psValueToString(ctx.named['name'] ?? ctx.positional[0] ?? '');
     if (!name) { ctx.emitError('New-ADOrganizationalUnit : Cannot process command because of one or more missing mandatory parameters: Name.'); return null; }
     const path = ctx.named['path'] !== undefined ? psValueToString(ctx.named['path']) : undefined;
-    const protectedFlag = booleanArg(ctx, 'protectedfromaccidentaldeletion') ?? true;
+    const protectedFlag = boundBoolean(ctx.named['protectedfromaccidentaldeletion']) ?? true;
     if (ctx.named['whatif'] === true) {
       ctx.emit(`What if: Performing the operation "New" on target "OU=${name}${path ? `,${path}` : ''}".`);
       return null;
@@ -1798,6 +1826,7 @@ export class SetADOrganizationalUnitCmdlet implements ICmdlet {
   readonly aliases = [] as const;
   readonly parameters = ['Identity', 'ProtectedFromAccidentalDeletion', 'PassThru', 'Credential',
     'Server', 'AuthType', 'WhatIf', 'Confirm', ...OU_PROPERTY_PARAMETERS] as const;
+  readonly booleanParameters = OU_BOOLEAN_PARAMETERS;
 
   execute(ctx: CmdletContext): PSValue {
     const ad = requireAd(ctx, 'Set-ADOrganizationalUnit');
@@ -1807,7 +1836,7 @@ export class SetADOrganizationalUnitCmdlet implements ICmdlet {
       ctx.emit(`What if: Performing the operation "Set" on target "${identity}".`);
       return null;
     }
-    const res = ad.setOrganizationalUnit(identity, ouAttributesFrom(ctx), booleanArg(ctx, 'protectedfromaccidentaldeletion'), remoteTargetOf(ctx));
+    const res = ad.setOrganizationalUnit(identity, ouAttributesFrom(ctx), boundBoolean(ctx.named['protectedfromaccidentaldeletion']), remoteTargetOf(ctx));
     if (!res.ok) { ctx.emitError(`Set-ADOrganizationalUnit : ${res.message}`); return null; }
     if (ctx.named['passthru'] !== true) return null;
     const ou = ad.getOrganizationalUnit(identity);

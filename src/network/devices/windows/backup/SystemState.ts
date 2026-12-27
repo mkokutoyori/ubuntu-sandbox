@@ -19,7 +19,7 @@ interface SavedState {
 
 const revived = (user: WindowsUser): WindowsUser => ({
   ...user,
-  passwordLastSet: new Date(user.passwordLastSet),
+  passwordLastSet: user.passwordLastSet === null ? null : new Date(user.passwordLastSet),
   lastLogon: user.lastLogon === null ? null : new Date(user.lastLogon),
   lockedUntil: user.lockedUntil === null ? null : new Date(user.lockedUntil),
   accountExpires: user.accountExpires === null ? null : new Date(user.accountExpires),

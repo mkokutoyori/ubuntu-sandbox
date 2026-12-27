@@ -15,6 +15,7 @@
  * `-ScopeId` parameter is looked up against that same name.
  */
 
+import { boundBoolean } from '@/powershell/cmdlets/cimCommon';
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
@@ -485,6 +486,7 @@ export class SetDhcpServerv4DnsSettingCmdlet implements ICmdlet {
   readonly aliases = [] as const;
   readonly parameters = ['ScopeId', 'DynamicUpdates', 'DeleteDnsRROnLeaseExpiry',
     'UpdateDnsRRForOlderClients', 'NameProtection'] as const;
+  readonly booleanParameters = ['DeleteDnsRROnLeaseExpiry', 'UpdateDnsRRForOlderClients', 'NameProtection'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const dhcp = requireDhcp(ctx, 'Set-DhcpServerv4DnsSetting');
@@ -500,17 +502,11 @@ export class SetDhcpServerv4DnsSettingCmdlet implements ICmdlet {
       }
       changes.dynamicUpdates = match;
     }
-    const bool = (key: string): boolean | undefined => {
-      const v = ctx.named[key];
-      if (v === undefined) return undefined;
-      const t = psValueToString(v).toLowerCase();
-      return t === 'true' || t === '$true' || t === '1' || v === true;
-    };
-    const del = bool('deletednsrronleaseexpiry');
+    const del = boundBoolean(ctx.named['deletednsrronleaseexpiry']);
     if (del !== undefined) changes.deleteDnsRRonLeaseExpiry = del;
-    const older = bool('updatednsrrforolderclients');
+    const older = boundBoolean(ctx.named['updatednsrrforolderclients']);
     if (older !== undefined) changes.updateDnsRRForOlderClients = older;
-    const prot = bool('nameprotection');
+    const prot = boundBoolean(ctx.named['nameprotection']);
     if (prot !== undefined) changes.nameProtection = prot;
 
     const res = dhcp.setDnsSettings(changes);

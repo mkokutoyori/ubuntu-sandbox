@@ -105,6 +105,8 @@ Administrators                  S-1-5-32-544
 Users                           S-1-5-32-545
 Guests                          S-1-5-32-546
 Power Users                     S-1-5-32-547
+Backup Operators                S-1-5-32-551
+Performance Log Users           S-1-5-32-559
 Remote Desktop Users            S-1-5-32-555
 Remote Management Users         S-1-5-32-580
 Network Configuration Operators S-1-5-32-556

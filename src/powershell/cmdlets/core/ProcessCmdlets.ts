@@ -3,7 +3,7 @@ import type { CmdletContext } from '../CmdletContext';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { ProcessInfo, IProcessProvider } from '@/powershell/providers/PSProviders';
-import { psValueToString } from '@/powershell/runtime/PSExpansion';
+import { declaredAs, psValueToString } from '@/powershell/runtime/PSExpansion';
 import { namedCredential } from './RemotingCmdlets';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { WIN32_MESSAGES } from '@/network/devices/windows/Win32Messages';
@@ -17,10 +17,12 @@ function requireProcesses(ctx: CmdletContext): IProcessProvider {
   return ctx.providers.processes;
 }
 
+const PROCESS_TYPE = 'System.Diagnostics.Process';
+
 function toPSObject(p: ProcessInfo): Record<string, PSValue> {
   const baseName = p.name.replace(/\.exe$/i, '');
   const cpuRounded = Math.round(p.cpuSec * 100) / 100;
-  return {
+  return declaredAs({
     Handles:        p.handles,
     CPU:            cpuRounded,
     WS:             Math.floor(p.wsK) * 1024,
@@ -36,12 +38,12 @@ function toPSObject(p: ProcessInfo): Record<string, PSValue> {
     Status:         p.status,
     Path:           p.path ?? null,
     Owner:          p.owner,
-  };
+  }, PROCESS_TYPE);
 }
 
 function asPSObjects(list: ProcessInfo[], withUserName = false): PSValue {
   return list.map(p => withUserName
-    ? { UserName: p.owner, ...toPSObject(p) }
+    ? declaredAs({ UserName: p.owner, ...toPSObject(p) }, PROCESS_TYPE)
     : toPSObject(p)) as PSValue;
 }
 

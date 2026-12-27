@@ -219,22 +219,22 @@ From securite@brumevent.example  Tue Dec 22 07:54:27 2026
 Return-Path: <securite@brumevent.example>
 X-Original-To: securite@brumevent.example
 Delivered-To: securite@brumevent.example
-Received: from FGT-SRG (unknown [10.70.10.1])
-	by srv-sup.brumevent.example (Postfix) with ESMTP id 226C840001
+Received: from FGT-SRG (_gateway [10.70.10.1])
+	by srv-sup.brumevent.example (Postfix) with ESMTP id 0A7F840001
 	for <securite@brumevent.example>; Tue, 22 Dec 2026 07:54:27 +0000 (UTC)
 From: fgt-srg@brumevent.example
 To: securite@brumevent.example
 Reply-To: DoNotReply@fortinet-notifications.com
 Subject: Connexion refusee sur FGT-SRG
 
-date=2026-12-22 time=08:54:27 eventtime=1797926067141026000 logid="0100032002" type="event" subtype="system" level="alert" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="Admin login failed" user="admin" ui="ssh(10.70.10.10)" method="ssh" srcip=10.70.10.10 dstip=10.70.10.1 action="login" status="failed" reason="passwd_invalid" msg="Administrator admin login failed from ssh(10.70.10.10) because of invalid password"
+date=2026-12-22 time=08:54:27 eventtime=1797926067042920400 logid="0100032002" type="event" subtype="system" level="alert" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="Admin login failed" user="admin" ui="ssh(10.70.10.10)" method="ssh" srcip=10.70.10.10 dstip=10.70.10.1 action="login" status="failed" reason="passwd_invalid" msg="Administrator admin login failed from ssh(10.70.10.10) because of invalid password"
 ```
 
 Tout y est : quel compte (`user="admin"`), d'où (`srcip`), par quel moyen (`method="ssh"`), et pourquoi (`passwd_invalid`). La même ligne attend sur le collecteur :
 
 ```console
 root@srv-sup:~# grep "Admin login failed" /var/log/fortigate.log
-Dec 22 07:54:27 10.70.10.1 date=2026-12-22 time=08:54:27 eventtime=1797926067141026000 logid="0100032002" type="event" subtype="system" level="alert" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="Admin login failed" user="admin" ui="ssh(10.70.10.10)" method="ssh" srcip=10.70.10.10 dstip=10.70.10.1 action="login" status="failed" reason="passwd_invalid" msg="Administrator admin login failed from ssh(10.70.10.10) because of invalid password"
+Dec 22 07:54:27 _gateway date=2026-12-22 time=08:54:27 eventtime=1797926067042920400 logid="0100032002" type="event" subtype="system" level="alert" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="Admin login failed" user="admin" ui="ssh(10.70.10.10)" method="ssh" srcip=10.70.10.10 dstip=10.70.10.1 action="login" status="failed" reason="passwd_invalid" msg="Administrator admin login failed from ssh(10.70.10.10) because of invalid password"
 ```
 
 Enfin, le pare-feu tient le compte de ses automatismes :

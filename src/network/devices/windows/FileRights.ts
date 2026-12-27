@@ -9,3 +9,9 @@ const RIGHT_MASKS: Readonly<Record<string, number>> = {
 export function fileRightsMask(permissions: readonly string[]): number {
   return permissions.reduce((mask, permission) => mask | (RIGHT_MASKS[permission.trim().toLowerCase()] ?? 0), 0);
 }
+
+export const RIGHT_NAMES: Readonly<Record<string, string>> = {
+  DE: 'Delete', RC: 'ReadPermissions', WDAC: 'ChangePermissions', WO: 'TakeOwnership', S: 'Synchronize', RD: 'ReadData', WD: 'WriteData',
+  AD: 'AppendData', REA: 'ReadExtendedAttributes', WEA: 'WriteExtendedAttributes', X: 'Execute', DC: 'DeleteSubdirectoriesAndFiles',
+  RA: 'ReadAttributes', WA: 'WriteAttributes',
+};

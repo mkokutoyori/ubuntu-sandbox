@@ -6,13 +6,14 @@
  * All routing goes through `ctx.providers.users`.
  */
 
+import { securityIdentifierOrNull } from '@/powershell/runtime/dotnetSecurityIdentifier';
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { UserInfo, GroupInfo, IUserProvider, LocalUserChanges } from '@/powershell/providers/PSProviders';
-import { psValueToString } from '@/powershell/runtime/PSExpansion';
+import { declaredAs, psValueToString } from '@/powershell/runtime/PSExpansion';
 import { securePasswordOf } from './SecurePassword';
 import { NERR_MESSAGES } from '@/network/devices/windows/NerrMessages';
 
@@ -31,11 +32,11 @@ function requireUsers(ctx: CmdletContext): IUserProvider {
 }
 
 function userToPSObject(u: UserInfo): Record<string, PSValue> {
-  return {
+  return declaredAs({
     Name:             u.name,
     FullName:         u.fullName,
     Description:      u.description,
-    SID:              u.sid,
+    SID:              securityIdentifierOrNull(u.sid),
     Enabled:          u.enabled,
     PasswordRequired: u.passwordRequired,
     LastLogon:        u.lastLogon,
@@ -46,16 +47,16 @@ function userToPSObject(u: UserInfo): Record<string, PSValue> {
     PasswordChangeableDate: u.passwordChangeableDate ?? null,
     PrincipalSource:  'Local',
     ObjectClass:      'User',
-  };
+  }, 'Microsoft.PowerShell.Commands.LocalUser');
 }
 
 function groupToPSObject(g: GroupInfo): Record<string, PSValue> {
-  return {
+  return declaredAs({
     Name:        g.name,
     Description: g.description,
-    SID:         g.sid,
+    SID:         securityIdentifierOrNull(g.sid),
     Members:     [...g.members] as PSValue,
-  };
+  }, 'Microsoft.PowerShell.Commands.LocalGroup');
 }
 
 function pickName(ctx: CmdletContext, paramName = 'name'): string | string[] | null {
@@ -358,7 +359,7 @@ export class GetLocalGroupMemberCmdlet implements ICmdlet {
       ObjectClass:     u.objectClass,
       Name:            u.name,
       PrincipalSource: u.principalSource,
-      SID:             u.sid,
+      SID:             securityIdentifierOrNull(u.sid),
     })) as PSValue;
   }
 }

@@ -14,6 +14,7 @@
  */
 
 
+import { taskLogonRefusal, type TaskLogon } from '@/network/devices/windows/ScheduledTaskLogon';
 import type { IisBinding } from '@/network/devices/windows/server/iis/IisBindings';
 import { WindowsLapsAdapter } from './WindowsLapsAdapter';
 import { WSUS_PORT } from '@/network/devices/windows/server/wsus/WsusRole';
@@ -35,7 +36,7 @@ import type { DirectoryStore } from '@/network/devices/windows/server/ad/Directo
 import { MAIL_FOLDER_NAMES, type Mailbox as MailboxRecord } from '@/network/devices/windows/server/exchange/MailboxStore';
 import { domainOf } from '@/network/smtp/relay';
 import { PSRegistryProvider, WINDOWS_CLIENT_PRODUCT_IDENTITY, WINDOWS_SERVER_PRODUCT_IDENTITY, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
-import type { RegistryAce, RegistryRight } from '@/network/devices/windows/RegistryAccess';
+import type { RegistryAce, RegistryRight, RegistrySecurity } from '@/network/devices/windows/RegistryAccess';
 import { PSEventLogProvider } from '@/network/devices/windows/PSEventLogProvider';
 import {
   LOOPBACK_IFINDEX, toDisplayName, toPortName, formatLinkSpeedMbps, withWindowsZone,
@@ -77,7 +78,7 @@ import { generateSelfSignedCertificate } from '@/network/pki/SelfSignedCertifica
 import { WINDOWS_LOOPBACK_ROUTES, WINDOWS_LOOPBACK_ROUTES_V6, LOOPBACK_IFALIAS } from '@/network/devices/windows/WindowsLoopbackRoutes';
 import type {
   PSProviders,
-  IFileSystemProvider, IRegistryProvider, IServiceProvider,
+  IFileSystemProvider, IRegistryProvider, IServiceProvider, ServiceCredential,
   INetworkProvider, PingProbeOptions, IProcessProvider, IUserProvider, IEventLogProvider,
   IVpnProvider, IScheduledTaskProvider, IDiskProvider, IEnvironmentProvider,
   IRemotingProvider, RemoteConnectionRequest, RemoteRunspace, PSSessionEntry, ICapabilityProvider, CapabilityInfo,
@@ -90,7 +91,7 @@ import type {
   AdAttributeSchemaInfo, AdObjectClassSchemaInfo, AdForestInfo, AdDomainInfo, AdTrustInfo,
   AdReplicationConnectionInfo, AdReplicationFailureInfo, AdPasswordPolicyInfo, AdFineGrainedPasswordPolicyInfo, AdAccessRuleInfo,
   IComputerProvider, DomainMembershipInfo,
-  IGpoProvider, GpoInfo, GpLinkOptions, GpoLinkResultInfo, GpRegistryValueInfo,
+  IGpoProvider, GpoInfo, GpLinkOptions, GpRegistryValueInfo,
   IIisProvider, IisOpResult, WebsiteInfo, AppPoolInfo, NewAppPoolOptions, WebModuleInfo,
   IExchangeProvider, ExchangeOpResult, ExchangeServerInfo,
   MailboxOpResult, MailboxInfo, MailboxStatisticsInfo, MailFolderName,
@@ -111,15 +112,17 @@ import type {
   IDhcpServerProvider, DhcpOpResult, DhcpScopeInfo, DhcpLeaseInfo,
   INpsProvider, NpsOpResult, NasClientInfo, NetworkPolicyInfo,
   ConnectionRequestPolicyConditionsInfo, ConnectionRequestPolicyInfo,
-  DirEntry, ServiceInfo, ProcessInfo, UserInfo, GroupInfo, GroupMemberInfo, LocalUserChanges,
+  DirEntry, FileSecurityDescription, ServiceInfo, ProcessInfo, UserInfo, GroupInfo, GroupMemberInfo, LocalUserChanges,
   NetAdapterEntry, AdapterStatisticsInfo, IPAddressInfo, RouteInfo, EventLogEntryInfo,
   NicTeamInfo, NicTeamMemberInfo, NicTeamNicInfo, NewNicTeamRequest, SetNicTeamRequest,
   ScheduledTaskInfo, DiskInfo, VolumeInfo, PartitionInfo, IWmiProvider,
   NeighborInfo,
 } from '@/powershell/providers/PSProviders';
 import { POWERSHELL_HOME, POWERSHELL_HOST_APPLICATION, type PSValue } from '@/powershell/runtime/PSEnvironment';
+import type { AccountLockoutState } from '@/network/devices/windows/server/ad/adUser';
 import type { AddsForestOptions } from '@/network/devices/windows/server/ad/adFunctionalLevels';
-import type { GroupWriteOptions, OrgUnitWriteOptions, UserStateChanges, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
+import type { GpoPermissionLevel } from '@/network/devices/windows/server/ad/gpoSecurity';
+import type { GpInheritanceInfo, GpoPermissionInfo, GroupWriteOptions, OrgUnitWriteOptions, UserStateChanges, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
 import type { AdComputer, AdGroup, AdUser, Gpo } from '@/network/devices/windows/server/ad/AdTypes';
 import { DEFAULT_LOCKOUT_POLICY, DEFAULT_PASSWORD_AGE_DAYS } from '@/network/devices/windows/server/ad/AdTypes';
 import { withRemoteDirectory } from './adRemoteDirectory';
@@ -172,7 +175,7 @@ function gpoInfoOf(gpo: Gpo, store: DirectoryStore): GpoInfo {
   return {
     id: gpo.id, name: gpo.name, description: gpo.description, links: gpo.links,
     createdAt: gpo.createdAt, modifiedAt: gpo.modifiedAt, versions: gpo.versions,
-    domainName: store.dnsName, netbiosName: store.netbiosName,
+    domainName: store.dnsName, netbiosName: store.netbiosName, flags: gpo.flags, wmiFilter: gpo.wmiFilter,
   };
 }
 
@@ -346,6 +349,10 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
       })),
     };
   }
+  sddlOf({ owner, group, isProtected, access, audit }: FileSecurityDescription): string {
+    return this.pc.ownedFileSddlOf({ owner, aclProtected: isProtected, acl: access, sacl: audit.map(rule => ({ ...rule, inherit: [...(rule.inherit ?? [])] })) }, group);
+  }
+
   replaceAcl(path: string, aces: Array<{ principal: string; type: 'allow' | 'deny'; permissions: string[]; inherit?: readonly string[] }>): boolean {
     const abs = this.abs(path);
     const e = this.fs().resolve(abs);
@@ -358,6 +365,12 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
     }));
     if (previous !== null) this.pc.announceDescriptorChange(abs, previous);
     return true;
+  }
+  mayReadPermissions(path: string): boolean {
+    return this.pc.currentMayReadPermissions(this.abs(path));
+  }
+  mayChangePermissions(path: string): boolean {
+    return this.pc.currentMayChangePermissions(this.abs(path));
   }
   setOwner(path: string, owner: string): boolean {
     return this.fs().setOwner(this.abs(path), owner);
@@ -412,8 +425,9 @@ class WindowsServiceAdapter implements IServiceProvider {
   startService(name: string): number {
     const admin = this.isAdmin();
     const refusal = this.mgr().startRefusal(name, admin);
-    if (refusal === ServiceControlError.None || refusal === ServiceControlError.FileNotFound) this.mgr().startService(name, admin);
-    return refusal;
+    if (refusal !== ServiceControlError.None && refusal !== ServiceControlError.FileNotFound) return refusal;
+    const failure = this.mgr().startService(name, admin);
+    return refusal === ServiceControlError.None && failure !== '' ? ServiceControlError.ServiceLogonFailed : refusal;
   }
   stopService(name: string, force?: boolean): number {
     const admin = this.isAdmin();
@@ -424,10 +438,15 @@ class WindowsServiceAdapter implements IServiceProvider {
     const unstopped = cascades ? mgr.stopServiceCascade(name, admin) : mgr.stopService(name, admin);
     return unstopped === '' ? ServiceControlError.None : mgr.stopRefusal(name, admin);
   }
-  setService(name: string, opts: { startType?: string; description?: string; displayName?: string; status?: string }): string {
+  setService(name: string, opts: { credential?: ServiceCredential; startType?: string; description?: string; displayName?: string; status?: string }): string {
     const admin = this.isAdmin();
     const m = this.mgr();
     const msgs: string[] = [];
+    if (opts.credential && admin) {
+      const invalid = this.invalidAccount(opts.credential);
+      if (invalid !== null) return invalid;
+      msgs.push(m.setAccount(name, opts.credential.username, admin, this.pc.getUserManager().currentUser, opts.credential.password));
+    }
     // normalizeStartupType (ServiceCmdlets.ts) maps known -StartupType values
     // onto ServiceStartType and passes unrecognized input through verbatim -
     // setStartType itself does no runtime validation either (pre-existing).
@@ -438,14 +457,20 @@ class WindowsServiceAdapter implements IServiceProvider {
     if (opts.status === 'Stopped') msgs.push(m.stopService(name, admin));
     return msgs.filter(Boolean).join('\n');
   }
-  suspendService(name: string): string {
+  private invalidAccount({ username }: ServiceCredential): string | null {
+    return WIN32_MESSAGES.get(this.mgr().accountRefusal(username) || -1) ?? null;
+  }
+  suspendService(name: string): number {
     return this.mgr().pauseService(name, this.isAdmin());
   }
-  resumeService(name: string): string {
+  resumeService(name: string): number {
     return this.mgr().resumeService(name, this.isAdmin());
   }
-  newService(name: string, opts: { binaryPath: string; displayName?: string; startType?: string; description?: string; dependsOn?: string[] }): string {
+  newService(name: string, opts: { credential?: ServiceCredential; binaryPath: string; displayName?: string; startType?: string; description?: string; dependsOn?: string[] }): string {
+    const invalid = this.isAdmin() && opts.credential ? this.invalidAccount(opts.credential) : null;
+    if (invalid !== null) return invalid;
     return this.mgr().createService(name, {
+      ...(opts.credential ? { account: opts.credential.username, logonSecret: opts.credential.password } : {}),
       binaryPath: opts.binaryPath,
       displayName: opts.displayName ?? name,
       startType: (opts.startType as ServiceStartType) ?? 'Manual',
@@ -502,6 +527,13 @@ class WindowsSmbAdapter implements ISmbProvider {
   }
   setServerConfiguration(name: string, value: boolean | number | string): { ok: boolean; message: string } {
     const result = this.pc.smbServerConfiguration.set(name, value);
+    return 'message' in result ? { ok: false, message: result.message } : { ok: true, message: '' };
+  }
+  clientConfiguration(): Array<[string, boolean | number | string]> {
+    return this.pc.smbClientConfiguration.snapshot();
+  }
+  setClientConfiguration(name: string, value: boolean | number | string): { ok: boolean; message: string } {
+    const result = this.pc.smbClientConfiguration.set(name, value);
     return 'message' in result ? { ok: false, message: result.message } : { ok: true, message: '' };
   }
 
@@ -891,7 +923,7 @@ class WindowsAdAdapter implements IAdProvider {
   listLockedOutUsers(): Array<{ sam: string; name: string; badPwdCount: number }> {
     return this.requireStore('Search-ADAccount').listLockedOutUsers();
   }
-  lockoutState(identity: string): { lockedOut: boolean; badLogonCount: number; lockoutTime: Date | null } {
+  lockoutState(identity: string): AccountLockoutState {
     return this.requireStore('Get-ADUser').lockoutState(identity);
   }
   removeUser(identity: string): AdOpResult {
@@ -1059,6 +1091,10 @@ class WindowsAdAdapter implements IAdProvider {
   }
   listGenericObjects(opts: { includeDeleted: boolean; searchBaseDn?: string }): AdGenericObjectInfo[] {
     return this.requireStore('Get-ADObject').listObjects(opts);
+  }
+  newGenericObject(name: string, objectClass: string, containerDn: string, attributes: Record<string, string>): AdOpResult {
+    const store = this.requireStore('New-ADObject');
+    return this.requireAdmin('New-ADObject') ?? store.newObject(name, objectClass, containerDn, attributes);
   }
   setGenericObject(dn: string, replace: Record<string, string>): AdOpResult {
     const store = this.requireStore('Set-ADObject');
@@ -1807,6 +1843,8 @@ class WindowsUserAdapter implements IUserProvider {
     return g.members.map((member): GroupMemberInfo => {
       const local = this.mgr().getUser(member);
       if (local) return { objectClass: 'User', name: `${this.pc.getHostname().toUpperCase()}\\${local.name}`, principalSource: 'Local', sid: local.sid };
+      const wellKnown = member.startsWith('NT AUTHORITY\\') ? this.mgr().resolveAccountSid(member) : undefined;
+      if (wellKnown !== undefined) return { objectClass: 'Group', name: member, principalSource: 'Unknown', sid: wellKnown };
       const principal = this.mgr().domainPrincipal(member);
       return { objectClass: principal?.kind ?? 'User', name: member, principalSource: 'ActiveDirectory', sid: principal?.sid ?? '' };
     });
@@ -1837,7 +1875,8 @@ function toUserInfo(
     accountExpires: u.accountExpires,
     userMayChangePassword: u.userMayChangePassword,
     passwordExpires: expiresAt === null ? null : new Date(expiresAt),
-    passwordChangeableDate: new Date(u.passwordLastSet.getTime() + manager.passwordMinimumAgeDays() * 86_400_000),
+    passwordChangeableDate: u.passwordLastSet === null
+      ? null : new Date(u.passwordLastSet.getTime() + manager.passwordMinimumAgeDays() * 86_400_000),
   };
 }
 function toGroupInfo(g: import('@/network/devices/windows/WindowsUserManager').WindowsGroup): GroupInfo {
@@ -1857,6 +1896,7 @@ class WindowsRegistryAdapter implements IRegistryProvider {
   constructor(
     private readonly reg: PSRegistryProvider,
     private readonly mayAccess: (path: string, right: RegistryRight) => boolean,
+    private readonly describe: (security: RegistrySecurity, group: string) => string,
   ) {}
 
   private refused(cmdlet: string, path: string, right: RegistryRight): string | null {
@@ -1872,6 +1912,7 @@ class WindowsRegistryAdapter implements IRegistryProvider {
   childKeyInfos(path: string) { return this.reg.childKeyInfos(path); }
   readRefusal(path: string): string | null { return this.mayAccess(path, 'ReadKey') ? null : 'Requested registry access is not allowed.'; }
   securityOf(path: string) { return this.reg.securityOf(path); }
+  sddlOf(security: RegistrySecurity, group: string): string { return this.describe(security, group); }
   secure(path: string, security: { readonly isProtected: boolean; readonly rules: readonly RegistryAce[] }): string {
     const refusal = this.refusedOnKey('Set-Acl', path, 'ChangePermissions');
     if (refusal !== null) return refusal;
@@ -2934,6 +2975,9 @@ class WindowsScheduledTaskAdapter implements IScheduledTaskProvider {
     this.pc.announceTaskRegistered(task);
     return task;
   }
+  taskLogonRefusal(account: string | undefined, logon: TaskLogon): string | null {
+    return taskLogonRefusal(this.pc.taskAccounts, account ?? this.pc.getCurrentUser(), logon);
+  }
   unregisterTask(name: string): string {
     const task = this.store().get(name.toLowerCase());
     if (!task) return `Cannot find scheduled task '${name}'.`;
@@ -3240,6 +3284,22 @@ class WindowsGpoAdapter implements IGpoProvider {
     return this.requireDc('New-GPO').newGpo(name, description);
   }
 
+  setGpoFlags(name: string, flags: number): AdOpResult {
+    return this.requireDc('Get-GPO').setGpoFlags(name, flags);
+  }
+
+  setGpoWmiFilter(name: string, filterName: string): AdOpResult {
+    return this.requireDc('Get-GPO').setGpoWmiFilter(name, filterName);
+  }
+
+  gpoPermissions(name: string): GpoPermissionInfo[] | null {
+    return this.requireDc('Get-GPPermission').gpoPermissions(name);
+  }
+
+  setGpoPermission(name: string, trustee: { name: string; type: string }, level: GpoPermissionLevel, replace: boolean): AdOpResult {
+    return this.requireDc('Set-GPPermission').setGpoPermission(name, trustee, level, replace);
+  }
+
   removeGpo(name: string, keepLinks?: boolean): AdOpResult {
     return this.requireDc('Remove-GPO').removeGpo(name, keepLinks);
   }
@@ -3295,7 +3355,7 @@ class WindowsGpoAdapter implements IGpoProvider {
     return this.requireDc('Set-GPInheritance').setGpInheritance(targetDn, blocked);
   }
 
-  getGpInheritance(targetDn: string): { dn: string; gpoInheritanceBlocked: boolean; gpoLinks: GpoLinkResultInfo[] } | null {
+  getGpInheritance(targetDn: string): GpInheritanceInfo | null {
     return this.requireDc('Get-GPInheritance').getGpInheritance(targetDn);
   }
 }
@@ -4207,7 +4267,7 @@ export function createWindowsPSProviders(
       advance: (ms) => (pc as unknown as { advanceTime: (ms: number) => void }).advanceTime(ms),
     }),
     users:          new WindowsUserAdapter(pc),
-    registry:       new WindowsRegistryAdapter(reg, (path, right) => pc.mayAccessRegistry(path, right)),
+    registry:       new WindowsRegistryAdapter(reg, (path, right) => pc.mayAccessRegistry(path, right), (security, group) => pc.registryKeySddlOf(security, group)),
     eventLog:       new WindowsEventLogAdapter(log),
     directoryAudit: pc.directoryAudit(),
     pipelineAudit:  pc.pipelineAudit(),
@@ -4216,7 +4276,11 @@ export function createWindowsPSProviders(
     vpn:            new WindowsVpnAdapter(pc),
     // Le fuseau vit sur l'identite de la machine, la meme que
     // `timedatectl` lit cote Linux (`PRD-NTP-Tutoriel.md` §5).
-    identity: (pc as unknown as { getTimezoneStore?: () => { timezone: string; setTimezone(n: string): void } }).getTimezoneStore?.() ?? null,
+    identity: {
+      get timezone(): string { return pc.getTimezoneStore().timezone; },
+      setTimezone: (name: string) => { pc.getTimezoneStore().setTimezone(name); },
+      mayChangeTimezone: () => pc.mayChangeTimezone(),
+    },
     scheduledTasks: new WindowsScheduledTaskAdapter(pc),
     disks:          new WindowsDiskAdapter(pc),
     wmi:            new WindowsWmiAdapter(pc),

@@ -82,7 +82,7 @@ describe('terminal_gap.md §9 — double-display fixes', () => {
 
   describe('§9.2 — "Welcome to Ubuntu" appears at most once on SSH login', () => {
     it('prints the welcome of the server once, and never keeps it in /etc/motd', async () => {
-      const server = new LinuxServer('SRV', 0, 0);
+      const server = new LinuxServer('linux-server', 'SRV', 0, 0);
       const pc = new LinuxPC('pc3', 0, 0);
       new Cable('motd').connect(server.getPort('eth0')!, pc.getPort('eth0')!);
       await server.executeCommand('ip addr add 10.0.0.2/24 dev eth0');

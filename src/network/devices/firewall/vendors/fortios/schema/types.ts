@@ -381,6 +381,7 @@ export interface FortiSessionTimers {
   readonly tcpTimeWaitSec: number;
   readonly tcpResetSec: number;
   readonly udpIdleSec: number;
+  readonly blockedSec: number;
 }
 
 export interface FortiGlobalSettings {
@@ -471,6 +472,7 @@ export interface AsymmetricRouting {
 export interface FortiVdomSettings {
   readonly centralNat: boolean;
   readonly tcpSessionWithoutSyn: boolean;
+  readonly recordsDeniedSessions: boolean;
   readonly strictSourceCheck: boolean;
   readonly asymmetricRouting: AsymmetricRouting;
   readonly opmode: 'nat' | 'transparent';

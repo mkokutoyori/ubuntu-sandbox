@@ -107,7 +107,6 @@ export function readDomainUser(directory: DomainDirectory, sam: string): DomainU
   if (user === undefined) return null;
   const control = Number(valueOf(user, 'userAccountControl') || '0');
   const computed = Number(valueOf(user, 'msDS-User-Account-Control-Computed') || '0');
-  const pwdLastSet = valueOf(user, 'pwdLastSet');
   const groups = groupsOf(directory, user.dn);
   const names = (local: boolean): string[] => groups.filter((g) => (scopeOf(g) === 'DomainLocal') === local).map((g) => valueOf(g, 'sAMAccountName'));
   return {
@@ -119,7 +118,7 @@ export function readDomainUser(directory: DomainDirectory, sam: string): DomainU
     enabled: (control & USER_ACCOUNT_CONTROL.ACCOUNTDISABLE) === 0,
     lockedOut: (computed & USER_ACCOUNT_CONTROL.LOCKOUT) !== 0,
     accountExpires: accountExpiresDate(valueOf(user, 'accountExpires')),
-    passwordLastSet: pwdLastSet === '' || pwdLastSet === '0' ? null : new Date(pwdLastSet),
+    passwordLastSet: fileTimeInstant(valueOf(user, 'pwdLastSet')),
     passwordExpires: accountExpiresDate(valueOf(user, 'msDS-UserPasswordExpiryTimeComputed')),
     minimumPasswordAgeDays: minimumPasswordAgeOf(directory, valueOf(user, 'msDS-ResultantPSO')),
     passwordRequired: (control & USER_ACCOUNT_CONTROL.PASSWD_NOTREQD) === 0,

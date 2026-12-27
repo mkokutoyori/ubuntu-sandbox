@@ -452,7 +452,7 @@ Routed Connections:
    treval{1}:   10.40.0.0/24 === 10.10.0.0/24
 Security Associations (1 up, 0 connecting):
    treval[1]: ESTABLISHED 21 minutes ago, 203.0.113.18[203.0.113.18]...203.0.113.2[203.0.113.2]
-   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: 494bbdd1_i fb827a7e_o
+   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: e99e5437_i 72b0b861_o
    treval{2}:   10.40.0.0/24 === 10.10.0.0/24
 ```
 
@@ -488,8 +488,8 @@ root@ecoute:~# 2 packets captured
 0 packets dropped by kernel
 tcpdump -n -r brezac.pcap
 reading from file brezac.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-13:13:41.642484 IP 203.0.113.2 > 203.0.113.18: ESP(spi=0x494bbdd1,seq=0x3), length 104
-13:13:45.642520 IP 203.0.113.2 > 203.0.113.18: ESP(spi=0x494bbdd1,seq=0x4), length 104
+13:13:41.642484 IP 203.0.113.2 > 203.0.113.18: ESP(spi=0xe99e5437,seq=0x3), length 104
+13:13:45.642520 IP 203.0.113.2 > 203.0.113.18: ESP(spi=0xe99e5437,seq=0x4), length 104
 [1]+  Done                    tcpdump -i eth0 -n -w brezac.pcap esp and host 203.0.113.18
 ```
 

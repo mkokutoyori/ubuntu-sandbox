@@ -54,7 +54,17 @@ SW-CLV>enable
 SW-CLV#show vlan brief
 VLAN Name                             Status    Ports
 ---- -------------------------------- --------- -------------------------------
-1    default                          active    Fa0/1, Fa0/2, Fa0/3, Fa0/4, Fa0/5, Fa0/6, Fa0/7, Fa0/8, Fa0/9, Fa0/10, Fa0/11, Fa0/12, Fa0/13, Fa0/14, Fa0/15, Fa0/16, Fa0/17, Fa0/18, Fa0/19, Fa0/20, Fa0/21, Fa0/22, Fa0/23, Fa0/24, Gi0/1, Gi0/2
+1    default                          active    Fa0/1, Fa0/2, Fa0/3, Fa0/4
+                                                Fa0/5, Fa0/6, Fa0/7, Fa0/8
+                                                Fa0/9, Fa0/10, Fa0/11, Fa0/12
+                                                Fa0/13, Fa0/14, Fa0/15, Fa0/16
+                                                Fa0/17, Fa0/18, Fa0/19, Fa0/20
+                                                Fa0/21, Fa0/22, Fa0/23, Fa0/24
+                                                Gi0/1, Gi0/2
+1002 fddi-default                     act/unsup
+1003 token-ring-default               act/unsup
+1004 fddinet-default                  act/unsup
+1005 trnet-default                    act/unsup
 ```
 
 Un seul VLAN, le numéro 1, et tous les ports dedans : la grande salle sans cloisons. Créons nos quatre VLAN :
@@ -105,7 +115,7 @@ SW-CLV(config-if)#switchport trunk encapsulation dot1q
 SW-CLV(config-if)#switchport mode trunk
 SW-CLV(config-if)#switchport trunk allowed vlan 10,20,30,40
 SW-CLV(config-if)#end
-*Dec 22 07:39:59.606: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 22 07:39:59.506: %SYS-5-CONFIG_I: Configured from console by console
 SW-CLV#write memory
 Building configuration...
 [OK]
@@ -119,11 +129,20 @@ Contrôlons :
 SW-CLV#show vlan brief
 VLAN Name                             Status    Ports
 ---- -------------------------------- --------- -------------------------------
-1    default                          active    Fa0/6, Fa0/7, Fa0/8, Fa0/9, Fa0/10, Fa0/11, Fa0/12, Fa0/13, Fa0/14, Fa0/15, Fa0/16, Fa0/17, Fa0/18, Fa0/19, Fa0/20, Fa0/21, Fa0/22, Fa0/23, Fa0/24, Gi0/1, Gi0/2
+1    default                          active    Fa0/6, Fa0/7, Fa0/8, Fa0/9
+                                                Fa0/10, Fa0/11, Fa0/12, Fa0/13
+                                                Fa0/14, Fa0/15, Fa0/16, Fa0/17
+                                                Fa0/18, Fa0/19, Fa0/20, Fa0/21
+                                                Fa0/22, Fa0/23, Fa0/24, Gi0/1
+                                                Gi0/2
 10   GUICHET                          active    Fa0/2
 20   VISITEURS                        active    Fa0/4
 30   SERVEURS                         active    Fa0/5
 40   CONSEIL                          active    Fa0/3
+1002 fddi-default                     act/unsup
+1003 token-ring-default               act/unsup
+1004 fddinet-default                  act/unsup
+1005 trnet-default                    act/unsup
 SW-CLV#show interfaces trunk
 Port        Mode             Encapsulation  Status        Native vlan
 Fa0/1       on               802.1q         trunking      1
@@ -246,12 +265,12 @@ Et le guichet joint enfin sa passerelle, à travers le commutateur, le trunk et 
 ```console
 root@pc-guichet:~# ping -c 2 10.60.10.1
 PING 10.60.10.1 (10.60.10.1) 56(84) bytes of data.
-64 bytes from 10.60.10.1: icmp_seq=1 ttl=64 time=0.059 ms
+64 bytes from 10.60.10.1: icmp_seq=1 ttl=64 time=0.074 ms
 64 bytes from 10.60.10.1: icmp_seq=2 ttl=64 time=0.036 ms
 
 --- 10.60.10.1 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.036/0.047/0.059/0.011 ms
+rtt min/avg/max/mdev = 0.036/0.055/0.074/0.019 ms
 ```
 
 Peut-il joindre son collègue conseiller, branché sur le port d'à côté du même commutateur ?
@@ -396,8 +415,6 @@ Le ping passe. Mais au nom de quelle règle ? Regardons la session :
 FGT-CLV # diagnose sys session filter clear
 FGT-CLV # diagnose sys session filter dst 10.60.40.10
 FGT-CLV # diagnose sys session list
-[... 14 lignes omises ...]
-serial=00000006 tos=ff/ff app_list=0 app=0 url_cat=0
 session info: proto=1 proto_state=00 duration=1 expire=59 timeout=60
 flags=00000000 sockflag=00000000 sockport=0 av_idx=0 use=3
 origin-shaper=
@@ -410,10 +427,10 @@ tx speed(Bps/kbps): 0/0 rx speed(Bps/kbps): 0/0
 orgin->sink: org pre->post, reply pre->post dev=13->16/16->13
 gwy=10.60.40.10/10.60.10.10
 hook=post dir=org act=noop 10.60.10.10:4->10.60.40.10:8(0.0.0.0:0)
-hook=pre dir=reply act=noop 10.60.40.10:8->10.60.10.10:4(0.0.0.0:0)
+hook=pre dir=reply act=noop 10.60.40.10:4->10.60.10.10:0(0.0.0.0:0)
 misc=0 policy_id=0 auth_info=0 chk_client_info=0 vd=0
-serial=00000007 tos=ff/ff app_list=0 app=0 url_cat=0
-total session 2
+serial=00000004 tos=ff/ff app_list=0 app=0 url_cat=0
+total session 1
 ```
 
 `policy_id=0` : **aucune politique**. Le trafic est passé sans qu'on ait écrit la moindre règle, donc sans restriction de service, sans inspection, et sans journal. Un ver qui attaque un poste du guichet se promènerait chez les conseillers sans croiser personne.
@@ -431,7 +448,7 @@ FGT-CLV (AGENTS) # set intrazone deny
 FGT-CLV (AGENTS) # next
 FGT-CLV (zone) # end
 FGT-CLV # diagnose sys session clear
-2 sessions cleared
+1 sessions cleared
 ```
 
 ```console

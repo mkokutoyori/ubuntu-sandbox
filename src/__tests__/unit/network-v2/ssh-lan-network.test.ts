@@ -56,8 +56,8 @@ describe('SSH LAN — network coherence', () => {
 
   // 24
   it('S24 — `ping -c 1` to an unreachable IP reports loss/timeout', async () => {
-    const out = (await sshExec(lan.pc1, PC2_IP, 'ping -c 1 192.0.2.99')).stdout;
-    expect(out.toLowerCase()).toMatch(/100% packet loss|destination host unreachable|unreachable|no route/);
+    const { stdout, stderr } = await sshExec(lan.pc1, PC2_IP, 'ping -c 1 192.0.2.99');
+    expect(`${stdout}${stderr}`.toLowerCase()).toMatch(/100% packet loss|destination host unreachable|unreachable|no route/);
   });
 
   // 25

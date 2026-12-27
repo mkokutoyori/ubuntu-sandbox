@@ -119,6 +119,8 @@ export class PamLab {
           size: content?.length ?? 0,
           accessTime: times.access,
           modifyTime: times.modify,
+          uid: 0,
+          inode: 0,
         };
       },
       mkdirp: () => undefined,

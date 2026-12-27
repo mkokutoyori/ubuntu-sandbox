@@ -5,9 +5,14 @@ export interface FsPrincipal {
   readonly name: string;
   readonly groups: readonly string[];
   readonly administrator: boolean;
+  readonly denyOnlyGroups?: readonly string[];
+  readonly owner?: string;
+  readonly backupIntent?: boolean;
 }
 
 export type FsRight = FsAccessRight;
+
+export const ADMINISTRATORS_OWNER = 'BUILTIN\\Administrators';
 
 const DENIED = { ok: false, error: 'Access is denied.' } as const;
 
@@ -19,13 +24,28 @@ export function accessIdentities(who: FsPrincipal): ReadonlySet<string> {
   return new Set([
     who.name.toLowerCase(), 'everyone', 'authenticated users', 'users', 'interactive',
     ...who.groups.map((group) => group.toLowerCase()),
+    ...(who.administrator ? ['administrators'] : []),
   ]);
 }
 
+export function ownsObject(fs: WindowsFileSystem, path: string, who: FsPrincipal): boolean {
+  const owner = fs.getOwner(path);
+  return [...accessIdentities(who)].some((identity) => fs.sameAccount(identity, owner));
+}
+
+export function mayReadPermissions(fs: WindowsFileSystem, path: string, who: FsPrincipal): boolean {
+  return ownsObject(fs, path, who) || permits(fs, path, who, 'read-permissions');
+}
+
+export function mayChangePermissions(fs: WindowsFileSystem, path: string, who: FsPrincipal): boolean {
+  return !fs.isRemote(path) && (ownsObject(fs, path, who) || permits(fs, path, who, 'change-permissions'));
+}
+
 export function permits(fs: WindowsFileSystem, path: string, who: FsPrincipal, right: FsRight): boolean {
-  if (who.administrator || fs.isRemote(path)) return true;
+  if (who.backupIntent === true || fs.isRemote(path)) return true;
   const target = fs.exists(path) ? path : nearestExisting(fs, parentOf(path));
-  return fs.accessAllowed(target, accessIdentities(who), fs.exists(path) ? right : 'read');
+  if (!fs.exists(target)) return true;
+  return fs.accessAllowed(target, accessIdentities(who), fs.exists(path) ? right : 'read', new Set(who.denyOnlyGroups ?? []));
 }
 
 function nearestExisting(fs: WindowsFileSystem, path: string): string {
@@ -67,16 +87,39 @@ const REFUSED_RIGHT: Readonly<Record<string, AuditedRight>> = {
   rmdir: 'delete', rmdirRecursive: 'delete', deleteFile: 'delete', deleteDirectory: 'delete', moveFile: 'delete', renameEntry: 'delete',
 };
 
+const CREATED_PATH: Readonly<Record<string, number>> = { createFile: 0, appendFile: 0, mkdir: 0, makeDirectories: 0, copyFile: 1 };
+
+function firstMissing(fs: WindowsFileSystem, path: string): string | null {
+  let missing: string | null = null;
+  for (let current = path; current.length > 3 && !fs.exists(current); current = parentOf(current)) missing = current;
+  return missing;
+}
+
+function ownCreated(fs: WindowsFileSystem, from: string, to: string, owner: string): void {
+  for (let current = to; current.length >= from.length; current = parentOf(current)) {
+    fs.setOwner(current, owner);
+    if (current === parentOf(current)) return;
+  }
+}
+
 export function guardedFileSystem(fs: WindowsFileSystem, who: FsPrincipal, actor?: FileActor): WindowsFileSystem {
-  if (who.administrator && actor === undefined) return fs;
   return new Proxy(fs, {
     get(target, property) {
       const original = Reflect.get(target, property, target) as unknown;
       if (typeof original !== 'function') return original;
-      const guard = typeof property === 'string' && !who.administrator ? GUARDS[property] : undefined;
+      const guard = typeof property === 'string' ? GUARDS[property] : undefined;
+      const createdAt = typeof property === 'string' && who.owner !== undefined ? CREATED_PATH[property] : undefined;
       return (...args: unknown[]) => {
         const refusal = guard?.(target, who, args) ?? null;
-        const perform = (): unknown => (original as (...a: unknown[]) => unknown).apply(target, args);
+        const run = (): unknown => (original as (...a: unknown[]) => unknown).apply(target, args);
+        const perform = (): unknown => {
+          const keepsOwner = (args[2] as { security?: boolean } | undefined)?.security === true;
+          const created = createdAt === undefined || keepsOwner ? null : args[createdAt] as string;
+          const missing = created === null || target.isRemote(created) ? null : firstMissing(target, created);
+          const outcome = run();
+          if (created !== null && missing !== null) ownCreated(target, missing, created, who.owner!);
+          return outcome;
+        };
         if (refusal === null) return actor === undefined ? perform() : target.actingAs(actor, perform);
         const right = REFUSED_RIGHT[property as string];
         if (right !== undefined) target.noteRefusal(args[0] as string, right, actor);
@@ -87,11 +130,15 @@ export function guardedFileSystem(fs: WindowsFileSystem, who: FsPrincipal, actor
 }
 
 export function principalOf(
-  users: { getGroupsForUser(name: string): Array<{ name: string }>; membershipNamesOf(name: string): string[]; isAdmin(name?: string): boolean },
+  users: { getGroupsForUser(name: string): Array<{ name: string }>; membershipNamesOf(name: string): string[]; isAdmin(name?: string): boolean; qualifiedAccountName(name: string): string | null },
   name: string,
 ): FsPrincipal {
   const [account, ...domainGroups] = users.membershipNamesOf(name);
-  return { name: account, groups: [...users.getGroupsForUser(name).map((group) => group.name), ...domainGroups], administrator: users.isAdmin(name) };
+  const administrator = users.isAdmin(name);
+  return {
+    name: account, groups: [...users.getGroupsForUser(name).map((group) => group.name), ...domainGroups], administrator,
+    owner: administrator ? ADMINISTRATORS_OWNER : users.qualifiedAccountName(account) ?? account,
+  };
 }
 
 export function accessDenied(fs: WindowsFileSystem, path: string, who: FsPrincipal, right: FsRight): boolean {

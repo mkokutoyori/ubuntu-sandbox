@@ -15,6 +15,7 @@ import { simulationNowMs } from '../../core/SystemClock';
 import { IanaServiceRegistry } from '../../core/ports/IanaServiceRegistry';
 import { normalizeWindowsPath, uncRootOf } from './windowsPath';
 import { WINDOWS_PROGRAMS, type WinProgram } from './WinPrograms';
+import { homeModuleManifests } from './PowerShellHomeModules';
 import {
   ERROR_ACCESS_DENIED, ERROR_DIR_NOT_EMPTY, ERROR_DIRECTORY, ERROR_DUPLICATE_NAME, ERROR_FILE_NOT_FOUND,
   ERROR_INVALID_NAME, ERROR_NOT_SAME_DEVICE, ERROR_NOT_SUPPORTED, ERROR_PATH_NOT_FOUND, ERROR_SHARING_VIOLATION,
@@ -52,7 +53,7 @@ export interface WinACE {
   generic?: boolean;
 }
 
-export type FsAccessRight = 'read' | 'write' | 'create-folder';
+export type FsAccessRight = 'read' | 'write' | 'create-folder' | 'read-permissions' | 'change-permissions' | 'take-ownership';
 
 const ROOT_ACL: readonly WinACE[] = [
   { principal: 'BUILTIN\\Administrators', type: 'allow', permissions: ['FullControl'], inherit: ['OI', 'CI'] },
@@ -99,13 +100,14 @@ function canonicalOrder(acl: readonly WinACE[]): WinACE[] {
   return acl.map((ace, index) => ({ ace, index })).sort((x, y) => rank(x.ace) - rank(y.ace) || x.index - y.index).map(({ ace }) => ace);
 }
 
+const ACCESS_NEEDED: Readonly<Record<FsAccessRight, readonly string[]>> = {
+  read: ['ReadData'], write: ['WriteData'], 'create-folder': ['CreateDirectories'],
+  'read-permissions': ['ReadPermissions'], 'change-permissions': ['ChangePermissions'], 'take-ownership': ['TakeOwnership'],
+};
+
 export function grantsRight(permissions: readonly string[], right: FsAccessRight): boolean {
-  return permissions.some((permission) => {
-    const word = permission.toLowerCase();
-    if (word === 'fullcontrol' || word === 'modify') return true;
-    if (right === 'read') return word === 'read' || word === 'readandexecute';
-    return word === 'write' || (right === 'create-folder' && word === 'appenddata');
-  });
+  const needed = fileRightsMask(ACCESS_NEEDED[right]);
+  return (fileRightsMask(permissions) & needed) === needed;
 }
 
 /**
@@ -306,6 +308,9 @@ export class WindowsFileSystem {
       'C:\\Windows\\SysWOW64',
       'C:\\Windows\\Temp',
       'C:\\Windows\\Logs',
+      'C:\\Windows\\security',
+      'C:\\Windows\\security\\database',
+      'C:\\Windows\\security\\logs',
     ];
     for (const dir of dirs) {
       this.mkdirp(dir);
@@ -509,6 +514,10 @@ export class WindowsFileSystem {
     }
 
     for (const program of WINDOWS_PROGRAMS) this.installProgram(program);
+    for (const [path, content] of homeModuleManifests()) {
+      this.mkdirp(path.slice(0, path.lastIndexOf('\\')));
+      this.createFile(path, content);
+    }
 
     // Pre-populated sample data files used by tests and demonstrations
     const dataFiles: Array<[string, string]> = [

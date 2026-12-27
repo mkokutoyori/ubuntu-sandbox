@@ -1,3 +1,4 @@
+import { boundBoolean } from '@/powershell/cmdlets/cimCommon';
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
@@ -953,12 +954,6 @@ function parseTimeSpanMs(raw: PSValue): number | undefined {
   return (((Number(m[1] ?? 0) * 24 + Number(m[2])) * 60 + Number(m[3])) * 60 + Number(m[4])) * 1000;
 }
 
-function parseBooleanValue(raw: PSValue): boolean | undefined {
-  if (typeof raw === 'boolean') return raw;
-  const text = psValueToString(raw).trim().toLowerCase();
-  return text === 'true' || text === '$true' ? true : text === 'false' || text === '$false' ? false : undefined;
-}
-
 function transportServiceToPSObject(s: TransportServiceInfo): Record<string, PSValue> {
   return {
     Name: s.name,
@@ -997,6 +992,7 @@ export class SetTransportServiceCmdlet implements ICmdlet {
     'Identity', 'MessageTrackingLogEnabled', 'MessageTrackingLogMaxAge', 'MessageTrackingLogMaxDirectorySize', 'MessageTrackingLogMaxFileSize',
     'MessageTrackingLogPath', 'MessageTrackingLogSubjectLoggingEnabled',
   ] as const;
+  readonly booleanParameters = ['MessageTrackingLogEnabled', 'MessageTrackingLogSubjectLoggingEnabled'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const exchange = requireExchange(ctx, 'Set-TransportService');
@@ -1010,15 +1006,10 @@ export class SetTransportServiceCmdlet implements ICmdlet {
       ctx.emitError(`Set-TransportService : Cannot process argument transformation on parameter '${parameter}'. Cannot convert value "${psValueToString(raw)}" to the type this parameter expects.`);
       return null;
     };
-    const flag = (parameter: string, key: 'messageTrackingLogEnabled' | 'messageTrackingLogSubjectLoggingEnabled'): boolean => {
-      const raw = ctx.named[parameter.toLowerCase()];
-      if (raw === undefined) return true;
-      const parsed = parseBooleanValue(raw);
-      if (parsed === undefined) { reject(parameter, raw); return false; }
-      change[key] = parsed;
-      return true;
-    };
-    if (!flag('MessageTrackingLogEnabled', 'messageTrackingLogEnabled') || !flag('MessageTrackingLogSubjectLoggingEnabled', 'messageTrackingLogSubjectLoggingEnabled')) return null;
+    for (const key of ['messageTrackingLogEnabled', 'messageTrackingLogSubjectLoggingEnabled'] as const) {
+      const given = boundBoolean(ctx.named[key.toLowerCase()]);
+      if (given !== undefined) change[key] = given;
+    }
     for (const [parameter, key] of [['MessageTrackingLogMaxFileSize', 'messageTrackingLogMaxFileSizeBytes'], ['MessageTrackingLogMaxDirectorySize', 'messageTrackingLogMaxDirectorySizeBytes']] as const) {
       const raw = ctx.named[parameter.toLowerCase()];
       if (raw === undefined) continue;

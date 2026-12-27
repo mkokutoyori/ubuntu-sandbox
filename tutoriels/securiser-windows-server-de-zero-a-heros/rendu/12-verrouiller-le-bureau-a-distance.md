@@ -12,7 +12,7 @@ Nous sommes sur `PC-PIRATE`, de l'autre côté du routeur. Au chapitre 1, `nmap`
 user@pc-pirate:~$ nmap -sV -p 3389 192.168.20.10
 Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 08:26 UTC
 Note: Host seems down. If it is really up, but blocking our ping probes, try -Pn
-Nmap done: 1 IP address (0 hosts up) scanned in 0.05 seconds
+Nmap done: 1 IP address (0 hosts up) scanned in 3.00 seconds
 user@pc-pirate:~$ nmap -Pn -sV -p 3389 192.168.20.10
 Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 08:26 UTC
 Nmap scan report for 192.168.20.10
@@ -22,7 +22,7 @@ PORT     STATE SERVICE       VERSION
 Service Info: OS: Windows; CPE: cpe:/o:microsoft:windows
 
 Service detection performed. Please report any incorrect results at https://nmap.org/submit/ .
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 6.00 seconds
 ```
 
 La première réponse est amusante : « l'hôte semble éteint ». Avant de frapper aux portes, `nmap` vérifie qu'il y a quelqu'un, en essayant les ports 80 et 443. Ici, personne ne lui répond, pas même pour dire non.
@@ -65,7 +65,7 @@ PORT      STATE SERVICE       VERSION
 Service Info: OS: Windows; CPE: cpe:/o:microsoft:windows
 
 Service detection performed. Please report any incorrect results at https://nmap.org/submit/ .
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 92.00 seconds
 ```
 
 Trouvé, et reconnu : `nmap` identifie le service à sa **réponse**, pas à son numéro de port. Les 1001 autres ports se sont tus, et cela n'a rien changé : il suffit qu'un seul parle. Balayer les 65 535 ports d'une machine demande de la patience, pas du talent. Changer de port vous débarrasse des robots les plus paresseux, donc d'un peu de bruit dans les journaux, mais ce n'est **pas une protection**. Et cela a un prix : tous vos utilisateurs doivent maintenant taper `mstsc /v:192.168.20.10:13389`.
@@ -107,10 +107,10 @@ Que se passe-t-il pour un client qui refuse NLA ? Sous Linux, le client du Burea
 
 ```console
 user@pc-pirate:~$ xfreerdp /v:192.168.20.10 /u:adm-tech /p:Arpege2020 /cert:ignore /sec:tls
-[08:26:26:503] [62:63] [WARN][com.freerdp.core.nego] - Error: HYBRID_REQUIRED_BY_SERVER
-[08:26:26:503] [62:63] [ERROR][com.freerdp.core.nego] - Protocol Security Negotiation Failure
-[08:26:26:503] [62:63] [ERROR][com.freerdp.core] - rdp_client_connect:freerdp_set_last_error_ex ERRCONNECT_SECURITY_NEGO_CONNECT_FAILED [0x0002000C]
-[08:26:26:503] [62:63] [ERROR][com.freerdp.core.connection] - Error: protocol security negotiation or connection failure
+[08:26:40:153] [62:63] [WARN][com.freerdp.core.nego] - Error: HYBRID_REQUIRED_BY_SERVER
+[08:26:40:153] [62:63] [ERROR][com.freerdp.core.nego] - Protocol Security Negotiation Failure
+[08:26:40:153] [62:63] [ERROR][com.freerdp.core] - rdp_client_connect:freerdp_set_last_error_ex ERRCONNECT_SECURITY_NEGO_CONNECT_FAILED [0x0002000C]
+[08:26:40:153] [62:63] [ERROR][com.freerdp.core.connection] - Error: protocol security negotiation or connection failure
 ```
 
 `HYBRID_REQUIRED_BY_SERVER` : le serveur exige NLA (son nom technique est « sécurité hybride »), et raccroche. Aucun mot de passe n'a été échangé, aucune session n'a été créée.
@@ -121,19 +121,19 @@ Le pirate accepte donc NLA. Il connaît un nom de compte, `adm-tech`, et essaie 
 
 ```console
 user@pc-pirate:~$ xfreerdp /v:192.168.20.10 /u:adm-tech /p:Arpege2020 /cert:ignore +auth-only
-[08:26:26:503] [62:63] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
-[08:26:26:503] [62:63] [WARN][com.freerdp.core.nla] - SPNEGO received NTSTATUS: STATUS_LOGON_FAILURE [0xC000006D] from server
-[08:26:26:503] [62:63] [ERROR][com.freerdp.core] - nla_recv_pdu:freerdp_set_last_error_ex ERRCONNECT_LOGON_FAILURE [0x00020014]
-[08:26:26:503] [62:63] [ERROR][com.freerdp.core.rdp] - rdp_recv_callback: CONNECTION_STATE_NLA - nla_recv_pdu() fail
-[08:26:26:503] [62:63] [ERROR][com.freerdp.core.transport] - transport_check_fds: transport->ReceiveCallback() - -1
-[08:26:26:503] [62:63] [ERROR][com.freerdp.core] - Authentication only, exit status 1
+[08:26:40:153] [62:63] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
+[08:26:40:153] [62:63] [WARN][com.freerdp.core.nla] - SPNEGO received NTSTATUS: STATUS_LOGON_FAILURE [0xC000006D] from server
+[08:26:40:153] [62:63] [ERROR][com.freerdp.core] - nla_recv_pdu:freerdp_set_last_error_ex ERRCONNECT_LOGON_FAILURE [0x00020014]
+[08:26:40:153] [62:63] [ERROR][com.freerdp.core.rdp] - rdp_recv_callback: CONNECTION_STATE_NLA - nla_recv_pdu() fail
+[08:26:40:153] [62:63] [ERROR][com.freerdp.core.transport] - transport_check_fds: transport->ReceiveCallback() - -1
+[08:26:40:153] [62:63] [ERROR][com.freerdp.core] - Authentication only, exit status 1
 ```
 
 Refusé : `STATUS_LOGON_FAILURE`. Le chapitre 6 a servi à quelque chose. Et comme toujours, le serveur a noté :
 
 ```powershell
 PS C:\Users\Administrator> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1).Message -split "`n" | Select-String 'Account Name|Logon Type|Failure Reason|Workstation Name|Source Network Address|Authentication Package'
-	Account Name:		SRV-ARPEGE$
+	Account Name:		-
 Logon Type:			3
 	Account Name:		adm-tech
 	Failure Reason:		Unknown user name or bad password.
@@ -234,7 +234,7 @@ Host is up (0.000081s latency).
 PORT     STATE SERVICE
 3389/tcp open  ms-wbt-server
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 0.00 seconds
 ```
 
 ::: question
@@ -262,12 +262,12 @@ Host is up.
 PORT     STATE    SERVICE
 3389/tcp filtered ms-wbt-server
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 2.00 seconds
 user@pc-pirate:~$ xfreerdp /v:192.168.20.10 /u:adm-tech /p:peu-importe /cert:ignore +auth-only
-[08:26:27:957] [62:63] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
-[08:26:27:957] [62:63] [ERROR][com.freerdp.core] - freerdp_tcp_connect:freerdp_set_last_error_ex ERRCONNECT_CONNECT_FAILED [0x00020006]
-[08:26:27:957] [62:63] [ERROR][com.freerdp.core] - failed to connect to 192.168.20.10
-[08:26:27:957] [62:63] [ERROR][com.freerdp.core] - Authentication only, exit status 1
+[08:26:42:657] [62:63] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
+[08:26:42:657] [62:63] [ERROR][com.freerdp.core] - freerdp_tcp_connect:freerdp_set_last_error_ex ERRCONNECT_CONNECT_FAILED [0x00020006]
+[08:26:42:657] [62:63] [ERROR][com.freerdp.core] - failed to connect to 192.168.20.10
+[08:26:42:657] [62:63] [ERROR][com.freerdp.core] - Authentication only, exit status 1
 ```
 
 `filtered` : cette fois, le port 3389 se tait comme les autres. Le pirate n'atteint plus le service, donc il ne peut plus ni deviner un mot de passe, ni verrouiller un compte, ni exploiter une faille de RDP. Et le technicien, lui, entre toujours :

@@ -13,7 +13,7 @@
  */
 
 import { nanosecondStamp } from './eventlog/NanosecondStamp';
-import type { WindowsLogonDetails, WindowsLogonFailureCause, WindowsPrivilegeUsedPayload } from './events';
+import type { WindowsLogonDetails, WindowsLogonFailureCause, WindowsPrivilegeUsedPayload, WindowsSessionLinkEventPayload } from './events';
 import type { AuditedRight } from './WindowsFileSystem';
 import { shippedImagePath } from './WinPrograms';
 import { START_TYPE_CODES, type ServiceStartType } from './WindowsServiceManager';
@@ -177,6 +177,7 @@ const FAILURE_STATUS: Record<LogonFailureCause, { status: string; subStatus: str
   workstation: { status: '0xC0000070', subStatus: '0x0', reason: '%%2312' },
   'password-expired': { status: '0xC0000071', subStatus: '0x0', reason: '%%2309' },
   'logon-type': { status: '0xC000015B', subStatus: '0x0', reason: '%%2308' },
+  'no-logon-servers': { status: '0xC000005E', subStatus: '0x0', reason: '%%2304' },
 };
 
 const FILE_ACCESS: Readonly<Record<AuditedRight, { codes: readonly string[]; mask: string }>> = {
@@ -196,6 +197,8 @@ export interface FileAccess {
 
 const NO_TRANSACTION = '{00000000-0000-0000-0000-000000000000}';
 const NULL_SUBJECT = { TargetUserSid: 'S-1-0-0', TargetUserName: '-', TargetDomainName: '-', TargetLogonId: '0x0' } as const;
+const NULL_CALLER: Record<string, string> = { SubjectUserSid: 'S-1-0-0', SubjectUserName: '-', SubjectDomainName: '-', SubjectLogonId: '0x0' };
+const NETWORK_LOGON_PROCESSES: ReadonlySet<string> = new Set(['NtLmSsp', 'Kerberos']);
 const SHARE_READ = { AccessMask: '0x1', AccessList: '%%4416\n\t\t\t\t' } as const;
 
 const hex = (value: number): string => `0x${value.toString(16)}`;
@@ -336,6 +339,10 @@ export class WindowsSecurityAudit {
     this.record(eventId, 'SuccessAudit', fields, message);
   }
 
+  private callerFields(details: LogonDetails): Record<string, string> {
+    return NETWORK_LOGON_PROCESSES.has((details.logonProcess ?? '').trim()) ? NULL_CALLER : this.subjectFields('SYSTEM');
+  }
+
   // ─── Logon / logoff ────────────────────────────────────────────────────
 
   /**
@@ -351,7 +358,7 @@ export class WindowsSecurityAudit {
     this.identity.openSession(name, id);
     const target = this.targetFields(name);
     this.record(SECURITY_EVENT.LOGON_SUCCESS, 'SuccessAudit', {
-      ...this.subjectFields('SYSTEM'),
+      ...this.callerFields(details),
       TargetUserSid: target.TargetSid, TargetUserName: target.TargetUserName,
       TargetDomainName: target.TargetDomainName, TargetLogonId: id,
       LogonType: String(logonType),
@@ -381,8 +388,8 @@ export class WindowsSecurityAudit {
     const codes = FAILURE_STATUS[cause];
     const target = this.targetFields(name);
     this.record(SECURITY_EVENT.LOGON_FAILURE, 'FailureAudit', {
-      ...this.subjectFields('SYSTEM'),
-      TargetUserSid: cause === 'unknown-user' ? 'S-1-0-0' : target.TargetSid,
+      ...this.callerFields(details),
+      TargetUserSid: 'S-1-0-0',
       TargetUserName: target.TargetUserName, TargetDomainName: target.TargetDomainName,
       Status: codes.status, FailureReason: codes.reason, SubStatus: codes.subStatus,
       LogonType: String(logonType),
@@ -472,8 +479,8 @@ export class WindowsSecurityAudit {
    * 4778 — une session Terminal Services existante (`Disconnected`) a été
    * reconnectée par le même utilisateur (PRD-Winlogon.md §2.1 P4).
    */
-  sessionReconnected(name: string, logonType = 10, logonId?: string): void {
-    this.windowStationEvent(SECURITY_EVENT.SESSION_RECONNECTED, name, logonId);
+  sessionReconnected(link: WindowsSessionLinkEventPayload, logonId?: string): void {
+    this.windowStationEvent(SECURITY_EVENT.SESSION_RECONNECTED, link, logonId);
   }
 
   /**
@@ -482,14 +489,15 @@ export class WindowsSecurityAudit {
    * côté serveur (contrairement à 4634), d'où `logonId` réutilisant celui
    * du 4624 d'origine plutôt que d'en émettre un nouveau.
    */
-  sessionDisconnected(name: string, logonType = 10, logonId?: string): void {
-    this.windowStationEvent(SECURITY_EVENT.SESSION_DISCONNECTED, name, logonId);
+  sessionDisconnected(link: WindowsSessionLinkEventPayload, logonId?: string): void {
+    this.windowStationEvent(SECURITY_EVENT.SESSION_DISCONNECTED, link, logonId);
   }
 
-  private windowStationEvent(eventId: number, name: string, logonId: string | undefined): void {
-    const session = this.identity.subjectOf(name);
+  private windowStationEvent(eventId: number, link: WindowsSessionLinkEventPayload, logonId: string | undefined): void {
+    const session = this.identity.subjectOf(link.account);
     this.record(eventId, 'SuccessAudit', {
-      AccountName: session.name, AccountDomain: session.domain, LogonID: logonId ?? session.logonId, SessionName: 'RDP-Tcp#0',
+      AccountName: session.name, AccountDomain: session.domain, LogonID: logonId ?? session.logonId,
+      SessionName: (link.sessionName ?? '').replace(/^rdp-tcp/, 'RDP-Tcp'), ClientName: link.clientName ?? 'Unknown', ClientAddress: link.clientAddress,
     });
   }
 

@@ -41,7 +41,7 @@ export interface WindowsUser {
   password: string;
   passwordRequired: boolean;
   userMayChangePassword: boolean;
-  passwordLastSet: Date;
+  passwordLastSet: Date | null;
   lastLogon: Date | null;
   builtIn: boolean;
   /** Previous passwords, most-recent-first — checked against /uniquepw. */
@@ -102,8 +102,10 @@ export const WELL_KNOWN_GROUP_SIDS: Readonly<Record<string, string>> = {
   'Users': 'S-1-5-32-545',
   'Guests': 'S-1-5-32-546',
   'Power Users': 'S-1-5-32-547',
+  'Backup Operators': 'S-1-5-32-551',
   'Remote Desktop Users': 'S-1-5-32-555',
   'Network Configuration Operators': 'S-1-5-32-556',
+  'Performance Log Users': 'S-1-5-32-559',
   'Event Log Readers': 'S-1-5-32-573',
   'Remote Management Users': 'S-1-5-32-580',
 };
@@ -118,6 +120,8 @@ const WELL_KNOWN_PRINCIPAL_NAMES: Readonly<Record<string, string>> = {
 };
 
 const SYSTEM_ACCOUNT = 'SYSTEM';
+
+export const SYSTEM_TOKEN_SIDS: ReadonlySet<string> = new Set([SYSTEM_SID, EVERYONE_SID, AUTHENTICATED_USERS_SID]);
 
 export function isSystemAccount(name: string): boolean {
   return /^(?:nt authority\\)?system$/i.test(name) || name.toUpperCase() === SYSTEM_SID;
@@ -152,7 +156,10 @@ export function describeCountryCode(code: number): string {
 }
 
 const RIGHT_CHECKED_LOGONS: ReadonlyMap<number, { readonly token: TokenLogon; readonly right: LogonKind }> = new Map([
+  [2, { token: 'interactive', right: 'interactive' }],
   [3, { token: 'network', right: 'network' }],
+  [4, { token: 'batch', right: 'batch' }],
+  [5, { token: 'service', right: 'service' }],
   [8, { token: 'network', right: 'network' }],
   [10, { token: 'remote-interactive', right: 'remote-interactive' }],
 ]);
@@ -306,7 +313,7 @@ export class WindowsUserManager {
       name: 'Guest', fullName: '', description: 'Built-in account for guest access to the computer/domain',
       sid: WELL_KNOWN_ACCOUNT_SIDS.guest, enabled: false, password: '',
       passwordRequired: false, userMayChangePassword: false,
-      passwordLastSet: this.nowDate(), lastLogon: null, builtIn: true,
+      passwordLastSet: null, lastLogon: null, builtIn: true,
       passwordHistory: [], failedLogonCount: 0, lockedUntil: null, accountExpires: null,
     });
 
@@ -314,7 +321,7 @@ export class WindowsUserManager {
       name: 'DefaultAccount', fullName: '', description: 'A user account managed by the system.',
       sid: WELL_KNOWN_ACCOUNT_SIDS.defaultaccount, enabled: false, password: '',
       passwordRequired: false, userMayChangePassword: false,
-      passwordLastSet: this.nowDate(), lastLogon: null, builtIn: true,
+      passwordLastSet: null, lastLogon: null, builtIn: true,
       passwordHistory: [], failedLogonCount: 0, lockedUntil: null, accountExpires: null,
     });
 
@@ -349,7 +356,7 @@ export class WindowsUserManager {
     });
     this.addGroup({
       name: 'Users', description: 'Users are prevented from making accidental or intentional system-wide changes',
-      sid: WELL_KNOWN_GROUP_SIDS['Users'], members: ['User'], builtIn: true,
+      sid: WELL_KNOWN_GROUP_SIDS['Users'], members: ['NT AUTHORITY\\Authenticated Users', 'NT AUTHORITY\\INTERACTIVE', 'User'], builtIn: true,
     });
     this.addGroup({
       name: 'Guests', description: 'Guests have the same access as members of the Users group by default',
@@ -358,6 +365,16 @@ export class WindowsUserManager {
     this.addGroup({
       name: 'Power Users', description: 'Power Users are included for backwards compatibility',
       sid: WELL_KNOWN_GROUP_SIDS['Power Users'], members: [], builtIn: true,
+    });
+    this.addGroup({
+      name: 'Backup Operators',
+      description: 'Backup Operators can override security restrictions for the sole purpose of backing up or restoring files',
+      sid: WELL_KNOWN_GROUP_SIDS['Backup Operators'], members: [], builtIn: true,
+    });
+    this.addGroup({
+      name: 'Performance Log Users',
+      description: 'Members of this group may schedule logging of performance counters, enable trace providers, and collect event traces both locally and via remote access to this computer',
+      sid: WELL_KNOWN_GROUP_SIDS['Performance Log Users'], members: [], builtIn: true,
     });
     this.addGroup({
       name: 'Remote Desktop Users', description: 'Members are granted the right to logon remotely',
@@ -473,6 +490,12 @@ export class WindowsUserManager {
     return this.users.get(lower)?.sid ?? this.groups.get(lower)?.sid ?? WELL_KNOWN_PRINCIPAL_SIDS[lower];
   }
 
+  principalNameOf(sid: string): string | undefined {
+    const wanted = sid.toUpperCase();
+    return this.localAccountNameOf(wanted) ?? [...this.groups.values()].find((group) => group.sid === wanted)?.name
+      ?? Object.keys(WELL_KNOWN_PRINCIPAL_SIDS).find((name) => WELL_KNOWN_PRINCIPAL_SIDS[name] === wanted);
+  }
+
   localAccountNameOf(sid: string): string | undefined {
     const account = [...this.users.values(), ...[...this.groups.values()].filter((group) => !group.builtIn)].find((entry) => entry.sid === sid);
     return account?.name;
@@ -531,19 +554,6 @@ export class WindowsUserManager {
 
   isCurrentUserAdmin(): boolean {
     return this.isAdmin(this.currentUser) && !this.tokenFiltered();
-  }
-
-  accessTokenSids(username?: string): ReadonlySet<string> {
-    const name = username ?? this.currentUser;
-    if (isSystemAccount(name)) return new Set([SYSTEM_SID, EVERYONE_SID, AUTHENTICATED_USERS_SID]);
-    const sids = new Set([EVERYONE_SID, INTERACTIVE_SID, AUTHENTICATED_USERS_SID]);
-    const own = this.getUserSID(name);
-    if (own !== undefined) sids.add(own);
-    const filtered = name.toLowerCase() === this.currentUser.toLowerCase() && this.tokenFiltered();
-    for (const group of this.getGroupsForUser(name)) {
-      if (!filtered || group.sid !== ADMINISTRATORS_SID) sids.add(group.sid);
-    }
-    return sids;
   }
 
   attachUserRights(rights: UserRightsAssignment): void {
@@ -677,7 +687,7 @@ export class WindowsUserManager {
       return 'The specified network password is not correct.';
     }
     if (!user.userMayChangePassword) return 'The password of this user cannot be changed.';
-    const changeableAt = user.passwordLastSet.getTime() + (this.policy?.snapshot().minPasswordAge ?? 0) * 86_400_000;
+    const changeableAt = (user.passwordLastSet?.getTime() ?? 0) + (this.policy?.snapshot().minPasswordAge ?? 0) * 86_400_000;
     if (changeableAt > this.nowMs()) return 'The password of this user is too recent to change.';
     const failure = this.storePassword(user, newPassword);
     if (failure) return failure;
@@ -906,7 +916,7 @@ export class WindowsUserManager {
     const user = this.users.get(name.toLowerCase());
     if (!user || user.passwordNeverExpires === true) return null;
     const maxAge = this.policy?.snapshot().maxPasswordAge ?? -1;
-    if (maxAge < 0) return null;
+    if (maxAge < 0 || user.passwordLastSet === null) return null;
     return user.passwordLastSet.getTime() + maxAge * 86_400_000;
   }
 
@@ -965,6 +975,11 @@ export class WindowsUserManager {
     details?: WindowsLogonDetails,
   ): boolean {
     return this.checkCredentials(name, password, logonType, publishOnSuccess, publishOnFailure, details) === null;
+  }
+
+  checkTrustedLogon(name: string, logonType: number): WindowsLogonFailureCause | null {
+    if (!this.users.has(name.toLowerCase())) return 'unknown-user';
+    return this.logonRefusal(name) ?? (this.logonRightRefused(name, logonType) ? 'logon-type' : null);
   }
 
   checkCredentials(

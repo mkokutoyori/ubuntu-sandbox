@@ -9,6 +9,7 @@
  * `not allowed because listed in DenyUsers`...), auth2.c (MaxAuthTries).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import type { WindowsPC } from '@/network/devices/WindowsPC';
 import { SshTpLan, NOCHECK } from './sshTpLanLab';
 
 let lan: SshTpLan;
@@ -416,10 +417,15 @@ describe('sshd on Windows: the service', () => {
   });
 
   it('the private host key is readable only by SYSTEM and the administrators', async () => {
+    expect(await lan.run('PC10', 'icacls C:\\ProgramData\\ssh\\ssh_host_ed25519_key')).toContain('Access is denied.');
+    const pc = lan.host('PC10') as unknown as WindowsPC;
+    const { currentUser } = pc.getUserManager();
+    pc.setCurrentUser('Administrator');
     const out = await lan.run('PC10', 'icacls C:\\ProgramData\\ssh\\ssh_host_ed25519_key');
     expect(out).toContain('NT AUTHORITY\\SYSTEM:(F)');
     expect(out).toContain('BUILTIN\\Administrators:(F)');
     expect(out).not.toContain('BUILTIN\\Users');
+    pc.setCurrentUser(currentUser);
   });
 
   it('net stop closes the port and net start reopens it', async () => {

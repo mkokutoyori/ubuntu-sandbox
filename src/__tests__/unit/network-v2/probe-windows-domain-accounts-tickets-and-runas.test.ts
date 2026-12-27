@@ -5,6 +5,7 @@
  * runas; RFC 4120 §3.3.3 (flags of a service ticket). Win32 codes 5, 1326 and 1331 come from the table WIN32_MESSAGES.
  * Discrimination: run on the previous code, 13 of the 15 cases fall. Two pass either way: the WITNESS « a member reaches the controller » and
  * « a known account without the right is refused by the share » (non-regression: the refusal existed, with another reason).
+ * "whoami shows the SID the directory gave to the account" was added later: run on the code of f7d7118d9, it falls alone, 1 of 16.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { restoreProductionDefaults } from '../../support/productionDefaults';
@@ -70,6 +71,12 @@ describe('a domain session', () => {
 
   it('runas opens a window under the domain account', async () => {
     expect(await on('PC', as('ARPEGE\\marie', 'whoami'), MARIE)).toMatch(/^ARPEGE\\marie$/m);
+  });
+
+  it('whoami shows the SID the directory gave to the account', async () => {
+    const sid = (await on('DC', '(Get-ADUser marie).SID.Value')).trim();
+    expect(sid).toMatch(/^S-1-5-21-\d+-\d+-\d+-\d{4,}$/);
+    expect(await on('PC', as('ARPEGE\\marie', 'whoami /user'), MARIE)).toContain(sid);
   });
 
   it('opens a share with a ticket and never types the password again, klist shows both tickets', async () => {

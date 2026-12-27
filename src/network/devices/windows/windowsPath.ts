@@ -8,6 +8,11 @@ export const uncRootOf = (path: string): string | null => {
   return match === null ? null : `\\\\${match[1]}\\${match[2]}`;
 };
 
+export function uncTargetOf(path: string): { readonly server: string; readonly share: string; readonly rest: string } | null {
+  const match = /^\\\\([^\\]+)\\([^\\]+)\\?(.*)$/.exec(path);
+  return match === null ? null : { server: match[1], share: match[2], rest: match[3] };
+}
+
 export const volumeOf = (path: string): string => uncRootOf(path) ?? path.charAt(0).toUpperCase();
 
 export function parentPathOf(path: string): string {

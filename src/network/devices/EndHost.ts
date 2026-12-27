@@ -3590,8 +3590,8 @@ export abstract class EndHost extends Equipment {
             seq: origICMP.sequence,
             reason,
           });
-          return;
         }
+        return;
       }
 
       // Fallback: no original packet — emit a wildcard echo-failed
@@ -7199,7 +7199,7 @@ export abstract class EndHost extends Equipment {
       });
       return;
     }
-    if (packetTooBig) return;
+    if (packetTooBig || invoking !== undefined) return;
 
     this.emitIcmpEchoFailed({
       fromIp: ipv6.sourceIP.toString(),
