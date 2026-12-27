@@ -39,6 +39,8 @@ import { SchemaValidator } from './schema/SchemaValidator';
 import { SchemaPartition, seedDefaultSchema } from './schema/SchemaPartition';
 import type { AttributeSchema, ObjectClassSchema, SchemaOpResult } from './schema/SchemaValidator';
 import { TrustRegistry, type TrustDirection, type TrustOpResult, type TrustInfo, type TrustRecord } from './forest/TrustRelationship';
+import { DirectoryAccessControl } from './DirectoryAccessControl';
+import { directoryRequester } from './directoryIdentities';
 import { AD_FUNCTIONAL_LEVELS, DEFAULT_AD_FUNCTIONAL_LEVEL } from './adFunctionalLevels';
 import { OU_PROPERTIES, PROTECTION_OBJECT_RIGHTS, PROTECTION_PARENT_RIGHT, isProtectionAce, protectionAce } from './adOrganizationalUnit';
 import { type AccountLockoutState, fileTimeValue, passwordHasExpired, withFileTimeInstants, ACCOUNT_CONTROL_FLAGS, LOGON_TIME_SYNC_INTERVAL_DAYS, NEVER_EXPIRES, USER_ACCOUNT_CONTROL, USER_FLAGS, USER_PROPERTIES, CHANGE_PASSWORD_TRUSTEES, accountExpiresDate, accountExpiresValue, applyUserFlag, cannotChangePasswordAce, fileTimeInstant, isCannotChangePasswordAce, isEnabledFromUac, passwordExpiryInstant, readUserFlag, userAccountControlAfter } from './adUser';
@@ -235,10 +237,11 @@ export class DirectoryStore {
     this.schemaValidator = opts.sharedSchemaValidator ?? new SchemaValidator();
     this.tree = new DirectoryTree(rootDn, {
       objectClass: ['top', 'domain', 'domainDNS'],
-      ...(opts.skipSeed ? {} : { [DirectoryStore.BEHAVIOR_VERSION]: [String(DEFAULT_AD_FUNCTIONAL_LEVEL.rank)] }),
+      ...(opts.skipSeed ? {} : { [DirectoryStore.BEHAVIOR_VERSION]: [String(DEFAULT_AD_FUNCTIONAL_LEVEL.rank)], 'ms-DS-MachineAccountQuota': ['10'] }),
     }, {
       invocationId: this.invocationId, nextUsn: () => this.takeLocalUsn(), nextGuid: () => this.nextObjectGuid(), nextSid: () => this.nextObjectSid(),
     }, this.schemaValidator, this.now);
+    this.tree.onEntryMoved = (from, to) => this.moveAcl(from, to);
     this.domainSidPrefix = `S-1-5-21-${hash32(this.dnsName, 1)}-${hash32(this.dnsName, 2)}-${hash32(this.dnsName, 3)}`;
     this.usersOuDn = [...parseDN('CN=Users'), ...rootDn];
     this.computersOuDn = [...parseDN('CN=Computers'), ...rootDn];
@@ -1132,7 +1135,7 @@ export class DirectoryStore {
     if (!containerDn) {
       return { ok: false, message: `Cannot find an object with identity: '${opts.ou}'.` };
     }
-    if (opts.actingSam && !this.hasPermission(opts.actingSam, formatDN(containerDn), 'CreateChild')) {
+    if (opts.actingSam && !this.accessControl().mayCreateChild(directoryRequester(this.tree, opts.actingSam), containerDn, 'user')) {
       return { ok: false, message: 'Access is denied.' };
     }
     const res = this.createUserEntry(sam, {
@@ -1294,16 +1297,11 @@ export class DirectoryStore {
   setUser(sam: string, opts: { enabled?: boolean; fullName?: string; password?: string; department?: string; title?: string; addSpns?: string[]; removeSpns?: string[]; actingSam?: string; profilePath?: string; homeDirectory?: string; homeDrive?: string; samAccountName?: string } & UserStateChanges): DirOpResult {
     const entry = this.findUserEntry(sam);
     if (!entry) return { ok: false, message: `Cannot find an object with identity: '${sam}'.` };
-    if (opts.actingSam) {
-      const targetDn = formatDN(entry.dn);
-      if (opts.password !== undefined && !this.hasPermission(opts.actingSam, targetDn, 'ExtendedRight')) {
-        return { ok: false, message: 'Access is denied.' };
-      }
-      const changesOtherThanPassword = opts.enabled !== undefined || opts.fullName !== undefined || opts.department !== undefined
-        || opts.title !== undefined || opts.flags !== undefined || opts.attributes !== undefined || (opts.addSpns?.length ?? 0) > 0 || (opts.removeSpns?.length ?? 0) > 0;
-      if (changesOtherThanPassword && !this.hasPermission(opts.actingSam, targetDn, 'WriteProperty')) {
-        return { ok: false, message: 'Access is denied.' };
-      }
+    const acting = opts.actingSam ? directoryRequester(this.tree, opts.actingSam) : null;
+    const access = this.accessControl();
+    if (acting !== null && ((opts.password !== undefined && !access.holdsControlRight(acting, entry.dn, 'user-force-change-password'))
+      || (opts.cannotChangePassword !== undefined && !access.mayWrite(acting, entry.dn, 'nTSecurityDescriptor')))) {
+      return { ok: false, message: 'Access is denied.' };
     }
     const changes: { op: 'replace' | 'add' | 'delete'; type: string; values: string[] }[] = [];
     if (opts.samAccountName !== undefined && opts.samAccountName.toLowerCase() !== sam.toLowerCase()) {
@@ -1318,7 +1316,6 @@ export class DirectoryStore {
     if (opts.changePasswordAtLogon !== undefined && opts.password === undefined) {
       changes.push({ op: 'replace', type: 'pwdLastSet', values: [opts.changePasswordAtLogon ? '0' : fileTimeValue(this.now())] });
     }
-    if (opts.cannotChangePassword !== undefined) this.setCannotChangePassword(sam, opts.cannotChangePassword);
     for (const [type, value] of Object.entries(opts.attributes ?? {})) changes.push({ op: 'replace', type, values: value === '' ? [] : [value] });
     if (opts.fullName !== undefined) changes.push({ op: 'replace', type: 'displayName', values: opts.fullName ? [opts.fullName] : [] });
     if (opts.password !== undefined) {
@@ -1332,6 +1329,11 @@ export class DirectoryStore {
     if (opts.profilePath !== undefined) changes.push({ op: 'replace', type: 'profilePath', values: opts.profilePath ? [opts.profilePath] : [] });
     if (opts.homeDirectory !== undefined) changes.push({ op: 'replace', type: 'homeDirectory', values: opts.homeDirectory ? [opts.homeDirectory] : [] });
     if (opts.homeDrive !== undefined) changes.push({ op: 'replace', type: 'homeDrive', values: opts.homeDrive ? [opts.homeDrive] : [] });
+    const attributesWritten = changes.filter(change => change.type !== 'userPassword' && !(change.type === 'pwdLastSet' && opts.password !== undefined));
+    if (acting !== null && !attributesWritten.every(change => access.mayWrite(acting, entry.dn, change.type))) {
+      return { ok: false, message: 'Access is denied.' };
+    }
+    if (opts.cannotChangePassword !== undefined) this.setCannotChangePassword(sam, opts.cannotChangePassword);
     this.tree.modifyEntry(entry.dn, changes);
     return { ok: true, message: '' };
   }
@@ -2333,14 +2335,6 @@ export class DirectoryStore {
     return entry ? firstOf(entry.attributes.get('samaccountname')) : identity;
   }
 
-  private isDomainAdmin(sam: string): boolean {
-    if (sam.toLowerCase() === 'administrator') return true;
-    const entry = this.findUserEntry(sam);
-    if (!entry) return false;
-    const domainAdminsDn = formatDN(this.cnDn('Domain Admins', this.usersOuDn)).toLowerCase();
-    return (entry.attributes.get('memberof') ?? []).some(dn => dn.toLowerCase() === domainAdminsDn);
-  }
-
   deniedRight(targetDn: string, right: string): boolean {
     let dn: DistinguishedName;
     try { dn = parseDN(targetDn); } catch { return false; }
@@ -2349,22 +2343,8 @@ export class DirectoryStore {
     return own?.some(ace => ace.accessControlType === 'Deny' && ace.rights === right) ?? false;
   }
 
-  hasPermission(subjectSam: string, targetDn: string, right: string): boolean {
-    if (this.deniedRight(targetDn, right)) return false;
-    if (this.isDomainAdmin(subjectSam)) return true;
-    let dn: DistinguishedName;
-    try { dn = parseDN(targetDn); } catch { return false; }
-    const rootLength = this.tree.getRootDn().length;
-    while (dn.length >= rootLength) {
-      const acl = this.acls.get(formatDN(dn).toLowerCase());
-      if (acl?.some(ace =>
-        ace.identitySam.toLowerCase() === subjectSam.toLowerCase() && ace.accessControlType === 'Allow' && ace.rights === right)) {
-        return true;
-      }
-      if (dn.length === rootLength) break;
-      dn = dn.slice(1);
-    }
-    return false;
+  accessControl(): DirectoryAccessControl {
+    return new DirectoryAccessControl(this);
   }
 
   private resolveTargetEntry(rawDn: string): DirectoryEntry | null {
@@ -2374,6 +2354,18 @@ export class DirectoryStore {
       if (direct) return direct;
     } catch { /* not a valid DN */ }
     return this.tree.getByDn(this.ouDn(this.resolveIdentity(rawDn)));
+  }
+
+  grantToCreator(dn: DistinguishedName, objectClass: string, creator: string): void {
+    const rules = this.accessControl().creatorRules(objectClass, creator);
+    if (rules.length > 0) this.setAcl(formatDN(dn), [...(this.getAcl(formatDN(dn)) ?? []), ...rules]);
+  }
+
+  private moveAcl(from: DistinguishedName, to: DistinguishedName | null): void {
+    const rules = this.acls.get(formatDN(from).toLowerCase());
+    if (rules === undefined) return;
+    this.acls.delete(formatDN(from).toLowerCase());
+    if (to !== null) this.acls.set(formatDN(to).toLowerCase(), rules);
   }
 
   getAcl(dn: string): AdAccessRule[] | null {

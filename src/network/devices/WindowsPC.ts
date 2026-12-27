@@ -267,6 +267,7 @@ import { dialSmbShare, type SmbDialResult, type SmbMappingRequirements } from '.
 import { WinRmServerHandler } from './windows/server/winrm/WinRmServer';
 import { parseSubscriptionXml, type WecSubscription } from './windows/server/wec/WecSubscription';
 import { LdapServerHandler } from './windows/server/ad/ldap/LdapServer';
+import { DirectoryWriteAccess } from './windows/server/ad/ldap/DirectoryWriteAccess';
 import { DirectoryWriteAudit } from './windows/server/ad/ldap/DirectoryWriteAudit';
 import { selfSignedLdapCert } from './windows/server/ad/ldap/ldapStartTls';
 import { dialLdap } from './windows/server/ad/ldap/LdapClient';
@@ -322,6 +323,7 @@ import { pullGroupPolicy } from './windows/domain/GpoPullClient';
 import { renderGroupPolicyResult } from './windows/domain/GroupPolicyResultReport';
 import { domainRoleOf, osConfigurationName, type WindowsDomainRole } from './windows/domain/DomainRole';
 import { processLapsPolicy } from './windows/laps/LapsClient';
+import { isLapsAttribute } from './windows/laps/LapsAttributes';
 import { LapsDirectory } from './windows/laps/LapsDirectory';
 import { httpCertificateBindings } from './windows/server/iis/HttpCertificateBinding';
 import { BitLockerVolumes } from './windows/bitlocker/BitLockerVolumes';
@@ -8138,7 +8140,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       audit: new DirectoryWriteAudit(store.getTree(), this.directoryAudit()),
       subjectName: (name) => store.resolveIdentity(name.slice(name.lastIndexOf('\\') + 1)),
       constructedAttributes: (entry, wanted) => store.constructedAttributes(entry, wanted),
-      attributeAccess: (subject, dn, attribute, access) => new LapsDirectory(store).accessResult(subject, dn, attribute, access),
+      readAccess: (subject, dn, attribute) => new LapsDirectory(store).accessResult(subject, dn, attribute, 'read'),
+      writeAccess: new DirectoryWriteAccess({
+        tree: store.getTree(), access: store.accessControl(), now: () => new Date(this.getSystemClockMs()),
+        holdsPrivilege: (privilege, sids) => this.userRights.heldBy(privilege, sids),
+        delegatedAttribute: (subject, dn, attribute) =>
+          (isLapsAttribute(attribute) ? new LapsDirectory(store).accessResult(subject, dn, attribute, 'write') : null),
+        recordCreator: (dn, objectClass, creator) => store.grantToCreator(dn, objectClass, creator),
+      }),
     }).register(socket);
   }
 

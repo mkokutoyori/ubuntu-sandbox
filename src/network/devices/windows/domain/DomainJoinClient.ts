@@ -19,6 +19,7 @@
  * answer as `dcAddress`.
  */
 
+import { ldapFailureText } from '../server/ad/ldap/ldapDiagnostic';
 import type { TcpStack } from '@/network/tcp/TcpStack';
 import { rootDnOf } from './DcHostnameDiscovery';
 import { bindLdapWithKerberos } from './KerberosLdapBind';
@@ -78,7 +79,7 @@ export function joinDomain(opts: {
   ldap.unbind();
 
   if (!add.ok) {
-    const reason = add.result.diagnosticMessage || 'unknown error';
+    const reason = ldapFailureText(add.result, 'unknown error');
     return {
       ok: false,
       message: `Computer '${opts.computerName}' failed to join domain '${opts.domainName}' from its current workgroup with following error message: ${reason}`,

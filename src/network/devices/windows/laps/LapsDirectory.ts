@@ -1,5 +1,6 @@
 import type { DirectoryStore } from '@/network/devices/windows/server/ad/DirectoryStore';
 import type { DirectoryEntry } from '@/network/devices/windows/server/ad/ldap/DirectoryTree';
+import { directoryRequester } from '@/network/devices/windows/server/ad/directoryIdentities';
 import { LdapResultCode } from '@/network/devices/windows/server/ad/ldap/LdapMessage';
 import { formatDN, parseDN, type DistinguishedName } from '@/network/devices/windows/server/ad/ldap/LdapDN';
 import { DEFAULT_GROUPS } from '@/network/devices/windows/server/ad/adDefaultObjects';
@@ -118,22 +119,7 @@ export class LapsDirectory {
   }
 
   identitiesOf(subject: string): Set<string> {
-    const out = new Set<string>();
-    const sam = this.store.resolveIdentity(bareQualified(subject));
-    out.add(sam.toLowerCase());
-    const [entry] = this.bySam(sam);
-    if (sam.toLowerCase() === 'administrator') out.add('domain admins');
-    const visit = (current: DirectoryEntry): void => {
-      for (const dn of attributeOf(current, 'memberOf')) {
-        const group = this.store.getTree().getByDn(parseDN(dn));
-        const name = group ? attributeOf(group, 'sAMAccountName')[0]?.toLowerCase() : undefined;
-        if (!group || !name || out.has(name)) continue;
-        out.add(name);
-        visit(group);
-      }
-    };
-    if (entry) visit(entry);
-    return out;
+    return new Set(directoryRequester(this.store.getTree(), this.store.resolveIdentity(bareQualified(subject))).names);
   }
 
   private grantsOn(dn: DistinguishedName): Array<{ identity: string; displayName: string; rights: string }> {
