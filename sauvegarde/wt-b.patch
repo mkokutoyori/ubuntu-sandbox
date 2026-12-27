@@ -1,22 +1,8 @@
 diff --git a/TODO.md b/TODO.md
-index 9a739b081..fe518ecf6 100644
+index 9a739b081..c05ffbfc4 100644
 --- a/TODO.md
 +++ b/TODO.md
-@@ -7069,14 +7069,21 @@ The sshd jail is now a port of 0.11.2 (probe `probe-fail2ban-as-ubuntu-0-11-2-sh
- 
- ## Windows Server (mesures du livre « Administrer et sécuriser un serveur Windows »)
- 
-+### [windows] `-Server` est ignoré par une partie des cmdlets ActiveDirectory
-+Mesuré : `Set-ADUser bob ... -Server <contrôleur d'un autre domaine>` répond `Cannot find an object with identity`,
-+parce que la commande lit et modifie l'annuaire LOCAL. Même défaut pour `New-ADUser`, `Get-ADUser`, `Remove-ADUser`,
-+`Enable-ADAccount`, `Disable-ADAccount`, `Set-ADAccountPassword`, `Remove-ADGroup`, `Set-ADObject`, `Set-ADComputer`,
-+`Get-ADComputer`, `Get-ADObject` et `Search-ADAccount`, qui ne déclarent pas `-Server` et ne le refusent pas. Le canal
-+existe (`withRemoteDirectory`, `modifyRemotely`). Reste ouvert parce que la lecture à distance demande de projeter une
-+entrée LDAP dans les objets des cmdlets : c'est un chantier sur toute la famille, pas une correction ponctuelle.
-+
- ### [windows] droits utilisateur, jeton et UAC : ce qui n'est pas encore évalué
- Les droits d'ouverture de session (types 2, 3, 4, 5, 8 et 10), `SeBackupPrivilege`/`SeRestorePrivilege`
- (`robocopy /B` et `/ZB`), `SeTakeOwnershipPrivilege` (`takeown`), `SeSystemtimePrivilege` et
+@@ -7075,8 +7075,7 @@ Les droits d'ouverture de session (types 2, 3, 4, 5, 8 et 10), `SeBackupPrivileg
  `SeTimeZonePrivilege` décident. Restent, faute de source ou de protocole :
  (1) le changement d'utilisateur de la console (`setCurrentUser`) ne passe par aucune ouverture de session ;
  (2) `tzutil /s` n'exige pas son privilège : le texte de son refus n'est pas sourcé ;
@@ -26,6 +12,272 @@ index 9a739b081..fe518ecf6 100644
  texte de `SCHED_S_BATCH_LOGON_PROBLEM` est connu, sa place dans la sortie ne l'est pas.
  
  ### [windows] icacls : /save, /restore, /substitute, /findsid, /verify, /setintegritylevel
+diff --git a/src/__tests__/unit/network-v2/ad-forest.test.ts b/src/__tests__/unit/network-v2/ad-forest.test.ts
+index 5ac36e0b1..d43f0e2a7 100644
+--- a/src/__tests__/unit/network-v2/ad-forest.test.ts
++++ b/src/__tests__/unit/network-v2/ad-forest.test.ts
+@@ -133,6 +133,6 @@ describe('New-ADDomain / Get-ADForest — multi-domain forest', () => {
+     notADc.setCurrentUser('Administrator');
+     await run(ps(notADc), 'Install-WindowsFeature AD-Domain-Services');
+     const out = await run(ps(notADc), 'Get-ADForest');
+-    expect(out).toMatch(/ERROR|Unable to contact/);
++    expect(out).toMatch(/Unable to find a default server with Active Directory Web Services running/);
+   });
+ });
+diff --git a/src/__tests__/unit/network-v2/probe-install-addsforest-parametres.test.ts b/src/__tests__/unit/network-v2/probe-install-addsforest-parametres.test.ts
+index 24a37cf5f..7b02c8c86 100644
+--- a/src/__tests__/unit/network-v2/probe-install-addsforest-parametres.test.ts
++++ b/src/__tests__/unit/network-v2/probe-install-addsforest-parametres.test.ts
+@@ -70,7 +70,7 @@ describe('Install-ADDSForest — validation des noms', () => {
+     const sortie = await run(`Install-ADDSForest -DomainName "x.local" -DomainNetbiosName "DIXSEPTCARACTERES" -Force ${MDP}`);
+     expect('DIXSEPTCARACTERES'.length).toBeGreaterThan(15);
+     expect(sortie).toContain('15 characters or less');
+-    expect(await run('Get-ADDomain')).toContain('Unable to contact the server');
++    expect(await run('Get-ADDomain')).toContain('Unable to find a default server with Active Directory Web Services running');
+   });
+ 
+   it('accepte un nom NetBIOS de 15 caracteres exactement', async () => {
+@@ -93,7 +93,7 @@ describe('Install-ADDSForest — -WhatIf est un essai', () => {
+     const sortie = await run(`Install-ADDSForest -DomainName "y.local" -WhatIf ${MDP}`);
+     expect(sortie).toContain('What if:');
+     expect(sortie).toContain('Install-ADDSForest');
+-    expect(await run('Get-ADDomain')).toContain('Unable to contact the server');
++    expect(await run('Get-ADDomain')).toContain('Unable to find a default server with Active Directory Web Services running');
+   });
+ 
+   it('la promotion reste possible apres l\'essai', async () => {
+@@ -122,14 +122,14 @@ describe('Install-ADDSForest — niveaux fonctionnels', () => {
+     const { run } = await pret('C3');
+     const sortie = await run(`Install-ADDSForest -DomainName "v.local" -ForestMode Win2099 -Force ${MDP}`);
+     expect(sortie).toContain('Win2012R2');
+-    expect(await run('Get-ADDomain')).toContain('Unable to contact the server');
++    expect(await run('Get-ADDomain')).toContain('Unable to find a default server with Active Directory Web Services running');
+   });
+ 
+   it('refuse un domaine plus bas que sa foret', async () => {
+     const { run } = await pret('C4');
+     const sortie = await run(`Install-ADDSForest -DomainName "u.local" -ForestMode WinThreshold -DomainMode Win2008 -Force ${MDP}`);
+     expect(sortie).toContain('cannot be lower than the forest functional level');
+-    expect(await run('Get-ADDomain')).toContain('Unable to contact the server');
++    expect(await run('Get-ADDomain')).toContain('Unable to find a default server with Active Directory Web Services running');
+   });
+ 
+   it('sans niveau demande, la foret est au niveau de la plateforme', async () => {
+diff --git a/src/__tests__/unit/network-v2/probe-windows-ad-cmdlets-reach-a-controller.test.ts b/src/__tests__/unit/network-v2/probe-windows-ad-cmdlets-reach-a-controller.test.ts
+new file mode 100644
+index 000000000..b508be703
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-windows-ad-cmdlets-reach-a-controller.test.ts
+@@ -0,0 +1,209 @@
++/**
++ * The ActiveDirectory cmdlets of a member ask a controller, over LDAP.
++ *
++ * Measured before the change, on SRV1 joined to lab.local with the
++ * AD-Domain-Services role: every cmdlet without -Server answered « Unable to
++ * find a default server with Active Directory Web Services running. », and
++ * -Server was ignored by Get-ADUser, New-ADUser, Set-ADUser, Remove-ADUser,
++ * Enable/Disable-ADAccount, Set-ADAccountPassword, Get-ADComputer,
++ * Remove-ADGroup, Get-ADObject and Search-ADAccount. With only the
++ * RSAT-AD-PowerShell feature the cmdlets did not exist. On a controller,
++ * -Server naming another domain read and wrote the local directory.
++ *
++ * Authorities: MS-ADTS 3.1.1.3.3 (rootDSE operations: becomePdc,
++ * enableOptionalFeature), 3.1.1.3.2 (rootDSE attributes), 3.1.1.4.4 (values
++ * never returned), 5.1.3.3 (access check). The wire is counted on the port of
++ * the controller.
++ *
++ * 27 of the 28 cases fall before the change. Passes either way: the witness, a
++ * controller that reads its own directory without a frame.
++ */
++import { describe, it, expect, beforeEach } from 'vitest';
++import { IPAddress, SubnetMask, resetCounters } from '@/network/core/types';
++import { WindowsServer } from '@/network/devices/WindowsServer';
++import { GenericSwitch } from '@/network/devices/GenericSwitch';
++import { Cable } from '@/network/hardware/Cable';
++import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
++import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
++
++const SECRET = 'P@ssw0rd';
++const DSRM = `-SafeModeAdministratorPassword (ConvertTo-SecureString "${SECRET}" -AsPlainText -Force)`;
++const PWD = `-AccountPassword (ConvertTo-SecureString "${SECRET}" -AsPlainText -Force)`;
++const ROOT = 'DC=lab,DC=local';
++
++type Shell = ReturnType<typeof PowerShellSubShell.create>['subShell'];
++const run = async (sh: Shell, line: string): Promise<string> => (await sh.processLine(line)).output.join('\n').trim();
++import { WindowsPC } from '@/network/devices/WindowsPC';
++import { dialLdap } from '@/network/devices/windows/server/ad/ldap/LdapClient';
++
++interface Lab { dc: WindowsServer; member: WindowsServer; client: WindowsPC; onDc: Shell; onMember: Shell }
++
++function wire(sw: GenericSwitch, machine: WindowsPC, port: number, address: string): void {
++  new Cable(`c-${port}`).connect(machine.getPorts()[0], sw.getPorts()[port]);
++  machine.getPorts()[0].configureIP(new IPAddress(address), new SubnetMask('255.255.255.0'));
++}
++
++async function controller(name: string, domain: string, address: string): Promise<{ machine: WindowsServer; sh: Shell }> {
++  const machine = new WindowsServer(name);
++  machine.powerOn();
++  machine.setCurrentUser('Administrator');
++  machine.getPorts()[0].configureIP(new IPAddress(address), new SubnetMask('255.255.255.0'));
++  const sh = PowerShellSubShell.create(machine).subShell;
++  await run(sh, 'Install-WindowsFeature -Name AD-Domain-Services');
++  await run(sh, `Install-ADDSForest -DomainName "${domain}" -Force ${DSRM}`);
++  return { machine, sh };
++}
++
++async function join(machine: WindowsPC): Promise<Shell> {
++  machine.setCurrentUser(machine instanceof WindowsServer ? 'Administrator' : 'User');
++  const local = PowerShellSubShell.create(machine).subShell;
++  await run(local, 'Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.60.10');
++  await run(local, `Add-Computer -DomainName lab.local -Server 192.168.60.10 -Credential "Administrator:${SECRET}" -Force`);
++  return local;
++}
++
++async function lab(): Promise<Lab> {
++  const { machine: dc, sh: onDc } = await controller('DC1', 'lab.local', '192.168.60.10');
++  const member = new WindowsServer('SRV1');
++  member.powerOn();
++  const client = new WindowsPC('windows-pc', 'PC1');
++  client.powerOn();
++  const sw = new GenericSwitch('switch-generic', 'SW1');
++  wire(sw, dc, 0, '192.168.60.10');
++  wire(sw, member, 1, '192.168.60.11');
++  wire(sw, client, 2, '192.168.60.12');
++  await run(onDc, `New-ADUser -Name "alice" -SamAccountName "alice" -Enabled $true ${PWD}`);
++  await run(onDc, 'New-ADOrganizationalUnit -Name "Siege"');
++  await run(await join(member), 'Install-WindowsFeature -Name RSAT-AD-PowerShell');
++  expect(member.logonDomain('LAB\\Administrator', SECRET).ok).toBe(true);
++  return { dc, member, client, onDc, onMember: PowerShellSubShell.create(member).subShell };
++}
++
++const received = (machine: WindowsPC): number => machine.getPorts()[0].getCounters().framesIn;
++
++let l: Lab;
++beforeEach(async () => { resetCounters(); resetDeviceCounters(); l = await lab(); });
++
++describe('without -Server a member asks a controller of its domain', () => {
++  it('answers what the controller answers, with frames on the wire', async () => {
++    const quiet = received(l.dc);
++    await run(l.onMember, 'Get-Date');
++    expect(received(l.dc)).toBe(quiet);
++    const seen = await run(l.onMember, 'Get-ADUser alice');
++    expect(received(l.dc)).toBeGreaterThan(quiet + 10);
++    expect(seen).toContain('CN=alice,CN=Users,DC=lab,DC=local');
++    expect(seen).toBe(await run(l.onDc, 'Get-ADUser alice'));
++  });
++
++  it.each([
++    'Get-ADUser alice -Properties *', 'Get-ADUser -Filter *', 'Get-ADGroup -Filter *', 'Get-ADGroupMember "Domain Users"',
++    'Get-ADPrincipalGroupMembership alice', 'Get-ADComputer -Filter *', 'Get-ADObject -Filter *', 'Get-ADOrganizationalUnit -Filter *',
++    'Get-ADDomain', 'Get-ADForest', 'Get-ADRootDSE', 'Get-ADDomainController', 'Get-ADDefaultDomainPasswordPolicy',
++    'Get-ADOptionalFeature "Recycle Bin Feature"', 'Get-ADReplicationSite', 'Get-ADReplicationSiteLink', '(Get-Acl "AD:OU=Siege,DC=lab,DC=local").Access',
++  ])('reads the same thing: %s', async (line) => {
++    const there = await run(l.onDc, line);
++    expect(there).not.toMatch(/default server|not recognized|^$/);
++    expect(await run(l.onMember, line)).toBe(there);
++  });
++
++  it('writes in the directory of the controller', async () => {
++    await run(l.onMember, `New-ADOrganizationalUnit -Name "Ventes"`);
++    const made = await run(l.onMember, `New-ADUser -Name "Bob B" -SamAccountName "bob" -Path "OU=Ventes,${ROOT}" -Enabled $true ${PWD} -PassThru`);
++    expect(made).toContain(`CN=Bob B,OU=Ventes,${ROOT}`);
++    await run(l.onMember, 'New-ADGroup -Name "Equipe" -GroupScope Global');
++    await run(l.onMember, 'Add-ADGroupMember Equipe -Members bob');
++    expect(await run(l.onDc, '(Get-ADGroupMember Equipe).SamAccountName')).toBe('bob');
++    expect(await run(l.onDc, '(Get-ADPrincipalGroupMembership bob).Name')).toBe('Domain Users\nEquipe');
++    await run(l.onMember, 'Remove-ADUser bob -Confirm:$false');
++    expect(await run(l.onDc, 'Get-ADUser bob')).toContain('Cannot find an object');
++    expect(await run(l.onDc, 'Get-ADGroupMember Equipe')).toBe('');
++  });
++
++  it('refuses what the directory refuses to the account of the session', async () => {
++    expect(l.member.logonDomain('LAB\\alice', SECRET).ok).toBe(true);
++    const sh = PowerShellSubShell.create(l.member).subShell;
++    expect(await run(sh, 'Get-ADUser alice')).toContain('CN=alice');
++    expect(await run(sh, `New-ADUser -Name "carl" ${PWD}`)).toBe('New-ADUser: Insufficient access rights to perform the operation.');
++    expect(await run(sh, 'Set-ADUser Administrator -Title "x"')).toBe('Set-ADUser: Insufficient access rights to perform the operation.');
++    expect(await run(l.onDc, 'Get-ADUser carl')).toContain('Cannot find an object');
++  });
++});
++
++describe('-PassThru and CannotChangePassword', () => {
++  it('Set-ADUser, Enable and Disable-ADAccount return the account they wrote', async () => {
++    expect(await run(l.onMember, '(Set-ADUser alice -Title "Chef" -Server DC1.lab.local -PassThru).Title')).toBe('Chef');
++    expect(await run(l.onMember, '(Disable-ADAccount alice -Server DC1.lab.local -PassThru).Enabled')).toBe('False');
++    expect(await run(l.onMember, '(Enable-ADAccount alice -Server DC1.lab.local -PassThru).Enabled')).toBe('True');
++    expect(await run(l.onMember, 'Set-ADUser alice -Title "Chef" -Server DC1.lab.local')).toBe('');
++    expect(await run(l.onDc, '(Get-ADUser alice -Properties Title).Title')).toBe('Chef');
++  });
++
++  it('CannotChangePassword writes the two entries of the descriptor', async () => {
++    const cannot = '(Get-ADUser alice -Properties CannotChangePassword).CannotChangePassword';
++    const before = await run(l.onDc, `(Get-Acl "AD:CN=alice,CN=Users,${ROOT}").Access.Count`);
++    expect(await run(l.onMember, 'Set-ADAccountControl alice -CannotChangePassword $true -Server DC1.lab.local')).toBe('');
++    expect(await run(l.onDc, cannot)).toBe('True');
++    expect(Number(await run(l.onDc, `(Get-Acl "AD:CN=alice,CN=Users,${ROOT}").Access.Count`))).toBe(Number(before) + 2);
++    await run(l.onMember, 'Set-ADUser alice -CannotChangePassword $false -Server DC1.lab.local');
++    expect(await run(l.onDc, cannot)).toBe('False');
++  });
++});
++
++describe('-Server names the directory', () => {
++  it('a controller of another domain is read and written there', async () => {
++    const other = await controller('DCB', 'autre.test', '192.168.61.10');
++    const sw = new GenericSwitch('switch-generic', 'SW2');
++    new Cable('x-0').connect(other.machine.getPorts()[0], sw.getPorts()[0]);
++    new Cable('x-1').connect(l.dc.getPorts()[1], sw.getPorts()[1]);
++    l.dc.getPorts()[1].configureIP(new IPAddress('192.168.61.1'), new SubnetMask('255.255.255.0'));
++    await run(other.sh, `New-ADUser -Name "zoe" -Enabled $true ${PWD}`);
++    const there = `-Server 192.168.61.10 -Credential "Administrator:${SECRET}"`;
++    expect(await run(l.onDc, `(Get-ADUser zoe ${there}).DistinguishedName`)).toBe('CN=zoe,CN=Users,DC=autre,DC=test');
++    expect(await run(l.onDc, `Set-ADUser zoe -Title "Chef" ${there}`)).toBe('');
++    expect(await run(other.sh, '(Get-ADUser zoe -Properties Title).Title')).toBe('Chef');
++    expect(await run(l.onDc, `Get-ADUser alice ${there}`)).toContain('Cannot find an object');
++  });
++
++  it('a wrong password and an absent server are refused', async () => {
++    expect(await run(l.onMember, 'Get-ADUser alice -Credential "LAB\\Administrator:faux"')).toBe('Get-ADUser: The supplied credential is invalid.');
++    expect(await run(l.onMember, 'Get-ADUser alice -Server 192.168.60.99')).toContain('Get-ADUser: Unable to contact the server.');
++  });
++
++  it('the forest is changed by a rootDSE operation on the controller', async () => {
++    expect(await run(l.onMember, 'Enable-ADOptionalFeature "Recycle Bin Feature" -Scope ForestOrConfigurationSet -Target lab.local -Confirm:$false')).toBe('');
++    expect(await run(l.onDc, '(Get-ADOptionalFeature "Recycle Bin Feature").EnabledScopes')).toBe('CN=Partitions,CN=Configuration,DC=lab,DC=local');
++    expect(await run(l.onMember, 'Move-ADDirectoryServerOperationMasterRole DC1 -OperationMasterRole Inconnu')).toContain('is not a valid operation master role');
++    expect(await run(l.onMember, 'Move-ADDirectoryServerOperationMasterRole DC1 -OperationMasterRole PDCEmulator,SchemaMaster')).toBe('');
++  });
++});
++
++describe('where the module exists', () => {
++  it('a workstation gets it from the RSAT capability', async () => {
++    const local = await join(l.client);
++    expect(await run(local, 'Get-ADUser alice')).toContain('is not recognized');
++    l.client.setCurrentUser('Administrator');
++    await run(local, 'Add-WindowsCapability -Online -Name "Rsat.ActiveDirectory.DS-LDS.Tools~~~~0.0.1.0"');
++    expect(l.client.logonDomain('LAB\\Administrator', SECRET).ok).toBe(true);
++    const sh = PowerShellSubShell.create(l.client).subShell;
++    expect(await run(sh, '(Get-ADUser alice).DistinguishedName')).toBe('CN=alice,CN=Users,DC=lab,DC=local');
++  });
++
++  it('witness: the controller reads its own directory without any frame', async () => {
++    const quiet = received(l.dc);
++    expect(await run(l.onDc, '(Get-ADUser alice).SamAccountName')).toBe('alice');
++    expect(await run(l.onDc, '(Get-ADUser alice -Server localhost).SamAccountName')).toBe('alice');
++    expect(received(l.dc)).toBe(quiet);
++  });
++});
++
++describe('the server does not leak what it hides', () => {
++  it('a secret attribute neither comes back nor answers a filter', () => {
++    const client = dialLdap(l.member.getTcpStack(), '192.168.60.10').client!;
++    expect(client.bind('Administrator@lab.local', SECRET).ok).toBe(true);
++    const found = client.search(ROOT, 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: 'alice' });
++    expect(found.entries).toHaveLength(1);
++    expect(found.entries[0].attributes.map((attribute) => attribute.type.toLowerCase())).not.toContain('userpassword');
++    expect(client.search(ROOT, 'sub', { kind: 'equalityMatch', attr: 'userPassword', value: SECRET }).entries).toHaveLength(0);
++    expect(client.search(ROOT, 'sub', { kind: 'present', attr: 'userPassword' }).entries).toHaveLength(0);
++  });
++});
 diff --git a/src/__tests__/unit/network-v2/probe-windows-ad-events-on-the-executing-controller.test.ts b/src/__tests__/unit/network-v2/probe-windows-ad-events-on-the-executing-controller.test.ts
 new file mode 100644
 index 000000000..7b6e810ce
@@ -803,6 +1055,44 @@ index 000000000..227d878a9
 +  await l.on(l.client, 'julien', `net use ${SHARE} /user:julien ${SECRET}`);
 +  expect(await l.on(l.client, 'julien', `echo x> ${SHARE}\\sous\\essai.txt`)).toMatch(/Access is denied|cannot find the path/);
 +});
+diff --git a/src/__tests__/unit/network-v2/scenario-ad-delegation-control.test.ts b/src/__tests__/unit/network-v2/scenario-ad-delegation-control.test.ts
+index de4a65335..2a1c7953d 100644
+--- a/src/__tests__/unit/network-v2/scenario-ad-delegation-control.test.ts
++++ b/src/__tests__/unit/network-v2/scenario-ad-delegation-control.test.ts
+@@ -126,7 +126,7 @@ describe('Scénario 8 — délégation de contrôle sur des OUs (mandeng.lan)',
+         '$Cred = "preseau:User@Mandeng2025!"',
+         'New-ADUser -Name "Test Delegation" -SamAccountName "test-deleg" -Path "OU=Reseau,OU=Utilisateurs,OU=Mandeng,DC=mandeng,DC=lan" -Enabled $false -Credential $Cred -Server "DC01.mandeng.lan"',
+       ].join('\n'));
+-      expect(out).not.toMatch(/Access is denied/i);
++      expect(out).not.toMatch(/Insufficient access rights to perform the operation/);
+       const check = await run(sh, 'Get-ADUser "test-deleg"');
+       expect(check).toContain('test-deleg');
+     });
+@@ -138,7 +138,7 @@ describe('Scénario 8 — délégation de contrôle sur des OUs (mandeng.lan)',
+         '$Cred = "preseau:User@Mandeng2025!"',
+         'New-ADUser -Name "Test Hors Perimetre" -SamAccountName "test-hors" -Path "OU=Administration,OU=Utilisateurs,OU=Mandeng,DC=mandeng,DC=lan" -Enabled $false -Credential $Cred',
+       ].join('\n'));
+-      expect(out).toMatch(/Access is denied/i);
++      expect(out).toMatch(/Insufficient access rights to perform the operation/);
+     });
+ 
+     it('jadmin peut réinitialiser le mot de passe d\'un utilisateur dans OU=Audit mais ne peut pas changer son displayName', async () => {
+@@ -161,13 +161,13 @@ describe('Scénario 8 — délégation de contrôle sur des OUs (mandeng.lan)',
+         '$Cred = "jadmin:User@Mandeng2025!"',
+         'Set-ADAccountPassword -Identity "maudit" -Reset -NewPassword (ConvertTo-SecureString "NewPass2025!" -AsPlainText -Force) -Credential $Cred',
+       ].join('\n'));
+-      expect(resetOut).not.toMatch(/Access is denied/i);
++      expect(resetOut).not.toMatch(/Insufficient access rights to perform the operation/);
+ 
+       const renameOut = await run(sh, [
+         '$Cred = "jadmin:User@Mandeng2025!"',
+         'Set-ADUser -Identity "maudit" -DisplayName "Hacked Name" -Credential $Cred',
+       ].join('\n'));
+-      expect(renameOut).toMatch(/Access is denied/i);
++      expect(renameOut).toMatch(/Insufficient access rights to perform the operation/);
+     });
+   });
+ });
 diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
 index 96cc2bfe3..6efe48687 100644
 --- a/src/network/devices/WindowsPC.ts
@@ -3511,13 +3801,14 @@ index 000000000..67c1186e2
 +  return { sam, names, sids };
 +}
 diff --git a/src/network/devices/windows/server/ad/gpoSecurity.ts b/src/network/devices/windows/server/ad/gpoSecurity.ts
-index 08153e0bf..cdd915ded 100644
+index 08153e0bf..9993835a2 100644
 --- a/src/network/devices/windows/server/ad/gpoSecurity.ts
 +++ b/src/network/devices/windows/server/ad/gpoSecurity.ts
 @@ -1,6 +1,7 @@
  import { AUTHENTICATED_USERS_SID, EVERYONE_SID } from '../../security/AccessToken';
  import { renderDacl, sddlDacl, type SddlAce } from '../../security/Sddl';
- import type { AdAccessRule } from './AdTypes';
+-import type { AdAccessRule } from './AdTypes';
++import { AD_NULL_GUID, type AdAccessRule } from './AdTypes';
 +import { objectTypeGuid } from './schema/directoryGuids';
  
  const APPLY_GROUP_POLICY = 'edacfd8f-ffb3-11d1-b41d-00a0c968f939';
@@ -3535,10 +3826,11 @@ index 08153e0bf..cdd915ded 100644
  const sortedPairs = (rights: string): string => (rights.match(/../g) ?? []).sort().join('');
  
  function rightsNames(rights: string): string {
-@@ -108,20 +111,46 @@ function rightsNames(rights: string): string {
+@@ -108,20 +111,44 @@ function rightsNames(rights: string): string {
    return (rights.match(/../g) ?? []).map((pair) => Object.entries(RIGHTS_BY_NAME).find(([, text]) => text === pair)?.[0] ?? pair).join(', ');
  }
  
+-const EMPTY_GUID = '00000000-0000-0000-0000-000000000000';
 +export const directoryRightPairs = {
 +  namesOf: rightsNames,
 +  pairsOf(names: string): ReadonlySet<string> {
@@ -3548,8 +3840,6 @@ index 08153e0bf..cdd915ded 100644
 +  },
 +};
 +
- const EMPTY_GUID = '00000000-0000-0000-0000-000000000000';
- 
 +const INHERITANCE_FLAGS: Readonly<Record<string, string>> = {
 +  All: 'CI', None: '', Descendents: 'CIIO', Children: 'CINPIO', SelfAndChildren: 'CINP',
 +};
@@ -3560,12 +3850,12 @@ index 08153e0bf..cdd915ded 100644
 +  const kept = sortedPairs((flags.match(/../g) ?? []).filter((flag) => flag !== 'ID').join(''));
 +  return Object.entries(INHERITANCE_FLAGS).find(([, text]) => sortedPairs(text) === kept)?.[0] ?? 'None';
 +};
-+
+ 
  export function accessRulesOf(sddl: string, nameOf: (sid: string) => string): AdAccessRule[] {
    return (sddlDacl(sddl) ?? []).map((ace) => ({
      identitySam: nameOf(ace.sid), rights: rightsNames(ace.rights), accessControlType: ace.type.endsWith('D') ? 'Deny' : 'Allow',
 -    objectType: ace.objectType || EMPTY_GUID, inheritanceType: 'All', inheritedObjectType: EMPTY_GUID,
-+    objectType: ace.objectType || EMPTY_GUID, inheritanceType: inheritanceOf(ace.flags), inheritedObjectType: ace.inheritedObjectType || EMPTY_GUID,
++    objectType: ace.objectType || AD_NULL_GUID, inheritanceType: inheritanceOf(ace.flags), inheritedObjectType: ace.inheritedObjectType || AD_NULL_GUID,
    }));
  }
  
@@ -5486,10 +5776,10 @@ index 6a6f447e4..82d11c509 100644
    readonly parameters = ['Identity', 'Filter'] as const;
  
 diff --git a/src/powershell/cmdlets/core/PathCmdlets.ts b/src/powershell/cmdlets/core/PathCmdlets.ts
-index b9481b8dc..135414466 100644
+index b9481b8dc..9ca270647 100644
 --- a/src/powershell/cmdlets/core/PathCmdlets.ts
 +++ b/src/powershell/cmdlets/core/PathCmdlets.ts
-@@ -10,6 +10,7 @@ import { rightsToken } from '@/network/devices/windows/WinIcacls';
+@@ -10,9 +10,11 @@ import { rightsToken } from '@/network/devices/windows/WinIcacls';
  import { getWsmanItem, isWsmanPath, listWsmanItems, newWsmanItem, removeWsmanItem, setWsmanItem, wsmanItemExists } from './WsmanPaths';
  import { copyThroughSession } from './SessionCopy';
  import type { ICmdlet } from '../ICmdlet';
@@ -5497,7 +5787,11 @@ index b9481b8dc..135414466 100644
  import type { CmdletContext } from '../CmdletContext';
  import type { PSValue } from '@/powershell/runtime/PSEnvironment';
  import { isScriptBlockValue } from '@/powershell/parser/PSASTNode';
-@@ -1982,10 +1983,10 @@ export class GetAclCmdlet implements ICmdlet {
++import { objectTypeGuid } from '@/network/devices/windows/server/ad/schema/directoryGuids';
+ import { AD_NULL_GUID } from '@/network/devices/windows/server/ad/AdTypes';
+ import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
+ import { declaredAs, psValueToString } from '@/powershell/runtime/PSExpansion';
+@@ -1982,10 +1984,10 @@ export class GetAclCmdlet implements ICmdlet {
      });
    }
  
@@ -5512,7 +5806,19 @@ index b9481b8dc..135414466 100644
        const dn = stripAdPathPrefix(path);
        const rules = ad.getAcl(dn);
        if (rules === null) { ctx.emitFailure(itemNotFound(ctx, path)); return null; }
-@@ -2005,7 +2006,11 @@ export class GetAclCmdlet implements ICmdlet {
+@@ -1993,9 +1995,9 @@ export class GetAclCmdlet implements ICmdlet {
+         IdentityReference: r.identitySam,
+         ActiveDirectoryRights: r.rights,
+         AccessControlType: r.accessControlType,
+-        ObjectType: r.objectType,
++        ObjectType: objectTypeGuid(r.objectType) || AD_NULL_GUID,
+         InheritanceType: r.inheritanceType,
+-        InheritedObjectType: r.inheritedObjectType,
++        InheritedObjectType: objectTypeGuid(r.inheritedObjectType) || AD_NULL_GUID,
+         IsInherited: false,
+       } as unknown as PSValue));
+       const result: Record<string, PSValue> = {
+@@ -2005,7 +2007,11 @@ export class GetAclCmdlet implements ICmdlet {
          AddAccessRule: ((ace: PSValue) => { accessArr.push(ace); return null; }) as unknown as PSValue,
        };
        return result;
@@ -5525,7 +5831,7 @@ index b9481b8dc..135414466 100644
      if (isRegistryPath(path)) return this.registryAclOf(ctx, path);
      const fs = ctx.providers.filesystem;
      if (!fs || !path) { ctx.emitError("Get-Acl : Cannot bind argument to parameter 'Path' because it is an empty string."); return null; }
-@@ -2177,10 +2182,10 @@ export class SetAclCmdlet implements ICmdlet {
+@@ -2177,10 +2183,10 @@ export class SetAclCmdlet implements ICmdlet {
      return perPath(ctx, path => this.apply(ctx, path));
    }
  
@@ -5540,7 +5846,7 @@ index b9481b8dc..135414466 100644
        const aclObj = ctx.named['aclobject'] ?? ctx.positional[1];
        if (typeof aclObj !== 'object' || aclObj === null || Array.isArray(aclObj)) {
          ctx.emitError("Set-Acl : Cannot process argument because the value of argument 'AclObject' is not valid.");
-@@ -2203,7 +2208,11 @@ export class SetAclCmdlet implements ICmdlet {
+@@ -2203,7 +2209,11 @@ export class SetAclCmdlet implements ICmdlet {
        const res = ad.setAcl(dn, rules);
        if (!res.ok) ctx.emitError(`Set-Acl : ${res.message}`);
        return null;
@@ -5899,7 +6205,7 @@ index 6e16e04ce..5f37427a1 100644
    /** `New-ADTrust`/`netdom trust` (PRD-Windows-Server-Advanced.md §5 P9) — a simple trust with the domain reached at `remoteDcAddress`. */
    newTrust(
 diff --git a/src/powershell/providers/WindowsPSProviders.ts b/src/powershell/providers/WindowsPSProviders.ts
-index 5d75e5c32..53b3bd642 100644
+index 5d75e5c32..9ef9e5407 100644
 --- a/src/powershell/providers/WindowsPSProviders.ts
 +++ b/src/powershell/providers/WindowsPSProviders.ts
 @@ -27,7 +27,7 @@ import type { DhcpFailoverChanges, DhcpFailoverRequest } from '@/network/devices
@@ -5917,7 +6223,7 @@ index 5d75e5c32..53b3bd642 100644
  import { DEFAULT_LOCKOUT_POLICY, DEFAULT_PASSWORD_AGE_DAYS } from '@/network/devices/windows/server/ad/AdTypes';
 -import { withRemoteDirectory } from './adRemoteDirectory';
 -import { MEMBER_ALREADY_IN_GROUP, MEMBER_NOT_IN_GROUP, groupTypeValue } from '@/network/devices/windows/server/ad/adGroup';
-+import { UNREACHABLE, withRemoteDirectory, type DirectoryServer, type DirectoryTarget } from './adRemoteDirectory';
++import { UNREACHABLE, withRemoteDirectory, type DirectoryIdentity, type DirectoryServer, type DirectoryTarget } from './adRemoteDirectory';
 +import { reportingRefusals, type RemoteDirectoryStore } from '@/network/devices/windows/server/ad/RemoteDirectoryStore';
 +import { DirectoryRefusal } from '@/network/devices/windows/server/ad/ldap/RemoteDirectoryTree';
 +import { getForestForDomain } from '@/network/devices/windows/server/ad/forest/Forest';
@@ -5952,10 +6258,11 @@ index 5d75e5c32..53b3bd642 100644
    };
  }
  
-@@ -604,28 +599,79 @@ class WindowsSmbAdapter implements ISmbProvider {
+@@ -604,28 +599,85 @@ class WindowsSmbAdapter implements ISmbProvider {
    unmapDrive(target: string) { return this.pc.unmapNetworkDrive(target); }
  }
  
++const THIS_CONTROLLER: DirectoryServer = { address: '127.0.0.1', port: LDAP_PORT };
 +const NO_DEFAULT_SERVER = 'Unable to find a default server with Active Directory Web Services running.';
 +
  // ── AD DS adapter (Server Manager — WindowsServer only, gated on AD-Domain-Services) ──
@@ -5987,20 +6294,25 @@ index 5d75e5c32..53b3bd642 100644
 +  withDirectory<T>(cmdletName: string, target: DirectoryTarget, work: () => T): T {
 +    this.requireTools(cmdletName);
 +    const local = this.pc.getDirectoryStore();
-+    if (local !== null && target.credential === undefined && this.namesThisController(target.server, local)) {
-+      return this.during({ store: local, remote: null }, work);
-+    }
-+    const server = this.directoryServer(target.server);
++    const here = local !== null && this.namesThisController(target.server, local);
++    if (here && target.credential === undefined) return this.during({ store: local, remote: null }, work);
++    const server = here ? THIS_CONTROLLER : this.directoryServer(target.server);
 +    if (server === null) throw new DirectoryRefusal(target.server === undefined ? NO_DEFAULT_SERVER : UNREACHABLE);
 +    return this.connected(server, target, (remote) => this.during({ store: reportingRefusals(remote), remote }, work));
 +  }
 +
 +  private connected<T>(server: DirectoryServer, target: DirectoryTarget, work: (store: RemoteDirectoryStore) => T): T {
-+    const session = this.pc.networkIdentity();
 +    return withRemoteDirectory(
 +      { tcpStack: this.pc.getTcpStack(), now: () => this.pc.simulatedDate() },
-+      server, target.credential ?? { username: session.account, password: session.secret }, target.authType, work,
++      server, target.credential ?? this.sessionIdentity(), target.authType, work,
 +    );
++  }
++
++  private sessionIdentity(): DirectoryIdentity {
++    const domain = this.pc.getDomainMembership()?.dnsName;
++    const ticket = this.pc.getDomainSession() === null ? null : this.pc.getKerberosTicketCache().getTgt();
++    const { account, secret } = this.pc.networkIdentity();
++    return { username: account, password: secret, ...(domain === undefined || ticket === null ? {} : { ticketGranting: { domain, ticket: ticket.ticket, sessionKey: ticket.sessionKey } }) };
 +  }
 +
 +  private during<T>(session: NonNullable<WindowsAdAdapter['session']>, work: () => T): T {
@@ -6024,8 +6336,8 @@ index 5d75e5c32..53b3bd642 100644
 +
 +  private directoryServer(named: string | undefined): DirectoryServer | null {
 +    if (named === undefined) {
-+      const domain = this.pc.getDomainMembership()?.dnsName ?? this.pc.getDirectoryStore()?.dnsName;
-+      return domain === undefined ? null : this.controllerOf(domain);
++      const membership = this.pc.getDomainMembership();
++      return membership === null ? null : this.controllerOf(membership.dnsName) ?? { address: membership.dcAddress, port: LDAP_PORT };
 +    }
 +    const [, name, port] = /^(.*?)(?::(\d+))?$/.exec(named)!;
 +    const address = IPAddress.tryParse(name) ?? this.pc.resolveHostnameSync(name);
@@ -6047,7 +6359,7 @@ index 5d75e5c32..53b3bd642 100644
    }
  
    /** `Get/New/Set/Remove-AD*` only exist once the AD-Domain-Services role is installed — checked live, matching `WindowsSmbAdapter`'s FS-FileServer gate. */
-@@ -636,16 +682,17 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -636,16 +688,17 @@ class WindowsAdAdapter implements IAdProvider {
    }
  
    /** Most AD cmdlets additionally need this server to actually be a promoted DC (`Install-ADDSForest` succeeded) — the real error a real DC-less member gets is a domain-controller-locator failure. */
@@ -6069,7 +6381,7 @@ index 5d75e5c32..53b3bd642 100644
    }
  
    installForest(domainName: string, netbiosName: string | undefined, safeModeAdminPassword: string, opts?: AddsForestOptions): AdOpResult {
-@@ -681,7 +728,7 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -681,7 +734,7 @@ class WindowsAdAdapter implements IAdProvider {
  
    listDomainControllers(): AdComputerInfo[] {
      const store = this.requireStore('Get-ADDomainController');
@@ -6078,7 +6390,7 @@ index 5d75e5c32..53b3bd642 100644
      const selfIface = this.pc.getInterfaces().find(p => p.getIPAddress() !== null);
      const selfIp = selfIface?.getIPAddress()?.toString() ?? null;
      return store.listDomainControllers().map(c => {
-@@ -715,8 +762,7 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -715,8 +768,7 @@ class WindowsAdAdapter implements IAdProvider {
  
    listReplicationConnections(): AdReplicationConnectionInfo[] {
      const store = this.requireStore('Get-ADReplicationConnection');
@@ -6088,7 +6400,7 @@ index 5d75e5c32..53b3bd642 100644
      return store.listDomainControllers()
        .filter(c => c.name.toLowerCase() !== selfName)
        .map(c => ({
-@@ -877,7 +923,7 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -877,7 +929,7 @@ class WindowsAdAdapter implements IAdProvider {
      return store.removeComputer(name);
    }
  
@@ -6097,7 +6409,7 @@ index 5d75e5c32..53b3bd642 100644
      const store = this.requireStore('New-ADUser');
      const denied = this.requireAdmin('New-ADUser');
      if (denied) return denied;
-@@ -885,7 +931,7 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -885,7 +937,7 @@ class WindowsAdAdapter implements IAdProvider {
        password: opts.password, fullName: opts.fullName, enabled: opts.enabled,
        ou: opts.path,
        department: opts.department, title: opts.title, emailAddress: opts.emailAddress,
@@ -6106,7 +6418,7 @@ index 5d75e5c32..53b3bd642 100644
        commonName: opts.commonName, attributes: opts.attributes, flags: opts.flags, spns: opts.spns,
        accountExpires: opts.accountExpires, changePasswordAtLogon: opts.changePasswordAtLogon,
        cannotChangePassword: opts.cannotChangePassword,
-@@ -896,7 +942,7 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -896,7 +948,7 @@ class WindowsAdAdapter implements IAdProvider {
      const u = store.getUser(store.resolveIdentity(identity));
      return u ? userInfoOf(u) : null;
    }
@@ -6115,7 +6427,7 @@ index 5d75e5c32..53b3bd642 100644
      const store = this.requireStore('Set-ADUser');
      const denied = this.requireAdmin('Set-ADUser');
      if (denied) return denied;
-@@ -908,6 +954,9 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -908,6 +960,9 @@ class WindowsAdAdapter implements IAdProvider {
      if (denied) return denied;
      return store.unlockUser(identity);
    }
@@ -6125,7 +6437,7 @@ index 5d75e5c32..53b3bd642 100644
    setAccountControl(identity: string, change: { flags: Record<string, boolean>; cannotChangePassword?: boolean }): AdOpResult {
      const store = this.requireStore('Set-ADAccountControl');
      const denied = this.requireAdmin('Set-ADAccountControl');
-@@ -934,39 +983,12 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -934,39 +989,12 @@ class WindowsAdAdapter implements IAdProvider {
    }
  
    newGroup(sam: string, scope: AdGroupInfo['scope'], path?: string, category?: AdGroupInfo['category'], opts?: GroupWriteOptions): AdOpResult {
@@ -6166,7 +6478,7 @@ index 5d75e5c32..53b3bd642 100644
      const store = this.requireStore('Set-ADGroup');
      const denied = this.requireAdmin('Set-ADGroup');
      if (denied) return denied;
-@@ -980,9 +1002,15 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -980,9 +1008,15 @@ class WindowsAdAdapter implements IAdProvider {
    listGroups(): AdGroupInfo[] {
      return this.requireStore('Get-ADGroup').listGroups().map(groupInfoOf);
    }
@@ -6183,7 +6495,7 @@ index 5d75e5c32..53b3bd642 100644
      const denied = this.requireAdmin('Add-ADGroupMember');
      if (denied) return denied;
      if (opts.ttlSeconds !== undefined && !store.isOptionalFeatureEnabled(PRIVILEGED_ACCESS_MANAGEMENT_FEATURE)) {
-@@ -1013,35 +1041,6 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1013,35 +1047,6 @@ class WindowsAdAdapter implements IAdProvider {
      });
    }
  
@@ -6219,7 +6531,7 @@ index 5d75e5c32..53b3bd642 100644
    groupMemberLinks(groupIdentity: string): AdMemberLink[] {
      const store = this.requireStore('Get-ADGroup');
      const group = store.resolveIdentity(groupIdentity);
-@@ -1052,8 +1051,9 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1052,8 +1057,9 @@ class WindowsAdAdapter implements IAdProvider {
      });
    }
    removeGroupMember(groupIdentity: string, members: string[], opts: AddGroupMemberOptions = {}): AdOpResult {
@@ -6230,7 +6542,7 @@ index 5d75e5c32..53b3bd642 100644
      const denied = this.requireAdmin('Remove-ADGroupMember');
      if (denied) return denied;
      return store.removeGroupMembers(
-@@ -1134,17 +1134,7 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1134,17 +1140,7 @@ class WindowsAdAdapter implements IAdProvider {
      return store.renameComputerSam(store.resolveIdentity(identity).replace(/\$$/, ''), newSam);
    }
  
@@ -6249,7 +6561,7 @@ index 5d75e5c32..53b3bd642 100644
      const store = this.requireStore('Move-ADObject');
      const denied = this.requireAdmin('Move-ADObject');
      if (denied) return denied;
-@@ -1158,37 +1148,12 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1158,37 +1154,12 @@ class WindowsAdAdapter implements IAdProvider {
    }
  
    newOrganizationalUnit(name: string, path?: string, opts?: OrgUnitWriteOptions): AdOpResult {
@@ -6288,7 +6600,7 @@ index 5d75e5c32..53b3bd642 100644
      const store = this.requireStore('Set-ADOrganizationalUnit');
      const denied = this.requireAdmin('Set-ADOrganizationalUnit');
      if (denied) return denied;
-@@ -1198,13 +1163,7 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1198,13 +1169,7 @@ class WindowsAdAdapter implements IAdProvider {
      }
      return store.setOrgUnitAttributes(identity, attributes);
    }
@@ -6303,7 +6615,7 @@ index 5d75e5c32..53b3bd642 100644
      const store = this.requireStore('Remove-ADOrganizationalUnit');
      const denied = this.requireAdmin('Remove-ADOrganizationalUnit');
      if (denied) return denied;
-@@ -1275,14 +1234,8 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1275,14 +1240,8 @@ class WindowsAdAdapter implements IAdProvider {
    }
  
    moveDirectoryServer(identity: string, siteName: string): AdOpResult {
@@ -6320,7 +6632,7 @@ index 5d75e5c32..53b3bd642 100644
    }
  
    newAttribute(schema: AdAttributeSchemaInfo): AdOpResult {
-@@ -1313,45 +1266,47 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1313,45 +1272,47 @@ class WindowsAdAdapter implements IAdProvider {
      return server.newADDomain(newDomainDnsName, netbiosName, parentDomainName, parentDcAddress, credentialUser, credentialPassword, safeModeAdminPassword, opts);
    }
  
@@ -6395,7 +6707,7 @@ index 5d75e5c32..53b3bd642 100644
    }
  
    newTrust(
-@@ -1369,18 +1324,12 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1369,18 +1330,12 @@ class WindowsAdAdapter implements IAdProvider {
    }
  
    getTrust(remoteRealm: string): AdTrustInfo | null {
@@ -6417,7 +6729,7 @@ index 5d75e5c32..53b3bd642 100644
    }
  }
  
-@@ -4291,7 +4240,7 @@ export function createWindowsPSProviders(
+@@ -4291,7 +4246,7 @@ export function createWindowsPSProviders(
      // the File Server role, and the adapter checks that itself on the two
      // operations that require it.
      smb:            new WindowsSmbAdapter(pc),
@@ -6427,10 +6739,11 @@ index 5d75e5c32..53b3bd642 100644
      dns:            pc.getRoleManager() ? new WindowsDnsServerAdapter(pc) : null,
      dnsClient:      new WindowsDnsClientAdapter(pc),
 diff --git a/src/powershell/providers/adRemoteDirectory.ts b/src/powershell/providers/adRemoteDirectory.ts
-index 743e6bbeb..37030ea54 100644
+index 743e6bbeb..92c75fbb1 100644
 --- a/src/powershell/providers/adRemoteDirectory.ts
 +++ b/src/powershell/providers/adRemoteDirectory.ts
-@@ -1,66 +1,66 @@
+@@ -1,66 +1,74 @@
++import type { Ticket } from '@/network/kerberos/types';
  import type { TcpStack } from '@/network/tcp/TcpStack';
 -import { dialLdap } from '@/network/devices/windows/server/ad/ldap/LdapClient';
 -import type { LdapClient } from '@/network/devices/windows/server/ad/ldap/LdapClient';
@@ -6456,13 +6769,18 @@ index 743e6bbeb..37030ea54 100644
 -export interface RemoteDirectoryResult { ok: boolean; message: string }
 -
 -export type RemoteDirectoryWork<T> = (client: LdapClient) => T;
--
--export interface RemoteDirectoryHost {
--  tcpStack(): TcpStack;
--  resolveAddress(name: string): IPAddress | null;
 +interface RemoteDirectoryHost {
 +  readonly tcpStack: TcpStack;
 +  readonly now: () => Date;
++}
+ 
+-export interface RemoteDirectoryHost {
+-  tcpStack(): TcpStack;
+-  resolveAddress(name: string): IPAddress | null;
++export interface DirectoryIdentity {
++  readonly username: string;
++  readonly password: string;
++  readonly ticketGranting?: { readonly domain: string; readonly ticket: Ticket; readonly sessionKey: Uint8Array };
  }
  
 -export interface RemoteDirectoryOutcome<T> {
@@ -6510,7 +6828,7 @@ index 743e6bbeb..37030ea54 100644
 -    }
 -  }
 +  host: RemoteDirectoryHost, server: DirectoryServer,
-+  identity: { readonly username: string; readonly password: string }, authType: string | undefined,
++  identity: DirectoryIdentity, authType: string | undefined,
 +  work: (store: RemoteDirectoryStore) => T,
 +): T {
 +  const conn = dialLdap(host.tcpStack, server.address, server.port);
@@ -6533,7 +6851,7 @@ index 743e6bbeb..37030ea54 100644
 +
 +function authenticated(
 +  host: RemoteDirectoryHost, server: DirectoryServer, client: LdapClient, domain: RemoteDomain,
-+  identity: { readonly username: string; readonly password: string }, authType: string | undefined,
++  identity: DirectoryIdentity, authType: string | undefined,
 +): LdapClient {
 +  if (authType?.toLowerCase() === BASIC) {
 +    if (client.bind(identity.username, identity.password).ok) return client;
@@ -6541,9 +6859,10 @@ index 743e6bbeb..37030ea54 100644
 +    throw new DirectoryRefusal(BAD_CREDENTIAL);
 +  }
 +  client.unbind();
++  const ticketGranting = identity.ticketGranting?.domain.toLowerCase() === domain.dnsName.toLowerCase() ? identity.ticketGranting : undefined;
 +  const session = bindLdapWithKerberos({
 +    tcpStack: host.tcpStack, dcAddress: server.address, ldapPort: server.port,
-+    domainName: domain.dnsName, user: identity.username, password: identity.password,
++    domainName: domain.dnsName, user: identity.username, password: identity.password, ticketGranting,
 +  });
 +  if (session.client) return session.client;
 +  throw new DirectoryRefusal(session.failure === 'bad-credential' ? BAD_CREDENTIAL : UNREACHABLE);
