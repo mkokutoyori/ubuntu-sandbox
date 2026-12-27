@@ -396,10 +396,9 @@ describe('CMD: icacls — grant permissions', () => {
     expect(acl).toContain('F');
   });
 
-  it('should require admin to modify ACLs', async () => {
+  it('a user who neither owns the file nor holds full control may not modify its ACL', async () => {
     const pc = createPC();
-    await pc.executeCommand('echo test > testfile.txt');
-    const output = await pc.executeCommand('icacls testfile.txt /grant Guest:(R)');
+    const output = await pc.executeCommand('icacls C:\\Windows\\win.ini /grant Guest:(R)');
     expect(output).toContain('Access is denied');
   });
 });
