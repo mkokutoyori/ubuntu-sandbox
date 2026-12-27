@@ -93,6 +93,8 @@ const CLASS_GUIDS: Readonly<Record<string, string>> = {
 export const CONTROL_ACCESS_RIGHTS = {
   'user-change-password': 'ab721a53-1e2f-11d0-9819-00aa0040529b',
   'ds-install-replica': '9923a32a-3607-11d2-b9be-0000f87a36b2',
+  'reanimate-tombstones': '45ec5156-db7e-47bb-b53f-dbeb2d03c40f',
+  'run-protect-admin-groups-task': '7726b9d5-a4b4-4288-a6b2-dce952e80a7f',
   'user-force-change-password': '00299570-246d-11d0-a768-00aa006e0529',
 } as const;
 

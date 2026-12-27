@@ -24,8 +24,7 @@ export function directoryRequester(tree: DirectoryTree, sam: string): DirectoryR
       visit(group);
     }
   };
-  const entry = tree.search(tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam })
-    .find((candidate) => valueOf(candidate, 'isdeleted').toUpperCase() !== 'TRUE');
+  const [entry] = tree.search(tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam });
   if (entry !== undefined) visit(entry);
   return { sam, names, sids };
 }

@@ -1,4 +1,5 @@
-import type { WindowsFileSystem, WinACE, WinAuditACE, WinFSEntry } from '../WindowsFileSystem';
+import { securityMarksOf, type WindowsFileSystem, type WinACE, type WinAuditACE, type WinFSEntry } from '../WindowsFileSystem';
+import type { MandatoryLabel } from '../security/MandatoryLabel';
 
 export interface ImageNode {
   readonly name: string;
@@ -12,6 +13,8 @@ export interface ImageNode {
   readonly acl: readonly WinACE[];
   readonly aclProtected: boolean;
   readonly sacl: readonly WinAuditACE[];
+  readonly label?: MandatoryLabel;
+  readonly keepsAclOrder?: true;
   readonly children?: readonly ImageNode[];
 }
 
@@ -20,7 +23,7 @@ const IMAGE_SIGNATURE = 'vhdxfile';
 export function imageOf(entry: WinFSEntry, excluded: (relative: string) => boolean, relative = ''): ImageNode {
   const common = {
     name: entry.name, type: entry.type, size: entry.size, modified: entry.mtime.getTime(), created: entry.ctime.getTime(),
-    attributes: [...entry.attributes], owner: entry.owner, acl: entry.acl, aclProtected: entry.aclProtected === true, sacl: entry.sacl ?? [],
+    attributes: [...entry.attributes], owner: entry.owner, acl: entry.acl, aclProtected: entry.aclProtected === true, sacl: entry.sacl ?? [], ...securityMarksOf(entry),
   };
   if (entry.type === 'file') return { ...common, content: entry.content };
   const children = [...entry.children.values()]
@@ -78,7 +81,7 @@ function dress(fs: WindowsFileSystem, path: string, node: ImageNode, restoreAcl:
   entry.mtime = new Date(node.modified);
   if (!fs.isRemote(path)) entry.ctime = new Date(node.created);
   entry.attributes = new Set(node.attributes);
-  if (restoreAcl && !fs.isRemote(path)) fs.applySecurityDescriptor(path, { owner: node.owner, acl: node.acl, aclProtected: node.aclProtected, sacl: node.sacl });
+  if (restoreAcl && !fs.isRemote(path)) fs.applySecurityDescriptor(path, { owner: node.owner, acl: node.acl, aclProtected: node.aclProtected, sacl: node.sacl, ...securityMarksOf(node) });
 }
 
 export function recoverNode(fs: WindowsFileSystem, node: ImageNode, folder: string, options: RecoveryOptions, tally: RecoveryTally, top = true): void {

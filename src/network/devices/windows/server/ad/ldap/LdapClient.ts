@@ -282,14 +282,14 @@ export class LdapClient {
     return { ok: reply.protocolOp.result.resultCode === LdapResultCode.success, result: reply.protocolOp.result };
   }
 
-  modify(object: string, changes: { operation: ModOperation; modification: PartialAttribute }[]): LdapOpResult {
-    const [reply] = this.roundTrip({ kind: 'modifyRequest', object, changes });
+  modify(object: string, changes: { operation: ModOperation; modification: PartialAttribute }[], controls?: LdapControl[]): LdapOpResult {
+    const [reply] = this.roundTrip({ kind: 'modifyRequest', object, changes }, controls);
     if (!reply || reply.protocolOp.kind !== 'modifyResponse') return { ok: false, result: NO_RESPONSE('modifyResponse') };
     return { ok: reply.protocolOp.result.resultCode === LdapResultCode.success, result: reply.protocolOp.result };
   }
 
-  delete(entry: string): LdapOpResult {
-    const [reply] = this.roundTrip({ kind: 'delRequest', entry });
+  delete(entry: string, controls?: LdapControl[]): LdapOpResult {
+    const [reply] = this.roundTrip({ kind: 'delRequest', entry }, controls);
     if (!reply || reply.protocolOp.kind !== 'delResponse') return { ok: false, result: NO_RESPONSE('delResponse') };
     return { ok: reply.protocolOp.result.resultCode === LdapResultCode.success, result: reply.protocolOp.result };
   }

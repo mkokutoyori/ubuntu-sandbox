@@ -1,5 +1,6 @@
 import { copyContent, isContentDeferred, type ContentHolder } from '@/network/core/DeferredContent';
 import type { WinACE, WinAuditACE, WinFSEntry } from '../WindowsFileSystem';
+import type { MandatoryLabel } from '../security/MandatoryLabel';
 import { entryAt, frozenTree } from './FrozenTree';
 
 interface HeldFields {
@@ -11,6 +12,8 @@ interface HeldFields {
   readonly acl: readonly WinACE[];
   readonly aclProtected: boolean;
   readonly sacl: readonly WinAuditACE[] | null;
+  readonly label: MandatoryLabel | null;
+  readonly keepsAclOrder: boolean;
 }
 
 export interface HeldEntry extends Partial<HeldFields> {
@@ -27,6 +30,7 @@ export interface VolumeDifferences {
 const fieldsOf = (entry: WinFSEntry): HeldFields => ({
   size: entry.size, mtime: entry.mtime.getTime(), ctime: entry.ctime.getTime(), attributes: [...entry.attributes],
   owner: entry.owner, acl: entry.acl, aclProtected: entry.aclProtected === true, sacl: entry.sacl ?? null,
+  label: entry.label ?? null, keepsAclOrder: entry.keepsAclOrder === true,
 });
 
 const childPath = (parent: string, name: string): string => (parent === '' ? name : `${parent}\\${name}`);
@@ -84,6 +88,8 @@ function applyHeld(entry: WinFSEntry, name: string, held: HeldEntry): void {
   if (held.owner !== undefined) entry.owner = held.owner;
   if (held.acl !== undefined) entry.acl = held.acl.map((ace) => ({ ...ace }));
   if (held.aclProtected !== undefined) entry.aclProtected = held.aclProtected;
+  if (held.label !== undefined) entry.label = held.label ?? undefined;
+  if (held.keepsAclOrder !== undefined) entry.keepsAclOrder = held.keepsAclOrder || undefined;
   if (held.sacl !== undefined) entry.sacl = held.sacl?.map((ace) => ({ ...ace }));
 }
 

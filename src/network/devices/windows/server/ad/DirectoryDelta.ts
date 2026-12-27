@@ -1,4 +1,6 @@
+import { NON_REPLICATED_ATTRIBUTES } from './ldap/DirectoryTree';
 import { parseDN } from './ldap/LdapDN';
+import type { ObjectSecurity } from './objectSecurity';
 import type { DirectoryDelta, DirectorySnapshot } from './DirectoryStore';
 
 export interface ForestPromotion {
@@ -50,7 +52,9 @@ export function promotionKind(promotion: DirectoryPromotion): 'forest' | 'childD
 export function snapshotAsDelta(snapshot: DirectorySnapshot): DirectoryDelta {
   return {
     ...snapshot,
-    nextRid: 0,
+    entries: snapshot.entries.map((entry) => ({
+      ...entry, attributes: Object.fromEntries(Object.entries(entry.attributes).filter(([name]) => !NON_REPLICATED_ATTRIBUTES.has(name))),
+    })),
     localUsn: 0,
     guidCounter: 0,
     removedDns: [],
@@ -85,6 +89,8 @@ function isSchemaEntry(dn: string): boolean {
   return lower.startsWith('cn=schema,cn=configuration,') || lower.includes(',cn=schema,cn=configuration,');
 }
 
+const securitySignature = ({ rules, owner, isProtected }: ObjectSecurity): string => JSON.stringify([rules, owner, isProtected]);
+
 export function diffDirectory(live: DirectorySnapshot, factory: DirectorySnapshot, ownsSchema = true): DirectoryDelta | null {
   const factoryEntries = new Map(factory.entries.map((e) => [sameKey(e.dn), signature(e.dn, e.attributes)]));
   const liveKeys = new Set(live.entries.map((e) => sameKey(e.dn)));
@@ -95,8 +101,8 @@ export function diffDirectory(live: DirectorySnapshot, factory: DirectorySnapsho
     .map((e) => e.dn)
     .sort((a, b) => parseDN(b).length - parseDN(a).length);
 
-  const factoryAcls = new Map(factory.acls.map((a) => [a.dn, JSON.stringify(a.rules)]));
-  const acls = live.acls.filter((a) => factoryAcls.get(a.dn) !== JSON.stringify(a.rules));
+  const factoryAcls = new Map(factory.acls.map((a) => [a.dn, securitySignature(a)]));
+  const acls = live.acls.filter((a) => factoryAcls.get(a.dn) !== securitySignature(a));
   const liveAcls = new Set(live.acls.map((a) => a.dn));
   const removedAcls = factory.acls.map((a) => a.dn).filter((dn) => !liveAcls.has(dn));
 
@@ -116,5 +122,5 @@ export function diffDirectory(live: DirectorySnapshot, factory: DirectorySnapsho
     + schema.attributes.length + schema.classes.length === 0;
   return unchanged
     ? null
-    : { entries, removedDns, acls, removedAcls, nextRid: live.nextRid, localUsn: live.localUsn, guidCounter: live.guidCounter, schema, highWatermark };
+    : { entries, removedDns, acls, removedAcls, localUsn: live.localUsn, guidCounter: live.guidCounter, schema, highWatermark };
 }

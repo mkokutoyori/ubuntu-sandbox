@@ -19,8 +19,15 @@ import type { DirectoryAccountView } from '@/network/devices/windows/domain/Doma
 import { decodeGpoVersion, gpoIdOf, nextGpoVersion, withPoliciesNamedByGuid } from './adGpo';
 import { simulationDate } from '@/network/core/SystemClock';
 
-import { DirectoryTree, type SearchScope, type DirectoryEntry, type EntryReplMeta, type Modification } from './ldap/DirectoryTree';
+import { DirectoryTree, isDeletedEntry, isVisibleEntry, NEVER_RETURNED, NON_REPLICATED_ATTRIBUTES, type SearchScope, type DirectoryEntry, type EntryReplMeta, type Modification, type TreeOpResult } from './ldap/DirectoryTree';
+import { RID_NOT_ALLOCATED } from './ldap/ldapDiagnostic';
+import { RidAllocator, ridManagerDn, ridSetDn, type RidMasterLink, type RidPool, type RidPoolRequest } from './RidAllocator';
 import type { DirectoryRecord } from '../../domain/DomainAccountQueries';
+import { deletionRefusalText, DirectoryDeletion, nameBeforeDeletion, type DeletionRefusal } from './ldap/DirectoryDeletion';
+import type { ObjectCreation } from './ldap/DirectoryWriteAccess';
+import { copiedSecurity, descriptorOf, objectSecurityOf, type ObjectSecurity } from './objectSecurity';
+import { directoryTrustee, isProtectedPrincipal, protectedObjectDescriptor } from './classSecurity';
+import { directoryRequester } from './directoryIdentities';
 import type { LdapFilter } from './ldap/LdapFilter';
 import { dnEquals, parseDN, formatDN, leafValue, type DistinguishedName } from './ldap/LdapDN';
 import type { LdapBindCheck } from './ldap/LdapServer';
@@ -52,18 +59,23 @@ export interface DirOpResult { ok: boolean; message: string }
 
 export type DomainFsmoRole = 'RIDMaster' | 'PDCEmulator' | 'InfrastructureMaster';
 
+const FOUNDING_CONTROLLER_RID = 1000;
 const FIRST_ACCOUNT_RID = 1103;
-const FIRST_POOL_RID = 1100;
-const RID_BLOCK_SIZE = 500;
+const NAME_ALREADY_EXISTS = 'An object with that name already exists.';
 const DOMAIN_USERS_RID = DEFAULT_GROUPS.find(({ cn }) => cn === 'Domain Users')!.sid;
+const SECURITY_DESCRIPTOR = 'ntsecuritydescriptor';
+export const UNRESOLVED_TRUSTEE = 'Some or all identity references could not be translated.';
+const DOMAIN_ADMINS_RID = 512;
+const NEW_FOREST_TOMBSTONE_LIFETIME_DAYS = 180;
+const UNSET_TOMBSTONE_LIFETIME_DAYS = 60;
+const DEFAULT_GARBAGE_COLLECTION_HOURS = 12;
+const MINIMUM_LIFETIME_DAYS = 2;
+const OBJECT_GUID = /^\{?[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\}?$/i;
 const BUILT_IN_USER_RIDS = { administrator: 500, guest: 501, krbtgt: 502 } as const;
 
-function blockStart(rid: number): number {
-  return rid - ((rid - FIRST_POOL_RID) % RID_BLOCK_SIZE);
-}
-
-function isBlockStart(rid: number): boolean {
-  return rid > FIRST_POOL_RID && blockStart(rid) === rid;
+function creationOutcome(created: TreeOpResult): DirOpResult {
+  if (created.ok) return { ok: true, message: '' };
+  return { ok: false, message: created.message === RID_NOT_ALLOCATED ? RID_NOT_ALLOCATED : NAME_ALREADY_EXISTS };
 }
 
 /** Real AD groupType bit-flag values: a scope bit (2/4/8) plus the top SECURITY_ENABLED bit (0x80000000) when the group is a security group — a Distribution group carries the same scope bit without that top bit set (docs/PRD-Exchange.md §1.2 point 3/§2.1 P3-préalable). */
@@ -71,10 +83,6 @@ function isBlockStart(rid: number): boolean {
 function firstOf(values: string[] | undefined): string { return values?.[0] ?? ''; }
 function hasObjectClass(entry: DirectoryEntry, oc: string): boolean {
   return (entry.attributes.get('objectclass') ?? []).some(v => v.toLowerCase() === oc.toLowerCase());
-}
-/** Recycle-Bin-soft-deleted (`isDeleted=TRUE`) — every "normal" find/list method excludes these; only `-IncludeDeletedObjects` reaches them. */
-function isSoftDeleted(entry: DirectoryEntry): boolean {
-  return firstOf(entry.attributes.get('isdeleted')).toUpperCase() === 'TRUE';
 }
 /** Drop attribute keys with no values so we don't materialize empty multi-valued attributes on the entry. */
 function compact(attrs: Record<string, string[]>): Record<string, string[]> {
@@ -121,8 +129,7 @@ export interface DirectoryEntrySnapshot {
 
 export interface DirectorySnapshot {
   entries: DirectoryEntrySnapshot[];
-  acls: Array<{ dn: string; rules: AdAccessRule[] }>;
-  nextRid: number;
+  acls: Array<{ dn: string } & ObjectSecurity>;
   localUsn: number;
   guidCounter: number;
   schema: { attributes: AttributeSchema[]; classes: ObjectClassSchema[] };
@@ -132,10 +139,10 @@ export interface DirectorySnapshot {
 export interface DirectoryDelta {
   entries: DirectoryEntrySnapshot[];
   removedDns: string[];
-  acls: Array<{ dn: string; rules: AdAccessRule[] }>;
+  acls: Array<{ dn: string } & ObjectSecurity>;
   removedAcls: string[];
   kdsRootKey?: { keyId: string; effectiveTime: string } | null;
-  nextRid: number;
+  nextRid?: number;
   localUsn: number;
   guidCounter?: number;
   optionalFeatureScopes?: Array<{ name: string; scopes: string[] }>;
@@ -181,6 +188,7 @@ export class DirectoryStore {
   private readonly configurationDn: DistinguishedName;
   private readonly directoryServiceDn: DistinguishedName;
   private readonly deletedObjectsDn: DistinguishedName;
+  private readonly adminSdHolderDn: DistinguishedName;
   private readonly partitionsDn: DistinguishedName;
   private readonly rootKeysDn: DistinguishedName;
   /** This DC's stable replication identity (PRD-Windows-Server-Advanced.md §5 P4, MS-DRSR's invocationId) — one per `DirectoryStore` instance, for its whole lifetime. */
@@ -194,8 +202,9 @@ export class DirectoryStore {
   protected readonly schema: SchemaPartition;
   private readonly trustRegistry: TrustRegistry;
   private readonly domainSidPrefix: string;
-  private nextRid = 1000;
-  private readonly acls = new Map<string, AdAccessRule[]>();
+  private readonly rids: RidAllocator;
+  private servedController: string | null = null;
+  private readonly acls = new Map<string, ObjectSecurity>();
 
   /**
    * `opts.skipSeed` (PRD-Windows-Server-Advanced.md §5 P5): an additional
@@ -245,7 +254,10 @@ export class DirectoryStore {
     this.schemaValidator = opts.sharedSchemaValidator ?? new SchemaValidator();
     this.tree = opts.tree ?? new DirectoryTree(rootDn, {
       objectClass: ['top', 'domain', 'domainDNS'],
-      ...(opts.skipSeed ? {} : { [DirectoryStore.BEHAVIOR_VERSION]: [String(DEFAULT_AD_FUNCTIONAL_LEVEL.rank)], 'ms-DS-MachineAccountQuota': ['10'] }),
+      ...(opts.skipSeed ? {} : {
+        [DirectoryStore.BEHAVIOR_VERSION]: [String(DEFAULT_AD_FUNCTIONAL_LEVEL.rank)], 'ms-DS-MachineAccountQuota': ['10'],
+        rIDManagerReference: [formatDN(ridManagerDn(rootDn))],
+      }),
     }, {
       invocationId: this.invocationId, nextUsn: () => this.takeLocalUsn(), nextGuid: () => this.nextObjectGuid(), nextSid: () => this.nextObjectSid(),
     }, this.schemaValidator, this.now);
@@ -258,11 +270,20 @@ export class DirectoryStore {
     this.configurationDn = [...parseDN('CN=Configuration'), ...rootDn];
     this.directoryServiceDn = [...parseDN('CN=Directory Service'), ...parseDN('CN=Windows NT'), ...parseDN('CN=Services'), ...this.configurationDn];
     this.deletedObjectsDn = [...parseDN('CN=Deleted Objects'), ...rootDn];
+    this.adminSdHolderDn = [...parseDN('CN=AdminSDHolder,CN=System'), ...rootDn];
     this.partitionsDn = [...parseDN('CN=Partitions'), ...this.configurationDn];
     this.rootKeysDn = [...parseDN('CN=Master Root Keys,CN=Group Key Distribution Service,CN=Services'), ...this.configurationDn];
+    this.deletion = new DirectoryDeletion({
+      tree: this.tree, container: this.deletedObjectsDn, recycleBinEnabled: () => this.isRecycleBinEnabled(), now: this.now,
+    });
     this.sites = new SiteRegistry(this.tree);
     this.schema = new SchemaPartition(this.tree, this.schemaValidator);
-    this.trustRegistry = new TrustRegistry(this.tree);
+    this.trustRegistry = new TrustRegistry(this.tree, dn => this.removeEntryAt(dn));
+    this.rids = new RidAllocator({
+      tree: this.tree, masterName: () => this.getDomainFsmoRoleOwner('RIDMaster'),
+      controllerDn: (name) => this.cnDn(name, this.ouDn('Domain Controllers')),
+      issuedRids: () => this.issuedRids(), objectGuid: (seed) => this.guidFrom(seed),
+    });
     if (!opts.skipSeed) {
       // A shared validator (PRD §5 P8 — a child domain joining an existing
       // forest) is already seeded by its forest root; seeding again would
@@ -284,13 +305,15 @@ export class DirectoryStore {
 
   exportSnapshot(): DirectorySnapshot {
     return {
-      entries: this.tree.allDescendants(this.tree.getRootDn()).map((e) => ({
+      entries: this.tree.everyEntry().map((e) => ({
         dn: formatDN(e.dn),
         attributes: Object.fromEntries([...e.attributes].map(([k, v]) => [k, [...v]])),
         replMeta: e.replMeta,
       })),
-      acls: [...this.acls].map(([dn, rules]) => ({ dn, rules: rules.map((r) => ({ ...r })) })),
-      nextRid: this.nextRid,
+      acls: [...this.acls].map(([dn, security]) => {
+        const entry = this.tree.getByDn(parseDN(dn));
+        return { dn, ...copiedSecurity(entry === null || hasObjectClass(entry, 'groupPolicyContainer') ? security : this.securityAt(entry)) };
+      }),
       localUsn: this.localUsn,
       guidCounter: this.guidCounter,
       schema: { attributes: this.schema.listAttributes(), classes: this.schema.listObjectClasses() },
@@ -306,14 +329,14 @@ export class DirectoryStore {
       this.tree.restoreEntry(parseDN(entry.dn), withFileTimeInstants(entry.attributes), entry.replMeta);
     }
     for (const dn of [...delta.removedDns].sort((a, b) => depth(b) - depth(a))) this.tree.deleteEntry(parseDN(dn));
-    for (const { dn, rules } of delta.acls) this.acls.set(dn, rules.map((r) => ({ ...r })));
+    for (const { dn, ...security } of delta.acls) this.acls.set(dn, copiedSecurity(security));
     for (const dn of delta.removedAcls) this.acls.delete(dn);
     if (delta.kdsRootKey) this.storeKdsRootKey(delta.kdsRootKey);
     for (const { name, scopes } of delta.optionalFeatureScopes ?? []) {
       const feature = findOptionalFeature(name);
       for (const scope of feature === null ? [] : scopes) this.markFeatureEnabled(feature, parseDN(scope));
     }
-    this.nextRid = Math.max(this.nextRid, delta.nextRid);
+    if (delta.nextRid !== undefined) this.rids.adoptUnrecordedPosition(delta.nextRid, this.controllerRid());
     this.localUsn = Math.max(this.localUsn, delta.localUsn);
     this.guidCounter = Math.max(this.guidCounter, delta.guidCounter ?? 0);
     for (const [invocationId, usn] of delta.highWatermark ?? []) recordUsn(this.inboundHighWatermark, invocationId, usn);
@@ -497,6 +520,12 @@ export class DirectoryStore {
     this.tree.modifyEntry(root.dn, [{ op: 'replace', type: DirectoryStore.FSMO_DOMAIN_ATTRS[role], values: [newOwnerHostname] }]);
   }
 
+  connectRidMaster(link: RidMasterLink): void { this.rids.connect(link); }
+
+  isRidMaster(): boolean { return this.rids.isMaster(); }
+
+  grantRidPool(request: RidPoolRequest): RidPool | null { return this.rids.grantPool(request); }
+
   /** The real DIT this store operates on — `LdapServerHandler` serves this same tree over TCP/389. */
   getTree(): DirectoryTree { return this.tree; }
 
@@ -526,7 +555,10 @@ export class DirectoryStore {
   applyReplicatedEntry(dn: string, attributes: Record<string, string[]>, stamp: EntryReplMeta): void {
     let parsed: DistinguishedName;
     try { parsed = parseDN(dn); } catch { return; }
-    this.tree.applyReplicatedEntry(parsed, attributes, stamp);
+    const isPolicy = (attributes.objectclass ?? []).some(name => name.toLowerCase() === 'grouppolicycontainer');
+    const { [SECURITY_DESCRIPTOR]: descriptor, ...rest } = attributes;
+    const applied = this.tree.applyReplicatedEntry(parsed, isPolicy ? attributes : rest, stamp);
+    if (applied && !isPolicy && descriptor !== undefined) this.acls.set(formatDN(parsed).toLowerCase(), objectSecurityOf(descriptor[0], sid => sid));
     recordUsn(this.inboundHighWatermark, stamp.originatingInvocationId, stamp.originatingUsn);
   }
 
@@ -539,6 +571,8 @@ export class DirectoryStore {
     this.tree.addEntry(this.computersOuDn, { objectClass: ['top', 'container'], cn: ['Computers'] });
     this.tree.addEntry(this.ouDn('Domain Controllers'), { objectClass: ['top', 'organizationalUnit'], ou: ['Domain Controllers'] });
     this.tree.addEntry([...parseDN('CN=System'), ...this.tree.getRootDn()], { objectClass: ['top', 'container'], cn: ['System'] });
+    this.tree.addEntry(this.adminSdHolderDn, { objectClass: ['top', 'container'], cn: ['AdminSDHolder'] });
+    this.rids.seedManager();
     this.tree.addEntry(this.policiesDn, { objectClass: ['top', 'container'], cn: ['Policies'] });
     const wmiPolicyDn = [...parseDN('CN=WMIPolicy,CN=System'), ...this.tree.getRootDn()];
     this.tree.addEntry(wmiPolicyDn, { objectClass: ['top', 'container'], cn: ['WMIPolicy'] });
@@ -556,12 +590,12 @@ export class DirectoryStore {
     this.publishPartition(this);
     this.tree.addEntry([...parseDN('CN=Services'), ...this.configurationDn], { objectClass: ['top', 'container'], cn: ['Services'] });
     this.tree.addEntry([...parseDN('CN=Windows NT'), ...parseDN('CN=Services'), ...this.configurationDn], { objectClass: ['top', 'container'], cn: ['Windows NT'] });
-    this.tree.addEntry(this.directoryServiceDn, { objectClass: ['top', 'container'], cn: ['Directory Service'] });
+    this.tree.addEntry(this.directoryServiceDn, { objectClass: ['top', 'container'], cn: ['Directory Service'], tombstoneLifetime: [String(NEW_FOREST_TOMBSTONE_LIFETIME_DAYS)] });
     // Real AD always has this container, whether or not the Recycle Bin
     // optional feature is enabled (it also backs pre-2008-R2 tombstone
     // reanimation) — seeded unconditionally so `Enable-ADOptionalFeature`
     // only needs to flip the feature flag, not lazily create it.
-    this.tree.addEntry(this.deletedObjectsDn, { objectClass: ['top', 'container'], cn: ['Deleted Objects'] });
+    this.tree.addEntry(this.deletedObjectsDn, { objectClass: ['top', 'container'], cn: ['Deleted Objects'], isDeleted: ['TRUE'] });
 
     for (const spec of DEFAULT_CONTAINERS) {
       this.tree.addEntry(this.cnDn(spec.cn, this.tree.getRootDn()), {
@@ -586,6 +620,9 @@ export class DirectoryStore {
       for (const member of spec.members) this.addGroupMember(spec.cn, member);
     }
     this.addGroupMember('Domain Users', 'Administrator');
+    const holder = this.tree.getByDn(this.adminSdHolderDn);
+    if (holder !== null) this.secure(holder, { owner: `${this.domainSidPrefix}-${DOMAIN_ADMINS_RID}`, ...objectSecurityOf(protectedObjectDescriptor(), sid => this.trusteeAt(this.sidOfTrustee(directoryTrustee(sid)) ?? sid).trustee) });
+    this.protectAdministrators();
   }
 
   private publishPartition(domain: ForestDomain): void {
@@ -623,7 +660,7 @@ export class DirectoryStore {
       if (value !== '') attributes[ldap] = [value];
     }
     const res = this.tree.addEntry(dn, attributes);
-    if (!res.ok) return { ok: false, message: 'An object with that name already exists.' };
+    if (!res.ok) return { ok: false, message: NAME_ALREADY_EXISTS };
     this.setOrgUnitProtection(dn, opts.protected !== false);
     return { ok: true, message: '' };
   }
@@ -670,8 +707,8 @@ export class DirectoryStore {
         return { ok: false, message: `Access is denied. The object ${formatDN(child.dn)} is protected from accidental deletion.` };
       }
     }
-    for (const child of [...children].sort((a, b) => b.dn.length - a.dn.length)) this.softOrHardDelete(child);
-    return this.softOrHardDelete(entry);
+    for (const child of [...children].sort((a, b) => b.dn.length - a.dn.length)) this.deleteEntry(child);
+    return this.deleteEntry(entry);
   }
 
   private setOrgUnitProtection(dn: DistinguishedName, protect: boolean): void {
@@ -976,8 +1013,7 @@ export class DirectoryStore {
       const kept = encodeGpLinksInOrder(orderedGpLinks((holder.attributes.get('gplink') ?? []).map(decodeGpLink).filter(link => link.gpoDn.toLowerCase() !== gpoDn.toLowerCase())));
       this.tree.modifyEntry(holder.dn, [{ op: 'replace', type: 'gPLink', values: kept }]);
     }
-    const res = this.tree.deleteEntry(gpo.dn);
-    return res.ok ? { ok: true, message: '' } : { ok: false, message: res.message };
+    return this.deleteEntry(gpo);
   }
 
   /** `Rename-GPO` — renames the container and rewrites every link that names it. */
@@ -1182,35 +1218,23 @@ export class DirectoryStore {
     this.addGroupMember(groupSam, sam);
   }
 
-  private nextObjectSid(wellKnownRid?: number): string { return `${this.domainSidPrefix}-${wellKnownRid ?? this.takeRid()}`; }
+  private sidOf(rid: number): string { return `${this.domainSidPrefix}-${rid}`; }
 
-  private takeRid(): number {
-    const rid = this.nextRid++;
-    if (isBlockStart(this.nextRid)) this.nextRid = this.firstFreeBlock(rid);
-    return rid;
+  private nextObjectSid(): string | null {
+    const rid = this.rids.takeRid();
+    return rid === null ? null : this.sidOf(rid);
+  }
+
+  private controllerRid(): number {
+    const sid = this.servedController === null ? undefined : this.getComputer(this.servedController)?.sid;
+    return sid ? ridOf(sid) : 0;
   }
 
   private issuedRids(): number[] {
-    return this.tree.allDescendants(this.tree.getRootDn())
+    return this.tree.everyEntry()
       .map((entry) => firstOf(entry.attributes.get('objectsid')))
       .filter((sid) => sid.startsWith(`${this.domainSidPrefix}-`))
       .map(ridOf);
-  }
-
-  private firstFreeBlock(alreadyTaken = 0): number {
-    const highest = Math.max(FIRST_POOL_RID, alreadyTaken, ...this.issuedRids());
-    return blockStart(highest) + RID_BLOCK_SIZE;
-  }
-
-  private claimReplicaRidBlock(controllerSid: string | undefined): void {
-    const controllerRid = controllerSid ? ridOf(controllerSid) : 0;
-    if (controllerRid < FIRST_POOL_RID) {
-      this.nextRid = this.firstFreeBlock();
-      return;
-    }
-    const block = blockStart(controllerRid);
-    const following = Math.max(...this.issuedRids().filter((rid) => blockStart(rid) === block)) + 1;
-    this.nextRid = isBlockStart(following) ? this.firstFreeBlock() : following;
   }
 
   private createUserEntry(sam: string, opts: { rid?: number; password: string; fullName: string; containerDn: DistinguishedName; enabled?: boolean; department?: string; title?: string; emailAddress?: string; passwordNeverExpires?: boolean } & UserWriteOptions): DirOpResult {
@@ -1227,7 +1251,7 @@ export class DirectoryStore {
       name: [opts.commonName || sam],
       sAMAccountName: [sam],
       userPrincipalName: [`${sam}@${this.dnsName}`],
-      objectSid: [this.nextObjectSid(opts.rid)],
+      objectSid: opts.rid === undefined ? [] : [this.sidOf(opts.rid)],
       userAccountControl: [String(uac)],
       userPassword: [opts.password],
       displayName: opts.fullName ? [opts.fullName] : [],
@@ -1242,8 +1266,7 @@ export class DirectoryStore {
     for (const [ldap, value] of Object.entries(opts.attributes ?? {})) {
       if (value !== '') attributes[ldap] = [value];
     }
-    const res = this.tree.addEntry(this.cnDn(opts.commonName || sam, opts.containerDn), attributes);
-    return res.ok ? { ok: true, message: '' } : { ok: false, message: 'An object with that name already exists.' };
+    return creationOutcome(this.tree.addEntry(this.cnDn(opts.commonName || sam, opts.containerDn), attributes));
   }
 
   setCannotChangePassword(identity: string, blocked: boolean): DirOpResult {
@@ -1261,7 +1284,7 @@ export class DirectoryStore {
 
   private findUserEntry(sam: string): DirectoryEntry | null {
     const [entry] = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam })
-      .filter(e => hasObjectClass(e, 'user') && !hasObjectClass(e, 'computer') && !isSoftDeleted(e));
+      .filter(e => hasObjectClass(e, 'user') && !hasObjectClass(e, 'computer'));
     return entry ?? null;
   }
 
@@ -1274,7 +1297,7 @@ export class DirectoryStore {
   listUsers(): AdUser[] {
     this.expireMemberships();
     return this.tree.allDescendants(this.tree.getRootDn())
-      .filter(e => hasObjectClass(e, 'user') && !hasObjectClass(e, 'computer') && !isSoftDeleted(e))
+      .filter(e => hasObjectClass(e, 'user') && !hasObjectClass(e, 'computer'))
       .map(e => this.projectUser(e));
   }
 
@@ -1634,35 +1657,28 @@ export class DirectoryStore {
   }
 
   private listUserEntries(): DirectoryEntry[] {
-    return this.tree.allDescendants(this.tree.getRootDn()).filter(e => hasObjectClass(e, 'user') && !hasObjectClass(e, 'computer') && !isSoftDeleted(e));
+    return this.tree.allDescendants(this.tree.getRootDn()).filter(e => hasObjectClass(e, 'user') && !hasObjectClass(e, 'computer'));
   }
 
   removeUser(sam: string): DirOpResult {
     const entry = this.findUserEntry(sam);
     if (!entry) return { ok: false, message: `Cannot find an object with identity: '${sam}'.` };
-    return this.deletePrincipal(entry);
+    return this.deleteEntry(entry);
   }
 
   /** `Remove-ADDomainController` / the AD-metadata-cleanup half of `ntdsutil` — deletes a (real or seized-from) DC's own computer account and its group memberships, same shape as `removeUser`. */
   removeComputer(name: string): DirOpResult {
     const entry = this.findComputerEntry(name);
     if (!entry) return { ok: false, message: `Cannot find an object with identity: '${name}'.` };
-    return this.deletePrincipal(entry);
+    this.removeEntryAt(ridSetDn(entry.dn));
+    return this.deleteEntry(entry);
   }
 
   /** `Remove-ADGroup` — same shape as `removeUser`/`removeComputer`; also unlinks this group from any parent group it's nested in. The group's OWN `member` attribute is left untouched, so a `Restore-ADObject` brings its membership back automatically (real AD Recycle Bin's actual behavior — no separate membership ledger needed). */
   removeGroup(sam: string): DirOpResult {
     const entry = this.findGroupEntry(sam);
     if (!entry) return { ok: false, message: `Cannot find an object with identity: '${sam}'.` };
-    return this.deletePrincipal(entry);
-  }
-
-  protected deletePrincipal(entry: DirectoryEntry): DirOpResult {
-    const dn = formatDN(entry.dn);
-    for (const group of this.listGroupEntries()) {
-      if (group !== entry && this.holdsMember(group, dn)) this.tree.modifyEntry(group.dn, [{ op: 'delete', type: 'member', values: [dn] }]);
-    }
-    return this.softOrHardDelete(entry);
+    return this.deleteEntry(entry);
   }
 
   // ─── AD Recycle Bin / Optional Features ─────────────────────────────
@@ -1690,7 +1706,9 @@ export class DirectoryStore {
   private markFeatureEnabled(feature: AdOptionalFeatureSpec, scope: DistinguishedName): boolean {
     const known = this.tree.getByDn(scope)?.attributes.get('msds-enabledfeature') ?? [];
     if (known.includes(this.optionalFeatureDn(feature))) return true;
-    return this.tree.modifyEntry(scope, [{ op: 'add', type: 'msDS-EnabledFeature', values: [this.optionalFeatureDn(feature)] }]).ok;
+    const enabled = this.tree.modifyEntry(scope, [{ op: 'add', type: 'msDS-EnabledFeature', values: [this.optionalFeatureDn(feature)] }]).ok;
+    if (enabled && feature.name === RECYCLE_BIN_FEATURE) this.deletion.retireTombstones();
+    return enabled;
   }
 
   protected admitsFeature(feature: AdOptionalFeatureSpec): boolean {
@@ -1722,62 +1740,75 @@ export class DirectoryStore {
 
   private isRecycleBinEnabled(): boolean { return this.isOptionalFeatureEnabled(RECYCLE_BIN_FEATURE); }
 
-  /**
-   * Moves a deleted leaf entry into `CN=Deleted Objects` in place — same
-   * RDN, no GUID-mangling (unlike real AD, whose `CN=<name>\nDEL:<guid>`
-   * exists purely to dodge same-CN collisions across many deletes; out of
-   * scope here since these tests only ever restore what they just
-   * deleted) — recording `isDeleted`/`lastKnownParent`/`whenChanged` for
-   * `Restore-ADObject`. All other attributes (including a group's own
-   * `member` list) are left untouched, so a restored object comes back
-   * exactly as it was — real AD Recycle Bin's actual behavior. Hard-
-   * deletes instead when the Recycle Bin optional feature isn't enabled
-   * (this simulator doesn't model pre-2008-R2 tombstone reanimation, so a
-   * disabled-feature delete stays simply permanent, matching this
-   * codebase's pre-Recycle-Bin behavior).
-   */
-  protected softOrHardDelete(entry: DirectoryEntry): DirOpResult {
-    if (!this.isRecycleBinEnabled()) {
-      const res = this.tree.deleteEntry(entry.dn);
-      return res.ok ? { ok: true, message: '' } : { ok: false, message: res.message };
-    }
-    const originalParentDn = formatDN(entry.dn.slice(1));
-    const leafRdn = formatDN([entry.dn[0]]);
-    const move = this.tree.renameEntry(entry.dn, leafRdn, false, this.deletedObjectsDn);
-    if (!move.ok) return { ok: false, message: move.message };
-    const moved = this.tree.getByDn([entry.dn[0], ...this.deletedObjectsDn]);
-    if (moved) {
-      this.tree.modifyEntry(moved.dn, [
-        { op: 'replace', type: 'isDeleted', values: ['TRUE'] },
-        { op: 'replace', type: 'lastKnownParent', values: [originalParentDn] },
-        { op: 'replace', type: 'whenChanged', values: [this.now().toISOString()] },
-      ]);
-    }
-    return { ok: true, message: '' };
+  readonly deletion: DirectoryDeletion;
+
+  private removeEntryAt(dn: DistinguishedName): boolean {
+    const entry = this.tree.getByDn(dn);
+    return entry !== null && this.deleteEntry(entry).ok;
   }
 
-  /** `Restore-ADObject -Identity $deletedObj [-TargetPath <ou>]` — moves the entry back out of `CN=Deleted Objects` to `-TargetPath` (or its recorded `lastKnownParent` when omitted), clearing the tombstone markers. */
-  restoreObject(rawDn: string, targetPathDn?: string): DirOpResult {
-    let entry: DirectoryEntry | null;
-    try { entry = this.tree.getByDn(parseDN(rawDn)); } catch { entry = null; }
-    if (!entry) return { ok: false, message: `Cannot find an object with identity: '${rawDn}'.` };
-    if (!isSoftDeleted(entry)) return { ok: false, message: 'The specified object is not in a deleted state, and no changes were made.' };
-    const targetRaw = targetPathDn || firstOf(entry.attributes.get('lastknownparent'));
-    if (!targetRaw) return { ok: false, message: 'Cannot determine the original location to restore this object to.' };
-    let targetParentDn: DistinguishedName;
-    try { targetParentDn = parseDN(targetRaw); } catch { return { ok: false, message: `Cannot find an object with identity: '${targetRaw}'.` }; }
-    if (!this.tree.getByDn(targetParentDn)) return { ok: false, message: `Cannot find an object with identity: '${targetRaw}'.` };
-    const leafRdn = formatDN([entry.dn[0]]);
-    const move = this.tree.renameEntry(entry.dn, leafRdn, false, targetParentDn);
-    if (!move.ok) return { ok: false, message: move.message };
-    const restored = this.tree.getByDn([entry.dn[0], ...targetParentDn]);
-    if (restored) {
-      this.tree.modifyEntry(restored.dn, [
-        { op: 'delete', type: 'isDeleted', values: [] },
-        { op: 'delete', type: 'lastKnownParent', values: [] },
-      ]);
+  protected deleteEntry(entry: DirectoryEntry): DirOpResult {
+    return this.deletionResult(this.deletion.remove(entry.dn));
+  }
+
+  protected undeleteEntry(entry: DirectoryEntry, target: DistinguishedName): DirOpResult {
+    return this.deletionResult(this.deletion.undelete(entry.dn, target));
+  }
+
+  private deletionResult(refusal: DeletionRefusal | null): DirOpResult {
+    return refusal === null ? { ok: true, message: '' } : { ok: false, message: deletionRefusalText(refusal) };
+  }
+
+  garbageCollectionHours(): number {
+    return Number(this.directoryServiceValue('garbagecollperiod')) || DEFAULT_GARBAGE_COLLECTION_HOURS;
+  }
+
+  private directoryServiceValue(attribute: string): string {
+    return firstOf(this.tree.getByDn(this.directoryServiceDn)?.attributes.get(attribute));
+  }
+
+  collectGarbage(): void {
+    const days = (attribute: string, fallback: number): number =>
+      Math.max(MINIMUM_LIFETIME_DAYS, Number(this.directoryServiceValue(attribute) || fallback));
+    const tombstoneDays = days('tombstonelifetime', UNSET_TOMBSTONE_LIFETIME_DAYS);
+    this.deletion.collectGarbage({ tombstoneDays, deletedObjectDays: days('msds-deletedobjectlifetime', tombstoneDays) });
+  }
+
+  removeObject(identity: string, opts: { recursive?: boolean; includeDeleted?: boolean } = {}): DirOpResult {
+    const entry = this.objectNamed(identity, opts.includeDeleted === true);
+    if (entry === null) return { ok: false, message: `Cannot find an object with identity: '${identity}'.` };
+    if (this.deniedRight(formatDN(entry.dn), 'Delete')) return { ok: false, message: 'Access is denied' };
+    if (opts.recursive === true) {
+      const below = this.tree.allDescendants(entry.dn).filter(child => child.dn.length > entry.dn.length).sort((a, b) => b.dn.length - a.dn.length);
+      for (const child of below) {
+        const removed = this.deleteEntry(child);
+        if (!removed.ok) return removed;
+      }
     }
-    return { ok: true, message: '' };
+    return this.deleteEntry(entry);
+  }
+
+  restoreObject(identity: string, targetPathDn?: string, newName?: string): DirOpResult {
+    const entry = this.objectNamed(identity, true);
+    if (!entry) return { ok: false, message: `Cannot find an object with identity: '${identity}'.` };
+    const [{ type }] = entry.dn[0];
+    const parent = this.parsedDn(targetPathDn || firstOf(entry.attributes.get('lastknownparent')));
+    if (parent === null) return { ok: false, message: `Cannot find an object with identity: '${targetPathDn}'.` };
+    return this.undeleteEntry(entry, [[{ type, value: newName || nameBeforeDeletion(entry) }], ...parent]);
+  }
+
+  private parsedDn(text: string): DistinguishedName | null {
+    try { return parseDN(text); } catch { return null; }
+  }
+
+  private objectNamed(identity: string, includeDeleted: boolean): DirectoryEntry | null {
+    const visibility = { deleted: includeDeleted };
+    if (OBJECT_GUID.test(identity)) {
+      return this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'objectGUID', value: identity }, visibility)[0] ?? null;
+    }
+    const dn = this.parsedDn(identity);
+    const entry = dn === null ? null : this.tree.getByDn(dn);
+    return entry !== null && isVisibleEntry(entry, visibility) ? entry : null;
   }
 
   // ─── Generic AD objects (Get-ADObject / Set-ADObject) ────────────────
@@ -1793,12 +1824,12 @@ export class DirectoryStore {
 
   private projectGenericObject(entry: DirectoryEntry): AdGenericObject {
     const attributes: Record<string, string[]> = {};
-    for (const [k, v] of entry.attributes) attributes[k] = [...v];
+    for (const [k, v] of entry.attributes) if (!NEVER_RETURNED.has(k)) attributes[k] = [...v];
     return {
       dn: formatDN(entry.dn),
       name: firstOf(entry.attributes.get('cn')) || firstOf(entry.attributes.get('ou')) || firstOf(entry.attributes.get('samaccountname')),
       objectClass: this.genericObjectClassOf(entry),
-      isDeleted: isSoftDeleted(entry),
+      isDeleted: isDeletedEntry(entry),
       lastKnownParent: firstOf(entry.attributes.get('lastknownparent')) || undefined,
       whenChanged: firstOf(entry.attributes.get('whenchanged')) || undefined,
       attributes,
@@ -1806,11 +1837,8 @@ export class DirectoryStore {
   }
 
   getObjectByDn(rawDn: string, includeDeleted: boolean): AdGenericObject | null {
-    let entry: DirectoryEntry | null;
-    try { entry = this.tree.getByDn(parseDN(rawDn)); } catch { entry = null; }
-    if (!entry) return null;
-    if (isSoftDeleted(entry) && !includeDeleted) return null;
-    return this.projectGenericObject(entry);
+    const entry = this.objectNamed(rawDn, includeDeleted);
+    return entry === null ? null : this.projectGenericObject(entry);
   }
 
   /** `Get-ADObject -Filter {...} [-SearchBase <dn>] [-IncludeDeletedObjects]` — every real object in the tree (any class), for the cmdlet layer's own generic `-Filter` clause matching. */
@@ -1819,8 +1847,7 @@ export class DirectoryStore {
     if (opts.searchBaseDn) {
       try { baseDn = parseDN(opts.searchBaseDn); } catch { /* fall back to the root */ }
     }
-    return this.tree.allDescendants(baseDn)
-      .filter(e => opts.includeDeleted || !isSoftDeleted(e))
+    return this.tree.allDescendants(baseDn, { deleted: opts.includeDeleted })
       .map(e => this.projectGenericObject(e));
   }
 
@@ -1897,7 +1924,7 @@ export class DirectoryStore {
       'msDS-GroupMSAMembership': opts.principalsAllowed ?? [],
       pwdLastSet: [fileTimeValue(this.now())],
     }));
-    return res.ok ? { ok: true, message: '' } : { ok: false, message: 'An object with that name already exists.' };
+    return res.ok ? { ok: true, message: '' } : { ok: false, message: NAME_ALREADY_EXISTS };
   }
 
   private findServiceAccountEntry(name: string): DirectoryEntry | null {
@@ -1992,8 +2019,7 @@ export class DirectoryStore {
     if (!containerDn) {
       return { ok: false, message: `Cannot find an object with identity: '${ou}'.` };
     }
-    const res = this.createGroupEntry(sam, scope, containerDn, category, opts);
-    return res.ok ? { ok: true, message: '' } : { ok: false, message: 'An object with that name already exists.' };
+    return creationOutcome(this.createGroupEntry(sam, scope, containerDn, category, opts));
   }
 
   setGroupAttributes(identity: string, attributes: Record<string, string>): DirOpResult {
@@ -2016,7 +2042,6 @@ export class DirectoryStore {
       name: [cn],
       sAMAccountName: [sam],
       groupType: [String(groupTypeValue(scope, category))],
-      objectSid: [opts.attributes?.objectSid || this.nextObjectSid()],
     };
     for (const [ldap, value] of Object.entries(opts.attributes ?? {})) {
       if (value !== '') attributes[ldap] = [value];
@@ -2026,12 +2051,12 @@ export class DirectoryStore {
 
   private findGroupEntry(sam: string): DirectoryEntry | null {
     const [entry] = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam })
-      .filter(e => hasObjectClass(e, 'group') && !isSoftDeleted(e));
+      .filter(e => hasObjectClass(e, 'group'));
     return entry ?? null;
   }
 
   private listGroupEntries(): DirectoryEntry[] {
-    return this.tree.allDescendants(this.tree.getRootDn()).filter(e => hasObjectClass(e, 'group') && !isSoftDeleted(e));
+    return this.tree.allDescendants(this.tree.getRootDn()).filter(e => hasObjectClass(e, 'group'));
   }
 
   getGroup(sam: string): AdGroup | null {
@@ -2043,7 +2068,17 @@ export class DirectoryStore {
   principalNamed(sam: string): { dn: string; sid: string } | undefined {
     const [entry] = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam });
     const sid = entry === undefined ? '' : firstOf(entry.attributes.get('objectsid'));
-    return entry === undefined || sid === '' ? this.tree.removedPrincipal(sam) : { dn: formatDN(entry.dn), sid };
+    return entry === undefined || sid === '' ? this.deletedPrincipalNamed(sam) : { dn: formatDN(entry.dn), sid };
+  }
+
+  private deletedPrincipalNamed(sam: string): { dn: string; sid: string } | undefined {
+    const former = this.tree.everyEntry().filter(isDeletedEntry)
+      .filter(entry => firstOf(entry.attributes.get('samaccountname')).toLowerCase() === sam.toLowerCase())
+      .sort((a, b) => firstOf(a.attributes.get('whenchanged')).localeCompare(firstOf(b.attributes.get('whenchanged')))).at(-1);
+    if (former === undefined) return undefined;
+    const name = { type: former.dn[0][0].type, value: nameBeforeDeletion(former) };
+    const dn = `${formatDN([[name]])},${firstOf(former.attributes.get('lastknownparent'))}`;
+    return { dn, sid: firstOf(former.attributes.get('objectsid')) };
   }
 
   getGroupSid(sam: string): string | null {
@@ -2167,7 +2202,7 @@ export class DirectoryStore {
       sAMAccountName: [qualifiedSam],
       name: [remoteSam],
     });
-    return res.ok ? { ok: true, message: '', sam: qualifiedSam } : { ok: false, message: 'An object with that name already exists.' };
+    return res.ok ? { ok: true, message: '', sam: qualifiedSam } : { ok: false, message: NAME_ALREADY_EXISTS };
   }
 
   addGroupMember(groupSam: string, memberSam: string, opts: GroupMemberWriteOptions = {}): DirOpResult {
@@ -2286,12 +2321,11 @@ export class DirectoryStore {
       objectClass: ['top', 'person', 'organizationalPerson', 'user', 'computer'],
       cn: [name],
       sAMAccountName: [`${name}$`],
-      objectSid: [this.nextObjectSid()],
       userAccountControl: [String(USER_ACCOUNT_CONTROL.WORKSTATION_TRUST_ACCOUNT)],
       userPassword: [machineSecret],
       servicePrincipalName: [`HOST/${name}`, `HOST/${name}.${this.dnsName}`],
     });
-    if (!res.ok) return { ok: false, message: 'An object with that name already exists.' };
+    if (!res.ok) return creationOutcome(res);
     this.joinGroupByDn('Domain Computers', this.computerDn(name));
     return { ok: true, message: '' };
   }
@@ -2303,7 +2337,7 @@ export class DirectoryStore {
     // trailing `$` before searching so both forms resolve.
     const cn = name.endsWith('$') ? name.slice(0, -1) : name;
     const computers = (attr: string, value: string) => this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr, value })
-      .filter(e => hasObjectClass(e, 'computer') && !isSoftDeleted(e));
+      .filter(e => hasObjectClass(e, 'computer'));
     const [bySam] = computers('sAMAccountName', `${cn}$`);
     if (bySam) return bySam;
     const [byName] = computers('cn', cn).filter(e => firstOf(e.attributes.get('samaccountname')) === '' || firstOf(e.attributes.get('samaccountname')) === `${cn}$`);
@@ -2315,15 +2349,17 @@ export class DirectoryStore {
     const dcOuDn = this.ouDn('Domain Controllers');
     const controllers = this.listDomainControllers();
     const joinsExistingControllers = controllers.some((dc) => dc.name.toLowerCase() !== name.toLowerCase());
-    if (joinsExistingControllers) {
-      this.claimReplicaRidBlock(controllers.find((dc) => dc.name.toLowerCase() === name.toLowerCase())?.sid);
-      if (this.tree.getByDn(this.cnDn(name, dcOuDn))) return { ok: false, message: 'An object with that name already exists.' };
-    }
+    this.servedController = name;
+    this.rids.serve(name);
+    if (joinsExistingControllers && this.tree.getByDn(this.cnDn(name, dcOuDn))) return { ok: false, message: NAME_ALREADY_EXISTS };
+    const pool = this.rids.obtainFirstPool();
+    if (pool === null) return { ok: false, message: RID_NOT_ALLOCATED };
+    const accountRid = joinsExistingControllers ? this.rids.firstUnissued(pool) : FOUNDING_CONTROLLER_RID;
     const res = this.tree.addEntry(this.cnDn(name, dcOuDn), {
       objectClass: ['top', 'person', 'organizationalPerson', 'user', 'computer'],
       cn: [name],
       sAMAccountName: [`${name}$`],
-      objectSid: [this.nextObjectSid()],
+      objectSid: [this.sidOf(accountRid)],
       userAccountControl: [String(USER_ACCOUNT_CONTROL.SERVER_TRUST_ACCOUNT)],
       userPassword: [machineSecret],
       servicePrincipalName: [
@@ -2333,8 +2369,8 @@ export class DirectoryStore {
         `RestrictedKrbHost/${name}`, `RestrictedKrbHost/${name}.${this.dnsName}`,
       ],
     });
-    if (!joinsExistingControllers) this.nextRid = Math.max(this.nextRid, FIRST_ACCOUNT_RID);
-    return res.ok ? { ok: true, message: '' } : { ok: false, message: 'An object with that name already exists.' };
+    if (res.ok) this.rids.openFirstPool(pool, joinsExistingControllers ? accountRid + 1 : FIRST_ACCOUNT_RID);
+    return creationOutcome(res);
   }
 
   /** `Get-ADDomainController` (PRD-Windows-Server-Advanced.md §5 P5) — every computer account under the Domain Controllers OU, real or replicated in from a partner. */
@@ -2350,7 +2386,7 @@ export class DirectoryStore {
 
   listComputers(): AdComputer[] {
     this.expireMemberships();
-    return this.tree.allDescendants(this.tree.getRootDn()).filter(e => hasObjectClass(e, 'computer') && !isSoftDeleted(e)).map(e => this.projectComputer(e));
+    return this.tree.allDescendants(this.tree.getRootDn()).filter(e => hasObjectClass(e, 'computer')).map(e => this.projectComputer(e));
   }
 
   private projectComputer(entry: DirectoryEntry): AdComputer {
@@ -2384,7 +2420,7 @@ export class DirectoryStore {
   findComputerByServicePrincipal(servicePrincipal: string): string | null {
     const wanted = servicePrincipal.toLowerCase();
     const [entry] = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'present', attr: 'servicePrincipalName' })
-      .filter((candidate) => hasObjectClass(candidate, 'computer') && !isSoftDeleted(candidate)
+      .filter((candidate) => hasObjectClass(candidate, 'computer')
         && (candidate.attributes.get('serviceprincipalname') ?? []).some((value) => value.toLowerCase() === wanted));
     return entry === undefined ? null : firstOf(entry.attributes.get('cn')) || null;
   }
@@ -2400,7 +2436,7 @@ export class DirectoryStore {
     const entry = this.findComputerEntry(name);
     if (!entry) return { ok: false, message: `Cannot find an object with identity: '${name}'.` };
     const holders = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: newSam })
-      .filter(e => !isSoftDeleted(e) && e !== entry);
+      .filter(e => e !== entry);
     if (newSam === '' || holders.length > 0) return { ok: false, message: 'The specified account already exists' };
     this.tree.modifyEntry(entry.dn, [{ op: 'replace', type: 'sAMAccountName', values: [newSam] }]);
     return { ok: true, message: '' };
@@ -2437,10 +2473,11 @@ export class DirectoryStore {
       attributes: { description: 'Key Distribution Center Service Account' },
     });
     if (created.ok) this.addGroupMember('Denied RODC Password Replication Group', 'krbtgt');
+    this.protectAdministrators();
     return created;
   }
 
-  private resolveSidToSam(identity: string): string {
+  resolveSidToSam(identity: string): string {
     if (!identity.startsWith('S-1-5-')) return identity;
     const [entry] = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'objectSid', value: identity });
     return entry ? firstOf(entry.attributes.get('samaccountname')) : identity;
@@ -2463,10 +2500,11 @@ export class DirectoryStore {
     return this.tree.getByDn(this.ouDn(this.resolveIdentity(rawDn)));
   }
 
-  completeCreation(dn: DistinguishedName, creator: string | null): void {
+  completeCreation(dn: DistinguishedName, creation: ObjectCreation): void {
     const entry = this.tree.getByDn(dn);
     if (entry === null) return;
-    if (creator !== null) this.grantToCreator(dn, entry.attributes.get('objectclass')?.at(-1) ?? 'top', creator);
+    if (creation.owner !== undefined) this.secure(entry, { owner: creation.owner });
+    if (creation.creator !== undefined) this.grantToCreator(entry, creation.creator);
     const stamps: Modification[] = [];
     if (!entry.attributes.has('whencreated')) stamps.push({ op: 'replace', type: 'whenCreated', values: [this.now().toISOString()] });
     if (entry.attributes.has('userpassword') && !entry.attributes.has('pwdlastset')) stamps.push({ op: 'replace', type: 'pwdLastSet', values: [fileTimeValue(this.now())] });
@@ -2481,56 +2519,107 @@ export class DirectoryStore {
     if (group && !this.holdsMember(group, formatDN(memberDn))) this.tree.addMember(group.dn, formatDN(memberDn));
   }
 
-  private grantToCreator(dn: DistinguishedName, objectClass: string, creator: string): void {
-    const rules = this.accessControl().creatorRules(objectClass, creator);
-    if (rules.length > 0) this.setAcl(formatDN(dn), [...(this.getAcl(formatDN(dn)) ?? []), ...rules]);
+  private grantToCreator(entry: DirectoryEntry, creator: string): void {
+    const granted = this.accessControl().creatorRules(entry.attributes.get('objectclass')?.at(-1) ?? 'top', creator);
+    if (granted.length > 0) this.secure(entry, { rules: [...this.securityAt(entry).rules, ...granted] });
+  }
+
+  private secure(entry: DirectoryEntry, change: Partial<ObjectSecurity>): void {
+    this.acls.set(formatDN(entry.dn).toLowerCase(), { ...this.securityAt(entry), ...change });
+    this.tree.modifyEntry(entry.dn, []);
   }
 
   private moveAcl(from: DistinguishedName, to: DistinguishedName | null): void {
-    const rules = this.acls.get(formatDN(from).toLowerCase());
-    if (rules === undefined) return;
+    const security = this.acls.get(formatDN(from).toLowerCase());
+    if (security === undefined) return;
     this.acls.delete(formatDN(from).toLowerCase());
-    if (to !== null) this.acls.set(formatDN(to).toLowerCase(), rules);
+    if (to !== null) this.acls.set(formatDN(to).toLowerCase(), security);
   }
 
   getAcl(dn: string): AdAccessRule[] | null {
     const entry = this.resolveTargetEntry(dn);
-    if (!entry) return null;
-    if (hasObjectClass(entry, 'groupPolicyContainer')) return accessRulesOf(this.gpoSecurity(entry), sid => this.trusteeAt(sid).trustee);
-    return this.acls.get(formatDN(entry.dn).toLowerCase()) ?? [];
+    return entry === null ? null : [...this.securityAt(entry).rules];
+  }
+
+  securityAt(entry: DirectoryEntry): ObjectSecurity {
+    const stored = this.acls.get(formatDN(entry.dn).toLowerCase()) ?? { rules: [] };
+    if (hasObjectClass(entry, 'groupPolicyContainer')) return { ...stored, rules: accessRulesOf(this.gpoSecurity(entry), sid => this.trusteeAt(sid).trustee) };
+    if (!stored.rules.some(rule => rule.identitySam.startsWith('S-1-'))) return stored;
+    return { ...stored, rules: stored.rules.map(rule => (rule.identitySam.startsWith('S-1-') ? { ...rule, identitySam: this.trusteeAt(rule.identitySam).trustee } : rule)) };
+  }
+
+  ownerOf(entry: DirectoryEntry): string {
+    return this.securityAt(entry).owner ?? `${this.domainSidPrefix}-${DOMAIN_ADMINS_RID}`;
+  }
+
+  describeSecurity(dn: string): { owner: string; isProtected: boolean } | null {
+    const entry = this.resolveTargetEntry(dn);
+    if (entry === null) return null;
+    const { trustee } = this.trusteeAt(this.ownerOf(entry));
+    return { owner: trustee.includes('\\') || trustee.startsWith('S-1-') ? trustee : `${this.netbiosName}\\${trustee}`, isProtected: this.securityAt(entry).isProtected === true };
   }
 
   securityDescriptorOf(entry: DirectoryEntry): string {
-    if (hasObjectClass(entry, 'groupPolicyContainer')) return this.gpoSecurity(entry);
+    if (hasObjectClass(entry, 'groupPolicyContainer')) return `O:${this.ownerOf(entry)}${this.gpoSecurity(entry)}`;
     const sidOf = (name: string): string | null => this.sidOfTrustee(name);
-    const expressed = (this.getAcl(formatDN(entry.dn)) ?? []).filter(rule => describesInSddl(rule, sidOf));
-    return securityOfAccessRules(expressed, name => sidOf(name) ?? name, '');
+    const security = this.securityAt(entry);
+    return descriptorOf({ ...security, rules: security.rules.filter(rule => describesInSddl(rule, sidOf)) }, this.ownerOf(entry), name => sidOf(name) ?? name);
   }
 
   writeSecurityDescriptor(dn: DistinguishedName, descriptor: string): void {
     const entry = this.tree.getByDn(dn);
-    if (entry !== null && hasObjectClass(entry, 'groupPolicyContainer')) {
-      this.changeGpo(firstOf(entry.attributes.get('displayname')), 'nTSecurityDescriptor', descriptor);
+    if (entry === null) return;
+    const { owner, isProtected, rules } = objectSecurityOf(descriptor, sid => this.trusteeAt(sid).trustee);
+    if (owner !== undefined) this.secure(entry, { owner: this.sidOfTrustee(directoryTrustee(owner)) ?? owner });
+    if (hasObjectClass(entry, 'groupPolicyContainer')) {
+      this.changeGpo(firstOf(entry.attributes.get('displayname')), 'nTSecurityDescriptor', descriptor.slice(descriptor.indexOf('D:')));
       return;
     }
-    const unexpressed = (this.getAcl(formatDN(dn)) ?? []).filter(rule => !describesInSddl(rule, name => this.sidOfTrustee(name)));
-    this.setAcl(formatDN(dn), [...accessRulesOf(descriptor, sid => this.trusteeAt(sid).trustee), ...unexpressed]);
+    const unexpressed = this.securityAt(entry).rules.filter(rule => !describesInSddl(rule, name => this.sidOfTrustee(name)));
+    this.secure(entry, { rules: [...rules, ...unexpressed], isProtected });
+  }
+
+  replicatedAttributes(entry: DirectoryEntry): Record<string, string[]> {
+    const attributes = Object.fromEntries([...entry.attributes].filter(([name]) => !NON_REPLICATED_ATTRIBUTES.has(name)));
+    const isSecured = this.acls.has(formatDN(entry.dn).toLowerCase()) && !hasObjectClass(entry, 'groupPolicyContainer');
+    return isSecured ? { ...attributes, [SECURITY_DESCRIPTOR]: [this.securityDescriptorOf(entry)] } : attributes;
   }
 
   protected sidOfTrustee(name: string): string | null {
     return name.startsWith('S-1-') ? name : this.trusteeSid(name, '');
   }
 
-  setAcl(dn: string, rules: AdAccessRule[]): DirOpResult {
+  setAcl(dn: string, rules: AdAccessRule[], owner?: string): DirOpResult {
     const entry = this.resolveTargetEntry(dn);
     if (!entry) return { ok: false, message: `Cannot find path '${dn}' because it does not exist.` };
+    const ownerSid = owner === undefined ? undefined : this.sidOfTrustee(owner);
+    if (ownerSid === null) return { ok: false, message: UNRESOLVED_TRUSTEE };
+    if (ownerSid !== undefined && ownerSid !== this.ownerOf(entry)) this.secure(entry, { owner: ownerSid });
     if (hasObjectClass(entry, 'groupPolicyContainer')) {
       const security = securityOfAccessRules(rules, name => this.sidOfTrustee(name) ?? name);
       return this.changeGpo(firstOf(entry.attributes.get('displayname')), 'nTSecurityDescriptor', security);
     }
-    const resolved = rules.map(r => ({ ...r, identitySam: this.resolveSidToSam(r.identitySam) }));
-    this.acls.set(formatDN(entry.dn).toLowerCase(), resolved);
+    this.secure(entry, { rules: rules.map(r => ({ ...r, identitySam: this.resolveSidToSam(r.identitySam) })) });
     return { ok: true, message: '' };
+  }
+
+  protectAdministrators(): void {
+    const holder = this.tree.getByDn(this.adminSdHolderDn);
+    if (holder === null) return;
+    const wanted = this.securityDescriptorOf(holder);
+    const accounts = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'present', attr: 'sAMAccountName' });
+    for (const entry of accounts.filter(account => this.isProtectedAccount(account))) {
+      if (this.securityDescriptorOf(entry) !== wanted) this.secure(entry, { ...this.securityAt(holder), owner: this.ownerOf(holder) });
+      if (firstOf(entry.attributes.get('admincount')) !== '1') this.tree.modifyEntry(entry.dn, [{ op: 'replace', type: 'adminCount', values: ['1'] }]);
+    }
+  }
+
+  private isProtectedAccount(entry: DirectoryEntry): boolean {
+    const isGroup = hasObjectClass(entry, 'group');
+    if (hasObjectClass(entry, 'computer') || (!isGroup && !hasObjectClass(entry, 'user'))) return false;
+    if (isGroup && this.projectGroup(entry).category !== 'Security') return false;
+    const { sids } = directoryRequester(this.tree, firstOf(entry.attributes.get('samaccountname')));
+    return isProtectedPrincipal(firstOf(entry.attributes.get('objectsid')), sids, this.domainSidPrefix);
   }
 
   // ─── Identity resolution / LDAP bind ────────────────────────────────

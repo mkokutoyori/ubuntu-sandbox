@@ -10,6 +10,20 @@ export function fileRightsMask(permissions: readonly string[]): number {
   return permissions.reduce((mask, permission) => mask | (RIGHT_MASKS[permission.trim().toLowerCase()] ?? 0), 0);
 }
 
+const COMPOSED_RIGHTS = ['FullControl', 'Modify', 'ReadAndExecute', 'Read', 'Write'] as const;
+
+export function fileRightsNames(mask: number): string[] {
+  const names: string[] = [];
+  let left = mask;
+  for (const name of [...COMPOSED_RIGHTS, ...Object.values(RIGHT_NAMES)]) {
+    const bits = fileRightsMask([name]);
+    if ((mask & bits) !== bits || (left & bits) === 0) continue;
+    names.push(name);
+    left &= ~bits;
+  }
+  return names;
+}
+
 export const RIGHT_NAMES: Readonly<Record<string, string>> = {
   DE: 'Delete', RC: 'ReadPermissions', WDAC: 'ChangePermissions', WO: 'TakeOwnership', S: 'Synchronize', RD: 'ReadData', WD: 'WriteData',
   AD: 'AppendData', REA: 'ReadExtendedAttributes', WEA: 'WriteExtendedAttributes', X: 'Execute', DC: 'DeleteSubdirectoriesAndFiles',

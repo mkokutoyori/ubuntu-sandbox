@@ -12,6 +12,7 @@
  * callers say *what happened* (`accountCreated`), not *which Event ID*.
  */
 
+import { labelIdentity } from './security/MandatoryLabel';
 import { nanosecondStamp } from './eventlog/NanosecondStamp';
 import type { WindowsLogonDetails, WindowsLogonFailureCause, WindowsPrivilegeUsedPayload, WindowsSessionLinkEventPayload } from './events';
 import type { AuditedRight } from './WindowsFileSystem';
@@ -135,9 +136,9 @@ export interface ProcessAuditDetails {
 
 function resolveElevation(details: ProcessAuditDetails): { tokenElevationType: string; mandatoryLabel: string } {
   switch (details.elevation) {
-    case 'full': return { tokenElevationType: '%%1937', mandatoryLabel: 'S-1-16-12288' };
-    case 'limited': return { tokenElevationType: '%%1938', mandatoryLabel: 'S-1-16-8192' };
-    default: return { tokenElevationType: '%%1936', mandatoryLabel: 'S-1-16-8192' };
+    case 'full': return { tokenElevationType: '%%1937', mandatoryLabel: labelIdentity('high').sid };
+    case 'limited': return { tokenElevationType: '%%1938', mandatoryLabel: labelIdentity('medium').sid };
+    default: return { tokenElevationType: '%%1936', mandatoryLabel: labelIdentity('medium').sid };
   }
 }
 

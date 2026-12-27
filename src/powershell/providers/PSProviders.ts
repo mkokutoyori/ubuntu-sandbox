@@ -321,6 +321,8 @@ export interface AdGenericObjectInfo {
   dn: string; name: string; objectClass: string; isDeleted: boolean;
   lastKnownParent?: string; whenChanged?: string; attributes: Record<string, string[]>;
 }
+export interface AdSecurityHeader { readonly owner: string; readonly isProtected: boolean }
+
 export interface AdMemberLink { dn: string; ttlSeconds?: number }
 
 export interface AddGroupMemberOptions {
@@ -427,8 +429,8 @@ export interface IAdProvider {
   newGenericObject(name: string, objectClass: string, containerDn: string, attributes: Record<string, string>): AdOpResult;
   /** `Set-ADObject -Identity <dn> -Replace @{attr = value}`. */
   setGenericObject(dn: string, replace: Record<string, string>): AdOpResult;
-  /** `Restore-ADObject -Identity <deletedObj> [-TargetPath <ou>]`. */
-  restoreObject(dn: string, targetPathDn?: string): AdOpResult;
+  restoreObject(identity: string, targetPathDn?: string, newName?: string): AdOpResult;
+  removeObject(identity: string, opts: { recursive: boolean; includeDeleted: boolean }): AdOpResult;
 
   getComputer(identity: string): AdComputerInfo | null;
   listComputers(): AdComputerInfo[];
@@ -511,7 +513,8 @@ export interface IAdProvider {
   listReplicationFailures(): AdReplicationFailureInfo[];
 
   getAcl(dn: string): AdAccessRuleInfo[] | null;
-  setAcl(dn: string, rules: AdAccessRuleInfo[]): AdOpResult;
+  describeSecurity(dn: string): AdSecurityHeader | null;
+  setAcl(dn: string, rules: AdAccessRuleInfo[], owner?: string): AdOpResult;
 
   /** `Get-ADDefaultDomainPasswordPolicy`. */
   getDefaultDomainPasswordPolicy(): AdPasswordPolicyInfo;

@@ -1991,7 +1991,8 @@ export class GetAclCmdlet implements ICmdlet {
     return throughDirectory(ctx, 'Get-Acl', () => {
       const dn = stripAdPathPrefix(path);
       const rules = ad.getAcl(dn);
-      if (rules === null) { ctx.emitFailure(itemNotFound(ctx, path)); return null; }
+      const header = ad.describeSecurity(dn);
+      if (rules === null || header === null) { ctx.emitFailure(itemNotFound(ctx, path)); return null; }
       const accessArr: PSValue[] = rules.map(r => ({
         IdentityReference: r.identitySam,
         ActiveDirectoryRights: r.rights,
@@ -2003,8 +2004,10 @@ export class GetAclCmdlet implements ICmdlet {
       } as unknown as PSValue));
       const result: Record<string, PSValue> = {
         Path: path,
-        Owner: 'MANDENG\\Domain Admins',
+        Owner: header.owner,
+        AreAccessRulesProtected: header.isProtected,
         Access: accessArr as PSValue,
+        SetOwner: ((owner: PSValue) => { result.Owner = accountText(owner); return null; }) as unknown as PSValue,
         AddAccessRule: ((ace: PSValue) => { accessArr.push(ace); return null; }) as unknown as PSValue,
       };
       return result;
@@ -2053,6 +2056,11 @@ export class GetAclCmdlet implements ICmdlet {
       }) ?? '',
     });
   }
+}
+
+function accountText(account: PSValue): string {
+  const value = typeof account === 'object' && account !== null && !Array.isArray(account) ? (account as Record<string, PSValue>).Value : undefined;
+  return psValueToString(value ?? account);
 }
 
 interface AccessControlKind {
@@ -2207,7 +2215,8 @@ export class SetAclCmdlet implements ICmdlet {
         };
       });
       const dn = stripAdPathPrefix(path);
-      const res = ad.setAcl(dn, rules);
+      const owner = accountText((aclObj as Record<string, PSValue>)['Owner'] ?? '');
+      const res = ad.setAcl(dn, rules, owner === '' ? undefined : owner);
       if (!res.ok) ctx.emitError(`Set-Acl : ${res.message}`);
       return null;
     });

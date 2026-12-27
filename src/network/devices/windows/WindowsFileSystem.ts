@@ -28,6 +28,7 @@ import { SHIPPED_POWERSHELL_CONFIG } from '@/powershell/executionPolicy';
 import { HostsFile } from '../HostsFile';
 import { accountNameOf, type PrincipalKey } from './PrincipalName';
 import { fileRightsMask } from './FileRights';
+import { dominates, objectLevel, subjectLevel, type IntegrityLevel, type MandatoryLabel } from './security/MandatoryLabel';
 
 /**
  * `%SystemRoot%\System32\drivers\etc\services` content — rendered from the
@@ -63,6 +64,8 @@ const ROOT_ACL: readonly WinACE[] = [
   { principal: 'NT AUTHORITY\\Authenticated Users', type: 'allow', permissions: ['AppendData'] },
 ];
 
+const READING_RIGHTS: ReadonlySet<FsAccessRight> = new Set<FsAccessRight>(['read', 'read-permissions']);
+
 interface InheritableRule {
   permissions: string[];
   inherit?: readonly AceInheritFlag[];
@@ -95,8 +98,13 @@ function inheritedBy<Rule extends InheritableRule>(parentRules: readonly Rule[],
   return children;
 }
 
+const rank = (ace: WinACE): number => (ace.inherited ? 2 : 0) + (ace.type === 'deny' ? 0 : 1);
+
+export function isCanonical(acl: readonly WinACE[]): boolean {
+  return acl.every((ace, index) => index === 0 || rank(acl[index - 1]) <= rank(ace));
+}
+
 function canonicalOrder(acl: readonly WinACE[]): WinACE[] {
-  const rank = (ace: WinACE): number => (ace.inherited ? 2 : 0) + (ace.type === 'deny' ? 0 : 1);
   return acl.map((ace, index) => ({ ace, index })).sort((x, y) => rank(x.ace) - rank(y.ace) || x.index - y.index).map(({ ace }) => ace);
 }
 
@@ -140,6 +148,8 @@ export interface WinFSEntry {
   acl: WinACE[];                        // discretionary ACL
   aclProtected?: boolean;              // true = inheritance disabled, only explicit ACEs apply
   sacl?: WinAuditACE[];
+  label?: MandatoryLabel;
+  keepsAclOrder?: true;
 }
 
 export interface WinDirEntry {
@@ -152,10 +162,25 @@ export interface WinSecurityDescriptor {
   readonly acl: readonly WinACE[];
   readonly aclProtected: boolean;
   readonly sacl: readonly WinAuditACE[];
+  readonly label?: MandatoryLabel;
+  readonly keepsAclOrder?: true;
 }
 
 const copiedAce = (ace: WinACE): WinACE => ({ ...ace, permissions: [...ace.permissions], ...(ace.inherit ? { inherit: [...ace.inherit] } : {}) });
 const copiedAuditAce = (ace: WinAuditACE): WinAuditACE => ({ ...ace, flags: [...ace.flags], permissions: [...ace.permissions], ...(ace.inherit ? { inherit: [...ace.inherit] } : {}) });
+
+export type SecurityMarks = Pick<WinSecurityDescriptor, 'label' | 'keepsAclOrder'>;
+
+export function securityMarksOf({ label, keepsAclOrder }: SecurityMarks): SecurityMarks {
+  return { ...(label === undefined ? {} : { label }), ...(keepsAclOrder ? { keepsAclOrder } : {}) };
+}
+
+function mark(entry: WinFSEntry, { label, keepsAclOrder }: SecurityMarks): void {
+  if (label === undefined) delete entry.label;
+  else entry.label = label;
+  if (keepsAclOrder) entry.keepsAclOrder = true;
+  else delete entry.keepsAclOrder;
+}
 
 export interface WindowsProcessDirectories {
   driveDirectory(letter: string): string;
@@ -1109,6 +1134,7 @@ export class WindowsFileSystem {
       entry.aclProtected = existing.aclProtected;
       if (existing.sacl) entry.sacl = existing.sacl;
       else delete entry.sacl;
+      mark(entry, existing);
     }
     entry.content = content;
     entry.size = content.length;
@@ -1226,6 +1252,7 @@ export class WindowsFileSystem {
         copy.acl = srcEntry.acl.map((ace) => ({ ...ace, permissions: [...ace.permissions] }));
         copy.aclProtected = srcEntry.aclProtected;
         copy.sacl = srcEntry.sacl?.map(copiedAuditAce);
+        mark(copy, srcEntry);
       }
     }
     return { ok: true };
@@ -1533,10 +1560,37 @@ export class WindowsFileSystem {
     const entry = this.resolve(absPath);
     if (!entry) return [];
     const explicit = entry.acl.map((ace) => ({ ...ace, permissions: [...ace.permissions] }));
-    if (this.isRemote(absPath) || entry.aclProtected) return canonicalOrder(explicit);
+    const ordered = (acl: WinACE[]): WinACE[] => (entry.keepsAclOrder ? acl : canonicalOrder(acl));
+    if (this.isRemote(absPath) || entry.aclProtected) return ordered(explicit);
     const parent = this.aclParentOf(absPath);
-    if (parent === null) return canonicalOrder(explicit);
-    return canonicalOrder([...explicit, ...inheritedBy(this.aclOf(parent), entry.type === 'directory')]);
+    if (parent === null) return ordered(explicit);
+    return ordered([...explicit, ...inheritedBy(this.aclOf(parent), entry.type === 'directory')]);
+  }
+
+  labelOf(absPath: string): MandatoryLabel | null {
+    const entry = this.isRemote(absPath) ? null : this.resolve(absPath);
+    if (entry === null) return null;
+    if (entry.label !== undefined) return entry.label;
+    const parent = this.aclParentOf(absPath);
+    const above = parent === null ? null : this.labelOf(parent);
+    if (above === null) return null;
+    const [inherited] = inheritedBy([{ ...above, permissions: [] }], entry.type === 'directory');
+    return inherited === undefined ? null : { level: inherited.level, inherited: true, ...(inherited.inherit === undefined ? {} : { inherit: inherited.inherit }) };
+  }
+
+  setLabel(absPath: string, label: MandatoryLabel): boolean {
+    const entry = this.isRemote(absPath) ? null : this.resolve(absPath);
+    if (entry === null) return false;
+    entry.label = label;
+    return true;
+  }
+
+  integrityOf(identities: Iterable<string>): IntegrityLevel {
+    return subjectLevel(this.keysOf(identities));
+  }
+
+  isLabelledAbove(absPath: string, identities: Iterable<string>): boolean {
+    return !dominates(this.integrityOf(identities), objectLevel(this.labelOf(absPath)));
   }
 
   attachPrincipalNaming(principalKey: PrincipalKey): void {
@@ -1561,14 +1615,21 @@ export class WindowsFileSystem {
     if (this.isRemote(absPath)) return true;
     const entry = this.resolve(absPath);
     if (!entry) return false;
+    if (!READING_RIGHTS.has(right) && this.isLabelledAbove(absPath, identities)) return false;
     const acl = this.aclOf(absPath).filter((ace) => !(ace.inherit ?? []).includes('IO'));
     if (acl.length === 0) return entry.aclProtected !== true;
     const held = this.keysOf(identities);
     const heldForDenial = this.keysOf(denyOnly);
     const applies = (ace: WinACE): boolean => held.has(this.principalKey(ace.principal));
     const deniedTo = (ace: WinACE): boolean => applies(ace) || heldForDenial.has(this.principalKey(ace.principal));
-    if (acl.some((ace) => ace.type === 'deny' && deniedTo(ace) && grantsRight(ace.permissions, right))) return false;
-    return acl.some((ace) => ace.type === 'allow' && applies(ace) && grantsRight(ace.permissions, right));
+    let missing = fileRightsMask(ACCESS_NEEDED[right]);
+    for (const ace of acl) {
+      const named = fileRightsMask(ace.permissions) & missing;
+      if (ace.type === 'deny' && named !== 0 && deniedTo(ace)) return false;
+      if (ace.type === 'allow' && applies(ace)) missing &= ~named;
+      if (missing === 0) return true;
+    }
+    return false;
   }
 
   getACL(absPath: string): WinACE[] {
@@ -1593,7 +1654,7 @@ export class WindowsFileSystem {
   securityDescriptorOf(absPath: string): WinSecurityDescriptor | null {
     const entry = this.resolve(absPath);
     if (!entry) return null;
-    return { owner: entry.owner, acl: entry.acl.map(copiedAce), aclProtected: entry.aclProtected === true, sacl: (entry.sacl ?? []).map(copiedAuditAce) };
+    return { owner: entry.owner, acl: entry.acl.map(copiedAce), aclProtected: entry.aclProtected === true, sacl: (entry.sacl ?? []).map(copiedAuditAce), ...securityMarksOf(entry) };
   }
 
   applySecurityDescriptor(absPath: string, descriptor: WinSecurityDescriptor): boolean {
@@ -1605,6 +1666,7 @@ export class WindowsFileSystem {
     entry.aclProtected = descriptor.aclProtected;
     if (descriptor.sacl.length > 0) entry.sacl = descriptor.sacl.map(copiedAuditAce);
     else delete entry.sacl;
+    mark(entry, descriptor);
     return true;
   }
 

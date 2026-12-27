@@ -28,6 +28,7 @@ export function escapeDNValue(value: string): string {
     const isLeading = i === 0;
     const isTrailing = i === value.length - 1;
     if (SPECIAL_CHARS.has(ch)) { out += '\\' + ch; continue; }
+    if (ch < ' ') { out += `\\${ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`; continue; }
     if (ch === ' ' && (isLeading || isTrailing)) { out += '\\ '; continue; }
     if (ch === '#' && isLeading) { out += '\\#'; continue; }
     out += ch;

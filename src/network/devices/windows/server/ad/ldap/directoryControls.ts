@@ -1,3 +1,5 @@
+export const SHOW_DELETED_OID = '1.2.840.113556.1.4.417';
+export const SHOW_DEACTIVATED_LINK_OID = '1.2.840.113556.1.4.2065';
 export const LINK_TTL_OID = '1.2.840.113556.1.4.2309';
 
 const EXPIRING_LINK = /^<TTL=(\d+)>,(.*)$/i;
