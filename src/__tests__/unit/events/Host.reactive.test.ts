@@ -112,12 +112,8 @@ describe('EndHost — fwdQueue runs on the injected scheduler', () => {
     __setDefaultEventBus(null);
   });
 
-  it('the LinuxPC owns a TimerSet bound to the injected scheduler', () => {
-    // No fwdQueue in flight — only the scheduler-owned set is queried.
-    // The hostTimers field is private but its presence implies that
-    // setScheduler() did wire correctly. We can verify indirectly by
-    // checking that scheduler.pendingCount() stays 0 here.
-    expect(ctx.scheduler.pendingCount()).toBe(0);
+  it('chronyd of the LinuxPC, which looks its servers up at boot, waits on the injected scheduler', () => {
+    expect(ctx.scheduler.pendingCount()).toBeGreaterThan(0);
   });
 });
 

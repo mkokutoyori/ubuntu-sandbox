@@ -78,7 +78,7 @@ describe('ip addr/route change|replace|append and -o[neline] (PRD-ip.md P2)', ()
     const pc = new LinuxPC('PC1', 0, 0);
     await pc.executeCommand('sudo ip addr add 10.0.0.1/24 dev eth0');
     const output = await pc.executeCommand('sudo ip route change 172.16.0.0/16 via 10.0.0.254');
-    expect(output).toContain('RTNETLINK answers: No such process');
+    expect(output).toBe('RTNETLINK answers: No such file or directory');
   });
 
   it('ip route append adds a second route to the same prefix without failing (ECMP-like)', async () => {

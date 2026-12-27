@@ -23,7 +23,7 @@ import type { TcpWireOutcome } from '../../tcp/types';
 import type { TcpOpenAttempt, TcpSocket } from '../../tcp/TcpStack';
 import type { PortNumber } from '../../core/ports/PortNumber';
 import type { IPAddress, IPv6Address, SubnetMask, MACAddress, IPv4Packet } from '../../core/types';
-import type { ARPEntry, HostRouteEntry, HostIPv6RouteEntry, HostPolicyRule, HostPolicyRuleSpec, PingResult, TraceProbeMethod, TraceSocketOptions, EchoOptions, Echo6Options, EchoRoute, ArpSocketPacket, RawArpSocket, ConnectedUdpSocket, RouteException, UdpErrorReport, TcpExchangeSocketOptions, UdpConnectOptions } from '../EndHost';
+import type { ARPEntry, HostRouteEntry, RouteAttributes, RouteRemovalFilter, HostIPv6RouteEntry, HostPolicyRule, HostPolicyRuleSpec, PingResult, TraceProbeMethod, TraceSocketOptions, EchoOptions, Echo6Options, EchoRoute, ArpSocketPacket, RawArpSocket, ConnectedUdpSocket, RouteException, UdpErrorReport, TcpExchangeSocketOptions, UdpConnectOptions } from '../EndHost';
 import type { Errno } from '../../core/Errno';
 import type { DHCPClient } from '../../dhcp/DHCPClient';
 import type { DnsQueryFn } from '../../dns/compat/DnsWireCompat';
@@ -123,25 +123,25 @@ export interface LinuxNetKernel {
   removeRoute(
     network: IPAddress,
     mask: SubnetMask,
-    filter?: { nextHop?: IPAddress | null; metric?: number },
+    filter?: RouteRemovalFilter,
   ): boolean;
   setDefaultGateway(gw: IPAddress): void;
-  gatewayReachable(gw: IPAddress): boolean;
+  gatewayReachable(gw: IPAddress, iface?: string): boolean;
   getDefaultGateway(): IPAddress | null;
   clearDefaultGateway(): void;
   addDefaultRouteEntry(gw: IPAddress, metric: number, mode: 'add' | 'append' | 'replace'): boolean;
-  removeDefaultRouteEntry(filter: { nextHop?: IPAddress; metric?: number }): boolean;
+  removeDefaultRouteEntry(filter: RouteRemovalFilter): boolean;
 
   // ─── Policy routing (`ip rule` + `ip route ... table <ID>`) ──────
   getRoutingTableFor(tableId: number): HostRouteEntry[];
   addStaticRouteToTable(tableId: number, network: IPAddress, mask: SubnetMask, gw: IPAddress, metric?: number): boolean;
   addDeviceRouteToTable(tableId: number, network: IPAddress, mask: SubnetMask, iface: string, metric?: number): boolean;
-  stampRouteProtocol(tableId: number, network: IPAddress, mask: SubnetMask, protocol: string): void;
+  stampRoute(tableId: number, network: IPAddress, mask: SubnetMask, attributes: RouteAttributes): void;
   removeRouteFromTable(
     tableId: number,
     network: IPAddress,
     mask: SubnetMask,
-    filter?: { nextHop?: IPAddress | null; metric?: number },
+    filter?: RouteRemovalFilter,
   ): boolean;
   addPolicyRule(rule: HostPolicyRuleSpec): void;
   removePolicyRule(priority: number): boolean;

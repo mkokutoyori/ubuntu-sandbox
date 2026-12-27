@@ -20,7 +20,7 @@ function machineOf(executor: UfwExecutor): UfwMachine {
     isUnderSsh: () => executor.isUnderSsh(),
     addressesOf: (name, v6) => executor.interfaceAddresses(name, v6),
     interfaceNames: () => executor.interfaceNames(),
-    timestamp: () => formatLocalTime('%Y%m%d_%H%M%S', executor.wallNow(), executor.identity.timezone),
+    timestamp: () => formatLocalTime('%Y%m%d_%H%M%S', executor.wallClockMs(), executor.identity.timezone),
   };
 }
 

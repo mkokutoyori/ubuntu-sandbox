@@ -91,7 +91,7 @@ describe('Linux arp command', () => {
       expect(result).toContain('eth0');
     });
 
-    it('should display the same output for arp and arp -a', async () => {
+    it('shows a table by default and the BSD style with -a', async () => {
       const { pc1, pc2 } = setupLinuxLAN();
       await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
       await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
@@ -99,7 +99,8 @@ describe('Linux arp command', () => {
 
       const r1 = await pc1.executeCommand('arp');
       const r2 = await pc1.executeCommand('arp -a');
-      expect(r1).toBe(r2);
+      expect(r1).toMatch(/^Address +HWtype +HWaddress +Flags Mask +Iface\n10\.0\.0\.2 +ether /);
+      expect(r2).toMatch(/^\? \(10\.0\.0\.2\) at [0-9a-f:]{17} \[ether\] on eth0$/);
     });
   });
 
@@ -180,14 +181,14 @@ describe('Linux arp command', () => {
       expect(result).toContain('eth0');
     });
 
-    it('should show nothing for an interface with no ARP entries', async () => {
+    it('says that no entry matches an interface with no ARP entries', async () => {
       const { pc1, pc2 } = setupLinuxLAN();
       await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
       await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
       await populateArp(pc1, '10.0.0.2');
 
       const result = await pc1.executeCommand('arp -i eth1');
-      expect(result.trim()).toBe('');
+      expect(result.trim()).toBe('arp: in 1 entries no match found.');
     });
   });
 
@@ -233,10 +234,10 @@ describe('Linux arp command', () => {
       await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
 
       const r1 = await pc1.executeCommand('arp -s');
-      expect(r1.toLowerCase()).toContain('usage');
+      expect(r1).toBe('arp: need host name');
 
       const r2 = await pc1.executeCommand('arp -s 10.0.0.50');
-      expect(r2.toLowerCase()).toContain('usage');
+      expect(r2).toBe('arp: need hardware address');
     });
 
     it('should reject arp -s with invalid MAC address', async () => {
@@ -284,7 +285,7 @@ describe('Linux arp command', () => {
       await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
 
       const result = await pc1.executeCommand('arp -d');
-      expect(result.toLowerCase()).toContain('usage');
+      expect(result).toBe('arp: need host name');
     });
 
     it('should delete a static entry', async () => {
@@ -325,7 +326,7 @@ describe('Linux arp command', () => {
   // ─── Combined flags ─────────────────────────────────────────────
 
   describe('combined flags', () => {
-    it('arp -an should show numeric tabular output', async () => {
+    it('arp -an keeps the BSD style, numeric', async () => {
       const { pc1, pc2 } = setupLinuxLAN();
       await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
       await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
@@ -333,8 +334,7 @@ describe('Linux arp command', () => {
 
       const result = await pc1.executeCommand('arp -an');
       expect(result).toContain('10.0.0.2');
-      // -n produces tabular format with header
-      expect(result).toContain('Address');
+      expect(result).toMatch(/^\? \(10\.0\.0\.2\) at /);
     });
 
     it('arp -en should show tabular format with no resolution', async () => {

@@ -291,7 +291,7 @@ describe('Group 3: CLI — Route Display & Management', () => {
 
       // Next-hop 10.0.0.1 is not reachable from any interface
       const result = await pc.executeCommand('sudo ip route add 172.16.0.0/16 via 10.0.0.1');
-      expect(result).toContain('Network is unreachable');
+      expect(result).toContain('Error: Nexthop has invalid gateway.');
     });
   });
 

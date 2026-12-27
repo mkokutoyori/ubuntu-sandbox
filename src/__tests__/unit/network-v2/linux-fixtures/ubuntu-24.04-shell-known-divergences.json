@@ -19,18 +19,6 @@
   "command": "declare -A",
   "reason": "not reproduced yet, see TODO.md"
  },
- "91": {
-  "command": "fg",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "92": {
-  "command": "bg",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "93": {
-  "command": "fg %9",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "136": {
   "command": "export -n",
   "reason": "not reproduced yet, see TODO.md"
@@ -125,10 +113,6 @@
  },
  "290": {
   "command": "users extra",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "291": {
-  "command": "who -z",
   "reason": "not reproduced yet, see TODO.md"
  },
  "292": {

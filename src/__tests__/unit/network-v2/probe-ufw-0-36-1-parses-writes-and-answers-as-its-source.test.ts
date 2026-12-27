@@ -157,7 +157,7 @@ describe('ufw 0.36.1', () => {
     await run('ufw disable');
     await run("sed -i 's/^COMMIT/-A ufw-before-input -j NOPE\\nCOMMIT/' /etc/ufw/before.rules");
     const refused = await run('ufw enable; echo $?');
-    expect(refused).toMatch(/^ERROR: problem running ufw-init\niptables-restore: line \d+ failed\n\nProblem running '\/etc\/ufw\/before.rules'\n\n1$/);
+    expect(refused).toMatch(/^ERROR: problem running ufw-init\niptables-restore v1\.8\.7 \(nf_tables\): \nline \d+: RULE_APPEND failed \(No such file or directory\): rule in chain ufw-before-input\n\nProblem running '\/etc\/ufw\/before.rules'\n\n1$/);
     expect(await run('grep ^ENABLED /etc/ufw/ufw.conf')).toBe('ENABLED=no');
   });
 
@@ -175,7 +175,7 @@ describe('ufw 0.36.1', () => {
 
   it('iptables-restore applies a table at COMMIT, or not at all', async () => {
     const table = (last: string): string => `printf '*filter\\n:INPUT DROP [0:0]\\n-A INPUT -p tcp --dport 22 -j ACCEPT\\n${last}COMMIT\\n'`;
-    expect(await run(`${table('-A INPUT -j NOPE\\n')} | iptables-restore; echo $?`)).toMatch(/line 4 failed\n1$/);
+    expect(await run(`${table('-A INPUT -j NOPE\\n')} | iptables-restore; echo $?`)).toMatch(/line 4: RULE_APPEND failed \(No such file or directory\): rule in chain INPUT\n4$/);
     expect(await run('iptables -S INPUT')).toBe('-P INPUT ACCEPT');
     await run(`${table('')} > /tmp/r; iptables-restore --test /tmp/r`);
     expect(await run('iptables -S INPUT')).toBe('-P INPUT ACCEPT');

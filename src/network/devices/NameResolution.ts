@@ -1,6 +1,7 @@
 import { IPAddress } from '../core/types';
 
 export const GAI_NO_NAME = 'Name or service not known';
+export const GAI_WRONG_FAMILY = 'Address family for hostname not supported';
 export const GAI_AGAIN = 'Temporary failure in name resolution';
 
 export interface HostnameResolver {

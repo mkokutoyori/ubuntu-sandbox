@@ -107,23 +107,6 @@ export function formatIfconfigInterface(i: IpInterfaceInfo): string {
 
 // ─── netstat ────────────────────────────────────────────────────────
 
-export function renderNetstatRoutes(ctx: IpNetworkContext | null): string {
-  const lines = [
-    'Kernel IP routing table',
-    'Destination     Gateway         Genmask         Flags   MSS Window  irtt Iface',
-  ];
-  if (ctx === null) return lines.join('\n');
-  for (const r of ctx.getRoutingTable()) {
-    const dest = r.type === 'default' ? '0.0.0.0' : r.network;
-    const gw   = r.nextHop ?? '0.0.0.0';
-    const mask = cidrToMask(r.cidr);
-    const flags = (r.type === 'default' || r.nextHop) ? 'UG' : 'U';
-    lines.push(`${padToWidth(dest, 16)}${padToWidth(gw, 16)}${padToWidth(mask, 16)}${padToWidth(flags, 8)}0 0          0 ${r.iface}`);
-  }
-  lines.push('127.0.0.0       0.0.0.0         255.0.0.0       U         0 0          0 lo');
-  return lines.join('\n');
-}
-
 export function renderNetstatInterfaces(ctx: IpNetworkContext | null): string {
   const lines = [
     'Kernel Interface table',
@@ -145,9 +128,3 @@ export function renderNetstatInterfaces(ctx: IpNetworkContext | null): string {
   return lines.join('\n');
 }
 
-function cidrToMask(cidr: number): string {
-  if (cidr <= 0) return '0.0.0.0';
-  if (cidr >= 32) return '255.255.255.255';
-  const mask = (~0 << (32 - cidr)) >>> 0;
-  return [(mask >>> 24) & 0xff, (mask >>> 16) & 0xff, (mask >>> 8) & 0xff, mask & 0xff].join('.');
-}

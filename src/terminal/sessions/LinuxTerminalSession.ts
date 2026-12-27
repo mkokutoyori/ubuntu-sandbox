@@ -103,8 +103,8 @@ import { FtpClientSession } from '@/network/ftp/FtpClientSession';
 import { DEFAULT_OS_CONTEXT } from '@/database/oracle/security/types';
 import type { DgmgrlConversation } from '@/terminal/commands/DgmgrlCommands';
 import { NslookupSubShell } from '@/terminal/subshells/NslookupSubShell';
-import { BindNslookupInterpreter } from '@/network/devices/linux/commands/dns/BindNslookupInterpreter';
-import { readResolverIP } from '@/network/devices/linux/commands/dns/resolverIP';
+import { BindNslookup } from '@/network/devices/linux/commands/dns/BindNslookup';
+import { nslookupHost } from '@/network/devices/linux/commands/dns/Nslookup';
 import { RemoteShellSubShell } from '@/terminal/subshells/RemoteShellSubShell';
 import { OpenSslSClientSubShell } from '@/terminal/subshells/OpenSslSClientSubShell';
 import { OpenSslSServerSubShell } from '@/terminal/subshells/OpenSslSServerSubShell';
@@ -2127,12 +2127,7 @@ export class LinuxTerminalSession extends TerminalSession {
       this.notify();
       return;
     }
-    const initialServer = readResolverIP(dev.executor);
-    const net = dev.net;
-    const shell = new NslookupSubShell(new BindNslookupInterpreter({
-      query: (s, n, t, ms) => net.queryDns(s, n, t, ms),
-      initialServer,
-    }));
+    const shell = new NslookupSubShell(new BindNslookup(nslookupHost({ net: dev.net, executor: dev.executor })));
     for (const line of await shell.bannerLines()) this.addLine(line);
     this.activeSubShell = shell;
     this._inputBuf = '';

@@ -144,5 +144,5 @@ export class DnsService {
 }
 
 export { executeDig } from './commands/dns/DigRunner';
-export { executeNslookup } from './commands/dns/NslookupRunner';
+export { executeNslookup } from './commands/dns/BindNslookup';
 

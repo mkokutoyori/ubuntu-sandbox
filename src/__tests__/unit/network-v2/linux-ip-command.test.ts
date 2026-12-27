@@ -96,6 +96,9 @@ function createMockContext(overrides: Partial<IpNetworkContext> = {}): IpNetwork
       iface.cidr = null;
       return '';
     },
+    setInterfaceMac: () => '',
+    setInterfaceTxQueueLen: () => '',
+    setInterfacePromiscuous: () => '',
     getRoutingTable: () => routes,
     resolveRouteWithRules: (dest: IPAddress) => {
       const covering = routes.filter((r) => {
@@ -581,13 +584,13 @@ describe('ip command', () => {
     });
 
     it('should return error for invalid route prefix format', () => {
-      const output = executeIpCommand(ctx, ['route', 'add', '10.0.0.0', 'via', '192.168.1.1']);
-      expect(output).toContain('Error');
+      const output = executeIpCommand(ctx, ['route', 'add', '10.0.0.0/40', 'via', '192.168.1.1']);
+      expect(output).toBe('Error: any valid prefix is expected rather than "10.0.0.0/40".');
     });
 
     it('should return error when "via" is missing', () => {
       const output = executeIpCommand(ctx, ['route', 'add', '10.0.0.0/8']);
-      expect(output).toContain('Error');
+      expect(output).toBe('RTNETLINK answers: No such device');
     });
 
     it('should return error for unknown route subcommand', () => {
