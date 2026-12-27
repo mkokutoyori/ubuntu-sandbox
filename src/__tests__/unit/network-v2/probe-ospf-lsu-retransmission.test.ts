@@ -131,7 +131,7 @@ describe('an LSU lost on the wire is retransmitted until acknowledged', () => {
     const { firewall, announceLoopback2 } = await ciscoAdjacency();
     await announceLoopback2();
     clock.advance(6_000);
-    expect(await ospfRoutes(firewall)).toContain('O       172.21.0.1/32 [110/1] via 10.1.0.2, port2');
+    expect(await ospfRoutes(firewall)).toContain('O       172.21.0.1/32 [110/2] via 10.1.0.2, port2');
   });
 
   it('ip ospf retransmit-interval decides how soon the lost LSU is resent', async () => {

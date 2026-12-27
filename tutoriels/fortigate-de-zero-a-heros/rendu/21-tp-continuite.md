@@ -42,8 +42,8 @@ Le réflexe ? Remonter la chaîne : pas d'Internet, donc pas de route par défau
 
 ```fortios
 FGT-01 # get router info ospf neighbor
-OSPF process 1:
-Neighbor ID     Pri State           Dead Time   Address         Interface
+OSPF process 0, VRF 0:
+Neighbor ID     Pri   State           Dead Time   Address         Interface
 FGT-01 # get router info routing-table ospf
 No route available
 ```
@@ -72,10 +72,9 @@ FGT-01 (ospf) # end
 
 ```fortios
 FGT-01 # get router info ospf neighbor
-OSPF process 1:
-Neighbor ID     Pri State           Dead Time   Address         Interface
-
-10.255.255.254  1   Full            00:00:38    203.0.113.1     wan1
+OSPF process 0, VRF 0:
+Neighbor ID     Pri   State           Dead Time   Address         Interface
+10.255.255.254    1   Full/DR         00:00:38    203.0.113.1     wan1
 FGT-01 # get router info routing-table ospf
 Routing table for VRF=0
 

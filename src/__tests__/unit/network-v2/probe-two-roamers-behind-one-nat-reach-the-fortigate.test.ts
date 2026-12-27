@@ -18,6 +18,8 @@
  * Later still, all measured while writing chapters 19 and 20 of the book, with src/network of 526586c93: the four cases on the UDP source, the
  * reused port, the groups of a VPN user and `gateway clear` fall (the event log case then falls with them, its client having been replaced).
  * strongSwan 5.9.5, src/libcharon/sa/ikev2/tasks/child_create.c, gives "received INTERNAL_ADDRESS_FAILURE notify, no CHILD_SA built".
+ *
+ * The `diagnose vpn tunnel down` case came with the fix of 97c527bfc; on 2e1c72a50 the client stays connected and the case falls.
  */
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { restoreProductionDefaults } from '../../support/productionDefaults';
@@ -169,5 +171,13 @@ describe('IKEv2 clients behind the translating router of a hotel', () => {
     expect(await type('FGT-TREVAL', 'fortios', [list])).toContain('name: VPN-NOMADES_0');
     expect(await type('FGT-TREVAL', 'fortios', ['diagnose vpn ike gateway clear name VPN-NOMADES_0', list])).not.toMatch(/not found|eap-user/);
     expect(await type('NOMADE-WIN', 'powershell', ['rasdial', 'ping -n 1 10.10.0.10'])).toMatch(/No connections[\s\S]*Reply from 203\.0\.113\.5: Destination net unreachable/);
+  });
+
+  it('`diagnose vpn tunnel down` with the phase 1 of the roamers hangs up on the client that is connected', async () => {
+    expect(await type('NOMADE-WIN', 'powershell', ['rasdial Moulins solene Sarrasin2026!'])).toContain('Successfully connected');
+    const list = 'diagnose vpn ike gateway list name VPN-NOMADES';
+    expect(await type('FGT-TREVAL', 'fortios', [list])).toContain('name: VPN-NOMADES_0');
+    expect(await type('FGT-TREVAL', 'fortios', ['diagnose vpn tunnel down VPN-NOMADES', list])).not.toContain('VPN-NOMADES_0');
+    expect(await type('NOMADE-WIN', 'powershell', ['rasdial'])).toContain('No connections');
   });
 });

@@ -7,6 +7,7 @@ export interface Ipv6PorteHost {
   ouvrirOspf(processus: string): string;
   fermerOspf(): string;
   poserRoute(mots: readonly string[]): string;
+  withdrawRoute(words: readonly string[]): string;
 }
 
 const CONFIG = Object.freeze(['config']);
@@ -91,6 +92,10 @@ export function ipv6PorteSpecs(ctx: () => Ipv6PorteHost): CommandSpec[] {
       modes: CONFIG, minPrivilege: 15,
       run: (_s, args) =>
         ctx().poserRoute([args.prefixe, ...args.sortie.split(/\s+/).filter(Boolean)]),
+      undoDescription: 'Remove an IPv6 static route',
+      undoOmitsArguments: true,
+      undo: (_s, args) => (args.prefixe === undefined ? '% Incomplete command.'
+        : ctx().withdrawRoute([args.prefixe, ...(args.sortie ?? '').split(/\s+/).filter(Boolean)])),
     },
   ];
 }

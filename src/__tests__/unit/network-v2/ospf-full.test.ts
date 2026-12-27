@@ -901,7 +901,7 @@ describe('OSPFv3 – IPv6 Basics', () => {
     expect(neigh).toMatch(/ FULL\/[A-Z]+ /);
 
     const route = await r1.executeCommand('show ipv6 route 2001:db8:1::1/128');
-    expect(route).toContain('Connected via Loopback0'); // local, not needed but check OSPF route from R2?
+    expect(route).toContain('receive via Loopback0'); // local, not needed but check OSPF route from R2?
     // Add a route on R2 to verify exchange
     const routeR2Loop = await r1.executeCommand('show ipv6 route 2001:db8:1::1/128'); // actually R1's own loopback
     // We need a route from R2; modify R2 to have a loopback and check.
@@ -1050,9 +1050,9 @@ describe('OSPFv3 – IPv6 Basics', () => {
     const c23 = new Cable('c23'); c23.connect(r2.getPort('GigabitEthernet0/1')!, r3.getPort('GigabitEthernet0/0')!);
 
     const route = await r3.executeCommand('show ipv6 route 2001:db8:1::1/128');
-    expect(route).toContain('OI  2001:db8:1::1/128 [110/');
+    expect(route).toMatch(/^Routing entry for 2001:DB8:1::1\/128\n {2}Known via "ospf 1", distance 110, metric \d+, type inter area$/m);
     // OSPFv3 uses link-local addresses as next-hops (RFC 5340)
-    expect(route).toMatch(/via fe80::/);
+    expect(route).toMatch(/^ {4}FE80::/m);
   });
 
   // 4.37 – OSPFv3 route summarization
@@ -1089,8 +1089,8 @@ describe('OSPFv3 – IPv6 Basics', () => {
     const c23 = new Cable('c23'); c23.connect(r2.getPort('GigabitEthernet0/1')!, r3.getPort('GigabitEthernet0/0')!);
 
     const routeTable = await r3.executeCommand('show ipv6 route');
-    expect(routeTable).toContain('OI  2001:db8:1::/48 [110/');
-    expect(routeTable).not.toContain('2001:db8:1:1::/64');
+    expect(routeTable).toContain('OI  2001:DB8:1::/48 [110/');
+    expect(routeTable).not.toContain('2001:DB8:1:1::/64');
   });
 
   // 4.38 – OSPFv3 stub area
@@ -1114,7 +1114,7 @@ describe('OSPFv3 – IPv6 Basics', () => {
     const cable = new Cable('c13'); cable.connect(r1.getPort('GigabitEthernet0/1')!, r2.getPort('GigabitEthernet0/0')!);
 
     const route = await r2.executeCommand('show ipv6 route ::/0');
-    expect(route).toContain('OI  ::/0 [110/');
+    expect(route).toMatch(/^Routing entry for ::\/0\n {2}Known via "ospf 1", distance 110, metric \d+, type inter area$/m);
   });
 
   // 4.39 – OSPFv3 authentication (IPsec)
@@ -1161,7 +1161,7 @@ describe('OSPFv3 – IPv6 Basics', () => {
     const cable = new Cable('c12'); cable.connect(r1.getPort('GigabitEthernet0/0')!, r2.getPort('GigabitEthernet0/0')!);
 
     const route = await r2.executeCommand('show ipv6 route 2001:db8:100::/64');
-    expect(route).toContain('OE2  2001:db8:100::/64 [110/20]');
+    expect(route).toMatch(/^Routing entry for 2001:DB8:100::\/64\n {2}Known via "ospf 1", distance 110, metric 20, type external type 2$/m);
   });
 });
 
@@ -1217,9 +1217,9 @@ describe('OSPFv3 – Advanced & Dual Stack', () => {
     await r3.executeCommand('interface Loopback0'); await r3.executeCommand('ipv6 address 2001:db8:3::3/128'); await r3.executeCommand('ipv6 ospf 1 area 0'); await r3.executeCommand('end');
 
     const route = await r1.executeCommand('show ipv6 route 2001:db8:3::3/128');
-    expect(route).toContain('O  2001:db8:3::3/128 [110/');
+    expect(route).toMatch(/^Routing entry for 2001:DB8:3::3\/128\n {2}Known via "ospf 1", distance 110, metric \d+, type intra area$/m);
     // OSPFv3 uses link-local addresses as next-hops (RFC 5340)
-    expect(route).toMatch(/via fe80::/);
+    expect(route).toMatch(/^ {4}FE80::/m);
   });
 
   // 5.42 – OSPFv3 default-information originate
@@ -1243,7 +1243,7 @@ describe('OSPFv3 – Advanced & Dual Stack', () => {
     const cable = new Cable('c12'); cable.connect(r1.getPort('GigabitEthernet0/0')!, r2.getPort('GigabitEthernet0/0')!);
 
     const route = await r2.executeCommand('show ipv6 route ::/0');
-    expect(route).toContain('OE2  ::/0 [110/1]');
+    expect(route).toMatch(/^Routing entry for ::\/0\n {2}Known via "ospf 1", distance 110, metric 1, type external type 2$/m);
   });
 
   // 5.43 – OSPFv3 LSA types (Link, Intra, Inter, External)
@@ -1313,9 +1313,9 @@ describe('OSPFv3 – Advanced & Dual Stack', () => {
 
     // R2 should learn R1's loopback; R1 should learn R2's loopback
     const routeR2 = await r2.executeCommand('show ipv6 route');
-    expect(routeR2).toContain('2001:db8:1::1');
+    expect(routeR2).toContain('2001:DB8:1::1');
     const routeR1 = await r1.executeCommand('show ipv6 route');
-    expect(routeR1).toContain('2001:db8:2::1');
+    expect(routeR1).toContain('2001:DB8:2::1');
   });
 
   // 5.47 – OSPFv3 and BFD
@@ -1371,8 +1371,8 @@ describe('OSPFv3 – Advanced & Dual Stack', () => {
     const cable = new Cable('c12'); cable.connect(r1.getPort('GigabitEthernet0/0')!, r2.getPort('GigabitEthernet0/0')!);
 
     const routeTable = await r2.executeCommand('show ipv6 route');
-    expect(routeTable).toContain('2001:db8:1:1::1/128');
-    expect(routeTable).not.toContain('2001:db8:1:2::1/128');
+    expect(routeTable).toContain('2001:DB8:1:1::1/128');
+    expect(routeTable).not.toContain('2001:DB8:1:2::1/128');
   });
 
   // 5.50 – Complex topology: multiple areas, redistribution, summarization, stub, NSSA

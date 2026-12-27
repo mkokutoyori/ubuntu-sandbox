@@ -12,7 +12,7 @@ import type { Firewall } from '../../../Firewall';
 import type { SslVpnSessionMode } from '../../../vpn/SslVpnSessionTable';
 import type { ArpService } from '../../../l3/ArpService';
 import type { SecurityRule } from '../../../model/SecurityRule';
-import type { BgpSummaryFacts, BgpAdvertisedRoutes } from '../../../routing/DynamicRoutingTypes';
+import type { BgpSummaryFacts, BgpAdvertisedRoutes, OspfNeighborFacts } from '../../../routing/DynamicRoutingTypes';
 
 function clusterLines(facts: SystemStatusFacts): string[] {
   if (facts.cluster === undefined) return [];
@@ -383,32 +383,13 @@ function reachedBy(route: FirewallRoute, now: number): string {
   return `${metric} via ${route.nextHop}, ${route.iface}${age}, ${cost}`;
 }
 
-export function renderOspfNeighbors(
-  neighbours: ReadonlyArray<{
-    routerId: string; priority: number; state: string; address: string; iface: string;
-  }>,
-): string {
-  const header = 'OSPF process 1:\nNeighbor ID     Pri State           '
-    + 'Dead Time   Address         Interface';
-  if (neighbours.length === 0) return header;
-
-  const rows = neighbours.map(entry => ({
-    id: entry.routerId,
-    pri: String(entry.priority),
-    state: entry.state,
-    dead: '00:00:38',
-    address: entry.address,
-    iface: entry.iface,
-  }));
-
-  return [header, ...renderTable(rows, [
-    { header: '', width: 16, value: row => row.id },
-    { header: '', width: 4, value: row => row.pri },
-    { header: '', width: 16, value: row => row.state },
-    { header: '', width: 12, value: row => row.dead },
-    { header: '', width: 16, value: row => row.address },
-    { header: '', width: 0, value: row => row.iface },
-  ], FIXED_TABLE)].join('\n');
+export function renderOspfNeighbors(neighbours: readonly OspfNeighborFacts[]): string {
+  return [
+    'OSPF process 0, VRF 0:',
+    'Neighbor ID     Pri   State           Dead Time   Address         Interface',
+    ...neighbours.map((entry) => `${padToWidth(entry.routerId, 16)}${padToWidth(String(entry.priority), 3, 'right')}   `
+      + `${padToWidth(`${entry.state}/${entry.role}`, 16)}${padToWidth(uptimeClock(entry.deadInMs / 1000), 12)}${padToWidth(entry.address, 16)}${entry.iface}`),
+  ].join('\n');
 }
 
 

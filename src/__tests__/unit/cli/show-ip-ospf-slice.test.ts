@@ -148,7 +148,7 @@ describe('l\'aide nomme ce que chaque commande attend', () => {
     ['show ip ospf ', 'Process ID number'],
     ['show ip ospf interface ', 'Interface name'],
     ['show ip ospf neighbor ', 'Neighbor ID'],
-    ['show ip ospf database router ', 'Link-state ID, or detail'],
+    ['show ip ospf database router ', 'Link state ID (as an IP address)'],
   ])('`%s?` annonce `%s`', async (frappe, attendu) => {
     expect((await avecOspf()).cliHelp(frappe)).toContain(attendu);
   });

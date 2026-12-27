@@ -730,13 +730,13 @@ export function showRunningConfig(router: Router): string {
   const ipv6Statiques = (router as unknown as {
     _getIPv6RoutingTableInternal?: () => ReadonlyArray<{
       prefix: { toString(): string }; prefixLength: number;
-      nextHop: { toString(): string } | null; iface: string; type: string; preference?: number;
+      nextHop: { toString(): string } | null; iface: string; type: string; preference?: number; ifaceConfigured?: boolean;
     }>;
   })._getIPv6RoutingTableInternal?.() ?? [];
   const lignesIpv6: string[] = [];
   for (const r of ipv6Statiques) {
     if (r.type !== 'static' && r.type !== 'default') continue;
-    const queue = [r.nextHop ? String(r.nextHop) : null, r.nextHop ? null : r.iface]
+    const queue = [r.ifaceConfigured || !r.nextHop ? r.iface : null, r.nextHop ? String(r.nextHop) : null]
       .filter((x): x is string => !!x).join(' ');
     if (!queue) continue;
     lignesIpv6.push(`ipv6 route ${r.prefix}/${r.prefixLength} ${queue}`

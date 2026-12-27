@@ -192,6 +192,10 @@ export class OSPFEngine extends LinkStateEngine {
     return this.enableInterface(name, ipAddress, mask, areaId, options);
   }
 
+  private loopbacksAreFree = false;
+
+  setLoopbacksAreFree(free: boolean): void { this.loopbacksAreFree = free; }
+
   protected optionsFor(areaId: string): number {
     if (!this.isStubbed(areaId)) return E_BIT;
     return this.config.areas.get(areaId)?.type === 'nssa' ? N_BIT : 0;
@@ -303,7 +307,7 @@ export class OSPFEngine extends LinkStateEngine {
           linkData: '255.255.255.255',
           type: 3,
           numTOS: 0,
-          metric: 0,
+          metric: this.loopbacksAreFree ? 0 : iface.cost,
         });
       } else if (iface.networkType === 'point-to-point') {
         // Add point-to-point link for each Full neighbor
