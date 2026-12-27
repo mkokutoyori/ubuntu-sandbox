@@ -24,3 +24,31 @@ export function nextGpoVersion(versionNumber: number, touched: { user: boolean; 
   const { user, computer } = decodeGpoVersion(versionNumber);
   return (((user + (touched.user ? 1 : 0)) << 16) | (computer + (touched.computer ? 1 : 0))) >>> 0;
 }
+
+export interface StoredDirectoryObject {
+  dn: string;
+  attributes: Record<string, string[]>;
+}
+
+const POLICY_CONTAINER_DN = /^CN=([^{][^,]*)(,CN=Policies,CN=System,.*)$/i;
+
+export function withPoliciesNamedByGuid<T extends StoredDirectoryObject>(entries: readonly T[]): T[] {
+  const renamed = new Map<string, string>();
+  const policies = entries.map((entry) => {
+    const named = POLICY_CONTAINER_DN.exec(entry.dn);
+    if (named === null || !(entry.attributes.objectclass ?? []).includes('groupPolicyContainer')) return entry;
+    const cn = `{${gpoIdOf(named[1], entry.attributes.objectguid?.[0] ?? '')}}`;
+    renamed.set(entry.dn.toLowerCase(), `CN=${cn}${named[2]}`);
+    return { ...entry, dn: `CN=${cn}${named[2]}`, attributes: { ...entry.attributes, cn: [cn] } };
+  });
+  if (renamed.size === 0) return policies;
+  return policies.map((entry) => {
+    const links = entry.attributes.gplink;
+    if (links === undefined) return entry;
+    const gplink = links.map((link) => {
+      const [dn, ...options] = link.split(';');
+      return [renamed.get(dn.toLowerCase()) ?? dn, ...options].join(';');
+    });
+    return { ...entry, attributes: { ...entry.attributes, gplink } };
+  });
+}

@@ -16,6 +16,7 @@
  * Discrimination: @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
+import { withPoliciesNamedByGuid } from '@/network/devices/windows/server/ad/adGpo';
 import { applied, gpo, joinIn, lab, policyValue, resetGpoWorld, run, POSTES, ROOT, type Lab } from './gpoLab';
 
 const FILTER_ID = '{11111111-2222-3333-4444-555555555555}';
@@ -171,5 +172,17 @@ describe('GPO filtering', () => {
     await run(l.dc, 'Rename-GPO -Name Postes -TargetName Ateliers');
     expect(await run(l.dc, `(Get-GPO -Guid ${id}).DisplayName`)).toBe('Ateliers');
     expect(appliedList(await applied(l.client))).toContain('Ateliers');
+  });
+
+  it('a topology saved when GPOs were named by their display name reopens with its links', () => {
+    const guid = '45693fdd-d1ab-4190-b9a5-ef870cebbfea';
+    const old = 'CN=Postes,CN=Policies,CN=System,DC=corp,DC=lab';
+    const [policy, unit] = withPoliciesNamedByGuid([
+      { dn: old, attributes: { objectclass: ['groupPolicyContainer'], objectguid: [guid], cn: ['Postes'], displayname: ['Postes'] } },
+      { dn: 'OU=Postes,DC=corp,DC=lab', attributes: { gplink: [`${old};linkEnabled=1;enforced=0;order=1`] } },
+    ]);
+    expect(policy.dn).toBe(`CN={${guid}},CN=Policies,CN=System,DC=corp,DC=lab`);
+    expect(policy.attributes.displayname).toEqual(['Postes']);
+    expect(unit.attributes.gplink).toEqual([`${policy.dn};linkEnabled=1;enforced=0;order=1`]);
   });
 });

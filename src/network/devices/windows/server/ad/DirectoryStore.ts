@@ -16,7 +16,7 @@
  */
 
 import type { DirectoryAccountView } from '@/network/devices/windows/domain/DomainLogonClient';
-import { decodeGpoVersion, gpoIdOf, nextGpoVersion } from './adGpo';
+import { decodeGpoVersion, gpoIdOf, nextGpoVersion, withPoliciesNamedByGuid } from './adGpo';
 import { simulationDate } from '@/network/core/SystemClock';
 
 import { DirectoryTree, type SearchScope, type DirectoryEntry, type EntryReplMeta, type Modification } from './ldap/DirectoryTree';
@@ -301,7 +301,7 @@ export class DirectoryStore {
     for (const attribute of delta.schema.attributes) this.schema.newAttribute(attribute);
     for (const objectClass of delta.schema.classes) this.schema.newObjectClass(objectClass);
     const depth = (dn: string): number => parseDN(dn).length;
-    for (const entry of [...delta.entries].sort((a, b) => depth(a.dn) - depth(b.dn))) {
+    for (const entry of withPoliciesNamedByGuid(delta.entries).sort((a, b) => depth(a.dn) - depth(b.dn))) {
       this.tree.restoreEntry(parseDN(entry.dn), withFileTimeInstants(entry.attributes), entry.replMeta);
     }
     for (const dn of [...delta.removedDns].sort((a, b) => depth(b) - depth(a))) this.tree.deleteEntry(parseDN(dn));
