@@ -16278,7 +16278,7 @@ index 9b30da006..af2f06f7b 100644
  Protection active     : True
  Age des signatures    : 0 jour(s)
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/35-sauvegarder.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/35-sauvegarder.md
-index acabc7249..f4502412f 100644
+index acabc7249..75bea2884 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/35-sauvegarder.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/35-sauvegarder.md
 @@ -119,7 +119,7 @@ The backup operation successfully completed.
@@ -16286,7 +16286,7 @@ index acabc7249..f4502412f 100644
  The backup of volume (C:) completed successfully.
  Log of files successfully backed up:
 -C:\Windows\Logs\WindowsServerBackup\Backup-13-01-2027_10-11-31.log
-+C:\Windows\Logs\WindowsServerBackup\Backup-13-01-2027_10-11-23.log
++C:\Windows\Logs\WindowsServerBackup\Backup-13-01-2027_10-11-58.log
  ```
  
  Lisons la commande :
@@ -16295,41 +16295,45 @@ index acabc7249..f4502412f 100644
  Version identifier: 01/13/2027-10:11
  Can recover: Volume(s), File(s), Application(s), System State
 -Snapshot ID: {1dcb96d2-d735-460f-a6d8-8d2961e41dbc}
-+Snapshot ID: {e4014079-08aa-4115-81c3-9a3a736de168}
++Snapshot ID: {3379a86f-c186-47bc-ae64-1a39f1e25401}
  ```
  
  Trois lignes à savoir lire. `Version identifier` est le nom de cette copie : il faudra le donner pour restaurer. `Can recover` dit ce qu'elle contient. `Backup target` dit où elle est.
-@@ -154,9 +154,9 @@ PS C:\Users\Administrator> Get-ChildItem D:\WindowsImageBackup -Recurse | Format
+@@ -154,10 +154,10 @@ PS C:\Users\Administrator> Get-ChildItem D:\WindowsImageBackup -Recurse | Format
  Name                                      Length
  ----                                      ------
  SRV-ARPEGE
 -Backup 2027-01-13 101131
-+Backup 2027-01-13 101123
++Backup 2027-01-13 101158
  Catalog
 -e5ea02b8-0d26-4dc0-a8c8-029368271a3a.vhdx 44681
-+2665288c-7b32-4def-9c3b-0b9ea7982fd8.vhdx 44681
- SystemState.xml                           73958
+-SystemState.xml                           73958
++2f5e9d8a-c07c-4dc4-a903-da28a7644266.vhdx 44681
++SystemState.xml                           74488
  GlobalCatalog                             349
  ```
-@@ -277,8 +277,8 @@ chmod -R a-w "$jour"
+ 
+@@ -277,9 +277,9 @@ chmod -R a-w "$jour"
  FIN
  root@srv-sauvegarde:~# chmod 700 /usr/local/bin/copier-arpege
  root@srv-sauvegarde:~# copier-arpege
 -getting file \SRV-ARPEGE\Backup 2027-01-13 101131\e5ea02b8-0d26-4dc0-a8c8-029368271a3a.vhdx of size 44681 as SRV-ARPEGE/Backup 2027-01-13 101131/e5ea02b8-0d26-4dc0-a8c8-029368271a3a.vhdx (446810000.0 KiloBytes/sec) (average inf KiloBytes/sec)
 -getting file \SRV-ARPEGE\Backup 2027-01-13 101131\SystemState.xml of size 73958 as SRV-ARPEGE/Backup 2027-01-13 101131/SystemState.xml (72217.6 KiloBytes/sec) (average 115858.4 KiloBytes/sec)
-+getting file \SRV-ARPEGE\Backup 2027-01-13 101123\2665288c-7b32-4def-9c3b-0b9ea7982fd8.vhdx of size 44681 as SRV-ARPEGE/Backup 2027-01-13 101123/2665288c-7b32-4def-9c3b-0b9ea7982fd8.vhdx (446810000.0 KiloBytes/sec) (average inf KiloBytes/sec)
-+getting file \SRV-ARPEGE\Backup 2027-01-13 101123\SystemState.xml of size 73958 as SRV-ARPEGE/Backup 2027-01-13 101123/SystemState.xml (72217.6 KiloBytes/sec) (average 115858.4 KiloBytes/sec)
- getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 349 as SRV-ARPEGE/Catalog/GlobalCatalog (3490000.0 KiloBytes/sec) (average 116199.2 KiloBytes/sec)
+-getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 349 as SRV-ARPEGE/Catalog/GlobalCatalog (3490000.0 KiloBytes/sec) (average 116199.2 KiloBytes/sec)
++getting file \SRV-ARPEGE\Backup 2027-01-13 101158\2f5e9d8a-c07c-4dc4-a903-da28a7644266.vhdx of size 44681 as SRV-ARPEGE/Backup 2027-01-13 101158/2f5e9d8a-c07c-4dc4-a903-da28a7644266.vhdx (446810000.0 KiloBytes/sec) (average inf KiloBytes/sec)
++getting file \SRV-ARPEGE\Backup 2027-01-13 101158\SystemState.xml of size 74488 as SRV-ARPEGE/Backup 2027-01-13 101158/SystemState.xml (72735.1 KiloBytes/sec) (average 116376.0 KiloBytes/sec)
++getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 349 as SRV-ARPEGE/Catalog/GlobalCatalog (3490000.0 KiloBytes/sec) (average 116716.8 KiloBytes/sec)
  root@srv-sauvegarde:~# du -sh /srv/copies/*
  144K	/srv/copies/2027-01-13
+ ```
 @@ -290,8 +290,8 @@ L'empreinte sert à cela :
  
  ```console
  root@srv-sauvegarde:~# cd /srv/copies/* && sha256sum -c empreintes.txt
 -SRV-ARPEGE/Backup 2027-01-13 101131/e5ea02b8-0d26-4dc0-a8c8-029368271a3a.vhdx: OK
 -SRV-ARPEGE/Backup 2027-01-13 101131/SystemState.xml: OK
-+SRV-ARPEGE/Backup 2027-01-13 101123/2665288c-7b32-4def-9c3b-0b9ea7982fd8.vhdx: OK
-+SRV-ARPEGE/Backup 2027-01-13 101123/SystemState.xml: OK
++SRV-ARPEGE/Backup 2027-01-13 101158/2f5e9d8a-c07c-4dc4-a903-da28a7644266.vhdx: OK
++SRV-ARPEGE/Backup 2027-01-13 101158/SystemState.xml: OK
  SRV-ARPEGE/Catalog/GlobalCatalog: OK
  ```
  
@@ -16339,13 +16343,13 @@ index acabc7249..f4502412f 100644
  root@srv-sauvegarde:/srv/copies/2027-01-13# tail -n 2 /var/log/copier-arpege.log
 -getting file \SRV-ARPEGE\Backup 2027-01-14 010000\SystemState.xml of size 74385 as SRV-ARPEGE/Backup 2027-01-14 010000/SystemState.xml (743850000.0 KiloBytes/sec) (average 232227.5 KiloBytes/sec)
 -getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 697 as SRV-ARPEGE/Catalog/GlobalCatalog (6970000.0 KiloBytes/sec) (average 232908.2 KiloBytes/sec)
-+getting file \SRV-ARPEGE\Backup 2027-01-14 010000\SystemState.xml of size 74385 as SRV-ARPEGE/Backup 2027-01-14 010000/SystemState.xml (72634.5 KiloBytes/sec) (average 116113.8 KiloBytes/sec)
-+getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 697 as SRV-ARPEGE/Catalog/GlobalCatalog (6970000.0 KiloBytes/sec) (average 116454.1 KiloBytes/sec)
++getting file \SRV-ARPEGE\Backup 2027-01-14 010000\SystemState.xml of size 74915 as SRV-ARPEGE/Backup 2027-01-14 010000/SystemState.xml (749150000.0 KiloBytes/sec) (average 233262.7 KiloBytes/sec)
++getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 697 as SRV-ARPEGE/Catalog/GlobalCatalog (6970000.0 KiloBytes/sec) (average 233943.4 KiloBytes/sec)
  ```
  
  Deux versions sur `D:`, deux dossiers dans le coffre. Personne n'a rien tapé.
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/36-restaurer.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/36-restaurer.md
-index a0aa5d1a7..bef9332a6 100644
+index a0aa5d1a7..c84c5bd64 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/36-restaurer.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/36-restaurer.md
 @@ -27,7 +27,7 @@ PS C:\Users\Administrator> wbadmin get items "-version:$version"
@@ -16353,7 +16357,7 @@ index a0aa5d1a7..bef9332a6 100644
  (C) Copyright Microsoft Corporation. All rights reserved.
  
 -Volume ID = {de84f27a-e2a4-44d1-b2dc-0b1518cf79e6}
-+Volume ID = {95e0f8c0-19aa-4a0a-9104-343031220eb4}
++Volume ID = {cbc055c7-5c5e-4992-a735-567c92995040}
  Volume '', mounted at C: (Selected Files)
  ```
  
@@ -16362,7 +16366,7 @@ index a0aa5d1a7..bef9332a6 100644
  
  Log of files successfully recovered:
 -C:\Windows\Logs\WindowsServerBackup\FileRestore-14-01-2027_10-11-34.log
-+C:\Windows\Logs\WindowsServerBackup\FileRestore-14-01-2027_10-11-26.log
++C:\Windows\Logs\WindowsServerBackup\FileRestore-14-01-2027_10-12-01.log
  PS C:\Users\Administrator> Get-Content C:\Retour\clients.csv
  id;client;solde
  1;Boulangerie Dupain;1250.40
@@ -16371,7 +16375,7 @@ index a0aa5d1a7..bef9332a6 100644
  
  Successfully created shadow copy for 'C:\'
 -    Shadow Copy ID: {68b7e1a8-40b4-4666-a833-d7a8cb21b743}
-+    Shadow Copy ID: {93611509-e5d0-478c-8409-3241a88590b4}
++    Shadow Copy ID: {3a83d726-9e7b-425c-948f-a78aaac9d1d8}
      Shadow Copy Volume Name: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3
  PS C:\Users\Administrator> vssadmin list shadows
  vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
@@ -16380,42 +16384,54 @@ index a0aa5d1a7..bef9332a6 100644
 -Contents of shadow copy set ID: {c316a8c7-08c1-427e-9860-e670e6500693}
 -   Contained 1 shadow copies at creation time: 1/14/2027 10:11:34 AM
 -      Shadow Copy ID: {68b7e1a8-40b4-4666-a833-d7a8cb21b743}
-+Contents of shadow copy set ID: {cf1e8e51-400c-4dad-84fc-6672ad56f4f3}
-+   Contained 1 shadow copies at creation time: 1/14/2027 10:11:26 AM
-+      Shadow Copy ID: {93611509-e5d0-478c-8409-3241a88590b4}
++Contents of shadow copy set ID: {56d58152-a303-4b6f-9141-bf384416d7df}
++   Contained 1 shadow copies at creation time: 1/14/2027 10:12:01 AM
++      Shadow Copy ID: {3a83d726-9e7b-425c-948f-a78aaac9d1d8}
           Original Volume: (C:)\\?\Volume{84cc7d6e-68c6-41cb-ba4c-7779a35d1ad4}\
           Shadow Copy Volume: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3
           Originating Machine: SRV-ARPEGE
-@@ -282,9 +282,9 @@ Puis on va la chercher depuis le serveur, en tapant le mot de passe du compte :
+@@ -274,7 +274,7 @@ root@srv-sauvegarde:/srv/copies/2027-01-14# cp -r "$(ls -d /srv/copies/* | tail
+ root@srv-sauvegarde:/srv/copies/2027-01-14# chown -R retour: /home/retour/SRV-ARPEGE
+ root@srv-sauvegarde:/srv/copies/2027-01-14# ls -l /home/retour
+ total 4
+-dr-xr-xr-x 5 retour retour 4096 Jan 14 10:11 SRV-ARPEGE
++dr-xr-xr-x 5 retour retour 4096 Jan 14 10:12 SRV-ARPEGE
+ ```
+ 
+ Puis on va la chercher depuis le serveur, en tapant le mot de passe du compte :
+@@ -282,10 +282,10 @@ Puis on va la chercher depuis le serveur, en tapant le mot de passe du compte :
  ```powershell
  PS C:\Users\Administrator> scp -r retour@192.168.20.20:SRV-ARPEGE D:\WindowsImageBackup\
  Warning: Permanently added '192.168.20.20' (ED25519) to the list of known hosts.
 -e5ea02b8-0d26-4dc0-a8c8-029368271a3a.vhdx    100%   44KB  43.6KB/s   00:00
-+2665288c-7b32-4def-9c3b-0b9ea7982fd8.vhdx    100%   44KB  43.6KB/s   00:00
- SystemState.xml                              100%   72KB  72.2KB/s   00:00
+-SystemState.xml                              100%   72KB  72.2KB/s   00:00
 -de84f27a-e2a4-44d1-b2dc-0b1518cf79e6.vhdx    100%   44KB  43.7KB/s   00:00
-+95e0f8c0-19aa-4a0a-9104-343031220eb4.vhdx    100%   44KB  43.7KB/s   00:00
- SystemState.xml                              100%   73KB  72.6KB/s   00:00
+-SystemState.xml                              100%   73KB  72.6KB/s   00:00
++2f5e9d8a-c07c-4dc4-a903-da28a7644266.vhdx    100%   44KB  43.6KB/s   00:00
++SystemState.xml                              100%   73KB  72.7KB/s   00:00
++cbc055c7-5c5e-4992-a735-567c92995040.vhdx    100%   44KB  43.7KB/s   00:00
++SystemState.xml                              100%   73KB  73.2KB/s   00:00
  GlobalCatalog                                100%  697     0.7KB/s   00:00
  PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
+ wbadmin 1.0 - Backup command-line tool
 @@ -295,13 +295,13 @@ Backup time: 1/13/2027 10:11 AM
  Backup target: Fixed Disk labeled D:
  Version identifier: 01/13/2027-10:11
  Can recover: Volume(s), File(s), Application(s), System State
 -Snapshot ID: {1dcb96d2-d735-460f-a6d8-8d2961e41dbc}
-+Snapshot ID: {e4014079-08aa-4115-81c3-9a3a736de168}
++Snapshot ID: {3379a86f-c186-47bc-ae64-1a39f1e25401}
  
  Backup time: 1/14/2027 1:00 AM
  Backup target: Fixed Disk labeled D:
  Version identifier: 01/14/2027-01:00
  Can recover: Volume(s), File(s), Application(s), System State
 -Snapshot ID: {78a42f10-7d6f-4bde-aeef-cdc3f50a1647}
-+Snapshot ID: {bbc67e9a-e58c-4f83-aca6-e0f265ba0fac}
++Snapshot ID: {fde28c00-5a20-4a69-8f05-b349978ec7f7}
  ```
  
  `wbadmin` reconnaît la copie revenue comme si elle n'était jamais partie. On essaie, sinon rien n'est prouvé :
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/37-tp-le-jour-ou-tout-brule.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/37-tp-le-jour-ou-tout-brule.md
-index 97ca066da..83a473607 100644
+index 97ca066da..3d49a1060 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/37-tp-le-jour-ou-tout-brule.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/37-tp-le-jour-ou-tout-brule.md
 @@ -58,9 +58,9 @@ Vous êtes le technicien. Le patron est derrière vous. Dans l'ordre :
@@ -16425,9 +16441,9 @@ index 97ca066da..83a473607 100644
 -Archives                 1/13/2027 10:11:32 AM
 -clients.csv.perdu 20     1/14/2027 10:11:35 AM
 -LISEZ-MOI.txt     52     1/14/2027 10:11:35 AM
-+Archives                 1/13/2027 10:11:23 AM
-+clients.csv.perdu 20     1/14/2027 10:11:26 AM
-+LISEZ-MOI.txt     52     1/14/2027 10:11:26 AM
++Archives                 1/13/2027 10:11:58 AM
++clients.csv.perdu 20     1/14/2027 10:12:01 AM
++LISEZ-MOI.txt     52     1/14/2027 10:12:01 AM
  PS C:\Users\Administrator> Get-Content C:\Compta\LISEZ-MOI.txt,C:\Compta\clients.csv.perdu
  Vos fichiers sont illisibles. Ceci est un exercice.
  #### illisible ####
@@ -16437,11 +16453,11 @@ index 97ca066da..83a473607 100644
  SW-SERVEURS(config-if)#shutdown
 -*Jan 14 10:13:35.029: %LINK-5-CHANGED: Interface FastEthernet0/2, changed state to administratively down
 -*Jan 14 10:13:35.029: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
-+*Jan 14 10:13:26.282: %LINK-5-CHANGED: Interface FastEthernet0/2, changed state to administratively down
-+*Jan 14 10:13:26.282: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
++*Jan 14 10:14:01.808: %LINK-5-CHANGED: Interface FastEthernet0/2, changed state to administratively down
++*Jan 14 10:14:01.808: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
  SW-SERVEURS(config-if)#end
 -*Jan 14 10:13:35.029: %SYS-5-CONFIG_I: Configured from console by console
-+*Jan 14 10:13:26.282: %SYS-5-CONFIG_I: Configured from console by console
++*Jan 14 10:14:01.808: %SYS-5-CONFIG_I: Configured from console by console
  SW-SERVEURS#show interfaces FastEthernet0/2 status
  Port      Name               Status       Vlan       Duplex  Speed Type
  Fa0/2     SRV-ARPEGE isole   disabled     1            auto   auto 10/100BaseTX
@@ -16450,7 +16466,7 @@ index 97ca066da..83a473607 100644
  ```console
  root@srv-sauvegarde:/srv/copies/2027-01-14# grep ' 4688 ' /var/log/distants/192.168.20.10.log | grep 'vssadmin.exe' | grep delete | tail -n 1 | grep -oE '^[^ ]+|Account Name: [^ ]+|Process Command Line: .* Token' | sed 's/<109>1 //; s/ Token//'
 -2027-01-14T10:11:35+00:00
-+2027-01-14T10:11:26+00:00
++2027-01-14T10:12:01+00:00
  Account Name: Administrator
  Account Name: -
  Process Command Line: "C:\Windows\System32\vssadmin.exe" delete shadows /all /quiet
@@ -16459,7 +16475,7 @@ index 97ca066da..83a473607 100644
  ```console
  root@srv-sauvegarde:/srv/copies/2027-01-14# grep ' 4663 ' /var/log/distants/192.168.20.10.log | grep 'Compta.*clients.csv' | grep WriteData | tail -n 1 | cut -d ' ' -f 1-4
 -2027-01-14T10:11:35+00:00 SRV-ARPEGE 5650 4663
-+2027-01-14T10:11:26+00:00 SRV-ARPEGE 5649 4663
++2027-01-14T10:12:01+00:00 SRV-ARPEGE 5650 4663
  ```
  
  Une heure, un compte, une ligne de commande. Il ne s'agit pas d'accuser une personne, vous connaissez la règle depuis le chapitre 26 : le journal nomme un **compte**. La session restée ouverte, voilà la vraie cause.
@@ -16468,7 +16484,7 @@ index 97ca066da..83a473607 100644
  ```powershell
  PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
 -Controle du 01/14/2027 10:13:35
-+Controle du 01/14/2027 10:13:26
++Controle du 01/14/2027 10:14:01
  Dernier correctif     : KB5073457
  Protection active     : True
  Age des signatures    : 1 jour(s)
@@ -16478,70 +16494,115 @@ index 97ca066da..83a473607 100644
  SW-SERVEURS(config-if)#shutdown
 -*Jan 14 10:13:35.129: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
 -*Jan 14 10:13:35.129: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
-+*Jan 14 10:13:26.382: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
-+*Jan 14 10:13:26.382: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
++*Jan 14 10:14:01.908: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
++*Jan 14 10:14:01.908: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
  SW-SERVEURS(config-if)#interface FastEthernet0/2
  SW-SERVEURS(config-if)#no shutdown
 -*Jan 14 10:13:35.129: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
 -*Jan 14 10:13:35.129: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
-+*Jan 14 10:13:26.382: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
-+*Jan 14 10:13:26.382: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
++*Jan 14 10:14:01.908: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
++*Jan 14 10:14:01.908: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
  SW-SERVEURS(config-if)#end
 -*Jan 14 10:13:35.129: %SYS-5-CONFIG_I: Configured from console by console
-+*Jan 14 10:13:26.382: %SYS-5-CONFIG_I: Configured from console by console
++*Jan 14 10:14:01.908: %SYS-5-CONFIG_I: Configured from console by console
  SW-SERVEURS#show interfaces status | exclude notconnect
  Port      Name               Status       Vlan       Duplex  Speed Type
  Fa0/1                        disabled     1            auto   auto 10/100BaseTX
-@@ -235,9 +235,9 @@ dr-xr-xr-x 5 retour retour 4096 Jan 14 10:13 SRV-ARPEGE
+@@ -230,15 +230,15 @@ root@srv-sauvegarde:/srv/copies/2027-01-14# cp -r "$(ls -d /srv/copies/* | tail
+ root@srv-sauvegarde:/srv/copies/2027-01-14# chown -R retour: /home/retour/SRV-ARPEGE
+ root@srv-sauvegarde:/srv/copies/2027-01-14# ls -l /home/retour
+ total 4
+-dr-xr-xr-x 5 retour retour 4096 Jan 14 10:13 SRV-ARPEGE
++dr-xr-xr-x 5 retour retour 4096 Jan 14 10:14 SRV-ARPEGE
+ ```
  
  ```powershell
  PS C:\Users\Administrator> scp -r retour@192.168.20.20:SRV-ARPEGE D:\WindowsImageBackup\
 -e5ea02b8-0d26-4dc0-a8c8-029368271a3a.vhdx    100%   44KB  43.6KB/s   00:00
-+2665288c-7b32-4def-9c3b-0b9ea7982fd8.vhdx    100%   44KB  43.6KB/s   00:00
- SystemState.xml                              100%   72KB  72.2KB/s   00:00
+-SystemState.xml                              100%   72KB  72.2KB/s   00:00
 -de84f27a-e2a4-44d1-b2dc-0b1518cf79e6.vhdx    100%   44KB  43.7KB/s   00:00
-+95e0f8c0-19aa-4a0a-9104-343031220eb4.vhdx    100%   44KB  43.7KB/s   00:00
- SystemState.xml                              100%   73KB  72.6KB/s   00:00
+-SystemState.xml                              100%   73KB  72.6KB/s   00:00
++2f5e9d8a-c07c-4dc4-a903-da28a7644266.vhdx    100%   44KB  43.6KB/s   00:00
++SystemState.xml                              100%   73KB  72.7KB/s   00:00
++cbc055c7-5c5e-4992-a735-567c92995040.vhdx    100%   44KB  43.7KB/s   00:00
++SystemState.xml                              100%   73KB  73.2KB/s   00:00
  GlobalCatalog                                100%  697     0.7KB/s   00:00
  PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
+ wbadmin 1.0 - Backup command-line tool
 @@ -248,13 +248,13 @@ Backup time: 1/13/2027 10:11 AM
  Backup target: Fixed Disk labeled D:
  Version identifier: 01/13/2027-10:11
  Can recover: Volume(s), File(s), Application(s), System State
 -Snapshot ID: {1dcb96d2-d735-460f-a6d8-8d2961e41dbc}
-+Snapshot ID: {e4014079-08aa-4115-81c3-9a3a736de168}
++Snapshot ID: {3379a86f-c186-47bc-ae64-1a39f1e25401}
  
  Backup time: 1/14/2027 1:00 AM
  Backup target: Fixed Disk labeled D:
  Version identifier: 01/14/2027-01:00
  Can recover: Volume(s), File(s), Application(s), System State
 -Snapshot ID: {78a42f10-7d6f-4bde-aeef-cdc3f50a1647}
-+Snapshot ID: {bbc67e9a-e58c-4f83-aca6-e0f265ba0fac}
++Snapshot ID: {fde28c00-5a20-4a69-8f05-b349978ec7f7}
  ```
  
  ```powershell
+@@ -300,7 +300,7 @@ Avant toute autre chose, on se refait un filet, et l'on supprime le compte jetab
+ ```powershell
+ PS C:\Users\Administrator> wbadmin start backup -backupTarget:D: "-include:C:\Compta,C:\Administration" -systemState -quiet | Select-String successfully
+ The backup operation successfully completed.
+-The backup of the system state successfully completed [1/14/2027 10:13 AM].
++The backup of the system state successfully completed [1/14/2027 10:14 AM].
+ The backup of volume (C:) completed successfully.
+ Log of files successfully backed up:
+ PS C:\Users\Administrator> vssadmin create shadow /for=C:
 @@ -308,7 +308,7 @@ vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
  (C) Copyright 2001-2013 Microsoft Corp.
  
  Successfully created shadow copy for 'C:\'
 -    Shadow Copy ID: {63e13187-6f60-4927-a46b-2daedec0a4ee}
-+    Shadow Copy ID: {ea4df113-393e-4890-bec4-68fdedfa0f68}
++    Shadow Copy ID: {ae025aed-6f87-43d7-99fe-38d4207a05cf}
      Shadow Copy Volume Name: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy5
  ```
  
+@@ -318,7 +318,7 @@ userdel: retour mail spool (/var/mail/retour) not found
+ root@srv-sauvegarde:/srv/copies/2027-01-14# id retour
+ id: ‘retour’: no such user
+ root@srv-sauvegarde:/srv/copies/2027-01-14# copier-arpege | tail -n 1
+-getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 1045 as SRV-ARPEGE/Catalog/GlobalCatalog (10450000.0 KiloBytes/sec) (average 117112.0 KiloBytes/sec)
++getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 1045 as SRV-ARPEGE/Catalog/GlobalCatalog (10450000.0 KiloBytes/sec) (average 176444.3 KiloBytes/sec)
+ root@srv-sauvegarde:/srv/copies/2027-01-14# du -sh /srv/copies/*
+ 144K	/srv/copies/2027-01-13
+ 396K	/srv/copies/2027-01-14
 @@ -332,12 +332,12 @@ SW-SERVEURS#configure terminal
  Enter configuration commands, one per line.  End with CNTL/Z.
  SW-SERVEURS(config)#interface FastEthernet0/1
  SW-SERVEURS(config-if)#no shutdown
 -*Jan 14 10:13:35.376: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
 -*Jan 14 10:13:35.376: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
-+*Jan 14 10:13:26.579: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
-+*Jan 14 10:13:26.579: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
++*Jan 14 10:14:02.155: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
++*Jan 14 10:14:02.155: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
  SW-SERVEURS(config-if)#interface FastEthernet0/2
  SW-SERVEURS(config-if)#no description
  SW-SERVEURS(config-if)#end
 -*Jan 14 10:13:35.376: %SYS-5-CONFIG_I: Configured from console by console
-+*Jan 14 10:13:26.579: %SYS-5-CONFIG_I: Configured from console by console
++*Jan 14 10:14:02.155: %SYS-5-CONFIG_I: Configured from console by console
  SW-SERVEURS#show interfaces status | exclude notconnect
  Port      Name               Status       Vlan       Duplex  Speed Type
  Fa0/1                        connected    1          a-full  a-100 10/100BaseTX
+@@ -355,7 +355,7 @@ Et la question rituelle, depuis Internet :
+ 
+ ```console
+ user@pc-pirate:~$ nmap -Pn 192.168.20.10
+-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-14 10:14 UTC
++Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-14 10:15 UTC
+ Nmap scan report for 192.168.20.10
+ Host is up.
+ All 1000 scanned ports on 192.168.20.10 are in ignored states.
+@@ -363,7 +363,7 @@ Not shown: 1000 filtered tcp ports (no-response)
+ 
+ Nmap done: 1 IP address (1 host up) scanned in 201.00 seconds
+ user@pc-pirate:~$ nmap -Pn 192.168.20.20
+-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-14 10:14 UTC
++Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-14 10:15 UTC
+ Nmap scan report for 192.168.20.20
+ Host is up.
+ All 1000 scanned ports on 192.168.20.20 are in ignored states.
