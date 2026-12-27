@@ -9047,25 +9047,34 @@ index 5c3e65614..63677189a 100644
 +  server('ch23-exo-serveur', 'Select-String -Path C:\\Windows\\System32\\LogFiles\\Firewall\\pfirewall.log -Pattern "192.168.10.10 192.168.20.10 \\d+ 135 " | Select-Object -Last 1 -ExpandProperty Line', [/DROP TCP 192\.168\.10\.10 192\.168\.20\.10 \d+ 135 /], NO_REFUSAL),
  ];
 diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partFour.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partFour.ts
-index 3eccaf721..88e5f4f62 100644
+index 3eccaf721..0eff6c864 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/steps/partFour.ts
 +++ b/src/labs/windowsServerSecurityZeroToHero/steps/partFour.ts
-@@ -52,6 +52,9 @@ export const PART_FOUR_CHAPTER_EIGHTEEN: readonly TutorialStep[] = [
+@@ -23,6 +23,8 @@ const pointAt = (address: string, group: string): string => [
+ ].join('\n');
+ 
+ const SEARCH = "$session = New-Object -ComObject Microsoft.Update.Session\n$trouve = $session.CreateUpdateSearcher().Search(\"IsInstalled=0 and Type='Software'\")";
++const retypeServer = (port: number): string =>
++  `"WUServer","WUStatusServer" | ForEach-Object { Set-ItemProperty "${WU_POLICY}" $_ "http://${s.windows}:${port}" }`;
+ const approve = (kb: string): string => `Get-WsusUpdate | Where-Object Title -match ${kb} | Approve-WsusUpdate -Action Install -TargetGroupName Serveurs`;
+ 
+ export const PART_FOUR_CHAPTER_EIGHTEEN: readonly TutorialStep[] = [
+@@ -52,6 +54,9 @@ export const PART_FOUR_CHAPTER_EIGHTEEN: readonly TutorialStep[] = [
    server('ch18-approuver-janvier', `${approve(JANUARY)}\nGet-WsusUpdate -Approval Approved | Format-List Title,Approved`, [/KB5073457/], { forbids: [FAILURE] }),
    server('ch18-lundi', "Get-Date\ncmd /c ver\nGet-HotFix\nGet-WinEvent -FilterHashtable @{LogName='System';Id=1074} -MaxEvents 1 | Format-List TimeCreated,Message", [/20348\.4648/, /KB5073457/, /svchost\.exe/], { advanceMs: 8 * DAY_MS }),
    server('ch18-bilan', 'Get-WsusUpdate -Status Needed | Measure-Object | Select-Object Count\nGet-WsusComputer', [/^\s+0\s*$/m]),
-+  administrator('ch18-exo-panne', 'PC-COMPTA', `Set-ItemProperty "${WU_POLICY}" WUServer "http://${s.windows}:8350"\n${SEARCH}`, [/0x80072EE2/]),
-+  administrator('ch18-exo-chercher', 'PC-COMPTA', `Get-ItemProperty "${WU_POLICY}" | Format-List WU*,Target*\nTest-NetConnection ${s.windows} -Port 8530 -WarningAction SilentlyContinue | Format-List RemotePort,TcpTestSucceeded`, [/^WUServer\s+: .*:8350$/m, /^WUStatusServer\s*: .*:8530$/m, /^TcpTestSucceeded : True$/m]),
-+  administrator('ch18-exo-reparer', 'PC-COMPTA', `Set-ItemProperty "${WU_POLICY}" WUServer "http://${s.windows}:8530"\n${SEARCH}\n$trouve.Updates.Count`, [/^0$/m], { forbids: [FAILURE] }),
++  administrator('ch18-exo-panne', 'PC-COMPTA', `${retypeServer(8350)}\n${SEARCH}`, [/0x80072EE2/]),
++  administrator('ch18-exo-chercher', 'PC-COMPTA', `Get-ItemProperty "${WU_POLICY}" | Format-List WU*,Target*\nTest-NetConnection ${s.windows} -Port 8530 -WarningAction SilentlyContinue | Format-List RemotePort,TcpTestSucceeded`, [/^WUServer\s+: .*:8350$/m, /^WUStatusServer\s*: .*:8350$/m, /^TcpTestSucceeded : True$/m]),
++  administrator('ch18-exo-reparer', 'PC-COMPTA', `${retypeServer(8530)}\n${SEARCH}\n$trouve.Updates.Count`, [/^0$/m], { forbids: [FAILURE] }),
  ];
  
  const EICAR = '$eicar = \'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR\' + \'-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*\'';
-@@ -87,4 +90,6 @@ export const PART_FOUR_CHAPTER_NINETEEN: readonly TutorialStep[] = [
+@@ -87,4 +92,6 @@ export const PART_FOUR_CHAPTER_NINETEEN: readonly TutorialStep[] = [
    server('ch19-horaire', 'Set-MpPreference -ScanParameters FullScan -ScanScheduleDay Sunday -ScanScheduleTime 01:00:00\nGet-MpPreference | Format-List ScanParameters,ScanScheduleDay,ScanScheduleTime', [/^ScanParameters\s+: 2$/m, /^ScanScheduleDay\s+: 1$/m, /^ScanScheduleTime : 01:00:00$/m], { forbids: [FAILURE] }),
    administrator('ch19-poste-maj', 'PC-COMPTA', `Set-MpPreference -SignatureFallbackOrder InternalDefinitionUpdateServer -SignatureUpdateInterval 4\nUpdate-MpSignature\n${DEFINITION_STATUS}`, [/^AntivirusSignatureAge\s+: 0$/m], { forbids: [FAILURE] }),
    server('ch19-semaine', `Get-Date\n${DEFINITION_STATUS}\nGet-MpComputerStatus | Format-List FullScanEndTime,LastFullScanSource\n(${DEFINITIONS} | Measure-Object).Count`, [/^AntivirusSignatureAge\s+: 0$/m, /^LastFullScanSource : 2$/m], { advanceMs: 7 * DAY_MS, untilUtcClock: '12:00', forbids: [FAILURE] }),
-+  server('ch19-exo-exclusion', `Add-MpPreference -ExclusionPath C:\\Compta\\calcul.exe\n${MPCMDRUN} -CheckExclusion -Path C:\\Compta\\calcul.exe\n${MPCMDRUN} -CheckExclusion -Path C:\\Compta\\facture.com`, [/calcul\.exe is excluded\./, /facture\.com is not excluded\./]),
-+  server('ch19-exo-essai', `${EICAR}\nSet-Content C:\\Compta\\facture.com $eicar\nGet-ChildItem C:\\Compta | Format-Table Name\nRemove-MpPreference -ExclusionPath C:\\Compta\\calcul.exe\n@((Get-MpPreference).ExclusionPath).Count`, [/^clients\.csv\s*$/m], { forbids: [/^facture\.com/m, FAILURE] }),
++  server('ch19-exo-exclusion', `Add-MpPreference -ExclusionPath C:\\Compta\\calcul.exe\n${MPCMDRUN} -CheckExclusion -Path C:\\Compta\\calcul.exe\n${MPCMDRUN} -CheckExclusion -Path C:\\Compta\\facture.com`, [/calcul\.exe\] is excluded\./, /facture\.com\] is not excluded\./]),
++  server('ch19-exo-essai', `${EICAR}\nSet-Content C:\\Compta\\facture.com $eicar\nGet-ChildItem C:\\Compta | Format-Table Name\nRemove-MpPreference -ExclusionPath C:\\Compta\\calcul.exe\n(Get-MpPreference).ExclusionPath -contains "C:\\Compta\\calcul.exe"`, [/^clients\.csv\s*$/m, /^False$/m], { forbids: [/^facture\.com/m, FAILURE] }),
  ];
 diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partFourServices.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partFourServices.ts
 index d1ce7ea5d..cd22aa2fb 100644
@@ -9325,7 +9334,7 @@ index 5a6fa119a..616155cfc 100644
  
  export const PART_THREE_CHAPTER_SEVENTEEN: readonly TutorialStep[] = [
 diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partTwo.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partTwo.ts
-index b389eede8..62f60368a 100644
+index b389eede8..aff784062 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/steps/partTwo.ts
 +++ b/src/labs/windowsServerSecurityZeroToHero/steps/partTwo.ts
 @@ -27,6 +27,13 @@ export const PART_TWO_CHAPTER_FIVE: readonly TutorialStep[] = [
@@ -9350,7 +9359,7 @@ index b389eede8..62f60368a 100644
 +  server('ch06-exo-candidats', [
 +    ...['Soleil-2024', 'garnier-au-balcon-7', 'vive-les-vacances', '12345678901234', 'Trois-velos-dans-la-cour'].map((word) => `net user cobaye ${word} /add /fullname:"Paul Garnier"`),
 +    'net user cobaye /delete',
-+  ].join('\n'), [/^The password does not meet the password policy requirements\./m, /^The command completed successfully\.$/m]),
++  ].join('\n'), [/(?:^The password does not meet the password policy requirements\.[\s\S]*?){4}(?:^The command completed successfully\.\s*?){2}/m]),
 +  linux('ch06-exo-marie-bloquee', 'SRV-SAUVEGARDE', `for essai in 1 2 3 4 5 6; do smbclient //${s.windows}/Compta -U 'marie%Compta2020' -c ls; done`, [
 +    /^session setup failed: NT_STATUS_LOGON_FAILURE$/m, /^session setup failed: NT_STATUS_ACCOUNT_LOCKED_OUT$/m,
 +  ]),
@@ -9717,10 +9726,20 @@ index 27b5f56f2..889552492 100644
      if (p.deviceId !== this.deviceId) return;
      if (!this.gated(p.kind === 'user-groups' ? 'User Account Management' : 'Security Group Management', 'success')) return;
 diff --git a/src/network/devices/windows/WindowsUserManager.ts b/src/network/devices/windows/WindowsUserManager.ts
-index 2c6608f0d..38b8ce2e8 100644
+index 2c6608f0d..df911cabd 100644
 --- a/src/network/devices/windows/WindowsUserManager.ts
 +++ b/src/network/devices/windows/WindowsUserManager.ts
-@@ -455,7 +455,7 @@ export class WindowsUserManager {
+@@ -172,6 +172,9 @@ export function domainAccountNames(session: DomainSession): string[] {
+   return [...new Set([...[session.sam, ...session.groups].map((name) => `${qualified}${name}`), ...nested])];
+ }
+ 
++const inNameOrder = <T extends { readonly name: string }>(entries: Iterable<T>): T[] =>
++  [...entries].sort((left, right) => left.name.localeCompare(right.name, 'en', { sensitivity: 'base' }));
++
+ export class WindowsUserManager {
+   private users: Map<string, WindowsUser> = new Map();
+   private groups: Map<string, WindowsGroup> = new Map();
+@@ -455,7 +458,7 @@ export class WindowsUserManager {
    }
  
    getAllUsers(): WindowsUser[] {
@@ -9729,7 +9748,7 @@ index 2c6608f0d..38b8ce2e8 100644
    }
  
    /**
-@@ -508,7 +508,7 @@ export class WindowsUserManager {
+@@ -508,7 +511,7 @@ export class WindowsUserManager {
    }
  
    getAllGroups(): WindowsGroup[] {
@@ -9738,7 +9757,7 @@ index 2c6608f0d..38b8ce2e8 100644
    }
  
    qualifiedAccountName(principal: string): string | null {
-@@ -614,7 +614,6 @@ export class WindowsUserManager {
+@@ -614,7 +617,6 @@ export class WindowsUserManager {
      if (!opts.noPassword) {
        this.passwords.set(name.toLowerCase(), password);
      }
@@ -9746,7 +9765,7 @@ index 2c6608f0d..38b8ce2e8 100644
      this.publishAccount(name, 'created');
      return '';
    }
-@@ -1094,6 +1093,15 @@ export class WindowsUserManager {
+@@ -1094,6 +1096,15 @@ export class WindowsUserManager {
      return '';
    }
  
@@ -9762,7 +9781,7 @@ index 2c6608f0d..38b8ce2e8 100644
    addGroupMember(groupName: string, memberName: string): string {
      if (!this.isCurrentUserAdmin()) return 'Access is denied.';
      const group = this.groups.get(groupName.toLowerCase());
-@@ -1139,6 +1147,9 @@ export class WindowsUserManager {
+@@ -1139,6 +1150,9 @@ export class WindowsUserManager {
      this.users.delete(name.toLowerCase());
      user.name = newName;
      this.users.set(newName.toLowerCase(), user);
@@ -9975,6 +9994,20 @@ index 78ba1eaaf..9874aa4a0 100644
      if (this.grant !== 'self' && principals.length === 0) {
        ctx.emitError(`${this.displayName}: Cannot process command because of one or more missing mandatory parameters: AllowedPrincipals.`);
        return null;
+diff --git a/src/powershell/cmdlets/core/PathCmdlets.ts b/src/powershell/cmdlets/core/PathCmdlets.ts
+index b9481b8dc..e7b27943e 100644
+--- a/src/powershell/cmdlets/core/PathCmdlets.ts
++++ b/src/powershell/cmdlets/core/PathCmdlets.ts
+@@ -157,7 +157,8 @@ function besidePath(ctx: CmdletContext): PSValue | undefined {
+ }
+ 
+ function contentValue(ctx: CmdletContext): PSValue {
+-  return ctx.named['value'] ?? besidePath(ctx) ?? ctx.pipeInput ?? '';
++  const value = ctx.named['value'] ?? besidePath(ctx) ?? ctx.pipeInput ?? '';
++  return Array.isArray(value) ? value.flatMap(entry => (Array.isArray(entry) ? entry : [entry])) : value;
+ }
+ 
+ function contentPaths(ctx: CmdletContext, fs: FileSystem, typed: string, allowNonexistent: boolean): string[] {
 diff --git a/src/powershell/cmdlets/core/UserCmdlets.ts b/src/powershell/cmdlets/core/UserCmdlets.ts
 index 77639b94e..f6c48e5e1 100644
 --- a/src/powershell/cmdlets/core/UserCmdlets.ts
@@ -11010,10 +11043,10 @@ index d004d6487..16ca38506 100644
  - **WinRM** est actif d'origine sur un serveur : port **5985** en HTTP, **5986** en HTTPS.
  - Hors domaine, le poste doit pouvoir identifier le serveur : `TrustedHosts` (jamais `*`), ou mieux, un certificat.
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md
-index b45084c4c..2a7d21c2f 100644
+index b45084c4c..7063af420 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md
-@@ -120,6 +120,29 @@ Et du point de vue du pirate :
+@@ -120,6 +120,31 @@ Et du point de vue du pirate :
  
  Le 139 n'est plus là. Restent le 135 et le 445, ouverts à Internet tout entier. Nous ne pouvons pas arrêter ces deux programmes : l'un est vital pour Windows, l'autre pour la comptabilité. Il faut donc que quelqu'un, à l'entrée, trie les visiteurs. C'est tout l'objet du prochain chapitre.
  
@@ -11030,7 +11063,9 @@ index b45084c4c..2a7d21c2f 100644
 +| Port | Qui en a besoin ? |
 +|------|-------------------|
 +| 135, 445 | personne au cabinet : Marie ne partage rien, elle **utilise** le partage du serveur |
-+| 139 | personne, c'est NetBIOS, comme sur le serveur |
++| 137, 138 (UDP), 139 | personne, c'est NetBIOS, comme sur le serveur |
++| 22 | personne : ce poste est livré avec SSH allumé, et nous n'y entrons jamais par là |
++| 123 (UDP) | l'horloge du poste, qui doit rester à l'heure |
 +| 5353, 5355 (UDP) | personne : les crieurs publics |
 +| 5985 | nous : c'est WinRM, allumé au chapitre 14 |
 +
@@ -11093,7 +11128,7 @@ index ba4e21834..97175df75 100644
  - **Tout interdire, puis autoriser le nécessaire** : `Set-NetFirewallProfile -DefaultInboundAction Block`, sur les **trois** profils.
  - L'ordre de décision : une règle qui bloque, puis une règle qui autorise, puis l'action par défaut. Les réponses aux conversations commencées par le serveur passent toujours.
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/18-les-mises-a-jour.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/18-les-mises-a-jour.md
-index d6d34c35e..53d206781 100644
+index d6d34c35e..cc60e50b4 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/18-les-mises-a-jour.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/18-les-mises-a-jour.md
 @@ -223,6 +223,28 @@ WSUS est ancien : Microsoft a annoncé en 2024 qu'il ne recevrait plus de nouvea
@@ -11114,7 +11149,7 @@ index d6d34c35e..53d206781 100644
 +
 +{{step:ch18-exo-chercher}}
 +
-+Le serveur répond très bien sur le **8530**. Mais `WUServer` dit **8350**. Deux chiffres inversés, comme sur un numéro de téléphone, et une seconde valeur, `WUStatusServer`, restée juste à côté pour nous narguer. Corrigeons :
++Le serveur répond très bien sur le **8530**. Mais `WUServer` et `WUStatusServer` disent **8350**. Deux chiffres inversés, comme sur un numéro de téléphone. Corrigeons les deux valeurs, car Windows exige qu'elles soient identiques :
 +
 +{{step:ch18-exo-reparer}}
 +
