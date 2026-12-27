@@ -27,7 +27,7 @@ export type JumpChain =
     readonly kind: 'open'; readonly connector: TcpConnector;
     readonly notices: readonly string[]; readonly refusals: readonly string[]; readonly release: () => void;
   }
-  | { readonly kind: 'failed'; readonly output: string };
+  | { readonly kind: 'failed'; readonly output: string; readonly hostKeyAsked: boolean };
 
 function describeFailure(hop: JumpHop, failure: SshError | null, warnings: readonly string[]): string {
   const connectError = failure ? CONNECT_ERRORS[failure.kind] : undefined;
@@ -67,7 +67,7 @@ export async function openJumpChain(request: JumpChainRequest): Promise<JumpChai
       const cause = refusals.length > 0
         ? [...refusals, 'stdio forwarding failed']
         : [describeFailure(hop, reached.failure, reached.warnings)];
-      return { kind: 'failed', output: [...notices, ...cause, PROXY_CLOSED].join('\n') };
+      return { kind: 'failed', output: [...notices, ...cause, PROXY_CLOSED].join('\n'), hostKeyAsked: reached.hostKeyAsked };
     }
     notices.push(...reached.notices);
     sessions.push(reached.session);

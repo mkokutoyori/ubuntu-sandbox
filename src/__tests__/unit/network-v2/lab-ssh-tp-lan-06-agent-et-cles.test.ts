@@ -387,7 +387,7 @@ describe('client configuration files', () => {
 
   it('a Port and a User in the file are overridden by the command line', async () => {
     await lan.run('PC2', `printf 'Host gw\\n  HostName ${lan.ip('PC6')}\\n  User nobody\\n  Port 2299\\n' > /tmp/alt-config`);
-    const out = await lan.run('PC2', `sshpass -p bob ssh -F /tmp/alt-config ${NOCHECK} -p 22 -l bob gw whoami`);
+    const out = await lan.run('PC2', `sshpass -p bob ssh -o StrictHostKeyChecking=no -F /tmp/alt-config ${NOCHECK} -p 22 -l bob gw whoami`);
     expect(out.trim()).toBe('bob');
   });
 });

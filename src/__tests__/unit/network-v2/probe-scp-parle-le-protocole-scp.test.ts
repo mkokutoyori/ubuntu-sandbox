@@ -64,7 +64,7 @@ describe('scp is the scp protocol on an exec channel', () => {
   it('the file arrives', async () => {
     const { client, server } = lab();
     await client.executeCommand("echo hello > /tmp/up.txt");
-    await client.executeCommand('sshpass -p admin scp /tmp/up.txt alice@10.0.0.2:/home/alice/up.txt');
+    await client.executeCommand('sshpass -p admin scp -o StrictHostKeyChecking=no /tmp/up.txt alice@10.0.0.2:/home/alice/up.txt');
     expect((await server.executeCommand('cat /home/alice/up.txt')).trim()).toBe('hello');
   });
 
@@ -72,7 +72,7 @@ describe('scp is the scp protocol on an exec channel', () => {
     const commands = watchExecCommands();
     const { client } = lab();
     await client.executeCommand("echo hello > /tmp/up.txt");
-    await client.executeCommand('sshpass -p admin scp /tmp/up.txt alice@10.0.0.2:/home/alice/up.txt');
+    await client.executeCommand('sshpass -p admin scp -o StrictHostKeyChecking=no /tmp/up.txt alice@10.0.0.2:/home/alice/up.txt');
     expect(commands.some((c) => /^scp -t \/home\/alice\/up\.txt$/.test(c))).toBe(true);
   });
 
@@ -80,14 +80,14 @@ describe('scp is the scp protocol on an exec channel', () => {
     const commands = watchExecCommands();
     const { client, server } = lab();
     await server.executeCommand('sudo sh -c "echo down > /home/alice/down.txt && chown alice /home/alice/down.txt"');
-    await client.executeCommand('sshpass -p admin scp alice@10.0.0.2:/home/alice/down.txt /tmp/down.txt');
+    await client.executeCommand('sshpass -p admin scp -o StrictHostKeyChecking=no alice@10.0.0.2:/home/alice/down.txt /tmp/down.txt');
     expect(commands.some((c) => /^scp -f \/home\/alice\/down\.txt$/.test(c))).toBe(true);
     expect((await client.executeCommand('cat /tmp/down.txt')).trim()).toBe('down');
   });
 
   it('a missing remote file is reported by the remote', async () => {
     const { client } = lab();
-    const out = await client.executeCommand('sshpass -p admin scp alice@10.0.0.2:/home/alice/none.txt /tmp/none.txt');
+    const out = await client.executeCommand('sshpass -p admin scp -o StrictHostKeyChecking=no alice@10.0.0.2:/home/alice/none.txt /tmp/none.txt');
     expect(out).toMatch(/none\.txt: No such file or directory/);
   });
 
@@ -96,7 +96,7 @@ describe('scp is the scp protocol on an exec channel', () => {
     await server.executeCommand("sudo sh -c 'printf \"ForceCommand internal-sftp\\nPasswordAuthentication yes\\n\" >> /etc/ssh/sshd_config'");
     await server.executeCommand('sudo systemctl reload ssh');
     await client.executeCommand("echo hello > /tmp/up.txt");
-    const out = await client.executeCommand('sshpass -p admin scp /tmp/up.txt alice@10.0.0.2:/home/alice/up.txt');
+    const out = await client.executeCommand('sshpass -p admin scp -o StrictHostKeyChecking=no /tmp/up.txt alice@10.0.0.2:/home/alice/up.txt');
     expect(out).toMatch(/This service allows sftp connections only/);
     expect(await server.executeCommand('ls /home/alice/up.txt 2>&1')).toMatch(/No such file/);
   });
@@ -104,7 +104,7 @@ describe('scp is the scp protocol on an exec channel', () => {
   it('the sink applies the umask without -p (666 -> 644)', async () => {
     const { client, server } = lab();
     await client.executeCommand('echo hello > /tmp/up.txt && chmod 666 /tmp/up.txt');
-    await client.executeCommand('sshpass -p admin scp /tmp/up.txt alice@10.0.0.2:/home/alice/up.txt');
+    await client.executeCommand('sshpass -p admin scp -o StrictHostKeyChecking=no /tmp/up.txt alice@10.0.0.2:/home/alice/up.txt');
     expect((await server.executeCommand('stat -c %a /home/alice/up.txt')).trim()).toBe('644');
   });
 });

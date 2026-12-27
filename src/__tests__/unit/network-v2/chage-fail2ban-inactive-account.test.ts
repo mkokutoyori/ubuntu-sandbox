@@ -61,7 +61,7 @@ describe('Scénario 2 — compte désactivé par inactivité (chage -I) et banni
       await server.executeCommand('chage -M 30 -I 7 alice');
       await server.executeCommand(`chage -E ${yesterday()} alice`);
 
-      const out = await client.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
+      const out = await client.executeCommand('sshpass -p wonderland ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
       expect(out).toMatch(/Your account has expired; please contact your system administrator/);
       expect(out).not.toMatch(/^alice\s*$/m);
 
@@ -80,7 +80,7 @@ describe('Scénario 2 — compte désactivé par inactivité (chage -I) et banni
       d.setUTCDate(d.getUTCDate() - 40);
       await server.executeCommand(`chage -M 10 -I 5 -d ${d.toISOString().slice(0, 10)} alice`);
 
-      const out = await client.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
+      const out = await client.executeCommand('sshpass -p wonderland ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
       expect(out).toMatch(/Your account has expired; please contact your system administrator/);
 
       const authLog = await server.executeCommand('cat /var/log/auth.log');
@@ -95,7 +95,7 @@ describe('Scénario 2 — compte désactivé par inactivité (chage -I) et banni
       await server.executeCommand(`chage -E ${yesterday()} alice`);
 
       for (let i = 0; i < 5; i++) {
-        await client.executeCommand('sshpass -p mauvais ssh -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
+        await client.executeCommand('sshpass -p mauvais ssh -o StrictHostKeyChecking=no -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
       }
 
       expect(fail2ban(server).bannedIps()).toContain('10.0.0.1');
@@ -110,14 +110,14 @@ describe('Scénario 2 — compte désactivé par inactivité (chage -I) et banni
       await server.executeCommand('chage -M 30 -I 7 alice');
       await server.executeCommand(`chage -E ${yesterday()} alice`);
       for (let i = 0; i < 5; i++) {
-        await client.executeCommand('sshpass -p mauvais ssh -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
+        await client.executeCommand('sshpass -p mauvais ssh -o StrictHostKeyChecking=no -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
       }
       expect(fail2ban(server).bannedIps()).toContain('10.0.0.1');
 
       await server.executeCommand('chage -E -1 alice');
       await server.executeCommand(`chage -d ${new Date().toISOString().slice(0, 10)} alice`);
 
-      const stillBanned = await client.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
+      const stillBanned = await client.executeCommand('sshpass -p wonderland ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
       expect(stillBanned).toMatch(/refused/i);
       expect(fail2ban(server).bannedIps()).toContain('10.0.0.1');
     });
@@ -127,14 +127,14 @@ describe('Scénario 2 — compte désactivé par inactivité (chage -I) et banni
       await server.executeCommand('chage -M 30 -I 7 alice');
       await server.executeCommand(`chage -E ${yesterday()} alice`);
       for (let i = 0; i < 5; i++) {
-        await client.executeCommand('sshpass -p mauvais ssh -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
+        await client.executeCommand('sshpass -p mauvais ssh -o StrictHostKeyChecking=no -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
       }
 
       await server.executeCommand('chage -E -1 alice');
       await server.executeCommand(`chage -d ${new Date().toISOString().slice(0, 10)} alice`);
       await server.executeCommand('fail2ban-client set sshd unbanip 10.0.0.1');
 
-      const restored = await client.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
+      const restored = await client.executeCommand('sshpass -p wonderland ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
       expect(restored).toMatch(/^alice\s*$/m);
     });
   });

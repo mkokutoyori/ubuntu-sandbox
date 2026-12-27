@@ -245,7 +245,7 @@ describe('avec le BON mot de passe, la commande s\'execute — les TEMOINS', () 
     const { poste } = await laboratoire();
 
     const sortie = await poste.executeCommand(
-      `sshpass -p ${SECRET} ssh ${cible.compte}@${cible.ip} ${cible.commande}`);
+      `sshpass -p ${SECRET} ssh -o StrictHostKeyChecking=no ${cible.compte}@${cible.ip} ${cible.commande}`);
 
     expect(sortie, sortie).toMatch(cible.preuve);
   }, 60000);
@@ -256,7 +256,7 @@ describe('avec un MAUVAIS mot de passe, le serveur refuse — les TEMOINS', () =
     const { poste } = await laboratoire();
 
     const sortie = await poste.executeCommand(
-      `sshpass -p MAUVAIS ssh ${cible.compte}@${cible.ip} ${cible.commande}`);
+      `sshpass -p MAUVAIS ssh -o StrictHostKeyChecking=no ${cible.compte}@${cible.ip} ${cible.commande}`);
 
     expect(sortie, sortie).not.toMatch(cible.preuve);
   }, 60000);

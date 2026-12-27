@@ -58,7 +58,7 @@ describe('Scénario 9 — usermod : modification et cohérence immédiate', () =
   it('un compte verrouillé (usermod -L) refuse une connexion SSH par mot de passe', async () => {
     const { pc1 } = await buildLan();
     await run('usermod -L test-usermod');
-    const out = await pc1.executeCommand('sshpass -p password123 ssh test-usermod@10.0.0.10 whoami');
+    const out = await pc1.executeCommand('sshpass -p password123 ssh -o StrictHostKeyChecking=no test-usermod@10.0.0.10 whoami');
     expect(out).not.toMatch(/^test-usermod\s*$/m);
   });
 
@@ -68,7 +68,7 @@ describe('Scénario 9 — usermod : modification et cohérence immédiate', () =
     await run('usermod -U test-usermod');
     const hash = (await run('grep "^test-usermod:" /etc/shadow | cut -d: -f2')).trim();
     expect(hash.startsWith('!')).toBe(false);
-    const out = await pc1.executeCommand('sshpass -p password123 ssh test-usermod@10.0.0.10 whoami');
+    const out = await pc1.executeCommand('sshpass -p password123 ssh -o StrictHostKeyChecking=no test-usermod@10.0.0.10 whoami');
     expect(out).toMatch(/^test-usermod\s*$/m);
   });
 

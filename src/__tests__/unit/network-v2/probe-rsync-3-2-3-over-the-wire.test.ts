@@ -124,16 +124,16 @@ describe('rsync over ssh', () => {
   });
 
   it('pushes and pulls as the remote account', async () => {
-    expect(await near('sshpass -p pw rsync -az src/ carol@10.0.0.2:copy/; echo $?')).toBe('0');
+    expect(await near('sshpass -p pw rsync -e "ssh -o StrictHostKeyChecking=no" -az src/ carol@10.0.0.2:copy/; echo $?')).toBe('0');
     expect(await far('stat -c "%U %a" /home/carol/copy/sub/b.txt; cat /home/carol/copy/a.txt')).toBe('carol 600\nhello');
-    expect(await near('sshpass -p pw rsync -ai carol@10.0.0.2:copy/ back/')).toContain('>f+++++++++ sub/b.txt');
+    expect(await near('sshpass -p pw rsync -e "ssh -o StrictHostKeyChecking=no" -ai carol@10.0.0.2:copy/ back/')).toContain('>f+++++++++ sub/b.txt');
     expect(await near('diff -r src back && echo same')).toBe('same');
-    expect(await near('sshpass -p pw rsync -a src/ carol@10.0.0.2:/root/x/; echo $?')).toContain('rsync: [Receiver] mkdir "/root/x" failed: Permission denied (13)');
+    expect(await near('sshpass -p pw rsync -e "ssh -o StrictHostKeyChecking=no" -a src/ carol@10.0.0.2:/root/x/; echo $?')).toContain('rsync: [Receiver] mkdir "/root/x" failed: Permission denied (13)');
   });
 
   it('puts the file on the wire: a large one costs frames that an unchanged one does not', async () => {
     await near('head -c 60000 /dev/urandom > src/big');
-    const push = (): Promise<string> => near('sshpass -p pw rsync -a src/ carol@10.0.0.2:copy/');
+    const push = (): Promise<string> => near('sshpass -p pw rsync -e "ssh -o StrictHostKeyChecking=no" -a src/ carol@10.0.0.2:copy/');
     const whole = await framesDuring(push);
     const unchanged = await framesDuring(push);
     expect(whole - unchanged).toBeGreaterThan(35);

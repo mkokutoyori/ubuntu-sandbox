@@ -5494,7 +5494,6 @@ export abstract class LinuxMachine extends EndHost
     if (this.commands.hasNetworkCommandIn(input)) return true;
     if (mentionsNetworkPath(input) || this.executor.shellHoldsConnections()) return true;
     if (input.includes('/var/lib/dhcp/')) return true;
-    if (LinuxMachine.SSHPASS_TRANSFER_RE.test(input)) return true;
     if (LinuxMachine.TRANSFER_RE.test(input)) return true;
     const words = LinuxCommandRegistry.commandWordsIn(input);
     if (words.includes('sleep') && this.executor.daemonsAwaitReplies()) return true;
@@ -5513,17 +5512,6 @@ export abstract class LinuxMachine extends EndHost
   private static readonly UNIT_JOB_RE = /\bsystemctl\s[^;|&]*?(\bstart|\bstop|\brestart|\breload|--now)\b/;
 
   private static readonly LOOP_RE = /(^|[;&|({\s])(for|while|until)\s/;
-
-  /**
-   * `sshpass -p <pw> scp|sftp ...`: the only way scp/sftp can offer a
-   * real credential (audit 03, MAJEUR §4) — routed through the async
-   * network-command path because opening a genuinely authenticated
-   * SshSession for the real-wire transfer needs `await`, which the
-   * synchronous `execute()` pipeline `runSshTransport` normally runs
-   * under cannot provide. Bare `scp`/`sftp` (no sshpass, the overwhelming
-   * majority of existing usage) is untouched and stays on the sync path.
-   */
-  private static readonly SSHPASS_TRANSFER_RE = /^sshpass\s+-p\s+\S+\s+(scp|sftp)\b/;
 
   /**
    * `scp`/`sftp` en tête de ligne, sans `sshpass`. Un transfert sans mot de
@@ -5893,21 +5881,6 @@ export abstract class LinuxMachine extends EndHost
       case 'rm': {
         if (noSudo.includes('/var/lib/dhcp/dhclient')) return '';
         return null;
-      }
-      case 'sshpass': {
-        const match = LinuxMachine.SSHPASS_TRANSFER_RE.exec(noSudo);
-        if (!match) return null;
-        const tokenized = LinuxMachine.tokenizeArgsDetailed(noSudo);
-        if (tokenized.unterminatedQuote) {
-          return `${this.executor.shellName()}: syntax error: unexpected end of file (unterminated quote)`;
-        }
-        // tokens: sshpass -p <pw> scp|sftp <...args>
-        const password = tokenized.tokens[2];
-        const wrappedCmd = match[1] as 'scp' | 'sftp';
-        const wrappedArgs = tokenized.tokens.slice(4);
-        const result = await this.executor.runSshTransportAsync(wrappedCmd, wrappedArgs, password);
-        this.executor.lastExitCode = result.exitCode;
-        return result.output;
       }
       case 'scp':
       case 'sftp': {

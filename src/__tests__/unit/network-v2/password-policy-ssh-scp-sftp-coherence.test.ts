@@ -81,13 +81,13 @@ describe('§1 — Linux faillock lockout is coherent across ssh/scp/sftp', () =>
   async function tripLockout(client: LinuxPC) {
     // Default faillock policy: deny = 3.
     for (let i = 0; i < 3; i++) {
-      await client.executeCommand('sshpass -p WRONG ssh alice@10.0.0.10 whoami');
+      await client.executeCommand('sshpass -p WRONG ssh -o StrictHostKeyChecking=no alice@10.0.0.10 whoami');
     }
   }
 
   it('sanity: the account authenticates fine before any failures', async () => {
     const { client } = await buildPair();
-    const out = await client.executeCommand('sshpass -p correct-horse-battery-staple ssh alice@10.0.0.10 whoami');
+    const out = await client.executeCommand('sshpass -p correct-horse-battery-staple ssh -o StrictHostKeyChecking=no alice@10.0.0.10 whoami');
     expect(out).toMatch(/^alice\s*$/m);
   });
 
@@ -101,7 +101,7 @@ describe('§1 — Linux faillock lockout is coherent across ssh/scp/sftp', () =>
   it('ssh with the CORRECT password is rejected once locked out', async () => {
     const { client } = await buildPair();
     await tripLockout(client);
-    const out = await client.executeCommand('sshpass -p correct-horse-battery-staple ssh alice@10.0.0.10 whoami');
+    const out = await client.executeCommand('sshpass -p correct-horse-battery-staple ssh -o StrictHostKeyChecking=no alice@10.0.0.10 whoami');
     expect(out).toMatch(/Permission denied/i);
     expect(out).not.toMatch(/^alice\s*$/m);
   });
@@ -282,14 +282,14 @@ describe('§4 — Cisco per-account lockout is coherent across ssh and sftp', ()
 
   it('sanity: ssh reaches the Cisco account before any failures', async () => {
     const { client } = await buildPair();
-    const out = await client.executeCommand('sshpass -p Admin@123 ssh admin@10.0.0.10 "show version | include uptime"');
+    const out = await client.executeCommand('sshpass -p Admin@123 ssh -o StrictHostKeyChecking=no admin@10.0.0.10 "show version | include uptime"');
     expect(out).not.toMatch(/Permission denied/i);
   });
 
   it('ssh is rejected once the Cisco account is locked out, even with the right secret', async () => {
     const { client, r1 } = await buildPair();
     tripLockout(r1);
-    const out = await client.executeCommand('sshpass -p Admin@123 ssh admin@10.0.0.10 "show version"');
+    const out = await client.executeCommand('sshpass -p Admin@123 ssh -o StrictHostKeyChecking=no admin@10.0.0.10 "show version"');
     expect(out).toMatch(/Permission denied/i);
   });
 

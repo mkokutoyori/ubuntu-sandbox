@@ -47,7 +47,7 @@ describe('scp/sftp go over the real wire when sshpass offers a real password', (
     await lan.pc1.executeCommand("echo 'hello real wire' > /home/user/payload.txt");
 
     const out = await lan.pc1.executeCommand(
-      `sshpass -p admin scp /home/user/payload.txt user@${PC2_IP}:/home/user/payload.txt`,
+      `sshpass -p admin scp -o StrictHostKeyChecking=no /home/user/payload.txt user@${PC2_IP}:/home/user/payload.txt`,
     );
 
     const sinks = spy.mock.calls.filter(([command]) => /^scp .*-t /.test(command));
@@ -60,7 +60,7 @@ describe('scp/sftp go over the real wire when sshpass offers a real password', (
     spy.mockRestore();
   });
 
-  it('sshpass -p <pw> sftp -o BatchMode=no -b <batchfile>: batch commands also go through the real wire channel (plain -b is BatchMode yes and refuses the password, as OpenSSH does)', async () => {
+  it('sshpass -p <pw> sftp -o StrictHostKeyChecking=no -o BatchMode=no -b <batchfile>: batch commands also go through the real wire channel (plain -b is BatchMode yes and refuses the password, as OpenSSH does)', async () => {
     const spy = vi.spyOn(SshSftpChannel.prototype, 'exchange');
     await lan.pc2.executeCommand("echo 'remote file' > /home/user/remote.txt");
     await lan.pc1.executeCommand(
@@ -68,7 +68,7 @@ describe('scp/sftp go over the real wire when sshpass offers a real password', (
     );
 
     const out = await lan.pc1.executeCommand(
-      `sshpass -p admin sftp -o BatchMode=no -b /home/user/batch.sftp user@${PC2_IP}`,
+      `sshpass -p admin sftp -o StrictHostKeyChecking=no -o BatchMode=no -b /home/user/batch.sftp user@${PC2_IP}`,
     );
 
     const readCalls = spy.mock.calls.filter(([packet]) => packet.type === 'READ');
@@ -86,7 +86,7 @@ describe('scp/sftp go over the real wire when sshpass offers a real password', (
     await lan.pc1.executeCommand("echo 'should not land' > /home/user/payload2.txt");
 
     const out = await lan.pc1.executeCommand(
-      `sshpass -p totally-wrong scp /home/user/payload2.txt user@${PC2_IP}:/home/user/should-not-land.txt`,
+      `sshpass -p totally-wrong scp -o StrictHostKeyChecking=no /home/user/payload2.txt user@${PC2_IP}:/home/user/should-not-land.txt`,
     );
 
     expect(out).toMatch(/Permission denied/i);

@@ -92,8 +92,8 @@ async function buildLab(page: Page): Promise<Lab> {
       .then(() => ipA2Exec.call(ipA2Dev, 'sudo ip addr add 10.0.0.31/24 dev eth0'))
       .then(() => serverExec.call(serverDev, "useradd -m alice; echo 'alice:wonderland' | chpasswd"))
       .then(() => serverExec.call(serverDev, 'chage -M 90 -W 14 -I 30 alice'))
-      .then(() => ipA1Exec.call(ipA1Dev, 'sshpass -p wonderland ssh alice@10.0.0.2 whoami'))
-      .then(() => ipA2Exec.call(ipA2Dev, 'sshpass -p wonderland ssh alice@10.0.0.2 whoami'))
+      .then(() => ipA1Exec.call(ipA1Dev, 'sshpass -p wonderland ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami'))
+      .then(() => ipA2Exec.call(ipA2Dev, 'sshpass -p wonderland ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami'))
       .then(() => serverExec.call(serverDev, `cat > /root/audit.sh <<'SCRIPTEOF'\n${script}\nSCRIPTEOF`))
       .then(() => ({ server: server.id, ipA1: ipA1.id, ipA2: ipA2.id }));
   }, { script: AUDIT_SCRIPT });

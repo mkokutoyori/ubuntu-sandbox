@@ -117,8 +117,8 @@ describe('Scénario 4 — audit croisé chage + Fail2ban pour détection de comp
       const { server, ipA1, ipA2 } = await buildLab();
       await server.executeCommand('chage -M 90 -W 14 -I 30 alice');
 
-      await ipA1.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
-      await ipA2.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
+      await ipA1.executeCommand('sshpass -p wonderland ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
+      await ipA2.executeCommand('sshpass -p wonderland ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
 
       const authLog = await server.executeCommand('cat /var/log/auth.log');
       const aliceLines = authLog.split('\n').filter((l) => /Accepted.*for alice from/.test(l));
@@ -130,7 +130,7 @@ describe('Scénario 4 — audit croisé chage + Fail2ban pour détection de comp
     it("un utilisateur à usage normal (une seule IP source) ne génère aucun faux positif", async () => {
       const { server, ipB } = await buildLab();
       await server.executeCommand('chage -M 90 -W 14 -I 30 bob');
-      await ipB.executeCommand('sshpass -p builder123 ssh bob@10.0.0.2 whoami');
+      await ipB.executeCommand('sshpass -p builder123 ssh -o StrictHostKeyChecking=no bob@10.0.0.2 whoami');
 
       const report = await runAuditScript(server);
       const bobLine = report.split('\n').find((l) => l.startsWith('USER=bob'));
@@ -146,9 +146,9 @@ describe('Scénario 4 — audit croisé chage + Fail2ban pour détection de comp
       await server.executeCommand('chage -M 90 -W 14 -I 30 alice');
       await server.executeCommand('chage -M 90 -W 14 -I 30 bob');
 
-      await ipA1.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
-      await ipA2.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
-      await ipB.executeCommand('sshpass -p builder123 ssh bob@10.0.0.2 whoami');
+      await ipA1.executeCommand('sshpass -p wonderland ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
+      await ipA2.executeCommand('sshpass -p wonderland ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
+      await ipB.executeCommand('sshpass -p builder123 ssh -o StrictHostKeyChecking=no bob@10.0.0.2 whoami');
 
       const report = await runAuditScript(server);
       const aliceLine = report.split('\n').find((l) => l.startsWith('USER=alice'));
@@ -161,7 +161,7 @@ describe('Scénario 4 — audit croisé chage + Fail2ban pour détection de comp
     it("un utilisateur nomade légitime (connexions depuis des IPs différentes à des heures différentes) n'est pas signalé compromis", async () => {
       const { server, ipC1 } = await buildLab();
       await server.executeCommand('chage -M 90 -W 14 -I 30 carol');
-      await ipC1.executeCommand('sshpass -p nomade456 ssh carol@10.0.0.2 whoami');
+      await ipC1.executeCommand('sshpass -p nomade456 ssh -o StrictHostKeyChecking=no carol@10.0.0.2 whoami');
 
       // Simulate a second, much later login from a different IP the same
       // day (hours apart) by appending a synthetic auth.log line directly —
@@ -181,7 +181,7 @@ describe('Scénario 4 — audit croisé chage + Fail2ban pour détection de comp
       await server.executeCommand('chage -M 90 -W 14 -I 30 alice');
 
       for (let i = 0; i < 5; i++) {
-        await attacker.executeCommand('sshpass -p WRONG ssh alice@10.0.0.2 whoami');
+        await attacker.executeCommand('sshpass -p WRONG ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
       }
       const status = await server.executeCommand('fail2ban-client status sshd');
       expect(status).toMatch(/Banned IP list:\s*10\.0\.0\.60/);

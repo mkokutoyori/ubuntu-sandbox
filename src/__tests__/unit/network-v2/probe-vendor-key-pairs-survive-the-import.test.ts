@@ -45,7 +45,7 @@ const KEYS: readonly Line[] = [
   [vrp, 'R-ANCELIN', 'system-view\nrsa local-key-pair create\nquit'],
 ];
 const SSH: readonly Line[] = [
-  [linux, 'SRV-ERP', `sshpass -p ${PASSWORD} ssh ${OLD_IOS} gerant@10.20.0.1 "show ip ssh"`],
+  [linux, 'SRV-ERP', `sshpass -p ${PASSWORD} ssh -o StrictHostKeyChecking=no ${OLD_IOS} gerant@10.20.0.1 "show ip ssh"`],
   [linux, 'SRV-ERP', `sshpass -p ${PASSWORD} ssh -o StrictHostKeyChecking=no gerant@10.30.0.1 "display ike peer brief"`],
 ];
 

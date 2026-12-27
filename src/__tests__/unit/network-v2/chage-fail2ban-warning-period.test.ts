@@ -64,7 +64,7 @@ describe('Scénario 3 — période d\'avertissement chage -W et sensibilité Fai
       const { client, server } = await buildLab();
       await server.executeCommand(`chage -W 7 -M 30 -d ${daysAgo(27)} alice`);
 
-      const exec = await client.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
+      const exec = await client.executeCommand('sshpass -p wonderland ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
       expect(exec).not.toMatch(/Warning: your password will expire/);
       expect(exec).toMatch(/^alice\s*$/m);
 
@@ -83,7 +83,7 @@ describe('Scénario 3 — période d\'avertissement chage -W et sensibilité Fai
       await server.executeCommand(`chage -W 7 -M 30 -d ${daysAgo(27)} alice`);
 
       for (let i = 0; i < 4; i++) {
-        await client.executeCommand('sshpass -p WRONG ssh alice@10.0.0.2 whoami');
+        await client.executeCommand('sshpass -p WRONG ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
       }
       expect(fail2ban(server).bannedIps()).not.toContain('10.0.0.1');
 
@@ -91,7 +91,7 @@ describe('Scénario 3 — période d\'avertissement chage -W et sensibilité Fai
       // independent (and stricter, deny=3) account-lockout counter —
       // this scenario is about the Fail2ban IP-ban threshold specifically.
       await server.executeCommand('faillock --user alice --reset');
-      const out = await client.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
+      const out = await client.executeCommand('sshpass -p wonderland ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
       expect(out).toMatch(/^alice\s*$/m);
       expect(fail2ban(server).bannedIps()).not.toContain('10.0.0.1');
     });
@@ -105,11 +105,11 @@ describe('Scénario 3 — période d\'avertissement chage -W et sensibilité Fai
       await server.executeCommand('systemctl restart fail2ban');
 
       for (let i = 0; i < 3; i++) {
-        await client.executeCommand('sshpass -p WRONG ssh alice@10.0.0.2 whoami');
+        await client.executeCommand('sshpass -p WRONG ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
       }
       expect(fail2ban(server).bannedIps()).toContain('10.0.0.1');
 
-      const out = await client.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
+      const out = await client.executeCommand('sshpass -p wonderland ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
       expect(out).toMatch(/refused/i);
       expect(out).not.toMatch(/^alice\s*$/m);
     });
@@ -121,7 +121,7 @@ describe('Scénario 3 — période d\'avertissement chage -W et sensibilité Fai
       await server.executeCommand(`chage -W 7 -M 30 -d ${daysAgo(27)} alice`);
 
       for (let i = 0; i < 5; i++) {
-        await attacker.executeCommand('sshpass -p WRONG ssh alice@10.0.0.2 whoami');
+        await attacker.executeCommand('sshpass -p WRONG ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
       }
       expect(fail2ban(server).bannedIps()).toContain('10.0.0.20');
       expect(fail2ban(server).bannedIps()).not.toContain('10.0.0.1');
@@ -130,7 +130,7 @@ describe('Scénario 3 — période d\'avertissement chage -W et sensibilité Fai
       // (independent of Fail2ban's per-IP ban) — reset it so the legitimate
       // user's own correct password isn't refused for that unrelated reason.
       await server.executeCommand('faillock --user alice --reset');
-      const legit = await client.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
+      const legit = await client.executeCommand('sshpass -p wonderland ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
       expect(legit).toMatch(/^alice\s*$/m);
 
       const bantime = await server.executeCommand('fail2ban-client get sshd bantime');

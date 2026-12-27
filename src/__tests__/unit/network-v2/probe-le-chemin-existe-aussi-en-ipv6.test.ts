@@ -164,7 +164,7 @@ describe('`ssh` lit un litteral IPv6', () => {
     const { poste, serveur } = await laboratoire();
 
     expect(await poste.executeCommand(
-      `sshpass -p ${SECRET} ssh alice@${SERVEUR_V6} hostname`))
+      `sshpass -p ${SECRET} ssh -o StrictHostKeyChecking=no alice@${SERVEUR_V6} hostname`))
       .toContain(serveur.getHostname());
   });
 });

@@ -18,7 +18,7 @@
  * Win32-OpenSSH 8.6 : source ssh.c, auth2.c, session.c, sshd.c.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { SshTpLan, NOCHECK } from './sshTpLanLab';
+import { SshTpLan, NOCHECK, trustingNewHosts } from './sshTpLanLab';
 
 const lastLine = (text: string): string => text.trim().split('\n').pop() ?? '';
 
@@ -96,12 +96,12 @@ describe('ssh: a remote command runs on the machine that was named', () => {
 
 describe('ssh: the exit status of the remote command is the exit status of ssh', () => {
   it('Linux client, Linux command: exit 3', async () => {
-    const out = await lan.run('PC2', `sshpass -p alice ssh ${NOCHECK} alice@${lan.ip('PC6')} 'exit 3'; echo rc=$?`);
+    const out = await lan.run('PC2', `sshpass -p alice ssh -o StrictHostKeyChecking=no ${NOCHECK} alice@${lan.ip('PC6')} 'exit 3'; echo rc=$?`);
     expect(out).toContain('rc=3');
   });
 
   it('Linux client, Windows command: exit 5', async () => {
-    const out = await lan.run('PC2', `sshpass -p alice ssh ${NOCHECK} alice@${lan.ip('PC1')} 'exit 5'; echo rc=$?`);
+    const out = await lan.run('PC2', `sshpass -p alice ssh -o StrictHostKeyChecking=no ${NOCHECK} alice@${lan.ip('PC1')} 'exit 5'; echo rc=$?`);
     expect(out).toContain('rc=5');
   });
 
@@ -127,12 +127,12 @@ describe('ssh: the exit status of the remote command is the exit status of ssh',
   });
 
   it('Linux client, refused login: status 255', async () => {
-    const out = await lan.run('PC2', `sshpass -p x ssh ${NOCHECK} -o NumberOfPasswordPrompts=1 bob@${lan.ip('PC6')} hostname; echo rc=$?`);
+    const out = await lan.run('PC2', `sshpass -p x ssh -o StrictHostKeyChecking=no ${NOCHECK} -o NumberOfPasswordPrompts=1 bob@${lan.ip('PC6')} hostname; echo rc=$?`);
     expect(out).toContain('rc=255');
   });
 
   it('a successful command leaves status 0', async () => {
-    const out = await lan.run('PC2', `sshpass -p alice ssh ${NOCHECK} alice@${lan.ip('PC1')} hostname >/dev/null; echo rc=$?`);
+    const out = await lan.run('PC2', `sshpass -p alice ssh -o StrictHostKeyChecking=no ${NOCHECK} alice@${lan.ip('PC1')} hostname >/dev/null; echo rc=$?`);
     expect(out).toContain('rc=0');
   });
 
@@ -195,7 +195,7 @@ describe('ssh: authentication refusals', () => {
   it.each(CROSS_PLATFORM)('%s -> %s: a wrong password is refused with the OpenSSH wording', async (client, server) => {
     const command = remote(client, 'bob', server, 'hostname');
     const out = lan.platform(client) === 'linux'
-      ? await lan.run(client, `sshpass -p nope ${command}`)
+      ? await lan.run(client, `sshpass -p nope ${trustingNewHosts(command)}`)
       : await lan.run(client, command, 'nope\nnope\nnope\n');
     expect(out).toContain(lan.passwordRefusal(client, 'bob', server));
     expect(out).not.toContain(server);
@@ -223,13 +223,13 @@ describe('ssh: authentication refusals', () => {
   });
 
   it('a refused attempt leaves a Failed password line in the server journal', async () => {
-    await lan.run('PC2', `sshpass -p wrong ssh ${NOCHECK} bob@${lan.ip('PC6')} hostname`);
+    await lan.run('PC2', `sshpass -p wrong ssh -o StrictHostKeyChecking=no ${NOCHECK} bob@${lan.ip('PC6')} hostname`);
     const auth = await lan.run('PC6', 'sudo grep "Failed password for bob" /var/log/auth.log', 'user\n');
     expect(auth).toMatch(new RegExp(`Failed password for bob from ${lan.ip('PC2').replace(/\./g, '\\.')} port \\d+ ssh2`));
   });
 
   it('an unknown account is logged as Invalid user, with the address it came from', async () => {
-    await lan.run('PC2', `sshpass -p wrong ssh ${NOCHECK} zed@${lan.ip('PC6')} hostname`);
+    await lan.run('PC2', `sshpass -p wrong ssh -o StrictHostKeyChecking=no ${NOCHECK} zed@${lan.ip('PC6')} hostname`);
     const auth = await lan.run('PC6', 'sudo grep "Invalid user zed" /var/log/auth.log', 'user\n');
     expect(auth).toMatch(new RegExp(`Invalid user zed from ${lan.ip('PC2').replace(/\./g, '\\.')} port \\d+`));
   });
@@ -282,7 +282,7 @@ describe('ssh: reachability and the way a connection fails', () => {
 
 describe('ssh: client options', () => {
   it('-l names the account like user@host does', async () => {
-    const out = await lan.run('PC2', `sshpass -p bob ssh ${NOCHECK} -l bob ${lan.ip('PC1')} whoami`);
+    const out = await lan.run('PC2', `sshpass -p bob ssh -o StrictHostKeyChecking=no ${NOCHECK} -l bob ${lan.ip('PC1')} whoami`);
     expect(out.trim().toLowerCase()).toMatch(/(^|\\)bob$/);
   });
 
@@ -292,14 +292,14 @@ describe('ssh: client options', () => {
   });
 
   it('-v prints the OpenSSH debug transcript, naming the peer and the version', async () => {
-    const out = await lan.run('PC2', `sshpass -p alice ssh -v ${NOCHECK} alice@${lan.ip('PC1')} hostname`);
+    const out = await lan.run('PC2', `sshpass -p alice ssh -o StrictHostKeyChecking=no -v ${NOCHECK} alice@${lan.ip('PC1')} hostname`);
     expect(out).toContain('debug1: Connecting to');
     expect(out).toContain(`Remote protocol version 2.0, remote software version OpenSSH_for_Windows_8.6`);
     expect(out).toContain('Authenticated to');
   });
 
   it('-q hides the banner and the warnings', async () => {
-    const out = await lan.run('PC2', `sshpass -p alice ssh -q ${NOCHECK} alice@${lan.ip('PC1')} hostname`);
+    const out = await lan.run('PC2', `sshpass -p alice ssh -o StrictHostKeyChecking=no -q ${NOCHECK} alice@${lan.ip('PC1')} hostname`);
     expect(lastLine(out)).toBe('PC1');
     expect(out).not.toContain('Warning');
   });
@@ -322,12 +322,12 @@ describe('ssh: client options', () => {
   });
 
   it('-T and -t are accepted with a remote command', async () => {
-    const out = await lan.run('PC2', `sshpass -p alice ssh -T ${NOCHECK} alice@${lan.ip('PC6')} hostname`);
+    const out = await lan.run('PC2', `sshpass -p alice ssh -o StrictHostKeyChecking=no -T ${NOCHECK} alice@${lan.ip('PC6')} hostname`);
     expect(lastLine(out)).toBe('PC6');
   });
 
   it('-4 and -6 select the address family', async () => {
-    const four = await lan.run('PC2', `sshpass -p alice ssh -4 ${NOCHECK} alice@${lan.ip('PC6')} hostname`);
+    const four = await lan.run('PC2', `sshpass -p alice ssh -o StrictHostKeyChecking=no -4 ${NOCHECK} alice@${lan.ip('PC6')} hostname`);
     expect(lastLine(four)).toBe('PC6');
   });
 
@@ -372,7 +372,7 @@ describe('ssh: interactive sessions', () => {
   });
 
   it('the exit status of the last command does not leak across sessions', async () => {
-    const out = await lan.run('PC2', `sshpass -p alice ssh ${NOCHECK} alice@${lan.ip('PC6')} 'echo $?'`);
+    const out = await lan.run('PC2', `sshpass -p alice ssh -o StrictHostKeyChecking=no ${NOCHECK} alice@${lan.ip('PC6')} 'echo $?'`);
     expect(lastLine(out)).toBe('0');
   });
 
@@ -422,7 +422,7 @@ describe('ssh: the host key and known_hosts', () => {
     await lan.run('PC5', 'sudo rm -f /etc/ssh/ssh_host_ed25519_key /etc/ssh/ssh_host_ed25519_key.pub', 'user\n');
     await lan.run('PC5', 'sudo ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/ssh_host_ed25519_key', 'user\n');
     await lan.run('PC5', 'sudo systemctl restart ssh', 'user\n');
-    const out = await lan.run('PC2', `sshpass -p alice ssh alice@${lan.ip('PC5')} hostname`);
+    const out = await lan.run('PC2', `sshpass -p alice ssh -o StrictHostKeyChecking=no alice@${lan.ip('PC5')} hostname`);
     expect(out).toContain('WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!');
     expect(out).toContain('Host key verification failed.');
     expect(out).not.toContain('PC5\n');

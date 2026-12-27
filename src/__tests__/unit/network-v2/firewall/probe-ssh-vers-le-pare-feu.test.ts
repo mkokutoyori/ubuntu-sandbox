@@ -206,7 +206,7 @@ describe('le fil dit que le pare-feu sert SSH — les TEMOINS', () => {
     const { posteLinux } = await laboratoire();
 
     const sortie = await posteLinux.executeCommand(
-      `sshpass -p ${SECRET} ssh admin@${PARE_FEU} "get system status"`);
+      `sshpass -p ${SECRET} ssh -o StrictHostKeyChecking=no admin@${PARE_FEU} "get system status"`);
 
     expect(sortie).toMatch(/Hostname: FGT/);
   });
@@ -245,7 +245,7 @@ describe('les clients cessent de contredire le fil', () => {
     const { posteLinux } = await laboratoire();
 
     const sortie = await posteLinux.executeCommand(
-      `sshpass -p FAUX ssh admin@${PARE_FEU} "get system status"`);
+      `sshpass -p FAUX ssh -o StrictHostKeyChecking=no admin@${PARE_FEU} "get system status"`);
 
     expect(sortie).not.toMatch(/Connection refused/);
     expect(sortie).toMatch(/Permission denied/);
@@ -264,7 +264,7 @@ describe('un paquet JETE reste un silence, pas un refus', () => {
     const { posteLinux } = await laboratoire('ping https');
 
     const sortie = await posteLinux.executeCommand(
-      `sshpass -p ${SECRET} ssh admin@${PARE_FEU} "get system status"`);
+      `sshpass -p ${SECRET} ssh -o StrictHostKeyChecking=no admin@${PARE_FEU} "get system status"`);
 
     expect(sortie).toMatch(/Connection timed out/);
     expect(sortie).not.toMatch(/Connection refused/);
@@ -308,7 +308,7 @@ describe('ce que le correctif ne doit pas casser — les NON-REGRESSIONS', () =>
     const { posteLinux } = await laboratoire();
 
     expect(await posteLinux.executeCommand(
-      `sshpass -p ${SECRET} ssh bob@${ROUTEUR} "show version"`))
+      `sshpass -p ${SECRET} ssh -o StrictHostKeyChecking=no bob@${ROUTEUR} "show version"`))
       .toMatch(/Cisco IOS Software/);
   });
 

@@ -20,7 +20,7 @@ afterAll(() => { SshTpLan.dispose(); });
 
 const sudo = (host: string, command: string): Promise<string> => lan.run(host, `sudo ${command}`, 'user\n');
 const copyId = (client: string, user: string, server: string, extra = ''): Promise<string> =>
-  lan.run(client, `sshpass -p ${user} ssh-copy-id ${NOCHECK} ${extra} ${user}@${lan.ip(server)}`.replace(/ {2,}/g, ' '));
+  lan.run(client, `sshpass -p ${user} ssh-copy-id -o StrictHostKeyChecking=no ${NOCHECK} ${extra} ${user}@${lan.ip(server)}`.replace(/ {2,}/g, ' '));
 const KEY_ONLY = '-o PreferredAuthentications=publickey -o PasswordAuthentication=no -o BatchMode=yes';
 
 describe('ssh-copy-id: what it needs', () => {
@@ -131,7 +131,7 @@ describe('ssh-copy-id: Linux client into a Linux server, across the routers', ()
   });
 
   it('a wrong password installs nothing', async () => {
-    const out = await lan.run('PC2', `sshpass -p nope ssh-copy-id ${NOCHECK} -i /tmp/by-private carl@${lan.ip('PC6')}`);
+    const out = await lan.run('PC2', `sshpass -p nope ssh-copy-id -o StrictHostKeyChecking=no ${NOCHECK} -i /tmp/by-private carl@${lan.ip('PC6')}`);
     expect(out).toContain('Permission denied');
     expect(out).not.toContain('Number of key(s) added');
   });
@@ -145,7 +145,7 @@ describe('ssh-copy-id: Linux client into a Linux server, across the routers', ()
 
   it('every key of the agent can be installed with -i and no argument', async () => {
     await lan.run('PC2', 'ssh-keygen -q -t ed25519 -N "" -f /tmp/agent-copy');
-    const out = await lan.run('PC2', `eval $(ssh-agent -s) > /dev/null; ssh-add /tmp/agent-copy; sshpass -p dave ssh-copy-id ${NOCHECK} -f dave@${lan.ip('Server1')}`);
+    const out = await lan.run('PC2', `eval $(ssh-agent -s) > /dev/null; ssh-add /tmp/agent-copy; sshpass -p dave ssh-copy-id -o StrictHostKeyChecking=no ${NOCHECK} -f dave@${lan.ip('Server1')}`);
     expect(out).toContain('Number of key(s) added:');
   });
 

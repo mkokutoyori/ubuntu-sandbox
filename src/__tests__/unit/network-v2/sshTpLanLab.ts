@@ -49,6 +49,10 @@ const ROUTERS = ['MAIN_RT01', 'MAIN_RT02', 'MAIN_RT_HO', 'MAIN_RT_AKWA'];
 
 export const NOCHECK = '-o StrictHostKeyChecking=no';
 
+export const trustingNewHosts = (command: string): string => (command.includes('StrictHostKeyChecking')
+  ? command
+  : command.replace(/^(ssh|scp|sftp|ssh-copy-id)(?= )/, `$1 ${NOCHECK}`));
+
 export class SshTpLan {
   private constructor(private readonly entries: ReadonlyMap<string, LabEntry>) {}
 
@@ -117,7 +121,7 @@ export class SshTpLan {
 
   withPassword(client: string, command: string, user: string): Promise<string> {
     const password = PASSWORD_OF[user];
-    if (this.platform(client) === 'linux') return this.run(client, `sshpass -p ${password} ${command}`);
+    if (this.platform(client) === 'linux') return this.run(client, `sshpass -p ${password} ${trustingNewHosts(command)}`);
     return this.run(client, command, `${password}\n`);
   }
 

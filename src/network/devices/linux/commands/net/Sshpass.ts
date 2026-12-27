@@ -2,7 +2,7 @@ import type { LinuxCommand } from '../LinuxCommand';
 import { runSsh } from './Ssh';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { makeArgCompleter } from '../completionHelpers';
-import type { SshPasswordDriver } from '../../network/LinuxSshClient';
+import type { SshClientOutcome, SshPasswordDriver, SshpassTerminal } from '../../network/LinuxSshClient';
 import { OPENSSH_PASSWORD_RETRY_NOTICE } from '@/network/protocols/ssh/auth/ClientUserauth';
 
 const SSHPASS_HELP = [
@@ -34,6 +34,7 @@ const SSHPASS_RETURN_INVALID_ARGUMENTS = 1;
 const SSHPASS_RETURN_CONFLICTING_ARGUMENTS = 2;
 const STDIN_DESCRIPTOR = '0';
 const SSHPASS_RETURN_INCORRECT_PASSWORD = 5;
+const SSHPASS_RETURN_HOST_KEY_UNKNOWN = 6;
 
 const SSHPASS_TTY: SshPasswordDriver = {
   promptedAgain: (notices) => ({
@@ -108,19 +109,19 @@ export const sshpassCommand: LinuxCommand = {
   async runWithStatus(ctx: LinuxCommandContext, args: string[], stdin?: string) {
     const parsed = parse(ctx, args, stdin);
     if ('output' in parsed) return parsed;
-    const { password } = parsed;
-    const wrapped = [...parsed.wrapped];
-    const input = parsed.fromStdin === true ? undefined : stdin;
-    const verb = wrapped[0];
-    if (verb === 'ssh') {
-      return runSsh(ctx, wrapped.slice(1), input, password, SSHPASS_TTY);
-    }
-    if (verb === 'scp' || verb === 'sftp') {
-      return ctx.executor.runSshTransportAsync(verb, wrapped.slice(1), password ?? '', input);
-    }
-    if (verb === 'rsync') {
-      return ctx.executor.runRsyncAsync(wrapped.slice(1), password);
-    }
-    return ctx.executor.runSshpassWrapped(wrapped, password, input);
+    const terminal: SshpassTerminal = { hostKeyAsked: false };
+    const outcome = await ctx.executor.underSshpass(terminal, () => runWrapped(ctx, parsed, stdin));
+    return terminal.hostKeyAsked ? { output: '', exitCode: SSHPASS_RETURN_HOST_KEY_UNKNOWN } : outcome;
   },
 };
+
+function runWrapped(
+  ctx: LinuxCommandContext, { password, wrapped, fromStdin }: Parsed, stdin: string | undefined,
+): Promise<SshClientOutcome> {
+  const input = fromStdin === true ? undefined : stdin;
+  const [verb, ...args] = wrapped;
+  if (verb === 'ssh') return runSsh(ctx, args, input, password, SSHPASS_TTY);
+  if (verb === 'scp' || verb === 'sftp') return ctx.executor.runSshTransportAsync(verb, args, password ?? '', input);
+  if (verb === 'rsync') return ctx.executor.runRsyncAsync(args, password);
+  return ctx.executor.runSshpassWrapped([...wrapped], password, input);
+}

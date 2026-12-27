@@ -132,7 +132,7 @@ describe('Phase 4 — scp/sftp passent par le câble', () => {
     await client.executeCommand(`sh -c 'echo "avec clef" > /tmp/withpw.txt'`);
 
     const avant = frames(c1);
-    await client.executeCommand(`sshpass -p secret scp /tmp/withpw.txt bob@${SRV}:/home/bob/withpw.txt`);
+    await client.executeCommand(`sshpass -p secret scp -o StrictHostKeyChecking=no /tmp/withpw.txt bob@${SRV}:/home/bob/withpw.txt`);
     const apres = frames(c1);
 
     expect(await server.executeCommand('cat /home/bob/withpw.txt')).toContain('avec clef');

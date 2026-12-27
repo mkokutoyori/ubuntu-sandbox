@@ -50,6 +50,7 @@ export interface WireSshOutcome {
   readonly warnings: readonly string[];
   readonly refusedSession?: SshSession;
   readonly streamed: boolean;
+  readonly hostKeyAsked: boolean;
 }
 
 export async function connectWireSsh(
@@ -87,7 +88,7 @@ export async function connectWireSsh(
   const result = await session.connect(builder.build());
   if (!isOk(result)) {
     session.disconnect();
-    return { session: null, failure: result.error, notices: silent.notices, warnings: silent.warnings, refusedSession: session, streamed: target.io !== undefined };
+    return { session: null, failure: result.error, notices: silent.notices, warnings: silent.warnings, refusedSession: session, streamed: target.io !== undefined, hostKeyAsked: silent.hostKeyAsked };
   }
-  return { session, failure: null, notices: silent.notices, warnings: silent.warnings, streamed: target.io !== undefined };
+  return { session, failure: null, notices: silent.notices, warnings: silent.warnings, streamed: target.io !== undefined, hostKeyAsked: silent.hostKeyAsked };
 }

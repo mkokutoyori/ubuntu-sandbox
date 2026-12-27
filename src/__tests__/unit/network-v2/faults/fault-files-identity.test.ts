@@ -152,7 +152,7 @@ describe('F7.4 — /etc/shadow deleted', () => {
 
   it('nominal: a password login works', async () => {
     const l = await lab();
-    expect(await run(l.cli, 'sshpass -p secret ssh alice@10.2.0.2 whoami')).toContain('alice');
+    expect(await run(l.cli, 'sshpass -p secret ssh -o StrictHostKeyChecking=no alice@10.2.0.2 whoami')).toContain('alice');
   });
 
   it('password authentication dies — there is nothing left to compare against', async () => {
@@ -161,7 +161,7 @@ describe('F7.4 — /etc/shadow deleted', () => {
 
     // No key is installed in this lab, so the client has only the password
     // to offer — which is the point: the offer is refused.
-    expect(await run(l.cli, 'sshpass -p secret ssh alice@10.2.0.2 whoami'))
+    expect(await run(l.cli, 'sshpass -p secret ssh -o StrictHostKeyChecking=no alice@10.2.0.2 whoami'))
       .toContain('Permission denied');
   });
 
@@ -190,11 +190,11 @@ describe('F7.4 — /etc/shadow deleted', () => {
   it('restoring from /etc/shadow- brings password login back', async () => {
     const l = await lab();
     await run(l.srv, 'rm /etc/shadow');
-    expect(await run(l.cli, 'sshpass -p secret ssh alice@10.2.0.2 whoami'))
+    expect(await run(l.cli, 'sshpass -p secret ssh -o StrictHostKeyChecking=no alice@10.2.0.2 whoami'))
       .toContain('Permission denied');
 
     await run(l.srv, 'cp /etc/shadow- /etc/shadow');
 
-    expect(await run(l.cli, 'sshpass -p alice ssh alice@10.2.0.2 whoami')).toMatch(/^alice$/m);
+    expect(await run(l.cli, 'sshpass -p alice ssh -o StrictHostKeyChecking=no alice@10.2.0.2 whoami')).toMatch(/^alice$/m);
   });
 });

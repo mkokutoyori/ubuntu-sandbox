@@ -161,7 +161,7 @@ function sftp(
   const user = /^([\w.-]+)@/.exec(dest)?.[1] ?? 'user';
   const host = dest.replace(/^[\w.-]+@/, '').split(':')[0];
   const auth = opts.fromWindows ? '' : `sshpass -p ${passwordFor(user, host)} `;
-  return `${auth}sftp ${flags}${dest} <<'EOF'\n${verbs.join('\n')}\nbye\nEOF`;
+  return `${auth}sftp ${auth === '' ? '' : '-o StrictHostKeyChecking=no '}${flags}${dest} <<'EOF'\n${verbs.join('\n')}\nbye\nEOF`;
 }
 
 // ─── Section 1 — SFTP happy path (PC↔PC, PC↔Server, Server↔Server, Linux→Windows) ──
@@ -844,19 +844,19 @@ describe('§13 — bye / quit / exit terminate the session', () => {
     {
       name: 'quit is an alias for bye',
       on: l => l.pc1,
-      cmd: `sshpass -p alice sftp alice@10.0.0.2 <<'EOF'\npwd\nquit\nEOF`,
+      cmd: `sshpass -p alice sftp -o StrictHostKeyChecking=no alice@10.0.0.2 <<'EOF'\npwd\nquit\nEOF`,
       contains: [/Connected to 10\.0\.0\.2/],
     },
     {
       name: 'exit is an alias for bye',
       on: l => l.pc1,
-      cmd: `sshpass -p alice sftp alice@10.0.0.2 <<'EOF'\npwd\nexit\nEOF`,
+      cmd: `sshpass -p alice sftp -o StrictHostKeyChecking=no alice@10.0.0.2 <<'EOF'\npwd\nexit\nEOF`,
       contains: [/Connected to 10\.0\.0\.2/],
     },
     {
       name: 'commands after bye are not executed',
       on: l => l.pc1,
-      cmd: `sshpass -p alice sftp alice@10.0.0.2 <<'EOF'\npwd\nbye\nmkdir /tmp/should-not-be-created\nEOF`,
+      cmd: `sshpass -p alice sftp -o StrictHostKeyChecking=no alice@10.0.0.2 <<'EOF'\npwd\nbye\nmkdir /tmp/should-not-be-created\nEOF`,
       excludes: [/mkdir failed/, /should-not-be-created/],
     },
     {
@@ -1442,7 +1442,7 @@ describe('§25 — sftp -b runs a batch file non-interactively', () => {
         await l.pc1.executeCommand('printf "pwd\\nbye\\n" > /tmp/batch.txt');
       },
       on: l => l.pc1,
-      cmd: 'sshpass -p alice sftp -o BatchMode=no -N -b /tmp/batch.txt alice@10.0.0.2',
+      cmd: 'sshpass -p alice sftp -o StrictHostKeyChecking=no -o BatchMode=no -N -b /tmp/batch.txt alice@10.0.0.2',
       contains: [/Connected to 10\.0\.0\.2/, /sftp>/],
     },
     {
@@ -1455,7 +1455,7 @@ describe('§25 — sftp -b runs a batch file non-interactively', () => {
       name: 'sftp -b runs the verbs from the file (mkdir lands on remote)',
       setup: async (l) => {
         await l.pc1.executeCommand('printf "mkdir /tmp/from-batch\\nbye\\n" > /tmp/b2.txt');
-        await l.pc1.executeCommand('sshpass -p alice sftp -o BatchMode=no -b /tmp/b2.txt alice@10.0.0.2');
+        await l.pc1.executeCommand('sshpass -p alice sftp -o StrictHostKeyChecking=no -o BatchMode=no -b /tmp/b2.txt alice@10.0.0.2');
       },
       on: l => l.pc2,
       cmd: 'ls -d /tmp/from-batch',

@@ -49,14 +49,14 @@ describe('sftp: opening a session', () => {
     if (lan.platform(client) === 'linux') await lan.run(client, `echo pwd > ${file}`);
     else await lan.run(client, `echo pwd> ${file}`);
     const out = lan.platform(client) === 'linux'
-      ? await lan.run(client, `sshpass -p nope sftp ${NOCHECK} -b ${file} bob@${lan.ip(server)}`)
+      ? await lan.run(client, `sshpass -p nope sftp -o StrictHostKeyChecking=no ${NOCHECK} -b ${file} bob@${lan.ip(server)}`)
       : await lan.run(client, `sftp ${NOCHECK} -b ${file} bob@${lan.ip(server)}`, 'nope\nnope\nnope\n');
     expect(out).toContain(`bob@${lan.ip(server)}: Permission denied (publickey,password).`);
     expect(out).not.toContain('Connected to');
   });
 
   it('a Linux client reading commands from a pipe echoes them as a batch does', async () => {
-    const out = await lan.run('PC2', `printf 'pwd\\nls\\nbye\\n' | sshpass -p alice sftp ${NOCHECK} alice@${lan.ip('PC6')}`);
+    const out = await lan.run('PC2', `printf 'pwd\\nls\\nbye\\n' | sshpass -p alice sftp -o StrictHostKeyChecking=no ${NOCHECK} alice@${lan.ip('PC6')}`);
     expect(out).toContain('sftp> pwd');
     expect(out).toContain('Remote working directory: /home/alice');
   });

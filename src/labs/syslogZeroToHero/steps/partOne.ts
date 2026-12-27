@@ -44,7 +44,7 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
   linux('ch03-auth-warning', 'SRV-WEB', 'logger -t brulerie -p auth.warning "Badge refuse a la porte de l\'atelier"\ntail -n 1 /var/log/auth.log\ngrep -c atelier /var/log/syslog', [
     syslogLine("brulerie: Badge refuse a la porte de l'atelier"), /^0$/m,
   ]),
-  linux('ch03-intrus', 'PC-ADMIN', `sshpass -p admin ssh -o StrictHostKeyChecking=no admin@srv-web hostname\necho $?\nsshpass -p margot2024 ssh ${WEBMASTER.login}@srv-web hostname\necho $?`, [
+  linux('ch03-intrus', 'PC-ADMIN', `sshpass -p admin ssh -o StrictHostKeyChecking=no admin@srv-web hostname\necho $?\nsshpass -p margot2024 ssh -o StrictHostKeyChecking=no ${WEBMASTER.login}@srv-web hostname\necho $?`, [
     /Permission denied, please try again\.\n5\n(?:.*\n)*Permission denied, please try again\.\n5$/m,
   ], { forbids: [/^srv-web$/m] }),
   linux('ch03-auth-log', 'SRV-WEB', 'grep sshd /var/log/auth.log', [

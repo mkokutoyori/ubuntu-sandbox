@@ -1125,7 +1125,7 @@ describe('§15 — SCP / SFTP cross-platform transfer', () => {
       name: 'scp file from linux1 to linux2 lands with the same content',
       setup: async (l) => {
         await l.linux1.executeCommand('echo "hello from linux1" > /tmp/payload.txt');
-        await l.linux1.executeCommand('sshpass -p admin scp /tmp/payload.txt alice@10.0.0.2:/tmp/payload.txt');
+        await l.linux1.executeCommand('sshpass -p admin scp -o StrictHostKeyChecking=no /tmp/payload.txt alice@10.0.0.2:/tmp/payload.txt');
       },
       on: l => l.linux2, cmd: 'cat /tmp/payload.txt',
       contains: [/^hello from linux1$/m],
@@ -1134,7 +1134,7 @@ describe('§15 — SCP / SFTP cross-platform transfer', () => {
       name: 'scp -p preserves mtime and mode',
       setup: async (l) => {
         await l.linux1.executeCommand('echo data > /tmp/keep.txt && chmod 640 /tmp/keep.txt');
-        await l.linux1.executeCommand('sshpass -p admin scp -p /tmp/keep.txt alice@10.0.0.2:/tmp/keep.txt');
+        await l.linux1.executeCommand('sshpass -p admin scp -o StrictHostKeyChecking=no -p /tmp/keep.txt alice@10.0.0.2:/tmp/keep.txt');
       },
       on: l => l.linux2, cmd: 'stat -c "%a" /tmp/keep.txt',
       contains: [/^640$/m],
@@ -1143,7 +1143,7 @@ describe('§15 — SCP / SFTP cross-platform transfer', () => {
       name: 'scp pull from win1 onto linux1 reads cmd.exe-style path',
       setup: async (l) => {
         await l.win1.executeCommand('echo win-payload > C:\\Users\\User\\payload.txt');
-        await l.linux1.executeCommand("sshpass -p user scp User@10.0.0.4:/C:/Users/User/payload.txt /tmp/win-payload.txt");
+        await l.linux1.executeCommand("sshpass -p user scp -o StrictHostKeyChecking=no User@10.0.0.4:/C:/Users/User/payload.txt /tmp/win-payload.txt");
       },
       on: l => l.linux1, cmd: 'cat /tmp/win-payload.txt',
       contains: [/^win-payload$/m],
@@ -1153,11 +1153,11 @@ describe('§15 — SCP / SFTP cross-platform transfer', () => {
       setup: async (l) => {
         await l.linux1.executeCommand('echo roundtrip > /tmp/rt.txt');
         await l.linux1.executeCommand(
-          "sshpass -p admin sftp alice@10.0.0.2 <<'EOF'\nput /tmp/rt.txt /tmp/rt.txt\nbye\nEOF",
+          "sshpass -p admin sftp -o StrictHostKeyChecking=no alice@10.0.0.2 <<'EOF'\nput /tmp/rt.txt /tmp/rt.txt\nbye\nEOF",
         );
         await l.linux1.executeCommand('rm /tmp/rt.txt');
         await l.linux1.executeCommand(
-          "sshpass -p admin sftp alice@10.0.0.2 <<'EOF'\nget /tmp/rt.txt /tmp/rt.txt\nbye\nEOF",
+          "sshpass -p admin sftp -o StrictHostKeyChecking=no alice@10.0.0.2 <<'EOF'\nget /tmp/rt.txt /tmp/rt.txt\nbye\nEOF",
         );
       },
       on: l => l.linux1, cmd: 'cat /tmp/rt.txt',
@@ -1169,7 +1169,7 @@ describe('§15 — SCP / SFTP cross-platform transfer', () => {
         await l.ciscoR1.executeCommand('configure terminal');
         await l.ciscoR1.executeCommand('ip scp server enable');
         await l.ciscoR1.executeCommand('end');
-        await l.linux1.executeCommand("sshpass -p 'Admin@123' scp admin@10.0.0.6:running-config /tmp/running.txt");
+        await l.linux1.executeCommand("sshpass -p 'Admin@123' scp -o StrictHostKeyChecking=no admin@10.0.0.6:running-config /tmp/running.txt");
       },
       on: l => l.linux1, cmd: 'grep hostname /tmp/running.txt',
       contains: [/hostname ciscoR1/i],
@@ -2147,7 +2147,7 @@ describe('§31 — Filesystem coherence across SSH/local boundary', () => {
       name: 'sftp put then local cat sees the exact bytes',
       setup: async (l) => {
         await l.linux1.executeCommand('echo bridged > /tmp/x');
-        await l.linux1.executeCommand("sshpass -p admin sftp alice@10.0.0.2 <<'EOF'\nput /tmp/x /tmp/x\nbye\nEOF");
+        await l.linux1.executeCommand("sshpass -p admin sftp -o StrictHostKeyChecking=no alice@10.0.0.2 <<'EOF'\nput /tmp/x /tmp/x\nbye\nEOF");
       },
       on: l => l.linux2, cmd: 'cat /tmp/x',
       contains: [/^bridged$/m],
@@ -2287,13 +2287,13 @@ describe('§34 — SCP error paths', () => {
   const rows: Row[] = [
     {
       name: 'missing source file fails with scp: prefix',
-      on: l => l.linux1, cmd: 'sshpass -p admin scp /tmp/does-not-exist alice@10.0.0.2:/tmp/x',
+      on: l => l.linux1, cmd: 'sshpass -p admin scp -o StrictHostKeyChecking=no /tmp/does-not-exist alice@10.0.0.2:/tmp/x',
       contains: [/^scp:/m],
     },
     {
       name: 'directory source without -r is refused',
       setup: async (l) => { await l.linux1.executeCommand('mkdir -p /tmp/dir1'); },
-      on: l => l.linux1, cmd: 'sshpass -p admin scp /tmp/dir1 alice@10.0.0.2:/tmp/dir1',
+      on: l => l.linux1, cmd: 'sshpass -p admin scp -o StrictHostKeyChecking=no /tmp/dir1 alice@10.0.0.2:/tmp/dir1',
       contains: [/not a regular file|^scp:/m],
     },
     {
@@ -2311,7 +2311,7 @@ describe('§34 — SCP error paths', () => {
       name: 'failed transfer leaves the remote VFS untouched',
       setup: async (l) => {
         await l.linux2.executeCommand('echo original > /tmp/keep');
-        await l.linux1.executeCommand('sshpass -p admin scp /tmp/missing alice@10.0.0.2:/tmp/keep');
+        await l.linux1.executeCommand('sshpass -p admin scp -o StrictHostKeyChecking=no /tmp/missing alice@10.0.0.2:/tmp/keep');
       },
       on: l => l.linux2, cmd: 'cat /tmp/keep',
       contains: [/^original$/m],
@@ -2338,7 +2338,7 @@ describe('§35 — SCP recursive directory transfers', () => {
       name: 'scp -r flat dir between two Linux hosts',
       setup: async (l) => {
         await l.linux1.executeCommand('mkdir -p /tmp/box && echo A > /tmp/box/a && echo B > /tmp/box/b');
-        await l.linux1.executeCommand('sshpass -p admin scp -r /tmp/box alice@10.0.0.2:/tmp/box');
+        await l.linux1.executeCommand('sshpass -p admin scp -o StrictHostKeyChecking=no -r /tmp/box alice@10.0.0.2:/tmp/box');
       },
       on: l => l.linux2, cmd: 'cat /tmp/box/a /tmp/box/b',
       contains: [/^A$/m, /^B$/m],
@@ -2347,7 +2347,7 @@ describe('§35 — SCP recursive directory transfers', () => {
       name: 'scp -r nested tree preserves every file',
       setup: async (l) => {
         await l.linux1.executeCommand('mkdir -p /tmp/tree/inner && echo deep > /tmp/tree/inner/leaf && echo top > /tmp/tree/top');
-        await l.linux1.executeCommand('sshpass -p admin scp -r /tmp/tree alice@10.0.0.2:/tmp/tree');
+        await l.linux1.executeCommand('sshpass -p admin scp -o StrictHostKeyChecking=no -r /tmp/tree alice@10.0.0.2:/tmp/tree');
       },
       on: l => l.linux2, cmd: 'cat /tmp/tree/top /tmp/tree/inner/leaf',
       contains: [/^top$/m, /^deep$/m],
@@ -2356,7 +2356,7 @@ describe('§35 — SCP recursive directory transfers', () => {
       name: 'pull -r reads a tree from lxsrv1 back to linux1',
       setup: async (l) => {
         await l.lxsrv1.executeCommand('mkdir -p /tmp/pull && echo P1 > /tmp/pull/p1 && echo P2 > /tmp/pull/p2');
-        await l.linux1.executeCommand('sshpass -p admin scp -r alice@10.0.0.3:/tmp/pull /tmp/pull');
+        await l.linux1.executeCommand('sshpass -p admin scp -o StrictHostKeyChecking=no -r alice@10.0.0.3:/tmp/pull /tmp/pull');
       },
       on: l => l.linux1, cmd: 'cat /tmp/pull/p1 /tmp/pull/p2',
       contains: [/^P1$/m, /^P2$/m],
@@ -2366,7 +2366,7 @@ describe('§35 — SCP recursive directory transfers', () => {
       setup: async (l) => {
         await l.linux1.executeCommand('mkdir -p /tmp/exitchk && echo x > /tmp/exitchk/x');
       },
-      on: l => l.linux1, cmd: 'sshpass -p admin scp -r /tmp/exitchk alice@10.0.0.2:/tmp/exitchk; echo rc=$?',
+      on: l => l.linux1, cmd: 'sshpass -p admin scp -o StrictHostKeyChecking=no -r /tmp/exitchk alice@10.0.0.2:/tmp/exitchk; echo rc=$?',
       contains: [/rc=0/],
     },
   ];
@@ -2393,11 +2393,11 @@ describe('§36 — SFTP interactive REPL', () => {
       setup: async (l) => {
         await l.linux2.executeCommand('sudo sh -c "mkdir -p /var/tmp/run"');
         await l.linux1.executeCommand(
-          "sshpass -p admin sftp alice@10.0.0.2 <<'EOF'\ncd /var/tmp/run\npwd\nbye\nEOF",
+          "sshpass -p admin sftp -o StrictHostKeyChecking=no alice@10.0.0.2 <<'EOF'\ncd /var/tmp/run\npwd\nbye\nEOF",
         );
       },
       on: l => l.linux1,
-      cmd: "sshpass -p admin sftp alice@10.0.0.2 <<'EOF'\ncd /var/tmp/run\npwd\nbye\nEOF",
+      cmd: "sshpass -p admin sftp -o StrictHostKeyChecking=no alice@10.0.0.2 <<'EOF'\ncd /var/tmp/run\npwd\nbye\nEOF",
       contains: [/Remote working directory: \/var\/tmp\/run/],
     },
     {
@@ -2405,7 +2405,7 @@ describe('§36 — SFTP interactive REPL', () => {
       setup: async (l) => {
         await l.linux1.executeCommand('echo m > /tmp/m.txt');
         await l.linux1.executeCommand(
-          "sshpass -p admin sftp alice@10.0.0.2 <<'EOF'\nmkdir /tmp/box-sftp\nput /tmp/m.txt /tmp/box-sftp/m.txt\nbye\nEOF",
+          "sshpass -p admin sftp -o StrictHostKeyChecking=no alice@10.0.0.2 <<'EOF'\nmkdir /tmp/box-sftp\nput /tmp/m.txt /tmp/box-sftp/m.txt\nbye\nEOF",
         );
       },
       on: l => l.linux2, cmd: 'cat /tmp/box-sftp/m.txt',
@@ -2416,7 +2416,7 @@ describe('§36 — SFTP interactive REPL', () => {
       setup: async (l) => {
         await l.linux1.executeCommand('echo s > /tmp/s.txt');
         await l.linux1.executeCommand(
-          "sshpass -p admin sftp alice@10.0.0.2 <<'EOF'\nput /tmp/s.txt /tmp/s.txt\nchmod 600 /tmp/s.txt\nbye\nEOF",
+          "sshpass -p admin sftp -o StrictHostKeyChecking=no alice@10.0.0.2 <<'EOF'\nput /tmp/s.txt /tmp/s.txt\nchmod 600 /tmp/s.txt\nbye\nEOF",
         );
       },
       on: l => l.linux2, cmd: 'stat -c "%a" /tmp/s.txt',
@@ -2427,7 +2427,7 @@ describe('§36 — SFTP interactive REPL', () => {
       setup: async (l) => {
         await l.linux2.executeCommand('sudo sh -c "echo doomed > /tmp/zap && chown alice:alice /tmp/zap"');
         await l.linux1.executeCommand(
-          "sshpass -p admin sftp alice@10.0.0.2 <<'EOF'\nrm /tmp/zap\nbye\nEOF",
+          "sshpass -p admin sftp -o StrictHostKeyChecking=no alice@10.0.0.2 <<'EOF'\nrm /tmp/zap\nbye\nEOF",
         );
       },
       on: l => l.linux2, cmd: 'ls /tmp/zap',
@@ -2438,7 +2438,7 @@ describe('§36 — SFTP interactive REPL', () => {
       setup: async (l) => {
         await l.linux2.executeCommand('sudo sh -c "echo moveme > /tmp/from && chown alice:alice /tmp/from"');
         await l.linux1.executeCommand(
-          "sshpass -p admin sftp alice@10.0.0.2 <<'EOF'\nrename /tmp/from /tmp/to\nbye\nEOF",
+          "sshpass -p admin sftp -o StrictHostKeyChecking=no alice@10.0.0.2 <<'EOF'\nrename /tmp/from /tmp/to\nbye\nEOF",
         );
       },
       on: l => l.linux2, cmd: 'cat /tmp/to',
@@ -2449,7 +2449,7 @@ describe('§36 — SFTP interactive REPL', () => {
       setup: async (l) => {
         await l.linux1.executeCommand('echo k > /tmp/k.txt');
         await l.linux1.executeCommand(
-          "sshpass -p admin sftp alice@10.0.0.2 <<'EOF'\nfubar /tmp\nput /tmp/k.txt /tmp/k.txt\nbye\nEOF",
+          "sshpass -p admin sftp -o StrictHostKeyChecking=no alice@10.0.0.2 <<'EOF'\nfubar /tmp\nput /tmp/k.txt /tmp/k.txt\nbye\nEOF",
         );
       },
       on: l => l.linux2, cmd: 'cat /tmp/k.txt',
@@ -2478,7 +2478,7 @@ describe('§37 — SCP/SFTP cross-vendor Linux ↔ Windows', () => {
       name: 'scp push: linux1 → win1 lands at the translated NTFS path',
       setup: async (l) => {
         await l.linux1.executeCommand('echo from-linux > /tmp/push.txt');
-        await l.linux1.executeCommand("sshpass -p user scp /tmp/push.txt User@10.0.0.4:/C:/Users/User/push.txt");
+        await l.linux1.executeCommand("sshpass -p user scp -o StrictHostKeyChecking=no /tmp/push.txt User@10.0.0.4:/C:/Users/User/push.txt");
       },
       on: l => l.win1, cmd: 'type C:\\Users\\User\\push.txt',
       contains: [/from-linux/],
@@ -2488,7 +2488,7 @@ describe('§37 — SCP/SFTP cross-vendor Linux ↔ Windows', () => {
       setup: async (l) => {
         await l.linux1.executeCommand('echo via-sftp > /tmp/sf.txt');
         await l.linux1.executeCommand(
-          "sshpass -p user sftp User@10.0.0.4 <<'EOF'\nput /tmp/sf.txt /C:/Users/User/sf.txt\nbye\nEOF",
+          "sshpass -p user sftp -o StrictHostKeyChecking=no User@10.0.0.4 <<'EOF'\nput /tmp/sf.txt /C:/Users/User/sf.txt\nbye\nEOF",
         );
       },
       on: l => l.win1, cmd: 'type C:\\Users\\User\\sf.txt',
@@ -2530,7 +2530,7 @@ describe('§38 — SCP attribute preservation + idempotency', () => {
       name: 'scp -p replicates mode 0600 on push',
       setup: async (l) => {
         await l.linux1.executeCommand('echo top > /tmp/top.secret && chmod 600 /tmp/top.secret');
-        await l.linux1.executeCommand('sshpass -p admin scp -p /tmp/top.secret alice@10.0.0.2:/tmp/top.secret');
+        await l.linux1.executeCommand('sshpass -p admin scp -o StrictHostKeyChecking=no -p /tmp/top.secret alice@10.0.0.2:/tmp/top.secret');
       },
       on: l => l.linux2, cmd: 'stat -c "%a" /tmp/top.secret',
       contains: [/^600$/m],
@@ -2539,7 +2539,7 @@ describe('§38 — SCP attribute preservation + idempotency', () => {
       name: 'scp without -p applies the umask to the source mode (666 -> 644)',
       setup: async (l) => {
         await l.linux1.executeCommand('echo plain > /tmp/plain && chmod 666 /tmp/plain');
-        await l.linux1.executeCommand('sshpass -p admin scp /tmp/plain alice@10.0.0.2:/tmp/plain');
+        await l.linux1.executeCommand('sshpass -p admin scp -o StrictHostKeyChecking=no /tmp/plain alice@10.0.0.2:/tmp/plain');
       },
       on: l => l.linux2, cmd: 'stat -c "%a" /tmp/plain',
       contains: [/^(644|664)$/m],
@@ -2548,8 +2548,8 @@ describe('§38 — SCP attribute preservation + idempotency', () => {
       name: 'repeated scp is idempotent (content stays identical)',
       setup: async (l) => {
         await l.linux1.executeCommand('echo same > /tmp/idem');
-        await l.linux1.executeCommand('sshpass -p admin scp /tmp/idem alice@10.0.0.2:/tmp/idem');
-        await l.linux1.executeCommand('sshpass -p admin scp /tmp/idem alice@10.0.0.2:/tmp/idem');
+        await l.linux1.executeCommand('sshpass -p admin scp -o StrictHostKeyChecking=no /tmp/idem alice@10.0.0.2:/tmp/idem');
+        await l.linux1.executeCommand('sshpass -p admin scp -o StrictHostKeyChecking=no /tmp/idem alice@10.0.0.2:/tmp/idem');
       },
       on: l => l.linux2, cmd: 'cat /tmp/idem',
       contains: [/^same$/m],
@@ -2559,11 +2559,11 @@ describe('§38 — SCP attribute preservation + idempotency', () => {
       setup: async (l) => {
         await l.linux1.executeCommand('echo v1 > /tmp/over');
         await l.linux1.executeCommand(
-          "sshpass -p admin sftp alice@10.0.0.2 <<'EOF'\nput /tmp/over /tmp/over\nbye\nEOF",
+          "sshpass -p admin sftp -o StrictHostKeyChecking=no alice@10.0.0.2 <<'EOF'\nput /tmp/over /tmp/over\nbye\nEOF",
         );
         await l.linux1.executeCommand('echo v2 > /tmp/over');
         await l.linux1.executeCommand(
-          "sshpass -p admin sftp alice@10.0.0.2 <<'EOF'\nput /tmp/over /tmp/over\nbye\nEOF",
+          "sshpass -p admin sftp -o StrictHostKeyChecking=no alice@10.0.0.2 <<'EOF'\nput /tmp/over /tmp/over\nbye\nEOF",
         );
       },
       on: l => l.linux2, cmd: 'cat /tmp/over',
@@ -2592,7 +2592,7 @@ describe('§39 — SFTP file movement', () => {
       setup: async (l) => {
         await l.linux2.executeCommand('sudo sh -c "echo r1 > /tmp/r1 && chown alice:alice /tmp/r1"');
         await l.linux1.executeCommand(
-          "sshpass -p admin sftp alice@10.0.0.2 <<'EOF'\nrename /tmp/r1 /tmp/r2\nbye\nEOF",
+          "sshpass -p admin sftp -o StrictHostKeyChecking=no alice@10.0.0.2 <<'EOF'\nrename /tmp/r1 /tmp/r2\nbye\nEOF",
         );
       },
       on: l => l.linux2, cmd: 'cat /tmp/r2',
@@ -2603,7 +2603,7 @@ describe('§39 — SFTP file movement', () => {
       setup: async (l) => {
         await l.linux2.executeCommand('sudo sh -c "mkdir -p /var/tmp/dst && echo cross > /tmp/cross && chown alice:alice /tmp/cross /var/tmp/dst"');
         await l.linux1.executeCommand(
-          "sshpass -p admin sftp alice@10.0.0.2 <<'EOF'\nrename /tmp/cross /var/tmp/dst/cross\nbye\nEOF",
+          "sshpass -p admin sftp -o StrictHostKeyChecking=no alice@10.0.0.2 <<'EOF'\nrename /tmp/cross /var/tmp/dst/cross\nbye\nEOF",
         );
       },
       on: l => l.linux2, cmd: 'cat /var/tmp/dst/cross',
@@ -2614,7 +2614,7 @@ describe('§39 — SFTP file movement', () => {
       setup: async (l) => {
         await l.linux1.executeCommand('echo chained > /tmp/c.txt');
         await l.linux1.executeCommand(
-          "sshpass -p admin sftp alice@10.0.0.2 <<'EOF'\nmkdir /var/chain\nput /tmp/c.txt /var/chain/raw\nrename /var/chain/raw /var/chain/final\nbye\nEOF",
+          "sshpass -p admin sftp -o StrictHostKeyChecking=no alice@10.0.0.2 <<'EOF'\nmkdir /var/chain\nput /tmp/c.txt /var/chain/raw\nrename /var/chain/raw /var/chain/final\nbye\nEOF",
         );
       },
       on: l => l.linux2, cmd: 'cat /var/chain/final',
@@ -2625,7 +2625,7 @@ describe('§39 — SFTP file movement', () => {
       setup: async (l) => {
         await l.linux2.executeCommand('sudo sh -c "echo gone > /tmp/gone && chown alice:alice /tmp/gone"');
         await l.linux1.executeCommand(
-          "sshpass -p admin sftp alice@10.0.0.2 <<'EOF'\nrename /tmp/gone /tmp/gone-renamed\nbye\nEOF",
+          "sshpass -p admin sftp -o StrictHostKeyChecking=no alice@10.0.0.2 <<'EOF'\nrename /tmp/gone /tmp/gone-renamed\nbye\nEOF",
         );
       },
       on: l => l.linux2, cmd: 'ls /tmp/gone',
@@ -2637,7 +2637,7 @@ describe('§39 — SFTP file movement', () => {
         await l.linux2.executeCommand('sudo sh -c "echo alias > /tmp/with-mv && chown alice:alice /tmp/with-mv"');
       },
       on: l => l.linux1,
-      cmd: "sshpass -p admin sftp alice@10.0.0.2 <<'EOF'\nmv /tmp/with-mv /tmp/moved\nbye\nEOF",
+      cmd: "sshpass -p admin sftp -o StrictHostKeyChecking=no alice@10.0.0.2 <<'EOF'\nmv /tmp/with-mv /tmp/moved\nbye\nEOF",
       contains: ['Invalid command.'],
     },
   ];

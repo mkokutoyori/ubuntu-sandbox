@@ -331,7 +331,7 @@ describe('scp: failures are reported the way scp reports them', () => {
 
   it('a wrong password', async () => {
     const path = await writeLocal('PC2', 'badpw.txt', 'b');
-    const out = await lan.run('PC2', `sshpass -p wrong scp ${NOCHECK} ${path} bob@${lan.ip('PC6')}:/tmp/`);
+    const out = await lan.run('PC2', `sshpass -p wrong scp -o StrictHostKeyChecking=no ${NOCHECK} ${path} bob@${lan.ip('PC6')}:/tmp/`);
     expect(out).toContain(`bob@${lan.ip('PC6')}: Permission denied (publickey,password).`);
   });
 
@@ -343,9 +343,9 @@ describe('scp: failures are reported the way scp reports them', () => {
 
   it('the exit status is 0 on success and 1 on failure', async () => {
     const path = await writeLocal('PC2', 'status.txt', 's');
-    const good = await lan.run('PC2', `sshpass -p alice scp ${NOCHECK} ${path} alice@${lan.ip('PC6')}:/tmp/status.txt; echo rc=$?`);
+    const good = await lan.run('PC2', `sshpass -p alice scp -o StrictHostKeyChecking=no ${NOCHECK} ${path} alice@${lan.ip('PC6')}:/tmp/status.txt; echo rc=$?`);
     expect(good).toContain('rc=0');
-    const bad = await lan.run('PC2', `sshpass -p alice scp ${NOCHECK} /tmp/missing-source alice@${lan.ip('PC6')}:/tmp/; echo rc=$?`);
+    const bad = await lan.run('PC2', `sshpass -p alice scp -o StrictHostKeyChecking=no ${NOCHECK} /tmp/missing-source alice@${lan.ip('PC6')}:/tmp/; echo rc=$?`);
     expect(bad).toContain('rc=1');
   });
 

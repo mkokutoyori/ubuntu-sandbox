@@ -100,14 +100,14 @@ describe('le laboratoire authentifie vraiment — les TEMOINS', () => {
     const { pc } = await labo();
 
     expect(await pc.executeCommand(
-      `sshpass -p ${SECRET} ssh ${OPT} alice@10.0.0.2 whoami`)).toContain('alice');
+      `sshpass -p ${SECRET} ssh -o StrictHostKeyChecking=no ${OPT} alice@10.0.0.2 whoami`)).toContain('alice');
   });
 
   it('un MAUVAIS mot de passe reste refuse', async () => {
     const { pc } = await labo();
 
     const out = await pc.executeCommand(
-      `sshpass -p MAUVAIS ssh ${OPT} alice@10.0.0.2 whoami`);
+      `sshpass -p MAUVAIS ssh -o StrictHostKeyChecking=no ${OPT} alice@10.0.0.2 whoami`);
     expect(out).toContain('Permission denied');
     expect(out).not.toContain('alice\n');
   });
@@ -124,7 +124,7 @@ describe('un appel sans justificatif est refuse comme un mauvais mot de passe', 
   it('it crosses the wire, and stops after "none" where a wrong password adds its own exchange', async () => {
     const sansJustificatif = await cout(`ssh ${OPT} alice@10.0.0.2 whoami`);
     const mauvaisMotDePasse = await cout(
-      `sshpass -p MAUVAIS ssh ${OPT} alice@10.0.0.2 whoami`);
+      `sshpass -p MAUVAIS ssh -o StrictHostKeyChecking=no ${OPT} alice@10.0.0.2 whoami`);
 
     expect(sansJustificatif).toBeGreaterThan(0);
     expect(sansJustificatif).toBeLessThan(mauvaisMotDePasse);
@@ -133,7 +133,7 @@ describe('un appel sans justificatif est refuse comme un mauvais mot de passe', 
   it('et MOINS qu une connexion authentifiee, qui ouvre son canal d exec', async () => {
     const sansJustificatif = await cout(`ssh ${OPT} alice@10.0.0.2 whoami`);
     const authentifie = await cout(
-      `sshpass -p ${SECRET} ssh ${OPT} alice@10.0.0.2 whoami`);
+      `sshpass -p ${SECRET} ssh -o StrictHostKeyChecking=no ${OPT} alice@10.0.0.2 whoami`);
 
     expect(authentifie).toBeGreaterThan(sansJustificatif);
   });
@@ -143,7 +143,7 @@ describe('la comptabilite de session suit le meme verdict', () => {
   it('une session authentifiee est INSCRITE — le TEMOIN', async () => {
     const { pc, srv } = await labo();
 
-    await pc.executeCommand(`sshpass -p ${SECRET} ssh ${OPT} alice@10.0.0.2 sleep 60`);
+    await pc.executeCommand(`sshpass -p ${SECRET} ssh -o StrictHostKeyChecking=no ${OPT} alice@10.0.0.2 sleep 60`);
 
     expect(await srv.executeCommand('loginctl list-sessions')).toMatch(/\d+ alice\b/);
     expect(await srv.executeCommand('ps -eo args')).toMatch(/^sshd: alice@notty$/m);

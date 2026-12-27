@@ -115,7 +115,7 @@ describe('TP 6 — une cle d\'hote qui change est une alerte, pas un detail', ()
     await cli('linux-server').executeCommand('sudo rm /etc/ssh/ssh_host_*');
     await cli('linux-server').executeCommand('sudo ssh-keygen -A');
     await cli('linux-server').executeCommand('sudo systemctl restart ssh');
-    const refused = await pc.executeCommand(`sshpass -p ${SECRET} ssh ${ADMIN}@${ip('linux-server')} hostname`);
+    const refused = await pc.executeCommand(`sshpass -p ${SECRET} ssh -o StrictHostKeyChecking=no ${ADMIN}@${ip('linux-server')} hostname`);
     expect(refused).toContain('WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!');
     expect(refused).toContain(`ssh-keygen -f "/home/user/.ssh/known_hosts" -R "${ip('linux-server')}"`);
     await pc.executeCommand(`ssh-keygen -f /home/user/.ssh/known_hosts -R ${ip('linux-server')}`);
@@ -144,7 +144,7 @@ describe('TP 7 — l\'authentification par cle, de bout en bout', () => {
     await server.executeCommand('echo "PasswordAuthentication no" | sudo tee -a /etc/ssh/sshd_config');
     await server.executeCommand('sudo systemctl restart ssh');
     expect(await cli('linux-pc').executeCommand(
-      `sshpass -p ${SECRET} ssh -o PubkeyAuthentication=no ${ADMIN}@${ip('linux-server')} hostname`)).toMatch(/Permission denied/);
+      `sshpass -p ${SECRET} ssh -o StrictHostKeyChecking=no -o PubkeyAuthentication=no ${ADMIN}@${ip('linux-server')} hostname`)).toMatch(/Permission denied/);
     expect(await cli('linux-pc').executeCommand(
       `ssh -o PasswordAuthentication=no ${ADMIN}@${ip('linux-server')} hostname`)).toContain('lsrv');
   });

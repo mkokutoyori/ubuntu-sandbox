@@ -87,7 +87,7 @@ describe('Scénario 6 — Corrélation croisée auth.log / syslog / journald pou
     it('chaque tentative échouée journalise "Failed password for <user> from <ip> port <port> ssh2" dans auth.log', async () => {
       const { attacker, server } = await buildLab();
       for (let i = 0; i < 3; i++) {
-        await attacker.executeCommand('sshpass -p WRONG ssh alice@10.0.0.10 whoami');
+        await attacker.executeCommand('sshpass -p WRONG ssh -o StrictHostKeyChecking=no alice@10.0.0.10 whoami');
       }
       const authLog = await server.executeCommand('cat /var/log/auth.log');
       const failedLines = authLog.split('\n').filter((l) => /Failed password for alice from 10\.0\.0\.20(?:\s*\([^)]*\))? port \d+ ssh2/.test(l));
@@ -97,7 +97,7 @@ describe('Scénario 6 — Corrélation croisée auth.log / syslog / journald pou
     it('le seuil de tentatives échouées franchi déclenche le ban, cohérent entre auth.log et le seuil Fail2ban configuré', async () => {
       const { attacker, server } = await buildLab();
       for (let i = 0; i < 5; i++) {
-        await attacker.executeCommand('sshpass -p WRONG ssh alice@10.0.0.10 whoami');
+        await attacker.executeCommand('sshpass -p WRONG ssh -o StrictHostKeyChecking=no alice@10.0.0.10 whoami');
       }
       const authLog = await server.executeCommand('cat /var/log/auth.log');
       const failedCount = authLog.split('\n').filter((l) => /Failed password for alice from 10\.0\.0\.20/.test(l)).length;
@@ -108,7 +108,7 @@ describe('Scénario 6 — Corrélation croisée auth.log / syslog / journald pou
     it('le bannissement est tracé à la fois dans /var/log/fail2ban.log et journalctl -u fail2ban', async () => {
       const { attacker, server } = await buildLab();
       for (let i = 0; i < 5; i++) {
-        await attacker.executeCommand('sshpass -p WRONG ssh alice@10.0.0.10 whoami');
+        await attacker.executeCommand('sshpass -p WRONG ssh -o StrictHostKeyChecking=no alice@10.0.0.10 whoami');
       }
       const f2bLog = await server.executeCommand('cat /var/log/fail2ban.log');
       expect(f2bLog).toMatch(/NOTICE\s+\[sshd\] Ban 10\.0\.0\.20/);
@@ -121,7 +121,7 @@ describe('Scénario 6 — Corrélation croisée auth.log / syslog / journald pou
   describe('Acte 2 — connexion SSH réussie puis reconfiguration réseau', () => {
     it('la connexion réussie d\'un compte autorisé est tracée dans auth.log ET journalctl -u ssh', async () => {
       const { admin, server } = await buildLab();
-      const out = await admin.executeCommand('sshpass -p admin-legit-pw ssh bob@10.0.1.11 whoami');
+      const out = await admin.executeCommand('sshpass -p admin-legit-pw ssh -o StrictHostKeyChecking=no bob@10.0.1.11 whoami');
       expect(out).toMatch(/^bob\s*$/m);
 
       const authLog = await server.executeCommand('cat /var/log/auth.log');
@@ -179,7 +179,7 @@ describe('Scénario 6 — Corrélation croisée auth.log / syslog / journald pou
     it('les horodatages de auth.log, fail2ban.log et journalctl -u fail2ban restent cohérents à moins d\'une seconde pour le même événement de ban', async () => {
       const { attacker, server } = await buildLab();
       for (let i = 0; i < 5; i++) {
-        await attacker.executeCommand('sshpass -p WRONG ssh alice@10.0.0.10 whoami');
+        await attacker.executeCommand('sshpass -p WRONG ssh -o StrictHostKeyChecking=no alice@10.0.0.10 whoami');
       }
 
       const authLog = await server.executeCommand('cat /var/log/auth.log');
@@ -201,9 +201,9 @@ describe('Scénario 6 — Corrélation croisée auth.log / syslog / journald pou
       const { attacker, admin, server } = await buildLab();
 
       for (let i = 0; i < 5; i++) {
-        await attacker.executeCommand('sshpass -p WRONG ssh alice@10.0.0.10 whoami');
+        await attacker.executeCommand('sshpass -p WRONG ssh -o StrictHostKeyChecking=no alice@10.0.0.10 whoami');
       }
-      await admin.executeCommand('sshpass -p admin-legit-pw ssh bob@10.0.1.11 whoami');
+      await admin.executeCommand('sshpass -p admin-legit-pw ssh -o StrictHostKeyChecking=no bob@10.0.1.11 whoami');
       await server.executeCommand('iptables -A INPUT -p tcp --dport 9090 -j DROP');
       await server.executeCommand('iptables -I INPUT -p tcp --dport 9090 -j ACCEPT');
 

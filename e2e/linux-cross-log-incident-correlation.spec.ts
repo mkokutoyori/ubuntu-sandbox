@@ -71,7 +71,7 @@ test.describe('Scénario 6 — corrélation croisée des logs (UI réelle)', () 
       const dev = store.getState().deviceInstances.get(attackerId) as Record<string, unknown>;
       const exec = dev.executeCommand as (c: string) => Promise<string>;
       for (let i = 0; i < 5; i++) {
-        await exec.call(dev, 'sshpass -p WRONG ssh alice@10.0.0.10 whoami');
+        await exec.call(dev, 'sshpass -p WRONG ssh -o StrictHostKeyChecking=no alice@10.0.0.10 whoami');
       }
     }, { attackerId: attacker });
 

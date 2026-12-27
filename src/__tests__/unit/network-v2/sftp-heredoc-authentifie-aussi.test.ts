@@ -60,7 +60,7 @@ describe('le document en ligne ne contourne pas l\'authentification', () => {
   it('avec le mot de passe, le document en ligne aboutit', async () => {
     const { client } = await lab();
     const out = await client.executeCommand(
-      `sshpass -p secret sftp zoe@${SRV} <<'EOF'\npwd\nbye\nEOF`);
+      `sshpass -p secret sftp -o StrictHostKeyChecking=no zoe@${SRV} <<'EOF'\npwd\nbye\nEOF`);
     expect(out).toMatch(/Connected to/);
     expect(out).not.toMatch(/Permission denied/);
   }, 60_000);

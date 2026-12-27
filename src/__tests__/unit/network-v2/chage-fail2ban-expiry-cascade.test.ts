@@ -50,7 +50,7 @@ describe('Scénario 1 — chage expiration + cascade Fail2ban', () => {
     it('la tentative SSH est refusée avec le message PAM attendu côté client', async () => {
       const { client, server } = await buildLab();
       await server.executeCommand('chage -M 1 -d 2000-01-01 alice');
-      const out = await client.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
+      const out = await client.executeCommand('sshpass -p wonderland ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
       expect(out).toMatch(/You are required to change your password immediately \(password expired\)/);
       expect(out).not.toMatch(/^alice\s*$/m);
     });
@@ -58,7 +58,7 @@ describe('Scénario 1 — chage expiration + cascade Fail2ban', () => {
     it('un compte expiré (chage -E) donne le message de compte de pam_unix, pas celui du mot de passe', async () => {
       const { client, server } = await buildLab();
       await server.executeCommand('chage -E 2000-01-02 alice');
-      const out = await client.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
+      const out = await client.executeCommand('sshpass -p wonderland ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
       expect(out).toMatch(/Your account has expired; please contact your system administrator/);
       expect(out).not.toMatch(/^alice\s*$/m);
     });
@@ -66,7 +66,7 @@ describe('Scénario 1 — chage expiration + cascade Fail2ban', () => {
     it("auth.log distingue l'échec d'authentification PAM de l'échec de phase compte", async () => {
       const { client, server } = await buildLab();
       await server.executeCommand('chage -M 1 -d 2000-01-01 alice');
-      await client.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
+      await client.executeCommand('sshpass -p wonderland ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
 
       const authLog = await server.executeCommand('cat /var/log/auth.log');
       expect(authLog).not.toMatch(/pam_unix\(sshd:auth\): authentication failure/);
@@ -80,7 +80,7 @@ describe('Scénario 1 — chage expiration + cascade Fail2ban', () => {
       await server.executeCommand('chage -M 1 -d 2000-01-01 alice');
 
       for (let i = 0; i < 5; i++) {
-        await client.executeCommand('sshpass -p mauvais ssh -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
+        await client.executeCommand('sshpass -p mauvais ssh -o StrictHostKeyChecking=no -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
       }
 
       expect(fail2ban(server).bannedIps()).toContain('10.0.0.1');
@@ -95,7 +95,7 @@ describe('Scénario 1 — chage expiration + cascade Fail2ban', () => {
       const { client, server } = await buildLab();
       await server.executeCommand('chage -M 1 -d 2000-01-01 alice');
       for (let i = 0; i < 5; i++) {
-        await client.executeCommand('sshpass -p mauvais ssh -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
+        await client.executeCommand('sshpass -p mauvais ssh -o StrictHostKeyChecking=no -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
       }
       const status = await server.executeCommand('fail2ban-client status sshd');
       expect(status).toMatch(/Banned IP list:\s*10\.0\.0\.1/);
@@ -107,7 +107,7 @@ describe('Scénario 1 — chage expiration + cascade Fail2ban', () => {
       const { client, server } = await buildLab();
       await server.executeCommand('chage -M 1 -d 2000-01-01 alice');
       for (let i = 0; i < 5; i++) {
-        await client.executeCommand('sshpass -p mauvais ssh -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
+        await client.executeCommand('sshpass -p mauvais ssh -o StrictHostKeyChecking=no -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
       }
       const jail = await server.executeCommand('iptables -L f2b-sshd -n -v');
       expect(jail).toMatch(/REJECT\s+all\s+--\s+\*\s+\*\s+10\.0\.0\.1/);
@@ -119,12 +119,12 @@ describe('Scénario 1 — chage expiration + cascade Fail2ban', () => {
       const { client, server } = await buildLab();
       await server.executeCommand('chage -M 1 -d 2000-01-01 alice');
       for (let i = 0; i < 5; i++) {
-        await client.executeCommand('sshpass -p mauvais ssh -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
+        await client.executeCommand('sshpass -p mauvais ssh -o StrictHostKeyChecking=no -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
       }
       expect(fail2ban(server).bannedIps()).toContain('10.0.0.1');
 
       await server.executeCommand(`chage -d ${new Date().toISOString().slice(0, 10)} alice`);
-      const stillBlocked = await client.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
+      const stillBlocked = await client.executeCommand('sshpass -p wonderland ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
       expect(stillBlocked).toMatch(/refused/i);
     });
 
@@ -132,7 +132,7 @@ describe('Scénario 1 — chage expiration + cascade Fail2ban', () => {
       const { client, server } = await buildLab();
       await server.executeCommand('chage -M 1 -d 2000-01-01 alice');
       for (let i = 0; i < 5; i++) {
-        await client.executeCommand('sshpass -p mauvais ssh -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
+        await client.executeCommand('sshpass -p mauvais ssh -o StrictHostKeyChecking=no -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
       }
       await server.executeCommand(`chage -d ${new Date().toISOString().slice(0, 10)} alice`);
 
@@ -140,7 +140,7 @@ describe('Scénario 1 — chage expiration + cascade Fail2ban', () => {
       expect(unban.trim()).toBe('1');
       expect(fail2ban(server).bannedIps()).not.toContain('10.0.0.1');
 
-      const restored = await client.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
+      const restored = await client.executeCommand('sshpass -p wonderland ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
       expect(restored).toMatch(/^alice\s*$/m);
     });
   });

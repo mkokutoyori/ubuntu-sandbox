@@ -247,7 +247,7 @@ describe('recovery', () => {
     new Cable('c2b').connect(srv.getPort('eth0')!, sw.getPorts()[1]);
 
     // The fault leaves no residue: the same login works again.
-    expect(await cli.executeCommand('sshpass -p secret ssh alice@10.0.0.2 hostname'))
+    expect(await cli.executeCommand('sshpass -p secret ssh -o StrictHostKeyChecking=no alice@10.0.0.2 hostname'))
       .toContain(SERVER_NAME);
   });
 
@@ -259,7 +259,7 @@ describe('recovery', () => {
 
     srv.powerOn();
 
-    expect(await cli.executeCommand('sshpass -p secret ssh alice@10.0.0.2 hostname'))
+    expect(await cli.executeCommand('sshpass -p secret ssh -o StrictHostKeyChecking=no alice@10.0.0.2 hostname'))
       .toContain(SERVER_NAME);
   });
 });

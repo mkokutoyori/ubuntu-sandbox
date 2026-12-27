@@ -359,7 +359,7 @@ describe('ssh-keyscan: its output feeds known_hosts and ssh trusts it', () => {
 describe('known_hosts: -F searches it and -R removes from it', () => {
   it('a Linux client stores the hash of the host name, as Ubuntu does by default', async () => {
     await lan.run('PC2', 'rm -f /home/user/.ssh/known_hosts');
-    await lan.run('PC2', `sshpass -p alice ssh ${NOCHECK} alice@${lan.ip('PC6')} hostname`);
+    await lan.run('PC2', `sshpass -p alice ssh -o StrictHostKeyChecking=no ${NOCHECK} alice@${lan.ip('PC6')} hostname`);
     const stored = await lan.run('PC2', 'cat /home/user/.ssh/known_hosts');
     expect(stored).toMatch(/^\|1\|[A-Za-z0-9+/=]+\|[A-Za-z0-9+/=]+ ssh-ed25519 AAAA/m);
     expect(stored).not.toContain(lan.ip('PC6'));
@@ -438,11 +438,11 @@ describe('known_hosts: -F searches it and -R removes from it', () => {
   });
 
   it('-R fixes a changed key: the same connection then succeeds', async () => {
-    await lan.run('PC2', `sshpass -p alice ssh ${NOCHECK} alice@${lan.ip('PC8')} hostname`);
+    await lan.run('PC2', `sshpass -p alice ssh -o StrictHostKeyChecking=no ${NOCHECK} alice@${lan.ip('PC8')} hostname`);
     await sudo('PC8', 'rm -f /etc/ssh/ssh_host_ed25519_key /etc/ssh/ssh_host_ed25519_key.pub');
     await sudo('PC8', 'ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/ssh_host_ed25519_key');
     await sudo('PC8', 'systemctl restart ssh');
-    const blocked = await lan.run('PC2', `sshpass -p alice ssh alice@${lan.ip('PC8')} hostname`);
+    const blocked = await lan.run('PC2', `sshpass -p alice ssh -o StrictHostKeyChecking=no alice@${lan.ip('PC8')} hostname`);
     expect(blocked).toContain('WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!');
     expect(blocked).toMatch(/Offending ED25519 key in \/home\/user\/\.ssh\/known_hosts:\d+/);
     expect(blocked).toContain(`ssh-keygen -f "/home/user/.ssh/known_hosts" -R "${lan.ip('PC8')}"`);

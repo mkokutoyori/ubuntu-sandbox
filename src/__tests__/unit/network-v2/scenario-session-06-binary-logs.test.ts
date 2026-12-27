@@ -76,7 +76,7 @@ describe('Scénario 6 — /var/log/wtmp, btmp, lastlog : fichiers binaires', () 
 
   it('une tentative SSH échouée peuple btmp avec exactement une entrée de 384 octets', async () => {
     const { pc1, srv } = await buildLan();
-    await pc1.executeCommand('sshpass -p wrongpass ssh mallory@10.0.0.10 whoami');
+    await pc1.executeCommand('sshpass -p wrongpass ssh -o StrictHostKeyChecking=no mallory@10.0.0.10 whoami');
     const size = Number((await srv.executeCommand("stat -c '%s' /var/log/btmp")).trim());
     expect(size).toBe(384);
   });
@@ -98,7 +98,7 @@ describe('Scénario 6 — /var/log/wtmp, btmp, lastlog : fichiers binaires', () 
 
   it('lastb en root fonctionne normalement', async () => {
     const { pc1, srv } = await buildLan();
-    await pc1.executeCommand('sshpass -p wrongpass ssh mallory@10.0.0.10 whoami');
+    await pc1.executeCommand('sshpass -p wrongpass ssh -o StrictHostKeyChecking=no mallory@10.0.0.10 whoami');
     const out = await srv.executeCommand('lastb');
     expect(out).toContain('mallory');
   });

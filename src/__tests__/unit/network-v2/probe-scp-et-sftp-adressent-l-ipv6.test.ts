@@ -117,7 +117,7 @@ describe('la pile repond deja en IPv6 — le TEMOIN', () => {
     const { poste, serveur } = await laboratoire();
 
     expect(await poste.executeCommand(
-      `sshpass -p ${SECRET} ssh alice@${SERVEUR_V6} hostname`)).toContain(serveur.getHostname());
+      `sshpass -p ${SECRET} ssh -o StrictHostKeyChecking=no alice@${SERVEUR_V6} hostname`)).toContain(serveur.getHostname());
   });
 });
 
@@ -126,7 +126,7 @@ describe('`scp` adresse un hote IPv6 entre CROCHETS', () => {
     const { poste, serveur } = await laboratoire();
 
     await poste.executeCommand(
-      `sshpass -p ${SECRET} scp /tmp/f.txt alice@[${SERVEUR_V6}]:/tmp/h.txt`);
+      `sshpass -p ${SECRET} scp -o StrictHostKeyChecking=no /tmp/f.txt alice@[${SERVEUR_V6}]:/tmp/h.txt`);
 
     expect(await serveur.executeCommand('cat /tmp/h.txt')).toMatch(/bonjour/);
   });
@@ -135,7 +135,7 @@ describe('`scp` adresse un hote IPv6 entre CROCHETS', () => {
     const { poste } = await laboratoire();
 
     const sortie = await poste.executeCommand(
-      `sshpass -p ${SECRET} scp /tmp/f.txt alice@[${SERVEUR_V6}]:/tmp/h2.txt`);
+      `sshpass -p ${SECRET} scp -o StrictHostKeyChecking=no /tmp/f.txt alice@[${SERVEUR_V6}]:/tmp/h2.txt`);
 
     expect(sortie).not.toMatch(/Could not resolve/);
   });
@@ -145,7 +145,7 @@ describe('`scp` adresse un hote IPv6 entre CROCHETS', () => {
     await runOn(serveur, ['echo retour > /tmp/r.txt', 'chmod 644 /tmp/r.txt']);
 
     await poste.executeCommand(
-      `sshpass -p ${SECRET} scp alice@[${SERVEUR_V6}]:/tmp/r.txt /tmp/r.txt`);
+      `sshpass -p ${SECRET} scp -o StrictHostKeyChecking=no alice@[${SERVEUR_V6}]:/tmp/r.txt /tmp/r.txt`);
 
     expect(await poste.executeCommand('cat /tmp/r.txt')).toMatch(/retour/);
   });
@@ -156,7 +156,7 @@ describe('`sftp` aussi', () => {
     const { poste } = await laboratoire();
 
     const sortie = await poste.executeCommand(
-      `sshpass -p ${SECRET} sftp alice@[${SERVEUR_V6}]`);
+      `sshpass -p ${SECRET} sftp -o StrictHostKeyChecking=no alice@[${SERVEUR_V6}]`);
 
     expect(sortie).not.toMatch(/Could not resolve/);
     expect(sortie).toMatch(/Connected to/);
@@ -168,7 +168,7 @@ describe('ce que le correctif ne doit pas casser', () => {
     const { poste, serveur } = await laboratoire();
 
     await poste.executeCommand(
-      `sshpass -p ${SECRET} scp /tmp/f.txt alice@${SERVEUR_V4}:/tmp/g.txt`);
+      `sshpass -p ${SECRET} scp -o StrictHostKeyChecking=no /tmp/f.txt alice@${SERVEUR_V4}:/tmp/g.txt`);
 
     expect(await serveur.executeCommand('cat /tmp/g.txt')).toMatch(/bonjour/);
   });
@@ -176,7 +176,7 @@ describe('ce que le correctif ne doit pas casser', () => {
   it('`sftp` vers l\'adresse IPv4 — le TEMOIN', async () => {
     const { poste } = await laboratoire();
 
-    expect(await poste.executeCommand(`sshpass -p ${SECRET} sftp alice@${SERVEUR_V4}`))
+    expect(await poste.executeCommand(`sshpass -p ${SECRET} sftp -o StrictHostKeyChecking=no alice@${SERVEUR_V4}`))
       .toMatch(/Connected to/);
   });
 
@@ -184,7 +184,7 @@ describe('ce que le correctif ne doit pas casser', () => {
     const { poste } = await laboratoire();
 
     expect(await poste.executeCommand(
-      `sshpass -p ${SECRET} scp /tmp/f.txt alice@${SERVEUR_V6}:/tmp/nu.txt`))
+      `sshpass -p ${SECRET} scp -o StrictHostKeyChecking=no /tmp/f.txt alice@${SERVEUR_V6}:/tmp/nu.txt`))
       .toMatch(/Could not resolve|no route to host/);
   });
 

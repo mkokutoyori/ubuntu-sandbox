@@ -71,9 +71,9 @@ test.describe('Scénario 1 — chage expiration + cascade Fail2ban (UI réelle)'
       const store = (window as Record<string, unknown>).__networkStore as { getState(): { deviceInstances: Map<string, Record<string, unknown>> } };
       const dev = store.getState().deviceInstances.get(clientId) as Record<string, unknown>;
       const exec = dev.executeCommand as (c: string) => Promise<string>;
-      await exec.call(dev, 'sshpass -p wonderland ssh alice@10.0.0.2 whoami');
+      await exec.call(dev, 'sshpass -p wonderland ssh -o StrictHostKeyChecking=no alice@10.0.0.2 whoami');
       for (let i = 0; i < 5; i++) {
-        await exec.call(dev, 'sshpass -p mauvais ssh -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
+        await exec.call(dev, 'sshpass -p mauvais ssh -o StrictHostKeyChecking=no -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
       }
     }, { clientId: client });
 

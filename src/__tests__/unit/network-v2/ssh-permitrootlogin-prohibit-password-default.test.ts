@@ -56,7 +56,7 @@ describe('PermitRootLogin prohibit-password by default', () => {
 
   it('a password never lets root in', async () => {
     const { pc } = await buildLab();
-    const out = await pc.executeCommand("sshpass -p 'Root123!' ssh -o PubkeyAuthentication=no root@10.0.0.5 whoami");
+    const out = await pc.executeCommand("sshpass -p 'Root123!' ssh -o StrictHostKeyChecking=no -o PubkeyAuthentication=no root@10.0.0.5 whoami");
     expect(out).not.toMatch(/^root$/m);
   });
 

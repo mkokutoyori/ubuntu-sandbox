@@ -81,7 +81,7 @@ describe('Scénario 2 — last / lastb : historique des connexions', () => {
 
   it('un login SSH échoué (mauvais mot de passe) est tracé dans lastb, pas dans last', async () => {
     const { pc1, srv } = await buildLan();
-    await pc1.executeCommand('sshpass -p wrongpass ssh mallory@10.0.0.10 sleep 60');
+    await pc1.executeCommand('sshpass -p wrongpass ssh -o StrictHostKeyChecking=no mallory@10.0.0.10 sleep 60');
     const lastOut = await srv.executeCommand('last');
     const lastbOut = await srv.executeCommand('sudo lastb');
     expect(lastbOut).toMatch(/mallory/);
@@ -90,7 +90,7 @@ describe('Scénario 2 — last / lastb : historique des connexions', () => {
 
   it('lastb -a affiche le nombre de tentatives par IP source', async () => {
     const { pc1, srv } = await buildLan();
-    await pc1.executeCommand('sshpass -p bad1 ssh mallory@10.0.0.10 sleep 60');
+    await pc1.executeCommand('sshpass -p bad1 ssh -o StrictHostKeyChecking=no mallory@10.0.0.10 sleep 60');
     const out = await srv.executeCommand("sudo lastb | awk '{print $3}' | sort | uniq -c");
     expect(out).toMatch(/10\.0\.0\.1/);
   });
@@ -109,8 +109,8 @@ describe('Scénario 2 — last / lastb : historique des connexions', () => {
 
   it('cohérence : la taille de /var/log/btmp divisée par 384 correspond au nombre de tentatives échouées', async () => {
     const { pc1, srv } = await buildLan();
-    await pc1.executeCommand('sshpass -p bad1 ssh mallory@10.0.0.10 sleep 60');
-    await pc1.executeCommand('sshpass -p bad2 ssh mallory@10.0.0.10 sleep 60');
+    await pc1.executeCommand('sshpass -p bad1 ssh -o StrictHostKeyChecking=no mallory@10.0.0.10 sleep 60');
+    await pc1.executeCommand('sshpass -p bad2 ssh -o StrictHostKeyChecking=no mallory@10.0.0.10 sleep 60');
     const size = Number((await srv.executeCommand("stat -c '%s' /var/log/btmp")).trim());
     const btmpEntries = size / 384;
     const lastbEntries = Number(

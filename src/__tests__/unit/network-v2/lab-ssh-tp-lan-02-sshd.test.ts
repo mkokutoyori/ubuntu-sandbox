@@ -308,7 +308,7 @@ describe('sshd on Linux: who may log in', () => {
 
   it('MaxAuthTries closes the connection after that many refusals', async () => {
     const restore = await lan.editLinuxSshd('PC8', 'MaxAuthTries 1');
-    const out = await lan.run('PC2', `sshpass -p wrong ssh ${NOCHECK} bob@${lan.ip('PC8')} hostname`);
+    const out = await lan.run('PC2', `sshpass -p wrong ssh -o StrictHostKeyChecking=no ${NOCHECK} bob@${lan.ip('PC8')} hostname`);
     const journal = await sudo('PC8', 'grep -i "maximum authentication attempts exceeded" /var/log/auth.log');
     await restore();
     expect(out).toMatch(/Too many authentication failures|Permission denied/);
@@ -319,7 +319,7 @@ describe('sshd on Linux: who may log in', () => {
     await sudo('PC8', 'sh -c "echo AUTHORISED-USE-ONLY > /etc/ssh/lab-banner"');
     const restore = await lan.editLinuxSshd('PC8', 'Banner /etc/ssh/lab-banner');
     const fromWindows = await lan.run('PC11', `ssh ${NOCHECK} alice@${lan.ip('PC8')} hostname`, 'alice\n');
-    const fromLinux = await lan.run('PC2', `sshpass -p alice ssh ${NOCHECK} alice@${lan.ip('PC8')} hostname`);
+    const fromLinux = await lan.run('PC2', `sshpass -p alice ssh -o StrictHostKeyChecking=no ${NOCHECK} alice@${lan.ip('PC8')} hostname`);
     await restore();
     expect(fromWindows).toContain('AUTHORISED-USE-ONLY');
     expect(fromLinux).toContain('AUTHORISED-USE-ONLY');
@@ -327,7 +327,7 @@ describe('sshd on Linux: who may log in', () => {
 
   it('AllowTcpForwarding no refuses a stdio forward, whoever the client is', async () => {
     const restore = await lan.editLinuxSshd('PC8', 'AllowTcpForwarding no');
-    const out = await lan.run('PC2', `sshpass -p alice ssh ${NOCHECK} -W 127.0.0.1:22 alice@${lan.ip('PC8')}`);
+    const out = await lan.run('PC2', `sshpass -p alice ssh -o StrictHostKeyChecking=no ${NOCHECK} -W 127.0.0.1:22 alice@${lan.ip('PC8')}`);
     await restore();
     expect(out).toContain('channel 0: open failed: administratively prohibited: open failed');
     expect(out).toContain('stdio forwarding failed');
@@ -335,7 +335,7 @@ describe('sshd on Linux: who may log in', () => {
 
   it('six wrong passwords do not ban the client while fail2ban is not running: sshd keeps no blacklist', async () => {
     expect(await sudo('PC9', 'systemctl is-active fail2ban')).toContain('inactive');
-    for (let i = 0; i < 6; i += 1) await lan.run('PC2', `sshpass -p wrong ssh ${NOCHECK} bob@${lan.ip('PC9')} hostname`);
+    for (let i = 0; i < 6; i += 1) await lan.run('PC2', `sshpass -p wrong ssh -o StrictHostKeyChecking=no ${NOCHECK} bob@${lan.ip('PC9')} hostname`);
     const out = await lan.withPassword('PC2', `ssh ${NOCHECK} bob@${lan.ip('PC9')} hostname`, 'bob');
     expect(lastLine(out)).toBe((await lan.run('PC9', 'hostname')).trim());
     expect(out).not.toContain('Refusing connection');
@@ -343,13 +343,13 @@ describe('sshd on Linux: who may log in', () => {
 
   it('with fail2ban running, the fifth failure is banned by iptables, not by sshd', async () => {
     await sudo('PC9', 'apt install -y fail2ban');
-    for (let i = 0; i < 5; i += 1) await lan.run('PC2', `sshpass -p wrong ssh ${NOCHECK} bob@${lan.ip('PC9')} hostname`);
-    const refused = await lan.run('PC2', `sshpass -p bob ssh ${NOCHECK} bob@${lan.ip('PC9')} hostname`);
+    for (let i = 0; i < 5; i += 1) await lan.run('PC2', `sshpass -p wrong ssh -o StrictHostKeyChecking=no ${NOCHECK} bob@${lan.ip('PC9')} hostname`);
+    const refused = await lan.run('PC2', `sshpass -p bob ssh -o StrictHostKeyChecking=no ${NOCHECK} bob@${lan.ip('PC9')} hostname`);
     const rules = await sudo('PC9', 'iptables -L f2b-sshd -n');
     const log = await sudo('PC9', 'cat /var/log/fail2ban.log');
     const status = await sudo('PC9', 'fail2ban-client status sshd');
     await sudo('PC9', `fail2ban-client set sshd unbanip ${lan.ip('PC2')}`);
-    const after = await lan.run('PC2', `sshpass -p bob ssh ${NOCHECK} bob@${lan.ip('PC9')} hostname`);
+    const after = await lan.run('PC2', `sshpass -p bob ssh -o StrictHostKeyChecking=no ${NOCHECK} bob@${lan.ip('PC9')} hostname`);
     await sudo('PC9', 'systemctl stop fail2ban');
     expect(refused).toContain('Connection refused');
     expect(rules).toMatch(new RegExp(`REJECT\\s+all\\s+--\\s+${lan.ip('PC2').replace(/\./g, '\\.')}`));
@@ -518,13 +518,13 @@ describe('sshd on Windows: who may log in', () => {
   it('a Banner is shown to a Linux client before authentication', async () => {
     await lan.asWindowsAdministrator('PC10', ['echo AUTHORISED-USE-ONLY> C:\\ProgramData\\ssh\\banner.txt']);
     const restore = await lan.editWindowsSshd('PC10', 'Banner C:\\ProgramData\\ssh\\banner.txt');
-    const out = await lan.run('PC2', `sshpass -p alice ssh ${NOCHECK} alice@${lan.ip('PC10')} hostname`);
+    const out = await lan.run('PC2', `sshpass -p alice ssh -o StrictHostKeyChecking=no ${NOCHECK} alice@${lan.ip('PC10')} hostname`);
     await restore();
     expect(out).toContain('AUTHORISED-USE-ONLY');
   });
 
   it('a refused attempt and a good login both reach the OpenSSH operational log', async () => {
-    await lan.run('PC2', `sshpass -p wrong ssh ${NOCHECK} bob@${lan.ip('PC10')} hostname`);
+    await lan.run('PC2', `sshpass -p wrong ssh -o StrictHostKeyChecking=no ${NOCHECK} bob@${lan.ip('PC10')} hostname`);
     await login('PC2', 'alice', 'PC10');
     const out = await lan.asWindowsAdministrator('PC10', ['powershell -Command "Get-WinEvent -LogName OpenSSH/Operational | Select-Object -ExpandProperty Message"']);
     expect(out).toMatch(new RegExp(`sshd: Failed password for bob from ${lan.ip('PC2').replace(/\./g, '\\.')} port \\d+ ssh2`));
@@ -532,7 +532,7 @@ describe('sshd on Windows: who may log in', () => {
   });
 
   it('six wrong passwords from one client do not ban it', async () => {
-    for (let i = 0; i < 6; i += 1) await lan.run('PC2', `sshpass -p wrong ssh ${NOCHECK} bob@${lan.ip('PC10')} hostname`);
+    for (let i = 0; i < 6; i += 1) await lan.run('PC2', `sshpass -p wrong ssh -o StrictHostKeyChecking=no ${NOCHECK} bob@${lan.ip('PC10')} hostname`);
     const out = await login('PC2', 'bob', 'PC10');
     expect(lastLine(out)).toBe('PC10');
   });

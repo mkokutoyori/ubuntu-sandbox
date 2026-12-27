@@ -525,6 +525,10 @@ function sshWireFailureWithoutNotices(opts: SshClientOpts, failure: WireSshFailu
   };
 }
 
+export interface SshpassTerminal {
+  hostKeyAsked: boolean;
+}
+
 export interface SshPasswordDriver {
   promptedAgain(notices: readonly string[]): { output: string; exitCode: number };
 }

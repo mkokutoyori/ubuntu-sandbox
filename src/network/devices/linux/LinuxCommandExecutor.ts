@@ -407,7 +407,7 @@ import { builtinCall } from '@/bash/runtime/BuiltinOptions';
 import { cmdJobs, cmdFg, cmdBg, cmdDisown, formatJob } from './jobs/JobCommands';
 import {
   execChannelOptionsFor, joinRemoteCommand, NO_TERMINAL_ON_STDIN, readsNothing, runsPipedScripts, terminalRefusedByStdin, type RelayedCommand, type SshClientOutcome, splitSshFlags, sshClientRefusal, sshWireFailureResult, sshWireSuccessResult,
-  wireExecTarget, type SshClientOpts, type SshClientResult, type WireExecTarget, type SshPasswordDriver,
+  wireExecTarget, type SshClientOpts, type SshClientResult, type WireExecTarget, type SshPasswordDriver, type SshpassTerminal,
 } from './network/LinuxSshClient';
 import { resolveSshTarget } from '@/terminal/ssh/wireSshLogin';
 import { OPENSSH_SSH } from '@/terminal/ssh/sshDialect';
@@ -1609,6 +1609,26 @@ export class LinuxCommandExecutor {
   private tcpConnector: ((host: string, port: number) => Promise<unknown>) | null = null;
 
   private sshpassPassword: string | undefined;
+  private sshpassTerminal: SshpassTerminal | null = null;
+
+  async underSshpass(terminal: SshpassTerminal, run: () => Promise<SshClientOutcome>): Promise<SshClientOutcome> {
+    const outer = this.sshpassTerminal;
+    this.sshpassTerminal = terminal;
+    try {
+      return await run();
+    } finally {
+      this.sshpassTerminal = outer;
+    }
+  }
+
+  private noteHostKeyAsked(asked: boolean): void {
+    if (asked && this.sshpassTerminal !== null) this.sshpassTerminal.hostKeyAsked = true;
+  }
+
+  private unansweredHostKeys(): StrictHostKeyChecking {
+    return this.sshpassTerminal === null ? 'accept-new' : 'ask';
+  }
+
 
   async runSshpassWrapped(
     argv: string[], password: string | undefined, stdin?: string,
@@ -3204,7 +3224,7 @@ export class LinuxCommandExecutor {
       identities,
       certificateFiles: everySshOption(values, 'certificatefile').map((file) => this.vfs.normalizePath(file, this.cwd)),
       ...(firstSshOption(values, 'revokedhostkeys') === undefined ? {} : { revokedHostKeys: this.vfs.normalizePath(firstSshOption(values, 'revokedhostkeys')!, this.cwd) }),
-      strict: parseStrictHostKeyChecking((firstSshOption(values, 'stricthostkeychecking') ?? '').split(/\s+/)[0]?.toLowerCase() || null) ?? 'accept-new',
+      strict: parseStrictHostKeyChecking((firstSshOption(values, 'stricthostkeychecking') ?? '').split(/\s+/)[0]?.toLowerCase() || null) ?? this.unansweredHostKeys(),
       authentication: sshClientAuthentication(values),
       algorithms: sshClientAlgorithms(values),
     };
@@ -3266,28 +3286,6 @@ export class LinuxCommandExecutor {
       um.currentGid = saved.gid;
       admission.close();
     }
-  }
-
-  /**
-   * `sshpass -p <pw> scp|sftp …` — the wrapper is not a command of its
-   * own: it hands its password to the one it wraps. `scp` and `sftp`
-   * written alone are registry commands, which the runner above has
-   * already served, so this is the only invocation left to recognise.
-   */
-  private sshTransferInvocation(
-    argv: string[],
-  ): { cmd: 'scp' | 'sftp'; args: string[]; password: string } | null {
-    const isTransfer = (n: string): n is 'scp' | 'sftp' => n === 'scp' || n === 'sftp';
-    if (argv[0] !== 'sshpass') return null;
-    let i = 1;
-    let password = '';
-    while (argv[i] === '-p' && argv[i + 1] !== undefined) {
-      password = argv[i + 1];
-      i += 2;
-    }
-    const wrapped = argv[i];
-    if (!isTransfer(wrapped)) return null;
-    return { cmd: wrapped, args: argv.slice(i + 1), password };
   }
 
   async runSshTransportAsync(
@@ -3417,7 +3415,7 @@ export class LinuxCommandExecutor {
     const args = [...request.sshArguments];
     const target = wireExecTarget(
       args, this.vfs, this.cwd, this.userMgr.currentUser, this.sshHomeDir(), 1000,
-      request.io ? 'ask' : 'accept-new');
+      request.io ? 'ask' : this.unansweredHostKeys());
     if (target === null) return { kind: 'refused', lines: [usage], exitCode: 1 };
     const executing = request.verbose && announceProgram ? [this.scpExecutingLine(target, request.remoteCommand)] : [];
     const chain = await this.jumpChainTo(target, () => request.password ?? '', request.io ?? undefined);
@@ -3444,19 +3442,21 @@ export class LinuxCommandExecutor {
   private async jumpChainTo(
     target: WireExecTarget, nextPassword: (() => string) | undefined, io?: ITerminalIO,
   ): Promise<Extract<JumpChain, { kind: 'failed' }> | (Omit<Extract<JumpChain, { kind: 'open' }>, 'connector'> & { readonly connector?: TcpConnector })> {
-    if (target.jumpLoop !== undefined) return { kind: 'failed', output: target.jumpLoop };
+    if (target.jumpLoop !== undefined) return { kind: 'failed', output: target.jumpLoop, hostKeyAsked: false };
     const [first] = target.jumps;
     if (first === undefined) return { kind: 'open', notices: [], refusals: [], release: () => undefined };
     const reached = await resolveSshTarget(this.localDevice as never, first.host, first.port, OPENSSH_SSH);
-    if (reached.kind === 'failed') return { kind: 'failed', output: [reached.line, PROXY_CLOSED].join('\n') };
+    if (reached.kind === 'failed') return { kind: 'failed', output: [reached.line, PROXY_CLOSED].join('\n'), hostKeyAsked: false };
     const dial = this.tcpConnector;
-    if (dial === null) return { kind: 'failed', output: [this.unreachableWithoutAddress(first.host, first.port), PROXY_CLOSED].join('\n') };
-    return openJumpChain({
+    if (dial === null) return { kind: 'failed', output: [this.unreachableWithoutAddress(first.host, first.port), PROXY_CLOSED].join('\n'), hostKeyAsked: false };
+    const chain = await openJumpChain({
       client: this.wireSshClient(),
       dial: ((_host, port) => dial(reached.address, port)) as TcpConnector,
       hops: io === undefined ? target.jumps : target.jumps.map((hop) => ({ ...hop, io })),
       nextPassword: io === undefined ? nextPassword : undefined,
     });
+    if (chain.kind === 'failed') this.noteHostKeyAsked(chain.hostKeyAsked);
+    return chain;
   }
 
   private scpExecutingLine(target: WireExecTarget, remoteCommand: string): string {
@@ -3486,6 +3486,7 @@ export class LinuxCommandExecutor {
     const outcome = await connectWireSsh(
       this.wireSshClient(), { host, user, port, password, identities, strict, authentication, algorithms, ...trust },
       ((h, p) => connector(dialAddress !== undefined && h === host ? dialAddress : h, p)) as unknown as TcpConnector);
+    this.noteHostKeyAsked(outcome.hostKeyAsked);
     const authRefused = outcome.failure?.kind === 'AUTH_FAILED';
     const passwordPromptsLeft = outcome.failure?.kind === 'AUTH_FAILED' ? outcome.failure.attemptsLeft : 0;
     const denial = authRefused && outcome.warnings.length > 0 ? outcome.warnings.join('\n') : undefined;
@@ -3578,7 +3579,7 @@ export class LinuxCommandExecutor {
     const backgroundPid = this.takeBackgroundJobPid();
     const args = rawArgs.map(word => this.expandTilde(word));
     const answered = (offeredPassword ?? this._scenarioStdin ?? '').split('\n');
-    const target = wireExecTarget(args, this.vfs, this.cwd, this.userMgr.currentUser, this.sshHomeDir());
+    const target = wireExecTarget(args, this.vfs, this.cwd, this.userMgr.currentUser, this.sshHomeDir(), 1000, this.unansweredHostKeys());
     let jumpAnswers = 0;
     if (target === null || target.jumps.length === 0) {
       const refusal = sshClientRefusal(this.buildSshClientOpts(args, this._cmdEnv, answered[0] || undefined));
@@ -7821,10 +7822,6 @@ export class LinuxCommandExecutor {
       } else {
         const pending = underCommandEnv(() => scriptForm(stdin));
         if (pending) return pending;
-      }
-      const transfer = this.sshTransferInvocation(argv);
-      if (transfer) {
-        return this.runSshTransportAsync(transfer.cmd, transfer.args, transfer.password, stdin);
       }
     }
     return this.dispatchFromInterpreter(argv, env, background, outputPiped, stdin);

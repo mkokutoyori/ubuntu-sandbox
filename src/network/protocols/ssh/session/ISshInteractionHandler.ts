@@ -71,6 +71,7 @@ export class SilentSshInteractionHandler implements ISshInteractionHandler {
    */
   readonly notices: string[] = [];
   readonly warnings: string[] = [];
+  hostKeyAsked = false;
   private readonly said: Array<{ readonly level: 'warning' | 'info'; readonly text: string }> = [];
 
   constructor(
@@ -79,6 +80,7 @@ export class SilentSshInteractionHandler implements ISshInteractionHandler {
   ) {}
 
   async promptHostKeyConfirmation(): Promise<HostKeyResponse> {
+    this.hostKeyAsked = !this.autoAccept;
     return this.autoAccept ? hostKeyYes() : hostKeyNo();
   }
 

@@ -54,34 +54,34 @@ async function lab(): Promise<{ pc: LinuxPC; server: LinuxServer }> {
 describe('sshpass with a password', () => {
   it('WITNESS: the right password runs the command and hands back its status', async () => {
     const { pc } = await lab();
-    expect(await pc.executeCommand(`sshpass -p ${SECRET} ssh ${NO_CHECK} alice@10.0.0.2 whoami; echo "rc=$?"`))
+    expect(await pc.executeCommand(`sshpass -p ${SECRET} ssh -o StrictHostKeyChecking=no ${NO_CHECK} alice@10.0.0.2 whoami; echo "rc=$?"`))
       .toMatch(/^alice\nrc=0$/m);
   });
 
   it('a wrong password shows only the retry notice ssh writes before its second prompt', async () => {
     const { pc } = await lab();
-    const out = await pc.executeCommand(`sshpass -p WRONG ssh ${NO_CHECK} alice@10.0.0.2 whoami 2>&1; echo "rc=$?"`);
+    const out = await pc.executeCommand(`sshpass -p WRONG ssh -o StrictHostKeyChecking=no ${NO_CHECK} alice@10.0.0.2 whoami 2>&1; echo "rc=$?"`);
     expect(out).toContain('Permission denied, please try again.\n');
     expect(out).not.toContain('Permission denied (publickey,password).');
   });
 
   it('a wrong password exits with RETURN_INCORRECT_PASSWORD, 5', async () => {
     const { pc } = await lab();
-    expect(await pc.executeCommand(`sshpass -p WRONG ssh ${NO_CHECK} alice@10.0.0.2 whoami; echo "rc=$?"`))
+    expect(await pc.executeCommand(`sshpass -p WRONG ssh -o StrictHostKeyChecking=no ${NO_CHECK} alice@10.0.0.2 whoami; echo "rc=$?"`))
       .toMatch(/^rc=5$/m);
   });
 
   it('with NumberOfPasswordPrompts=1 ssh gives up itself and sshpass returns its 255', async () => {
     const { pc } = await lab();
     const out = await pc.executeCommand(
-      `sshpass -p WRONG ssh ${NO_CHECK} -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami 2>&1; echo "rc=$?"`);
+      `sshpass -p WRONG ssh -o StrictHostKeyChecking=no ${NO_CHECK} -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami 2>&1; echo "rc=$?"`);
     expect(out).toContain('alice@10.0.0.2: Permission denied (publickey,password).');
     expect(out).toMatch(/^rc=255$/m);
   });
 
   it('the server logs one failed password and the client closing during authentication', async () => {
     const { pc, server } = await lab();
-    await pc.executeCommand(`sshpass -p WRONG ssh ${NO_CHECK} alice@10.0.0.2 whoami`);
+    await pc.executeCommand(`sshpass -p WRONG ssh -o StrictHostKeyChecking=no ${NO_CHECK} alice@10.0.0.2 whoami`);
     const auth = await server.executeCommand('sudo grep sshd /var/log/auth.log');
     expect(auth.match(/Failed password for alice from 10\.0\.0\.1 port \d+ ssh2/g)).toHaveLength(1);
     expect(auth).toMatch(/Connection closed by authenticating user alice 10\.0\.0\.1 port \d+ \[preauth\]/);

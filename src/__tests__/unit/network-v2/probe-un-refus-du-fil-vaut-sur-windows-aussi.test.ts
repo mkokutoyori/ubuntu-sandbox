@@ -148,7 +148,7 @@ describe('un refus du fil vaut sur Windows aussi', () => {
     const { lin } = await lab(WIN);
 
     const out = await lin.executeCommand(
-      `sshpass -p ${SECRET} ssh -o ConnectTimeout=1 admin@${RTR} "show clock"`);
+      `sshpass -p ${SECRET} ssh -o StrictHostKeyChecking=no -o ConnectTimeout=1 admin@${RTR} "show clock"`);
     expect(out).not.toMatch(/UTC|\d{2}:\d{2}:\d{2}/);
   }, 60_000);
 

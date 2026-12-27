@@ -28,7 +28,7 @@ let pc: Cli;
 let server: Cli;
 
 const SERVER_IP = '10.0.0.12';
-const connect = `sshpass -p ${SECRET} ssh -o ConnectTimeout=3 ${ADMIN}@${SERVER_IP} hostname`;
+const connect = `sshpass -p ${SECRET} ssh -o StrictHostKeyChecking=no -o ConnectTimeout=3 ${ADMIN}@${SERVER_IP} hostname`;
 const acceptNew = `sshpass -p ${SECRET} ssh -o StrictHostKeyChecking=accept-new ${ADMIN}@${SERVER_IP} hostname`;
 
 beforeEach(async () => {
@@ -85,7 +85,7 @@ describe('apres un changement de cle du serveur, le client synchrone', () => {
   });
 
   it('scp, qui passe par le meme client, dit la meme chose', async () => {
-    const out = await pc.executeCommand(`sshpass -p ${SECRET} scp ${ADMIN}@${SERVER_IP}:/etc/hostname /tmp/h`);
+    const out = await pc.executeCommand(`sshpass -p ${SECRET} scp -o StrictHostKeyChecking=no ${ADMIN}@${SERVER_IP}:/etc/hostname /tmp/h`);
     expect(out).toContain('Offending ED25519 key in /home/user/.ssh/known_hosts:1');
   });
 });

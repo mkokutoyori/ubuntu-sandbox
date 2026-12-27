@@ -102,12 +102,12 @@ const CHAPTER_24: readonly TutorialStep[] = [
 ];
 
 const FROM_ADMIN = `from ${dotted(o.admin)} port \\d+ ssh2$`;
-const AS_MARGOT = (command: string): string => `sshpass -p ${WEBMASTER.password} ssh margot@srv-web "echo ${WEBMASTER.password} | sudo -S ${command}"`;
+const AS_MARGOT = (command: string): string => `sshpass -p ${WEBMASTER.password} ssh -o StrictHostKeyChecking=no margot@srv-web "echo ${WEBMASTER.password} | sudo -S ${command}"`;
 const REFUSED = /^Permission denied, please try again\.$/m;
 
 const CHAPTER_25: readonly TutorialStep[] = [
   linux('ch25-faveur', 'SRV-WEB', 'usermod -aG sudo margot\nid margot', [/^uid=\d+\(margot\) .*27\(sudo\)$/m]),
-  linux('ch25-essais', 'PC-ADMIN', 'for essai in margot2024 cafe Mirabelle; do sshpass -p $essai ssh margot@srv-web; sleep 4; done', [/^(Permission denied, please try again\.\n?){3}$/m], { untilUtcClock: '19:02' }),
+  linux('ch25-essais', 'PC-ADMIN', 'for essai in margot2024 cafe Mirabelle; do sshpass -p $essai ssh -o StrictHostKeyChecking=no margot@srv-web; sleep 4; done', [/^(Permission denied, please try again\.\n?){3}$/m], { untilUtcClock: '19:02' }),
   linux('ch25-farce', 'PC-ADMIN', AS_MARGOT("sed -i 's/en ligne/gratuite/' /var/www/site/index.html"), [/^\[sudo\] password for margot:/m], { advanceMs: 20_000 }),
   linux('ch25-gomme', 'PC-ADMIN', AS_MARGOT('truncate -s 0 /var/log/auth.log /var/log/syslog'), [/^\[sudo\] password for margot:/m], { advanceMs: MINUTE_MS }),
   linux('ch25-vitrine', 'PC-ADMIN', 'curl -s http://srv-web/', [/la boutique gratuite/], { untilUtcClock: '08:00' }),
@@ -124,7 +124,7 @@ const CHAPTER_25: readonly TutorialStep[] = [
   linux('ch25-scelle', 'SRV-LOGS', 'mkdir -m 700 /root/enquete\ncp -p srv-web/messages.log* /root/enquete/\ncd /root/enquete\nsha256sum messages.log* > empreintes\nchmod 400 *\nhead -n 1 empreintes', [/^[0-9a-f]{64} {2}messages\.log$/m]),
   linux('ch25-verifie', 'SRV-LOGS', 'sha256sum -c empreintes', [/^messages\.log: OK$/m], { forbids: [/FAILED/] }),
   linux('ch25-remede', 'SRV-WEB', "sed -i 's/gratuite/en ligne/' /var/www/site/index.html\ngpasswd -d margot sudo\npasswd -l margot\npasswd -S margot", [/^Removing user margot from group sudo$/m, /^margot L /m]),
-  linux('ch25-ferme', 'PC-ADMIN', `sshpass -p ${WEBMASTER.password} ssh margot@srv-web id`, [REFUSED], { forbids: [/uid=/] }),
+  linux('ch25-ferme', 'PC-ADMIN', `sshpass -p ${WEBMASTER.password} ssh -o StrictHostKeyChecking=no margot@srv-web id`, [REFUSED], { forbids: [/uid=/] }),
   linux('ch25-traces', 'SRV-LOGS', 'tail -n 20 /var/log/machines/srv-web/messages.log | grep passwd', [/gpasswd\[\d+\]: user margot removed by root from group sudo$/m, /passwd\[\d+\]: password for 'margot' changed by 'root'$/m]),
 ];
 

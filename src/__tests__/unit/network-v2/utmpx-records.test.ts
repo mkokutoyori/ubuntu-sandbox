@@ -106,7 +106,7 @@ describe('utmpx records written by the simulated host', () => {
 
   it('a failed login writes a LOGIN_PROCESS on ssh:notty with the user and the address in btmp', async () => {
     const { pc1, srv } = await buildLan();
-    await pc1.executeCommand('sshpass -p wrongpass ssh mallory@10.0.0.10 whoami');
+    await pc1.executeCommand('sshpass -p wrongpass ssh -o StrictHostKeyChecking=no mallory@10.0.0.10 whoami');
     const entries = records(srv, '/var/log/btmp');
     expect(entries).toHaveLength(1);
     expect([entries[0].type, entries[0].text('line'), entries[0].text('user'), entries[0].text('host')]).toEqual([UT.LOGIN_PROCESS, 'ssh:notty', 'mallory', '10.0.0.1']);

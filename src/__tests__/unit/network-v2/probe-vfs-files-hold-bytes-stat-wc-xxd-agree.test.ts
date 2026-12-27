@@ -104,7 +104,7 @@ describe('the bytes cross the wire unchanged', () => {
     users.useradd('alice', { m: true, s: '/bin/bash' });
     users.setPassword('alice', 'admin');
     await gzipHello();
-    await client.executeCommand('sshpass -p admin scp /tmp/a.gz alice@10.0.0.2:/home/alice/a.gz');
+    await client.executeCommand('sshpass -p admin scp -o StrictHostKeyChecking=no /tmp/a.gz alice@10.0.0.2:/home/alice/a.gz');
     expect(await sizes(server, '/home/alice/a.gz')).toEqual(['28', '28']);
     expect(hexOf(await server.executeCommand('tail -c 18 /home/alice/a.gz | xxd'))).toBe(GZIP_TAIL);
     expect(await server.executeCommand('gunzip -c /home/alice/a.gz')).toBe('hello');

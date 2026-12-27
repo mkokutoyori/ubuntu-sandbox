@@ -70,7 +70,7 @@ const REQUEST = (host: string): string => [
 const SIGN = (host: string): string =>
   `openssl x509 -req -days 365 -in /home/user/${host}.csr -CA autorite.crt -CAkey autorite.key -CAcreateserial -out /home/user/${host}.crt`;
 
-const COLLECT = (host: string): string => `sshpass -p admin scp user@pc-admin:${host}.crt user@pc-admin:autorite.crt .`;
+const COLLECT = (host: string): string => `sshpass -p admin scp -o StrictHostKeyChecking=no user@pc-admin:${host}.crt user@pc-admin:autorite.crt .`;
 
 const RELP_TLS_INPUT = [
   "cat > /etc/rsyslog.d/23-relp.conf <<'FIN'",

@@ -71,7 +71,7 @@ describe('Scénario 6 — détection brute-force et bascule fail2ban', () => {
   it('chaque mauvais mot de passe émet "Failed password" dans /var/log/auth.log', async () => {
     const { attacker, srv } = await buildPair();
     for (let i = 0; i < 3; i++) {
-      const out = await attacker.executeCommand('sshpass -p WRONG ssh alice@10.0.0.10 whoami');
+      const out = await attacker.executeCommand('sshpass -p WRONG ssh -o StrictHostKeyChecking=no alice@10.0.0.10 whoami');
       expect(out).toMatch(/Permission denied/i);
     }
     const log = srvVfs(srv).readFile('/var/log/auth.log') ?? '';
@@ -81,7 +81,7 @@ describe('Scénario 6 — détection brute-force et bascule fail2ban', () => {
 
   it('le bon mot de passe avant le seuil donne un Accepted', async () => {
     const { attacker, srv } = await buildPair();
-    const out = await attacker.executeCommand('sshpass -p correct-horse-battery-staple ssh alice@10.0.0.10 whoami');
+    const out = await attacker.executeCommand('sshpass -p correct-horse-battery-staple ssh -o StrictHostKeyChecking=no alice@10.0.0.10 whoami');
     expect(out).toMatch(/^alice\s*$/m);
     const log = srvVfs(srv).readFile('/var/log/auth.log') ?? '';
     expect(log).toMatch(/Accepted password for alice from 10\.0\.0\.20/);
@@ -90,7 +90,7 @@ describe('Scénario 6 — détection brute-force et bascule fail2ban', () => {
   it('atteindre le seuil (5 échecs) déclenche le ban et la règle iptables', async () => {
     const { attacker, srv } = await buildPair();
     for (let i = 0; i < 5; i++) {
-      await attacker.executeCommand('sshpass -p WRONG ssh alice@10.0.0.10 whoami');
+      await attacker.executeCommand('sshpass -p WRONG ssh -o StrictHostKeyChecking=no alice@10.0.0.10 whoami');
     }
     expect(fail2ban(srv).bannedIps()).toContain('10.0.0.20');
 
@@ -107,11 +107,11 @@ describe('Scénario 6 — détection brute-force et bascule fail2ban', () => {
   it('pendant le ban, même le BON mot de passe est refusé (Connection refused)', async () => {
     const { attacker, srv } = await buildPair();
     for (let i = 0; i < 5; i++) {
-      await attacker.executeCommand('sshpass -p WRONG ssh alice@10.0.0.10 whoami');
+      await attacker.executeCommand('sshpass -p WRONG ssh -o StrictHostKeyChecking=no alice@10.0.0.10 whoami');
     }
     expect(fail2ban(srv).bannedIps()).toContain('10.0.0.20');
     const out = await attacker.executeCommand(
-      'sshpass -p correct-horse-battery-staple ssh alice@10.0.0.10 whoami',
+      'sshpass -p correct-horse-battery-staple ssh -o StrictHostKeyChecking=no alice@10.0.0.10 whoami',
     );
     // iptables -j REJECT renvoie un RST → côté client : Connection refused.
     expect(out).toMatch(/Connection refused/);
@@ -121,7 +121,7 @@ describe('Scénario 6 — détection brute-force et bascule fail2ban', () => {
   it('après expiration et sweepExpired, la règle iptables est retirée et l\'Unban est tracé', async () => {
     const { attacker, srv } = await buildPair();
     for (let i = 0; i < 5; i++) {
-      await attacker.executeCommand('sshpass -p WRONG ssh alice@10.0.0.10 whoami');
+      await attacker.executeCommand('sshpass -p WRONG ssh -o StrictHostKeyChecking=no alice@10.0.0.10 whoami');
     }
     const ban = fail2ban(srv).bans().find(b => b.ip === '10.0.0.20');
     expect(ban).toBeDefined();
@@ -149,7 +149,7 @@ describe('Scénario 6 — détection brute-force et bascule fail2ban', () => {
   it('traçabilité : auth.log contient les Failed, fail2ban.log les Ban/Unban', async () => {
     const { attacker, srv } = await buildPair();
     for (let i = 0; i < 5; i++) {
-      await attacker.executeCommand('sshpass -p WRONG ssh alice@10.0.0.10 whoami');
+      await attacker.executeCommand('sshpass -p WRONG ssh -o StrictHostKeyChecking=no alice@10.0.0.10 whoami');
     }
     const ban = fail2ban(srv).bans().find(b => b.ip === '10.0.0.20')!;
     fail2ban(srv).sweepExpired(ban.until + 1);

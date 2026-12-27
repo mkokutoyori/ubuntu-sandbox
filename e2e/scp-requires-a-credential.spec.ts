@@ -45,7 +45,7 @@ test.describe('scp over the wire needs a real credential', () => {
     const before = (await termText(page)).length;
     await typeCommand(
       page,
-      `sshpass -p ${TARGETS.linux2.pass} scp /tmp/carried.txt user@${TARGETS.linux2.ip}:/tmp/carried.txt`,
+      `sshpass -p ${TARGETS.linux2.pass} scp -o StrictHostKeyChecking=no /tmp/carried.txt user@${TARGETS.linux2.ip}:/tmp/carried.txt`,
     );
     await page.waitForTimeout(2_000);
 
