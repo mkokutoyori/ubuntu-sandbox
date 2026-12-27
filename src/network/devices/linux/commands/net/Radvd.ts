@@ -135,7 +135,7 @@ function run(ctx: LinuxCommandContext, args: string[]): { output: string; exitCo
     return { output: lines.join('\n'), exitCode: 1 };
   }
   service.setConfigPath(parsed.config);
-  const started = ctx.executor.serviceMgr.start('radvd');
+  const started = ctx.executor.serviceMgr.launchByHand('radvd');
   if (!started.ok) lines.push(started.error ?? 'radvd: failed to start');
   return { output: lines.join('\n'), exitCode: started.ok ? 0 : 1 };
 }

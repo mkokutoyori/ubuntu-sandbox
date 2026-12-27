@@ -1,5 +1,5 @@
 import type { HardwareProfile } from '@/network/devices/host/hardware/HardwareProfile';
-import type { StorageDevice } from '@/network/devices/host/hardware/StorageDevice';
+import { BUFFERED_READ_MIB_PER_SECOND, type StorageDevice } from '@/network/devices/host/hardware/StorageDevice';
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { Satisfy, Deny } from '../../iam/policy/CommandPrivilegePolicy';
@@ -73,7 +73,7 @@ function renderDisk(disk: StorageDevice, opts: Options): string {
   const out: string[] = [`\n${disk.devicePath}:`];
   if (opts.identify) return renderIdentify(disk);
   if (opts.timingsBuffered) {
-    out.push(` Timing buffered disk reads: 350 MB in  3.00 seconds = 116.50 MB/sec`);
+    out.push(` Timing buffered disk reads: 350 MB in  3.00 seconds = ${BUFFERED_READ_MIB_PER_SECOND.toFixed(2)} MB/sec`);
     return out.join('\n');
   }
   if (opts.timingsCached) {

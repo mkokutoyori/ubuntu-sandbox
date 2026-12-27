@@ -1,4 +1,5 @@
 import type { UnitSuffix } from '../DependencyGraph';
+import { notifyAccessOf } from '../NotifyAccess';
 import { isTransientUnit } from '../UnitLookupPaths';
 import { unitScheduling } from '../UnitScheduling';
 import { signalNumber } from '@/bash/runtime/Signals';
@@ -281,11 +282,7 @@ const PROTECT_HOME = ['no', 'yes', 'read-only', 'tmpfs'];
 
 const dynamicBoolean: Reading = (facts, name) => isDynamic(facts) || facts.settings.boolean(name, false);
 
-function notifyAccess({ settings, unit }: UnitFacts): string {
-  const declared = settings.choice('NotifyAccess', 'none', ['none', 'main', 'exec', 'all']);
-  const needed = unit?.type === 'notify' || settings.span('WatchdogSec', 0) > 0 || settings.integer('FileDescriptorStoreMax', 0) > 0;
-  return declared === 'none' && needed ? 'main' : declared;
-}
+const notifyAccess = ({ unit }: UnitFacts): string => notifyAccessOf(unit?.type, unit?.settings?.directives ?? {});
 
 function unitAccountId(kind: 'user' | 'group'): Reading {
   return (facts) => {
@@ -386,7 +383,7 @@ const READINGS: Readonly<Record<string, Reading>> = {
   MainPID: ({ unit }) => unit?.mainPid ?? 0,
   ControlPID: ({ unit }) => unit?.controlPid ?? 0,
   NFileDescriptorStore: always(0),
-  StatusText: always(''),
+  StatusText: ({ unit }) => text(unit?.statusText ?? ''),
   StatusErrno: always(0),
   Result: resultOf,
   ReloadResult: always('success'),

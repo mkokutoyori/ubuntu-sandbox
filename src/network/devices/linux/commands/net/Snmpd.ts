@@ -27,7 +27,7 @@ function run(ctx: LinuxCommandContext, args: string[]): Outcome {
     return { output: '', exitCode: 1, stderr: 'snmpd: a second instance is not simulated; stop the running one first' };
   }
   service.setCommandLine(parsed.commandLine, ctx.executor.userMgr.currentUid);
-  ctx.executor.serviceMgr.start(UNIT);
+  ctx.executor.serviceMgr.launchByHand(UNIT);
   return { output: '', exitCode: service.isRunning() ? 0 : 1 };
 }
 

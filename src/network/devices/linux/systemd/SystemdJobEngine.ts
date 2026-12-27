@@ -10,6 +10,8 @@ export interface Transaction {
   readonly error?: string;
 }
 
+const UNLOADED_KINDS = /\.(mount|automount|swap|device|slice)$/;
+
 const EMPTY_TRANSACTION_MAPS = {
   conflicts: [] as string[],
   requiredDeps: new Map<string, readonly string[]>(),
@@ -25,7 +27,7 @@ export class SystemdJobEngine {
     const closure = [...graph.activationClosure(unit)].filter((u) => this.hooks.exists(u) && !this.isMasked(u));
     for (const u of closure) {
       const missing = [...graph.edges(u, 'requires'), ...graph.edges(u, 'bindsTo')]
-        .find((dep) => !this.hooks.exists(dep) || this.isMasked(dep));
+        .find((dep) => !UNLOADED_KINDS.test(dep) && (!this.hooks.exists(dep) || this.isMasked(dep)));
       if (missing) {
         return {
           jobs: [], ...EMPTY_TRANSACTION_MAPS,

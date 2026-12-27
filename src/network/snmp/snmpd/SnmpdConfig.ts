@@ -28,16 +28,24 @@ export interface SnmpdConfig {
   engineIdDirectivesIgnored: string[];
 }
 
+export interface SnmpdConfigHost extends TrapdConfigHost {
+  configFilesIn?(directory: string): readonly string[] | null;
+  readConfigFile?(path: string): string | null;
+}
+
 export function emptySnmpdConfig(): SnmpdConfig {
   return { communities: [], views: new Map(), agentAddresses: [], location: null, contact: null, name: null, services: null, users: [], userAccess: [], engineIdText: null, engineIdDirectivesIgnored: [] };
 }
 
 const WARNING = 4;
 const ERROR = 3;
+const INFO = 6;
+const MASTER_ON = new Set(['agentx', 'all', 'yes', 'on']);
+const MASTER_OFF = new Set(['no', 'off', '0']);
 const ADVERTISED_TOKENS = new Set(['engineidtype', 'engineidnic', 'authuser']);
 
 export function parseSnmpdConfig(
-  files: ReadonlyArray<{ readonly path: string; readonly text: string }>, host: TrapdConfigHost,
+  files: ReadonlyArray<{ readonly path: string; readonly text: string }>, host: SnmpdConfigHost,
 ): { config: SnmpdConfig; diagnostics: ConfigDiagnostic[] } {
   const config = emptySnmpdConfig();
   const diagnostics: ConfigDiagnostic[] = [];
@@ -52,7 +60,7 @@ export function parseSnmpdConfig(
     config.views.set(name, [{ oid: oid.oid, type: 'included' }]);
     return name;
   };
-  for (const file of files) {
+  const readFile = (file: { readonly path: string; readonly text: string }): void => {
     file.text.split('\n').forEach((raw, index) => {
       const line = raw.replace(/\r$/, '').trim();
       if (line === '' || line.startsWith('#')) return;
@@ -63,14 +71,39 @@ export function parseSnmpdConfig(
       };
       const error = (message: string): void => report(ERROR, 'Error', message);
       const token = directive.word.toLowerCase();
+      const include = (path: string): boolean => {
+        const text = host.readConfigFile?.(path) ?? null;
+        if (text !== null) readFile({ path, text });
+        return text !== null;
+      };
       switch (token) {
         case 'agentaddress':
           config.agentAddresses.unshift(...rest.split(',').map((piece) => piece.trim()).filter((piece) => piece !== ''));
+          break;
+        case 'includedir': {
+          const names = rest === '' ? null : host.configFilesIn?.(rest) ?? null;
+          if (rest === '') error(`Blank line following ${directive.word} token.`);
+          else if (names === null) error(`Can't open include dir '${rest}'.`);
+          else names.filter((name) => /^[^.].*\.conf$/.test(name)).forEach((name) => include(`${rest}/${name}`));
+          break;
+        }
+        case 'includefile': {
+          const path = rest.startsWith('/') ? rest : `${file.path.slice(0, file.path.lastIndexOf('/'))}/${rest}`;
+          if (rest === '') error(`Blank line following ${directive.word} token.`);
+          else if (!include(path)) error(`Included file '${path}' not found.`);
+          break;
+        }
+        case 'master':
+          if (MASTER_ON.has(rest)) diagnostics.push({ priority: INFO, text: 'Turning on AgentX master support.\n' });
+          else if (!MASTER_OFF.has(rest) && rest !== '1') error(`master '${rest}' unrecognised`);
           break;
         case 'syslocation': config.location = rest; break;
         case 'syscontact': config.contact = rest; break;
         case 'sysname': config.name = rest; break;
         case 'sysservices': config.services = Number.parseInt(rest, 10) || 0; break;
+        case 'rocommunity6': case 'rwcommunity6':
+          if (nextWord(rest).word === '') error('illegal line');
+          break;
         case 'rocommunity': case 'rwcommunity': {
           const first = nextWord(rest);
           if (first.word === '') { error('illegal line'); break; }
@@ -118,6 +151,7 @@ export function parseSnmpdConfig(
           else report(WARNING, 'Warning', `Unknown token: ${directive.word}.`);
       }
     });
-  }
+  };
+  files.forEach(readFile);
   return { config, diagnostics };
 }

@@ -332,6 +332,7 @@ const PAGE_ROWS: readonly PageRow[] = [
   ['systemd-cat', '1', 'Connect a pipeline or program\'s output with the journal', 'systemd-cat', 'systemd 249', '', 'systemd-cat [OPTIONS...] [COMMAND] [ARGUMENTS...]', 'systemd-cat [OPTIONS...]'],
   ['systemd-cgls', '1', 'Recursively show control group contents', 'systemd-cgls', 'systemd 249', '', 'systemd-cgls [OPTIONS...] [CGROUP...]', 'systemd-cgls [OPTIONS...] --unit|--user-unit [UNIT...]'],
   ['systemd-detect-virt', '1', 'Detect execution in a virtualized environment', 'systemd-detect-virt', 'systemd 249', '', 'systemd-detect-virt [OPTIONS...]'],
+  ['systemd-notify', '1', 'Notify service manager about start-up completion and other daemon status changes', 'systemd-notify', 'systemd 249', '', 'systemd-notify [OPTIONS...] [VARIABLE=VALUE...]'],
   ['systemd-escape', '1', 'Escape strings for usage in systemd unit names', 'systemd-escape', 'systemd 249', '', 'systemd-escape [OPTIONS...] [STRING...]'],
   ['systemd-id128', '1', 'Generate and print sd-128 identifiers', 'systemd-id128', 'systemd 249', '', 'systemd-id128 [OPTIONS...] new', 'systemd-id128 [OPTIONS...] machine-id', 'systemd-id128 [OPTIONS...] boot-id', 'systemd-id128 [OPTIONS...] invocation-id'],
   ['systemd-path', '1', 'List and query system and user paths', 'systemd-path', 'systemd 249', '', 'systemd-path [OPTIONS...] [NAME...]'],

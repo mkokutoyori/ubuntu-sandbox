@@ -9,6 +9,12 @@
 
 // ─── Partition (value object) ───────────────────────────────────────────
 
+export const BUFFERED_READ_MIB_PER_SECOND = 116.5;
+
+export function bufferedReadMs(bytes: number): number {
+  return (bytes / (BUFFERED_READ_MIB_PER_SECOND * 1024 * 1024)) * 1000;
+}
+
 export interface DiskPartitionInit {
   name: string;
   sizeBytes: number;

@@ -2,6 +2,7 @@ import type { ExecCommand } from './ExecCommand';
 import type { ExecPhase, ServiceSettings } from './ServiceSettings';
 import type { ProcessEnd } from '../process/SteppedProcess';
 import { isSpawnFailure, journalledExitStatus } from './ExitStatus';
+import type { NotifyAccess } from './NotifyAccess';
 import { endsDaemonCleanly } from './RestartPolicy';
 
 const SERVICE_RESULTS = [
@@ -41,6 +42,7 @@ export interface ServiceRunOptions {
   readonly type: string;
   readonly remainAfterExit: boolean;
   readonly settings: ServiceSettings;
+  readonly notifyAccess?: NotifyAccess;
 }
 
 const CONTROL_KEYS: Partial<Record<RunState, readonly [ExecPhase, string]>> = {
@@ -54,6 +56,7 @@ const CONTROL_KEYS: Partial<Record<RunState, readonly [ExecPhase, string]>> = {
 };
 
 const DUMPING_SIGNALS = new Set(['QUIT', 'ILL', 'ABRT', 'FPE', 'SEGV', 'BUS', 'SYS', 'TRAP', 'XCPU', 'XFSZ']);
+const PHASE_NOTIFICATIONS: ReadonlySet<string> = new Set(['READY=1', 'RELOADING=1', 'STOPPING=1']);
 const SKIPPING_STATUS_LIMIT = 255;
 
 export function describeEnd({ exitCode, killedBy }: ProcessEnd): string {
@@ -212,6 +215,12 @@ export class ServiceRun {
       this.enterExecuted(main);
       return;
     }
+    if (this.options.type === 'notify') {
+      this.enter('start');
+      this.arm(this.options.settings.startTimeoutSeconds, this.startTimedOut);
+      main.begin();
+      return;
+    }
     if (this.commandsOf('start-post').length === 0) {
       this.enterRunning('success');
       main.begin();
@@ -238,7 +247,9 @@ export class ServiceRun {
   }
 
   private launchMain(command: ExecCommand): UnitProcess | null {
-    const main = this.host.spawn(command, 'ExecStart', true, {}, (end) => this.mainEnded(command, end));
+    const main = this.host.spawn(command, 'ExecStart', true, {}, (end) => {
+      if (this.main === null || this.main === main) this.mainEnded(command, end);
+    });
     if (typeof main === 'string') return this.startFailed(main);
     this.main = main;
     this.host.mainStarted(main.pid);
@@ -278,8 +289,47 @@ export class ServiceRun {
   private mainEnded(command: ExecCommand | null, end: ProcessEnd): void {
     this.noteMainEnd(command, end);
     if (this.state === 'running') this.enterRunning(this.result);
+    else if (this.state === 'start' && this.options.type === 'notify') this.endedBeforeBeingReady();
     else if ((this.state === 'start-post' || this.state === 'reload') && this.control === null) this.enterStop(this.result);
     else this.groupMayBeGone();
+  }
+
+  private endedBeforeBeingReady(): void {
+    if (this.result !== 'success') this.enterSignal('stop-sigterm', this.result);
+    else if (!this.options.remainAfterExit || this.options.notifyAccess === 'main') this.enterSignal('stop-sigterm', 'protocol');
+  }
+
+  notify(tags: readonly string[]): void {
+    const phase = tags.filter((tag) => PHASE_NOTIFICATIONS.has(tag)).at(-1);
+    if (phase === 'READY=1' && this.options.type === 'notify' && this.state === 'start') this.enterStartPost();
+    else if (phase === 'READY=1' && this.state === 'reload' && this.control === null) this.enterRunning('success');
+    else if (phase === 'RELOADING=1' && this.state === 'running') {
+      this.enter('reload');
+      this.arm(this.options.settings.startTimeoutSeconds, () => {
+        this.host.log('Reload operation timed out. Killing reload process.', 'warning');
+        this.enterRunning('success');
+      });
+    } else if (phase === 'STOPPING=1' && this.state === 'running') this.stoppingByItself();
+  }
+
+  get acceptsMainPid(): boolean {
+    return ['start', 'start-post', 'running', 'reload'].includes(this.state);
+  }
+
+  private stoppingByItself(): void {
+    this.enter('stop-sigterm');
+    this.arm(this.options.settings.stopTimeoutSeconds, () => {
+      this.host.log("State 'stop-sigterm' timed out. Killing.", 'warning');
+      this.enterSignal('stop-sigkill', 'timeout');
+    });
+  }
+
+  followMain(pid: number): void {
+    if (this.main?.pid === pid) return;
+    const main = { pid, begin: () => undefined };
+    this.main = main;
+    this.host.mainStarted(pid);
+    this.host.whenGone(pid, (end) => { if (this.main === main) this.mainEnded(null, end); });
   }
 
   private groupMayBeGone(): void {

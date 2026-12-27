@@ -70,34 +70,3 @@ export const SERVICE_RUNTIME_ARTIFACTS: Readonly<Record<string, readonly Runtime
 export function runtimeArtifactsFor(unit: string): readonly RuntimeArtifact[] {
   return SERVICE_RUNTIME_ARTIFACTS[unit] ?? [];
 }
-
-/**
- * `RuntimeDirectory=` as Debian writes it — the directory systemd creates
- * under `/run` at start and **removes when the unit leaves the active
- * state, failure included**, since `RuntimeDirectoryPreserve=` defaults to
- * `no`.
- *
- * This is the whole reason two daemons on the same machine behave
- * differently after the same `kill -9`: sshd writes straight into `/run`
- * and its pid file survives, fail2ban writes into a directory systemd
- * owns and nothing of its survives. Without the directive modelled, the
- * two look identical and the lab teaches the wrong rule.
- */
-export const UNIT_RUNTIME_DIRECTORY: Readonly<Record<string, string>> = {
-  fail2ban: 'fail2ban',
-  ssh: 'sshd',
-};
-
-/** Absolute path of a unit's `RuntimeDirectory=`, or null when it has none. */
-export function runtimeDirectoryFor(unit: string): string | null {
-  const name = UNIT_RUNTIME_DIRECTORY[unit];
-  return name ? `/run/${name}` : null;
-}
-
-/**
- * `PIDFile=` as Debian really writes it, for the units that carry the
- * directive.
- */
-export const UNIT_PIDFILE_DIRECTIVE: Readonly<Record<string, string>> = {
-  fail2ban: '/run/fail2ban/fail2ban.pid',
-};

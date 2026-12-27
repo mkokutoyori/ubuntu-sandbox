@@ -74,7 +74,7 @@ export const dhcpdCommand: LinuxCommand = {
       };
     }
 
-    const result = ctx.executor.serviceMgr.start(ipv6 ? 'isc-dhcp-server6' : UNIT);
+    const result = ctx.executor.serviceMgr.launchByHand(ipv6 ? 'isc-dhcp-server6' : UNIT);
     return result.ok
       ? { output: '', exitCode: 0 }
       : { output: result.error ?? 'dhcpd: failed to start', exitCode: 1 };

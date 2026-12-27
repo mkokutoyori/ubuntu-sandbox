@@ -179,7 +179,7 @@ describe('SNMPv3 notifications', () => {
 describe('net-snmp agent', () => {
   it('snmpd serves the users of createUser with the rights of rouser', async () => {
     const { nms } = await lab();
-    await type(nms, [`echo 'createUser reader SHA-256 ${AUTH} AES ${PRIV}' | sudo tee -a /etc/snmp/snmpd.conf`,
+    await type(nms, [`echo 'createUser reader SHA-256 ${AUTH} AES ${PRIV}' | sudo tee /etc/snmp/snmpd.conf`,
       "echo 'rouser reader priv' | sudo tee -a /etc/snmp/snmpd.conf", "echo 'agentAddress udp:161' | sudo tee -a /etc/snmp/snmpd.conf",
       `echo 'createUser stranger SHA-256 ${AUTH}' | sudo tee -a /etc/snmp/snmpd.conf`, 'sudo systemctl restart snmpd']);
     const reader = `-v3 -u reader -a SHA-256 -A ${AUTH} -x AES -X ${PRIV}`;

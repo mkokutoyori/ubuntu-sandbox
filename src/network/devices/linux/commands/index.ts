@@ -163,6 +163,7 @@ import { busctlCommand } from './system/Busctl';
 import { systemdCglsCommand } from './system/SystemdCgls';
 import { systemdDetectVirtCommand } from './system/SystemdDetectVirt';
 import { systemdEscapeCommand } from './system/SystemdEscape';
+import { systemdNotifyCommand } from './system/SystemdNotify';
 import { systemdId128Command } from './system/SystemdId128';
 import { systemdPathCommand } from './system/SystemdPath';
 import { apparmorParserCommand, aaStatusCommand, apparmorStatusCommand, aaEnabledCommand, aaTeardownCommand, aaRemoveUnknownCommand,
@@ -415,6 +416,7 @@ export {
   systemdCglsCommand,
   systemdDetectVirtCommand,
   systemdEscapeCommand,
+  systemdNotifyCommand,
   systemdId128Command,
   systemdPathCommand,
   apparmorParserCommand, aaStatusCommand, apparmorStatusCommand, aaEnabledCommand, aaTeardownCommand, aaRemoveUnknownCommand,
@@ -689,6 +691,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   systemdCglsCommand,
   systemdDetectVirtCommand,
   systemdEscapeCommand,
+  systemdNotifyCommand,
   systemdId128Command,
   systemdPathCommand,
   apparmorParserCommand, aaStatusCommand, apparmorStatusCommand, aaEnabledCommand, aaTeardownCommand, aaRemoveUnknownCommand,

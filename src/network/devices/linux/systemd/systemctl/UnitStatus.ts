@@ -157,6 +157,7 @@ function processLines(u: LinuxService, inspector: UnitInspector, color: boolean)
     : u.lastExit?.pid !== undefined ? `   Main PID: ${u.lastExit.pid} (${exitCause(u.lastExit)})` : '';
   const control = u.controlPid === undefined ? '' : `${main === '' ? 'Cntrl PID: ' : '; Control PID: '}${u.controlPid} (${inspector.commOf(u.controlPid)})`;
   if (main + control !== '') lines.push(main + control);
+  if (u.statusText !== undefined && u.statusText !== '') lines.push(`     Status: "${u.statusText}"`);
   return lines;
 }
 

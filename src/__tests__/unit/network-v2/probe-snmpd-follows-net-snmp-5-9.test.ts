@@ -3,7 +3,8 @@
  * -L is given, "NET-SNMP version 5.9.1", "Reconfiguring daemon", "Received TERM or STOP signal...  shutting down..."), agent/mibgroup/mibII/system_mib.c (sysDescr is "sysname nodename release
  * version machine" as uname gives it, sysObjectID 1.3.6.1.4.1.8072.3.2.10 for Linux), agent/mibgroup/ucd-snmp/loadave.c (laTable columns laIndex, laNames "Load-N", laLoad "%.2f", laConfig
  * "0.00", laLoadInt = load * 100, laErrorFlag, laErrMessage), agent/mibgroup/mibII/vacm_conf.c (rocommunity/rwcommunity COMMUNITY [SOURCE [OID | -V VIEW]], view NAME included|excluded OID
- * [MASK]), dist/snmpd.service (ExecStart=/usr/sbin/snmpd -f). Debian/Ubuntu packaging is unreachable: no snmpd.conf is shipped, so a fresh machine answers nobody.
+ * [MASK]), and the jammy package 5.9.1+dfsg-1ubuntu2: its snmpd.service, and its /etc/snmp/snmpd.conf, which these labs remove first
+ * because it listens on the loopback addresses only.
  * Before this change `snmpd` answered "command not found" and nothing answered on UDP 161 of a Linux host.
  *
  * Measured against the commit before (git stash push -- src/network): 25 cases, 23 fall, 2 pass either way: the WITNESS and the absence of an answer when no configuration
@@ -32,7 +33,7 @@ async function lab() {
   const agent = new LinuxPC('linux-pc', 'PC2');
   new Cable('c1').connect(manager.getPort('eth0')!, agent.getPort('eth0')!);
   await run(manager, 'sudo su -', 'sudo ip addr add 10.0.9.1/24 dev eth0', 'sudo ip link set eth0 up');
-  await run(agent, 'sudo su -', 'sudo ip addr add 10.0.9.2/24 dev eth0', 'sudo ip link set eth0 up', 'mkdir -p /etc/snmp');
+  await run(agent, 'sudo su -', 'sudo ip addr add 10.0.9.2/24 dev eth0', 'sudo ip link set eth0 up', 'rm /etc/snmp/snmpd.conf');
   return { manager, agent };
 }
 
@@ -83,6 +84,7 @@ describe('service', () => {
 
   it('systemctl starts it and stops it with the shutdown line', async () => {
     const { agent } = await lab();
+    await configure(agent, OPEN);
     await run(agent, 'systemctl start snmpd');
     expect(await run(agent, 'ss -lunp')).toMatch(/:161\b.*snmpd/);
     await run(agent, 'systemctl stop snmpd');
@@ -105,10 +107,12 @@ describe('service', () => {
     expect(await run(agent, 'snmpget -v2c -c public 127.0.0.1 1.3.6.1.2.1.1.5.0')).toMatch(/STRING: "PC2"|STRING: ".+"/);
   });
 
-  it('the unit has no ExecReload, as dist/snmpd.service has none', async () => {
+  it('systemctl reload sends SIGHUP, the ExecReload of the package', async () => {
     const { agent } = await lab();
+    await configure(agent, OPEN);
     await run(agent, 'systemctl start snmpd');
-    expect(await run(agent, 'systemctl reload snmpd')).toContain('Job type reload is not applicable for unit snmpd.service.');
+    expect(await run(agent, 'systemctl reload snmpd')).toBe('');
+    expect(await run(agent, SYSLOG)).toContain('Reconfiguring daemon');
   });
 
   it('SIGHUP re-reads the configuration and logs the reconfiguration', async () => {

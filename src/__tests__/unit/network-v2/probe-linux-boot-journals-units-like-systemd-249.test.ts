@@ -89,9 +89,10 @@ describe('the boot of a reopened Linux machine journals its units like systemd 2
     const reached = lines.filter((line) => line.startsWith('Reached target '));
     expect(reached).toEqual([
       'Reached target Local File Systems.', 'Reached target Path Units.', 'Reached target Socket Units.', 'Reached target Preparation for Network.', 'Reached target System Initialization.',
-      'Reached target Network.', 'Reached target Basic System.', 'Reached target Timer Units.', 'Reached target Multi-User System.',
+      'Reached target Basic System.', 'Reached target Network.', 'Reached target Host and Network Name Lookups.', 'Reached target Timer Units.', 'Reached target Multi-User System.',
     ]);
-    expect(lines[lines.length - 1]).toBe('Reached target Multi-User System.');
+    expect(lines.at(-2)).toBe('Reached target Multi-User System.');
+    expect(lines.at(-1)).toMatch(/^Startup finished in /);
   });
 
   it('nginx opens its log files when it starts, before any request', async () => {

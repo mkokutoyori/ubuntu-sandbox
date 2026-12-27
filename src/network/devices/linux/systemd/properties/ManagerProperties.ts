@@ -1,3 +1,4 @@
+import type { BootTimestamps } from '../BootTimeline';
 import { defaultLimit } from '../UnitLimits';
 import type { PropertyDeclaration } from './PropertyTables';
 import { UNPRINTABLE_STRUCTURE, type PropertyValue } from './PropertyPrinter';
@@ -8,6 +9,7 @@ export interface ManagerFacts {
   readonly virtualization: string;
   readonly architecture: string;
   readonly bootUsec: number;
+  readonly boot: BootTimestamps | null;
   readonly environment: readonly string[];
   readonly loadedUnits: number;
   readonly failedUnits: number;
@@ -19,10 +21,16 @@ export interface ManagerFacts {
 }
 
 const SECOND = 1_000_000;
-const BOOT_STAMPS = new Set([
-  'KernelTimestamp', 'UserspaceTimestamp', 'FinishTimestamp', 'SecurityStartTimestamp', 'SecurityFinishTimestamp', 'GeneratorsStartTimestamp',
-  'GeneratorsFinishTimestamp', 'UnitsLoadStartTimestamp', 'UnitsLoadFinishTimestamp',
+const USERSPACE_STAMPS = new Set([
+  'UserspaceTimestamp', 'SecurityStartTimestamp', 'SecurityFinishTimestamp', 'GeneratorsStartTimestamp', 'GeneratorsFinishTimestamp', 'UnitsLoadStartTimestamp',
+  'UnitsLoadFinishTimestamp',
 ]);
+
+function bootStampUsec(name: string, { bootUsec, boot }: Pick<ManagerFacts, 'bootUsec' | 'boot'>): number {
+  if (name === 'KernelTimestamp') return bootUsec;
+  if (USERSPACE_STAMPS.has(name)) return boot === null ? bootUsec : Math.round(boot.userspaceMs * 1000);
+  return name === 'FinishTimestamp' && boot !== null ? Math.round(boot.finishMs * 1000) : 0;
+}
 
 const DEFAULTS: Readonly<Record<string, PropertyValue>> = {
   Version: SYSTEMD_GIT_VERSION, Features: SYSTEMD_249_FEATURES, Tainted: '', LogLevel: 'info', LogTarget: 'journal-or-kmsg', NJobs: 0, Progress: 1,
@@ -39,8 +47,8 @@ export const systemState = (facts: Pick<ManagerFacts, 'failedUnits' | 'inMainten
 
 export function managerPropertyValue({ name }: PropertyDeclaration, facts: ManagerFacts): PropertyValue {
   if (name.includes('Timestamp')) {
-    const monotonic = name.endsWith('Monotonic');
-    return !monotonic && BOOT_STAMPS.has(name) ? facts.bootUsec : 0;
+    const stamp = bootStampUsec(name.replace(/Monotonic$/, ''), facts);
+    return name.endsWith('Monotonic') && stamp > 0 ? Math.max(0, stamp - facts.bootUsec) : stamp;
   }
   if (name.startsWith('DefaultLimit')) return defaultLimit(name);
   switch (name) {

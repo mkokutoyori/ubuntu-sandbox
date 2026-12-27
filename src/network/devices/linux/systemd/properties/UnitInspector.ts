@@ -5,6 +5,7 @@ import { controlGroupOfUnit, sliceOfUnit } from '../ControlGroups';
 import { fullUnitName, unitSuffix, unitName } from '../DependencyGraph';
 import type { OrderedUnits } from '../UnitOrdering';
 import { systemdClock, type SystemdClock, type TimestampStyle } from '../SystemdTime';
+import type { BootTimestamps } from '../BootTimeline';
 import type { TimerView } from '../TimerUnits';
 import type { ManagerFacts } from './ManagerProperties';
 import { resourceControlOf, type MachineLimits, type ResourceControl } from './ResourceControl';
@@ -49,6 +50,7 @@ export interface InspectedUnits {
   triggeredUnit(unit: LinuxService): string | null;
   expandIn(unit: string, text: string): string | null;
   nowUsec(): number;
+  bootTimestamps(): BootTimestamps | null;
   commOf(pid: number): string;
   invocationIdOf(unit: ServiceUnit): string;
   jobCounts(): { readonly installed: number; readonly failed: number };
@@ -140,7 +142,7 @@ export class UnitInspector {
     const { installed, failed } = this.units.jobCounts();
     const { virtualization, architecture, quietBoot, limits } = this.machine;
     return {
-      virtualization: virtualization === 'none' ? '' : virtualization, architecture, bootUsec: this.machine.bootUsec(), quietBoot,
+      virtualization: virtualization === 'none' ? '' : virtualization, architecture, bootUsec: this.machine.bootUsec(), boot: this.units.bootTimestamps(), quietBoot,
       environment: Object.entries(this.units.managerEnvironment()).map(([name, value]) => `${name}=${value}`),
       loadedUnits: units.length, failedUnits: units.filter(({ state }) => state === 'failed').length,
       inMaintenance: units.some(({ name, state }) => MAINTENANCE_TARGETS.has(name) && state === 'active'),
