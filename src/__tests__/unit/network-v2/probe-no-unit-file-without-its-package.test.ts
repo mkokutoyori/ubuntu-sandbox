@@ -12,7 +12,8 @@
  * postgresql-common 238 of jammy (units, conffiles, init scripts, accounts of
  * the maintainer scripts); systemd.unit(5) for the two directories.
  *
- * Left: bind9's named.service is still in the image (see TODO, "[apt]").
+ * Left: bind9's named.service is still in the image (see TODO, "[apt]"); the unit of the Oracle listener comes
+ * with the Oracle installation, which no package holds.
  *
  * Discrimination (worktree of the parent commit): 6 of the 7 cases fall. The
  * witness, ssh.service owned by openssh-server and running, passes either way.
@@ -30,7 +31,7 @@ beforeEach(() => {
 describe('unit files and packages', () => {
   it('every unit of /lib/systemd/system has an owner, named aside', async () => {
     const orphans = await run('for f in /lib/systemd/system/*.service; do [ -L "$f" ] || dpkg -S "$f" > /dev/null 2>&1 || basename "$f"; done');
-    expect(orphans.split('\n').filter((unit) => unit !== '')).toEqual(['named.service']);
+    expect(orphans.split('\n').filter((unit) => unit !== '')).toEqual(['named.service', 'oracle-listener-ORCL.service']);
   });
 
   it('software installed by hand has its unit in /etc/systemd/system', async () => {

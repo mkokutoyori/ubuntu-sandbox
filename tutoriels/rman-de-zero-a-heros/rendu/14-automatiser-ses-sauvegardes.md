@@ -71,13 +71,13 @@ allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=386 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
-input archived log thread=1 sequence=17 RECID=16 STAMP=1254590252
+input archived log thread=1 sequence=17 RECID=16 STAMP=1254590249
 channel ORA_DISK_1: starting piece 1 at 13-JAN-27
 channel ORA_DISK_1: finished piece 1 at 13-JAN-27
-piece handle=/sauvegardes/ORCL_20270113_365cf1pc_1_1.bkp tag=TAG20270113T171732 comment=NONE
+piece handle=/sauvegardes/ORCL_20270113_365cf1p9_1_1.bkp tag=TAG20270113T171729 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 channel ORA_DISK_1: deleting archived log(s)
-archived log file name=/u01/app/oracle/archivelog/1_17_1252283503.dbf RECID=16 STAMP=1254590252
+archived log file name=/u01/app/oracle/archivelog/1_17_1252283503.dbf RECID=16 STAMP=1254590249
 Finished backup at 13-JAN-27
 
 Starting backup at 13-JAN-27
@@ -85,7 +85,7 @@ using channel ORA_DISK_1
 skipping datafile 6; already backed up 2 time(s)
 channel ORA_DISK_1: starting incremental level 1 datafile backup set
 [... 24 lignes omises ...]
-archived log file name=/u01/app/oracle/archivelog/1_18_1252283503.dbf RECID=17 STAMP=1254590254
+archived log file name=/u01/app/oracle/archivelog/1_18_1252283503.dbf RECID=17 STAMP=1254590251
 Finished backup at 13-JAN-27
 
 Starting Control File and SPFILE Autobackup at 13-JAN-27
@@ -122,7 +122,7 @@ channel ORA_DISK_1: SID=389 device type=DISK
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of backup command at 01/13/2027 17:17:36
+RMAN-03002: failure of backup command at 01/13/2027 17:17:33
 RMAN-20201: datafile not found in the recovery catalog
 RMAN-06010: error while looking up datafile: 99
 
@@ -275,7 +275,7 @@ Il ne reste plus qu'à attendre 2 h 30. Dans le simulateur, inutile de veiller :
 
 ```console
 oracle@srv-ora:~$ date
-Thu Jan 14 08:19:42 UTC 2027
+Thu Jan 14 08:19:39 UTC 2027
 oracle@srv-ora:~$ ls -l /home/oracle/logs
 total 16
 -rw-r--r-- 1 oracle oinstall  837 Jan 13 17:17 casse.log
@@ -288,9 +288,9 @@ Un journal daté du jour est apparu, écrit à 2 h 30. Côté système, cron a l
 
 ```console
 root@srv-ora:~# grep CRON /var/log/syslog | grep oracle | tail -3
-Jan 13 17:18:01 srv-ora CRON[756]: (oracle) CMD (env > /home/oracle/logs/env_cron.txt)
-Jan 13 17:19:01 srv-ora CRON[762]: (oracle) CMD (rman target / cmdfile=/home/oracle/rman/nuit.rman > /home/oracle/logs/direct.txt 2>&1)
-Jan 14 02:30:01 srv-ora CRON[833]: (oracle) CMD (/home/oracle/rman/nuit.sh)
+Jan 13 17:18:01 srv-ora CRON[788]: (oracle) CMD (env > /home/oracle/logs/env_cron.txt)
+Jan 13 17:19:01 srv-ora CRON[794]: (oracle) CMD (rman target / cmdfile=/home/oracle/rman/nuit.rman > /home/oracle/logs/direct.txt 2>&1)
+Jan 14 02:30:01 srv-ora CRON[866]: (oracle) CMD (/home/oracle/rman/nuit.sh)
 ```
 
 La dernière ligne, `CMD`, dit que la tâche d'`oracle` a été lancée à 2 h 30. Elle ne dit pas si elle a réussi : pour cron, le travail est fait dès que la commande est partie. Pas de message de `logger` non plus, c'est bon signe. La réponse définitive est dans le journal :
@@ -371,8 +371,8 @@ SQL> SELECT recid, row_type, operation, status, TO_CHAR(start_time, 'DD/MM HH24:
 
      RECID ROW_TYPE OPERATION STATUS                DEBUT
 ---------- -------- --------- --------------------- -----------
-       260 SESSION  RMAN      COMPLETED WITH ERRORS 13/01 17:17
-       261 COMMAND  VALIDATE  FAILED                13/01 17:17
+       260 SESSION  RMAN      COMPLETED WITH ERRORS 13/01 17:16
+       261 COMMAND  VALIDATE  FAILED                13/01 17:16
        287 SESSION  RMAN      COMPLETED WITH ERRORS 13/01 17:17
        288 COMMAND  BACKUP    FAILED                13/01 17:17
 ```
@@ -431,11 +431,11 @@ SQL> SELECT session_key, command_id, input_type, status,
 
 SESSION_KEY COMMAND_ID          INPUT_TYPE    STATUS    LU       ECRIT    DUREE
 ----------- ------------------- ------------- --------- -------- -------- --------
-        254 2027-01-13T17:17:00 DB FULL       COMPLETED 1.71G    0.00K    00:00:02
-        264 2027-01-13T17:17:02 DB INCR       COMPLETED 1.69G    1.32G    00:00:28
-        281 2027-01-13T17:17:32 DB INCR       COMPLETED 1.69G    989.91K  00:00:04
-        287 2027-01-13T17:17:36 DATAFILE FULL FAILED    0.00K    0.00K    00:00:00
-        289 2027-01-14T02:30:01 DB INCR       COMPLETED 1.69G    989.91K  00:00:04
+        254 2027-01-13T17:16:57 DB FULL       COMPLETED 1.71G    0.00K    00:00:02
+        264 2027-01-13T17:16:59 DB INCR       COMPLETED 1.69G    1.32G    00:00:28
+        281 2027-01-13T17:17:29 DB INCR       COMPLETED 1.69G    1000.82K 00:00:04
+        287 2027-01-13T17:17:33 DATAFILE FULL FAILED    0.00K    0.00K    00:00:00
+        289 2027-01-14T02:30:01 DB INCR       COMPLETED 1.69G    1000.82K 00:00:04
 ```
 
 C'est la vue que les administrateurs consultent le matin, café en main :
@@ -481,7 +481,7 @@ SQL> SELECT recid, row_level, operation, command_id
 
      RECID  ROW_LEVEL OPERATION                         COMMAND_ID
 ---------- ---------- --------------------------------- -------------------
-       295          0 RMAN                              2027-01-14T08:19:43
+       295          0 RMAN                              2027-01-14T08:19:39
        296          1 BACKUP                            nuit
        297          1 BACKUP                            nuit
        298          1 BACKUP                            nuit
@@ -568,7 +568,7 @@ Nous sommes jeudi matin. Laissons passer les nuits jusqu'à lundi matin :
 
 ```console
 oracle@srv-ora:~$ date
-Mon Jan 18 08:20:31 UTC 2027
+Mon Jan 18 08:20:27 UTC 2027
 oracle@srv-ora:~$ ls /home/oracle/logs
 casse.log	       env_cron.txt	  nuit_20270115.log  nuit_20270118.log
 dimanche_20270117.log  nuit_20270114.log  nuit_20270116.log  nuit.log
@@ -591,10 +591,10 @@ SQL> SELECT session_key, command_id, input_type, status, output_bytes_display ec
 
 SESSION_KEY COMMAND_ID INPUT_TYPE STATUS    ECRIT    DEBUT
 ----------- ---------- ---------- --------- -------- ------------
-        301 nuit       DB INCR    COMPLETED 989.91K  Fri 15 02:30
-        307 nuit       DB INCR    COMPLETED 989.91K  Sat 16 02:30
+        301 nuit       DB INCR    COMPLETED 1000.82K Fri 15 02:30
+        307 nuit       DB INCR    COMPLETED 1000.82K Sat 16 02:30
         313 dimanche   DB INCR    COMPLETED 1.33G    Sun 17 02:30
-        319 nuit       DB INCR    COMPLETED 989.91K  Mon 18 02:30
+        319 nuit       DB INCR    COMPLETED 1000.82K Mon 18 02:30
 ```
 
 Regardez la colonne des volumes écrits : quelques centaines de kilooctets pour les nuits ordinaires, toute la base pour le dimanche. Le type, lui, ne change pas : un niveau 0 est une sauvegarde **incrémentale** (chapitre 11), simplement de tous les blocs, et la vue le range sous `DB INCR` comme les autres. Et lundi, l'incrémentale repart de ce nouveau niveau 0.

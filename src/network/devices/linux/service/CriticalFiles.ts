@@ -280,10 +280,19 @@ function programFileOf(command: string): string {
   return shippedLinkAt(path)?.program ?? path;
 }
 
+function programStoodFor(content: string): string | undefined {
+  return /^#!\/bin\/bash\n# (\S+) binary stub\n$/.exec(content)?.[1];
+}
+
+export function programFileStoodFor(content: string): string | null {
+  const program = programStoodFor(content);
+  return program === undefined ? null : programFileOf(program);
+}
+
 export function shippedCommandAt(path: string, content: string | null): string | null {
   if (content === null) return null;
   if (content === UNNAMED_STUB_CONTENT) return COMMAND_AT_PATH.get(canonicalBinPath(path)) ?? null;
-  const program = /^#!\/bin\/bash\n# (\S+) binary stub\n$/.exec(content)?.[1];
+  const program = programStoodFor(content);
   if (program === undefined) return null;
   const file = path.slice(path.lastIndexOf('/') + 1);
   const name = nameOnNftBackend(file) ?? file;

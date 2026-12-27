@@ -23,7 +23,7 @@ Avant de taper la commande, posons un micro sur le câble de `SRV-LOGS`, comme a
 
 ```console
 root@srv-logs:~# tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.1 > /tmp/routeur.txt 2>/dev/null &
-[1] 121
+[1] 122
 ```
 
 À vous de jouer, sur `R-MIRABELLE` :
@@ -51,7 +51,7 @@ Allons voir ce que le micro a entendu, et ce que `SRV-LOGS` en a fait :
 
 ```console
 root@srv-logs:~# cat /tmp/routeur.txt
-08:12:30.226830 IP 192.168.50.1.49153 > 192.168.50.10.514: SYSLOG local7.notice, length: 99
+08:12:30.226760 IP 192.168.50.1.49153 > 192.168.50.10.514: SYSLOG local7.notice, length: 99
 E....#@.@.]...2...2
 .....k..<189>12: 000002: *Jan  4 2027 08:12:30.226 UTC: %SYS-5-CONFIG_I: Configured from console by console
 [1]+  Done                    tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.1 > /tmp/routeur.txt 2>/dev/null
@@ -276,8 +276,8 @@ rsyslogd: version 8.2610.0, config validation run (level 1), master config /etc/
 rsyslogd: End of config validation run. Bye.
 root@srv-logs:~# systemctl restart rsyslog
 root@srv-logs:~# ss -ulnp | grep 10514
-UNCONN 0      0            0.0.0.0:10514      0.0.0.0:*    users:(("rsyslogd",pid=136,fd=8))
-UNCONN 0      0               [::]:10514         [::]:*    users:(("rsyslogd",pid=136,fd=9))
+UNCONN 0      0            0.0.0.0:10514      0.0.0.0:*    users:(("rsyslogd",pid=137,fd=8))
+UNCONN 0      0               [::]:10514         [::]:*    users:(("rsyslogd",pid=137,fd=9))
 ```
 
 `rsyslogd` écoute maintenant sur deux ports UDP : le 514 pour tout le monde, le 10514 pour Cisco.

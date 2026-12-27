@@ -200,7 +200,7 @@ C'est la situation la plus instructive de tout le chapitre, et la plus fréquent
 
 ```console
 root@srv-internet:~# tcpdump -i eth0 -n icmp -w visite.pcap &
-[1] 79
+[1] 81
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 

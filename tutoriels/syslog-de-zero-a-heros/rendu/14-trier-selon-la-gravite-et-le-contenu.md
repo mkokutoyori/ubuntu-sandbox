@@ -278,9 +278,9 @@ Laissons passer la tâche planifiée de Windows, et regardons :
 
 ```console
 root@srv-logs:~# cat /var/log/securite.log
-Jan  4 09:03:08 srv-web sshd[139]: Failed password for invalid user stagiaire from 192.168.10.20 port 50002 ssh2
+Jan  4 09:03:08 srv-web sshd[140]: Failed password for invalid user stagiaire from 192.168.10.20 port 54520 ssh2
 Jan  4 09:03:08 SW-BUREAU %SYS-5-CONFIG_I: Configured from console by console
-Jan  4 09:03:08 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5288] Echec de connexion pour Administrator via sshd.exe (evenement 1109)
+Jan  4 09:03:08 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5288] Echec de connexion pour Administrator via sshd.exe (evenement 1014)
 ```
 
 Trois constructeurs, trois façons de parler, un seul fichier. Souvenez-vous du chapitre 12 : pour obtenir ces lignes, nous devions connaître les bons mots, les donner à `grep` et trier le résultat. Maintenant, elles nous attendent.
