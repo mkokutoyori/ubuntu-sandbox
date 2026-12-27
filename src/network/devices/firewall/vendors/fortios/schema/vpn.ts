@@ -811,6 +811,13 @@ function dtlsDisabledInLenc(value: string): FortiRejection | null {
     : null;
 }
 
+const sharesAdminHttpsPort = (values: readonly string[], object: FortiObjectView): string | null => (
+  values[0] === (object.setting('system global', 'admin-sport')[0] ?? '443')
+    ? ['Warning: SSL-VPN is using the same port number as administrative HTTPS GUI access.',
+      'If both are set to 443 and you have enabled port-precedence in the SSL-VPN settings,',
+      'you may have issues connecting to the administrative HTTPS GUI access. To resolve',
+      'this, you may change the administrative HTTPS GUI port or the SSL-VPN port.'].join('\n') : null);
+
 const redirectSharesAdminPort = (values: readonly string[], object: FortiObjectView): string | null => (values[0] === 'enable'
   && (object.setting('system global', 'admin-port')[0] ?? '80') === '80'
   ? ['Warning: SSL-VPN HTTPS redirect is using the same port number as administrative HTTP GUI access.',
@@ -858,7 +865,7 @@ export const VPN_SSL_SETTINGS: FortiTableSpec = {
     enable('url-obscuration', 'Enable/disable to obscure the host name of the URL of the web browser display.'),
     enable('http-compression', 'Enable/disable to allow HTTP compression over SSL-VPN tunnels.'),
     enable('http-only-cookie', 'Enable/disable SSL-VPN support for HttpOnly cookies.', true),
-    count('port', 'Port the portal listens on.', 1, 65535, 10443),
+    { ...count('port', 'Port the portal listens on.', 1, 65535, 443), showDefault: true, noticeOnSet: sharesAdminHttpsPort },
     enable('port-precedence', 'Enable/disable, Enable means that if SSL-VPN connections are allowed on an interface admin GUI connections are blocked on that interface.', true),
     enable('auto-tunnel-static-route', 'Enable/disable to auto-create static routes for the SSL-VPN tunnel IP addresses.', true),
     choice('header-x-forwarded-for', 'Forward the same, add, or remove HTTP header.', [
@@ -925,7 +932,7 @@ export const VPN_SSL_SETTINGS: FortiTableSpec = {
 
     return context.device.applySslVpnSettings({
       enabled: object.effective('status')[0] === 'enable',
-      port: Number.parseInt(object.effective('port')[0] ?? '10443', 10),
+      port: Number.parseInt(object.effective('port')[0] ?? '443', 10),
       serverCertificate: object.effective('servercert')[0] ?? '',
       sourceInterfaces: [...object.effective('source-interface')],
       idleTimeout: Number.parseInt(object.effective('idle-timeout')[0] ?? '300', 10),
@@ -941,6 +948,7 @@ export const VPN_SSL_SETTINGS: FortiTableSpec = {
       loginAttemptLimit: Number.parseInt(object.effective('login-attempt-limit')[0] ?? '2', 10),
       loginBlockTime: Number.parseInt(object.effective('login-block-time')[0] ?? '60', 10),
       httpOnlyCookie: object.effective('http-only-cookie')[0] !== 'disable',
+      precedesAdministration: object.effective('port-precedence')[0] !== 'disable',
       createsClientRoutes: object.effective('auto-tunnel-static-route')[0] !== 'disable',
       rules,
     });

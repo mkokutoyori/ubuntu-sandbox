@@ -2,7 +2,7 @@ import type { TcpStack } from '../../../tcp/TcpStack';
 import type { VdomContext } from '../vdom/VdomRegistry';
 import type { CertificateStore } from '../vpn/CertificateStore';
 import type { IScheduler } from '@/events/Scheduler';
-import { SslVpnPortal } from '../vpn/SslVpnPortal';
+import { SslVpnPortal, type SslVpnPortNeighbour } from '../vpn/SslVpnPortal';
 import { sslVpnInterface } from '../vpn/SslVpnInterface';
 import type { SslVpnTunnelHost } from '../vpn/SslVpnTunnels';
 import {
@@ -20,6 +20,7 @@ export interface FirewallPortalDeps {
     vdom: string, server: string, user: string, password: string,
   ) => Promise<RemoteAuthOutcome>;
   readonly scheduler: () => IScheduler;
+  readonly sslVpnNeighbour: SslVpnPortNeighbour;
   readonly sslVpnTunnelHost: (vdom: string) => Omit<SslVpnTunnelHost, 'random'>;
   readonly deliverSecondFactorCode?: (vdom: string, recipient: string, code: string) => Promise<boolean>;
 }
@@ -60,6 +61,7 @@ export function buildFirewallPortals(deps: FirewallPortalDeps): FirewallPortals 
       .map((rule) => ({ groups: rule.authGroups ?? [], users: rule.authUsers ?? [], destinations: rule.destination })),
     addressRanges: (vdom, names) => deps.vdom(vdom).objects.ipv4RangesOf(names),
     tunnelHost: deps.sslVpnTunnelHost,
+    neighbour: deps.sslVpnNeighbour,
     log: (vdom, draft) => { deps.vdom(vdom).logs.append(draft); },
     groupsOf: (user, address) => deps.vdom(deps.vdomOfClient(address)).users.groupsOf(user),
     certificate: (name) => {

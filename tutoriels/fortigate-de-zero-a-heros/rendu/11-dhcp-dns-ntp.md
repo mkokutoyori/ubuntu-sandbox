@@ -99,10 +99,10 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:36
 Sending on   LPF/eth0/02:00:00:00:00:36
 Sending on   Socket/fallback
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xbe5c39ca)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xd7002548)
 DHCPOFFER of 192.168.30.100 from 192.168.30.1
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0xbe5c39ca)
-DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0xbe5c39ca)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0xd7002548)
+DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0xd7002548)
 bound to 192.168.30.100 -- renewal in 43200 seconds.
 root@PC-SALLE:~# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
@@ -157,12 +157,12 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:36
 Sending on   LPF/eth0/02:00:00:00:00:36
 Sending on   Socket/fallback
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x18cb7e2e)
-DHCPNAK from 192.168.30.1 (xid=0x18cb7e2e)
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x40a2f5d9)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x49f0423f)
+DHCPNAK from 192.168.30.1 (xid=0x49f0423f)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xd1c12731)
 DHCPOFFER of 192.168.30.50 from 192.168.30.1
-DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0x40a2f5d9)
-DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0x40a2f5d9)
+DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0xd1c12731)
+DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0xd1c12731)
 bound to 192.168.30.50 -- renewal in 43200 seconds.
 root@PC-SALLE:~# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
@@ -252,7 +252,7 @@ root@PC-SALLE:~# dig @192.168.30.1 srv-web.brumevent.local
 ; (1 server found)
 ;; global options: +cmd
 ;; Got answer:
-;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 232
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 256
 ;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
 
 ;; OPT PSEUDOSECTION:

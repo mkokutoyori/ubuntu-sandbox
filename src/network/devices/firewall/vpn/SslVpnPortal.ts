@@ -1,7 +1,7 @@
 import { HttpsServerSession, type HttpsByteStream } from '../../../http/https/HttpsServerSession';
 import type { HttpMessage } from '../../../http/semantics/types';
 import type { Http1Peer } from '../../../http/http1/Http1ServerSession';
-import type { TcpStack } from '../../../tcp/TcpStack';
+import type { TcpListener, TcpSocket, TcpStack } from '../../../tcp/TcpStack';
 import type { X509Certificate } from '../../../pki/X509Certificate';
 import type { PkiPrivateKey } from '../../../pki/PkiKeyPair';
 import type { IScheduler, TimerHandle } from '@/events/Scheduler';
@@ -13,7 +13,7 @@ import { SSL_VPN_MESSAGES, sslVpnLog, type SslVpnLogFacts } from './SslVpnEventL
 import { SslVpnLoginGuard } from './SslVpnLoginGuard';
 import { deniedPage, loginPage, portalPage, tunnelConfiguration, welcomePage, type SplitRoute } from './SslVpnPages';
 
-export const SSL_VPN_DEFAULT_PORT = 10443;
+export const SSL_VPN_DEFAULT_PORT = 443;
 const COOKIE_NAME = 'SVPNCOOKIE';
 const NO_ADDRESS = '0.0.0.0';
 
@@ -51,6 +51,14 @@ export interface SslVpnPolicyReach {
   readonly destinations: readonly string[];
 }
 
+export interface SslVpnPortNeighbour {
+  claimPort(port: number): void;
+  releasePort(port: number): void;
+  interfaceOwning(address: string): string | undefined;
+  servesAdministration(iface: string, port: number): boolean;
+  onUnclaimed(socket: TcpSocket): void;
+}
+
 export interface SslVpnPortalDeps {
   readonly tcp: TcpStack;
   readonly authenticate: (
@@ -63,6 +71,7 @@ export interface SslVpnPortalDeps {
   readonly addressRanges?: (vdom: string, names: readonly string[]) => readonly string[];
   readonly tunnelHost?: (vdom: string) => Omit<SslVpnTunnelHost, 'random'>;
   readonly log?: (vdom: string, draft: FirewallLogDraft) => void;
+  readonly neighbour?: SslVpnPortNeighbour;
 }
 
 export interface SslVpnSettings {
@@ -86,6 +95,7 @@ export interface SslVpnSettings {
   readonly loginBlockTime?: number;
   readonly httpOnlyCookie?: boolean;
   readonly createsClientRoutes?: boolean;
+  readonly precedesAdministration?: boolean;
 }
 
 export const SSL_VPN_DEFAULTS: SslVpnSettings = Object.freeze({
@@ -128,6 +138,7 @@ function randomUint32(): number { return Math.floor(Math.random() * 2 ** 32); }
 
 export class SslVpnPortal {
   private session: HttpsServerSession | null = null;
+  private listener: TcpListener | null = null;
   private settings: SslVpnSettings = SSL_VPN_DEFAULTS;
   private readonly sessions: SslVpnSessionTable;
   private readonly tunnels: SslVpnTunnels;
@@ -177,7 +188,7 @@ export class SslVpnPortal {
       return 'SSL-VPN needs `set servercert <local-certificate>` before it can listen.';
     }
 
-    this.session = new HttpsServerSession(
+    const session = new HttpsServerSession(
       this.deps.tcp, settings.port,
       {
         serverCert: material.certificate, serverPrivateKey: material.privateKey,
@@ -185,18 +196,44 @@ export class SslVpnPortal {
         onConnection: (peer) => this.log(SSL_VPN_MESSAGES.newConnection, { remoteIp: peer.ip }),
       },
       (request, peer) => this.respond(request, peer));
+    this.deps.neighbour?.claimPort(settings.port);
     try {
-      this.session.start({ processName: 'sslvpnd', pid: 0 });
+      this.listener = this.deps.tcp.listen(settings.port, {
+        onAccept: (socket) => { this.dispatch(session, socket); },
+        identity: { processName: 'sslvpnd', pid: 0 },
+      });
+      this.session = session;
     } catch {
-      this.session = null;
+      this.deps.neighbour?.releasePort(settings.port);
       return `SSL-VPN cannot listen on port ${settings.port}.`;
     }
     return undefined;
   }
 
   stop(): void {
-    this.session?.stop();
     this.session = null;
+    if (this.listener === null) return;
+    this.deps.tcp.closeListener(this.listener.localPort);
+    this.deps.neighbour?.releasePort(this.listener.localPort);
+    this.listener = null;
+  }
+
+  private dispatch(session: HttpsServerSession, socket: TcpSocket): void {
+    const { neighbour } = this.deps;
+    const iface = neighbour?.interfaceOwning(socket.localIp);
+    if (neighbour === undefined || iface === undefined || this.claims(iface)) session.adopt(socket);
+    else neighbour.onUnclaimed(socket);
+  }
+
+  private listensOn(iface: string): boolean {
+    const { sourceInterfaces } = this.settings;
+    return sourceInterfaces.includes('any') || sourceInterfaces.includes(iface);
+  }
+
+  claims(iface: string): boolean {
+    const { port, precedesAdministration = true } = this.settings;
+    if (!this.listensOn(iface)) return false;
+    return precedesAdministration || this.deps.neighbour?.servesAdministration(iface, port) !== true;
   }
 
   closeEverything(): void {
@@ -215,8 +252,8 @@ export class SslVpnPortal {
   rules(): readonly SslVpnAuthenticationRule[] { return this.settings.rules; }
 
   admitsSource(iface: string, matchesAddress: (names: readonly string[]) => boolean): boolean {
-    const { sourceInterfaces, sourceAddresses = [], sourceAddressNegated = false } = this.settings;
-    if (!sourceInterfaces.includes('any') && !sourceInterfaces.includes(iface)) return false;
+    const { sourceAddresses = [], sourceAddressNegated = false } = this.settings;
+    if (!this.listensOn(iface)) return false;
     return sourceAddresses.length === 0 || matchesAddress(sourceAddresses) !== sourceAddressNegated;
   }
 

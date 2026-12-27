@@ -146,7 +146,7 @@ config firewall policy
 end
 ```
 
-Deux réglages comptent ici : `utm-status enable` (active l'inspection) et `webfilter-profile "WEB-Agence"` (le profil). Le mode `flow` étant celui par défaut, `show` ne le répète pas. La ligne `ssl-ssh-profile "certificate-inspection"` règle la façon dont le trafic chiffré est traité : ce sera le sujet du chapitre 24.
+Deux réglages comptent ici : `utm-status enable` (active l'inspection) et `webfilter-profile "WEB-Agence"` (le profil). Le mode `flow` étant celui par défaut, `show` ne le répète pas. La ligne `ssl-ssh-profile "certificate-inspection"` règle la façon dont le trafic chiffré est traité : ce sera le sujet du chapitre 25.
 
 Testons. D'abord un site qui n'est pas sur la liste :
 
@@ -171,7 +171,7 @@ FGT-01 # execute log display
 1 logs found.
 [... 2 lignes omises ...]
 
-1: date=2026-12-22 time=08:30:17 eventtime=1797924617000433000 logid="0315012544" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" eventtype="urlfilter" policyid=1 sessionid=2 srcip=192.168.10.10 srcport=54046 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 service="HTTP" hostname="example.com" profile="WEB-Agence" action="blocked" url="http://example.com/" direction="outgoing" msg="URL was blocked because it is in the URL filter list"
+1: date=2026-12-22 time=08:30:17 eventtime=1797924617000433000 logid="0315012544" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0000278553" eventtype="urlfilter" policyid=1 sessionid=2 srcip=192.168.10.10 srcport=52966 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 service="HTTP" hostname="example.com" profile="WEB-Agence" action="blocked" url="http://example.com/" direction="outgoing" msg="URL was blocked because it is in the URL filter list"
 ```
 
 Cette fois, la catégorie est **3** : les journaux **UTM** (*Unified Threat Management*, gestion unifiée des menaces), qui enregistrent ce que les profils détectent. On y lit `subtype="webfilter"`, `action="blocked"`, le nom d'hôte (`example.com`) et le profil qui a décidé : tout ce qu'il faut pour répondre à « qui a tenté d'aller où ? ».
@@ -195,7 +195,7 @@ Les filtres placés d'office bloquent les catégories dangereuses (26, 61, 86…
 
 ```console
 root@pc-admin:~# curl -sS -m 5 -H "Host: www.casino.example" http://198.51.100.10/
-<html><head><title>Web Filter Block Override</title></head><body><h1>Web Page Blocked</h1><p>You have tried to access a web page which is in violation of your Internet usage policy.</p><p>Category: Gambling</p><p>URL: www.casino.example/</p><p><a href="https://192.168.10.1:8020/ad3fea742cfc43d6">Proceed</a></p></body></html>
+<html><head><title>Web Filter Block Override</title></head><body><h1>Web Page Blocked</h1><p>You have tried to access a web page which is in violation of your Internet usage policy.</p><p>Category: Gambling</p><p>URL: www.casino.example/</p><p><a href="https://192.168.10.1:8020/681ca685723fbbaa">Proceed</a></p></body></html>
 ```
 
 L'adresse derrière **Proceed** appartient au FortiGate (port `8020`) : cliquer dessus ouvre la catégorie à ce poste pendant cinq minutes (`warn-duration`), puis l'avertissement revient.

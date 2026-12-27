@@ -11,6 +11,7 @@ import type { VdomSessions } from '../ha/HaTypes';
 import type { VdomContext } from '../vdom/VdomRegistry';
 import type { CertificateStore } from '../vpn/CertificateStore';
 import type { SslVpnTunnelHost } from '../vpn/SslVpnTunnels';
+import type { SslVpnPortNeighbour } from '../vpn/SslVpnPortal';
 import type { RemoteAuthOutcome } from '../auth/AuthPortal';
 import { buildFirewallPortals, type FirewallPortals } from '../auth/FirewallPortals';
 import { buildFirewallHa, type FirewallHa } from '../ha/FirewallHa';
@@ -40,6 +41,7 @@ export interface ManagementHost {
   vdom(name?: string): VdomContext;
   certificates(): CertificateStore;
   vdomOfClient(address: string): string;
+  readonly sslVpnNeighbour: SslVpnPortNeighbour;
   sslVpnTunnelHost(vdom: string): Omit<SslVpnTunnelHost, 'random'>;
   remoteAuthenticate(
     vdom: string, server: string, user: string, password: string,
@@ -125,6 +127,7 @@ export function buildManagementServices(host: ManagementHost): ManagementService
     certificates: () => host.certificates(),
     vdomOfClient: (address) => host.vdomOfClient(address),
     scheduler: () => host.scheduler(),
+    sslVpnNeighbour: host.sslVpnNeighbour,
     sslVpnTunnelHost: (vdom) => host.sslVpnTunnelHost(vdom),
     remoteAuthenticate: (vdom, server, user, password) =>
       host.remoteAuthenticate(vdom, server, user, password),

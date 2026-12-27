@@ -836,6 +836,7 @@ export interface FortiSslVpnPatch {
   readonly loginBlockTime?: number;
   readonly httpOnlyCookie?: boolean;
   readonly createsClientRoutes?: boolean;
+  readonly precedesAdministration?: boolean;
   readonly rules: readonly FortiSslVpnRulePatch[];
 }
 

@@ -64,10 +64,10 @@ FGT-01 # execute log filter field action "blocked"
 FGT-01 # execute log display
 3 logs found.
 [... 5 lignes omises ...]
-3: date=2026-12-22 time=08:30:17 eventtime=1797924617000576300 logid="0315012544" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" eventtype="urlfilter" policyid=1 sessionid=7 srcip=192.168.10.10 srcport=54076 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 service="HTTP" hostname="www.jeux-en-ligne.test" profile="WEB-Agence" action="blocked" url="http://www.jeux-en-ligne.test/" direction="outgoing" msg="URL was blocked because it is in the URL filter list"
+3: date=2026-12-22 time=08:30:17 eventtime=1797924617000576300 logid="0315012544" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0000278553" eventtype="urlfilter" policyid=1 sessionid=7 srcip=192.168.10.10 srcport=53012 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 service="HTTP" hostname="www.jeux-en-ligne.test" profile="WEB-Agence" action="blocked" url="http://www.jeux-en-ligne.test/" direction="outgoing" msg="URL was blocked because it is in the URL filter list"
 ```
 
-Le champ `profile="WEB-Agence"` désigne le profil qui a pris la décision, et `url=` l'adresse demandée. Voilà exactement ce que demandera l'auditeur : une preuve horodatée qui dit **quel poste** a essayé d'aller **où**, et **quelle règle** l'a arrêté. Le poste, pas encore la personne : pour lire un nom à la place d'une adresse, rendez-vous au chapitre 22.
+Le champ `profile="WEB-Agence"` désigne le profil qui a pris la décision, et `url=` l'adresse demandée. Voilà exactement ce que demandera l'auditeur : une preuve horodatée qui dit **quel poste** a essayé d'aller **où**, et **quelle règle** l'a arrêté. Le poste, pas encore la personne : pour lire un nom à la place d'une adresse, rendez-vous au chapitre 23.
 
 Reste la dernière question. La politique 4 autorise le LAN à joindre le serveur de la DMZ ; elle n'a **pas** de profil web attaché. Le filtrage est donc une propriété de **chaque politique**, pas du pare-feu entier : une politique sans profil ne regarde pas le contenu. C'est à la fois la souplesse du système et son piège : en audit, on vérifie politique par politique quelles protections sont réellement attachées.
 

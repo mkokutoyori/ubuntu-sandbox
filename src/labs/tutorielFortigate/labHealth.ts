@@ -43,6 +43,12 @@ const vpnWork = (lab: string): readonly TutorialStep[] => health(lab, [
   fortios('nomade-identifie', 'diagnose vpn ike gateway list name VPN-Nomades', [/paul\.martin/, /192\.168\.201\.1\d/]),
 ]);
 
+const sslVpnWorks = (lab: string): readonly TutorialStep[] => health(lab, [
+  host('ipsec-bloque', 'PORTABLE', 'ipsec up siege', [/establishing connection 'siege' failed/]),
+  host('ssl-vpn', 'PORTABLE', 'systemctl start openfortivpn@agence\nping -c 3 192.168.10.10', [/3 received, 0% packet loss/]),
+  fortios('session', 'get vpn ssl monitor', [/marie\.durand +GRP-Teletravailleurs/, /192\.168\.202\.10/]),
+]);
+
 const ospfWork = (lab: string): readonly TutorialStep[] => health(lab, [
   fortios('voisin', 'get router info ospf neighbor', [/Full/], { advanceMs: SETTLE_MS }),
   fortios('defaut-ospf', 'get router info routing-table ospf', [/O\*E2\s+0\.0\.0\.0\/0/]),
@@ -176,6 +182,7 @@ export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '02-politiques-et-nat.json': [...campusBase('02'), ...lanReachesGateway('02'), ...policiesWork('02')],
   '03-services-et-inspection.json': [...campusBase('03'), ...lanReachesGateway('03'), ...policiesWork('03'), ...servicesWork('03')],
   '04-vpn-ipsec.json': [...campusBase('04'), ...policiesWork('04'), ...vpnWork('04')],
+  '27-ssl-vpn.json': [...campusBase('27'), ...policiesWork('27'), ...sslVpnWorks('27')],
   '05-routage-dynamique.json': [...campusBase('05'), ...ospfWork('05'), ...vpnWork('05')],
   '06-sdwan-depart.json': [...SDWAN_BASE('06d'), ...health('06d', [fortios('usine', 'get system status', [/^Hostname: FGT-SD$/m], {}, 'FGT-SD')])],
   '06-sdwan.json': [...SDWAN_BASE('06'), ...sdwanWorks('06')],

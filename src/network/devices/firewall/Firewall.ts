@@ -895,6 +895,13 @@ export class Firewall extends Equipment {
       vdom: (v?: string) => this.getVdom(v),
       certificates: () => this.getCertificateStore(),
       vdomOfClient: (address) => this.vdomOfClient(address),
+      sslVpnNeighbour: {
+        claimPort: (port) => { this.adminServer?.yieldPort(port); },
+        releasePort: (port) => { this.adminServer?.reclaimPort(port); },
+        interfaceOwning: (address) => this.interfaces.owningInterface(address),
+        servesAdministration: (iface, port) => this.management.servesPort(iface, port),
+        onUnclaimed: (socket) => { this.serveUninterceptedConnection(socket); },
+      },
       sslVpnTunnelHost: (vdom) => this.sslVpnTunnelHost(vdom),
       remoteAuthenticate: (vdom, s1, u, p) => this.remoteAuthenticate(vdom, s1, u, p),
       deliverSecondFactorCode: (vdom, recipient, code) => this.deliverSecondFactorCode(vdom, recipient, code),
@@ -2008,9 +2015,12 @@ export class Firewall extends Equipment {
     return this.getPort(iface) !== undefined || isNafInterface(iface) || isSslVpnInterface(iface);
   }
 
-  private admitsSslVpn(iface: string, packet: IPv4Packet): boolean {
+  private admitsPublishedTcp(iface: string, packet: IPv4Packet): boolean {
     const segment = packet.payload as { readonly destinationPort?: number } | undefined;
-    if (!this.sslVpn.isListening() || segment?.destinationPort !== this.sslVpn.port()) return true;
+    const serving = this.servingInterface(iface, packet);
+    const port = segment?.destinationPort;
+    if (!this.sslVpn.isListening() || port !== this.sslVpn.port()) return this.management.admitsTcp(serving, packet);
+    if (!this.sslVpn.claims(serving)) return this.management.isServicePort(port) && this.management.admitsTcp(serving, packet);
     const objects = this.getObjectStore(this.sslVpn.vdom());
     return this.sslVpn.admitsSource(iface, (names) => objects.matchesAnyAddress(names, packet.sourceIP.toString()));
   }
@@ -4672,7 +4682,7 @@ export class Firewall extends Equipment {
       handleSnmp: (iface, p) => { this.snmpService?.handleUdp(iface, p); },
       handleTcp: (iface, p) => { this.tcp.handleIp(iface, p.sourceIP, p); },
       admitsTcp: (iface, p) => this.admitsExplicitProxy(this.servingInterface(iface, p), p)
-        && this.admitsSslVpn(iface, p) && this.management.admitsTcp(this.servingInterface(iface, p), p),
+        && this.admitsPublishedTcp(iface, p),
       allowsPing: (iface, p) => this.allowsAccess(this.servingInterface(iface, p), 'ping'),
       reply: (iface, p) => { this.forward(iface, p); },
       localInVerdict: (iface, p) => this.localInVerdict(iface, p),
