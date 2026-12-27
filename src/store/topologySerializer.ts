@@ -28,6 +28,7 @@
  *                    across the round-trip, not just the narrow fields above.
  */
 
+import { rewriteFormerUfwRules } from '@/network/devices/linux/ufw/FormerRulesFile';
 import { ETC_RESOLV_CONF } from '@/network/devices/linux/net/ResolvConfPaths';
 import { belongsTo } from '@/network/devices/deviceFamilies';
 import { ciscoConfigReplayLines } from '@/network/devices/shells/cisco/ciscoConfigReplay';
@@ -1728,6 +1729,7 @@ function restoreLinuxFiles(
     vfs.createSymlink(link.path, link.target, link.uid, link.gid);
   }
   restoreFileContents(vfs, files.filter((file) => !holdsFormerResolverState(file)));
+  rewriteFormerUfwRules(vfs);
   for (const d of directories) if (d.attributes !== undefined) vfs.setInodeFlags(d.path, d.attributes);
 }
 

@@ -49,7 +49,7 @@ const occurrences = (words: readonly string[], word: string): number => words.fi
 const isDirection = (word: string | undefined): boolean => word?.toLowerCase() === 'in' || word?.toLowerCase() === 'out';
 const isLog = (word: string | undefined): boolean => word?.toLowerCase() === 'log' || word?.toLowerCase() === 'log-all';
 
-const hexOf = (text: string): string => [...new TextEncoder().encode(text)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+export const hexOf = (text: string): string => [...new TextEncoder().encode(text)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 
 export class UfwCommandLine {
   constructor(private readonly services: ServicePortLookup) {}
