@@ -58,6 +58,7 @@ const RECOVERY_ROUNDS = 5;
 
 async function serveNames(bench: LabWorkbench, web: Parameters<LabWorkbench['shell']>[0]) {
   await bench.shell(web, 'sudo apt install -y bind9');
+  await bench.writeFile(web, '/etc/bind/named.conf.options', 'options { directory "/var/cache/bind"; recursion no; };');
   await bench.writeFile(web, '/etc/bind/named.conf.local', 'zone "un.lab" { type master; file "/etc/bind/db.un.lab"; };');
   await bench.writeFile(web, '/etc/bind/db.un.lab', '$TTL 300\n@ IN SOA ns.un.lab. root.un.lab. ( 1 3600 600 86400 300 )\n@ IN NS ns.un.lab.\n@ IN A 10.2.0.10\nns IN A 10.2.0.10\n');
   await bench.shell(web, 'sudo systemctl restart named');

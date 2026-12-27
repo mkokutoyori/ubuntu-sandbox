@@ -68,11 +68,10 @@ describe('la capacité du volume est celle du système de fichiers', () => {
 
   it('`df` montre la place consommée juste après', async () => {
     const pc = box();
-    vfsOf(pc).setCapacityBytes(200 * 1024 * 1024); // 200 M
+    vfsOf(pc).setCapacityBytes(vfsOf(pc).usedBytes() + 200 * 1024 * 1024);
 
     await pc.executeCommand('truncate -s 150M /tmp/gros');
 
-    // 150 sur 200 : le pourcentage doit avoir bougé pour de bon.
     const out = await pc.executeCommand('df -h /');
     expect(out).toMatch(/7[5-9]%|8[0-9]%/);
   });

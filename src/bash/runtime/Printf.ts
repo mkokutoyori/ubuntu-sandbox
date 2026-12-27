@@ -232,7 +232,7 @@ export function fixed(value: number, precision: number): string {
   return precision > 0 ? `${integer}.${fraction}` : integer;
 }
 
-function exponential(value: number, precision: number): string {
+export function exponential(value: number, precision: number): string {
   if (value === 0) return `${precision > 0 ? `0.${'0'.repeat(precision)}` : '0'}e+00`;
   const exact = Math.abs(value).toExponential(Math.min(100, precision + 25));
   const [mantissa, exponentText] = exact.split('e');
@@ -266,7 +266,7 @@ export function formatGeneral(value: number, precision: number, alternate: boole
   return text;
 }
 
-function hexFloat(value: number, upper: boolean): string {
+export function hexFloat(value: number, upper: boolean): string {
   if (value === 0) return upper ? '0X0P+0' : '0x0p+0';
   let exponent = Math.floor(Math.log2(Math.abs(value)));
   let mantissa = Math.abs(value) / 2 ** exponent;

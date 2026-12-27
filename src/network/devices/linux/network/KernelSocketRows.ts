@@ -1,4 +1,5 @@
 import type { ProtocolSocketState, SocketEntry, SocketTable } from '@/network/core/SocketTable';
+import { IPv6Address } from '@/network/core/types';
 import type { TcpListener, TcpSocket, TcpStack } from '@/network/tcp/TcpStack';
 import type { TcpInfo, TcpListenerQueues, TcpQueues, TcpSocketFacts, TcpTimer } from '@/network/tcp/TcpInfo';
 import { kernelComm } from '../LinuxProcessManager';
@@ -91,6 +92,13 @@ function ownerOf(
   };
 }
 
+const mapped = (address: string): string => new IPv6Address(`::ffff:${address}`).toString();
+
+const asTheProcessSeesIt = (row: KernelSocketRow): KernelSocketRow => (row.entry.viaIpv6 !== true ? row
+  : { ...row, entry: { ...row.entry, localAddress: mapped(row.entry.localAddress), remoteAddress: mapped(row.entry.remoteAddress) } });
+
+export const wireAddressOf = (address: string): string => IPv6Address.tryParse(address)?.ipv4Mapped()?.toString() ?? address;
+
 export function kernelSocketRows(sources: KernelSocketSources): KernelSocketRow[] {
   const { table, stack, processes } = sources;
   const descriptorTables = new Map<number, ReadonlyMap<number, number>>();
@@ -158,5 +166,5 @@ export function kernelSocketRows(sources: KernelSocketSources): KernelSocketRow[
   return [
     ...rows.filter((row) => row.state === 'LISTEN'),
     ...rows.filter((row) => row.state !== 'LISTEN'),
-  ];
+  ].map(asTheProcessSeesIt);
 }

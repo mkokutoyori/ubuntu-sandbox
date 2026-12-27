@@ -185,8 +185,8 @@ Qui lance tout cela ? Souvenez-vous des minuteurs du chapitre précédent :
 ```console
 root@srv-tilleuls:~# systemctl list-timers apt-daily.timer apt-daily-upgrade.timer
 NEXT                        LEFT     LAST                        PASSED      UNIT                    ACTIVATES
-Wed 2026-12-23 22:06:56 UTC 6h left  Wed 2026-12-23 14:00:00 UTC 2h 1min ago apt-daily.timer         apt-daily.service
-Thu 2026-12-24 06:16:15 UTC 14h left Wed 2026-12-23 14:00:00 UTC 2h 1min ago apt-daily-upgrade.timer apt-daily-upgrade.service
+Wed 2026-12-23 22:06:56 UTC 6h left  Wed 2026-12-23 14:00:00 UTC 2h 0min ago apt-daily.timer         apt-daily.service
+Thu 2026-12-24 06:16:15 UTC 14h left Wed 2026-12-23 14:00:00 UTC 2h 0min ago apt-daily-upgrade.timer apt-daily-upgrade.service
 
 2 timers listed.
 Pass --all to see loaded but inactive timers, too.
@@ -268,9 +268,9 @@ root@srv-tilleuls:~# unattended-upgrade
 root@srv-tilleuls:~# echo $?
 0
 root@srv-tilleuls:~# tail -n 3 /var/log/unattended-upgrades/unattended-upgrades.log
-2026-12-23 16:01:10,225 INFO All upgrades installed
-2026-12-23 16:01:10,225 INFO Package systemd is blacklisted.
-2026-12-23 16:01:10,225 INFO Package systemd-sysv is blacklisted.
+2026-12-23 16:00:49,725 INFO All upgrades installed
+2026-12-23 16:00:49,725 INFO Package systemd is blacklisted.
+2026-12-23 16:00:49,725 INFO Package systemd-sysv is blacklisted.
 root@srv-tilleuls:~# ssh -V
 OpenSSH_8.9p1 Ubuntu-3ubuntu0.18, OpenSSL 3.0.2 15 Mar 2022
 ```

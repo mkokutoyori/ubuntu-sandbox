@@ -44,11 +44,11 @@ Et ce qui n'y était **pas** : le téléphone, donc les codes du chapitre 32 ; l
 On commence par ce qui n'a pas de serrure :
 
 ```console
-root@srv-tilleuls:~# wg set wg0 peer 'BDmnHDBWwoWRv5kh0sD6qAuKhN+QuII6r8Xw3yviPWc=' remove
+root@srv-tilleuls:~# wg set wg0 peer 'hRSw7mtL6djzVT5jb4Irvclv/gXHko90WPvolGnOgS8=' remove
 root@srv-tilleuls:~# sed -i '/^\[Peer\]/,$d' /etc/wireguard/wg0.conf
 root@srv-tilleuls:~# wg
 interface: wg0
-  public key: nYpBKgW0PmK8yQeBpzHS6lpE+GSG+gqo33i0OvPWgk0=
+  public key: B5u2FpEb4t6OxhB2d6WXYR10AbR8vpVEF7sOQdFY7DU=
   private key: (hidden)
   listening port: 51820
 root@srv-tilleuls:~# cat /etc/wireguard/wg0.conf | grep -c Peer
@@ -85,7 +85,7 @@ root@srv-tilleuls:~# sshd -t && systemctl reload ssh
 root@srv-tilleuls:~# sshd -T | grep -i revoked
 revokedkeys /etc/ssh/cles-revoquees
 root@srv-tilleuls:~# ssh-keygen -lf /etc/ssh/cles-revoquees
-256 SHA256:4bA4a5Ib50tqW3oIzRwUsn0FHSaFjPzZ9DrO39zR59s camille@portable (ED25519)
+256 SHA256:L1PnRvFbXNrIKzEmxHbFs53E+EmR/E0k9rbgzDx1F7A camille@portable (ED25519)
 ```
 
 `RevokedKeys` désigne un fichier de clés que `sshd` refusera **toujours**, quel que soit le compte, et même si quelqu'un les remet un jour dans un `authorized_keys`. Ce jour arrive plus souvent qu'on ne croit : on restaure une vieille sauvegarde, et la clé volée revient avec elle.
@@ -112,13 +112,13 @@ Camille s'est aperçue du vol à 19 heures. Le sac, lui, a pu disparaître une h
 root@srv-tilleuls:~# grep 'Accepted' /var/log/auth.log | grep -c '10\.8\.0\.2'
 7
 root@srv-tilleuls:~# grep 'Accepted' /var/log/auth.log | tail -n 3
-Dec 23 17:28:36 srv-tilleuls sshd[652]: Accepted publickey for camille from 192.168.10.10 port 59506 ssh2: ED25519 SHA256:EhByTi/QWM6uUrBMrqV3KrP+3KZmM8xMSfCSy4FEzKc
-Dec 23 17:30:39 srv-tilleuls sshd(pam_google_authenticator)[5417]: Accepted google_authenticator for camille
-Dec 23 17:30:39 srv-tilleuls sshd[5417]: Accepted keyboard-interactive/pam for camille from 10.8.0.2 port 46452 ssh2
+Dec 23 17:28:43 srv-tilleuls sshd[652]: Accepted publickey for camille from 192.168.10.10 port 40974 ssh2: ED25519 SHA256:SonVtrj3Yy6wzVOoL8hBlJz64MFSDlaZPx0YaFiDNMo
+Dec 23 17:30:45 srv-tilleuls sshd(pam_google_authenticator)[5417]: Accepted google_authenticator for camille
+Dec 23 17:30:45 srv-tilleuls sshd[5417]: Accepted keyboard-interactive/pam for camille from 10.8.0.2 port 46148 ssh2
 root@srv-tilleuls:~# last -n 5 camille
-camille  pts/0        192.168.10.10    Wed Dec 23 16:04 - 16:04  (00:00)
-camille  pts/0        192.168.10.10    Wed Dec 23 16:03 - 16:03  (00:00)
-camille  pts/0        192.168.10.10    Wed Dec 23 16:02 - 16:02  (00:00)
+camille  pts/2        192.168.10.10    Wed Dec 23 16:04 - 16:04  (00:00)
+camille  pts/2        192.168.10.10    Wed Dec 23 16:03 - 16:03  (00:00)
+camille  pts/2        192.168.10.10    Wed Dec 23 16:02 - 16:02  (00:00)
 
 wtmp begins Wed Dec 23 13:59:57 2026
 ```
@@ -254,7 +254,7 @@ Alors seulement, on accepte :
 root@srv-tilleuls:~# aide --update --config=/etc/aide/aide.conf > /dev/null
 root@srv-tilleuls:~# cp /var/lib/aide/aide.db.new /var/lib/aide/aide.db
 root@srv-tilleuls:~# sha256sum /var/lib/aide/aide.db
-b2987d6051213cf88d7cef792af280d7e9576c639aefd2c3a4dbc983182adafd  /var/lib/aide/aide.db
+39dc49cbc03c4747911b72ef3fd05dc952dc218763757f0d0a15ef2710a9b125  /var/lib/aide/aide.db
 ```
 
 L'empreinte ira au coffre, comme au chapitre 35, dès que le prochain ordinateur aura sa propre clé. En attendant, recopiez-la sur la feuille : c'est aussi un endroit que le serveur ne peut pas modifier.
@@ -268,12 +268,12 @@ root@pc-pirate:~# nmap -Pn 192.168.20.10
 Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-23 17:30 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000042s latency).
-Not shown: 981 filtered tcp ports (no-response), 17 filtered tcp ports (admin-prohibited)
+Not shown: 977 filtered tcp ports (no-response), 21 filtered tcp ports (admin-prohibited)
 PORT    STATE SERVICE
 80/tcp  open  http
 443/tcp open  https
 
-Nmap done: 1 IP address (1 host up) scanned in 10.80 seconds
+Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
 ```
 
 Au chapitre 1, trois portes s'ouvraient au monde entier : FTP, SSH et le site. La première n'existe plus, la deuxième est murée. Il reste le site web, volontairement, et chiffré. Et le VPN ? Il n'apparaît pas : `nmap` a regardé les ports TCP, WireGuard écoute en UDP, et ne répond de toute façon qu'à ceux qu'il connaît.

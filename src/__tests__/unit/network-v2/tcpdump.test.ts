@@ -786,7 +786,7 @@ describe('tcpdump Command Suite', () => {
       await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
       await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
-      const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 dst 10.0.0.1', async () => {
+      const output = await captureWithTraffic(pc1, 'sudo tcpdump -n -c 1 dst 10.0.0.1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
       });
       expect(output).toContain('10.0.0.1');
@@ -819,7 +819,7 @@ describe('tcpdump Command Suite', () => {
       await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
       await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
-      const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 dst net 10.0.0.0/24', async () => {
+      const output = await captureWithTraffic(pc1, 'sudo tcpdump -n -c 1 dst net 10.0.0.0/24', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
       });
       expect(output).toContain('10.0.0.1');

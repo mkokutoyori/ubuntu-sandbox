@@ -6,10 +6,10 @@ import { getoptDiagnostic, shortOptions } from '../Getopt';
 import type { ArpSocketPacket, RawArpSocket } from '../../../EndHost';
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
-import { INT_MAX, strtolOrErr } from './IputilsCommon';
+import { INT_MAX, IPUTILS_VERSION_LINE, strtolOrErr } from './IputilsCommon';
 import type { PingTiming } from './Ping';
 
-const VERSION = 'arping from iputils 20211215';
+const VERSION = `arping ${IPUTILS_VERSION_LINE}`;
 const USAGE = [
   '', 'Usage:', '  arping [options] <destination>', '', 'Options:',
   '  -f            quit on first reply', '  -q            be quiet', '  -b            keep on broadcasting, do not unicast',

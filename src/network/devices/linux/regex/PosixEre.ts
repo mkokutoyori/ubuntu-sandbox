@@ -1,3 +1,5 @@
+import { EreAutomaton } from './EreAutomaton';
+
 export class PosixRegexError extends Error {}
 
 export const MESSAGES = {
@@ -64,6 +66,8 @@ function classLiteral(character: string): string {
   return character === '\\' || character === ']' || character === '^' || character === '-' || character === '[' ? `\\${character}` : character;
 }
 
+const repeatsInside = (source: string): boolean => /[*+|]|\{\d+,/.test(source.replace(/\\.|\[(?:\\.|[^\]\\])*\]/g, ''));
+
 interface BracketElement {
   readonly kind: 'char' | 'class' | 'equivalence';
   readonly text: string;
@@ -76,8 +80,10 @@ class EreParser {
   private completed = new Set<number>();
   hasAlternation = false;
   hasQuantifier = false;
+  repeatsGroup = false;
+  nestsRepetition = false;
 
-  constructor(pattern: string, private readonly ignoreCase = false, private readonly directCompile: { readonly notBol?: boolean } | null = null, private readonly rightParenIsError = false) {
+  constructor(pattern: string, private readonly ignoreCase = false, private readonly directCompile: { readonly notBol?: boolean } | null = null, private readonly rightParenIsError = false, private readonly awkSyntax = false) {
     this.chars = Array.from(pattern);
   }
 
@@ -124,6 +130,7 @@ class EreParser {
 
   private parseExpression(depth: number): string {
     const character = this.chars[this.position++];
+    if (this.awkSyntax && (character === '*' || character === '+' || character === '?' || character === '{')) return this.parseDuplications(literal(character));
     switch (character) {
       case '*': case '+': case '?': case '{':
         throw new PosixRegexError(MESSAGES.repeat);
@@ -178,10 +185,15 @@ class EreParser {
       if (next === '*' || next === '+' || next === '?') {
         this.position++;
         this.hasQuantifier = true;
+        this.repeatsGroup ||= source.includes('(');
+        if (next !== '?') this.nestsRepetition ||= repeatsInside(source);
         source = `(?:${source})${next}`;
       } else if (next === '{') {
+        if (this.awkSyntax && !/^\{(\d+(,\d*)?|,\d+)\}/.test(this.chars.slice(this.position, this.position + 14).join(''))) return source;
         this.position++;
         this.hasQuantifier = true;
+        this.repeatsGroup ||= source.includes('(');
+        this.nestsRepetition ||= repeatsInside(source);
         source = this.parseInterval(source);
       } else return source;
     }
@@ -268,6 +280,7 @@ class EreParser {
       return this.parseBracketSymbol(this.chars[this.position + 1]);
     }
     this.position++;
+    if (character === '\\' && this.awkSyntax && this.peek() !== undefined) return { kind: 'char', text: this.chars[this.position++] };
     if (character === '-' && !acceptHyphen && this.peek() !== ']') throw new PosixRegexError(MESSAGES.range);
     return { kind: 'char', text: character };
   }
@@ -302,6 +315,7 @@ const LONGEST_SEARCH_LIMIT = 2000;
 interface EreVariant {
   readonly source: string;
   readonly scanner: RegExp;
+  readonly automaton: EreAutomaton | null;
 }
 
 export class CompiledEre {
@@ -310,33 +324,63 @@ export class CompiledEre {
   private readonly flags: string;
   private readonly variants: { readonly normal: EreVariant; withoutLineStart: EreVariant | null };
   private readonly ambiguous: boolean;
+  private readonly nested: boolean;
+  private readonly lengthened = new Map<string, RegExp>();
 
-  constructor(private readonly pattern: string, private readonly ignoreCase: boolean) {
-    const parser = new EreParser(pattern, ignoreCase, {});
+  constructor(private readonly pattern: string, private readonly ignoreCase: boolean, private readonly awkSyntax = false) {
+    const parser = new EreParser(pattern, ignoreCase, {}, false, awkSyntax);
     this.source = parser.parse();
     this.groupCount = parser.groupCount;
-    this.ambiguous = parser.hasAlternation || parser.hasQuantifier;
+    this.ambiguous = parser.hasAlternation || (awkSyntax ? parser.repeatsGroup : parser.hasQuantifier);
     this.flags = `du${ignoreCase ? 'i' : ''}`;
-    this.variants = { normal: { source: this.source, scanner: new RegExp(this.source, `g${this.flags}`) }, withoutLineStart: null };
+    this.nested = parser.nestsRepetition;
+    this.variants = { normal: this.compiled(this.source), withoutLineStart: null };
+  }
+
+  private compiled(source: string): EreVariant {
+    return { source, scanner: new RegExp(source, `g${this.flags}`), automaton: this.ambiguous || this.nested ? EreAutomaton.from(source, this.ignoreCase) : null };
   }
 
   private variant(notBol: boolean): EreVariant {
     if (!notBol) return this.variants.normal;
     if (this.variants.withoutLineStart === null) {
-      const source = new EreParser(this.pattern, this.ignoreCase, { notBol: true }).parse();
-      this.variants.withoutLineStart = { source, scanner: new RegExp(source, `g${this.flags}`) };
+      const source = new EreParser(this.pattern, this.ignoreCase, { notBol: true }, false, this.awkSyntax).parse();
+      this.variants.withoutLineStart = this.compiled(source);
     }
     return this.variants.withoutLineStart;
   }
 
+  test(text: string): boolean {
+    const { scanner, automaton } = this.variants.normal;
+    if (this.nested && automaton !== null) return automaton.longestFrom(text, 0, false) !== null;
+    scanner.lastIndex = 0;
+    return scanner.test(text);
+  }
+
   exec(text: string, from: number, notBol = false): EreMatch | null {
     const variant = this.variant(notBol);
+    const { automaton } = variant;
+    if (this.nested && automaton !== null) return this.spanning(text, automaton.longestFrom(text, from, false), variant.source);
     variant.scanner.lastIndex = from;
     const found = variant.scanner.exec(text);
     if (found === null) return null;
+    if (automaton !== null) return this.spanning(text, automaton.longestFrom(text, found.index, true), variant.source);
     let match = this.describe(found);
     if (this.ambiguous && text.length <= LONGEST_SEARCH_LIMIT) match = this.lengthen(text, match, variant.source);
     return match;
+  }
+
+  private spanning(text: string, span: { readonly index: number; readonly end: number } | null, source: string): EreMatch | null {
+    if (span === null) return null;
+    let groups: EreMatch['groups'] | null = this.groupCount === 0 ? [] : null;
+    const { index, end } = span;
+    const capture = (): EreMatch['groups'] => {
+      const forced = this.reaching(source, Array.from(text.slice(end)).length);
+      forced.lastIndex = index;
+      const found = forced.exec(text);
+      return found === null ? [] : this.describe(found).groups;
+    };
+    return { index, end, get groups() { groups ??= capture(); return groups; } };
   }
 
   private describe(found: RegExpExecArray): EreMatch {
@@ -346,11 +390,20 @@ export class CompiledEre {
     return { index: found.index, end: found.index + found[0].length, groups };
   }
 
+  private reaching(source: string, remaining: number): RegExp {
+    const key = `${remaining} ${source === this.source}`;
+    const known = this.lengthened.get(key);
+    if (known !== undefined) return known;
+    const compiled = new RegExp(`(?:${source})(?=[^]{${remaining}}$)`, `y${this.flags}`);
+    this.lengthened.set(key, compiled);
+    return compiled;
+  }
+
   private lengthen(text: string, match: EreMatch, source: string): EreMatch {
     for (let end = text.length; end > match.end; end--) {
       if (end < text.length && /[\udc00-\udfff]/.test(text[end]) && /[\ud800-\udbff]/.test(text[end - 1])) continue;
       const remaining = Array.from(text.slice(end)).length;
-      const forced = new RegExp(`(?:${source})(?=[^]{${remaining}}$)`, `y${this.flags}`);
+      const forced = this.reaching(source, remaining);
       forced.lastIndex = match.index;
       const found = forced.exec(text);
       if (found !== null) return this.describe(found);
@@ -359,8 +412,8 @@ export class CompiledEre {
   }
 }
 
-export function compileEre(pattern: string, ignoreCase: boolean): CompiledEre {
-  return new CompiledEre(pattern, ignoreCase);
+export function compileEre(pattern: string, ignoreCase: boolean, awkSyntax = false): CompiledEre {
+  return new CompiledEre(pattern, ignoreCase, awkSyntax);
 }
 
 export function ereToJsSource(pattern: string, ignoreCase = false, rightParenIsError = false): string {

@@ -1,5 +1,6 @@
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import { binaryStubContent } from '../service/CriticalFiles';
+import { programSize } from '../packages/ProgramSizes';
 import { imageLinkGroups } from './PackagedAlternatives';
 
 const ALTERNATIVES_README = 'Please read the update-alternatives(1) man page for information on this\ndirectory and its contents.\n';
@@ -7,12 +8,13 @@ const MANUAL_DIRECTORY = /^\/usr\/share\/man\/man\d\/(.+)\.\d\.gz$/;
 const MANUAL_OF_PROGRAM: Readonly<Record<string, string>> = {
   gawk: 'awk', nc_openbsd: 'nc', 'telnet.netkit': 'telnet', 'which.debianutils': 'which', slogin: 'ssh',
 };
+const VIM_TINY = '/usr/bin/vim.tiny';
 const COMPRESSED_MANUAL_BYTES = 2048;
 
 export function installImageAlternatives(vfs: VirtualFileSystem, isInstalled: (packageName: string) => boolean, manualFile: (page: string) => string): void {
   for (const directory of ['/etc/alternatives', '/var/lib/dpkg/alternatives']) vfs.mkdirp(directory, 0o755, 0, 0);
   vfs.createFileAt('/etc/alternatives/README', ALTERNATIVES_README, 0o644, 0, 0);
-  if (isInstalled('vim-tiny')) vfs.createFileAt('/usr/bin/vim.tiny', binaryStubContent('vi'), 0o755, 0, 0);
+  if (isInstalled('vim-tiny')) vfs.createFileAt(VIM_TINY, binaryStubContent('vi'), 0o755, 0, 0, [], programSize(VIM_TINY));
   vfs.createSymlink('/usr/bin/slogin', 'ssh', 0, 0);
   const link = (path: string, target: string): void => {
     vfs.mkdirp(path.slice(0, path.lastIndexOf('/')), 0o755, 0, 0);

@@ -17,6 +17,11 @@ export interface RndcClientResult {
   readonly text: string;
 }
 
+export const CONNECTION_CLOSED = [
+  'rndc: connection to remote host closed.', '* This may indicate that the', '* remote server is using an older', '* version of the command protocol,',
+  '* this host is not authorized to connect,', '* the clocks are not synchronized,', '* the key signing algorithm is incorrect,', '* or the key is invalid.',
+].join('\n');
+
 const DEFAULT_TIMEOUT_MS = 5000;
 const NONCE_SPACE = 0xffffffff;
 
@@ -71,14 +76,14 @@ export async function sendRndcCommand(
         if (response.nonce !== nonce) {
           finish({ ok: false, text: 'rndc: reply nonce mismatch' });
         } else if (response.result !== 0) {
-          finish({ ok: false, text: response.text || 'not authenticated' });
+          finish({ ok: false, text: CONNECTION_CLOSED });
         } else if (!verifyRndcEnvelope(decoded.envelope, algorithm, secretBase64)) {
           finish({ ok: false, text: 'rndc: reply failed authentication' });
         } else {
           finish({ ok: true, text: response.text });
         }
       },
-      onClose: () => finish({ ok: false, text: 'rndc: connection closed by remote end' }),
+      onClose: () => finish({ ok: false, text: CONNECTION_CLOSED }),
     });
 
     if (!socket || socket.state !== 'established') {

@@ -43,7 +43,7 @@ describe('the SGID helpers of jammy', () => {
     expect(await s.executeCommand('wall "maintenance a 22h"; echo $?')).toBe('0');
     const blank = `${' '.repeat(79)}\r\n`;
     expect(written).toHaveLength(1);
-    expect(written[0]).toMatch(new RegExp(`^\\r ${' '.repeat(78)}\\r\\nBroadcast message from root@SRV \\(pts/0\\) \\(\\w{3} \\w{3} [ \\d]\\d \\d\\d:\\d\\d:\\d\\d \\d{4}\\): *\\x07\\x07\\r\\n`));
+    expect(written[0]).toMatch(new RegExp(`^\\r ${' '.repeat(78)}\\r\\nBroadcast message from root@SRV \\(tty1\\) \\(\\w{3} \\w{3} [ \\d]\\d \\d\\d:\\d\\d:\\d\\d \\d{4}\\): *\\x07\\x07\\r\\n`));
     expect(written[0].endsWith(`${blank}maintenance a 22h\r\n${blank}`)).toBe(true);
   });
 

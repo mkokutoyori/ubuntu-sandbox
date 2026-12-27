@@ -1974,7 +1974,7 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
       expect(output).toContain('ping: cannot flood; minimal interval allowed for user is 2ms');
     });
 
-    it('252. lets a user go down to -i 0.1: iputils 20221126 only refuses under 2 ms', async () => {
+    it('252. lets a user go down to -i 0.1: iputils 20211215 only refuses under 2 ms', async () => {
       const pc = new LinuxPC('PC', 0, 0);
       const output = await pc.executeCommand('ping -c 2 -i 0.1 127.0.0.1');
       expect(output).toMatch(/2 packets transmitted, 2 received, 0% packet loss/);

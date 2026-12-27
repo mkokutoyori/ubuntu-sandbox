@@ -148,7 +148,7 @@ describe('Group 2: Oracle background processes in ps', () => {
     expect(output).toContain('PID');
     expect(output).toContain('CMD');
     // The init process belongs to root, shown only if current user is root
-    expect(output).toMatch(/^\s*\d+ pts\/\d+\s+\d+:\d+:\d+ bash$/m);
+    expect(output).toMatch(/^\s*\d+ tty1\s+\d+:\d+:\d+ bash$/m);
   });
 
   it('T14 — ps -ef also shows Oracle processes', async () => {

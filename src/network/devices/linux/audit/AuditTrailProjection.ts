@@ -31,6 +31,7 @@ import type {
 import type { DomainEvent } from '@/events/types';
 import type { ServiceState } from '../../os/OSService';
 import type { ServiceRef, ServiceStateChangedPayload } from '../events';
+import { CONSOLE_TERMINAL } from '../tty/TtyDevice';
 import { unitName, unitSuffix } from '../systemd/DependencyGraph';
 
 const SERVICE_TOPICS = ['linux.service.started', 'linux.service.stopped', 'linux.service.finished', 'linux.service.failed', 'linux.service.state-changed'] as const;
@@ -46,6 +47,7 @@ export class AuditTrailProjection {
     private readonly auditLog: LinuxAuditLog,
     private readonly deviceId: string,
     private readonly sender: () => AuditSender = () => ({ pid: 1, uid: 0, auid: AUDIT_UNSET, ses: AUDIT_UNSET }),
+    private readonly terminal: () => string = () => CONSOLE_TERMINAL,
   ) {
     this.subscriptions.push(
       bus.subscribe('linux.iam.user.created', (e) => this.onUserCreated(e.payload)),
@@ -69,8 +71,8 @@ export class AuditTrailProjection {
     this.subscriptions.length = 0;
   }
 
-  private account(type: string, message: Omit<AcctMessage, 'tty' | 'success'>, ttyOverride?: string, success = true): void {
-    this.auditLog.record(type, acctMessageFields(this.sender(), { ...message, tty: ttyOverride ?? 'pts/0', success }));
+  private account(type: string, message: Omit<AcctMessage, 'tty' | 'success'>, success = true): void {
+    this.auditLog.record(type, acctMessageFields(this.sender(), { ...message, tty: this.terminal(), success }));
   }
 
   private onUserCreated(p: UserCreatedPayload): void {
@@ -97,7 +99,7 @@ export class AuditTrailProjection {
 
   private onLockStateChanged(p: UserLockStateChangedPayload): void {
     if (p.deviceId !== this.deviceId) return;
-    this.account('USER_CHAUTHTOK', { op: p.locked ? 'updating passwd' : 'updating password', name: null, id: p.uid, exe: '/usr/sbin/usermod' }, undefined, false);
+    this.account('USER_CHAUTHTOK', { op: p.locked ? 'updating passwd' : 'updating password', name: null, id: p.uid, exe: '/usr/sbin/usermod' }, false);
   }
 
   private onUserModified(p: UserModifiedPayload): void {

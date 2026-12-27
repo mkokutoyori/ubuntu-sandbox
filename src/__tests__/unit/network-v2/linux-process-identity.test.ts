@@ -28,11 +28,11 @@ describe('interactive shell identity', () => {
     expect(Number(a)).toBeGreaterThan(0);
   });
 
-  it('$$ matches the -bash entry reported by ps', async () => {
+  it('$$ matches the shell entry reported by ps', async () => {
     const pc = new LinuxPC('linux-pc', 'ID-PC', 10, 10);
     const pid = (await pc.executeCommand('echo $$')).trim();
     const out = await pc.executeCommand(`ps -p ${pid} -o args=`);
-    expect(out).toBe('-bash');
+    expect(out).toBe('bash');
   });
 
   it('$PPID is defined and numeric', async () => {

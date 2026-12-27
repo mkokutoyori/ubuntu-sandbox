@@ -1,5 +1,8 @@
 import { IPAddress } from '../core/types';
 
+export const GAI_NO_NAME = 'Name or service not known';
+export const GAI_AGAIN = 'Temporary failure in name resolution';
+
 export interface HostnameResolver {
   resolveHostname(name: string): Promise<IPAddress | null>;
 }
@@ -16,6 +19,11 @@ export async function resolveHostnameFor(device: unknown, name: string): Promise
   if (resolver === null) return null;
   const address = await resolver.resolveHostname(name);
   return address === null ? null : address.toString();
+}
+
+export function lookupFailureFor(device: unknown, name: string): string {
+  const resolver = device as { lookupFailure?: (name: string) => string } | null;
+  return resolver?.lookupFailure?.(name) ?? GAI_NO_NAME;
 }
 
 interface SyncNss {

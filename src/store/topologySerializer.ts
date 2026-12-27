@@ -597,11 +597,17 @@ interface NulRuns {
 
 function withNulRuns(content: string): NulRuns {
   let bytes = 0;
-  const text = content.replace(/\0+/g, (run) => {
-    const token = `\0${run.length};`;
-    bytes += run.length - token.length;
-    return token;
-  });
+  let text = '';
+  let at = 0;
+  for (let start = content.indexOf('\0'); start >= 0; start = content.indexOf('\0', at)) {
+    let end = start;
+    while (content.charCodeAt(end) === 0) end++;
+    const token = `\0${end - start};`;
+    bytes += end - start - token.length;
+    text += content.slice(at, start) + token;
+    at = end;
+  }
+  text += content.slice(at);
   return { text, bytes: bytes + fileTextByteLength(text) };
 }
 

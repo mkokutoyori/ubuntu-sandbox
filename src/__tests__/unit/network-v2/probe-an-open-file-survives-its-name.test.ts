@@ -113,7 +113,7 @@ describe('dd fills the disk', () => {
     const out = await run('dd if=/dev/zero of=/root/big bs=1M');
     expect(out).toMatch(/^dd: error writing '\/root\/big': No space left on device\n(\d+)\+0 records in\n\d+\+0 records out\n/);
     expect(await freeKib()).toBe(0);
-    expect(await run('echo x > /root/one; echo "rc $?"')).toBe('bash: echo: write error: No space left on device\nrc 1');
+    expect(await run('echo x > /root/one; echo "rc $?"')).toBe('-bash: echo: write error: No space left on device\nrc 1');
   });
 
   it('dd with a count that fits copies exactly that', async () => {
@@ -131,8 +131,8 @@ describe('logrotate.timer', () => {
 
   it('really rotates: once the next Sunday is over the weekly logs have their .1', async () => {
     await run('logger first-week');
-    const weekday = Number(await run('date +%w'));
-    clock.advance((8 - weekday) * DAY_MS);
+    await run("date -s '2027-01-08 23:30'");
+    clock.advance(2 * DAY_MS);
     expect(await run('cat /var/log/syslog.1')).toContain('first-week');
     expect(await run('cat /var/lib/logrotate/status')).toMatch(/^logrotate state -- version 2$/m);
   });
