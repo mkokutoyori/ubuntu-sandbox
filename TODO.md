@@ -7250,8 +7250,6 @@ ne passe par aucune ouverture de session.
 (2) `SeSystemtimePrivilege` (`Set-Date`, `date`, `time`) et `SeTimeZonePrivilege` (`Set-TimeZone`) sont
 exigés, et l'usage du premier s'audite (4673) ; `tzutil /s` ne l'est pas, faute du texte de son refus. `SeBackupPrivilege` ne contourne pas
 NTFS et `takeown` n'existe pas.
-(6) Le jeton d'une session de domaine porte un SID d'utilisateur fictif (`S-1-5-21-0-0-0-0`) :
-la session de domaine ne garde pas le SID que le KDC a rendu.
 (7) `ssh-keygen` sous Windows écrit et lit le disque sans la garde NTFS (`WindowsPC.keygenHost`
 appelle `this.fs` directement) : l'utilisateur standard `User` d'un `windows-pc` crée `C:\cle` à la
 racine, où `Set-Content` et `copy` lui sont refusés, et relit la clé privée d'hôte de
