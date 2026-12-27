@@ -11,10 +11,12 @@
 
 import { nanosecondStamp } from './eventlog/NanosecondStamp';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
+import { WIN32_MESSAGES } from './Win32Messages';
+import { logonFailureCode } from './LogonFailureCode';
 import type { WindowsAuditPolicy } from './WindowsAuditPolicy';
 import type {
   WindowsServiceEventPayload, WindowsServiceControlSentPayload, WindowsServiceCrashedPayload, WindowsServiceStartFailedPayload, WindowsSystemTimeChangedPayload,
-  WindowsServiceCreatedPayload, WindowsServiceStartTypeChangedPayload,
+  WindowsServiceCreatedPayload, WindowsServiceStartTypeChangedPayload, WindowsLogonFailureCause,
 } from './events';
 
 /** SCM event ID for a service state transition (System log). */
@@ -27,6 +29,21 @@ const SCM_UNEXPECTED_TERMINATION = 7034;
 const SCM_RECOVERY_ACTION = 7031;
 const RECOVERY_ACTION_TEXT = { restart: 'Restart the service', run: 'Run the configured recovery program', reboot: 'Reboot the computer' } as const;
 const SCM_START_FAILED = 7000;
+const SCM_LOGON_FAILED = 7038;
+const SCM_LOGON_TYPE_REFUSED = 7041;
+
+function serviceLogonFailure(service: string, account: string, cause: WindowsLogonFailureCause): string {
+  const opening = `The ${service} service was unable to log on as ${account} with the currently configured password due to the following error: \n`;
+  if (cause !== 'logon-type') {
+    return `${opening}${WIN32_MESSAGES.get(logonFailureCode(cause))}\n\nTo ensure that the service is configured properly, use the Services snap-in in Microsoft Management Console (MMC).`;
+  }
+  return `${opening}Logon failure: the user has not been granted the requested logon type at this computer.\n\nService: ${service} \nDomain and account: ${account}\n\n`
+    + 'This service account does not have the required user right "Log on as a service."\n\nUser Action\n\n'
+    + 'Assign "Log on as a service" to the service account on this computer. You can use Local Security Settings (Secpol.msc) to do this. '
+    + 'If this computer is a node in a cluster, check that this user right is assigned to the Cluster service account on all nodes in the cluster.\n\n'
+    + 'If you have already assigned this user right to the service account, and the user right appears to be removed, check with your domain administrator '
+    + 'to find out if a Group Policy object associated with this node might be removing the right.';
+}
 const SCM_START_TYPE_CHANGED = 7040;
 
 const START_TYPE_WORDS: Readonly<Record<string, string>> = {
@@ -185,6 +202,12 @@ export class WindowsEventLogProjection {
 
   private onServiceStartFailed(p: WindowsServiceStartFailedPayload): void {
     if (p.deviceId !== this.deviceId) return;
+    if (p.logon !== undefined) {
+      this.sink.writeEventLog(
+        'System', 'Service Control Manager', p.logon.cause === 'logon-type' ? SCM_LOGON_TYPE_REFUSED : SCM_LOGON_FAILED, 'Error',
+        serviceLogonFailure(p.serviceName, p.logon.account, p.logon.cause),
+      );
+    }
     this.sink.writeEventLog(
       'System', 'Service Control Manager', SCM_START_FAILED, 'Error',
       `The ${p.displayName} service failed to start due to the following error: \n${p.reason}`,

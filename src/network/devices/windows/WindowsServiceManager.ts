@@ -12,6 +12,7 @@
  *   - Service creation/deletion with protection on built-in services
  */
 
+import type { WindowsLogonFailureCause } from './events';
 import { simulationDate } from '@/network/core/SystemClock';
 
 import type { IEventBus } from '@/events/EventBus';
@@ -126,6 +127,18 @@ export interface ServiceImageLocator {
   locate(binaryPath: string): string | null;
 }
 
+export interface ServiceLogonHost {
+  knows(account: string): boolean;
+  logOn(account: string, secret: string | null): WindowsLogonFailureCause | null;
+  logOff(account: string): void;
+}
+
+const BUILTIN_SERVICE_ACCOUNT = /^(?:|localsystem|(?:nt authority\\)?(?:system|local ?service|network ?service)|nt service\\.+)$/i;
+
+export function isBuiltinServiceAccount(account: string): boolean {
+  return BUILTIN_SERVICE_ACCOUNT.test(account.trim());
+}
+
 export interface ServiceProcessHost {
   onServiceStarted(service: WindowsService): void;
   onServiceStopped(serviceName: string): void;
@@ -174,9 +187,11 @@ export const ServiceControlError = {
   DependentServicesRunning: 1051,
   InvalidServiceControl: 1052,
   ServiceAlreadyRunning: 1056,
+  InvalidServiceAccount: 1057,
   ServiceDisabled: 1058,
   ServiceDoesNotExist: 1060,
   ServiceNotActive: 1062,
+  ServiceLogonFailed: 1069,
   ServiceMarkedForDelete: 1072,
 } as const;
 
@@ -230,6 +245,8 @@ export class WindowsServiceManager {
   private deviceId = '';
   private processHost: ServiceProcessHost | null = null;
   private imageLocator: ServiceImageLocator | null = null;
+  private logonHost: ServiceLogonHost | null = null;
+  private readonly logonSecrets = new Map<string, string>();
 
   private readonly withdrawn = new Map<string, WindowsService>();
   private failureConfigs: Map<string, FailureActionsConfig> = new Map();
@@ -264,6 +281,33 @@ export class WindowsServiceManager {
 
   private imageMissing(svc: WindowsService): boolean {
     return !svc.builtIn && !svc.imageShipped && this.imageLocator !== null && this.imageLocator.locate(svc.binaryPath) === null;
+  }
+
+  attachLogonHost(host: ServiceLogonHost): void {
+    this.logonHost = host;
+  }
+
+  logonSecretOf(name: string): string | null {
+    return this.logonSecrets.get(name.toLowerCase()) ?? null;
+  }
+
+  setLogonSecret(name: string, secret: string | null): void {
+    if (secret === null) this.logonSecrets.delete(name.toLowerCase());
+    else this.logonSecrets.set(name.toLowerCase(), secret);
+  }
+
+  accountRefusal(account: string): ServiceControlError {
+    const known = isBuiltinServiceAccount(account) || this.logonHost === null || this.logonHost.knows(account);
+    return known ? ServiceControlError.None : ServiceControlError.InvalidServiceAccount;
+  }
+
+  private logOnFailure(svc: WindowsService): WindowsLogonFailureCause | null {
+    if (isBuiltinServiceAccount(svc.account)) return null;
+    return this.logonHost?.logOn(svc.account, this.logonSecretOf(svc.name)) ?? null;
+  }
+
+  private logOff(svc: WindowsService): void {
+    if (!isBuiltinServiceAccount(svc.account)) this.logonHost?.logOff(svc.account);
   }
 
   attachProcessHost(host: ServiceProcessHost): void {
@@ -306,16 +350,19 @@ export class WindowsServiceManager {
   private applyBootStartupPolicy(): void {
     for (const svc of this.services.values()) {
       const target = WindowsServiceManager.AUTO_START_TYPES.has(svc.startType) ? 'Running' : 'Stopped';
-      if (target === 'Running' && this.imageMissing(svc)) this.failAtBoot(svc);
+      const launches = target === 'Running' && (svc.state !== 'Running' || !svc.builtIn);
+      const refused = launches && !this.imageMissing(svc) ? this.logOnFailure(svc) : null;
+      if (refused !== null) this.failAtBoot(svc, refused);
+      else if (target === 'Running' && this.imageMissing(svc)) this.failAtBoot(svc);
       else if (svc.state !== target) this.applyRunning(svc, target === 'Running');
       else if (target === 'Running' && !svc.builtIn && !svc.imageShipped) this.relaunch(svc);
     }
   }
 
-  private failAtBoot(svc: WindowsService): void {
+  private failAtBoot(svc: WindowsService, refused: WindowsLogonFailureCause | null = null): void {
     if (svc.state === 'Running') this.processHost?.onServiceStopped(svc.name);
     svc.state = 'Stopped';
-    this.publishStartFailed(svc);
+    this.publishStartFailed(svc, refused);
   }
 
   private relaunch(svc: WindowsService): void {
@@ -327,7 +374,10 @@ export class WindowsServiceManager {
     const prev = svc.state;
     svc.state = running ? 'Running' : 'Stopped';
     if (running) this.processHost?.onServiceStarted(this.asLaunched(svc));
-    else this.processHost?.onServiceStopped(svc.name);
+    else {
+      this.processHost?.onServiceStopped(svc.name);
+      this.logOff(svc);
+    }
     this.publishServiceState(svc, running);
     this.notifyWatchers(svc, prev);
     if (!running && svc.markedForDelete) this.forget(svc);
@@ -340,6 +390,7 @@ export class WindowsServiceManager {
 
   private forget(svc: WindowsService): void {
     this.services.delete(svc.name.toLowerCase());
+    this.setLogonSecret(svc.name, null);
     this.registrySink?.removeServiceKey(svc.name);
   }
 
@@ -378,10 +429,13 @@ export class WindowsServiceManager {
     });
   }
 
-  private publishStartFailed(svc: WindowsService): void {
+  private publishStartFailed(svc: WindowsService, refused: WindowsLogonFailureCause | null = null): void {
+    const reason = refused === null ? ServiceControlError.FileNotFound : ServiceControlError.ServiceLogonFailed;
     this.bus?.publish({
       topic: 'windows.service.start-failed',
-      payload: { deviceId: this.deviceId, serviceName: svc.name, displayName: svc.displayName, reason: WIN32_MESSAGES.get(ServiceControlError.FileNotFound)! },
+      payload: { deviceId: this.deviceId, serviceName: svc.name, displayName: svc.displayName, reason: WIN32_MESSAGES.get(reason)!,
+        ...(refused === null ? {} : { logon: { account: svc.account, cause: refused } }),
+      },
     });
   }
 
@@ -652,6 +706,11 @@ export class WindowsServiceManager {
     return ServiceControlError.None;
   }
 
+  resumeRestored(name: string): void {
+    const svc = this.services.get(name.toLowerCase());
+    if (svc !== undefined && this.startRefusal(name, true) === ServiceControlError.None) this.applyRunning(svc, true);
+  }
+
   startService(name: string, isAdmin: boolean): string {
     const refusal = this.startRefusal(name, isAdmin);
     if (refusal === ServiceControlError.AccessDenied) return 'Access is denied.';
@@ -664,6 +723,11 @@ export class WindowsServiceManager {
       case ServiceControlError.FileNotFound:
         this.publishStartFailed(svc);
         return WIN32_MESSAGES.get(ServiceControlError.FileNotFound)!;
+    }
+    const refused = this.logOnFailure(svc);
+    if (refused !== null) {
+      this.publishStartFailed(svc, refused);
+      return WIN32_MESSAGES.get(ServiceControlError.ServiceLogonFailed)!;
     }
     this.publishControlSent(svc, 'start');
     this.applyRunning(svc, true);
@@ -779,7 +843,9 @@ export class WindowsServiceManager {
       const svc = this.services.get(r.serviceName.toLowerCase());
       if (!svc) continue;
       if (r.action.type === 'restart') {
-        this.applyRunning(svc, true);
+        const refused = this.logOnFailure(svc);
+        if (refused === null) this.applyRunning(svc, true);
+        else this.publishStartFailed(svc, refused);
       } else if (r.action.type === 'run') {
         this.bus?.publish({
           topic: 'windows.service.recovery-run',
@@ -912,13 +978,14 @@ export class WindowsServiceManager {
    * so the registry-sync projection and the security-audit trail (4657)
    * stay coherent with the live service state.
    */
-  setAccount(name: string, account: string, isAdmin: boolean, changedBy: string): string {
+  setAccount(name: string, account: string, isAdmin: boolean, changedBy: string, secret: string | null = null): string {
     if (!isAdmin) return 'Access is denied.';
     const svc = this.services.get(name.toLowerCase());
     if (!svc) return `The specified service does not exist.`;
     if (svc.protected) return 'Access is denied.';
     const previousAccount = svc.account;
     svc.account = account;
+    this.setLogonSecret(name, secret);
     this.syncRegistry(name);
     this.bus?.publish({
       topic: 'windows.service.account-changed',
@@ -934,7 +1001,7 @@ export class WindowsServiceManager {
 
   createService(name: string, opts: {
     binaryPath: string; displayName?: string; description?: string;
-    startType?: ServiceStartType; account?: string; dependencies?: string[]; imageShipped?: boolean;
+    startType?: ServiceStartType; account?: string; dependencies?: string[]; imageShipped?: boolean; logonSecret?: string;
   }, isAdmin: boolean, installedBy: string = 'NT AUTHORITY\\SYSTEM'): string {
     if (!isAdmin) return 'Access is denied.';
     const existing = this.services.get(name.toLowerCase());
@@ -958,6 +1025,7 @@ export class WindowsServiceManager {
       builtIn: false,
       imageShipped: opts.imageShipped,
     });
+    this.setLogonSecret(name, opts.logonSecret ?? null);
     this.syncRegistry(name);
     this.bus?.publish({
       topic: 'windows.service.created',

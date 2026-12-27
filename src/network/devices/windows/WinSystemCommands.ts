@@ -8,6 +8,10 @@
  * WindowsPC instance.
  */
 
+import type { CommandInput } from './WinFileCommands';
+import { askLine } from './WinCommandInput';
+import { isBuiltinServiceAccount } from './WindowsServiceManager';
+import { taskLogonMode, taskLogonRefusal, type TaskAccounts, type TaskLogon } from './ScheduledTaskLogon';
 import type { StartupCommand } from './StartupPrograms';
 import { TASK_HAS_NOT_RUN } from './TaskResult';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
@@ -57,6 +61,7 @@ export interface WinScheduledTask {
   author?: string;
   runAsUser?: string;
   principal?: { readonly userId: string; readonly runLevel: string };
+  logon?: TaskLogon;
   scheduleType?: string;
   /** Occurrences passées pendant que le planificateur était arrêté. */
   missedRuns?: number;
@@ -132,6 +137,7 @@ export interface WinSystemContext {
    * l'historique d'une tâche sous Windows, et qui n'existait pas ici.
    * Optionnel : `cmdSchtasks` reste utilisable sans journal.
    */
+  taskAccounts?: TaskAccounts;
   onTaskRegistered?(task: WinScheduledTask): void;
   onTaskDeleted?(task: WinScheduledTask): void;
   onTaskStateChanged?(task: WinScheduledTask, enabled: boolean): void;
@@ -404,6 +410,32 @@ export function cmdSetx(ctx: WinSystemContext, args: string[]): string {
  * `scheduledTasks` map so PowerShell's `Get-ScheduledTask` and
  * `Register-ScheduledTask` see the same data.
  */
+export async function cmdSchtasksPrompting(ctx: WinSystemContext, args: string[], ask: CommandInput): Promise<string> {
+  const valueOf = (name: string): string | undefined => {
+    const at = args.findIndex((arg) => arg.toLowerCase() === name);
+    return at < 0 ? undefined : args[at + 1];
+  };
+  const action = args[0]?.toLowerCase();
+  const account = valueOf('/ru');
+  const password = valueOf('/rp');
+  const promptless = password !== undefined && password !== '*';
+  const complete = action === '/create' ? valueOf('/tn') !== undefined && valueOf('/tr') !== undefined : action === '/change' && valueOf('/tn') !== undefined;
+  if (!complete || account === undefined || promptless || isBuiltinServiceAccount(account) || args.some((arg) => arg.toLowerCase() === '/np')) {
+    return cmdSchtasks(ctx, args);
+  }
+  const lines: string[] = [];
+  const typed = await askLine({ ask }, lines, `Please enter the run as password for ${account}: `, true);
+  const given = args.filter((arg, at) => arg.toLowerCase() !== '/rp' && !(at > 0 && args[at - 1].toLowerCase() === '/rp'));
+  return [...lines, cmdSchtasks(ctx, [...given, '/rp', typed ?? ''])].join('\n');
+}
+
+function requestedTaskLogon(account: string | undefined, args: string[], password: string | undefined): TaskLogon {
+  const has = (name: string): boolean => args.some((arg) => arg.toLowerCase() === name);
+  if (has('/np')) return { method: 's4u' };
+  if (account === undefined || isBuiltinServiceAccount(account)) return { method: 'interactive' };
+  return { method: has('/it') ? 'interactive' : 'password', password: password ?? '' };
+}
+
 export function cmdSchtasks(ctx: WinSystemContext, args: string[]): string {
   if (!ctx.isServiceRunning('Schedule')) {
     return `ERROR: The Task Scheduler service is not running.`;
@@ -454,7 +486,11 @@ export function cmdSchtasks(ctx: WinSystemContext, args: string[]): string {
     const d = flagVal('/d')?.toUpperCase();
     const m = flagVal('/m')?.toUpperCase();
     const base = ctx.now();
+    const logon = requestedTaskLogon(flagVal('/ru'), args, flagVal('/rp'));
+    const refused = ctx.taskAccounts === undefined ? null : taskLogonRefusal(ctx.taskAccounts, flagVal('/ru') ?? ctx.currentUser, logon);
+    if (refused !== null) return `ERROR: ${refused}`;
     const task: WinScheduledTask = {
+      logon,
       taskName: tn, taskPath: '\\', state: 'Ready', command: tr,
       author: `${ctx.hostname}\\${ctx.currentUser}`,
       runAsUser: flagVal('/ru') ?? ctx.currentUser,
@@ -512,6 +548,17 @@ export function cmdSchtasks(ctx: WinSystemContext, args: string[]): string {
     const task = ctx.scheduledTasks.get(tn.toLowerCase());
     if (!task) return 'ERROR: The system cannot find the file specified.';
     const has = (name: string) => flagIdx(name) >= 0;
+    const runAs = flagVal('/ru') ?? task.runAsUser;
+    const changesLogon = has('/ru') || has('/rp') || has('/it');
+    if (changesLogon) {
+      const password = flagVal('/rp') ?? (has('/ru') ? undefined : task.logon?.password);
+      const logon = has('/ru') || has('/rp') ? requestedTaskLogon(runAs, args, password) : { ...task.logon, method: 'interactive' as const };
+      const refused = ctx.taskAccounts === undefined ? null : taskLogonRefusal(ctx.taskAccounts, runAs ?? ctx.currentUser, logon);
+      if (refused !== null) return `ERROR: ${refused}`;
+      task.runAsUser = runAs;
+      task.principal = { userId: runAs ?? ctx.currentUser, runLevel: task.principal?.runLevel ?? 'Limited' };
+      task.logon = logon;
+    }
     // L'état demandé était jusqu'ici accepté puis perdu : la commande
     // répondait SUCCESS et `/query` affichait toujours Ready.
     const wasDisabled = task.state === 'Disabled';
@@ -523,7 +570,7 @@ export function cmdSchtasks(ctx: WinSystemContext, args: string[]): string {
     if (tr !== undefined) task.command = tr;
     const st = flagVal('/st');
     if (st !== undefined) task.runAt = parseSchtasksTime(st, ctx.now());
-    if (tr !== undefined || st !== undefined) ctx.onTaskUpdated?.(task);
+    if (tr !== undefined || st !== undefined || changesLogon) ctx.onTaskUpdated?.(task);
     return `SUCCESS: The parameters of scheduled task "${tn}" have been changed.`;
   }
   if (action === '/end') {
@@ -579,7 +626,7 @@ function schtasksFields(ctx: WinSystemContext, t: WinScheduledTask, verbose: boo
     ['TaskName', `${t.taskPath}${t.taskName}`],
     ['Next Run Time', t.runAt ? fmtSchtasksDate(t.runAt) : 'N/A'],
     ['Status', t.state],
-    ['Logon Mode', 'Interactive/Background'],
+    ['Logon Mode', taskLogonMode(t.runAsUser, t.logon)],
   ];
   if (!verbose) return base;
   return [

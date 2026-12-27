@@ -6,6 +6,7 @@
  * classes the simulator actually supports.
  */
 
+import { taskLogonOf, type TaskLogon } from '@/network/devices/windows/ScheduledTaskLogon';
 import { newErrorRecord } from '@/powershell/runtime/semantics/PSStreams';
 import { cimNotFound, cimNotFoundByProperty } from '@/network/devices/windows/cimQuery';
 import { TASK_HAS_NOT_RUN } from '@/network/devices/windows/TaskResult';
@@ -126,7 +127,7 @@ export class RegisterScheduledTaskCmdlet implements ICmdlet {
   readonly name = 'register-scheduledtask';
   readonly displayName = 'Register-ScheduledTask';
   readonly aliases = [] as const;
-  readonly parameters = ['Action', 'Principal', 'RunLevel', 'TaskName', 'TaskPath', 'Trigger', 'User'] as const;
+  readonly parameters = ['Action', 'Principal', 'RunLevel', 'TaskName', 'TaskPath', 'Trigger', 'User', 'Password'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const tasks = requireTasks(ctx);
@@ -148,6 +149,9 @@ export class RegisterScheduledTaskCmdlet implements ICmdlet {
       : user !== undefined
         ? { userId: user, runLevel: psValueToString(ctx.named['runlevel'] ?? 'Limited') }
         : undefined;
+
+    const logon = requestedLogon(ctx, principalRaw);
+    if (refusesLogon(ctx, this.displayName, principal?.userId, logon)) return null;
 
     let runAt: Date | undefined;
     let intervalMs: number | undefined;
@@ -173,7 +177,7 @@ export class RegisterScheduledTaskCmdlet implements ICmdlet {
     }
 
     return taskToPSObject(tasks.registerTask({
-      taskName: name, taskPath, state: 'Ready', command, runAt, intervalMs, principal,
+      taskName: name, taskPath, state: 'Ready', command, runAt, intervalMs, principal, logon,
       runAsUser: principal?.userId,
       ...describeTrigger(trigger, runAt),
     }));
@@ -212,6 +216,17 @@ interface ScheduledTaskTrigger {
   At?: Date; RepetitionIntervalMs?: number; RepetitionDurationMs?: number;
   DaysInterval?: number; WeeksInterval?: number; DaysOfWeek?: string;
 }
+function requestedLogon(ctx: CmdletContext, principal: ScheduledTaskPrincipal | undefined): TaskLogon {
+  const password = ctx.named['password'] === undefined ? undefined : psValueToString(ctx.named['password']);
+  return taskLogonOf(principal?.LogonType ?? (password === undefined ? 'Interactive' : 'Password'), password);
+}
+
+function refusesLogon(ctx: CmdletContext, cmdlet: string, account: string | undefined, logon: TaskLogon): boolean {
+  const refused = requireTasks(ctx).taskLogonRefusal?.(account, logon) ?? null;
+  if (refused !== null) ctx.emitError(`${cmdlet}: ${refused}`);
+  return refused !== null;
+}
+
 interface ScheduledTaskPrincipal { UserId: string; LogonType: string; RunLevel: string }
 
 // ── Get-ScheduledTaskInfo / Start / Stop / Enable / Disable / Set ─────────
@@ -327,7 +342,7 @@ export class DisableScheduledTaskCmdlet extends ToggleScheduledTaskCmdlet {
 export class SetScheduledTaskCmdlet implements ICmdlet {
   readonly name = 'set-scheduledtask';
   readonly displayName = 'Set-ScheduledTask';
-  readonly parameters = ['TaskName', 'TaskPath', 'Action', 'Trigger', 'Principal'] as const;
+  readonly parameters = ['TaskName', 'TaskPath', 'Action', 'Trigger', 'Principal', 'User', 'Password'] as const;
   readonly aliases = [] as const;
 
   execute(ctx: CmdletContext): PSValue {
@@ -343,6 +358,15 @@ export class SetScheduledTaskCmdlet implements ICmdlet {
     const triggerRaw = ctx.named['trigger'];
     const trigger = (Array.isArray(triggerRaw) ? triggerRaw[0] : triggerRaw) as ScheduledTaskTrigger | undefined;
     if (trigger?.At instanceof Date) patch.runAt = trigger.At;
+    const principalRaw = ctx.named['principal'] as ScheduledTaskPrincipal | undefined;
+    const user = principalRaw?.UserId ?? (ctx.named['user'] === undefined ? undefined : psValueToString(ctx.named['user']));
+    if (user !== undefined || ctx.named['password'] !== undefined) {
+      const account = user ?? t.runAsUser;
+      patch.logon = requestedLogon(ctx, principalRaw);
+      if (refusesLogon(ctx, this.displayName, account, patch.logon)) return null;
+      patch.runAsUser = account;
+      patch.principal = { userId: account ?? '', runLevel: principalRaw?.RunLevel ?? t.principal?.runLevel ?? 'Limited' };
+    }
     const err = tasks.updateTask(t.taskName, patch);
     if (err) { ctx.emitError(err); return null; }
     return { TaskPath: t.taskPath, TaskName: t.taskName, State: t.state } as Record<string, PSValue>;

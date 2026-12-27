@@ -1,6 +1,6 @@
 import { PRIVILEGES, UAC_FILTERED_TOKEN_PRIVILEGES, type PrivilegeDefinition, type UserRightsAssignment } from './UserRights';
 
-export type TokenLogon = 'interactive' | 'remote-interactive' | 'network';
+export type TokenLogon = 'interactive' | 'remote-interactive' | 'network' | 'batch' | 'service';
 
 export type TokenGroupType = 'Well-known group' | 'Alias' | 'Group' | 'Label' | 'User';
 
@@ -53,6 +53,8 @@ export interface LocalLogonTokenInput {
 export const EVERYONE_SID = 'S-1-1-0';
 export const NETWORK_SID = 'S-1-5-2';
 export const INTERACTIVE_SID = 'S-1-5-4';
+export const BATCH_SID = 'S-1-5-3';
+export const SERVICE_SID = 'S-1-5-6';
 export const REMOTE_INTERACTIVE_LOGON_SID = 'S-1-5-14';
 export const AUTHENTICATED_USERS_SID = 'S-1-5-11';
 export const LOCAL_ACCOUNT_SID = 'S-1-5-113';
@@ -102,6 +104,10 @@ export function buildLogonToken(input: LocalLogonTokenInput): AccessToken {
     groups.push(wellKnown(INTERACTIVE_SID, 'NT AUTHORITY\\INTERACTIVE'), wellKnown('S-1-2-1', 'CONSOLE LOGON'));
   } else if (input.logon === 'remote-interactive') {
     groups.push(wellKnown(REMOTE_INTERACTIVE_LOGON_SID, 'NT AUTHORITY\\REMOTE INTERACTIVE LOGON'), wellKnown(INTERACTIVE_SID, 'NT AUTHORITY\\INTERACTIVE'));
+  } else if (input.logon === 'batch') {
+    groups.push(wellKnown(BATCH_SID, 'NT AUTHORITY\\BATCH'), wellKnown('S-1-2-1', 'CONSOLE LOGON'));
+  } else if (input.logon === 'service') {
+    groups.push(wellKnown(SERVICE_SID, 'NT AUTHORITY\\SERVICE'), wellKnown('S-1-2-1', 'CONSOLE LOGON'));
   } else {
     groups.push(wellKnown(NETWORK_SID, 'NT AUTHORITY\\NETWORK'));
   }

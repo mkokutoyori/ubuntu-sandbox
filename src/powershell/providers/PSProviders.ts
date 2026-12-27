@@ -12,6 +12,7 @@
  *     → all nulls, used by the standalone PSInterpreter (no Windows device)
  */
 
+import type { TaskLogon } from '@/network/devices/windows/ScheduledTaskLogon';
 import type { WebsiteInfo } from '@/network/devices/windows/server/iis/WindowsIisRole';
 import type { IisBinding } from '@/network/devices/windows/server/iis/IisBindings';
 import type { RegistryKeyInfo, RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
@@ -1610,15 +1611,17 @@ export interface IRegistryProvider {
   getPSDrive(): string;
 }
 
+export interface ServiceCredential { readonly username: string; readonly password: string }
+
 export interface IServiceProvider {
   listServices(nameFilter?: string): ServiceInfo[];
   getService(name: string): ServiceInfo | null;
   startService(name: string): number;
   stopService(name: string, force?: boolean): number;
-  setService(name: string, opts: { startType?: string; description?: string; displayName?: string; status?: string }): string;
+  setService(name: string, opts: { credential?: ServiceCredential; startType?: string; description?: string; displayName?: string; status?: string }): string;
   suspendService(name: string): number;
   resumeService(name: string): number;
-  newService(name: string, opts: { binaryPath: string; displayName?: string; startType?: string; description?: string; dependsOn?: string[] }): string;
+  newService(name: string, opts: { credential?: ServiceCredential; binaryPath: string; displayName?: string; startType?: string; description?: string; dependsOn?: string[] }): string;
   removeService(name: string): string;
   /**
    * The primitive `Register-WmiEvent … -Query "… WHERE TargetInstance ISA
@@ -1946,6 +1949,7 @@ export interface ScheduledTaskInfo {
   runAt?: Date;
   intervalMs?: number;
   principal?: { userId: string; runLevel: string };
+  logon?: TaskLogon;
   /** Renseigné par le planificateur après chaque exécution. */
   lastRunTime?: Date;
   lastResult?: number;
@@ -1970,6 +1974,7 @@ export interface ScheduledTaskInfo {
 export interface IScheduledTaskProvider {
   listTasks(nameFilter?: string): ScheduledTaskInfo[];
   registerTask(task: ScheduledTaskInfo): ScheduledTaskInfo;
+  taskLogonRefusal?(account: string | undefined, logon: TaskLogon): string | null;
   unregisterTask(name: string): string;
   /** The device's own simulated clock — anchors trigger `-At` times. */
   now?(): Date;
