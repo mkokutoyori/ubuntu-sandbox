@@ -99,7 +99,6 @@ La preuve, maintenant. Mettons-nous à la place de celui qui a ramassé le porta
 
 ```console
 root@nomade-lnx:~# ping -c 2 10.10.0.20 | tail -n 2
---- 10.10.0.20 ping statistics ---
 2 packets transmitted, 0 received, +2 errors, 100% packet loss, time 1000ms
 root@nomade-lnx:~# ipsec restart > /dev/null
 Stopping strongSwan IPsec...
@@ -134,8 +133,8 @@ FGT-TREVAL # execute log filter field subtype vpn
 FGT-TREVAL # execute log filter view-lines 100
 FGT-TREVAL # execute log filter field level error
 FGT-TREVAL # execute log display | grep yannick
-23: date=2026-12-28 time=15:15:54 eventtime=1798467354861684000 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="e27ff7cac885692f/5968ad0089825ef8" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="IPv4 address pool is exhausted" eapuser="yannick"
-24: date=2026-12-28 time=15:18:37 eventtime=1798467517862608000 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="1e8555c0ed3d953a/66452f3262f36393" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="EAP authentication failed" eapuser="yannick"
+23: date=2026-12-28 time=15:15:54 eventtime=1798467354861677800 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="237511f63a46203a/aa95e9c45969d22e" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="IPv4 address pool is exhausted" eapuser="yannick"
+24: date=2026-12-28 time=15:18:37 eventtime=1798467517862599400 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="5ad4178c75df9297/07aeadd09d5aca5a" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="EAP authentication failed" eapuser="yannick"
 ```
 
 La seconde ligne est la bonne : `EAP authentication failed`, `eapuser="yannick"`, avec l'heure et l'adresse d'où l'on a essayé. (La première date de l'exercice du chapitre 20, la plage épuisée. Un journal n'oublie rien, c'est son métier.)
@@ -210,10 +209,10 @@ root@ecoute:~# 12 packets captured
 0 packets dropped by kernel
 tcpdump -n -r chambre.pcap | head -n 4
 reading from file chambre.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-14:20:37.863281 IP 203.0.113.6 > 203.0.113.22: ICMP echo request, id 10, seq 7, length 64
-14:20:37.863282 IP 198.18.0.1 > 203.0.113.6: ICMP time exceeded in-transit, length 36
-14:20:37.863288 IP 203.0.113.6 > 203.0.113.22: ICMP echo request, id 10, seq 8, length 64
-14:20:37.863290 IP 198.18.0.1 > 203.0.113.6: ICMP time exceeded in-transit, length 36
+14:20:37.863270 IP 203.0.113.6 > 203.0.113.22: ICMP echo request, id 10, seq 7, length 64
+14:20:37.863271 IP 198.18.0.1 > 203.0.113.6: ICMP time exceeded in-transit, length 36
+14:20:37.863278 IP 203.0.113.6 > 203.0.113.22: ICMP echo request, id 10, seq 8, length 64
+14:20:37.863279 IP 198.18.0.1 > 203.0.113.6: ICMP time exceeded in-transit, length 36
 [1]+  Done                    tcpdump -i eth0 -n -w chambre.pcap host 203.0.113.6 and not udp port 4500
 ```
 
