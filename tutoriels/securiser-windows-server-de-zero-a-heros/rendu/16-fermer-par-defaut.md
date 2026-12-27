@@ -330,9 +330,9 @@ PS C:\Users\Administrator> Get-Content C:\Windows\System32\LogFiles\Firewall\pfi
 #Time Format: Local
 #Fields: date time action protocol src-ip dst-ip src-port dst-port size tcpflags tcpsyn tcpack tcpwin icmptype icmpcode info path
 
-2026-12-21 10:09:54 DROP TCP 203.0.113.66 192.168.20.10 54592 21 60 S 2843659330 0 65535 - - - RECEIVE
-2026-12-21 10:09:54 DROP TCP 203.0.113.66 192.168.20.10 48878 22 60 S 2227153272 0 65535 - - - RECEIVE
-2026-12-21 10:09:54 DROP TCP 203.0.113.66 192.168.20.10 48818 23 60 S 2126735923 0 65535 - - - RECEIVE
+2026-12-21 10:09:55 DROP TCP 203.0.113.66 192.168.20.10 56954 21 60 S 1088094985 0 65535 - - - RECEIVE
+2026-12-21 10:09:55 DROP TCP 203.0.113.66 192.168.20.10 38672 22 60 S 527046159 0 65535 - - - RECEIVE
+2026-12-21 10:09:55 DROP TCP 203.0.113.66 192.168.20.10 40518 23 60 S 218534336 0 65535 - - - RECEIVE
 ```
 
 La ligne `#Fields` donne le sens des colonnes : la date, l'heure, l'action (`DROP`, « jeté »), le protocole, l'adresse source, l'adresse de destination, puis les ports source et destination. Tout à droite, `RECEIVE` dit que le paquet arrivait. Un fichier de plusieurs milliers de lignes ne se lit pas à l'œil : on le résume. On découpe chaque ligne en mots, on garde l'adresse source et le port visé, et on compte :
