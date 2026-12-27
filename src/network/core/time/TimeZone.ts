@@ -1,4 +1,5 @@
 import { PosixZoneRule } from './PosixZoneRule';
+import type { ZoneRule } from './ZoneRule';
 
 export class TimeZoneError extends Error {}
 
@@ -24,14 +25,17 @@ function canonicalNameOf(raw: string): string | null {
 }
 
 export class TimeZone {
-  private constructor(readonly name: string, readonly rule: PosixZoneRule | null = null) {}
+  private constructor(readonly name: string, readonly rule: ZoneRule | null = null) {}
 
   static ofRule(text: string): TimeZone {
-    const name = `TZ=${text}`;
+    return TimeZone.withRule(`TZ=${text}`, () => PosixZoneRule.parse(text));
+  }
+
+  static withRule(name: string, rule: () => ZoneRule): TimeZone {
     const known = instances.get(name);
     if (known) return known;
 
-    const created = new TimeZone(name, PosixZoneRule.parse(text));
+    const created = new TimeZone(name, rule());
     canonical.set(name, name);
     instances.set(name, created);
     return created;

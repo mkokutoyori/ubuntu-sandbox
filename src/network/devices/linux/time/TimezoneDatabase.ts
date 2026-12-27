@@ -3,7 +3,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import { TZDATA_NAMES_BY_ABBREVIATIONS } from './TzdataNames';
 import { TimeZone } from '../../../core/time/TimeZone';
 import {
-  formatOffsetCompact, isDaylightSavingAt, offsetMinutesAt,
+  formatOffsetCompact, isDaylightSavingAt, offsetMinutesAt, offsetSecondsAt,
 } from '../../../core/time/TimeZoneRegistry';
 
 export interface Timezone {
@@ -47,19 +47,17 @@ export function listerTimezones(): string[] {
   return [...ZONE_NAMES].sort();
 }
 
-const ZONE_DIRECTORY = '/usr/share/zoneinfo/';
-
-export function zoneNamedByEnvironment(value: string): string {
-  const text = value.replace(/^:/, '');
-  if (text === '') return 'UTC';
-  const file = text.startsWith(ZONE_DIRECTORY) ? text.slice(ZONE_DIRECTORY.length) : text;
-  return ZONE_NAMES.has(file) ? file : TimeZone.ofRule(text).name;
-}
+export const zoneNamedByRule = (text: string): string => TimeZone.ofRule(text).name;
 
 /** Le decalage de cette zone A CET INSTANT, heure d'ete comprise. */
 export function decalageA(nom: string, atMs: number): number {
   const zone = TimeZone.parse(nom);
   return zone ? offsetMinutesAt(zone, atMs) : 0;
+}
+
+export function offsetSecondsIn(name: string, atMs: number): number {
+  const zone = TimeZone.parse(name);
+  return zone === null ? 0 : offsetSecondsAt(zone, atMs);
 }
 
 /** L'abreviation A CET INSTANT : `CET` en janvier, `CEST` en juillet. */
@@ -68,7 +66,7 @@ export function abreviationA(nom: string, atMs: number): string {
   if (!zone) return 'UTC';
   if (zone.rule !== null) return zone.rule.abbreviationAt(atMs);
 
-  const tabulee = TABULATED.get(zone.name.toLowerCase()) ?? TABULATED.get(nom.trim().toLowerCase());
+  const tabulee = TABULATED.get(nom.trim().toLowerCase()) ?? TABULATED.get(zone.name.toLowerCase());
   if (!tabulee) return numericAbbreviation(zone, atMs);
   if (tabulee.abbrDst && isDaylightSavingAt(zone, atMs)) return tabulee.abbrDst;
   return tabulee.abbr;

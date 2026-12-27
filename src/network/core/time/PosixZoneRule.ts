@@ -1,3 +1,5 @@
+import type { ZoneRule } from './ZoneRule';
+
 type SwitchDay =
   | { readonly kind: 'julian'; readonly day: number }
   | { readonly kind: 'zero-based'; readonly day: number }
@@ -65,7 +67,7 @@ function parseOffset(text: string): { eastSeconds: number; rest: string } | null
   return { eastSeconds: match[1] === '-' ? west : west === 0 ? 0 : -west, rest: text.slice(match[0].length) };
 }
 
-export class PosixZoneRule {
+export class PosixZoneRule implements ZoneRule {
   private constructor(
     private readonly standard: Period,
     private readonly summer: { readonly period: Period; readonly begins: Switch; readonly ends: Switch } | null = null,

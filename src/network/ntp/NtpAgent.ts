@@ -467,7 +467,12 @@ export class NtpAgent {
     this.driftFileAgeSec = 0;
   }
 
+  private referenceListener: (() => void) | null = null;
+
+  onReferenceUpdate(listener: (() => void) | null): void { this.referenceListener = listener; }
+
   private logReferenceUpdate(offsetMs: number, steppedMs: number | null): void {
+    this.referenceListener?.();
     if (Math.abs(offsetMs / 1000) > this.logChangeThresholdSec) {
       this.daemonLog?.('warning', `System clock wrong by ${(offsetMs / 1000).toFixed(6)} seconds`);
     }

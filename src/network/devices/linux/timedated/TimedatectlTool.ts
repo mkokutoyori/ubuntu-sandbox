@@ -111,7 +111,7 @@ export function runTimedatectl(argv0: string, args: readonly string[], daemon: T
 
   const showStatus = (): number => {
     const status = daemon.status();
-    const clock = systemdClock(status.timezone);
+    const clock = systemdClock(status.clockZone);
     const stamp = (epochMs: number, style: 'pretty' | 'utc'): string => formatTimestamp(epochMs * USEC_PER_MSEC, style, clock) ?? 'n/a';
     const local = stamp(status.timeMs, 'pretty');
     const abbreviation = local.split(' ')[3] ?? '';
@@ -119,7 +119,7 @@ export function runTimedatectl(argv0: string, args: readonly string[], daemon: T
       ['Local time:', local],
       ['Universal time:', stamp(status.timeMs, 'utc')],
       ['RTC time:', stamp(status.rtcTimeMs, 'utc').replace(/ UTC$/, '')],
-      ['Time zone:', `${status.timezone} (${abbreviation}, ${formatOffset(decalageA(status.timezone, status.timeMs))})`],
+      ['Time zone:', `${status.timezone || 'n/a'} (${abbreviation}, ${formatOffset(decalageA(status.clockZone, status.timeMs))})`],
       ['System clock synchronized:', yesNo(status.ntpSynchronized)],
       ['NTP service:', status.canNtp ? (status.ntp ? 'active' : 'inactive') : 'n/a'],
       ['RTC in local TZ:', yesNo(status.localRtc)],
@@ -132,7 +132,7 @@ export function runTimedatectl(argv0: string, args: readonly string[], daemon: T
 
   const showProperties = (): number => {
     const status = daemon.status();
-    const clock = systemdClock(status.timezone);
+    const clock = systemdClock(status.clockZone);
     const stamp = (epochMs: number): string => formatTimestamp(epochMs * USEC_PER_MSEC, 'pretty', clock) ?? 'n/a';
     const properties: ReadonlyArray<readonly [string, string]> = [
       ['Timezone', status.timezone], ['LocalRTC', yesNo(status.localRtc)], ['CanNTP', yesNo(status.canNtp)], ['NTP', yesNo(status.ntp)],
@@ -147,7 +147,7 @@ export function runTimedatectl(argv0: string, args: readonly string[], daemon: T
 
   const setTime = ([, text]: readonly string[]): number => {
     const status = daemon.status();
-    const requested = parseTimestamp(text, status.timeMs * USEC_PER_MSEC, systemdClock(status.timezone));
+    const requested = parseTimestamp(text, status.timeMs * USEC_PER_MSEC, systemdClock(status.clockZone));
     if (requested === null) return fail(`Failed to parse time specification '${text}': Invalid argument`);
     return answered('set time', daemon.setTime(Math.floor(requested / USEC_PER_MSEC), askPassword));
   };

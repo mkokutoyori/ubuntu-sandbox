@@ -1,5 +1,5 @@
 import { TimeZone } from '@/network/core/time/TimeZone';
-import { isDaylightSavingAt, offsetMinutesAt, partsAt } from '@/network/core/time/TimeZoneRegistry';
+import { isDaylightSavingAt, offsetSecondsAt, partsAt } from '@/network/core/time/TimeZoneRegistry';
 import { hostClock, type HostClock } from '../audit/tools/AuditHostClock';
 import { Tm, strptime } from '../time/Strptime';
 import { abreviationA, trouverTimezone } from '../time/TimezoneDatabase';
@@ -224,7 +224,7 @@ function makeZone(zone: TimeZone, requestedName: string): Zone {
     name: zone.name,
     localTime: hostClock(zone.name).localTime,
     mktime: utc ? tm => Date.UTC(tm.year, tm.mon, tm.mday, tm.hour, tm.min, tm.sec) / 1000 : glibcMktime(zone),
-    utcOffsetSecondsAt: epochSec => offsetMinutesAt(zone, epochSec * 1000) * 60,
+    utcOffsetSecondsAt: epochSec => offsetSecondsAt(zone, epochSec * 1000),
     abbreviationAt: epochSec => (utc ? 'UTC' : abreviationA(requestedName, epochSec * 1000)),
     standardAndDaylightNames: () => {
       if (utc) return ['UTC', 'UTC'];

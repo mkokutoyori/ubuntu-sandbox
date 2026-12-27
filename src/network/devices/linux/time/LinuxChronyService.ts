@@ -85,6 +85,7 @@ export interface ChronyHost extends ChronyNtsHost {
   openClientSocket?(server: IPAddress, port: number, localPort: number | null): number | null;
   closeClientSocket?(localPort: number): void;
   daemonExited?(reason: string): void;
+  zoneOffsetSeconds?(zone: string, atMs: number): number;
   resolver?: ChronyResolverPort;
   bindCommandAddress?(address: string, port: number, listener: UdpListener): boolean;
   releaseCommandAddress?(address: string, port: number): void;
@@ -102,6 +103,12 @@ const CHRONY_PROFILE: Partial<NtpPlatformProfile> = {
   localReferenceIsAddress: true,
   pollModel: 'chrony',
 };
+
+const EPOCH_TAI_OFFSET = 10;
+const SECONDS_PER_DAY = 86_400;
+const LEAP_MARGIN_SECONDS = 60;
+const JUNE_30_2012 = 1_341_014_400;
+const DECEMBER_31_2012 = 1_356_912_000;
 
 const DEFAULT_POOL_SOURCES = 4;
 const MAX_POOL_SOURCES = 16;
@@ -213,6 +220,8 @@ export class LinuxChronyService {
     agent.restartDiscipline();
     agent.getReference().reset();
     this.readDriftFile();
+    this.checkLeapZone();
+    agent.onReferenceUpdate(() => this.setTaiOffset());
     agent.start();
     this.resolution?.resolve();
     return { ok: true };
@@ -251,6 +260,38 @@ export class LinuxChronyService {
 
   private log(severity: DaemonLogSeverity, message: string): void {
     this.host.log?.(message, severity);
+  }
+
+  private leapZone = '';
+  private systemTaiOffset = 0;
+
+  private taiOffsetAt(epochSeconds: number): number {
+    return EPOCH_TAI_OFFSET - (this.host.zoneOffsetSeconds?.(this.leapZone, epochSeconds * 1000) ?? 0);
+  }
+
+  private insertsLeapSecondOn(epochSeconds: number): boolean {
+    return this.taiOffsetAt(epochSeconds + SECONDS_PER_DAY + LEAP_MARGIN_SECONDS) - this.taiOffsetAt(epochSeconds) === 1;
+  }
+
+  private checkLeapZone(): void {
+    this.systemTaiOffset = 0;
+    this.leapZone = this.conf.leapsectz;
+    if (this.leapZone === '') return;
+    if (this.insertsLeapSecondOn(JUNE_30_2012) && this.taiOffsetAt(JUNE_30_2012) === 34
+      && !this.insertsLeapSecondOn(DECEMBER_31_2012) && this.taiOffsetAt(DECEMBER_31_2012) === 35) {
+      this.log('info', `Using ${this.leapZone} timezone to obtain leap second data`);
+      return;
+    }
+    this.log('warning', `Timezone ${this.leapZone} failed leap second check, ignoring`);
+    this.leapZone = '';
+  }
+
+  private setTaiOffset(): void {
+    if (this.leapZone === '') return;
+    const offset = this.taiOffsetAt(Math.floor(simulationNowMs() / 1000));
+    if (offset === this.systemTaiOffset) return;
+    this.systemTaiOffset = offset;
+    this.log('info', `System clock TAI offset set to ${offset} seconds`);
   }
 
   private readDriftFile(): void {

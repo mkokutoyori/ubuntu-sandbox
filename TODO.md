@@ -1128,9 +1128,6 @@ configuration par le resolveur de la machine avant `start()`.
 ### [chrony] ce que chronyd 4.5 ecrit encore a l'amorcage et que le simulateur n'ecrit pas
 Les lignes de chronyd sont portees de chrony 4.5 (`main.c`, `sources.c`, `reference.c`, `local.c`, sonde
 `probe-chronyd-writes-chrony-4-5-lines.test.ts`). Restent, mesures sur un `linux-pc` :
-- **`leapsectz right/UTC`** (dans le `chrony.conf` d'Ubuntu) n'ecrit ni `Using right/UTC timezone to obtain leap second data` ni,
-  une fois synchronise, `System clock TAI offset set to 37 seconds` : le VFS n'a pas les fichiers TZif de `tzdata` (`right/UTC`), et
-  `REF_Initialise` ne l'annonce qu'apres avoir verifie le saut de 2012 dans ces donnees ; l'ecrire sans les avoir serait un faux.
 - **Options de chronyd** : `Loaded seccomp filter (level 1)` n'est pas ecrit, et `-x` (pas de controle de l'horloge, pilote nul de
   `sys_null.c` : `Disabled control of system clock`, `makestep` en `500 Failure` et `Could not step system clock`) n'existe pas. Les deux
   viennent de `DAEMON_OPTS` de `/etc/default/chrony`, que l'unite d'Ubuntu passe a `/usr/lib/systemd/scripts/chronyd-starter.sh` ; le
@@ -1144,7 +1141,7 @@ Les lignes de chronyd sont portees de chrony 4.5 (`main.c`, `sources.c`, `refere
   `0.0.0.0:123` sur une machine sans `allow`, ce qu'une vraie Ubuntu ne montre pas. Corriger demande de changer le port source
   des requetes client de `NtpAgent`, partage avec ntpd, IOS et w32time.
 - **Version** : jammy livre chrony 4.2-2ubuntu2 ; le simulateur annonce 4.5, la version dont `chronyc` et `chronyd` sont portes.
-**Pourquoi ce n'est pas ferme** : les trois premiers points demandent des briques absentes (les donnees TZif, le fichier d'environnement
+**Pourquoi ce n'est pas ferme** : les deux premiers points demandent des briques absentes (le fichier d'environnement
 d'une unite, le script de demarrage) ; aligner la version demanderait de reporter `chronyc` sur `client.c` 4.2.
 
 ### [pcap] types de liaison que le simulateur n'imprime pas
@@ -7452,9 +7449,6 @@ et que tous les laboratoires livres soient repris. C'est un chantier, pas une co
   est hors d'atteinte d'ici (salsa.debian.org, git.launchpad.net et sources.debian.org refusent) : le
   simulateur garde un seul clavier, `/etc/default/keyboard`, et `--no-convert` ne change rien.
 - **`timedatectl ntp-servers` et `revert`** demandent systemd-networkd pour un lien ; ils sont refuses.
-- **`/usr/share/zoneinfo` n'a pas de fichiers TZif.** `ln -sf /usr/share/zoneinfo/X /etc/localtime` ne
-  change donc pas le fuseau ; `timedatectl set-timezone` et `/etc/timezone` le changent. C'est un arbre
-  de plusieurs centaines de fichiers binaires a produire depuis la base IANA.
 - **Le nom du fichier `ntp-units.d` du paquet chrony** n'est pas connu ici ; la liste des unites NTP est
   dans `LinuxTimedatedPlatform.ts` (`NTP_UNITS`).
 - **`hwclock --directisa`** est accepte et passe par `/dev/rtc0`, comme sur une machine ou le bus ISA

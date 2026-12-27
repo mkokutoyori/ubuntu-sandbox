@@ -1502,7 +1502,7 @@ export class VirtualFileSystem {
   }
 
   createDeferredFileAt(
-    path: string, produce: () => string, permissions: number, uid: number, gid: number, declaredSize: number,
+    path: string, produce: () => string, permissions: number, uid: number, gid: number, declaredSize: number | (() => number),
   ): INode | null {
     const inode = this.createFileAt(path, '', permissions, uid, gid);
     if (inode !== null) deferContent(inode, produce, declaredSize);

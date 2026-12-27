@@ -23,6 +23,9 @@
  *
  * `git stash push -- src/network`: 9 of the 10 cases fail before the fix. The witness
  * (the client synchronises on the router) passes either way: it proves the lab is sound.
+ *
+ * leapsectz (reference.c REF_Initialise and get_tz_leap, sys_timex.c set_leap): two more cases, which fall on the parent commit;
+ * the zone data was missing and the directive decided nothing.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { CiscoRouter } from '@/network/devices/CiscoRouter';
@@ -149,5 +152,18 @@ describe('chronyd writes the lines of chrony 4.5', () => {
       + 'See "systemctl status chrony.service" and "journalctl -xeu chrony.service" for details.');
     expect(await pc.executeCommand('journalctl -u chrony -p crit --no-pager'))
       .toContain('Fatal error : Could not open /etc/chrony/chrony.conf : No such file or directory');
+  });
+
+  it('[fails before] leapsectz reads the leap seconds of right/UTC and sets the TAI offset once', async () => {
+    const { journal } = await lab('leapsectz right/UTC\\n');
+    const text = await journal();
+    expect(text).toMatch(/starting [\s\S]*Using right\/UTC timezone to obtain leap second data[\s\S]*Selected source[\s\S]*System clock TAI offset set to 37 seconds/);
+    expect(text.match(/TAI offset/g)).toHaveLength(1);
+  });
+
+  it('[fails before] a leapsectz without leap seconds is ignored, with a warning', async () => {
+    const { pc, journal } = await lab('leapsectz UTC\\n');
+    expect(await pc.executeCommand('journalctl -u chrony -p warning --no-pager')).toContain('Timezone UTC failed leap second check, ignoring');
+    expect(await journal()).not.toContain('TAI offset');
   });
 });

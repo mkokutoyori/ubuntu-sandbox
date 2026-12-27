@@ -80,7 +80,6 @@ export const COMMAND_PACKAGES: Readonly<Record<string, string>> = {
   lastlog: 'login', login: 'login', newgrp: 'login', sg: 'login',
   lsof: 'lsof',
   lvdisplay: 'lvm2', pvdisplay: 'lvm2', vgdisplay: 'lvm2',
-  mail: 'mailutils', mailx: 'mailutils',
   man: 'man-db',
   whatis: 'man-db',
   apropos: 'man-db',

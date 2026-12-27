@@ -15,7 +15,7 @@ import type { HostLifecycle } from '../../host/lifecycle';
 import type { KernelInfo } from '../../host/identity';
 import { parseGnuDate } from '../../../core/time/GnuDateInput';
 import { TimeZone } from '../../../core/time/TimeZone';
-import { abbreviationInTzdata, abreviationA, decalageA } from '../time/TimezoneDatabase';
+import { abbreviationInTzdata, abreviationA, offsetSecondsIn } from '../time/TimezoneDatabase';
 import { IDLE_LOAD_AVERAGE } from './LoadAverage';
 
 
@@ -149,19 +149,19 @@ export function parseDateSpec(spec: string, nowMs: number, timezone?: string): D
 
 export interface DateRendering {
   readonly abbr: string;
-  readonly offsetMin: number;
+  readonly offsetSeconds: number;
   readonly epochMs: number;
 }
 
 const UTC_RENDERING: DateRendering = Object.freeze({
-  abbr: 'UTC', offsetMin: 0, epochMs: 0,
+  abbr: 'UTC', offsetSeconds: 0, epochMs: 0,
 });
 
 function renderingIn(timezone: string | undefined, epochMs: number): DateRendering {
   if (timezone === undefined) return { ...UTC_RENDERING, epochMs };
   return {
     abbr: abreviationA(timezone, epochMs),
-    offsetMin: decalageA(timezone, epochMs),
+    offsetSeconds: offsetSecondsIn(timezone, epochMs),
     epochMs,
   };
 }
@@ -188,7 +188,7 @@ export function formatLocalTime(fmt: string, atMs: number, timezone?: string, zo
   const rendu = renderingIn(timezone, atMs);
   const shown = zoneName === undefined ? rendu : { ...rendu, abbr: zoneName };
   return gnuStrftime(fmt, {
-    epochMs: atMs, offsetSeconds: shown.offsetMin * 60, abbreviation: shown.abbr,
+    epochMs: atMs, offsetSeconds: shown.offsetSeconds, abbreviation: shown.abbr,
     nanoseconds: Math.floor(((atMs % 1000) + 1000) % 1000) * 1_000_000,
   });
 }

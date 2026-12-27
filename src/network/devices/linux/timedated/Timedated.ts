@@ -14,6 +14,7 @@ export interface NtpUnit {
 export interface TimedatedPlatform {
   readonly authorize: Authorizer;
   zone(): string;
+  clockZone(): string;
   setZone(zone: string): void;
   systemClockMs(): number;
   setSystemClockMs(epochMs: number): void;
@@ -30,6 +31,7 @@ export interface TimedatedPlatform {
 
 export interface TimeStatus {
   readonly timezone: string;
+  readonly clockZone: string;
   readonly localRtc: boolean;
   readonly canNtp: boolean;
   readonly ntp: boolean;
@@ -61,6 +63,7 @@ export class Timedated {
     const localRtc = this.localRtc();
     return {
       timezone,
+      clockZone: this.platform.clockZone(),
       localRtc,
       canNtp: units.some((unit) => unit.loaded),
       ntp: units.some((unit) => unit.active),
@@ -93,7 +96,7 @@ export class Timedated {
     if (refused !== null) return refused;
     if (local !== before.localRtc) this.platform.writeAdjtime(adjtimeWith(this.platform.readAdjtime(), local));
     if (adjustSystemClock) {
-      const offsetMs = local ? decalageA(before.timezone, before.rtcTimeMs) * MS_PER_MINUTE : 0;
+      const offsetMs = local ? decalageA(before.clockZone, before.rtcTimeMs) * MS_PER_MINUTE : 0;
       this.platform.setSystemClockMs(before.rtcTimeMs - offsetMs);
     }
     this.platform.syncHardwareClock();
@@ -110,7 +113,7 @@ export class Timedated {
     if (refused !== null) return refused;
     this.platform.setSystemClockMs(epochMs);
     this.platform.syncHardwareClock();
-    this.platform.journal(`Changed local time to ${formatTimestamp(epochMs * USEC_PER_MSEC, 'pretty', systemdClock(this.platform.zone())) ?? ''}`);
+    this.platform.journal(`Changed local time to ${formatTimestamp(epochMs * USEC_PER_MSEC, 'pretty', systemdClock(this.platform.clockZone())) ?? ''}`);
     return null;
   }
 

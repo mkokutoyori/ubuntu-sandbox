@@ -63,6 +63,7 @@ export interface ChronyConf {
   readonly access: readonly ChronyAccessDirective[];
   readonly ratelimit: ChronyRateLimit | null;
   readonly driftfile: string;
+  readonly leapsectz: string;
   readonly logdir: string;
   readonly logs: readonly string[];
   readonly keyfile: string;
@@ -183,6 +184,7 @@ class ChronyConfReader {
   commandRateLimit: ChronyRateLimit | null = null;
   makestep: ChronyMakestep | null = null;
   driftfile = '';
+  leapsectz = '';
   logdir = '';
   keyfile = '';
   rtcsync = false;
@@ -519,7 +521,7 @@ class ChronyConfReader {
     initstepslew: this.unapplied((l) => this.parseInitstepslew(l)),
     keyfile: (l) => { this.keyfile = this.parseString(l); },
     leapsecmode: this.unapplied((l) => this.parseKeyword(l, ['system', 'slew', 'step', 'ignore'])),
-    leapsectz: this.unapplied((l) => this.parseString(l)),
+    leapsectz: (l) => { this.leapsectz = this.parseString(l); },
     local: (l) => {
       const local = parseChronyLocal(l);
       if (local === null) this.commandParseError();
@@ -619,6 +621,7 @@ export function parseChronyConf(text: string, options: ChronyConfOptions = {}): 
     access: reader.access,
     ratelimit: reader.ratelimit,
     driftfile: reader.driftfile,
+    leapsectz: reader.leapsectz,
     logdir: reader.logdir,
     logs: reader.logs,
     keyfile: reader.keyfile,

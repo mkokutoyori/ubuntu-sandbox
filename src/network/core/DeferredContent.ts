@@ -9,8 +9,9 @@ export function isContentDeferred(holder: ContentHolder): boolean {
   return pending.has(holder);
 }
 
-export function deferContent(holder: ContentHolder, produce: () => string, declaredSize: number): void {
-  holder.size = declaredSize;
+export function deferContent(holder: ContentHolder, produce: () => string, declaredSize: number | (() => number)): void {
+  if (typeof declaredSize === 'number') holder.size = declaredSize;
+  else deferSize(holder, declaredSize);
   pending.set(holder, produce);
   Object.defineProperty(holder, 'content', {
     configurable: true,
@@ -19,12 +20,35 @@ export function deferContent(holder: ContentHolder, produce: () => string, decla
       pending.delete(holder);
       const value = produce();
       Object.defineProperty(holder, 'content', { value, writable: true, enumerable: true, configurable: true });
-      holder.size = value.length;
+      if (typeof declaredSize === 'number') holder.size = value.length;
       return value;
     },
     set(value: string) {
       pending.delete(holder);
       Object.defineProperty(holder, 'content', { value, writable: true, enumerable: true, configurable: true });
+    },
+  });
+}
+
+function deferSize(holder: ContentHolder, measure: () => number): void {
+  const settle = (value: number): number => {
+    Object.defineProperty(holder, 'size', { value, writable: true, enumerable: true, configurable: true });
+    return value;
+  };
+  Object.defineProperty(holder, 'size', { configurable: true, enumerable: true, get: () => settle(measure()), set: settle });
+}
+
+export function deferProperty<K extends string, T>(holder: Record<K, T>, key: K, initial: T, populate: () => void): void {
+  Object.defineProperty(holder, key, {
+    configurable: true,
+    enumerable: true,
+    get(): T {
+      Object.defineProperty(holder, key, { value: initial, writable: true, enumerable: true, configurable: true });
+      populate();
+      return initial;
+    },
+    set(value: T) {
+      Object.defineProperty(holder, key, { value, writable: true, enumerable: true, configurable: true });
     },
   });
 }

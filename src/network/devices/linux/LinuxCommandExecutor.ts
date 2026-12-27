@@ -198,7 +198,8 @@ import { ENVIRONMENT_NAME } from './systemd/ManagerEnvironment';
 import { parseSystemctlPowerVerb, runHalt, runShutdown, runSystemctlPower, type PowerCommandHost } from './power/PowerCommands';
 import { BootImage, REBOOT_PARAMETER_PATH, shutdownTargetLines, USERSPACE_READY_MS, type PowerSupply } from './power/BootImage';
 import { PathClock } from '../../core/time/PathClock';
-import { zoneNamedByEnvironment } from './time/TimezoneDatabase';
+import { LOCALTIME_PATH, linkLocaltime, provisionZoneInfo, zoneNamedInEnvironment, zoneOfLocaltime } from './time/ZoneInfoTree';
+import { describeTimezoneData } from './time/TimezoneMagic';
 import { KTHREADD_PID, isKernelThread } from './LinuxProcessManager';
 import { formatTimestamp, systemdClock } from './systemd/SystemdTime';
 import { strerror, type Errno } from '@/network/core/Errno';
@@ -1779,7 +1780,7 @@ export class LinuxCommandExecutor {
       logins: () => this.sessionTable?.list().map((session) => ({ user: session.user })) ?? [],
       auditdRunning: () => this.auditDaemon?.running ?? false,
       hostname: () => kernelHostname(this.vfs),
-      timezone: () => (this.vfs.readFile('/etc/timezone') ?? 'UTC').trim(),
+      timezone: () => this.identity.timezone,
       resolveHost: (name) => this.resolveHostAddresses(name),
       keyrings: this.keyrings,
       updateMotd: () => this.freshLoginMessage(),
@@ -1957,6 +1958,11 @@ export class LinuxCommandExecutor {
     this.registerHardwareProcFiles();
     // Materialise the system identity onto /etc and /proc.
     this.seedIdentityFiles();
+    provisionZoneInfo(this.vfs);
+    this.seedZoneFiles();
+    this.vfs.onChange((change) => {
+      if (change.path === LOCALTIME_PATH || (change.kind === 'moved' && change.from === LOCALTIME_PATH)) this.followLocaltime();
+    });
     this.registerKernelProcFiles();
     this.vfs.refreshProcesses = this.refreshProcTree;
     this.registerSysfsFiles();
@@ -1969,12 +1975,31 @@ export class LinuxCommandExecutor {
    * changes so the on-disk view never drifts from `hostnamectl` /
    * `timedatectl` / `uname`.
    */
+  private followingLocaltime = false;
+
+  private seedZoneFiles(): void {
+    if (this.followingLocaltime) return;
+    linkLocaltime(this.vfs, this.identity.timezone);
+    this.vfs.writeFile('/etc/timezone', `${this.identity.timezone}\n`, 0, 0, 0o022);
+  }
+
+  private followLocaltime(): void {
+    const zone = zoneOfLocaltime(this.vfs);
+    if (zone === this.identity.timezone) return;
+    this.followingLocaltime = true;
+    try {
+      this.identity.setTimezone(zone);
+      this.serviceMgr.rearmTimers('timezone');
+    } finally {
+      this.followingLocaltime = false;
+    }
+  }
+
   private seedIdentityFiles(): void {
     const id = this.identity;
     this.vfs.writeFile('/etc/os-release', id.os.render(), 0, 0, 0o022);
     this.vfs.writeFile('/etc/lsb-release', id.os.renderLsbRelease(), 0, 0, 0o022);
     this.writeMachineId(id.machineId);
-    this.vfs.writeFile('/etc/timezone', `${id.timezone}\n`, 0, 0, 0o022);
     this.vfs.writeFile('/etc/default/locale', id.toLocaleConf(), 0, 0, 0o022);
     this.vfs.writeFile('/etc/default/keyboard', id.toKeyboardConf(), 0, 0, 0o022);
     // PAM exporte `LANG` depuis `/etc/default/locale` a l'ouverture de
@@ -3072,7 +3097,10 @@ export class LinuxCommandExecutor {
     this.identityFilesUnsub?.();
     this.identityFilesUnsub = bus.subscribe(
       'host.identity.changed',
-      () => this.seedIdentityFiles(),
+      ({ payload }) => {
+        this.seedIdentityFiles();
+        if (payload.field === 'timezone') this.seedZoneFiles();
+      },
     );
     // Rebuild NSS with bus-aware invalidation. Re-use the same files
     // source so the privileged-uid check still points at this executor.
@@ -6947,7 +6975,7 @@ export class LinuxCommandExecutor {
   }
 
   private zoneCalled(named: string | undefined): string {
-    return named === undefined ? this.identity.timezone || 'UTC' : zoneNamedByEnvironment(named);
+    return named === undefined ? this.identity.timezone || 'UTC' : zoneNamedInEnvironment(this.vfs, named);
   }
 
   splitHost(): SplitHost {
@@ -14119,6 +14147,8 @@ export class LinuxCommandExecutor {
     if (archive) return archive;
     const capture = describePcapFile(fileTextToBytes(content));
     if (capture) return capture;
+    const zoneData = options.excluded.has('soft') ? null : describeTimezoneData(content);
+    if (zoneData !== null) return zoneData;
     const textual = !options.excluded.has('ascii') && !options.excluded.has('text');
     // eslint-disable-next-line no-control-regex
     if (/[\x00-\x08\x0e-\x1f]/.test(content)) return 'data';

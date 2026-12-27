@@ -1,6 +1,6 @@
 import type { LinuxCommandExecutor } from '../LinuxCommandExecutor';
 import type { OperationResult } from '../LinuxServiceManager';
-import { decalageA, formatOffset } from '../time/TimezoneDatabase';
+import { linkLocaltime, zoneLinkedAsLocaltime } from '../time/ZoneInfoTree';
 import { ADJTIME_PATH } from '../hwclock/Adjtime';
 import { Timedated, type NtpUnit } from './Timedated';
 
@@ -18,17 +18,10 @@ export function timedatedOf({ machineExecutor: executor }: LinuxCommandExecutor)
     (executor.rehearsesPolkit ? null : failureOf(run(name, on)));
   return new Timedated({
     authorize: (action, interactive) => executor.askPolkit(action, interactive),
-    zone: () => identity.timezone,
+    zone: () => zoneLinkedAsLocaltime(vfs) ?? '',
+    clockZone: () => (zoneLinkedAsLocaltime(vfs) === null ? 'UTC' : identity.timezone),
     setZone: effect((zone: string) => {
-      identity.setTimezone(zone);
-      serviceMgr.rearmTimers('timezone');
-      const target = `/usr/share/zoneinfo/${zone}`;
-      if (!vfs.exists(target)) {
-        vfs.mkdirp(target.slice(0, target.lastIndexOf('/')), 0o755, 0, 0);
-        vfs.writeFile(target, `TZif2 ${zone} ${formatOffset(decalageA(zone, executor.wallClockMs()))}\n`, 0, 0, 0o022);
-      }
-      if (vfs.existsNoFollow('/etc/localtime')) vfs.deleteFile('/etc/localtime');
-      vfs.createSymlink('/etc/localtime', `..${target}`, 0, 0);
+      linkLocaltime(vfs, zone);
       vfs.writeFile('/etc/timezone', `${zone}\n`, 0, 0, 0o022);
     }),
     systemClockMs: () => executor.wallClockMs(),

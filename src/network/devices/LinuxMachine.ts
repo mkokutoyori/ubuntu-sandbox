@@ -117,6 +117,8 @@ import { forwardAddressOf, reverseNameOf } from './linux/network/ReverseName';
 import { createDnsLookupAdapter } from '../smtp/DnsLookupAdapter';
 import { maildropDirectory } from './linux/mail/MaildropDirectory';
 import { PostfixMailSystem } from './linux/mail/PostfixMailSystem';
+import { offsetSecondsIn } from './linux/time/TimezoneDatabase';
+import { zoneNamedInEnvironment } from './linux/time/ZoneInfoTree';
 import { renameInstalledPostfix } from './linux/mail/PostfixFiles';
 import { publicHostKeyPaths, renamedHostKeyComment } from '../protocols/ssh/server/SshdHostKeyFiles';
 import { PostfixService } from './linux/mail/PostfixService';
@@ -3084,6 +3086,7 @@ export abstract class LinuxMachine extends EndHost
       openClientSocket: (server, port, localPort) => this.openNtpClientSocket('chronyd', server, port, localPort, this.executor.serviceMgr.status('chrony')?.mainPid),
       closeClientSocket: (localPort) => this.closeNtpClientSocket(localPort),
       daemonExited: (reason) => this.executor.serviceMgr.markFailed('chrony', reason),
+      zoneOffsetSeconds: (zone, atMs) => offsetSecondsIn(zoneNamedInEnvironment(vfs, zone), atMs),
       resolver: {
         addressInfo: (name) => getAddrInfo(this.executor.nss, name, { port: this.destinationSelectionPort(), policy: this.destinationPolicy() }),
         schedule: (callback, delayMs) => {
