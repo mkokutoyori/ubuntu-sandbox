@@ -27,7 +27,7 @@ PS C:\Users\Administrator> wbadmin get items "-version:$version"
 wbadmin 1.0 - Backup command-line tool
 (C) Copyright Microsoft Corporation. All rights reserved.
 
-Volume ID = {8b5dced1-6c85-4185-9433-1f3e35abdd5d}
+Volume ID = {1e298a67-4f4e-45e6-b5a4-2bcdbae1951d}
 Volume '', mounted at C: (Selected Files)
 ```
 
@@ -126,15 +126,15 @@ vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
 Successfully created shadow copy for 'C:\'
-    Shadow Copy ID: {85dfdaaa-7f12-40cd-b23c-56681d375c60}
+    Shadow Copy ID: {6b966b38-31c9-49d8-8518-06278846cd84}
     Shadow Copy Volume Name: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3
 PS C:\Users\Administrator> vssadmin list shadows
 vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
-Contents of shadow copy set ID: {92f4db37-3956-4746-b076-6a784b3a8327}
+Contents of shadow copy set ID: {73f90e97-2ae1-494f-a80b-33bc24405296}
    Contained 1 shadow copies at creation time: 1/14/2027 10:11:26 AM
-      Shadow Copy ID: {85dfdaaa-7f12-40cd-b23c-56681d375c60}
+      Shadow Copy ID: {6b966b38-31c9-49d8-8518-06278846cd84}
          Original Volume: (C:)\\?\Volume{84cc7d6e-68c6-41cb-ba4c-7779a35d1ad4}\
          Shadow Copy Volume: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3
          Originating Machine: SRV-ARPEGE
@@ -282,9 +282,9 @@ Puis on va la chercher depuis le serveur, en tapant le mot de passe du compte :
 ```powershell
 PS C:\Users\Administrator> scp -r retour@192.168.20.20:SRV-ARPEGE D:\WindowsImageBackup\
 Warning: Permanently added '192.168.20.20' (ED25519) to the list of known hosts.
-1d0e4ff1-4b1b-4d5f-ae71-8071af54b40d.vhdx    100%   44KB  43.6KB/s   00:00
+9b62cc4b-9b2f-4b47-b021-98c718d4ddb8.vhdx    100%   44KB  43.6KB/s   00:00
 SystemState.xml                              100%   72KB  72.2KB/s   00:00
-8b5dced1-6c85-4185-9433-1f3e35abdd5d.vhdx    100%   44KB  43.7KB/s   00:00
+1e298a67-4f4e-45e6-b5a4-2bcdbae1951d.vhdx    100%   44KB  43.7KB/s   00:00
 SystemState.xml                              100%   73KB  72.6KB/s   00:00
 GlobalCatalog                                100%  697     0.7KB/s   00:00
 PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
@@ -295,13 +295,13 @@ Backup time: 1/13/2027 10:11 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/13/2027-10:11
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {07138ffb-12bb-422f-9c07-3651809b011c}
+Snapshot ID: {8fec1d92-48c1-4e19-8588-2e7cc6ef6f4a}
 
 Backup time: 1/14/2027 1:00 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/14/2027-01:00
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {49acbc72-7a9e-4da8-8813-25c78c8b719c}
+Snapshot ID: {377019f1-1951-40ce-89b1-6d4df4bf751a}
 ```
 
 `wbadmin` reconnaît la copie revenue comme si elle n'était jamais partie. On essaie, sinon rien n'est prouvé :

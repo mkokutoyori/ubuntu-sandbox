@@ -97,10 +97,10 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#description SRV-ARPEGE isole
 SW-SERVEURS(config-if)#shutdown
-*Jan 14 10:13:26.388: %LINK-5-CHANGED: Interface FastEthernet0/2, changed state to administratively down
-*Jan 14 10:13:26.388: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
+*Jan 14 10:13:26.282: %LINK-5-CHANGED: Interface FastEthernet0/2, changed state to administratively down
+*Jan 14 10:13:26.282: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
 SW-SERVEURS(config-if)#end
-*Jan 14 10:13:26.388: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 14 10:13:26.282: %SYS-5-CONFIG_I: Configured from console by console
 SW-SERVEURS#show interfaces FastEthernet0/2 status
 Port      Name               Status       Vlan       Duplex  Speed Type
 Fa0/2     SRV-ARPEGE isole   disabled     1            auto   auto 10/100BaseTX
@@ -205,14 +205,14 @@ SW-SERVEURS#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/1
 SW-SERVEURS(config-if)#shutdown
-*Jan 14 10:13:26.538: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
-*Jan 14 10:13:26.538: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
+*Jan 14 10:13:26.482: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
+*Jan 14 10:13:26.482: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
 SW-SERVEURS(config-if)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#no shutdown
-*Jan 14 10:13:26.539: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
-*Jan 14 10:13:26.539: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
+*Jan 14 10:13:26.482: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
+*Jan 14 10:13:26.482: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
 SW-SERVEURS(config-if)#end
-*Jan 14 10:13:26.539: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 14 10:13:26.482: %SYS-5-CONFIG_I: Configured from console by console
 SW-SERVEURS#show interfaces status | exclude notconnect
 Port      Name               Status       Vlan       Duplex  Speed Type
 Fa0/1                        disabled     1            auto   auto 10/100BaseTX
@@ -235,9 +235,9 @@ dr-xr-xr-x 5 retour retour 4096 Jan 14 10:13 SRV-ARPEGE
 
 ```powershell
 PS C:\Users\Administrator> scp -r retour@192.168.20.20:SRV-ARPEGE D:\WindowsImageBackup\
-1d0e4ff1-4b1b-4d5f-ae71-8071af54b40d.vhdx    100%   44KB  43.6KB/s   00:00
+9b62cc4b-9b2f-4b47-b021-98c718d4ddb8.vhdx    100%   44KB  43.6KB/s   00:00
 SystemState.xml                              100%   72KB  72.2KB/s   00:00
-8b5dced1-6c85-4185-9433-1f3e35abdd5d.vhdx    100%   44KB  43.7KB/s   00:00
+1e298a67-4f4e-45e6-b5a4-2bcdbae1951d.vhdx    100%   44KB  43.7KB/s   00:00
 SystemState.xml                              100%   73KB  72.6KB/s   00:00
 GlobalCatalog                                100%  697     0.7KB/s   00:00
 PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
@@ -248,13 +248,13 @@ Backup time: 1/13/2027 10:11 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/13/2027-10:11
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {07138ffb-12bb-422f-9c07-3651809b011c}
+Snapshot ID: {8fec1d92-48c1-4e19-8588-2e7cc6ef6f4a}
 
 Backup time: 1/14/2027 1:00 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/14/2027-01:00
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {49acbc72-7a9e-4da8-8813-25c78c8b719c}
+Snapshot ID: {377019f1-1951-40ce-89b1-6d4df4bf751a}
 ```
 
 ```powershell
@@ -308,7 +308,7 @@ vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
 Successfully created shadow copy for 'C:\'
-    Shadow Copy ID: {8ade31cf-8442-4fd7-a935-e8b2539eff06}
+    Shadow Copy ID: {d248caee-0f0e-449d-b352-b9d7282e61e9}
     Shadow Copy Volume Name: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy5
 ```
 
@@ -318,7 +318,7 @@ userdel: retour mail spool (/var/mail/retour) not found
 root@srv-sauvegarde:/srv/copies/2027-01-14# id retour
 id: ‘retour’: no such user
 root@srv-sauvegarde:/srv/copies/2027-01-14# copier-arpege | tail -n 1
-getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 1045 as SRV-ARPEGE/Catalog/GlobalCatalog (10450000.0 KiloBytes/sec) (average 351335.9 KiloBytes/sec)
+getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 1045 as SRV-ARPEGE/Catalog/GlobalCatalog (10450000.0 KiloBytes/sec) (average 117112.0 KiloBytes/sec)
 root@srv-sauvegarde:/srv/copies/2027-01-14# du -sh /srv/copies/*
 144K	/srv/copies/2027-01-13
 396K	/srv/copies/2027-01-14
@@ -332,12 +332,12 @@ SW-SERVEURS#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/1
 SW-SERVEURS(config-if)#no shutdown
-*Jan 14 10:13:26.736: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
-*Jan 14 10:13:26.736: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
+*Jan 14 10:13:26.629: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
+*Jan 14 10:13:26.629: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
 SW-SERVEURS(config-if)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#no description
 SW-SERVEURS(config-if)#end
-*Jan 14 10:13:26.736: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 14 10:13:26.629: %SYS-5-CONFIG_I: Configured from console by console
 SW-SERVEURS#show interfaces status | exclude notconnect
 Port      Name               Status       Vlan       Duplex  Speed Type
 Fa0/1                        connected    1          a-full  a-100 10/100BaseTX
