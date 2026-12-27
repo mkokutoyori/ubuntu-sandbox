@@ -159,7 +159,7 @@ Les deux contrôleurs se connaissent aussi par leur **nom** : la zone DNS de cha
 
 {{step:comptes}}
 
-👀 **Lire la sortie** : `UserPrincipalName` est le nom de connexion « courriel » (`acompta@boreal.local`) ; `DistinguishedName` est l'adresse complète de l'objet dans l'arbre. Le dernier tableau montre les membres du groupe `GG-Compta`.
+👀 **Lire la sortie** : `UserPrincipalName` est le nom de connexion « courriel » (`acompta@boreal.local`) ; `DistinguishedName` est l'adresse complète de l'objet dans l'arbre. La dernière fiche montre les membres du groupe `GG-Compta`.
 
 🔧 **Une politique de mots de passe**
 

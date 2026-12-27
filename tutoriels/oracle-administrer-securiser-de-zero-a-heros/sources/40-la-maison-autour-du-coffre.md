@@ -122,11 +122,12 @@ Chaque programme qui écoute sur le réseau est une porte de plus, avec ses prop
 
 Lisons les colonnes utiles : l'adresse et le port d'écoute, puis le programme. Quand l'adresse commence par `127.`, seul le serveur lui-même peut l'atteindre. Avec `0.0.0.0` (ou `[::]`, son équivalent en IPv6), tout le réseau le peut.
 
+Deux programmes se mettent donc hors de cause tout seuls : `systemd-resolve`, qui traduit les noms, et `chronyd`, qui tient l'heure (des journaux sans heure juste ne valent rien). Ils n'écoutent que le serveur lui-même. Restent les autres :
+
 | Port | Programme | Verdict |
 |---|---|---|
 | 1521 | `tnslsnr` | le listener : c'est notre métier |
 | 22 | `sshd` | l'administration à distance : utile, à réserver au bureau |
-| 123 | `chronyd` | l'heure du serveur : utile (des journaux sans heure juste ne valent rien) |
 | 1812, 1813 | `freeradius` | … pardon ? |
 
 FreeRADIUS sert à authentifier les gens sur un réseau wifi. Que fait-il sur le serveur de base de données ? Personne ne le sait. Quelqu'un l'a sans doute essayé un jour, puis oublié. On demande autour de soi, on attend la réponse, et l'on ferme :

@@ -99,10 +99,10 @@ EXIT
 FIN
 oracle@srv-ora:~/enquete$ sqlplus -s / as sysdba @piste.sql
 oracle@srv-ora:~/enquete$ sha256sum listener.log piste.csv | tee empreintes.txt
-fe919e92eca9f9c9ae931537881f72aa51820b18e3718c96efd5fdfd3831f965  listener.log
-9c63828fd4d126bf5379b3cdfa1ea0f9136b070059bba07484a7e6b88ad5f211  piste.csv
+8cdf02a0a03b5687470d14c4e36b49f01dcd14877ee8f33e0ad00ba0d8736e54  listener.log
+315b9b8eb4bcf7a81a32812884ba519f0bb46432e54d4f9ba63c8009ed089a06  piste.csv
 oracle@srv-ora:~/enquete$ wc -l piste.csv
-672 piste.csv
+606 piste.csv
 ```
 
 `SET MARKUP CSV ON` demande à SQL\*Plus de sortir du CSV, un format que n'importe quel tableur sait ouvrir. L'avocat de l'hôtel vous remerciera.
@@ -142,9 +142,9 @@ Deux codes `1017`, mauvais mot de passe, à la suite. Les connexions réussies n
 
 ```console
 root@srv-ora:~# grep --color=never 'HOST=pc-admin' ~oracle/enquete/listener.log | tail -n 3 | cut -c1-150
-28-DEC-2026 08:05:21 * (CONNECT_DATA=(SERVICE_NAME=ORCL)(CID=(PROGRAM=sqlplus)(HOST=pc-admin)(USER=user))) * (ADDRESS=(PROTOCOL=tcp)(HOST=192.168.60.1
-28-DEC-2026 08:05:21 * (CONNECT_DATA=(SERVICE_NAME=ORCL)(CID=(PROGRAM=sqlplus)(HOST=pc-admin)(USER=user))) * (ADDRESS=(PROTOCOL=tcp)(HOST=192.168.60.1
-28-DEC-2026 08:05:22 * (CONNECT_DATA=(SERVICE_NAME=ORCL)(CID=(PROGRAM=sqlplus)(HOST=pc-admin)(USER=user))) * (ADDRESS=(PROTOCOL=tcp)(HOST=192.168.60.1
+28-DEC-2026 08:05:34 * (CONNECT_DATA=(SERVICE_NAME=ORCL)(CID=(PROGRAM=sqlplus)(HOST=pc-admin)(USER=user))) * (ADDRESS=(PROTOCOL=tcp)(HOST=192.168.60.1
+28-DEC-2026 08:05:34 * (CONNECT_DATA=(SERVICE_NAME=ORCL)(CID=(PROGRAM=sqlplus)(HOST=pc-admin)(USER=user))) * (ADDRESS=(PROTOCOL=tcp)(HOST=192.168.60.1
+28-DEC-2026 08:05:35 * (CONNECT_DATA=(SERVICE_NAME=ORCL)(CID=(PROGRAM=sqlplus)(HOST=pc-admin)(USER=user))) * (ADDRESS=(PROTOCOL=tcp)(HOST=192.168.60.1
 ```
 
 Trois visites : deux refusées, puis une troisième. L'adresse est `192.168.60.100`, la machine s'appelle `pc-admin`.
@@ -249,7 +249,7 @@ SQL> SELECT facture_id, payee, versions_operation AS op, TO_CHAR(versions_startt
 FACTURE_ID P O QUAND
 ---------- - - ----------
          4 N
-         4 O U 08:05:23
+         4 O U 08:05:36
 ```
 
 `N`, puis un `U` comme `UPDATE`, puis `O`. L'heure est celle de la visite. La facture 4 n'a jamais été payée.

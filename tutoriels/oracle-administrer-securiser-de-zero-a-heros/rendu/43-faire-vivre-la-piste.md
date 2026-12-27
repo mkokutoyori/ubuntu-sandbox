@@ -13,7 +13,7 @@ SQL> SELECT COUNT(*) FROM unified_audit_trail;
 
   COUNT(*)
 ----------
-       191
+       306
 
 SQL> SET LINESIZE 100
 SQL> COLUMN parameter_name FORMAT a22
@@ -97,7 +97,7 @@ Le `@` veut dire « vers cette machine ». La lettre d'essai est-elle arrivée ?
 
 ```console
 root@srv-coffre:~# cat /var/log/audit-oracle.log
-Dec 28 08:05:15 srv-ora root: essai de liaison
+Dec 28 08:05:28 srv-ora root: essai de liaison
 ```
 
 Le tuyau est posé. Reste à y brancher Oracle. Un seul paramètre, mais il ne se lit qu'au démarrage, d'où le redémarrage (à faire à une heure calme, vous connaissez la chanson) :
@@ -164,7 +164,7 @@ DBUSER:"SYS" CURUSER:"SYS" ACTION:"3" RETCODE:"0" SCHEMA:"HOTEL" OBJNAME:"CLIENT
 DBUSER:"SYS" CURUSER:"SYS" ACTION:"30" RETCODE:"0" SCHEMA:"SYS" OBJNAME:"LECTURE_CLIENTS"
 DBUSER:"SYS" CURUSER:"SYS" ACTION:"101" RETCODE:"0" SCHEMA:"" OBJNAME:""
 root@srv-coffre:~# ls -l /var/log/audit-oracle.log
--rw-r----- 1 syslog adm 2534 Dec 28 08:05 /var/log/audit-oracle.log
+-rw-r----- 1 syslog adm 2529 Dec 28 08:05 /var/log/audit-oracle.log
 ```
 
 Lisez les trois premières lignes de haut en bas. La caméra éteinte, la lecture, la caméra rallumée : tout y est. La lecture aussi, car notre politique `GESTES_SYS` veillait toujours. L'intrus ne connaissait pas toutes les caméras.
@@ -215,7 +215,7 @@ SQL> SELECT COUNT(*) FROM archives.piste_audit;
 
   COUNT(*)
 ----------
-       229
+       344
 ```
 
 Puis on indique jusqu'où l'archive est sûre, et on purge jusque-là, pas plus loin :

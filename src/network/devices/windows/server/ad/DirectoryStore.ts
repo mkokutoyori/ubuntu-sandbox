@@ -58,8 +58,18 @@ const UAC = {
 } as const;
 
 const FIRST_ACCOUNT_RID = 1103;
+const FIRST_POOL_RID = 1100;
+const RID_BLOCK_SIZE = 500;
 const DOMAIN_USERS_RID = DEFAULT_GROUPS.find(({ cn }) => cn === 'Domain Users')!.sid;
 const WELL_KNOWN_USER_RIDS: Record<string, number> = { administrator: 500, guest: 501, krbtgt: 502 };
+
+function blockStart(rid: number): number {
+  return rid - ((rid - FIRST_POOL_RID) % RID_BLOCK_SIZE);
+}
+
+function isBlockStart(rid: number): boolean {
+  return rid > FIRST_POOL_RID && blockStart(rid) === rid;
+}
 
 /** Real AD groupType bit-flag values: a scope bit (2/4/8) plus the top SECURITY_ENABLED bit (0x80000000) when the group is a security group — a Distribution group carries the same scope bit without that top bit set (docs/PRD-Exchange.md §1.2 point 3/§2.1 P3-préalable). */
 
@@ -1158,7 +1168,36 @@ export class DirectoryStore {
     return { ok: true, message: '' };
   }
 
-  private nextObjectSid(wellKnownRid?: number): string { return `${this.domainSidPrefix}-${wellKnownRid ?? this.nextRid++}`; }
+  private nextObjectSid(wellKnownRid?: number): string { return `${this.domainSidPrefix}-${wellKnownRid ?? this.takeRid()}`; }
+
+  private takeRid(): number {
+    const rid = this.nextRid++;
+    if (isBlockStart(this.nextRid)) this.nextRid = this.firstFreeBlock(rid);
+    return rid;
+  }
+
+  private issuedRids(): number[] {
+    return this.tree.allDescendants(this.tree.getRootDn())
+      .map((entry) => firstOf(entry.attributes.get('objectsid')))
+      .filter((sid) => sid.startsWith(`${this.domainSidPrefix}-`))
+      .map(ridOf);
+  }
+
+  private firstFreeBlock(alreadyTaken = 0): number {
+    const highest = Math.max(FIRST_POOL_RID, alreadyTaken, ...this.issuedRids());
+    return blockStart(highest) + RID_BLOCK_SIZE;
+  }
+
+  private claimReplicaRidBlock(controllerSid: string | undefined): void {
+    const controllerRid = controllerSid ? ridOf(controllerSid) : 0;
+    if (controllerRid < FIRST_POOL_RID) {
+      this.nextRid = this.firstFreeBlock();
+      return;
+    }
+    const block = blockStart(controllerRid);
+    const following = Math.max(...this.issuedRids().filter((rid) => blockStart(rid) === block)) + 1;
+    this.nextRid = isBlockStart(following) ? this.firstFreeBlock() : following;
+  }
 
   private createUserEntry(sam: string, opts: { password: string; fullName: string; containerDn: DistinguishedName; enabled?: boolean; department?: string; title?: string; emailAddress?: string; passwordNeverExpires?: boolean } & UserWriteOptions): DirOpResult {
     const enabled = opts.enabled ?? true;
@@ -2216,6 +2255,12 @@ export class DirectoryStore {
   /** Creates the DC's own computer account under the Domain Controllers OU at promotion time — a distinct container and UAC flag (SERVER_TRUST_ACCOUNT) from a regular domain-joined workstation, matching real AD. */
   promoteDomainController(name: string, machineSecret: string): DirOpResult {
     const dcOuDn = this.ouDn('Domain Controllers');
+    const controllers = this.listDomainControllers();
+    const joinsExistingControllers = controllers.some((dc) => dc.name.toLowerCase() !== name.toLowerCase());
+    if (joinsExistingControllers) {
+      this.claimReplicaRidBlock(controllers.find((dc) => dc.name.toLowerCase() === name.toLowerCase())?.sid);
+      if (this.tree.getEntry(this.cnDn(name, dcOuDn))) return { ok: false, message: 'An object with that name already exists.' };
+    }
     const res = this.tree.addEntry(this.cnDn(name, dcOuDn), {
       objectClass: ['top', 'person', 'organizationalPerson', 'user', 'computer'],
       cn: [name],
@@ -2230,7 +2275,7 @@ export class DirectoryStore {
         `RestrictedKrbHost/${name}`, `RestrictedKrbHost/${name}.${this.dnsName}`,
       ],
     });
-    this.nextRid = Math.max(this.nextRid, FIRST_ACCOUNT_RID);
+    if (!joinsExistingControllers) this.nextRid = Math.max(this.nextRid, FIRST_ACCOUNT_RID);
     return res.ok ? { ok: true, message: '' } : { ok: false, message: 'An object with that name already exists.' };
   }
 

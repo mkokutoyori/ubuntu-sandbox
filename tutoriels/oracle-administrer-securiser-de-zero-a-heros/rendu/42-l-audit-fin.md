@@ -92,7 +92,7 @@ Voici comment travaille une vraie application : elle ne colle pas la valeur dans
 
 ```sqlplus
 user@srv-appli:~$ sqlplus appli/"Traineau-Rapide-1224"@//192.168.60.10:1521/ORCL
-Last Successful login time: Mon Dec 28 2026 08:05:15 +00:00
+Last Successful login time: Mon Dec 28 2026 08:05:28 +00:00
 
 Connected to:
 Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
