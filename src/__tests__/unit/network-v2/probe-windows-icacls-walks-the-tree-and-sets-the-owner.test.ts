@@ -8,7 +8,8 @@
  * example `icacls test1 /grant User1:(d,wdac)` is a case below; the messages are
  * the Win32 ones (5, 1307, 1332) of the existing catalogue.
  *
- * Discrimination: @@
+ * Discrimination (production files checked out before the change): 8 cases of 9
+ * fall; the witness passes either way.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetCounters } from '@/network/core/types';
