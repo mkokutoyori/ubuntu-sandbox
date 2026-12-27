@@ -57,7 +57,7 @@ describe('the cmdlets of the examples', () => {
       '',
       'Name Forwarder EnableRecursion',
       '---- --------- ---------------',
-      '.              True',
+      '.                         True',
       '',
     ].join('\n'));
   });
@@ -68,7 +68,7 @@ describe('the cmdlets of the examples', () => {
       '',
       'Name          Forwarder              EnableRecursion',
       '----          ---------              ---------------',
-      'ScopeInternal {10.0.0.1, 172.22.0.1} True',
+      'ScopeInternal {10.0.0.1, 172.22.0.1}            True',
       '',
     ].join('\n'));
     expect(await cmd(`${ADD} -Name Quiet -Forwarder 10.0.0.1`)).toBe('');
@@ -81,8 +81,8 @@ describe('the cmdlets of the examples', () => {
       '',
       'Name          Forwarder              EnableRecursion',
       '----          ---------              ---------------',
-      '.                                    True',
-      'ScopeInternal {10.0.0.1, 172.22.0.1} True',
+      '.                                               True',
+      'ScopeInternal {10.0.0.1, 172.22.0.1}            True',
       '',
     ].join('\n'));
     expect(await cmd(`(${GET} -Name scopeinternal).Name`)).toBe('ScopeInternal');
@@ -97,7 +97,7 @@ describe('the cmdlets of the examples', () => {
       '',
       'Name          Forwarder     EnableRecursion',
       '----          ---------     ---------------',
-      'ScopeInternal {192.168.0.1} False',
+      'ScopeInternal {192.168.0.1}           False',
       '',
     ].join('\n'));
   });
@@ -127,7 +127,7 @@ describe('the cmdlets of the examples', () => {
       '',
       'Name          Forwarder  EnableRecursion',
       '----          ---------  ---------------',
-      'ScopeInternal {10.0.0.1} False',
+      'ScopeInternal {10.0.0.1}           False',
       '',
     ].join('\n'));
     expect(await cmd(`(${GET}).Name`)).toBe('.');

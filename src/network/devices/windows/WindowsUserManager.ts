@@ -121,6 +121,8 @@ const WELL_KNOWN_PRINCIPAL_NAMES: Readonly<Record<string, string>> = {
 
 const SYSTEM_ACCOUNT = 'SYSTEM';
 
+export const SYSTEM_TOKEN_SIDS: ReadonlySet<string> = new Set([SYSTEM_SID, EVERYONE_SID, AUTHENTICATED_USERS_SID]);
+
 export function isSystemAccount(name: string): boolean {
   return /^(?:nt authority\\)?system$/i.test(name) || name.toUpperCase() === SYSTEM_SID;
 }
@@ -544,19 +546,6 @@ export class WindowsUserManager {
 
   isCurrentUserAdmin(): boolean {
     return this.isAdmin(this.currentUser) && !this.tokenFiltered();
-  }
-
-  accessTokenSids(username?: string): ReadonlySet<string> {
-    const name = username ?? this.currentUser;
-    if (isSystemAccount(name)) return new Set([SYSTEM_SID, EVERYONE_SID, AUTHENTICATED_USERS_SID]);
-    const sids = new Set([EVERYONE_SID, INTERACTIVE_SID, AUTHENTICATED_USERS_SID]);
-    const own = this.getUserSID(name);
-    if (own !== undefined) sids.add(own);
-    const filtered = name.toLowerCase() === this.currentUser.toLowerCase() && this.tokenFiltered();
-    for (const group of this.getGroupsForUser(name)) {
-      if (!filtered || group.sid !== ADMINISTRATORS_SID) sids.add(group.sid);
-    }
-    return sids;
   }
 
   attachUserRights(rights: UserRightsAssignment): void {

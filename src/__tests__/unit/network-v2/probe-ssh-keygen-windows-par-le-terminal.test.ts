@@ -93,10 +93,10 @@ describe('the questions asked in the terminal', () => {
   it('cmd passes "" as an empty passphrase: nothing is asked — WITNESS', async () => {
     const pc = windows();
     const term = new WindowsTerminalSession('w4', pc);
-    await typedInto(term, 'ssh-keygen -t ed25519 -N "" -f C:\\k');
+    await typedInto(term, 'ssh-keygen -t ed25519 -N "" -f C:\\Users\\User\\k');
 
     expect(term.currentInputMode.type).toBe('normal');
-    expect((await pc.executeCommand('type C:\\k.pub')).trim().startsWith('ssh-ed25519 ')).toBe(true);
+    expect((await pc.executeCommand('type C:\\Users\\User\\k.pub')).trim().startsWith('ssh-ed25519 ')).toBe(true);
   });
 });
 

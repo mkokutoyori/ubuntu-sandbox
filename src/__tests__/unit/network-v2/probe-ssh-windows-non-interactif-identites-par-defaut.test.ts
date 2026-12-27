@@ -102,19 +102,19 @@ describe('ssh non interactif depuis Windows : identites par defaut et agent, san
   it('une cle de l\'agent que le serveur n\'autorise pas : refusee', async () => {
     const { win } = await lab();
     await startAgent(win);
-    await win.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\agent');
-    await win.executeCommand('ssh-add C:\\agent');
-    await win.executeCommand('del C:\\agent');
+    await win.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\Users\\User\\agent');
+    await win.executeCommand('ssh-add C:\\Users\\User\\agent');
+    await win.executeCommand('del C:\\Users\\User\\agent');
     expect(await win.executeCommand(`ssh ${NO_PROMPT} alice@10.0.0.2 hostname`)).toContain(DENIED);
   });
 
   it('temoin : la cle de l\'agent autorisee ouvre la session, fichier supprime', async () => {
     const { win, srv } = await lab();
     await startAgent(win);
-    await win.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\agent');
-    await authorize(srv, (await win.executeCommand('type C:\\agent.pub')).trim());
-    await win.executeCommand('ssh-add C:\\agent');
-    await win.executeCommand('del C:\\agent');
+    await win.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\Users\\User\\agent');
+    await authorize(srv, (await win.executeCommand('type C:\\Users\\User\\agent.pub')).trim());
+    await win.executeCommand('ssh-add C:\\Users\\User\\agent');
+    await win.executeCommand('del C:\\Users\\User\\agent');
     const out = await win.executeCommand(`ssh ${NO_PROMPT} alice@10.0.0.2 hostname`);
     expect(out.trim()).toBe(srv.getHostname());
   });
