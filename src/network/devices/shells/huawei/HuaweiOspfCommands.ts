@@ -819,8 +819,8 @@ export function registerOSPFInterfaceCommands(
   });
 
   trie.registerGreedy('ospf mtu-enable', 'Enable MTU check in DBD packets', () =>
-    "Error: This simulator's OSPF engine writes the MTU into a DBD packet but "
-    + 'never compares it, so this command would be stored without effect.\nospf mtu-enable');
+    'Error: This simulator does not check the MTU of a DBD packet on a VRP router, '
+    + 'so this command would be stored without effect.\nospf mtu-enable');
 
   trie.registerGreedy('ospf bfd enable', 'Enable BFD on OSPF interface', (_args) => {
     const ifName = ctx.getSelectedInterface();

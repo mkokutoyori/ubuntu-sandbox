@@ -253,6 +253,7 @@ import { ArchiveService } from './router/archive/ArchiveService';
 import { KeypairService } from './router/security/KeypairService';
 import { HuaweiRoutingExtras } from './router/routing/HuaweiRoutingExtras';
 import { HuaweiBfdService } from './router/bfd/HuaweiBfdService';
+import { UDP_PORT_BFD_CONTROL } from '../bfd/types';
 import { MplsEngine } from '../mpls/MplsEngine';
 import { LdpEngine, type LdpRoute } from '../ldp/LdpEngine';
 import type { VpnExportSource, VpnV4Host, VpnVrfConfig } from '../bgp/vpn/VpnV4Speaker';
@@ -480,7 +481,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   };
 
   // ── IPv6 Data Plane — delegated to IPv6DataPlane ──────────────
-  private ipv6Engine!: IPv6DataPlane;
+  protected ipv6Engine!: IPv6DataPlane;
 
   // ── ACL (Access Control Lists) — delegated to ACLEngine ────
   private aclEngine = createDeviceAclEngine({
@@ -666,10 +667,9 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       getDhcpv6Server: () => this.dhcpv6Server,
       getDhcpv6ServerPool: (iface) => this.dhcpv6InterfacePools.get(iface),
       getDhcpv6RelayDestinations: (iface) => this.dhcpv6RelayDestinations.get(iface) ?? [],
-      deliverOspfv3: (inPort, srcIP, destinationIP, packet, authenticationHeader) =>
-        this.ospfIntegration?.receivePacketV3(inPort, srcIP, destinationIP, packet, authenticationHeader),
+      deliverOspfv3: (inPort, packet) => this.ospfIntegration?.receivePacketV3(inPort, packet),
       deliverTcp6: (inPort, ipv6) => { this.tcpv2.handleIp6(inPort, ipv6.sourceIP, ipv6); },
-      deliverUdp6: (_inPort, ipv6, udp) => this.deliverUdp6(ipv6, udp),
+      deliverUdp6: (inPort, ipv6, udp) => this.deliverUdp6(inPort, ipv6, udp),
       ipv6FilterPermits: (iface, direction, pkt) => this.ipv6FilterPermits(iface, direction, pkt),
       nat64Forward: (inPort, ipv6) => this.nat64Forward6(inPort, ipv6),
       onIcmpv6EchoReply: (p) => this.emitIcmpEchoReply({ ...p, ttl: p.hopLimit, rttMs: 0 }),
@@ -686,6 +686,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       pushRoute: (route) => { this.routingTable.push({ ...route, installedAt: route.installedAt ?? this.getMonotonicClockMs() }); },
       sendFrame: (iface, frame) => { this.sendFrame(iface, frame); },
       getArpEntry: (ip) => this.arpTable.get(ip),
+      checksOspfMtu: () => this.checksOspfMtu(),
       tunnelEndpoints: () => this.tunnels.farEndpoints(),
       originateIpv4: (packet, destination) => this.sendSelfOriginatedIPv4(packet, destination),
       getACLEngine: () => this.aclEngine,
@@ -1980,6 +1981,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
 
   /** Vendor-specific interface naming convention */
   protected abstract getVendorPortName(index: number): string;
+
+  protected checksOspfMtu(): boolean { return false; }
 
   /** Create the vendor-specific CLI shell */
   protected abstract createShell(): IRouterShell;
@@ -3547,13 +3550,17 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       || this.ownsIPv4Address(ipPkt.sourceIP);
   }
 
-  private deliverUdp6(ipv6: IPv6Packet, received: UDPPacket): boolean {
+  private deliverUdp6(inPort: string, ipv6: IPv6Packet, received: UDPPacket): boolean {
     const verdict = acceptUdpDatagram(received, {
       source: ipv6.sourceIP.toString(), destination: ipv6.destinationIP.toString(),
       availableBytes: ipv6.payloadLength,
     });
     if (verdict.accepted === false) return true;
     const udp = verdict.datagram;
+    if (udp.destinationPort === UDP_PORT_BFD_CONTROL) {
+      this.getBfdAgent()?.handleUdp(inPort, ipv6.sourceIP.withScopeId(null), udp);
+      return true;
+    }
     if (this.handleLocalUdp6(ipv6, udp)) return true;
     return this.udpEndpoint?.deliver6(
       ipv6.sourceIP, udp.destinationPort, udp.sourcePort, udp.payload,

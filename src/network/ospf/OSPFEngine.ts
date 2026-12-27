@@ -498,6 +498,7 @@ export class OSPFEngine extends LinkStateEngine {
     metric: number,
     metricType: 1 | 2 = 2,
     forwardingAddress: string = '0.0.0.0',
+    externalRouteTag = 0,
   ): NSSAExternalLSA {
     const lsa: NSSAExternalLSA = {
       lsAge: 0,
@@ -514,7 +515,7 @@ export class OSPFEngine extends LinkStateEngine {
       metricType,
       metric,
       forwardingAddress,
-      externalRouteTag: 0,
+      externalRouteTag,
     };
     return this.originateOwnLSA(areaId, lsa);
   }
@@ -554,6 +555,7 @@ export class OSPFEngine extends LinkStateEngine {
     metric: number,
     metricType: 1 | 2 = 2,
     forwardingAddress: string = '0.0.0.0',
+    externalRouteTag = 0,
   ): ExternalLSA {
     const lsa: ExternalLSA = {
       lsAge: 0,
@@ -568,7 +570,7 @@ export class OSPFEngine extends LinkStateEngine {
       metricType,
       metric,
       forwardingAddress,
-      externalRouteTag: 0,
+      externalRouteTag,
     };
     return this.originateOwnLSA(this.backboneAreaId(), lsa);
   }

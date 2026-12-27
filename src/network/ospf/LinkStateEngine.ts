@@ -51,6 +51,7 @@ export interface RedistributedRoute {
   readonly mask: string;
   readonly metric: number;
   readonly metricType: 1 | 2;
+  readonly tag?: number;
 }
 
 function redistributedPrefixKey(network: string, mask: string): string {
@@ -96,7 +97,7 @@ const LSA_HEADER_BYTES = 20;
 const DEFAULT_STUB_COST = 1;
 const NSSA_DEFAULT_COST = 1;
 const NO_ROUTER = '0.0.0.0';
-const PATH_TYPE_ORDER: readonly OSPFRouteType[] = ['intra-area', 'inter-area', 'external-type1', 'external-type2'];
+const PATH_TYPE_ORDER: readonly OSPFRouteType[] = ['intra-area', 'inter-area', 'external-type1', 'nssa-external-type1', 'external-type2', 'nssa-external-type2'];
 
 export function routerIdOutranks(candidate: string, other: string): boolean {
   return ipToUint32(candidate) > ipToUint32(other);
@@ -148,10 +149,10 @@ export abstract class LinkStateEngine implements IProtocolEngine {
   abstract originateSummaryLSA(intoAreaId: string, network: string, mask: string, metric: number): LSA;
   abstract originateASBRSummaryLSA(intoAreaId: string, asbrRouterId: string, metric: number): LSA;
   abstract originateNSSAExternalLSA(
-    areaId: string, network: string, mask: string, metric: number, metricType?: 1 | 2, forwardingAddress?: string,
+    areaId: string, network: string, mask: string, metric: number, metricType?: 1 | 2, forwardingAddress?: string, tag?: number,
   ): LSA;
   abstract originateExternalLSA(
-    network: string, mask: string, metric: number, metricType?: 1 | 2, forwardingAddress?: string,
+    network: string, mask: string, metric: number, metricType?: 1 | 2, forwardingAddress?: string, tag?: number,
   ): LSA;
   protected abstract translateNSSAtoExternal(nssaLsa: LSA): LSA;
 
@@ -676,6 +677,10 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     this.ensureArea(areaId).defaultCost = cost;
   }
 
+  setAbrRequiresBackbone(required: boolean): void {
+    this.config.abrRequiresBackbone = required;
+  }
+
   setAreaAuthentication(areaId: string, mode: 'simple' | 'message-digest' | 'null'): void {
     this.ensureArea(areaId).authentication = mode;
   }
@@ -702,7 +707,10 @@ export abstract class LinkStateEngine implements IProtocolEngine {
    * Cisco: `area <transitAreaId> virtual-link <peerRouterId>`
    * RFC 2328 §15: Transit area must be a non-stub, non-NSSA area.
    */
-  addVirtualLink(transitAreaId: string, peerRouterId: string): void {
+  addVirtualLink(
+    transitAreaId: string, peerRouterId: string,
+    timers: Pick<OSPFInterfaceOptions, 'helloInterval' | 'deadInterval' | 'retransmitInterval' | 'transmitDelay'> = {},
+  ): void {
     const area = this.config.areas.get(transitAreaId);
     if (!area) {
       throw new Error(`Transit area ${transitAreaId} is not configured`);
@@ -726,10 +734,10 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       areaId: backbone,
       state: 'PointToPoint',
       networkType: 'point-to-point',
-      helloInterval: OSPF_DEFAULT_HELLO_INTERVAL,
-      deadInterval: OSPF_DEFAULT_DEAD_INTERVAL,
-      retransmitInterval: OSPF_DEFAULT_RETRANSMIT_INTERVAL,
-      transmitDelay: OSPF_DEFAULT_TRANSMIT_DELAY,
+      helloInterval: timers.helloInterval ?? OSPF_DEFAULT_HELLO_INTERVAL,
+      deadInterval: timers.deadInterval ?? OSPF_DEFAULT_DEAD_INTERVAL,
+      retransmitInterval: timers.retransmitInterval ?? OSPF_DEFAULT_RETRANSMIT_INTERVAL,
+      transmitDelay: timers.transmitDelay ?? OSPF_DEFAULT_TRANSMIT_DELAY,
       priority: 0,                 // VL never participates in DR election
       dr: '0.0.0.0',
       bdr: '0.0.0.0',
@@ -763,12 +771,17 @@ export abstract class LinkStateEngine implements IProtocolEngine {
    */
   configureNSSA(
     areaId: string,
-    options: { noSummary?: boolean; defaultInfoOriginate?: boolean } = {},
+    options: {
+      noSummary?: boolean; defaultInfoOriginate?: boolean; defaultMetric?: number; defaultMetricType?: 1 | 2; redistributes?: boolean;
+    } = {},
   ): void {
     this.setAreaType(areaId, 'nssa');
     const area = this.config.areas.get(areaId)!;
     if (options.noSummary !== undefined) area.nssaNoSummary = options.noSummary;
     if (options.defaultInfoOriginate !== undefined) area.nssaDefaultInfoOriginate = options.defaultInfoOriginate;
+    if (options.defaultMetric !== undefined) area.nssaDefaultMetric = options.defaultMetric;
+    if (options.defaultMetricType !== undefined) area.nssaDefaultMetricType = options.defaultMetricType;
+    if (options.redistributes !== undefined) area.nssaRedistributes = options.redistributes;
   }
 
   /**
@@ -910,8 +923,8 @@ export abstract class LinkStateEngine implements IProtocolEngine {
         ?? (/^Loopback/i.test(name) ? 'loopback' : 'broadcast'),
       helloInterval: options?.helloInterval ?? OSPF_DEFAULT_HELLO_INTERVAL,
       deadInterval: options?.deadInterval ?? OSPF_DEFAULT_DEAD_INTERVAL,
-      retransmitInterval: OSPF_DEFAULT_RETRANSMIT_INTERVAL,
-      transmitDelay: OSPF_DEFAULT_TRANSMIT_DELAY,
+      retransmitInterval: options?.retransmitInterval ?? OSPF_DEFAULT_RETRANSMIT_INTERVAL,
+      transmitDelay: options?.transmitDelay ?? OSPF_DEFAULT_TRANSMIT_DELAY,
       priority: options?.priority ?? 1,
       dr: '0.0.0.0',
       bdr: '0.0.0.0',
@@ -925,6 +938,8 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       authKey: options?.authKey ?? '',
       md5Keys: new Map(options?.md5Keys),
       mtu: options?.mtu ?? 1500,
+      mtuIgnore: options?.mtuIgnore ?? false,
+      unicastNeighbors: options?.unicastNeighbors,
       propagationDelayMs: options?.propagationDelayMs ?? 0,
     };
 
@@ -967,6 +982,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     iface.helloInterval = options?.helloInterval ?? iface.helloInterval;
     iface.deadInterval = options?.deadInterval ?? iface.deadInterval;
     iface.mtu = options?.mtu ?? iface.mtu;
+    iface.mtuIgnore = options?.mtuIgnore ?? iface.mtuIgnore;
     iface.propagationDelayMs = options?.propagationDelayMs ?? iface.propagationDelayMs;
     iface.authType = options?.authType ?? iface.authType;
     iface.authKey = options?.authKey ?? iface.authKey;
@@ -1177,6 +1193,10 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       : null;
   }
 
+  virtualPeerAt(destination: string): string | undefined {
+    return [...this.virtualLinks.values()].find((link) => this.virtualEgress(link)?.destination === destination)?.peerRouterId;
+  }
+
   protected virtualPath(peerRouterId: string): { nextHop: string | null; iface: string | null } {
     const link = this.virtualLinks.get(peerRouterId);
     if (!link) return { nextHop: null, iface: null };
@@ -1333,7 +1353,19 @@ export abstract class LinkStateEngine implements IProtocolEngine {
   // ─── Hello Protocol (RFC 2328 §9.5) ───────────────────────────
 
   protected sendHello(iface: OSPFInterface): void {
-    this.sendHelloTo(iface, this.allSpfRouters);
+    if (!iface.unicastNeighbors) {
+      this.sendHelloTo(iface, this.allSpfRouters);
+      return;
+    }
+    const heard = new Set([...iface.neighbors.values()].map((neighbor) => neighbor.ipAddress));
+    for (const address of heard) this.sendHelloTo(iface, address);
+    const polled = iface.lastPolledAt ??= new Map();
+    for (const { address, pollIntervalSec } of iface.unicastNeighbors) {
+      const last = polled.get(address);
+      if (heard.has(address) || (last !== undefined && this.now() - last < pollIntervalSec * 1000)) continue;
+      polled.set(address, this.now());
+      this.sendHelloTo(iface, address);
+    }
   }
 
   /**
@@ -1942,6 +1974,10 @@ export abstract class LinkStateEngine implements IProtocolEngine {
 
   // ─── DD Exchange (RFC 2328 §10.6-10.8) ─────────────────────────
 
+  private announcedMtu(iface: OSPFInterface): number {
+    return this.isVirtual(iface) ? 0 : iface.mtu;
+  }
+
   protected startDDExchange(iface: OSPFInterface, neighbor: OSPFNeighbor): void {
     neighbor.ddSeqNumber = Math.floor(this.now() / 1000) & 0xFFFFFFFF;
     // Higher Router ID becomes Master (RFC 2328 §10.6)
@@ -1959,7 +1995,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       packetType: 2,
       routerId: this.config.routerId,
       areaId: iface.areaId,
-      interfaceMTU: 1500,
+      interfaceMTU: this.announcedMtu(iface),
       options: this.optionsFor(iface.areaId),
       flags,
       ddSequenceNumber: neighbor.ddSeqNumber,
@@ -1985,6 +2021,11 @@ export abstract class LinkStateEngine implements IProtocolEngine {
 
     const neighbor = iface.neighbors.get(dd.routerId);
     if (!neighbor) return;
+    if (!iface.mtuIgnore && dd.interfaceMTU > iface.mtu) {
+      Logger.warn(this.deviceId ?? 'ospf', 'ospf:mtu-mismatch',
+        `${this.protocolName} database description from ${dd.routerId} on ${iface.name} rejected: MTU ${dd.interfaceMTU} exceeds ${iface.mtu}`);
+      return;
+    }
 
     if (neighbor.state === 'TwoWay') {
       // A DD from a neighbor we haven't started exchanging with may mean we should form adjacency.
@@ -2073,7 +2114,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       packetType: 2,
       routerId: this.config.routerId,
       areaId: iface.areaId,
-      interfaceMTU: iface.mtu,
+      interfaceMTU: this.announcedMtu(iface),
       options: this.optionsFor(iface.areaId),
       flags,
       ddSequenceNumber: neighbor.ddSeqNumber,
@@ -2564,6 +2605,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     for (const [, iface] of this.interfaces) {
       areas.add(iface.areaId);
     }
+    if (this.config.abrRequiresBackbone && ![...areas].some((id) => isBackboneAreaId(id) && this.hasInterfaceInArea(id))) return false;
     return areas.size > 1;
   }
 
@@ -2575,7 +2617,8 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     return this.config.redistributeConnected ||
            this.config.redistributeStatic ||
            this.config.redistributeRip ||
-           this.config.defaultInformationOriginate;
+           this.config.defaultInformationOriginate ||
+           this.redistributedPrefixes.size > 0;
   }
 
   /**
@@ -2608,6 +2651,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     metric: number,
     metricType: 1 | 2 = 2,
     forwardingAddress: string = this.unspecifiedAddress,
+    tag = 0,
   ): void {
     // Collect all areas this router has interfaces in
     const usedAreaIds = new Set<string>();
@@ -2619,30 +2663,34 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     for (const areaId of usedAreaIds) {
       const area = this.config.areas.get(areaId);
       if (area?.type === 'nssa') {
+        if (area.nssaRedistributes === false) continue;
         // NSSA area: originate Type 7 (area-scoped)
-        this.originateNSSAExternalLSA(areaId, network, mask, metric, metricType, forwardingAddress);
+        this.originateNSSAExternalLSA(areaId, network, mask, metric, metricType, forwardingAddress, tag);
       } else if (!generatedType5) {
         // Normal/backbone: originate Type 5 once (AS-wide)
-        this.originateExternalLSA(network, mask, metric, metricType, forwardingAddress);
+        this.originateExternalLSA(network, mask, metric, metricType, forwardingAddress, tag);
         generatedType5 = true;
       }
     }
     // Fallback: no interfaces configured yet — originate Type 5
     if (!generatedType5 && usedAreaIds.size === 0) {
-      this.originateExternalLSA(network, mask, metric, metricType, forwardingAddress);
+      this.originateExternalLSA(network, mask, metric, metricType, forwardingAddress, tag);
     }
     this.redistributedPrefixes.set(redistributedPrefixKey(network, mask), { network, mask });
   }
 
   replaceRedistributedRoutes(routes: readonly RedistributedRoute[]): void {
+    const wasAsbr = this.isASBR();
     const wanted = new Set<string>();
     for (const route of routes) {
       wanted.add(redistributedPrefixKey(route.network, route.mask));
-      this.redistributeExternalRoute(route.network, route.mask, route.metric, route.metricType);
+      this.redistributeExternalRoute(route.network, route.mask, route.metric, route.metricType, undefined, route.tag);
     }
     for (const [key, prefix] of [...this.redistributedPrefixes]) {
       if (!wanted.has(key)) this.withdrawExternalRoute(prefix.network, prefix.mask);
     }
+    if (this.isASBR() === wasAsbr) return;
+    for (const areaId of this.config.areas.keys()) if (this.hasInterfaceInArea(areaId)) this.originateRouterLSA(areaId);
   }
 
   withdrawExternalRoute(network: string, mask: string): void {
@@ -2955,7 +3003,9 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       if (area.nssaNoSummary) {
         summarize(areaId, this.originateSummaryLSA(areaId, network, mask, area.defaultCost ?? NSSA_DEFAULT_COST));
       }
-      if (area.nssaDefaultInfoOriginate) this.originateNSSAExternalLSA(areaId, network, mask, NSSA_DEFAULT_COST);
+      if (area.nssaDefaultInfoOriginate) {
+        this.originateNSSAExternalLSA(areaId, network, mask, area.nssaDefaultMetric ?? NSSA_DEFAULT_COST, area.nssaDefaultMetricType ?? 2);
+      }
     }
     this.withdrawSummariesExcept(wanted);
   }
@@ -3108,7 +3158,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     const comparable = external.metricType === 1;
     return {
       ...this.destinationOf(lsa),
-      routeType: comparable ? 'external-type1' : 'external-type2',
+      routeType: `${lsa.lsType === this.lsaTypes.nssaExternal ? 'nssa-' : ''}external-type${comparable ? 1 : 2}`,
       areaId,
       nextHop: path.nextHop,
       iface: path.iface,
@@ -3122,6 +3172,21 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     const nextHop = vertex.nextHop || vertex.id;
     const iface = vertex.outInterface || this.interfaceTowards(nextHop);
     return iface ? { nextHop, iface, cost: vertex.distance } : null;
+  }
+
+  routersInArea(areaId: string): ReadonlyArray<{
+    readonly routerId: string; readonly flags: number; readonly distance: number; readonly nextHopRouter: string; readonly iface: string | null;
+  }> {
+    const tree = this.spfTreeCache.get(areaId);
+    if (!tree) return [];
+    return [...tree.values()].filter((vertex) => vertex.type === 'router').map((vertex) => {
+      let first = vertex;
+      for (let hop: SPFVertex | null = vertex; hop?.parent; hop = hop.parent) if (hop.type === 'router') first = hop;
+      return {
+        routerId: vertex.id, flags: (vertex.lsa as RouterLSA).flags, distance: vertex.distance, nextHopRouter: first.id,
+        iface: vertex.parent === null ? null : vertex.outInterface,
+      };
+    });
   }
 
   protected pathToAsbr(asbrId: string, trees: Map<string, Map<string, SPFVertex>>): OspfPath | null {

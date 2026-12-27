@@ -4,7 +4,10 @@ import type { Port } from '../../../../../hardware/Port';
 import type {
   IPv6RouteEntry, NeighborCacheEntry,
 } from '../../../../router/IPv6DataPlane';
+import { ospfRouteCode } from '../../../../../ospf/routeCodes';
 import { uptimeClock } from './getViews';
+
+export type Ipv6RoutingView = 'all' | 'static' | 'connected' | 'ospf';
 
 const withoutZone = (address: string): string => address.split('%')[0];
 
@@ -67,6 +70,8 @@ const ROUTING_TABLE_HEADER: readonly string[] = Object.freeze([
 ]);
 const ROUTING_TABLE_TITLE = ROUTING_TABLE_HEADER.slice(-2);
 const VIA_COLUMN = 8;
+const LEARNED_ROUTE_PRIORITY = 1024;
+const NO_ROUTE = 'No route available';
 
 function byPrefix(left: IPv6RouteEntry, right: IPv6RouteEntry): number {
   const [first, second] = [ipv6ToBigInt(left.prefix), ipv6ToBigInt(right.prefix)];
@@ -78,19 +83,23 @@ function samePrefix(left: IPv6RouteEntry, right: IPv6RouteEntry): boolean {
   return left.prefixLength === right.prefixLength && left.prefix.toString() === right.prefix.toString();
 }
 
-export function renderIpv6RoutingTable(routes: readonly IPv6RouteEntry[], now: number, vdom = 'root', bootMs = now, view: 'all' | 'static' = 'all'): string {
+export function renderIpv6RoutingTable(routes: readonly IPv6RouteEntry[], now: number, vdom = 'root', bootMs = now, view: Ipv6RoutingView = 'all'): string {
   const loopback: IPv6RouteEntry = {
     prefix: new IPv6Address('::1'), prefixLength: 128, nextHop: null, iface: vdom, type: 'connected', ad: 0, metric: 0, installedAtMs: bootMs,
   };
-  const installed = (view === 'static' ? routes.filter(route => route.type !== 'connected') : [...routes, loopback])
-    .filter(route => !routes.some(other => samePrefix(route, other) && other.ad < route.ad))
+  const carried = [...routes, loopback].filter(route => view === 'all' || (route.type === 'default' ? 'static' : route.type) === view);
+  const installed = (view === 'ospf' ? carried : carried
+    .filter(route => !routes.some(other => samePrefix(route, other) && other.ad < route.ad)))
     .sort(byPrefix);
-  return [...(view === 'static' ? ROUTING_TABLE_TITLE : ROUTING_TABLE_HEADER), ...installed.map((route, position) => {
+  if (view === 'ospf' && installed.length === 0) return NO_ROUTE;
+  return [...(view === 'all' ? ROUTING_TABLE_HEADER : ROUTING_TABLE_TITLE), ...installed.map((route, position) => {
     const prefix = `${route.prefix}/${route.prefixLength}`;
     const age = uptimeClock((now - (route.installedAtMs ?? bootMs)) / 1000);
     if (route.type === 'connected') return `${'C'.padEnd(VIA_COLUMN)}${prefix} via ::, ${route.iface}, ${age}`;
-    const head = `${(route.prefixLength === 0 ? 'S*' : 'S').padEnd(VIA_COLUMN)}${prefix} `;
+    const isDefault = route.prefixLength === 0;
+    const code = route.type === 'ospf' ? ospfRouteCode(route.routeType, isDefault) : isDefault ? 'S*' : 'S';
+    const head = `${code.padEnd(VIA_COLUMN)}${prefix} `;
     const continued = position > 0 && samePrefix(installed[position - 1], route);
-    return `${continued ? ' '.repeat(head.length) : head}[${route.ad}/0] via ${route.nextHop ?? '::'}, ${route.iface}, ${age}, [${route.priority ?? 0}/0]`;
+    return `${continued ? ' '.repeat(head.length) : head}[${route.ad}/${route.metric}] via ${route.nextHop ?? '::'}, ${route.iface}, ${age}, [${route.priority ?? (route.type === 'ospf' ? LEARNED_ROUTE_PRIORITY : 0)}/0]`;
   })].join('\n');
 }

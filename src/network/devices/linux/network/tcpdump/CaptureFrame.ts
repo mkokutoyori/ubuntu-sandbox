@@ -65,6 +65,7 @@ import { ETHERTYPE_VTP, type VtpFrame } from '@/network/vtp/types';
 import { ETHERTYPE_STP, PVST_PLUS_MAC, type StpBpdu } from '@/network/stp/types';
 import { ospfPacketBytes } from '@/network/ospf/OspfWire';
 import { ospfv3PacketBytes } from '@/network/ospf/Ospf3Wire';
+import { ospfv3EspBytes, type Ospfv3EspPayload } from '@/network/ospf/Ospfv3Authentication';
 import { espPacketBytes } from '@/network/ipsec/EspWire';
 import { netflowV5Bytes, netflowV9Bytes } from '@/network/netflow/NetFlowWire';
 import type { NetFlowV5Packet, NetFlowV9Packet } from '@/network/netflow/types';
@@ -602,6 +603,7 @@ function synthL4BytesV6(pkt: IPv6Packet): number[] {
   if (payload?.type === 'udplite') return synthUdpLiteBytes(pkt.payload as UDPLitePacket);
   const ospf = pkt.payload as { type?: string; version?: number; packetType?: number };
   if (ospf?.type === 'ospf' && ospf.version === 3) return ospfv3PacketBytes(pkt.payload as OSPFPacket, source, destination);
+  if (ospf?.type === 'ospfv3-esp') return ospfv3EspBytes(pkt.payload as Ospfv3EspPayload);
   return [];
 }
 

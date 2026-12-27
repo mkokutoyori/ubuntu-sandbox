@@ -90,6 +90,9 @@ export interface OSPFArea {
   ranges?: OSPFAreaRange[];
   nssaNoSummary?: boolean;
   nssaDefaultInfoOriginate?: boolean;
+  nssaDefaultMetric?: number;
+  nssaDefaultMetricType?: 1 | 2;
+  nssaRedistributes?: boolean;
   defaultCost?: number;
   authentication?: 'simple' | 'message-digest' | 'null';
 }
@@ -260,6 +263,16 @@ export interface OSPFInterfaceOptions {
   interfaceId?: number;
   instanceId?: number;
   addresses?: readonly OSPFv3InterfaceAddress[];
+  retransmitInterval?: number;
+  transmitDelay?: number;
+  mtuIgnore?: boolean;
+  unicastNeighbors?: readonly OspfUnicastNeighbor[];
+}
+
+export interface OspfUnicastNeighbor {
+  readonly address: string;
+  readonly pollIntervalSec: number;
+  readonly cost?: number;
 }
 
 export interface OSPFInterface {
@@ -308,6 +321,9 @@ export interface OSPFInterface {
   md5Keys?: Map<number, string>;
   /** Interface MTU in bytes (used for DD/LSR/LSU fragmentation) */
   mtu: number;
+  mtuIgnore?: boolean;
+  unicastNeighbors?: readonly OspfUnicastNeighbor[];
+  lastPolledAt?: Map<string, number>;
   /** One-way propagation delay in milliseconds (0 = synchronous delivery) */
   propagationDelayMs: number;
 }
@@ -722,6 +738,7 @@ export interface OSPFConfig {
   logAdjacencyChangesDetail: boolean;
   /** Auto-cost reference bandwidth (Kbps for Cisco) */
   autoCostReferenceBandwidth: number;
+  abrRequiresBackbone?: boolean;
 }
 
 export const OSPF_ROUTER_ID_ABSENT = '0.0.0.0';
@@ -829,7 +846,8 @@ export interface OSPFv3HelloPacket extends OSPFPacketHeader {
 
 // ─── OSPF Route Entry ────────────────────────────────────────────────
 
-export type OSPFRouteType = 'intra-area' | 'inter-area' | 'external-type1' | 'external-type2';
+export type OSPFRouteType = 'intra-area' | 'inter-area' | 'external-type1' | 'external-type2'
+  | 'nssa-external-type1' | 'nssa-external-type2';
 
 export interface OSPFRouteEntry {
   /** Destination network */

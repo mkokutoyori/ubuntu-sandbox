@@ -275,7 +275,10 @@ export class CiscoRouter extends Router {
     // un verdict different pour la meme liste, sur la meme machine.
     this.ntpAgent.setAclMatchFn((acl, srcIp) => this.evaluateAclPermit(acl, srcIp));
     this.glbpAgent = new GlbpAgent(hostBase, () => this.getBus(), () => this.getScheduler());
-    this.bfdAgent = new BfdAgent(hostBase, () => this.getBus(), () => this.getScheduler());
+    this.bfdAgent = new BfdAgent({
+      ...hostBase,
+      sendIpv6FrameNdpAware: (iface, packet, nextHop) => { this.ipv6Engine.sendFrameNdpAware(iface, packet, nextHop); },
+    }, () => this.getBus(), () => this.getScheduler());
     this.getBus().subscribe('bfd.session.changed', (e) => {
       if (e.payload.deviceId !== this.id) return;
       if (e.payload.newState !== 'down' && e.payload.newState !== 'admin-down') return;
@@ -501,6 +504,8 @@ export class CiscoRouter extends Router {
   protected override restartNtp(): void { this.ntpAgent.restart(); }
   getGlbpAgent(): GlbpAgent { return this.glbpAgent; }
   getBfdAgent(): BfdAgent { return this.bfdAgent; }
+
+  protected override checksOspfMtu(): boolean { return true; }
   getIgmpAgent(): IgmpAgent { return this.igmpAgent; }
   getPimAgent(): PimAgent { return this.pimAgent; }
   private radiusSourceAddress(): IPAddress | null {

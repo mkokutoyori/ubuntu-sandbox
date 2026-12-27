@@ -378,7 +378,7 @@ export class OSPFv3Engine extends LinkStateEngine {
     if (iface.state !== 'PointToPoint') return [];
     return [...iface.neighbors.values()].filter((neighbor) => neighbor.state === 'Full').map((neighbor) => ({
       type: this.isVirtual(iface) ? 4 : 1,
-      metric: iface.cost,
+      metric: iface.unicastNeighbors?.find((entry) => entry.address === neighbor.ipAddress)?.cost || iface.cost,
       interfaceId: iface.interfaceId,
       neighborInterfaceId: neighbor.interfaceId ?? 0,
       neighborRouterId: neighbor.routerId,
@@ -550,15 +550,16 @@ export class OSPFv3Engine extends LinkStateEngine {
 
   originateExternalLSA(
     network: string, mask: string, metric: number, metricType: 1 | 2 = 2, forwardingAddress: string = OSPFV3_UNSPECIFIED,
+    externalRouteTag = 0,
   ): OSPFv3ExternalLSA {
-    return this.external(this.backboneAreaId(), OSPFV3_LSA_EXTERNAL, { network, mask }, metric, metricType, forwardingAddress);
+    return this.external(this.backboneAreaId(), OSPFV3_LSA_EXTERNAL, { network, mask }, metric, metricType, forwardingAddress, externalRouteTag);
   }
 
   originateNSSAExternalLSA(
     areaId: string, network: string, mask: string, metric: number, metricType: 1 | 2 = 2,
-    forwardingAddress: string = OSPFV3_UNSPECIFIED,
+    forwardingAddress: string = OSPFV3_UNSPECIFIED, externalRouteTag = 0,
   ): OSPFv3ExternalLSA {
-    return this.external(areaId, OSPFV3_LSA_NSSA_EXTERNAL, { network, mask }, metric, metricType, forwardingAddress);
+    return this.external(areaId, OSPFV3_LSA_NSSA_EXTERNAL, { network, mask }, metric, metricType, forwardingAddress, externalRouteTag);
   }
 
   protected translateNSSAtoExternal(nssaLsa: LSA): OSPFv3ExternalLSA {

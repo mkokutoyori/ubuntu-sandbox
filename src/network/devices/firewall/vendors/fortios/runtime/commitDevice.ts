@@ -101,6 +101,15 @@ export function buildCommitDevice(
       applyOspf(patch) {
         return fw.getRouting().applyOspf(patch);
       },
+      applyOspf6(patch) {
+        fw.getRouting().applyOspf6(patch);
+      },
+      applyPrefixList6(list) {
+        fw.getRouting().applyPrefixList6(list);
+      },
+      removePrefixList6(name) {
+        fw.getRouting().removePrefixList6(name);
+      },
       applyVrfLeaks(leaks) {
         fw.applyVrfLeaks(leaks);
       },

@@ -21,14 +21,13 @@ import {
   IPv6Address, IPv6Packet, ICMPv6Packet, MACAddress, UDPPacket,
   NDPNeighborSolicitation, NDPNeighborAdvertisement, NDPRouterSolicitation,
   EthernetFrame,
-  ETHERTYPE_IPV6, IP_PROTO_ICMPV6, IP_PROTO_UDP, IP_PROTO_OSPF, IP_PROTO_TCP,
+  ETHERTYPE_IPV6, IP_PROTO_ICMPV6, IP_PROTO_UDP, IP_PROTO_TCP,
   createIPv6Packet, createNeighborSolicitation, createNeighborAdvertisement, createRouterAdvertisement,
   createICMPv6EchoReply, createICMPv6EchoRequest,
   IPV6_ALL_NODES_MULTICAST,
 } from '../../core/types';
 import { Logger } from '../../core/Logger';
-import type { AuthenticationHeader } from '../../ospf/Ospfv3Authentication';
-import type { OSPFPacket } from '../../ospf/types';
+import { isOspfv3Traffic } from '../../ospf/Ospfv3Authentication';
 import { iosInterfaceUsable } from '../inspection/InterfaceStatusView';
 import { NeighborCache, type NeighborCacheEntry } from '../host/NeighborCache';
 import { DHCPv6Server } from '../../dhcpv6/DHCPv6Server';
@@ -117,9 +116,7 @@ export interface IPv6RouterContext {
    * OSPFv3 runs directly over IPv6 (next header 89, RFC 5340 §2). Narrow
    * port into the OSPF integration, absent on a router that has none.
    */
-  deliverOspfv3?(
-    inPort: string, srcIP: string, destinationIP: string, packet: OSPFPacket, authenticationHeader?: AuthenticationHeader,
-  ): void;
+  deliverOspfv3?(inPort: string, packet: IPv6Packet): void;
   /**
    * An Echo Reply, or an ICMPv6 error ending a probe, addressed to this
    * router. The data plane owns the receive path; who is waiting for the
@@ -463,13 +460,8 @@ export class IPv6DataPlane {
 
   private handleLocalDelivery(inPort: string, ipv6: IPv6Packet, srcMAC?: MACAddress): void {
     this.v6Counters.inDelivers++;
-    if (ipv6.nextHeader === IP_PROTO_OSPF) {
-      const pkt = ipv6.payload as { type?: string; version?: number } | undefined;
-      if (pkt?.type === 'ospf' && pkt.version === 3) {
-        this.ctx.deliverOspfv3?.(
-          inPort, ipv6.sourceIP.toString(), ipv6.destinationIP.toString(), ipv6.payload as OSPFPacket, ipv6.authenticationHeader,
-        );
-      }
+    if (isOspfv3Traffic(ipv6)) {
+      this.ctx.deliverOspfv3?.(inPort, ipv6);
       return;
     }
 

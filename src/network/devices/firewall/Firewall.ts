@@ -115,6 +115,7 @@ import type { SessionTtlTable } from './session/SessionTtlTable';
 import { FirewallPipeline, PipelineStageRegistry } from './pipeline/FirewallPipeline';
 import { PipelineCache } from './pipeline/PipelineCache';
 import { bgpDownCause, bgpNeighborDraft } from './logging/BgpNeighborEvent';
+import { ospf6NeighborDraft } from './logging/OspfNeighborEvent';
 import { makePacketContext, type PacketContext } from './pipeline/PacketContext';
 import { blockedDnsReply } from './inspection/DnsBlockReply';
 import type { UtmVerdict } from './inspection/ContentInspector';
@@ -173,7 +174,7 @@ import type { IEventBus } from '@/events/EventBus';
 import type { BgpNeighborStateChangedPayload } from '../../bgp/events';
 import type { OspfNeighborStateChangedPayload } from '../../ospf/events';
 import { isBgpFsmState } from '../../snmp/Bgp4MibNotifications';
-import type { Ipv6Counters } from '../router/IPv6DataPlane';
+import type { IPv6RouteEntry, Ipv6Counters } from '../router/IPv6DataPlane';
 import type { RadiusClientAgent, RadiusRoundOutcome } from '../../radius/RadiusClientAgent';
 import { FORTINET_GROUP_NAME, FORTINET_VENDOR_ID, textVsaValues } from '../../radius/dictionary';
 import type { TacacsClientAgent } from '../../tacacs/TacacsClientAgent';
@@ -428,7 +429,8 @@ export class Firewall extends Equipment {
     sessions: (iface) => this.vdoms.contextOfInterface(iface).sessions,
     dhcpv6Server: () => this.dhcp6.getServer(),
     dhcpv6PoolFor: (iface) => this.dhcp6.poolOfInterface(iface),
-    deliverUdp: (iface, packet, udp) => this.dnsServer.handleUdp(iface, packet, udp),
+    deliverUdp: (iface, packet, udp) => this.bfdClaims(iface, packet.sourceIP.withScopeId(null).toString(), udp) || this.dnsServer.handleUdp(iface, packet, udp),
+    deliverOspfv3: (iface, packet) => { this.l3.routingForInterface(iface).getOspf6().receive(iface, packet); },
     nat64Forward: (ingress, packet) => this.nat64.forward6(ingress, packet) || this.nat46.forward6(ingress, packet),
     nat66Ingress: (packet) => this.nat66.ingress(packet),
     nat66Egress: (probe, packet) => this.nat66.egress(probe, packet),
@@ -504,7 +506,7 @@ export class Firewall extends Equipment {
   private readonly ping6 = new FirewallPing6(
     () => this.ipv6.dataPlane(), (name) => this.resolveHostName6(name), () => this.ping6Options);
 
-  private readonly ipv6Routes = new Map<string, string>();
+  private readonly ipv6Routes = new Map<string, IPv6RouteEntry>();
   private readonly revisions: RevisionStore;
   private revisionOnLogout = false;
   private configSnapshot?: () => string;
@@ -991,6 +993,9 @@ export class Firewall extends Equipment {
       emitArpAware: (iface, packet, nextHop) =>
         this.sendIpv4FrameArpAware(iface, packet, nextHop),
       ensureBfdSession: (iface, neighborIp) => { this.getBfdAgent().ensureSession(iface, neighborIp); },
+      ipv6DataPlane: () => this.ipv6.dataPlane(),
+      ports: () => [...this.portMap().values()],
+      interfaceIndex: (iface) => this.interfaceIndex(iface),
       probeAddress: (iface, address) => this.probeAddressOnLink(iface, address),
       assignAddress: (iface, ip, mask) => { this.configureInterface(iface, { ip, mask }); },
       forward: (iface, packet, gateway) => { this.forward(iface, packet, gateway); },
@@ -1029,7 +1034,8 @@ export class Firewall extends Equipment {
         this.logBgpNeighborChange(event.payload);
       }),
       bus.subscribeWhere('ospf.neighbor.state-changed', ours, (event) => {
-        this.raiseOspfNeighborTrap(event.payload);
+        if (event.payload.version === 2) this.raiseOspfNeighborTrap(event.payload);
+        else if (event.payload.logged) this.logOspf6NeighborChange(event.payload.iface);
       }),
       bus.subscribeWhere('dhcp.pool.utilization', ours, (event) => {
         if (event.payload.crossing === 'high') this.raiseDhcpServerTrap('pool-usage', event.payload.pool);
@@ -1136,6 +1142,10 @@ export class Firewall extends Equipment {
         lastError: payload.lastError,
       },
     });
+  }
+
+  private logOspf6NeighborChange(iface: string): void {
+    this.getLogStore(this.vdoms.vdomOfInterface(iface)).append(ospf6NeighborDraft(this.now()));
   }
 
   private raiseOspfNeighborTrap(payload: OspfNeighborStateChangedPayload): void {
@@ -2509,6 +2519,7 @@ export class Firewall extends Equipment {
       this.snmpService?.raise({ kind: 'link', port: port.getName(), up: state === 'up' });
       this.logInterfaceStatus(port.getName(), state === 'up');
       for (const routing of this.l3.routings()) {
+        routing.linkChanged(port.getName(), state === 'up');
         if (state === 'up') routing.getBgp().scheduleReadvertisement();
         else routing.getBgp().interfaceWentDown(port.getName());
       }
@@ -3145,6 +3156,7 @@ export class Firewall extends Equipment {
           getPorts: () => [...this.getPorts().values()],
           sendFrame: (iface, frame) => { this.sendFrame(iface, frame); },
           sendIpv4FrameArpAware: (iface, packet, nextHop) => this.sendIpv4FrameArpAware(iface, packet, nextHop),
+          sendIpv6FrameNdpAware: (iface, packet, nextHop) => { this.ipv6.dataPlane().sendFrameNdpAware(iface, packet, nextHop); },
         },
         () => this.getBus(),
         () => this.getScheduler(),
@@ -3335,8 +3347,12 @@ export class Firewall extends Equipment {
   private answeredByBfd(iface: string, packet: IPv4Packet): boolean {
     if (packet.protocol !== IP_PROTO_UDP || this.bfdAgentInstance === null) return false;
     const udp = packet.payload as UDPPacket | undefined;
-    if (udp?.type !== 'udp' || udp.destinationPort !== UDP_PORT_BFD_CONTROL) return false;
-    this.bfdAgentInstance.handleUdp(iface, packet.sourceIP, udp);
+    return udp?.type === 'udp' && this.bfdClaims(iface, packet.sourceIP.toString(), udp);
+  }
+
+  private bfdClaims(iface: string, source: string, udp: UDPPacket): boolean {
+    if (this.bfdAgentInstance === null || udp.destinationPort !== UDP_PORT_BFD_CONTROL) return false;
+    this.bfdAgentInstance.handleUdp(iface, source, udp);
     return true;
   }
 
@@ -3986,8 +4002,10 @@ export class Firewall extends Equipment {
 
   configureIpv6Interface(iface: string, address: string, prefixLength: number): boolean {
     if (address === UNSPECIFIED_IPV6) return false;
-    return this.ipv6.dataPlane()
+    const configured = this.ipv6.dataPlane()
       .configureInterface(iface, new IPv6Address(address), prefixLength);
+    if (configured) this.l3.routingForInterface(iface).getOspf6().refreshInterfaces();
+    return configured;
   }
 
   setIpv6AllowAccess(iface: string, services: readonly string[]): void {
@@ -4009,22 +4027,23 @@ export class Firewall extends Equipment {
   }): void {
     this.removeIpv6StaticRoute(route.id);
     if (!route.enabled) return;
-    this.ipv6Routes.set(route.id, route.destination);
     const entry = this.ipv6.dataPlane().addStaticRoute(
       new IPv6Address(route.destination), route.prefixLength,
       new IPv6Address(route.gateway), route.iface);
     entry.ad = route.distance;
     entry.priority = route.priority;
+    this.ipv6Routes.set(route.id, entry);
+    this.l3.routingForInterface(route.iface).getOspf6().refreshRedistribution();
   }
 
   removeIpv6StaticRoute(id: string): void {
-    const destination = this.ipv6Routes.get(id);
-    if (destination === undefined) return;
+    const removed = this.ipv6Routes.get(id);
+    if (removed === undefined) return;
     this.ipv6Routes.delete(id);
     this.ipv6.dataPlane().setRoutingTable(
       this.ipv6.dataPlane().getRoutingTableInternal()
-        .filter(route => !(route.type !== 'connected'
-          && route.prefix.toString() === destination)));
+        .filter(route => route !== removed));
+    for (const routing of this.l3.routings()) routing.getOspf6().refreshRedistribution();
   }
 
   getRealServerPool(name: string): RealServerPool | undefined {

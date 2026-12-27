@@ -651,6 +651,8 @@ export interface FortiCommitDevice {
   applyCommunityList(patch: import('../../../routing/DynamicRoutingTypes').CommunityListPatch): void;
   removeCommunityList(name: string): void;
   removePrefixList(name: string): void;
+  applyPrefixList6(list: PrefixList): void;
+  removePrefixList6(name: string): void;
   maxVirtualDomains(): number;
   applyVdomProperty(vdom: string, limits: VdomResourceLimits): string | void;
   vdomCeiling(resource: VdomResource): number | undefined;
@@ -692,6 +694,7 @@ export interface FortiCommitDevice {
   applyHa(settings: HaConfiguration): string | void;
   applyRip(settings: RipConfiguration): string | void;
   applyOspf(settings: OspfConfiguration): string | void;
+  applyOspf6(settings: import('../../../routing/DynamicRoutingTypes').Ospf6Configuration): void;
   applyBgp(settings: BgpConfiguration): string | void;
   applyVrfLeaks(leaks: ReadonlyArray<{ origin: number; target: number; iface: string; routeMap?: string }>): void;
   applyDhcpScope(scope: DhcpScope): string | void;

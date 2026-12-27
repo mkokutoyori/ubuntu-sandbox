@@ -507,13 +507,13 @@ export function buildConfigRouterOSPFv3Commands(trie: CommandTrie, ctx: CiscoShe
     return convergeOnSuccess(ctx, '');
   });
 
-  trie.registerGreedy('bfd', 'BFD configuration', (args) => {
-    if (args.length >= 1 && args[0].toLowerCase() === 'all-interfaces') {
-      ctx.r()._getOSPFExtraConfig().v3.bfdAllInterfaces = true;
-    }
+  const trackWithBfd = (enabled: boolean) => (args: readonly string[]) => {
+    if (args[0]?.toLowerCase() === 'all-interfaces') ctx.r()._getOSPFExtraConfig().v3.bfdAllInterfaces = enabled;
     ctx.r()._ospfAutoConverge?.();
     return '';
-  });
+  };
+  trie.registerGreedy('bfd', 'BFD configuration', trackWithBfd(true));
+  trie.registerGreedy('no bfd', 'Remove the BFD configuration', trackWithBfd(false));
 }
 
 // ─── Config-If Mode: OSPF interface commands ─────────────────────────
@@ -3293,11 +3293,12 @@ function getOSPFRouteCode(router: Router, net: string, cidr: number, routeEntry?
     // processExternalRoutes()) don't carry a separate `_metricType` field — the
     // type is baked into routeType itself.
     const isType1External = routeEntry.routeType === 'type1-external' || routeEntry.routeType === 'external-type1';
+    const shared = normalizeOspfRouteType(routeEntry.routeType);
+    if (shared?.startsWith('nssa')) return ospfRouteCode(shared, isDefault);
     const mt = routeEntry._metricType ?? (isType1External ? 1 : 2);
     if (isDefault && (routeEntry._metricType || routeEntry.routeType?.includes('external'))) {
       return mt === 1 ? 'O*E1' : 'O*E2';
     }
-    const shared = normalizeOspfRouteType(routeEntry.routeType);
     if (shared) return ospfRouteCode(shared, isDefault);
   }
 
@@ -3319,7 +3320,7 @@ function getOSPFProcessId(router: Router): number {
 }
 
 const OSPFV3_ROUTE_CODES: Readonly<Record<string, string>> = {
-  'intra-area': 'O', 'inter-area': 'OI', 'external-type1': 'OE1', 'external-type2': 'OE2',
+  'intra-area': 'O', 'inter-area': 'OI', 'external-type1': 'OE1', 'external-type2': 'OE2', 'nssa-external-type1': 'ON1', 'nssa-external-type2': 'ON2',
 };
 
 function ospfv3RouteCode(routeType: string): string {

@@ -45,7 +45,10 @@ import { FortiValidator } from './runtime/FortiValidator';
 import { renderMultiVdomConfig, renderNestedConfig, renderNestedTable, renderPath, renderWholeConfig, type ShowOptions } from './render/showRenderer';
 import { seedPredefinedConfig } from './schema/seedPredefined';
 import { renderRevisionList } from './render/revisionRenderer';
-import { renderIpv6RoutingTable } from './diag/ipv6Renderers';
+import { renderIpv6RoutingTable, type Ipv6RoutingView } from './diag/ipv6Renderers';
+import {
+  renderOspf6Interfaces, renderOspf6NeighborDetail, renderOspf6Neighbors, renderOspf6Routes, renderOspf6Status, renderOspf6Topology,
+} from './diag/ospf6Renderers';
 import { renderGet, renderObjectFields, renderTableKeys } from './render/getRenderer';
 import { buildCommitDevice } from './runtime/commitDevice';
 import { vipAddress } from '../../model/AddressObject';
@@ -1367,8 +1370,10 @@ export class FortiShell {
     if (path === 'router info6 routing-table') {
       return this.ipv6RoutingTableView('all');
     }
-    if (path === 'router info6 routing-table static') {
-      return this.ipv6RoutingTableView('static');
+    const table6 = /^router info6 routing-table (static|connected|ospf)$/.exec(path);
+    if (table6) return this.ipv6RoutingTableView(table6[1] as Ipv6RoutingView);
+    if (path === 'router info6 ospf' || path.startsWith('router info6 ospf ')) {
+      return this.ospf6View(path.slice('router info6 ospf'.length).trim());
     }
     if (path === 'router info bgp summary') {
       const facts = this.fw.getRouting().getBgp().summaryFacts();
@@ -1391,13 +1396,39 @@ export class FortiShell {
     return null;
   }
 
-  private ipv6RoutingTableView(view: 'all' | 'static'): string {
+  private ospf6View(view: string): string | null {
+    const ospf6 = this.fw.getRouting().getOspf6();
+    const running = ospf6.getEngine() !== null;
+    const [name, selected] = view.split(' ');
+    switch (name) {
+      case '': case 'status': {
+        const facts = ospf6.status();
+        return facts === null ? '' : renderOspf6Status(facts, this.vdom);
+      }
+      case 'neighbor': {
+        if (!running) return '';
+        const neighbors = ospf6.neighbors();
+        return selected === undefined ? renderOspf6Neighbors(neighbors, this.vdom)
+          : renderOspf6NeighborDetail(neighbors.filter((entry) => entry.routerId === selected), this.vdom);
+      }
+      case 'interface': {
+        const interfaces = ospf6.interfaces().filter((entry) => selected === undefined || entry.name === unquote(selected));
+        return renderOspf6Interfaces(interfaces, this.vdom);
+      }
+      case 'topology': return running ? renderOspf6Topology(ospf6.topology(), this.vdom) : '';
+      case 'route': return running ? renderOspf6Routes(ospf6.routes(), this.vdom) : '';
+      default: return null;
+    }
+  }
+
+  private ipv6RoutingTableView(view: Ipv6RoutingView): string {
     const engine = this.fw.getIpv6().dataPlane();
     const vdom = this.vdom;
     const usable = engine.getRoutingTable().filter(route =>
       this.fw.getPort(route.iface)?.getIsUp() !== false && this.fw.getVdomRegistry().vdomOfInterface(route.iface) === vdom);
     const now = engine.neighborCacheNow();
-    return renderIpv6RoutingTable(usable, now, vdom, now - this.fw.getUptimeMs(), view);
+    const attached = view === 'ospf' ? this.fw.getRouting().getOspf6().attachedNetworks() : [];
+    return renderIpv6RoutingTable([...usable, ...attached], now, vdom, now - this.fw.getUptimeMs(), view);
   }
 
   private bgpNetworkView(network: string | undefined, prefixLength: number | undefined): string {
@@ -2376,6 +2407,7 @@ export class FortiShell {
     if (rest[0] === 'restart') {
       this.fw.getRouting().getBgp().clearSessions({ kind: 'all' });
       this.fw.getRouting().restartOspf();
+      this.fw.getRouting().getOspf6().restart();
       return '';
     }
     if (rest[0] !== 'clear') return FortiMessages.unknownAction(`router ${rest[0]}`);

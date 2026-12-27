@@ -299,6 +299,7 @@ export function ospfv3InterfaceConfigLines(router: Router, name: string): string
     ...(departs('priority') ? [` ipv6 ospf priority ${settings.priority}`] : []),
     ...(departs('helloInterval') ? [` ipv6 ospf hello-interval ${settings.helloInterval}`] : []),
     ...(departs('deadInterval') ? [` ipv6 ospf dead-interval ${settings.deadInterval}`] : []),
+    ...(settings.mtuIgnore ? [' ipv6 ospf mtu-ignore'] : []),
     ...(departs('networkType') ? [` ipv6 ospf network ${settings.networkType}`] : []),
     ...(association ? [` ipv6 ospf authentication ipsec spi ${association.spi} ${association.algorithm} ${association.key}`] : []),
     ...(settings.area !== undefined ? [` ipv6 ospf ${settings.processId ?? 1} area ${settings.area}`] : []),

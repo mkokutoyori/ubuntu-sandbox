@@ -1066,6 +1066,14 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         ],
       }, 'networkType'),
       {
+        id: 'ipv6-ospf-mtu-ignore',
+        path: ['ipv6', 'ospf', 'mtu-ignore'],
+        description: 'Ignores the MTU in DBD packets',
+        modes: ['config-if', 'config-subif'], minPrivilege: 15,
+        run: () => this.appliquerOspfv3({ mtuIgnore: true }),
+        undo: () => this.appliquerOspfv3({ mtuIgnore: false }),
+      },
+      {
         id: 'ipv6-ospf-authentication-ipsec',
         path: ['ipv6', 'ospf', 'authentication', 'ipsec', 'spi',
           {

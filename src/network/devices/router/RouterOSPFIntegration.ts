@@ -15,12 +15,12 @@ import type { Port } from '../../hardware/Port';
 import {
   EthernetFrame, IPv4Packet, MACAddress, IPAddress, SubnetMask,
   IPv6Address,
-  ETHERTYPE_IPV4, ETHERTYPE_IPV6, IP_PROTO_OSPF,
-  createIPv4Packet, createIPv6Packet,
+  ETHERTYPE_IPV4, IP_PROTO_OSPF,
+  createIPv4Packet, type IPv6Packet,
 } from '../../core/types';
 import { ospfWireLength } from '../../ospf/OspfWire';
-import { ospfv3WireLength } from '../../ospf/Ospf3Wire';
-import { authenticationHeaderFor, isAuthentic, type AuthenticationHeader, type Ospfv3Authentication } from '../../ospf/Ospfv3Authentication';
+import { openOspfv3, type Ospfv3Authentication } from '../../ospf/Ospfv3Authentication';
+import { installOspfv3Routes, ospfv3AddressesOf, sendOspfv3 } from '../../ospf/Ospfv3Link';
 import { resolveAcrossTransparentDevices } from '../../equipment/TopologyWalk';
 import { ipv4MulticastToMac } from '../../core/ip';
 import { Logger } from '../../core/Logger';
@@ -74,6 +74,7 @@ export interface Ospfv3InterfaceSettings {
   helloInterval?: number;
   deadInterval?: number;
   authentication?: Ospfv3Authentication;
+  mtuIgnore?: boolean;
   area?: string;
   processId?: number;
 }
@@ -148,6 +149,7 @@ export interface OSPFRouterContext {
    * absent, rien n'est plafonné, ce qui est le comportement d'avant.
    */
   maximumPathsFor?(proto: string): number;
+  checksOspfMtu?(): boolean;
   tunnelEndpoints?(): readonly string[];
   originateIpv4?(packet: IPv4Packet, destination: IPAddress): boolean;
 }
@@ -158,7 +160,6 @@ const VIRTUAL_LINK_TTL = 255;
 const SPF_ROUNDS_MAX = 8;
 const OSPFV3_DEFAULT_ROUTE_METRIC = 1;
 const REDISTRIBUTED_METRIC = 20;
-const OSPFV3_DISTANCE = 110;
 const NETWORK_TYPE_KEYWORDS: Readonly<Record<string, OSPFNetworkType>> = { 'non-broadcast': 'nbma' };
 
 function engineNetworkType(keyword: string | undefined): OSPFNetworkType | undefined {
@@ -396,51 +397,23 @@ export class RouterOSPFIntegration {
     this.ospfEngine?.processPacket(ifaceName, srcIP, packet);
   }
 
-  /**
-   * Send an OSPFv3 packet (RFC 5340 §2: next header 89, no UDP).
-   *
-   * The source is the interface's link-local address (RFC 5340 §2.5) —
-   * what the neighbour records as next hop. The Ethernet destination
-   * derives from the group (RFC 2464 §7).
-   */
-  private sendPacketV3(outIface: string, ospfPkt: OSPFPacketHeader, destIPv6: string, virtualSource?: string): void {
-    const port = this.ctx.getPorts().get(outIface);
-    if (!port) return;
-    const dataPlane = this.ctx.getIPv6Engine();
-    const dest = new IPv6Address(destIPv6);
-    const egress = virtualSource === undefined ? null : dataPlane.resolveEgress(dest, virtualSource);
-    const src = virtualSource === undefined ? port.getLinkLocalIPv6()?.withScopeId(null) : egress?.sourceIP;
-    if (!src) return;
+  private espSequence = 0;
 
-    const hopLimit = virtualSource === undefined ? 1 : VIRTUAL_LINK_TTL;
-    const ipPkt = createIPv6Packet(src, dest, IP_PROTO_OSPF, hopLimit, ospfPkt, ospfv3WireLength(ospfPkt));
-    const association = this.extraConfig.v3.interfaces.get(outIface)?.authentication;
-    if (association) ipPkt.authenticationHeader = authenticationHeaderFor(association, ospfPkt, src.toString(), destIPv6);
-
-    if (egress) {
-      this.ctx.sendFrame(egress.iface, {
-        srcMAC: egress.port.getMAC(), dstMAC: egress.nextHopMAC, etherType: ETHERTYPE_IPV6, payload: ipPkt,
-      });
-      return;
-    }
-    if (!dest.isMulticast()) {
-      dataPlane.sendFrameNdpAware(outIface, ipPkt, dest);
-      return;
-    }
-    this.ctx.sendFrame(outIface, {
-      srcMAC: port.getMAC(), dstMAC: dest.toMulticastMAC(), etherType: ETHERTYPE_IPV6, payload: ipPkt,
+  private sendPacketV3(iface: string, packet: OSPFPacketHeader, destination: string, virtualSource?: string): void {
+    sendOspfv3({
+      port: (name) => this.ctx.getPorts().get(name),
+      dataPlane: () => this.ctx.getIPv6Engine(),
+      sendFrame: (name, frame) => { this.ctx.sendFrame(name, frame); },
+    }, {
+      iface, packet, destination, virtualSource, sequenceNumber: ++this.espSequence,
+      association: this.extraConfig.v3.interfaces.get(iface)?.authentication,
     });
   }
 
-  /** OSPFv3 packets off the wire — the only path into the v3 engine. */
-  receivePacketV3(
-    ifaceName: string, srcIP: string, destinationIP: string, packet: OSPFPacket, authenticationHeader?: AuthenticationHeader,
-  ): void {
+  receivePacketV3(ifaceName: string, received: IPv6Packet): void {
     if (!this.ospfv3Engine) return;
-    const association = this.extraConfig.v3.interfaces.get(ifaceName)?.authentication;
-    if (association === undefined ? authenticationHeader !== undefined : !authenticationHeader
-      || !isAuthentic(association, authenticationHeader, packet, srcIP, destinationIP)) return;
-    this.ospfv3Engine.processPacket(ifaceName, srcIP, packet);
+    const packet = openOspfv3(this.extraConfig.v3.interfaces.get(ifaceName)?.authentication, received);
+    if (packet) this.ospfv3Engine.processPacket(ifaceName, received.sourceIP.toString(), packet);
   }
 
   /**
@@ -596,6 +569,11 @@ export class RouterOSPFIntegration {
     if (networkType !== undefined) engine.setInterfaceNetworkType(iface.name, networkType);
     if (updates.helloInterval !== undefined) iface.helloInterval = updates.helloInterval;
     if (deadInterval !== undefined) iface.deadInterval = deadInterval;
+    if (updates.mtuIgnore !== undefined) iface.mtuIgnore = updates.mtuIgnore;
+  }
+
+  private checksMtu(): boolean {
+    return this.ctx.checksOspfMtu?.() ?? false;
   }
 
   applyV3InterfaceSettings(ifName: string, updates: Ospfv3InterfaceSettings): void {
@@ -716,7 +694,9 @@ export class RouterOSPFIntegration {
       if (areaId !== undefined) matches.set(candidate.name, { ...candidate, areaId });
     }
     for (const match of matches.values()) {
-      if (!this.ospfEngine.getInterface(match.name)) this.activateMatched(match);
+      const active = this.ospfEngine.getInterface(match.name);
+      if (active) active.mtu = this.ctx.getPorts().get(match.name)?.getMTU() ?? active.mtu;
+      else this.activateMatched(match);
     }
     this.applyVirtualLinks(this.ospfEngine, this.extraConfig.virtualLinks);
   }
@@ -767,9 +747,7 @@ export class RouterOSPFIntegration {
       if (engine.getInterface(name)) engine.deactivateInterface(name);
       return;
     }
-    const addresses = port.getIPv6Addresses()
-      .filter((entry) => !entry.address.isLinkLocal())
-      .map((entry) => ({ address: entry.address.toString(), prefixLen: entry.prefixLength }));
+    const addresses = ospfv3AddressesOf(port);
     if (!engine.getInterface(name)) {
       engine.activateInterface(name, area, {
         ipAddress: linkLocal.toString(),
@@ -780,10 +758,13 @@ export class RouterOSPFIntegration {
         networkType: engineNetworkType(settings.networkType) ?? (isTunnelInterface(name) ? 'point-to-point' : undefined),
         helloInterval: settings.helloInterval,
         deadInterval: effectiveDeadInterval(settings),
+        mtu: port.getIPv6MTU(),
+        mtuIgnore: settings.mtuIgnore ?? !this.checksMtu(),
       });
       return;
     }
     if (engine.getInterface(name)!.state === 'Down') engine.interfaceUp(name);
+    engine.getInterface(name)!.mtu = port.getIPv6MTU();
     engine.setInterfaceAddresses(name, linkLocal.toString(), addresses);
   }
 
@@ -799,6 +780,8 @@ export class RouterOSPFIntegration {
       authType: pending?.authType,
       authKey: pending?.authKey,
       md5Keys: pending?.md5Keys,
+      mtu: this.ctx.getPorts().get(match.name)?.getMTU(),
+      mtuIgnore: pending?.mtuIgnore ?? !this.checksMtu(),
     });
     const iface = this.ospfEngine!.getInterface(match.name);
     if (!pending || !iface) return;
@@ -825,7 +808,7 @@ export class RouterOSPFIntegration {
 
     for (const peer of peers) {
       peer.wireSendCallback(version, true);
-      if (version === 2) peer.provisionBfdSessions();
+      peer.provisionBfdSessions(version);
     }
   }
 
@@ -862,14 +845,12 @@ export class RouterOSPFIntegration {
   }
 
   /** For every Full neighbor on a BFD-enabled interface, ensure a BFD session exists. */
-  private provisionBfdSessions(): void {
-    if (!this.ospfEngine) return;
+  private provisionBfdSessions(version: OspfVersion): void {
+    const engine = this.engineOf(version);
     const bfdAgent = this.ctx.getBfdAgent?.();
-    if (!bfdAgent) return;
-    for (const [ifaceName, iface] of this.ospfEngine.getInterfaces()) {
-      const bfdEnabled = this.extraConfig.bfdAllInterfaces
-        || this.extraConfig.pendingIfConfig.get(ifaceName)?.bfd === true;
-      if (!bfdEnabled) continue;
+    if (!engine || !bfdAgent) return;
+    for (const [ifaceName, iface] of engine.getInterfaces()) {
+      if (!this.bfdTracks(version, ifaceName)) continue;
       for (const neighbor of iface.neighbors.values()) {
         if (neighbor.state === 'Full') bfdAgent.ensureSession(ifaceName, neighbor.ipAddress);
       }
@@ -882,15 +863,17 @@ export class RouterOSPFIntegration {
    * dead-interval (RFC 5880's whole reason to exist).
    */
   onBfdSessionDown(iface: string, neighborIp: string): void {
-    if (!this.ospfEngine) return;
-    const bfdEnabled = this.extraConfig.bfdAllInterfaces
-      || this.extraConfig.pendingIfConfig.get(iface)?.bfd === true;
-    if (!bfdEnabled) return;
-    const ospfIface = this.ospfEngine.getInterface(iface);
-    if (!ospfIface) return;
+    const version = neighborIp.includes(':') ? 3 : 2;
+    const engine = this.engineOf(version);
+    const ospfIface = engine?.getInterface(iface);
+    if (!engine || !ospfIface || !this.bfdTracks(version, iface)) return;
     const neighbor = [...ospfIface.neighbors.values()].find(n => n.ipAddress === neighborIp);
-    if (!neighbor) return;
-    this.ospfEngine.neighborEvent(ospfIface, neighbor, 'KillNbr');
+    if (neighbor) engine.neighborEvent(ospfIface, neighbor, version === 2 ? 'KillNbr' : 'InactivityTimer');
+  }
+
+  private bfdTracks(version: OspfVersion, iface: string): boolean {
+    if (version === 3) return this.extraConfig.v3.bfdAllInterfaces === true;
+    return this.extraConfig.bfdAllInterfaces === true || this.extraConfig.pendingIfConfig.get(iface)?.bfd === true;
   }
 
   private takesPart(version: OspfVersion): boolean {
@@ -975,35 +958,10 @@ export class RouterOSPFIntegration {
   }
 
   private installRoutesV3(routes: ReadonlyArray<OSPFRouteEntry>): void {
-    const dataPlane = this.ctx.getIPv6Engine();
-    const held = dataPlane.getRoutingTableInternal();
-    const others = held.filter((route) => route.type !== 'ospf');
-    const connected = new Set(others.filter((route) => route.type === 'connected')
-      .map((route) => `${route.prefix}/${route.prefixLength}`));
-    const kept = new Map(held.filter((route) => route.type === 'ospf')
-      .map((route) => [`${route.prefix}/${route.prefixLength}|${route.nextHop}|${route.iface}`, route.installedAtMs]));
-    const maximum = this.ctx.maximumPathsFor?.('ospf') ?? Infinity;
-    const installed: IPv6RouteEntry[] = [];
-    for (const route of routes) {
-      const prefixLength = Number(route.mask);
-      if (connected.has(`${route.network}/${prefixLength}`) || this.isFilteredV3(route.network, prefixLength, 'in')) continue;
-      const nextHops = route.nextHops?.length ? route.nextHops : [route.nextHop];
-      nextHops.slice(0, maximum).forEach((nextHop, index) => {
-        const iface = route.ifaces?.[index] ?? route.iface;
-        installed.push({
-          prefix: new IPv6Address(route.network),
-          prefixLength,
-          nextHop: nextHop ? new IPv6Address(nextHop) : null,
-          iface,
-          type: 'ospf',
-          ad: OSPFV3_DISTANCE,
-          metric: route.cost,
-          routeType: route.routeType,
-          installedAtMs: kept.get(`${route.network}/${prefixLength}|${nextHop || null}|${iface}`) ?? dataPlane.routeClockMs(),
-        });
-      });
-    }
-    dataPlane.setRoutingTable([...others, ...installed]);
+    installOspfv3Routes(this.ctx.getIPv6Engine(), routes, {
+      permits: (network, prefixLength) => !this.isFilteredV3(network, prefixLength, 'in'),
+      maximumPaths: this.ctx.maximumPathsFor?.('ospf'),
+    });
   }
 
   /**
@@ -1197,7 +1155,7 @@ export class RouterOSPFIntegration {
 
   private distanceFor(routeType: string | undefined): number {
     const distance = this.extraConfig.distance;
-    const kind = routeType?.startsWith('external') ? 'external' : routeType === 'inter-area' ? 'interArea' : 'intraArea';
+    const kind = routeType?.includes('external') ? 'external' : routeType === 'inter-area' ? 'interArea' : 'intraArea';
     return distance?.[kind] ?? distance?.all ?? 110;
   }
 

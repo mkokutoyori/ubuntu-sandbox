@@ -159,7 +159,10 @@ export class HuaweiRouter extends Router {
     this.ntpAgent = new NtpAgent(hostBase, () => this.getBus(), () => this.getScheduler());
     // Un routeur repond a `ntpq` ; un poste sous chronyd non.
     this.ntpAgent.setModeControlResponder(true);
-    this.bfdAgent = new BfdAgent(hostBase, () => this.getBus(), () => this.getScheduler());
+    this.bfdAgent = new BfdAgent({
+      ...hostBase,
+      sendIpv6FrameNdpAware: (iface, packet, nextHop) => { this.ipv6Engine.sendFrameNdpAware(iface, packet, nextHop); },
+    }, () => this.getBus(), () => this.getScheduler());
     this.getBus().subscribe('bfd.session.changed', (e) => {
       if (e.payload.deviceId !== this.id) return;
       if (e.payload.newState !== 'down' && e.payload.newState !== 'admin-down') return;
