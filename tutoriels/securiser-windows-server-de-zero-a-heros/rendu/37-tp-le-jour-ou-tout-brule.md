@@ -205,14 +205,14 @@ SW-SERVEURS#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/1
 SW-SERVEURS(config-if)#shutdown
-*Jan 14 10:13:26.482: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
-*Jan 14 10:13:26.482: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
+*Jan 14 10:13:26.382: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
+*Jan 14 10:13:26.382: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
 SW-SERVEURS(config-if)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#no shutdown
-*Jan 14 10:13:26.482: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
-*Jan 14 10:13:26.482: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
+*Jan 14 10:13:26.382: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
+*Jan 14 10:13:26.382: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
 SW-SERVEURS(config-if)#end
-*Jan 14 10:13:26.482: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 14 10:13:26.382: %SYS-5-CONFIG_I: Configured from console by console
 SW-SERVEURS#show interfaces status | exclude notconnect
 Port      Name               Status       Vlan       Duplex  Speed Type
 Fa0/1                        disabled     1            auto   auto 10/100BaseTX
@@ -235,9 +235,9 @@ dr-xr-xr-x 5 retour retour 4096 Jan 14 10:13 SRV-ARPEGE
 
 ```powershell
 PS C:\Users\Administrator> scp -r retour@192.168.20.20:SRV-ARPEGE D:\WindowsImageBackup\
-9b62cc4b-9b2f-4b47-b021-98c718d4ddb8.vhdx    100%   44KB  43.6KB/s   00:00
+2665288c-7b32-4def-9c3b-0b9ea7982fd8.vhdx    100%   44KB  43.6KB/s   00:00
 SystemState.xml                              100%   72KB  72.2KB/s   00:00
-1e298a67-4f4e-45e6-b5a4-2bcdbae1951d.vhdx    100%   44KB  43.7KB/s   00:00
+95e0f8c0-19aa-4a0a-9104-343031220eb4.vhdx    100%   44KB  43.7KB/s   00:00
 SystemState.xml                              100%   73KB  72.6KB/s   00:00
 GlobalCatalog                                100%  697     0.7KB/s   00:00
 PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
@@ -248,13 +248,13 @@ Backup time: 1/13/2027 10:11 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/13/2027-10:11
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {8fec1d92-48c1-4e19-8588-2e7cc6ef6f4a}
+Snapshot ID: {e4014079-08aa-4115-81c3-9a3a736de168}
 
 Backup time: 1/14/2027 1:00 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/14/2027-01:00
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {377019f1-1951-40ce-89b1-6d4df4bf751a}
+Snapshot ID: {bbc67e9a-e58c-4f83-aca6-e0f265ba0fac}
 ```
 
 ```powershell
@@ -308,7 +308,7 @@ vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
 Successfully created shadow copy for 'C:\'
-    Shadow Copy ID: {d248caee-0f0e-449d-b352-b9d7282e61e9}
+    Shadow Copy ID: {ea4df113-393e-4890-bec4-68fdedfa0f68}
     Shadow Copy Volume Name: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy5
 ```
 
@@ -332,12 +332,12 @@ SW-SERVEURS#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/1
 SW-SERVEURS(config-if)#no shutdown
-*Jan 14 10:13:26.629: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
-*Jan 14 10:13:26.629: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
+*Jan 14 10:13:26.579: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
+*Jan 14 10:13:26.579: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
 SW-SERVEURS(config-if)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#no description
 SW-SERVEURS(config-if)#end
-*Jan 14 10:13:26.629: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 14 10:13:26.579: %SYS-5-CONFIG_I: Configured from console by console
 SW-SERVEURS#show interfaces status | exclude notconnect
 Port      Name               Status       Vlan       Duplex  Speed Type
 Fa0/1                        connected    1          a-full  a-100 10/100BaseTX

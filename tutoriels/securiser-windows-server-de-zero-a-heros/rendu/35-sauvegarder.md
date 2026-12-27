@@ -144,7 +144,7 @@ Backup time: 1/13/2027 10:11 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/13/2027-10:11
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {8fec1d92-48c1-4e19-8588-2e7cc6ef6f4a}
+Snapshot ID: {e4014079-08aa-4115-81c3-9a3a736de168}
 ```
 
 Trois lignes à savoir lire. `Version identifier` est le nom de cette copie : il faudra le donner pour restaurer. `Can recover` dit ce qu'elle contient. `Backup target` dit où elle est.
@@ -156,7 +156,7 @@ Name                                      Length
 SRV-ARPEGE
 Backup 2027-01-13 101123
 Catalog
-9b62cc4b-9b2f-4b47-b021-98c718d4ddb8.vhdx 44681
+2665288c-7b32-4def-9c3b-0b9ea7982fd8.vhdx 44681
 SystemState.xml                           73958
 GlobalCatalog                             349
 ```
@@ -277,7 +277,7 @@ chmod -R a-w "$jour"
 FIN
 root@srv-sauvegarde:~# chmod 700 /usr/local/bin/copier-arpege
 root@srv-sauvegarde:~# copier-arpege
-getting file \SRV-ARPEGE\Backup 2027-01-13 101123\9b62cc4b-9b2f-4b47-b021-98c718d4ddb8.vhdx of size 44681 as SRV-ARPEGE/Backup 2027-01-13 101123/9b62cc4b-9b2f-4b47-b021-98c718d4ddb8.vhdx (446810000.0 KiloBytes/sec) (average inf KiloBytes/sec)
+getting file \SRV-ARPEGE\Backup 2027-01-13 101123\2665288c-7b32-4def-9c3b-0b9ea7982fd8.vhdx of size 44681 as SRV-ARPEGE/Backup 2027-01-13 101123/2665288c-7b32-4def-9c3b-0b9ea7982fd8.vhdx (446810000.0 KiloBytes/sec) (average inf KiloBytes/sec)
 getting file \SRV-ARPEGE\Backup 2027-01-13 101123\SystemState.xml of size 73958 as SRV-ARPEGE/Backup 2027-01-13 101123/SystemState.xml (72217.6 KiloBytes/sec) (average 115858.4 KiloBytes/sec)
 getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 349 as SRV-ARPEGE/Catalog/GlobalCatalog (3490000.0 KiloBytes/sec) (average 116199.2 KiloBytes/sec)
 root@srv-sauvegarde:~# du -sh /srv/copies/*
@@ -290,7 +290,7 @@ L'empreinte sert à cela :
 
 ```console
 root@srv-sauvegarde:~# cd /srv/copies/* && sha256sum -c empreintes.txt
-SRV-ARPEGE/Backup 2027-01-13 101123/9b62cc4b-9b2f-4b47-b021-98c718d4ddb8.vhdx: OK
+SRV-ARPEGE/Backup 2027-01-13 101123/2665288c-7b32-4def-9c3b-0b9ea7982fd8.vhdx: OK
 SRV-ARPEGE/Backup 2027-01-13 101123/SystemState.xml: OK
 SRV-ARPEGE/Catalog/GlobalCatalog: OK
 ```
