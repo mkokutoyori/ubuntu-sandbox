@@ -456,11 +456,23 @@ index 000000000..06d6ad7db
 +});
 diff --git a/src/__tests__/unit/network-v2/probe-windows-rights-from-groups-not-names.test.ts b/src/__tests__/unit/network-v2/probe-windows-rights-from-groups-not-names.test.ts
 new file mode 100644
-index 000000000..19702a98a
+index 000000000..2ca27b4df
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-windows-rights-from-groups-not-names.test.ts
-@@ -0,0 +1,186 @@
-+/* HEADER */
+@@ -0,0 +1,198 @@
++/*
++ * A right comes from the groups and the privileges of the token, never from the name of the account.
++ *
++ * Measured before the change: an account named Administrator, created after the built-in one was renamed, received Domain
++ * Admins over LDAP, the relative identifier 500 and the local Administrators group of the controller; a local account whose
++ * name ends in « admin » received event 4672; a backup operator received none; 4624 always said « Elevated Token: No ».
++ *
++ * Authorities: Microsoft « 4672(S): Special privileges assigned to new logon » (the thirteen sensitive privileges, written
++ * only when the new logon holds one) and « 4624(S) » (Elevated Token); MS-ADTS 5.1.3.3 (the token of the requester).
++ *
++ * 9 of the 12 cases fall before the change. Pass either way: the two witnesses, and the second controller, whose built-in
++ * administrator already received its groups through replication.
++ */
 +import { describe, it, expect, beforeEach } from 'vitest';
 +import { IPAddress, SubnetMask, resetCounters } from '@/network/core/types';
 +import { WindowsServer } from '@/network/devices/WindowsServer';
@@ -792,19 +804,21 @@ index 000000000..227d878a9
 +  expect(await l.on(l.client, 'julien', `echo x> ${SHARE}\\sous\\essai.txt`)).toMatch(/Access is denied|cannot find the path/);
 +});
 diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
-index 96cc2bfe3..8c8c7225e 100644
+index 96cc2bfe3..dfeafca63 100644
 --- a/src/network/devices/WindowsPC.ts
 +++ b/src/network/devices/WindowsPC.ts
-@@ -148,7 +148,8 @@ import { splitCmdArgs, separateCommandWord } from './windows/cmdline';
+@@ -148,8 +148,9 @@ import { splitCmdArgs, separateCommandWord } from './windows/cmdline';
  import { BatchInterpreter } from '@/cmd/interpreter/BatchInterpreter';
  import { createWindowsBatchHost } from './windows/WindowsBatchHost';
  import { WindowsAccountsPolicy } from './windows/security/WindowsAccountsPolicy';
 -import { UserRightsAssignment } from './windows/security/UserRights';
+-import { ADMINISTRATORS_SID, buildLogonToken, isBuiltinAlias, type AccessToken, type TokenLogon } from './windows/security/AccessToken';
 +import { SPECIAL_LOGON_PRIVILEGES, UserRightsAssignment } from './windows/security/UserRights';
 +import { SYSTEM_LOGON_PRIVILEGES } from './windows/eventlog/BootEvents';
- import { ADMINISTRATORS_SID, buildLogonToken, isBuiltinAlias, type AccessToken, type TokenLogon } from './windows/security/AccessToken';
++import { ADMINISTRATORS_SID, buildLogonToken, isBuiltinAdministrator, isBuiltinAlias, type AccessToken, type TokenLogon } from './windows/security/AccessToken';
  import { UAC_POLICY_KEY, tokenIsFiltered, uacSettingsFrom, type UacSettings } from './windows/security/UacPolicy';
  import { askForElevation, elevationDemandOf, type ElevationAnswer, type ElevationPrompt } from './windows/security/ElevationConsent';
+ import { DoskeyTable } from './windows/cli/DoskeyTable';
 @@ -192,7 +193,7 @@ import { moduleOfCommand, positionalParameterNames, pipelineParameterName, pipel
  import type { PipelineAuditPort } from './windows/PipelineAuditPort';
  import type { TranscriptPort } from './windows/TranscriptPort';
@@ -893,7 +907,7 @@ index 96cc2bfe3..8c8c7225e 100644
        bus, this.securityAudit(), this.id, this.auditPolicy,
        () => this.isCommandLineAuditEnabled(),
 -      (account) => this.userMgr.isAdmin(account),
-+      { tokenOf: (logon) => this.auditedLogonToken(logon), isElevated: (account) => this.userMgr.isAdmin(account) },
++      { tokenOf: (logon) => this.auditedLogonToken(logon), isElevated: (account) => this.userMgr.isAdmin(this.localAccountOf(account) ?? account) },
        () => this.firewallStartState(),
      );
      this.eventLogProjection?.dispose();
@@ -936,6 +950,21 @@ index 96cc2bfe3..8c8c7225e 100644
      return { ok: true, sam: parsed.sam, groups: result.session?.groups ?? [] };
    }
  
+@@ -3639,11 +3660,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+     if (session !== null) {
+       return logon !== 'network' && this.uacSettings().enableLua && this.userMgr.isAdmin(account) && !this.fullTokenRequested();
+     }
+-    const user = this.userMgr.getUser(account);
+-    if (user === undefined) return false;
++    const sid = this.directoryTokenIdentity(account)?.userSid ?? this.userMgr.getUser(account)?.sid;
++    if (sid === undefined) return false;
+     return tokenIsFiltered(
+       this.uacSettings(),
+-      { administratorsMember: this.userMgr.isAdmin(user.name), builtinAdministrator: user.sid === WELL_KNOWN_ACCOUNT_SIDS.administrator },
++      { administratorsMember: this.userMgr.isAdmin(account), builtinAdministrator: isBuiltinAdministrator(sid) },
+       logon, logon !== 'network' && this.fullTokenRequested(),
+     );
+   }
 @@ -3655,17 +3676,26 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      return expandTokenIdentity(store.netbiosName, store.accountView(sam), dn => store.accountViewAt(dn));
    }
@@ -1517,10 +1546,18 @@ index 27b5f56f2..f08594dd8 100644
 -  return leaf === 'administrator' || leaf === 'system' || leaf.endsWith('admin');
 -}
 diff --git a/src/network/devices/windows/WindowsUserManager.ts b/src/network/devices/windows/WindowsUserManager.ts
-index 2c6608f0d..4341893d9 100644
+index 2c6608f0d..97259554f 100644
 --- a/src/network/devices/windows/WindowsUserManager.ts
 +++ b/src/network/devices/windows/WindowsUserManager.ts
-@@ -155,7 +155,7 @@ export function describeCountryCode(code: number): string {
+@@ -25,6 +25,7 @@ import type { WindowsAccountsPolicy } from './security/WindowsAccountsPolicy';
+ import {
+   AUTHENTICATED_USERS_SID, EVERYONE_SID, INTERACTIVE_SID, LOCAL_ACCOUNT_SID, LOCAL_ADMINISTRATOR_ACCOUNT_SID, NETWORK_SID,
+   ADMINISTRATORS_SID, buildLogonToken, type AccessToken, type TokenAlias, type TokenLogon,
++  isBuiltinAdministrator,
+ } from './security/AccessToken';
+ import type { LogonKind, UserRightsAssignment } from './security/UserRights';
+ 
+@@ -155,7 +156,7 @@ export function describeCountryCode(code: number): string {
    return `${String(code).padStart(3, '0')} (${label})`;
  }
  
@@ -1529,7 +1566,7 @@ index 2c6608f0d..4341893d9 100644
    [2, { token: 'interactive', right: 'interactive' }],
    [3, { token: 'network', right: 'network' }],
    [4, { token: 'batch', right: 'batch' }],
-@@ -189,6 +189,7 @@ export class WindowsUserManager {
+@@ -189,6 +190,7 @@ export class WindowsUserManager {
    private machine: WindowsUserMachine | null = null;
    private domainPrincipals: () => DomainPrincipals | null = () => null;
    private domainLogon: () => DomainSession | null = () => null;
@@ -1537,7 +1574,7 @@ index 2c6608f0d..4341893d9 100644
    private tokenFiltered: () => boolean = () => false;
  
    constructor() {
-@@ -218,7 +219,17 @@ export class WindowsUserManager {
+@@ -218,7 +220,17 @@ export class WindowsUserManager {
      this.domainLogon = logon;
    }
  
@@ -1555,7 +1592,7 @@ index 2c6608f0d..4341893d9 100644
      const session = username.toLowerCase() === this.currentUser.toLowerCase() ? this.domainLogon() : null;
      return session === null ? [username] : domainAccountNames(session);
    }
-@@ -257,7 +268,9 @@ export class WindowsUserManager {
+@@ -257,7 +269,9 @@ export class WindowsUserManager {
  
    hasAnyMember(groupName: string, accounts: readonly string[]): boolean {
      const wanted = new Set(accounts.map((account) => account.toLowerCase()));
@@ -1566,7 +1603,7 @@ index 2c6608f0d..4341893d9 100644
    }
  
    attachMachine(machine: WindowsUserMachine): void {
-@@ -537,8 +550,7 @@ export class WindowsUserManager {
+@@ -537,8 +551,7 @@ export class WindowsUserManager {
      return [...this.groups.values()].filter((group) => this.hasAnyMember(group.name, accounts)).map((group) => group.name);
    }
  
@@ -1576,7 +1613,7 @@ index 2c6608f0d..4341893d9 100644
      return [...this.groups.values()].filter((group) => this.hasAnyMember(group.name, names));
    }
  
-@@ -564,9 +576,9 @@ export class WindowsUserManager {
+@@ -564,9 +577,9 @@ export class WindowsUserManager {
      return this.userRights;
    }
  
@@ -1588,7 +1625,16 @@ index 2c6608f0d..4341893d9 100644
        sid: group.sid,
        name: group.builtIn || machine === '' ? `${group.builtIn ? 'BUILTIN\\' : ''}${group.name}` : `${machine}\\${group.name}`,
      }));
-@@ -1144,7 +1156,7 @@ export class WindowsUserManager {
+@@ -653,7 +666,7 @@ export class WindowsUserManager {
+ 
+   managedAdministrator(configuredName: string): { name: string; rid: string } | null {
+     const user = configuredName === ''
+-      ? [...this.users.values()].find(candidate => candidate.sid.endsWith('-500'))
++      ? [...this.users.values()].find(candidate => isBuiltinAdministrator(candidate.sid))
+       : this.users.get(configuredName.toLowerCase());
+     return user ? { name: user.name, rid: user.sid.slice(user.sid.lastIndexOf('-') + 1) } : null;
+   }
+@@ -1144,7 +1157,7 @@ export class WindowsUserManager {
        const idx = group.members.findIndex(m => m.toLowerCase() === name.toLowerCase());
        if (idx !== -1) group.members[idx] = newName;
      }
@@ -1837,6 +1883,29 @@ index 75a2c82eb..8800a1183 100644
    }
  
    private grantsOn(dn: DistinguishedName): Array<{ identity: string; displayName: string; rights: string }> {
+diff --git a/src/network/devices/windows/security/AccessToken.ts b/src/network/devices/windows/security/AccessToken.ts
+index 6be1b7bd5..ab84dbf33 100644
+--- a/src/network/devices/windows/security/AccessToken.ts
++++ b/src/network/devices/windows/security/AccessToken.ts
+@@ -40,6 +40,10 @@ export function isBuiltinAlias(sid: string): boolean {
+   return sid.startsWith(BUILTIN_DOMAIN_PREFIX);
+ }
+ 
++export function isBuiltinAdministrator(sid: string): boolean {
++  return sid.startsWith('S-1-5-21-') && ridOf(sid) === BUILTIN_ADMINISTRATOR_RID;
++}
++
+ export interface LocalLogonTokenInput {
+   readonly userSid: string;
+   readonly aliases: readonly TokenAlias[];
+@@ -61,6 +65,7 @@ export const LOCAL_ACCOUNT_SID = 'S-1-5-113';
+ export const LOCAL_ADMINISTRATOR_ACCOUNT_SID = 'S-1-5-114';
+ export const ADMINISTRATORS_SID = 'S-1-5-32-544';
+ export const USERS_SID = 'S-1-5-32-545';
++const BUILTIN_ADMINISTRATOR_RID = 500;
+ const BUILTIN_DOMAIN_PREFIX = 'S-1-5-32-';
+ 
+ const ENABLED = 'Mandatory group, Enabled by default, Enabled group';
 diff --git a/src/network/devices/windows/security/Sddl.ts b/src/network/devices/windows/security/Sddl.ts
 index 9cad00178..e23d5f5ed 100644
 --- a/src/network/devices/windows/security/Sddl.ts
