@@ -99,6 +99,33 @@ index 949dd5548..af7d8ed54 100644
  ### [rman] a piece RMAN cannot create: the causes the VFS decides alone have no OS line yet
  **Measured** while writing chapter 7 of the RMAN book (probe `probe-rman-piece-create-errors-and-autobackup-sequence`). A piece is now refused with
  `RMAN-03009`, `ORA-19504`, `ORA-27040`, then `Linux-x86_64 Error: n: …` and `Additional information: 1` when the cause is one the oracle-side DAC
+diff --git a/src/__tests__/unit/labs/probe-meridian-domain-controller-audits-as-the-domain.test.ts b/src/__tests__/unit/labs/probe-meridian-domain-controller-audits-as-the-domain.test.ts
+index 44c5b2728..e71915152 100644
+--- a/src/__tests__/unit/labs/probe-meridian-domain-controller-audits-as-the-domain.test.ts
++++ b/src/__tests__/unit/labs/probe-meridian-domain-controller-audits-as-the-domain.test.ts
+@@ -12,7 +12,7 @@
+  * alice a SID from the machine's local counter (S-1-5-21-3623811015-... RID 1000) instead of the directory's, and was written whatever the audit policy
+  * said, because the AD cmdlets built their own WindowsSecurityAudit with a default identity next to the machine's own: two writers for one log
+  * (rule 2). `New-ADGroup` and `Remove-ADGroup` wrote no group event at all. A refused logon (4625) named the controller's own machine account in domain
+- * WORKGROUP.
++ * WORKGROUP; a network logon (type 3) has no subject at all, S-1-0-0 and dashes, and the refused account carries the domain.
+  *
+  * Discrimination (git stash push -- src/network src/powershell): 8 of 9 cases fall on the base. The WITNESS (the account is created) passes either way.
+  */
+@@ -104,9 +104,11 @@ describe('group events on the domain controller', () => {
+ });
+ 
+ describe('a refused logon on the domain controller', () => {
+-  it('names the controller\'s machine account in the domain, not in WORKGROUP', async () => {
++  it('has no subject over the network and names the domain of the refused account, not WORKGROUP', async () => {
+     await lab.bench.powershell(mail, 'net use Z: \\\\10.0.0.10\\SYSVOL wrong /user:MERIDIAN\\Administrator');
+     const out = await latest(4625);
+-    expect(out).toMatch(/Subject:[\s\S]*Account Name:\s+\S+\$\s+Account Domain:\s+MERIDIAN/);
++    expect(out).toMatch(/Subject:\s+Security ID:\s+S-1-0-0\s+Account Name:\s+-\s+Account Domain:\s+-/);
++    expect(out).toMatch(/Account For Which Logon Failed:[\s\S]*Account Domain:\s+MERIDIAN/);
++    expect(out).not.toContain('WORKGROUP');
+   }, 120000);
+ });
 diff --git a/src/__tests__/unit/network-v2/lab-ssh-tp-lan-02-sshd.test.ts b/src/__tests__/unit/network-v2/lab-ssh-tp-lan-02-sshd.test.ts
 index a83caa710..547c1fc80 100644
 --- a/src/__tests__/unit/network-v2/lab-ssh-tp-lan-02-sshd.test.ts
@@ -838,6 +865,19 @@ index 9e03abd5b..29785ace0 100644
    it('opens a share with a ticket and never types the password again, klist shows both tickets', async () => {
      const shown = await on('PC', as('ARPEGE\\marie', 'Get-Content \\\\FILES\\Compta\\clients.txt\nGet-Content \\\\FILES\\Compta\\clients.txt\nklist'), MARIE);
      expect(shown).toMatch(/Boulangerie Dupain/);
+diff --git a/src/__tests__/unit/network-v2/probe-windows-get-winevent-computername-reads-the-target.test.ts b/src/__tests__/unit/network-v2/probe-windows-get-winevent-computername-reads-the-target.test.ts
+index eb274560e..0b608e9b8 100644
+--- a/src/__tests__/unit/network-v2/probe-windows-get-winevent-computername-reads-the-target.test.ts
++++ b/src/__tests__/unit/network-v2/probe-windows-get-winevent-computername-reads-the-target.test.ts
+@@ -64,7 +64,7 @@ describe('Get-WinEvent -ComputerName', () => {
+   it('leaves a network logon on the target', async () => {
+     await onA(MARK);
+     await onB(REMOTE);
+-    expect(await onA('Get-WinEvent -FilterHashtable @{LogName="Security";Id=4624} -ErrorAction SilentlyContinue | Out-String')).toContain('10.0.0.2');
++    expect(await onA('Get-WinEvent -FilterHashtable @{LogName="Security";Id=4624} -ErrorAction SilentlyContinue | ForEach-Object { $_.Message }')).toContain('10.0.0.2');
+   });
+ 
+   it('is refused without a valid identity', async () => {
 diff --git a/src/__tests__/unit/network-v2/probe-windows-gpo-filtering-security-status-and-wmi.test.ts b/src/__tests__/unit/network-v2/probe-windows-gpo-filtering-security-status-and-wmi.test.ts
 new file mode 100644
 index 000000000..dd3a45867
