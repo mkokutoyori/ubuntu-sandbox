@@ -777,6 +777,25 @@ export const VPN_SSL_WEB_PORTAL: FortiTableSpec = {
     enable('customize-forticlient-download-url', 'Enable support of customized download URL for FortiClient.'),
     enable('hide-sso-credential', 'Enable to prevent SSO credential being sent to client.', true),
   ],
+  onCommit(object, context) {
+    const enabled = (name: string): boolean => object.effective(name)[0] === 'enable';
+    context.device.applySslVpnPortal({
+      name: object.key,
+      tunnelMode: enabled('tunnel-mode'),
+      limitUserLogins: enabled('limit-user-logins'),
+      ipMode: object.effective('ip-mode')[0] ?? 'range',
+      ipPools: [...object.effective('ip-pools')],
+      splitTunneling: enabled('split-tunneling'),
+      splitNegate: enabled('split-tunneling-routing-negate'),
+      splitAddresses: [...object.effective('split-tunneling-routing-address')],
+      dnsServers: ['dns-server1', 'dns-server2'].map((name) => object.effective(name)[0] ?? '0.0.0.0'),
+      dnsSuffix: object.effective('dns-suffix')[0] ?? '',
+      keepAlive: enabled('keep-alive'),
+      autoConnect: enabled('auto-connect'),
+      savePassword: enabled('save-password'),
+    });
+  },
+  onDelete(key, context) { context.device.removeSslVpnPortal(key); },
 };
 
 const hasSourceInterface = (object: FortiObjectView): boolean => object.effective('source-interface').length > 0;
@@ -910,6 +929,19 @@ export const VPN_SSL_SETTINGS: FortiTableSpec = {
       serverCertificate: object.effective('servercert')[0] ?? '',
       sourceInterfaces: [...object.effective('source-interface')],
       idleTimeout: Number.parseInt(object.effective('idle-timeout')[0] ?? '300', 10),
+      authTimeout: Number.parseInt(object.effective('auth-timeout')[0] ?? '28800', 10),
+      sourceAddresses: [...object.effective('source-address')],
+      sourceAddressNegated: object.effective('source-address-negate')[0] === 'enable',
+      defaultPortal: object.effective('default-portal')[0] ?? '',
+      tunnelIpPools: [...object.effective('tunnel-ip-pools')],
+      dnsServers: ['dns-server1', 'dns-server2'].map((name) => object.effective(name)[0] ?? '0.0.0.0'),
+      dnsSuffix: object.effective('dns-suffix')[0] ?? '',
+      addressAssignment: object.effective('tunnel-addr-assigned-method')[0] === 'round-robin' ? 'round-robin' : 'first-available',
+      checksSourceIp: object.effective('auth-session-check-source-ip')[0] !== 'disable',
+      loginAttemptLimit: Number.parseInt(object.effective('login-attempt-limit')[0] ?? '2', 10),
+      loginBlockTime: Number.parseInt(object.effective('login-block-time')[0] ?? '60', 10),
+      httpOnlyCookie: object.effective('http-only-cookie')[0] !== 'disable',
+      createsClientRoutes: object.effective('auto-tunnel-static-route')[0] !== 'disable',
       rules,
     });
   },

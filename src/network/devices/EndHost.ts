@@ -2013,7 +2013,7 @@ export abstract class EndHost extends Equipment {
       r => !(r.type === 'connected' && r.iface === ifName)
     );
 
-    const networkOctets = ip.getOctets().map((o, i) => o & mask.getOctets()[i]);
+    const networkOctets = (port.getPeerAddress() ?? ip).getOctets().map((o, i) => o & mask.getOctets()[i]);
     if (!port.isLoopback()) {
       this.addRouteEntry({
         network: new IPAddress(networkOctets),
@@ -5520,7 +5520,7 @@ export abstract class EndHost extends Equipment {
         r => r.type === 'connected' && r.iface === portName
       );
       if (!alreadyExists) {
-        const networkOctets = ip.getOctets().map((o, i) => o & mask.getOctets()[i]);
+        const networkOctets = (port.getPeerAddress() ?? ip).getOctets().map((o, i) => o & mask.getOctets()[i]);
         table.push({
           network: new IPAddress(networkOctets),
           mask,

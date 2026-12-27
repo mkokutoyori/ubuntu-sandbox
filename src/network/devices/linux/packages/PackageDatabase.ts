@@ -21,6 +21,7 @@ import { AIDE_CONFIGURATION_FILES, AIDE_PROGRAM_FILES } from '../aide/AidePackag
 import { PAM_GOOGLE_AUTHENTICATOR_FILE } from '../pam/modules/PamGoogleAuthenticatorModule';
 import { NGINX_VERSION } from '../http/nginx/NginxFiles';
 import { commandsOfPackage } from '../commands/LinuxCommandPackages';
+import { OPENFORTIVPN_PACKAGE_FILES } from '../openfortivpn/OpenFortiVpnPackageFiles';
 import { STRONGSWAN_PACKAGE_FILES } from '../ipsec/StrongswanPackageFiles';
 import { FAIL2BAN_PACKAGE_FILES } from '../../../protocols/ssh/security/Fail2banPackageFiles';
 import { LIBSASL2_MODULES_GSSAPI_PLUGINS, pluginFilePaths } from '../../../ldap/openldap/sasl/saslFiles';
@@ -329,6 +330,8 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'Network Time Protocol daemon and utility programs', },
   { name: 'oathtool', version: '2.6.7-3build1', arch: 'amd64',
     summary: 'OATH Toolkit oathtool command line tool', absentFromImage: true, depends: ['liboath0'] },
+  { name: 'openfortivpn', version: '1.17.1-1build1', arch: 'amd64', absentFromImage: true, depends: ['ppp'],
+    summary: 'Fortinet client for PPP+SSL VPN tunnel services', files: OPENFORTIVPN_PACKAGE_FILES.map((file) => file.path) },
   { name: 'openssh-client', version: OPENSSH_PACKAGE_VERSION, arch: 'amd64',
     summary: 'secure shell (SSH) client, for secure access to remote machines', },
   { name: 'openssh-server', version: OPENSSH_PACKAGE_VERSION, arch: 'amd64',
@@ -353,6 +356,8 @@ const CATALOGUE: readonly PackageEntry[] = [
   { name: 'postgresql-common', version: '238', arch: 'all', absentFromImage: true,
     summary: 'PostgreSQL database-cluster manager', units: ['postgresql'],
     files: POSTGRESQL_COMMON_FILES.map((file) => file.path) },
+  { name: 'ppp', version: '2.4.9-1+1ubuntu3', arch: 'amd64', absentFromImage: true,
+    summary: 'Point-to-Point Protocol (PPP) - daemon', programFiles: ['/usr/sbin/pppd'] },
   { name: 'procps', version: '2:3.3.17-6ubuntu2', arch: 'amd64',
     summary: '/proc file system utilities', },
   { name: 'psmisc', version: '23.7-1build1', arch: 'amd64',

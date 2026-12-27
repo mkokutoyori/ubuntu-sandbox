@@ -187,36 +187,12 @@ dynamique, `chap` et `usrgrp` presents, `xauthtype` rendu avant
 - `eap` (et donc `authusrgrp` en IKEv2) n'existe pas : il viendra avec
   l'EAP d'IKEv2 que le client Windows demande.
 
-### [fortios] `diagnose vpn ike gateway list` rend le modele d'un tunnel dial-up, pas son instance
-Un vrai FortiGate cree, pour chaque client d'une phase 1 `type dynamic`,
-une instance (`VPN-Teletravail_0`) dont la ligne `addr:` porte l'adresse
-locale et celle du client, et dont les compteurs `IKE SA`/`IPsec SA`
-comptent la negociation. Le rendu actuel liste le modele : `addr:
-0.0.0.0:500 -> 0.0.0.0:500`, `IKE SA: created 0/0`, meme quand un client
-strongSwan est connecte (livre FortiGate, chapitre 16) ; la ligne `addr`
-d'un tunnel statique porte aussi `0.0.0.0` au lieu de l'adresse de
-l'interface.
-**Mesure** : apres `ipsec up siege` sur PORTABLE, la vue nomme bien
-`xauth-user: marie.durand` et l'adresse attribuee, mais pas le pair.
-**Report** : le format exact d'une instance (nom suffixe, champs
-`tun_id`, `remote_location`, temps d'etablissement, SPI par selecteur) n'a
-pas ete capture sur le FortiOS 7.6.2 de reference ; il faut un client
-dial-up branche sur ce boitier pour le relever avant de l'ecrire.
-
-### [fortios] `diagnose vpn tunnel down` et `diagnose vpn ike gateway clear` ne defont pas un client dial-up
-Avec un client strongSwan connecte au modele dial-up `VPN-T` (laboratoire
-`strongswanDialupLab`), `diagnose vpn tunnel down VPN-T` ne rend rien,
-remet les compteurs `IKE SA` de `diagnose vpn ike gateway list` a `0/0`
-mais laisse `IPsec SA: created 0/1`, et n'emet aucun DELETE : le poste
-reste `1 up` et son journal ne voit rien. `diagnose vpn ike gateway clear`
-ne rend rien et ne change rien (`IKE SA: created 1/1`, poste `1 up`).
-`diagnose vpn tunnel down VPN-T_0` repond `Unknown phase2: VPN-T_0`, faute
-d'instance (entree precedente). Seul `IpsecEngine.clearSAsForPeer` defait
-les SA des deux cotes, le DELETE passant sur le fil (sonde
-`probe-charon-logs-through-sys-logger-like-strongswan-5-9-5.test.ts`).
-**Report** : ce que FortiOS 7.6.2 envoie au pair sur ces deux commandes
-(DELETE ou non) n'est pas atteste ; il faut d'abord l'instance dial-up de
-l'entree precedente, puis une capture.
+### [fortios] `diagnose vpn ike gateway list` : des champs d'une instance dial-up restent a relever
+L'instance (`VPN-Teletravail_0`) porte son nom, ses adresses, son
+utilisateur, l'adresse pretee et ses compteurs. Restent absents `tun_id`,
+`remote_location`, les temps d'etablissement et les SPI par selecteur :
+leur mise en forme n'a pas ete relevee sur le FortiOS 7.6.2 de reference
+(il faut un client dial-up branche sur ce boitier).
 
 ### [fortios] `session-ttl default never` : le rendu d'une session sans echeance n'est pas atteste
 `set default never` est accepte et EVALUE : la session recoit une echeance
@@ -1943,7 +1919,7 @@ verifier des qu'une capture existe.
 
 ### [fortigate] SSL-VPN en mode tunnel et vues d'exploitation sans sortie attestee
 Mesure (lab `labs/entreprise-meridian`, commandes d'un exploitant tapees sur le concentrateur) :
-- `config vpn ssl web portal` / `set tunnel-mode enable` est refuse (« FortiClient ») ; `config vpn ssl settings` n'a ni `tunnel-ip-pools` ni `default-portal`. Un teletravailleur ne peut donc pas joindre le siege. La brique manquante est un client (`openfortivpn`/FortiClient sur LinuxPC et WindowsPC) plus un plan de donnees IP-sur-TLS (interface virtuelle `ssl.root`, pool d'adresses, politique `srcintf "ssl.root"`) ; le portail web, lui, repond pour de bon. Rien ne l'ecrit dans la reference : le protocole (`/remote/logincheck`, `/remote/fortisslvpn_xml`, `/remote/sslvpn-tunnel`) se decrit de memoire, pas par la documentation.
+- SSL-VPN en mode tunnel : construit (PPP sur TLS, `ssl.<vdom>`, client Linux `openfortivpn`). Restent : le client FortiClient de Windows (logiciel ferme, sans source), DTLS, `ipv6-tunnel-mode`, `ip-mode` autre que `range`, `web-mode disable` (la page rendue au navigateur n'est pas attestee), `reqclientcert`, `https-redirect`, les royaumes, `ssl.root` dans `config system interface` (ses attributs exacts n'ont pas ete releves sur la vraie boite). Cote client : `--pinentry` est lu sans etre lance, et `pppd` ne se tape pas a la main.
 - Vues documentees dont la reference ne donne AUCUN exemple de sortie (libelle et colonnes non attestables sans capture, regle 8) et qui repondent « Unknown action 0 » : `diagnose firewall iprope lookup`, `diagnose firewall dnat list`, `diagnose firewall ippool list`, `diagnose vpn ike status`, `diagnose vpn ike stats`, `diagnose vpn tunnel stat`, `diagnose vpn tunnel dumpsa`, `diagnose sys vd list`, `diagnose sys last-reboot`, `diagnose sys logdisk status`, `diagnose ip rtcache list`, `diagnose sys mpstat`. Les moteurs sous-jacents existent (politiques, VIP, SA IPsec, journal) ; seule la mise en forme manque.
 - `execute ssh` reste refuse (« console ») : une connexion interactive ne tient pas dans un `executeCommand` synchrone. `execute telnet <dest> [port]` (sonde TCP reelle) et `execute backup config flash [commentaire]` existent ; le libelle de sortie de telnet suit le client BSD, la reference n'en donne pas.
 
@@ -6563,7 +6539,7 @@ Second absent-branches corpus (`fortios-absent2-corpus.txt`, 73 paths of diamete
 
 - `config log syslogd setting` `source-ip`: the box accepts a valid address, the simulator refuses it as unimplemented (the syslog agent has no per-collector source address). The invalid-address wording now matches the box (`node_check_object`, -8). Closing it needs the syslog agent to bind a source address per collector.
 
-- SSL-VPN `tunnel-mode` / `ipv6-tunnel-mode` of `vpn ssl web portal` are stored and rendered as the real 7.6.2 box accepts them (the shipped `full-access` portal carries both enabled) but nothing builds a tunnel: there is no FortiClient-shaped client. `vpn ssl settings` carries about fifty attributes now; most (ciphersuite, reqclientcert, http-compression, url-obscuration, check-referer, tunnel-addr-assigned-method…) are stored and rendered, only status, port, servercert, source-interface, idle-timeout and the authentication rules act. The real box also limits the portal table to the shipped `full-access` entry on this trial (`edit "p1"` answers -4), `https-redirect enable` prints a warning, and `vpn ssl web realm` does not exist yet (corpus vpnssl).
+- `vpn ssl settings` carries about fifty attributes; act: status, port, servercert, source-interface, source-address(+negate), default-portal, tunnel-ip-pools, dns, idle-timeout, auth-timeout, login-attempt-limit, login-block-time, auth-session-check-source-ip, http-only-cookie, tunnel-addr-assigned-method, auto-tunnel-static-route and the authentication rules. Stored and rendered only: ciphersuite, reqclientcert, http-compression, url-obscuration, check-referer… The real box limits the portal table to the shipped `full-access` entry on this trial (`edit "p1"` answers -4).
 
 - `file-filter profile` rules: the simulator's rule carries `protocol` http-get/http-post/ftp/…, `file-type` as a closed enum of magic numbers and an `action` per rule, and the file-filter engine reads exactly those; the real 7.6.2 box has `protocol` http/ftp/smtp/imap/pop3/cifs, `action` log-only|block, `direction`, `password-protected` (yes|any) and `file-type` as a datasource reference (corpus utm3 lines 91-98). Aligning the schema means reworking what the engine reads (rule protocol per direction, password-protected archives, the file-type table), not renaming attributes.
 

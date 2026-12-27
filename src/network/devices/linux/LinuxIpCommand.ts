@@ -60,6 +60,8 @@ export interface IpInterfaceInfo {
   leaseRemainingSec?: number | null;
   txQueueLen?: number;
   pointToPoint?: boolean;
+  ppp?: boolean;
+  peer?: string | null;
   qdisc?: string;
   promiscuous?: boolean;
   master?: string | null;
@@ -566,13 +568,13 @@ export function formeLien(info: IpInterfaceInfo): { state: string; qdisc: string
     state: info.carrierless && !(info.pointToPoint && !info.isUp) ? 'UNKNOWN'
       : info.isUp && info.isConnected ? 'UP' : 'DOWN',
     // Pas de file sur une interface qui n'attend rien.
-    qdisc: info.pointToPoint && !info.isUp ? 'noop' : info.carrierless ? 'noqueue' : info.qdisc ?? DEFAULT_QDISC_FALLBACK,
+    qdisc: info.pointToPoint && !info.isUp ? 'noop' : info.carrierless && !info.ppp ? 'noqueue' : info.qdisc ?? DEFAULT_QDISC_FALLBACK,
     qlen: ` qlen ${info.txQueueLen ?? 1000}`,
   };
 }
 
 function linkLayerLine(info: IpInterfaceInfo, c: IpColorizer): string {
-  if (info.pointToPoint) return '    link/none ';
+  if (info.pointToPoint) return `    link/${info.ppp ? 'ppp' : 'none'} `;
   const isLoopback = info.name === 'lo';
   return `    link/${isLoopback ? 'loopback' : 'ether'} ${c.mac(String(info.mac))} brd ${c.mac(isLoopback ? '00:00:00:00:00:00' : 'ff:ff:ff:ff:ff:ff')}`;
 }
@@ -590,6 +592,7 @@ export function computeIfaceFlags(info: IpInterfaceInfo): string[] {
     flags.push(info.pointToPoint ? 'POINTOPOINT' : 'BROADCAST');
     // Rien à résoudre au bout d'une interface sans porteuse : le vrai
     // Linux marque `NOARP` là où une carte porte `MULTICAST`.
+    if (info.ppp) flags.push('MULTICAST');
     if (info.carrierless) flags.push('NOARP');
   }
   if (info.isUp) flags.push('UP');
@@ -647,7 +650,8 @@ function formatAddrInterface(info: IpInterfaceInfo, idx: number, opts: IpOutputO
     // L'espace qui précède `scope` appartient à ce qui le précède : au
     // fragment colorié quand il y a un `brd`, à la chaîne nue sinon.
     const brdStr = brd ? ` brd ${c.inet(`${brd} `)}` : ' ';
-    lines.push(`    inet ${c.inet(String(info.ip))}/${info.cidr}${brdStr}scope ${scope} ${dynFlag}${info.name}`);
+    const local = info.peer ? `${c.inet(String(info.ip))} peer ${info.peer}` : c.inet(String(info.ip));
+    lines.push(`    inet ${local}/${info.cidr}${brdStr}scope ${scope} ${dynFlag}${info.name}`);
     const lifetime = lifetimeText(info.isDHCP ? info.leaseRemainingSec : null);
     lines.push(`       valid_lft ${lifetime} preferred_lft ${lifetime}`);
   }

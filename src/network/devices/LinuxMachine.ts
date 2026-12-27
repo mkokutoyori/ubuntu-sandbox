@@ -42,6 +42,7 @@ import { plainPrompt, styledPrompt } from '@/bash/runtime/PromptString';
 import { restoreKernelAudit, saveKernelAudit } from './linux/audit/tools/LinuxAuditctlHost';
 import type { ByteRange } from './linux/VirtualFileSystem';
 import { runXfreerdpOn } from './linux/commands/net/Xfreerdp';
+import type { PppInterface } from './linux/openfortivpn/PppdProcess';
 import type { XfreerdpOutcome } from '@/network/freerdp/Xfreerdp';
 import type { FreeRdpTerminal } from '@/network/freerdp/FreeRdpLog';
 import type { ClientFiles } from '@/database/oracle/commands/ClientFiles';
@@ -180,6 +181,7 @@ import { RadiusClientAgent } from '../radius/RadiusClientAgent';
 import { RadiusAccountingClient } from '../radius/RadiusAccountingClient';
 import { CoaClient } from '../radius/CoaClient';
 
+const PPP_TX_QUEUE_LENGTH = 3;
 const RADTEST_SOURCE_PORT = 49999;
 const RADCLIENT_ACCT_SOURCE_PORT = 49998;
 const RADCLIENT_COA_SOURCE_PORT = 49997;
@@ -4744,6 +4746,7 @@ export abstract class LinuxMachine extends EndHost
         resolve: (host) => this.resolveHostnameSyncForServices(host),
         nowMs: () => this.executor.simulatedDate().getTime(),
       },
+      createPppInterface: (wanted) => this.createPppInterface(wanted),
       linkOps: {
         addDummy: (name: string) => this.addDummyInterface(name),
       addBond: (name: string) => this.addBondInterface(name),
@@ -4891,6 +4894,7 @@ export abstract class LinuxMachine extends EndHost
     const vlan = this.getVlanSubInterface(name);
     if (vlan !== undefined) return { kind: 'vlan', vlanId: vlan.vid };
     if (this.wireguardDevices.has(name)) return { kind: 'wireguard' };
+    if (this.ports.get(name)?.isPpp() === true) return { kind: 'ppp' };
     return { kind: this.ports.get(name)?.isCarrierless() === true ? 'dummy' : 'veth' };
   }
 
@@ -5082,6 +5086,36 @@ export abstract class LinuxMachine extends EndHost
     this.wireguardDevices.set(name, device);
     this.registerIpTunnel(name, (packet) => device.transmit(packet));
     return '';
+  }
+
+  private createPppInterface(wanted: string | null): PppInterface {
+    const firstFree = (): string => {
+      let unit = 0;
+      while (this.ports.has(`ppp${unit}`)) unit++;
+      return `ppp${unit}`;
+    };
+    const name = wanted !== null && !this.ports.has(wanted) ? wanted : firstFree();
+    this.executor.kernelModules.load('ppp_generic');
+    const port = new Port(name, 'ethernet', undefined, { carrierless: true, ppp: true });
+    port.setTxQueueLen(PPP_TX_QUEUE_LENGTH);
+    port.setUp(false);
+    this.addPort(port);
+    this.virtualInterfaces.add(name);
+    return {
+      name,
+      configure: (local, peer, mtu) => {
+        port.setMTU(mtu);
+        port.setPeerAddress(peer);
+        this.configureInterface(name, local, SubnetMask.fromCIDR(32));
+        this.setAdminState(name, true);
+      },
+      onTransmit: (handler) => { this.registerIpTunnel(name, handler); },
+      receive: (packet) => { this.receiveFromIpTunnel(name, packet); },
+      remove: () => {
+        this.unregisterIpTunnel(name);
+        this.deleteVirtualInterface(name);
+      },
+    };
   }
 
   private setWireguardListenPort(name: string, requested: number): string | null {

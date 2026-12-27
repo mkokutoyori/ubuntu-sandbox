@@ -163,7 +163,7 @@ const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
     'fmt', 'fold', 'free', 'getconf', 'getent', 'google-authenticator', 'gpasswd', 'groups', 'host', 'hostid', 'hostnamectl', 'htop', 'id', 'install', 'ionice', 'iostat',
     'join', 'kdestroy', 'killall', 'kinit', 'klist', 'last', 'lastb', 'lastlog', 'less', 'link', 'locale', 'login', 'logname', 'lsb_release', 'lscpu', 'lshw',
     'lspci', 'lsusb', 'macchanger', 'mail', 'mailq', 'mailx', 'man', 'mandb', 'manpath', 'md5sum', 'members', 'mkfifo', 'mpstat', 'mtr', 'named-checkconf', 'named-checkzone',
-    'ncal', 'ncat', 'newaliases', 'newgidmap', 'newgrp', 'newuidmap', 'nice', 'nl', 'nmap', 'nmcli', 'nohup', 'nping', 'nproc', 'nslookup', 'numfmt', 'oathtool', 'od', 'paste', 'pathchk', 'pgrep',
+    'ncal', 'ncat', 'newaliases', 'newgidmap', 'newgrp', 'newuidmap', 'nice', 'nl', 'nmap', 'nmcli', 'nohup', 'nping', 'nproc', 'nslookup', 'numfmt', 'oathtool', 'od', 'openfortivpn', 'paste', 'pathchk', 'pgrep',
     'pidstat', 'pkill', 'pmap', 'pr', 'printenv', 'printf', 'prlimit', 'pstree', 'ptx', 'radclient', 'radsniff', 'radtest', 'radwho', 'realpath', 'renice',
     'reset', 'resolvectl', 'rev', 'rgrep', 'rscryutil', 'rsync', 'sensors', 'seq', 'setsid', 'sg', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum',
     'shred', 'shuf', 'smbclient', 'snmpbulkget', 'snmpbulkwalk', 'snmpdelta', 'snmpget', 'snmpgetnext', 'snmpinform', 'snmpset', 'snmpstatus',

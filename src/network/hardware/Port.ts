@@ -389,6 +389,10 @@ export class Port {
 
   private pointToPoint = false;
 
+  private ppp = false;
+
+  private peerAddress: IPAddress | null = null;
+
   private medium: PortMedium | null = null;
 
   attachMedium(medium: PortMedium | null): void { this.medium = medium; }
@@ -397,6 +401,9 @@ export class Port {
   isLoopback(): boolean { return this.loopback; }
   isCarrierless(): boolean { return this.carrierless; }
   isPointToPoint(): boolean { return this.pointToPoint; }
+  isPpp(): boolean { return this.ppp; }
+  getPeerAddress(): IPAddress | null { return this.peerAddress; }
+  setPeerAddress(peer: IPAddress | null): void { this.peerAddress = peer; }
   hasSocket(): boolean { return !this.socketless; }
 
   constructor(
@@ -409,6 +416,7 @@ export class Port {
       carrierless?: boolean;
       socketless?: boolean;
       pointToPoint?: boolean;
+      ppp?: boolean;
     },
   ) {
     this.name = name;
@@ -417,7 +425,8 @@ export class Port {
     // bouclage AVEC porteuse.
     if (options?.loopback) { this.loopback = true; this.carrierless = true; }
     if (options?.carrierless) this.carrierless = true;
-    this.pointToPoint = options?.pointToPoint === true;
+    this.ppp = options?.ppp === true;
+    this.pointToPoint = options?.pointToPoint === true || this.ppp;
     if (this.carrierless || options?.socketless) this.socketless = true;
     this.mac = mac || MACAddress.generate();
     this.permanentMac = this.mac;

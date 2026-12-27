@@ -561,6 +561,7 @@ export interface SslVpnListRow {
   readonly timeout: number;
   readonly duration: number;
   readonly tunnelIp: string;
+  readonly traffic: string;
 }
 
 export function sslVpnRowsOf(fw: Firewall, mode?: SslVpnSessionMode): readonly SslVpnListRow[] {
@@ -574,7 +575,14 @@ export function sslVpnRowsOf(fw: Firewall, mode?: SslVpnSessionMode): readonly S
     timeout: table.remaining(session),
     duration: table.durationOf(session),
     tunnelIp: session.tunnelIp,
+    traffic: `${session.bytesReceived}/${session.bytesSent}`,
   }));
+}
+
+export function renderSslVpnMonitor(fw: Firewall): string {
+  const web = sslVpnRowsOf(fw, 'web');
+  const tunnel = sslVpnRowsOf(fw, 'tunnel');
+  return web.length + tunnel.length === 0 ? '' : [renderSslVpnLoginUsers(web), '', renderSslVpnSessions(tunnel)].join('\n');
 }
 
 export function renderSslVpnLoginUsers(rows: readonly SslVpnListRow[]): string {
@@ -582,6 +590,7 @@ export function renderSslVpnLoginUsers(rows: readonly SslVpnListRow[]): string {
   lines.push(...renderTable(rows, [
     { header: 'Index', width: 8, value: row => String(row.index) },
     { header: 'User', width: 16, value: row => row.user },
+    { header: 'Group', width: 16, value: row => row.group },
     { header: 'Auth Type', width: 16, value: row => row.authType },
     { header: 'Timeout', width: 16, value: row => String(row.timeout) },
     { header: 'From', width: 16, value: row => row.sourceIp },
@@ -596,9 +605,10 @@ export function renderSslVpnSessions(rows: readonly SslVpnListRow[]): string {
   lines.push(...renderTable(rows, [
     { header: 'Index', width: 8, value: row => String(row.index) },
     { header: 'User', width: 16, value: row => row.user },
+    { header: 'Group', width: 16, value: row => row.group },
     { header: 'Source IP', width: 16, value: row => row.sourceIp },
     { header: 'Duration', width: 16, value: row => String(row.duration) },
-    { header: 'I/O Bytes', width: 16, value: () => '0/0' },
+    { header: 'I/O Bytes', width: 16, value: row => row.traffic },
     { header: 'Tunnel/Dest IP', width: 0, value: row => row.tunnelIp },
   ], FIXED_TABLE).map(line => ` ${line}`));
   return lines.join('\n');

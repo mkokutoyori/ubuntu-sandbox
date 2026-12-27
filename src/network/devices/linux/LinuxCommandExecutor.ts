@@ -6247,8 +6247,14 @@ export class LinuxCommandExecutor {
       leave();
       unconfine();
     }
-    return { result, seconds };
+    const heldUntil = this.heldPrograms.get(pid);
+    this.heldPrograms.delete(pid);
+    return { result, seconds, ...(heldUntil === undefined ? {} : { heldUntil }) };
   }
+
+  private readonly heldPrograms = new Map<number, Promise<ExternalCommandResult>>();
+
+  holdUnitProgram(pid: number, until: Promise<ExternalCommandResult>): void { this.heldPrograms.set(pid, until); }
 
   private readonly clockListeners: Array<() => void> = [];
 

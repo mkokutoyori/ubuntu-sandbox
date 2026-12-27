@@ -185,6 +185,8 @@ export function buildIpCtx(
         leaseRemainingSec: net.dhcpLeaseRemainingSec(name),
         carrierless: port.isCarrierless(),
         pointToPoint: port.isPointToPoint(),
+        ppp: port.isPpp(),
+        peer: port.getPeerAddress()?.toString() ?? null,
         txQueueLen: port.getTxQueueLen(),
         qdisc: defaultQdisc(),
         promiscuous: port.isPromiscuous(),

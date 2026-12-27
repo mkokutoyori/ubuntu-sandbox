@@ -168,6 +168,6 @@ describe('IKEv2 clients behind the translating router of a hotel', () => {
     const list = 'diagnose vpn ike gateway list name VPN-NOMADES';
     expect(await type('FGT-TREVAL', 'fortios', [list])).toContain('name: VPN-NOMADES_0');
     expect(await type('FGT-TREVAL', 'fortios', ['diagnose vpn ike gateway clear name VPN-NOMADES_0', list])).not.toMatch(/not found|eap-user/);
-    expect(await type('NOMADE-WIN', 'powershell', ['ping -n 1 10.10.0.10'])).toContain('Received = 0');
+    expect(await type('NOMADE-WIN', 'powershell', ['rasdial', 'ping -n 1 10.10.0.10'])).toMatch(/No connections[\s\S]*Reply from 203\.0\.113\.5: Destination net unreachable/);
   });
 });

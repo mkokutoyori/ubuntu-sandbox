@@ -252,7 +252,9 @@ import { HA_DEFAULTS, type HaConfiguration } from './ha/HaTypes';
 import type {
   SdwanConfiguration, SdwanHealthTransition, SdwanTable,
 } from './sdwan/SdwanTable';
-import type { SslVpnPortal, SslVpnSettings } from './vpn/SslVpnPortal';
+import type { SslVpnPortal, SslVpnPortalProfile, SslVpnSettings } from './vpn/SslVpnPortal';
+import { SSL_VPN_TUNNEL_MTU, isSslVpnInterface, sslVpnInterface } from './vpn/SslVpnInterface';
+import type { SslVpnTunnelHost } from './vpn/SslVpnTunnels';
 import type { IPSecEngine } from '../../ipsec/IPSecEngine';
 import { ikePayloadLength } from '../../ipsec/exchange/IkeWire';
 import { bringUpTunnel, cryptoEntriesFor, programIpsecEngine, selectorsOf } from './vpn/IpsecProgramming';
@@ -367,6 +369,8 @@ const MAX_SDWAN_CATCH_UP_ROUNDS = 12;
 const NAF_ROUTE_PRIORITY = 1024;
 const ZERO_MAC = new MACAddress([0, 0, 0, 0, 0, 0]);
 
+const UNLIMITED_LOGIN_SECONDS = 2 ** 31;
+
 export class Firewall extends Equipment {
   private readonly packetSizes = new Map<number, number>();
   private readonly logDisk = new LogDisk();
@@ -465,7 +469,7 @@ export class Firewall extends Equipment {
     injectIpv6: (packet) => { this.ipv6.dataPlane().forwardTranslated(packet); },
     receiveIpv4: (iface, packet) => { this.handleIpv4Frame(iface, packet); },
     refuseOversized: (ingress, packet, mtu) => { this.sendFragmentationNeeded(ingress, packet, mtu); },
-    observe: (iface, direction, packet) => { this.captureOnNaf(iface, direction, packet); },
+    observe: (iface, direction, packet) => { this.captureOnVirtualInterface(iface, direction, packet); },
     log: (line) => { Logger.info(this.id, 'nat46:drop', `${this.name}: ${line}`); },
   });
 
@@ -483,7 +487,7 @@ export class Firewall extends Equipment {
     routeOf: (vdom, target) => this.routedEgress(target, vdom),
     forward: (iface, packet, nextHop) => { this.forward(iface, packet, nextHop); },
     injectIpv6: (packet) => { this.ipv6.dataPlane().forwardTranslated(packet); },
-    observe: (iface, direction, packet) => { this.captureOnNaf(iface, direction, packet); },
+    observe: (iface, direction, packet) => { this.captureOnVirtualInterface(iface, direction, packet); },
     now: () => this.getSystemClockMs(),
     log: (line) => { Logger.info(this.id, 'nat64:drop', `${this.name}: ${line}`); },
   });
@@ -723,7 +727,7 @@ export class Firewall extends Equipment {
           ? iface
           : undefined;
       },
-      isInterfaceUp: (iface) => isNafInterface(iface) || this.interfaces.isUp(iface),
+      isInterfaceUp: (iface) => isNafInterface(iface) || isSslVpnInterface(iface) || this.interfaces.isUp(iface),
       interfaceAddress: (iface) => this.interfaces.get(iface)?.ip,
       interfaceHasBoundPolicy: (iface) => this.boundPolicyInterfaces.has(iface),
       securityLevelOf: (vdom, zone) => this.vdoms.require(vdom).zones.getZone(zone)?.securityLevel,
@@ -891,6 +895,7 @@ export class Firewall extends Equipment {
       vdom: (v?: string) => this.getVdom(v),
       certificates: () => this.getCertificateStore(),
       vdomOfClient: (address) => this.vdomOfClient(address),
+      sslVpnTunnelHost: (vdom) => this.sslVpnTunnelHost(vdom),
       remoteAuthenticate: (vdom, s1, u, p) => this.remoteAuthenticate(vdom, s1, u, p),
       deliverSecondFactorCode: (vdom, recipient, code) => this.deliverSecondFactorCode(vdom, recipient, code),
       serial: () => this.serialNumber(),
@@ -1273,6 +1278,7 @@ export class Firewall extends Equipment {
   override powerOff(): void {
     super.powerOff();
     this.ipsec.clearAllSAs();
+    this.sslVpn.closeEverything();
   }
 
   shutdownNow(): void { this.powerOff(); }
@@ -1970,7 +1976,44 @@ export class Firewall extends Equipment {
     this.haService.bindConfiguration(read, apply);
   }
 
-  applySslVpnSettings(s: SslVpnSettings): string | undefined { return this.sslVpn.apply(s); }
+  applySslVpnSettings(s: SslVpnSettings): string | undefined { return this.sslVpn.apply({ ...s, vdom: this.getVdom().name }); }
+
+  applySslVpnPortalProfile(profile: SslVpnPortalProfile): void { this.sslVpn.setProfile(profile); }
+
+  removeSslVpnPortalProfile(name: string): void { this.sslVpn.removeProfile(name); }
+
+  private sslVpnTunnelHost(vdom: string): Omit<SslVpnTunnelHost, 'random'> {
+    const iface = sslVpnInterface(vdom);
+    const { routes, identities } = this.getVdom(vdom);
+    return {
+      attach: ({ address, user, groups, routed }) => {
+        if (routed) routes.addStatic(address, '255.255.255.255', undefined, { iface, id: `sslvpn-client:${address}` });
+        identities.bind({
+          address, user, source: 'local', groups, groupIds: this.getUserDirectory(vdom).groupIdsOf(groups),
+          timeoutSec: this.sslVpn.sessionTable().getAuthTimeout() || UNLIMITED_LOGIN_SECONDS, livesWithTunnel: true,
+        });
+      },
+      detach: ({ address }) => {
+        routes.removeStatic(address, '255.255.255.255');
+        identities.release(address);
+      },
+      receive: (packet) => {
+        this.captureOnVirtualInterface(iface, 'in', packet);
+        this.handleIpv4Frame(iface, packet);
+      },
+    };
+  }
+
+  capturesOn(iface: string): boolean {
+    return this.getPort(iface) !== undefined || isNafInterface(iface) || isSslVpnInterface(iface);
+  }
+
+  private admitsSslVpn(iface: string, packet: IPv4Packet): boolean {
+    const segment = packet.payload as { readonly destinationPort?: number } | undefined;
+    if (!this.sslVpn.isListening() || segment?.destinationPort !== this.sslVpn.port()) return true;
+    const objects = this.getObjectStore(this.sslVpn.vdom());
+    return this.sslVpn.admitsSource(iface, (names) => objects.matchesAnyAddress(names, packet.sourceIP.toString()));
+  }
 
   syncIpsecTunnels(v?: string) {
     const vdom = this.getVdom(v);
@@ -2173,14 +2216,16 @@ export class Firewall extends Equipment {
 
   clearIpsecGateway(name: string, v?: string): void {
     const tunnels = this.getVdom(v).tunnels;
-    const dialup = this.dialupGatewaysNamed(name, v);
-    if (dialup !== undefined) {
-      for (const gateway of dialup) this.ipsec.clearSAsForPeer(gateway.peer);
-      return;
-    }
+    if (this.hangUpDialupClients(name, v)) return;
     if (!this.dropIpsecGateway(name, v)) return;
     this.syncIpsecTunnels(v);
     bringUpTunnel(this.ipsec, tunnels, name);
+  }
+
+  private hangUpDialupClients(name: string, v?: string): boolean {
+    const dialup = this.dialupGatewaysNamed(name, v);
+    for (const gateway of dialup ?? []) this.ipsec.clearSAsForPeer(gateway.peer);
+    return dialup !== undefined;
   }
 
   knowsIpsecGateway(name: string, v?: string): boolean {
@@ -2196,7 +2241,7 @@ export class Firewall extends Equipment {
   }
 
   bringDownIpsecTunnel(name: string, v?: string): boolean {
-    return this.dropIpsecGateway(name, v);
+    return this.hangUpDialupClients(name, v) || this.dropIpsecGateway(name, v);
   }
 
   private dropIpsecGateway(name: string, v?: string): boolean {
@@ -3047,7 +3092,7 @@ export class Firewall extends Equipment {
     });
   }
 
-  private captureOnNaf(iface: string, direction: 'in' | 'out', packet: IPv4Packet | IPv6Packet): void {
+  private captureOnVirtualInterface(iface: string, direction: 'in' | 'out', packet: IPv4Packet | IPv6Packet): void {
     this.capture.record({
       at: this.services.now(), iface, direction,
       frame: {
@@ -4627,7 +4672,7 @@ export class Firewall extends Equipment {
       handleSnmp: (iface, p) => { this.snmpService?.handleUdp(iface, p); },
       handleTcp: (iface, p) => { this.tcp.handleIp(iface, p.sourceIP, p); },
       admitsTcp: (iface, p) => this.admitsExplicitProxy(this.servingInterface(iface, p), p)
-        && this.management.admitsTcp(this.servingInterface(iface, p), p),
+        && this.admitsSslVpn(iface, p) && this.management.admitsTcp(this.servingInterface(iface, p), p),
       allowsPing: (iface, p) => this.allowsAccess(this.servingInterface(iface, p), 'ping'),
       reply: (iface, p) => { this.forward(iface, p); },
       localInVerdict: (iface, p) => this.localInVerdict(iface, p),
@@ -4708,6 +4753,10 @@ export class Firewall extends Equipment {
       this.greAgentInstance.encapsulateAndSend(egressPort, packet);
       return;
     }
+    if (isSslVpnInterface(egressPort)) {
+      this.forwardToSslVpnClient(egressPort, packet);
+      return;
+    }
     if (this.vdoms.contextOfInterface(egressPort).tunnels.isTunnelInterface(egressPort)) {
       this.forwardThroughTunnel(egressPort, packet);
       return;
@@ -4723,6 +4772,19 @@ export class Firewall extends Equipment {
         at: this.services.now(), iface: egressPort, direction: 'out', frame,
       });
       this.sendFrame(egressPort, frame);
+    }
+  }
+
+  private forwardToSslVpnClient(iface: string, packet: IPv4Packet): void {
+    const fits = packet.totalLength <= SSL_VPN_TUNNEL_MTU;
+    if (!fits && (packet.flags & IPV4_FLAG_DF) !== 0) {
+      const back = this.vdoms.contextOfInterface(iface).routes.resolveNextHop(packet.sourceIP.toString())?.iface;
+      if (back !== undefined) this.sendFragmentationNeeded(back, packet, SSL_VPN_TUNNEL_MTU);
+      return;
+    }
+    for (const piece of fits ? [packet] : fragmentIPv4(packet, SSL_VPN_TUNNEL_MTU)) {
+      this.captureOnVirtualInterface(iface, 'out', piece);
+      this.sslVpn.tunnelTable().transmit(piece);
     }
   }
 

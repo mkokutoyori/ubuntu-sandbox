@@ -690,6 +690,8 @@ export interface FortiCommitDevice {
   applyLdapServer(server: FortiLdapServerPatch): void;
   applyPhase1(tunnel: FortiPhase1Patch): void;
   applySslVpnSettings(settings: FortiSslVpnPatch): string | void;
+  applySslVpnPortal(portal: FortiSslVpnPortalPatch): void;
+  removeSslVpnPortal(name: string): void;
   applySdwan(settings: SdwanConfiguration): string | void;
   applyHa(settings: HaConfiguration): string | void;
   applyRip(settings: RipConfiguration): string | void;
@@ -821,7 +823,36 @@ export interface FortiSslVpnPatch {
   readonly serverCertificate: string;
   readonly sourceInterfaces: readonly string[];
   readonly idleTimeout?: number;
+  readonly authTimeout?: number;
+  readonly sourceAddresses?: readonly string[];
+  readonly sourceAddressNegated?: boolean;
+  readonly defaultPortal?: string;
+  readonly tunnelIpPools?: readonly string[];
+  readonly dnsServers?: readonly string[];
+  readonly dnsSuffix?: string;
+  readonly addressAssignment?: 'first-available' | 'round-robin';
+  readonly checksSourceIp?: boolean;
+  readonly loginAttemptLimit?: number;
+  readonly loginBlockTime?: number;
+  readonly httpOnlyCookie?: boolean;
+  readonly createsClientRoutes?: boolean;
   readonly rules: readonly FortiSslVpnRulePatch[];
+}
+
+export interface FortiSslVpnPortalPatch {
+  readonly name: string;
+  readonly tunnelMode: boolean;
+  readonly limitUserLogins: boolean;
+  readonly ipMode: string;
+  readonly ipPools: readonly string[];
+  readonly splitTunneling: boolean;
+  readonly splitNegate: boolean;
+  readonly splitAddresses: readonly string[];
+  readonly dnsServers: readonly string[];
+  readonly dnsSuffix: string;
+  readonly keepAlive: boolean;
+  readonly autoConnect: boolean;
+  readonly savePassword: boolean;
 }
 
 export interface FortiLocalCertificatePatch {

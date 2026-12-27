@@ -26,7 +26,17 @@ export interface KeyedDialogHandoff {
   leave(): void;
 }
 
-export type InteractiveHandoff = TlsClientHandoff | TlsServerHandoff | AtHandoff | KeyedDialogHandoff;
+export interface VpnClientHandoff {
+  readonly kind: 'vpn-client';
+  onQuestion(listener: (prompt: string) => void): void;
+  onLine(listener: (line: string) => void): void;
+  onEnd(listener: (exitCode: number) => void): void;
+  start(): void;
+  answer(typed: string): void;
+  interrupt(): void;
+}
+
+export type InteractiveHandoff = VpnClientHandoff | TlsClientHandoff | TlsServerHandoff | AtHandoff | KeyedDialogHandoff;
 
 export interface InteractiveHandoffPort {
   interactiveTerminal: boolean;

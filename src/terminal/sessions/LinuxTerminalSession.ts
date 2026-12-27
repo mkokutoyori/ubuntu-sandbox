@@ -94,7 +94,7 @@ import {
 } from '@/shell/input';
 import { AtSubShell } from '@/terminal/subshells/AtSubShell';
 import { KeyedDialogSubShell } from '@/terminal/subshells/KeyedDialogSubShell';
-import type { InteractiveHandoff, InteractiveHandoffPort } from '@/network/devices/linux/InteractiveHandoff';
+import type { VpnClientHandoff, InteractiveHandoff, InteractiveHandoffPort } from '@/network/devices/linux/InteractiveHandoff';
 import { NsupdateSubShell } from '@/terminal/subshells/NsupdateSubShell';
 import { nsupdateNamesAFile } from '@/network/dns/update/NsupdateScript';
 import { parseNsupdateKeyOption } from '@/network/dns/update/NsupdateScript';
@@ -109,6 +109,7 @@ import { nslookupHost } from '@/network/devices/linux/commands/dns/Nslookup';
 import { RemoteShellSubShell } from '@/terminal/subshells/RemoteShellSubShell';
 import { OpenSslSClientSubShell } from '@/terminal/subshells/OpenSslSClientSubShell';
 import { OpenSslSServerSubShell } from '@/terminal/subshells/OpenSslSServerSubShell';
+import { OpenFortiVpnSubShell } from '@/terminal/subshells/OpenFortiVpnSubShell';
 import { SshInteractiveSubShell } from '@/terminal/subshells/SshInteractiveSubShell';
 import { NetkitTelnetSubShell, deviceWireDeps } from '@/terminal/subshells/NetkitTelnetSubShell';
 import { establishedSessionLiveness, peerLiveness } from '@/network/protocols/ssh/sessionLiveness';
@@ -623,6 +624,8 @@ export class LinuxTerminalSession extends TerminalSession {
         this.setInputBuf('');
         this.inputMode = { type: 'normal' };
         this.addLine('^C');
+        const aborted = this.activeSubShell.exitCodeWhenInputAborted?.();
+        if (aborted !== undefined) this.exitSubShell(aborted);
         this.notify();
         return true;
       }
@@ -1139,6 +1142,21 @@ export class LinuxTerminalSession extends TerminalSession {
     return this.withInteractiveTerminal(() => super.executeInFlow(command));
   }
 
+  private enterVpnClient(client: VpnClientHandoff): void {
+    this.activeSubShell = new OpenFortiVpnSubShell(client);
+    client.onLine((text) => {
+      for (const line of text.split('\n')) this.addLine(line);
+      this.notify();
+    });
+    client.onQuestion((promptText) => {
+      this.subShellPendingInput = { kind: 'password', promptText };
+      this.inputMode = { type: 'password', promptText };
+      this.notify();
+    });
+    client.onEnd((exitCode) => { if (this.activeSubShell?.kind === 'openfortivpn') this.exitSubShell(exitCode); });
+    client.start();
+  }
+
   private enterHandoff(handoff: InteractiveHandoff): void {
     switch (handoff.kind) {
       case 'tls-client':
@@ -1146,6 +1164,9 @@ export class LinuxTerminalSession extends TerminalSession {
         break;
       case 'at':
         this.activeSubShell = new AtSubShell(handoff.typing);
+        break;
+      case 'vpn-client':
+        this.enterVpnClient(handoff);
         break;
       case 'keyed-dialog':
         this.activeSubShell = new KeyedDialogSubShell(handoff);

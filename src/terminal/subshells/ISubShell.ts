@@ -122,6 +122,8 @@ export interface ISubShell extends IShellBase {
    */
   interruptForeground?(): boolean;
 
+  exitCodeWhenInputAborted?(): number;
+
   /** The terminal this sub-shell runs in changed size (SIGWINCH, or a window-change over SSH). */
   resize?(rows: number, cols: number): void;
 

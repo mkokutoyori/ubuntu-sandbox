@@ -77,7 +77,7 @@ import {
   renderArpTable, renderInterfaceSummary, renderInterfacePhysical, renderPerformanceStatus,
   type InterfaceStatusFacts,
   renderBgpNeighbors, renderBgpPaths, renderBgpPrefix, renderBgpSummary, renderDhcpLeases, renderDhcp6Leases,
-  renderSslVpnLoginUsers, renderSslVpnSessions, sslVpnRowsOf, type SslVpnListRow,
+  renderSslVpnLoginUsers, renderSslVpnMonitor, renderSslVpnSessions, sslVpnRowsOf, type SslVpnListRow,
   renderOspfNeighbors, renderRoutingTable, renderRoutingDetails, renderSystemStatus, READ_ONLY_GET_LISTS,
   platformName, type SystemClusterFacts,
 } from './diag/getViews';
@@ -90,6 +90,7 @@ import {
 import { fortiLogStamp, fortiMinuteStamp } from './diag/timeCommands';
 import { renderIpsecTunnelStats } from './view/ipsecStats';
 import type { SslVpnSessionMode } from '../../vpn/SslVpnSessionTable';
+import { sslVpnInterface } from '../../vpn/SslVpnInterface';
 import { PkiKeyPair } from '../../../../pki/PkiKeyPair';
 import { buildCertificateRequest } from '../../../../pki/CertificateSigningRequest';
 import { certToPem, csrToPem, privateKeyToPem, pemToCert } from '../../../../pki/pem';
@@ -248,7 +249,7 @@ const KEYED_SIGNATURE_BRANCHES: readonly string[] = ['ips decoder', 'ips rule', 
 
 const FACTORY_ENTRIES: readonly (readonly string[])[] = [
   ['system', 'automation-trigger'], ['system', 'automation-action'], ['system', 'automation-stitch'],
-  ['firewall', 'schedule', 'recurring'],
+  ['firewall', 'schedule', 'recurring'], ['firewall', 'address'], ['vpn', 'ssl', 'web', 'portal'],
 ];
 
 export class FortiShell {
@@ -1078,6 +1079,7 @@ export class FortiShell {
       }
       if (target === 'system interface') {
         for (const name of this.fw.greTunnelNames()) push(name, 'GRE tunnel interface.');
+        push(sslVpnInterface(this.vdom), 'SSL VPN interface.');
       }
       if (target === 'system zone') {
         for (const zone of this.fw.getZoneTable().list()) push(zone.name, 'Security zone.');
@@ -1250,7 +1252,8 @@ export class FortiShell {
       });
     }
 
-    if (path === 'vpn ssl monitor' || path === 'vpn ike gateway' || path === 'vpn ike gateway list') return '';
+    if (path === 'vpn ssl monitor') return renderSslVpnMonitor(this.fw);
+    if (path === 'vpn ike gateway' || path === 'vpn ike gateway list') return '';
     if (path === 'system source-ip' || path === 'system auto-update') return FortiMessages.incompleteObject();
     if (path === 'vpn status' || path === 'log fortianalyzer') return FortiMessages.incompleteObject();
     if (path === 'router info vrrp') return '';
@@ -2098,7 +2101,7 @@ export class FortiShell {
     if (words[0] !== 'diagnose' || words[1] !== 'sniffer') return null;
     if (!offeredIn(SNIFFER_SCOPE, this.cliScope())) return null;
     return parseSnifferPlan(
-      words.slice(2), (name) => this.fw.getPort(name) !== undefined);
+      words.slice(2), (name) => this.fw.capturesOn(name));
   }
 
   debugEnableRequested(commandLine: string): boolean {
@@ -2486,12 +2489,7 @@ export class FortiShell {
       }
       if (which === 'web') return renderSslVpnLoginUsers(this.sslVpnRows('web'));
       if (which === 'tunnel') return renderSslVpnSessions(this.sslVpnRows('tunnel'));
-      if (this.sslVpnRows('web').length + this.sslVpnRows('tunnel').length === 0) return '';
-      return [
-        renderSslVpnLoginUsers(this.sslVpnRows('web')),
-        '',
-        renderSslVpnSessions(this.sslVpnRows('tunnel')),
-      ].join('\n');
+      return renderSslVpnMonitor(this.fw);
     }
 
     if (action === 'del-all') {
@@ -2510,11 +2508,11 @@ export class FortiShell {
         return FortiMessages.unknownKey(rest[1]);
       }
       const wanted: SslVpnSessionMode = action === 'del-web' ? 'web' : 'tunnel';
-      const session = table.byIndex(index);
-      if (!session || session.mode !== wanted) {
+      const session = table.byIndex(index, wanted);
+      if (!session) {
         return FortiMessages.commandFail(`no ${wanted} connection at index ${index}.`);
       }
-      table.close(index);
+      table.end(session);
       return '';
     }
 

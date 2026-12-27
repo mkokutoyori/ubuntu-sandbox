@@ -21,6 +21,7 @@ import { Http2Connection, type Http2Transport } from '../http2/Http2Connection';
 import { requestToHttp2, http2ToResponse } from '../http2/Http2Messages';
 import { HstsStore } from './HstsStore';
 import type { TlsRecord } from '@/network/tls/recordLayer';
+import type { HttpsByteStream } from './HttpsServerSession';
 import type { IEventBus } from '@/events/EventBus';
 import { randomRequestId } from '../events';
 import { bytesToBinaryString, binaryStringToBytes } from '@/crypto/encoding';
@@ -223,6 +224,20 @@ export class HttpsClientSession {
     }
     this.eventBus?.publish({ topic: 'http.request.completed', payload: { requestId, method, target, statusCode: parsed.message.statusCode ?? 0 } });
     return { ok: true, response: parsed.message, alpnProtocol: tls.negotiatedAlpnProtocol };
+  }
+
+  connect(): boolean { return this.connectIfNeeded(); }
+
+  takeOver(request: HttpMessage, onBytes: (bytes: Uint8Array) => void): HttpsByteStream | null {
+    if (!this.connectIfNeeded() || this.socket === null || this.channel === null || this.http2 !== null) return null;
+    const { socket, channel } = this;
+    channel.onPushBytes(onBytes);
+    channel.send(binaryStringToBytes(encodeRequest(request)));
+    return {
+      write: (bytes) => channel.send(bytes),
+      close: () => channel.shutdown(),
+      onClose: (handler) => { socket.onClose(() => handler()); socket.onEnd(() => handler()); },
+    };
   }
 
   close(): void {

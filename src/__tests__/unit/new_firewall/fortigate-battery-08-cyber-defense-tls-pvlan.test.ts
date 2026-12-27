@@ -373,10 +373,10 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       expect(refuse(status)).toBe(false);
     });
 
-    it('377. FortiOS 7.6.7 n\'a plus d\'interface de tunnel SSL-VPN : une politique ssl.root est refusee', async () => {
+    it('377. FortiOS 7.6.2 a encore l\'interface de tunnel SSL-VPN : une politique ssl.root est acceptee', async () => {
       const { fw } = await creerLaboCyberDefense();
       await taper(fw, ['config firewall policy', 'edit 377']);
-      expect(refuse(await fw.executeCommand('set srcintf "ssl.root"'))).toBe(true);
+      expect(refuse(await fw.executeCommand('set srcintf "ssl.root"'))).toBe(false);
     });
 
     it('378. FortiOS 7.6.2 : le portail full-access porte split-tunneling (attribut present sur la vraie boite)', async () => {

@@ -10,6 +10,7 @@ export interface ProcessEnd {
 export interface NetworkAnswer {
   readonly result: ExternalCommandResult;
   readonly seconds: number;
+  readonly heldUntil?: Promise<ExternalCommandResult>;
 }
 
 export interface ProcessHost {
@@ -137,7 +138,11 @@ export class SteppedProcess {
     };
     this.suspended = { cancel: () => { current = false; }, resume: () => settle({ result: NOTHING }, 0) };
     pending.then(
-      ({ result, seconds }) => settle({ result: normalizeResult(result) }, seconds),
+      ({ result, seconds, heldUntil }) => {
+        if (heldUntil === undefined) { settle({ result: normalizeResult(result) }, seconds); return; }
+        if (current) this.host.written(outcomeOf(normalizeResult(result)).chunks);
+        void heldUntil.then((last) => settle({ result: normalizeResult(last) }, 0));
+      },
       () => settle({ result: { output: '', exitCode: EX_NOTFOUND } }, 0));
   }
 

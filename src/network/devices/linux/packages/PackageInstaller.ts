@@ -12,6 +12,7 @@ import { ACCOUNTS_OF_PACKAGE, adduserArgumentsOf } from '../iam/fs/SystemAccount
 import { VSFTPD_CONF_PATH, VSFTPD_PACKAGE_CONF, VSFTPD_LOGROTATE } from '../ftp/LinuxVsftpdService';
 import { TFTPD_DEFAULTS_CONTENT, TFTPD_DEFAULTS_PATH, TFTPD_USER } from '../tftp/TftpdFiles';
 import { RADVD_PACKAGE_FILES } from '../radvd/RadvdPackageFiles';
+import { OPENFORTIVPN_PACKAGE_FILES } from '../openfortivpn/OpenFortiVpnPackageFiles';
 import { STRONGSWAN_PACKAGE_FILES, STRONGSWAN_PRIVATE_FILES, STRONGSWAN_DIRECTORIES } from '../ipsec/StrongswanPackageFiles';
 import { FAIL2BAN_PACKAGE_DIRECTORIES, FAIL2BAN_PACKAGE_FILES } from '../../../protocols/ssh/security/Fail2banPackageFiles';
 import { unitsOf, type PackageEntry } from './PackageDatabase';
@@ -176,6 +177,7 @@ const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
   'apparmor-utils': (host) => unpackFiles(host, APPARMOR_UTILS_PACKAGE_FILES),
   fail2ban: provisionFail2ban,
   strongswan: provisionStrongswan,
+  openfortivpn: (host) => unpackFiles(host, OPENFORTIVPN_PACKAGE_FILES),
   bind9: provisionBind9,
   'dns-root-data': (host) => unpackFiles(host, DNS_ROOT_DATA_FILES),
   vsftpd: provisionVsftpd,
