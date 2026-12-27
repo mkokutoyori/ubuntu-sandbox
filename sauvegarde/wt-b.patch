@@ -462,6 +462,307 @@ index 000000000..7b6e810ce
 +    expect(await countOf(l.sh1, 4741)).toBe('0');
 +  });
 +});
+diff --git a/src/__tests__/unit/network-v2/probe-windows-directory-deletion-owner-and-sdprop.test.ts b/src/__tests__/unit/network-v2/probe-windows-directory-deletion-owner-and-sdprop.test.ts
+new file mode 100644
+index 000000000..2d9bc2c6b
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-windows-directory-deletion-owner-and-sdprop.test.ts
+@@ -0,0 +1,295 @@
++/**
++ * What a controller does with a deleted object, with the creator of an object
++ * and with the protected accounts.
++ *
++ * Measured before the change: an LDAP delete removed the entry even with the
++ * Recycle Bin on, so that Restore-ADObject found nothing; a deleted object kept
++ * its plain name; with the bin off nothing was left; Get-Acl answered
++ * « MANDENG\Domain Admins » as the owner of every object of every domain; an
++ * account was protected the instant it entered Domain Admins and unprotected
++ * the instant it left; a delegation or a deletion made on one controller was
++ * never known of the other.
++ *
++ * Authorities: MS-ADTS 3.1.1.5.5 (delete), 3.1.1.5.3.7 (undelete), 6.1.3.7 and
++ * 6.1.3.8 (owner), 6.1.3.4 (implicit rights of the owner), 3.1.1.6.1
++ * (AdminSDHolder), 3.1.1.3.3.26 (runProtectAdminGroupsTask), 3.1.1.1.5.1
++ * (lifetimes), and Microsoft's Appendix C (AdminSDProtectFrequency).
++ */
++import { describe, it, expect, beforeEach } from 'vitest';
++import { IPAddress, SubnetMask, resetCounters } from '@/network/core/types';
++import { WindowsServer } from '@/network/devices/WindowsServer';
++import { GenericSwitch } from '@/network/devices/GenericSwitch';
++import { Cable } from '@/network/hardware/Cable';
++import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
++import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
++import { dialLdap, type LdapClient } from '@/network/devices/windows/server/ad/ldap/LdapClient';
++
++const SECRET = 'P@ssw0rd';
++const SECURE = `(ConvertTo-SecureString "${SECRET}" -AsPlainText -Force)`;
++const ROOT = 'DC=lab,DC=local';
++const DELETED = `CN=Deleted Objects,${ROOT}`;
++const SHOW_DELETED = [{ controlType: '1.2.840.113556.1.4.417', criticality: true }];
++const HOUR = 3_600_000;
++const DAY = 24 * HOUR;
++
++type Shell = ReturnType<typeof PowerShellSubShell.create>['subShell'];
++const run = async (sh: Shell, line: string): Promise<string> => (await sh.processLine(line)).output.join('\n').trim();
++
++let dc: WindowsServer;
++let srv: WindowsServer;
++let onDc: Shell;
++let onSrv: Shell;
++
++const user = (name: string, path = ''): Promise<string> =>
++  run(onDc, `New-ADUser -Name "${name}" -SamAccountName "${name}" -Department "Finance" -Enabled $true -AccountPassword ${SECURE} ${path}`);
++const enableBin = (): Promise<string> =>
++  run(onDc, 'Enable-ADOptionalFeature "Recycle Bin Feature" -Scope ForestOrConfigurationSet -Target "lab.local" -Confirm:$false');
++const inBin = (filter: string, properties = 'DistinguishedName'): Promise<string> =>
++  run(onDc, `Get-ADObject -Filter {${filter}} -IncludeDeletedObjects -Properties * | ForEach-Object { $_.${properties} }`);
++
++async function asUser<T>(name: string, work: (client: LdapClient) => T): Promise<T> {
++  const opened = dialLdap(srv.getTcpStack(), '192.168.60.10', 389);
++  if ('error' in opened) throw new Error(opened.error);
++  expect(opened.client.bind(`LAB\\${name}`, SECRET).ok).toBe(true);
++  try { return work(opened.client); } finally { opened.client.unbind(); }
++}
++
++const refusalOf = (outcome: { result: { resultCode: number; diagnosticMessage: string } }): string =>
++  `${outcome.result.resultCode} ${outcome.result.diagnosticMessage.split(':')[0]}`;
++
++const resetPassword = (name: string, target: string): Promise<boolean> => asUser(name, (client) =>
++  client.modify(target, [{ operation: 'replace', modification: { type: 'unicodePwd', values: ['N0uveau!Secret'] } }]).ok);
++
++beforeEach(async () => {
++  resetCounters();
++  resetDeviceCounters();
++  const sw = new GenericSwitch('switch-generic', 'SW1');
++  const machine = (name: string, address: string, port: number): WindowsServer => {
++    const built = new WindowsServer(name);
++    built.powerOn();
++    built.setCurrentUser('Administrator');
++    built.getPorts()[0].configureIP(new IPAddress(address), new SubnetMask('255.255.255.0'));
++    new Cable(`c${port}`).connect(built.getPorts()[0], sw.getPorts()[port]);
++    return built;
++  };
++  dc = machine('DC1', '192.168.60.10', 0);
++  srv = machine('SRV1', '192.168.60.11', 1);
++  onDc = PowerShellSubShell.create(dc).subShell;
++  onSrv = PowerShellSubShell.create(srv).subShell;
++  await run(onDc, 'Install-WindowsFeature -Name AD-Domain-Services');
++  await run(onDc, `Install-ADDSForest -DomainName "lab.local" -Force -SafeModeAdministratorPassword ${SECURE}`);
++  await run(onDc, 'New-ADOrganizationalUnit -Name "Siege" -ProtectedFromAccidentalDeletion $false');
++});
++
++describe('a deleted object', () => {
++  it('goes to Deleted Objects under a mangled name when the delete comes over LDAP and the bin is on', async () => {
++    await enableBin();
++    await user('alice', `-Path "OU=Siege,${ROOT}"`);
++    expect(await asUser('Administrator', (client) => client.delete(`CN=alice,OU=Siege,${ROOT}`).ok)).toBe(true);
++    expect(await inBin('SamAccountName -eq "alice"')).toMatch(/^CN=alice\\0ADEL:[0-9a-f-]{36},CN=Deleted Objects,DC=lab,DC=local$/);
++    expect(await inBin('SamAccountName -eq "alice"', 'Department')).toBe('Finance');
++    expect(await inBin('SamAccountName -eq "alice"', 'LastKnownParent')).toBe(`OU=Siege,${ROOT}`);
++  });
++
++  it('is invisible to a search that does not carry the control', async () => {
++    await enableBin();
++    await user('alice');
++    await run(onDc, 'Remove-ADUser alice -Confirm:$false');
++    const wanted = { kind: 'equalityMatch' as const, attr: 'sAMAccountName', value: 'alice' };
++    await asUser('Administrator', (client) => {
++      expect(client.search(ROOT, 'sub', wanted, ['cn']).entries).toEqual([]);
++      expect(client.search(DELETED, 'base', { kind: 'present', attr: 'objectClass' }).result.resultCode).toBe(32);
++      expect(client.search(ROOT, 'sub', wanted, ['cn'], undefined, SHOW_DELETED).entries).toHaveLength(1);
++    });
++  });
++
++  it('comes back over LDAP with its attributes, its password and its groups', async () => {
++    await enableBin();
++    await user('alice', `-Path "OU=Siege,${ROOT}"`);
++    await run(onDc, 'New-ADGroup -Name "Ventes" -GroupScope Global');
++    await run(onDc, 'Add-ADGroupMember Ventes alice');
++    await run(onDc, 'Remove-ADUser alice -Confirm:$false');
++    expect(await run(onDc, 'Get-ADGroupMember Ventes')).toBe('');
++    await run(onSrv, 'Install-WindowsFeature -Name RSAT-AD-PowerShell');
++    const credential = `-Server 192.168.60.10 -Credential (New-Object PSCredential("LAB\\Administrator", ${SECURE}))`;
++    expect(await run(onSrv, `Get-ADObject -Filter {SamAccountName -eq "alice"} -IncludeDeletedObjects ${credential} | Restore-ADObject ${credential}`)).toBe('');
++    expect(await run(onDc, 'Get-ADUser alice -Properties Department | ForEach-Object { $_.DistinguishedName + "/" + $_.Department }')).toBe(`CN=alice,OU=Siege,${ROOT}/Finance`);
++    expect(await run(onDc, 'Get-ADGroupMember Ventes | ForEach-Object { $_.SamAccountName }')).toBe('alice');
++    expect(await asUser('alice', () => true)).toBe(true);
++  });
++
++  it('is not restored under a parent that is still deleted, and follows it once the parent is back', async () => {
++    await enableBin();
++    await user('alice', `-Path "OU=Siege,${ROOT}"`);
++    await run(onDc, `Remove-ADOrganizationalUnit "OU=Siege,${ROOT}" -Recursive -Confirm:$false`);
++    const restoreAlice = 'Get-ADObject -Filter {SamAccountName -eq "alice"} -IncludeDeletedObjects | Restore-ADObject';
++    expect(await inBin('SamAccountName -eq "alice"', 'LastKnownParent')).toMatch(/^OU=Siege\\0ADEL:/);
++    expect(await run(onDc, restoreAlice)).toContain("the object's parent is either uninstantiated or deleted");
++    await run(onDc, 'Get-ADObject -Filter {Name -like "Siege*"} -IncludeDeletedObjects | Restore-ADObject');
++    expect(await run(onDc, restoreAlice)).toBe('');
++    expect(await run(onDc, '(Get-ADUser alice).DistinguishedName')).toBe(`CN=alice,OU=Siege,${ROOT}`);
++  });
++
++  it('is a tombstone without the bin: restored, it has lost what a tombstone does not keep', async () => {
++    await user('alice');
++    const sid = await run(onDc, '(Get-ADUser alice).SID.Value');
++    await run(onDc, 'Remove-ADUser alice -Confirm:$false');
++    expect(await inBin('SamAccountName -eq "alice"', 'Department')).toBe('');
++    await run(onDc, 'Get-ADObject -Filter {SamAccountName -eq "alice"} -IncludeDeletedObjects | Restore-ADObject');
++    expect(await run(onDc, '(Get-ADUser alice).SID.Value')).toBe(sid);
++    expect(await run(onDc, '(Get-ADUser alice -Properties Department).Department')).toBe('');
++  });
++
++  it('becomes a recycled object when deleted again, and cannot come back', async () => {
++    await enableBin();
++    await user('alice');
++    await run(onDc, 'Remove-ADUser alice -Confirm:$false');
++    const dn = await inBin('SamAccountName -eq "alice"');
++    await run(onDc, 'Get-ADObject -Filter {SamAccountName -eq "alice"} -IncludeDeletedObjects | Remove-ADObject -IncludeDeletedObjects -Confirm:$false');
++    expect(await inBin('SamAccountName -eq "alice"')).toBe('');
++    expect(await run(onDc, `Restore-ADObject '${dn}'`)).not.toBe('');
++    expect(await run(onDc, 'Get-ADUser -Filter {SamAccountName -eq "alice"}')).toBe('');
++  });
++
++  it('is restored only by who holds Reanimate-Tombstones on the domain', async () => {
++    await enableBin();
++    await user('alice');
++    await user('bruno');
++    await run(onDc, 'Remove-ADUser alice -Confirm:$false');
++    const dn = await inBin('SamAccountName -eq "alice"');
++    const undelete = (client: LdapClient): { result: { resultCode: number; diagnosticMessage: string } } => client.modify(dn, [
++      { operation: 'delete', modification: { type: 'isDeleted', values: [] } },
++      { operation: 'replace', modification: { type: 'distinguishedName', values: [`CN=alice,CN=Users,${ROOT}`] } },
++    ], SHOW_DELETED);
++    expect(refusalOf(await asUser('bruno', undelete))).toBe('50 00002098');
++    expect(refusalOf(await asUser('Administrator', undelete))).toBe('0 ');
++  });
++
++  it('disappears at the end of its lifetime, counted by the clock of the controller', async () => {
++    await enableBin();
++    await user('alice');
++    await run(onDc, `Set-ADObject "CN=Directory Service,CN=Windows NT,CN=Services,CN=Configuration,${ROOT}" -Replace @{'msDS-DeletedObjectLifetime' = 5}`);
++    await run(onDc, 'Remove-ADUser alice -Confirm:$false');
++    dc.advanceTime(4 * DAY);
++    expect(await inBin('SamAccountName -eq "alice"')).toContain('DEL:');
++    dc.advanceTime(2 * DAY);
++    expect(await inBin('SamAccountName -eq "alice"')).toBe('');
++  });
++});
++
++describe('the owner of an object', () => {
++  const ownerOf = (dn: string): Promise<string> => run(onDc, `(Get-Acl "AD:${dn}").Owner`);
++
++  it('is its creator, or the administrators group the creator belongs to', async () => {
++    await user('bruno');
++    await run(onDc, `$acl = Get-Acl "AD:OU=Siege,${ROOT}"; $acl.AddAccessRule((New-Object System.DirectoryServices.ActiveDirectoryAccessRule((Get-ADUser bruno).SID, "CreateChild", "Allow"))); Set-Acl "AD:OU=Siege,${ROOT}" -AclObject $acl`);
++    const create = (cn: string) => (client: LdapClient): boolean =>
++      client.add(`CN=${cn},OU=Siege,${ROOT}`, [{ type: 'objectClass', values: ['top', 'group'] }, { type: 'sAMAccountName', values: [cn] }]).ok;
++    expect(await asUser('bruno', create('g1'))).toBe(true);
++    expect(await asUser('Administrator', create('g2'))).toBe(true);
++    expect(await ownerOf(`CN=g1,OU=Siege,${ROOT}`)).toBe('LAB\\bruno');
++    expect(await ownerOf(`CN=g2,OU=Siege,${ROOT}`)).toBe('LAB\\Domain Admins');
++  });
++
++  it('may change the permissions of the object, and only the owner', async () => {
++    await user('bruno');
++    await user('carla');
++    await user('alice', `-Path "OU=Siege,${ROOT}"`);
++    const target = `CN=alice,OU=Siege,${ROOT}`;
++    const grantSelf = (client: LdapClient): boolean =>
++      client.modify(target, [{ operation: 'replace', modification: { type: 'nTSecurityDescriptor', values: ['D:(A;;WP;;;AU)'] } }]).ok;
++    await run(onDc, `$acl = Get-Acl "AD:${target}"; $acl.SetOwner("LAB\\bruno"); Set-Acl "AD:${target}" -AclObject $acl`);
++    expect(await ownerOf(target)).toBe('LAB\\bruno');
++    expect(await asUser('carla', grantSelf)).toBe(false);
++    expect(await asUser('bruno', grantSelf)).toBe(true);
++  });
++});
++
++describe('the protected accounts', () => {
++  const helpdeskOver = (container: string): Promise<string> => run(onDc, `$acl = Get-Acl "AD:${container}"; $acl.AddAccessRule((New-Object System.DirectoryServices.ActiveDirectoryAccessRule((Get-ADUser helene).SID, "ExtendedRight", "Allow", "00299570-246d-11d0-a768-00aa006e0529", "All"))); Set-Acl "AD:${container}" -AclObject $acl`);
++
++  beforeEach(async () => {
++    await user('helene');
++    await user('alice', `-Path "OU=Siege,${ROOT}"`);
++    await helpdeskOver(`OU=Siege,${ROOT}`);
++  });
++  const alice = `CN=alice,OU=Siege,${ROOT}`;
++
++  it('witness: the delegation reaches an ordinary account', async () => {
++    expect(await resetPassword('helene', alice)).toBe(true);
++  });
++
++  it('are stamped by the hourly task of the PDC emulator, not when they enter the group', async () => {
++    await run(onDc, 'Add-ADGroupMember "Domain Admins" alice');
++    dc.advanceTime(50 * 60_000 - 1);
++    const before = await resetPassword('helene', alice);
++    dc.advanceTime(HOUR);
++    expect([before, await resetPassword('helene', alice)]).toEqual([true, false]);
++    expect(await run(onDc, '(Get-ADUser alice -Properties adminCount).adminCount')).toBe('1');
++    expect(await run(onDc, `(Get-Acl "AD:${alice}").AreAccessRulesProtected`)).toBe('True');
++  });
++
++  it('keep the descriptor when they leave the group', async () => {
++    await run(onDc, 'Add-ADGroupMember "Domain Admins" alice');
++    dc.advanceTime(2 * HOUR);
++    await run(onDc, 'Remove-ADGroupMember "Domain Admins" alice -Confirm:$false');
++    dc.advanceTime(2 * HOUR);
++    expect(await resetPassword('helene', alice)).toBe(false);
++  });
++
++  it('follow AdminSDHolder, and lose at the next pass what was written on them', async () => {
++    await run(onDc, 'Add-ADGroupMember "Domain Admins" alice');
++    dc.advanceTime(2 * HOUR);
++    await helpdeskOver(alice);
++    expect(await resetPassword('helene', alice)).toBe(true);
++    dc.advanceTime(2 * HOUR);
++    expect(await resetPassword('helene', alice)).toBe(false);
++    await helpdeskOver(`CN=AdminSDHolder,CN=System,${ROOT}`);
++    dc.advanceTime(2 * HOUR);
++    expect(await resetPassword('helene', alice)).toBe(true);
++  });
++
++  it('are stamped at once by runProtectAdminGroupsTask, which asks for its control right', async () => {
++    await run(onDc, 'Add-ADGroupMember "Domain Admins" alice');
++    const operate = (client: LdapClient): { result: { resultCode: number; diagnosticMessage: string } } =>
++      client.modify('', [{ operation: 'add', modification: { type: 'runProtectAdminGroupsTask', values: ['1'] } }]);
++    expect(refusalOf(await asUser('helene', operate))).toBe('50 00002098');
++    expect(refusalOf(await asUser('Administrator', operate))).toBe('0 ');
++    expect(await resetPassword('helene', alice)).toBe(false);
++  });
++
++  it('are examined at the frequency the registry gives', async () => {
++    await run(onDc, 'New-ItemProperty -Path "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\NTDS\\Parameters" -Name AdminSDProtectFrequency -PropertyType DWord -Value 60 -Force');
++    await run(onDc, 'Add-ADGroupMember "Domain Admins" alice');
++    dc.advanceTime(3 * 60_000);
++    expect(await resetPassword('helene', alice)).toBe(false);
++  });
++});
++
++describe('the other controller of the domain', () => {
++  it('learns the deletion, the restoration, the delegation and the owner', async () => {
++    await enableBin();
++    await user('alice', `-Path "OU=Siege,${ROOT}"`);
++    await user('bruno');
++    await run(onDc, 'New-ADGroup -Name "Ventes" -GroupScope Global');
++    await run(onDc, 'Add-ADGroupMember Ventes alice');
++    await run(onSrv, 'Install-WindowsFeature -Name AD-Domain-Services');
++    await run(onSrv, 'Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.60.10');
++    await run(onSrv, `Install-ADDSDomainController -DomainName lab.local -Credential (New-Object PSCredential("LAB\\Administrator", ${SECURE})) -SafeModeAdministratorPassword ${SECURE} -Force`);
++    const there = PowerShellSubShell.create(srv).subShell;
++    const converge = (): Promise<string> => run(there, 'repadmin /syncall');
++    const members = (): Promise<string> => run(there, 'Get-ADGroupMember Ventes | ForEach-Object { $_.SamAccountName }');
++    expect(await members()).toBe('alice');
++    await run(onDc, 'Remove-ADUser alice -Confirm:$false');
++    await run(onDc, `$acl = Get-Acl "AD:OU=Siege,${ROOT}"; $acl.SetOwner("LAB\\bruno"); $acl.AddAccessRule((New-Object System.DirectoryServices.ActiveDirectoryAccessRule((Get-ADUser bruno).SID, "CreateChild", "Allow"))); Set-Acl "AD:OU=Siege,${ROOT}" -AclObject $acl`);
++    await converge();
++    expect(await run(there, 'Get-ADUser -Filter {SamAccountName -eq "alice"}')).toBe('');
++    expect(await members()).toBe('');
++    expect(await run(there, `(Get-Acl "AD:OU=Siege,${ROOT}").Owner`)).toBe('LAB\\bruno');
++    expect(await run(there, `(Get-Acl "AD:OU=Siege,${ROOT}").Access | ForEach-Object { "$($_.IdentityReference) $($_.ActiveDirectoryRights)" }`)).toContain('bruno CreateChild');
++    await run(onDc, 'Get-ADObject -Filter {SamAccountName -eq "alice"} -IncludeDeletedObjects | Restore-ADObject');
++    await converge();
++    expect(await run(there, '(Get-ADUser alice).DistinguishedName')).toBe(`CN=alice,OU=Siege,${ROOT}`);
++    expect(await members()).toBe('alice');
++  });
++});
 diff --git a/src/__tests__/unit/network-v2/probe-windows-ldap-write-access-check.test.ts b/src/__tests__/unit/network-v2/probe-windows-ldap-write-access-check.test.ts
 new file mode 100644
 index 000000000..06d6ad7db
@@ -1125,7 +1426,7 @@ index 323dce4f5..d7f8da3d6 100644
        ].join('\n'));
  
 diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
-index 96cc2bfe3..8c2b8ece5 100644
+index 96cc2bfe3..7e48a9004 100644
 --- a/src/network/devices/WindowsPC.ts
 +++ b/src/network/devices/WindowsPC.ts
 @@ -148,8 +148,9 @@ import { splitCmdArgs, separateCommandWord } from './windows/cmdline';
@@ -1357,7 +1658,23 @@ index 96cc2bfe3..8c2b8ece5 100644
      const named = account
        ?? (this.domainSession ? `${this.domainSession.netbiosName}\\${this.domainSession.sam}` : this.userMgr.currentUser || 'Administrator');
      const bare = named.includes('\\') ? named.slice(named.indexOf('\\') + 1) : named;
-@@ -8110,6 +8159,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -7162,12 +7211,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+     this.runDueWork(remaining);
+   }
+ 
++  protected runDirectoryMaintenance(_elapsedMs: number): void {}
++
+   private runDueWork(ms: number): void {
+     this.procMgr.advanceTime(ms);
+     this.fireDueScheduledTasks();
+     this.armScheduledTaskTrigger();
+     this.runBackgroundGroupPolicyRefresh(ms);
+     this.runBackgroundLapsPolicy();
++    this.runDirectoryMaintenance(ms);
+     this.getDnsServerRole()?.tick();
+     this.getDhcpServerRole()?.tick();
+     this.svcMgr.advanceRecoveryTimers(this.simulatedDate().getTime());
+@@ -8110,6 +8162,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        this.ldapStartTlsIdentity = selfSignedLdapCert(dnsHostName, [dnsHostName]);
      }
      const forest = getForestForDomain(store.dnsName);
@@ -1365,7 +1682,7 @@ index 96cc2bfe3..8c2b8ece5 100644
      const otherDomainRoots = forest
        ? forest.listDomains()
          .filter(d => d.dnsName.toLowerCase() !== store.dnsName.toLowerCase())
-@@ -8128,8 +8178,21 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -8128,8 +8181,22 @@ export class WindowsPC extends EndHost implements UserAccountHost {
          site: store.siteForDc(this.getHostname()),
        }),
        clientSite: () => store.siteForIp(socket.remoteIp),
@@ -1382,17 +1699,18 @@ index 96cc2bfe3..8c2b8ece5 100644
 +        holdsPrivilege: (privilege, sids) => this.userRights.heldBy(privilege, sids),
 +        delegatedAttribute: (subject, dn, attribute) =>
 +          (isLapsAttribute(attribute) ? new LapsDirectory(store).accessResult(subject, dn, attribute, 'write') : null),
-+        completeCreation: (dn, creator) => store.completeCreation(dn, creator),
++        completeCreation: (dn, creation) => store.completeCreation(dn, creation),
++        securityDescriptor: (dn) => { const entry = store.getTree().getByDn(dn); return entry === null ? '' : store.securityDescriptorOf(entry); },
 +        writeSecurityDescriptor: (dn, descriptor) => store.writeSecurityDescriptor(dn, descriptor),
 +      }),
      }).register(socket);
    }
  
 diff --git a/src/network/devices/WindowsServer.ts b/src/network/devices/WindowsServer.ts
-index 2070736d2..e4394cfd0 100644
+index 2070736d2..d043c839b 100644
 --- a/src/network/devices/WindowsServer.ts
 +++ b/src/network/devices/WindowsServer.ts
-@@ -45,10 +45,12 @@ import { ClusterService, type ClusterPeerConfig } from './windows/server/cluster
+@@ -45,10 +45,13 @@ import { ClusterService, type ClusterPeerConfig } from './windows/server/cluster
  import { WindowsWsusRole } from './windows/server/wsus/WsusRole';
  import { WindowsPrintServerRole } from './windows/server/print/PrintServerRole';
  import { randomSecret } from '@/network/kerberos/crypto';
@@ -1401,11 +1719,23 @@ index 2070736d2..e4394cfd0 100644
  import { pullReplication, notifySyncNow } from './windows/server/ad/replication/ReplicationSession';
  import { ChangeNotificationReplicator, type ReplicationPeer } from './windows/server/ad/replication/ChangeNotificationReplicator';
  import { replicationPartners } from './windows/server/ad/replication/ReplicationTopology';
-+import { assignOperationMasterRole, fsmoRoleNamed } from './windows/server/ad/ldap/directoryOperations';
++import { DirectoryMaintenance } from './windows/server/ad/DirectoryMaintenance';
++import { assignOperationMasterRole, fsmoRoleNamed, holdsPdcEmulator } from './windows/server/ad/ldap/directoryOperations';
  import { createForest, joinForestAsChildDomain, getForestForDomain, getSchemaValidatorForDomain, type Forest } from './windows/server/ad/forest/Forest';
  import { getExchangeOrganization, getOrCreateExchangeOrganization, type ExchangeServerRecord } from './windows/server/exchange/ExchangeOrganization';
  import { MailboxStore, type MailboxOpResult, type DeliverResult, type StoredMailItem } from './windows/server/exchange/MailboxStore';
-@@ -602,6 +604,7 @@ export class WindowsServer extends WindowsPC {
+@@ -125,6 +128,10 @@ interface TrackedMessage {
+ 
+ const DESKTOP_ONLY_TASKS = ['googleupdatetaskuser', 'onedrive standalone update task', 'simtesttask'];
+ 
++const HOUR_MS = 3_600_000;
++const NTDS_PARAMETERS_KEY = 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\NTDS\\Parameters';
++const PROTECTION_FREQUENCY_SECONDS = { min: 60, max: 7200, default: 3600 } as const;
++
+ export class WindowsServer extends WindowsPC {
+   private readonly roleManager: RoleManager = new RoleManager(this.getServiceManager());
+   private directoryStore: DirectoryStore | null = null;
+@@ -602,6 +609,7 @@ export class WindowsServer extends WindowsPC {
      this.provisionDefaultDomainPolicy();
      this.logDirectoryServiceStartup();
      this.auditPolicy.seedDefaults('domain-controller');
@@ -1413,7 +1743,7 @@ index 2070736d2..e4394cfd0 100644
      return { ok: true, message: '' };
    }
  
-@@ -1520,20 +1523,11 @@ export class WindowsServer extends WindowsPC {
+@@ -1520,20 +1528,11 @@ export class WindowsServer extends WindowsPC {
      if (!this.directoryStore) {
        return { ok: false, message: 'Move-ADDirectoryServerOperationMasterRole : This computer is not a domain controller.' };
      }
@@ -1437,7 +1767,7 @@ index 2070736d2..e4394cfd0 100644
      }
      return { ok: true, message: '' };
    }
-@@ -1579,7 +1573,7 @@ export class WindowsServer extends WindowsPC {
+@@ -1579,7 +1578,7 @@ export class WindowsServer extends WindowsPC {
      // `DirectoryStore.seedDefaults`) rather than fabricating one.
      const crossRefSearch = conn.client.search(
        `CN=Partitions,CN=Configuration,${remoteRootDn}`, 'sub',
@@ -1446,7 +1776,7 @@ index 2070736d2..e4394cfd0 100644
      );
      const remoteNetbiosName = crossRefSearch.entries[0]?.attributes
        .find(a => a.type.toLowerCase() === 'netbiosname')?.values[0];
-@@ -1602,7 +1596,7 @@ export class WindowsServer extends WindowsPC {
+@@ -1602,7 +1601,7 @@ export class WindowsServer extends WindowsPC {
      ]);
      conn.client.unbind();
      if (!push.ok) {
@@ -1455,7 +1785,7 @@ index 2070736d2..e4394cfd0 100644
      }
      return { ok: true, message: '' };
    }
-@@ -1781,28 +1775,7 @@ export class WindowsServer extends WindowsPC {
+@@ -1781,28 +1780,7 @@ export class WindowsServer extends WindowsPC {
      this.provisionDomainDnsZone(domainName);
      this.logDirectoryServiceStartup();
      this.auditPolicy.seedDefaults('domain-controller');
@@ -1485,6 +1815,42 @@ index 2070736d2..e4394cfd0 100644
      return { ok: true, message: '' };
    }
  
+@@ -1945,6 +1923,27 @@ export class WindowsServer extends WindowsPC {
+     this.changeNotificationOff = store.onLocalWrite(() => notifier.changed());
+   }
+ 
++  private readonly directoryMaintenance = new DirectoryMaintenance([
++    { intervalMs: () => this.administratorProtectionIntervalMs(), run: () => this.protectDirectoryAdministrators() },
++    { intervalMs: () => (this.directoryStore?.garbageCollectionHours() ?? 1) * HOUR_MS, run: () => this.directoryStore?.collectGarbage() },
++  ]);
++
++  protected override runDirectoryMaintenance(elapsedMs: number): void {
++    const isServing = this.isPoweredOn && this.directoryStore !== null && this.getServiceManager().getService('NTDS')?.state === 'Running';
++    if (isServing) this.directoryMaintenance.advance(this.directoryDate().getTime(), elapsedMs);
++  }
++
++  private protectDirectoryAdministrators(): void {
++    const store = this.directoryStore;
++    if (store !== null && holdsPdcEmulator(store, this.getHostname())) store.protectAdministrators();
++  }
++
++  private administratorProtectionIntervalMs(): number {
++    const seconds = Number(this.registry.getItemPropertyValues(NTDS_PARAMETERS_KEY)?.AdminSDProtectFrequency ?? NaN);
++    const isAccepted = seconds >= PROTECTION_FREQUENCY_SECONDS.min && seconds <= PROTECTION_FREQUENCY_SECONDS.max;
++    return (isAccepted ? seconds : PROTECTION_FREQUENCY_SECONDS.default) * 1000;
++  }
++
+   private replicationPeers(store: DirectoryStore): ReplicationPeer[] {
+     const controllers = store.listDomainControllers().flatMap((dc) => {
+       const address = store.ipForDc(dc.name);
+@@ -1969,6 +1968,7 @@ export class WindowsServer extends WindowsPC {
+     svcMgr.addService('ADWS', 'Active Directory Web Services', 'Provides a web service interface to Active Directory domains',
+       { dependencies: ['NTDS'], account: 'NT AUTHORITY\\NETWORK SERVICE', processName: 'Microsoft.ActiveDirectory.WebServices.exe', binaryPath: 'C:\\Windows\\ADWS\\Microsoft.ActiveDirectory.WebServices.exe' });
+     const webServices = svcMgr.getService('ADWS');
++    if (!this.registry.testPath(NTDS_PARAMETERS_KEY)) this.registry.newItem(NTDS_PARAMETERS_KEY, true);
+     if (webServices?.state === 'Running') this.getProcessManager().onServiceStarted(webServices);
+     for (const rule of addDomainControllerFirewallRules(this.firewallRules)) this.announceFirewallRuleChange('added', rule);
+     this.startDomainTimeServer();
 diff --git a/src/network/devices/windows/DirectoryAuditPort.ts b/src/network/devices/windows/DirectoryAuditPort.ts
 index 2cab0a007..6754d2a31 100644
 --- a/src/network/devices/windows/DirectoryAuditPort.ts
@@ -2609,10 +2975,36 @@ index 000000000..23add11ba
 +  }
 +}
 diff --git a/src/network/devices/windows/server/ad/DirectoryDelta.ts b/src/network/devices/windows/server/ad/DirectoryDelta.ts
-index 069a62539..908829d9f 100644
+index 069a62539..e72470f65 100644
 --- a/src/network/devices/windows/server/ad/DirectoryDelta.ts
 +++ b/src/network/devices/windows/server/ad/DirectoryDelta.ts
-@@ -109,16 +109,12 @@ export function diffDirectory(live: DirectorySnapshot, factory: DirectorySnapsho
+@@ -1,4 +1,5 @@
+ import { parseDN } from './ldap/LdapDN';
++import type { ObjectSecurity } from './objectSecurity';
+ import type { DirectoryDelta, DirectorySnapshot } from './DirectoryStore';
+ 
+ export interface ForestPromotion {
+@@ -85,6 +86,8 @@ function isSchemaEntry(dn: string): boolean {
+   return lower.startsWith('cn=schema,cn=configuration,') || lower.includes(',cn=schema,cn=configuration,');
+ }
+ 
++const securitySignature = ({ rules, owner, isProtected }: ObjectSecurity): string => JSON.stringify([rules, owner, isProtected]);
++
+ export function diffDirectory(live: DirectorySnapshot, factory: DirectorySnapshot, ownsSchema = true): DirectoryDelta | null {
+   const factoryEntries = new Map(factory.entries.map((e) => [sameKey(e.dn), signature(e.dn, e.attributes)]));
+   const liveKeys = new Set(live.entries.map((e) => sameKey(e.dn)));
+@@ -95,8 +98,8 @@ export function diffDirectory(live: DirectorySnapshot, factory: DirectorySnapsho
+     .map((e) => e.dn)
+     .sort((a, b) => parseDN(b).length - parseDN(a).length);
+ 
+-  const factoryAcls = new Map(factory.acls.map((a) => [a.dn, JSON.stringify(a.rules)]));
+-  const acls = live.acls.filter((a) => factoryAcls.get(a.dn) !== JSON.stringify(a.rules));
++  const factoryAcls = new Map(factory.acls.map((a) => [a.dn, securitySignature(a)]));
++  const acls = live.acls.filter((a) => factoryAcls.get(a.dn) !== securitySignature(a));
+   const liveAcls = new Set(live.acls.map((a) => a.dn));
+   const removedAcls = factory.acls.map((a) => a.dn).filter((dn) => !liveAcls.has(dn));
+ 
+@@ -109,16 +112,12 @@ export function diffDirectory(live: DirectorySnapshot, factory: DirectorySnapsho
      }
      : { attributes: [], classes: [] };
  
@@ -2656,21 +3048,25 @@ index 000000000..caf51ce44
 +  }
 +}
 diff --git a/src/network/devices/windows/server/ad/DirectoryStore.ts b/src/network/devices/windows/server/ad/DirectoryStore.ts
-index 2e6bb1178..cf402dbc4 100644
+index 2e6bb1178..ee7713e47 100644
 --- a/src/network/devices/windows/server/ad/DirectoryStore.ts
 +++ b/src/network/devices/windows/server/ad/DirectoryStore.ts
-@@ -19,8 +19,9 @@ import type { DirectoryAccountView } from '@/network/devices/windows/domain/Doma
+@@ -19,8 +19,13 @@ import type { DirectoryAccountView } from '@/network/devices/windows/domain/Doma
  import { decodeGpoVersion, gpoIdOf, nextGpoVersion, withPoliciesNamedByGuid } from './adGpo';
  import { simulationDate } from '@/network/core/SystemClock';
  
 -import { DirectoryTree, type SearchScope, type DirectoryEntry, type EntryReplMeta, type Modification } from './ldap/DirectoryTree';
-+import { DirectoryTree, isDeletedEntry, isVisibleEntry, type SearchScope, type DirectoryEntry, type EntryReplMeta, type Modification } from './ldap/DirectoryTree';
++import { DirectoryTree, isDeletedEntry, isVisibleEntry, NON_REPLICATED_ATTRIBUTES, type SearchScope, type DirectoryEntry, type EntryReplMeta, type Modification } from './ldap/DirectoryTree';
  import type { DirectoryRecord } from '../../domain/DomainAccountQueries';
 +import { deletionRefusalText, DirectoryDeletion, nameBeforeDeletion, type DeletionRefusal } from './ldap/DirectoryDeletion';
++import type { ObjectCreation } from './ldap/DirectoryWriteAccess';
++import { copiedSecurity, descriptorOf, objectSecurityOf, type ObjectSecurity } from './objectSecurity';
++import { directoryTrustee, isProtectedPrincipal, protectedObjectDescriptor } from './classSecurity';
++import { directoryRequester } from './directoryIdentities';
  import type { LdapFilter } from './ldap/LdapFilter';
  import { dnEquals, parseDN, formatDN, leafValue, type DistinguishedName } from './ldap/LdapDN';
  import type { LdapBindCheck } from './ldap/LdapServer';
-@@ -28,7 +29,7 @@ import type { AdUser, AdGroup, AdComputer, AdOrgUnit, Gpo, GpoSettings, GpoAccou
+@@ -28,7 +33,7 @@ import type { AdUser, AdGroup, AdComputer, AdOrgUnit, Gpo, GpoSettings, GpoAccou
  import { DEFAULT_CONTAINERS, DEFAULT_GROUPS } from './adDefaultObjects';
  import { DEFAULT_LOCKOUT_POLICY, DEFAULT_PASSWORD_AGE_DAYS, canonicalGpRegistryType, decodeGpLink, encodeGpLink, encodeGpLinksInOrder, orderedGpLinks, placeGpLink, gpRegistryValueProblem, normalisedPolicyKey } from './AdTypes';
  import { containerChain, effectiveGpLinks, resolveGroupPolicy, type GpoContainerReader, type GroupPolicyResult, type PolicyTarget } from './GpoResolution';
@@ -2679,7 +3075,7 @@ index 2e6bb1178..cf402dbc4 100644
  import { wmiFilterIdOf, wmiFilterReference, type GpoWmiFilter } from './gpoWmiFilter';
  import { generateId } from '@/network/core/types';
  import {
-@@ -39,42 +40,32 @@ import { SchemaValidator } from './schema/SchemaValidator';
+@@ -39,42 +44,36 @@ import { SchemaValidator } from './schema/SchemaValidator';
  import { SchemaPartition, seedDefaultSchema } from './schema/SchemaPartition';
  import type { AttributeSchema, ObjectClassSchema, SchemaOpResult } from './schema/SchemaValidator';
  import { TrustRegistry, type TrustDirection, type TrustOpResult, type TrustInfo, type TrustRecord } from './forest/TrustRelationship';
@@ -2709,8 +3105,12 @@ index 2e6bb1178..cf402dbc4 100644
  const FIRST_ACCOUNT_RID = 1103;
  const DOMAIN_USERS_RID = DEFAULT_GROUPS.find(({ cn }) => cn === 'Domain Users')!.sid;
 -const WELL_KNOWN_USER_RIDS: Record<string, number> = { administrator: 500, guest: 501, krbtgt: 502 };
++const SECURITY_DESCRIPTOR = 'ntsecuritydescriptor';
++export const UNRESOLVED_TRUSTEE = 'Some or all identity references could not be translated.';
++const DOMAIN_ADMINS_RID = 512;
 +const NEW_FOREST_TOMBSTONE_LIFETIME_DAYS = 180;
 +const UNSET_TOMBSTONE_LIFETIME_DAYS = 60;
++const DEFAULT_GARBAGE_COLLECTION_HOURS = 12;
 +const MINIMUM_LIFETIME_DAYS = 2;
 +const OBJECT_GUID = /^\{?[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\}?$/i;
 +const BUILT_IN_USER_RIDS = { administrator: 500, guest: 501, krbtgt: 502 } as const;
@@ -2732,7 +3132,7 @@ index 2e6bb1178..cf402dbc4 100644
  /** Drop attribute keys with no values so we don't materialize empty multi-valued attributes on the entry. */
  function compact(attrs: Record<string, string[]>): Record<string, string[]> {
    return Object.fromEntries(Object.entries(attrs).filter(([, v]) => v.length > 0));
-@@ -100,7 +91,6 @@ export type UserStateChanges = Pick<UserWriteOptions, 'attributes' | 'flags' | '
+@@ -100,7 +99,6 @@ export type UserStateChanges = Pick<UserWriteOptions, 'attributes' | 'flags' | '
  export interface GroupWriteOptions {
    commonName?: string;
    attributes?: Record<string, string>;
@@ -2740,7 +3140,7 @@ index 2e6bb1178..cf402dbc4 100644
  }
  
  export interface GroupMemberWriteOptions {
-@@ -109,7 +99,6 @@ export interface GroupMemberWriteOptions {
+@@ -109,7 +107,6 @@ export interface GroupMemberWriteOptions {
  }
  
  export interface OrgUnitWriteOptions {
@@ -2748,11 +3148,13 @@ index 2e6bb1178..cf402dbc4 100644
    attributes?: Record<string, string>;
    protected?: boolean;
  }
-@@ -123,11 +112,9 @@ export interface DirectoryEntrySnapshot {
+@@ -122,12 +119,10 @@ export interface DirectoryEntrySnapshot {
+ 
  export interface DirectorySnapshot {
    entries: DirectoryEntrySnapshot[];
-   acls: Array<{ dn: string; rules: AdAccessRule[] }>;
+-  acls: Array<{ dn: string; rules: AdAccessRule[] }>;
 -  kdsRootKey: { keyId: string; effectiveTime: string } | null;
++  acls: Array<{ dn: string } & ObjectSecurity>;
    nextRid: number;
    localUsn: number;
    guidCounter: number;
@@ -2760,9 +3162,12 @@ index 2e6bb1178..cf402dbc4 100644
    schema: { attributes: AttributeSchema[]; classes: ObjectClassSchema[] };
    highWatermark: Array<[string, number]>;
  }
-@@ -137,11 +124,11 @@ export interface DirectoryDelta {
+@@ -135,13 +130,13 @@ export interface DirectorySnapshot {
+ export interface DirectoryDelta {
+   entries: DirectoryEntrySnapshot[];
    removedDns: string[];
-   acls: Array<{ dn: string; rules: AdAccessRule[] }>;
+-  acls: Array<{ dn: string; rules: AdAccessRule[] }>;
++  acls: Array<{ dn: string } & ObjectSecurity>;
    removedAcls: string[];
 -  kdsRootKey: { keyId: string; effectiveTime: string } | null;
 +  kdsRootKey?: { keyId: string; effectiveTime: string } | null;
@@ -2774,7 +3179,7 @@ index 2e6bb1178..cf402dbc4 100644
    schema: { attributes: AttributeSchema[]; classes: ObjectClassSchema[] };
    highWatermark?: Array<[string, number]>;
  }
-@@ -163,6 +150,7 @@ export interface GpoPermissionInfo {
+@@ -163,6 +158,7 @@ export interface GpoPermissionInfo {
  
  const DIRECTORY_WELL_KNOWN_TRUSTEES: ReadonlyArray<readonly [string, string]> = [
    ['Authenticated Users', 'S-1-5-11'], ['Everyone', 'S-1-1-0'], ['SYSTEM', 'S-1-5-18'], ['ENTERPRISE DOMAIN CONTROLLERS', 'S-1-5-9'],
@@ -2782,7 +3187,7 @@ index 2e6bb1178..cf402dbc4 100644
  ];
  
  function settingsScope(next: GpoSettings, current: GpoSettings): { user: boolean; computer: boolean } {
-@@ -175,7 +163,7 @@ function settingsScope(next: GpoSettings, current: GpoSettings): { user: boolean
+@@ -175,7 +171,7 @@ function settingsScope(next: GpoSettings, current: GpoSettings): { user: boolean
  }
  
  export class DirectoryStore {
@@ -2791,19 +3196,20 @@ index 2e6bb1178..cf402dbc4 100644
    private readonly usersOuDn: DistinguishedName;
    private readonly computersOuDn: DistinguishedName;
    private readonly policiesDn: DistinguishedName;
-@@ -183,9 +171,8 @@ export class DirectoryStore {
+@@ -183,9 +179,9 @@ export class DirectoryStore {
    private readonly configurationDn: DistinguishedName;
    private readonly directoryServiceDn: DistinguishedName;
    private readonly deletedObjectsDn: DistinguishedName;
 -  private readonly optionalFeatureScopes = new Map<string, string[]>();
 -  /** `Add-KdsRootKey` — real gMSA creation refuses without this present first. */
 -  private kdsRootKey: { keyId: string; effectiveTime: string } | null = null;
++  private readonly adminSdHolderDn: DistinguishedName;
 +  private readonly partitionsDn: DistinguishedName;
 +  private readonly rootKeysDn: DistinguishedName;
    /** This DC's stable replication identity (PRD-Windows-Server-Advanced.md §5 P4, MS-DRSR's invocationId) — one per `DirectoryStore` instance, for its whole lifetime. */
    private readonly invocationId: string;
    private localUsn = 0;
-@@ -194,7 +181,7 @@ export class DirectoryStore {
+@@ -194,11 +190,11 @@ export class DirectoryStore {
    private readonly inboundHighWatermark: HighWatermarkVector = emptyHighWatermarkVector();
    private readonly sites: SiteRegistry;
    private readonly schemaValidator: SchemaValidator;
@@ -2812,7 +3218,12 @@ index 2e6bb1178..cf402dbc4 100644
    private readonly trustRegistry: TrustRegistry;
    private readonly domainSidPrefix: string;
    private nextRid = 1000;
-@@ -240,18 +227,19 @@ export class DirectoryStore {
+-  private readonly acls = new Map<string, AdAccessRule[]>();
++  private readonly acls = new Map<string, ObjectSecurity>();
+ 
+   /**
+    * `opts.skipSeed` (PRD-Windows-Server-Advanced.md §5 P5): an additional
+@@ -240,18 +236,19 @@ export class DirectoryStore {
      readonly dnsName: string,
      readonly netbiosName: string,
      adminPassword: string,
@@ -2835,10 +3246,11 @@ index 2e6bb1178..cf402dbc4 100644
      this.domainSidPrefix = `S-1-5-21-${hash32(this.dnsName, 1)}-${hash32(this.dnsName, 2)}-${hash32(this.dnsName, 3)}`;
      this.usersOuDn = [...parseDN('CN=Users'), ...rootDn];
      this.computersOuDn = [...parseDN('CN=Computers'), ...rootDn];
-@@ -260,6 +248,11 @@ export class DirectoryStore {
+@@ -260,6 +257,12 @@ export class DirectoryStore {
      this.configurationDn = [...parseDN('CN=Configuration'), ...rootDn];
      this.directoryServiceDn = [...parseDN('CN=Directory Service'), ...parseDN('CN=Windows NT'), ...parseDN('CN=Services'), ...this.configurationDn];
      this.deletedObjectsDn = [...parseDN('CN=Deleted Objects'), ...rootDn];
++    this.adminSdHolderDn = [...parseDN('CN=AdminSDHolder,CN=System'), ...rootDn];
 +    this.partitionsDn = [...parseDN('CN=Partitions'), ...this.configurationDn];
 +    this.rootKeysDn = [...parseDN('CN=Master Root Keys,CN=Group Key Distribution Service,CN=Services'), ...this.configurationDn];
 +    this.deletion = new DirectoryDeletion({
@@ -2847,7 +3259,7 @@ index 2e6bb1178..cf402dbc4 100644
      this.sites = new SiteRegistry(this.tree);
      this.schema = new SchemaPartition(this.tree, this.schemaValidator);
      this.trustRegistry = new TrustRegistry(this.tree);
-@@ -273,25 +266,26 @@ export class DirectoryStore {
+@@ -273,25 +276,26 @@ export class DirectoryStore {
    }
  
    private nextObjectGuid(): string {
@@ -2870,8 +3282,9 @@ index 2e6bb1178..cf402dbc4 100644
          attributes: Object.fromEntries([...e.attributes].map(([k, v]) => [k, [...v]])),
          replMeta: e.replMeta,
        })),
-       acls: [...this.acls].map(([dn, rules]) => ({ dn, rules: rules.map((r) => ({ ...r })) })),
+-      acls: [...this.acls].map(([dn, rules]) => ({ dn, rules: rules.map((r) => ({ ...r })) })),
 -      kdsRootKey: this.kdsRootKey,
++      acls: [...this.acls].map(([dn, security]) => ({ dn, ...copiedSecurity(security) })),
        nextRid: this.nextRid,
        localUsn: this.localUsn,
        guidCounter: this.guidCounter,
@@ -2879,9 +3292,12 @@ index 2e6bb1178..cf402dbc4 100644
        schema: { attributes: this.schema.listAttributes(), classes: this.schema.listObjectClasses() },
        highWatermark: [...this.inboundHighWatermark.usnByInvocationId],
      };
-@@ -307,8 +301,11 @@ export class DirectoryStore {
+@@ -305,10 +309,13 @@ export class DirectoryStore {
+       this.tree.restoreEntry(parseDN(entry.dn), withFileTimeInstants(entry.attributes), entry.replMeta);
+     }
      for (const dn of [...delta.removedDns].sort((a, b) => depth(b) - depth(a))) this.tree.deleteEntry(parseDN(dn));
-     for (const { dn, rules } of delta.acls) this.acls.set(dn, rules.map((r) => ({ ...r })));
+-    for (const { dn, rules } of delta.acls) this.acls.set(dn, rules.map((r) => ({ ...r })));
++    for (const { dn, ...security } of delta.acls) this.acls.set(dn, copiedSecurity(security));
      for (const dn of delta.removedAcls) this.acls.delete(dn);
 -    if (delta.kdsRootKey) this.kdsRootKey = { ...delta.kdsRootKey };
 -    for (const { name, scopes } of delta.optionalFeatureScopes) this.optionalFeatureScopes.set(name, [...scopes]);
@@ -2893,7 +3309,7 @@ index 2e6bb1178..cf402dbc4 100644
      this.nextRid = Math.max(this.nextRid, delta.nextRid);
      this.localUsn = Math.max(this.localUsn, delta.localUsn);
      this.guidCounter = Math.max(this.guidCounter, delta.guidCounter ?? 0);
-@@ -405,6 +402,14 @@ export class DirectoryStore {
+@@ -405,6 +412,14 @@ export class DirectoryStore {
      return firstOf(this.findComputerEntry(dcName)?.attributes.get('ipaddress')) || null;
    }
  
@@ -2908,7 +3324,7 @@ index 2e6bb1178..cf402dbc4 100644
    setComputerAddress(name: string, ipAddress: string): boolean {
      const entry = this.findComputerEntry(name);
      if (!entry || firstOf(entry.attributes.get('ipaddress')) === ipAddress) return false;
-@@ -474,12 +479,12 @@ export class DirectoryStore {
+@@ -474,12 +489,12 @@ export class DirectoryStore {
      })));
    }
  
@@ -2923,7 +3339,26 @@ index 2e6bb1178..cf402dbc4 100644
      const root = this.tree.getByDn(this.tree.getRootDn());
      if (!root) return;
      this.tree.modifyEntry(root.dn, [{ op: 'replace', type: DirectoryStore.FSMO_DOMAIN_ATTRS[role], values: [newOwnerHostname] }]);
-@@ -533,7 +538,7 @@ export class DirectoryStore {
+@@ -514,7 +529,10 @@ export class DirectoryStore {
+   applyReplicatedEntry(dn: string, attributes: Record<string, string[]>, stamp: EntryReplMeta): void {
+     let parsed: DistinguishedName;
+     try { parsed = parseDN(dn); } catch { return; }
+-    this.tree.applyReplicatedEntry(parsed, attributes, stamp);
++    const isPolicy = (attributes.objectclass ?? []).some(name => name.toLowerCase() === 'grouppolicycontainer');
++    const { [SECURITY_DESCRIPTOR]: descriptor, ...rest } = attributes;
++    const applied = this.tree.applyReplicatedEntry(parsed, isPolicy ? attributes : rest, stamp);
++    if (applied && !isPolicy && descriptor !== undefined) this.acls.set(formatDN(parsed).toLowerCase(), objectSecurityOf(descriptor[0], sid => sid));
+     recordUsn(this.inboundHighWatermark, stamp.originatingInvocationId, stamp.originatingUsn);
+   }
+ 
+@@ -527,13 +545,14 @@ export class DirectoryStore {
+     this.tree.addEntry(this.computersOuDn, { objectClass: ['top', 'container'], cn: ['Computers'] });
+     this.tree.addEntry(this.ouDn('Domain Controllers'), { objectClass: ['top', 'organizationalUnit'], ou: ['Domain Controllers'] });
+     this.tree.addEntry([...parseDN('CN=System'), ...this.tree.getRootDn()], { objectClass: ['top', 'container'], cn: ['System'] });
++    this.tree.addEntry(this.adminSdHolderDn, { objectClass: ['top', 'container'], cn: ['AdminSDHolder'] });
+     this.tree.addEntry(this.policiesDn, { objectClass: ['top', 'container'], cn: ['Policies'] });
+     const wmiPolicyDn = [...parseDN('CN=WMIPolicy,CN=System'), ...this.tree.getRootDn()];
+     this.tree.addEntry(wmiPolicyDn, { objectClass: ['top', 'container'], cn: ['WMIPolicy'] });
      this.tree.addEntry(this.cnDn('SOM', wmiPolicyDn), { objectClass: ['top', 'container'], cn: ['SOM'] });
      this.tree.addEntry(this.pswdSettingsDn, { objectClass: ['top', 'container'], cn: ['Password Settings Container'] });
      this.tree.addEntry(this.configurationDn, { objectClass: ['top', 'container'], cn: ['Configuration'] });
@@ -2932,7 +3367,7 @@ index 2e6bb1178..cf402dbc4 100644
      // Real AD's own crossRef object for this domain (`CN=<netbios>,CN=
      // Partitions,CN=Configuration,...`), carrying the NetBIOS↔DNS mapping
      // (`nETBIOSName`/`dnsRoot`) — queried over real LDAP by a remote DC
-@@ -541,17 +546,15 @@ export class DirectoryStore {
+@@ -541,17 +560,15 @@ export class DirectoryStore {
      // WindowsServer.newADTrust §1.3 grounding) to learn our flat name for
      // its own 4769 `TargetDomainName` auditing, exactly as real cross-realm
      // Kerberos referral auditing does.
@@ -2953,7 +3388,7 @@ index 2e6bb1178..cf402dbc4 100644
  
      for (const spec of DEFAULT_CONTAINERS) {
        this.tree.addEntry(this.cnDn(spec.cn, this.tree.getRootDn()), {
-@@ -566,8 +569,9 @@ export class DirectoryStore {
+@@ -566,8 +583,9 @@ export class DirectoryStore {
        });
      }
  
@@ -2964,20 +3399,23 @@ index 2e6bb1178..cf402dbc4 100644
        password: '', fullName: 'Guest', containerDn: this.usersOuDn, enabled: false,
        attributes: { description: 'Built-in account for guest access to the computer/domain' },
      });
-@@ -577,6 +581,12 @@ export class DirectoryStore {
+@@ -575,6 +593,15 @@ export class DirectoryStore {
+       for (const member of spec.members) this.addGroupMember(spec.cn, member);
+     }
      this.addGroupMember('Domain Users', 'Administrator');
-   }
- 
++    const holder = this.tree.getByDn(this.adminSdHolderDn);
++    if (holder !== null) this.secure(holder, objectSecurityOf(protectedObjectDescriptor(), sid => this.trusteeAt(this.sidOfTrustee(directoryTrustee(sid)) ?? sid).trustee));
++    this.protectAdministrators();
++  }
++
 +  private publishPartition(domain: ForestDomain): void {
 +    this.tree.addEntry(this.cnDn(domain.netbiosName, this.partitionsDn), {
 +      objectClass: ['top', 'crossRef'], cn: [domain.netbiosName], nETBIOSName: [domain.netbiosName], dnsRoot: [domain.dnsName],
 +    });
-+  }
-+
-   // ─── Organizational Units ───────────────────────────────────────────
+   }
  
-   /** A real nested container DN (`OU=Child,OU=Parent,DC=...`) if `rawDn` names one that already exists, else `null` — real AD's `-Path` for OU/user/group creation, not just a leaf name under the domain root. */
-@@ -616,14 +626,16 @@ export class DirectoryStore {
+   // ─── Organizational Units ───────────────────────────────────────────
+@@ -616,14 +643,16 @@ export class DirectoryStore {
      if (!entry || !hasObjectClass(entry, 'organizationalUnit')) {
        return { ok: false, message: `Cannot find an object with identity: '${identity}'.` };
      }
@@ -2999,7 +3437,7 @@ index 2e6bb1178..cf402dbc4 100644
    setOrgUnitProtectionByIdentity(identity: string, protect: boolean): DirOpResult {
      const entry = this.findOrgUnitEntry(this.resolveIdentity(identity)) ?? this.resolveTargetEntry(identity);
      if (!entry || !hasObjectClass(entry, 'organizationalUnit')) {
-@@ -651,8 +663,8 @@ export class DirectoryStore {
+@@ -651,8 +680,8 @@ export class DirectoryStore {
          return { ok: false, message: `Access is denied. The object ${formatDN(child.dn)} is protected from accidental deletion.` };
        }
      }
@@ -3010,7 +3448,7 @@ index 2e6bb1178..cf402dbc4 100644
    }
  
    private setOrgUnitProtection(dn: DistinguishedName, protect: boolean): void {
-@@ -880,11 +892,11 @@ export class DirectoryStore {
+@@ -880,11 +909,11 @@ export class DirectoryStore {
      return entry === null ? null : { name: firstOf(entry.attributes.get('mswmi-name')), queries: firstOf(entry.attributes.get('mswmi-parm2')) };
    }
  
@@ -3024,7 +3462,7 @@ index 2e6bb1178..cf402dbc4 100644
      const entry = this.findGpoEntry(name);
      if (!entry) return { ok: false, message: `A GPO with the name "${name}" cannot be found.` };
      this.tree.modifyEntry(entry.dn, [
-@@ -920,7 +932,7 @@ export class DirectoryStore {
+@@ -920,7 +949,7 @@ export class DirectoryStore {
      return next === security ? { ok: true, message: '' } : this.changeGpo(name, 'nTSecurityDescriptor', next);
    }
  
@@ -3033,7 +3471,7 @@ index 2e6bb1178..cf402dbc4 100644
      const wellKnown = DIRECTORY_WELL_KNOWN_TRUSTEES.find(([, known]) => known === sid);
      if (wellKnown !== undefined) return { trustee: wellKnown[0], sid, trusteeType: 'WellKnownGroup' };
      const [entry] = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'objectSid', value: sid });
-@@ -929,9 +941,9 @@ export class DirectoryStore {
+@@ -929,9 +958,9 @@ export class DirectoryStore {
      return { trustee: firstOf(entry.attributes.get('samaccountname')), sid, trusteeType: type };
    }
  
@@ -3045,7 +3483,7 @@ index 2e6bb1178..cf402dbc4 100644
      if (wellKnown !== undefined && (type === '' || type.toLowerCase() === 'group')) return wellKnown[1];
      const names = type === '' || type.toLowerCase() === 'computer' ? [leaf, `${leaf.replace(/\$$/, '')}$`] : [leaf];
      for (const value of names) {
-@@ -957,8 +969,7 @@ export class DirectoryStore {
+@@ -957,8 +986,7 @@ export class DirectoryStore {
        const kept = encodeGpLinksInOrder(orderedGpLinks((holder.attributes.get('gplink') ?? []).map(decodeGpLink).filter(link => link.gpoDn.toLowerCase() !== gpoDn.toLowerCase())));
        this.tree.modifyEntry(holder.dn, [{ op: 'replace', type: 'gPLink', values: kept }]);
      }
@@ -3055,7 +3493,7 @@ index 2e6bb1178..cf402dbc4 100644
    }
  
    /** `Rename-GPO` — renames the container and rewrites every link that names it. */
-@@ -1140,14 +1151,11 @@ export class DirectoryStore {
+@@ -1140,14 +1168,11 @@ export class DirectoryStore {
  
    // ─── Users ──────────────────────────────────────────────────────────
  
@@ -3071,7 +3509,7 @@ index 2e6bb1178..cf402dbc4 100644
      const res = this.createUserEntry(sam, {
        password: opts.password, fullName: opts.fullName ?? '', containerDn, enabled: opts.enabled,
        department: opts.department, title: opts.title, emailAddress: opts.emailAddress,
-@@ -1158,16 +1166,20 @@ export class DirectoryStore {
+@@ -1158,16 +1183,20 @@ export class DirectoryStore {
      });
      if (!res.ok) return res;
      if (opts.cannotChangePassword) this.setCannotChangePassword(sam, true);
@@ -3096,7 +3534,7 @@ index 2e6bb1178..cf402dbc4 100644
      for (const spec of USER_FLAGS) {
        const wanted = opts.flags?.[spec.parameter];
        if (wanted !== undefined) uac = applyUserFlag(uac, spec, wanted);
-@@ -1178,7 +1190,7 @@ export class DirectoryStore {
+@@ -1178,7 +1207,7 @@ export class DirectoryStore {
        name: [opts.commonName || sam],
        sAMAccountName: [sam],
        userPrincipalName: [`${sam}@${this.dnsName}`],
@@ -3105,7 +3543,7 @@ index 2e6bb1178..cf402dbc4 100644
        userAccountControl: [String(uac)],
        userPassword: [opts.password],
        displayName: opts.fullName ? [opts.fullName] : [],
-@@ -1212,7 +1224,7 @@ export class DirectoryStore {
+@@ -1212,7 +1241,7 @@ export class DirectoryStore {
  
    private findUserEntry(sam: string): DirectoryEntry | null {
      const [entry] = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam })
@@ -3114,7 +3552,7 @@ index 2e6bb1178..cf402dbc4 100644
      return entry ?? null;
    }
  
-@@ -1225,7 +1237,7 @@ export class DirectoryStore {
+@@ -1225,7 +1254,7 @@ export class DirectoryStore {
    listUsers(): AdUser[] {
      this.expireMemberships();
      return this.tree.allDescendants(this.tree.getRootDn())
@@ -3123,7 +3561,7 @@ index 2e6bb1178..cf402dbc4 100644
        .map(e => this.projectUser(e));
    }
  
-@@ -1304,20 +1316,9 @@ export class DirectoryStore {
+@@ -1304,20 +1333,9 @@ export class DirectoryStore {
      };
    }
  
@@ -3145,7 +3583,7 @@ index 2e6bb1178..cf402dbc4 100644
      const changes: { op: 'replace' | 'add' | 'delete'; type: string; values: string[] }[] = [];
      if (opts.samAccountName !== undefined && opts.samAccountName.toLowerCase() !== sam.toLowerCase()) {
        if (this.findUserEntry(opts.samAccountName)) return { ok: false, message: 'The specified account already exists' };
-@@ -1331,7 +1332,6 @@ export class DirectoryStore {
+@@ -1331,7 +1349,6 @@ export class DirectoryStore {
      if (opts.changePasswordAtLogon !== undefined && opts.password === undefined) {
        changes.push({ op: 'replace', type: 'pwdLastSet', values: [opts.changePasswordAtLogon ? '0' : fileTimeValue(this.now())] });
      }
@@ -3153,7 +3591,7 @@ index 2e6bb1178..cf402dbc4 100644
      for (const [type, value] of Object.entries(opts.attributes ?? {})) changes.push({ op: 'replace', type, values: value === '' ? [] : [value] });
      if (opts.fullName !== undefined) changes.push({ op: 'replace', type: 'displayName', values: opts.fullName ? [opts.fullName] : [] });
      if (opts.password !== undefined) {
-@@ -1345,6 +1345,7 @@ export class DirectoryStore {
+@@ -1345,6 +1362,7 @@ export class DirectoryStore {
      if (opts.profilePath !== undefined) changes.push({ op: 'replace', type: 'profilePath', values: opts.profilePath ? [opts.profilePath] : [] });
      if (opts.homeDirectory !== undefined) changes.push({ op: 'replace', type: 'homeDirectory', values: opts.homeDirectory ? [opts.homeDirectory] : [] });
      if (opts.homeDrive !== undefined) changes.push({ op: 'replace', type: 'homeDrive', values: opts.homeDrive ? [opts.homeDrive] : [] });
@@ -3161,7 +3599,7 @@ index 2e6bb1178..cf402dbc4 100644
      this.tree.modifyEntry(entry.dn, changes);
      return { ok: true, message: '' };
    }
-@@ -1435,9 +1436,10 @@ export class DirectoryStore {
+@@ -1435,9 +1453,10 @@ export class DirectoryStore {
    constructedAttributes(entry: DirectoryEntry, wanted: readonly string[]): Array<{ type: string; values: string[] }> {
      const asked = new Set(wanted.map(name => name.toLowerCase()));
      const constructors: Array<readonly [string, () => string | null]> = [
@@ -3175,7 +3613,7 @@ index 2e6bb1178..cf402dbc4 100644
        ...(dnEquals(entry.dn, this.tree.getRootDn()) ? [
          ['minPwdAge', () => this.ageInterval(this.passwordAgesOf(null).minimum)],
          ['maxPwdAge', () => this.ageInterval(this.passwordAgesOf(null).maximum)],
-@@ -1458,6 +1460,42 @@ export class DirectoryStore {
+@@ -1458,6 +1477,42 @@ export class DirectoryStore {
      });
    }
  
@@ -3218,7 +3656,7 @@ index 2e6bb1178..cf402dbc4 100644
    private ageInterval(days: number): string {
      return String(BigInt(-Math.round(days * 86_400)) * 10_000_000n);
    }
-@@ -1471,7 +1509,7 @@ export class DirectoryStore {
+@@ -1471,7 +1526,7 @@ export class DirectoryStore {
    }
  
    private passwordNeverExpires(entry: DirectoryEntry): boolean {
@@ -3227,7 +3665,7 @@ index 2e6bb1178..cf402dbc4 100644
    }
  
    private passwordExpiry(entry: DirectoryEntry): Date | null {
-@@ -1509,12 +1547,7 @@ export class DirectoryStore {
+@@ -1509,12 +1564,7 @@ export class DirectoryStore {
    }
  
    private uacAfter(entry: DirectoryEntry, flags: Record<string, boolean | undefined>): number {
@@ -3241,7 +3679,7 @@ index 2e6bb1178..cf402dbc4 100644
    }
  
    /** `Unlock-ADAccount` — clears `lockoutTime` and the bad-password counter; an account that is not locked is left as it is, as in real AD. */
-@@ -1564,46 +1597,27 @@ export class DirectoryStore {
+@@ -1564,46 +1614,27 @@ export class DirectoryStore {
    }
  
    private listUserEntries(): DirectoryEntry[] {
@@ -3292,7 +3730,7 @@ index 2e6bb1178..cf402dbc4 100644
    }
  
    // ─── AD Recycle Bin / Optional Features ─────────────────────────────
-@@ -1617,26 +1631,46 @@ export class DirectoryStore {
+@@ -1617,26 +1648,46 @@ export class DirectoryStore {
    getOptionalFeature(name: string): { name: string; enabledScopes: string[] } | null {
      const feature = findOptionalFeature(name);
      if (!feature) return null;
@@ -3347,7 +3785,7 @@ index 2e6bb1178..cf402dbc4 100644
    }
  
    forestMode(): string {
-@@ -1645,62 +1679,65 @@ export class DirectoryStore {
+@@ -1645,62 +1696,70 @@ export class DirectoryStore {
  
    private isRecycleBinEnabled(): boolean { return this.isOptionalFeatureEnabled(RECYCLE_BIN_FEATURE); }
  
@@ -3395,12 +3833,17 @@ index 2e6bb1178..cf402dbc4 100644
 +    return refusal === null ? { ok: true, message: '' } : { ok: false, message: deletionRefusalText(refusal) };
 +  }
 +
++  garbageCollectionHours(): number {
++    return Number(this.directoryServiceValue('garbagecollperiod')) || DEFAULT_GARBAGE_COLLECTION_HOURS;
++  }
++
++  private directoryServiceValue(attribute: string): string {
++    return firstOf(this.tree.getByDn(this.directoryServiceDn)?.attributes.get(attribute));
++  }
++
 +  collectGarbage(): void {
-+    const service = this.tree.getByDn(this.directoryServiceDn)?.attributes;
-+    const days = (attribute: string, fallback: number): number => {
-+      const stored = Number(firstOf(service?.get(attribute)) || fallback);
-+      return Math.max(MINIMUM_LIFETIME_DAYS, stored);
-+    };
++    const days = (attribute: string, fallback: number): number =>
++      Math.max(MINIMUM_LIFETIME_DAYS, Number(this.directoryServiceValue(attribute) || fallback));
 +    const tombstoneDays = days('tombstonelifetime', UNSET_TOMBSTONE_LIFETIME_DAYS);
 +    this.deletion.collectGarbage({ tombstoneDays, deletedObjectDays: days('msds-deletedobjectlifetime', tombstoneDays) });
 +  }
@@ -3465,7 +3908,7 @@ index 2e6bb1178..cf402dbc4 100644
    }
  
    // ─── Generic AD objects (Get-ADObject / Set-ADObject) ────────────────
-@@ -1721,7 +1758,7 @@ export class DirectoryStore {
+@@ -1721,7 +1780,7 @@ export class DirectoryStore {
        dn: formatDN(entry.dn),
        name: firstOf(entry.attributes.get('cn')) || firstOf(entry.attributes.get('ou')) || firstOf(entry.attributes.get('samaccountname')),
        objectClass: this.genericObjectClassOf(entry),
@@ -3474,7 +3917,7 @@ index 2e6bb1178..cf402dbc4 100644
        lastKnownParent: firstOf(entry.attributes.get('lastknownparent')) || undefined,
        whenChanged: firstOf(entry.attributes.get('whenchanged')) || undefined,
        attributes,
-@@ -1729,11 +1766,8 @@ export class DirectoryStore {
+@@ -1729,11 +1788,8 @@ export class DirectoryStore {
    }
  
    getObjectByDn(rawDn: string, includeDeleted: boolean): AdGenericObject | null {
@@ -3488,7 +3931,7 @@ index 2e6bb1178..cf402dbc4 100644
    }
  
    /** `Get-ADObject -Filter {...} [-SearchBase <dn>] [-IncludeDeletedObjects]` — every real object in the tree (any class), for the cmdlet layer's own generic `-Filter` clause matching. */
-@@ -1742,8 +1776,7 @@ export class DirectoryStore {
+@@ -1742,8 +1798,7 @@ export class DirectoryStore {
      if (opts.searchBaseDn) {
        try { baseDn = parseDN(opts.searchBaseDn); } catch { /* fall back to the root */ }
      }
@@ -3498,7 +3941,7 @@ index 2e6bb1178..cf402dbc4 100644
        .map(e => this.projectGenericObject(e));
    }
  
-@@ -1770,18 +1803,41 @@ export class DirectoryStore {
+@@ -1770,18 +1825,41 @@ export class DirectoryStore {
  
    /** `Add-KdsRootKey` — the forest-wide secret every gMSA's managed password is derived from in real AD; this simulator only needs its presence (as a real prerequisite `New-ADServiceAccount` enforces), not the actual key-derivation cryptography. */
    addKdsRootKey(): { keyId: string; effectiveTime: string } {
@@ -3544,7 +3987,7 @@ index 2e6bb1178..cf402dbc4 100644
        return { ok: false, message: 'The Key Distribution Services root key is not yet available. Run Add-KdsRootKey first.' };
      }
      const containerDn = this.resolveOuContainer(opts.path, this.usersOuDn);
-@@ -1904,11 +1960,7 @@ export class DirectoryStore {
+@@ -1904,11 +1982,7 @@ export class DirectoryStore {
        const holder = this.findUserEntry(newSam) ?? this.findGroupEntry(newSam);
        if (newSam === '' || (holder !== null && holder !== entry)) return { ok: false, message: 'The specified account already exists' };
      }
@@ -3557,7 +4000,7 @@ index 2e6bb1178..cf402dbc4 100644
      return { ok: true, message: '' };
    }
  
-@@ -1930,12 +1982,12 @@ export class DirectoryStore {
+@@ -1930,12 +2004,12 @@ export class DirectoryStore {
  
    private findGroupEntry(sam: string): DirectoryEntry | null {
      const [entry] = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam })
@@ -3572,7 +4015,7 @@ index 2e6bb1178..cf402dbc4 100644
    }
  
    getGroup(sam: string): AdGroup | null {
-@@ -1944,6 +1996,22 @@ export class DirectoryStore {
+@@ -1944,6 +2018,22 @@ export class DirectoryStore {
      return entry ? this.projectGroup(entry) : null;
    }
  
@@ -3595,7 +4038,7 @@ index 2e6bb1178..cf402dbc4 100644
    getGroupSid(sam: string): string | null {
      const entry = this.findGroupEntry(sam);
      return entry === null ? null : firstOf(entry.attributes.get('objectsid')) || null;
-@@ -2090,9 +2158,7 @@ export class DirectoryStore {
+@@ -2090,9 +2180,7 @@ export class DirectoryStore {
        resolved.push(member);
      }
      for (const member of resolved) {
@@ -3606,7 +4049,7 @@ index 2e6bb1178..cf402dbc4 100644
      }
      return { ok: true, message: '' };
    }
-@@ -2187,22 +2253,15 @@ export class DirectoryStore {
+@@ -2187,22 +2275,15 @@ export class DirectoryStore {
        cn: [name],
        sAMAccountName: [`${name}$`],
        objectSid: [this.nextObjectSid()],
@@ -3631,7 +4074,7 @@ index 2e6bb1178..cf402dbc4 100644
    private findComputerEntry(name: string): DirectoryEntry | null {
      // `cn` holds the bare machine name, but callers resolving a group
      // member identity (PRD-Wecutil.md §2.1 P2) pass the real
-@@ -2210,7 +2269,7 @@ export class DirectoryStore {
+@@ -2210,7 +2291,7 @@ export class DirectoryStore {
      // trailing `$` before searching so both forms resolve.
      const cn = name.endsWith('$') ? name.slice(0, -1) : name;
      const computers = (attr: string, value: string) => this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr, value })
@@ -3640,7 +4083,7 @@ index 2e6bb1178..cf402dbc4 100644
      const [bySam] = computers('sAMAccountName', `${cn}$`);
      if (bySam) return bySam;
      const [byName] = computers('cn', cn).filter(e => firstOf(e.attributes.get('samaccountname')) === '' || firstOf(e.attributes.get('samaccountname')) === `${cn}$`);
-@@ -2225,7 +2284,7 @@ export class DirectoryStore {
+@@ -2225,7 +2306,7 @@ export class DirectoryStore {
        cn: [name],
        sAMAccountName: [`${name}$`],
        objectSid: [this.nextObjectSid()],
@@ -3649,7 +4092,7 @@ index 2e6bb1178..cf402dbc4 100644
        userPassword: [machineSecret],
        servicePrincipalName: [
          `ldap/${name}`, `ldap/${name}.${this.dnsName}`, `ldap/${name}.${this.dnsName}/${this.dnsName}`,
-@@ -2251,7 +2310,7 @@ export class DirectoryStore {
+@@ -2251,7 +2332,7 @@ export class DirectoryStore {
  
    listComputers(): AdComputer[] {
      this.expireMemberships();
@@ -3658,7 +4101,7 @@ index 2e6bb1178..cf402dbc4 100644
    }
  
    private projectComputer(entry: DirectoryEntry): AdComputer {
-@@ -2263,6 +2322,7 @@ export class DirectoryStore {
+@@ -2263,6 +2344,7 @@ export class DirectoryStore {
        servicePrincipalNames: entry.attributes.get('serviceprincipalname') ?? [],
        sam: firstOf(entry.attributes.get('samaccountname')),
        sid: firstOf(entry.attributes.get('objectsid')),
@@ -3666,7 +4109,7 @@ index 2e6bb1178..cf402dbc4 100644
        guid: firstOf(entry.attributes.get('objectguid')),
        lastLogonDate: fileTimeInstant(firstOf(entry.attributes.get('lastlogontimestamp'))),
      };
-@@ -2284,7 +2344,7 @@ export class DirectoryStore {
+@@ -2284,7 +2366,7 @@ export class DirectoryStore {
    findComputerByServicePrincipal(servicePrincipal: string): string | null {
      const wanted = servicePrincipal.toLowerCase();
      const [entry] = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'present', attr: 'servicePrincipalName' })
@@ -3675,7 +4118,7 @@ index 2e6bb1178..cf402dbc4 100644
          && (candidate.attributes.get('serviceprincipalname') ?? []).some((value) => value.toLowerCase() === wanted));
      return entry === undefined ? null : firstOf(entry.attributes.get('cn')) || null;
    }
-@@ -2300,7 +2360,7 @@ export class DirectoryStore {
+@@ -2300,7 +2382,7 @@ export class DirectoryStore {
      const entry = this.findComputerEntry(name);
      if (!entry) return { ok: false, message: `Cannot find an object with identity: '${name}'.` };
      const holders = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: newSam })
@@ -3684,7 +4127,7 @@ index 2e6bb1178..cf402dbc4 100644
      if (newSam === '' || holders.length > 0) return { ok: false, message: 'The specified account already exists' };
      this.tree.modifyEntry(entry.dn, [{ op: 'replace', type: 'sAMAccountName', values: [newSam] }]);
      return { ok: true, message: '' };
-@@ -2331,6 +2391,7 @@ export class DirectoryStore {
+@@ -2331,6 +2413,7 @@ export class DirectoryStore {
    ensureKrbtgtPrincipal(secret: string): DirOpResult {
      if (this.findUserEntry('krbtgt')) return { ok: true, message: '' };
      const created = this.createUserEntry('krbtgt', {
@@ -3692,7 +4135,7 @@ index 2e6bb1178..cf402dbc4 100644
        password: secret, fullName: 'Key Distribution Center Service Account',
        containerDn: this.usersOuDn, enabled: false,
        attributes: { description: 'Key Distribution Center Service Account' },
-@@ -2345,41 +2406,15 @@ export class DirectoryStore {
+@@ -2345,41 +2428,15 @@ export class DirectoryStore {
      return entry ? firstOf(entry.attributes.get('samaccountname')) : identity;
    }
  
@@ -3738,14 +4181,15 @@ index 2e6bb1178..cf402dbc4 100644
      try {
        const parsed = parseDN(rawDn);
        const direct = this.tree.getByDn(parsed);
-@@ -2388,6 +2423,36 @@ export class DirectoryStore {
+@@ -2388,25 +2445,128 @@ export class DirectoryStore {
      return this.tree.getByDn(this.ouDn(this.resolveIdentity(rawDn)));
    }
  
-+  completeCreation(dn: DistinguishedName, creator: string | null): void {
++  completeCreation(dn: DistinguishedName, creation: ObjectCreation): void {
 +    const entry = this.tree.getByDn(dn);
 +    if (entry === null) return;
-+    if (creator !== null) this.grantToCreator(dn, entry.attributes.get('objectclass')?.at(-1) ?? 'top', creator);
++    if (creation.owner !== undefined) this.secure(entry, { owner: creation.owner });
++    if (creation.creator !== undefined) this.grantToCreator(entry, creation.creator);
 +    const stamps: Modification[] = [];
 +    if (!entry.attributes.has('whencreated')) stamps.push({ op: 'replace', type: 'whenCreated', values: [this.now().toISOString()] });
 +    if (entry.attributes.has('userpassword') && !entry.attributes.has('pwdlastset')) stamps.push({ op: 'replace', type: 'pwdLastSet', values: [fileTimeValue(this.now())] });
@@ -3760,74 +4204,137 @@ index 2e6bb1178..cf402dbc4 100644
 +    if (group && !this.holdsMember(group, formatDN(memberDn))) this.tree.addMember(group.dn, formatDN(memberDn));
 +  }
 +
-+  private grantToCreator(dn: DistinguishedName, objectClass: string, creator: string): void {
-+    const rules = this.accessControl().creatorRules(objectClass, creator);
-+    if (rules.length > 0) this.setAcl(formatDN(dn), [...(this.getAcl(formatDN(dn)) ?? []), ...rules]);
++  private grantToCreator(entry: DirectoryEntry, creator: string): void {
++    const granted = this.accessControl().creatorRules(entry.attributes.get('objectclass')?.at(-1) ?? 'top', creator);
++    if (granted.length > 0) this.secure(entry, { rules: [...this.securityAt(entry).rules, ...granted] });
++  }
++
++  private secure(entry: DirectoryEntry, change: Partial<ObjectSecurity>): void {
++    this.acls.set(formatDN(entry.dn).toLowerCase(), { ...this.securityAt(entry), ...change });
++    this.tree.modifyEntry(entry.dn, []);
 +  }
 +
 +  private moveAcl(from: DistinguishedName, to: DistinguishedName | null): void {
-+    const rules = this.acls.get(formatDN(from).toLowerCase());
-+    if (rules === undefined) return;
++    const security = this.acls.get(formatDN(from).toLowerCase());
++    if (security === undefined) return;
 +    this.acls.delete(formatDN(from).toLowerCase());
-+    if (to !== null) this.acls.set(formatDN(to).toLowerCase(), rules);
++    if (to !== null) this.acls.set(formatDN(to).toLowerCase(), security);
 +  }
 +
    getAcl(dn: string): AdAccessRule[] | null {
      const entry = this.resolveTargetEntry(dn);
-     if (!entry) return null;
-@@ -2395,11 +2460,32 @@ export class DirectoryStore {
-     return this.acls.get(formatDN(entry.dn).toLowerCase()) ?? [];
-   }
- 
+-    if (!entry) return null;
+-    if (hasObjectClass(entry, 'groupPolicyContainer')) return accessRulesOf(this.gpoSecurity(entry), sid => this.trusteeAt(sid).trustee);
+-    return this.acls.get(formatDN(entry.dn).toLowerCase()) ?? [];
++    return entry === null ? null : [...this.securityAt(entry).rules];
++  }
++
++  securityAt(entry: DirectoryEntry): ObjectSecurity {
++    const stored = this.acls.get(formatDN(entry.dn).toLowerCase()) ?? { rules: [] };
++    if (hasObjectClass(entry, 'groupPolicyContainer')) return { ...stored, rules: accessRulesOf(this.gpoSecurity(entry), sid => this.trusteeAt(sid).trustee) };
++    if (!stored.rules.some(rule => rule.identitySam.startsWith('S-1-'))) return stored;
++    return { ...stored, rules: stored.rules.map(rule => (rule.identitySam.startsWith('S-1-') ? { ...rule, identitySam: this.trusteeAt(rule.identitySam).trustee } : rule)) };
++  }
++
++  ownerOf(entry: DirectoryEntry): string {
++    return this.securityAt(entry).owner ?? `${this.domainSidPrefix}-${DOMAIN_ADMINS_RID}`;
++  }
++
++  describeSecurity(dn: string): { owner: string; isProtected: boolean } | null {
++    const entry = this.resolveTargetEntry(dn);
++    if (entry === null) return null;
++    const { trustee } = this.trusteeAt(this.ownerOf(entry));
++    return { owner: trustee.includes('\\') || trustee.startsWith('S-1-') ? trustee : `${this.netbiosName}\\${trustee}`, isProtected: this.securityAt(entry).isProtected === true };
++  }
++
 +  securityDescriptorOf(entry: DirectoryEntry): string {
-+    if (hasObjectClass(entry, 'groupPolicyContainer')) return this.gpoSecurity(entry);
++    if (hasObjectClass(entry, 'groupPolicyContainer')) return `O:${this.ownerOf(entry)}${this.gpoSecurity(entry)}`;
 +    const sidOf = (name: string): string | null => this.sidOfTrustee(name);
-+    const expressed = (this.getAcl(formatDN(entry.dn)) ?? []).filter(rule => describesInSddl(rule, sidOf));
-+    return securityOfAccessRules(expressed, name => sidOf(name) ?? name, '');
++    const security = this.securityAt(entry);
++    return descriptorOf({ ...security, rules: security.rules.filter(rule => describesInSddl(rule, sidOf)) }, this.ownerOf(entry), name => sidOf(name) ?? name);
 +  }
 +
 +  writeSecurityDescriptor(dn: DistinguishedName, descriptor: string): void {
 +    const entry = this.tree.getByDn(dn);
-+    if (entry !== null && hasObjectClass(entry, 'groupPolicyContainer')) {
-+      this.changeGpo(firstOf(entry.attributes.get('displayname')), 'nTSecurityDescriptor', descriptor);
++    if (entry === null) return;
++    const { owner, isProtected, rules } = objectSecurityOf(descriptor, sid => this.trusteeAt(sid).trustee);
++    if (owner !== undefined) this.secure(entry, { owner: this.sidOfTrustee(directoryTrustee(owner)) ?? owner });
++    if (hasObjectClass(entry, 'groupPolicyContainer')) {
++      this.changeGpo(firstOf(entry.attributes.get('displayname')), 'nTSecurityDescriptor', descriptor.slice(descriptor.indexOf('D:')));
 +      return;
 +    }
-+    const unexpressed = (this.getAcl(formatDN(dn)) ?? []).filter(rule => !describesInSddl(rule, name => this.sidOfTrustee(name)));
-+    this.setAcl(formatDN(dn), [...accessRulesOf(descriptor, sid => this.trusteeAt(sid).trustee), ...unexpressed]);
++    const unexpressed = this.securityAt(entry).rules.filter(rule => !describesInSddl(rule, name => this.sidOfTrustee(name)));
++    this.secure(entry, { rules: [...rules, ...unexpressed], isProtected });
+   }
+ 
+-  setAcl(dn: string, rules: AdAccessRule[]): DirOpResult {
++  replicatedAttributes(entry: DirectoryEntry): Record<string, string[]> {
++    const attributes = Object.fromEntries([...entry.attributes].filter(([name]) => !NON_REPLICATED_ATTRIBUTES.has(name)));
++    const isSecured = this.acls.has(formatDN(entry.dn).toLowerCase()) && !hasObjectClass(entry, 'groupPolicyContainer');
++    return isSecured ? { ...attributes, [SECURITY_DESCRIPTOR]: [this.securityDescriptorOf(entry)] } : attributes;
 +  }
 +
 +  protected sidOfTrustee(name: string): string | null {
 +    return name.startsWith('S-1-') ? name : this.trusteeSid(name, '');
 +  }
 +
-   setAcl(dn: string, rules: AdAccessRule[]): DirOpResult {
++  setAcl(dn: string, rules: AdAccessRule[], owner?: string): DirOpResult {
      const entry = this.resolveTargetEntry(dn);
      if (!entry) return { ok: false, message: `Cannot find path '${dn}' because it does not exist.` };
++    const ownerSid = owner === undefined ? undefined : this.sidOfTrustee(owner);
++    if (ownerSid === null) return { ok: false, message: UNRESOLVED_TRUSTEE };
++    if (ownerSid !== undefined && ownerSid !== this.ownerOf(entry)) this.secure(entry, { owner: ownerSid });
      if (hasObjectClass(entry, 'groupPolicyContainer')) {
 -      const security = securityOfAccessRules(rules, name => (name.startsWith('S-1-') ? name : this.trusteeSid(name, '') ?? name));
 +      const security = securityOfAccessRules(rules, name => this.sidOfTrustee(name) ?? name);
        return this.changeGpo(firstOf(entry.attributes.get('displayname')), 'nTSecurityDescriptor', security);
      }
-     const resolved = rules.map(r => ({ ...r, identitySam: this.resolveSidToSam(r.identitySam) }));
+-    const resolved = rules.map(r => ({ ...r, identitySam: this.resolveSidToSam(r.identitySam) }));
+-    this.acls.set(formatDN(entry.dn).toLowerCase(), resolved);
++    this.secure(entry, { rules: rules.map(r => ({ ...r, identitySam: this.resolveSidToSam(r.identitySam) })) });
+     return { ok: true, message: '' };
+   }
+ 
++  protectAdministrators(): void {
++    const holder = this.tree.getByDn(this.adminSdHolderDn);
++    if (holder === null) return;
++    const wanted = this.securityDescriptorOf(holder);
++    const accounts = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'present', attr: 'sAMAccountName' });
++    for (const entry of accounts.filter(account => this.isProtectedAccount(account))) {
++      if (this.securityDescriptorOf(entry) !== wanted) this.secure(entry, { ...this.securityAt(holder), owner: this.ownerOf(holder) });
++      if (firstOf(entry.attributes.get('admincount')) !== '1') this.tree.modifyEntry(entry.dn, [{ op: 'replace', type: 'adminCount', values: ['1'] }]);
++    }
++  }
++
++  private isProtectedAccount(entry: DirectoryEntry): boolean {
++    const isGroup = hasObjectClass(entry, 'group');
++    if (hasObjectClass(entry, 'computer') || (!isGroup && !hasObjectClass(entry, 'user'))) return false;
++    if (isGroup && this.projectGroup(entry).category !== 'Security') return false;
++    const { sids } = directoryRequester(this.tree, firstOf(entry.attributes.get('samaccountname')));
++    return isProtectedPrincipal(firstOf(entry.attributes.get('objectsid')), sids, this.domainSidPrefix);
++  }
++
+   // ─── Identity resolution / LDAP bind ────────────────────────────────
+ 
+   /** Resolves an AD "-Identity"-style argument (a full DN, a UPN, or a bare sAMAccountName) down to a plain sam, for cmdlets and LDAP simple-bind names alike. */
 diff --git a/src/network/devices/windows/server/ad/RemoteDirectoryStore.ts b/src/network/devices/windows/server/ad/RemoteDirectoryStore.ts
 new file mode 100644
-index 000000000..cd87d06c9
+index 000000000..f1797ae1b
 --- /dev/null
 +++ b/src/network/devices/windows/server/ad/RemoteDirectoryStore.ts
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,121 @@
 +import type { AdAccessRule } from './AdTypes';
-+import { DirectoryStore, type DirOpResult } from './DirectoryStore';
++import { DirectoryStore, UNRESOLVED_TRUSTEE, type DirOpResult } from './DirectoryStore';
 +import { findOptionalFeature } from './adOptionalFeatures';
 +import { DEFAULT_AD_FUNCTIONAL_LEVEL, functionalLevelOfRank } from './adFunctionalLevels';
-+import { accessRulesOf, describesInSddl, securityOfAccessRules } from './gpoSecurity';
++import { describesInSddl } from './gpoSecurity';
++import { descriptorOf, objectSecurityOf, type ObjectSecurity } from './objectSecurity';
 +import type { DirectoryEntry } from './ldap/DirectoryTree';
 +import { ENABLE_OPTIONAL_FEATURE, ROLE_OPERATIONS, type FsmoRole } from './ldap/directoryOperations';
 +import type { LdapClient } from './ldap/LdapClient';
 +import { DirectoryWriteRefusal, RemoteDirectoryTree } from './ldap/RemoteDirectoryTree';
 +import { formatDN, parseDN, type DistinguishedName } from './ldap/LdapDN';
 +import type { AttributeSchema, ObjectClassSchema, SchemaOpResult } from './schema/SchemaValidator';
-+
-+const UNRESOLVED_TRUSTEE = 'Some or all identity references could not be translated.';
 +
 +export interface RemoteDomain {
 +  readonly dnsName: string;
@@ -3886,19 +4393,18 @@ index 000000000..cd87d06c9
 +    return super.newObjectClass(definition);
 +  }
 +
-+  override getAcl(dn: string): AdAccessRule[] | null {
-+    const entry = this.resolveTargetEntry(dn);
-+    return entry === null ? null : accessRulesOf(this.securityDescriptorOf(entry), (sid) => this.trusteeAt(sid).trustee);
++  override securityAt(entry: DirectoryEntry): ObjectSecurity {
++    return objectSecurityOf(this.securityDescriptorOf(entry), (sid) => this.trusteeAt(sid).trustee);
 +  }
 +
-+  override setAcl(dn: string, rules: AdAccessRule[]): DirOpResult {
++  override setAcl(dn: string, rules: AdAccessRule[], owner?: string): DirOpResult {
 +    const entry = this.resolveTargetEntry(dn);
 +    if (entry === null) return super.setAcl(dn, rules);
 +    const sidOf = (name: string): string | null => this.sidOfTrustee(name);
-+    if (!rules.every((rule) => describesInSddl(rule, sidOf))) return { ok: false, message: UNRESOLVED_TRUSTEE };
-+    const current = this.securityDescriptorOf(entry);
-+    const wanted = securityOfAccessRules(rules, (name) => sidOf(name) ?? name, /D:([A-Z]*)/.exec(current)?.[1] ?? '');
-+    if (wanted !== current) this.remote.writeSecurity(formatDN(entry.dn), wanted);
++    const ownerSid = owner === undefined ? this.ownerOf(entry) : sidOf(owner);
++    if (ownerSid === null || !rules.every((rule) => describesInSddl(rule, sidOf))) return { ok: false, message: UNRESOLVED_TRUSTEE };
++    const wanted = descriptorOf({ ...this.securityAt(entry), rules, owner: ownerSid }, ownerSid, (name) => sidOf(name) ?? name);
++    if (wanted !== this.securityDescriptorOf(entry)) this.remote.writeSecurity(formatDN(entry.dn), wanted);
 +    return { ok: true, message: '' };
 +  }
 +
@@ -4051,7 +4557,7 @@ index 7d090c16e..844566a72 100644
  export const NEVER_EXPIRES = '9223372036854775807';
 diff --git a/src/network/devices/windows/server/ad/classSecurity.ts b/src/network/devices/windows/server/ad/classSecurity.ts
 new file mode 100644
-index 000000000..519668715
+index 000000000..0da1b8c92
 --- /dev/null
 +++ b/src/network/devices/windows/server/ad/classSecurity.ts
 @@ -0,0 +1,65 @@
@@ -4110,7 +4616,7 @@ index 000000000..519668715
 +
 +const DIRECTORY_ALIASES: Readonly<Record<string, string>> = {
 +  DA: 'domain admins', EA: 'enterprise admins', AO: 'account operators', PO: 'print operators', CA: 'cert publishers',
-+  RO: 'enterprise read-only domain controllers',
++  RO: 'enterprise read-only domain controllers', PS: 'self',
 +};
 +
 +export function directoryTrustee(sid: string): string {
@@ -5101,7 +5607,7 @@ index a5034b15b..675c3bdc6 100644
    noSuchObject: 32,
    invalidDNSyntax: 34,
 diff --git a/src/network/devices/windows/server/ad/ldap/LdapServer.ts b/src/network/devices/windows/server/ad/ldap/LdapServer.ts
-index 6043629ae..67c59e4de 100644
+index 6043629ae..eaf075a47 100644
 --- a/src/network/devices/windows/server/ad/ldap/LdapServer.ts
 +++ b/src/network/devices/windows/server/ad/ldap/LdapServer.ts
 @@ -12,14 +12,19 @@
@@ -5285,11 +5791,12 @@ index 6043629ae..67c59e4de 100644
            });
          }
          if (paged.responseControls) responseControls.push(...paged.responseControls);
-@@ -411,7 +484,10 @@ export class LdapServerHandler {
+@@ -411,7 +484,11 @@ export class LdapServerHandler {
          if (!dn) { this.reply(socket, msg.messageID, { kind: 'addResponse', result: ldapResult(LdapResultCode.invalidDNSyntax) }); return; }
          const attrs: Record<string, string[]> = {};
          for (const a of op.attributes) attrs[a.type] = a.values;
 -        const res = this.ctx.tree.addEntry(dn, attrs);
++        for (const { type, value } of dn[0] ?? []) if (!Object.keys(attrs).some((name) => name.toLowerCase() === type.toLowerCase())) attrs[type.toLowerCase()] = [value];
 +        const decision = this.ctx.writeAccess?.admitAdd(this.subject, dn, attrs) ?? { admitted: attrs, written: undefined };
 +        if ('refusal' in decision) { this.reply(socket, msg.messageID, { kind: 'addResponse', result: decision.refusal }); return; }
 +        const res = this.audited(dn, () => this.ctx.tree.addEntry(dn, decision.admitted));
@@ -5297,7 +5804,7 @@ index 6043629ae..67c59e4de 100644
          this.reply(socket, msg.messageID, {
            kind: 'addResponse',
            result: res.ok ? ldapResult(LdapResultCode.success) : ldapResult(treeMessageToResultCode(res.message), '', res.message),
-@@ -420,18 +496,34 @@ export class LdapServerHandler {
+@@ -420,18 +497,34 @@ export class LdapServerHandler {
        }
        case 'modifyRequest': {
          if (!this.authenticated) { this.reply(socket, msg.messageID, { kind: 'modifyResponse', result: NOT_BOUND }); return; }
@@ -5340,7 +5847,7 @@ index 6043629ae..67c59e4de 100644
          this.reply(socket, msg.messageID, {
            kind: 'modifyResponse',
            result: res.ok ? ldapResult(LdapResultCode.success) : ldapResult(treeMessageToResultCode(res.message), '', res.message),
-@@ -442,10 +534,21 @@ export class LdapServerHandler {
+@@ -442,10 +535,21 @@ export class LdapServerHandler {
          if (!this.authenticated) { this.reply(socket, msg.messageID, { kind: 'delResponse', result: NOT_BOUND }); return; }
          const dn = this.tryParseDn(op.entry);
          if (!dn) { this.reply(socket, msg.messageID, { kind: 'delResponse', result: ldapResult(LdapResultCode.invalidDNSyntax) }); return; }
@@ -5364,7 +5871,7 @@ index 6043629ae..67c59e4de 100644
          });
          return;
        }
-@@ -453,7 +556,7 @@ export class LdapServerHandler {
+@@ -453,7 +557,7 @@ export class LdapServerHandler {
          if (!this.authenticated) { this.reply(socket, msg.messageID, { kind: 'compareResponse', result: NOT_BOUND }); return; }
          const dn = this.tryParseDn(op.entry);
          if (!dn) { this.reply(socket, msg.messageID, { kind: 'compareResponse', result: ldapResult(LdapResultCode.invalidDNSyntax) }); return; }
@@ -5373,7 +5880,7 @@ index 6043629ae..67c59e4de 100644
          if (refusal !== LdapResultCode.success) { this.reply(socket, msg.messageID, { kind: 'compareResponse', result: ldapResult(refusal) }); return; }
          const outcome = this.ctx.tree.compare(dn, op.attributeDesc, op.assertionValue);
          const result = outcome === 'noSuchObject' ? ldapResult(LdapResultCode.noSuchObject)
-@@ -471,6 +574,8 @@ export class LdapServerHandler {
+@@ -471,6 +575,8 @@ export class LdapServerHandler {
            if (!parsed) { this.reply(socket, msg.messageID, { kind: 'modifyDNResponse', result: ldapResult(LdapResultCode.invalidDNSyntax) }); return; }
            newSuperior = parsed;
          }
@@ -5382,7 +5889,7 @@ index 6043629ae..67c59e4de 100644
          const res = this.ctx.tree.renameEntry(dn, op.newRdn, op.deleteOldRdn, newSuperior);
          this.reply(socket, msg.messageID, {
            kind: 'modifyDNResponse',
-@@ -540,6 +645,10 @@ export class LdapServerHandler {
+@@ -540,6 +646,10 @@ export class LdapServerHandler {
        { type: 'supportedLDAPVersion', values: ['3', '2'] },
        { type: 'supportedSASLMechanisms', values: [...SUPPORTED_SASL_MECHANISMS] },
      ];
@@ -5615,10 +6122,10 @@ index 000000000..af17eac2d
 +}
 diff --git a/src/network/devices/windows/server/ad/ldap/directoryOperations.ts b/src/network/devices/windows/server/ad/ldap/directoryOperations.ts
 new file mode 100644
-index 000000000..e25f79a37
+index 000000000..e2c58d4df
 --- /dev/null
 +++ b/src/network/devices/windows/server/ad/ldap/directoryOperations.ts
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,70 @@
 +import type { DomainFsmoRole, DirectoryStore } from '../DirectoryStore';
 +import { featureWithGuid } from '../adOptionalFeatures';
 +import { getForestForDomain } from '../forest/Forest';
@@ -5630,6 +6137,8 @@ index 000000000..e25f79a37
 +export type FsmoRole = DomainFsmoRole | ForestFsmoRole;
 +
 +export const ENABLE_OPTIONAL_FEATURE = 'enableOptionalFeature';
++
++const PROTECT_ADMINISTRATORS = 'runProtectAdminGroupsTask';
 +
 +export const ROLE_OPERATIONS: Readonly<Record<FsmoRole, string>> = {
 +  PDCEmulator: 'becomePdc', RIDMaster: 'becomeRidMaster', InfrastructureMaster: 'becomeInfrastructureMaster',
@@ -5653,11 +6162,24 @@ index 000000000..e25f79a37
 +
 +export function performDirectoryOperation(store: DirectoryStore, hostName: string, subject: string, changes: readonly Modification[]): LdapResult {
 +  const requester = store.accessControl().requester(subject);
++  if (changes.every((change) => change.type.toLowerCase() === PROTECT_ADMINISTRATORS.toLowerCase())) {
++    return protectAdministrators(store, hostName, store.accessControl().holdsControlRight(requester, store.getTree().getRootDn(), 'run-protect-admin-groups-task'));
++  }
 +  if (!ADMINISTRATIVE_GROUPS.some((group) => requester.names.has(group))) {
 +    return win32LdapResult(LdapResultCode.insufficientAccessRights, ERROR_DS_INSUFF_ACCESS_RIGHTS);
 +  }
 +  const refusal = changes.map((change) => perform(store, hostName, change)).find((result) => result !== null);
 +  return refusal ?? ldapResult(LdapResultCode.success);
++}
++
++function protectAdministrators(store: DirectoryStore, hostName: string, allowed: boolean): LdapResult {
++  if (!allowed) return win32LdapResult(LdapResultCode.insufficientAccessRights, ERROR_DS_INSUFF_ACCESS_RIGHTS);
++  if (holdsPdcEmulator(store, hostName)) store.protectAdministrators();
++  return ldapResult(LdapResultCode.success);
++}
++
++export function holdsPdcEmulator(store: DirectoryStore, hostName: string): boolean {
++  return store.getDomainFsmoRoleOwner('PDCEmulator').toLowerCase() === hostName.toLowerCase();
 +}
 +
 +function perform(store: DirectoryStore, hostName: string, change: Modification): LdapResult | null {
@@ -5742,6 +6264,27 @@ index 000000000..7fd7bbac1
 +export function copiedSecurity(security: ObjectSecurity): ObjectSecurity {
 +  return { ...security, rules: security.rules.map((rule) => ({ ...rule })) };
 +}
+diff --git a/src/network/devices/windows/server/ad/replication/ReplicationSession.ts b/src/network/devices/windows/server/ad/replication/ReplicationSession.ts
+index 7b2a3d1bc..d2188d301 100644
+--- a/src/network/devices/windows/server/ad/replication/ReplicationSession.ts
++++ b/src/network/devices/windows/server/ad/replication/ReplicationSession.ts
+@@ -13,7 +13,6 @@
+  */
+ import type { TcpStack, TcpSocket } from '@/network/tcp/TcpStack';
+ import type { DirectoryStore } from '../DirectoryStore';
+-import { NON_REPLICATED_ATTRIBUTES, type EntryReplMeta } from '../ldap/DirectoryTree';
+ import { formatDN } from '../ldap/LdapDN';
+ import {
+   type HighWatermarkVectorWire, encodeHighWatermarkVector, decodeHighWatermarkVector,
+@@ -170,7 +169,7 @@ export class ReplicationServerHandler {
+       const requesterVector = decodeHighWatermarkVector(msg.requesterVector);
+       const changes: ReplicatedObject[] = this.store.changesSince(requesterVector).map((entry) => ({
+         dn: formatDN(entry.dn),
+-        attributes: Object.fromEntries([...entry.attributes].filter(([name]) => !NON_REPLICATED_ATTRIBUTES.has(name))),
++        attributes: this.store.replicatedAttributes(entry),
+         stamp: entry.replMeta!,
+       }));
+       const response: ReplicationPullResponse = {
 diff --git a/src/network/devices/windows/server/ad/schema/SchemaPartition.ts b/src/network/devices/windows/server/ad/schema/SchemaPartition.ts
 index 7dc6c61d7..eb96b3db4 100644
 --- a/src/network/devices/windows/server/ad/schema/SchemaPartition.ts
@@ -6118,10 +6661,10 @@ index e579ed56b..6a42a8fee 100644
  export interface SmbLogoffRequest { op: 'logoff' }
  /** What a real client sends as FSCTL_DFS_GET_REFERRALS: asks this server which share a namespace path actually lives on. */
 diff --git a/src/powershell/cmdlets/core/ActiveDirectoryCmdlets.ts b/src/powershell/cmdlets/core/ActiveDirectoryCmdlets.ts
-index 6a6f447e4..7540d66c9 100644
+index 6a6f447e4..78d01e0a6 100644
 --- a/src/powershell/cmdlets/core/ActiveDirectoryCmdlets.ts
 +++ b/src/powershell/cmdlets/core/ActiveDirectoryCmdlets.ts
-@@ -4,11 +4,7 @@
+@@ -4,13 +4,10 @@
   * New/Get-ADGroup, Add/Remove-ADGroupMember, Get-ADComputer,
   * New/Get-ADOrganizationalUnit.
   *
@@ -6133,8 +6676,11 @@ index 6a6f447e4..7540d66c9 100644
 + * Provider: ctx.providers.ad (IAdProvider) — see `WindowsAdAdapter`.
   */
  
++import { wildcardMatches } from '@/powershell/runtime/PSWildcard';
  import { securityIdentifierOrNull } from '@/powershell/runtime/dotnetSecurityIdentifier';
-@@ -41,8 +37,7 @@ import { ACCOUNT_CONTROL_FLAGS, USER_FLAGS, USER_FLAG_PARAMETERS, USER_PROPERTIE
+ import { boundBoolean } from '@/powershell/cmdlets/cimCommon';
+ import { AMBIGUOUS_PARAMETER_SET } from '../cimCommon';
+@@ -41,8 +38,7 @@ import { ACCOUNT_CONTROL_FLAGS, USER_FLAGS, USER_FLAG_PARAMETERS, USER_PROPERTIE
  import { OU_DEFAULT_PROPERTIES, USER_DEFAULT_PROPERTIES, GROUP_DEFAULT_PROPERTIES, COMPUTER_DEFAULT_PROPERTIES, adView } from './adPropertySets';
  import { rootDnOf } from '@/network/devices/windows/domain/DcHostnameDiscovery';
  import { promotionRestartsComputer } from '@/network/devices/windows/server/ad/adPromotionPolicy';
@@ -6144,7 +6690,7 @@ index 6a6f447e4..7540d66c9 100644
  import { GROUP_PROPERTIES, GROUP_PROPERTY_PARAMETERS, formatMemberTimeToLive, groupCategoryNames, groupScopeNames, parseGroupCategory, parseGroupScope } from '@/network/devices/windows/server/ad/adGroup';
  import { commandNotFoundMessage } from '@/powershell/commandNotFound';
  
-@@ -54,7 +49,7 @@ function requireAd(ctx: CmdletContext, cmdletName: string): IAdProvider {
+@@ -54,7 +50,7 @@ function requireAd(ctx: CmdletContext, cmdletName: string): IAdProvider {
  }
  
  function auditSinkFor(ctx: CmdletContext): DirectoryAuditPort | null {
@@ -6153,7 +6699,30 @@ index 6a6f447e4..7540d66c9 100644
  }
  
  function subjectUserOf(ctx: CmdletContext): string {
-@@ -347,6 +342,7 @@ function computerToPSObject(c: AdComputerInfo): Record<string, PSValue> {
+@@ -164,11 +160,6 @@ function parseAdFilterChain(raw: PSValue): AdFilterChain | null {
+   return first ? { first, rest } : null;
+ }
+ 
+-function likePattern(expected: string): RegExp {
+-  const pattern = expected.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+-  return new RegExp(`^${pattern}$`);
+-}
+-
+ function compareAdValues(actual: string, expected: string): number {
+   const a = Number(actual);
+   const b = Number(expected);
+@@ -214,8 +205,8 @@ function evalAdFilterClause(record: Record<string, PSValue>, clause: AdFilterCla
+   switch (clause.op) {
+     case 'eq': return actual === expected;
+     case 'ne': return actual !== expected;
+-    case 'like': return likePattern(expected).test(actual);
+-    case 'notlike': return !likePattern(expected).test(actual);
++    case 'like': return wildcardMatches(expected, actual);
++    case 'notlike': return !wildcardMatches(expected, actual);
+     case 'gt': return compareAdValues(actual, expected) > 0;
+     case 'ge': return compareAdValues(actual, expected) >= 0;
+     case 'lt': return compareAdValues(actual, expected) < 0;
+@@ -347,6 +338,7 @@ function computerToPSObject(c: AdComputerInfo): Record<string, PSValue> {
      Name: c.name, SamAccountName: c.sam ?? `${c.name}$`, DistinguishedName: c.dn, Enabled: c.enabled, ObjectClass: 'computer',
      DNSHostName: suffix ? `${c.name}.${suffix}` : c.name,
      ServicePrincipalNames: [...c.servicePrincipalNames], SID: securityIdentifierOrNull(c.sid), ObjectGUID: c.guid ?? '',
@@ -6161,7 +6730,7 @@ index 6a6f447e4..7540d66c9 100644
      LastLogonDate: (c.lastLogonDate ?? '') as unknown as PSValue,
    };
  }
-@@ -399,6 +395,7 @@ function restartAfterPromotion(ctx: CmdletContext): void {
+@@ -399,6 +391,7 @@ function restartAfterPromotion(ctx: CmdletContext): void {
  
  export class InstallADDSForestCmdlet implements ICmdlet {
    readonly name = 'install-addsforest';
@@ -6169,7 +6738,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['DomainName', 'DomainNetbiosName', 'SafeModeAdministratorPassword', 'InstallDns',
      'DomainMode', 'ForestMode', 'DatabasePath', 'LogPath', 'SysvolPath', 'NoRebootOnCompletion', 'Force', 'WhatIf', 'Confirm'] as const;
-@@ -440,6 +437,7 @@ export class InstallADDSForestCmdlet implements ICmdlet {
+@@ -440,6 +433,7 @@ export class InstallADDSForestCmdlet implements ICmdlet {
  
  export class InstallADDSDomainControllerCmdlet implements ICmdlet {
    readonly name = 'install-addsdomaincontroller';
@@ -6177,7 +6746,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['DomainName', 'DomainNetbiosName', 'Credential', 'Server', 'SafeModeAdministratorPassword', 'InstallDns', 'SiteName', 'CreateDnsDelegation',
      'DatabasePath', 'LogPath', 'SysvolPath', 'NoRebootOnCompletion', 'Force', 'WhatIf', 'Confirm'] as const;
-@@ -477,6 +475,7 @@ export class InstallADDSDomainControllerCmdlet implements ICmdlet {
+@@ -477,6 +471,7 @@ export class InstallADDSDomainControllerCmdlet implements ICmdlet {
  
  export class GetADDomainControllerCmdlet implements ICmdlet {
    readonly name = 'get-addomaincontroller';
@@ -6185,7 +6754,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['Filter', 'Identity', 'Discover'] as const;
  
-@@ -615,7 +614,6 @@ export class NewADUserCmdlet implements ICmdlet {
+@@ -615,7 +610,6 @@ export class NewADUserCmdlet implements ICmdlet {
        accountExpires: expiry,
        changePasswordAtLogon: boundBoolean(ctx.named['changepasswordatlogon']) ?? false,
        cannotChangePassword: boundBoolean(ctx.named['cannotchangepassword']) ?? false,
@@ -6193,7 +6762,7 @@ index 6a6f447e4..7540d66c9 100644
      });
      if (!res.ok) { ctx.emitError(`New-ADUser : ${res.message}`); return null; }
      auditSinkFor(ctx)?.accountCreated(sam, subjectUserOf(ctx));
-@@ -642,6 +640,7 @@ function userWithAccountState(ad: ReturnType<typeof requireAd>, now: Date, u: Ad
+@@ -642,6 +636,7 @@ function userWithAccountState(ad: ReturnType<typeof requireAd>, now: Date, u: Ad
  
  export class GetADUserCmdlet implements ICmdlet {
    readonly name = 'get-aduser';
@@ -6201,7 +6770,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['Identity', 'Filter', 'Properties', 'SearchBase', 'SearchScope'] as const;
  
-@@ -678,8 +677,9 @@ const SET_USER_DEDICATED: ReadonlySet<string> = new Set(['DisplayName', 'Departm
+@@ -678,8 +673,9 @@ const SET_USER_DEDICATED: ReadonlySet<string> = new Set(['DisplayName', 'Departm
  
  export class SetADUserCmdlet implements ICmdlet {
    readonly name = 'set-aduser';
@@ -6212,7 +6781,7 @@ index 6a6f447e4..7540d66c9 100644
      'AccountExpirationDate', 'ChangePasswordAtLogon', 'CannotChangePassword',
      ...USER_PROPERTY_PARAMETERS.filter(parameter => !SET_USER_DEDICATED.has(parameter)), ...USER_FLAG_PARAMETERS.filter(parameter => parameter !== 'Enabled')] as const;
    readonly booleanParameters = USER_BOOLEAN_PARAMETERS;
-@@ -688,7 +688,7 @@ export class SetADUserCmdlet implements ICmdlet {
+@@ -688,7 +684,7 @@ export class SetADUserCmdlet implements ICmdlet {
      const ad = requireAd(ctx, 'Set-ADUser');
      const identity = identityOf(ctx);
      if (!identity) { ctx.emitError("Set-ADUser : Cannot process command because of one or more missing mandatory parameters: Identity."); return null; }
@@ -6221,7 +6790,7 @@ index 6a6f447e4..7540d66c9 100644
      const attributes = userAttributesFrom(ctx);
      if (Object.keys(attributes).length > 0) opts.attributes = attributes;
      const { Enabled: _enabled, ...flags } = userFlagsFrom(ctx);
-@@ -710,7 +710,6 @@ export class SetADUserCmdlet implements ICmdlet {
+@@ -710,7 +706,6 @@ export class SetADUserCmdlet implements ICmdlet {
      if (addSpns) opts.addSpns = addSpns;
      const removeSpns = hashtableProp(ctx, 'remove', 'ServicePrincipalNames');
      if (removeSpns) opts.removeSpns = removeSpns;
@@ -6229,7 +6798,7 @@ index 6a6f447e4..7540d66c9 100644
  
      const res = ad.setUser(identity, opts);
      if (!res.ok) { ctx.emitError(`Set-ADUser : ${res.message}`); return null; }
-@@ -725,12 +724,13 @@ export class SetADUserCmdlet implements ICmdlet {
+@@ -725,12 +720,13 @@ export class SetADUserCmdlet implements ICmdlet {
        || opts.profilePath !== undefined || opts.homeDirectory !== undefined || opts.homeDrive !== undefined) {
        audit?.accountChanged(identity, subject);
      }
@@ -6244,7 +6813,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['Identity', 'Confirm'] as const;
  
-@@ -749,7 +749,7 @@ export class DisableADAccountCmdlet implements ICmdlet {
+@@ -749,7 +745,7 @@ export class DisableADAccountCmdlet implements ICmdlet {
    readonly name = 'disable-adaccount';
    readonly displayName = 'Disable-ADAccount';
    readonly aliases = [] as const;
@@ -6253,7 +6822,7 @@ index 6a6f447e4..7540d66c9 100644
  
    execute(ctx: CmdletContext): PSValue {
      const ad = requireAd(ctx, 'Disable-ADAccount');
-@@ -758,7 +758,7 @@ export class DisableADAccountCmdlet implements ICmdlet {
+@@ -758,7 +754,7 @@ export class DisableADAccountCmdlet implements ICmdlet {
      const res = ad.setUser(identity, { enabled: false });
      if (!res.ok) { ctx.emitError(`Disable-ADAccount : ${res.message}`); return null; }
      auditSinkFor(ctx)?.accountDisabled(identity, subjectUserOf(ctx));
@@ -6262,7 +6831,7 @@ index 6a6f447e4..7540d66c9 100644
    }
  }
  
-@@ -766,7 +766,7 @@ export class EnableADAccountCmdlet implements ICmdlet {
+@@ -766,7 +762,7 @@ export class EnableADAccountCmdlet implements ICmdlet {
    readonly name = 'enable-adaccount';
    readonly displayName = 'Enable-ADAccount';
    readonly aliases = [] as const;
@@ -6271,7 +6840,7 @@ index 6a6f447e4..7540d66c9 100644
  
    execute(ctx: CmdletContext): PSValue {
      const ad = requireAd(ctx, 'Enable-ADAccount');
-@@ -775,10 +775,26 @@ export class EnableADAccountCmdlet implements ICmdlet {
+@@ -775,10 +771,26 @@ export class EnableADAccountCmdlet implements ICmdlet {
      const res = ad.setUser(identity, { enabled: true });
      if (!res.ok) { ctx.emitError(`Enable-ADAccount : ${res.message}`); return null; }
      auditSinkFor(ctx)?.accountEnabled(identity, subjectUserOf(ctx));
@@ -6299,7 +6868,7 @@ index 6a6f447e4..7540d66c9 100644
  function identitiesOf(ctx: CmdletContext): string[] {
    const raw = ctx.named['identity'] ?? ctx.positional[0];
    const items = Array.isArray(raw) ? raw : raw === undefined ? [] : [raw];
-@@ -797,7 +813,7 @@ export class UnlockADAccountCmdlet implements ICmdlet {
+@@ -797,7 +809,7 @@ export class UnlockADAccountCmdlet implements ICmdlet {
    readonly displayName = 'Unlock-ADAccount';
    readonly aliases = [] as const;
    readonly pipelineByValue = 'Identity';
@@ -6308,7 +6877,7 @@ index 6a6f447e4..7540d66c9 100644
  
    execute(ctx: CmdletContext): PSValue {
      const ad = requireAd(ctx, 'Unlock-ADAccount');
-@@ -814,6 +830,8 @@ export class UnlockADAccountCmdlet implements ICmdlet {
+@@ -814,6 +826,8 @@ export class UnlockADAccountCmdlet implements ICmdlet {
        const res = ad.unlockAccount(identity);
        if (!res.ok) { ctx.emitError(`Unlock-ADAccount : ${res.message}`); continue; }
        auditSinkFor(ctx)?.accountUnlocked(identity, subjectUserOf(ctx));
@@ -6317,7 +6886,7 @@ index 6a6f447e4..7540d66c9 100644
      }
      return null;
    }
-@@ -832,7 +850,7 @@ function writeAccountExpiration(ctx: CmdletContext, cmdlet: string, expiry: Date
+@@ -832,7 +846,7 @@ function writeAccountExpiration(ctx: CmdletContext, cmdlet: string, expiry: Date
        ctx.emit(`What if: Performing the operation "Set" on target "${identity}".`);
        continue;
      }
@@ -6326,7 +6895,7 @@ index 6a6f447e4..7540d66c9 100644
      if (!res.ok) { ctx.emitError(`${cmdlet}: ${res.message}`); continue; }
      const user = ctx.named['passthru'] === true ? ad.getUser(identity) : null;
      if (user) written.push(userToPSObject(user) as PSValue);
-@@ -971,7 +989,7 @@ export class NewADGroupCmdlet implements ICmdlet {
+@@ -971,7 +985,7 @@ export class NewADGroupCmdlet implements ICmdlet {
      }
      const path = ctx.named['path'] !== undefined ? psValueToString(ctx.named['path']) : undefined;
      const res = ad.newGroup(sam, scope, path, category, {
@@ -6335,7 +6904,7 @@ index 6a6f447e4..7540d66c9 100644
      });
      if (!res.ok) { ctx.emitError(`New-ADGroup : ${res.message}`); return null; }
      if (category === 'Security') auditSinkFor(ctx)?.groupCreated(sam, scope === 'DomainLocal' ? 'Local' : scope, subjectUserOf(ctx));
-@@ -999,7 +1017,7 @@ export class SetADGroupCmdlet implements ICmdlet {
+@@ -999,7 +1013,7 @@ export class SetADGroupCmdlet implements ICmdlet {
      const attributes = groupAttributesFrom(ctx);
      if (ctx.named['samaccountname'] !== undefined) attributes['sAMAccountName'] = psValueToString(ctx.named['samaccountname']);
      const before = ad.getGroup(identity);
@@ -6344,7 +6913,7 @@ index 6a6f447e4..7540d66c9 100644
      if (!res.ok) { ctx.emitError(`Set-ADGroup : ${res.message}`); return null; }
      const audited = Object.keys(attributes).some((ldap) => ldap !== 'managedBy');
      if (before !== null && before.category === 'Security' && audited) {
-@@ -1042,6 +1060,7 @@ export class GetADGroupCmdlet implements ICmdlet {
+@@ -1042,6 +1056,7 @@ export class GetADGroupCmdlet implements ICmdlet {
  
  export class RemoveADGroupCmdlet implements ICmdlet {
    readonly name = 'remove-adgroup';
@@ -6352,7 +6921,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['Identity', 'Confirm'] as const;
  
-@@ -1108,7 +1127,6 @@ export class AddADGroupMemberCmdlet implements ICmdlet {
+@@ -1108,7 +1123,6 @@ export class AddADGroupMemberCmdlet implements ICmdlet {
        permissiveModify: ctx.named['disablepermissivemodify'] !== true,
        ttlSeconds: ttlSeconds ?? undefined,
        partition: ctx.named['partition'] !== undefined ? psValueToString(ctx.named['partition']) : undefined,
@@ -6360,7 +6929,7 @@ index 6a6f447e4..7540d66c9 100644
      });
      if (!res.ok) { ctx.emitError(`Add-ADGroupMember : ${res.message}`); return null; }
      const scope = ad.getGroup(identity)?.scope ?? 'DomainLocal';
-@@ -1149,7 +1167,6 @@ export class RemoveADGroupMemberCmdlet implements ICmdlet {
+@@ -1149,7 +1163,6 @@ export class RemoveADGroupMemberCmdlet implements ICmdlet {
      const res = ad.removeGroupMember(identity, members, {
        permissiveModify: ctx.named['disablepermissivemodify'] !== true,
        partition: ctx.named['partition'] !== undefined ? psValueToString(ctx.named['partition']) : undefined,
@@ -6368,7 +6937,7 @@ index 6a6f447e4..7540d66c9 100644
      });
      if (!res.ok) { ctx.emitError(`Remove-ADGroupMember : ${res.message}`); return null; }
      const audit = auditSinkFor(ctx);
-@@ -1236,13 +1253,13 @@ export class MoveADObjectCmdlet implements ICmdlet {
+@@ -1236,13 +1249,13 @@ export class MoveADObjectCmdlet implements ICmdlet {
        ctx.emitError('Move-ADObject : Cannot process command because of one or more missing mandatory parameters: Identity TargetPath.');
        return null;
      }
@@ -6388,7 +6957,7 @@ index 6a6f447e4..7540d66c9 100644
    }
  }
  
-@@ -1250,6 +1267,7 @@ export class MoveADObjectCmdlet implements ICmdlet {
+@@ -1250,6 +1263,7 @@ export class MoveADObjectCmdlet implements ICmdlet {
  
  export class GetADComputerCmdlet implements ICmdlet {
    readonly name = 'get-adcomputer';
@@ -6396,7 +6965,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['Identity', 'Filter', 'SearchBase', 'SearchScope', 'Properties'] as const;
  
-@@ -1284,6 +1302,7 @@ function genericObjectToPSObject(o: AdGenericObjectInfo): Record<string, PSValue
+@@ -1284,6 +1298,7 @@ function genericObjectToPSObject(o: AdGenericObjectInfo): Record<string, PSValue
      Name: o.name,
      DistinguishedName: o.dn,
      ObjectClass: o.objectClass,
@@ -6404,7 +6973,7 @@ index 6a6f447e4..7540d66c9 100644
      isDeleted: o.isDeleted,
      LastKnownParent: o.lastKnownParent ?? '',
      // Real `[DateTime]` typed property — stored as an ISO string at the
-@@ -1354,7 +1373,7 @@ export class NewADObjectCmdlet implements ICmdlet {
+@@ -1354,7 +1369,7 @@ export class NewADObjectCmdlet implements ICmdlet {
    readonly name = 'new-adobject';
    readonly displayName = 'New-ADObject';
    readonly aliases = [] as const;
@@ -6413,7 +6982,7 @@ index 6a6f447e4..7540d66c9 100644
  
    execute(ctx: CmdletContext): PSValue {
      const ad = requireAd(ctx, 'New-ADObject');
-@@ -1379,7 +1398,7 @@ export class SetADObjectCmdlet implements ICmdlet {
+@@ -1379,7 +1394,7 @@ export class SetADObjectCmdlet implements ICmdlet {
    readonly name = 'set-adobject';
    readonly displayName = 'Set-ADObject';
    readonly aliases = [] as const;
@@ -6422,7 +6991,7 @@ index 6a6f447e4..7540d66c9 100644
  
    execute(ctx: CmdletContext): PSValue {
      const ad = requireAd(ctx, 'Set-ADObject');
-@@ -1392,7 +1411,10 @@ export class SetADObjectCmdlet implements ICmdlet {
+@@ -1392,7 +1407,10 @@ export class SetADObjectCmdlet implements ICmdlet {
      }
      const res = ad.setGenericObject(identity, attributeTable(raw));
      if (!res.ok) { ctx.emitError(`Set-ADObject : ${res.message}`); return null; }
@@ -6434,7 +7003,7 @@ index 6a6f447e4..7540d66c9 100644
    }
  }
  
-@@ -1412,20 +1434,43 @@ function identityOrDnOf(ctx: CmdletContext): string {
+@@ -1412,20 +1430,43 @@ function identityOrDnOf(ctx: CmdletContext): string {
    return psValueToString(raw ?? '');
  }
  
@@ -6483,7 +7052,7 @@ index 6a6f447e4..7540d66c9 100644
      return null;
    }
  }
-@@ -1725,8 +1770,9 @@ export class SearchADAccountCmdlet implements ICmdlet {
+@@ -1725,8 +1766,9 @@ export class SearchADAccountCmdlet implements ICmdlet {
  
  export class SetADComputerCmdlet implements ICmdlet {
    readonly name = 'set-adcomputer';
@@ -6494,7 +7063,7 @@ index 6a6f447e4..7540d66c9 100644
  
    execute(ctx: CmdletContext): PSValue {
      const ad = requireAd(ctx, 'Set-ADComputer');
-@@ -1735,6 +1781,7 @@ export class SetADComputerCmdlet implements ICmdlet {
+@@ -1735,6 +1777,7 @@ export class SetADComputerCmdlet implements ICmdlet {
      if (ctx.named['allowedtodelegateto'] !== undefined || ctx.named['samaccountname'] === undefined) {
        const res = ad.setComputerAllowedToDelegateTo(identity, stringArrayOf(ctx, 'allowedtodelegateto'));
        if (!res.ok) { ctx.emitError(`Set-ADComputer : ${res.message}`); return null; }
@@ -6502,7 +7071,7 @@ index 6a6f447e4..7540d66c9 100644
      }
      const newSam = ctx.named['samaccountname'] === undefined ? undefined : psValueToString(ctx.named['samaccountname']);
      if (newSam !== undefined) {
-@@ -1742,10 +1789,14 @@ export class SetADComputerCmdlet implements ICmdlet {
+@@ -1742,10 +1785,14 @@ export class SetADComputerCmdlet implements ICmdlet {
        if (newSam.toLowerCase() !== oldSam.toLowerCase()) {
          const res = ad.setComputerSamAccountName(identity, newSam);
          if (!res.ok) { ctx.emitError(`Set-ADComputer : ${res.message}`); return null; }
@@ -6518,7 +7087,7 @@ index 6a6f447e4..7540d66c9 100644
    }
  }
  
-@@ -1753,7 +1804,7 @@ export class SetADAccountPasswordCmdlet implements ICmdlet {
+@@ -1753,7 +1800,7 @@ export class SetADAccountPasswordCmdlet implements ICmdlet {
    readonly name = 'set-adaccountpassword';
    readonly displayName = 'Set-ADAccountPassword';
    readonly aliases = [] as const;
@@ -6527,7 +7096,7 @@ index 6a6f447e4..7540d66c9 100644
  
    execute(ctx: CmdletContext): PSValue {
      const ad = requireAd(ctx, 'Set-ADAccountPassword');
-@@ -1767,29 +1818,15 @@ export class SetADAccountPasswordCmdlet implements ICmdlet {
+@@ -1767,29 +1814,15 @@ export class SetADAccountPasswordCmdlet implements ICmdlet {
        ctx.emitError('Set-ADAccountPassword : Cannot process command because of one or more missing mandatory parameters: NewPassword.');
        return null;
      }
@@ -6559,7 +7128,7 @@ index 6a6f447e4..7540d66c9 100644
  export class NewADOrganizationalUnitCmdlet implements ICmdlet {
    readonly name = 'new-adorganizationalunit';
    readonly pipelineByPropertyName = true as const;
-@@ -1811,7 +1848,7 @@ export class NewADOrganizationalUnitCmdlet implements ICmdlet {
+@@ -1811,7 +1844,7 @@ export class NewADOrganizationalUnitCmdlet implements ICmdlet {
        return null;
      }
      const res = ad.newOrganizationalUnit(name, path, {
@@ -6568,7 +7137,7 @@ index 6a6f447e4..7540d66c9 100644
      });
      if (!res.ok) { ctx.emitError(`New-ADOrganizationalUnit : ${res.message}`); return null; }
      if (ctx.named['passthru'] !== true) return null;
-@@ -1836,7 +1873,7 @@ export class SetADOrganizationalUnitCmdlet implements ICmdlet {
+@@ -1836,7 +1869,7 @@ export class SetADOrganizationalUnitCmdlet implements ICmdlet {
        ctx.emit(`What if: Performing the operation "Set" on target "${identity}".`);
        return null;
      }
@@ -6577,7 +7146,7 @@ index 6a6f447e4..7540d66c9 100644
      if (!res.ok) { ctx.emitError(`Set-ADOrganizationalUnit : ${res.message}`); return null; }
      if (ctx.named['passthru'] !== true) return null;
      const ou = ad.getOrganizationalUnit(identity);
-@@ -1858,7 +1895,7 @@ export class RemoveADOrganizationalUnitCmdlet implements ICmdlet {
+@@ -1858,7 +1891,7 @@ export class RemoveADOrganizationalUnitCmdlet implements ICmdlet {
        ctx.emit(`What if: Performing the operation "Remove" on target "${identity}".`);
        return null;
      }
@@ -6586,7 +7155,7 @@ index 6a6f447e4..7540d66c9 100644
      if (!res.ok) ctx.emitError(`Remove-ADOrganizationalUnit : ${res.message}`);
      return null;
    }
-@@ -1866,6 +1903,7 @@ export class RemoveADOrganizationalUnitCmdlet implements ICmdlet {
+@@ -1866,6 +1899,7 @@ export class RemoveADOrganizationalUnitCmdlet implements ICmdlet {
  
  export class GetADOrganizationalUnitCmdlet implements ICmdlet {
    readonly name = 'get-adorganizationalunit';
@@ -6594,7 +7163,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['Identity', 'Filter', 'Properties', 'SearchBase', 'SearchScope', 'Server'] as const;
  
-@@ -1909,6 +1947,7 @@ function pipedSiteIdentity(ctx: CmdletContext): string {
+@@ -1909,6 +1943,7 @@ function pipedSiteIdentity(ctx: CmdletContext): string {
  
  export class NewADReplicationSiteCmdlet implements ICmdlet {
    readonly name = 'new-adreplicationsite';
@@ -6602,7 +7171,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['Name', 'Description'] as const;
  
-@@ -1931,6 +1970,7 @@ export class NewADReplicationSiteCmdlet implements ICmdlet {
+@@ -1931,6 +1966,7 @@ export class NewADReplicationSiteCmdlet implements ICmdlet {
  /** `Set-ADReplicationSite -Identity <old> -Name <new>` — the only settable field this simulator models (site descriptions/options aren't separately mutable beyond creation). */
  export class SetADReplicationSiteCmdlet implements ICmdlet {
    readonly name = 'set-adreplicationsite';
@@ -6610,7 +7179,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['Identity', 'Name'] as const;
  
-@@ -1950,6 +1990,7 @@ export class SetADReplicationSiteCmdlet implements ICmdlet {
+@@ -1950,6 +1986,7 @@ export class SetADReplicationSiteCmdlet implements ICmdlet {
  
  export class GetADReplicationSiteCmdlet implements ICmdlet {
    readonly name = 'get-adreplicationsite';
@@ -6618,7 +7187,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['Identity', 'Filter'] as const;
  
-@@ -1970,6 +2011,7 @@ function subnetToPSObject(s: AdSubnetInfo): Record<string, PSValue> {
+@@ -1970,6 +2007,7 @@ function subnetToPSObject(s: AdSubnetInfo): Record<string, PSValue> {
  
  export class NewADReplicationSubnetCmdlet implements ICmdlet {
    readonly name = 'new-adreplicationsubnet';
@@ -6626,7 +7195,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['Name', 'Site', 'Description'] as const;
  
-@@ -1994,6 +2036,7 @@ export class NewADReplicationSubnetCmdlet implements ICmdlet {
+@@ -1994,6 +2032,7 @@ export class NewADReplicationSubnetCmdlet implements ICmdlet {
  
  export class GetADReplicationSubnetCmdlet implements ICmdlet {
    readonly name = 'get-adreplicationsubnet';
@@ -6634,7 +7203,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['Identity', 'Filter'] as const;
  
-@@ -2028,6 +2071,7 @@ function sitesIncludedOf(ctx: CmdletContext): string[] {
+@@ -2028,6 +2067,7 @@ function sitesIncludedOf(ctx: CmdletContext): string[] {
  
  export class NewADReplicationSiteLinkCmdlet implements ICmdlet {
    readonly name = 'new-adreplicationsitelink';
@@ -6642,7 +7211,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['Name', 'SitesIncluded', 'Cost', 'ReplicationFrequencyInMinutes', 'InterSiteTransportProtocol', 'Description'] as const;
  
-@@ -2053,6 +2097,7 @@ export class NewADReplicationSiteLinkCmdlet implements ICmdlet {
+@@ -2053,6 +2093,7 @@ export class NewADReplicationSiteLinkCmdlet implements ICmdlet {
  
  export class GetADReplicationSiteLinkCmdlet implements ICmdlet {
    readonly name = 'get-adreplicationsitelink';
@@ -6650,7 +7219,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['Identity', 'Filter'] as const;
  
-@@ -2069,6 +2114,7 @@ export class GetADReplicationSiteLinkCmdlet implements ICmdlet {
+@@ -2069,6 +2110,7 @@ export class GetADReplicationSiteLinkCmdlet implements ICmdlet {
  /** `Set-ADReplicationSiteLink -Identity <name> [-Cost] [-ReplicationFrequencyInMinutes] [-SitesIncluded] [-Description] [-ReplicationSchedule]` — `-ReplicationSchedule` is accepted (an `ActiveDirectorySchedule` object, see `MiscCmdlets.ts`'s `New-Object` branch) but nothing here stores a schedule grid; no window enforcement is modeled (PRD-Repadmin.md §0.2). */
  export class SetADReplicationSiteLinkCmdlet implements ICmdlet {
    readonly name = 'set-adreplicationsitelink';
@@ -6658,7 +7227,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['Identity', 'Cost', 'ReplicationFrequencyInMinutes', 'SitesIncluded', 'Description', 'ReplicationSchedule'] as const;
  
-@@ -2094,6 +2140,7 @@ export class SetADReplicationSiteLinkCmdlet implements ICmdlet {
+@@ -2094,6 +2136,7 @@ export class SetADReplicationSiteLinkCmdlet implements ICmdlet {
  
  export class MoveADDirectoryServerCmdlet implements ICmdlet {
    readonly name = 'move-addirectoryserver';
@@ -6666,7 +7235,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['Identity', 'Site'] as const;
  
-@@ -2115,6 +2162,7 @@ export class MoveADDirectoryServerCmdlet implements ICmdlet {
+@@ -2115,6 +2158,7 @@ export class MoveADDirectoryServerCmdlet implements ICmdlet {
  
  export class GetADReplicationUpToDatenessVectorTableCmdlet implements ICmdlet {
    readonly name = 'get-adreplicationuptodatenessvectortable';
@@ -6674,7 +7243,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['Target'] as const;
  
-@@ -2136,6 +2184,7 @@ function stringArrayOf(ctx: CmdletContext, key: string): string[] {
+@@ -2136,6 +2180,7 @@ function stringArrayOf(ctx: CmdletContext, key: string): string[] {
  
  export class NewADAttributeCmdlet implements ICmdlet {
    readonly name = 'new-adattribute';
@@ -6682,7 +7251,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['Name', 'AttributeSyntax', 'SingleValued'] as const;
  
-@@ -2156,6 +2205,7 @@ export class NewADAttributeCmdlet implements ICmdlet {
+@@ -2156,6 +2201,7 @@ export class NewADAttributeCmdlet implements ICmdlet {
  
  export class NewADObjectClassCmdlet implements ICmdlet {
    readonly name = 'new-adobjectclass';
@@ -6690,7 +7259,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['Name', 'Category', 'MustContain', 'MayContain', 'SubClassOf'] as const;
  
-@@ -2184,6 +2234,7 @@ export class NewADObjectClassCmdlet implements ICmdlet {
+@@ -2184,6 +2230,7 @@ export class NewADObjectClassCmdlet implements ICmdlet {
  
  export class NewADDomainCmdlet implements ICmdlet {
    readonly name = 'new-addomain';
@@ -6698,7 +7267,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['NewDomainName', 'DomainNetbiosName', 'ParentDomainName', 'Credential', 'Server', 'SafeModeAdministratorPassword', 'InstallDns'] as const;
  
-@@ -2224,13 +2275,13 @@ export class NewADDomainCmdlet implements ICmdlet {
+@@ -2224,13 +2271,13 @@ export class NewADDomainCmdlet implements ICmdlet {
  
  export class GetADForestCmdlet implements ICmdlet {
    readonly name = 'get-adforest';
@@ -6713,7 +7282,7 @@ index 6a6f447e4..7540d66c9 100644
      return forestToPSObject(forest);
    }
  }
-@@ -2256,7 +2307,6 @@ export class GetADDomainCmdlet implements ICmdlet {
+@@ -2256,7 +2303,6 @@ export class GetADDomainCmdlet implements ICmdlet {
    execute(ctx: CmdletContext): PSValue {
      const ad = requireAd(ctx, 'Get-ADDomain');
      const domain = ad.getDomain();
@@ -6721,7 +7290,7 @@ index 6a6f447e4..7540d66c9 100644
      return {
        DNSRoot: domain.dnsRoot,
        NetBIOSName: domain.netBiosName,
-@@ -2290,7 +2340,7 @@ export class MoveADDirectoryServerOperationMasterRoleCmdlet implements ICmdlet {
+@@ -2290,7 +2336,7 @@ export class MoveADDirectoryServerOperationMasterRoleCmdlet implements ICmdlet {
      }
      const roles = (Array.isArray(rolesRaw) ? rolesRaw : [rolesRaw]).map(psValueToString);
      const force = ctx.named['force'] === true;
@@ -6730,7 +7299,7 @@ index 6a6f447e4..7540d66c9 100644
      if (!res.ok) ctx.emitError(`Move-ADDirectoryServerOperationMasterRole : ${res.message}`);
      return null;
    }
-@@ -2302,6 +2352,7 @@ const TRUST_DIRECTIONS = ['Inbound', 'Outbound', 'Bidirectional'] as const;
+@@ -2302,6 +2348,7 @@ const TRUST_DIRECTIONS = ['Inbound', 'Outbound', 'Bidirectional'] as const;
  
  export class NewADTrustCmdlet implements ICmdlet {
    readonly name = 'new-adtrust';
@@ -6738,7 +7307,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly aliases = [] as const;
    readonly parameters = ['Target', 'Direction', 'Transitive', 'Credential', 'Server'] as const;
  
-@@ -2336,6 +2387,7 @@ export class NewADTrustCmdlet implements ICmdlet {
+@@ -2336,6 +2383,7 @@ export class NewADTrustCmdlet implements ICmdlet {
  
  export class GetADTrustCmdlet implements ICmdlet {
    readonly name = 'get-adtrust';
@@ -6747,7 +7316,7 @@ index 6a6f447e4..7540d66c9 100644
    readonly parameters = ['Identity', 'Filter'] as const;
  
 diff --git a/src/powershell/cmdlets/core/PathCmdlets.ts b/src/powershell/cmdlets/core/PathCmdlets.ts
-index b9481b8dc..9ca270647 100644
+index b9481b8dc..1be4ea5ce 100644
 --- a/src/powershell/cmdlets/core/PathCmdlets.ts
 +++ b/src/powershell/cmdlets/core/PathCmdlets.ts
 @@ -10,9 +10,11 @@ import { rightsToken } from '@/network/devices/windows/WinIcacls';
@@ -6762,7 +7331,7 @@ index b9481b8dc..9ca270647 100644
  import { AD_NULL_GUID } from '@/network/devices/windows/server/ad/AdTypes';
  import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
  import { declaredAs, psValueToString } from '@/powershell/runtime/PSExpansion';
-@@ -1982,10 +1984,10 @@ export class GetAclCmdlet implements ICmdlet {
+@@ -1982,30 +1984,37 @@ export class GetAclCmdlet implements ICmdlet {
      });
    }
  
@@ -6776,8 +7345,10 @@ index b9481b8dc..9ca270647 100644
 +    return throughDirectory(ctx, 'Get-Acl', () => {
        const dn = stripAdPathPrefix(path);
        const rules = ad.getAcl(dn);
-       if (rules === null) { ctx.emitFailure(itemNotFound(ctx, path)); return null; }
-@@ -1993,9 +1995,9 @@ export class GetAclCmdlet implements ICmdlet {
+-      if (rules === null) { ctx.emitFailure(itemNotFound(ctx, path)); return null; }
++      const header = ad.describeSecurity(dn);
++      if (rules === null || header === null) { ctx.emitFailure(itemNotFound(ctx, path)); return null; }
+       const accessArr: PSValue[] = rules.map(r => ({
          IdentityReference: r.identitySam,
          ActiveDirectoryRights: r.rights,
          AccessControlType: r.accessControlType,
@@ -6789,7 +7360,12 @@ index b9481b8dc..9ca270647 100644
          IsInherited: false,
        } as unknown as PSValue));
        const result: Record<string, PSValue> = {
-@@ -2005,7 +2007,11 @@ export class GetAclCmdlet implements ICmdlet {
+         Path: path,
+-        Owner: 'MANDENG\\Domain Admins',
++        Owner: header.owner,
++        AreAccessRulesProtected: header.isProtected,
+         Access: accessArr as PSValue,
++        SetOwner: ((owner: PSValue) => { result.Owner = accountText(owner); return null; }) as unknown as PSValue,
          AddAccessRule: ((ace: PSValue) => { accessArr.push(ace); return null; }) as unknown as PSValue,
        };
        return result;
@@ -6802,7 +7378,19 @@ index b9481b8dc..9ca270647 100644
      if (isRegistryPath(path)) return this.registryAclOf(ctx, path);
      const fs = ctx.providers.filesystem;
      if (!fs || !path) { ctx.emitError("Get-Acl : Cannot bind argument to parameter 'Path' because it is an empty string."); return null; }
-@@ -2177,10 +2183,10 @@ export class SetAclCmdlet implements ICmdlet {
+@@ -2048,6 +2057,11 @@ export class GetAclCmdlet implements ICmdlet {
+   }
+ }
+ 
++function accountText(account: PSValue): string {
++  const value = typeof account === 'object' && account !== null && !Array.isArray(account) ? (account as Record<string, PSValue>).Value : undefined;
++  return psValueToString(value ?? account);
++}
++
+ interface AccessControlKind {
+   readonly type: string;
+   readonly rights: 'FileSystemRights' | 'RegistryRights';
+@@ -2177,10 +2191,10 @@ export class SetAclCmdlet implements ICmdlet {
      return perPath(ctx, path => this.apply(ctx, path));
    }
  
@@ -6817,8 +7405,13 @@ index b9481b8dc..9ca270647 100644
        const aclObj = ctx.named['aclobject'] ?? ctx.positional[1];
        if (typeof aclObj !== 'object' || aclObj === null || Array.isArray(aclObj)) {
          ctx.emitError("Set-Acl : Cannot process argument because the value of argument 'AclObject' is not valid.");
-@@ -2203,7 +2209,11 @@ export class SetAclCmdlet implements ICmdlet {
-       const res = ad.setAcl(dn, rules);
+@@ -2200,10 +2214,15 @@ export class SetAclCmdlet implements ICmdlet {
+         };
+       });
+       const dn = stripAdPathPrefix(path);
+-      const res = ad.setAcl(dn, rules);
++      const owner = accountText((aclObj as Record<string, PSValue>)['Owner'] ?? '');
++      const res = ad.setAcl(dn, rules, owner === '' ? undefined : owner);
        if (!res.ok) ctx.emitError(`Set-Acl : ${res.message}`);
        return null;
 -    }
@@ -7090,7 +7683,7 @@ index 09ca0a8da..2b241cc34 100644
      name: 'Rsat.DHCP.Tools~~~~0.0.1.0', displayName: 'RSAT: DHCP Server Tools',
      description: 'DHCP Server Tools include the DHCP MMC snap-in, DHCP server netsh context and Windows PowerShell module for DHCP Server.',
 diff --git a/src/powershell/providers/PSProviders.ts b/src/powershell/providers/PSProviders.ts
-index 6e16e04ce..24d269c70 100644
+index 6e16e04ce..4167e7606 100644
 --- a/src/powershell/providers/PSProviders.ts
 +++ b/src/powershell/providers/PSProviders.ts
 @@ -38,7 +38,7 @@ import type { GpInheritanceInfo, GpoPermissionInfo, GroupWriteOptions, OrgUnitWr
@@ -7102,7 +7695,15 @@ index 6e16e04ce..24d269c70 100644
  import type { NetRouteIdentity, NetRouteUpdate } from '@/network/devices/windows/netRoute';
  import type { NetFirewallRuleEntry } from '@/network/devices/windows/netFirewallRule';
  import type {
-@@ -327,7 +327,6 @@ export interface AddGroupMemberOptions {
+@@ -321,13 +321,14 @@ export interface AdGenericObjectInfo {
+   dn: string; name: string; objectClass: string; isDeleted: boolean;
+   lastKnownParent?: string; whenChanged?: string; attributes: Record<string, string[]>;
+ }
++export interface AdSecurityHeader { readonly owner: string; readonly isProtected: boolean }
++
+ export interface AdMemberLink { dn: string; ttlSeconds?: number }
+ 
+ export interface AddGroupMemberOptions {
    permissiveModify?: boolean;
    ttlSeconds?: number;
    partition?: string;
@@ -7110,7 +7711,7 @@ index 6e16e04ce..24d269c70 100644
  }
  
  export interface AdOptionalFeatureInfo { name: string; enabledScopes: string[] }
-@@ -346,7 +345,7 @@ export interface AdGroupInfo {
+@@ -346,7 +347,7 @@ export interface AdGroupInfo {
    properties: Record<string, string>; members: string[];
  }
  export interface AdComputerInfo {
@@ -7119,7 +7720,7 @@ index 6e16e04ce..24d269c70 100644
    lastLogonDate?: Date | null;
    name: string; dn: string; enabled: boolean; servicePrincipalNames: string[];
    sam?: string;
-@@ -370,6 +369,8 @@ export interface AdSiteLinkInfo {
+@@ -370,6 +371,8 @@ export interface AdSiteLinkInfo {
  export interface AdUpToDatenessVectorRowInfo { server: string; usnFilter: number; lastReplicationSuccess: string }
  
  export interface IAdProvider {
@@ -7128,7 +7729,7 @@ index 6e16e04ce..24d269c70 100644
    /** `Install-ADDSForest` — promotes this server to a new forest's first DC. Fails if already promoted. */
    installForest(domainName: string, netbiosName: string | undefined, safeModeAdminPassword: string, opts?: AddsForestOptions): AdOpResult;
    /** Whether this server has already been promoted (`Install-ADDSForest` succeeded). */
-@@ -385,12 +386,13 @@ export interface IAdProvider {
+@@ -385,12 +388,13 @@ export interface IAdProvider {
    /** `Remove-ADDomainController` — AD metadata cleanup for a DC that will never come back online (the `ntdsutil metadata cleanup` equivalent). */
    removeDomainController(name: string): AdOpResult;
  
@@ -7144,7 +7745,7 @@ index 6e16e04ce..24d269c70 100644
    /** `Set-ADAccountControl -Identity <user> [-Enabled ...]` — flips userAccountControl bits (parameter names as in `ACCOUNT_CONTROL_FLAGS`), keeping every other bit. */
    setAccountControl(identity: string, change: { flags: Record<string, boolean>; cannotChangePassword?: boolean }): AdOpResult;
    removeUser(identity: string): AdOpResult;
-@@ -401,7 +403,7 @@ export interface IAdProvider {
+@@ -401,7 +405,7 @@ export interface IAdProvider {
    lockoutState(identity: string): AccountLockoutState;
  
    newGroup(sam: string, scope: AdGroupInfo['scope'], path?: string, category?: AdGroupInfo['category'], opts?: GroupWriteOptions): AdOpResult;
@@ -7153,7 +7754,7 @@ index 6e16e04ce..24d269c70 100644
    getGroup(identity: string): AdGroupInfo | null;
    listGroups(): AdGroupInfo[];
    addGroupMember(groupIdentity: string, members: string[], opts?: AddGroupMemberOptions): AdOpResult;
-@@ -425,8 +427,8 @@ export interface IAdProvider {
+@@ -425,8 +429,8 @@ export interface IAdProvider {
    newGenericObject(name: string, objectClass: string, containerDn: string, attributes: Record<string, string>): AdOpResult;
    /** `Set-ADObject -Identity <dn> -Replace @{attr = value}`. */
    setGenericObject(dn: string, replace: Record<string, string>): AdOpResult;
@@ -7164,7 +7765,7 @@ index 6e16e04ce..24d269c70 100644
  
    getComputer(identity: string): AdComputerInfo | null;
    listComputers(): AdComputerInfo[];
-@@ -435,13 +437,13 @@ export interface IAdProvider {
+@@ -435,13 +439,13 @@ export interface IAdProvider {
    setComputerSamAccountName(identity: string, newSam: string): AdOpResult;
  
    /** `Move-ADObject -Identity <dn|sam> -TargetPath <ou dn>` — LDAP ModifyDN with a new superior, keeping the object's RDN. */
@@ -7181,7 +7782,7 @@ index 6e16e04ce..24d269c70 100644
    getOrganizationalUnit(identity: string): AdOrgUnitInfo | null;
    listOrganizationalUnits(): AdOrgUnitInfo[];
  
-@@ -487,11 +489,11 @@ export interface IAdProvider {
+@@ -487,11 +491,11 @@ export interface IAdProvider {
      opts?: { installDns?: boolean },
    ): AdOpResult;
    /** `Get-ADForest` — null if this server isn't a DC. */
@@ -7196,8 +7797,18 @@ index 6e16e04ce..24d269c70 100644
  
    /** `New-ADTrust`/`netdom trust` (PRD-Windows-Server-Advanced.md §5 P9) — a simple trust with the domain reached at `remoteDcAddress`. */
    newTrust(
+@@ -509,7 +513,8 @@ export interface IAdProvider {
+   listReplicationFailures(): AdReplicationFailureInfo[];
+ 
+   getAcl(dn: string): AdAccessRuleInfo[] | null;
+-  setAcl(dn: string, rules: AdAccessRuleInfo[]): AdOpResult;
++  describeSecurity(dn: string): AdSecurityHeader | null;
++  setAcl(dn: string, rules: AdAccessRuleInfo[], owner?: string): AdOpResult;
+ 
+   /** `Get-ADDefaultDomainPasswordPolicy`. */
+   getDefaultDomainPasswordPolicy(): AdPasswordPolicyInfo;
 diff --git a/src/powershell/providers/WindowsPSProviders.ts b/src/powershell/providers/WindowsPSProviders.ts
-index 5d75e5c32..5abcdbf01 100644
+index 5d75e5c32..4146335e1 100644
 --- a/src/powershell/providers/WindowsPSProviders.ts
 +++ b/src/powershell/providers/WindowsPSProviders.ts
 @@ -27,7 +27,7 @@ import type { DhcpFailoverChanges, DhcpFailoverRequest } from '@/network/devices
@@ -7209,6 +7820,15 @@ index 5d75e5c32..5abcdbf01 100644
  import { OPENSSH_CAPABILITIES, installOpenSsh, openSshCapabilityNamed, openSshInstalled, removeOpenSsh } from '@/network/devices/windows/openSshCapabilities';
  import type { WindowsPC } from '@/network/devices/WindowsPC';
  import { ServiceControlError, type ServiceStartType } from '@/network/devices/windows/WindowsServiceManager';
+@@ -89,7 +89,7 @@ import type {
+   AdKdsRootKeyInfo, AdServiceAccountInfo,
+   AdGenericObjectInfo, AdOptionalFeatureInfo, AddGroupMemberOptions, AdMemberLink, NetIPAddressOptions, NetIPAddressUpdate, NetRouteAttributes,
+   AdAttributeSchemaInfo, AdObjectClassSchemaInfo, AdForestInfo, AdDomainInfo, AdTrustInfo,
+-  AdReplicationConnectionInfo, AdReplicationFailureInfo, AdPasswordPolicyInfo, AdFineGrainedPasswordPolicyInfo, AdAccessRuleInfo,
++  AdReplicationConnectionInfo, AdReplicationFailureInfo, AdPasswordPolicyInfo, AdFineGrainedPasswordPolicyInfo, AdAccessRuleInfo, AdSecurityHeader,
+   IComputerProvider, DomainMembershipInfo,
+   IGpoProvider, GpoInfo, GpLinkOptions, GpRegistryValueInfo,
+   IIisProvider, IisOpResult, WebsiteInfo, AppPoolInfo, NewAppPoolOptions, WebModuleInfo,
 @@ -125,12 +125,13 @@ import type { GpoPermissionLevel } from '@/network/devices/windows/server/ad/gpo
  import type { GpInheritanceInfo, GpoPermissionInfo, GroupWriteOptions, OrgUnitWriteOptions, UserStateChanges, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
  import type { AdComputer, AdGroup, AdUser, Gpo } from '@/network/devices/windows/server/ad/AdTypes';
@@ -7392,7 +8012,23 @@ index 5d75e5c32..5abcdbf01 100644
      return store.listDomainControllers()
        .filter(c => c.name.toLowerCase() !== selfName)
        .map(c => ({
-@@ -877,7 +929,7 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -768,9 +820,13 @@ class WindowsAdAdapter implements IAdProvider {
+     return store.getAcl(dn);
+   }
+ 
+-  setAcl(dn: string, rules: AdAccessRuleInfo[]): AdOpResult {
++  describeSecurity(dn: string): AdSecurityHeader | null {
++    return this.requireStore('Get-ACL').describeSecurity(dn);
++  }
++
++  setAcl(dn: string, rules: AdAccessRuleInfo[], owner?: string): AdOpResult {
+     const store = this.requireStore('Set-ACL');
+-    return store.setAcl(dn, rules);
++    return store.setAcl(dn, rules, owner);
+   }
+ 
+   getDefaultDomainPasswordPolicy(): AdPasswordPolicyInfo {
+@@ -877,7 +933,7 @@ class WindowsAdAdapter implements IAdProvider {
      return store.removeComputer(name);
    }
  
@@ -7401,7 +8037,7 @@ index 5d75e5c32..5abcdbf01 100644
      const store = this.requireStore('New-ADUser');
      const denied = this.requireAdmin('New-ADUser');
      if (denied) return denied;
-@@ -885,7 +937,7 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -885,7 +941,7 @@ class WindowsAdAdapter implements IAdProvider {
        password: opts.password, fullName: opts.fullName, enabled: opts.enabled,
        ou: opts.path,
        department: opts.department, title: opts.title, emailAddress: opts.emailAddress,
@@ -7410,7 +8046,7 @@ index 5d75e5c32..5abcdbf01 100644
        commonName: opts.commonName, attributes: opts.attributes, flags: opts.flags, spns: opts.spns,
        accountExpires: opts.accountExpires, changePasswordAtLogon: opts.changePasswordAtLogon,
        cannotChangePassword: opts.cannotChangePassword,
-@@ -896,7 +948,7 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -896,7 +952,7 @@ class WindowsAdAdapter implements IAdProvider {
      const u = store.getUser(store.resolveIdentity(identity));
      return u ? userInfoOf(u) : null;
    }
@@ -7419,7 +8055,7 @@ index 5d75e5c32..5abcdbf01 100644
      const store = this.requireStore('Set-ADUser');
      const denied = this.requireAdmin('Set-ADUser');
      if (denied) return denied;
-@@ -908,6 +960,9 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -908,6 +964,9 @@ class WindowsAdAdapter implements IAdProvider {
      if (denied) return denied;
      return store.unlockUser(identity);
    }
@@ -7429,7 +8065,7 @@ index 5d75e5c32..5abcdbf01 100644
    setAccountControl(identity: string, change: { flags: Record<string, boolean>; cannotChangePassword?: boolean }): AdOpResult {
      const store = this.requireStore('Set-ADAccountControl');
      const denied = this.requireAdmin('Set-ADAccountControl');
-@@ -934,39 +989,12 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -934,39 +993,12 @@ class WindowsAdAdapter implements IAdProvider {
    }
  
    newGroup(sam: string, scope: AdGroupInfo['scope'], path?: string, category?: AdGroupInfo['category'], opts?: GroupWriteOptions): AdOpResult {
@@ -7470,7 +8106,7 @@ index 5d75e5c32..5abcdbf01 100644
      const store = this.requireStore('Set-ADGroup');
      const denied = this.requireAdmin('Set-ADGroup');
      if (denied) return denied;
-@@ -980,9 +1008,15 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -980,9 +1012,15 @@ class WindowsAdAdapter implements IAdProvider {
    listGroups(): AdGroupInfo[] {
      return this.requireStore('Get-ADGroup').listGroups().map(groupInfoOf);
    }
@@ -7487,7 +8123,7 @@ index 5d75e5c32..5abcdbf01 100644
      const denied = this.requireAdmin('Add-ADGroupMember');
      if (denied) return denied;
      if (opts.ttlSeconds !== undefined && !store.isOptionalFeatureEnabled(PRIVILEGED_ACCESS_MANAGEMENT_FEATURE)) {
-@@ -1013,35 +1047,6 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1013,35 +1051,6 @@ class WindowsAdAdapter implements IAdProvider {
      });
    }
  
@@ -7523,7 +8159,7 @@ index 5d75e5c32..5abcdbf01 100644
    groupMemberLinks(groupIdentity: string): AdMemberLink[] {
      const store = this.requireStore('Get-ADGroup');
      const group = store.resolveIdentity(groupIdentity);
-@@ -1052,8 +1057,9 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1052,8 +1061,9 @@ class WindowsAdAdapter implements IAdProvider {
      });
    }
    removeGroupMember(groupIdentity: string, members: string[], opts: AddGroupMemberOptions = {}): AdOpResult {
@@ -7534,7 +8170,7 @@ index 5d75e5c32..5abcdbf01 100644
      const denied = this.requireAdmin('Remove-ADGroupMember');
      if (denied) return denied;
      return store.removeGroupMembers(
-@@ -1102,11 +1108,16 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1102,11 +1112,16 @@ class WindowsAdAdapter implements IAdProvider {
      if (denied) return denied;
      return store.setObjectAttributes(dn, replace);
    }
@@ -7553,7 +8189,7 @@ index 5d75e5c32..5abcdbf01 100644
    }
  
    getComputer(identity: string): AdComputerInfo | null {
-@@ -1134,17 +1145,7 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1134,17 +1149,7 @@ class WindowsAdAdapter implements IAdProvider {
      return store.renameComputerSam(store.resolveIdentity(identity).replace(/\$$/, ''), newSam);
    }
  
@@ -7572,7 +8208,7 @@ index 5d75e5c32..5abcdbf01 100644
      const store = this.requireStore('Move-ADObject');
      const denied = this.requireAdmin('Move-ADObject');
      if (denied) return denied;
-@@ -1158,37 +1159,12 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1158,37 +1163,12 @@ class WindowsAdAdapter implements IAdProvider {
    }
  
    newOrganizationalUnit(name: string, path?: string, opts?: OrgUnitWriteOptions): AdOpResult {
@@ -7611,7 +8247,7 @@ index 5d75e5c32..5abcdbf01 100644
      const store = this.requireStore('Set-ADOrganizationalUnit');
      const denied = this.requireAdmin('Set-ADOrganizationalUnit');
      if (denied) return denied;
-@@ -1198,13 +1174,7 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1198,13 +1178,7 @@ class WindowsAdAdapter implements IAdProvider {
      }
      return store.setOrgUnitAttributes(identity, attributes);
    }
@@ -7626,7 +8262,7 @@ index 5d75e5c32..5abcdbf01 100644
      const store = this.requireStore('Remove-ADOrganizationalUnit');
      const denied = this.requireAdmin('Remove-ADOrganizationalUnit');
      if (denied) return denied;
-@@ -1275,14 +1245,8 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1275,14 +1249,8 @@ class WindowsAdAdapter implements IAdProvider {
    }
  
    moveDirectoryServer(identity: string, siteName: string): AdOpResult {
@@ -7643,7 +8279,7 @@ index 5d75e5c32..5abcdbf01 100644
    }
  
    newAttribute(schema: AdAttributeSchemaInfo): AdOpResult {
-@@ -1313,45 +1277,47 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1313,45 +1281,47 @@ class WindowsAdAdapter implements IAdProvider {
      return server.newADDomain(newDomainDnsName, netbiosName, parentDomainName, parentDcAddress, credentialUser, credentialPassword, safeModeAdminPassword, opts);
    }
  
@@ -7718,7 +8354,7 @@ index 5d75e5c32..5abcdbf01 100644
    }
  
    newTrust(
-@@ -1369,18 +1335,12 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1369,18 +1339,12 @@ class WindowsAdAdapter implements IAdProvider {
    }
  
    getTrust(remoteRealm: string): AdTrustInfo | null {
@@ -7740,7 +8376,7 @@ index 5d75e5c32..5abcdbf01 100644
    }
  }
  
-@@ -4291,7 +4251,7 @@ export function createWindowsPSProviders(
+@@ -4291,7 +4255,7 @@ export function createWindowsPSProviders(
      // the File Server role, and the adapter checks that itself on the two
      // operations that require it.
      smb:            new WindowsSmbAdapter(pc),
