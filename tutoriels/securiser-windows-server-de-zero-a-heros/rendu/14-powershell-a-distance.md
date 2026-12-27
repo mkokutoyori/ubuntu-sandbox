@@ -253,7 +253,7 @@ PS C:\Users\Administrator> $cert
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-3E5EC382A6A0196BF3D5FD88E50FDF20C7518CCC  CN=SRV-ARPEGE        Server Authentication
+B86A169A5276E82D69F494F62A363251A11DFCD7  CN=SRV-ARPEGE        Server Authentication
 PS C:\Users\Administrator> Export-Certificate -Cert $cert -FilePath C:\Users\adm-tech\winrm.cer
     Directory: C:\Users\adm-tech
 
@@ -314,7 +314,7 @@ PS C:\Windows\System32> Import-Certificate -FilePath C:\Users\User\winrm.cer -Ce
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-3E5EC382A6A0196BF3D5FD88E50FDF20C7518CCC  CN=SRV-ARPEGE        Server Authentication
+B86A169A5276E82D69F494F62A363251A11DFCD7  CN=SRV-ARPEGE        Server Authentication
 PS C:\Windows\System32> Add-Content C:\Windows\System32\drivers\etc\hosts "192.168.20.10 SRV-ARPEGE"
 PS C:\Windows\System32> Set-Item WSMan:\localhost\Client\TrustedHosts -Value "" -Force
 PS C:\Windows\System32> exit
@@ -344,7 +344,7 @@ Listener
     Hostname
     Enabled = true
     URLPrefix = wsman
-    CertificateThumbprint = 3E5EC382A6A0196BF3D5FD88E50FDF20C7518CCC
+    CertificateThumbprint = B86A169A5276E82D69F494F62A363251A11DFCD7
     ListeningOn = 127.0.0.1, 192.168.20.10, ::1
 ```
 
@@ -370,8 +370,8 @@ Ce journal, prenez l'habitude de le lire. L'événement **169** dit qui s'est pr
 PS C:\Users\Administrator> Get-WinEvent -LogName Microsoft-Windows-WinRM/Operational | Where-Object Id -in 91,169 | Select-Object -First 2 | Format-Table TimeCreated,Id,Message -Wrap
 TimeCreated            Id Message
 -----------            -- -------
-12/21/2026 9:59:48 AM  91 Creating WSMan shell on server with ResourceUri: http://schemas.microsoft.com/powershell/Microsoft.PowerShell
-12/21/2026 9:59:48 AM 169 User SRV-ARPEGE\adm-tech authenticated successfully using NTLM authentication
+12/21/2026 9:59:51 AM  91 Creating WSMan shell on server with ResourceUri: http://schemas.microsoft.com/powershell/Microsoft.PowerShell
+12/21/2026 9:59:51 AM 169 User SRV-ARPEGE\adm-tech authenticated successfully using NTLM authentication
 ```
 
 Une ouverture à trois heures du matin, ou depuis un compte qui n'administre rien : voilà ce qu'il faudra apprendre à repérer. Nous y consacrerons deux chapitres.
