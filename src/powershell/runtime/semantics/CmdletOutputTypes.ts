@@ -8,7 +8,7 @@ const UNTYPED = 'System.Management.Automation.PSCustomObject';
 
 const CIM_MODULES: ReadonlySet<string> = new Set([
   'NetAdapter', 'NetSecurity', 'NetTCPIP', 'NetConnection', 'SmbShare', 'Storage', 'DnsClient', 'ScheduledTasks', 'DhcpServer',
-  'DnsServer', 'PrintManagement', 'VpnClient', 'CimCmdlets', 'ConfigDefender',
+  'DnsServer', 'PrintManagement', 'VpnClient', 'CimCmdlets', 'ConfigDefender', 'Defender',
 ]);
 
 const NOT_CIM: ReadonlySet<string> = new Set(['resolve-dnsname', 'test-netconnection', 'get-netipconfiguration', 'invoke-cimmethod']);
@@ -30,7 +30,6 @@ type OutputType = (record: Record<string, PSValue>) => string | null;
 const commandInfoType: OutputType = (record) => `${AUTOMATION}.${COMMAND_KINDS[String(record['CommandType'] ?? '').toLowerCase()] ?? 'CommandInfo'}`;
 
 const always = (typeName: string): OutputType => () => typeName;
-const environmentEntry: OutputType = (record) => ('Key' in record && 'Value' in record ? 'System.Collections.DictionaryEntry' : null);
 
 const OUTPUT_TYPES: Readonly<Record<string, OutputType>> = {
   'get-command': commandInfoType,
@@ -47,13 +46,11 @@ const OUTPUT_TYPES: Readonly<Record<string, OutputType>> = {
   'get-computerinfo': always(`${COMMANDS}.ComputerInfo`),
   'get-filehash': always(`${COMMANDS}.FileHashInfo`),
   'get-localgroupmember': always(`${COMMANDS}.LocalPrincipal`),
-  'measure-object': (record) => `${COMMANDS}.${'Lines' in record ? 'Text' : 'Generic'}MeasureInfo`,
+  'measure-object': (record) => `${COMMANDS}.${'Lines' in record || 'Words' in record || 'Characters' in record ? 'Text' : 'Generic'}MeasureInfo`,
   'test-connection': (record) => `${COMMANDS}.TestConnectionCommand+${'Hop' in record ? 'TraceStatus' : 'PingStatus'}`,
   'get-timezone': always('System.TimeZoneInfo'),
   'get-culture': always('System.Globalization.CultureInfo'),
   'get-winevent': (record) => ('LogMode' in record ? 'System.Diagnostics.Eventing.Reader.EventLogConfiguration' : null),
-  'get-item': environmentEntry,
-  'get-childitem': environmentEntry,
   'get-windowsfeature': always('Microsoft.Windows.ServerManager.Commands.Feature'),
   'resolve-dnsname': always('Microsoft.DnsClient.Commands.DnsRecord'),
 };

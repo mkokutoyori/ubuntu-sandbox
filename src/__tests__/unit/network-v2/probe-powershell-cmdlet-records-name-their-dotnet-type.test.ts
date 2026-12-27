@@ -54,6 +54,7 @@ const TYPES: ReadonlyArray<readonly [string, string]> = [
   ['Get-Culture', 'System.Globalization.CultureInfo'],
   ['Get-WinEvent -ListLog System', 'System.Diagnostics.Eventing.Reader.EventLogConfiguration'],
   ['Get-Item Env:PATH', 'System.Collections.DictionaryEntry'],
+  ['Get-Item Alias:ls', 'System.Management.Automation.AliasInfo'],
   ['Get-WindowsFeature DNS', 'Microsoft.Windows.ServerManager.Commands.Feature'],
   ['Resolve-DnsName localhost', 'Microsoft.DnsClient.Commands.DnsRecord'],
   ['(Get-Acl C:\\Windows).Access', 'System.Security.AccessControl.FileSystemAccessRule'],
