@@ -102,8 +102,10 @@ export const WELL_KNOWN_GROUP_SIDS: Readonly<Record<string, string>> = {
   'Users': 'S-1-5-32-545',
   'Guests': 'S-1-5-32-546',
   'Power Users': 'S-1-5-32-547',
+  'Backup Operators': 'S-1-5-32-551',
   'Remote Desktop Users': 'S-1-5-32-555',
   'Network Configuration Operators': 'S-1-5-32-556',
+  'Performance Log Users': 'S-1-5-32-559',
   'Event Log Readers': 'S-1-5-32-573',
   'Remote Management Users': 'S-1-5-32-580',
 };
@@ -156,6 +158,8 @@ export function describeCountryCode(code: number): string {
 const RIGHT_CHECKED_LOGONS: ReadonlyMap<number, { readonly token: TokenLogon; readonly right: LogonKind }> = new Map([
   [2, { token: 'interactive', right: 'interactive' }],
   [3, { token: 'network', right: 'network' }],
+  [4, { token: 'batch', right: 'batch' }],
+  [5, { token: 'service', right: 'service' }],
   [8, { token: 'network', right: 'network' }],
   [10, { token: 'remote-interactive', right: 'remote-interactive' }],
 ]);
@@ -361,6 +365,16 @@ export class WindowsUserManager {
     this.addGroup({
       name: 'Power Users', description: 'Power Users are included for backwards compatibility',
       sid: WELL_KNOWN_GROUP_SIDS['Power Users'], members: [], builtIn: true,
+    });
+    this.addGroup({
+      name: 'Backup Operators',
+      description: 'Backup Operators can override security restrictions for the sole purpose of backing up or restoring files',
+      sid: WELL_KNOWN_GROUP_SIDS['Backup Operators'], members: [], builtIn: true,
+    });
+    this.addGroup({
+      name: 'Performance Log Users',
+      description: 'Members of this group may schedule logging of performance counters, enable trace providers, and collect event traces both locally and via remote access to this computer',
+      sid: WELL_KNOWN_GROUP_SIDS['Performance Log Users'], members: [], builtIn: true,
     });
     this.addGroup({
       name: 'Remote Desktop Users', description: 'Members are granted the right to logon remotely',
@@ -955,6 +969,11 @@ export class WindowsUserManager {
     details?: WindowsLogonDetails,
   ): boolean {
     return this.checkCredentials(name, password, logonType, publishOnSuccess, publishOnFailure, details) === null;
+  }
+
+  checkTrustedLogon(name: string, logonType: number): WindowsLogonFailureCause | null {
+    if (!this.users.has(name.toLowerCase())) return 'unknown-user';
+    return this.logonRefusal(name) ?? (this.logonRightRefused(name, logonType) ? 'logon-type' : null);
   }
 
   checkCredentials(

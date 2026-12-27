@@ -1,6 +1,6 @@
 import type { WindowsPC } from '@/network/devices/WindowsPC';
 import { parseRunasArgs, runasIncorrectPasswordMessage, runasPasswordPrompt } from '@/network/devices/windows/WinRunas';
-import { logonFailureCode } from '@/network/devices/windows/server/rdp/RdpLogonScreen';
+import { logonFailureCode } from '@/network/devices/windows/LogonFailureCode';
 import type { RdpDesktop, RdpDesktopScreen } from '@/network/devices/windows/server/rdp/RdpMessages';
 import { RdpDesktopShell, type DesktopWindow } from '@/shell/adapters/RdpDesktopShell';
 import type { CredentialPrompt, RemoteDesktopLaunch } from './RemoteDesktopLaunch';

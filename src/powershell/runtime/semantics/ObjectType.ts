@@ -25,7 +25,7 @@ export function describeObjectType(obj: PSValue): { name: string; fullName: stri
   if (isPSCredential(rec)) return { name: 'PSCredential', fullName: PS_CREDENTIAL_TYPE_NAME };
   if (isSecureStringValue(rec)) return { name: 'SecureString', fullName: SECURE_STRING_TYPE_NAME };
   const declared = rec['__type__'] ?? rec['__type'];
-  if (typeof declared === 'string') return { name: declared.slice(declared.lastIndexOf('.') + 1), fullName: declared };
+  if (typeof declared === 'string') return { name: declared.slice(Math.max(declared.lastIndexOf('.'), declared.lastIndexOf('+')) + 1), fullName: declared };
   if ((rec as unknown as Record<string, unknown>)['__pscustomobject__'] === true) {
     return { name: 'PSCustomObject', fullName: 'System.Management.Automation.PSCustomObject' };
   }

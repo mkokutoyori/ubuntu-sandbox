@@ -1,4 +1,5 @@
 import type { AccessToken } from '../security/AccessToken';
+import type { FilteredGpo } from '../server/ad/GpoResolution';
 import type { GroupPolicySource } from './DomainTypes';
 
 const DEFAULT_SLOW_LINK_KBPS = 500;
@@ -52,10 +53,22 @@ function appliedObjects(names: readonly string[]): string[] {
   return ['', '    Applied Group Policy Objects', '    -----------------------------', ...(names.length === 0 ? ['N/A'] : names).map((name) => `        ${name}`)];
 }
 
-function filteredObjects(emptyNames: readonly string[]): string[] {
+function filteringOf(gpo: FilteredGpo): string[] | null {
+  if (gpo.reason === 'empty') return ['Not Applied (Empty)'];
+  if (gpo.reason === 'security') return ['Denied (Security)'];
+  if (gpo.reason === 'unreadable') return ['Not Applied (Unknown Reason)'];
+  return gpo.reason === 'wmi' ? ['Denied (WMI Filter)', `WMI Filter:  ${gpo.wmiFilter ?? ''}`] : null;
+}
+
+function filteredObjects(filtered: readonly FilteredGpo[]): string[] {
   const title = 'The following GPOs were not applied because they were filtered out';
   return ['', `    ${title}`, `    ${'-'.repeat(title.length + 1)}`,
-    ...['Local Group Policy', ...emptyNames].flatMap((name, index) => [...(index === 0 ? [] : ['']), `        ${name}`, '            Filtering:  Not Applied (Empty)'])];
+    ...[{ name: 'Local Group Policy', reason: 'empty' } as const, ...filtered].flatMap((gpo, index) => {
+      const [filtering, ...details] = filteringOf(gpo) ?? [];
+      return filtering === undefined ? [] : [
+        ...(index === 0 ? [] : ['']), `        ${gpo.name}`, `            Filtering:  ${filtering}`, ...details.map((detail) => `            ${detail}`),
+      ];
+    })];
 }
 
 const QUALIFIED_AUTHORITIES = /^(BUILTIN|NT AUTHORITY)\\/;
@@ -81,7 +94,7 @@ function computerSettings(facts: GroupPolicyResultFacts): string[] {
     '', '', 'COMPUTER SETTINGS', '------------------',
     ...origin(facts, facts.source?.computerDn ?? null, true),
     ...appliedObjects(facts.computerPolicies),
-    ...filteredObjects(facts.source?.emptyGpoNames ?? []),
+    ...filteredObjects(facts.source?.filteredGpos ?? []),
     ...securityGroups('computer', facts.computerToken),
     ...(facts.logonBanner === null ? [] : ['', '    Legal Notice', '    ------------', `        Caption: ${facts.logonBanner.title}`, `        Text:    ${facts.logonBanner.text}`]),
     ...(facts.startupScript === null ? [] : ['', '    Startup Scripts', '    ---------------', `        ${facts.startupScript}`]),
@@ -93,7 +106,7 @@ function userSettings(facts: GroupPolicyResultFacts): string[] {
     '', '', 'USER SETTINGS', '--------------',
     ...origin(facts, facts.domainUser ? facts.source?.userDn ?? null : null, facts.domainUser),
     ...appliedObjects(facts.userPolicies),
-    ...filteredObjects(facts.source?.emptyUserGpoNames ?? []),
+    ...filteredObjects(facts.source?.filteredUserGpos ?? []),
     ...securityGroups('user', facts.userToken),
   ];
 }

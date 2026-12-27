@@ -2,8 +2,16 @@ import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
-import type { IGpoProvider, GpoInfo, GpLinkOptions, GpRegistryValueInfo } from '@/powershell/providers/PSProviders';
-import { psValueToString } from '@/powershell/runtime/PSExpansion';
+import { PSConversionError } from '@/powershell/runtime/semantics/PSConvert';
+import { EnumType } from '@/powershell/runtime/semantics/PSEnum';
+import { describeObjectType } from '@/powershell/runtime/semantics/ObjectType';
+import { missingMandatoryMessage } from '@/powershell/runtime/semantics/ParameterBindingMessages';
+import { GPO_STATUSES } from '@/network/devices/windows/server/ad/adGpo';
+import { GPO_PERMISSION_LEVELS, type GpoPermissionLevel } from '@/network/devices/windows/server/ad/gpoSecurity';
+import type { GpInheritanceInfo, GpoPermissionInfo } from '@/network/devices/windows/server/ad/DirectoryStore';
+import type { GpoLinkInfo } from '@/network/devices/windows/server/ad/AdTypes';
+import type { AdOpResult, IGpoProvider, GpoInfo, GpLinkOptions, GpRegistryValueInfo } from '@/powershell/providers/PSProviders';
+import { declaredAs, psValueToString, registerPSDisplayFormatter } from '@/powershell/runtime/PSExpansion';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { jobInfoToPS } from './jobInfo';
 import { rangeViolation } from '@/powershell/runtime/semantics/rangeViolation';
@@ -15,26 +23,82 @@ function requireGpo(ctx: CmdletContext, cmdletName: string): IGpoProvider {
   return ctx.providers.gpo;
 }
 
-function gpoToPSObject(g: GpoInfo): Record<string, PSValue> {
+function enumOf(name: string, members: readonly string[]): EnumType {
+  const type = new EnumType(name, 'int32', false, `Microsoft.GroupPolicy.${name}`);
+  members.forEach((member, value) => type.add(member, value));
+  return type;
+}
+
+const GPO_STATUS = enumOf('GpoStatus', GPO_STATUSES);
+const TRUSTEE_TYPES = enumOf('TrusteeType', ['Computer', 'User', 'Group']);
+const PERMISSION_TYPES = enumOf('GPPermissionType', GPO_PERMISSION_LEVELS);
+
+const LINK_TYPE = 'Microsoft.GroupPolicy.GpoLink';
+const TRUSTEE_TYPE = 'Microsoft.GroupPolicy.GPTrustee';
+const WMI_FILTER_TYPE = 'Microsoft.GroupPolicy.WmiFilter';
+
+registerPSDisplayFormatter(LINK_TYPE, link => psValueToString(link.DisplayName));
+registerPSDisplayFormatter(TRUSTEE_TYPE, trustee => psValueToString(trustee.Name));
+registerPSDisplayFormatter(WMI_FILTER_TYPE, filter => psValueToString(filter.Name));
+
+function assigned(property: string, write: () => AdOpResult): void {
+  let problem: string;
+  try {
+    const result = write();
+    if (result.ok) return;
+    problem = result.message;
+  } catch (error) {
+    if (!(error instanceof PSConversionError)) throw error;
+    problem = error.message;
+  }
+  throw new PSRuntimeError(`Exception setting "${property}": "${problem}"`);
+}
+
+function filterNameOf(value: PSValue): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'object' && 'Name' in value) return psValueToString((value as Record<string, PSValue>).Name);
+  throw new PSConversionError('System.Management.Automation.PSInvalidCastException', `Cannot convert the "${psValueToString(value)}" value of type "${describeObjectType(value)?.name.toLowerCase() ?? ''}" to type "Microsoft.GroupPolicy.WmiFilter".`);
+}
+
+function gpoToPSObject(gpo: IGpoProvider, g: GpoInfo): Record<string, PSValue> {
   const version = (count: number): string => `AD Version: ${count}, SysVol Version: ${count}`;
   const date = (iso: string): PSValue => (iso === '' ? '' : new Date(iso)) as unknown as PSValue;
-  return {
+  const current = (): GpoInfo => gpo.getGpo(g.name) ?? g;
+  const record = declaredAs({
     DisplayName: g.name, DomainName: g.domainName, Owner: `${g.netbiosName}\\Domain Admins`, Id: g.id,
-    GpoStatus: 'AllSettingsEnabled', Description: g.description,
+    GpoStatus: null, Description: g.description,
     CreationTime: date(g.createdAt), ModificationTime: date(g.modifiedAt),
-    UserVersion: version(g.versions.user), ComputerVersion: version(g.versions.computer), WmiFilter: '',
-  };
+    UserVersion: version(g.versions.user), ComputerVersion: version(g.versions.computer), WmiFilter: null,
+  }, 'Microsoft.GroupPolicy.Gpo');
+  Object.defineProperty(record, 'GpoStatus', {
+    enumerable: true,
+    get: () => GPO_STATUS.fromNumber(current().flags),
+    set: (value: PSValue) => assigned('GpoStatus', () => gpo.setGpoFlags(g.name, GPO_STATUS.parse(psValueToString(value)).numeric)),
+  });
+  return Object.defineProperty(record, 'WmiFilter', {
+    enumerable: true,
+    get: () => (current().wmiFilter === '' ? null : declaredAs({ Name: current().wmiFilter }, WMI_FILTER_TYPE)),
+    set: (value: PSValue) => assigned('WmiFilter', () => gpo.setGpoWmiFilter(g.name, filterNameOf(value))),
+  });
+}
+
+function linkRecord(link: GpoLinkInfo): PSValue {
+  return declaredAs({
+    GpoId: link.gpoId, DisplayName: link.displayName, Enabled: link.enabled, Enforced: link.enforced, Target: link.target, Order: link.order,
+  }, LINK_TYPE);
 }
 
 function linkToPSObject(gpo: IGpoProvider, name: string, target: string): PSValue {
-  const info = gpo.getGpo(name);
-  const inheritance = gpo.getGpInheritance(target);
-  const link = inheritance?.gpoLinks.find(l => l.displayName.toLowerCase() === name.toLowerCase());
-  if (!info || !inheritance || !link) return null;
-  return {
-    GpoId: info.id, DisplayName: info.name, Enabled: link.enabled, Enforced: link.enforced,
-    Target: inheritance.dn, Order: link.order,
-  };
+  const link = gpo.getGpInheritance(target)?.gpoLinks.find(l => l.displayName.toLowerCase() === name.toLowerCase());
+  return link === undefined ? null : linkRecord(link);
+}
+
+function inheritanceToPSObject(gpo: IGpoProvider, som: GpInheritanceInfo): PSValue {
+  return declaredAs({
+    Name: som.containerType === 'Domain' ? gpo.getDomainName() : som.dn.slice(som.dn.indexOf('=') + 1, som.dn.indexOf(',')),
+    ContainerType: som.containerType, Path: som.dn, GpoInheritanceBlocked: som.gpoInheritanceBlocked ? 'Yes' : 'No',
+    GpoLinks: som.gpoLinks.map(linkRecord), InheritedGpoLinks: som.inheritedGpoLinks.map(linkRecord),
+  }, 'Microsoft.GroupPolicy.Som');
 }
 
 function registryValueToPSObject(v: GpRegistryValueInfo): Record<string, PSValue> {
@@ -54,6 +118,17 @@ function pipedProperty(ctx: CmdletContext, property: string): PSValue | undefine
 
 function nameOf(ctx: CmdletContext): string {
   return psValueToString(ctx.named['name'] ?? ctx.positional[0] ?? pipedProperty(ctx, 'DisplayName') ?? '');
+}
+
+function gpoNameByGuid(gpo: IGpoProvider, guid: string): string | null {
+  const bare = (text: string): string => text.replace(/[{}]/g, '').toLowerCase();
+  return gpo.listGpos().find(known => bare(known.id) === bare(guid))?.name ?? null;
+}
+
+const missingParameters = (cmdlet: string, parameters: readonly string[]): string => `${cmdlet} : ${missingMandatoryMessage(parameters)}`;
+
+function noSuchGpo(cmdlet: string, name: string, guid = ''): string {
+  return guid === '' ? `${cmdlet} : A GPO with the name "${name}" cannot be found.` : `${cmdlet} : Cannot find an object with identity: '${guid}'.`;
 }
 
 const YES_NO = new Map([['yes', true], ['true', true], ['no', false], ['false', false]]);
@@ -109,25 +184,27 @@ export class NewGPOCmdlet implements ICmdlet {
     const res = gpo.newGpo(name, comment);
     if (!res.ok) { ctx.emitError(`New-GPO : ${res.message}`); return null; }
     const created = gpo.getGpo(name);
-    return created ? gpoToPSObject(created) : null;
+    return created ? gpoToPSObject(gpo, created) : null;
   }
 }
 
 export class GetGPOCmdlet implements ICmdlet {
   readonly name = 'get-gpo';
   readonly aliases = [] as const;
-  readonly parameters = ['Name', 'All', 'Domain', 'Server'] as const;
+  readonly parameters = ['Name', 'Guid', 'All', 'Domain', 'Server'] as const;
+  readonly parameterAliases = PERMISSION_ALIASES;
 
   execute(ctx: CmdletContext): PSValue {
     const gpo = requireGpo(ctx, 'Get-GPO');
     if (!domainMatches(ctx, gpo, 'Get-GPO')) return null;
-    const name = nameOf(ctx);
+    const guid = psValueToString(ctx.named['guid'] ?? '');
+    const name = guid === '' ? nameOf(ctx) : gpoNameByGuid(gpo, guid) ?? guid;
     if (name) {
       const g = gpo.getGpo(name);
-      if (!g) { ctx.emitError(`Get-GPO : A GPO with the name "${name}" cannot be found.`); return null; }
-      return gpoToPSObject(g);
+      if (!g) { ctx.emitError(noSuchGpo('Get-GPO', name, guid)); return null; }
+      return gpoToPSObject(gpo, g);
     }
-    return gpo.listGpos().map(gpoToPSObject);
+    return gpo.listGpos().map(g => gpoToPSObject(gpo, g));
   }
 }
 
@@ -163,7 +240,7 @@ export class RenameGPOCmdlet implements ICmdlet {
     const res = gpo.renameGpo(name, target);
     if (!res.ok) { ctx.emitError(`Rename-GPO : ${res.message}`); return null; }
     const renamed = gpo.getGpo(target);
-    return renamed ? gpoToPSObject(renamed) : null;
+    return renamed ? gpoToPSObject(gpo, renamed) : null;
   }
 }
 
@@ -245,7 +322,7 @@ export class SetGPRegistryValueCmdlet implements ICmdlet {
     const res = gpo.setGpRegistryValue(name, key, valueName, type, value);
     if (!res.ok) { ctx.emitError(`Set-GPRegistryValue : ${res.message}`); return null; }
     const changed = gpo.getGpo(name);
-    return changed ? gpoToPSObject(changed) : null;
+    return changed ? gpoToPSObject(gpo, changed) : null;
   }
 }
 
@@ -306,7 +383,8 @@ export class SetGPInheritanceCmdlet implements ICmdlet {
     if (blocked === 'invalid') return null;
     const res = gpo.setGpInheritance(target, blocked === true);
     if (!res.ok) { ctx.emitError(`Set-GPInheritance : ${res.message}`); return null; }
-    return { Target: target, GpoInheritanceBlocked: blocked === true } as Record<string, PSValue>;
+    const som = gpo.getGpInheritance(target);
+    return som === null ? null : inheritanceToPSObject(gpo, som);
   }
 }
 
@@ -323,13 +401,115 @@ export class GetGPInheritanceCmdlet implements ICmdlet {
     if (!domainMatches(ctx, gpo, 'Get-GPInheritance')) return null;
     const res = gpo.getGpInheritance(target);
     if (!res) { ctx.emitError(`Get-GPInheritance : Cannot find an object with distinguished name: '${target}'.`); return null; }
-    return {
-      Path: res.dn,
-      GpoInheritanceBlocked: res.gpoInheritanceBlocked,
-      GpoLinks: res.gpoLinks.map(l => ({
-        DisplayName: l.displayName, Enabled: l.enabled, Enforced: l.enforced, Order: l.order,
-      })) as PSValue[],
-    } as Record<string, PSValue>;
+    return inheritanceToPSObject(gpo, res);
+  }
+}
+
+interface PermissionRequest {
+  readonly gpos: readonly GpoInfo[];
+  readonly trustee: { readonly name: string; readonly type: string } | null;
+}
+
+function permissionRequest(ctx: CmdletContext, gpo: IGpoProvider, cmdlet: string, everyGpo: boolean): PermissionRequest | null {
+  const piped = ctx.pipeInput === null || ctx.pipeInput === undefined ? [] : Array.isArray(ctx.pipeInput) ? ctx.pipeInput : [ctx.pipeInput];
+  const names = [ctx.named['name'] ?? ctx.positional[0]].filter(value => value !== undefined).map(value => psValueToString(value as PSValue));
+  const guid = ctx.named['guid'] === undefined ? '' : psValueToString(ctx.named['guid']);
+  if (guid === '' && names.length === 0) {
+    names.push(...piped.flatMap(item => (item !== null && typeof item === 'object' && 'DisplayName' in item
+      ? [psValueToString((item as Record<string, PSValue>).DisplayName)] : [])));
+  }
+  const all = gpo.listGpos();
+  const wanted = everyGpo ? all.map(known => known.name) : guid === '' ? names : [gpoNameByGuid(gpo, guid) ?? ''];
+  if (wanted.length === 0) {
+    ctx.emitError(missingParameters(cmdlet, ['Name']));
+    return null;
+  }
+  const gpos: GpoInfo[] = [];
+  for (const name of wanted) {
+    const found = all.find(known => known.name.toLowerCase() === name.toLowerCase());
+    if (found === undefined) ctx.emitError(noSuchGpo(cmdlet, name, guid));
+    else gpos.push(found);
+  }
+  if (ctx.named['targetname'] === undefined) return { gpos, trustee: null };
+  try {
+    return { gpos, trustee: { name: psValueToString(ctx.named['targetname']), type: TRUSTEE_TYPES.parse(psValueToString(ctx.named['targettype'] ?? '')).toString() } };
+  } catch (error) {
+    if (!(error instanceof PSConversionError)) throw error;
+    ctx.emitError(`${cmdlet} : Cannot bind parameter 'TargetType'. ${error.message}`);
+    return null;
+  }
+}
+
+function permissionRecord(info: GpoPermissionInfo): PSValue {
+  return declaredAs({
+    Trustee: declaredAs({ Name: info.trustee, Sid: info.sid, SidType: info.trusteeType }, TRUSTEE_TYPE),
+    TrusteeType: info.trusteeType, Permission: info.permission, Inherited: false,
+  }, 'Microsoft.GroupPolicy.GPPermission');
+}
+
+const PERMISSION_ALIASES = { Id: 'Guid', DisplayName: 'Name', DomainName: 'Domain', DC: 'Server' } as const;
+
+export class GetGPPermissionCmdlet implements ICmdlet {
+  readonly name = 'get-gppermission';
+  readonly displayName = 'Get-GPPermission';
+  readonly aliases = ['get-gppermissions'] as const;
+  readonly parameters = ['Name', 'Guid', 'TargetName', 'TargetType', 'All', 'Domain', 'Server'] as const;
+  readonly parameterAliases = PERMISSION_ALIASES;
+
+  execute(ctx: CmdletContext): PSValue {
+    const gpo = requireGpo(ctx, this.displayName);
+    if (!domainMatches(ctx, gpo, this.displayName)) return null;
+    const request = permissionRequest(ctx, gpo, this.displayName, false);
+    if (request === null) return null;
+    if (request.trustee === null && ctx.named['all'] !== true) {
+      ctx.emitError(missingParameters(this.displayName, ['TargetName', 'TargetType']));
+      return null;
+    }
+    return request.gpos.flatMap(({ name }) => {
+      const held = gpo.gpoPermissions(name) ?? [];
+      if (request.trustee === null) return held.map(permissionRecord);
+      const { name: target } = request.trustee;
+      const leaf = target.slice(target.lastIndexOf('\\') + 1).toLowerCase();
+      const found = held.find(({ trustee }) => trustee.toLowerCase() === leaf || trustee.toLowerCase() === `${leaf}$`);
+      if (found === undefined) ctx.emitError(`${this.displayName} : Cannot find an object with identity: '${target}'.`);
+      return found === undefined ? [] : [permissionRecord(found)];
+    });
+  }
+}
+
+export class SetGPPermissionCmdlet implements ICmdlet {
+  readonly name = 'set-gppermission';
+  readonly displayName = 'Set-GPPermission';
+  readonly aliases = ['set-gppermissions'] as const;
+  readonly parameters = ['Name', 'Guid', 'PermissionLevel', 'TargetName', 'TargetType', 'Replace', 'All', 'Domain', 'Server'] as const;
+  readonly parameterAliases = PERMISSION_ALIASES;
+
+  execute(ctx: CmdletContext): PSValue {
+    const gpo = requireGpo(ctx, this.displayName);
+    if (!domainMatches(ctx, gpo, this.displayName)) return null;
+    const missing = ['PermissionLevel', 'TargetName', 'TargetType'].filter(parameter => ctx.named[parameter.toLowerCase()] === undefined);
+    if (missing.length > 0) {
+      ctx.emitError(missingParameters(this.displayName, missing));
+      return null;
+    }
+    const request = permissionRequest(ctx, gpo, this.displayName, ctx.named['all'] === true);
+    if (request === null || request.trustee === null) return null;
+    let level: GpoPermissionLevel;
+    try {
+      level = PERMISSION_TYPES.parse(psValueToString(ctx.named['permissionlevel'])).toString() as GpoPermissionLevel;
+    } catch (error) {
+      if (!(error instanceof PSConversionError)) throw error;
+      ctx.emitError(`${this.displayName} : Cannot bind parameter 'PermissionLevel'. ${error.message}`);
+      return null;
+    }
+    const changed: PSValue[] = [];
+    for (const { name } of request.gpos) {
+      const result = gpo.setGpoPermission(name, request.trustee, level, ctx.named['replace'] === true);
+      const info = result.ok ? gpo.getGpo(name) : null;
+      if (!result.ok) ctx.emitError(`${this.displayName} : ${result.message}`);
+      if (info !== null) changed.push(gpoToPSObject(gpo, info));
+    }
+    return changed.length === 1 ? changed[0] : changed;
   }
 }
 

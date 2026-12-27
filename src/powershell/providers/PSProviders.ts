@@ -12,6 +12,7 @@
  *     → all nulls, used by the standalone PSInterpreter (no Windows device)
  */
 
+import type { TaskLogon } from '@/network/devices/windows/ScheduledTaskLogon';
 import type { WebsiteInfo } from '@/network/devices/windows/server/iis/WindowsIisRole';
 import type { IisBinding } from '@/network/devices/windows/server/iis/IisBindings';
 import type { RegistryKeyInfo, RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
@@ -32,9 +33,10 @@ import type { DhcpFailoverChanges, DhcpFailoverRequest, DhcpFailoverView } from 
 import type {
   DhcpV6OpResult, DhcpV6ScopeInfo, DhcpV6ScopeRequest, DhcpV6LeaseInfo, DhcpV6ReservationInfo, DhcpV6ExclusionInfo,
 } from '@/network/devices/windows/server/dhcp/WindowsDhcpv6';
-import type { GroupWriteOptions, OrgUnitWriteOptions, UserStateChanges, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
+import type { GpInheritanceInfo, GpoPermissionInfo, GroupWriteOptions, OrgUnitWriteOptions, UserStateChanges, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
 
 import type { AccountLockoutState } from '@/network/devices/windows/server/ad/adUser';
+import type { GpoPermissionLevel } from '@/network/devices/windows/server/ad/gpoSecurity';
 import type { AddsForestOptions } from '@/network/devices/windows/server/ad/adFunctionalLevels';
 import type { RemoteDirectoryTarget } from './adRemoteDirectory';
 import type { NetRouteIdentity, NetRouteUpdate } from '@/network/devices/windows/netRoute';
@@ -420,6 +422,7 @@ export interface IAdProvider {
   getGenericObject(dn: string, includeDeleted: boolean): AdGenericObjectInfo | null;
   /** `Get-ADObject -Filter {...} [-SearchBase <dn>] [-IncludeDeletedObjects]`. */
   listGenericObjects(opts: { includeDeleted: boolean; searchBaseDn?: string }): AdGenericObjectInfo[];
+  newGenericObject(name: string, objectClass: string, containerDn: string, attributes: Record<string, string>): AdOpResult;
   /** `Set-ADObject -Identity <dn> -Replace @{attr = value}`. */
   setGenericObject(dn: string, replace: Record<string, string>): AdOpResult;
   /** `Restore-ADObject -Identity <deletedObj> [-TargetPath <ou>]`. */
@@ -657,11 +660,8 @@ export interface IComputerProvider {
 export interface GpoInfo {
   id: string; name: string; description: string; links: string[];
   createdAt: string; modifiedAt: string; versions: { user: number; computer: number };
-  domainName: string; netbiosName: string;
+  domainName: string; netbiosName: string; flags: number; wmiFilter: string;
 }
-
-/** A single `gPLink`, decoded — what `Get-GPInheritance ... GpoLinks | Select DisplayName, Enabled, Enforced, Order` reports per link. */
-export interface GpoLinkResultInfo { displayName: string; enabled: boolean; enforced: boolean; order: number }
 
 export interface GpLinkOptions { linkEnabled?: boolean; enforced?: boolean; order?: number }
 
@@ -689,6 +689,10 @@ export interface IGpoProvider {
   waitMinutes(minutes: number): void;
   refreshDelayMinutes(maxMinutes: number): number;
   newGpo(name: string, description?: string): AdOpResult;
+  setGpoFlags(name: string, flags: number): AdOpResult;
+  setGpoWmiFilter(name: string, filterName: string): AdOpResult;
+  gpoPermissions(name: string): GpoPermissionInfo[] | null;
+  setGpoPermission(name: string, trustee: { name: string; type: string }, level: GpoPermissionLevel, replace: boolean): AdOpResult;
   /** `Remove-GPO` — the GPO and every link to it in the domain. */
   removeGpo(name: string, keepLinks?: boolean): AdOpResult;
   /** `Rename-GPO -Name <old> -TargetName <new>`. */
@@ -710,7 +714,7 @@ export interface IGpoProvider {
   getDomainDn(): string;
   getDomainName(): string;
   setGpInheritance(targetDn: string, blocked: boolean): AdOpResult;
-  getGpInheritance(targetDn: string): { dn: string; gpoInheritanceBlocked: boolean; gpoLinks: GpoLinkResultInfo[] } | null;
+  getGpInheritance(targetDn: string): GpInheritanceInfo | null;
 }
 
 // ── Web Server / IIS role (PRD-Windows-Server.md §5 P11) ────────────────────
@@ -1570,6 +1574,8 @@ export interface IFileSystemProvider {
     acl: Array<{ principal: string; type: string; permissions: string[]; inherit?: readonly string[]; inherited?: boolean; generic?: boolean }>;
   } | null;
   /** Set the owner of a path. Returns true on success. */
+  mayReadPermissions?(path: string): boolean;
+  mayChangePermissions?(path: string): boolean;
   setOwner(path: string, owner: string): boolean;
   /** Add an ACE (Access Control Entry) to a path. Returns true on success. */
   addAce(path: string, ace: { principal: string; type: 'allow' | 'deny'; permissions: string[] }): boolean;
@@ -1605,15 +1611,17 @@ export interface IRegistryProvider {
   getPSDrive(): string;
 }
 
+export interface ServiceCredential { readonly username: string; readonly password: string }
+
 export interface IServiceProvider {
   listServices(nameFilter?: string): ServiceInfo[];
   getService(name: string): ServiceInfo | null;
   startService(name: string): number;
   stopService(name: string, force?: boolean): number;
-  setService(name: string, opts: { startType?: string; description?: string; displayName?: string; status?: string }): string;
+  setService(name: string, opts: { credential?: ServiceCredential; startType?: string; description?: string; displayName?: string; status?: string }): string;
   suspendService(name: string): number;
   resumeService(name: string): number;
-  newService(name: string, opts: { binaryPath: string; displayName?: string; startType?: string; description?: string; dependsOn?: string[] }): string;
+  newService(name: string, opts: { credential?: ServiceCredential; binaryPath: string; displayName?: string; startType?: string; description?: string; dependsOn?: string[] }): string;
   removeService(name: string): string;
   /**
    * The primitive `Register-WmiEvent … -Query "… WHERE TargetInstance ISA
@@ -1941,6 +1949,7 @@ export interface ScheduledTaskInfo {
   runAt?: Date;
   intervalMs?: number;
   principal?: { userId: string; runLevel: string };
+  logon?: TaskLogon;
   /** Renseigné par le planificateur après chaque exécution. */
   lastRunTime?: Date;
   lastResult?: number;
@@ -1965,6 +1974,7 @@ export interface ScheduledTaskInfo {
 export interface IScheduledTaskProvider {
   listTasks(nameFilter?: string): ScheduledTaskInfo[];
   registerTask(task: ScheduledTaskInfo): ScheduledTaskInfo;
+  taskLogonRefusal?(account: string | undefined, logon: TaskLogon): string | null;
   unregisterTask(name: string): string;
   /** The device's own simulated clock — anchors trigger `-At` times. */
   now?(): Date;
