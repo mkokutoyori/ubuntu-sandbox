@@ -64,7 +64,7 @@ describe('Get-WinEvent -ComputerName', () => {
   it('leaves a network logon on the target', async () => {
     await onA(MARK);
     await onB(REMOTE);
-    expect(await onA('Get-WinEvent -FilterHashtable @{LogName="Security";Id=4624} -ErrorAction SilentlyContinue | Out-String')).toContain('10.0.0.2');
+    expect(await onA('Get-WinEvent -FilterHashtable @{LogName="Security";Id=4624} -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Message | Out-String')).toContain('10.0.0.2');
   });
 
   it('is refused without a valid identity', async () => {
