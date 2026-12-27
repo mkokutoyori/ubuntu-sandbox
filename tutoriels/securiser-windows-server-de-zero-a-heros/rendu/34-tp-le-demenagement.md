@@ -162,7 +162,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    376838-147598-708983-199650-263406-126401-671209-002728
+    493999-596211-629134-706288-359997-691229-342298-427944
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -170,8 +170,8 @@ PS C:\Users\Administrator> Remove-BitLockerKeyProtector D: -KeyProtectorId $anci
 PS C:\Users\Administrator> Remove-Item C:\Compta\cles-disque.txt
 PS C:\Users\Administrator> $nouvelle = (Get-BitLockerVolume D:).KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword'
 PS C:\Users\Administrator> $nouvelle | Format-List KeyProtectorId,RecoveryPassword
-KeyProtectorId   : {9CCE948E-BC77-4F0A-A1B3-39797F3373A8}
-RecoveryPassword : 376838-147598-708983-199650-263406-126401-671209-002728
+KeyProtectorId   : {617D3717-DA21-4CE4-8546-A13F5AA31D9D}
+RecoveryPassword : 493999-596211-629134-706288-359997-691229-342298-427944
 ```
 
 On ajoute la nouvelle **avant** de retirer l'ancienne : le disque n'est jamais sans secours. Le disque n'a pas besoin d'être chiffré à nouveau, d'ailleurs. On a changé la clé du coffre-fort où dort la vraie clé, pas la vraie clé.
@@ -203,13 +203,13 @@ PS C:\Users\Administrator> (Get-NetFirewallRule -Name Arpege-Web | Get-NetFirewa
 80
 443
 PS C:\Users\Administrator> (Get-WebBinding -Name Agenda -Protocol https).certificateHash
-A0D34A6A5FADCAA641B1D26EA46E5729B5DBCBC3
+1D0AFF4932CC498DD8D622B23C2A98BA73B86CE7
 PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Subject,NotAfter,Thumbprint
 Subject                  NotAfter              Thumbprint
 -------                  --------              ----------
-CN=SRV-ARPEGE            12/21/2027 9:59:29 AM 8B557B188D6CD4F7B3EB6DE742B00D4CFA33EDA8
-CN=srv-arpege.arpege.lan 1/13/2028 8:40:09 AM  B1B7D176C962CCD838D67B6605F9E6CD22C24626
-CN=agenda                1/13/2028 8:40:11 AM  A0D34A6A5FADCAA641B1D26EA46E5729B5DBCBC3
+CN=SRV-ARPEGE            12/21/2027 9:59:46 AM 7A17A4E9310952FFE088A623FFED7B4C72F84165
+CN=srv-arpege.arpege.lan 1/13/2028 8:40:21 AM  2450E53D90FEFF4181EF7FB4F018E8DB19D38C40
+CN=agenda                1/13/2028 8:40:23 AM  1D0AFF4932CC498DD8D622B23C2A98BA73B86CE7
 ```
 
 Tout y est. Une liaison `http` revenue sur le port 80, et le pare-feu rouvert pour elle. Une liaison `https` qui sert l'empreinte du certificat `CN=agenda`, fabriqué pendant le week-end. Et notre bon certificat, `CN=srv-arpege.arpege.lan`, toujours dans le magasin, que plus personne n'utilise.
@@ -231,8 +231,8 @@ Agenda 1  Started C:\Agenda                     https *:443:
 PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Subject,NotAfter,Thumbprint
 Subject                  NotAfter              Thumbprint
 -------                  --------              ----------
-CN=SRV-ARPEGE            12/21/2027 9:59:29 AM 8B557B188D6CD4F7B3EB6DE742B00D4CFA33EDA8
-CN=srv-arpege.arpege.lan 1/13/2028 8:40:09 AM  B1B7D176C962CCD838D67B6605F9E6CD22C24626
+CN=SRV-ARPEGE            12/21/2027 9:59:46 AM 7A17A4E9310952FFE088A623FFED7B4C72F84165
+CN=srv-arpege.arpege.lan 1/13/2028 8:40:21 AM  2450E53D90FEFF4181EF7FB4F018E8DB19D38C40
 ```
 
 Une liaison, un certificat pour le site, un autre pour l'administration à distance du chapitre 14. Un magasin de certificats bien tenu se lit d'un coup d'œil.
@@ -252,7 +252,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    181401-718707-249249-427658-478049-563882-155419-613415
+    611083-600435-031768-059565-318483-146729-366751-335544
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -318,7 +318,7 @@ Disques non proteges     :
 Sites en clair           :
 Certificats a renouveler :
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 01/13/2027 10:11:11
+Controle du 01/13/2027 10:11:23
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
