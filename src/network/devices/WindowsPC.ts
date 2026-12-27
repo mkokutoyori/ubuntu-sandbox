@@ -188,7 +188,7 @@ import { moduleOfCommand, positionalParameterNames, pipelineParameterName, pipel
 import type { PipelineAuditPort } from './windows/PipelineAuditPort';
 import type { TranscriptPort } from './windows/TranscriptPort';
 import { WindowsShellSession } from './windows/shell/WindowsShellSession';
-import { WindowsUserManager, domainAccountNames, isSystemAccount, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
+import { WindowsUserManager, domainAccountNames, isSystemAccount, SYSTEM_TOKEN_SIDS, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
 import { WindowsSecurityAudit } from './windows/WindowsSecurityAudit';
 import { cmdNbtstat } from './windows/WinNbtstat';
 import type { NetbiosName } from '@/network/netbios/NetbiosNamePacket';
@@ -877,7 +877,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     });
     this.eventLog.announceExistingSources();
     for (const registration of classicEventSources()) this.eventLog.newEventLog(registration.log, registration.source);
-    this.eventLog.attachCallerToken(() => this.userMgr.accessTokenSids());
+    this.eventLog.attachCallerToken(() => (isSystemAccount(this.userMgr.currentUser) ? SYSTEM_TOKEN_SIDS : this.currentAccessToken()?.enabledSids ?? new Set()));
     this.eventLog.attachClearedHook((logName, backupPath) => this.auditLogCleared(logName, backupPath));
     this.auditPolicy.attachChangeListener((subcategory, changes) => {
       if (!this.auditPolicy.isEnabled('Audit Policy Change', 'success')) return;
