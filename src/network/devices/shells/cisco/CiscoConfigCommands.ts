@@ -11,6 +11,10 @@
 import { IPAddress, SubnetMask, IPv6Address } from '../../../core/types';
 import { isValidIPv4, isValidSubnetMask } from '../../../core/ip';
 import type { Router } from '../../Router';
+import { isTunnelInterface } from '../../router/tunnel/TunnelInterfaces';
+import { DEFAULT_KEEPALIVE_RETRIES } from '../../router/tunnel/storedTunnelSettings';
+
+const MAX_KEEPALIVE_RETRIES = 255;
 import { CommandTrie, formatInvalidInput } from '../CommandTrie';
 import { resolveCiscoInterfaceName } from '../cli-utils';
 import { classfulMask as classfulMaskString } from '@/network/core/ip';
@@ -506,8 +510,10 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
     description: 'Bandwidth in kilobits' },
   mtu: { name: 'bytes', type: 'INT', range: [68, 9216], description: 'MTU size in bytes' },
   'ip mtu': { name: 'bytes', type: 'INT', range: [68, 9216], description: 'IP MTU, in bytes' },
-  keepalive: { name: 'seconds', type: 'INT', range: [0, 32767],
-    description: 'Keepalive period' },
+  keepalive: [
+    { name: 'seconds', type: 'INT', range: [0, 32767], optional: true, description: 'Keepalive period' },
+    { name: 'retries', type: 'INT', range: [1, 255], optional: true, description: 'Keepalive retries' },
+  ],
   'load-interval': { name: 'seconds', type: 'INT', range: [30, 600],
     description: 'Load calculation interval, in multiples of 30' },
   /*
@@ -541,6 +547,10 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
     description: 'Maximum segment size, in bytes' },
   'ip hello-interval eigrp': EIGRP_INTERVAL_PLACES,
   'ip hold-time eigrp': EIGRP_INTERVAL_PLACES,
+  'ip split-horizon eigrp': EIGRP_INTERVAL_PLACES[0],
+  'no ip split-horizon eigrp': EIGRP_INTERVAL_PLACES[0],
+  'ip next-hop-self eigrp': EIGRP_INTERVAL_PLACES[0],
+  'no ip next-hop-self eigrp': EIGRP_INTERVAL_PLACES[0],
   speed: SPEED_PLACE,
   encapsulation: {
     name: 'type', type: 'REST', description: 'Encapsulation type',
@@ -746,14 +756,33 @@ export function buildConfigIfCommands(trie: CommandTrie, ctx: CiscoShellContext)
   });
   trie.requireArgs('negotiation', 1);
   trie.register('no keepalive', 'Disable keepalive', () => {
-    if (!ctx.getSelectedInterface()) return '';
-    ctx.r().getPort(ctx.getSelectedInterface()!)?.setKeepalive(null);
+    const iface = ctx.getSelectedInterface();
+    if (!iface) return '';
+    if (isTunnelInterface(iface)) {
+      ctx.r().changeTunnelConfig(iface, stored => {
+        delete stored.tunnelKeepalivePeriod;
+        delete stored.tunnelKeepaliveRetry;
+      });
+      return '';
+    }
+    ctx.r().getPort(iface)?.setKeepalive(null);
     return '';
   });
   trie.registerGreedy('keepalive', 'Set keepalive interval', (args) => {
     if (!ctx.getSelectedInterface()) return '';
     const port = ctx.r().getPort(ctx.getSelectedInterface()!);
     const n = parseInt(args[0] ?? '10', 10);
+    if (port && isTunnelInterface(port.getName())) {
+      const retries = args[1] === undefined ? DEFAULT_KEEPALIVE_RETRIES : Number(args[1]);
+      if (!Number.isInteger(retries) || retries < 1 || retries > MAX_KEEPALIVE_RETRIES) {
+        throw new CliInvalidInput({ token: args[1] });
+      }
+      ctx.r().changeTunnelConfig(port.getName(), stored => {
+        stored.tunnelKeepalivePeriod = n;
+        stored.tunnelKeepaliveRetry = retries;
+      });
+      return '';
+    }
     if (port) port.setKeepalive(isNaN(n) ? 10 : n);
     return '';
   });
@@ -1019,12 +1048,27 @@ export function buildConfigIfCommands(trie: CommandTrie, ctx: CiscoShellContext)
     ctx.r().getEIGRPEngine().setInterfaceAuth(ifName, null);
     return '';
   });
-  trie.registerGreedy('no ip split-horizon eigrp', 'Disable EIGRP split-horizon', (args, raw) => {
-    const ifName = ctx.getSelectedInterface(); if (!ifName) return '';
-    const port = ctx.r().getPort(ifName);
-    port?.addEigrpExtra(raw ?? `no ip split-horizon eigrp ${args.join(' ')}`);
-    return '';
-  });
+  const eigrpInterfaceBehaviours = [
+    { keyword: 'split-horizon', description: 'Perform split horizon',
+      apply: (iface: string, on: boolean) => ctx.r().getEIGRPEngine().setInterfaceSplitHorizon(iface, on) },
+    { keyword: 'next-hop-self', description: 'Configures IP-EIGRP next-hop-self',
+      apply: (iface: string, on: boolean) => ctx.r().getEIGRPEngine().setInterfaceNextHopSelf(iface, on) },
+  ];
+  for (const { keyword, description, apply } of eigrpInterfaceBehaviours) {
+    const change = (on: boolean) => (args: string[]): string => {
+      const ifName = ctx.getSelectedInterface(); if (!ifName) return '';
+      if (args[0] === undefined) return CISCO_ERRORS.INCOMPLETE;
+      const line = `no ip ${keyword} eigrp ${args[0]}`;
+      const port = ctx.r().getPort(ifName);
+      port?.removeEigrpExtras(existing => existing === line);
+      if (!on) port?.addEigrpExtra(line);
+      apply(ifName, on);
+      ctx.r().convergeDynamicRouting();
+      return '';
+    };
+    trie.registerGreedy(`no ip ${keyword} eigrp`, `Disable: ${description}`, change(false));
+    trie.registerGreedy(`ip ${keyword} eigrp`, description, change(true));
+  }
   trie.registerGreedy('max-reserved-bandwidth', 'Max reservable bandwidth %', (args) => {
     const ifName = ctx.getSelectedInterface(); if (!ifName) return '';
     const port = ctx.r().getPort(ifName);

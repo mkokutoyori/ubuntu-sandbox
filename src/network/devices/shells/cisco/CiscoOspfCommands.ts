@@ -1041,18 +1041,7 @@ export function registerOSPFInterfaceCommands(configIfTrie: CommandTrie, ctx: Ci
     }
     else if (sub === 'nhs' && args[1]) {
       svc.addNhsServer(ifName, args[1]);
-      // Real RFC 2332 §5.2.3 registration: send a Registration Request to
-      // the configured NHS now (over IP protocol 54, via NhrpEngine) rather
-      // than fabricating a DMVPN session directly. The tunnel interface
-      // itself carries no cable — `tunnel source` names the real,
-      // NBMA-cabled physical interface the packet must actually go out.
-      // The NHS marks the spoke's binding "up" only once the real reply lands.
-      const ports = ctx.r()._getPortsInternal();
-      const tunnelIp = ports.get(ifName)?.getIPAddress()?.toString();
-      const physicalIfName = (ctx.r()._getOSPFExtraConfig().pendingIfConfig.get(ifName) as { tunnelSource?: string } | undefined)?.tunnelSource;
-      if (tunnelIp && physicalIfName && ports.has(physicalIfName)) {
-        ctx.r().getNhrpEngine().sendRegistrationRequest(physicalIfName, ifName, tunnelIp, args[1]);
-      }
+      ctx.r().registerWithNextHopServers(ifName);
     }
     else if (sub === 'shortcut') svc.configure(ifName, { shortcut: true });
     else if (sub === 'redirect') svc.configure(ifName, { redirect: true });

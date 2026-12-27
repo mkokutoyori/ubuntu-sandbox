@@ -484,6 +484,7 @@ Success rate is 0 percent (0/5)
 R-KERMARIC#ping 10.30.0.10 source GigabitEthernet0/1
 Type escape sequence to abort.
 Sending 5, 100-byte ICMP Echos to 10.30.0.10, timeout is 2 seconds:
+Packet sent with a source address of 10.20.0.1
 !!!!!
 Success rate is 100 percent (5/5), round-trip min/avg/max = 0/0/0 ms
 ```

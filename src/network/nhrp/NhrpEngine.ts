@@ -1,5 +1,4 @@
 import type { IEventBus } from '@/events/EventBus';
-import type { Ipv4SendRequest } from '../layers/internet/Ipv4Egress';
 import type { Port } from '../hardware/Port';
 import {
   MACAddress, IPAddress,
@@ -9,7 +8,7 @@ import { Logger } from '../core/Logger';
 import type { NhrpService } from '../devices/router/nhrp/NhrpService';
 import type { DmvpnService } from '../devices/router/nhrp/DmvpnService';
 import {
-  IP_PROTO_NHRP, NHRP_ERROR_NONE, NHRP_ERROR_AUTHENTICATION_FAILURE, NHRP_ERROR_NO_BINDING_EXISTS,
+  DEFAULT_NHRP_HOLDTIME_SECONDS, NHRP_ERROR_NONE, NHRP_ERROR_AUTHENTICATION_FAILURE, NHRP_ERROR_NO_BINDING_EXISTS,
   nextNhrpRequestId,
   type NhrpPacket, type NhrpOpcode,
   type NhrpRegistrationRequest, type NhrpRegistrationReply,
@@ -21,13 +20,13 @@ export interface NhrpEngineHost {
   readonly name: string;
   getPorts(): Map<string, Port>;
   sendFrame(iface: string, frame: EthernetFrame): void;
-  sendIpv4Packet(request: Ipv4SendRequest): boolean;
+  sendInTunnel(tunnelIfName: string, nbma: IPAddress, packet: NhrpPacket): boolean;
   getArpEntry(ip: string): { mac: MACAddress; iface: string } | undefined;
 }
 
 /**
  * Real NHRP (RFC 2332) engine: Resolution and Registration Request/Reply
- * over genuine IP-protocol-54 packets between tunnel endpoints' real
+ * over GRE packets of type 0x2001 between tunnel endpoints' real
  * underlay (NBMA) addresses. Replaces the previous CLI-fabricated
  * DmvpnService session state — a session only ever appears once an
  * actual reply has been received.
@@ -63,10 +62,10 @@ export class NhrpEngine {
     const pkt: NhrpRegistrationRequest = {
       type: 'nhrp', opcode: 'registration-request', requestId: nextNhrpRequestId(),
       srcProtoAddr: tunnelIp, srcNbmaAddr: nbmaAddr, dstProtoAddr: nhsTunnelAddr,
-      holdtimeSec: cfg?.holdtimeSec ?? 7200,
+      holdtimeSec: cfg?.holdtimeSec ?? DEFAULT_NHRP_HOLDTIME_SECONDS,
       authentication: cfg?.authentication,
     };
-    return this.transmit(physicalIfName, nhsNbma, pkt);
+    return this.transmit(physicalIfName, tunnelIfName, nhsNbma, pkt);
   }
 
   /** RFC 2332 §5.2.2: resolve a tunnel-address to its NBMA address via the NHS. */
@@ -83,7 +82,7 @@ export class NhrpEngine {
       srcProtoAddr: tunnelIp, srcNbmaAddr: nbmaAddr, dstProtoAddr: targetTunnelAddr,
       nhsProtoAddr: nhs.address,
     };
-    return this.transmit(physicalIfName, nhsNbma, pkt);
+    return this.transmit(physicalIfName, tunnelIfName, nhsNbma, pkt);
   }
 
   /** A static `ip nhrp map` entry doubles as "how do I reach this NBMA peer" for bootstrap. */
@@ -100,16 +99,9 @@ export class NhrpEngine {
     return undefined;
   }
 
-  private transmit(physicalIfName: string, destNbma: string, pkt: NhrpPacket): boolean {
-    const port = this.host.getPorts().get(physicalIfName);
-    if (!port) return false;
-    const myIP = port.getIPAddress();
-    if (!myIP) return false;
-    if (!this.host.sendIpv4Packet({
-      destination: new IPAddress(destNbma), source: myIP,
-      protocol: IP_PROTO_NHRP, ttl: 64,
-      payload: pkt, payloadBytes: 64,
-    })) return false;
+  private transmit(physicalIfName: string, tunnelIfName: string, destNbma: string, pkt: NhrpPacket): boolean {
+    const nbma = IPAddress.tryParse(destNbma);
+    if (!nbma || !this.host.sendInTunnel(tunnelIfName, nbma, pkt)) return false;
     this.getBus().publish({
       topic: 'nhrp.packet.sent',
       payload: { deviceId: this.host.id, hostname: this.host.name, ifName: physicalIfName, opcode: pkt.opcode, destNbmaAddr: destNbma },
@@ -170,7 +162,7 @@ export class NhrpEngine {
       srcProtoAddr: myTunnelIp, srcNbmaAddr: myNbmaIp,
       dstProtoAddr: req.srcProtoAddr, holdtimeSec: req.holdtimeSec, errorCode,
     };
-    this.transmit(physicalIfName, destNbma, reply);
+    this.transmit(physicalIfName, tunnelIfName, destNbma, reply);
   }
 
   private handleRegistrationReply(pkt: NhrpRegistrationReply): void {
@@ -214,14 +206,14 @@ export class NhrpEngine {
       dstProtoAddr: req.dstProtoAddr, requesterProtoAddr: req.srcProtoAddr,
       errorCode, resolvedNbmaAddr,
     };
-    this.transmit(physicalIfName, destNbma, reply);
+    this.transmit(physicalIfName, tunnelIfName, destNbma, reply);
   }
 
   private handleResolutionReply(pkt: NhrpResolutionReply): void {
     const tunnelIfName = this.findOwnTunnelIface(pkt.requesterProtoAddr);
     if (!tunnelIfName) return;
     if (pkt.errorCode !== NHRP_ERROR_NONE || !pkt.resolvedNbmaAddr) return;
-    this.nhrp.registerDynamic(tunnelIfName, pkt.dstProtoAddr, pkt.resolvedNbmaAddr, 7200);
+    this.nhrp.registerDynamic(tunnelIfName, pkt.dstProtoAddr, pkt.resolvedNbmaAddr, DEFAULT_NHRP_HOLDTIME_SECONDS);
     this.dmvpn.upsertSession({
       ifName: tunnelIfName, peerNbmaAddress: pkt.resolvedNbmaAddr, peerTunnelAddress: pkt.dstProtoAddr,
       role: 'spoke', state: 'UP', attribute: 'D',

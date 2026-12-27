@@ -3,7 +3,7 @@
  * `ip nhrp map`/`ip nhrp nhs` just pushed entries into in-memory Maps and
  * `show ip nhrp`/`show dmvpn` fabricated a session as "UP" immediately,
  * with no Resolution/Registration Request/Reply packet ever built or
- * sent. These tests assert NHRP now flows as real IP-protocol-54 packets
+ * sent. These tests assert NHRP now flows as real GRE packets (type 0x2001)
  * across a real Cable, with the hub's cache/DMVPN session populated only
  * by actually receiving and processing those packets.
  */
@@ -16,7 +16,8 @@ import { EventBus } from '@/events/EventBus';
 import { MACAddress, resetCounters } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
-import { IP_PROTO_NHRP, resetNhrpRequestIds } from '@/network/nhrp/types';
+import { resetNhrpRequestIds } from '@/network/nhrp/types';
+import { GRE_PROTOCOL_NHRP, IP_PROTO_GRE } from '@/network/gre/types';
 
 interface Cmd { executeCommand(cmd: string): Promise<string> }
 const run = (d: Cmd, cmds: string[]) =>
@@ -63,7 +64,7 @@ async function buildHubAndSpoke() {
 }
 
 describe('NHRP registration — a real Registration Request/Reply exchange, not CLI fabrication', () => {
-  it('the outer packet uses IP protocol 54 between the real NBMA addresses', async () => {
+  it('the request travels inside GRE (type 0x2001) between the real NBMA addresses', async () => {
     const { bus, hub, spoke } = await buildHubAndSpoke();
     // Registration request AND reply both cross cable "a" (switch<->hub),
     // just in opposite directions and nested within the same synchronous
@@ -72,11 +73,12 @@ describe('NHRP registration — a real Registration Request/Reply exchange, not 
     const seen: Array<{ proto: number; outerSrc: string; outerDst: string; opcode?: string }> = [];
     bus.subscribe('cable.frame.delivered', (e) => {
       const ipPkt = (e.payload.frame.payload as unknown) as
-        { protocol?: number; sourceIP?: { toString: () => string }; destinationIP?: { toString: () => string }; payload?: { opcode?: string } } | undefined;
-      if (ipPkt?.protocol === IP_PROTO_NHRP) {
+        { protocol?: number; sourceIP?: { toString: () => string }; destinationIP?: { toString: () => string };
+          payload?: { protocolType?: number; payload?: { opcode?: string } } } | undefined;
+      if (ipPkt?.protocol === IP_PROTO_GRE && ipPkt.payload?.protocolType === GRE_PROTOCOL_NHRP) {
         seen.push({
           proto: ipPkt.protocol, outerSrc: ipPkt.sourceIP!.toString(), outerDst: ipPkt.destinationIP!.toString(),
-          opcode: ipPkt.payload?.opcode,
+          opcode: ipPkt.payload.payload?.opcode,
         });
       }
     });
@@ -87,7 +89,7 @@ describe('NHRP registration — a real Registration Request/Reply exchange, not 
 
     const request = seen.find(s => s.opcode === 'registration-request');
     expect(request).toBeDefined();
-    expect(request!.proto).toBe(IP_PROTO_NHRP);
+    expect(request!.proto).toBe(IP_PROTO_GRE);
     expect(request!.outerSrc).toBe('10.0.0.2');
     expect(request!.outerDst).toBe('10.0.0.1');
 

@@ -2940,8 +2940,16 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
         else if (a === 'group' && args[i + 1]) { peer.groupName = args[i + 1]; i++; }
         else if (a === 'connect-interface' && args[i + 1]) {
           peer.connectInterface = args[i + 1];
+          bn.updateSource = resolveHuaweiInterfaceName(this.r(), args[i + 1]) ?? undefined;
+          bgpEng().neighborTransportChanged(args[0]);
           gardeLigneNonRendue(peer, args[0], [a, args[i + 1]]);
           i++;
+        }
+        else if (a === 'ebgp-max-hop') {
+          bn.mayBeOffLink = true;
+          bgpEng().neighborTransportChanged(args[0]);
+          gardeLigneNonRendue(peer, args[0], args.slice(i));
+          i = args.length;
         }
         else if (a === 'password' && args[i + 1]) {
           peer.passwordHash = args[i + 1];

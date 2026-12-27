@@ -12,7 +12,7 @@
  * `getArpEntry` LIT le cache ARP, il ne resout pas — et contrairement aux
  * retombees que la phase 8 a retirees de RADIUS, NTP et BFD, celle-ci
  * n'avait AUCUNE garde : sur cache froid, c'est-a-dire au PREMIER paquet,
- * elle diffusait. Or NHRP (protocole 54) porte precisement
+ * elle diffusait. Or NHRP (dans GRE, type 0x2001) porte precisement
  * l'enregistrement d'un client DMVPN aupres de son concentrateur —
  * adresse de superposition, adresse NBMA reelle, duree de bail — et le
  * premier paquet d'un client est justement son enregistrement. Le
@@ -38,7 +38,7 @@ import {
 } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
-import { IP_PROTO_NHRP } from '@/network/nhrp/types';
+import { GRE_PROTOCOL_NHRP, IP_PROTO_GRE } from '@/network/gre/types';
 
 beforeEach(() => {
   resetCounters();
@@ -57,7 +57,8 @@ function nhrpInto(device: { getPorts(): Array<{ attachTap(t: (f: {
     p.attachTap(({ direction, frame }) => {
       if (direction !== 'in') return;
       const packet = frame.payload as IPv4Packet | undefined;
-      if (packet?.type === 'ipv4' && packet.protocol === IP_PROTO_NHRP) {
+      if (packet?.type === 'ipv4' && packet.protocol === IP_PROTO_GRE
+        && (packet.payload as { protocolType?: number }).protocolType === GRE_PROTOCOL_NHRP) {
         seen.push({ dstMAC: frame.dstMAC.toString(), packet });
       }
     });
@@ -79,7 +80,9 @@ async function segment() {
     r.getPort('GigabitEthernet0/0')!
       .configureIP(new IPAddress(ip), new SubnetMask('255.255.255.0'));
     for (const c of ['enable', 'configure terminal', 'interface GigabitEthernet0/0',
-      'no shutdown', 'end']) await r.executeCommand(c);
+      'no shutdown', 'interface Tunnel0',
+      `ip address 172.16.0.${r === spoke ? 1 : 2} 255.255.255.0`,
+      'tunnel source GigabitEthernet0/0', 'tunnel mode gre multipoint', 'end']) await r.executeCommand(c);
   }
   // Cache ARP froid : l'etat du PREMIER paquet, celui ou la retombee
   // diffusait — et l'enregistrement EST le premier paquet d'un client.

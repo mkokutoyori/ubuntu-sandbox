@@ -1296,6 +1296,16 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     this.d()._getIPSecEngineInternal()?.clearSAsForPeer(peer);
   }
 
+  tunnelSettingsChanged(iface: string): void {
+    this.d().tunnelSettingsChanged(iface);
+  }
+
+  canonicalInterfaceName(typed: string): string | null {
+    const [, family, number] = /^([a-z-]+?)([\d/.]+)$/i.exec(typed) ?? [];
+    const virtual = TYPES_VIRTUELS[family?.toLowerCase() ?? ''];
+    return this.resolveInterfaceName(typed) ?? (virtual === undefined ? null : `${virtual}${number}`);
+  }
+
   setTunnelProtection(iface: string, profile: string, shared: boolean): void {
     this.d()._getIPSecEngineInternal()?.setTunnelProtection(iface, profile, shared);
   }
@@ -2722,7 +2732,8 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
           sourceIP ?? undefined, { sizeBytes: parsed.sizeBytes },
         )
         .then(results => formatCiscoPing(
-          parsed.target, parsed.count, parsed.timeoutMs, results, parsed.sizeBytes));
+          parsed.target, parsed.count, parsed.timeoutMs, results, parsed.sizeBytes,
+          { source: sourceIP ?? undefined }));
       return '';
     }
 
@@ -2734,9 +2745,10 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       return router
         .executePingSequence(
           new IPAddress(adresse), parsed.count, parsed.timeoutMs, sourceIP ?? undefined,
-          parsed.vrf === undefined ? undefined : { vrf: parsed.vrf })
+          { sizeBytes: parsed.sizeBytes, df: parsed.df, ...(parsed.vrf === undefined ? {} : { vrf: parsed.vrf }) })
         .then(results => formatCiscoPing(
-          adresse, parsed.count, parsed.timeoutMs, results, parsed.sizeBytes));
+          adresse, parsed.count, parsed.timeoutMs, results, parsed.sizeBytes,
+          { source: sourceIP ?? undefined, df: parsed.df }));
     });
 
     return '';

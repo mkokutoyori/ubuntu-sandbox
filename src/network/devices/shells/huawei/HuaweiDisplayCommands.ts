@@ -10,6 +10,7 @@
 import { huaweiIpsecConfigLines } from './HuaweiIpsecConfigLines';
 import { huaweiHeaderHost, headerConfigLines } from './HuaweiHeaders';
 import type { Router } from '../../Router';
+import type { TunnelEncapsulation } from '../../router/tunnel/TunnelInterfaces';
 import { huaweiDnsConfigLines } from './HuaweiDnsCommands';
 import type { CommandTrie } from '../CommandTrie';
 import { vrpRenderOffset } from '@/cli/vendors/vrp/vrpClockFamily';
@@ -103,10 +104,7 @@ export function displayInterface(router: Router, ifName: string): string {
   // Tunnel-specific info
   const isTunnel = /^Tunnel/i.test(portName);
   if (isTunnel) {
-    const extra = router._getOSPFExtraConfig();
-    const pending = extra.pendingIfConfig?.get(portName) as any;
-    if (pending?.tunnelSource) lines.push(`Tunnel source ${pending.tunnelSource}`);
-    if (pending?.tunnelDest) lines.push(`Tunnel destination ${pending.tunnelDest}`);
+    lines.push(...vrpTunnelLines(router, portName));
     const ipsecEng = (router as any)._getIPSecEngineInternal?.();
     if (ipsecEng) {
       const tp = (ipsecEng as any).tunnelProtection?.get(portName);
@@ -118,6 +116,28 @@ export function displayInterface(router: Router, ifName: string): string {
   lines.push(...vrpInterfaceCounterLines(port));
 
   return lines.join('\n');
+}
+
+const VRP_TUNNEL_TRANSPORTS: Partial<Record<TunnelEncapsulation, string>> = {
+  gre: 'GRE/IP', 'gre-multipoint': 'GRE/IP', ipip: 'IP/IP', ipv6ip: 'IPv6/IP', ipsec: 'IPSEC/IP',
+};
+
+function vrpTunnelLines(router: Router, portName: string): string[] {
+  const settings = router.tunnels.settings(portName);
+  const state = router.tunnels.state(portName);
+  const keepalive = router.tunnels.keepaliveOf(portName);
+  const transport = VRP_TUNNEL_TRANSPORTS[settings.encapsulation];
+  const via = state.sourceInterface === null ? '' : ` (${huaweiDisplayInterfaceName(state.sourceInterface)})`;
+  return [
+    'Encapsulation is TUNNEL, loopback not set',
+    `Tunnel source ${state.source ?? settings.source ?? '0.0.0.0'}${via}, destination ${settings.destination ?? '0.0.0.0'}`,
+    ...(transport === undefined ? [] : [
+      `Tunnel protocol/transport ${transport}, key ${settings.key === null ? 'disabled' : `0x${settings.key.toString(16)}`}`,
+      keepalive === null ? 'keepalive disabled'
+        : `keepalive enable period ${keepalive.periodSeconds} retry-times ${keepalive.retries}`,
+      `Checksumming of packets ${settings.checksum ? 'enabled' : 'disabled'}`,
+    ]),
+  ];
 }
 
 export function displayIpPool(router: Router, poolName: string): string {
@@ -196,7 +216,7 @@ function renderHuaweiRouteRows(router: Router, table: any[]): string[] {
     if (r.type === 'connected') nh = huaweiConnectedNextHop(router, r);
     else if (r.nextHop) nh = r.nextHop.toString();
     else nh = '0.0.0.0';
-    rows.push(`${dest} ${proto}${pre}${cost}${flags}${padToWidth(nh, 16)}${r.iface}`);
+    rows.push(`${dest} ${proto}${pre}${cost}${flags}${padToWidth(nh, 16)}${router.egressInterfaceOf(r)}`);
   }
   return rows;
 }
@@ -1278,6 +1298,7 @@ export function renderHuaweiInterfaceExtras(router: Router, port: any, portName:
   if (pending?.tunnelSource) lines.push(` source ${pending.tunnelSource}`);
   if (pending?.tunnelDest) lines.push(` destination ${pending.tunnelDest}`);
   if (pending?.greKey !== undefined) lines.push(` gre key ${pending.greKey}`);
+  if (pending?.tunnelChecksum) lines.push(' gre checksum');
   if (pending?.ipsecProfile) lines.push(` ipsec profile ${pending.ipsecProfile}`);
   if (pending?.tunnelKeepalivePeriod !== undefined) {
     const kp = pending.tunnelKeepalivePeriod;

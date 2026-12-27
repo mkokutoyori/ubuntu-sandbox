@@ -2819,18 +2819,14 @@ client n'est enregistre aupres d'une session) et `Uptime: 00:00:03`
 ici). Les ecrire avec des zeros annoncerait une mesure qui n'a pas lieu.
 
 
-### [acl] GRE n'est pas eprouvable sur un routeur Cisco
-La matrice « chaque protocole a son transport » couvre OSPF, EIGRP, RIP,
-BGP, DHCP et IPsec, et laisse GRE dehors.
-**Mesure** : le moteur d'encapsulation (`GreAgent`) est reel mais n'est
-cable que pour la commande Linux `ip tunnel` ; la CLI Cisco
-`tunnel source` / `tunnel destination` ne remplit aucune table lue par
-le plan de donnees. Un cas GRE sur routeur Cisco mesurerait donc
-l'absence du tunnel, pas la liste.
-**Report** : c'est le manquement GRE deja connu (`docs/roadmap.md`
-§14.5), pas un defaut d'ACL. La couture d'apres-liste posee ici
-(`receiveControlPlaneIpv4`) accueille deja GRE, donc le jour ou le
-tunnel Cisco transporte, la liste le verra sans autre changement.
+### [ospfv3] aucune adjacence OSPFv3 par une interface Tunnel
+**Mesure** : deux routeurs Cisco relies par `interface Tunnel0` (GRE), `ipv6 ospf 1 area 0`
+des deux cotes : le ping IPv6 traverse le tunnel, `show ipv6 ospf neighbor` reste vide.
+**Report** : le moteur OSPFv3 n'echange sur le fil que des Hello. Le domaine
+(`collectOSPFv3Domain`), le prochain saut (`findIPv6NextHopTo`) et les routes
+(`v3ComputeRoutes`) sont lus dans les objets des pairs en suivant les cables, pas dans une
+LSDB. Le rendre reel (DD, LSR, LSU, SPF, comme OSPFv2) est un chantier de sous-systeme ;
+OSPFv2, EIGRP et RIP traversent deja le tunnel par de vraies trames.
 
 ### [acl/ipsec] l'autre moitie de « Crypto Access Check on Clear-Text Packets »
 La moitie ENTRANTE est fermee : une liste `in` ne rejuge plus le paquet

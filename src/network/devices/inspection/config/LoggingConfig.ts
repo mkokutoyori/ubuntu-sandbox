@@ -628,8 +628,12 @@ export class LoggingConfig {
     const name = iosSviName(portName);
     this.append('errors', 'link',
       `Interface ${name}, changed state to up`, true, 'UPDOWN');
+    this.noteLineProtocol(portName, 'up');
+  }
+
+  private noteLineProtocol(portName: string, state: 'up' | 'down'): void {
     this.append('notifications', 'lineproto',
-      `Line protocol on Interface ${name}, changed state to up`, true, 'UPDOWN');
+      `Line protocol on Interface ${iosSviName(portName)}, changed state to ${state}`, true, 'UPDOWN');
   }
 
   private noteRestart(softwareBanner: readonly string[]): void {
@@ -1102,7 +1106,8 @@ export class LoggingConfig {
       bus.subscribeWhere('port.link.up', isOurs, (e) => {
         const p = e.payload;
         if (p.previousState === 'up') return;
-        this.noteLinkUp(p.portName);
+        if (p.protocolOnly) this.noteLineProtocol(p.portName, 'up');
+        else this.noteLinkUp(p.portName);
       }),
       bus.subscribeWhere('port.link.down', isOurs, (e) => {
         const p = e.payload;
@@ -1110,6 +1115,10 @@ export class LoggingConfig {
         // IOS distinguishes the two ways a link goes down: an operator
         // `shutdown` is %LINK-5-CHANGED "administratively down", a carrier
         // loss is %LINK-3-UPDOWN "down".
+        if (p.protocolOnly) {
+          if (p.previousState !== 'down') this.noteLineProtocol(p.portName, 'down');
+          return;
+        }
         if (p.adminDown) {
           if (p.previousState === 'admin-down') return;
           this.append('notifications', 'link',
@@ -1120,8 +1129,7 @@ export class LoggingConfig {
             `Interface ${name}, changed state to down`, true, 'UPDOWN');
         }
         if (p.previousState !== undefined && p.previousState !== 'up') return;
-        this.append('notifications', 'lineproto',
-          `Line protocol on Interface ${name}, changed state to down`, true, 'UPDOWN');
+        this.noteLineProtocol(p.portName, 'down');
       }),
       bus.subscribeWhere('ospf.hello.mismatch', isOurs, (e) => {
         for (const ligne of ospfHelloMismatchLines(e.payload)) {

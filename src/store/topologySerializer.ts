@@ -476,23 +476,21 @@ function isCapturableWindowsPath(path: string): boolean {
  * was configured, not a full dump of every field's factory value.
  */
 const PORT_DEFAULTS = {
-  mtu: 1500,
   speed: 1000,
   duplex: 'full' as PortDuplex,
   autoNegotiation: true,
-  bandwidthKbps: 0,
 } as const;
 
 function captureInterface(port: Port): TopologyInterfaceExport {
   const entry: TopologyInterfaceExport = { name: port.getName() };
   entry.mac = port.getMAC().toString();
-  if (port.getMTU() !== PORT_DEFAULTS.mtu) entry.mtu = port.getMTU();
+  if (port.hasExplicitMtu()) entry.mtu = port.getMTU();
   if (port.getSpeed() !== PORT_DEFAULTS.speed) entry.speed = port.getSpeed();
   if (port.getDuplex() !== PORT_DEFAULTS.duplex) entry.duplex = port.getDuplex();
   if (port.isNegotiationAuto() !== PORT_DEFAULTS.autoNegotiation) {
     entry.autoNegotiation = port.isNegotiationAuto();
   }
-  if (port.getBandwidthKbps() !== PORT_DEFAULTS.bandwidthKbps) {
+  if (port.hasExplicitBandwidth()) {
     entry.bandwidthKbps = port.getBandwidthKbps();
   }
   // Only an operator-set delay: the getter otherwise derives one from the

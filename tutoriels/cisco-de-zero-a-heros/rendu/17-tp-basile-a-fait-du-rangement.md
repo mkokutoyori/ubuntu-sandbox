@@ -303,6 +303,7 @@ On vérifie aussi ce dont personne ne s'est plaint, par exemple les Réserves :
 R-RESERVES#ping 10.1.50.20 source GigabitEthernet0/1
 Type escape sequence to abort.
 Sending 5, 100-byte ICMP Echos to 10.1.50.20, timeout is 2 seconds:
+Packet sent with a source address of 10.2.0.1
 !!!!!
 Success rate is 100 percent (5/5), round-trip min/avg/max = 0/0/0 ms
 ```

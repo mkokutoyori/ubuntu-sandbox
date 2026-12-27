@@ -179,7 +179,10 @@ export class HuaweiRouter extends Router {
     this.coaClient = new CoaClient(hostBase, () => this.getBus());
     this.radiusTcpClient = new RadiusTcpClient(hostBase, () => this.getBus(), () => this.tcpv2);
     this.radiusTcpServer = new RadiusTcpServer(hostBase, () => this.getBus(), () => this.tcpv2, this.radiusServer);
-    this.greAgent = new GreAgent(hostBase, () => this.getBus());
+    this.greAgent = new GreAgent({
+      ...hostBase,
+      sendEncapsulated: (tunnelId, request) => this.tunnels.sendEncapsulated(tunnelId, request),
+    }, () => this.getBus());
     this.snmpAgent = new SnmpAgent({
       ...hostBase,
       getSysDescr: () => `Huawei VRP, ${this.name}`,

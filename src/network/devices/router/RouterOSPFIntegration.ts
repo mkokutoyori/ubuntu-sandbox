@@ -10,6 +10,7 @@
  * without importing Router directly (avoids circular dependencies).
  */
 
+import { isTunnelInterface } from './tunnel/TunnelInterfaces';
 import type { Port } from '../../hardware/Port';
 import {
   EthernetFrame, IPv4Packet, MACAddress, IPAddress, SubnetMask,
@@ -127,6 +128,7 @@ export interface OSPFRouterContext {
    * absent, rien n'est plafonné, ce qui est le comportement d'avant.
    */
   maximumPathsFor?(proto: string): number;
+  tunnelEndpoints?(): readonly string[];
 }
 
 // ─── OSPF Integration Engine ────────────────────────────────────
@@ -144,6 +146,10 @@ export class RouterOSPFIntegration {
 
   static getByEquipmentId(id: string): RouterOSPFIntegration | undefined {
     return this.registry.get(id);
+  }
+
+  private static registered(): RouterOSPFIntegration[] {
+    return [...this.registry.values()];
   }
 
   // ── OSPF Engine instances ──
@@ -478,11 +484,16 @@ export class RouterOSPFIntegration {
     localIface.neighbors.set(remoteRid, neighbor);
   }
 
+  private static isLiveTunnel(port: Port): boolean {
+    return isTunnelInterface(port.getName()) && port.isOperationallyUp();
+  }
+
   /** True when the engine interface maps to a cabled physical port. */
   private static isCabled(peer: RouterOSPFIntegration, ifaceName: string): boolean {
     const ports = peer.ctx.getPorts();
     const port = ports.get(ifaceName);
-    return port !== undefined && carrierBearer(ifaceName, port, ports).getCable() !== null;
+    if (port === undefined) return false;
+    return carrierBearer(ifaceName, port, ports).getCable() !== null || RouterOSPFIntegration.isLiveTunnel(port);
   }
 
   /** One real Hello per cabled, non-passive interface of every peer. */
@@ -724,7 +735,7 @@ export class RouterOSPFIntegration {
     for (const [portName, port] of this.ctx.getPorts()) {
       const ip = port.getIPAddress();
       const mask = port.getSubnetMask();
-      if (ip && mask && !this.carrierDown.has(portName)) {
+      if (ip && mask && !this.carrierDown.has(portName) && port.lineProtocolHolds()) {
         routerIfaces.push({ name: portName, ip: ip.toString(), mask: mask.toString() });
       }
     }
@@ -736,24 +747,7 @@ export class RouterOSPFIntegration {
     }
     for (const m of matches.values()) {
       if (!this.ospfEngine.getInterface(m.name)) {
-        const pending = this.extraConfig.pendingIfConfig.get(m.name);
-        this.ospfEngine.activateInterface(m.name, m.ip, m.mask, m.areaId, {
-          cost: pending?.cost,
-          priority: pending?.priority,
-          helloInterval: pending?.helloInterval,
-          deadInterval: effectiveDeadInterval(pending),
-          networkType: pending?.networkType as any,
-          authType: pending?.authType,
-          authKey: pending?.authKey,
-          md5Keys: pending?.md5Keys,
-        });
-        if (pending) {
-          const iface = this.ospfEngine.getInterface(m.name);
-          if (iface) {
-            if (pending.retransmitInterval !== undefined) iface.retransmitInterval = pending.retransmitInterval;
-            if (pending.transmitDelay !== undefined) iface.transmitDelay = pending.transmitDelay;
-          }
-        }
+        this.activateMatched(m);
       }
     }
 
@@ -768,6 +762,25 @@ export class RouterOSPFIntegration {
   }
 
 
+  private activateMatched(match: { name: string; ip: string; mask: string; areaId: string }): void {
+    const pending = this.extraConfig.pendingIfConfig.get(match.name);
+    this.ospfEngine!.activateInterface(match.name, match.ip, match.mask, match.areaId, {
+      cost: pending?.cost,
+      priority: pending?.priority,
+      helloInterval: pending?.helloInterval,
+      deadInterval: effectiveDeadInterval(pending),
+      networkType: (pending?.networkType
+        ?? (isTunnelInterface(match.name) ? 'point-to-point' : undefined)) as OSPFNetworkType | undefined,
+      authType: pending?.authType,
+      authKey: pending?.authKey,
+      md5Keys: pending?.md5Keys,
+    });
+    const iface = this.ospfEngine!.getInterface(match.name);
+    if (!pending || !iface) return;
+    if (pending.retransmitInterval !== undefined) iface.retransmitInterval = pending.retransmitInterval;
+    if (pending.transmitDelay !== undefined) iface.transmitDelay = pending.transmitDelay;
+  }
+
   /** Activate interfaces on a remote OSPF peer that match its network statements */
   private activateRemoteInterfaces(remote: RouterOSPFIntegration): void {
     if (!remote.ospfEngine) return;
@@ -775,24 +788,14 @@ export class RouterOSPFIntegration {
     for (const [rp, rPortInner] of remote.ctx.getPorts()) {
       const rIp = rPortInner.getIPAddress();
       const rMask = rPortInner.getSubnetMask();
-      if (rIp && rMask && !remote.carrierDown.has(rp)) {
+      if (rIp && rMask && !remote.carrierDown.has(rp) && rPortInner.lineProtocolHolds()) {
         remoteIfaces.push({ name: rp, ip: rIp.toString(), mask: rMask.toString() });
       }
     }
     const remoteMatches = remote.ospfEngine.matchInterfaces(remoteIfaces);
     for (const rm of remoteMatches) {
       if (!remote.ospfEngine.getInterface(rm.name)) {
-        const rPending = remote.extraConfig.pendingIfConfig.get(rm.name);
-        remote.ospfEngine.activateInterface(rm.name, rm.ip, rm.mask, rm.areaId, {
-          cost: rPending?.cost,
-          priority: rPending?.priority,
-          helloInterval: rPending?.helloInterval,
-          deadInterval: effectiveDeadInterval(rPending),
-          networkType: rPending?.networkType as any,
-          authType: rPending?.authType,
-          authKey: rPending?.authKey,
-          md5Keys: rPending?.md5Keys,
-        });
+        remote.activateMatched(rm);
       }
     }
   }
@@ -814,36 +817,6 @@ export class RouterOSPFIntegration {
 
     // Wire sendCallbacks first: discovery itself runs over real frames.
     this.setupSendCallbacks(allPeers);
-
-    // Form adjacencies over GRE tunnels (no frame transport on virtual
-    // ports yet — these stay synthetically seeded)
-    for (const peer1 of allPeers) {
-      if (!peer1.ospfEngine) continue;
-      for (const [tunName, tunPort] of peer1.ctx.getPorts()) {
-        if (!tunName.startsWith('Tunnel')) continue;
-        const localIface = peer1.ospfEngine.getInterface(tunName);
-        if (!localIface) continue;
-        const tunCfg = peer1.extraConfig.pendingIfConfig.get(tunName);
-        const tunDest = (tunCfg as any)?.tunnelDest;
-        if (!tunDest) continue;
-        for (const peer2 of allPeers) {
-          if (peer1 === peer2 || !peer2.ospfEngine) continue;
-          for (const [pn, p] of peer2.ctx.getPorts()) {
-            if (p.getIPAddress()?.toString() === tunDest) {
-              for (const [tn2, tp2] of peer2.ctx.getPorts()) {
-                if (!tn2.startsWith('Tunnel')) continue;
-                const remoteIface = peer2.ospfEngine.getInterface(tn2);
-                if (!remoteIface) continue;
-                const localRid = peer1.ospfEngine.getRouterId();
-                const remoteRid = peer2.ospfEngine.getRouterId();
-                peer1.formAdjacency(peer1.ospfEngine, localIface, remoteIface, remoteRid, tp2);
-                peer2.formAdjacency(peer2.ospfEngine, remoteIface, localIface, localRid, tunPort);
-              }
-            }
-          }
-        }
-      }
-    }
 
     // Converge: real Hello rounds for cabled links, synthetic FSM events
     // only for virtual interfaces (tunnels / virtual links).
@@ -987,8 +960,20 @@ export class RouterOSPFIntegration {
           queue.push(RouterOSPFIntegration.getByEquipmentId(device.getId())!);
         }
       }
+      for (const peer of current.tunnelPeers()) {
+        if (visited.has(peer.ctx.id) || !peer.ospfEngine || peer.extraConfig.shutdown === true) continue;
+        visited.add(peer.ctx.id);
+        queue.push(peer);
+      }
     }
     return allPeers;
+  }
+
+  private tunnelPeers(): RouterOSPFIntegration[] {
+    const far = new Set(this.ctx.tunnelEndpoints?.() ?? []);
+    if (far.size === 0) return [];
+    return RouterOSPFIntegration.registered().filter(candidate => candidate !== this
+      && [...candidate.ctx.getPorts().values()].some(port => far.has(port.getIPAddress()?.toString() ?? '')));
   }
 
   // ════════════════════════════════════════════════════════════════

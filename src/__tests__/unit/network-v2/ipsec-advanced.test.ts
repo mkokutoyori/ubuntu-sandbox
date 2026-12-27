@@ -581,7 +581,7 @@ describe('IPSec – GRE over IPSec (Tunnel Protection)', () => {
     expect(tunShow).toContain('Tunnel0 is up');
     expect(tunShow).toContain('Internet address is 172.16.0.1/30');
     // La protection IPSec doit être mentionnée
-    expect(tunShow).toMatch(/tunnel protection ipsec profile GRE_PROF/i);
+    expect(tunShow).toContain('Tunnel protection via IPSec (profile "GRE_PROF")');
 
     // ── Vérifications IPSec SA ────────────────────────────────────────────
     const ipsecSA = await r1.executeCommand('show crypto ipsec sa');

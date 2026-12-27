@@ -40,6 +40,7 @@ const VRF_NAME: ArgumentSpec = {
 const POSITIVE_MAX = 4294967295;
 
 const PING_OPTIONS: readonly OptionSpec[] = [
+  { keyword: 'df-bit', description: 'enable do not fragment bit in IP header' },
   {
     keyword: 'repeat', description: 'Repeat count',
     argument: {
@@ -123,6 +124,7 @@ function pingRequest(
     count: entier(args, 'repeat', 5),
     timeoutMs: entier(args, 'timeout', 2) * 1000,
     sizeBytes: entier(args, 'size', 100),
+    ...(args['df-bit'] === undefined ? {} : { df: true }),
     sourceIP: args.source === undefined
       ? null
       : `${args.source}${args.sourceUnit ?? ''}`,
