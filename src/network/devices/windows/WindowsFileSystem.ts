@@ -53,7 +53,7 @@ export interface WinACE {
   generic?: boolean;
 }
 
-export type FsAccessRight = 'read' | 'write' | 'create-folder';
+export type FsAccessRight = 'read' | 'write' | 'create-folder' | 'change-permissions' | 'take-ownership';
 
 const ROOT_ACL: readonly WinACE[] = [
   { principal: 'BUILTIN\\Administrators', type: 'allow', permissions: ['FullControl'], inherit: ['OI', 'CI'] },
@@ -103,7 +103,10 @@ function canonicalOrder(acl: readonly WinACE[]): WinACE[] {
 export function grantsRight(permissions: readonly string[], right: FsAccessRight): boolean {
   return permissions.some((permission) => {
     const word = permission.toLowerCase();
-    if (word === 'fullcontrol' || word === 'modify') return true;
+    if (word === 'fullcontrol') return true;
+    if (right === 'change-permissions') return word === 'changepermissions';
+    if (right === 'take-ownership') return word === 'takeownership';
+    if (word === 'modify') return true;
     if (right === 'read') return word === 'read' || word === 'readandexecute';
     return word === 'write' || (right === 'create-folder' && word === 'appenddata');
   });

@@ -1,11 +1,13 @@
 import type { WindowsFileSystem, AceInheritFlag, WinACE, WinSecurityDescriptor } from './WindowsFileSystem';
 import type { WindowsUserManager } from './WindowsUserManager';
 import { WIN32_MESSAGES } from './Win32Messages';
+import { mayChangePermissions, mayReadPermissions, type FsPrincipal } from './WindowsFsAccess';
 
 export interface IcaclsContext {
   fs: WindowsFileSystem;
   cwd: string;
   userManager: WindowsUserManager;
+  principal: FsPrincipal;
   descriptorChanged?(path: string, previous: WinSecurityDescriptor): void;
 }
 
@@ -172,8 +174,9 @@ export function cmdIcacls(ctx: IcaclsContext, args: string[]): string {
   if (!ctx.fs.resolve(absPath)) return failed(`${path}: ${WIN32_MESSAGES.get(2)}`);
   const parsed = parseOperations(args);
   if (typeof parsed === 'string') return parsed;
-  if (parsed.operations.length === 0) return formatAcl(ctx, absPath, path);
-  if (!ctx.userManager.isCurrentUserAdmin() || ctx.fs.isRemote(absPath)) return failed(`${path}: ${WIN32_MESSAGES.get(5)}`);
+  const denied = failed(`${path}: ${WIN32_MESSAGES.get(5)}`);
+  if (parsed.operations.length === 0) return mayReadPermissions(ctx.fs, absPath, ctx.principal) ? formatAcl(ctx, absPath, path) : denied;
+  if (!mayChangePermissions(ctx.fs, absPath, ctx.principal)) return denied;
   for (const operation of parsed.operations) {
     const error = applyAnnounced(ctx, absPath, operation);
     if (error !== null) return failed(error);
