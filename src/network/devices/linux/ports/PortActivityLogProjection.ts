@@ -4,7 +4,6 @@ import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { LinuxLogManager } from '../LinuxLogManager';
 import type { PortLinkDownPayload, PortLinkUpPayload } from '@/events/types';
 
-const SSH_PORT = 22;
 const SSHD_TERMINATING_SIGNALS: Readonly<Record<string, number>> = { SIGTERM: 15, SIGQUIT: 3 };
 
 export interface LinuxNic {
@@ -136,11 +135,11 @@ export class PortActivityLogProjection {
   }
 
   private onTcpListenerChanged(p: {
-    deviceId: string; localIp: string; localPort: number; added: boolean;
+    deviceId: string; localIp: string; localPort: number; added: boolean; pid?: number; processName?: string;
   }): void {
     if (p.deviceId !== this.deviceId) return;
-    if (p.localPort !== SSH_PORT || !p.added) return;
-    this.logManager.logAuth('sshd', `Server listening on ${p.localIp} port ${p.localPort}.`, this.sources.sshdPid(), 'ssh');
+    if (!p.added || p.processName !== 'sshd' || p.pid !== this.sources.sshdPid()) return;
+    this.logManager.logAuth('sshd', `Server listening on ${p.localIp} port ${p.localPort}.`, p.pid, 'ssh');
   }
 
   dispose(): void {

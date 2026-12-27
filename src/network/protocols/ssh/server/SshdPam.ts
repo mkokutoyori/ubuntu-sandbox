@@ -8,6 +8,10 @@ import type { AccountLifecycleVerdict, AskKeyboardInteractive, KeyboardInteracti
 const SSHD_SERVICE = 'sshd';
 const SSHD_TTY = 'ssh';
 const ROOT_CALLER = { uid: 0, euid: 0, loginName: '' };
+const FAKE_PASSWORD_JUNK = '\b\n\r\x7fINCORRECT';
+
+const fakePassword = (typed: string): string =>
+  Array.from(typed, (_, index) => FAKE_PASSWORD_JUNK[index % FAKE_PASSWORD_JUNK.length]).join('');
 
 export class SshdPam {
   private readonly connections = new Map<string, PamServiceSession>();
@@ -16,8 +20,9 @@ export class SshdPam {
     private readonly pam: LinuxPam,
     private readonly identity: (peer: SshPeer) => PamSyslogIdentity,
     private readonly permitEmptyPasswords: () => boolean,
-    private readonly userExists: (user: string) => boolean,
+    private readonly accountIsValid: (user: string, address: string) => boolean,
     private readonly rootMayLogIn: () => boolean,
+    private readonly reportError: (text: string, peer: SshPeer) => void,
   ) {}
 
   private key(peer: SshPeer): string {
@@ -39,27 +44,39 @@ export class SshdPam {
     return connection;
   }
 
+  private disguises(user: string, peer: SshPeer): boolean {
+    return !this.accountIsValid(user, peer.ip) || (user === 'root' && !this.rootMayLogIn());
+  }
+
   private authenticateAs(user: string, answers: () => string | null, peer: SshPeer | undefined): boolean {
     const effectivePeer: SshPeer = peer ?? { ip: '', port: undefined };
     const connection = peer === undefined
       ? this.openConnection(user, effectivePeer)
       : this.connectionFor(user, effectivePeer);
     if (connection.maxTriesReached) return false;
-    const valid = this.userExists(user);
-    const fake = !valid || (user === 'root' && !this.rootMayLogIn());
-    const code = connection.authenticate(fake ? () => `${answers() ?? ''}\u0000fake` : answers, this.permitEmptyPasswords());
+    const fake = this.disguises(user, effectivePeer);
+    const code = connection.authenticate(fake ? () => fakePassword(answers() ?? '') : answers, this.permitEmptyPasswords());
     if (peer === undefined) connection.end();
-    return code === PamReturn.SUCCESS && valid;
+    return code === PamReturn.SUCCESS && !fake;
   }
 
   private async converseAs(user: string, ask: AskKeyboardInteractive, peer: SshPeer): Promise<boolean> {
     const connection = this.connectionFor(user, peer);
     if (connection.maxTriesReached) return false;
+    const fake = this.disguises(user, peer);
+    let informed = false;
     const code = await connection.converse(async (prompt, echo) => {
       const answers = await ask({ name: '', instruction: '', prompts: [{ prompt, echo }] });
-      return answers?.[0] ?? null;
-    }, async (text) => { await ask({ name: '', instruction: text, prompts: [] }); }, this.permitEmptyPasswords());
-    return code === PamReturn.SUCCESS && this.userExists(user);
+      const answer = answers?.[0] ?? null;
+      return fake && answer !== null ? fakePassword(answer) : answer;
+    }, async (text) => {
+      informed = true;
+      await ask({ name: '', instruction: text, prompts: [] });
+    }, this.permitEmptyPasswords());
+    if (code !== PamReturn.SUCCESS && !informed) {
+      this.reportError(`PAM: ${pamStrError(code)} for ${this.accountIsValid(user, peer.ip) ? '' : 'illegal user '}${user} from ${peer.ip}`, peer);
+    }
+    return code === PamReturn.SUCCESS && !fake;
   }
 
   isPasswordAuthenticationOpen(peer: SshPeer | undefined): boolean {
@@ -75,15 +92,14 @@ export class SshdPam {
     this.authenticateAs(user, () => password, peer);
   }
 
-  challenge(peer: SshPeer | undefined, permitted: (user: string) => boolean): KeyboardInteractiveChallenge {
+  challenge(peer: SshPeer | undefined): KeyboardInteractiveChallenge {
     return {
       device: 'pam',
       name: '',
       instruction: '',
       prompts: [{ prompt: 'Password: ', echo: false }],
-      converse: async (user, ask) => permitted(user) && this.converseAs(user, ask, peer ?? { ip: '', port: undefined }),
+      converse: async (user, ask) => this.converseAs(user, ask, peer ?? { ip: '', port: undefined }),
       verify: (user, responses) => {
-        if (!permitted(user)) return false;
         let index = 0;
         return this.authenticateAs(user, () => responses[index++] ?? '', peer);
       },

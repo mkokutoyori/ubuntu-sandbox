@@ -161,10 +161,11 @@ export class SshSyslogger {
           return `error: PAM: ${event.detail ?? 'Authentication failure'} for ${event.user} from ${event.ip}`;
         }
         if (event.reason === 'password_expired') return null;
-        if (event.reason === 'publickey_query' && !VERBOSE_LEVELS.has(this.logLevel())) return null;
         if (event.reason === 'max_auth_tries') {
           return `error: maximum authentication attempts exceeded for ${event.validUser === false ? 'invalid user ' : ''}${event.user} from ${event.ip} port ${event.port ?? this.port} ssh2 [preauth]`;
         }
+        if (event.level === 'verbose' && !VERBOSE_LEVELS.has(this.logLevel())) return null;
+        if (event.method === 'publickey' && event.validUser === false) return null;
         const method = event.method ?? 'unknown';
         const qualite = event.validUser === false ? 'invalid user ' : '';
         return `Failed ${method} for ${qualite}${event.user} from ${event.ip} port ${event.port ?? this.port} ssh2${methodKeySuffix(event)}`;
@@ -181,9 +182,6 @@ export class SshSyslogger {
 
       case 'auth_policy_refused': {
         const r = event.reason;
-        if (event.user === 'root' && /^PermitRootLogin/i.test(r)) {
-          return `ROOT LOGIN REFUSED FROM ${event.ip} port ${event.port ?? this.port}`;
-        }
         if (/AllowUsers/i.test(r)) {
           return `User ${event.user} from ${event.ip} not allowed because not listed in AllowUsers`;
         }
