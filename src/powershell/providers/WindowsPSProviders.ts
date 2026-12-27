@@ -119,7 +119,7 @@ import type {
   NeighborInfo,
 } from '@/powershell/providers/PSProviders';
 import { POWERSHELL_HOME, POWERSHELL_HOST_APPLICATION, type PSValue } from '@/powershell/runtime/PSEnvironment';
-import type { AccountLockoutState } from '@/network/devices/windows/server/ad/adUser';
+import { type AccountLockoutState, userAccountControlAfter } from '@/network/devices/windows/server/ad/adUser';
 import type { AddsForestOptions } from '@/network/devices/windows/server/ad/adFunctionalLevels';
 import type { GpoPermissionLevel } from '@/network/devices/windows/server/ad/gpoSecurity';
 import type { GpInheritanceInfo, GpoPermissionInfo, GroupWriteOptions, OrgUnitWriteOptions, UserStateChanges, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
@@ -162,6 +162,25 @@ function defaultNamingContextOf(client: LdapClient): string | null {
   const dse = client.search('', 'base', { kind: 'present', attr: 'objectClass' }, ['defaultNamingContext']);
   const value = dse.entries[0]?.attributes.find(a => a.type.toLowerCase() === 'defaultnamingcontext')?.values[0];
   return value ?? null;
+}
+
+type LdapChange = Parameters<LdapClient['modify']>[1][number];
+
+const replacing = (type: string, value: string): LdapChange => ({ operation: 'replace', modification: { type, values: [value] } });
+
+function attributeChanges(attributes: Record<string, string>): LdapChange[] {
+  return Object.entries(attributes).map(([type, value]) =>
+    (value === '' ? { operation: 'delete', modification: { type, values: [] } } : replacing(type, value)));
+}
+
+function remoteBaseOf(client: LdapClient, target: RemoteDirectoryTarget): string {
+  return defaultNamingContextOf(client) ?? rootDnOf(target.domainName ?? target.server);
+}
+
+function remoteDnOf(client: LdapClient, target: RemoteDirectoryTarget, identity: string, base = remoteBaseOf(client, target)): string | null {
+  if (identity.includes('=')) return identity;
+  const found = client.search(base, 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: identity }, ['distinguishedName']);
+  return found.entries[0]?.dn ?? null;
 }
 
 function groupInfoOf(g: AdGroup): AdGroupInfo {
@@ -628,6 +647,20 @@ class WindowsAdAdapter implements IAdProvider {
     return res.value ?? { ok: false, message: res.failure ?? `${cmdletName} : Unable to contact the server.` };
   }
 
+  private modifyRemotely(
+    cmdletName: string, target: RemoteDirectoryTarget, identity: string,
+    changesOf: (client: LdapClient, dn: string) => LdapChange[],
+  ): AdOpResult {
+    return this.remoteDirectory(cmdletName, target, client => {
+      const dn = remoteDnOf(client, target, identity);
+      if (dn === null) return { ok: false, message: `Cannot find an object with identity: '${identity}'.` };
+      const changes = changesOf(client, dn);
+      if (changes.length === 0) return { ok: true, message: '' };
+      const res = client.modify(dn, changes);
+      return res.ok ? { ok: true, message: '' } : { ok: false, message: res.result.diagnosticMessage || `Cannot find an object with identity: '${identity}'.` };
+    });
+  }
+
   /** `Get/New/Set/Remove-AD*` only exist once the AD-Domain-Services role is installed — checked live, matching `WindowsSmbAdapter`'s FS-FileServer gate. */
   private requireRole(cmdletName: string): void {
     if (!this.pc.getRoleManager()?.isInstalled('AD-Domain-Services')) {
@@ -902,13 +935,25 @@ class WindowsAdAdapter implements IAdProvider {
     if (denied) return denied;
     return store.setUser(store.resolveIdentity(identity), opts);
   }
-  unlockAccount(identity: string): AdOpResult {
+  unlockAccount(identity: string, target?: RemoteDirectoryTarget): AdOpResult {
+    if (target) return this.modifyRemotely('Unlock-ADAccount', target, identity, () => [replacing('lockoutTime', '0')]);
     const store = this.requireStore('Unlock-ADAccount');
     const denied = this.requireAdmin('Unlock-ADAccount');
     if (denied) return denied;
     return store.unlockUser(identity);
   }
-  setAccountControl(identity: string, change: { flags: Record<string, boolean>; cannotChangePassword?: boolean }): AdOpResult {
+  setAccountExpiration(cmdletName: string, identity: string, accountExpires: string, target?: RemoteDirectoryTarget): AdOpResult {
+    if (target) return this.modifyRemotely(cmdletName, target, identity, () => [replacing('accountExpires', accountExpires)]);
+    return this.setUser(identity, { accountExpires });
+  }
+  setAccountControl(identity: string, change: { flags: Record<string, boolean>; cannotChangePassword?: boolean }, target?: RemoteDirectoryTarget): AdOpResult {
+    if (target) {
+      return this.modifyRemotely('Set-ADAccountControl', target, identity, (client, dn) => {
+        const current = client.search(dn, 'base', { kind: 'present', attr: 'objectClass' }, ['userAccountControl']);
+        const value = current.entries[0]?.attributes.find(a => a.type.toLowerCase() === 'useraccountcontrol')?.values[0] ?? '0';
+        return [replacing('userAccountControl', String(userAccountControlAfter(Number(value), change.flags)))];
+      });
+    }
     const store = this.requireStore('Set-ADAccountControl');
     const denied = this.requireAdmin('Set-ADAccountControl');
     if (denied) return denied;
@@ -936,8 +981,9 @@ class WindowsAdAdapter implements IAdProvider {
   newGroup(sam: string, scope: AdGroupInfo['scope'], path?: string, category?: AdGroupInfo['category'], opts?: GroupWriteOptions): AdOpResult {
     if (opts?.target) {
       const cn = opts.commonName || sam;
-      const base = path ?? `CN=Users,DC=${opts.target.server.split('.').slice(1).join(',DC=')}`;
-      return this.remoteDirectory('New-ADGroup', opts.target, client => {
+      const target = opts.target;
+      return this.remoteDirectory('New-ADGroup', target, client => {
+        const base = path ?? `CN=Users,${remoteBaseOf(client, target)}`;
         const res = client.add(`CN=${cn},${base}`, [
           { type: 'objectClass', values: ['top', 'group'] },
           { type: 'cn', values: [cn] },
@@ -956,17 +1002,7 @@ class WindowsAdAdapter implements IAdProvider {
     return store.newGroup(sam, scope, path, category, opts);
   }
   setGroup(identity: string, attributes: Record<string, string>, target?: RemoteDirectoryTarget): AdOpResult {
-    if (target) {
-      return this.remoteDirectory('Set-ADGroup', target, client => {
-        const changes = Object.entries(attributes).map(([type, value]) => ({
-          operation: (value === '' ? 'delete' : 'replace') as 'delete' | 'replace',
-          modification: { type, values: value === '' ? [] : [value] },
-        }));
-        if (changes.length === 0) return { ok: true, message: '' };
-        const res = client.modify(identity, changes);
-        return res.ok ? { ok: true, message: '' } : { ok: false, message: res.result.diagnosticMessage || `Cannot find an object with identity: '${identity}'.` };
-      });
-    }
+    if (target) return this.modifyRemotely('Set-ADGroup', target, identity, () => attributeChanges(attributes));
     const store = this.requireStore('Set-ADGroup');
     const denied = this.requireAdmin('Set-ADGroup');
     if (denied) return denied;
@@ -1019,13 +1055,8 @@ class WindowsAdAdapter implements IAdProvider {
   ): AdOpResult {
     const target = opts.target!;
     return this.remoteDirectory(cmdletName, target, client => {
-      const base = opts.partition ?? defaultNamingContextOf(client) ?? rootDnOf(target.domainName ?? target.server);
-      const dnOf = (identity: string): string | null => {
-        if (identity.includes('=')) return identity;
-        const found = client.search(base, 'sub',
-          { kind: 'equalityMatch', attr: 'sAMAccountName', value: identity }, ['distinguishedName']);
-        return found.entries[0]?.dn ?? null;
-      };
+      const base = opts.partition ?? remoteBaseOf(client, target);
+      const dnOf = (identity: string): string | null => remoteDnOf(client, target, identity, base);
       const groupDn = dnOf(groupIdentity);
       if (!groupDn) return { ok: false, message: `Cannot find an object with identity: '${groupIdentity}' under: '${base}'.` };
       const memberDns: string[] = [];
@@ -1092,7 +1123,16 @@ class WindowsAdAdapter implements IAdProvider {
   listGenericObjects(opts: { includeDeleted: boolean; searchBaseDn?: string }): AdGenericObjectInfo[] {
     return this.requireStore('Get-ADObject').listObjects(opts);
   }
-  newGenericObject(name: string, objectClass: string, containerDn: string, attributes: Record<string, string>): AdOpResult {
+  newGenericObject(name: string, objectClass: string, containerDn: string, attributes: Record<string, string>, target?: RemoteDirectoryTarget): AdOpResult {
+    if (target) {
+      return this.remoteDirectory('New-ADObject', target, client => {
+        const res = client.add(`CN=${name},${containerDn || remoteBaseOf(client, target)}`, [
+          { type: 'objectClass', values: ['top', objectClass] }, { type: 'cn', values: [name] },
+          ...Object.entries(attributes).map(([type, value]) => ({ type, values: [value] })),
+        ]);
+        return res.ok ? { ok: true, message: '' } : { ok: false, message: res.result.diagnosticMessage || 'An object with that name already exists.' };
+      });
+    }
     const store = this.requireStore('New-ADObject');
     return this.requireAdmin('New-ADObject') ?? store.newObject(name, objectClass, containerDn, attributes);
   }
@@ -1159,9 +1199,9 @@ class WindowsAdAdapter implements IAdProvider {
 
   newOrganizationalUnit(name: string, path?: string, opts?: OrgUnitWriteOptions): AdOpResult {
     if (opts?.target) {
-      const base = path ?? `DC=${opts.target.server.split('.').slice(1).join(',DC=')}`;
-      const dn = `OU=${name},${base}`;
-      return this.remoteDirectory('New-ADOrganizationalUnit', opts.target, client => {
+      const target = opts.target;
+      return this.remoteDirectory('New-ADOrganizationalUnit', target, client => {
+        const dn = `OU=${name},${path ?? remoteBaseOf(client, target)}`;
         const attributes = [
           { type: 'objectClass', values: ['top', 'organizationalUnit'] },
           { type: 'ou', values: [name] },
@@ -1178,17 +1218,7 @@ class WindowsAdAdapter implements IAdProvider {
     return store.newOrgUnit(name, path, opts);
   }
   setOrganizationalUnit(identity: string, attributes: Record<string, string>, protectedFlag?: boolean, target?: RemoteDirectoryTarget): AdOpResult {
-    if (target) {
-      return this.remoteDirectory('Set-ADOrganizationalUnit', target, client => {
-        const changes = Object.entries(attributes).map(([type, value]) => ({
-          operation: (value === '' ? 'delete' : 'replace') as 'delete' | 'replace',
-          modification: { type, values: value === '' ? [] : [value] },
-        }));
-        if (changes.length === 0) return { ok: true, message: '' };
-        const res = client.modify(identity, changes);
-        return res.ok ? { ok: true, message: '' } : { ok: false, message: res.result.diagnosticMessage || `Cannot find an object with identity: '${identity}'.` };
-      });
-    }
+    if (target) return this.modifyRemotely('Set-ADOrganizationalUnit', target, identity, () => attributeChanges(attributes));
     const store = this.requireStore('Set-ADOrganizationalUnit');
     const denied = this.requireAdmin('Set-ADOrganizationalUnit');
     if (denied) return denied;

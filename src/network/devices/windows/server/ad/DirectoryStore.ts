@@ -41,21 +41,12 @@ import type { AttributeSchema, ObjectClassSchema, SchemaOpResult } from './schem
 import { TrustRegistry, type TrustDirection, type TrustOpResult, type TrustInfo, type TrustRecord } from './forest/TrustRelationship';
 import { AD_FUNCTIONAL_LEVELS, DEFAULT_AD_FUNCTIONAL_LEVEL } from './adFunctionalLevels';
 import { OU_PROPERTIES, PROTECTION_OBJECT_RIGHTS, PROTECTION_PARENT_RIGHT, isProtectionAce, protectionAce } from './adOrganizationalUnit';
-import { type AccountLockoutState, fileTimeValue, passwordHasExpired, withFileTimeInstants, ACCOUNT_CONTROL_FLAGS, LOGON_TIME_SYNC_INTERVAL_DAYS, NEVER_EXPIRES, USER_ACCOUNT_CONTROL, USER_FLAGS, USER_PROPERTIES, CHANGE_PASSWORD_TRUSTEES, accountExpiresDate, accountExpiresValue, applyUserFlag, cannotChangePasswordAce, fileTimeInstant, isCannotChangePasswordAce, isEnabledFromUac, passwordExpiryInstant, readUserFlag } from './adUser';
+import { type AccountLockoutState, fileTimeValue, passwordHasExpired, withFileTimeInstants, ACCOUNT_CONTROL_FLAGS, LOGON_TIME_SYNC_INTERVAL_DAYS, NEVER_EXPIRES, USER_ACCOUNT_CONTROL, USER_FLAGS, USER_PROPERTIES, CHANGE_PASSWORD_TRUSTEES, accountExpiresDate, accountExpiresValue, applyUserFlag, cannotChangePasswordAce, fileTimeInstant, isCannotChangePasswordAce, isEnabledFromUac, passwordExpiryInstant, readUserFlag, userAccountControlAfter } from './adUser';
 import { GROUP_PROPERTIES, MEMBER_ALREADY_IN_GROUP, MEMBER_NOT_IN_GROUP, groupNestingProblem, groupTypeParts, groupTypeValue } from './adGroup';
 import { RECYCLE_BIN_FEATURE, findOptionalFeature, forestModeAdmits, requiredForestModeFor } from './adOptionalFeatures';
 import { getForestForDomain } from './forest/Forest';
 
 export interface DirOpResult { ok: boolean; message: string }
-
-/** RFC-faithful AD userAccountControl bit flags (the subset this simulator needs). */
-const UAC = {
-  ACCOUNTDISABLE: 0x0002,
-  NORMAL_ACCOUNT: 0x0200,
-  WORKSTATION_TRUST_ACCOUNT: 0x1000,
-  SERVER_TRUST_ACCOUNT: 0x2000,
-  DONT_EXPIRE_PASSWORD: 0x10000,
-} as const;
 
 const FIRST_ACCOUNT_RID = 1103;
 const FIRST_POOL_RID = 1100;
@@ -1201,8 +1192,8 @@ export class DirectoryStore {
 
   private createUserEntry(sam: string, opts: { password: string; fullName: string; containerDn: DistinguishedName; enabled?: boolean; department?: string; title?: string; emailAddress?: string; passwordNeverExpires?: boolean } & UserWriteOptions): DirOpResult {
     const enabled = opts.enabled ?? true;
-    let uac = enabled ? UAC.NORMAL_ACCOUNT : UAC.NORMAL_ACCOUNT | UAC.ACCOUNTDISABLE;
-    if (opts.passwordNeverExpires) uac |= UAC.DONT_EXPIRE_PASSWORD;
+    let uac = enabled ? USER_ACCOUNT_CONTROL.NORMAL_ACCOUNT : USER_ACCOUNT_CONTROL.NORMAL_ACCOUNT | USER_ACCOUNT_CONTROL.ACCOUNTDISABLE;
+    if (opts.passwordNeverExpires) uac |= USER_ACCOUNT_CONTROL.DONT_EXPIRE_PASSWORD;
     for (const spec of USER_FLAGS) {
       const wanted = opts.flags?.[spec.parameter];
       if (wanted !== undefined) uac = applyUserFlag(uac, spec, wanted);
@@ -1506,7 +1497,7 @@ export class DirectoryStore {
   }
 
   private passwordNeverExpires(entry: DirectoryEntry): boolean {
-    return (Number(firstOf(entry.attributes.get('useraccountcontrol'))) & UAC.DONT_EXPIRE_PASSWORD) !== 0;
+    return (Number(firstOf(entry.attributes.get('useraccountcontrol'))) & USER_ACCOUNT_CONTROL.DONT_EXPIRE_PASSWORD) !== 0;
   }
 
   private passwordExpiry(entry: DirectoryEntry): Date | null {
@@ -1544,12 +1535,7 @@ export class DirectoryStore {
   }
 
   private uacAfter(entry: DirectoryEntry, flags: Record<string, boolean | undefined>): number {
-    let uac = Number(firstOf(entry.attributes.get('useraccountcontrol'))) || 0;
-    for (const spec of ACCOUNT_CONTROL_FLAGS) {
-      const wanted = flags[spec.parameter];
-      if (wanted !== undefined) uac = applyUserFlag(uac, spec, wanted);
-    }
-    return uac;
+    return userAccountControlAfter(Number(firstOf(entry.attributes.get('useraccountcontrol'))) || 0, flags);
   }
 
   /** `Unlock-ADAccount` — clears `lockoutTime` and the bad-password counter; an account that is not locked is left as it is, as in real AD. */
@@ -1979,6 +1965,12 @@ export class DirectoryStore {
     return entry ? this.projectGroup(entry) : null;
   }
 
+  principalNamed(sam: string): { dn: string; sid: string } | undefined {
+    const [entry] = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam });
+    const sid = entry === undefined ? '' : firstOf(entry.attributes.get('objectsid'));
+    return entry === undefined || sid === '' ? this.tree.removedPrincipal(sam) : { dn: formatDN(entry.dn), sid };
+  }
+
   getGroupSid(sam: string): string | null {
     const entry = this.findGroupEntry(sam);
     return entry === null ? null : firstOf(entry.attributes.get('objectsid')) || null;
@@ -2222,7 +2214,7 @@ export class DirectoryStore {
       cn: [name],
       sAMAccountName: [`${name}$`],
       objectSid: [this.nextObjectSid()],
-      userAccountControl: [String(UAC.WORKSTATION_TRUST_ACCOUNT)],
+      userAccountControl: [String(USER_ACCOUNT_CONTROL.WORKSTATION_TRUST_ACCOUNT)],
       userPassword: [machineSecret],
       servicePrincipalName: [`HOST/${name}`, `HOST/${name}.${this.dnsName}`],
     });
@@ -2266,7 +2258,7 @@ export class DirectoryStore {
       cn: [name],
       sAMAccountName: [`${name}$`],
       objectSid: [this.nextObjectSid()],
-      userAccountControl: [String(UAC.SERVER_TRUST_ACCOUNT)],
+      userAccountControl: [String(USER_ACCOUNT_CONTROL.SERVER_TRUST_ACCOUNT)],
       userPassword: [machineSecret],
       servicePrincipalName: [
         `ldap/${name}`, `ldap/${name}.${this.dnsName}`, `ldap/${name}.${this.dnsName}/${this.dnsName}`,

@@ -339,27 +339,25 @@ export class WindowsSecurityAudit {
     const eventId = scope === 'Global' ? SECURITY_EVENT.GROUP_MEMBER_ADDED_GLOBAL
       : scope === 'Universal' ? SECURITY_EVENT.GROUP_MEMBER_ADDED_UNIVERSAL
       : SECURITY_EVENT.GROUP_MEMBER_ADDED;
-    this.membershipEvent(eventId, group, member, scope, subjectUserName, 'added');
+    this.membershipEvent(eventId, group, member, scope, subjectUserName);
   }
 
   groupMemberRemoved(group: string, member: string, scope: 'Local' | 'Global' | 'Universal' = 'Local', subjectUserName = 'Administrator'): void {
     const eventId = scope === 'Global' ? SECURITY_EVENT.GROUP_MEMBER_REMOVED_GLOBAL
       : scope === 'Universal' ? SECURITY_EVENT.GROUP_MEMBER_REMOVED_UNIVERSAL
       : SECURITY_EVENT.GROUP_MEMBER_REMOVED;
-    this.membershipEvent(eventId, group, member, scope, subjectUserName, 'removed');
+    this.membershipEvent(eventId, group, member, scope, subjectUserName);
   }
 
   private membershipEvent(
     eventId: number, group: string, member: string, scope: 'Local' | 'Global' | 'Universal',
-    actor: string, direction: 'added' | 'removed',
+    actor: string,
   ): void {
     const fields = {
       ...this.groupFields(group), ...this.subjectFields(actor),
-      MemberName: scope === 'Local' ? '-' : member, MemberSid: this.identity.sidOf(member), PrivilegeList: '-',
+      MemberName: scope === 'Local' ? '-' : this.identity.distinguishedNameOf(member), MemberSid: this.identity.sidOf(member), PrivilegeList: '-',
     };
-    const message = scope === 'Local' ? null
-      : `A member was ${direction} ${direction === 'added' ? 'to' : 'from'} a security-enabled ${scope.toLowerCase()} group.\n\nMember:\t${member}\nGroup:\t${group}`;
-    this.record(eventId, 'SuccessAudit', fields, message);
+    this.record(eventId, 'SuccessAudit', fields);
   }
 
   private callerFields(details: LogonDetails): Record<string, string> {

@@ -1049,10 +1049,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private auditDomainView(): AuditDomainView | null {
     const store = this.getDirectoryStore();
     if (store) {
-      return { netbios: store.netbiosName, accountSid: (sam) => store.getUser(sam)?.sid || undefined, groupSid: (name) => store.getGroupSid(name) ?? undefined };
+      return { netbios: store.netbiosName, accountSid: (sam) => store.principalNamed(sam)?.sid, accountDn: (sam) => store.principalNamed(sam)?.dn };
     }
     const membership = this.domainMembership;
-    return membership === null ? null : { netbios: membership.netbiosName, accountSid: (sam) => this.knownDomainSids.get(sam.toLowerCase()), groupSid: () => undefined };
+    return membership === null ? null : { netbios: membership.netbiosName, accountSid: (sam) => this.knownDomainSids.get(sam.toLowerCase()) };
   }
 
   private runSecedit(args: string[], fs: WindowsFileSystem, cwd: string): string {
