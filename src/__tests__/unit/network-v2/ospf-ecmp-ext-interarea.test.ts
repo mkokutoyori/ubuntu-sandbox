@@ -374,7 +374,7 @@ describe('Group 2 — External routes in routing table (E1/E2, N1/N2)', () => {
     expect(routes.find(r => r.network === '172.16.0.0')).toBeUndefined();
   });
 
-  it('2.5 — Type 7 N2 route in NSSA area appears as external-type2', () => {
+  it('2.5 — Type 7 N2 route in NSSA area appears as nssa-external-type2', () => {
     const engine = makeEngine('1.1.1.1');
     engine.addNetwork('10.0.0.0', '0.0.0.255', '0.0.0.1');
     const iface = engine.activateInterface('eth0', '10.0.0.1', '255.255.255.0', '0.0.0.1', { networkType: 'point-to-point' });
@@ -392,7 +392,7 @@ describe('Group 2 — External routes in routing table (E1/E2, N1/N2)', () => {
     const routes = engine.runSPF();
     const ext = routes.find(r => r.network === '192.168.1.0');
     expect(ext).toBeDefined();
-    expect(ext!.routeType).toBe('external-type2');
+    expect(ext!.routeType).toBe('nssa-external-type2');
     expect(ext!.cost).toBe(30);
   });
 
@@ -414,7 +414,7 @@ describe('Group 2 — External routes in routing table (E1/E2, N1/N2)', () => {
     const routes = engine.runSPF();
     const ext = routes.find(r => r.network === '192.168.1.0');
     expect(ext).toBeDefined();
-    expect(ext!.routeType).toBe('external-type1');
+    expect(ext!.routeType).toBe('nssa-external-type1');
     expect(ext!.cost).toBe(40);  // 10 (path) + 30 (external)
   });
 });
