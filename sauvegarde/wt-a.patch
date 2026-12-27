@@ -9567,12 +9567,15 @@ index c797de91f..b58a17062 100644
    removeIPv6Interface(ifName: string, address: IPv6Address): boolean;
    addIPv6StaticRoute(prefix: IPv6Address, prefixLength: number,
 diff --git a/src/network/devices/windows/WinNetUser.ts b/src/network/devices/windows/WinNetUser.ts
-index 51bca2f18..53321453d 100644
+index 51bca2f18..b9d4f889c 100644
 --- a/src/network/devices/windows/WinNetUser.ts
 +++ b/src/network/devices/windows/WinNetUser.ts
-@@ -131,6 +131,7 @@ export function cmdNetUser(ctx: NetUserContext, args: string[]): string {
+@@ -129,8 +129,9 @@ export function cmdNetUser(ctx: NetUserContext, args: string[]): string {
+       const invalid = ctx.userManager.validateUserOption(option, value);
+       if (invalid) return netError(invalid);
      }
-     const failure = ctx.userManager.createUser(username, password || '');
+-    const failure = ctx.userManager.createUser(username, password || '');
++    const failure = ctx.userManager.createUser(username, password || '', { fullName: new Map(options).get('fullname') });
      if (failure) return netError(failure);
 +    ctx.userManager.addGroupMember('Users', username);
      const optionFailure = applyOptions();
@@ -9714,9 +9717,27 @@ index 27b5f56f2..889552492 100644
      if (p.deviceId !== this.deviceId) return;
      if (!this.gated(p.kind === 'user-groups' ? 'User Account Management' : 'Security Group Management', 'success')) return;
 diff --git a/src/network/devices/windows/WindowsUserManager.ts b/src/network/devices/windows/WindowsUserManager.ts
-index 2c6608f0d..8c2c5b8ad 100644
+index 2c6608f0d..38b8ce2e8 100644
 --- a/src/network/devices/windows/WindowsUserManager.ts
 +++ b/src/network/devices/windows/WindowsUserManager.ts
+@@ -455,7 +455,7 @@ export class WindowsUserManager {
+   }
+ 
+   getAllUsers(): WindowsUser[] {
+-    return [...this.users.values()];
++    return inNameOrder(this.users.values());
+   }
+ 
+   /**
+@@ -508,7 +508,7 @@ export class WindowsUserManager {
+   }
+ 
+   getAllGroups(): WindowsGroup[] {
+-    return [...this.groups.values()];
++    return inNameOrder(this.groups.values());
+   }
+ 
+   qualifiedAccountName(principal: string): string | null {
 @@ -614,7 +614,6 @@ export class WindowsUserManager {
      if (!opts.noPassword) {
        this.passwords.set(name.toLowerCase(), password);
@@ -9763,6 +9784,18 @@ index b77f73772..046db2611 100644
    | { topic: 'windows.group.membership-changed'; payload: WindowsGroupMemberEventPayload }
    | { topic: 'windows.group.enumerated'; payload: WindowsGroupEnumeratedPayload }
    | { topic: 'windows.process.started'; payload: WindowsProcessEventPayload }
+diff --git a/src/network/devices/windows/netRoute.ts b/src/network/devices/windows/netRoute.ts
+index e62ce6a14..299ac92be 100644
+--- a/src/network/devices/windows/netRoute.ts
++++ b/src/network/devices/windows/netRoute.ts
+@@ -185,6 +185,7 @@ export interface NetRouteEntry extends NetRouteIdentity {
+   ifIndex?: number;
+   validLifetimeSeconds?: number;
+   preferredLifetimeSeconds?: number;
++  heldByStack?: boolean;
+ }
+ 
+ export interface NetRouteUpdate {
 diff --git a/src/network/devices/windows/security/AccessToken.ts b/src/network/devices/windows/security/AccessToken.ts
 index 6be1b7bd5..f0a929ba3 100644
 --- a/src/network/devices/windows/security/AccessToken.ts
@@ -10226,7 +10259,7 @@ index 6e16e04ce..5736cd21d 100644
    addGroupMember(group: string, member: string): string;
    removeGroupMember(group: string, member: string): string;
 diff --git a/src/powershell/providers/WindowsPSProviders.ts b/src/powershell/providers/WindowsPSProviders.ts
-index 5d75e5c32..0ba5537d6 100644
+index 5d75e5c32..d8eef4487 100644
 --- a/src/powershell/providers/WindowsPSProviders.ts
 +++ b/src/powershell/providers/WindowsPSProviders.ts
 @@ -22,6 +22,7 @@ import { configureIntranetServer } from '@/network/devices/windows/updates/Windo
@@ -10260,7 +10293,24 @@ index 5d75e5c32..0ba5537d6 100644
    removeGroup(name: string): string {
      return this.mgr().deleteGroup(name);
    }
-@@ -2507,7 +2512,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
+@@ -2435,7 +2440,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
+       out.push(row);
+     }
+     for (const meta of this.state.extraRoutes.values()) {
+-      if (seen.has(netRouteKey(meta))) continue;
++      if (meta.heldByStack || seen.has(netRouteKey(meta))) continue;
+       out.push({
+         destinationPrefix: meta.destinationPrefix,
+         ifAlias: meta.ifAlias,
+@@ -2469,6 +2474,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
+     };
+     const applied = this.tryApplyRealRoute(dest, nextHop, metric);
+     if (applied && opts === undefined) return;
++    entry.heldByStack = applied && !this.isDefaultPrefix(dest);
+     this.state.extraRoutes.set(netRouteKey(entry), entry);
+   }
+   removeRoute(route: NetRouteIdentity): void {
+@@ -2507,7 +2513,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
      const parsed = this.parsePrefix(dest);
      if (!parsed) return false;
      const device = this.pc as unknown as {
@@ -10269,7 +10319,7 @@ index 5d75e5c32..0ba5537d6 100644
        clearDefaultGateway: () => void;
        getDefaultGateway?: () => IPAddress | null;
      };
-@@ -2518,7 +2523,8 @@ class WindowsNetworkAdapter implements INetworkProvider {
+@@ -2518,7 +2524,8 @@ class WindowsNetworkAdapter implements INetworkProvider {
        device.clearDefaultGateway();
        return true;
      }
