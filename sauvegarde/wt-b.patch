@@ -379,6 +379,119 @@ index 000000000..3ea11daf6
 +    expect(matches('ECHO6', { protocol: 58, icmpType: 129 })).toBe(false);
 +  });
 +});
+diff --git a/src/__tests__/unit/network-v2/firewall/probe-aide-et-completion-alignees.test.ts b/src/__tests__/unit/network-v2/firewall/probe-aide-et-completion-alignees.test.ts
+index 2f0c79c5d..00671f10f 100644
+--- a/src/__tests__/unit/network-v2/firewall/probe-aide-et-completion-alignees.test.ts
++++ b/src/__tests__/unit/network-v2/firewall/probe-aide-et-completion-alignees.test.ts
+@@ -160,7 +160,7 @@ describe('FortiGate : l aide et la completion sont alignees', () => {
+     const sh = coquille();
+     sh.execute('config firewall policy');
+     sh.execute('edit 1');
+-    expect(sh.completions('set service TA')).toEqual(['set service TACACS+']);
++    expect(sh.completions('set service TAC')).toEqual(['set service TACACS+']);
+   });
+ 
+   it('GARDE-FOU : aucun prefixe atteignable ne fait diverger les deux', () => {
+diff --git a/src/__tests__/unit/network-v2/probe-ipconfig-displaydns-like-the-captures.test.ts b/src/__tests__/unit/network-v2/probe-ipconfig-displaydns-like-the-captures.test.ts
+new file mode 100644
+index 000000000..9fa092dca
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-ipconfig-displaydns-like-the-captures.test.ts
+@@ -0,0 +1,94 @@
++/*
++ * The text of `ipconfig /displaydns` against published captures:
++ * - `No records of type AAAA`: serverfault.com/questions/256603,
++ *   stackoverflow.com/questions/38383688;
++ * - `CNAME Record  . . . . :`, two empty lines between two names:
++ *   stackoverflow.com/questions/24356210;
++ * - `A (Host) Record . . . :` and the end of the output, byte for byte:
++ *   stackoverflow.com/questions/16175192;
++ * - `AAAA Record . . . . . :`: serverfault.com/questions/788800;
++ * - `PTR Record  . . . . . :`: github.com/mubix/post-exploitation-wiki,
++ *   windows/windows_cmd_network.md;
++ * - an answer of several records under one name, Data Length 8 for a name on
++ *   a 64-bit Windows: ipconfig.co.uk;
++ * - `Could not display the DNS Resolver Cache.` when nothing is held:
++ *   forums.majorgeeks.com, "How to flush your DNS cache".
++ * No capture shows SRV, MX, NS, SOA or TXT: their label follows the pattern
++ * of the three others and is not asserted here.
++ *
++ * DISCRIMINATION: on the code of d1db45531, 6 of 7 cases fall; the one that
++ * passes on both sides is the witness, `Name does not exist.`.
++ */
++import { describe, it, expect } from 'vitest';
++import { renderDisplayDns, dnsCacheRowsOf } from '@/network/devices/windows/dnsClientCache';
++import type { DnsCacheRecordView } from '@/network/dns/resolver/DnsCache';
++import { DnsRcode } from '@/network/dns/wire/DnsHeaderFlags';
++import { RRType } from '@/network/dns/wire/RRType';
++
++const held = (entry: string, type: string, typeNumber: number, data: string, name = entry): DnsCacheRecordView =>
++  ({ entry, name, type, typeNumber, ttl: 173, data, negative: false });
++const absent = (entry: string, typeNumber: number, rcode: number): DnsCacheRecordView =>
++  ({ entry, name: entry, type: '', typeNumber, ttl: 60, data: '', negative: true, rcode });
++const shown = (...views: DnsCacheRecordView[]): string[] => renderDisplayDns(dnsCacheRowsOf(views)).split('\n');
++
++const RULE = `    ${'-'.repeat(40)}`;
++
++describe('ipconfig /displaydns', () => {
++  it('an address', () => {
++    expect(shown(held('localhost', 'A', RRType.A, '127.0.0.1'))).toEqual([
++      '', 'Windows IP Configuration', '',
++      '    localhost', RULE,
++      '    Record Name . . . . . : localhost',
++      '    Record Type . . . . . : 1',
++      '    Time To Live  . . . . : 173',
++      '    Data Length . . . . . : 4',
++      '    Section . . . . . . . : Answer',
++      '    A (Host) Record . . . : 127.0.0.1',
++    ]);
++  });
++
++  it('an IPv6 address and a reverse name', () => {
++    expect(shown(held('localhost', 'AAAA', RRType.AAAA, '::1')).at(-1)).toBe('    AAAA Record . . . . . : ::1');
++    expect(shown(held('1.0.0.127.in-addr.arpa', 'PTR', RRType.PTR, 'localhost')).at(-1)).toBe('    PTR Record  . . . . . : localhost');
++  });
++
++  it('an alias and its target are one answer under one name', () => {
++    expect(shown(
++      held('www.bbc.co.uk', 'CNAME', RRType.CNAME, 'www.bbc.net.uk'),
++      held('www.bbc.co.uk', 'A', RRType.A, '212.58.237.253', 'www.bbc.net.uk'),
++    ).slice(3)).toEqual([
++      '    www.bbc.co.uk', RULE,
++      '    Record Name . . . . . : www.bbc.co.uk',
++      '    Record Type . . . . . : 5',
++      '    Time To Live  . . . . : 173',
++      '    Data Length . . . . . : 8',
++      '    Section . . . . . . . : Answer',
++      '    CNAME Record  . . . . : www.bbc.net.uk',
++      '',
++      '    Record Name . . . . . : www.bbc.net.uk',
++      '    Record Type . . . . . : 1',
++      '    Time To Live  . . . . : 173',
++      '    Data Length . . . . . : 4',
++      '    Section . . . . . . . : Answer',
++      '    A (Host) Record . . . : 212.58.237.253',
++    ]);
++  });
++
++  it('two names, and the two address types of one name, are two entries two empty lines apart', () => {
++    const lines = shown(held('localhost', 'A', RRType.A, '127.0.0.1'), held('localhost', 'AAAA', RRType.AAAA, '::1'));
++    const second = lines.lastIndexOf('    localhost');
++    expect(lines.slice(second - 3, second + 2)).toEqual(['    A (Host) Record . . . : 127.0.0.1', '', '', '    localhost', RULE]);
++  });
++
++  it('a name without records of the type asked says so, and nothing else', () => {
++    expect(shown(absent('domain-name', RRType.AAAA, DnsRcode.NOERROR)).slice(3)).toEqual(['    domain-name', RULE, '    No records of type AAAA']);
++  });
++
++  it('a name that does not exist', () => {
++    expect(shown(absent('nowhere.lab', RRType.A, DnsRcode.NXDOMAIN)).slice(3)).toEqual(['    nowhere.lab', RULE, '    Name does not exist.']);
++  });
++
++  it('an empty cache', () => {
++    expect(shown()).toEqual(['', 'Windows IP Configuration', '', 'Could not display the DNS Resolver Cache.']);
++  });
++});
 diff --git a/src/__tests__/unit/network-v2/probe-netstat-windows-nomme-trie-et-refuse-comme-windows.test.ts b/src/__tests__/unit/network-v2/probe-netstat-windows-nomme-trie-et-refuse-comme-windows.test.ts
 index 101766f49..e1bec699e 100644
 --- a/src/__tests__/unit/network-v2/probe-netstat-windows-nomme-trie-et-refuse-comme-windows.test.ts
@@ -413,6 +526,268 @@ index 101766f49..e1bec699e 100644
    });
  
    it('-p udp without -a lists no endpoint: UDP has no connection', async () => {
+diff --git a/src/__tests__/unit/network-v2/probe-powershell-io-failures-and-unexpected-token.test.ts b/src/__tests__/unit/network-v2/probe-powershell-io-failures-and-unexpected-token.test.ts
+new file mode 100644
+index 000000000..c4dc580df
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-powershell-io-failures-and-unexpected-token.test.ts
+@@ -0,0 +1,112 @@
++/*
++ * 1. A write that a mapped drive refuses. `Set-Content` printed the bare
++ *    system message, without the name of the cmdlet nor an error record.
++ *    Capture of a share that does not answer (stackoverflow.com, "Set-Content :
++ *    The network name cannot be found."): `CategoryInfo : WriteError:
++ *    (\\...:String) [Set-Content], IOException`, `FullyQualifiedErrorId :
++ *    GetContentWriterIOError,Microsoft.PowerShell.Commands.SetContentCommand`;
++ *    the same identifier for Add-Content. The suffix ` : '<path>'.` is the one
++ *    .NET 10 adds (Win32Marshal.cs, tag v10.0.0).
++ * 2. `Write-Output )` named the class of the token. Captures
++ *    (stackoverflow.com, tag powershell): `Unexpected token ')' in expression
++ *    or statement.`, `~` as long as the token, `FullyQualifiedErrorId :
++ *    UnexpectedToken`.
++ *
++ * DISCRIMINATION: on the code of d1db45531, 6 of 7 cases fall; the one that
++ * passes on both sides is the witness, the write before the session is cut.
++ */
++import { describe, it, expect, beforeEach } from 'vitest';
++import { resetCounters, IPAddress, SubnetMask, MACAddress } from '@/network/core/types';
++import { WindowsServer } from '@/network/devices/WindowsServer';
++import { WindowsPC } from '@/network/devices/WindowsPC';
++import { GenericSwitch } from '@/network/devices/GenericSwitch';
++import { Cable } from '@/network/hardware/Cable';
++import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
++
++beforeEach(() => { resetCounters(); MACAddress.resetCounter(); });
++
++type Shell = (line: string) => Promise<string>;
++
++function shellOf(device: WindowsPC): Shell {
++  const sub = PowerShellSubShell.create(device).subShell;
++  return async (line) => (await sub.processLine(line)).output.join('\n').trim();
++}
++
++async function mappedDrive(): Promise<{ station: Shell; cut: () => Promise<void> }> {
++  const host = new WindowsServer('SRV1');
++  const pc = new WindowsPC('windows-pc', 'POSTE');
++  const sw = new GenericSwitch('switch-generic', 'SW1');
++  for (const device of [host, pc, sw]) device.powerOn();
++  new Cable('c1').connect(host.getPorts()[0], sw.getPorts()[0]);
++  new Cable('c2').connect(pc.getPorts()[0], sw.getPorts()[1]);
++  const mask = new SubnetMask('255.255.255.0');
++  host.getPorts()[0].configureIP(new IPAddress('10.0.0.10'), mask);
++  pc.getPorts()[0].configureIP(new IPAddress('10.0.0.40'), mask);
++  host.setCurrentUser('Administrator');
++  const server = shellOf(host);
++  const station = shellOf(pc);
++  await server('New-LocalUser -Name marie -Password (ConvertTo-SecureString "Trois-cafes-sans-sucre!" -AsPlainText -Force)');
++  await server('New-Item -ItemType Directory -Path C:\\Compta');
++  await server('icacls C:\\Compta /grant "marie:(OI)(CI)M"');
++  await server('New-SmbShare -Name Compta -Path C:\\Compta -ChangeAccess marie');
++  await station('net use Z: \\\\10.0.0.10\\Compta /user:marie Trois-cafes-sans-sucre!');
++  return {
++    station,
++    cut: async () => {
++      await server('net user marie Nouveau-mot-de-passe-1');
++      await server('Close-SmbSession -ClientComputerName 10.0.0.40 -Force');
++    },
++  };
++}
++
++const REFUSED = 'The user name or password is incorrect.';
++
++describe('a write to a mapped drive that no longer answers', () => {
++  it('WITNESS: the write goes through before the session is cut', async () => {
++    const { station } = await mappedDrive();
++    await station('Set-Content Z:\\clients.csv x');
++    expect(await station('Get-Content Z:\\clients.csv')).toBe('x');
++  }, 60_000);
++
++  it('Set-Content names itself and the path, with the record of an IOException', async () => {
++    const { station, cut } = await mappedDrive();
++    await cut();
++    expect(await station('Set-Content Z:\\clients.csv x')).toBe(`Set-Content: ${REFUSED} : 'Z:\\clients.csv'.`);
++    expect(await station('$Error[0].FullyQualifiedErrorId')).toBe('GetContentWriterIOError,Microsoft.PowerShell.Commands.SetContentCommand');
++    expect(await station('$Error[0].CategoryInfo.Category')).toBe('WriteError');
++    expect(await station('$Error[0].Exception.GetType().FullName')).toBe('System.IO.IOException');
++  }, 60_000);
++
++  it('Add-Content fails alike', async () => {
++    const { station, cut } = await mappedDrive();
++    await cut();
++    expect(await station('Add-Content Z:\\clients.csv x')).toBe(`Add-Content: ${REFUSED} : 'Z:\\clients.csv'.`);
++    expect(await station('$Error[0].FullyQualifiedErrorId')).toBe('GetContentWriterIOError,Microsoft.PowerShell.Commands.AddContentCommand');
++  }, 60_000);
++
++  it('New-Item for a file', async () => {
++    const { station, cut } = await mappedDrive();
++    await cut();
++    expect(await station('New-Item -ItemType File Z:\\nouveau.txt')).toBe(`New-Item: ${REFUSED} : 'Z:\\nouveau.txt'.`);
++  }, 60_000);
++});
++
++describe('a token that no statement expects', () => {
++  it('a closing parenthesis', async () => {
++    const ps = shellOf(new WindowsPC('windows-pc', 'PC'));
++    expect((await ps('Write-Output )')).split('\n')).toEqual([
++      'ParserError:', 'Line |', '   1 | Write-Output )', '     |              ~', "     | Unexpected token ')' in expression or statement.",
++    ]);
++  });
++
++  it('a closing brace', async () => {
++    const ps = shellOf(new WindowsPC('windows-pc', 'PC'));
++    expect(await ps('} else {')).toContain("Unexpected token '}' in expression or statement.");
++  });
++
++  it('the identifier of the error', async () => {
++    const ps = shellOf(new WindowsPC('windows-pc', 'PC'));
++    expect(await ps("try { Invoke-Expression 'Write-Output )' } catch { $_.FullyQualifiedErrorId }"))
++      .toBe('UnexpectedToken,Microsoft.PowerShell.Commands.InvokeExpressionCommand');
++  });
++});
+diff --git a/src/__tests__/unit/network-v2/probe-secedit-analyze-writes-the-analysis-log.test.ts b/src/__tests__/unit/network-v2/probe-secedit-analyze-writes-the-analysis-log.test.ts
+new file mode 100644
+index 000000000..0ecae910f
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-secedit-analyze-writes-the-analysis-log.test.ts
+@@ -0,0 +1,113 @@
++/*
++ * `secedit /analyze` answered with the syntax. It now compares the stored
++ * template with the machine and appends the analysis log.
++ *
++ * Texts: string table of scesrv.dll (Windows 10,
++ * windows10dll.nirsoft.net/scesrv_dll.html). Order of the lines, tabs, dashes
++ * and date line: the logs published at geekstogo.com (topic 96249, Windows XP)
++ * and adaptivedefiance.wordpress.com/2011/12/20/system-database/ (Windows 7).
++ * A setting that matches writes no line of its own in both. Options: Microsoft
++ * Learn, windows-commands/secedit-analyze. The sections the engine does not
++ * hold (groups, registry keys, files, services, registry values) are left out
++ * of the log.
++ *
++ * DISCRIMINATION: on the code of d1db45531, 6 of 7 cases fall; the one that
++ * passes on both sides is the witness of /validate, whose answer is still
++ * without a source.
++ */
++import { describe, it, expect, beforeEach } from 'vitest';
++import { WindowsServer } from '@/network/devices/WindowsServer';
++import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
++import { resetCounters } from '@/network/core/types';
++
++beforeEach(() => { resetCounters(); });
++
++type Shell = (line: string) => Promise<string>;
++
++function shellOf(device: WindowsServer): Shell {
++  device.setCurrentUser('Administrator');
++  const { subShell } = PowerShellSubShell.create(device);
++  return async (line) => (await subShell.processLine(line)).output.join('\n').trim();
++}
++
++const template = (...lines: string[]): string =>
++  `Set-Content -Path C:\\t.inf -Value ${['[Unicode]', 'Unicode=yes', ...lines, '[Version]', 'signature="$CHICAGO$"', 'Revision=1'].map(l => `'${l}'`).join(',')}`;
++
++const DEFAULT_LOG = 'C:\\Windows\\security\\logs\\scesrv.log';
++
++async function analyzed(...lines: string[]): Promise<{ ps: Shell; screen: string; log: string[] }> {
++  const ps = shellOf(new WindowsServer('SRV'));
++  await ps(template(...lines));
++  const screen = await ps('secedit /analyze /db C:\\d.sdb /cfg C:\\t.inf');
++  return { ps, screen, log: (await ps(`Get-Content ${DEFAULT_LOG}`)).split('\n') };
++}
++
++describe('secedit /analyze', () => {
++  it('announces the end of the task and frames the log like scesrv', async () => {
++    const { screen, log } = await analyzed('[System Access]', 'MinimumPasswordLength = 14');
++    expect(screen.split('\n')).toEqual([
++      'The task has completed successfully.', 'See log %windir%\\security\\logs\\scesrv.log for detail info.',
++    ]);
++    expect(log[0]).toBe('-'.repeat(43));
++    expect(log[1]).toMatch(/^\w+day, \w+ \d+, \d{4} \d+:\d\d:\d\d [AP]M$/);
++    expect(log.slice(2, 6)).toEqual([
++      '----Analysis engine was initialized successfully.----', '----Reading Configuration Info...', '----Analyze User Rights...',
++      '\tAnalyze SeNetworkLogonRight.',
++    ]);
++    expect(log.at(-1)).toBe('----Un-initialize analysis engine...');
++  });
++
++  it('a value that differs is a mismatch, an equal one writes nothing, an absent one is not configured', async () => {
++    const { log } = await analyzed('[System Access]', 'MinimumPasswordLength = 14', 'NewGuestName = "Guest"');
++    const from = log.indexOf('----Analyze Security Policy...');
++    const until = log.indexOf('\tAnalyze password information.');
++    expect(log.slice(from + 1, until)).toEqual([
++      'Mismatch       - MinimumPasswordLength.', 'Not Configured - PasswordHistorySize.', 'Not Configured - MaximumPasswordAge.',
++      'Not Configured - MinimumPasswordAge.', 'Not Configured - PasswordComplexity.', 'Not Configured - RequireLogonToChangePassword.',
++      'Not Configured - ClearTextPassword.',
++    ]);
++    expect(log.some((line) => line.includes('NewGuestName'))).toBe(false);
++    expect(log).toContain('Not Configured - NewAdministratorName.');
++  });
++
++  it('once the template is configured the mismatch is gone', async () => {
++    const { ps, log } = await analyzed('[System Access]', 'MinimumPasswordLength = 14');
++    expect(log).toContain('Mismatch       - MinimumPasswordLength.');
++    await ps('secedit /configure /db C:\\d.sdb');
++    await ps(`Remove-Item ${DEFAULT_LOG}`);
++    await ps('secedit /analyze /db C:\\d.sdb');
++    expect(await ps(`Get-Content ${DEFAULT_LOG}`)).not.toContain('MinimumPasswordLength');
++  });
++
++  it('rights are compared by their holders, whatever the order and the spelling', async () => {
++    const { log } = await analyzed('[Privilege Rights]', 'SeRestorePrivilege = *S-1-5-32-551,*S-1-5-32-544',
++      'SeTakeOwnershipPrivilege = Administrators', 'SeShutdownPrivilege = *S-1-5-32-544');
++    const after = (right: string): string => log[log.indexOf(`\tAnalyze ${right}.`) + 1];
++    expect(after('SeRestorePrivilege')).toBe('\tAnalyze SeShutdownPrivilege.');
++    expect(after('SeShutdownPrivilege')).toBe('Mismatch       - SeShutdownPrivilege.');
++    expect(after('SeTakeOwnershipPrivilege')).toBe('\tAnalyze SeDenyNetworkLogonRight.');
++    expect(after('SeDebugPrivilege')).toBe('Not Configured - SeDebugPrivilege.');
++  });
++
++  it('/log names the file on the screen and a second run is added after the first', async () => {
++    const { ps } = await analyzed('[System Access]', 'MinimumPasswordLength = 14');
++    expect(await ps('secedit /analyze /db C:\\d.sdb /log C:\\ana.log')).toContain('See log C:\\ana.log for detail info.');
++    expect(await ps('secedit /analyze /db C:\\d.sdb /log C:\\ana.log /quiet')).toBe('');
++    expect(await ps("(Get-Content C:\\ana.log | Select-String 'Analysis engine was initialized').Count")).toBe('2');
++  });
++
++  it('a database that does not exist and a standard user are refused', async () => {
++    const server = new WindowsServer('SRV');
++    const ps = shellOf(server);
++    expect(await ps('secedit /analyze /db C:\\none.sdb')).toContain('The system cannot find the file specified.');
++    await ps('net user marie Trois-cafes-sans-sucre! /add');
++    server.setCurrentUser('marie');
++    expect(await server.executeCommand('secedit /analyze /db C:\\none.sdb')).toContain('Access is denied.');
++  });
++
++  it('/overwrite without /cfg, and /validate, print the syntax', async () => {
++    const ps = shellOf(new WindowsServer('SRV'));
++    expect(await ps('secedit /analyze /db C:\\d.sdb /overwrite')).toContain('secedit /analyze /db <database file name>');
++    expect(await ps('secedit /validate C:\\t.inf')).toContain('secedit /validate <configuration file name>');
++  });
++});
+diff --git a/src/__tests__/unit/network-v2/probe-voisin-et-cache-dns.test.ts b/src/__tests__/unit/network-v2/probe-voisin-et-cache-dns.test.ts
+index 535856f0d..17cdc5fba 100644
+--- a/src/__tests__/unit/network-v2/probe-voisin-et-cache-dns.test.ts
++++ b/src/__tests__/unit/network-v2/probe-voisin-et-cache-dns.test.ts
+@@ -283,7 +283,7 @@ describe('le cache DNS du client Windows est celui du projet', () => {
+     await ps('Resolve-DnsName example.com');
+     await ps('Clear-DnsClientCache');
+     const shown = await cmd('ipconfig /displaydns');
+-    expect(shown).toContain('(no entries)');
++    expect(shown).toContain('Could not display the DNS Resolver Cache.');
+   });
+ 
+   it('la longueur de donnee d un enregistrement A est 4, pas la longueur du texte', async () => {
+diff --git a/src/__tests__/unit/network-v2/probe-windows-01-noms-de-lien.test.ts b/src/__tests__/unit/network-v2/probe-windows-01-noms-de-lien.test.ts
+index 2dd1fe3ba..6c7cc584a 100644
+--- a/src/__tests__/unit/network-v2/probe-windows-01-noms-de-lien.test.ts
++++ b/src/__tests__/unit/network-v2/probe-windows-01-noms-de-lien.test.ts
+@@ -357,6 +357,6 @@ describe('Scénario 5 — le cache du client dit ce que le lien a répondu', ()
+     const { win } = await mixte();
+     await win.resolveHostname('alpha');
+     await win.executeCommand('powershell -Command "Clear-DnsClientCache"');
+-    expect(await win.executeCommand('ipconfig /displaydns')).toContain('(no entries)');
++    expect(await win.executeCommand('ipconfig /displaydns')).toContain('Could not display the DNS Resolver Cache.');
+   }, LONG);
+ });
 diff --git a/src/__tests__/unit/network-v2/probe-windows-client-has-no-openssh-server.test.ts b/src/__tests__/unit/network-v2/probe-windows-client-has-no-openssh-server.test.ts
 new file mode 100644
 index 000000000..ce6cf3165
@@ -949,6 +1324,61 @@ index 000000000..ab77113a1
 +    ]);
 +  });
 +});
+diff --git a/src/__tests__/unit/network-v2/windows-dhcp-dns-client.test.ts b/src/__tests__/unit/network-v2/windows-dhcp-dns-client.test.ts
+index ccd6d74da..e946def62 100644
+--- a/src/__tests__/unit/network-v2/windows-dhcp-dns-client.test.ts
++++ b/src/__tests__/unit/network-v2/windows-dhcp-dns-client.test.ts
+@@ -220,6 +220,6 @@ describe('cache du résolveur Windows', () => {
+     await ps('Clear-DnsClientCache');
+ 
+     const after = await win.executeCommand('ipconfig /displaydns');
+-    expect(after).toContain('(no entries)');
++    expect(after).toContain('Could not display the DNS Resolver Cache.');
+   }, 20000);
+ });
+diff --git a/src/__tests__/unit/network-v2/windows-dns-cache.test.ts b/src/__tests__/unit/network-v2/windows-dns-cache.test.ts
+index 0b8130b67..1a679dc30 100644
+--- a/src/__tests__/unit/network-v2/windows-dns-cache.test.ts
++++ b/src/__tests__/unit/network-v2/windows-dns-cache.test.ts
+@@ -76,7 +76,7 @@ describe('renderDisplayDns — ipconfig /displaydns formatting', () => {
+     const c = new DnsCache();
+     const out = renderDisplayDns(dnsCacheRowsOf(c.entries()));
+     expect(out).toContain('Windows IP Configuration');
+-    expect(out).toContain('(no entries)');
++    expect(out).toContain('Could not display the DNS Resolver Cache.');
+   });
+ 
+   it('renders one paragraph per record with the real Windows fields', () => {
+@@ -88,7 +88,7 @@ describe('renderDisplayDns — ipconfig /displaydns formatting', () => {
+     expect(out).toContain('Record Name . . . . . : example.com');
+     expect(out).toMatch(/Record Type \. \. \. \. \. : 1/);
+     expect(out).toMatch(/Time To Live  \. \. \. \. : 3590/);
+-    expect(out).toContain('A (Host) Record  . . . : 93.184.216.34');
++    expect(out).toContain('A (Host) Record . . . : 93.184.216.34');
+   });
+ });
+ 
+@@ -140,6 +140,6 @@ describe('Integration — WindowsPC.resolveHostname populates the cache', () =>
+     const out = await win.executeCommand('ipconfig /displaydns');
+     expect(out).toContain('example.com');
+     expect(out).toContain('5.6.7.8');
+-    expect(out).not.toContain('(no entries)');
++    expect(out).not.toContain('Could not display the DNS Resolver Cache.');
+   });
+ });
+diff --git a/src/__tests__/unit/network-v2/windows-ipconfig-lan-options.test.ts b/src/__tests__/unit/network-v2/windows-ipconfig-lan-options.test.ts
+index 7fbcf2306..c1190c052 100644
+--- a/src/__tests__/unit/network-v2/windows-ipconfig-lan-options.test.ts
++++ b/src/__tests__/unit/network-v2/windows-ipconfig-lan-options.test.ts
+@@ -174,7 +174,7 @@ describe('ipconfig — options réels sur un LAN complet', () => {
+       const flushOut = await pc1.executeCommand('ipconfig /flushdns');
+       expect(flushOut).toMatch(/Successfully flushed/);
+       const displayOut = await pc1.executeCommand('ipconfig /displaydns');
+-      expect(displayOut).toMatch(/\(no entries\)/);
++      expect(displayOut).toMatch(/Could not display the DNS Resolver Cache/);
+     });
+ 
+     it('/registerdns répond avec le message standard sans planter', async () => {
 diff --git a/src/__tests__/unit/network-v2/windows-repadmin-extended.test.ts b/src/__tests__/unit/network-v2/windows-repadmin-extended.test.ts
 index cc8260b21..09f0aaa2f 100644
 --- a/src/__tests__/unit/network-v2/windows-repadmin-extended.test.ts
@@ -1468,7 +1898,7 @@ index 000000000..907c70dcf
 +  });
 +}
 diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
-index b44ebc52c..4a25f7380 100644
+index b44ebc52c..8f752ab23 100644
 --- a/src/network/devices/WindowsPC.ts
 +++ b/src/network/devices/WindowsPC.ts
 @@ -29,7 +29,10 @@ import { cmdMpCmdRun } from './windows/defender/WinMpCmdRun';
@@ -1528,7 +1958,17 @@ index b44ebc52c..4a25f7380 100644
      // Une seule horloge pour la machine : celle que `Get-Date` lit est
      // celle qui horodate le journal, sans quoi un filtre temporel écarte
      // les événements que la machine vient d'écrire.
-@@ -1686,12 +1693,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1078,7 +1085,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+         resolvePath: (path) => fs.normalizePath(path, cwd),
+         readFile: (path) => { const read = fs.readFile(path); return read.ok ? (read.content ?? '') : null; },
+         writeFile: (path, content) => fs.createFile(path, content).ok,
++        appendFile: (path, content) => fs.appendFile(path, content).ok,
+       },
++      localDateTime: () => WinSys.longDateTime(this.identity.timezone),
+     }, args);
+   }
+ 
+@@ -1686,12 +1695,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        families: DUAL_STACK,
      });
      this.servicePortProjection.declare({
@@ -1544,7 +1984,7 @@ index b44ebc52c..4a25f7380 100644
      this.servicePortProjection.declare({
        ports: [DFSR_PORT],
        owner: { service: 'DFSR' },
-@@ -1789,7 +1797,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1789,7 +1799,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      conn.client.unbind();
    }
  
@@ -1553,7 +1993,7 @@ index b44ebc52c..4a25f7380 100644
      const ports = [...this.getPorts()];
      const unique = (values: ReadonlyArray<string | null>): string[] => [...new Set(values.filter((value): value is string => value !== null && value !== ''))];
      return {
-@@ -1805,6 +1813,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1805,6 +1815,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
          }),
          ...(this.getDirectoryStore()?.listSubnets().map((subnet) => subnet.cidr) ?? this.siteSubnets),
        ]),
@@ -1563,7 +2003,7 @@ index b44ebc52c..4a25f7380 100644
        localSubnets: () => unique(ports.flatMap((port) => {
          const address = port.getIPAddress();
          const mask = port.getSubnetMask();
-@@ -1956,7 +1967,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1956,7 +1969,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    private initDefaultSockets(): void {
      // Persist SSH server config + host key under C:\ProgramData\ssh\ on
      // first boot so OpenSSH-for-Windows files are visible from the shell.
@@ -1572,7 +2012,7 @@ index b44ebc52c..4a25f7380 100644
    }
  
    private winRmPorts(transport: WinRmTransport): number[] {
-@@ -2230,6 +2241,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2230,6 +2243,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      return this.getDirectoryStore()?.getUser(sam) != null;
    }
  
@@ -1587,7 +2027,7 @@ index b44ebc52c..4a25f7380 100644
    private isDomainController(): boolean {
      return Boolean(this.getDirectoryStore());
    }
-@@ -2269,7 +2288,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2269,7 +2290,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
  
    /**
     * One AD replication pull cycle against `partnerIp` (PRD-Windows-
@@ -1596,7 +2036,7 @@ index b44ebc52c..4a25f7380 100644
     * high-watermark vectors, and applies whatever the partner has that
     * this DC doesn't. Manually triggered (no KCC/scheduled replication
     * modeled, per PRD §2.2 scope).
-@@ -2376,7 +2395,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2376,7 +2397,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
              topic: 'replication.pull.failed',
              payload: {
                deviceId: this.getHostname(), invocationId: store.getInvocationId(), partnerAddress: partnerIp,
@@ -2239,6 +2679,97 @@ index ff3f90f30..2c0d618f4 100644
    }
    return kept;
  }
+diff --git a/src/network/devices/windows/dnsClientCache.ts b/src/network/devices/windows/dnsClientCache.ts
+index b9d99d06c..2a4028b38 100644
+--- a/src/network/devices/windows/dnsClientCache.ts
++++ b/src/network/devices/windows/dnsClientCache.ts
+@@ -17,10 +17,14 @@ export const DNS_CACHE_RECORD_TYPES: readonly DnsCacheRecordType[] =
+ 
+ export const DNS_CACHE_CIM_CLASS = 'MSFT_DNSClientCache';
+ 
++const SINGLE_NAME_RDATA_LENGTH = 8;
++const SINGLE_NAME_TYPES: ReadonlySet<string> = new Set(['CNAME', 'PTR', 'NS']);
++
+ export function dnsRdataLength(type: string, value: string): number {
+   const upper = type.toUpperCase();
+   if (upper === 'A') return 4;
+   if (upper === 'AAAA') return 16;
++  if (SINGLE_NAME_TYPES.has(upper)) return SINGLE_NAME_RDATA_LENGTH;
+   if (upper === 'TXT') return value.length + 1;
+   return value.length + 2;
+ }
+@@ -98,7 +102,7 @@ export function dnsCacheRowsOf(views: readonly DnsCacheRecordView[]): DnsCacheRo
+   return views.map((v) => ({
+     entry: v.entry,
+     recordName: v.name,
+-    recordType: v.type,
++    recordType: v.negative && v.rcode !== DnsRcode.NXDOMAIN ? rrTypeName(v.typeNumber) : v.type,
+     status: v.negative
+       ? (v.rcode === DnsRcode.NXDOMAIN ? 'NotExist' : 'NoRecords')
+       : 'Success',
+@@ -151,29 +155,39 @@ export function dnsAnswerRowOf(record: ResourceRecord): DnsAnswerRow {
+   }
+ }
+ 
+-const DISPLAY_DNS_HEADER = '\nWindows IP Configuration';
++const DISPLAY_DNS_HEADER = '\nWindows IP Configuration\n';
++const DISPLAY_DNS_EMPTY = 'Could not display the DNS Resolver Cache.';
++const DISPLAY_DNS_RULE = '----------------------------------------';
++const DISPLAY_DNS_LABEL_WIDTH = 22;
++
++const displayDnsLine = (label: string, value: string | number): string => {
++  const start = label.length % 2 === 0 ? `${label}  ` : `${label} `;
++  return `${start}${'. '.repeat((DISPLAY_DNS_LABEL_WIDTH - start.length) / 2)}: ${value}`;
++};
++
++function displayedEntry(row: DnsCacheRow): string[] {
++  if (row.status === 'NotExist') return ['Name does not exist.'];
++  if (row.status === 'NoRecords') return [`No records of type ${row.recordType}`];
++  return [
++    displayDnsLine('Record Name', row.recordName),
++    displayDnsLine('Record Type', rrTypeFromName(row.recordType) ?? 0),
++    displayDnsLine('Time To Live', row.timeToLive),
++    displayDnsLine('Data Length', row.dataLength),
++    displayDnsLine('Section', row.section),
++    displayDnsLine(row.recordType === 'A' ? 'A (Host) Record' : `${row.recordType} Record`, row.data),
++  ];
++}
++
++const continuesAnswer = (previous: DnsCacheRow | undefined, row: DnsCacheRow): boolean => previous !== undefined
++  && previous.entry === row.entry && previous.status === 'Success' && row.status === 'Success'
++  && (previous.recordType === 'CNAME' || (previous.recordType === row.recordType && previous.recordName === row.recordName));
+ 
+ export function renderDisplayDns(rows: readonly DnsCacheRow[]): string {
+-  if (rows.length === 0) {
+-    return `${DISPLAY_DNS_HEADER}\n\n  Record Name . . . . . : (no entries)`;
+-  }
+-  const out: string[] = [`${DISPLAY_DNS_HEADER}\n`];
+-  for (const r of rows) {
+-    out.push(`    ${r.entry}`);
+-    out.push(`    ----------------------------------------`);
+-    if (r.status === 'NotExist') {
+-      out.push('    Name does not exist.', '');
+-      continue;
+-    }
+-    out.push(`    Record Name . . . . . : ${r.recordName}`);
+-    out.push(`    Record Type . . . . . : ${rrTypeFromName(r.recordType) ?? 0}`);
+-    out.push(`    Time To Live  . . . . : ${r.timeToLive}`);
+-    out.push(`    Data Length . . . . . : ${r.dataLength}`);
+-    out.push(`    Section . . . . . . . : ${r.section}`);
+-    if (!r.data) { out.push(''); continue; }
+-    const valueLabel = (r.recordType === 'A' || r.recordType === 'AAAA') ? 'Record' : 'Data';
+-    out.push(`    ${r.recordType} (Host) ${valueLabel}  . . . : ${r.data}`);
+-    out.push('');
+-  }
+-  return out.join('\n').trimEnd();
++  if (rows.length === 0) return `${DISPLAY_DNS_HEADER}\n${DISPLAY_DNS_EMPTY}`;
++  const blocks = rows.map((row, index) => {
++    const continued = continuesAnswer(rows[index - 1], row);
++    const heading = continued ? [] : [...(index === 0 ? [] : ['']), row.entry, DISPLAY_DNS_RULE];
++    return [...heading, ...displayedEntry(row)].map((line) => (line === '' ? '' : `    ${line}`)).join('\n');
++  });
++  return `${DISPLAY_DNS_HEADER}\n${blocks.join('\n\n')}`;
+ }
 diff --git a/src/network/devices/windows/netFirewallRule.ts b/src/network/devices/windows/netFirewallRule.ts
 index 25264e8aa..b081450fc 100644
 --- a/src/network/devices/windows/netFirewallRule.ts
@@ -2377,6 +2908,187 @@ index 000000000..88f124825
 +    clientsShipOpenSshServer = usual;
 +  }
 +}
+diff --git a/src/network/devices/windows/security/SecurityAnalysis.ts b/src/network/devices/windows/security/SecurityAnalysis.ts
+new file mode 100644
+index 000000000..5c16c730c
+--- /dev/null
++++ b/src/network/devices/windows/security/SecurityAnalysis.ts
+@@ -0,0 +1,99 @@
++import type { SecurityTemplate } from './SecurityTemplate';
++
++const SYSTEM_ACCESS = 'system access';
++const PRIVILEGE_RIGHTS = 'privilege rights';
++const EVENT_AUDIT = 'event audit';
++const EVENT_LOGS = ['system log', 'security log', 'application log'] as const;
++
++const ANALYZED_RIGHTS = [
++  'SeNetworkLogonRight', 'SeTcbPrivilege', 'SeMachineAccountPrivilege', 'SeBackupPrivilege', 'SeChangeNotifyPrivilege',
++  'SeSystemtimePrivilege', 'SeCreatePagefilePrivilege', 'SeCreateTokenPrivilege', 'SeCreatePermanentPrivilege', 'SeDebugPrivilege',
++  'SeRemoteShutdownPrivilege', 'SeAuditPrivilege', 'SeIncreaseQuotaPrivilege', 'SeIncreaseBasePriorityPrivilege',
++  'SeLoadDriverPrivilege', 'SeLockMemoryPrivilege', 'SeBatchLogonRight', 'SeServiceLogonRight', 'SeInteractiveLogonRight',
++  'SeSecurityPrivilege', 'SeSystemEnvironmentPrivilege', 'SeProfileSingleProcessPrivilege', 'SeSystemProfilePrivilege',
++  'SeAssignPrimaryTokenPrivilege', 'SeRestorePrivilege', 'SeShutdownPrivilege', 'SeTakeOwnershipPrivilege',
++  'SeDenyNetworkLogonRight', 'SeDenyBatchLogonRight', 'SeDenyServiceLogonRight', 'SeDenyInteractiveLogonRight', 'SeUndockPrivilege',
++  'SeSyncAgentPrivilege', 'SeEnableDelegationPrivilege', 'SeManageVolumePrivilege', 'SeRemoteInteractiveLogonRight',
++  'SeDenyRemoteInteractiveLogonRight', 'SeImpersonatePrivilege', 'SeCreateGlobalPrivilege', 'SeTrustedCredManAccessPrivilege',
++  'SeRelabelPrivilege', 'SeIncreaseWorkingSetPrivilege', 'SeTimeZonePrivilege', 'SeCreateSymbolicLinkPrivilege',
++] as const;
++
++const SYSTEM_ACCESS_STEPS: ReadonlyArray<readonly [readonly string[], string]> = [
++  [['MinimumPasswordLength', 'PasswordHistorySize', 'MaximumPasswordAge', 'MinimumPasswordAge', 'PasswordComplexity',
++    'RequireLogonToChangePassword', 'ClearTextPassword'], 'Analyze password information.'],
++  [['LockoutBadCount'], 'Analyze account lockout information.'],
++  [['ForceLogOffWhenHourExpire'], 'Analyze account force logoff information.'],
++  [['NewAdministratorName', 'NewGuestName', 'LSAAnonymousNameLookup'], 'Analyze LSA anonymous lookup setting.'],
++  [['EnableAdminAccount', 'EnableGuestAccount'], 'Analyze other policy settings.'],
++  [['ResetLockoutCount', 'LockoutDuration'], 'System Access analysis completed successfully.'],
++];
++
++const EVENT_LOG_SETTINGS = ['MaximumLogSize', 'AuditLogRetentionPeriod', 'RestrictGuestAccess'] as const;
++const EVENT_AUDIT_SETTINGS = [
++  'AuditSystemEvents', 'AuditLogonEvents', 'AuditObjectAccess', 'AuditPrivilegeUse', 'AuditProcessTracking', 'AuditPolicyChange',
++  'AuditAccountManage', 'AuditDSAccess', 'AuditAccountLogon',
++] as const;
++
++const notConfigured = (setting: string): string => `Not Configured - ${setting}.`;
++const mismatch = (setting: string): string => `Mismatch       - ${setting}.`;
++const notAvailable = (setting: string): string => `Not Available  - ${setting}.`;
++const step = (text: string): string => `\t${text}`;
++const heading = (text: string): string => `----${text}`;
++
++const settingIn = (template: SecurityTemplate, section: string, name: string): string | undefined => template.get(section)?.get(name.toLowerCase());
++
++const canonicalValue = (value: string): string => value.trim().replace(/^"(.*)"$/, '$1').toLowerCase();
++
++const undefinedSettings = (stored: SecurityTemplate, section: string, names: readonly string[]): string[] => names
++  .filter((name) => settingIn(stored, section, name) === undefined).map(notConfigured);
++
++function comparedSetting(stored: SecurityTemplate, current: SecurityTemplate, name: string): string[] {
++  const wanted = settingIn(stored, SYSTEM_ACCESS, name);
++  if (wanted === undefined) return [notConfigured(name)];
++  const present = settingIn(current, SYSTEM_ACCESS, name);
++  if (present === undefined) return [notAvailable(name)];
++  return canonicalValue(wanted) === canonicalValue(present) ? [] : [mismatch(name)];
++}
++
++export type HoldersByRight = ReadonlyMap<string, ReadonlySet<string>>;
++
++const sameHolders = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((sid) => b.has(sid));
++
++function rightsAnalysis(stored: SecurityTemplate, wanted: HoldersByRight, current: HoldersByRight): string[] {
++  return ANALYZED_RIGHTS.flatMap((right) => {
++    const lines = [step(`Analyze ${right}.`)];
++    if (settingIn(stored, PRIVILEGE_RIGHTS, right) === undefined) return [...lines, notConfigured(right)];
++    return sameHolders(wanted.get(right) ?? new Set(), current.get(right) ?? new Set()) ? lines : [...lines, mismatch(right)];
++  });
++}
++
++export interface AnalyzedConfiguration {
++  readonly settings: SecurityTemplate;
++  readonly rights: HoldersByRight;
++}
++
++export function renderAnalysisLog(startedAt: string, stored: AnalyzedConfiguration, system: AnalyzedConfiguration): string {
++  return [
++    '-------------------------------------------',
++    startedAt,
++    heading('Analysis engine was initialized successfully.----'),
++    heading('Reading Configuration Info...'),
++    heading('Analyze User Rights...'),
++    ...rightsAnalysis(stored.settings, stored.rights, system.rights),
++    step('User Rights analysis completed successfully.'),
++    heading('Reading Configuration Info...'),
++    heading('Analyze Security Policy...'),
++    ...SYSTEM_ACCESS_STEPS.flatMap(([names, done]) => [
++      ...names.flatMap((name) => comparedSetting(stored.settings, system.settings, name)), step(done),
++    ]),
++    ...EVENT_LOGS.flatMap((log) => undefinedSettings(stored.settings, log, EVENT_LOG_SETTINGS)),
++    step('Analyze log settings.'),
++    ...undefinedSettings(stored.settings, EVENT_AUDIT, EVENT_AUDIT_SETTINGS),
++    step('Analyze event audit settings.'),
++    step('Audit/Log analysis completed successfully.'),
++    heading('Analyze available attachment engines...'),
++    step('Attachment engines analysis completed successfully.'),
++    heading('Un-initialize analysis engine...'),
++    '',
++  ].join('\r\n');
++}
+diff --git a/src/network/devices/windows/security/WinSecedit.ts b/src/network/devices/windows/security/WinSecedit.ts
+index 4d395fd1f..1c5105ad0 100644
+--- a/src/network/devices/windows/security/WinSecedit.ts
++++ b/src/network/devices/windows/security/WinSecedit.ts
+@@ -5,12 +5,14 @@ import {
+   appendTemplate, parseTemplate, privilegeRightsChanges, renderPrivilegeRights, renderStoredTemplate, renderSystemAccess, renderTemplate,
+   systemAccessChanges, valuesNamedBy, type BuiltinAccountState, type SecurityTemplate,
+ } from './SecurityTemplate';
++import { renderAnalysisLog, type AnalyzedConfiguration, type HoldersByRight } from './SecurityAnalysis';
+ import { canonicalUserRightName, type UserRightsAssignment } from './UserRights';
+ 
+ export interface SeceditFileIO {
+   resolvePath(path: string): string;
+   readFile(path: string): string | null;
+   writeFile(path: string, content: string): boolean;
++  appendFile(path: string, content: string): boolean;
+ }
+ 
+ export interface SeceditContext {
+@@ -19,14 +21,16 @@ export interface SeceditContext {
+   readonly users: WindowsUserManager;
+   readonly rights: UserRightsAssignment;
+   readonly io: SeceditFileIO;
++  localDateTime(): string;
+ }
+ 
+-const COMPLETED = [
+-  'The task has completed successfully.',
+-  'See log %windir%\\security\\logs\\scesrv.log for detail info.',
+-].join('\n');
++const DEFAULT_LOG = 'C:\\Windows\\security\\logs\\scesrv.log';
++const DEFAULT_LOG_AS_SHOWN = '%windir%\\security\\logs\\scesrv.log';
+ 
+-const completed = (options: Map<string, string[]>): string => (options.has('quiet') ? '' : COMPLETED);
++const completed = (options: Map<string, string[]>, log = DEFAULT_LOG_AS_SHOWN): string => (options.has('quiet') ? '' : [
++  'The task has completed successfully.',
++  `See log ${log} for detail info.`,
++].join('\n'));
+ 
+ const SYNTAX = [
+   'secedit /analyze /db <database file name> [/cfg <configuration file name>] [/overwrite] [/log <log file name>] [/quiet]',
+@@ -170,12 +174,34 @@ function configure(ctx: SeceditContext, options: Map<string, string[]>): string
+   return completed(options);
+ }
+ 
++const holdersByRight = (entries: ReadonlyArray<readonly [string, readonly string[]]>): HoldersByRight => new Map(
++  entries.map(([right, holders]) => [right, new Set(holders)]),
++);
++
++function systemState(ctx: SeceditContext): AnalyzedConfiguration {
++  return { settings: parseTemplate(systemConfiguration(ctx)), rights: holdersByRight(ctx.rights.entries()) };
++}
++
++function analyze(ctx: SeceditContext, options: Map<string, string[]>): string {
++  if (!ctx.isAdmin) return WIN32_MESSAGES.get(5)!;
++  if (options.has('overwrite') && options.get('cfg')?.[0] === undefined) return SYNTAX;
++  const configuration = importedConfiguration(ctx, options);
++  if (typeof configuration === 'string') return configuration;
++  const requestedLog = options.get('log')?.[0];
++  const log = requestedLog === undefined ? DEFAULT_LOG : ctx.io.resolvePath(requestedLog);
++  const changes = privilegeRightsChanges(configuration, ctx.users, canonicalUserRightName);
++  const stored = { settings: configuration, rights: holdersByRight(changes.map(({ right, holders }) => [right, holders])) };
++  if (!ctx.io.appendFile(log, renderAnalysisLog(ctx.localDateTime(), stored, systemState(ctx)))) return WIN32_MESSAGES.get(3)!;
++  return completed(options, requestedLog === undefined ? undefined : log);
++}
++
+ export function cmdSecedit(ctx: SeceditContext, args: readonly string[]): string {
+   const verb = args[0]?.toLowerCase();
+   const options = parseOptions(args.slice(1));
+   if (verb === '/export') return exportTemplate(ctx, options);
+   if (verb === '/configure') return configure(ctx, options);
+   if (verb === '/import') return importTemplate(ctx, options);
++  if (verb === '/analyze') return analyze(ctx, options);
+   if (verb === '/generaterollback') return generateRollback(ctx, options);
+   return SYNTAX;
+ }
 diff --git a/src/network/devices/windows/server/ad/replication/ReplicationSession.ts b/src/network/devices/windows/server/ad/replication/ReplicationSession.ts
 index 368cff7e8..4491040de 100644
 --- a/src/network/devices/windows/server/ad/replication/ReplicationSession.ts
@@ -2606,6 +3318,136 @@ index f697fb90a..a62f3ef01 100644
    siteRelation: 'intra-site' | 'inter-site';
  }
  
+diff --git a/src/powershell/cmdlets/core/PathCmdlets.ts b/src/powershell/cmdlets/core/PathCmdlets.ts
+index 68a41877d..d9deabbf5 100644
+--- a/src/powershell/cmdlets/core/PathCmdlets.ts
++++ b/src/powershell/cmdlets/core/PathCmdlets.ts
+@@ -40,7 +40,7 @@ import {
+ } from '@/network/devices/windows/PSCertificatePaths';
+ import { certificateObject } from './CertificateObject';
+ import type { AuditRule, DirEntry, FileAccessRule } from '@/powershell/providers/PSProviders';
+-import { directoryNotFoundMessage, UnauthorizedAccessError, VirusInfectedError, unauthorizedAccessMessage } from '@/powershell/runtime/semantics/DotNetIoMessages';
++import { directoryNotFoundMessage, DotNetIoError, UnauthorizedAccessError, unauthorizedAccessMessage } from '@/powershell/runtime/semantics/DotNetIoMessages';
+ 
+ function isRegistryPath(path: string): boolean {
+   return /^(HKLM|HKCU|HKCR|HKU|HKCC):/i.test(path) || /^HKEY_/i.test(path);
+@@ -185,6 +185,13 @@ function unlessDenied(ctx: CmdletContext, deniedId: string, act: () => PSValue):
+   try {
+     return act();
+   } catch (error) {
++    if (error instanceof DotNetIoError) {
++      ctx.emitFailure({
++        message: error.message, exceptionType: 'System.IO.IOException', category: 'WriteError',
++        errorId: deniedId.replace('UnauthorizedAccessError', 'IOError'), target: error.path,
++      });
++      return null;
++    }
+     if (!(error instanceof UnauthorizedAccessError)) throw error;
+     ctx.emitFailure(unauthorizedAccess(error.path, deniedId));
+     return null;
+@@ -641,7 +648,7 @@ export class GetContentCmdlet implements ICmdlet {
+       try { text += fs.readFile(target); }
+       catch (error) {
+         if (error instanceof UnauthorizedAccessError) ctx.emitFailure(unauthorizedAccess(error.path, 'GetContentReaderUnauthorizedAccessError'));
+-        else if (error instanceof VirusInfectedError) ctx.emitError(`Get-Content: ${error.message}`);
++        else if (error instanceof DotNetIoError) ctx.emitError(`Get-Content: ${error.message}`);
+         else missingPath(ctx, fs, target);
+       }
+     }
+diff --git a/src/powershell/parser/PSParser.ts b/src/powershell/parser/PSParser.ts
+index 353412973..28459704e 100644
+--- a/src/powershell/parser/PSParser.ts
++++ b/src/powershell/parser/PSParser.ts
+@@ -116,14 +116,19 @@ export class PSParser {
+     const body = this.parseStatementList();
+     this.skipTerminators();
+     if (!this.isAtEnd()) {
+-      const tok = this.peek();
+-      throw new PSParserError(`Unexpected token '${tok.value}' (${tok.type})`, tok.position);
++      throw this.unexpectedToken();
+     }
+     const program = makeProgram(body, tokens[0]?.position);
+     program.paramBlock = paramBlock;
+     return program;
+   }
+ 
++  private unexpectedToken(): PSParserError {
++    const token = this.peek();
++    const typed = token.end === undefined ? tokenText(token) : this.source?.slice(token.position.offset, token.end) ?? tokenText(token);
++    return new PSParserError(`Unexpected token '${typed}' in expression or statement.`, token.position, typed.length, 'UnexpectedToken');
++  }
++
+   // ─── Statement List ────────────────────────────────────────────────────────
+ 
+   parseStatementList(until?: () => boolean): PSStatementList {
+@@ -131,6 +136,7 @@ export class PSParser {
+     const statements: PSStatement[] = [];
+     this.skipTerminators();
+     while (!this.isAtEnd() && !(until?.() ?? false)) {
++      if (this.check(PSTokenType.RPAREN) || this.check(PSTokenType.RBRACE)) throw this.unexpectedToken();
+       const prevPos = this.pos;
+       statements.push(this.parseStatement());
+       if (this.pos === prevPos) break; // infinite-loop guard
+diff --git a/src/powershell/providers/WindowsPSProviders.ts b/src/powershell/providers/WindowsPSProviders.ts
+index e11fefa52..160c22a94 100644
+--- a/src/powershell/providers/WindowsPSProviders.ts
++++ b/src/powershell/providers/WindowsPSProviders.ts
+@@ -157,7 +157,7 @@ import type { CredentialRequest } from '@/powershell/credential/CredentialReques
+ import { newGuid } from '@/powershell/runtime/newGuid';
+ import { WIN32_MESSAGES } from '@/network/devices/windows/Win32Messages';
+ import { shippedImagePath } from '@/network/devices/windows/WinPrograms';
+-import { directoryNotFoundMessage, fileNotFoundMessage, sharingViolationMessage, UnauthorizedAccessError, VirusInfectedError } from '@/powershell/runtime/semantics/DotNetIoMessages';
++import { directoryNotFoundMessage, DotNetIoError, fileNotFoundMessage, UnauthorizedAccessError } from '@/powershell/runtime/semantics/DotNetIoMessages';
+ import { powerShellModulePath } from '@/powershell/runtime/ModulePath';
+ 
+ function groupInfoOf(g: AdGroup): AdGroupInfo {
+@@ -201,7 +201,6 @@ function userInfoOf(u: AdUser): AdUserInfo {
+ const DOTNET_IO_MESSAGES: ReadonlyArray<readonly [string | undefined, (path: string) => string]> = [
+   [WIN32_MESSAGES.get(3), directoryNotFoundMessage],
+   [WIN32_MESSAGES.get(2), fileNotFoundMessage],
+-  [WIN32_MESSAGES.get(32), sharingViolationMessage],
+ ];
+ 
+ function dotNetIoMessage(absPath: string, win32Error: string | undefined): string {
+@@ -211,8 +210,10 @@ function dotNetIoMessage(absPath: string, win32Error: string | undefined): strin
+ }
+ 
+ function dotNetIoError(absPath: string, win32Error: string | undefined): Error {
+-  if (win32Error === WIN32_MESSAGES.get(225)) return new VirusInfectedError(absPath);
+-  return win32Error === WIN32_MESSAGES.get(5) ? new UnauthorizedAccessError(absPath) : new Error(dotNetIoMessage(absPath, win32Error));
++  if (win32Error === WIN32_MESSAGES.get(5)) return new UnauthorizedAccessError(absPath);
++  const translated = DOTNET_IO_MESSAGES.some(([win32]) => win32 === win32Error);
++  const failure = translated || win32Error === undefined ? null : DotNetIoError.fromWin32(win32Error, absPath);
++  return failure ?? new Error(dotNetIoMessage(absPath, win32Error));
+ }
+ 
+ class WindowsFileSystemAdapter implements IFileSystemProvider {
+diff --git a/src/powershell/runtime/semantics/DotNetIoMessages.ts b/src/powershell/runtime/semantics/DotNetIoMessages.ts
+index 395a81924..bda1fe0fc 100644
+--- a/src/powershell/runtime/semantics/DotNetIoMessages.ts
++++ b/src/powershell/runtime/semantics/DotNetIoMessages.ts
+@@ -13,10 +13,17 @@ export class UnauthorizedAccessError extends Error {
+   }
+ }
+ 
+-const VIRUS_INFECTED = 225;
++const TRANSLATED_ELSEWHERE: ReadonlySet<number> = new Set([80, 87, 183, 206, 995]);
++const SHARING_VIOLATION = 32;
+ 
+-export class VirusInfectedError extends Error {
+-  constructor(readonly path: string) {
+-    super(`${WIN32_MESSAGES.get(VIRUS_INFECTED)} : '${path}'.`);
++export class DotNetIoError extends Error {
++  private constructor(message: string, readonly path: string) {
++    super(message);
++  }
++
++  static fromWin32(win32Error: string, path: string): DotNetIoError | null {
++    const code = [...WIN32_MESSAGES].find(([, text]) => text === win32Error)?.[0];
++    if (code === undefined || TRANSLATED_ELSEWHERE.has(code)) return null;
++    return new DotNetIoError(code === SHARING_VIOLATION ? sharingViolationMessage(path) : `${win32Error} : '${path}'.`, path);
+   }
+ }
 diff --git a/src/store/factoryTwin.ts b/src/store/factoryTwin.ts
 index bc38b8af4..9a6788ea6 100644
 --- a/src/store/factoryTwin.ts
