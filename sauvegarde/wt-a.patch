@@ -8036,6 +8036,106 @@ index b6311a689..d9de93475 100644
    });
  
    it('counts the bound address in the pool and frees it with clear ip nat translation *', async () => {
+diff --git a/src/__tests__/unit/network-v2/probe-windows-accounts-content-and-certificate-files.test.ts b/src/__tests__/unit/network-v2/probe-windows-accounts-content-and-certificate-files.test.ts
+new file mode 100644
+index 000000000..5d7bfe1b4
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-windows-accounts-content-and-certificate-files.test.ts
+@@ -0,0 +1,94 @@
++/**
++ * Probe: what the exercises of the Windows Server book type about accounts, text files and certificate files.
++ *
++ * References (rule 8): PowerShell v7.6.0, src/Microsoft.PowerShell.Security/security/CertificateCommands.cs (GetPfxCertificateCommand) and
++ * resources/CertificateCommands.resx for the messages; FileSystemContentStream.cs, Write(IList), for an array inside the pipeline;
++ * Get-LocalUser page of Microsoft.PowerShell.LocalAccounts; the "Password must meet complexity requirements" page for the full name.
++ *
++ * Measured before the change: `Get-PfxCertificate` was not recognized; `"a",$lines | Set-Content` joined $lines on one line; a renamed
++ * account went to the end of `Get-LocalUser`; `net user x word /add /fullname:"Paul Garnier"` accepted a password that holds the name.
++ *
++ * Discrimination (git show of the base files): COUNT.
++ */
++import { describe, it, expect, beforeEach } from 'vitest';
++import { WindowsServer } from '@/network/devices/WindowsServer';
++import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
++
++let shell: PowerShellSubShell;
++
++beforeEach(() => {
++  const server = new WindowsServer('windows-server', 'PC1');
++  server.powerOn();
++  shell = PowerShellSubShell.create(server).subShell;
++});
++
++async function type(line: string): Promise<string> {
++  const { output } = await shell.processLine(line);
++  return output.join('\n').trim();
++}
++
++const EXPORTED = 'C:\\Users\\Public\\pc1.cer';
++
++async function exportCertificate(): Promise<string> {
++  await type('$c = New-SelfSignedCertificate -DnsName PC1 -CertStoreLocation Cert:\\LocalMachine\\My');
++  await type(`Export-Certificate -Cert $c -FilePath ${EXPORTED} | Out-Null`);
++  return type('$c.Thumbprint');
++}
++
++describe('text and accounts', () => {
++  it('an array sent as one pipeline object is written line by line', async () => {
++    await type('$old = "one","two"');
++    await type('"zero",$old | Set-Content C:\\Users\\Public\\t.txt');
++    expect(await type('Get-Content C:\\Users\\Public\\t.txt')).toBe('zero\none\ntwo');
++    await type('"three",$old | Add-Content C:\\Users\\Public\\t.txt');
++    expect(await type('(Get-Content C:\\Users\\Public\\t.txt).Count')).toBe('6');
++  });
++
++  it('accounts and groups are listed by name, a renamed one included', async () => {
++    await type('net user zoe Str0ng-Pass-word /add');
++    await type('net user bob Str0ng-Pass-word /add');
++    await type('Rename-LocalUser zoe aaron');
++    const users = (await type('(Get-LocalUser).Name')).split('\n');
++    expect(users).toContain('aaron');
++    expect(users).toEqual([...users].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' })));
++    const groups = (await type('(Get-LocalGroup).Name')).split('\n');
++    expect(groups).toEqual([...groups].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' })));
++  });
++
++  it('net user /add judges the password against the full name typed on the same line', async () => {
++    await type('secedit /export /cfg C:\\Users\\Public\\p.inf');
++    await type("(Get-Content C:\\Users\\Public\\p.inf) -replace 'PasswordComplexity = 0','PasswordComplexity = 1' | Set-Content C:\\Users\\Public\\p.inf");
++    await type('secedit /configure /db C:\\Users\\Public\\p.sdb /cfg C:\\Users\\Public\\p.inf /areas SECURITYPOLICY');
++    expect(await type('net user cobaye garnier-au-balcon-7 /add /fullname:"Paul Garnier"')).toContain('NET HELPMSG 2245');
++    expect(await type('net user cobaye garnier-au-balcon-7 /add /fullname:"Jean Petit"')).toContain('completed successfully');
++    expect(await type('(Get-LocalUser cobaye).FullName')).toBe('Jean Petit');
++  });
++});
++
++describe('Get-PfxCertificate', () => {
++  it('reads a certificate file without putting it in a store', async () => {
++    const thumbprint = await exportCertificate();
++    expect(await type(`(Get-PfxCertificate ${EXPORTED}).Thumbprint`)).toBe(thumbprint);
++    expect(await type(`(Get-PfxCertificate -LiteralPath ${EXPORTED}).HasPrivateKey`)).toBe('False');
++    expect(await type(`Get-ChildItem Cert:\\LocalMachine\\Root | Where-Object Thumbprint -eq ${thumbprint}`)).toBe('');
++  });
++
++  it('takes a wildcard and the files of the pipeline', async () => {
++    const thumbprint = await exportCertificate();
++    expect(await type('(Get-PfxCertificate C:\\Users\\Public\\*.cer).Thumbprint')).toBe(thumbprint);
++    expect(await type('(Get-ChildItem C:\\Users\\Public\\pc1.cer | Get-PfxCertificate).Thumbprint')).toBe(thumbprint);
++  });
++
++  it('says which file is missing, or that none was found', async () => {
++    await exportCertificate();
++    expect(await type('Get-PfxCertificate C:\\absent.cer')).toContain('Command cannot find any of the specified files.');
++    const mixed = await type(`Get-PfxCertificate ${EXPORTED},C:\\absent.cer`);
++    expect(mixed).toContain('CN=PC1');
++    expect(mixed).toContain('The following file could not be found: C:\\absent.cer.');
++  });
++
++  it('refuses a file that holds no certificate', async () => {
++    await type('Set-Content C:\\Users\\Public\\note.cer "bonjour"');
++    expect(await type('Get-PfxCertificate C:\\Users\\Public\\note.cer')).toMatch(/^Get-PfxCertificate: Cannot find the requested object\.$/m);
++  });
++});
 diff --git a/src/__tests__/unit/network-v2/probe-windows-ping-counts-every-reply-and-the-router-answers-from-the-asking-side.test.ts b/src/__tests__/unit/network-v2/probe-windows-ping-counts-every-reply-and-the-router-answers-from-the-asking-side.test.ts
 new file mode 100644
 index 000000000..e1ca7640c
@@ -8186,6 +8286,27 @@ index a348e4dcd..da82cc33a 100644
    return /, 0% packet loss/.test(sortie);
  }
  
+diff --git a/src/__tests__/unit/network-v2/windows-server-domain-join.test.ts b/src/__tests__/unit/network-v2/windows-server-domain-join.test.ts
+index 356c23e66..a3f793190 100644
+--- a/src/__tests__/unit/network-v2/windows-server-domain-join.test.ts
++++ b/src/__tests__/unit/network-v2/windows-server-domain-join.test.ts
+@@ -467,6 +467,16 @@ describe('nltest /dsgetdc:', () => {
+     const out = await member.executeCmdCommand('nltest /dsgetdc:lab.local');
+     expect(out).toMatch(/RPC_S_SERVER_UNAVAILABLE/);
+   });
++
++  it('/force asks the DNS again, and a server that does not know the domain ends the search', async () => {
++    const { member } = await buildLan();
++    await run(ps(member), 'Add-Computer -DomainName lab.local -Credential "Administrator:P@ssw0rd" -Server 192.168.40.10');
++    await run(ps(member), 'Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.40.10');
++    expect(await member.executeCmdCommand('nltest /dsgetdc:lab.local /force')).toMatch(/command completed successfully/i);
++    await run(ps(member), 'Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.40.77\nClear-DnsClientCache');
++    expect(await member.executeCmdCommand('nltest /dsgetdc:lab.local')).toMatch(/command completed successfully/i);
++    expect(await member.executeCmdCommand('nltest /dsgetdc:lab.local /force')).toMatch(/ERROR_NO_SUCH_DOMAIN/);
++  });
+ });
+ 
+ describe('dcdiag', () => {
 diff --git a/src/__tests__/unit/powershell/probe-powershell-format-cmdlets-hand-over-formatting-records.test.ts b/src/__tests__/unit/powershell/probe-powershell-format-cmdlets-hand-over-formatting-records.test.ts
 new file mode 100644
 index 000000000..214f2b00a
@@ -8993,7 +9114,7 @@ index 4ac7d7502..c2deba8aa 100644
  ]);
  
 diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partEight.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partEight.ts
-index 92f14b849..f2f058b8b 100644
+index 92f14b849..2e2e5b81d 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/steps/partEight.ts
 +++ b/src/labs/windowsServerSecurityZeroToHero/steps/partEight.ts
 @@ -41,6 +41,9 @@ export const PART_EIGHT_CHAPTER_THIRTY_TWO: readonly TutorialStep[] = [
@@ -9012,7 +9133,7 @@ index 92f14b849..f2f058b8b 100644
    attackerAs('ch33-pirate', 'user', `nmap -Pn -p 80,443 ${s.windows}`, [/^80\/tcp\s+filtered/m, /^443\/tcp\s+filtered/m]),
 +  administrator('ch33-exo-panne', 'PC-ADMIN', `Get-ChildItem Cert:\\LocalMachine\\Root | Where-Object Subject -eq 'CN=${SITE}' | Remove-Item\ncurl.exe https://${SITE}/`, [/^curl: \(60\) SSL certificate problem/m]),
 +  administrator('ch33-exo-reparer', 'PC-ADMIN', `(Get-PfxCertificate $HOME\\agenda.cer).Thumbprint\n${trustAgenda}\n${STATUS}`, [/^[0-9A-F]{40}\s+CN=srv-arpege\.arpeg/m, /^401 0$/m], { forbids: [FAILURE] }),
-+  sound('ch33-exo-dates', 'foreach ($jours in 30,400) { "$jours jours : $((Get-ChildItem Cert:\\LocalMachine\\My | Where-Object NotAfter -lt (Get-Date).AddDays($jours)).Subject)" }', [/^30 jours :\s*$/m, /^400 jours : CN=srv-arpege\.arpege\.lan$/m]),
++  sound('ch33-exo-dates', 'foreach ($jours in 30,400) { "$jours jours : $((Get-ChildItem Cert:\\LocalMachine\\My | Where-Object NotAfter -lt (Get-Date).AddDays($jours)).Subject -join ", ")" }', [/^30 jours :\s*$/m, /^400 jours : CN=SRV-ARPEGE, CN=srv-arpege\.arpege\.lan$/m]),
  ];
  
  const VAULT = `${INVENTORY}\\coffre.ps1`;
@@ -9156,7 +9277,7 @@ index a399925f1..7da58989d 100644
  
  export const PART_ONE_CHAPTER_FOUR: readonly TutorialStep[] = [
 diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partSeven.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partSeven.ts
-index 371715b72..44dfc77cb 100644
+index 371715b72..65275f2ab 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/steps/partSeven.ts
 +++ b/src/labs/windowsServerSecurityZeroToHero/steps/partSeven.ts
 @@ -1,4 +1,5 @@
@@ -9178,7 +9299,7 @@ index 371715b72..44dfc77cb 100644
    ].join('\n'), [/^Domain\s+Block\s+True/m]),
    administrator('ch27-toujours-membre', 'PC-COMPTA', 'Test-ComputerSecureChannel\nResolve-DnsName srv-arpege.arpege.lan', [/^True$/m, /192\.168\.20\.10/], { forbids: [FAILURE] }),
    attackerAs('ch27-pirate', 'user', `nmap -Pn ${controller}`, [/1000 filtered/], { forbids: [/\/tcp\s+open/] }),
-+  administrator('ch27-exo-panne', 'PC-COMPTA', `Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses ${ARPEGE.router.offices}\nping -n 1 ${controller}\nnltest /dsgetdc:arpege.lan`, [/Reply from 192\.168\.20\.30/, /ERROR_NO_SUCH_DOMAIN/]),
++  administrator('ch27-exo-panne', 'PC-COMPTA', `Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses ${ARPEGE.router.offices}\nClear-DnsClientCache\nTest-NetConnection ${controller} -Port 389 -WarningAction SilentlyContinue | Format-List RemotePort,TcpTestSucceeded\nnltest /dsgetdc:arpege.lan /force`, [/^TcpTestSucceeded : True$/m, /ERROR_NO_SUCH_DOMAIN/]),
 +  administrator('ch27-exo-dns', 'PC-COMPTA', `(Get-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -AddressFamily IPv4).ServerAddresses\nSet-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses ${controller}\nnltest /dsgetdc:arpege.lan`, [/^192\.168\.10\.1$/m, /SRV-DOMAINE/, /The command completed successfully/], { forbids: [FAILURE] }),
  ];
  
@@ -9575,6 +9696,59 @@ index c797de91f..b58a17062 100644
    configureIPv6Interface(ifName: string, address: IPv6Address, prefixLength: number): boolean;
    removeIPv6Interface(ifName: string, address: IPv6Address): boolean;
    addIPv6StaticRoute(prefix: IPv6Address, prefixLength: number,
+diff --git a/src/network/devices/windows/WinDomainDiag.ts b/src/network/devices/windows/WinDomainDiag.ts
+index 665114c7d..124025276 100644
+--- a/src/network/devices/windows/WinDomainDiag.ts
++++ b/src/network/devices/windows/WinDomainDiag.ts
+@@ -13,6 +13,8 @@ import type { TicketFlags } from '@/network/kerberos/types';
+ 
+ // ─── nltest ───────────────────────────────────────────────────────────────
+ 
++const NO_SUCH_DOMAIN = 'Status = 1355 0x54b ERROR_NO_SUCH_DOMAIN';
++
+ export interface NltestContext {
+   domainMembership: DomainMembership | null;
+   /** Real TCP/389 reachability probe against the DC address. */
+@@ -27,7 +29,7 @@ export interface NltestContext {
+ 
+ function dcList(ctx: NltestContext, domain: string): string {
+   const listing = ctx.listDomainControllers();
+-  if (!listing || listing.dnsName.toLowerCase() !== domain.toLowerCase()) return `Getting DC list failed: Status = 1355 0x54b ERROR_NO_SUCH_DOMAIN`;
++  if (!listing || listing.dnsName.toLowerCase() !== domain.toLowerCase()) return `Getting DC list failed: ${NO_SUCH_DOMAIN}`;
+   const width = Math.max(...listing.controllers.map((dc) => `${dc.hostname}.${listing.dnsName}`.length));
+   return [
+     `Get list of DCs in domain '${listing.dnsName}' from '\\\\${listing.source}'.`,
+@@ -38,7 +40,7 @@ function dcList(ctx: NltestContext, domain: string): string {
+ 
+ function secureChannel(ctx: NltestContext, domain: string): string {
+   const membership = ctx.domainMembership;
+-  if (!membership || membership.dnsName.toLowerCase() !== domain.toLowerCase()) return 'I_NetLogonControl failed: Status = 1355 0x54b ERROR_NO_SUCH_DOMAIN';
++  if (!membership || membership.dnsName.toLowerCase() !== domain.toLowerCase()) return `I_NetLogonControl failed: ${NO_SUCH_DOMAIN}`;
+   if (!ctx.probeDc(membership.dcAddress)) return 'Flags: 0\nTrusted DC Name \nTrusted DC Connection Status Status = 1722 0x6ba RPC_S_SERVER_UNAVAILABLE\nThe command completed successfully';
+   const discovered = ctx.discoverDc(membership.dcAddress, membership.dnsName);
+   return [
+@@ -56,16 +58,18 @@ export function cmdNltest(ctx: NltestContext, args: string[]): string {
+   if (dclist) return dcList(ctx, dclist.slice('/dclist:'.length));
+   const dsgetdc = args.find(a => a.toLowerCase().startsWith('/dsgetdc:'));
+   if (!dsgetdc) {
+-    return 'NLTEST usage: NLTEST [/DSGETDC:domain] [/DCLIST:domain] [/SC_QUERY:domain]';
++    return 'NLTEST usage: NLTEST [/DSGETDC:domain [/FORCE]] [/DCLIST:domain] [/SC_QUERY:domain]';
+   }
+   const domain = dsgetdc.slice('/dsgetdc:'.length);
+   if (!ctx.domainMembership || ctx.domainMembership.dnsName.toLowerCase() !== domain.toLowerCase()) {
+-    return `Getting DC name failed: Status = 1355 0x54b ERROR_NO_SUCH_DOMAIN`;
++    return `Getting DC name failed: ${NO_SUCH_DOMAIN}`;
+   }
+-  if (!ctx.probeDc(ctx.domainMembership.dcAddress)) {
++  const rediscover = args.some(a => a.toLowerCase() === '/force');
++  if (!rediscover && !ctx.probeDc(ctx.domainMembership.dcAddress)) {
+     return `Getting DC name failed: Status = 1722 0x6ba RPC_S_SERVER_UNAVAILABLE`;
+   }
+   const located = ctx.locateDc();
++  if (rediscover && located === null) return `Getting DC name failed: ${NO_SUCH_DOMAIN}`;
+   const discovered = located ?? ctx.discoverDc(ctx.domainMembership.dcAddress, ctx.domainMembership.dnsName);
+   const dcName = discovered ? `${discovered.hostname}.${ctx.domainMembership.dnsName}` : ctx.domainMembership.dcAddress;
+   return [
 diff --git a/src/network/devices/windows/WinNetUser.ts b/src/network/devices/windows/WinNetUser.ts
 index 51bca2f18..b9d4f889c 100644
 --- a/src/network/devices/windows/WinNetUser.ts
@@ -9968,6 +10142,27 @@ index 4ae9803d9..f89064414 100644
      return outcome;
    }
  }
+diff --git a/src/powershell/cmdlets/core/CertificateObject.ts b/src/powershell/cmdlets/core/CertificateObject.ts
+index df6115273..64a8451bf 100644
+--- a/src/powershell/cmdlets/core/CertificateObject.ts
++++ b/src/powershell/cmdlets/core/CertificateObject.ts
+@@ -11,7 +11,7 @@ const USAGE_NAMES: Readonly<Record<string, readonly [string, string]>> = {
+   OCSPSigning: ['OCSP Signing', '1.3.6.1.5.5.7.3.9'],
+ };
+ 
+-export function certificateObject(info: StoredCertificateInfo, parentPath: string): Record<string, PSValue> {
++export function certificateObject(info: StoredCertificateInfo, parentPath?: string): Record<string, PSValue> {
+   return {
+     Thumbprint: info.thumbprint, Subject: windowsDistinguishedName(info.subject), Issuer: windowsDistinguishedName(info.issuer),
+     NotBefore: new Date(info.notBefore) as unknown as PSValue, NotAfter: new Date(info.notAfter) as unknown as PSValue,
+@@ -20,6 +20,6 @@ export function certificateObject(info: StoredCertificateInfo, parentPath: strin
+       const [name, oid] = USAGE_NAMES[usage] ?? [usage, usage];
+       return { FriendlyName: name, ObjectId: oid };
+     }) as unknown as PSValue,
+-    PSPath: `${parentPath}\\${info.thumbprint}`, PSParentPath: parentPath, PSChildName: info.thumbprint,
++    ...(parentPath === undefined ? {} : { PSPath: `${parentPath}\\${info.thumbprint}`, PSParentPath: parentPath, PSChildName: info.thumbprint }),
+   };
+ }
 diff --git a/src/powershell/cmdlets/core/LapsCmdlets.ts b/src/powershell/cmdlets/core/LapsCmdlets.ts
 index 78ba1eaaf..9874aa4a0 100644
 --- a/src/powershell/cmdlets/core/LapsCmdlets.ts
@@ -10008,6 +10203,60 @@ index b9481b8dc..e7b27943e 100644
  }
  
  function contentPaths(ctx: CmdletContext, fs: FileSystem, typed: string, allowNonexistent: boolean): string[] {
+diff --git a/src/powershell/cmdlets/core/PkiCmdlets.ts b/src/powershell/cmdlets/core/PkiCmdlets.ts
+index a5235ed1a..c295d66f9 100644
+--- a/src/powershell/cmdlets/core/PkiCmdlets.ts
++++ b/src/powershell/cmdlets/core/PkiCmdlets.ts
+@@ -12,7 +12,7 @@ import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
+ import type { PSValue } from '@/powershell/runtime/PSEnvironment';
+ import type { IPkiProvider } from '@/powershell/providers/PSProviders';
+ import { certificateProviderPath, parseCertificatePath } from '@/network/devices/windows/PSCertificatePaths';
+-import { itemObject } from './PathCmdlets';
++import { expandPathSpec, itemObject, pathItemOf } from './PathCmdlets';
+ import { certificateObject } from './CertificateObject';
+ import { psValueToString } from '@/powershell/runtime/PSExpansion';
+ import { commandNotFoundMessage } from '@/powershell/commandNotFound';
+@@ -102,6 +102,40 @@ export class ExportCertificateCmdlet implements ICmdlet {
+   }
+ }
+ 
++const NO_SUCH_CERTIFICATE_OBJECT = 'Cannot find the requested object.';
++
++export class GetPfxCertificateCmdlet implements ICmdlet {
++  readonly name = 'get-pfxcertificate';
++  readonly displayName = 'Get-PfxCertificate';
++  readonly aliases = [] as const;
++  readonly parameters = ['FilePath', 'LiteralPath', 'Password', 'NoPromptForPassword'] as const;
++  readonly switchParameters = ['NoPromptForPassword'] as const;
++  readonly parameterValues = { FilePath: 'path', LiteralPath: 'path' } as const;
++
++  execute(ctx: CmdletContext): PSValue {
++    const pki = requirePki(ctx, 'Get-PfxCertificate');
++    const fs = ctx.providers.filesystem;
++    const literal = ctx.named['literalpath'];
++    const asked = literal ?? ctx.named['filepath'] ?? ctx.positional[0] ?? ctx.pipeInput ?? null;
++    if (asked === null) throw new PSRuntimeError('Cannot process command because of one or more missing mandatory parameters: FilePath.');
++    const typed = (Array.isArray(asked) ? asked : [asked]).map(pathItemOf);
++    const located = typed.map((path) => {
++      const absolute = fs.normalizePath(ctx.runtime.locations.resolve(path) ?? path, fs.getCwd());
++      const found = literal === undefined ? expandPathSpec(fs, absolute) : [absolute];
++      return { path, files: found.filter(file => fs.exists(file) && !fs.isDirectory(file)) };
++    });
++    const missing = located.filter(({ files }) => files.length === 0);
++    if (missing.length === located.length) throw new PSRuntimeError('Command cannot find any of the specified files.');
++    const read = located.flatMap(({ files }) => files).flatMap((file) => {
++      const certificate = pki.readCertificate(fs.readFile(file));
++      if (certificate === null) ctx.emitError(NO_SUCH_CERTIFICATE_OBJECT);
++      return certificate === null ? [] : [certificateObject(certificate)];
++    });
++    for (const { path } of missing) ctx.emitError(`The following file could not be found: ${path}.`);
++    return read.length === 1 ? read[0] : (read as unknown as PSValue);
++  }
++}
++
+ const ROOT_STORE = 'cert:\\localmachine\\root';
+ 
+ export class ImportCertificateCmdlet implements ICmdlet {
 diff --git a/src/powershell/cmdlets/core/UserCmdlets.ts b/src/powershell/cmdlets/core/UserCmdlets.ts
 index 77639b94e..f6c48e5e1 100644
 --- a/src/powershell/cmdlets/core/UserCmdlets.ts
@@ -10098,7 +10347,7 @@ index 77639b94e..f6c48e5e1 100644
        ObjectClass:     u.objectClass,
        Name:            u.name,
 diff --git a/src/powershell/cmdlets/core/index.ts b/src/powershell/cmdlets/core/index.ts
-index 396170804..3b4444fd4 100644
+index 396170804..1a3d1a8b5 100644
 --- a/src/powershell/cmdlets/core/index.ts
 +++ b/src/powershell/cmdlets/core/index.ts
 @@ -80,7 +80,7 @@ import {
@@ -10110,6 +10359,15 @@ index 396170804..3b4444fd4 100644
  } from './UserCmdlets';
  import {
    GetNetAdapterCmdlet, GetNetIPAddressCmdlet, GetNetIPInterfaceCmdlet, GetNetNeighborCmdlet,
+@@ -290,7 +290,7 @@ import {
+   RestartWebAppPoolCmdlet, GetWebGlobalModuleCmdlet, SetWebConfigurationPropertyCmdlet, GetWebConfigurationPropertyCmdlet,
+ } from './WebAdminCmdlets';
+ import { webBindingCmdlets } from './WebBindingCmdlets';
+-import { NewSelfSignedCertificateCmdlet, ExportCertificateCmdlet, ImportCertificateCmdlet } from './PkiCmdlets';
++import { NewSelfSignedCertificateCmdlet, ExportCertificateCmdlet, GetPfxCertificateCmdlet, ImportCertificateCmdlet } from './PkiCmdlets';
+ import {
+   InstallExchangeServerCmdlet, GetExchangeServerCmdlet,
+   EnableMailboxCmdlet, NewMailboxCmdlet, GetMailboxCmdlet, SetMailboxCmdlet,
 @@ -489,6 +489,7 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
    registry.register(new RemoveLocalGroupMemberCmdlet());
    registry.register(new GetLocalGroupMemberCmdlet());
@@ -10118,6 +10376,14 @@ index 396170804..3b4444fd4 100644
  
    // ── Network (provider-backed, partial — see INetworkProvider) ─────────────
    registry.register(new GetNetAdapterCmdlet());
+@@ -653,6 +654,7 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
+   registry.register(new GetCertificateCmdlet());
+   registry.register(new NewSelfSignedCertificateCmdlet());
+   registry.register(new ExportCertificateCmdlet());
++  registry.register(new GetPfxCertificateCmdlet());
+   registry.register(new ImportCertificateCmdlet());
+ 
+   // ── Domain join (a workstation joins a domain with Add-Computer) ─────────
 diff --git a/src/powershell/help/CmdletHelp.ts b/src/powershell/help/CmdletHelp.ts
 index 91c3fbdf2..a81a4e8b5 100644
 --- a/src/powershell/help/CmdletHelp.ts
@@ -10271,10 +10537,18 @@ index 91c3fbdf2..a81a4e8b5 100644
  
  export function helpFor(name: string): CmdletHelpEntry | undefined {
 diff --git a/src/powershell/providers/PSProviders.ts b/src/powershell/providers/PSProviders.ts
-index 6e16e04ce..5736cd21d 100644
+index 6e16e04ce..3b149a7fa 100644
 --- a/src/powershell/providers/PSProviders.ts
 +++ b/src/powershell/providers/PSProviders.ts
-@@ -1921,7 +1921,7 @@ export interface INetworkProvider {
+@@ -1014,6 +1014,7 @@ export interface IPkiProvider {
+   /** `Import-Certificate -CertStoreLocation Cert:\LocalMachine\Root` — adds a trusted root authority from certificate text; null when the text holds no certificate. */
+   trustRootCertificate(pem: string): StoredCertificateInfo | null;
+   exportCertificate(thumbprint: string): string | null;
++  readCertificate(text: string): StoredCertificateInfo | null;
+   /** `Get-ChildItem Cert:\<location>` — the store names of a location, null for an unknown location. */
+   certificateStores(location: string): readonly string[] | null;
+   /** `Get-ChildItem Cert:\<location>\<store>` — the certificates of one store, null for an unknown store. */
+@@ -1921,7 +1922,7 @@ export interface INetworkProvider {
  export interface IUserProvider {
    listUsers(): UserInfo[];
    getUser(name: string): UserInfo | null;
@@ -10283,7 +10557,7 @@ index 6e16e04ce..5736cd21d 100644
    removeUser(name: string): string;
    setUser(name: string, opts: LocalUserChanges): string;
    changePassword(name: string, oldPassword: string, newPassword: string): string;
-@@ -1933,6 +1933,7 @@ export interface IUserProvider {
+@@ -1933,6 +1934,7 @@ export interface IUserProvider {
    getGroup(name: string): GroupInfo | null;
    createGroup(name: string, opts?: { description?: string }): string;
    removeGroup(name: string): string;
@@ -10292,7 +10566,7 @@ index 6e16e04ce..5736cd21d 100644
    addGroupMember(group: string, member: string): string;
    removeGroupMember(group: string, member: string): string;
 diff --git a/src/powershell/providers/WindowsPSProviders.ts b/src/powershell/providers/WindowsPSProviders.ts
-index 5d75e5c32..d8eef4487 100644
+index 5d75e5c32..2c1f566b3 100644
 --- a/src/powershell/providers/WindowsPSProviders.ts
 +++ b/src/powershell/providers/WindowsPSProviders.ts
 @@ -22,6 +22,7 @@ import { configureIntranetServer } from '@/network/devices/windows/updates/Windo
@@ -10362,6 +10636,18 @@ index 5d75e5c32..d8eef4487 100644
    }
    setRoute(route: NetRouteIdentity, update: NetRouteUpdate): string {
      const key = netRouteKey(route);
+@@ -3891,6 +3898,11 @@ class WindowsPkiAdapter implements IPkiProvider {
+     return found === undefined ? null : certToPem(found);
+   }
+ 
++  readCertificate(text: string): StoredCertificateInfo | null {
++    const cert = pemToCert(text);
++    return cert === null ? null : storedCertificateInfo(cert, false);
++  }
++
+   trustRootCertificate(pem: string): StoredCertificateInfo | null {
+     const cert = pemToCert(pem);
+     if (cert === null) return null;
 diff --git a/src/powershell/runtime/PSRuntime.ts b/src/powershell/runtime/PSRuntime.ts
 index a829b3be3..7d4645de4 100644
 --- a/src/powershell/runtime/PSRuntime.ts
@@ -11272,7 +11558,7 @@ index 49846e4d3..163a48bdd 100644
  - Le registre est une armoire : des **ruches**, des **clés**, des **valeurs**. `HKLM` pour la machine, `HKCU` pour la personne connectée.
  - Une valeur a un **type**. Un `REG_SZ` à la place d'un `REG_DWORD`, et le réglage ne fait rien.
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/23-le-routeur-en-premiere-ligne.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/23-le-routeur-en-premiere-ligne.md
-index fe2919d99..9708984a7 100644
+index fe2919d99..27af20ab2 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/23-le-routeur-en-premiere-ligne.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/23-le-routeur-en-premiere-ligne.md
 @@ -234,6 +234,54 @@ Le patron repasse. « Alors, la boîte ? » Elle filtre, elle note, et elle ne p
@@ -11321,7 +11607,7 @@ index fe2919d99..9708984a7 100644
 +
 +{{step:ch23-exo-routeur}}
 +
-+L'essai de `PC-COMPTA` y est, refusé par le routeur : le paquet n'a jamais atteint le serveur. Celui de `PC-ADMIN` n'y est pas, car la première ligne de notre liste laisse passer ce poste vers les serveurs. Cherchons-le chez Windows :
++La première ligne est un vieux souvenir du pirate, venu d'Internet. La seconde nous intéresse : l'essai de `PC-COMPTA` y est, refusé par le routeur : le paquet n'a jamais atteint le serveur. Celui de `PC-ADMIN` n'y est pas, car la première ligne de notre liste laisse passer ce poste vers les serveurs. Cherchons-le chez Windows :
 +
 +{{step:ch23-exo-serveur}}
 +
@@ -11376,10 +11662,10 @@ index 5709a85dc..7a4596c8a 100644
  - Windows n'écrit que ce qu'on lui demande : `auditpol /get` montre la **stratégie d'audit**, `auditpol /set` la change.
  - D'origine : les comptes (**4720**, **4732**, **4726**, **4740**) et les sessions (**4624**, **4625**, **4634**, **4672**). À ajouter : programmes (**4688**), services (**4697**), tâches (**4698**), fichiers (**4663**).
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/25-les-journaux-qui-partent.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/25-les-journaux-qui-partent.md
-index 5086c255b..6bba3ea56 100644
+index 5086c255b..407550b9c 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/25-les-journaux-qui-partent.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/25-les-journaux-qui-partent.md
-@@ -205,6 +205,42 @@ Et pour l'œil humain, voici la ronde que nous ferons désormais :
+@@ -205,6 +205,44 @@ Et pour l'œil humain, voici la ronde que nous ferons désormais :
  
  Dix minutes avec le café. Le **défaut n° 10** est fermé, et avec lui le dernier de la liste.
  
@@ -11388,6 +11674,8 @@ index 5086c255b..6bba3ea56 100644
 +**1. Dressez le portrait.** Le téléphone sonne : Sophie ne peut plus rien ouvrir « depuis la nouvelle tablette ». Sur le réseau, voici ce qui se passe :
 +
 +{{step:ch25-exo-tablette}}
++
++(Le cabinet n'a pas les moyens d'une vraie tablette de démonstration : `SRV-SAUVEGARDE` tient le rôle.)
 +
 +En **une** commande, faites apparaître sur la même ligne l'adresse, le compte et le nombre d'échecs. À quelle ligne du tableau des portraits cela ressemble-t-il ?
 +
@@ -11423,7 +11711,7 @@ index 5086c255b..6bba3ea56 100644
  - Un journal **circulaire** écrase ses plus vieilles lignes : `wevtutil gl` pour voir, `wevtutil sl /ms:` pour agrandir.
  - `Get-WinEvent -FilterHashtable` trie **dans** le journal. `Where-Object` lit tout, puis jette.
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/27-un-domaine-pour-le-cabinet.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/27-un-domaine-pour-le-cabinet.md
-index 626f3762a..6c4b2e949 100644
+index 626f3762a..9dfb11e47 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/27-un-domaine-pour-le-cabinet.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/27-un-domaine-pour-le-cabinet.md
 @@ -207,6 +207,24 @@ Oui, et il trouve `srv-arpege.arpege.lan` : en entrant dans le domaine, notre se
@@ -11432,15 +11720,15 @@ index 626f3762a..6c4b2e949 100644
  
 +### À vous de jouer
 +
-+**1. Le réseau marche, le domaine non.** Marie ne peut plus ouvrir ce qui dépend du domaine. Un cousin du patron a « réglé Internet » sur `PC-COMPTA`. Vous faites deux essais :
++**1. Le réseau marche, le domaine non.** Marie ne peut plus ouvrir ce qui dépend du domaine. Un cousin du patron a « réglé Internet » sur `PC-COMPTA`, puis il a tout redémarré « pour que ça prenne ». Vous rejouez ses gestes, et vous faites deux essais :
 +
 +{{step:ch27-exo-panne}}
 +
-+Le contrôleur répond au `ping`, et pourtant le poste jure que le domaine n'existe pas. Comment est-ce possible ? Trouvez le réglage fautif et corrigez-le.
++Le contrôleur répond bien sur le port 389, et pourtant le poste jure que le domaine n'existe pas. Comment est-ce possible ? Trouvez le réglage fautif et corrigez-le.
 +
 +### Correction
 +
-+**1. Le réseau marche, le domaine non.** `ping` vers une adresse ne demande rien à personne : le chemin est bon, c'est tout ce qu'il prouve. `nltest` part d'un **nom**, et pour cela il interroge le DNS. Lequel ?
++**1. Le réseau marche, le domaine non.** `Test-NetConnection` vers une **adresse** ne demande rien à personne : le chemin est bon, c'est tout ce qu'il prouve. `nltest` part d'un **nom**, et pour cela il interroge le DNS. Avec `/force`, il ne se contente pas de ce que Windows a retenu, il redemande. Mais à quel serveur ?
 +
 +{{step:ch27-exo-dns}}
 +
@@ -11605,10 +11893,10 @@ index 41b0d7a16..ffe4d1a5c 100644
  - Les droits NTFS sont appliqués par Windows. Un disque branché ailleurs n'a plus de gardien : seul le **chiffrement** le protège.
  - `Install-WindowsFeature BitLocker`, puis un redémarrage. `Get-BitLockerVolume` montre l'état : on veut `FullyEncrypted` **et** `On`.
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/33-le-site-en-https.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/33-le-site-en-https.md
-index 3bec173c8..edb0a577e 100644
+index 3bec173c8..ac5ec1f2e 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/33-le-site-en-https.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/33-le-site-en-https.md
-@@ -174,6 +174,32 @@ Et pour finir, un coup d'œil depuis la rue :
+@@ -174,6 +174,34 @@ Et pour finir, un coup d'œil depuis la rue :
  
  Rien n'a changé pour lui. C'est le but.
  
@@ -11636,7 +11924,9 @@ index 3bec173c8..edb0a577e 100644
 +
 +{{step:ch33-exo-dates}}
 +
-+Rien à trente jours, notre certificat à quatre cents : il expire donc dans l'année, comme `NotAfter` nous l'avait dit. Notez la date avec **un mois d'avance**, et le nom de celui qui s'en occupe. Un certificat expire toujours pendant les vacances de la seule personne qui savait le renouveler.
++Rien à trente jours, mais **deux** certificats à quatre cents. Celui de l'agenda, on l'attendait. L'autre, `CN=SRV-ARPEGE`, c'est celui de WinRM, posé au chapitre 14, et il expirera le premier. Ce jour-là, `Enter-PSSession` refusera d'entrer, et vous chercherez la panne partout sauf dans un certificat vieux d'un an. Si vous l'aviez oublié, l'exercice a fait son travail.
++
++Notez les deux dates avec **un mois d'avance**, et le nom de celui qui s'en occupe. Un certificat expire toujours pendant les vacances de la seule personne qui savait le renouveler.
 +
  ::: summary
  - `Basic` n'est pas du chiffrement : le mot de passe voyage en **base64**, lisible par tous.
