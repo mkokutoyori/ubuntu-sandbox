@@ -32,8 +32,8 @@ describe('the superblock of an ext4 volume', () => {
   it('keeps what tune2fs sets, in its words', async () => {
     const run = machine();
     expect(await run('tune2fs -c 3 -i 2w -m 2 -e remount-ro /dev/sda1')).toBe([
-      'tune2fs 1.46.5 (30-Dec-2021)', 'Setting maximal mount count to 3', 'Setting interval between checks to 1209600 seconds',
-      'Setting reserved blocks percentage to 2% (251658 blocks)', 'Setting error behavior to 2',
+      'tune2fs 1.46.5 (30-Dec-2021)', 'Setting maximal mount count to 3', 'Setting error behavior to 2',
+      'Setting interval between checks to 1209600 seconds', 'Setting reserved blocks percentage to 2% (251658 blocks)',
     ].join('\n'));
     const listed = await run('tune2fs -l /dev/sda1');
     expect(listed).toContain('Maximum mount count:      3\n');
