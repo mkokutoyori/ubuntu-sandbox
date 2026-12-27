@@ -10,7 +10,7 @@
  */
 import '@/network/devices/platforms/allPlatforms';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { useNetworkStore } from '@/store/networkStore';
 import { DevicePalette } from '@/components/network/DevicePalette';
 import { NetworkDevice } from '@/components/network/NetworkDevice';
@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 describe('DevicePalette — keyboard/click device add (rapport 09)', () => {
-  it('a device row is a real, accessibly-labelled button that adds a device on click', () => {
+  it('a device row is a real, accessibly-labelled button that adds a device on click', async () => {
     render(<DevicePalette />);
 
     const before = useNetworkStore.getState().getDevices().length;
@@ -34,7 +34,7 @@ describe('DevicePalette — keyboard/click device add (rapport 09)', () => {
 
     fireEvent.click(button);
 
-    expect(useNetworkStore.getState().getDevices().length).toBe(before + 1);
+    await waitFor(() => expect(useNetworkStore.getState().getDevices().length).toBe(before + 1));
   });
 
   it('category headers expose their expanded state', () => {

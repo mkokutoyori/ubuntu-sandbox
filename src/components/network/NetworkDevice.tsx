@@ -11,6 +11,7 @@ import { useLocale } from '@/i18n/useLocale';
 import { memo, useRef, useState, useCallback, useEffect } from 'react';
 import { Power, ShieldCheck, Terminal, Trash2, Link } from 'lucide-react';
 import { DeviceIcon } from './DeviceIcon';
+import { centredOn, DEVICE_CARD, DEVICE_ICON_SIZE, DEVICE_LABEL } from './device-card';
 import { InterfaceSelectorPopover } from './InterfaceSelectorPopover';
 import { NetworkDeviceUI, useNetworkStore } from '@/store/networkStore';
 import { hasTerminalSupport } from '@/network/core/deviceCatalog';
@@ -227,11 +228,7 @@ function NetworkDeviceImpl({ device, onOpenTerminal, onOpenTerminalAsAdministrat
           isSelected && "z-20",
           isDragging && "z-50"
         )}
-        style={{
-          left: device.x,
-          top: device.y,
-          transform: 'translate(-50%, -50%)'
-        }}
+        style={centredOn(device)}
         onMouseDown={handleMouseDown}
         onDoubleClick={handleDoubleClick}
         onFocus={handleFocus}
@@ -240,9 +237,7 @@ function NetworkDeviceImpl({ device, onOpenTerminal, onOpenTerminalAsAdministrat
         {/* Device Card */}
         <div
           className={cn(
-            "relative p-3 rounded-xl backdrop-blur-md transition-all",
-            "bg-gradient-to-br from-white/10 to-white/5",
-            "border shadow-lg",
+            DEVICE_CARD,
             isSelected
               ? "border-primary/60 shadow-primary/20 ring-2 ring-primary/30"
               : "border-white/20 hover:border-white/30",
@@ -262,15 +257,11 @@ function NetworkDeviceImpl({ device, onOpenTerminal, onOpenTerminalAsAdministrat
             )}
           />
 
-          <DeviceIcon type={device.type} size={36} />
+          <DeviceIcon type={device.type} size={DEVICE_ICON_SIZE} />
         </div>
 
         {/* Device Label */}
-        <div className={cn(
-          "px-2 py-0.5 rounded-md text-[10px] font-medium",
-          "bg-slate-950/90 text-white/90",
-          "max-w-[80px] truncate"
-        )}>
+        <div className={DEVICE_LABEL}>
           {device.name}
         </div>
 
