@@ -1570,6 +1570,10 @@ const REDISTRIBUTE_OPTIONS: readonly OptionSpec[] = [
       ],
     },
   },
+  {
+    keyword: 'tag', description: 'Set tag for routes redistributed into OSPF',
+    argument: OSPF_INT('tag', 0, 4294967295, '32-bit tag value'),
+  },
 ];
 
 type RedistributeOther = NonNullable<
@@ -1585,6 +1589,7 @@ function redistributeSpecs(ctx: CiscoShellContext): CommandSpec[] {
     subnets: args.subnets !== undefined,
     ...(args.metric !== undefined ? { metric: Number(args.metric) } : {}),
     ...(args['metric-type'] !== undefined ? { metricType: Number(args['metric-type']) } : {}),
+    ...(args.tag !== undefined ? { tag: Number(args.tag) } : {}),
   });
   const own = (
     protocol: 'static' | 'connected' | 'rip', description: string,
@@ -1669,6 +1674,7 @@ function redistributeOspfv3Specs(ctx: CiscoShellContext): CommandSpec[] {
       settings()[key] = {
         ...(args.metric !== undefined ? { metric: Number(args.metric) } : {}),
         ...(args['metric-type'] !== undefined ? { metricType: Number(args['metric-type']) } : {}),
+        ...(args.tag !== undefined ? { tag: Number(args.tag) } : {}),
       };
       return convergeOnSuccess(ctx, '');
     },
@@ -2386,96 +2392,16 @@ function showIpOspfVirtualLinks(router: Router): string {
 function showIpOspfBorderRouters(router: Router): string {
   const ospf = router._getOSPFEngineInternal();
   if (!ospf) return '';
-
-  const lsdb = ospf.getLSDB();
-  const routes = ospf.getRoutes();
-
-  const lines = [
-    ospfProcessHeader(ospf),
-    '',
-    `                Base Topology (MTRIC 0)`,
-  ];
-
-  // Find ABR/ASBR routers by scanning Router LSAs for B-bit and E-bit
-  const borderRouters: Map<string, { isABR: boolean; isASBR: boolean }> = new Map();
-
-  for (const [, areaDB] of lsdb.areas) {
-    for (const [, lsa] of areaDB) {
-      if (lsa.lsType !== 1) continue;
-      const rLSA = lsa as any;
-      const flags = rLSA.flags ?? 0;
-      const isABR = !!(flags & 0x01);  // B-bit
-      const isASBR = !!(flags & 0x02); // E-bit
-      const rid = lsa.advertisingRouter;
-      if (rid === ospf.getRouterId()) continue; // Skip self
-      if (isABR || isASBR) {
-        const existing = borderRouters.get(rid);
-        if (existing) {
-          existing.isABR = existing.isABR || isABR;
-          existing.isASBR = existing.isASBR || isASBR;
-        } else {
-          borderRouters.set(rid, { isABR, isASBR });
-        }
-      }
-    }
-  }
-
-  // Also find ASBRs via Type-4 (ASBR Summary) LSAs
-  for (const [, areaDB] of lsdb.areas) {
-    for (const [, lsa] of areaDB) {
-      if (lsa.lsType !== 4) continue;
-      const rid = lsa.linkStateId; // Type-4 linkStateId is the ASBR Router ID
-      if (rid === ospf.getRouterId()) continue;
-      const existing = borderRouters.get(rid);
-      if (existing) existing.isASBR = true;
-      else borderRouters.set(rid, { isABR: false, isASBR: true });
-    }
-  }
-
-  if (borderRouters.size === 0) {
-    lines.push('');
-    lines.push(' (No border routers known)');
-    return lines.join('\n');
-  }
-
-  lines.push('');
-  lines.push('Router         Type     Dist  Next Hop        Via');
-
-  for (const [rid, info] of borderRouters) {
-    // Find a route toward this border router
-    let nextHop = '-';
-    let dist = '-';
-    let via = '-';
-
-    // Look through OSPF routes for this router's address
-    for (const r of routes) {
-      if ((r as any).routerId === rid || (r as any).dest === rid) {
-        nextHop = (r as any).nextHop ?? '-';
-        dist = String((r as any).metric ?? '-');
-        via = (r as any).iface ?? '-';
-        break;
-      }
-    }
-
-    // Also look in routing table
-    if (nextHop === '-') {
-      const rt = (router as any).routingTable as any[] || [];
-      for (const r of rt) {
-        if (r.type === 'ospf' && (r as any).routerId === rid) {
-          nextHop = r.nextHop ?? '-';
-          dist = String(r.metric ?? '-');
-          via = r.iface ?? '-';
-          break;
-        }
-      }
-    }
-
-    const typeStr = info.isABR && info.isASBR ? 'ABR/ASBR' :
-      info.isABR ? 'ABR     ' : 'ASBR    ';
-    lines.push(`${padToWidth(rid, 15)}${padToWidth(typeStr, 9)}${padToWidth(dist, 6)}${padToWidth(nextHop, 16)}${via}`);
-  }
-
-  return lines.join('\n');
+  const spf = ospf.getSpfRunCount();
+  return [
+    `OSPF Process ${ospf.getProcessId()} internal Routing Table`,
+    'Codes: i - Intra-area route, I - Inter-area route',
+    ...ospf.borderRouters().map((border) => {
+      const role = [...(border.abr ? ['ABR'] : []), ...(border.asbr ? ['ASBR'] : [])].join('/');
+      return `${border.intraArea ? 'i' : 'I'} ${border.routerId} [${border.cost}] via ${border.nextHop}, ${border.iface}, `
+        + `${role}, Area ${border.areaId}, SPF ${spf}`;
+    }),
+  ].join('\n');
 }
 
 function showIpOspfStatistics(router: Router): string {

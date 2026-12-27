@@ -76,8 +76,12 @@ const HUAWEI_UDP_OWNERS: ReadonlyMap<number, string> = new Map([
   [UDP_PORT_VXLAN, 'vxlan'],
 ]);
 
+const VRP_DEFAULT_PREFERENCES = { static: 60, ospf: 10, 'ospf-external': 150 } as const;
+
 export class HuaweiRouter extends Router {
   protected override ospfLoopbacksAreFree(): boolean { return true; }
+
+  protected override defaultPreference(source: keyof typeof VRP_DEFAULT_PREFERENCES): number { return VRP_DEFAULT_PREFERENCES[source]; }
 
   private readonly lldpAgent: LldpAgent;
   private readonly vrrpAgent: VrrpAgent;
