@@ -1051,10 +1051,6 @@ Brulerie (`linux-server`) :
   l'appelant (`tty` rend le sien, l'unite n'a pas de `TTYPath=`), `^]` trois fois ne detache pas, et `systemctl stop` lance d'un autre terminal
   arrete l'unite sans fermer l'interpreteur ouvert ici : il faut un second pseudo-terminal relie au premier, comme `ptyfwd.c`. Meme commande pour un
   programme interactif qui n'est pas un shell (`-t vim`, `-t python3`) : il recoit une entree vide.
-- **La session de la console (`tty1`) n'a pas de `.scope`** : celles d'ssh ont la leur (`session-N.scope`), mais la console est inscrite dans la
-  table des sessions sans passer par pam_loginuid (`auditId` 0), et ses processus restent dans `/system.slice`. `loginctl session-status` nomme
-  donc une unite que `systemctl status` ne connait pas. Lui donner un identifiant d'audit change celui de tous les enregistrements d'audit de la
-  console (`auid`, `ses`), que des livres et des laboratoires impriment.
 - **`systemd-ask-password-console.path` et `systemd-ask-password-wall.path`** : jammy les livre actives (`systemctl list-units --type=path`) ; ici
   `paths.target` existe et les unites `.path` tournent, mais ces deux-la ne sont pas posees : leur service lance `systemd-tty-ask-password-agent`,
   et le simulateur n'a pas de demande de mot de passe sous `/run/systemd/ask-password` a transmettre.

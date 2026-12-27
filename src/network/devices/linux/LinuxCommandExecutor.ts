@@ -2061,6 +2061,10 @@ export class LinuxCommandExecutor {
   private consoleShellPid = 0;
   private endedConsoleShellPid = 0;
 
+  get consoleLogin(): { readonly loginPid: number; readonly shellPid: number } | null {
+    return this.isServer ? { loginPid: this.consoleLoginPid, shellPid: this.consoleShellPid } : null;
+  }
+
   get consoleShell(): LinuxProcess | undefined {
     const process = this.processMgr.get(this.consoleShellPid);
     return process instanceof LinuxProcess ? process : undefined;

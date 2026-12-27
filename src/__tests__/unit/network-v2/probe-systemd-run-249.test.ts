@@ -24,7 +24,7 @@ describe('a transient service', () => {
     const unit = /^Running as unit: (run-r[0-9a-f]{32}\.service)$/.exec(said)?.[1];
     expect(unit).toBeDefined();
     expect(await run(`journalctl -u ${unit} -o cat --no-pager`)).toBe(`Started /usr/bin/echo bonjour.\nbonjour\n${unit}: Deactivated successfully.`);
-    expect(await run('ls /run/systemd/transient')).toBe('');
+    expect(await run('ls /run/systemd/transient')).toBe('session-1.scope');
   });
 
   it('is a unit like any other while it runs, with the file the manager wrote', async () => {
@@ -75,7 +75,7 @@ describe('the other transient units', () => {
     expect(await run('ls /tmp/fait')).toContain('No such file');
     await run('sleep 95');
     expect(await run('ls /tmp/fait')).toBe('/tmp/fait');
-    expect(await run('ls /run/systemd/transient')).toBe('');
+    expect(await run('ls /run/systemd/transient')).toBe('session-1.scope');
   });
 
   it('--scope runs the command from the shell, in a control group of its own', async () => {

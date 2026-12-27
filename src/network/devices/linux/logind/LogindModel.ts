@@ -93,7 +93,7 @@ export function logindSessions(sources: LogindSessionSources): LogindSession[] {
       seat: onSeat ? 'seat0' : '',
       vtnr: onSeat ? virtualConsoleNumber(tty) : 0,
       tty,
-      leader: session.shellPid ?? session.sshdPid ?? 0,
+      leader: (session.transport === 'console' && session.sshdPid !== 0 ? session.sshdPid : session.shellPid) ?? session.sshdPid ?? 0,
       sshdPid: session.sshdPid ?? 0,
       loginAtMs: session.loginAt.getTime(),
       remote,

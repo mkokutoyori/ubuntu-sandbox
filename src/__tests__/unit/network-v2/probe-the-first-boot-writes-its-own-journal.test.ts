@@ -47,7 +47,7 @@ describe('the first boot', () => {
 
   it('writes the seat lines from the process of logind', async () => {
     const [pid] = await run('pidof systemd-logind');
-    expect(await run('grep -c "systemd-logind\\[' + pid + '\\]" /var/log/auth.log')).toEqual(['2']);
+    expect(await run('grep -c "systemd-logind\\[' + pid + '\\]" /var/log/auth.log')).toEqual(['3']);
   });
 
   it('writes the lines of journald from its process', async () => {

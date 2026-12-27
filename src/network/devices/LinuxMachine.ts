@@ -995,11 +995,6 @@ export abstract class LinuxMachine extends EndHost
     this.sessionTable.attachUtmp(utmpSync);
     this.utmpSync = utmpSync;
     this.executor.setUtmpSync(utmpSync);
-    // Real Linux establishes the tty1 console login at boot (agetty/login),
-    // not lazily on the first `who`/`w`/`last` invocation — materialising
-    // it here keeps /var/log/wtmp's entry count stable across the boot
-    // sequence instead of growing as a side effect of a monitoring command.
-    this.ensureLocalConsoleSession();
     this.executor.attachPowerSupply({ cut: () => this.powerOff(), restore: () => this.powerOn() });
     const logindSync = new LogindStateSync(this.executor.vfs);
     logindSync.bootstrap();
@@ -1009,6 +1004,11 @@ export abstract class LinuxMachine extends EndHost
       return port === undefined ? null : { adminUp: port.getIsUp(), carrier: port.hasCarrier() };
     });
     this.executor.attachEventBus(this.getBus(), this.id);
+    // Real Linux establishes the tty1 console login at boot (agetty/login),
+    // not lazily on the first `who`/`w`/`last` invocation — materialising
+    // it here keeps /var/log/wtmp's entry count stable across the boot
+    // sequence instead of growing as a side effect of a monitoring command.
+    this.ensureLocalConsoleSession();
     // Mirror TcpStack state transitions into the kernel-visible socket
     // table so `ss -tan` / `netstat -tan` show ESTABLISHED → FIN-WAIT →
     // TIME-WAIT during a real handshake/close, and feed the per-device
@@ -3321,7 +3321,7 @@ export abstract class LinuxMachine extends EndHost
     };
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (event === 'start' && name === 'systemd-tmpfiles-setup') this.sessionTable.relistInUtmp();
-      if (event === 'start' && name === 'systemd-user-sessions') this.ensureLocalConsoleSession();
+      if (event === 'start' && name === 'systemd-user-sessions' && !this.executor.serviceMgr.isBooting) this.ensureLocalConsoleSession();
       if (event === 'stop' && name === LinuxMachine.INTERFACE_CONFIGURING_UNIT) retireNetworkdState(this.executor.vfs, this.networkdAccount());
       if (event !== 'start' && event !== 'restart' && event !== 'reload') return;
       if (name === 'systemd-journald' && event !== 'restart') {
@@ -4045,15 +4045,15 @@ export abstract class LinuxMachine extends EndHost
 
   private endSshSession(session: SshSession, reason: string, signal?: ProcessSignal): boolean {
     if (session.closed) return false;
-    const sid = loginctlSessionId(session, this.sessionTable.list().indexOf(session));
     const processes = new Set([session.shellPid, session.channelPid, session.sshdPid]);
     for (const pid of processes) {
       if (pid !== undefined) this.sshSessionsByPid.delete(pid);
     }
-    this.sessionTable.close(session.tty, reason);
-    this.removePtsNode(session.tty);
-    this.dropLogindSession(sid, session.uid);
-    this.emitSessionClosedLog(session.user, session.sshdPid ?? 0, sid);
+    if (session.transport === 'console') {
+      this.logInAtTheConsoleAgain();
+      return true;
+    }
+    this.retireLoginRecord(session, reason);
     if (session.fromPort !== undefined) {
       this.socketTable.removeConnection({
         protocol: 'tcp', localPort: 22, remoteAddress: session.fromIp, remotePort: session.fromPort,
@@ -4065,6 +4065,14 @@ export abstract class LinuxMachine extends EndHost
       else this.executor.processMgr.kill(pid, signal);
     }
     return true;
+  }
+
+  private retireLoginRecord(session: SshSession, reason: string): void {
+    const sid = loginctlSessionId(session, this.sessionTable.list().indexOf(session));
+    this.sessionTable.close(session.tty, reason);
+    this.removePtsNode(session.tty);
+    this.dropLogindSession(sid, session.uid);
+    this.emitSessionClosedLog(session.user, session.sshdPid ?? 0, sid);
   }
 
   recordSshLogout(user: string, fromIp: string, fromPort?: number): void {
@@ -4267,9 +4275,32 @@ export abstract class LinuxMachine extends EndHost
   private ensureLocalConsoleSession(): void {
     const user = this.executor.userMgr.currentUser;
     const uid = this.executor.userMgr.getUser(user)?.uid ?? 0;
-    const existed = this.sessionTable.list().some((s) => s.tty === CONSOLE_TERMINAL);
+    const existed = this.consoleSession() !== undefined;
     this.sessionTable.ensureConsoleSession(user, uid);
     if (!existed) this.executor.lastlog.record(user, '', CONSOLE_TERMINAL);
+    this.registerConsoleLogin();
+  }
+
+  private registerConsoleLogin(): void {
+    const login = this.executor.consoleLogin;
+    const session = this.consoleSession();
+    if (login === null || session === undefined || session.sshdPid === login.loginPid) return;
+    const opened = session.sshdPid === 0;
+    session.sshdPid = login.loginPid;
+    session.shellPid = login.shellPid;
+    this.persistLogindSession(session, login.loginPid, '');
+    if (opened) this.emitSessionOpenedLog(session.user, session.uid, String(session.auditId));
+  }
+
+  private consoleSession(): SshSession | undefined {
+    return this.sessionTable.list().find((session) => session.tty === CONSOLE_TERMINAL);
+  }
+
+  private logInAtTheConsoleAgain(): void {
+    const ended = this.consoleSession();
+    if (ended !== undefined) this.retireLoginRecord(ended, 'normal');
+    this.executor.logInAtTheConsoleAgain();
+    this.ensureLocalConsoleSession();
   }
 
   /**
@@ -4363,7 +4394,7 @@ export abstract class LinuxMachine extends EndHost
     this.logindSync.writeSession({
       sid, uid, user, tty,
       leader,
-      service: 'sshd',
+      service: session.transport === 'console' ? 'login' : 'sshd',
       remote: fromIp !== '' && fromIp !== ':0',
       remoteHost: fromIp,
       scope: sessionScopeOf(sid),
@@ -7520,7 +7551,7 @@ export abstract class LinuxMachine extends EndHost
       else this.executor.processMgr.kill(s.shellPid, 'SIGHUP');
     } catch { /* ignore */ }
     s.memory.closeConnections();
-    if (s.tty === CONSOLE_TERMINAL) this.executor.logInAtTheConsoleAgain();
+    if (s.tty === CONSOLE_TERMINAL) this.logInAtTheConsoleAgain();
     this.tty.release(s.tty);
     s.dispose();
     this.shellSessions.delete(id);

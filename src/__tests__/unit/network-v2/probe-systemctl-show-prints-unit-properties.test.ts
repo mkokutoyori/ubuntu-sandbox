@@ -130,7 +130,7 @@ describe('status', () => {
   it('without a unit describes the machine and its control groups', async () => {
     const lines = (await run('systemctl status')).split('\n');
     expect(lines.slice(0, 4)).toEqual(['● SRV', '    State: running', '     Jobs: 0 queued', '   Failed: 0 units']);
-    expect(lines.slice(5, 9)).toEqual(['   CGroup: /', '           ├─init.scope ', '           │ └─1 /sbin/init', '           └─system.slice ']);
+    expect(lines.slice(5, 9)).toEqual(['   CGroup: /', '           ├─init.scope ', '           │ └─1 /sbin/init', '           ├─system.slice ']);
     expect(lines.join('\n')).not.toContain('kthreadd');
   });
 

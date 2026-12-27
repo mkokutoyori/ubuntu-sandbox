@@ -48,7 +48,7 @@ describe('init.scope', () => {
     expect(await run('systemctl stop init.scope 2>&1')).toBe('Failed to stop init.scope: Job type stop is not applicable for unit init.scope.');
     await run('systemctl daemon-reload');
     await run('reboot');
-    expect(await run('systemctl list-units --type=scope --no-legend')).toMatch(/^ {2}init\.scope\s+loaded active running System and Service Manager$/);
+    expect(await run('systemctl list-units --type=scope --no-legend')).toMatch(/^ {2}init\.scope\s+loaded active running System and Service Manager$/m);
   });
 });
 
@@ -84,6 +84,6 @@ describe('the scope of an ssh session', () => {
     expect((await run('journalctl -u session-2.scope -o cat')).split('\n').slice(-3)).toEqual([
       'Stopping Session 2 of User kim...', 'session-2.scope: Deactivated successfully.', 'Stopped Session 2 of User kim.',
     ]);
-    expect(await run('ls /run/systemd/transient')).toBe('');
+    expect(await run('ls /run/systemd/transient')).toBe('session-1.scope');
   });
 });

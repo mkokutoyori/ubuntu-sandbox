@@ -2861,6 +2861,10 @@ export class LinuxServiceManager {
   private bootInProgress: { readonly agenda: BootAgenda; readonly plan: BootPlan } | null = null;
   private bootStamps: BootTimestamps | null = null;
 
+  get isBooting(): boolean {
+    return this.bootInProgress !== null;
+  }
+
   private startCostMs(u: LinuxService): number {
     if (unitSuffix(u.name) !== 'service' || SERVICE_TYPES_ACTIVE_ONCE_FORKED.has(u.type) || this.isOwnProgram(u)) return 0;
     const { startPre = [], start = [] } = u.settings?.commands ?? {};

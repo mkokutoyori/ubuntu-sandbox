@@ -43,6 +43,7 @@ export class SshSessionTable {
   holds(tty: string): boolean { return this.list().some((session) => session.tty === tty); }
 
   private nextAuditId = 2;
+  private consoleOpened = false;
 
   get upcomingAuditId(): number { return this.nextAuditId; }
 
@@ -82,6 +83,8 @@ export class SshSessionTable {
 
   loseEverySession(): void {
     this.active.clear();
+    this.nextAuditId = 2;
+    this.consoleOpened = false;
   }
 
   recordFailedLogin(user: string, fromIp: string): void {
@@ -109,9 +112,10 @@ export class SshSessionTable {
   ensureConsoleSession(user: string, uid: number): void {
     if (this.list().some(s => s.tty === CONSOLE_TERMINAL)) return;
     this.open({
-      user, uid, sshdPid: 0, tty: CONSOLE_TERMINAL, auditId: 1,
+      user, uid, sshdPid: 0, tty: CONSOLE_TERMINAL, auditId: this.consoleOpened ? undefined : 1,
       fromIp: '', fromHost: '', transport: 'console',
     });
+    this.consoleOpened = true;
   }
 
   nextTty(): string {
