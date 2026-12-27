@@ -4,11 +4,12 @@
  * their order and the ArgumentException text come from SID.cs and
  * Strings.resx of System.Security.Principal.Windows, dotnet/runtime v10.0.0.
  *
- * DISCRIMINATION: read against f7d7118d9, not run on it: `.SID.Value` gave
- * nothing (two older probes compared that nothing with itself) and the cast
- * [SecurityIdentifier] returned its string, so "Value", "the domain part",
- * "typed", "cast" and "bare" fall. Witness, true on both sides: "still reads
- * as text in a string and in a comparison".
+ * DISCRIMINATION: run on the code of f7d7118d9, 5 of 7 cases fall:
+ * `.SID.Value` gave nothing (two older probes compared that nothing with
+ * itself) and the cast [SecurityIdentifier] returned its string. Two pass on
+ * both sides, because the SID was a string: "is its text in a table, a list,
+ * a CSV line and a joined array" (non-regression) and "still reads as text in
+ * a string and in a comparison" (witness).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WindowsServer } from '@/network/devices/WindowsServer';

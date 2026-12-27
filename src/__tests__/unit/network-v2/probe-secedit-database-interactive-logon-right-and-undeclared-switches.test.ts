@@ -12,8 +12,9 @@
  * 3. A cmdlet that names Force, PassThru, Unique... among its parameters
  *    without listing them as switches lost the word typed after them.
  *
- * DISCRIMINATION: read against 7dd90af06, not run on it. Witness, true on
- * both sides: "runas opens a window for an account that holds the right".
+ * DISCRIMINATION: run on the code of a882d874f, 6 of 7 cases fall. The one
+ * that passes on both sides is the witness, "runas opens a window for an
+ * account that holds the right".
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WindowsServer } from '@/network/devices/WindowsServer';

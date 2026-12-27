@@ -26,12 +26,12 @@
  * Learn, event 4625.
  *
  * Discrimination (git stash of src/network, src/shell, src/terminal, src/powershell, src/labs):
- * The Session and Additional Information blocks of 4778/4779 (Microsoft Learn, event 4778) were added
- * later: before, they said RDP-Tcp#0 for every connection and `-` for the client.
- *
  * 12 of the 13 cases fail before the change. The one that passes either way is the witness: a member
  * of Remote Desktop Users opens a session with dialRdp, proving the lab, the listener and CredSSP
  * work before anything is refused.
+ * The Session and Additional Information blocks of 4778/4779 (Microsoft Learn, event 4778) were added
+ * later: run on the code of f7d7118d9, which said RDP-Tcp#0 for every connection and `-` for the
+ * client, "4779 and 4778 are audited once Other Logon/Logoff Events is enabled" falls alone, 1 of 13.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { IPAddress, SubnetMask } from '@/network/core/types';
