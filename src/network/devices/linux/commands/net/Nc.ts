@@ -1,3 +1,4 @@
+import { GAI_WRONG_FAMILY } from '../../../NameResolution';
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { IPAddress, IPv6Address } from '../../../../core/types';
@@ -86,7 +87,7 @@ function getaddrinfo(
   const v6 = v4 ? null : IPv6Address.tryParse(host);
   if (v4 || v6) {
     if ((v4 && opts.family === 'inet6') || (v6 && opts.family === 'inet')) {
-      throw failure('Address family for hostname not supported');
+      throw failure(GAI_WRONG_FAMILY);
     }
     return (v4 ?? v6)!;
   }
@@ -116,7 +117,7 @@ function sourceAddressOf(
   const v6 = target instanceof IPv6Address;
   const v4Literal = IPAddress.tryParse(text);
   const v6Literal = v4Literal ? null : IPv6Address.tryParse(text);
-  if ((v4Literal && v6) || (v6Literal && !v6)) throw new NetcatExit(['nc: getaddrinfo: Address family for hostname not supported']);
+  if ((v4Literal && v6) || (v6Literal && !v6)) throw new NetcatExit([`nc: getaddrinfo: ${GAI_WRONG_FAMILY}`]);
   const address = v4Literal ?? v6Literal ?? (v6 ? ctx.net.resolveHostname6Sync(text) : ctx.net.resolveHostnameSync(text));
   if (!address) throw new NetcatExit([`nc: getaddrinfo: ${ctx.net.lookupFailure(text)}`]);
   const owned = address instanceof IPv6Address
@@ -264,7 +265,7 @@ function listenAddressOf(ctx: LinuxCommandContext, opts: NetcatOptions): string 
   const failure = (reason: string) => new NetcatExit([`nc: getaddrinfo: ${reason}`]);
   const v4 = IPAddress.tryParse(opts.host);
   const v6 = v4 ? null : IPv6Address.tryParse(opts.host);
-  if ((v4 && opts.family === 'inet6') || (v6 && opts.family === 'inet')) throw failure('Address family for hostname not supported');
+  if ((v4 && opts.family === 'inet6') || (v6 && opts.family === 'inet')) throw failure(GAI_WRONG_FAMILY);
   if (v4 || v6) return (v4 ?? v6)!.toString();
   if (opts.numeric) throw failure('Name or service not known');
   const resolved = opts.family === 'inet6' ? ctx.net.resolveHostname6Sync(opts.host) : ctx.net.resolveHostnameSync(opts.host);

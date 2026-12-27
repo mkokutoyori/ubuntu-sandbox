@@ -1,55 +1,29 @@
-const NETNS_DIR = '/var/run/netns';
-const CHANGING_VERBS = ['add', 'change', 'chg', 'replace', 'prepend', 'append', 'delete', 'set', 'flush', 'restore'];
-const READING_VERBS = ['show', 'list', 'lst', 'get', 'help', 'save', 'monitor'];
-export const KERNEL_REFUSAL = 'RTNETLINK answers: Operation not permitted';
-const FAMILY_OPTIONS: ReadonlySet<string> = new Set(['-f', '-family']);
+import { chosen } from '../../iproute/IprouteArguments';
+import { ipObject, parseCommandLine } from '../../iproute/GlobalOptions';
+import { IPROUTE_KERNEL_REFUSED, IprouteError } from '../../iproute/IprouteFailure';
+import type { IpCommandResult } from '../../LinuxIpCommand';
 
-export interface IpPrivilegeFacts {
-  hasDevice(name: string): boolean;
-  hasNamespace(name: string): boolean;
-}
-
-function operandsOf(args: readonly string[]): string[] {
-  const operands: string[] = [];
-  let at = 0;
-  for (; at < args.length && args[at].startsWith('-'); at++) if (FAMILY_OPTIONS.has(args[at])) at++;
-  operands.push(...args.slice(at));
-  return operands;
-}
-
-function refusedNamespaceChange(verb: string, name: string | undefined, facts: IpPrivilegeFacts): string | null {
-  if (name === undefined) return null;
-  if (verb === 'add' || verb === 'attach') return `mkdir ${NETNS_DIR} failed: Permission denied`;
-  if (!facts.hasNamespace(name)) return null;
-  if (verb === 'exec') return `setting the network namespace "${name}" failed: Operation not permitted`;
-  return /^del/.test(verb) ? `Cannot remove namespace file "${NETNS_DIR}/${name}": Permission denied` : null;
-}
-
-export function refusedIpChange(args: readonly string[], facts: IpPrivilegeFacts): string | null {
-  const [object = '', verb = '', ...rest] = operandsOf(args);
-  if (object === 'netns') return refusedNamespaceChange(verb, rest[0], facts);
-  if (object !== '' && 'xfrm'.startsWith(object)) return 'help'.startsWith(rest[0] ?? '-') || verb === '' ? null : KERNEL_REFUSAL;
-  if (verb === '' || rest.length === 0) return null;
-  if (READING_VERBS.some((word) => word.startsWith(verb)) || !CHANGING_VERBS.some((word) => word.startsWith(verb))) return null;
-  if (object.startsWith('r') && 'flush'.startsWith(verb) && 'cache'.startsWith(rest[0])) return null;
-  if ('link'.startsWith(object) && !'add'.startsWith(verb) && !facts.hasDevice(rest[0] === 'dev' ? rest[1] : rest[0])) return null;
-  const device = rest[rest.indexOf('dev') + 1];
-  if (rest.includes('dev') && verb !== 'add' && device !== undefined && !facts.hasDevice(device)) return null;
-  if (object.startsWith('a') && rest.includes('dev') && !facts.hasDevice(device)) return null;
-  return KERNEL_REFUSAL;
-}
-
-class KernelRefusal extends Error {}
-
-const REFUSED_BEFORE_THE_KERNEL = /^(?:Error: (?:any valid|either|argument|garbage)|Not enough information|Cannot find device|Device "|Command )/;
+const NETNS_DIR = '/run/netns';
+const NOT_PERMITTED = 'Operation not permitted';
+const KERNEL_REFUSAL = `RTNETLINK answers: ${NOT_PERMITTED}`;
+const NETNS_VERBS = ['list', 'show', 'lst', 'list-id', 'help', 'add', 'set', 'delete', 'identify', 'pids', 'exec', 'monitor', 'attach'] as const;
 const CHANGES_THE_KERNEL = /^(?:add|remove|delete|configure|set|stamp|flush|create|join|leave)/;
+const READING_VERBS = ['list', 'lst', 'show', 'get', 'help', 'save', 'monitor'] as const;
+
+const refusal = (stderr: string, exitCode: number): IpCommandResult => ({ output: '', stderr, exitCode });
+
+class KernelRefusal extends Error {
+  constructor(readonly change: string, readonly subject: unknown) { super(change); }
+}
 
 function refusingChanges<T extends object>(context: T): T {
   return new Proxy(context, {
     get(target, property) {
       const member: unknown = Reflect.get(target, property, target);
       if (typeof member === 'function') {
-        if (CHANGES_THE_KERNEL.test(String(property))) return () => { throw new KernelRefusal(); };
+        if (property !== 'flushRouteCache' && CHANGES_THE_KERNEL.test(String(property))) {
+          return (subject: unknown) => { throw new KernelRefusal(String(property), subject); };
+        }
         return member.bind(target);
       }
       return typeof member === 'object' && member !== null ? refusingChanges(member) : member;
@@ -57,12 +31,51 @@ function refusingChanges<T extends object>(context: T): T {
   });
 }
 
-export function refusedByTheKernel<T extends object>(context: T, run: (context: T) => string): string {
+function refusedNamespaceChange(verb: string | undefined, name: string | undefined, hasNamespace: (name: string) => boolean): IpCommandResult | null {
+  if (verb === undefined || name === undefined) return null;
+  switch (chosen(verb, NETNS_VERBS)) {
+    case 'add': case 'attach': return refusal(`mkdir ${NETNS_DIR} failed: Permission denied`, 1);
+    case 'delete': return refusal(`Cannot remove namespace file "${NETNS_DIR}/${name}": ${hasNamespace(name) ? 'Permission denied' : 'No such file or directory'}`, 1);
+    case 'exec': return refusal(hasNamespace(name)
+      ? `setting the network namespace "${name}" failed: ${NOT_PERMITTED}` : `Cannot open network namespace "${name}": No such file or directory`, 255);
+    default: return null;
+  }
+}
+
+function refusedChange({ change, subject }: KernelRefusal): IpCommandResult {
+  if (change === 'addTunnel') return refusal(`add tunnel "gre0" failed: ${NOT_PERMITTED}`, 1);
+  if (change === 'removeTunnel') return refusal(`delete tunnel "${String(subject)}" failed: ${NOT_PERMITTED}`, 1);
+  if (change === 'join' || change === 'leave') return refusal(`ioctl: ${NOT_PERMITTED}`, 1);
+  return refusal(KERNEL_REFUSAL, IPROUTE_KERNEL_REFUSED);
+}
+
+export function asUnprivilegedUser<T extends object>(
+  args: readonly string[], context: T, hasNamespace: (name: string) => boolean, run: (context: T) => IpCommandResult,
+): IpCommandResult {
+  const attempt = (): IpCommandResult => {
+    try {
+      return run(refusingChanges(context));
+    } catch (error) {
+      if (error instanceof KernelRefusal) return refusedChange(error);
+      throw error;
+    }
+  };
+  let line;
   try {
-    const complaint = run(refusingChanges(context));
-    return REFUSED_BEFORE_THE_KERNEL.test(complaint) ? complaint : KERNEL_REFUSAL;
+    line = parseCommandLine(args);
   } catch (error) {
-    if (error instanceof KernelRefusal) return KERNEL_REFUSAL;
+    if (error instanceof IprouteError) return attempt();
     throw error;
   }
+  const { options, words: [object, verb, name] } = line;
+  if (options.namespace !== null) {
+    return refusal(hasNamespace(options.namespace)
+      ? `setting the network namespace "${options.namespace}" failed: ${NOT_PERMITTED}` : `Cannot open network namespace "${options.namespace}": No such file or directory`, 255);
+  }
+  const target = object === undefined ? null : ipObject(object);
+  if (target === 'netns') return refusedNamespaceChange(verb, name, hasNamespace) ?? attempt();
+  if (target === 'xfrm') return verb === undefined || name === undefined || 'help'.startsWith(name) ? attempt() : refusal(KERNEL_REFUSAL, IPROUTE_KERNEL_REFUSED);
+  const result = attempt();
+  const changing = verb !== undefined && chosen(verb, READING_VERBS) === undefined;
+  return changing && result.exitCode === IPROUTE_KERNEL_REFUSED ? refusal(KERNEL_REFUSAL, IPROUTE_KERNEL_REFUSED) : result;
 }

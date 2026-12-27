@@ -370,17 +370,17 @@ export class LinuxFirewallManager {
   private startOn(ipt: LinuxIptablesManager, v6: boolean): void {
     const policies = this.policies();
     if (ipt.hasChain('filter', chainFor(v6, 'ufw-before-logging-input'))) this.deleteChainsOn(ipt, v6);
-    else ipt.executeRestore(scriptFor(v6, ufwPrimaryChains()), true);
-    ipt.executeRestore(scriptFor(v6, ufwPolicyChains(policies)), true);
+    else ipt.executeRestore(scriptFor(v6, ufwPrimaryChains()), { noflush: true });
+    ipt.executeRestore(scriptFor(v6, ufwPolicyChains(policies)), { noflush: true });
     const files = v6 ? ['/etc/ufw/before6.rules', '/etc/ufw/after6.rules'] : ['/etc/ufw/before.rules', '/etc/ufw/after.rules'];
     for (const path of files) {
       const content = this.vfs?.readFile(path);
-      if (content) ipt.executeRestore(content, true);
+      if (content) ipt.executeRestore(content, { noflush: true });
     }
-    ipt.executeRestore(scriptFor(v6, ufwUserChains()), true);
+    ipt.executeRestore(scriptFor(v6, ufwUserChains()), { noflush: true });
     this.loadUserRulesOn(ipt, v6);
-    ipt.executeRestore(scriptFor(v6, ufwUserJumps()), true);
-    ipt.executeRestore(ufwBuiltinPolicies(policies), true);
+    ipt.executeRestore(scriptFor(v6, ufwUserJumps()), { noflush: true });
+    ipt.executeRestore(ufwBuiltinPolicies(policies), { noflush: true });
   }
 
   private loadUserRulesOn(ipt: LinuxIptablesManager, v6: boolean): void {

@@ -111,15 +111,14 @@ function expectContains(session: TerminalSession, needle: string | RegExp): void
 }
 
 describe('nslookup interactive REPL (PRD-Nslookup-Dig-Rndc-Runas.md §2.1.1)', () => {
-  it('bare `nslookup` enters the subshell and prints the default-server banner', async () => {
+  it('bare `nslookup` enters the subshell and prints nothing but its prompt', async () => {
     const { pc } = await buildLab();
     const term = new LinuxTerminalSession('t1', pc);
     await term.init();
 
     await type(term, 'nslookup');
     expect(term.getPrompt()).toBe('> ');
-    expectContains(term, `Default Server:  ${NS1_IP}`);
-    expectContains(term, `Address:  ${NS1_IP}#53`);
+    expect(term.lines.map((line) => line.text).join('\n')).not.toMatch(/Default server/i);
   });
 
   it('resolves a bare domain name using the configured resolver', async () => {
@@ -134,7 +133,7 @@ describe('nslookup interactive REPL (PRD-Nslookup-Dig-Rndc-Runas.md §2.1.1)', (
     expectContains(term, 'Address: 10.0.1.80');
   });
 
-  it('`server <host>` switches the resolver and reprints the banner', async () => {
+  it('`server <host>` switches the resolver and names it', async () => {
     const { pc } = await buildLab();
     const term = new LinuxTerminalSession('t1', pc);
     await term.init();
@@ -142,8 +141,8 @@ describe('nslookup interactive REPL (PRD-Nslookup-Dig-Rndc-Runas.md §2.1.1)', (
     await type(term, 'nslookup');
     await type(term, `server ${NS2_IP}`);
 
-    expectContains(term, `Default Server:  ${NS2_IP}`);
-    expectContains(term, `Address:  ${NS2_IP}#53`);
+    expectContains(term, `Default server: ${NS2_IP}`);
+    expectContains(term, `Address: ${NS2_IP}#53`);
   });
 
   it('`set type=MX` changes the query type for subsequent lookups', async () => {
