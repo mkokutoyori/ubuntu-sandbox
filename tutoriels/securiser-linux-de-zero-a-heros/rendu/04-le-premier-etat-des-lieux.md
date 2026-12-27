@@ -96,11 +96,11 @@ Un programme qui attend des connexions venant du réseau « écoute » sur un **
 ```console
 root@srv-tilleuls:~# ss -tlnp
 State     Recv-Q    Send-Q       Local Address:Port        Peer Address:Port    Process
-LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=60,fd=4))
-LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=73,fd=3),("nginx",pid=72,fd=3),("nginx",pid=71,fd=3))
-LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=75,fd=3))
-LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=75,fd=4))
-LISTEN    0         32                       *:21                     *:*        users:(("vsftpd",pid=78,fd=3))
+LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=62,fd=4))
+LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=71,fd=3))
+LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=79,fd=3),("nginx",pid=78,fd=3),("nginx",pid=77,fd=3))
+LISTEN    0         32                       *:21                     *:*        users:(("vsftpd",pid=74,fd=3))
+LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=71,fd=4))
 ```
 
 La colonne qui compte, c'est `Local Address:Port`. On y lit :
@@ -116,9 +116,9 @@ Pourquoi `nginx` apparaît-il trois fois sur la même ligne ? Parce qu'un serveu
 
 ```console
 root@srv-tilleuls:~# ps -ef | grep nginx
-root          71       1  0 14:00 ?        00:00:00 nginx: master process /usr/sbin/nginx -g daemon on; master_process on;
-www-data      72      71  0 14:00 ?        00:00:00 nginx: worker process
-www-data      73      71  0 14:00 ?        00:00:00 nginx: worker process
+root          77       1  0 13:59 ?        00:00:00 nginx: master process /usr/sbin/nginx -g daemon on; master_process on;
+www-data      78      77  0 13:59 ?        00:00:00 nginx: worker process
+www-data      79      77  0 13:59 ?        00:00:00 nginx: worker process
 ```
 
 Un **maître** (`master process`), lancé par `root`, ouvre le port 80 : sous Linux, seul un programme privilégié peut ouvrir un port inférieur à 1024. Puis il embauche des **ouvriers** (`worker process`), un par processeur, qui répondent aux visiteurs. Et les ouvriers tournent sous le compte `www-data`, un compte sans aucun privilège. Un visiteur malveillant qui piégerait un ouvrier ne serait donc pas `root` : il ne pourrait que ce que peut `www-data`. Retenez cette idée, elle reviendra tout au long du livre : **un programme exposé doit tourner avec le moins de droits possible**.

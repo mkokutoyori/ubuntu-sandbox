@@ -69,10 +69,10 @@ Hit:4 http://security.ubuntu.com/ubuntu jammy-security InRelease
 Reading package lists... Done
 Building dependency tree... Done
 Reading state information... Done
-79 packages can be upgraded. Run 'apt list --upgradable' to see them.
+80 packages can be upgraded. Run 'apt list --upgradable' to see them.
 ```
 
-Les quatre lignes `Hit` correspondent aux quatre suites de notre fichier : `apt` a interrogé chacune d'elles. Et la dernière ligne annonce la couleur : 79 paquets ont une version plus récente que celle installée. Demandons lesquels, en ne gardant que trois exemples parlants :
+Les quatre lignes `Hit` correspondent aux quatre suites de notre fichier : `apt` a interrogé chacune d'elles. Et la dernière ligne annonce la couleur : 80 paquets ont une version plus récente que celle installée. Demandons lesquels, en ne gardant que trois exemples parlants :
 
 ```console
 root@srv-tilleuls:~# apt list --upgradable 2>/dev/null | grep -E "^(openssh-server|sudo|chrony)/"
@@ -92,8 +92,8 @@ Ubuntu fait d'ailleurs ce compte à votre place. Après chaque `apt update`, il 
 root@srv-tilleuls:~# cat /var/lib/update-notifier/updates-available
 Expanded Security Maintenance for Applications is not enabled.
 
-81 updates can be applied immediately.
-65 of these updates are standard security updates.
+82 updates can be applied immediately.
+66 of these updates are standard security updates.
 To see these additional updates run: apt list --upgradable
 
 Enable ESM Apps to receive additional future security updates.
@@ -185,8 +185,8 @@ Qui lance tout cela ? Souvenez-vous des minuteurs du chapitre précédent :
 ```console
 root@srv-tilleuls:~# systemctl list-timers apt-daily.timer apt-daily-upgrade.timer
 NEXT                        LEFT     LAST                        PASSED      UNIT                    ACTIVATES
-Wed 2026-12-23 22:06:56 UTC 6h left  Wed 2026-12-23 14:00:00 UTC 2h 0min ago apt-daily.timer         apt-daily.service
-Thu 2026-12-24 06:16:15 UTC 14h left Wed 2026-12-23 14:00:00 UTC 2h 0min ago apt-daily-upgrade.timer apt-daily-upgrade.service
+Wed 2026-12-23 22:06:56 UTC 6h left  Wed 2026-12-23 13:59:59 UTC 2h 0min ago apt-daily.timer         apt-daily.service
+Thu 2026-12-24 06:16:15 UTC 14h left Wed 2026-12-23 13:59:59 UTC 2h 0min ago apt-daily-upgrade.timer apt-daily-upgrade.service
 
 2 timers listed.
 Pass --all to see loaded but inactive timers, too.
@@ -210,7 +210,7 @@ Allowed origins are: o=Ubuntu,a=jammy, o=Ubuntu,a=jammy-security, o=UbuntuESMApp
 Initial blacklist:
 Initial whitelist (not strict):
 Option --dry-run given, *not* performing real actions
-Packages that will be upgraded: apache2 apparmor apt bash bind9-dnsutils bind9-host bind9-utils binutils bsdextrautils ca-certificates coreutils dbus diffutils dnsmasq dpkg fdisk file freeradius freeradius-utils freerdp2-x11 gawk gzip inetutils-telnet iputils-arping iputils-ping iputils-tracepath isc-dhcp-client kmod krb5-user libc-bin libpam-modules libpam-runtime login mount nano ncurses-bin netplan.io network-manager openssh-client openssh-server openssh-sftp-server openssl parted passwd postfix procps rsync samba sed smbclient snmp sudo sysstat systemd systemd-sysv tar unzip util-linux vim vim-tiny wget xxd zip
+Packages that will be upgraded: apache2 apparmor apt bash bind9-dnsutils bind9-host bind9-utils binutils bsdextrautils ca-certificates coreutils dbus diffutils dnsmasq dpkg fdisk file freeradius freeradius-utils freerdp2-x11 gawk gzip inetutils-telnet iputils-arping iputils-ping iputils-tracepath isc-dhcp-client kmod krb5-user libc-bin libc6 libpam-modules libpam-runtime login mount nano ncurses-bin netplan.io network-manager openssh-client openssh-server openssh-sftp-server openssl parted passwd postfix procps rsync samba sed smbclient snmp sudo sysstat systemd systemd-sysv tar unzip util-linux vim vim-tiny wget xxd zip
 Writing dpkg log to /var/log/unattended-upgrades/unattended-upgrades-dpkg.log
 All upgrades installed
 The list of kept packages can't be calculated in dry-run mode.
@@ -237,7 +237,7 @@ Unattended-Upgrade::Package-Blacklist {
 EOF
 root@srv-tilleuls:~# unattended-upgrade --dry-run -v | grep -E "blacklist|will be upgraded"
 Initial blacklist: systemd
-Packages that will be upgraded: apache2 apparmor apt bash bind9-dnsutils bind9-host bind9-utils binutils bsdextrautils ca-certificates coreutils dbus diffutils dnsmasq dpkg fdisk file freeradius freeradius-utils freerdp2-x11 gawk gzip inetutils-telnet iputils-arping iputils-ping iputils-tracepath isc-dhcp-client kmod krb5-user libc-bin libpam-modules libpam-runtime login mount nano ncurses-bin netplan.io network-manager openssh-client openssh-server openssh-sftp-server openssl parted passwd postfix procps rsync samba sed smbclient snmp sudo sysstat tar unzip util-linux vim vim-tiny wget xxd zip
+Packages that will be upgraded: apache2 apparmor apt bash bind9-dnsutils bind9-host bind9-utils binutils bsdextrautils ca-certificates coreutils dbus diffutils dnsmasq dpkg fdisk file freeradius freeradius-utils freerdp2-x11 gawk gzip inetutils-telnet iputils-arping iputils-ping iputils-tracepath isc-dhcp-client kmod krb5-user libc-bin libc6 libpam-modules libpam-runtime login mount nano ncurses-bin netplan.io network-manager openssh-client openssh-server openssh-sftp-server openssl parted passwd postfix procps rsync samba sed smbclient snmp sudo sysstat tar unzip util-linux vim vim-tiny wget xxd zip
 ```
 
 `Initial blacklist: systemd`, et `systemd` a disparu de la liste. Mais regardez bien : `systemd-sysv` aussi ! Chaque élément de la liste noire est une **expression régulière** comparée au **début** du nom du paquet. `systemd` attrape donc tous les paquets dont le nom commence par `systemd`. Pour viser un seul paquet, il faudrait écrire `"systemd$"`, le `$` marquant la fin du nom.
@@ -268,9 +268,9 @@ root@srv-tilleuls:~# unattended-upgrade
 root@srv-tilleuls:~# echo $?
 0
 root@srv-tilleuls:~# tail -n 3 /var/log/unattended-upgrades/unattended-upgrades.log
-2026-12-23 16:00:57,525 INFO All upgrades installed
-2026-12-23 16:00:57,525 INFO Package systemd is blacklisted.
-2026-12-23 16:00:57,525 INFO Package systemd-sysv is blacklisted.
+2026-12-23 16:00:51,726 INFO All upgrades installed
+2026-12-23 16:00:51,726 INFO Package systemd is blacklisted.
+2026-12-23 16:00:51,726 INFO Package systemd-sysv is blacklisted.
 root@srv-tilleuls:~# ssh -V
 OpenSSH_8.9p1 Ubuntu-3ubuntu0.18, OpenSSL 3.0.2 15 Mar 2022
 ```
@@ -281,12 +281,12 @@ Le journal de `unattended-upgrade` n'est pas le seul témoin. Toute installation
 
 ```console
 root@srv-tilleuls:~# grep -c "^Commandline: /usr/bin/unattended-upgrade$" /var/log/apt/history.log
-61
+62
 root@srv-tilleuls:~# grep "^Upgrade: openssh-server" /var/log/apt/history.log
 Upgrade: openssh-server:amd64 (1:8.9p1-3ubuntu0.6, 1:8.9p1-3ubuntu0.18)
 ```
 
-61 mises à jour, faites une par une : `unattended-upgrade` procède par petites étapes, pour pouvoir s'interrompre proprement si on éteint la machine en pleine mise à jour. Le jour où un service se comporte bizarrement, ce fichier est le premier à consulter : « qu'est-ce qui a changé cette nuit ? »
+62 mises à jour, faites une par une : `unattended-upgrade` procède par petites étapes, pour pouvoir s'interrompre proprement si on éteint la machine en pleine mise à jour. Le jour où un service se comporte bizarrement, ce fichier est le premier à consulter : « qu'est-ce qui a changé cette nuit ? »
 
 ### Le reste, à la main
 

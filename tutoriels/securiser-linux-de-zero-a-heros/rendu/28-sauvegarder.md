@@ -58,7 +58,7 @@ root@srv-sauvegarde:/home/depot# echo "restrict,from=\"192.168.20.10\",command=\
 root@srv-sauvegarde:/home/depot# chown -R depot: /home/depot/.ssh
 root@srv-sauvegarde:/home/depot# chmod 600 /home/depot/.ssh/authorized_keys
 root@srv-sauvegarde:/home/depot# cat /home/depot/.ssh/authorized_keys
-restrict,from="192.168.20.10",command="/usr/local/bin/recevoir-sauvegarde" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMvEn/tcGgAuOoDMe6saLSH5DcCEWA6Gx1aauwdHs5gT sauvegarde automatique
+restrict,from="192.168.20.10",command="/usr/local/bin/recevoir-sauvegarde" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA7d9fMT/Ieu+JxqAHAlqBtJIEwlnaAbCjMM41U5ccpa sauvegarde automatique
 ```
 
 Prenons-le en deux temps.
@@ -75,7 +75,7 @@ Vérifions. D'abord l'usage honnête, puis celui d'un pirate qui a volé la clé
 
 ```console
 root@srv-tilleuls:~# echo "ceci est un essai" | ssh -i /root/.ssh/sauvegarde depot@192.168.20.20 deposer
-recu : 2026-12-23_16-05-33.VA0pdN.tar, 18 octets
+recu : 2026-12-23_16-05-27.Pt64gx.tar, 18 octets
 root@srv-tilleuls:~# ssh -i /root/.ssh/sauvegarde depot@192.168.20.20 "rm -rf /srv/depots" < /dev/null
 rien recu
 ```
@@ -83,7 +83,7 @@ rien recu
 ```console
 root@srv-sauvegarde:/home/depot# ls -l /srv/depots
 total 4
--rw------- 1 depot depot 18 Dec 23 16:05 2026-12-23_16-05-33.VA0pdN.tar
+-rw------- 1 depot depot 18 Dec 23 16:05 2026-12-23_16-05-27.Pt64gx.tar
 root@srv-sauvegarde:/home/depot# rm /srv/depots/*
 ```
 
@@ -116,7 +116,7 @@ tar cf - dossiers.tgz.enc session.key.enc dossiers.sig | ssh -i /root/.ssh/sauve
 FIN
 root@srv-tilleuls:~# chmod 700 /usr/local/sbin/sauvegarde
 root@srv-tilleuls:~# sauvegarde
-recu : 2026-12-23_16-05-34.GQdkgz.tar, 982464 octets
+recu : 2026-12-23_16-05-27.zep6YE.tar, 996697 octets
 ```
 
 Vous reconnaissez presque tout. Les nouveautés sont dans les premières lignes, et elles méritent d'être recopiées dans tous vos scripts :
@@ -190,13 +190,13 @@ Reste à la rapporter. Par quel chemin ? Pas en ligne droite : le coffre n'a auc
 root@srv-sauvegarde:~/restauration# install -m 600 -o depot -g depot /root/restauration/dossiers.tgz /home/depot/
 root@srv-sauvegarde:~/restauration# rm -r /root/restauration
 root@srv-sauvegarde:~/restauration# ls -l /home/depot/dossiers.tgz
--rw------- 1 depot depot 264228 Dec 23 16:05 /home/depot/dossiers.tgz
+-rw------- 1 depot depot 268686 Dec 23 16:05 /home/depot/dossiers.tgz
 ```
 
 ```console
 user@pc-admin:~/ac$ scp depot@192.168.20.20:dossiers.tgz .
 Warning: Permanently added '192.168.20.20' (ED25519) to the list of known hosts.
-dossiers.tgz                                 100%  258KB 258.0KB/s   00:00
+dossiers.tgz                                 100%  262KB 262.4KB/s   00:00
 ```
 
 ```console
@@ -204,7 +204,7 @@ user@pc-admin:~/ac$ scp dossiers.tgz camille@srv-tilleuls:
 Clinique veterinaire des Tilleuls : acces reserve au personnel.
 Toute connexion est journalisee. Un acces non autorise est un delit
 (article 323-1 du Code penal).
-dossiers.tgz                                 100%  258KB 258.0KB/s   00:00
+dossiers.tgz                                 100%  262KB 262.4KB/s   00:00
 user@pc-admin:~/ac$ rm dossiers.tgz
 ```
 
@@ -258,7 +258,7 @@ Comptons. L'original est sur `SRV-TILLEULS`, la deuxième copie sur `SRV-SAUVEGA
 
 ```console
 root@srv-tilleuls:~# sauvegarde
-recu : 2026-12-23_16-06-35.MaN9xu.tar, 979307 octets
+recu : 2026-12-23_16-06-28.V0qUVe.tar, 998007 octets
 root@srv-tilleuls:~# stat -c "%a %U %n" /usr/local/sbin/sauvegarde /root/.ssh/sauvegarde
 700 root /usr/local/sbin/sauvegarde
 600 root /root/.ssh/sauvegarde

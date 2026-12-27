@@ -30,9 +30,9 @@ root@srv-tilleuls:~# systemctl start rappels
 root@srv-tilleuls:~# cat /var/lib/rappels/a-rappeler.txt
 Moka;Louise Bernard;06 12 34 56 78
 root@srv-tilleuls:~# journalctl -u rappels -n 3 --no-pager
-Dec 23 17:28:43 srv-tilleuls rappels[705]: 1 rappel a faire
-Dec 23 17:28:43 srv-tilleuls systemd[1]: rappels.service: Deactivated successfully.
-Dec 23 17:28:43 srv-tilleuls systemd[1]: Finished Rappels de vaccins.
+Dec 23 17:28:55 srv-tilleuls rappels[707]: 1 rappel a faire
+Dec 23 17:28:55 srv-tilleuls systemd[1]: rappels.service: Deactivated successfully.
+Dec 23 17:28:55 srv-tilleuls systemd[1]: Finished Rappels de vaccins.
 ```
 
 Trois sections dans la vie d'une *unité* ; ici, deux suffisent. `Type=oneshot` dit que le programme fait son travail et s'arrête. `StateDirectory=rappels` demande à `systemd` de créer `/var/lib/rappels`, le dossier où il range ses affaires. `ExecStart` donne la commande.
@@ -93,17 +93,17 @@ FIN
 root@srv-tilleuls:~# systemctl daemon-reload
 root@srv-tilleuls:~# systemctl start cobaye
 root@srv-tilleuls:~# journalctl -u cobaye -n 14 --no-pager
-Dec 23 17:28:43 srv-tilleuls systemd[1]: Starting Cobaye...
-Dec 23 17:28:43 srv-tilleuls cobaye[721]: uid=0(root) gid=0(root) groups=0(root)
-Dec 23 17:28:43 srv-tilleuls cobaye[721]: root:!$6$rKYlJZTxnZPIGyz6$QAnQyaG7QTnksUVAUZRSkOMIvImNTMwjdWXjsMegvihYeSTfnlz12PBjaqCnCDvuxutBSac/.XrQQX6ryaFdV1:20810:0:99999:7:::
-Dec 23 17:28:43 srv-tilleuls cobaye[721]: piege pose dans /etc/cron.d
-Dec 23 17:28:43 srv-tilleuls cobaye[721]: ac.crt
-Dec 23 17:28:43 srv-tilleuls cobaye[721]: srv-tilleuls.crt
-Dec 23 17:28:43 srv-tilleuls cobaye[721]: srv-tilleuls.csr
-Dec 23 17:28:43 srv-tilleuls cobaye[721]: Connection to 192.168.20.20 22 port [tcp/ssh] succeeded!
-Dec 23 17:28:43 srv-tilleuls cobaye[721]: le coffre repond
-Dec 23 17:28:43 srv-tilleuls systemd[1]: cobaye.service: Deactivated successfully.
-Dec 23 17:28:43 srv-tilleuls systemd[1]: Finished Cobaye.
+Dec 23 17:28:55 srv-tilleuls systemd[1]: Starting Cobaye...
+Dec 23 17:28:55 srv-tilleuls cobaye[723]: uid=0(root) gid=0(root) groups=0(root)
+Dec 23 17:28:55 srv-tilleuls cobaye[723]: root:!$6$I31KKZi3Z7SIljH0$OjQ.HUbS5KWf5tG25VfelHCQEsM221HELNexbAlfU21cAE6QL7kwxN.FKdrdzCPTDV8bUOI2.4SkL0mV6La4O0:20810:0:99999:7:::
+Dec 23 17:28:55 srv-tilleuls cobaye[723]: piege pose dans /etc/cron.d
+Dec 23 17:28:55 srv-tilleuls cobaye[723]: ac.crt
+Dec 23 17:28:55 srv-tilleuls cobaye[723]: srv-tilleuls.crt
+Dec 23 17:28:55 srv-tilleuls cobaye[723]: srv-tilleuls.csr
+Dec 23 17:28:55 srv-tilleuls cobaye[723]: Connection to 192.168.20.20 22 port [tcp/ssh] succeeded!
+Dec 23 17:28:55 srv-tilleuls cobaye[723]: le coffre repond
+Dec 23 17:28:55 srv-tilleuls systemd[1]: cobaye.service: Deactivated successfully.
+Dec 23 17:28:55 srv-tilleuls systemd[1]: Finished Cobaye.
 root@srv-tilleuls:~# rm -f /etc/cron.d/porte-derobee
 ```
 
@@ -154,9 +154,9 @@ root@srv-tilleuls:~# systemctl daemon-reload
 root@srv-tilleuls:~# rm /var/lib/rappels/a-rappeler.txt
 root@srv-tilleuls:~# systemctl start rappels
 root@srv-tilleuls:~# journalctl -u rappels -n 3 --no-pager
-Dec 23 17:28:43 srv-tilleuls rappels[736]: 1 rappel a faire
-Dec 23 17:28:43 srv-tilleuls systemd[1]: rappels.service: Deactivated successfully.
-Dec 23 17:28:43 srv-tilleuls systemd[1]: Finished Rappels de vaccins.
+Dec 23 17:28:55 srv-tilleuls rappels[738]: 1 rappel a faire
+Dec 23 17:28:55 srv-tilleuls systemd[1]: rappels.service: Deactivated successfully.
+Dec 23 17:28:55 srv-tilleuls systemd[1]: Finished Rappels de vaccins.
 root@srv-tilleuls:~# ls -l /var/lib/rappels
 total 4
 -rw-r----- 1 rappels rappels 35 Dec 23 17:28 a-rappeler.txt
@@ -189,13 +189,13 @@ root@srv-tilleuls:~# cp /etc/systemd/system/rappels.service.d/cage.conf /etc/sys
 root@srv-tilleuls:~# systemctl daemon-reload
 root@srv-tilleuls:~# systemctl start cobaye
 root@srv-tilleuls:~# journalctl -u cobaye -n 7 --no-pager
-Dec 23 17:28:43 srv-tilleuls systemd[1]: Starting Cobaye...
-Dec 23 17:28:43 srv-tilleuls cobaye[749]: uid=998(rappels) gid=998(rappels) groups=998(rappels),1000(veto)
-Dec 23 17:28:43 srv-tilleuls cobaye[749]: head: cannot open '/etc/shadow' for reading: Permission denied
-Dec 23 17:28:43 srv-tilleuls cobaye[749]: touch: cannot touch '/etc/cron.d/porte-derobee': Read-only file system
-Dec 23 17:28:43 srv-tilleuls cobaye[749]: ls: cannot access '/home/camille': Permission denied
-Dec 23 17:28:44 srv-tilleuls systemd[1]: cobaye.service: Deactivated successfully.
-Dec 23 17:28:44 srv-tilleuls systemd[1]: Finished Cobaye.
+Dec 23 17:28:55 srv-tilleuls systemd[1]: Starting Cobaye...
+Dec 23 17:28:55 srv-tilleuls cobaye[751]: uid=998(rappels) gid=998(rappels) groups=998(rappels),1000(veto)
+Dec 23 17:28:55 srv-tilleuls cobaye[751]: head: cannot open '/etc/shadow' for reading: Permission denied
+Dec 23 17:28:55 srv-tilleuls cobaye[751]: touch: cannot touch '/etc/cron.d/porte-derobee': Read-only file system
+Dec 23 17:28:55 srv-tilleuls cobaye[751]: ls: cannot access '/home/camille': Permission denied
+Dec 23 17:28:56 srv-tilleuls systemd[1]: cobaye.service: Deactivated successfully.
+Dec 23 17:28:56 srv-tilleuls systemd[1]: Finished Cobaye.
 root@srv-tilleuls:~# ls /etc/cron.d
 anacron  e2scrub_all  rapport-securite	sauvegarde  sentinelle
 ```
@@ -220,9 +220,9 @@ root@srv-tilleuls:~# systemctl status rappels --no-pager | head -n 8
      Loaded: loaded (/etc/systemd/system/rappels.service; static)
     Drop-In: /etc/systemd/system/rappels.service.d
              └─cage.conf
-     Active: failed (Result: exit-code) since Wed 2026-12-23 17:28:44 UTC; 110us ago
-    Process: 761 ExecStart=/home/camille/rappels (code=exited, status=203/EXEC)
-   Main PID: 761 (code=exited, status=203/EXEC)
+     Active: failed (Result: exit-code) since Wed 2026-12-23 17:28:56 UTC; 110us ago
+    Process: 763 ExecStart=/home/camille/rappels (code=exited, status=203/EXEC)
+   Main PID: 763 (code=exited, status=203/EXEC)
 ```
 
 Le service refuse de démarrer, avec un numéro mystérieux : `status=203/EXEC`. Apprenez à le reconnaître : `systemd` n'a **pas pu lancer** le programme. Le fichier existe, il est exécutable, la commande marche quand on la tape à la main… Mais pour le service, `/home` est vide : c'est nous qui l'avons demandé avec `ProtectHome=yes`.

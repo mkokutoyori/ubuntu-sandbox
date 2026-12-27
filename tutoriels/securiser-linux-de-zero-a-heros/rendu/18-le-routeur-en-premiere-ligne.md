@@ -86,7 +86,7 @@ R-TILLEULS(config-ext-nacl)#exit
 R-TILLEULS(config)#interface GigabitEthernet0/2
 R-TILLEULS(config-if)#ip access-group DEPUIS-INTERNET in
 R-TILLEULS(config-if)#end
-*Dec 23 16:00:42.720: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 16:00:37.122: %SYS-5-CONFIG_I: Configured from console by console
 R-TILLEULS#show access-lists
 Extended IP access list DEPUIS-INTERNET
     remark Trafic qui arrive d Internet
@@ -124,9 +124,9 @@ Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-23 16:00 UTC
 Nmap scan report for 192.168.20.20
 Host is up (0.0000010s latency).
 All 1000 scanned ports on 192.168.20.20 are in ignored states.
-Not shown: 997 filtered tcp ports (no-response), 3 filtered tcp ports (admin-prohibited)
+Not shown: 998 filtered tcp ports (no-response), 2 filtered tcp ports (admin-prohibited)
 
-Nmap done: 1 IP address (1 host up) scanned in 9.50 seconds
+Nmap done: 1 IP address (1 host up) scanned in 65.10 seconds
 ```
 
 Le site Web répond toujours (code 200). Le serveur de sauvegarde, lui, a disparu :
@@ -201,7 +201,7 @@ R-TILLEULS(config-line)#login local
 R-TILLEULS(config-line)#transport input ssh
 R-TILLEULS(config-line)#access-class ADMINISTRATION in
 R-TILLEULS(config-line)#end
-*Dec 23 16:00:45.322: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 16:00:39.523: %SYS-5-CONFIG_I: Configured from console by console
 R-TILLEULS#show ip ssh
 SSH Enabled - version 2.0
 Authentication timeout: 120 secs; Authentication retries: 3
@@ -236,7 +236,7 @@ R-TILLEULS(config)#ip ssh server algorithm mac hmac-sha2-256 hmac-sha2-512
 R-TILLEULS(config)#ip ssh server algorithm hostkey rsa-sha2-512 rsa-sha2-256
 R-TILLEULS(config)#ip ssh server algorithm encryption aes256-ctr aes128-ctr
 R-TILLEULS(config)#end
-*Dec 23 16:00:45.322: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 16:00:39.524: %SYS-5-CONFIG_I: Configured from console by console
 R-TILLEULS#show ip ssh
 SSH Enabled - version 2.0
 Authentication timeout: 120 secs; Authentication retries: 3
@@ -256,7 +256,7 @@ Nouvel essai :
 ```console
 user@pc-admin:~$ ssh admin@192.168.10.1 "show clock"
 (admin@192.168.10.1) Password:
-*16:00:45.323 UTC Wed Dec 23 2026
+*16:00:39.525 UTC Wed Dec 23 2026
 ```
 
 Camille s'est connectée et a lancé `show clock` à distance, avec son mot de passe. Vérifions que l'ACL `ADMINISTRATION` a bien travaillé, et que la configuration des lignes est en place :

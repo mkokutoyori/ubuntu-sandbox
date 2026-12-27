@@ -18,8 +18,8 @@ TARGET      SOURCE    FSTYPE OPTIONS
 └─/u01      /dev/sdb1 ext4   rw,relatime
 root@srv-tilleuls:~# df -h -x tmpfs
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/sda1        48G   73M   48G   1% /
-/dev/sda2       2.0G     0  2.0G   0% /boot
+/dev/sda1        48G   98M   48G   1% /
+/dev/sda2       2.0G  120M  1.9G   6% /boot
 /dev/sdb1       100G  1.0K  100G   1% /u01
 ```
 
@@ -110,17 +110,17 @@ Ouvrons maintenant la deuxième carte de l'attaquant. Au chapitre 7, nous avons 
 
 ```console
 root@srv-tilleuls:~# find / -xdev -perm -4000 -type f 2>/dev/null
-/usr/bin/sudo
+/usr/bin/newgrp
 /usr/bin/mount
 /usr/bin/umount
 /usr/bin/chfn
 /usr/bin/chsh
 /usr/bin/gpasswd
-/usr/bin/newgrp
-/usr/bin/su
 /usr/bin/passwd
+/usr/bin/sudo
+/usr/bin/su
 root@srv-tilleuls:~# ls -l /usr/bin/passwd
--rwsr-xr-x 1 root root 59976 Dec 23 14:00 /usr/bin/passwd
+-rwsr-xr-x 1 root root 59976 Dec  4 15:11 /usr/bin/passwd
 ```
 
 Dans l'affichage de `ls -l`, le bit SUID remplace le `x` du propriétaire par un `s` : `-rwsr-xr-x`. La liste est courte, et chacun a une bonne raison d'être là : `sudo` et `su` pour changer d'identité, `passwd`, `chsh`, `chfn` et `gpasswd` pour modifier son propre compte, `newgrp` pour changer de groupe, `mount` et `umount` pour monter un disque autorisé.
@@ -129,13 +129,13 @@ Son cousin, le bit **SGID** (*Set Group ID*), fait la même chose avec le groupe
 
 ```console
 root@srv-tilleuls:~# find / -xdev -perm -2000 -type f 2>/dev/null -exec ls -l {} \;
--rwxr-sr-x 1 root shadow 72184 Dec 23 14:00 /usr/bin/chage
--rwxr-sr-x 1 root shadow 23136 Dec 23 14:00 /usr/bin/expiry
--rwxr-sr-x 1 root tty 22912 Dec 23 14:00 /usr/bin/wall
--rwxr-sr-x 1 root _ssh 293304 Dec 23 14:00 /usr/bin/ssh-agent
--rwxr-sr-x 1 root crontab 39568 Dec 23 14:00 /usr/bin/crontab
--rwxr-sr-x 1 root shadow 26776 Dec 23 14:00 /usr/sbin/unix_chkpwd
--rwxr-sr-x 1 root shadow 22680 Dec 23 14:00 /usr/sbin/pam_extrausers_chkpwd
+-rwxr-sr-x 1 root tty 22912 Feb 21  2022 /usr/bin/wall
+-rwxr-sr-x 1 root crontab 39568 Mar 23  2022 /usr/bin/crontab
+-rwxr-sr-x 1 root _ssh 293304 Oct  8 17:31 /usr/bin/ssh-agent
+-rwxr-sr-x 1 root shadow 72184 Dec  4 15:11 /usr/bin/chage
+-rwxr-sr-x 1 root shadow 23136 Dec  4 15:11 /usr/bin/expiry
+-rwxr-sr-x 1 root shadow 26776 Mar 24  2022 /usr/sbin/unix_chkpwd
+-rwxr-sr-x 1 root shadow 22680 Mar 24  2022 /usr/sbin/pam_extrausers_chkpwd
 ```
 
 Ici, le `s` apparaît à la place du `x` du groupe. `chage`, qui affiche les dates d'expiration d'un mot de passe, appartient au groupe `shadow`, le seul groupe autorisé à lire `/etc/shadow`. `crontab`, qui enregistre les tâches planifiées d'un utilisateur, appartient au groupe `crontab`, le seul autorisé à écrire dans le dossier `/var/spool/cron/crontabs` : chacun peut y déposer sa liste de tâches, personne ne peut lire celle du voisin. `expiry` lit lui aussi `/etc/shadow` pour vous dire quand votre mot de passe expire, `wall` appartient au groupe `tty` pour écrire un message sur le terminal de chaque utilisateur connecté, et `unix_chkpwd` est l'aide de PAM qui vérifie le mot de passe d'un programme qui ne tourne pas en `root`, un économiseur d'écran par exemple. Chacun reçoit un seul droit, celui d'un groupe, jamais celui de `root` : c'est la bonne façon de donner un pouvoir.
@@ -144,9 +144,9 @@ Et `ping` ? Il a besoin d'envoyer des paquets ICMP bruts, ce qu'un utilisateur o
 
 ```console
 root@srv-tilleuls:~# getcap -r / 2>/dev/null
-/usr/bin/ping cap_net_raw=ep
-/usr/bin/arping cap_net_raw=ep
 /usr/bin/mtr-packet cap_net_raw=ep
+/usr/bin/arping cap_net_raw=ep
+/usr/bin/ping cap_net_raw=ep
 ```
 
 `=ep` signifie que la capacité est *permise* et *effective* dès le lancement du programme. Si `ping` contenait une faille, l'attaquant n'obtiendrait que le droit d'envoyer des paquets bruts, pas celui de lire `/etc/shadow`. Ajoutez donc `getcap -r /` à votre ronde : une capacité inattendue, `cap_setuid` ou `cap_dac_override` sur un programme inconnu, vaut une copie SUID de `bash`.
@@ -157,6 +157,7 @@ Pourquoi tant d'attention ? Parce qu'un programme SUID `root` est un **raccourci
 root@srv-tilleuls:~# cp /usr/bin/bash /var/tmp/.cache-x
 root@srv-tilleuls:~# chmod 4755 /var/tmp/.cache-x
 root@srv-tilleuls:~# find / -xdev -perm -4000 -type f -newer /usr/bin/passwd 2>/dev/null
+/usr/bin/sudo
 /var/tmp/.cache-x
 root@srv-tilleuls:~# rm /var/tmp/.cache-x
 ```
@@ -207,6 +208,7 @@ root@srv-tilleuls:~# dpkg -V
 ??5?????? c /etc/security/faillock.conf
 ??5?????? c /etc/security/pwquality.conf
 ??5?????? c /etc/login.defs
+missing   c /etc/init.d/nfs-kernel-server
 ??5?????? c /etc/ufw/sysctl.conf
 ```
 

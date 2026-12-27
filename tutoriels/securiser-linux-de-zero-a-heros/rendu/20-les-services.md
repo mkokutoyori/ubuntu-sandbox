@@ -59,11 +59,11 @@ Tous ces services ne sont pas joignables depuis le réseau. Pour savoir lesquels
 ```console
 root@srv-tilleuls:~# ss -tlnp
 State     Recv-Q    Send-Q       Local Address:Port        Peer Address:Port    Process
-LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=38,fd=4))
-LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=46,fd=3),("nginx",pid=45,fd=3),("nginx",pid=44,fd=3))
-LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=48,fd=3))
-LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=48,fd=4))
-LISTEN    0         32                       *:21                     *:*        users:(("vsftpd",pid=51,fd=3))
+LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=39,fd=4))
+LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=44,fd=3))
+LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=52,fd=3),("nginx",pid=51,fd=3),("nginx",pid=50,fd=3))
+LISTEN    0         32                       *:21                     *:*        users:(("vsftpd",pid=47,fd=3))
+LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=44,fd=4))
 ```
 
 Quatre programmes écoutent en TCP : `sshd` sur le port 22, `nginx` sur le port 80, `vsftpd` sur le port 21, et `systemd-resolve` sur le port 53, mais seulement à l'adresse `127.0.0.53`, celle de la boucle locale : il ne répond qu'aux programmes de la machine elle-même. Les trois autres sont nos portes sur le réseau.
@@ -84,7 +84,7 @@ Au chapitre 4, je vous ai promis de vous montrer pourquoi le FTP est si mal vu. 
 
 ```console
 root@srv-tilleuls:~# tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21 &
-[1] 54
+[1] 55
 tcpdump: listening on lo, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 root@srv-tilleuls:~# curl -s ftp://camille:Camille2024@127.0.0.1/
 -rw-r--r--    1 1000     1001          220 Dec 23 14:00 .bash_logout
@@ -95,15 +95,15 @@ drwx------    2 1000     1001         4096 Dec 23 14:00 .ssh
 30 packets captured
 30 packets received by filter
 0 packets dropped by kernel
-[1]+  Done                    tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21
 root@srv-tilleuls:~# tcpdump -r /tmp/ftp.pcap -A | grep -E "USER|PASS|230 "
 reading from file /tmp/ftp.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-16:00:55.525000 IP localhost.34916 > localhost.ftp: Flags [P.], seq 1:15, ack 21, win 511, options [nop,nop,TS val 7236900 ecr 7236900], length 14: FTP: USER camille
-.nm$.nm$USER camille
-16:00:55.525000 IP localhost.34916 > localhost.ftp: Flags [P.], seq 15:33, ack 55, win 511, options [nop,nop,TS val 7236900 ecr 7236900], length 18: FTP: PASS Camille2024
-.nm$.nm$PASS Camille2024
-16:00:55.525000 IP localhost.ftp > localhost.34916: Flags [P.], seq 55:78, ack 33, win 511, options [nop,nop,TS val 7236900 ecr 7236900], length 23: FTP: 230 Login successful.
-.nm$.nm$230 Login successful.
+16:00:49.726000 IP localhost.35226 > localhost.ftp: Flags [P.], seq 1:15, ack 21, win 511, options [nop,nop,TS val 7231100 ecr 7231100], length 14: FTP: USER camille
+.nV|.nV|USER camille
+16:00:49.726000 IP localhost.35226 > localhost.ftp: Flags [P.], seq 15:33, ack 55, win 511, options [nop,nop,TS val 7231100 ecr 7231100], length 18: FTP: PASS Camille2024
+.nV|.nV|PASS Camille2024
+16:00:49.726000 IP localhost.ftp > localhost.35226: Flags [P.], seq 55:78, ack 33, win 511, options [nop,nop,TS val 7231100 ecr 7231100], length 23: FTP: 230 Login successful.
+.nV|.nV|230 Login successful.
+[1]+  Done                    tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21
 ```
 
 Tout y est, en toutes lettres : `USER camille`, puis `PASS Camille2024`, et la réponse du serveur, `230 Login successful`. Quiconque peut observer le réseau entre un client et ce serveur (un poste infecté sur le même réseau, un équipement compromis, un câble branché au mauvais endroit) lit le mot de passe comme nous venons de le faire. Et ce mot de passe, c'est celui du compte de Camille, celui qui a le droit d'utiliser `sudo`.
@@ -120,15 +120,15 @@ Regardons d'abord ce que systemd sait de `vsftpd` :
 root@srv-tilleuls:~# systemctl status vsftpd
 ● vsftpd.service - vsftpd FTP server
      Loaded: loaded (/lib/systemd/system/vsftpd.service; enabled; vendor preset: enabled)
-     Active: active (running) since Wed 2026-12-23 16:00:40 UTC; 15s ago
-   Main PID: 51 (vsftpd)
+     Active: active (running) since Wed 2026-12-23 16:00:35 UTC; 14s ago
+   Main PID: 47 (vsftpd)
       Tasks: 1 (limit: 4665)
      Memory: 4.0M
         CPU: 0
      CGroup: /system.slice/vsftpd.service
-             └─51 /usr/sbin/vsftpd /etc/vsftpd.conf
+             └─47 /usr/sbin/vsftpd /etc/vsftpd.conf
 
-Dec 23 16:00:40 srv-tilleuls systemd[1]: Started vsftpd FTP server.
+Dec 23 16:00:35 srv-tilleuls systemd[1]: Started vsftpd FTP server.
 ```
 
 La ligne `Loaded` dit d'où vient la description du service (`/lib/systemd/system/vsftpd.service`) et, surtout, qu'il est `enabled` : **activé**, c'est-à-dire démarré automatiquement à chaque boot. `vendor preset: enabled` indique le choix par défaut d'Ubuntu, celui qui s'applique à l'installation du paquet. La ligne `Active` dit qu'il tourne en ce moment (`active (running)`).
@@ -198,12 +198,12 @@ Failed to start vsftpd.service: Unit vsftpd.service is masked.
 root@srv-tilleuls:~# systemctl status vsftpd
 ○ vsftpd.service
      Loaded: masked (Reason: Unit vsftpd.service is masked.)
-     Active: inactive (dead) since Wed 2026-12-23 16:00:55 UTC; now
+     Active: inactive (dead) since Wed 2026-12-23 16:00:49 UTC; now
 
-Dec 23 16:00:40 srv-tilleuls systemd[1]: Started vsftpd FTP server.
-Dec 23 16:00:55 srv-tilleuls systemd[1]: Stopping vsftpd FTP server...
-Dec 23 16:00:55 srv-tilleuls systemd[1]: vsftpd.service: Deactivated successfully.
-Dec 23 16:00:55 srv-tilleuls systemd[1]: Stopped vsftpd FTP server.
+Dec 23 16:00:35 srv-tilleuls systemd[1]: Started vsftpd FTP server.
+Dec 23 16:00:49 srv-tilleuls systemd[1]: Stopping vsftpd FTP server...
+Dec 23 16:00:49 srv-tilleuls systemd[1]: vsftpd.service: Deactivated successfully.
+Dec 23 16:00:49 srv-tilleuls systemd[1]: Stopped vsftpd FTP server.
 ```
 
 Masquer, c'est remplacer la description du service par un lien vers `/dev/null`, le « trou noir » de Linux. systemd ne trouve plus rien à démarrer, et le dit : `Unit vsftpd.service is masked`. La ligne `Loaded` l'annonce aussi, avec la raison. C'est la bonne solution pour un service qu'on doit garder installé, mais qui ne doit démarrer sous aucun prétexte.
@@ -221,7 +221,7 @@ Building dependency tree... Done
 Reading state information... Done
 The following packages will be REMOVED:
   vsftpd*
-0 upgraded, 0 newly installed, 1 to remove and 81 not upgraded.
+0 upgraded, 0 newly installed, 1 to remove and 82 not upgraded.
 Removing vsftpd (3.0.5-0ubuntu1.1) ...
 Purging configuration files for vsftpd (3.0.5-0ubuntu1.1) ...
 root@srv-tilleuls:~# ls /etc/vsftpd.conf
@@ -242,10 +242,10 @@ Un paquet installé n'est pas forcément un service qui tourne. Cherchons ce qui
 
 ```console
 root@srv-tilleuls:~# dpkg -l | grep -E "snmp|telnet"
-ii  inetutils-telnet             2:2.2-2                                       amd64        telnet client
-ii  snmp                         5.9.1+dfsg-1ubuntu2.8                         amd64        SNMP (Simple Network Management Protocol) applications
-ii  snmpd                        5.9.1+dfsg-1ubuntu2.8                         amd64        SNMP (Simple Network Management Protocol) agents
-ii  snmptrapd                    5.9.1+dfsg-1ubuntu2.8                         amd64        SNMP trap daemon
+ii  inetutils-telnet                 2:2.2-2                                       amd64        telnet client
+ii  snmp                             5.9.1+dfsg-1ubuntu2.8                         amd64        SNMP (Simple Network Management Protocol) applications
+ii  snmpd                            5.9.1+dfsg-1ubuntu2.8                         amd64        SNMP (Simple Network Management Protocol) agents
+ii  snmptrapd                        5.9.1+dfsg-1ubuntu2.8                         amd64        SNMP trap daemon
 root@srv-tilleuls:~# systemctl is-enabled snmpd
 disabled
 root@srv-tilleuls:~# systemctl is-active snmpd
@@ -256,7 +256,7 @@ Building dependency tree... Done
 Reading state information... Done
 The following packages will be REMOVED:
   snmpd* snmptrapd*
-0 upgraded, 0 newly installed, 2 to remove and 79 not upgraded.
+0 upgraded, 0 newly installed, 2 to remove and 80 not upgraded.
 Removing snmpd (5.9.1+dfsg-1ubuntu2.8) ...
 Purging configuration files for snmpd (5.9.1+dfsg-1ubuntu2.8) ...
 Removing snmptrapd (5.9.1+dfsg-1ubuntu2.8) ...
@@ -328,10 +328,10 @@ SUB    = The low-level unit activation state, values depend on unit type.
 13 loaded units listed.
 root@srv-tilleuls:~# ss -tlnp
 State     Recv-Q    Send-Q       Local Address:Port        Peer Address:Port    Process
-LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=38,fd=4))
-LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=46,fd=3),("nginx",pid=45,fd=3),("nginx",pid=44,fd=3))
-LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=48,fd=3))
-LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=48,fd=4))
+LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=39,fd=4))
+LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=44,fd=3))
+LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=52,fd=3),("nginx",pid=51,fd=3),("nginx",pid=50,fd=3))
+LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=44,fd=4))
 ```
 
 Treize services au lieu de quatorze, et trois programmes qui écoutent en TCP au lieu de quatre : `sshd` et `nginx` pour le réseau, `systemd-resolve` pour la machine elle-même. Chaque programme restant a une raison d'être, que vous savez expliquer. C'est le but de cet exercice : pas un serveur vide, mais un serveur dont on connaît chaque recoin.
