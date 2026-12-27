@@ -55,9 +55,9 @@ import { inFileOrder, unitFileProblems } from './systemd/UnitFileKeys';
 import type { UnitLoadState } from './systemd/properties/UnitProperties';
 import { UnitInspector, type InspectedMachine } from './systemd/properties/UnitInspector';
 import { canonicalBinPath } from './service/CriticalFiles';
-import {
-  runtimeArtifactsFor, runtimeDirectoryFor, UNIT_PIDFILE_DIRECTIVE, UNIT_RUNTIME_DIRECTORY,
-} from './service/RuntimeArtifacts';
+import type { NotifySender } from './systemd/NotifyAccess';
+import { runtimeArtifactsFor } from './service/RuntimeArtifacts';
+import { ownedDirectoriesOf, runtimeDirectoriesToRemove } from './systemd/UnitConfinement';
 import type { DynamicUserTable } from './nss/DynamicUserTable';
 import type { PortSpec } from '../../core/ports/PortNumber';
 import { md5Hex } from '../../../crypto/hash';
@@ -238,8 +238,7 @@ const DEFAULT_TARGETS: readonly DefaultTarget[] = [
 // ─── Default unit definitions ─────────────────────────────────────────
 
 /** A default unit to be installed at first boot. */
-interface DefaultUnit {
-  name: string;
+interface RenderedUnit {
   description: string;
   type: ServiceType;
   remainAfterExit?: boolean;
@@ -247,6 +246,10 @@ interface DefaultUnit {
   execReload?: string;
   user?: string;
   after?: string[];
+}
+
+interface DefaultUnit extends Partial<RenderedUnit> {
+  name: string;
   enabledByDefault: boolean;
   installedLocally?: boolean;
   verbatim?: string;
@@ -256,32 +259,18 @@ interface DefaultUnit {
 const BASE_UNITS: DefaultUnit[] = [
   {
     name: 'rsync',
-    description: 'fast remote file copy program daemon',
-    type: 'simple',
-    execStart: '/usr/bin/rsync --daemon --no-detach',
     enabledByDefault: false,
   },
   {
     name: 'unattended-upgrades',
-    description: 'Unattended Upgrades Shutdown',
-    type: 'simple',
-    execStart: '/usr/share/unattended-upgrades/unattended-upgrade-shutdown --wait-for-signal',
     enabledByDefault: true,
   },
   {
     name: 'lvm2-lvmpolld',
-    description: 'LVM2 poll daemon',
-    type: 'simple',
-    execStart: '/sbin/lvmpolld -t 60 -f',
     enabledByDefault: false,
   },
   {
     name: 'ssh',
-    description: 'OpenBSD Secure Shell server',
-    type: 'notify',
-    execStart: '/usr/sbin/sshd -D',
-    execReload: '/bin/kill -HUP $MAINPID',
-    after: ['network.target', 'auditd.service'],
     enabledByDefault: true,
   },
   {
@@ -294,176 +283,79 @@ const BASE_UNITS: DefaultUnit[] = [
     installedLocally: true,
   },
   {
-    // chrony (`docs/PRD-NTP-Tutoriel.md` §4). L'unite s'appelle `chrony`
-    // sur Debian et `chronyd` sur RHEL ; le tutoriel montre les deux, et
-    // un lecteur qui suit la colonne RHEL ne doit pas tomber sur un
-    // `Unit could not be found` qui ne lui apprendrait rien — l'alias
-    // est resolu par le gestionnaire.
     name: 'chrony',
-    description: 'chrony, an NTP client/server',
-    type: 'forking',
-    execStart: '/usr/sbin/chronyd -F 1',
-    execReload: '/bin/kill -HUP $MAINPID',
-    after: ['network.target'],
     enabledByDefault: true,
   },
   {
     name: 'cron',
-    description: 'Regular background program processing daemon',
-    type: 'simple',
-    execStart: '/usr/sbin/cron -f -P $EXTRA_OPTS',
     enabledByDefault: true,
-    verbatim: [
-      '[Unit]',
-      'Description=Regular background program processing daemon',
-      'Documentation=man:cron(8)',
-      'After=remote-fs.target nss-user-lookup.target',
-      '',
-      '[Service]',
-      'EnvironmentFile=-/etc/default/cron',
-      'ExecStart=/usr/sbin/cron -f -P $EXTRA_OPTS',
-      'IgnoreSIGPIPE=false',
-      'KillMode=process',
-      'Restart=on-failure',
-      '',
-      '[Install]',
-      'WantedBy=multi-user.target',
-      '',
-    ].join('\n'),
   },
   {
     name: 'rsyslog',
-    description: 'System Logging Service',
-    type: 'notify',
-    execStart: '/usr/sbin/rsyslogd -n -iNONE',
-    after: ['network.target'],
     enabledByDefault: true,
   },
   {
     name: 'atd',
-    description: 'Deferred execution scheduler',
-    type: 'forking',
-    execStart: '/usr/sbin/atd -f',
-    after: ['network.target'],
     enabledByDefault: true,
   },
   {
     name: 'systemd-resolved',
-    description: 'Network Name Resolution',
-    type: 'notify',
-    execStart: '/lib/systemd/systemd-resolved',
-    user: 'systemd-resolve',
     enabledByDefault: true,
   },
   {
     name: 'systemd-journald',
-    description: 'Journal Service',
-    type: 'notify',
-    execStart: '/lib/systemd/systemd-journald',
     enabledByDefault: true,
   },
   {
     name: 'auditd',
-    description: 'Security Auditing Service',
-    type: 'forking',
-    execStart: '/sbin/auditd',
-    execReload: '/sbin/auditctl -R /etc/audit/audit.rules',
-    after: ['local-fs.target'],
     enabledByDefault: true,
   },
   {
     name: 'systemd-logind',
-    description: 'User Login Management',
-    type: 'dbus',
-    execStart: '/lib/systemd/systemd-logind',
     enabledByDefault: true,
   },
   {
     name: 'dbus',
-    description: 'D-Bus System Message Bus',
-    type: 'dbus',
-    execStart: '/usr/bin/dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only',
-    user: 'messagebus',
     enabledByDefault: true,
   },
   {
     name: 'lldpd',
-    description: 'LLDP daemon',
-    type: 'notify',
-    execStart: '/usr/sbin/lldpd',
-    user: 'root',
-    after: ['network-online.target'],
     enabledByDefault: false,
   },
   {
     name: 'named',
-    description: 'BIND Domain Name Server',
-    type: 'forking',
-    execStart: '/usr/sbin/named -u bind',
-    execReload: '/usr/sbin/rndc reload',
-    user: 'bind',
-    after: ['network.target'],
     enabledByDefault: false,
   },
   {
     name: 'snmpd',
-    description: 'Simple Network Management Protocol (SNMP) daemon.',
-    type: 'simple',
-    execStart: '/usr/sbin/snmpd -f',
-    after: ['syslog.target', 'network.target'],
     enabledByDefault: false,
   },
   {
     name: 'snmptrapd',
-    description: 'Simple Network Management Protocol (SNMP) Trap daemon.',
-    type: 'simple',
-    execStart: '/usr/sbin/snmptrapd -f',
-    execReload: '/bin/kill -HUP $MAINPID',
-    after: ['network.target'],
+    enabledByDefault: false,
+  },
+  {
+    name: 'ifupdown-pre',
     enabledByDefault: false,
   },
   {
     name: 'networking',
-    description: 'Raise network interfaces',
-    type: 'oneshot',
-    remainAfterExit: true,
-    execStart: '/sbin/ifup -a --read-environment',
-    after: ['network-pre.target'],
     enabledByDefault: true,
   },
   {
     name: 'systemd-networkd',
-    description: 'Network Configuration',
-    type: 'notify',
-    execStart: '/lib/systemd/systemd-networkd',
-    execReload: '/bin/kill -HUP $MAINPID',
-    user: 'systemd-network',
-    after: ['network-pre.target'],
     enabledByDefault: true,
   },
   {
     name: 'NetworkManager',
-    description: 'Network Manager',
-    type: 'dbus',
-    execStart: '/usr/sbin/NetworkManager --no-daemon',
-    after: ['dbus.service', 'network-pre.target'],
     enabledByDefault: false,
   },
   {
     name: 'ufw',
-    description: 'Uncomplicated firewall',
-    type: 'oneshot',
-    remainAfterExit: true,
-    execStart: '/lib/ufw/ufw-init start quiet',
-    after: ['local-fs.target'],
     enabledByDefault: true,
   },
   {
     name: 'apparmor',
-    description: 'Load AppArmor profiles',
-    type: 'oneshot',
-    remainAfterExit: true,
-    execStart: '/lib/apparmor/apparmor.systemd reload',
     enabledByDefault: true,
   },
 ];
@@ -471,29 +363,15 @@ const BASE_UNITS: DefaultUnit[] = [
 const PACKAGED_UNITS: DefaultUnit[] = [
   {
     name: 'postgresql',
-    description: 'PostgreSQL RDBMS',
-    type: 'oneshot',
-    remainAfterExit: true,
-    execStart: '/bin/true',
     enabledByDefault: true,
     verbatim: POSTGRESQL_UNIT_FILE,
   },
   {
     name: 'mysql',
-    description: 'MySQL Community Server',
-    type: 'notify',
-    execStart: '/usr/sbin/mysqld',
-    user: 'mysql',
-    after: ['network.target'],
     enabledByDefault: true,
   },
   {
     name: 'netfilter-persistent',
-    description: 'netfilter persistent configuration',
-    type: 'oneshot',
-    remainAfterExit: true,
-    execStart: '/usr/sbin/netfilter-persistent start',
-    after: ['systemd-modules-load.service', 'local-fs.target'],
     enabledByDefault: true,
     verbatim: [
       '[Unit]',
@@ -518,19 +396,10 @@ const PACKAGED_UNITS: DefaultUnit[] = [
   },
   {
     name: 'fail2ban',
-    description: 'Fail2Ban Service',
-    type: 'forking',
-    execStart: '/usr/bin/fail2ban-server -xf start',
-    after: ['network.target', 'iptables.service'],
     enabledByDefault: true,
   },
   {
     name: 'strongswan-starter',
-    description: 'strongSwan IPsec IKEv1/IKEv2 daemon using ipsec.conf',
-    type: 'simple',
-    execStart: '/usr/sbin/ipsec start --nofork',
-    execReload: '/usr/sbin/ipsec reload',
-    after: ['network-online.target'],
     enabledByDefault: true,
     verbatim: [
       '[Unit]',
@@ -549,11 +418,6 @@ const PACKAGED_UNITS: DefaultUnit[] = [
   },
   {
     name: 'radvd',
-    description: 'Router advertisement daemon for IPv6',
-    type: 'forking',
-    execStart: '/usr/sbin/radvd --logmethod stderr_clean',
-    execReload: '/bin/kill -HUP $MAINPID',
-    after: ['network.target'],
     enabledByDefault: true,
   },
   {
@@ -566,11 +430,6 @@ const PACKAGED_UNITS: DefaultUnit[] = [
   },
   {
     name: 'vsftpd',
-    description: 'vsftpd FTP server',
-    type: 'simple',
-    execStart: '/usr/sbin/vsftpd /etc/vsftpd.conf',
-    execReload: '/bin/kill -HUP $MAINPID',
-    after: ['network.target'],
     enabledByDefault: false,
   },
 ];
@@ -581,64 +440,47 @@ const BOOT_LISTENER = listenerUnit(ORACLE_CONFIG.SID, DEFAULT_LISTENER, 1521);
 const SERVER_UNITS: DefaultUnit[] = [
   {
     name: 'smbd',
-    description: 'Samba SMB Daemon',
-    type: 'notify',
-    execStart: '/usr/sbin/smbd --foreground --no-process-group $SMBDOPTIONS',
-    execReload: '/bin/kill -HUP $MAINPID',
-    after: ['network.target'],
     enabledByDefault: false,
   },
   {
     name: 'apache-htcacheclean',
-    description: 'Disk Cache Cleaning Daemon for Apache HTTP Server',
-    type: 'forking',
-    execStart: '/usr/bin/htcacheclean -d $HTCACHECLEAN_DAEMON_INTERVAL -p $HTCACHECLEAN_PATH -l $HTCACHECLEAN_SIZE $HTCACHECLEAN_OPTIONS',
     enabledByDefault: false,
   },
   {
     name: 'apache2',
-    description: 'The Apache HTTP Server',
-    type: 'forking',
-    execStart: '/usr/sbin/apachectl start',
     enabledByDefault: false,
     verbatim: APACHE2_UNIT_FILE,
   },
   {
     name: 'isc-dhcp-server',
-    description: 'ISC DHCP IPv4 server',
-    type: 'forking',
-    execStart: '/usr/sbin/dhcpd -4 -q -cf /etc/dhcp/dhcpd.conf',
-    user: 'root',
-    after: ['network-online.target'],
     enabledByDefault: false,
   },
   {
     name: 'isc-dhcp-server6',
-    description: 'ISC DHCP IPv6 server',
-    type: 'forking',
-    execStart: '/usr/sbin/dhcpd -6 -q -cf /etc/dhcp/dhcpd6.conf',
-    user: 'root',
-    after: ['network-online.target'],
     enabledByDefault: false,
   },
   {
     name: 'rpcbind',
-    description: 'RPC bind portmap service',
-    type: 'forking',
-    execStart: '/sbin/rpcbind -f -w',
-    user: '_rpc',
-    after: ['network.target'],
     enabledByDefault: false,
   },
   {
-    name: 'nfs-kernel-server',
-    description: 'NFS server and services',
-    type: 'oneshot',
-    remainAfterExit: true,
-    execStart: '/usr/sbin/rpc.nfsd',
-    execReload: '/usr/sbin/exportfs -r',
-    user: 'root',
-    after: ['network.target', 'rpcbind.service'],
+    name: 'nfs-server',
+    enabledByDefault: false,
+  },
+  {
+    name: 'nfs-mountd',
+    enabledByDefault: false,
+  },
+  {
+    name: 'nfsdcld',
+    enabledByDefault: false,
+  },
+  {
+    name: 'nfs-idmapd',
+    enabledByDefault: false,
+  },
+  {
+    name: 'rpc-statd',
     enabledByDefault: false,
   },
   {
@@ -703,9 +545,6 @@ const SERVER_UNITS: DefaultUnit[] = [
   },
   {
     name: 'nginx',
-    description: 'A high performance web server and a reverse proxy server',
-    type: 'forking',
-    execStart: '/usr/sbin/nginx',
     enabledByDefault: false,
     verbatim: NGINX_UNIT_FILE,
   },
@@ -724,21 +563,11 @@ const SERVER_UNITS: DefaultUnit[] = [
     execStart: BOOT_LISTENER.execStart,
     user: BOOT_LISTENER.user,
     enabledByDefault: true,
+    installedLocally: true,
     verbatim: renderInstalledUnit(BOOT_LISTENER),
   },
   {
     name: 'freeradius',
-    description: 'FreeRADIUS multi-protocol policy server',
-    type: 'forking',
-    execStart: '/usr/sbin/freeradius',
-    execReload: '/usr/sbin/freeradius -Cm -lstdout',
-    user: 'freerad',
-    after: ['network.target'],
-    // Active out of the box, like oracle-ohasd — the RADIUS engine has
-    // been reachable unconditionally on LinuxServer since PRD-RADIUS
-    // Phase 8; this unit adds real `systemctl stop/start/restart/reload`
-    // control (and clients.conf/users-driven config) on top of that,
-    // without changing the default-on behaviour existing labs rely on.
     enabledByDefault: true,
   },
 ];
@@ -811,7 +640,7 @@ export const SERVICE_LISTENERS: Readonly<Record<string, ServiceListenerSpec>> = 
   mysql: { processName: 'mysqld', sockets: [{ port: 3306, protocol: 'tcp' }] },
   postgresql: { processName: 'postgres', sockets: [{ port: 5432, protocol: 'tcp' }] },
   rpcbind: { processName: 'rpcbind', sockets: [{ port: 111, protocol: 'tcp' }] },
-  'nfs-kernel-server': {
+  'nfs-server': {
     processName: 'nfsd',
     sockets: [{ port: 2049, protocol: 'tcp' }, { port: 20048, protocol: 'tcp' }],
   },
@@ -838,19 +667,28 @@ export type ServiceLifecycleListener = (
 
 const VENDOR_UNITS: ReadonlySet<string> = new Set([...BASE_UNITS, ...SERVER_UNITS, ...PACKAGED_UNITS].map(({ name }) => name));
 
-const VENDOR_DAEMONS: ReadonlySet<string> = new Set([...BASE_UNITS, ...SERVER_UNITS, ...PACKAGED_UNITS]
-  .filter(({ type }) => type !== 'oneshot')
-  .map(({ execStart }) => (executablePathOf(execStart) ?? '').split('/').pop() ?? ''));
+let vendorDaemons: ReadonlySet<string> | null = null;
+
+function readVendorDaemons(): ReadonlySet<string> {
+  const programs = [...BASE_UNITS, ...SERVER_UNITS, ...PACKAGED_UNITS].flatMap((unit) => {
+    const { type, execStart } = parseUnitFile(renderUnitFile(unit));
+    return type === 'oneshot' ? [] : [(executablePathOf(execStart) ?? '').split('/').pop() ?? '', SERVICE_LISTENERS[unit.name]?.processName ?? ''];
+  });
+  return new Set(programs.filter((program) => program !== ''));
+}
 
 export function isVendorDaemon(program: string): boolean {
-  return VENDOR_DAEMONS.has(program);
+  return (vendorDaemons ??= readVendorDaemons()).has(program);
 }
 
 const UNKNOWN_HOST: SpecifierHost = {
   hostname: () => 'localhost', machineId: () => '', bootId: () => '', kernelRelease: () => '', architecture: () => 'x86-64',
 };
 
-const DROPS_PRIVILEGES_TO: Readonly<Record<string, string>> = { chrony: '_chrony', atd: 'daemon', dbus: 'messagebus', named: 'bind' };
+const DROPS_PRIVILEGES_TO: Readonly<Record<string, string>> = {
+  chrony: '_chrony', atd: 'daemon', dbus: 'messagebus', named: 'bind',
+  'isc-dhcp-server': 'dhcpd', 'isc-dhcp-server6': 'dhcpd', rpcbind: '_rpc', snmpd: 'Debian-snmp',
+};
 
 function processUserOf(u: { readonly name: string; readonly user: string }): string {
   return DROPS_PRIVILEGES_TO[u.name] ?? (u.user || 'root');
@@ -1316,7 +1154,8 @@ export class LinuxServiceManager {
   private graphNode(u: LinuxService): UnitNode {
     const entries = [ETC_UNIT_DIR, SYSTEM_UNIT_DIR].flatMap((directory) => this.vfs.listDirectory(`${directory}/${fullUnitName(u.name)}.wants`) ?? []);
     const ordersItsWants = u.name.endsWith('.target');
-    if (entries.length === 0 && !ordersItsWants) return u;
+    const triggered = this.triggeredUnit(u);
+    if (entries.length === 0 && !ordersItsWants && triggered === null) return u;
     const linked = entries.map((e) => e.name.replace(/\.service$/, '')).filter((name) => this.units.has(name));
     const wants = [...new Set([...u.wants, ...linked])];
     return {
@@ -1327,7 +1166,7 @@ export class LinuxServiceManager {
       partOf: u.partOf,
       conflicts: u.conflicts,
       after: ordersItsWants ? [...new Set([...u.after, ...u.requires, ...wants, ...u.bindsTo])] : u.after,
-      before: u.before,
+      before: triggered === null ? u.before : [...u.before, unitName(triggered)],
     };
   }
 
@@ -1488,8 +1327,19 @@ export class LinuxServiceManager {
     return whenReady(this.runStartJob(u, patient), left);
   }
 
+  private launchedByHand: string | null = null;
+
+  launchByHand(name: string): OperationResult {
+    this.launchedByHand = name;
+    try {
+      return this.start(name);
+    } finally {
+      this.launchedByHand = null;
+    }
+  }
+
   private declinedByConditions(u: LinuxService): OperationResult | null {
-    if (u.state === 'activating' || u.enabled === 'masked' || this.hasBadSetting(u)) return null;
+    if (this.launchedByHand === u.name || u.state === 'activating' || u.enabled === 'masked' || this.hasBadSetting(u)) return null;
     const { conditions, asserts } = u.conditions;
     const check = (list: readonly UnitCondition[]): UnitCheck => ({ holds: list.length === 0 || this.testConditions(u, list), usec: this.nowUsec() });
     u.conditionCheck = check(conditions);
@@ -1929,6 +1779,12 @@ export class LinuxServiceManager {
     this.emitLifecycle('reload', u.name);
     this.replaceWorkers(u.name);
     return { ok: true };
+  }
+
+  notified(sender: NotifySender, tags: readonly string[]): void {
+    const id = this.inspector().unitOfProcess(sender.pid);
+    const unit = id === null ? undefined : this.unitNamed(unitName(id));
+    if (unit !== undefined) this.runs?.notified(unit, sender, tags);
   }
 
   reloadOrRestart(name: string): OperationResult {
@@ -2713,8 +2569,8 @@ export class LinuxServiceManager {
    * gives it no chance and the files outlive it.
    */
   private writeRuntimeArtifacts(u: LinuxService): void {
-    const runtimeDir = runtimeDirectoryFor(u.name);
-    if (runtimeDir) this.vfs.mkdirp(runtimeDir, 0o755, 0, 0);
+    if (this.runs !== null) this.runs.createDirectories(u);
+    else for (const { path, permissions } of ownedDirectoriesOf(u)) this.vfs.mkdirp(path, permissions, 0, 0);
     for (const a of runtimeArtifactsFor(u.name)) {
       const dir = a.path.slice(0, a.path.lastIndexOf('/'));
       if (dir) this.vfs.mkdirp(dir, 0o755, 0, 0);
@@ -2743,8 +2599,7 @@ export class LinuxServiceManager {
   private clearRuntimeDirectory(u: LinuxService): void {
     const pidFile = u.settings?.pidFile;
     if (pidFile) this.vfs.deleteFile(pidFile);
-    const dir = runtimeDirectoryFor(u.name);
-    if (dir) this.vfs.rmrf(dir);
+    for (const path of runtimeDirectoriesToRemove(u)) this.vfs.rmrf(path);
   }
 
   private deactivate(u: LinuxService): OperationResult {
@@ -2897,7 +2752,7 @@ export class LinuxServiceManager {
     }
     for (const [name, target] of Object.entries(DISTRIBUTION_UNIT_LINKS)) this.linkUnit(`${SYSTEM_UNIT_DIR}/${name}`, target);
     for (const [name, content] of Object.entries(DISTRIBUTION_UNIT_FILES)) {
-      if (!name.endsWith('.socket') || this.vfs.exists(`${SYSTEM_UNIT_DIR}/${name}`)) continue;
+      if (!/\.(socket|target)$/.test(name) || this.vfs.exists(`${SYSTEM_UNIT_DIR}/${name}`)) continue;
       this.vfs.writeFile(`${SYSTEM_UNIT_DIR}/${name}`, content, 0, 0, 0o022);
     }
 
@@ -2995,17 +2850,6 @@ function renderUnitFile(u: DefaultUnit): string {
   lines.push(`Type=${u.type}`);
   if (u.remainAfterExit) lines.push('RemainAfterExit=yes');
   lines.push(`ExecStart=${u.execStart}`);
-  // Only the units Debian really gives the directive to. systemd is told
-  // where the pid lives when it cannot follow the fork itself; a
-  // `Type=simple` unit like cron never says, even though cron does write
-  // one (see service/RuntimeArtifacts.ts).
-  const pidFile = UNIT_PIDFILE_DIRECTIVE[u.name];
-  if (pidFile) lines.push(`PIDFile=${pidFile}`);
-  // The directive that decides whether this unit's residue survives a
-  // `kill -9` — systemd removes the directory the moment the unit stops
-  // OR fails (see service/RuntimeArtifacts.ts).
-  const runtimeDir = UNIT_RUNTIME_DIRECTORY[u.name];
-  if (runtimeDir) lines.push(`RuntimeDirectory=${runtimeDir}`);
   if (u.execReload) lines.push(`ExecReload=${u.execReload}`);
   if (u.user) lines.push(`User=${u.user}`);
   lines.push('Restart=on-failure');

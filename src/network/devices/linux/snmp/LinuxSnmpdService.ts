@@ -1,3 +1,4 @@
+import { SNMPD_CONFIG_PATH } from './SnmpdFiles';
 import type { IEventBus } from '@/events/EventBus';
 import type { IScheduler } from '@/events/Scheduler';
 import { SnmpAgent, type SnmpHost } from '../../../snmp/SnmpAgent';
@@ -16,7 +17,6 @@ import { netSnmpEngineId } from '../../../snmp/v3/EngineIds';
 import { UsmEngine, type UsmAgentUser } from '../../../snmp/v3/UsmEngine';
 import { PortNumber } from '../../../core/ports/PortNumber';
 
-export const SNMPD_CONFIG_PATH = '/etc/snmp/snmpd.conf';
 export const SNMPD_LOCAL_CONFIG_PATH = '/etc/snmp/snmpd.local.conf';
 export const SNMPD_PROCESS_NAME = 'snmpd';
 const DEFAULT_LISTEN_ADDRESS = 'udp:161';
@@ -28,6 +28,7 @@ const LOG_ERR = 3;
 
 export interface SnmpdPlatform extends ListenPlatform, LogSinks {
   readFile(path: string): string | null;
+  filesIn(directory: string): readonly string[] | null;
   writeFile(path: string, text: string): void;
   host(): SnmpHost;
   bus(): IEventBus;
@@ -133,6 +134,8 @@ export class LinuxSnmpdService {
     });
     const { config, diagnostics } = parseSnmpdConfig(files, {
       resolveHost: (name) => this.platform.resolveHost(name),
+      configFilesIn: (directory) => this.platform.filesIn(directory),
+      readConfigFile: (path) => this.platform.readFile(path),
       mibSearchPath: () => netSnmpMibSearchPath(this.platform.home()),
     });
     for (const diagnostic of diagnostics) {

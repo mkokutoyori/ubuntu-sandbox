@@ -1,4 +1,4 @@
-import { IPAddress, type UDPPacket } from '../core/types';
+import { IPAddress, IPv6Address, type UDPPacket } from '../core/types';
 
 export interface ListenSpec {
   readonly text: string;
@@ -14,7 +14,7 @@ export interface Endpoint {
 export interface ListenPlatform {
   udpBind(address: string, port: number, listener: (datagram: ListenDatagram) => void): boolean;
   udpClose(address: string, port: number): void;
-  isLocalAddress(address: IPAddress): boolean;
+  isLocalAddress(address: IPAddress | IPv6Address): boolean;
   resolveHost(name: string): IPAddress | null;
 }
 
@@ -27,6 +27,7 @@ export interface ListenDatagram {
   readonly payload: unknown;
 }
 
+const BRACKETED_IPV6 = /^(?:(?:udp6|udpv6|udpipv6):)?\[([^\]]+)\](?::(\d+))?$/i;
 const PRIVILEGED_PORT_LIMIT = 1024;
 const UNSUPPORTED_TRANSPORT = /^(udp6|tcp|tcp6|unix|udpipv6|tcpipv6|ipx|aal5pvc|dtlsudp|tlstcp|ssh):|^\//i;
 
@@ -40,6 +41,9 @@ export const EADDRNOTAVAIL = (text: string): string => failure(text, '99 ("Canno
 export const EPROTONOSUPPORT = (text: string): string => failure(text, '93 ("Protocol not supported")');
 
 export function parseListenSpec(text: string, defaultPort: number, resolve: (name: string) => IPAddress | null): ListenSpec | { error: string } {
+  const bracketed = BRACKETED_IPV6.exec(text);
+  const sixth = bracketed === null ? null : IPv6Address.tryParse(bracketed[1]);
+  if (sixth !== null) return { text, address: sixth.toString(), port: bracketed?.[2] === undefined ? defaultPort : Number(bracketed[2]) };
   if (UNSUPPORTED_TRANSPORT.test(text)) return { error: EPROTONOSUPPORT(text) };
   const endpoint = text.replace(/^(udp|udpipv4):/i, '');
   if (/^\d+$/.test(endpoint)) return { text, address: '0.0.0.0', port: Number(endpoint) };
@@ -64,7 +68,7 @@ export function openListeners(
     const spec = parseListenSpec(text, defaultPort, (name) => platform.resolveHost(name));
     if ('error' in spec) return fail(spec.error);
     if (callerUid !== 0 && spec.port < PRIVILEGED_PORT_LIMIT) return fail(EACCES(spec.text));
-    if (spec.address !== '0.0.0.0' && !platform.isLocalAddress(new IPAddress(spec.address))) return fail(EADDRNOTAVAIL(spec.text));
+    if (spec.address !== '0.0.0.0' && !platform.isLocalAddress(IPAddress.tryParse(spec.address) ?? new IPv6Address(spec.address))) return fail(EADDRNOTAVAIL(spec.text));
     if (!platform.udpBind(spec.address, spec.port, (datagram) => deliver(spec.port, datagram))) return fail(EADDRINUSE(spec.text));
     endpoints.push({ address: spec.address, port: spec.port });
   }

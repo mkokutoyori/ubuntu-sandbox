@@ -2,6 +2,7 @@ import { IPAddress, IPv6Address, SubnetMask } from '@/network/core/types';
 import type { LinuxService } from '../service/LinuxService';
 import type { DirectoryCover } from '../VirtualFileSystem';
 import { MountEntry, type MountTable } from '../MountTable';
+import { parseBoolean } from './ConfigFiles';
 import { sandboxOf, type UnitSandbox } from './UnitSandbox';
 
 type Access = 'ro' | 'rw';
@@ -60,6 +61,11 @@ export function ownedDirectoriesOf(u: LinuxService): readonly OwnedDirectory[] {
     const permissions = written === undefined ? 0o755 : parseInt(written[written.length - 1], 8);
     return namesOf(u, setting).map((name) => ({ path: `${root}/${name}`, permissions }));
   });
+}
+
+export function runtimeDirectoriesToRemove(u: LinuxService): readonly string[] {
+  if (parseBoolean(u.settings?.directives.RuntimeDirectoryPreserve?.at(-1) ?? 'no') === true) return [];
+  return ownedDirectoriesOf(u).map(({ path }) => path).filter((path) => path.startsWith(`${EXEC_DIRECTORIES.RuntimeDirectory.root}/`));
 }
 
 export function directoryEnvironmentOf(u: LinuxService): Record<string, string> {

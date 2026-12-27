@@ -63,6 +63,11 @@ export function postfixProcesses(): DaemonProcesses {
   };
 }
 
+export function dhcpdProcesses(family: '4' | '6', files: { readonly pid: string; readonly conf: string }, interfaces: readonly string[]): DaemonProcesses {
+  const command = ['dhcpd', '-user', 'dhcpd', '-group', 'dhcpd', '-f', `-${family}`, '-pf', files.pid, '-cf', files.conf, ...interfaces];
+  return { command: command.join(' '), comm: 'dhcpd', workers: [] };
+}
+
 export function unattendedUpgradesProcesses(): DaemonProcesses {
   return {
     command: '/usr/bin/python3 /usr/share/unattended-upgrades/unattended-upgrade-shutdown --wait-for-signal',

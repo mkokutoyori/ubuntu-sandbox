@@ -76,6 +76,7 @@ export class LinuxService extends OSService implements ServiceUnit {
   activates?: string;
   lastExit?: { code?: number; signal?: string; pid?: number };
   failedReason?: string;
+  statusText?: string;
   startLimitHit?: boolean;
   autoRestartPending?: boolean;
   runState?: RunState;

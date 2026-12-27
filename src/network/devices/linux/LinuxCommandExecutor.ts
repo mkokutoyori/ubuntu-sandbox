@@ -617,7 +617,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   // Lookup
   'which', 'whereis', 'command', 'locate', 'updatedb', 'man', 'whatis', 'apropos', 'mandb', 'manpath',
   // System / processes / time
-  'crontab', 'run-parts', 'at', 'atq', 'atrm', 'batch', 'anacron', 'busctl', 'systemd-analyze', 'systemd-cgls', 'systemd-detect-virt', 'systemd-escape', 'systemd-id128', 'systemd-path', 'systemd-run', 'clear', 'reset', 'date', 'uptime', 'umask', 'ulimit', 'true', 'false',
+  'crontab', 'run-parts', 'at', 'atq', 'atrm', 'batch', 'anacron', 'busctl', 'systemd-analyze', 'systemd-cgls', 'systemd-detect-virt', 'systemd-escape', 'systemd-notify', 'systemd-id128', 'systemd-path', 'systemd-run', 'clear', 'reset', 'date', 'uptime', 'umask', 'ulimit', 'true', 'false',
   'runlevel', 'hostnamectl', 'timedatectl', 'localectl',
   'exit', 'help', 'ps', 'top', 'htop', 'free', 'vmstat', 'mpstat', 'pidstat', 'iostat', 'dstat', 'df', 'du', 'mount', 'umount', 'findmnt',
   'pkill', 'pgrep', 'pstree', 'pidof', 'killall',
@@ -2900,7 +2900,8 @@ export class LinuxCommandExecutor {
     }
     const p = this.processMgr.get(pid);
     if (!p) return '/';
-    if (p.serviceName) return this.serviceMgr.controlGroupOf(p.serviceName);
+    const service = this.serviceOf(p);
+    if (service !== undefined) return this.serviceMgr.controlGroupOf(service);
     if (p.pid === 1) return '/init.scope';
     if (isKernelThread(p)) return '/';
     const daemonUnit = DAEMON_UNITS[p.comm];
@@ -7546,6 +7547,11 @@ export class LinuxCommandExecutor {
     } finally {
       this.unitsAwaited--;
     }
+  }
+
+  private serviceOf(process: ProcessInfo): string | undefined {
+    for (let at: ProcessInfo | undefined = process; at !== undefined && at.pid > 1; at = this.processMgr.get(at.ppid)) if (at.serviceName) return at.serviceName;
+    return undefined;
   }
 
   private readonly scopes = new Map<number, string>();

@@ -99,7 +99,7 @@ import { GLIBC_POLICY, type DestinationPolicy } from '../layers/internet/Destina
 import { LinuxNginxService, type NginxHostFs } from './linux/http/nginx/LinuxNginxService';
 import { LinuxRsyncDaemon } from './linux/rsync/LinuxRsyncDaemon';
 import { accountsOf } from './linux/rsync/LinuxRsyncClient';
-import { apacheProcesses, chronydProcesses, nginxProcesses, postfixProcesses, unattendedUpgradesProcesses, sshdProcesses } from './linux/service/DaemonProcesses';
+import { apacheProcesses, chronydProcesses, nginxProcesses, dhcpdProcesses, postfixProcesses, unattendedUpgradesProcesses, sshdProcesses } from './linux/service/DaemonProcesses';
 import { LinuxTftpdService } from './linux/tftp/LinuxTftpdService';
 import { LinuxVsftpdService, VSFTPD_DIED, isVsftpdOops, vsftpdSocket } from './linux/ftp/LinuxVsftpdService';
 import { LinuxRadvdService, type RadvdPortView, RADVD_CONFIG_PATH } from './linux/radvd/LinuxRadvdService';
@@ -252,7 +252,9 @@ import { deriveLinkStates, type LinkState } from './linux/net/LinkState';
 import type { Netdev } from './linux/net/Netdev';
 import { publishNetworkdState, retireNetworkdState, type StateFileOwner } from './linux/net/NetworkdStateFiles';
 import { LinuxDhcpd6Service } from './linux/dhcp/LinuxDhcpd6Service';
-import { seedDhcpdFiles } from './linux/dhcp/DhcpdFiles';
+import { DHCPD6_CONF_PATH, DHCPD6_PID_PATH, DHCPD_CONF_PATH, DHCPD_DEFAULTS_PATH, DHCPD_PID_PATH, seedDhcpdFiles } from './linux/dhcp/DhcpdFiles';
+import { seedSnmpdFiles } from './linux/snmp/SnmpdFiles';
+import { parseDhcpdInterfaces } from './linux/dhcp/DhcpdConfig';
 
 import { bindDnsUdpServer, DNS_PORT } from '../dns/transport/DnsUdpTransport';
 
@@ -2311,7 +2313,7 @@ export abstract class LinuxMachine extends EndHost
       hostnameOf: (ip) => findEquipmentByIp(ip)?.getHostname() ?? null,
       now: () => this.executor.simulatedDate(),
     });
-    this.executor.registerServiceSocketServer('nfs-kernel-server', this.nfsService);
+    this.executor.registerServiceSocketServer('nfs-server', this.nfsService);
     this.executor.registerServiceSocketServer('rpcbind', this.nfsService);
     this.executor.nfsService = this.nfsService;
     this.executor.nfsMounts = new NfsMountedFileSystem(new NfsClient(
@@ -2402,6 +2404,9 @@ export abstract class LinuxMachine extends EndHost
       this.nginxService?.workerUser() ?? WEB_SERVER_USER,
       this.nginxService?.workerCount(this.executor.hardware.cpu.logicalCpus) ?? 1,
     ));
+    const dhcpdInterfaces = (family: 'v4' | 'v6'): string[] => parseDhcpdInterfaces(this.executor.vfs.readFile(DHCPD_DEFAULTS_PATH) ?? '', family);
+    this.executor.serviceMgr.describeDaemon('isc-dhcp-server', () => dhcpdProcesses('4', { pid: DHCPD_PID_PATH, conf: DHCPD_CONF_PATH }, dhcpdInterfaces('v4')));
+    this.executor.serviceMgr.describeDaemon('isc-dhcp-server6', () => dhcpdProcesses('6', { pid: DHCPD6_PID_PATH, conf: DHCPD6_CONF_PATH }, dhcpdInterfaces('v6')));
     this.executor.serviceMgr.describeDaemon('postfix', postfixProcesses);
     this.executor.serviceMgr.describeDaemon('unattended-upgrades', unattendedUpgradesProcesses);
     this.executor.serviceMgr.describeDaemon('chrony', chronydProcesses);
@@ -2828,10 +2833,12 @@ export abstract class LinuxMachine extends EndHost
 
   private initSnmpd(): void {
     const executor = this.executor;
+    seedSnmpdFiles(executor.vfs);
     const pid = (): number => executor.serviceMgr.status('snmpd')?.mainPid ?? 1;
     const priorityNames: Record<number, string> = { 3: 'err', 4: 'warning', 6: 'info' };
     const service = new LinuxSnmpdService({
       readFile: (path) => executor.readFile(path),
+      filesIn: (directory) => executor.vfs.listDirectory(directory)?.map(({ name }) => name) ?? null,
       writeFile: (path, text) => { executor.vfs.writeFile(path, text, 0, 0, 0o022); },
       appendFile: (path, text) => executor.vfs.writeFile(path, text, 0, 0, 0o022, true),
       udpBind: (address, port, listener) => this.bindDaemonUdp(address, port, listener, SNMPD_PROCESS_NAME, pid()),
@@ -2839,7 +2846,7 @@ export abstract class LinuxMachine extends EndHost
         if (address === '0.0.0.0') this.udpClose(port, undefined, pid());
         else this.udpCloseAddress(address, port);
       },
-      isLocalAddress: (address) => this.isLocalAddress(address),
+      isLocalAddress: (address) => (address instanceof IPv6Address ? this.isLocalAddress6(address) : this.isLocalAddress(address)),
       resolveHost: (name) => {
         const found = forwardAddressOf(executor.nss, name);
         return found === null ? null : IPAddress.tryParse(found);
@@ -2919,7 +2926,7 @@ export abstract class LinuxMachine extends EndHost
         if (address === '0.0.0.0') this.udpClose(port, undefined, pid());
         else this.udpCloseAddress(address, port);
       },
-      isLocalAddress: (address) => this.isLocalAddress(address),
+      isLocalAddress: (address) => (address instanceof IPv6Address ? this.isLocalAddress6(address) : this.isLocalAddress(address)),
       forward: (destination, destinationPort, payload) => {
         const session = SnmpClientSession.open(this.snmpClientHost(), SNMPTRAPD_PROCESS_NAME);
         if (session === null) return false;

@@ -7,6 +7,7 @@ import { parseBoolean } from './ConfigFiles';
 import { ServiceRun, type RunState, type ServiceResult } from './ServiceRun';
 import type { ServiceSettings } from './ServiceSettings';
 import type { UnitIdentity, UnitPrograms } from './UnitPrograms';
+import { NOTIFY_SOCKET, notifyAccessOf, refusalOfNotification, type NotifySender } from './NotifyAccess';
 import { confinementOf, directoryEnvironmentOf, ownedDirectoriesOf } from './UnitConfinement';
 import { sandboxOf } from './UnitSandbox';
 import { fullUnitName } from './DependencyGraph';
@@ -83,6 +84,10 @@ export class ServiceRuns {
 
   private readonly waiting = new Set<string>();
 
+  createDirectories(unit: LinuxService): void {
+    this.programs.createDirectories(identityOf(unit));
+  }
+
   start(unit: LinuxService, patient = false): Eventual<OperationResult & { result?: ServiceResult }> {
     unit.nRestarts = this.restarts.get(unit.name)?.count ?? 0;
     unit.startRateLimited = startLimitReached(unit, this.ledger.now());
@@ -97,6 +102,7 @@ export class ServiceRuns {
     const settings = unit.settings;
     if (settings === undefined) return { ok: false };
     unit.failedReason = undefined;
+    unit.statusText = undefined;
     unit.finishedCommands = [];
     unit.lastExit = undefined;
     unit.mainStartUsec = undefined;
@@ -105,14 +111,16 @@ export class ServiceRuns {
     let result: ServiceResult = 'success';
     let startFailed = false;
     const identity = identityOf(unit);
+    const access = notifyAccessOf(unit.type, settings.directives);
+    const notifies: Record<string, string> = access === 'none' ? {} : { NOTIFY_SOCKET };
     this.programs.createDirectories(identity);
     const service: LiveService = {
       settings, identity, stopRequested: false,
-      run: new ServiceRun({ type: unit.type, remainAfterExit: unit.remainAfterExit, settings }, {
+      run: new ServiceRun({ type: unit.type, remainAfterExit: unit.remainAfterExit, settings, notifyAccess: access }, {
         spawn: (command, key, main, variables, ended) => {
           const startUsec = this.nowUsec();
           const process = this.programs.spawn(
-            identity, settings, command, main ? null : unit.mainPid ?? null, variables, (end) => {
+            identity, settings, command, main ? null : unit.mainPid ?? null, { ...(main || access === 'exec' || access === 'all' ? notifies : {}), ...variables }, (end) => {
               if (typeof process !== 'string') this.commandFinished(unit, { key, argv: command.argv.join(' '), pid: process.pid, startUsec, exitUsec: this.nowUsec(), ...exitOf(end) });
               if (!main) unit.controlPid = undefined;
               ended(end);
@@ -173,6 +181,28 @@ export class ServiceRuns {
     if (service === undefined) return undefined;
     service.run.reload();
     return this.awaiting(unit.name, () => service.run.subState !== 'reload', patient);
+  }
+
+  notified(unit: LinuxService, { pid, uid }: NotifySender, tags: readonly string[]): void {
+    const service = this.live.get(unit.name);
+    if (service === undefined) return;
+    const { run, settings } = service;
+    const refusal = refusalOfNotification(notifyAccessOf(unit.type, settings.directives), pid, unit.mainPid ?? null, run.controlPid);
+    if (refusal !== null) {
+      this.ledger.journal(unit, refusal, 'warning');
+      return;
+    }
+    this.followAnnouncedMain(unit, run, tags.find((tag) => tag.startsWith('MAINPID='))?.slice('MAINPID='.length), uid);
+    run.notify(tags);
+    const status = tags.find((tag) => tag.startsWith('STATUS='))?.slice('STATUS='.length);
+    if (status !== undefined) unit.statusText = status;
+  }
+
+  private followAnnouncedMain(unit: LinuxService, run: ServiceRun, announced: string | undefined, uid: number): void {
+    if (announced === undefined || !run.acceptsMainPid) return;
+    const pid = /^[1-9]\d*$/.test(announced) ? Number(announced) : null;
+    if (pid === null) this.ledger.journal(unit, `Failed to parse MAINPID= field in notification message, ignoring: ${announced}`, 'warning');
+    else if (uid === 0 || this.members(unit.name).includes(pid)) run.followMain(pid);
   }
 
   resetFailed(name: string): void {

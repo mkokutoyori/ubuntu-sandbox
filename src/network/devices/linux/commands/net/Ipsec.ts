@@ -74,7 +74,7 @@ function start(ctx: LinuxCommandContext): IpsecResult {
   if (starterRunning(ctx)) {
     return result('', 0, `${banner}\nstarter is already running (${STARTER_PID} exists) -- no fork done`);
   }
-  const started = ctx.executor.serviceMgr.start(UNIT);
+  const started = ctx.executor.serviceMgr.launchByHand(UNIT);
   if (!started.ok) return result('', 1, started.error ?? banner);
   return result('', 0, banner);
 }
