@@ -1,6 +1,7 @@
+import { deadInMs, ospfNeighborRole } from './ospfNeighborRole';
 import type {
   KeyLifetime, OspfDatabaseFacts, OspfInterfaceFacts, OspfLsaFacts, RipDatabaseRow,
-  OspfStatusAreaFacts, OspfStatusFacts,
+  OspfNeighborFacts, OspfStatusAreaFacts, OspfStatusFacts,
 } from './DynamicRoutingTypes';
 import {
   ETHERTYPE_IPV4, IPAddress, IP_PROTO_OSPF, MACAddress, RIP_METRIC_INFINITY, SubnetMask,
@@ -379,25 +380,18 @@ export class FirewallRouting {
     this.ospf?.processPacket(iface, source, packet);
   }
 
-  ospfNeighbors(): ReadonlyArray<{
-    routerId: string; priority: number; state: string; address: string; iface: string;
-  }> {
-    const found: Array<{
-      routerId: string; priority: number; state: string; address: string; iface: string;
-    }> = [];
-
-    for (const [name, iface] of this.ospf?.getInterfaces() ?? new Map()) {
-      for (const [, neighbour] of iface.neighbors ?? new Map()) {
-        found.push({
-          routerId: neighbour.routerId,
-          priority: neighbour.priority ?? 1,
-          state: neighbour.state,
-          address: neighbour.ipAddress ?? '',
-          iface: name,
-        });
-      }
-    }
-    return found;
+  ospfNeighbors(): readonly OspfNeighborFacts[] {
+    const engine = this.ospf;
+    if (!engine) return [];
+    return [...engine.getInterfaces()].flatMap(([name, iface]) => [...iface.neighbors.values()].map((neighbour) => ({
+      routerId: neighbour.routerId,
+      priority: neighbour.priority,
+      state: neighbour.state,
+      role: ospfNeighborRole(iface, neighbour.ipAddress),
+      deadInMs: deadInMs(iface, neighbour.lastHelloReceived, engine.now()),
+      address: neighbour.ipAddress,
+      iface: name,
+    })));
   }
 
   ospfDatabase(): OspfDatabaseFacts | null {

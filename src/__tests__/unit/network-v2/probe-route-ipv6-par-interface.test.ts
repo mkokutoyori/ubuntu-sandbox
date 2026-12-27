@@ -70,10 +70,10 @@ async function maquette() {
 }
 
 describe('une route IPv6 par interface existe', () => {
-  it('la forme par INTERFACE paraît dans la table, SANS « via »', async () => {
+  it('la forme par INTERFACE paraît dans la table, directement connectee', async () => {
     const { routeur } = await maquette();
     const table = await routeur.executeCommand('show ipv6 route');
-    expect(table).toContain('S  2001:db8:5::/64 [1/0], GigabitEthernet0/1');
+    expect(table).toContain('S   2001:DB8:5::/64 [1/0]\n     via GigabitEthernet0/1, directly connected');
   });
 
   it('la sollicitation de voisin vise la DESTINATION, jamais ::', async () => {
@@ -118,6 +118,6 @@ describe('une route IPv6 par interface existe', () => {
   it('TEMOIN : la forme par SAUT SUIVANT marche toujours', async () => {
     const { routeur } = await maquette();
     const table = await routeur.executeCommand('show ipv6 route');
-    expect(table).toContain('S  2001:db8:6::/64 [1/0], via 2001:db8:1::2');
+    expect(table).toContain('S   2001:DB8:6::/64 [1/0]\n     via 2001:DB8:1::2');
   });
 });

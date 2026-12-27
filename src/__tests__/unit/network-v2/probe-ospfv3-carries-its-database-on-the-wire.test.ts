@@ -202,8 +202,8 @@ describe('areas', () => {
   it('a border router turns prefixes into Inter-Area-Prefix-LSAs and names the ASBR', async () => {
     const { r3 } = await borderLab();
     const table = await type(r3, 'show ipv6 route');
-    expect(table).toContain('OI  2001:db8:1::1/128 [110/2]');
-    expect(table).toContain('OE1  2001:db8:99::/48 [110/52]');
+    expect(table).toContain('OI  2001:DB8:1::1/128 [110/2]');
+    expect(table).toContain('OE1 2001:DB8:99::/48 [110/52]');
     const types = [...engineOf(r3).getLSDB().areas.get('1')!.values()].map((lsa) => lsa.lsType);
     expect(types).toContain(0x2003);
     expect(types).toContain(0x2004);
@@ -214,8 +214,8 @@ describe('areas', () => {
     const { r3 } = await borderLab('area 1 stub', 'area 1 stub');
     const table = await type(r3, 'show ipv6 route');
     expect(table).toContain('OI  ::/0 [110/2]');
-    expect(table).toContain('OI  2001:db8:1::1/128');
-    expect(table).not.toContain('2001:db8:99::');
+    expect(table).toContain('OI  2001:DB8:1::1/128');
+    expect(table).not.toContain('2001:DB8:99::');
     expect(engineOf(r3).getLSDB().external.size).toBe(0);
   });
 
@@ -223,7 +223,7 @@ describe('areas', () => {
     const { r3 } = await borderLab('area 1 stub no-summary\narea 1 default-cost 7', 'area 1 stub');
     const table = await type(r3, 'show ipv6 route');
     expect(table).toContain('OI  ::/0 [110/8]');
-    expect(table).not.toContain('2001:db8:1::1');
+    expect(table).not.toContain('2001:DB8:1::1');
   });
 
   it('two routers that disagree on the stub flag do not become neighbours', async () => {
@@ -235,12 +235,12 @@ describe('areas', () => {
   it('`area range` replaces the components, and withdrawing it brings them back', async () => {
     const { r1, r2 } = await borderLab('area 1 range 2001:db8:3::/48');
     const table = () => type(r1, 'show ipv6 route');
-    expect(await table()).toContain('OI  2001:db8:3::/48');
-    expect(await table()).not.toContain('2001:db8:3::3/128');
+    expect(await table()).toContain('OI  2001:DB8:3::/48');
+    expect(await table()).not.toContain('2001:DB8:3::3/128');
     await type(r2, 'configure terminal\nipv6 router ospf 1\nno area 1 range 2001:db8:3::/48\nend');
     clock.advance(20_000);
-    expect(await table()).toContain('OI  2001:db8:3::3/128');
-    expect(await table()).not.toContain('2001:db8:3::/48');
+    expect(await table()).toContain('OI  2001:DB8:3::3/128');
+    expect(await table()).not.toContain('2001:DB8:3::/48');
   });
 
   it('a virtual link carries unicast packets across the transit area', async () => {
@@ -257,7 +257,7 @@ describe('areas', () => {
     const virtual = seen.filter(({ destination }) => destination === '2001:db8:34::4' || destination === '2001:db8:23::2');
     expect(virtual.length).toBeGreaterThan(0);
     expect(virtual.every(({ hopLimit, packet }) => hopLimit > 1 && /^0(\.0\.0\.0)?$/.test(packet.areaId))).toBe(true);
-    expect(await type(r1, 'show ipv6 route')).toContain('O  2001:db8:4::4/128 [110/3]');
+    expect(await type(r1, 'show ipv6 route')).toContain('O   2001:DB8:4::4/128 [110/3]');
     expect(await type(r1, 'ping ipv6 2001:db8:4::4')).toContain('Success rate is 100 percent');
   });
 });
@@ -268,14 +268,14 @@ describe('what happens to the link happens to the routes', () => {
     const cable = link(r1, GI0, r2, GI0);
     await type(r1, `${process('1.1.1.1')}${attached(GI0, '2001:db8:12::1/64', 0)}end`);
     await type(r2, `${process('2.2.2.2')}${attached('Loopback0', '2001:db8:2::2/128', 0)}${attached(GI0, '2001:db8:12::2/64', 0)}end`);
-    expect(await type(r1, 'show ipv6 route')).toContain('2001:db8:2::2/128');
+    expect(await type(r1, 'show ipv6 route')).toContain('2001:DB8:2::2/128');
     cable.disconnect();
     clock.advance(20_000);
     expect(statesOf(r1)).toEqual([]);
-    expect(await type(r1, 'show ipv6 route')).not.toContain('2001:db8:2::2/128');
+    expect(await type(r1, 'show ipv6 route')).not.toContain('2001:DB8:2::2/128');
     link(r1, GI0, r2, GI0);
     clock.advance(20_000);
-    expect(await type(r1, 'show ipv6 route')).toContain('2001:db8:2::2/128');
+    expect(await type(r1, 'show ipv6 route')).toContain('2001:DB8:2::2/128');
   });
 
   it('two keys that differ keep the neighbours apart, the same key brings them together', async () => {
@@ -387,7 +387,7 @@ describe('over a tunnel', () => {
     expect(statesOf(r1)).toEqual(['2.2.2.2 Full']);
     expect(engineOf(r1).getInterface('Tunnel0')!.state).toBe('PointToPoint');
     expect(underlay).toEqual([]);
-    expect(await type(r1, 'show ipv6 route')).toMatch(/O {2}2001:db8:2::1\/128 \[110\/1000\], via fe80::\S+, Tunnel0/);
+    expect(await type(r1, 'show ipv6 route')).toMatch(/O {3}2001:DB8:2::1\/128 \[110\/1000\]\n {5}via FE80::\S+, Tunnel0/);
     expect(await type(r1, 'ping ipv6 2001:db8:2::1')).toContain('Success rate is 100 percent');
   });
 });
@@ -402,7 +402,7 @@ describe('Cisco and Huawei speak the same protocol', () => {
     await type(huawei, `system-view\nipv6\nospfv3 1\nrouter-id 2.2.2.2\nquit\ninterface ${port}\nipv6 enable\nipv6 address 2001:db8:12::2/64\nundo shutdown\n`
       + 'ospfv3 1 area 0\nospfv3 cost 5\nquit\ninterface LoopBack0\nipv6 enable\nipv6 address 2001:db8:2::2/128\nospfv3 1 area 0\nquit');
     expect(statesOf(cisco)).toEqual(['2.2.2.2 Full']);
-    expect(await type(cisco, 'show ipv6 route')).toContain('O  2001:db8:2::2/128 [110/1]');
+    expect(await type(cisco, 'show ipv6 route')).toContain('O   2001:DB8:2::2/128 [110/1]');
     expect(await type(huawei, 'display ospfv3 routing-table')).toMatch(/2001:db8:1::1\/128 {2}intra-area {2}cost 5/);
     const configuration = await type(huawei, 'display current-configuration');
     expect(configuration).toMatch(/\nospfv3 1\n router-id 2\.2\.2\.2\n/);

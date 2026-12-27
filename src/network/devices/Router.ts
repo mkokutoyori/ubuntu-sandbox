@@ -687,6 +687,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       sendFrame: (iface, frame) => { this.sendFrame(iface, frame); },
       getArpEntry: (ip) => this.arpTable.get(ip),
       checksOspfMtu: () => this.checksOspfMtu(),
+      ospfLoopbacksAreFree: () => this.ospfLoopbacksAreFree(),
       tunnelEndpoints: () => this.tunnels.farEndpoints(),
       originateIpv4: (packet, destination) => this.sendSelfOriginatedIPv4(packet, destination),
       getACLEngine: () => this.aclEngine,
@@ -1985,6 +1986,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
 
   protected checksOspfMtu(): boolean { return false; }
 
+  protected ospfLoopbacksAreFree(): boolean { return false; }
+
   /** Create the vendor-specific CLI shell */
   protected abstract createShell(): IRouterShell;
 
@@ -2553,11 +2556,17 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       ?? (nextHop ? this._findInterfaceForIPv6(nextHop)?.getName() : undefined) ?? '';
     const entry = this.ipv6Engine.addStaticRoute(
       prefix.getNetworkPrefix(prefixLength), prefixLength, nextHop, ifaceName, metric, opts?.iface !== undefined);
-    if (opts?.preference !== undefined) entry.preference = opts.preference;
+    if (opts?.preference !== undefined) { entry.preference = opts.preference; entry.ad = opts.preference; }
     this.ospfIntegration.staticRoutesChanged();
     Logger.info(this.id, 'router:ipv6-route-add',
       `${this.name}: static route ${prefix}/${prefixLength} via ${nextHop} metric ${metric}`);
     return true;
+  }
+
+  removeIPv6StaticRoute(prefix: IPv6Address, prefixLength: number, exit?: { nextHop?: IPv6Address; iface?: string }): boolean {
+    const removed = this.ipv6Engine.removeStaticRoutes(prefix.getNetworkPrefix(prefixLength), prefixLength, exit);
+    if (removed) this.ospfIntegration.staticRoutesChanged();
+    return removed;
   }
 
   setIPv6DefaultRoute(
@@ -2568,7 +2577,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     this.ipv6Engine.setDefaultRoute(nextHop, ifaceName, metric);
     const table = this.ipv6Engine.getRoutingTableInternal();
     const entry = table[table.length - 1];
-    if (entry && opts?.preference !== undefined) entry.preference = opts.preference;
+    if (entry && opts?.preference !== undefined) { entry.preference = opts.preference; entry.ad = opts.preference; }
     this.ospfIntegration.staticRoutesChanged();
     return true;
   }

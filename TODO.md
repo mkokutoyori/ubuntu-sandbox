@@ -2795,6 +2795,15 @@ client n'est enregistre aupres d'une session) et `Uptime: 00:00:03`
 ici). Les ecrire avec des zeros annoncerait une mesure qui n'a pas lieu.
 
 
+### [ospf] ce que les vues refaites sur captures laissent ouvert
+- `show ip ospf database` : le bit DC des options n'est jamais pose par le moteur, donc les vues ecrivent `No DC` la ou un IOS par defaut
+  ecrit `DC` ; le poser suppose le traitement `DoNotAge` de la RFC 1793, qui n'existe pas dans `ospf/LinkStateEngine.ts`.
+- `% Route not found` de `show ipv6 route <prefixe>` et de `no ipv6 route` : texte non atteste par une capture (cisco.com refuse la lecture).
+- Une route `Null0` jette en silence en IPv4 comme en IPv6 ; un vrai IOS renvoie un ICMP « unreachable » (`ip unreachables` de `Null0`), que
+  le simulateur ne modelise pas : il n'a pas d'interface `Null0` a configurer.
+- VRP : `display ospf interface`, `display ospf lsdb` gardent une mise en page propre au simulateur, et la vue annonce un cout 1 pour une
+  loopback que son LSA porte a 0 (pages Huawei illisibles d'ici, aucune capture libre trouvee).
+
 ### [ospfv3] ce qui reste a sourcer ou a construire
 L'echange OSPFv3 est reel (moteur commun `ospf/LinkStateEngine.ts`). Restent :
 - **Textes non sources** : dans `show ipv6 ospf database`, seules les colonnes des sections Router et Net viennent d'une
@@ -2807,8 +2816,6 @@ L'echange OSPFv3 est reel (moteur commun `ospf/LinkStateEngine.ts`). Restent :
 - **Un seul processus par routeur** : `ipv6 router ospf 2` ouvre le processus deja lance.
 - **Pas de `debug ipv6 ospf`** ; `debug ip ospf` ne montre plus les evenements d'OSPFv3.
 - La `distance` des routes OSPFv3 vaut toujours 110 (la commande n'existe pas dans `ipv6 router ospf`).
-- `show ipv6 route` ne porte ni les locales `L`, ni la mise en page d'IOS (adresses en capitales, saut a la ligne avant `via`) :
-  captures disponibles dans Genie (`ShowIpv6Route`), a reprendre avec les tests qui lisent la forme actuelle.
 
 ### [acl/ipsec] l'autre moitie de « Crypto Access Check on Clear-Text Packets »
 La moitie ENTRANTE est fermee : une liste `in` ne rejuge plus le paquet
@@ -2952,13 +2959,7 @@ on veut laisser passer le temps. Le voisinage passe a FULL, R-AKWA est DR
   maintenant ses trois mots, mais ses valeurs par defaut (cout 1, type 2)
   sont celles que le code portait deja : `official_docs/` n'a aucune
   reference Huawei, donc rien ne les atteste.
-- `show ip ospf database` : la section « Type-5 AS External Link States »
-  porte les cinq colonnes que la reference decrit (Link ID, ADV Router, Age,
-  Seq#, Checksum) et PAS la colonne Tag, qu'aucun exemple officiel ne montre.
-  La reference montre aussi `database external` SANS `detail` comme un bloc
-  detaille par LSA (`Metric Type`, `TOS: 0`, `Metric:`…) ; le simulateur
-  imprime un tableau et ne filtre pas sur un `<ls-id>` tape. `show ip ospf`
-  n'imprime ni les trois lignes `Supports …` ni le bloc `Redistributing
+- `show ip ospf` n'imprime ni les trois lignes `Supports …` ni le bloc `Redistributing
   External Routes from,` (le seul exemple officiel est
   `static, includes subnets in redistribution`).
 - `show ip ospf interface brief` ecrit l'etat `DROTH` pour un routeur ni DR

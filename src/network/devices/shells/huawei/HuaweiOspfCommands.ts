@@ -937,7 +937,6 @@ export function registerOSPFDisplayCommands(trie: CommandTrie, getRouter: () => 
   trie.register('display ospf vlink', 'Display OSPF virtual links', () => displayOspfVlink(getRouter()));
   trie.register('display ospf abr-asbr', 'Display OSPF border routers', () => displayOspfAbrAsbr(getRouter()));
   trie.register('display ospf statistics', 'Display OSPF statistics', () => displayOspfStatistics(getRouter()));
-  trie.register('display ip routing-table protocol ospf', 'Display OSPF routes', () => displayRoutingTableOspf(getRouter()));
   trie.register('display ospf routing', 'Display OSPF routing table', () => displayOspfRouting(getRouter()));
 
   // OSPFv3 display commands
@@ -1326,21 +1325,6 @@ function displayOspfStatistics(router: Router): string {
     lines.push(`    Area ${areaId}: ${routerLsas} router LSA(s), ${networkLsas} network LSA(s), ${summaryLsas} summary LSA(s)`);
   }
 
-  return lines.join('\n');
-}
-
-function displayRoutingTableOspf(router: Router): string {
-  const rt = (router as any).routingTable as any[];
-  const lines: string[] = ['OSPF Routing Table:'];
-  for (const r of rt) {
-    if (r.type === 'ospf') {
-      const netStr = r.network.toString();
-      const cidr = maskToCIDR(r.mask.toString());
-      const nh = r.nextHop ? `via ${r.nextHop}` : 'directly connected';
-      lines.push(`O    ${netStr}/${cidr} [110/${r.metric}] ${nh}, ${r.iface}`);
-    }
-  }
-  if (lines.length === 1) lines.push('  (No OSPF routes)');
   return lines.join('\n');
 }
 

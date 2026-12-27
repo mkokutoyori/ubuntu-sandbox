@@ -77,6 +77,8 @@ const HUAWEI_UDP_OWNERS: ReadonlyMap<number, string> = new Map([
 ]);
 
 export class HuaweiRouter extends Router {
+  protected override ospfLoopbacksAreFree(): boolean { return true; }
+
   private readonly lldpAgent: LldpAgent;
   private readonly vrrpAgent: VrrpAgent;
   private readonly ntpAgent: NtpAgent;
