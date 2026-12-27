@@ -1573,6 +1573,8 @@ export interface IFileSystemProvider {
     acl: Array<{ principal: string; type: string; permissions: string[]; inherit?: readonly string[]; inherited?: boolean; generic?: boolean }>;
   } | null;
   /** Set the owner of a path. Returns true on success. */
+  mayReadPermissions?(path: string): boolean;
+  mayChangePermissions?(path: string): boolean;
   setOwner(path: string, owner: string): boolean;
   /** Add an ACE (Access Control Entry) to a path. Returns true on success. */
   addAce(path: string, ace: { principal: string; type: 'allow' | 'deny'; permissions: string[] }): boolean;

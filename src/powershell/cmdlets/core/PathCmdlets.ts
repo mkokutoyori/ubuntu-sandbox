@@ -4,6 +4,7 @@
  * Test-Path delegates to the filesystem provider (or testPathHook via runtime).
  */
 
+import { UNAUTHORIZED_OPERATION } from './EventLogCmdlets';
 import type { AceInheritFlag } from '@/network/devices/windows/WindowsFileSystem';
 import { rightsToken } from '@/network/devices/windows/WinIcacls';
 import { getWsmanItem, isWsmanPath, listWsmanItems, newWsmanItem, removeWsmanItem, setWsmanItem, wsmanItemExists } from './WsmanPaths';
@@ -2009,6 +2010,7 @@ export class GetAclCmdlet implements ICmdlet {
     const fs = ctx.providers.filesystem;
     if (!fs || !path) { ctx.emitError("Get-Acl : Cannot bind argument to parameter 'Path' because it is an empty string."); return null; }
     if (!fs.exists(path)) { missingPath(ctx, fs, path); return null; }
+    if (fs.mayReadPermissions?.(path) === false) { ctx.emitError(`Get-Acl: ${UNAUTHORIZED_OPERATION}`); return null; }
     const acl = fs.getAcl(path);
     if (!acl) {
       ctx.emitError(`Get-Acl : Cannot retrieve ACL for '${path}'.`);
@@ -2207,6 +2209,7 @@ export class SetAclCmdlet implements ICmdlet {
       ctx.emitError("Set-Acl : Cannot process argument because the value of argument 'AclObject' is not valid.");
       return null;
     }
+    if (fs.mayChangePermissions?.(path) === false) { ctx.emitError(`Set-Acl: ${UNAUTHORIZED_OPERATION}`); return null; }
     const rec = aclObj as Record<string, PSValue>;
     if (rec['AreAccessRulesProtected'] !== undefined) {
       fs.setAclProtected(path, isTruthyPSValue(rec['AreAccessRulesProtected']));

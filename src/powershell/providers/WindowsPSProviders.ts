@@ -365,6 +365,12 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
     if (previous !== null) this.pc.announceDescriptorChange(abs, previous);
     return true;
   }
+  mayReadPermissions(path: string): boolean {
+    return this.pc.currentMayReadPermissions(this.abs(path));
+  }
+  mayChangePermissions(path: string): boolean {
+    return this.pc.currentMayChangePermissions(this.abs(path));
+  }
   setOwner(path: string, owner: string): boolean {
     return this.fs().setOwner(this.abs(path), owner);
   }
