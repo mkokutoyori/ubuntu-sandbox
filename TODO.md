@@ -339,73 +339,6 @@ OpenSSH rend par `kex_exchange_identification: Connection closed by
 remote host`) n'est pas source : la documentation Cisco n'est pas
 joignable d'ici. Le livre ne montre pas ce refus.
 
-### [linux] vsftpd : `listen_ipv6=YES` n'ecoute pas en double pile, et `/var/log/vsftpd.log` n'existe pas
-
-Mesure en portant le `/etc/vsftpd.conf` du paquet jammy (chapitre 20 du
-livre de securite Linux). `listen` et `listen_ipv6` sont rangees parmi les
-directives sans effet (`HARMLESS_DIRECTIVES`) : le service ecoute toujours
-`0.0.0.0:21`, la ou `listen_ipv6=YES` ouvre une socket `::` qui accepte
-aussi l'IPv4 (`ss` ecrit `*:21`, et les clients IPv4 apparaissent en
-`::ffff:a.b.c.d`). La pile TCP n'a pas de socket double pile
-(`IPV6_V6ONLY` a 0, la valeur par defaut de `net.ipv6.bindv6only`) : c'est
-la brique a construire, et les chapitres 1, 4 et 15 du livre, qui citent
-`0.0.0.0:21`, seront a reecrire avec elle. Par ailleurs `xferlog_enable=YES`
-fait ecrire a vsftpd `CONNECT`, `OK LOGIN`, `FAIL LOGIN` et les transferts
-dans `/var/log/vsftpd.log` (`logging.c` de vsftpd 3.0.5, lisible dans le
-tarball `vsftpd_3.0.5.orig.tar.gz` de archive.ubuntu.com) ; le simulateur
-n'ecrit rien.
-
-### [linux] chronyd ecoute le port 123 sans directive `allow`
-
-Mesure en preparant le chapitre 20 du livre de securite Linux : `ss -ulnp`
-montre `0.0.0.0:123 users:(("chronyd",...))` avec le `chrony.conf` de jammy,
-qui n'a aucune directive `allow`. chrony 4.2 (`ntp_io.c`, `NIO_Initialise` :
-`acquisitionport` vaut -1, donc `permanent_server_sockets` est faux ;
-`ntp_core.c`, « Keep server sockets open only when an address allowed »)
-n'ouvre le port serveur que lorsqu'un `allow` admet une adresse, et le
-client interroge ses sources depuis des sockets connectees a port
-ephemere. Le simulateur lie 123 a chaque demarrage
-(`LinuxChronyService.start`, `bindNtpPort(UDP_PORT_NTP)`) et la table
-`SERVICE_LISTENERS` le declare aussi. Le corriger change le moteur NTP
-(le client doit emettre depuis un port ephemere) et le chapitre 15 du
-livre, dont le scan UDP montre `123/udp open|filtered`.
-
-### [linux] des fichiers d'unite pour des paquets absents, et des unites statiques dites `enabled`
-
-Mesure avec `systemctl list-unit-files --type=service` sur un serveur :
-`apache2`, `mysql`, `postgresql`, `smbd`, `telnet`, `prometheus`… ont un
-fichier d'unite (`disabled`) alors que `dpkg -l` ne connait pas leur
-paquet : deux vues de la machine se contredisent. `systemd-journald`,
-`systemd-logind` et `dbus` sont `enabled`, la ou Ubuntu les livre sans
-section `[Install]` (`static`), et `networking.service` (ifupdown) n'existe
-pas sur un jammy netplan. `renderUnitFile` ecrit `WantedBy=multi-user.target`
-pour toute unite de base, et le demarrage n'allume que les unites
-`enabled` : rendre ces trois-la statiques suppose que le demarrage suive
-les `Wants=` des cibles. Le livre s'en tient a `list-units --state=running`
-et a `is-enabled` sur des unites nommees.
-
-### [linux] `dpkg -S` et `dpkg -L` repondent « need an action option »
-
-Mesure en preparant le chapitre 20 du livre de securite Linux :
-`dpkg -S /usr/sbin/vsftpd` et `dpkg -L vsftpd` repondent
-`dpkg: need an action option`, seul `-l` existe. Le vrai dpkg lit la liste
-complete des fichiers de chaque paquet (`/var/lib/dpkg/info/<paquet>.list`).
-La base des paquets du simulateur (`packages/PackageDatabase.ts`) n'en
-connait qu'une partie (`files`, `programFiles`, `units`) : un `-L` tire de
-la rendrait une liste amputee de `/usr/share/doc`, des pages de manuel et du
-reste, et un `-S` sur l'un de ces fichiers repondrait « no path found » a
-tort. Il faut d'abord que chaque paquet porte sa liste entiere, ecrite dans
-`/var/lib/dpkg/info` a l'installation.
-
-### [linux] le terminal par defaut est a la fois une console et un pseudo-terminal
-
-Mesure en portant `under_ssh` de ufw. `who` et `last` montrent une connexion
-console sur `tty1`, mais `tty` repond `/dev/pts/0`, et le shell n'a pas de
-processus `login` pour parent : il est rattache a `systemd` (pid 1). Il etait
-rattache au maitre `sshd`, ce qui faisait croire a tout programme qui remonte
-ses parents (ufw `under_ssh`) que la console etait une session ssh. Une vraie
-console Ubuntu est `systemd -> login -> -bash` sur `tty1`. Le corriger change
-le terminal de chaque test qui lit `ps`, `/proc/<pid>/stat` ou `tty`.
 
 ### [dns] le stub de systemd-resolved : ce que la version 255 reelle fait encore en plus
 Le stub relaie tous les types, tient le cache dans le `DnsCache` partage, passe le serveur suivant quand le courant se tait et s'y tient (`Current DNS Server`), recopie les sections authority et
@@ -414,11 +347,6 @@ vrai systemd-resolved 255.4 (`resolved-stub-oracle`, 24 questions ; le basculeme
 contre le vrai service (il passe par D-Bus, absent de l'environnement d'enregistrement) : le decompte de `Failure Transactions` pour un NODATA vient de la lecture des sources, pas d'une capture ; le
 vrai resolved degrade aussi le niveau de fonctionnalites d'un serveur (UDP+EDNS0, puis UDP, puis TCP) apres des echecs, le simulateur ne garde que le serveur courant ; un lien retire de netplan garde ses
 serveurs jusqu'au redemarrage du service (la couche declaree n'est effacee que lien par lien).
-
-### [linux] `netstat`, `ss` et `nc` nomment les adresses par une resolution inverse SYNCHRONE : derriere un amont qui repond de facon asynchrone, ils montrent l'adresse
-`ping`, `traceroute` et `tracepath` attendent maintenant le PTR avant d'ecrire la ligne (`ReverseNames.learn`, sonde `dns-agence-bancaire-reverse-names`). Restent trois afficheurs synchrones de bout en bout
-qui appellent encore `reverseNameOf` : `netstat` (sans `-n`), `ss -r` et `nc -v`. Pour un nom qui n'est pas dans `/etc/hosts` et dont le PTR vient d'un serveur qui recurse (le DC1 du lab), la premiere
-sortie montre l'adresse et la suivante le nom, le PTR etant entre-temps dans le cache du stub. Les trois peuvent reprendre le meme schema (apprendre les adresses de la table avant de la mettre en forme).
 
 ### [dig] ce que dig 9.18 fait encore et que le simulateur ne fait pas
 Les options d'affichage (`+[no]all`, `+[no]cmd`, `+[no]comments`, `+[no]question`, `+[no]answer`, `+[no]authority`, `+[no]additional`, `+[no]stats`, `+short`), la banniere avec la version du paquet,
@@ -568,17 +496,6 @@ par bloc de mode. (2) Chaque famille d'objets Oracle demande une section dans `O
 un enumerateur sur le catalogue et sa restitution). (3) Chaque role Windows demande un `RolePersister`
 (`src/store/windowsServerRoles.ts`).
 
-### [persistance] un repertoire parent que l'export omet revient `root:root 0755` a l'import
-**Mesure** (lab `labs/ecommerce-lumiere/topology.json`, ORA-PRD ; meme forme dans `tutoriels/rman-de-zero-a-heros/labs/refuge.json`,
-SRV-ORA) : construit, `/home/oracle` appartient a `oracle:oinstall` ; l'export ne l'ecrit pas, car il ne differe pas du jumeau, qui
-provisionne Oracle lui aussi ; il n'ecrit que `/home/oracle/scripts` et `/home/oracle/logs`. A l'import, `restoreLinuxFiles` cree
-ces deux repertoires avec leurs parents manquants en `root:root 0755`, puis `restoreOracleState` provisionne l'identite Oracle : le
-`useradd -m -d /home/oracle` trouve le repertoire et, comme shadow 4.8.1, le laisse tel quel. Rouvert, `/home/oracle` appartient donc
-a `root` en `0755`, alors que le lab construit le donnait a `oracle`.
-**Pourquoi ce n'est pas ferme** : la correction est dans l'export (ecrire aussi tout ancetre d'une entree exportee que l'import ne
-recreerait pas a l'identique, c'est-a-dire qui n'est pas `root:root 0755`), et elle demande de reexporter les labs des livres
-concernes (`UPDATE_LABS=1`) puis de rejouer leurs tests et l'e2e.
-
 ### [oracle] Une piece de sauvegarde est ecrite deux fois : catalogue RMAN et enregistrements de l'instance
 Chaque piece vit dans le catalogue RMAN (`InMemoryRmanCatalog`, via DeviceCatalogRegistry) ET
 dans les enregistrements de l'instance (`OracleRuntimeState.backups`, que lisent V$BACKUP_PIECE, V$BACKUP_SET, V$BACKUP_DATAFILE et la
@@ -695,10 +612,6 @@ mesure. L'alignement des erreurs de syntaxe SQL 23ai vers 19.3 (ORA-00920, 00933
 dictionnaire du conteneur 19.3. Les 281 packages dont la specification est livree chiffree (`wrapped`) et trois tres gros (`DBMS_BACKUP_RESTORE`, `DBMS_RCVMAN`,
 `DBMS_STATS_INTERNAL`) n'y sont pas : un membre inexistant de ceux-la est execute sans erreur. **Bloque par** : une specification chiffree ne montre
 ni ses constantes ni ses types, et refuser sur la seule liste des sous-programmes refuserait des noms valides.
-
-### [linux] une copie renommee d'un binaire n'imprime rien
-**Mesure** : `cp /bin/ls ./myls; ./myls` n'affiche rien ; un vrai Linux execute la copie.
-**Pourquoi ce n'est pas ferme** : releve en travaillant sur PATH, non analyse.
 
 ### [oracle] SQL*Plus : `SET MARKUP HTML ON` est refuse, et `CURSOR(...)` dans une liste SELECT aussi
 
@@ -1071,16 +984,6 @@ commutateur une commande que son materiel n'a pas.
 
 ## Postes Linux
 
-### [sudo] `sudo -S` n'ecrit pas son invite, et refuse un non-membre avant de l'authentifier
-Mesure (livre de securite Linux, chapitre 8) : `echo Camille2024 | sudo -S grep root /etc/shadow` rend la ligne seule, et `echo chaton |
-sudo -S cat /etc/shadow` lance par un compte hors de sudoers rend aussitot `julien is not in the sudoers file.  This incident will be
-reported.`. sudo 1.9.9 (`plugins/sudoers/sudoers.c`, `check_user` puis `log_failure`) authentifie d'abord l'utilisateur, invite
-`[sudo] password for <user>: ` comprise (ecrite sur la sortie d'erreur, sans retour a la ligne quand `-S` lit un tube), avant de dire
-qu'il n'est pas dans sudoers ; l'invite reapparait apres chaque refus de mot de passe. Le simulateur n'imprime l'invite que dans le
-message d'echec d'authentification. **Pourquoi ce n'est pas ferme** : la sortie exacte (ordre des ecritures sur stdout et stderr, retours
-a la ligne selon que le mot de passe vient d'un tube ou d'un terminal, cache d'horodatage de 15 minutes) demande de lire tgetpass.c et
-sudo_auth.c de sudo 1.9.9 ; le livre n'affirme rien sur l'invite en attendant.
-
 ### [bash] une connexion `/dev/tcp` ne coule pas dans une commande qui tourne
 
 `cat <&3` sur une connexion `/dev/tcp` lit tout ce que le pair envoie jusqu'a la fin, au delai de `timeout` ou a Ctrl-C, puis l'affiche d'un coup : un vrai `cat` l'affiche au
@@ -1096,48 +999,6 @@ empile par l'executeur (`LinuxCommandExecutor.pushSuFrame`), la commande rend la
 nouvelle identite ; `sudo su; exit` laisse donc dans le shell root (`leaveTerminalShell` ignore une sortie quand la ligne a empile un cadre).
 Non ferme : il faut suspendre l'interpreteur au milieu d'une ligne et le reprendre quand le cadre est depile, alors que
 `executeCommandInSession` rend une chaine a la fin de la ligne ; terminal, SSH, telnet et tutoriels lisent tous ce contrat.
-
-### [bash] un shell de connexion s'appelle `-bash`, et ses messages d'erreur aussi
-Mesure (livre de securite Linux, chapitre 8) : apres `su - camille`, `echo $0` repond `bash` et une redirection refusee ecrit
-`bash: /etc/hosts: Permission denied`. Sur Ubuntu, `su -`, la connexion SSH et la console lancent bash avec `argv[0]` = `-bash` :
-`$0` vaut `-bash` et bash prefixe ses messages par `-bash:` (error.c, `get_name_for_error` lit `$0`) ; un `su` sans `-` ou un
-`bash -c` gardent `bash`. **Pourquoi ce n'est pas ferme** : le prefixe est ecrit en dur (`bash: `) dans des centaines de messages de
-l'interpreteur et de l'executeur, et epingle par des centaines de tests ; il faut d'abord un seul point qui connaisse le nom du
-shell courant (pile su, session de terminal, `bash -c`) et que tous les messages le lisent.
-La meme brique manque a `exec -a NOM` et `exec -l` (builtins/exec.def de bash 5.2 : `args[0]` devient NOM, ou `-` suivi du
-nom avec `-l`) : le simulateur accepte ces options et lance l'image sous son propre nom, parce qu'aucune requete de
-l'interpreteur vers l'executeur (`ExternalRequest`) ne porte d'argument zero distinct du nom cherche ; `exec -l bash` n'ouvre
-donc pas de shell de connexion et `exec -a foo bash -c 'echo $0'` repond `bash`.
-
-### [bash] la sortie d'un job en arriere-plan dont stdout est le terminal n'apparait qu'a `fg`
-Mesure (livre Syslog, chapitre 8) : `tcpdump -n -c 1 -i eth0 udp port 514 &`, puis un datagramme : le job passe `Done`, mais la ligne
-du paquet n'est jamais ecrite au terminal. Le travail rend son texte d'un bloc (`capturedOutput`), que seul `fg` imprime ; un job reape
-avant `fg` le perd. Bash, lui, laisse le processus ecrire sur le terminal au moment ou il ecrit, avant la notice `Done` du prompt
-suivant. Les redirections vers un fichier (`>`, `2>&1`, `&>`) sont justes, elles. **Pourquoi ce n'est pas ferme** : il faut une
-voie d'ecriture asynchrone de l'executeur vers la session de terminal (le chemin `emitLateStdout` sans fichier n'a pas de lecteur),
-et le terminal doit alors reimprimer la ligne en cours de saisie comme readline le fait.
-
-### [bash] deux `cd`
-`src/bash/runtime/Builtins.ts` (`builtinCd`, celui que l'interpreteur appelle) et le `case 'cd'` de `LinuxCommandExecutor.dispatch`
-ecrivent deux fois la commande ; le second ne gere ni `OLDPWD` ni `cd -` comme le premier. Depuis la correction du droit de traversee,
-les deux lisent le meme predicat (`VfsPath.canExecute`). **Pourquoi ce n'est pas ferme** : il reste a mesurer quels chemins atteignent
-encore le `case 'cd'` (hors interpreteur) avant de le retirer.
-
-### [ssh] `ssh localhost` echoue sur une machine sans adresse configuree
-Mesure (sonde de la phrase de passe, livre de securite Linux, chapitre 11) : sur un `linux-server` sans cable ni adresse, `ssh
-root@localhost hostname` repond `ssh: connect to host localhost port 22: Network is unreachable`. Un vrai Linux joint toujours son
-propre `sshd` par l'interface `lo`, cablee ou non. `LinuxSshClient` refuse toute connexion quand l'adresse source est absente ou vaut
-127.0.0.1, sans regarder si la destination est elle-meme une adresse de bouclage. **Pourquoi ce n'est pas ferme** : il faut verifier
-que le connecteur TCP sait livrer une connexion a son propre `sshd` par `lo` avant de lever la garde ; la sonde passe par deux machines
-cablees en attendant.
-
-### [linux] les executables livres sont des souches de quelques octets
-Mesure (livre de securite Linux, chapitre 7) : `ls -l /usr/bin/passwd` affiche une taille de 10 octets, la ou le paquet `passwd`
-1:4.8.1-2ubuntu2 de jammy installe un fichier de 59 976 octets ; il en va de meme pour tout executable que `CriticalFiles` cree
-(`STANDARD_BIN_PATHS`). Le mode, le proprietaire et le bit SUID sont justes ; seule la taille (et donc `du`, `ls -s`, `stat -c %s`)
-est fausse. **Pourquoi ce n'est pas ferme** : il faut la taille reelle de chaque fichier de chaque paquet que l'image declare, prise dans
-les `.deb` de jammy (archive.ubuntu.com est joignable) ; c'est une table d'une centaine d'entrees a generer et a brancher sur la
-creation des fichiers, hors du chapitre en cours. Le livre lit les droits avec `stat -c '%A %U %G %n'`, qui ne montre pas la taille.
 
 ### [linux] les comptes de demonstration alice, bob, carl et dave existent sur chaque machine
 Chaque poste et serveur Linux nait avec quatre comptes (UID 1000 a 1003, membres de `sudo`) qu'aucune installation d'Ubuntu ne cree. Une
@@ -1210,9 +1071,14 @@ Brulerie (`linux-server`) :
   simulateur n'a pas l'unite native de ces paquets et que systemd-sysv-generator en ferait des unites `generated` qu'un vrai jammy n'a pas.
 - **Programmes sans moteur derriere une unite posee** : `lvm2-lvmpolld.service` et `apache-htcacheclean.service` lancent un processus qui ne fait rien
   (ni file de `pvmove`, ni cache disque d'Apache a nettoyer).
-- **`systemd-run` sans unites `.scope` chargees** : `systemd-run --scope` tourne dans son groupe de controle et ecrit son fichier, mais
-  `systemctl status X.scope` ne connait pas l'unite, pas plus que les `session-N.scope` de logind. `systemd-run --shell` et `-t bash` n'ouvrent
-  pas d'interpreteur interactif au terminal : le service lance l'interpreteur sans entree, qui se termine aussitot.
+- **`systemd-run --shell` au terminal** : l'interpreteur tourne dans l'unite (cgroup, compte, environnement), mais il garde le terminal de
+  l'appelant (`tty` rend le sien, l'unite n'a pas de `TTYPath=`), `^]` trois fois ne detache pas, et `systemctl stop` lance d'un autre terminal
+  arrete l'unite sans fermer l'interpreteur ouvert ici : il faut un second pseudo-terminal relie au premier, comme `ptyfwd.c`. Meme commande pour un
+  programme interactif qui n'est pas un shell (`-t vim`, `-t python3`) : il recoit une entree vide.
+- **La session de la console (`tty1`) n'a pas de `.scope`** : celles d'ssh ont la leur (`session-N.scope`), mais la console est inscrite dans la
+  table des sessions sans passer par pam_loginuid (`auditId` 0), et ses processus restent dans `/system.slice`. `loginctl session-status` nomme
+  donc une unite que `systemctl status` ne connait pas. Lui donner un identifiant d'audit change celui de tous les enregistrements d'audit de la
+  console (`auid`, `ses`), que des livres et des laboratoires impriment.
 - **`systemd-ask-password-console.path` et `systemd-ask-password-wall.path`** : jammy les livre actives (`systemctl list-units --type=path`) ; ici
   `paths.target` existe et les unites `.path` tournent, mais ces deux-la ne sont pas posees : leur service lance `systemd-tty-ask-password-agent`,
   et le simulateur n'a pas de demande de mot de passe sous `/run/systemd/ask-password` a transmettre.
@@ -1288,12 +1154,6 @@ terminal (celui de sshpass) et lise `StrictHostKeyChecking` de `ssh_config` avan
   240 s d'horloge a chaque `netplan apply`). L'aide ecrit maintenant `NETPLAN_PATH` ; les labs deja exportes des livres FortiGate, RMAN,
   DNS de l'agence bancaire, Meridian et Lumiere portent encore `01-lab.yaml` tant qu'ils ne sont pas reexportes (`UPDATE_LABS=1`), ce
   qui demande de relancer leurs controles de sante.
-
-### [iputils] `ping -V` et `tracepath -V` annoncent 20221126, le paquet de jammy est 20211215
-Mesure en portant `arping` (iputils 20211215, celui de jammy) : `IPUTILS_VERSION_LINE` (`commands/net/IputilsCommon.ts`) vaut `20221126`, et
-`ping`/`tracepath` ont ete portes de cette version, alors que `dpkg -s iputils-ping` dit `3:20211215-1`. **Pourquoi ce n'est pas ferme** : il
-faut comparer `ping.c`, `ping_common.c` et `tracepath.c` des deux etiquettes et reprendre les sondes qui epinglent 20221126
-(`ping-iputils-one-runner`, `tracert-ping` 252, `tracepath-iputils`...) ; changer la seule chaine de version mentirait.
 
 ### [do-release-upgrade] la mise a niveau elle-meme n'est pas modelisee
 `do-release-upgrade` lit `meta-release-lts` par HTTP, annonce la version suivante et refuse tant que des mises a jour attendent ; une fois la
@@ -1630,24 +1490,6 @@ avec `/proc/<pid>/maps`). Restent :
 - la carte memoire de `/proc/<pid>/maps` et de `pmap` repartit la taille virtuelle
   du processus selon une disposition type (programme, tas, bibliotheque C, pile) :
   les bases et leur alea sont ceux du noyau x86_64, les tailles des regions non.
-
-### [bind9] le jeu de configuration du paquet n'est pose qu'en partie
-`apt install bind9` pose `named.conf`, `named.conf.options` et
-`named.conf.local`. Le paquet Ubuntu livre aussi `named.conf.default-zones`
-(inclus par `named.conf`, avec l'indice racine et les zones `localhost`,
-`127/0/255.in-addr.arpa`) et leurs fichiers `db.local`, `db.127`, `db.0`,
-`db.255`, `db.empty`, `zones.rfc1918`. `named.conf.options` ne porte que les
-directives certaines (`directory`, `dnssec-validation auto`,
-`listen-on-v6 { any; }`), sans les commentaires du paquet.
-**Pourquoi ce n'est pas ferme** : la source (paquet Ubuntu jammy sur
-launchpad.net, ou Debian sur salsa.debian.org) est refusee par le proxy de
-cet environnement ; CLAUDE.md §8 interdit de reconstituer un texte non
-consulte. A reprendre quand la source est joignable.
-**Ecart voisin mesure** : une requete recursive d'un client du reseau local
-(`dig @10.0.0.2 localhost` depuis 10.0.0.1) recoit `status: REFUSED` avec
-le drapeau `ra` pose ; le `allow-recursion` par defaut de BIND vaut
-`localnets; localhost;`, et un refus de recursion ne devrait pas annoncer
-`ra`.
 
 ### [oracle] services : ce que le registre unique ne porte pas encore
 Le registre `DatabaseServiceRegistry` (instance) est lu par `lsnrctl`,
@@ -5544,7 +5386,7 @@ groups, tty, nproc, free, env, printenv, uname, mkdir, rmdir, rm, cat, wc, tac,
 tee, basename, dirname, ls, head, sort, uniq, cut, tr and date. Measured with `<cmd> --zorglub` and still silent or
 treating the option as a file operand: du, find,
 date, base64, md5sum/sha256sum/cksum, rev, nl, fold, fmt, column, paste, comm,
-split, truncate, seq-less forms, which, passwd, sysctl, awk, lsof. Their option
+split, truncate, seq-less forms, which, passwd, sysctl, lsof. Their option
 sets were not written down here: each needs its own table and a run of the
 tests that use it.
 
@@ -5588,9 +5430,13 @@ Measured: `bgp default ?` now offers `ipv4-unicast` and `local-preference` and `
 
 `mv` evaluates -f, -n, -u, -v, -T and -t (and several sources). Still accepted and ignored: `-i` (no prompt on stdin), `-b`/`--backup`, `-S`, `-Z`, `--strip-trailing-slashes`. `stat` is a port of coreutils 8.32 stat.c and evaluates every option. Measured with the table of the GnuOptionGuard; the tables are coreutils 8.32 from memory.
 
-## column and awk: options accepted without effect
+## column: options accepted without effect
 
-`column` evaluates -t and -s only; -o, -c, -x, -J, -N, -n, -R, -H, -E, -l, -e, -d, -L and the tree options are accepted (table of util-linux 2.37 from memory; the dev container has no `column` to compare with) and ignored. `awk -W version` prints nothing where mawk prints its banner (version and compile-time limits); the banner of Ubuntu 22.04's mawk 1.3.4-20200120 was not available to copy.
+`column` evaluates -t and -s only; -o, -c, -x, -J, -N, -n, -R, -H, -E, -l, -e, -d, -L and the tree options are accepted (table of util-linux 2.37 from memory; the dev container has no `column` to compare with) and ignored.
+
+## gawk: --lint has no warning, and five modes are refused
+
+awk is a port of gawk 5.1.0 (src/network/devices/linux/awk/gawk). `--lint` and `--lint-old` are accepted but their warnings (about ninety texts spread over awkgram.y, eval.c, interpret.h and builtin.c) are not written; -M (MPFR arithmetic), -D (the debugger), -g, -o and -p (gettext template, pretty printer, profiler) answer `is not supported by this simulator`. Replayed test suite of the archive: 361 of 445, the rest being these modes, compiled extensions other than inplace, ordchr and readfile, undecodable locales, and error recovery after a first syntax error. Not closed: each mode is a project of its own (a big-number library, a debugger, a code printer).
 
 ## Huawei VRP: `Too many parameters` has no echoed line and caret
 
@@ -6845,14 +6691,14 @@ Measured by running 20 BACKUP forms on one tablespace in the container `ora` and
 - [rman] `list recoverable` followed by `until`, `to restore point` and `high` continuations after `recoverable` are not parsed (core/listBackupGrammar); the stray words after `list recoverable backup[set] [of ...]` are done (probe `probe-rman-list-report-show-synonyms-measured-on-rman-23`).
 - [rman] LIST/SHOW forms measured valid on 23.26.4 and still `unknown command` here (the `device type` clause, `list recoverable archivelog|backup`, `list foreign archivelog all`, `list datafilecopy all`, `list expired datafilecopy all`, RMAN-06142 for `list device type x archivelog|copy` and the `show auxiliary channel|compression using|encryption for tablespace|using` forms are done, probe `probe-rman-list-report-show-synonyms-measured-on-rman-23`): `list copy recoverable` with datafile copies present is done (probe `probe-rman-list-copy-recoverable-with-copies-measured-on-rman-23`; left: `of controlfile` with a control file copy present, and `list expired copy recoverable`, where the real tool lists an AVAILABLE copy, cause unknown), `show raftlog deletion policy` and `show incremental for availability machine` are 23ai/26ai forms (`CONFIGURE RAFTLOG DELETION POLICY TO NONE; # default` is in the 26ai SHOW ALL): the simulator announces 19c, whose grammar does not carry them, so it refuses them as 19c does (a 19c capture of the wording is the only open point, not a missing feature). `show rman output` is NOT one of them: RMAN 19.3 accepts it (see `[rman-tutorial]` (11)). Done since: the datafilecopy name/like/tag/key forms, `list raftlog all`, the LIST option conflicts (probe `probe-rman-list-option-conflicts-and-copy-tails-measured-on-rman-23`).
 
-- `linux network corpus` (probe-linux-coreutils-differential, `network`, 172 lines of ip, ss, ping, traceroute, dig, host, openssl, ifconfig, netstat, route, arp, iptables, nft on ubuntu:24.04): 125 lines still differ. `ip` now answers the measured exit status of its failures (1 unknown object or device, 255 unknown command or option, 2 RTNETLINK) but 39 `ip` lines still carry other wording or statuses (`ip addr add` without arguments, `ip route add` forms, `ip link set mtu`, `ip -f`, `ip -n`, `ip neigh add`, `ip rule add/del`, `ip netns add`, `ip tunnel add`, `ip route show table`), and the whole usage and error text of `openssl` (21), `iptables`/`ip6tables`/`iptables-save` (18, a normal user gets `Permission denied (you must be root)` in the reference), `dig` (14), `ping` (9, iputils wording and the privileged probes), `arp`, `ifconfig`, `route`, `nslookup`, `netstat`, `nft` and `ss` are not reproduced.
+- `nft` (nftables 1.0.2): only `list ruleset|tables|table`, `flush ruleset`, the options and the refusal of a lone unknown word are read; the rule language (`add table|chain|rule|set`, `-f file`, `-j`, `-a`) answers `not supported by this simulator`. The kernel store is the one of iptables (LinuxIptablesManager), which knows neither nft tables and hooks of its own nor nft expressions: a subsystem of its own.
 
 - [rman] VALIDATE forms still open after `validate archivelog|recovery area|recovery files|copy of database|controlfilecopy all|database root` (probe `probe-rman-validate-recovery-files-measured-on-rman-23`): `validate archivelog all` and `validate recovery files` with archived logs are done (probe `probe-rman-validate-archived-logs-measured-on-rman-23`); the recovery-area forms with a log INSIDE the recovery area, a log missing from disk, datafile copies or backup sets present answer `unknown command` (output not measured); `validate database|tablespace ... section size` and the forms after a valid size (`section size 1m foo`) (`validate datafile n section size m` is done, probe `probe-rman-validate-section-size-measured-on-rman-23`: 128 blocks per section for `1m` on files of 896 and 4480 blocks, the 545 once recorded here was not reproduced), `validate controlfilecopy 'name'` of a copy that EXISTS (an absent name is done, probe `probe-rman-validate-controlfilecopy-list-copy-recoverable-measured-on-rman-23`). Done since: `validate database skip inaccessible|readonly` (evaluated; the container has no file to skip, so the skipped-file output is not a transcript, and a combination of both clauses is not measured) and `validate pluggable database <name>` of a name that does not exist (RMAN-06813; a lab with real pluggable databases would need their datafiles tagged by container).
 
 - [rman] BACKUP of copies and of the recovery area (probe `probe-rman-backup-of-copies-measured-on-rman-23`): `backup recovery files` (RMAN-06603 `TO DESTINATION option must be specified` on disk), `backup recovery area|db_recovery_file_dest` and `... to destination '...'` (the simulator answers `unknown command`). Measured on a throwaway container (RMAN 23.26.4, ARCHIVELOG, recovery area on, autobackup ON, a CDB): without TO DESTINATION the command prints `specification does not match any datafile copy in the repository` and `... any backup set in the repository` and fails with RMAN-06603; with it, it backs up in this order the archived logs not yet backed up (`annnn` set), each datafile copy (`including datafile copy of datafile 00004 in backup set`, one `nnndf` set per container under `<dest>/<DB>/<container guid>/backupset/...`), then each backup set as backup pieces (`input backup set: count=N, stamp=S, piece=1` / `backup piece <path>` / `piece handle=<dest>/<DB>/backupset/<date>/o1_mf_nnnnf__<id>_.bkp`, which add a copy to the original set in LIST BACKUP SUMMARY); a second run prints `skipping archived logs of thread 1 from sequence 1 to 2; already backed up`, `skipping datafile copy <path>; already backed up 1 time(s)` and `skipping backup set key N; already backed up 1 time(s)`. `BACKUP ... TO DESTINATION` itself is done (probe `probe-rman-backup-to-destination-measured-on-rman-23`); `BACKUP BACKUPSET` (all, keys, from tag, completed, not backed up, delete input, format, to destination) is done (probe `probe-rman-backup-backupset-measured-on-rman-23`; its `count=` is the set key, the real one is the control file RECID); the empty classes are announced in the order archived log, datafile copy, backup set before the work, and 06603 comes after those notices; `BACKUP RECOVERY AREA|FILES|DB_RECOVERY_FILE_DEST [TO DESTINATION]` is built from those three selections (probe `probe-rman-backup-recovery-area-to-destination-measured-on-rman-23`). What is left: one set per container (CDB), the archived-log class (the simulator archives outside the recovery area, so it is always empty there and its skip lines are written by symmetry with the measured range text), the set skip count (copies minus one in the recovery-area form, copies in `backup backupset ... not backed up`, both measured, the reason of the difference unknown), and `backup copy of ... plus archivelog`.
 
 - [rman] RESTORE ARCHIVELOG PREVIEW (probes `probe-rman-restore-archivelog-preview-measured-on-rman-23` and `...-backup-sets-measured-on-rman-23`): a selected log backed up but missing from disk (the set listing narrowed to the needed logs, then the copies on disk), `preview summary` and `preview recall` are built; `preview validate` and `validate` with logs missing from disk are built from the same transcript, and the container's old incarnation copies of the same sequences (kept on disk next to the current ones) are not reproduced.
-- `linux release coherence`: the simulator announces Ubuntu 22.04 (`/etc/os-release`, `openssl version` 3.0.2, sed 4.8 usage text in some places) yet its bash builtins carry the 5.2.21 help topics and its coreutils/find probes pin coreutils 9.4 and find 4.9 (Ubuntu 24.04). The differential corpora use ubuntu:24.04 as reference because most of the code follows it; the `openssl` lines of the network corpus (21) cannot be closed before one release is chosen, as the 3.0.2 and 3.0.13 option-error texts and error-queue lines differ (the queue lines also carry a random thread id prefix).
+- `linux release coherence`: the simulator announces Ubuntu 22.04 (`/etc/os-release`, `openssl version` 3.0.2, sed 4.8 usage text in some places) yet its bash builtins carry the 5.2.21 help topics and its coreutils/find probes pin coreutils 9.4 and find 4.9 (Ubuntu 24.04). The differential corpora use ubuntu:24.04 as reference because most of the code follows it; the network corpus masks the version strings of BIND (9.18.12) and iptables (1.8.7), which stay those of 22.04, while iproute2 6.1.0 and net-tools 2.10 are those of 24.04, as `dpkg -l` says.
 
 - `application list` and `ips sensor` entries (corpus app): the box accepts, and the simulator now stores and renders, attributes it cannot honour yet: `risk`, `log-packet`, `rate-count`/`rate-duration`/`rate-mode`/`rate-track`, `session-ttl`, `quarantine`/`quarantine-expiry`/`quarantine-log` on an application entry and on an IPS entry; `log-packet`/`log-attack-context`, `extended-log`, `block-malicious-url`, `scan-botnet-connections` on an IPS sensor. Missing bricks: a per-key rate tracker over matched signatures, the banned-user list the policies consult, a packet capture store behind log records, and a FortiGuard feed. The application ids of the box (2414 entries, `set application ?`) are not shipped: only HTTP.BROWSER 15893, SSL 15895, SSH 16060, FTP 15896 and SMTP 16074 are known and evaluated; any other id never matches (fails closed). The popularity, vendor, technology, behavior and protocols filters of an application entry are stored; an entry using only them never matches. Still open in the corpus: `set protocol 6` answers a parse error before `protocols` (the socle abbreviates attribute names, the box does not), `ips custom` `rule-id` is shown by `show full` and the real attribute is `id`, `set signature bogus` is refused by the simulator at once where the box reports at the end of the edit, `set severity bogus` of a custom signature is not validated.
 - [rman] CONFIGURE forms measured on 23.26.4 and still unbuilt (probe `probe-rman-configure-validation-and-tape-measured-on-rman-23` covers the rest): `configure device type sbt [backup type to ...] [parallelism n]` is stored as `'SBT_TAPE'` beside the disk line (the simulator stores it on the disk line); (`configure device type disk backup type to compressed backupset|copy` is done, probe `probe-rman-configured-backup-type-measured-on-rman-23`: the type applies to BACKUP DATABASE|TABLESPACE|DATAFILE, its effect on ARCHIVELOG, INCREMENTAL and RESTORE was not measured); `configure auxname ... all clear` (the numeric form and the quoted file name, whose lookup error is measured, are done, probe `probe-rman-configure-auxname-measured-on-rman-23`; the clone's other consumers of AUXNAME, TSPITR and RECOVER, are not built); `configure exclude clear` is a syntax error expecting "for"; `configure default device type to tape` stores 'TAPE'; `configure raftlog deletion policy` is 23ai-only; `configure rman output to keep for n days` is accepted by 19.3 and needs the V$RMAN_OUTPUT retention first (see `[rman-tutorial]` (11)). The syntax errors of malformed CONFIGURE statements are `found "x": expecting one of: ...` on the real tool, never `unrecognized CONFIGURE clause`.
@@ -7209,16 +7055,6 @@ les numeros avec son propre vocabulaire : `LoggerTool` (`FACILITIES`, noms de `l
 `console`) et `AudispPlugins` (mots `LOG_AUTHPRIV`... de `audisp-syslog`). Vu en corrigeant la categorie des lignes de PAM (authpriv, 10).
 **Pourquoi ce n'est pas ferme** : les vocabulaires different vraiment d'un outil a l'autre ; il faut deriver chaque table de la reference
 en gardant ses alias et ses noms propres, et chaque outil a ses sondes a relancer, hors du changement qui a revele le doublon.
-
-### [linux] journald.conf et son drop-in sont ceux d'Ubuntu 24.04, la machine annonce 22.04
-La machine annonce `Ubuntu 22.04.4 LTS` et `systemd 249 (249.11-0ubuntu3)`. Mais `/etc/systemd/journald.conf` est celui du paquet de
-noble (systemd_255.4-1ubuntu8) : en-tete « (or a copy of it placed in /etc/ if the original file is shipped in /usr/) » et
-`#ForwardToSyslog=no`. S'y ajoute `/usr/lib/systemd/journald.conf.d/syslog.conf`, qui remet `ForwardToSyslog=yes`. Le paquet jammy
-(systemd_249.11-0ubuntu3, lu sur archive.ubuntu.com) livre un en-tete plus court, `#ForwardToSyslog=yes` (defaut compile) et aucun
-drop-in. Vu en corrigeant `Audit=` : seul `#Audit=no` (defaut off sous jammy) a ete aligne, parce que la piste d'audit en depend.
-**Pourquoi ce n'est pas ferme** : `linux-journald-config.test.ts` decrit le parseur de systemd 255, et ses temoins s'appuient sur l'ordre
-des noms de `syslog.conf`. Aligner tout journald sur 249 (texte, defaut de ForwardToSyslog, retrait du drop-in, temoins a refaire) est
-un changement a part entiere.
 
 ## [fail2ban-0-11-2] what fail2ban still does not do like the jammy package (0.11.2-6)
 
@@ -7578,13 +7414,6 @@ Les catalogues prives virtuels (`GRANT CATALOG`, `CREATE VIRTUAL CATALOG`) repon
 `probe-oracle-sqlplus-silencieux-et-rman-a-froid.test.ts`, cas « 60 sauvegardes de suite laissent la boucle d'evenements respirer » : le plus
 long silence mesure est de 452 ms seul dans son processus, avant comme apres le catalogue de recuperation (`git stash`). La borne du test
 est 150 ms ; reste a profiler si c'est le cout du premier demarrage de l'instance ou une sauvegarde qui ne rend pas la main.
-
-### [linux] Vingt commandes ecrivent `Name or service not known` sans connaitre la cause
-Sans serveur de noms, glibc interroge 127.0.0.1 et rend `EAI_AGAIN` : `ping`, `ssh`, `wget`, `nc`, `traceroute`, `telnet`, `radclient`... disent
-alors `Temporary failure in name resolution`. La source DNS du NSS rend bien `TRYAGAIN` et `getAddrInfo` (`linux/nss/HostLookup.ts`) la bonne
-phrase (lue par `getent`, `hostname`, `host`, chronyd), mais `resolveHostname()` ne rend qu'une adresse ou `null` et une vingtaine de commandes
-ecrivent la phrase en dur (`grep "Name or service not known" src/`). **Pourquoi ce n'est pas ferme** : le port de resolution partage par toutes
-les commandes doit d'abord rendre la cause, chantier de la taille d'un sous-systeme.
 
 ### [linux] chronyd ne remplace pas une source devenue injoignable
 Un nom est resolu au demarrage et reessaye tant qu'il manque (`ChronyNameResolution`), mais ni `NSR_HandleBadSource` (nouvelle resolution d'une

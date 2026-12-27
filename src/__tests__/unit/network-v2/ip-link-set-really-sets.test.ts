@@ -86,7 +86,7 @@ describe('txqueuelen and promisc', () => {
   it('a bad queue length is refused', async () => {
     const { pc } = lab();
     expect(await pc.executeCommand('sudo ip link set eth0 txqueuelen abc'))
-      .toContain('invalid numeric value');
+      .toContain('Error: argument "abc" is wrong: Invalid "txqueuelen" value');
   });
 });
 

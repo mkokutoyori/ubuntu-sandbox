@@ -94,6 +94,8 @@ function evenHexadecimal(value: bigint): string {
   return digits.length % 2 === 1 ? `0${digits}` : digits;
 }
 
+const MAXIMUM_INT = 0x7fffffff;
+
 export const GENRSA_TABLE: OptionTable = {
   prog: 'genrsa',
   entries: [
@@ -124,6 +126,7 @@ export function runGenRsa(host: OpenSslHost, argv: readonly string[]): OpenSslRe
   if (line.rest.length === 1) {
     const requested = parseLong(line.rest[0]);
     if (requested === null) return fail(numberError(line.prog, line.rest[0]));
+    if (Math.abs(requested) > MAXIMUM_INT) return fail(`${line.prog}: Value "${line.rest[0]}" outside integer range`);
     if (requested <= 0) return fail('');
     bits = requested;
   }

@@ -74,10 +74,30 @@ function masterFields(first: string, fields: ReadonlyArray<readonly [number, str
   return text;
 }
 
-export function formatRecordLine(rr: ResourceRecord<ResourceRecordData>): string {
+export interface RecordColumns {
+  readonly ttl: boolean;
+  readonly units: boolean;
+  readonly recordClass: boolean;
+}
+
+const EVERY_COLUMN: RecordColumns = { ttl: true, units: false, recordClass: true };
+const TTL_UNITS: readonly (readonly [string, number])[] = [['w', 604800], ['d', 86400], ['h', 3600], ['m', 60], ['s', 1]];
+
+function ttlText(ttl: number, units: boolean): string {
+  if (!units) return String(ttl);
+  let left = ttl;
+  let text = '';
+  for (const [unit, size] of TTL_UNITS) {
+    if (left >= size) text += `${Math.floor(left / size)}${unit}`;
+    left %= size;
+  }
+  return text === '' ? '0s' : text;
+}
+
+export function formatRecordLine(rr: ResourceRecord<ResourceRecordData>, columns: RecordColumns = EVERY_COLUMN): string {
   return masterFields(absolute(rr.name), [
-    [DEBUG_STYLE_COLUMNS.ttl, String(rr.ttl)],
-    [DEBUG_STYLE_COLUMNS.className, rrClassName(rr.rrClass)],
+    ...(columns.ttl ? [[DEBUG_STYLE_COLUMNS.ttl, ttlText(rr.ttl, columns.units)] as const] : []),
+    ...(columns.recordClass ? [[DEBUG_STYLE_COLUMNS.className, rrClassName(rr.rrClass)] as const] : []),
     [DEBUG_STYLE_COLUMNS.type, rrTypeName(rr.data.type)],
     [DEBUG_STYLE_COLUMNS.rdata, formatRdata(rr)],
   ]);
@@ -106,68 +126,31 @@ export function isDisplayableRecord(rr: ResourceRecord<ResourceRecordData>): boo
   return rr.data.type !== RRType.OPT;
 }
 
-/** `nslookup`-style answer formatting (non-interactive `nslookup` and the interactive `>` REPL share this). */
-export function formatAnswerLines(
-  domain: string,
-  records: readonly ResourceRecord<ResourceRecordData>[],
-): string[] {
-  const lines: string[] = [];
-  const addressed: { name: string; address: string }[] = [];
+const NSLOOKUP_RDATA_LABELS: Readonly<Record<number, string>> = {
+  1: 'internet address = ', 2: 'nameserver = ', 3: 'md = ', 4: 'mf = ', 5: 'canonical name = ', 6: 'soa = ', 7: 'mb = ', 8: 'mg = ', 9: 'mr = ',
+  11: 'protocol = ', 12: 'name = ', 13: 'hinfo = ', 14: 'minfo = ', 15: 'mail exchanger = ', 16: 'text = ', 17: 'rp = ', 18: 'afsdb = ',
+  19: 'x25 address = ', 20: 'isdn address = ', 21: 'rt = ', 22: 'nsap = ', 23: 'nsap_ptr = ', 24: 'signature = ', 25: 'key = ', 26: 'px = ',
+  27: 'gpos = ', 28: 'has AAAA address ', 29: 'loc = ', 30: 'next = ', 33: 'service = ', 35: 'naptr = ', 36: 'kx = ', 37: 'cert = ',
+  38: 'v6 address = ', 39: 'dname = ', 41: 'optional = ',
+};
+const NSLOOKUP_NAMED_TYPES = 41;
 
-  for (const rr of records) {
-    const data = rr.data;
-    switch (data.type) {
-      case RRType.CNAME:
-        lines.push(`${stripDot(rr.name)}\tcanonical name = ${absolute(data.cname)}`);
-        break;
-      case RRType.A:
-      case RRType.AAAA:
-        addressed.push({ name: stripDot(rr.name), address: data.address.toString() });
-        break;
-      case RRType.MX:
-        lines.push(`${stripDot(rr.name)}\tmail exchanger = ${data.preference} ${stripDot(data.exchange)}`);
-        break;
-      case RRType.NS:
-        lines.push(`${stripDot(rr.name)}\tnameserver = ${absolute(data.nsdname)}`);
-        break;
-      case RRType.TXT:
-        lines.push(`${stripDot(rr.name)}\ttext = ${quoteTxt(data.text)}`);
-        break;
-      case RRType.PTR:
-        lines.push(`${absolute(rr.name)}\tname = ${absolute(data.ptrdname)}`);
-        break;
-      case RRType.SOA:
-        lines.push(
-          stripDot(rr.name),
-          `\torigin = ${stripDot(data.mname)}`,
-          `\tmail addr = ${stripDot(data.rname)}`,
-          `\tserial = ${data.serial}`,
-          `\trefresh = ${data.refresh}`,
-          `\tretry = ${data.retry}`,
-          `\texpire = ${data.expire}`,
-          `\tminimum = ${data.minimum}`,
-        );
-        break;
-      case RRType.SRV:
-        lines.push(
-          `${stripDot(rr.name)}\tSRV service location:`,
-          `\t  priority       = ${data.priority}`,
-          `\t  weight         = ${data.weight}`,
-          `\t  port           = ${data.port}`,
-          `\t  svr hostname    = ${absolute(data.target)}`,
-        );
-        break;
-      default:
-        break;
+const nslookupLabel = (type: number): string =>
+  NSLOOKUP_RDATA_LABELS[type] ?? (type <= NSLOOKUP_NAMED_TYPES ? `rtype_${type} = ` : `rdata_${type} = `);
+
+export function formatAnswerLines(records: readonly ResourceRecord<ResourceRecordData>[], answerSection = true): string[] {
+  return records.flatMap((rr) => {
+    const { data } = rr;
+    const name = stripDot(rr.name);
+    if (answerSection && (data.type === RRType.A || data.type === RRType.AAAA)) return [`Name:\t${name}`, `Address: ${data.address.toString()}`];
+    if (data.type === RRType.SOA) {
+      return [
+        name, `\torigin = ${stripDot(data.mname)}`, `\tmail addr = ${stripDot(data.rname)}`, `\tserial = ${data.serial}`,
+        `\trefresh = ${data.refresh}`, `\tretry = ${data.retry}`, `\texpire = ${data.expire}`, `\tminimum = ${data.minimum}`,
+      ];
     }
-  }
-
-  for (const entry of addressed) {
-    lines.push(`Name:\t${entry.name}`);
-    lines.push(`Address: ${entry.address}`);
-  }
-  if (lines.length === 0) lines.push(`*** Can't find ${domain}: No answer`);
-  return lines;
+    return [`${name}\t${nslookupLabel(data.type)}${formatRdata(rr)}`];
+  });
 }
 
 const MULTILINE_COLUMNS = { ttl: 24, className: 24, type: 24, rdata: 32, lineLength: 80 } as const;
@@ -222,13 +205,13 @@ function multilineRdata(rr: ResourceRecord<ResourceRecordData>): string {
   }
 }
 
-export function formatRecordLinesMultiline(records: readonly ResourceRecord<ResourceRecordData>[]): string[] {
+export function formatRecordLinesMultiline(records: readonly ResourceRecord<ResourceRecordData>[], columns: RecordColumns = EVERY_COLUMN): string[] {
   return records.map((rr, index) => {
     const previous = records[index - 1];
     const continuesRrset = previous !== undefined && previous.name === rr.name && previous.data.type === rr.data.type && previous.rrClass === rr.rrClass;
     return masterFields(continuesRrset ? '' : absolute(rr.name), [
-      [MULTILINE_COLUMNS.ttl, String(rr.ttl)],
-      [MULTILINE_COLUMNS.className, rrClassName(rr.rrClass)],
+      ...(columns.ttl ? [[MULTILINE_COLUMNS.ttl, ttlText(rr.ttl, columns.units)] as const] : []),
+      ...(columns.recordClass ? [[MULTILINE_COLUMNS.className, rrClassName(rr.rrClass)] as const] : []),
       [MULTILINE_COLUMNS.type, rrTypeName(rr.data.type)],
       [MULTILINE_COLUMNS.rdata, multilineRdata(rr)],
     ]);

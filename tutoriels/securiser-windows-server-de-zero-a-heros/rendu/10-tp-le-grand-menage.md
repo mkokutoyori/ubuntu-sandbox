@@ -177,9 +177,10 @@ complexite.sdb      119
 droits.inf         1794
 refus-reseau.inf    130
 refus-reseau.sdb    145
+simple.sdb          119
 ```
 
-Cinq modèles de sécurité traînent là, laissés par les chapitres 6 et 9, à côté de deux bases `.sdb` que `secedit` a créées pour les appliquer. Ils ne servent plus : la politique qu'ils décrivent est déjà appliquée. Mais ils ne sont pas inoffensifs. Le premier, `avant.inf`, est l'export de la politique **d'origine** :
+Cinq modèles de sécurité traînent là, laissés par les chapitres 6 et 9, à côté de trois bases `.sdb` que `secedit` a créées pour les appliquer. Ils ne servent plus : la politique qu'ils décrivent est déjà appliquée. Mais ils ne sont pas inoffensifs. Le premier, `avant.inf`, est l'export de la politique **d'origine** :
 
 ```powershell
 PS C:\Users\adm-tech> Select-String -Path C:\Windows\Temp\avant.inf -Pattern "MinimumPasswordLength|LockoutBadCount"

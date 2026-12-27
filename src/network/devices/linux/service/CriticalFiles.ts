@@ -18,6 +18,9 @@
  * so the check is existence, never emptiness.
  */
 
+import { nameOnNftBackend } from '../alternatives/ProgramNames';
+import { shippedLinkAt } from '../system/ShippedLinks';
+
 /** Outcome shaped like the service manager's own `OperationResult`. */
 export interface ConfigCheckResult {
   readonly ok: boolean;
@@ -172,7 +175,7 @@ const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
   '/usr/sbin': [
     'addgroup', 'adduser', 'anacron', 'arp', 'chpasswd', 'deluser', 'dmidecode', 'dnsmasq', 'exportfs', 'faillock', 'freeradius', 'groupdel',
     'groupmod', 'grpck', 'hping3', 'hwinfo', 'ip6tables', 'ip6tables-restore', 'ip6tables-save', 'iptables-restore', 'iptables-save', 'netplan',
-    'nft', 'pwck', 'grpck', 'pwconv', 'pwunconv', 'grpconv', 'grpunconv', 'vipw', 'vigr', 'cppw', 'cpgr', 'chgpasswd', 'newusers', 'groupmems', 'radmin', 'rndc', 'sendmail', 'snmpd', 'snmptrapd', 'sshd', 'visudo',
+    'nft', 'pwck', 'grpck', 'pwconv', 'pwunconv', 'grpconv', 'grpunconv', 'vipw', 'vigr', 'cppw', 'cpgr', 'chgpasswd', 'newusers', 'groupmems', 'radmin', 'rndc', 'rndc-confgen', 'ddns-confgen', 'tsig-keygen', 'sendmail', 'snmpd', 'snmptrapd', 'sshd', 'visudo',
   ],
 };
 
@@ -200,7 +203,7 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   getcap: '/sbin/getcap', setcap: '/sbin/setcap', 'dpkg-statoverride': '/usr/bin/dpkg-statoverride', 'update-rc.d': '/usr/sbin/update-rc.d', getopt: '/usr/bin/getopt', 'start-stop-daemon': '/sbin/start-stop-daemon', 'update-alternatives': '/usr/bin/update-alternatives',
   expiry: '/usr/bin/expiry', wall: '/usr/bin/wall', unix_chkpwd: '/sbin/unix_chkpwd', pam_extrausers_chkpwd: '/sbin/pam_extrausers_chkpwd',
   whoami: '/usr/bin/whoami', head: '/usr/bin/head', tail: '/usr/bin/tail',
-  grep: '/bin/grep', sed: '/bin/sed', awk: '/usr/bin/awk', sort: '/usr/bin/sort',
+  grep: '/bin/grep', sed: '/bin/sed', awk: '/usr/bin/awk', gawk: '/usr/bin/gawk', nawk: '/usr/bin/nawk', sort: '/usr/bin/sort',
   dircolors: '/usr/bin/dircolors', uniq: '/usr/bin/uniq', wc: '/usr/bin/wc', cut: '/usr/bin/cut', tr: '/usr/bin/tr',
   date: '/bin/date', uname: '/bin/uname', hostname: '/bin/hostname',
   ps: '/bin/ps', kill: '/bin/kill', tee: '/usr/bin/tee', find: '/usr/bin/find',
@@ -261,19 +264,39 @@ const COMMAND_AT_PATH: ReadonlyMap<string, string> = new Map(
   Object.entries(STANDARD_BIN_PATHS).map(([name, path]) => [canonicalBinPath(path), name]),
 );
 
-export const SHIPPED_STUB_CONTENT = '#!/bin/sh\n';
-
-const SHIPPED_STUB_CONTENTS: ReadonlySet<string> = new Set([SHIPPED_STUB_CONTENT]);
+const UNNAMED_STUB_CONTENT = '#!/bin/sh\n';
 
 export function binaryStubContent(command: string): string {
   return `#!/bin/bash\n# ${command} binary stub\n`;
 }
 
+export function shippedProgramContent(path: string, linkedAs = path): string {
+  const atPath = (file: string): string | undefined => COMMAND_AT_PATH.get(canonicalBinPath(file));
+  return binaryStubContent(atPath(path) ?? atPath(linkedAs) ?? linkedAs.slice(linkedAs.lastIndexOf('/') + 1));
+}
+
+function programFileOf(command: string): string {
+  const path = canonicalBinPath(resolveExePath(command));
+  return shippedLinkAt(path)?.program ?? path;
+}
+
+function programStoodFor(content: string): string | undefined {
+  return /^#!\/bin\/bash\n# (\S+) binary stub\n$/.exec(content)?.[1];
+}
+
+export function programFileStoodFor(content: string): string | null {
+  const program = programStoodFor(content);
+  return program === undefined ? null : programFileOf(program);
+}
+
 export function shippedCommandAt(path: string, content: string | null): string | null {
   if (content === null) return null;
-  const marked = /^#!\/bin\/bash\n# (\S+) binary stub\n$/.exec(content);
-  if (marked !== null) return marked[1];
-  return SHIPPED_STUB_CONTENTS.has(content) ? COMMAND_AT_PATH.get(canonicalBinPath(path)) ?? null : null;
+  if (content === UNNAMED_STUB_CONTENT) return COMMAND_AT_PATH.get(canonicalBinPath(path)) ?? null;
+  const program = programStoodFor(content);
+  if (program === undefined) return null;
+  const file = path.slice(path.lastIndexOf('/') + 1);
+  const name = nameOnNftBackend(file) ?? file;
+  return STANDARD_BIN_PATHS[name] !== undefined && programFileOf(name) === programFileOf(program) ? name : program;
 }
 
 export function resolveExePath(name: string): string {
@@ -307,8 +330,8 @@ export function canonicalBinPath(path: string): string {
 }
 
 /** What a shell prints when the executable itself is gone (exit 127). */
-export function commandNotFoundMessage(name: string): string {
-  return `bash: ${name}: command not found`;
+export function commandNotFoundMessage(shell: string, name: string): string {
+  return `${shell}: ${name}: command not found`;
 }
 
 export interface MissingCommandDependency {
@@ -327,6 +350,7 @@ export interface MissingCommandDependency {
 export function checkCommandDependencies(
   probe: FileProbe,
   name: string,
+  shell: string,
   extra?: readonly CriticalRequirement[],
 ): MissingCommandDependency | null {
   // The guard-rail that makes this safe to put on the hottest path in the
@@ -338,7 +362,7 @@ export function checkCommandDependencies(
   // stands aside and the existing dispatch decides.
   const path = STANDARD_BIN_PATHS[name];
   if (path && !probe.exists(canonicalBinPath(path))) {
-    return { message: commandNotFoundMessage(name), exitCode: 127 };
+    return { message: commandNotFoundMessage(shell, name), exitCode: 127 };
   }
   if (extra) {
     const missing = firstMissingRequirement(probe, extra);

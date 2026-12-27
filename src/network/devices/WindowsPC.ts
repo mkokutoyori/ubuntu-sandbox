@@ -14,6 +14,7 @@
  * session level, not at the device level. This device only handles cmd.exe.
  */
 
+import { GAI_NO_NAME } from './NameResolution';
 import { registerDeviceFamily } from './deviceFamilies';
 import { ikePayloadLength } from '../ipsec/exchange/IkeWire';
 import { launchedImage } from './windows/serviceImage';
@@ -6480,6 +6481,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       default:
         return runSshKeyscanCommand(args, {
           resolve: (target: string) => this.resolveHostnameSync(target)?.toString() ?? null,
+          lookupFailure: () => GAI_NO_NAME,
           probe: (ip, port, hostKeyAlgorithms) =>
             probeSshHostKey(this.getTcpStack().connect(ip, port) as unknown as TcpStream | null, hostKeyAlgorithms),
         }).lines.map((line) => line.text).join('\n');

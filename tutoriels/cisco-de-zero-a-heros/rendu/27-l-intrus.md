@@ -20,7 +20,7 @@ Vous prenez une chaise pliante et vous vous installez dans la galerie, sous l'é
 root@pc-intrus:~# ip -br addr show eth0
 eth0             UP             fe80::ff:fe00:7c/64
 root@pc-intrus:~# dhclient -v eth0 2>&1 | tail -2
-DHCPACK of 10.1.40.11 from 10.1.40.1 (xid=0xe1759b30)
+DHCPACK of 10.1.40.11 from 10.1.40.1 (xid=0x64ee7bcf)
 bound to 10.1.40.11 -- renewal in 3600 seconds.
 root@pc-intrus:~# ip -br addr show eth0
 eth0             UP             10.1.40.11/24 fe80::ff:fe00:7c/64

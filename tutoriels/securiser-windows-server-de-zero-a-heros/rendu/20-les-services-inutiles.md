@@ -214,7 +214,7 @@ Silence : les mêmes portes sont ouvertes qu'avant. Et le partage de Marie ?
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sans-sucre!' -c 'ls'
   .                                   D        0  Tue Jan  5 12:00:00 2027
   ..                                  D        0  Tue Jan  5 12:00:00 2027
-  Archives                            D        0  Mon Dec 21 11:43:54 2026
+  Archives                            D        0  Mon Dec 21 11:41:15 2026
   clients.csv                         A       94  Mon Dec 21 08:10:00 2026
 
 		26214400 blocks of size 4096. 26163410 blocks available

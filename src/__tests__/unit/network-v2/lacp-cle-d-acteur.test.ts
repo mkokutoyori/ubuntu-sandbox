@@ -90,7 +90,7 @@ async function serveurEtCommutateur(groupe: number, forcer?: string) {
   await sw.executeCommand('end');
   await taper(srv, ['ip link add bond0 type bond',
     'ip link set bond0 type bond mode 802.3ad',
-    'ip link set eth0 master bond0', 'ip link set eth1 master bond0']);
+    'ip link set eth0 down', 'ip link set eth0 master bond0', 'ip link set eth1 down', 'ip link set eth1 master bond0']);
   await vi.advanceTimersByTimeAsync(PERIODIC_MS);
   return { srv, sw };
 }
@@ -160,7 +160,7 @@ describe('la cle d\'un acteur LACP est locale', () => {
   it('une cle utilisateur hors plage est refusee', async () => {
     const { srv } = await serveurEtCommutateur(1);
     expect(await srv.executeCommand('ip link set bond0 type bond ad_user_port_key 1024'))
-      .toContain('is wrong: invalid value');
+      .toBe('RTNETLINK answers: Invalid argument');
   });
 
   it('`ad_actor_system` remplace l\'adresse de systeme annoncee', async () => {
@@ -174,13 +174,13 @@ describe('la cle d\'un acteur LACP est locale', () => {
   it('une adresse multicast est refusee comme `ad_actor_system`', async () => {
     const { srv } = await serveurEtCommutateur(1);
     expect(await srv.executeCommand('ip link set bond0 type bond ad_actor_system 01:11:22:33:44:55'))
-      .toContain('is wrong: invalid value');
+      .toBe('RTNETLINK answers: Invalid argument');
   });
 
   it('`ad_actor_sys_prio 0` est refuse, la plage commencant a 1', async () => {
     const { srv } = await serveurEtCommutateur(1);
     expect(await srv.executeCommand('ip link set bond0 type bond ad_actor_sys_prio 0'))
-      .toContain('is wrong: invalid value');
+      .toBe('RTNETLINK answers: Invalid argument');
     expect(await srv.executeCommand('cat /proc/net/bonding/bond0'))
       .toContain('System priority: 65535');
   });

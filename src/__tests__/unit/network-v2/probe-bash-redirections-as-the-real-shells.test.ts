@@ -270,7 +270,7 @@ describe("an unreadable standard input", () => {
     ["sort < d", "sort: read failed: -: Is a directory\nrc=2\n"],
     ["grep a < d", "grep: (standard input): Is a directory\nrc=2\n"],
     ["sed p < d", "sed: read error on stdin: Is a directory\nrc=4\n"],
-    ["awk 1 < d", "awk: read error (Is a directory)\nrc=2\n"],
+    ["awk 1 < d", "awk: warning: command line argument `-' is a directory: skipped\nrc=0\n"],
     ["tr a b < d", "tr: read error: Is a directory\nrc=1\n"],
     ["cut -c1 < d", "cut: -: Is a directory\nrc=1\n"],
     ["uniq < d", "uniq: error reading '-': Is a directory\nrc=1\n"],
@@ -289,7 +289,7 @@ describe("an unreadable standard input", () => {
     ["sort <&-", "sort: stat failed: -: Bad file descriptor\nrc=2\n"],
     ["grep a <&-", "grep: (standard input): Bad file descriptor\nrc=2\n"],
     ["sed p <&-", "sed: read error on stdin: Bad file descriptor\nrc=4\n"],
-    ["awk 1 <&-", "awk: read error (Bad file descriptor)\nrc=2\n"],
+    ["awk 1 <&-", "rc=0\n"],
     ["tr a b <&-", "tr: read error: Bad file descriptor\nrc=1\n"],
     ["cut -c1 <&-", "cut: -: Bad file descriptor\ncut: -: Bad file descriptor\nrc=1\n"],
     ["uniq <&-", "uniq: error reading '-': Bad file descriptor\nrc=1\n"],
@@ -339,8 +339,8 @@ describe("an unreadable standard input", () => {
     ["read -u 3 x 3< d", "bash: line 1: read: read error: 3: Is a directory\nrc=1\n"],
     ["mapfile -u 3 x 3< d; echo $?", "0\nrc=0\n"],
     ["awk 'BEGIN{print 1}' <&-", "1\nrc=0\n"],
-    ["awk 'END{print NR}' < d", "awk: read error (Is a directory)\nrc=2\n"],
-    ["awk '{s+=$1} END{print s}' < d", "awk: read error (Is a directory)\nrc=2\n"],
+    ["awk 'END{print NR}' < d", "awk: warning: command line argument `-' is a directory: skipped\n0\nrc=0\n"],
+    ["awk '{s+=$1} END{print s}' < d", "awk: warning: command line argument `-' is a directory: skipped\n\nrc=0\n"],
   ])('%s', async (line, expected) => {
     expect(await run(line)).toBe(expected);
   });
@@ -359,7 +359,7 @@ describe("a closed standard output", () => {
     ["seq 2 >&-", "seq: write error: Bad file descriptor\nrc=1\n"],
     ["grep a f >&-", "grep: write error: Bad file descriptor\nrc=2\n"],
     ["sed p f >&-", "sed: couldn't close stdout: Bad file descriptor\nrc=4\n"],
-    ["awk 1 f >&-", "awk: close failed on file \"/dev/stdout\" (Bad file descriptor)\nrc=2\n"],
+    ["awk 1 f >&-", "rc=0\n"],
     ["wc f >&-", "wc: write error: Bad file descriptor\nrc=1\n"],
     ["head f >&-", "head: write error: Bad file descriptor\nrc=1\n"],
     ["sort f >&-", "sort: fflush failed: 'standard output': Bad file descriptor\nsort: write error\nrc=2\n"],

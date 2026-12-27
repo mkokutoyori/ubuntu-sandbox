@@ -174,9 +174,9 @@ Et les sept minutes d'avance ?
 
 ```console
 root@srv-web:~# grep chronyd /var/log/syslog | tail -n 3
-Jan  4 09:20:51 srv-web chronyd[155]: Selected source 192.168.50.10 (srv-logs)
-Jan  4 09:13:51 srv-web chronyd[155]: System clock wrong by -419.999955 seconds
-Jan  4 09:13:51 srv-web chronyd[155]: System clock was stepped by -419.999955 seconds
+Jan  4 09:20:51 srv-web chronyd[156]: Selected source 192.168.50.10 (srv-logs)
+Jan  4 09:13:51 srv-web chronyd[156]: System clock wrong by -419.999955 seconds
+Jan  4 09:13:51 srv-web chronyd[156]: System clock was stepped by -419.999955 seconds
 ```
 
 Lisez bien ces trois lignes : elles sont dans l'ordre du fichier, et pourtant l'heure **recule** de sept minutes entre la première et la deuxième. `chrony` a trouvé 420 secondes d'écart, et il a sauté (*stepped*) à la bonne heure. Un `sort` sur ce fichier mélangerait tout.
@@ -314,9 +314,9 @@ PS C:\Users\Administrator> Restart-Service w32time
 `/manualpeerlist` est la liste des serveurs à interroger, `/syncfromflags:manual` lui demande de s'en tenir à cette liste, et `/update` prévient le service. La même chose sur `PC-COMPTA`, dans une fenêtre ouverte en administrateur :
 
 ```powershell
-PS C:\Users\User> w32tm /config /manualpeerlist:srv-logs /syncfromflags:manual /update
+PS C:\Users\Administrator> w32tm /config /manualpeerlist:srv-logs /syncfromflags:manual /update
 The command completed successfully.
-PS C:\Users\User> Restart-Service w32time
+PS C:\Users\Administrator> Restart-Service w32time
 ```
 
 Une minute plus tard, sur `SRV-FICHIERS` :

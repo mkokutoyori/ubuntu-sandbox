@@ -260,6 +260,7 @@ export interface ISshServerContext {
   openDirectTcpip?(request: DirectTcpipRequest): Promise<DirectTcpipOutcome>;
   openRemoteForward?(request: RemoteForwardRequest): RemoteForwardOutcome;
   accountNames?(): SftpAccountNames;
+  rsyncAccounts?(): RsyncAccounts | null;
   rootMayLogIn?(method: 'password' | 'publickey', keyForcesCommand?: boolean): boolean;
   admittedKey?(user: string, publicKey: string, source: KeySource): AuthorizedKey | null;
   readonly shellReadsScripts?: boolean;
@@ -285,6 +286,7 @@ export interface DirectTcpipRequest {
 }
 
 import type { SftpAccountNames } from '../sftp/SftpWireSession';
+import type { RsyncAccounts } from '@/network/protocols/rsync/RsyncEntry';
 import type { SftpLaunch, SftpServicePlan } from './SftpServicePlan';
 import type { EditorRelay } from '@/shell/SubShellStack';
 

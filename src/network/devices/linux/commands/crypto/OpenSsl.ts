@@ -130,6 +130,7 @@ function linuxOpenSslHost(ctx: LinuxCommandContext, stdin?: string): OpenSslHost
       }
     },
     resolveHost: (nom) => ctx.executor.resolvedHost(nom),
+    lookupFailure: (name) => ctx.executor.lookupFailure(name),
   };
 }
 

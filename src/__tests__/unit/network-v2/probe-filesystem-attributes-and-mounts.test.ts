@@ -58,7 +58,7 @@ describe('an immutable file refuses everyone, root included', () => {
     expect(await run(s, 'mv /etc/passwd /etc/p2; echo $?')).toBe("mv: cannot move '/etc/passwd' to '/etc/p2': Operation not permitted\n1");
     expect(await run(s, 'ln /etc/passwd /root/p; echo $?')).toBe("ln: failed to create hard link '/root/p' => '/etc/passwd': Operation not permitted\n1");
     expect(await run(s, 'chmod 644 /etc/passwd; echo $?')).toBe("chmod: changing permissions of '/etc/passwd': Operation not permitted\n1");
-    expect(await run(s, 'echo x >> /etc/passwd; echo $?')).toBe('bash: /etc/passwd: Operation not permitted\n1');
+    expect(await run(s, 'echo x >> /etc/passwd; echo $?')).toBe('-bash: /etc/passwd: Operation not permitted\n1');
   });
 
   it('useradd cannot open the account file, as shadow 4.8.1 says', async () => {
@@ -78,7 +78,7 @@ describe('an immutable file refuses everyone, root included', () => {
     const s = server();
     await run(s, 'touch /srv/acces.log; chattr +a /srv/acces.log; echo un >> /srv/acces.log');
     expect(await run(s, 'echo deux > /srv/acces.log; rm -f /srv/acces.log; cat /srv/acces.log'))
-      .toBe("bash: /srv/acces.log: Operation not permitted\nrm: cannot remove '/srv/acces.log': Operation not permitted\nun");
+      .toBe("-bash: /srv/acces.log: Operation not permitted\nrm: cannot remove '/srv/acces.log': Operation not permitted\nun");
   });
 
   it('WITNESS: an ordinary file is still written and removed', async () => {
@@ -106,7 +106,7 @@ describe('mounts', () => {
     const s = server();
     await run(s, 'mount -t tmpfs -o noexec tmpfs /mnt');
     await run(s, 'printf "#!/bin/sh\\necho tourne\\n" > /mnt/x.sh; chmod +x /mnt/x.sh');
-    expect(await run(s, '/mnt/x.sh; echo $?; sh /mnt/x.sh')).toBe('bash: /mnt/x.sh: Permission denied\n126\ntourne');
+    expect(await run(s, '/mnt/x.sh; echo $?; sh /mnt/x.sh')).toBe('-bash: /mnt/x.sh: Permission denied\n126\ntourne');
   });
 
   it('a remount changes the options of a mount in place', async () => {

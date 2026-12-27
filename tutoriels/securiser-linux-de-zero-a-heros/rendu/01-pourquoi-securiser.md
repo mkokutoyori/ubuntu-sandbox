@@ -136,7 +136,7 @@ PORT   STATE SERVICE
 22/tcp open  ssh
 80/tcp open  http
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 0.00 seconds
 ```
 
 En une fraction de seconde, nous savons que le serveur ouvre trois portes au monde entier : la porte `21` (FTP, un vieux service de transfert de fichiers), la porte `22` (SSH, pour l'administrer à distance) et la porte `80` (HTTP, son site web). Chacune est une invitation.

@@ -24,7 +24,7 @@ import { resetCounters } from '@/network/core/types';
 beforeEach(() => { resetCounters(); });
 
 async function run(account: string, ...lines: string[]): Promise<string> {
-  const server = new WindowsServer('windows-server', 'SRV');
+  const server = new WindowsServer('SRV');
   server.setCurrentUser('Administrator');
   await server.executeCommand('net user paul Trois-cafes-sans-sucre! /add');
   server.setCurrentUser(account);

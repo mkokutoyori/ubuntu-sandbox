@@ -31,6 +31,7 @@ export const PACKAGED_ALTERNATIVES: Readonly<Record<string, readonly (readonly s
     '--slave', '/bin/netcat', 'netcat', '/usr/bin/ncat', ...manualSlave('nc', 'ncat'), ...manualSlave('netcat', 'ncat')]],
   'inetutils-telnet': [['/usr/bin/telnet', 'telnet', '/usr/bin/telnet.netkit', '100', ...manualSlave('telnet', 'telnet.netkit')]],
   'util-linux': [['/usr/bin/pager', 'pager', '/bin/more', '50', ...manualSlave('pager', 'more')]],
+  'mysql-server-8.0': [['/etc/mysql/my.cnf', 'my.cnf', '/etc/mysql/mysql.cnf', '200']],
   less: [['/usr/bin/pager', 'pager', '/usr/bin/less', '77', ...manualSlave('pager', 'less')]],
   'vim-tiny': vimVariant('tiny', 15),
   vim: vimVariant('basic', 30),

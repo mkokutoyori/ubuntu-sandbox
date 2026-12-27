@@ -4,7 +4,7 @@ import { fortios, host } from './builders';
 const ACCEPTED = /^(?![\s\S]*(?:error|Unknown action|Command fail|Parsing error|parse error))[\s\S]*$/i;
 
 export const PART_THREE_STEPS: readonly TutorialStep[] = [
-  host('ch11-avant-dhcp', 'PC-SALLE', 'ip -4 addr show eth0', [/eth0/]),
+  host('ch11-avant-dhcp', 'PC-SALLE', 'ip addr show eth0', [/eth0/]),
   fortios('ch11-dhcp', [
     'config system interface', 'edit port3', 'set allowaccess ping', 'next', 'end',
     'config system dhcp server', 'edit 1', 'set interface "port3"', 'set default-gateway 192.168.30.1', 'set netmask 255.255.255.0', 'set lease-time 86400',

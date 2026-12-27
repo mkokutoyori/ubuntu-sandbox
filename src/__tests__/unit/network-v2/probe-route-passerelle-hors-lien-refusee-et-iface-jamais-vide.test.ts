@@ -113,13 +113,13 @@ describe('ip route show SELECTEUR', () => {
   it('dev, via, proto, scope et metric filtrent aussi', async () => {
     const pc = await lab();
     expect((await pc.executeCommand('ip route show dev eth0')).split('\n')).toHaveLength(4);
-    expect(await pc.executeCommand('ip route show dev eth9')).toBe('');
+    expect(await pc.executeCommand('ip route show dev eth9')).toBe('Cannot find device "eth9"');
     expect((await pc.executeCommand('ip route show via 192.168.20.254')).split('\n')).toHaveLength(2);
     expect((await pc.executeCommand('ip route show proto kernel')).split('\n')).toHaveLength(1);
     expect((await pc.executeCommand('ip route show scope link')).split('\n')).toHaveLength(1);
   });
 
   it('un mot inconnu est une erreur d\'iproute2, pas une liste complète', async () => {
-    expect(await (await lab()).executeCommand('ip route show zorglub')).toContain('"zorglub" is a garbage');
+    expect(await (await lab()).executeCommand('ip route show zorglub')).toBe('Error: any valid prefix is expected rather than "zorglub".');
   });
 });

@@ -124,7 +124,7 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
     /^Sorry, user julien is not allowed to execute '\/usr\/bin\/head -n 1 \/etc\/shadow' as root on srv-tilleuls\.$/m,
     /^Sorry, user julien is not allowed to execute '\/usr\/bin\/systemctl stop nginx' as root on srv-tilleuls\.$/m,
   ], { forbids: [/^root:/m], typed: JULIEN_PHRASE }),
-  linuxAs('camille', 'ch08-redirection', 'SRV-TILLEULS', `sudo echo "${s.backup} srv-sauvegarde" >> /etc/hosts`, [/^bash: \/etc\/hosts: Permission denied$/m]),
+  linuxAs('camille', 'ch08-redirection', 'SRV-TILLEULS', `sudo echo "${s.backup} srv-sauvegarde" >> /etc/hosts`, [/^-bash: \/etc\/hosts: Permission denied$/m]),
   linuxAs('camille', 'ch08-tee', 'SRV-TILLEULS', `echo "${s.backup} srv-sauvegarde" | sudo tee -a /etc/hosts > /dev/null\ntail -n 1 /etc/hosts`, [
     new RegExp(`^${dotted(s.backup)} srv-sauvegarde$`, 'm'),
   ]),

@@ -519,6 +519,24 @@ export interface HostIPv6RouteEntry {
 
 // ─── Routing Table Types ──────────────────────────────────────────
 
+export interface RouteRemovalFilter {
+  readonly nextHop?: IPAddress | null;
+  readonly metric?: number;
+  readonly iface?: string;
+}
+
+export interface RouteAttributes {
+  readonly protocol: string;
+  readonly preferredSource?: IPAddress;
+}
+
+function survivesRemoval(route: HostRouteEntry, filter: RouteRemovalFilter): boolean {
+  if (filter.nextHop === null && route.nextHop !== null) return true;
+  if (filter.nextHop instanceof IPAddress && route.nextHop?.equals(filter.nextHop) !== true) return true;
+  if (filter.metric !== undefined && route.metric !== filter.metric) return true;
+  return filter.iface !== undefined && route.iface !== filter.iface;
+}
+
 export interface HostRouteEntry {
   /** Network destination (e.g. 192.168.2.0) */
   network: IPAddress;
@@ -2182,10 +2200,8 @@ export abstract class EndHost extends Equipment {
     return true;
   }
 
-  removeDefaultRouteEntry(filter: { nextHop?: IPAddress; metric?: number } = {}): boolean {
-    const victim = this.routingTable.find(r => r.type === 'default'
-      && (filter.nextHop === undefined || r.nextHop?.equals(filter.nextHop) === true)
-      && (filter.metric === undefined || r.metric === filter.metric));
+  removeDefaultRouteEntry(filter: RouteRemovalFilter = {}): boolean {
+    const victim = this.routingTable.find((route) => route.type === 'default' && !survivesRemoval(route, filter));
     if (!victim) return false;
     this.routingTable = this.routingTable.filter(r => r !== victim);
     this.refreshDefaultGateway();
@@ -2201,17 +2217,18 @@ export abstract class EndHost extends Equipment {
     if (!best) this.defaultGatewayOrigin = null;
   }
 
-  gatewayReachable(gw: IPAddress): boolean {
-    return this.gatewayInterface(gw) !== '';
+  gatewayReachable(gw: IPAddress, iface?: string): boolean {
+    return this.gatewayInterface(gw, iface) !== '';
   }
 
-  private gatewayInterface(gw: IPAddress): string {
-    for (const [, port] of this.ports) {
+  private gatewayInterface(gw: IPAddress, iface?: string): string {
+    for (const [name, port] of this.ports) {
+      if (iface !== undefined && name !== iface) continue;
       const ip = port.getIPAddress();
       const mask = port.getSubnetMask();
       if (ip && mask && ip.isInSameSubnet(gw, mask)) return port.getName();
     }
-    return this.buildFullRoutingTable().find((route) => route.type === 'connected' && route.network.isInSameSubnet(gw, route.mask))?.iface ?? '';
+    return this.buildFullRoutingTable().find((route) => route.nextHop === null && (iface === undefined || route.iface === iface) && route.network.isInSameSubnet(gw, route.mask))?.iface ?? '';
   }
 
   clearDefaultGateway(): void {
@@ -2248,12 +2265,12 @@ export abstract class EndHost extends Equipment {
    */
   private attachListenerProjection(): void {
     this.tcpv2.attachSocketSink({
-      announce: (localIp, localPort, identity, boundDevice, bound) => {
+      announce: (localIp, localPort, identity, boundDevice, bound, dualStack) => {
         if (this.socketTable.isAddressBound('tcp', localIp, localPort) && identity.reusePort !== true) return;
         try {
           const entry = this.socketTable.bind(
             'tcp', localIp, localPort, identity.pid, identity.processName, identity.banner,
-            { boundDevice, serviceName: identity.service, ownerUid: identity.uid, reusePort: identity.reusePort },
+            { boundDevice, serviceName: identity.service, ownerUid: identity.uid, reusePort: identity.reusePort, dualStack },
           );
           if (bound) entry.state = 'BOUND';
           this.sinkOwnedListeners.add(`${localIp}:${localPort}:${identity.pid ?? ''}`);
@@ -2380,24 +2397,11 @@ export abstract class EndHost extends Equipment {
   removeRoute(
     network: IPAddress,
     mask: SubnetMask,
-    filter: { nextHop?: IPAddress | null; metric?: number } = {},
+    filter: RouteRemovalFilter = {},
   ): boolean {
-    const matches = (r: HostRouteEntry): boolean => {
-      if (!(r.network.equals(network) && r.mask.toCIDR() === mask.toCIDR() && r.type === 'static')) {
-        return false;
-      }
-      if (filter.nextHop !== undefined) {
-        if (filter.nextHop === null) {
-          if (r.nextHop !== null) return false;
-        } else {
-          if (!r.nextHop || !r.nextHop.equals(filter.nextHop)) return false;
-        }
-      }
-      if (filter.metric !== undefined && r.metric !== filter.metric) return false;
-      return true;
-    };
-    const removed = this.routingTable.find(matches);
-    this.routingTable = this.routingTable.filter(r => !matches(r));
+    const removed = this.routingTable.find((route) => route.type === 'static'
+      && route.network.equals(network) && route.mask.toCIDR() === mask.toCIDR() && !survivesRemoval(route, filter));
+    this.routingTable = this.routingTable.filter((route) => route !== removed);
     if (removed) {
       this.emitRouteRemoved({
         destination: network.toString(), mask: mask.toString(), iface: removed.iface,
@@ -2434,10 +2438,10 @@ export abstract class EndHost extends Equipment {
     return true;
   }
 
-  stampRouteProtocol(tableId: number, network: IPAddress, mask: SubnetMask, protocol: string): void {
+  stampRoute(tableId: number, network: IPAddress, mask: SubnetMask, attributes: RouteAttributes): void {
     const table = tableId === 254 ? this._routingTable : this.tableArray(tableId);
     const added = table.filter((route) => route.type !== 'connected' && route.network.equals(network) && route.mask.toCIDR() === mask.toCIDR()).pop();
-    if (added !== undefined) added.protocol = protocol;
+    if (added !== undefined) Object.assign(added, attributes);
   }
 
   addDeviceRouteToTable(
@@ -2453,22 +2457,14 @@ export abstract class EndHost extends Equipment {
 
   removeRouteFromTable(
     tableId: number, network: IPAddress, mask: SubnetMask,
-    filter: { nextHop?: IPAddress | null; metric?: number } = {},
+    filter: RouteRemovalFilter = {},
   ): boolean {
     if (tableId === 254) return this.removeRoute(network, mask, filter);
     const arr = this.policyRoutingTables.get(tableId);
     if (!arr) return false;
-    const matches = (r: HostRouteEntry): boolean => {
-      if (!(r.network.equals(network) && r.mask.toCIDR() === mask.toCIDR())) return false;
-      if (filter.nextHop !== undefined) {
-        if (filter.nextHop === null) { if (r.nextHop !== null) return false; }
-        else if (!r.nextHop || !r.nextHop.equals(filter.nextHop)) return false;
-      }
-      if (filter.metric !== undefined && r.metric !== filter.metric) return false;
-      return true;
-    };
-    const removed = arr.some(matches);
-    this.policyRoutingTables.set(tableId, arr.filter(r => !matches(r)));
+    const victim = arr.find((route) => route.network.equals(network) && route.mask.toCIDR() === mask.toCIDR() && !survivesRemoval(route, filter));
+    const removed = victim !== undefined;
+    this.policyRoutingTables.set(tableId, arr.filter((route) => route !== victim));
     return removed;
   }
 

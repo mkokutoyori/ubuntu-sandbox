@@ -50,11 +50,11 @@ describe('history expansion', () => {
     ['words split as the shell splits them', ['echo a;echo b', 'echo "!!:0 !!:*"'], 'echo "echo a ; echo b"\necho a ; echo b'],
     ['quotes and backslash', ['echo a', `echo "!e" '!e' \\!e a!`], `echo "echo a" '!e' \\!e a!\necho a !e !e a!`],
     ['witness: "a!" is left alone', ['echo "a!"'], 'a!'],
-    ['an event that is not there', ['!nope'], 'bash: !nope: event not found'],
-    ['a number that is not there', ['!999'], 'bash: !999: event not found'],
-    ['a word that is not there', ['echo a', '!!:9'], 'bash: :9: bad word specifier'],
-    ['an unknown modifier', ['echo a', '!!:z'], 'bash: z: unrecognized history modifier'],
-    ['a substitution that does not apply', ['echo a', '!!:s/x/y/'], 'bash: :s/x/y/: substitution failed'],
+    ['an event that is not there', ['!nope'], '-bash: !nope: event not found'],
+    ['a number that is not there', ['!999'], '-bash: !999: event not found'],
+    ['a word that is not there', ['echo a', '!!:9'], '-bash: :9: bad word specifier'],
+    ['an unknown modifier', ['echo a', '!!:z'], '-bash: z: unrecognized history modifier'],
+    ['a substitution that does not apply', ['echo a', '!!:s/x/y/'], '-bash: :s/x/y/: substitution failed'],
     [':p prints and does not run', ['touch /tmp/mark', 'rm /tmp/mark', '!t:p', 'ls /tmp/mark'], "ls: cannot access '/tmp/mark': No such file or directory"],
     ['witness: set +H', ['set +H', 'echo !!'], '!!'],
   ])('%s', async (_what, lines, expected) => {
@@ -84,22 +84,22 @@ describe('what is kept', () => {
 describe('the options of history and fc', () => {
   const USAGE = 'history: usage: history [-c] [-d offset] [n] or history -anrw [filename] or history -ps arg [arg...]';
   it.each([
-    ['-x', ['history -x'], `bash: history: -x: invalid option\n${USAGE}`],
-    ['-d without a position', ['history -d'], `bash: history: -d: option requires an argument\n${USAGE}`],
-    ['-d x', ['history -d x'], 'bash: history: x: history position out of range'],
+    ['-x', ['history -x'], `-bash: history: -x: invalid option\n${USAGE}`],
+    ['-d without a position', ['history -d'], `-bash: history: -d: option requires an argument\n${USAGE}`],
+    ['-d x', ['history -d x'], '-bash: history: x: history position out of range'],
     ['-d of a range, then of the last line', ['echo a', 'echo b', 'history -d 1-2', 'history -d -1', 'history'], '    1  history -d 1-2\n    2  history'],
     ['-s', ['history -s a b c', 'history 2'], '    1  a b c\n    2  history 2'],
-    ['-p', ['echo a', "history -p '!!' '!nope'"], 'echo a\nbash: history: !nope: history expansion failed'],
-    ['-anrw', ['history -anrw'], 'bash: history: cannot use more than one of -anrw'],
-    ['x', ['history x'], 'bash: history: x: numeric argument required'],
-    ['1 2', ['history 1 2'], 'bash: history: too many arguments'],
-    ['-a in a missing directory', ['history -a /nonexistent/x'], 'bash: history: /nonexistent/x: cannot create: No such file or directory'],
+    ['-p', ['echo a', "history -p '!!' '!nope'"], 'echo a\n-bash: history: !nope: history expansion failed'],
+    ['-anrw', ['history -anrw'], '-bash: history: cannot use more than one of -anrw'],
+    ['x', ['history x'], '-bash: history: x: numeric argument required'],
+    ['1 2', ['history 1 2'], '-bash: history: too many arguments'],
+    ['-a in a missing directory', ['history -a /nonexistent/x'], '-bash: history: /nonexistent/x: cannot create: No such file or directory'],
     ['-w then -r', ['echo a', 'history -w /tmp/h', 'history -c', 'history -r /tmp/h', 'history 3'], '    2  echo a\n    3  history -w /tmp/h\n    4  history 3'],
     ['fc -l', ['echo one', 'echo two', 'fc -l 1 2'], '1\t echo one\n2\t echo two'],
     ['fc -lr', ['echo one', 'echo two', 'fc -lr -2 -1'], '2\t echo two\n1\t echo one'],
     ['fc -ln', ['echo one', 'fc -ln -1'], '\t echo one'],
     ['fc -s', ['echo one', 'true', 'fc -s one=ONE echo'], 'echo ONE\nONE'],
-    ['fc -l zork', ['fc -l zork'], 'bash: fc: no command found'],
+    ['fc -l zork', ['fc -l zork'], '-bash: fc: no command found'],
     ['bash -c starts with an empty one', ['echo a', "bash -c 'history; echo end'"], 'end'],
   ])('%s', async (_what, lines, expected) => {
     expect(await lastOutput(...lines)).toBe(expected);
@@ -187,7 +187,7 @@ describe('a here-document is text, not a command', () => {
   });
 
   it('while the line that opens it is still expanded', async () => {
-    expect(await lastOutput('cat <<FIN && echo "!/y"\nz\nFIN')).toBe('bash: !/y: event not found');
+    expect(await lastOutput('cat <<FIN && echo "!/y"\nz\nFIN')).toBe('-bash: !/y: event not found');
     expect(await lastOutput('echo un', '!! <<FIN\n!/x\nFIN')).toBe('echo un <<FIN\n!/x\nFIN\nun');
   });
 });

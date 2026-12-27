@@ -52,7 +52,7 @@ async function replay(entry: Case): Promise<string> {
   const reply = replyFor(entry);
   const query = async (): Promise<DnsMessage> => ({ ...reply, id: 0x1234 });
   const args = ['@127.0.0.1', '-p', '5353', entry.name, ...entry.options, '+tries=1', '+time=2'];
-  const printed = await executeDig(args, query as never);
+  const { output: printed } = await executeDig(args, { query: query as never });
   return printed.length > 0 ? `${printed}\n` : '';
 }
 
@@ -70,7 +70,7 @@ describe('Oracle - dig display options against the real dig 9.18', () => {
       if (entry.kind === 'refused') (asked[4] as { onTransportFailure?: (reason: string) => void }).onTransportFailure?.('refused');
       return null;
     };
-    const printed = await executeDig(['@127.0.0.1', '-p', String(entry.port), 'example.org', ...entry.options, '+time=1'], query as never);
+    const { output: printed } = await executeDig(['@127.0.0.1', '-p', String(entry.port), 'example.org', ...entry.options, '+time=1'], { query: query as never });
     expect(masked(`${printed}\n`)).toBe(masked(entry.output));
   });
 

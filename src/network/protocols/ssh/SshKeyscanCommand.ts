@@ -6,6 +6,7 @@ import { isIpLiteral } from '@/network/dns/compat/DnsWireCompat';
 
 export interface SshKeyscanHost {
   resolve(hostOrAddress: string): string | null;
+  lookupFailure(name: string): string;
   probe(ip: string, port: number, hostKeyAlgorithms: readonly string[]): HostKeyProbeResult | null;
   readFile?(path: string): string | null;
   readonly stdin?: string;
@@ -215,7 +216,7 @@ export function runSshKeyscanCommand(
       for (const name of nameList.split(',').filter((n) => n !== '')) {
         const ip = isIpLiteral(name) ? name : host.resolve(name);
         if (ip === null) {
-          stderr(`getaddrinfo ${name}: Name or service not known`);
+          stderr(`getaddrinfo ${name}: ${host.lookupFailure(name)}`);
           continue;
         }
         const result = host.probe(ip, port, getCert ? [] : type.proposal);

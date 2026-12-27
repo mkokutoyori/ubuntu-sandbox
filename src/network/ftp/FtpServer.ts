@@ -18,6 +18,11 @@ import { stepHandshake, encryptText, decryptText } from './ftps';
 
 export const FTP_CONTROL_PORT = 21;
 
+export interface FtpServerBinding {
+  readonly address: string;
+  readonly dualStack?: boolean;
+}
+
 type ControlWireState = 'plaintext' | 'tls-handshake' | 'tls-established';
 
 export class FtpServer {
@@ -28,6 +33,7 @@ export class FtpServer {
     private readonly localIp: string,
     private readonly config: FtpServerConfig,
     private readonly port: number = FTP_CONTROL_PORT,
+    private readonly binding: FtpServerBinding = { address: '0.0.0.0' },
   ) {}
 
   start(identity?: ListenerIdentity, backlog?: number): void {
@@ -35,12 +41,13 @@ export class FtpServer {
       onAccept: (socket) => this.handleConnection(socket),
       identity,
       backlog,
-    });
+      dualStack: this.binding.dualStack,
+    }, this.binding.address);
   }
 
   stop(): void {
     if (!this.listener) return;
-    this.tcpStack.closeListener(this.port);
+    this.tcpStack.closeListener(this.port, this.binding.address);
     this.listener = null;
   }
 
@@ -52,6 +59,7 @@ export class FtpServer {
     let pendingText = '';
 
     const writeReply = (r: FtpReply): void => {
+      session.recordReply(r);
       const text = encodeReply(r);
       if (wireState === 'tls-established' && tls) {
         const { wire, nextSeq } = encryptText(tls.serverTraffic(), serverSeq, text);
@@ -62,10 +70,11 @@ export class FtpServer {
       }
     };
 
-    const session = new FtpServerSession(this.config, this.tcpStack, socket.localIp || this.localIp, writeReply, socket.remoteIp);
+    const session = new FtpServerSession(this.config, this.tcpStack, socket.localIp || this.localIp, writeReply, socket.remoteIp, socket.peerName);
     this.config.eventBus?.publish({
       topic: 'ftp.control.connected', payload: { connectionId: session.connectionId },
     });
+    session.recordConnection();
     writeReply(session.greeting());
 
     const unsubscribe = socket.onData((data) => {

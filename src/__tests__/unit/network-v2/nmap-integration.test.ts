@@ -169,6 +169,7 @@ describe('nmap — intégration sur topologie réelle', () => {
 
   it('-sV identifie une base de données réelle via son processus (mysqld → mysql)', async () => {
     const lab = await buildLab();
+    await lab.server.executeCommand('sudo apt install -y mysql-server');
     await startTcpService(lab.server, 'mysql', 3306);
     const out = await lab.attacker.executeCommand(`nmap -sV -p 3306 ${SERVER_IP}`);
     expect(out).toMatch(/3306\/tcp\s+open\s+mysql/);

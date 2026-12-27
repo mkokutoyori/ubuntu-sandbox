@@ -83,7 +83,7 @@ describe('Unified NSS name resolution (R1)', () => {
 
   it('ssh agrees with getent and ping: a cabled peer is not resolvable by name alone', async () => {
     const s = await pc1.executeCommand('ssh pc2');
-    expect(s).toBe('ssh: Could not resolve hostname pc2: Name or service not known');
+    expect(s).toBe('ssh: Could not resolve hostname pc2: Temporary failure in name resolution');
   });
 
   it('ssh tells a valid unowned IP (No route) apart from an invalid one (cannot resolve)', async () => {

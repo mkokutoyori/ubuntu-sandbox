@@ -30,7 +30,12 @@ interface StepRefusal {
   readonly explanation: string;
 }
 
+export interface TypedShell {
+  exitCode(): number;
+}
+
 export interface ClientStreams {
+  readonly typedAt?: TypedShell;
   readonly input?: string;
   write(chunks: readonly BackgroundChunk[]): void;
 }
@@ -112,7 +117,7 @@ export class UnitPrograms {
     const outputs = client === null ? this.outputs(unit.id, settings, identifier, acting) : { write: (chunks: readonly BackgroundChunk[]) => client.write(chunks), end: () => undefined };
     const process = host.processes.spawn({
       unit: unit.id.replace(/\.service$/, ''), path, argv, account: { ...acting, supplementaryGids: supplementary.flatMap((gid) => gid ?? []) }, directory: directoryIsThere ? wanted : '/', environment,
-      confinement, umask: unit.umask, input: client?.input,
+      confinement, umask: unit.umask, input: client?.input, typedAt: client?.typedAt,
       written: (chunks, pid) => outputs.write(chunks, pid),
       refused: (reason, pid) => this.complainAboutStep(unit.id, pid, EXIT_EXEC, path, reason),
       ended: (end) => {

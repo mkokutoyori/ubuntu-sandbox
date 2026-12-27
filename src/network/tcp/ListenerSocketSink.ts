@@ -33,7 +33,7 @@ export interface ListenerIdentity {
 }
 
 export interface ListenerSocketSink {
-  announce(localIp: string, localPort: number, identity: ListenerIdentity, boundDevice?: string, bound?: boolean): void;
+  announce(localIp: string, localPort: number, identity: ListenerIdentity, boundDevice?: string, bound?: boolean, dualStack?: boolean): void;
   promote(localIp: string, localPort: number, ownerPid?: number): void;
   withdraw(localIp: string, localPort: number, ownerPid?: number): void;
 }
