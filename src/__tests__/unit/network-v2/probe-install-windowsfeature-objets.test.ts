@@ -86,7 +86,6 @@
  *                                ce qui empeche le correctif d'avoir
  *                                simplement casse l'installation.
  */
-import { WINDOWS_FEATURE_CATALOG } from '@/network/devices/windows/server/featureCatalog';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WindowsServer } from '@/network/devices/WindowsServer';
 import { WINDOWS_FEATURE_CATALOG } from '@/network/devices/windows/server/featureCatalog';

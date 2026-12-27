@@ -38,7 +38,7 @@ const DONE = 'The task has completed successfully.';
 
 describe('the database of secedit', () => {
   it('/import stores, /configure without /cfg applies what is stored', async () => {
-    const ps = shellOf(new WindowsServer('windows-server', 'SRV'));
+    const ps = shellOf(new WindowsServer('SRV'));
     await ps(template('System Access', 'MinimumPasswordLength = 11'));
     expect(await ps('secedit /import /db C:\\d.sdb /cfg C:\\t.inf')).toContain(DONE);
     expect(await ps('Test-Path C:\\d.sdb')).toBe('True');
@@ -48,7 +48,7 @@ describe('the database of secedit', () => {
   });
 
   it('a second template is appended, or replaces with /overwrite', async () => {
-    const ps = shellOf(new WindowsServer('windows-server', 'SRV'));
+    const ps = shellOf(new WindowsServer('SRV'));
     await ps(template('System Access', 'MinimumPasswordLength = 11'));
     await ps('secedit /import /db C:\\d.sdb /cfg C:\\t.inf');
     await ps(template('System Access', 'PasswordHistorySize = 7'));
@@ -63,12 +63,12 @@ describe('the database of secedit', () => {
   });
 
   it('a database that does not exist holds nothing to apply', async () => {
-    const ps = shellOf(new WindowsServer('windows-server', 'SRV'));
+    const ps = shellOf(new WindowsServer('SRV'));
     expect(await ps('secedit /configure /db C:\\none.sdb')).toContain('The system cannot find the file specified.');
   });
 
   it('/generaterollback writes the values the template would change', async () => {
-    const ps = shellOf(new WindowsServer('windows-server', 'SRV'));
+    const ps = shellOf(new WindowsServer('SRV'));
     await ps('net accounts /minpwlen:9');
     await ps(template('System Access', 'MinimumPasswordLength = 14'));
     expect(await ps('secedit /generaterollback /db C:\\d.sdb /cfg C:\\t.inf /rbk C:\\back.inf')).toContain(DONE);
@@ -81,7 +81,7 @@ describe('the database of secedit', () => {
 
 describe('the interactive logon right', () => {
   async function marie(): Promise<{ server: WindowsServer; ps: Shell }> {
-    const server = new WindowsServer('windows-server', 'SRV');
+    const server = new WindowsServer('SRV');
     const ps = shellOf(server);
     await ps('net user marie Trois-cafes-sans-sucre! /add');
     return { server, ps };
