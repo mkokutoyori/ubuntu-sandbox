@@ -811,7 +811,7 @@ export class UnlockADAccountCmdlet implements ICmdlet {
         ctx.emit(`What if: Performing the operation "Set" on target "${identity}".`);
         continue;
       }
-      const res = ad.unlockAccount(identity);
+      const res = ad.unlockAccount(identity, remoteTargetOf(ctx));
       if (!res.ok) { ctx.emitError(`Unlock-ADAccount : ${res.message}`); continue; }
       auditSinkFor(ctx)?.accountUnlocked(identity, subjectUserOf(ctx));
     }
@@ -832,7 +832,7 @@ function writeAccountExpiration(ctx: CmdletContext, cmdlet: string, expiry: Date
       ctx.emit(`What if: Performing the operation "Set" on target "${identity}".`);
       continue;
     }
-    const res = ad.setUser(identity, { accountExpires: accountExpiresValue(expiry) });
+    const res = ad.setAccountExpiration(cmdlet, identity, accountExpiresValue(expiry), remoteTargetOf(ctx));
     if (!res.ok) { ctx.emitError(`${cmdlet}: ${res.message}`); continue; }
     const user = ctx.named['passthru'] === true ? ad.getUser(identity) : null;
     if (user) written.push(userToPSObject(user) as PSValue);
@@ -909,13 +909,17 @@ export class SetADAccountControlCmdlet implements ICmdlet {
       if (given !== undefined) flags[spec.parameter] = given;
     }
     const cannotChangePassword = boundBoolean(ctx.named['cannotchangepassword']);
+    if (cannotChangePassword !== undefined && remoteTargetOf(ctx) !== undefined) {
+      ctx.emitError('Set-ADAccountControl : CannotChangePassword edits the security descriptor of the account, which this LDAP server does not accept as a modification.');
+      return null;
+    }
     const results: PSValue[] = [];
     for (const identity of identities) {
       if (ctx.named['whatif'] === true) {
         ctx.emit(`What if: Performing the operation "Set" on target "${identity}".`);
         continue;
       }
-      const res = ad.setAccountControl(identity, { flags, cannotChangePassword });
+      const res = ad.setAccountControl(identity, { flags, cannotChangePassword }, remoteTargetOf(ctx));
       if (!res.ok) { ctx.emitError(`Set-ADAccountControl : ${res.message}`); continue; }
       const audit = auditSinkFor(ctx);
       const subject = subjectUserOf(ctx);
@@ -1354,7 +1358,7 @@ export class NewADObjectCmdlet implements ICmdlet {
   readonly name = 'new-adobject';
   readonly displayName = 'New-ADObject';
   readonly aliases = [] as const;
-  readonly parameters = ['Name', 'Type', 'Path', 'Description', 'DisplayName', 'OtherAttributes', 'PassThru', 'Server'] as const;
+  readonly parameters = ['Name', 'Type', 'Path', 'Description', 'DisplayName', 'OtherAttributes', 'PassThru', 'Credential', 'Server', 'AuthType'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const ad = requireAd(ctx, 'New-ADObject');
@@ -1366,7 +1370,7 @@ export class NewADObjectCmdlet implements ICmdlet {
     if (ctx.named['description'] !== undefined) attributes.description = psValueToString(ctx.named['description']);
     if (ctx.named['displayname'] !== undefined) attributes.displayName = psValueToString(ctx.named['displayname']);
     const path = psValueToString(ctx.named['path'] ?? '');
-    const res = ad.newGenericObject(name, type, path, attributes);
+    const res = ad.newGenericObject(name, type, path, attributes, remoteTargetOf(ctx));
     if (!res.ok) { ctx.emitError(`New-ADObject : ${res.message}`); return null; }
     if (ctx.named['passthru'] !== true) return null;
     const created = ad.listGenericObjects({ includeDeleted: false, searchBaseDn: path || undefined }).find(o => o.name === name);
@@ -1735,6 +1739,7 @@ export class SetADComputerCmdlet implements ICmdlet {
     if (ctx.named['allowedtodelegateto'] !== undefined || ctx.named['samaccountname'] === undefined) {
       const res = ad.setComputerAllowedToDelegateTo(identity, stringArrayOf(ctx, 'allowedtodelegateto'));
       if (!res.ok) { ctx.emitError(`Set-ADComputer : ${res.message}`); return null; }
+      auditSinkFor(ctx)?.computerChanged(identity.endsWith('$') ? identity : `${identity}$`, subjectUserOf(ctx), {});
     }
     const newSam = ctx.named['samaccountname'] === undefined ? undefined : psValueToString(ctx.named['samaccountname']);
     if (newSam !== undefined) {
@@ -1742,6 +1747,7 @@ export class SetADComputerCmdlet implements ICmdlet {
       if (newSam.toLowerCase() !== oldSam.toLowerCase()) {
         const res = ad.setComputerSamAccountName(identity, newSam);
         if (!res.ok) { ctx.emitError(`Set-ADComputer : ${res.message}`); return null; }
+        auditSinkFor(ctx)?.computerChanged(newSam, subjectUserOf(ctx), { SamAccountName: newSam });
         auditSinkFor(ctx)?.accountRenamed(oldSam, newSam, subjectUserOf(ctx));
       }
     }

@@ -96,6 +96,13 @@ export function applyUserFlag(uac: number, spec: UserFlagSpec, wanted: boolean):
   return set ? (uac | spec.bit) >>> 0 : (uac & ~spec.bit) >>> 0;
 }
 
+export function userAccountControlAfter(current: number, flags: Record<string, boolean | undefined>): number {
+  return ACCOUNT_CONTROL_FLAGS.reduce((uac, spec) => {
+    const wanted = flags[spec.parameter];
+    return wanted === undefined ? uac : applyUserFlag(uac, spec, wanted);
+  }, current);
+}
+
 export function readUserFlag(uac: number, spec: UserFlagSpec): boolean {
   const set = (uac & spec.bit) !== 0;
   return spec.inverted ? !set : set;

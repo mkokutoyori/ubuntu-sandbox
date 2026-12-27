@@ -390,9 +390,10 @@ export interface IAdProvider {
   listUsers(): AdUserInfo[];
   setUser(identity: string, opts: { enabled?: boolean; fullName?: string; password?: string; department?: string; title?: string; addSpns?: string[]; removeSpns?: string[]; actingSam?: string; profilePath?: string; homeDirectory?: string; homeDrive?: string; samAccountName?: string } & UserStateChanges): AdOpResult;
   /** `Unlock-ADAccount -Identity <user>` — clears the lockout and the bad-password counter. */
-  unlockAccount(identity: string): AdOpResult;
+  unlockAccount(identity: string, target?: RemoteDirectoryTarget): AdOpResult;
+  setAccountExpiration(cmdletName: string, identity: string, accountExpires: string, target?: RemoteDirectoryTarget): AdOpResult;
   /** `Set-ADAccountControl -Identity <user> [-Enabled ...]` — flips userAccountControl bits (parameter names as in `ACCOUNT_CONTROL_FLAGS`), keeping every other bit. */
-  setAccountControl(identity: string, change: { flags: Record<string, boolean>; cannotChangePassword?: boolean }): AdOpResult;
+  setAccountControl(identity: string, change: { flags: Record<string, boolean>; cannotChangePassword?: boolean }, target?: RemoteDirectoryTarget): AdOpResult;
   removeUser(identity: string): AdOpResult;
   /** Every user/computer object carrying at least one SPN — for cross-object duplicate-SPN detection (`Get-ADObject -Filter {ServicePrincipalName -like "*"}`). */
   listObjectsWithSpns(): Array<{ name: string; servicePrincipalNames: string[] }>;
@@ -422,7 +423,7 @@ export interface IAdProvider {
   getGenericObject(dn: string, includeDeleted: boolean): AdGenericObjectInfo | null;
   /** `Get-ADObject -Filter {...} [-SearchBase <dn>] [-IncludeDeletedObjects]`. */
   listGenericObjects(opts: { includeDeleted: boolean; searchBaseDn?: string }): AdGenericObjectInfo[];
-  newGenericObject(name: string, objectClass: string, containerDn: string, attributes: Record<string, string>): AdOpResult;
+  newGenericObject(name: string, objectClass: string, containerDn: string, attributes: Record<string, string>, target?: RemoteDirectoryTarget): AdOpResult;
   /** `Set-ADObject -Identity <dn> -Replace @{attr = value}`. */
   setGenericObject(dn: string, replace: Record<string, string>): AdOpResult;
   /** `Restore-ADObject -Identity <deletedObj> [-TargetPath <ou>]`. */

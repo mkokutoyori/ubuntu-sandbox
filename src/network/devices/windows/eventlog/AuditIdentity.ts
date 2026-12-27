@@ -39,7 +39,7 @@ export interface AuditSubject {
 export interface AuditDomainView {
   readonly netbios: string;
   accountSid(sam: string): string | undefined;
-  groupSid(name: string): string | undefined;
+  accountDn?(sam: string): string | undefined;
 }
 
 export interface AuditIdentity {
@@ -47,6 +47,7 @@ export interface AuditIdentity {
   subjectOf(actor: string): AuditSubject;
   sidOf(account: string): string;
   domainOf(account: string): string;
+  distinguishedNameOf(account: string): string;
   groupSidOf(group: string): { sid: string; domain: string };
   openSession(account: string, logonId: string): void;
 }
@@ -117,11 +118,14 @@ export function createAuditIdentity(
       }
       return { sid: sidOf(actor), name: leaf, domain, logonId };
     },
+    distinguishedNameOf(account) {
+      return domainView()?.accountDn?.(leafOf(account)) ?? account;
+    },
     groupSidOf(group) {
       const builtin = BUILTIN_GROUP_SIDS[group.toLowerCase()];
       if (builtin !== undefined) return { sid: builtin, domain: 'Builtin' };
       const view = domainView();
-      const directorySid = view?.groupSid(group);
+      const directorySid = view?.accountDn?.(group) === undefined ? undefined : view.accountSid(group);
       if (view !== null && directorySid !== undefined) return { sid: directorySid, domain: view.netbios };
       return { sid: lookupGroupSid(group) ?? synthetic(`group:${group.toLowerCase()}`), domain: machineName() };
     },

@@ -134,6 +134,7 @@ export class DirectoryTree {
   private readonly root: DirectoryEntry;
   private readonly byDn = new Map<string, DirectoryEntry>();
 
+  private readonly removedPrincipals = new Map<string, { dn: string; sid: string }>();
   private readonly linkDeadlines = new Map<string, number>();
   private readonly canonicalAttributeNames = new Map<string, string>();
 
@@ -208,6 +209,10 @@ export class DirectoryTree {
     return { ok: true, message: '' };
   }
 
+  removedPrincipal(sam: string): { dn: string; sid: string } | undefined {
+    return this.removedPrincipals.get(sam.toLowerCase());
+  }
+
   setLinkTtl(groupDn: DistinguishedName, memberDn: string, ttlSeconds: number): void {
     this.linkDeadlines.set(linkIndexKey(formatDN(groupDn), memberDn), this.now().getTime() + ttlSeconds * 1000);
   }
@@ -247,6 +252,9 @@ export class DirectoryTree {
     const parent = parentDn ? this.getByDn(parentDn) : null;
     parent?.children.delete(rdnKey(dn));
     this.byDn.delete(this.dnIndexKey(dn));
+    const sam = entry.attributes.get('samaccountname')?.[0];
+    const sid = entry.attributes.get('objectsid')?.[0];
+    if (sam !== undefined && sid !== undefined) this.removedPrincipals.set(sam.toLowerCase(), { dn: formatDN(dn), sid });
     return { ok: true, message: '' };
   }
 

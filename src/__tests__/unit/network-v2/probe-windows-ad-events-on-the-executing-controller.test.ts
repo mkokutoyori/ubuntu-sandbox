@@ -36,7 +36,7 @@ async function lab(): Promise<Lab> {
     new Cable(`c-${index}`).connect(machine.getPorts()[0], sw.getPorts()[index]);
     machine.getPorts()[0].configureIP(new IPAddress(`192.168.60.${10 + index}`), new SubnetMask('255.255.255.0'));
   });
-  await run(sh1, `New-ADUser -Name "carol" -SamAccountName "carol" ${PWD}`);
+  await run(sh1, `New-ADUser -Name "carol" -SamAccountName "carol" -Enabled $true ${PWD}`);
   await run(sh1, 'New-ADGroup -Name "Distants" -GroupScope Global');
   return { dc1, dc2, member, sh1, sh2, shMember: PowerShellSubShell.create(member).subShell };
 }
@@ -73,7 +73,8 @@ describe('a change made on another controller', () => {
     const l = await lab();
     expect(await run(l.sh2, `Add-ADGroupMember -Identity "Distants" -Members "carol" ${ON_DC1}`)).toBe('');
     expect([await countOf(l.sh1, 4728), await countOf(l.sh2, 4728)]).toEqual(['1', '0']);
-    expect(await fieldOf(l.sh1, 4728, 'MemberName')).toContain('carol');
+    expect(await fieldOf(l.sh1, 4728, 'MemberName')).toBe('CN=carol,CN=Users,DC=lab,DC=local');
+    expect(await run(l.sh1, "(Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4728}).Message")).toMatch(/Account Name:\t\tCN=carol/);
     expect(await run(l.sh2, `Remove-ADGroupMember -Identity "Distants" -Members "carol" -Confirm:$false ${ON_DC1}`)).toBe('');
     expect([await countOf(l.sh1, 4729), await countOf(l.sh2, 4729)]).toEqual(['1', '0']);
   });
@@ -88,6 +89,31 @@ describe('a change made on another controller', () => {
     const l = await lab();
     await run(l.sh2, `New-ADGroup -Name "Distants" -GroupScope Global ${ON_DC1}`);
     expect([await countOf(l.sh1, 4727), await countOf(l.sh2, 4727)]).toEqual(['1', '0']);
+  });
+});
+
+describe('-Server on the account cmdlets reaches the named controller', () => {
+  const remoteUser = (l: Lab, expression: string): Promise<string> => run(l.sh1, `$u = Get-ADUser carol -Properties *; ${expression}`);
+
+  it('Set-ADAccountControl -Enabled changes the account there and writes 4725 there', async () => {
+    const l = await lab();
+    expect(await run(l.sh2, `Set-ADAccountControl -Identity carol -Enabled $false ${ON_DC1}`)).toBe('');
+    expect(await remoteUser(l, '$u.Enabled')).toBe('False');
+    expect([await countOf(l.sh1, 4725), await countOf(l.sh2, 4725)]).toEqual(['1', '0']);
+  });
+
+  it('Set-ADAccountExpiration writes the date on the named controller', async () => {
+    const l = await lab();
+    expect(await run(l.sh2, `Set-ADAccountExpiration -Identity carol -DateTime "2031-05-06" ${ON_DC1}`)).toBe('');
+    expect(await remoteUser(l, '$u.AccountExpirationDate.Year')).toBe('2031');
+    expect([await countOf(l.sh1, 4738), await countOf(l.sh2, 4738)]).toEqual(['1', '0']);
+  });
+
+  it('New-ADObject creates the object in the domain of the named controller', async () => {
+    const l = await lab();
+    expect(await run(l.sh2, `New-ADObject -Name "Fiche" -Type contact ${ON_DC1}`)).toBe('');
+    expect(await run(l.sh1, "(Get-ADObject -Filter 'Name -eq \"Fiche\"').ObjectClass")).toBe('contact');
+    expect(await run(l.sh2, "(Get-ADObject -Filter 'Name -eq \"Fiche\"').ObjectClass")).toBe('');
   });
 });
 
@@ -112,9 +138,19 @@ describe('computer accounts', () => {
     const l = await lab();
     await joinDomain(l);
     const before = Number(await countOf(l.sh1, 4742));
-    expect(await run(l.shMember, 'Reset-ComputerMachinePassword -Server 192.168.60.10 -Credential "Administrator:P@ssw0rd"')).toBe('');
+    expect(await l.member.executeCmdCommand('netdom resetpwd /Server:192.168.60.10 /UserD:Administrator /PasswordD:P@ssw0rd')).toMatch(/successfully/i);
     expect(Number(await countOf(l.sh1, 4742))).toBe(before + 1);
     expect(await fieldOf(l.sh1, 4724, 'TargetUserName')).toBe('SRV1$');
+  });
+
+  it('netdom remove deletes the account and writes 4743 with the SID the account had', async () => {
+    const l = await lab();
+    await joinDomain(l);
+    const sid = await fieldOf(l.sh1, 4741, 'TargetSid');
+    expect(await l.member.executeCmdCommand('netdom remove SRV1 /Domain:lab.local /UserD:Administrator /PasswordD:P@ssw0rd /Server:192.168.60.10')).toMatch(/successfully/i);
+    expect(await countOf(l.sh1, 4743)).toBe('1');
+    expect(await fieldOf(l.sh1, 4743, 'TargetSid')).toBe(sid);
+    expect(sid).toMatch(/^S-1-5-21-/);
   });
 
   it('auditpol decides: the subcategory turned off, the join writes nothing', async () => {
