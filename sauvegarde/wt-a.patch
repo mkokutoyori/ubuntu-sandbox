@@ -11017,7 +11017,7 @@ index 8ace99d1d..b8f9cf2da 100644
      const askedAt = this.inFlightFwdARPs.get(key);
      const now = this.getRouterScheduler().now();
 diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
-index 96cc2bfe3..3dcbdee55 100644
+index 96cc2bfe3..b99e8705c 100644
 --- a/src/network/devices/WindowsPC.ts
 +++ b/src/network/devices/WindowsPC.ts
 @@ -61,7 +61,7 @@ import { likeDate } from '@/powershell/runtime/dotnetDateTime';
@@ -11156,22 +11156,26 @@ index 96cc2bfe3..3dcbdee55 100644
        () => this.firewallStartState(),
      );
      this.eventLogProjection?.dispose();
-@@ -2263,6 +2285,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2263,6 +2285,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      return result;
    }
  
++  protected addressOfController(store: DirectoryStore, name: string): string | null {
++    return store.ipForDc(name) ?? this.resolveHostnameSync(`${name}.${store.dnsName}`)?.toString() ?? null;
++  }
++
 +  protected pullFromRoleHolder(role: DomainFsmoRole): boolean {
 +    const store = this.getDirectoryStore();
 +    const holder = store?.getDomainFsmoRoleOwner(role) ?? '';
 +    if (store === null || holder === '' || holder.toLowerCase() === this.getHostname().toLowerCase()) return true;
-+    const address = store.ipForDc(holder);
++    const address = this.addressOfController(store, holder);
 +    return address !== null && this.replicateFrom(address).ok;
 +  }
 +
    protected onDirectoryReplicated(_fromPartner: string): void {}
  
    private ownIpv4(): string | null {
-@@ -2580,6 +2610,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2580,6 +2614,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        accountLabel: (sam, viaDomain) => this.remoteAccountLabel(sam, viaDomain),
        networkTokenFiltered: (u) => this.uacFiltersToken(u, 'network'),
        acceptsNtlmV1: () => acceptsNtlmV1(this.registry),
@@ -11180,7 +11184,7 @@ index 96cc2bfe3..3dcbdee55 100644
        shareConnected: (share, path, user, address, port) => this.auditShareAccessed(share, path, user, address, port),
      });
    }
-@@ -2707,6 +2739,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2707,6 +2743,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      }
    }
  
@@ -11189,7 +11193,7 @@ index 96cc2bfe3..3dcbdee55 100644
    private activeDomainSession(): DomainSession | null {
      const current = this.userMgr.currentUser;
      return this.domainSession?.sam.toLowerCase() === current.slice(current.indexOf('\\') + 1).toLowerCase() ? this.domainSession : null;
-@@ -2720,9 +2754,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2720,9 +2758,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    }
  
    private lookedUpDomainSession(sam: string): DomainSession | null {
@@ -11202,7 +11206,7 @@ index 96cc2bfe3..3dcbdee55 100644
    }
  
    private domainGroupsOf(sam: string): string[] {
-@@ -3184,6 +3220,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3184,6 +3224,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      if (!parsed) return null;
      const result = logonDomainUser(this.getTcpStack(), this.domainMembership, parsed.sam, password);
      if (!result.ok) return { ok: false, sam: parsed.sam, groups: [], ...(result.cause ? { cause: result.cause } : {}) };
@@ -11210,7 +11214,7 @@ index 96cc2bfe3..3dcbdee55 100644
      return { ok: true, sam: parsed.sam, groups: result.session?.groups ?? [] };
    }
  
-@@ -3639,11 +3676,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3639,11 +3680,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      if (session !== null) {
        return logon !== 'network' && this.uacSettings().enableLua && this.userMgr.isAdmin(account) && !this.fullTokenRequested();
      }
@@ -11225,7 +11229,7 @@ index 96cc2bfe3..3dcbdee55 100644
        logon, logon !== 'network' && this.fullTokenRequested(),
      );
    }
-@@ -3655,17 +3692,26 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3655,17 +3696,26 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      return expandTokenIdentity(store.netbiosName, store.accountView(sam), dn => store.accountViewAt(dn));
    }
  
@@ -11257,7 +11261,7 @@ index 96cc2bfe3..3dcbdee55 100644
      const directoryAliases = this.getDirectoryStore() ? groups.filter(group => isBuiltinAlias(group.sid) && !ownAliases.some(alias => alias.sid === group.sid)) : [];
      return buildLogonToken({
        userSid, domainGroups: groups.filter(group => !isBuiltinAlias(group.sid)), localAccount: false, logon, rights: this.userRights,
-@@ -3673,6 +3719,23 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3673,6 +3723,23 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      });
    }
  
@@ -11281,7 +11285,7 @@ index 96cc2bfe3..3dcbdee55 100644
    /**
     * `gpupdate /force` — pulls RSoP from the DC over the real network
     * (`GpoPullClient`, real LDAP) and applies it: the account-policy
-@@ -3947,7 +4010,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3947,7 +4014,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      return held === undefined ? this.networkIdentity() : { account: held.user, secret: held.secret ?? '' };
    }
  
@@ -11290,7 +11294,7 @@ index 96cc2bfe3..3dcbdee55 100644
      const named = account
        ?? (this.domainSession ? `${this.domainSession.netbiosName}\\${this.domainSession.sam}` : this.userMgr.currentUser || 'Administrator');
      const bare = named.includes('\\') ? named.slice(named.indexOf('\\') + 1) : named;
-@@ -6289,7 +6352,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -6289,7 +6356,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        clearDefaultGateway: () => this.clearDefaultGateway(),
        addStaticRoute: (network: IPAddress, mask: SubnetMask, nextHop: IPAddress, metric: number) =>
          this.addStaticRoute(network, mask, nextHop, metric),
@@ -11299,7 +11303,7 @@ index 96cc2bfe3..3dcbdee55 100644
        getRoutingTable: () => this.getRoutingTable() as RouteEntry[],
        getIPv6RoutingTable: () => this.getIPv6RoutingTable(),
        configureIPv6Interface: (ifName, address, prefixLength) =>
-@@ -8110,6 +8173,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -8110,6 +8177,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        this.ldapStartTlsIdentity = selfSignedLdapCert(dnsHostName, [dnsHostName]);
      }
      const forest = getForestForDomain(store.dnsName);
@@ -11307,7 +11311,7 @@ index 96cc2bfe3..3dcbdee55 100644
      const otherDomainRoots = forest
        ? forest.listDomains()
          .filter(d => d.dnsName.toLowerCase() !== store.dnsName.toLowerCase())
-@@ -8128,8 +8192,20 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -8128,8 +8196,20 @@ export class WindowsPC extends EndHost implements UserAccountHost {
          site: store.siteForDc(this.getHostname()),
        }),
        clientSite: () => store.siteForIp(socket.remoteIp),
@@ -11329,7 +11333,7 @@ index 96cc2bfe3..3dcbdee55 100644
      }).register(socket);
    }
  
-@@ -8625,8 +8701,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -8625,8 +8705,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
  
    /** Real TCP connect+close reachability probe, used by `nltest /dsgetdc:` — not a topology shortcut. */
    private probeTcpReachable(address: string, port: number): boolean {
@@ -11341,7 +11345,7 @@ index 96cc2bfe3..3dcbdee55 100644
      return true;
    }
 diff --git a/src/network/devices/WindowsServer.ts b/src/network/devices/WindowsServer.ts
-index 2070736d2..323c4e45c 100644
+index 2070736d2..32f70cbe2 100644
 --- a/src/network/devices/WindowsServer.ts
 +++ b/src/network/devices/WindowsServer.ts
 @@ -45,10 +45,14 @@ import { ClusterService, type ClusterPeerConfig } from './windows/server/cluster
@@ -11446,7 +11450,7 @@ index 2070736d2..323c4e45c 100644
      return completed;
    }
  
-+  private linkRidMaster(store: DirectoryStore): void {
++  private linkRidMaster(store: DirectoryStore, partnerAddress: string | null = null): void {
 +    const record = (eventId: RidPoolEventId): void => {
 +      const { type, message } = RID_POOL_EVENTS[eventId];
 +      this.eventLog.writeEventLog('System', RID_POOL_EVENT_SOURCE, eventId, type, message);
@@ -11454,7 +11458,7 @@ index 2070736d2..323c4e45c 100644
 +    store.connectRidMaster({
 +      requestPool: (master, request) => {
 +        record(16647);
-+        const address = store.ipForDc(master);
++        const address = this.addressOfController(store, master) ?? partnerAddress;
 +        const pool = address === null ? null : requestRidPool(this.getTcpStack(), address, request);
 +        if (pool !== null) record(16648);
 +        return pool;
@@ -11471,7 +11475,7 @@ index 2070736d2..323c4e45c 100644
        now: () => this.directoryDate(),
        invocationId: promotion.invocationId,
      });
-+    this.linkRidMaster(store);
++    this.linkRidMaster(store, promotion.sourceDcAddress);
 +    return store;
    }
  
