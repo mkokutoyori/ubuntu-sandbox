@@ -20,9 +20,10 @@
  *    Get-SmbShare or Get-LocalUser came back (Microsoft Learn,
  *    Get-SmbSession, example 5).
  *
- * DISCRIMINATION: read against a882d874f, not run on it. Witnesses, true on
- * both sides: "$true is accepted" and "an account created with a password
- * has a date".
+ * DISCRIMINATION: run on the code of a882d874f, 8 of 10 cases fall. Two pass
+ * on both sides and are the witnesses: "$true, $false and a number are
+ * accepted" and "net user prints a date all the same, and a password that is
+ * set has one".
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WindowsPC } from '@/network/devices/WindowsPC';

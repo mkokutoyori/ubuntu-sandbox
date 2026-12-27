@@ -5,9 +5,9 @@
  * source is Unknown (Sam.cs of Microsoft.PowerShell.LocalAccounts,
  * PowerShell v7.6.0) and by `net localgroup`.
  *
- * DISCRIMINATION: read against f7d7118d9, not run on it: both views listed
- * the user accounts only. Witness, true on both sides: "an account of the
- * machine stays Local".
+ * DISCRIMINATION: run on the code of f7d7118d9, 2 of 3 cases fall: both views
+ * listed the user accounts only. The one that passes on both sides is the
+ * witness, "an account of the machine stays Local".
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WindowsServer } from '@/network/devices/WindowsServer';

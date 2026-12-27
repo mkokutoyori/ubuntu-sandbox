@@ -9,8 +9,8 @@
  * carry the type of the Outputs section of their page.
  * ssh-keygen and ssh-add read and write under the NTFS rights of the account.
  *
- * DISCRIMINATION: read against f7d7118d9, not run on it: every case falls but
- * the witnesses "pauses and resumes" and "writes in the profile".
+ * DISCRIMINATION: run on the code of f7d7118d9, 6 of 7 cases fall. The one
+ * that passes on both sides is the witness, "writes in the profile".
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WindowsServer } from '@/network/devices/WindowsServer';

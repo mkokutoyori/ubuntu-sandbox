@@ -1,7 +1,7 @@
 {
   "version": 1,
   "projectName": "Administrer et securiser un serveur Windows de zero a heros - Cabinet Arpege",
-  "exportedAt": "2026-12-27T00:39:58.992Z",
+  "exportedAt": "2026-12-27T02:35:46.179Z",
   "clock": "2026-12-21T08:10:00.000Z",
   "installed": "2026-12-21T08:10:00.000Z",
   "devices": [
@@ -665,6 +665,8 @@
             "description": "Users are prevented from making accidental or intentional system-wide changes",
             "sid": "S-1-5-32-545",
             "members": [
+              "NT AUTHORITY\\Authenticated Users",
+              "NT AUTHORITY\\INTERACTIVE",
               "marie",
               "paul",
               "stagiaire"

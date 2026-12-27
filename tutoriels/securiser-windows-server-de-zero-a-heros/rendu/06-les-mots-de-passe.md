@@ -230,7 +230,7 @@ Process Information:
 Network Information:
 	Workstation Name:	PC-PIRATE
 	Source Network Address:	203.0.113.66
-	Source Port:		47906
+	Source Port:		55406
 
 Detailed Authentication Information:
 	Logon Process:		NtLmSsp
