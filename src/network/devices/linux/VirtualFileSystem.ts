@@ -1400,15 +1400,13 @@ export class VirtualFileSystem {
    * Resolve the parent directory and return [parentInode, basename].
    */
   resolveParent(path: string): [INode, string] | null {
-    const parts = pathComponents(path);
-    if (parts.length === 0) return null; // root has no parent
+    const place = placeOf(path);
+    if (place === null) return null; // root has no parent
 
-    const basename = parts[parts.length - 1];
-    const parentPath = '/' + parts.slice(0, -1).join('/');
-    const parentInode = this.resolveInode(parentPath || '/');
+    const parentInode = this.resolveInode(place.directory);
     if (!parentInode || parentInode.type !== 'directory') return null;
 
-    return [parentInode, basename];
+    return [parentInode, place.name];
   }
 
   // ─── File Operations ──────────────────────────────────────────────
@@ -2181,8 +2179,6 @@ export class VirtualFileSystem {
 
     const requested = (permissions & 0o700) === 0o700 && (permissions & 0o077) !== 0 ? 0o777 : permissions;
     const dirInode = this.creatingWith(requested, () => this.allocChild(parentInode, 'directory', permissions, uid, gid));
-    const parentPath = path.split('/').filter(Boolean);
-    parentPath.pop();
     dirInode.children.set('.', dirInode.id);
     dirInode.children.set('..', parentInode.id);
     parentInode.children.set(basename, dirInode.id);

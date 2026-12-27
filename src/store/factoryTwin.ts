@@ -24,6 +24,6 @@ export function withFactoryTwin<T>(device: Equipment, inspect: (twin: Equipment)
   });
 }
 
-export function rehearseDevice(type: DeviceType): void {
-  withUnlistedDevice(type, type, () => undefined);
+export function rehearseDevice(type: DeviceType, exercise: (device: Equipment) => void = () => undefined): void {
+  withUnlistedDevice(type, type, exercise);
 }

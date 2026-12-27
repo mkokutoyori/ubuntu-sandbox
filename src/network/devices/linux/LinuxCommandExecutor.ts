@@ -295,6 +295,7 @@ import { MountTable, MountEntry } from './MountTable';
 import { runLogrotate } from './logrotate/Logrotate';
 import { VfsLogrotateSystem } from './logrotate/VfsLogrotateSystem';
 import { gunzipText, gzipText } from './coreutils/ArchiveCommands';
+import { rememberingText } from '@/network/core/Remembered';
 import type { LinuxNfsService } from './nfs/LinuxNfsService';
 import { MOUNTD_PORT } from './nfs/LinuxNfsService';
 import type { NfsMountedFileSystem } from '@/network/nfs/NfsMountedFileSystem';
@@ -581,6 +582,7 @@ function tmpfsRootOf(options: ReadonlySet<string>): { permissions: number; uid: 
   };
 }
 
+const compressedManual = rememberingText((text) => gzipText(text, '', 0), 200);
 const STDIO_FORWARD_SETTLE_TURNS = 8;
 const STDIN_COMMANDS = new Set([
   'sort', 'wc', 'grep', 'head', 'tail', 'tr', 'cut', 'uniq', 'tee',
@@ -13683,7 +13685,7 @@ export class LinuxCommandExecutor {
 
   private manualFile(name: string): string {
     const [page] = this.manualDatabase.pagesNamed(name);
-    return gzipText(page === undefined ? '' : `${renderManual(page, this.manualDatabase.bodyOf(page), 80)}\n`, '', 0);
+    return compressedManual(page === undefined ? '' : `${renderManual(page, this.manualDatabase.bodyOf(page), 80)}\n`);
   }
 
   private manualEnvironment(): ManualEnvironment {

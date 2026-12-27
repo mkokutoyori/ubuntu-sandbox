@@ -42,6 +42,12 @@ class LazyTerminalManager {
     await loadSessionForType(type);
   }
 
+  async rehearsalFor(type: DeviceType): Promise<(device: Equipment) => void> {
+    const { loadSessionForType, rehearseSession } = await loadSessionFactory();
+    await loadSessionForType(type);
+    return rehearseSession;
+  }
+
   load(): Promise<TerminalManager> {
     if (this.loading === null) {
       this.loading = import('./sessions/TerminalManager').then(({ getTerminalManager }) => {
