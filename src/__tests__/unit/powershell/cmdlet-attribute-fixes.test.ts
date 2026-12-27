@@ -192,7 +192,7 @@ describe('Format-Wide / Out-String', () => {
   });
   it('Out-String of scalars is newline-joined; -Stream returns lines', async () => {
     expect(await run(shell(), '1..3 | Out-String')).toEqual(['1', '2', '3', '']);
-    expect(await run(shell(), "'a','b' | Out-String -Stream")).toEqual(['a', 'b', '']);
+    expect(await run(shell(), "'a','b' | Out-String -Stream")).toEqual(['a', 'b']);
   });
 });
 

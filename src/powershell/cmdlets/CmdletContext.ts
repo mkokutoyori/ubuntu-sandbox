@@ -99,6 +99,7 @@ export interface IRuntimeRef {
   getCommandParameters(name: string): string[];
   psCast(val: PSValue, typeName: string): PSValue;
   scriptBlockFromText(code: string): PSValue;
+  displayBlocks(value: PSValue): string[];
 }
 
 export interface CmdletContext {

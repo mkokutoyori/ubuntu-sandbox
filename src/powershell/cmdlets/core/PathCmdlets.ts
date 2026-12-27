@@ -1589,7 +1589,7 @@ export class OutFileCmdlet implements ICmdlet {
     const filePath = psValueToString(ctx.named['filepath'] ?? ctx.named['literalpath'] ?? ctx.named['path'] ?? ctx.positional[0] ?? '');
     const append   = ctx.named['append'] === true;
     const input    = ctx.pipeInput ?? ctx.positional[0] ?? '';
-    const lines    = Array.isArray(input) ? (input as PSValue[]).map(v => psValueToString(v)) : [psValueToString(input)];
+    const lines    = ctx.runtime.displayBlocks(input);
     const content  = ctx.named['nonewline'] === true ? lines.join('') : lines.map(line => `${line}\n`).join('');
     const fs = ctx.providers.filesystem;
     if (!fs || !filePath) return null;
@@ -2146,8 +2146,13 @@ function accessControlObject(header: AccessControlHeader, accessArr: PSValue[], 
         isProtected: isTruthyPSValue(result['AreAccessRulesProtected']),
       })),
     });
+    for (const rule of accessArr) declaredAs(rule as Record<string, PSValue>, ACCESS_RULE_TYPES[kind.rights]);
     return declaredAs(result, kind.type);
 }
+
+const ACCESS_RULE_TYPES: Readonly<Record<AccessControlKind['rights'], string>> = {
+  FileSystemRights: 'System.Security.AccessControl.FileSystemAccessRule', RegistryRights: 'System.Security.AccessControl.RegistryAccessRule',
+};
 
 export class SetAclCmdlet implements ICmdlet {
   private applyToRegistry(ctx: CmdletContext, path: string): null {
