@@ -36,6 +36,98 @@ index 5ac36e0b1..d43f0e2a7 100644
 +    expect(out).toMatch(/Unable to find a default server with Active Directory Web Services running/);
    });
  });
+diff --git a/src/__tests__/unit/network-v2/probe-a-disposed-cisco-machine-is-freed-within-the-same-job.test.ts b/src/__tests__/unit/network-v2/probe-a-disposed-cisco-machine-is-freed-within-the-same-job.test.ts
+new file mode 100644
+index 000000000..41a235dfb
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-a-disposed-cisco-machine-is-freed-within-the-same-job.test.ts
+@@ -0,0 +1,86 @@
++/*
++ * wan-vpn-tests.test.ts filled a 2.6 GB heap after about 60 of its 150 cases. Nothing in the simulator held the machines of the finished cases:
++ * the command table of a Cisco shell sits behind a WeakRef, and an engine keeps the target of a WeakRef alive until the current job ends
++ * (ECMA-262 9.10 ClearKeptObjects and 9.11 AddToKeptObjects). A suite whose cases only await settled promises never ends its job, so every table,
++ * then its shell, then its router stayed. With one macrotask between two cases the same file stayed flat at 0.9 GB.
++ *
++ * Each case below works inside one job, without a timer, and measures the heap after a forced collection.
++ * Discriminated on 0d97b7f0d: 4 of 5 cases fall (growths of 46, 75 and 78 MB for 12 rounds). The one that passes either way is the witness, the
++ * table of a machine in service, built once.
++ */
++import { beforeAll, describe, expect, it } from 'vitest';
++import { setFlagsFromString } from 'v8';
++import { runInNewContext } from 'vm';
++import { CiscoRouter } from '@/network/devices/CiscoRouter';
++import { CiscoSwitch } from '@/network/devices/CiscoSwitch';
++import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
++import { forgetValuesInUse } from '@/lib/Reclaimable';
++
++setFlagsFromString('--expose_gc');
++const collect = runInNewContext('gc') as () => void;
++
++const ROUNDS = 12;
++const ALLOWED_GROWTH = 15_000_000;
++
++function heapAfterCollection(): number {
++  forgetValuesInUse();
++  collect();
++  return process.memoryUsage().heapUsed;
++}
++
++async function growthOver(round: () => Promise<void>): Promise<number> {
++  for (let warm = 0; warm < 3; warm++) await round();
++  const before = heapAfterCollection();
++  for (let index = 0; index < ROUNDS; index++) await round();
++  return heapAfterCollection() - before;
++}
++
++type WithTable = { shell: { socleTable(): object } };
++const tableOf = (machine: object): object => (machine as WithTable).shell.socleTable();
++
++beforeAll(async () => {
++  await new CiscoRouter('warm').executeCommand('enable');
++  EquipmentRegistry.getInstance().clear();
++});
++
++describe('a Cisco machine removed inside a job that has not ended', () => {
++  it('witness: the table of a machine in service is built once', () => {
++    const router = new CiscoRouter('R1');
++    expect(tableOf(router)).toBe(tableOf(router));
++  });
++
++  it('a router gives its memory back when it is disposed', async () => {
++    const growth = await growthOver(async () => {
++      await new CiscoRouter('R1').executeCommand('enable');
++      EquipmentRegistry.getInstance().clear();
++    });
++    expect(growth).toBeLessThan(ALLOWED_GROWTH);
++  });
++
++  it('a switch gives its memory back when it is disposed', async () => {
++    const growth = await growthOver(async () => {
++      await new CiscoSwitch('switch-cisco', 'S1').executeCommand('enable');
++      EquipmentRegistry.getInstance().clear();
++    });
++    expect(growth).toBeLessThan(ALLOWED_GROWTH);
++  });
++
++  it('a VTY session gives its table back when it closes, on a router that stays', async () => {
++    const router = new CiscoRouter('R1');
++    const growth = await growthOver(async () => {
++      const session = router.createVtyShell('admin');
++      await session.execute('show version');
++      session.dispose();
++    });
++    expect(growth).toBeLessThan(ALLOWED_GROWTH);
++  });
++
++  it('a machine brought back after its disposal rebuilds its table and answers', async () => {
++    const router = new CiscoRouter('R1');
++    const first = tableOf(router);
++    router.dispose();
++    expect(tableOf(router)).not.toBe(first);
++    expect(await router.executeCommand('enable')).toBe('');
++    expect(await router.executeCommand('show running-config')).toContain('hostname');
++  });
++});
 diff --git a/src/__tests__/unit/network-v2/probe-install-addsforest-parametres.test.ts b/src/__tests__/unit/network-v2/probe-install-addsforest-parametres.test.ts
 index 24a37cf5f..7b02c8c86 100644
 --- a/src/__tests__/unit/network-v2/probe-install-addsforest-parametres.test.ts
@@ -1665,6 +1757,101 @@ index 323dce4f5..d7f8da3d6 100644
          'Restore-ADObject -Identity $DeletedGroup -TargetPath "OU=Groupes,OU=Mandeng,DC=mandeng,DC=lan"',
        ].join('\n'));
  
+diff --git a/src/lib/Reclaimable.ts b/src/lib/Reclaimable.ts
+index b6bea3551..3e4a8e182 100644
+--- a/src/lib/Reclaimable.ts
++++ b/src/lib/Reclaimable.ts
+@@ -1,11 +1,19 @@
++interface Held<T extends object> {
++  value: T | null;
++}
++
+ const KEPT_IN_USE = 4;
+-const inUse: object[] = [];
++const inUse: Held<object>[] = [];
+ 
+-function keep(value: object): void {
+-  if (inUse[inUse.length - 1] === value) return;
+-  const known = inUse.indexOf(value);
++function discard(held: Held<object>): void {
++  const known = inUse.indexOf(held);
+   if (known >= 0) inUse.splice(known, 1);
+-  inUse.push(value);
++}
++
++function keep(held: Held<object>): void {
++  if (inUse[inUse.length - 1] === held) return;
++  discard(held);
++  inUse.push(held);
+   if (inUse.length > KEPT_IN_USE) inUse.shift();
+ }
+ 
+@@ -14,14 +22,28 @@ export function forgetValuesInUse(): void {
+ }
+ 
+ export class Reclaimable<T extends object> {
+-  private held: WeakRef<T> | null = null;
++  private held: WeakRef<Held<T>> | null = null;
+ 
+   constructor(private readonly build: () => T) {}
+ 
+   get(): T {
+-    const current = this.held?.deref() ?? this.build();
+-    if (this.held?.deref() !== current) this.held = new WeakRef(current);
+-    keep(current);
+-    return current;
++    const current = this.held?.deref();
++    if (current?.value) {
++      keep(current);
++      return current.value;
++    }
++    const value = this.build();
++    const built: Held<T> = { value };
++    this.held = new WeakRef(built);
++    keep(built);
++    return value;
++  }
++
++  release(): void {
++    const current = this.held?.deref();
++    this.held = null;
++    if (!current) return;
++    current.value = null;
++    discard(current);
+   }
+ }
+diff --git a/src/network/devices/Router.ts b/src/network/devices/Router.ts
+index d7591e5e2..d98f49422 100644
+--- a/src/network/devices/Router.ts
++++ b/src/network/devices/Router.ts
+@@ -1649,6 +1649,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
+ 
+   override dispose(): void {
+     this.shell.getLoggingConfig?.().detachFromBus();
++    this.shell.releaseCommandTable?.();
+     this.ospfIntegration?.dispose();
+     this.routerTimers.clearAll();
+     this.cbacSweep = null;
+diff --git a/src/network/devices/Switch.ts b/src/network/devices/Switch.ts
+index aab1dc639..056479338 100644
+--- a/src/network/devices/Switch.ts
++++ b/src/network/devices/Switch.ts
+@@ -3886,6 +3886,7 @@ export abstract class Switch extends Equipment {
+ 
+   override dispose(): void {
+     this.getLoggingConfig()?.detachFromBus();
++    (this.shell as unknown as VtyStreamShell).releaseCommandTable?.();
+     super.dispose();
+   }
+ 
+@@ -4279,6 +4280,7 @@ export abstract class Switch extends Equipment {
+     const retired = this.shell as unknown as VtyStreamShell & { getLoggingConfig?: () => { detachFromBus(): void } };
+     retired.getLoggingConfig?.().detachFromBus();
+     retired.releaseDebugSource?.();
++    retired.releaseCommandTable?.();
+   }
+ 
+   /**
 diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
 index 96cc2bfe3..dc70110e4 100644
 --- a/src/network/devices/WindowsPC.ts
@@ -2118,6 +2305,57 @@ index 2070736d2..d043c839b 100644
      if (webServices?.state === 'Running') this.getProcessManager().onServiceStarted(webServices);
      for (const rule of addDomainControllerFirewallRules(this.firewallRules)) this.announceFirewallRuleChange('added', rule);
      this.startDomainTimeServer();
+diff --git a/src/network/devices/shells/CiscoShellBase.ts b/src/network/devices/shells/CiscoShellBase.ts
+index c87124102..55d73c972 100644
+--- a/src/network/devices/shells/CiscoShellBase.ts
++++ b/src/network/devices/shells/CiscoShellBase.ts
+@@ -7226,6 +7226,10 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
+     return this.socle.get().table;
+   }
+ 
++  releaseCommandTable(): void {
++    this.socle.release();
++  }
++
+   /**
+    * Un chemin migre emmene sa NEGATION avec lui.
+    *
+diff --git a/src/network/devices/shells/IRouterShell.ts b/src/network/devices/shells/IRouterShell.ts
+index 03acc44ad..7415a66f6 100644
+--- a/src/network/devices/shells/IRouterShell.ts
++++ b/src/network/devices/shells/IRouterShell.ts
+@@ -74,6 +74,7 @@ export interface IRouterShell {
+    * it was minted for ends.
+    */
+   releaseDebugSource?(): void;
++  releaseCommandTable?(): void;
+   /** Render the vendor's `show running-config` text (source for `write memory`). */
+   getRunningConfigText?(router: Router): string;
+   /** Re-apply a saved config text onto live router state (`copy start run`, `reload`). */
+diff --git a/src/network/devices/shells/vty/vtySessionStreams.ts b/src/network/devices/shells/vty/vtySessionStreams.ts
+index 985813489..a76c35d58 100644
+--- a/src/network/devices/shells/vty/vtySessionStreams.ts
++++ b/src/network/devices/shells/vty/vtySessionStreams.ts
+@@ -2,7 +2,7 @@ import type { IRouterShell } from '../IRouterShell';
+ 
+ type LineSink = (line: string) => void;
+ 
+-export type VtyStreamShell = Pick<IRouterShell, 'receivesAsyncOutput' | 'setAsyncOutputLive' | 'releaseDebugSource'>;
++export type VtyStreamShell = Pick<IRouterShell, 'receivesAsyncOutput' | 'setAsyncOutputLive' | 'releaseDebugSource' | 'releaseCommandTable'>;
+ 
+ export interface VtyDebugSource {
+   subscribe(listener: LineSink): () => void;
+@@ -37,6 +37,9 @@ export function vtySessionStreams(shell: VtyStreamShell, sources: VtyStreamSourc
+         for (const off of offs) off?.();
+       };
+     },
+-    dispose: () => shell.releaseDebugSource?.(),
++    dispose: () => {
++      shell.releaseDebugSource?.();
++      shell.releaseCommandTable?.();
++    },
+   };
+ }
 diff --git a/src/network/devices/windows/DirectoryAuditPort.ts b/src/network/devices/windows/DirectoryAuditPort.ts
 index 2cab0a007..6754d2a31 100644
 --- a/src/network/devices/windows/DirectoryAuditPort.ts
