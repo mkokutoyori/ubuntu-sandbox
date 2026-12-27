@@ -3215,6 +3215,247 @@ index f697fb90a..a62f3ef01 100644
    siteRelation: 'intra-site' | 'inter-site';
  }
  
+diff --git a/src/network/devices/windows/server/dhcp/DhcpAuthorization.ts b/src/network/devices/windows/server/dhcp/DhcpAuthorization.ts
+new file mode 100644
+index 000000000..3300ef548
+--- /dev/null
++++ b/src/network/devices/windows/server/dhcp/DhcpAuthorization.ts
+@@ -0,0 +1,92 @@
++import { IPAddress } from '@/network/core/types';
++
++export interface DirectoryDhcpServer {
++  readonly dnsName: string;
++  readonly address: IPAddress;
++}
++
++export const DHCP_SERVER_OBJECT = {
++  objectClass: ['top', 'dHCPClass'],
++  dhcpUniqueKey: ['0'],
++  dhcpType: ['1'],
++  dhcpIdentification: ['DHCP Server Object'],
++  dhcpFlags: ['0'],
++  instanceType: ['4'],
++};
++
++export function dhcpServersValue({ dnsName, address }: DirectoryDhcpServer): string {
++  return `i${address}$rcn=${dnsName}$f0x00000000$s${dnsName}$`;
++}
++
++export function parseDhcpServersValue(value: string): DirectoryDhcpServer | null {
++  const fields = value.split('$');
++  const address = IPAddress.tryParse(fields.find((field) => field.startsWith('i'))?.slice(1) ?? '');
++  const dnsName = fields.find((field) => field.startsWith('s'))?.slice(1);
++  return address === null || dnsName === undefined ? null : { dnsName, address };
++}
++
++export interface DhcpDirectory {
++  domainName(): string | null;
++  readonly servedHere: boolean;
++  authorizedServers(): readonly DirectoryDhcpServer[] | null;
++}
++
++export const NO_DIRECTORY: DhcpDirectory = { domainName: () => null, servedHere: false, authorizedServers: () => null };
++
++const RECHECK_INTERVAL_MS = 3_600_000;
++export const DHCP_SERVER_EVENT_SOURCE = 'Microsoft-Windows-DHCP-Server';
++export const NO_DIRECTORY_SERVICE = 'The DHCP service could not contact Active Directory.';
++
++export type DhcpJournal = (eventId: number, type: 'Information' | 'Warning' | 'Error', message: string) => void;
++
++const SERVING_IN_DOMAIN = (domain: string): string =>
++  `The DHCP/BINL service on the local machine, belonging to the Windows Administrative domain ${domain}, has determined that it is authorized to start. It is servicing clients now.`;
++const REFUSED_IN_DOMAIN = (domain: string): string =>
++  `The DHCP/BINL service on the local machine, belonging to the Windows Administrative domain ${domain}, has determined that it is not authorized to start. It has stopped servicing clients.`;
++const DIRECTORY_UNSEEN = 'The DHCP service failed to see a directory server for authorization.';
++
++export interface DhcpServerIdentity {
++  addresses(): readonly string[];
++  dnsName(domain: string): string;
++}
++
++export class DhcpAuthorization {
++  private verdict: { readonly domain: string; readonly granted: boolean; readonly at: number } | null = null;
++
++  constructor(
++    private readonly directory: DhcpDirectory,
++    private readonly identity: DhcpServerIdentity,
++    private readonly now: () => number,
++    private readonly journal: DhcpJournal,
++  ) {}
++
++  get domainJoined(): boolean { return this.directory.domainName() !== null; }
++
++  granted(): boolean {
++    const domain = this.directory.domainName();
++    if (domain === null) return true;
++    if (this.directory.servedHere || this.verdict?.domain !== domain || this.now() - this.verdict.at >= RECHECK_INTERVAL_MS) this.recheck();
++    return this.verdict?.domain === domain && this.verdict.granted;
++  }
++
++  recheck(): void {
++    const domain = this.directory.domainName();
++    if (domain === null) return;
++    const servers = this.directory.authorizedServers();
++    if (servers === null) {
++      this.journal(1059, 'Error', DIRECTORY_UNSEEN);
++      if (this.verdict?.domain === domain) this.verdict = { ...this.verdict, at: this.now() };
++      return;
++    }
++    const own = new Set(this.identity.addresses());
++    const name = this.identity.dnsName(domain).toLowerCase();
++    const granted = servers.some((server) => own.has(server.address.toString()) || server.dnsName.toLowerCase() === name);
++    const changed = this.verdict?.domain !== domain || this.verdict.granted !== granted;
++    this.verdict = { domain, granted, at: this.now() };
++    if (!changed) return;
++    if (granted) this.journal(1044, 'Information', SERVING_IN_DOMAIN(domain));
++    else this.journal(1046, 'Error', REFUSED_IN_DOMAIN(domain));
++  }
++
++  forget(): void { this.verdict = null; }
++}
+diff --git a/src/network/devices/windows/server/dhcp/WindowsDhcpServerRole.ts b/src/network/devices/windows/server/dhcp/WindowsDhcpServerRole.ts
+index 571a1c4ac..9a615c10c 100644
+--- a/src/network/devices/windows/server/dhcp/WindowsDhcpServerRole.ts
++++ b/src/network/devices/windows/server/dhcp/WindowsDhcpServerRole.ts
+@@ -42,6 +42,7 @@ import {
+   type FailoverBinding, type FailoverConfig, type FailoverInfo, type FailoverRole, type FailoverScopeData,
+ } from '@/network/dhcp/failover/types';
+ import { IPAddress, SubnetMask, type UDPPacket } from '@/network/core/types';
++import { DhcpAuthorization, NO_DIRECTORY, type DhcpDirectory, type DhcpJournal } from './DhcpAuthorization';
+ 
+ const WIRED_SCOPE_LEASE_SECONDS = 8 * 86400;
+ 
+@@ -62,6 +63,8 @@ export interface DhcpRoleEnvironment {
+   verifyAdministrator(apReq: Uint8Array): boolean;
+   resolve(name: string): string | null;
+   localAddressToward(address: string): string | null;
++  readonly directory?: DhcpDirectory;
++  readonly journal?: DhcpJournal;
+ }
+ 
+ export interface DhcpFailoverRequest {
+@@ -137,6 +140,14 @@ export interface DhcpDnsRegistrar {
+   writeDhcid(zoneName: string, fqdnName: string, data: DhcidRecordData, ttl?: number): { ok: boolean; message: string };
+ }
+ 
++export interface DhcpReservationInfo {
++  scopeId: string;
++  scopeName: string;
++  ipAddress: string;
++  clientId: string;
++  leased: boolean;
++}
++
+ export interface DhcpLeaseInfo {
+   ipAddress: string;
+   clientId: string;
+@@ -163,9 +174,7 @@ export class WindowsDhcpServerRole {
+   private readonly serverOptions = new Map<number, string[]>();
+   private readonly scopeOptions = new Map<string, Map<number, string[]>>();
+   private running = false;
+-  private domainExists = false;
+-  private authorized = false;
+-  private registeredDnsName: string | null = null;
++  private readonly authorization: DhcpAuthorization;
+   private dnsRegistrar: DhcpDnsRegistrar | null = null;
+   private dnsSettings: DhcpDnsSettings = {
+     dynamicUpdates: 'OnClientRequest',
+@@ -174,7 +183,6 @@ export class WindowsDhcpServerRole {
+     nameProtection: false,
+   };
+   private readonly registeredRecords = new Map<string, { zone: string; fqdn: string; forward: boolean; reverse: boolean }>();
+-  private registeredIpAddress: string | null = null;
+   private readonly outsideExclusions = new Map<string, Array<{ start: string; end: string }>>();
+   readonly failover: DhcpFailoverService;
+   readonly v6: WindowsDhcpv6;
+@@ -182,6 +190,12 @@ export class WindowsDhcpServerRole {
+   private identity: ListenerIdentity = {};
+ 
+   constructor(private readonly host: EndHost, private readonly env: DhcpRoleEnvironment = STANDALONE_ENVIRONMENT) {
++    this.authorization = new DhcpAuthorization(
++      env.directory ?? NO_DIRECTORY,
++      { addresses: () => this.ownAddresses(), dnsName: (domain) => `${host.getHostname()}.${domain}` },
++      () => env.now(),
++      env.journal ?? (() => undefined),
++    );
+     this.engine.setPingPacketCount(0);
+     this.engine.setEventBus(host.getBus());
+     this.engine.setDeviceId(host.getId(), host.getHostname());
+@@ -216,6 +230,7 @@ export class WindowsDhcpServerRole {
+   }
+ 
+   tick(): void {
++    if (this.running) this.authorization.granted();
+     this.engine.cleanExpiredBindings();
+     this.failover.tick();
+   }
+@@ -422,20 +437,10 @@ export class WindowsDhcpServerRole {
+     this.v6.stop();
+     this.host.udpClose(DHCP_SERVER_PORT);
+     this.engine.disable();
++    this.authorization.forget();
+     this.running = false;
+   }
+ 
+-  /** Called by `WindowsServer.getDhcpServerRole()` every access, since domain membership can change after the role starts. */
+-  setDomainContext(domainExists: boolean): void { this.domainExists = domainExists; }
+-
+-  /** `Add-DhcpServerInDC` — simulated AD authorization (PRD §5 P8: "autorisation AD simulée (flag) quand un domaine existe"). */
+-  authorizeInDC(dnsName?: string, ipAddress?: string): DhcpOpResult {
+-    this.authorized = true;
+-    if (dnsName) this.registeredDnsName = dnsName;
+-    if (ipAddress) this.registeredIpAddress = ipAddress;
+-    return { ok: true, message: '' };
+-  }
+-
+   attachDnsRegistrar(registrar: DhcpDnsRegistrar | null): void {
+     this.dnsRegistrar = registrar;
+   }
+@@ -467,21 +472,11 @@ export class WindowsDhcpServerRole {
+     return { ok: true, message: '' };
+   }
+ 
+-  registeredIdentity(): { dnsName: string | null; ipAddress: string | null } {
+-    return { dnsName: this.registeredDnsName, ipAddress: this.registeredIpAddress };
+-  }
+-
+-  /** An unauthorized DHCP server in a domain never leases addresses — real Windows shuts down leasing (Event 1042) rather than refusing the cmdlet calls that configure it. */
+-  isAuthorizedInDC(): boolean { return !this.domainExists || this.authorized; }
++  isAuthorizedInDC(): boolean { return this.authorization.granted(); }
+ 
+-  isRegisteredInDC(): boolean { return this.authorized; }
++  isDomainJoined(): boolean { return this.authorization.domainJoined; }
+ 
+-  revokeInDC(): DhcpOpResult {
+-    this.authorized = false;
+-    this.registeredDnsName = null;
+-    this.registeredIpAddress = null;
+-    return { ok: true, message: '' };
+-  }
++  redoAuthorization(): void { this.authorization.recheck(); }
+ 
+   private readonly handleDatagram = (dgram: { inPort: string; udp: UDPPacket }): void => {
+     if (!this.isAuthorizedInDC()) return;
+@@ -801,13 +796,16 @@ export class WindowsDhcpServerRole {
+       : { ok: false, message: `Remove-DhcpServerv4ExclusionRange : The specified exclusion range does not exist.` };
+   }
+ 
+-  listReservations(scopeIdOrName?: string): Array<{ scopeName: string; ipAddress: string; clientId: string }> {
++  listReservations(scopeIdOrName?: string): DhcpReservationInfo[] {
+     const scopeName = scopeIdOrName === undefined ? undefined : this.resolveScopeKey(scopeIdOrName);
+     const scopes = scopeName ? [scopeName] : [...this.engine.getAllPools().keys()];
+-    const out: Array<{ scopeName: string; ipAddress: string; clientId: string }> = [];
++    const out: DhcpReservationInfo[] = [];
+     for (const scope of scopes) {
+       for (const b of this.engine.getStaticBindings(scope)) {
+-        out.push({ scopeName: scope, ipAddress: b.ipAddress, clientId: b.clientId });
++        out.push({
++          scopeId: this.scopeIdOfPool(scope), scopeName: scope, ipAddress: b.ipAddress, clientId: b.clientId,
++          leased: this.engine.getBindings().has(b.ipAddress),
++        });
+       }
+     }
+     return out;
 diff --git a/src/powershell/runtime/PSRuntime.ts b/src/powershell/runtime/PSRuntime.ts
 index 7d4645de4..46435d573 100644
 --- a/src/powershell/runtime/PSRuntime.ts
