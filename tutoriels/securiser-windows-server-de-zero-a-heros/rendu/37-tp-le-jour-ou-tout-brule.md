@@ -58,9 +58,9 @@ Vous êtes le technicien. Le patron est derrière vous. Dans l'ordre :
 PS C:\Users\Administrator> Get-ChildItem C:\Compta | Format-Table Name,Length,LastWriteTime
 Name              Length LastWriteTime
 ----              ------ -------------
-Archives                 1/13/2027 10:11:19 AM
-clients.csv.perdu 20     1/14/2027 10:11:22 AM
-LISEZ-MOI.txt     52     1/14/2027 10:11:22 AM
+Archives                 1/13/2027 10:11:32 AM
+clients.csv.perdu 20     1/14/2027 10:11:35 AM
+LISEZ-MOI.txt     52     1/14/2027 10:11:35 AM
 PS C:\Users\Administrator> Get-Content C:\Compta\LISEZ-MOI.txt,C:\Compta\clients.csv.perdu
 Vos fichiers sont illisibles. Ceci est un exercice.
 #### illisible ####
@@ -97,10 +97,10 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#description SRV-ARPEGE isole
 SW-SERVEURS(config-if)#shutdown
-*Jan 14 10:13:22.429: %LINK-5-CHANGED: Interface FastEthernet0/2, changed state to administratively down
-*Jan 14 10:13:22.429: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
+*Jan 14 10:13:35.029: %LINK-5-CHANGED: Interface FastEthernet0/2, changed state to administratively down
+*Jan 14 10:13:35.029: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
 SW-SERVEURS(config-if)#end
-*Jan 14 10:13:22.429: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 14 10:13:35.029: %SYS-5-CONFIG_I: Configured from console by console
 SW-SERVEURS#show interfaces FastEthernet0/2 status
 Port      Name               Status       Vlan       Duplex  Speed Type
 Fa0/2     SRV-ARPEGE isole   disabled     1            auto   auto 10/100BaseTX
@@ -139,7 +139,7 @@ On n'interroge pas le serveur : on lit la copie de ses journaux, partie avant la
 
 ```console
 root@srv-sauvegarde:/srv/copies/2027-01-14# grep ' 4688 ' /var/log/distants/192.168.20.10.log | grep 'vssadmin.exe' | grep delete | tail -n 1 | grep -oE '^[^ ]+|Account Name: [^ ]+|Process Command Line: .* Token' | sed 's/<109>1 //; s/ Token//'
-2027-01-14T10:11:22+00:00
+2027-01-14T10:11:35+00:00
 Account Name: Administrator
 Account Name: -
 Process Command Line: "C:\Windows\System32\vssadmin.exe" delete shadows /all /quiet
@@ -147,7 +147,7 @@ Process Command Line: "C:\Windows\System32\vssadmin.exe" delete shadows /all /qu
 
 ```console
 root@srv-sauvegarde:/srv/copies/2027-01-14# grep ' 4663 ' /var/log/distants/192.168.20.10.log | grep 'Compta.*clients.csv' | grep WriteData | tail -n 1 | cut -d ' ' -f 1-4
-2027-01-14T10:11:22+00:00 SRV-ARPEGE 5650 4663
+2027-01-14T10:11:35+00:00 SRV-ARPEGE 5650 4663
 ```
 
 Une heure, un compte, une ligne de commande. Il ne s'agit pas d'accuser une personne, vous connaissez la règle depuis le chapitre 26 : le journal nomme un **compte**. La session restée ouverte, voilà la vraie cause.
@@ -156,7 +156,7 @@ Reste à savoir si l'intrus a laissé de quoi revenir. Sur la console du serveur
 
 ```powershell
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 01/14/2027 10:13:22
+Controle du 01/14/2027 10:13:35
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 1 jour(s)
@@ -205,14 +205,14 @@ SW-SERVEURS#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/1
 SW-SERVEURS(config-if)#shutdown
-*Jan 14 10:13:22.479: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
-*Jan 14 10:13:22.479: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
+*Jan 14 10:13:35.129: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
+*Jan 14 10:13:35.129: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
 SW-SERVEURS(config-if)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#no shutdown
-*Jan 14 10:13:22.479: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
-*Jan 14 10:13:22.479: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
+*Jan 14 10:13:35.129: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
+*Jan 14 10:13:35.129: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
 SW-SERVEURS(config-if)#end
-*Jan 14 10:13:22.479: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 14 10:13:35.129: %SYS-5-CONFIG_I: Configured from console by console
 SW-SERVEURS#show interfaces status | exclude notconnect
 Port      Name               Status       Vlan       Duplex  Speed Type
 Fa0/1                        disabled     1            auto   auto 10/100BaseTX
@@ -235,9 +235,9 @@ dr-xr-xr-x 5 retour retour 4096 Jan 14 10:13 SRV-ARPEGE
 
 ```powershell
 PS C:\Users\Administrator> scp -r retour@192.168.20.20:SRV-ARPEGE D:\WindowsImageBackup\
-0e44adcd-2f8c-4760-918b-8c79e1307a0d.vhdx    100%   44KB  43.6KB/s   00:00
+e5ea02b8-0d26-4dc0-a8c8-029368271a3a.vhdx    100%   44KB  43.6KB/s   00:00
 SystemState.xml                              100%   72KB  72.2KB/s   00:00
-67cd69ad-b681-4ad1-80d7-251ce241dedc.vhdx    100%   44KB  43.7KB/s   00:00
+de84f27a-e2a4-44d1-b2dc-0b1518cf79e6.vhdx    100%   44KB  43.7KB/s   00:00
 SystemState.xml                              100%   73KB  72.6KB/s   00:00
 GlobalCatalog                                100%  697     0.7KB/s   00:00
 PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
@@ -248,13 +248,13 @@ Backup time: 1/13/2027 10:11 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/13/2027-10:11
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {0ec07eef-0fdd-44e8-8b6e-b0d80ce76d0a}
+Snapshot ID: {1dcb96d2-d735-460f-a6d8-8d2961e41dbc}
 
 Backup time: 1/14/2027 1:00 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/14/2027-01:00
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {32a05d0d-b969-4b78-82a0-e8b96be167e1}
+Snapshot ID: {78a42f10-7d6f-4bde-aeef-cdc3f50a1647}
 ```
 
 ```powershell
@@ -308,7 +308,7 @@ vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
 Successfully created shadow copy for 'C:\'
-    Shadow Copy ID: {c77ea819-7dce-466f-b0a3-3d486e5e3588}
+    Shadow Copy ID: {63e13187-6f60-4927-a46b-2daedec0a4ee}
     Shadow Copy Volume Name: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy5
 ```
 
@@ -332,12 +332,12 @@ SW-SERVEURS#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/1
 SW-SERVEURS(config-if)#no shutdown
-*Jan 14 10:13:22.676: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
-*Jan 14 10:13:22.676: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
+*Jan 14 10:13:35.376: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
+*Jan 14 10:13:35.376: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
 SW-SERVEURS(config-if)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#no description
 SW-SERVEURS(config-if)#end
-*Jan 14 10:13:22.676: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 14 10:13:35.376: %SYS-5-CONFIG_I: Configured from console by console
 SW-SERVEURS#show interfaces status | exclude notconnect
 Port      Name               Status       Vlan       Duplex  Speed Type
 Fa0/1                        connected    1          a-full  a-100 10/100BaseTX
