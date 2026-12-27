@@ -79,6 +79,7 @@ export class LinuxServer extends LinuxMachine {
     for (const file of ['apache2', 'nginx', 'postfix', 'samba'].flatMap((name) => UFW_PROFILES_BY_PACKAGE[name])) {
       this.executor.vfs.createFileAt(file.path, file.content, file.mode, 0, 0);
     }
+    this.executor.recordShippedFiles();
 
     installOracleClientHooks(this as unknown as HostCapableDevice, this.executor);
     this.executor._oracleProvision = () => this.oraclePrograms().provision();

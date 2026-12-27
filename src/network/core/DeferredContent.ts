@@ -29,6 +29,14 @@ export function deferContent(holder: ContentHolder, produce: () => string, decla
   });
 }
 
+export function rewriteContent(holder: ContentHolder, change: (text: string) => string): void {
+  const produce = pending.get(holder);
+  if (produce === undefined) {
+    holder.content = change(holder.content);
+    holder.size = holder.content.length;
+  } else deferContent(holder, () => change(produce()), holder.size);
+}
+
 export function copyContent(from: ContentHolder, to: ContentHolder): void {
   const produce = pending.get(from);
   if (produce === undefined) {

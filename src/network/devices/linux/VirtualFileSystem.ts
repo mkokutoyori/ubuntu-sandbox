@@ -16,7 +16,7 @@ import type { Errno } from '@/network/core/Errno';
 import type { FileCapabilitySet } from './security/FileCapabilities';
 import { UFW_PACKAGE_FILES } from './netfilter/UfwPackageFiles';
 import { UFW_PROFILES_BY_PACKAGE } from './ufw/ApplicationProfileFiles';
-import { deferContent } from '@/network/core/DeferredContent';
+import { deferContent, rewriteContent } from '@/network/core/DeferredContent';
 import { UBUNTU_2204_SSH_CONFIG } from '@/network/protocols/ssh/client/UbuntuSshClientConfigFile';
 import { bytesToFileText, fileTextByteLength, fileTextToBytes, joinFileText } from '@/crypto/encoding';
 /**
@@ -1440,6 +1440,21 @@ export class VirtualFileSystem {
     if (inode === undefined || inode.type === 'directory' || inode.type === 'symlink') this.reachedDirectories.clear();
   }
 
+  private readonly archiveTimes = new Map<string, number>();
+
+  dateFromArchive(times: ReadonlyMap<string, number>): void {
+    for (const [path, mtime] of times) {
+      const inode = this.resolveInode(path, false);
+      if (inode === null || inode.type === 'directory') continue;
+      inode.mtime = mtime;
+      this.archiveTimes.set(path, mtime);
+    }
+  }
+
+  archiveTimeOf(path: string): number | undefined {
+    return this.archiveTimes.get(path);
+  }
+
   /**
    * Resolve path WITHOUT following the final symlink component.
    */
@@ -1479,6 +1494,11 @@ export class VirtualFileSystem {
   getType(path: string, followSymlinks = true): FileType | null {
     const inode = followSymlinks ? this.resolveInode(path) : this.resolveInode(path, false);
     return inode?.type ?? null;
+  }
+
+  rewriteAsInstalled(path: string, change: (text: string) => string): void {
+    const inode = this.resolveInode(path);
+    if (inode?.type === 'file') rewriteContent(inode, change);
   }
 
   createDeferredFileAt(

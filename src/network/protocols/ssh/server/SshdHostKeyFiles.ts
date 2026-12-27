@@ -26,6 +26,12 @@ export function hostKeyPath(directory: string, separator: string, type: string):
   return `${directory}${separator}ssh_host_${type}_key`;
 }
 
+export const publicHostKeyPaths = (directory: string, separator: string): string[] => (
+  HOST_KEY_KINDS.map(({ type }) => `${hostKeyPath(directory, separator, type)}.pub`));
+
+export const renamedHostKeyComment = (line: string, former: string, hostname: string): string => (
+  line.endsWith(` root@${former}\n`) ? `${line.slice(0, -` root@${former}\n`.length)} root@${hostname}\n` : line);
+
 function publicFileLine(key: SshHostKey, comment: string): string {
   return `${key.publicKeyLine} ${comment}\n`;
 }

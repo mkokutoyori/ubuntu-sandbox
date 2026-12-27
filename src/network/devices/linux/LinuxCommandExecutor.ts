@@ -28,6 +28,7 @@ import { isShellBuiltinName } from '@/bash/runtime/Builtins';
 import { binariesAbsentFromImage } from './packages/PackageDatabase';
 import { SETUID_ROOT_PROGRAMS } from './packages/SetuidPrograms';
 import { captureShippedFiles } from './packages/ShippedFiles';
+import { dateImageFiles } from './packages/PackagedTimes';
 import type { ShippedFile } from './packages/PackageInfo';
 import type { PromptFacts } from '@/bash/runtime/PromptString';
 import { internalGetopt } from '@/bash/runtime/InternalGetopt';
@@ -1838,7 +1839,9 @@ export class LinuxCommandExecutor {
     });
     if (isServer) {
       this.vfs.mkdirp(ORACLE_HOME_BIN, 0o755, ORACLE_OS_UID, ORACLE_OS_GID);
-      this.vfs.createFileAt(`${ORACLE_HOME_BIN}/lsnrctl`, binaryStubContent('lsnrctl'), ORACLE_HOME_PROGRAMS.lsnrctl, ORACLE_OS_UID, ORACLE_OS_GID);
+      for (const program of ['lsnrctl', 'tnslsnr']) {
+        this.vfs.createFileAt(`${ORACLE_HOME_BIN}/${program}`, binaryStubContent(program), ORACLE_HOME_PROGRAMS[program], ORACLE_OS_UID, ORACLE_OS_GID);
+      }
     }
     this.serviceMgr = new LinuxServiceManager(this.vfs, this.processMgr, { isServer }, this.dynamicUsers);
     this.serviceMgr.setClock(this.wallNow, (byMs) => { this.bootReplayMs = byMs; });
@@ -6964,6 +6967,7 @@ export class LinuxCommandExecutor {
   private shippedFiles: ReadonlyMap<string, ShippedFile> = new Map();
 
   recordShippedFiles(): void {
+    dateImageFiles(this.vfs);
     this.shippedFiles = captureShippedFiles(this.vfs);
   }
 
@@ -8649,7 +8653,7 @@ export class LinuxCommandExecutor {
   private shippedBinaryInvocation(argv: string[]): string[] {
     if (!argv[0].includes('/')) return [...this.linkedProgram(argv[0]) ?? [argv[0]], ...argv.slice(1)];
     const path = this.vfs.normalizePath(argv[0], this.cwd);
-    const command = shippedCommandAt(path, this.vfs.readFile(path));
+    const command = shippedCommandAt(path, this.vfs.readFile(path, false));
     const interpreter = command === null ? this.programInterpreting(path) : null;
     if (interpreter !== null) return [...interpreter.words, argv[0], ...argv.slice(1)];
     return command === null ? [...this.linkedProgram(argv[0]) ?? [argv[0]], ...argv.slice(1)] : [command, ...optionsImpliedByName(command, basenameOf(path)), ...argv.slice(1)];
@@ -8657,11 +8661,11 @@ export class LinuxCommandExecutor {
 
   private programInterpreting(path: string): { readonly name: string; readonly words: readonly string[] } | null {
     if (this.vfs.getType(path) !== 'file' || !this.mayExecute(path)) return null;
-    const line = parseShebangLine(this.vfs.readFile(path) ?? '');
+    const line = parseShebangLine(this.vfs.readFile(path, false) ?? '');
     if (line === null || !line.interpreter.startsWith('/')) return null;
-    const program = shippedCommandAt(line.interpreter, this.vfs.readFile(line.interpreter));
+    const program = shippedCommandAt(line.interpreter, this.vfs.readFile(line.interpreter, false));
     if (program === null || SHELL_INTERPRETERS.has(program)) return null;
-    if (program === 'env' && (line.argument === null || SHELL_INTERPRETERS.has(line.argument) || shippedCommandAt(resolveExePath(line.argument), this.vfs.readFile(resolveExePath(line.argument))) === null)) return null;
+    if (program === 'env' && (line.argument === null || SHELL_INTERPRETERS.has(line.argument) || shippedCommandAt(resolveExePath(line.argument), this.vfs.readFile(resolveExePath(line.argument), false)) === null)) return null;
     return { name: line.interpreter, words: [program, ...(line.argument === null ? [] : [line.argument])] };
   }
 
@@ -8671,10 +8675,10 @@ export class LinuxCommandExecutor {
       : this.isKnownCommand(word) ? this.fileInPlaceOf(word) : this.resolveExecutablePath(word, this.commandEnvironment().PATH);
     const program = path === null ? null : this.vfs.realpath(path);
     if (path === null || program === null) return null;
-    const command = shippedCommandAt(basenameOf(program) === basenameOf(path) || nameOnNftBackend(basenameOf(path)) !== null ? path : program, this.vfs.readFile(program));
+    const command = shippedCommandAt(basenameOf(program) === basenameOf(path) || nameOnNftBackend(basenameOf(path)) !== null ? path : program, this.vfs.readFile(program, false));
     const interpreter = command === null && !word.includes('/') ? this.programInterpreting(program) : null;
     if (interpreter !== null) return [...interpreter.words, path];
-    if (command === null && !word.includes('/') && this.isKnownCommand(word) && this.holdsScript(path, this.vfs.readFile(path) ?? '')) return [path];
+    if (command === null && !word.includes('/') && this.isKnownCommand(word) && this.holdsScript(path, this.vfs.readFile(path, false) ?? '')) return [path];
     return command === null ? null : [command, ...optionsImpliedByName(command, basenameOf(path))];
   }
 

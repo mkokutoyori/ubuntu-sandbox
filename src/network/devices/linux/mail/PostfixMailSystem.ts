@@ -5,6 +5,7 @@ import { selfSignedSmtpCert, type TlsServerConfig } from '@/network/smtp/starttl
 import type { ListenerIdentity } from '@/network/tcp/ListenerSocketSink';
 import type { TcpStack } from '@/network/tcp/TcpStack';
 import { inetEndpointOf, parseMasterCf, type MasterService } from './MasterCf';
+import { POSTFIX_DIALECT } from './PostfixDialect';
 import type { PostfixParameters } from './PostfixConfig';
 import { POSTFIX_MASTER_CF } from './PostfixMasterFile';
 import { POSTFIX_PROCESS_LIMIT, type PostfixService } from './PostfixService';
@@ -60,10 +61,13 @@ export class PostfixMailSystem {
     if (port === null) return [];
     const parameters = this.service.parameters(service.overrides);
     const implicitTls = isTrue(parameters.value('smtpd_tls_wrappermode'));
+    const tlsLevel = parameters.value('smtpd_tls_security_level');
     const server = new SmtpServer(this.machine.tcp(), {
-      hostname: this.machine.hostname(), eventBus: this.machine.bus, policy: this.service.policyOf(service.overrides),
+      hostname: parameters.value('myhostname'), eventBus: this.machine.bus, policy: this.service.policyOf(service.overrides),
       syslogName: parameters.value('syslog_name'), submissionMode: false,
-      tlsRequired: parameters.value('smtpd_tls_security_level') === 'encrypt',
+      dialect: POSTFIX_DIALECT, tlsSupported: tlsLevel !== '' && tlsLevel !== 'none', tlsRequired: tlsLevel === 'encrypt',
+      heloRequired: isTrue(parameters.value('smtpd_helo_required')), verifyEnabled: !isTrue(parameters.value('disable_vrfy_command')),
+      maxMessageSize: Number(parameters.value('message_size_limit')) || undefined, authEnabled: isTrue(parameters.value('smtpd_sasl_auth_enable')),
     }, port, { tls: () => this.tls(), implicitTls });
     return [{ server, addresses: this.addressesOf(host, parameters), processLimit: service.processLimit ?? POSTFIX_PROCESS_LIMIT }];
   }
