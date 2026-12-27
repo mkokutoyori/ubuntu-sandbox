@@ -1075,24 +1075,14 @@ amorcage (local-fs.target), et `reboot` ne demonte ni ne remonte rien. Non ferme
 processus `mount` ni les dependances entre cibles ; le correctif s'en est tenu a remote-fs.target, que le lab Oracle de reference
 utilise.
 
-### [ssh] ce que sshd 8.9 ecrit encore et que le simulateur n'ecrit pas, ou ecrit autrement
-Les lignes de preauthentification (`Connection closed by authenticating|invalid user`), `ROOT LOGIN REFUSED FROM ... port N` et la cle de
-`Failed publickey` sont portees d'openssh-portable V_8_9_P1 (sonde `probe-sshd-preauth-lines-name-the-attempted-user.test.ts`) ; la
-relecture apres SIGHUP aussi (`probe-sshd-sighup-listens-again.test.ts`). Restent :
-- **keyboard-interactive pour root sous `PermitRootLogin no`** : le simulateur refuse avant la conversation PAM ; sshd la mene, puis
-  `auth_root_allowed()` (auth2.c) ecrit `ROOT LOGIN REFUSED FROM ... port N` apres un succes.
-- **`PermitRootLogin forced-commands-only`** : une cle a `command=` est admise, mais la ligne `Root login accepted for forced command.`
-  d'`auth_root_allowed()` (auth.c) n'est pas ecrite.
-- **`kill -HUP <pid de sshd>`** hors de `systemctl reload` : la ligne `Received SIGHUP; restarting.` est ecrite, mais sshd ne relit pas
-  `sshd_config` et ne rouvre pas ses ecoutes (seul l'evenement `linux.service.reloaded` y est abonne).
-- **`sshpass` devant une cle d'hote inconnue** : sshpass 1.09 (`handleoutput()`, main.c) rend 6 (`RETURN_HOST_KEY_UNKNOWN`) sans rien
+### [ssh] `sshpass` devant une cle d'hote inconnue
+**`sshpass` devant une cle d'hote inconnue** : sshpass 1.09 (`handleoutput()`, main.c) rend 6 (`RETURN_HOST_KEY_UNKNOWN`) sans rien
   afficher des que ssh demande `The authenticity of host ...` sur le terminal, puisque `StrictHostKeyChecking` vaut `ask` par defaut. Le
   chemin `executeCommand` de `ssh` garde `accept-new` faute de terminal (voir les limites connues de CLAUDE.md), si bien que
   `sshpass -p x ssh hote` sans `-o StrictHostKeyChecking=no` entre au lieu de sortir en 6. Le mauvais mot de passe, lui, est porte
   (sonde `probe-sshpass-wrong-password-gives-up-at-the-second-prompt.test.ts`).
-**Pourquoi ce n'est pas ferme** : le chemin PAM de root et le signal hors systemd demandent de deplacer le controle de root et la relecture
-de la configuration dans le gestionnaire de signaux de sshd ; la cle d'hote sous sshpass demande que le chemin d'exec sache s'il a un
-terminal (celui de sshpass) et lise `StrictHostKeyChecking` de `ssh_config` avant de choisir `accept-new`.
+**Pourquoi ce n'est pas ferme** : il faut que le chemin d'exec sache s'il a un terminal (celui de sshpass) et lise `StrictHostKeyChecking`
+de `ssh_config` avant de choisir `accept-new`.
 
 ### [labs] labs exportes avant le fichier netplan d'usine
 - **Labs exportes avec `01-lab.yaml`** : `configureLinuxAddressing` (`src/labs/hostAddressing.ts`) ecrivait `/etc/netplan/01-lab.yaml` a

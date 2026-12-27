@@ -10,7 +10,8 @@
  *   ("Failed password for root"); auth.c `auth_root_allowed()` writes "ROOT LOGIN REFUSED FROM %.200s port %d",
  *   and auth2.c only calls it once a non-password method has AUTHENTICATED root.
  * - auth2-pubkey.c `userauth_pubkey()` records a signed key (`auth2_record_key`) whether it authenticates or not, and
- *   auth.c `format_method_key()` appends ": <type> <fingerprint>" to the "Failed publickey" line that follows the refusal.
+ *   auth.c `format_method_key()` appends ": <type> <fingerprint>" to the "Failed publickey" line that follows the refusal,
+ *   a line that `auth_log()` keeps for LogLevel VERBOSE.
  *
  * Measured before the fix (git stash of src/network): the client sent SSH_MSG_DISCONNECT "disconnected by user"
  * after its own fatal error, so the server wrote "Received disconnect ...: disconnected by user [preauth]" and
@@ -105,7 +106,7 @@ describe('sshd preauth lines name the attempted user (OpenSSH 8.9p1)', () => {
   });
 
   it('PermitRootLogin no with root\'s authorized key is "ROOT LOGIN REFUSED FROM <ip> port <port>"', async () => {
-    const { pc, srv } = await pair('PermitRootLogin no\n');
+    const { pc, srv } = await pair('PermitRootLogin no\nLogLevel VERBOSE\n');
     await pc.executeCommand('ssh-keygen -q -t ed25519 -N "" -f ~/.ssh/id_ed25519');
     const publicKey = (await pc.executeCommand('cat ~/.ssh/id_ed25519.pub')).trim();
     expect(publicKey).toMatch(/^ssh-ed25519 /);

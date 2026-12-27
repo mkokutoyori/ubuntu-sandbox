@@ -82,6 +82,7 @@ export type SshServerEvent =
       fromHost?: string;
       validUser?: boolean;
       detail?: string;
+      level?: 'info' | 'verbose';
       timestamp?: number;
     })
   | {

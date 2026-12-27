@@ -351,7 +351,7 @@ export class LinuxSshServerContext implements ISshServerContext {
         reuseAddress: true,
         onAccept: (socket) => request.onConnection(socketStream(socket)),
         ownerUid: request.user.uid,
-        identity: { pid: this.device.sshdPid(), processName: 'sshd' },
+        identity: { pid: this.connectionPid(request.clientIp, this.clientPort(request.clientIp)) ?? this.device.sshdPid(), processName: 'sshd' },
       }, policy.remoteForwardBindAddress(subject, request.bindAddress));
       return {
         kind: 'listening', port: listener.localPort,
@@ -1051,8 +1051,9 @@ export class LinuxSshServerContext implements ISshServerContext {
         unit: 'ssh',
       }),
       () => this.permitEmptyPasswords(),
-      (user) => this.userManager.getUser(user) !== undefined,
+      (user, address) => this.userManager.getUser(user) !== undefined && this.accessPolicy().refusal(user, address) === null,
       () => this.rootMayLogIn('password'),
+      (text, peer) => this.events.emit({ kind: 'auth_log', level: 'error', text, peer }),
     );
     return this.pamAuth;
   }
@@ -1105,7 +1106,7 @@ export class LinuxSshServerContext implements ISshServerContext {
       keyboardInteractive: (peer) => {
         if (!this.effectiveSshdServerConfig().usePam) return null;
         const pam = this.sshdPam();
-        if (pam !== null) return pam.challenge(peer, (user) => this.userAllowed(user, peer.ip));
+        if (pam !== null) return pam.challenge(peer);
         return {
           device: 'pam',
           name: '',
