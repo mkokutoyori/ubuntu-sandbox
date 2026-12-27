@@ -300,7 +300,7 @@ describe('§6.3 — le fuseau horaire', () => {
     const pc = admin(new WindowsPC('windows-pc', `W${++serie}`));
     await pc.executeCommand(
       'powershell -c "Set-TimeZone -Id \'W. Central Africa Standard Time\'"');
-    expect(pc.getTimezoneStore().timezone).toBe('Africa/Douala');
+    expect(pc.getTimezoneStore().timezone).toBe('Africa/Lagos');
   });
 });
 
