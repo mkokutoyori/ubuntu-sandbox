@@ -7070,18 +7070,14 @@ The sshd jail is now a port of 0.11.2 (probe `probe-fail2ban-as-ubuntu-0-11-2-sh
 ## Windows Server (mesures du livre « Administrer et sécuriser un serveur Windows »)
 
 ### [windows] droits utilisateur, jeton et UAC : ce qui n'est pas encore évalué
-Constat (livre, chapitre 9) : l'attribution des droits (`UserRightsAssignment`), le jeton que
-`whoami` imprime et le filtrage de l'UAC sont réels, mais seuls les droits d'ouverture de session
-RÉSEAU (types 3 et 8) décident : `SeNetworkLogonRight` / `SeDenyNetworkLogonRight` à l'ouverture
-d'une session SMB (`WindowsUserManager.checkCredentials`). Restent :
-(1) `SeInteractiveLogonRight` décide une session de type 2 (`runas`) et `SeRemoteInteractiveLogonRight`
-une session de Bureau à distance ; `SeBatchLogonRight`, `SeServiceLogonRight` et leurs refus restent
-stockés sans être lus : une tâche planifiée et un service ne gardent pas le mot de passe de leur
-compte, donc n'ouvrent aucune session. Le changement d'utilisateur de la console (`setCurrentUser`)
-ne passe par aucune ouverture de session.
-(2) `SeSystemtimePrivilege` (`Set-Date`, `date`, `time`) et `SeTimeZonePrivilege` (`Set-TimeZone`) sont
-exigés, et l'usage du premier s'audite (4673) ; `tzutil /s` ne l'est pas, faute du texte de son refus. `SeBackupPrivilege` ne contourne pas
-NTFS et `takeown` n'existe pas.
+Les droits d'ouverture de session (types 2, 3, 4, 5, 8 et 10), `SeBackupPrivilege`/`SeRestorePrivilege`
+(`robocopy /B` et `/ZB`), `SeTakeOwnershipPrivilege` (`takeown`), `SeSystemtimePrivilege` et
+`SeTimeZonePrivilege` décident. Restent, faute de source ou de protocole :
+(1) le changement d'utilisateur de la console (`setCurrentUser`) ne passe par aucune ouverture de session ;
+(2) `tzutil /s` n'exige pas son privilège : le texte de son refus n'est pas sourcé ;
+(3) `robocopy /B` vers un partage n'emporte pas l'intention de sauvegarde (SMB simulé sans cette option) ;
+(4) l'avertissement de `schtasks /create` quand le compte n'a pas le droit de lot n'est pas écrit : le
+texte de `SCHED_S_BATCH_LOGON_PROBLEM` est connu, sa place dans la sortie ne l'est pas.
 
 ### [windows] Bureau à distance : textes non sourcés et options non évaluées
 Constat (livre, chapitre 11) : l'écouteur `RDP-Tcp`, le droit `SeRemoteInteractiveLogonRight`, le

@@ -14,7 +14,9 @@
  * mailing list. The warning schtasks writes when the batch right is missing at
  * creation is not reproduced: its place in the output is not attested.
  *
- * Discrimination: @@
+ * Discrimination (production files checked out before the fix): 11 cases of 14
+ * fall. Passing either way: the two witnesses, and the saved machine, whose task
+ * and service started before without any password (non-regression).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetCounters } from '@/network/core/types';
@@ -182,6 +184,10 @@ describe('the service logon', () => {
     await ps('New-Service -Name Relais -BinaryPathName C:\\Windows\\System32\\svchost.exe -Credential $c');
     expect(await cmd('sc.exe qc Relais')).toMatch(/SERVICE_START_NAME : \.\\julien/);
     expect(await cmd('net start Relais')).toBe('The Relais service was started successfully.');
+    await cmd('net stop Relais');
+    await ps("$faux = [pscredential]::new('.\\julien', (ConvertTo-SecureString 'faux' -AsPlainText -Force))");
+    await ps('Set-Service Relais -Credential $faux');
+    expect(await cmd('net start Relais')).toContain('System error 1069 has occurred.');
   });
 });
 
