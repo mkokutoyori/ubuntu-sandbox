@@ -69431,87 +69431,8 @@ index fbe6335e5..104b67abe 100644
  ```
  
  Ce serveur laisse ouvertes cinq portes bien connues : `135` (les appels de procédure distante de Windows), `139` et `445` (le partage de fichiers), `5985` (l'administration à distance par PowerShell, nous y viendrons au chapitre 14) et surtout `3389`, le **Bureau à distance** : c'est la porte par laquelle un administrateur se connecte « comme s'il était devant la machine », et c'est la favorite des robots.
-diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/05-utilisateurs-et-groupes.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/05-utilisateurs-et-groupes.md
-index 8dfa8905b..53fc201d2 100644
---- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/05-utilisateurs-et-groupes.md
-+++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/05-utilisateurs-et-groupes.md
-@@ -29,12 +29,12 @@ Commençons par lister les comptes, avec leur **SID** :
- PS C:\> Get-LocalUser | Format-Table Name,Enabled,SID
- Name           Enabled SID
- ----           ------- ---
--Administrator     True S-1-5-21-3623811015-3361044348-30300820-500
--Guest            False S-1-5-21-3623811015-3361044348-30300820-501
--DefaultAccount   False S-1-5-21-3623811015-3361044348-30300820-503
--marie             True S-1-5-21-3623811015-3361044348-30300820-1006
--paul              True S-1-5-21-3623811015-3361044348-30300820-1007
--stagiaire         True S-1-5-21-3623811015-3361044348-30300820-1008
-+Administrator     True BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-500
-+Guest            False BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-501
-+DefaultAccount   False BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-503
-+marie             True BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-1006
-+paul              True BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-1007
-+stagiaire         True BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-1008
- ```
- 
- Un SID ressemble à `S-1-5-21-3623811015-3361044348-30300820-1006`. C'est long, mais ça se lit très bien :
-@@ -101,14 +101,14 @@ Un **groupe** rassemble plusieurs comptes pour leur donner des droits en commun.
- PS C:\> Get-LocalGroup | Format-Table Name,SID
- Name                            SID
- ----                            ---
--Administrators                  S-1-5-32-544
--Users                           S-1-5-32-545
--Guests                          S-1-5-32-546
--Power Users                     S-1-5-32-547
--Remote Desktop Users            S-1-5-32-555
--Remote Management Users         S-1-5-32-580
--Network Configuration Operators S-1-5-32-556
--Event Log Readers               S-1-5-32-573
-+Administrators                  BinaryLength=16; AccountDomainSid=; Value=S-1-5-32-544
-+Users                           BinaryLength=16; AccountDomainSid=; Value=S-1-5-32-545
-+Guests                          BinaryLength=16; AccountDomainSid=; Value=S-1-5-32-546
-+Power Users                     BinaryLength=16; AccountDomainSid=; Value=S-1-5-32-547
-+Remote Desktop Users            BinaryLength=16; AccountDomainSid=; Value=S-1-5-32-555
-+Remote Management Users         BinaryLength=16; AccountDomainSid=; Value=S-1-5-32-580
-+Network Configuration Operators BinaryLength=16; AccountDomainSid=; Value=S-1-5-32-556
-+Event Log Readers               BinaryLength=16; AccountDomainSid=; Value=S-1-5-32-573
- ```
- 
- Les groupes intégrés ont des SID **identiques sur toutes les machines Windows du monde** : `S-1-5-32-544`, c'est `Administrators` partout. Le `32` désigne le domaine fictif `BUILTIN`, « intégré ». Les plus importants :
-@@ -127,9 +127,9 @@ Revoyons qui a les pleins pouvoirs sur notre serveur :
- PS C:\> Get-LocalGroupMember Administrators
- ObjectClass Name                     PrincipalSource SID
- ----------- ----                     --------------- ---
--User        SRV-ARPEGE\Administrator Local           S-1-5-21-3623811015-3361044348-30300820-500
--User        SRV-ARPEGE\marie         Local           S-1-5-21-3623811015-3361044348-30300820-1006
--User        SRV-ARPEGE\stagiaire     Local           S-1-5-21-3623811015-3361044348-30300820-1008
-+User        SRV-ARPEGE\Administrator Local           BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-500
-+User        SRV-ARPEGE\marie         Local           BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-1006
-+User        SRV-ARPEGE\stagiaire     Local           BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-1008
- ```
- 
- C'est le défaut n°2 de notre état des lieux. Corrigeons-le.
-@@ -171,7 +171,7 @@ PS C:\> Remove-LocalGroupMember -Group Administrators -Member marie
- PS C:\> Get-LocalGroupMember Administrators
- ObjectClass Name                     PrincipalSource SID
- ----------- ----                     --------------- ---
--User        SRV-ARPEGE\Administrator Local           S-1-5-21-3623811015-3361044348-30300820-500
-+User        SRV-ARPEGE\Administrator Local           BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-500
- ```
- 
- Il ne reste plus que le compte `Administrator`. Mais Marie doit continuer à travailler sur les fichiers de la compta ! Créons pour cela un groupe dédié, et rangeons-y le personnel concerné :
-@@ -185,8 +185,8 @@ PS C:\> Add-LocalGroupMember -Group Comptables -Member marie,paul
- PS C:\> Get-LocalGroupMember Comptables
- ObjectClass Name             PrincipalSource SID
- ----------- ----             --------------- ---
--User        SRV-ARPEGE\marie Local           S-1-5-21-3623811015-3361044348-30300820-1006
--User        SRV-ARPEGE\paul  Local           S-1-5-21-3623811015-3361044348-30300820-1007
-+User        SRV-ARPEGE\marie Local           BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-1006
-+User        SRV-ARPEGE\paul  Local           BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-1007
- ```
- 
- Au chapitre 7, nous donnerons à ce groupe, et à lui seul, l'accès au dossier `C:\Compta`. C'est le principe du moindre privilège appliqué à la lettre : Marie et Paul auront accès aux fichiers de la compta, et à rien d'autre.
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/06-les-mots-de-passe.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/06-les-mots-de-passe.md
-index 74f10bbae..d7f584a9f 100644
+index 74f10bbae..99867dd51 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/06-les-mots-de-passe.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/06-les-mots-de-passe.md
 @@ -158,9 +158,9 @@ PS C:\> Set-LocalUser -Name Administrator -Password (ConvertTo-SecureString "Le-
@@ -69521,9 +69442,9 @@ index 74f10bbae..d7f584a9f 100644
 -Administrator 12/21/2026 8:10:13 AM
 -marie         12/21/2026 8:10:13 AM
 -paul          12/21/2026 8:10:13 AM
-+Administrator 12/21/2026 8:10:09 AM
-+marie         12/21/2026 8:10:09 AM
-+paul          12/21/2026 8:10:09 AM
++Administrator 12/21/2026 8:10:10 AM
++marie         12/21/2026 8:10:10 AM
++paul          12/21/2026 8:10:10 AM
  ```
  
  ::: warning
@@ -69553,7 +69474,7 @@ index 74f10bbae..d7f584a9f 100644
  	Workstation Name:	PC-PIRATE
  	Source Network Address:	203.0.113.66
 -	Source Port:		37456
-+	Source Port:		33506
++	Source Port:		43738
  
  Detailed Authentication Information:
  	Logon Process:		NtLmSsp
@@ -69567,7 +69488,7 @@ index 74f10bbae..d7f584a9f 100644
  ::: info
  Le nom de machine est **déclaré** par le client : un attaquant peut appeler son PC `PC-COMPTA` pour brouiller les pistes. L'adresse source, elle, est celle d'où viennent réellement les paquets. En cas d'enquête, c'est elle qui compte.
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/08-les-partages-smb.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/08-les-partages-smb.md
-index 5cfa1f514..63e7b136b 100644
+index 5cfa1f514..4cca442d9 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/08-les-partages-smb.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/08-les-partages-smb.md
 @@ -97,12 +97,12 @@ Revenons à `C$`. Julien peut-il contourner notre belle porte en passant par le
@@ -69576,11 +69497,11 @@ index 5cfa1f514..63e7b136b 100644
  root@srv-sauvegarde:~# smbclient '//192.168.20.10/C$' -U 'Administrator%Le-coffre-du-cabinet-est-ferme-2024' -c 'cd Compta; ls'
 -  .                                   D        0  Mon Dec 21 08:26:13 2026
 -  ..                                  D        0  Mon Dec 21 08:26:13 2026
-+  .                                   D        0  Mon Dec 21 08:26:09 2026
-+  ..                                  D        0  Mon Dec 21 08:26:09 2026
++  .                                   D        0  Mon Dec 21 08:26:10 2026
++  ..                                  D        0  Mon Dec 21 08:26:10 2026
    clients.csv                         A       94  Mon Dec 21 08:10:00 2026
 -  factures-2024.csv                   A       11  Mon Dec 21 08:26:13 2026
-+  factures-2024.csv                   A       11  Mon Dec 21 08:26:09 2026
++  factures-2024.csv                   A       11  Mon Dec 21 08:26:10 2026
  
 -		26214400 blocks of size 4096. 26164859 blocks available
 +		26214400 blocks of size 4096. 26164857 blocks available
@@ -69588,7 +69509,7 @@ index 5cfa1f514..63e7b136b 100644
  
  Julien est refusé : seuls les membres d'`Administrators` ont le droit d'entrer dans `C$`. Mais l'administrateur, lui, se promène dans `C:\Compta` sans avoir jamais touché au partage `Compta`. Les droits que nous venons de régler ne le concernent pas : il est passé par une **autre porte**.
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/10-tp-le-grand-menage.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/10-tp-le-grand-menage.md
-index 54eae1d7d..01e0e2235 100644
+index 54eae1d7d..098b315a7 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/10-tp-le-grand-menage.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/10-tp-le-grand-menage.md
 @@ -26,7 +26,7 @@ Comme au chapitre 7, les essais d'accès se font depuis `SRV-SAUVEGARDE` avec `s
@@ -69600,15 +69521,6 @@ index 54eae1d7d..01e0e2235 100644
  - les commandes du chapitre 4 sont toujours là : `Get-LocalUser`, `Get-LocalGroupMember`, `net accounts`, `Get-SmbShareAccess`, `Get-SmbServerConfiguration`.
  
  ### Correction
-@@ -54,7 +54,7 @@ paul False   Collaborateur
- PS C:\Users\adm-tech> Get-LocalGroupMember Comptables
- ObjectClass Name             PrincipalSource SID
- ----------- ----             --------------- ---
--User        SRV-ARPEGE\marie Local           S-1-5-21-3623811015-3361044348-30300820-1006
-+User        SRV-ARPEGE\marie Local           BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-1006
- ```
- 
- `Enabled False` : le compte existe toujours, mais il ne peut plus ouvrir aucune session. Et `Comptables` ne contient plus que Marie.
 @@ -76,7 +76,7 @@ Le serveur ne se contente pas de refuser : il dit **pourquoi**, `NT_STATUS_ACCOU
  
  ```powershell
@@ -69618,26 +69530,6 @@ index 54eae1d7d..01e0e2235 100644
  	Account Name:		paul
  	Failure Reason:		Account currently disabled.
  	Status:			0xC0000072
-@@ -102,8 +102,8 @@ PS C:\Users\adm-tech> Add-LocalGroupMember -Group Comptables -Member sophie
- PS C:\Users\adm-tech> Get-LocalUser -Name paul,sophie | Format-Table Name,Enabled,SID
- Name   Enabled SID
- ----   ------- ---
--paul     False S-1-5-21-3623811015-3361044348-30300820-1007
--sophie    True S-1-5-21-3623811015-3361044348-30300820-1012
-+paul     False BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-1007
-+sophie    True BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-1012
- PS C:\Users\adm-tech> net user sophie | Select-String "Local Group"
- Local Group Memberships      *Users                *Comptables
- ```
-@@ -114,7 +114,7 @@ Sophie lit le fichier des clients depuis le réseau, comme ses collègues :
- 
- ```console
- root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'sophie%Un-bureau-pres-de-la-fenetre!' -c 'get clients.csv /tmp/clients.csv'
--getting file \clients.csv of size 94 as /tmp/clients.csv (91.8 KiloBytes/sec) (average 91.8 KiloBytes/sec)
-+getting file \clients.csv of size 94 as /tmp/clients.csv (940000.0 KiloBytes/sec) (average inf KiloBytes/sec)
- root@srv-sauvegarde:~# cat /tmp/clients.csv
- id;client;solde
- 1;Boulangerie Dupain;1250.40
 @@ -173,11 +173,13 @@ Name             Length
  apres.inf           510
  avant.inf           461
@@ -71321,7 +71213,7 @@ index 2152d4c48..e94aa681c 100644
  curl: (28) Failed to connect to 192.168.20.10 port 443 after 2000 ms: Timeout was reached
  ```
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/35-sauvegarder.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/35-sauvegarder.md
-index ec1680c75..61adebb5f 100644
+index ec1680c75..d18ccf409 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/35-sauvegarder.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/35-sauvegarder.md
 @@ -88,7 +88,7 @@ wbadmin 1.0 - Backup command-line tool
@@ -71338,7 +71230,7 @@ index ec1680c75..61adebb5f 100644
  Version identifier: 01/13/2027-10:11
  Can recover: Volume(s), File(s), Application(s), System State
 -Snapshot ID: {2d80d5ab-77eb-41eb-967d-bb72dbbe1f10}
-+Snapshot ID: {07138ffb-12bb-422f-9c07-3651809b011c}
++Snapshot ID: {8fec1d92-48c1-4e19-8588-2e7cc6ef6f4a}
  ```
  
  Trois lignes à savoir lire. `Version identifier` est le nom de cette copie : il faudra le donner pour restaurer. `Can recover` dit ce qu'elle contient. `Backup target` dit où elle est.
@@ -71348,7 +71240,7 @@ index ec1680c75..61adebb5f 100644
  Catalog
 -4e7c7697-2b1e-4a28-b921-f4291d108c5f.vhdx 44681
 -SystemState.xml                           74002
-+1d0e4ff1-4b1b-4d5f-ae71-8071af54b40d.vhdx 44681
++9b62cc4b-9b2f-4b47-b021-98c718d4ddb8.vhdx 44681
 +SystemState.xml                           73958
  GlobalCatalog                             349
  ```
@@ -71360,7 +71252,7 @@ index ec1680c75..61adebb5f 100644
 -getting file \SRV-ARPEGE\Backup 2027-01-13 101123\4e7c7697-2b1e-4a28-b921-f4291d108c5f.vhdx of size 44681 as SRV-ARPEGE/Backup 2027-01-13 101123/4e7c7697-2b1e-4a28-b921-f4291d108c5f.vhdx (446810000.0 KiloBytes/sec) (average inf KiloBytes/sec)
 -getting file \SRV-ARPEGE\Backup 2027-01-13 101123\SystemState.xml of size 74002 as SRV-ARPEGE/Backup 2027-01-13 101123/SystemState.xml (72260.5 KiloBytes/sec) (average 115901.4 KiloBytes/sec)
 -getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 349 as SRV-ARPEGE/Catalog/GlobalCatalog (3490000.0 KiloBytes/sec) (average 116242.2 KiloBytes/sec)
-+getting file \SRV-ARPEGE\Backup 2027-01-13 101123\1d0e4ff1-4b1b-4d5f-ae71-8071af54b40d.vhdx of size 44681 as SRV-ARPEGE/Backup 2027-01-13 101123/1d0e4ff1-4b1b-4d5f-ae71-8071af54b40d.vhdx (446810000.0 KiloBytes/sec) (average inf KiloBytes/sec)
++getting file \SRV-ARPEGE\Backup 2027-01-13 101123\9b62cc4b-9b2f-4b47-b021-98c718d4ddb8.vhdx of size 44681 as SRV-ARPEGE/Backup 2027-01-13 101123/9b62cc4b-9b2f-4b47-b021-98c718d4ddb8.vhdx (446810000.0 KiloBytes/sec) (average inf KiloBytes/sec)
 +getting file \SRV-ARPEGE\Backup 2027-01-13 101123\SystemState.xml of size 73958 as SRV-ARPEGE/Backup 2027-01-13 101123/SystemState.xml (72217.6 KiloBytes/sec) (average 115858.4 KiloBytes/sec)
 +getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 349 as SRV-ARPEGE/Catalog/GlobalCatalog (3490000.0 KiloBytes/sec) (average 116199.2 KiloBytes/sec)
  root@srv-sauvegarde:~# du -sh /srv/copies/*
@@ -71371,7 +71263,7 @@ index ec1680c75..61adebb5f 100644
  ```console
  root@srv-sauvegarde:~# cd /srv/copies/* && sha256sum -c empreintes.txt
 -SRV-ARPEGE/Backup 2027-01-13 101123/4e7c7697-2b1e-4a28-b921-f4291d108c5f.vhdx: OK
-+SRV-ARPEGE/Backup 2027-01-13 101123/1d0e4ff1-4b1b-4d5f-ae71-8071af54b40d.vhdx: OK
++SRV-ARPEGE/Backup 2027-01-13 101123/9b62cc4b-9b2f-4b47-b021-98c718d4ddb8.vhdx: OK
  SRV-ARPEGE/Backup 2027-01-13 101123/SystemState.xml: OK
  SRV-ARPEGE/Catalog/GlobalCatalog: OK
  ```
@@ -71381,13 +71273,13 @@ index ec1680c75..61adebb5f 100644
  root@srv-sauvegarde:/srv/copies/2027-01-13# tail -n 2 /var/log/copier-arpege.log
 -getting file \SRV-ARPEGE\Backup 2027-01-14 010000\SystemState.xml of size 74429 as SRV-ARPEGE/Backup 2027-01-14 010000/SystemState.xml (744290000.0 KiloBytes/sec) (average 232313.5 KiloBytes/sec)
 -getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 697 as SRV-ARPEGE/Catalog/GlobalCatalog (6970000.0 KiloBytes/sec) (average 232994.1 KiloBytes/sec)
-+getting file \SRV-ARPEGE\Backup 2027-01-14 010000\SystemState.xml of size 74385 as SRV-ARPEGE/Backup 2027-01-14 010000/SystemState.xml (743850000.0 KiloBytes/sec) (average 232227.5 KiloBytes/sec)
-+getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 697 as SRV-ARPEGE/Catalog/GlobalCatalog (6970000.0 KiloBytes/sec) (average 232908.2 KiloBytes/sec)
++getting file \SRV-ARPEGE\Backup 2027-01-14 010000\SystemState.xml of size 74385 as SRV-ARPEGE/Backup 2027-01-14 010000/SystemState.xml (72634.5 KiloBytes/sec) (average 116113.8 KiloBytes/sec)
++getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 697 as SRV-ARPEGE/Catalog/GlobalCatalog (6970000.0 KiloBytes/sec) (average 116454.1 KiloBytes/sec)
  ```
  
  Deux versions sur `D:`, deux dossiers dans le coffre. Personne n'a rien tapé.
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/36-restaurer.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/36-restaurer.md
-index 706916eea..904ae8f86 100644
+index 706916eea..b104dce0c 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/36-restaurer.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/36-restaurer.md
 @@ -27,7 +27,7 @@ PS C:\Users\Administrator> wbadmin get items "-version:$version"
@@ -71395,7 +71287,7 @@ index 706916eea..904ae8f86 100644
  (C) Copyright Microsoft Corporation. All rights reserved.
  
 -Volume ID = {53c579cc-c46a-4942-a266-fc49c8fda90f}
-+Volume ID = {8b5dced1-6c85-4185-9433-1f3e35abdd5d}
++Volume ID = {1e298a67-4f4e-45e6-b5a4-2bcdbae1951d}
  Volume '', mounted at C: (Selected Files)
  ```
  
@@ -71413,17 +71305,17 @@ index 706916eea..904ae8f86 100644
  
  Successfully created shadow copy for 'C:\'
 -    Shadow Copy ID: {22af171d-ba0e-4104-aff9-3628adb2ac8c}
-+    Shadow Copy ID: {85dfdaaa-7f12-40cd-b23c-56681d375c60}
++    Shadow Copy ID: {6b966b38-31c9-49d8-8518-06278846cd84}
      Shadow Copy Volume Name: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3
  PS C:\Users\Administrator> vssadmin list shadows
  vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
  (C) Copyright 2001-2013 Microsoft Corp.
  
 -Contents of shadow copy set ID: {8ce23c66-7086-4c3d-b690-0bc1489be146}
-+Contents of shadow copy set ID: {92f4db37-3956-4746-b076-6a784b3a8327}
++Contents of shadow copy set ID: {73f90e97-2ae1-494f-a80b-33bc24405296}
     Contained 1 shadow copies at creation time: 1/14/2027 10:11:26 AM
 -      Shadow Copy ID: {22af171d-ba0e-4104-aff9-3628adb2ac8c}
-+      Shadow Copy ID: {85dfdaaa-7f12-40cd-b23c-56681d375c60}
++      Shadow Copy ID: {6b966b38-31c9-49d8-8518-06278846cd84}
           Original Volume: (C:)\\?\Volume{84cc7d6e-68c6-41cb-ba4c-7779a35d1ad4}\
           Shadow Copy Volume: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3
           Originating Machine: SRV-ARPEGE
@@ -71444,9 +71336,9 @@ index 706916eea..904ae8f86 100644
 -SystemState.xml                              100%   72KB  72.3KB/s   00:00
 -53c579cc-c46a-4942-a266-fc49c8fda90f.vhdx    100%   44KB  43.7KB/s   00:00
 -SystemState.xml                              100%   73KB  72.7KB/s   00:00
-+1d0e4ff1-4b1b-4d5f-ae71-8071af54b40d.vhdx    100%   44KB  43.6KB/s   00:00
++9b62cc4b-9b2f-4b47-b021-98c718d4ddb8.vhdx    100%   44KB  43.6KB/s   00:00
 +SystemState.xml                              100%   72KB  72.2KB/s   00:00
-+8b5dced1-6c85-4185-9433-1f3e35abdd5d.vhdx    100%   44KB  43.7KB/s   00:00
++1e298a67-4f4e-45e6-b5a4-2bcdbae1951d.vhdx    100%   44KB  43.7KB/s   00:00
 +SystemState.xml                              100%   73KB  72.6KB/s   00:00
  GlobalCatalog                                100%  697     0.7KB/s   00:00
  PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
@@ -71456,19 +71348,19 @@ index 706916eea..904ae8f86 100644
  Version identifier: 01/13/2027-10:11
  Can recover: Volume(s), File(s), Application(s), System State
 -Snapshot ID: {2d80d5ab-77eb-41eb-967d-bb72dbbe1f10}
-+Snapshot ID: {07138ffb-12bb-422f-9c07-3651809b011c}
++Snapshot ID: {8fec1d92-48c1-4e19-8588-2e7cc6ef6f4a}
  
  Backup time: 1/14/2027 1:00 AM
  Backup target: Fixed Disk labeled D:
  Version identifier: 01/14/2027-01:00
  Can recover: Volume(s), File(s), Application(s), System State
 -Snapshot ID: {f11304dd-c71d-4ea5-b724-84a722097ab7}
-+Snapshot ID: {49acbc72-7a9e-4da8-8813-25c78c8b719c}
++Snapshot ID: {377019f1-1951-40ce-89b1-6d4df4bf751a}
  ```
  
  `wbadmin` reconnaît la copie revenue comme si elle n'était jamais partie. On essaie, sinon rien n'est prouvé :
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/37-tp-le-jour-ou-tout-brule.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/37-tp-le-jour-ou-tout-brule.md
-index 2b4e6693a..379f1b956 100644
+index 2b4e6693a..e64c624c6 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/37-tp-le-jour-ou-tout-brule.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/37-tp-le-jour-ou-tout-brule.md
 @@ -97,10 +97,10 @@ Enter configuration commands, one per line.  End with CNTL/Z.
@@ -71477,11 +71369,11 @@ index 2b4e6693a..379f1b956 100644
  SW-SERVEURS(config-if)#shutdown
 -*Jan 14 10:13:26.488: %LINK-5-CHANGED: Interface FastEthernet0/2, changed state to administratively down
 -*Jan 14 10:13:26.488: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
-+*Jan 14 10:13:26.388: %LINK-5-CHANGED: Interface FastEthernet0/2, changed state to administratively down
-+*Jan 14 10:13:26.388: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
++*Jan 14 10:13:26.282: %LINK-5-CHANGED: Interface FastEthernet0/2, changed state to administratively down
++*Jan 14 10:13:26.282: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
  SW-SERVEURS(config-if)#end
 -*Jan 14 10:13:26.488: %SYS-5-CONFIG_I: Configured from console by console
-+*Jan 14 10:13:26.388: %SYS-5-CONFIG_I: Configured from console by console
++*Jan 14 10:13:26.282: %SYS-5-CONFIG_I: Configured from console by console
  SW-SERVEURS#show interfaces FastEthernet0/2 status
  Port      Name               Status       Vlan       Duplex  Speed Type
  Fa0/2     SRV-ARPEGE isole   disabled     1            auto   auto 10/100BaseTX
@@ -71494,17 +71386,26 @@ index 2b4e6693a..379f1b956 100644
  
  ```ios
  SW-SERVEURS#enable
-@@ -205,8 +205,8 @@ SW-SERVEURS#configure terminal
+@@ -205,14 +205,14 @@ SW-SERVEURS#configure terminal
  Enter configuration commands, one per line.  End with CNTL/Z.
  SW-SERVEURS(config)#interface FastEthernet0/1
  SW-SERVEURS(config-if)#shutdown
 -*Jan 14 10:13:26.539: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
 -*Jan 14 10:13:26.539: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
-+*Jan 14 10:13:26.538: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
-+*Jan 14 10:13:26.538: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
++*Jan 14 10:13:26.482: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
++*Jan 14 10:13:26.482: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
  SW-SERVEURS(config-if)#interface FastEthernet0/2
  SW-SERVEURS(config-if)#no shutdown
- *Jan 14 10:13:26.539: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
+-*Jan 14 10:13:26.539: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
+-*Jan 14 10:13:26.539: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
++*Jan 14 10:13:26.482: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
++*Jan 14 10:13:26.482: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
+ SW-SERVEURS(config-if)#end
+-*Jan 14 10:13:26.539: %SYS-5-CONFIG_I: Configured from console by console
++*Jan 14 10:13:26.482: %SYS-5-CONFIG_I: Configured from console by console
+ SW-SERVEURS#show interfaces status | exclude notconnect
+ Port      Name               Status       Vlan       Duplex  Speed Type
+ Fa0/1                        disabled     1            auto   auto 10/100BaseTX
 @@ -235,10 +235,10 @@ dr-xr-xr-x 5 retour retour 4096 Jan 14 10:13 SRV-ARPEGE
  
  ```powershell
@@ -71513,9 +71414,9 @@ index 2b4e6693a..379f1b956 100644
 -SystemState.xml                              100%   72KB  72.3KB/s   00:00
 -53c579cc-c46a-4942-a266-fc49c8fda90f.vhdx    100%   44KB  43.7KB/s   00:00
 -SystemState.xml                              100%   73KB  72.7KB/s   00:00
-+1d0e4ff1-4b1b-4d5f-ae71-8071af54b40d.vhdx    100%   44KB  43.6KB/s   00:00
++9b62cc4b-9b2f-4b47-b021-98c718d4ddb8.vhdx    100%   44KB  43.6KB/s   00:00
 +SystemState.xml                              100%   72KB  72.2KB/s   00:00
-+8b5dced1-6c85-4185-9433-1f3e35abdd5d.vhdx    100%   44KB  43.7KB/s   00:00
++1e298a67-4f4e-45e6-b5a4-2bcdbae1951d.vhdx    100%   44KB  43.7KB/s   00:00
 +SystemState.xml                              100%   73KB  72.6KB/s   00:00
  GlobalCatalog                                100%  697     0.7KB/s   00:00
  PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
@@ -71525,14 +71426,14 @@ index 2b4e6693a..379f1b956 100644
  Version identifier: 01/13/2027-10:11
  Can recover: Volume(s), File(s), Application(s), System State
 -Snapshot ID: {2d80d5ab-77eb-41eb-967d-bb72dbbe1f10}
-+Snapshot ID: {07138ffb-12bb-422f-9c07-3651809b011c}
++Snapshot ID: {8fec1d92-48c1-4e19-8588-2e7cc6ef6f4a}
  
  Backup time: 1/14/2027 1:00 AM
  Backup target: Fixed Disk labeled D:
  Version identifier: 01/14/2027-01:00
  Can recover: Volume(s), File(s), Application(s), System State
 -Snapshot ID: {f11304dd-c71d-4ea5-b724-84a722097ab7}
-+Snapshot ID: {49acbc72-7a9e-4da8-8813-25c78c8b719c}
++Snapshot ID: {377019f1-1951-40ce-89b1-6d4df4bf751a}
  ```
  
  ```powershell
@@ -71541,7 +71442,7 @@ index 2b4e6693a..379f1b956 100644
  
  Successfully created shadow copy for 'C:\'
 -    Shadow Copy ID: {9bdc8962-7741-4b26-9bf8-787fd9ae4765}
-+    Shadow Copy ID: {8ade31cf-8442-4fd7-a935-e8b2539eff06}
++    Shadow Copy ID: {d248caee-0f0e-449d-b352-b9d7282e61e9}
      Shadow Copy Volume Name: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy5
  ```
  
@@ -71550,10 +71451,26 @@ index 2b4e6693a..379f1b956 100644
  id: ‘retour’: no such user
  root@srv-sauvegarde:/srv/copies/2027-01-14# copier-arpege | tail -n 1
 -getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 1045 as SRV-ARPEGE/Catalog/GlobalCatalog (10450000.0 KiloBytes/sec) (average 351464.8 KiloBytes/sec)
-+getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 1045 as SRV-ARPEGE/Catalog/GlobalCatalog (10450000.0 KiloBytes/sec) (average 351335.9 KiloBytes/sec)
++getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 1045 as SRV-ARPEGE/Catalog/GlobalCatalog (10450000.0 KiloBytes/sec) (average 117112.0 KiloBytes/sec)
  root@srv-sauvegarde:/srv/copies/2027-01-14# du -sh /srv/copies/*
  144K	/srv/copies/2027-01-13
  396K	/srv/copies/2027-01-14
+@@ -332,12 +332,12 @@ SW-SERVEURS#configure terminal
+ Enter configuration commands, one per line.  End with CNTL/Z.
+ SW-SERVEURS(config)#interface FastEthernet0/1
+ SW-SERVEURS(config-if)#no shutdown
+-*Jan 14 10:13:26.736: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
+-*Jan 14 10:13:26.736: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
++*Jan 14 10:13:26.629: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
++*Jan 14 10:13:26.629: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
+ SW-SERVEURS(config-if)#interface FastEthernet0/2
+ SW-SERVEURS(config-if)#no description
+ SW-SERVEURS(config-if)#end
+-*Jan 14 10:13:26.736: %SYS-5-CONFIG_I: Configured from console by console
++*Jan 14 10:13:26.629: %SYS-5-CONFIG_I: Configured from console by console
+ SW-SERVEURS#show interfaces status | exclude notconnect
+ Port      Name               Status       Vlan       Duplex  Speed Type
+ Fa0/1                        connected    1          a-full  a-100 10/100BaseTX
 @@ -361,7 +361,7 @@ Host is up.
  All 1000 scanned ports on 192.168.20.10 are in ignored states.
  Not shown: 1000 filtered tcp ports (no-response)
