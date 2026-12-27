@@ -8165,6 +8165,82 @@ index 000000000..97bb6cbce
 +    expect(await run(shell, '(Get-LocalGroupMember Compta).Name')).toContain('SRV\\Guest');
 +  });
 +});
+diff --git a/src/__tests__/unit/powershell/probe-powershell-new-localuser-joins-no-group.test.ts b/src/__tests__/unit/powershell/probe-powershell-new-localuser-joins-no-group.test.ts
+new file mode 100644
+index 000000000..5b7f081bb
+--- /dev/null
++++ b/src/__tests__/unit/powershell/probe-powershell-new-localuser-joins-no-group.test.ts
+@@ -0,0 +1,70 @@
++/**
++ * New-LocalUser creates the account and nothing else; `net user /add` also adds it to Users.
++ *
++ * Measured before the change, on a Windows server:
++ *   New-LocalUser julien ...   net user julien    ->  Local Group Memberships  *Users
++ *   New-LocalUser ... -Disabled / -PasswordNeverExpires / -AccountExpires / -UserMayNotChangePassword   accepted, no effect
++ *   net user X pw /add                            ->  no event 4732 for the Users group
++ *   Rename-LocalUser                              ->  the password no longer opened a session
++ *
++ * Authority: PowerShell v6.0.0, Microsoft.PowerShell.LocalAccounts, Sam.cs (CreateUser calls
++ * SamCreateUser2InDomain and SetUserData, no alias membership) and Commands/NewLocalUserCommand.cs (parameters).
++ *
++ * Discrimination (production files put back to dbe3593cb): 5 of the 6 cases fall, the witness passes either way.
++ */
++import { beforeEach, describe, expect, it } from 'vitest';
++import { WindowsServer } from '@/network/devices/WindowsServer';
++import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
++import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
++
++const SECRET = '(ConvertTo-SecureString "Des-velos-pour-tous-2024" -AsPlainText -Force)';
++
++describe('New-LocalUser', () => {
++  let server: WindowsServer;
++  let shell: PowerShellSubShell;
++  const run = async (line: string): Promise<string> => (await shell.processLine(line)).output.join('\n');
++
++  beforeEach(() => {
++    EquipmentRegistry.resetInstance();
++    server = new WindowsServer('SRV');
++    shell = PowerShellSubShell.create(server).subShell;
++  });
++
++  it('leaves the account in no group', async () => {
++    await run(`New-LocalUser julien -Password ${SECRET}`);
++    expect(await run('(Get-LocalGroupMember Users).Name')).not.toContain('SRV\\julien');
++    expect(await run('net user julien')).toMatch(/^Local Group Memberships\s*$/m);
++  });
++
++  it('net user /add puts the account in Users and the log says so', async () => {
++    await run('auditpol /set /subcategory:"Security Group Management" /success:enable');
++    await run('net user lea Des-velos-pour-tous-2024 /add');
++    expect(await run('(Get-LocalGroupMember Users).Name')).toContain('SRV\\lea');
++    expect(await run('(Get-WinEvent -FilterHashtable @{LogName="Security"; Id=4732} -MaxEvents 1).Message')).toMatch(/Group Name:\s+Users/);
++  });
++
++  it('applies the switches it accepts', async () => {
++    await run(`New-LocalUser lucas -Password ${SECRET} -Disabled -PasswordNeverExpires -UserMayNotChangePassword -AccountExpires (Get-Date "2030-05-01")`);
++    expect(await run('(Get-LocalUser lucas).Enabled')).toBe('False');
++    expect(await run('(Get-LocalUser lucas).UserMayChangePassword')).toBe('False');
++    expect(await run('net user lucas')).toMatch(/^Password expires\s+Never$/m);
++    expect(await run('net user lucas')).toMatch(/^Account expires\s+.*2030/m);
++  });
++
++  it('creates an account without a password when asked', async () => {
++    await run('New-LocalUser borne -NoPassword');
++    expect(await run('(Get-LocalUser borne).PasswordRequired')).toBe('False');
++  });
++
++  it('a renamed account keeps its password', async () => {
++    await run(`New-LocalUser julien -Password ${SECRET}`);
++    await run('Rename-LocalUser -Name julien -NewName jules');
++    expect(server.getUserManager().getLogonSecret('jules')).toBe('Des-velos-pour-tous-2024');
++  });
++
++  it('witness: the account is created, enabled, with its password', async () => {
++    await run(`New-LocalUser julien -Password ${SECRET}`);
++    expect(await run('(Get-LocalUser julien).Enabled')).toBe('True');
++    expect(server.getUserManager().getLogonSecret('julien')).toBe('Des-velos-pour-tous-2024');
++  });
++});
 diff --git a/src/labs/borealAd/tutorial/template.md b/src/labs/borealAd/tutorial/template.md
 index d552244b4..c40192410 100644
 --- a/src/labs/borealAd/tutorial/template.md
@@ -8178,6 +8254,128 @@ index d552244b4..c40192410 100644
  
  🔧 **Une politique de mots de passe**
  
+diff --git a/src/labs/windowsServerSecurityZeroToHero/arpege.ts b/src/labs/windowsServerSecurityZeroToHero/arpege.ts
+index ef076402b..c29b5d6eb 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/arpege.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/arpege.ts
+@@ -57,7 +57,7 @@ async function configureArpegeServer(bench: LabWorkbench, server: Equipment): Pr
+   for (const member of STAFF) {
+     await bench.powershell(server,
+       `New-LocalUser -Name ${member.login} -Password ${secure(member.password)} -FullName "${member.fullName}" -Description "${member.description}"`,
+-      ...member.groups.map((group) => `Add-LocalGroupMember -Group "${group}" -Member ${member.login}`));
++      ...['Users', ...member.groups].map((group) => `Add-LocalGroupMember -Group "${group}" -Member ${member.login}`));
+   }
+   await bench.powershell(server,
+     'New-Item -ItemType Directory -Path C:\\Compta',
+diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partEight.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partEight.ts
+index 92f14b849..f2f058b8b 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/steps/partEight.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/steps/partEight.ts
+@@ -41,6 +41,9 @@ export const PART_EIGHT_CHAPTER_THIRTY_TWO: readonly TutorialStep[] = [
+   sound('ch32-reprise', '(Get-BitLockerVolume C:).ProtectionStatus', [/^On$/m]),
+   sound('ch32-journal', "Get-WinEvent -LogName 'Microsoft-Windows-BitLocker/BitLocker Management' | Format-Table Id,TimeCreated", [/^775\s/m]),
+   sound('ch32-bilan', 'Get-BitLockerVolume | Format-Table MountPoint,VolumeStatus,ProtectionStatus', [/^C:\s+FullyEncrypted\s+On/m, /^D:\s+FullyEncrypted\s+On/m]),
++  sound('ch32-exo-verrou', 'Lock-BitLocker D: -ForceDismount | Out-Null\nTest-Path D:\\Archives\\clients-2015.csv\nRestart-Computer', [/^False$/m]),
++  sound('ch32-exo-reveil', 'Test-Path D:\\Archives\\clients-2015.csv\nGet-BitLockerVolume D: | Format-List MountPoint,LockStatus,AutoUnlockEnabled', [/^True$/m, /^LockStatus\s*: Unlocked$/m]),
++  sound('ch32-exo-protecteurs', 'Get-BitLockerVolume | Format-List MountPoint,KeyProtector', [/^KeyProtector\s*: \{RecoveryPassword, Tpm\}$/m, /^KeyProtector\s*: \{Password, RecoveryPassword/m]),
+ ];
+ 
+ const SITE = 'srv-arpege.arpege.lan';
+@@ -82,6 +85,9 @@ export const PART_EIGHT_CHAPTER_THIRTY_THREE: readonly TutorialStep[] = [
+   sound('ch33-controle', `pwsh -File ${INVENTORY}\\controle.ps1`, [/^Ports modifies\s+: .*443/m, /^Regles modifiees\s+: .*Arpege-Web/m]),
+   sound('ch33-photo', `Set-NetFirewallRule -Name Arpege-Web -LocalPort 443\n${LISTENING_PORTS} | Set-Content ${INVENTORY}\\ports.txt\n${ENABLED_RULES} | Set-Content ${INVENTORY}\\regles.txt\nGet-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv ${INVENTORY}\\services.csv\npwsh -File ${INVENTORY}\\controle.ps1`, [/^Services modifies\s+:\s*$/m, /^Ports modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m]),
+   attackerAs('ch33-pirate', 'user', `nmap -Pn -p 80,443 ${s.windows}`, [/^80\/tcp\s+filtered/m, /^443\/tcp\s+filtered/m]),
++  administrator('ch33-exo-panne', 'PC-ADMIN', `Get-ChildItem Cert:\\LocalMachine\\Root | Where-Object Subject -eq 'CN=${SITE}' | Remove-Item\ncurl.exe https://${SITE}/`, [/^curl: \(60\) SSL certificate problem/m]),
++  administrator('ch33-exo-reparer', 'PC-ADMIN', `(Get-PfxCertificate $HOME\\agenda.cer).Thumbprint\n${trustAgenda}\n${STATUS}`, [/^[0-9A-F]{40}\s+CN=srv-arpege\.arpeg/m, /^401 0$/m], { forbids: [FAILURE] }),
++  sound('ch33-exo-dates', 'foreach ($jours in 30,400) { "$jours jours : $((Get-ChildItem Cert:\\LocalMachine\\My | Where-Object NotAfter -lt (Get-Date).AddDays($jours)).Subject)" }', [/^30 jours :\s*$/m, /^400 jours : CN=srv-arpege\.arpege\.lan$/m]),
+ ];
+ 
+ const VAULT = `${INVENTORY}\\coffre.ps1`;
+diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partFive.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partFive.ts
+index 5c3e65614..63677189a 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/steps/partFive.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/steps/partFive.ts
+@@ -86,6 +86,10 @@ export const PART_FIVE_CHAPTER_TWENTY_TWO: readonly TutorialStep[] = [
+     /^Services modifies\s+:\s*$/m, /^Ports modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m, /^Demarrage auto\s+:\s*$/m,
+   ], NO_REFUSAL),
+   server('ch22-ranger', `reg export HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa ${INVENTORY}\\lsa.reg /y\nreg export HKLM\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL ${INVENTORY}\\schannel.reg /y\nRemove-Item ${OWN_KEY}\nGet-ChildItem ${INVENTORY}\\*.reg | Format-Table Name`, [/^arpege\.reg\s*$/m, /^lsa\.reg\s*$/m, /^schannel\.reg\s*$/m], NO_REFUSAL),
++  server('ch22-exo-prediction', `New-Item HKLM:\\SOFTWARE\\Essai | Out-Null\nSet-ItemProperty HKLM:\\SOFTWARE\\Essai -Name Pain -Value 1 -Type DWord\nSet-ItemProperty HKLM:\\SOFTWARE\\Essai -Name Lait -Value 2 -Type DWord\nreg export HKLM\\SOFTWARE\\Essai C:\\essai.reg /y\nSet-ItemProperty HKLM:\\SOFTWARE\\Essai -Name Pain -Value 12 -Type DWord\nRemove-ItemProperty HKLM:\\SOFTWARE\\Essai -Name Lait\nSet-ItemProperty HKLM:\\SOFTWARE\\Essai -Name Biere -Value 6 -Type DWord`, [/The operation completed successfully\./], NO_REFUSAL),
++  server('ch22-exo-retour', 'reg import C:\\essai.reg\nreg query HKLM\\SOFTWARE\\Essai\nRemove-Item HKLM:\\SOFTWARE\\Essai\nRemove-Item C:\\essai.reg', [/Pain\s+REG_DWORD\s+0x1$/m, /Lait\s+REG_DWORD\s+0x2$/m, /Biere\s+REG_DWORD\s+0x6$/m], NO_REFUSAL),
++  server('ch22-exo-collegue', `Set-ItemProperty "${RDP_POLICY}" -Name MaxIdleTime -Value "30 minutes"\n(Get-ItemProperty "${RDP_POLICY}").MaxIdleTime\nreg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services"`, [/MaxIdleTime\s+REG_SZ\s+30 minutes$/m, /MaxDisconnectionTime\s+REG_DWORD/], NO_REFUSAL),
++  server('ch22-exo-type', `Set-ItemProperty "${RDP_POLICY}" -Name MaxIdleTime -Value (30 * 60 * 1000) -Type DWord\nreg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services"\n(Get-ItemProperty "${RDP_POLICY}").MaxIdleTime`, [/MaxIdleTime\s+REG_DWORD\s+0x1b7740$/m, /^1800000$/m], NO_REFUSAL),
+ ];
+ 
+ export const ROUTER_ENABLE = 'Un-aiguillage-bien-garde-7';
+@@ -131,4 +135,14 @@ export const PART_FIVE_CHAPTER_TWENTY_THREE: readonly TutorialStep[] = [
+   server('ch23-bilan-serveur', `Update-MpSignature\npwsh -File ${INVENTORY}\\controle.ps1`, [/^Protection active\s+: True$/m, /^Ports modifies\s+:\s*$/m, /^Demarrage auto\s+:\s*$/m], NO_REFUSAL),
+   linux('ch23-bilan-sauvegarde', 'SRV-SAUVEGARDE', fetchCompta('sophie', HARDENED_PASSWORDS.sophie), [/^getting file \\clients\.csv/m]),
+   attacker('ch23-bilan-pirate', `nmap -Pn ${s.windows}\nnmap -Pn ${s.backup}\nnmap -Pn ${ARPEGE.router.internet}`, [/1000 filtered/], { forbids: [/\/tcp\s+open/] }),
++  router('ch23-exo-trop-tard', configure(`ip access-list extended DEPUIS-BUREAUX\n130 permit tcp host ${o.accounting} host ${s.backup} eq 22`), [/%SYS-5-CONFIG_I: Configured from console/]),
++  powershell('ch23-exo-refus', 'PC-COMPTA', PORT_22(s.backup), [/^TcpTestSucceeded : False$/m]),
++  router('ch23-exo-lire', OFFICES, [/^ {4}100 deny ip any 192\.168\.20\.0 0\.0\.0\.255 log \(\d+ matches\)$/m, /^ {4}130 permit tcp host 192\.168\.10\.20 host 192\.168\.20\.20 eq 22$/m]),
++  router('ch23-exo-avant', configure(`ip access-list extended DEPUIS-BUREAUX\nno 130\n95 permit tcp host ${o.accounting} host ${s.backup} eq 22`), [/%SYS-5-CONFIG_I: Configured from console/]),
++  powershell('ch23-exo-passe', 'PC-COMPTA', PORT_22(s.backup), [/^TcpTestSucceeded : True$/m]),
++  router('ch23-exo-retirer', configure('ip access-list extended DEPUIS-BUREAUX\nno 95') + `\n${OFFICES}`, [/^ {4}100 deny ip any/m], { forbids: [/eq 22$.*host 192\.168\.20\.20/m, /^ {4}(95|130) /m] }),
++  powershell('ch23-exo-compta', 'PC-COMPTA', reach('5986'), [reached(5986, false)]),
++  powershell('ch23-exo-admin', 'PC-ADMIN', reach('135'), [reached(135, false)]),
++  router('ch23-exo-routeur', 'show logging | include 5986|\\(135\\)', [/192\.168\.10\.20\(\d+\) -> 192\.168\.20\.10\(5986\)/], { forbids: [/\(135\),/] }),
++  server('ch23-exo-serveur', 'Select-String -Path C:\\Windows\\System32\\LogFiles\\Firewall\\pfirewall.log -Pattern "192.168.10.10 192.168.20.10 \\d+ 135 " | Select-Object -Last 1 -ExpandProperty Line', [/DROP TCP 192\.168\.10\.10 192\.168\.20\.10 \d+ 135 /], NO_REFUSAL),
+ ];
+diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partFour.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partFour.ts
+index 3eccaf721..88e5f4f62 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/steps/partFour.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/steps/partFour.ts
+@@ -52,6 +52,9 @@ export const PART_FOUR_CHAPTER_EIGHTEEN: readonly TutorialStep[] = [
+   server('ch18-approuver-janvier', `${approve(JANUARY)}\nGet-WsusUpdate -Approval Approved | Format-List Title,Approved`, [/KB5073457/], { forbids: [FAILURE] }),
+   server('ch18-lundi', "Get-Date\ncmd /c ver\nGet-HotFix\nGet-WinEvent -FilterHashtable @{LogName='System';Id=1074} -MaxEvents 1 | Format-List TimeCreated,Message", [/20348\.4648/, /KB5073457/, /svchost\.exe/], { advanceMs: 8 * DAY_MS }),
+   server('ch18-bilan', 'Get-WsusUpdate -Status Needed | Measure-Object | Select-Object Count\nGet-WsusComputer', [/^\s+0\s*$/m]),
++  administrator('ch18-exo-panne', 'PC-COMPTA', `Set-ItemProperty "${WU_POLICY}" WUServer "http://${s.windows}:8350"\n${SEARCH}`, [/0x80072EE2/]),
++  administrator('ch18-exo-chercher', 'PC-COMPTA', `Get-ItemProperty "${WU_POLICY}" | Format-List WU*,Target*\nTest-NetConnection ${s.windows} -Port 8530 -WarningAction SilentlyContinue | Format-List RemotePort,TcpTestSucceeded`, [/^WUServer\s+: .*:8350$/m, /^WUStatusServer\s*: .*:8530$/m, /^TcpTestSucceeded : True$/m]),
++  administrator('ch18-exo-reparer', 'PC-COMPTA', `Set-ItemProperty "${WU_POLICY}" WUServer "http://${s.windows}:8530"\n${SEARCH}\n$trouve.Updates.Count`, [/^0$/m], { forbids: [FAILURE] }),
+ ];
+ 
+ const EICAR = '$eicar = \'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR\' + \'-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*\'';
+@@ -87,4 +90,6 @@ export const PART_FOUR_CHAPTER_NINETEEN: readonly TutorialStep[] = [
+   server('ch19-horaire', 'Set-MpPreference -ScanParameters FullScan -ScanScheduleDay Sunday -ScanScheduleTime 01:00:00\nGet-MpPreference | Format-List ScanParameters,ScanScheduleDay,ScanScheduleTime', [/^ScanParameters\s+: 2$/m, /^ScanScheduleDay\s+: 1$/m, /^ScanScheduleTime : 01:00:00$/m], { forbids: [FAILURE] }),
+   administrator('ch19-poste-maj', 'PC-COMPTA', `Set-MpPreference -SignatureFallbackOrder InternalDefinitionUpdateServer -SignatureUpdateInterval 4\nUpdate-MpSignature\n${DEFINITION_STATUS}`, [/^AntivirusSignatureAge\s+: 0$/m], { forbids: [FAILURE] }),
+   server('ch19-semaine', `Get-Date\n${DEFINITION_STATUS}\nGet-MpComputerStatus | Format-List FullScanEndTime,LastFullScanSource\n(${DEFINITIONS} | Measure-Object).Count`, [/^AntivirusSignatureAge\s+: 0$/m, /^LastFullScanSource : 2$/m], { advanceMs: 7 * DAY_MS, untilUtcClock: '12:00', forbids: [FAILURE] }),
++  server('ch19-exo-exclusion', `Add-MpPreference -ExclusionPath C:\\Compta\\calcul.exe\n${MPCMDRUN} -CheckExclusion -Path C:\\Compta\\calcul.exe\n${MPCMDRUN} -CheckExclusion -Path C:\\Compta\\facture.com`, [/calcul\.exe is excluded\./, /facture\.com is not excluded\./]),
++  server('ch19-exo-essai', `${EICAR}\nSet-Content C:\\Compta\\facture.com $eicar\nGet-ChildItem C:\\Compta | Format-Table Name\nRemove-MpPreference -ExclusionPath C:\\Compta\\calcul.exe\n@((Get-MpPreference).ExclusionPath).Count`, [/^clients\.csv\s*$/m], { forbids: [/^facture\.com/m, FAILURE] }),
+ ];
+diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partFourServices.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partFourServices.ts
+index d1ce7ea5d..cd22aa2fb 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/steps/partFourServices.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/steps/partFourServices.ts
+@@ -36,4 +36,8 @@ export const PART_FOUR_CHAPTER_TWENTY: readonly TutorialStep[] = [
+   server('ch20-installes', "Get-WinEvent -FilterHashtable @{LogName='System';Id=7045} | Format-List Id,Message", [/^Service Name:\s+CopieNuit$/m, /^Service Account:\s+LocalSystem$/m]),
+   server('ch20-desinstaller', `Stop-Service CopieNuit\nRemove-Service CopieNuit\nRemove-Item "${TOOLS}" -Recurse\nGet-Service CopieNuit`, [/Cannot find any service with service name 'CopieNuit'/]),
+   server('ch20-inventaire', `Get-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv ${INVENTORY}\\services.csv\nCompare-Object (Import-Csv ${INVENTORY}\\services-avant.csv) (Import-Csv ${INVENTORY}\\services.csv) -Property Name,StartType | Where-Object SideIndicator -eq '=>' | Sort-Object Name`, [/^Spooler\s+Disabled\s+=>/m], { forbids: [/ShellHWDetection/, /CopieNuit/] }),
++  server('ch20-exo-serveur', 'Get-Service LanmanServer | Format-List Name,DisplayName,Description,Status\nStop-Service LanmanServer -Force\nGet-Service LanmanServer | Format-Table Name,Status,StartType', [/^LanmanServer\s+Stopped/m], { forbids: [FAILURE] }),
++  linux('ch20-exo-marie', 'SRV-SAUVEGARDE', `smbclient //${ARPEGE.servers.windows}/Compta -U 'marie%${HARDENED_PASSWORDS.marie}' -c 'ls'`, [/NT_STATUS|failed/]),
++  server('ch20-exo-relancer', `Start-Service LanmanServer\nGet-Service LanmanServer | Format-Table Name,Status,StartType\nCompare-Object (Get-Content ${INVENTORY}\\ports.txt) (${LISTENING_PORTS})\nGet-SmbShare | Format-Table Name,Path`, [/^LanmanServer\s+Running\s+Automatic/m, /^Compta\s+C:\\Compta\s*$/m], { forbids: [FAILURE, /=>|<=/] }),
++  server('ch20-exo-telecopie', `New-Service -Name Telecopie -BinaryPathName 'C:\\Program Files\\Outil Fax\\fax.exe' -StartupType Manual | Out-Null\nGet-CimInstance Win32_Service | Where-Object PathName -match '^[^"]* [^"]*\\.exe' | Format-List Name,PathName\nsc.exe config Telecopie binPath= '"C:\\Program Files\\Outil Fax\\fax.exe"'\nGet-CimInstance Win32_Service | Where-Object PathName -match '^[^"]* [^"]*\\.exe' | Measure-Object | Select-Object Count\nRemove-Service Telecopie`, [/^Name\s+: Telecopie$/m, /^\s+0\s*$/m], { forbids: [FAILURE] }),
+ ];
+diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partNine.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partNine.ts
+index 7dac6ce3b..b315c67d1 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/steps/partNine.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/steps/partNine.ts
+@@ -81,6 +81,8 @@ export const PART_NINE_CHAPTER_THIRTY_FIVE: readonly TutorialStep[] = [
+   linux('ch35-cron', 'SRV-SAUVEGARDE', "echo '30 3 * * * root /usr/local/bin/copier-arpege > /var/log/copier-arpege.log 2>&1' > /etc/cron.d/copier-arpege\ncat /etc/cron.d/copier-arpege", [/^30 3 \* \* \* root/m]),
+   server('ch35-lendemain', 'Get-Content C:\\Administration\\sauvegarde.txt | Select-String successfully\nwbadmin get versions | Select-String identifier', [/The backup operation successfully completed\./, /Version identifier.*\n+.*Version identifier/], { advanceMs: DAY_MS }),
+   linux('ch35-deux-copies', 'SRV-SAUVEGARDE', `du -sh ${VAULT}/*\ntail -n 2 /var/log/copier-arpege.log`, [/(?:\/srv\/copies\/\d{4}-\d\d-\d\d\s+){1}\S+\s+\/srv\/copies\//, /KiloBytes\/sec/], { forbids: [/NT_STATUS/] }),
++  linux('ch35-exo-abimer', 'SRV-SAUVEGARDE', `cp -r "$(ls -d ${VAULT}/* | tail -n 1)" /tmp/essai\nchmod -R u+w /tmp/essai\nprintf x >> "$(find /tmp/essai -name GlobalCatalog)"\nls -l "$(find /tmp/essai -name GlobalCatalog)"`, [/GlobalCatalog$/m]),
++  linux('ch35-exo-controler', 'SRV-SAUVEGARDE', 'cd /tmp/essai && sha256sum -c empreintes.txt; echo "code $?"\ncd && rm -r /tmp/essai', [/GlobalCatalog: FAILED$/m, /WARNING: 1 computed checksum did NOT match/, /^code 1$/m]),
+ ];
+ 
+ export const PART_NINE_CHAPTER_THIRTY_SIX: readonly TutorialStep[] = [
+@@ -106,6 +108,7 @@ export const PART_NINE_CHAPTER_THIRTY_SIX: readonly TutorialStep[] = [
+   server('ch36-ramener', FETCH, [/\.vhdx\s+100%/, /Version identifier: /], { typed: CARRIER.password, forbids: [FAILURE] }),
+   server('ch36-preuve', `${VERSION}\nRemove-Item C:\\Compta\\clients.csv\nwbadmin start recovery ${RECOVER} -items:C:\\Compta\\clients.csv -itemType:File -overwrite:Overwrite -quiet | Select-String Total\nGet-Content C:\\Compta\\clients.csv`, [/Total files recovered: 1/, /Boulangerie Dupain/], { forbids: [FAILURE] }),
+   linux('ch36-ranger', 'SRV-SAUVEGARDE', PUT_AWAY, [GONE]),
++  server('ch36-exo-memo', `Set-Content C:\\Compta\\memo.txt 'Rappeler M. Dubois'\nRemove-Item C:\\Compta\\memo.txt\n${VERSION}\nwbadmin start recovery ${RECOVER} -items:C:\\Compta\\memo.txt -itemType:File -quiet`, [/ERROR|recovered: 0|not/i]),
+ ];
+ 
+ const CUT = { server: 'FastEthernet0/2', uplink: 'FastEthernet0/1' } as const;
 diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partOne.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partOne.ts
 index a399925f1..57b3ee688 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/steps/partOne.ts
@@ -8208,6 +8406,253 @@ index a399925f1..57b3ee688 100644
  ];
  
  export const PART_ONE_CHAPTER_FOUR: readonly TutorialStep[] = [
+diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partSeven.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partSeven.ts
+index 371715b72..33f1f49e7 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/steps/partSeven.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/steps/partSeven.ts
+@@ -50,6 +50,8 @@ export const PART_SEVEN_CHAPTER_TWENTY_SEVEN: readonly TutorialStep[] = [
+   ].join('\n'), [/^Domain\s+Block\s+True/m]),
+   administrator('ch27-toujours-membre', 'PC-COMPTA', 'Test-ComputerSecureChannel\nResolve-DnsName srv-arpege.arpege.lan', [/^True$/m, /192\.168\.20\.10/], { forbids: [FAILURE] }),
+   attackerAs('ch27-pirate', 'user', `nmap -Pn ${controller}`, [/1000 filtered/], { forbids: [/\/tcp\s+open/] }),
++  administrator('ch27-exo-panne', 'PC-COMPTA', `Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses ${ARPEGE.router.offices}\nping -n 1 ${controller}\nnltest /dsgetdc:arpege.lan`, [/Reply from 192\.168\.20\.30/, /ERROR_NO_SUCH_DOMAIN/]),
++  administrator('ch27-exo-dns', 'PC-COMPTA', `(Get-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -AddressFamily IPv4).ServerAddresses\nSet-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses ${controller}\nnltest /dsgetdc:arpege.lan`, [/^192\.168\.10\.1$/m, /SRV-DOMAINE/, /The command completed successfully/], { forbids: [FAILURE] }),
+ ];
+ 
+ export const PART_SEVEN_CHAPTER_TWENTY_EIGHT: readonly TutorialStep[] = [
+@@ -68,6 +70,9 @@ export const PART_SEVEN_CHAPTER_TWENTY_EIGHT: readonly TutorialStep[] = [
+   domain('ch28-depart', 'Disable-ADAccount sophie\nGet-ADUser sophie | Format-List Name,Enabled', [/^Enabled\s*: False$/m]),
+   administrator('ch28-porte', 'PC-COMPTA', 'runas /user:ARPEGE\\sophie powershell', [/RUNAS ERROR/], { typed: HARDENED_PASSWORDS.sophie }),
+   domain('ch28-retour', 'Enable-ADAccount sophie\nSearch-ADAccount -AccountDisabled -UsersOnly | Format-Table Name', [/^krbtgt\s*$/m]),
++  domain('ch28-exo-remplacant', 'Add-ADGroupMember GG-Comptabilite paul\nGet-ADPrincipalGroupMembership paul | Format-Table name', [/^GG-Comptabilite\s*$/m]),
++  administrator('ch28-exo-paul', 'PC-COMPTA', 'runas /user:ARPEGE\\paul powershell\nGet-Content \\\\SRV-ARPEGE\\Compta\\clients.csv\nexit', [/Boulangerie Dupain/], { typed: HARDENED_PASSWORDS.paul, forbids: [FAILURE] }),
++  domain('ch28-exo-fin', 'Remove-ADGroupMember GG-Comptabilite paul -Confirm:$false\nGet-ADGroupMember GG-Comptabilite | Format-Table name', [/^marie\s*$/m, /^sophie\s*$/m], { forbids: [FAILURE, /^paul/m] }),
+ ];
+ 
+ const GPO = 'Postes - protections';
+@@ -93,6 +98,12 @@ export const PART_SEVEN_CHAPTER_TWENTY_NINE: readonly TutorialStep[] = [
+   administrator('ch29-tricher', 'PC-COMPTA', "Set-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' -Name EnableMulticast -Value 1\nGet-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' | Format-List EnableMulticast\ngpupdate /force\nGet-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' | Format-List EnableMulticast", [/^EnableMulticast\s*: 1$/m, /^EnableMulticast\s*: 0$/m]),
+   administrator('ch29-admin', 'PC-ADMIN', "gpupdate /force\nGet-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' | Format-List Enable*", [/^EnableMulticast\s*: 0$/m]),
+   domain('ch29-lire', `Get-GPRegistryValue '${GPO}' -Key '${SYSTEM_POLICY}'`, [/InactivityTimeoutSecs/]),
++  domain('ch29-exo-egaree', `New-GPO 'Postes - camera' | New-GPLink -Target '${STAFF_UNIT}' | Out-Null\nSet-GPRegistryValue 'Postes - camera' -Key 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Personalization' -ValueName NoLockScreenCamera -Type DWord -Value 1 | Out-Null\nGet-GPO 'Postes - camera' | Format-List DisplayName,GpoStatus,ComputerVersion`, [/^GpoStatus\s*: AllSettingsEnabled$/m]),
++  administrator('ch29-exo-absente', 'PC-COMPTA', 'gpupdate /force\ngpresult /r /scope computer', [/Postes - protections/], { forbids: [/camera/] }),
++  domain('ch29-exo-deplacer', `Remove-GPLink 'Postes - camera' -Target '${STAFF_UNIT}' | Out-Null\nNew-GPLink 'Postes - camera' -Target '${OFFICES}' | Out-Null\n(Get-GPInheritance '${OFFICES}').GpoLinks | Format-Table DisplayName,Enabled,Order`, [/^Postes - camera\s+True/m]),
++  administrator('ch29-exo-appliquee', 'PC-COMPTA', "gpupdate /force\ngpresult /r /scope computer\n(Get-ItemProperty HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Personalization).NoLockScreenCamera", [/Postes - camera/, /^1$/m]),
++  domain('ch29-exo-retirer', `Remove-GPO 'Postes - camera'\n(Get-GPInheritance '${OFFICES}').GpoLinks | Format-Table DisplayName,Enabled,Order`, [/^Postes - protections\s+True/m], { forbids: [FAILURE, /camera/] }),
++  administrator('ch29-exo-poste', 'PC-COMPTA', "gpupdate /force\n(Get-ItemProperty HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Personalization -ErrorAction SilentlyContinue).NoLockScreenCamera", [/Computer Policy update has completed successfully/], { forbids: [/^1$/m] }),
+ ];
+ 
+ const LAPS_KEY = 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\LAPS';
+@@ -117,6 +128,9 @@ export const PART_SEVEN_CHAPTER_THIRTY: readonly TutorialStep[] = [
+   domain('ch30-changer', 'Set-LapsADPasswordExpirationTime PC-COMPTA', [/^CN=PC-COMPTA.*PasswordReset/m]),
+   administrator('ch30-nouveau', 'PC-COMPTA', "Invoke-LapsPolicyProcessing\nGet-WinEvent -LogName 'Microsoft-Windows-LAPS/Operational' -MaxEvents 5 | Format-Table Id,TimeCreated", [/^10020\s/m]),
+   domain('ch30-table', "Get-ADComputer -Filter * -SearchBase 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan' | ForEach-Object { Get-LapsADPassword $_.Name } | Format-Table ComputerName,PasswordUpdateTime,ExpirationTimestamp", [/^PC-COMPTA\s/m, /^PC-ADMIN\s/m]),
++  domain('ch30-exo-perimer', "Get-LapsADPassword PC-ADMIN | Format-List ComputerName,PasswordUpdateTime,ExpirationTimestamp\nSet-LapsADPasswordExpirationTime PC-ADMIN\nGet-LapsADPassword PC-ADMIN | Format-List ComputerName,PasswordUpdateTime,ExpirationTimestamp", [/^ComputerName\s*: PC-ADMIN$/m, /PasswordReset/], { advanceMs: 60_000 }),
++  administrator('ch30-exo-passage', 'PC-ADMIN', 'Invoke-LapsPolicyProcessing', [SILENT]),
++  domain('ch30-exo-change', 'Get-LapsADPassword PC-ADMIN | Format-List ComputerName,PasswordUpdateTime,ExpirationTimestamp', [/^ComputerName\s*: PC-ADMIN$/m]),
+ ];
+ 
+ const AS_MARIE = `runas /user:ARPEGE\\marie powershell`;
+diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partSix.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partSix.ts
+index 7adfea670..b1e4e2110 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/steps/partSix.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/steps/partSix.ts
+@@ -68,6 +68,11 @@ export const PART_SIX_CHAPTER_TWENTY_FOUR: readonly TutorialStep[] = [
+   server('ch24-bruit', `Get-WinEvent -FilterHashtable @{${SECURITY}} | Group-Object Id | Sort-Object Count -Descending | Select-Object -First 6 | Format-Table Count,Name`, [/4624/]),
+   server('ch24-sauver', `auditpol /backup /file:${POLICY_BACKUP}\nGet-Content ${POLICY_BACKUP} | Select-String 'File System|Process Creation'`, [/File System/, /Success and Failure/]),
+   server('ch24-effacer', `wevtutil cl Security\nGet-WinEvent -LogName Security | Format-List Id,RecordId,Message`, [/^Id\s+: 1102$/m, /The audit log was cleared/, /Account Name:\s+Administrator/]),
++  server('ch24-exo-muet', 'auditpol /set /subcategory:"File System" /success:disable /failure:disable\nGet-Content C:\\Compta\\clients.csv | Select-Object -First 1', [/The command was successfully executed/], { forbids: [FAILURE] }),
++  server('ch24-exo-comparer', `auditpol /backup /file:C:\\audit-actuel.csv\nCompare-Object (Get-Content ${POLICY_BACKUP}) (Get-Content C:\\audit-actuel.csv) | Format-List SideIndicator,InputObject\n(Get-WinEvent -FilterHashtable @{${SECURITY};Id=4719} -MaxEvents 1).Message`, [/^InputObject\s*: .*File System.*No Auditing/m, /Account Name:\s+Administrator/], { forbids: [FAILURE] }),
++  server('ch24-exo-restaurer', `auditpol /restore /file:${POLICY_BACKUP}\nRemove-Item C:\\audit-actuel.csv\nauditpol /get /subcategory:"File System"`, [/^\s+File System\s+Success and Failure$/m], { forbids: [FAILURE] }),
++  linux('ch24-exo-sophie', 'SRV-SAUVEGARDE', smb('sophie', HARDENED_PASSWORDS.sophie, 'get clients.csv'), [/getting file \\clients\.csv/]),
++  server('ch24-exo-qui', `Get-Content C:\\Compta\\clients.csv | Out-Null\nGet-WinEvent -FilterHashtable @{${SECURITY};Id=4663} -MaxEvents 2 | Format-List @{n='Compte';e={$_.Properties[1].Value}},@{n='Processus';e={$_.Properties[10].Value}},@{n='Programme';e={$_.Properties[11].Value}}`, [/^Compte\s*: Administrator$/m, /^Compte\s*: sophie$/m, /pwsh\.exe$/m]),
+ ];
+ 
+ const SENDER = 'C:\\Administration\\envoyer.ps1';
+@@ -161,6 +166,12 @@ export const PART_SIX_CHAPTER_TWENTY_FIVE: readonly TutorialStep[] = [
+     "'@ | Add-Content C:\\Administration\\controle.ps1",
+     'pwsh -File C:\\Administration\\controle.ps1',
+   ].join('\n'), [/^Audit modifie\s+:\s*$/m, /^Echecs de connexion\s+: \d+ en 24 h$/m, /^Journal efface\s+: [1-9] fois$/m, /^Dernier envoi\s+: il y a \d minute/m], { forbids: [FAILURE] }),
++  linux('ch25-exo-tablette', 'SRV-SAUVEGARDE', `for i in 1 2 3; do smbclient //${s.windows}/Compta -U 'sophie%Compta2023' -c ls; done`, [/NT_STATUS_LOGON_FAILURE/], { forbids: [/LOCKED/] }),
++  server('ch25-exo-portrait', `${FAILURES} | Group-Object { "$($_.Properties[19].Value) $($_.Properties[5].Value)" } | Format-Table Count,Name`, [/^\s*3 192\.168\.20\.20 sophie\s*$/m]),
++  server('ch25-exo-couper', 'Disable-ScheduledTask Arpege-Journaux | Format-Table TaskName,State', [/^Arpege-Journaux\s+Disabled/m]),
++  linux('ch25-exo-silence', 'SRV-SAUVEGARDE', 'find /var/log/distants -name "*.log" -mmin +10', [/192\.168\.20\.10\.log$/m], { advanceMs: 15 * MINUTE_MS }),
++  server('ch25-exo-chercher', `Get-ScheduledTask Arpege-* | Format-Table TaskName,State\nGet-WinEvent -FilterHashtable @{${SECURITY};Id=4701} -MaxEvents 1 | ForEach-Object { "$($_.TimeCreated) $($_.Properties[1].Value) $($_.Properties[4].Value)" }\nEnable-ScheduledTask Arpege-Journaux | Format-Table TaskName,State`, [/^Arpege-Journaux\s+Disabled/m, /Administrator \\Arpege-Journaux$/m, /^Arpege-Journaux\s+Ready/m], { forbids: [FAILURE] }),
++  linux('ch25-exo-rattrape', 'SRV-SAUVEGARDE', `find /var/log/distants -name "*.log" -mmin +10\ngrep -c ' 4701 ' ${COPY}`, [/^1$/m], { advanceMs: 2 * MINUTE_MS }),
+ ];
+ 
+ const ELEVATE = 'Start-Process pwsh -Verb RunAs';
+diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partThree.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partThree.ts
+index 8523babd9..ee527d857 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/steps/partThree.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/steps/partThree.ts
+@@ -57,6 +57,12 @@ export const PART_THREE_CHAPTER_ELEVEN: readonly TutorialStep[] = [
+   server('ch11-audit', "Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624,4634,4778,4779} | Where-Object { $_.Message -match 'Logon Type:\\s+10' } | Group-Object Id | Format-Table Name,Count\nauditpol /get /subcategory:\"Other Logon/Logoff Events\"", [
+     /^4624\s+3\s*$/m, /^4634\s+2\s*$/m, /^\s+Other Logon\/Logoff Events\s+No Auditing$/m,
+   ], { forbids: [/^477[89]\s/m] }),
++  server('ch11-exo-panne', `Set-ItemProperty "${TERMINAL_SERVER}" -Name fDenyTSConnections -Value 1\nnetstat -an | Select-String ":3389.*LISTENING" | Measure-Object | Select-Object Count`, [/^\s+0\s*$/m]),
++  powershell('ch11-exo-refus', 'PC-ADMIN', MSTSC, [/Remote Desktop/], { typed: TECHNICIAN_CREDENTIALS }),
++  server('ch11-exo-reparer', `Get-Service TermService\nGet-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Format-List Name,Enabled\nGet-ItemProperty "${TERMINAL_SERVER}" | Format-List fDenyTSConnections\nSet-ItemProperty "${TERMINAL_SERVER}" -Name fDenyTSConnections -Value 0\nnetstat -an | Select-String ":3389"`, [
++    /^fDenyTSConnections : 1$/m, /TCP\s+0\.0\.0\.0:3389\s+0\.0\.0\.0:0\s+LISTENING/,
++  ]),
++  powershell('ch11-exo-revenu', 'PC-ADMIN', `${MSTSC}\nhostname\nlogoff\nhostname`, [/^SRV-ARPEGE$/m, /^PC-ADMIN$/m], { typed: TECHNICIAN_CREDENTIALS }),
+ ];
+ 
+ const RDP_TCP = `${TERMINAL_SERVER}\\WinStations\\RDP-Tcp`;
+@@ -107,6 +113,10 @@ export const PART_THREE_CHAPTER_TWELVE: readonly TutorialStep[] = [
+   server('ch12-marie-inactive', 'quser', [/^ marie\s+\d+\s+Disc\s+\d+\s/m], { advanceMs: 32 * MINUTE }),
+   server('ch12-marie-fermee', 'quser', [/^>administrator\s+console/m], { advanceMs: 61 * MINUTE, forbids: [/marie/] }),
+   powershell('ch12-marie-chez-elle', 'PC-COMPTA', 'hostname\nhostname', [/^PC-COMPTA$/m]),
++  server('ch12-exo-regle', 'New-NetFirewallRule -Name RDP-Sauf-Compta -DisplayName "Pas de Bureau a distance depuis PC-COMPTA" -Direction Inbound -Protocol TCP -LocalPort 3389 -RemoteAddress 192.168.10.20 -Action Block | Format-List Name,Enabled,Action', [/^Action\s+: Block$/m]),
++  powershell('ch12-exo-compta', 'PC-COMPTA', MSTSC, [/Remote Desktop/], { typed: MARIE_CREDENTIALS, forbids: [/^PowerShell 7/m] }),
++  powershell('ch12-exo-admin', 'PC-ADMIN', `${MSTSC}\nhostname\nlogoff`, [/^SRV-ARPEGE$/m], { typed: TECHNICIAN_CREDENTIALS }),
++  server('ch12-exo-retirer', 'Remove-NetFirewallRule -Name RDP-Sauf-Compta\nGet-NetFirewallRule -DisplayName "*Bureau*distance*" | Format-Table Name,Action', [/^RDP-Hors-Cabinet\s+Block\s*$/m], { forbids: [/RDP-Sauf-Compta/] }),
+ ];
+ 
+ const SSH_DIRECTORY = 'C:\\ProgramData\\ssh';
+@@ -172,6 +182,11 @@ export const PART_THREE_CHAPTER_THIRTEEN: readonly TutorialStep[] = [
+   pirate('ch13-pirate-dehors', `nmap -Pn -p 22 ${s.windows}`, [/^22\/tcp filtered ssh$/m]),
+   server('ch13-shell', 'New-ItemProperty -Path HKLM:\\SOFTWARE\\OpenSSH -Name DefaultShell -Value C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -PropertyType String -Force | Out-Null\nGet-ItemProperty HKLM:\\SOFTWARE\\OpenSSH | Format-List DefaultShell', [/^DefaultShell : .*powershell\.exe$/m]),
+   technicianShell('ch13-powershell-distant', `${SSH_TECHNICIAN} "Get-Service sshd | Format-List Name,Status"\n${SSH_TECHNICIAN}\nhostname\nexit`, [/^Status : Running$/m, /^PowerShell 7\.6\.0$/m, /^SRV-ARPEGE$/m]),
++  server('ch13-exo-faute', `$config = Get-Content ${SSH_DIRECTORY}\\sshd_config\n"PermitEmptyPassword no",$config | Set-Content ${SSH_DIRECTORY}\\sshd_config\nC:\\Windows\\System32\\OpenSSH\\sshd.exe -t\nGet-Service sshd`, [/Bad configuration option: PermitEmptyPassword/, /^Running\s+sshd/m]),
++  server('ch13-exo-corriger', `(Get-Content ${SSH_DIRECTORY}\\sshd_config) -replace '^PermitEmptyPassword no','PermitEmptyPasswords no' | Set-Content ${SSH_DIRECTORY}\\sshd_config\nC:\\Windows\\System32\\OpenSSH\\sshd.exe -t\nRestart-Service sshd\nGet-Content ${SSH_DIRECTORY}\\sshd_config | Select-String "^P"`, [
++    /^PermitEmptyPasswords no$/m, /^PasswordAuthentication no$/m,
++  ], { forbids: [/line \d+/] }),
++  technicianShell('ch13-exo-entrer', `${SSH_TECHNICIAN} hostname`, [/^SRV-ARPEGE$/m]),
+ ];
+ 
+ const PROTECTED_ACCOUNTS = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System';
+@@ -229,4 +244,7 @@ export const PART_THREE_CHAPTER_FOURTEEN: readonly TutorialStep[] = [
+   server('ch14-fermer-http', 'winrm delete winrm/config/Listener?Address=*+Transport=HTTP\nwinrm enumerate winrm/config/listener', [/^ {4}Transport = HTTPS$/m, /^ {4}Port = 5986$/m], { forbids: [/Transport = HTTP$/m] }),
+   attackerAs('ch14-pirate', 'user', `nmap -Pn -p 5985,5986 ${s.windows}`, [/^5985\/tcp filtered wsman$/m, /^5986\/tcp filtered wsmans$/m]),
+   server('ch14-journal', `Get-WinEvent -LogName ${WINRM_LOG} | Where-Object Id -in 91,169 | Select-Object -First 2 | Format-Table TimeCreated,Id,Message -Wrap`, [/ 91 Creating WSMan shell/, /169 User SRV-ARPEGE\\adm-tech authenticated/]),
++  powershell('ch14-exo-adresse', 'PC-ADMIN', `Enter-PSSession -ComputerName ${s.windows} -UseSSL -Credential adm-tech`, [/certificate/i], technician),
++  powershell('ch14-exo-valise-vide', 'PC-ADMIN', '$serveur = New-PSSession -ComputerName SRV-ARPEGE -UseSSL -Credential adm-tech\n$service = "sshd"\nInvoke-Command -Session $serveur { "Service demande : [$service]" }', [/^Service demande : \[\]$/m], { ...technician }),
++  powershell('ch14-exo-valise-pleine', 'PC-ADMIN', 'Invoke-Command -Session $serveur { "Service demande : [$using:service]"; (Get-Service $using:service).Status }\nRemove-PSSession $serveur', [/^Service demande : \[sshd\]$/m, /^Running$/m]),
+ ];
+diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partThreeFirewall.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partThreeFirewall.ts
+index 5a6fa119a..874cacfcc 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/steps/partThreeFirewall.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/steps/partThreeFirewall.ts
+@@ -40,6 +40,7 @@ export const PART_THREE_CHAPTER_FIFTEEN: readonly TutorialStep[] = [
+   server('ch15-apres', 'netstat -an | Select-String "LISTENING|UDP"', [/0\.0\.0\.0:445\s/, /UDP\s+0\.0\.0\.0:123\s/], { forbids: [/:139\s/, /:5353\s/, /:5355\s/] }),
+   linux('ch15-partage-marche', 'SRV-SAUVEGARDE', fetchCompta('sophie', HARDENED_PASSWORDS.sophie), [/^getting file \\clients\.csv/m]),
+   attackerAs('ch15-pirate-apres', 'user', `nmap -Pn ${s.windows}`, [/^135\/tcp\s+open/m, /^445\/tcp\s+open/m], { forbids: [/^139\/tcp/m] }),
++  powershell('ch15-exo-compta', 'PC-COMPTA', 'netstat -an | Select-String "LISTENING|UDP"', [/0\.0\.0\.0:5985\s/, /0\.0\.0\.0:445\s/]),
+ ];
+ 
+ export const PART_THREE_CHAPTER_SIXTEEN: readonly TutorialStep[] = [
+@@ -82,6 +83,12 @@ export const PART_THREE_CHAPTER_SIXTEEN: readonly TutorialStep[] = [
+   server('ch16-inventaire', `New-Item -ItemType Directory ${INVENTORY} | Out-Null\nicacls ${INVENTORY} /inheritance:r /grant "Administrators:(OI)(CI)F" /grant "SYSTEM:(OI)(CI)F"\n${LISTENING_PORTS} | Set-Content ${INVENTORY}\\ports.txt\n${ENABLED_RULES} | Set-Content ${INVENTORY}\\regles.txt\nGet-Content ${INVENTORY}\\ports.txt\n(Get-Content ${INVENTORY}\\regles.txt).Count`, [
+     /^22$/m, /^445$/m, /^5986$/m, /^22$/m,
+   ], { forbids: [/^139$/m, FAILURE] }),
++  server('ch16-exo-depannage', 'New-NetFirewallRule -Name Depannage -DisplayName "Depannage du soir" -Direction Inbound -Protocol TCP -LocalPort 3389 -Action Allow | Format-List DisplayName,Enabled', [/^Enabled\s+: True$/m]),
++  attackerAs('ch16-exo-pirate', 'user', `nmap -Pn -p 22,445,3389 ${s.windows}`, [/^3389\/tcp\s+open/m]),
++  server('ch16-exo-trouver', 'Get-NetFirewallPortFilter | Where-Object LocalPort -eq 3389 | Get-NetFirewallRule | Format-Table Name,Enabled,Action\nGet-NetFirewallRule -Name Depannage | Get-NetFirewallAddressFilter | Format-List RemoteAddress\nRemove-NetFirewallRule -Name Depannage', [/^Depannage\s+True\s+Allow\s*$/m, /^RemoteAddress : Any$/m], { forbids: [FAILURE] }),
++  attackerAs('ch16-exo-ferme', 'user', `nmap -Pn -p 22,445,3389 ${s.windows}`, [/^3389\/tcp\s+filtered/m]),
++  powershell('ch16-exo-compta', 'PC-COMPTA', `1..3 | ForEach-Object { Test-NetConnection ${s.windows} -Port 5986 -WarningAction SilentlyContinue } | Format-Table RemotePort,TcpTestSucceeded`, [reached(5986, false)]),
++  server('ch16-exo-journal', `Select-String -Path ${FIREWALL_LOG} -Pattern "DROP" | ForEach-Object { $champs = -split $_.Line; [pscustomobject]@{ Source = $champs[4]; Port = $champs[7] } } | Where-Object Source -like "192.168.*" | Group-Object Source,Port -NoElement`, [new RegExp(`${dotted(o.accounting)}, 5986`)], { forbids: [FAILURE] }),
+ ];
+ 
+ export const PART_THREE_CHAPTER_SEVENTEEN: readonly TutorialStep[] = [
+diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partTwo.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partTwo.ts
+index b389eede8..62f60368a 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/steps/partTwo.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/steps/partTwo.ts
+@@ -27,6 +27,13 @@ export const PART_TWO_CHAPTER_FIVE: readonly TutorialStep[] = [
+     /^adm-tech\s+True\s+Compte d'administration nominatif\s*$/m,
+   ]),
+   server('ch05-bilan', 'Get-LocalGroupMember Administrators | Format-Table Name\nnet user paul', [/^SRV-ARPEGE\\adm-tech\s*$/m, /^Local Group Memberships\s+\*Users\s+\*Comptables$/m], { forbids: [/stagiaire/] }),
++
++  server('ch05-exo-jardinier', 'Rename-LocalUser -Name Administrator -NewName jardinier\nGet-LocalUser | Where-Object SID -like "*-500" | Select-Object Name,SID\nRename-LocalUser -Name jardinier -NewName Administrator\nGet-LocalUser | Format-Table Name,Enabled', [
++    new RegExp(`^jardinier\\s+${MACHINE_SID}-500\\s*$`, 'm'), /^Administrator\s+True\s*$/m,
++  ]),
++  server('ch05-exo-revenant', 'New-LocalGroup -Name Essais | Out-Null\n(Get-LocalGroup -Name Essais).SID.Value\nRemove-LocalGroup -Name Essais\nNew-LocalGroup -Name Essais | Out-Null\n(Get-LocalGroup -Name Essais).SID.Value\nRemove-LocalGroup -Name Essais', [
++    new RegExp(`${MACHINE_SID}-(\\d+)[\\s\\S]*${MACHINE_SID}-(?!\\1\\b)\\d+`),
++  ]),
+ ];
+ 
+ export const PART_TWO_CHAPTER_SIX: readonly TutorialStep[] = [
+@@ -58,6 +65,17 @@ Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1 | Forma
+     /^Account active\s+Locked$/m, /^Id\s+: 4740$/m, /^Message : A user account was locked out\.$/m, new RegExp(`Source Network Address:\\s+${dotted(i.attacker)}`),
+   ]),
+   server('ch06-deverrouille', 'net user marie | Select-String "Account active"', [/^Account active\s+Yes$/m], { advanceMs: 16 * 60_000 }),
++
++  server('ch06-exo-candidats', [
++    ...['Soleil-2024', 'garnier-au-balcon-7', 'vive-les-vacances', '12345678901234', 'Trois-velos-dans-la-cour'].map((word) => `net user cobaye ${word} /add /fullname:"Paul Garnier"`),
++    'net user cobaye /delete',
++  ].join('\n'), [/^The password does not meet the password policy requirements\./m, /^The command completed successfully\.$/m]),
++  linux('ch06-exo-marie-bloquee', 'SRV-SAUVEGARDE', `for essai in 1 2 3 4 5 6; do smbclient //${s.windows}/Compta -U 'marie%Compta2020' -c ls; done`, [
++    /^session setup failed: NT_STATUS_LOGON_FAILURE$/m, /^session setup failed: NT_STATUS_ACCOUNT_LOCKED_OUT$/m,
++  ]),
++  server('ch06-exo-enquete', 'net user marie | Select-String "Account active"\n(Get-WinEvent -FilterHashtable @{LogName=\'Security\';Id=4625} -MaxEvents 1).Message | Select-String "Source Network Address:.*" | ForEach-Object { $_.Matches.Value }\nnet user marie /active:yes\nnet user marie | Select-String "Account active"', [
++    /^Account active\s+Locked$/m, new RegExp(`Source Network Address:\\s+${dotted(s.backup)}`), /^Account active\s+Yes$/m,
++  ]),
+ ];
+ 
+ const PROTECT_COMPTA = 'icacls C:\\Compta /inheritance:r /grant "Administrators:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Comptables:(OI)(CI)M"';
+@@ -65,7 +83,7 @@ export const fetchCompta = (account: string, password: string): string =>
+   `smbclient //${s.windows}/Compta -U '${account}%${password}' -c 'get clients.csv /tmp/clients.csv'`;
+ 
+ export const PART_TWO_CHAPTER_SEVEN: readonly TutorialStep[] = [
+-  server('ch07-julien', `New-LocalUser -Name julien -FullName "Julien Mercier" -Description "Commercial" -Password ${secure(HARDENED_PASSWORDS.julien)}\nnet user julien | Select-String "Local Group"`, [
++  server('ch07-julien', `New-LocalUser -Name julien -FullName "Julien Mercier" -Description "Commercial" -Password ${secure(HARDENED_PASSWORDS.julien)}\nAdd-LocalGroupMember -Group Users -Member julien\nnet user julien | Select-String "Local Group"`, [
+     /^julien\s+True\s+Commercial\s*$/m, /^Local Group Memberships\s+\*Users$/m,
+   ]),
+   server('ch07-racine', 'icacls C:\\', [
+@@ -90,6 +108,11 @@ export const PART_TWO_CHAPTER_SEVEN: readonly TutorialStep[] = [
+   server('ch07-nouveau-fichier', 'Set-Content C:\\Compta\\factures-2024.csv "id;montant"\nicacls C:\\Compta\\factures-2024.csv', [
+     /^C:\\Compta\\factures-2024\.csv BUILTIN\\Administrators:\(I\)\(F\)$/m, /^\s+SRV-ARPEGE\\Comptables:\(I\)\(M\)$/m,
+   ], { forbids: [/Users:/] }),
++
++  server('ch07-exo-modeles', 'New-Item -ItemType Directory -Path C:\\Modeles | Out-Null\nicacls C:\\Modeles', [/^\s+NT AUTHORITY\\Authenticated Users:\(I\)\(M\)$/m]),
++  server('ch07-exo-lecture', 'icacls C:\\Modeles /inheritance:r /grant "Administrators:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Users:(OI)(CI)RX"\nicacls C:\\Modeles', [/^\s+BUILTIN\\Users:\(OI\)\(CI\)\(RX\)$/m], { forbids: [/Authenticated/] }),
++  server('ch07-exo-collegue', 'icacls C:\\Modeles /grant "Comptables:(OI)(CI)M"\nicacls C:\\Modeles /grant "Comptables:(OI)(CI)RX"\nicacls C:\\Modeles', [/^\s+SRV-ARPEGE\\Comptables:\(OI\)\(CI\)\(M\)$/m]),
++  server('ch07-exo-remplacer', 'icacls C:\\Modeles /grant:r "Comptables:(OI)(CI)RX"\nicacls C:\\Modeles\nRemove-Item C:\\Modeles', [/^\s+SRV-ARPEGE\\Comptables:\(OI\)\(CI\)\(RX\)$/m], { forbids: [/Comptables:\(OI\)\(CI\)\(M\)/] }),
+ ];
+ 
+ const COMPTA_CLIENT = ARPEGE.offices.accounting;
+@@ -151,6 +174,15 @@ export const PART_TWO_CHAPTER_EIGHT: readonly TutorialStep[] = [
+   powershell('ch08-chiffre', 'PC-COMPTA', `net use Z: /delete\n${mapCompta}\nGet-SmbConnection | Format-List ServerName,ShareName,Dialect,Encrypted,Signed`, [
+     /^Dialect\s+: 3\.1\.1$/m, /^Encrypted\s+: True$/m, /^Signed\s+: False$/m,
+   ]),
++
++  linux('ch08-exo-trois-portes', 'SRV-SAUVEGARDE', `${fetchCompta('julien', 'velo')}\n${fetchCompta('julien', HARDENED_PASSWORDS.julien)}\n${fetchCompta('marie', HARDENED_PASSWORDS.marie).replace('smbclient ', 'smbclient -m SMB2 ')}`, [
++    /^session setup failed: NT_STATUS_LOGON_FAILURE$/m, /^tree connect failed: NT_STATUS_ACCESS_DENIED$/m,
++  ]),
++  server('ch08-exo-lecture', 'Revoke-SmbShareAccess -Name Compta -AccountName Comptables -Force | Out-Null\nGrant-SmbShareAccess -Name Compta -AccountName Comptables -AccessRight Read -Force', [/^Compta\s+\*\s+Comptables\s+Allow\s+Read\s*$/m]),
++  linux('ch08-exo-marie', 'SRV-SAUVEGARDE', `echo "essai" > /tmp/essai.txt\n${fetchCompta('marie', HARDENED_PASSWORDS.marie)}\n${fetchCompta('marie', HARDENED_PASSWORDS.marie).replace('get clients.csv /tmp/clients.csv', 'put /tmp/essai.txt essai.txt')}`, [
++    /^getting file \\clients\.csv/m, /^NT_STATUS_ACCESS_DENIED opening remote file \\essai\.txt$/m,
++  ]),
++  server('ch08-exo-remettre', 'Revoke-SmbShareAccess -Name Compta -AccountName Comptables -Force | Out-Null\nGrant-SmbShareAccess -Name Compta -AccountName Comptables -AccessRight Change -Force', [/^Compta\s+\*\s+Comptables\s+Allow\s+Change\s*$/m], { forbids: [/Read/] }),
+ ];
+ 
+ const SYSTEM_POLICY = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System';
+@@ -202,6 +234,16 @@ Select-String -Path C:\\Windows\\Temp\\droits.inf -Pattern Deny`, [SECEDIT_DONE,
+   server('ch09-journal', "(Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1).Message -split \"`n\" | Select-String 'Failure Reason|Status:|Source Network Address'", [
+     /Failure Reason:\s+The user has not been granted the requested logon type at this machine\./, /Status:\s+0xC000015B/, new RegExp(`Source Network Address:\\s+${dotted(i.attacker)}`),
+   ]),
++
++  serverAs('ch09-exo-compta', 'adm-tech', 'Get-Content C:\\Compta\\clients.csv\nStart-Process pwsh -Verb RunAs\nGet-Content C:\\Compta\\clients.csv\nexit', [
++    /denied[\s\S]*^1;Boulangerie Dupain;1250\.40$/m,
++  ], { typed: 'yes' }),
++  attacker('ch09-exo-deux-essais', `smbclient -L //${s.windows} -U 'Administrator%Le-coffre-est-vide'\nsmbclient -L //${s.windows} -U 'Administrator%${HARDENED_PASSWORDS.administrator}'`, [
++    /^session setup failed: NT_STATUS_LOGON_FAILURE$/m, /^session setup failed: NT_STATUS_LOGON_TYPE_NOT_GRANTED$/m,
++  ]),
++  server('ch09-exo-statuts', "Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 2 | ForEach-Object { $_.Message -split \"`n\" | Select-String 'Account Name:\\s+Admin|Status:' }", [
++    /Status:\s+0xC000015B/, /Status:\s+0xC000006D/,
++  ]),
+ ];
+ 
+ const ARCHIVES = 'C:\\Compta\\Archives';
+@@ -222,7 +264,7 @@ export const PART_TWO_CHAPTER_TEN: readonly TutorialStep[] = [
+   server('ch10-sophie-faible', `New-LocalUser -Name sophie ${SOPHIE} -Password ${secure('Sophie2025')}`, [
+     /^New-LocalUser: Unable to update the password\. The value provided for the new password does not meet the length, complexity, or history requirements of the domain\.$/m,
+   ]),
+-  server('ch10-sophie', `New-LocalUser -Name sophie ${SOPHIE} -Password ${secure(HARDENED_PASSWORDS.sophie)} | Out-Null\nAdd-LocalGroupMember -Group Comptables -Member sophie\nGet-LocalUser -Name paul,sophie | Format-Table Name,Enabled,SID\nnet user sophie | Select-String "Local Group"`, [
++  server('ch10-sophie', `New-LocalUser -Name sophie ${SOPHIE} -Password ${secure(HARDENED_PASSWORDS.sophie)} | Out-Null\nAdd-LocalGroupMember -Group Users -Member sophie\nAdd-LocalGroupMember -Group Comptables -Member sophie\nGet-LocalUser -Name paul,sophie | Format-Table Name,Enabled,SID\nnet user sophie | Select-String "Local Group"`, [
+     new RegExp(`^paul\\s+False\\s+${MACHINE_SID}-1007\\s*$`, 'm'), new RegExp(`^sophie\\s+True\\s+${MACHINE_SID}-(\\d+)\\s*$`, 'm'),
+     /^Local Group Memberships\s+\*Users\s+\*Comptables\s*$/m,
+   ]),
 diff --git a/src/network/devices/Router.ts b/src/network/devices/Router.ts
 index d7591e5e2..04d521245 100644
 --- a/src/network/devices/Router.ts
@@ -8554,7 +8999,7 @@ index 2e6bb1178..a687546a8 100644
    }
  
 diff --git a/src/powershell/cmdlets/core/UserCmdlets.ts b/src/powershell/cmdlets/core/UserCmdlets.ts
-index 77639b94e..a36a42e61 100644
+index 77639b94e..f6c48e5e1 100644
 --- a/src/powershell/cmdlets/core/UserCmdlets.ts
 +++ b/src/powershell/cmdlets/core/UserCmdlets.ts
 @@ -1,6 +1,6 @@
@@ -8582,7 +9027,11 @@ index 77639b94e..a36a42e61 100644
    readonly parameterValues = { Name: 'localUser' } as const;
  
    execute(ctx: CmdletContext): PSValue {
-@@ -130,6 +131,14 @@ export class NewLocalUserCmdlet implements ICmdlet {
+@@ -127,9 +128,18 @@ export class NewLocalUserCmdlet implements ICmdlet {
+       password:    ctx.named['password']    ? securePasswordOf(ctx, 'password')    : undefined,
+       fullName:    ctx.named['fullname']    ? psValueToString(ctx.named['fullname'])    : undefined,
+       description: ctx.named['description'] ? psValueToString(ctx.named['description']) : undefined,
++      noPassword:  ctx.named['nopassword'] === true,
      };
      const msg = users.createUser(name, opts);
      reportAccountFailure(ctx, msg, /error|denied|exists/i);
@@ -8597,7 +9046,7 @@ index 77639b94e..a36a42e61 100644
      const u = users.getUser(name);
      return u ? userToPSObject(u) : null;
    }
-@@ -324,6 +333,17 @@ export class RemoveLocalGroupMemberCmdlet extends GroupMemberCmdlet {
+@@ -324,6 +334,17 @@ export class RemoveLocalGroupMemberCmdlet extends GroupMemberCmdlet {
    protected act(u: IUserProvider, g: string, m: string) { return u.removeGroupMember(g, m); }
  }
  
@@ -8615,7 +9064,7 @@ index 77639b94e..a36a42e61 100644
  export class RenameLocalGroupCmdlet implements ICmdlet {
    readonly name = 'rename-localgroup';
    readonly displayName = 'Rename-LocalGroup';
-@@ -348,13 +368,19 @@ export class GetLocalGroupMemberCmdlet implements ICmdlet {
+@@ -348,13 +369,19 @@ export class GetLocalGroupMemberCmdlet implements ICmdlet {
    readonly name = 'get-localgroupmember';
    readonly displayName = 'Get-LocalGroupMember';
    readonly aliases = [] as const;
@@ -8812,9 +9261,18 @@ index 91c3fbdf2..a81a4e8b5 100644
  
  export function helpFor(name: string): CmdletHelpEntry | undefined {
 diff --git a/src/powershell/providers/PSProviders.ts b/src/powershell/providers/PSProviders.ts
-index 6e16e04ce..704dc8d49 100644
+index 6e16e04ce..5736cd21d 100644
 --- a/src/powershell/providers/PSProviders.ts
 +++ b/src/powershell/providers/PSProviders.ts
+@@ -1921,7 +1921,7 @@ export interface INetworkProvider {
+ export interface IUserProvider {
+   listUsers(): UserInfo[];
+   getUser(name: string): UserInfo | null;
+-  createUser(name: string, opts: { password?: string; fullName?: string; description?: string }): string;
++  createUser(name: string, opts: { password?: string; fullName?: string; description?: string; noPassword?: boolean }): string;
+   removeUser(name: string): string;
+   setUser(name: string, opts: LocalUserChanges): string;
+   changePassword(name: string, oldPassword: string, newPassword: string): string;
 @@ -1933,6 +1933,7 @@ export interface IUserProvider {
    getGroup(name: string): GroupInfo | null;
    createGroup(name: string, opts?: { description?: string }): string;
@@ -8824,10 +9282,23 @@ index 6e16e04ce..704dc8d49 100644
    addGroupMember(group: string, member: string): string;
    removeGroupMember(group: string, member: string): string;
 diff --git a/src/powershell/providers/WindowsPSProviders.ts b/src/powershell/providers/WindowsPSProviders.ts
-index 5d75e5c32..b6e0e99ce 100644
+index 5d75e5c32..f7b715376 100644
 --- a/src/powershell/providers/WindowsPSProviders.ts
 +++ b/src/powershell/providers/WindowsPSProviders.ts
-@@ -1827,6 +1827,9 @@ class WindowsUserAdapter implements IUserProvider {
+@@ -1775,10 +1775,11 @@ class WindowsUserAdapter implements IUserProvider {
+     const u = this.mgr().getUser(name);
+     return u ? toUserInfo(u, this.mgr()) : null;
+   }
+-  createUser(name: string, opts: { password?: string; fullName?: string; description?: string }): string {
++  createUser(name: string, opts: { password?: string; fullName?: string; description?: string; noPassword?: boolean }): string {
+     return this.mgr().createUser(name, opts.password ?? '', {
+       fullName: opts.fullName,
+       description: opts.description,
++      noPassword: opts.noPassword,
+     });
+   }
+   removeUser(name: string): string {
+@@ -1827,6 +1828,9 @@ class WindowsUserAdapter implements IUserProvider {
    createGroup(name: string, opts?: { description?: string }): string {
      return this.mgr().createGroup(name, opts?.description ?? '');
    }
@@ -9138,3 +9609,1037 @@ index 597cd78a4..4fa9fd813 100644
  ::: summary
  - **PowerShell** manipule des **objets** et pas du texte ; ses commandes (les **cmdlets**) s'appellent toutes **Verbe-Nom**.
  - `Get-Command` cherche une commande, `Get-Help` explique son usage.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/05-utilisateurs-et-groupes.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/05-utilisateurs-et-groupes.md
+index 21789ea63..ac1791705 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/05-utilisateurs-et-groupes.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/05-utilisateurs-et-groupes.md
+@@ -126,6 +126,28 @@ Vérifions le résultat final :
+ 
+ Deux administrateurs : le compte intégré, réservé aux urgences, et votre compte nominatif. Marie et Paul sont de simples utilisateurs, membres du groupe `Comptables`. Le stagiaire n'existe plus.
+ 
++### À vous de jouer
++
++**1. Le jardinier.** Un lecteur prudent a lu notre encadré et s'est dit : « Si je renomme `Administrator` en `jardinier`, le pirate ne le trouvera jamais. » Vous êtes le pirate, vous avez réussi à lire la liste des comptes. Retrouvez l'administrateur intégré **sans** vous fier aux noms. Faites l'essai pour de vrai, puis rendez son nom au compte.
++
++**2. Le revenant.** Vous créez un groupe `Essais`, vous le supprimez, et vous en recréez un autre, avec exactement le même nom. Avant de taper quoi que ce soit : les deux groupes auront-ils le même SID ? Le second retrouvera-t-il les droits qu'on aurait donnés au premier ? Vérifiez, puis nettoyez.
++
++### Correction
++
++**1. Le jardinier.** Le nom est une étiquette, le numéro ne bouge pas. Et le numéro de l'administrateur intégré finit par `-500` sur toutes les machines du monde. Il suffit donc de filtrer sur la fin du SID, avec `-like` et l'étoile du chapitre 3 :
++
++{{step:ch05-exo-jardinier}}
++
++Le jardinier est démasqué en une ligne. Renommer le compte gêne les robots qui récitent « Administrator » à la chaîne ; cela n'arrête pas quelqu'un qui sait lire un SID. L'erreur classique est de croire le compte **caché**, et de se contenter d'un mot de passe moyen.
++
++Nous avons remis le nom d'origine tout de suite. La suite du livre se connecte avec `Administrator`, et rien n'est plus agaçant qu'un exercice qui change les serrures sans prévenir.
++
++**2. Le revenant.** Même nom, mais pas même groupe :
++
++{{step:ch05-exo-revenant}}
++
++Le dernier nombre a changé. Windows distribue ces numéros dans l'ordre et ne redonne jamais un numéro déjà servi. Un droit accordé au premier groupe `Essais` désigne son SID, et ce SID n'existe plus : le second groupe ne récupère rien. Si vous aviez répondu « oui, puisque c'est le même nom », vous pensiez comme un humain. Windows, lui, ne lit que les numéros.
++
+ ::: summary
+ - Un compte **local** n'existe que sur sa machine, dans la base **SAM** ; un compte **de domaine** est enregistré dans Active Directory.
+ - Pour Windows, un compte **est** son **SID** ; le nom n'est qu'une étiquette. Le **RID**, à la fin du SID, vaut 500 pour l'administrateur intégré et 501 pour l'invité.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/06-les-mots-de-passe.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/06-les-mots-de-passe.md
+index bb496d392..ad8a76312 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/06-les-mots-de-passe.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/06-les-mots-de-passe.md
+@@ -113,6 +113,46 @@ Exactement. C'est pour cela que le verrouillage est **temporaire** (15 minutes i
+ 
+ En cas d'urgence, un administrateur peut aussi déverrouiller un compte immédiatement avec `net user marie /active:yes`. Mais la vraie solution contre l'attaquant est ailleurs : ne pas exposer le partage de fichiers à Internet. C'est le travail du pare-feu, au chapitre 16.
+ 
++### À vous de jouer
++
++**1. Le casting.** Cinq mots de passe se présentent pour un compte `cobaye`, dont le nom complet est « Paul Garnier ». La politique est celle que nous venons de poser : 12 caractères au moins, et la complexité.
++
++- `Soleil-2024`
++- `garnier-au-balcon-7`
++- `vive-les-vacances`
++- `12345678901234`
++- `Trois-velos-dans-la-cour`
++
++Un seul sera engagé. Lequel, et pourquoi les autres sont-ils recalés ? Répondez sur papier, puis faites passer l'audition à Windows. Un indice pour la frappe : `net user cobaye <mot de passe> /add /fullname:"Paul Garnier"` crée le compte d'un coup.
++
++**2. « Je n'ai rien touché ! »** Marie appelle, un peu fâchée. Son compte est bloqué, et elle jure qu'elle n'a pas tapé une seule fois son mot de passe ce matin. Sur `SRV-SAUVEGARDE`, une petite copie nocturne écrite l'an passé vient justement de tourner :
++
++{{step:ch06-exo-marie-bloquee}}
++
++Marie dit-elle vrai ? Que s'est-il passé ? Prouvez-le avec le journal du serveur, puis rendez-lui son compte. Et réfléchissez : que faut-il réparer pour qu'elle ne rappelle pas demain ?
++
++### Correction
++
++**1. Le casting.** Voici le verdict, dans l'ordre :
++
++{{step:ch06-exo-candidats}}
++
++- `Soleil-2024` compte onze caractères. Un de moins que la barre, dommage ;
++- `garnier-au-balcon-7` est long, mais contient `garnier`, un morceau du nom complet. Majuscule ou minuscule, Windows ne fait pas la différence ;
++- `vive-les-vacances` n'a que deux catégories : des minuscules et un caractère spécial, le tiret. Il en faut trois ;
++- `12345678901234` n'en a qu'une, et c'est l'un des premiers mots de passe qu'essaie un robot ;
++- `Trois-velos-dans-la-cour` a une majuscule, des minuscules et des tirets : trois catégories, vingt-quatre caractères. Engagé !
++
++Le piège était `vive-les-vacances`. Il est long, il a l'air sérieux, et il est refusé. Windows compte les catégories sans chercher à savoir si le mot de passe est bon. La dernière commande supprime le cobaye : un compte d'essai oublié est un compte `stagiaire` qui s'ignore.
++
++**2. « Je n'ai rien touché ! »** Marie dit vrai. La copie nocturne se connecte avec `Compta2020`, l'**ancien** mot de passe, celui que nous avons changé dans ce chapitre. Elle insiste cinq fois, le compte se verrouille, et c'est Marie qui paie. Le journal du serveur désigne le coupable :
++
++{{step:ch06-exo-enquete}}
++
++`192.168.20.20`, c'est `SRV-SAUVEGARDE`. L'événement 4625 dit toujours **d'où** vient l'essai, et c'est la première chose à lire quand un compte se bloque « tout seul ».
++
++L'erreur serait de s'arrêter au `net user marie /active:yes`. Marie travaillerait jusqu'à la prochaine nuit, et rappellerait. Le vrai remède est de corriger la copie nocturne ; mieux encore, de ne pas lui confier le mot de passe d'une personne. Nous ferons les choses proprement au chapitre 35, avec un compte réservé aux sauvegardes. Ici, l'essai n'a été lancé qu'une fois, à la main : il ne reste rien à réparer sur `SRV-SAUVEGARDE`.
++
+ ::: summary
+ - Windows ne garde pas les mots de passe, mais leur **empreinte** (hash NT) ; un attaquant procède par **essais**, en ligne ou hors ligne.
+ - `net accounts` lit et règle la **stratégie de comptes** : longueur minimale, durée de vie, historique, **verrouillage**.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/07-les-droits-ntfs.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/07-les-droits-ntfs.md
+index 394ca1b39..ff1cc2126 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/07-les-droits-ntfs.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/07-les-droits-ntfs.md
+@@ -6,7 +6,7 @@ Dans ce chapitre, nous allons apprendre à lire ces listes, comprendre comment e
+ 
+ ### Un nouveau collègue
+ 
+-Le cabinet vient d'embaucher Julien, un commercial. Il n'a rien à faire dans la comptabilité. Créons-lui un compte, avec ce que nous avons appris aux deux chapitres précédents (un mot de passe long, qui ne contient pas son nom) :
++Le cabinet vient d'embaucher Julien, un commercial. Il n'a rien à faire dans la comptabilité. Créons-lui un compte, avec ce que nous avons appris aux deux chapitres précédents (un mot de passe long, qui ne contient pas son nom). `New-LocalUser` crée le compte et s'arrête là : le nouveau venu n'appartient à **aucun** groupe. C'est à nous de le ranger dans `Users` :
+ 
+ {{step:ch07-julien}}
+ 
+@@ -125,6 +125,36 @@ Enfin, un fichier créé plus tard dans le dossier reçoit automatiquement les b
+ 
+ C'est tentant, mais c'est presque toujours une mauvaise idée. Les refus rendent les droits difficiles à lire (« pourquoi Paul n'a-t-il pas accès alors qu'il est dans le bon groupe ? »), et ils piègent souvent ceux qui ne s'y attendaient pas, des administrateurs compris. La bonne méthode est celle que nous venons d'appliquer : **ne rien accorder d'autre que le nécessaire**. Ce qui n'est pas accordé est refusé.
+ 
++### À vous de jouer
++
++**1. Les modèles de lettres.** Le patron veut un dossier `C:\Modeles` où tout le personnel vient **lire** les modèles de lettres. Seuls les administrateurs doivent pouvoir les modifier. Votre collègue crée le dossier et vous dit : « C'est bon, par défaut `Users` ne peut que lire. » Créez le dossier, lisez son ACL, et dites-lui ce qu'il a oublié. Puis réglez le problème en une seule commande.
++
++**2. Le droit qui colle.** Le même collègue veut ajouter les `Comptables`. Il leur donne `M`, se ravise, et retape la commande avec `RX`, sûr de les avoir ramenés à la lecture seule. Refaites ses deux commandes. Que peuvent vraiment faire les comptables ? Trouvez ce qu'il fallait ajouter à la seconde. Supprimez enfin le dossier, il n'a servi qu'à cela.
++
++### Correction
++
++**1. Les modèles de lettres.** Regardons ce que le dossier a reçu à sa naissance :
++
++{{step:ch07-exo-modeles}}
++
++Votre collègue a lu la ligne `Users` et s'est arrêté là. Or une personne reçoit **tout** ce que ses groupes lui donnent. Marie est dans `Users`, qui lit ; elle est aussi dans `Authenticated Users`, qui **modifie**. La somme des deux, c'est la modification.
++
++La solution est celle de `C:\Compta` : on coupe l'héritage et on pose sa propre liste.
++
++{{step:ch07-exo-lecture}}
++
++L'oubli fréquent, ici, ce sont les lignes `Administrators` et `SYSTEM`. Avec `/inheritance:r`, ce que vous n'écrivez pas n'existe plus. Un dossier que l'administrateur lui-même ne peut plus corriger, c'est une façon originale de commencer la semaine.
++
++**2. Le droit qui colle.** Les deux commandes de votre collègue se terminent sans la moindre plainte :
++
++{{step:ch07-exo-collegue}}
++
++Et pourtant les comptables ont toujours `(M)`. `/grant` veut dire « **ajoute** ce droit ». Ajouter la lecture à quelqu'un qui peut déjà modifier ne lui enlève rien. Pour **remplacer** ses droits, on écrit `/grant:r`, avec le `r` de *replace* :
++
++{{step:ch07-exo-remplacer}}
++
++Cette fois, `(RX)`. La leçon dépasse `icacls` : « la commande a réussi » ne veut pas dire « le résultat est celui que je voulais ». Après chaque changement de droits, on relit la liste.
++
+ ::: summary
+ - Chaque fichier et chaque dossier porte une **ACL**, une liste d'**ACE** : qui, quels drapeaux d'héritage, quels droits.
+ - `icacls <chemin>` affiche l'ACL ; `(Get-Acl <chemin>).Access` en donne la version objet.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/08-les-partages-smb.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/08-les-partages-smb.md
+index 015f1e056..9f15118ca 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/08-les-partages-smb.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/08-les-partages-smb.md
+@@ -186,6 +186,40 @@ Et si un vieux logiciel indispensable ne parle que SMB 2 ?
+ 
+ Le réglage `RejectUnencryptedAccess` du serveur décide. Il vaut `True` par défaut : les clients incapables de chiffrer sont refusés. Le passer à `False` (`Set-SmbServerConfiguration -RejectUnencryptedAccess $false`) les laisse entrer… en clair. C'est un compromis, à n'accepter qu'en sachant ce qu'on y perd, et le temps de remplacer le logiciel. On peut aussi chiffrer **tout** le serveur d'un coup avec `Set-SmbServerConfiguration -EncryptData $true`.
+ 
++### À vous de jouer
++
++**1. Trois refus.** Depuis `SRV-SAUVEGARDE`, trois personnes frappent au partage de la compta, et toutes trois restent dehors :
++
++{{step:ch08-exo-trois-portes}}
++
++Pour chacune, dites **quelle porte** l'a arrêtée, et qui il faudrait aller voir pour l'aider. Attention, deux messages sont identiques et n'ont pas la même cause.
++
++**2. Prédire avant de taper.** Vous passez `Comptables` de `Change` à `Read` sur le **partage**, sans toucher à NTFS, où ils gardent `M`. Marie pourra-t-elle encore lire `clients.csv` ? Pourra-t-elle déposer un fichier ? Écrivez vos deux réponses, faites l'essai, puis remettez tout en place.
++
++### Correction
++
++**1. Trois refus.** Le début de chaque message dit à quelle porte on se trouve :
++
++- la première, c'est Julien avec un mauvais mot de passe. `session setup failed` : l'accueil. Le serveur ne sait même pas qui il est, on ne parle pas encore de partage. Il lui faut un bon mot de passe, pas des droits ;
++- la deuxième, c'est encore Julien, mot de passe correct. `tree connect failed` : la porte du partage. On sait qui il est, et il n'est pas sur la liste. Tout va bien, c'est voulu ;
++- la troisième, c'est **Marie**, dont le nom est bien sur la liste ! Même message pourtant. Relisez la commande : `-m SMB2`. Son client ne sait pas chiffrer, et le partage n'accepte plus que des échanges chiffrés.
++
++L'erreur, pour la troisième, serait d'aller ajouter des droits à Marie. On pourrait lui donner la terre entière, elle resterait dehors. Quand les droits sont bons et que la porte reste fermée, regardez **comment** la personne se présente.
++
++**2. Prédire avant de taper.** Baissons le droit du partage. On retire d'abord l'ancien, puis on pose le nouveau :
++
++{{step:ch08-exo-lecture}}
++
++Marie lit le fichier, puis essaie d'en déposer un :
++
++{{step:ch08-exo-marie}}
++
++La lecture passe, le dépôt est refusé. NTFS lui accordait `M`, le partage ne lui accorde que `Read`, et Windows retient le plus restrictif. Si vous avez répondu « elle peut écrire, puisque NTFS le dit », vous avez oublié la première des deux portes.
++
++On remet `Change`, sinon Marie nous appellera dans l'heure, et le TP de cette partie ne marcherait plus :
++
++{{step:ch08-exo-remettre}}
++
+ ::: summary
+ - Un dossier publié sur le réseau a **deux** listes de droits : celle du **partage** et celle de **NTFS**. Windows applique la plus restrictive.
+ - `Get-SmbShare` liste les partages ; `Get-SmbShareAccess`, `Grant-SmbShareAccess` et `Revoke-SmbShareAccess` lisent et règlent leurs droits (`Read`, `Change`, `Full`). On ajoute d'abord, on retire ensuite.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/09-les-privileges-et-l-uac.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/09-les-privileges-et-l-uac.md
+index 114c01ec1..770b33808 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/09-les-privileges-et-l-uac.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/09-les-privileges-et-l-uac.md
+@@ -185,6 +185,34 @@ Mais alors, comment l'administrateur administre-t-il le serveur à distance ?
+ 
+ Pas par un partage ! Il se connecte avec son compte nominatif `adm-tech`, par le **Bureau à distance** (un autre type de session, `RemoteInteractive`, que nous n'avons pas interdit), et il élève ses droits **sur place**, à travers l'UAC. C'est le sujet de la troisième partie.
+ 
++### À vous de jouer
++
++**1. L'administrateur à la porte.** Ouvrez une session `adm-tech` sur `SRV-ARPEGE`. Il est membre d'`Administrators`, et ce groupe a le contrôle total de `C:\Compta`. Si vous tapez `Get-Content C:\Compta\clients.csv` dans sa console, que se passe-t-il ? Et pourquoi ? Trouvez comment lire quand même le fichier, sans changer un seul droit.
++
++**2. Lequel vous empêche de dormir ?** Le pirate vient de faire deux essais sur le compte `Administrator` :
++
++{{step:ch09-exo-deux-essais}}
++
++Les deux ont échoué. L'un est une simple gêne, l'autre une urgence. Lequel, et à quoi le verrez-vous dans le journal du serveur, où les mots de passe ne sont évidemment pas écrits ?
++
++### Correction
++
++**1. L'administrateur à la porte.** Refusé, tout administrateur qu'il est :
++
++{{step:ch09-exo-compta}}
++
++Sa console porte le jeton **filtré**. Le groupe `Administrators` y figure, mais il ne sert plus qu'à refuser. Et `adm-tech` n'est pas dans `Comptables`. Pour NTFS, il ne reste donc plus personne à qui dire oui.
++
++Dans la console élevée, le même compte lit le même fichier : seul le jeton a changé. Le mauvais réflexe, que l'on voit partout, serait d'ajouter `adm-tech` à la liste du dossier. Le problème aurait l'air réglé, et le moindre programme lancé dans sa session pourrait désormais lire la compta. Le garde du corps, on lui répond ; on ne le met pas à la porte.
++
++**2. Lequel vous empêche de dormir ?** Demandons au journal les deux derniers 4625, le plus récent en premier :
++
++{{step:ch09-exo-statuts}}
++
++Le statut `0xC000006D`, c'est l'essai raté ordinaire : mauvais mot de passe. Un serveur visible depuis Internet en reçoit toute la journée. Le statut `0xC000015B` dit : « le mot de passe était **bon**, mais ce compte n'entre pas par ici ». Quelqu'un, dehors, possède la clé. Notre interdiction a tenu, mais il faut changer ce mot de passe sans attendre, et chercher par où il est parti. (Dans notre laboratoire, c'est nous qui avons prêté la clé au pirate : inutile de changer la serrure.)
++
++Le piège est de trier ces lignes par nombre. Mille `0xC000006D` font du bruit, un seul `0xC000015B` est une alarme.
++
+ ::: summary
+ - À l'ouverture de session, Windows fabrique un **jeton d'accès** : le SID, tous les groupes (y compris des groupes automatiques comme `INTERACTIVE` ou `NETWORK`) et les privilèges. `whoami /groups` et `whoami /priv` le lisent.
+ - Un **privilège** autorise une action sur le système (déboguer, sauvegarder, charger un pilote…). Certains, comme `SeDebugPrivilege` ou `SeBackupPrivilege`, valent les pleins pouvoirs.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/10-tp-le-grand-menage.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/10-tp-le-grand-menage.md
+index d52fd7fc6..b6f4cc28f 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/10-tp-le-grand-menage.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/10-tp-le-grand-menage.md
+@@ -67,7 +67,7 @@ Sophie aimerait bien garder son mot de passe habituel :
+ 
+ {{step:ch10-sophie-faible}}
+ 
+-Refusé : dix caractères, c'est moins que les douze exigés depuis le chapitre 6. La politique fait son travail sans que vous ayez à surveiller qui choisit quoi. Avec une vraie phrase de passe, tout s'enchaîne :
++Refusé : dix caractères, c'est moins que les douze exigés depuis le chapitre 6. La politique fait son travail sans que vous ayez à surveiller qui choisit quoi. Avec une vraie phrase de passe, tout s'enchaîne : le compte, puis ses deux groupes, `Users` comme tout le monde et `Comptables` pour son métier :
+ 
+ {{step:ch10-sophie}}
+ 
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/11-le-bureau-a-distance.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/11-le-bureau-a-distance.md
+index 929fee151..b9ad7e951 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/11-le-bureau-a-distance.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/11-le-bureau-a-distance.md
+@@ -160,6 +160,34 @@ Chaque ouverture de session par le Bureau à distance laisse un **4624** de type
+ 
+ Trois ouvertures : celle du technicien, la première de Marie, et sa reconnexion, car Windows vérifie de nouveau son identité avant de lui rendre sa session. Deux fermetures seulement, puisqu'il n'y a jamais eu que deux sessions. Et rien qui dise que Marie est partie puis revenue : trois 4624 pour deux sessions, c'est au lecteur du journal de le deviner. Nous reprendrons l'audit en entier dans la partie consacrée aux journaux. Pour l'instant, retenez qu'un journal ne contient que ce qu'on lui a demandé de noter.
+ 
++### À vous de jouer
++
++**1. Trois conditions, une panne.** Un collègue est passé sur le serveur et a « fait un petit réglage de rien du tout ». Depuis, voici ce que voit le technicien :
++
++{{step:ch11-exo-refus}}
++
++Au début du chapitre, nous avons vu qu'il faut trois choses pour que le Bureau à distance réponde : un service, un réglage du registre, une règle de pare-feu. Laquelle manque ? Vérifiez les trois **avant** de toucher à quoi que ce soit, puis réparez.
++
++### Correction
++
++**1. Trois conditions, une panne.** Avouons-le : le collègue, c'était nous. Voici son petit réglage, et ce qu'il devient dans la liste des ports :
++
++{{step:ch11-exo-panne}}
++
++Plus personne n'écoute sur le 3389. Passons les trois conditions en revue :
++
++{{step:ch11-exo-reparer}}
++
++Le service tourne, la règle est active, `fDenyTSConnections` vaut **1** : c'est lui. Remis à 0, le port revient aussitôt, sans redémarrage.
++
++L'erreur classique est de commencer par « désactiver le pare-feu, pour voir ». Ici, cela n'aurait rien changé, et le serveur serait resté grand ouvert pendant que vous cherchiez ailleurs. Le message de `mstsc`, lui, ne vous aide pas beaucoup : il propose trois causes et vous laisse choisir. On regarde, puis on touche.
++
++Le technicien peut-il de nouveau entrer ?
++
++{{step:ch11-exo-revenu}}
++
++Tout est comme avant l'exercice, et il a refermé sa session derrière lui.
++
+ ::: summary
+ - Le Bureau à distance (RDP) écoute sur le port **TCP 3389** ; il exige le service `TermService`, `fDenyTSConnections` à **0** et la règle de pare-feu `RemoteDesktop-UserMode-In-TCP`. Le port est la valeur `PortNumber` de la clé `RDP-Tcp`.
+ - Le droit d'entrer est `SeRemoteInteractiveLogonRight`, donné à **Administrators** et à **Remote Desktop Users** : pour ouvrir le Bureau à distance à un utilisateur, on l'ajoute à **Remote Desktop Users**, jamais à **Administrators**.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/12-verrouiller-le-bureau-a-distance.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/12-verrouiller-le-bureau-a-distance.md
+index c7b5b18e4..48b2b4efa 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/12-verrouiller-le-bureau-a-distance.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/12-verrouiller-le-bureau-a-distance.md
+@@ -171,6 +171,32 @@ Plus de session, plus de jeton vivant. Quand Marie revient à son poste, son pre
+ Sur un vrai Windows, un message prévient l'utilisateur deux minutes avant la déconnexion. Le simulateur, qui n'a pas de fenêtre graphique, ne l'affiche pas. Et attention : fermer une session **ferme ses programmes**, donc perd ce qui n'était pas enregistré. Choisissez des durées que vos utilisateurs peuvent accepter, et prévenez-les.
+ :::
+ 
++### À vous de jouer
++
++**1. Qui a le dernier mot ?** Notre règle autorise tout le réseau des bureaux à ouvrir le Bureau à distance. Ajoutons-en une seconde, qui bloque le 3389 pour `PC-COMPTA` seulement. Marie est donc concernée par **deux** règles qui se contredisent. Entre-t-elle ? Et le technicien, sur `PC-ADMIN` ? Écrivez vos deux réponses, puis essayez.
++
++### Correction
++
++**1. Qui a le dernier mot ?** La règle à ajouter :
++
++{{step:ch12-exo-regle}}
++
++Marie essaie :
++
++{{step:ch12-exo-compta}}
++
++Refusée. Quand deux règles se contredisent, `Block` l'emporte sur `Allow`, toujours. Peu importe laquelle a été écrite la première, ou laquelle est la plus précise. Le technicien, lui, n'est visé que par l'autorisation :
++
++{{step:ch12-exo-admin}}
++
++Si vous aviez parié sur « la première règle gagne », vous venez sans doute du monde des routeurs, où c'est vrai. Patience : nous les retrouverons au chapitre 23, et il faudra raisonner dans l'autre sens.
++
++Marie a besoin de son Bureau à distance. Retirons donc la règle :
++
++{{step:ch12-exo-retirer}}
++
++`Remove-NetFirewallRule`, et non `Disable` : une règle d'essai désactivée finit toujours par être réactivée, un soir, par quelqu'un qui ne sait pas ce qu'elle faisait là.
++
+ ::: summary
+ - `nmap -sV` reconnaît un service à sa réponse : **changer de port** réduit le bruit, pas le risque.
+ - **NLA** (`UserAuthentication` à **1**) vérifie l'identité **avant** de créer une session ; on ne la désactive pas. Ses échecs sont des **4625 de type 3**, pas de type 10.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/13-ssh-sous-windows.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/13-ssh-sous-windows.md
+index eb8d6c73f..efe9a9e14 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/13-ssh-sous-windows.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/13-ssh-sous-windows.md
+@@ -182,6 +182,30 @@ Pas besoin de redémarrer le service :
+ 
+ Nous administrons maintenant le serveur en PowerShell, depuis notre poste, sans mot de passe sur le réseau. PowerShell possède aussi son propre accès distant, capable de parler à dix serveurs à la fois : c'est le sujet du prochain chapitre.
+ 
++### À vous de jouer
++
++**1. Une lettre et tout s'arrête.** Un collègue veut interdire les comptes sans mot de passe. Il ajoute une ligne en tête de `sshd_config`, et vous laisse la main avant de redémarrer le service. Voici ce que dit la vérification :
++
++{{step:ch13-exo-faute}}
++
++Que se passerait-il si vous redémarriez maintenant ? Pourquoi `sshd` tourne-t-il encore malgré l'erreur ? Corrigez le fichier, vérifiez-le, puis redémarrez, dans cet ordre.
++
++### Correction
++
++**1. Une lettre et tout s'arrête.** `sshd` lit son fichier **au démarrage**, et une seule fois. Celui qui tourne a lu l'ancienne version ; il ignore tout de la nouvelle. Un redémarrage l'aurait arrêté pour de bon, puisqu'il refuse un mot qu'il ne connaît pas. Sur un serveur que vous n'administrez que par SSH, vous auriez scié la branche, assis dessus.
++
++Le mot juste prend un **s** : `PermitEmptyPasswords`.
++
++{{step:ch13-exo-corriger}}
++
++`-t` ne dit plus rien, donc tout va bien. Le redémarrage passe, et nous avons toujours notre clé pour entrer :
++
++{{step:ch13-exo-entrer}}
++
++Avez-vous pensé à recopier la sauvegarde `sshd_config.avant` ? C'était le piège. Elle date d'**avant** notre durcissement : elle aurait réparé la faute, et rouvert les mots de passe au passage. Une sauvegarde rend tout, y compris ce que l'on ne voulait plus.
++
++Nous gardons cette ligne. Elle ne change rien aujourd'hui, puisque les mots de passe sont interdits en SSH ; elle comptera le jour où quelqu'un les rétablira.
++
+ ::: summary
+ - Le serveur OpenSSH est une **capacité** : `Add-WindowsCapability`, puis `Start-Service` **et** démarrage `Automatic`.
+ - À la première connexion, on compare l'**empreinte** affichée avec celle de la console avant de répondre `yes`.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/14-powershell-a-distance.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/14-powershell-a-distance.md
+index d004d6487..16ca38506 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/14-powershell-a-distance.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/14-powershell-a-distance.md
+@@ -153,6 +153,32 @@ Ce journal, prenez l'habitude de le lire. L'événement **169** dit qui s'est pr
+ 
+ Une ouverture à trois heures du matin, ou depuis un compte qui n'administre rien : voilà ce qu'il faudra apprendre à repérer. Nous y consacrerons deux chapitres.
+ 
++### À vous de jouer
++
++**1. Le bon serveur, le mauvais nom.** Un collègue ne se souvient jamais des noms. Il tape l'adresse :
++
++{{step:ch14-exo-adresse}}
++
++L'adresse est juste, le mot de passe aussi, et le certificat est celui que nous avons installé nous-mêmes. Pourquoi est-ce refusé ? Et que lui conseillez-vous ?
++
++**2. La valise oubliée.** Avant de lire la réponse sous l'écran, prédisez ce que le serveur va afficher entre les crochets :
++
++{{step:ch14-exo-valise-vide}}
++
++### Correction
++
++**1. Le bon serveur, le mauvais nom.** Le certificat est une carte d'identité au nom de `SRV-ARPEGE`. Le poste a demandé `192.168.20.10`. Ce sont deux noms différents, et le poste n'a pas à deviner qu'ils désignent la même machine : c'est justement ce que ferait croire un imposteur.
++
++Le bon conseil est de taper le nom. Le mauvais, que l'on trouve partout sur Internet, est d'ajouter `-SkipCNCheck` dans les options de session. Cela revient à regarder la photo sur la carte et à se dire que tout le monde peut changer de tête.
++
++**2. La valise oubliée.** Rien du tout. Le bloc entre accolades part sur le serveur, et là-bas, personne n'a jamais défini `$service`. PowerShell ne se plaint pas : une variable inconnue est simplement vide. C'est ce qui rend cette erreur si pénible, surtout avec une commande qui efface.
++
++Il fallait la mettre dans la valise, avec `$using:` :
++
++{{step:ch14-exo-valise-pleine}}
++
++Cette fois, le nom a fait le voyage. Et nous avons refermé la session, pour ne pas laisser une porte entrouverte derrière un exercice.
++
+ ::: summary
+ - **WinRM** est actif d'origine sur un serveur : port **5985** en HTTP, **5986** en HTTPS.
+ - Hors domaine, le poste doit pouvoir identifier le serveur : `TrustedHosts` (jamais `*`), ou mieux, un certificat.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md
+index b45084c4c..2a7d21c2f 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md
+@@ -120,6 +120,29 @@ Et du point de vue du pirate :
+ 
+ Le 139 n'est plus là. Restent le 135 et le 445, ouverts à Internet tout entier. Nous ne pouvons pas arrêter ces deux programmes : l'un est vital pour Windows, l'autre pour la comptabilité. Il faut donc que quelqu'un, à l'entrée, trie les visiteurs. C'est tout l'objet du prochain chapitre.
+ 
++### À vous de jouer
++
++**1. Et chez Marie ?** Nous avons examiné le serveur sous toutes les coutures. Faites le même travail sur `PC-COMPTA`, le poste de Marie : que laisse-t-il écouter ? Pour chaque port, posez la question du chapitre : **qui en a besoin ?** L'un d'eux a été ouvert par nous. Lequel, et quand ?
++
++### Correction
++
++**1. Et chez Marie ?** La console du poste de Marie, en `Administrator` :
++
++{{step:ch15-exo-compta}}
++
++| Port | Qui en a besoin ? |
++|------|-------------------|
++| 135, 445 | personne au cabinet : Marie ne partage rien, elle **utilise** le partage du serveur |
++| 139 | personne, c'est NetBIOS, comme sur le serveur |
++| 5353, 5355 (UDP) | personne : les crieurs publics |
++| 5985 | nous : c'est WinRM, allumé au chapitre 14 |
++
++Le dernier est le plus instructif. Personne ne nous l'a imposé : nous l'avons ouvert un après-midi, pour administrer ce poste à distance, et sans cet exercice nous l'aurions peut-être oublié. C'est ainsi que naissent les ports mystérieux. Il nous servira encore plus loin dans le livre, alors nous le gardons, mais nous le **notons**.
++
++Le piège était de confondre « se connecter à un partage » et « partager ». Pour ouvrir `\\SRV-ARPEGE\Compta`, le poste n'a pas besoin d'écouter sur le 445 : c'est lui qui appelle. Seul celui qui répond au téléphone a besoin d'une sonnerie.
++
++Nous ne changeons rien ici pour l'instant. Les crieurs publics des postes se tairont d'un seul coup quand nous aurons un domaine, et le patron préfère que l'on ne visite pas les bureaux un par un.
++
+ ::: summary
+ - Un port ouvert est un **programme qui écoute** ; chaque programme qui écoute agrandit la **surface d'attaque**.
+ - `netstat -ano` et `Get-NetTCPConnection -State Listen` montrent l'intérieur ; `tasklist /svc` dit quels services se cachent dans un `svchost` ; `nmap` montre l'extérieur. Il faut les deux points de vue.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/16-fermer-par-defaut.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/16-fermer-par-defaut.md
+index ba4e21834..97175df75 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/16-fermer-par-defaut.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/16-fermer-par-defaut.md
+@@ -159,6 +159,44 @@ Nous connaissons aujourd'hui l'état exact du serveur, et nous savons qu'il est
+ 
+ Cela s'appelle un **état de référence** (*baseline*). Le jour où quelque chose vous semblera louche, il suffira de comparer. Gardez ce jour en tête : il arrive au prochain chapitre.
+ 
++### À vous de jouer
++
++**1. La règle de trop.** Hier soir, quelqu'un a créé une règle « juste pour dépanner » :
++
++{{step:ch16-exo-depannage}}
++
++Ce matin, le pirate est tout content :
++
++{{step:ch16-exo-pirate}}
++
++Faites comme si vous ne connaissiez pas le nom de cette règle, car dans la vraie vie, vous ne le connaîtrez pas. En partant du **port**, retrouvez-la, dites ce qui cloche, et réglez le problème.
++
++**2. Le balayage qui n'en est pas un.** Dans `pfirewall.log`, vous remarquez une autre adresse que celle du pirate, et elle insiste. Est-ce un second pirate ? Résumez le journal pour les adresses du cabinet, et donnez votre diagnostic.
++
++### Correction
++
++**1. La règle de trop.** Nous connaissons le chemin inverse, du port vers la règle :
++
++{{step:ch16-exo-trouver}}
++
++Deux autorisations pour le même port. La nôtre est réservée au cabinet, l'autre a `RemoteAddress : Any` : tout Internet. Et il suffit d'**une** règle qui dit oui. Notre belle règle étroite ne protégeait plus rien, tout en ayant l'air parfaite.
++
++L'erreur classique est de lire la bonne règle, de la trouver correcte, et de chercher la panne ailleurs. On ne vérifie pas une règle, on vérifie **toutes** celles qui parlent du port. La règle de dépannage est partie, et le pirate retrouve son mur :
++
++{{step:ch16-exo-ferme}}
++
++**2. Le balayage qui n'en est pas un.** Il venait de là :
++
++{{step:ch16-exo-compta}}
++
++Et le résumé du journal :
++
++{{step:ch16-exo-journal}}
++
++`PC-COMPTA`, trois fois le **même** port, le 5986. Un pirate essaie des portes au hasard ; celui-ci revient toujours devant la même. C'est un utilisateur, ou un programme, qui croit avoir le droit d'administrer le serveur à distance. On ne bloque pas le poste : on va voir Marie, et on lui demande gentiment qui a travaillé sur son ordinateur ce matin.
++
++Et surtout, on n'ouvre pas le port pour faire cesser le bruit. Le 5986 est réservé à `PC-ADMIN`, et il l'est pour une bonne raison.
++
+ ::: summary
+ - **Tout interdire, puis autoriser le nécessaire** : `Set-NetFirewallProfile -DefaultInboundAction Block`, sur les **trois** profils.
+ - L'ordre de décision : une règle qui bloque, puis une règle qui autorise, puis l'action par défaut. Les réponses aux conversations commencées par le serveur passent toujours.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/18-les-mises-a-jour.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/18-les-mises-a-jour.md
+index d6d34c35e..53d206781 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/18-les-mises-a-jour.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/18-les-mises-a-jour.md
+@@ -223,6 +223,28 @@ WSUS est ancien : Microsoft a annoncé en 2024 qu'il ne recevrait plus de nouvea
+ 
+ Windows Update s'occupe de Windows. Il ne connaît ni le logiciel de comptabilité, ni le lecteur de PDF, ni le navigateur s'il n'est pas de Microsoft, ni le serveur Linux de sauvegarde, ni le routeur. Tenez une liste : une ligne par logiciel, sa version, et l'endroit où son éditeur publie ses correctifs. Un quart d'heure par mois suffit, le deuxième mercredi par exemple : Microsoft publie ses correctifs le deuxième **mardi** de chaque mois, le fameux *Patch Tuesday*.
+ 
++### À vous de jouer
++
++**1. Deux chiffres à l'envers.** Sur `PC-COMPTA`, quelqu'un a retapé à la main l'adresse du serveur WSUS. Depuis, la recherche échoue :
++
++{{step:ch18-exo-panne}}
++
++Le code est `0x80072EE2`. Avant de le chercher sur Internet, posez-vous deux questions : **à qui** ce poste demande-t-il ses mises à jour, et ce port-là répond-il ? Trouvez la faute et corrigez-la.
++
++### Correction
++
++**1. Deux chiffres à l'envers.** Le code veut dire « délai dépassé » : le poste a frappé, personne n'a ouvert. Relisons donc l'adresse, et frappons nous-mêmes à la bonne porte :
++
++{{step:ch18-exo-chercher}}
++
++Le serveur répond très bien sur le **8530**. Mais `WUServer` dit **8350**. Deux chiffres inversés, comme sur un numéro de téléphone, et une seconde valeur, `WUStatusServer`, restée juste à côté pour nous narguer. Corrigeons :
++
++{{step:ch18-exo-reparer}}
++
++Plus d'erreur, et zéro mise à jour manquante.
++
++Le mauvais réflexe serait d'effacer la stratégie pour que le poste retourne chez Microsoft. La recherche marcherait, et vous n'auriez plus aucune nouvelle de ce poste dans le tableau de WSUS. Un poste muet ne se plaint pas ; c'est bien le problème.
++
+ ::: summary
+ - `ver` donne la révision de Windows, `Get-HotFix` les correctifs installés. Une mise à jour **cumulative** contient toutes les précédentes.
+ - **WSUS** distribue sur le port 8530 ce qu'un administrateur a **approuvé**, groupe par groupe : `Get-WsusUpdate`, `Approve-WsusUpdate`.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/19-l-antivirus.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/19-l-antivirus.md
+index 50412a515..dd32f3e89 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/19-l-antivirus.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/19-l-antivirus.md
+@@ -187,6 +187,24 @@ Souvenez-vous du chapitre 17 : la porte dérobée n'utilisait que des outils de
+ 
+ Il reste une barrière parmi d'autres. Celles des chapitres précédents gardent leur rôle : comme Sophie n'est pas administratrice, un programme malveillant qui passe entre les mailles n'aura que les droits de Sophie.
+ 
++### À vous de jouer
++
++**1. L'exclusion étroite.** L'éditeur du logiciel de comptabilité rappelle. Son `calcul.exe` est, dit-il, « injustement soupçonné ». Cette fois, vous n'excluez pas le dossier, mais **ce fichier-là**. Un virus déposé juste à côté, dans le même dossier, passera-t-il ? Faites votre pronostic, demandez son avis à `MpCmdRun`, puis essayez avec notre faux virus. N'oubliez pas de retirer l'exclusion.
++
++### Correction
++
++**1. L'exclusion étroite.** Demandons d'abord à Defender ce qu'il a compris :
++
++{{step:ch19-exo-exclusion}}
++
++L'exclusion vaut pour `calcul.exe` et pour lui seul. Déposons maintenant EICAR à côté :
++
++{{step:ch19-exo-essai}}
++
++`facture.com` n'a pas survécu une seconde, et `clients.csv` va bien. Comparez avec l'exclusion de dossier de tout à l'heure : la même demande de l'éditeur, le même dossier, et une différence énorme.
++
++Est-ce parfait ? Non. Un pirate qui connaît l'exclusion nommera son programme `calcul.exe`. C'est pourquoi on l'a retirée, et pourquoi la bonne réponse à un éditeur reste : « envoyez le fichier à Microsoft pour analyse ». L'exclusion étroite est un pansement ; l'exclusion large est une porte.
++
+ ::: summary
+ - `Get-MpComputerStatus` dit si Defender travaille, et surtout **de quand datent ses signatures**.
+ - Le fichier **EICAR** sert à essayer un antivirus sans danger.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/20-les-services-inutiles.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/20-les-services-inutiles.md
+index af9fcbbb9..6a3a2b89e 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/20-les-services-inutiles.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/20-les-services-inutiles.md
+@@ -220,6 +220,36 @@ Et l'inventaire, pour finir. Comparons la photo d'avant et celle d'après :
+ 
+ Douze services de moins, tous choisis, et `services.csv` rejoint `ports.txt` et `regles.txt` dans `C:\Administration`. Le jour où un service apparaîtra, vous le saurez en une commande.
+ 
++### À vous de jouer
++
++**1. Le service au nom bizarre.** Dans la liste, un collègue remarque `LanmanServer`. « LAN Man, ça date des années 1980, ça doit être un vieux truc. Je l'arrête ? » Trouvez à quoi il sert, puis prédisez : qui va vous téléphoner en premier ? Le soir, quand le cabinet est vide, faites l'essai, et remettez tout en marche.
++
++**2. Le chemin du fax.** Un logiciel de télécopie s'est installé dans `C:\Program Files\Outil Fax`, un dossier où les utilisateurs ne peuvent pas écrire. Son service a pourtant le même défaut que celui de la copie de nuit. Retrouvez-le et corrigez-le. Est-ce aussi grave que tout à l'heure ?
++
++### Correction
++
++**1. Le service au nom bizarre.** Son nom est vieux, mais sa description est claire :
++
++{{step:ch20-exo-serveur}}
++
++C'est le partage de fichiers. Marie serait la première à vous appeler :
++
++{{step:ch20-exo-marie}}
++
++Remettons-le en marche tout de suite, et vérifions :
++
++{{step:ch20-exo-relancer}}
++
++Le service tourne, il démarre toujours avec Windows, la liste des ports est la même qu'avant, et les partages sont revenus tout seuls. L'erreur était de juger un service sur son nom. Chez Microsoft, les vieux noms cachent souvent les services les plus utiles, justement parce que personne n'ose plus y toucher.
++
++**2. Le chemin du fax.** Notre recherche le trouve, et la même correction s'applique. Comme personne n'envoie plus de fax, nous l'avons ensuite supprimé :
++
++{{step:ch20-exo-telecopie}}
++
++Était-ce aussi grave ? Pas aujourd'hui. Windows essaierait `C:\Program.exe`, puis `C:\Program Files\Outil.exe`, et Julien ne peut écrire ni à la racine du disque, ni dans `Program Files`. Il faut **deux** défauts pour faire une brèche : un chemin ambigu et un dossier ouvert.
++
++On corrige quand même. Un droit de trop, ajouté dans deux ans pour « dépanner » un logiciel, et le premier défaut attendait déjà le second.
++
+ ::: summary
+ - Un **service** tourne sans session ouverte. `Status` dit ce qu'il fait maintenant, `StartType` ce qu'il fera au démarrage.
+ - `LocalSystem` peut tout. Un service qui n'en a pas besoin doit tourner en `LocalService` ou en `NetworkService`.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/22-le-registre.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/22-le-registre.md
+index 49846e4d3..163a48bdd 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/22-le-registre.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/22-le-registre.md
+@@ -247,6 +247,36 @@ Le jour où quelqu'un aura « nettoyé le registre » avec un logiciel miracle,
+ 
+ Notre serveur est maintenant bien fermé. Mais tout ce que nous avons fait se passe **sur lui**. S'il tombe, il n'y a plus rien derrière. Au prochain chapitre, nous allons donc placer un garde devant.
+ 
++### À vous de jouer
++
++**1. Le retour du fichier `.reg`.** Dans une clé d'essai, on écrit `Pain` à 1 et `Lait` à 2, puis on exporte. Ensuite, on change `Pain` en 12, on supprime `Lait`, et on ajoute `Biere` à 6 :
++
++{{step:ch22-exo-prediction}}
++
++On importe maintenant le fichier. Que contiendra la clé ? Écrivez les trois valeurs avant de regarder.
++
++**2. Trente minutes, ou presque.** Un collègue trouve notre `MaxIdleTime` illisible. « Un million huit cent mille, qui peut comprendre ça ? » Il le remplace par quelque chose de plus humain :
++
++{{step:ch22-exo-collegue}}
++
++Pourquoi n'a-t-il reçu aucune erreur ? La limite s'applique-t-elle encore ? Réparez sans avoir à ressortir la calculatrice.
++
++### Correction
++
++**1. Le retour du fichier `.reg`.**
++
++{{step:ch22-exo-retour}}
++
++`Pain` est revenu à 1, `Lait` est ressuscité, et `Biere` est restée. L'importation **écrit** ce que contient le fichier, elle ne retire rien. Si vous aviez parié sur la disparition de la bière, vous pensiez à une photo que l'on remet en place. C'est plutôt une liste de courses : ce qui n'est pas dessus reste dans le frigo.
++
++La clé et le fichier sont partis à la poubelle : ils n'avaient pas d'autre but.
++
++**2. Trente minutes, ou presque.** Le registre range ce qu'on lui donne. « 30 minutes » est un texte tout à fait correct, donc `REG_SZ`, donc aucune erreur. Mais le Bureau à distance attend un **nombre**. Il trouve du texte, il l'ignore, et les sessions oubliées ne se ferment plus. Rien ne vous préviendra : seul `reg query` montre le type, et sa ligne détonne à côté de `MaxDisconnectionTime`.
++
++{{step:ch22-exo-type}}
++
++Laissons PowerShell faire la multiplication : trente minutes, soixante secondes, mille millisecondes. La valeur est redevenue un `REG_DWORD`. Le `0x1b7740` de `reg query` et le `1800000` de `Get-ItemProperty` sont le même nombre, l'un en hexadécimal, l'autre comme à l'école.
++
+ ::: summary
+ - Le registre est une armoire : des **ruches**, des **clés**, des **valeurs**. `HKLM` pour la machine, `HKCU` pour la personne connectée.
+ - Une valeur a un **type**. Un `REG_SZ` à la place d'un `REG_DWORD`, et le réglage ne fait rien.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/23-le-routeur-en-premiere-ligne.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/23-le-routeur-en-premiere-ligne.md
+index fe2919d99..9708984a7 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/23-le-routeur-en-premiere-ligne.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/23-le-routeur-en-premiere-ligne.md
+@@ -234,6 +234,54 @@ Le patron repasse. « Alors, la boîte ? » Elle filtre, elle note, et elle ne p
+ 
+ Mais le routeur et le serveur écrivent maintenant beaucoup de choses, et personne ne les lit. C'est justement le sujet du prochain chapitre.
+ 
++### À vous de jouer
++
++**1. La ligne qui ne sert à rien.** Paul vous demande si `PC-COMPTA` pourrait joindre le serveur de sauvegarde en SSH, juste pour un essai. Un collègue ajoute la ligne qu'il faut, à la fin de la liste :
++
++{{step:ch23-exo-trop-tard}}
++
++Et rien ne change :
++
++{{step:ch23-exo-refus}}
++
++La ligne est pourtant juste : bonne source, bonne destination, bon port. Lisez la liste, trouvez pourquoi, et faites en sorte que l'essai passe. Ensuite, retirez tout.
++
++**2. Qui a dit non ?** Deux essais échouent, l'un depuis `PC-COMPTA`, l'autre depuis `PC-ADMIN` :
++
++{{step:ch23-exo-compta}}
++
++{{step:ch23-exo-admin}}
++
++Nous avons maintenant **deux** gardes : le routeur et le pare-feu de Windows. Pour chaque essai, lequel des deux a refusé ? Trouvez une preuve, pas une impression.
++
++### Correction
++
++**1. La ligne qui ne sert à rien.**
++
++{{step:ch23-exo-lire}}
++
++Un routeur lit de haut en bas et s'arrête à la **première** ligne qui correspond. La ligne 100 interdit tout le réseau des serveurs ; elle est lue avant la 130, qui ne le sera jamais. Le compteur le montre : la 100 compte des correspondances, la 130 n'en affiche aucune. Il faut passer devant :
++
++{{step:ch23-exo-avant}}
++
++{{step:ch23-exo-passe}}
++
++Au chapitre 12, l'ordre des règles de Windows ne changeait rien. Ici, il change tout. C'est la différence entre les deux gardes, et la source de bien des soirées perdues.
++
++L'essai est fini, le serveur de sauvegarde retrouve sa tranquillité :
++
++{{step:ch23-exo-retirer}}
++
++**2. Qui a dit non ?** Chaque garde tient son carnet. Celui du routeur d'abord :
++
++{{step:ch23-exo-routeur}}
++
++L'essai de `PC-COMPTA` y est, refusé par le routeur : le paquet n'a jamais atteint le serveur. Celui de `PC-ADMIN` n'y est pas, car la première ligne de notre liste laisse passer ce poste vers les serveurs. Cherchons-le chez Windows :
++
++{{step:ch23-exo-serveur}}
++
++`DROP` : c'est le pare-feu de Windows qui a refusé. Du côté du poste, les deux pannes se ressemblent parfaitement ; `TcpTestSucceeded` vaut `False` dans les deux cas. Sans les carnets, vous auriez une chance sur deux de modifier le mauvais appareil, et de passer l'après-midi à vous demander pourquoi rien ne bouge.
++
+ ::: summary
+ - Le pare-feu d'une machine ne protège qu'elle. Le routeur filtre **tout ce qui change de réseau**, mais rien de ce qui reste dans le même.
+ - Une ACL se lit **de haut en bas**, s'arrête à la première ligne qui correspond, et se termine par un refus invisible. Elle n'agit qu'une fois accrochée à une interface, en `in` ou en `out`.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/24-l-audit.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/24-l-audit.md
+index 5709a85dc..7a4596c8a 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/24-l-audit.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/24-l-audit.md
+@@ -195,6 +195,40 @@ Une commande, et des semaines d'histoire ont disparu : les connexions, les compt
+ 
+ C'est une alarme, pas une preuve. Le défaut n° 9 est fermé, et le n° 10 vient de vous montrer pourquoi il figurait dans la liste. Au prochain chapitre, les journaux déménagent.
+ 
++### À vous de jouer
++
++**1. Le cahier muet.** Un collègue a trouvé que le serveur « écrivait beaucoup », et il a fait un peu de silence. Quelqu'un lit ensuite le fichier des clients :
++
++{{step:ch24-exo-muet}}
++
++Oubliez que vous venez de lire la commande. Vous savez seulement que `C:\Administration\audit.csv` contient la bonne recette. Trouvez ce qui a changé, qui l'a changé, et remettez tout en place d'un seul geste.
++
++**2. Deux lectures, deux traces.** Sophie copie `clients.csv` depuis le réseau. Au même moment, vous l'ouvrez dans la console du serveur. Deux événements 4663 s'écrivent. Quel champ sera différent, en dehors du nom de compte ? Répondez avant de regarder.
++
++### Correction
++
++**1. Le cahier muet.** On photographie la stratégie du moment, et on la compare à la bonne :
++
++{{step:ch24-exo-comparer}}
++
++La flèche `<=` montre la ligne de notre recette, `=>` celle du serveur : `File System` est passé à `No Auditing`. Et l'événement **4719**, « la stratégie d'audit a été modifiée », donne le nom du coupable. Windows écrit celui-ci même quand on lui demande de se taire : faire taire un témoin, c'est déjà un témoignage.
++
++Pas besoin de retrouver la bonne ligne `auditpol /set` :
++
++{{step:ch24-exo-restaurer}}
++
++L'erreur classique est de tout réactiver « pour être sûr ». Vous auriez réparé le silence en inventant le vacarme. Notez aussi ce qui est perdu pour de bon : la lecture du fichier, tout à l'heure, n'a laissé aucune trace. On répare l'avenir, jamais le passé.
++
++**2. Deux lectures, deux traces.** Sophie se sert par le réseau :
++
++{{step:ch24-exo-sophie}}
++
++Puis c'est notre tour, et nous comparons :
++
++{{step:ch24-exo-qui}}
++
++Pour Sophie, processus `0x4` et pas de programme : c'est Windows qui a ouvert le fichier à sa place, à travers le partage. Pour nous, `pwsh.exe`, avec son numéro. Vous savez donc, sans interroger personne, si le coupable était devant le serveur ou de l'autre côté du câble.
++
+ ::: summary
+ - Windows n'écrit que ce qu'on lui demande : `auditpol /get` montre la **stratégie d'audit**, `auditpol /set` la change.
+ - D'origine : les comptes (**4720**, **4732**, **4726**, **4740**) et les sessions (**4624**, **4625**, **4634**, **4672**). À ajouter : programmes (**4688**), services (**4697**), tâches (**4698**), fichiers (**4663**).
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/25-les-journaux-qui-partent.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/25-les-journaux-qui-partent.md
+index 5086c255b..6bba3ea56 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/25-les-journaux-qui-partent.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/25-les-journaux-qui-partent.md
+@@ -205,6 +205,42 @@ Et pour l'œil humain, voici la ronde que nous ferons désormais :
+ 
+ Dix minutes avec le café. Le **défaut n° 10** est fermé, et avec lui le dernier de la liste.
+ 
++### À vous de jouer
++
++**1. Dressez le portrait.** Le téléphone sonne : Sophie ne peut plus rien ouvrir « depuis la nouvelle tablette ». Sur le réseau, voici ce qui se passe :
++
++{{step:ch25-exo-tablette}}
++
++En **une** commande, faites apparaître sur la même ligne l'adresse, le compte et le nombre d'échecs. À quelle ligne du tableau des portraits cela ressemble-t-il ?
++
++**2. Un silence suspect.** Un quart d'heure plus tard, sur `SRV-SAUVEGARDE`, vous cherchez les journaux immobiles depuis plus de dix minutes :
++
++{{step:ch25-exo-silence}}
++
++Notre serveur ne dit plus rien. Est-il éteint, attaqué, ou simplement en panne de facteur ? Trouvez la cause, et surtout **qui** en est responsable. Puis réparez : a-t-on perdu des lignes ?
++
++### Correction
++
++**1. Dressez le portrait.** On regroupe sur les deux champs à la fois, en les collant dans un même texte :
++
++{{step:ch25-exo-portrait}}
++
++Une adresse, un compte, plusieurs échecs : un appareil resté sur l'ancien mot de passe. Rien à voir avec les cinq comptes de tout à l'heure, essayés une fois chacun. On corrige la tablette avant le cinquième essai, sinon c'est le compte de Sophie qui se verrouille, et elle rappellera.
++
++**2. Un silence suspect.** Le serveur tourne, la réception aussi. Reste le facteur :
++
++{{step:ch25-exo-chercher}}
++
++`Arpege-Journaux` est **Disabled**, et l'événement **4701**, « tâche désactivée », nomme l'auteur. Le voici, son geste, avec un quart d'heure de retard :
++
++{{step:ch25-exo-couper}}
++
++C'était nous, bien sûr. Un intrus aurait fait exactement la même chose, et c'est pour cela que le silence est une alerte.
++
++{{step:ch25-exo-rattrape}}
++
++`find` ne trouve plus rien d'immobile, et le 4701 lui-même est arrivé à bon port. Le marque-page a fait son travail : rien n'est perdu, tant que personne ne vide le journal pendant la pause. Un intrus soigneux ferait les deux.
++
+ ::: summary
+ - Un journal **circulaire** écrase ses plus vieilles lignes : `wevtutil gl` pour voir, `wevtutil sl /ms:` pour agrandir.
+ - `Get-WinEvent -FilterHashtable` trie **dans** le journal. `Where-Object` lit tout, puis jette.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/27-un-domaine-pour-le-cabinet.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/27-un-domaine-pour-le-cabinet.md
+index 626f3762a..6c4b2e949 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/27-un-domaine-pour-le-cabinet.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/27-un-domaine-pour-le-cabinet.md
+@@ -207,6 +207,24 @@ Oui, et il trouve `srv-arpege.arpege.lan` : en entrant dans le domaine, notre se
+ 
+ Mille ports, mille silences. La clé de toutes les portes est bien gardée.
+ 
++### À vous de jouer
++
++**1. Le réseau marche, le domaine non.** Marie ne peut plus ouvrir ce qui dépend du domaine. Un cousin du patron a « réglé Internet » sur `PC-COMPTA`. Vous faites deux essais :
++
++{{step:ch27-exo-panne}}
++
++Le contrôleur répond au `ping`, et pourtant le poste jure que le domaine n'existe pas. Comment est-ce possible ? Trouvez le réglage fautif et corrigez-le.
++
++### Correction
++
++**1. Le réseau marche, le domaine non.** `ping` vers une adresse ne demande rien à personne : le chemin est bon, c'est tout ce qu'il prouve. `nltest` part d'un **nom**, et pour cela il interroge le DNS. Lequel ?
++
++{{step:ch27-exo-dns}}
++
++`192.168.10.1`, c'est le routeur. Le cousin a mis « la box », comme à la maison. Elle ne sait rien d'`arpege.lan`, puisque ce nom n'existe que chez nous. Avec l'adresse de `SRV-DOMAINE`, le poste retrouve son contrôleur dans la seconde.
++
++L'erreur classique, devant cet écran, est de sortir le poste du domaine pour l'y faire rentrer. C'est long, il faut deux redémarrages, et cela échoue de toute façon : sans le bon DNS, il ne trouvera pas la porte d'entrée. Une autre erreur, plus discrète, consiste à ajouter la box en **second** serveur DNS « au cas où ». Le jour où le premier tarde à répondre, le poste se tourne vers la box, et la panne devient intermittente. Ce sont les pires.
++
+ ::: summary
+ - Hors domaine, chaque machine a **ses** comptes. Un domaine les remplace par un annuaire commun, **Active Directory**, tenu par un **contrôleur de domaine**.
+ - Un contrôleur de domaine ne rend **aucun autre service**, et son adresse est fixe.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/28-un-compte-pour-chacun.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/28-un-compte-pour-chacun.md
+index 4fe510387..88b866810 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/28-un-compte-pour-chacun.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/28-un-compte-pour-chacun.md
+@@ -137,6 +137,30 @@ Fausse alerte, d'ailleurs : Sophie avait seulement pris son après-midi. Nous la
+ 
+ `Guest`, l'invité que nous n'avons jamais invité, et `krbtgt`, le compte dont le secret signe tous les bracelets. Il est toujours désactivé, c'est normal : personne ne doit ouvrir de session avec lui.
+ 
++### À vous de jouer
++
++**1. Paul remplace Marie.** Marie prend une semaine de congé, et Paul tiendra la comptabilité. Il doit pouvoir modifier `Compta` pendant ce temps, et plus du tout ensuite. Combien de commandes faut-il, sur quelle machine, et faut-il toucher aux droits du dossier ? Une fois que c'est fait, Paul dit que « ça ne marche pas », alors que sa session est ouverte depuis ce matin. Que lui répondez-vous ?
++
++### Correction
++
++**1. Paul remplace Marie.** Une seule commande, sur le contrôleur, et aucun droit à changer :
++
++{{step:ch28-exo-remplacant}}
++
++Le dossier connaît `GG-Comptabilite`. Paul vient d'y entrer, et il hérite de tout ce que le groupe peut faire. Dans une session **ouverte après** le changement :
++
++{{step:ch28-exo-paul}}
++
++C'est la réponse à lui donner : « fermez votre session et rouvrez-la ». La liste de vos groupes est écrite dans vos tickets, au moment où l'on vous les remet. Paul se promène avec un bracelet imprimé ce matin, sur lequel la comptabilité ne figure pas. Personne ne le corrigera au stylo.
++
++L'erreur classique est de croire que la commande a échoué, puis d'ajouter `ARPEGE\paul` directement sur le dossier. Cela marche… et dans deux ans, quelqu'un se demandera pourquoi l'accueil lit les comptes.
++
++La semaine est finie, Marie est bronzée :
++
++{{step:ch28-exo-fin}}
++
++Une ligne pour entrer, une ligne pour sortir. Retenez la même précaution dans l'autre sens : tant que Paul garde sa session, son ancien bracelet reste valable. Quand on retire un droit pour de bon, on fait aussi fermer la session.
++
+ ::: summary
+ - Un compte de domaine existe **une fois** et sert partout. `ARPEGE\marie` et `marie@arpege.lan` désignent la même personne.
+ - Les droits vont à des **groupes** du domaine, sur le NTFS **et** sur le partage.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/29-des-reglages-pour-tous.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/29-des-reglages-pour-tous.md
+index bb995333e..e47374590 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/29-des-reglages-pour-tous.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/29-des-reglages-pour-tous.md
+@@ -131,6 +131,36 @@ Et quand un poste ne se comporte pas comme prévu, suivez toujours le même chem
+ 2. Si elle n'y est pas : la machine est-elle dans le bon tiroir ? Le lien existe-t-il, est-il activé ?
+ 3. Si elle y est : une autre GPO, plus proche, dit-elle le contraire ?
+ 
++### À vous de jouer
++
++**1. La stratégie égarée.** Vous voulez interdire la caméra sur l'écran verrouillé de tous les postes. Un collègue prépare la stratégie :
++
++{{step:ch29-exo-egaree}}
++
++Tout a l'air parfait : elle existe, elle est active, elle contient un réglage. Mais sur `PC-COMPTA`, après un `gpupdate /force` :
++
++{{step:ch29-exo-absente}}
++
++Pas de trace de `Postes - camera`. Relisez la première commande du collègue. Où est l'erreur ? Corrigez-la, vérifiez, puis retirez cette stratégie d'essai.
++
++### Correction
++
++**1. La stratégie égarée.** Elle est liée au tiroir `Personnel`. Or `NoLockScreenCamera` s'écrit dans `HKLM` : c'est un réglage de **machine**. Dans `Personnel`, il n'y a que des gens. La stratégie attend donc un ordinateur qui ne viendra jamais, et personne ne vous le signale. Déplaçons le lien :
++
++{{step:ch29-exo-deplacer}}
++
++{{step:ch29-exo-appliquee}}
++
++Cette fois, elle arrive. Si vous aviez lancé `gpupdate` dix fois en espérant mieux, vous n'êtes pas seul. Devant une stratégie absente, on pose toujours la même question : **où est rangé l'objet que je veux régler**, et le lien est-il au-dessus de lui ?
++
++Ce n'était qu'un essai, retirons-la :
++
++{{step:ch29-exo-retirer}}
++
++{{step:ch29-exo-poste}}
++
++La valeur a quitté le poste avec sa stratégie. C'est l'avantage des clés `Policies` : elles se remplissent et se vident toutes seules. Un réglage écrit à la main, lui, resterait là jusqu'à la retraite de la machine.
++
+ ::: summary
+ - Une **GPO** est une liste de réglages rangée dans l'annuaire ; la plupart sont des valeurs de **registre**.
+ - Une GPO par sujet, avec un nom parlant. On ne surcharge pas les deux GPO d'origine.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/30-laps.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/30-laps.md
+index 43aa2ab75..681575877 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/30-laps.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/30-laps.md
+@@ -128,6 +128,30 @@ LAPS sait aussi gérer le compte de restauration des contrôleurs de domaine, ce
+ 
+ Une dernière question se pose : à quoi sert encore le compte local `Administrator`, maintenant que le support a `GG-Support` ? À un seul moment, celui où le poste **ne joint plus le domaine** : carte réseau en panne, câble coupé, relation de confiance rompue. C'est une issue de secours. On la garde fermée, avec une clé unique, et on vérifie de temps en temps qu'elle s'ouvre.
+ 
++### À vous de jouer
++
++**1. Périmé, et alors ?** Le technicien a utilisé le mot de passe de `PC-ADMIN` au téléphone, dans le train. Il faut le changer. Sur le contrôleur, vous le déclarez périmé, puis vous le relisez aussitôt :
++
++{{step:ch30-exo-perimer}}
++
++Quelqu'un qui a entendu l'ancien mot de passe peut-il encore entrer, à cet instant ? Comment le savez-vous ? Faites le nécessaire pour que ce soit non.
++
++### Correction
++
++**1. Périmé, et alors ?** Oui, il peut encore entrer. Regardez `PasswordUpdateTime` : la date n'a pas bougé. Seule `ExpirationTimestamp` a changé. Vous avez collé une étiquette « à changer » dans l'annuaire, et l'annuaire ne change jamais le mot de passe d'un poste. C'est le **poste** qui s'en charge, quand il fait son tour. S'il est éteint, ou dans une valise, rien ne se passe.
++
++Ne l'attendons pas :
++
++{{step:ch30-exo-passage}}
++
++Silencieux, comme d'habitude. Le contrôleur, lui, a la réponse :
++
++{{step:ch30-exo-change}}
++
++La date est neuve, et l'échéance repart pour trente jours. L'ancien mot de passe ne vaut plus rien.
++
++L'erreur est de confondre l'**ordre** et le **travail**. Une commande qui réussit sur le contrôleur prouve que la demande est partie ; pour savoir si elle est exécutée, on regarde `PasswordUpdateTime`. C'est vrai pour LAPS, pour les stratégies de groupe, et un peu aussi pour les collègues.
++
+ ::: summary
+ - Le même mot de passe d'administrateur local sur tous les postes permet le **mouvement latéral** : un poste piégé ouvre tous les autres.
+ - **LAPS** donne à chaque machine un mot de passe unique, aléatoire, renouvelé, rangé chiffré dans l'annuaire.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/32-le-disque-chiffre.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/32-le-disque-chiffre.md
+index 41b0d7a16..ffe4d1a5c 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/32-le-disque-chiffre.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/32-le-disque-chiffre.md
+@@ -202,6 +202,37 @@ Autrement dit, BitLocker ne remplace rien de ce que nous avons fait avant. Il fe
+ 
+ Deux lignes, deux `On`. Le patron peut retourner petit-déjeuner.
+ 
++### À vous de jouer
++
++**1. Verrouillé, puis redémarré.** Vous verrouillez `D:`, puis vous redémarrez le serveur sans taper le moindre mot de passe. Au retour, `D:` sera-t-il ouvert ou fermé ? Écrivez votre réponse, et surtout votre **pourquoi**.
++
++**2. La pire perte.** Listez les protecteurs des deux disques. Pour chacun des accidents suivants, dites si les données de `C:` et de `D:` sont encore lisibles, et avec quoi : la carte mère grille ; quelqu'un oublie le mot de passe de `D:` ; la feuille des clés de secours brûle ; la feuille brûle **et** la carte mère grille.
++
++### Correction
++
++**1. Verrouillé, puis redémarré.**
++
++{{step:ch32-exo-verrou}}
++
++{{step:ch32-exo-reveil}}
++
++Ouvert ! `Lock-BitLocker` ne ferme que jusqu'au prochain démarrage. `AutoUnlockEnabled` vaut `True` : la clé de `D:` est rangée sur `C:`, et dès que `C:` s'ouvre, grâce à la puce TPM, il ouvre `D:` à son tour. L'un tient la main de l'autre.
++
++Si vous avez répondu « fermé », vous comptiez sur le verrou pour protéger `D:` d'un voleur qui emporterait le serveur **entier**. Il ne le fait pas. Ce qui le protège encore, à ce moment-là, c'est l'écran de connexion de Windows, donc nos mots de passe.
++
++**2. La pire perte.**
++
++{{step:ch32-exo-protecteurs}}
++
++| Accident | `C:` | `D:` |
++|----------|------|------|
++| la carte mère grille, et la puce avec elle | clé de secours | mot de passe ou clé de secours |
++| mot de passe de `D:` oublié | rien ne change | ouverture automatique, ou clé de secours |
++| la feuille des clés brûle | la puce ouvre toujours | mot de passe ou ouverture automatique |
++| la feuille brûle **et** la carte mère grille | **perdu** | le mot de passe, si quelqu'un s'en souvient |
++
++Un protecteur est une clé de plus, et **une** suffit. Le danger n'est donc pas d'en perdre une, c'est de ne pas s'en apercevoir. Le jour où la feuille brûle, on en imprime une neuve le jour même, tant que la puce répond encore. Et si vous avez pensé « de toute façon, il y a la sauvegarde », gardez cette idée : elle a son propre chapitre.
++
+ ::: summary
+ - Les droits NTFS sont appliqués par Windows. Un disque branché ailleurs n'a plus de gardien : seul le **chiffrement** le protège.
+ - `Install-WindowsFeature BitLocker`, puis un redémarrage. `Get-BitLockerVolume` montre l'état : on veut `FullyEncrypted` **et** `On`.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/33-le-site-en-https.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/33-le-site-en-https.md
+index 3bec173c8..edb0a577e 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/33-le-site-en-https.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/33-le-site-en-https.md
+@@ -174,6 +174,32 @@ Et pour finir, un coup d'œil depuis la rue :
+ 
+ Rien n'a changé pour lui. C'est le but.
+ 
++### À vous de jouer
++
++**1. Le grand nettoyage.** Quelqu'un a « fait le ménage » dans les certificats de `PC-ADMIN`, et l'agenda ne s'ouvre plus :
++
++{{step:ch33-exo-panne}}
++
++Le serveur est-il en panne ? Les autres postes sont-ils touchés ? Réparez sans désactiver la vérification.
++
++**2. L'échéance.** Notre recherche des certificats qui expirent dans les trente jours ne montre rien. Que montrera-t-elle si l'on regarde quatre cents jours devant soi ? Déduisez-en la date à noter dans l'agenda du cabinet.
++
++### Correction
++
++**1. Le grand nettoyage.** Le serveur va très bien, et Marie travaille. Le message parle du **poste** : il reçoit un certificat signé par quelqu'un qu'il ne connaît plus. La confiance se range sur la machine qui vérifie, pas sur celle qui présente. Nous avions gardé une copie du certificat ; rendons-la au magasin :
++
++{{step:ch33-exo-reparer}}
++
++`401 0` : le site demande un mot de passe, comme il se doit, et la vérification du certificat donne 0, aucune erreur.
++
++La tentation, c'est `-k`, ou le bouton « continuer quand même » du navigateur. La page s'ouvre, et le prochain imposteur passera par le même bouton. Remarquez aussi que l'on a comparé l'empreinte avant d'importer : elle doit être celle que le serveur affiche. Une confiance se donne en connaissance de cause.
++
++**2. L'échéance.**
++
++{{step:ch33-exo-dates}}
++
++Rien à trente jours, notre certificat à quatre cents : il expire donc dans l'année, comme `NotAfter` nous l'avait dit. Notez la date avec **un mois d'avance**, et le nom de celui qui s'en occupe. Un certificat expire toujours pendant les vacances de la seule personne qui savait le renouveler.
++
+ ::: summary
+ - `Basic` n'est pas du chiffrement : le mot de passe voyage en **base64**, lisible par tous.
+ - **TLS** apporte deux choses : une conversation illisible, et la preuve de l'identité du serveur.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/35-sauvegarder.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/35-sauvegarder.md
+index 3d0f7a262..78b194f8d 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/35-sauvegarder.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/35-sauvegarder.md
+@@ -191,6 +191,26 @@ C'est la panne la plus fréquente, et la plus sournoise : elle ne fait aucun bru
+ 
+ Il nous reste à commettre l'erreur de tout le monde : croire que nous avons terminé.
+ 
++### À vous de jouer
++
++**1. Un octet de trop.** Un disque vieillit, un bit se retourne, et personne ne s'en rend compte. Imitons-le, mais **sur une copie de la copie**, dans `/tmp` :
++
++{{step:ch35-exo-abimer}}
++
++Un seul caractère a été ajouté, à un seul fichier. Rien n'a changé à l'œil nu. Comment le découvrir, et combien de fichiers seront signalés ? Une fois la réponse trouvée, jetez cette copie abîmée.
++
++### Correction
++
++**1. Un octet de trop.** C'est le travail des empreintes :
++
++{{step:ch35-exo-controler}}
++
++**Un** fichier en `FAILED`, tous les autres en `OK`. Une empreinte ne dit pas combien a changé, ni où : un octet ou la moitié du fichier, le résultat est le même, « ce n'est plus lui ». Et le code de retour vaut 1 au lieu de 0 : un script peut donc s'en apercevoir, même la nuit.
++
++Si vous aviez comparé les **tailles**, vous auriez gagné cette fois-ci, à un octet près. Mais un bit retourné ne change pas la taille. Et si vous aviez recalculé `empreintes.txt` pour que « tout redevienne vert »… vous auriez réussi à certifier un fichier abîmé.
++
++Voilà pourquoi une copie ne se croit pas sur parole. Celle du coffre, à laquelle nous n'avons pas touché, a gardé ses empreintes et ses droits en lecture seule.
++
+ ::: summary
+ - On sauvegarde ce qu'on ne sait pas refabriquer : les données, nos scripts, l'**état du système**.
+ - **RPO** : combien de travail on accepte de perdre. **RTO** : combien de temps on accepte d'attendre.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/36-restaurer.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/36-restaurer.md
+index 8b801dd27..f269dcdda 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/36-restaurer.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/36-restaurer.md
+@@ -142,6 +142,22 @@ Nous avions promis au patron deux chiffres. Le premier est tenu par construction
+ 
+ Et refaites l'essai tous les trois mois. Une restauration répétée est une formalité ; une restauration découverte est une épreuve.
+ 
++### À vous de jouer
++
++**1. Le mémo de ce matin.** À 9 heures, Paul écrit `memo.txt` dans `Compta`. À 9 h 05, il l'efface par erreur. À 9 h 06, il vous appelle : « Mais puisqu'on a des sauvegardes ! » Peut-on lui rendre son mémo ? Et qu'aurait-il fallu pour que la réponse soit l'inverse ?
++
++### Correction
++
++**1. Le mémo de ce matin.**
++
++{{step:ch36-exo-memo}}
++
++La sauvegarde ne connaît pas ce fichier. Elle a été faite avant sa naissance, et à la prochaine il sera déjà mort. Le cliché n'aide pas davantage : lui aussi a été pris plus tôt. Une sauvegarde ne rend que ce qu'elle a **vu**.
++
++Ce que l'on peut perdre entre deux copies porte un nom : la **perte maximale admissible**, ou RPO en anglais. Avec une copie par nuit, elle vaut une journée. Le patron doit le savoir **avant** l'accident, car c'est lui qui paie. S'il répond « une heure, pas plus », on ajoute des clichés dans la journée ; ils ne coûtent presque rien, et ils auraient sauvé le mémo… à condition d'en prendre un entre 9 h 00 et 9 h 05.
++
++L'erreur serait de répondre à Paul « je vais regarder », et de le laisser espérer jusqu'à midi. Le mémo tenait en une ligne. Il l'a réécrit pendant que nous cherchions.
++
+ ::: summary
+ - Une sauvegarde jamais restaurée n'est qu'une croyance.
+ - On restaure **à côté**, on regarde, puis on remet à sa place.
