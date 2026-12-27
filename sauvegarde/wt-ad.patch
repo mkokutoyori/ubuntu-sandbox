@@ -1,8 +1,8 @@
 diff --git a/TODO.md b/TODO.md
-index 7caab02e5..c1d997187 100644
+index 701fa393a..b1aa51e71 100644
 --- a/TODO.md
 +++ b/TODO.md
-@@ -7071,8 +7071,7 @@ Les droits d'ouverture de session (types 2, 3, 4, 5, 8 et 10), `SeBackupPrivileg
+@@ -7067,8 +7067,7 @@ Les droits d'ouverture de session (types 2, 3, 4, 5, 8 et 10), `SeBackupPrivileg
  `SeTimeZonePrivilege` décident. Restent, faute de source ou de protocole :
  (1) le changement d'utilisateur de la console (`setCurrentUser`) ne passe par aucune ouverture de session ;
  (2) `tzutil /s` n'exige pas son privilège : le texte de son refus n'est pas sourcé ;
@@ -10745,7 +10745,7 @@ index b389eede8..aff784062 100644
      /^Local Group Memberships\s+\*Users\s+\*Comptables\s*$/m,
    ]),
 diff --git a/src/network/core/types.ts b/src/network/core/types.ts
-index dbc0fb49e..c034fef86 100644
+index 2dd2148fb..85345ae89 100644
 --- a/src/network/core/types.ts
 +++ b/src/network/core/types.ts
 @@ -688,7 +688,10 @@ export class IPv6Address {
@@ -10761,7 +10761,7 @@ index dbc0fb49e..c034fef86 100644
      let bestStart = -1, bestLen = 0;
      let runStart = -1, runLen = 0;
 diff --git a/src/network/devices/Router.ts b/src/network/devices/Router.ts
-index 8ace99d1d..b8f9cf2da 100644
+index 537291873..c387a67cd 100644
 --- a/src/network/devices/Router.ts
 +++ b/src/network/devices/Router.ts
 @@ -338,6 +338,7 @@ interface QueuedPacket {
@@ -10772,7 +10772,7 @@ index 8ace99d1d..b8f9cf2da 100644
    nextHopIP: IPAddress;
    timer: symbol;
  }
-@@ -3954,7 +3955,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
+@@ -3959,7 +3960,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
          });
        }
      } else {
@@ -10781,7 +10781,7 @@ index 8ace99d1d..b8f9cf2da 100644
      }
    }
  
-@@ -4193,7 +4194,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
+@@ -4198,7 +4199,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
  
    // ─── ARP Resolution + Packet Queue ────────────────────────────
  
@@ -10790,7 +10790,7 @@ index 8ace99d1d..b8f9cf2da 100644
      const key = nextHopIP.toString();
      const timer = this.routerTimers.setTimeout(() => {
        const abandonnes = this.packetQueue.filter(
-@@ -4206,11 +4207,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
+@@ -4211,11 +4212,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
        for (const q of abandonnes) {
          this._debugService?.emitLine('ip.packet',
            `IP: s=${q.frame.sourceIP} (${iface}), d=${q.frame.destinationIP}, encapsulation failed`);
