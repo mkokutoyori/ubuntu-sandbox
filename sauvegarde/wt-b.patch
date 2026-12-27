@@ -3048,7 +3048,7 @@ index 000000000..caf51ce44
 +  }
 +}
 diff --git a/src/network/devices/windows/server/ad/DirectoryStore.ts b/src/network/devices/windows/server/ad/DirectoryStore.ts
-index 2e6bb1178..ee7713e47 100644
+index 2e6bb1178..6e4f2552b 100644
 --- a/src/network/devices/windows/server/ad/DirectoryStore.ts
 +++ b/src/network/devices/windows/server/ad/DirectoryStore.ts
 @@ -19,8 +19,13 @@ import type { DirectoryAccountView } from '@/network/devices/windows/domain/Doma
@@ -3259,7 +3259,7 @@ index 2e6bb1178..ee7713e47 100644
      this.sites = new SiteRegistry(this.tree);
      this.schema = new SchemaPartition(this.tree, this.schemaValidator);
      this.trustRegistry = new TrustRegistry(this.tree);
-@@ -273,25 +276,26 @@ export class DirectoryStore {
+@@ -273,25 +276,29 @@ export class DirectoryStore {
    }
  
    private nextObjectGuid(): string {
@@ -3284,7 +3284,10 @@ index 2e6bb1178..ee7713e47 100644
        })),
 -      acls: [...this.acls].map(([dn, rules]) => ({ dn, rules: rules.map((r) => ({ ...r })) })),
 -      kdsRootKey: this.kdsRootKey,
-+      acls: [...this.acls].map(([dn, security]) => ({ dn, ...copiedSecurity(security) })),
++      acls: [...this.acls].map(([dn, security]) => {
++        const entry = this.tree.getByDn(parseDN(dn));
++        return { dn, ...copiedSecurity(entry === null || hasObjectClass(entry, 'groupPolicyContainer') ? security : this.securityAt(entry)) };
++      }),
        nextRid: this.nextRid,
        localUsn: this.localUsn,
        guidCounter: this.guidCounter,
@@ -3292,7 +3295,7 @@ index 2e6bb1178..ee7713e47 100644
        schema: { attributes: this.schema.listAttributes(), classes: this.schema.listObjectClasses() },
        highWatermark: [...this.inboundHighWatermark.usnByInvocationId],
      };
-@@ -305,10 +309,13 @@ export class DirectoryStore {
+@@ -305,10 +312,13 @@ export class DirectoryStore {
        this.tree.restoreEntry(parseDN(entry.dn), withFileTimeInstants(entry.attributes), entry.replMeta);
      }
      for (const dn of [...delta.removedDns].sort((a, b) => depth(b) - depth(a))) this.tree.deleteEntry(parseDN(dn));
@@ -3309,7 +3312,7 @@ index 2e6bb1178..ee7713e47 100644
      this.nextRid = Math.max(this.nextRid, delta.nextRid);
      this.localUsn = Math.max(this.localUsn, delta.localUsn);
      this.guidCounter = Math.max(this.guidCounter, delta.guidCounter ?? 0);
-@@ -405,6 +412,14 @@ export class DirectoryStore {
+@@ -405,6 +415,14 @@ export class DirectoryStore {
      return firstOf(this.findComputerEntry(dcName)?.attributes.get('ipaddress')) || null;
    }
  
@@ -3324,7 +3327,7 @@ index 2e6bb1178..ee7713e47 100644
    setComputerAddress(name: string, ipAddress: string): boolean {
      const entry = this.findComputerEntry(name);
      if (!entry || firstOf(entry.attributes.get('ipaddress')) === ipAddress) return false;
-@@ -474,12 +489,12 @@ export class DirectoryStore {
+@@ -474,12 +492,12 @@ export class DirectoryStore {
      })));
    }
  
@@ -3339,7 +3342,7 @@ index 2e6bb1178..ee7713e47 100644
      const root = this.tree.getByDn(this.tree.getRootDn());
      if (!root) return;
      this.tree.modifyEntry(root.dn, [{ op: 'replace', type: DirectoryStore.FSMO_DOMAIN_ATTRS[role], values: [newOwnerHostname] }]);
-@@ -514,7 +529,10 @@ export class DirectoryStore {
+@@ -514,7 +532,10 @@ export class DirectoryStore {
    applyReplicatedEntry(dn: string, attributes: Record<string, string[]>, stamp: EntryReplMeta): void {
      let parsed: DistinguishedName;
      try { parsed = parseDN(dn); } catch { return; }
@@ -3351,7 +3354,7 @@ index 2e6bb1178..ee7713e47 100644
      recordUsn(this.inboundHighWatermark, stamp.originatingInvocationId, stamp.originatingUsn);
    }
  
-@@ -527,13 +545,14 @@ export class DirectoryStore {
+@@ -527,13 +548,14 @@ export class DirectoryStore {
      this.tree.addEntry(this.computersOuDn, { objectClass: ['top', 'container'], cn: ['Computers'] });
      this.tree.addEntry(this.ouDn('Domain Controllers'), { objectClass: ['top', 'organizationalUnit'], ou: ['Domain Controllers'] });
      this.tree.addEntry([...parseDN('CN=System'), ...this.tree.getRootDn()], { objectClass: ['top', 'container'], cn: ['System'] });
@@ -3367,7 +3370,7 @@ index 2e6bb1178..ee7713e47 100644
      // Real AD's own crossRef object for this domain (`CN=<netbios>,CN=
      // Partitions,CN=Configuration,...`), carrying the NetBIOS↔DNS mapping
      // (`nETBIOSName`/`dnsRoot`) — queried over real LDAP by a remote DC
-@@ -541,17 +560,15 @@ export class DirectoryStore {
+@@ -541,17 +563,15 @@ export class DirectoryStore {
      // WindowsServer.newADTrust §1.3 grounding) to learn our flat name for
      // its own 4769 `TargetDomainName` auditing, exactly as real cross-realm
      // Kerberos referral auditing does.
@@ -3388,7 +3391,7 @@ index 2e6bb1178..ee7713e47 100644
  
      for (const spec of DEFAULT_CONTAINERS) {
        this.tree.addEntry(this.cnDn(spec.cn, this.tree.getRootDn()), {
-@@ -566,8 +583,9 @@ export class DirectoryStore {
+@@ -566,8 +586,9 @@ export class DirectoryStore {
        });
      }
  
@@ -3399,12 +3402,12 @@ index 2e6bb1178..ee7713e47 100644
        password: '', fullName: 'Guest', containerDn: this.usersOuDn, enabled: false,
        attributes: { description: 'Built-in account for guest access to the computer/domain' },
      });
-@@ -575,6 +593,15 @@ export class DirectoryStore {
+@@ -575,6 +596,15 @@ export class DirectoryStore {
        for (const member of spec.members) this.addGroupMember(spec.cn, member);
      }
      this.addGroupMember('Domain Users', 'Administrator');
 +    const holder = this.tree.getByDn(this.adminSdHolderDn);
-+    if (holder !== null) this.secure(holder, objectSecurityOf(protectedObjectDescriptor(), sid => this.trusteeAt(this.sidOfTrustee(directoryTrustee(sid)) ?? sid).trustee));
++    if (holder !== null) this.secure(holder, { owner: `${this.domainSidPrefix}-${DOMAIN_ADMINS_RID}`, ...objectSecurityOf(protectedObjectDescriptor(), sid => this.trusteeAt(this.sidOfTrustee(directoryTrustee(sid)) ?? sid).trustee) });
 +    this.protectAdministrators();
 +  }
 +
@@ -3415,7 +3418,7 @@ index 2e6bb1178..ee7713e47 100644
    }
  
    // ─── Organizational Units ───────────────────────────────────────────
-@@ -616,14 +643,16 @@ export class DirectoryStore {
+@@ -616,14 +646,16 @@ export class DirectoryStore {
      if (!entry || !hasObjectClass(entry, 'organizationalUnit')) {
        return { ok: false, message: `Cannot find an object with identity: '${identity}'.` };
      }
@@ -3437,7 +3440,7 @@ index 2e6bb1178..ee7713e47 100644
    setOrgUnitProtectionByIdentity(identity: string, protect: boolean): DirOpResult {
      const entry = this.findOrgUnitEntry(this.resolveIdentity(identity)) ?? this.resolveTargetEntry(identity);
      if (!entry || !hasObjectClass(entry, 'organizationalUnit')) {
-@@ -651,8 +680,8 @@ export class DirectoryStore {
+@@ -651,8 +683,8 @@ export class DirectoryStore {
          return { ok: false, message: `Access is denied. The object ${formatDN(child.dn)} is protected from accidental deletion.` };
        }
      }
@@ -3448,7 +3451,7 @@ index 2e6bb1178..ee7713e47 100644
    }
  
    private setOrgUnitProtection(dn: DistinguishedName, protect: boolean): void {
-@@ -880,11 +909,11 @@ export class DirectoryStore {
+@@ -880,11 +912,11 @@ export class DirectoryStore {
      return entry === null ? null : { name: firstOf(entry.attributes.get('mswmi-name')), queries: firstOf(entry.attributes.get('mswmi-parm2')) };
    }
  
@@ -3462,7 +3465,7 @@ index 2e6bb1178..ee7713e47 100644
      const entry = this.findGpoEntry(name);
      if (!entry) return { ok: false, message: `A GPO with the name "${name}" cannot be found.` };
      this.tree.modifyEntry(entry.dn, [
-@@ -920,7 +949,7 @@ export class DirectoryStore {
+@@ -920,7 +952,7 @@ export class DirectoryStore {
      return next === security ? { ok: true, message: '' } : this.changeGpo(name, 'nTSecurityDescriptor', next);
    }
  
@@ -3471,7 +3474,7 @@ index 2e6bb1178..ee7713e47 100644
      const wellKnown = DIRECTORY_WELL_KNOWN_TRUSTEES.find(([, known]) => known === sid);
      if (wellKnown !== undefined) return { trustee: wellKnown[0], sid, trusteeType: 'WellKnownGroup' };
      const [entry] = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'objectSid', value: sid });
-@@ -929,9 +958,9 @@ export class DirectoryStore {
+@@ -929,9 +961,9 @@ export class DirectoryStore {
      return { trustee: firstOf(entry.attributes.get('samaccountname')), sid, trusteeType: type };
    }
  
@@ -3483,7 +3486,7 @@ index 2e6bb1178..ee7713e47 100644
      if (wellKnown !== undefined && (type === '' || type.toLowerCase() === 'group')) return wellKnown[1];
      const names = type === '' || type.toLowerCase() === 'computer' ? [leaf, `${leaf.replace(/\$$/, '')}$`] : [leaf];
      for (const value of names) {
-@@ -957,8 +986,7 @@ export class DirectoryStore {
+@@ -957,8 +989,7 @@ export class DirectoryStore {
        const kept = encodeGpLinksInOrder(orderedGpLinks((holder.attributes.get('gplink') ?? []).map(decodeGpLink).filter(link => link.gpoDn.toLowerCase() !== gpoDn.toLowerCase())));
        this.tree.modifyEntry(holder.dn, [{ op: 'replace', type: 'gPLink', values: kept }]);
      }
@@ -3493,7 +3496,7 @@ index 2e6bb1178..ee7713e47 100644
    }
  
    /** `Rename-GPO` — renames the container and rewrites every link that names it. */
-@@ -1140,14 +1168,11 @@ export class DirectoryStore {
+@@ -1140,14 +1171,11 @@ export class DirectoryStore {
  
    // ─── Users ──────────────────────────────────────────────────────────
  
@@ -3509,7 +3512,7 @@ index 2e6bb1178..ee7713e47 100644
      const res = this.createUserEntry(sam, {
        password: opts.password, fullName: opts.fullName ?? '', containerDn, enabled: opts.enabled,
        department: opts.department, title: opts.title, emailAddress: opts.emailAddress,
-@@ -1158,16 +1183,20 @@ export class DirectoryStore {
+@@ -1158,16 +1186,20 @@ export class DirectoryStore {
      });
      if (!res.ok) return res;
      if (opts.cannotChangePassword) this.setCannotChangePassword(sam, true);
@@ -3534,7 +3537,7 @@ index 2e6bb1178..ee7713e47 100644
      for (const spec of USER_FLAGS) {
        const wanted = opts.flags?.[spec.parameter];
        if (wanted !== undefined) uac = applyUserFlag(uac, spec, wanted);
-@@ -1178,7 +1207,7 @@ export class DirectoryStore {
+@@ -1178,7 +1210,7 @@ export class DirectoryStore {
        name: [opts.commonName || sam],
        sAMAccountName: [sam],
        userPrincipalName: [`${sam}@${this.dnsName}`],
@@ -3543,7 +3546,7 @@ index 2e6bb1178..ee7713e47 100644
        userAccountControl: [String(uac)],
        userPassword: [opts.password],
        displayName: opts.fullName ? [opts.fullName] : [],
-@@ -1212,7 +1241,7 @@ export class DirectoryStore {
+@@ -1212,7 +1244,7 @@ export class DirectoryStore {
  
    private findUserEntry(sam: string): DirectoryEntry | null {
      const [entry] = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam })
@@ -3552,7 +3555,7 @@ index 2e6bb1178..ee7713e47 100644
      return entry ?? null;
    }
  
-@@ -1225,7 +1254,7 @@ export class DirectoryStore {
+@@ -1225,7 +1257,7 @@ export class DirectoryStore {
    listUsers(): AdUser[] {
      this.expireMemberships();
      return this.tree.allDescendants(this.tree.getRootDn())
@@ -3561,7 +3564,7 @@ index 2e6bb1178..ee7713e47 100644
        .map(e => this.projectUser(e));
    }
  
-@@ -1304,20 +1333,9 @@ export class DirectoryStore {
+@@ -1304,20 +1336,9 @@ export class DirectoryStore {
      };
    }
  
@@ -3583,7 +3586,7 @@ index 2e6bb1178..ee7713e47 100644
      const changes: { op: 'replace' | 'add' | 'delete'; type: string; values: string[] }[] = [];
      if (opts.samAccountName !== undefined && opts.samAccountName.toLowerCase() !== sam.toLowerCase()) {
        if (this.findUserEntry(opts.samAccountName)) return { ok: false, message: 'The specified account already exists' };
-@@ -1331,7 +1349,6 @@ export class DirectoryStore {
+@@ -1331,7 +1352,6 @@ export class DirectoryStore {
      if (opts.changePasswordAtLogon !== undefined && opts.password === undefined) {
        changes.push({ op: 'replace', type: 'pwdLastSet', values: [opts.changePasswordAtLogon ? '0' : fileTimeValue(this.now())] });
      }
@@ -3591,7 +3594,7 @@ index 2e6bb1178..ee7713e47 100644
      for (const [type, value] of Object.entries(opts.attributes ?? {})) changes.push({ op: 'replace', type, values: value === '' ? [] : [value] });
      if (opts.fullName !== undefined) changes.push({ op: 'replace', type: 'displayName', values: opts.fullName ? [opts.fullName] : [] });
      if (opts.password !== undefined) {
-@@ -1345,6 +1362,7 @@ export class DirectoryStore {
+@@ -1345,6 +1365,7 @@ export class DirectoryStore {
      if (opts.profilePath !== undefined) changes.push({ op: 'replace', type: 'profilePath', values: opts.profilePath ? [opts.profilePath] : [] });
      if (opts.homeDirectory !== undefined) changes.push({ op: 'replace', type: 'homeDirectory', values: opts.homeDirectory ? [opts.homeDirectory] : [] });
      if (opts.homeDrive !== undefined) changes.push({ op: 'replace', type: 'homeDrive', values: opts.homeDrive ? [opts.homeDrive] : [] });
@@ -3599,7 +3602,7 @@ index 2e6bb1178..ee7713e47 100644
      this.tree.modifyEntry(entry.dn, changes);
      return { ok: true, message: '' };
    }
-@@ -1435,9 +1453,10 @@ export class DirectoryStore {
+@@ -1435,9 +1456,10 @@ export class DirectoryStore {
    constructedAttributes(entry: DirectoryEntry, wanted: readonly string[]): Array<{ type: string; values: string[] }> {
      const asked = new Set(wanted.map(name => name.toLowerCase()));
      const constructors: Array<readonly [string, () => string | null]> = [
@@ -3613,7 +3616,7 @@ index 2e6bb1178..ee7713e47 100644
        ...(dnEquals(entry.dn, this.tree.getRootDn()) ? [
          ['minPwdAge', () => this.ageInterval(this.passwordAgesOf(null).minimum)],
          ['maxPwdAge', () => this.ageInterval(this.passwordAgesOf(null).maximum)],
-@@ -1458,6 +1477,42 @@ export class DirectoryStore {
+@@ -1458,6 +1480,42 @@ export class DirectoryStore {
      });
    }
  
@@ -3656,7 +3659,7 @@ index 2e6bb1178..ee7713e47 100644
    private ageInterval(days: number): string {
      return String(BigInt(-Math.round(days * 86_400)) * 10_000_000n);
    }
-@@ -1471,7 +1526,7 @@ export class DirectoryStore {
+@@ -1471,7 +1529,7 @@ export class DirectoryStore {
    }
  
    private passwordNeverExpires(entry: DirectoryEntry): boolean {
@@ -3665,7 +3668,7 @@ index 2e6bb1178..ee7713e47 100644
    }
  
    private passwordExpiry(entry: DirectoryEntry): Date | null {
-@@ -1509,12 +1564,7 @@ export class DirectoryStore {
+@@ -1509,12 +1567,7 @@ export class DirectoryStore {
    }
  
    private uacAfter(entry: DirectoryEntry, flags: Record<string, boolean | undefined>): number {
@@ -3679,7 +3682,7 @@ index 2e6bb1178..ee7713e47 100644
    }
  
    /** `Unlock-ADAccount` — clears `lockoutTime` and the bad-password counter; an account that is not locked is left as it is, as in real AD. */
-@@ -1564,46 +1614,27 @@ export class DirectoryStore {
+@@ -1564,46 +1617,27 @@ export class DirectoryStore {
    }
  
    private listUserEntries(): DirectoryEntry[] {
@@ -3730,7 +3733,7 @@ index 2e6bb1178..ee7713e47 100644
    }
  
    // ─── AD Recycle Bin / Optional Features ─────────────────────────────
-@@ -1617,26 +1648,46 @@ export class DirectoryStore {
+@@ -1617,26 +1651,46 @@ export class DirectoryStore {
    getOptionalFeature(name: string): { name: string; enabledScopes: string[] } | null {
      const feature = findOptionalFeature(name);
      if (!feature) return null;
@@ -3785,7 +3788,7 @@ index 2e6bb1178..ee7713e47 100644
    }
  
    forestMode(): string {
-@@ -1645,62 +1696,70 @@ export class DirectoryStore {
+@@ -1645,62 +1699,70 @@ export class DirectoryStore {
  
    private isRecycleBinEnabled(): boolean { return this.isOptionalFeatureEnabled(RECYCLE_BIN_FEATURE); }
  
@@ -3908,7 +3911,7 @@ index 2e6bb1178..ee7713e47 100644
    }
  
    // ─── Generic AD objects (Get-ADObject / Set-ADObject) ────────────────
-@@ -1721,7 +1780,7 @@ export class DirectoryStore {
+@@ -1721,7 +1783,7 @@ export class DirectoryStore {
        dn: formatDN(entry.dn),
        name: firstOf(entry.attributes.get('cn')) || firstOf(entry.attributes.get('ou')) || firstOf(entry.attributes.get('samaccountname')),
        objectClass: this.genericObjectClassOf(entry),
@@ -3917,7 +3920,7 @@ index 2e6bb1178..ee7713e47 100644
        lastKnownParent: firstOf(entry.attributes.get('lastknownparent')) || undefined,
        whenChanged: firstOf(entry.attributes.get('whenchanged')) || undefined,
        attributes,
-@@ -1729,11 +1788,8 @@ export class DirectoryStore {
+@@ -1729,11 +1791,8 @@ export class DirectoryStore {
    }
  
    getObjectByDn(rawDn: string, includeDeleted: boolean): AdGenericObject | null {
@@ -3931,7 +3934,7 @@ index 2e6bb1178..ee7713e47 100644
    }
  
    /** `Get-ADObject -Filter {...} [-SearchBase <dn>] [-IncludeDeletedObjects]` — every real object in the tree (any class), for the cmdlet layer's own generic `-Filter` clause matching. */
-@@ -1742,8 +1798,7 @@ export class DirectoryStore {
+@@ -1742,8 +1801,7 @@ export class DirectoryStore {
      if (opts.searchBaseDn) {
        try { baseDn = parseDN(opts.searchBaseDn); } catch { /* fall back to the root */ }
      }
@@ -3941,7 +3944,7 @@ index 2e6bb1178..ee7713e47 100644
        .map(e => this.projectGenericObject(e));
    }
  
-@@ -1770,18 +1825,41 @@ export class DirectoryStore {
+@@ -1770,18 +1828,41 @@ export class DirectoryStore {
  
    /** `Add-KdsRootKey` — the forest-wide secret every gMSA's managed password is derived from in real AD; this simulator only needs its presence (as a real prerequisite `New-ADServiceAccount` enforces), not the actual key-derivation cryptography. */
    addKdsRootKey(): { keyId: string; effectiveTime: string } {
@@ -3987,7 +3990,7 @@ index 2e6bb1178..ee7713e47 100644
        return { ok: false, message: 'The Key Distribution Services root key is not yet available. Run Add-KdsRootKey first.' };
      }
      const containerDn = this.resolveOuContainer(opts.path, this.usersOuDn);
-@@ -1904,11 +1982,7 @@ export class DirectoryStore {
+@@ -1904,11 +1985,7 @@ export class DirectoryStore {
        const holder = this.findUserEntry(newSam) ?? this.findGroupEntry(newSam);
        if (newSam === '' || (holder !== null && holder !== entry)) return { ok: false, message: 'The specified account already exists' };
      }
@@ -4000,7 +4003,7 @@ index 2e6bb1178..ee7713e47 100644
      return { ok: true, message: '' };
    }
  
-@@ -1930,12 +2004,12 @@ export class DirectoryStore {
+@@ -1930,12 +2007,12 @@ export class DirectoryStore {
  
    private findGroupEntry(sam: string): DirectoryEntry | null {
      const [entry] = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam })
@@ -4015,7 +4018,7 @@ index 2e6bb1178..ee7713e47 100644
    }
  
    getGroup(sam: string): AdGroup | null {
-@@ -1944,6 +2018,22 @@ export class DirectoryStore {
+@@ -1944,6 +2021,22 @@ export class DirectoryStore {
      return entry ? this.projectGroup(entry) : null;
    }
  
@@ -4038,7 +4041,7 @@ index 2e6bb1178..ee7713e47 100644
    getGroupSid(sam: string): string | null {
      const entry = this.findGroupEntry(sam);
      return entry === null ? null : firstOf(entry.attributes.get('objectsid')) || null;
-@@ -2090,9 +2180,7 @@ export class DirectoryStore {
+@@ -2090,9 +2183,7 @@ export class DirectoryStore {
        resolved.push(member);
      }
      for (const member of resolved) {
@@ -4049,7 +4052,7 @@ index 2e6bb1178..ee7713e47 100644
      }
      return { ok: true, message: '' };
    }
-@@ -2187,22 +2275,15 @@ export class DirectoryStore {
+@@ -2187,22 +2278,15 @@ export class DirectoryStore {
        cn: [name],
        sAMAccountName: [`${name}$`],
        objectSid: [this.nextObjectSid()],
@@ -4074,7 +4077,7 @@ index 2e6bb1178..ee7713e47 100644
    private findComputerEntry(name: string): DirectoryEntry | null {
      // `cn` holds the bare machine name, but callers resolving a group
      // member identity (PRD-Wecutil.md §2.1 P2) pass the real
-@@ -2210,7 +2291,7 @@ export class DirectoryStore {
+@@ -2210,7 +2294,7 @@ export class DirectoryStore {
      // trailing `$` before searching so both forms resolve.
      const cn = name.endsWith('$') ? name.slice(0, -1) : name;
      const computers = (attr: string, value: string) => this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr, value })
@@ -4083,7 +4086,7 @@ index 2e6bb1178..ee7713e47 100644
      const [bySam] = computers('sAMAccountName', `${cn}$`);
      if (bySam) return bySam;
      const [byName] = computers('cn', cn).filter(e => firstOf(e.attributes.get('samaccountname')) === '' || firstOf(e.attributes.get('samaccountname')) === `${cn}$`);
-@@ -2225,7 +2306,7 @@ export class DirectoryStore {
+@@ -2225,7 +2309,7 @@ export class DirectoryStore {
        cn: [name],
        sAMAccountName: [`${name}$`],
        objectSid: [this.nextObjectSid()],
@@ -4092,7 +4095,7 @@ index 2e6bb1178..ee7713e47 100644
        userPassword: [machineSecret],
        servicePrincipalName: [
          `ldap/${name}`, `ldap/${name}.${this.dnsName}`, `ldap/${name}.${this.dnsName}/${this.dnsName}`,
-@@ -2251,7 +2332,7 @@ export class DirectoryStore {
+@@ -2251,7 +2335,7 @@ export class DirectoryStore {
  
    listComputers(): AdComputer[] {
      this.expireMemberships();
@@ -4101,7 +4104,7 @@ index 2e6bb1178..ee7713e47 100644
    }
  
    private projectComputer(entry: DirectoryEntry): AdComputer {
-@@ -2263,6 +2344,7 @@ export class DirectoryStore {
+@@ -2263,6 +2347,7 @@ export class DirectoryStore {
        servicePrincipalNames: entry.attributes.get('serviceprincipalname') ?? [],
        sam: firstOf(entry.attributes.get('samaccountname')),
        sid: firstOf(entry.attributes.get('objectsid')),
@@ -4109,7 +4112,7 @@ index 2e6bb1178..ee7713e47 100644
        guid: firstOf(entry.attributes.get('objectguid')),
        lastLogonDate: fileTimeInstant(firstOf(entry.attributes.get('lastlogontimestamp'))),
      };
-@@ -2284,7 +2366,7 @@ export class DirectoryStore {
+@@ -2284,7 +2369,7 @@ export class DirectoryStore {
    findComputerByServicePrincipal(servicePrincipal: string): string | null {
      const wanted = servicePrincipal.toLowerCase();
      const [entry] = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'present', attr: 'servicePrincipalName' })
@@ -4118,7 +4121,7 @@ index 2e6bb1178..ee7713e47 100644
          && (candidate.attributes.get('serviceprincipalname') ?? []).some((value) => value.toLowerCase() === wanted));
      return entry === undefined ? null : firstOf(entry.attributes.get('cn')) || null;
    }
-@@ -2300,7 +2382,7 @@ export class DirectoryStore {
+@@ -2300,7 +2385,7 @@ export class DirectoryStore {
      const entry = this.findComputerEntry(name);
      if (!entry) return { ok: false, message: `Cannot find an object with identity: '${name}'.` };
      const holders = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: newSam })
@@ -4127,7 +4130,7 @@ index 2e6bb1178..ee7713e47 100644
      if (newSam === '' || holders.length > 0) return { ok: false, message: 'The specified account already exists' };
      this.tree.modifyEntry(entry.dn, [{ op: 'replace', type: 'sAMAccountName', values: [newSam] }]);
      return { ok: true, message: '' };
-@@ -2331,6 +2413,7 @@ export class DirectoryStore {
+@@ -2331,11 +2416,13 @@ export class DirectoryStore {
    ensureKrbtgtPrincipal(secret: string): DirOpResult {
      if (this.findUserEntry('krbtgt')) return { ok: true, message: '' };
      const created = this.createUserEntry('krbtgt', {
@@ -4135,7 +4138,13 @@ index 2e6bb1178..ee7713e47 100644
        password: secret, fullName: 'Key Distribution Center Service Account',
        containerDn: this.usersOuDn, enabled: false,
        attributes: { description: 'Key Distribution Center Service Account' },
-@@ -2345,41 +2428,15 @@ export class DirectoryStore {
+     });
+     if (created.ok) this.addGroupMember('Denied RODC Password Replication Group', 'krbtgt');
++    this.protectAdministrators();
+     return created;
+   }
+ 
+@@ -2345,41 +2432,15 @@ export class DirectoryStore {
      return entry ? firstOf(entry.attributes.get('samaccountname')) : identity;
    }
  
@@ -4181,7 +4190,7 @@ index 2e6bb1178..ee7713e47 100644
      try {
        const parsed = parseDN(rawDn);
        const direct = this.tree.getByDn(parsed);
-@@ -2388,25 +2445,128 @@ export class DirectoryStore {
+@@ -2388,25 +2449,128 @@ export class DirectoryStore {
      return this.tree.getByDn(this.ouDn(this.resolveIdentity(rawDn)));
    }
  
