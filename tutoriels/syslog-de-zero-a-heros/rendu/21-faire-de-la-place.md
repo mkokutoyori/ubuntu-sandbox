@@ -215,7 +215,7 @@ root@srv-logs:/var/log/machines# ls -l srv-web
 total 56
 -rw-r----- 1 syslog adm 11006 Jan  6 09:17 messages.log
 -rw-r----- 1 syslog adm   118 Jan  4 09:22 messages.log-20270104.gz
--rw-r----- 1 syslog adm  2759 Jan  4 23:31 messages.log-20270105.gz
+-rw-r----- 1 syslog adm  2713 Jan  4 23:35 messages.log-20270105.gz
 -rw-r----- 1 syslog adm 33490 Jan  5 23:35 messages.log-20270106
 root@srv-logs:/var/log/machines# zgrep -h 'Un, deux' srv-web/*.gz
 2027-01-04T09:22:44.541000+00:00 srv-web notice brulerie: Un, deux, un, deux
@@ -236,7 +236,7 @@ root@srv-logs:/var/log/machines# dd if=/dev/zero of=/var/log/gros.log bs=1M
 dd: error writing '/var/log/gros.log': No space left on device
 49079+0 records in
 49078+0 records out
-51462932338 bytes (51 GB, 48 GiB) copied, 0.000744177 s, 69.2 TB/s
+51462932379 bytes (51 GB, 48 GiB) copied, 0.000655116 s, 78.6 TB/s
 root@srv-logs:/var/log/machines# df -h /var/log
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/sda1        48G   48G     0 100% /
@@ -275,7 +275,7 @@ root@srv-web:/etc/rsyslog.tls# logger -t brulerie "Commande 1206 payee"
 
 ```console
 root@srv-logs:/var/log/machines# grep Commande srv-web/messages.log
-2027-01-06T09:22:52.699000+00:00 srv-web notice brulerie: Commande 1206 payee
+2027-01-06T09:22:52.704000+00:00 srv-web notice brulerie: Commande 1206 payee
 ```
 
 De 1205, pas de trace.
