@@ -117,6 +117,8 @@ import { forwardAddressOf, reverseNameOf } from './linux/network/ReverseName';
 import { createDnsLookupAdapter } from '../smtp/DnsLookupAdapter';
 import { maildropDirectory } from './linux/mail/MaildropDirectory';
 import { PostfixMailSystem } from './linux/mail/PostfixMailSystem';
+import { renameInstalledPostfix } from './linux/mail/PostfixFiles';
+import { publicHostKeyPaths, renamedHostKeyComment } from '../protocols/ssh/server/SshdHostKeyFiles';
 import { PostfixService } from './linux/mail/PostfixService';
 import { LinuxSnmptrapdService, SNMPTRAPD_PROCESS_NAME } from './linux/snmp/LinuxSnmptrapdService';
 import { seedMacchangerLists } from './linux/net/MacchangerData';
@@ -2420,6 +2422,7 @@ export abstract class LinuxMachine extends EndHost
     ));
     this.executor.serviceMgr.describeDaemon('postfix', postfixProcesses);
     const mailSystem = this.createMailSystem();
+    this.mailSystem = mailSystem;
     this.executor.mailSubmission = mailSystem.service;
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'postfix') return;
@@ -2441,6 +2444,8 @@ export abstract class LinuxMachine extends EndHost
       this.executor.resyncServicePorts('nginx');
     });
   }
+
+  private mailSystem!: PostfixMailSystem;
 
   private createMailSystem(): PostfixMailSystem {
     const { executor } = this;
@@ -4389,8 +4394,13 @@ export abstract class LinuxMachine extends EndHost
   setHostname(hostname: string): void {
     // Keep the Equipment-level field in sync too — getHostname() reads
     // it, and DNS / NSS resolution walks the registry by hostname.
+    const former = this.getHostname();
     super.setHostname(hostname);
-    this.syncHostnameFiles(hostname);
+    this.syncHostnameFiles(hostname, former);
+    if (former === hostname) return;
+    const { vfs, serviceMgr } = this.executor;
+    for (const path of publicHostKeyPaths('/etc/ssh', '/')) vfs.rewriteAsInstalled(path, (line) => renamedHostKeyComment(line, former, hostname));
+    if (renameInstalledPostfix(vfs, former, hostname) && serviceMgr.isActive('postfix')) this.mailSystem.start();
   }
 
   setKernelHostname(hostname: string): void {
@@ -4557,12 +4567,15 @@ export abstract class LinuxMachine extends EndHost
     return typeof text === 'string' ? parseGaiConf(text) : GLIBC_POLICY;
   }
 
-  private syncHostnameFiles(hostname: string): void {
+  private syncHostnameFiles(hostname: string, former?: string): void {
     const vfs = this.executor.vfs;
     vfs.writeFile('/etc/hostname', hostname + '\n', 0, 0, 0o022);
+    const hosts = former === undefined ? null : vfs.readFile('/etc/hosts');
     vfs.writeFile(
       '/etc/hosts',
-      HostsFile.defaultLinux(hostname).serialize(),
+      hosts === null || hosts === HostsFile.defaultLinux(former ?? hostname).serialize()
+        ? HostsFile.defaultLinux(hostname).serialize()
+        : hosts.replace(/^127\.0\.1\.1\s.*$/m, (line) => line.split(/(\s+)/).map((word) => (word === former ? hostname : word)).join('')),
       0, 0, 0o022,
     );
   }

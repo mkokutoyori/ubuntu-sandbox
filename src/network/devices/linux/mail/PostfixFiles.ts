@@ -30,6 +30,17 @@ function createQueue(vfs: VirtualFileSystem): void {
   directory(`${QUEUE_DIRECTORY}/public`, 0o2710, owner, submitters);
 }
 
+function installedMainCf(hostname: string): string {
+  const dot = hostname.indexOf('.');
+  return debianMainCf(hostname, dot === -1 ? LOCAL_DOMAIN : hostname.slice(dot + 1));
+}
+
+export function renameInstalledPostfix(vfs: VirtualFileSystem, former: string, hostname: string): boolean {
+  if (vfs.readFile(POSTFIX_MAIN_CF) !== installedMainCf(former)) return false;
+  vfs.rewriteAsInstalled(POSTFIX_MAIN_CF, () => installedMainCf(hostname));
+  return true;
+}
+
 export function provisionPostfix(host: { readonly vfs: VirtualFileSystem }, hostname: string): void {
   if (host.vfs.readFile(ALIASES) === null) host.vfs.writeFile(ALIASES, DEBIAN_ALIASES, 0, 0, 0o022);
   if (!host.vfs.exists(SENDMAIL_LINK)) host.vfs.shipProgram(SENDMAIL_LINK);
@@ -37,6 +48,5 @@ export function provisionPostfix(host: { readonly vfs: VirtualFileSystem }, host
   host.vfs.mkdirp(POSTFIX_MAIN_CF.slice(0, POSTFIX_MAIN_CF.lastIndexOf('/')), 0o755, 0, 0);
   if (host.vfs.readFile(POSTFIX_MASTER_CF) === null) host.vfs.writeFile(POSTFIX_MASTER_CF, DEBIAN_MASTER_CF, 0, 0, 0o022);
   if (host.vfs.readFile(POSTFIX_MAIN_CF) !== null) return;
-  const dot = hostname.indexOf('.');
-  host.vfs.writeFile(POSTFIX_MAIN_CF, debianMainCf(hostname, dot === -1 ? LOCAL_DOMAIN : hostname.slice(dot + 1)), 0, 0, 0o022);
+  host.vfs.writeFile(POSTFIX_MAIN_CF, installedMainCf(hostname), 0, 0, 0o022);
 }
