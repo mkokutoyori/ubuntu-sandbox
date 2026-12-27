@@ -12020,3 +12020,41 @@ index 8b801dd27..014410e1e 100644
  ::: summary
  - Une sauvegarde jamais restaurée n'est qu'une croyance.
  - On restaure **à côté**, on regarde, puis on remet à sa place.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/90-annexe-les-commandes.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/90-annexe-les-commandes.md
+index e3786e6c3..731ec4dae 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/90-annexe-les-commandes.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/90-annexe-les-commandes.md
+@@ -63,6 +63,7 @@ Toutes les commandes du livre, rangées par sujet, avec le chapitre où elles so
+ |----------|----------|-----|
+ | lire les droits d'un dossier | `icacls dossier`, `(Get-Acl dossier).Access` | 7 |
+ | couper l'héritage et poser une liste propre | `icacls dossier /inheritance:r /grant "Groupe:(OI)(CI)M"` | 7 |
++| remplacer un droit au lieu d'en ajouter un | `icacls dossier /grant:r "Groupe:(OI)(CI)RX"` | 7 |
+ | lister les partages, et leurs droits | `Get-SmbShare`, `Get-SmbShareAccess` | 8 |
+ | ouvrir un partage à un groupe, le retirer à un autre | `Grant-SmbShareAccess`, `Revoke-SmbShareAccess` | 8 |
+ | créer un partage | `New-SmbShare` | 35 |
+@@ -152,7 +153,7 @@ Toutes les commandes du livre, rangées par sujet, avec le chapitre où elles so
+ |----------|----------|-----|
+ | lire un journal | `Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625}` | 6, 25 |
+ | savoir ce qui est audité, l'allumer | `auditpol /get`, `auditpol /set` | 24 |
+-| garder la recette de l'audit | `auditpol /backup` | 24 |
++| garder la recette de l'audit, la remettre | `auditpol /backup`, `auditpol /restore` | 24 |
+ | lire la taille d'un journal, l'agrandir | `wevtutil gl Security`, `wevtutil sl Security /ms:…` | 25 |
+ | vérifier la configuration de rsyslog | `rsyslogd -N1` | 25 |
+ | fouiller les journaux partis | `grep ' 4720 ' /var/log/distants/…` | 25, 26 |
+@@ -163,7 +164,7 @@ Toutes les commandes du livre, rangées par sujet, avec le chapitre où elles so
+ |----------|----------|-----|
+ | installer l'annuaire, créer le domaine | `Install-WindowsFeature AD-Domain-Services`, `Install-ADDSForest` | 27 |
+ | faire entrer une machine | `Add-Computer -DomainName` | 27 |
+-| vérifier le lien avec le contrôleur | `Test-ComputerSecureChannel`, `nltest /dsgetdc:domaine` | 27 |
++| vérifier le lien avec le contrôleur | `Test-ComputerSecureChannel`, `nltest /dsgetdc:domaine /force` | 27 |
+ | interroger le DNS | `Resolve-DnsName` | 27 |
+ | créer un tiroir | `New-ADOrganizationalUnit` | 27 |
+ | créer un compte, le fermer | `New-ADUser`, `Disable-ADAccount` | 28 |
+@@ -187,6 +188,7 @@ Toutes les commandes du livre, rangées par sujet, avec le chapitre où elles so
+ | suspendre la protection, la remettre | `Suspend-BitLocker -RebootCount 1`, `Resume-BitLocker` | 32, 34 |
+ | fabriquer un certificat | `New-SelfSignedCertificate` | 14, 33 |
+ | le distribuer | `Export-Certificate`, `Import-Certificate` | 14, 33 |
++| lire un certificat dans un fichier | `Get-PfxCertificate fichier.cer` | 33 |
+ | voir les entrées d'un site, en ajouter une | `Get-WebBinding`, `New-WebBinding` | 33 |
+ | essayer un site, certificat compris | `curl.exe -v https://nom/` | 33 |
+ | interroger un serveur TLS | `openssl s_client -connect adresse:443` | 33 |
