@@ -454,6 +454,198 @@ index 000000000..06d6ad7db
 +  expect(out).toContain('Insufficient access rights to perform the operation.');
 +  expect(out).not.toContain('00002098');
 +});
+diff --git a/src/__tests__/unit/network-v2/probe-windows-rights-from-groups-not-names.test.ts b/src/__tests__/unit/network-v2/probe-windows-rights-from-groups-not-names.test.ts
+new file mode 100644
+index 000000000..19702a98a
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-windows-rights-from-groups-not-names.test.ts
+@@ -0,0 +1,186 @@
++/* HEADER */
++import { describe, it, expect, beforeEach } from 'vitest';
++import { IPAddress, SubnetMask, resetCounters } from '@/network/core/types';
++import { WindowsServer } from '@/network/devices/WindowsServer';
++import { GenericSwitch } from '@/network/devices/GenericSwitch';
++import { Cable } from '@/network/hardware/Cable';
++import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
++import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
++import { exportTopology, importTopology } from '@/store/topologySerializer';
++import { dialLdap } from '@/network/devices/windows/server/ad/ldap/LdapClient';
++import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
++
++const SECRET = 'P@ssw0rd';
++const DSRM = `-SafeModeAdministratorPassword (ConvertTo-SecureString "${SECRET}" -AsPlainText -Force)`;
++const PWD = `-AccountPassword (ConvertTo-SecureString "${SECRET}" -AsPlainText -Force)`;
++const USERS = 'CN=Users,DC=lab,DC=local';
++const REFUSED = 50;
++
++type Shell = ReturnType<typeof PowerShellSubShell.create>['subShell'];
++const run = async (sh: Shell, line: string): Promise<string> => (await sh.processLine(line)).output.join('\n').trim();
++const shellOf = (machine: WindowsServer): Shell => PowerShellSubShell.create(machine).subShell;
++
++function booted(name: string): WindowsServer {
++  const machine = new WindowsServer(name);
++  machine.powerOn();
++  machine.setCurrentUser('Administrator');
++  return machine;
++}
++
++interface Lab { dc: WindowsServer; member: WindowsServer; sh: Shell; shMember: Shell }
++
++async function lab(): Promise<Lab> {
++  const dc = booted('DC1');
++  const sh = shellOf(dc);
++  await run(sh, 'Install-WindowsFeature -Name AD-Domain-Services');
++  await run(sh, `Install-ADDSForest -DomainName "lab.local" -InstallDns -Force ${DSRM}`);
++  const member = booted('SRV1');
++  const sw = new GenericSwitch('switch-generic', 'SW1');
++  [dc, member].forEach((machine, index) => {
++    new Cable(`c-${index}`).connect(machine.getPorts()[0], sw.getPorts()[index]);
++    machine.getPorts()[0].configureIP(new IPAddress(`192.168.60.${10 + index}`), new SubnetMask('255.255.255.0'));
++  });
++  return { dc, member, sh, shMember: shellOf(member) };
++}
++
++async function decoyed(l: Lab): Promise<Lab> {
++  await run(l.sh, 'Set-ADUser Administrator -SamAccountName chef -UserPrincipalName chef@lab.local');
++  await run(l.sh, `New-ADUser -Name Leurre -SamAccountName Administrator -UserPrincipalName Administrator@lab.local -Enabled $true ${PWD}`);
++  return l;
++}
++
++function describeGuest(from: WindowsServer, address: string, account: string): number {
++  const client = dialLdap(from.getTcpStack(), address).client!;
++  expect(client.bind(`${account}@lab.local`, SECRET).ok).toBe(true);
++  return client.modify(`CN=Guest,${USERS}`, [{ operation: 'replace', modification: { type: 'description', values: ['x'] } }]).result.resultCode;
++}
++
++async function specialLogon(machine: WindowsServer, account: string): Promise<string[] | null> {
++  const newest = (await run(shellOf(machine), [
++    `Get-WinEvent -FilterHashtable @{LogName='Security';Id=4672}`,
++    `Where-Object { $_.Properties[1].Value -eq '${account}' }`, 'Select-Object -First 1', 'ForEach-Object { $_.Message }',
++  ].join(' | '))).match(/Privileges:([\s\S]*)$/);
++  return newest === null ? null : newest[1].trim().split(/\s+/);
++}
++
++const elevation = async (machine: WindowsServer, account: string): Promise<string> => (await run(shellOf(machine), [
++  `Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624}`,
++  `Where-Object { $_.Properties[5].Value -eq '${account}' }`, 'Select-Object -First 1', 'ForEach-Object { $_.Message }',
++].join(' | '))).match(/Elevated Token:\s*(\S+)/)?.[1] ?? '';
++
++const share = (from: WindowsServer, address: string, account: string): Promise<string> =>
++  from.executeCommand(`net use \\\\${address}\\IPC$ ${SECRET} /user:${account}`);
++
++beforeEach(() => {
++  resetCounters();
++  resetDeviceCounters();
++  EquipmentRegistry.getInstance().clear();
++});
++
++describe('a domain administrator is a member of the group, whatever its name', () => {
++  it('witness: the built-in administrator writes a protected domain over LDAP', async () => {
++    const l = await lab();
++    expect(describeGuest(l.member, '192.168.60.10', 'Administrator')).toBe(0);
++  });
++
++  it('over LDAP the decoy named Administrator is refused and the renamed account is not', async () => {
++    const l = await decoyed(await lab());
++    expect(describeGuest(l.member, '192.168.60.10', 'Administrator')).toBe(REFUSED);
++    expect(describeGuest(l.member, '192.168.60.10', 'chef')).toBe(0);
++  });
++
++  it('on the controller the decoy creates nothing with its credential and the renamed account does', async () => {
++    const l = await decoyed(await lab());
++    expect(await run(l.sh, `New-ADUser -Name parLeurre -Credential "Administrator:${SECRET}"`)).toMatch(/access/i);
++    expect(await run(l.sh, `New-ADUser -Name parChef -Credential "chef:${SECRET}"`)).toBe('');
++    expect(await run(l.sh, `(Get-ADUser -Filter *).Name -like 'par*'`)).toBe('parChef');
++  });
++
++  it('the relative identifier 500 stays with the renamed account', async () => {
++    const l = await decoyed(await lab());
++    expect(await run(l.sh, '(Get-ADUser chef).SID.Value')).toMatch(/-500$/);
++    expect(await run(l.sh, '(Get-ADUser Administrator).SID.Value')).not.toMatch(/-500$/);
++  });
++
++  it('a reopened forest keeps both answers', async () => {
++    const { dc } = await decoyed(await lab());
++    const json = exportTopology('lab', new Map([[dc.getId(), dc]]), []);
++    const back = await importTopology(JSON.parse(JSON.stringify(json)));
++    const reopened = [...back.deviceInstances.values()][0] as WindowsServer;
++    reopened.setCurrentUser('chef');
++    const sh = shellOf(reopened);
++    expect(await run(sh, `New-ADUser -Name parLeurre -Credential "Administrator:${SECRET}"`)).toMatch(/access/i);
++    expect(await run(sh, `New-ADUser -Name parChef -Credential "chef:${SECRET}"`)).toBe('');
++  });
++
++  it('a second controller gives the built-in administrator its rights through the replicated group', async () => {
++    const l = await lab();
++    await run(l.shMember, 'Install-WindowsFeature -Name AD-Domain-Services');
++    await run(l.shMember, `Install-ADDSDomainController -DomainName "lab.local" -Credential "Administrator:${SECRET}" -Server 192.168.60.10 -Force ${DSRM}`);
++    expect(await run(l.shMember, '(Get-ADGroupMember "Domain Admins").SamAccountName')).toContain('Administrator');
++    expect(describeGuest(l.dc, '192.168.60.11', 'Administrator')).toBe(0);
++  });
++});
++
++describe('event 4672 lists the sensitive privileges of the new logon', () => {
++  const localAccounts = async (l: Lab): Promise<void> => {
++    for (const name of ['adm-tech', 'helpadmin', 'sauveur', 'sophie']) await l.member.executeCommand(`net user ${name} ${SECRET} /add`);
++    await l.member.executeCommand('net localgroup Administrators adm-tech /add');
++    await l.member.executeCommand('net localgroup "Backup Operators" sauveur /add');
++  };
++  const logOn = (l: Lab, name: string): void => { expect(l.member.getUserManager().checkPassword(name, SECRET)).toBe(true); };
++
++  it('witness: a member of Administrators receives one', async () => {
++    const l = await lab();
++    await localAccounts(l);
++    logOn(l, 'adm-tech');
++    expect(await specialLogon(l.member, 'adm-tech')).toEqual(expect.arrayContaining(['SeDebugPrivilege', 'SeTakeOwnershipPrivilege']));
++  });
++
++  it('a name ending in admin receives none without a right', async () => {
++    const l = await lab();
++    await localAccounts(l);
++    logOn(l, 'helpadmin');
++    logOn(l, 'sophie');
++    expect(await specialLogon(l.member, 'helpadmin')).toBeNull();
++    expect(await specialLogon(l.member, 'sophie')).toBeNull();
++  });
++
++  it('a backup operator receives exactly the two privileges of its group', async () => {
++    const l = await lab();
++    await localAccounts(l);
++    logOn(l, 'sauveur');
++    expect(await specialLogon(l.member, 'sauveur')).toEqual(['SeBackupPrivilege', 'SeRestorePrivilege']);
++  });
++
++  it('on a controller a domain administrator receives the delegation privilege, the decoy receives nothing', async () => {
++    const l = await decoyed(await lab());
++    await run(l.sh, 'Clear-EventLog -LogName Security');
++    await share(l.member, '192.168.60.10', 'LAB\\chef');
++    await share(l.member, '192.168.60.10', 'LAB\\Administrator');
++    expect(await specialLogon(l.dc, 'chef')).toContain('SeEnableDelegationPrivilege');
++    expect(await elevation(l.dc, 'Administrator')).toBe('No');
++    expect(await specialLogon(l.dc, 'Administrator')).toBeNull();
++  });
++
++  it('on a member the token comes from the domain', async () => {
++    const l = await lab();
++    await run(l.sh, `New-ADUser -Name sadmin -SamAccountName sadmin -Enabled $true ${PWD}`);
++    await run(l.sh, `New-ADUser -Name martin -SamAccountName martin -Enabled $true ${PWD}; Add-ADGroupMember "Domain Admins" martin`);
++    await run(l.shMember, `Add-Computer -DomainName lab.local -Server 192.168.60.10 -Credential "Administrator:${SECRET}" -Force`);
++    await share(l.dc, '192.168.60.11', 'LAB\\martin');
++    await share(l.dc, '192.168.60.11', 'LAB\\sadmin');
++    expect(await specialLogon(l.member, 'martin')).toContain('SeDebugPrivilege');
++    expect(await elevation(l.member, 'sadmin')).toBe('No');
++    expect(await specialLogon(l.member, 'sadmin')).toBeNull();
++  });
++
++  it('the elevated field of 4624 says the same thing as the token', async () => {
++    const l = await lab();
++    await localAccounts(l);
++    logOn(l, 'adm-tech');
++    logOn(l, 'sophie');
++    expect(await elevation(l.member, 'adm-tech')).toBe('Yes');
++    expect(await elevation(l.member, 'sophie')).toBe('No');
++  });
++});
 diff --git a/src/__tests__/unit/network-v2/probe-windows-smb-backup-intent.test.ts b/src/__tests__/unit/network-v2/probe-windows-smb-backup-intent.test.ts
 new file mode 100644
 index 000000000..227d878a9
@@ -600,10 +792,38 @@ index 000000000..227d878a9
 +  expect(await l.on(l.client, 'julien', `echo x> ${SHARE}\\sous\\essai.txt`)).toMatch(/Access is denied|cannot find the path/);
 +});
 diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
-index 96cc2bfe3..086c76b27 100644
+index 96cc2bfe3..8c8c7225e 100644
 --- a/src/network/devices/WindowsPC.ts
 +++ b/src/network/devices/WindowsPC.ts
-@@ -267,6 +267,8 @@ import { dialSmbShare, type SmbDialResult, type SmbMappingRequirements } from '.
+@@ -148,7 +148,8 @@ import { splitCmdArgs, separateCommandWord } from './windows/cmdline';
+ import { BatchInterpreter } from '@/cmd/interpreter/BatchInterpreter';
+ import { createWindowsBatchHost } from './windows/WindowsBatchHost';
+ import { WindowsAccountsPolicy } from './windows/security/WindowsAccountsPolicy';
+-import { UserRightsAssignment } from './windows/security/UserRights';
++import { SPECIAL_LOGON_PRIVILEGES, UserRightsAssignment } from './windows/security/UserRights';
++import { SYSTEM_LOGON_PRIVILEGES } from './windows/eventlog/BootEvents';
+ import { ADMINISTRATORS_SID, buildLogonToken, isBuiltinAlias, type AccessToken, type TokenLogon } from './windows/security/AccessToken';
+ import { UAC_POLICY_KEY, tokenIsFiltered, uacSettingsFrom, type UacSettings } from './windows/security/UacPolicy';
+ import { askForElevation, elevationDemandOf, type ElevationAnswer, type ElevationPrompt } from './windows/security/ElevationConsent';
+@@ -192,7 +193,7 @@ import { moduleOfCommand, positionalParameterNames, pipelineParameterName, pipel
+ import type { PipelineAuditPort } from './windows/PipelineAuditPort';
+ import type { TranscriptPort } from './windows/TranscriptPort';
+ import { WindowsShellSession } from './windows/shell/WindowsShellSession';
+-import { WindowsUserManager, domainAccountNames, isSystemAccount, SYSTEM_TOKEN_SIDS, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
++import { RIGHT_CHECKED_LOGONS, WindowsUserManager, domainAccountNames, isSystemAccount, SYSTEM_TOKEN_SIDS, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
+ import { WindowsSecurityAudit } from './windows/WindowsSecurityAudit';
+ import { cmdNbtstat } from './windows/WinNbtstat';
+ import type { NetbiosName } from '@/network/netbios/NetbiosNamePacket';
+@@ -203,7 +204,7 @@ import type { DirectoryStore } from './windows/server/ad/DirectoryStore';
+ import { AD_WEB_SERVICES_PORT, closeOnUnreadableRequest, greetWithRpcOverHttp, KPASSWD_PORT, RPC_OVER_HTTP_ENDPOINT_MAPPER_PORT } from './windows/server/ad/domainControllerPorts';
+ import { accountNameOf, principalKeyAmong, type PrincipalKey } from './windows/PrincipalName';
+ import { createAuditIdentity, SYSTEM_SID, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
+-import { NTLM_NETWORK_LOGON, type WindowsLogonDetails, type WindowsLogonFailureCause } from './windows/events';
++import { NTLM_NETWORK_LOGON, type WindowsLogonDetails, type WindowsLogonEventPayload, type WindowsLogonFailureCause } from './windows/events';
+ import { WindowsSecurityAuditProjection, type FirewallStartState } from './windows/WindowsSecurityAuditProjection';
+ import { WindowsEventLogProjection } from './windows/WindowsEventLogProjection';
+ import { WindowsServicePortProjection, type WindowsEndpointDeclaration } from './windows/WindowsServicePortProjection';
+@@ -267,6 +268,8 @@ import { dialSmbShare, type SmbDialResult, type SmbMappingRequirements } from '.
  import { WinRmServerHandler } from './windows/server/winrm/WinRmServer';
  import { parseSubscriptionXml, type WecSubscription } from './windows/server/wec/WecSubscription';
  import { LdapServerHandler } from './windows/server/ad/ldap/LdapServer';
@@ -612,7 +832,7 @@ index 96cc2bfe3..086c76b27 100644
  import { selfSignedLdapCert } from './windows/server/ad/ldap/ldapStartTls';
  import { dialLdap } from './windows/server/ad/ldap/LdapClient';
  import { parseFilter as parseLdapFilter } from './windows/server/ad/ldap/LdapFilterString';
-@@ -321,6 +323,7 @@ import { pullGroupPolicy } from './windows/domain/GpoPullClient';
+@@ -321,6 +324,7 @@ import { pullGroupPolicy } from './windows/domain/GpoPullClient';
  import { renderGroupPolicyResult } from './windows/domain/GroupPolicyResultReport';
  import { domainRoleOf, osConfigurationName, type WindowsDomainRole } from './windows/domain/DomainRole';
  import { processLapsPolicy } from './windows/laps/LapsClient';
@@ -620,7 +840,15 @@ index 96cc2bfe3..086c76b27 100644
  import { LapsDirectory } from './windows/laps/LapsDirectory';
  import { httpCertificateBindings } from './windows/server/iis/HttpCertificateBinding';
  import { BitLockerVolumes } from './windows/bitlocker/BitLockerVolumes';
-@@ -984,6 +987,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -867,6 +871,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+     this.userMgr.attachUserRights(this.userRights);
+     this.userMgr.attachTokenFilter(() => this.uacFiltersToken(this.userMgr.currentUser, this.currentLogon()));
+     this.userMgr.attachDomain(() => this.domainPrincipals(), () => this.activeDomainSession());
++    this.userMgr.attachDirectoryMembership((account) => this.directoryNamesOf(account));
+     this.userMgr.attachMachine({
+       nowMs: () => this.simulatedDate().getTime(),
+       hostname: () => this.hostname,
+@@ -984,6 +989,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      const groups = (write: () => void): void => {
        if (this.auditPolicy.isEnabled('Security Group Management', 'success')) write();
      };
@@ -630,8 +858,15 @@ index 96cc2bfe3..086c76b27 100644
      const audit = (): WindowsSecurityAudit => this.securityAudit();
      return {
        actor: () => this.userMgr.currentUser || 'Administrator',
-@@ -995,6 +1001,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
-       accountRenamed: (account, newName, actor) => accounts(() => audit().accountRenamed(account, newName, actor)),
+@@ -992,9 +1000,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+       accountDisabled: (account, actor) => accounts(() => audit().accountDisabled(account, actor)),
+       accountChanged: (account, actor) => accounts(() => audit().accountChanged(account, actor)),
+       accountDeleted: (account, actor) => accounts(() => audit().accountDeleted(account, actor)),
+-      accountRenamed: (account, newName, actor) => accounts(() => audit().accountRenamed(account, newName, actor)),
++      accountRenamed: (account, newName, actor) => {
++        accounts(() => audit().accountRenamed(account, newName, actor));
++        this.userMgr.followRename(account, newName);
++      },
        accountUnlocked: (account, actor) => accounts(() => audit().accountUnlocked(account, actor)),
        passwordReset: (account, actor) => accounts(() => audit().passwordReset(account, actor)),
 +      computerCreated: (computer, actor, attributes) => computers(() => audit().computerCreated(computer, actor, attributes)),
@@ -640,7 +875,7 @@ index 96cc2bfe3..086c76b27 100644
        groupCreated: (group, scope, actor) => groups(() => audit().groupCreated(group, actor, scope)),
        groupDeleted: (group, scope, actor) => groups(() => audit().groupDeleted(group, actor, scope)),
        groupChanged: (group, scope, actor, samAccountName) => groups(() => audit().groupChanged(group, actor, scope, samAccountName)),
-@@ -1042,10 +1051,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1042,10 +1056,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    private auditDomainView(): AuditDomainView | null {
      const store = this.getDirectoryStore();
      if (store) {
@@ -653,7 +888,16 @@ index 96cc2bfe3..086c76b27 100644
    }
  
    private runSecedit(args: string[], fs: WindowsFileSystem, cwd: string): string {
-@@ -2580,6 +2589,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1580,7 +1594,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+     this.securityAuditProjection = new WindowsSecurityAuditProjection(
+       bus, this.securityAudit(), this.id, this.auditPolicy,
+       () => this.isCommandLineAuditEnabled(),
+-      (account) => this.userMgr.isAdmin(account),
++      { tokenOf: (logon) => this.auditedLogonToken(logon), isElevated: (account) => this.userMgr.isAdmin(account) },
+       () => this.firewallStartState(),
+     );
+     this.eventLogProjection?.dispose();
+@@ -2580,6 +2594,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        accountLabel: (sam, viaDomain) => this.remoteAccountLabel(sam, viaDomain),
        networkTokenFiltered: (u) => this.uacFiltersToken(u, 'network'),
        acceptsNtlmV1: () => acceptsNtlmV1(this.registry),
@@ -662,7 +906,93 @@ index 96cc2bfe3..086c76b27 100644
        shareConnected: (share, path, user, address, port) => this.auditShareAccessed(share, path, user, address, port),
      });
    }
-@@ -8128,8 +8139,17 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2707,6 +2723,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+     }
+   }
+ 
++  private authenticatedSession: DomainSession | null = null;
++
+   private activeDomainSession(): DomainSession | null {
+     const current = this.userMgr.currentUser;
+     return this.domainSession?.sam.toLowerCase() === current.slice(current.indexOf('\\') + 1).toLowerCase() ? this.domainSession : null;
+@@ -2720,9 +2738,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+   }
+ 
+   private lookedUpDomainSession(sam: string): DomainSession | null {
+-    return this.domainMembership === null || this.getDirectoryStore() !== null ? null : lookupDomainSession(
++    if (this.domainMembership === null || this.getDirectoryStore() !== null) return null;
++    this.authenticatedSession = lookupDomainSession(
+       this.getTcpStack(), this.domainMembership,
+       { user: `${this.getHostname()}$`, password: this.domainMembership.machineSecret }, sam);
++    return this.authenticatedSession;
+   }
+ 
+   private domainGroupsOf(sam: string): string[] {
+@@ -3184,6 +3204,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+     if (!parsed) return null;
+     const result = logonDomainUser(this.getTcpStack(), this.domainMembership, parsed.sam, password);
+     if (!result.ok) return { ok: false, sam: parsed.sam, groups: [], ...(result.cause ? { cause: result.cause } : {}) };
++    this.authenticatedSession = result.session ?? null;
+     return { ok: true, sam: parsed.sam, groups: result.session?.groups ?? [] };
+   }
+ 
+@@ -3655,17 +3676,26 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+     return expandTokenIdentity(store.netbiosName, store.accountView(sam), dn => store.accountViewAt(dn));
+   }
+ 
++  private directoryNamesOf(account: string): string[] | null {
++    const identity = this.directoryTokenIdentity(account);
++    if (identity === null) return null;
++    return [`${this.getDirectoryStore()!.netbiosName}\\${accountNameOf(account)}`, ...identity.groups.map(({ name }) => name)];
++  }
++
+   currentAccessToken(): AccessToken | null {
+     const current = this.userMgr.currentUser;
+     const logon = this.currentLogon();
+     const filtered = this.uacFiltersToken(current, logon);
+-    const session = this.activeDomainSession();
+-    const identity = this.directoryTokenIdentity(current) ?? session?.token ?? null;
+-    if (session === null && identity === null) return this.userMgr.logonToken(current, logon, filtered);
+-    const userSid = identity?.userSid ?? this.userMgr.domainPrincipal(current)?.sid;
++    return this.accessTokenOf(current, this.activeDomainSession(), logon, filtered);
++  }
++
++  private accessTokenOf(account: string, session: DomainSession | null, logon: TokenLogon, filtered: boolean): AccessToken | null {
++    const identity = this.directoryTokenIdentity(account) ?? session?.token ?? null;
++    if (session === null && identity === null) return this.userMgr.logonToken(account, logon, filtered);
++    const userSid = identity?.userSid ?? this.userMgr.domainPrincipal(account)?.sid;
+     if (userSid === undefined) return null;
+     const groups = identity?.groups ?? [];
+-    const ownAliases = this.userMgr.tokenAliasesOf(current);
++    const ownAliases = this.userMgr.tokenAliasesOf(account, session === null ? undefined : domainAccountNames(session));
+     const directoryAliases = this.getDirectoryStore() ? groups.filter(group => isBuiltinAlias(group.sid) && !ownAliases.some(alias => alias.sid === group.sid)) : [];
+     return buildLogonToken({
+       userSid, domainGroups: groups.filter(group => !isBuiltinAlias(group.sid)), localAccount: false, logon, rights: this.userRights,
+@@ -3673,6 +3703,23 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+     });
+   }
+ 
++  private auditedLogonToken(
++    { account, logonType, details }: Pick<WindowsLogonEventPayload, 'account' | 'logonType' | 'details'>,
++  ): { elevated: boolean; specialPrivileges: readonly string[] } {
++    if (isSystemAccount(account)) return { elevated: true, specialPrivileges: SYSTEM_LOGON_PRIVILEGES };
++    const local = this.localAccountOf(account);
++    const filtered = local !== null && logonType === NETWORK_LOGON && details?.authenticationPackage === 'NTLM' && this.uacFiltersToken(local, 'network');
++    const token = this.accessTokenOf(local ?? accountNameOf(account), local === null ? this.authenticatedSessionOf(account) : null, RIGHT_CHECKED_LOGONS.get(logonType)?.token ?? 'interactive', filtered);
++    const held = new Set(token?.privileges.map(({ definition }) => definition.name));
++    return { elevated: token?.elevated === true, specialPrivileges: SPECIAL_LOGON_PRIVILEGES.filter((name) => held.has(name)) };
++  }
++
++  private authenticatedSessionOf(account: string): DomainSession | null {
++    const sam = accountNameOf(this.domainAccountOf(account)).toLowerCase();
++    const known = [this.authenticatedSession, this.domainSession].find((session) => session?.sam.toLowerCase() === sam);
++    return known ?? this.lookedUpDomainSession(sam);
++  }
++
+   /**
+    * `gpupdate /force` — pulls RSoP from the DC over the real network
+    * (`GpoPullClient`, real LDAP) and applies it: the account-policy
+@@ -8128,8 +8175,17 @@ export class WindowsPC extends EndHost implements UserAccountHost {
          site: store.siteForDc(this.getHostname()),
        }),
        clientSite: () => store.siteForIp(socket.remoteIp),
@@ -757,6 +1087,44 @@ index 420cad0fc..a5f9d0230 100644
      const held = this.entry.connection;
      const connection = held !== undefined && held.isConnected() ? held : this.revive(this.entry);
      if (typeof connection === 'string') return { ok: false, error: connection };
+diff --git a/src/network/devices/windows/PSEventLogProvider.ts b/src/network/devices/windows/PSEventLogProvider.ts
+index 83b250965..747e6ad12 100644
+--- a/src/network/devices/windows/PSEventLogProvider.ts
++++ b/src/network/devices/windows/PSEventLogProvider.ts
+@@ -14,7 +14,7 @@ import { FIREWALL_OPERATIONAL_LOG } from './firewallOperationalLog';
+ import { BITLOCKER_LOG } from './bitlocker/BitLockerLog';
+ import { LAPS_OPERATIONAL_LOG } from './laps/LapsEvents';
+ import { WINRM_OPERATIONAL_LOG } from './server/winrm/WinRmEvents';
+-import { bootSecurityEvents } from './eventlog/BootEvents';
++import { bootSecurityEvents, SYSTEM_LOGON_PRIVILEGES } from './eventlog/BootEvents';
+ import { nanosecondStamp } from './eventlog/NanosecondStamp';
+ import { channelGrants, type ChannelRight } from './eventlog/ChannelAccess';
+ import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+@@ -141,23 +141,10 @@ function buildSecurityLog(next: () => number): EventLogEntry[] {
+     entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4672,
+       'Special privileges assigned to new logon.',
+       { SubjectUserName: 'SYSTEM', SubjectDomainName: 'NT AUTHORITY',
+-        PrivilegeList: BOOT_PRIVILEGE_LIST }),
++        PrivilegeList: SYSTEM_LOGON_PRIVILEGES.join('\n\t\t\t') }),
+   ];
+ }
+ 
+-/**
+- * Les privilèges qu'un jeton d'administrateur reçoit à l'ouverture de
+- * session, et que 4672 énumère. La liste est celle que Windows nomme —
+- * `SeDebugPrivilege` et `SeImpersonatePrivilege` en sont les deux plus
+- * surveillées, parce qu'elles suffisent à prendre la main sur un autre
+- * processus.
+- */
+-export const BOOT_PRIVILEGE_LIST = [
+-  'SeSecurityPrivilege', 'SeBackupPrivilege', 'SeRestorePrivilege',
+-  'SeTakeOwnershipPrivilege', 'SeDebugPrivilege', 'SeSystemEnvironmentPrivilege',
+-  'SeLoadDriverPrivilege', 'SeImpersonatePrivilege',
+-].join('\n\t\t\t');
+-
+ /** Assumed average serialized size of one entry, used to derive a fillable entry-count cap from `maxSizeKB` (CrashOnAuditFail, PRD-Auditpol.md §2.1 P10). */
+ const AVG_ENTRY_BYTES = 500;
+ 
 diff --git a/src/network/devices/windows/RemoteVolume.ts b/src/network/devices/windows/RemoteVolume.ts
 index e59e95a45..1b458a69f 100644
 --- a/src/network/devices/windows/RemoteVolume.ts
@@ -932,7 +1300,7 @@ index 3c6bec0cf..ee06d35d0 100644
            const keepsOwner = (args[2] as { security?: boolean } | undefined)?.security === true;
            const created = createdAt === undefined || keepsOwner ? null : args[createdAt] as string;
 diff --git a/src/network/devices/windows/WindowsSecurityAudit.ts b/src/network/devices/windows/WindowsSecurityAudit.ts
-index fafcd4d27..17d81da96 100644
+index fafcd4d27..ed0a46f82 100644
 --- a/src/network/devices/windows/WindowsSecurityAudit.ts
 +++ b/src/network/devices/windows/WindowsSecurityAudit.ts
 @@ -55,6 +55,9 @@ export const SECURITY_EVENT = {
@@ -945,7 +1313,49 @@ index fafcd4d27..17d81da96 100644
    ACCOUNT_UNLOCKED: 4767,
    GROUP_MEMBER_ADDED: 4732,
    GROUP_MEMBER_REMOVED: 4733,
-@@ -195,6 +198,11 @@ export interface FileAccess {
+@@ -125,38 +128,16 @@ export interface ProcessAuditDetails {
+    * intégrité haute) ; `'default'` → session déjà ouverte directement en
+    * administrateur, sans runas (%%1936) ; `'limited'` → membre du groupe
+    * Administrators qui exécute SANS élever (%%1938, jeton filtré — le
+-   * cas UAC le plus fréquent, absent jusqu'ici). Absent (la majorité des
+-   * spawns) → repli sur `isElevatedAccount()`, comportement historique
+-   * inchangé.
++   * cas UAC le plus fréquent, absent jusqu'ici).
+    */
+   elevation?: 'full' | 'default' | 'limited';
+ }
+ 
+-/** Les comptes dont le jeton est élevé — administrateurs et SYSTEM. */
+-function isElevatedAccount(account?: string): boolean {
+-  if (!account) return false;
+-  const leaf = account.slice(account.indexOf('\\') + 1).toLowerCase();
+-  return leaf === 'administrator' || leaf === 'system' || leaf.endsWith('admin');
+-}
+-
+-/**
+- * TokenElevationType/MandatoryLabel pour un 4688 (PRD-Winlogon.md §2.1
+- * P5). `details.elevation`, quand fourni, porte la vérité — les trois
+- * vraies valeurs Windows. Absent (aucun appelant ne connaît encore le
+- * contexte réel), on retombe sur `isElevatedAccount()` : c'est le
+- * comportement historique, préservé bit pour bit pour ne rien casser.
+- */
+ function resolveElevation(details: ProcessAuditDetails): { tokenElevationType: string; mandatoryLabel: string } {
+   switch (details.elevation) {
+-    case 'full':    return { tokenElevationType: '%%1937', mandatoryLabel: 'S-1-16-12288' };
++    case 'full': return { tokenElevationType: '%%1937', mandatoryLabel: 'S-1-16-12288' };
+     case 'limited': return { tokenElevationType: '%%1938', mandatoryLabel: 'S-1-16-8192' };
+-    case 'default': return { tokenElevationType: '%%1936', mandatoryLabel: 'S-1-16-8192' };
+-    default: {
+-      const elevated = isElevatedAccount(details.owner);
+-      return elevated
+-        ? { tokenElevationType: '%%1937', mandatoryLabel: 'S-1-16-12288' }
+-        : { tokenElevationType: '%%1936', mandatoryLabel: 'S-1-16-8192' };
+-    }
++    default: return { tokenElevationType: '%%1936', mandatoryLabel: 'S-1-16-8192' };
+   }
+ }
+ 
+@@ -195,6 +176,11 @@ export interface FileAccess {
    readonly process: AuditedProcess;
  }
  
@@ -957,7 +1367,7 @@ index fafcd4d27..17d81da96 100644
  const NO_TRANSACTION = '{00000000-0000-0000-0000-000000000000}';
  const NULL_SUBJECT = { TargetUserSid: 'S-1-0-0', TargetUserName: '-', TargetDomainName: '-', TargetLogonId: '0x0' } as const;
  const NULL_CALLER: Record<string, string> = { SubjectUserSid: 'S-1-0-0', SubjectUserName: '-', SubjectDomainName: '-', SubjectLogonId: '0x0' };
-@@ -270,6 +278,21 @@ export class WindowsSecurityAudit {
+@@ -270,6 +256,21 @@ export class WindowsSecurityAudit {
      this.accountEvent(SECURITY_EVENT.ACCOUNT_CHANGED, name, subjectUserName, { PrivilegeList: '-', ...changed });
    }
  
@@ -979,7 +1389,7 @@ index fafcd4d27..17d81da96 100644
    accountRenamed(oldName: string, newName: string, subjectUserName = 'Administrator'): void {
      const { TargetDomainName, TargetSid } = this.targetFields(newName);
      this.record(SECURITY_EVENT.ACCOUNT_RENAMED, 'SuccessAudit', {
-@@ -316,27 +339,25 @@ export class WindowsSecurityAudit {
+@@ -316,27 +317,25 @@ export class WindowsSecurityAudit {
      const eventId = scope === 'Global' ? SECURITY_EVENT.GROUP_MEMBER_ADDED_GLOBAL
        : scope === 'Universal' ? SECURITY_EVENT.GROUP_MEMBER_ADDED_UNIVERSAL
        : SECURITY_EVENT.GROUP_MEMBER_ADDED;
@@ -1012,6 +1422,181 @@ index fafcd4d27..17d81da96 100644
    }
  
    private callerFields(details: LogonDetails): Record<string, string> {
+@@ -353,7 +352,7 @@ export class WindowsSecurityAudit {
+    * voit des connexions et des déconnexions sans pouvoir dire lesquelles
+    * vont ensemble, donc sans pouvoir mesurer la durée d'une session.
+    */
+-  logonSuccess(name: string, logonType = 2, logonId?: string, details: LogonDetails = {}): void {
++  logonSuccess(name: string, logonType = 2, logonId?: string, details: LogonDetails = {}, elevated = false): void {
+     const id = logonId ?? nextLogonId();
+     this.identity.openSession(name, id);
+     const target = this.targetFields(name);
+@@ -371,7 +370,7 @@ export class WindowsSecurityAudit {
+       IpAddress: details.ipAddress ?? '-', IpPort: details.ipPort ?? '-',
+       ImpersonationLevel: '%%1833', RestrictedAdminMode: '-',
+       TargetOutboundUserName: '-', TargetOutboundDomainName: '-', VirtualAccount: '%%1843',
+-      TargetLinkedLogonId: '0x0', ElevatedToken: details.elevated ? '%%1842' : '%%1843',
++      TargetLinkedLogonId: '0x0', ElevatedToken: elevated ? '%%1842' : '%%1843',
+     });
+   }
+ 
+diff --git a/src/network/devices/windows/WindowsSecurityAuditProjection.ts b/src/network/devices/windows/WindowsSecurityAuditProjection.ts
+index 27b5f56f2..f08594dd8 100644
+--- a/src/network/devices/windows/WindowsSecurityAuditProjection.ts
++++ b/src/network/devices/windows/WindowsSecurityAuditProjection.ts
+@@ -12,7 +12,6 @@
+ import type { IEventBus, Unsubscribe } from '@/events/EventBus';
+ import type { WindowsSecurityAudit, FirewallStartProfile } from './WindowsSecurityAudit';
+ import { nextLogonId } from './WindowsSecurityAudit';
+-import { BOOT_PRIVILEGE_LIST } from './PSEventLogProvider';
+ import type { WindowsAuditPolicy } from './WindowsAuditPolicy';
+ import { privilegeUseSubcategory } from './security/UserRights';
+ import type {
+@@ -38,6 +37,11 @@ import type {
+   WindowsGroupEnumeratedPayload,
+ } from './events';
+ 
++export interface LogonTokenReader {
++  tokenOf(logon: Pick<WindowsLogonEventPayload, 'account' | 'logonType' | 'details'>): { readonly elevated: boolean; readonly specialPrivileges: readonly string[] };
++  isElevated(account: string): boolean;
++}
++
+ export interface FirewallStartState {
+   profiles: ReadonlyArray<FirewallStartProfile>;
+   rules: ReadonlyArray<{ ruleId: string; ruleName: string }>;
+@@ -62,8 +66,7 @@ export class WindowsSecurityAuditProjection {
+     private readonly auditPolicy?: WindowsAuditPolicy,
+     /** Vrai quand `ProcessCreationIncludeCmdLine_Enabled` est posé. */
+     private readonly commandLineAudited?: () => boolean,
+-    /** Les comptes dont le jeton reçoit des privilèges (membres d'Administrators). */
+-    private readonly isAdministrator?: (account: string) => boolean,
++    private readonly tokens?: LogonTokenReader,
+     private readonly firewallStartState?: () => FirewallStartState,
+   ) {
+     this.subscriptions.push(
+@@ -213,12 +216,13 @@ export class WindowsSecurityAuditProjection {
+       const logonId = nextLogonId();
+       this.openSessions.delete(openLogonKey(p.account, p.logonType));
+       this.openSessions.set(openLogonKey(p.account, p.logonType), { account: p.account.toLowerCase(), logonId, logonType: p.logonType });
+-      this.audit.logonSuccess(p.account, p.logonType, logonId, p.details);
++      const token = this.tokens?.tokenOf(p) ?? { elevated: false, specialPrivileges: [] };
++      this.audit.logonSuccess(p.account, p.logonType, logonId, p.details, token.elevated);
+       // 4672 — un compte privilégié reçoit ses privilèges à l'ouverture
+       // de session, et Windows le journalise séparément du 4624. C'est
+       // l'événement qu'on surveille pour repérer une session à pouvoirs.
+-      if ((this.isAdministrator?.(p.account) === true || isPrivilegedAccount(p.account)) && this.gated('Special Logon', 'success')) {
+-        this.audit.specialPrivileges(p.account, ADMIN_PRIVILEGES, logonId);
++      if (token.specialPrivileges.length > 0 && this.gated('Special Logon', 'success')) {
++        this.audit.specialPrivileges(p.account, token.specialPrivileges, logonId);
+       }
+     } else {
+       if (!this.gated('Logon', 'failure')) return;
+@@ -308,7 +312,7 @@ export class WindowsSecurityAuditProjection {
+       // plutôt que d'inclure le champ inconditionnellement, c'est ce qui
+       // fait de ce réglage autre chose qu'une valeur décorative.
+       commandLine: this.commandLineAudited?.() ? p.commandLine : undefined,
+-      elevation: p.elevation, imagePath: p.imagePath,
++      elevation: p.elevation ?? (p.owner !== undefined && this.tokens?.isElevated(p.owner) === true ? 'full' : undefined), imagePath: p.imagePath,
+     };
+     if (p.started) {
+       if (!this.gated('Process Creation', 'success')) return;
+@@ -319,15 +323,3 @@ export class WindowsSecurityAuditProjection {
+     }
+   }
+ }
+-
+-/**
+- * Les privilèges qu'un jeton d'administrateur reçoit — la même liste que
+- * les entrées 4672 de démarrage, pour que les deux ne divergent pas.
+- */
+-const ADMIN_PRIVILEGES = BOOT_PRIVILEGE_LIST.split('\n\t\t\t');
+-
+-/** Un compte qui ouvre une session à privilèges (4672). */
+-function isPrivilegedAccount(account: string): boolean {
+-  const leaf = account.slice(account.indexOf('\\') + 1).toLowerCase();
+-  return leaf === 'administrator' || leaf === 'system' || leaf.endsWith('admin');
+-}
+diff --git a/src/network/devices/windows/WindowsUserManager.ts b/src/network/devices/windows/WindowsUserManager.ts
+index 2c6608f0d..4341893d9 100644
+--- a/src/network/devices/windows/WindowsUserManager.ts
++++ b/src/network/devices/windows/WindowsUserManager.ts
+@@ -155,7 +155,7 @@ export function describeCountryCode(code: number): string {
+   return `${String(code).padStart(3, '0')} (${label})`;
+ }
+ 
+-const RIGHT_CHECKED_LOGONS: ReadonlyMap<number, { readonly token: TokenLogon; readonly right: LogonKind }> = new Map([
++export const RIGHT_CHECKED_LOGONS: ReadonlyMap<number, { readonly token: TokenLogon; readonly right: LogonKind }> = new Map([
+   [2, { token: 'interactive', right: 'interactive' }],
+   [3, { token: 'network', right: 'network' }],
+   [4, { token: 'batch', right: 'batch' }],
+@@ -189,6 +189,7 @@ export class WindowsUserManager {
+   private machine: WindowsUserMachine | null = null;
+   private domainPrincipals: () => DomainPrincipals | null = () => null;
+   private domainLogon: () => DomainSession | null = () => null;
++  private directoryMembership: (account: string) => string[] | null = () => null;
+   private tokenFiltered: () => boolean = () => false;
+ 
+   constructor() {
+@@ -218,7 +219,17 @@ export class WindowsUserManager {
+     this.domainLogon = logon;
+   }
+ 
++  attachDirectoryMembership(namesOf: (account: string) => string[] | null): void {
++    this.directoryMembership = namesOf;
++  }
++
++  followRename(account: string, newName: string): void {
++    if (this.currentUser.toLowerCase() === account.toLowerCase()) this.currentUser = newName;
++  }
++
+   membershipNamesOf(username: string): string[] {
++    const inDirectory = this.directoryMembership(username);
++    if (inDirectory !== null) return inDirectory;
+     const session = username.toLowerCase() === this.currentUser.toLowerCase() ? this.domainLogon() : null;
+     return session === null ? [username] : domainAccountNames(session);
+   }
+@@ -257,7 +268,9 @@ export class WindowsUserManager {
+ 
+   hasAnyMember(groupName: string, accounts: readonly string[]): boolean {
+     const wanted = new Set(accounts.map((account) => account.toLowerCase()));
+-    return this.groups.get(groupName.toLowerCase())?.members.some((member) => wanted.has(member.toLowerCase())) ?? false;
++    const group = this.groups.get(groupName.toLowerCase());
++    if (group === undefined) return false;
++    return (group.builtIn && wanted.has(`builtin\\${group.name.toLowerCase()}`)) || group.members.some((member) => wanted.has(member.toLowerCase()));
+   }
+ 
+   attachMachine(machine: WindowsUserMachine): void {
+@@ -537,8 +550,7 @@ export class WindowsUserManager {
+     return [...this.groups.values()].filter((group) => this.hasAnyMember(group.name, accounts)).map((group) => group.name);
+   }
+ 
+-  getGroupsForUser(username: string): WindowsGroup[] {
+-    const names = this.membershipNamesOf(username);
++  getGroupsForUser(username: string, names: string[] = this.membershipNamesOf(username)): WindowsGroup[] {
+     return [...this.groups.values()].filter((group) => this.hasAnyMember(group.name, names));
+   }
+ 
+@@ -564,9 +576,9 @@ export class WindowsUserManager {
+     return this.userRights;
+   }
+ 
+-  tokenAliasesOf(name: string): TokenAlias[] {
++  tokenAliasesOf(name: string, names?: string[]): TokenAlias[] {
+     const machine = (this.machine?.hostname() ?? '').toUpperCase();
+-    return this.getGroupsForUser(name).map((group) => ({
++    return this.getGroupsForUser(name, names).map((group) => ({
+       sid: group.sid,
+       name: group.builtIn || machine === '' ? `${group.builtIn ? 'BUILTIN\\' : ''}${group.name}` : `${machine}\\${group.name}`,
+     }));
+@@ -1144,7 +1156,7 @@ export class WindowsUserManager {
+       const idx = group.members.findIndex(m => m.toLowerCase() === name.toLowerCase());
+       if (idx !== -1) group.members[idx] = newName;
+     }
+-    if (this.currentUser.toLowerCase() === name.toLowerCase()) this.currentUser = newName;
++    this.followRename(name, newName);
+     this.publishAccount(newName, 'renamed', undefined, name);
+     return '';
+   }
 diff --git a/src/network/devices/windows/domain/ComputerSecureChannelClient.ts b/src/network/devices/windows/domain/ComputerSecureChannelClient.ts
 index 914773480..0420542d6 100644
 --- a/src/network/devices/windows/domain/ComputerSecureChannelClient.ts
@@ -1117,6 +1702,33 @@ index 3cc89093e..89ba8ec1a 100644
        if (view !== null && directorySid !== undefined) return { sid: directorySid, domain: view.netbios };
        return { sid: lookupGroupSid(group) ?? synthetic(`group:${group.toLowerCase()}`), domain: machineName() };
      },
+diff --git a/src/network/devices/windows/eventlog/BootEvents.ts b/src/network/devices/windows/eventlog/BootEvents.ts
+index 0e2c2435a..029f4d99c 100644
+--- a/src/network/devices/windows/eventlog/BootEvents.ts
++++ b/src/network/devices/windows/eventlog/BootEvents.ts
+@@ -1,6 +1,11 @@
+ import { SYSTEM_LOGON_ID, SYSTEM_SID } from './AuditIdentity';
+ import { renderSecurityMessage } from './SecurityEventTemplates';
+ 
++export const SYSTEM_LOGON_PRIVILEGES: readonly string[] = [
++  'SeAssignPrimaryTokenPrivilege', 'SeTcbPrivilege', 'SeSecurityPrivilege', 'SeTakeOwnershipPrivilege', 'SeLoadDriverPrivilege',
++  'SeBackupPrivilege', 'SeRestorePrivilege', 'SeDebugPrivilege', 'SeAuditPrivilege', 'SeSystemEnvironmentPrivilege', 'SeImpersonatePrivilege',
++];
++
+ export interface BootEvent {
+   eventId: number;
+   message: string;
+@@ -34,9 +39,7 @@ export function bootSecurityEvents(machine: string): BootEvent[] {
+     [4624, serviceLogon(machine, 'LOCAL SERVICE')],
+     [4672, {
+       ...systemSubject(machine),
+-      PrivilegeList: ['SeAssignPrimaryTokenPrivilege', 'SeTcbPrivilege', 'SeSecurityPrivilege', 'SeTakeOwnershipPrivilege',
+-        'SeLoadDriverPrivilege', 'SeBackupPrivilege', 'SeRestorePrivilege', 'SeDebugPrivilege', 'SeAuditPrivilege',
+-        'SeSystemEnvironmentPrivilege', 'SeImpersonatePrivilege'].join('\n\t\t\t'),
++      PrivilegeList: SYSTEM_LOGON_PRIVILEGES.join('\n\t\t\t'),
+     }],
+   ];
+   return events.map(([eventId, data]) => ({ eventId, message: renderSecurityMessage(eventId, data) ?? '', data }));
 diff --git a/src/network/devices/windows/eventlog/SecurityEventTemplates.ts b/src/network/devices/windows/eventlog/SecurityEventTemplates.ts
 index 4ec7a5ec1..68ee7bf9d 100644
 --- a/src/network/devices/windows/eventlog/SecurityEventTemplates.ts
@@ -1178,6 +1790,18 @@ index 4ec7a5ec1..68ee7bf9d 100644
    4767: accountChange('A user account was unlocked.'),
    4944: firewallPolicyActive,
    4945: firewallRuleListed,
+diff --git a/src/network/devices/windows/events.ts b/src/network/devices/windows/events.ts
+index b77f73772..f9d26180b 100644
+--- a/src/network/devices/windows/events.ts
++++ b/src/network/devices/windows/events.ts
+@@ -116,7 +116,6 @@ export interface WindowsLogonDetails {
+   readonly workstation?: string;
+   readonly ipAddress?: string;
+   readonly ipPort?: string;
+-  readonly elevated?: boolean;
+   readonly validatedElsewhere?: boolean;
+ }
+ 
 diff --git a/src/network/devices/windows/laps/LapsDirectory.ts b/src/network/devices/windows/laps/LapsDirectory.ts
 index 75a2c82eb..8800a1183 100644
 --- a/src/network/devices/windows/laps/LapsDirectory.ts
@@ -1242,10 +1866,23 @@ index 9cad00178..e23d5f5ed 100644
 +  return `D:${control}${aces.map((ace) => `(${ace.type};${ace.flags};${ace.rights};${ace.objectType};${ace.inheritedObjectType ?? ''};${ace.sid})`).join('')}`;
  }
 diff --git a/src/network/devices/windows/security/UserRights.ts b/src/network/devices/windows/security/UserRights.ts
-index 62b893e2d..3c541f727 100644
+index 62b893e2d..d56d54fb6 100644
 --- a/src/network/devices/windows/security/UserRights.ts
 +++ b/src/network/devices/windows/security/UserRights.ts
-@@ -100,6 +100,7 @@ const ALL_SERVICES = 'S-1-5-80-0';
+@@ -60,6 +60,12 @@ export const UAC_FILTERED_TOKEN_PRIVILEGES: ReadonlySet<string> = new Set([
+   'SeShutdownPrivilege', 'SeChangeNotifyPrivilege', 'SeUndockPrivilege', 'SeIncreaseWorkingSetPrivilege', 'SeTimeZonePrivilege',
+ ]);
+ 
++export const SPECIAL_LOGON_PRIVILEGES: readonly string[] = PRIVILEGES.map((p) => p.name).filter((name) => new Set([
++  'SeTcbPrivilege', 'SeBackupPrivilege', 'SeCreateTokenPrivilege', 'SeDebugPrivilege', 'SeEnableDelegationPrivilege', 'SeAuditPrivilege',
++  'SeImpersonatePrivilege', 'SeLoadDriverPrivilege', 'SeSecurityPrivilege', 'SeSystemEnvironmentPrivilege', 'SeAssignPrimaryTokenPrivilege',
++  'SeRestorePrivilege', 'SeTakeOwnershipPrivilege',
++]).has(name));
++
+ const SENSITIVE_PRIVILEGES: ReadonlySet<string> = new Set([
+   'SeAssignPrimaryTokenPrivilege', 'SeAuditPrivilege', 'SeCreateTokenPrivilege', 'SeDebugPrivilege', 'SeImpersonatePrivilege',
+   'SeLoadDriverPrivilege', 'SeSystemEnvironmentPrivilege', 'SeTcbPrivilege', 'SeEnableDelegationPrivilege',
+@@ -100,6 +106,7 @@ const ALL_SERVICES = 'S-1-5-80-0';
  const VIRTUAL_MACHINES = 'S-1-5-83-0';
  const RESTRICTED_SERVICES = 'S-1-5-99-0';
  const WDI_SERVICE_HOST = 'S-1-5-80-3139157870-2983391045-3678747466-658725712-1809340420';
@@ -1253,7 +1890,7 @@ index 62b893e2d..3c541f727 100644
  const RESTRICTED_SERVICE_IMPERSONATION = 'S-1-5-99-216390572-1995538116-3857911515-2404958512-2623887229';
  
  function serverDefaults(): Array<[string, string[]]> {
-@@ -182,6 +183,11 @@ export class UserRightsAssignment {
+@@ -182,6 +189,11 @@ export class UserRightsAssignment {
      for (const [right, holders] of edition === 'server' ? serverDefaults() : clientDefaults(guestSid)) this.rights.set(right, holders);
    }
  
@@ -1464,10 +2101,10 @@ index 000000000..609e6b421
 +  }
 +}
 diff --git a/src/network/devices/windows/server/ad/DirectoryStore.ts b/src/network/devices/windows/server/ad/DirectoryStore.ts
-index 2e6bb1178..410c39b85 100644
+index 2e6bb1178..3191d1631 100644
 --- a/src/network/devices/windows/server/ad/DirectoryStore.ts
 +++ b/src/network/devices/windows/server/ad/DirectoryStore.ts
-@@ -39,24 +39,17 @@ import { SchemaValidator } from './schema/SchemaValidator';
+@@ -39,35 +39,24 @@ import { SchemaValidator } from './schema/SchemaValidator';
  import { SchemaPartition, seedDefaultSchema } from './schema/SchemaPartition';
  import type { AttributeSchema, ObjectClassSchema, SchemaOpResult } from './schema/SchemaValidator';
  import { TrustRegistry, type TrustDirection, type TrustOpResult, type TrustInfo, type TrustRecord } from './forest/TrustRelationship';
@@ -1494,8 +2131,9 @@ index 2e6bb1178..410c39b85 100644
 -
  const FIRST_ACCOUNT_RID = 1103;
  const DOMAIN_USERS_RID = DEFAULT_GROUPS.find(({ cn }) => cn === 'Domain Users')!.sid;
- const WELL_KNOWN_USER_RIDS: Record<string, number> = { administrator: 500, guest: 501, krbtgt: 502 };
-@@ -64,10 +57,6 @@ const WELL_KNOWN_USER_RIDS: Record<string, number> = { administrator: 500, guest
+-const WELL_KNOWN_USER_RIDS: Record<string, number> = { administrator: 500, guest: 501, krbtgt: 502 };
++const BUILT_IN_USER_RIDS = { administrator: 500, guest: 501, krbtgt: 502 } as const;
+ 
  /** Real AD groupType bit-flag values: a scope bit (2/4/8) plus the top SECURITY_ENABLED bit (0x80000000) when the group is a security group — a Distribution group carries the same scope bit without that top bit set (docs/PRD-Exchange.md §1.2 point 3/§2.1 P3-préalable). */
  
  function firstOf(values: string[] | undefined): string { return values?.[0] ?? ''; }
@@ -1519,7 +2157,18 @@ index 2e6bb1178..410c39b85 100644
      this.domainSidPrefix = `S-1-5-21-${hash32(this.dnsName, 1)}-${hash32(this.dnsName, 2)}-${hash32(this.dnsName, 3)}`;
      this.usersOuDn = [...parseDN('CN=Users'), ...rootDn];
      this.computersOuDn = [...parseDN('CN=Computers'), ...rootDn];
-@@ -1145,7 +1135,7 @@ export class DirectoryStore {
+@@ -566,8 +556,9 @@ export class DirectoryStore {
+       });
+     }
+ 
+-    this.createUserEntry('Administrator', { password: adminPassword, fullName: 'Administrator', containerDn: this.usersOuDn, attributes: { description: 'Built-in account for administering the computer/domain' } });
++    this.createUserEntry('Administrator', { rid: BUILT_IN_USER_RIDS.administrator, password: adminPassword, fullName: 'Administrator', containerDn: this.usersOuDn, attributes: { description: 'Built-in account for administering the computer/domain' } });
+     this.createUserEntry('Guest', {
++      rid: BUILT_IN_USER_RIDS.guest,
+       password: '', fullName: 'Guest', containerDn: this.usersOuDn, enabled: false,
+       attributes: { description: 'Built-in account for guest access to the computer/domain' },
+     });
+@@ -1145,7 +1136,7 @@ export class DirectoryStore {
      if (!containerDn) {
        return { ok: false, message: `Cannot find an object with identity: '${opts.ou}'.` };
      }
@@ -1528,9 +2177,12 @@ index 2e6bb1178..410c39b85 100644
        return { ok: false, message: 'Access is denied.' };
      }
      const res = this.createUserEntry(sam, {
-@@ -1166,8 +1156,8 @@ export class DirectoryStore {
+@@ -1164,10 +1155,10 @@ export class DirectoryStore {
  
-   private createUserEntry(sam: string, opts: { password: string; fullName: string; containerDn: DistinguishedName; enabled?: boolean; department?: string; title?: string; emailAddress?: string; passwordNeverExpires?: boolean } & UserWriteOptions): DirOpResult {
+   private nextObjectSid(wellKnownRid?: number): string { return `${this.domainSidPrefix}-${wellKnownRid ?? this.nextRid++}`; }
+ 
+-  private createUserEntry(sam: string, opts: { password: string; fullName: string; containerDn: DistinguishedName; enabled?: boolean; department?: string; title?: string; emailAddress?: string; passwordNeverExpires?: boolean } & UserWriteOptions): DirOpResult {
++  private createUserEntry(sam: string, opts: { rid?: number; password: string; fullName: string; containerDn: DistinguishedName; enabled?: boolean; department?: string; title?: string; emailAddress?: string; passwordNeverExpires?: boolean } & UserWriteOptions): DirOpResult {
      const enabled = opts.enabled ?? true;
 -    let uac = enabled ? UAC.NORMAL_ACCOUNT : UAC.NORMAL_ACCOUNT | UAC.ACCOUNTDISABLE;
 -    if (opts.passwordNeverExpires) uac |= UAC.DONT_EXPIRE_PASSWORD;
@@ -1539,7 +2191,16 @@ index 2e6bb1178..410c39b85 100644
      for (const spec of USER_FLAGS) {
        const wanted = opts.flags?.[spec.parameter];
        if (wanted !== undefined) uac = applyUserFlag(uac, spec, wanted);
-@@ -1307,16 +1297,11 @@ export class DirectoryStore {
+@@ -1178,7 +1169,7 @@ export class DirectoryStore {
+       name: [opts.commonName || sam],
+       sAMAccountName: [sam],
+       userPrincipalName: [`${sam}@${this.dnsName}`],
+-      objectSid: [this.nextObjectSid(WELL_KNOWN_USER_RIDS[sam.toLowerCase()])],
++      objectSid: [this.nextObjectSid(opts.rid)],
+       userAccountControl: [String(uac)],
+       userPassword: [opts.password],
+       displayName: opts.fullName ? [opts.fullName] : [],
+@@ -1307,16 +1298,11 @@ export class DirectoryStore {
    setUser(sam: string, opts: { enabled?: boolean; fullName?: string; password?: string; department?: string; title?: string; addSpns?: string[]; removeSpns?: string[]; actingSam?: string; profilePath?: string; homeDirectory?: string; homeDrive?: string; samAccountName?: string } & UserStateChanges): DirOpResult {
      const entry = this.findUserEntry(sam);
      if (!entry) return { ok: false, message: `Cannot find an object with identity: '${sam}'.` };
@@ -1561,7 +2222,7 @@ index 2e6bb1178..410c39b85 100644
      }
      const changes: { op: 'replace' | 'add' | 'delete'; type: string; values: string[] }[] = [];
      if (opts.samAccountName !== undefined && opts.samAccountName.toLowerCase() !== sam.toLowerCase()) {
-@@ -1331,7 +1316,6 @@ export class DirectoryStore {
+@@ -1331,7 +1317,6 @@ export class DirectoryStore {
      if (opts.changePasswordAtLogon !== undefined && opts.password === undefined) {
        changes.push({ op: 'replace', type: 'pwdLastSet', values: [opts.changePasswordAtLogon ? '0' : fileTimeValue(this.now())] });
      }
@@ -1569,7 +2230,7 @@ index 2e6bb1178..410c39b85 100644
      for (const [type, value] of Object.entries(opts.attributes ?? {})) changes.push({ op: 'replace', type, values: value === '' ? [] : [value] });
      if (opts.fullName !== undefined) changes.push({ op: 'replace', type: 'displayName', values: opts.fullName ? [opts.fullName] : [] });
      if (opts.password !== undefined) {
-@@ -1345,6 +1329,11 @@ export class DirectoryStore {
+@@ -1345,6 +1330,11 @@ export class DirectoryStore {
      if (opts.profilePath !== undefined) changes.push({ op: 'replace', type: 'profilePath', values: opts.profilePath ? [opts.profilePath] : [] });
      if (opts.homeDirectory !== undefined) changes.push({ op: 'replace', type: 'homeDirectory', values: opts.homeDirectory ? [opts.homeDirectory] : [] });
      if (opts.homeDrive !== undefined) changes.push({ op: 'replace', type: 'homeDrive', values: opts.homeDrive ? [opts.homeDrive] : [] });
@@ -1581,7 +2242,7 @@ index 2e6bb1178..410c39b85 100644
      this.tree.modifyEntry(entry.dn, changes);
      return { ok: true, message: '' };
    }
-@@ -1471,7 +1460,7 @@ export class DirectoryStore {
+@@ -1471,7 +1461,7 @@ export class DirectoryStore {
    }
  
    private passwordNeverExpires(entry: DirectoryEntry): boolean {
@@ -1590,7 +2251,7 @@ index 2e6bb1178..410c39b85 100644
    }
  
    private passwordExpiry(entry: DirectoryEntry): Date | null {
-@@ -1509,12 +1498,7 @@ export class DirectoryStore {
+@@ -1509,12 +1499,7 @@ export class DirectoryStore {
    }
  
    private uacAfter(entry: DirectoryEntry, flags: Record<string, boolean | undefined>): number {
@@ -1604,7 +2265,7 @@ index 2e6bb1178..410c39b85 100644
    }
  
    /** `Unlock-ADAccount` — clears `lockoutTime` and the bad-password counter; an account that is not locked is left as it is, as in real AD. */
-@@ -1944,6 +1928,12 @@ export class DirectoryStore {
+@@ -1944,6 +1929,12 @@ export class DirectoryStore {
      return entry ? this.projectGroup(entry) : null;
    }
  
@@ -1617,7 +2278,7 @@ index 2e6bb1178..410c39b85 100644
    getGroupSid(sam: string): string | null {
      const entry = this.findGroupEntry(sam);
      return entry === null ? null : firstOf(entry.attributes.get('objectsid')) || null;
-@@ -2187,7 +2177,7 @@ export class DirectoryStore {
+@@ -2187,7 +2178,7 @@ export class DirectoryStore {
        cn: [name],
        sAMAccountName: [`${name}$`],
        objectSid: [this.nextObjectSid()],
@@ -1626,7 +2287,7 @@ index 2e6bb1178..410c39b85 100644
        userPassword: [machineSecret],
        servicePrincipalName: [`HOST/${name}`, `HOST/${name}.${this.dnsName}`],
      });
-@@ -2225,7 +2215,7 @@ export class DirectoryStore {
+@@ -2225,7 +2216,7 @@ export class DirectoryStore {
        cn: [name],
        sAMAccountName: [`${name}$`],
        objectSid: [this.nextObjectSid()],
@@ -1635,7 +2296,7 @@ index 2e6bb1178..410c39b85 100644
        userPassword: [machineSecret],
        servicePrincipalName: [
          `ldap/${name}`, `ldap/${name}.${this.dnsName}`, `ldap/${name}.${this.dnsName}/${this.dnsName}`,
-@@ -2263,6 +2253,7 @@ export class DirectoryStore {
+@@ -2263,6 +2254,7 @@ export class DirectoryStore {
        servicePrincipalNames: entry.attributes.get('serviceprincipalname') ?? [],
        sam: firstOf(entry.attributes.get('samaccountname')),
        sid: firstOf(entry.attributes.get('objectsid')),
@@ -1643,7 +2304,15 @@ index 2e6bb1178..410c39b85 100644
        guid: firstOf(entry.attributes.get('objectguid')),
        lastLogonDate: fileTimeInstant(firstOf(entry.attributes.get('lastlogontimestamp'))),
      };
-@@ -2345,14 +2336,6 @@ export class DirectoryStore {
+@@ -2331,6 +2323,7 @@ export class DirectoryStore {
+   ensureKrbtgtPrincipal(secret: string): DirOpResult {
+     if (this.findUserEntry('krbtgt')) return { ok: true, message: '' };
+     const created = this.createUserEntry('krbtgt', {
++      rid: BUILT_IN_USER_RIDS.krbtgt,
+       password: secret, fullName: 'Key Distribution Center Service Account',
+       containerDn: this.usersOuDn, enabled: false,
+       attributes: { description: 'Key Distribution Center Service Account' },
+@@ -2345,14 +2338,6 @@ export class DirectoryStore {
      return entry ? firstOf(entry.attributes.get('samaccountname')) : identity;
    }
  
@@ -1658,7 +2327,7 @@ index 2e6bb1178..410c39b85 100644
    deniedRight(targetDn: string, right: string): boolean {
      let dn: DistinguishedName;
      try { dn = parseDN(targetDn); } catch { return false; }
-@@ -2361,22 +2344,8 @@ export class DirectoryStore {
+@@ -2361,22 +2346,8 @@ export class DirectoryStore {
      return own?.some(ace => ace.accessControlType === 'Deny' && ace.rights === right) ?? false;
    }
  
@@ -1683,7 +2352,7 @@ index 2e6bb1178..410c39b85 100644
    }
  
    private resolveTargetEntry(rawDn: string): DirectoryEntry | null {
-@@ -2388,6 +2357,18 @@ export class DirectoryStore {
+@@ -2388,6 +2359,18 @@ export class DirectoryStore {
      return this.tree.getByDn(this.ouDn(this.resolveIdentity(rawDn)));
    }
  
@@ -1819,7 +2488,7 @@ index 000000000..898f622a5
 +}
 diff --git a/src/network/devices/windows/server/ad/directoryIdentities.ts b/src/network/devices/windows/server/ad/directoryIdentities.ts
 new file mode 100644
-index 000000000..1256301e3
+index 000000000..67c1186e2
 --- /dev/null
 +++ b/src/network/devices/windows/server/ad/directoryIdentities.ts
 @@ -0,0 +1,31 @@
@@ -1849,9 +2518,9 @@ index 000000000..1256301e3
 +      visit(group);
 +    }
 +  };
-+  const [entry] = tree.search(tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam });
++  const entry = tree.search(tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam })
++    .find((candidate) => valueOf(candidate, 'isdeleted').toUpperCase() !== 'TRUE');
 +  if (entry !== undefined) visit(entry);
-+  if (sam.toLowerCase() === 'administrator') names.add('domain admins');
 +  return { sam, names, sids };
 +}
 diff --git a/src/network/devices/windows/server/ad/gpoSecurity.ts b/src/network/devices/windows/server/ad/gpoSecurity.ts
