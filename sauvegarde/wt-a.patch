@@ -8038,10 +8038,10 @@ index b6311a689..d9de93475 100644
    it('counts the bound address in the pool and frees it with clear ip nat translation *', async () => {
 diff --git a/src/__tests__/unit/network-v2/probe-windows-accounts-content-and-certificate-files.test.ts b/src/__tests__/unit/network-v2/probe-windows-accounts-content-and-certificate-files.test.ts
 new file mode 100644
-index 000000000..5d7bfe1b4
+index 000000000..f130a163a
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-windows-accounts-content-and-certificate-files.test.ts
-@@ -0,0 +1,94 @@
+@@ -0,0 +1,95 @@
 +/**
 + * Probe: what the exercises of the Windows Server book type about accounts, text files and certificate files.
 + *
@@ -8052,7 +8052,8 @@ index 000000000..5d7bfe1b4
 + * Measured before the change: `Get-PfxCertificate` was not recognized; `"a",$lines | Set-Content` joined $lines on one line; a renamed
 + * account went to the end of `Get-LocalUser`; `net user x word /add /fullname:"Paul Garnier"` accepted a password that holds the name.
 + *
-+ * Discrimination (git show of the base files): COUNT.
++ * Discrimination (the production files of bd31551ad put back): 7 of 7 cases fall. Each case holds its own witness (a file that is found, a name
++ * that is accepted).
 + */
 +import { describe, it, expect, beforeEach } from 'vitest';
 +import { WindowsServer } from '@/network/devices/WindowsServer';
